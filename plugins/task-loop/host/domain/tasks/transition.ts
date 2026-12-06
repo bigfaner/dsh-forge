@@ -7,7 +7,7 @@
 import { withTransaction } from "@dsh-forge/lib-db";
 import { ReasonRequiredError } from "./errors.js";
 import { resolveTaskById, toTaskSnapshot, type TaskStorageRow } from "./query.js";
-import { assertTransitionAllowed, SATISFYING_TASK_STATUSES } from "./state-machine.js";
+import { SATISFYING_TASK_STATUSES, assertActionAllowed, assertTransitionAllowed } from "./state-machine.js";
 import type { TransitionFace } from "./errors.js";
 import type { TaskRef, TaskSnapshot, TaskStatus, TasksVerbDeps } from "./types.js";
 
@@ -36,6 +36,8 @@ export function restoreBlockedWaiter(db: import("@dsh-forge/lib-db").Database, w
     .prepare<unknown[], WaiterTaskRow>(`SELECT id, slug, local_id, task_status FROM task_tasks WHERE id = ?`)
     .get(waiterId);
   if (waiter === undefined || waiter.task_status !== "blocked") return null;
+  // 双键校验（动作 auto-restore 登记在 blocked → pending）
+  assertActionAllowed(waiter.task_status, "pending", "auto-restore");
   const statusById = db.prepare<unknown[], { task_status: TaskStatus }>(`SELECT task_status FROM task_tasks WHERE id = ?`);
   const prereqs = db
     .prepare<unknown[], { prerequisite_id: string }>(`SELECT prerequisite_id FROM task_edges WHERE task_id = ?`)

@@ -54,7 +54,7 @@ import {
   emitDiagOrFallback,
 } from "./errors.js";
 import { resolveTaskRef, isFixTask, type TaskStorageRow } from "./query.js";
-import { SATISFYING_TASK_STATUSES, assertTransitionAllowed } from "./state-machine.js";
+import { SATISFYING_TASK_STATUSES, assertActionAllowed } from "./state-machine.js";
 import { runRestoreHook } from "./transition.js";
 import type {
   BugRecurrenceCandidate,
@@ -554,9 +554,9 @@ export async function submitTask(deps: TasksVerbDeps, input: SubmitTaskInput): P
       });
     }
 
-    // ③ agent 面矩阵先验（in_progress → completed|blocked；blocked→completed 直达）
+    // ③ 双键校验（动作 submitTask：in_progress → completed|blocked；blocked→completed 直达）
     const toStatus = input.result === "success" ? "completed" : "blocked";
-    assertTransitionAllowed(row.task_status, toStatus, "agent");
+    assertActionAllowed(row.task_status, toStatus, "submitTask");
 
     // ⑤ 单事务两写：任务终态迁移 + settlement append（同 db.transaction——拆条即 RED）；
     //    fix 链身份事务内 resolveFixRoot 解析；records 行 = 纯轨迹（submit 载荷列封闭，

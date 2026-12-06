@@ -7,7 +7,7 @@
 import { withTransaction } from "@dsh-forge/lib-db";
 import { ReasonRequiredError } from "./errors.js";
 import { resolveTaskRef } from "./query.js";
-import { assertTransitionAllowed } from "./state-machine.js";
+import { assertActionAllowed } from "./state-machine.js";
 import type { TaskRef, TasksVerbDeps } from "./types.js";
 
 export type { TasksVerbDeps };
@@ -40,8 +40,8 @@ export async function unblockTask(deps: TasksVerbDeps, input: UnblockTaskInput):
       throw new ReasonRequiredError({ verb: "unblockTask" });
     }
 
-    // ③ agent 面矩阵先验（blocked→pending 唯一入口格——非 blocked 卡调用即拒）
-    assertTransitionAllowed(row.task_status, "pending", "agent");
+    // ③ 双键校验（动作 unblockTask 仅登记在 blocked→pending——非 blocked 卡调用即拒）
+    assertActionAllowed(row.task_status, "pending", "unblockTask");
 
     // ⑤ 转移 + 'unblock' 审计行（reason 落 note 列——append-only 记录为审计单源）
     const toStatus = "pending" as const;

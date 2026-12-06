@@ -39,6 +39,7 @@ import {
   type BatchItemError,
 } from "./errors.js";
 export type { BatchItemError, BatchInvalidData } from "./errors.js";
+import { assertActionAllowed } from "./state-machine.js";
 import type { TaskScope, TaskType, TasksVerbDeps } from "./types.js";
 import { DELIVERY_TIERS, DELIVERY_TIER_MEANINGS, normalizeTiers } from "@dsh-forge/lib-api/delivery-tiers";
 
@@ -448,6 +449,8 @@ function appendAutoBlock(
   insertFixChainEdge: (sourceId: string) => void,
   source: TaskKeyRow,
 ): void {
+  // 源已 blocked 时状态不变（自环不登记、不校验）；其余源态写入前经双键校验
+  if (source.task_status !== "blocked") assertActionAllowed(source.task_status, "blocked", "auto-block");
   insertFixChainEdge(source.id);
   db.prepare(`UPDATE task_tasks SET task_status = 'blocked', updated_at = ? WHERE id = ?`).run(now, source.id);
   db.prepare(

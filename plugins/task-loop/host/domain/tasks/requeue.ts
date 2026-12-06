@@ -2,14 +2,15 @@
 // 建模报告 .forge/probes/f7843d54-…/modeling-report.md §3）。定位：主会话处置阻塞时对
 // 无在飞 worker 的 in_progress / interrupted 任务，单事务内 直转 pending + 写入新简报 +
 // transition 审计行（note = reason），替代「启停整条循环」的绕路。
-// 转移通道：核心面直转（releaseClaimedTask 同径——claim.ts in_progress → pending 先例；
-// reconcile.ts 启动对账同款直写），不扩工具转移矩阵（TOOL_TRANSITION_MATRIX 零漂移）。
+// 转移通道：写入前经双键校验（动作 reviseAndRequeue 登记于 agent 面边表），不扩工具转移矩阵
+// （TOOL_TRANSITION_MATRIX 零漂移）。
 // 守卫：调用方经 registry.bySlug 查循环登记预检「record.inFlight 未挂该卡」（无活循环
 // 登记同样算无在飞）；守卫闭包 assertNotInFlight 在转移事务内复验在飞位——与 claim 的
 // 认领事务串行化，在飞竞态窗口收敛到事务内判定。
 import { withTransaction } from "@dsh-forge/lib-db";
 import { TaskLockedError } from "./errors.js";
 import { resolveTaskRef, toTaskSnapshot } from "./query.js";
+import { assertActionAllowed } from "./state-machine.js";
 import type { TaskRef, TaskSnapshot, TasksVerbDeps } from "./types.js";
 
 /** 可修订重排的状态集（in_progress 孤儿 + interrupted——其余状态不在本动词语义内） */
@@ -51,6 +52,9 @@ export async function reviseAndRequeue(deps: TasksVerbDeps, input: ReviseAndRequ
         taskStatus: row.task_status,
       });
     }
+
+    // ②' 双键校验（动作 reviseAndRequeue 登记在 in_progress / interrupted → pending）
+    assertActionAllowed(row.task_status, "pending", "reviseAndRequeue");
 
     // ③ 守卫事务内复验（预检后的在飞竞态在此收口——与 claim 认领事务串行化）
     input.assertNotInFlight?.();

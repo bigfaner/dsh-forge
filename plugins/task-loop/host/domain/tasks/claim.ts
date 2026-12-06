@@ -30,8 +30,8 @@ import {
 } from "./query.js";
 import {
   SATISFYING_TASK_STATUSES,
-  assertTransitionAllowed,
-  transitionTargets,
+  actionTargets,
+  assertActionAllowed,
 } from "./state-machine.js";
 import type {
   ContainerRef,
@@ -293,7 +293,8 @@ export async function claimTask(deps: TasksVerbDeps, input: ClaimTaskInput): Pro
     const drifted = current.task_status !== target.task_status;
     const reclaimed = current.task_status === "in_progress";
     if (!reclaimed) {
-      assertTransitionAllowed(current.task_status, "in_progress", "agent");
+      // 双键校验（动作 claimTask 登记在 pending / blocked / interrupted → in_progress）
+      assertActionAllowed(current.task_status, "in_progress", "claimTask");
       const changed = db
         .prepare(`UPDATE task_tasks SET task_status = 'in_progress', updated_at = ? WHERE id = ? AND task_status = ?`)
         .run(now, current.id, current.task_status);
@@ -302,7 +303,8 @@ export async function claimTask(deps: TasksVerbDeps, input: ClaimTaskInput): Pro
           current: current.task_status,
           to: "in_progress",
           face: "agent",
-          allowed: transitionTargets(current.task_status, "agent"),
+          allowed: actionTargets(current.task_status, "claimTask"),
+          action: "claimTask",
         });
       }
     } else if (drifted && input.adopt === undefined) {
@@ -311,7 +313,8 @@ export async function claimTask(deps: TasksVerbDeps, input: ClaimTaskInput): Pro
         current: "in_progress",
         to: "in_progress",
         face: "agent",
-        allowed: transitionTargets("in_progress", "agent"),
+        allowed: actionTargets("in_progress", "claimTask"),
+        action: "claimTask",
       });
     }
 
@@ -367,7 +370,7 @@ export interface ReleaseClaimInput {
 /**
  * releaseClaimedTask——spawn 未启动认领退回（bug 479e3ec9 第二半）：claim 成功后 spawn 失败
  * （worker 未真正启动）时把 in_progress 认领退回 pending 可重领，避免循环 halt 后任务悬死。
- * in_progress → pending 非状态机 agent/human 面——核心面直转（reconcileInterrupted 同径）。
+ * in_progress → pending 登记于 agent 面边表（动作 releaseClaimedTask），写入前经双键校验。
  * 仅 in_progress 行生效（幂等：已推进 interrupted/completed 等 = no-op false 零写入零事件，
  * 「worker 已启动后异常退出」的既有处理径不受影响）。转移 + transition 记录（note = reason）
  * 单事务；释放后 emitTasksChanged。
@@ -378,6 +381,7 @@ export async function releaseClaimedTask(deps: TasksVerbDeps, input: ReleaseClai
   const released = withTransaction(db, (): boolean => {
     const row = resolveTaskRef(db, input.projectKey, input.taskRef);
     if (row.task_status !== "in_progress") return false;
+    assertActionAllowed(row.task_status, "pending", "releaseClaimedTask");
     const changed = db
       .prepare(`UPDATE task_tasks SET task_status = 'pending', updated_at = ? WHERE id = ? AND task_status = 'in_progress'`)
       .run(now, row.id);

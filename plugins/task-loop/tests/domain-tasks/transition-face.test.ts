@@ -49,10 +49,11 @@ describe("tool 面转移矩阵（task-tools-transition Goal #1）", () => {
     expect([...transitionTargets("blocked", "human")].sort()).toEqual(STATUSES.filter((s) => s !== "blocked").sort());
   });
 
-  it("agent 面矩阵零漂移（claim/submit/reconcile 拥有的边不受本任务影响）", () => {
-    expect(AGENT_TRANSITION_MATRIX.in_progress).toEqual(["completed", "blocked", "interrupted"]);
-    expect(AGENT_TRANSITION_MATRIX.pending).toEqual(["in_progress"]);
-    expect(AGENT_TRANSITION_MATRIX.suspended).toEqual(["pending"]);
+  it("agent 面边集逐态 pin（全部程序写入登记后的目标集；逐边动作见 state-machine-actions.test.ts）", () => {
+    expect(AGENT_TRANSITION_MATRIX.in_progress).toEqual(["completed", "blocked", "interrupted", "pending", "suspended"]);
+    expect(AGENT_TRANSITION_MATRIX.pending).toEqual(["in_progress", "blocked"]);
+    expect(AGENT_TRANSITION_MATRIX.suspended).toEqual(["pending", "blocked"]);
+    expect(AGENT_TRANSITION_MATRIX.completed).toEqual(["interrupted"]);
   });
 
   it("assertTransitionAllowed(tool 面)：合法边放行，非法边拒绝并列出全部合法目标", () => {

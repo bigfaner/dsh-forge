@@ -8,9 +8,9 @@ import type { TaskRef } from "@dsh-forge/lib-api/dto/forge";
 import type { TaskStatus } from "@dsh-forge/lib-api/labels";
 import type { DiagEventPayload } from "./types.js";
 
-/** 校验面（Interface 10）：human = 八态 − 当前态；agent = claim/submit 转移矩阵；
- *  tool = transition_task 工具面边矩阵（task-tools-transition Goal #1——独立第三面，
- *  不改 human/agent 既有边集） */
+/** 校验面（Interface 10）：human = 八态 − 当前态；agent = 全部程序写入登记的边表；
+ *  tool = transition_task 工具面边矩阵（task-tools-transition Goal #1——独立第三面）。
+ *  agent 面的写入点按「动作 + 目标」双键校验（state-machine.ts assertActionAllowed） */
 export type TransitionFace = "human" | "agent" | "tool";
 
 /** ERR_INVALID_TRANSITION 附载 */
@@ -19,6 +19,8 @@ export interface InvalidTransitionData {
   readonly to: TaskStatus;
   readonly face: TransitionFace;
   readonly allowed: readonly TaskStatus[];
+  /** 动作标识——按「动作 + 目标」双键校验被拒时在场（allowed 即携带该动作的边的目标集） */
+  readonly action?: string;
 }
 
 export class InvalidTransitionError extends Error {
@@ -30,8 +32,9 @@ export class InvalidTransitionError extends Error {
       data.face === "tool" && data.current === "in_progress"
         ? "（interrupted 仅经循环面——任务执行中，合法目标 suspended/interrupted 均须经循环面执行）"
         : "";
+    const actionNote = data.action === undefined ? "" : `，动作 ${data.action}`;
     super(
-      `非法任务转移：${data.current} → ${data.to}（${data.face} 面）——合法目标 [${data.allowed.join(", ")}]${inProgressNote}`,
+      `非法任务转移：${data.current} → ${data.to}（${data.face} 面${actionNote}）——合法目标 [${data.allowed.join(", ")}]${inProgressNote}`,
     );
     this.name = "InvalidTransitionError";
     this.data = data;

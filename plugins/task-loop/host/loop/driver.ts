@@ -1683,6 +1683,7 @@ export function createLoopDriver(deps: LoopDriverDeps): LoopDriver {
             ...(input.actor !== undefined ? { actor: input.actor } : {}),
           });
         } else {
+          // 动作标识 driver.pause——agent 面边表 in_progress → suspended 的写入点（domain/tasks/state-machine.ts 登记锚）
           await loop.deps.tasks.transitionTask({
             projectKey: record.projectId,
             taskId: captured.taskId,

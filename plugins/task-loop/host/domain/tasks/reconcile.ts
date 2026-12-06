@@ -6,7 +6,7 @@
 // 单事务全成全败；闭包尾部 emitTasksChanged（零命中 = 纯读零写入不发射）。
 import { withTransaction } from "@dsh-forge/lib-db";
 import { TASK_COLUMNS, type TaskStorageRow } from "./query.js";
-import { assertTransitionAllowed } from "./state-machine.js";
+import { assertActionAllowed } from "./state-machine.js";
 import type { ContainerRef, TaskRef, TasksVerbDeps } from "./types.js";
 
 export type { TasksVerbDeps };
@@ -82,7 +82,8 @@ export async function reconcileInterrupted(
 
     const reconciled: TaskRef[] = [];
     for (const row of rows) {
-      assertTransitionAllowed(row.task_status, "interrupted", "agent");
+      // 双键校验（动作 reconcileInterrupted 登记在 in_progress → interrupted）
+      assertActionAllowed(row.task_status, "interrupted", "reconcileInterrupted");
       flip.run(now, row.id);
       insertRecord.run(row.id, now, now);
       reconciled.push({ slug: row.slug, localId: row.local_id });
