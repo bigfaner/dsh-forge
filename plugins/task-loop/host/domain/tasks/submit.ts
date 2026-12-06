@@ -415,8 +415,23 @@ export async function submitTask(deps: TasksVerbDeps, input: SubmitTaskInput): P
       if (notE2e.length > 0) {
         throw new EvidenceDebtSpecNotE2eError({ specs: notE2e });
       }
-      // ②a'' 欠账申报文件盘面门（⓪' 暂存结果）：检出根不可得或任一 spec 校验不过即拒
-      //    （逐文件收集制一条报齐；只读校验，不改测试文件）。
+    }
+    // ②a'' 欠账开放档门（design §4——欠账只对 ui / public-api 两档开放，其余档申报即拒）：
+    //    卡声明了档位且不含任何 e2e 档 → 拒；未声明（NULL 存量卡）不设门。
+    //    Spec 顺序不变量：本门先于一切盘面校验（spec.md L24「校验发生在档位合规之后」）——
+    //    档位不合规的申报永远以本门错误码报出，即使检出根缝同时缺席也不被抢先。
+    const definitionTiers = normalizeTiers(taskTiersOf(row) ?? []);
+    if (
+      input.result === "success" &&
+      input.evidenceDebt !== undefined &&
+      definitionTiers.length > 0 &&
+      !definitionTiers.some(isE2eTier)
+    ) {
+      throw new EvidenceDebtNotE2eObservableError({ taskRef: input.taskRef, faces: definitionTiers });
+    }
+    // ②a'' 欠账申报文件盘面门（⓪' 暂存结果，档位合规之后才生效）：检出根不可得或任一
+    //    spec 校验不过即拒（逐文件收集制一条报齐；只读校验，不改测试文件）。
+    if (input.result === "success" && input.evidenceDebt !== undefined) {
       if (checkoutRootUnavailable) {
         throw new EvidenceDebtCheckoutRootUnavailableError({
           taskRef: input.taskRef,
@@ -426,17 +441,6 @@ export async function submitTask(deps: TasksVerbDeps, input: SubmitTaskInput): P
       if (debtSpecViolations.length > 0) {
         throw new EvidenceDebtSpecFileInvalidError({ slug: input.taskRef.slug, violations: debtSpecViolations });
       }
-    }
-    // ②a'' 欠账开放档门（design §4——欠账只对 ui / public-api 两档开放，其余档申报即拒）：
-    //    卡声明了档位且不含任何 e2e 档 → 拒；未声明（NULL 存量卡）不设门。
-    const definitionTiers = normalizeTiers(taskTiersOf(row) ?? []);
-    if (
-      input.result === "success" &&
-      input.evidenceDebt !== undefined &&
-      definitionTiers.length > 0 &&
-      !definitionTiers.some(isE2eTier)
-    ) {
-      throw new EvidenceDebtNotE2eObservableError({ taskRef: input.taskRef, faces: definitionTiers });
     }
 
     // ②b gate 摘要门已退役（task-loop-expert-carried-tasks Goal #3）：质量门任务不再有——

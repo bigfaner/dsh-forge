@@ -363,6 +363,17 @@ describe("交付档位结算门（design §4——校验顺序 ①形状 ②e2e 
     expect(err.message).toContain("internal-api");
   });
 
+  it("② 校验顺序（spec.md L24）：非 e2e 档且检出根缝缺席 → 仍报 ERR_EVIDENCE_DEBT_NOT_E2E_OBSERVABLE（盘面校验不抢先）", async () => {
+    // verbDeps 缺席 resolveCheckoutRoot = 检出根缝缺席；卡 tiers 不含 ui/public-api——
+    // 欠账盘面校验发生在档位合规之后，错误码必须是档位门而非检出根不可得。
+    seedInProgress(null, "coding-feature", "1", ["api"]);
+    expect(h.verbDeps.resolveCheckoutRoot).toBeUndefined();
+    const err = await rejectionOf(
+      exec({ result: "success", summary: "done", evidence_debt: { suite: "e2e", specs: ["e2e/specs/a.spec.ts"] } }),
+    );
+    expect(err.code).toBe("ERR_EVIDENCE_DEBT_NOT_E2E_OBSERVABLE");
+  });
+
   it("② 同上：legacy mq 档换算后同拒", async () => {
     seedInProgress(null, "coding-feature", "1", ["mq"]);
     await expect(
