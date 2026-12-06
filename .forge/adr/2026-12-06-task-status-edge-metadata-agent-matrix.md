@@ -38,7 +38,45 @@ flowchart LR
 1. **库开放边元数据类型。** `StateDef`、`StateMachineConfig`、`StateMachine`、`TransitionCheck`、`defineStateMachine` 增加类型参数 `M extends TransitionMeta = TransitionMeta`；`edgeMeta` 与 `canTransition` 成功支的 `meta` 均返回 `M`。库不引入「操作」概念。
 2. **task-loop 自行扩展元数据。** 定义 `TaskEdgeMeta extends TransitionMeta`，增加 `actions`（动作标识数组）；agent、tool 两面边表逐边声明动作。
 3. **标识入表，函数留在动词。** 边表只记动作标识；动词仍是导出函数，由工具直接调用。标识命名：域动词取函数名（`claimTask`、`submitTask` 等），工具取工具名，钩子与循环序取动作名（`auto-block`、`auto-restore`、`resume`）。
-4. **agent 面登记全部由程序执行的状态写入**，包括动词、钩子、循环序，不论写入经哪个面校验。目标形态：
+4. **agent 面登记全部由程序执行的状态写入**，包括动词、钩子、循环序，不论写入经哪个面校验。动作挂在边上，不挂在状态上：某状态下可执行的动作，是从该态出发的各条边上的动作并集。
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> pending: initial
+
+    pending --> in_progress: claimTask
+    pending --> blocked: auto-block
+    in_progress --> completed: submitTask
+    in_progress --> blocked: submitTask
+    in_progress --> interrupted: reconcileInterrupted
+    in_progress --> pending: releaseClaimedTask / reviseAndRequeue
+    in_progress --> suspended: pauseTask
+    blocked --> completed: submitTask
+    blocked --> in_progress: claimTask
+    blocked --> pending: unblockTask / auto-restore
+    suspended --> pending: resume
+    suspended --> blocked: auto-block
+    interrupted --> in_progress: claimTask
+    interrupted --> pending: reviseAndRequeue
+    interrupted --> blocked: auto-block
+    skipped: skipped
+    rejected: rejected
+
+    note right of completed
+        completed、skipped、rejected 无出边
+    end note
+```
+
+图上是 agent 面，边上的标注即该边声明的动作。三个面共用同一组状态，各有一张边表：
+
+- **agent 面**：上图。全部程序写入，每条边声明动作。
+- **tool 面**：边集不变，每条边的动作都是 `transition_task`。
+- **human 面**：任意可达，不声明动作。
+
+同一条边可以出现在多个面，动作各不相同：`in_progress → suspended` 在 agent 面是 `pauseTask`，在 tool 面是 `transition_task`。
+
+逐边表（实施与契约测试的对照基准）：
 
 | 当前态 | 目标态 | 动作 |
 |---|---|---|
