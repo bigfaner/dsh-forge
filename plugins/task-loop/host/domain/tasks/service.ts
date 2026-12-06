@@ -73,6 +73,8 @@ export interface TasksServiceDeps {
   readonly events: TasksVerbDeps["events"];
   /** projectKey → 项目检出根（taskDetail actualFiles git 只读查找 cwd） */
   readonly resolveWsPath: (projectKey: string) => string;
+  /** projectKey → 项目检出根异步缝（生产真身 = resolveWsPathAsyncOf(ctx)；缺席 = 回落同步缝） */
+  readonly resolveWsPathAsync?: (projectKey: string) => Promise<string | undefined>;
   /** git 只读执行注入（缺席 = 生产 execFile） */
   readonly gitExec?: GitExecFile;
   /** 续跑指针探测 + 效度比对（缺席 = 简报零 `<resume>` 段） */
@@ -173,6 +175,10 @@ export function createTasksService(deps: TasksServiceDeps) {
     ...(deps.resolveExpertProfile !== undefined ? { resolveExpertProfile: deps.resolveExpertProfile } : {}),
     ...(deps.findRecurrenceCandidates !== undefined ? { findRecurrenceCandidates: deps.findRecurrenceCandidates } : {}),
     ...(deps.onDiag !== undefined ? { onDiag: deps.onDiag } : {}),
+    ...(deps.resolveWsPathAsync !== undefined ? { resolveWsPathAsync: deps.resolveWsPathAsync } : {}),
+    // 检出根取法与 tool-family 同式：异步缝优先，回落同步缝；同步缝空串按 undefined（门拒写）。
+    resolveCheckoutRoot: async (projectKey: string): Promise<string | undefined> =>
+      (await deps.resolveWsPathAsync?.(projectKey)) ?? (deps.resolveWsPath(projectKey) || undefined),
   };
   const detailDeps: TasksDetailDeps = {
     db: deps.db,

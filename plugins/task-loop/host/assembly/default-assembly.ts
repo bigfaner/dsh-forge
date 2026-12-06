@@ -408,6 +408,8 @@ export function assembleTaskLoopServices(config: TaskLoopAssemblyConfig = {}, di
     db: db.db,
     events,
     resolveWsPath,
+    // 检出根异步缝透传（欠账声明门读盘锚；生产真身 = index.ts 的 resolveWsPathAsyncOf(ctx)）
+    ...(config.resolveWsPathAsync !== undefined ? { resolveWsPathAsync: config.resolveWsPathAsync } : {}),
     ...(config.resolveExpertProfile !== undefined ? { resolveExpertProfile: config.resolveExpertProfile } : {}),
     // worker 任务目录锚点节（bug 26dff330——缺省真身接线；显式注入优先）
     ...(config.resolveWorkerContext !== undefined

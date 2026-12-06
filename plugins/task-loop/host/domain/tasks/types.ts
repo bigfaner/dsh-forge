@@ -171,6 +171,8 @@ export interface TasksVerbDeps {
   ) => Promise<readonly BugRecurrenceCandidate[]> | readonly BugRecurrenceCandidate[];
   /** 诊断发射缝（降级径留痕；缝缺席 = 装配方 console 按级兜底）。 */
   readonly onDiag?: (payload: DiagEventPayload) => void;
+  /** projectKey → 项目检出根（欠账声明门逐文件校验的读盘锚；解析不出 = 门拒写）。 */
+  readonly resolveCheckoutRoot?: (projectKey: string) => Promise<string | undefined>;
 }
 
 /** 专家档案投影（persona 组装所需最小字段集；由 lib/api ExpertProfile 契约派生——单源）。 */
