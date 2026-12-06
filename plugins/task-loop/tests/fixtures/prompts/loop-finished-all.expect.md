@@ -4,7 +4,7 @@
 - 状态：循环已结束，待收口
 - 规格：`Z:\project\dsh\dsh-forge\.forge\specs\dispatch-loop-hardening\spec.md`
 - 修复轮次：已用 2
-- 飞轮：一次通过率 60% · 返工增量比 20% · 修正波次 3 · fix 密度 25% · 已超出阈值，阈值 6
+- 飞轮：一次通过率 60%（会话内自修不计返工，跨会话重新派发才计）· 返工增量比 20%（含排队与人工等待裁决时长，偏高）· 修正波次 3 · fix 密度 25% · 已超出阈值，阈值 6
 - 超出阈值：复盘与沉淀照常完成，并登记卷宗
 - 遗留：重启前遗留的已挂起任务：dispatch-loop-hardening/3.3、dispatch-loop-hardening/4.2
 

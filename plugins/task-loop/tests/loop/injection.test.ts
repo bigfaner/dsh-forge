@@ -742,7 +742,7 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
       '- 状态：循环已结束，待收口',
       `- 规格：\`${SPEC_DOC}\``,
       '- 修复轮次：已用 0',
-      '- 飞轮：一次通过率 100% · 返工增量比 0% · 修正波次 0 · fix 密度 0% · 未超出阈值，阈值 6',
+      '- 飞轮：一次通过率 100%（会话内自修不计返工，跨会话重新派发才计）· 返工增量比 0%（含排队与人工等待裁决时长，偏高）· 修正波次 0 · fix 密度 0% · 未超出阈值，阈值 6',
     ])
     expect(text).not.toContain('- 超出阈值：')
     expect(text).not.toMatch(/<[^<>\n]+>/)
@@ -754,7 +754,10 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
     })
     expect(text).toContain('- 修复轮次：已用 2')
     expect(text).not.toContain('上限')
-    expect(text).toContain('- 飞轮：一次通过率 60% · 返工增量比 20% · 修正波次 3 · fix 密度 25% · 已超出阈值，阈值 6')
+    expect(text).toContain('- 飞轮：一次通过率 60%（会话内自修不计返工，跨会话重新派发才计）· 返工增量比 20%（含排队与人工等待裁决时长，偏高）· 修正波次 3 · fix 密度 25% · 已超出阈值，阈值 6')
+    // 指标说明两句在场（AC：会话内自修不计返工；耗时含排队与人工等待、返工比偏高）
+    expect(text).toContain('（会话内自修不计返工，跨会话重新派发才计）')
+    expect(text).toContain('（含排队与人工等待裁决时长，偏高）')
     const flywheelIndex = text.indexOf('- 飞轮：')
     const overIndex = text.indexOf('- 超出阈值：复盘与沉淀照常完成，并登记卷宗')
     expect(overIndex).toBeGreaterThan(flywheelIndex)
@@ -975,7 +978,7 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
     expect(owner).toContain('- 进度：已完成 8 · 待处理 0 · 已阻塞 0')
     expect(owner).toContain(`- 规格：\`${SPEC_DOC}\``)
     expect(owner).toContain('- 修复轮次：已用 0')
-    expect(owner).toContain('- 飞轮：一次通过率 100% · 返工增量比 0% · 修正波次 0 · fix 密度 0% · 未超出阈值，阈值 6')
+    expect(owner).toContain('- 飞轮：一次通过率 100%（会话内自修不计返工，跨会话重新派发才计）· 返工增量比 0%（含排队与人工等待裁决时长，偏高）· 修正波次 0 · fix 密度 0% · 未超出阈值，阈值 6')
     record.takeoverSessions.add('sess-take')
     expect(renderInjection('sess-take', registry)).toContain('【任务循环·全部完成】')
     expect(renderInjection('sess-out', registry)).toBe('')

@@ -547,7 +547,7 @@ function renderS4Body(record: LoopRecord, extras: StateSectionExtras | undefined
     [
       "飞轮行",
       flywheel !== undefined
-        ? `- 飞轮：一次通过率 ${percentOf(flywheel.passRate)} · 返工增量比 ${percentOf(flywheel.reworkRatio)} · 修正波次 ${flywheel.waveCount} · fix 密度 ${percentOf(flywheel.fixDensity)} · ${flywheel.overThreshold ? "已超出阈值" : "未超出阈值"}，阈值 ${flywheel.threshold}`
+        ? `- 飞轮：一次通过率 ${percentOf(flywheel.passRate)}（会话内自修不计返工，跨会话重新派发才计）· 返工增量比 ${percentOf(flywheel.reworkRatio)}（含排队与人工等待裁决时长，偏高）· 修正波次 ${flywheel.waveCount} · fix 密度 ${percentOf(flywheel.fixDensity)} · ${flywheel.overThreshold ? "已超出阈值" : "未超出阈值"}，阈值 ${flywheel.threshold}`
         : "",
     ],
     ["超出阈值行", flywheel?.overThreshold === true ? "- 超出阈值：复盘与沉淀照常完成，并登记卷宗" : ""],
