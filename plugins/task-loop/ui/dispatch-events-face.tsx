@@ -4,7 +4,7 @@
 // 带]；本面 = 悬浮面板本体挂该缝，几何仍锚官方对话区真盒，可见性随投影判读）。
 // 数据通道零改型：账本行 projectionValues['forge-dispatch-events'] 窄读 + 官方 sessions
 // store subscribe（ctx.get('sessions').list——inject 期现查，AGENTS 1.6 检测永不缓存）。
-// 机检锚：壳 overlay 树零 forge 派发残留 + 本包 dist/client 零 window.dshForge 引用。
+// 机检锚：overlay 树零 forge 派发残留 + 本包 dist/client 零 window.dshForge 引用。
 import { type ReactNode } from "react";
 import { DispatchEventsPanel } from "./dispatch-events-panel/DispatchEventsPanel.js";
 import { SESSION_HEADER_UTILITIES_SLOT, type OfficialSeamCtx } from "./official-seams.js";

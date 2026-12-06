@@ -149,7 +149,7 @@ export function timeLabelZh(ts: number, now: number): string {
       return `${bucket.n} 年前`
     default: {
       const exhaustive: never = bucket.unit
-      throw new Error(`dsh-forge web: 未知相对时间桶：${String(exhaustive)}`)
+      throw new Error(`未知相对时间桶：${String(exhaustive)}`)
     }
   }
 }

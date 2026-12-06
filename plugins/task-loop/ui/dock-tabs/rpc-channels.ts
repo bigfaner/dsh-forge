@@ -293,7 +293,7 @@ async function invokeRpc<T>(transport: ForgeTransport, channel: string, payload?
   const raw = await transport(channel, payload)
   if (raw === null || typeof raw !== "object" || !("ok" in raw)) {
     throw new Error(
-      `dsh-forge web: RPC 信封形状非法（channel=${channel}）——期望 contracts RpcResult 信封，实得 ${raw === null ? "null" : typeof raw}`,
+      `RPC 信封形状非法（channel=${channel}）——期望 contracts RpcResult 信封，实得 ${raw === null ? "null" : typeof raw}`,
     )
   }
   const result = raw as RpcResult<T>
