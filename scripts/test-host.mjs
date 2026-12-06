@@ -830,18 +830,19 @@ function bundlePkgDirs(bundleDir) {
   ]
 }
 
-/** pnpm「依赖不存在」错误码——remove 阶段视为已达成（目标条目本就缺席，清场目的已达成） */
-export const MISSING_DEPS_ERROR = 'ERR_PNPM_CANNOT_REMOVE_MISSING_DEPS'
-
 /**
- * remove 非零退出是否为「依赖不存在」（true = 清场目的已达成，继续；false = 其它任何
- * 错误，调用侧中止并输出完整 stderr）。
+ * 隔离 profile package.json 的 dependencies 键集（package.json 缺席或无 dependencies 字段
+ * → 空集）。remove 清场按事实跳过的唯一依据：不在键集内的条目本就缺席，清场目的已达成。
  *
- * @param {string} stderr remove 命令完整 stderr
- * @returns {boolean}
+ * @param {HostDeps} deps 注入依赖
+ * @param {string} profileDir 隔离 profile 目录
+ * @returns {Set<string>} dependencies 键集
  */
-export function isMissingDepsRemoveError(stderr) {
-  return stderr.includes(MISSING_DEPS_ERROR)
+export function profileDepKeys(deps, profileDir) {
+  const pkgJsonPath = join(profileDir, 'package.json')
+  if (!deps.fs.existsSync(pkgJsonPath)) return new Set()
+  const pkgJson = JSON.parse(deps.fs.readFileSync(pkgJsonPath, 'utf8'))
+  return new Set(Object.keys(pkgJson?.dependencies ?? {}))
 }
 
 /**
@@ -905,10 +906,11 @@ export async function provisionIsolatedProfile(deps, { dshHome, bin, pnpmBin, bu
 
 /**
  * 安装六包：先全树联接中止判（外指联接在场即抛，零移除动作），再逐包冷启动解析 +
- * 同一哈希函数比对——全一致跳过；否则 `remove` 六包条目（「依赖不存在」视为已达成；
- * 其它任何非零即中止并携带完整 stderr——虚拟仓库漂移类错误绝不静默吞掉）→ `file:`
- * `add` bundle 目录（file: 虚拟 store 键按源路径编码，出包目录按内容哈希分子目录规避
- * 陈旧 CAS 副本）。add 非零即抛并携带完整 stderr。
+ * 同一哈希函数比对——全一致跳过；否则按 profile package.json dependencies 键集清场：
+ * 只对在场的条目 `remove`（不在场即事实跳过，清场目的已达成）；remove 非零一律中止并
+ * 携带完整 stderr——虚拟仓库漂移类错误绝不静默吞掉。随后 `file:` `add` bundle 目录
+ * （file: 虚拟 store 键按源路径编码，出包目录按内容哈希分子目录规避陈旧 CAS 副本）。
+ * add 非零即抛并携带完整 stderr。
  *
  * @param {HostDeps} deps 注入依赖
  * @param {{ bin: string, dshHome: string, bundleDir: string, profileDir: string }} input 安装输入
@@ -924,9 +926,11 @@ export async function installPackages(deps, { bin, dshHome, bundleDir, profileDi
     return installed !== undefined && packageContentHash(deps, installed) === packageContentHash(deps, dir)
   })
   if (allMatch) return { installed: false }
+  const depKeys = profileDepKeys(deps, profileDir)
   for (const pkg of SIX_PKGS) {
+    if (!depKeys.has(pkg)) continue // 不在 dependencies 键集内——条目本就缺席，跳过 remove
     const rem = await runDsh(deps, bin, ['plugin', '--profile', 'web', 'remove', pkg], dshHome)
-    if (rem.code !== 0 && !isMissingDepsRemoveError(rem.stderr)) {
+    if (rem.code !== 0) {
       throw new Error(`插件移除失败（dsh plugin remove ${pkg} exit ${String(rem.code)}）\n${rem.stderr}`)
     }
   }
@@ -1139,7 +1143,7 @@ export async function upOne(deps, worktreeRoot, { reclone = false } = {}) {
       return { code: 0, payload: instanceInfo(state) } // 复用分支——从不杀任何进程
     }
     // S6–S8：隔离 home 就绪（缺席时克隆 → 联接中止判 → node_modules 重建）+ 安装
-    // （全一致跳过；否则 remove 六包 → file: add bundle）
+    // （全一致跳过；否则按 dependencies 键集 remove 在场条目 → file: add bundle）
     const profileDir = join(paths.home, 'profiles', 'web')
     const bin = resolveDshBin(deps)
     const pnpmBin = resolvePnpmBin(deps)
