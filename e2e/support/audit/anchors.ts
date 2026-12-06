@@ -8,9 +8,9 @@
 //      非「旧仓任务文件 → 新库」迁移面）；
 //   ③ SC3 发现面只读文件面（discovery.ts fs 读三件套封闭 + 零写调用 + 单向阀门标记在场
 //      + 吸收白名单常量封闭集——运行面树快照归 audit-anchors.spec.ts）；
-//   ④ web 无编排逻辑（写动词调用形/数据层 import/fs 写禁令——web 只经 RPC 薄 Controller）
-//      + 旧技能悬空引用零残留（1.16 断言面迁移：引用形制 = 裸名「X 技能」+ experts 档案域
-//      skills 标签——Skill(skill="X") 形制随 1.9 技能退役零残留，扫描域迁至档案域接线正门）。
+//   ④ 旧技能悬空引用零残留（1.16 断言面迁移：引用形制 = 裸名「X 技能」+ experts 档案域
+//      skills 标签——Skill(skill="X") 形制随 1.9 技能退役零残留，扫描域迁至档案域接线正门；
+//      「web 无编排」锚随 apps/web 退役移除）。
 import { readdirSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -35,8 +35,6 @@ function hitsToFindings(anchor: string, hits: readonly SourceScanHit[]): AuditFi
 /** watch 类 import/调用禁令扫描域（G0 覆盖 web+core——此处四工件产品运行时源全集冗余） */
 const WATCH_SCAN_DIRS = [
   'packages/core/src/forge',
-  'apps/web/src',
-  'apps/host/src',
 ] as const
 
 const WATCH_RULES = [
@@ -66,36 +64,16 @@ const WATCH_RULES = [
 const FORBIDDEN_MODULE_NAME_RE = /(watch|backflow|reflux|resync|snapshot[-_]?sync|sync[-_]?back)/i
 
 /**
- * 锚①豁免清单（SC2 禁令对象 = forge 状态投影的常驻重扫/回流；非 forge 状态面的
- * UI/宿主定时器不在此列——新增豁免须附一句定性，禁静默扩池）：
- *   · ForgeRemoteEntry/ForgeRemoteView：手机远程面的 renderer 状态刷新（REMOTE_STATUS_POLL_MS
- *     轮询 boot manifest 快照 + 倒计时秒进）——消费面轮询非投影重建；
- *   · boot/child.ts：宿主子进程日志轮转计时器——进程管理面，与 forge 状态无关；
- *   · boot/forge-stream.ts：SSE 心跳 setInterval——传输层 keep-alive ping（判活对齐
- *     mobile sse 引擎 15s 口径），非 forge 状态投影轮询（随连接销毁，无状态重扫）。
- *   · apps/host/src/telemetry/appender.ts：diag counters 周期自证定时器——诊断计数增量
- *     上报（退订器清理 + unref，零 forge 状态读取），非状态投影轮询。
- */
-const WATCH_RULE_EXEMPT_FILES: readonly string[] = [
-  'apps/web/src/views/remote/ForgeRemoteEntry.tsx',
-  'apps/web/src/views/remote/ForgeRemoteView.tsx',
-  'apps/host/src/boot/child.ts',
-  'apps/host/src/boot/forge-stream.ts',
-  'apps/host/src/telemetry/appender.ts',
-]
-
-const isExempt = (relFile: string): boolean => WATCH_RULE_EXEMPT_FILES.some((f) => relFile === f)
-
-/**
- * 锚①：core forge 域（+产品运行时源）禁 watch/回流/快照同步/轮询守护。
+ * 锚①：core forge 域禁 watch/回流/快照同步/轮询守护。
  * SC2 直读纪律：状态全部从库直读，重建只经用户显式触发——常驻监听/定时回流 = 违规。
+ * （apps/web、apps/host 豁免清单随宿主层退役移除——apps/ 已整体删除。）
  */
 export function auditForgeNoWatchBackflow(root: string = REPO_ROOT): AuditFinding[] {
   const findings: AuditFinding[] = []
   for (const dir of WATCH_SCAN_DIRS) {
     const absDir = join(root, dir)
     if (!pathExists(absDir)) continue
-    findings.push(...hitsToFindings('sc2-no-watch', scanFilesForRules(root, listSourceFiles(absDir), WATCH_RULES).filter((h) => !isExempt(h.file))))
+    findings.push(...hitsToFindings('sc2-no-watch', scanFilesForRules(root, listSourceFiles(absDir), WATCH_RULES)))
   }
   const forgeDir = join(root, 'packages/core/src/forge')
   for (const abs of listSourceFiles(forgeDir)) {
@@ -115,8 +93,6 @@ export function auditForgeNoWatchBackflow(root: string = REPO_ROOT): AuditFindin
 /** 迁移工具标识扫描域（产品运行时源四工件——旧仓任务文件批量/命令式迁移面） */
 const MIGRATION_SCAN_DIRS = [
   'packages/core/src',
-  'apps/web/src',
-  'apps/host/src',
 ] as const
 
 const MIGRATION_RULES = [
@@ -213,43 +189,7 @@ export function auditAbsorptionWhitelist(): AuditFinding[] {
   return findings
 }
 
-// ───────────────────────── 锚④：web 无编排逻辑 + 旧技能引用零悬空 ─────────────────────────
-
-/** web 编排禁令（写动词调用形——SC7 面分治：add/claim/submit/createProposal/transitionProposal = tool 专属） */
-const WEB_RULES = [
-  {
-    id: 'web-write-verb-call',
-    pattern: /\b(?:addTask|claimTask|submitTask|createProposal|transitionProposal)\s*\(/,
-    message: 'web 无编排：写动词调用形在场（tool 专属动词——web 只经 RPC 人类面 transition/读面）',
-  },
-  {
-    id: 'web-dispatch-prompt',
-    pattern: /\bdispatchPrompt\b/,
-    message: 'web 无编排：dispatchPrompt 合成/引用在场（简报合成 = core claimTask 内聚）',
-  },
-  {
-    id: 'web-data-layer-import',
-    pattern: /(?:from\s*|import\s*\(\s*|require\s*\(\s*)['"](?:@dsh-forge\/(?:core|knowledge)|better-sqlite3)['"]/,
-    message: 'web 无编排：禁数据层直连 import（renderer 只经 IPC RPC）',
-  },
-  {
-    id: 'web-fs-write',
-    pattern: /\b(?:writeFileSync|appendFileSync|mkdirSync|rmSync|unlinkSync|cpSync|renameSync)\s*\(/,
-    message: 'web 无编排：禁 fs 写调用（单一写入路径 = core 服务独占）',
-  },
-] as const
-
-/**
- * 锚④a：web 无编排逻辑（apps/web 只读渲染 + RPC 薄 Controller——MVC 落位裁决：
- * Controller = RPC 通道族（人类面）+ tool 面（agent 面）；apps/web = View）。
- * 转移对话框 submitTaskTransition（RPC transition 人类通道）与 UI 文案字符串不命中
- * （调用形要求动词后紧跟 `(`）。
- */
-export function auditWebNoOrchestration(root: string = REPO_ROOT): AuditFinding[] {
-  const webDir = join(root, 'apps/web/src')
-  if (!pathExists(webDir)) return [{ anchor: 'web-no-orchestration', detail: 'apps/web/src 缺席' }]
-  return hitsToFindings('web-no-orchestration', scanFilesForRules(root, listSourceFiles(webDir), WEB_RULES))
-}
+// ───────────────────────── 锚④：旧技能引用零悬空 ─────────────────────────
 
 /**
  * 技能引用扫描域（expert-squad-forge-2 档案域——技能接线正门：frontmatter skills 标签 +
@@ -349,7 +289,6 @@ export function runAllSourceAuditAnchors(root: string = REPO_ROOT): AuditFinding
     ...auditNoLegacyMigrationTool(root),
     ...auditDiscoveryReadOnlyFace(root),
     ...auditAbsorptionWhitelist(),
-    ...auditWebNoOrchestration(root),
     ...auditSkillReferencesResolved(root),
   ]
 }

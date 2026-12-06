@@ -1,5 +1,6 @@
 // 5.3 审计锚单测（Hard Rule 落 test 面）：两段——
-//   ① 对当前仓零残留：六锚（no-watch/零迁移/发现面只读+白名单/web 无编排/技能引用零悬空）
+//   ① 对当前仓零残留：五锚（no-watch/零迁移/发现面只读+白名单/技能引用零悬空；
+//      「web 无编排」锚随 apps/web 退役移除）
 //      全量跑批断言空 findings（`pnpm test` 单测门常驻——审计锚的第一落点）；
 //   ② 规则自证（lint-selftest 同形制）：临时目录负样例种植 → 逐规则拦截断言 → 清理
 //      （引擎漏报 = 审计失效；豁免行 audit-allow 语义一并锁定）。
@@ -13,7 +14,6 @@ import {
   auditForgeNoWatchBackflow,
   auditNoLegacyMigrationTool,
   auditSkillReferencesResolved,
-  auditWebNoOrchestration,
   runAllSourceAuditAnchors,
 } from './anchors.js'
 import { stripSourceComments } from './source-scan.js'
@@ -24,10 +24,10 @@ afterEach(() => {
   for (const root of tempRoots.splice(0)) rmSync(root, { recursive: true, force: true })
 })
 
-describe('5.3 审计锚①：当前仓零残留（SC2/SC8/SC3/web 无编排/技能零悬空）', () => {
+describe('5.3 审计锚①：当前仓零残留（SC2/SC8/SC3/技能零悬空）', () => {
   // 全仓同步扫描单跑 ~3s；全量套件并行负载下曾超 5s 默认限时（worker 竞争）——非回归红线，
   // 提时到 30s（findings 断言本身不受影响——零残留语义不变）
-  it('六锚全量跑批 → 零 findings', () => {
+  it('五锚全量跑批 → 零 findings', () => {
     const findings = runAllSourceAuditAnchors()
     expect(findings, findings.map((f) => `${f.anchor}: ${f.detail}`).join('\n')).toEqual([])
   }, 30_000)
@@ -90,28 +90,6 @@ describe('5.3 审计锚②：规则自证（负样例种植 → 拦截断言—�
     expect(details).toContain('writeFileSync(')
     expect(details).toContain('≠ 读三件套封闭集')
     expect(details).toContain('INSERT OR IGNORE')
-  })
-
-  it('web 写动词调用形 / dispatchPrompt / 数据层 import / fs 写 → 四路拦截（submitTaskTransition 人类通道不误伤）', () => {
-    const root = plantRepo()
-    const write = (rel: string, content: string): void => {
-      mkdirSync(join(root, rel, '..'), { recursive: true })
-      writeFileSync(join(root, rel), content, 'utf8')
-    }
-    write(
-      'apps/web/src/views/bad.tsx',
-      [
-        'import { openDatabase } from "@dsh-forge/core"',
-        'const dispatchPrompt = build(x)',
-        'await claimTask(input)',
-        'writeFileSync(p, "x")',
-        'const ok = await submitTaskTransition(client, payload) // 人类通道 RPC——不误伤',
-      ].join('\n'),
-    )
-    const findings = auditWebNoOrchestration(root)
-    const rules = new Set(findings.map((f) => f.detail.match(/\[([a-z-]+)\]/)?.[1]))
-    expect(rules).toEqual(new Set(['web-data-layer-import', 'web-dispatch-prompt', 'web-write-verb-call', 'web-fs-write']))
-    expect(findings.every((f) => !f.detail.includes('submitTaskTransition'))).toBe(true)
   })
 
   it('档案域悬空技能引用 → 拦截；挂载名与仓内文档路径解析通过（1.16 断言面迁移——裸名「X 技能」+ skills 标签）', () => {

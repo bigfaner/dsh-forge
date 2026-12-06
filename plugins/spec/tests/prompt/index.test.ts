@@ -474,7 +474,6 @@ describe('禁词机检——config.mode/presetModeOf 双模板面零残留（AC6
   // tests/prompt/ → spec 包根两级上：tests/prompt → tests → 包根
   const SPEC_ROOT = fileURLToPath(new URL('../..', import.meta.url))
   // 包根 → 仓检出根三级上：plugins/spec → plugins → 检出根
-  const REPO_ROOT = fileURLToPath(new URL('../../../../', import.meta.url))
   const read = (abs: string) => readFileSync(abs, 'utf8')
 
   it('spec 包源码零预设知识（expedition/blitz/远征/突击/presetModeOf/config.mode 禁现）', () => {
@@ -485,13 +484,6 @@ describe('禁词机检——config.mode/presetModeOf 双模板面零残留（AC6
       read(join(SPEC_ROOT, 'cordis.patch.yml'))
     for (const banned of ['expedition', 'blitz', '远征', '突击', 'presetModeOf', 'config.mode']) {
       expect(src, `禁词「${banned}」命中 spec 包源码`).not.toContain(banned)
-    }
-  })
-
-  it('宿主 preset 底稿 plugin-forge 行零 mode 键残留', () => {
-    for (const preset of ['expedition.patch.yml', 'blitz.patch.yml']) {
-      const lines = read(join(REPO_ROOT, 'apps', 'host', 'src', 'profile', 'presets', preset)).split(/\r?\n/)
-      expect(lines.some((l) => /^ *mode: *(expedition|blitz) *$/.test(l)), `${preset} 残留 mode 键`).toBe(false)
     }
   })
 })
