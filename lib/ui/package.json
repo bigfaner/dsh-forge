@@ -1,9 +1,9 @@
 {
   "name": "@dsh-forge/lib-ui",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
-  "description": "公共 ui 子包：slot 键与双形态 priority 约定具名常量单源（host-integration-fixes 裁决 5）——sidebar.right.pane.tab 槽名 / dswf-overview tab 键 / project 0 · task-loop -10 priority 常量；子路径 /workbench-service（工作台桥契约单源：桥接口、forgeWorkbench 服务键、类型化取面/登记/订阅助手）。零运行时依赖纯常量包（cordis/lib-api 仅类型面 devDependencies）。",
+  "description": "公共 ui 子包：slot 键与双形态 priority 约定具名常量单源（host-integration-fixes 裁决 5）——sidebar.right.pane.tab 槽名 / dswf-overview tab 键 / project 0 · task-loop -10 priority 常量；子路径 /workbench-service（工作台桥契约单源：桥接口、forgeWorkbench 服务键、类型化取面/登记/订阅助手）、/plugin-events（slash/input-insert-* UI 事件契约单源：事件名与线载荷类型）。零运行时依赖纯常量包（cordis/lib-api 仅类型面 devDependencies）。",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -14,6 +14,10 @@
     "./workbench-service": {
       "types": "./dist/workbench-service.d.ts",
       "import": "./dist/workbench-service.js"
+    },
+    "./plugin-events": {
+      "types": "./dist/plugin-events.d.ts",
+      "import": "./dist/plugin-events.js"
     }
   },
   "files": [

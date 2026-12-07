@@ -3,14 +3,16 @@
 // ForgeProgressEventKeyAssertion 编译期承担（dispatch-loop 同款）。
 import { describe, expect, it, vi } from 'vitest'
 import {
+  FORGE_PROGRESS_EVENT_TYPE,
+  type ForgeProgressEventData,
+} from '@dsh-forge/lib-api/plugin-events'
+import {
   adaptSessionProgressAppend,
   createSubmitSettleDisplay,
   FORGE_PROGRESS_SCENARIO as S,
-  FORGE_PROGRESS_EVENT_TYPE,
   FORGE_PROGRESS_SCENARIOS,
   isForgeProgressData,
   registerProgressEventVocabulary,
-  type ForgeProgressEventData,
   type SubmitSettleDisplayInput,
 } from '../../host/progress/index.js'
 import type { AgentLookupFace } from '../../host/faces.js'

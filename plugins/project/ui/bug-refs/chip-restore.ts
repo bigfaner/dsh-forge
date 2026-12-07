@@ -14,7 +14,7 @@
 // 同径）；本文件零上游 import。
 import { pendingBugChipRestores } from './bug-source.js'
 import {
-  INPUT_INSERT_REFERENCE_EVENT,
+  SLASH_INPUT_INSERT_REFERENCE_EVENT,
   type ComposerInputFace,
   type ReferenceInsertMirror,
   type ReferenceInsertServices,
@@ -99,7 +99,7 @@ function rebuildPass(
     try {
       applied = services.bail(
         services.sessions.binding(sessionId)?.ctx,
-        INPUT_INSERT_REFERENCE_EVENT,
+        SLASH_INPUT_INSERT_REFERENCE_EVENT,
         { reference, span },
       )
     } catch {

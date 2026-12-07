@@ -708,3 +708,78 @@ export function forgePresenceProbeOf(ctx: unknown): () => boolean {
   return () =>
     emitForgePluginPresenceQuery(emit, { plugin: '@dsh-forge/forge' })
 }
+
+// ─────────────────────────── M3 事件类型化（plugin-interaction-contract-m3 §事件类型化） ───────────────────────────
+//
+// forge/progress 是官方 SessionEventMap 合并键的会话事件（非 cordis emit 通道）：写入方
+// task-loop host 经 session.append 落 owner 会话日志，读取方 task-loop ui 经客户端事件流
+// match 消费。事件名与线载荷类型在此恰一处定义；plugins 目录内的写入点与读取点一律引用
+// 本文件常量——包内字面量或自定义常量即红（接线锚字面量禁令，扫描面 host/shared/ui）。
+// 场景码词表（FORGE_PROGRESS_SCENARIO 及其派生类型）归 task-loop 插件域，不进 lib——
+// 线载荷的 scenario 字段在本文件按宽松档（string）承载，词表窄收归消费方。
+
+/** 'forge/progress' 会话事件类型键（SessionEventMap 合并键 = 客户端 match 判别字面量，双侧同源） */
+export const FORGE_PROGRESS_EVENT_TYPE = 'forge/progress' as const
+
+/** 池计数（折叠摘要行的进度段——claim 时点快照，可选） */
+export interface ForgeProgressCounts {
+  readonly pending: number
+  readonly running: number
+  readonly done: number
+}
+
+/**
+ * 'forge/progress' 事件线载荷（SessionEventMap 合并值——纯 JSON）。
+ * verb = 循环动词（用户视角动作词，无机制词）；scenario = 场景码（精确场景，新消费面
+ * 以此为准——verb 保留向后兼容，旧事件流可读）。scenario 值域词表归 task-loop 域
+ * （ForgeProgressScenario），本文件按宽松档承载。
+ */
+export interface ForgeProgressEventData {
+  /** 任务源标识（/run-dag-tasks 绑定语义同源值） */
+  readonly sourceSlug: string
+  /**
+   * 循环动词：claim=领取 / claim-resume=恢复领取 / settle=结算 / stop=停止 /
+   * suspend=挂起待处置 / startup=启动 / retry=自动重试 / halt=受阻终局 /
+   * timeout=超时终局 / finish-all=全部完成终局 / loop=循环级状态（无专属动词族） /
+   * triage=处置分析（triage-progress-row——running/终态两用，终态折入 note）
+   */
+  readonly verb:
+    | 'claim'
+    | 'claim-resume'
+    | 'settle'
+    | 'stop'
+    | 'suspend'
+    | 'startup'
+    | 'retry'
+    | 'halt'
+    | 'timeout'
+    | 'finish-all'
+    | 'loop'
+    | 'triage'
+  /** 结果状态（running=进行中 / completed=已完成 / blocked=阻塞 / interrupted=已中断） */
+  readonly status: 'running' | 'completed' | 'blocked' | 'interrupted'
+  /** 任务键（`slug/localId`——领取/结算/停止的归属任务；缺席 = 循环级事件） */
+  readonly taskKey?: string
+  /** 任务标题（人类视角行展示——领取/结算/停止等携带任务的事件在列） */
+  readonly taskTitle?: string
+  /**
+   * 执行专家键（loop-card-task-context——claim 链解析带回，携带任务键的事件在列；
+   * 缺席 = 未用类型/程序段 persona 形态兼容，旧事件流零回归）
+   */
+  readonly expertKey?: string
+  /** worker 子会话 id（行点击跳转锚——spawn 成功后的事件在列） */
+  readonly workerSessionId?: string
+  /**
+   * 处置 attempt 序号（triage 处置族专用——权威源 = 驱动器处置簿 attempts；
+   * 消费端读本字段渲染「第 n 次」，禁止从 note 人类文案反解。缺席 = 非 triage 族/旧载荷）
+   */
+  readonly attempt?: number
+  /** 场景码（{major}/{minor}——值域词表归 task-loop 域 ForgeProgressScenario；缺席 = 旧载荷兼容） */
+  readonly scenario?: string
+  /** 叙述注记（阻塞/挂起原因摘要等——用户/agent 双端可见） */
+  readonly note?: string
+  /** 池计数快照（claim 时点——可选） */
+  readonly counts?: ForgeProgressCounts
+  /** 时间戳（epoch 毫秒——驱动器发射点打点） */
+  readonly at: number
+}

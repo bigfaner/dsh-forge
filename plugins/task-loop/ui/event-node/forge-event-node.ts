@@ -53,8 +53,9 @@ export const FORGE_EVENT_NODE_SLOT = 'conversation.chat.node'
 /** 官方 Chat 目标键（forgeEventGroupDefinition.target 与 previousStateOf 窄读同源） */
 const CHAT_TARGET = 'chat'
 
-/** 'forge/progress' 会话事件类型键（plugin-forge FORGE_PROGRESS_EVENT_TYPE 字面量镜像——零跨包 import） */
-export const FORGE_PROGRESS_EVENT_TYPE = 'forge/progress'
+/** 'forge/progress' 会话事件类型键（单源在 lib-api plugin-events——M3 事件类型化；bundle 期内联） */
+import { FORGE_PROGRESS_EVENT_TYPE } from '@dsh-forge/lib-api/plugin-events'
+export { FORGE_PROGRESS_EVENT_TYPE }
 
 /**
  * 诊断发射注入面（D2 fail-visible——AGENTS §7 可观测性纪律）：本模块纯模块零 import
@@ -443,7 +444,7 @@ function streamStateOf(value: unknown): ForgeEventStreamState | undefined {
  *    TURN_PROCESS_INDEPENDENT_KINDS 硬编码 Set 无白名单通道）——本模块不再预判
  *    折叠区间（台账路线拆除，判例 d44fbaec），锚定组末真实 seq 后落位/折叠归属由
  *    官方谓词单点裁决（裁决让渡）。
- *  - [私有镜像] FORGE_PROGRESS_EVENT_TYPE 镜像 plugin-forge FORGE_PROGRESS_EVENT_TYPE
+ *  - [私有镜像→lib 单源] FORGE_PROGRESS_EVENT_TYPE 引 lib-api plugin-events 单源
  *    字面量（同仓内常量、零跨包 import——升版本同步核销字符串）。
  *  - [公开 API] user/message content blocks（ContentBlock {type:'text',text}）与
  *    source 字段形状——官方 SessionEvent 公开载荷面。

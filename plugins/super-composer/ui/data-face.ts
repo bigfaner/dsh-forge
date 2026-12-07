@@ -26,6 +26,12 @@ import type {
   MiniMentionMenu,
 } from './mini-composer.js'
 import { splitQuoteSegments } from './mini-composer.js'
+// slash/input-insert-* 事件名单源（lib-ui plugin-events——M3 事件类型化；client bundle
+// 期 esbuild 内联，输出面自含纪律不变——源码期零事件名字面量）。
+import {
+  SLASH_INPUT_INSERT_REFERENCE_EVENT,
+  SLASH_INPUT_INSERT_TEXT_EVENT,
+} from '@dsh-forge/lib-ui/plugin-events'
 
 // ─────────────────────────── 官方面结构同型镜像 ───────────────────────────
 
@@ -621,7 +627,7 @@ export function createSuperComposerDataFace(
       if (before === undefined) return false
       let applied: unknown
       try {
-        applied = bail(binding.ctx, 'slash/input-insert-reference', {
+        applied = bail(binding.ctx, SLASH_INPUT_INSERT_REFERENCE_EVENT, {
           reference,
           span: span ?? tailSpanOf(before),
         })
@@ -655,7 +661,8 @@ export function createSuperComposerDataFace(
       if (bail === undefined || binding === undefined) return false
       try {
         return (
-          bail(binding.ctx, 'slash/input-insert-text', { text, span }) === true
+          bail(binding.ctx, SLASH_INPUT_INSERT_TEXT_EVENT, { text, span }) ===
+          true
         )
       } catch {
         return false

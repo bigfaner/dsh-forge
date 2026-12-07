@@ -17,7 +17,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { KNOWN_SESSION_EVENT_TYPES } from '@deepseek-ai/dsh-session'
 import taskLoopPlugin from '../../host/index.js'
-import { FORGE_PROGRESS_EVENT_TYPE } from '../../host/progress/index.js'
+import { FORGE_PROGRESS_EVENT_TYPE } from '@dsh-forge/lib-api/plugin-events'
 import { WORKER_BUG_ESSENTIAL_TOOLS } from '../../host/dispatch-core/assemble.js'
 import {
   assembleTaskLoopServices,

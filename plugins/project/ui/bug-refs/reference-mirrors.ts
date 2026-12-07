@@ -68,5 +68,5 @@ export interface ReferenceInsertServices {
   readonly bail: ScopedEventBail
 }
 
-/** 官方 scoped 引用插入事件名（上游 input.d.ts Events 契约字面量——span-CAS 变更动词） */
-export const INPUT_INSERT_REFERENCE_EVENT = 'slash/input-insert-reference'
+/** 官方 scoped 引用插入事件名（单源在 lib-ui plugin-events——本文件对 chip-restore 既有消费面保持再导出） */
+export { SLASH_INPUT_INSERT_REFERENCE_EVENT } from '@dsh-forge/lib-ui/plugin-events'

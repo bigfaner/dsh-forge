@@ -1,10 +1,8 @@
 // chip-restore 测试（定位：单测——bug 4b34e5d8 重建缝：纯文本草稿 → 官方 scoped 事件
 // span-CAS 重建 chip；零 DOM / 零真实 RPC——bail/state 全注入替身）。
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import {
-  INPUT_INSERT_REFERENCE_EVENT,
-  type ReferenceInsertServices,
-} from './reference-mirrors.js'
+import { SLASH_INPUT_INSERT_REFERENCE_EVENT } from '@dsh-forge/lib-ui/plugin-events'
+import { type ReferenceInsertServices } from './reference-mirrors.js'
 import { watchBugChipRestore } from './chip-restore.js'
 
 /** 可编程输入面（快照队列 + 订阅收集——重放循环逐帧取帧） */
@@ -83,15 +81,19 @@ describe('watchBugChipRestore（bug 4b34e5d8——纯文本草稿 chip 重建缝
     })
     const dispose = watchBugChipRestore(f.services, 's-1')
     expect(f.bail).toHaveBeenCalledTimes(1)
-    expect(f.bail).toHaveBeenCalledWith(f.actx, INPUT_INSERT_REFERENCE_EVENT, {
-      reference: {
-        source: 'dswf-bug',
-        ref: 'bug:bg-1',
-        label: '修 bug',
-        clipboardText: '@[修 bug](bug:bg-1)',
+    expect(f.bail).toHaveBeenCalledWith(
+      f.actx,
+      SLASH_INPUT_INSERT_REFERENCE_EVENT,
+      {
+        reference: {
+          source: 'dswf-bug',
+          ref: 'bug:bg-1',
+          label: '修 bug',
+          clipboardText: '@[修 bug](bug:bg-1)',
+        },
+        span: { start: 2, end: 2 + '@[修 bug](bug:bg-1)'.length, draftRev: 3 },
       },
-      span: { start: 2, end: 2 + '@[修 bug](bug:bg-1)'.length, draftRev: 3 },
-    })
+    )
     dispose()
   })
 

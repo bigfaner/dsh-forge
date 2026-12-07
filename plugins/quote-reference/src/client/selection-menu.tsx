@@ -211,8 +211,8 @@ export interface QuoteInsertServices {
   readonly bail: ScopedEventBail
 }
 
-/** 官方 scoped 引用插入事件名（上游 input.d.ts Events 契约字面量）。 */
-export const INPUT_INSERT_REFERENCE_EVENT = 'slash/input-insert-reference'
+/** 官方 scoped 引用插入事件名（单源在 lib-ui plugin-events——M3 事件类型化；本包零自定义常量） */
+import { SLASH_INPUT_INSERT_REFERENCE_EVENT } from '@dsh-forge/lib-ui/plugin-events'
 
 /** TokenSpan 结构同型镜像（span-CAS 三元组）。 */
 export interface TokenSpanMirror {
@@ -290,7 +290,7 @@ export function insertReferenceAtTail(
   if (face === undefined || state === undefined) return false
   let applied: unknown
   try {
-    applied = services.bail(binding.ctx, INPUT_INSERT_REFERENCE_EVENT, {
+    applied = services.bail(binding.ctx, SLASH_INPUT_INSERT_REFERENCE_EVENT, {
       reference,
       span: tailSpanOf(state),
     })

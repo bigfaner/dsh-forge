@@ -73,6 +73,9 @@ function progressLogOptionalString(value: unknown): string | undefined {
   return typeof value === 'string' && value !== '' ? value : undefined
 }
 
+/** 事件名单源（lib-api plugin-events——M3 事件类型化；本面零自定义常量） */
+import { FORGE_PROGRESS_EVENT_TYPE } from '@dsh-forge/lib-api/plugin-events'
+
 /** 单枚进度事件录取（逐条守卫 → 追加快照 + 通知订阅面；畸形 = 静默跳过） */
 export function tapForgeProgressEvent(event: {
   readonly type?: unknown
@@ -80,7 +83,7 @@ export function tapForgeProgressEvent(event: {
   readonly data?: unknown
 }): void {
   if (
-    event?.type !== 'forge/progress' ||
+    event?.type !== FORGE_PROGRESS_EVENT_TYPE ||
     typeof event.seq !== 'number' ||
     !Number.isFinite(event.seq)
   )

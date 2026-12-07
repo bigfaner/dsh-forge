@@ -531,6 +531,9 @@ importers:
       '@deepseek-ai/dsh-client-ui-primitives':
         specifier: 0.2.2-rc.5
         version: 0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)
+      '@dsh-forge/lib-ui':
+        specifier: workspace:*
+        version: link:../../lib/ui
       '@types/node':
         specifier: 24.19.0
         version: 24.19.0
@@ -646,6 +649,9 @@ importers:
       '@deepseek-ai/dsh-client-ui-sidebar-right':
         specifier: 0.2.2-rc.5
         version: 0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)
+      '@dsh-forge/lib-ui':
+        specifier: workspace:*
+        version: link:../../lib/ui
       '@lexical/history':
         specifier: 0.49.0
         version: 0.49.0(typescript@7.0.2(patch_hash=f489e88163b14ef1d0f9efffaa20febbffd1097f3fd7022dff00ce0d48f9b710))

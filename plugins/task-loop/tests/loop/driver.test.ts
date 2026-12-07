@@ -75,7 +75,7 @@ import type {
   Narrator,
 } from '../../host/notify/index.js'
 import { FORGE_PROGRESS_SCENARIO as S } from '../../host/progress/index.js'
-import type { ForgeProgressEventData } from '../../host/progress/index.js'
+import type { ForgeProgressEventData } from '@dsh-forge/lib-api/plugin-events'
 import type { ForgeEventSink } from '../../host/events/sink.js'
 import type {
   FlywheelRecordRow,

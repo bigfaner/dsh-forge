@@ -2173,13 +2173,13 @@ describe('接线锚：当前代码实扫（wired 判定 + 清单输出——AC18
   })
 })
 
-describe('事件名字面量禁令（收编守卫——插件 host/shared 生产源码零接线字面量）', () => {
-  it('host/shared 源码里基线 cordis 事件契约名不作为接线调用事件名实参的字面量出现', () => {
+describe('事件名字面量禁令（收编守卫——插件 host/shared/ui 生产源码零接线字面量）', () => {
+  it('host/shared/ui 源码里基线 cordis 事件契约名不作为接线调用事件名实参的字面量出现', () => {
     const baseline = loadBaseline()
     const eventNames = baseline.contracts
       .filter((c) => c.channel === 'cordis-event')
       .map((c) => c.export)
-    const files = collectSegmentFiles(['host', 'shared'])
+    const files = collectSegmentFiles(['host', 'shared', 'ui'])
     const constTable = buildConstTable(files)
     const hits = literalBanHits(eventNames, files, constTable)
     expect(
@@ -2187,6 +2187,57 @@ describe('事件名字面量禁令（收编守卫——插件 host/shared 生产
         (h) => `${h.file}（${h.method} 调用实参位字面量 "${h.literal}"）`,
       ),
     ).toEqual([])
+  })
+})
+
+// ──────────────────── 三事件名 lib 单源（plugin-interaction-contract-m3 §事件类型化） ───────────────────────────
+
+describe('三事件名 lib 单源（m3——forge/progress 与 slash/input-insert-* 事件名只在 lib 定义）', () => {
+  /** m3 收敛的三个事件名 → lib 内唯一合法定义路径 */
+  const SINGLE_SOURCE = [
+    ['forge/progress', 'lib/api/src/plugin-events.ts'],
+    ['slash/input-insert-reference', 'lib/ui/src/plugin-events.ts'],
+    ['slash/input-insert-text', 'lib/ui/src/plugin-events.ts'],
+  ] as const
+
+  it('plugins 生产源码零字面量接线实参、零包内自定义常量；lib 内各恰一处定义于单源路径', () => {
+    const names: string[] = SINGLE_SOURCE.map(([name]) => name)
+    const pluginFiles = collectProductionFiles().filter((f) =>
+      isDiscoveryProductionFile(f.path),
+    )
+    const pluginConsts = buildConstTable(pluginFiles)
+    // 包内自定义常量：任何插件生产源码 const 回值到三个事件名即红
+    const leakedConsts = [...pluginConsts.entries()].filter(([, value]) =>
+      names.includes(value),
+    )
+    expect(leakedConsts.map(([key]) => `包内常量 ${key} 回值事件名`)).toEqual(
+      [],
+    )
+    // 字面量：emit 族接线调用的事件名实参位出现三个名字即红（测试/夹具不入扫描面）
+    const hits = literalBanHits(names, pluginFiles, pluginConsts)
+    expect(
+      hits.map(
+        (h) => `${h.file}（${h.method} 调用实参位字面量 "${h.literal}"）`,
+      ),
+    ).toEqual([])
+    // lib 单源：每个事件名在 lib 内恰一处 const 定义，且落在点名路径
+    const libFiles = collectLibSourceFiles()
+    for (const [name, path] of SINGLE_SOURCE) {
+      const pathConsts = buildConstTable(
+        libFiles.filter((f) => f.path === path),
+      )
+      const defs = [...pathConsts.entries()].filter(
+        ([, value]) => value === name,
+      )
+      expect(defs, `${name} 恰一处定义于 ${path}`).toHaveLength(1)
+      const elseConsts = buildConstTable(
+        libFiles.filter((f) => f.path !== path),
+      )
+      expect(
+        [...elseConsts.entries()].filter(([, value]) => value === name),
+        `${name} 不得在 lib 其它路径定义`,
+      ).toEqual([])
+    }
   })
 })
 
