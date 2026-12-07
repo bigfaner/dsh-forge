@@ -342,7 +342,7 @@ function main() {
     process.exit(1)
   }
   console.log(
-    `[shell-spawn-lint] 0 违规（${scanned} 个文件扫描：禁包 cmd 壳 + shell 包装须隐藏窗口 + 子进程启动须隐藏窗口 + 禁 detached 子进程）`,
+    `[shell-spawn-lint] 0 违规（${scanned} 个文件扫描：禁包壳 + shell 包装须隐藏窗口 + 子进程启动须隐藏窗口 + 禁 detached 子进程）`,
   )
 }
 
