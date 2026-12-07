@@ -1,0 +1,102 @@
+{
+  "version": 1,
+  "comment": "受保护文件哈希基线：由 lints/lint-baseline.mjs --update 生成；键 = POSIX 相对仓库根路径；*.baseline.json 与 scripts/ 下文件不在枚举面。",
+  "files": {
+    ".prettierignore": {
+      "sha256": "e362d51c6224a36250bd398bf607052502736f50053ef6b4fb45b560d71ee063",
+      "approved": {
+        "question": ".prettierignore 以当前内容入哈希基线，是否批准？",
+        "answer": "批准（推荐）",
+        "date": "2026-12-07"
+      }
+    },
+    "lints/lint-all.mjs": {
+      "sha256": "5c9bc278868a0909e4a220c3d70aac312386f0d4e17f36d7021329575b372f7e",
+      "approved": {
+        "question": "lints/lint-all.mjs 以当前内容入哈希基线，是否批准？",
+        "answer": "批准（推荐）",
+        "date": "2026-12-07"
+      }
+    },
+    "lints/lint-baseline.mjs": {
+      "sha256": "b01466f79a2599c94c0148ebeb5968cc403a825b5cc0180cf9a7c16a4d596d29",
+      "approved": {
+        "question": "lints/lint-baseline.mjs 以当前内容入哈希基线，是否批准？",
+        "answer": "批准（推荐）",
+        "date": "2026-12-07"
+      }
+    },
+    "lints/lint-imports.mjs": {
+      "sha256": "cfdd50f1d2c7f3c40405b03d25f9e6c02f11ea60aa1e55bcc4a19086545f6321",
+      "approved": {
+        "question": "lints/lint-imports.mjs 以当前内容入哈希基线，是否批准？",
+        "answer": "批准（推荐）",
+        "date": "2026-12-07"
+      }
+    },
+    "lints/lint-package-json.mjs": {
+      "sha256": "3722b2e0d3df308b5444f246cc8c3fff8fef4a726957261fd380a5b8fa679a74",
+      "approved": {
+        "question": "lints/lint-package-json.mjs 以当前内容入哈希基线，是否批准？",
+        "answer": "批准（推荐）",
+        "date": "2026-12-07"
+      }
+    },
+    "lints/lint-platform.mjs": {
+      "sha256": "6154178cb0e1eb20118ca1c239ec8d3a1cf52b947e9605061491a14427360679",
+      "approved": {
+        "question": "lints/lint-platform.mjs 以当前内容入哈希基线，是否批准？",
+        "answer": "批准（推荐）",
+        "date": "2026-12-07"
+      }
+    },
+    "lints/lint-selftest.mjs": {
+      "sha256": "c9798b2d9f99896bfcf6ea19a03a52fe3f58c2747bb6e6486f4e3b03f90a9bad",
+      "approved": {
+        "question": "lints/lint-selftest.mjs 以当前内容入哈希基线，是否批准？",
+        "answer": "批准（推荐）",
+        "date": "2026-12-07"
+      }
+    },
+    "lints/lint-shell-spawn.mjs": {
+      "sha256": "642fdab4f3377a1d97709e7a265a2a584d564cafc0c455231230b80c39a6a762",
+      "approved": {
+        "question": "lints/lint-shell-spawn.mjs 以当前内容入哈希基线，是否批准？",
+        "answer": "批准（推荐）",
+        "date": "2026-12-07"
+      }
+    },
+    "lints/lint-tool-schema.mjs": {
+      "sha256": "5707802f69f0e73fcdb5f9919a435ae4612efc76788853a9727e3302d29076ec",
+      "approved": {
+        "question": "lints/lint-tool-schema.mjs 以当前内容入哈希基线，是否批准？",
+        "answer": "批准（推荐）",
+        "date": "2026-12-07"
+      }
+    },
+    "oxlint.config.ts": {
+      "sha256": "8d9ccad248ddeb017b80cfeb98c6f8bcbcb98c4d862a9bc41cd67fb9a4fe871c",
+      "approved": {
+        "question": "oxlint.config.ts 以当前内容入哈希基线，是否批准？",
+        "answer": "批准（推荐）",
+        "date": "2026-12-07"
+      }
+    },
+    "prettier.config.mjs": {
+      "sha256": "7233d0f1b2cac2fb25dacabc8d47530463e31744530a5d5beca97d3b1340c53c",
+      "approved": {
+        "question": "prettier.config.mjs 以当前内容入哈希基线，是否批准？",
+        "answer": "批准（推荐）",
+        "date": "2026-12-07"
+      }
+    },
+    "tests/structure/lint-baseline.test.ts": {
+      "sha256": "b4c590d89d069c814861d9e5789219b80fc9fe2daba7506df13b867daf7c3600",
+      "approved": {
+        "question": "tests/structure/lint-baseline.test.ts 在你批准后我又改了一处：给 writeRootFiles / writeBaseline 两个辅助函数补参数类型标注（原文件让 lint:test-types 报 6 个 TS7006/TS2345/TS7053，整链无法全绿）。以改后的内容重新入基线，是否批准？",
+        "answer": "批准（推荐）",
+        "date": "2026-12-07"
+      }
+    }
+  }
+}
