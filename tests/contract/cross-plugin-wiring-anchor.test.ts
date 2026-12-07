@@ -172,9 +172,88 @@ function buildConstTable(files: readonly VFile[]): Map<string, string> {
 
 type FileIndex = {
   file: VFile
+  /** 剥注释后的文本（literal 渠道匹配用——注释提及不再使判定命中） */
+  strippedText: string
   libCalls: Set<string>
   reflectCalls: { method: 'get' | 'provide'; key: string }[]
   wiredLiteralArgs: { method: string; literal: string }[]
+}
+
+/** 剥除源码注释（行注释与块注释；字符串与模板字面量内容保留——literal 渠道的接线
+ *  实参本身就在字符串字面量里，不能剥；诊断文案字符串由 literalBan 的 AST 判定管辖）。
+ *  模板字面量 ${} 内回到代码态，嵌套模板不深入（仓内扫描面无此形态）。 */
+function stripComments(src: string): string {
+  let out = ''
+  let i = 0
+  while (i < src.length) {
+    const c = src[i]!
+    const next = i + 1 < src.length ? src[i + 1]! : ''
+    if (c === '/' && next === '/') {
+      while (i < src.length && src[i] !== '\n') i++
+      continue
+    }
+    if (c === '/' && next === '*') {
+      i += 2
+      while (i < src.length && !(src[i] === '*' && src[i + 1] === '/')) i++
+      i += 2
+      out += ' '
+      continue
+    }
+    if (c === '"' || c === "'") {
+      out += c
+      i++
+      while (i < src.length && src[i] !== c) {
+        if (src[i] === '\\' && i + 1 < src.length) {
+          out += src.slice(i, i + 2)
+          i += 2
+          continue
+        }
+        out += src[i]
+        i++
+      }
+      if (i < src.length) {
+        out += c
+        i++
+      }
+      continue
+    }
+    if (c === '`') {
+      out += c
+      i++
+      let depth = 0
+      while (i < src.length) {
+        const ch = src[i]!
+        if (ch === '\\' && i + 1 < src.length) {
+          out += src.slice(i, i + 2)
+          i += 2
+          continue
+        }
+        if (ch === '`' && depth === 0) {
+          out += ch
+          i++
+          break
+        }
+        if (ch === '$' && src[i + 1] === '{') {
+          depth++
+          out += '${'
+          i += 2
+          continue
+        }
+        if (ch === '}' && depth > 0) {
+          depth--
+          out += ch
+          i++
+          continue
+        }
+        out += ch
+        i++
+      }
+      continue
+    }
+    out += c
+    i++
+  }
+  return out
 }
 
 function chainNames(e: TsNode): string[] {
@@ -218,6 +297,7 @@ function parseIndex(file: VFile, constTable: Map<string, string>): FileIndex {
 
   const idx: FileIndex = {
     file,
+    strippedText: stripComments(file.text),
     libCalls: new Set(),
     reflectCalls: [],
     wiredLiteralArgs: [],
@@ -316,8 +396,10 @@ function findSites(match: SideMatch, indexes: readonly FileIndex[]): string[] {
       if (hit && inPackages(idx.file.path, match.packages))
         sites.add(idx.file.path)
     } else {
+      // literal 渠道在剥注释后的文本上匹配（fix-4——清单里仍余 literal 条目：官方事件名
+      // /服务键缝/会话事件键；注释提及不再使判定命中，诊断文案由 literalBan AST 判定管辖）
       if (
-        idx.file.text.includes(match.literal) &&
+        idx.strippedText.includes(match.literal) &&
         inPackages(idx.file.path, match.packages)
       )
         sites.add(idx.file.path)
@@ -528,6 +610,51 @@ describe('扫描器自测（临时夹具源码——拆任一方接线必红并�
     const { failures } = checkContracts([libContract()], buildIndexes(files))
     expect(failures).toHaveLength(1)
     expect(failures[0]).toContain('fixture/lib-event')
+  })
+
+  it('serial 契约夹具（fix-4）：保留注释与诊断文案、删掉真实挂接 → 红并点名；注释与文案不再使判定命中', () => {
+    // 消费方文件只剩：注释提及 + 诊断文案字符串——零真实 lib 调用（lib-call 判定）
+    const commentOnly: VFile = {
+      path: 'plugins/b/host/listener.ts',
+      text:
+        `// onForgeTaskSettlementsQuery 提供方挂接（注释提及不算接线点）\n` +
+        `import { FORGE_TASK_SETTLEMENTS_QUERY } from '${LIB}'\n` +
+        `export const log = (): string =>\n` +
+        `  'forge/task-settlements-query 提供方监听挂接完成（诊断文案不算接线点）'\n`,
+    }
+    const contract: Contract = {
+      ...libContract(),
+      id: 'fixture/serial-lib-call',
+      producer: {
+        found: 1,
+        sites: [],
+        match: { kind: 'lib-call', exports: ['emitSpecTiersQuery'] },
+      },
+      consumer: {
+        found: 1,
+        sites: [],
+        match: { kind: 'lib-call', exports: ['onForgeTaskSettlementsQuery'] },
+      },
+    }
+    // 注释与文案在场、真实挂接缺席 → 红并点名契约 id（拆线即红）
+    const { failures } = checkContracts(
+      [contract],
+      buildIndexes([...baseFixture().slice(0, 1), commentOnly]),
+    )
+    expect(failures).toHaveLength(1)
+    expect(failures[0]).toContain('fixture/serial-lib-call')
+    // 同文件加上真实挂接调用 → 绿（判定锚在 lib 调用，不在文本）
+    const wired: VFile = {
+      path: 'plugins/b/host/listener.ts',
+      text:
+        `// onForgeTaskSettlementsQuery 提供方挂接（注释提及不算接线点）\n` +
+        `import { onForgeTaskSettlementsQuery } from '${LIB}'\n` +
+        `export const off = onForgeTaskSettlementsQuery(null as never, () => undefined)\n`,
+    }
+    expect(
+      checkContracts([contract], buildIndexes([baseFixture()[0]!, wired]))
+        .failures,
+    ).toEqual([])
   })
 
   it('gap 存量条目拆线不判红（基线豁免——存量缺口与本次改动可分清）', () => {

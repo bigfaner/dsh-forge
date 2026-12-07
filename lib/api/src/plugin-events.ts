@@ -241,6 +241,39 @@ export function onForgeSpecTransitioned(
   )
 }
 
+// ── 三个 serial 查询事件：提供方类型化挂接（与告知事件 onForge* 同形——串行查询的
+//    消费方判定走 lib-call，不靠文本子串）。载荷入参类型化；返回值 unknown 透传——
+//    各提供方回传自己的域聚合（task-loop AcSettlementsAggregate 的 taskRefs 为
+//    TaskRef 对象、spec 锚快照可 undefined），线形态以发射侧契约类型为准，挂接面
+//    不二次约束域形态（fix-4）。 ──
+
+export function onForgeTaskSettlementsQuery(
+  on: PluginEventOn,
+  handler: (payload: TaskSettlementsQueryInput) => unknown,
+): () => void {
+  return on(FORGE_TASK_SETTLEMENTS_QUERY, (payload) =>
+    handler(payload as TaskSettlementsQueryInput),
+  )
+}
+
+export function onForgeSpecListQuery(
+  on: PluginEventOn,
+  handler: (payload: SpecListQueryInput) => unknown,
+): () => void {
+  return on(FORGE_SPEC_LIST_QUERY, (payload) =>
+    handler(payload as SpecListQueryInput),
+  )
+}
+
+export function onForgeSpecAnchorQuery(
+  on: PluginEventOn,
+  handler: (payload: SpecAnchorQueryInput) => unknown,
+): () => void {
+  return on(FORGE_SPEC_ANCHOR_QUERY, (payload) =>
+    handler(payload as SpecAnchorQueryInput),
+  )
+}
+
 // ── 三个 serial 查询事件：统一 `T | undefined` 降级口径——
 //    undefined = 无监听方（cordis serial 返回 undefined）/ 监听方抛错或 reject（捕获后经可选 diag 留 warn）；
 //    `[]` 是合法空答复（serial 分发中非 null/false/undefined，会终止分发），与 undefined 严格区分。

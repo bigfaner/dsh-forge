@@ -32,17 +32,15 @@ import {
 } from './assembly/typert-remotes.js'
 import { CORDIS_ROOT } from '@dsh-forge/lib-util'
 import {
-  FORGE_SPEC_ANCHOR_QUERY,
-  FORGE_SPEC_LIST_QUERY,
   emitForgeSpecTransitioned,
   onForgeLoopStarted,
+  onForgeSpecAnchorQuery,
+  onForgeSpecListQuery,
   onForgeTaskSettled,
   onSpecTiersQuery,
   type LoopStartedPayload,
   type PluginEventEmit,
   type PluginEventOn,
-  type SpecAnchorQueryInput,
-  type SpecListQueryInput,
   type TaskSettledPayload,
 } from '@dsh-forge/lib-api/plugin-events'
 import type { ForgeServicePresence } from '@dsh-forge/lib-api/plugin-contracts'
@@ -929,7 +927,7 @@ function decorateSpecTransitionedEmitter(
  * 经 lib/api plugin-events 类型化挂接（插件源码零事件名字面量）挂到插件自身 ctx，同一
  * 处理函数三步；退订器并入 unmount 收口链（与 forge/spec-tiers-query 监听同链同型）。
  * 同缝并列挂 forge/spec-list-query / forge/spec-anchor-query 两个 serial 查询提供方
- * 监听（§3.2——lib 对 serial 查询只供事件名常量，按 task-loop 先例以常量 + ctx.on 挂接）。
+ * 监听（§3.2——fix-4 起经 lib 类型化挂接函数，与告知事件 onForge* 同形）。
  * ctx.on 缝缺席 / 挂接抛错 = warn 留痕不挂接（装配不失败，降级不阻载）。
  * @returns 注销器（并入 unmount 收口）；挂接零生效时 undefined。
  */
@@ -958,12 +956,11 @@ function registerForgeEventListeners(
     const handle = makeForgeNotifyHandler(ctx, services, diag)
     const disposeStarted = onForgeLoopStarted(onFace, handle)
     const disposeSettled = onForgeTaskSettled(onFace, handle)
-    // 两个 serial 查询提供方监听（plugin-interaction-contract M1——design §3.2）：与告知事件
-    // 同点同退订链；载荷字段、排序与过滤口径 = 域服务既有实现（cwd → projectKey 归拢由域
-    // 服务 keyOf 单点承担，监听体零派生）；监听体不吞错——typed 拒绝按 serial 语义抛给
-    // 发射方，由 lib 查询函数捕获降级。
-    const disposeSpecList = onFace(FORGE_SPEC_LIST_QUERY, (payload) => {
-      const input = payload as SpecListQueryInput
+    // 两个 serial 查询提供方监听（plugin-interaction-contract M1——fix-4 改经 lib 类型化
+    // 挂接函数，与告知事件 onForge* 同形）：与告知事件同点同退订链；载荷字段、排序与过滤
+    // 口径 = 域服务既有实现（cwd → projectKey 归拢由域服务 keyOf 单点承担，监听体零派生）；
+    // 监听体不吞错——typed 拒绝按 serial 语义抛给发射方，由 lib 查询函数捕获降级。
+    const disposeSpecList = onForgeSpecListQuery(onFace, (input) => {
       const rows = services.specs.listSpecs({
         cwd: input.cwd,
         ...(input.statusFilter !== undefined
@@ -972,8 +969,7 @@ function registerForgeEventListeners(
       })
       return rows.map((row) => ({ slug: row.slug, status: row.specStatus }))
     })
-    const disposeSpecAnchor = onFace(FORGE_SPEC_ANCHOR_QUERY, (payload) => {
-      const input = payload as SpecAnchorQueryInput
+    const disposeSpecAnchor = onForgeSpecAnchorQuery(onFace, (input) => {
       // 锚失效（undefined）：serial 取首个非空应答——undefined 应答即发射方降级口径
       return services.specs.getSpecAnchor({ cwd: input.cwd, slug: input.slug })
     })

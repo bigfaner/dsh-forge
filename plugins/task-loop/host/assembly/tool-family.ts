@@ -80,11 +80,11 @@ import { createAddTasksTool } from '../tools/add-tasks.js'
 import {
   emitForgeLoopStarted,
   emitForgeTaskSettled,
-  FORGE_TASK_SETTLEMENTS_QUERY,
+  onForgeTaskSettlementsQuery,
   type LoopStartedPayload,
   type PluginEventEmit,
+  type PluginEventOn,
   type TaskSettledPayload,
-  type TaskSettlementsQueryInput,
 } from '@dsh-forge/lib-api/plugin-events'
 import { createDispatchTaskTool } from '../tools/dispatch-task.js'
 import type { ChainGateFace } from '../schedule/chain.js'
@@ -503,10 +503,10 @@ export function assembleTaskLoopToolFamily(
     if (emit !== undefined) emitForgeTaskSettled(emit, payload)
   }
   // forge/task-settlements-query 监听（plugin-interaction-contract M1——spec 经 serial
-  // 查询回查 AC 结算聚合，本插件是唯一提供方）：经插件自身 ctx.on 登记面挂接（事件名经
-  // lib 单源常量，零字面量），随插件卸载自动撤销。监听体不 try/catch——抛错按 serial
-  // 语义抛给发射方，由 lib queryForgeTaskSettlements 统一捕获降级（undefined = 取数不可
-  // 用唯一信号）。挂接缝缺席（非 cordis 宿主）= 不挂 + warn 留痕（查询侧按无应答降级）。
+  // 查询回查 AC 结算聚合，本插件是唯一提供方）：经 lib onForgeTaskSettlementsQuery 类型化
+  // 挂接（与告知事件 onForge* 同形），随插件卸载自动撤销。监听体不 try/catch——抛错按
+  // serial 语义抛给发射方，由 lib queryForgeTaskSettlements 统一捕获降级（undefined =
+  // 取数不可用唯一信号）。挂接缝缺席（非 cordis 宿主）= 不挂 + warn 留痕（查询侧按无应答降级）。
   try {
     const on = (
       input.ctx as {
@@ -517,14 +517,21 @@ export function assembleTaskLoopToolFamily(
       }
     ).on
     if (typeof on === 'function') {
-      on.call(input.ctx, FORGE_TASK_SETTLEMENTS_QUERY, (payload) => {
-        const q = payload as TaskSettlementsQueryInput
-        return services.tasks.matchAcSettlements(
+      const onFace: PluginEventOn = (event, handler) => {
+        const off = on.call(
+          input.ctx,
+          event,
+          handler as (...args: unknown[]) => unknown,
+        )
+        return typeof off === 'function' ? () => void off() : () => {}
+      }
+      onForgeTaskSettlementsQuery(onFace, (q) =>
+        services.tasks.matchAcSettlements(
           q.projectKey,
           q.criteria,
           q.containerSlugs,
-        )
-      })
+        ),
+      )
     } else {
       input.diag?.(
         '[task-loop] ctx.on 缺席（非 cordis 宿主）——forge/task-settlements-query 监听未挂接，查询侧按无应答降级',
