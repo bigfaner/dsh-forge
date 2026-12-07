@@ -207,7 +207,7 @@ function closeResidualChainBeforeCreation(
 export interface ForgeScheduleDeps {
   /** 诊断发射缝（事件写入失败 warn 留痕走 diag 面） */
   readonly diag?: ForgeDiagEmitFace
-  /** 问询取数缝（forgeSpecsOf / checkpoints / resolveProjectKey——缺席 = 空输入占位降级） */
+  /** 问询取数缝（spec 清单/锚点现查 + 检查点域服务 + 任务读面（实现中候选可续跑判定，缺席即不可用）——缺席 = 空输入占位降级） */
   readonly specQuestions?: ScheduleQuestionsDeps
   /** 多选问询收束面（EscalationAskFace 同构——缺席 = 空输入占位降级） */
   readonly ask?: MultiSelectAskFace

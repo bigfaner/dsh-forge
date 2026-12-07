@@ -16,9 +16,14 @@ import {
   askNodeAppendSelection,
   removableSlugsOf,
   orderSpecOptions,
+  hasResumableTask,
+  resumableViewOf,
   type ForgeSpecOption,
   type ScheduleQuestionsDeps,
+  type ScheduleTasksFace,
+  type TaskCardLike,
 } from '../../host/schedule/questions.js'
+import type { TaskStatus } from '../../host/domain/tasks/types.js'
 import { createForgeScheduleHandler } from '../../host/commands/forge-schedule.js'
 import { createCheckpointsService } from '../../host/domain/checkpoints/service.js'
 import {
@@ -33,9 +38,9 @@ beforeEach(() => {
   h = createTasksHarness()
 })
 
-/** spec 查询事件闭包桩（M1 事件化——清单 + 锚快照按查询入参应答；undefined = 无应答降级） */
+/** spec 查询事件闭包桩（M1 事件化——清单按 statusFilter 真过滤（状态集合）+ 锚快照按查询入参应答；undefined = 无应答降级） */
 function specQueriesOf(
-  specs: readonly { slug: string }[],
+  specs: readonly { slug: string; status?: 'approved' | 'in_progress' }[],
   anchors: Record<
     string,
     { milestone: { seq: number; roadmapTitle: string } | null } | undefined
@@ -46,9 +51,16 @@ function specQueriesOf(
       cwd: string
       statusFilter?: readonly string[]
     }) =>
-      input.statusFilter?.includes('approved') === false
-        ? []
-        : specs.map((s) => ({ slug: s.slug, status: 'approved' as const })),
+      specs
+        .map((s) => ({
+          slug: s.slug,
+          status: s.status ?? ('approved' as const),
+        }))
+        .filter(
+          (s) =>
+            input.statusFilter === undefined ||
+            input.statusFilter.includes(s.status),
+        ),
     querySpecAnchor: async (input: { cwd: string; slug: string }) =>
       // 无登记锚 = 未挂链（快照 milestone null——serial 分发中监听方返回 undefined 会被
       // 跳过判为无应答，spec 侧提供方恒回快照形态；undefined 只留给无应答降级桩）
@@ -66,12 +78,13 @@ const SPEC_QUERIES_ABSENT: Pick<
 
 /** 真实检查点域库（:memory:）的 questions deps */
 function depsOf(
-  specs: readonly { slug: string }[],
+  specs: readonly { slug: string; status?: 'approved' | 'in_progress' }[],
   anchors: Record<
     string,
     { milestone: { seq: number; roadmapTitle: string } | null } | undefined
   > = {},
   queries?: Pick<ScheduleQuestionsDeps, 'querySpecList' | 'querySpecAnchor'>,
+  tasks?: ScheduleTasksFace,
 ): ScheduleQuestionsDeps & { projectKey: string } {
   const checkpoints = createCheckpointsService({ db: h.db, events: h.events })
   const resolved = queries ?? specQueriesOf(specs, anchors)
@@ -81,6 +94,7 @@ function depsOf(
     querySpecAnchor: resolved.querySpecAnchor,
     checkpoints,
     resolveProjectKey: () => h.projectKey,
+    ...(tasks !== undefined ? { tasks } : {}),
   } as unknown as ScheduleQuestionsDeps & { projectKey: string }
 }
 
@@ -104,6 +118,211 @@ const anchor = (roadmapTitle: string | null, seq: number | null) =>
   roadmapTitle === null || seq === null
     ? { milestone: null }
     : { milestone: { roadmapTitle, seq } }
+
+// ─────────────────── 任务读面桩（questions 任务缝——替身只落测试目录） ───────────────────
+
+/** 最小 TaskCard 形（鸭子面桩——questions 消费面只读 taskStatus/prerequisites/taskId） */
+function cardOf(
+  overrides: Partial<
+    Pick<TaskCardLike, 'taskStatus' | 'prerequisites' | 'taskId' | 'localId'>
+  > & { readonly slug?: string } = {},
+): TaskCardLike {
+  const localId = overrides.localId ?? 't1'
+  return {
+    taskId: overrides.taskId ?? `task-${localId}`,
+    slug: overrides.slug ?? 'c',
+    localId,
+    title: '任务',
+    taskType: 'feature',
+    taskStatus: overrides.taskStatus ?? 'pending',
+    prerequisites: overrides.prerequisites ?? [],
+    sessionCount: 0,
+    containerSlug: overrides.slug ?? 'c',
+  }
+}
+
+/** 任务读面桩：记录查询入参；latestClaimLoopSourced 查询回挂起子集，其余回全量卡 */
+function tasksFaceOf(
+  cards: readonly TaskCardLike[],
+  loopSuspendedCards: readonly TaskCardLike[] = [],
+  script: { throwWith?: unknown } = {},
+): ScheduleTasksFace & { queries: unknown[] } {
+  const queries: unknown[] = []
+  return {
+    queries,
+    listTasks: async (q) => {
+      queries.push(q)
+      if (script.throwWith !== undefined) throw script.throwWith
+      return q.latestClaimLoopSourced === true ? loopSuspendedCards : cards
+    },
+  }
+}
+
+const prereqOf = (status: TaskStatus) => ({
+  slug: 'c',
+  localId: 'p1',
+  taskStatus: status,
+})
+
+describe('resumableViewOf 容器可续跑判定纯函数', () => {
+  it('四类分桶：就绪待处理 / 已中断 / 循环来源挂起 / 其它；hasResumableTask 三类任一在场即真', () => {
+    const cards = [
+      cardOf({ localId: 'ready', taskStatus: 'pending' }),
+      cardOf({
+        localId: 'unready',
+        taskStatus: 'pending',
+        prerequisites: [prereqOf('in_progress')],
+      }),
+      cardOf({ localId: 'stop', taskStatus: 'interrupted' }),
+      cardOf({ localId: 'loop', taskStatus: 'suspended' }),
+      cardOf({ localId: 'manual', taskStatus: 'suspended' }),
+      cardOf({ localId: 'blocked', taskStatus: 'blocked' }),
+    ]
+    const view = resumableViewOf(cards, new Set(['task-loop']))
+    expect(view.readyPending.map((c) => c.localId)).toEqual(['ready'])
+    expect(view.interrupted.map((c) => c.localId)).toEqual(['stop'])
+    expect(view.loopSourcedSuspended.map((c) => c.localId)).toEqual(['loop'])
+    expect(view.other.map((c) => c.localId)).toEqual([
+      'unready',
+      'manual',
+      'blocked',
+    ])
+    expect(hasResumableTask(view)).toBe(true)
+    expect(
+      hasResumableTask({
+        readyPending: [],
+        interrupted: [],
+        loopSourcedSuspended: [],
+        other: cards,
+      }),
+    ).toBe(false)
+  })
+})
+
+describe('任务读面缝与缺席守卫（AC 一.14）', () => {
+  it('清单含实现中 spec 而任务读面缺席 = unavailable（不静默当无候选）', async () => {
+    const deps = depsOf([{ slug: 'wip', status: 'in_progress' }])
+    const outcome = await candidateSpecOptions(deps, 'Z:\\ws')
+    expect(outcome.kind).toBe('unavailable')
+    if (outcome.kind !== 'unavailable') return
+    expect(outcome.reason).toContain('任务读面')
+  })
+
+  it('实现中容器有就绪待处理（前置全终态）= 进候选', async () => {
+    const face = tasksFaceOf([
+      cardOf({
+        localId: 'ready',
+        taskStatus: 'pending',
+        prerequisites: [prereqOf('completed')],
+      }),
+    ])
+    const deps = depsOf(
+      [{ slug: 'wip', status: 'in_progress' }],
+      {},
+      undefined,
+      face,
+    )
+    const outcome = await candidateSpecOptions(deps, 'Z:\\ws')
+    expect(outcome.kind).toBe('candidates')
+    if (outcome.kind !== 'candidates') return
+    expect(outcome.options.map((o) => o.slug)).toEqual(['wip'])
+    expect(face.queries).toHaveLength(2) // 全量卡 + 循环来源挂起子集
+  })
+
+  it('实现中容器有已中断任务 = 进候选', async () => {
+    const deps = depsOf(
+      [{ slug: 'wip', status: 'in_progress' }],
+      {},
+      undefined,
+      tasksFaceOf([cardOf({ localId: 'stop', taskStatus: 'interrupted' })]),
+    )
+    const outcome = await candidateSpecOptions(deps, 'Z:\\ws')
+    expect(outcome.kind).toBe('candidates')
+  })
+
+  it('实现中容器有循环来源挂起任务 = 进候选（latestClaimLoopSourced 子集判定）', async () => {
+    const deps = depsOf(
+      [{ slug: 'wip', status: 'in_progress' }],
+      {},
+      undefined,
+      tasksFaceOf(
+        [
+          cardOf({ localId: 'manual', taskStatus: 'suspended' }),
+          cardOf({ localId: 'loop', taskStatus: 'suspended' }),
+        ],
+        [cardOf({ localId: 'loop', taskStatus: 'suspended' })],
+      ),
+    )
+    const outcome = await candidateSpecOptions(deps, 'Z:\\ws')
+    expect(outcome.kind).toBe('candidates')
+    if (outcome.kind !== 'candidates') return
+    expect(outcome.options.map((o) => o.slug)).toEqual(['wip'])
+  })
+
+  it('实现中容器只有不可续跑任务（blocked / 手工挂起 / 未就绪 pending / 进行中 / 全终态）= 不进候选', async () => {
+    const deps = depsOf(
+      [{ slug: 'wip', status: 'in_progress' }],
+      {},
+      undefined,
+      tasksFaceOf([
+        cardOf({ localId: 'b', taskStatus: 'blocked' }),
+        cardOf({ localId: 'm', taskStatus: 'suspended' }),
+        cardOf({
+          localId: 'u',
+          taskStatus: 'pending',
+          prerequisites: [prereqOf('blocked')],
+        }),
+        cardOf({ localId: 'r', taskStatus: 'in_progress' }),
+        cardOf({ localId: 'd', taskStatus: 'completed' }),
+      ]),
+    )
+    const outcome = await candidateSpecOptions(deps, 'Z:\\ws')
+    expect(outcome.kind).toBe('candidates')
+    if (outcome.kind !== 'candidates') return
+    expect(outcome.options).toEqual([])
+  })
+
+  it('已记 retro-done 的实现中 spec 不进候选（可续跑不豁免收口口径）', async () => {
+    await appendRetroDone('wip')
+    const deps = depsOf(
+      [{ slug: 'wip', status: 'in_progress' }],
+      {},
+      undefined,
+      tasksFaceOf([cardOf({ localId: 'ready', taskStatus: 'pending' })]),
+    )
+    const outcome = await candidateSpecOptions(deps, 'Z:\\ws')
+    if (outcome.kind !== 'candidates') return expect.fail()
+    expect(outcome.options).toEqual([])
+  })
+
+  it('任务读面查询抛错 = unavailable（降级不静默）', async () => {
+    const deps = depsOf(
+      [{ slug: 'wip', status: 'in_progress' }],
+      {},
+      undefined,
+      tasksFaceOf([], [], { throwWith: new Error('DB down') }),
+    )
+    const outcome = await candidateSpecOptions(deps, 'Z:\\ws')
+    expect(outcome.kind).toBe('unavailable')
+  })
+
+  it('已批准 spec 不消费任务读面（读面缺席不误伤已批准径）', async () => {
+    const deps = depsOf([{ slug: 'a' }])
+    const outcome = await candidateSpecOptions(deps, 'Z:\\ws')
+    expect(outcome.kind).toBe('candidates')
+  })
+
+  it('handler 建链问询：实现中 spec + 读面缺席 = error 回执、零事件', async () => {
+    const deps = depsOf([{ slug: 'wip', status: 'in_progress' }])
+    const ask = askFace({})
+    const appends: { type: string; data: unknown }[] = []
+    const handler = createForgeScheduleHandler(handlerDeps(deps, ask))
+    const result = await invoke(handler, agentFace(sessionFace(appends), []))
+    expect(result.kind).toBe('error')
+    expect(appends).toHaveLength(0)
+    expect(ask.requests).toHaveLength(0)
+  })
+})
 
 /** ask face 桩：记录请求、按脚本回传 selected label 数组 */
 function askFace(

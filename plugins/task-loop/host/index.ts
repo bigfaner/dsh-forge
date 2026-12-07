@@ -721,8 +721,9 @@ function registerRunDagTasksCommand(
  * 同径逐字循）：inject commands 缝、注册 disposer 并入插件 disposer。 forge-schedule-command
  * 架构设计 §2——本指令 handler 不启动循环（建链主径：写 created 事件 + 回执 + agent.steer
  * 接力消息；stop 分支经投影读缝写 stopped 事件，不触达循环停止面）。问询接线
- * （forge-schedule-command/6）：specQuestions（forgeSpecs 服务键现查 + 检查点域服务 +
- * projectKeyOfCwd）与 ask（官方 userQuestions 提问通道现查——spec 插件 userQuestionsFaceOf
+ * （forge-schedule-command/6）：specQuestions（spec 清单/锚点 serial 事件闭包 + 检查点域
+ * 服务 + 任务域读面（实现中候选可续跑判定——缺席即不可用）+ projectKeyOfCwd）与 ask
+ * （官方 userQuestions 提问通道现查——spec 插件 userQuestionsFaceOf
  * 同径，反射通道异常 = 缺席）随指令注入；两缝均调用期现查不缓存（AGENTS 1.6），缺席 =
  * 取数/投递路降级（handler 回执报错，不静默）。
  */
@@ -829,6 +830,9 @@ function registerForgeScheduleCommand(
           querySpecList,
           querySpecAnchor,
           checkpoints: services.checkpoints,
+          // 任务读面（task-loop 自己的任务域服务——实现中候选按容器可续跑任务判定；
+          // 结构超集满足 ScheduleTasksFace 窄面，不跨插件）
+          tasks: services.tasks,
           resolveProjectKey: (cwd: string) => services.projectKeyOfCwd(cwd),
           ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
         },
