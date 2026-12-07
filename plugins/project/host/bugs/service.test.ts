@@ -1667,6 +1667,8 @@ describe('listBugs：closed 行读面（修正面 v2——search 命中 close_re
   it('search 命中 close_reason 与 duplicate_of；status 过滤接受 closed；active 排序 closed 同终态垫底', async () => {
     const fx = makeFixture()
     const open1 = await registerOpen(fx, { summary: 'open 行 A' })
+    // createdAt 同毫秒时排序落到 uuid 平手判——夹具留 2ms 让 open2 的 createdAt 严格更晚
+    await new Promise((r) => setTimeout(r, 2))
     const open2 = await registerOpen(fx, { summary: 'open 行 B' })
     // 直写 closed 行（写动词 closed 分支归后置任务——本锚只锁读面）
     fx.domain.repos.bugs.insert({
