@@ -679,12 +679,14 @@ describe('接线锚：当前代码实扫（wired 判定 + 清单输出——AC18
     expect(failures).toEqual([])
   })
 
-  it('存量缺口逐条登记且不被判红（AC20——由 M1 第二批后续卡清零）', () => {
+  it('存量缺口已出清：spec-list/spec-anchor 翻 wired，清单零剩余 gap（fix-1）', () => {
     const gaps = baseline.contracts.filter((c) => c.status === 'gap')
-    expect(gaps.map((c) => c.id)).toEqual([
-      'forge/spec-list-query',
-      'forge/spec-anchor-query',
-    ])
+    expect(gaps).toEqual([])
+    const flipped = baseline.contracts.filter(
+      (c) =>
+        c.id === 'forge/spec-list-query' || c.id === 'forge/spec-anchor-query',
+    )
+    expect(flipped.map((c) => c.status)).toEqual(['wired', 'wired'])
   })
 
   it('对账：lib 单源事件通道基线登记与扫描发现互相闭合（清单漏登/多登即红）', () => {
