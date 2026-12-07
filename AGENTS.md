@@ -51,13 +51,18 @@
   - **插件配置**（cordis 插件 `Config`、设置界面）用 `@deepseek-ai/schemastery`：`static Config = z.object({...})`。
   - **工具的入参与输出 schema** 用 `@deepseek-ai/dsh-tools` 的 `defineTool` 及其内置 schema 写法（`ParameterSchemaSpec` / `ValueSchemaSpec`）：`defineTool({ parameters, output: { schema, render }, execute })`。
   - zod 只用于包内部数据；不用 zod 或 schemastery 构造工具 schema，不写 schemastery/zod 到 JSON Schema 的转换层。
-- **工具一律经 `defineTool` 定义**：入参类型由 `parameters` 推导（`InferArgs`），返回值类型由 `output.schema` 推导（`InferValue`）——schema 是唯一真源，返回值少键、多顶层键由 `tsc` 拦截，不手写 JSON Schema 白名单。
 - **顶层严格、嵌套不剥键**：`output.schema` 成功支顶层 `additionalProperties: false`；嵌套行对象一律 `additionalProperties: true`（行对象经变量传入时 `tsc` 不查多余键，宿主按 `false` 会拒）。
-- **lint 落点**：`lints/lint-tool-schema.mjs`——工具必须经 `defineTool` 定义、嵌套 object 节点必须开放；未迁移工具走计数级基线（文件 → 违规条数），只减不增。
+- **lint 落点**：工具定义与嵌套开放性的机械面全在 `lints/lint-tool-schema.mjs`（未迁移工具走计数级基线，只减不增）。
 
 ### 1.11 约束落地优先级
-- **能程序实现的优先程序，其次 lint，最后才是 agent 约束**（用户裁决 2026-11-28）：一条规则落地时按此顺序选手段——类型推导、编译期断言、运行期校验能做到的不写 lint；lint 能机械拦截的不写进提示词/文档靠 agent 自觉；AGENTS.md 只收前两者做不到的行为约定。
-- **lint 脚本统一存放 `{project_root}/lints/`**，经根 `pnpm lint` 链执行，负样例自证接入 `lint:selftest`；文件级基线只减不增，缩空即删基线。
+- **能程序实现的优先程序，其次 lint，最后才是 agent 约束**（用户裁决 2026-11-28）：一条规则落地时按此顺序选手段——类型推导、编译期断言、运行期校验能做到的不写 lint；lint 能机械拦截的不写进提示词/文档靠 agent 自觉；AGENTS.md 只收前两者做不到的行为约定。本节是该项目约束落地优先级的系统化正本，其余小节只保留各自的局部落点陈述。
+- **改受保护文件须经 `ask_user_question` 取得用户显式批准**：只有主会话能发起该申请，worker 遇需要改 lint（或其它受保护文件）时上报主会话，由主会话申请并记批准复述入基线。
+- **确无成熟开源件（oxlint/eslint 生态无现成规则）时才自写 lint**；自写 lint 统一存放 `{project_root}/lints/`，经根 `pnpm lint` 链执行，负样例自证接入 `lint:selftest`，文件级基线只减不增，缩空即删基线。
+- **`lints/` 是工作纪律的载体、`scripts/` 是辅助操作的载体**，按性质划分、不以输出为标准——做判定的脚本只要守的是纪律就属 `lints/`。
+- **高价值的常见操作沉淀为 `scripts/` 下的脚本**（如打包插件、编译），不设次数阈值；`scripts/` 下没有受保护文件。
+- **脚本全平台通用**：平台专有写法（专有命令字面、路径大小写归一）只允许出现在 `win32` 判分支内，其它平台走等价实现或直接跳过；不写反斜杠路径字面，路径拼接经 `node:path`。机械面全在 `lints/lint-platform.mjs`。
+- **受保护文件 = 纳入哈希基线的文件**，枚举规则：`lints/` 全部 `*.mjs`；`tests/structure/` 全部 `lint-baseline*.test.ts`；仓库根的 `oxlint.config.*`、`prettier.config.*`、`.prettierrc*`、`eslint.config.*`、`.oxlintrc*`、`.prettierignore`。违规基线 `*.baseline.json` 不在其中，由各 lint 的「只减不增」规则约束。
+- **哈希基线的保证边界（如实）**：基线只机械保证「lint 变更未同步基线即红」；agent 改完 lint 顺手重算基线并编造批准复述仍可绕过。真实批准靠基线条目里的批准复述与「agent 不得直接合 main」的人工评审，不夸大基线的保证能力。
 
 ## 2. 工程环境（Windows）
 
@@ -65,7 +70,7 @@
 - **任何原生内存崩溃先查 commit charge 再定位进程**：症状族（exit 3221226505 / heap OOM / PowerShell 0x800705AF）在 commit ≥ 95% limit 时是环境级耗尽，崩在哪个进程纯看运气——对具体进程做配方排查即误诊。诊断命令与清理流程正本见 `docs/conventions/windows-commit-exhaustion.md`。根治已落地：worker 任意终态经进程树 Job Object 整树回收（`plugins/task-loop/host/spawn/job-tree.ts`）；pagefile 扩容记录暂缓（用户裁决：记录不实施）。
 - **对目录做可继承 ACE 授权（icacls /grant (OI)(CI)）必须预铸时序 + 幂等短路 + 超时上界**：可继承 ACE 写入触发 NTFS 全子树物化传播——满树分钟级独占 1 核，空目录毫秒级；先建空目录授权再填充内容则文件出生即继承、零回溯成本。判例 bug f9a23367（曾阻塞会话发送链路）。正本见 `docs/conventions/ntfs-acl-grant-timing.md`。
 - **CDP 调试脚本统一放 `cdp/` 目录**（真机取证/驱动 renderer 的 eval、截图、探测脚本等），不散落 `.forge/tmp` 等临时位置；过程产物（截图、解压转储）不进 git（§5.2）。
-- **子进程不得包 cmd 壳，shell 包装必须隐藏窗口**（用户裁决 2026-11-28）：仓库代码与 agent 下发的命令一律不包 `cmd /c`（含 `cmd /k`、`ComSpec`）；确需 shell 包装时（pnpm/npm 的 `.cmd` 垫片解析等），同一调用必须带 `windowsHide: true`——Windows 上 shell 包装即 `cmd.exe /d /s /c`，不隐藏即弹出可见控制台窗口，长命令就是常驻黑窗。机械面全在 `lints/lint-shell-spawn.mjs`（入根 `pnpm lint`）；无等价非壳形态时行尾注 `// shell-spawn-exempt: <理由>` 豁免。**凡从 `node:child_process` 导入的启动调用（含 `as` 改名）一律带 `windowsHide: true`**——无控制台的父进程（宿主主进程）裸启任何控制台程序都会新建一个带窗口的控制台宿主，与是否包壳无关；存量经 `lints/lint-shell-spawn.baseline.json` 文件级基线只减不增，测试与 e2e 目录不在该规则范围。agent 侧：命令用 PowerShell 原生形态，不以 `cmd /c` 包装。
+- **子进程不得包 cmd 壳，shell 包装必须隐藏窗口**（用户裁决 2026-11-28）：仓库代码与 agent 下发的命令一律不包 `cmd /c`，确需 shell 包装的调用必须带 `windowsHide: true`——机械面全在 `lints/lint-shell-spawn.mjs`（入根 `pnpm lint`，存量经 `lints/lint-shell-spawn.baseline.json` 只减不增，测试与 e2e 目录不在规则范围）；无等价非壳形态时行尾注 `// shell-spawn-exempt: <理由>` 豁免。agent 侧：命令用 PowerShell 原生形态，不以 `cmd /c` 包装。
 - **agent 与 worker 下发的命令一律直接调 node 入口，不经 `pnpm` / `npx`**（用户裁决 2026-11-29）：Windows 上 pnpm 每执行一个脚本起两层 cmd（启动器 + 脚本壳），无控制台的父进程下每层弹一个可见窗口——实测经 pnpm 跑两步弹 4 个窗口，直接调 node 为 0。质量门入口见 §4 表；其它命令同理，取包内入口直调（如 `node node_modules/typescript/bin/tsc`、`node node_modules/vitest/vitest.mjs`、各包 `scripts/*.mjs`）。安装依赖（`pnpm install`）不在此限。
 
 ## 3. UI 与设计
@@ -98,11 +103,11 @@
 |---|---|---|
 | compile | `node node_modules/typescript/bin/tsc -b` | 全量类型编译；完整产物构建用 `pnpm build` |
 | fmt | `node node_modules/prettier/bin/prettier.cjs --write <路径>` | prettier 承担格式化 |
-| lint | `node lints/lint-all.mjs` | 全量门 = ox + imports + tokens + shell-spawn + selftest + types + test-types；快速单项用 `node lints/lint-<名>.mjs` |
+| lint | `node lints/lint-all.mjs` | 全量门 = ox + prettier 检查 + imports + shell-spawn + tool-schema + package-json + selftest + platform 检查 + baseline 检查 + types + test-types；快速单项用 `node lints/lint-<名>.mjs` |
 | test | `node node_modules/vitest/vitest.mjs run <受影响的测试文件或目录>` | **针对性执行受影响功能的测试**；e2e 用 `pnpm test:e2e` |
 
 - **质量门命令直接调 node 入口，不经 `pnpm`/`npx`（agent 与 worker 均适用，见 §2）**：Windows 上 pnpm 执行每个脚本都起一层 `cmd.exe`，`.cmd` 垫片再起一层——无控制台的父进程下每层弹一个窗口，且整条 `lint` 链曾展开为十余个进程。`lints/lint-all.mjs` 在单进程内串行拉起全部步骤（子进程带 `windowsHide`，macOS/Linux 上忽略）。`package.json` 的同名脚本保留供人手工调用。
-- **代码不写死平台专有命令**（含 lint、脚本、测试用例）：不写死 `cmd.exe`——命令解释器经 `process.env.ComSpec` 取；`taskkill`、`icacls`、`where.exe` 等 Windows 专有命令须位于 `process.platform === 'win32'` 分支内，其它平台走等价实现或直接跳过。`lints/lint-shell-spawn.mjs` 规则 1 机械拦截写死 cmd 的启动；其自测夹具内的 `cmd.exe` 字面量是规则的靶数据，不在此限。
+- **代码不写死平台专有命令**（含 lint、脚本、测试用例）：规则正文机械面全在 `lints/lint-platform.mjs`——平台专有命令字面须位于 `win32` 判分支内，不写反斜杠路径字面；豁免一律逐处行尾注释放行，`lint-shell-spawn` 自测夹具内的 `cmd.exe` 字面量是规则靶数据，不在此限。
 - **测试边界纪律**：
   - 测试替身（stub/mock/回放）只落测试进程与测试目录，正式代码路径不触达任何替身。
   - 临时桩须在提交说明中声明，并配套退出任务；正式装配不得以测试开关选择替身，默认关闭 ≠ 边界正确。
