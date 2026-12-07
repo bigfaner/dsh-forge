@@ -4,6 +4,9 @@
 // 判定依据 TypeScript 编译器 API（AST），不用正则判接线（正则只留字面量匹配类渠道与常量表回值）。
 // 发现模式（4.2）：服务键与字面量事件两渠道反向对账——代码里存在跨插件契约而基线未登记
 // （漏登）也红，补齐「基线登记的 lib 导出 ↔ 代码调用」之外的两个渠道。
+// literal 渠道调用点锚（5.1 假绿通道堵截）：cordis-event 的 literal 类条目锚在 emit 族
+// 接线调用的事件名实参上（字面量或经常量表回值的标识符）——裸文本出现（常量声明、诊断
+// 文案、注释）不再使判定命中；发现模式对经常量发射同样生效，字面量禁令口径不变（只禁字面量）。
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -47,6 +50,9 @@ interface TsCallExpression extends TsNode {
   expression: TsNode
   arguments: readonly TsNode[]
 }
+interface TsParameter extends TsNode {
+  name: TsNode
+}
 interface TsSourceFile extends TsNode {
   statements: readonly TsNode[]
 }
@@ -65,6 +71,7 @@ interface TsApi {
   isCallExpression(node: TsNode): boolean
   isImportDeclaration(node: TsNode): boolean
   isStringLiteral(node: TsNode): boolean
+  isParameter(node: TsNode): boolean
 }
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url))
@@ -101,7 +108,17 @@ type SideMatch =
       keyPrefix?: boolean
       packages?: readonly string[]
     }
-  | { kind: 'literal'; literal: string; packages?: readonly string[] }
+  | {
+      kind: 'literal'
+      literal: string
+      /** call-site：锚在 emit 族接线调用的事件名实参上（字面量或经常量表回值标识符）——
+       *  裸文本出现不算；缺省为剥注释文本匹配（服务键缝变量取键 / dirKeys. 枚举 /
+       *  会话事件键等非调用点形态保持文本锚） */
+      anchor?: 'call-site'
+      /** 要求该次命中由具名常量回值承担（发射点纪律 pin——如 FORGE_BINDING_MISMATCH_EVENT） */
+      viaConst?: string
+      packages?: readonly string[]
+    }
 
 type SideSpec = {
   required?: number
@@ -183,16 +200,20 @@ function buildConstTable(files: readonly VFile[]): Map<string, string> {
   return table
 }
 
+type WiredEventArg = { method: string; literal: string; viaConst?: string }
+
 type FileIndex = {
   file: VFile
-  /** 剥注释后的文本（literal 渠道匹配用——注释提及不再使判定命中） */
+  /** 剥注释后的文本（literal 渠道 legacy 文本锚匹配用——注释提及不再使判定命中） */
   strippedText: string
   libCalls: Set<string>
   reflectCalls: { method: 'get' | 'provide'; key: string }[]
-  wiredLiteralArgs: { method: string; literal: string }[]
+  /** emit 族接线调用点的事件名实参（字面量或经常量表回值标识符——call-site literal 锚、
+   *  发现模式与字面量禁令共用；viaConst 标记该次命中由具名常量回值承担） */
+  wiredLiteralArgs: WiredEventArg[]
 }
 
-/** 剥除源码注释（行注释与块注释；字符串与模板字面量内容保留——literal 渠道的接线
+/** 剥除源码注释（行注释与块注释；字符串与模板字面量内容保留——legacy 文本锚的接线
  *  实参本身就在字符串字面量里，不能剥；诊断文案字符串由 literalBan 的 AST 判定管辖）。
  *  模板字面量 ${} 内回到代码态，嵌套模板不深入（仓内扫描面无此形态）。 */
 function stripComments(src: string): string {
@@ -308,6 +329,10 @@ function parseIndex(file: VFile, constTable: Map<string, string>): FileIndex {
     }
   }
 
+  // 本文件参数名名单：参数遮蔽名（如窄面包装器的 name）不经全仓常量表回值——
+  // 运行期实参是调用方传入值，与全仓同名常量无关（幻值误报堵截）
+  const paramNames = new Set<string>()
+
   const idx: FileIndex = {
     file,
     strippedText: stripComments(file.text),
@@ -315,25 +340,53 @@ function parseIndex(file: VFile, constTable: Map<string, string>): FileIndex {
     reflectCalls: [],
     wiredLiteralArgs: [],
   }
+  /** emit 族接线调用的事件名实参解析：优先第一实参；仅 bail 回落第二实参
+   *  （actx 主语窄面 x.bail(subject, name, payload) 形态——仓内 scoped bail 窄面即此形态）。
+   *  字面量直取；非参数遮蔽的标识符经常量表回值（viaConst 记常量名）；均不成立 =
+   *  该调用无事件名命中（运行期变量事件名 / 裸文本不算——假绿通道堵截）。 */
+  const resolveWiredEventArg = (
+    args: readonly TsNode[],
+  ): { literal: string; viaConst?: string } | undefined => {
+    for (const pos of [0, 1] as const) {
+      const arg = args[pos]
+      if (arg === undefined) break
+      if (ts.isStringLiteral(arg))
+        return { literal: (arg as TsStringLiteral).text }
+      if (ts.isIdentifier(arg)) {
+        const name = arg.getText()
+        if (paramNames.has(name)) continue // 参数遮蔽——该实参位是运行期值，跳过看下一位
+        const value = constTable.get(name)
+        if (value !== undefined) return { literal: value, viaConst: name }
+      }
+    }
+    return undefined
+  }
   const visit = (node: TsNode): void => {
+    if (ts.isParameter(node)) {
+      const pname = (node as TsParameter).name
+      if (ts.isIdentifier(pname)) paramNames.add(pname.getText())
+    }
     if (ts.isCallExpression(node)) {
       const call = node as TsCallExpression
       const { expression } = call
       if (ts.isIdentifier(expression)) {
-        if (libImports.has(expression.getText()))
-          idx.libCalls.add(expression.getText())
+        const name = expression.getText()
+        if (libImports.has(name)) idx.libCalls.add(name)
+        // emit 族窄面直呼：仅收 bail（仓内 scoped bail 辅助名——x.bail 主体形态的窄面
+        // 引用；emit/serial 等同名局部闭包是包内自定义事件 sink，不是 cordis 接线，不收）
+        if (name === 'bail') {
+          const wired = resolveWiredEventArg(call.arguments)
+          if (wired !== undefined)
+            idx.wiredLiteralArgs.push({ method: name, ...wired })
+        }
       } else if (ts.isPropertyAccessExpression(expression)) {
         const names = chainNames(expression)
         const leaf = names[0] ?? ''
-        if (
-          EMIT_MEMBER_NAMES.has(leaf) &&
-          call.arguments.length > 0 &&
-          ts.isStringLiteral(call.arguments[0]!)
-        ) {
-          idx.wiredLiteralArgs.push({
-            method: leaf,
-            literal: (call.arguments[0] as TsStringLiteral).text,
-          })
+        // 接线调用点锚：emit 族成员调用的事件名实参（见 resolveWiredEventArg）
+        if (EMIT_MEMBER_NAMES.has(leaf)) {
+          const wired = resolveWiredEventArg(call.arguments)
+          if (wired !== undefined)
+            idx.wiredLiteralArgs.push({ method: leaf, ...wired })
         }
         // 服务键判定：reflect.get/provide 直呼（reflect.x / ctx.x 前缀链），及
         // provide.call(reflect, …) / get.call(reflect, …) 接收者显传形态（key 在第二
@@ -359,7 +412,11 @@ function parseIndex(file: VFile, constTable: Map<string, string>): FileIndex {
           let key: string | undefined
           if (arg !== undefined && ts.isStringLiteral(arg)) {
             key = (arg as TsStringLiteral).text
-          } else if (arg !== undefined && ts.isIdentifier(arg)) {
+          } else if (
+            arg !== undefined &&
+            ts.isIdentifier(arg) &&
+            !paramNames.has(arg.getText())
+          ) {
             key = constTable.get(arg.getText())
           }
           if (key !== undefined)
@@ -426,9 +483,19 @@ function findSites(match: SideMatch, indexes: readonly FileIndex[]): string[] {
       )
       if (hit && inPackages(idx.file.path, match.packages))
         sites.add(idx.file.path)
+    } else if (match.anchor === 'call-site') {
+      // literal 调用点锚：emit 族接线调用的事件名实参为该字面量（或经常量表回值到它、
+      // 且条目 pin 了具名常量时回值标识符须同名）——裸文本出现不算（5.1 假绿通道堵截）
+      const hit = idx.wiredLiteralArgs.some(
+        (a) =>
+          a.literal === match.literal &&
+          (match.viaConst === undefined || a.viaConst === match.viaConst),
+      )
+      if (hit && inPackages(idx.file.path, match.packages))
+        sites.add(idx.file.path)
     } else {
-      // literal 渠道在剥注释后的文本上匹配（fix-4——清单里仍余 literal 条目：官方事件名
-      // /服务键缝/会话事件键；注释提及不再使判定命中，诊断文案由 literalBan AST 判定管辖）
+      // literal legacy 文本锚：剥注释后的文本匹配（非调用点形态——服务键缝 seamFaceOf
+      // 变量取键、dirKeys. 枚举、会话事件键、KNOWLEDGE_SERVICE_NAME 直传等）
       if (
         idx.strippedText.includes(match.literal) &&
         inPackages(idx.file.path, match.packages)
@@ -600,11 +667,12 @@ export function discoverUnregisteredServiceKeys(
 
 type EventSite = DiscoverySite & { method: string }
 
-/** 字面量事件发现：plugins 生产源码里 emit/parallel/bail/serial/waterfall/on 成员调用的
- *  第一实参为字面量的调用点（emit 族 = 发射方，on = 监听方）；lib-api/plugin-events 值
- *  导入的收发函数调用由 reconcileLibEvents 对账（保持不变）。事件名构成「跨插件事件契约」
- *  当且仅当发射方与监听方不同包、或只有发射方无监听方（也要登记发射方）；与基线
- *  cordis-event 渠道对账，未登记且不在官方自发白名单内即红并点名 */
+/** 字面量事件发现：plugins 生产源码里 emit/parallel/bail/serial/waterfall/on 成员调用
+ *  （含 bail 同名窄面直呼）的事件名实参调用点——字面量或经常量表回值标识符俱收（经常量
+ *  发射、另一包监听、基线未登的情形必须被抓到；emit 族 = 发射方，on = 监听方）；lib-api/
+ *  plugin-events 值导入的收发函数调用由 reconcileLibEvents 对账（保持不变）。事件名构成
+ *  「跨插件事件契约」当且仅当发射方与监听方不同包、或只有发射方无监听方（也要登记发射方）；
+ *  与基线 cordis-event 渠道对账，未登记且不在官方自发白名单内即红并点名 */
 export function discoverUnregisteredEvents(
   contracts: readonly Contract[],
   indexes: readonly FileIndex[],
@@ -651,7 +719,8 @@ export function discoverUnregisteredEvents(
 }
 
 /** 事件名字面量禁令（收编守卫——全仓唯一）：host/shared 生产源码里契约名作为接线调用
- *  第一实参即红（AST 判定——诊断文案与注释不是接线点，不判红） */
+ *  事件名实参的字面量即红（AST 判定——诊断文案与注释不是接线点，不判红；经常量发射
+ *  不是字面量，不在禁令口径内——发射点纪律由 call-site 锚 + viaConst pin 承担） */
 export function literalBanHits(
   eventNames: readonly string[],
   files: readonly VFile[],
@@ -662,6 +731,7 @@ export function literalBanHits(
   for (const f of files) {
     const idx = parseIndex(f, constTable)
     for (const arg of idx.wiredLiteralArgs) {
+      if (arg.viaConst !== undefined) continue // 经常量发射——禁令口径只禁字面量
       if (names.has(arg.literal))
         hits.push({ file: f.path, method: arg.method, literal: arg.literal })
     }
@@ -943,6 +1013,205 @@ describe('扫描器自测（临时夹具源码——拆任一方接线必红并�
   })
 })
 
+describe('literal 渠道调用点锚（5.1 假绿通道堵截——常量回值与裸文本不计，临时夹具源码）', () => {
+  const contractOf = (id: string): Contract => {
+    const c = loadBaseline().contracts.find((x) => x.id === id)
+    expect(c).toBeDefined()
+    return c as Contract
+  }
+  const cordisLiteralContracts = (): Contract[] =>
+    loadBaseline().contracts.filter(
+      (c) =>
+        c.channel === 'cordis-event' &&
+        c.producer.match.kind === 'literal' &&
+        c.consumer.match.kind === 'literal' &&
+        c.producer.match.anchor === 'call-site',
+    )
+
+  /** actx 主语窄面发射/监听夹具（仓内 scoped bail 窄面同形态：事件名在第二实参位） */
+  const wireFile = (pkg: string, literal: string, viaConst?: string): VFile => {
+    const decl =
+      viaConst === undefined ? '' : `const ${viaConst} = '${literal}'\n`
+    const arg = viaConst === undefined ? `'${literal}'` : viaConst
+    return {
+      path: `plugins/${pkg}/ui/wire.ts`,
+      text:
+        `${decl}` +
+        `export const fire = (ctx: unknown): unknown =>\n` +
+        `  (ctx as { bail(s: unknown, n: string, p: unknown): unknown }).bail(ctx, ${arg}, {})\n`,
+    }
+  }
+
+  it('案例 a（核心回归锚）：保留常量声明、删掉 emit 调用 → forge/binding-mismatch 红并点名', () => {
+    const contract = contractOf('forge/binding-mismatch')
+    expect(contract.producer.match).toEqual({
+      kind: 'literal',
+      literal: 'forge/binding-mismatch',
+      anchor: 'call-site',
+      viaConst: 'FORGE_BINDING_MISMATCH_EVENT',
+      packages: ['project'],
+    })
+    // 常量声明在场、零 emit 调用（提交 9a41fa87 假绿通道的形态）→ 红并点名契约
+    const constOnly: VFile = {
+      path: 'plugins/project/host/assembly/host-side.ts',
+      text: `const FORGE_BINDING_MISMATCH_EVENT = 'forge/binding-mismatch'\nexport const note = (): string => FORGE_BINDING_MISMATCH_EVENT\n`,
+    }
+    const red = checkContracts([contract], buildIndexes([constOnly]))
+    expect(red.failures).toHaveLength(1)
+    expect(red.failures[0]).toContain('forge/binding-mismatch')
+    // 加回经常量发射的 emit 调用 → 绿（判定锚在调用点，不在文本）
+    const wired: VFile = {
+      path: 'plugins/project/host/assembly/host-side.ts',
+      text: `const FORGE_BINDING_MISMATCH_EVENT = 'forge/binding-mismatch'\nexport const fire = (ctx: unknown): void => { (ctx as { emit(n: string, p: unknown): void }).emit(FORGE_BINDING_MISMATCH_EVENT, {}) }\n`,
+    }
+    expect(checkContracts([contract], buildIndexes([wired])).failures).toEqual(
+      [],
+    )
+    // 只留字面量直呼也不行：viaConst pin 要求具名常量回值（发射点纪律——literalBan 同款）
+    const literalCall: VFile = {
+      path: 'plugins/project/host/assembly/host-side.ts',
+      text: `export const fire = (ctx: unknown): void => { (ctx as { emit(n: string, p: unknown): void }).emit('forge/binding-mismatch', {}) }\n`,
+    }
+    expect(
+      checkContracts([contract], buildIndexes([literalCall])).failures,
+    ).toHaveLength(1)
+  })
+
+  it('案例 b：cordis-event literal 类条目各自删发射方 → 红；required>0 的删监听方 → 红', () => {
+    const entries = cordisLiteralContracts()
+    expect(entries.map((c) => c.id).sort()).toEqual([
+      'forge/binding-mismatch',
+      'slash/input-insert-reference',
+      'slash/input-insert-text',
+    ])
+    for (const c of entries) {
+      const producer = c.producer.match
+      const consumer = c.consumer.match
+      if (
+        producer.kind !== 'literal' ||
+        consumer.kind !== 'literal' ||
+        producer.anchor !== 'call-site'
+      )
+        continue
+      const producerPkg = producer.packages?.[0] ?? 'anchor-a'
+      const consumerPkg = consumer.packages?.[0] ?? 'anchor-b'
+      const producerFile = wireFile(
+        producerPkg,
+        producer.literal,
+        producer.viaConst,
+      )
+      const consumerFile = wireFile(consumerPkg, consumer.literal)
+      // 双侧在场 → 绿
+      expect(
+        checkContracts([c], buildIndexes([producerFile, consumerFile]))
+          .failures,
+      ).toEqual([])
+      // 删发射方 → 红并点名
+      const noProducer = checkContracts([c], buildIndexes([consumerFile]))
+      expect(noProducer.failures).toHaveLength(1)
+      expect(noProducer.failures[0]).toContain(c.id)
+      // 删监听方（consumer required > 0 时）→ 红并点名
+      if ((c.consumer.required ?? 1) > 0) {
+        const noConsumer = checkContracts([c], buildIndexes([producerFile]))
+        expect(noConsumer.failures).toHaveLength(1)
+        expect(noConsumer.failures[0]).toContain(c.id)
+      }
+    }
+  })
+
+  it('案例 c：经未登记常量发射、另一包监听 → 发现模式红并点名；登记后不红；禁令口径不变（只禁字面量）', () => {
+    const emitter: VFile = {
+      path: 'plugins/csa/host/fire.ts',
+      text: `const FRESH_CONST_EVENT = 'ev/const-ping'\nexport const fire = (ctx: unknown): void => { (ctx as { emit(n: string, p: unknown): void }).emit(FRESH_CONST_EVENT, {}) }\n`,
+    }
+    const listener: VFile = {
+      path: 'plugins/csb/host/hook.ts',
+      text: `export const hook = (ctx: unknown): unknown => (ctx as { on(n: string, h: unknown): unknown }).on('ev/const-ping', () => undefined)\n`,
+    }
+    // 发现模式抓到经常量发射（提交 9a41fa87 后失明的形态）→ 红并点名名字与两侧位置
+    const failures = discoverUnregisteredEvents(
+      [],
+      buildIndexes([emitter, listener]),
+    )
+    expect(failures).toHaveLength(1)
+    expect(failures[0]).toContain('ev/const-ping')
+    expect(failures[0]).toContain('plugins/csa/host/fire.ts')
+    expect(failures[0]).toContain('plugins/csb/host/hook.ts')
+    // 登记进基线（call-site literal 条目）→ 不红
+    const registered: Contract = {
+      id: 'fixture/evt/const-ping',
+      export: 'ev/const-ping',
+      channel: 'cordis-event',
+      mode: 'emit',
+      producer: {
+        found: 1,
+        sites: [],
+        match: {
+          kind: 'literal',
+          literal: 'ev/const-ping',
+          anchor: 'call-site',
+          viaConst: 'FRESH_CONST_EVENT',
+        },
+      },
+      consumer: {
+        found: 1,
+        sites: [],
+        match: {
+          kind: 'literal',
+          literal: 'ev/const-ping',
+          anchor: 'call-site',
+        },
+      },
+      status: 'wired',
+      note: '夹具',
+    }
+    expect(
+      discoverUnregisteredEvents(
+        [registered],
+        buildIndexes([emitter, listener]),
+      ),
+    ).toEqual([])
+    expect(
+      checkContracts([registered], buildIndexes([emitter, listener])).failures,
+    ).toEqual([])
+    // 字面量禁令口径不变：经常量发射不是命中，字面量直呼才是
+    const emptyTable = new Map<string, string>()
+    expect(literalBanHits(['ev/const-ping'], [emitter], emptyTable)).toEqual([])
+    const literalForm: VFile = {
+      path: 'plugins/csa/host/fire2.ts',
+      text: `export const fire = (ctx: unknown): void => { (ctx as { emit(n: string, p: unknown): void }).emit('ev/const-ping', {}) }\n`,
+    }
+    expect(
+      literalBanHits(['ev/const-ping'], [literalForm], emptyTable),
+    ).toHaveLength(1)
+  })
+
+  it('扫描面精度：局部 emit 闭包与参数遮蔽名不构成接线调用点（零误报）', () => {
+    // 包内自定义事件 sink 的局部 emit 闭包——不是 cordis 接线，发现模式不收
+    const localSink: VFile = {
+      path: 'plugins/loc/host/core.ts',
+      text: `const emit = (n: string, p: unknown): void => {}\nexport const run = (): void => { emit('task-x', {}) }\n`,
+    }
+    expect(discoverUnregisteredEvents([], buildIndexes([localSink]))).toEqual(
+      [],
+    )
+    // 窄面包装器的参数名遮蔽（name 参数撞全仓常量表某常量名）——不得经常量表幻值命中
+    const wrapper: VFile = {
+      path: 'plugins/sha/host/wrap.ts',
+      text:
+        `export const NAME = 'phantom/sink-value'\n` +
+        `export const mk = (x: unknown): unknown => ({\n` +
+        `  bail: (actx: unknown, name: string, payload: unknown): unknown =>\n` +
+        `    (x as { bail(s: unknown, n: string, p: unknown): unknown }).bail?.(actx, name, payload),\n` +
+        `})\n`,
+    }
+    expect(discoverUnregisteredEvents([], buildIndexes([wrapper]))).toEqual([])
+    expect(
+      discoverUnregisteredEvents([], buildIndexes([wrapper, localSink])),
+    ).toEqual([])
+  })
+})
+
 describe('发现模式自测（临时夹具源码——跨插件契约基线漏登即红并点名）', () => {
   const FRESH_KEY = 'sky/fresh-svc-key'
   const FRESH_EVENT = 'ev/fresh-ping'
@@ -1158,7 +1427,7 @@ describe('接线锚：当前代码实扫（wired 判定 + 清单输出——AC18
 })
 
 describe('事件名字面量禁令（收编守卫——插件 host/shared 生产源码零接线字面量）', () => {
-  it('host/shared 源码里基线 cordis 事件契约名不作为接线调用第一实参出现', () => {
+  it('host/shared 源码里基线 cordis 事件契约名不作为接线调用事件名实参的字面量出现', () => {
     const baseline = loadBaseline()
     const eventNames = baseline.contracts
       .filter((c) => c.channel === 'cordis-event')

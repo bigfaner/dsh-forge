@@ -1,6 +1,6 @@
 {
   "generatedAt": "2026-12-07",
-  "generatedOn": "分支 plugins 容器开跑时的 HEAD（第二批接线未动）——人工核对生成；五条 spec↔task-loop 服务键登记为存量缺口（gap，判定豁免），forge/spec-tiers-query 双侧俱在登记为 wired；2.2 结算更新——五条 spec↔task-loop 服务键契约双侧拆线完成出清（改登记为六事件契约，双侧 wired），forge/spec-handoff 写入方迁 spec 侧；fix-1 结算更新——spec-list-query/spec-anchor-query spec 提供方监听挂接完成，两条 gap 出清翻 wired；fix-4 结算更新——三条 serial 查询消费方判定改 lib-call（lib 补 onForgeTaskSettlementsQuery/onForgeSpecListQuery/onForgeSpecAnchorQuery 类型化挂接，spec/task-loop 真实挂接改经这些函数），literal 渠道匹配改在剥注释文本上进行；盘点补登更新（2026-12-07 收口复核）——补登 8 条漏登契约：服务键 forge.dirFacts / forge.bugs / forgeCombo / forgeTasks / forgeSpecs / knowledge（在场标记）与事件 forge/binding-mismatch（emit）/ slash/input-insert-text（bail），其中 forgeTasks/forgeSpecs/knowledge 消费方由 forge 在场守卫逐键直读承担（守卫同批改常量/字面量直读，计算键拼名退役）",
+  "generatedOn": "分支 plugins 容器开跑时的 HEAD（第二批接线未动）——人工核对生成；五条 spec↔task-loop 服务键登记为存量缺口（gap，判定豁免），forge/spec-tiers-query 双侧俱在登记为 wired；2.2 结算更新——五条 spec↔task-loop 服务键契约双侧拆线完成出清（改登记为六事件契约，双侧 wired），forge/spec-handoff 写入方迁 spec 侧；fix-1 结算更新——spec-list-query/spec-anchor-query spec 提供方监听挂接完成，两条 gap 出清翻 wired；fix-4 结算更新——三条 serial 查询消费方判定改 lib-call（lib 补 onForgeTaskSettlementsQuery/onForgeSpecListQuery/onForgeSpecAnchorQuery 类型化挂接，spec/task-loop 真实挂接改经这些函数），literal 渠道匹配改在剥注释文本上进行；盘点补登更新（2026-12-07 收口复核）——补登 8 条漏登契约：服务键 forge.dirFacts / forge.bugs / forgeCombo / forgeTasks / forgeSpecs / knowledge（在场标记）与事件 forge/binding-mismatch（emit）/ slash/input-insert-text（bail），其中 forgeTasks/forgeSpecs/knowledge 消费方由 forge 在场守卫逐键直读承担（守卫同批改常量/字面量直读，计算键拼名退役）；literal 调用点锚更新（5.1——堵 forge/binding-mismatch 假绿通道）——cordis-event literal 条目 match 加 anchor: call-site（锚 emit 族接线调用点事件名实参，字面量或经常量表回值标识符，裸文本不算），forge/binding-mismatch producer 加 viaConst: FORGE_BINDING_MISMATCH_EVENT pin；发现模式对经常量发射生效，字面量禁令口径不变（只禁字面量，经常量发射经 viaConst pin 承担纪律）",
   "identityRule": "identity = 契约名（lib 单源导出常量的值，或官方/约定名字面量）；文件路径与函数名只进 sites 结果输出，不参与匹配",
   "channels": [
     {
@@ -10,7 +10,7 @@
     },
     {
       "channel": "cordis-event",
-      "scanAnchor": "成员调用 emit/parallel/bail/serial/waterfall/on，或 @dsh-forge/lib-api/plugin-events 值导入的 emit*/on*/query* 调用；分发模式按成员名/lib 函数语义登记",
+      "scanAnchor": "成员调用 emit/parallel/bail/serial/waterfall/on 或同名窄面直呼的事件名实参（字面量或经常量表回值标识符；bail 窄面回落第二实参），或 @dsh-forge/lib-api/plugin-events 值导入的 emit*/on*/query* 调用；literal 类条目（anchor: call-site）锚在调用点——裸文本出现（常量声明/诊断文案/注释）不算；分发模式按成员名/lib 函数语义登记",
       "entries": 10
     },
     {
@@ -84,24 +84,26 @@
         "match": {
           "kind": "literal",
           "literal": "slash/input-insert-reference",
-          "packages": ["quote-reference", "super-composer"]
+          "packages": ["quote-reference", "super-composer"],
+          "anchor": "call-site"
         }
       },
       "consumer": {
         "required": 1,
-        "found": 5,
+        "found": 2,
         "sites": [
-          "plugins/project/ui/open-session.ts",
-          "plugins/project/ui/session-actions.ts"
+          "plugins/project/ui/bug-refs/chip-restore.ts",
+          "plugins/project/ui/open-session.ts"
         ],
         "match": {
           "kind": "literal",
           "literal": "slash/input-insert-reference",
-          "packages": ["project"]
+          "packages": ["project"],
+          "anchor": "call-site"
         }
       },
       "status": "wired",
-      "note": "官方 scoped bail 域（非 lib 单源——identity 为官方事件名字面量，M2 迁移候选）：划选引用发射方问「谁处理」，project 侧监听写入草稿"
+      "note": "官方 scoped bail 域（非 lib 单源——identity 为官方事件名字面量，M2 迁移候选）：划选引用发射方问「谁处理」，project 侧监听写入草稿；5.1——consumer 判定改锚接线调用点（session-actions 的窄面包装器是转发壳非接线点，真实调用点 chip-restore/open-session 各一处 services.bail(ctx, 常量, …)）"
     },
     {
       "id": "forge/spec-handoff",
@@ -589,7 +591,9 @@
         "match": {
           "kind": "literal",
           "literal": "forge/binding-mismatch",
-          "packages": ["project"]
+          "packages": ["project"],
+          "anchor": "call-site",
+          "viaConst": "FORGE_BINDING_MISMATCH_EVENT"
         }
       },
       "consumer": {
@@ -599,11 +603,12 @@
         "match": {
           "kind": "literal",
           "literal": "forge/binding-mismatch",
-          "packages": []
+          "packages": [],
+          "anchor": "call-site"
         }
       },
       "status": "wired",
-      "note": "project 发射（binding-derivation M6——branch 漂移推送，ctx.emit → /remote/forge-stream 镜像）；监听方原为已退役的 apps/host，去留待 M3 裁决（官方包内消费方按 spec 接线锚规则不锚本仓侧）；盘点补登 2026-12-07（发射方接线实参位同批改 FORGE_BINDING_MISMATCH_EVENT 常量——literalBan 守卫同款纪律）"
+      "note": "project 发射（binding-derivation M6——branch 漂移推送，ctx.emit → /remote/forge-stream 镜像）；监听方原为已退役的 apps/host，去留待 M3 裁决（官方包内消费方按 spec 接线锚规则不锚本仓侧）；盘点补登 2026-12-07；5.1 假绿通道堵截——producer 改锚接线调用点事件名实参并 pin FORGE_BINDING_MISMATCH_EVENT 常量回值（常量声明在场而 emit 调用缺席即红）"
     },
     {
       "id": "slash/input-insert-text",
@@ -617,7 +622,8 @@
         "match": {
           "kind": "literal",
           "literal": "slash/input-insert-text",
-          "packages": ["super-composer"]
+          "packages": ["super-composer"],
+          "anchor": "call-site"
         }
       },
       "consumer": {
@@ -627,7 +633,8 @@
         "match": {
           "kind": "literal",
           "literal": "slash/input-insert-text",
-          "packages": []
+          "packages": [],
+          "anchor": "call-site"
         }
       },
       "status": "wired",
