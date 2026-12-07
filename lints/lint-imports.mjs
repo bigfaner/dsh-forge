@@ -1,13 +1,18 @@
 #!/usr/bin/env node
-// import 边界扫描（G0）—— oxlint 1.86 未实现 no-restricted-syntax，以下几类禁令
-// 由本零依赖扫描器机械执行（与 oxlint 三铁律同入根 `pnpm lint`）：
+// import 边界扫描（G0）——零依赖扫描器（与 oxlint 三铁律同入根 `pnpm lint`），只剩两条规则：
 //   1. plugins 只依赖 lib（铁律）：plugins/* 禁 import 非 `lib-*` 的 @dsh-forge/*——插件只经
-//      lib/ 基座取能力，不依赖 packages/* 的任何实现、契约或基元（白名单只放 @dsh-forge/lib-*）。
-//      存量已全部清账，规则对全部 plugins 文件零容忍。
+//      lib/ 基座取能力（白名单只放 @dsh-forge/lib-*）。存量已全部清账，对全部文件零容忍。
 //   2. lib-api 裸根禁令：plugins/* 下 `@dsh-forge/lib-api` 裸根（无子路径）即违规，
 //      只许 `@dsh-forge/lib-api/<域>`；其它 lib-* 裸根不限。
-// （SC2 无投影 watch 禁令的扫描载体随 core 包整体退役（host-and-packages-retirement 1.15）
-//   ——扫描面随之收空，规则本体与自证面一并移除。）
+// 不能换成 oxlint no-restricted-imports 规则（探针 .forge/probes/oxlint-restricted-imports/
+// RESULT.md，oxlint 1.86 实测）：其 pattern 正则不支持负向先行断言——`(?!lib-)` 静默永不命中、
+// 零报错；group 写法对 `@dsh-forge/*` 无排除机制，会把 lib-* 一并拦掉；且它不查 require()。
+// 「lib-api 裸根」单条虽可迁（`^@dsh-forge/lib-api$` 可表达），但与上一条同属一个自写脚本，不单独迁。
+// 已知缺口：副作用导入（`import '@dsh-forge/xxx'`，无 from、无调用括号）不被上述两条规则拦截。
+// 扫描面：plugins/* 下的 host / ui / shared / src 四个源码子目录，仅 .ts/.tsx/.mts；
+// 排除测试文件（*.test.* / *.spec.*）与 dist/ 产物——测试可 import contracts 做断言，合理，不禁。
+// （SC2 无投影 watch 禁令、运行期边界、文件监听回流、mobile 边界等规则的扫描载体随 core 包
+//   与 apps/packages 整体退役（host-and-packages-retirement），规则本体与自证面已一并移除。）
 // 豁免：行尾 `// raw-import`（使用须在执行记录说明理由）。
 import { readdirSync, readFileSync, statSync, existsSync } from 'node:fs'
 import { dirname, extname, join, relative, resolve } from 'node:path'

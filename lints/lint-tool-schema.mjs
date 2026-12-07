@@ -12,6 +12,12 @@
 // 基线 lints/lint-tool-schema.baseline.json 为计数级清单 { files: { 文件: 违规条数 } }：
 // 实际违规数 ≤ 记录值即放行；实际 < 记录值时提示下调该条（只减不增）；实际 > 记录值时逐条报出多出的违规；
 // 文件清零违规即报「基线缩空」；基线为空对象即报错要求删除——缺席时视为空（容忍缺席）。
+// 不能换成成熟开源规则（eslint / typescript-eslint / oxlint 均无等价物）：两条规则都是本项目
+// 方言——「工具对象必须经 defineTool 包裹」依赖识别带 name/output/execute 的对象字面量并
+// 允许括号 / as / satisfies 任意包裹形态，「嵌套 object 必须 additionalProperties: true」依赖
+// oneOf 分支根识别、required 双方言容忍、跨文件跟随函数返回值取 properties——这些需要
+// 编译器 API 级的数据流跟随，规则 DSL（no-restricted-syntax 等）表达不了；overflow 类
+// 检查（数组展开、无法跟随的调用显式报错）也不在任何开源规则的输出契约里。
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join, relative, resolve } from 'node:path'

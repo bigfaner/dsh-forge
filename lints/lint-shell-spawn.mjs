@@ -21,6 +21,11 @@
 //   4. 禁 detached 子进程：启动调用的实参区 `detached` 取非 false 值即违规——detached 让子进程
 //      脱离父控制台，它此后每启一个控制台程序都各自新开窗口（外层 windowsHide 管不到孙进程）。
 // 豁免：行尾 `// shell-spawn-exempt: <理由>`（无等价非壳形态时使用，理由须就地写明）。
+// 不能换成成熟开源规则（eslint / typescript-eslint / eslint-plugin-unicorn 均无等价物）：
+// 开源生态对子进程的规则面只有「禁用 shell / 禁用特定模块」这类粗粒度禁令，本文件守的是
+// Windows 控制台窗口机械——`windowsHide: true` 在场性、detached 脱离控制台、三种导入形态
+// 下的成员调用追踪，均无任何开源规则可表达；且规则须按调用括号配对界定实参区、按测试目录
+// 豁免、走仓内文件级基线（只减不增），这些是项目方言，成熟规则不承载。
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { basename, dirname, extname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'

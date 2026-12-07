@@ -144,7 +144,8 @@ const FIXTURES = [
 
 function sweep() {
   // 清扫可能的历史残留（前缀约定；.gitignore 亦兜底——含正样例 _lintpos_ 前缀）
-  for (const base of ['apps', 'packages', 'plugins']) {
+  // 遍历根 = scripts/ + plugins/（样例只种在这两棵树下；apps/packages 已随退役删除，不扫）
+  for (const base of ['scripts', 'plugins']) {
     const root = join(ROOT, base)
     if (!existsSync(root)) continue
     const stack = [root]
