@@ -143,22 +143,6 @@ export interface WorktreeChecksResult {
   }
 }
 
-/**
- * forge/binding-mismatch 载荷（binding-derivation §2.6——branch 漂移推送，经
- * /remote/forge-stream 镜像目录逐帧推送；mobile banner 触发源）。
- * drifted = true 触发（实时 branch ≠ 留痕 branch）；false 消除（切回）。
- */
-export interface ForgeBindingMismatchEvent {
-  readonly sessionId: string
-  /** 会话 cwd（= 绑定 worktree 路径，header.cwd 推导） */
-  readonly cwd: string
-  /** 留痕 branch（forge/worktree-bind 创建时刻快照） */
-  readonly bindBranch: string
-  /** 实时 branch（host 解析面） */
-  readonly branch: string
-  readonly drifted: boolean
-}
-
 /** forge:worktree/seal（封存判定快照——会话头 chip / notice / composer 占位数据源） */
 export interface WorktreeSealRequest {
   readonly sessionId: string

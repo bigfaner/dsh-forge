@@ -105,8 +105,8 @@ export function createSealChannel(
             return null
           })
     // 漂移判定（binding-derivation §2.2/§2.6）：实时 branch ≠ 留痕 branch → branchDrift
-    // （banner 数据源，判定随 seal 现算）+ 触发/消除边沿 bind-drift 埋点（info）与
-    // forge/binding-mismatch 推送。留痕缺读：缺留痕时首次校验以实时 branch 惰性补写
+    // （banner 数据源，判定随 seal 现算）+ 触发/消除边沿 bind-drift 埋点（info）。
+    // 留痕缺读：缺留痕时首次校验以实时 branch 惰性补写
     // （补写值 ≈ 创建时刻快照，语义不失真）；读失败按「有留痕=当前」降级（fail-soft，
     // 不补写不警示）。branch 落空（detached/unborn）= 不判漂移。
     let branchDrift: {
@@ -142,25 +142,10 @@ export function createSealChannel(
       const drifted = branchDrift !== null
       const prev = driftMemo.get(request.sessionId)
       if (prev !== undefined && prev !== drifted) {
-        const line =
+        deps.bindDriftDiag?.(
           `[git-worktree] bind-drift ${drifted ? '触发' : '消除'}：sessionId=${request.sessionId} cwd=${cwd} ` +
-          `留痕=${bindBranch} 实时=${branch}`
-        deps.bindDriftDiag?.(line)
-        try {
-          deps.bindingMismatchEmit?.({
-            sessionId: request.sessionId,
-            cwd,
-            bindBranch,
-            branch,
-            drifted,
-          })
-        } catch (cause) {
-          // 豁免补点（diag-milestone-coverage）：推送失败不反压 seal 判定链（fail-soft），
-          // 判定结果仍随响应返回、bindDriftDiag 已留痕——行为零影响 → debug 级留痕。
-          deps.debugDiag?.(
-            `[git-worktree] binding-mismatch 推送失败（不反压判定链，fail-soft）：sessionId=${request.sessionId}：${String(cause)}`,
-          )
-        }
+            `留痕=${bindBranch} 实时=${branch}`,
+        )
       }
       driftMemo.set(request.sessionId, drifted)
     }

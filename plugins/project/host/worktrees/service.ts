@@ -20,7 +20,6 @@ import type {
   WorktreeChecksResult,
   WorktreeCreateRequest,
   WorktreeCreateResult,
-  ForgeBindingMismatchEvent,
   WorktreeDeleteRequest,
   WorktreeDeleteResult,
   WorktreeEnsureWorkspaceRequest,
@@ -270,9 +269,6 @@ export interface WorktreeServiceDeps {
   readonly bindWarnDiag?: (message: string) => void
   readonly debugDiag?: (message: string) => void
   readonly bindDriftDiag?: (message: string) => void
-  readonly bindingMismatchEmit?:
-    | ((payload: ForgeBindingMismatchEvent) => void)
-    | undefined
   readonly onSessionCreated?:
     | ((handler: (sessionId: string) => void) => (() => void) | undefined)
     | undefined

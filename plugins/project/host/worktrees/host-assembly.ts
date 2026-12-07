@@ -6,7 +6,6 @@
 // 边界保位（提案 §2 裁决）：ctx.on('session/created') 监听装配与 forge:proxy/session-create
 // guardedCreate 硬门留 host——经注入缝（onSessionCreated）与既有 host 代码承载，本文件零触及。
 // 零行为变化：装配逻辑逐字自 child.ts 平移（能力解析留痕/8s 缺席诊断/60s 拦截放弃门全保留）。
-import type { ForgeBindingMismatchEvent } from '@dsh-forge/lib-api/dto/worktree'
 import {
   createWorktreeRpcService,
   type GitWorktreeServiceFace,
@@ -62,10 +61,6 @@ export interface WorktreeRpcHostInjection {
   readonly debugDiag?: ((message: string) => void) | undefined
   /** 清单缓存失效/监听退回 info 发射缝（bug 5a9568c8——宿主侧装配路径经能力服务携带） */
   readonly infoDiag?: ((message: string) => void) | undefined
-  /** forge/binding-mismatch 漂移推送缝（host ctx.emit → forge-stream 镜像） */
-  readonly bindingMismatchEmit?:
-    | ((payload: ForgeBindingMismatchEvent) => void)
-    | undefined
   /** aheadBehind 缓存有效期毫秒（插件装载配置下发；缺省 60 秒） */
   readonly aheadBehindTtlMs?: number | undefined
 }
@@ -99,7 +94,6 @@ export function createHostWorktreeRpc(
     createDiag,
     bindDiag,
     bindDriftDiag,
-    bindingMismatchEmit,
     debugDiag,
     infoDiag,
     aheadBehindTtlMs,
@@ -117,7 +111,6 @@ export function createHostWorktreeRpc(
       createDiag,
       bindDiag,
       bindDriftDiag,
-      bindingMismatchEmit,
       debugDiag,
       infoDiag,
       aheadBehindTtlMs,

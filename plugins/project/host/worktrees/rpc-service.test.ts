@@ -468,12 +468,11 @@ describe('createWorktreeRpcService（child 侧服务本体——透传插件域�
     })
   })
 
-  it('bind-drift 漂移判定（binding-derivation §2.2/§2.6）：实时 ≠ 留痕 → branchDrift + 触发/消除边沿埋点与推送', async () => {
+  it('bind-drift 漂移判定（binding-derivation §2.2/§2.6）：实时 ≠ 留痕 → branchDrift + 触发/消除边沿埋点', async () => {
     let listed: readonly { path: string; branch: string }[] = [
       { path: 'C:/repo', branch: 'main' },
     ]
     const diagLines: string[] = []
-    const pushes: unknown[] = []
     const service = createWorktreeRpcService({
       gitWorktree: fakeExt,
       sessionPersistence: fakePersistence({}, { s1: { cwd: 'C:/repo' } })
@@ -481,13 +480,11 @@ describe('createWorktreeRpcService（child 侧服务本体——透传插件域�
       listWorktreeEntries: async () => listed,
       listPresent: async () => ['C:/repo'],
       bindDriftDiag: (line) => diagLines.push(line),
-      bindingMismatchEmit: (payload) => pushes.push(payload),
     })
-    // 首次 seal：无留痕 → 惰性补写（值 = 实时 branch），无漂移零 emit（初始态不属边沿）
+    // 首次 seal：无留痕 → 惰性补写（值 = 实时 branch），无漂移（初始态不属边沿）
     await service.seal({ sessionId: 's1' })
     expect(diagLines).toEqual([])
-    expect(pushes).toEqual([])
-    // 手动切分支：实时 feat/x ≠ 留痕 main → 漂移触发（banner 数据源 + 埋点 + 推送各一条）
+    // 手动切分支：实时 feat/x ≠ 留痕 main → 漂移触发（banner 数据源 + 埋点）
     listed = [{ path: 'C:/repo', branch: 'feat/x' }]
     const drifted = await service.seal({ sessionId: 's1' })
     expect(drifted.branchDrift).toEqual({
@@ -495,30 +492,15 @@ describe('createWorktreeRpcService（child 侧服务本体——透传插件域�
       branch: 'feat/x',
     })
     expect(diagLines.join('\n')).toContain('bind-drift 触发')
-    expect(pushes).toEqual([
-      {
-        sessionId: 's1',
-        cwd: 'C:/repo',
-        bindBranch: 'main',
-        branch: 'feat/x',
-        drifted: true,
-      },
-    ])
-    // 漂移持续：边沿不重复 emit
+    // 漂移持续：边沿不重复埋点
     await service.seal({ sessionId: 's1' })
     expect(diagLines).toHaveLength(1)
-    expect(pushes).toHaveLength(1)
     // 切回：branchDrift 归 null + 消除边沿
     listed = [{ path: 'C:/repo', branch: 'main' }]
     const back = await service.seal({ sessionId: 's1' })
     expect(back.branchDrift).toBeNull()
     expect(diagLines.join('\n')).toContain('bind-drift 消除')
-    expect(pushes).toHaveLength(2)
-    expect(pushes[1]).toMatchObject({
-      bindBranch: 'main',
-      branch: 'main',
-      drifted: false,
-    })
+    expect(diagLines).toHaveLength(2)
   })
 
   it('bind-drift 缝缺席零抛；branch 落空不判漂移', async () => {
@@ -1653,12 +1635,11 @@ describe('aheadBehind 通道与 seal 经领先落后缓存', () => {
     expect(abCalls()).toBe(2) // seal 通道与 RPC 通道同一配置有效期——未命中缓存
   })
 
-  it('AC：漂移边沿只发一次——seal 与 sealForSendGuard 交替调用共单通道', async () => {
+  it('AC：漂移边沿只记一次——seal 与 sealForSendGuard 交替调用共单通道', async () => {
     let listed: readonly { path: string; branch: string }[] = [
       { path: 'C:/repo', branch: 'main' },
     ]
     const diagLines: string[] = []
-    const pushes: unknown[] = []
     const service = createWorktreeRpcService({
       gitWorktree: fakeExt,
       sessionPersistence: fakePersistence({}, { s1: { cwd: 'C:/repo' } })
@@ -1666,29 +1647,23 @@ describe('aheadBehind 通道与 seal 经领先落后缓存', () => {
       listWorktreeEntries: async () => listed,
       listPresent: async () => ['C:/repo'],
       bindDriftDiag: (line) => diagLines.push(line),
-      bindingMismatchEmit: (payload) => pushes.push(payload),
     })
-    // 首次 seal：无留痕 → 惰性补写，初始态零 emit
+    // 首次 seal：无留痕 → 惰性补写，初始态零埋点
     await service.seal({ sessionId: 's1' })
     expect(diagLines).toEqual([])
-    expect(pushes).toEqual([])
-    // 触发边沿经 sealForSendGuard 入口（发送拦截路径）——只发一次
+    // 触发边沿经 sealForSendGuard 入口（发送拦截路径）——只记一次
     listed = [{ path: 'C:/repo', branch: 'feat/x' }]
     await service.sealForSendGuard({ sessionId: 's1' })
-    // 同边沿再经 seal 入口（followSeal 路径）——同一 memo 不得重复 emit
+    // 同边沿再经 seal 入口（followSeal 路径）——同一 memo 不得重复埋点
     await service.seal({ sessionId: 's1' })
     expect(diagLines).toHaveLength(1)
-    expect(pushes).toHaveLength(1)
-    // 消除边沿经 sealForSendGuard 入口——同样只发一次
+    // 消除边沿经 sealForSendGuard 入口——同样只记一次
     listed = [{ path: 'C:/repo', branch: 'main' }]
     await service.sealForSendGuard({ sessionId: 's1' })
     await service.seal({ sessionId: 's1' })
     expect(diagLines).toHaveLength(2)
     expect(diagLines.join('\n')).toContain('bind-drift 触发')
     expect(diagLines.join('\n')).toContain('bind-drift 消除')
-    expect(pushes).toHaveLength(2)
-    expect(pushes[0]).toMatchObject({ drifted: true })
-    expect(pushes[1]).toMatchObject({ drifted: false })
   })
 
   describe('seal 失败语义透传（临时 git 仓 + 真实判定链）', () => {
