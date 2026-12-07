@@ -114,6 +114,10 @@ const STEPS_ALL = [
     args: [join(ROOT, 'lints/lint-platform.mjs')],
   },
   {
+    name: 'lint:baseline',
+    args: [join(ROOT, 'lints/lint-baseline.mjs')],
+  },
+  {
     name: 'lint:types',
     args: [join(ROOT, 'node_modules/typescript/bin/tsc'), '-b'],
   },

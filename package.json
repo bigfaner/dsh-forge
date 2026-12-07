@@ -15,6 +15,8 @@
     "lint:shell-spawn": "node lints/lint-shell-spawn.mjs",
     "lint:tool-schema": "node lints/lint-tool-schema.mjs",
     "lint:selftest": "node lints/lint-selftest.mjs",
+    "lint:platform": "node lints/lint-platform.mjs",
+    "lint:baseline": "node lints/lint-baseline.mjs",
     "lint:types": "tsc -b",
     "test": "vitest run",
     "test:contract": "vitest run --project contract",
