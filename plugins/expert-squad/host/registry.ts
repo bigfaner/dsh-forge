@@ -9,6 +9,7 @@
 // state 缺席 → FMEA 降级为内存态 + 重启回全启用。
 
 import type { Context } from '@deepseek-ai/cordis'
+import { resolve } from 'node:path'
 import { EXPERT_BUILTIN_QUERY_TOOLS } from '../shared/constants.js'
 import {
   INSTANCE_ID_PLUGIN_FALLBACK,
@@ -308,9 +309,21 @@ export class ExpertsRegistry implements ExpertsService {
     )
   }
 
-  /** registerRoot(ctx, dir, pluginName?)：ctx 为调用方上下文（§7 签名正本，本层不消费）。 */
+  /**
+   * registerRoot(ctx, dir, pluginName?)：ctx 为调用方上下文（§7 签名正本，本层不消费）。
+   * 幂等键 = pluginName + resolve 归一化目录（M2 experts 事件化）：同一声明方对同一目录
+   * 的重复登记短路；两个插件声明同一目录各登记一条（spec 裁决明文接受）。
+   */
   registerRoot(_ctx: Context, dir: string, pluginName?: string): void {
-    this.extraRoots.push({ origin: 'plugin', dir, pluginName })
+    const normalized = resolve(dir)
+    if (
+      this.extraRoots.some(
+        (root) =>
+          root.pluginName === pluginName && resolve(root.dir) === normalized,
+      )
+    )
+      return
+    this.extraRoots.push({ origin: 'plugin', dir: normalized, pluginName })
   }
 
   async setEnabled(key: string, enabled: boolean): Promise<void> {

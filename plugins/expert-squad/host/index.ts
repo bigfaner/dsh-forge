@@ -25,11 +25,13 @@ import { parseExpertFile } from './store/frontmatter.js'
 import {
   ExpertsRegistry,
   ExpertNotFoundError,
+  ExpertDisabledError,
   type DiagEmit,
   type ExpertAgentOptionsConfig,
   type ExpertConfigEntry,
   type ExpertsConfigFace,
   type ExpertsService,
+  type ExpertEntry,
 } from './registry.js'
 import {
   registerExpertSquadRoutes,
@@ -59,6 +61,7 @@ import {
   type SubagentEventsFace,
 } from './dispatch/dispatch.js'
 import {
+  INSTANCE_ID_PLUGIN_FALLBACK,
   resolveCwdProjectExpertsRoot,
   resolvePluginExpertsRoot,
   resolveProjectRootFor,
@@ -139,9 +142,15 @@ const expertSquadConfig: Schemastery<any, any, any> = Schema.object({
 import { assertInstallMutex } from '@dsh-forge/lib-util/install-mutex'
 import {
   answerForgePluginPresenceQueries,
+  emitForgeExpertRootsRequest,
   forgePresenceProbeOf,
+  onForgeExpertListQuery,
+  onForgeExpertProfileQuery,
+  onForgeExpertRootDeclared,
+  type ExpertProfileMiss,
   type PluginEventOn,
 } from '@dsh-forge/lib-api/plugin-events'
+import type { ExpertProfile } from '@dsh-forge/lib-api/expert-squad'
 
 /** 插件收到的 volatile 配置引用形状（与 expertSquadConfig 输出对齐；官方 Volatile 协议）。 */
 export interface ExpertSquadPluginConfig {
@@ -254,6 +263,21 @@ function cwdExpertRoots(userRoot: () => string): ExpertRoot[] {
       pluginName: EXPERT_SQUAD_PACKAGE_NAME,
     },
   ]
+}
+
+/** ExpertEntry → 线上档案投影（lib 单源 ExpertProfile——查询应答不透出 origin/state 面）。 */
+function expertProfileOf(entry: ExpertEntry): ExpertProfile {
+  return {
+    name: entry.name,
+    title: entry.title,
+    description: entry.description,
+    personaMd: entry.personaMd,
+    tools: entry.tools,
+    skills: entry.skills,
+    ...(entry.model !== undefined ? { model: entry.model } : {}),
+    ...(entry.provider !== undefined ? { provider: entry.provider } : {}),
+    ...(entry.reasoning !== undefined ? { reasoning: entry.reasoning } : {}),
+  }
 }
 
 /** 可选服务读取（守卫外取法：reflect.get 缺席返 undefined；异常吞为缺席）。
@@ -370,6 +394,77 @@ async function expertSquadPlugin(
     }
   }
 
+  // ── 专家档案声明事件面（M2 experts 事件化——监听注册在本同步段，先于首个 await）──
+  // ① onForgeExpertRootDeclared：登记声明方档案目录——幂等键 = 插件名 + resolve 归一化
+  //    目录（同一声明方重复声明短路；两个插件声明同一目录各登记一条，spec 裁决明文接受）。
+  //    登记后触发已建 registry 族换代（与 experts.registerRoot 服务面同语义）。
+  // ② onForgeExpertProfileQuery / onForgeExpertListQuery：cwd registry 应答（task-loop
+  //    发射侧归任务 10）。键不存在 → { miss:'not-found' }、已禁用 → { miss:'disabled' }；
+  //    registry 未就绪/刷新失败 = 抛错交 serial 分发兜（无应答 undefined = 池未装载口径）。
+  // 换代触发与 registry 取用晚绑定到装配段产物（registry 族在 await 后构建；查询/声明
+  // 事件只在 apply 完成后到达，晚绑定不构成时序缺口）。
+  const sharedExtraRoots: ExpertRoot[] = []
+  let refreshAllRegistries: () => void = () => {}
+  const registerDeclaredRoot = (pluginName: string, dir: string): boolean => {
+    const normalized = resolve(dir)
+    if (
+      sharedExtraRoots.some(
+        (root) =>
+          root.pluginName === pluginName && resolve(root.dir) === normalized,
+      )
+    )
+      return false // 幂等短路（同声明方同目录重复声明）
+    sharedExtraRoots.push({ origin: 'plugin', dir: normalized, pluginName })
+    refreshAllRegistries()
+    return true
+  }
+  let registryForRef: (workspace: string) => Promise<ExpertsRegistry> = () =>
+    Promise.reject(new Error('expert registry 未就绪（装配段尚未构建）'))
+  const busOn =
+    typeof ctx.on === 'function'
+      ? (ctx.on.bind(ctx) as PluginEventOn)
+      : undefined
+  if (busOn === undefined) {
+    diag(
+      'warn',
+      'expert-squad-roots-declared-absent',
+      'ctx.on 缺席——expert-root-declared 登记监听与专家查询应答面未挂接（声明握手与查询面零收敛）',
+    )
+  } else {
+    const disposeDeclared = onForgeExpertRootDeclared(busOn, (payload) => {
+      if (registerDeclaredRoot(payload.pluginName, payload.dir))
+        diag(
+          'info',
+          'expert-squad-roots-declared',
+          `声明方专家档案目录登记：${payload.dir}（${payload.pluginName}）`,
+        )
+    })
+    if (typeof disposeDeclared === 'function')
+      ctx.effect(() => () => disposeDeclared())
+    const disposeProfile = onForgeExpertProfileQuery(
+      busOn,
+      async (payload): Promise<ExpertProfile | ExpertProfileMiss> => {
+        const registry = await registryForRef(process.cwd())
+        try {
+          return expertProfileOf(registry.get(payload.key))
+        } catch (cause) {
+          if (cause instanceof ExpertNotFoundError) return { miss: 'not-found' }
+          if (cause instanceof ExpertDisabledError) return { miss: 'disabled' }
+          throw cause // registry 构建失败——serial 分发兜底为无应答（池未装载口径）
+        }
+      },
+    )
+    if (typeof disposeProfile === 'function')
+      ctx.effect(() => () => disposeProfile())
+    const disposeList = onForgeExpertListQuery(busOn, async () =>
+      (await registryForRef(process.cwd())).list().map((entry) => ({
+        key: entry.name,
+        title: entry.title,
+      })),
+    )
+    if (typeof disposeList === 'function') ctx.effect(() => () => disposeList())
+  }
+
   let state: ExpertSquadState | undefined
   // storage = 可选服务（宿主组合不供）：ctx.storage 属性读被 cordis 守卫拦截
   // （未声明 inject 即抛），且声明 inject 会让 fiber 永久 pending（服务缺席）——
@@ -394,9 +489,7 @@ async function expertSquadPlugin(
   // （官方 skill-filesystem 同缝）。失效回调经串行链 refresh 整体换代——同代内竞速
   // 事件合并（watch 层 microtask）+ 重扫互斥（promise 链）。
   const registries = new Map<string, Promise<ExpertsRegistry>>()
-  /** 共享插件内置层 root（registerRoot 记录面——跨 registry 实例族传播，见 rootsFor 注记）。 */
-  const sharedExtraRoots: ExpertRoot[] = []
-  /** 注册内置层清单（本包随包 + 第三方 registerRoot——只读硬闸判定面）。 */
+  /** 注册内置层清单（本包随包 + 声明事件登记面——只读硬闸判定面）。 */
   const builtinRoots = (): string[] => [
     resolvePluginExpertsRoot(),
     ...sharedExtraRoots.map((r) => r.dir),
@@ -444,9 +537,9 @@ async function expertSquadPlugin(
       resolve(workspace) === resolve(process.cwd())
         ? cwdExpertRoots(userExpertsRoot)
         : expertRootsFor(workspace, userExpertsRoot)
-    // 共享插件内置层 root（registerRoot 传播面）：服务键实例族（cwd registry）与面板
-    // 路由实例族（workspace registry）是两族实例——外部插件（plugin-forge 等）经
-    // experts.registerRoot 注册的内置目录若只落服务实例，面板永不可见（forge 55 档案
+    // 共享插件内置层 root（声明事件登记面）：服务键实例族（cwd registry）与面板
+    // 路由实例族（workspace registry）是两族实例——声明方（forge 等）经
+    // expert-root-declared 登记的内置目录若只落服务实例，面板永不可见（forge 55 档案
     // 缺席缺陷）。共享清单随 roots() 每次刷新求值——新 registry 出生即含、既有 registry
     // 下一次 refresh 生效（registerRoot 侧同时主动触发换代）。
     return [...base, ...sharedExtraRoots]
@@ -518,6 +611,15 @@ async function expertSquadPlugin(
     }
     return hit
   }
+  // 声明事件面晚绑定收口（同步段监听体消费——见同步段注记）：换代触发 + registry 取用。
+  refreshAllRegistries = () => {
+    for (const [workspace, pending] of registries) {
+      void pending
+        .then((registry) => enqueueRefresh(workspace, registry))
+        .catch(() => {})
+    }
+  }
+  registryForRef = registryFor
   // 通道二：首方（模型 edit/write）失效直呼——路径按各工作区 manager 的包含判定路由
   // （observeHostMutation 对非本工作区路径零操作）；事件面缺席 = 宿主形状降级（仅 warn）。
   if (ctx.on !== undefined) {
@@ -824,18 +926,23 @@ async function expertSquadPlugin(
       list: (opts) => toolRegistry!.list(opts),
       setEnabled: (key, enabled) => toolRegistry!.setEnabled(key, enabled),
       registerRoot: (_ctx: unknown, dir: string, pluginName?: string): void => {
-        const normalized = resolve(dir)
-        if (sharedExtraRoots.some((root) => resolve(root.dir) === normalized))
-          return // 幂等短路
-        sharedExtraRoots.push({ origin: 'plugin', dir: normalized, pluginName })
-        for (const [workspace, pending] of registries) {
-          void pending
-            .then((registry) => enqueueRefresh(workspace, registry))
-            .catch(() => {})
-        }
+        // 幂等去重与换代触发收口到声明登记面（pluginName + 归一化目录复合键——M2 同键）
+        registerDeclaredRoot(pluginName ?? INSTANCE_ID_PLUGIN_FALLBACK, dir)
       },
     }
     reflectLayer.provide(EXPERTS_SERVICE_KEY, expertsService)
+  }
+  // expert-roots-request 启动广播（M2 声明方先装顺序的收敛径）：await 之后发出，
+  // 晚发只会让声明方多守一次幂等去重（声明段监听已在本 apply 同步段挂接）。
+  // ctx.emit 缺席 = 广播未发 warn 留痕，不阻载。
+  if (typeof ctx.emit !== 'function') {
+    diag(
+      'warn',
+      'expert-squad-roots-request-absent',
+      'ctx.emit 缺席——expert-roots-request 启动广播未发出（声明方先装场景已由声明事件登记；本件重载前不收敛）',
+    )
+  } else {
+    emitForgeExpertRootsRequest(ctx.emit.bind(ctx), {})
   }
   if (toolsFace === undefined) {
     diag(
