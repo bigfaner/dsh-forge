@@ -1922,6 +1922,54 @@ describe('adopt 重入与启动分类（①②③）', () => {
     ).toMatchObject({ scenario: S.claimInterrupted, taskKey: 'feat-x/2.5' })
   })
 
+  // 显式承接 AC 一·16（验收复核建议级 3——既有用例 :1867 起同夹具形态改写为独立用例钉住）：
+  // 每轮先定向领最早已中断（adopt = 中断序首项）；无中断时以链节点容器 slug 作 source 盲选，
+  // 且 claimTask 始终携带 source 传参（盲选池容器限定）。
+  it('AC 一·16：恢复优先序——先 adopt 最早已中断，无中断后以链节点容器 slug 作 source 盲选（source 传参）', async () => {
+    const built = build({
+      claim: [claimed('2.5'), claimed('2.6'), NO_TASK],
+      stats: [
+        statsOf({ pending: 1, interrupted: 2 }),
+        statsOf({ pending: 1, interrupted: 1, in_progress: 1 }),
+        statsOf({ pending: 1, interrupted: 1, in_progress: 1 }),
+        statsOf({ pending: 1, interrupted: 1, in_progress: 1 }),
+        statsOf({ pending: 1, interrupted: 1, in_progress: 1 }),
+        statsOf({ pending: 0, interrupted: 0, completed: 2 }),
+        statsOf({ pending: 0, interrupted: 0, completed: 2 }),
+      ],
+    })
+    built.h.lists.interrupted = [
+      card('feat-x', '2.5', { taskStatus: 'interrupted' }),
+      card('feat-x', '2.6', { taskStatus: 'interrupted' }),
+    ]
+    await built.driver.start({
+      source: SOURCE,
+      ownerSessionId: OWNER,
+      parent: {},
+    })
+    await untilSettled(built.driver)
+    // 每轮的定向领读：中断序读（最早中断优先——恢复优先序第一支的数据面）
+    expect(built.h.listInputs[1]).toEqual({
+      projectKey: PROJECT,
+      slug: 'feat-x',
+      statusFilter: ['interrupted'],
+      sort: 'interrupted',
+    })
+    // 第一、二轮：有最早中断 → adopt 定向领取（不经 pending 池），source 传参随行
+    expect(built.h.claimInputs[0]).toMatchObject({
+      adopt: { slug: 'feat-x', localId: '2.5' },
+      source: { slug: 'feat-x' },
+      loopSourced: true,
+    })
+    expect(built.h.claimInputs[1]).toMatchObject({
+      adopt: { slug: 'feat-x', localId: '2.6' },
+      source: { slug: 'feat-x' },
+    })
+    // 第三轮：中断集已清空 → 无 adopt，以链节点容器 slug 作 source 盲选（恢复优先序第二支）
+    expect(built.h.claimInputs[2]?.adopt).toBeUndefined()
+    expect(built.h.claimInputs[2]?.source).toEqual({ slug: 'feat-x' })
+  })
+
   it('in_progress 遗留（skill 路线）而无 interrupted：③ 启动接续在飞——claim 无可领 → wait 判词 → patience 耗尽 ⑮ 收口', async () => {
     const built = build({
       claim: [NO_TASK],
