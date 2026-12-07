@@ -10,8 +10,8 @@
 - 需要能力时先核销官方同语义机械（ctx 服务键/事件/slot/loader/plugin-manager 等），有则复用；候选机制须读源码弄懂声明方式、生命周期、持久化/失效与并发语义后才能裁定——判定「官方没有」须以穷尽读懂为前提；确需自建须在提案/技术设计记录「官方缺什么、为何不自建进官方」。装配缝合优先走官方缝（cordis inject 服务键、官方 loader、plugin-manager 安装通道），不发明平行注入机制。正本见 `docs/conventions/reuse-official-mechanisms.md`。
 
 ### 1.3 插件可移植性
-- **装配缝归属插件域**：插件包（根级 `plugins/*`，如 git-worktree、task-loop）的装配缝（编排逻辑、与官方机械的缝合面）属于插件自身——插件面向一切满足 dsh 规范的应用，不只服务 dsh-forge。宿主只做 wiring（通道注册 / service provide / Face 注入）。正本见 `docs/conventions/plugin-portability.md`（目标分层、判据、现状漂移面）。
-- **plugins 只依赖 lib，不依赖 packages（铁律）**：插件对仓内件的依赖只经 `lib/` 基座（`@dsh-forge/lib-*`），不碰 `packages/*` 的实现、契约或基元——契约与基元归 lib，插件才可能脱离 dsh-forge 的 packages 独立发版。**机械面全在 lint**（`lints/lint-imports.mjs`：前缀白名单只放 `lib-*`，存量经文件级基线只减不增，缩空即删基线），本文不重复规则本体。本文只记 lint 管不了的两条：
+- **装配缝归属插件域**：插件包（根级 `plugins/*`，如 task-loop、knowledge）的装配缝（编排逻辑、与官方机械的缝合面）属于插件自身——插件面向一切满足 dsh 规范的应用，不只服务 dsh-forge。宿主只做 wiring（通道注册 / service provide / Face 注入）。正本见 `docs/conventions/plugin-portability.md`（目标分层、判据、现状漂移面）。
+- **plugins 只依赖 lib（铁律）**：插件对仓内件的依赖只经 `lib/` 基座（`@dsh-forge/lib-*`），不碰宿主仓内其它实现、契约或基元——契约与基元归 lib，插件才可能脱离宿主仓的 packages 独立发版。**机械面全在 lint**（`lints/lint-imports.mjs`：前缀白名单只放 `lib-*`，存量经文件级基线只减不增，缩空即删基线），本文不重复规则本体。本文只记 lint 管不了的两条：
   - **例外**：行尾 `// raw-import` 豁免须在执行记录说明理由，且不得用于「契约/基元改走 lib」这类本该修依赖边的事——豁免只给真正的过渡期兼容，不给绕路。
   - **新增插件姿势**：依赖只写 `@dsh-forge/lib-*` 子路径 + 官方 `@deepseek-ai/*` + peer cordis；跨插件协作走 ctx 服务键（`EXPERTS_SERVICE_KEY` 先例），不走 import 另一插件。
 
@@ -19,7 +19,7 @@
 - **外部依赖装配面结算门 = 真机端到端取证**：子进程/网络/外部文件系统/上游闭源机械的装配代码，fake 契约测试全绿不算交付。正本见 `docs/conventions/external-dependency-verification.md`（适用范围/取证方式/边界）。
 
 ### 1.5 依赖与上游
-- **官方上游包允许直接 import，禁止 vendor**：「不 vendor」只约束不拷贝官方源码进仓；依赖官方 npm 公开包 + 版本精确 pin 是既定正道（host 依赖三十余个 `@deepseek-ai/*` 包为证）。
+- **官方上游包允许直接 import，禁止 vendor**：「不 vendor」只约束不拷贝官方源码进仓；依赖官方 npm 公开包 + 版本精确 pin 是既定正道（forge bundle 依赖清单所列 `@deepseek-ai/*` 包为证）。
 - **不存在「零上游 import」全局口径**：该纪律仅是个别产品自建模块的局部决策（事件总线裁决⑧、notify 通道等），不得放大为项目级约束，也不得据此用 `ctx.reflect.get(name)` 丢类型取法规避类型化 import。
 
 ### 1.6 跨插件服务在场性检测
@@ -104,7 +104,7 @@
 | compile | `node node_modules/typescript/bin/tsc -b` | 全量类型编译；完整产物构建用 `pnpm build` |
 | fmt | `node node_modules/prettier/bin/prettier.cjs --write <路径>` | prettier 承担格式化 |
 | lint | `node lints/lint-all.mjs` | 全量门 = ox + prettier 检查 + imports + shell-spawn + tool-schema + package-json + selftest + platform 检查 + baseline 检查 + types + test-types；快速单项用 `node lints/lint-<名>.mjs` |
-| test | `node node_modules/vitest/vitest.mjs run <受影响的测试文件或目录>` | **针对性执行受影响功能的测试**；e2e 用 `pnpm test:e2e` |
+| test | `node node_modules/vitest/vitest.mjs run <受影响的测试文件或目录>` | **针对性执行受影响功能的测试**；e2e 用 `pnpm test:e2e:bundle` |
 
 - **质量门命令直接调 node 入口，不经 `pnpm`/`npx`（agent 与 worker 均适用，见 §2）**：Windows 上 pnpm 执行每个脚本都起一层 `cmd.exe`，`.cmd` 垫片再起一层——无控制台的父进程下每层弹一个窗口，且整条 `lint` 链曾展开为十余个进程。`lints/lint-all.mjs` 在单进程内串行拉起全部步骤（子进程带 `windowsHide`，macOS/Linux 上忽略）。`package.json` 的同名脚本保留供人手工调用。
 - **代码不写死平台专有命令**（含 lint、脚本、测试用例）：规则正文机械面全在 `lints/lint-platform.mjs`——平台专有命令字面须位于 `win32` 判分支内，不写反斜杠路径字面；豁免一律逐处行尾注释放行，`lint-shell-spawn` 自测夹具内的 `cmd.exe` 字面量是规则靶数据，不在此限。

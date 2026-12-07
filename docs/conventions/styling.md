@@ -11,8 +11,8 @@ domains: [styling, tokens, theme, component-reuse, dsw]
 
 ### TECH-styling-001: 令牌唯一（--dsw-*）
 
-**Requirement**: 样式零裸值——色/字/距/圆角/阴影全部取 `--dsw-*` 令牌；令牌 lint（`lints/lint-tokens.mjs`，G0 组成部分）扫描 CSS 与 TS/TSX 内联样式机械执行；豁免 = 行尾 `/* dsw-raw */`（CSS）/ `// dsw-raw`（TS），使用须在执行记录说明理由（布局刻度豁免注记制）；主题随官方令牌自动联动，不自维护主题态。
-**Source**: feature/dsh-forge-p1-mvp TECH-011（tech-design §样式风格纪律第 1/5 条 / lints/lint-tokens.mjs）
+**Requirement**: 样式零裸值——色/字/距/圆角/阴影全部取 `--dsw-*` 令牌（纪律约束，当前无机械拦截——原令牌 lint 已删且无替代机械）；豁免 = 行尾 `/* dsw-raw */`（CSS）/ `// dsw-raw`（TS），使用须在执行记录说明理由（布局刻度豁免注记制）；主题随官方令牌自动联动，不自维护主题态。
+**Source**: feature/dsh-forge-p1-mvp TECH-011（tech-design §样式风格纪律第 1/5 条；机械面现状注记 2026-12-07）
 
 ## 官方件复用
 

@@ -11,12 +11,12 @@ domains: [testing, conventions]
 
 | 层 | 工具 | vitest 项目 | 位置 | 职责与边界 |
 |---|---|---|---|---|
-| 单元测试 | vitest | `lib-util` / `lib-diag` / `lib-path` / `lib-git` / `lib-ui` / `lib-status-machine` / `lib-api` / `lib-db` / `core` / `knowledge` / `markdown-kit` / `input-history` / `expert-squad` / `project` / `project-domain` / `task-loop` / `quote-reference` / `super-composer` / `forge-combo` / `spec` / `host` / `mobile` / `web` | 各包源码树内 `*.test.ts(x)` | 模块契约面。web 面 SSR 直渲（`react-dom/server`）——交互回调体与 useEffect 不强行单测，归 e2e |
+| 单元测试 | vitest | `lib-util` / `lib-diag` / `lib-path` / `lib-git` / `lib-ui` / `lib-status-machine` / `lib-session-log` / `lib-api` / `lib-db` / `knowledge` / `markdown-kit` / `input-history` / `expert-squad` / `project` / `project-domain` / `task-loop` / `quote-reference` / `super-composer` / `forge-combo` / `spec` | 各包源码树内 `*.test.ts(x)` | 模块契约面。交互回调体与 useEffect 不强行单测，归 e2e |
 | 集成测试 | vitest | 与单元同项目（include 命名命中） | 各包源码树内 `*.integration.test.ts` | 跨模块/跨包组装与接口契约：测试进程内组装真实模块（组合根在测试侧），进程外依赖可接口级 fake 也可用真实实例（fake 为可选非必须），正式装配组合根不触碰 |
 | 结构 pin | vitest | `structure` | `tests/structure/` | 机械守卫（行数上限/import 白名单/目录布局/装配纪律/打包闭包 pin）——只断言结构，不测行为 |
 | 契约测试 | vitest | `contract`（跨包 RPC 面；DTO 契约面随 `lib-api` 单测池） | `tests/contract/` 及包内 | 跨包契约与工具 schema 面；`pnpm test:contract` 为跨包门 |
-| Journey 回归池 | vitest | `mobile-journeys` / `knowledge-journeys` / `forge-combo-journeys` / `e2e-support` | `tests/mobile|knowledge|forge/`、`e2e/support/` | 回放 fixtures 驱动的表面 Journey 回归（断言-契约溯源）与 e2e 基建单测（审计锚/readiness/replay 夹具）——真机面归 Playwright，不在 `pnpm test:contract` 门内 |
-| e2e | Playwright（`_electron` 基座） | — | `e2e/specs/`（唯一执行树，testDir 配置） | 真机旅程取证：交互链路、官方件实机形态对照、外部依赖装配面（AGENTS.md §1.4 的结算门） |
+| Journey 回归池 | vitest | `knowledge-journeys` / `forge-combo-journeys` / `e2e-support` | `tests/knowledge|forge/`、`e2e/support/` | 回放 fixtures 驱动的表面 Journey 回归（断言-契约溯源）与 e2e 基建单测（审计锚/replay 夹具）——真机面归 bundle e2e，不在 `pnpm test:contract` 门内 |
+| e2e | Playwright（bundle 套件配置基座） | — | `tests/forge/bundle-*` 五套件（`pnpm test:e2e:bundle`，`e2e/playwright.bundle-serial.config.ts`） | 真机旅程取证：交互链路、官方件实机形态对照、外部依赖装配面（AGENTS.md §1.4 的结算门）；自带 harness 起隔离宿主，`FORGE_COMBO_E2E=1` 门控 |
 
 - Journey 叙事与 Contract 文档落所属容器目录的 `testing/`（远征 feature 树 / 突击 `.forge/specs/<slug>/testing/`——容器目录经 forge_resolve_path 按 `spec.dir` 解析）；测试脚本只落上表执行树，不设暂存区。
 - 新增测试一律进既有项目（vitest 项目清单 = `vitest.config.ts` projects——新增包须同步注册项目）。
@@ -25,7 +25,7 @@ domains: [testing, conventions]
 
 - **命名**：集成测试落模块源码树内，命名 `*.integration.test.ts`——vitest 既有项目 include 直接命中，零新增项目。
 - **独立子树升级条件（三缺一不可，同提交）**：确需独立集成子树时——①已有首用例；②本策略文档明示该子树；③vitest project 注册完成。三者齐备前一律以命名区分落源码树内。
-- **目录判读规则**：`packages/<pkg>/src/**`、`apps/*/src/**` 内的测试 = 单元或集成（按命名判层）；根级执行树（`tests/<moduleName>/<journey>/`、`e2e/specs/`）= e2e。`tests/contract/`、`tests/structure/`、`e2e/support/` 为既有专项执行树，判层见分层模型表。
+- **目录判读规则**：包源码树内（`lib/*/src|tests/**`、`plugins/*/**`）的测试 = 单元或集成（按命名判层）；根级执行树（`tests/forge/`、`tests/contract/`、`tests/structure/`、`e2e/support/`）判层见分层模型表。
 - 本节为本仓约定，不通用——他项目以各自测试策略正本与生态规范为准（通用判据见 forge 测试链插件档案，不在本文重复）。
 
 ## 契约先行任务化流程
@@ -82,21 +82,21 @@ flowchart LR
 
 ## e2e 生命周期映射（dev / probe / test / teardown）
 
-本项目无独立 dev/probe/teardown 脚本——生命周期由 Playwright 基座内联承载：
+本项目无独立 dev/probe/teardown 脚本——生命周期由 bundle 套件自带 harness 内联承载（`e2e/support/forge-combo.ts` 的 `comboGateOn` 环境门 + `launchWebHost` 起宿主）：
 
 | run-tests 语义 | 本项目等价面 |
 |---|---|
-| dev | `globalSetup` 前置 `pnpm build:vite`（apps/web 壳 dist——幂等重跑防陈旧产物静默通过；内存受限逃生口 `DSH_FORGE_E2E_SKIP_WEB_BUILD=1`，置位即跳过、dist 新鲜度由调用方担保） |
-| probe | `readinessGate` 就绪硬门（`e2e/support/readiness.ts`：产物形态 + 进程存活/单实例锁残留 + 端口残留；未过秒级 fail-fast，spec 零起跑） |
-| test | 全量 `pnpm test:e2e`；逐旅程 `pnpm test:e2e -- e2e/specs/<路径>.spec.ts`；单例 `--grep <名称>` |
-| teardown | spec 内自持：每例 `_electron` 串行启停（closeApp 后复启），跑批结束零残留进程 |
+| dev | 套件启动前由 harness 出包并起隔离宿主（安装源 = 打包产物目录；manifest 版本双校验内置） |
+| probe | 套件内置隔离 home（`FORGE_COMBO_DSH_HOME`）与版本双校验；环境门缺席整组 skip |
+| test | 全量 `pnpm test:e2e:bundle`；逐套件 `pnpm test:e2e:bundle -- <套件路径>`；单例 `--grep <名称>` |
+| teardown | spec 内自持：harness 对自己的隔离 home 做装/卸/重启，跑批结束零残留进程 |
 
 ## e2e 纪律
 
-- **单实例锁**：跑批前查无活跃 dsh-forge 实例（readinessGate 机械承载，spec 零起跑即拒）。
-- **并发封顶**：并发 Electron 实例 ≤2（`E2E_MAX_CONCURRENCY` 仅可下调，上调无效）；spec 内启动形态串行。
-- **超时**：用例 60s / 断言 10s（playwright.config 持久配置，不在 spec 内放宽）。
-- **产物**：trace `retain-on-failure`，输出 `e2e/test-results/`（不入 git）；冒烟台账 `e2e/SMOKE-LEDGER.md`（条件跳过项的唯一留痕处）。
+- **环境门**：`FORGE_COMBO_E2E=1` 门控套件（AGENTS.md §1.8）；缺环境门时套件是 skip 而非失败，简报要求回报「实际执行数」，零执行不算通过。
+- **被测对象**：最新打包版本 + 官方 dsh 代际与仓内锚核对后才采证据（AGENTS.md §1.8）；取证顺序先廉价校验装载版本。
+- **超时**：用例 60s / 断言 10s（playwright 配置持久化，不在 spec 内放宽）。
+- **产物**：trace `retain-on-failure`，输出测试宿主与 `.forge/tmp/` 侧目录（不入 git）；条件跳过项在执行记录留痕。
 - **写测试时**：断言锚用稳定 data 属性（`data-dswf-*` / 官方 `data-dockkit-*` 等），不断视觉坐标；故障注入优先走既有夹具通道，无通道时如实映射到单测并在文件头注记。
 - **断言锚禁 text / 正则 / 位置**：一律用稳定 data 属性与角色锚，断言必须带状态后效断言（操作落点后的可见状态变化），不以点击成功或无报错充当通过证据。
 - **收口口径**：全量回归批非绿不收口——个别用例失败必须逐例裁定（修复/退役/台账留痕）后复跑全量至全绿。
@@ -112,18 +112,18 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    A[开发迭代期] -->|"file + --grep<br/>pnpm test:e2e -- e2e/specs/&lt;路径&gt;.spec.ts --grep &lt;用例名&gt;"| C[指定用例子集]
-    B[回归收口] -->|整个 spec run| D["e2e/specs/*.spec.ts 全量"]
+    A[开发迭代期] -->|"指定套件 + --grep<br/>pnpm test:e2e:bundle -- &lt;套件路径&gt; --grep &lt;用例名&gt;"| C[指定用例子集]
+    B[回归收口] -->|整个套件 run| D["tests/forge/bundle-* 全量"]
 ```
 
-- **开发迭代期只跑指定用例**：定位到具体 spec 文件 + `--grep` 用例名（Playwright 原生能力，无新机械）；共享 launch 下子集运行 fixture 照样只启动一次。
-- **回归收口才执行整个 `*.spec.ts`**：AC 回归与全绿取证口径 = **spec 级整跑**（整个 spec 文件 run），不以内用例子集结果充当回归证据。
-- **单例隔离硬门槛**：每个保留用例必须可 `--grep` 单跑独立通过，防共享 launch 引入用例顺序耦合。
+- **开发迭代期只跑指定用例**：定位到具体套件文件 + `--grep` 用例名（Playwright 原生能力，无新机械）。
+- **回归收口才执行整个套件**：AC 回归与全绿取证口径 = **套件级整跑**（整个套件 run），不以内用例子集结果充当回归证据。
+- **单例隔离硬门槛**：每个保留用例必须可 `--grep` 单跑独立通过，防共享 harness 引入用例顺序耦合。
 
 ## 执行约束
 
 - **一律 run-once，禁 `--watch`**（孤儿进程耗尽 commit 判例见 AGENTS.md §2）。
-- **精确执行（coding 期）**：改动面 = 执行面——改动哪些用例跑哪些（单元/集成定向文件或 `--project`；e2e 定位 spec 文件 + `--grep`），已绿/已 skip 用例不复跑；全量执行仅属回归面三处——test-run 收口任务、跨包重构收口、发布验收，三处之外禁全量。
+- **精确执行（coding 期）**：改动面 = 执行面——改动哪些用例跑哪些（单元/集成定向文件或 `--project`；e2e 定位套件文件 + `--grep`），已绿/已 skip 用例不复跑；全量执行仅属回归面三处——test-run 收口任务、跨包重构收口、发布验收，三处之外禁全量。
 - **CI 门禁分层**：单元/集成进 PR 门禁（快反馈）；e2e 进收口/发布轮（慢回归），全量 e2e 不进 PR 门禁。
 - **单测针对性执行**：按改动定位受影响项目/文件（`npx vitest run <路径>` 或 `--project <名>`）；全局跑仅跨包重构或收口验收。
 - **快照**：行为变更随改动 `-u` 重录（如简报 compose 快照）；重录必须伴随对应行为断言更新，禁单独重录「凑绿」。
@@ -135,7 +135,7 @@ flowchart LR
 
 - **单元测试留在模块源码树内**（各包既有位置不变）。
 - **旅程测试统一落项目根 `tests/`**：单仓 `tests/<journey>/`；monorepo `tests/<moduleName>/<journey>/`。`moduleName` = 模块唯一标识（如 `web`、`core`——非路径 `apps/web`）；journey frontmatter `module` 字段承载同一标识（monorepo 必填）。
-- **存量现状**：既有旅程 spec 集中于 `e2e/specs/`（Playwright testDir 特例——里程碑子目录 `blitz/` `m2/` `m3/` `p1mvp/` + 根级基建冒烟平铺）；新旅程落 `tests/<moduleName>/<journey>/` 约定树，存量不迁移、随里程碑退役，`e2e/specs/` 不接收新旅程。新树入跑批需扩展 Playwright testDir（多 testDir 配置），落地时随首个新旅程一并调整。
+- **存量现状**：既有旅程 spec 已随 Electron e2e 基座退役；现役真机旅程 = `tests/forge/bundle-*` 五套件。新旅程落 `tests/<moduleName>/<journey>/` 约定树，真机面随首个新旅程扩展 bundle 套件配置。
 - 旅程 spec 命名 kebab-case；fix 链产出的 spec 以缺陷主题命名（如 `worktree-confirm-latch-1-34.spec.ts`——主题 + 任务号溯源），不按 fix-N 编号命名。
 
 ## 本项目测试目录速览
@@ -145,15 +145,11 @@ flowchart LR
 ├── tests/
 │   ├── structure/                  # 结构 pin（vitest 项目 structure）
 │   ├── contract/                   # 跨包契约（vitest 项目 contract；门 = pnpm test:contract）
-│   ├── mobile|knowledge|forge/     # 表面 Journey 回归池（vitest 项目 mobile-journeys 等）
-│   └── <moduleName>/<journey>/     # 旅程测试新约定树（monorepo 必带 moduleName；首个新旅程落地时启用）
+│   ├── knowledge|forge/            # 表面 Journey 回归池（vitest 项目 knowledge-journeys / forge-combo-journeys）
+│   └── forge/bundle-*/             # 真机 e2e 五套件（pnpm test:e2e:bundle；FORGE_COMBO_E2E=1 门控）
 ├── e2e/
-│   ├── specs/                      # Playwright 旅程执行树（存量；testDir）——根级基建冒烟 + 里程碑子目录
-│   │   ├── m2/ m3/ p1mvp/ blitz/
-│   │   └── canary/host-boot/…      # 根级 = 基建冒烟
-│   ├── support/                    # e2e 基建（readiness/审计锚/replay 夹具——vitest 项目 e2e-support）
-│   ├── playwright.config.ts        # testDir ./specs、并发 ≤2、globalSetup
-│   └── SMOKE-LEDGER.md             # 冒烟台账（条件跳过项唯一留痕处）
+│   ├── support/                    # e2e 基建（forge-combo 环境门 / 审计锚 / replay 夹具——vitest 项目 e2e-support）
+│   └── playwright.bundle-serial.config.ts   # bundle 套件 Playwright 配置
 ├── lib/*/src|tests/**/*.test.ts              # lib 单元测试（vitest 项目按包：lib-util/lib-diag/…）
 │   └── 同树 `*.integration.test.ts`          # 集成测试（同项目 include 命名命中）
 ├── plugins/*/tests|host|ui/**/*.test.ts(x)   # 插件包单测（项目按插件名：knowledge/task-loop/…）

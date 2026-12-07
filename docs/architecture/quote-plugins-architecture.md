@@ -21,21 +21,21 @@
 - `package.json` 的 `dsh.client.inject` 清单声明装配期注入边：quote-reference = session-controller + ui-conversation + ui-input-trigger 三项（`quote-reference/package.json:23-30`）；super-composer 额外 + ui-sidebar-right 四项（`super-composer/package.json:23-31`）。装载序落在所列官方插件之后，`ctx.sessions` 等服务运行期可达。
 - 版本锚（`PROVENANCE.md`）：quote-reference 0.1.1、super-composer 0.2.6；super-composer 的 `ui/official-input/PROVENANCE.md` 记录复制件版本锚——官方 `packages/client/ui-conversation/src/client/**` @ 0.2.0-rc.2，commit `f059f01ce367748392d8f665c0705fb4302a626b`（2026-10-22 授权复制，漂移责任自担、升级人工 re-copy）。
 
-### 1.2 client bundle 构建（`scripts/bundle-client.mjs`，两包同构）
+### 1.2 client bundle 构建（super-composer = 仓级 `scripts/plugin-bundle.mjs` 单源）
 
-esbuild 一次构建：`tsc -b` 产物 `dist/client/index.js` → `dist/client.js`，`format:"cjs"`，banner/footer 包一层 `window.__ModuleLoader__.load({ id, factory })` 注册头（`bundle-client.mjs:44-46`）。铁律：
+super-composer 的 client bundle 经仓级共享脚本 `scripts/plugin-bundle.mjs client` 构建（esbuild 一次构建：`tsc -b` 产物 `dist/client/index.js` → `dist/client.js`，`format:"cjs"`，banner/footer 包一层 `window.__ModuleLoader__.load({ id, factory })` 注册头；配置源 = `scripts/bundle.config.mjs`）。构建契约铁律：
 
 - **必须 CJS 自注册**：esm 产物带顶层 export/import.meta → classic script 语法错误 → 「loaded without registering」→ 壳 boot 失败。
-- **PLATFORM_MODULES 外部化**：react / react/jsx-runtime / react-dom / react-dom/client / `@deepseek-ai/dsh-client-ui-primitives` 全部 external，require 落到壳层冻结种子表单例——内联第二份 react 会使 shell 渲染树组件读到另一副本的 dispatcher（Invalid hook call 红线）。
-- **Lexical 差异**：super-composer 的 Lexical 家族**不**外置（官方种子表无 lexical，外置即真机 require 缺席）；复制件 editor 全链自洽用同一内联副本（`super-composer/scripts/bundle-client.mjs:22-23`）。
-- super-composer 专属 css-modules 插件：官方复制件 `.module.css` 转译为「类名恒等映射 + 选择器作用域化 `[data-dscf-official-input]` + 原文推入 `globalThis.__DSCF_OFFICIAL_CSS__` 收集器」（`bundle-client.mjs:40-139`）。
+- **PLATFORM_MODULES 外部化**：react / react/jsx-runtime / react-dom / react-dom/client / `@deepseek-ai/dsh-client-ui-primitives` 全部 external（bundle.config external 清单），require 落到壳层冻结种子表单例——内联第二份 react 会使 shell 渲染树组件读到另一副本的 dispatcher（Invalid hook call 红线）。
+- **Lexical 差异**：super-composer 的 Lexical 家族**不**外置（external 清单排除——官方种子表无 lexical，外置即真机 require 缺席）；复制件 editor 全链自洽用同一内联副本。
+- super-composer 专属 css-modules 插件：官方复制件 `.module.css` 转译为「类名恒等映射 + 选择器作用域化 `[data-dscf-official-input]` + 原文推入 `globalThis.__DSCF_OFFICIAL_CSS__` 收集器」（plugin-bundle 内置 css-inline 插件位承载）。
 
 ## 2. 装配链路（包 → 官方宿主 → 官方模块系统）
 
 ```mermaid
 flowchart LR
     subgraph 构建
-        A["plugins/*/pnpm build<br/>tsc -b + bundle-client.mjs"] --> B["dist/client.js<br/>自注册 CJS bundle"]
+        A["plugins/*/pnpm build<br/>tsc -b + plugin-bundle.mjs"] --> B["dist/client.js<br/>自注册 CJS bundle"]
     end
     subgraph 安装与装载
         B --> C["plugin-manager 安装进官方宿主<br/>（安装源 = 打包产物目录）"]
@@ -150,7 +150,7 @@ flowchart LR
 
 ## 5. 关键结论
 
-1. **双面包装载范式是两插件的公共骨架**：空载 host + 自注册 CJS client bundle + `dsh.client.inject` 清单 + cordis.patch.yml 单行插入；`main.ts` steering 行与包清单双真源由 vite 构建期断言锁死，宿主侧经 `*-client.js` 资产白名单与官方 `__ModuleLoader__` 装载。
+1. **双面包装载范式是两插件的公共骨架**：空载 host + 自注册 CJS client bundle + `dsh.client.inject` 清单 + cordis.patch.yml 单行插入；装配走 plugin-manager 安装通道（安装源 = 打包产物目录）进官方宿主，client bundle 经官方 `__ModuleLoader__` classic script 装载。
 2. **单 react 实例红线由 PLATFORM_MODULES 外部化承担**（react 族 + primitives）；Lexical 因官方种子表缺席而内联，复制件 editor 全链自洽；super-composer 官方复制件以 `official-input/PROVENANCE.md` 版本锚（0.2.0-rc.2 @ f059f01ce3）承担漂移责任。
 3. **引用插入是单写者正门链路**：选区过滤 → primitives Menu → `bail('slash/input-insert-reference')` + tailSpanOf detect 坐标 span-CAS，全程不触 editor 内部 API；序列化永不抛错以保发送链畅通。
 4. **super-composer 的数据与呈现严格分层**：草稿单一事实源 = 官方 `conversation.input.for`；替身一切读写经同一 facade 与官方动词（bail insert-reference / insert-text、setDraft、submit、loadOlder）；`surfaceGateOk` 可见性门控（全屏 ∧ 文档活动）永不承载数据职责。

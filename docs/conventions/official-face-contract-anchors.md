@@ -15,9 +15,6 @@ flowchart LR
 
 | 锚 id | 判据源（官方面） | 消费点 | 退化行为 | 诊断 | 锚定测试 |
 |---|---|---|---|---|---|
-| INV-B-session-cwd | `sessions.list.getSnapshot().byId[*].cwd`（主视图会话行 `retainedBy.mainView > 0` 行的 cwd 字段） | start-session-wrap 面 `officialAnchor`（INV-B cwd 绑定——会话归属判据） | cwd 缺席 → 退成员位投影缓存径（`sessionIds` 包含 + INV-U 选主仲裁） | warn 一行（client 束 = diagnostic-emit-discipline 豁免面，`deps.warn`/console.warn） | start-session-wrap 测试 INV-B 退化径诊断留痕用例 |
-| INV-U-master-predicate | 官方 `workspaces.list` items `{workspaceId, path, sessionIds, createdAt}` 行集 + projects 表 ws_path 唯一性 | wrap 面 `selectMasterRow` ↔ host 面 `worktree-identity.ts` resolveProject 主树锚判（统一选主谓词，bug 0c677db2） | —（谓词本体；漂移面 = items 行形状，INV-L 活性过滤兜底） | — | `master-arbitration.test.ts`（同锚集合两半边裁决一致性；成立域限定 M1 见本文件「INV-U 统一选主谓词」节与该测试头注） |
-| wrap-startSession-face | `uiWorkspace.startSession(workspaceId?)` 方法存在性 | 同文件 `installStartSessionWrap`（属性替换） | 面缺席 = 零安装零抛（no-op dispose） | fail-open warn（判定链异常时） | `start-session-wrap.test.ts` ⑨ |
 | locale-translate-wrap | `@deepseek-ai/dsh-client-locale` 0.2.2-rc.5 `src/client/index.ts`：`translate` 为 TS `private` 原型方法、实例无冻结/属性锁（实例赋值即遮蔽）；`bind(ns)` 闭包调用期 `this.translate` 动态派发（`:463`，已绑定 `t` 同样生效）；插值规则 `replace(/\{(\w+)\}/g,…)`（`:476-477`）；`register(ns, locale)` 同 (ns,locale) throw `:420-422`（无法直接覆盖 zh——zh-CN addLanguage/register 注册退役的依据）；内建 `LOCALE_IDS=['zh','en']`（`locale-settings.ts:15`——zh 系激活走内建 zh） | `plugins/project/ui/locale/face.ts` `registerLocaleFace`（wrap-only：只装 translate 方法 wrap，结构同型窄接口 `LocaleRuntimeFace` 零类型化 import；装配点 `plugins/project/ui/index.ts` apply try 块，inject `'locale'` 声明边） | locale 缺席/劣形（getLocale/translate 缺席）→ 零 wrap（诚实降级 warn 留痕，官方文案保持）；`ctx.effect` 缺席 → 直装 + warn（disposer 不随 fiber 级联）；wrap 内部异常 → 透传原实现 + 诊断留痕 | `console.warn` 两处 + wrap 异常 `locale-translate-wrap` 事件（fail-soft 留痕） | `plugins/project/ui/locale/zh-cn.test.ts`（wrap 注册面 + catalog 不含 zh-CN + 覆盖表逐键 wrap 命中 + 插值/透传/已绑定 t + disposer 还原 + fail 语义） |
 | locale-detectBrowserLocale | 同包 `detectBrowserLocale`（rc.5 `lib/client.js:1476-1488` / src `:539-555`）：按 `navigator.languages` 顺序逐标签「精确匹配区域码 → 主语言子串匹配」，先判 `typeof window`（node 恒落 en）；移除激活中语言只回落 fallback、不清存储偏好 | zh 系激活判定（退役注册后无 zh-CN 语言可精确命中——浏览器 zh-CN/zh-TW/zh-HK 与偏好 `zh` 均落内建 `zh` 激活，wrap 以 `active.startsWith('zh')` 判） | —（官方机械零消费面漂移即测试红：zh 系标签落内建 `zh`、wrap 命中覆盖值） | — | `zh-cn-behavior.test.ts`「偏好 zh / active zh → wrap 命中」两条 + `zh-cn.test.ts` active 断言 |
 | locale-coverage-table | 官方 workspace NS zh 字典（`dsh-client-ui-workspace` `src/client/locales.ts` zh，0.2.2-rc.5）含「工作区」字样键集合 + common NS `workspace.defaultName`（`dsh-client-locale src/locales/zh.ts:35`） | `plugins/project/ui/locale/zh-cn.ts` 覆盖表字典（16 键 + 新增 `workspace.adding` + common 1 键；经 face.ts translate wrap 消费——非 register 注册；升版官方新增含「工作区」键 = 补盖义务） | —（覆盖值锚定于 `zh-cn.test.ts` 覆盖表逐键断言；键集合 == 官方对照归 pin-16 契约测试） | — | `zh-cn.test.ts` 覆盖表用例 + 契约测试（tests/contract/pin-16） |
@@ -50,7 +47,7 @@ flowchart LR
 两侧同锚集合选主契约（单一裁决口径，禁双轨分叉——ef8b3a45 家族成因形态教训）：
 
 1. **主树行必胜**：候选集中唯一「归一 path 是其它候选行归一 path 的祖先前缀」的行胜出。
-   host 正本 = 锚 `realpath(git-common-dir)` 恒坐落在主树内（`<主树>/.git`）⇒ 主树路径是同仓
+   host 正本 = `plugins/project/host/assembly/worktree-identity.ts`（锚 `realpath(git-common-dir)` 恒坐落在主树内（`<主树>/.git`）⇒ 主树路径是同仓
    worktree 行的祖先前缀；wrap 镜像 = 祖先前缀判（零 git 探针）。语义上「主树行必胜」是产品
    裁决语义，`createdAt` 只是实现近似。
 2. **主树判缺席退 createdAt 最新**（解析失败视为最早）：host 行集无同径重复行（projects 表

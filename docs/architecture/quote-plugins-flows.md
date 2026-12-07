@@ -157,7 +157,7 @@ flowchart LR
 |---|---|---|
 | 单测 | `plugins/*/src` 与 `tests/` 下 `*.test.ts`，vitest + happy-dom | 纯模型（scope / quote-source / 状态机派生 / 门控合取 / span-CAS / 序列化）+ 组件级（client-face 接线、mini-composer-mount、fullscreen、document-activity） |
 | 契约 | `tests/client-bundle.test.ts`（classic script 形态 pin）；e2e/support rpc 助手 | bundle 自含形状、跨包服务切片形状 |
-| 真机 e2e | `e2e/specs/blitz/`：`super-composer-*.spec.ts`、`sc-*-*.spec.ts`，Playwright `_electron` + `launchHost` 隔离 userData，每例 closeApp 后复启 | 交互链路实机取证：状态机流转、聚焦互斥、草稿双向同步、渐进增长、引用浮现、球面信号 |
+| 真机 e2e | `tests/forge/bundle-*` 五套件，`pnpm test:e2e:bundle`（Playwright 基座，经自带 harness 起隔离宿主，`FORGE_COMBO_E2E=1` 门控——缺环境门整组 skip） | 交互链路实机取证：状态机流转、聚焦互斥、草稿双向同步、渐进增长、引用浮现、球面信号 |
 | 真机走查取证 | `.forge/docs/proposals/super-composer/walkthrough/` 归档（留盘不进 git） | 官方实机形态逐位对照截图（布局、交互词汇、状态语义） |
 
 ### 5.1 旅程执行结构与质量门
@@ -169,9 +169,9 @@ flowchart LR
 | compile | `pnpm lint:types` |
 | fmt/lint | `npx oxlint -c oxlint.config.ts --fix <路径>` 后 `pnpm lint:ox` |
 | test | `npx vitest run <受影响的插件测试文件/目录>`（不跑全局） |
-| e2e | `pnpm test:e2e`；逐旅程 `pnpm test:e2e -- e2e/specs/blitz/<路径>.spec.ts` |
+| e2e | `pnpm test:e2e:bundle`（`tests/forge/bundle-*`，环境门 `FORGE_COMBO_E2E=1`） |
 
-e2e 纪律：跑批前 readinessGate 硬门（单实例锁残留/端口残留即 fail-fast）；并发 Electron 实例 ≤2；断言锚用稳定 data 属性（`data-dscf-*` 等），不断视觉坐标。
+e2e 纪律（AGENTS.md §1.8）：套件自带 harness 起隔离宿主（隔离 home + manifest 版本双校验内置）；缺环境门时套件是 skip 而非失败，简报须要求回报「实际执行数」，零执行不算通过；断言锚用稳定 data 属性（`data-dscf-*` 等），不断视觉坐标。
 
 ### 5.2 新增功能的验收清单
 

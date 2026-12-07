@@ -11,7 +11,7 @@ domains: [conventions, observability]
 
 | 面 | 要求 |
 |---|---|
-| 发射 | 装配期注入诊断发射面，`ctx.emit(DIAG_EVENT, payload)` 类型化发射；`DIAG_EVENT` / `DiagEventPayload` 自 `packages/core` 类型单源 import，禁止裸字符串 `'diag/log'` 与 `as unknown as {emit}` 强转 |
+| 发射 | 装配期注入诊断发射面，`ctx.emit(DIAG_EVENT, payload)` 类型化发射；`DIAG_EVENT` / `DiagEventPayload` 自 `lib/diag` 类型单源 import，禁止裸字符串 `'diag/log'` 与 `as unknown as {emit}` 强转 |
 | process | 每站点按宿主进程位填 `process`（core / task-loop / git-worktree = `child`，expert-squad 主进程 = `main`）——漏填则跨进程 trace 链归属错 |
 | 兜底 | 发射面缺席统一按级分流：error→`console.error`、其余→`console.warn`（expert-squad index.ts 口径）；不采用「缺席 = 零 emit」 |
 | 分级 | 失败路径 / 降级 = `warn`，关键降级（防线失能等）= `error`，成功里程碑 = `info`；新错误源 = 新增 emit 点，订阅侧零改动 |
@@ -21,7 +21,6 @@ domains: [conventions, observability]
 ## 豁免面（不适用）
 
 - client 束（`*/src-client`、`*/src/client`、`*/web`、`plugins/*/ui`）：无宿主事件总线，保留 console。
-- apps/host main 早窗（telemetry 装配前的接线/缺省）：装配前 emit 无落点。
 
 ## 判据（正反例）
 
@@ -33,5 +32,5 @@ domains: [conventions, observability]
 
 ## 交付要求
 
-- 改动触及诊断输出时，`console.warn|error` grep 审计宿主侧无新增站点（client 束与 main 早窗豁免面除外）。
+- 改动触及诊断输出时，`console.warn|error` grep 审计宿主侧无新增站点（client 束豁免面除外）。
 - 成功里程碑与失败路径成对考量：只补失败不补成功 = 回放不了完成态。

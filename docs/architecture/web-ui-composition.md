@@ -9,7 +9,7 @@
 
 dsh-forge 不是「仿 dsh 的自研界面」，而是**官方壳的另一个占用者**：与官方桌面共用同一壳内核、同一组件库、同一套 `--dsw-*` 令牌。fix-25 后占用方式收束为**官方缝登记**——产品的每一块界面都登记在官方槽位/名册上，由官方基座渲染；仅官方无对应件处自绘领域组件（行语言对齐官方）。sidebar-official-workspace-browser 后左栏浏览区亦归官方 WorkspaceBrowser 直渲（§6），影子里程只剩品牌行两内容洞 + hero 工作区控件三处 single 槽内容替换，`main.conversation` 整面影子已退役。
 
-两条硬纪律贯穿：**令牌唯一**（视觉全走官方令牌，lint 拦裸值；布局刻度走 dsw-raw 豁免注记制）+ **SC2 直读**（状态全部 RPC/官方快照源直读，零 watch、零快照回流、零全局 store）。
+两条硬纪律贯穿：**令牌唯一**（视觉全走官方令牌，零裸值纪律，当前无机械拦截；布局刻度走 dsw-raw 豁免注记制）+ **SC2 直读**（状态全部 RPC/官方快照源直读，零 watch、零快照回流、零全局 store）。
 
 ## 1. 分层图（官方宿主到产品插件 UI）
 
@@ -175,11 +175,11 @@ AddProjectFlow【官方 Modal：title/✕/Esc/遮罩三分守卫 + contentClassN
 - **状态**：SC2 直读三源——官方快照源（sessions.list / workspaces.list / layout.panelInfo，均 useSyncExternalStore 直读；官方 kit root 钩子 useWorkspaces/usePanelInfo）+ 插件数据通道直读 + 纯函数投影面。零全局 store。
 - **RPC（产品面真实路径）**：插件 client 经 typert-transport 单通路访问插件 host 服务（官方宿主形态无 preload 面——`window.dshForge` 缺席环境 fail-soft 解析，不阻断无传输用法）。`forge:*` 通道常量唯一源 = `@dsh-forge/lib-api/channels`；信封 RpcOk/RpcErr → RpcClientError（typed error）。
   - **`__DSH_TRANSPORT__` carrier ≠ 产品数据通道**：carrier（`{ownsHost, streamBaseUrl}`）是**官方 dsh 面通路声明**——官方连接层（Gateway ws + HTTP RPC）消费，官方 ui-* 插件走此径；产品插件数据通道不走 carrier（见上）。
-- **样式**：每模块同名 css；全部 `--dsw-*` 官方令牌（lint-tokens 机械拦截裸值）；布局刻度沿 dsw-raw 豁免注记制（执行记录同步）。中区容器零产品样式（官方 ConversationRoot 直渲）。
+- **样式**：每模块同名 css；全部 `--dsw-*` 官方令牌（零裸值纪律，无机械拦截）；布局刻度沿 dsw-raw 豁免注记制（执行记录同步）。中区容器零产品样式（官方 ConversationRoot 直渲）。
 
 ## 10. 官方件 vs 自绘件清单
 
-**官方件（import/登记实证）**：AppWebEntry / applyIndexInjections（dsh-client-web）；AppFrame main 面板 roster + selectPanel/panelInfo（ui-layout）；ConversationRoot 官方头部链/页签行/内容面 + conversation.view roster + hero workspace 行（ui-conversation / ui-chat / ui-trajectory）；官方 sidebar 壳 + PanelRow + DisclosureRow + StateDot（ui-sidebar）；官方右栏（ui-sidebar-right）；官方 Modal；Button / Input / Pill / Tag / Menu / TextShimmer / MarkdownText / 图标件族 / relativeTime（ui-primitives）；官方主题令牌体系（ui-theme 供体）。
+**官方件（import/登记实证）**：AppFrame main 面板 roster + selectPanel/panelInfo（ui-layout）；ConversationRoot 官方头部链/页签行/内容面 + conversation.view roster + hero workspace 行（ui-conversation / ui-chat / ui-trajectory）；官方 sidebar 壳 + PanelRow + DisclosureRow + StateDot（ui-sidebar）；官方右栏（ui-sidebar-right）；官方 Modal；Button / Input / Pill / Tag / Menu / TextShimmer / MarkdownText / 图标件族 / relativeTime（ui-primitives）；官方主题令牌体系（ui-theme 供体）。
 
 **自绘件（纪律内，全部吃令牌、行语言对齐官方）**：hero 引导面板（HeroEmpty）、知识卡片、域树行、表单输入行、抽屉容器、侧栏项目块容器、召回分组行、各 EmptyState/骨架。
 
