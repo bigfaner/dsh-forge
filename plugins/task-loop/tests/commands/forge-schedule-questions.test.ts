@@ -158,6 +158,26 @@ function tasksFaceOf(
   }
 }
 
+/** slug 感知的任务读面桩：按容器 slug 过滤回卡（隔离用例——其它容器有可续跑任务不被本容器看见）；
+ * 循环来源挂起子集查询同样按 slug 过滤 */
+function tasksFaceBySlugOf(
+  cardsBySlug: Record<string, readonly TaskCardLike[]>,
+  loopSuspendedBySlug: Record<string, readonly TaskCardLike[]> = {},
+  script: { throwWith?: unknown } = {},
+): ScheduleTasksFace & { queries: unknown[] } {
+  const queries: unknown[] = []
+  return {
+    queries,
+    listTasks: async (q) => {
+      queries.push(q)
+      if (script.throwWith !== undefined) throw script.throwWith
+      if (q.latestClaimLoopSourced === true)
+        return loopSuspendedBySlug[q.slug] ?? []
+      return cardsBySlug[q.slug] ?? []
+    },
+  }
+}
+
 const prereqOf = (status: TaskStatus) => ({
   slug: 'c',
   localId: 'p1',
@@ -280,6 +300,126 @@ describe('任务读面缝与缺席守卫（AC 一.14）', () => {
     expect(outcome.kind).toBe('candidates')
     if (outcome.kind !== 'candidates') return
     expect(outcome.options).toEqual([])
+  })
+
+  // ─────────────── 排除条件逐条（AC 一.5–8）+ 容器隔离（AC 一.10） ───────────────
+
+  // 隔离口径公共夹具：本容器 wip 与其它容器 other 并存——判定只看 wip 自己容器内的卡。
+  // face 桩按 slug 真过滤，其它容器的卡不在 wip 查询应答内。
+  const isolationDepsOf = (
+    wipCards: readonly TaskCardLike[],
+    otherCards: readonly TaskCardLike[],
+    loopSuspendedBySlug: Record<string, readonly TaskCardLike[]> = {},
+  ) =>
+    depsOf(
+      [{ slug: 'wip', status: 'in_progress' }],
+      {},
+      undefined,
+      tasksFaceBySlugOf(
+        { wip: wipCards, other: otherCards },
+        loopSuspendedBySlug,
+      ),
+    )
+
+  const expectWipExcluded = async (
+    deps: ScheduleQuestionsDeps & { projectKey: string },
+  ) => {
+    const outcome = await candidateSpecOptions(deps, 'Z:\\ws')
+    expect(outcome.kind).toBe('candidates')
+    if (outcome.kind !== 'candidates') return
+    expect(outcome.options.map((o) => o.slug)).toEqual([])
+  }
+
+  describe('实现中候选排除条件逐条（AC 一.5–8）与容器隔离（AC 一.10）', () => {
+    it('AC 一.5：容器内任务已全部结算 = 不进候选（其它容器有可续跑任务不影响）', async () => {
+      await expectWipExcluded(
+        isolationDepsOf(
+          [cardOf({ localId: 'd', taskStatus: 'completed', slug: 'wip' })],
+          [cardOf({ localId: 'ready', taskStatus: 'pending', slug: 'other' })],
+        ),
+      )
+    })
+
+    it('AC 一.6：容器内只剩进行中任务（孤儿或他会话循环在跑）= 不进候选（其它容器有可续跑任务不影响）', async () => {
+      await expectWipExcluded(
+        isolationDepsOf(
+          [cardOf({ localId: 'r', taskStatus: 'in_progress', slug: 'wip' })],
+          [
+            cardOf({
+              localId: 'stop',
+              taskStatus: 'interrupted',
+              slug: 'other',
+            }),
+          ],
+        ),
+      )
+    })
+
+    it('AC 一.7：未结算任务只有被阻塞与手工挂起 = 不进候选（其它容器有可续跑任务不影响）', async () => {
+      await expectWipExcluded(
+        isolationDepsOf(
+          [
+            cardOf({ localId: 'b', taskStatus: 'blocked', slug: 'wip' }),
+            cardOf({ localId: 'm', taskStatus: 'suspended', slug: 'wip' }),
+          ],
+          [cardOf({ localId: 'ready', taskStatus: 'pending', slug: 'other' })],
+        ),
+      )
+    })
+
+    it('AC 一.8：未结算任务只有未就绪的待处理（前置未全终态）= 不进候选（其它容器有可续跑任务不影响）', async () => {
+      await expectWipExcluded(
+        isolationDepsOf(
+          [
+            cardOf({
+              localId: 'u',
+              taskStatus: 'pending',
+              prerequisites: [prereqOf('blocked')],
+              slug: 'wip',
+            }),
+          ],
+          [cardOf({ localId: 'ready', taskStatus: 'pending', slug: 'other' })],
+        ),
+      )
+    })
+
+    it('AC 一.10：其它容器有可续跑任务但本容器无 = 本容器不进候选；本容器有可续跑任务时照常进候选', async () => {
+      const face = tasksFaceBySlugOf(
+        {
+          wip: [
+            cardOf({ localId: 'r', taskStatus: 'in_progress', slug: 'wip' }),
+          ],
+          other: [
+            cardOf({ localId: 'ready', taskStatus: 'pending', slug: 'other' }),
+          ],
+        },
+        {
+          other: [
+            cardOf({ localId: 'ls', taskStatus: 'suspended', slug: 'other' }),
+          ],
+        },
+      )
+      // wip 无可续跑 → 不进候选（即便 other 有就绪待处理与循环来源挂起）
+      await expectWipExcluded(
+        depsOf([{ slug: 'wip', status: 'in_progress' }], {}, undefined, face),
+      )
+      // 反向：wip 有可续跑、other 不可续跑 → wip 照常进候选
+      const faceB = tasksFaceBySlugOf({
+        wip: [
+          cardOf({ localId: 'stop', taskStatus: 'interrupted', slug: 'wip' }),
+        ],
+        other: [
+          cardOf({ localId: 'r', taskStatus: 'in_progress', slug: 'other' }),
+        ],
+      })
+      const outcome = await candidateSpecOptions(
+        depsOf([{ slug: 'wip', status: 'in_progress' }], {}, undefined, faceB),
+        'Z:\\ws',
+      )
+      expect(outcome.kind).toBe('candidates')
+      if (outcome.kind !== 'candidates') return
+      expect(outcome.options.map((o) => o.slug)).toEqual(['wip'])
+    })
   })
 
   it('已记 retro-done 的实现中 spec 不进候选（可续跑不豁免收口口径）', async () => {
