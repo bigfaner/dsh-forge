@@ -713,10 +713,10 @@ describe('forge/schedule 编排事件契约（Interface 3 旁支：会话事件�
     >()
     // created 载荷 slugs 至少一项（min(1)——空清单视同非本域事件）：
     // 断言 created 支本身（非宽联合——[] 在联合下可分派给 stopped 支，钉不住）
-    // @ts-expect-error created 的 slugs 不允许空数组
     const createdEmpty: ForgeScheduleCreatedEventPayload = {
       action: 'created',
       chainId: 'c-1',
+      // @ts-expect-error created 的 slugs 不允许空数组
       slugs: [],
     }
     expect(createdEmpty.action).toBe('created')
@@ -742,10 +742,10 @@ describe('forge/schedule 编排事件契约（Interface 3 旁支：会话事件�
     expectTypeOf<ForgeScheduleUpdatedEventPayload['slugs']>().toEqualTypeOf<
       readonly [string, ...string[]]
     >()
-    // @ts-expect-error updated 的 slugs 不允许空数组
     const updatedEmpty: ForgeScheduleUpdatedEventPayload = {
       action: 'updated',
       chainId: 'c-1',
+      // @ts-expect-error updated 的 slugs 不允许空数组
       slugs: [],
     }
     expect(updatedEmpty.action).toBe('updated')

@@ -38,14 +38,12 @@ describe('FORGE_TOOL_FAILURE_SPEC 类型一致性（红面 = tsc）', () => {
   })
 
   it('多一键 / 少一键均编译红（@ts-expect-error 钉）', () => {
-    // @ts-expect-error 多一键：spec 键集比 ForgeToolFailure 多 'extra'
-    expectTypeOf<
-      keyof typeof FORGE_TOOL_FAILURE_SPEC.properties
-    >().toEqualTypeOf<keyof ForgeToolFailure | 'extra'>()
-    // @ts-expect-error 少一键：spec 键集缺 'violations'
-    expectTypeOf<
-      keyof typeof FORGE_TOOL_FAILURE_SPEC.properties
-    >().toEqualTypeOf<Exclude<keyof ForgeToolFailure, 'violations'>>()
+    // 多一键：spec 键集比 ForgeToolFailure 多 'extra'
+    expectTypeOf<keyof typeof FORGE_TOOL_FAILURE_SPEC.properties>() // @ts-expect-error 多一键
+      .toEqualTypeOf<keyof ForgeToolFailure | 'extra'>()
+    // 少一键：spec 键集缺 'violations'
+    expectTypeOf<keyof typeof FORGE_TOOL_FAILURE_SPEC.properties>() // @ts-expect-error 少一键
+      .toEqualTypeOf<Exclude<keyof ForgeToolFailure, 'violations'>>()
     expect(true).toBe(true)
   })
 })
