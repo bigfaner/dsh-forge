@@ -1,4 +1,4 @@
-﻿// 族① gate-environment 前提探针（plugin-spec/fix-7，bug eb786e62）。
+// 族① gate-environment 前提探针（plugin-spec/fix-7，bug eb786e62）。
 // 官方 0.2.2 世代 web 栈收敛前，会话渲染/发送链用例挂环境前提门控（skip 留痕非红）：
 // 现役 pin 世代 0.2.0-rc.2 下，官方 client-ui 族（conversation/chat/goal 等插件 client 束）
 // 运行期对 dsh-client-ui-primitives 的 projectUserText 取值落空（「projectUserText is not
