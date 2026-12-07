@@ -301,12 +301,13 @@ function observeHostProcesses() {
   const present = []
   for (const image of ['dsh-forge-dev.exe', 'dsh-forge.exe']) {
     const r = spawnSync(
-      'tasklist',
+      'tasklist', // platform-exempt: win 迁移工具固有形态
       ['/FI', `IMAGENAME eq ${image}`, '/FO', 'CSV', '/NH'],
       { encoding: 'utf8', windowsHide: true },
     )
     const out = r.stdout ?? ''
-    if (out.toLowerCase().includes(image.toLowerCase())) present.push(image)
+    const hit = out.toLowerCase().includes(image.toLowerCase()) // platform-exempt: 映像名匹配，非路径
+    if (hit) present.push(image)
   }
   if (present.length > 0) {
     emitDiag(
@@ -1804,7 +1805,8 @@ function relocateWorkspaces(args, db, nowIso) {
   // 同卷断言：staged 与目标同卷（staged 邻接目标构造）→ rename 原子；源跨卷允许（copy 语义）
   const volTarget = volumeRootOf(args.workspacesTo)
   const volStaged = volumeRootOf(staged)
-  if (volTarget.toLowerCase() !== volStaged.toLowerCase()) {
+  const volDiff = volTarget.toLowerCase() !== volStaged.toLowerCase() // platform-exempt: 卷根比较，win 迁移固有
+  if (volDiff) {
     throw new Error(`同卷断言失败：staged ${volStaged} ≠ 目标 ${volTarget}`)
   }
 
@@ -2195,7 +2197,7 @@ function bundleMigrateProjects(db, args, nowIso) {
       .map((r) => r.project_key),
   )
   // 同路径判重口径 = 桌面启动对账同式（分隔符归一 + 大小写折叠）
-  const normPath = (p) => p.replaceAll('\\', '/').toLowerCase()
+  const normPath = (p) => p.replaceAll('\\', '/').toLowerCase() // platform-exempt: ws_path 归一，win 迁移固有
   const targetMainPaths = new Set(
     db
       .prepare(
@@ -3096,7 +3098,8 @@ function migrateExpertsDir(args, ts, marker, markerPath) {
   mkdirSync(staged, { recursive: true })
   const volTarget = volumeRootOf(to)
   const volStaged = volumeRootOf(staged)
-  if (volTarget.toLowerCase() !== volStaged.toLowerCase()) {
+  const volDiff = volTarget.toLowerCase() !== volStaged.toLowerCase() // platform-exempt: 卷根比较，win 迁移固有
+  if (volDiff) {
     throw new Error(`同卷断言失败：staged ${volStaged} ≠ 目标 ${volTarget}`)
   }
   // staged copy + 校验（条目数 / 字节 / 哈希逐件比对 + 链接目标一致——做法同 ③ relocateWorkspaces）

@@ -58,6 +58,8 @@ function loadTs() {
 const ts = loadTs()
 const toPosix = (p) => p.replaceAll('\\', '/')
 const relFromRoot = (p) => toPosix(relative(ROOT, p))
+/** 文件路径比较键：分隔符归一 + 大小写折叠（后者仅 win32——POSIX 区分大小写，分支外归一会把不同文件判成同一个） */
+const norm = (p) => toPosix(process.platform === 'win32' ? p.toLowerCase() : p)
 const lineOf = (sf, node) =>
   sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1
 const at = (sf, node) => `${relFromRoot(sf.fileName)}:${lineOf(sf, node)}`
@@ -97,7 +99,7 @@ function buildPrograms() {
         options: parsed.options,
         projectReferences: parsed.projectReferences,
       }),
-      fileNames: new Set(parsed.fileNames.map((f) => toPosix(f).toLowerCase())),
+      fileNames: new Set(parsed.fileNames.map((f) => norm(f))),
     })
   }
   return programs
@@ -111,7 +113,7 @@ function checkerFor(programs, filePath) {
  *  另起 createSourceFile 得到的节点不属于任何 program，getTypeChecker().getSymbolAtLocation
  *  对其恒返 undefined，跨文件声明永远跟不到（只剩同文件回退）。 */
 function programFor(programs, filePath) {
-  const key = toPosix(filePath).toLowerCase()
+  const key = norm(filePath)
   const hit = programs.find((p) => p.fileNames.has(key))
   return hit ? hit.program : undefined
 }
@@ -119,10 +121,8 @@ function programFor(programs, filePath) {
 /** program 内已附着的 SourceFile（按规范化路径比对；无 program 或未命中 → undefined） */
 function attachedSourceFile(program, filePath) {
   if (program === undefined) return undefined
-  const key = toPosix(filePath).toLowerCase()
-  return program
-    .getSourceFiles()
-    .find((s) => toPosix(s.fileName).toLowerCase() === key)
+  const key = norm(filePath)
+  return program.getSourceFiles().find((s) => norm(s.fileName) === key)
 }
 
 // ---------- host 源文件收集：plugins/*/host/**/*.ts（排除 .d.ts 与 *.test.ts） ----------
@@ -221,8 +221,8 @@ function wrappedByDefineTool(literal) {
 
 /** 声明所在文件是否在仓内源码树（plugins/ 或 lib/ 下的 .ts）——否则视为跨包 identifier */
 function isInSourceTree(sf) {
-  const f = toPosix(sf.fileName).toLowerCase()
-  const root = toPosix(ROOT).toLowerCase() + '/'
+  const f = norm(sf.fileName)
+  const root = norm(ROOT) + '/'
   if (!f.startsWith(root)) return false
   if (f.endsWith('.d.ts') || f.includes('/node_modules/')) return false
   return f.startsWith(root + 'plugins/') || f.startsWith(root + 'lib/')

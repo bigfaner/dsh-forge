@@ -62,7 +62,7 @@ export function enumerateRepoSources() {
       if (e.isDirectory()) out.push(...walk(abs, rel))
       else if (
         SOURCE_EXTENSIONS.has(
-          e.name.slice(e.name.lastIndexOf('.')).toLowerCase(),
+          e.name.slice(e.name.lastIndexOf('.')).toLowerCase(), // platform-exempt: 扩展名归一，非路径比较
         )
       )
         out.push(rel)

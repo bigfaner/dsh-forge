@@ -55,9 +55,9 @@ const SKIP_DIRS = new Set([
 const EXTS = new Set(['.ts', '.tsx', '.mts', '.mjs', '.cjs', '.js'])
 
 const MSG_CMD =
-  '[shell-spawn-lint] 禁包 cmd 壳：spawn/exec 族不得经 cmd /c、cmd /k 执行（无等价非壳形态时行尾注 // shell-spawn-exempt: <理由>）'
+  '[shell-spawn-lint] 禁包 cmd 壳：spawn/exec 族不得经 cmd /c、cmd /k 执行（无等价非壳形态时行尾注 // shell-spawn-exempt: <理由>）' // platform-exempt: 本 lint 规则报错文案
 const MSG_HIDE =
-  '[shell-spawn-lint] shell 包装须隐藏窗口：调用的 shell 选项取非 false 值时同一实参区须带 windowsHide: true（Windows 上 shell 包装即 cmd.exe 包装）'
+  '[shell-spawn-lint] shell 包装须隐藏窗口：调用的 shell 选项取非 false 值时同一实参区须带 windowsHide: true（Windows 上 shell 包装即 cmd.exe 包装）' // platform-exempt: 本 lint 规则报错文案
 const MSG_CHILD_HIDE =
   '[shell-spawn-lint] 子进程启动须隐藏窗口：child_process 的 spawn/exec 族调用实参区须带 windowsHide: true（无控制台的父进程每启一个控制台程序即弹窗）'
 const MSG_DETACHED =
@@ -79,12 +79,12 @@ const RE_TEST_PATH = /(?:^|\/)(?:tests?|e2e|__tests__)\//
 
 /** spawn/exec 族调用，首实参为 cmd / cmd.exe / ComSpec */
 const RE_CMD_SPAWN =
-  /\b[\w$]*(?:spawn|exec|fork)[\w$]*\s*\(\s*(['"])(?:cmd(?:\.exe)?|%ComSpec%|ComSpec)\1/g
+  /\b[\w$]*(?:spawn|exec|fork)[\w$]*\s*\(\s*(['"])(?:cmd(?:\.exe)?|%ComSpec%|ComSpec)\1/g // platform-exempt: 本 lint 规则正则字面
 /** spawn/exec 族调用，首实参表达式含 ComSpec（process.env.ComSpec 及其字面量回落） */
 const RE_CMD_COMSPEC =
-  /\b[\w$]*(?:spawn|exec|fork)[\w$]*\s*\(\s*[^,()]*?\bComSpec\b/g
+  /\b[\w$]*(?:spawn|exec|fork)[\w$]*\s*\(\s*[^,()]*?\bComSpec\b/g // platform-exempt: 本 lint 规则正则字面
 /** 执行字符串内含 cmd /c | cmd /k（含引号与 .exe 变体） */
-const RE_CMD_STRING = /\bcmd(?:\.exe)?['"]?\s+\/[ck]\b/g
+const RE_CMD_STRING = /\bcmd(?:\.exe)?['"]?\s+\/[ck]\b/g // platform-exempt: 本 lint 规则正则字面
 /** spawn/exec 族调用起点（标识符含 spawn/exec/fork——含 promisify 包装名；regex.exec 等命中无害） */
 const RE_CALL = /\b[\w$]*(?:spawn|exec|fork)[\w$]*\s*\(/g
 /** 调用实参区内 shell 键取非 false 值 */

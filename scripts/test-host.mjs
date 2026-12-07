@@ -37,10 +37,10 @@ import {
 
 /** 壳进程可执行名集合（fix-7——启动链中的包装壳只穿透不匹配，其子代继续探查） */
 const SHELL_PROC_TOKENS = new Set([
-  'cmd.exe',
-  'conhost.exe',
-  'powershell.exe',
-  'pwsh.exe',
+  'cmd.exe', // platform-exempt: 顶层进程名名单常量，唯一消费点 resolveHostPid 内有 win32 平台门控
+  'conhost.exe', // platform-exempt: 同上
+  'powershell.exe', // platform-exempt: 同上
+  'pwsh.exe', // platform-exempt: 同上
 ])
 
 /** 进程行壳判定键：优先枚举名，缺席时自命令行首 token 取 basename
@@ -48,11 +48,11 @@ const SHELL_PROC_TOKENS = new Set([
  * @returns {string} 小写可执行名
  */
 function shellTokenOf(proc) {
-  if (proc.name !== '') return basename(proc.name).toLowerCase()
+  if (proc.name !== '') return basename(proc.name).toLowerCase() // platform-exempt: 进程可执行名归一，非路径比较
   const m = proc.commandLine.startsWith('"')
     ? /^"([^"]+)"/.exec(proc.commandLine)
     : /^(\S+)/.exec(proc.commandLine)
-  return basename(m?.[1] ?? '').toLowerCase()
+  return basename(m?.[1] ?? '').toLowerCase() // platform-exempt: 进程可执行名归一，非路径比较
 }
 
 /**
@@ -65,12 +65,12 @@ function shellTokenOf(proc) {
  */
 function childProcessesWin32(spawnSync, pid) {
   const res = spawnSync(
-    'powershell',
+    'powershell', // platform-exempt: 本函数体仅在 deps.childProcesses 装配的 win32 三元 a 支中被调用，静态不可见
     [
       '-NoProfile',
       '-NonInteractive',
       '-Command',
-      `Get-CimInstance Win32_Process -Filter "ParentProcessId=${String(pid)}" | Select-Object ProcessId,Name,CommandLine | ConvertTo-Json -Compress`,
+      `Get-CimInstance Win32_Process -Filter "ParentProcessId=${String(pid)}" | Select-Object ProcessId,Name,CommandLine | ConvertTo-Json -Compress`, // platform-exempt: 仅经 win32 三元进入（同上）
     ],
     { encoding: 'utf8', windowsHide: true, timeout: 30_000 },
   )
@@ -966,7 +966,7 @@ export function verifyIdentity(deps, state) {
     commandLine = String(res.stdout ?? '')
   }
   return (
-    commandLine.toLowerCase().includes('dsh') && commandLine.includes(portText)
+    commandLine.toLowerCase().includes('dsh') && commandLine.includes(portText) // platform-exempt: 命令行内容匹配，非路径比较
   )
 }
 
@@ -1014,7 +1014,8 @@ export function resolveHostPid(deps, launcherPid, port) {
     for (const parentPid of frontier) {
       for (const proc of deps.childProcesses(parentPid)) {
         if (!deps.pidAlive(proc.pid)) continue
-        const isShell = SHELL_PROC_TOKENS.has(shellTokenOf(proc))
+        const isShell =
+          deps.platform === 'win32' && SHELL_PROC_TOKENS.has(shellTokenOf(proc))
         if (
           !isShell &&
           proc.commandLine.includes('--profile web') &&

@@ -51,8 +51,8 @@ const FIXTURES = [
   {
     // 禁包 cmd 壳：spawn/exec 族首实参为 cmd.exe 并经 /c 执行即违规
     path: 'plugins/forge/host/_lintneg_cmd_shell_wrap.ts',
-    code: `import { spawnSync } from 'node:child_process'\nexport const r = () => spawnSync('cmd.exe', ['/d', '/s', '/c', 'dir'], { stdio: 'ignore' })\n`, // shell-spawn-exempt: shell-spawn-lint 负样例夹具
-    shell: ['禁包 cmd 壳'],
+    code: `import { spawnSync } from 'node:child_process'\nexport const r = () => spawnSync('cmd.exe', ['/d', '/s', '/c', 'dir'], { stdio: 'ignore' })\n`, // shell-spawn-exempt: shell-spawn-lint 负样例夹具 // platform-exempt: shell-spawn 负样例夹具字面
+    shell: ['禁包 cmd 壳'], // platform-exempt: shell-spawn 负样例断言文案
   },
   {
     // shell 包装须隐藏窗口：调用的 shell 选项取非 false 值而同一实参区无 windowsHide: true 即违规
@@ -63,7 +63,7 @@ const FIXTURES = [
   {
     // 正样例：行尾 shell-spawn-exempt 豁免（无等价非壳形态时使用——理由就地写明）
     path: 'plugins/forge/host/_lintpos_shell_exempt.ts',
-    code: `import { spawnSync } from 'node:child_process'\nexport const r = () => spawnSync('cmd.exe', ['/d', '/s', '/c', 'chcp 65001>nul'], { stdio: 'ignore', windowsHide: true }) // shell-spawn-exempt: chcp 设控制台代码页，无等价非壳形态\n`,
+    code: `import { spawnSync } from 'node:child_process'\nexport const r = () => spawnSync('cmd.exe', ['/d', '/s', '/c', 'chcp 65001>nul'], { stdio: 'ignore', windowsHide: true }) // shell-spawn-exempt: chcp 设控制台代码页，无等价非壳形态\n`, // platform-exempt: shell-spawn 正样例夹具字面
     shellExempt: true,
   },
   {
