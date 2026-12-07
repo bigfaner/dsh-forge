@@ -154,7 +154,7 @@ describe('M4 门挂缝退化形态（无 expert-squad = transitionGuards 零注�
 })
 
 describe('装配面 expert-squad 缺席（experts 服务缺席 = 单装常态）', () => {
-  it('specPlugin 整体装配：恰一条 experts 缺席 warn + forgeSpecs 照常 provide + 工具族照常注册 + 卸载收口', () => {
+  it('specPlugin 整体装配：声明广播制下零「experts 缺席」warn + 声明 info 留痕 + forgeSpecs 照常 provide + 工具族照常注册 + 卸载收口', () => {
     const tempRoot = mkdtempSync(join(tmpdir(), 'spec-noexp-'))
     try {
       const provided: Array<{ name: string }> = []
@@ -184,11 +184,16 @@ describe('装配面 expert-squad 缺席（experts 服务缺席 = 单装常态）
           lines.push({ line, level }),
       })
       try {
+        // 声明广播制（M2 任务 9）：无「experts 服务缺席」径——声明事件无人接收即丢失
         const expertWarns = lines.filter((l) =>
           l.line.includes('experts 服务缺席'),
         )
-        expect(expertWarns).toHaveLength(1)
-        expect(expertWarns[0]!.level).toBe('warn')
+        expect(expertWarns).toHaveLength(0)
+        expect(
+          lines.some(
+            (l) => l.level === 'info' && l.line.includes('声明广播完成'),
+          ),
+        ).toBe(true)
         // 域服务 forgeSpecs provide 已退役（M2 任务 8）——目录键声明仍在
         expect(provided.map((p) => p.name)).toEqual([
           SPEC_DIR_KEYS_SERVICE_NAME,

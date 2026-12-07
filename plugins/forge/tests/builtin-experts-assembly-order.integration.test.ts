@@ -1,21 +1,25 @@
-// 装配序集成形态断言（builtin-redistribution AC1）：两形态装载序下，四件消费插件
-// （spec/task-loop/forge/knowledge）注册后面板可见键集 =
-// task-loop 16 + spec 6 + knowledge 1 + forge 6（task-loop 23→16、全集 36→29：
-// 7d590d73 expert-roster-consolidation-a/1.1 删除 7 个下线专家档案）。
-//   形态A（裁决②序修正后当前 patch 序）：expert-squad（provide）→ forge → spec → task-loop → knowledge
-//   形态B（t-1.2 证伪的旧序）：forge → spec → task-loop → knowledge → expert-squad（provide）
-//     ——裁决①迟到补偿（官方 cordis internal/service 同语义机械，见各注册面注释核销落款）
-//     在 provide 广播时幂等补注册，键集与形态A 等价。
-// 机械：fake reflect store + fake internal/service 事件总线；task-loop = inject 'experts'
-// 消费件（cordis 依赖序强制——服务缺席 fiber PENDING，provide 后才 apply，t-1.2 真机
-// 幸免成因），fake 同语义；注册真值断言 = 各包真实随包 experts/ 目录的 .md 档案键集。
+// 装配序集成形态断言（M2 experts 事件化——spec AC「声明方先装载与 expert-squad 先装载
+// 两种顺序下档案都登记成功」）：四件消费插件（spec/task-loop/forge/knowledge）的声明
+// 广播与 expert-squad 侧请求补发双向握手，两种装载序下 (插件名, 目录) 收敛一致。
+//   形态A（裁决②序修正后当前 patch 序）：expert-squad 先行（监听挂接 + 启动请求广播）→ 四声明方
+//   形态B（t-1.2 证伪的旧序）：四声明方先行（声明暂无人接收）→ expert-squad 挂监听 + 启动
+//     请求广播 → 各声明方经 expert-roots-request 补发监听幂等补发一次
+// 机械：fake 事件总线（emit 同步派发 / on 挂接）；expert-squad 侧 = onForgeExpertRootDeclared
+// 监听替身（真实 expert-squad 侧收敛归 expert-squad 包 expert-roots-handshake 集成测试）；
+// 声明真值断言 = 各包真实随包 experts/ 目录的 .md 档案键集。
 import { readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { registerBuiltinExpertsRoot as registerForge } from '../host/index.js'
-import { registerBuiltinExpertsRoot as registerKnowledge } from '../../knowledge/host/index.js'
-import { registerBuiltinExpertsRoot as registerSpec } from '../../spec/host/index.js'
-import { registerBuiltinExpertsRoot as registerTaskLoop } from '../../task-loop/host/index.js'
+import {
+  emitForgeExpertRootsRequest,
+  onForgeExpertRootDeclared,
+  type PluginEventEmit,
+  type PluginEventOn,
+} from '@dsh-forge/lib-api/plugin-events'
+import { declareBuiltinExpertsRoot as declareForge } from '../host/index.js'
+import { declareBuiltinExpertsRoot as declareKnowledge } from '../../knowledge/host/index.js'
+import { declareBuiltinExpertsRoot as declareSpec } from '../../spec/host/index.js'
+import { declareBuiltinExpertsRoot as declareTaskLoop } from '../../task-loop/host/index.js'
 
 const expertsDirOf = (pkg: string): string =>
   fileURLToPath(new URL(`../../${pkg}/experts/`, import.meta.url))
@@ -26,102 +30,102 @@ const keysOf = (dir: string): string[] =>
     .map((f) => f.replace(/\.md$/, ''))
     .sort()
 
-interface Registration {
-  pluginName: string | undefined
+interface Declaration {
+  pluginName: string
   dir: string
 }
 
-/** fake 宿主：共享 reflect store + internal/service 广播（experts 服务晚 provide 形态）。 */
+/**
+ * fake 共享事件总线：on 挂接 / emit 同步派发（emit 契约——声明事件无人接收即丢失，
+ * 与 cordis emit 分发语义一致）。
+ */
 function makeSharedHost(): {
-  makeCtx(): Parameters<typeof registerForge>[0]
-  provideExperts(register: Registration[]): void
+  busEmit: PluginEventEmit
+  makeCtx(): { emit: PluginEventEmit; on: PluginEventOn }
 } {
-  const listeners: Array<(name: unknown) => void> = []
-  let experts: unknown
+  const listeners = new Map<string, Array<(payload: unknown) => unknown>>()
+  const busOn: PluginEventOn = (event, listener) => {
+    const list = listeners.get(event) ?? []
+    list.push(listener)
+    listeners.set(event, list)
+    return () => {
+      const at = list.indexOf(listener)
+      if (at >= 0) list.splice(at, 1)
+    }
+  }
+  const busEmit: PluginEventEmit = (event, payload) => {
+    for (const listener of listeners.get(event) ?? []) listener(payload)
+  }
+  return { busEmit, makeCtx: () => ({ emit: busEmit, on: busOn }) }
+}
+
+/** expert-squad 侧替身：挂声明登记监听（幂等键 = 插件名 + 目录），返回启动动作。 */
+function mountSquad(host: ReturnType<typeof makeSharedHost>): {
+  received: Declaration[]
+  startup: () => void
+} {
+  const received: Declaration[] = []
+  const seen = new Set<string>()
+  onForgeExpertRootDeclared(host.makeCtx().on, (payload) => {
+    const key = `${payload.pluginName}|${payload.dir}`
+    if (seen.has(key)) return // 幂等短路（与 expert-squad 登记面同键）
+    seen.add(key)
+    received.push(payload)
+  })
   return {
-    makeCtx() {
-      return {
-        emit: () => {},
-        reflect: {
-          get: (name: string) => (name === 'experts' ? experts : undefined),
-        },
-        on: (_event: string, listener: (...args: unknown[]) => unknown) => {
-          listeners.push(listener as (name: unknown) => void)
-          return () => {
-            const at = listeners.indexOf(listener as (name: unknown) => void)
-            if (at >= 0) listeners.splice(at, 1)
-          }
-        },
-        effect: () => {},
-      } as Parameters<typeof registerForge>[0]
-    },
-    provideExperts(register: Registration[]): void {
-      experts = {
-        registerRoot(_ctx: unknown, dir: string, pluginName?: string): void {
-          register.push({ pluginName, dir })
-        },
-      }
-      for (const listener of listeners.slice()) listener('experts') // internal/service 广播（快照——补偿侧自摘不改遍历）
-    },
+    received,
+    // expert-squad apply await 后的启动请求广播（声明方各补发一次）
+    startup: () => emitForgeExpertRootsRequest(host.busEmit, {}),
   }
 }
 
-/** 按给定 apply 序跑四件注册（expert-squad 的 provide 在指定位置发生），回收注册记录。 */
-function runAssembly(provideAt: number): Registration[] {
+/** 按给定 expert-squad 启动位次跑装配（0 = 先行，4 = 四声明方全后）。 */
+function runAssembly(squadAt: number): Declaration[] {
   const host = makeSharedHost()
-  const registrations: Registration[] = []
-  const diag = () => {}
-  const order: Array<'forge' | 'spec' | 'task-loop' | 'knowledge'> = [
-    'forge',
-    'spec',
-    'task-loop',
-    'knowledge',
+  const squad = mountSquad(host)
+  const diag = (): void => {}
+  const declarers: Array<() => void> = [
+    () => declareForge(host.makeCtx()),
+    () => declareSpec(host.makeCtx(), diag),
+    () => declareTaskLoop(host.makeCtx(), diag),
+    () => declareKnowledge(host.makeCtx() as never),
   ]
-  const deferred: Array<'forge' | 'spec' | 'task-loop' | 'knowledge'> = []
-  const run = (who: (typeof order)[number]): void => {
-    const ctx = host.makeCtx()
-    if (who === 'spec') registerSpec(ctx, diag)
-    else if (who === 'task-loop') registerTaskLoop(ctx, diag)
-    else if (who === 'knowledge') registerKnowledge(ctx as never)
-    else registerForge(ctx)
-  }
-  for (let i = 0; i < order.length + 1; i++) {
-    if (i === provideAt) {
-      host.provideExperts(registrations) // expert-squad apply 尾段 provide + 事件广播
-      for (const who of deferred.splice(0)) run(who) // inject 依赖序解冻（cordis PENDING→ACTIVE）
+  let squadStarted = false
+  for (let i = 0; i <= declarers.length; i++) {
+    if (i === squadAt) {
+      squad.startup()
+      squadStarted = true
       continue
     }
-    const who = order[i < provideAt ? i : i - 1]!
-    if (who === 'task-loop' && i < provideAt)
-      deferred.push(who) // 服务缺席 PENDING
-    else run(who)
+    declarers[squadStarted ? i - 1 : i]!()
   }
-  return registrations
+  if (!squadStarted) squad.startup()
+  return squad.received
 }
 
 const expectedByPlugin = (
-  registrations: Registration[],
+  declarations: readonly Declaration[],
   pkg: string,
 ): string[] => {
-  const hits = registrations.filter((r) =>
-    r.dir.replace(/\\/g, '/').includes(`/${pkg}/experts/`),
+  const hits = declarations.filter((d) =>
+    d.dir.replace(/\\/g, '/').includes(`/${pkg}/experts/`),
   )
-  expect(hits, `${pkg} 恰注册一次`).toHaveLength(1)
+  expect(hits, `${pkg} 声明恰收敛一次`).toHaveLength(1)
   return keysOf(hits[0]!.dir)
 }
 
 describe.each([
-  ['形态A——裁决②序修正后（expert-squad 先行 provide）', 0],
-  ['形态B——旧序（expert-squad 最后 provide，迟到补偿兜底）', 4],
-])('装配序集成形态（builtin-redistribution AC1）——%s', (_label, provideAt) => {
-  it('四包注册后面板可见键集 = task-loop 16 + spec 6 + knowledge 1 + forge 6', () => {
-    const registrations = runAssembly(provideAt)
-    expect(registrations, '四包各注册一次').toHaveLength(4)
+  ['形态A——裁决②序修正后（expert-squad 先行）', 0],
+  ['形态B——旧序（expert-squad 最后启动，请求补发兜底）', 4],
+])('装配序集成形态（M2 experts 事件化）——%s', (_label, squadAt) => {
+  it('两序下 (插件名, 目录) 均收敛齐四包，键集 = task-loop 16 + spec 6 + knowledge 1 + forge 6', () => {
+    const declarations = runAssembly(squadAt)
+    expect(declarations, '四包各收敛一次').toHaveLength(4)
     // 23→16：7d590d73 expert-roster-consolidation-a/1.1 删除 7 个下线专家档案（已提交事实）
-    expect(expectedByPlugin(registrations, 'task-loop')).toHaveLength(16)
-    expect(expectedByPlugin(registrations, 'spec')).toHaveLength(6)
-    expect(expectedByPlugin(registrations, 'knowledge')).toHaveLength(1)
-    expect(expectedByPlugin(registrations, 'forge')).toHaveLength(6)
+    expect(expectedByPlugin(declarations, 'task-loop')).toHaveLength(16)
+    expect(expectedByPlugin(declarations, 'spec')).toHaveLength(6)
+    expect(expectedByPlugin(declarations, 'knowledge')).toHaveLength(1)
+    expect(expectedByPlugin(declarations, 'forge')).toHaveLength(6)
     // 全集 = 四包随包档案并集（面板可见键集真值）
     const union = [
       ...keysOf(expertsDirOf('task-loop')),
@@ -132,4 +136,30 @@ describe.each([
     // 36→29：7d590d73 删除 7 个下线专家档案后四包随包并集
     expect(union).toHaveLength(29)
   })
+
+  it('载荷契约：pluginName 与 dir 一一对应真实随包目录', () => {
+    const declarations = runAssembly(squadAt)
+    const byPkg = new Map(
+      declarations.map((d) => [d.pluginName, d.dir] as const),
+    )
+    expect([...byPkg.keys()].sort()).toEqual([
+      '@dsh-forge/forge',
+      '@dsh-forge/knowledge',
+      '@dsh-forge/spec',
+      '@dsh-forge/task-loop',
+    ])
+    for (const [pkg, dir] of byPkg) {
+      const short = pkg.replace('@dsh-forge/', '')
+      expect(dir.replace(/\\/g, '/')).toContain(`/${short}/experts/`)
+      expect(existsDir(dir)).toBe(true)
+    }
+  })
 })
+
+function existsDir(dir: string): boolean {
+  try {
+    return readdirSync(dir).length >= 0
+  } catch {
+    return false
+  }
+}

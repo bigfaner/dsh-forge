@@ -34,6 +34,8 @@ import {
   answerForgePluginPresenceQueries,
   emitForgeSpecTransitioned,
   forgePresenceProbeOf,
+  emitForgeExpertRootDeclared,
+  onForgeExpertRootsRequest,
   onForgeLoopStarted,
   onForgeSpecAnchorQuery,
   onForgeSpecListQuery,
@@ -140,7 +142,7 @@ interface SpecPluginCtx {
     /** 按注册名取 tool 定义（官方 get(name, scope?)——缺席/未注册 = undefined；在场性现查用） */
     get?(name: string): unknown
   }
-  /** 宿主事件总线订阅面（internal/service 迟到补偿挂点；缺席 = 补偿通道降级跳过） */
+  /** 宿主事件总线订阅面（M1 事件监听挂点；缺席 = 监听通道降级跳过） */
   readonly on?:
     | ((
         event: string,
@@ -1141,83 +1143,67 @@ function bundledExpertsRoot(
   return undefined
 }
 
-/** 本包包名（experts.registerRoot 的 pluginName 实参——专家实例 ID 前缀 `@dsh-forge/spec#键`）。 */
+/** 本包包名（expert-root-declared 的 pluginName 实参——专家实例 ID 前缀 `@dsh-forge/spec#键`）。 */
 export const SPEC_PACKAGE_NAME = '@dsh-forge/spec' as const
 
 /**
- * 随包内置专家档案注册（experts.registerRoot 装配行——AGENTS 1.6 配方）：惰性
- * reflect.get('experts') + try/catch 现查、检测结果零缓存；expert-squad 缺席 =
- * fail-soft + warn 留痕（不阻载本插件）。registerRoot 侧已主动触发全部已建 registry
- * 换代（plugins/expert-squad host/index.ts registerRoot 注记）——本面零 refresh 调用。
- * 迟到补偿（builtin-redistribution 裁决①，修复 t-1.2 真机证伪的静默零注册）：
- * apply 期 experts 缺席时挂接官方 cordis 内建 `internal/service` 事件（官方同语义机械
- * 核销——cordis src/events.ts Events 声明「service events observe dependency
- * registration」；src/reflect.ts `notify()` 在 provide/ACTIVE 换代时 emit；零新机械），
- * experts 服务上场即幂等补注册一次。补偿态（已注册/已终止布尔）是装配事实可缓存；
- * experts 服务引用永不 memoize——每次补触发现查 reflect.get（AGENTS 1.6）。
- * 另有裁决②装配序修正治当前形态，本补偿治一切未来序漂移（含 expert-squad async
- * apply 晚 provide——knowledge 同案）。dev 形态 expert-squad 经 dsh.profile.bundles
- * bundle 层装载；打包形态经用户层 insert 行——序漂移均由本补偿兜底。
+ * 随包内置专家档案声明广播（M2 experts 事件化——声明方不再调用 experts.registerRoot）：
+ * 解析随包 experts/ 目录后经 forge/expert-root-declared 广播（pluginName = 本包包名），
+ * 登记与去重归 expert-squad 侧（其 apply 同步段挂 expert-root-declared 监听——两序均
+ * 收敛）。同时挂 forge/expert-roots-request 监听：expert-squad 后装时启动广播请求，
+ * 本面幂等补发一次（取代旧 internal/service 迟到补偿——双向握手事件正门承担一切装载
+ * 序漂移，dev bundle 序与打包 insert 序均不另设兜底）。全程 fail-soft：目录/emit 面
+ * 缺席或广播抛错 = warn 留痕零声明，不阻载本插件；请求监听随本插件 fiber 卸载级联
+ * 摘除（cordis ctx.on 登记面）。
  */
-export function registerBuiltinExpertsRoot(
+export function declareBuiltinExpertsRoot(
   ctx: unknown,
   diag: (line: string, level?: DiagLevel) => void,
 ): void {
   const on = (ctx as SpecPluginCtx).on
-  const effect = (ctx as SpecPluginCtx).effect
-  // 补偿态 = 装配事实（已注册/已终止即不再补触发）；experts 服务引用每次现查。
-  let settled = false
-  const attempt = (phase: '在场' | '迟到补偿'): boolean => {
-    let experts: unknown
+  const dir = bundledExpertsRoot()
+  if (dir === undefined) {
+    diag(
+      '[spec] 随包 experts/ 目录解析缺席——内置专家档案零声明（fail-soft 不阻载）',
+      'warn',
+    )
+    return
+  }
+  const busEmit = (ctx as { emit?: unknown }).emit
+  if (typeof busEmit !== 'function') {
+    diag(
+      '[spec] ctx.emit 缺席——随包专家档案声明广播未发出（fail-soft 不阻载）',
+      'warn',
+    )
+    return
+  }
+  const declare = (phase: string): void => {
     try {
-      experts = (ctx as SpecPluginCtx).reflect?.get?.('experts')
-    } catch {
-      experts = undefined // 反射异常视同缺席（fail-soft）
-    }
-    const register = (experts as { registerRoot?: unknown } | undefined)
-      ?.registerRoot
-    if (typeof register !== 'function') return false
-    const dir = bundledExpertsRoot()
-    if (dir === undefined) {
-      diag(
-        '[spec] 随包 experts/ 目录解析缺席——内置专家档案零注册（fail-soft 不阻载）',
-        'warn',
+      emitForgeExpertRootDeclared(
+        (busEmit as (event: string, payload: unknown) => unknown).bind(ctx),
+        { pluginName: SPEC_PACKAGE_NAME, dir },
       )
-      return true // 目录缺席与序无关，终止补偿
-    }
-    try {
-      register.call(experts, ctx, dir, SPEC_PACKAGE_NAME)
       diag(
-        `[spec] 随包内置专家档案注册完成（${phase}）：${dir}（experts.registerRoot——换代由 expert-squad 侧承担）`,
+        `[spec] 随包内置专家档案声明广播完成（${phase}）：${dir}（登记与换代归 expert-squad 侧）`,
         'info',
       )
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : String(cause)
       diag(
-        `[spec] experts.registerRoot 调用失败——随包专家档案零注册（fail-soft 不阻载）：${message}`,
+        `[spec] 专家档案声明广播失败——随包专家档案零登记（fail-soft 不阻载）：${message}`,
         'warn',
       )
     }
-    return true // 已注册或已确认失败——均终止补偿
   }
-  if (attempt('在场')) {
-    settled = true
+  declare('启动')
+  if (typeof on !== 'function') {
+    diag(
+      '[spec] ctx.on 缺席——expert-roots-request 补发监听未挂接（expert-squad 后装场景零收敛）',
+      'warn',
+    )
     return
   }
-  diag(
-    '[spec] experts 服务缺席（expert-squad 未装/未供或晚于本件上场）——随包专家档案暂零注册（fail-soft 不阻载；internal/service 迟到补偿已挂接）',
-    'warn',
-  )
-  if (typeof on !== 'function') return // 事件总线缺席 = 补偿通道不可用（warn 已留痕）
-  let off: (() => unknown) | undefined
-  off = on.call(ctx, 'internal/service', (name: unknown) => {
-    if (settled || name !== 'experts') return
-    if (attempt('迟到补偿')) {
-      settled = true
-      if (typeof off === 'function') off() // 补偿完成摘除监听（一次性装配事实）
-    }
-  })
-  if (typeof effect === 'function') effect.call(ctx, () => () => off?.())
+  onForgeExpertRootsRequest(on.bind(ctx), () => declare('roots-request 补发'))
 }
 
 const specCordisPlugin: SpecCordisPlugin = (
@@ -1238,8 +1224,8 @@ const specCordisPlugin: SpecCordisPlugin = (
   // 读侧词汇注册：forge/spec 与 forge/spec-handoff 登入官方会话事件词汇表（幂等）
   registerSpecEventVocabulary()
   const diag = config.diag ?? consoleDiagFallback
-  // 随包内置专家档案注册（experts.registerRoot 装配行——experts 缺席 fail-soft 不阻载）
-  registerBuiltinExpertsRoot(ctx, diag)
+  // 随包内置专家档案声明广播（M2 experts 事件化——fail-soft 不阻载）
+  declareBuiltinExpertsRoot(ctx, diag)
   // 单装缺省装配（home 缺席/db 打开失败 = 整体降级零 provide）——先装配，两新段的
   // spec 状态现查桥消费 services.db（缺席 = 桥恒 undefined，两段按查不到/空渲染）
   const services = assembleSpecServices(config, diag)

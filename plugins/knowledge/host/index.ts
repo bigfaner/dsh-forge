@@ -74,7 +74,9 @@ import type { KnowledgeContextFace } from './tools/index.js'
 import { assertInstallMutex } from '@dsh-forge/lib-util/install-mutex'
 import {
   answerForgePluginPresenceQueries,
+  emitForgeExpertRootDeclared,
   forgePresenceProbeOf,
+  onForgeExpertRootsRequest,
   type PluginEventOn,
 } from '@dsh-forge/lib-api/plugin-events'
 import { existsSync } from 'node:fs'
@@ -189,27 +191,20 @@ function bundledExpertsRoot(
   return undefined
 }
 
-/** 本包包名（experts.registerRoot 的 pluginName 实参——专家实例 ID 前缀 `@dsh-forge/knowledge#键`）。 */
+/** 本包包名（expert-root-declared 的 pluginName 实参——专家实例 ID 前缀 `@dsh-forge/knowledge#键`）。 */
 export const KNOWLEDGE_PACKAGE_NAME = '@dsh-forge/knowledge' as const
 
 /**
- * 随包内置专家档案注册（experts.registerRoot 装配行——AGENTS 1.6 配方）：惰性
- * reflect.get('experts') + try/catch 现查、检测结果零缓存；expert-squad 缺席 =
- * fail-soft + warn 留痕（不阻载本插件）。registerRoot 侧已主动触发全部已建 registry
- * 换代（plugins/expert-squad host/index.ts registerRoot 注记）——本面零 refresh 调用。
- * SC-2 零依赖红线：knowledge 只注册档案不消费 experts 服务（inject 名单零增）。
- * 迟到补偿（builtin-redistribution 裁决①，修复 t-1.2 真机证伪的静默零注册）：
- * apply 期 experts 缺席时挂接官方 cordis 内建 `internal/service` 事件（官方同语义机械
- * 核销——cordis src/events.ts Events 声明「service events observe dependency
- * registration」；src/reflect.ts `notify()` 在 provide/ACTIVE 换代时 emit；零新机械），
- * experts 服务上场即幂等补注册一次。补偿态（已注册/已终止布尔）是装配事实可缓存；
- * experts 服务引用永不 memoize——每次补触发现查 reflect.get（AGENTS 1.6）。
- * 本案承重事实（t-1.2 真机证伪 + 源码定谳）：expert-squad apply 为 async——storage
- * 可选服务 open 完成后才 provide('experts')（expert-squad host/index.ts 尾段），
- * cordis 对兄弟 fiber 的 async apply 不构成装载序阻塞，故本包 insert 序在后仍先于
- * provide 执行——现查缺席即落补偿，上场事件兜底注册。另有裁决②装配序修正治当前形态。
+ * 随包内置专家档案声明广播（M2 experts 事件化——knowledge 只声明档案不消费 experts
+ * 服务，SC-2 零依赖红线不变）：解析随包 experts/ 目录后经 forge/expert-root-declared
+ * 广播（pluginName = 本包包名），登记与去重归 expert-squad 侧（其 apply 同步段挂
+ * expert-root-declared 监听——两序均收敛）。同时挂 forge/expert-roots-request 监听：
+ * expert-squad 后装时启动广播请求，本面幂等补发一次（取代旧 internal/service 迟到
+ * 补偿——双向握手事件正门承担一切装载序漂移，含 expert-squad async apply 晚登记）。
+ * 全程 fail-soft：目录/emit 面缺席或广播抛错 = warn 留痕零声明，不阻载本插件；
+ * 请求监听随本插件 fiber 卸载级联摘除（cordis ctx.on 登记面）。
  */
-export function registerBuiltinExpertsRoot(
+export function declareBuiltinExpertsRoot(
   ctx: KnowledgeContextFace,
   emit?: (payload: DiagEventPayload) => void,
 ): void {
@@ -221,60 +216,51 @@ export function registerBuiltinExpertsRoot(
       process: 'main',
     })
   }
-  const face = ctx as unknown as {
-    reflect?: { get?(name: string): unknown }
-    on?(event: string, listener: (...args: unknown[]) => unknown): () => unknown
-    effect?(dispose: () => unknown): unknown
+  const dir = bundledExpertsRoot()
+  if (dir === undefined) {
+    warn('随包 experts/ 目录解析缺席——内置专家档案零声明（fail-soft 不阻载）')
+    return
   }
-  // 补偿态 = 装配事实（已注册/已终止即不再补触发）；experts 服务引用每次现查。
-  let settled = false
-  const attempt = (phase: '在场' | '迟到补偿'): boolean => {
-    let experts: unknown
+  const busEmit = (ctx as { emit?: unknown }).emit
+  if (typeof busEmit !== 'function') {
+    warn('ctx.emit 缺席——随包专家档案声明广播未发出（fail-soft 不阻载）')
+    return
+  }
+  const declare = (phase: string): void => {
     try {
-      experts = face.reflect?.get?.('experts')
-    } catch {
-      experts = undefined // 反射异常视同缺席（fail-soft）
-    }
-    const register = (experts as { registerRoot?: unknown } | undefined)
-      ?.registerRoot
-    if (typeof register !== 'function') return false
-    const dir = bundledExpertsRoot()
-    if (dir === undefined) {
-      warn('随包 experts/ 目录解析缺席——内置专家档案零注册（fail-soft 不阻载）')
-      return true // 目录缺席与序无关，终止补偿
-    }
-    try {
-      register.call(experts, ctx, dir, KNOWLEDGE_PACKAGE_NAME)
+      emitForgeExpertRootDeclared(
+        (busEmit as (event: string, payload: unknown) => unknown).bind(ctx),
+        { pluginName: KNOWLEDGE_PACKAGE_NAME, dir },
+      )
       emit?.({
         event: 'knowledge-experts-register',
         level: 'info',
-        message: `随包内置专家档案注册完成（${phase}）：${dir}（experts.registerRoot——换代由 expert-squad 侧承担）`,
+        message: `随包内置专家档案声明广播完成（${phase}）：${dir}（登记与换代归 expert-squad 侧）`,
         process: 'main',
       })
     } catch (cause) {
       warn(
-        `experts.registerRoot 调用失败——随包专家档案零注册（fail-soft 不阻载）：${String(cause)}`,
+        `专家档案声明广播失败——随包专家档案零登记（fail-soft 不阻载）：${String(cause)}`,
       )
     }
-    return true // 已注册或已确认失败——均终止补偿
   }
-  if (attempt('在场')) {
-    settled = true
+  declare('启动')
+  const busOn = (ctx as { on?: unknown }).on
+  if (typeof busOn !== 'function') {
+    warn(
+      'ctx.on 缺席——expert-roots-request 补发监听未挂接（expert-squad 后装场景零收敛）',
+    )
     return
   }
-  warn(
-    'experts 服务缺席（expert-squad 未装/未供或晚于本件上场）——随包专家档案暂零注册（fail-soft 不阻载；internal/service 迟到补偿已挂接）',
+  onForgeExpertRootsRequest(
+    (
+      busOn as (
+        event: string,
+        listener: (payload: unknown) => unknown,
+      ) => unknown
+    ).bind(ctx) as unknown as PluginEventOn,
+    () => declare('roots-request 补发'),
   )
-  if (typeof face.on !== 'function') return // 事件总线缺席 = 补偿通道不可用（warn 已留痕）
-  let off: (() => unknown) | undefined
-  off = face.on('internal/service', (name: unknown) => {
-    if (settled || name !== 'experts') return
-    if (attempt('迟到补偿')) {
-      settled = true
-      if (typeof off === 'function') off() // 补偿完成摘除监听（一次性装配事实）
-    }
-  })
-  if (typeof face.effect === 'function') face.effect(() => () => off?.())
 }
 
 const knowledgePlugin: KnowledgePlugin = Object.assign(
@@ -304,9 +290,9 @@ const knowledgePlugin: KnowledgePlugin = Object.assign(
         ? (payload: DiagEventPayload) =>
             ctx.emit!(DIAG_EVENT, { ...payload, process: 'main' })
         : undefined
-    // 随包内置专家档案注册（experts.registerRoot 装配行——experts 缺席 fail-soft 不阻载；
-    // 先于自持存储装配：存储降级早退不吞注册）
-    registerBuiltinExpertsRoot(ctx, diagEmit)
+    // 随包内置专家档案声明广播（M2 experts 事件化——fail-soft 不阻载；
+    // 先于自持存储装配：存储降级早退不吞声明）
+    declareBuiltinExpertsRoot(ctx, diagEmit)
     // 自持存储自启 + 首启轻量种子迁移（开库失败 fail-soft 降级零注册——dbFile 显式与
     // dshHomePath 服务双缺（裸环境）不自启，不向 ~/.dsh 静默落盘）。forge 根消费点现查
     // （AGENTS 1.6）：dshHomePath('forge') 服务 > 降级 ~/.dsh/forge + warn（含「dshHomePath

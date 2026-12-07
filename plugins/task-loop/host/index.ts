@@ -102,7 +102,9 @@ import {
 import { assertInstallMutex } from '@dsh-forge/lib-util/install-mutex'
 import {
   answerForgePluginPresenceQueries,
+  emitForgeExpertRootDeclared,
   forgePresenceProbeOf,
+  onForgeExpertRootsRequest,
   type PluginEventOn,
 } from '@dsh-forge/lib-api/plugin-events'
 
@@ -973,58 +975,71 @@ function bundledExpertsRoot(
 }
 
 /**
- * 随包内置专家档案注册（experts.registerRoot 装配行——AGENTS 1.6 配方）：惰性
- * reflect.get('experts') + try/catch 现查、检测结果零缓存；expert-squad 缺席 =
- * fail-soft + warn 留痕（不阻载本插件）。registerRoot 侧已主动触发全部已建 registry
- * 换代（plugins/expert-squad host/index.ts registerRoot 注记）——本面零 refresh 调用。
- * pluginName = 本包包名（实例 ID 前缀 `@dsh-forge/task-loop#键`，faces.FORGE_PACKAGE_NAME 单源）。
- * 承重假设：expert-squad 装载序先于本插件（builtin-redistribution 裁决②显式声明）：
- * 本注册只在 apply 期一次性求值，无迟到补偿（消费期补注册/服务上场事件监听均未建
- * ——AGENTS 1.6 禁 memoize + 最小改动纪律）；expert-squad 晚装载即永久零注册
- * （仅本 warn 留痕，不静默失联）。当前两形态装载序已核实：dev 形态 expert-squad
- * 经 dsh.profile.bundles bundle 层装载（一切用户层 patch 之前）；打包形态经用户层
- * insert 行 + 本包行经预设组合/装载表后置（一切均在 expert-squad 行之后）。
+ * 随包内置专家档案声明广播（M2 experts 事件化——声明方不再调用 experts.registerRoot）：
+ * 解析随包 experts/ 目录后经 forge/expert-root-declared 广播（pluginName = 本包包名，
+ * faces.FORGE_PACKAGE_NAME 单源——专家实例 ID 前缀 `@dsh-forge/task-loop#键`），登记与
+ * 去重归 expert-squad 侧（其 apply 同步段挂 expert-root-declared 监听——两序均收敛，
+ * 旧「expert-squad 装载序先于本插件」承重假设随双向握手事件退役）。同时挂
+ * forge/expert-roots-request 监听：expert-squad 后装时启动广播请求，本面幂等补发一次。
+ * 全程 fail-soft：目录/emit 面缺席或广播抛错 = warn 留痕零声明，不阻载本插件；
+ * 请求监听随本插件 fiber 卸载级联摘除（cordis ctx.on 登记面）。
  */
-export function registerBuiltinExpertsRoot(
+export function declareBuiltinExpertsRoot(
   ctx: unknown,
   diag: (line: string, level?: DiagLevel) => void,
 ): void {
-  let experts: unknown
-  try {
-    experts = (ctx as TaskLoopPluginCtx).reflect?.get?.('experts')
-  } catch {
-    experts = undefined // 反射异常视同缺席（fail-soft）
-  }
-  const register = (experts as { registerRoot?: unknown } | undefined)
-    ?.registerRoot
-  if (typeof register !== 'function') {
-    diag(
-      '[task-loop] experts 服务缺席（expert-squad 未装/未供）——随包专家档案零注册（fail-soft 不阻载）',
-      'warn',
-    )
-    return
-  }
   const dir = bundledExpertsRoot()
   if (dir === undefined) {
     diag(
-      '[task-loop] 随包 experts/ 目录解析缺席——内置专家档案零注册（fail-soft 不阻载）',
+      '[task-loop] 随包 experts/ 目录解析缺席——内置专家档案零声明（fail-soft 不阻载）',
       'warn',
     )
     return
   }
-  try {
-    register.call(experts, ctx, dir, FORGE_PACKAGE_NAME)
+  const busEmit = (ctx as { emit?: unknown }).emit
+  if (typeof busEmit !== 'function') {
     diag(
-      `[task-loop] 随包内置专家档案注册完成：${dir}（experts.registerRoot——换代由 expert-squad 侧承担）`,
-      'info',
-    )
-  } catch (cause) {
-    const message = cause instanceof Error ? cause.message : String(cause)
-    diag(
-      `[task-loop] experts.registerRoot 调用失败——随包专家档案零注册（fail-soft 不阻载）：${message}`,
+      '[task-loop] ctx.emit 缺席——随包专家档案声明广播未发出（fail-soft 不阻载）',
       'warn',
     )
+    return
   }
+  const declare = (phase: string): void => {
+    try {
+      emitForgeExpertRootDeclared(
+        (busEmit as (event: string, payload: unknown) => unknown).bind(ctx),
+        { pluginName: FORGE_PACKAGE_NAME, dir },
+      )
+      diag(
+        `[task-loop] 随包内置专家档案声明广播完成（${phase}）：${dir}（登记与换代归 expert-squad 侧）`,
+        'info',
+      )
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : String(cause)
+      diag(
+        `[task-loop] 专家档案声明广播失败——随包专家档案零登记（fail-soft 不阻载）：${message}`,
+        'warn',
+      )
+    }
+  }
+  declare('启动')
+  const busOn = (ctx as { on?: unknown }).on
+  if (typeof busOn !== 'function') {
+    diag(
+      '[task-loop] ctx.on 缺席——expert-roots-request 补发监听未挂接（expert-squad 后装场景零收敛）',
+      'warn',
+    )
+    return
+  }
+  onForgeExpertRootsRequest(
+    (
+      busOn as (
+        event: string,
+        listener: (payload: unknown) => unknown,
+      ) => unknown
+    ).bind(ctx) as unknown as PluginEventOn,
+    () => declare('roots-request 补发'),
+  )
 }
 
 /** 官方 sessionProjections 缝防御读取（register 方法在场的对象；缺席/劣形/抛错 = undefined）。
@@ -1179,8 +1194,8 @@ const taskLoopPlugin: TaskLoopPlugin = (
   // forge 诊断发射面（payload 面——createExpertProfileResolver / typert 桥接共用；ctx.emit
   // 在场即 typed emit，缺席 console 兜底）。纯构造无副作用，前移到装配之前供 persona 接线消费。
   const diagEmit = createDiagEmitter((ctx as TaskLoopPluginCtx).emit)
-  // 随包内置专家档案注册（experts.registerRoot 装配行——experts 缺席 fail-soft 不阻载）
-  registerBuiltinExpertsRoot(ctx, diag)
+  // 随包内置专家档案声明广播（M2 experts 事件化——fail-soft 不阻载）
+  declareBuiltinExpertsRoot(ctx, diag)
   // worker persona 专家人格段取用面（bug 044a310c 判例——同一 resolver 两链消费）：
   // tool-family.ts 的 resolveWorkerProfile（工具白名单链）早已接 createExpertProfileResolver，
   // claim 链的 resolveExpertProfile（persona 人格段）此前从未注入 → worker persona 恒仅

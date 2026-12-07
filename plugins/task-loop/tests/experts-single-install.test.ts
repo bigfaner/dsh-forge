@@ -6,7 +6,8 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { registerBuiltinExpertsRoot } from '../host/index.js'
+import { FORGE_EXPERT_ROOT_DECLARED } from '@dsh-forge/lib-api/plugin-events'
+import { declareBuiltinExpertsRoot } from '../host/index.js'
 import { FORGE_PACKAGE_NAME, resolveWorkerProfile } from '../host/faces.js'
 import type { ForgeDiagEmitFace } from '../host/faces.js'
 
@@ -41,47 +42,33 @@ describe('单装降级门：plugin 层 root 直读（registerRoot 缺席时直�
     expect(new Set(mappingKeys).size).toBe(10)
   })
 
-  it('registerRoot 在场：plugin 层 root 以随包 experts/ 目录 + 本包包名注册一次（root 可扫描锚）', () => {
-    const calls: { dir: string; pluginName: string | undefined }[] = []
-    registerBuiltinExpertsRoot(
+  it('声明广播：随包 experts/ 目录 + 本包包名广播一次（root 可扫描锚）', () => {
+    const declarations: { dir: string; pluginName: string }[] = []
+    declareBuiltinExpertsRoot(
       {
-        reflect: {
-          get: (name: string) =>
-            name !== 'experts'
-              ? undefined
-              : {
-                  registerRoot: (
-                    _ctx: unknown,
-                    dir: string,
-                    pluginName?: string,
-                  ) => {
-                    calls.push({ dir, pluginName })
-                  },
-                },
+        emit: (event: string, payload: unknown) => {
+          if (event === FORGE_EXPERT_ROOT_DECLARED)
+            declarations.push(payload as { dir: string; pluginName: string })
         },
+        on: () => () => {},
       },
       () => {},
     )
-    expect(calls).toHaveLength(1)
-    expect(calls[0]!.pluginName).toBe(FORGE_PACKAGE_NAME)
-    expect(calls[0]!.dir).toBe(expertsDir)
-    expect(existsSync(calls[0]!.dir)).toBe(true)
+    expect(declarations).toHaveLength(1)
+    expect(declarations[0]!.pluginName).toBe(FORGE_PACKAGE_NAME)
+    expect(declarations[0]!.dir).toBe(expertsDir)
+    expect(existsSync(declarations[0]!.dir)).toBe(true)
   })
 
-  it('registerRoot 缺席（experts 面整体缺席）：fail-soft warn 留痕不抛、零注册', () => {
+  it('emit 缝缺席：fail-soft warn 留痕不抛、零声明', () => {
     const lines: string[] = []
     expect(() =>
-      registerBuiltinExpertsRoot(
-        { reflect: { get: () => undefined } },
-        (line, level) => {
-          lines.push(`${level}:${line}`)
-        },
-      ),
+      declareBuiltinExpertsRoot({}, (line, level) => {
+        lines.push(`${level}:${line}`)
+      }),
     ).not.toThrow()
     expect(
-      lines.some(
-        (l) => l.startsWith('warn:') && l.includes('experts 服务缺席'),
-      ),
+      lines.some((l) => l.startsWith('warn:') && l.includes('ctx.emit 缺席')),
     ).toBe(true)
   })
 
