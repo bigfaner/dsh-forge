@@ -49,7 +49,7 @@ import {
 import type { TaskToolDefinitionFace, TaskToolExecFace } from './faces.js'
 import type { ForgeDiagEmitFace } from '../faces.js'
 import { sessionContextOf } from './session.js'
-import { tryAdvanceSpecGoalsVia, type SpecStartFace } from './add-tasks.js'
+import type { TaskSettledPayload } from '@dsh-forge/lib-api/plugin-events'
 
 const TOOL = 'submit_task'
 
@@ -607,8 +607,11 @@ function missingEvidenceFiles(
 export function createSubmitTaskTool(deps: {
   readonly verbDeps: TasksVerbDeps
   readonly resolveProjectKey: (exec: TaskToolExecFace) => string
-  /** spec 插件 forgeSpecs 服务现查缝（bug 41632974——success 结算后写侧触发 Goal 推进；缺席 = 跳过） */
-  readonly specStartOf?: () => SpecStartFace | undefined
+  /**
+   * forge/task-settled 告知事件发射缝（plugin-interaction-contract M1——只有 success
+   * 结算发，blocked 不发；装配面注入 ctx.emit 最小能力面闭包，缺席 = 不发不抛）
+   */
+  readonly emitTaskSettled?: (payload: TaskSettledPayload) => void
   readonly diag?: ForgeDiagEmitFace
 }): TaskToolDefinitionFace {
   /** 输出 schema（作者方言——defineTool 唯一真源；顶层严格，嵌套行对象开放） */
@@ -775,24 +778,17 @@ export function createSubmitTaskTool(deps: {
         ...(evidence !== undefined ? { runtimeEvidence: evidence } : {}),
       }
       const settled = await submitTask(deps.verbDeps, input)
-      // 写侧触发 Goal 推进（bug 41632974：query_spec 零写点）——success 结算改变 AC 投影，
-      // 经 forgeSpecs 服务键推进（in_progress ∧ 全 met → auto_reviewing / pending ∧ 活动 ∧
-      // spec in_progress → start）。blocked 结算不改投影成功面，不触发。fail-soft 不影响结算结果。
+      // forge/task-settled 告知事件（plugin-interaction-contract M1）：只有 success 结算发
+      //（blocked 结算不改 AC 投影成功面，不发）；载荷只带定位键——Goal 推进所需 AC 结算
+      // 数据由 spec 监听体经 forge/task-settlements-query 回查，不入载荷。告知事件零结算
+      // 正确性依赖：发射缝缺席 = 不发，不抛不阻断结算。
       if (settled.status === 'completed') {
-        const session = sessionContextOf(
-          exec as unknown as Parameters<typeof sessionContextOf>[0],
-        )
-        if (session.cwd !== undefined) {
-          await tryAdvanceSpecGoalsVia(deps, {
-            cwd: session.cwd,
-            slug,
-            projectId: projectKey,
-            ...(session.sessionId !== undefined && session.sessionId !== ''
-              ? { sessionId: session.sessionId }
-              : {}),
-            trigger: 'submit_task',
-          })
-        }
+        deps.emitTaskSettled?.({
+          projectKey,
+          containerSlug: slug,
+          taskLocalId: localId,
+          result: 'success',
+        })
       }
       return settled as unknown as SubmitTaskValue
     },

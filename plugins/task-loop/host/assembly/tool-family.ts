@@ -76,8 +76,16 @@ import type {
   TaskToolDefinitionFace,
   TaskToolExecFace,
 } from '../tools/faces.js'
-import { createAddTasksTool, type SpecStartFace } from '../tools/add-tasks.js'
-import type { PluginEventEmit } from '@dsh-forge/lib-api/plugin-events'
+import { createAddTasksTool } from '../tools/add-tasks.js'
+import {
+  emitForgeLoopStarted,
+  emitForgeTaskSettled,
+  FORGE_TASK_SETTLEMENTS_QUERY,
+  type LoopStartedPayload,
+  type PluginEventEmit,
+  type TaskSettledPayload,
+  type TaskSettlementsQueryInput,
+} from '@dsh-forge/lib-api/plugin-events'
 import { createDispatchTaskTool } from '../tools/dispatch-task.js'
 import type { ChainGateFace } from '../schedule/chain.js'
 import { createListTasksTool } from '../tools/list-tasks.js'
@@ -472,6 +480,60 @@ export function assembleTaskLoopToolFamily(
     ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
     findRecurrenceCandidates: recurrenceFaces.findRecurrenceCandidates,
   })
+  // forge 告知事件发射缝（plugin-interaction-contract M1——forge/loop-started 与
+  // forge/task-settled）：ctx.emit 最小能力面现查绑定（specTiersEmitOf 同型；方法绑定
+  // 接收者，每次消费点调用期求值不缓存——AGENTS 1.6）。缺席 = 闭包内零发射（告知事件
+  // 零循环/结算正确性依赖，行为零变化）。
+  const forgeEmitFaceOf = (): PluginEventEmit | undefined => {
+    try {
+      const emit = (input.ctx as { emit?: unknown }).emit
+      if (typeof emit === 'function')
+        return emit.bind(input.ctx) as PluginEventEmit
+    } catch {
+      // inject 门拒（名单未声明环境）= 缺席
+    }
+    return undefined
+  }
+  const emitLoopStarted = (payload: LoopStartedPayload): void => {
+    const emit = forgeEmitFaceOf()
+    if (emit !== undefined) emitForgeLoopStarted(emit, payload)
+  }
+  const emitTaskSettled = (payload: TaskSettledPayload): void => {
+    const emit = forgeEmitFaceOf()
+    if (emit !== undefined) emitForgeTaskSettled(emit, payload)
+  }
+  // forge/task-settlements-query 监听（plugin-interaction-contract M1——spec 经 serial
+  // 查询回查 AC 结算聚合，本插件是唯一提供方）：经插件自身 ctx.on 登记面挂接（事件名经
+  // lib 单源常量，零字面量），随插件卸载自动撤销。监听体不 try/catch——抛错按 serial
+  // 语义抛给发射方，由 lib queryForgeTaskSettlements 统一捕获降级（undefined = 取数不可
+  // 用唯一信号）。挂接缝缺席（非 cordis 宿主）= 不挂 + warn 留痕（查询侧按无应答降级）。
+  try {
+    const on = (
+      input.ctx as {
+        on?: (
+          event: string,
+          handler: (payload: unknown) => unknown,
+        ) => () => void
+      }
+    ).on
+    if (typeof on === 'function') {
+      on.call(input.ctx, FORGE_TASK_SETTLEMENTS_QUERY, (payload) => {
+        const q = payload as TaskSettlementsQueryInput
+        return services.tasks.matchAcSettlements(
+          q.projectKey,
+          q.criteria,
+          q.containerSlugs,
+        )
+      })
+    } else {
+      input.diag?.(
+        '[task-loop] ctx.on 缺席（非 cordis 宿主）——forge/task-settlements-query 监听未挂接，查询侧按无应答降级',
+        'warn',
+      )
+    }
+  } catch {
+    // inject 门拒（名单未声明环境）= 缺席——同径降级
+  }
   const driver: LoopDriver = createLoopDriver({
     registry,
     tasks: services.tasks,
@@ -487,6 +549,9 @@ export function assembleTaskLoopToolFamily(
     // 循环收口评审指示专家版单选缝（bug 31cc76f5）：三评审键在场现查；缺席 = subagent 回落措辞。
     // 装配回归锚 tests/assembly/review-experts-wiring.test.ts。
     expertsPresent: () => reviewExpertsPresent(input.ctx),
+    // forge/loop-started 告知事件发射缝（plugin-interaction-contract M1——每循环实例
+    // 至多一次的标记与发射点在 driver 内，本装配只注入 ctx.emit 能力闭包）
+    emitLoopStarted,
     // T2/T3 复发拦截两 face（生产路径的装配前提——缺席即机制静默关停）
     findRecurrenceCandidates: recurrenceFaces.findRecurrenceCandidates,
     modelingReportPresent: recurrenceFaces.modelingReportPresent,
@@ -541,24 +606,9 @@ export function assembleTaskLoopToolFamily(
     // loop-state 事件发射失败 warn 告警缝（认领/确认清除径——缺席 = emitForgeDiag console 兜底）
     ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
   }
-  // spec 机械段一现查缝（bug ec682458——add_tasks 建卡径触发 approved spec 开工）：
-  // spec 插件 forgeSpecs 服务经 ctx.reflect 官方面现查（AGENTS 1.6 每消费点调用期求值
-  // 不缓存）；spec 插件缺席/劣形/反射通道异常 = undefined（fail-soft，机械段一跳过）。
-  // 返回值 { from, to } | null 透传给 add_tasks——交接事件写入判据。
-  const specStartOf = (): SpecStartFace | undefined => {
-    try {
-      const svc = (
-        input.ctx as { reflect?: { get?(name: string): unknown } }
-      ).reflect?.get?.('forgeSpecs') as
-        | { startSpec?: unknown; advanceGoals?: unknown }
-        | undefined
-      if (svc !== undefined && typeof svc.startSpec === 'function')
-        return svc as SpecStartFace
-    } catch {
-      // 反射通道异常 = 缺席
-    }
-    return undefined
-  }
+  // spec 机械段一现查缝退役（plugin-interaction-contract M1）：specStartOf / forgeSpecs
+  // 服务键现查删除——开工与 Goal 推进改经 forge/loop-started 与 forge/task-settled 事件
+  // 触发（spec 侧监听），task-loop 生产代码不再调用 forgeSpecs 的 startSpec/advanceGoals。
   // spec tiers 子集门发射缝（bug 666fb676——装配 createAddTasksTool 漏传 specTiersEmit
   // 子集门恒降级）：取 ctx.serial（cordis serial 异步串行派发、取首个非空应答——emit
   // 返回 void 取不到应答，bug e7a96eb6 同源官方语义核销）。方法绑定接收者（cordis
@@ -569,14 +619,13 @@ export function assembleTaskLoopToolFamily(
       tasks: services.tasks,
       resolveProjectKey,
       expertsOf: () => expertsFaceOf(input.ctx),
-      specStartOf,
       ...(specTiersEmit !== undefined ? { specTiersEmit } : {}),
       ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
     }),
     createSubmitTaskTool({
       verbDeps,
       resolveProjectKey,
-      specStartOf,
+      emitTaskSettled,
       ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
     }),
     createReviewTaskAcTool({ tasks: services.tasks, resolveProjectKey }),

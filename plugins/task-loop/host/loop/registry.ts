@@ -67,6 +67,12 @@ export interface LoopRecord {
    */
   readonly runtimeDir?: string
   inFlight?: LoopInFlight
+  /**
+   * forge/loop-started 已发标记（plugin-interaction-contract M1——每循环实例至多发一次，
+   * 内存态记在本实例上：重启即空（新实例重发，spec 侧幂等吸收）；挂起续接 resume 仍在
+   * 同一实例内，已发过不再发）
+   */
+  loopStartedEmitted?: boolean
   /** 在场即挂起态（suspendForVerdict 写入、处置回流清除） */
   suspended?: SuspendedPayload
   /** 接管会话集（挂起循环的其它会话触达资格；registry.remove 随登记整体蒸发） */

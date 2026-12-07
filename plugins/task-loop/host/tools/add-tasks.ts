@@ -33,138 +33,11 @@ import {
   emitSpecTiersQuery,
   type PluginEventEmit,
 } from '@dsh-forge/lib-api/plugin-events'
-import type {
-  ExpertsServiceFace,
-  ForgeDiagEmitFace,
-  ToolExecFace,
-} from '../faces.js'
-import {
-  appendSpecHandoffEvent,
-  type HandoffSessionFace,
-} from '../progress/index.js'
-import { sessionContextOf } from './session.js'
+import type { ExpertsServiceFace, ForgeDiagEmitFace } from '../faces.js'
 import { type TaskToolDefinitionFace, type TaskToolExecFace } from './faces.js'
 
 /** 专家键形制（与专家档案键校验同源——spec「专家键格式」） */
 export const EXPERT_KEY_PATTERN = /^[a-z][a-z0-9-]*$/
-
-/** spec 插件 forgeSpecs 服务窄面（机械段一开工缝——跨插件 ctx 服务键消费，零 import
- *  spec 插件实现；先例 EXPERTS_SERVICE_KEY 同型）。face 方法缺席/劣形 = 未接缝。 */
-/** 开工流转结果（spec 状态 before/after——交接事件写入判据） */
-export interface SpecStartTransition {
-  readonly from: string
-  readonly to: string
-}
-
-export interface SpecStartFace {
-  /**
-   * 机械段一开工：确实流转 → { from, to }；现值已 in_progress → null（已开工）；
-   * 非 spec 容器 / 非法现值 → 抛错（spec 域 typed 拒绝）。旧版 spec 插件无返回值。
-   */
-  startSpec(i: {
-    cwd: string
-    slug: string
-    sessionId?: string
-  }): SpecStartTransition | null
-  /** Goal 推进写动词（bug 41632974——读动词零写点后，建卡/结算径为写侧触发点）；旧版 spec 插件缺席 */
-  advanceGoals?(i: {
-    cwd: string
-    slug: string
-    sessionId?: string
-  }): Promise<unknown>
-}
-
-/**
- * 写侧触发 Goal 推进（bug 41632974：query_spec 不再携带写点）——建卡成功 / 任务 success 结算后
- * 经 forgeSpecs 服务键调用，与 tryStartSpecVia 同桥同 fail-soft 语义：服务缺席、方法缺席
- * （旧版 spec 插件）、抛错、非 spec 容器一律不抛、不阻断主流程，diag 留痕。
- */
-export async function tryAdvanceSpecGoalsVia(
-  deps: {
-    readonly specStartOf?: () => SpecStartFace | undefined
-    readonly diag?: ForgeDiagEmitFace
-  },
-  input: {
-    cwd: string
-    slug: string
-    projectId?: string
-    sessionId?: string
-    trigger: string
-  },
-): Promise<void> {
-  let face: SpecStartFace | undefined
-  try {
-    face = deps.specStartOf?.()
-  } catch {
-    face = undefined // 现查通道异常 = 缺席
-  }
-  const advance = face?.advanceGoals
-  if (typeof advance !== 'function') return
-  try {
-    await advance.call(face, {
-      cwd: input.cwd,
-      slug: input.slug,
-      ...(input.sessionId !== undefined ? { sessionId: input.sessionId } : {}),
-    })
-  } catch (cause) {
-    const message = cause instanceof Error ? cause.message : String(cause)
-    deps.diag?.({
-      level: 'warn',
-      event: 'task-spec-goal-advance',
-      message: `Goal 推进触发失败（fail-soft 不阻断主流程；触发=${input.trigger}）：slug=${input.slug} ${message}`,
-      ...(input.projectId !== undefined ? { projectId: input.projectId } : {}),
-      ...(input.sessionId !== undefined ? { sessionId: input.sessionId } : {}),
-    })
-  }
-}
-
-/**
- * 建卡成功后的 spec 机械段一触发（bug ec682458——approved spec 首批挂链任务建卡即开工）：
- * spec 服务在场性每消费点调用期现查（AGENTS 1.6 不缓存）；缺席/抛错/非 spec 容器 slug
- * （ERR_SPEC_NOT_FOUND 同族）一律 fail-soft——不抛、不阻断建卡，diag 按级留痕。
- * 返回值 = 开工结果透传（确实流转才非 null）——交接事件的写入判据。
- */
-export function tryStartSpecVia(
-  deps: {
-    readonly specStartOf?: () => SpecStartFace | undefined
-    readonly diag?: ForgeDiagEmitFace
-  },
-  input: { cwd: string; slug: string; projectId?: string; sessionId?: string },
-): SpecStartTransition | null {
-  let face: SpecStartFace | undefined
-  try {
-    face = deps.specStartOf?.()
-  } catch {
-    face = undefined // 现查通道异常 = 缺席
-  }
-  if (face === undefined || typeof face.startSpec !== 'function') {
-    deps.diag?.({
-      level: 'info',
-      event: 'task-spec-start',
-      message: `spec 服务缺席——spec 机械段一跳过（fail-soft 不阻建卡）：slug=${input.slug}`,
-      ...(input.projectId !== undefined ? { projectId: input.projectId } : {}),
-      ...(input.sessionId !== undefined ? { sessionId: input.sessionId } : {}),
-    })
-    return null
-  }
-  try {
-    return face.startSpec({
-      cwd: input.cwd,
-      slug: input.slug,
-      ...(input.sessionId !== undefined ? { sessionId: input.sessionId } : {}),
-    })
-  } catch (cause) {
-    const message = cause instanceof Error ? cause.message : String(cause)
-    deps.diag?.({
-      level: 'warn',
-      event: 'task-spec-start',
-      message: `spec 机械段一触发失败（fail-soft 不阻建卡）：slug=${input.slug} ${message}`,
-      ...(input.projectId !== undefined ? { projectId: input.projectId } : {}),
-      ...(input.sessionId !== undefined ? { sessionId: input.sessionId } : {}),
-    })
-    return null
-  }
-}
 
 /** expert 值校验（工具层单点——add_tasks/update_task 共用；专家服务缺席只校验键格式，
  *  在场时 get 不存在/禁用抛错即拒，错误文本列出当前可用专家键——AGENTS 1.6 现查不缓存） */
@@ -697,8 +570,6 @@ export function createAddTasksTool(deps: {
   readonly tasks: Pick<TasksService, 'batchAddTasks' | 'validateBatchAddTasks'>
   readonly resolveProjectKey: (exec: TaskToolExecFace) => string
   readonly expertsOf?: () => ExpertsServiceFace | undefined
-  /** spec 机械段一现查缝（forgeSpecs.startSpec——缺席 = 机械段一跳过，fail-soft） */
-  readonly specStartOf?: () => SpecStartFace | undefined
   /** 子集门现查缝（lib plugin-events 类型化 serial 事件的 cordis serial 发射面——事件名经常量，
    *  本文件零字面量；缺席 = 无人应答同径降级不拦，spec-tiers-query-degraded 诊断留痕；
    *  AGENTS 1.6 现查不缓存） */
@@ -881,37 +752,9 @@ export function createAddTasksTool(deps: {
           slug,
           tasks: items,
         })
-        // spec 机械段一触发（bug ec682458）：建卡成功后经 forgeSpecs.startSpec 幂等开工
-        //（approved → in_progress）；slug 非 spec 容器/服务缺席/抛错一律 fail-soft。
-        const session = sessionContextOf(exec as unknown as ToolExecFace)
-        if (session.cwd !== undefined) {
-          const specInput = {
-            cwd: session.cwd,
-            slug,
-            projectId: projectKey,
-            ...(session.sessionId !== undefined && session.sessionId !== ''
-              ? { sessionId: session.sessionId }
-              : {}),
-          }
-          // 确实发生流转（approved → in_progress）才向当前会话写交接事件；已开工 null / 旧版
-          // 无返回值 / 抛错 = 不写（spec-stage-handoff §四）。
-          const started = tryStartSpecVia(deps, specInput)
-          if (started !== null && started !== undefined) {
-            appendSpecHandoffEvent(
-              (exec as unknown as ToolExecFace).agent?.session as
-                | HandoffSessionFace
-                | undefined,
-              { slug },
-              deps.diag,
-            )
-          }
-          // 写侧触发 Goal 推进（bug 41632974）：建卡后 AC 首次有任务承载——spec 已 in_progress
-          // （startSpec 幂等开工在前）时 pending Goal 即开工。
-          await tryAdvanceSpecGoalsVia(deps, {
-            ...specInput,
-            trigger: 'add_tasks',
-          })
-        }
+        // spec 交互零调用（plugin-interaction-contract M1）：建卡不发事件、不调 spec
+        // 服务——spec 开工由循环首次认领成功时的 forge/loop-started 触发，Goal 推进由
+        // success 结算的 forge/task-settled 触发（spec 侧监听，2.2 接线）。
         return {
           ok: true,
           slug,

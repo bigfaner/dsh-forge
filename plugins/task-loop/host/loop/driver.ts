@@ -34,6 +34,7 @@ import {
 } from '@dsh-forge/lib-api/dto/forge'
 import type { BugCard, ListBugsQuery } from '@dsh-forge/lib-api/dto/bugs'
 import type { DiagLevel } from '@dsh-forge/lib-api/diag'
+import type { LoopStartedPayload } from '@dsh-forge/lib-api/plugin-events'
 import type {
   ForgePluginEvent,
   ForgeSettingsService,
@@ -731,6 +732,13 @@ export interface LoopDriverDeps {
     readonly quiescenceWindowMs?: number
     readonly quiescencePollMs?: number
   }
+  /**
+   * forge/loop-started 告知事件发射缝（plugin-interaction-contract M1——spec 开工触发）：
+   * 首次认领成功（已认领且通过停止/挂起两竞态收口）后、派发 worker 前调用；每循环实例
+   * 至多一次（「已发」标记记在循环实例 LoopRecord 上）。可选——缺席 = 不发（告知事件
+   * 零循环正确性依赖，行为零变化）。装配面注入（tool-family ctx.emit 最小能力面闭包）。
+   */
+  readonly emitLoopStarted?: (payload: LoopStartedPayload) => void
   /** 机械上限注入（测试缝——缺省生产值；maxRounds = 最大轮次封顶） */
   readonly limits?: { readonly maxRounds?: number }
   /**
@@ -2589,6 +2597,18 @@ async function runRound(loop: ActiveLoop): Promise<RoundOutcome> {
   // pause 竞态收口：挂起暂停已接管本任务（pause 面摘牌 + abort +
   // 真化 suspended）——本轮让渡，返回 suspend 保留登记（resume 序恢复续跑）
   if (loop.pause.signal.aborted) return 'suspend'
+  // forge/loop-started 首发缝（plugin-interaction-contract M1）：已认领且通过停止与挂起
+  // 两竞态收口后、派发 worker 前；每循环实例至多一次（「已发」标记记在循环实例上——
+  // 挂起续接 resume 同实例不再发）。认领失败、无就绪任务、升级处置的轮次不走该点
+  //（claim.kind !== 'claimed' 时循环即入对应分支终局，零发射）。
+  if (claim.kind === 'claimed' && record.loopStartedEmitted !== true) {
+    record.loopStartedEmitted = true
+    deps.emitLoopStarted?.({
+      projectKey: scope.projectId,
+      containerSlug: slug,
+      sessionId: owner,
+    })
+  }
   if (claim.kind === 'halted') return haltLoop(loop) // spawn 连败 ×3 粘住（guard 入口检查兑现）
   if (claim.kind === 'no-task') return onNoTask(loop, claim.pool) // no-task 三态判词
   if (claim.kind === 'escalation-required') {

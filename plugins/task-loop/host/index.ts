@@ -67,10 +67,18 @@ import {
 } from './commands/run-dag-tasks.js'
 import type { EscalationAskFace } from './loop/escalation-ask.js'
 import { createForgeScheduleDefinition } from './commands/forge-schedule.js'
+import type { MultiSelectAskFace } from './schedule/questions.js'
 import type {
-  ForgeSpecsQuestionFace,
-  MultiSelectAskFace,
-} from './schedule/questions.js'
+  PluginEventEmit,
+  SpecAnchorQueryInput,
+  SpecAnchorSnapshot,
+  SpecListQueryInput,
+  SpecListRow,
+} from '@dsh-forge/lib-api/plugin-events'
+import {
+  queryForgeSpecAnchor,
+  queryForgeSpecList,
+} from '@dsh-forge/lib-api/plugin-events'
 import { registerProgressEventVocabulary } from './progress/index.js'
 import {
   registerForgeScheduleProjection,
@@ -94,8 +102,6 @@ import {
   TASK_LOOP_DIR_ENTRIES,
   TASK_LOOP_DIR_KEYS_SERVICE_NAME,
 } from './forge-dir-entries.js'
-import type { TasksService } from './domain/tasks/service.js'
-
 import { assertInstallMutex } from '@dsh-forge/lib-util/install-mutex'
 
 /** host 装配 config（全部可选——缺省面 = DSH_HOME + 缺省 db 落点 + git 查找降级）。 */
@@ -138,20 +144,10 @@ function toolsFaceOf(ctx: unknown): TaskLoopPluginCtx['tools'] | undefined {
   }
 }
 
-/** forgeTasks 域服务惰性现查缝（AGENTS 1.6——检测永不缓存，每个消费点调用期求值）：
- *  reflect.get 具名服务防御读取；缺席/抛错 = undefined（namespace 诚实降级 404 语义）。
+/** forgeTasks 惰性读缝退役（plugin-interaction-contract M1——同包自读不再绕服务键）：
+ *  typert 远端通道的取数闭包改直连本插件自持的 services.tasks（闭包传入 deps）——服务面
+ *  收窄为在场标记后（2.4 收口）reflect.get 只会拿到标记对象，直连取数零运行期故障。
  */
-function lazyTasksFace(ctx: unknown): () => TasksService | undefined {
-  return () => {
-    try {
-      const face = ctx as { reflect?: { get?(name: string): unknown } }
-      const svc = face.reflect?.get?.(FORGE_TASKS_SERVICE_KEY)
-      return (svc ?? undefined) as TasksService | undefined
-    } catch {
-      return undefined
-    }
-  }
-}
 
 /** forgeSettings 具名服务键（core 单门读写——packages/core index.ts `provide('forgeSettings', …)` 同值） */
 const SETTINGS_SERVICE_KEY = 'forgeSettings'
@@ -746,23 +742,36 @@ function registerForgeScheduleCommand(
       ) => unknown
     }
   ).inject
-  // forgeSpecs 服务键现查（AGENTS 1.6——每消费点调用期求值；spec 插件缺席/劣形/反射异常 = undefined）
-  const forgeSpecsQuestionFaceOf = (): ForgeSpecsQuestionFace | undefined => {
+  // forge/spec-list-query / forge/spec-anchor-query 发射闭包（plugin-interaction-contract
+  // M1——/forge-schedule 候选取数改 serial 事件，不再读 forgeSpecs 服务键）。ctx.serial
+  // 最小能力面现查绑定（specTiersEmitOf 同型——方法绑定接收者，每次消费点调用期求值不
+  // 缓存——AGENTS 1.6）；缝缺席/监听方抛错 = undefined，questions 消费侧按既有 unavailable
+  // 口径降级并留诊断。
+  const serialEmitFaceOf = (): PluginEventEmit | undefined => {
     try {
-      const svc = (ctx as TaskLoopPluginCtx).reflect?.get?.('forgeSpecs') as
-        | ForgeSpecsQuestionFace
-        | undefined
-      if (
-        svc !== undefined &&
-        typeof svc.listSpecs === 'function' &&
-        typeof svc.getSpecAnchor === 'function'
-      ) {
-        return svc
-      }
+      const serial = (ctx as { serial?: unknown }).serial
+      if (typeof serial === 'function')
+        return serial.bind(ctx) as PluginEventEmit
     } catch {
-      // 反射通道异常 = 缺席
+      // inject 门拒（名单未声明环境）= 缺席
     }
     return undefined
+  }
+  const querySpecList = (
+    input: SpecListQueryInput,
+  ): Promise<readonly SpecListRow[] | undefined> => {
+    const emit = serialEmitFaceOf()
+    return emit === undefined
+      ? Promise.resolve(undefined)
+      : queryForgeSpecList(emit, input)
+  }
+  const querySpecAnchor = (
+    input: SpecAnchorQueryInput,
+  ): Promise<SpecAnchorSnapshot | undefined> => {
+    const emit = serialEmitFaceOf()
+    return emit === undefined
+      ? Promise.resolve(undefined)
+      : queryForgeSpecAnchor(emit, input)
   }
   // userQuestions 提问通道现查（spec 插件 userQuestionsFaceOf 同径——ask 方法在场才采信）
   const userQuestionsAskFaceOf = ():
@@ -817,7 +826,8 @@ function registerForgeScheduleCommand(
           ),
         // 问询接线（forge-schedule-command/6——多选建链问询；候选取数三缝 + 提问通道现查）
         specQuestions: {
-          forgeSpecsOf: forgeSpecsQuestionFaceOf,
+          querySpecList,
+          querySpecAnchor,
           checkpoints: services.checkpoints,
           resolveProjectKey: (cwd: string) => services.projectKeyOfCwd(cwd),
           ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
@@ -1312,7 +1322,9 @@ const taskLoopPlugin: TaskLoopPlugin = (
   // forgeTasks Typert 通道挂载（CONTROLLERS 注册表 → 根 ctx plugin 注册——注册三态可观测
   // + 自探针；诊断 emit 桥接：diagEmit 已在装配前创建，此处直接消费）。
   const remoteDeps: ForgeTasksRemoteDeps = {
-    tasks: lazyTasksFace(ctx),
+    // 同包自读直连（plugin-interaction-contract M1——lazyTasksFace 服务键自读退役）；
+    // services 缺席（装配降级）= namespace 诚实降级（undefined）
+    tasks: services !== undefined ? () => services.tasks : () => undefined,
     projects: lazyProjectsFace(ctx),
     worktrees: lazyWorktreesFace(ctx),
     diag: (line) => {

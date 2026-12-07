@@ -1,11 +1,18 @@
 // schedule · 问询候选的过滤与分组排列（forge-schedule-command 架构设计 §3；任务 5）：
-// 候选 = 已批准状态（forgeSpecs.listSpecs statusFilter 现查）∧ 检查点表无 retro-done 行
-// （真实域服务现查）；排列为纯函数：roadmap 标题字典序 → milestone seq 升序 → 无 roadmap
-// 归属排后，组内保持列表既有序。多选问询经 EscalationAskFace 同构收束（multiSelect 标记
-// 透传官方问询项多选能力——escalation-ask.ts 单选语义零触碰，多选收束单点落本模块）。
-// forgeSpecs / checkpoints 缺席 = 取数路降级（unavailable/failed，不静默）。
-// 依赖方向：本模块只收注入面（forgeSpecsOf / checkpoints / resolveProjectKey / ask），
-// 不触 ctx、不 import spec 插件。
+// 候选 = 已批准状态（forge/spec-list-query serial 事件现查——plugin-interaction-contract M1）
+// ∧ 检查点表无 retro-done 行（真实域服务现查）；排列为纯函数：roadmap 标题字典序 →
+// milestone seq 升序 → 无 roadmap 归属排后，组内保持列表既有序。多选问询经
+// EscalationAskFace 同构收束（multiSelect 标记透传官方问询项多选能力——escalation-ask.ts
+// 单选语义零触碰，多选收束单点落本模块）。
+// 查询事件无应答（undefined）= 取数路降级（unavailable/failed，不静默）；`[]` = 正常空候选。
+// 依赖方向：本模块只收注入面（querySpecList / querySpecAnchor / checkpoints /
+// resolveProjectKey / ask），不触 ctx、不 import spec 插件。
+import type {
+  SpecAnchorQueryInput,
+  SpecAnchorSnapshot,
+  SpecListQueryInput,
+  SpecListRow,
+} from '@dsh-forge/lib-api/plugin-events'
 import type { ForgeDiagEmitFace } from '../faces.js'
 import { emitForgeDiag } from '../faces.js'
 
@@ -16,22 +23,6 @@ export interface ForgeSpecOption {
   readonly roadmapTitle: string | null
   /** milestone 序号（spec 锚点快照；null = 无归属——排列排后） */
   readonly milestoneSeq: number | null
-}
-
-/** spec 插件 forgeSpecs 服务窄面（真实域签名镜像——零上游 import） */
-export interface ForgeSpecsQuestionFace {
-  listSpecs(input: {
-    readonly cwd: string
-    readonly statusFilter?: string
-  }): readonly { readonly slug: string }[]
-  getSpecAnchor(input: { readonly cwd: string; readonly slug: string }):
-    | {
-        readonly milestone: {
-          readonly seq: number
-          readonly roadmapTitle: string
-        } | null
-      }
-    | undefined
 }
 
 /** 检查点读面窄面（真实域服务签名镜像——listCheckpoints 标记过滤） */
@@ -62,10 +53,22 @@ export interface MultiSelectAskFace {
   }): Promise<unknown>
 }
 
-/** questions 依赖（装配方注入；forgeSpecs 缺席 = 取数路降级） */
+/** questions 依赖（装配方注入；查询事件无应答 = 取数路降级） */
 export interface ScheduleQuestionsDeps {
-  /** forgeSpecs 服务键现查闭包（每消费点调用期求值——AGENTS 1.6 检测永不缓存） */
-  readonly forgeSpecsOf: () => ForgeSpecsQuestionFace | undefined
+  /**
+   * 已批准 spec 清单查询闭包（forge/spec-list-query serial 发射——plugin-interaction-
+   * contract M1；undefined = 取数不可用，消费侧按既有 unavailable 口径降级）
+   */
+  readonly querySpecList: (
+    input: SpecListQueryInput,
+  ) => Promise<readonly SpecListRow[] | undefined>
+  /**
+   * spec 锚点快照查询闭包（forge/spec-anchor-query serial 发射——同上；undefined =
+   * 取数不可用，同口径降级）
+   */
+  readonly querySpecAnchor: (
+    input: SpecAnchorQueryInput,
+  ) => Promise<SpecAnchorSnapshot | undefined>
   /** 检查点域服务（retro-done 行现查；缺席 = 取数路降级） */
   readonly checkpoints: ScheduleCheckpointsFace | undefined
   /** 归属键派生单点（lib-path resolveProjectKey——检查点查询键） */
@@ -112,9 +115,9 @@ export function orderSpecOptions(
 }
 
 /**
- * 候选过滤：已批准 spec 清单（forgeSpecs 现查）逐个查 retro-done 行（检查点现查），
- * 有行的剔除；锚快照携 roadmap/milestone 供分组排列。forgeSpecs / checkpoints 缺席 =
- * unavailable（降级不静默，diag warn 留痕）。
+ * 候选过滤：已批准 spec 清单（forge/spec-list-query 现查）逐个查 retro-done 行（检查点
+ * 现查），有行的剔除；锚快照（forge/spec-anchor-query 现查）携 roadmap/milestone 供分组
+ * 排列。查询无应答 / checkpoints 缺席 = unavailable（降级不静默，diag warn 留痕）。
  */
 export async function candidateSpecOptions(
   deps: ScheduleQuestionsDeps,
@@ -126,20 +129,17 @@ export async function candidateSpecOptions(
     }
   | { readonly kind: 'unavailable'; readonly reason: string }
 > {
-  const forgeSpecs = deps.forgeSpecsOf()
-  if (
-    forgeSpecs === undefined ||
-    typeof forgeSpecs.listSpecs !== 'function' ||
-    typeof forgeSpecs.getSpecAnchor !== 'function'
-  ) {
+  const specRows = await deps.querySpecList({ cwd, statusFilter: ['approved'] })
+  if (specRows === undefined) {
     emitForgeDiag(deps.diag, {
       level: 'warn',
       event: 'forge-schedule',
-      message: '问询候选取数降级：forgeSpecs 服务键缺席（cwd=' + cwd + '）',
+      message:
+        '问询候选取数降级：forge/spec-list-query 无应答（cwd=' + cwd + '）',
     })
     return {
       kind: 'unavailable',
-      reason: 'forgeSpecs 服务缺席——spec 清单不可查',
+      reason: 'spec 清单查询无应答——spec 清单不可查',
     }
   }
   const checkpoints = deps.checkpoints
@@ -155,9 +155,8 @@ export async function candidateSpecOptions(
     return { kind: 'unavailable', reason: '检查点服务缺席——retro-done 不可查' }
   }
   const projectKey = deps.resolveProjectKey(cwd)
-  const specs = forgeSpecs.listSpecs({ cwd, statusFilter: 'approved' })
   const options: ForgeSpecOption[] = []
-  for (const spec of specs) {
+  for (const spec of specRows) {
     const slug = spec?.slug
     if (typeof slug !== 'string' || slug === '') continue
     let rows: readonly unknown[] = []
@@ -179,8 +178,19 @@ export async function candidateSpecOptions(
       }
     }
     if (rows.length > 0) continue // 已记 retro-done 的 spec 不进选项
-    const anchor = forgeSpecs.getSpecAnchor({ cwd, slug })
-    const milestone = anchor?.milestone ?? null
+    const anchor = await deps.querySpecAnchor({ cwd, slug })
+    if (anchor === undefined) {
+      emitForgeDiag(deps.diag, {
+        level: 'warn',
+        event: 'forge-schedule',
+        message: `问询候选取数降级：forge/spec-anchor-query 无应答（slug=${slug}）`,
+      })
+      return {
+        kind: 'unavailable',
+        reason: `spec 锚点查询无应答（slug=${slug}）`,
+      }
+    }
+    const milestone = anchor.milestone ?? null
     options.push({
       slug,
       roadmapTitle: milestone === null ? null : milestone.roadmapTitle,
