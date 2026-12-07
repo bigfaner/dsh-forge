@@ -458,7 +458,7 @@ describe('完成态边界（裁定：不可 reverse / 冻结快照 / 投影不�
       expect(detail.goals).toHaveLength(1)
       expect(
         h.service
-          .listSpecs({ cwd: CWD, statusFilter: 'completed' })
+          .listSpecs({ cwd: CWD, statusFilter: ['completed'] })
           .map((s) => s.slug),
       ).toEqual(['demo-spec'])
     } finally {

@@ -78,7 +78,9 @@ export function createListSpecsTool(deps: {
         )
         const specs = deps.specs.listSpecs({
           cwd: requireSessionCwd(exec),
-          ...(statusFilter !== undefined ? { statusFilter } : {}),
+          ...(statusFilter !== undefined
+            ? { statusFilter: [statusFilter] }
+            : {}),
         })
         return { specs }
       })

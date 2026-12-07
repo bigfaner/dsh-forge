@@ -17,6 +17,7 @@ import {
   legacyTierToDeliveryTier,
   normalizeTiers,
 } from '@dsh-forge/lib-api/delivery-tiers'
+import type { SpecStatus as ApiSpecStatus } from '@dsh-forge/lib-api/plugin-events'
 import type { SpecDomainDb } from '../../db/connection.js'
 import type { DocsRepo } from '../../db/repositories/docs-repo.js'
 import type { MilestoneRepo } from '../../db/repositories/milestone-repo.js'
@@ -174,7 +175,11 @@ export interface ForgeSpecsService {
     goals: GoalInput[]
   }): SpecRow
   transitionSpec(input: TransitionSpecInput): SpecRow
-  listSpecs(input: { cwd: string; statusFilter?: SpecStatus }): SpecRow[]
+  /** 集合入参（lib/api SpecStatus 词表——空集合与未传同义 = 不过滤）。 */
+  listSpecs(input: {
+    cwd: string
+    statusFilter?: readonly ApiSpecStatus[]
+  }): SpecRow[]
   /** 状态段查询切片：按锚现查状态 / 挂链 / 进入时间——查不到返回 undefined（锚失效）。 */
   getSpecAnchor(input: {
     cwd: string

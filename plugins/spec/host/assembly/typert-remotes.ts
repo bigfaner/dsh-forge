@@ -608,7 +608,8 @@ export class ForgeSpecsRemote extends TypertRemoteService {
       for (const ws of family) {
         const rows = svc.listSpecs({
           cwd: ws.wsPath,
-          statusFilter: q.statusFilter,
+          statusFilter:
+            q.statusFilter !== undefined ? [q.statusFilter] : undefined,
         })
         for (const row of rows) {
           if (seen.has(row.slug)) continue

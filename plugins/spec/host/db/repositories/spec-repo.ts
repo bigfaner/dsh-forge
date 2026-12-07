@@ -74,18 +74,30 @@ export class SpecRepo {
     return row === undefined ? undefined : toSpec(row)
   }
 
-  /** listing 索引序（project_key 等值前缀 + spec_status 过滤 + created_at 序）。 */
-  list(projectKey: string, statusFilter?: SpecStatus): SpecRow[] {
-    const sql = statusFilter
-      ? `SELECT * FROM ${this.t.specs} WHERE project_key = ? AND spec_status = ? ORDER BY created_at, id`
-      : `SELECT * FROM ${this.t.specs} WHERE project_key = ? ORDER BY created_at, id`
-    const rows = statusFilter
-      ? (this.db
-          .prepare<unknown[], SpecRowDb>(sql)
-          .all(projectKey, statusFilter) as SpecRowDb[])
-      : (this.db
-          .prepare<unknown[], SpecRowDb>(sql)
-          .all(projectKey) as SpecRowDb[])
+  /** listing 索引序（project_key 等值前缀 + spec_status 集合 IN 过滤 + created_at 序；
+   *  空集合与未传同义 = 不过滤）。 */
+  list(projectKey: string, statusFilter?: readonly SpecStatus[]): SpecRow[] {
+    const statuses =
+      statusFilter !== undefined && statusFilter.length > 0
+        ? [...statusFilter]
+        : undefined
+    if (statuses === undefined) {
+      return (
+        this.db
+          .prepare<
+            unknown[],
+            SpecRowDb
+          >(`SELECT * FROM ${this.t.specs} WHERE project_key = ? ORDER BY created_at, id`)
+          .all(projectKey) as SpecRowDb[]
+      ).map(toSpec)
+    }
+    const placeholders = statuses.map(() => '?').join(', ')
+    const rows = this.db
+      .prepare<
+        unknown[],
+        SpecRowDb
+      >(`SELECT * FROM ${this.t.specs} WHERE project_key = ? AND spec_status IN (${placeholders}) ORDER BY created_at, id`)
+      .all(projectKey, ...statuses) as SpecRowDb[]
     return rows.map(toSpec)
   }
 
