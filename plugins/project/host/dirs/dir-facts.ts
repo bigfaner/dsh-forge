@@ -115,8 +115,10 @@ export function createDirFactsPort(deps: DirFactsProviderDeps): DirFactsPort {
  */
 export function minimalDirFactsPort(deps: {
   readonly sourcesOf: (projectId: string) => Promise<ForgeDirSources>
-  /** reflect 现查取法（缺席 = 声明拉取缝零贡献） */
+  /** reflect 现查取法（缺席 = 声明拉取缝零贡献；声明表注入时不再使用） */
   readonly reflectOf?: () => ReflectDeclarePullFace | undefined
+  /** dirKeys 声明表快照闭包（M2 数据源注入——声明表归宿主闭包，任务 13 接线；注入即取代 reflect 枚举默认源） */
+  readonly declarations?: () => readonly ForgeDirDeclaration[]
   /** 声明拉取降级诊断发射缝（缺席 = 零发射） */
   readonly onDeclareDiag?: DirKeysPullDiagFace
 }): DirFactsPort {
@@ -124,7 +126,9 @@ export function minimalDirFactsPort(deps: {
     sourcesOf: deps.sourcesOf,
     declarations: () =>
       mergeDeclarations(
-        collectDeclaredDirKeys(deps.reflectOf?.(), deps.onDeclareDiag),
+        deps.declarations !== undefined
+          ? deps.declarations()
+          : collectDeclaredDirKeys(deps.reflectOf?.(), deps.onDeclareDiag),
       ),
     onDiag: deps.onDeclareDiag,
   })

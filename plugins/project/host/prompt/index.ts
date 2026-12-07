@@ -8,6 +8,7 @@
 
 import { dirname, join } from 'node:path'
 import type { ProjectPortsSnapshot } from '@dsh-forge/lib-api/plugin-events'
+import type { ForgeDirDeclaration } from '@dsh-forge/lib-path'
 import {
   collectDeclaredDirKeys,
   declaredEntryOf,
@@ -116,6 +117,8 @@ export async function resolveTenetsFacts(
   portsOf: PortsOf,
   cwd: string | undefined,
   diag?: PromptDiag,
+  /** dirKeys 声明表快照闭包（M2 数据源注入——任务 13 接线；注入即取代 ctx.reflect 枚举默认源） */
+  declarationsOf?: () => readonly ForgeDirDeclaration[],
 ): Promise<TenetsFacts | undefined> {
   if (cwd === undefined) {
     diag?.({
@@ -203,7 +206,11 @@ export async function resolveTenetsFacts(
         | ReflectDeclarePullFace
         | undefined
       const specEntry = declaredEntryOf(
-        mergeDeclarations(collectDeclaredDirKeys(reflect)),
+        mergeDeclarations(
+          declarationsOf !== undefined
+            ? declarationsOf()
+            : collectDeclaredDirKeys(reflect),
+        ),
         'spec.dir',
       )
       if (specEntry === undefined) throw new Error('目录键 spec.dir 缺席')

@@ -112,6 +112,11 @@ export interface TaskLoopAssemblyConfig {
    */
   readonly reflectOf?: () => unknown
   /**
+   * dirKeys 声明表快照闭包（M2 §5.3 数据源注入——任务 13 接线声明事件后为唯一源；注入即
+   * 取代 reflectOf 反射枚举默认源，形状校验与降级诊断口径不变）。
+   */
+  readonly declarationsOf?: () => readonly ForgeDirDeclaration[]
+  /**
    * 专家档案取用面（bug 044a310c——worker persona 专家人格段缺席判例）：claim 期经
    * resolveExpertProfile(taskType, expertKey) 取档案合成人格段「你是<title>」；缺席 =
    * persona 仅程序段形态兼容（service.ts 同语义注记）。装配单源 = faces.createExpertProfileResolver
@@ -175,56 +180,73 @@ const RUNTIME_SOURCE_KEYS: ReadonlySet<string> = new Set(FORGE_DIR_SOURCE_KEYS)
  */
 function resolveSpecDirViaRegistry(input: {
   readonly reflectOf?: () => unknown
+  /** dirKeys 声明表快照闭包（M2 §5.3 数据源注入——任务 13 接线；注入即取代 reflectOf 枚举默认源） */
+  readonly declarations?: () => readonly ForgeDirDeclaration[]
   readonly dshHome: string
   readonly workspaceRoot: string
   readonly slug: string
   readonly diag?: AssemblyDiag
 }): string | undefined {
   const declarations: ForgeDirDeclaration[] = []
+  // 原始声明行（source + 条目集）——数据源二选一：注入的声明表快照闭包（M2 数据源，任务 13
+  // 接线声明事件后为唯一源）或缺省的 dirKeys.* 反射枚举（本任务默认，保持行为）。
+  // 形状校验与降级诊断对两源同一套（下方共用循环——文案原样保留）。
+  const rawRows: { source: string; entries: Record<string, unknown> }[] = []
   try {
-    const reflect = input.reflectOf?.() as
-      | { props?: Record<string, unknown>; get?(name: string): unknown }
-      | undefined
-    if (reflect?.props !== undefined) {
-      for (const name of Object.keys(reflect.props)) {
-        if (!name.startsWith('dirKeys.')) continue
-        try {
-          const declaration =
-            typeof reflect.get === 'function'
-              ? reflect.get(name)
-              : reflect.props[name]
-          if (typeof declaration === 'object' && declaration !== null) {
-            // 形状校验与 project 侧同源单份（lib/path dirKeyEntryShapeError——bug 32532117）：
-            // 坏形状跳过 + warn 诊断；forge.* 保留名拒绝（本体权威 = lib-path）
-            const entries: Record<string, unknown> = {}
-            for (const [key, entry] of Object.entries(
-              declaration as Record<string, unknown>,
-            )) {
-              const shapeError = dirKeyEntryShapeError(key, entry)
-              if (shapeError !== undefined) {
-                input.diag?.(
-                  `[task-loop] dirKeys 声明降级：${name} 条目 malformed 跳过（${shapeError}）`,
-                  'warn',
-                )
-                continue
-              }
-              entries[key] = entry
-            }
-            // 按声明方保留来源（对齐 project 侧 anchors.ts——bug fb3777a4）：不并入单一对象
-            // 静默后到者胜；撞名由 resolveForgeDirs 注册表报错点名两个声明方（下方 catch warn）
-            if (Object.keys(entries).length > 0)
-              declarations.push({ source: name, entries })
-            else {
-              // 对齐 project 侧 anchors.ts：零产出约定名留痕，不静默跳过（bug 24954442 顺带）
-              input.diag?.(
-                `[task-loop] dirKeys 声明零产出：${name} 无一条可用条目（取值非对象/malformed/保留名）`,
-                'warn',
-              )
-            }
+    if (input.declarations !== undefined) {
+      for (const row of input.declarations()) {
+        rawRows.push({
+          source: row.source,
+          entries: row.entries as Record<string, unknown>,
+        })
+      }
+    } else {
+      const reflect = input.reflectOf?.() as
+        | { props?: Record<string, unknown>; get?(name: string): unknown }
+        | undefined
+      if (reflect?.props !== undefined) {
+        for (const name of Object.keys(reflect.props)) {
+          if (!name.startsWith('dirKeys.')) continue
+          try {
+            const declaration =
+              typeof reflect.get === 'function'
+                ? reflect.get(name)
+                : reflect.props[name]
+            if (typeof declaration === 'object' && declaration !== null)
+              rawRows.push({
+                source: name,
+                entries: declaration as Record<string, unknown>,
+              })
+          } catch {
+            // 单声明拉取失败 = 跳过该声明方（声明缺席留痕语义，不炸锚点节）
           }
-        } catch {
-          // 单声明拉取失败 = 跳过该声明方（声明缺席留痕语义，不炸锚点节）
         }
+      }
+    }
+    // 逐条形状校验（project 侧同源单份——lib/path dirKeyEntryShapeError，bug 32532117）：
+    // 坏形状跳过 + warn 诊断；forge.* 保留名拒绝（本体权威 = lib-path）。
+    // 按声明方保留来源（bug fb3777a4——不并入单一对象静默后到者胜）；零产出行留痕
+    // （bug 24954442 顺带）。撞名由 resolveForgeDirs 注册表报错点名两个声明方（下方 catch warn）。
+    for (const row of rawRows) {
+      const entries: Record<string, unknown> = {}
+      for (const [key, entry] of Object.entries(row.entries)) {
+        const shapeError = dirKeyEntryShapeError(key, entry)
+        if (shapeError !== undefined) {
+          input.diag?.(
+            `[task-loop] dirKeys 声明降级：${row.source} 条目 malformed 跳过（${shapeError}）`,
+            'warn',
+          )
+          continue
+        }
+        entries[key] = entry
+      }
+      if (Object.keys(entries).length > 0)
+        declarations.push({ source: row.source, entries })
+      else {
+        input.diag?.(
+          `[task-loop] dirKeys 声明零产出：${row.source} 无一条可用条目（取值非对象/malformed/保留名）`,
+          'warn',
+        )
       }
     }
     // 目标键及其依赖闭包（目录键依赖逐层纳入；运行时事实 dshHome/projectRoot/workspaceRoot
@@ -308,6 +330,8 @@ export function createDefaultResolveWorkerContext(deps: {
     projectKey: string,
   ) => Promise<string | undefined>
   readonly reflectOf?: () => unknown
+  /** dirKeys 声明表快照闭包（M2 §5.3 数据源注入——任务 13 接线；注入即取代 reflectOf 枚举默认源） */
+  readonly declarationsOf?: () => readonly ForgeDirDeclaration[]
   readonly dshHome?: string
   readonly diag?: AssemblyDiag
 }): NonNullable<TasksVerbDeps['resolveWorkerContext']> {
@@ -334,6 +358,7 @@ export function createDefaultResolveWorkerContext(deps: {
         ? undefined
         : resolveSpecDirViaRegistry({
             reflectOf: deps.reflectOf,
+            declarations: deps.declarationsOf,
             dshHome: deps.dshHome ?? '',
             workspaceRoot: ws,
             slug: source.slug,
@@ -531,6 +556,9 @@ export function assembleTaskLoopServices(
               ...(config.reflectOf !== undefined
                 ? { reflectOf: config.reflectOf }
                 : {}),
+              ...(config.declarationsOf !== undefined
+                ? { declarationsOf: config.declarationsOf }
+                : {}),
               dshHome: injectedDshHome,
               diag,
             }),
@@ -584,6 +612,7 @@ export function assembleTaskLoopServices(
               ? undefined
               : resolveSpecDirViaRegistry({
                   reflectOf: config.reflectOf,
+                  declarations: config.declarationsOf,
                   dshHome: injectedDshHome,
                   workspaceRoot: ws,
                   slug,

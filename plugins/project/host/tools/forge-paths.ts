@@ -61,15 +61,19 @@ export type ForgePathsDeclareDiag = (payload: {
  */
 export function createForgePathsToolFace(input: {
   readonly anchorsOf: ForgePathsToolFace['anchorsOf']
-  /** reflect 现查取法（缺席 = 声明拉取缝零贡献零抛） */
+  /** reflect 现查取法（缺席 = 声明拉取缝零贡献零抛；声明表注入时不再使用） */
   readonly reflectOf: () => ReflectDeclarePullFace | undefined
+  /** dirKeys 声明表快照闭包（M2 数据源注入——任务 13 接线；注入即取代 reflect 枚举默认源） */
+  readonly declarations?: () => readonly ForgeDirDeclaration[]
   readonly onDeclareDiag?: ForgePathsDeclareDiag
 }): ForgePathsToolFace {
   return {
     anchorsOf: input.anchorsOf,
     declarations: () =>
       mergeDeclarations(
-        collectDeclaredDirKeys(input.reflectOf(), input.onDeclareDiag),
+        input.declarations !== undefined
+          ? input.declarations()
+          : collectDeclaredDirKeys(input.reflectOf(), input.onDeclareDiag),
       ),
   }
 }

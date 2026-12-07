@@ -14,6 +14,7 @@ import {
   resolveDeclaredDirs,
   type ReflectDeclarePullFace,
 } from '../../host/dirs/anchors.js'
+import { createDirKeysTable } from '../../host/dirs/dir-keys-table.js'
 
 /** 合格条目样本（形状校验通过——description/deps/resolve 完整） */
 function okEntry(label: string): {
@@ -120,5 +121,48 @@ describe('dirKeys 撞名行为快照（改前对照物——M2 批 0）', () => 
     // 条目对象不跨声明方合并：各键仍指向各自声明方的原对象
     expect(declaredEntryOf(merged, 'alpha.dir')).toBe(entryA)
     expect(declaredEntryOf(merged, 'beta.dir')).toBe(entryB)
+  })
+})
+
+describe('dirKeys 声明表（M2 §5.1——键 = 声明方名，事件接线归任务 13）', () => {
+  it('事件接管前快照 = 注入的默认声明源（本任务默认接现有枚举结果——行为保持）', () => {
+    const pulled = collectDeclaredDirKeys(
+      reflectOf({ 'dirKeys.alpha': { 'alpha.dir': okEntry('alpha') } }),
+    )
+    const table = createDirKeysTable({ declarations: () => pulled })
+    expect(table.snapshot()).toEqual(pulled)
+    expect(createDirKeysTable().snapshot()).toEqual([])
+  })
+
+  it('同方重复声明覆盖旧行（幂等）；撤回删行；快照按声明序逐行原样收集', () => {
+    const table = createDirKeysTable()
+    table.declare('dirKeys.alpha', { 'alpha.dir': okEntry('v1') })
+    table.declare('dirKeys.beta', { 'beta.dir': okEntry('beta') })
+    // 同方重声明 = 覆盖（不追加第二行）
+    table.declare('dirKeys.alpha', { 'alpha.dir': okEntry('v2') })
+    const rows = table.snapshot()
+    expect(rows.map((d) => d.source)).toEqual(['dirKeys.alpha', 'dirKeys.beta'])
+    expect(
+      (rows[0]!.entries as Record<string, unknown>)['alpha.dir']!.description,
+    ).toContain('v2')
+    // 撤回删行；无此行 = 幂等 no-op
+    table.withdraw('dirKeys.alpha')
+    table.withdraw('dirKeys.gamma')
+    expect(table.snapshot().map((d) => d.source)).toEqual(['dirKeys.beta'])
+  })
+
+  it('首条事件落地即接管：枚举默认源不再参与（撞名两方各行原样收集——不取先到者）', () => {
+    const fallback = collectDeclaredDirKeys(
+      reflectOf({ 'dirKeys.fallback': { 'fallback.dir': okEntry('f') } }),
+    )
+    const table = createDirKeysTable({ declarations: () => fallback })
+    table.declare('dirKeys.alpha', { 'shared.key': okEntry('alpha') })
+    table.declare('dirKeys.beta', { 'shared.key': okEntry('beta') })
+    const rows = table.snapshot()
+    expect(rows.map((d) => d.source)).toEqual(['dirKeys.alpha', 'dirKeys.beta'])
+    // 撞名不在表层去重——两行同键各自保留，解析期报错点名两方（bug 32532117 语义）
+    expect(() => resolveDeclaredDirs(rows, SOURCES)).toThrow(
+      /dirKeys\.alpha.*dirKeys\.beta|dirKeys\.beta.*dirKeys\.alpha/s,
+    )
   })
 })

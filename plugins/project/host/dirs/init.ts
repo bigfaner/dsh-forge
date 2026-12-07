@@ -42,20 +42,24 @@ export interface DirCommandResult {
 /** 指令名（无 input 描述符——无参指令，composer 不展示占位） */
 export const FORGE_DIR_INIT_NAME = 'forge-dir-init'
 
-/** init/audit 共用声明缝（同一声明拉取——reflect 现查 + 降级 warn；缺席 = 仅内置声明集） */
+/** init/audit 共用声明缝（同一声明源——现查 + 降级 warn；缺席 = 仅内置声明集） */
 export interface ForgeDirsCommandDeps {
-  /** reflect 现查取法（缺席 = 声明拉取缝零贡献——仅内置声明：基座 + project） */
+  /** reflect 现查取法（缺席 = 声明拉取缝零贡献——仅内置声明：基座 + project；声明表注入时不再使用） */
   readonly reflectOf?: () => ReflectDeclarePullFace | undefined
+  /** dirKeys 声明表快照闭包（M2 数据源注入——任务 13 接线；注入即取代 reflect 枚举默认源） */
+  readonly declarations?: () => readonly import('@dsh-forge/lib-path').ForgeDirDeclaration[]
   /** 降级诊断发射缝（声明拉取/键解析降级 warn——缺席零发射，不直落 console） */
   readonly onDiag?: DirKeysPullDiagFace
 }
 
-/** 声明集现查（init/audit/查询同一拉取——每次现算不缓存） */
+/** 声明集现查（init/audit/查询同一声明源——每次现算不缓存） */
 export function declaredDeclarationsOf(
   deps: ForgeDirsCommandDeps,
 ): readonly import('@dsh-forge/lib-path').ForgeDirDeclaration[] {
   return mergeDeclarations(
-    collectDeclaredDirKeys(deps.reflectOf?.(), deps.onDiag),
+    deps.declarations !== undefined
+      ? deps.declarations()
+      : collectDeclaredDirKeys(deps.reflectOf?.(), deps.onDiag),
   )
 }
 

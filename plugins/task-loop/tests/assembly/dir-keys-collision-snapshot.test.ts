@@ -8,7 +8,25 @@ import { mkdirSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import type { ForgeDirDeclaration } from '@dsh-forge/lib-path'
 import { createDefaultResolveWorkerContext } from '../../host/assembly/default-assembly.js'
+import { createDirKeysTable } from '../../host/assembly/dir-keys-table.js'
+
+/** 合格条目样本（形状校验通过，无打点——声明表单测用） */
+function plainEntry(label: string): {
+  description: string
+  deps: string[]
+  resolve: (
+    deps: Record<string, string>,
+    params: Record<string, string>,
+  ) => string
+} {
+  return {
+    description: `${label} 条目`,
+    deps: ['workspaceRoot'],
+    resolve: (deps) => join(deps.workspaceRoot ?? '', label),
+  }
+}
 
 type AssemblyDiag = { line: string; level?: string }
 
@@ -41,7 +59,7 @@ function trackedEntry(
     deps: ['workspaceRoot'],
     resolve: (deps) => {
       calls.push(label)
-      return join(deps.workspaceRoot, label)
+      return join(deps.workspaceRoot ?? '', label)
     },
   }
 }
@@ -131,5 +149,42 @@ describe('task-loop dirKeys 撞名行为快照（改前对照物——M2 批 0�
     // spec.dir 只由 alpha 声明——消费 alpha 的条目对象；beta 条目对象未被牵连消费
     expect(text).toContain(join(ws, 'alpha'))
     expect(calls).toEqual(['alpha'])
+  })
+})
+
+describe('task-loop dirKeys 声明表（M2 §5.1——键 = 声明方名，事件接线归任务 13）', () => {
+  it('事件接管前快照 = 注入的默认声明源（本任务默认接现有枚举结果——行为保持）', () => {
+    const rows: readonly ForgeDirDeclaration[] = [
+      {
+        source: 'dirKeys.spec',
+        entries: {
+          'spec.dir': plainEntry('spec'),
+        } as unknown as ForgeDirDeclaration['entries'],
+      },
+    ]
+    const table = createDirKeysTable({ declarations: () => rows })
+    expect(table.snapshot()).toEqual(rows)
+    expect(createDirKeysTable().snapshot()).toEqual([])
+  })
+
+  it('同方重复声明覆盖旧行（幂等）；撤回删行；快照按声明序逐行原样收集', () => {
+    const table = createDirKeysTable()
+    table.declare('dirKeys.alpha', { 'alpha.dir': plainEntry('v1') })
+    table.declare('dirKeys.beta', { 'beta.dir': plainEntry('beta') })
+    // 同方重声明 = 覆盖（不追加第二行）
+    table.declare('dirKeys.alpha', { 'alpha.dir': plainEntry('v2') })
+    const rows = table.snapshot()
+    expect(rows.map((d) => d.source)).toEqual(['dirKeys.alpha', 'dirKeys.beta'])
+    expect(
+      (
+        (rows[0]!.entries as Record<string, unknown>)['alpha.dir'] as {
+          description: string
+        }
+      ).description,
+    ).toContain('v2')
+    // 撤回删行；无此行 = 幂等 no-op
+    table.withdraw('dirKeys.alpha')
+    table.withdraw('dirKeys.gamma')
+    expect(table.snapshot().map((d) => d.source)).toEqual(['dirKeys.beta'])
   })
 })
