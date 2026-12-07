@@ -14,7 +14,6 @@ import {
   createForgeSpecsService,
   type ForgeSpecsService,
 } from '../host/domain/specs/service.js'
-import { SPEC_DIR_KEYS_SERVICE_NAME } from '../host/forge-dir-entries.js'
 
 const CWD = 'Z:\\project\\demo'
 
@@ -194,10 +193,14 @@ describe('装配面 expert-squad 缺席（experts 服务缺席 = 单装常态）
             (l) => l.level === 'info' && l.line.includes('声明广播完成'),
           ),
         ).toBe(true)
-        // 域服务 forgeSpecs provide 已退役（M2 任务 8）——目录键声明仍在
-        expect(provided.map((p) => p.name)).toEqual([
-          SPEC_DIR_KEYS_SERVICE_NAME,
-        ])
+        // 域服务 forgeSpecs provide 已退役（M2 任务 8）；目录键声明改广播制（M2 任务 13）
+        // ——零 provide，声明经 emit 广播 + 请求监听补发
+        expect(provided).toEqual([])
+        expect(
+          lines.some(
+            (l) => l.level === 'info' && l.line.includes('目录键声明广播完成'),
+          ),
+        ).toBe(true)
         expect(registered.length).toBeGreaterThan(0)
       } finally {
         dispose()

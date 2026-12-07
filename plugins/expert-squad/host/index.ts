@@ -82,10 +82,11 @@ import {
 export const EXPERT_SQUAD_PACKAGE_NAME = '@dsh-forge/expert-squad' as const
 
 // ---------------------------------------------------------------------------
-// 目录键声明合并登记（forge-dirs-unification 3.4）：根 scope
-// `reflect.provide('dirKeys.expert_squad', entries)`（plugin-forge 消费点枚举 dirKeys.*
-// 现取——查询时现拉不缓存）；条目形状受 satisfies Partial<ForgeDirs> 编译期受检，
-// 成员键与 host/forge-dirs.d.ts 声明合并逐一相同。声明失败零生效零抛 + warn 留痕。
+// 目录键声明登记（forge-dirs-unification 3.4 / M2 dirKeys 握手事件）：启动时经
+// forge/dir-keys-declared 广播声明（declarer = 本包包名），挂 forge/dir-keys-request
+// 补发监听，卸载函数真实执行时广播 forge/dir-keys-withdrawn（消费方 project/task-loop
+// 在声明表内维护）。条目形状受 satisfies Partial<ForgeDirs> 编译期受检，成员键与
+// host/forge-dirs.d.ts 声明合并逐一相同。声明失败零生效零抛 + warn 留痕。
 // ---------------------------------------------------------------------------
 
 /** expert_squad.experts 条目：用户层专家目录（{forge.home}/experts）。 */
@@ -99,8 +100,8 @@ export const EXPERT_SQUAD_DIR_ENTRIES = {
   },
 } as const satisfies Partial<ForgeDirs>
 
-/** dirKeys.expert_squad 约定服务名（dirKeys.* 反向拉取缝声明方前缀同款）。 */
-export const DIR_KEYS_SERVICE_NAME = 'dirKeys.expert_squad' as const
+/** 目录键声明方标识（dir-keys-declared 载荷 declarer 实参——本包包名）。 */
+export const DIR_KEYS_DECLARER = EXPERT_SQUAD_PACKAGE_NAME
 
 // ---------------------------------------------------------------------------
 // cordis Config 二字段（proposal expert-squad-default-routing 承载裁决）：
@@ -142,8 +143,11 @@ const expertSquadConfig: Schemastery<any, any, any> = Schema.object({
 import { assertInstallMutex } from '@dsh-forge/lib-util/install-mutex'
 import {
   answerForgePluginPresenceQueries,
+  emitForgeDirKeysDeclared,
+  emitForgeDirKeysWithdrawn,
   emitForgeExpertRootsRequest,
   forgePresenceProbeOf,
+  onForgeDirKeysRequest,
   onForgeExpertListQuery,
   onForgeExpertProfileQuery,
   onForgeExpertRootDeclared,
@@ -357,41 +361,71 @@ async function expertSquadPlugin(
     }
   }
 
-  // 目录键声明登记（forge-dirs-unification 3.4——根 scope dirKeys.expert_squad 约定名；
-  // 消费侧枚举 dirKeys.* 现拉合并；bug 83729990：`() => disposeDirKeys()` 惯用法把注销器
-  // 在 apply 当场执行——provide 后立即注销，props 名表残留而 store 已删，真机消费缝
-  // strict reflect.get 恒 undefined 命中「取值非对象」降级零贡献。修复 = 登记迁入 apply
-  // 同步前缀（knowledge 同缝同步登记先例同款 provide.call 绑定形态）+ 注销器经
-  // ctx.effect 并入插件生命周期（execute 返回注销器函数本体）。provide 缺席或抛 =
-  // 声明零生效零抛 + warn 留痕，不阻载本插件。
+  // 目录键声明广播（forge-dirs-unification 3.4 / M2 dirKeys 握手事件——声明段同步：
+  // 广播与请求补发监听都在守卫放行后的同步段，先于首个 await；两装载序均收敛）。
+  // bug 83729990 教训承继：撤回广播只在插件卸载函数真实执行时发出（ctx.effect 收口），
+  // 绝不在 apply 当场调用。emit/on 面缺席或广播抛错 = 零生效零抛 + warn 留痕，不阻载。
   {
-    const declareReflect = (
-      ctx as { reflect?: { provide?(name: string, value: unknown): unknown } }
-    ).reflect
-    const declareProvide = declareReflect?.provide
-    if (typeof declareProvide !== 'function') {
-      diag(
-        'warn',
-        'expert-squad-dirkeys-declare-absent',
-        'ctx.reflect/provide absent——dirKeys.expert_squad 声明未提供（forge_dirs 目录键零贡献，fail-soft 不阻载）',
-      )
-    } else {
-      try {
-        const disposeDirKeys = declareProvide.call(
-          declareReflect,
-          DIR_KEYS_SERVICE_NAME,
-          EXPERT_SQUAD_DIR_ENTRIES,
+    const dirKeysEmit = (ctx as { emit?: unknown }).emit as
+      | ((event: string, payload: unknown) => unknown)
+      | undefined
+    const dirKeysOn = (ctx as { on?: unknown }).on as
+      | ((event: string, listener: (payload: unknown) => unknown) => unknown)
+      | undefined
+    const declareDirKeys = (phase: string): void => {
+      if (typeof dirKeysEmit !== 'function') {
+        diag(
+          'warn',
+          'expert-squad-dirkeys-declare-absent',
+          'ctx.emit absent——expert_squad.experts 声明广播未发出（forge_dirs 目录键零贡献，fail-soft 不阻载）',
         )
-        if (typeof disposeDirKeys === 'function')
-          ctx.effect(() => () => void disposeDirKeys())
+        return
+      }
+      try {
+        emitForgeDirKeysDeclared(dirKeysEmit.bind(ctx), {
+          declarer: DIR_KEYS_DECLARER,
+          // 线形态宽化（条目 resolve 泛型档 → DirKeysEntryWire 松散档——线上只承载结构）
+          entries: EXPERT_SQUAD_DIR_ENTRIES as unknown as Record<
+            string,
+            import('@dsh-forge/lib-api/plugin-events').DirKeysEntryWire
+          >,
+        })
+        diag(
+          'info',
+          'expert-squad-dirkeys-declare',
+          `目录键声明广播完成（${phase}）：expert_squad.experts（登记归消费方声明表）`,
+        )
       } catch (cause) {
         diag(
           'warn',
           'expert-squad-dirkeys-declare-fail',
-          `dirKeys.expert_squad 提供失败（声明零生效零抛，不阻载）：${String(cause)}`,
+          `目录键声明广播失败（声明零生效零抛，不阻载）：${String(cause)}`,
         )
       }
     }
+    declareDirKeys('启动')
+    if (typeof dirKeysOn === 'function') {
+      onForgeDirKeysRequest(
+        dirKeysOn.bind(ctx) as unknown as PluginEventOn,
+        () => declareDirKeys('request 补发'),
+      )
+    } else {
+      diag(
+        'warn',
+        'expert-squad-dirkeys-request-listener-absent',
+        'ctx.on absent——dir-keys-request 补发监听未挂接（消费方后装场景零收敛）',
+      )
+    }
+    ctx.effect(() => () => {
+      if (typeof dirKeysEmit !== 'function') return
+      try {
+        emitForgeDirKeysWithdrawn(dirKeysEmit.bind(ctx), {
+          declarer: DIR_KEYS_DECLARER,
+        })
+      } catch {
+        // 撤回广播抛错隔离——卸载收口不外抛（消费方表内残留由重载收敛）
+      }
+    })
   }
 
   // ── 专家档案声明事件面（M2 experts 事件化——监听注册在本同步段，先于首个 await）──

@@ -21,7 +21,6 @@ import {
   SPEC_TIERS_QUERY_EVENT,
   type SpecTransitionedPayload,
 } from '@dsh-forge/lib-api/plugin-events'
-import { SPEC_DIR_KEYS_SERVICE_NAME } from '../../host/forge-dir-entries.js'
 
 /** cordis ctx 桩（provide/register 记录面 + reflect.get 防御读取面 + on/emit/serial 事件面——
  *  serial 语义：逐监听方取首个非 undefined 应答；M1 事件化后 AC 投影替身 = 事件监听替身，
@@ -106,10 +105,9 @@ describe('default plugin（cordis 装配入口——三态可观测）', () => {
       const t = ctxStub()
       const c = config(tempRoot)
       const dispose = specPlugin(t.ctx, c)
-      // 目录键声明（dirKeys.spec）——域服务 forgeSpecs provide 已退役（M2 任务 8）
-      expect(t.provided.map((p) => p.name)).toEqual([
-        SPEC_DIR_KEYS_SERVICE_NAME,
-      ])
+      // 目录键声明改广播制（M2 任务 13——emit declared + request 补发监听）：
+      // 域服务 forgeSpecs provide 已退役（M2 任务 8），零 provide
+      expect(t.provided).toEqual([])
       // 协作状态两工具常驻注册（spec-review-and-design 6.2——不按协作状态动态放行）
       expect(t.registered).toEqual([
         ...FORGE_SPEC_TOOL_NAMES,

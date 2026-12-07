@@ -261,6 +261,8 @@ export function installProjectPromptSections(
   ctx: unknown,
   diag?: PromptDiag,
   portsOf?: PortsOf,
+  /** dirKeys 声明表快照闭包（M2 数据源注入——注入即取代 ctx.reflect 枚举缺省源） */
+  declarationsOf?: () => readonly ForgeDirDeclaration[],
 ): () => void {
   // waterfall 快照（text 回调同步读——绝对路径渲染由 waterfall 改写承担；快照只为
   // 后续装配的初始值收敛，检测永不缓存：每次装配现查改写，AGENTS 1.6）
@@ -344,6 +346,7 @@ export function installProjectPromptSections(
               portsOf,
               sessionCwdOf(context),
               diag,
+              declarationsOf,
             )
             if (facts === undefined) return settled
             snapshot.isGit = facts.isGit

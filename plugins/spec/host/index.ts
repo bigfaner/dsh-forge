@@ -35,6 +35,9 @@ import {
   emitForgeSpecTransitioned,
   forgePresenceProbeOf,
   emitForgeExpertRootDeclared,
+  emitForgeDirKeysDeclared,
+  emitForgeDirKeysWithdrawn,
+  onForgeDirKeysRequest,
   onForgeExpertRootsRequest,
   onForgeLoopStarted,
   onForgeSpecAnchorQuery,
@@ -42,6 +45,7 @@ import {
   onForgeTaskSettled,
   onSpecTiersQuery,
   type LoopStartedPayload,
+  type DirKeysEntryWire,
   type PluginEventEmit,
   type PluginEventOn,
   type TaskSettledPayload,
@@ -56,10 +60,7 @@ import {
   type GoalVerbDeps,
 } from './domain/specs/goal-advance.js'
 import type { TransitionActor } from './db/row-types.js'
-import {
-  SPEC_DIR_ENTRIES,
-  SPEC_DIR_KEYS_SERVICE_NAME,
-} from './forge-dir-entries.js'
+import { SPEC_DIR_ENTRIES } from './forge-dir-entries.js'
 import { createForgeToolServices } from './domain/specs/tool-service.js'
 import type { SpecAssembleContext, SpecContextFace } from './faces.js'
 import {
@@ -246,36 +247,76 @@ function specStageLookup(services: SpecAssembly | undefined): SpecStageLookup {
   }
 }
 
-/** spec 目录键声明登记（根 scope `reflect.provide('dirKeys.spec', entries)`——project 汇总
- * 工具 forge_dirs / forge_resolve_path 查询时枚举 dirKeys.* 现取；plugins/knowledge 同款）。
- * reflect/provide 缺席或抛 = 声明零生效零抛（fail-soft，不阻载本插件）。
- * @returns 注销器（未登记时 no-op）——并入插件 disposer。
+/**
+ * spec 目录键声明广播（M2 dirKeys 握手事件——取代 reflect.provide('dirKeys.spec')）：
+ * 启动时 emitForgeDirKeysDeclared 广播声明（declarer = 本包包名），挂
+ * onForgeDirKeysRequest 监听——消费方（project/task-loop）后装时启动广播请求，本面
+ * 幂等补发一次（双向握手事件正门承担一切装载序漂移）。广播与监听同在守卫放行后的
+ * 同步段（声明段不跨 await——两序收敛的机械保证）。全程 fail-soft：emit/on 面缺席或
+ * 广播抛错 = warn 留痕零声明，不阻载本插件；请求监听随本插件 fiber 卸载级联摘除。
+ * @returns 撤回发射器（并入插件 disposer——卸载函数真实执行时才广播 withdrawn，声明
+ * 方卸载后消费方目录事实不再含本件条目）。
  */
 function declareSpecDirKeys(
   ctx: unknown,
   diag: (line: string, level?: DiagLevel) => void,
 ): () => void {
-  const reflect = (ctx as SpecPluginCtx).reflect
-  if (typeof reflect?.provide !== 'function') {
-    diag(
-      '[spec] ctx.reflect.provide 缺席——目录键 spec.dir / spec.dossier_dir 未登记（forge_dirs 两键缺席，降级不阻载）',
-      'warn',
-    )
-    return () => {}
+  const declarer = SPEC_PACKAGE_NAME
+  const entries = SPEC_DIR_ENTRIES
+  const busEmit = (ctx as { emit?: unknown }).emit
+  const declare = (phase: string): void => {
+    if (typeof busEmit !== 'function') {
+      diag(
+        '[spec] ctx.emit 缺席——目录键声明广播未发出（spec.dir / spec.dossier_dir 零登记，fail-soft 不阻载）',
+        'warn',
+      )
+      return
+    }
+    try {
+      emitForgeDirKeysDeclared(
+        (busEmit as (event: string, payload: unknown) => unknown).bind(ctx),
+        {
+          declarer,
+          // 线形态宽化（条目 resolve 泛型档 → DirKeysEntryWire 松散档——线上只承载结构）
+          entries: entries as unknown as Record<string, DirKeysEntryWire>,
+        },
+      )
+      diag(
+        `[spec] 目录键声明广播完成（${phase}）：spec.dir / spec.dossier_dir`,
+        'info',
+      )
+    } catch (cause) {
+      diag(
+        `[spec] 目录键声明广播失败（spec.dir / spec.dossier_dir 零生效零抛）：${cause instanceof Error ? cause.message : String(cause)}`,
+        'warn',
+      )
+    }
   }
-  try {
-    const dispose = reflect.provide(
-      SPEC_DIR_KEYS_SERVICE_NAME,
-      SPEC_DIR_ENTRIES,
-    )
-    return typeof dispose === 'function' ? () => void dispose() : () => {}
-  } catch (cause) {
-    const message = cause instanceof Error ? cause.message : String(cause)
+  declare('启动')
+  const on = (ctx as SpecPluginCtx).on
+  if (typeof on !== 'function') {
     diag(
-      `[spec] 目录键声明登记失败（spec.dir / spec.dossier_dir 零生效零抛）：${message}`,
+      '[spec] ctx.on 缺席——dir-keys-request 补发监听未挂接（消费方后装场景零收敛）',
       'warn',
     )
-    return () => {}
+  } else {
+    onForgeDirKeysRequest(on.bind(ctx) as unknown as PluginEventOn, () =>
+      declare('request 补发'),
+    )
+  }
+  return () => {
+    if (typeof busEmit !== 'function') return
+    try {
+      emitForgeDirKeysWithdrawn(
+        (busEmit as (event: string, payload: unknown) => unknown).bind(ctx),
+        { declarer },
+      )
+    } catch (cause) {
+      diag(
+        `[spec] 目录键撤回广播失败（消费方表内残留，重载收敛）：${cause instanceof Error ? cause.message : String(cause)}`,
+        'warn',
+      )
+    }
   }
 }
 

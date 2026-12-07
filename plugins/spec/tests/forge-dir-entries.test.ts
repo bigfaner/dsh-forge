@@ -35,7 +35,7 @@ describe('spec 目录键条目', () => {
     for (const key of SPEC_DIR_KEYS) {
       expect(dirKeyEntryShapeError(key, SPEC_DIR_ENTRIES[key])).toBeUndefined()
     }
-    expect(SPEC_DIRS_DECLARATION.source).toBe('dirKeys.spec')
+    expect(SPEC_DIRS_DECLARATION.source).toBe('@dsh-forge/spec')
   })
 
   it('带参解析：spec.dir = {ws}/.forge/specs/{slug}；spec.dossier_dir = 其下 issues/{localId}', () => {

@@ -1,7 +1,7 @@
-// forge-dirs-unification 3.4 —— knowledge 目录键声明合并单测：
-// knowledge 插件装配期经根 scope 约定服务名 dirKeys.knowledge provide 条目对象
-// （Record<目录键, ForgeDirEntry>——plugin-forge collectDeclaredDirKeys 消费面同构）；
-// 反射/提供缺席环境零生效零抛（AGENTS 1.6 在场性现查 fail-soft）；声明后经注册表
+// forge-dirs-unification 3.4 / M2 dirKeys 握手 —— knowledge 目录键声明单测：
+// knowledge 插件装配期经 forge/dir-keys-declared 广播声明条目对象
+// （Record<目录键, ForgeDirEntry>——消费方 project/task-loop 在声明表内维护）；
+// emit/on 面缺席环境零生效零抛（AGENTS 1.6 在场性现查 fail-soft）；声明后经注册表
 // 解析可查（resolveForgeDirs + 注入 ForgeDirSources 事实断言——forge-dirs 基座单源）。
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -40,43 +40,54 @@ function tempDbFile(): string {
   return join(dir, 'knowledge.db')
 }
 
-/** 假宿主 ctx 骨架（plugin.test.ts TempRuntime 同型——tool/段注册捕获） */
+/** 假宿主 ctx 骨架（plugin.test.ts TempRuntime 同型——tool/段注册捕获 + 事件记录面）：
+ * emit 记录广播事件；on 记录监听并暴露触发面（测试直接注入载荷断言监听体）。 */
 interface CtxOverrides {
-  readonly reflectProvide?: (name: string, service: unknown) => () => void
-  readonly reflectProvideThrows?: boolean
+  readonly emitAbsent?: boolean
+  readonly onAbsent?: boolean
 }
 
-function makeCtx(overrides: CtxOverrides = {}): Record<string, unknown> {
-  const reflect =
-    overrides.reflectProvideThrows === true
-      ? {
-          provide: () => {
-            throw new Error('already registered')
-          },
-        }
-      : overrides.reflectProvide !== undefined
-        ? { provide: overrides.reflectProvide }
-        : undefined
-  return {
+interface RecordedEvent {
+  readonly event: string
+  readonly payload: unknown
+}
+
+function makeCtx(overrides: CtxOverrides = {}): {
+  ctx: Record<string, unknown>
+  events: RecordedEvent[]
+  handlers: Map<string, ((payload: unknown) => unknown)[]>
+  emitRequest(): void
+} {
+  const events: RecordedEvent[] = []
+  const handlers = new Map<string, ((payload: unknown) => unknown)[]>()
+  const ctx: Record<string, unknown> = {
     tools: { register: (_d: ToolDefinition) => () => {} },
     systemPrompt: { section: (_s: KnowledgePromptSection) => () => {} },
-    ...(reflect !== undefined ? { reflect } : {}),
   }
-}
-
-/** reflect 桩：props/get 同构（plugin-forge collectDeclaredDirKeys 消费面镜像） */
-function makeFakeReflect() {
-  const services = new Map<string, unknown>()
+  if (overrides.emitAbsent !== true) {
+    ctx.emit = (event: string, payload: unknown): unknown => {
+      events.push({ event, payload })
+      return undefined
+    }
+  }
+  if (overrides.onAbsent !== true) {
+    ctx.on = (
+      event: string,
+      handler: (payload: unknown) => unknown,
+    ): unknown => {
+      const list = handlers.get(event) ?? []
+      list.push(handler)
+      handlers.set(event, list)
+      return () => {}
+    }
+  }
   return {
-    provide: (name: string, service: unknown) => {
-      services.set(name, service)
-      return () => services.delete(name)
+    ctx,
+    events,
+    handlers,
+    emitRequest: (): void => {
+      for (const h of handlers.get('forge/dir-keys-request') ?? []) h({})
     },
-    get props(): Record<string, unknown> {
-      return Object.fromEntries([...services.keys()].map((k) => [k, {}]))
-    },
-    get: (name: string) => services.get(name),
-    size: () => services.size,
   }
 }
 
@@ -86,7 +97,7 @@ const SOURCES: ForgeDirSources = {
   workspaceRoot: 'Z:\\ws\\proj',
 }
 
-/** 注册表解析（lib/path resolveForgeDirs 单源——本体基座声明 + dirKeys.knowledge 声明合并） */
+/** 注册表解析（lib/path resolveForgeDirs 单源——本体基座声明 + knowledge 声明合并） */
 function resolveDeclaredEntries(
   sources: ForgeDirSources = SOURCES,
 ): Record<string, string> {
@@ -96,13 +107,22 @@ function resolveDeclaredEntries(
         source: 'forge 本体（@dsh-forge/lib-path）',
         entries: FORGE_BASE_DIR_ENTRIES,
       },
-      { source: 'dirKeys.knowledge', entries: KNOWLEDGE_DIR_ENTRIES },
+      { source: '@dsh-forge/knowledge', entries: KNOWLEDGE_DIR_ENTRIES },
     ],
     sources,
   )
 }
 
-/** 经插件装配现拉 pulled 声明（reflect.get 产物）注册表解析——装配声明对象为唯一被测输入 */
+/** 装配广播的声明载荷（declared 事件捕获——装配声明对象为唯一被测输入） */
+function declaredEntriesOf(
+  events: readonly RecordedEvent[],
+): Record<string, unknown> {
+  const declared = events.find((e) => e.event === 'forge/dir-keys-declared')
+  expect(declared, '装配完成后声明广播应已发出').toBeDefined()
+  return (declared!.payload as { entries: Record<string, unknown> }).entries
+}
+
+/** 经装配广播的声明载荷注册表解析——装配声明对象为唯一被测输入 */
 function resolvePulledEntries(
   pulled: unknown,
   sources: ForgeDirSources = SOURCES,
@@ -113,7 +133,7 @@ function resolvePulledEntries(
         source: 'forge 本体（@dsh-forge/lib-path）',
         entries: FORGE_BASE_DIR_ENTRIES,
       },
-      { source: 'dirKeys.knowledge', entries: pulled as Partial<ForgeDirs> },
+      { source: '@dsh-forge/knowledge', entries: pulled as Partial<ForgeDirs> },
     ],
     sources,
   )
@@ -148,19 +168,17 @@ describe('knowledge 目录键声明形状（satisfies Partial<ForgeDirs> 编译�
     )
   })
 
-  it('全局目录只随 forge 根，不随库文件路径（换 dbFile 装配两实例，pulled 声明解析的 global 不变）', () => {
+  it('全局目录只随 forge 根，不随库文件路径（换 dbFile 装配两实例，声明解析的 global 不变）', () => {
     const globalOf = (dbFile: string): Record<string, string> => {
-      const reflect = makeFakeReflect()
-      const dispose = knowledgePlugin(
-        makeCtx({ reflectProvide: reflect.provide }) as never,
-        { dbFile },
-      )
-      const pulled = reflect.get('dirKeys.knowledge')
+      const { ctx, events, handlers } = makeCtx()
+      const dispose = knowledgePlugin(ctx as never, { dbFile })
+      const pulled = declaredEntriesOf(events)
       // global 的依赖面 pin：只依赖 forge.home——改回从库文件路径上推（deps 变化）即红
       expect((pulled as Partial<ForgeDirs>)['knowledge.global']?.deps).toEqual([
         'forge.home',
       ])
       const resolved = resolvePulledEntries(pulled)
+      handlers.clear()
       dispose()
       return resolved
     }
@@ -178,25 +196,52 @@ describe('knowledge 目录键声明形状（satisfies Partial<ForgeDirs> 编译�
   })
 })
 
-describe('装配期声明（根 scope provide——bug 04d445f4 反向拉取缝）', () => {
-  it('reflect.provide 在场：dirKeys.knowledge 收到条目对象 KNOWLEDGE_DIR_ENTRIES', () => {
-    const reflect = makeFakeReflect()
-    const dispose = knowledgePlugin(
-      makeCtx({ reflectProvide: reflect.provide }) as never,
-      { dbFile: tempDbFile() },
+describe('装配期声明广播（M2 dirKeys 握手事件）', () => {
+  it('启动广播 declared：declarer = @dsh-forge/knowledge，条目对象 = KNOWLEDGE_DIR_ENTRIES', () => {
+    const { ctx, events, handlers } = makeCtx()
+    const dispose = knowledgePlugin(ctx as never, { dbFile: tempDbFile() })
+    const declared = events.filter((e) => e.event === 'forge/dir-keys-declared')
+    expect(declared.length).toBe(1)
+    const payload = declared[0]!.payload as {
+      declarer: string
+      entries: Record<string, unknown>
+    }
+    expect(payload.declarer).toBe('@dsh-forge/knowledge')
+    expect(payload.entries).toEqual(KNOWLEDGE_DIR_ENTRIES)
+    // 撤回在卸载函数真实执行时广播（bug 83729990 教训承继——不在 apply 当场发出）
+    expect(events.some((e) => e.event === 'forge/dir-keys-withdrawn')).toBe(
+      false,
     )
-    expect(reflect.get('dirKeys.knowledge')).toEqual(KNOWLEDGE_DIR_ENTRIES)
     dispose()
-    expect(reflect.size()).toBe(0) // provide 注销随插件 dispose
+    const withdrawn = events.filter(
+      (e) => e.event === 'forge/dir-keys-withdrawn',
+    )
+    expect(withdrawn.length).toBe(1)
+    expect((withdrawn[0]!.payload as { declarer: string }).declarer).toBe(
+      '@dsh-forge/knowledge',
+    )
+    handlers.clear()
   })
 
-  it('集成断言：装配现拉的声明对象（pulled）经注册表解析后三键全可见（resolved 消费 pulled——非静态常量）', () => {
-    const reflect = makeFakeReflect()
-    const dispose = knowledgePlugin(
-      makeCtx({ reflectProvide: reflect.provide }) as never,
-      { dbFile: tempDbFile() },
+  it('请求 → 补发：dir-keys-request 监听幂等重发声明（消费方后装顺序收敛径）', () => {
+    const { ctx, events, emitRequest } = makeCtx()
+    const dispose = knowledgePlugin(ctx as never, { dbFile: tempDbFile() })
+    events.length = 0
+    emitRequest()
+    const redelivered = events.filter(
+      (e) => e.event === 'forge/dir-keys-declared',
     )
-    const pulled = reflect.get('dirKeys.knowledge') as Record<
+    expect(redelivered.length).toBe(1)
+    expect((redelivered[0]!.payload as { declarer: string }).declarer).toBe(
+      '@dsh-forge/knowledge',
+    )
+    dispose()
+  })
+
+  it('集成断言：装配广播的声明对象（pulled）经注册表解析后三键全可见（resolved 消费 pulled——非静态常量）', () => {
+    const { ctx, events, handlers } = makeCtx()
+    const dispose = knowledgePlugin(ctx as never, { dbFile: tempDbFile() })
+    const pulled = declaredEntriesOf(events) as Record<
       string,
       { description: string }
     >
@@ -211,13 +256,14 @@ describe('装配期声明（根 scope provide——bug 04d445f4 反向拉取缝�
       expect(pulled[key]!.description.trim()).not.toBe('')
       expect(resolved[key]).not.toBe('')
     }
+    handlers.clear()
     dispose()
   })
 
-  it('fail-soft：reflect 缺席 / provide 抛 零生效零抛，双 tool 照常注册', () => {
-    const cases: CtxOverrides[] = [{}, { reflectProvideThrows: true }]
+  it('fail-soft：emit 缺席 / on 缺席 零生效零抛，双 tool 照常注册', () => {
+    const cases: CtxOverrides[] = [{ emitAbsent: true }, { onAbsent: true }]
     for (const overrides of cases) {
-      const ctx = makeCtx(overrides)
+      const { ctx } = makeCtx(overrides)
       const registered: string[] = []
       ctx.tools = {
         register: (d: ToolDefinition) => {

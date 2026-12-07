@@ -31,7 +31,6 @@ import {
   createForgePathsToolFace,
   createForgeResolvePathTool,
   registerForgePathsTools,
-  watchDirKeysDeclarations,
   type ForgePathsToolFace,
 } from './forge-paths.js'
 
@@ -697,51 +696,8 @@ describe('目录键声明变化跟随（refresh——dest 枚举按当次声明�
   })
 })
 
-describe('watchDirKeysDeclarations（官方 internal/service 事件——dirKeys.* 变化回调）', () => {
-  it('只对 dirKeys.* 约定名触发；同轮多事件合并为一次回调；退订后不再触发', async () => {
-    let listener: ((name: unknown) => void) | undefined
-    let offs = 0
-    const ctx = {
-      on: (name: string, l: (n: unknown) => void) => {
-        expect(name).toBe('internal/service')
-        listener = l
-        return () => void (offs += 1)
-      },
-    }
-    const onChange = vi.fn()
-    const off = watchDirKeysDeclarations(ctx, onChange)
-    listener!('forgeTasks') // 非约定名
-    listener!('dirKeys.spec')
-    listener!('dirKeys.task_loop')
-    expect(onChange).not.toHaveBeenCalled() // 微任务合并前
-    await Promise.resolve()
-    expect(onChange).toHaveBeenCalledTimes(1)
-    off()
-    expect(offs).toBe(1)
-    listener!('dirKeys.spec')
-    await Promise.resolve()
-    expect(onChange).toHaveBeenCalledTimes(1)
-  })
-
-  it('事件面缺席 / 订阅抛 / 回调抛 = 不监听零抛或监听不失效', async () => {
-    expect(() => watchDirKeysDeclarations({}, () => {})()).not.toThrow()
-    const throwing = {
-      on: () => {
-        throw new Error('inject gate')
-      },
-    }
-    expect(() => watchDirKeysDeclarations(throwing, () => {})()).not.toThrow()
-    let listener: ((name: unknown) => void) | undefined
-    watchDirKeysDeclarations(
-      { on: (_n: string, l: (n: unknown) => void) => void (listener = l) },
-      () => {
-        throw new Error('boom')
-      },
-    )
-    expect(() => listener!('dirKeys.spec')).not.toThrow()
-    await Promise.resolve()
-  })
-})
+// watchDirKeysDeclarations（internal/service 事件跟随）已随 M2 dirKeys 握手事件退役——
+// 声明/撤回跟随由 project host 的 dirKeys 声明表监听 + refresh 承担（集成测试钉）。
 
 describe('createForgePathsToolFace（装配闭包）', () => {
   /** reflect 替身（props 名表 + get 现取——声明对象形态） */

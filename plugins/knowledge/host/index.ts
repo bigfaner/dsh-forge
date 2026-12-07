@@ -13,8 +13,8 @@
 // plugin load 时点先于一切会话装配，首轮请求即在场；bug be4bac44 判例）+ 动态段
 // forge:knowledge-domains(911)（text(context) 每步按 context.agent 现取会话 cwd 求值——
 // service/session-prompt.ts）+
-// knowledge 目录键声明（root/global 两键——根 scope provide('dirKeys.knowledge', entries)
-// 约定名——跨 scope 反向拉取终态缝，bug 04d445f4）；交出合并 disposer。
+// knowledge 目录键声明（root/global 两键——forge/dir-keys-declared 广播登记，M2 dirKeys
+// 握手事件，卸载广播 withdrawn）；交出合并 disposer。
 // projectId 解析缝（用户裁决 Q19）：纯 config 静态注入——config.projects 绑定表为唯一
 // 数据源；服务面两级解析 projectId→wsPath→注册行。
 import {
@@ -75,7 +75,10 @@ import { assertInstallMutex } from '@dsh-forge/lib-util/install-mutex'
 import {
   answerForgePluginPresenceQueries,
   emitForgeExpertRootDeclared,
+  emitForgeDirKeysDeclared,
+  emitForgeDirKeysWithdrawn,
   forgePresenceProbeOf,
+  onForgeDirKeysRequest,
   onForgeExpertRootsRequest,
   type PluginEventOn,
 } from '@dsh-forge/lib-api/plugin-events'
@@ -149,33 +152,86 @@ export const KNOWLEDGE_DIR_ENTRIES = {
 } as const satisfies Partial<ForgeDirs>
 
 /**
- * 装配期声明（bug 04d445f4 裁定：反向拉取缝——跨 scope 装配形态下推式注册不可达）：
- * knowledge 为全局 overlay 行（根 scope），plugin-forge 按会话隔离实例化——跨 scope 的
- * reflect.get / internal/service 事件均被隔离过滤。改为 knowledge 在根 scope
- * `reflect.provide('dirKeys.knowledge', entries)` 提供声明数组，plugin-forge 每次
- * forgeDirs/forgeResolvePath 查询时枚举 `dirKeys.*` 约定名现取（消费点现查，AGENTS 1.6）。
- * reflect/provide 缺席或抛 = 声明零生效零抛（fail-soft，不阻载本插件）。
+ * 装配期声明（M2 dirKeys 握手事件——取代 reflect.provide('dirKeys.knowledge')）：
+ * 启动时 emitForgeDirKeysDeclared 广播声明（declarer = 本包包名），挂
+ * onForgeDirKeysRequest 监听——消费方（project/task-loop）后装时启动广播请求，本面
+ * 幂等补发一次。广播与监听同在守卫放行后的同步段（声明段不跨 await——两序收敛的
+ * 机械保证）。全程 fail-soft：emit/on 面缺席或广播抛错 = warn 留痕零声明，不阻载本插件；
+ * 请求监听随本插件 fiber 卸载级联摘除。
  *
- * @returns provide 注销器（已当场 provide 时返回其注销器；缺席环境 no-op）——并入插件 disposers。
+ * @returns 撤回发射器（并入插件 unmount 收口——卸载函数真实执行时才广播 withdrawn，
+ * 消费方目录事实不再含本件条目；缺席环境 no-op）。
  */
-const DIR_KEYS_SERVICE_NAME = 'dirKeys.knowledge'
+const KNOWLEDGE_DIR_DECLARER = '@dsh-forge/knowledge'
 
 /** knowledge 服务 provide 名（A2 服务切换：去 forge 前缀——host 在场判定/通道句柄同键） */
 export const KNOWLEDGE_SERVICE_NAME = 'knowledge'
 
-function declareKnowledgeRootDirKey(ctx: KnowledgeContextFace): () => void {
-  const reflect = ctx.reflect
-  const provide = reflect?.provide
-  if (typeof provide !== 'function') return () => {}
-  try {
-    const dispose = provide.call(
-      reflect,
-      DIR_KEYS_SERVICE_NAME,
-      KNOWLEDGE_DIR_ENTRIES,
+function declareKnowledgeRootDirKey(
+  ctx: KnowledgeContextFace,
+  emit?: (payload: DiagEventPayload) => void,
+): () => void {
+  const warn = (message: string): void => {
+    emit?.({
+      event: 'forge-dirs-declare',
+      level: 'warn',
+      message,
+      process: 'main',
+    })
+  }
+  const busEmit = (ctx as { emit?: unknown }).emit
+  const emitOf =
+    typeof busEmit === 'function'
+      ? (busEmit as (event: string, payload: unknown) => unknown).bind(ctx)
+      : undefined
+  const declare = (phase: string): void => {
+    if (emitOf === undefined) {
+      warn(
+        'ctx.emit 缺席——目录键声明广播未发出（knowledge.* 零登记，fail-soft 不阻载）',
+      )
+      return
+    }
+    try {
+      emitForgeDirKeysDeclared(emitOf, {
+        declarer: KNOWLEDGE_DIR_DECLARER,
+        // 线形态宽化（条目 resolve 泛型档 → DirKeysEntryWire 松散档——线上只承载结构）
+        entries: KNOWLEDGE_DIR_ENTRIES as unknown as Record<
+          string,
+          import('@dsh-forge/lib-api/plugin-events').DirKeysEntryWire
+        >,
+      })
+      emit?.({
+        event: 'forge-dirs-declare',
+        level: 'info',
+        message: `目录键声明广播完成（${phase}）：knowledge.root / knowledge.global`,
+        process: 'main',
+      })
+    } catch (cause) {
+      warn(`目录键声明广播失败（knowledge.* 零生效零抛）：${String(cause)}`)
+    }
+  }
+  declare('启动')
+  const busOn = (ctx as { on?: unknown }).on
+  if (typeof busOn !== 'function') {
+    warn('ctx.on 缺席——dir-keys-request 补发监听未挂接（消费方后装场景零收敛）')
+  } else {
+    onForgeDirKeysRequest(
+      (
+        busOn as (
+          event: string,
+          listener: (payload: unknown) => unknown,
+        ) => unknown
+      ).bind(ctx) as unknown as PluginEventOn,
+      () => declare('request 补发'),
     )
-    return typeof dispose === 'function' ? () => dispose() : () => {}
-  } catch {
-    return () => {} // provide 抛（同名已注册等）= 零生效零抛
+  }
+  return () => {
+    if (emitOf === undefined) return
+    try {
+      emitForgeDirKeysWithdrawn(emitOf, { declarer: KNOWLEDGE_DIR_DECLARER })
+    } catch (cause) {
+      warn(`目录键撤回广播失败（消费方表内残留，重载收敛）：${String(cause)}`)
+    }
   }
 }
 
@@ -293,6 +349,9 @@ const knowledgePlugin: KnowledgePlugin = Object.assign(
     // 随包内置专家档案声明广播（M2 experts 事件化——fail-soft 不阻载；
     // 先于自持存储装配：存储降级早退不吞声明）
     declareBuiltinExpertsRoot(ctx, diagEmit)
+    // 目录键声明广播（M2 dirKeys 握手事件——纯声明不依赖存储；先于自持存储装配：
+    // 存储降级早退路径也必须在 unmount 撤回）
+    const disposeDirKeys = declareKnowledgeRootDirKey(ctx, diagEmit)
     // 自持存储自启 + 首启轻量种子迁移（开库失败 fail-soft 降级零注册——dbFile 显式与
     // dshHomePath 服务双缺（裸环境）不自启，不向 ~/.dsh 静默落盘）。forge 根消费点现查
     // （AGENTS 1.6）：dshHomePath('forge') 服务 > 降级 ~/.dsh/forge + warn（含「dshHomePath
@@ -322,7 +381,10 @@ const knowledgePlugin: KnowledgePlugin = Object.assign(
       emit: diagEmit,
       dshHomePathOf,
     })
-    if (storage === undefined) return () => {}
+    if (storage === undefined)
+      return () => {
+        disposeDirKeys()
+      }
 
     // SC-1 全局库装配期自启注册（幂等——boot 时序先于服务消费：判例 5e5592dc）。全局目录
     // 只随 forge 根（{forgeRoot}/knowledge/global——不再从库文件路径上推，config.dbFile
@@ -606,7 +668,7 @@ const knowledgePlugin: KnowledgePlugin = Object.assign(
     const disposers = [
       () => storage.close(),
       provideKnowledgeService(),
-      declareKnowledgeRootDirKey(ctx),
+      disposeDirKeys,
       // 静态段全局注册（fix-11 裁决 B 侧 Interface 3——能力性指引固定文本零会话信息，
       // plugin load 时点注册先于一切会话装配，首轮请求即在场；bug be4bac44 判例）。
       ctx.systemPrompt.section({

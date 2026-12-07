@@ -109,10 +109,9 @@ export interface KnowledgeContextFace {
   /** dsh 官方系统提示词面 */
   systemPrompt: SystemPromptSectionFace
   /**
-   * Cordis 反射面（可选服务消费通道）：cordis 4.0.4 无可选 inject（inject 成员缺席即
-   * 阻载）。bug 04d445f4 裁定反向拉取缝：本插件在根 scope `provide('dirKeys.knowledge',
-   * entries)` 提供目录键声明（plugin-forge 消费点枚举 `dirKeys.*` 现取——跨 scope 装配
-   * 形态下唯一可达方向）；provide 缺席/抛 = 声明零生效零抛（fail-soft 不阻载）。
+   * Cordis 反射面（可选服务消费通道——官方 dshHomePath 服务防御读取）：cordis 4.0.4 无
+   * 可选 inject（inject 成员缺席即阻载）。目录键声明不再经 reflect provide——M2 起
+   * knowledge 经 forge/dir-keys-declared 广播登记（host/index.ts declareKnowledgeRootDirKey）。
    */
   readonly reflect?: {
     get(name: string): unknown

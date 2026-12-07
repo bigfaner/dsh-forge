@@ -1,10 +1,12 @@
-// 真 cordis 契约测试（knowledge 目录键声明——plugin 装载面守卫钉）：
+// 真 cordis 契约测试（knowledge 目录键声明——M2 dirKeys 握手事件装载面守卫钉）：
 // 用真实 @deepseek-ai/cordis 包经 ctx.plugin 装载真实 knowledgePlugin（inject 四服务
-// 桩 + 显式 dbFile hermetic），钉两条：
-//   a) 装载完成后 dirKeys.knowledge 经消费缝可取（根 scope provide 条目对象）；
-//   b) 键集 = knowledge.root / knowledge.global（删登记 = a 红；改错键集/形状 = b 红）。
-// 与 expert-squad tests/declare-dirs-cordis.test.ts 同款钉法（消费缝镜像同构
-// project/host/dirs/anchors.ts collectDeclaredDirKeys）。
+// 桩 + 显式 dbFile hermetic），钉三条：
+//   a) 装载完成后 forge/dir-keys-declared 广播到达（declarer = @dsh-forge/knowledge，
+//      entries = 登记对象本体；键集 = knowledge.root / knowledge.global——删广播 = 红，
+//      改错键集/形状 = 红）；
+//   b) forge/dir-keys-request 请求 → 补发监听幂等重发声明（消费方后装顺序收敛径）；
+//   c) fiber 卸载函数真实执行时广播 forge/dir-keys-withdrawn。
+// 与 expert-squad tests/declare-dirs-cordis.test.ts 同款钉法。
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -30,40 +32,22 @@ function tempDbFile(): string {
   return join(dir, 'knowledge.db')
 }
 
-/** 消费缝镜像（collectDeclaredDirKeys 同构） */
-function pullDirKeys(reflect: unknown): Record<string, unknown> {
-  const out: Record<string, unknown> = {}
-  const r = reflect as
-    | { props?: Record<string, unknown>; get?(name: string): unknown }
-    | undefined
-  const props = r?.props
-  if (props === undefined) return out
-  for (const name of Object.keys(props)) {
-    if (!name.startsWith('dirKeys.')) continue
-    let value: unknown
-    try {
-      value = r?.get?.(name)
-    } catch {
-      continue
-    }
-    if (value === null || typeof value !== 'object') continue
-    Object.assign(out, value as Record<string, unknown>)
-  }
-  return out
-}
-
 type KnPlugin = Plugin.Function<{ dbFile?: string }>
 const knPlugin = knowledgePlugin as unknown as KnPlugin
-const consumerPlugin = ((c2: CordisContext) => {
-  consumerReflect = c2.reflect
+
+/** 消费方替身插件（测试侧组合根——记录三类握手事件） */
+const events: { kind: string; payload?: unknown }[] = []
+const recorderPlugin = ((c2: CordisContext) => {
+  c2.on('forge/dir-keys-declared', (payload: unknown) => {
+    events.push({ kind: 'declared', payload })
+  })
+  c2.on('forge/dir-keys-withdrawn', (payload: unknown) => {
+    events.push({ kind: 'withdrawn', payload })
+  })
 }) as unknown as Plugin.Function
-const sessionPlugin = (async (c: CordisContext) => {
-  const scoped = c.isolate('forgeDirs')
-  await scoped.plugin(consumerPlugin)
-}) as unknown as KnPlugin
 
 let ctx: CordisContext
-let consumerReflect: unknown
+let fiber: unknown
 
 beforeAll(async () => {
   ctx = new Context()
@@ -72,11 +56,12 @@ beforeAll(async () => {
   ctx.provide('systemPrompt', { section: () => () => {} })
   ctx.provide('connection', { fetch: { register: () => {} } })
   ctx.provide('workspaceRegistry', {})
-  await ctx.plugin(sessionPlugin, { name: 'session-runtime' } as never)
-  await ctx.plugin(knPlugin, {
+  await ctx.plugin(recorderPlugin, { name: 'dir-keys-recorder' } as never)
+  fiber = ctx.plugin(knPlugin, {
     name: 'knowledge',
     dbFile: tempDbFile(),
   } as never)
+  await fiber
 })
 
 afterAll(async () => {
@@ -100,24 +85,39 @@ afterAll(async () => {
   }
 })
 
-describe('真装载 + 消费缝拉取（knowledge 登记把守）', () => {
-  it('装载完成后 dirKeys.knowledge 经消费缝可取（两键齐备）', () => {
-    const pulled = pullDirKeys(consumerReflect)
-    expect(Object.keys(pulled)).toEqual(
-      expect.arrayContaining(['knowledge.root', 'knowledge.global']),
-    )
-  })
-
-  it('约定名取值 = 登记对象本体，键集受检（删登记或改错键集/形状 = 红）', () => {
-    const reflect = consumerReflect as {
-      get(name: string): unknown
-      props: Record<string, unknown>
+describe('真装载 + dirKeys 握手事件（knowledge 登记把守）', () => {
+  it('装载广播 declared：declarer + 登记对象本体，键集受检（两键齐备）', () => {
+    const declared = events.filter((e) => e.kind === 'declared')
+    expect(declared.length).toBe(1)
+    const payload = declared[0]!.payload as {
+      declarer: string
+      entries: Record<string, unknown>
     }
-    expect(Object.keys(reflect.props)).toContain('dirKeys.knowledge')
-    expect(reflect.get('dirKeys.knowledge')).toBe(KNOWLEDGE_DIR_ENTRIES)
-    expect(Object.keys(KNOWLEDGE_DIR_ENTRIES).sort()).toEqual([
+    expect(payload.declarer).toBe('@dsh-forge/knowledge')
+    expect(payload.entries).toBe(KNOWLEDGE_DIR_ENTRIES) // 同一登记对象本体
+    expect(Object.keys(payload.entries).sort()).toEqual([
       'knowledge.global',
       'knowledge.root',
     ])
+  })
+
+  it('请求 → 补发（幂等重发声明）', () => {
+    events.length = 0
+    ctx.emit('forge/dir-keys-request', {})
+    const redelivered = events.filter((e) => e.kind === 'declared')
+    expect(redelivered.length).toBe(1)
+    expect((redelivered[0]!.payload as { declarer: string }).declarer).toBe(
+      '@dsh-forge/knowledge',
+    )
+  })
+
+  it('fiber 卸载函数真实执行时广播 withdrawn', async () => {
+    events.length = 0
+    await (fiber as { dispose(): unknown }).dispose()
+    const withdrawn = events.filter((e) => e.kind === 'withdrawn')
+    expect(withdrawn.length).toBe(1)
+    expect((withdrawn[0]!.payload as { declarer: string }).declarer).toBe(
+      '@dsh-forge/knowledge',
+    )
   })
 })

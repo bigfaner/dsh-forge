@@ -1,6 +1,6 @@
 // knowledge 插件 ForgeDirs 声明合并（forge-dirs-unification §2.5）：两个插件键追加进
 // @dsh-forge/lib-path 的 ForgeDirs 接口——成员键与 host/index.ts 运行期登记
-// （KNOWLEDGE_DIR_ENTRIES，dirKeys.knowledge provide）逐一相同；写错键名/依赖在本包
+// （KNOWLEDGE_DIR_ENTRIES，forge/dir-keys-declared 广播登记——M2 dirKeys 握手事件）逐一相同；写错键名/依赖在本包
 // 编译期即报错。插件之间不互相 import——本追加只对加载到它的编译单元可见。
 // 顶层 import 使本文件为 module——declare module 即 augmentation（task-loop
 // remote-error-codes.d.ts 同款先例；isolatedModules/verbatimModuleSyntax 下声明合并

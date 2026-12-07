@@ -2,15 +2,15 @@
 // spec.* 两键 = 规格目录 + 其下的任务卷宗目录（task-loop 结算回收钩子经注册表取同一路径）。
 // 键与 host/forge-dirs.d.ts 声明合并逐一相同（satisfies Partial<ForgeDirs> 编译期受检）；
 // description 与 forge_dirs 输出同源；resolve 纯函数零 IO，deps 由注册表先解析。
-// 装配期经根 scope `reflect.provide('dirKeys.spec', entries)` 登记——project 汇总工具每次
-// forge_dirs / forge_resolve_path 查询时枚举 dirKeys.* 现取（本插件未装载 = 两键缺席）。
+// 装配期经 forge/dir-keys-declared 广播登记（M2 dirKeys 握手事件——host/index.ts
+// declareSpecDirKeys）；消费方（project/task-loop）在声明表内维护，未装载 = 两键缺席。
 import { join } from 'node:path'
 import type { ForgeDirs } from '@dsh-forge/lib-path'
 // 声明合并文件随本编译单元显式入程序（tests tsconfig 不自动收录同目录 d.ts——augmentation 缺席即 satisfies 受检红）
 import type {} from './forge-dirs.js'
 
-/** dirKeys.<声明方> 约定服务名（project 侧 anchors.ts DECLARED_DIR_KEYS_PREFIX 同前缀） */
-export const SPEC_DIR_KEYS_SERVICE_NAME = 'dirKeys.spec'
+/** 目录键声明方标识（dir-keys-declared 载荷 declarer 实参——本包包名） */
+export const SPEC_DIR_DECLARER = '@dsh-forge/spec'
 
 export const SPEC_DIR_ENTRIES = {
   'spec.dir': {
@@ -36,8 +36,8 @@ export const SPEC_DIR_ENTRIES = {
 /** spec.* 键清单（登记序） */
 export const SPEC_DIR_KEYS = ['spec.dir', 'spec.dossier_dir'] as const
 
-/** spec 声明（dirKeys.spec 约定名下的条目对象） */
+/** spec 声明（dir-keys-declared 载荷 entries 的声明行形态——source = 声明方标识） */
 export const SPEC_DIRS_DECLARATION = {
-  source: SPEC_DIR_KEYS_SERVICE_NAME,
+  source: SPEC_DIR_DECLARER,
   entries: SPEC_DIR_ENTRIES,
 } as const

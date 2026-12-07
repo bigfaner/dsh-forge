@@ -3,13 +3,13 @@
 // （基目录 project.runtime_dir 归 plugins/project——跨插件依赖经注册表解析，本插件不复制
 // 项目键派生）。键与 host/forge-dirs.d.ts 声明合并逐一相同（satisfies Partial<ForgeDirs>
 // 编译期受检）；description 与 forge_dirs 输出同源；resolve 纯函数零 IO。
-// 装配期经根 scope `reflect.provide('dirKeys.task_loop', entries)` 登记——project 汇总工具
-// 每次 forge_dirs / forge_resolve_path 查询时枚举 dirKeys.* 现取（本插件未装载 = 两键缺席）。
+// 装配期经 forge/dir-keys-declared 广播登记（M2 dirKeys 握手事件——host/index.ts）；
+// 消费方（project/task-loop 自身）在声明表内维护，未装载 = 两键缺席。
 import { join } from 'node:path'
 import type { ForgeDirs } from '@dsh-forge/lib-path'
 
-/** dirKeys.<声明方> 约定服务名（project 侧 anchors.ts DECLARED_DIR_KEYS_PREFIX 同前缀） */
-export const TASK_LOOP_DIR_KEYS_SERVICE_NAME = 'dirKeys.task_loop'
+/** 目录键声明方标识（dir-keys-declared 载荷 declarer 实参——本包包名） */
+export const TASK_LOOP_DIR_DECLARER = '@dsh-forge/task-loop'
 
 export const TASK_LOOP_DIR_ENTRIES = {
   'task_loop.runtime_dir': {

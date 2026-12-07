@@ -167,43 +167,6 @@
       "note": "expert-squad 提供 experts 注册表；M2 任务 9 结算更新——experts 事件化一批：forge/spec/knowledge 三处 reflect.get('experts')（registerRoot 注册现查 + internal/service 迟到补偿）随广播声明退役删除；task-loop 消费面（expertsFaceOf 现查 + tool-family 双通道防御读取）保留到任务 10 才退役（提前删会让发现模式报漏登）"
     },
     {
-      "id": "dirKeys.<declarer>",
-      "export": "dirKeys.<declarer>（约定名前缀）",
-      "channel": "service-key",
-      "producer": {
-        "required": 1,
-        "found": 4,
-        "sites": [
-          "plugins/spec/host/index.ts",
-          "plugins/task-loop/host/index.ts",
-          "plugins/knowledge/host/index.ts",
-          "plugins/expert-squad/host/index.ts"
-        ],
-        "match": {
-          "kind": "reflect",
-          "method": "provide",
-          "key": "dirKeys.",
-          "keyPrefix": true
-        }
-      },
-      "consumer": {
-        "required": 1,
-        "found": 2,
-        "sites": [
-          "plugins/project/host/dirs/anchors.ts",
-          "plugins/project/host/tools/forge-paths.ts"
-        ],
-        "match": {
-          "kind": "literal",
-          "literal": "dirKeys.",
-          "packages": ["project"],
-          "anchor": "call-arg"
-        }
-      },
-      "status": "wired",
-      "note": "目录键声明反向拉取缝：声明方（spec/task_loop/knowledge/expert_squad）根 scope provide dirKeys.<声明方>，project 汇总工具枚举 dirKeys.* 现取；5.2——consumer 判定改 call-arg 锚（collectDeclaredDirKeys 的 name.startsWith(DECLARED_DIR_KEYS_PREFIX) 前缀常量实参位；删 startsWith 调用而保留常量定义即红，文本锚退役）"
-    },
-    {
       "id": "forge/loop-started",
       "export": "FORGE_LOOP_STARTED",
       "channel": "cordis-event",
@@ -608,6 +571,108 @@
       },
       "status": "wired",
       "note": "M2 任务 9：expert-squad 清单查询应答面先行落地（回键与标题清单，[] 合法空池）；producer required 0 且锚为字面量占位（生产源码零发射点——task-loop 发射侧归任务 10 接线 queryForgeExpertList 后改 lib-call 锚并翻 required 1）"
+    },
+    {
+      "id": "forge/dir-keys-declared",
+      "export": "FORGE_DIR_KEYS_DECLARED",
+      "channel": "cordis-event",
+      "mode": "emit",
+      "producer": {
+        "required": 4,
+        "found": 4,
+        "sites": [
+          "plugins/spec/host/index.ts",
+          "plugins/task-loop/host/index.ts",
+          "plugins/knowledge/host/index.ts",
+          "plugins/expert-squad/host/index.ts"
+        ],
+        "match": {
+          "kind": "lib-call",
+          "exports": ["emitForgeDirKeysDeclared"]
+        }
+      },
+      "consumer": {
+        "required": 2,
+        "found": 2,
+        "sites": [
+          "plugins/project/host/index.ts",
+          "plugins/task-loop/host/index.ts"
+        ],
+        "match": {
+          "kind": "lib-call",
+          "exports": ["onForgeDirKeysDeclared"]
+        }
+      },
+      "status": "wired",
+      "note": "M2 任务 13：四声明方启动时经 emitForgeDirKeysDeclared 广播目录键声明（declarer + 条目对象，取代 reflect.provide dirKeys.*——dirKeys.<declarer> service-key 条目随本批整条出清），project/task-loop 消费方挂 onForgeDirKeysDeclared 落声明表（同方覆盖幂等；条目形状校验单源 = lib/path dirKeyEntryShapeError）"
+    },
+    {
+      "id": "forge/dir-keys-request",
+      "export": "FORGE_DIR_KEYS_REQUEST",
+      "channel": "cordis-event",
+      "mode": "emit",
+      "producer": {
+        "required": 2,
+        "found": 2,
+        "sites": [
+          "plugins/project/host/index.ts",
+          "plugins/task-loop/host/index.ts"
+        ],
+        "match": {
+          "kind": "lib-call",
+          "exports": ["emitForgeDirKeysRequest"]
+        }
+      },
+      "consumer": {
+        "required": 4,
+        "found": 4,
+        "sites": [
+          "plugins/spec/host/index.ts",
+          "plugins/task-loop/host/index.ts",
+          "plugins/knowledge/host/index.ts",
+          "plugins/expert-squad/host/index.ts"
+        ],
+        "match": {
+          "kind": "lib-call",
+          "exports": ["onForgeDirKeysRequest"]
+        }
+      },
+      "status": "wired",
+      "note": "M2 任务 13：消费方（project/task-loop）apply 同步段启动广播请求，四声明方挂补发监听幂等重发声明——两种装载顺序在声明段内收敛"
+    },
+    {
+      "id": "forge/dir-keys-withdrawn",
+      "export": "FORGE_DIR_KEYS_WITHDRAWN",
+      "channel": "cordis-event",
+      "mode": "emit",
+      "producer": {
+        "required": 4,
+        "found": 4,
+        "sites": [
+          "plugins/spec/host/index.ts",
+          "plugins/task-loop/host/index.ts",
+          "plugins/knowledge/host/index.ts",
+          "plugins/expert-squad/host/index.ts"
+        ],
+        "match": {
+          "kind": "lib-call",
+          "exports": ["emitForgeDirKeysWithdrawn"]
+        }
+      },
+      "consumer": {
+        "required": 2,
+        "found": 2,
+        "sites": [
+          "plugins/project/host/index.ts",
+          "plugins/task-loop/host/index.ts"
+        ],
+        "match": {
+          "kind": "lib-call",
+          "exports": ["onForgeDirKeysWithdrawn"]
+        }
+      },
+      "status": "wired",
+      "note": "M2 任务 13：声明方卸载函数真实执行时广播撤回（bug 83729990 教训承继——绝不在 apply 当场发出），消费方声明表按 declarer 删行（project 侧回调调 forge-paths refresh 重注册 dest 枚举）"
     }
   ]
 }

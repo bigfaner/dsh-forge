@@ -434,7 +434,7 @@ describe('AC1/AC2 装配：服务 provide + 六 tool 注册 + 提示词两段全
     expect(rt.disposedCounts()).toEqual({
       tools: 7,
       sections: 2,
-      services: [KNOWLEDGE_SERVICE_NAME, 'dirKeys.knowledge'],
+      services: [KNOWLEDGE_SERVICE_NAME],
     })
   })
 

@@ -111,12 +111,15 @@ function tmpHome(): string {
 }
 
 /** 结构化 ctx 桩（reflect.provide/get 同 Map + typert plugin 捕获 + inject 缝替身；
- *  M2——ports 快照经 serial 应答 forge/project-ports-query，五缝消费走查询事件） */
+ *  M2——ports 快照经 serial 应答 forge/project-ports-query，五缝消费走查询事件；
+ *  dirKeys 声明表消费走 on/emit 事件面——listeners 记录挂接、emitted 记录广播） */
 function stubCtx(initial?: Record<string, unknown>) {
   const services: Record<string, unknown> = { ...initial }
   /** project 端口快照（测试侧注入——'forge.projects' 等端口键直填） */
   const ports: Record<string, unknown> = {}
   const mounted: string[] = []
+  const listeners: Record<string, ((payload: unknown) => unknown)[]> = {}
+  const emitted: { event: string; payload: unknown }[] = []
   const pending: Array<{
     key: string
     cb: (scope: Record<string, unknown>) => void
@@ -129,10 +132,21 @@ function stubCtx(initial?: Record<string, unknown>) {
       get(name: string) {
         return services[name]
       },
-      // 宿主声明枚举面（cordis reflect.props 同形——dirKeys.* 声明方经此枚举）
+      // 宿主声明枚举面（cordis reflect.props 同形——M2 前的 dirKeys.* 反射拉取缝已退役，
+      // 生产消费走 dirKeys 声明表；本面仅保留给显式注入 reflectOf 的测试侧组合根）
       get props() {
         return services
       },
+    },
+    on(event: string, handler: (payload: unknown) => unknown) {
+      const list = listeners[event] ?? []
+      list.push(handler)
+      listeners[event] = list
+      return () => {}
+    },
+    emit(event: string, payload: unknown) {
+      emitted.push({ event, payload })
+      return undefined
     },
     serial(event: string) {
       return Promise.resolve(
@@ -157,6 +171,8 @@ function stubCtx(initial?: Record<string, unknown>) {
     mounted,
     services,
     ports,
+    listeners,
+    emitted,
     pendingCount: () => pending.length,
   }
 }
@@ -857,9 +873,7 @@ describe('生产装配 resolveWsPath 接缝（bug 9b3c9a9b——零 config 注�
       '# 既有 Spec 正本\n',
       'utf8',
     )
-    const { ctx, ports } = stubCtx({
-      'dirKeys.spec': SPEC_DIR_ENTRIES,
-    })
+    const { ctx, ports, listeners, emitted } = stubCtx()
     let projectRegistered = true
     // project 端口替身（M2——project-ports 查询应答快照 'forge.projects' 端口：
     // ProjectsServicePort 窄面 getProject 行真值）
@@ -874,6 +888,17 @@ describe('生产装配 resolveWsPath 接缝（bug 9b3c9a9b——零 config 注�
       register: (_definition: unknown) => () => {},
     }
     const dispose = taskLoopPlugin(ctx, { tasksHome })
+    // spec 插件声明经 dirKeys 握手事件送达（M2——声明方广播 declared，消费方声明表落行；
+    // 消费方启动时应已广播 request 请求补发）
+    expect(
+      emitted.some((e) => e.event === 'forge/dir-keys-request'),
+      '消费方启动请求广播',
+    ).toBe(true)
+    for (const handler of listeners['forge/dir-keys-declared'] ?? [])
+      handler({
+        declarer: '@dsh-forge/spec',
+        entries: SPEC_DIR_ENTRIES,
+      })
     try {
       const tasks = assemblyCapture.last
         ?.tasks as import('../../host/domain/tasks/service.js').TasksService

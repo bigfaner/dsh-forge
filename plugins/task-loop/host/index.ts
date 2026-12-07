@@ -96,15 +96,23 @@ import {
   type TaskToolExecFace,
 } from './tools/faces.js'
 import {
+  TASK_LOOP_DIR_DECLARER,
   TASK_LOOP_DIR_ENTRIES,
-  TASK_LOOP_DIR_KEYS_SERVICE_NAME,
 } from './forge-dir-entries.js'
+import { createDirKeysTable } from './assembly/dir-keys-table.js'
 import { assertInstallMutex } from '@dsh-forge/lib-util/install-mutex'
 import {
   answerForgePluginPresenceQueries,
   emitForgeExpertRootDeclared,
+  emitForgeDirKeysDeclared,
+  emitForgeDirKeysRequest,
+  emitForgeDirKeysWithdrawn,
   forgePresenceProbeOf,
+  onForgeDirKeysDeclared,
+  onForgeDirKeysRequest,
+  onForgeDirKeysWithdrawn,
   onForgeExpertRootsRequest,
+  type DirKeysEntryWire,
   type PluginEventOn,
 } from '@dsh-forge/lib-api/plugin-events'
 
@@ -303,37 +311,107 @@ export function selfProbeOf(
 }
 
 /**
- * task-loop 目录键声明登记（根 scope `reflect.provide('dirKeys.task_loop', entries)`——
- * project 汇总工具 forge_dirs / forge_resolve_path 查询时枚举 dirKeys.* 现取；
- * plugins/knowledge / plugins/spec 同款）。reflect/provide 缺席或抛 = 声明零生效零抛
- * （fail-soft，不阻载本插件）。
- * @returns 注销器（未登记时 no-op）——并入插件 disposer。
+ * dirKeys 双向握手接线（M2 dirKeys 握手事件——task-loop 既是声明方也是消费方）：
+ * ① 消费侧——apply 同步段挂 declared/request/withdrawn 三监听维护声明表（任务 12 的
+ *    createDirKeysTable：declared 同方覆盖落行、withdrawn 删行，表实例归插件闭包，
+ *    fiber 卸载级联销毁）；启动时 emitForgeDirKeysRequest 广播请求，各声明方幂等补发。
+ * ② 声明侧——启动时广播本件声明（declarer = 本包包名），挂请求监听幂等补发
+ *    （取代 reflect.provide('dirKeys.task_loop')）；卸载函数真实执行时广播 withdrawn。
+ * 广播与监听同在守卫放行后的同步段（声明段不跨 await——两序收敛的机械保证）。
+ * 全程 fail-soft：emit/on 面缺席或广播抛错 = warn 留痕零声明，不阻载本插件。
+ * @returns 声明表（default-assembly declarationsOf 消费）与撤回发射器（并入插件 disposer）。
  */
-function declareTaskLoopDirKeys(
+function wireDirKeysHandshake(
   ctx: unknown,
   diag: (line: string, level?: DiagLevel) => void,
-): () => void {
-  const reflect = (ctx as TaskLoopPluginCtx).reflect
-  if (typeof reflect?.provide !== 'function') {
-    diag(
-      '[task-loop] ctx.reflect.provide 缺席——目录键 task_loop.runtime_dir / task_loop.task_dir 未登记（forge_dirs 两键缺席，降级不阻载）',
-      'warn',
-    )
-    return () => {}
+): {
+  readonly table: ReturnType<typeof createDirKeysTable>
+  readonly withdraw: () => void
+} {
+  const table = createDirKeysTable()
+  const busEmit = (ctx as { emit?: unknown }).emit
+  const emitOf =
+    typeof busEmit === 'function'
+      ? (busEmit as (event: string, payload: unknown) => unknown).bind(ctx)
+      : undefined
+  const warn = (message: string): void => diag(`[task-loop] ${message}`, 'warn')
+  const on = (ctx as { on?: unknown }).on
+  const onOf =
+    typeof on === 'function'
+      ? (on as (...args: unknown[]) => unknown).bind(ctx)
+      : undefined
+  if (onOf !== undefined) {
+    // 消费侧声明表维护（声明段同步挂接——两序收敛）
+    onForgeDirKeysDeclared(onOf as never, (payload) => {
+      table.declare(payload.declarer, payload.entries)
+    })
+    onForgeDirKeysWithdrawn(onOf as never, (payload) => {
+      table.withdraw(payload.declarer)
+    })
+  } else {
+    warn('ctx.on 缺席——dirKeys 声明表监听未挂接（目录声明零收敛，降级不阻载）')
   }
-  try {
-    const dispose = reflect.provide(
-      TASK_LOOP_DIR_KEYS_SERVICE_NAME,
-      TASK_LOOP_DIR_ENTRIES,
+  // 声明侧：本件声明（声明表自记一行 + 广播——不依赖自发事件回环）
+  const declare = (phase: string): void => {
+    table.declare(TASK_LOOP_DIR_DECLARER, TASK_LOOP_DIR_ENTRIES)
+    if (emitOf === undefined) {
+      warn(
+        'ctx.emit 缺席——目录键声明广播未发出（task_loop.* 零登记，fail-soft 不阻载）',
+      )
+      return
+    }
+    try {
+      emitForgeDirKeysDeclared(emitOf, {
+        declarer: TASK_LOOP_DIR_DECLARER,
+        // 线形态宽化（条目 resolve 泛型档 → DirKeysEntryWire 松散档——线上只承载结构）
+        entries: TASK_LOOP_DIR_ENTRIES as unknown as Record<
+          string,
+          DirKeysEntryWire
+        >,
+      })
+      diag(
+        `[task-loop] 目录键声明广播完成（${phase}）：task_loop.runtime_dir / task_loop.task_dir`,
+        'info',
+      )
+    } catch (cause) {
+      warn(
+        `目录键声明广播失败（task_loop.* 零生效零抛）：${cause instanceof Error ? cause.message : String(cause)}`,
+      )
+    }
+  }
+  declare('启动')
+  if (onOf !== undefined) {
+    // 声明侧补发监听（消费方后装时启动广播请求）
+    onForgeDirKeysRequest(onOf as never, () => declare('request 补发'))
+  } else {
+    warn('ctx.on 缺席——dir-keys-request 补发监听未挂接（消费方后装场景零收敛）')
+  }
+  // 消费侧启动请求广播（声明方先装顺序的收敛径——各声明方幂等补发）
+  if (emitOf === undefined) {
+    warn(
+      'ctx.emit 缺席——dir-keys-request 广播未发出（既有声明零补收，降级不阻载）',
     )
-    return typeof dispose === 'function' ? () => void dispose() : () => {}
-  } catch (cause) {
-    const message = cause instanceof Error ? cause.message : String(cause)
-    diag(
-      `[task-loop] 目录键声明登记失败（task_loop.* 零生效零抛）：${message}`,
-      'warn',
-    )
-    return () => {}
+  } else {
+    try {
+      emitForgeDirKeysRequest(emitOf, {})
+    } catch (cause) {
+      warn(
+        `dir-keys-request 广播失败（既有声明零补收）：${cause instanceof Error ? cause.message : String(cause)}`,
+      )
+    }
+  }
+  return {
+    table,
+    withdraw: (): void => {
+      if (emitOf === undefined) return
+      try {
+        emitForgeDirKeysWithdrawn(emitOf, { declarer: TASK_LOOP_DIR_DECLARER })
+      } catch (cause) {
+        warn(
+          `目录键撤回广播失败（消费方表内残留，重载收敛）：${cause instanceof Error ? cause.message : String(cause)}`,
+        )
+      }
+    },
   }
 }
 
@@ -1228,8 +1306,9 @@ const taskLoopPlugin: TaskLoopPlugin = (
     return createExpertProfileResolver({ experts, diag: diagEmit })
   }
   const profileResolver = resolveExpertProfile()
-  // 目录键声明登记（task_loop.* ——纯声明不依赖 db，恒登记；先于服务装配）
-  const disposeDirKeys = declareTaskLoopDirKeys(ctx, diag)
+  // dirKeys 双向握手接线（声明表维护 + 本件声明广播 + 请求应答/补发——先于服务装配；
+  // 纯事件面不依赖 db，恒接线）
+  const dirKeys = wireDirKeysHandshake(ctx, diag)
   // 重建径异常停链出口（forge-schedule-command §6 接线点③——重启不可续跑的停链）：
   // headOnly stopChain（链头由投影 done 推导，该容器是当前链头且链 open 才写 stopped，
   // reason=restart-unresumable；检查点读面退出停链判定）；惰性建单例，投影句柄 + 链 owner
@@ -1243,10 +1322,12 @@ const taskLoopPlugin: TaskLoopPlugin = (
       // 注入优先，缺省即接缝——生产不再恒空串，回收钩子/worker 锚点节恢复可解析）
       resolveWsPathAsync:
         config.resolveWsPathAsync ?? resolveWsPathAsyncOf(ctx),
-      // dirKeys.* 目录声明反射拉缝（forge-dirs-unification §2.3——worker 规格目录经注册表
-      // spec.dir 解析；显式 config 注入优先，缺省即接宿主 reflect 面，每次消费点现查）
-      reflectOf:
-        config.reflectOf ?? (() => (ctx as { reflect?: unknown }).reflect),
+      // dirKeys 目录声明（M2 §5.3——声明表快照闭包为唯一源；显式 config 注入优先，
+      // 缺省即接 wireDirKeysHandshake 维护的声明表，每次消费点现取快照）
+      ...(config.reflectOf !== undefined
+        ? { reflectOf: config.reflectOf }
+        : {}),
+      declarationsOf: config.declarationsOf ?? (() => dirKeys.table.snapshot()),
       // settings 读缝生产接线（飞轮阈值 flywheel.reviewWaveThreshold 现读——缝此前缺席
       // 两径阈值恒默认 6，N1″ 后驱动器径经 TaskLoopAssembly.settings 同面透传 createLoopDriver）：
       // 缺省即接 forgeSettings 惰性现查面（每消费点现查不缓存，AGENTS 1.6）；
@@ -1362,7 +1443,7 @@ const taskLoopPlugin: TaskLoopPlugin = (
     disposeScheduleCommand?.()
     disposeSection?.()
     disposeTestDisciplineSection?.()
-    disposeDirKeys()
+    dirKeys.withdraw()
     // 库句柄关闭（cordis provide 注销面由宿主管辖——本插件自持资源仅 db 句柄）
     services?.dispose()
   }

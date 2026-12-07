@@ -87,9 +87,8 @@ import {
 import {
   createForgePathsToolFace,
   registerForgePathsTools,
-  watchDirKeysDeclarations,
 } from './tools/forge-paths.js'
-import type { ReflectDeclarePullFace } from './dirs/anchors.js'
+import { dirKeyEntryShapeError } from './dirs/anchors.js'
 import {
   consoleDiagFallback,
   DIAG_EVENT,
@@ -108,12 +107,17 @@ import { existsSync } from 'node:fs'
 import { assertInstallMutex } from '@dsh-forge/lib-util/install-mutex'
 import {
   answerForgePluginPresenceQueries,
+  emitForgeDirKeysRequest,
   forgePresenceProbeOf,
+  onForgeDirKeysDeclared,
+  onForgeDirKeysWithdrawn,
   onForgeProjectPortsQuery,
+  type DirKeysEntryWire,
   type PluginEventOn,
   type ProjectPortsSnapshot,
 } from '@dsh-forge/lib-api/plugin-events'
 import { installProjectPromptSections } from './prompt/index.js'
+import { createDirKeysTable, type DirKeysTable } from './dirs/dir-keys-table.js'
 
 /** cordis 插件装载形态（loader 只认 default 导出函数）。 */
 interface ProjectPlugin {
@@ -272,6 +276,21 @@ const projectPlugin: ProjectPlugin = (
     diag(`[project-forge-paths] ${p.message}`, p.level)
     diagEmit?.({ event: p.event, level: p.level, message: p.message })
   }
+
+  // dirKeys 声明表（M2 dirKeys 握手——declared/withdrawn 事件维护，dirKeys.* 反射枚举
+  // 退役；表实例归插件闭包，fiber 卸载级联销毁，重建靠双方重载各发一轮）。
+  // forge-paths refresh 钩子后接线（工具注册晚于监听挂接——装配序上先置 no-op 缺省）。
+  const dirKeysTable = createDirKeysTable()
+  let refreshForgePaths: () => boolean = () => false
+  const dirKeysChanged = (): void => {
+    if (refreshForgePaths()) {
+      diag(
+        '[project] 目录键声明变化——forge_dirs/forge_resolve_path 已按当次声明集重注册',
+        'info',
+      )
+    }
+  }
+  mountDirKeysConsumers(face, dirKeysTable, diag, declareDiag, dirKeysChanged)
 
   // project.db 打开（装配期一次；I4 拒开/文件异常 = fail-soft 退兜底——设计 §6 劣形②同径）。
   // 显式 config > 缺省值两级解析——home 缺省 = env DSH_HOME（官方宿主注行无 config 时
@@ -438,8 +457,8 @@ const projectPlugin: ProjectPlugin = (
             dirFacts: () =>
               minimalDirFactsPort({
                 sourcesOf: anchorsOf,
-                reflectOf: () =>
-                  face.reflect as unknown as ReflectDeclarePullFace | undefined,
+                // dirKeys 声明表快照（M2 数据源——声明事件维护，反射枚举退役）
+                declarations: () => dirKeysTable.snapshot(),
                 onDeclareDiag: declareDiag,
               }),
           }),
@@ -580,25 +599,16 @@ const projectPlugin: ProjectPlugin = (
     {
       face: createForgePathsToolFace({
         anchorsOf,
-        reflectOf: () =>
-          face.reflect as unknown as ReflectDeclarePullFace | undefined,
+        // dirKeys 声明表快照（M2 数据源——声明事件维护，反射枚举退役）
+        declarations: () => dirKeysTable.snapshot(),
         onDeclareDiag: declareDiag,
       }),
       resolveProjectId: createBugProjectIdResolver({ db: domainDb }),
     },
     (line, level) => diag(line, level),
   )
-  // 目录键声明变化跟随（官方 internal/service 事件——dirKeys.<声明方> 提供或注销时，
-  // 含晚于本插件装载的声明方）：forge_resolve_path 的 dest 枚举按当次声明集重注册。
-  // 事件面缺席 = 不跟随（工具按注册期枚举工作，执行期校验仍现算）。
-  const unwatchDirKeys = watchDirKeysDeclarations(ctx, () => {
-    if (pathTools.refresh()) {
-      diag(
-        '[project] 目录键声明变化——forge_dirs/forge_resolve_path 已按当次声明集重注册',
-        'info',
-      )
-    }
-  })
+  // forge-paths refresh 钩子接线（声明/撤回回调 → dest 枚举重注册判据）
+  refreshForgePaths = () => pathTools.refresh()
   // worktree 域插件组合装载（诊断缝透传——装配失败/能力缺席语义归插件自身 fail-soft 面）
   const disposeWorktrees = worktreePlugin(ctx, {
     diag: (line) => diag(line),
@@ -617,6 +627,8 @@ const projectPlugin: ProjectPlugin = (
       diagEmit?.(payload)
     },
     portsOf,
+    // dirKeys 声明表快照（M2 数据源——spec.dir 条目取声明事件维护的表，反射枚举退役）
+    () => dirKeysTable.snapshot(),
   )
   return () => {
     closeAllWorktreeListWatchers()
@@ -626,13 +638,88 @@ const projectPlugin: ProjectPlugin = (
     disposeBugTools?.()
     disposePromptSections()
     disposePortsQuery()
-    unwatchDirKeys()
     pathTools.dispose()
     // provider 生命周期归 scope（cordis provide 注销面由宿主管辖——本插件零自持资源）
   }
 }
 
 // ── 装配段 helper（模块级纯函数——插件工厂内零内联） ──
+
+/**
+ * dirKeys 声明表消费监听挂接（M2 dirKeys 握手——取代 watchDirKeysDeclarations 的
+ * internal/service 跟随）：declared 落表（逐条形状校验单源 = lib/path dirKeyEntryShapeError
+ * ——malformed/forge.* 保留名跳过 + warn，AGENTS §7 诊断面）、withdrawn 删行，变化后回调
+ * （forge-paths refresh）；启动时 emitForgeDirKeysRequest 广播请求，声明方幂等补发——
+ * 两种装载顺序在 apply 同步段内收敛。emit/on 缝缺席或挂接抛错 = fail-soft + warn 留痕
+ * 不阻载。监听随插件 fiber 卸载级联摘除。
+ */
+function mountDirKeysConsumers(
+  face: ProjectPluginCtx,
+  table: DirKeysTable,
+  diag: SeamDiag,
+  onDeclareDiag: (p: {
+    readonly level: 'warn'
+    readonly event: string
+    readonly message: string
+  }) => void,
+  onChanged: () => void,
+): void {
+  try {
+    const on = (face as { on?: unknown }).on
+    const emit = (face as { emit?: unknown }).emit
+    const emitFace =
+      typeof emit === 'function'
+        ? (emit as (event: string, payload: unknown) => unknown).bind(face)
+        : undefined
+    if (typeof on !== 'function') {
+      diag(
+        '[project] ctx.on 缺席——dirKeys 声明表监听零挂接（目录声明零收敛，降级不阻载）',
+        'warn',
+      )
+      return
+    }
+    const onFace: PluginEventOn = (event, handler) => {
+      const off = (
+        on as (this: unknown, event: string, handler: unknown) => unknown
+      ).call(face, event, handler)
+      return typeof off === 'function' ? () => void off() : () => {}
+    }
+    onForgeDirKeysDeclared(onFace, (payload) => {
+      // 形状校验单源（lib/path dirKeyEntryShapeError——malformed/forge.* 保留名跳过 + warn）
+      const entries: Record<string, DirKeysEntryWire> = {}
+      for (const [key, entry] of Object.entries(payload.entries)) {
+        const shapeError = dirKeyEntryShapeError(key, entry)
+        if (shapeError !== undefined) {
+          onDeclareDiag({
+            level: 'warn',
+            event: 'forge-dirs-declare',
+            message: `目录键声明降级：${payload.declarer} 条目 ${key} 跳过（${shapeError}）`,
+          })
+          continue
+        }
+        entries[key] = entry
+      }
+      table.declare(payload.declarer, entries)
+      onChanged()
+    })
+    onForgeDirKeysWithdrawn(onFace, (payload) => {
+      table.withdraw(payload.declarer)
+      onChanged()
+    })
+    if (emitFace !== undefined) emitForgeDirKeysRequest(emitFace, {})
+    else {
+      diag(
+        '[project] ctx.emit 缺席——dir-keys-request 广播未发出（既有声明零补收，降级不阻载）',
+        'warn',
+      )
+    }
+  } catch (cause) {
+    diag(
+      `[project] dirKeys 声明表监听挂接失败（fail-soft 不阻载）：${String(cause)}`,
+      'warn',
+    )
+  }
+}
 
 /**
  * forge/project-ports-query 查询监听挂接（M2——spec/task-loop 经查询事件取五缝端口）：

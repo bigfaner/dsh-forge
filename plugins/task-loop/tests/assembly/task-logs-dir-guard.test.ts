@@ -217,11 +217,10 @@ describe('worker 规格目录经注册表 spec.dir 解析（forge-dirs-unificati
     expect(text).toContain(`${join(ws, '.forge', 'specs', 'feat-x')}\\`)
   })
 
-  it('正式装配入口行为级接线（host/index.ts）：claim 期间经反射拉 dirKeys.*（不手工注入被测缝——删 index.ts reflectOf 缺省注入即红）', async () => {
+  it('正式装配入口行为级接线（host/index.ts）：dirKeys 声明经握手事件落声明表（删 index.ts declarationsOf 缺省注入即红）', async () => {
     const wsEntry = mkdtempSync(join(tmpdir(), 'task-loop-spec-entry-'))
     mkdirSync(join(wsEntry, '.forge', 'specs', 'feat-x'), { recursive: true })
     const tasksHome = mkdtempSync(join(tmpdir(), 'task-loop-spec-entry-home-'))
-    const provided = new Map<string, unknown>()
     // project 端口替身（M2——生产 resolveWsPathAsync 消费面经 project-ports 查询现取：
     // 快照 'forge.projects' 端口 getProject().wsPath 供 ws 根）
     const serial = (event: string): Promise<unknown> =>
@@ -234,23 +233,20 @@ describe('worker 规格目录经注册表 spec.dir 解析（forge-dirs-unificati
             }
           : undefined,
       )
-    // spec 插件声明（生产宿主经 reflect.provide('dirKeys.spec') 提供——get 取值面同源）
-    provided.set('dirKeys.spec', SPEC_DIR_ENTRIES)
-    const getSpy = vi.fn((name: string) => provided.get(name))
+    // dirKeys 握手事件面替身（M2——声明表经 declared/request/withdrawn 事件维护）
+    const listeners = new Map<string, ((payload: unknown) => unknown)[]>()
+    const emitted: { event: string; payload: unknown }[] = []
     const ctx = {
-      reflect: {
-        provide: (name: string, service: unknown) => {
-          provided.set(name, service)
-          return () => provided.delete(name)
-        },
-        get: getSpy,
-        // 宿主 reflect.props 形（cordis 声明枚举面——resolveSpecDirViaRegistry 经 props 枚举
-        // dirKeys.* 声明方再逐个 get；声明方集合 = 生产宿主 knowledge / spec 两插件 provide 的同键）
-        get props() {
-          return { 'dirKeys.knowledge': {}, ...SPEC_DECLARER }
-        },
+      on: (event: string, handler: (payload: unknown) => unknown) => {
+        const list = listeners.get(event) ?? []
+        list.push(handler)
+        listeners.set(event, list)
+        return () => {}
       },
-      emit: () => {},
+      emit: (event: string, payload: unknown) => {
+        emitted.push({ event, payload })
+        return undefined
+      },
       serial,
       tools: { register: () => () => {} },
     }
@@ -261,6 +257,14 @@ describe('worker 规格目录经注册表 spec.dir 解析（forge-dirs-unificati
       resolveWsPath: () => wsEntry,
       diag: () => {},
     })
+    // 消费方启动请求广播锚（声明方先装顺序的收敛径——启动时 emitForgeDirKeysRequest）
+    expect(emitted.some((e) => e.event === 'forge/dir-keys-request')).toBe(true)
+    // spec 插件声明经 declared 事件落声明表（生产 = 声明方广播；此处测试侧直注载荷）
+    for (const handler of listeners.get('forge/dir-keys-declared') ?? [])
+      handler({
+        declarer: '@dsh-forge/spec',
+        entries: SPEC_DIR_ENTRIES,
+      })
     const tasks = assemblyCapture.last!.tasks as {
       addTask(input: {
         acceptanceCriteria: ['验收判据']
@@ -287,10 +291,8 @@ describe('worker 规格目录经注册表 spec.dir 解析（forge-dirs-unificati
       sessionId: 's-1',
       taskRef: { slug: 'feat-x', localId: added.localId },
     })
-    // 拉缝行为锚：生产装配（index.ts reflectOf 缺省注入宿主 reflect 面）下 claim 现查反射 dirKeys.*——
-    // 删 index.ts 注入行（reflectOf 落 undefined）或改回自拼 = 本断言红
-    expect(getSpy).toHaveBeenCalledWith('dirKeys.knowledge')
-    // 值锚：worker persona 规格段 = 注册表 spec.dir 解析值
+    // 声明表行为锚：生产装配（index.ts declarationsOf 缺省注入声明表快照）下 claim 消费
+    // 表内 spec 声明——spec.dir 经注册表解析进 worker persona
     expect(claimed.persona).toContain(
       `${join(wsEntry, '.forge', 'specs', 'feat-x')}\\`,
     )
@@ -453,10 +455,10 @@ describe('消费位源码钉（改用别的派生即红）', () => {
     expect(assembly).not.toContain('"specs", source.slug')
   })
 
-  it('worker 规格目录反射拉缝生产接线（index.ts reflectOf 缺省注入宿主 reflect 面——删注入行即红）', () => {
+  it('worker 规格目录声明表生产接线（index.ts declarationsOf 缺省注入声明表快照——删注入行即红）', () => {
     // 空白无关匹配（prettier 可把属性值拆行——只钉注入行语义，不钉换行排版）
     expect(readHost('index.ts')).toMatch(
-      /reflectOf:\s*config\.reflectOf\s*\?\?/s,
+      /declarationsOf:\s*config\.declarationsOf\s*\?\?/s,
     )
   })
 })

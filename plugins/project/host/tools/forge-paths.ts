@@ -1,6 +1,6 @@
 // forge_dirs + forge_resolve_path 双 agent 只读查询工具（plugin-project 挂载缝——官方宿主
 // 目录事实查询面）：输出完全由注册表条目派生（@dsh-forge/lib-path ForgeDirs 基座声明 +
-// dirKeys.* 反向拉取声明——resolveForgeDirs 单源解析），本文件只做官方 tools 缝注册 /
+// M2 dirKeys 声明表快照——resolveForgeDirs 单源解析），本文件只做官方 tools 缝注册 /
 // 受控面 typed 拒绝，工具内不存在第二份目录数据。
 // - forge_dirs：无参条目查询（dirKey 可选/缺省全量——逐条取条目 resolve 与 description；
 //   含第三方键经声明拉取缝现查合并）。
@@ -24,7 +24,6 @@ import {
 } from '@deepseek-ai/dsh-tools'
 import type { ForgeDirDeclaration, ForgeDirSources } from '@dsh-forge/lib-path'
 import {
-  DECLARED_DIR_KEYS_PREFIX,
   declaredDirKeys,
   declaredEntryOf,
   isValidDirParam,
@@ -44,7 +43,7 @@ const RESOLVE_TOOL = 'forge_resolve_path'
 export interface ForgePathsToolFace {
   /** projectId → 三运行时事实（dirs/self-anchors 装配缝产物） */
   anchorsOf(projectId: string): Promise<ForgeDirSources>
-  /** 声明集现查（基座键 + project 条目 + dirKeys.* 拉取声明——每次调用现拉不缓存） */
+  /** 声明集现查（基座键 + project 条目 + dirKeys 声明表——每次调用现取不缓存） */
   declarations(): readonly ForgeDirDeclaration[]
 }
 
@@ -56,13 +55,14 @@ export type ForgePathsDeclareDiag = (payload: {
 }) => void
 
 /**
- * 双工具消费面构造（装配单点——index.ts 消费）：reflect 取法闭包惰性现查（检测永不
- * 缓存），declarations() 逐调用枚举 dirKeys.* 约定声明并与本体声明合并。
+ * 双工具消费面构造（装配单点——index.ts 消费）：declarations() 逐调用取 dirKeys 声明表
+ * 快照（M2 数据源——声明事件维护，宿主注入）并与本体声明合并；遗留 reflect 缺省源仅在
+ * 声明表缺席时使用。
  */
 export function createForgePathsToolFace(input: {
   readonly anchorsOf: ForgePathsToolFace['anchorsOf']
-  /** reflect 现查取法（缺席 = 声明拉取缝零贡献零抛；声明表注入时不再使用） */
-  readonly reflectOf: () => ReflectDeclarePullFace | undefined
+  /** reflect 现查取法（遗留缺省源——dirKeys 声明表注入后不再使用；缺省不传） */
+  readonly reflectOf?: () => ReflectDeclarePullFace | undefined
   /** dirKeys 声明表快照闭包（M2 数据源注入——任务 13 接线；注入即取代 reflect 枚举默认源） */
   readonly declarations?: () => readonly ForgeDirDeclaration[]
   readonly onDeclareDiag?: ForgePathsDeclareDiag
@@ -73,7 +73,9 @@ export function createForgePathsToolFace(input: {
       mergeDeclarations(
         input.declarations !== undefined
           ? input.declarations()
-          : collectDeclaredDirKeys(input.reflectOf(), input.onDeclareDiag),
+          : input.reflectOf !== undefined
+            ? collectDeclaredDirKeys(input.reflectOf(), input.onDeclareDiag)
+            : [],
       ),
   }
 }
@@ -539,55 +541,5 @@ export function registerForgePathsTools(
       registerAll()
       return true
     },
-  }
-}
-
-/**
- * 目录键声明变化监听（官方 cordis `internal/service` 事件——服务提供与注销时各发一次，
- * 声明方在 apply 期 provide 的于其激活时点补发；载荷 = 服务名 + 当前值）。只对
- * `dirKeys.<声明方>` 约定名触发回调；同轮多个事件合并为一次回调（微任务合并）。
- * 事件面缺席/订阅抛 = 不监听零抛（fail-soft——工具仍可按注册期枚举工作）。
- * @returns 退订器（未订阅时 no-op）
- */
-export function watchDirKeysDeclarations(
-  ctx: unknown,
-  onChange: () => void,
-): () => void {
-  const on = (
-    ctx as {
-      on?: (name: string, listener: (...args: unknown[]) => void) => unknown
-    }
-  ).on
-  if (typeof on !== 'function') return () => {}
-  let scheduled = false
-  let subscribed = true
-  let listener: ((name: unknown) => void) | undefined
-  try {
-    listener = (name: unknown): void => {
-      if (
-        !subscribed ||
-        typeof name !== 'string' ||
-        !name.startsWith(DECLARED_DIR_KEYS_PREFIX)
-      )
-        return
-      if (scheduled) return
-      scheduled = true
-      queueMicrotask(() => {
-        scheduled = false
-        if (!subscribed) return // 退订后排空的合并回调不再触发
-        try {
-          onChange()
-        } catch {
-          // 回调异常隔离——监听面不因单次刷新失败而失效
-        }
-      })
-    }
-    const off = on.call(ctx, 'internal/service', listener)
-    return () => {
-      subscribed = false
-      if (typeof off === 'function') void off()
-    }
-  } catch {
-    return () => {}
   }
 }
