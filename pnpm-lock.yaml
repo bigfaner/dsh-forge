@@ -247,8 +247,8 @@ importers:
         specifier: 24.19.0
         version: 24.19.0
       '@types/react':
-        specifier: 18.3.12
-        version: 18.3.12
+        specifier: 18.3.31
+        version: 18.3.31
       '@types/react-dom':
         specifier: 18.3.0
         version: 18.3.0
@@ -311,8 +311,8 @@ importers:
         specifier: 24.19.0
         version: 24.19.0
       '@types/react':
-        specifier: 18.3.12
-        version: 18.3.12
+        specifier: 18.3.31
+        version: 18.3.31
       esbuild:
         specifier: 0.24.2
         version: 0.24.2
@@ -357,8 +357,8 @@ importers:
         specifier: 24.19.0
         version: 24.19.0
       '@types/react':
-        specifier: 18.3.12
-        version: 18.3.12
+        specifier: 18.3.31
+        version: 18.3.31
       '@types/react-dom':
         specifier: 18.3.0
         version: 18.3.0
@@ -381,8 +381,8 @@ importers:
         specifier: 24.19.0
         version: 24.19.0
       '@types/react':
-        specifier: 18.3.12
-        version: 18.3.12
+        specifier: 18.3.31
+        version: 18.3.31
       '@types/react-dom':
         specifier: ~18.3.0
         version: 18.3.0
@@ -475,8 +475,8 @@ importers:
         specifier: 24.19.0
         version: 24.19.0
       '@types/react':
-        specifier: 18.3.12
-        version: 18.3.12
+        specifier: 18.3.31
+        version: 18.3.31
       '@types/react-dom':
         specifier: 18.3.0
         version: 18.3.0
@@ -517,8 +517,8 @@ importers:
         specifier: 24.19.0
         version: 24.19.0
       '@types/react':
-        specifier: 18.3.12
-        version: 18.3.12
+        specifier: 18.3.31
+        version: 18.3.31
       '@types/react-dom':
         specifier: ~18.3.0
         version: 18.3.0
@@ -587,8 +587,8 @@ importers:
         specifier: 24.19.0
         version: 24.19.0
       '@types/react':
-        specifier: 18.3.12
-        version: 18.3.12
+        specifier: 18.3.31
+        version: 18.3.31
       '@types/react-dom':
         specifier: 18.3.0
         version: 18.3.0
@@ -644,8 +644,8 @@ importers:
         specifier: 24.19.0
         version: 24.19.0
       '@types/react':
-        specifier: 18.3.12
-        version: 18.3.12
+        specifier: 18.3.31
+        version: 18.3.31
       '@types/react-dom':
         specifier: ~18.3.0
         version: 18.3.0
@@ -726,8 +726,8 @@ importers:
         specifier: 24.19.0
         version: 24.19.0
       '@types/react':
-        specifier: 18.3.12
-        version: 18.3.12
+        specifier: 18.3.31
+        version: 18.3.31
       '@types/react-dom':
         specifier: 18.3.0
         version: 18.3.0
@@ -3007,9 +3007,6 @@ packages:
   '@types/react-dom@18.3.0':
     resolution: {integrity: sha512-EhwApuTmMBmXuFOikhQLIBUn6uFg81SwLMOAUgodJF14SOBOCMdU04gDoYi0WOJJHD144TL32z4yDqCW3dnkQg==}
 
-  '@types/react@18.3.12':
-    resolution: {integrity: sha512-D2wOSq/d6Agt28q7rSI3jhU7G6aiuzljDGZ2hTZHIkrTLUI+AF3WMeKkEZ9nN2fkBAlcktT6vcZjDFiIhMYEQw==}
-
   '@types/react@18.3.31':
     resolution: {integrity: sha512-vfEqpXTvwT91yhmwdfouStN2hSKwTvyRs8qpLfADyrq/kxDw0hZM7Wk9Ug1FELj8hIby+S/+kQCSRFF32nv2Qw==}
 
@@ -3440,9 +3437,6 @@ packages:
   cross-spawn@7.1.2:
     resolution: {integrity: sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==}
     engines: {node: '>= 8'}
-
-  csstype@3.2.3:
-    resolution: {integrity: sha512-z1HGKcYy2xA8AGQfwrn0PAy+PB7X/GSj3UVJW9qKyn43xWa+gl5nXmU4qqLMRzWVLFC8KusUX8T/0kCiOYpAIQ==}
 
   csstype@3.2.4:
     resolution: {integrity: sha512-PoKaoPzQapnEoqUSnHx1u6W6ku8CVEgKsnpmmzU3m1nwkidpPBQ8V/Zq2+bWNrsOKoKLwTGdbx6xF7BXP1zLVQ==}
@@ -7609,11 +7603,6 @@ snapshots:
     dependencies:
       '@types/react': 18.3.31
 
-  '@types/react@18.3.12':
-    dependencies:
-      '@types/prop-types': 15.7.15
-      csstype: 3.2.3
-
   '@types/react@18.3.31':
     dependencies:
       '@types/prop-types': 15.7.15
@@ -8024,8 +8013,6 @@ snapshots:
       path-key: 3.1.1
       shebang-command: 2.0.0
       which: 2.0.1
-
-  csstype@3.2.3: {}
 
   csstype@3.2.4: {}
 

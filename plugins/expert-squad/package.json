@@ -59,7 +59,7 @@
     "@deepseek-ai/schemastery": "3.18.4",
     "@dsh-forge/lib-path": "workspace:*",
     "@types/node": "24.19.0",
-    "@types/react": "18.3.12",
+    "@types/react": "18.3.31",
     "@types/react-dom": "18.3.0",
     "esbuild": "0.24.2",
     "react": "18.3.1",

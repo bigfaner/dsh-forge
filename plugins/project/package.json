@@ -1,6 +1,6 @@
 {
   "name": "@dsh-forge/project",
-  "version": "0.61.3",
+  "version": "0.61.4",
   "private": true,
   "type": "module",
   "description": "项目台：管理项目与工作树，提供项目台账、目录事实与工作区选择。",
@@ -100,7 +100,7 @@
     "@dsh-forge/lib-ui": "workspace:*",
     "@dsh-forge/lib-util": "workspace:*",
     "@types/node": "24.19.0",
-    "@types/react": "18.3.12",
+    "@types/react": "18.3.31",
     "@types/react-dom": "18.3.0",
     "esbuild": "0.24.2",
     "react": "18.3.1",
