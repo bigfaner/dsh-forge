@@ -292,6 +292,9 @@ importers:
         specifier: file:../task-loop
         version: link:../task-loop
     devDependencies:
+      '@dsh-forge/lib-api':
+        specifier: workspace:*
+        version: link:../../lib/api
       '@dsh-forge/lib-diag':
         specifier: workspace:*
         version: link:../../lib/diag

@@ -89,6 +89,14 @@ export function discoverPackages(repoRoot) {
   const forge = readJson(join(forgeDir, 'package.json'))
   const members = []
   for (const [name, spec] of Object.entries(forge.dependencies ?? {})) {
+    // 工作区协议（workspace:/link:）只在 pnpm 工作区内可解：进交付目录后宿主安装期
+    // 无物可解，forge 整棵依赖树物化失败，成员随之缺席（判例 0.33.0：lib-api 误落
+    // dependencies → 宿主报五件 Cannot find package）。构建期内联的 lib-* 归
+    // devDependencies（五件同约定）；dependencies 只承安装期成员（相对 file:）。
+    if (/^(workspace|link):/.test(spec))
+      throw new Error(
+        `forge dependencies 含工作区协议条目：${name} "${spec}"——出仓后不可解析；构建期内联的 lib-* 请归 devDependencies`,
+      )
     if (!spec.startsWith('file:')) continue
     if (!/^file:\.\.[/\\]/.test(spec))
       throw new Error(

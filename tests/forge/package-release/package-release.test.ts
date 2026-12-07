@@ -150,6 +150,48 @@ describe('discoverPackages（字段驱动六包发现）', () => {
       rmSync(root, { recursive: true, force: true })
     }
   })
+
+  it('反例·forge dependencies 含工作区协议条目：红（出仓后不可解析——判例 forge 0.33.0 lib-api 误落 dependencies，宿主报五件 Cannot find package）', () => {
+    // 每个协议前缀独立成例：workspace: 与 link: 同属「检出树内才有解」的说明符
+    for (const spec of ['workspace:*', 'link:../lib/api']) {
+      const root = writeFixtureRepo()
+      const manifestPath = join(root, 'plugins', 'forge', 'package.json')
+      const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as {
+        dependencies: Record<string, string>
+      }
+      manifest.dependencies['@dsh-forge/lib-api'] = spec
+      writeFileSync(manifestPath, JSON.stringify(manifest, null, 2))
+      try {
+        expect(() => discoverPackages(root)).toThrow(
+          /工作区协议条目.*@dsh-forge\/lib-api/,
+        )
+      } finally {
+        rmSync(root, { recursive: true, force: true })
+      }
+    }
+  })
+
+  it('正例·工作区协议条目在 devDependencies：不红（构建期内联的 lib-* 归 dev——五件同约定）', () => {
+    const root = writeFixtureRepo()
+    const manifestPath = join(root, 'plugins', 'forge', 'package.json')
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as object
+    writeFileSync(
+      manifestPath,
+      JSON.stringify(
+        {
+          ...manifest,
+          devDependencies: { '@dsh-forge/lib-api': 'workspace:*' },
+        },
+        null,
+        2,
+      ),
+    )
+    try {
+      expect(discoverPackages(root)).toHaveLength(3)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
 })
 
 describe('assembleRelease（bundle 发布树结构 + solo 剥离 + manifest）', () => {
