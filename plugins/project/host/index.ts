@@ -1,5 +1,6 @@
-// @dsh-forge/project —— host 装配入口（plugin-project 1.17 五缝合拢）。
-// 定位（AC「host/index.ts 只装配零域逻辑」）：本文件只做五缝 provider 注册
+// @dsh-forge/project —— host 装配入口（plugin-project 1.17 五缝合拢；M2 起五缝跨插件
+// 注入面退役——provider 表经 forge/project-ports-query 查询事件应答，包内消费直调）。
+// 定位（AC「host/index.ts 只装配零域逻辑」）：本文件只做五缝 provider 表装配
 // （forge.projects / forge.worktrees / forge.projectResolution / forge.bugs / forge.dirFacts
 // ——常驻 + 兜底 + 覆写位装配期择优，code-design §6）；域逻辑零内联——全部归属
 // host/{projects,worktrees,bugs,dirs} 域本体与 assembly/ 组装面。
@@ -17,12 +18,15 @@ import type {
 import type { OfficialRegistryFace } from './projects/registry-adapter.js'
 import { createRegistryAdapter } from './projects/registry-adapter.js'
 import {
-  registerProjectSeams,
+  resolveProjectSeamProviders,
   type ProjectSeamDeps,
-  type ProjectSeamRegistration,
-  type SeamCtxFace,
   type SeamDiag,
 } from './assembly/seams.js'
+import {
+  onForgeProjectPortsQuery,
+  type PluginEventOn,
+  type ProjectPortsSnapshot,
+} from '@dsh-forge/lib-api/plugin-events'
 import {
   createProjectsServicePort,
   openProjectsDomainDb,
@@ -37,6 +41,7 @@ import {
   createDiagGitIdentityPort,
   createWorktreeIdentity,
   type ForgeProjectsIdentityFace,
+  type WorktreeIdentityAssembly,
 } from './assembly/worktree-identity.js'
 import { createBugsService } from './bugs/service.js'
 import { createProjectKeyResolver } from './assembly/project-key.js'
@@ -118,7 +123,14 @@ interface ProjectPlugin {
  * face = 官方 workspaceRegistry 的双投影交集（projects 域 OfficialRegistryFace +
  * worktrees 域 WorkspaceRegistryFace——同一官方实体，结构化窄面各自成立）。 */
 type RegistryFace = OfficialRegistryFace & WorkspaceRegistryFace
-type ProjectPluginCtx = SeamCtxFace &
+/** cordis ctx 反射窄面（官方反射缝——dshHomePath / gitWorktree 能力 / dirKeys 声明拉取
+ *  的防御读取位；五缝 provide/inject 面已随 M2 查询事件退役，不再经反射注册或消费） */
+interface CtxReflectFace {
+  readonly reflect?: {
+    readonly get?: (name: string) => unknown
+  }
+}
+type ProjectPluginCtx = CtxReflectFace &
   TypertAssemblyCtxFace & { readonly workspaceRegistry?: RegistryFace }
 
 declare module '@deepseek-ai/cordis' {
@@ -289,12 +301,18 @@ const projectPlugin: ProjectPlugin = (
     }
   }
 
-  // identity 扩展点自注入（单源——「宿主注入 provider」的注入者即包自身装配，读
+  // identity 扩展点装配（单源——「宿主注入 provider」的注入者即包自身装配，读
   // 自身 project.db 关系表）。worktrees 域扩展点解析链（resolveExtensionPoints）消费
   // forgeWorktreeIdentity 服务缝——单装无 boot/child.ts 注入装配时恒退默认 provider
   // （resolveProject 恒 null → list isGit:false）。
-  // db 缺席 = 零 provide（worktrees 退独立模式默认扩展点）。
-  provideWorktreeIdentity(face, domainDb, config, defaultRegistry(), diag)
+  // db 缺席 = 零装配零 provide（worktrees 退独立模式默认扩展点）。
+  const identityResolution = provideWorktreeIdentity(
+    face,
+    domainDb,
+    config,
+    defaultRegistry(),
+    diag,
+  )
 
   // workspace 域 domain/changed 事件跟随（sidebar-official Goal 4——官方删除 → 级联删
   // projects 行；与官方插件同 cordis 事件总线，随插件 fiber 级联卸载）。db 缺席 = 零订阅。
@@ -394,7 +412,7 @@ const projectPlugin: ProjectPlugin = (
   }
   const anchorsOf = createSelfAnchorsOf({ wsPathOf, forgeHome })
 
-  // 五缝注册（常驻 + 兜底 + 覆写位择优——零域逻辑，全部委托域本体/组装面）
+  // 五缝 provider 表 deps（常驻 + 兜底 + 覆写位择优——零域逻辑，全部委托域本体/组装面）
   const deps: ProjectSeamDeps = (() => {
     const db = domainDb
     const base = {
@@ -410,21 +428,12 @@ const projectPlugin: ProjectPlugin = (
               }),
           }),
       worktrees: worktreesResident,
-      // bug be41552e：归属缝常驻工厂——worktree 归并实现以 forgeWorktreeIdentity 服务缝
-      // provide（provideWorktreeIdentity 自注入），此处惰性现查接入
-      // forge.projectResolution（形状与 ProjectResolutionPort 同一）；服务缺席 = undefined
-      //（resolveProvider 退兜底——独立模式 resolveProject 恒 null 语义不变）。此前本缝无
-      // 常驻工厂恒兜底：提示段目录事实在 worktree 会话判「未归属项目」退相对根记法。
-      projectResolution: (): ProjectResolutionPort | undefined => {
-        try {
-          const raw = face.reflect?.get?.(GIT_WORKTREE_IDENTITY_SERVICE) as
-            | ProjectResolutionPort
-            | undefined
-          return typeof raw?.resolveProject === 'function' ? raw : undefined
-        } catch {
-          return undefined
-        }
-      },
+      // M2 五缝反射读取退役：归属缝常驻工厂直调 provideWorktreeIdentity 装配产物
+      //（不再 reflect.get 包内 GIT_WORKTREE_IDENTITY_SERVICE 键）；产物缺席（db 未开）=
+      // undefined（resolveProvider 退兜底——独立模式 resolveProject 恒 null 语义不变）。
+      ...(identityResolution !== undefined
+        ? { projectResolution: () => identityResolution }
+        : {}),
       // projects 常驻真源（单源）：自有库投影（db 在场）；db 缺 = undefined
       // （resolveProvider 劣形②退兜底 stub——独立模式语义不变）。
       projects: (): ProjectsServicePort | undefined => {
@@ -476,9 +485,13 @@ const projectPlugin: ProjectPlugin = (
       })(),
     }
   })()
-  const registration: ProjectSeamRegistration = registerProjectSeams(face, deps)
+  // M2：五缝 provider 表 + 查询事件应答面（forge/project-ports-query——spec/task-loop
+  // 消费方查询取端口）。每次 portsOf() 现答不缓存（AGENTS 1.6 现查纪律）；单缝 provider
+  // 产出失败 = 快照该键缺席。跨插件 reflect.provide/injectProjectSeam 注入面已退役。
+  const { ports: portsOf } = resolveProjectSeamProviders(deps)
+  const disposePortsQuery = mountPortsQueryListener(face, portsOf, diag)
   diag(
-    `[project-seams] 五缝注册完成：registered=[${registration.registered.join(', ')}] degraded=[${registration.degraded.join(', ')}]`,
+    '[project-seams] 五缝 provider 表装配完成（project-ports-query 查询应答面挂接）',
   )
   // bug 工具族注册（官方 tools 缝——fix-bug 写径挂载；db 缺席 = bugs 缝降级态，零注册）。
   // 注册名 snake_case 四员（record_bug/resolve_bug/get_bug/list_bugs——task-loop worker
@@ -587,6 +600,7 @@ const projectPlugin: ProjectPlugin = (
       diag(`[project-prompt] ${payload.message}`, payload.level)
       diagEmit?.(payload)
     },
+    portsOf,
   )
   return () => {
     closeAllWorktreeListWatchers()
@@ -595,6 +609,7 @@ const projectPlugin: ProjectPlugin = (
     disposeWorktrees()
     disposeBugTools?.()
     disposePromptSections()
+    disposePortsQuery()
     unwatchDirKeys()
     pathTools.dispose()
     // provider 生命周期归 scope（cordis provide 注销面由宿主管辖——本插件零自持资源）
@@ -602,6 +617,41 @@ const projectPlugin: ProjectPlugin = (
 }
 
 // ── 装配段 helper（模块级纯函数——插件工厂内零内联） ──
+
+/**
+ * forge/project-ports-query 查询监听挂接（M2——spec/task-loop 经查询事件取五缝端口）：
+ * handler 每次调用 portsOf() 现答不缓存。on 缝缺席/挂接抛错 = 零应答 fail-soft + warn
+ * 留痕不阻载（消费方按查询 undefined 降级矩阵承接）。退订器随插件 disposer 级联摘除。
+ */
+function mountPortsQueryListener(
+  face: ProjectPluginCtx,
+  portsOf: () => ProjectPortsSnapshot,
+  diag: SeamDiag,
+): () => void {
+  try {
+    const on = (face as { on?: unknown }).on
+    if (typeof on !== 'function') {
+      diag(
+        '[project-seams] ctx.on 缺席——project-ports-query 应答面零挂接（消费方查询无应答降级）',
+        'warn',
+      )
+      return () => {}
+    }
+    const onFace: PluginEventOn = (event, handler) => {
+      const off = (
+        on as (this: unknown, event: string, handler: unknown) => unknown
+      ).call(face, event, handler)
+      return typeof off === 'function' ? () => void off() : () => {}
+    }
+    return onForgeProjectPortsQuery(onFace, () => portsOf())
+  } catch (cause) {
+    diag(
+      `[project-seams] project-ports-query 监听挂接失败（fail-soft 不阻载）：${String(cause)}`,
+      'warn',
+    )
+    return () => {}
+  }
+}
 
 /**
  * Goal 4 级联删除执行面工厂（bug 702f9f11）。Git 动词唯一 = worktree-ops.deleteWorktree
@@ -720,15 +770,17 @@ function rootServiceOf(face: ProjectPluginCtx): (name: string) => unknown {
   }
 }
 
-/** identity 扩展点自注入（单源：读自身 project.db 关系表——db 缺席 = 零 provide，
- *  fail-soft 退独立模式，不炸装配） */
+/** identity 扩展点装配（单源：读自身 project.db 关系表——db 缺席 = 零装配零 provide，
+ *  fail-soft 退独立模式，不炸装配）。M2：装配产物返回给包内归属工厂直调（forge.projectResolution
+ *  常驻工厂不再 reflect.get 包内键）；GIT_WORKTREE_IDENTITY_SERVICE 的 provide 保留给
+ *  包内子插件 worktrees 域消费（包内交互）。 */
 function provideWorktreeIdentity(
   face: ProjectPluginCtx,
   domainDb: ReturnType<typeof openProjectsDomainDb> | undefined,
   config: ProjectHostConfig,
   registry: RegistryFace | undefined,
   diag: SeamDiag,
-): void {
+): WorktreeIdentityAssembly | undefined {
   const ownPort =
     domainDb === undefined
       ? undefined
@@ -739,30 +791,28 @@ function provideWorktreeIdentity(
           tasksHome: config.tasksHome,
           onDiag: undefined,
         })
-  if (ownPort === undefined) return
+  if (ownPort === undefined) return undefined
   const identityFace: ForgeProjectsIdentityFace = {
     listProjects: async () => ownPort.listProjects(),
     getProject: async (id: string) => ownPort.getProject(id),
   }
+  const identityProduct: WorktreeIdentityAssembly = createWorktreeIdentity(
+    identityFace,
+    createDiagGitIdentityPort((line) => diag(line)),
+    diag,
+  )
   const provide = (
     face as { provide?: (name: string, value?: unknown) => unknown }
   ).provide
-  if (typeof provide !== 'function') return
+  if (typeof provide !== 'function') return identityProduct
   try {
-    provide.call(
-      face,
-      GIT_WORKTREE_IDENTITY_SERVICE,
-      createWorktreeIdentity(
-        identityFace,
-        createDiagGitIdentityPort((line) => diag(line)),
-        diag,
-      ),
-    )
+    provide.call(face, GIT_WORKTREE_IDENTITY_SERVICE, identityProduct)
   } catch (cause) {
     diag(
       `[project-seams] forgeWorktreeIdentity 自注入失败（fail-soft 退独立模式）：${String(cause)}`,
     )
   }
+  return identityProduct
 }
 
 /** Typert worktrees 遥控器数据源 = 常驻 Port 投影（与 forge.worktrees 缝同实例同语义） */

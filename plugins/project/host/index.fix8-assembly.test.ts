@@ -13,13 +13,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { openDomainDb } from './db/connection.js'
-import {
-  injectProjectSeam,
-  PROJECT_SEAM_KEYS,
-  stubProjectsService,
-  type SeamCtxFace,
-} from './assembly/seams.js'
+import { PROJECT_SEAM_KEYS } from './assembly/seams.js'
 import type { OfficialRegistryFace } from './projects/registry-adapter.js'
+import type { ProjectPortsSnapshot } from '@dsh-forge/lib-api/plugin-events'
+import { FORGE_PROJECT_PORTS_QUERY } from '@dsh-forge/lib-api/plugin-events'
 import projectPlugin from './index.js'
 
 /** fake registry（同形 OfficialRegistryFace——Map 承载） */
@@ -48,13 +45,16 @@ function fakeRegistry(): OfficialRegistryFace {
 }
 
 /** cordis inject 门守卫代理 ctx：插件 inject 声明之外的具名服务属性访问恒 undefined
- * （复现 009 实证形态——服务真身在场但 inject=[] 门拒）；reflect 面直通（五缝注册/消费）。 */
-function gateCtx(
-  services: Record<string, unknown>,
-): SeamCtxFace & Record<string, unknown> {
+ *  （复现 009 实证形态——服务真身在场但 inject=[] 门拒）；reflect 面直通（dshHomePath /
+ *  gitWorktree 能力防御读取）；on 捕获 project-ports-query 查询监听（M2 五缝消费面）。 */
+function gateCtx(services: Record<string, unknown>): {
+  ctx: Record<string, unknown>
+  portsOf: () => ProjectPortsSnapshot
+} {
   const provided = new Map<string, unknown>()
+  const queryListeners: ((payload: unknown) => unknown)[] = []
   const target: Record<string, unknown> = { ...services, reflect: undefined }
-  const ctx: SeamCtxFace & Record<string, unknown> = new Proxy(target, {
+  const ctx: Record<string, unknown> = new Proxy(target, {
     get(t, prop, receiver) {
       if (prop === 'provide') {
         return (name: string, value?: unknown) => {
@@ -69,6 +69,12 @@ function gateCtx(
           get: (name: string) => provided.get(name),
         }
       }
+      if (prop === 'on') {
+        return (event: string, listener: (payload: unknown) => unknown) => {
+          if (event === FORGE_PROJECT_PORTS_QUERY) queryListeners.push(listener)
+          return () => undefined
+        }
+      }
       // inject 门：仅插件 inject 声明过的服务名放行（cordis get handler 同判据）
       if (
         typeof prop === 'string' &&
@@ -79,7 +85,15 @@ function gateCtx(
       return Reflect.get(t, prop, receiver)
     },
   })
-  return ctx
+  return {
+    ctx,
+    portsOf: () => {
+      const handler = queryListeners.at(-1)
+      if (handler === undefined)
+        throw new Error('project-ports-query 监听未挂接')
+      return handler({}) as ProjectPortsSnapshot
+    },
+  }
 }
 
 const sleep = (ms: number): Promise<void> =>
@@ -121,12 +135,10 @@ describe('fix-8 ① registry 具名服务注入（cordis inject 门下 register 
 
   it('inject 门 ctx 下 registerProject 全链成功（projects 行 + main 关系行落库、projectKey 产生）', async () => {
     process.env.DSH_HOME = home
-    const ctx = gateCtx({ workspaceRegistry: fakeRegistry() })
-    const dispose = projectPlugin(ctx, {})
+    const { ctx, portsOf } = gateCtx({ workspaceRegistry: fakeRegistry() })
+    const dispose = projectPlugin(ctx as never, {})
     try {
-      const projects = injectProjectSeam(ctx, PROJECT_SEAM_KEYS.projects, () =>
-        stubProjectsService(),
-      )
+      const projects = portsOf()[PROJECT_SEAM_KEYS.projects]!
       const result = await projects.registerProject({
         workspaceDir: 'Z:\\tmp\\fix8-ws',
         name: 'fix8-ws',
@@ -154,21 +166,19 @@ describe('fix-8 ② worktrees 常驻工厂进独立装配 + Port 补 create/dele
 
   /** 归属解析链消费 projects 关系行——repo 须先注册（identity 同锚命中才 isGit:true） */
   async function setupRegistered(): Promise<{
-    ctx: ReturnType<typeof gateCtx>
+    portsOf: () => ProjectPortsSnapshot
     dispose: () => void
   }> {
     process.env.DSH_HOME = gitHome
-    const ctx = gateCtx({ workspaceRegistry: fakeRegistry() })
-    const dispose = projectPlugin(ctx, {})
-    const projects = injectProjectSeam(ctx, PROJECT_SEAM_KEYS.projects, () =>
-      stubProjectsService(),
-    )
+    const { ctx, portsOf } = gateCtx({ workspaceRegistry: fakeRegistry() })
+    const dispose = projectPlugin(ctx as never, {})
+    const projects = portsOf()[PROJECT_SEAM_KEYS.projects]!
     await projects.registerProject({
       workspaceDir: repo,
       name: 'repo',
       forgeDir: join(repo, '.forge', 'docs'),
     })
-    return { ctx, dispose }
+    return { portsOf, dispose }
   }
 
   afterAll(() => {
@@ -185,15 +195,9 @@ describe('fix-8 ② worktrees 常驻工厂进独立装配 + Port 补 create/dele
     '真 git 仓下 forge.worktrees list 非 empty（isGit=true）——非恒兜底',
     { timeout: 30_000 },
     async () => {
-      const { ctx, dispose } = await setupRegistered()
+      const { portsOf, dispose } = await setupRegistered()
       try {
-        const worktrees = injectProjectSeam(
-          ctx,
-          PROJECT_SEAM_KEYS.worktrees,
-          () => {
-            throw new Error('forge.worktrees seam missing')
-          },
-        )
+        const worktrees = portsOf()[PROJECT_SEAM_KEYS.worktrees]!
         let last: unknown
         const norm = (p: string): string => p.replaceAll('\\', '/')
         for (let i = 0; i < 50; i++) {
@@ -218,15 +222,9 @@ describe('fix-8 ② worktrees 常驻工厂进独立装配 + Port 补 create/dele
     'WorktreeServicePort 补 create/delete 动词：真 git 仓创建 → 清单在册 → 删除',
     { timeout: 30_000 },
     async () => {
-      const { ctx, dispose } = await setupRegistered()
+      const { portsOf, dispose } = await setupRegistered()
       try {
-        const worktrees = injectProjectSeam(
-          ctx,
-          PROJECT_SEAM_KEYS.worktrees,
-          () => {
-            throw new Error('forge.worktrees seam missing')
-          },
-        )
+        const worktrees = portsOf()[PROJECT_SEAM_KEYS.worktrees]!
         // 能力解析等待（gitWorktree 探测异步 provide）
         for (let i = 0; i < 50; i++) {
           const r = await worktrees.list({ projectRoot: repo })

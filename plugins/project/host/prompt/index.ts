@@ -1,12 +1,13 @@
 // host/prompt · forge:tenets / forge:doc-style 两段注册与目录事实现查
 // （prompt-consolidation design 二/三/4.1——两段注册点归 project 插件，目录事实在 project
-// 内直取：project 即 forge_dirs 汇总方，经 forge.projectResolution / forge.dirFacts 两缝
-// （本插件 provide）+ 目录键声明注册表现查，替代 spec 侧 resolveSpecPromptProject 的五缝
-// 反射链）。段 text 回调同步、目录事实现查异步——绝对路径渲染落官方 `system-prompt/assemble`
-// waterfall（spec 同款官方机械；事件面缺席/现查失败 = 段文本保持相对根记法，降级不阻载）。
-// 在场性每次求值现查零缓存（AGENTS 1.6）。
+// 内直取：project 即 forge_dirs 汇总方，经 portsOf() 五缝端口快照（forge.projectResolution /
+// forge.dirFacts——M2 起包内直调不再反射）+ 目录键声明注册表现查，替代 spec 侧
+// resolveSpecPromptProject 的五缝反射链）。段 text 回调同步、目录事实现查异步——绝对路径
+// 渲染落官方 `system-prompt/assemble` waterfall（spec 同款官方机械；端口缺席/现查失败 =
+// 段文本保持相对根记法，降级不阻载）。在场性每次求值现查零缓存（AGENTS 1.6）。
 
 import { dirname, join } from 'node:path'
+import type { ProjectPortsSnapshot } from '@dsh-forge/lib-api/plugin-events'
 import {
   collectDeclaredDirKeys,
   declaredEntryOf,
@@ -80,18 +81,14 @@ function sepOf(path: string): string {
   return path.includes('\\') ? '\\' : '/'
 }
 
-/** 缝惰性工厂结构读取（reflect.get 缝键 → 工厂调用 → 方法在场校验；缺席/劣形/抛 = undefined） */
-function seamFaceOf(
-  ctx: unknown,
-  seamKey: string,
+/** 端口快照缝面结构读取（portsOf() 现取 → 方法在场校验；缺席/劣形/抛 = undefined） */
+function portFaceOf(
+  portsOf: (() => ProjectPortsSnapshot) | undefined,
+  key: keyof ProjectPortsSnapshot,
   method: string,
 ): Record<string, unknown> | undefined {
   try {
-    const factory = (
-      ctx as { reflect?: { get?(name: string): unknown } }
-    ).reflect?.get?.(seamKey)
-    if (typeof factory !== 'function') return undefined
-    const face = (factory as () => unknown)()
+    const face: unknown = portsOf?.()[key]
     if (
       face === null ||
       typeof face !== 'object' ||
@@ -105,14 +102,18 @@ function seamFaceOf(
   }
 }
 
+/** 五缝端口快照提供方（host/index.ts 装配期注入的 portsOf 闭包——缺席 = 全缝降级） */
+export type PortsOf = (() => ProjectPortsSnapshot) | undefined
+
 /**
- * 会话 → 提示段项目事实现查（forge.projectResolution / forge.dirFacts 两缝结构消费——本插件
- * provide 的五缝同值键，每次装配现查零缓存 AGENTS 1.6）：cwd → 项目归属（worktree 归拢主项目）
- * → 目录键锚清单；spec.dir 经当次声明注册表带参解析（slug 占位写法）后去 slug 段。
- * 归属未定/缝缺席 = undefined（段文本退相对根记法）；归属已定但目录未解析 = 只给 isGit。
+ * 会话 → 提示段项目事实现查（portsOf() 五缝端口快照结构消费——装配期闭包直调，每次
+ * 装配现查零缓存 AGENTS 1.6）：cwd → 项目归属（worktree 归拢主项目）→ 目录键锚清单；
+ * spec.dir 经当次声明注册表带参解析（slug 占位写法）后去 slug 段。
+ * 归属未定/端口缺席 = undefined（段文本退相对根记法）；归属已定但目录未解析 = 只给 isGit。
  */
 export async function resolveTenetsFacts(
   ctx: unknown,
+  portsOf: PortsOf,
   cwd: string | undefined,
   diag?: PromptDiag,
 ): Promise<TenetsFacts | undefined> {
@@ -124,8 +125,8 @@ export async function resolveTenetsFacts(
     })
     return undefined
   }
-  const resolution = seamFaceOf(
-    ctx,
+  const resolution = portFaceOf(
+    portsOf,
     'forge.projectResolution',
     'resolveProject',
   )
@@ -133,7 +134,7 @@ export async function resolveTenetsFacts(
     diag?.({
       level: 'warn',
       event: 'project-prompt-dirs',
-      message: 'forge.projectResolution 缝缺席——段文本退相对根记法',
+      message: 'forge.projectResolution 端口缺席——段文本退相对根记法',
     })
     return undefined
   }
@@ -149,7 +150,7 @@ export async function resolveTenetsFacts(
       typeof resolved?.projectId === 'string' && resolved.isGit === true
     const listed = byGit
       ? undefined
-      : seamFaceOf(ctx, 'forge.projects', 'listProjects')
+      : portFaceOf(portsOf, 'forge.projects', 'listProjects')
     const rows =
       listed === undefined
         ? []
@@ -170,12 +171,12 @@ export async function resolveTenetsFacts(
       return { isGit: byGit }
     }
     const facts: { isGit: boolean; dirs?: TenetsDirs } = { isGit: byGit }
-    const dirFacts = seamFaceOf(ctx, 'forge.dirFacts', 'listAnchors')
+    const dirFacts = portFaceOf(portsOf, 'forge.dirFacts', 'listAnchors')
     if (dirFacts === undefined) {
       diag?.({
         level: 'warn',
         event: 'project-prompt-dirs',
-        message: 'forge.dirFacts 缝缺席——段文本退相对根记法',
+        message: 'forge.dirFacts 端口缺席——段文本退相对根记法',
       })
       return facts
     }
@@ -252,6 +253,7 @@ export async function resolveTenetsFacts(
 export function installProjectPromptSections(
   ctx: unknown,
   diag?: PromptDiag,
+  portsOf?: PortsOf,
 ): () => void {
   // waterfall 快照（text 回调同步读——绝对路径渲染由 waterfall 改写承担；快照只为
   // 后续装配的初始值收敛，检测永不缓存：每次装配现查改写，AGENTS 1.6）
@@ -332,6 +334,7 @@ export function installProjectPromptSections(
           try {
             const facts = await resolveTenetsFacts(
               ctx,
+              portsOf,
               sessionCwdOf(context),
               diag,
             )

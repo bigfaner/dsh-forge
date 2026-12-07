@@ -13,23 +13,25 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { openDomainDb } from './db/connection.js'
-import {
-  injectProjectSeam,
-  PROJECT_SEAM_KEYS,
-  stubProjectsService,
-  type SeamCtxFace,
-} from './assembly/seams.js'
+import { PROJECT_SEAM_KEYS } from './assembly/seams.js'
+import type { ProjectPortsSnapshot } from '@dsh-forge/lib-api/plugin-events'
+import { FORGE_PROJECT_PORTS_QUERY } from '@dsh-forge/lib-api/plugin-events'
 import projectPlugin from './index.js'
 
-/** 独立装配态 ctx（index.default-assembly.test.ts 同型——workspaceRegistry 具名服务在场）。 */
-function standaloneCtx(): SeamCtxFace & { workspaceRegistry: unknown } {
+/** 独立装配态 ctx（index.default-assembly.test.ts 同型——workspaceRegistry 具名服务在场；
+ *  on 捕获 project-ports-query 查询监听，M2 五缝消费面）。 */
+function standaloneCtx(): {
+  ctx: Record<string, unknown>
+  portsOf: () => ProjectPortsSnapshot
+} {
   const registry = new Map<
     string,
     { id: string; path: string; title: string }
   >()
   let seq = 0
   const provided = new Map<string, () => unknown>()
-  return {
+  const queryListeners: ((payload: unknown) => unknown)[] = []
+  const ctx: Record<string, unknown> = {
     workspaceRegistry: {
       list: async () => [...registry.values()],
       get: async (id: string) => registry.get(id),
@@ -51,6 +53,19 @@ function standaloneCtx(): SeamCtxFace & { workspaceRegistry: unknown } {
         provided.set(name, value as () => unknown)
       },
       get: (name: string) => provided.get(name),
+    },
+    on: (event: string, listener: (payload: unknown) => unknown) => {
+      if (event === FORGE_PROJECT_PORTS_QUERY) queryListeners.push(listener)
+      return () => undefined
+    },
+  }
+  return {
+    ctx,
+    portsOf: () => {
+      const handler = queryListeners.at(-1)
+      if (handler === undefined)
+        throw new Error('project-ports-query 监听未挂接')
+      return handler({}) as ProjectPortsSnapshot
     },
   }
 }
@@ -108,14 +123,10 @@ describe('打开项目库 home 链后规范化（dsh home 层级）', () => {
         join(j.target, 'forge', 'db', 'project', 'project.db'),
       )
       process.env.DSH_HOME = j.entry
-      const ctx = standaloneCtx()
-      const dispose = projectPlugin(ctx, {})
+      const { ctx, portsOf } = standaloneCtx()
+      const dispose = projectPlugin(ctx as never, {})
       try {
-        const projects = injectProjectSeam(
-          ctx,
-          PROJECT_SEAM_KEYS.projects,
-          () => stubProjectsService(),
-        )
+        const projects = portsOf()[PROJECT_SEAM_KEYS.projects]!
         const result = await projects.registerProject({
           workspaceDir: 'Z:\\tmp\\proj-canon-ws',
           name: 'proj-canon-ws',

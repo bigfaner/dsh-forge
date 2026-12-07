@@ -1904,10 +1904,12 @@ describe('基线全条目拆线夹具（5.2 AC——每条契约提供方/消费
         checkContracts([c], buildIndexes([producerFixture, consumerFixture]))
           .failures,
       ).toEqual([])
-      // 删提供方（保留消费方）→ 红并点名
-      const noProducer = checkContracts([c], buildIndexes([consumerFixture]))
-      expect(noProducer.failures).toHaveLength(1)
-      expect(noProducer.failures[0]).toContain(c.id)
+      // 删提供方（required > 0 时保留消费方）→ 红并点名（required 0 侧 = 改登记退役面，不判）
+      if ((c.producer.required ?? 1) > 0) {
+        const noProducer = checkContracts([c], buildIndexes([consumerFixture]))
+        expect(noProducer.failures).toHaveLength(1)
+        expect(noProducer.failures[0]).toContain(c.id)
+      }
       // 删消费方（required > 0 时）→ 红并点名
       if ((c.consumer.required ?? 1) > 0) {
         const noConsumer = checkContracts([c], buildIndexes([producerFixture]))

@@ -174,9 +174,9 @@
       "export": "forge.projects",
       "channel": "service-key",
       "producer": {
-        "required": 1,
-        "found": 1,
-        "sites": ["plugins/project/host/assembly/seams.ts"],
+        "required": 0,
+        "found": 0,
+        "sites": [],
         "match": {
           "kind": "reflect",
           "method": "provide",
@@ -198,16 +198,16 @@
         }
       },
       "status": "wired",
-      "note": "project 五缝点分缝（PROJECT_SEAM_KEYS.projects 同值）——spec/task-loop typert 身份解析现查；5.2——producer 判定改 reflect provide 调用点锚（registerProjectSeams 的循环 provide：provide.call(ctx.reflect, key, factory) 的 key 经 plan 解构绑定追溯到 PROJECT_SEAM_KEYS 常量表，表内每键各记一次调用点；删调用留表即红，文本锚退役）"
+      "note": "project 五缝点分缝（PROJECT_SEAM_KEYS.projects 同值）——spec/task-loop typert 身份解析现查；M2 task 4——project 侧 provide 面退役（五缝 provider 表 + forge/project-ports-query 查询应答取代 reflect.provide），producer 侧改登记 required 0（spec/task-loop 消费面在任务 5 退役时再收口）"
     },
     {
       "id": "forge.worktrees",
       "export": "forge.worktrees",
       "channel": "service-key",
       "producer": {
-        "required": 1,
-        "found": 1,
-        "sites": ["plugins/project/host/assembly/seams.ts"],
+        "required": 0,
+        "found": 0,
+        "sites": [],
         "match": {
           "kind": "reflect",
           "method": "provide",
@@ -229,16 +229,16 @@
         }
       },
       "status": "wired",
-      "note": "project 五缝 worktrees 缝——spec/task-loop 键族快照清单源（缺席回退单键降级）；5.2——producer 判定改循环 provide 调用点锚（PROJECT_SEAM_KEYS 回值，同 forge.projects）"
+      "note": "project 五缝 worktrees 缝——spec/task-loop 键族快照清单源（缺席回退单键降级）；M2 task 4——project 侧 provide 面退役（同 forge.projects 改登记 required 0，任务 5 消费侧退役时再收口）"
     },
     {
       "id": "forge.projectResolution",
       "export": "forge.projectResolution",
       "channel": "service-key",
       "producer": {
-        "required": 1,
-        "found": 1,
-        "sites": ["plugins/project/host/assembly/seams.ts"],
+        "required": 0,
+        "found": 0,
+        "sites": [],
         "match": {
           "kind": "reflect",
           "method": "provide",
@@ -258,7 +258,7 @@
         }
       },
       "status": "wired",
-      "note": "project 五缝归属解析缝（PROJECT_SEAM_KEYS.projectResolution 同值）——spec 提示段项目归属现查 seamFaceOf(ctx, 'forge.projectResolution', 'resolveProject')；盘点补登 2026-12-08（M2 task 4 改造前补登——五缝反射面退役改造中不因漏登红挡路）"
+      "note": "project 五缝归属解析缝（PROJECT_SEAM_KEYS.projectResolution 同值）——spec 提示段项目归属现查 seamFaceOf(ctx, 'forge.projectResolution', 'resolveProject')；M2 task 4——project 侧 provide 面退役（改登记 required 0，producer = resolveProjectSeamProviders provider 表非反射）；盘点补登 2026-12-08（M2 task 4 改造前补登——五缝反射面退役改造中不因漏登红挡路）"
     },
     {
       "id": "dirKeys.<declarer>",
@@ -322,6 +322,33 @@
       },
       "status": "wired",
       "note": "循环首次认领成功发射（2.1）→ spec 监听体三步（开工 → 写交接 → 推进，2.2）——lib 单源类型化收发"
+    },
+    {
+      "id": "forge/project-ports-query",
+      "export": "FORGE_PROJECT_PORTS_QUERY",
+      "channel": "cordis-event",
+      "mode": "serial",
+      "producer": {
+        "required": 1,
+        "found": 1,
+        "sites": ["plugins/project/host/index.ts"],
+        "match": {
+          "kind": "lib-call",
+          "exports": ["onForgeProjectPortsQuery"]
+        }
+      },
+      "consumer": {
+        "required": 0,
+        "found": 0,
+        "sites": [],
+        "match": {
+          "kind": "reflect",
+          "method": "get",
+          "key": "forge/project-ports-query"
+        }
+      },
+      "status": "wired",
+      "note": "M2 task 4：project 五缝 provider 表查询应答面（onForgeProjectPortsQuery——每次 portsOf() 现答）；消费方 task-loop/spec 的 queryForgeProjectPorts 现查在后续任务接线，届时 consumer 改 lib-call 判定"
     },
     {
       "id": "forge/task-settled",
@@ -458,9 +485,9 @@
       "export": "forge.dirFacts",
       "channel": "service-key",
       "producer": {
-        "required": 1,
-        "found": 1,
-        "sites": ["plugins/project/host/assembly/seams.ts"],
+        "required": 0,
+        "found": 0,
+        "sites": [],
         "match": {
           "kind": "reflect",
           "method": "provide",
@@ -480,16 +507,16 @@
         }
       },
       "status": "wired",
-      "note": "project 五缝 dirFacts 缝（PROJECT_SEAM_KEYS.dirFacts 同值）——spec 提示段锚清单现查 seamFaceOf(ctx, 'forge.dirFacts', 'listAnchors')；5.2——producer 改循环 provide 调用点锚（PROJECT_SEAM_KEYS 回值），consumer 改 call-arg 锚（seamFaceOf 调用缝键实参位；删调用留常量/注释即红，文本锚退役）；盘点补登 2026-12-07"
+      "note": "project 五缝 dirFacts 缝（PROJECT_SEAM_KEYS.dirFacts 同值）——spec 提示段锚清单现查 seamFaceOf(ctx, 'forge.dirFacts', 'listAnchors')；M2 task 4——project 侧 provide 面退役（改登记 required 0）；盘点补登 2026-12-07"
     },
     {
       "id": "forge.bugs",
       "export": "forge.bugs",
       "channel": "service-key",
       "producer": {
-        "required": 1,
-        "found": 1,
-        "sites": ["plugins/project/host/assembly/seams.ts"],
+        "required": 0,
+        "found": 0,
+        "sites": [],
         "match": {
           "kind": "reflect",
           "method": "provide",
@@ -508,7 +535,7 @@
         }
       },
       "status": "wired",
-      "note": "project 五缝 bugs 缝（PROJECT_SEAM_KEYS.bugs 同值，工厂形态 () => service）——task-loop bugs 面工厂现查（forge.bugs seam absent 即 throw，独立模式兜底 stubBugsService）；5.2——producer 判定改循环 provide 调用点锚（PROJECT_SEAM_KEYS 回值，同 forge.projects）；盘点补登 2026-12-07"
+      "note": "project 五缝 bugs 缝（PROJECT_SEAM_KEYS.bugs 同值，工厂形态 () => service）——task-loop bugs 面工厂现查（forge.bugs seam absent 即 throw，独立模式兜底 stubBugsService）；M2 task 4——project 侧 provide 面退役（同 forge.projects 改登记 required 0，任务 5 消费侧退役时再收口）；盘点补登 2026-12-07"
     },
     {
       "id": "forgeCombo",

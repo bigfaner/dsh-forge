@@ -16,9 +16,11 @@ import {
   FORGE_DOC_STYLE_SECTION_ORDER,
   renderDocStyleSection,
 } from '../../host/prompt/doc-style.js'
+import type { ProjectPortsSnapshot } from '@dsh-forge/lib-api/plugin-events'
 import {
   installProjectPromptSections,
   resolveTenetsFacts,
+  type PortsOf,
 } from '../../host/prompt/index.js'
 import {
   TENETS_COMMUNICATION_MD,
@@ -156,7 +158,8 @@ describe('host/dirs 出口（本地实现切面）', () => {
 })
 
 describe('installProjectPromptSections（官方 systemPrompt.section 正门装配）', () => {
-  /** systemPrompt + 事件总线最小桩（捕获注册面与 waterfall 监听） */
+  /** systemPrompt + 事件总线最小桩（捕获注册面与 waterfall 监听；reflect 只承载 dirKeys
+   *  声明拉取——M2 起五缝端口经 portsOf 闭包注入，零反射） */
   function stubCtx() {
     const sections: { name: string; order: number; text: unknown }[] = []
     const listeners: Record<string, unknown[]> = {}
@@ -175,11 +178,7 @@ describe('installProjectPromptSections（官方 systemPrompt.section 正门装�
         return () => undefined
       },
       reflect: {
-        get: (name: string) => {
-          if (name === 'forge.projectResolution')
-            return () => ({ resolveProject: async () => null })
-          return undefined
-        },
+        get: () => undefined,
         props: {},
       },
     }
@@ -199,7 +198,7 @@ describe('installProjectPromptSections（官方 systemPrompt.section 正门装�
     expect(sections.length).toBe(0)
   })
 
-  it('waterfall：归属未定 = 段文本退相对根记法（不改写）；缝缺席 = 零注册降级', async () => {
+  it('waterfall：归属未定 = 段文本退相对根记法（不改写）；systemPrompt 缝缺席 = 零注册降级', async () => {
     const { ctx, sections, listeners } = stubCtx()
     installProjectPromptSections(ctx)
     const listener = listeners['system-prompt/assemble']![0] as (
@@ -213,12 +212,12 @@ describe('installProjectPromptSections（官方 systemPrompt.section 正门装�
         text: (s.text as () => string)(),
       })),
     }
+    // portsOf 缺席 = 归属解析端口缺席 → facts undefined → 段文本保持相对根记法（退路形态）
     await listener(
       assembly,
       { agent: { session: { header: { cwd: 'Z:\\ws' } } } },
       async () => 'settled',
     )
-    // resolveProject 恒 null → 归属未定 → 段文本保持相对根记法（退路形态）
     expect(
       assembly.sections.find((s) => s.name === 'forge:tenets')!.text,
     ).toContain('文档根：`.forge/`')
@@ -250,29 +249,36 @@ describe('installProjectPromptSections（官方 systemPrompt.section 正门装�
       ): string => join(deps.workspaceRoot, '.forge', 'specs', params.slug),
     }
     const base = stubCtx()
+    const portsOf: PortsOf = (): ProjectPortsSnapshot =>
+      ({
+        'forge.projectResolution': {
+          resolveProject: async () => ({ projectId: 'p1', isGit: true }),
+        },
+        'forge.dirFacts': { listAnchors: async () => anchors },
+      }) as unknown as ProjectPortsSnapshot
     const ctx = {
       ...base.ctx,
       reflect: {
         props: { 'dirKeys.spec': true },
         get(name: string) {
-          if (name === 'forge.projectResolution')
-            return () => ({
-              resolveProject: async () => ({ projectId: 'p1', isGit: true }),
-            })
-          if (name === 'forge.dirFacts')
-            return () => ({ listAnchors: async () => anchors })
           if (name === 'dirKeys.spec') return { 'spec.dir': specDirEntry }
           return undefined
         },
       },
     }
-    return { ctx, ws, sections: base.sections, listeners: base.listeners }
+    return {
+      ctx,
+      portsOf,
+      ws,
+      sections: base.sections,
+      listeners: base.listeners,
+    }
   }
 
   describe('目录事实可查（fake 目录键样本路径——prompt-consolidation/pr3a）', () => {
     it('resolveTenetsFacts：文档根与四目录 = 绝对路径（行尾分隔符随样本路径）', async () => {
-      const { ctx, ws } = resolvableCtx()
-      const facts = await resolveTenetsFacts(ctx, join(ws, 'ws-a'))
+      const { ctx, portsOf, ws } = resolvableCtx()
+      const facts = await resolveTenetsFacts(ctx, portsOf, join(ws, 'ws-a'))
       expect(facts).toEqual({
         isGit: true,
         dirs: {
@@ -287,8 +293,8 @@ describe('installProjectPromptSections（官方 systemPrompt.section 正门装�
     })
 
     it('waterfall：tenets 段文档根与四目录均绝对路径，不含 .forge/ 相对根记法；分隔符随样本路径', async () => {
-      const { ctx, ws, sections, listeners } = resolvableCtx()
-      installProjectPromptSections(ctx)
+      const { ctx, portsOf, ws, sections, listeners } = resolvableCtx()
+      installProjectPromptSections(ctx, undefined, portsOf)
       const listener = listeners['system-prompt/assemble']![0] as (
         assembly: { sections: { name: string; text: string }[] },
         context: unknown,
@@ -321,8 +327,8 @@ describe('installProjectPromptSections（官方 systemPrompt.section 正门装�
     })
 
     it('waterfall：doc-style 段 ADR 落点 = 含真实项目根的绝对路径', async () => {
-      const { ctx, ws, sections, listeners } = resolvableCtx()
-      installProjectPromptSections(ctx)
+      const { ctx, portsOf, ws, sections, listeners } = resolvableCtx()
+      installProjectPromptSections(ctx, undefined, portsOf)
       const listener = listeners['system-prompt/assemble']![0] as (
         assembly: { sections: { name: string; text: string }[] },
         context: unknown,

@@ -9,20 +9,21 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import {
-  injectProjectSeam,
-  PROJECT_SEAM_KEYS,
-  type SeamCtxFace,
-} from './assembly/seams.js'
+import { PROJECT_SEAM_KEYS } from './assembly/seams.js'
+import type { ProjectPortsSnapshot } from '@dsh-forge/lib-api/plugin-events'
+import { FORGE_PROJECT_PORTS_QUERY } from '@dsh-forge/lib-api/plugin-events'
 import projectPlugin from './index.js'
 
-/** cordis inject 门守卫代理 ctx（index.fix8-assembly.test.ts 同构——reflect 面直通） */
-function gateCtx(
-  services: Record<string, unknown>,
-): SeamCtxFace & Record<string, unknown> {
+/** cordis inject 门守卫代理 ctx（index.fix8-assembly.test.ts 同构——reflect 面直通；
+ *  on 捕获 project-ports-query 查询监听，M2 五缝消费面） */
+function gateCtx(services: Record<string, unknown>): {
+  ctx: Record<string, unknown>
+  portsOf: () => ProjectPortsSnapshot
+} {
   const provided = new Map<string, unknown>()
+  const queryListeners: ((payload: unknown) => unknown)[] = []
   const target: Record<string, unknown> = { ...services, reflect: undefined }
-  return new Proxy(target, {
+  const ctx: Record<string, unknown> = new Proxy(target, {
     get(t, prop, receiver) {
       if (prop === 'provide') {
         return (name: string, value?: unknown) => {
@@ -37,6 +38,12 @@ function gateCtx(
           get: (name: string) => provided.get(name),
         }
       }
+      if (prop === 'on') {
+        return (event: string, listener: (payload: unknown) => unknown) => {
+          if (event === FORGE_PROJECT_PORTS_QUERY) queryListeners.push(listener)
+          return () => undefined
+        }
+      }
       if (
         typeof prop === 'string' &&
         !(projectPlugin.inject as readonly string[]).includes(prop)
@@ -45,7 +52,16 @@ function gateCtx(
       }
       return Reflect.get(t, prop, receiver)
     },
-  }) as SeamCtxFace & Record<string, unknown>
+  })
+  return {
+    ctx,
+    portsOf: () => {
+      const handler = queryListeners.at(-1)
+      if (handler === undefined)
+        throw new Error('project-ports-query 监听未挂接')
+      return handler({}) as ProjectPortsSnapshot
+    },
+  }
 }
 
 /** 真 git 仓 fixture（unborn HEAD 不可用——首提交） */
@@ -88,7 +104,7 @@ describe('be41552e forge.projectResolution 缝常驻工厂（装配级接线）'
         ['-C', repo, 'worktree', 'add', '-b', 'wt-branch', wt, 'main'],
         { stdio: 'ignore' },
       )
-      const ctx = gateCtx({
+      const { ctx, portsOf } = gateCtx({
         workspaceRegistry: {
           list: async () => [],
           get: async () => undefined,
@@ -97,32 +113,24 @@ describe('be41552e forge.projectResolution 缝常驻工厂（装配级接线）'
           resolveByPath: async () => undefined,
         },
       })
-      const dispose = projectPlugin(ctx, {})
+      const dispose = projectPlugin(ctx as never, {})
       try {
-        const projects = injectProjectSeam(
-          ctx,
-          PROJECT_SEAM_KEYS.projects,
-          () => {
-            throw new Error('forge.projects seam missing')
-          },
-        )
+        const projects = portsOf()[PROJECT_SEAM_KEYS.projects]!
         const registered = await projects.registerProject({
           workspaceDir: repo,
           name: 'repo-main',
           forgeDir: join(repo, '.forge', 'docs'),
         })
-        const resolution = injectProjectSeam(
-          ctx,
-          PROJECT_SEAM_KEYS.projectResolution,
-          () => {
-            throw new Error('forge.projectResolution seam missing')
-          },
-        )
-        await expect(resolution.resolveProject(wt)).resolves.toMatchObject({
+        const resolution = portsOf()[PROJECT_SEAM_KEYS.projectResolution]
+        expect(
+          resolution,
+          '归属缝端口在快照内（直调 identity 装配产物）',
+        ).toBeDefined()
+        await expect(resolution!.resolveProject(wt)).resolves.toMatchObject({
           projectId: registered.projectId,
           isGit: true,
         })
-        await expect(resolution.resolveProject(repo)).resolves.toMatchObject({
+        await expect(resolution!.resolveProject(repo)).resolves.toMatchObject({
           projectId: registered.projectId,
           isGit: true,
         })

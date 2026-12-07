@@ -15,7 +15,7 @@ export interface BugToolSessionContext {
   readonly cwd: string | undefined
 }
 
-/** cwd → projectId 解析器（装配面注入——own db 行派生 / projectResolution 缝退路；可异步） */
+/** cwd → projectId 解析器（装配面注入——own db 行派生单源，M2 起零缝依赖；可异步） */
 export type BugProjectIdResolver = (
   cwd: string,
 ) => string | undefined | Promise<string | undefined>

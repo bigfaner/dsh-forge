@@ -9,12 +9,9 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { assembleProjectHostSide } from '../assembly/host-side.js'
-import {
-  injectProjectSeam,
-  PROJECT_SEAM_KEYS,
-  stubProjectsService,
-  type SeamCtxFace,
-} from '../assembly/seams.js'
+import { PROJECT_SEAM_KEYS } from '../assembly/seams.js'
+import type { ProjectPortsSnapshot } from '@dsh-forge/lib-api/plugin-events'
+import { FORGE_PROJECT_PORTS_QUERY } from '@dsh-forge/lib-api/plugin-events'
 import { createDefaultExtensionPoints } from './extension-points.js'
 import projectPlugin from '../index.js'
 
@@ -67,23 +64,22 @@ afterAll(() => {
   }
 })
 
-/** typed emit 收集器 + reflect 缝 + workspaceRegistry 具名服务的装配态 ctx */
+/** typed emit 收集器 + reflect 缝 + workspaceRegistry 具名服务的装配态 ctx；
+ *  on 捕获 project-ports-query 查询监听（M2 五缝消费面）。 */
 function wiringCtx(): {
-  ctx: SeamCtxFace & {
-    emit: (event: string, payload: unknown) => void
-    workspaceRegistry: unknown
-    provide: (name: string, value?: unknown) => unknown
-  }
+  ctx: Record<string, unknown>
+  portsOf: () => ProjectPortsSnapshot
   events: Array<Record<string, unknown>>
 } {
   const events: Array<Record<string, unknown>> = []
   const provided = new Map<string, () => unknown>()
+  const queryListeners: ((payload: unknown) => unknown)[] = []
   const registry = new Map<
     string,
     { id: string; path: string; title: string }
   >()
   let seq = 0
-  const ctx = {
+  const ctx: Record<string, unknown> = {
     emit: (event: string, payload: unknown) => {
       events.push({ event, ...(payload as Record<string, unknown>) })
     },
@@ -112,16 +108,31 @@ function wiringCtx(): {
     // 官方 provide 面（ctx mixin accessor——worktreePlugin/gitWorktree 能力服务与 identity
     // 自注入共消费；测试态与 reflect 缝共存储，get 取原始服务值/工厂函数）
     provide(name: string, value?: unknown) {
-      provided.set(name, value)
+      provided.set(name, value as () => unknown)
+    },
+    on: (event: string, listener: (payload: unknown) => unknown) => {
+      if (event === FORGE_PROJECT_PORTS_QUERY) queryListeners.push(listener)
+      return () => undefined
     },
   }
-  return { ctx, events }
+  return {
+    ctx,
+    events,
+    portsOf: () => {
+      const handler = queryListeners.at(-1)
+      if (handler === undefined)
+        throw new Error('project-ports-query 监听未挂接')
+      return handler({}) as ProjectPortsSnapshot
+    },
+  }
 }
 
-const waitCapability = async (ctx: SeamCtxFace): Promise<unknown> => {
+const waitCapability = async (ctx: unknown): Promise<unknown> => {
   const deadline = Date.now() + 15_000
   for (;;) {
-    const cap = ctx.reflect?.get?.('gitWorktree')
+    const cap = (
+      ctx as { reflect?: { get?(name: string): unknown } }
+    ).reflect?.get?.('gitWorktree')
     if (cap !== undefined) return cap
     if (Date.now() > deadline)
       throw new Error(
@@ -142,25 +153,17 @@ describe('缓存诊断接类型化发射面（bug 5a9568c8——生产装配入�
     const consoleInfo = vi
       .spyOn(console, 'info')
       .mockImplementation(() => undefined)
-    const { ctx, events } = wiringCtx()
-    const dispose = projectPlugin(ctx, {})
+    const { ctx, events, portsOf } = wiringCtx()
+    const dispose = projectPlugin(ctx as never, {})
     try {
       await waitCapability(ctx)
-      const projects = injectProjectSeam(ctx, PROJECT_SEAM_KEYS.projects, () =>
-        stubProjectsService(),
-      )
+      const projects = portsOf()[PROJECT_SEAM_KEYS.projects]!
       await projects.registerProject({
         workspaceDir: REPO,
         name: 'cache-diag',
         forgeDir: join(REPO, '.forge', 'docs'),
       })
-      const worktrees = injectProjectSeam(
-        ctx,
-        PROJECT_SEAM_KEYS.worktrees,
-        () => {
-          throw new Error('forge.worktrees seam missing')
-        },
-      )
+      const worktrees = portsOf()[PROJECT_SEAM_KEYS.worktrees]!
       // 命中：首读填充（fs.watch 挂接初期的失效事件在此窗口沉降），其后读取命中 → debug 级 typed 事件
       await worktrees.list({ projectRoot: REPO })
       const debugHit = await (async (): Promise<

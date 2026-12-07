@@ -9,12 +9,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import type { OfficialRegistryFace } from './projects/registry-adapter.js'
-import type { SeamCtxFace } from './assembly/seams.js'
-import {
-  injectProjectSeam,
-  PROJECT_SEAM_KEYS,
-  stubProjectsService,
-} from './assembly/seams.js'
+import { PROJECT_SEAM_KEYS } from './assembly/seams.js'
+import type { ProjectPortsSnapshot } from '@dsh-forge/lib-api/plugin-events'
+import { FORGE_PROJECT_PORTS_QUERY } from '@dsh-forge/lib-api/plugin-events'
 import { openDomainDb } from './db/connection.js'
 import projectPlugin from './index.js'
 
@@ -71,17 +68,22 @@ function poisonedCoreProjects(): {
 }
 
 /** 集成态 ctx：core forgeProjects 经 reflect.get 可读（core 键在场形状）；workspaceRegistry
- *  走 inject 声明属性访问；顶层 provide 面在场（identity 服务 provide 缝消费）。 */
+ *  走 inject 声明属性访问；顶层 provide 面在场（identity 服务 provide 缝消费）；on 捕获
+ *  project-ports-query 查询监听（M2 五缝消费面）。 */
 function integratedCtx(services: {
   forgeProjects?: unknown
   workspaceRegistry?: OfficialRegistryFace
-}): SeamCtxFace & Record<string, unknown> {
+}): {
+  ctx: Record<string, unknown>
+  portsOf: () => ProjectPortsSnapshot
+} {
   const provided = new Map<string, unknown>()
+  const queryListeners: ((payload: unknown) => unknown)[] = []
   const provide = (name: string, value?: unknown): unknown => {
     provided.set(name, value)
     return value
   }
-  const ctx: SeamCtxFace & Record<string, unknown> = {
+  const ctx: Record<string, unknown> = {
     workspaceRegistry: services.workspaceRegistry,
     provide,
     reflect: {
@@ -89,8 +91,20 @@ function integratedCtx(services: {
       get: (name: string) =>
         name === 'forgeProjects' ? services.forgeProjects : provided.get(name),
     },
+    on: (event: string, listener: (payload: unknown) => unknown) => {
+      if (event === FORGE_PROJECT_PORTS_QUERY) queryListeners.push(listener)
+      return () => undefined
+    },
   }
-  return ctx
+  return {
+    ctx,
+    portsOf: () => {
+      const handler = queryListeners.at(-1)
+      if (handler === undefined)
+        throw new Error('project-ports-query 监听未挂接')
+      return handler({}) as ProjectPortsSnapshot
+    },
+  }
 }
 
 /** 真机 git 仓 fixture：init.defaultBranch=main + 首提交（fix8 同款） */
@@ -140,14 +154,12 @@ describe('core forgeProjects 键在场：host 半数据源单源自有库（去 
   }> {
     process.env.DSH_HOME = home
     const core = poisonedCoreProjects()
-    const ctx = integratedCtx({
+    const { ctx, portsOf } = integratedCtx({
       forgeProjects: core.face,
       workspaceRegistry: fakeRegistry(),
     })
-    const dispose = projectPlugin(ctx, {})
-    const projects = injectProjectSeam(ctx, PROJECT_SEAM_KEYS.projects, () =>
-      stubProjectsService(),
-    )
+    const dispose = projectPlugin(ctx as never, {})
+    const projects = portsOf()[PROJECT_SEAM_KEYS.projects]!
     const result = await projects.registerProject({
       workspaceDir: repo,
       name: 'repo',

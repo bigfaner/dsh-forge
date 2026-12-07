@@ -7,23 +7,25 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it, vi } from 'vitest'
 import { openDomainDb } from './db/connection.js'
-import {
-  injectProjectSeam,
-  PROJECT_SEAM_KEYS,
-  type SeamCtxFace,
-} from './assembly/seams.js'
-import { stubProjectsService } from './assembly/seams.js'
+import { PROJECT_SEAM_KEYS } from './assembly/seams.js'
+import type { ProjectPortsSnapshot } from '@dsh-forge/lib-api/plugin-events'
+import { FORGE_PROJECT_PORTS_QUERY } from '@dsh-forge/lib-api/plugin-events'
 import projectPlugin from './index.js'
 
-/** 独立装配态 ctx：reflect 面在（provide/get——五缝注册与消费缝），workspaceRegistry 具名服务在场。 */
-function standaloneCtx(): SeamCtxFace & { workspaceRegistry: unknown } {
+/** 独立装配态 ctx：reflect 面在（dshHomePath / gitWorktree 能力防御读取），workspaceRegistry
+ *  具名服务在场；on 捕获 project-ports-query 查询监听（M2 五缝消费面）。 */
+function standaloneCtx(): {
+  ctx: Record<string, unknown>
+  portsOf: () => ProjectPortsSnapshot
+} {
   const registry = new Map<
     string,
     { id: string; path: string; title: string }
   >()
   let seq = 0
   const provided = new Map<string, () => unknown>()
-  return {
+  const queryListeners: ((payload: unknown) => unknown)[] = []
+  const ctx: Record<string, unknown> = {
     workspaceRegistry: {
       list: async () => [...registry.values()],
       get: async (id: string) => registry.get(id),
@@ -46,13 +48,25 @@ function standaloneCtx(): SeamCtxFace & { workspaceRegistry: unknown } {
       },
       get: (name: string) => provided.get(name),
     },
+    on: (event: string, listener: (payload: unknown) => unknown) => {
+      if (event === FORGE_PROJECT_PORTS_QUERY) queryListeners.push(listener)
+      return () => undefined
+    },
+  }
+  return {
+    ctx,
+    portsOf: () => {
+      const handler = queryListeners.at(-1)
+      if (handler === undefined)
+        throw new Error('project-ports-query 监听未挂接')
+      return handler({}) as ProjectPortsSnapshot
+    },
   }
 }
 
 describe('单装缺省装配（fix-7——无组合器 config 独立装配态）', () => {
   const home = mkdtempSync(join(tmpdir(), 'fix7-standalone-'))
   const previousDshHome = process.env.DSH_HOME
-  const ctx = standaloneCtx()
 
   afterAll(() => {
     if (previousDshHome === undefined) delete process.env.DSH_HOME
@@ -66,11 +80,10 @@ describe('单装缺省装配（fix-7——无组合器 config 独立装配态）
 
   it('config 缺席 → db 落 {DSH_HOME}/forge/db/project/project.db，registerProject 成功落行', async () => {
     process.env.DSH_HOME = home
-    const dispose = projectPlugin(ctx, {})
+    const { ctx, portsOf } = standaloneCtx()
+    const dispose = projectPlugin(ctx as never, {})
     try {
-      const projects = injectProjectSeam(ctx, PROJECT_SEAM_KEYS.projects, () =>
-        stubProjectsService(),
-      )
+      const projects = portsOf()[PROJECT_SEAM_KEYS.projects]!
       const result = await projects.registerProject({
         workspaceDir: 'Z:\\tmp\\fix7-ws',
         name: 'fix7-ws',
@@ -89,19 +102,16 @@ describe('单装缺省装配（fix-7——无组合器 config 独立装配态）
 
   it('bugs 缝独立装配态接真实现（registerBug 落行，非 ErrUnavailable）', async () => {
     process.env.DSH_HOME = home
-    const dispose = projectPlugin(ctx, {})
+    const { ctx, portsOf } = standaloneCtx()
+    const dispose = projectPlugin(ctx as never, {})
     try {
-      const projects = injectProjectSeam(ctx, PROJECT_SEAM_KEYS.projects, () =>
-        stubProjectsService(),
-      )
+      const projects = portsOf()[PROJECT_SEAM_KEYS.projects]!
       const registered = await projects.registerProject({
         workspaceDir: 'Z:\\tmp\\fix7-ws2',
         name: 'fix7-ws2',
         forgeDir: 'Z:\\tmp\\fix7-ws2\\.forge\\docs',
       })
-      const bugs = injectProjectSeam(ctx, PROJECT_SEAM_KEYS.bugs, () => {
-        throw new Error('bugs seam missing')
-      })
+      const bugs = portsOf()[PROJECT_SEAM_KEYS.bugs]!
       const result = await bugs.registerBug({
         projectId: registered.projectId,
         summary: '独立装配态登记',
@@ -122,13 +132,14 @@ describe('单装缺省装配（fix-7——无组合器 config 独立装配态）
     }
   })
 
-  it('五缝在独立装配态全部注册（degraded=[]）', () => {
+  it('五缝端口在独立装配态快照齐备（查询监听现答——M2 消费面）', () => {
     process.env.DSH_HOME = home
-    const ctx2 = standaloneCtx()
-    const dispose = projectPlugin(ctx2, {})
+    const { ctx, portsOf } = standaloneCtx()
+    const dispose = projectPlugin(ctx as never, {})
     try {
+      const snapshot = portsOf()
       for (const key of Object.values(PROJECT_SEAM_KEYS)) {
-        expect(typeof ctx2.reflect?.get?.(key)).toBe('function')
+        expect(snapshot[key], `端口 ${key} 在快照内`).toBeDefined()
       }
     } finally {
       dispose()
@@ -144,7 +155,8 @@ describe('单装缺省装配（fix-7——无组合器 config 独立装配态）
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     try {
-      const dispose = projectPlugin(standaloneCtx(), {})
+      const { ctx } = standaloneCtx()
+      const dispose = projectPlugin(ctx as never, {})
       dispose()
     } finally {
       const errorHit = error.mock.calls.some((c) =>
