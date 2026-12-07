@@ -1,13 +1,16 @@
 ---
 title: 插件间交互契约——分工线、分发模式、契约单源与类型化、丢失语义、在场性、接线锚、盘点基线
 summary: >-
-  插件间全部跨插件交互契约的统一纪律（用户裁决 2026-12）：①分工线——点名取数走 ctx 服务键（整体事件化时 serial）、不点名取首个有效答复走
-  bail/serial、层层包裹走 waterfall、只告知走 emit；②分发模式以官方 cordis EventsService
-  为准，不自造事件总线，监听方缺席即丢弃、serial 抛错按提供方缺席降级；③契约单源在
+  插件间全部跨插件交互契约的统一纪律（用户裁决 2026-12）：①三条硬规则——inject 名单只含官方服务；插件之间只经
+  emit/bail/serial（要数据同步用 bail、异步用 serial，同步执行段如互斥守卫 apply 必用 bail）；契约在 lib
+  单源、提供方缺席查询返回空；不动的两类 = 浏览器侧 ui 半（归
+  M3）与官方 profileContext；②分工线——服务键限官方服务与包内，点名取数走 serial，不点名取首个有效答复走
+  bail/serial、层层包裹走 waterfall、只告知走 emit；③分发模式以官方 cordis EventsService
+  为准，不自造事件总线，监听方缺席即丢弃、serial 抛错按提供方缺席降级；④契约单源在
   lib（host→lib-api、UI→lib-ui、目录键→lib-path），插件间零
-  import、类型化强制、不写键名/事件名字面量；④丢失语义——事件只保发出不保送到，每个事件必配事后自愈路径，例外须显式登记，emit
-  不得改阻塞；⑤在场性——调用期现查禁止 memoize，缺席 fail-soft 留诊断；⑥接线锚——每契约双方生产接线由结构测试锚定，拆任一侧即失败（判例
-  bug ec682458）；⑦盘点基线随 tests/contract/cross-plugin-wiring.baseline.json 落盘 +
+  import、类型化强制、不写键名/事件名字面量；⑤丢失语义——事件只保发出不保送到，每个事件必配事后自愈路径，例外须显式登记，emit
+  不得改阻塞；⑥在场性——调用期现查禁止 memoize，缺席 fail-soft 留诊断；⑦接线锚——每契约双方生产接线由结构测试锚定，拆任一侧即失败（判例
+  bug ec682458）；⑧盘点基线随 tests/contract/cross-plugin-wiring.baseline.json 落盘 +
   事件监听纪律（ctx 登记、serial 查询单监听方、监听体不向发射方抛错）。
 keywords:
   - plugin-interaction
@@ -23,8 +26,8 @@ keywords:
 id: >-
   plugin-interaction-cordis-events-service-key-contract-wiring-anchor-emit-serial-bail-waterfall-presence-detection
 status: unconfirmed
-version_ts: '2026-12-07T10:12:12.682Z'
-updated: '2026-12-07T10:12:12.682Z'
+version_ts: '2026-12-08T00:00:00.000Z'
+updated: '2026-12-08T00:00:00.000Z'
 type: conventions
 candidate_of: plugin-service-presence-detection-conventions
 ---
@@ -51,11 +54,22 @@ flowchart LR
 
 ## 分工线
 
-- 调用方点名某个插件要结果 → 默认走 **ctx 服务键**。
+- 调用方点名某个插件要结果 → 默认走 **ctx 服务键**（服务键限官方服务与包内交互；插件之间的点名取数改走 `serial` 查询事件，见下节三条硬规则）。
 - 两个插件经裁决整体事件化时，点名取数 → 走 **`serial`**，前提是该事件名只有一个提供方。
 - 调用方不点名、只问「有谁处理吗」并以首个有效答复为准 → 走 **`bail`**（同步）或 **`serial`**（异步）。
 - 需要层层包裹官方行为 → 走 **`waterfall`**。
 - 发射方不关心谁听（只告知）→ 走 **`emit`**。
+
+## 三条硬规则（插件之间，全仓适用）
+
+1. **inject 名单只含官方服务**：插件的 `inject` 名单只出现官方提供的服务，不出现其它插件提供的服务。
+2. **插件之间只经 `emit`、`bail` 与 `serial`**：只告知用 `emit`；要数据取首个应答，同步用 `bail`、异步用 `serial`——选用口径：消费点所在执行段必须保持同步（如安装互斥守卫的 apply 是不可分割同步段）时用 `bail`，可接受 `await` 时用 `serial`。
+3. **契约在 lib 单源，缺席返回空**：事件名、载荷、返回值类型在 lib 单源；提供方缺席时查询返回空，消费方按缺席口径降级并留诊断。
+
+不动的两类（不在上述规则范围）：
+
+- 浏览器侧 ui 半的跨插件交互——归 M3。
+- dsh launcher 提供的 `profileContext`——官方服务，安装互斥守卫 Path B 判据读它的 `startedBundles`。
 
 ## 事件分发模式
 
