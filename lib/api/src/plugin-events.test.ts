@@ -3,14 +3,36 @@
 // cordis emit 返回 void，取应答走 serial 异步；发射面须兼容 Promise 应答与 Promise reject）。
 import { describe, expect, it, vi } from 'vitest'
 import {
+  FORGE_LOOP_STARTED,
+  FORGE_SPEC_ANCHOR_QUERY,
+  FORGE_SPEC_LIST_QUERY,
+  FORGE_SPEC_TRANSITIONED,
+  FORGE_TASK_SETTLED,
+  FORGE_TASK_SETTLEMENTS_QUERY,
   SPEC_TIERS_QUERY_EVENT,
+  emitForgeLoopStarted,
+  emitForgeSpecTransitioned,
+  emitForgeTaskSettled,
   emitSpecTiersQuery,
+  onForgeLoopStarted,
+  onForgeSpecTransitioned,
+  onForgeTaskSettled,
   onSpecTiersQuery,
+  queryForgeSpecAnchor,
+  queryForgeSpecList,
+  queryForgeTaskSettlements,
+  type DiagSink,
   type PluginEventEmit,
   type PluginEventOn,
+  type SpecAnchorSnapshot,
   type SpecTiersQueryPayload,
   type SpecTiersQueryResult,
 } from './plugin-events.js'
+import {
+  FORGE_SPECS_SERVICE_KEY,
+  FORGE_TASKS_SERVICE_KEY,
+  type ForgeServicePresence,
+} from './plugin-contracts.js'
 
 const PAYLOAD = { projectKey: 'my-project', slug: 'delivery-tiers-unification' }
 
@@ -147,5 +169,299 @@ describe('现发不缓存', () => {
     await emitSpecTiersQuery(emit, PAYLOAD)
     expect(handler).toHaveBeenCalledTimes(2)
     expect(emit.events).toHaveLength(2)
+  })
+})
+
+// ─────────────────────────── M1 六事件契约（plugin-interaction-contract §1.1） ───────────────────────────
+
+describe('M1 事件名常量', () => {
+  it.each([
+    ['FORGE_LOOP_STARTED', FORGE_LOOP_STARTED, 'forge/loop-started'],
+    ['FORGE_TASK_SETTLED', FORGE_TASK_SETTLED, 'forge/task-settled'],
+    [
+      'FORGE_SPEC_TRANSITIONED',
+      FORGE_SPEC_TRANSITIONED,
+      'forge/spec-transitioned',
+    ],
+    [
+      'FORGE_TASK_SETTLEMENTS_QUERY',
+      FORGE_TASK_SETTLEMENTS_QUERY,
+      'forge/task-settlements-query',
+    ],
+    ['FORGE_SPEC_LIST_QUERY', FORGE_SPEC_LIST_QUERY, 'forge/spec-list-query'],
+    [
+      'FORGE_SPEC_ANCHOR_QUERY',
+      FORGE_SPEC_ANCHOR_QUERY,
+      'forge/spec-anchor-query',
+    ],
+  ])('%s = %s', (_name, actual, expected) => {
+    expect(actual).toBe(expected)
+  })
+})
+
+describe('三个告知事件（emit 分发）：发射与挂接', () => {
+  const emitCases = [
+    {
+      name: 'loop-started',
+      fire: (emit: PluginEventEmit) =>
+        emitForgeLoopStarted(emit, {
+          projectKey: 'my-project',
+          containerSlug: 'auth-refactor',
+          sessionId: 'session-1',
+        }),
+      payload: {
+        projectKey: 'my-project',
+        containerSlug: 'auth-refactor',
+        sessionId: 'session-1',
+      },
+      event: FORGE_LOOP_STARTED,
+    },
+    {
+      name: 'task-settled',
+      fire: (emit: PluginEventEmit) =>
+        emitForgeTaskSettled(emit, {
+          projectKey: 'my-project',
+          containerSlug: 'auth-refactor',
+          taskLocalId: '1.2',
+          result: 'success',
+        }),
+      payload: {
+        projectKey: 'my-project',
+        containerSlug: 'auth-refactor',
+        taskLocalId: '1.2',
+        result: 'success' as const,
+      },
+      event: FORGE_TASK_SETTLED,
+    },
+    {
+      name: 'spec-transitioned',
+      fire: (emit: PluginEventEmit) =>
+        emitForgeSpecTransitioned(emit, {
+          projectKey: 'my-project',
+          specSlug: 'auth-refactor',
+          from: 'approved',
+          to: 'in_progress',
+        }),
+      payload: {
+        projectKey: 'my-project',
+        specSlug: 'auth-refactor',
+        from: 'approved',
+        to: 'in_progress',
+      },
+      event: FORGE_SPEC_TRANSITIONED,
+    },
+  ]
+
+  it.each(emitCases)(
+    '$name：载荷透传、事件名常量发射、返回 void',
+    ({ fire, payload, event }) => {
+      const handler = vi.fn()
+      const on = fakeOn()
+      on(event, handler)
+      const emit = fakeEmit(on.handlers)
+      const returned = fire(emit)
+      expect(returned).toBeUndefined()
+      expect(handler).toHaveBeenCalledWith(payload)
+      expect(emit.events).toEqual([event])
+    },
+  )
+
+  it.each(emitCases)(
+    '$name：类型化挂接收载荷、注销器透传',
+    ({ event, payload }) => {
+      const on = fakeOn()
+      const handler = vi.fn<(payload: unknown) => void>()
+      const dispose =
+        event === FORGE_LOOP_STARTED
+          ? onForgeLoopStarted(on, (p) => handler(p))
+          : event === FORGE_TASK_SETTLED
+            ? onForgeTaskSettled(on, (p) => handler(p))
+            : onForgeSpecTransitioned(on, (p) => handler(p))
+
+      expect(on.handlers).toHaveLength(1)
+      on.handlers[0]?.(payload)
+      expect(handler).toHaveBeenCalledWith(payload)
+      expect(on.disposed[0]).toBe(false)
+      dispose()
+      expect(on.disposed[0]).toBe(true)
+    },
+  )
+})
+
+const AGGREGATE = {
+  matches: [{ criterion: '测试通过', met: true, evidence: 'vitest 绿' }],
+  unmatched: ['漂移判据'],
+}
+
+describe('queryForgeTaskSettlements（serial 查询——统一 T | undefined 降级）', () => {
+  it('良构聚合应答原样透传', async () => {
+    const result = await queryForgeTaskSettlements(
+      fakeEmit([() => AGGREGATE]),
+      { projectKey: 'my-project', criteria: ['测试通过'] },
+    )
+    expect(result).toEqual(AGGREGATE)
+  })
+
+  it('containerSlugs 可选载荷透传（容器限域）', async () => {
+    const handler = vi.fn(() => AGGREGATE)
+    const emit = fakeEmit([handler])
+    await queryForgeTaskSettlements(emit, {
+      projectKey: 'my-project',
+      criteria: ['测试通过'],
+      containerSlugs: ['auth-refactor'],
+    })
+    expect(handler).toHaveBeenCalledWith({
+      projectKey: 'my-project',
+      criteria: ['测试通过'],
+      containerSlugs: ['auth-refactor'],
+    })
+    expect(emit.events).toEqual([FORGE_TASK_SETTLEMENTS_QUERY])
+  })
+
+  it('无监听方（undefined）→ undefined，不抛', async () => {
+    expect(
+      await queryForgeTaskSettlements(fakeEmit([]), {
+        projectKey: 'my-project',
+        criteria: [],
+      }),
+    ).toBeUndefined()
+  })
+
+  it('监听方抛错 → undefined + diag warn 留痕一次', async () => {
+    const diag = vi.fn<(payload: unknown) => void>()
+    const emit = fakeEmit([
+      () => {
+        throw new Error('provider exploded')
+      },
+    ])
+    const result = await queryForgeTaskSettlements(
+      emit,
+      { projectKey: 'my-project', criteria: [] },
+      diag as unknown as DiagSink,
+    )
+    expect(result).toBeUndefined()
+    expect(diag).toHaveBeenCalledTimes(1)
+    expect(diag.mock.calls[0]?.[0]).toMatchObject({
+      level: 'warn',
+      event: FORGE_TASK_SETTLEMENTS_QUERY,
+      message: expect.stringContaining('provider exploded'),
+    })
+  })
+
+  it('监听方 reject → undefined，diag 缺席也不抛', async () => {
+    const emit = fakeEmit([() => Promise.reject(new Error('rejected'))])
+    expect(
+      await queryForgeTaskSettlements(emit, {
+        projectKey: 'my-project',
+        criteria: [],
+      }),
+    ).toBeUndefined()
+  })
+
+  it('diag 缺席时抛错同样降级 undefined，不向上炸', async () => {
+    const emit = fakeEmit([
+      () => {
+        throw new Error('boom')
+      },
+    ])
+    expect(
+      await queryForgeTaskSettlements(emit, {
+        projectKey: 'my-project',
+        criteria: [],
+      }),
+    ).toBeUndefined()
+  })
+})
+
+describe('queryForgeSpecList（serial 查询）', () => {
+  const rows = [
+    { slug: 'auth-refactor', status: 'approved' as const },
+    { slug: 'ui-polish', status: 'in_progress' as const },
+  ]
+
+  it('带 status 的行清单原样透传', async () => {
+    const result = await queryForgeSpecList(fakeEmit([() => rows]), {
+      cwd: 'C:/proj',
+      statusFilter: ['approved', 'in_progress'],
+    })
+    expect(result).toEqual(rows)
+  })
+
+  it('[] 是合法空答复，与 undefined 严格区分（serial 空数组终止分发即有效）', async () => {
+    const result = await queryForgeSpecList(fakeEmit([() => []]), {
+      cwd: 'C:/proj',
+    })
+    expect(result).toEqual([])
+    expect(result).toBeDefined()
+  })
+
+  it('无监听方 → undefined；statusFilter 可选透传', async () => {
+    const handler = vi.fn(() => undefined)
+    const emit = fakeEmit([handler])
+    expect(await queryForgeSpecList(emit, { cwd: 'C:/proj' })).toBeUndefined()
+    expect(handler).toHaveBeenCalledWith({ cwd: 'C:/proj' })
+    expect(emit.events).toEqual([FORGE_SPEC_LIST_QUERY])
+  })
+
+  it('监听方抛错 → undefined，不向上炸', async () => {
+    const emit = fakeEmit([
+      () => {
+        throw new Error('spec absent')
+      },
+    ])
+    expect(await queryForgeSpecList(emit, { cwd: 'C:/proj' })).toBeUndefined()
+  })
+})
+
+describe('queryForgeSpecAnchor（serial 查询）', () => {
+  const snapshot: SpecAnchorSnapshot = {
+    specStatus: 'in_progress',
+    milestone: { title: 'M1', seq: 1, roadmapTitle: '交互契约' },
+    enteredAt: '2026-12-07T00:00:00.000Z',
+  }
+
+  it('锚快照原样透传；事件名常量发射', async () => {
+    const emit = fakeEmit([() => snapshot])
+    const result = await queryForgeSpecAnchor(emit, {
+      cwd: 'C:/proj',
+      slug: 'auth-refactor',
+    })
+    expect(result).toEqual(snapshot)
+    expect(emit.events).toEqual([FORGE_SPEC_ANCHOR_QUERY])
+  })
+
+  it('锚失效（监听方返回 undefined）→ undefined', async () => {
+    expect(
+      await queryForgeSpecAnchor(fakeEmit([() => undefined]), {
+        cwd: 'C:/proj',
+        slug: 'no-such-spec',
+      }),
+    ).toBeUndefined()
+  })
+
+  it('监听方抛错 → undefined，不向上炸', async () => {
+    const emit = fakeEmit([
+      () => {
+        throw new Error('db locked')
+      },
+    ])
+    expect(
+      await queryForgeSpecAnchor(emit, { cwd: 'C:/proj', slug: 'x' }),
+    ).toBeUndefined()
+  })
+})
+
+describe('plugin-contracts 服务键单源', () => {
+  it('FORGE_SPECS_SERVICE_KEY = forgeSpecs', () => {
+    expect(FORGE_SPECS_SERVICE_KEY).toBe('forgeSpecs')
+  })
+
+  it('FORGE_TASKS_SERVICE_KEY = forgeTasks', () => {
+    expect(FORGE_TASKS_SERVICE_KEY).toBe('forgeTasks')
+  })
+
+  it('在场标记接口形态：{ present: true } 可赋值（空对象不可）', () => {
+    const marker: ForgeServicePresence = { present: true }
+    expect(marker.present).toBe(true)
   })
 })
