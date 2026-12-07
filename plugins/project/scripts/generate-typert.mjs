@@ -20,14 +20,14 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
-  realpathSync,
   rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs'
 import { createRequire } from 'node:module'
-import { basename, dirname, join, relative, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { collectOfficialPaths } from '../../../scripts/lib/typert-official-paths.mjs'
 
 const pkgDir = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const PKG_NAME = '@dsh-forge/project'
@@ -123,86 +123,10 @@ writeFileSyncStaged(
 
 // 微工作区配置（probe micro-ws-e-path 验证配方同款）。paths 双映射：
 //   - 协议壳（生成取材真源）；
-//   - @deepseek-ai/* 统一收敛到单一物理副本——pnpm 对同包不同 peer 组合会装多个
-//     物理副本（内容相同），解析分叉会双载同一 d.ts 增强块 → analyzer TypertLookupMap
-//     key duplicate（实判例：直接依赖 dsh-session；传递依赖 dsh-agent）。取材面 = 从
-//     本包直接依赖出发的可达闭包（广度优先），每个包名取首见副本——即直接依赖实际
-//     解析到的那份；只收直接依赖会漏掉经类型图入图的传递包。
-const OFFICIAL_SCOPE = '@deepseek-ai'
-const officialPaths = collectOfficialPaths()
+//   - @deepseek-ai/* 收敛到单一物理副本，取材面与 exports 展开规则见共享模块
+//     scripts/lib/typert-official-paths.mjs（三处 generate-typert 同源，勿在此重写）。
+const officialPaths = collectOfficialPaths({ pkgDir, stagingRoot })
 
-function collectOfficialPaths() {
-  const paths = {}
-  const seenByScope = new Map() // scope 目录 → Set(已入队包真实目录)
-  const queue = []
-  const enqueueScope = (scopeDir) => {
-    if (!existsSync(scopeDir)) return
-    for (const entry of readdirSync(scopeDir, { withFileTypes: true })) {
-      const link = join(scopeDir, entry.name)
-      if (!existsSync(link)) continue // 悬空链接（他平台可选依赖）不可解析，跳过
-      const real = realpathSync(link)
-      const seen = seenByScope.get(scopeDir) ?? new Set()
-      if (seen.has(real)) continue
-      seen.add(real)
-      seenByScope.set(scopeDir, seen)
-      queue.push({ name: `${basename(scopeDir)}/${entry.name}`, real })
-    }
-  }
-  // 起点：本包直接依赖所在的各 scope 目录
-  const localModules = join(pkgDir, 'node_modules')
-  for (const entry of readdirSync(localModules, { withFileTypes: true })) {
-    if (entry.name.startsWith('@')) enqueueScope(join(localModules, entry.name))
-  }
-  // 广度优先：每到一个包，登记其可达的 @deepseek-ai 兄弟链接并继续下探。兄弟链接
-  // 有两处落点：包自身 node_modules（常规）与 pnpm 容器目录 node_modules（.pnpm/<id>/
-  // node_modules/@deepseek-ai/* 与包平级）。
-  for (let i = 0; i < queue.length; i++) {
-    const { name, real } = queue[i]
-    if (name.startsWith(`${OFFICIAL_SCOPE}/`)) {
-      if (name === `${OFFICIAL_SCOPE}/dsh-typert-protocol`) continue // 协议包改指本地壳
-      if (name in paths) continue
-      addPackagePaths(paths, name, real)
-    }
-    const container = dirname(dirname(real))
-    if (basename(container) === 'node_modules')
-      enqueueScope(join(container, OFFICIAL_SCOPE))
-    enqueueScope(join(real, 'node_modules', OFFICIAL_SCOPE))
-  }
-  return paths
-}
-
-// 一个包 → 一组 paths 映射。paths 替换是纯路径拼接、不走目标目录的 exports：子路径
-// 说明符（`pkg/types`）若只映射成 `<dir>/*` 会拼出不存在的路径而落空，回落 node_modules
-// 就近解析再次分叉（实判例：dsh-agent/types）。故按收敛副本的 exports 逐条映射到真实
-// types 文件；无 exports 或条目读不出 types 的，保留「精确 + 通配」兜底。
-function addPackagePaths(paths, name, real) {
-  const fwd = (p) => relative(stagingRoot, p).replaceAll('\\', '/')
-  let exports
-  try {
-    exports = JSON.parse(
-      readFileSync(join(real, 'package.json'), 'utf8'),
-    ).exports
-  } catch {
-    exports = undefined
-  }
-  const entries = Object.entries(exports ?? {})
-  if (entries.length === 0) {
-    paths[name] = [fwd(real)]
-    paths[`${name}/*`] = [`${fwd(real)}/*`]
-    return
-  }
-  let mapped = 0
-  for (const [subpath, target] of entries) {
-    if (subpath.includes('*') || subpath === './package.json') continue
-    const types = typeof target === 'string' ? target : target?.types
-    if (typeof types !== 'string') continue
-    paths[subpath === '.' ? name : `${name}${subpath.slice(1)}`] = [
-      fwd(join(real, types)),
-    ]
-    mapped++
-  }
-  if (mapped === 0) paths[name] = [fwd(real)]
-}
 writeFileSyncStaged(
   'tsconfig.base.json',
   JSON.stringify({

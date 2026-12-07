@@ -23,14 +23,14 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
-  realpathSync,
   rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs'
 import { createRequire } from 'node:module'
-import { basename, dirname, join, relative, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { collectOfficialPaths } from '../../../scripts/lib/typert-official-paths.mjs'
 
 const pkgDir = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const PKG_NAME = '@dsh-forge/task-loop'
@@ -146,69 +146,10 @@ writeFileSyncStaged(
 
 // 微工作区配置（probe micro-ws-e-path 验证配方同款）。paths 双映射：
 //   - 协议壳（生成取材真源）；
-//   - @deepseek-ai/* 统一指包本地 node_modules 链接——pnpm 传递闭包可能装多物理副本
-//     （同包两版本），解析分叉会双载同一 d.ts 增强块 → analyzer TypertLookupMap key
-//     duplicate（实判例：dsh-session）；统一收敛后单一物理副本。
-const officialLinks = join(pkgDir, 'node_modules', '@deepseek-ai')
-const officialPaths = {}
-const officialPrefix = relative(stagingRoot, officialLinks).replaceAll(
-  '\\',
-  '/',
-)
-for (const name of readdirSync(officialLinks)) {
-  if (name === 'dsh-typert-protocol') continue // 协议包改指本地壳（下一映射，后写胜出）
-  officialPaths[`@deepseek-ai/${name}`] = [`${officialPrefix}/${name}`]
-}
-// 传递闭包 @deepseek-ai/* 收敛（脚本头注释同判例——pnpm 多物理副本双载同一 augment
-// d.ts → analyzer TypertLookupMap key duplicate，实判例：task-loop 取材图内 dsh-agent
-// 经 dsh-session / dsh-subagent-in-process-driver 两径解析出两个物理副本）：逐直连依赖
-// 声明取 @deepseek-ai/* 名单，经该依赖 require 解析物理副本，paths 统一指首份 canonical
-// （含 /* 通配——子路径 import 同样收敛单一物理载入）；不可解析 = 跳过交默认解析。
-for (const dep of readdirSync(officialLinks)) {
-  if (dep === 'dsh-typert-protocol') continue
-  let manifest
-  try {
-    manifest = JSON.parse(
-      readFileSync(join(officialLinks, dep, 'package.json'), 'utf8'),
-    )
-  } catch {
-    continue
-  }
-  const declared = Object.keys({
-    ...manifest.dependencies,
-    ...manifest.peerDependencies,
-  }).filter((n) => n.startsWith('@deepseek-ai/'))
-  for (const full of declared) {
-    if (full === '@deepseek-ai/dsh-typert-protocol') continue // 协议包恒指本地壳（双声明合并会污染装饰器签名）
-    if (
-      officialPaths[full] !== undefined ||
-      officialPaths[`${full}/*`] !== undefined
-    )
-      continue
-    try {
-      // 物理副本定位（junction/ESM-only 双坑——createRequire 从 junction 路径解析传递依赖
-      // 失败：判例 dsh-agent）：经直连依赖 realpath 上行至 @deepseek-ai 域的宿主 node_modules，
-      // 依兄弟链接取物理副本 realpath（pnpm 单 .pnpm 实例单一物理副本）。
-      const name = full.slice('@deepseek-ai/'.length)
-      const linkReal = realpathSync(join(officialLinks, dep))
-      let host = dirname(linkReal)
-      for (let hop = 0; hop < 4; hop += 1) {
-        if (basename(host) === '@deepseek-ai') break
-        const parent = dirname(host)
-        if (parent === host) break
-        host = parent
-      }
-      const sibling = join(host, name)
-      if (!existsSync(sibling)) continue
-      const physical = realpathSync(sibling)
-      const prefix = relative(stagingRoot, physical).replaceAll('\\', '/')
-      officialPaths[full] = [prefix]
-      officialPaths[`${full}/*`] = [`${prefix}/*`]
-    } catch {
-      // 可选/缺席依赖 = 交默认解析
-    }
-  }
-}
+//   - @deepseek-ai/* 收敛到单一物理副本，取材面与 exports 展开规则见共享模块
+//     scripts/lib/typert-official-paths.mjs（三处 generate-typert 同源，勿在此重写）。
+const officialPaths = collectOfficialPaths({ pkgDir, stagingRoot })
+
 writeFileSyncStaged(
   'tsconfig.base.json',
   JSON.stringify({
