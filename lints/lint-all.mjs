@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // 全量 lint 链的单进程编排：七步由 node 直接拉起 node 入口（不经 cmd 壳与 .cmd 垫片，子进程带
 // windowsHide）——`pnpm lint` 只剩脚本壳自身一层。单项脚本（lint:ox、lint:types …）保留供定向调用。
-// 步骤顺序与逐项口径不变：ox → fmt → imports → shell-spawn → tool-schema → selftest → types → test-types。
+// 步骤顺序与逐项口径不变：ox → fmt → imports → shell-spawn → tool-schema → package-json →
+// selftest → platform → types → test-types。
 // fmt（prettier --check）范围由步骤内显式 glob 限定为 ts、tsx、mjs、css 四类扩展名；
 // prettier 的 overrides 只按文件类型改配置、不限定检查面，范围由这里与 .prettierignore 共同确定。
 // `--test-types-only` 只执行测试类型步骤（复用 TEST_TYPE_PROJECTS 清单与下方同一执行循环）。
@@ -108,6 +109,10 @@ const STEPS_ALL = [
     args: [join(ROOT, 'lints/lint-package-json.mjs')],
   },
   { name: 'lint:selftest', args: [join(ROOT, 'lints/lint-selftest.mjs')] },
+  {
+    name: 'lint:platform',
+    args: [join(ROOT, 'lints/lint-platform.mjs')],
+  },
   {
     name: 'lint:types',
     args: [join(ROOT, 'node_modules/typescript/bin/tsc'), '-b'],

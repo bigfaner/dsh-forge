@@ -103,6 +103,42 @@ const FIXTURES = [
     hidePass: true,
   },
   {
+    // platform-lint 规则 1 负样例：win32 判分支外字符串中的平台专有命令字面
+    path: 'scripts/_lintneg_platform_cmd_literal.mjs',
+    code: `export const tool = 'taskkill'\n`, // platform-exempt: lint-platform 负样例夹具字面
+    platform: ['平台专有命令字面'],
+  },
+  {
+    // platform-lint 规则 2 负样例：win32 判分支外的大小写归一调用
+    path: 'scripts/_lintneg_platform_case_norm.mjs',
+    code: `export const ext = name.toLowerCase()\n`, // platform-exempt: lint-platform 负样例夹具字面
+    platform: ['路径大小写归一'],
+  },
+  {
+    // platform-lint 规则 3 负样例：反斜杠分隔的路径字面（本规则不看分支）
+    path: 'scripts/_lintneg_platform_backslash_path.mjs',
+    code: `export const p = 'C:\\\\Users\\\\me'\n`, // platform-exempt: lint-platform 负样例夹具字面
+    platform: ['反斜杠分隔的路径字面'],
+  },
+  {
+    // platform-lint 正样例：win32 判分支内（if 块形态）的命令字面放行
+    path: 'scripts/_lintpos_platform_if_block.mjs',
+    code: `if (process.platform === 'win32') {\n  run('taskkill')\n}\n`, // platform-exempt: lint-platform 正样例夹具字面
+    platformClean: true,
+  },
+  {
+    // platform-lint 正样例：三元 win32 支内的命令字面放行
+    path: 'scripts/_lintpos_platform_ternary.mjs',
+    code: `const shell = process.platform === 'win32' ? 'powershell' : 'sh'\n`, // platform-exempt: lint-platform 正样例夹具字面
+    platformClean: true,
+  },
+  {
+    // platform-lint 正样例：行尾豁免注释生效放行
+    path: 'scripts/_lintpos_platform_exempt.mjs',
+    code: `export const tool = 'icacls' // platform-exempt: 正样例——行尾豁免放行\n`, // platform-exempt: lint-platform 正样例夹具字面
+    platformClean: true,
+  },
+  {
     // tool-schema 规则 1 负样例：name/output/execute 三件套工具对象字面量未经 defineTool 包裹
     // （schema 嵌套行开放，保证只有规则 1 命中——归因面单一）
     path: 'plugins/forge/host/_lintneg_tool_schema_r1.ts',
@@ -286,6 +322,42 @@ try {
       } else {
         verified++
         console.log(`[selftest] ok ${rel2} → 子进程启动带 windowsHide 放行`)
+      }
+    }
+  }
+  // —— platform-lint 面：三条规则负样例逐条断言拦截 + win32 分支/豁免正样例断言放行 ——
+  {
+    const plat = runNode('lints/lint-platform.mjs')
+    const platOut = `${plat.stdout ?? ''}${plat.stderr ?? ''}`
+    for (const f of FIXTURES.filter((x) => x.platform)) {
+      const rel2 = relative(ROOT, join(ROOT, f.path)).split('\\').join('/')
+      for (const msg of f.platform) {
+        const lineHit = platOut
+          .split('\n')
+          .filter((l) => l.includes(rel2) && l.includes(msg))
+        if (plat.status === 0 || lineHit.length === 0) {
+          failed = true
+          console.error(
+            `[selftest] FAIL ${f.path} 未被 platform-lint 拦截（期望「${msg}」，exit=${plat.status}）`,
+          )
+        } else {
+          verified++
+          console.log(`[selftest] ok ${f.path} → platform-lint 拦截「${msg}」`)
+        }
+      }
+    }
+    for (const fx of FIXTURES.filter((x) => x.platformClean)) {
+      const rel2 = relative(ROOT, join(ROOT, fx.path)).split('\\').join('/')
+      if (platOut.includes(rel2)) {
+        failed = true
+        console.error(
+          `[selftest] FAIL ${rel2} win32 分支内/行尾豁免被 platform-lint 误拦`,
+        )
+      } else {
+        verified++
+        console.log(
+          `[selftest] ok ${rel2} → platform-lint 放行（分支内形态或豁免生效）`,
+        )
       }
     }
   }
