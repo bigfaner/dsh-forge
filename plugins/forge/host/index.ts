@@ -13,14 +13,15 @@
 // 逻辑在此随包构建自动并入——六插行与 file: 依赖零变化。
 import { emitDiag } from '@dsh-forge/lib-diag'
 import { onForgeSpecTransitioned } from '@dsh-forge/lib-api/plugin-events'
-import {
-  FORGE_SPECS_SERVICE_KEY,
-  FORGE_TASKS_SERVICE_KEY,
-} from '@dsh-forge/lib-api/plugin-contracts'
 import { EXPERTS_SERVICE_KEY } from '@dsh-forge/lib-api/expert-squad'
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { FORGE_COMBO_SERVICE_KEY, type ForgeConfig } from './assembly.js'
+
+// 在场标记键（过渡期本地同值——lib/api/plugin-contracts 导出已随 M2 bail 问询事件退役；
+// provide/读取退役归任务 8，届时连同本常量一并清除）
+const FORGE_TASKS_SERVICE_KEY = 'forgeTasks'
+const FORGE_SPECS_SERVICE_KEY = 'forgeSpecs'
 
 export const name = '@dsh-forge/forge' // loader ID 校验 = 包名（产物契约）
 

@@ -4,6 +4,14 @@
 // 生产装配传 ctx 本体，测试在测试侧组合根传替身。
 import { isDeliveryTier, type DeliveryTier } from './delivery-tiers.js'
 import type { DiagEventPayload } from './diag.js'
+import type { ExpertProfile } from './expert-squad.js'
+import type {
+  BugsServicePort,
+  DirFactsPort,
+  ProjectResolutionPort,
+  ProjectsServicePort,
+  WorktreeServicePort,
+} from './ports.js'
 
 export const SPEC_TIERS_QUERY_EVENT = 'forge/spec-tiers-query' as const
 
@@ -188,6 +196,21 @@ declare module '@deepseek-ai/cordis' {
     'forge/spec-anchor-query': (
       input: SpecAnchorQueryInput,
     ) => Promise<SpecAnchorSnapshot>
+    'forge/project-ports-query': () => Promise<ProjectPortsSnapshot>
+    'forge/expert-root-declared': (payload: ExpertRootDeclaredPayload) => void
+    'forge/expert-roots-request': (payload: ExpertRootsRequestPayload) => void
+    'forge/expert-profile-query': (
+      input: ExpertProfileQueryInput,
+    ) => Promise<ExpertProfileQueryResult>
+    'forge/expert-list-query': (
+      input: ExpertListQueryPayload,
+    ) => Promise<readonly ExpertListRow[]>
+    'forge/dir-keys-declared': (payload: DirKeysDeclaredPayload) => void
+    'forge/dir-keys-request': (payload: DirKeysRequestPayload) => void
+    'forge/dir-keys-withdrawn': (payload: DirKeysWithdrawnPayload) => void
+    'forge/plugin-presence-query': (
+      input: PluginPresenceQueryInput,
+    ) => PluginPresenceAnswer | undefined
   }
 }
 
@@ -335,4 +358,323 @@ export function queryForgeSpecAnchor(
     input,
     diag,
   )
+}
+
+// ─────────────────────────── M2 九事件契约（plugin-interaction-contract-m2 §事件契约表 / design §1） ───────────────────────────
+//
+// 形态沿用 M1 三件套：emit 同步派发、on 类型化挂接透传退订器、查询走 querySerial
+// （T | undefined 降级、[] 合法、DiagSink 留痕）。bail 新增最小同步发射面 PluginEventBail。
+// 类型单源偏差注记：ForgeExpertProfile 在 plugins/task-loop（lib 不反向 import 插件包），
+// 档案查询结果用 lib 单源 ExpertProfile 承载；ForgeDirEntry 在 @dsh-forge/lib-path
+// （lib/path → lib/api 依赖，反向即环），目录条目在本文件声明线形态松散档。
+
+/** 最小 bail 发射面（cordis ctx.bail 同形——同步派发取首个非空应答） */
+export interface PluginEventBail {
+  (event: string, payload: unknown): unknown
+}
+
+// ── ① forge/project-ports-query（serial：task-loop、spec 问 project，取五缝端口）──
+
+export const FORGE_PROJECT_PORTS_QUERY = 'forge/project-ports-query' as const
+
+/** 无入参查询载荷（cordis emit 需携载荷位——空对象，语义上不可分辨字段） */
+export interface ProjectPortsQueryPayload {}
+
+/**
+ * 五缝端口快照。单键缺席 = 该缝降级（undefined）；整体 undefined = 无应答（project
+ * 缺席）——两级缺席由消费方各自降级。端口类型沿用 lib-api ports 单源（端口对象经
+ * 事件返回，方法调用形态不变）。
+ */
+export interface ProjectPortsSnapshot {
+  readonly 'forge.projects'?: ProjectsServicePort
+  readonly 'forge.worktrees'?: WorktreeServicePort
+  readonly 'forge.projectResolution'?: ProjectResolutionPort
+  readonly 'forge.bugs'?: BugsServicePort
+  readonly 'forge.dirFacts'?: DirFactsPort
+}
+
+// ── ② forge/expert-root-declared（emit：声明方 → expert-squad，广播档案目录）──
+
+export const FORGE_EXPERT_ROOT_DECLARED = 'forge/expert-root-declared' as const
+
+export interface ExpertRootDeclaredPayload {
+  readonly pluginName: string
+  readonly dir: string
+}
+
+// ── ③ forge/expert-roots-request（emit：expert-squad → 声明方，启动期补发请求）──
+
+export const FORGE_EXPERT_ROOTS_REQUEST = 'forge/expert-roots-request' as const
+
+export interface ExpertRootsRequestPayload {}
+
+// ── ④ forge/expert-profile-query（serial：task-loop 问 expert-squad，四种返回形态）──
+
+export const FORGE_EXPERT_PROFILE_QUERY = 'forge/expert-profile-query' as const
+
+export interface ExpertProfileQueryInput {
+  readonly key: string
+}
+
+/** 专家键不存在 / 已禁用的判别档（正常形态直接回档案对象） */
+export type ExpertProfileMiss =
+  | { readonly miss: 'not-found' }
+  | { readonly miss: 'disabled' }
+
+/**
+ * 档案查询结果。正常 = ExpertProfile（lib 单源——档案形状不新增第二份）；
+ * miss 档 = 键不存在 / 已禁用；undefined = 无应答（专家池未装载），由
+ * query 帮助函数的 `T | undefined` 口径承载。
+ */
+export type ExpertProfileQueryResult = ExpertProfile | ExpertProfileMiss
+
+// ── ⑤ forge/expert-list-query（serial：task-loop 问 expert-squad，取专家清单）──
+
+export const FORGE_EXPERT_LIST_QUERY = 'forge/expert-list-query' as const
+
+export interface ExpertListQueryPayload {}
+
+export interface ExpertListRow {
+  readonly key: string
+  readonly title: string
+}
+
+// 返回 readonly ExpertListRow[]；[] 是合法空清单（serial 分发中非 null/false/undefined，
+// 终止分发），与 undefined（无应答）严格区分。
+
+// ── ⑥⑦⑧ forge/dir-keys-{declared,request,withdrawn}（emit：dirKeys 握手三事件）──
+
+export const FORGE_DIR_KEYS_DECLARED = 'forge/dir-keys-declared' as const
+export const FORGE_DIR_KEYS_REQUEST = 'forge/dir-keys-request' as const
+export const FORGE_DIR_KEYS_WITHDRAWN = 'forge/dir-keys-withdrawn' as const
+
+/**
+ * 目录条目线形态（@dsh-forge/lib-path ForgeDirEntry 的松散档——依赖方向反不得再导出，
+ * 结构与其 ForgeDirEntryLoose 校验档同形；条目本体仍由声明方按 lib-path 泛型档构造，
+ * 线上只承载结构）。
+ */
+export interface DirKeysEntryWire {
+  readonly description: string
+  readonly deps: readonly string[]
+  readonly params?: readonly string[]
+  readonly resolve: (
+    deps: Record<string, string>,
+    params: Record<string, string>,
+  ) => string
+}
+
+export interface DirKeysDeclaredPayload {
+  /** 声明方插件名 */
+  readonly declarer: string
+  /** 键 = 目录键，值 = 条目 */
+  readonly entries: Record<string, DirKeysEntryWire>
+}
+export interface DirKeysRequestPayload {}
+export interface DirKeysWithdrawnPayload {
+  readonly declarer: string
+}
+
+// ── ⑨ forge/plugin-presence-query（bail 同步：forge ↔ 五成员双向问询）──
+
+export const FORGE_PLUGIN_PRESENCE_QUERY =
+  'forge/plugin-presence-query' as const
+
+export interface PluginPresenceQueryInput {
+  /** 被问询插件名 */
+  readonly plugin: string
+}
+
+/** 在场应答。不用裸布尔：false 在 cordis 分发中不终止、与无应答不可分辨 */
+export interface PluginPresenceAnswer {
+  readonly present: true
+}
+
+/** 应答良构：{ present: true } 对象形态（false / 劣形 / undefined 一律视同无应答） */
+function isPresenceAnswer(value: unknown): value is PluginPresenceAnswer {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    (value as { present?: unknown }).present === true
+  )
+}
+
+// ── ① 查询提供方挂接（on* 与 M1 serial 同形：载荷类型化、返回值 unknown 透传）──
+
+export function onForgeProjectPortsQuery(
+  on: PluginEventOn,
+  handler: (payload: ProjectPortsQueryPayload) => unknown,
+): () => void {
+  return on(FORGE_PROJECT_PORTS_QUERY, (payload) =>
+    handler(payload as ProjectPortsQueryPayload),
+  )
+}
+
+export function queryForgeProjectPorts(
+  emit: PluginEventEmit,
+  diag?: DiagSink,
+): Promise<ProjectPortsSnapshot | undefined> {
+  return querySerial<ProjectPortsSnapshot>(
+    emit,
+    FORGE_PROJECT_PORTS_QUERY,
+    {},
+    diag,
+  )
+}
+
+// ── ②③ 专家声明广播（emit 同步派发返回 void——与 emitForgeLoopStarted 同形）──
+
+export function emitForgeExpertRootDeclared(
+  emit: PluginEventEmit,
+  payload: ExpertRootDeclaredPayload,
+): void {
+  emit(FORGE_EXPERT_ROOT_DECLARED, payload)
+}
+
+export function emitForgeExpertRootsRequest(
+  emit: PluginEventEmit,
+  payload: ExpertRootsRequestPayload,
+): void {
+  emit(FORGE_EXPERT_ROOTS_REQUEST, payload)
+}
+
+export function onForgeExpertRootDeclared(
+  on: PluginEventOn,
+  listener: (payload: ExpertRootDeclaredPayload) => void | Promise<void>,
+): () => void {
+  return on(FORGE_EXPERT_ROOT_DECLARED, (payload) =>
+    listener(payload as ExpertRootDeclaredPayload),
+  )
+}
+
+export function onForgeExpertRootsRequest(
+  on: PluginEventOn,
+  listener: (payload: ExpertRootsRequestPayload) => void | Promise<void>,
+): () => void {
+  return on(FORGE_EXPERT_ROOTS_REQUEST, (payload) =>
+    listener(payload as ExpertRootsRequestPayload),
+  )
+}
+
+// ── ④⑤ 专家查询（serial）──
+
+export function onForgeExpertProfileQuery(
+  on: PluginEventOn,
+  handler: (payload: ExpertProfileQueryInput) => unknown,
+): () => void {
+  return on(FORGE_EXPERT_PROFILE_QUERY, (payload) =>
+    handler(payload as ExpertProfileQueryInput),
+  )
+}
+
+export function queryForgeExpertProfile(
+  emit: PluginEventEmit,
+  input: ExpertProfileQueryInput,
+  diag?: DiagSink,
+): Promise<ExpertProfileQueryResult | undefined> {
+  return querySerial<ExpertProfileQueryResult>(
+    emit,
+    FORGE_EXPERT_PROFILE_QUERY,
+    input,
+    diag,
+  )
+}
+
+export function onForgeExpertListQuery(
+  on: PluginEventOn,
+  handler: (payload: ExpertListQueryPayload) => unknown,
+): () => void {
+  return on(FORGE_EXPERT_LIST_QUERY, (payload) =>
+    handler(payload as ExpertListQueryPayload),
+  )
+}
+
+export function queryForgeExpertList(
+  emit: PluginEventEmit,
+  diag?: DiagSink,
+): Promise<readonly ExpertListRow[] | undefined> {
+  return querySerial<readonly ExpertListRow[]>(
+    emit,
+    FORGE_EXPERT_LIST_QUERY,
+    {},
+    diag,
+  )
+}
+
+// ── ⑥⑦⑧ dirKeys 握手（emit）──
+
+export function emitForgeDirKeysDeclared(
+  emit: PluginEventEmit,
+  payload: DirKeysDeclaredPayload,
+): void {
+  emit(FORGE_DIR_KEYS_DECLARED, payload)
+}
+
+export function emitForgeDirKeysRequest(
+  emit: PluginEventEmit,
+  payload: DirKeysRequestPayload,
+): void {
+  emit(FORGE_DIR_KEYS_REQUEST, payload)
+}
+
+export function emitForgeDirKeysWithdrawn(
+  emit: PluginEventEmit,
+  payload: DirKeysWithdrawnPayload,
+): void {
+  emit(FORGE_DIR_KEYS_WITHDRAWN, payload)
+}
+
+export function onForgeDirKeysDeclared(
+  on: PluginEventOn,
+  listener: (payload: DirKeysDeclaredPayload) => void | Promise<void>,
+): () => void {
+  return on(FORGE_DIR_KEYS_DECLARED, (payload) =>
+    listener(payload as DirKeysDeclaredPayload),
+  )
+}
+
+export function onForgeDirKeysRequest(
+  on: PluginEventOn,
+  listener: (payload: DirKeysRequestPayload) => void | Promise<void>,
+): () => void {
+  return on(FORGE_DIR_KEYS_REQUEST, (payload) =>
+    listener(payload as DirKeysRequestPayload),
+  )
+}
+
+export function onForgeDirKeysWithdrawn(
+  on: PluginEventOn,
+  listener: (payload: DirKeysWithdrawnPayload) => void | Promise<void>,
+): () => void {
+  return on(FORGE_DIR_KEYS_WITHDRAWN, (payload) =>
+    listener(payload as DirKeysWithdrawnPayload),
+  )
+}
+
+// ── ⑨ 在场问询（bail 同步——签名不带 Promise，互斥守卫保持同步）──
+
+export function onForgePluginPresenceQuery(
+  on: PluginEventOn,
+  handler: (
+    payload: PluginPresenceQueryInput,
+  ) => PluginPresenceAnswer | undefined,
+): () => void {
+  return on(FORGE_PLUGIN_PRESENCE_QUERY, (payload) =>
+    handler(payload as PluginPresenceQueryInput),
+  )
+}
+
+/**
+ * 同步问询。true = 应答 { present: true }；false = 无应答 / 监听方抛错 / 劣形应答
+ * （等同缺席）。bail 同步派发取首个非空应答（CORDIS_FACT）——本函数同步返回，
+ * 守卫段不得跨 await。
+ */
+export function emitForgePluginPresenceQuery(
+  bail: PluginEventBail,
+  input: PluginPresenceQueryInput,
+): boolean {
+  try {
+    return isPresenceAnswer(bail(FORGE_PLUGIN_PRESENCE_QUERY, input))
+  } catch {
+    return false
+  }
 }

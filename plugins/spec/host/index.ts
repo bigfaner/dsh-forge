@@ -43,7 +43,6 @@ import {
   type PluginEventOn,
   type TaskSettledPayload,
 } from '@dsh-forge/lib-api/plugin-events'
-import type { ForgeServicePresence } from '@dsh-forge/lib-api/plugin-contracts'
 import { SPEC_HANDOFF_EVENT_TYPE } from '@dsh-forge/lib-api/dto/forge'
 import type { SpecHandoffEventPayload } from '@dsh-forge/lib-api/dto/forge'
 import { normalizeTiers } from '@dsh-forge/lib-api/delivery-tiers'
@@ -263,7 +262,7 @@ function provideSpecsService(
     // 方法调用形态（receiver = reflect 官方面——cordis 4 Proxy 方法解绑 this 即崩判例同避）
     reflect.provide(FORGE_SPECS_SERVICE_KEY, {
       present: true,
-    } satisfies ForgeServicePresence)
+    } satisfies { readonly present: true })
     diag(
       '[spec] forgeSpecs 在场标记 provide 完成（服务面收窄——跨插件交互只走事件）',
       'info',

@@ -29,10 +29,26 @@ import {
   type SpecTiersQueryResult,
 } from './plugin-events.js'
 import {
-  FORGE_SPECS_SERVICE_KEY,
-  FORGE_TASKS_SERVICE_KEY,
-  type ForgeServicePresence,
-} from './plugin-contracts.js'
+  FORGE_DIR_KEYS_DECLARED,
+  FORGE_DIR_KEYS_REQUEST,
+  FORGE_DIR_KEYS_WITHDRAWN,
+  FORGE_EXPERT_LIST_QUERY,
+  FORGE_EXPERT_PROFILE_QUERY,
+  FORGE_EXPERT_ROOT_DECLARED,
+  FORGE_EXPERT_ROOTS_REQUEST,
+  FORGE_PLUGIN_PRESENCE_QUERY,
+  FORGE_PROJECT_PORTS_QUERY,
+  emitForgePluginPresenceQuery,
+  onForgeDirKeysDeclared,
+  onForgePluginPresenceQuery,
+  queryForgeExpertList,
+  queryForgeExpertProfile,
+  queryForgeProjectPorts,
+  type DirKeysDeclaredPayload,
+  type PluginEventBail,
+} from './plugin-events.js'
+import type { ExpertProfile } from './expert-squad.js'
+import { PROJECT_SEAM_KEYS } from './plugin-contracts.js'
 
 const PAYLOAD = { projectKey: 'my-project', slug: 'delivery-tiers-unification' }
 
@@ -451,17 +467,198 @@ describe('queryForgeSpecAnchor（serial 查询）', () => {
   })
 })
 
-describe('plugin-contracts 服务键单源', () => {
-  it('FORGE_SPECS_SERVICE_KEY = forgeSpecs', () => {
-    expect(FORGE_SPECS_SERVICE_KEY).toBe('forgeSpecs')
+describe('plugin-contracts 五缝键名单源', () => {
+  it('PROJECT_SEAM_KEYS 五键同值（inject 名单契约测试对账锚）', () => {
+    expect(PROJECT_SEAM_KEYS).toEqual({
+      projects: 'forge.projects',
+      worktrees: 'forge.worktrees',
+      projectResolution: 'forge.projectResolution',
+      bugs: 'forge.bugs',
+      dirFacts: 'forge.dirFacts',
+    })
+  })
+})
+
+// ─────────────────────────── M2 九事件契约（plugin-interaction-contract-m2） ───────────────────────────
+
+describe('M2 事件名常量', () => {
+  it.each([
+    [
+      'FORGE_PROJECT_PORTS_QUERY',
+      FORGE_PROJECT_PORTS_QUERY,
+      'forge/project-ports-query',
+    ],
+    [
+      'FORGE_EXPERT_ROOT_DECLARED',
+      FORGE_EXPERT_ROOT_DECLARED,
+      'forge/expert-root-declared',
+    ],
+    [
+      'FORGE_EXPERT_ROOTS_REQUEST',
+      FORGE_EXPERT_ROOTS_REQUEST,
+      'forge/expert-roots-request',
+    ],
+    [
+      'FORGE_EXPERT_PROFILE_QUERY',
+      FORGE_EXPERT_PROFILE_QUERY,
+      'forge/expert-profile-query',
+    ],
+    [
+      'FORGE_EXPERT_LIST_QUERY',
+      FORGE_EXPERT_LIST_QUERY,
+      'forge/expert-list-query',
+    ],
+    [
+      'FORGE_DIR_KEYS_DECLARED',
+      FORGE_DIR_KEYS_DECLARED,
+      'forge/dir-keys-declared',
+    ],
+    [
+      'FORGE_DIR_KEYS_REQUEST',
+      FORGE_DIR_KEYS_REQUEST,
+      'forge/dir-keys-request',
+    ],
+    [
+      'FORGE_DIR_KEYS_WITHDRAWN',
+      FORGE_DIR_KEYS_WITHDRAWN,
+      'forge/dir-keys-withdrawn',
+    ],
+    [
+      'FORGE_PLUGIN_PRESENCE_QUERY',
+      FORGE_PLUGIN_PRESENCE_QUERY,
+      'forge/plugin-presence-query',
+    ],
+  ])('%s = %s', (_name, actual, expected) => {
+    expect(actual).toBe(expected)
+  })
+})
+
+describe('queryForgeProjectPorts（serial 查询——统一降级口径钉测）', () => {
+  it('五缝端口快照原样透传；事件名常量发射', async () => {
+    const snapshot = { 'forge.projects': { listProjects: () => [] } }
+    const emit = fakeEmit([() => snapshot])
+    const result = await queryForgeProjectPorts(emit)
+    expect(result).toEqual(snapshot)
+    expect(emit.events).toEqual([FORGE_PROJECT_PORTS_QUERY])
   })
 
-  it('FORGE_TASKS_SERVICE_KEY = forgeTasks', () => {
-    expect(FORGE_TASKS_SERVICE_KEY).toBe('forgeTasks')
+  it('无应答（project 缺席，emit 返回 undefined）→ undefined，不抛', async () => {
+    expect(await queryForgeProjectPorts(fakeEmit([]))).toBeUndefined()
   })
 
-  it('在场标记接口形态：{ present: true } 可赋值（空对象不可）', () => {
-    const marker: ForgeServicePresence = { present: true }
-    expect(marker.present).toBe(true)
+  it('监听方抛错 → undefined + diag warn 留痕一次', async () => {
+    const diag = vi.fn<(payload: unknown) => void>()
+    const emit = fakeEmit([
+      () => {
+        throw new Error('project exploded')
+      },
+    ])
+    expect(
+      await queryForgeProjectPorts(emit, diag as unknown as DiagSink),
+    ).toBeUndefined()
+    expect(diag.mock.calls[0]?.[0]).toMatchObject({
+      level: 'warn',
+      event: FORGE_PROJECT_PORTS_QUERY,
+    })
+  })
+})
+
+describe('queryForgeExpertProfile（serial 查询——四形态降级口径）', () => {
+  const profile = {
+    key: 'core-logic',
+    name: '核心逻辑工匠',
+    personaMd: '# persona',
+  } as unknown as ExpertProfile
+
+  it('正常档案对象原样透传', async () => {
+    const result = await queryForgeExpertProfile(fakeEmit([() => profile]), {
+      key: 'core-logic',
+    })
+    expect(result).toEqual(profile)
+  })
+
+  it.each([
+    ['键不存在', { miss: 'not-found' }],
+    ['键已禁用', { miss: 'disabled' }],
+  ])('miss 档：%s → 判别对象透传（不是 undefined）', async (_name, miss) => {
+    expect(
+      await queryForgeExpertProfile(fakeEmit([() => miss]), { key: 'x' }),
+    ).toEqual(miss)
+  })
+
+  it('无应答（专家池未装载）→ undefined，不抛', async () => {
+    expect(
+      await queryForgeExpertProfile(fakeEmit([]), { key: 'x' }),
+    ).toBeUndefined()
+  })
+})
+
+describe('queryForgeExpertList（serial 查询——[] 合法口径）', () => {
+  it('清单原样透传', async () => {
+    const rows = [{ key: 'core-logic', title: '核心逻辑工匠' }]
+    expect(await queryForgeExpertList(fakeEmit([() => rows]))).toEqual(rows)
+  })
+
+  it('[] 是合法空清单，与 undefined（无应答）严格区分', async () => {
+    const result = await queryForgeExpertList(fakeEmit([() => []]))
+    expect(result).toEqual([])
+    expect(result).toBeDefined()
+    expect(await queryForgeExpertList(fakeEmit([]))).toBeUndefined()
+  })
+})
+
+describe('emitForgePluginPresenceQuery（bail 同步——应答对象形态钉测）', () => {
+  it('{ present: true } 应答 → true（bail 面同步调用、事件名常量发射）', () => {
+    const events: string[] = []
+    const bail: PluginEventBail = (event) => {
+      events.push(event)
+      return { present: true }
+    }
+    expect(emitForgePluginPresenceQuery(bail, { plugin: 'spec' })).toBe(true)
+    expect(events).toEqual([FORGE_PLUGIN_PRESENCE_QUERY])
+  })
+
+  it.each([
+    ['无应答（无人监听）', undefined],
+    ['裸布尔 false', false],
+    ['劣形对象', { present: false }],
+    ['非对象', 'yes'],
+  ])('%s → false（等同缺席，不抛）', (_name, answer) => {
+    const bail: PluginEventBail = () => answer
+    expect(emitForgePluginPresenceQuery(bail, { plugin: 'x' })).toBe(false)
+  })
+
+  it('监听方抛错 → false（同步捕获，守卫段无需 try）', () => {
+    const bail: PluginEventBail = () => {
+      throw new Error('bus exploded')
+    }
+    expect(emitForgePluginPresenceQuery(bail, { plugin: 'x' })).toBe(false)
+  })
+})
+
+describe('on* 类型化挂接（M2 族抽检——载荷透传与注销器）', () => {
+  it('onForgeDirKeysDeclared：声明载荷类型化透传、注销器生效', () => {
+    const on = fakeOn()
+    const payload: DirKeysDeclaredPayload = {
+      declarer: 'knowledge',
+      entries: {
+        'knowledge.data': {
+          description: '知识库根',
+          deps: ['dshHome'],
+          resolve: (deps) => `${deps.dshHome}/knowledge`,
+        },
+      },
+    }
+    const dispose = onForgeDirKeysDeclared(on, () => undefined)
+    expect(on.handlers).toHaveLength(1)
+    on.handlers[0]?.(payload)
+    expect(dispose())
+    expect(on.disposed[0]).toBe(true)
+  })
+
+  it('onForgePluginPresenceQuery：handler 应答原样透传', () => {
+    const on = fakeOn()
+    onForgePluginPresenceQuery(on, () => ({ present: true }))
+    expect(on.handlers[0]?.({ plugin: 'spec' })).toEqual({ present: true })
   })
 })

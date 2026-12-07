@@ -1,17 +1,16 @@
-// 跨插件服务键单源（plugin-interaction-contract §1.3——契约归属：键名与接口类型在 lib 单源，
-// 插件之间零 import，对方不存在也能编译）。M1 只落 forgeSpecs / forgeTasks 两个键，
-// 其余键随后续里程碑迁入。
-//
-// **在场标记接口**：M1 第二批把两插件的服务面收窄为在场标记（设计 §2.4）——forge 守卫只做
-// `reflect.get(key) != null`，`{ present: true }` 保证空对象 falsy 判例不复发。
+// 跨插件契约单源（plugin-interaction-contract-m2——契约归属：键名与接口类型在 lib 单源，
+// 插件之间零 import）。M1 的 forgeSpecs / forgeTasks 在场标记键与 ForgeServicePresence
+// 已随 bail 问询事件（forge/plugin-presence-query）退役删除；M2 迁入 project 五缝键名
+// 单源，供查询事件应答与 inject 名单契约测试对账。
 
-/** spec 插件 forgeSpecs 具名服务键（cordis reflect.provide/get） */
-export const FORGE_SPECS_SERVICE_KEY = 'forgeSpecs'
-
-/** task-loop 插件 forgeTasks 具名服务键（cordis reflect.provide/get） */
-export const FORGE_TASKS_SERVICE_KEY = 'forgeTasks'
-
-/** 服务收窄后的在场标记（provide 值域——只证在场，不承载服务方法） */
-export interface ForgeServicePresence {
-  readonly present: true
-}
+/**
+ * project 五缝服务键单源（原 plugins/project/host/assembly/seams.ts 常量迁入——
+ * M2 后仅供契约测试对账与 seam 注释引用，provide/inject 面已退役）。
+ */
+export const PROJECT_SEAM_KEYS = {
+  projects: 'forge.projects',
+  worktrees: 'forge.worktrees',
+  projectResolution: 'forge.projectResolution',
+  bugs: 'forge.bugs',
+  dirFacts: 'forge.dirFacts',
+} as const

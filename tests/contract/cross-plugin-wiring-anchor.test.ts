@@ -85,6 +85,11 @@ interface TsElementAccess extends TsNode {
   expression: TsNode
   argumentExpression: TsNode
 }
+interface TsBinaryExpression extends TsNode {
+  operatorToken: TsNode
+  left: TsNode
+  right: TsNode
+}
 interface TsCaseClause extends TsNode {
   expression: TsNode
 }
@@ -121,6 +126,7 @@ interface TsApi {
   isObjectLiteralExpression(node: TsNode): boolean
   isArrayLiteralExpression(node: TsNode): boolean
   isElementAccessExpression(node: TsNode): boolean
+  isBinaryExpression(node: TsNode): boolean
   isCaseClause(node: TsNode): boolean
   isForOfStatement(node: TsNode): boolean
   isForInStatement(node: TsNode): boolean
@@ -156,6 +162,182 @@ export const OFFICIAL_SELF_EVENT_PREFIXES: readonly string[] = [
 ]
 
 export type VFile = { path: string; text: string }
+
+/** 官方服务 inject 白名单（plugin-interaction-contract-m2 AC 1.3——inject 名单只含官方服务）。
+ *  常量置顶便于审阅；白名单外命中即红（对账 plugin-contracts.ts 跨插件键名）。 */
+export const OFFICIAL_INJECT_SERVICES: readonly string[] = [
+  'tools',
+  'systemPrompt',
+  'commands',
+  'sessionProjections',
+  'agents',
+  'workspaceRegistry',
+  'webServer',
+  'profileContext',
+  'dshHomePath',
+  'db',
+  'diag',
+]
+
+// ──────────────────── inject 名单扫描（m2 AC 1.3/1.4——inject 只含官方服务） ────────────────────
+
+type InjectList = { plugin: string; file: string; keys: readonly string[] }
+
+/** 本文件平面对象常量表：`const NAME = { prop: 'value' } as const`（inject 数组元素的
+ *  常量回值追溯正本——键名常量与字面量同判）。 */
+function buildFlatObjectTables(
+  files: readonly VFile[],
+): Map<string, Map<string, string>> {
+  const tables = new Map<string, Map<string, string>>()
+  const unwrap = (n: TsNode): TsNode => {
+    let cur = n
+    while (ts.isParenthesizedExpression(cur) || ts.isAsExpression(cur)) {
+      cur = (cur as TsWrapper).expression
+    }
+    return cur
+  }
+  for (const f of files) {
+    const sf = ts.createSourceFile(
+      f.path,
+      f.text,
+      ts.ScriptTarget.Latest,
+      true,
+      ts.ScriptKind.TS,
+    )
+    const visit = (node: TsNode): void => {
+      if (ts.isVariableDeclaration(node)) {
+        const decl = node as TsVariableDeclaration
+        const init = decl.initializer
+        if (init !== undefined && ts.isIdentifier(decl.name)) {
+          const lit = unwrap(init)
+          if (ts.isObjectLiteralExpression(lit)) {
+            const props = new Map<string, string>()
+            for (const p of (lit as TsObjectLiteral).properties) {
+              if (!ts.isPropertyAssignment(p)) continue
+              const pa = p as TsPropertyAssignment
+              const v = pa.initializer
+              if (v !== undefined && ts.isStringLiteral(v))
+                props.set(pa.name.getText(), (v as TsStringLiteral).text)
+            }
+            if (props.size > 0) tables.set(decl.name.getText(), props)
+          }
+        }
+      }
+      node.forEachChild(visit)
+    }
+    sf.forEachChild(visit)
+  }
+  return tables
+}
+
+/** 六插件 host/index.ts 的 inject 数组字面量扫描：元素取字符串字面量、常量回值标识符与
+ *  `TABLE.prop` 平面表回值（复用常量表回值判定机制——字面量与常量同判）。 */
+export function collectInjectLists(
+  files: readonly VFile[],
+  constTable: Map<string, string>,
+): InjectList[] {
+  const flatTables = buildFlatObjectTables(files)
+  const lists: InjectList[] = []
+  for (const f of files) {
+    const plugin = packageOfPath(f.path)
+    if (plugin === undefined || !f.path.endsWith('host/index.ts')) continue
+    const sf = ts.createSourceFile(
+      f.path,
+      f.text,
+      ts.ScriptTarget.Latest,
+      true,
+      ts.ScriptKind.TS,
+    )
+    const resolveElement = (el: TsNode): string | undefined => {
+      if (ts.isStringLiteral(el)) return (el as TsStringLiteral).text
+      if (ts.isIdentifier(el)) {
+        const name = el.getText()
+        return constTable.get(name)
+      }
+      if (ts.isPropertyAccessExpression(el)) {
+        const names = chainNames(el)
+        if (names.length === 2) return flatTables.get(names[1]!)?.get(names[0]!)
+      }
+      return undefined
+    }
+    const unwrap = (n: TsNode): TsNode => {
+      let cur = n
+      while (ts.isParenthesizedExpression(cur) || ts.isAsExpression(cur)) {
+        cur = (cur as TsWrapper).expression
+      }
+      return cur
+    }
+    const collectFromArray = (init: TsNode): void => {
+      const lit = unwrap(init)
+      if (!ts.isArrayLiteralExpression(lit)) return
+      const keys = (lit as TsArrayLiteral).elements
+        .map((el) => resolveElement(unwrap(el)))
+        .filter((k): k is string => k !== undefined)
+      if (keys.length > 0) lists.push({ plugin, file: f.path, keys })
+    }
+    const visit = (node: TsNode): void => {
+      if (ts.isPropertyAssignment(node)) {
+        const pa = node as TsPropertyAssignment
+        const init = pa.initializer
+        if (pa.name.getText() === 'inject' && init !== undefined)
+          collectFromArray(init)
+      }
+      // 赋值形态（仓内现状：specCordisPlugin.inject = [...] as const——左端 `X.inject`）
+      if (ts.isBinaryExpression(node)) {
+        const bin = node as TsBinaryExpression
+        if (
+          bin.operatorToken.getText() === '=' &&
+          ts.isPropertyAccessExpression(bin.left) &&
+          (bin.left as TsPropertyAccess).name.getText() === 'inject'
+        ) {
+          collectFromArray(bin.right)
+        }
+      }
+      node.forEachChild(visit)
+    }
+    sf.forEachChild(visit)
+  }
+  return lists
+}
+
+/** lib/api/src/plugin-contracts.ts 的跨插件键名集（对账正本）：读文本取字符串字面量值。
+ *  键名常量改值漂移即改变本集合——漂移对账由负样例自证。 */
+export function collectCrossPluginKeys(
+  pluginContractsText: string,
+): Set<string> {
+  const sf = ts.createSourceFile(
+    'lib/api/src/plugin-contracts.ts',
+    pluginContractsText,
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TS,
+  )
+  const keys = new Set<string>()
+  const visit = (node: TsNode): void => {
+    if (ts.isStringLiteral(node)) keys.add((node as TsStringLiteral).text)
+    node.forEachChild(visit)
+  }
+  sf.forEachChild(visit)
+  return keys
+}
+
+/** inject 名单 × 跨插件键名对账：命中即失败并点名插件与键名（白名单外的非契约键不判——
+ *  官方名单演进由白名单常量扩展承载，本函数只管「跨插件键」。 */
+export function reconcileInjectLists(
+  lists: readonly InjectList[],
+  crossKeys: ReadonlySet<string>,
+): string[] {
+  const failures: string[] = []
+  for (const list of lists) {
+    for (const key of list.keys) {
+      if (crossKeys.has(key))
+        failures.push(
+          `inject 名单对账失败：插件 ${list.plugin}（${list.file}）inject 含跨插件服务键 "${key}"——inject 名单只允许官方服务`,
+        )
+    }
+  }
+  return failures
+}
 
 type SideMatch =
   | { kind: 'lib-call'; exports: readonly string[] }
@@ -1989,5 +2171,131 @@ describe('事件名字面量禁令（收编守卫——插件 host/shared 生产
         (h) => `${h.file}（${h.method} 调用实参位字面量 "${h.literal}"）`,
       ),
     ).toEqual([])
+  })
+})
+
+// ──────────────────── inject 名单扫描（plugin-interaction-contract-m2 AC 1.3/1.4） ────────────────────
+
+describe('inject 名单扫描（m2——inject 只含官方服务，与 plugin-contracts 跨插件键名对账）', () => {
+  /** 跨插件键名对账正本：读 lib/api/src/plugin-contracts.ts 实文 */
+  const crossKeysOfLib = (): Set<string> =>
+    collectCrossPluginKeys(
+      readFileSync(
+        fileURLToPath(
+          new URL('../../lib/api/src/plugin-contracts.ts', import.meta.url),
+        ),
+        'utf8',
+      ),
+    )
+
+  it('负样例一：夹具 inject 数组含跨插件键（forge.projects）→ 红并点名插件与键名', () => {
+    const fixture: VFile[] = [
+      {
+        path: 'plugins/fx-a/host/index.ts',
+        text: `export const config = { inject: ['tools', 'forge.projects'] }\n`,
+      },
+    ]
+    const failures = reconcileInjectLists(
+      collectInjectLists(fixture, buildConstTable(fixture)),
+      crossKeysOfLib(),
+    )
+    expect(failures).toHaveLength(1)
+    expect(failures[0]).toContain('fx-a')
+    expect(failures[0]).toContain('forge.projects')
+  })
+
+  it('负样例二：夹具 inject 只含官方服务键 → 绿', () => {
+    const fixture: VFile[] = [
+      {
+        path: 'plugins/fx-b/host/index.ts',
+        text: `export const config = { inject: ['tools', 'systemPrompt', 'profileContext'] }\n`,
+      },
+    ]
+    expect(
+      reconcileInjectLists(
+        collectInjectLists(fixture, buildConstTable(fixture)),
+        crossKeysOfLib(),
+      ),
+    ).toEqual([])
+  })
+
+  it('负样例三：键名经常量回值注入（inject: [SEAM_KEYS.projects]）→ 对账红；常量改值漂移出契约键 → 不再命中（漂移可被机制察觉）', () => {
+    const driftProbe = (value: string): VFile[] => [
+      {
+        path: 'plugins/fx-c/host/index.ts',
+        text:
+          `const SEAM_KEYS = { projects: '${value}' } as const\n` +
+          `export const config = { inject: [SEAM_KEYS.projects] }\n`,
+      },
+    ]
+    // 常量回值 = 跨插件契约键 → 红（常量逃不过扫描——改值漂移不是豁免通道）
+    const hit = reconcileInjectLists(
+      collectInjectLists(
+        driftProbe('forge.projects'),
+        buildConstTable(driftProbe('forge.projects')),
+      ),
+      crossKeysOfLib(),
+    )
+    expect(hit).toHaveLength(1)
+    expect(hit[0]).toContain('fx-c')
+    // 改值漂移后不再是对账正本内的键 → 不命中本对账（键若仍是跨插件服务，由服务键发现模式判漏登兜底）
+    expect(
+      reconcileInjectLists(
+        collectInjectLists(
+          driftProbe('drift.key'),
+          buildConstTable(driftProbe('drift.key')),
+        ),
+        crossKeysOfLib(),
+      ),
+    ).toEqual([])
+  })
+
+  // 真扫描占位（时序约束）：本任务结算时 spec 与 task-loop 的 inject 名单尚未清零
+  // （spec 含 forge.projects、task-loop 含 forge.projects 与 experts，清零归任务 3）——
+  // 真扫描用例写全但跳过，任务 3 摘除占位（it.skip → it）即生效。
+  it.skip('真扫描：六插件 host/index.ts 的 inject 名单与 plugin-contracts 跨插件键名对账（任务 3 摘除占位）', () => {
+    const sixPlugins = [
+      'spec',
+      'task-loop',
+      'project',
+      'knowledge',
+      'expert-squad',
+      'forge',
+    ]
+    const files = collectProductionFiles().filter((f) =>
+      sixPlugins.some((p) => f.path === `plugins/${p}/host/index.ts`),
+    )
+    expect(files).toHaveLength(sixPlugins.length)
+    const lists = collectInjectLists(
+      files,
+      buildConstTable(collectProductionFiles()),
+    )
+    const failures = reconcileInjectLists(lists, crossKeysOfLib())
+    // 白名单外非契约键（官方名单演进）由白名单常量承载：此处只判跨插件键
+    expect(failures).toEqual([])
+  })
+
+  it('扫描器自证：真扫描装配面可解析六插件文件且当前对账失败清单点名现存跨插件键（占位摘除前的可见性）', () => {
+    const sixPlugins = [
+      'spec',
+      'task-loop',
+      'project',
+      'knowledge',
+      'expert-squad',
+      'forge',
+    ]
+    const files = collectProductionFiles().filter((f) =>
+      sixPlugins.some((p) => f.path === `plugins/${p}/host/index.ts`),
+    )
+    expect(files).toHaveLength(sixPlugins.length)
+    const lists = collectInjectLists(
+      files,
+      buildConstTable(collectProductionFiles()),
+    )
+    const failures = reconcileInjectLists(lists, crossKeysOfLib())
+    // 时序事实：任务 3 清零前，spec/task-loop 的 forge.projects（与 task-loop 的 experts——
+    // 后者不在本对账正本内，不判）仍命中 forge.projects 一族；占位摘除后本用例改断言零失败
+    expect(failures.length).toBeGreaterThanOrEqual(1)
+    expect(failures.join('\n')).toContain('forge.projects')
   })
 })
