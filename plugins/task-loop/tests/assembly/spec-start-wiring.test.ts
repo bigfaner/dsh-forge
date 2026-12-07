@@ -1,17 +1,20 @@
 // spec 机械段一拆线 pin（plugin-interaction-contract M1——spec 与 task-loop 之间只走事件）：
-// add_tasks 建卡不再触发 spec 开工（forgeSpecs.startSpec 服务键调用已拆）——对一个 approved
-// 的 spec 调 add_tasks，断言 spec 保持 approved、零台账写、Goal 保持 pending（开工改由循环
-// 首次认领的 forge/loop-started 触发，spec 侧监听 2.2 接线）。真实组合装配（两插件装同一
-// 测试 ctx，forgeSpecs 经 reflect.provide 官方面在插件间流转）保持原夹具，本卡只随迁拆线
-// 断言；夹具升级为真实 cordis Context 公共装配归 2.4。
+// add_tasks 建卡不再触发 spec 开工（forge/loop-started 触发改由 spec 侧监听体接线）——对一个
+// approved 的 spec 调 add_tasks，断言 spec 保持 approved、零台账写、Goal 保持 pending。
+// 真实组合装配（两插件装同一测试 ctx）保持原夹具，本卡只随迁 forgeSpecs 服务面收窄
+//（provide 改 {present:true} 在场标记——2.2 落点）：seed/断言改走同 config 直连域装配
+//（test-strategy §2.3 备选径；db 必须文件形才能与被装插件同库），夹具升级为真实 cordis
+// Context 公共装配归 2.4。
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import specPlugin from '../../../../plugins/spec/host/index.js'
-import { type ForgeSpecsService } from '../../../../plugins/spec/host/domain/specs/service.js'
-import { FORGE_SPECS_SERVICE_KEY } from '../../../../plugins/spec/shared/contract-constants.js'
+import {
+  assembleSpecServices,
+  type SpecAssembly,
+} from '../../../../plugins/spec/host/assembly/default-assembly.js'
 import taskLoopPlugin from '../../host/index.js'
 
 const tempRoots: string[] = []
@@ -47,16 +50,22 @@ type ToolDef = {
   execute: (a: unknown, e: unknown) => Promise<unknown>
 }
 
-/** 组合装配：spec 插件 + task-loop 插件装同一 ctx（reflect Map 共享——forgeSpecs 官方面流转） */
+/** 组合装配：spec 插件 + task-loop 插件装同一 ctx（reflect Map 共享）；spec 域服务经
+ *  同 config 文件库直连域装配取得（forgeSpecs 服务面收窄后 provide 只剩在场标记） */
 function mountBoth(): {
   root: string
-  specs: ForgeSpecsService
+  specs: SpecAssembly['specs']
   byName: Map<string, ToolDef>
 } {
   const root = initGitRoot()
   const specHome = mkdtempSync(join(tmpdir(), 'task-loop-spec-home-'))
   const loopHome = mkdtempSync(join(tmpdir(), 'task-loop-loop-home-'))
   tempRoots.push(specHome, loopHome)
+  const specConfig = {
+    home: join(specHome, 'home'),
+    dbFile: join(specHome, 'spec.db'), // 文件形——直连域装配与被装插件同库
+    resolveWsPath: (projectKey: string) => join(specHome, 'ws', projectKey),
+  }
   const services = new Map<string, unknown>()
   const registered: ToolDef[] = []
   const ctx = {
@@ -74,11 +83,8 @@ function mountBoth(): {
       },
     },
   }
-  const disposeSpec = specPlugin(ctx, {
-    home: join(specHome, 'home'),
-    dbFile: ':memory:',
-    resolveWsPath: (projectKey: string) => join(specHome, 'ws', projectKey),
-  })
+  const specServices = assembleSpecServices(specConfig)!
+  const disposeSpec = specPlugin(ctx, specConfig)
   const disposeLoop = taskLoopPlugin(ctx, {
     home: loopHome,
     dbFile: ':memory:',
@@ -87,11 +93,12 @@ function mountBoth(): {
     dispose() {
       disposeSpec()
       disposeLoop()
+      specServices.dispose()
     },
   } as unknown as string)
   return {
     root,
-    specs: services.get(FORGE_SPECS_SERVICE_KEY) as ForgeSpecsService,
+    specs: specServices.specs,
     byName: new Map(registered.map((t) => [t.name, t])),
   }
 }
@@ -102,7 +109,7 @@ function execOf(cwd: string): unknown {
 
 /** 建 approved spec（draft → awaiting_approval → approved 全合法边） */
 function seedApprovedSpec(
-  specs: ForgeSpecsService,
+  specs: SpecAssembly['specs'],
   cwd: string,
   slug: string,
 ): void {
@@ -124,7 +131,7 @@ function seedApprovedSpec(
 }
 
 function specTransitionRows(
-  specs: ForgeSpecsService,
+  specs: SpecAssembly['specs'],
   cwd: string,
   slug: string,
 ): Array<[string, string]> {

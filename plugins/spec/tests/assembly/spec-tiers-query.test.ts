@@ -12,8 +12,10 @@ import { pathToFileURL } from 'node:url'
 import { resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import specPlugin from '../../host/index.js'
-import { type ForgeSpecsService } from '../../host/domain/specs/service.js'
-import { FORGE_SPECS_SERVICE_KEY } from '../../shared/contract-constants.js'
+import {
+  assembleSpecServices,
+  type SpecAssembly,
+} from '../../host/assembly/default-assembly.js'
 import taskLoopPlugin from '../../../task-loop/host/index.js'
 
 const tempRoots: string[] = []
@@ -53,7 +55,7 @@ type ToolDef = {
  *  跨插件流转全部经 cordis 官方面——reflect.provide 服务、on/emit/serial 事件。 */
 async function mountBoth(): Promise<{
   root: string
-  specs: ForgeSpecsService
+  specs: SpecAssembly['specs']
   byName: Map<string, ToolDef>
   dispose: () => Promise<void>
 }> {
@@ -61,6 +63,15 @@ async function mountBoth(): Promise<{
   const specHome = mkdtempSync(join(tmpdir(), 'spec-tiers-spec-home-'))
   const loopHome = mkdtempSync(join(tmpdir(), 'spec-tiers-loop-home-'))
   tempRoots.push(specHome, loopHome)
+  const specConfig = {
+    home: join(specHome, 'home'),
+    dbFile: join(specHome, 'spec.db'), // 文件形——直连域装配 seed 与被装插件同库
+    resolveWsPath: (projectKey: string) => join(specHome, 'ws', projectKey),
+  }
+  const specServices = assembleSpecServices(specConfig)!
+  tempRoots.push({
+    dispose: () => specServices.dispose(),
+  } as unknown as string)
   const cordisUrl = pathToFileURL(
     resolve('./plugins/spec/node_modules/@deepseek-ai/cordis/lib/index.js'),
   )
@@ -88,11 +99,7 @@ async function mountBoth(): Promise<{
   // task-loop inject 名单含 "experts"——缺席时 cordis inject 门把 fiber 永久 pending
   // （零注册、零诊断的静默早退，判例见 fix-1 探针），假体必须覆盖名单全键。
   rootCtx.reflect.provide('webServer', {})
-  const fiberSpec = rootCtx.plugin(specPlugin as never, {
-    home: join(specHome, 'home'),
-    dbFile: ':memory:',
-    resolveWsPath: (projectKey: string) => join(specHome, 'ws', projectKey),
-  })
+  const fiberSpec = rootCtx.plugin(specPlugin as never, specConfig)
   const fiberLoop = rootCtx.plugin(taskLoopPlugin as never, {
     home: loopHome,
     dbFile: ':memory:',
@@ -101,7 +108,7 @@ async function mountBoth(): Promise<{
   await new Promise((r) => setTimeout(r, 0))
   return {
     root,
-    specs: rootCtx.reflect.get(FORGE_SPECS_SERVICE_KEY) as ForgeSpecsService,
+    specs: specServices.specs,
     byName: new Map(registered.map((t) => [t.name, t])),
     dispose: async () => {
       await rootCtx.dispose?.()
@@ -115,7 +122,7 @@ function execOf(cwd: string): unknown {
 
 /** 建 approved spec（draft → awaiting_approval → approved 全合法边），tiers 种存量旧值 */
 function seedApprovedSpec(
-  specs: ForgeSpecsService,
+  specs: SpecAssembly['specs'],
   cwd: string,
   slug: string,
 ): void {

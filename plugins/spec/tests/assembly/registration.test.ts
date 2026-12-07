@@ -12,16 +12,22 @@ import {
 } from '../../host/assembly/default-assembly.js'
 import { FORGE_SPEC_TOOL_NAMES } from '../../host/tools/index.js'
 import { projectKeyOf as deriveProjectKey } from '@dsh-forge/lib-path'
+import { FORGE_SPECS_SERVICE_KEY } from '../../shared/contract-constants.js'
 import {
-  FORGE_SPECS_SERVICE_KEY,
-  FORGE_TASKS_SERVICE_KEY,
-} from '../../shared/contract-constants.js'
-import { SPEC_TIERS_QUERY_EVENT } from '@dsh-forge/lib-api/plugin-events'
+  FORGE_TASK_SETTLEMENTS_QUERY,
+  SPEC_TIERS_QUERY_EVENT,
+} from '@dsh-forge/lib-api/plugin-events'
 import { SPEC_DIR_KEYS_SERVICE_NAME } from '../../host/forge-dir-entries.js'
 
-/** cordis ctx 桩（provide/register 记录面 + reflect.get 投影缝消费面 + on/emit 事件面——serial 语义：emit 取首个非 undefined 应答） */
+/** cordis ctx 桩（provide/register 记录面 + reflect.get 防御读取面 + on/emit/serial 事件面——
+ *  serial 语义：逐监听方取首个非 undefined 应答；M1 事件化后 AC 投影替身 = 事件监听替身，
+ *  opts.settlements 控制是否模拟 task-loop 在场应答 forge/task-settlements-query） */
 function ctxStub(
-  opts: { tools?: boolean; taskLoop?: boolean; on?: boolean } = {},
+  opts: {
+    tools?: boolean
+    settlements?: boolean
+    on?: boolean
+  } = {},
 ) {
   const provided: Array<{ name: string; value: unknown }> = []
   const registered: string[] = []
@@ -30,15 +36,18 @@ function ctxStub(
   const ctx: Record<string, unknown> = {
     reflect: {
       provide: (name: string, value: unknown) => provided.push({ name, value }),
-      get: (name: string) =>
-        opts.taskLoop !== false && name === FORGE_TASKS_SERVICE_KEY
-          ? { matchAcSettlements: () => Promise.resolve([]) }
-          : undefined,
+      get: (_name: string) => undefined,
     },
     emit: (event: string, payload: Record<string, unknown>) => {
       void event
       void payload
     },
+  }
+  if (opts.settlements !== false) {
+    // 事件监听替身：模拟 task-loop 侧 forge/task-settlements-query 提供方（空聚合应答）
+    listeners.set(FORGE_TASK_SETTLEMENTS_QUERY, [
+      () => Promise.resolve({ matches: [], unmatched: [] }),
+    ])
   }
   if (opts.tools !== false) {
     ctx['tools'] = {
@@ -64,7 +73,8 @@ function ctxStub(
       }
     }
   }
-  /** serial 语义发射：逐个调用监听方，返回首个非 undefined 应答（无监听方 = undefined） */
+  /** serial 语义发射：逐个调用监听方，返回首个非 undefined 应答（无监听方 = undefined）；
+   *  同时作为 ctx.serial（spec 生产缝经 ctx.serial 现发取数——同面同语义） */
   const emitSerial = (event: string, payload: unknown): unknown => {
     for (const handler of listeners.get(event) ?? []) {
       const response = handler(payload)
@@ -72,6 +82,7 @@ function ctxStub(
     }
     return undefined
   }
+  ctx['serial'] = emitSerial
   return { ctx, provided, registered, listeners, emitSerial }
 }
 
@@ -139,27 +150,24 @@ describe('default plugin（cordis 装配入口——三态可观测）', () => {
 })
 
 describe('forge/spec-tiers-query 监听（delivery-tiers-unification——add_tasks 子集门应答面）', () => {
-  /** 挂插件 + 种一个存量旧值 spec（读侧换算断言经同一次发射覆盖） */
+  /** 挂插件 + 种一个存量旧值 spec（读侧换算断言经同一次发射覆盖）。
+   *  seed 径 = 同 config 文件库直连域装配（forgeSpecs 服务面收窄后 provide 只剩在场标记——
+   *  plugin-interaction-contract M1；文件形才能与被装插件同库）。 */
   function mountWithSpec(tempRoot: string, lines: string[]) {
     const t = ctxStub()
+    const seedConfig = {
+      home: join(tempRoot, 'home'),
+      dbFile: join(tempRoot, 'spec.db'),
+      resolveWsPath: (projectKey: string) => join(tempRoot, 'ws', projectKey),
+    }
+    const specServices = assembleSpecServices(seedConfig)!
     const dispose = specPlugin(t.ctx, {
-      ...config(tempRoot),
+      ...seedConfig,
       diag: (l: string, level?: string) =>
         lines.push(`${level ?? 'info'} ${l}`),
     })
-    const specs = t.provided.find((p) => p.name === FORGE_SPECS_SERVICE_KEY)!
-      .value as {
-      createSpec(input: {
-        cwd: string
-        slug: string
-        title: string
-        goals: { title: string; acs: string[] }[]
-        docRelPath: string
-        tiers?: string[]
-      }): { projectKey: string; slug: string }
-    }
     const cwd = join(tempRoot, 'ws')
-    const spec = specs.createSpec({
+    const spec = specServices.specs.createSpec({
       cwd,
       slug: 'tiered',
       title: '档位',
@@ -167,7 +175,14 @@ describe('forge/spec-tiers-query 监听（delivery-tiers-unification——add_ta
       docRelPath: '.forge/specs/tiered/spec.md',
       tiers: ['pure-logic', 'docs'], // 存量旧值——应答面按读侧同口径换算
     })
-    return { t, dispose, spec }
+    return {
+      t,
+      dispose: () => {
+        dispose()
+        specServices.dispose()
+      },
+      spec,
+    }
   }
 
   it('spec slug 返回换算后 tiers；非 spec slug 返回空（读侧换算同口径）', () => {

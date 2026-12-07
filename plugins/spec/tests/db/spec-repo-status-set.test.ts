@@ -114,6 +114,27 @@ describe('spec-repo.list 集合查询', () => {
   })
 })
 
+describe('spec-repo.getById 只读按 id 取行（plugin-interaction-contract M1——流转发射包装取写前现值）', () => {
+  it('命中出全行映射；id 缺席 = undefined；现值随写更新', () => {
+    const d = repoHarness()
+    try {
+      specRow(d, { id: 'sp-1', slug: 'a', specStatus: 'approved' })
+      const before = d.repos.specs.getById('sp-1')
+      expect(before).toMatchObject({
+        id: 'sp-1',
+        slug: 'a',
+        specStatus: 'approved',
+        projectKey: 'p',
+      })
+      expect(d.repos.specs.getById('nope')).toBeUndefined()
+      d.repos.specs.updateStatus('sp-1', 'in_progress', BASE)
+      expect(d.repos.specs.getById('sp-1')!.specStatus).toBe('in_progress')
+    } finally {
+      d.db.close()
+    }
+  })
+})
+
 describe('listSpecs 集合入参透传', () => {
   it('服务层集合入参 → repo IN 过滤（含未传全量）', () => {
     const domain = repoHarness()
