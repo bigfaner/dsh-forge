@@ -158,8 +158,8 @@
           "packages": ["task-loop"]
         }
       },
-      "status": "gap",
-      "note": "存量缺口——M1 第二批迁移：add_tasks 建卡径 specStartOf 现查缝（tool-family specStartOf → tryStartSpecVia）改 emit forge/loop-started"
+      "status": "wired",
+      "note": "M1 批2（task 2.1）拆线：消费方已改 emit forge/loop-started，服务键消费缺席——判定表在案，由 2.4 收口时重登记为事件契约后出清"
     },
     {
       "id": "forgeSpecs.advanceGoals",
@@ -190,8 +190,8 @@
           "packages": ["task-loop"]
         }
       },
-      "status": "gap",
-      "note": "存量缺口——M1 第二批迁移：tryAdvanceSpecGoalsVia（add_tasks + submit_task 两调用点）改 forge/task-settled 事件触发"
+      "status": "wired",
+      "note": "M1 批2（task 2.1）拆线：消费方已改 emit forge/task-settled，服务键消费缺席——判定表在案，由 2.4 收口时重登记为事件契约后出清"
     },
     {
       "id": "forgeSpecs.listSpecs",
@@ -221,8 +221,8 @@
           "packages": ["task-loop"]
         }
       },
-      "status": "gap",
-      "note": "存量缺口——M1 第二批迁移：forgeSpecsQuestionFaceOf → forgeSpecsOf 问询取数缝改 serial forge/spec-list-query 发射"
+      "status": "wired",
+      "note": "M1 批2（task 2.1）拆线：消费方已改 serial forge/spec-list-query 发射，服务键消费缺席——判定表在案，由 2.4 收口时重登记为事件契约后出清"
     },
     {
       "id": "forgeSpecs.getSpecAnchor",
@@ -252,8 +252,8 @@
           "packages": ["task-loop"]
         }
       },
-      "status": "gap",
-      "note": "存量缺口——M1 第二批迁移：同 forgeSpecsQuestionFaceOf 缝改 serial forge/spec-anchor-query 发射"
+      "status": "wired",
+      "note": "M1 批2（task 2.1）拆线：消费方已改 serial forge/spec-anchor-query 发射，服务键消费缺席——判定表在案，由 2.4 收口时重登记为事件契约后出清"
     },
     {
       "id": "forgeTasks.matchAcSettlements",
@@ -280,8 +280,8 @@
           "packages": ["spec"]
         }
       },
-      "status": "gap",
-      "note": "存量缺口——M1 第二批迁移：spec acSettlementsFaceOf 现查缝改 serial forge/task-settlements-query 发射"
+      "status": "wired",
+      "note": "M1 批2（task 2.1）监听侧就位：task-loop 已挂 forge/task-settlements-query 监听，spec 发射侧由 2.2 接线后本条由 2.4 重登记为事件契约后出清"
     },
     {
       "id": "experts",
