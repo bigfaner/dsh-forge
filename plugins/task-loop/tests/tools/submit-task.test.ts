@@ -1173,38 +1173,33 @@ describe('错误信息四要素（参数路径 + 期望 + 实际 + 改法）', (
   })
 })
 
-// ── 写侧触发 Goal 推进（bug 41632974：query_spec 零写点——success 结算改变 AC 投影后经
-// forgeSpecs 服务键推进；与 add_tasks 的 startSpec 同桥同 fail-soft 语义）──
+// ── forge/task-settled 告知事件（plugin-interaction-contract M1：success 结算发、blocked
+// 不发；载荷只带定位键——Goal 推进所需 AC 结算数据由 spec 监听体经
+// forge/task-settlements-query 回查，不入载荷）──
 
-describe('success 结算后触发 spec Goal 推进（bug 41632974）', () => {
+describe('success 结算后发射 forge/task-settled（plugin-interaction-contract M1）', () => {
   const execWithCwd = {
     agent: {
       session: { id: 's-1', header: { cwd: 'Z:\\project\\submit-pin' } },
     },
   } as unknown as Record<string, unknown>
 
-  function toolWithSpec(
-    calls: Array<{ slug: string; cwd: string }>,
-    throwing = false,
+  function toolWithEmit(
+    calls: unknown[],
   ): ReturnType<typeof createSubmitTaskTool> {
     return createSubmitTaskTool({
       verbDeps: h.verbDeps,
       resolveProjectKey: () => h.projectKey,
-      specStartOf: () => ({
-        startSpec: () => null,
-        advanceGoals: async (i) => {
-          calls.push({ slug: i.slug, cwd: i.cwd })
-          if (throwing) throw new Error('advance boom')
-          return []
-        },
-      }),
+      emitTaskSettled: (payload) => {
+        calls.push(payload)
+      },
     })
   }
 
-  it('success 结算后经 forgeSpecs.advanceGoals 触发恰一次（携 slug 与会话 cwd）', async () => {
+  it('success 结算后发射恰一次，载荷 = 定位键 + result success', async () => {
     seedInProgress(null)
-    const calls: Array<{ slug: string; cwd: string }> = []
-    const out = (await toolWithSpec(calls).execute(
+    const calls: unknown[] = []
+    const out = (await toolWithEmit(calls).execute(
       {
         slug: 'alpha',
         local_id: '1',
@@ -1215,13 +1210,20 @@ describe('success 结算后触发 spec Goal 推进（bug 41632974）', () => {
       execWithCwd,
     )) as { status: string }
     expect(out.status).toBe('completed')
-    expect(calls).toEqual([{ slug: 'alpha', cwd: 'Z:\\project\\submit-pin' }])
+    expect(calls).toEqual([
+      {
+        projectKey: h.projectKey,
+        containerSlug: 'alpha',
+        taskLocalId: '1',
+        result: 'success',
+      },
+    ])
   })
 
-  it('blocked 结算不触发（不改 AC 投影成功面）', async () => {
+  it('blocked 结算不发射', async () => {
     seedInProgress(null, 'coding-feature', '2')
-    const calls: Array<{ slug: string; cwd: string }> = []
-    const out = (await toolWithSpec(calls).execute(
+    const calls: unknown[] = []
+    const out = (await toolWithEmit(calls).execute(
       {
         slug: 'alpha',
         local_id: '2',
@@ -1234,29 +1236,13 @@ describe('success 结算后触发 spec Goal 推进（bug 41632974）', () => {
     expect(calls).toEqual([])
   })
 
-  it('推进抛错 fail-soft：结算结果照常 completed；服务缺席（无 advanceGoals）不触发不抛', async () => {
-    seedInProgress(null, 'coding-feature', '3')
-    const calls: Array<{ slug: string; cwd: string }> = []
-    const out = (await toolWithSpec(calls, true).execute(
-      {
-        slug: 'alpha',
-        local_id: '3',
-        result: 'success',
-        summary: 'done',
-        gate: FULL_GATE,
-      },
-      execWithCwd,
-    )) as { status: string }
-    expect(out.status).toBe('completed')
-    expect(calls).toHaveLength(1)
-
+  it('发射缝缺席（未注入）：零发射不抛，结算照常 completed（cordis emit 分发不向发射方抛监听方异常——发射点不 try/catch）', async () => {
     seedInProgress(null, 'coding-feature', '4')
-    const legacy = createSubmitTaskTool({
+    const noEmit = createSubmitTaskTool({
       verbDeps: h.verbDeps,
       resolveProjectKey: () => h.projectKey,
-      specStartOf: () => ({ startSpec: () => null }), // 旧版 spec 插件：无 advanceGoals
     })
-    const legacyOut = (await legacy.execute(
+    const noEmitOut = (await noEmit.execute(
       {
         slug: 'alpha',
         local_id: '4',
@@ -1266,7 +1252,6 @@ describe('success 结算后触发 spec Goal 推进（bug 41632974）', () => {
       },
       execWithCwd,
     )) as { status: string }
-    expect(legacyOut.status).toBe('completed')
-    expect(calls).toHaveLength(1)
+    expect(noEmitOut.status).toBe('completed')
   })
 })

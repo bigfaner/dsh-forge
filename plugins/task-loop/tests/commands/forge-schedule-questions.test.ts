@@ -2,7 +2,8 @@
 // 过滤 = 已批准 ∧ 无 retro-done 行（检查点查真实 :memory: task_checkpoints，不桩查询）；
 // 排列纯函数 = roadmap 标题字典序 → milestone seq 升序 → 无 roadmap 归属排后，组内稳定；
 // 多选收束 = 选中序无关，created slugs 跟随分组排列；通道缺席/取消/未选分支。
-// 替身只落测试目录：forgeSpecs 窄面桩 + ask face 桩。
+// 替身只落测试目录：spec 查询事件闭包桩（M1——forge/spec-list-query /
+// forge/spec-anchor-query 发射闭包形态）+ ask face 桩。
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
   REMOVE_SELECTION_QUESTION_ID,
@@ -16,7 +17,6 @@ import {
   removableSlugsOf,
   orderSpecOptions,
   type ForgeSpecOption,
-  type ForgeSpecsQuestionFace,
   type ScheduleQuestionsDeps,
 } from '../../host/schedule/questions.js'
 import { createForgeScheduleHandler } from '../../host/commands/forge-schedule.js'
@@ -33,20 +33,35 @@ beforeEach(() => {
   h = createTasksHarness()
 })
 
-/** forgeSpecs 窄面桩（清单 + 锚快照——真实域签名镜像） */
-function forgeSpecsOf(
+/** spec 查询事件闭包桩（M1 事件化——清单 + 锚快照按查询入参应答；undefined = 无应答降级） */
+function specQueriesOf(
   specs: readonly { slug: string }[],
   anchors: Record<
     string,
     { milestone: { seq: number; roadmapTitle: string } | null } | undefined
   > = {},
 ) {
-  return () => ({
-    listSpecs: (input: { cwd: string; statusFilter?: string }) =>
-      input.statusFilter === 'approved' ? specs : specs,
-    getSpecAnchor: (input: { cwd: string; slug: string }) =>
-      anchors[input.slug],
-  })
+  return {
+    querySpecList: async (input: {
+      cwd: string
+      statusFilter?: readonly string[]
+    }) =>
+      input.statusFilter?.includes('approved') === false
+        ? []
+        : specs.map((s) => ({ slug: s.slug, status: 'approved' as const })),
+    querySpecAnchor: async (input: { cwd: string; slug: string }) =>
+      // 无登记锚 = 未挂链（快照 milestone null——serial 分发中监听方返回 undefined 会被
+      // 跳过判为无应答，spec 侧提供方恒回快照形态；undefined 只留给无应答降级桩）
+      anchors[input.slug] ?? { milestone: null },
+  }
+}
+
+const SPEC_QUERIES_ABSENT: Pick<
+  ScheduleQuestionsDeps,
+  'querySpecList' | 'querySpecAnchor'
+> = {
+  querySpecList: async () => undefined,
+  querySpecAnchor: async () => undefined,
 }
 
 /** 真实检查点域库（:memory:）的 questions deps */
@@ -56,15 +71,17 @@ function depsOf(
     string,
     { milestone: { seq: number; roadmapTitle: string } | null } | undefined
   > = {},
-  forgeSpecs?: () => ForgeSpecsQuestionFace | undefined,
+  queries?: Pick<ScheduleQuestionsDeps, 'querySpecList' | 'querySpecAnchor'>,
 ): ScheduleQuestionsDeps & { projectKey: string } {
   const checkpoints = createCheckpointsService({ db: h.db, events: h.events })
+  const resolved = queries ?? specQueriesOf(specs, anchors)
   return {
     projectKey: h.projectKey,
-    forgeSpecsOf: forgeSpecs ?? forgeSpecsOf(specs, anchors),
+    querySpecList: resolved.querySpecList,
+    querySpecAnchor: resolved.querySpecAnchor,
     checkpoints,
     resolveProjectKey: () => h.projectKey,
-  } as ScheduleQuestionsDeps & { projectKey: string }
+  } as unknown as ScheduleQuestionsDeps & { projectKey: string }
 }
 
 const appendRetroDone = async (slug: string): Promise<void> => {
@@ -192,8 +209,8 @@ describe('candidateSpecOptions 过滤', () => {
     })
   })
 
-  it('forgeSpecs 服务缺席 = unavailable（降级不静默）', async () => {
-    const deps = depsOf([], {}, () => undefined)
+  it('spec 清单查询无应答 = unavailable（降级不静默）', async () => {
+    const deps = depsOf([], {}, SPEC_QUERIES_ABSENT)
     const outcome = await candidateSpecOptions(deps, 'Z:\\ws')
     expect(outcome.kind).toBe('unavailable')
   })
@@ -279,8 +296,8 @@ describe('askSpecSelection 多选收束', () => {
     expect(ask.requests).toHaveLength(0)
   })
 
-  it('forgeSpecs 缺席 = failed 带原因', async () => {
-    const deps = depsOf([], {}, () => undefined)
+  it('spec 清单查询无应答 = failed 带原因', async () => {
+    const deps = depsOf([], {}, SPEC_QUERIES_ABSENT)
     const outcome = await askSpecSelection(deps, {
       cwd: 'Z:\\ws',
       ask: askFace({}).ask,
@@ -417,8 +434,8 @@ describe('/forge-schedule 空输入 → 多选问询建链', () => {
     expect(appends).toHaveLength(0)
   })
 
-  it('forgeSpecs 缺席 = error 回执（报错不静默）、零事件', async () => {
-    const deps = depsOf([], {}, () => undefined)
+  it('spec 清单查询无应答 = error 回执（报错不静默）、零事件', async () => {
+    const deps = depsOf([], {}, SPEC_QUERIES_ABSENT)
     const ask = askFace({})
     const appends: { type: string; data: unknown }[] = []
     const handler = createForgeScheduleHandler(handlerDeps(deps, ask))
@@ -566,8 +583,8 @@ describe('appendSpecOptions 追加候选过滤', () => {
     expect(outcome.options.map((o) => o.slug)).toEqual(['a', 'b', 'solo'])
   })
 
-  it('forgeSpecs 缺席 = unavailable（降级不静默，与建链候选同口径）', async () => {
-    const deps = depsOf([], {}, () => undefined)
+  it('spec 清单查询无应答 = unavailable（降级不静默，与建链候选同口径）', async () => {
+    const deps = depsOf([], {}, SPEC_QUERIES_ABSENT)
     const outcome = await appendSpecOptions(deps, 'Z:\\ws', { slugs: [] })
     expect(outcome.kind).toBe('unavailable')
   })

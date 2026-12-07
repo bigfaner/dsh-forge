@@ -391,9 +391,11 @@ describe('/forge-schedule 建链拒绝门（forge-schedule-command/7——零副
           }),
         },
         specQuestions: {
-          forgeSpecsOf: () => ({
-            listSpecs: () => [{ slug: 'beta' }],
-            getSpecAnchor: () => ({ milestone: null }),
+          querySpecList: async () => [{ slug: 'beta', status: 'approved' }],
+          querySpecAnchor: async () => ({
+            specStatus: 'approved' as const,
+            milestone: null,
+            enteredAt: '2026-01-01T00:00:00.000Z',
           }),
           checkpoints: { listCheckpoints: async () => [] },
           resolveProjectKey: () => 'proj-key',
@@ -439,9 +441,11 @@ describe('/forge-schedule 建链拒绝门（forge-schedule-command/7——零副
             }),
           },
           specQuestions: {
-            forgeSpecsOf: () => ({
-              listSpecs: () => [{ slug: 'beta' }],
-              getSpecAnchor: () => ({ milestone: null }),
+            querySpecList: async () => [{ slug: 'beta', status: 'approved' }],
+            querySpecAnchor: async () => ({
+              specStatus: 'approved' as const,
+              milestone: null,
+              enteredAt: '2026-01-01T00:00:00.000Z',
             }),
             checkpoints: { listCheckpoints: async () => [] },
             resolveProjectKey: () => 'proj-key',
@@ -1169,15 +1173,18 @@ describe('/forge-schedule add 分支（多选问询追加 + 写前复检）', ()
     }
   }
 
-  /** specQuestions 取数缝桩（forgeSpecs 窄面 + 检查点计数桩——retroDoneSlugs 内的 spec 视为已记行） */
+  /** specQuestions 取数缝桩（spec 查询事件闭包 + 检查点计数桩——retroDoneSlugs 内的 spec 视为已记行） */
   function addQuestionsOf(
     specs: readonly string[],
     retroDoneSlugs: readonly string[] = [],
   ) {
     return {
-      forgeSpecsOf: () => ({
-        listSpecs: () => specs.map((slug) => ({ slug })),
-        getSpecAnchor: () => undefined,
+      querySpecList: async () =>
+        specs.map((slug) => ({ slug, status: 'approved' as const })),
+      querySpecAnchor: async () => ({
+        specStatus: 'approved' as const,
+        milestone: null,
+        enteredAt: '2026-01-01T00:00:00.000Z',
       }),
       checkpoints: {
         listCheckpoints: async (q: { slug: string }) =>

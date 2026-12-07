@@ -1,9 +1,9 @@
-// spec 机械段一接线 pin（bug ec682458——approved → in_progress 无生产调用点）：
-// 经 spec 插件 + task-loop 插件真实组合装配（两插件装同一测试 ctx，forgeSpecs 经
-// reflect.provide 官方面在插件间流转），对一个 approved 的 spec 调 add_tasks——
-// 断言 spec 自动进入 in_progress 且台账多一行。拆掉接线（tool-family 不把 forgeSpecs
-// 现查缝注入 add_tasks）该用例即红。幂等（已 in_progress 零写）/ 非 approved 现值
-// 不误写 / spec 服务缺席 fail-soft 不阻建卡同文件钉。
+// spec 机械段一拆线 pin（plugin-interaction-contract M1——spec 与 task-loop 之间只走事件）：
+// add_tasks 建卡不再触发 spec 开工（forgeSpecs.startSpec 服务键调用已拆）——对一个 approved
+// 的 spec 调 add_tasks，断言 spec 保持 approved、零台账写、Goal 保持 pending（开工改由循环
+// 首次认领的 forge/loop-started 触发，spec 侧监听 2.2 接线）。真实组合装配（两插件装同一
+// 测试 ctx，forgeSpecs 经 reflect.provide 官方面在插件间流转）保持原夹具，本卡只随迁拆线
+// 断言；夹具升级为真实 cordis Context 公共装配归 2.4。
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -146,8 +146,8 @@ const BATCH = {
   ],
 }
 
-describe('add_tasks 触发 spec 机械段一（bug ec682458——真实组合装配）', () => {
-  it('approved spec 建卡即 in_progress（spec 现值两写 + 台账 approved→in_progress 一行）', async () => {
+describe('add_tasks 建卡不开工（plugin-interaction-contract M1 拆线——真实组合装配）', () => {
+  it('approved spec 建卡后保持 approved：零状态写、零台账行、Goal 保持 pending', async () => {
     const { root, specs, byName } = mountBoth()
     seedApprovedSpec(specs, root, 'wiring-pin')
     expect(
@@ -160,21 +160,21 @@ describe('add_tasks 触发 spec 机械段一（bug ec682458——真实组合装
     expect(out.ok).toBe(true)
 
     const chain = specs.getSpec({ cwd: root, slug: 'wiring-pin' })!
-    expect(chain.spec.specStatus).toBe('in_progress')
-    expect(specTransitionRows(specs, root, 'wiring-pin')).toContainEqual([
-      'approved',
-      'in_progress',
-    ])
-    // 写侧触发 Goal 推进（bug 41632974）：建卡后 AC 首次有任务承载，spec 已 in_progress
-    // → pending Goal 即开工（query_spec 零写点，建卡径为触发点）。
-    expect(chain.goals.map((g) => g.goal.goalStatus)).toEqual(['in_progress'])
+    // 只建卡不发事件、不触 spec——spec 留在 approved（AC：没人开工，spec 就不开工）；
+    // 台账只有 seed 时的 draft→awaiting_approval→approved 两行，零新增
+    expect(chain.spec.specStatus).toBe('approved')
+    const seedRows = specTransitionRows(specs, root, 'wiring-pin')
+    expect(seedRows).toHaveLength(2) // 台账只有 seed 两行（读序倒序），零新增
+    expect(
+      seedRows.some(([f, t]) => f === 'approved' && t === 'in_progress'),
+    ).toBe(false)
+    expect(chain.goals.map((g) => g.goal.goalStatus)).toEqual(['pending'])
   })
 
-  it('幂等：已 in_progress 的 spec 再建卡零新写（approved→in_progress 台账恰一行）', async () => {
+  it('重复建卡同样零 spec 写（幂等零交互——服务键调用已拆，无开工径可重入）', async () => {
     const { root, specs, byName } = mountBoth()
     seedApprovedSpec(specs, root, 'wiring-pin')
     await byName.get('add_tasks')!.execute(BATCH, execOf(root))
-    // 第二批不同任务（同容器）——spec 已 in_progress，机械段一零重复写
     await byName.get('add_tasks')!.execute(
       {
         ...BATCH,
@@ -183,16 +183,16 @@ describe('add_tasks 触发 spec 机械段一（bug ec682458——真实组合装
       execOf(root),
     )
     expect(
-      specTransitionRows(specs, root, 'wiring-pin').filter(
-        ([f, t]) => f === 'approved' && t === 'in_progress',
-      ),
-    ).toHaveLength(1)
-    expect(
       specs.getSpec({ cwd: root, slug: 'wiring-pin' })!.spec.specStatus,
-    ).toBe('in_progress')
+    ).toBe('approved')
+    const seedRows = specTransitionRows(specs, root, 'wiring-pin')
+    expect(seedRows).toHaveLength(2) // 台账只有 seed 两行（读序倒序），零新增
+    expect(
+      seedRows.some(([f, t]) => f === 'approved' && t === 'in_progress'),
+    ).toBe(false)
   })
 
-  it('非 approved 现值不误写：draft spec 建卡后仍 draft、零 approved→in_progress 行', async () => {
+  it('draft spec 建卡后仍 draft、零台账行、Goal 保持 pending（非 approved 现值不误写——新语义下零写径）', async () => {
     const { root, specs, byName } = mountBoth()
     specs.createSpec({
       cwd: root,
@@ -211,7 +211,6 @@ describe('add_tasks 触发 spec 机械段一（bug ec682458——真实组合装
       specs.getSpec({ cwd: root, slug: 'draft-pin' })!.spec.specStatus,
     ).toBe('draft')
     expect(specTransitionRows(specs, root, 'draft-pin')).toEqual([])
-    // spec 状态门（bug 41632974）：draft 下建卡不误启 Goal（推进经 spec 状态门 hold）
     expect(
       specs
         .getSpec({ cwd: root, slug: 'draft-pin' })!
@@ -219,7 +218,7 @@ describe('add_tasks 触发 spec 机械段一（bug ec682458——真实组合装
     ).toEqual(['pending'])
   })
 
-  it('spec 服务缺席：add_tasks 照常成功（fail-soft 不抛不阻建卡）+ 诊断留痕', async () => {
+  it('spec 服务缺席：add_tasks 照常成功（拆线后建卡零 spec 依赖——不抛不阻建卡）', async () => {
     const root = initGitRoot()
     const loopHome = mkdtempSync(join(tmpdir(), 'task-loop-nospec-home-'))
     tempRoots.push(loopHome)
@@ -241,11 +240,9 @@ describe('add_tasks 触发 spec 机械段一（bug ec682458——真实组合装
         .get('add_tasks')!
         .execute(BATCH, execOf(root))) as { ok: boolean }
       expect(out.ok).toBe(true)
-      expect(
-        emitted.some(
-          (e) => e.event.includes('spec') && e.message.includes('缺席'),
-        ),
-      ).toBe(true)
+      // 建卡零告知事件（forge/loop-started 与 forge/task-settled 均非建卡径发射）
+      expect(emitted.some((e) => e.event.startsWith('forge/loop'))).toBe(false)
+      expect(emitted.some((e) => e.event.startsWith('forge/task'))).toBe(false)
     } finally {
       dispose()
     }

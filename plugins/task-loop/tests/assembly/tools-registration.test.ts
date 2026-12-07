@@ -267,7 +267,7 @@ describe('/stop-dag-tasks 与 /forge-schedule 指令注册（官方 ctx.commands
     ).toBe(true)
   })
 
-  it('问询接线（forge-schedule-command/6）：/forge-schedule 空输入经 ctx.reflect 现查的 forgeSpecs/提问通道发起多选问询，未选零事件', async () => {
+  it('问询接线（forge-schedule-command/6）：/forge-schedule 空输入经 ctx.serial 的 forge/spec-list-query / forge/spec-anchor-query 发起多选问询，未选零事件', async () => {
     const { ctx, defs } = fakeCtx(undefined)
     // 提问通道替身（官方 userQuestions.ask 同语义切片——记录请求、回传受控多选答案）
     const asks: unknown[] = []
@@ -279,16 +279,25 @@ describe('/stop-dag-tasks 与 /forge-schedule 指令注册（官方 ctx.commands
         return answer
       },
     }
-    const forgeSpecs = {
-      listSpecs: () => [{ slug: 'a' }],
-      getSpecAnchor: () => undefined,
+    // serial 查询替身（cordis serial 同形——记录 (event, payload)，spec 清单/锚点按事件名应答）
+    const serialCalls: { event: string; payload: unknown }[] = []
+    ;(ctx as Record<string, unknown>).serial = (
+      event: string,
+      payload: unknown,
+    ) => {
+      serialCalls.push({ event, payload })
+      if (event === 'forge/spec-list-query')
+        return [{ slug: 'a', status: 'approved' }]
+      if (event === 'forge/spec-anchor-query')
+        return {
+          specStatus: 'approved',
+          milestone: { seq: 1, roadmapTitle: 'R' },
+          enteredAt: '2026-01-01T00:00:00.000Z',
+        }
+      return undefined
     }
     ;(ctx.reflect as Record<string, unknown>).get = (name: string) =>
-      name === 'forgeSpecs'
-        ? forgeSpecs
-        : name === 'userQuestions'
-          ? askFace
-          : undefined
+      name === 'userQuestions' ? askFace : undefined
     taskLoopPlugin(ctx, config(home))
     // 投影注册为 fire-and-forget（句柄经微任务承载）——先排空微任务再驱动 handler
     await new Promise((resolve) => setTimeout(resolve, 0))
@@ -310,6 +319,10 @@ describe('/stop-dag-tasks 与 /forge-schedule 指令注册（官方 ctx.commands
       kind: string
       text: string
     }
+    // spec 清单经 serial 事件现查（M1 拆线——不再读 forgeSpecs 服务键）
+    expect(serialCalls.some((c) => c.event === 'forge/spec-list-query')).toBe(
+      true,
+    )
     expect(asks).toHaveLength(1)
     expect(
       (asks[0] as { questions: { multiSelect?: boolean }[] }).questions[0]
@@ -342,12 +355,18 @@ describe('/stop-dag-tasks 与 /forge-schedule 指令注册（官方 ctx.commands
 
   it('问询通道缺席（ctx.reflect 无 userQuestions）：error 回执、零事件零问询', async () => {
     const { ctx, defs } = fakeCtx(undefined)
-    const forgeSpecs = {
-      listSpecs: () => [{ slug: 'a' }],
-      getSpecAnchor: () => undefined,
+    ;(ctx as Record<string, unknown>).serial = (event: string) => {
+      if (event === 'forge/spec-list-query')
+        return [{ slug: 'a', status: 'approved' }]
+      if (event === 'forge/spec-anchor-query')
+        return {
+          specStatus: 'approved',
+          milestone: { seq: 1, roadmapTitle: 'R' },
+          enteredAt: '2026-01-01T00:00:00.000Z',
+        }
+      return undefined
     }
-    ;(ctx.reflect as Record<string, unknown>).get = (name: string) =>
-      name === 'forgeSpecs' ? forgeSpecs : undefined
+    ;(ctx.reflect as Record<string, unknown>).get = () => undefined
     taskLoopPlugin(ctx, config(home))
     await new Promise((resolve) => setTimeout(resolve, 0))
     const handler = defs.find((d) => d.name === 'forge-schedule')!.handler
@@ -369,73 +388,10 @@ describe('/stop-dag-tasks 与 /forge-schedule 指令注册（官方 ctx.commands
   })
 })
 
-describe('spec 开工服务窄面带返回类型 → add_tasks 写交接事件（spec-stage-handoff 装配锚）', () => {
-  it("ctx.reflect forgeSpecs.startSpec 的返回值经窄面透传：确实流转即向当前会话写 'forge/spec-handoff'", async () => {
-    const { assembleTaskLoopServices } = await import(
-      '../../host/assembly/default-assembly.js'
-    )
-    const { assembleTaskLoopToolFamily } = await import(
-      '../../host/assembly/tool-family.js'
-    )
-    const workspace = mkdtempSync(join(tmpdir(), 'task-loop-handoff-asm-'))
-    const services = assembleTaskLoopServices({
-      home: workspace,
-      dbFile: ':memory:',
-    })!
-    const appended: { type: string; data: unknown }[] = []
-    // 方法体读 this：窄面须带接收者调用（拆下方法再调即 this 为 undefined，TypeError 被吞）
-    const forgeSpecs = {
-      layers: {},
-      startSpec(this: unknown) {
-        if ((this as { layers?: unknown } | undefined)?.layers === undefined)
-          throw new TypeError('receiver lost')
-        return { from: 'approved', to: 'in_progress' }
-      },
-    }
-    const ctx = {
-      emit: () => {},
-      reflect: {
-        get: (name: string) => (name === 'forgeSpecs' ? forgeSpecs : undefined),
-      },
-    }
-    const family = assembleTaskLoopToolFamily({ services, ctx, diag: () => {} })
-    try {
-      const addTasks = family.tools.find((t) => t.name === 'add_tasks')!
-      const exec = {
-        agent: {
-          session: {
-            id: 'owner-1',
-            header: { cwd: workspace },
-            append: (type: string, data: unknown) => {
-              appended.push({ type, data })
-            },
-          },
-        },
-      }
-      const out = (await addTasks.execute(
-        {
-          slug: 'spec-demo',
-          tasks: [
-            {
-              local_id: '1',
-              title: 'A',
-              expert: 'feature-builder',
-              tiers: ['function'],
-              acceptance_criteria: ['验收判据'],
-            },
-          ],
-        },
-        exec as never,
-      )) as { ok: boolean }
-      expect(out.ok).toBe(true)
-      expect(appended).toEqual([
-        { type: 'forge/spec-handoff', data: { slug: 'spec-demo' } },
-      ])
-    } finally {
-      family.disposeLoop()
-      services.dispose()
-    }
-  })
+describe('spec 开工服务窄面退役（plugin-interaction-contract M1——装配锚改事件断言）', () => {
+  // forge/loop-started、forge/task-settled 两个发射缝与 forge/task-settlements-query
+  // 监听缝的真实 Context 装配锚在本目录 forge-event-seams.test.ts——旧「ctx.reflect
+  // forgeSpecs.startSpec 透传写交接事件」服务键断言随拆线退役（写入方已迁 spec 侧）。
 })
 
 describe('add_tasks specTiersEmit 装配锚（bug 666fb676——tool-family 注入 ctx.serial）', () => {
