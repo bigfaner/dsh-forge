@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
+import { assertInstallMutex } from '@dsh-forge/lib-util/install-mutex'
 import { apply } from '../host/index.js'
 import {
   FORGE_COMBO_SERVICE_KEY,
@@ -86,6 +87,38 @@ describe('forge apply 安装互斥守卫（INV-3）', () => {
         'comboMark: true',
       )
     }
+  })
+
+  it('装载顺序：forge 先装（五件缺席）→ 放行激活；成员后装 solo 行（comboMark 缺席 + forgeCombo 在场）→ 成员守卫 Path A loud-fail', () => {
+    // forge 先装：五件全缺席，正常放行
+    const forgeFirst = makeCtx()
+    expect(() => apply(forgeFirst.ctx)).not.toThrow()
+    expect(forgeFirst.provide).toHaveBeenCalledWith(
+      FORGE_COMBO_SERVICE_KEY,
+      expect.objectContaining({ channel: 'forge-bundle' }),
+    )
+    // 成员后装：solo 裸行（无 comboMark）现查到 forge 先装下发的组合标记 → Path A throw
+    const member = '@dsh-forge/spec'
+    const memberCtx = {
+      reflect: {
+        get: (name: string) =>
+          name === FORGE_COMBO_SERVICE_KEY
+            ? { channel: 'forge-bundle' }
+            : undefined,
+      },
+    }
+    expect(() => assertInstallMutex(memberCtx, {}, member)).toThrow(/INV-3/)
+  })
+
+  it('装载顺序：成员先装（solo 在场标记）→ forge 后装 throw loud-fail + conflict error + 零 provide', () => {
+    const { ctx, diag, provide } = makeCtx({ memberPresent: true })
+    expect(() => apply(ctx)).toThrow(/INV-3.*安装互斥/s)
+    expect(
+      diag.some(
+        (d) => d.event === 'forge-bundle-conflict' && d.level === 'error',
+      ),
+    ).toBe(true)
+    expect(provide).not.toHaveBeenCalled()
   })
 
   it('五件成员守卫字面量跨包对账（no-cross-plugin-imports 红线下的单源 pin——漂移即红）', () => {
