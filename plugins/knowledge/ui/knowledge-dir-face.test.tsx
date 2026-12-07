@@ -11,7 +11,11 @@ import {
   loadKnowledgeDirAnchor,
 } from './knowledge-dir-section.js'
 import { registerKnowledgeDirSection } from './faces.js'
-import type { SectionSlotsFace } from './keyed-section.js'
+import {
+  KEYED_SECTION_M2_KNOWLEDGE_DIR_SLOT,
+  type SectionSlotsFace,
+} from './keyed-section.js'
+import { KNOWLEDGE_DIR_SECTION_KEY as LIB_UI_KNOWLEDGE_DIR_KEY } from '@dsh-forge/lib-ui/keyed-sections'
 import type { ProjectSummary } from '@dsh-forge/lib-api/dto/project'
 import type { RpcClientFactory } from './rpc-channels.js'
 
@@ -112,14 +116,14 @@ describe('registerKnowledgeDirSection 注册面（gate 复用 + 官方缝 + diag
   /** 集成态显式关闭缝（壳缝 knowledge:false——fix-3 门控唯一 fail-closed 分支） */
   const gateOffGlobal = { __DSH_FORGE_HOST_PLUGINS__: { knowledge: false } }
 
-  it('槽键核销（AC4 只插孔纪律）：slot = project.section.knowledge-dir 逐字 + key = dswf-knowledge-dir + label/组件在行协议形状内', () => {
+  it('槽键核销（AC4 只插孔纪律）：slot/key 改引 lib-ui 单源常量 + label/组件在行协议形状内', () => {
     const slots = fakeSlots()
     const out = registerKnowledgeDirSection(slots, {})
     expect(out).toEqual({ registered: true, knowledgeEnabled: true })
     expect(slots.registered).toEqual([
-      `project.section.knowledge-dir:${KNOWLEDGE_DIR_SECTION_KEY}`,
+      `${KEYED_SECTION_M2_KNOWLEDGE_DIR_SLOT}:${KNOWLEDGE_DIR_SECTION_KEY}`,
     ])
-    expect(KNOWLEDGE_DIR_SECTION_KEY).toBe('dswf-knowledge-dir')
+    expect(KNOWLEDGE_DIR_SECTION_KEY).toBe(LIB_UI_KNOWLEDGE_DIR_KEY)
   })
 
   it('gate false（集成态壳缝显式 false）→ 零登记零异常（缺席路径 diag info 留痕——AC5 不静默）', () => {

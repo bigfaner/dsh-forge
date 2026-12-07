@@ -39,6 +39,7 @@ import {
 import type { TaskStatus } from '@dsh-forge/lib-api/labels'
 import { sessionFileAddress } from '@deepseek-ai/dsh-util-workspace-path'
 import { DSWF_OVERVIEW_TAB_KEY } from '@dsh-forge/lib-ui'
+import { KNOWLEDGE_DIR_SECTION_KEY } from '@dsh-forge/lib-ui/keyed-sections'
 import { EmptyState, ErrorBar } from '../components.js'
 import type { RpcClientFactory } from './rpc-channels.js'
 import {
@@ -475,8 +476,8 @@ export function ForgeOverviewTab(props: ForgeOverviewTabProps): ReactNode {
 
 // ── 项目台插槽节宿主（fix-7——project.section.knowledge-dir 渲染消费面） ──
 
-/** 知识库目录节 keyed 占用键（knowledge 侧 KNOWLEDGE_DIR_SECTION_KEY 同源字面——跨 bundle 契约）。 */
-export const OVERVIEW_KNOWLEDGE_DIR_ENTRY_KEY = 'dswf-knowledge-dir'
+/** 知识库目录节 keyed 占用键（knowledge 侧 KNOWLEDGE_DIR_SECTION_KEY 同源——单源 @dsh-forge/lib-ui keyed-sections 改引）。 */
+export const OVERVIEW_KNOWLEDGE_DIR_ENTRY_KEY = KNOWLEDGE_DIR_SECTION_KEY
 
 /**
  * 概览 tab 子槽声明表（宿主单点声明缝——settings-unification 圆桌裁定）：knowledge 等

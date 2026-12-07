@@ -136,16 +136,12 @@ export function registerKeyedSection(
 
 // ── 宿主 section 消费切片（契约锚；M2 目录节消费面随宿主落地） ──────────────
 
-/** 宿主在场性声明服务名（project 插件具名服务——消费方 apply 期现查锚）。 */
-export const PROJECT_SECTION_HOST_SERVICE = 'project.sections'
-
-/** 知识库目录节槽名（M2 挂载点；槽名契约由双包快照测试互检——settings-unification 圆桌裁定）。 */
-export const KEYED_SECTION_M2_KNOWLEDGE_DIR_SLOT =
-  'project.section.knowledge-dir'
+/** 知识库目录节槽名（M2 挂载点；单源 = @dsh-forge/lib-ui keyed-sections——本副本改引，禁包内字面）。 */
+export { KEYED_SECTION_M2_KNOWLEDGE_DIR_SLOT } from '@dsh-forge/lib-ui/keyed-sections'
 
 /**
- * 宿主 section 服务形状（消费切片预留）：消费方现查 ctx[PROJECT_SECTION_HOST_SERVICE]
- * 在场后，经 whileServed 门控注册 keyed 节（宿主缺席 = 零等待零悬挂——AGENTS 1.6
+ * 宿主 section 服务形状（消费切片预留）：消费方现查 project 具名 section 服务在场后，
+ * 经 whileServed 门控注册 keyed 节（宿主缺席 = 零等待零悬挂——AGENTS 1.6
  * 在场性检测永不缓存、消费点现查）。
  */
 export interface ProjectSectionHostFace {

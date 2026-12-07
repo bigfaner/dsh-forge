@@ -13,7 +13,11 @@ import {
   registerKnowledgeFaces,
   type KnowledgeFacesDiagnostics,
 } from './faces.js'
-import type { SectionSlotsFace } from './keyed-section.js'
+import {
+  KEYED_SECTION_M2_KNOWLEDGE_DIR_SLOT,
+  type SectionSlotsFace,
+} from './keyed-section.js'
+import { KNOWLEDGE_DIR_SECTION_KEY } from './knowledge-dir-section.js'
 import type { LocaleServiceFace } from './locale.js'
 
 /** 形状合法假 slots（inject 声明缝 + register 落座均计数） */
@@ -132,7 +136,7 @@ describe('registerKnowledgeFaces 编排（diag 读数 = A-KN-8 语义）', () =>
       'main:dswf-knowledge',
       'sidebar.panellist:dswf-knowledge',
       'conversation.view:dswf-recall',
-      'project.section.knowledge-dir:dswf-knowledge-dir',
+      `${KEYED_SECTION_M2_KNOWLEDGE_DIR_SLOT}:${KNOWLEDGE_DIR_SECTION_KEY}`,
     ])
   })
 

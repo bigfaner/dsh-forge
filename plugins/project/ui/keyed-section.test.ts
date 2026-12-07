@@ -1,16 +1,16 @@
 // keyed-section 单测 —— keyed section 插槽扩展点（tab keyed 占用者模式泛化）：
 // 登记契约（slot+key 两段注册 = 官方 slots.inject 声明缝 → slots.register 落座）、
 // 劣形 slots（inject/register 缺席、register 抛错）fail-soft 降级、联合释放器级联、
-// M2 预留接口（知识库目录节——settings-unification 圆桌裁定：whileServed 门控 +
-// 宿主在场性声明，接口形状 pin）。
+// M2 预留接口（知识库目录节——settings-unification 圆桌裁定：whileServed 门控，
+// 槽名改引 @dsh-forge/lib-ui keyed-sections 单源）。
 import { describe, expect, it, vi } from 'vitest'
 import {
   KEYED_SECTION_M2_KNOWLEDGE_DIR_SLOT,
-  PROJECT_SECTION_HOST_SERVICE,
   registerKeyedSection,
   safeRegisterSection,
   type KeyedSectionRegistration,
 } from './keyed-section.js'
+import { KEYED_SECTION_M2_KNOWLEDGE_DIR_SLOT as LIB_UI_KNOWLEDGE_DIR_SLOT } from '@dsh-forge/lib-ui/keyed-sections'
 
 interface RegisteredEntry {
   options: Record<string, unknown>
@@ -74,7 +74,7 @@ describe('registerKeyedSection（tab keyed 占用者两段注册泛化）', () =
   it('children 槽声明表逐字透传（宿主单点声明缝——官方 SlotCore.register children 协议）', () => {
     const fake = slotsFake()
     const children = {
-      'project.section.knowledge-dir': { kind: 'keyed', scope: 'root' },
+      [KEYED_SECTION_M2_KNOWLEDGE_DIR_SLOT]: { kind: 'keyed', scope: 'root' },
     }
     registerKeyedSection(fake.slots, { ...REG, children })
     const options = fake.registered[0]!.options
@@ -135,13 +135,7 @@ describe('safeRegisterSection（单行登记守卫）', () => {
 })
 
 describe('M2 预留接口（知识库目录节——settings-unification 圆桌裁定形状 pin）', () => {
-  it('宿主在场性声明服务名常量（knowledge 消费方 apply 期现查锚）', () => {
-    expect(PROJECT_SECTION_HOST_SERVICE).toBe('project.sections')
-  })
-
-  it('知识库目录节槽名常量预留在位（M2 挂载点；本批只留契约不实现）', () => {
-    expect(KEYED_SECTION_M2_KNOWLEDGE_DIR_SLOT).toBe(
-      'project.section.knowledge-dir',
-    )
+  it('知识库目录节槽名改引 lib-ui 单源（M2 挂载点；本副本零包内字面）', () => {
+    expect(KEYED_SECTION_M2_KNOWLEDGE_DIR_SLOT).toBe(LIB_UI_KNOWLEDGE_DIR_SLOT)
   })
 })

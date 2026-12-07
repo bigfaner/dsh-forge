@@ -12,8 +12,8 @@ import {
   type RpcClientFactory,
 } from './rpc-channels.js'
 
-/** 节 keyed 占用键（官方 SlotCore keyed 槽判同键；e2e/排障锚） */
-export const KNOWLEDGE_DIR_SECTION_KEY = 'dswf-knowledge-dir'
+/** 节 keyed 占用键（官方 SlotCore keyed 槽判同键；e2e/排障锚——单源 = @dsh-forge/lib-ui keyed-sections）。 */
+export { KNOWLEDGE_DIR_SECTION_KEY } from '@dsh-forge/lib-ui/keyed-sections'
 
 /** 节行 label（官方 SlotLabel 字符串形态——插槽节文案沿用现状口径） */
 export const KNOWLEDGE_DIR_SECTION_LABEL = '知识库目录'

@@ -7,7 +7,7 @@
 //
 // M2（settings-unification 提案 settings-unification/proposal.md 圆桌裁定）：
 // 知识库目录节接口——keyed section 插槽的在场性由宿主（project）单点声明；knowledge 等
-// 消费方 apply 期现查 project 具名服务（PROJECT_SECTION_HOST_SERVICE）在场才注册插槽
+// 消费方 apply 期现查 project 具名 section 服务在场才注册插槽
 // （whileServed 门控 + 宿主在场性声明）——project 缺席时零等待零悬挂；槽名/形状契约由
 // 双包快照测试互检，不靠运行期超时。消费面（fix-7）：宿主 dock-tabs 概览节宿主经
 // children 声明缝单点声明槽（OVERVIEW_SECTIONS_CHILDREN）+ ForgeOverviewSectionHost
@@ -116,15 +116,11 @@ export function registerKeyedSection(
 
 // ── M2：知识库目录节（契约锚 + 宿主消费面随 fix-7 落地） ──────────────
 
-/** 宿主在场性声明服务名（project 插件具名服务——knowledge 消费方 apply 期现查锚）。 */
-export const PROJECT_SECTION_HOST_SERVICE = 'project.sections'
-
-/** 知识库目录节槽名（M2 挂载点；槽名契约由双包快照测试互检——settings-unification 圆桌裁定）。 */
-export const KEYED_SECTION_M2_KNOWLEDGE_DIR_SLOT =
-  'project.section.knowledge-dir'
+/** 知识库目录节槽名（M2 挂载点；单源 = @dsh-forge/lib-ui keyed-sections——本副本改引，禁包内字面）。 */
+export { KEYED_SECTION_M2_KNOWLEDGE_DIR_SLOT } from '@dsh-forge/lib-ui/keyed-sections'
 
 /**
- * 宿主 section 服务形状（M2 消费切片预留）：knowledge 现查 ctx[PROJECT_SECTION_HOST_SERVICE]
+ * 宿主 section 服务形状（M2 消费切片预留）：消费方现查 project 具名 section 服务
  * 在场后，经 whileServed 门控注册 keyed 目录节（宿主缺席 = 零等待零悬挂——AGENTS 1.6
  * 在场性检测永不缓存、消费点现查）。
  */

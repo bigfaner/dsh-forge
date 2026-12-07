@@ -32,12 +32,6 @@ const WHITELIST: readonly {
       'contracts 具名常量族（KNOWLEDGE_CHANNELS / ERR_*KNOWLEDGE_DIR 码表键）',
   },
   {
-    pattern:
-      /KEYED_SECTION_M2_KNOWLEDGE_DIR_SLOT|project\.section\.knowledge-dir/,
-    reason:
-      'keyed-section 宿主单点声明常量（knowledge 消费方 apply 期现查锚——settings-unification 契约）',
-  },
-  {
     pattern: /dswf-knowledge|data-dswf-nav="knowledge"/,
     reason:
       '面板/行 id 契约字面（官方槽键——桥 nav 与 hero 自驱动排除面，非域残留）',
