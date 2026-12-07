@@ -437,4 +437,38 @@ describe('expert 键预检三态（forge/expert-profile-query 查询事件现查
   it('发射缝缺席（expertQueryEmitOf 未注入）→ 只校验键格式放行', async () => {
     expect(await runExpert(undefined)).toEqual([])
   })
+
+  // M2 任务 11：任务未指定专家键 → 派发走通用 worker 档的前置钉——预检层零专家查询
+  // 发射（查询现查仅在有键时发生；必填缺失在发射前即决，池未装载不构成额外查询源）
+  it('任务未指定专家键（expert 字段缺席）→ 必填错 ERR_EXPERT_REQUIRED，且零专家查询发射', async () => {
+    const calls: { event: string }[] = []
+    const emit: PluginEventEmit = (event) => {
+      calls.push({ event })
+      return undefined
+    }
+    const out = (await toolWithExpertEmit(emit).execute(
+      {
+        slug: 'expert-states',
+        tasks: [
+          {
+            local_id: '1',
+            title: 'A',
+            tiers: ['function'],
+            acceptance_criteria: ['验收判据'],
+          },
+        ],
+      },
+      {} as ToolExecFace,
+    )) as { ok: boolean; errors?: { code: string; message: string }[] }
+    expect(out.ok).toBe(false)
+    expect(out.errors).toHaveLength(1)
+    expect(out.errors![0]).toMatchObject({ code: 'ERR_EXPERT_REQUIRED' })
+    expect(
+      calls.filter(
+        (c) =>
+          c.event === FORGE_EXPERT_PROFILE_QUERY ||
+          c.event === FORGE_EXPERT_LIST_QUERY,
+      ),
+    ).toEqual([])
+  })
 })
