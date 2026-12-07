@@ -126,7 +126,7 @@ const INLINE_LINKED_THREE = [
 
 function extractRegexLiteral(src, constName) {
   const m = src.match(
-    new RegExp(`const ${constName} = (\\/(?:[^/\\\\]|\\\\.)+\\/[a-z]*)`),
+    new RegExp(`const ${constName} =\\s*(\\/(?:[^/\\\\]|\\\\.)+\\/[a-z]*)`),
   )
   if (!m) return null
   const literal = m[1]

@@ -11,7 +11,7 @@
 // 已知缺口：副作用导入（`import '@dsh-forge/xxx'`，无 from、无调用括号）不被上述两条规则拦截。
 // 扫描面：plugins/* 下的 host / ui / shared / src 四个源码子目录，仅 .ts/.tsx/.mts；
 // 排除测试文件（*.test.* / *.spec.*）与 dist/ 产物——测试可 import contracts 做断言，合理，不禁。
-// （SC2 无投影 watch 禁令、运行期边界、文件监听回流、mobile 边界等规则的扫描载体随 core 包
+// （SC2 无投影 watch 禁令、renderer 侧 RPC 禁令、文件监听回流、mobile 边界等规则的扫描载体随 core 包
 //   与 apps/packages 整体退役（host-and-packages-retirement），规则本体与自证面已一并移除。）
 // 豁免：行尾 `// raw-import`（使用须在执行记录说明理由）。
 import { readdirSync, readFileSync, statSync, existsSync } from 'node:fs'
