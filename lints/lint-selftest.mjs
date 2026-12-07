@@ -11,14 +11,19 @@ import { spawnSync } from 'node:child_process'
 import {
   existsSync,
   mkdirSync,
+  mkdtempSync,
+  readFileSync,
   readdirSync,
   renameSync,
   rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+// lint-baseline 的负样例经纯函数在临时副本上构造（root 参数注入），真实树零触碰
+import { hashFile, runCheck, updateBaseline } from './lint-baseline.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -223,6 +228,15 @@ function runOxlint(paths) {
 
 let verified = 0
 let failed = false
+
+/** 真树 lints/*.mjs 哈希快照：基线面负样例全程在临时副本上构造，快照兜底证明真树零触碰 */
+function snapshotLintsHashes() {
+  const out = {}
+  for (const name of readdirSync(join(ROOT, 'lints')))
+    if (name.endsWith('.mjs')) out[name] = hashFile(join(ROOT, 'lints', name))
+  return out
+}
+const lintsHashesBefore = snapshotLintsHashes()
 
 try {
   sweep()
@@ -531,8 +545,119 @@ try {
   } finally {
     rmSync(negBaseAbs, { force: true })
   }
+  // —— 哈希基线面（lint-baseline）：篡改受保护文件、基线条目缺批准复述两个负样例，
+  // 全部在 mkdtemp 临时副本上构造（「挪走基线文件」的位移做法只适用于基线缺失一类，
+  // 不得用于篡改类）；运行前后真树 lints/*.mjs 哈希快照整体比对（文件末尾）。 ——
+  {
+    const tmp = mkdtempSync(join(tmpdir(), 'lint-baseline-selftest-'))
+    try {
+      const sentinels = {
+        'lints/sentinel.mjs': 'export const sentinel = 1\n',
+        'tests/structure/lint-baseline-sentinel.test.ts':
+          'it("sentinel", () => {})\n',
+        'prettier.config.mjs': 'export default {}\n',
+      }
+      for (const [rel, content] of Object.entries(sentinels)) {
+        mkdirSync(dirname(join(tmp, rel)), { recursive: true })
+        writeFileSync(join(tmp, rel), content, 'utf8')
+      }
+      // 先经 --update 本体建立带齐全复述的基线，正样例：一致 → ok
+      const built = updateBaseline(
+        tmp,
+        Object.keys(sentinels).map((file) => ({
+          file,
+          question: `selftest：为何登记 ${file}？`,
+          answer: 'selftest 批准（临时副本）',
+        })),
+      )
+      const clean = built.ok ? runCheck(tmp) : { ok: false }
+      if (built.ok && clean.ok) {
+        verified++
+        console.log('[selftest] ok 临时副本基线齐全一致 → lint-baseline 放行')
+      } else {
+        failed = true
+        console.error(
+          `[selftest] FAIL 临时副本上基线齐全却未放行（built.ok=${built.ok}，clean.ok=${clean.ok}）`,
+        )
+      }
+      // 负样例 1：篡改受保护文件（临时副本）→ 哈希不符红
+      writeFileSync(
+        join(tmp, 'lints', 'sentinel.mjs'),
+        'export const sentinel = 2\n',
+        'utf8',
+      )
+      const tampered = runCheck(tmp)
+      if (
+        tampered.ok === false &&
+        tampered.mismatched?.includes('lints/sentinel.mjs')
+      ) {
+        verified++
+        console.log(
+          '[selftest] ok 篡改受保护文件 → lint-baseline 报哈希不符并非零红',
+        )
+      } else {
+        failed = true
+        console.error(
+          '[selftest] FAIL 篡改受保护文件未被 lint-baseline 判哈希不符',
+        )
+      }
+      // 负样例 2：基线条目缺批准复述（抹掉 answer）→ 缺复述红
+      const baselineFile = join(tmp, 'lints', 'lint-baseline.json')
+      const baseline = JSON.parse(readFileSync(baselineFile, 'utf8'))
+      delete baseline.files['prettier.config.mjs'].approved.answer
+      writeFileSync(baselineFile, JSON.stringify(baseline), 'utf8')
+      const unapproved = runCheck(tmp)
+      if (
+        unapproved.ok === false &&
+        unapproved.unapproved?.includes('prettier.config.mjs')
+      ) {
+        verified++
+        console.log(
+          '[selftest] ok 基线条目无批准复述 → lint-baseline 报缺复述红',
+        )
+      } else {
+        failed = true
+        console.error(
+          '[selftest] FAIL 基线条目无批准复述未被 lint-baseline 判缺复述',
+        )
+      }
+      // --update 拒绝面：新增文件无复述 → 拒绝且基线未写入
+      writeFileSync(
+        join(tmp, 'lints', 'new.mjs'),
+        'export const n = 1\n',
+        'utf8',
+      )
+      const before = readFileSync(baselineFile, 'utf8')
+      const denied = updateBaseline(tmp, [])
+      if (
+        denied.ok === false &&
+        denied.reason.includes('lints/new.mjs') &&
+        readFileSync(baselineFile, 'utf8') === before
+      ) {
+        verified++
+        console.log(
+          '[selftest] ok 新增条目无批准复述 → --update 拒绝且未写任何文件',
+        )
+      } else {
+        failed = true
+        console.error(
+          '[selftest] FAIL --update 未拒绝缺复述写入（或基线被意外改写）',
+        )
+      }
+    } finally {
+      rmSync(tmp, { recursive: true, force: true })
+    }
+  }
 } finally {
   sweep()
+}
+// 真树安全网：运行前后 lints/*.mjs 哈希逐字节不变（任一变化即失败）
+const lintsHashesAfter = snapshotLintsHashes()
+for (const [name, sha] of Object.entries(lintsHashesBefore)) {
+  if (lintsHashesAfter[name] !== sha) {
+    failed = true
+    console.error(`[selftest] FAIL 真树 lints/${name} 哈希在运行前后发生变化`)
+  }
 }
 
 if (failed) {
