@@ -2,6 +2,8 @@
 // design/test-strategy §5）。对基线清单逐条扫描源码判定跨插件契约的生产提供方与消费方同时
 // 在场；gap（存量缺口）条目豁免不判红；拆任一方接线即红并点名契约 id。
 // 判定依据 TypeScript 编译器 API（AST），不用正则判接线（正则只留字面量匹配类渠道与常量表回值）。
+// 发现模式（4.2）：服务键与字面量事件两渠道反向对账——代码里存在跨插件契约而基线未登记
+// （漏登）也红，补齐「基线登记的 lib 导出 ↔ 代码调用」之外的两个渠道。
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -76,6 +78,17 @@ const EMIT_MEMBER_NAMES = new Set([
   'waterfall',
   'on',
 ])
+
+/** 官方自发事件白名单（前缀匹配）——官方宿主机械自发/官方域事件不经本仓插件间契约对账。
+ *  常量置顶便于审阅。 */
+export const OFFICIAL_SELF_EVENT_PREFIXES: readonly string[] = [
+  'internal/',
+  'diag/log',
+  'session/created',
+  'fs/observed',
+  'agent/pre-step',
+  'subagent/end',
+]
 
 export type VFile = { path: string; text: string }
 
@@ -322,18 +335,35 @@ function parseIndex(file: VFile, constTable: Map<string, string>): FileIndex {
             literal: (call.arguments[0] as TsStringLiteral).text,
           })
         }
+        // 服务键判定：reflect.get/provide 直呼（reflect.x / ctx.x 前缀链），及
+        // provide.call(reflect, …) / get.call(reflect, …) 接收者显传形态（key 在第二
+        // 实参位——盘点补登的 knowledge provide.call(reflect, NAME, …) 即此形态）
+        let reflectMethod: 'get' | 'provide' | undefined
+        let keyArg: TsNode | undefined
         if (
           (leaf === 'get' || leaf === 'provide') &&
-          names.slice(1).some((n) => n.startsWith('reflect'))
+          names.slice(1).some((n) => n.startsWith('reflect') || n === 'ctx')
         ) {
-          const arg = call.arguments[0]
+          reflectMethod = leaf as 'get' | 'provide'
+          keyArg = call.arguments[0]
+        } else if (
+          leaf === 'call' &&
+          names.length === 2 &&
+          (names[1] === 'get' || names[1] === 'provide')
+        ) {
+          reflectMethod = names[1] as 'get' | 'provide'
+          keyArg = call.arguments[1]
+        }
+        if (reflectMethod !== undefined) {
+          const arg = keyArg
           let key: string | undefined
           if (arg !== undefined && ts.isStringLiteral(arg)) {
             key = (arg as TsStringLiteral).text
           } else if (arg !== undefined && ts.isIdentifier(arg)) {
             key = constTable.get(arg.getText())
           }
-          if (key !== undefined) idx.reflectCalls.push({ method: leaf, key })
+          if (key !== undefined)
+            idx.reflectCalls.push({ method: reflectMethod, key })
         }
       }
     }
@@ -439,8 +469,8 @@ export function checkContracts(
       status: c.status,
       producerFound: producerSites.length,
       producerRequired,
-      consumerFound: consumerSites.length,
       consumerRequired,
+      consumerFound: consumerSites.length,
     })
     if (c.status === 'gap') continue // 存量缺口——基线豁免，不判红（AC18 清零对象）
     if (
@@ -490,6 +520,132 @@ export function reconcileLibEvents(
           `对账失败：扫描发现 lib plugin-events 收发调用 ${name}（${idx.file.path}）未登记进基线清单——清单漏登`,
         )
     }
+  }
+  return failures
+}
+
+// ──────────────────── 发现模式（服务键 / 字面量事件渠道漏登即红） ────────────────────
+
+/** 包名取路径里 plugins/<包> */
+export function packageOfPath(path: string): string | undefined {
+  return /^plugins\/([^/]+)\//u.exec(path)?.[1]
+}
+
+/** 发现模式扫描面过滤：生产源码（同仓共置的 *.test.* / *.spec.* 不算——夹具桩不是接线点；
+ *  目录级 tests/ 等段已在采集层排除） */
+function isDiscoveryProductionFile(path: string): boolean {
+  return !/\.(test|spec)\.[cm]?tsx?$/u.test(path)
+}
+
+type DiscoverySite = { pkg: string; file: string }
+
+function formatSites(sites: readonly DiscoverySite[]): string {
+  return [...new Set(sites.map((s) => s.file))].sort().join(', ')
+}
+
+/** 服务键发现：host/shared 生产源码里 reflect provide/get（字面量或常量回值实参）的名字
+ *  构成「跨插件服务键契约」当且仅当提供方所在包与至少一个读取方所在包不同；判定名字是否
+ *  都登记进基线 service-key 渠道（含 dirKeys. 这类前缀条目——名字以前缀条目的 key 加
+ *  keyPrefix 匹配），未登记即红，失败信息点名漏登的名字与两侧位置 */
+export function discoverUnregisteredServiceKeys(
+  contracts: readonly Contract[],
+  indexes: readonly FileIndex[],
+): string[] {
+  const failures: string[] = []
+  const registeredExact = new Set<string>()
+  const registeredPrefixes: string[] = []
+  for (const c of contracts) {
+    if (c.channel !== 'service-key') continue
+    for (const side of [c.producer, c.consumer]) {
+      if (side.match.kind === 'reflect') {
+        if (side.match.keyPrefix === true)
+          registeredPrefixes.push(side.match.key)
+        else registeredExact.add(side.match.key)
+      } else if (side.match.kind === 'literal') {
+        registeredExact.add(side.match.literal)
+      }
+    }
+  }
+  const providers = new Map<string, DiscoverySite[]>()
+  const readers = new Map<string, DiscoverySite[]>()
+  for (const idx of indexes) {
+    const path = idx.file.path
+    if (!isDiscoveryProductionFile(path)) continue
+    // 服务键发现扫描面：host 与 shared 生产源码
+    if (!path.includes('/host/') && !path.includes('/shared/')) continue
+    const pkg = packageOfPath(path)
+    if (pkg === undefined) continue
+    for (const call of idx.reflectCalls) {
+      const target = call.method === 'provide' ? providers : readers
+      const list = target.get(call.key) ?? []
+      list.push({ pkg, file: path })
+      target.set(call.key, list)
+    }
+  }
+  for (const key of new Set([...providers.keys(), ...readers.keys()])) {
+    const prov = providers.get(key) ?? []
+    const read = readers.get(key) ?? []
+    const cross = prov.some((p) => read.some((r) => r.pkg !== p.pkg))
+    if (!cross) continue // 同包内交互（或单侧）不判
+    const registered =
+      registeredExact.has(key) ||
+      registeredPrefixes.some((pfx) => key.startsWith(pfx))
+    if (!registered)
+      failures.push(
+        `发现失败：服务键 ${key} 构成跨插件服务键契约（提供 ${formatSites(prov)} / 读取 ${formatSites(read)}）未登记进基线 service-key 渠道——清单漏登`,
+      )
+  }
+  return failures
+}
+
+type EventSite = DiscoverySite & { method: string }
+
+/** 字面量事件发现：plugins 生产源码里 emit/parallel/bail/serial/waterfall/on 成员调用的
+ *  第一实参为字面量的调用点（emit 族 = 发射方，on = 监听方）；lib-api/plugin-events 值
+ *  导入的收发函数调用由 reconcileLibEvents 对账（保持不变）。事件名构成「跨插件事件契约」
+ *  当且仅当发射方与监听方不同包、或只有发射方无监听方（也要登记发射方）；与基线
+ *  cordis-event 渠道对账，未登记且不在官方自发白名单内即红并点名 */
+export function discoverUnregisteredEvents(
+  contracts: readonly Contract[],
+  indexes: readonly FileIndex[],
+  whitelistPrefixes: readonly string[] = OFFICIAL_SELF_EVENT_PREFIXES,
+): string[] {
+  const failures: string[] = []
+  const registered = new Set<string>()
+  for (const c of contracts) {
+    if (c.channel !== 'cordis-event') continue
+    registered.add(c.export)
+    for (const side of [c.producer, c.consumer]) {
+      if (side.match.kind === 'literal') registered.add(side.match.literal)
+    }
+  }
+  const emitters = new Map<string, EventSite[]>()
+  const listeners = new Map<string, EventSite[]>()
+  for (const idx of indexes) {
+    const path = idx.file.path
+    if (!isDiscoveryProductionFile(path)) continue
+    const pkg = packageOfPath(path)
+    if (pkg === undefined) continue
+    for (const arg of idx.wiredLiteralArgs) {
+      const target = arg.method === 'on' ? listeners : emitters
+      const list = target.get(arg.literal) ?? []
+      list.push({ pkg, file: path, method: arg.method })
+      target.set(arg.literal, list)
+    }
+  }
+  for (const name of new Set([...emitters.keys(), ...listeners.keys()])) {
+    const emit = emitters.get(name) ?? []
+    const listen = listeners.get(name) ?? []
+    const crossOrEmitterOnly =
+      emit.length > 0 &&
+      (listen.length === 0 ||
+        emit.some((e) => listen.some((l) => l.pkg !== e.pkg)))
+    if (!crossOrEmitterOnly) continue // 同包内交互不判；只有监听方不构成本仓契约
+    if (whitelistPrefixes.some((pfx) => name.startsWith(pfx))) continue
+    if (!registered.has(name))
+      failures.push(
+        `发现失败：事件 ${name} 构成跨插件事件契约（发射 ${formatSites(emit)} / 监听 ${formatSites(listen)}）未登记进基线 cordis-event 渠道——清单漏登`,
+      )
   }
   return failures
 }
@@ -787,6 +943,176 @@ describe('扫描器自测（临时夹具源码——拆任一方接线必红并�
   })
 })
 
+describe('发现模式自测（临时夹具源码——跨插件契约基线漏登即红并点名）', () => {
+  const FRESH_KEY = 'sky/fresh-svc-key'
+  const FRESH_EVENT = 'ev/fresh-ping'
+
+  const reflectProvide = (pkg: string, file: string, key: string): VFile => ({
+    path: `plugins/${pkg}/host/${file}`,
+    text: `export const boot = (ctx: unknown): unknown => (ctx as { reflect?: { provide?(k: string, v: unknown): unknown } }).reflect?.provide?.('${key}', {})\n`,
+  })
+  const reflectGet = (pkg: string, file: string, key: string): VFile => ({
+    path: `plugins/${pkg}/host/${file}`,
+    text: `export const face = (ctx: unknown): unknown => (ctx as { reflect?: { get?(k: string): unknown } }).reflect?.get?.('${key}')\n`,
+  })
+  const emitLiteral = (pkg: string, file: string, event: string): VFile => ({
+    path: `plugins/${pkg}/ui/${file}`,
+    text: `export const fire = (ctx: unknown): unknown => (ctx as { emit(n: string, p: unknown): unknown }).emit('${event}', {})\n`,
+  })
+  const onLiteral = (pkg: string, file: string, event: string): VFile => ({
+    path: `plugins/${pkg}/ui/${file}`,
+    text: `export const hook = (ctx: unknown): unknown => (ctx as { on(n: string, h: unknown): unknown }).on('${event}', () => undefined)\n`,
+  })
+  const keyContract = (key: string, keyPrefix?: boolean): Contract => ({
+    id: `fixture/svc/${key}`,
+    export: key,
+    channel: 'service-key',
+    producer: {
+      found: 1,
+      sites: [],
+      match: { kind: 'reflect', method: 'provide', key, keyPrefix },
+    },
+    consumer: {
+      found: 1,
+      sites: [],
+      match: { kind: 'reflect', method: 'get', key, keyPrefix },
+    },
+    status: 'wired',
+    note: '夹具',
+  })
+  const eventContract = (name: string): Contract => ({
+    id: `fixture/evt/${name}`,
+    export: name,
+    channel: 'cordis-event',
+    mode: 'emit',
+    producer: {
+      found: 1,
+      sites: [],
+      match: { kind: 'literal', literal: name },
+    },
+    consumer: {
+      found: 1,
+      sites: [],
+      match: { kind: 'literal', literal: name },
+    },
+    status: 'wired',
+    note: '夹具',
+  })
+
+  // ── 服务键发现 ──
+  it('服务键：A 包 provide、B 包 get、基线无此条 → 红并点名名字与两侧位置', () => {
+    const failures = discoverUnregisteredServiceKeys(
+      [],
+      buildIndexes([
+        reflectProvide('svca', 'provide.ts', FRESH_KEY),
+        reflectGet('svcb', 'get.ts', FRESH_KEY),
+      ]),
+    )
+    expect(failures).toHaveLength(1)
+    expect(failures[0]).toContain(FRESH_KEY)
+    expect(failures[0]).toContain('plugins/svca/host/provide.ts')
+    expect(failures[0]).toContain('plugins/svcb/host/get.ts')
+  })
+
+  it('服务键：同包内 provide 与 get → 不红', () => {
+    expect(
+      discoverUnregisteredServiceKeys(
+        [],
+        buildIndexes([
+          reflectProvide('solo', 'provide.ts', FRESH_KEY),
+          reflectGet('solo', 'get.ts', FRESH_KEY),
+        ]),
+      ),
+    ).toEqual([])
+  })
+
+  it('服务键：已登记（精确条目 / dirKeys. 前缀条目）→ 不红', () => {
+    const files = [
+      reflectProvide('svca', 'provide.ts', FRESH_KEY),
+      reflectGet('svcb', 'get.ts', FRESH_KEY),
+      reflectProvide('svca', 'dirkeys.ts', 'dirKeys.svca'),
+      reflectGet('project', 'collect.ts', 'dirKeys.svca'),
+    ]
+    expect(
+      discoverUnregisteredServiceKeys(
+        [keyContract(FRESH_KEY), keyContract('dirKeys.', true)],
+        buildIndexes(files),
+      ),
+    ).toEqual([])
+  })
+
+  it('服务键：provide.call(reflect, 常量, …) 接收者显传形态也被发现，漏登即红', () => {
+    const provider: VFile = {
+      path: 'plugins/pkc/host/svc.ts',
+      text: `export const CALL_KEY = 'sky/call-svc-key'\nexport const boot = (reflect: unknown): unknown => (reflect as { provide(k: string, v: unknown): unknown }).provide.call(reflect, CALL_KEY, {})\n`,
+    }
+    const failures = discoverUnregisteredServiceKeys(
+      [],
+      buildIndexes([
+        provider,
+        reflectGet('pkc2', 'get.ts', 'sky/call-svc-key'),
+      ]),
+    )
+    expect(failures).toHaveLength(1)
+    expect(failures[0]).toContain('sky/call-svc-key')
+  })
+
+  // ── 字面量事件发现 ──
+  it('字面量事件：A 包 emit、B 包 on、基线无 → 红并点名名字与两侧位置', () => {
+    const failures = discoverUnregisteredEvents(
+      [],
+      buildIndexes([
+        emitLiteral('eva', 'fire.ts', FRESH_EVENT),
+        onLiteral('evb', 'hook.ts', FRESH_EVENT),
+      ]),
+    )
+    expect(failures).toHaveLength(1)
+    expect(failures[0]).toContain(FRESH_EVENT)
+    expect(failures[0]).toContain('plugins/eva/ui/fire.ts')
+    expect(failures[0]).toContain('plugins/evb/ui/hook.ts')
+  })
+
+  it('字面量事件：官方自发白名单事件（跨包 emit + on / 只有发射方）→ 不红', () => {
+    const files = [
+      emitLiteral('eva', 'fire.ts', 'diag/log'),
+      onLiteral('evb', 'hook.ts', 'diag/log'),
+      emitLiteral('evc', 'solo.ts', 'agent/pre-step'),
+    ]
+    expect(discoverUnregisteredEvents([], buildIndexes(files))).toEqual([])
+  })
+
+  it('字面量事件：只有发射方无监听方且基线未登 → 红；同包 emit + on → 不红', () => {
+    const emitterOnly = discoverUnregisteredEvents(
+      [],
+      buildIndexes([emitLiteral('eva', 'solo.ts', 'ev/solo-pong')]),
+    )
+    expect(emitterOnly).toHaveLength(1)
+    expect(emitterOnly[0]).toContain('ev/solo-pong')
+    expect(
+      discoverUnregisteredEvents(
+        [],
+        buildIndexes([
+          emitLiteral('same', 'fire.ts', 'ev/intra-pong'),
+          onLiteral('same', 'hook.ts', 'ev/intra-pong'),
+        ]),
+      ),
+    ).toEqual([])
+  })
+
+  it('字面量事件：已登记进基线 cordis-event 渠道 → 不红', () => {
+    const files = [
+      emitLiteral('eva', 'fire.ts', FRESH_EVENT),
+      onLiteral('evb', 'hook.ts', FRESH_EVENT),
+    ]
+    expect(
+      discoverUnregisteredEvents(
+        [eventContract(FRESH_EVENT)],
+        buildIndexes(files),
+      ),
+    ).toEqual([])
+  })
+})
+
 describe('接线锚：当前代码实扫（wired 判定 + 清单输出——AC18/AC20）', () => {
   const baseline = loadBaseline()
   const files = collectProductionFiles()
@@ -819,6 +1145,15 @@ describe('接线锚：当前代码实扫（wired 判定 + 清单输出——AC18
 
   it('对账：lib 单源事件通道基线登记与扫描发现互相闭合（清单漏登/多登即红）', () => {
     expect(reconcileLibEvents(baseline.contracts, indexes)).toEqual([])
+  })
+
+  it('发现模式实跑：服务键与字面量事件渠道与基线互相闭合（零漏登即绿）', () => {
+    // 服务键发现扫描面 = host/shared 生产源码；字面量事件 = plugins 全部生产源码
+    const segmentIndexes = buildIndexes(collectSegmentFiles(['host', 'shared']))
+    expect(
+      discoverUnregisteredServiceKeys(baseline.contracts, segmentIndexes),
+    ).toEqual([])
+    expect(discoverUnregisteredEvents(baseline.contracts, indexes)).toEqual([])
   })
 })
 
