@@ -1,10 +1,8 @@
 // 包内两半共享契约常量（不出包——exports 基线双键按需扩键，shared 不对外）。
-// 服务键沿用（圆桌 C1：键稳定性为登记制前提；域名对齐改名移 M5 组合器收口统一裁决）。
-// 跨插件契约常量（与 spec 双包互检、experts 侧常量）后续落 @dsh-forge/lib-api 单源
-// （proposal §二 shared/ 去留判据——有外部消费者的载荷不入本目录）。
-
-/** 任务域服务键（既有宿主服务键名沿用——登记制键稳定前提）。 */
-export const FORGE_TASKS_SERVICE_KEY = 'forgeTasks'
+// 跨插件服务键（forgeSpecs / forgeTasks）已收进 @dsh-forge/lib-api/plugin-contracts 单源
+// （plugin-interaction-contract M1），本目录不再持字面副本，仅保留转发出口。
+// checkpoints 域服务键仍为本包自有（圆桌 C1：键稳定性为登记制前提）。
+export { FORGE_TASKS_SERVICE_KEY } from '@dsh-forge/lib-api/plugin-contracts'
 
 /** checkpoints 域服务键（既有宿主服务键名沿用）。 */
 export const FORGE_CHECKPOINTS_SERVICE_KEY = 'forgeCheckpoints'
