@@ -28,7 +28,6 @@ import {
 import type { Context } from '@deepseek-ai/cordis'
 import { rootCtxOf } from '@dsh-forge/lib-util'
 import { TASK_STATUSES, type TaskStatus } from '@dsh-forge/lib-api/labels'
-import { FORGE_TASKS_SERVICE_KEY } from '../../shared/contract-constants.js'
 import { canonicalizePath, projectKeyOf } from '@dsh-forge/lib-path'
 // M2 五缝退役（plugin-interaction-contract-m2）：forge.projects/forge.worktrees 服务键读取
 // 退役，改经 forge/project-ports-query 查询事件现取端口快照（serial 异步——await 后再判定）。
@@ -300,7 +299,7 @@ export interface ForgeTasksRemoteDeps {
 }
 
 /** 注册结果（可观测面——registered = 根 ctx 装上的 namespace；degraded = 降级清单；
- *  pending = inject 生命周期绑挂起中（服务后到经重绑补入 registered）） */
+ *  pending = 保留的观测位（inject 生命周期绑退役后恒空——absentWhen 即为同步就绪判定）） */
 export interface ForgeTasksRegistration {
   readonly registered: readonly string[]
   readonly degraded: readonly string[]
@@ -818,11 +817,6 @@ export class ForgeTasksRemote extends TypertRemoteService {
 /** 插件 ctx 窄面（根 ctx 取法走符号键 rootCtxOf——bug 2801eeeb 同族复发：ctx.root 属性访问触发 cordis 1.1.0 inject 门控；非 ctx 形入参退自身） */
 export interface TypertAssemblyCtxFace {
   plugin?(options: { name: string; apply: (scope: unknown) => void }): unknown
-  /** cordis inject 生命周期缝（官方机械——deps 在场激活 cb、后到补激活、撤回随 fiber 退） */
-  inject?(
-    deps: readonly string[],
-    cb: (scope: Record<string, unknown>) => void,
-  ): unknown
 }
 
 /** 未知抛错归一（诊断行保 message 可读） */
@@ -830,19 +824,18 @@ function messageOf(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause)
 }
 
-/** 控制器注册表（namespace → 工厂——project 实况形态；缺族不注册不空挂。injectKey =
- *  cordis inject 生命周期绑族（域服务 provide 时点可晚于本装配——bug 253b8265：apply
- *  时点探针冻结 degraded，迟到服务恒 404；官方 inject 缝——在场激活/后到补激活/撤回随
- *  fiber 退）。absentWhen 探针调用期求值（惰性现查永不缓存，AGENTS 1.6）。 */
+/** 控制器注册表（namespace → 工厂——project 实况形态；缺族不注册不空挂。注册门 =
+ *  absentWhen 探针调用期求值（惰性现查永不缓存，AGENTS 1.6）——域服务在 apply 同步段
+ *  装配完毕，「就绪判定」就是一次函数调用；bug 253b8265 的 injectKey 生命周期绑已退役
+ *  （服务 provide 时点晚于注册时点导致恒 404 的 pending 态随门删除一并消除）。
+ */
 const CONTROLLERS: readonly {
   readonly namespace: string
-  readonly injectKey?: string
   readonly absentWhen?: (deps: ForgeTasksRemoteDeps) => boolean
   readonly mount: (scope: Context, deps: ForgeTasksRemoteDeps) => unknown
 }[] = [
   {
     namespace: 'forgeTasks',
-    injectKey: FORGE_TASKS_SERVICE_KEY,
     absentWhen: (d) => d.tasks?.() === undefined,
     mount: (scope, deps) => new ForgeTasksRemote(scope, deps),
   },
@@ -871,32 +864,6 @@ export function registerForgeTasksRemote(
     return { registered, degraded, pending }
   }
   for (const controller of CONTROLLERS) {
-    const inject = host.inject
-    if (controller.injectKey !== undefined && typeof inject === 'function') {
-      // 生命周期绑（官方 ctx.inject 缝——挂起期 namespace 不认领 = 诚实降级 404 语义不变）
-      pending.push(controller.namespace)
-      degraded.push(controller.namespace)
-      // 方法调用形态（receiver 保持 host 官方面——cordis 4 Proxy 方法解绑即崩，provide 同判例）
-      host.inject!([controller.injectKey], (scope) => {
-        try {
-          if (scope[controller.injectKey!] === undefined) return
-          host.plugin!({
-            name: `task-loop-typert-${controller.namespace}`,
-            apply: (pluginScope: unknown) => {
-              controller.mount(pluginScope as Context, deps)
-            },
-          })
-          registered.push(controller.namespace)
-          diag?.(
-            `[task-loop-typert] 迟到重绑：${controller.namespace} 服务在场认领（inject 生命周期缝）`,
-          )
-        } catch (cause) {
-          const line = `[task-loop-typert] ${controller.namespace} 激活失败——本族降级（fail-soft 不阻载）：${messageOf(cause)}`
-          diag?.(line)
-        }
-      })
-      continue
-    }
     if (controller.absentWhen?.(deps) === true) {
       degraded.push(controller.namespace)
       continue

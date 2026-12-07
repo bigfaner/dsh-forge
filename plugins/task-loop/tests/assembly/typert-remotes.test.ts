@@ -1,8 +1,8 @@
 // forgeTasks Typert Remote 单测：① marker 端点表 pin（remoteMethods 快照 = gateway SRC
 // 发现面的端点真源——namespace/method/exportName/mode 逐位断言）；② SRC 形参名单源 pin
 // （wire 名 = JS 形参名）；③ 快照方法族 DTO 聚合（AC 进度批水化零 N+1 形态断言）；
-// ④ follow baseline+增量快照钩（abort 出循环）；⑤ 注册装配（根 ctx plugin 捕获 + inject
-// 生命周期绑 + 缺席降级 + 诊断留痕）；⑥ typed unavailable 诚实拒绝。
+// ④ follow baseline+增量快照钩（abort 出循环）；⑤ 注册装配（根 ctx plugin 捕获 +
+// absentWhen 域服务就绪门 + 缺席降级 + 诊断留痕）；⑥ typed unavailable 诚实拒绝。
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { remoteErrorOf, remoteMethods } from '@deepseek-ai/dsh-typert-protocol'
 import { Context } from '@deepseek-ai/cordis'
@@ -391,7 +391,7 @@ describe('typed unavailable 与 follow 快照钩', () => {
   })
 })
 
-// ── 注册装配（根 ctx plugin 捕获 + inject 生命周期绑替身——project 同径） ──
+// ── 注册装配（根 ctx plugin 捕获——注册门 = absentWhen 域服务就绪判定） ──
 
 function captureRoot(): {
   face: TypertAssemblyCtxFace
@@ -407,49 +407,6 @@ function captureRoot(): {
     },
   }
   return { face, mounted }
-}
-
-function captureInjectLifecycle(initial?: { forgeTasks?: unknown }): {
-  face: TypertAssemblyCtxFace
-  mounted: { name: string; scope: unknown }[]
-  provide: (key: string, svc: unknown) => void
-  pendingCount: () => number
-} {
-  const mounted: { name: string; scope: unknown }[] = []
-  const pending: Array<{
-    key: string
-    cb: (scope: Record<string, unknown>) => void
-  }> = []
-  const services: Record<string, unknown> = { ...initial }
-  const face: TypertAssemblyCtxFace = {
-    plugin(options: { name: string; apply: (scope: unknown) => void }) {
-      const scope = new Context()
-      mounted.push({ name: options.name, scope })
-      options.apply(scope)
-      return scope
-    },
-    inject(
-      deps: readonly string[],
-      cb: (scope: Record<string, unknown>) => void,
-    ) {
-      const key = deps[0] as string
-      if (services[key] !== undefined) cb({ [key]: services[key] })
-      else pending.push({ key, cb })
-      return () => {}
-    },
-  } as TypertAssemblyCtxFace
-  return {
-    face,
-    mounted,
-    pendingCount: () => pending.length,
-    provide: (key, svc) => {
-      services[key] = svc
-      for (const entry of pending.splice(0)) {
-        if (entry.key === key) entry.cb({ [key]: svc })
-        else pending.push(entry)
-      }
-    },
-  }
 }
 
 describe('registerForgeTasksRemote（根 ctx plugin 装配）', () => {
@@ -502,36 +459,48 @@ describe('registerForgeTasksRemote（根 ctx plugin 装配）', () => {
     )
   })
 
-  it('inject 生命周期绑：apply 时服务在场 = 同步激活注册；服务后到 = 挂起（pending）后补激活 + 迟到重绑诊断', () => {
-    const svc = buildService()
-    const diag = vi.fn()
-
-    // 在场腿：同步激活
-    const present = captureInjectLifecycle({ forgeTasks: svc })
-    const presentResult = registerForgeTasksRemote(present.face, { diag })
-    expect(presentResult.registered).toContain('forgeTasks')
-    expect(present.mounted.map((m) => m.name)).toContain(
-      'task-loop-typert-forgeTasks',
-    )
-
-    // 迟到腿：挂起 → provide → 补激活
-    const late = captureInjectLifecycle()
-    const lateResult = registerForgeTasksRemote(late.face, { diag })
-    expect(lateResult.registered).not.toContain('forgeTasks')
-    expect(lateResult.pending).toEqual(['forgeTasks'])
-    expect(late.pendingCount()).toBe(1)
-    late.provide('forgeTasks', svc)
-    expect(lateResult.registered).toContain('forgeTasks')
-    expect(late.mounted.map((m) => m.name)).toContain(
-      'task-loop-typert-forgeTasks',
-    )
-    expect(diag).toHaveBeenCalledWith(expect.stringContaining('迟到重绑'))
+  it('注册门 = absentWhen（自身域服务就绪判定）——inject 缝在场也不再走注入门、自身服务键零引用', () => {
+    // face 带 cordis inject 形方法（已退役路径）——注册不应触碰它，也不消费任何服务键常量
+    const injectCalls: unknown[][] = []
+    const { face, mounted } = captureRoot()
+    const faceWithInject = Object.assign(face, {
+      inject(...args: unknown[]) {
+        injectCalls.push(args)
+      },
+    }) as TypertAssemblyCtxFace
+    const result = registerForgeTasksRemote(faceWithInject, {})
+    expect(injectCalls).toHaveLength(0)
+    expect(result.registered).toEqual([])
+    expect(result.degraded).toEqual(['forgeTasks'])
+    expect(result.pending).toEqual([])
+    expect(mounted).toHaveLength(0)
   })
 
-  it('inject 激活后控制器调用期现查服务（惰性语义——每次消费点求值，非注册期快照）', async () => {
+  it('域服务就绪 → host.plugin 注册一次，apply 回调可触发（控制器 mount 落 scope）', () => {
     const svc = buildService()
-    const { face } = captureInjectLifecycle({ forgeTasks: svc })
-    registerForgeTasksRemote(face, {})
+    const pluginCalls: string[] = []
+    const appliedScopes: unknown[] = []
+    const face = {
+      plugin(options: { name: string; apply: (scope: unknown) => void }) {
+        pluginCalls.push(options.name)
+        const scope = new Context()
+        appliedScopes.push(scope)
+        options.apply(scope)
+        return scope
+      },
+    } as TypertAssemblyCtxFace
+    const result = registerForgeTasksRemote(face, {
+      tasks: () => svc as TasksServiceFace,
+    })
+    expect(result.registered).toEqual(['forgeTasks'])
+    expect(pluginCalls).toEqual(['task-loop-typert-forgeTasks'])
+    expect(appliedScopes).toHaveLength(1) // 注册回调被触发一次
+  })
+
+  it('控制器调用期现查服务（惰性语义——每次消费点求值，非注册期快照）', async () => {
+    const svc = buildService()
+    const { face } = captureRoot()
+    registerForgeTasksRemote(face, { tasks: () => svc })
     const remote = new ForgeTasksRemote(new Context(), {
       tasks: () => svc,
       projects: () => projectsFaceOf('Z:\\ws\\domain-tasks'),

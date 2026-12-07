@@ -1,6 +1,6 @@
 // typert-remotes 单测（plugin-spec 1.5——forgeSpecs host 半 Typert namespace）：
 // ① marker 端点表 pin（remoteMethods 快照 = gateway SRC 发现面的端点真源）；
-// ② 根 ctx plugin 注册三态可观测（registered/degraded/pending + inject 后到补绑）；
+// ② 根 ctx plugin 注册三态可观测（registered/degraded/pending + absentWhen 就绪门）；
 // ③ typed unavailable 降级分层（族缺席 / projectId 未解析——快照族空集、detail·write 族
 //    诚实拒绝）；④ 端点族 DTO 形状契约快照（真 in-memory db 服务端到端水化）。
 import { afterAll, describe, expect, it, vi } from 'vitest'
@@ -36,7 +36,6 @@ import {
   resolveProjectKey,
 } from '@dsh-forge/lib-path'
 import { createForgeToolServices } from '../../host/domain/specs/tool-service.js'
-import { FORGE_SPECS_SERVICE_KEY } from '../../shared/contract-constants.js'
 
 /** marker 端点表投影（method/exportName/mode 快照——gateway SRC 端点真源） */
 function endpointsOf(service: object): string[] {
@@ -73,18 +72,12 @@ function fakeCtx(): Context {
   return new Context() as unknown as Context
 }
 
-/** 根 ctx plugin 捕获替身（plugin 挂载记录 + inject 生命周期缝——三态可观测替身） */
-function captureFace(initialServices: Record<string, unknown> = {}): {
+/** 根 ctx plugin 捕获替身（plugin 挂载记录——注册门 = absentWhen，inject 缝已退役） */
+function captureFace(): {
   face: TypertAssemblyCtxFace
   mounted: { name: string; scope: Context }[]
-  provide: (key: string, svc: unknown) => void
 } {
   const mounted: { name: string; scope: Context }[] = []
-  const pending: Array<{
-    key: string
-    cb: (scope: Record<string, unknown>) => void
-  }> = []
-  const services: Record<string, unknown> = { ...initialServices }
   const face: TypertAssemblyCtxFace = {
     plugin(options: { name: string; apply: (scope: Context) => void }) {
       const scope = new Context()
@@ -92,29 +85,8 @@ function captureFace(initialServices: Record<string, unknown> = {}): {
       options.apply(scope)
       return scope
     },
-    inject(
-      deps: readonly string[],
-      cb: (scope: Record<string, unknown>) => void,
-    ) {
-      const key = deps[0] as string
-      if (services[key] !== undefined) {
-        cb({ [key]: services[key] })
-      } else {
-        pending.push({ key, cb })
-      }
-      return () => {}
-    },
   }
-  return {
-    face,
-    mounted,
-    provide: (key, svc) => {
-      services[key] = svc
-      for (const entry of pending.splice(0)) {
-        if (entry.key === key) entry.cb({ [key]: svc })
-      }
-    },
-  }
+  return { face, mounted }
 }
 
 describe('端点面 pin（forgeSpecs host 半——gateway SRC 端点真源）', () => {
@@ -148,9 +120,7 @@ describe('端点面 pin（forgeSpecs host 半——gateway SRC 端点真源）',
 
 describe('registerSpecTypertRemotes（根 ctx plugin 注册三态可观测）', () => {
   it('注册态：specs 服务在场 → plugin 挂根 ctx（registered=[forgeSpecs]，name 带 spec- 前缀）', () => {
-    const { face, mounted } = captureFace({
-      [FORGE_SPECS_SERVICE_KEY]: { listSpecs: () => [] },
-    })
+    const { face, mounted } = captureFace()
     const result = registerSpecTypertRemotes(face, {
       specs: () => ({}) as never,
     })
@@ -160,7 +130,7 @@ describe('registerSpecTypertRemotes（根 ctx plugin 注册三态可观测）', 
     expect(mounted.map((m) => m.name)).toEqual(['spec-typert-forgeSpecs'])
   })
 
-  it('缺席降级态：specs 服务缺席且 inject 缺席 → degraded=[forgeSpecs]，零挂载', () => {
+  it('缺席降级态：specs 域服务缺席（absentWhen 命中）→ degraded=[forgeSpecs]，零挂载', () => {
     const { face, mounted } = captureFace()
     const diag = vi.fn()
     const result = registerSpecTypertRemotes(face, { diag })
@@ -198,26 +168,40 @@ describe('registerSpecTypertRemotes（根 ctx plugin 注册三态可观测）', 
     )
   })
 
-  it('pending 态：inject 缝在场、服务缺席 → pending 挂起；后到 provide → 补绑 registered', () => {
-    const cap = captureFace()
-    const result = registerSpecTypertRemotes(cap.face, {
+  it('注册门 = absentWhen（specs 域服务就绪判定）——域服务未就绪零注册、pending 恒空、inject 缝退役后自身服务键零引用', () => {
+    const { face, mounted } = captureFace()
+    const result = registerSpecTypertRemotes(face, {})
+    expect(result.registered).toEqual([])
+    expect(result.degraded).toEqual(['forgeSpecs'])
+    expect(result.pending).toEqual([])
+    expect(mounted).toHaveLength(0)
+  })
+
+  it('域服务就绪 → host.plugin 注册一次，apply 回调可触发（控制器 mount 落 scope）', () => {
+    const pluginCalls: string[] = []
+    const appliedScopes: unknown[] = []
+    const face = {
+      plugin(options: { name: string; apply: (scope: Context) => void }) {
+        pluginCalls.push(options.name)
+        const scope = new Context()
+        appliedScopes.push(scope)
+        options.apply(scope)
+        return scope
+      },
+    } as TypertAssemblyCtxFace
+    const result = registerSpecTypertRemotes(face, {
       specs: () => ({}) as never,
     })
-    expect(result.pending).toEqual(['forgeSpecs'])
-    expect(result.registered).toEqual([])
-    expect(cap.mounted).toHaveLength(0)
-    cap.provide(FORGE_SPECS_SERVICE_KEY, { listSpecs: () => [] })
     expect(result.registered).toEqual(['forgeSpecs'])
-    expect(cap.mounted.map((m) => m.name)).toEqual(['spec-typert-forgeSpecs'])
+    expect(pluginCalls).toEqual(['spec-typert-forgeSpecs'])
+    expect(appliedScopes).toHaveLength(1) // 注册回调被触发一次
   })
 
   it('注册后自探针：selfProbe 在场 + registered → 直探 forgeSpecs/list 一次（ok/失败各落诊断）', async () => {
     const diag = vi.fn()
     const selfProbe = vi.fn<(ns: string, method: string) => Promise<unknown>>()
     selfProbe.mockResolvedValueOnce(undefined)
-    const cap = captureFace({
-      [FORGE_SPECS_SERVICE_KEY]: { listSpecs: () => [] },
-    })
+    const cap = captureFace()
     registerSpecTypertRemotes(cap.face, {
       specs: () => ({}) as never,
       selfProbe,
@@ -232,14 +216,11 @@ describe('registerSpecTypertRemotes（根 ctx plugin 注册三态可观测）', 
     const selfProbe2 = vi.fn<(ns: string, method: string) => Promise<unknown>>()
     selfProbe2.mockRejectedValueOnce(new Error('typertGateway 服务缺席'))
     const diag2 = vi.fn()
-    registerSpecTypertRemotes(
-      captureFace({ [FORGE_SPECS_SERVICE_KEY]: {} }).face,
-      {
-        specs: () => ({}) as never,
-        selfProbe: selfProbe2,
-        diag: diag2,
-      },
-    )
+    registerSpecTypertRemotes(captureFace().face, {
+      specs: () => ({}) as never,
+      selfProbe: selfProbe2,
+      diag: diag2,
+    })
     await vi.waitFor(() => {
       expect(diag2).toHaveBeenCalledWith(
         expect.stringContaining('注册后自探针失败'),
@@ -249,16 +230,8 @@ describe('registerSpecTypertRemotes（根 ctx plugin 注册三态可观测）', 
 
   it('自探针缺席缝 / forgeSpecs 降级 → 不触发直探（零调用）', async () => {
     const selfProbe = vi.fn<(ns: string, method: string) => Promise<unknown>>()
-    registerSpecTypertRemotes(
-      captureFace({ [FORGE_SPECS_SERVICE_KEY]: {} }).face,
-      {
-        specs: () => ({}) as never,
-      },
-    )
-    registerSpecTypertRemotes(captureFace().face, {
-      specs: () => ({}) as never,
-      selfProbe,
-    })
+    // 降级腿：specs 域服务缺席（absentWhen 命中）→ degraded，零直探
+    registerSpecTypertRemotes(captureFace().face, { selfProbe })
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(selfProbe).not.toHaveBeenCalled()
   })

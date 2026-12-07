@@ -73,7 +73,6 @@ import {
   spawnGitWorktreePorcelain,
   type GitPorcelainRunner,
 } from '@dsh-forge/lib-path/project-root'
-import { FORGE_SPECS_SERVICE_KEY } from '../../shared/contract-constants.js'
 // M2 五缝退役（plugin-interaction-contract-m2）：forge.projects/forge.worktrees 服务键读取
 // 退役，改经 forge/project-ports-query 查询事件现取端口快照（serial 异步——await 后再判定）。
 import {
@@ -181,7 +180,7 @@ export interface ForgeSpecRemoteDeps {
 }
 
 /** 注册结果（可观测面——registered = 根 ctx 装上的 namespace；degraded = 降级清单；
- *  pending = inject 生命周期绑挂起中（服务后到经补绑转 registered）） */
+ *  pending = 保留的观测位（inject 生命周期绑退役后恒空——absentWhen 即为同步就绪判定）） */
 export interface SpecTypertRegistration {
   readonly registered: readonly string[]
   readonly degraded: readonly string[]
@@ -1279,30 +1278,27 @@ export function forgeProjectsIdentityOf(
 /** 插件 ctx 窄面（根 ctx 取法走符号键 rootCtxOf——bug 2801eeeb 同族复发：ctx.root 属性访问触发 cordis 1.1.0 inject 门控；非 ctx 形入参退自身） */
 export interface TypertAssemblyCtxFace {
   plugin?(options: { name: string; apply: (scope: Context) => void }): unknown
-  /** cordis inject 生命周期缝（官方机械——服务在场激活、后到补绑、撤回随 fiber 退） */
-  inject?(
-    deps: readonly string[],
-    cb: (scope: Record<string, unknown>) => void,
-  ): unknown
 }
 
-/** 控制器注册表（单族——specs 服务缺席不注册，不空挂） */
+/** 控制器注册表（单族——注册门 = absentWhen 探针调用期求值（specs 域服务惰性现查缝，
+ *  AGENTS 1.6）：域服务在 apply 同步段装配完毕，就绪即同步注册；缺席不注册不空挂。
+ *  bug 253b8265 的 injectKey 生命周期绑已退役——服务 provide 时点晚于注册时点导致恒
+ *  404 的 pending 态随门删除一并消除；task-loop typert-remotes 同型。 */
 const CONTROLLER: {
   readonly namespace: string
-  readonly injectKey: string
+  readonly absentWhen: (deps: ForgeSpecRemoteDeps) => boolean
   readonly mount: (scope: Context, deps: ForgeSpecRemoteDeps) => unknown
 } = {
   namespace: 'forgeSpecs',
-  injectKey: FORGE_SPECS_SERVICE_KEY,
+  absentWhen: (d) => d.specs?.() === undefined,
   mount: (scope, deps) => new ForgeSpecsRemote(scope, deps),
 }
 
 /**
  * forgeSpecs Typert 遥控器注册（根 ctx plugin——fiber 生命周期归宿主管辖，dispose 级联
  * 拆卸；注册三态可观测——registered/degraded/pending + 诊断留痕不静默）：
- * - inject 缝在场：服务在场同步激活；缺席挂起（pending + degraded——官方 web 舞台真缺席
- *   诚实降级语义），后到补绑转 registered（bug 253b8265 同缝根治）；
- * - inject 缝缺席：specs 服务即缺席 = degraded（快照族 typed unavailable）；
+ * - 注册门 = absentWhen（specs 域服务惰性现查——缺席 = degraded 诚实降级不空挂；
+ *   就绪 = 同步注册完成，task-loop 同型分支）；
  * - ctx.plugin 缺席（非 cordis 宿主）= assembly 降级。
  */
 export function registerSpecTypertRemotes(
@@ -1314,7 +1310,7 @@ export function registerSpecTypertRemotes(
   const registered: string[] = []
   const degraded: string[] = []
   const pending: string[] = []
-  const { namespace, injectKey, mount } = CONTROLLER
+  const { namespace, absentWhen, mount } = CONTROLLER
   if (typeof host.plugin !== 'function') {
     const line =
       '[spec-typert] ctx.plugin 缺席——Typert 控制器不注册（非 cordis 宿主）'
@@ -1322,35 +1318,7 @@ export function registerSpecTypertRemotes(
     degraded.push('assembly')
     return { registered, degraded, pending }
   }
-  const inject = face.inject
-  if (typeof inject === 'function') {
-    // 生命周期绑（官方 ctx.inject 缝——face 为插件自身 scope：域服务 provide 落本 scope，
-    // root 不可见；挂起期 namespace 不认领 = 真缺席诚实降级语义不变）。
-    pending.push(namespace)
-    degraded.push(namespace)
-    inject.call(face, [injectKey], (scope) => {
-      try {
-        if (scope[injectKey] === undefined) return
-        host.plugin!({
-          name: 'spec-typert-forgeSpecs',
-          apply: (pluginScope: Context) => {
-            mount(pluginScope, deps)
-          },
-        })
-        registered.push(namespace)
-        const degradedAt = degraded.indexOf(namespace)
-        if (degradedAt >= 0) degraded.splice(degradedAt, 1)
-        const pendingAt = pending.indexOf(namespace)
-        if (pendingAt >= 0) pending.splice(pendingAt, 1)
-        diag?.(
-          `[spec-typert] 迟到重绑：${namespace} 服务在场认领（inject 生命周期缝）`,
-        )
-      } catch (cause) {
-        const line = `[spec-typert] ${namespace} 激活失败——本族降级（fail-soft 不阻载）：${messageOf(cause)}`
-        diag?.(line)
-      }
-    })
-  } else if (deps.specs?.() === undefined) {
+  if (absentWhen(deps) === true) {
     degraded.push(namespace)
   } else {
     try {

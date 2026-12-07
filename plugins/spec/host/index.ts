@@ -360,15 +360,12 @@ function registerSpecTypertFromCordis(
   try {
     // 根 ctx 取法走符号键（bug 2801eeeb 同族复发——source.root 属性访问触发 cordis 1.1.0
     // inject 门控；face 携符号键指向树根，typert-remotes 侧 rootCtxOf 同键消费）
-    const source = ctx as { plugin?: unknown; inject?: unknown }
+    const source = ctx as { plugin?: unknown }
     const rootValue = (ctx as Record<PropertyKey, unknown>)[CORDIS_ROOT]
     const face: TypertAssemblyCtxFace = {
       ...(rootValue !== undefined ? { [CORDIS_ROOT]: rootValue } : {}),
       ...(typeof source.plugin === 'function'
         ? { plugin: source.plugin as TypertAssemblyCtxFace['plugin'] }
-        : {}),
-      ...(typeof source.inject === 'function'
-        ? { inject: source.inject as TypertAssemblyCtxFace['inject'] }
         : {}),
     }
     const result = registerSpecTypertRemotes(face, {
