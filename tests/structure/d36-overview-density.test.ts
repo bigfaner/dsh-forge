@@ -109,8 +109,9 @@ describe('D36 ⑥ 任务悬停有意义化（label = taskHoverLabel 接线锚—
   })
 
   it('泳道卡接线：键·标题全名兜底 + taskHoverLabel 增量注', () => {
+    // 空白无关匹配（prettier 可把实参列表拆行——只钉接线语义，不钉换行排版）
     expect(swimSrc).toMatch(
-      /taskHoverLabel\(card, `\$\{taskKeyLabel\(card\.slug, card\.localId\)\} · \$\{card\.title\}`\)/,
+      /taskHoverLabel\(\s*card,\s*`\$\{taskKeyLabel\(card\.slug, card\.localId\)\} · \$\{card\.title\}`,?\s*\)/s,
     )
   })
 

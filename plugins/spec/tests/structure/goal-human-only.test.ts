@@ -60,6 +60,9 @@ describe('human-only 机检（goal_status completed 写点单文件）', () => {
       'utf8',
     )
     expect(finalize.includes('updateGoalStatus(')).toBe(true)
-    expect(/decision === "completed" \? "completed"/.test(finalize)).toBe(true)
+    // 引号无关匹配（prettier 重排不敏感——只钉三元写点语义，不钉引号排版）
+    expect(
+      /decision === ['"]completed['"]\s*\?\s*['"]completed['"]/.test(finalize),
+    ).toBe(true)
   })
 })

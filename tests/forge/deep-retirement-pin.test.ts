@@ -76,9 +76,11 @@ describe('结构 pin ①——deep 退役删除清单路径不存在', () => {
 
 describe('结构 pin ②——freshness 门在 bundle 打包链生效（归属守卫 + 功能反例红）', () => {
   it('归属守卫：assembleRelease 入口前置 runFreshnessGate（freshness:true 默认——出树前自动编译）', () => {
-    const assembleIdx = pkgReleaseSrc.indexOf('export function assembleRelease')
+    // 空白归一后定位（prettier 可把 if 体拆行——只钉门前置序语义，不钉换行排版）
+    const flat = pkgReleaseSrc.replace(/\s+/g, ' ')
+    const assembleIdx = flat.indexOf('export function assembleRelease')
     expect(assembleIdx, 'assembleRelease 定义缺席').toBeGreaterThan(-1)
-    const gateIdx = pkgReleaseSrc.indexOf(
+    const gateIdx = flat.indexOf(
       'if (freshness) runFreshnessGate(',
       assembleIdx,
     )
@@ -86,7 +88,7 @@ describe('结构 pin ②——freshness 门在 bundle 打包链生效（归属�
       gateIdx,
       'assembleRelease 入口缺 runFreshnessGate 前置',
     ).toBeGreaterThan(-1)
-    const rebuildIdx = pkgReleaseSrc.indexOf('rmSync(outDir', assembleIdx)
+    const rebuildIdx = flat.indexOf('rmSync(outDir', assembleIdx)
     expect(
       rebuildIdx,
       'outDir 重建先于 freshness 门——前置失位',
@@ -94,11 +96,14 @@ describe('结构 pin ②——freshness 门在 bundle 打包链生效（归属�
   })
 
   it('freshness 模块语义在场：run-once 自动编译 + 代际标记双校验 + skip flag 只跳编译不跳校验', () => {
-    expect(freshnessSrc).toContain('spawnSync("pnpm", ["-C"')
+    // 引号无关匹配（prettier 重排不敏感——只钉 run-once 编译语义，不钉引号排版）
+    expect(freshnessSrc).toMatch(/spawnSync\(['"]pnpm['"],\s*\[['"]-C['"]/)
     expect(freshnessSrc).toContain('@dsh-forge-generation')
     expect(freshnessSrc).toContain('dist/client.js')
     expect(freshnessSrc).toContain('dist/host/index.js')
-    expect(freshnessSrc).toContain('process.env[SKIP_REBUILD_ENV] === "1"')
+    expect(freshnessSrc).toMatch(
+      /process\.env\[SKIP_REBUILD_ENV\]\s*===\s*['"]1['"]/,
+    )
     expect(freshnessSrc).not.toMatch(/--watch/)
   })
 

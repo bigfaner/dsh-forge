@@ -499,10 +499,14 @@ describe('bug 四动词白名单（装配接线结构锚——bug 044a310c 同�
     )
     // 取法单源：tool-family 只消费 resolveBugsFace，不再内联取法（插件缝优先/工厂解包/core 兜底
     // 的行为断言见 bugs-face.test.ts——源码字符串锚放走过本 bug，不再单独承担正确性）
-    expect(src).toMatch(/import \{ resolveBugsFace \} from "\.\/bugs-face\.js"/)
+    // 引号/空白无关匹配（prettier 重排不敏感——只钉取法单源 import 面，不钉排版）
+    expect(src).toMatch(
+      /import\s*\{\s*resolveBugsFace\s*\}\s*from\s*['"]\.\/bugs-face\.js['"]/,
+    )
     expect(src.includes('forgeBugs ??')).toBe(false)
     const face = read('host/assembly/bugs-face.ts')
-    expect(face.includes('reflect?.get?.("forge.bugs")')).toBe(true)
+    // 引号无关匹配（prettier 重排不敏感——只钉反射取缝语义，不钉引号排版）
+    expect(face).toMatch(/reflect\?\.get\?\.\(\s*['"]forge\.bugs['"]\s*\)/)
   })
 
   it('tool-family 装配 createLoopDriver 时传 settings（驱动器径飞轮阈值与重建径同口径——N1″：settings 经 TaskLoopAssembly.settings 透传）', () => {
@@ -519,9 +523,11 @@ describe('bug 四动词白名单（装配接线结构锚——bug 044a310c 同�
 
   it('driver.ts LoopDriverDeps 声明并透传 bugsPresent 到 DispatchCoreDeps', () => {
     const src = read('host/loop/driver.ts')
-    expect(src.includes('readonly bugsPresent?: DispatchCoreDeps[')).toBe(true)
+    // 空白归一后匹配（prettier 可把三元拆行——只钉透传语义，不钉换行排版）
+    const flat = src.replace(/\s+/g, ' ')
+    expect(flat).toContain('readonly bugsPresent?: DispatchCoreDeps[')
     expect(
-      src.includes(
+      flat.includes(
         'deps.bugsPresent !== undefined ? { bugsPresent: deps.bugsPresent }',
       ),
     ).toBe(true)

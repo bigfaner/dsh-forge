@@ -40,8 +40,11 @@ describe('forge 壳 client apply 面形态（bug 95c1fed6）', () => {
     const script = read('scripts/plugin-bundle.mjs')
     expect(script).toContain('vm.runInNewContext')
     expect(script).toContain('__ModuleLoader__')
-    expect(script).toContain('typeof pluginFace?.apply !== "function"')
-    expect(script).toMatch(/import vm from "node:vm"/)
+    // 引号无关匹配（prettier 重排不敏感——只钉形状守卫语义，不钉引号排版）
+    expect(script).toMatch(
+      /typeof pluginFace\?\.apply\s*!==\s*['"]function['"]/,
+    )
+    expect(script).toMatch(/import vm from ['"]node:vm['"]/)
   })
 })
 

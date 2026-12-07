@@ -43,7 +43,8 @@ describe('tool = 薄封装机检（host/tools/）', () => {
       })
 
       it('委派面在位（import 自 ../domain/ 域动词或 ../loop/ 循环 seam——循环壳同构薄封装）', () => {
-        expect(src).toMatch(/from "\.\.\/(domain|loop)\//)
+        // 引号无关匹配（prettier 重排不敏感——只钉委派 import 面，不钉引号排版）
+        expect(src).toMatch(/from ['"]\.\.\/(domain|loop)\//)
       })
     })
   }

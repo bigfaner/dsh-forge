@@ -352,8 +352,9 @@ describe('任务子 tab 数据装载缺省 client 工厂（生产默认值——
 
     it('dock-tabs/rpc-channels.ts：typertTasksChangedSubscribe 在场且经 forgeTasks namespace follow 方法解析', () => {
       const s = src('../../rpc-channels.ts')
+      // 空白无关匹配（prettier 可把参数列表拆行——只钉定义签名语义，不钉换行排版）
       expect(s, 'Typert follow 底层订阅须定义').toMatch(
-        /export function typertTasksChangedSubscribe\(projectId: string\)/,
+        /export function typertTasksChangedSubscribe\(\s*projectId: string,?\s*\)/s,
       )
       expect(s, 'face 解析须走 forgeTasks namespace follow').toMatch(
         /namespaceFaceOf\(face, 'forgeTasks'\)/,

@@ -96,6 +96,11 @@ const WHITELIST: readonly {
     reason: 'timeline 测试 fixture 字面（任意示例路径——非域引用）',
   },
   {
+    pattern: /knowledge[\\/]+global/,
+    reason:
+      '测试 fixture 字面拆行（prettier 重排把 dirKey 行拆成 dir 值行——knowledge.global 行 fixture 的 dir 值，非域引用）',
+  },
+  {
     pattern: /'knowledge\.[A-Za-z]+'/,
     reason:
       'overview drawer/task-tab 测试假 client 标记字面（通道方法名 fixture——非域引用）',

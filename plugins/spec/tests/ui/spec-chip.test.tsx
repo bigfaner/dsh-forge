@@ -288,7 +288,8 @@ describe('SpecChip 渲染结构', () => {
       'utf8',
     )
     expect(src).toContain('IconCloseOutlineRegular')
-    expect(src).toMatch(/from "@deepseek-ai\/dsh-client-ui-primitives"/)
+    // 引号无关匹配（prettier 重排不敏感——只钉官方基础件 import 面，不钉引号排版）
+    expect(src).toMatch(/from\s*['"]@deepseek-ai\/dsh-client-ui-primitives['"]/)
     expect(src).not.toMatch(/<svg/)
   })
 })

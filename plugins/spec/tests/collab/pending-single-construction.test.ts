@@ -32,10 +32,11 @@ function hostSourceFiles(dir: string): string[] {
 }
 
 function countOccurrences(files: string[], needle: string): number {
-  return files.reduce(
-    (n, f) => n + readFileSync(f, 'utf8').split(needle).length - 1,
-    0,
-  )
+  return files.reduce((n, f) => {
+    // 引号归一后计数（prettier 重排引号形态不敏感——只钉字面量出现次数语义）
+    const src = readFileSync(f, 'utf8').replace(/['"]/g, '"')
+    return n + src.split(needle).length - 1
+  }, 0)
 }
 
 describe('挂起槽构造点唯一（结构 pin）', () => {
@@ -52,10 +53,13 @@ describe('挂起槽构造点唯一（结构 pin）', () => {
   it('ERR_SPEC_SESSION_ABSENT 字面量只在 collab/pending.ts 单点定义', () => {
     const files = hostSourceFiles(HOST_DIR)
     expect(countOccurrences(files, '"ERR_SPEC_SESSION_ABSENT"')).toBe(1)
+    // 引号归一后比对（prettier 重排引号形态不敏感——只钉单点定义语义）
     const defining = files.filter((f) =>
-      readFileSync(f, 'utf8').includes(
-        'export const ERR_SPEC_SESSION_ABSENT = "ERR_SPEC_SESSION_ABSENT"',
-      ),
+      readFileSync(f, 'utf8')
+        .replace(/['"]/g, '"')
+        .includes(
+          'export const ERR_SPEC_SESSION_ABSENT = "ERR_SPEC_SESSION_ABSENT"',
+        ),
     )
     expect(defining.length).toBe(1)
     expect(defining[0].replace(/\\/g, '/')).toContain('collab/pending.ts')
@@ -64,7 +68,7 @@ describe('挂起槽构造点唯一（结构 pin）', () => {
       const source = readFileSync(join(HOST_DIR, 'tools', tool), 'utf8')
       expect(source.includes('const ERR_SPEC_SESSION_ABSENT =')).toBe(false)
       expect(source).toMatch(
-        /import\s*\{[^}]*ERR_SPEC_SESSION_ABSENT[^}]*\}\s*from\s*"\.\.\/collab\/pending\.js"/,
+        /import\s*\{[^}]*ERR_SPEC_SESSION_ABSENT[^}]*\}\s*from\s*['"]\.\.\/collab\/pending\.js['"]/,
       )
     }
   })

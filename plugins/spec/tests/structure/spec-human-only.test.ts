@@ -53,9 +53,10 @@ describe('human-only 机检（spec_status completed 写点单文件）', () => {
       'utf8',
     )
     expect(lifecycle.includes('updateStatus(')).toBe(true)
-    expect(lifecycle.includes('decision === "completed" ? "completed"')).toBe(
-      true,
-    )
+    // 引号无关匹配（prettier 重排不敏感——只钉三元写点语义，不钉引号排版）
+    expect(
+      /decision === ['"]completed['"]\s*\?\s*['"]completed['"]/.test(lifecycle),
+    ).toBe(true)
   })
 
   it('milestone_status UPDATE 语句全包仅 milestone-repo.ts 一处', () => {

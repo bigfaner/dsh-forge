@@ -216,7 +216,10 @@ describe('门禁序铁律四条（bug eed9583b 假绿家族判例——脚本面
       resolve(pkgDir, 'scripts/bundle.config.mjs'),
       'utf8',
     )
-    expect(text).toContain('from "../../../scripts/plugin-bundle.mjs"')
+    // 引号无关匹配（prettier 重排不敏感——只钉 import 同源断言面，不钉引号排版）
+    expect(text).toMatch(
+      /from\s*['"]\.\.\/\.\.\/\.\.\/scripts\/plugin-bundle\.mjs['"]/,
+    )
   })
 
   it('bundle 配置外置表零 @dsh-forge/*（lib 子包必须内联）', () => {
@@ -224,7 +227,8 @@ describe('门禁序铁律四条（bug eed9583b 假绿家族判例——脚本面
       resolve(pkgDir, 'scripts', 'bundle.config.mjs'),
       'utf8',
     )
-    expect(script).toContain('"@deepseek-ai/*"')
+    // 引号无关匹配（prettier 重排不敏感——只钉豁免表语义，不钉引号排版）
+    expect(script).toMatch(/['"]@deepseek-ai\/\*['"]/)
     expect(script).not.toMatch(/["']@dsh-forge\/[^"']*["']\s*(?:,|\])/)
   })
 
@@ -233,7 +237,8 @@ describe('门禁序铁律四条（bug eed9583b 假绿家族判例——脚本面
       resolve(pkgDir, 'scripts', 'bundle.config.mjs'),
       'utf8',
     )
-    const exempt = /const INLINE_EXEMPT = (.+);/.exec(script)?.[1]
+    // 换行无关提取（prettier 重排可把常量值拆到下一行——取值行后 trim 成正则字面量）
+    const exempt = /const INLINE_EXEMPT =\s*([^\n]+)/.exec(script)?.[1]?.trim()
     expect(exempt, 'INLINE_EXEMPT 常量缺席').toBeDefined()
     const pattern = new RegExp(exempt!.replace(/^\/|\/$/g, ''))
     expect(pattern.test('@deepseek-ai/dsh-typert-protocol')).toBe(true)
@@ -256,7 +261,10 @@ describe('门禁序铁律四条（bug eed9583b 假绿家族判例——脚本面
       resolve(pkgDir, 'scripts', 'bundle.config.mjs'),
       'utf8',
     )
-    const exemptLiteral = /const INLINE_EXEMPT = (.+);/.exec(script)?.[1]
+    // 换行无关提取（prettier 重排可把常量值拆到下一行——取值行后 trim 成正则字面量）
+    const exemptLiteral = /const INLINE_EXEMPT =\s*([^\n]+)/
+      .exec(script)?.[1]
+      ?.trim()
     expect(exemptLiteral, 'INLINE_EXEMPT 常量缺席').toBeDefined()
     const exempt = new RegExp(exemptLiteral!.replace(/^\/|\/$/g, ''))
     const { cordisExempt } = await import(

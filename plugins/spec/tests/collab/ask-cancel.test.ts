@@ -62,8 +62,9 @@ describe('isAskCancelled 单点判别（collab/pending 导出）', () => {
       expect(src, `${file} 不得本地定义 isAskCancelled`).not.toMatch(
         /function isAskCancelled/,
       )
-      expect(src, `${file} 须从协作状态模块共用单点`).toContain(
-        'from "../collab/pending.js"',
+      // 引号无关匹配（prettier 重排不敏感——只钉单点 import 面，不钉引号排版）
+      expect(src, `${file} 须从协作状态模块共用单点`).toMatch(
+        /from\s*['"]\.\.\/collab\/pending\.js['"]/,
       )
     }
   })

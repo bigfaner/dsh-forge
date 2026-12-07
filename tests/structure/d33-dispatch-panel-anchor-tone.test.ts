@@ -22,8 +22,9 @@ const src = readFileSync(
 
 describe('D33 残差①：锚源 = 真盒官方锚（槽宿主零盒退役）', () => {
   it('DEP_CONV_SELECTOR = [data-conversation-scroll]（官方 chat 台账真盒锚——brand.css/fix-38 台账先例）', () => {
-    expect(src).toContain(
-      'export const DEP_CONV_SELECTOR = "[data-conversation-scroll]"',
+    // 引号无关匹配（prettier 重排不敏感——只钉锚源常量语义，不钉引号排版）
+    expect(src).toMatch(
+      /export const DEP_CONV_SELECTOR\s*=\s*['"]\[data-conversation-scroll\]['"]/,
     )
   })
   it('display:contents 零盒槽宿主不再作锚源（renderer ANCHOR_STYLE → rect 恒零——pin ⑮-4）', () => {

@@ -146,7 +146,8 @@ describe('bundle 声明结构镜像（cordis Loader / plugin-manager 识别面�
       resolve(pkgDir, 'scripts', 'bundle.config.mjs'),
       'utf8',
     )
-    expect(script).toContain('"@deepseek-ai/*"')
+    // 引号无关匹配（prettier 重排不敏感——只钉豁免表语义，不钉引号排版）
+    expect(script).toMatch(/['"]@deepseek-ai\/\*['"]/)
     expect(script).not.toMatch(/["']@dsh-forge\/[^"']*["']\s*(?:,|\])/)
   })
 
@@ -155,7 +156,8 @@ describe('bundle 声明结构镜像（cordis Loader / plugin-manager 识别面�
       resolve(pkgDir, 'scripts', 'bundle.config.mjs'),
       'utf8',
     )
-    const exempt = /const INLINE_EXEMPT = (.+);/.exec(script)?.[1]
+    // 换行无关提取（prettier 重排可把常量值拆到下一行——取值行后 trim 成正则字面量）
+    const exempt = /const INLINE_EXEMPT =\s*([^\n]+)/.exec(script)?.[1]?.trim()
     expect(typeof exempt, 'INLINE_EXEMPT 常量缺席').toBe('string')
     const pattern = new RegExp(exempt!.replace(/^\/|\/$/g, ''))
     expect(pattern.test('@deepseek-ai/dsh-typert-protocol')).toBe(true)
@@ -176,7 +178,10 @@ describe('bundle 声明结构镜像（cordis Loader / plugin-manager 识别面�
       resolve(pkgDir, 'scripts', 'bundle.config.mjs'),
       'utf8',
     )
-    const exemptLiteral = /const INLINE_EXEMPT = (.+);/.exec(script)?.[1]
+    // 换行无关提取（prettier 重排可把常量值拆到下一行——取值行后 trim 成正则字面量）
+    const exemptLiteral = /const INLINE_EXEMPT =\s*([^\n]+)/
+      .exec(script)?.[1]
+      ?.trim()
     expect(exemptLiteral, 'INLINE_EXEMPT 常量缺席').toMatch(/^\/.+\/$/) // 具体断言：正则字面量形态（/.../）
     const exempt = new RegExp(exemptLiteral!.replace(/^\/|\/$/g, ''))
     const { cordisExempt } = await import(

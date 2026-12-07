@@ -16,8 +16,11 @@ describe('pin：project 包 tool 面（forge_dirs / forge_resolve_path 双只读
   const forgePaths = readFileSync(FORGE_PATHS_FILE, 'utf8')
 
   it('常量面 = 两员：forge_dirs 与 forge_resolve_path（`const *_TOOL = <名>` 单源）', () => {
-    expect(forgePaths).toContain('const DIRS_TOOL = "forge_dirs"')
-    expect(forgePaths).toContain('const RESOLVE_TOOL = "forge_resolve_path"')
+    // 引号无关匹配（prettier 重排不敏感——只钉常量字面语义，不钉引号排版）
+    expect(forgePaths).toMatch(/const DIRS_TOOL\s*=\s*['"]forge_dirs['"]/)
+    expect(forgePaths).toMatch(
+      /const RESOLVE_TOOL\s*=\s*['"]forge_resolve_path['"]/,
+    )
   })
 
   it('缺席面（旧包退役名）：tool 常量与注册面均不含旧名', () => {

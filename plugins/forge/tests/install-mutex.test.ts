@@ -94,8 +94,11 @@ describe('forge apply 安装互斥守卫（INV-3）', () => {
         join(WORKTREE_ROOT, 'lib', 'util', 'src', 'install-mutex.ts'),
         'utf8',
       )
-      expect(src, `${member} 守卫键字面量与 forge 同值`).toContain(
-        `FORGE_COMBO_SERVICE_KEY = "${FORGE_COMBO_SERVICE_KEY}"`,
+      // 引号无关匹配（prettier 重排不敏感——只钉字面量语义，不钉引号排版）
+      expect(src, `${member} 守卫键字面量与 forge 同值`).toMatch(
+        new RegExp(
+          `FORGE_COMBO_SERVICE_KEY\\s*=\\s*["']${FORGE_COMBO_SERVICE_KEY}["']`,
+        ),
       )
     }
   })

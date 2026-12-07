@@ -391,8 +391,9 @@ describe('消费位源码钉（改用别的派生即红）', () => {
     readFileSync(join(HERE, '..', '..', 'host', rel), 'utf-8')
 
   it('回收钩子 taskLogsDir 注入消费 taskLogsDirOf（tool-family.ts）', () => {
-    expect(readHost(join('assembly', 'tool-family.ts'))).toContain(
-      'taskLogsDir: (containerDir, slug, localId) => taskLogsDirOf(containerDir, slug, localId)',
+    // 空白无关匹配（prettier 可把箭头体拆行——只钉委派语义，不钉换行排版）
+    expect(readHost(join('assembly', 'tool-family.ts'))).toMatch(
+      /taskLogsDir:\s*\(containerDir,\s*slug,\s*localId\)\s*=>\s*taskLogsDirOf\(containerDir,\s*slug,\s*localId\)/s,
     )
   })
 
@@ -421,6 +422,9 @@ describe('消费位源码钉（改用别的派生即红）', () => {
   })
 
   it('worker 规格目录反射拉缝生产接线（index.ts reflectOf 缺省注入宿主 reflect 面——删注入行即红）', () => {
-    expect(readHost('index.ts')).toContain('reflectOf: config.reflectOf ??')
+    // 空白无关匹配（prettier 可把属性值拆行——只钉注入行语义，不钉换行排版）
+    expect(readHost('index.ts')).toMatch(
+      /reflectOf:\s*config\.reflectOf\s*\?\?/s,
+    )
   })
 })

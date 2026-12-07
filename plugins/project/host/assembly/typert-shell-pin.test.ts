@@ -89,7 +89,8 @@ describe('typert 壳形状 pin（分析壳 ↔ npm 协议包防漂移）', () =>
     expect(
       shellSrc.match(/ClassMethodDecoratorContext/g)?.length,
     ).toBeGreaterThanOrEqual(2)
-    expect(shellSrc).toMatch(/function Remote\(option: string \|/)
+    // 空白/联合类型换行无关（prettier 可把 option 联合类型拆行）
+    expect(shellSrc).toMatch(/function Remote\(\s*option:\s*\|?\s*string\s*\|/s)
     expect(
       npmSrc.match(/ClassMethodDecoratorContext/g)?.length,
     ).toBeGreaterThanOrEqual(2)

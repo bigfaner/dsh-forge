@@ -19,7 +19,14 @@ function declsOf(css: string, selector: string): string {
   const flat = css.replace(/\/\*[\s\S]*?\*\//g, '')
   return [...flat.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
     .filter((m) => (m[1] ?? '').split(',').some((s) => s.trim() === selector))
-    .map((m) => m[2] ?? '')
+    .map((m) =>
+      // prettier 重排归一：空白折叠 + var 括号内折行压平——只钉声明语义，不钉排版
+      (m[2] ?? '')
+        .replace(/\s+/g, ' ')
+        .replace(/\(\s+/g, '(')
+        .replace(/\s+\)/g, ')')
+        .trim(),
+    )
     .join('\n')
 }
 
