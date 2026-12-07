@@ -35,6 +35,7 @@ import { canonicalizePath, projectKeyOf } from '@dsh-forge/lib-path'
 // source / featureSlug——graph 缺必填 slug 触发协议包边界校验失败、list/stats 的 source 被忽略
 // （容器筛选失效）、validateFeatureTasks 的 featureSlug 被忽略。入参类型一律取契约表，不再手拼。
 import type {
+  ActiveLoopMark,
   ContainerRef,
   TasksChannelRequests,
 } from '@dsh-forge/lib-api/dto/forge'
@@ -91,6 +92,8 @@ export interface AcProgress {
 /** TaskCard 扩展形态：卡面 + AC 进度聚合（无结算行/零判据 = acProgress 键缺席） */
 export interface TaskCardDto extends TaskCard {
   readonly acProgress?: AcProgress
+  /** 所在容器活循环标记（list 读面水化——无循环容器键缺席） */
+  readonly activeLoop?: ActiveLoopMark
 }
 
 /** TaskDetail 扩展形态：详情全量 + AC 进度聚合 */
@@ -228,6 +231,14 @@ export interface TasksQueryRequest {
   }
 }
 
+/** 活循环登记行（registry LoopRecord 结构窄面——projectId 即任务域 projectKey） */
+export interface ActiveLoopRecordFace {
+  readonly source: { readonly slug: string }
+  readonly ownerSessionId: string
+  readonly projectId: string
+  readonly suspended?: unknown
+}
+
 /** 控制器依赖缝（工厂惰性——域服务缺席 = namespace 诚实降级，不空挂） */
 export interface ForgeTasksRemoteDeps {
   /** 任务域服务惰性现查缝（forgeTasks 具名服务——每个消费点调用期求值，AGENTS 1.6） */
@@ -248,6 +259,11 @@ export interface ForgeTasksRemoteDeps {
    * 快照族回退单键现状（worktrees 注册缝缺席降级），诊断留痕不静默。
    */
   readonly worktrees?: () => ForgeWorktreesFamilyFace | undefined
+  /**
+   * 活循环登记读缝（循环登记表 LoopRecord 的结构窄面——list 水化 activeLoop 的数据源；
+   * 调用期现查不缓存，AGENTS 1.6）。缺席 = 卡面不带 activeLoop（概览容器下拉回落 slug 序）。
+   */
+  readonly activeLoops?: () => readonly ActiveLoopRecordFace[] | undefined
   /**
    * 注册后自探针缝（boot 竞速根治——project 实况同径）：typertGateway invoke 直探 =
    * serve 层认领自证（零副作用读面；注册完成行后时点即装配序判据——先于 client mount
@@ -315,6 +331,7 @@ async function hydrateCards(
   svc: TasksServiceFace,
   projectKey: string,
   cards: readonly TaskCard[],
+  loops: readonly ActiveLoopRecordFace[] = [],
 ): Promise<TaskCardDto[]> {
   const slugs = [...new Set(cards.map((c) => c.slug))]
   const rows =
@@ -322,9 +339,22 @@ async function hydrateCards(
       ? []
       : await svc.latestSettlementsByTask(projectKey, slugs)
   const latestByTask = new Map(rows.map((r) => [r.taskId, r]))
+  const loopBySlug = new Map<string, ActiveLoopMark>()
+  for (const loop of loops) {
+    if (!loopBySlug.has(loop.source.slug)) {
+      loopBySlug.set(loop.source.slug, {
+        ownerSessionId: loop.ownerSessionId,
+        suspended: loop.suspended !== undefined,
+      })
+    }
+  }
   return cards.map((card) => {
     const progress = acProgressOf(latestByTask.get(card.taskId))
-    return progress === undefined ? card : { ...card, acProgress: progress }
+    const activeLoop = loopBySlug.get(card.slug)
+    return {
+      ...(progress === undefined ? card : { ...card, acProgress: progress }),
+      ...(activeLoop === undefined ? {} : { activeLoop }),
+    }
   })
 }
 
@@ -562,6 +592,9 @@ export class ForgeTasksRemote extends TypertRemoteService {
     if (keys.length === 0) return []
     const lists: TaskCardDto[][] = []
     const slug = slugOf(q.source)
+    const loops = (this.deps.activeLoops?.() ?? []).filter((loop) =>
+      keys.includes(loop.projectId),
+    )
     for (const key of keys) {
       lists.push(
         await hydrateCards(
@@ -576,6 +609,7 @@ export class ForgeTasksRemote extends TypertRemoteService {
             ...(q.search !== undefined ? { search: q.search } : {}),
             ...(q.sort !== undefined ? { sort: q.sort } : {}),
           }),
+          loops,
         ),
       )
     }

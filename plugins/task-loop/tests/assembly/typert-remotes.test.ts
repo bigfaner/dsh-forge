@@ -20,6 +20,7 @@ import {
   projectUnresolvedMessage,
   registerForgeTasksRemote,
   unavailableMessage,
+  type ActiveLoopRecordFace,
   type ForgeProjectsIdentityFace,
   type TasksServiceFace,
   type TypertAssemblyCtxFace,
@@ -615,6 +616,80 @@ describe('入参身份 host 半解析（projectId → project_key）', () => {
       source: { kind: 'feature', slug: 'alpha' },
     })
     expect(graph.tasks).toHaveLength(1)
+  })
+
+  it('活循环水化：list 给循环容器每张卡带 activeLoop；他项目循环不外溢；缝缺席/无循环容器键缺席', async () => {
+    const svc = buildService()
+    await addTask(h.verbDeps, {
+      acceptanceCriteria: ['验收判据'],
+      projectKey: h.projectKey,
+      slug: 'alpha',
+      title: 'A1',
+      type: 'coding-feature',
+    })
+    await addTask(h.verbDeps, {
+      acceptanceCriteria: ['验收判据'],
+      projectKey: h.projectKey,
+      slug: 'alpha',
+      title: 'A2',
+      type: 'coding-feature',
+    })
+    await addTask(h.verbDeps, {
+      acceptanceCriteria: ['验收判据'],
+      projectKey: h.projectKey,
+      slug: 'beta',
+      title: 'B',
+      type: 'coding-feature',
+    })
+    const depsOf = (activeLoops?: () => readonly ActiveLoopRecordFace[]) => ({
+      tasks: () => svc,
+      projects: () => projectsFaceOf('Z:\\ws\\domain-tasks'),
+      ...(activeLoops === undefined ? {} : { activeLoops }),
+    })
+    const running = new ForgeTasksRemote(
+      fakeCtx(),
+      depsOf(() => [
+        {
+          source: { slug: 'alpha' },
+          ownerSessionId: 'sess-owner',
+          projectId: h.projectKey,
+        },
+        {
+          source: { slug: 'beta' },
+          ownerSessionId: 'sess-other-project',
+          projectId: 'other-project-key',
+        },
+      ]),
+    )
+    const cards = await running.list({ projectId: 'uuid-1' })
+    const alpha = cards.filter((c) => c.slug === 'alpha')
+    expect(alpha.map((c) => c.activeLoop)).toEqual([
+      { ownerSessionId: 'sess-owner', suspended: false },
+      { ownerSessionId: 'sess-owner', suspended: false },
+    ])
+    expect(cards.find((c) => c.slug === 'beta')?.activeLoop).toBeUndefined()
+
+    const suspended = new ForgeTasksRemote(
+      fakeCtx(),
+      depsOf(() => [
+        {
+          source: { slug: 'beta' },
+          ownerSessionId: 'sess-owner',
+          projectId: h.projectKey,
+          suspended: { since: 1 },
+        },
+      ]),
+    )
+    expect(
+      (await suspended.list({ projectId: 'uuid-1' })).find(
+        (c) => c.slug === 'beta',
+      )?.activeLoop,
+    ).toEqual({ ownerSessionId: 'sess-owner', suspended: true })
+
+    const bare = new ForgeTasksRemote(fakeCtx(), depsOf())
+    expect(
+      (await bare.list({ projectId: 'uuid-1' })).some((c) => 'activeLoop' in c),
+    ).toBe(false)
   })
 
   it('缝缺席：快照族 fail-soft 降级「无任务数据」（list 空集/stats 全零/graph 空板/follow 单帧空板）+ 诊断留痕不静默', async () => {

@@ -1333,6 +1333,9 @@ const taskLoopPlugin: TaskLoopPlugin = (
     tasks: services !== undefined ? () => services.tasks : () => undefined,
     projects: lazyProjectsFace(ctx),
     worktrees: lazyWorktreesFace(ctx),
+    // 活循环登记现查（list 水化 activeLoop——概览容器下拉缺省选中依据；登记表进程内单例）
+    activeLoops:
+      services !== undefined ? () => services.registry.all() : () => undefined,
     diag: (line) => {
       diag(line, 'info')
       emitForgeDiag(diagEmit, {
