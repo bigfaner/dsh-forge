@@ -67,7 +67,6 @@ flowchart LR
 
 - [AGENTS.md](../../AGENTS.md) — 工作区约定总纲（集成纪律、工程环境、提交纪律等）
 - [DESIGN.md](../../DESIGN.md) — 设计系统规范（令牌表与 Do's/Don'ts）
-- [docs/.vocabulary.md](../.vocabulary.md) — 术语表
 
 ### docs/conventions/
 
