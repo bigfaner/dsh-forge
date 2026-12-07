@@ -2,10 +2,14 @@
 // 22 动词 tool 定义组装 + AC 投影现查缝绑定 + 1.8 工具组合根接线。定位 = 装配缝合零域
 // 逻辑：M3 六动词消费 forgeSpecs 服务（域逻辑单一事实源）；1.8 十六动词消费 tool-service
 // 组合根（cwd 派生 + 寻径单源——roadmapSlug + milestoneId / specSlug + goalSeq）；投影缝
-// 按 AGENTS 1.6 每次调用期现查（task-loop forgeTasks 缺席/劣形 = undefined → no-task-data
-// 降级，不缓存）。
+// 经 forge/task-settlements-query serial 事件现发取数（M1 事件化——无应答 = undefined →
+// no-task-data 降级，每次调用期现发零缓存，AGENTS 1.6）。
 import { needsDesignStage } from '@dsh-forge/lib-api/delivery-tiers'
-import { FORGE_TASKS_SERVICE_KEY } from '../../shared/contract-constants.js'
+import {
+  queryForgeTaskSettlements,
+  type PluginEventEmit,
+  type TaskSettlementsQueryInput,
+} from '@dsh-forge/lib-api/plugin-events'
 import type { DiagLevel } from '@dsh-forge/lib-diag'
 import type { PendingSpecIntents } from '../collab/pending.js'
 import type { ForgeSpecState } from '../collab/projection.js'
@@ -33,30 +37,31 @@ export interface ToolFamilyAssemblyInput {
 }
 
 /**
- * AC 投影现查缝绑定（AGENTS 1.6——检测永不缓存，每次 querySpec/spec_stats 调用期求值）：
- * reflect.get(FORGE_TASKS_SERVICE_KEY) 具名服务防御读取 → matchAcSettlements 窄面；
- * 缺席/劣形/抛错 = undefined（no-task-data 降级——缺席留痕由投影态承担）。
+ * AC 投影取数缝绑定（plugin-interaction-contract M1 事件化）：forge/task-settlements-query
+ * serial 发射闭包（每次 matchAcSettlements 调用期现发零缓存，AGENTS 1.6——检测永不缓存）。
+ * 缝恒返回 face（缺席降级由 queryForgeTaskSettlements 内部承担——无应答 = undefined 聚合 →
+ * no-task-data，design §3.4）；ctx.serial 缺席（非 cordis 宿主）= 同口径 undefined 降级。
  */
-export function acSettlementsFaceOf(
-  ctx: unknown,
-): () => AcSettlementsFace | undefined {
+export function acSettlementsFaceOf(ctx: unknown): () => AcSettlementsFace {
   return () => {
-    try {
-      const svc = (
-        ctx as { reflect?: { get?(name: string): unknown } }
-      ).reflect?.get?.(FORGE_TASKS_SERVICE_KEY) as
-        | { matchAcSettlements?: unknown }
-        | undefined
-      if (
-        svc === undefined ||
-        svc === null ||
-        typeof svc.matchAcSettlements !== 'function'
+    const emit: PluginEventEmit = (event, payload) => {
+      const serial = (ctx as { serial?: unknown }).serial
+      if (typeof serial !== 'function') return undefined
+      return (serial as (e: string, p: unknown) => unknown).call(
+        ctx,
+        event,
+        payload,
       )
-        return undefined
-      const face = svc as unknown as AcSettlementsFace
-      return face
-    } catch {
-      return undefined
+    }
+    return {
+      matchAcSettlements: (projectKey, criteria, containerSlugs) => {
+        const input: TaskSettlementsQueryInput = {
+          projectKey,
+          criteria,
+          ...(containerSlugs !== undefined ? { containerSlugs } : {}),
+        }
+        return queryForgeTaskSettlements(emit, input)
+      },
     }
   }
 }

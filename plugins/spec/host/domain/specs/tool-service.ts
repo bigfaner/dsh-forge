@@ -273,8 +273,10 @@ export interface ForgeToolServices {
   }>
   /** M3 六动词薄透传（createSpec/updateSpec 挂链扩展随服务层签名） */
   specs: ForgeSpecsService
-  /** Goal 推进写动词（写侧触发点单源：transition_spec 尾部 + forgeSpecs 服务面对 task-loop
-   *  建卡/结算径开放）。推进失败 emitDiag warn、返回 []。读动词零写点（bug 41632974）。 */
+  /** Goal 推进写动词（写侧触发点单源：transition_spec 尾部——M1 服务面收窄后 forgeSpecs
+   *  服务键面不再叠加本写动词，task-loop 建卡/结算径改经 forge/loop-started、
+   *  forge/task-settled 事件由 spec 装配层监听体推进）。推进失败 emitDiag warn、返回 []。
+   *  读动词零写点（bug 41632974）。 */
   advanceGoals(i: {
     cwd: string
     slug: string
@@ -682,6 +684,9 @@ export function createForgeToolServices(deps: ToolVerbDeps): ForgeToolServices {
             aggregate = await face.matchAcSettlements(projectKey, criteria, [
               chain.spec.slug,
             ])
+            // M1 事件化：face 恒在场，降级信号 = 聚合 undefined（serial 事件无应答——
+            // 提供方缺席/监听方抛错降级，queryForgeTaskSettlements 统一口径）
+            if (aggregate === undefined) degradedBy = 'absent'
           }
         } catch {
           aggregate = undefined
@@ -700,7 +705,7 @@ export function createForgeToolServices(deps: ToolVerbDeps): ForgeToolServices {
           deps.onDiag?.({
             event: 'spec-ac-projection-absent',
             level: degradedBy === 'throw' ? 'warn' : 'info',
-            message: `AC 投影降级：${degradedBy === 'throw' ? 'matchAcSettlements 调用抛错' : 'task-loop 服务缺席'}——全 AC 无任务数据 spec=${i.slug}`,
+            message: `AC 投影降级：${degradedBy === 'throw' ? 'matchAcSettlements 调用抛错' : '任务结算数据不可用（task-settlements-query 无应答或服务缺席）'}——全 AC 无任务数据 spec=${i.slug}`,
             projectId: projectKey,
             ...(i.sessionId !== undefined ? { sessionId: i.sessionId } : {}),
             cwd: i.cwd,

@@ -101,6 +101,18 @@ export class SpecRepo {
     return rows.map(toSpec)
   }
 
+  /** 只读按 id 取行（plugin-interaction-contract M1——forge/spec-transitioned 发射包装
+   *  取写前现值用；零事务语义介入，读法与 getBySlug 同径单行 SELECT）。 */
+  getById(id: string): SpecRow | undefined {
+    const row = this.db
+      .prepare<
+        unknown[],
+        SpecRowDb
+      >(`SELECT * FROM ${this.t.specs} WHERE id = ?`)
+      .get(id)
+    return row === undefined ? undefined : toSpec(row)
+  }
+
   updateFields(
     id: string,
     patch: { title?: string; tiers?: string[]; milestoneId?: string | null },

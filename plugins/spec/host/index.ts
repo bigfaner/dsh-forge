@@ -31,15 +31,32 @@ import {
   type TypertAssemblyCtxFace,
 } from './assembly/typert-remotes.js'
 import { CORDIS_ROOT } from '@dsh-forge/lib-util'
-import { onSpecTiersQuery } from '@dsh-forge/lib-api/plugin-events'
+import {
+  emitForgeSpecTransitioned,
+  onForgeLoopStarted,
+  onForgeTaskSettled,
+  onSpecTiersQuery,
+  type LoopStartedPayload,
+  type PluginEventEmit,
+  type PluginEventOn,
+  type TaskSettledPayload,
+} from '@dsh-forge/lib-api/plugin-events'
+import type { ForgeServicePresence } from '@dsh-forge/lib-api/plugin-contracts'
+import { SPEC_HANDOFF_EVENT_TYPE } from '@dsh-forge/lib-api/dto/forge'
+import type { SpecHandoffEventPayload } from '@dsh-forge/lib-api/dto/forge'
 import { normalizeTiers } from '@dsh-forge/lib-api/delivery-tiers'
+import { isSpecError } from './domain/specs/errors.js'
+import { startSpecImpl } from './domain/specs/spec-lifecycle.js'
+import {
+  advanceGoalsIfDue,
+  type GoalVerbDeps,
+} from './domain/specs/goal-advance.js'
 import type { TransitionActor } from './db/row-types.js'
 import {
   SPEC_DIR_ENTRIES,
   SPEC_DIR_KEYS_SERVICE_NAME,
 } from './forge-dir-entries.js'
 import { createForgeToolServices } from './domain/specs/tool-service.js'
-import type { ForgeSpecsService } from './domain/specs/service.js'
 import type { SpecAssembleContext, SpecContextFace } from './faces.js'
 import {
   FORGE_PIPELINE_SECTION_NAME,
@@ -225,10 +242,11 @@ function specStageLookup(services: SpecAssembly | undefined): SpecStageLookup {
   }
 }
 
-/** forgeSpecs 域服务 provide（常驻 provider——装配期一次；缺席径由装配面承担）。 */
+/** forgeSpecs 在场标记 provide（常驻 provider——装配期一次）。M1 服务面收窄：跨插件
+ *  交互只走事件（plugin-interaction-contract），域服务不再经服务键流转，本键只剩
+ *  `{ present: true }` 在场标记（生命周期门消费——typert injectKey 判据）。 */
 function provideSpecsService(
   ctx: unknown,
-  services: SpecAssembly,
   diag: (line: string, level?: DiagLevel) => void,
 ): void {
   const reflect = (ctx as SpecPluginCtx).reflect
@@ -241,25 +259,11 @@ function provideSpecsService(
   }
   try {
     // 方法调用形态（receiver = reflect 官方面——cordis 4 Proxy 方法解绑 this 即崩判例同避）
-    // Goal 推进写动词随服务面开放（bug 41632974：读动词零写点后，task-loop 建卡/结算径经
-    // 本服务键触发推进——startSpec 同桥）。原型链保留服务实例全部方法，仅叠加写动词。
-    const verbs = createForgeToolServices({
-      db: services.db.db,
-      repos: services.db.repos,
-      specs: services.specs,
-      acSettlementsOf: acSettlementsFaceOf(ctx),
-      onDiag: (payload) =>
-        diag(`[${payload.event}] ${payload.message}`, payload.level),
-    })
-    const serviceFace: ForgeSpecsService = Object.assign(
-      Object.create(services.specs) as ForgeSpecsService,
-      {
-        advanceGoals: verbs.advanceGoals,
-      },
-    )
-    reflect.provide(FORGE_SPECS_SERVICE_KEY, serviceFace)
+    reflect.provide(FORGE_SPECS_SERVICE_KEY, {
+      present: true,
+    } satisfies ForgeServicePresence)
     diag(
-      '[spec] 域服务 provide 完成：forgeSpecs（常驻 provider——域逻辑唯一事实源）',
+      '[spec] forgeSpecs 在场标记 provide 完成（服务面收窄——跨插件交互只走事件）',
       'info',
     )
   } catch (cause) {
@@ -771,6 +775,203 @@ function registerSpecTiersQueryListener(
 }
 
 /**
+ * GoalVerbDeps 现查组装（forge 告知事件监听体三步共用——每次事件现建零绑定态；
+ * acSettlementsOf 走 forge/task-settlements-query 发射闭包现查，AGENTS 1.6）。
+ */
+function forgeGoalVerbDepsOf(
+  ctx: unknown,
+  services: SpecAssembly,
+  diag: (line: string, level?: DiagLevel) => void,
+): GoalVerbDeps {
+  return {
+    db: services.db.db,
+    repos: services.db.repos,
+    acSettlementsOf: acSettlementsFaceOf(ctx),
+    onDiag: (payload) =>
+      diag(`[${payload.event}] ${payload.message}`, payload.level),
+  }
+}
+
+/**
+ * forge/spec-handoff 交接事件写点（M1——写入方由 task-loop 迁 spec 侧，方案段裁决：
+ * 写点在装配层监听体内，不放同步的域函数）。经 spec 已注入的 agents 注册表按会话 id 取
+ * 会话对象（task-loop progress/adaptSessionProgressAppend 同径：get 抛错/会话无 append 面
+ * = 跳过）；会话头 origin 为 subagent 时不写；append 抛错留警告不重试（fail-soft）。
+ */
+function writeSpecHandoffEvent(
+  ctx: unknown,
+  sessionId: string,
+  slug: string,
+  diag: (line: string, level?: DiagLevel) => void,
+): void {
+  let agent: unknown
+  try {
+    const agents = (ctx as { agents?: { get?: (id: string) => unknown } })
+      .agents
+    if (typeof agents?.get !== 'function') return
+    agent = agents.get(sessionId)
+  } catch {
+    return // 会话注册表读取抛错（无活根等）——跳过不重试
+  }
+  const session = (
+    agent as
+      | {
+          session?: {
+            header?: { origin?: unknown }
+            append?: (type: string, data: unknown) => unknown
+          }
+        }
+      | null
+      | undefined
+  )?.session
+  if (session === undefined) return
+  if (session.header?.origin === 'subagent') return // 子代理会话不写交接
+  const append = session.append
+  if (typeof append !== 'function') return
+  try {
+    append.call(session, SPEC_HANDOFF_EVENT_TYPE, {
+      slug,
+    } satisfies SpecHandoffEventPayload)
+  } catch (cause) {
+    diag(
+      `[spec] forge/spec-handoff 会话写入失败（不重试）：${cause instanceof Error ? cause.message : String(cause)}`,
+      'warn',
+    )
+  }
+}
+
+/**
+ * forge 告知事件统一处理函数（方案段裁决：forge/loop-started 与 forge/task-settled 同一
+ * 处理函数，顺序固定三步——①startSpecImpl 幂等开工 → ②approved→in_progress 确实发生
+ * 且载荷带会话 id 时写 forge/spec-handoff → ③advanceGoalsIfDue 推进）。
+ * 监听体一律不向发射方抛错：slug 不是 spec 容器（ERR_SPEC_NOT_FOUND）静默跳过不留诊断；
+ * 其它异常（含草稿/待评审/待验收现值被 startSpecImpl typed 拒绝）留警告诊断，spec 状态不变。
+ */
+function makeForgeNotifyHandler(
+  ctx: unknown,
+  services: SpecAssembly,
+  diag: (line: string, level?: DiagLevel) => void,
+): (payload: LoopStartedPayload | TaskSettledPayload) => Promise<void> {
+  return async (payload) => {
+    try {
+      const sessionId =
+        'sessionId' in payload && typeof payload.sessionId === 'string'
+          ? payload.sessionId
+          : undefined
+      const deps = forgeGoalVerbDepsOf(ctx, services, diag)
+      // ① 幂等开工（已 in_progress 返回 null 零写；非 approved/in_progress 现值 typed 拒绝）
+      const started = startSpecImpl(deps, {
+        projectKey: payload.projectKey,
+        specSlug: payload.containerSlug,
+        ...(sessionId !== undefined ? { sessionId } : {}),
+      })
+      // ② 交接事件只在 approved → in_progress 确实发生且载荷带会话 id 时写
+      if (started !== null && sessionId !== undefined && sessionId !== '') {
+        writeSpecHandoffEvent(ctx, sessionId, payload.containerSlug, diag)
+      }
+      // ③ Goal 推进（丢失收敛：同容器下一次任务事件按任务数据对齐）
+      await advanceGoalsIfDue(deps, {
+        projectKey: payload.projectKey,
+        specSlug: payload.containerSlug,
+        ...(sessionId !== undefined ? { sessionId } : {}),
+      })
+    } catch (cause) {
+      if (isSpecError(cause) && cause.code === 'ERR_SPEC_NOT_FOUND') return
+      diag(
+        `[spec] forge 告知事件监听体异常（不向发射方抛，留痕）：${cause instanceof Error ? cause.message : String(cause)}`,
+        'warn',
+      )
+    }
+  }
+}
+
+/**
+ * forge/spec-transitioned 流转事实发射（M1——design §3.3）：装配层对唯一合法写径
+ * SpecRepo.updateStatus 做一次性包装——写前经 getById 取现值，实际发生状态变更（写前
+ * 现值 ≠ 目标态）即经 ctx.emit 发射类型化事件（载荷 projectKey/specSlug/from/to）。
+ * 覆盖全部六处域写点而零改域函数；装饰发生在任何消费 repos 之前（同一对象引用共享）。
+ */
+function decorateSpecTransitionedEmitter(
+  ctx: unknown,
+  services: SpecAssembly,
+): void {
+  const repo = services.db.repos.specs
+  const inner = repo.updateStatus.bind(repo)
+  const rawEmit = (ctx as { emit?: unknown }).emit
+  const emit: PluginEventEmit = (event, payload) =>
+    typeof rawEmit === 'function'
+      ? (rawEmit as (e: string, p: unknown) => unknown).call(
+          ctx,
+          event,
+          payload,
+        )
+      : undefined
+  repo.updateStatus = (id: string, to: SpecStatus, updatedAt: string) => {
+    const before = repo.getById(id)
+    inner(id, to, updatedAt)
+    if (before !== undefined && before.specStatus !== to) {
+      emitForgeSpecTransitioned(emit, {
+        projectKey: before.projectKey,
+        specSlug: before.slug,
+        from: before.specStatus,
+        to,
+      })
+    }
+  }
+}
+
+/**
+ * forge 告知事件监听挂接缝（plugin-interaction-contract M1——design §3.1）：两个告知事件
+ * 经 lib/api plugin-events 类型化挂接（插件源码零事件名字面量）挂到插件自身 ctx，同一
+ * 处理函数三步；退订器并入 unmount 收口链（与 forge/spec-tiers-query 监听同链同型）。
+ * ctx.on 缝缺席 / 挂接抛错 = warn 留痕不挂接（装配不失败，降级不阻载）。
+ * @returns 注销器（并入 unmount 收口）；挂接零生效时 undefined。
+ */
+function registerForgeEventListeners(
+  ctx: unknown,
+  services: SpecAssembly,
+  diag: (line: string, level?: DiagLevel) => void,
+): (() => void) | undefined {
+  const on = (ctx as SpecPluginCtx).on
+  if (typeof on !== 'function') {
+    diag(
+      '[spec] ctx.on 缺席——forge 告知事件监听挂接缺失：循环启动与结算不再触发 spec 开工/推进（降级不阻载，收敛条件见 spec 丢失处理表）',
+      'warn',
+    )
+    return undefined
+  }
+  try {
+    const onFace: PluginEventOn = (event, handler) => {
+      const off = on.call(
+        ctx,
+        event,
+        handler as (...args: unknown[]) => unknown,
+      )
+      return typeof off === 'function' ? () => void off() : () => {}
+    }
+    const handle = makeForgeNotifyHandler(ctx, services, diag)
+    const disposeStarted = onForgeLoopStarted(onFace, handle)
+    const disposeSettled = onForgeTaskSettled(onFace, handle)
+    decorateSpecTransitionedEmitter(ctx, services)
+    diag(
+      '[spec] forge 告知事件监听挂接完成（forge/loop-started、forge/task-settled 同一处理函数三步：开工 → 写交接 → 推进）',
+      'info',
+    )
+    return () => {
+      disposeStarted()
+      disposeSettled()
+    }
+  } catch (cause) {
+    const message = cause instanceof Error ? cause.message : String(cause)
+    diag(
+      `[spec] forge 告知事件订阅抛——挂接零生效（降级不阻载）：${message}`,
+      'warn',
+    )
+    return undefined
+  }
+}
+
+/**
  * SpecIntentDeps 单源工厂（协作两工具与 /forge-spec 指令共享同一构建——挂起槽取协作单源
  * 单例、回合边界现查缝与 sink 切片同构，全插件零第二份构建体）。
  */
@@ -1066,8 +1267,9 @@ const specCordisPlugin: SpecCordisPlugin = (
   let disposeToolFamily: (() => void) | undefined
   let disposeCollabTools: (() => void) | undefined
   let disposeTiersQuery: (() => void) | undefined
+  let disposeForgeEvents: (() => void) | undefined
   if (services !== undefined) {
-    provideSpecsService(ctx, services, diag)
+    provideSpecsService(ctx, diag)
     disposeToolFamily = registerSpecToolFamily(
       ctx,
       services,
@@ -1085,6 +1287,9 @@ const specCordisPlugin: SpecCordisPlugin = (
     ).dispose
     // forge/spec-tiers-query 监听（delivery-tiers-unification——add_tasks 子集门应答面）
     disposeTiersQuery = registerSpecTiersQueryListener(ctx, services, diag)
+    // forge 告知事件监听（plugin-interaction-contract M1——开工/交接/推进三步 +
+    // spec-transitioned 流转发射装饰）
+    disposeForgeEvents = registerForgeEventListeners(ctx, services, diag)
   }
   return () => {
     // 指令注册注销 + 工具族注销（官方 tools 缝 disposer 全量回收）+ 目录键声明撤回 + 提示段摘除 + 库句柄关闭
@@ -1092,6 +1297,7 @@ const specCordisPlugin: SpecCordisPlugin = (
     disposeCollabTools?.()
     disposeToolFamily?.()
     disposeTiersQuery?.()
+    disposeForgeEvents?.()
     disposeDirKeys()
     disposePromptSections()
     services?.dispose()

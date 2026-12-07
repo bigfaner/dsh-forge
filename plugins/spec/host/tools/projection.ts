@@ -19,13 +19,16 @@ export interface AcSettlementsAggregate {
   readonly unmatched: readonly string[]
 }
 
-/** task-loop forgeTasks.matchAcSettlements 聚合动词窄面（containerSlugs = 容器限域——bug 4bbe41e3） */
+/** task-loop AC 结算聚合动词窄面（聚合 DTO——matches 与 criteria 等长同序）。
+ *  返回值允许 undefined：M1 事件化后取数经 forge/task-settlements-query serial 事件，
+ *  无应答（提供方缺席/监听方抛错降级）= undefined → 全 AC no-task-data（契约语义，
+ *  plugin-interaction-contract M1；消费方本就按 undefined 归一 no-task-data）。 */
 export interface AcSettlementsFace {
   matchAcSettlements(
     projectKey: string,
     criteria: readonly string[],
     containerSlugs?: readonly string[],
-  ): Promise<AcSettlementsAggregate>
+  ): Promise<AcSettlementsAggregate | undefined>
 }
 
 /** AC 投影态（entities §3——不落库，查询期惰性现算直出） */
