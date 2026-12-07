@@ -1,7 +1,7 @@
 // spec-lifecycle（plugin-spec-roadmaps 1.6，code-design §3b 模块⒞-2）——Spec 六态
 // 生命周期机械段一 + human-only 完成确认/验收退回：
-//   · startSpecImpl = 机械段一（approved → in_progress）——触发点 = 拆解收尾首个挂链 task
-//     派发信号（派发缝回调）；单事务两写，幂等（现值已 in_progress → 零写返回 null）。
+//   · startSpecImpl = 机械段一（approved → in_progress）——触发点 = M1 首次派发的
+//     forge/loop-started 派发缝回调；单事务两写，幂等（现值已 in_progress → 零写返回 null）。
 //   · acceptSpec = human-only 段——completed（验收确认）/ return（验收退回，note 必填）；
 //     completed 写点全包仅本文件（human-only 机检锚 tests/structure/spec-human-only.test.ts）。
 // 边沿二链入（§3c）：acceptSpec completed 事务尾判挂链 milestone（现值 in_progress ∧

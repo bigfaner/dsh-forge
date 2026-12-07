@@ -606,7 +606,7 @@ export function createForgeSpecsService(deps: SpecVerbDeps): ForgeSpecsService {
     },
 
     // startSpec 已随 plugin-interaction-contract M1 服务面收窄移除——开工触发改由
-    // forge/loop-started 事件（spec 装配层监听体调 startSpecImpl），服务面不再携带写动词。
+    // M1 首次派发的 forge/loop-started 事件（spec 装配层监听体调 startSpecImpl），服务面不再携带写动词。
 
     listSpecs({ cwd, statusFilter }) {
       const projectKey = keyOf(cwd)

@@ -752,8 +752,8 @@ export function createAddTasksTool(deps: {
           slug,
           tasks: items,
         })
-        // spec 交互零调用（plugin-interaction-contract M1）：建卡不发事件、不调 spec
-        // 服务——spec 开工由循环首次认领成功时的 forge/loop-started 触发，Goal 推进由
+        // spec 交互零调用（plugin-interaction-contract M1）：建卡不触发开工——不发事件、
+        // 不调 spec 服务；spec 开工由 M1 的首次派发触发的 forge/loop-started 触发，Goal 推进由
         // success 结算的 forge/task-settled 触发（spec 侧监听，2.2 接线）。
         return {
           ok: true,
