@@ -509,7 +509,35 @@ describe('orderSpecOptions 分组排列纯函数', () => {
     ])
   })
 
-  it('组内保持列表既有序（同 roadmap 同 seq = 稳定）', () => {
+  it('已批准与实现中候选混合输入：按 roadmap/milestone 分组排列，不按状态分前后', () => {
+    // slug 编码状态：approved-* = 已批准，wip-* = 实现中；状态刻意交错铺入
+    const options: ForgeSpecOption[] = [
+      { slug: 'approved-rb-1', roadmapTitle: 'roadmap-b', milestoneSeq: 1 },
+      { slug: 'wip-ra-2', roadmapTitle: 'roadmap-a', milestoneSeq: 2 },
+      { slug: 'wip-rb-1', roadmapTitle: 'roadmap-b', milestoneSeq: 1 },
+      { slug: 'approved-ra-1', roadmapTitle: 'roadmap-a', milestoneSeq: 1 },
+    ]
+    const ordered = orderSpecOptions(options).map((o) => o.slug)
+    // roadmap-a 组（seq 升序）：approved-ra-1, wip-ra-2；roadmap-b 组：approved-rb-1, wip-rb-1
+    expect(ordered).toEqual([
+      'approved-ra-1',
+      'wip-ra-2',
+      'approved-rb-1',
+      'wip-rb-1',
+    ])
+    // 不出现「已批准全在前」形态（该形态 = 所有 approved 下标先于所有 wip 下标）
+    const approvedIndexes = ordered
+      .map((s, i) => (s.startsWith('approved-') ? i : -1))
+      .filter((i) => i >= 0)
+    const wipIndexes = ordered
+      .map((s, i) => (s.startsWith('wip-') ? i : -1))
+      .filter((i) => i >= 0)
+    const approvedAllFirst =
+      Math.max(...approvedIndexes) < Math.min(...wipIndexes)
+    expect(approvedAllFirst).toBe(false)
+  })
+
+  it('组内保持列表既有序', () => {
     const options: ForgeSpecOption[] = [
       { slug: 'first', roadmapTitle: 'r', milestoneSeq: 1 },
       { slug: 'second', roadmapTitle: 'r', milestoneSeq: 1 },
