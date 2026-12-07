@@ -18,7 +18,11 @@ import {
   type EventSpy,
   type TasksHarness,
 } from '../domain-tasks/harness.js'
-import type { ExpertsServiceFace } from '../../host/faces.js'
+import {
+  FORGE_EXPERT_LIST_QUERY,
+  FORGE_EXPERT_PROFILE_QUERY,
+  type PluginEventEmit,
+} from '@dsh-forge/lib-api/plugin-events'
 
 let h: TasksHarness
 let emitted: string[]
@@ -1095,24 +1099,30 @@ describe('expert 必填与校验（仅工具层——task-loop-expert-carried-ta
     expect(countRows(h, 'task_tasks', 'alpha')).toBe(0)
   })
 
-  it('专家服务在场：不存在的键被拒（ERR_EXPERT_UNAVAILABLE），错误文本列出当前可用专家键', async () => {
+  it('专家查询应答在场：不存在的键被拒（ERR_EXPERT_UNAVAILABLE），错误文本列出当前可用专家键', async () => {
     const service = createTasksService({
       db: h.db,
       events,
       resolveWsPath: () => '',
     })
-    const stubExperts = {
-      get(key: string): unknown {
-        if (key === 'ui-craftsman') return { name: key, personaMd: 'x' }
-        throw new Error(`expert not found: ${key}`)
-      },
-      list: () => [{ name: 'ui-craftsman' }, { name: 'tech-writer' }],
-      // 刻意窄面替身：get 抛错路径——ExpertsServiceFace 其余成员不被消费
-    } as unknown as ExpertsServiceFace
+    const stubEmit: PluginEventEmit = (event, payload) => {
+      if (event === FORGE_EXPERT_PROFILE_QUERY) {
+        const key = (payload as { key: string }).key
+        return key === 'ui-craftsman'
+          ? { name: key, personaMd: 'x' }
+          : { miss: 'not-found' as const }
+      }
+      if (event === FORGE_EXPERT_LIST_QUERY)
+        return [
+          { key: 'ui-craftsman', title: 'x' },
+          { key: 'tech-writer', title: 'x' },
+        ]
+      return undefined
+    }
     const tool = createAddTasksTool({
       tasks: service,
       resolveProjectKey: () => h.projectKey,
-      expertsOf: () => stubExperts,
+      expertQueryEmitOf: () => stubEmit,
     })
     const r = (await tool.execute(
       {
@@ -1138,21 +1148,25 @@ describe('expert 必填与校验（仅工具层——task-loop-expert-carried-ta
     expect(countRows(h, 'task_tasks', 'alpha')).toBe(0)
   })
 
-  it('专家服务在场：存在且启用的键放行落列；服务缺席（expertsOf 返回 undefined）只校验键格式', async () => {
+  it('专家查询应答在场：存在且启用的键放行落列；池未装载（expertQueryEmitOf 返回 undefined）只校验键格式', async () => {
     const service = createTasksService({
       db: h.db,
       events,
       resolveWsPath: () => '',
     })
-    const stubExperts = {
-      get: (key: string) => ({ name: key, personaMd: 'x' }),
-      list: () => [{ name: 'ui-craftsman' }],
-      // 刻意窄面替身：只消费 get/list 子面
-    } as unknown as ExpertsServiceFace
+    const stubEmit: PluginEventEmit = (event, payload) => {
+      if (event === FORGE_EXPERT_PROFILE_QUERY) {
+        const key = (payload as { key: string }).key
+        return { name: key, personaMd: 'x' }
+      }
+      if (event === FORGE_EXPERT_LIST_QUERY)
+        return [{ key: 'ui-craftsman', title: 'x' }]
+      return undefined
+    }
     const present = createAddTasksTool({
       tasks: service,
       resolveProjectKey: () => h.projectKey,
-      expertsOf: () => stubExperts,
+      expertQueryEmitOf: () => stubEmit,
     })
     const r1 = (await present.execute(
       {
@@ -1179,7 +1193,7 @@ describe('expert 必填与校验（仅工具层——task-loop-expert-carried-ta
     const absent = createAddTasksTool({
       tasks: service,
       resolveProjectKey: () => h.projectKey,
-      expertsOf: () => undefined,
+      expertQueryEmitOf: () => undefined,
     })
     const r2 = (await absent.execute(
       {

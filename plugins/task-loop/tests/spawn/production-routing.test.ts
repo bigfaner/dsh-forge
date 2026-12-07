@@ -9,10 +9,15 @@
 // 路由对必须抵达上游请求（真机此前整链回退 inherit 的装配丢失位，此测试即红）。
 import { describe, expect, it, vi } from 'vitest'
 import type { ForgePluginEvent } from '@dsh-forge/lib-api/dto/forge'
+import {
+  FORGE_EXPERT_PROFILE_QUERY,
+  type PluginEventEmit,
+} from '@dsh-forge/lib-api/plugin-events'
 import type { TasksService } from '../../host/domain/tasks/service.js'
 import type { TaskSnapshot } from '../../host/domain/tasks/types.js'
 import {
   createExpertProfileResolver,
+  queryExpertProfileOrThrow,
   resolveWorkerProfile as resolveWorkerRouteProfile,
 } from '../../host/faces.js'
 import { createInProcessDriverSpawn } from '../../host/spawn/in-process-driver.js'
@@ -63,26 +68,34 @@ function snapshot(): TaskSnapshot {
   }
 }
 
-/** 真实装配链构建（模块④ 装配同构：resolver → resolveWorkerProfile 路由档 → spawnClaimed deps.spawn = 真适配层） */
+/** 专家档案查询替身（forge/expert-profile-query serial 发射面——answer 回档案对象 /
+ *  { miss: … }，undefined = 无应答即池未装载；M2 experts 事件化——真实装配链只经查询
+ *  事件取档案，experts 服务键零读取） */
+function profileQueryEmit(answer: (key: string) => unknown): PluginEventEmit {
+  return (event, payload) =>
+    event === FORGE_EXPERT_PROFILE_QUERY
+      ? answer((payload as { key: string }).key)
+      : undefined
+}
+
+/** 真实装配链构建（模块④ 装配同构：resolver → resolveWorkerProfile 路由档 → spawnClaimed deps.spawn = 真适配层）。
+ *  ids 可换 guard/slug/taskId——spawnFailed 防线的连续失败计数按 guardKey+taskKey 键控，
+ *  断言失败路径的用例须各用独立键，避免跨用例触发退避 ×3 的 halted 分支。 */
 function buildProductionChain(
   entries: { provider?: string; model?: string } | undefined,
-  expertsGet?: (key: string) => unknown,
+  answer?: (key: string) => unknown,
+  ids?: { guardKey?: string; slug?: string; taskId?: string },
 ) {
-  const experts = {
-    get:
-      expertsGet ??
-      ((key: string) => ({
-        name: key,
-        personaMd: `档案正文：${key}`,
-        tools: ['read'],
-        ...entries,
-      })),
-    registerRoot: () => {},
-    // 替身窄面：ExpertsServiceFace 生产装配只消费 get/registerRoot 子面
-  }
   const resolver = createExpertProfileResolver({
-    experts:
-      experts as unknown as import('../../host/faces.js').ExpertsServiceFace,
+    emit: profileQueryEmit(
+      answer ??
+        ((key: string) => ({
+          name: key,
+          personaMd: `档案正文：${key}`,
+          tools: ['read'],
+          ...entries,
+        })),
+    ),
   })
   // 模块④ 装配同构关键位：路由档位解析缝（expertsOf 现查缝——缺席 = generic 兜底档）
   const resolveWorkerProfile = (expertKey?: string) =>
@@ -121,14 +134,24 @@ function buildProductionChain(
   }
   const claimed: ClaimedDispatch = {
     kind: 'claimed',
-    task: snapshot(),
+    task: {
+      ...snapshot(),
+      slug: ids?.slug ?? 'feat-route',
+      taskId: ids?.taskId ?? 't-route-1',
+    },
     digest: 'digest-route-1',
     dispatchPrompt: '派发简报全文',
     persona: 'PERSONA-MATRIX',
     reclaimed: false,
     expertKey: 'bug-hunter',
   }
-  return { deps, exec, scope, claimed, events }
+  return {
+    deps,
+    exec,
+    scope: { ...scope, guardKey: ids?.guardKey ?? scope.guardKey },
+    claimed,
+    events,
+  }
 }
 
 /** spawnClaimed → 句柄 result 收口（阻塞至 worker 终态，结算零悬挂） */
@@ -291,30 +314,115 @@ describe('生产装配路径（真实 resolver → 投影 → spawnClaimed → �
     expect(req.toolFilter.allow).not.toContain('delegate_expert') // 子域采样未参与求交
   })
 
-  it('bug d14b0b6c：专家键指向缺席档案（expert not found）→ 真链走 generic 档 spawn 成功（不停环）', async () => {
-    // 官方宿主真实缺档形态：experts.get('tech-writer') 抛 not-found（resolver 原样外抛）
+  it('M2 任务 10：任务指定键但专家池未装载（查询无应答）→ 派发明确报错（spawnFailed 折入，文案含「专家池未装载」）', async () => {
+    // expert-squad 不在场的真实形态：serial 查询无应答（独立 guard/slug——spawnFailed
+    // 防线计数跨用例不串）
+    const upstreamBefore = upstreamRequests.length
     const { deps, exec, scope, claimed } = buildProductionChain(
       undefined,
-      (key: string) => {
-        if (key === 'tech-writer') throw new Error(`expert not found: ${key}`)
-        return { name: key, personaMd: `档案正文：${key}`, tools: ['read'] }
+      () => undefined,
+      {
+        guardKey: 'loop-pool-absent',
+        slug: 'feat-pool-absent',
+        taskId: 't-pool-1',
       },
     )
-    // 任务 expert 列指向缺席键（类型映射已退役——专家键随任务卡携带）
-    const missingClaimed: ClaimedDispatch = {
-      ...claimed,
-      expertKey: 'tech-writer',
-    }
-    const stage = await spawnClaimed(deps, exec, missingClaimed, { scope })
-    expect(stage.ok).toBe(true)
-    if (!stage.ok) return
-    await stage.handle.dispose()
-    expect(upstreamRequests.length).toBeGreaterThan(0)
-    // generic 档：agentOptions 父会话继承（本链 parentAgentOptions = undefined）→ 零 expert 路由对
-    const req = upstreamRequests[upstreamRequests.length - 1] as {
-      agentOptions?: unknown
-      toolFilter?: { allow?: readonly string[] }
-    }
-    expect('agentOptions' in req).toBe(false)
+    const stage = await spawnClaimed(deps, exec, claimed, { scope })
+    expect(stage.ok).toBe(false)
+    if (stage.ok) return
+    const message = (stage.failure as { message?: string }).message ?? ''
+    expect(message).toContain('专家池未装载')
+    expect(message).toContain('bug-hunter')
+    expect(upstreamRequests).toHaveLength(upstreamBefore) // 未触达上游 spawn
+  })
+
+  it('M2 任务 10：键不存在与键已禁用两态报错各自可区分（文案含键名与各自判定词）', async () => {
+    const notFound = buildProductionChain(
+      undefined,
+      () => ({ miss: 'not-found' }),
+      {
+        guardKey: 'loop-not-found',
+        slug: 'feat-not-found',
+        taskId: 't-nf-1',
+      },
+    )
+    const stageNotFound = await spawnClaimed(
+      notFound.deps,
+      notFound.exec,
+      notFound.claimed,
+      { scope: notFound.scope },
+    )
+    expect(stageNotFound.ok).toBe(false)
+    const msgNotFound =
+      (stageNotFound.ok === false
+        ? (stageNotFound.failure as { message?: string }).message
+        : '') ?? ''
+    expect(msgNotFound).toContain('bug-hunter')
+    expect(msgNotFound).toContain('不存在')
+
+    const disabled = buildProductionChain(
+      undefined,
+      () => ({
+        miss: 'disabled',
+      }),
+      {
+        guardKey: 'loop-disabled',
+        slug: 'feat-disabled',
+        taskId: 't-dis-1',
+      },
+    )
+    const stageDisabled = await spawnClaimed(
+      disabled.deps,
+      disabled.exec,
+      disabled.claimed,
+      { scope: disabled.scope },
+    )
+    expect(stageDisabled.ok).toBe(false)
+    const msgDisabled =
+      (stageDisabled.ok === false
+        ? (stageDisabled.failure as { message?: string }).message
+        : '') ?? ''
+    expect(msgDisabled).toContain('bug-hunter')
+    expect(msgDisabled).toContain('已禁用')
+    expect(msgDisabled).not.toBe(msgNotFound)
+  })
+
+  it('resolver 三态单测（queryExpertProfileOrThrow）：三 kind 与三文案互异可判别', async () => {
+    const poolAbsent = queryExpertProfileOrThrow(
+      profileQueryEmit(() => undefined),
+      'bug-hunter',
+    )
+    await expect(poolAbsent).rejects.toMatchObject({
+      name: 'ExpertUnavailableError',
+      kind: 'pool-absent',
+    })
+    const notFound = queryExpertProfileOrThrow(
+      profileQueryEmit(() => ({ miss: 'not-found' })),
+      'bug-hunter',
+    )
+    await expect(notFound).rejects.toMatchObject({
+      name: 'ExpertUnavailableError',
+      kind: 'not-found',
+    })
+    const disabled = queryExpertProfileOrThrow(
+      profileQueryEmit(() => ({ miss: 'disabled' })),
+      'bug-hunter',
+    )
+    await expect(disabled).rejects.toMatchObject({
+      name: 'ExpertUnavailableError',
+      kind: 'disabled',
+    })
+    const messages = await Promise.allSettled([
+      poolAbsent,
+      notFound,
+      disabled,
+    ]).then((rs) =>
+      rs.map(
+        (r) =>
+          (r.status === 'rejected' ? (r.reason as Error).message : '') ?? '',
+      ),
+    )
+    expect(new Set(messages).size).toBe(3)
+    expect(messages.every((m) => m.includes('bug-hunter'))).toBe(true)
   })
 })

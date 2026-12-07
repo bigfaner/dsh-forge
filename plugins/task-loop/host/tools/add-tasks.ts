@@ -31,20 +31,23 @@ import type { TasksService } from '../domain/tasks/service.js'
 import { DELIVERY_TIERS } from '@dsh-forge/lib-api/delivery-tiers'
 import {
   emitSpecTiersQuery,
+  queryForgeExpertList,
+  queryForgeExpertProfile,
   type PluginEventEmit,
 } from '@dsh-forge/lib-api/plugin-events'
-import type { ExpertsServiceFace, ForgeDiagEmitFace } from '../faces.js'
+import type { ForgeDiagEmitFace } from '../faces.js'
 import { type TaskToolDefinitionFace, type TaskToolExecFace } from './faces.js'
 
 /** 专家键形制（与专家档案键校验同源——spec「专家键格式」） */
 export const EXPERT_KEY_PATTERN = /^[a-z][a-z0-9-]*$/
 
-/** expert 值校验（工具层单点——add_tasks/update_task 共用；专家服务缺席只校验键格式，
- *  在场时 get 不存在/禁用抛错即拒，错误文本列出当前可用专家键——AGENTS 1.6 现查不缓存） */
-export function expertFieldError(
+/** expert 值校验（工具层单点——add_tasks/update_task 共用；M2 experts 事件化：专家键存在
+ *  与启用经 forge/expert-profile-query 查询事件现查，miss 档案在错误文本区分不存在/已禁用
+ *  并列出清单查询当前可用键；查询发射缝缺席或池未装载只校验键格式——AGENTS 1.6 现查不缓存） */
+export async function expertFieldError(
   value: unknown,
-  experts: ExpertsServiceFace | undefined,
-): { code: string; message: string; fixHint: string } | undefined {
+  expertQueryEmit: PluginEventEmit | undefined,
+): Promise<{ code: string; message: string; fixHint: string } | undefined> {
   if (
     typeof value !== 'string' ||
     value.trim() === '' ||
@@ -57,22 +60,22 @@ export function expertFieldError(
         'expert 必填，形制 ^[a-z][a-z0-9-]*$（可用专家键经 list_experts 工具列出）',
     }
   }
-  if (experts === undefined) return undefined // 专家服务缺席——只校验键格式
-  try {
-    experts.get(value)
-  } catch {
-    const available = experts
-      .list?.({ includeDisabled: false })
-      .map((e) => e.name)
-      .join(', ')
-    return {
-      code: 'ERR_EXPERT_UNAVAILABLE',
-      message: `expert '${value}' 不存在或已禁用${available !== undefined && available !== '' ? `——当前可用专家键：${available}` : ''}`,
-      fixHint:
-        'expert 须指向存在且启用的专家键——可用专家键经 list_experts 工具列出后自查',
-    }
+  if (expertQueryEmit === undefined) return undefined // 专家池未装载——只校验键格式
+  const result = await queryForgeExpertProfile(expertQueryEmit, { key: value })
+  if (result === undefined) return undefined // 池未装载（无应答）——派发径明确报错
+  if (!('miss' in result)) return undefined // 档案命中且启用——校验通过
+  const rows = await queryForgeExpertList(expertQueryEmit)
+  const available = rows?.map((row) => row.key).join(', ')
+  return {
+    code: 'ERR_EXPERT_UNAVAILABLE',
+    message: `expert '${value}' ${result.miss === 'not-found' ? '不存在' : '已禁用'}${
+      available !== undefined && available !== ''
+        ? `——当前可用专家键：${available}`
+        : ''
+    }`,
+    fixHint:
+      'expert 须指向存在且启用的专家键——可用专家键经 list_experts 工具列出后自查',
   }
-  return undefined
 }
 
 /** ADD_TASKS_DESCRIPTION（工具 description 全文——校验规则清单，与自查清单一一对应） */
@@ -81,7 +84,7 @@ Every rule below is checked BEFORE any write; ALL violations are returned togeth
 (each item: index + local_id + field + code + fix_hint), and nothing is written until the whole batch passes.
 Rules — check each task item against this list:
 1. local_id: required, unique within this batch (duplicates reject the whole batch). Items carrying fix_of must follow the fix/disc naming form (see the fix_of parameter note).
-2. title: required non-empty. expert: required — the assigned expert key (form ^[a-z][a-z0-9-]*$); when the experts service is present the key must exist and be enabled (violations list the currently available expert keys); when absent only the key form is checked.
+2. title: required non-empty. expert: required — the assigned expert key (form ^[a-z][a-z0-9-]*$); when the expert registry answers the query the key must exist and be enabled (violations name the reason and list the currently available expert keys); when the pool is absent only the key form is checked.
 3. tiers: required non-empty; declare the delivery tiers of the deliverable (values from the tiers enum — ui, public-api, internal-api, function, chore, docs); multiple tiers take the strictest interpretation. Settlement tier: cards with ui or public-api settle with real-machine evidence or an e2e debt; internal-api settles with an in-process integration test; function/chore/docs-only cards set no runtime-evidence gate.
 4. brief: optional but recommended — it becomes the task brief body shown to the worker (spec-less tasks have no other definition source); estimates, breaking-change markers and coverage expectations belong here as plain text.
 5. scope: optional; files this task will create/modify/delete, each a path relative to the project root (e.g. "plugins/task-loop/host/index.ts"); keys optional, unknown keys / absolute paths / the same path appearing in more than one list are all errors.
@@ -353,7 +356,7 @@ const TASKS_ITEM_PROPERTIES = {
   expert: {
     type: 'string',
     description:
-      'Required; the assigned expert key (form ^[a-z][a-z0-9-]*$). With the experts service present the key must exist and be enabled — violations list the currently available keys; with the service absent only the key form is checked. See list_experts.',
+      'Required; the assigned expert key (form ^[a-z][a-z0-9-]*$). When the expert registry answers the query the key must exist and be enabled — violations name the reason and list the currently available keys; when the pool is absent only the key form is checked. See list_experts.',
   },
   tiers: {
     type: 'array',
@@ -565,11 +568,11 @@ export async function specTiersGateErrors(
 type AddTasksArgs = InferArgs<typeof ADD_TASKS_PARAMETERS>
 
 /** tool 定义工厂（deps 注入任务域服务与 projectKey 解析缝——纯函数体零插件级状态；
- *  expertsOf = 专家服务现查缝，缺席只校验键格式——AGENTS 1.6 每次消费点调用期求值） */
+ *  expertQueryEmitOf = 专家查询发射缝现查，缺席只校验键格式——AGENTS 1.6 每次消费点调用期求值） */
 export function createAddTasksTool(deps: {
   readonly tasks: Pick<TasksService, 'batchAddTasks' | 'validateBatchAddTasks'>
   readonly resolveProjectKey: (exec: TaskToolExecFace) => string
-  readonly expertsOf?: () => ExpertsServiceFace | undefined
+  readonly expertQueryEmitOf?: () => PluginEventEmit | undefined
   /** 子集门现查缝（lib plugin-events 类型化 serial 事件的 cordis serial 发射面——事件名经常量，
    *  本文件零字面量；缺席 = 无人应答同径降级不拦，spec-tiers-query-degraded 诊断留痕；
    *  AGENTS 1.6 现查不缓存） */
@@ -672,9 +675,10 @@ export function createAddTasksTool(deps: {
           rawIndexOf.push(index)
         }
       })
-      // expert 必填 + 存在/启用校验（仅工具层——AGENTS 1.6 现查；域动词零校验）
-      const experts = deps.expertsOf?.()
-      items.forEach((item, itemIndex) => {
+      // expert 必填 + 存在/启用校验（仅工具层——AGENTS 1.6 现查；域动词零校验）。
+      // 查询异步面（serial）——逐项 await 后判定
+      const expertQueryEmit = deps.expertQueryEmitOf?.()
+      for (const [itemIndex, item] of items.entries()) {
         const rawIndex = rawIndexOf[itemIndex] ?? itemIndex
         if (item.expert === undefined) {
           errors.push({
@@ -684,9 +688,9 @@ export function createAddTasksTool(deps: {
             message: 'expert 缺席',
             fix_hint: 'expert 必填——指派专家键（可用键经 list_experts 列出）',
           })
-          return
+          continue
         }
-        const err = expertFieldError(item.expert, experts)
+        const err = await expertFieldError(item.expert, expertQueryEmit)
         if (err !== undefined) {
           errors.push({
             index: rawIndex,
@@ -696,7 +700,7 @@ export function createAddTasksTool(deps: {
             fix_hint: err.fixHint,
           })
         }
-      })
+      }
       if (items.length === 0)
         return { ok: false, slug, errors } as unknown as AddTasksValue // 全部条目形制不可解析
 

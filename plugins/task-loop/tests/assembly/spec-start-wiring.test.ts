@@ -179,6 +179,22 @@ async function mountPlugins(
       return () => {}
     },
   })
+  // 专家档案查询应答假体（M2 experts 事件化——task-loop 档案/清单经 serial 查询事件现取，
+  // 池未装载且任务指定了专家键 = 派发明确报错；本夹具的 BATCH 带 expert 键，需替身应答
+  // 才能走通 spawn 链。forge/expert-profile-query 恒回命中档案、expert-list 回可用键））
+  ctx.on('forge/expert-profile-query', (payload: unknown) => {
+    const key = (payload as { key: string }).key
+    return {
+      name: key,
+      personaMd: `档案正文：${key}`,
+      tools: ['read'],
+      enabled: true,
+      origin: 'plugin',
+    }
+  })
+  ctx.on('forge/expert-list-query', () => [
+    { key: 'feature-builder', title: 'feature-builder' },
+  ])
   const fibers: Array<Promise<unknown>> = []
   if (specServices !== undefined) {
     fibers.push(ctx.plugin(specPlugin as never, specConfig))

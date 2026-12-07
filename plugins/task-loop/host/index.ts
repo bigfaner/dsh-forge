@@ -45,7 +45,6 @@ import {
   createExpertProfileResolver,
   FORGE_PACKAGE_NAME,
   type ExpertProfileResolver,
-  type ExpertsServiceFace,
   type ForgeDiagEmitFace,
   type SystemPromptSectionFace,
 } from './faces.js'
@@ -1275,37 +1274,26 @@ const taskLoopPlugin: TaskLoopPlugin = (
   // 随包内置专家档案声明广播（M2 experts 事件化——fail-soft 不阻载）
   declareBuiltinExpertsRoot(ctx, diag)
   // worker persona 专家人格段取用面（bug 044a310c 判例——同一 resolver 两链消费）：
-  // tool-family.ts 的 resolveWorkerProfile（工具白名单链）早已接 createExpertProfileResolver，
-  // claim 链的 resolveExpertProfile（persona 人格段）此前从未注入 → worker persona 恒仅
-  // 程序段、无「你是<title>」。experts 每次消费现查不缓存（AGENTS 1.6）——experts 缺席
-  // （单装无 expert-squad）= 不注入，claim 侧「仅程序段」形态兼容不变。
-  const expertsFaceOf = (): ExpertsServiceFace | undefined => {
+  // tool-family.ts 的 resolveWorkerProfile（工具白名单链）与 claim 链的 resolveExpertProfile
+  // （persona 人格段）同源 createExpertProfileResolver。M2 experts 事件化：档案经
+  // forge/expert-profile-query 查询事件现取（experts 服务键零读取）——ctx.serial 发射缝
+  // 现查绑定（每次消费点经 emit 现发查询，不缓存——AGENTS 1.6）；发射缝缺席（单装无
+  // expert-squad 等非 cordis serial 环境）= 不注入，claim 侧「仅程序段」形态兼容不变。
+  const expertQueryEmitFaceOf = (): PluginEventEmit | undefined => {
     try {
-      const viaInject = (ctx as { experts?: unknown }).experts as
-        | ExpertsServiceFace
-        | undefined
-      if (viaInject !== undefined && typeof viaInject.get === 'function')
-        return viaInject
+      const serial = (ctx as { serial?: unknown }).serial
+      if (typeof serial === 'function')
+        return serial.bind(ctx) as PluginEventEmit
     } catch {
-      // 注入服务未就绪 = 降级 reflect 通道
-    }
-    try {
-      const viaReflect = (
-        ctx as { reflect?: { get?(name: string): unknown } }
-      ).reflect?.get?.('experts') as ExpertsServiceFace | undefined
-      if (viaReflect !== undefined && typeof viaReflect.get === 'function')
-        return viaReflect
-    } catch {
-      // reflect 通道异常 = 缺席
+      // inject 门拒（名单未声明环境）= 缺席
     }
     return undefined
   }
-  const resolveExpertProfile = (): ExpertProfileResolver | undefined => {
-    const experts = expertsFaceOf()
-    if (experts === undefined) return undefined
-    return createExpertProfileResolver({ experts, diag: diagEmit })
-  }
-  const profileResolver = resolveExpertProfile()
+  const expertQueryEmit = expertQueryEmitFaceOf()
+  const profileResolver: ExpertProfileResolver | undefined =
+    expertQueryEmit !== undefined
+      ? createExpertProfileResolver({ emit: expertQueryEmit, diag: diagEmit })
+      : undefined
   // dirKeys 双向握手接线（声明表维护 + 本件声明广播 + 请求应答/补发——先于服务装配；
   // 纯事件面不依赖 db，恒接线）
   const dirKeys = wireDirKeysHandshake(ctx, diag)
@@ -1477,8 +1465,8 @@ export type { QueryTaskResult } from './domain/tasks/query.js'
 // M2 起 inject 名单只含官方服务（plugin-interaction-contract）：forge.projects 与 experts
 // 均为跨插件服务键，退出名单——forge.projects 经 forge/project-ports-query 查询事件现取
 // （lazyProjectsFace 合法径，serial 异步——缺席 fail-soft 降级「无任务数据」+ 诊断留痕）、
-// experts 经 reflect.get('experts') 防御读取（assembly/tool-family expertsFaceOf fail-soft，
-// 缺席 = generic 兜底档不阻载），两通道行为均不受 inject 名单影响。
+// experts 档案经 forge/expert-profile-query 与 forge/expert-list-query 两个查询事件现取
+// （M2 任务 10——experts 服务键零读取；池未装载 = 未指定键走通用档 / 指定了键三态明确报错）。
 // tools = 单装工具族注册缝显式入名单（bug a033636f 修型——官方
 // ctx.tools.register 正门；缺席 fail-soft 零注册 + warn 留痕）。systemPrompt = 提示段注册缝
 // 显式入名单（prompt-cache-stability——forge:task-loop 段装配期注册正门，bug b41a866d

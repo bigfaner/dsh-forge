@@ -5,76 +5,66 @@ import { describe, expect, it } from 'vitest'
 // 循环收口评审指示的专家在场探测缝装配回归锚（bug 31cc76f5——装配漏接家族，76224990
 // 派发内核迁入时消费端随迁、装配注入行漏迁：driver 声明并消费 expertsPresent，生产装配
 // 从未赋值 → P8 评审指示恒发 subagent 回落措辞，专家团在场亦不可达）。
-// 行为锚：三评审键逐键 get 探测、缺席/禁用即 false、每次调用现查不缓存。
+// 行为锚（M2 experts 事件化）：探测改经 forge/expert-list-query 清单查询——清单键集合
+// 包含三评审键全员 = true；查询无应答（池未装载）或任一键缺席 = false；每次现查不缓存。
 // 源码锚：createLoopDriver 调用传入 expertsPresent（行为锚放走过本 bug，不单独承担接线正确性）。
+import {
+  FORGE_EXPERT_LIST_QUERY,
+  type PluginEventEmit,
+} from '@dsh-forge/lib-api/plugin-events'
 import { LOOP_REVIEW_EXPERT_KEYS } from '../../host/loop/injection.js'
 import { reviewExpertsPresent } from '../../host/assembly/tool-family.js'
 
 const pkgDir = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 
-function expertsStub(available: ReadonlySet<string>): {
-  get: (key: string) => unknown
-  calls: string[]
-} {
-  const calls: string[] = []
-  return {
-    calls,
-    get: (key: string) => {
-      calls.push(key)
-      if (!available.has(key)) throw new Error(`expert not found: ${key}`)
-      return { name: key, personaMd: 'x' }
-    },
+/** 清单查询替身（serial 发射面——FORGE_EXPERT_LIST_QUERY 回 rows，undefined = 无应答） */
+function listQueryEmit(
+  rows: readonly { key: string; title: string }[] | undefined,
+): { emit: PluginEventEmit; calls: number } {
+  let calls = 0
+  const emit: PluginEventEmit = (event) => {
+    calls++
+    return event === FORGE_EXPERT_LIST_QUERY ? rows : undefined
   }
+  return { emit, calls }
 }
 
-describe('reviewExpertsPresent 行为锚（三评审键在场探测）', () => {
-  it('experts 面缺席 / 劣形 = false', () => {
-    expect(reviewExpertsPresent({})).toBe(false)
-    expect(reviewExpertsPresent({ experts: {} })).toBe(false)
-    expect(
-      reviewExpertsPresent({
-        experts: {
-          get: () => {
-            throw new Error('boom')
-          },
-        },
-      }),
-    ).toBe(false)
+describe('reviewExpertsPresent 行为锚（三评审键清单查询探测）', () => {
+  it('发射缝缺席 / 清单查询无应答（池未装载）= false', async () => {
+    expect(await reviewExpertsPresent({})).toBe(false)
+    const { emit } = listQueryEmit(undefined)
+    expect(await reviewExpertsPresent({ serial: emit })).toBe(false)
   })
 
-  it('三评审键齐备 = true，且逐键探测（检测集 = LOOP_REVIEW_EXPERT_KEYS）', () => {
-    const experts = expertsStub(new Set(LOOP_REVIEW_EXPERT_KEYS))
-    expect(reviewExpertsPresent({ experts })).toBe(true)
-    expect([...experts.calls].sort()).toEqual(
-      [...LOOP_REVIEW_EXPERT_KEYS].sort(),
+  it('三评审键齐备 = true（检测集 = LOOP_REVIEW_EXPERT_KEYS）', async () => {
+    const { emit } = listQueryEmit(
+      LOOP_REVIEW_EXPERT_KEYS.map((key) => ({ key, title: key })),
     )
+    expect(await reviewExpertsPresent({ serial: emit })).toBe(true)
   })
 
-  it('任一评审键缺席/禁用 = false', () => {
+  it('任一评审键缺席 = false', async () => {
     for (const missing of LOOP_REVIEW_EXPERT_KEYS) {
       const rest = LOOP_REVIEW_EXPERT_KEYS.filter((k) => k !== missing)
+      const { emit } = listQueryEmit(rest.map((key) => ({ key, title: key })))
       expect(
-        reviewExpertsPresent({ experts: expertsStub(new Set(rest)) }),
+        await reviewExpertsPresent({ serial: emit }),
         `${missing} 缺席`,
       ).toBe(false)
     }
   })
 
-  it('每次调用现查不缓存（AGENTS 1.6）——在场性随服务状态变化', () => {
-    let available = new Set<string>(LOOP_REVIEW_EXPERT_KEYS)
+  it('每次调用现查不缓存（AGENTS 1.6）——在场性随清单应答变化', async () => {
+    let rows: readonly { key: string; title: string }[] | undefined =
+      LOOP_REVIEW_EXPERT_KEYS.map((key) => ({ key, title: key }))
     const ctx = {
-      experts: {
-        get: (key: string) => {
-          if (!available.has(key)) throw new Error(key)
-          return { name: key, personaMd: 'x' }
-        },
-      },
+      serial: ((_event: string) => rows) as unknown as PluginEventEmit,
     }
-    expect(reviewExpertsPresent(ctx)).toBe(true)
-    available = new Set()
-    expect(reviewExpertsPresent(ctx)).toBe(false)
-    available = new Set<string>(LOOP_REVIEW_EXPERT_KEYS)
-    expect(reviewExpertsPresent(ctx)).toBe(true)
+    expect(await reviewExpertsPresent(ctx)).toBe(true)
+    rows = []
+    expect(await reviewExpertsPresent(ctx)).toBe(false)
+    rows = LOOP_REVIEW_EXPERT_KEYS.map((key) => ({ key, title: key }))
+    expect(await reviewExpertsPresent(ctx)).toBe(true)
   })
 })
 
@@ -88,7 +78,8 @@ describe('装配源码锚（bug 31cc76f5）', () => {
     expect(call.slice(0, call.indexOf('});')).includes('expertsPresent')).toBe(
       true,
     )
-    // 探测取法单源：tool-family 内 reviewExpertsPresent 经 expertsFaceOf 取面（与 worker 路由档案同源）
-    expect(src).toMatch(/const experts = expertsFaceOf\(input\.ctx\)/)
+    // 探测取法单源：tool-family 内 reviewExpertsPresent 经 expertQueryEmitOf 取发射缝
+    // （与 worker 路由档案同源——M2 后零 experts 服务键读取）
+    expect(src).toMatch(/expertQueryEmitOf\(ctx, diag\)/)
   })
 })

@@ -11,6 +11,8 @@ import {
   type TasksHarness,
 } from '../domain-tasks/harness.js'
 import {
+  FORGE_EXPERT_LIST_QUERY,
+  FORGE_EXPERT_PROFILE_QUERY,
   SPEC_TIERS_QUERY_EVENT,
   type PluginEventEmit,
 } from '@dsh-forge/lib-api/plugin-events'
@@ -351,5 +353,88 @@ describe('add_tasks 子集门', () => {
       ((await tool.execute(second, {} as ToolExecFace)) as { ok: boolean }).ok,
     ).toBe(true)
     expect(calls).toHaveLength(2)
+  })
+})
+
+// ───────── expert 键预检三态（M2 任务 10——experts 事件化，三个查询应答态各自可区分） ─────────
+
+describe('expert 键预检三态（forge/expert-profile-query 查询事件现查）', () => {
+  /** 专家查询替身：profile 由 profileAnswer 回（undefined = 无应答即池未装载）；list 回可用键 */
+  function expertEmit(
+    profileAnswer: (key: string) => unknown,
+  ): PluginEventEmit {
+    return (event, payload) => {
+      if (event === FORGE_EXPERT_PROFILE_QUERY)
+        return profileAnswer((payload as { key: string }).key)
+      if (event === FORGE_EXPERT_LIST_QUERY)
+        return [
+          { key: 'ui-craftsman', title: 'x' },
+          { key: 'tech-writer', title: 'x' },
+        ]
+      return undefined
+    }
+  }
+
+  function toolWithExpertEmit(
+    emit: PluginEventEmit | undefined,
+  ): ReturnType<typeof createAddTasksTool> {
+    const service = createTasksService({
+      db: h.db,
+      events: { emitTasksChanged: () => {} },
+      resolveWsPath: () => '',
+    })
+    return createAddTasksTool({
+      tasks: service,
+      resolveProjectKey: () => h.projectKey,
+      ...(emit !== undefined ? { expertQueryEmitOf: () => emit } : {}),
+    })
+  }
+
+  const runExpert = async (
+    emit: PluginEventEmit | undefined,
+  ): Promise<readonly { code: string; message: string }[]> => {
+    const out = (await toolWithExpertEmit(emit).execute(
+      {
+        slug: 'expert-states',
+        tasks: [
+          {
+            local_id: '1',
+            title: 'A',
+            expert: 'ghost-key',
+            tiers: ['function'],
+            acceptance_criteria: ['验收判据'],
+          },
+        ],
+      },
+      {} as ToolExecFace,
+    )) as { ok: boolean; errors?: { code: string; message: string }[] }
+    return out.errors ?? []
+  }
+
+  it('池未装载（查询无应答）→ 只校验键格式放行（明确报错归派发径）', async () => {
+    const errors = await runExpert(expertEmit(() => undefined))
+    expect(errors).toEqual([])
+  })
+
+  it('键不存在 → ERR_EXPERT_UNAVAILABLE，文案含「不存在」+ 键名 + 可用键', async () => {
+    const errors = await runExpert(expertEmit(() => ({ miss: 'not-found' })))
+    expect(errors).toHaveLength(1)
+    expect(errors[0]).toMatchObject({ code: 'ERR_EXPERT_UNAVAILABLE' })
+    expect(errors[0]!.message).toContain('不存在')
+    expect(errors[0]!.message).toContain('ghost-key')
+    expect(errors[0]!.message).toContain('ui-craftsman, tech-writer')
+  })
+
+  it('键已禁用 → 同 code 但文案含「已禁用」，与不存在态可区分', async () => {
+    const errors = await runExpert(expertEmit(() => ({ miss: 'disabled' })))
+    expect(errors).toHaveLength(1)
+    expect(errors[0]).toMatchObject({ code: 'ERR_EXPERT_UNAVAILABLE' })
+    expect(errors[0]!.message).toContain('已禁用')
+    expect(errors[0]!.message).toContain('ghost-key')
+    expect(errors[0]!.message).not.toContain('不存在')
+  })
+
+  it('发射缝缺席（expertQueryEmitOf 未注入）→ 只校验键格式放行', async () => {
+    expect(await runExpert(undefined)).toEqual([])
   })
 })

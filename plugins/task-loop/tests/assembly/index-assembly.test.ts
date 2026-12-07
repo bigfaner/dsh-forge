@@ -27,7 +27,10 @@ import {
 import { listDistinctProjectKeys } from '../../host/domain/tasks/query.js'
 import { deriveDirName, resolveProjectKey } from '@dsh-forge/lib-path'
 import { EXPERT_BUILTIN_QUERY_TOOLS } from '@dsh-forge/lib-api/expert-squad'
-import { FORGE_PROJECT_PORTS_QUERY } from '@dsh-forge/lib-api/plugin-events'
+import {
+  FORGE_EXPERT_PROFILE_QUERY,
+  FORGE_PROJECT_PORTS_QUERY,
+} from '@dsh-forge/lib-api/plugin-events'
 import { settleWorkerRun } from '../../host/dispatch-core/settle.js'
 import { assembleTaskLoopToolFamily } from '../../host/assembly/tool-family.js'
 import { SPEC_DIR_ENTRIES } from '../../../spec/host/forge-dir-entries.js'
@@ -112,8 +115,12 @@ function tmpHome(): string {
 
 /** 结构化 ctx 桩（reflect.provide/get 同 Map + typert plugin 捕获 + inject 缝替身；
  *  M2——ports 快照经 serial 应答 forge/project-ports-query，五缝消费走查询事件；
+ *  专家档案经 respond 缝应答 forge/expert-profile-query（experts 服务键零读取）；
  *  dirKeys 声明表消费走 on/emit 事件面——listeners 记录挂接、emitted 记录广播） */
-function stubCtx(initial?: Record<string, unknown>) {
+function stubCtx(
+  initial?: Record<string, unknown>,
+  respond?: (event: string, payload: unknown) => unknown,
+) {
   const services: Record<string, unknown> = { ...initial }
   /** project 端口快照（测试侧注入——'forge.projects' 等端口键直填） */
   const ports: Record<string, unknown> = {}
@@ -148,10 +155,10 @@ function stubCtx(initial?: Record<string, unknown>) {
       emitted.push({ event, payload })
       return undefined
     },
-    serial(event: string) {
-      return Promise.resolve(
-        event === FORGE_PROJECT_PORTS_QUERY ? { ...ports } : undefined,
-      )
+    serial(event: string, payload: unknown) {
+      if (event === FORGE_PROJECT_PORTS_QUERY)
+        return Promise.resolve({ ...ports })
+      return Promise.resolve(respond?.(event, payload))
     },
     plugin(options: { name: string }) {
       mounted.push(options.name)
@@ -352,49 +359,40 @@ describe('启动对账接线（reconcile 降级）', () => {
 })
 
 describe('worker persona 专家人格段接线（bug 044a310c 回归）', () => {
-  /** 最小 experts 服务面（ExpertsServiceFace 结构子面——resolver 只调 get）。 */
+  /** 专家档案查询应答缝（forge/expert-profile-query serial 替身——M2 后生产装配只经
+   *  查询事件取档案；entries 缺键 = { miss: 'not-found' }，与 expert-squad 应答面同形）。 */
   function expertsWith(
     entries: Record<
       string,
       { name: string; title?: string; personaMd: string }
     >,
   ) {
-    return {
-      get(key: string) {
-        const hit = entries[key]
-        if (hit === undefined) throw new Error(`expert not found: ${key}`)
-        return {
-          ...hit,
-          tools: [],
-          skills: [],
-          origin: 'plugin',
-          enabled: true,
-        }
-      },
-      list: () =>
-        Object.values(entries).map((e) => ({
-          ...e,
-          tools: [],
-          skills: [],
-          origin: 'plugin',
-          enabled: true,
-        })),
-      registerRoot: () => {},
-      async setEnabled() {},
+    return (event: string, payload: unknown) => {
+      if (event !== FORGE_EXPERT_PROFILE_QUERY) return undefined
+      const hit = entries[(payload as { key: string }).key]
+      if (hit === undefined) return { miss: 'not-found' as const }
+      return {
+        ...hit,
+        tools: [],
+        skills: [],
+        origin: 'plugin',
+        enabled: true,
+      }
     }
   }
 
-  it('ctx.experts 在场 → claim 链按任务 expert 列取档案 → persona 含「你是<title>」人格段（类型映射退役）', async () => {
+  it('专家查询应答缝在场 → claim 链按任务 expert 列取档案 → persona 含「你是<title>」人格段（类型映射退役）', async () => {
     const home = tmpHome()
-    const { ctx } = stubCtx({
-      experts: expertsWith({
+    const { ctx } = stubCtx(
+      {},
+      expertsWith({
         'tech-writer': {
           name: 'tech-writer',
           title: '技术作家',
           personaMd: '以读者视角落笔。',
         },
       }),
-    })
+    )
     const dispose = taskLoopPlugin(ctx, { home, dbFile: ':memory:' })
     const tasks = assemblyCapture.last!.tasks as {
       addTask(input: {
@@ -466,15 +464,16 @@ describe('worker persona 专家人格段接线（bug 044a310c 回归）', () => 
 
   it('映射缺键类型（validation-code）→ resolver 返回 undefined → 仅程序段（排除预设语义不变）', async () => {
     const home = tmpHome()
-    const { ctx } = stubCtx({
-      experts: expertsWith({
+    const { ctx } = stubCtx(
+      {},
+      expertsWith({
         'tech-writer': {
           name: 'tech-writer',
           title: '技术作家',
           personaMd: 'x',
         },
       }),
-    })
+    )
     const dispose = taskLoopPlugin(ctx, { home, dbFile: ':memory:' })
     const tasks = assemblyCapture.last!.tasks as {
       addTask(input: {

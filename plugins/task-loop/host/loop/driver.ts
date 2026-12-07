@@ -681,9 +681,10 @@ export interface LoopDriverDeps {
   readonly globalToolNames?: DispatchCoreDeps['globalToolNames']
   /**
    * 专家团服务在场探测（P8 评审指示组装期单选——true = 三路措辞；
-   * 缺席 = subagent 分域回落。装配面注入惰性探测，循环收口时求值）
+   * 缺席 = subagent 分域回落。装配面注入惰性探测，循环收口时求值。
+   * M2 experts 事件化：探测改清单查询事件（serial 异步）—— Promise<boolean> 兼容）
    */
-  readonly expertsPresent?: () => boolean
+  readonly expertsPresent?: () => boolean | Promise<boolean>
   readonly registry?: LoopAwaitingRegistry
   readonly triage?: LoopTriageHook
   readonly escalation?: LoopEscalationHook

@@ -63,7 +63,6 @@ import {
   emitForgeDiag,
   resolveWorkerProfile as resolveWorkerRouteProfile,
   type AgentLookupFace,
-  type ExpertsServiceFace,
   type ForgeDiagEmitFace,
   type ToolExecFace,
   type WorkerRouteProfile,
@@ -81,6 +80,7 @@ import {
   emitForgeLoopStarted,
   emitForgeTaskSettled,
   onForgeTaskSettlementsQuery,
+  queryForgeExpertList,
   type LoopStartedPayload,
   type PluginEventEmit,
   type PluginEventOn,
@@ -158,29 +158,29 @@ function agentsRegistryOf(ctx: unknown): AgentLookupFace | undefined {
 }
 
 /**
- * experts 服务面现查缝（bug dc0f9de3——worker 路由档案取用源）：双通道防御读取——
- * ① ctx.experts 具名属性面（inject: ['experts'] 声明后的正门，plugin-forge 0b83e3aa 判例：
- * 跨 realm 顶层服务仅此通道可达）；② reflect.get('experts') 先例面（同 scope 拓扑命中）。
- * 注入名单未声明 / 服务晚到 / 劣形 / 抛错 = undefined（fail-soft——generic 兜底档，不阻载）。
- * AGENTS 1.6：检测永不缓存，每个派发消费点调用期求值。
+ * 专家查询发射面现查缝（M2 experts 事件化——experts 服务键双通道防御读取退役，档案与
+ * 清单改经 forge/expert-profile-query / forge/expert-list-query 两个 serial 查询事件）：
+ * 防御读 ctx.serial（specTiersEmitOf 同型配方——cordis serial 异步串行派发，方法绑定
+ * 接收者调用）。inject 门拒 / 缺席 / 劣形 / 抛错 = undefined（专家池未装载档——消费侧
+ * 按各自降级矩阵处理，不静默）。
+ * AGENTS 1.6：检测永不缓存，每个消费点调用期求值。
  */
-export function expertsFaceOf(ctx: unknown): ExpertsServiceFace | undefined {
+export function expertQueryEmitOf(
+  ctx: unknown,
+  diag?: ForgeDiagEmitFace,
+): PluginEventEmit | undefined {
   try {
-    const viaInject = (ctx as { experts?: ExpertsServiceFace }).experts
-    if (viaInject !== undefined && typeof viaInject.get === 'function')
-      return viaInject
+    const serial = (ctx as { serial?: unknown }).serial
+    if (typeof serial === 'function') return serial.bind(ctx) as PluginEventEmit
   } catch {
-    // inject 门拒（名单未声明环境）= 降级 reflect 通道
+    // inject 门拒（名单未声明环境）= 缺席
   }
-  try {
-    const viaReflect = (
-      ctx as { reflect?: { get?(name: string): unknown } }
-    ).reflect?.get?.('experts') as ExpertsServiceFace | undefined
-    if (viaReflect !== undefined && typeof viaReflect.get === 'function')
-      return viaReflect
-  } catch {
-    // 反射通道异常 = 缺席
-  }
+  emitForgeDiag(diag, {
+    level: 'warn',
+    event: 'task-loop-expert-resolver',
+    message:
+      'ctx.serial 缺席（cordis serial 发射缝不在场）——专家查询事件不可达，专家档案按池未装载降级',
+  })
   return undefined
 }
 
@@ -208,21 +208,20 @@ function specTiersEmitOf(
 }
 
 /**
- * 循环收口评审指示的专家在场探测（LOOP_REVIEW_EXPERT_KEYS 三评审键逐键 get——不存在/禁用
- * 由实现侧 fail-loud 抛错 = 该键缺席）。experts 面缺席/劣形/任一键缺席 = false。
- * 每次调用现查不缓存（AGENTS 1.6）。
+ * 循环收口评审指示的专家在场探测（M2——三评审键逐键 get 退役，改 forge/expert-list-query
+ * 清单查询：返回清单的键集合包含 LOOP_REVIEW_EXPERT_KEYS 全员 → true）。查询 undefined
+ * （池未装载/发射缝缺席）或任一评审键缺席 = false。每次调用现查不缓存（AGENTS 1.6）。
  */
-export function reviewExpertsPresent(ctx: unknown): boolean {
-  const experts = expertsFaceOf(ctx)
-  if (experts === undefined) return false
-  return LOOP_REVIEW_EXPERT_KEYS.every((key) => {
-    try {
-      experts.get(key)
-      return true
-    } catch {
-      return false
-    }
-  })
+export async function reviewExpertsPresent(
+  ctx: unknown,
+  diag?: ForgeDiagEmitFace,
+): Promise<boolean> {
+  const emit = expertQueryEmitOf(ctx, diag)
+  if (emit === undefined) return false
+  const rows = await queryForgeExpertList(emit)
+  if (rows === undefined) return false
+  const keys = new Set(rows.map((row) => row.key))
+  return LOOP_REVIEW_EXPERT_KEYS.every((key) => keys.has(key))
 }
 
 /**
@@ -342,18 +341,20 @@ export function assembleTaskLoopToolFamily(
   // worker 路由档案解析缝（bug dc0f9de3——装配分支对齐：生产装配此前零 resolveWorkerProfile
   // 注入，循环驱动器恒走 generic 兜底档 = allow keep-only 管线必备两员，worker 无档案 tools
   // （写/执行族全滤除，真机判例 fix-12 010-final-web a1）。现按 faces.resolveWorkerProfile
-  // 单源配方接线：experts 面每次派发现查（AGENTS 1.6 不缓存）——在场 = expert 档（档案 tools
-  // → allow 并集面）；缺席/劣形 = undefined（core 侧 generic 兜底档，行为零变化）。
+  // 单源配方接线：专家档案经 forge/expert-profile-query 查询事件现查（M2——experts 服务键
+  // 零读取，AGENTS 1.6 不缓存）——查询发射缝在场 = expert 档（档案 tools → allow 并集面）；
+  // 发射缝缺席 = undefined（core 侧 generic 兜底档）；键不存在/禁用/池未装载 = resolver
+  // 三态明确报错上抛（fail-loud——spawnClaimed 折入 spawnFailed 防线 DTO）。
   // settings/expert-squad refresh 屏障缺省不接（本链 worker profile 预设映射单源——settings
   // 读缝已接两径：重建径 + 驱动器径 createLoopDriver 注入（N1″ 两径同口径），
   // index.ts settingsReadFaceOf 装配单源；驱动器读面缺席 = 回落默认 6）。
   const resolveWorkerProfile = (
     expertKey?: string,
   ): Promise<WorkerRouteProfile | undefined> => {
-    const experts = expertsFaceOf(input.ctx)
-    if (experts === undefined) return Promise.resolve(undefined)
+    const emit = expertQueryEmitOf(input.ctx, diagEmit)
+    if (emit === undefined) return Promise.resolve(undefined)
     const resolver = createExpertProfileResolver({
-      experts,
+      emit,
       ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
     })
     return resolveWorkerRouteProfile(
@@ -586,7 +587,7 @@ export function assembleTaskLoopToolFamily(
     bugsPresent,
     // 循环收口评审指示专家版单选缝（bug 31cc76f5）：三评审键在场现查；缺席 = subagent 回落措辞。
     // 装配回归锚 tests/assembly/review-experts-wiring.test.ts。
-    expertsPresent: () => reviewExpertsPresent(input.ctx),
+    expertsPresent: () => reviewExpertsPresent(input.ctx, diagEmit),
     // forge/loop-started 告知事件发射缝（plugin-interaction-contract M1——每循环实例
     // 至多一次的标记与发射点在 driver 内，本装配只注入 ctx.emit 能力闭包）
     emitLoopStarted,
@@ -656,7 +657,7 @@ export function assembleTaskLoopToolFamily(
     createAddTasksTool({
       tasks: services.tasks,
       resolveProjectKey,
-      expertsOf: () => expertsFaceOf(input.ctx),
+      expertQueryEmitOf: () => expertQueryEmitOf(input.ctx, diagEmit),
       ...(specTiersEmit !== undefined ? { specTiersEmit } : {}),
       ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
     }),
@@ -671,7 +672,7 @@ export function assembleTaskLoopToolFamily(
     createUpdateTaskTool({
       verbDeps,
       resolveProjectKey,
-      expertsOf: () => expertsFaceOf(input.ctx),
+      expertQueryEmitOf: () => expertQueryEmitOf(input.ctx, diagEmit),
     }),
     createListTasksTool({ verbDeps, resolveProjectKey }),
     // 2.4 循环清单读缝（task-loop-status-off-system-prompt——registry 双册单例 + 编排链提示

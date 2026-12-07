@@ -10,6 +10,10 @@
 // 平铺为显式参数（Interface 8 snake_case + 任务定位两显式参口径的延伸）。
 import { DIAG_EVENT, type DiagLevel } from '@dsh-forge/lib-api/diag'
 import type { ExpertProfile } from '@dsh-forge/lib-api/expert-squad'
+import {
+  queryForgeExpertProfile,
+  type PluginEventEmit,
+} from '@dsh-forge/lib-api/plugin-events'
 import { workerAgentOptionsOf } from '@dsh-forge/lib-api/subagent-assemble'
 import type { NarrationChannel, NarrationSendOptions } from './notify/index.js'
 import { clampLoopSummary, forgeLoopSource } from './forge-loop-source.js'
@@ -659,46 +663,75 @@ export type ExpertProfileResolver = (
   expertKey?: string,
 ) => Promise<ForgeExpertProfile | undefined>
 
-/** 建档案取用面（装配单例——core claim 链经依赖注入消费；experts 缺席 = undefined 不注入） */
+/** 专家不可用三态（M2 experts 事件化——查询返回形态决定，三态报错文案各自可区分） */
+export type ExpertUnavailableKind = 'pool-absent' | 'not-found' | 'disabled'
+
+/** 专家键不可用（fail-loud——claim/spawn 链把明确报错上抛，任务留 pending 可修后重派） */
+export class ExpertUnavailableError extends Error {
+  constructor(
+    readonly kind: ExpertUnavailableKind,
+    message: string,
+  ) {
+    super(message)
+    this.name = 'ExpertUnavailableError'
+  }
+}
+
+/**
+ * 专家查询发射缝现查包装（forge/expert-profile-query serial——四返回形态 → 三态报错/档案：
+ * 档案对象 = 投影带回；{ miss: 'not-found' } / { miss: 'disabled' } / undefined（专家池
+ * 未装载）= 各自的明确报错（ExpertUnavailableError，kind 可判别）。ready 屏障语义同前。
+ */
+export async function queryExpertProfileOrThrow(
+  emit: PluginEventEmit,
+  key: string,
+): Promise<ForgeExpertProfile> {
+  const result = await queryForgeExpertProfile(emit, { key })
+  if (result === undefined) {
+    throw new ExpertUnavailableError(
+      'pool-absent',
+      `专家池未装载（expert-squad 未安装或档案 registry 未就绪）——expert '${key}' 无法解析`,
+    )
+  }
+  if ('miss' in result) {
+    throw new ExpertUnavailableError(
+      result.miss,
+      result.miss === 'not-found'
+        ? `expert '${key}' 不存在——可用专家经 list_experts 工具列出后自查`
+        : `expert '${key}' 已禁用——启用该专家或改派其它专家（可用键经 list_experts 列出）`,
+    )
+  }
+  return {
+    name: result.name,
+    ...(result.title !== undefined ? { title: result.title } : {}),
+    personaMd: result.personaMd,
+    ...(result.tools !== undefined ? { tools: result.tools } : {}),
+    ...(result.model !== undefined ? { model: result.model } : {}),
+    ...(result.provider !== undefined ? { provider: result.provider } : {}),
+    ...(result.reasoning !== undefined ? { reasoning: result.reasoning } : {}),
+    // 生效键随档案带回（bug 17734753——claim 两径合一取回）
+    expertKey: key,
+  }
+}
+
+/** 建档案取用面（装配单例——core claim 链经依赖注入消费；专家查询发射缝缺席 = undefined 不注入） */
 export function createExpertProfileResolver(deps: {
-  readonly experts: ExpertsServiceFace
-  /** 装配期 refresh 完成屏障（expert-squad-forge 1.10——refresh 是 fire-and-forget 触发的
-   *  一次性重扫，未结算前首笔 get 会误触发 not-found fail-loud；resolver 首调先等待本
-   *  promise 结算——已由装配侧吞错归一为 settled-safe，此处零异常路径）。 */
+  /** forge/expert-profile-query serial 发射面（ctx.serial 最小能力面——tool-family
+   *  expertQueryEmitOf 现查绑定；M2 起 experts 服务键零读取） */
+  readonly emit: PluginEventEmit
+  /** 装配期 refresh 完成屏障（expert-squad-forge 1.10——首调先等待本 promise 结算）。 */
   readonly ready?: Promise<void>
-  /** 诊断发射缝（保留注入位——现无降级径消费；缺席 = 零 emit） */
+  /** 诊断发射缝（查询降级/报错抛出点留痕；缺席 = 零 emit） */
   readonly diag?: ForgeDiagEmitFace
 }): ExpertProfileResolver {
   return async (
     expertKey?: string,
   ): Promise<ForgeExpertProfile | undefined> => {
     await deps.ready
-    // 专家键只取调用方传入的任务 expert 列（task-loop-expert-carried-tasks Goal #2——类型
-    // 映射与 settings 类型键路由退役；缺席 = undefined，persona 仅程序段、派发走通用档）。
+    // 专家键只取调用方传入的任务 expert 列（缺席 = undefined，persona 仅程序段、
+    // 派发走通用档——池未装载且未指定键不报错）。
     if (expertKey === undefined) return undefined
-    const key: string = expertKey
-    let entry: ReturnType<ExpertsServiceFace['get']>
-    try {
-      entry = deps.experts.get(key)
-    } catch (cause) {
-      // fail-loud 原样外抛 + 附人格键提示一行（帮助用户把旧类型名误写为映射值的场景自查）
-      const message = cause instanceof Error ? cause.message : String(cause)
-      throw new Error(
-        `${message}\n提示：映射值应为人格键（如 tech-writer）；可用专家经 list_experts 工具列出后自查`,
-        { cause },
-      )
-    }
-    return {
-      name: entry.name,
-      ...(entry.title !== undefined ? { title: entry.title } : {}),
-      personaMd: entry.personaMd,
-      ...(entry.tools !== undefined ? { tools: entry.tools } : {}),
-      ...(entry.model !== undefined ? { model: entry.model } : {}),
-      ...(entry.provider !== undefined ? { provider: entry.provider } : {}),
-      ...(entry.reasoning !== undefined ? { reasoning: entry.reasoning } : {}),
-      // 生效键随档案带回（bug 17734753——类型映射径 expertKey 进 ClaimTaskResult 的解析点）
-      ...(key !== undefined ? { expertKey: key } : {}),
-    }
+    return queryExpertProfileOrThrow(deps.emit, expertKey)
   }
 }
 

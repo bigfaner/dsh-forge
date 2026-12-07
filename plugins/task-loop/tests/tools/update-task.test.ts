@@ -23,7 +23,11 @@ import {
   seedTask,
   type TasksHarness,
 } from '../domain-tasks/harness.js'
-import type { ExpertsServiceFace } from '../../host/faces.js'
+import {
+  FORGE_EXPERT_LIST_QUERY,
+  FORGE_EXPERT_PROFILE_QUERY,
+  type PluginEventEmit,
+} from '@dsh-forge/lib-api/plugin-events'
 
 let h: TasksHarness
 
@@ -31,16 +35,13 @@ beforeEach(() => {
   h = createTasksHarness()
 })
 
-function updateTool(experts?: {
-  get(key: string): unknown
-  list?: (opts?: { includeDisabled?: boolean }) => readonly { name: string }[]
-}) {
+function updateTool(expertQueryEmit?: PluginEventEmit) {
   return createUpdateTaskTool({
     verbDeps: h.verbDeps,
     resolveProjectKey: () => h.projectKey,
-    // 替身窄面：ExpertsServiceFace 只消费 get/list 子面
-    ...(experts !== undefined
-      ? { expertsOf: () => experts as unknown as ExpertsServiceFace }
+    // 替身：专家查询发射缝（M2——校验经 forge/expert-profile-query 查询事件现查）
+    ...(expertQueryEmit !== undefined
+      ? { expertQueryEmitOf: () => expertQueryEmit }
       : {}),
   })
 }
@@ -357,17 +358,25 @@ describe('update_task tiers 可改（取值校验同建卡）', () => {
 })
 
 describe('update_task expert 可改（校验同建卡——task-loop-expert-carried-tasks）', () => {
-  const stubExperts = {
-    get(key: string): unknown {
-      if (key === 'ui-craftsman') return { name: key, personaMd: 'x' }
-      throw new Error(`expert not found: ${key}`)
-    },
-    list: () => [{ name: 'ui-craftsman' }, { name: 'tech-writer' }],
+  /** 专家查询替身（serial 发射面——ui-craftsman 命中档案，其余 { miss: 'not-found' }） */
+  const stubEmit: PluginEventEmit = (event, payload) => {
+    if (event === FORGE_EXPERT_PROFILE_QUERY) {
+      const key = (payload as { key: string }).key
+      return key === 'ui-craftsman'
+        ? { name: key, personaMd: 'x' }
+        : { miss: 'not-found' }
+    }
+    if (event === FORGE_EXPERT_LIST_QUERY)
+      return [
+        { key: 'ui-craftsman', title: 'x' },
+        { key: 'tech-writer', title: 'x' },
+      ]
+    return undefined
   }
 
   it('合法键落 expert 列；list_tasks 卡与 query_task 快照携带 expert', async () => {
     seedTask(h, 'alpha', '1')
-    await updateTool(stubExperts).execute(
+    await updateTool(stubEmit).execute(
       { slug: 'alpha', local_id: '1', expert: 'ui-craftsman' },
       {},
     )
@@ -399,7 +408,7 @@ describe('update_task expert 可改（校验同建卡——task-loop-expert-carr
   it('专家服务在场：不存在的键被拒，错误文本列出当前可用专家键', async () => {
     seedTask(h, 'alpha', '1')
     await expect(
-      updateTool(stubExperts).execute(
+      updateTool(stubEmit).execute(
         { slug: 'alpha', local_id: '1', expert: 'ghost-key' },
         {},
       ),

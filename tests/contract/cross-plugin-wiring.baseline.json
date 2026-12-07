@@ -137,36 +137,6 @@
       "note": "写入方已迁 spec 侧（2.2——装配层监听体在 approved → in_progress 实际发生时写入，会话 id 取自 forge/loop-started 载荷）；task-loop 写入函数与写入方词汇登记已删除，spec 读侧词汇登记保留；5.2——producer 锚 append.call(session, SPEC_HANDOFF_EVENT_TYPE, …) 第一实参位（role append），consumer 锚 projection.ts 的 case SPEC_HANDOFF_EVENT_TYPE 分发子句（role read）——删调用/子句而保留 lib 常量定义即红，同包读写以 role 判别防跨侧虚绿"
     },
     {
-      "id": "experts",
-      "export": "EXPERTS_SERVICE_KEY",
-      "channel": "service-key",
-      "producer": {
-        "required": 1,
-        "found": 1,
-        "sites": ["plugins/expert-squad/host/index.ts"],
-        "match": {
-          "kind": "reflect",
-          "method": "provide",
-          "key": "experts"
-        }
-      },
-      "consumer": {
-        "required": 1,
-        "found": 2,
-        "sites": [
-          "plugins/task-loop/host/assembly/tool-family.ts",
-          "plugins/task-loop/host/index.ts"
-        ],
-        "match": {
-          "kind": "reflect",
-          "method": "get",
-          "key": "experts"
-        }
-      },
-      "status": "wired",
-      "note": "expert-squad 提供 experts 注册表；M2 任务 9 结算更新——experts 事件化一批：forge/spec/knowledge 三处 reflect.get('experts')（registerRoot 注册现查 + internal/service 迟到补偿）随广播声明退役删除；task-loop 消费面（expertsFaceOf 现查 + tool-family 双通道防御读取）保留到任务 10 才退役（提前删会让发现模式报漏登）"
-    },
-    {
       "id": "forge/loop-started",
       "export": "FORGE_LOOP_STARTED",
       "channel": "cordis-event",
@@ -522,14 +492,12 @@
       "channel": "cordis-event",
       "mode": "serial",
       "producer": {
-        "required": 0,
-        "found": 0,
-        "sites": [],
+        "required": 1,
+        "found": 1,
+        "sites": ["plugins/task-loop/host/faces.ts"],
         "match": {
-          "kind": "literal",
-          "literal": "forge/expert-profile-query",
-          "packages": [],
-          "anchor": "call-site"
+          "kind": "lib-call",
+          "exports": ["queryForgeExpertProfile"]
         }
       },
       "consumer": {
@@ -542,7 +510,7 @@
         }
       },
       "status": "wired",
-      "note": "M2 任务 9：expert-squad 档案查询应答面先行落地（键存在回档案对象、不存在 { miss:'not-found' }、已禁用 { miss:'disabled' }、registry 未就绪抛错=无应答）；producer required 0 且锚为字面量占位（生产源码零发射点——task-loop 发射侧归任务 10 接线 queryForgeExpertProfile 后改 lib-call 锚并翻 required 1）"
+      "note": "M2 任务 10 结算更新——task-loop 发射侧接线（faces.createExpertProfileResolver 经 queryForgeExpertProfile serial 现查档案：档案对象走该档案、{ miss:'not-found' } / { miss:'disabled' } / 无应答=池未装载三态各自明确报错）；expert-squad 应答面（任务 9）不变；experts 服务键条目随本批整条删除（仅剩 expert-squad 同包自用，包内交互不在盘点范围）"
     },
     {
       "id": "forge/expert-list-query",
@@ -550,14 +518,15 @@
       "channel": "cordis-event",
       "mode": "serial",
       "producer": {
-        "required": 0,
-        "found": 0,
-        "sites": [],
+        "required": 1,
+        "found": 2,
+        "sites": [
+          "plugins/task-loop/host/assembly/tool-family.ts",
+          "plugins/task-loop/host/tools/add-tasks.ts"
+        ],
         "match": {
-          "kind": "literal",
-          "literal": "forge/expert-list-query",
-          "packages": [],
-          "anchor": "call-site"
+          "kind": "lib-call",
+          "exports": ["queryForgeExpertList"]
         }
       },
       "consumer": {
@@ -570,7 +539,7 @@
         }
       },
       "status": "wired",
-      "note": "M2 任务 9：expert-squad 清单查询应答面先行落地（回键与标题清单，[] 合法空池）；producer required 0 且锚为字面量占位（生产源码零发射点——task-loop 发射侧归任务 10 接线 queryForgeExpertList 后改 lib-call 锚并翻 required 1）"
+      "note": "M2 任务 10 结算更新——task-loop 发射侧接线（tool-family reviewExpertsPresent 评审键在场探测经 queryForgeExpertList 清单现查 + add_tasks/update_task expert 预检可用键列取数；查询 undefined=池未装载 → false/只校验键格式）；expert-squad 应答面（任务 9）不变"
     },
     {
       "id": "forge/dir-keys-declared",

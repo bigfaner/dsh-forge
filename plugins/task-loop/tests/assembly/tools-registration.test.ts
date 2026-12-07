@@ -7,6 +7,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { SPEC_TIERS_QUERY_EVENT } from '@dsh-forge/lib-api/plugin-events'
 import taskLoopPlugin from '../../host/index.js'
 
 /** 期望注册名面（snake_case 单源——与既有 tool 定义 TOOL 常量一致） */
@@ -420,13 +421,17 @@ describe('add_tasks specTiersEmit 装配锚（bug 666fb676——tool-family 注�
       home: workspace,
       dbFile: ':memory:',
     })!
-    const serialCalls: unknown[] = []
+    const serialCalls: { event: string; payload: unknown }[] = []
     // cordis serial 同形替身：异步串行派发、返回首个非空应答（异步 Promise 形——bug e7a96eb6 面）
     const ctx = {
       emit: () => {},
-      serial: (_event: string, payload: unknown) => {
-        serialCalls.push(payload)
-        return Promise.resolve({ tiers: ['function'] })
+      serial: (event: string, payload: unknown) => {
+        serialCalls.push({ event, payload })
+        return Promise.resolve(
+          event === SPEC_TIERS_QUERY_EVENT
+            ? { tiers: ['function'] }
+            : undefined,
+        )
       },
       reflect: { get: () => undefined },
     }
@@ -443,7 +448,11 @@ describe('add_tasks specTiersEmit 装配锚（bug 666fb676——tool-family 注�
         ok: boolean
         errors?: { code: string }[]
       }
-      expect(serialCalls).toHaveLength(1) // 子集门经 serial 现查（specTiersEmit 在场的直接证据）
+      // 子集门经 serial 现查（specTiersEmit 在场的直接证据）；M2 后 serial 缝同时承载
+      // forge/expert-profile-query 专家档案查询（按事件名分别对账，不总长计数）
+      expect(
+        serialCalls.filter((c) => c.event === SPEC_TIERS_QUERY_EVENT),
+      ).toHaveLength(1)
       expect(out.ok).toBe(false)
       expect(out.errors).toEqual([
         expect.objectContaining({ code: 'ERR_TIERS_OUTSIDE_SPEC' }),

@@ -24,7 +24,7 @@ import { queryTask, type QueryTaskResult } from '../domain/tasks/query.js'
 import type { TaskSnapshot, TasksVerbDeps } from '../domain/tasks/types.js'
 import { expertFieldError, EXPERT_KEY_PATTERN } from './add-tasks.js'
 import { parseContextEntries } from './add-tasks.js'
-import type { ExpertsServiceFace } from '../faces.js'
+import type { PluginEventEmit } from '@dsh-forge/lib-api/plugin-events'
 import { requiredString, optionalString, optionalStringArray } from './args.js'
 import { type TaskToolDefinitionFace, type TaskToolExecFace } from './faces.js'
 
@@ -284,11 +284,11 @@ function parseDependsOnAdjustment(
 }
 
 /** tool 定义工厂（deps 注入 verbDeps——域写动词薄封装 + 前置边读经 queryTask；
- *  expertsOf = 专家服务现查缝——expert 校验同建卡口径，缺席只校验键格式） */
+ *  expertQueryEmitOf = 专家查询发射缝现查——expert 校验同建卡口径，池未装载只校验键格式） */
 export function createUpdateTaskTool(deps: {
   readonly verbDeps: TasksVerbDeps
   readonly resolveProjectKey: (exec: TaskToolExecFace) => string
-  readonly expertsOf?: () => ExpertsServiceFace | undefined
+  readonly expertQueryEmitOf?: () => PluginEventEmit | undefined
 }): TaskToolDefinitionFace {
   return defineTool({
     name: TOOL,
@@ -353,7 +353,10 @@ export function createUpdateTaskTool(deps: {
               `${TOOL}: expert must be an expert key matching ^[a-z][a-z0-9-]*$ (available keys via list_experts)`,
             )
           }
-          const err = expertFieldError(args.expert, deps.expertsOf?.())
+          const err = await expertFieldError(
+            args.expert,
+            deps.expertQueryEmitOf?.(),
+          )
           if (err !== undefined) {
             throw new Error(`${TOOL}: ${err.message} (fix: ${err.fixHint})`)
           }

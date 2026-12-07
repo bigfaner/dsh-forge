@@ -1183,13 +1183,15 @@ function loadBaseline(): Baseline {
 // ─────────────────────────── 测试 ───────────────────────────
 
 describe('接线锚：基线文件 schema 校验（盘点清单按分发渠道登记——AC17）', () => {
-  it('清单正本结构合法：六渠道元数据齐备、每条契约带渠道与（cordis 事件）分发模式', () => {
+  it('清单正本结构合法：渠道元数据齐备、每条契约带渠道与（cordis 事件）分发模式', () => {
     const baseline = loadBaseline()
     const channels = new Set(baseline.contracts.map((c) => c.channel))
     expect(channels.has('cordis-event')).toBe(true)
-    expect(channels.has('service-key')).toBe(true)
     expect(channels.has('session-event')).toBe(true)
-    // bail/serial/waterfall 型契约单独标明分发模式
+    // M2 收口：跨插件服务键契约全部退役改登记为事件契约（experts 条目随任务 10 整条
+    // 删除）——基线零 service-key 条目，任何服务键回潮 = 漏登发现模式红
+    expect(channels.has('service-key')).toBe(false)
+    // bail/serial 型契约单独标明分发模式
     const tiers = baseline.contracts.filter(
       (c) => c.mode === 'serial' || c.mode === 'bail',
     )
