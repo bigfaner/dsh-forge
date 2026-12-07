@@ -24,7 +24,10 @@ import {
   type TaskCardLike,
 } from '../../host/schedule/questions.js'
 import type { TaskStatus } from '../../host/domain/tasks/types.js'
-import { createForgeScheduleHandler } from '../../host/commands/forge-schedule.js'
+import {
+  createForgeScheduleHandler,
+  loopRunningRejectionText,
+} from '../../host/commands/forge-schedule.js'
 import { createCheckpointsService } from '../../host/domain/checkpoints/service.js'
 import {
   createTasksHarness,
@@ -775,6 +778,32 @@ describe('/forge-schedule 空输入 → 多选问询建链', () => {
     const text = result.text ?? ''
     expect(text.indexOf('1. a')).toBeLessThan(text.indexOf('2. b'))
     expect(steered).toHaveLength(1)
+  })
+
+  it('AC 一.13：本会话有任务循环在跑时建链仍被拒（拒绝回执 + 零事件、零问询、零 steer）', async () => {
+    const deps = depsOf([{ slug: 'wip' }])
+    const ask = askFace({ selected: ['wip'] })
+    const appends: { type: string; data: unknown }[] = []
+    const steered: unknown[] = []
+    // activeLoopOf 现查本会话（sess-1）→ 回容器 slug；其它会话回 undefined（隔离不误拒）
+    const handler = createForgeScheduleHandler({
+      specQuestions: deps,
+      ask,
+      chainOf: () => ({
+        stateOf: () => ({ chainId: null, slugs: [], open: false }),
+      }),
+      activeLoopOf: (sessionId: string) =>
+        sessionId === 'sess-1' ? { slug: 'wip' } : undefined,
+    } as never)
+    const result = await invoke(
+      handler,
+      agentFace(sessionFace(appends), steered),
+    )
+    expect(result.kind).toBe('error')
+    expect(result.text).toBe(loopRunningRejectionText('wip'))
+    expect(appends).toHaveLength(0)
+    expect(steered).toHaveLength(0)
+    expect(ask.requests).toHaveLength(0)
   })
 
   it('bug 2584ba1d：steer 为类方法（内部经 this 取收件箱）时问询建链仍成功', async () => {
