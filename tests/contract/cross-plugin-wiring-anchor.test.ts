@@ -4,9 +4,16 @@
 // 判定依据 TypeScript 编译器 API（AST），不用正则判接线（正则只留字面量匹配类渠道与常量表回值）。
 // 发现模式（4.2）：服务键与字面量事件两渠道反向对账——代码里存在跨插件契约而基线未登记
 // （漏登）也红，补齐「基线登记的 lib 导出 ↔ 代码调用」之外的两个渠道。
-// literal 渠道调用点锚（5.1 假绿通道堵截）：cordis-event 的 literal 类条目锚在 emit 族
-// 接线调用的事件名实参上（字面量或经常量表回值的标识符）——裸文本出现（常量声明、诊断
-// 文案、注释）不再使判定命中；发现模式对经常量发射同样生效，字面量禁令口径不变（只禁字面量）。
+// literal 渠道调用点锚（5.1/5.2——假绿通道堵截）：literal 类条目全部锚在调用点，剥注释文本
+// 匹配分支已删除——「文本里出现过」不再是合法在场判据。锚形态：
+//   · call-site：emit 族接线调用的事件名实参（字面量或经常量表回值标识符，bail 窄面回落第二实参位）；
+//   · call-arg：任意调用的实参位字面量/经常量回值标识符（seamFaceOf 缝键、startsWith 前缀常量等）；
+//   · session-append：session.append 写入第一实参位（role: append）与读侧 switch case 分发子句
+//     （role: read）——删除调用/子句而保留常量定义即红；
+//   · 循环 provide 形态：`provide.call(reflect, key, …)` 的 key 经本文件解构绑定追溯到常量表
+//     （对象字面量/数组字面量表）——命中时表内每个字符串值各记一次带键 provide 调用点；
+//   · provide.call(reflect, CONST, …) 接收者显传形态第二实参位（5.1 已收——本卡纳入基线判据）。
+// 发现模式对经常量发射与循环 provide 同样生效，字面量禁令口径不变（只禁字面量）。
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -53,6 +60,41 @@ interface TsCallExpression extends TsNode {
 interface TsParameter extends TsNode {
   name: TsNode
 }
+interface TsVariableDeclaration extends TsNode {
+  name: TsNode
+  initializer?: TsNode | undefined
+}
+interface TsBindingElement extends TsNode {
+  propertyName?: TsNode | undefined
+  name: TsNode
+}
+interface TsObjectBindingPattern extends TsNode {
+  elements: readonly TsBindingElement[]
+}
+interface TsPropertyAssignment extends TsNode {
+  name: TsNode
+  initializer?: TsNode | undefined
+}
+interface TsObjectLiteral extends TsNode {
+  properties: readonly TsNode[]
+}
+interface TsArrayLiteral extends TsNode {
+  elements: readonly TsNode[]
+}
+interface TsElementAccess extends TsNode {
+  expression: TsNode
+  argumentExpression: TsNode
+}
+interface TsCaseClause extends TsNode {
+  expression: TsNode
+}
+interface TsForOfStatement extends TsNode {
+  initializer?: TsNode | undefined
+  expression: TsNode
+}
+interface TsWrapper extends TsNode {
+  expression: TsNode
+}
 interface TsSourceFile extends TsNode {
   statements: readonly TsNode[]
 }
@@ -72,6 +114,22 @@ interface TsApi {
   isImportDeclaration(node: TsNode): boolean
   isStringLiteral(node: TsNode): boolean
   isParameter(node: TsNode): boolean
+  isVariableDeclaration(node: TsNode): boolean
+  isObjectBindingPattern(node: TsNode): boolean
+  isBindingElement(node: TsNode): boolean
+  isPropertyAssignment(node: TsNode): boolean
+  isObjectLiteralExpression(node: TsNode): boolean
+  isArrayLiteralExpression(node: TsNode): boolean
+  isElementAccessExpression(node: TsNode): boolean
+  isCaseClause(node: TsNode): boolean
+  isForOfStatement(node: TsNode): boolean
+  isForInStatement(node: TsNode): boolean
+  isArrowFunction(node: TsNode): boolean
+  isFunctionDeclaration(node: TsNode): boolean
+  isFunctionExpression(node: TsNode): boolean
+  isMethodDeclaration(node: TsNode): boolean
+  isParenthesizedExpression(node: TsNode): boolean
+  isAsExpression(node: TsNode): boolean
 }
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url))
@@ -111,12 +169,15 @@ type SideMatch =
   | {
       kind: 'literal'
       literal: string
-      /** call-site：锚在 emit 族接线调用的事件名实参上（字面量或经常量表回值标识符）——
-       *  裸文本出现不算；缺省为剥注释文本匹配（服务键缝变量取键 / dirKeys. 枚举 /
-       *  会话事件键等非调用点形态保持文本锚） */
-      anchor?: 'call-site'
+      /** 调用点锚形态（5.2 起必填——文本匹配退役）：
+       *  call-site = emit 族接线调用事件名实参；call-arg = 任意调用实参位字面量/常量回值；
+       *  session-append = 会话写入/读侧分发点 */
+      anchor: 'call-site' | 'call-arg' | 'session-append'
       /** 要求该次命中由具名常量回值承担（发射点纪律 pin——如 FORGE_BINDING_MISMATCH_EVENT） */
       viaConst?: string
+      /** session-append 锚的读写侧判别：append = session.append 写入实参位；
+       *  read = 读侧 switch case 分发子句（同包读写分文件时防跨侧虚绿） */
+      role?: 'append' | 'read'
       packages?: readonly string[]
     }
 
@@ -202,93 +263,24 @@ function buildConstTable(files: readonly VFile[]): Map<string, string> {
 
 type WiredEventArg = { method: string; literal: string; viaConst?: string }
 
+type SessionEventSite = { key: string; role: 'append' | 'read' }
+
 type FileIndex = {
   file: VFile
-  /** 剥注释后的文本（literal 渠道 legacy 文本锚匹配用——注释提及不再使判定命中） */
-  strippedText: string
   libCalls: Set<string>
   reflectCalls: { method: 'get' | 'provide'; key: string }[]
   /** emit 族接线调用点的事件名实参（字面量或经常量表回值标识符——call-site literal 锚、
    *  发现模式与字面量禁令共用；viaConst 标记该次命中由具名常量回值承担） */
   wiredLiteralArgs: WiredEventArg[]
+  /** 任意调用实参位的字面量/经常量回值（call-arg 锚——seamFaceOf 缝键、startsWith 前缀常量等） */
+  argLiterals: Set<string>
+  /** 会话事件调用点（session-append 锚——append = 写入实参位 / read = switch case 分发子句） */
+  sessionEvents: SessionEventSite[]
 }
 
-/** 剥除源码注释（行注释与块注释；字符串与模板字面量内容保留——legacy 文本锚的接线
- *  实参本身就在字符串字面量里，不能剥；诊断文案字符串由 literalBan 的 AST 判定管辖）。
- *  模板字面量 ${} 内回到代码态，嵌套模板不深入（仓内扫描面无此形态）。 */
-function stripComments(src: string): string {
-  let out = ''
-  let i = 0
-  while (i < src.length) {
-    const c = src[i]!
-    const next = i + 1 < src.length ? src[i + 1]! : ''
-    if (c === '/' && next === '/') {
-      while (i < src.length && src[i] !== '\n') i++
-      continue
-    }
-    if (c === '/' && next === '*') {
-      i += 2
-      while (i < src.length && !(src[i] === '*' && src[i + 1] === '/')) i++
-      i += 2
-      out += ' '
-      continue
-    }
-    if (c === '"' || c === "'") {
-      out += c
-      i++
-      while (i < src.length && src[i] !== c) {
-        if (src[i] === '\\' && i + 1 < src.length) {
-          out += src.slice(i, i + 2)
-          i += 2
-          continue
-        }
-        out += src[i]
-        i++
-      }
-      if (i < src.length) {
-        out += c
-        i++
-      }
-      continue
-    }
-    if (c === '`') {
-      out += c
-      i++
-      let depth = 0
-      while (i < src.length) {
-        const ch = src[i]!
-        if (ch === '\\' && i + 1 < src.length) {
-          out += src.slice(i, i + 2)
-          i += 2
-          continue
-        }
-        if (ch === '`' && depth === 0) {
-          out += ch
-          i++
-          break
-        }
-        if (ch === '$' && src[i + 1] === '{') {
-          depth++
-          out += '${'
-          i += 2
-          continue
-        }
-        if (ch === '}' && depth > 0) {
-          depth--
-          out += ch
-          i++
-          continue
-        }
-        out += ch
-        i++
-      }
-      continue
-    }
-    out += c
-    i++
-  }
-  return out
-}
+/** 本文件常量对象/数组表：`const NAME = { prop: value } as const` 或 plan 数组
+ *  （元素为对象字面量）——循环 provide 的键名追溯正本。 */
+type FileTable = Map<string, string[]>
 
 function chainNames(e: TsNode): string[] {
   const names: string[] = []
@@ -333,12 +325,198 @@ function parseIndex(file: VFile, constTable: Map<string, string>): FileIndex {
   // 运行期实参是调用方传入值，与全仓同名常量无关（幻值误报堵截）
   const paramNames = new Set<string>()
 
+  const unwrap = (n: TsNode): TsNode => {
+    let cur = n
+    while (ts.isParenthesizedExpression(cur) || ts.isAsExpression(cur)) {
+      cur = (cur as TsWrapper).expression
+    }
+    return cur
+  }
+
+  // ── 第一遍：本文件常量对象/数组表 + 解构绑定（键名追溯数据流，先于调用点采集） ──
+  const fileTables = new Map<string, FileTable>()
+  /** 解构绑定（按函数作用域）：`const { key } = plan` / `for (const { key } of plan)` →
+   *  表属性追溯。作用域化是幻值堵截的同族要求——同名参数（如 injectProjectSeam 的 key）
+   *  在别的函数里不得借用别处循环解构的追溯链（file-global 名字表会跨函数误命中）。 */
+  const scopeDestructures = new Map<
+    TsNode,
+    Map<string, { table: string; prop: string }>
+  >()
+  const scopeStack: TsNode[] = []
+  const isScopeNode = (n: TsNode): boolean =>
+    ts.isArrowFunction(n) ||
+    ts.isFunctionDeclaration(n) ||
+    ts.isFunctionExpression(n) ||
+    ts.isMethodDeclaration(n)
+  const currentScopeMap = ():
+    | Map<string, { table: string; prop: string }>
+    | undefined => {
+    const top = scopeStack[scopeStack.length - 1]
+    return top === undefined ? undefined : scopeDestructures.get(top)
+  }
+
+  const resolveValueExpr = (v: TsNode): string | undefined => {
+    const n = unwrap(v)
+    if (ts.isStringLiteral(n)) return (n as TsStringLiteral).text
+    if (ts.isIdentifier(n)) {
+      const name = n.getText()
+      if (paramNames.has(name)) return undefined
+      return constTable.get(name)
+    }
+    if (ts.isPropertyAccessExpression(n)) {
+      const names = chainNames(n)
+      if (names.length === 2) {
+        const t = fileTables.get(names[1]!)
+        return t?.get(names[0]!)?.[0]
+      }
+    }
+    return undefined
+  }
+  const addProp = (props: FileTable, name: TsNode, value: TsNode): void => {
+    const key = ts.isIdentifier(name)
+      ? name.getText()
+      : ts.isStringLiteral(name)
+        ? (name as TsStringLiteral).text
+        : undefined
+    if (key === undefined) return
+    const v = resolveValueExpr(value)
+    if (v === undefined) return
+    const list = props.get(key) ?? []
+    if (!list.includes(v)) list.push(v)
+    props.set(key, list)
+  }
+  const collectObjectProps = (obj: TsNode, props: FileTable): void => {
+    for (const p of (obj as TsObjectLiteral).properties) {
+      if (ts.isPropertyAssignment(p)) {
+        const pa = p as TsPropertyAssignment
+        if (pa.name !== undefined && pa.initializer !== undefined)
+          addProp(props, pa.name, pa.initializer)
+      }
+    }
+  }
+  const tableOfInitializer = (init: TsNode): FileTable | undefined => {
+    const lit = unwrap(init)
+    const props: FileTable = new Map()
+    if (ts.isObjectLiteralExpression(lit)) {
+      collectObjectProps(lit, props)
+    } else if (ts.isArrayLiteralExpression(lit)) {
+      for (const el of (lit as TsArrayLiteral).elements) {
+        const o = unwrap(el)
+        if (ts.isObjectLiteralExpression(o)) collectObjectProps(o, props)
+      }
+    } else {
+      return undefined
+    }
+    return props.size > 0 ? props : undefined
+  }
+
+  const collectDecls = (node: TsNode): void => {
+    const scopeMap = (() => {
+      if (!isScopeNode(node)) return undefined
+      const m = new Map<string, { table: string; prop: string }>()
+      scopeDestructures.set(node, m)
+      scopeStack.push(node)
+      return m
+    })()
+    if (ts.isParameter(node)) {
+      const pname = (node as TsParameter).name
+      if (ts.isIdentifier(pname)) paramNames.add(pname.getText())
+    }
+    if (ts.isVariableDeclaration(node)) {
+      const decl = node as TsVariableDeclaration
+      const init = decl.initializer
+      if (init !== undefined && ts.isObjectBindingPattern(decl.name)) {
+        // `const { key, factory } = plan` / for-of 解构——记录到源表追溯
+        if (ts.isIdentifier(init)) {
+          const src = init.getText()
+          const target = scopeMap ?? currentScopeMap()
+          for (const el of (decl.name as TsObjectBindingPattern).elements) {
+            if (!ts.isBindingElement(el)) continue
+            const be = el as TsBindingElement
+            const prop = be.propertyName ?? be.name
+            if (ts.isIdentifier(prop) && ts.isIdentifier(be.name))
+              target?.set(be.name.getText(), {
+                table: src,
+                prop: prop.getText(),
+              })
+          }
+        }
+      } else if (init !== undefined && ts.isIdentifier(decl.name)) {
+        const props = tableOfInitializer(init)
+        if (props !== undefined) fileTables.set(decl.name.getText(), props)
+      }
+    }
+    if (ts.isForOfStatement(node) || ts.isForInStatement(node)) {
+      // for-of / for-in 解构：VariableDeclaration 无 initializer，源表达式在循环语句上
+      const loop = node as TsForOfStatement
+      const fl = loop.initializer as
+        | { declarations?: readonly TsNode[] | undefined }
+        | undefined
+      const src = loop.expression
+      if (fl?.declarations !== undefined && ts.isIdentifier(src)) {
+        const srcName = src.getText()
+        for (const d of fl.declarations) {
+          if (!ts.isVariableDeclaration(d)) continue
+          const decl = d as TsVariableDeclaration
+          if (!ts.isObjectBindingPattern(decl.name)) continue
+          const target = scopeMap ?? currentScopeMap()
+          for (const el of (decl.name as TsObjectBindingPattern).elements) {
+            if (!ts.isBindingElement(el)) continue
+            const be = el as TsBindingElement
+            const prop = be.propertyName ?? be.name
+            if (ts.isIdentifier(prop) && ts.isIdentifier(be.name))
+              target?.set(be.name.getText(), {
+                table: srcName,
+                prop: prop.getText(),
+              })
+          }
+        }
+      }
+    }
+    node.forEachChild(collectDecls)
+    if (scopeMap !== undefined) scopeStack.pop()
+  }
+  sf.forEachChild(collectDecls)
+
+  // ── 第二遍：调用点采集 ──
   const idx: FileIndex = {
     file,
-    strippedText: stripComments(file.text),
     libCalls: new Set(),
     reflectCalls: [],
     wiredLiteralArgs: [],
+    argLiterals: new Set(),
+    sessionEvents: [],
+  }
+  /** 实参位键名解析（返回多值——循环 provide 命中时表内每值各记一次调用点）：
+   *  字面量直取；标识符先查解构绑定（表属性追溯）、再经常量表回值（参数遮蔽除外）；
+   *  `TABLE.prop` 链与本文件表回值；`TABLE[expr]` 元素访问回整个表的全部值。 */
+  const resolveKeyArg = (arg: TsNode | undefined): string[] => {
+    if (arg === undefined) return []
+    const n = unwrap(arg)
+    if (ts.isStringLiteral(n)) return [(n as TsStringLiteral).text]
+    if (ts.isIdentifier(n)) {
+      const name = n.getText()
+      const d = lookupScopeDestructure(name)
+      if (d !== undefined) return fileTables.get(d.table)?.get(d.prop) ?? []
+      if (paramNames.has(name)) return []
+      const v = constTable.get(name)
+      return v !== undefined ? [v] : []
+    }
+    if (ts.isPropertyAccessExpression(n)) {
+      const names = chainNames(n)
+      if (names.length === 2)
+        return fileTables.get(names[1]!)?.get(names[0]!) ?? []
+      return []
+    }
+    if (ts.isElementAccessExpression(n)) {
+      const obj = unwrap((n as TsElementAccess).expression)
+      if (ts.isIdentifier(obj)) {
+        const t = fileTables.get(obj.getText())
+        if (t !== undefined) return [...new Set([...t.values()].flat())]
+      }
+      return []
+    }
+    return []
   }
   /** emit 族接线调用的事件名实参解析：优先第一实参；仅 bail 回落第二实参
    *  （actx 主语窄面 x.bail(subject, name, payload) 形态——仓内 scoped bail 窄面即此形态）。
@@ -361,14 +539,40 @@ function parseIndex(file: VFile, constTable: Map<string, string>): FileIndex {
     }
     return undefined
   }
+  /** 解构绑定按作用域链查找（内层优先）——同名参数遮蔽处不经外层循环解构回值 */
+  const lookupScopeDestructure = (
+    name: string,
+  ): { table: string; prop: string } | undefined => {
+    for (let i = scopeStack.length - 1; i >= 0; i--) {
+      const m = scopeDestructures.get(scopeStack[i]!)
+      const hit = m?.get(name)
+      if (hit !== undefined) return hit
+    }
+    return undefined
+  }
   const visit = (node: TsNode): void => {
-    if (ts.isParameter(node)) {
-      const pname = (node as TsParameter).name
-      if (ts.isIdentifier(pname)) paramNames.add(pname.getText())
+    const pushed = isScopeNode(node)
+    if (pushed) scopeStack.push(node)
+    if (ts.isCaseClause(node)) {
+      // 会话事件读侧分发子句（case CONST:）——session-append 锚 read 侧调用点
+      for (const key of resolveKeyArg((node as TsCaseClause).expression))
+        idx.sessionEvents.push({ key, role: 'read' })
     }
     if (ts.isCallExpression(node)) {
       const call = node as TsCallExpression
       const { expression } = call
+      // call-arg 锚采集：任意调用实参位的字面量/经常量回值标识符（参数遮蔽除外）
+      for (const arg of call.arguments) {
+        const n = unwrap(arg)
+        if (ts.isStringLiteral(n)) {
+          idx.argLiterals.add((n as TsStringLiteral).text)
+        } else if (ts.isIdentifier(n)) {
+          const name = n.getText()
+          if (paramNames.has(name)) continue
+          const v = constTable.get(name)
+          if (v !== undefined) idx.argLiterals.add(v)
+        }
+      }
       if (ts.isIdentifier(expression)) {
         const name = expression.getText()
         if (libImports.has(name)) idx.libCalls.add(name)
@@ -390,7 +594,7 @@ function parseIndex(file: VFile, constTable: Map<string, string>): FileIndex {
         }
         // 服务键判定：reflect.get/provide 直呼（reflect.x / ctx.x 前缀链），及
         // provide.call(reflect, …) / get.call(reflect, …) 接收者显传形态（key 在第二
-        // 实参位——盘点补登的 knowledge provide.call(reflect, NAME, …) 即此形态）
+        // 实参位——knowledge provide.call(reflect, NAME, …) 即此形态）
         let reflectMethod: 'get' | 'provide' | undefined
         let keyArg: TsNode | undefined
         if (
@@ -399,32 +603,35 @@ function parseIndex(file: VFile, constTable: Map<string, string>): FileIndex {
         ) {
           reflectMethod = leaf as 'get' | 'provide'
           keyArg = call.arguments[0]
-        } else if (
-          leaf === 'call' &&
-          names.length === 2 &&
-          (names[1] === 'get' || names[1] === 'provide')
-        ) {
-          reflectMethod = names[1] as 'get' | 'provide'
-          keyArg = call.arguments[1]
+        } else if (leaf === 'call' && names.length === 2) {
+          // 接收者显传形态的方法名按后缀判别（本地窄面变量名可带前缀——如
+          // declareProvide.call(declareReflect, KEY, …)；实参键仍须字面量/常量回值才命中）
+          const member = (names[1] ?? '').toLowerCase()
+          if (member === 'get' || member.endsWith('provide')) {
+            reflectMethod = member.endsWith('provide') ? 'provide' : 'get'
+            keyArg = call.arguments[1]
+          }
         }
         if (reflectMethod !== undefined) {
-          const arg = keyArg
-          let key: string | undefined
-          if (arg !== undefined && ts.isStringLiteral(arg)) {
-            key = (arg as TsStringLiteral).text
-          } else if (
-            arg !== undefined &&
-            ts.isIdentifier(arg) &&
-            !paramNames.has(arg.getText())
-          ) {
-            key = constTable.get(arg.getText())
-          }
-          if (key !== undefined)
+          for (const key of resolveKeyArg(keyArg))
             idx.reflectCalls.push({ method: reflectMethod, key })
+        }
+        // 会话事件写入点：session.append(CONST, …) 直呼或 append.call(session, CONST, …)
+        // 接收者显传——第一实参位（字面量或经常量表回值标识符）
+        const isSessionAppend =
+          (leaf === 'append' && names[1] === 'session') ||
+          (leaf === 'call' && names[1] === 'append')
+        if (isSessionAppend) {
+          // 直呼 session.append(key, …) 键在第一实参位；append.call(session, key, …)
+          // 接收者显传键在第二实参位
+          const keyArg = leaf === 'call' ? call.arguments[1] : call.arguments[0]
+          for (const key of resolveKeyArg(keyArg))
+            idx.sessionEvents.push({ key, role: 'append' })
         }
       }
     }
     node.forEachChild(visit)
+    if (pushed) scopeStack.pop()
   }
   sf.forEachChild(visit)
   return idx
@@ -467,9 +674,15 @@ function inPackages(
   )
 }
 
-function findSites(match: SideMatch, indexes: readonly FileIndex[]): string[] {
+/** 导出供负样例探针/夹具复用 */
+export function findSites(
+  match: SideMatch,
+  indexes: readonly FileIndex[],
+): string[] {
   const sites = new Set<string>()
   for (const idx of indexes) {
+    // 只认生产源码（同仓共置 *.test.* / *.spec.* 夹具不是接线点——5.2 起全锚统一过滤）
+    if (!isDiscoveryProductionFile(idx.file.path)) continue
     if (match.kind === 'lib-call') {
       if ([...match.exports].some((e) => idx.libCalls.has(e)))
         sites.add(idx.file.path)
@@ -493,13 +706,20 @@ function findSites(match: SideMatch, indexes: readonly FileIndex[]): string[] {
       )
       if (hit && inPackages(idx.file.path, match.packages))
         sites.add(idx.file.path)
+    } else if (match.anchor === 'call-arg') {
+      // call-arg 锚：任意调用实参位字面量/经常量回值标识符（seamFaceOf 缝键、
+      // startsWith 前缀常量等非 emit 族接线调用形态）——裸文本出现不算
+      if (idx.argLiterals.has(match.literal))
+        if (inPackages(idx.file.path, match.packages)) sites.add(idx.file.path)
     } else {
-      // literal legacy 文本锚：剥注释后的文本匹配（非调用点形态——服务键缝 seamFaceOf
-      // 变量取键、dirKeys. 枚举、会话事件键、KNOWLEDGE_SERVICE_NAME 直传等）
-      if (
-        idx.strippedText.includes(match.literal) &&
-        inPackages(idx.file.path, match.packages)
+      // session-append 锚：写入点（role append）或读侧 case 分发子句（role read），
+      // 键为第一实参位/子句表达式的字面量或常量回值——同包读写分文件时以 role 判别防跨侧虚绿
+      const hit = idx.sessionEvents.some(
+        (e) =>
+          e.key === match.literal &&
+          (match.role === undefined || e.role === match.role),
       )
+      if (hit && inPackages(idx.file.path, match.packages))
         sites.add(idx.file.path)
     }
   }
@@ -610,10 +830,11 @@ function formatSites(sites: readonly DiscoverySite[]): string {
   return [...new Set(sites.map((s) => s.file))].sort().join(', ')
 }
 
-/** 服务键发现：host/shared 生产源码里 reflect provide/get（字面量或常量回值实参）的名字
- *  构成「跨插件服务键契约」当且仅当提供方所在包与至少一个读取方所在包不同；判定名字是否
- *  都登记进基线 service-key 渠道（含 dirKeys. 这类前缀条目——名字以前缀条目的 key 加
- *  keyPrefix 匹配），未登记即红，失败信息点名漏登的名字与两侧位置 */
+/** 服务键发现：host/shared 生产源码里 reflect provide/get（字面量或常量回值实参，含
+ *  循环 provide 常量表回值）的名字构成「跨插件服务键契约」当且仅当提供方所在包与至少
+ *  一个读取方所在包不同；判定名字是否都登记进基线 service-key 渠道（含 dirKeys. 这类
+ *  前缀条目——名字以前缀条目的 key 加 keyPrefix 匹配），未登记即红，失败信息点名漏登
+ *  的名字与两侧位置 */
 export function discoverUnregisteredServiceKeys(
   contracts: readonly Contract[],
   indexes: readonly FileIndex[],
@@ -765,6 +986,14 @@ function loadBaseline(): Baseline {
     expect(['wired', 'gap']).toContain(c.status)
     expect(c.producer.match).toBeTruthy()
     expect(c.consumer.match).toBeTruthy()
+    // 文本匹配退役（5.2）：literal 类条目必须带调用点锚形态——裸 literal（剥注释
+    // 文本匹配）不再是合法基线判据
+    for (const side of [c.producer, c.consumer]) {
+      if (side.match.kind === 'literal')
+        expect(['call-site', 'call-arg', 'session-append']).toContain(
+          side.match.anchor,
+        )
+    }
   }
   return raw
 }
@@ -783,6 +1012,17 @@ describe('接线锚：基线文件 schema 校验（盘点清单按分发渠道�
       (c) => c.mode === 'serial' || c.mode === 'bail',
     )
     expect(tiers.length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('文本匹配退役（5.2）：基线零条目使用剥注释文本匹配——literal 类全部带调用点锚', () => {
+    const baseline = loadBaseline()
+    const textMatched = baseline.contracts.filter((c) =>
+      [c.producer, c.consumer].some(
+        (side) =>
+          side.match.kind === 'literal' && side.match.anchor === undefined,
+      ),
+    )
+    expect(textMatched.map((c) => c.id)).toEqual([])
   })
 })
 
@@ -954,12 +1194,22 @@ describe('扫描器自测（临时夹具源码——拆任一方接线必红并�
       producer: {
         found: 1,
         sites: [],
-        match: { kind: 'literal', literal: 'slash/x-event', packages: ['p'] },
+        match: {
+          kind: 'literal',
+          literal: 'slash/x-event',
+          packages: ['p'],
+          anchor: 'call-site',
+        },
       },
       consumer: {
         found: 1,
         sites: [],
-        match: { kind: 'literal', literal: 'slash/x-event', packages: ['c'] },
+        match: {
+          kind: 'literal',
+          literal: 'slash/x-event',
+          packages: ['c'],
+          anchor: 'call-site',
+        },
       },
       status: 'wired',
       note: '夹具',
@@ -1212,6 +1462,280 @@ describe('literal 渠道调用点锚（5.1 假绿通道堵截——常量回值�
   })
 })
 
+describe('调用点锚扩展（5.2——循环 provide / provide.call / session.append 形态，临时夹具源码）', () => {
+  const svcContract = (
+    id: string,
+    key: string,
+    producer: Contract['producer']['match'],
+    consumer: Contract['consumer']['match'],
+  ): Contract => ({
+    id,
+    export: key,
+    channel: 'service-key',
+    producer: { found: 1, sites: [], match: producer },
+    consumer: { found: 1, sites: [], match: consumer },
+    status: 'wired',
+    note: '夹具',
+  })
+
+  it('循环 provide 形态：常量表 + plan 数组 + for-of 解构 + provide.call → 表内每键各记一次 provide 调用点；删调用留表 → 不命中', () => {
+    const table = `const SEAM_KEYS = { projects: 'lp.projects', bugs: 'lp.bugs' } as const\n`
+    const wiredText =
+      table +
+      `export const register = (ctx: unknown): unknown => {\n` +
+      `  const provide = (ctx as { reflect?: { provide?(k: string, v?: unknown): unknown } }).reflect?.provide\n` +
+      `  const plan = [{ key: SEAM_KEYS.projects }, { key: SEAM_KEYS.bugs }]\n` +
+      `  for (const { key } of plan) provide?.call(ctx.reflect, key, () => ({}))\n` +
+      `}\n`
+    const wired: VFile = { path: 'plugins/lp/host/seams.ts', text: wiredText }
+    const consumer: VFile = {
+      path: 'plugins/lc/host/use.ts',
+      text: `export const face = (ctx: unknown): unknown => (ctx as { reflect?: { get?(k: string): unknown } }).reflect?.get?.('lp.projects')\n`,
+    }
+    // 两键各记一次带键 provide 调用点
+    const idx = buildIndexes([wired]).find((i) =>
+      i.file.path.endsWith('seams.ts'),
+    )
+    expect(idx?.reflectCalls).toEqual(
+      expect.arrayContaining([
+        { method: 'provide', key: 'lp.projects' },
+        { method: 'provide', key: 'lp.bugs' },
+      ]),
+    )
+    // 双侧在场 → 绿
+    const contract = svcContract(
+      'fixture/loop-provide',
+      'lp.projects',
+      { kind: 'reflect', method: 'provide', key: 'lp.projects' },
+      { kind: 'reflect', method: 'get', key: 'lp.projects' },
+    )
+    expect(
+      checkContracts([contract], buildIndexes([wired, consumer])).failures,
+    ).toEqual([])
+    // 删调用、保留常量表 → 红并点名（文本锚已退役，表在场不顶替调用点）
+    const tableOnly: VFile = {
+      path: 'plugins/lp/host/seams.ts',
+      text:
+        table +
+        `// SEAM_KEYS.projects 注册已删（表与注释在场不构成调用点）\n` +
+        `export const note = (): string => SEAM_KEYS.projects\n`,
+    }
+    const red = checkContracts([contract], buildIndexes([tableOnly, consumer]))
+    expect(red.failures).toHaveLength(1)
+    expect(red.failures[0]).toContain('fixture/loop-provide')
+  })
+
+  it('provide.call 形态：常量回值第二实参位 → 命中；删调用留常量 → 不命中', () => {
+    const wired: VFile = {
+      path: 'plugins/pk/host/svc.ts',
+      text: `const SVC_NAME = 'sky/call-svc'\nexport const boot = (reflect: unknown): unknown => (reflect as { provide(k: string, v: unknown): unknown }).provide.call(reflect, SVC_NAME, {})\n`,
+    }
+    const consumer: VFile = {
+      path: 'plugins/pk2/host/use.ts',
+      text: `export const face = (reflect: unknown): unknown => (reflect as { reflect?: { get?(k: string): unknown } }).reflect?.get?.('sky/call-svc')\n`,
+    }
+    const contract = svcContract(
+      'fixture/provide-call',
+      'sky/call-svc',
+      { kind: 'reflect', method: 'provide', key: 'sky/call-svc' },
+      { kind: 'reflect', method: 'get', key: 'sky/call-svc' },
+    )
+    expect(
+      checkContracts([contract], buildIndexes([wired, consumer])).failures,
+    ).toEqual([])
+    const constOnly: VFile = {
+      path: 'plugins/pk/host/svc.ts',
+      text: `const SVC_NAME = 'sky/call-svc'\nexport const note = (): string => SVC_NAME\n`,
+    }
+    const red = checkContracts([contract], buildIndexes([constOnly, consumer]))
+    expect(red.failures).toHaveLength(1)
+    expect(red.failures[0]).toContain('fixture/provide-call')
+  })
+
+  it('session.append 形态：写入第一实参位常量 → append 侧命中；读侧 case 子句 → read 侧命中；删调用/子句留常量 → 对应侧不命中且不跨侧虚绿', () => {
+    const writer: VFile = {
+      path: 'plugins/sw/host/write.ts',
+      text: `const HANDOFF = 'se/handoff'\nexport const w = (session: unknown): void => { (session as { append(t: string, d: unknown): void }).append.call(session, HANDOFF, {}) }\n`,
+    }
+    const reader: VFile = {
+      path: 'plugins/sw/host/projection.ts',
+      text: `const HANDOFF = 'se/handoff'\nexport const r = (x: string): string => { switch (x) { case HANDOFF: return 'a' }\n return 'b' }\n`,
+    }
+    const contract: Contract = {
+      id: 'fixture/session-append',
+      export: 'se/handoff',
+      channel: 'session-event',
+      producer: {
+        found: 1,
+        sites: [],
+        match: {
+          kind: 'literal',
+          literal: 'se/handoff',
+          anchor: 'session-append',
+          role: 'append',
+        },
+      },
+      consumer: {
+        found: 1,
+        sites: [],
+        match: {
+          kind: 'literal',
+          literal: 'se/handoff',
+          anchor: 'session-append',
+          role: 'read',
+        },
+      },
+      status: 'wired',
+      note: '夹具',
+    }
+    // 双侧调用点在场 → 绿
+    expect(
+      checkContracts([contract], buildIndexes([writer, reader])).failures,
+    ).toEqual([])
+    // 删写入调用留常量 → producer 红且不跨侧虚绿（read 子句不顶替 append 位）
+    const constOnlyWriter: VFile = {
+      path: 'plugins/sw/host/write.ts',
+      text: `const HANDOFF = 'se/handoff'\nexport const note = (): string => HANDOFF\n`,
+    }
+    const noWriter = checkContracts(
+      [contract],
+      buildIndexes([constOnlyWriter, reader]),
+    )
+    expect(noWriter.failures).toHaveLength(1)
+    expect(noWriter.failures[0]).toContain('fixture/session-append')
+    // 删读侧 case 子句 → consumer 红
+    const noReader: VFile = {
+      path: 'plugins/sw/host/projection.ts',
+      text: `const HANDOFF = 'se/handoff'\nexport const r = (x: string): string => (x === HANDOFF ? 'a' : 'b')\n`,
+    }
+    const noCase = checkContracts([contract], buildIndexes([writer, noReader]))
+    expect(noCase.failures).toHaveLength(1)
+    expect(noCase.failures[0]).toContain('fixture/session-append')
+  })
+
+  it('call-arg 锚：任意调用实参位字面量/常量回值 → 命中；删调用留常量/文本 → 不命中', () => {
+    const wired: VFile = {
+      path: 'plugins/ca/host/face.ts',
+      text: `const SEAM = 'ca.seam'\nexport const boot = (ctx: unknown): unknown => (ctx as { reflect?: { provide?(k: string, v?: unknown): unknown } }).reflect?.provide?.('ca.seam', {})\nexport const h = (c: unknown): unknown => seamOf(c, SEAM, 'm')\n`,
+    }
+    const contract: Contract = {
+      id: 'fixture/call-arg',
+      export: 'ca.seam',
+      channel: 'service-key',
+      producer: {
+        found: 1,
+        sites: [],
+        match: { kind: 'reflect', method: 'provide', key: 'ca.seam' },
+      },
+      consumer: {
+        found: 1,
+        sites: [],
+        match: {
+          kind: 'literal',
+          literal: 'ca.seam',
+          packages: ['ca'],
+          anchor: 'call-arg',
+        },
+      },
+      status: 'wired',
+      note: '夹具',
+    }
+    expect(checkContracts([contract], buildIndexes([wired])).failures).toEqual(
+      [],
+    )
+    // 删调用留常量声明与诊断文案字符串 → 红（文本锚退役）
+    const constOnly: VFile = {
+      path: 'plugins/ca/host/face.ts',
+      text: `const SEAM = 'ca.seam'\nexport const note = (): string => 'ca.seam 缝已删（文案与常量不算调用点）'\n`,
+    }
+    const red = checkContracts([contract], buildIndexes([constOnly]))
+    expect(red.failures).toHaveLength(1)
+    expect(red.failures[0]).toContain('fixture/call-arg')
+  })
+})
+
+describe('基线全条目拆线夹具（5.2 AC——每条契约提供方/消费方调用点锚均可红并点名，临时夹具源码）', () => {
+  const LIB = LIB_PLUGIN_EVENTS
+
+  /** 按基线 match 形态生成最小在 Wired 夹具（临时源码，不变异仓库文件） */
+  const fixtureOf = (
+    match: SideMatch,
+    side: 'producer' | 'consumer',
+  ): VFile => {
+    const pkg =
+      match.kind === 'reflect' || match.kind === 'literal'
+        ? (match.packages?.[0] ?? `${side}-pkg`)
+        : `${side}-pkg`
+    const path = `plugins/${pkg}/host/wire.ts`
+    if (match.kind === 'lib-call') {
+      const fn = match.exports[0]!
+      return {
+        path,
+        text: `import { ${fn} } from '${LIB}'\nexport const go = (): unknown => ${fn}(null as never, {})\n`,
+      }
+    }
+    if (match.kind === 'reflect') {
+      const key = match.keyPrefix === true ? `${match.key}fixture` : match.key
+      const arg = match.method === 'provide' ? `'${key}', {}` : `'${key}'`
+      return {
+        path,
+        text: `export const go = (ctx: unknown): unknown => (ctx as { reflect?: { ${match.method}?(k: string, v?: unknown): unknown } }).reflect?.${match.method}?.(${arg})\n`,
+      }
+    }
+    if (match.anchor === 'call-site') {
+      const decl =
+        match.viaConst === undefined
+          ? ''
+          : `const ${match.viaConst} = '${match.literal}'\n`
+      const arg =
+        match.viaConst === undefined ? `'${match.literal}'` : match.viaConst
+      return {
+        path,
+        text: `${decl}export const fire = (ctx: unknown): unknown => (ctx as { bail(s: unknown, n: string, p: unknown): unknown }).bail(ctx, ${arg}, {})\n`,
+      }
+    }
+    if (match.anchor === 'call-arg') {
+      return {
+        path,
+        text: `export const h = (c: unknown): unknown => seamOf(c, '${match.literal}', 'm')\n`,
+      }
+    }
+    if (match.role === 'read') {
+      return {
+        path,
+        text: `const K = '${match.literal}'\nexport const r = (x: string): string => { switch (x) { case K: return 'a' }\n return 'b' }\n`,
+      }
+    }
+    return {
+      path,
+      text: `const K = '${match.literal}'\nexport const w = (s: unknown): void => { (s as { append(t: string, d: unknown): void }).append.call(s, K, {}) }\n`,
+    }
+  }
+
+  it.each(loadBaseline().contracts)(
+    '$id：双侧调用点在场 → 绿；删提供方 → 红并点名；required>0 时删消费方 → 红并点名',
+    (c) => {
+      const producerFixture = fixtureOf(c.producer.match, 'producer')
+      const consumerFixture = fixtureOf(c.consumer.match, 'consumer')
+      // 双侧在场 → 全绿
+      expect(
+        checkContracts([c], buildIndexes([producerFixture, consumerFixture]))
+          .failures,
+      ).toEqual([])
+      // 删提供方（保留消费方）→ 红并点名
+      const noProducer = checkContracts([c], buildIndexes([consumerFixture]))
+      expect(noProducer.failures).toHaveLength(1)
+      expect(noProducer.failures[0]).toContain(c.id)
+      // 删消费方（required > 0 时）→ 红并点名
+      if ((c.consumer.required ?? 1) > 0) {
+        const noConsumer = checkContracts([c], buildIndexes([producerFixture]))
+        expect(noConsumer.failures).toHaveLength(1)
+        expect(noConsumer.failures[0]).toContain(c.id)
+      }
+    },
+  )
+})
+
 describe('发现模式自测（临时夹具源码——跨插件契约基线漏登即红并点名）', () => {
   const FRESH_KEY = 'sky/fresh-svc-key'
   const FRESH_EVENT = 'ev/fresh-ping'
@@ -1257,12 +1781,12 @@ describe('发现模式自测（临时夹具源码——跨插件契约基线漏�
     producer: {
       found: 1,
       sites: [],
-      match: { kind: 'literal', literal: name },
+      match: { kind: 'literal', literal: name, anchor: 'call-site' },
     },
     consumer: {
       found: 1,
       sites: [],
-      match: { kind: 'literal', literal: name },
+      match: { kind: 'literal', literal: name, anchor: 'call-site' },
     },
     status: 'wired',
     note: '夹具',
@@ -1324,6 +1848,31 @@ describe('发现模式自测（临时夹具源码——跨插件契约基线漏�
     )
     expect(failures).toHaveLength(1)
     expect(failures[0]).toContain('sky/call-svc-key')
+  })
+
+  it('服务键：循环 provide 常量表形态也被发现（表内每键 = 一次 provide 调用点），漏登即红', () => {
+    const provider: VFile = {
+      path: 'plugins/lpa/host/seams.ts',
+      text:
+        `const LP_KEYS = { a: 'sky/loop-a', b: 'sky/loop-b' } as const\n` +
+        `export const register = (ctx: unknown): void => {\n` +
+        `  const provide = (ctx as { reflect?: { provide?(k: string, v?: unknown): unknown } }).reflect?.provide\n` +
+        `  const plan = [{ key: LP_KEYS.a }, { key: LP_KEYS.b }]\n` +
+        `  for (const { key } of plan) provide?.call(ctx.reflect, key, () => ({}))\n` +
+        `}\n`,
+    }
+    const failures = discoverUnregisteredServiceKeys(
+      [],
+      buildIndexes([
+        provider,
+        reflectGet('lpb', 'get.ts', 'sky/loop-a'),
+        reflectGet('lpb', 'get2.ts', 'sky/loop-b'),
+      ]),
+    )
+    expect(failures).toHaveLength(2)
+    expect(failures.every((f) => f.includes('清单漏登'))).toBe(true)
+    expect(failures.join('\n')).toContain('sky/loop-a')
+    expect(failures.join('\n')).toContain('sky/loop-b')
   })
 
   // ── 字面量事件发现 ──
@@ -1416,7 +1965,7 @@ describe('接线锚：当前代码实扫（wired 判定 + 清单输出——AC18
     expect(reconcileLibEvents(baseline.contracts, indexes)).toEqual([])
   })
 
-  it('发现模式实跑：服务键与字面量事件渠道与基线互相闭合（零漏登即绿）', () => {
+  it('发现模式实跑：服务键与字面量事件渠道与基线互相闭合（零漏登零多登即绿）', () => {
     // 服务键发现扫描面 = host/shared 生产源码；字面量事件 = plugins 全部生产源码
     const segmentIndexes = buildIndexes(collectSegmentFiles(['host', 'shared']))
     expect(

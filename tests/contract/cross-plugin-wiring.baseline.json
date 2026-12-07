@@ -1,11 +1,11 @@
 {
   "generatedAt": "2026-12-07",
-  "generatedOn": "分支 plugins 容器开跑时的 HEAD（第二批接线未动）——人工核对生成；五条 spec↔task-loop 服务键登记为存量缺口（gap，判定豁免），forge/spec-tiers-query 双侧俱在登记为 wired；2.2 结算更新——五条 spec↔task-loop 服务键契约双侧拆线完成出清（改登记为六事件契约，双侧 wired），forge/spec-handoff 写入方迁 spec 侧；fix-1 结算更新——spec-list-query/spec-anchor-query spec 提供方监听挂接完成，两条 gap 出清翻 wired；fix-4 结算更新——三条 serial 查询消费方判定改 lib-call（lib 补 onForgeTaskSettlementsQuery/onForgeSpecListQuery/onForgeSpecAnchorQuery 类型化挂接，spec/task-loop 真实挂接改经这些函数），literal 渠道匹配改在剥注释文本上进行；盘点补登更新（2026-12-07 收口复核）——补登 8 条漏登契约：服务键 forge.dirFacts / forge.bugs / forgeCombo / forgeTasks / forgeSpecs / knowledge（在场标记）与事件 forge/binding-mismatch（emit）/ slash/input-insert-text（bail），其中 forgeTasks/forgeSpecs/knowledge 消费方由 forge 在场守卫逐键直读承担（守卫同批改常量/字面量直读，计算键拼名退役）；literal 调用点锚更新（5.1——堵 forge/binding-mismatch 假绿通道）——cordis-event literal 条目 match 加 anchor: call-site（锚 emit 族接线调用点事件名实参，字面量或经常量表回值标识符，裸文本不算），forge/binding-mismatch producer 加 viaConst: FORGE_BINDING_MISMATCH_EVENT pin；发现模式对经常量发射生效，字面量禁令口径不变（只禁字面量，经常量发射经 viaConst pin 承担纪律）",
+  "generatedOn": "分支 plugins 容器开跑时的 HEAD（第二批接线未动）——人工核对生成；五条 spec↔task-loop 服务键登记为存量缺口（gap，判定豁免），forge/spec-tiers-query 双侧俱在登记为 wired；2.2 结算更新——五条 spec↔task-loop 服务键契约双侧拆线完成出清（改登记为六事件契约，双侧 wired），forge/spec-handoff 写入方迁 spec 侧；fix-1 结算更新——spec-list-query/spec-anchor-query spec 提供方监听挂接完成，两条 gap 出清翻 wired；fix-4 结算更新——三条 serial 查询消费方判定改 lib-call（lib 补 onForgeTaskSettlementsQuery/onForgeSpecListQuery/onForgeSpecAnchorQuery 类型化挂接，spec/task-loop 真实挂接改经这些函数），literal 渠道匹配改在剥注释文本上进行；盘点补登更新（2026-12-07 收口复核）——补登 8 条漏登契约：服务键 forge.dirFacts / forge.bugs / forgeCombo / forgeTasks / forgeSpecs / knowledge（在场标记）与事件 forge/binding-mismatch（emit）/ slash/input-insert-text（bail），其中 forgeTasks/forgeSpecs/knowledge 消费方由 forge 在场守卫逐键直读承担（守卫同批改常量/字面量直读，计算键拼名退役）；literal 调用点锚更新（5.1——堵 forge/binding-mismatch 假绿通道）——cordis-event literal 条目 match 加 anchor: call-site（锚 emit 族接线调用点事件名实参，字面量或经常量表回值标识符，裸文本不算），forge/binding-mismatch producer 加 viaConst: FORGE_BINDING_MISMATCH_EVENT pin；发现模式对经常量发射生效，字面量禁令口径不变（只禁字面量，经常量发射经 viaConst pin 承担纪律）；文本匹配退役更新（5.2——接线锚清除残余文本匹配在场判据）——扫描器补三类调用点采集：①循环 provide 常量表形态（provide.call(reflect, key, …) 的 key 经本文件解构绑定追溯常量表，命中时表内每字符串值各记一次带键 provide 调用点——PROJECT_SEAM_KEYS 五缝即此形态）；②provide.call(reflect, CONST, …) 接收者显传第二实参位与 session.append(CONST, …) 第一实参位正式入判据；③call-arg 锚（任意调用实参位字面量/常量回值）与会话读侧 switch case 分发子句（session-append 锚 role: read，与 role: append 判别防同包跨侧虚绿）；六条残余文本匹配契约全部改调用点锚：forge.projects/forge.worktrees/forge.dirFacts/forge.bugs producer 改 reflect provide（PROJECT_SEAM_KEYS 循环 provide 回值）、knowledge producer 改 reflect provide（provide.call 形态常量回值）、forge/spec-handoff 改 session-append 锚（producer role append / consumer role read）、forge.dirFacts consumer 改 call-arg（seamFaceOf 缝键实参）、dirKeys consumer 改 call-arg（startsWith 前缀常量实参）；findSites 文本匹配分支删除——「剥注释文本里出现过」不再是合法在场判据",
   "identityRule": "identity = 契约名（lib 单源导出常量的值，或官方/约定名字面量）；文件路径与函数名只进 sites 结果输出，不参与匹配",
   "channels": [
     {
       "channel": "service-key",
-      "scanAnchor": "ctx.reflect.get/provide 第一实参（字面量或常量标识符，标识符经全仓常量表回值）",
+      "scanAnchor": "ctx.reflect.get/provide 第一实参（字面量或常量标识符，标识符经全仓常量表回值）；provide.call(reflect, CONST, …) 接收者显传形态第二实参位；循环 provide 常量表形态（key 经解构绑定追溯本文件常量对象/数组表，命中时表内每值各记一次调用点）",
       "entries": 10
     },
     {
@@ -15,7 +15,7 @@
     },
     {
       "channel": "session-event",
-      "scanAnchor": "session.append 写入的类型键字面量（跨插件写入/读侧词汇消费）",
+      "scanAnchor": "session.append 写入（直呼或 append.call 接收者显传）第一实参位的类型键（anchor: session-append + role: append）与读侧 switch case 分发子句（role: read）——字面量或常量回值标识符；跨插件写入/读侧词汇消费，读写两侧各自锚调用点/分发子句",
       "entries": 1
     },
     {
@@ -116,21 +116,25 @@
         "match": {
           "kind": "literal",
           "literal": "forge/spec-handoff",
-          "packages": ["spec"]
+          "packages": ["spec"],
+          "anchor": "session-append",
+          "role": "append"
         }
       },
       "consumer": {
         "required": 1,
-        "found": 2,
+        "found": 1,
         "sites": ["plugins/spec/host/collab/projection.ts"],
         "match": {
           "kind": "literal",
           "literal": "forge/spec-handoff",
-          "packages": ["spec"]
+          "packages": ["spec"],
+          "anchor": "session-append",
+          "role": "read"
         }
       },
       "status": "wired",
-      "note": "写入方已迁 spec 侧（2.2——装配层监听体在 approved → in_progress 实际发生时写入，会话 id 取自 forge/loop-started 载荷）；task-loop 写入函数与写入方词汇登记已删除，spec 读侧词汇登记保留"
+      "note": "写入方已迁 spec 侧（2.2——装配层监听体在 approved → in_progress 实际发生时写入，会话 id 取自 forge/loop-started 载荷）；task-loop 写入函数与写入方词汇登记已删除，spec 读侧词汇登记保留；5.2——producer 锚 append.call(session, SPEC_HANDOFF_EVENT_TYPE, …) 第一实参位（role append），consumer 锚 projection.ts 的 case SPEC_HANDOFF_EVENT_TYPE 分发子句（role read）——删调用/子句而保留 lib 常量定义即红，同包读写以 role 判别防跨侧虚绿"
     },
     {
       "id": "experts",
@@ -171,11 +175,12 @@
       "channel": "service-key",
       "producer": {
         "required": 1,
-        "found": 6,
+        "found": 1,
         "sites": ["plugins/project/host/assembly/seams.ts"],
         "match": {
-          "kind": "literal",
-          "literal": "forge.projects",
+          "kind": "reflect",
+          "method": "provide",
+          "key": "forge.projects",
           "packages": ["project"]
         }
       },
@@ -183,7 +188,7 @@
         "required": 1,
         "found": 2,
         "sites": [
-          "plugins/spec/host/assembly/typert-remotes.ts",
+          "plugins/forge/host/index.ts",
           "plugins/task-loop/host/index.ts"
         ],
         "match": {
@@ -193,7 +198,7 @@
         }
       },
       "status": "wired",
-      "note": "project 五缝点分缝（PROJECT_SEAM_KEYS.projects 同值）——spec/task-loop typert 身份解析现查"
+      "note": "project 五缝点分缝（PROJECT_SEAM_KEYS.projects 同值）——spec/task-loop typert 身份解析现查；5.2——producer 判定改 reflect provide 调用点锚（registerProjectSeams 的循环 provide：provide.call(ctx.reflect, key, factory) 的 key 经 plan 解构绑定追溯到 PROJECT_SEAM_KEYS 常量表，表内每键各记一次调用点；删调用留表即红，文本锚退役）"
     },
     {
       "id": "forge.worktrees",
@@ -201,11 +206,12 @@
       "channel": "service-key",
       "producer": {
         "required": 1,
-        "found": 8,
+        "found": 1,
         "sites": ["plugins/project/host/assembly/seams.ts"],
         "match": {
-          "kind": "literal",
-          "literal": "forge.worktrees",
+          "kind": "reflect",
+          "method": "provide",
+          "key": "forge.worktrees",
           "packages": ["project"]
         }
       },
@@ -223,7 +229,7 @@
         }
       },
       "status": "wired",
-      "note": "project 五缝 worktrees 缝——spec/task-loop 键族快照清单源（缺席回退单键降级）"
+      "note": "project 五缝 worktrees 缝——spec/task-loop 键族快照清单源（缺席回退单键降级）；5.2——producer 判定改循环 provide 调用点锚（PROJECT_SEAM_KEYS 回值，同 forge.projects）"
     },
     {
       "id": "dirKeys.<declarer>",
@@ -247,7 +253,7 @@
       },
       "consumer": {
         "required": 1,
-        "found": 11,
+        "found": 2,
         "sites": [
           "plugins/project/host/dirs/anchors.ts",
           "plugins/project/host/tools/forge-paths.ts"
@@ -255,11 +261,12 @@
         "match": {
           "kind": "literal",
           "literal": "dirKeys.",
-          "packages": ["project"]
+          "packages": ["project"],
+          "anchor": "call-arg"
         }
       },
       "status": "wired",
-      "note": "目录键声明反向拉取缝：声明方（spec/task_loop/knowledge/expert_squad）根 scope provide dirKeys.<声明方>，project 汇总工具枚举 dirKeys.* 现取"
+      "note": "目录键声明反向拉取缝：声明方（spec/task_loop/knowledge/expert_squad）根 scope provide dirKeys.<声明方>，project 汇总工具枚举 dirKeys.* 现取；5.2——consumer 判定改 call-arg 锚（collectDeclaredDirKeys 的 name.startsWith(DECLARED_DIR_KEYS_PREFIX) 前缀常量实参位；删 startsWith 调用而保留常量定义即红，文本锚退役）"
     },
     {
       "id": "forge/loop-started",
@@ -426,8 +433,9 @@
         "found": 1,
         "sites": ["plugins/project/host/assembly/seams.ts"],
         "match": {
-          "kind": "literal",
-          "literal": "forge.dirFacts",
+          "kind": "reflect",
+          "method": "provide",
+          "key": "forge.dirFacts",
           "packages": ["project"]
         }
       },
@@ -438,11 +446,12 @@
         "match": {
           "kind": "literal",
           "literal": "forge.dirFacts",
-          "packages": ["spec"]
+          "packages": ["spec"],
+          "anchor": "call-arg"
         }
       },
       "status": "wired",
-      "note": "project 五缝 dirFacts 缝（PROJECT_SEAM_KEYS.dirFacts 同值）——spec 提示段锚清单现查 seamFaceOf(ctx, 'forge.dirFacts', 'listAnchors')（seamFaceOf 内部经变量取键，非 reflect 直写实参形态——literal 匹配）；盘点补登 2026-12-07"
+      "note": "project 五缝 dirFacts 缝（PROJECT_SEAM_KEYS.dirFacts 同值）——spec 提示段锚清单现查 seamFaceOf(ctx, 'forge.dirFacts', 'listAnchors')；5.2——producer 改循环 provide 调用点锚（PROJECT_SEAM_KEYS 回值），consumer 改 call-arg 锚（seamFaceOf 调用缝键实参位；删调用留常量/注释即红，文本锚退役）；盘点补登 2026-12-07"
     },
     {
       "id": "forge.bugs",
@@ -453,8 +462,9 @@
         "found": 1,
         "sites": ["plugins/project/host/assembly/seams.ts"],
         "match": {
-          "kind": "literal",
-          "literal": "forge.bugs",
+          "kind": "reflect",
+          "method": "provide",
+          "key": "forge.bugs",
           "packages": ["project"]
         }
       },
@@ -469,7 +479,7 @@
         }
       },
       "status": "wired",
-      "note": "project 五缝 bugs 缝（PROJECT_SEAM_KEYS.bugs 同值，工厂形态 () => service）——task-loop bugs 面工厂现查（forge.bugs seam absent 即 throw，独立模式兜底 stubBugsService）；盘点补登 2026-12-07"
+      "note": "project 五缝 bugs 缝（PROJECT_SEAM_KEYS.bugs 同值，工厂形态 () => service）——task-loop bugs 面工厂现查（forge.bugs seam absent 即 throw，独立模式兜底 stubBugsService）；5.2——producer 判定改循环 provide 调用点锚（PROJECT_SEAM_KEYS 回值，同 forge.projects）；盘点补登 2026-12-07"
     },
     {
       "id": "forgeCombo",
@@ -561,8 +571,9 @@
         "found": 1,
         "sites": ["plugins/knowledge/host/index.ts"],
         "match": {
-          "kind": "literal",
-          "literal": "KNOWLEDGE_SERVICE_NAME",
+          "kind": "reflect",
+          "method": "provide",
+          "key": "knowledge",
           "packages": ["knowledge"]
         }
       },
@@ -577,7 +588,7 @@
         }
       },
       "status": "wired",
-      "note": "knowledge 在场标记（KNOWLEDGE_SERVICE_NAME = 'knowledge'）→ forge 在场守卫逐键直读字面量（lib 无此键常量单源）；提供走 provide.call(reflect, KNOWLEDGE_SERVICE_NAME, …) 形态不经 reflect.provide 直匹配——producer 以常量名 literal 锚定；盘点补登 2026-12-07"
+      "note": "knowledge 在场标记（KNOWLEDGE_SERVICE_NAME = 'knowledge'）→ forge 在场守卫逐键直读字面量（lib 无此键常量单源）；5.2——producer 判定改 reflect provide 调用点锚（provide.call(reflect, KNOWLEDGE_SERVICE_NAME, …) 接收者显传形态第二实参位，常量经常量表回值；删调用留常量即红，常量名 literal 文本锚退役）；盘点补登 2026-12-07"
     },
     {
       "id": "forge/binding-mismatch",
