@@ -42,7 +42,7 @@ function makeProtectedRoot(extraFiles = {}) {
   return root
 }
 
-function writeRootFiles(root, files) {
+function writeRootFiles(root: string, files: Record<string, string>) {
   for (const [rel, content] of Object.entries(files)) {
     mkdirSync(dirname(join(root, rel)), { recursive: true })
     writeFileSync(join(root, rel), content, 'utf8')
@@ -50,8 +50,12 @@ function writeRootFiles(root, files) {
 }
 
 /** 按磁盘现状对给定文件集生成基线（缺省全部带齐全批准复述） */
-function writeBaseline(root, files = FILE_SET, entryOverride = {}) {
-  const entries = {}
+function writeBaseline(
+  root: string,
+  files: Record<string, string> = FILE_SET,
+  entryOverride: Record<string, Record<string, unknown>> = {},
+) {
+  const entries: Record<string, Record<string, unknown>> = {}
   for (const rel of Object.keys(files)) {
     entries[rel] = {
       sha256: hashFile(join(root, rel)),
