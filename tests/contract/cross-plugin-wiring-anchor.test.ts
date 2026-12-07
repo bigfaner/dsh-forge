@@ -141,6 +141,10 @@ interface TsApi {
 const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 const PLUGINS_DIR = join(ROOT, 'plugins')
 const LIB_PLUGIN_EVENTS = '@dsh-forge/lib-api/plugin-events'
+/** lib-ui 工作台服务键单源模块（M3 任务 9——forgeWorkbench 取面/登记/写面值导入调用点按 lib-call 判定） */
+const LIB_UI_WORKBENCH = '@dsh-forge/lib-ui/workbench-service'
+/** 值导入调用点入索引的 lib 单源模块清单（事件收发 + 服务键取面）——lib 单源路径扩到 lib-ui 新模块 */
+const LIB_CALL_MODULES = new Set([LIB_PLUGIN_EVENTS, LIB_UI_WORKBENCH])
 const EMIT_MEMBER_NAMES = new Set([
   'emit',
   'parallel',
@@ -484,13 +488,13 @@ function parseIndex(file: VFile, constTable: Map<string, string>): FileIndex {
     true,
     file.path.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
   )
-  // lib plugin-events 值导入映射（type-only 导入不入——不产生调用点）
+  // lib 单源模块值导入映射（plugin-events 收发 + lib-ui/workbench-service 服务键取面/登记/写面——type-only 导入不入，不产生调用点）
   const libImports = new Set<string>()
   for (const st of sf.statements) {
     if (!ts.isImportDeclaration(st)) continue
     const imp = st as TsImportDeclaration
     if (!ts.isStringLiteral(imp.moduleSpecifier)) continue
-    if ((imp.moduleSpecifier as TsStringLiteral).text !== LIB_PLUGIN_EVENTS)
+    if (!LIB_CALL_MODULES.has((imp.moduleSpecifier as TsStringLiteral).text))
       continue
     if (
       imp.importClause === undefined ||
@@ -1012,7 +1016,7 @@ function formatSites(sites: readonly DiscoverySite[]): string {
   return [...new Set(sites.map((s) => s.file))].sort().join(', ')
 }
 
-/** 服务键发现：host/shared 生产源码里 reflect provide/get（字面量或常量回值实参，含
+/** 服务键发现：host/shared/ui 生产源码里 reflect provide/get（字面量或常量回值实参，含
  *  循环 provide 常量表回值）的名字构成「跨插件服务键契约」当且仅当提供方所在包与至少
  *  一个读取方所在包不同；判定名字是否都登记进基线 service-key 渠道（含 dirKeys. 这类
  *  前缀条目——名字以前缀条目的 key 加 keyPrefix 匹配），未登记即红，失败信息点名漏登
@@ -1041,8 +1045,13 @@ export function discoverUnregisteredServiceKeys(
   for (const idx of indexes) {
     const path = idx.file.path
     if (!isDiscoveryProductionFile(path)) continue
-    // 服务键发现扫描面：host 与 shared 生产源码
-    if (!path.includes('/host/') && !path.includes('/shared/')) continue
+    // 服务键发现扫描面：host / shared / ui 生产源码（M3 任务 9——ui 侧服务键收敛入对账）
+    if (
+      !path.includes('/host/') &&
+      !path.includes('/shared/') &&
+      !path.includes('/ui/')
+    )
+      continue
     const pkg = packageOfPath(path)
     if (pkg === undefined) continue
     for (const call of idx.reflectCalls) {
@@ -1188,9 +1197,9 @@ describe('接线锚：基线文件 schema 校验（盘点清单按分发渠道�
     const channels = new Set(baseline.contracts.map((c) => c.channel))
     expect(channels.has('cordis-event')).toBe(true)
     expect(channels.has('session-event')).toBe(true)
-    // M2 收口：跨插件服务键契约全部退役改登记为事件契约（experts 条目随任务 10 整条
-    // 删除）——基线零 service-key 条目，任何服务键回潮 = 漏登发现模式红
-    expect(channels.has('service-key')).toBe(false)
+    // M3 任务 9：forgeWorkbench 服务键入册（window 全局退役）——service-key 渠道恢复
+    // 一条目；其它服务键回潮仍由漏登发现模式红
+    expect(channels.has('service-key')).toBe(true)
     // bail/serial 型契约单独标明分发模式
     const tiers = baseline.contracts.filter(
       (c) => c.mode === 'serial' || c.mode === 'bail',
@@ -1476,45 +1485,56 @@ describe('literal 渠道调用点锚（5.1 假绿通道堵截——常量回值�
     }
   }
 
-  it('案例 a（核心回归锚）：保留常量声明、删掉 emit 调用 → forge/binding-mismatch 红并点名', () => {
-    const contract = contractOf('forge/binding-mismatch')
+  it('案例 a（核心回归锚）：拆 project 登记调用 → forge/forgeWorkbench 红并点名；登记调用复原 → 绿', () => {
+    const contract = contractOf('forge/forgeWorkbench')
     expect(contract.producer.match).toEqual({
-      kind: 'literal',
-      literal: 'forge/binding-mismatch',
-      anchor: 'call-site',
-      viaConst: 'FORGE_BINDING_MISMATCH_EVENT',
-      packages: ['project'],
+      kind: 'lib-call',
+      exports: ['provideWorkbenchBridge'],
     })
-    // 常量声明在场、零 emit 调用（提交 9a41fa87 假绿通道的形态）→ 红并点名契约
+    const consumerA: VFile = {
+      path: 'plugins/task-loop/ui/dock-tabs-face.tsx',
+      text: `import { createWorkbenchBridgeStore } from '${LIB_UI_WORKBENCH}'\nexport const store = (ctx: unknown): unknown => createWorkbenchBridgeStore(ctx)\n`,
+    }
+    const consumerB: VFile = {
+      path: 'plugins/project/ui/workspace-menu-face.ts',
+      text: `import { writeWorkbenchBridge } from '${LIB_UI_WORKBENCH}'\nexport const write = (ctx: unknown, v: unknown): boolean => writeWorkbenchBridge(ctx, v)\n`,
+    }
+    // 登记调用缺席、只剩注释与文案（假绿通道形态）→ 红并点名契约
     const constOnly: VFile = {
-      path: 'plugins/project/host/assembly/host-side.ts',
-      text: `const FORGE_BINDING_MISMATCH_EVENT = 'forge/binding-mismatch'\nexport const note = (): string => FORGE_BINDING_MISMATCH_EVENT\n`,
+      path: 'plugins/project/ui/overview-dock-face.ts',
+      text: `// provideWorkbenchBridge 桥登记（注释提及不算接线点）\nexport const note = (): string => 'forgeWorkbench 桥登记'\n`,
     }
-    const red = checkContracts([contract], buildIndexes([constOnly]))
-    expect(red.failures).toHaveLength(1)
-    expect(red.failures[0]).toContain('forge/binding-mismatch')
-    // 加回经常量发射的 emit 调用 → 绿（判定锚在调用点，不在文本）
-    const wired: VFile = {
-      path: 'plugins/project/host/assembly/host-side.ts',
-      text: `const FORGE_BINDING_MISMATCH_EVENT = 'forge/binding-mismatch'\nexport const fire = (ctx: unknown): void => { (ctx as { emit(n: string, p: unknown): void }).emit(FORGE_BINDING_MISMATCH_EVENT, {}) }\n`,
-    }
-    expect(checkContracts([contract], buildIndexes([wired])).failures).toEqual(
-      [],
+    const red = checkContracts(
+      [contract],
+      buildIndexes([constOnly, consumerA, consumerB]),
     )
-    // 只留字面量直呼也不行：viaConst pin 要求具名常量回值（发射点纪律——literalBan 同款）
-    const literalCall: VFile = {
-      path: 'plugins/project/host/assembly/host-side.ts',
-      text: `export const fire = (ctx: unknown): void => { (ctx as { emit(n: string, p: unknown): void }).emit('forge/binding-mismatch', {}) }\n`,
+    expect(red.failures).toHaveLength(1)
+    expect(red.failures[0]).toContain('forge/forgeWorkbench')
+    // 加回 lib-ui/workbench-service 值导入的登记调用 → 绿（判定锚在调用点，不在文本）
+    const wired: VFile = {
+      path: 'plugins/project/ui/overview-dock-face.ts',
+      text: `import { provideWorkbenchBridge } from '${LIB_UI_WORKBENCH}'\nexport const boot = (face: unknown, factory: unknown): unknown => provideWorkbenchBridge(face, factory)\n`,
     }
     expect(
-      checkContracts([contract], buildIndexes([literalCall])).failures,
+      checkContracts([contract], buildIndexes([wired, consumerA, consumerB]))
+        .failures,
+    ).toEqual([])
+    // 同名函数但非 lib-ui/workbench-service 导入也不行：判定锚在单源模块值导入
+    const otherModule: VFile = {
+      path: 'plugins/project/ui/overview-dock-face.ts',
+      text: `import { provideWorkbenchBridge } from './local-copy.js'\nexport const boot = (face: unknown, factory: unknown): unknown => provideWorkbenchBridge(face, factory)\n`,
+    }
+    expect(
+      checkContracts(
+        [contract],
+        buildIndexes([otherModule, consumerA, consumerB]),
+      ).failures,
     ).toHaveLength(1)
   })
 
   it('案例 b：cordis-event literal 类条目各自删发射方 → 红；required>0 的删监听方 → 红', () => {
     const entries = cordisLiteralContracts()
     expect(entries.map((c) => c.id).sort()).toEqual([
-      'forge/binding-mismatch',
       'slash/input-insert-reference',
       'slash/input-insert-text',
     ])
@@ -2164,8 +2184,10 @@ describe('接线锚：当前代码实扫（wired 判定 + 清单输出——AC18
   })
 
   it('发现模式实跑：服务键与字面量事件渠道与基线互相闭合（零漏登零多登即绿）', () => {
-    // 服务键发现扫描面 = host/shared 生产源码；字面量事件 = plugins 全部生产源码
-    const segmentIndexes = buildIndexes(collectSegmentFiles(['host', 'shared']))
+    // 服务键发现扫描面 = host/shared/ui 生产源码（M3 任务 9 扩 ui 段）；字面量事件 = plugins 全部生产源码
+    const segmentIndexes = buildIndexes(
+      collectSegmentFiles(['host', 'shared', 'ui']),
+    )
     expect(
       discoverUnregisteredServiceKeys(baseline.contracts, segmentIndexes),
     ).toEqual([])
@@ -2359,5 +2381,64 @@ describe('inject 名单扫描（m2——inject 只含官方服务，与 plugin-c
     const failures = reconcileInjectLists(lists, crossKeysOfLib())
     // spec/task-loop 的 forge.projects 已随 M2 清零出 inject 名单——对账恒零失败
     expect(failures).toEqual([])
+  })
+})
+
+// ──────────────────── forgeWorkbench 服务键（M3 任务 9——ui 段接线锚 + 键名单源） ────────────────────
+
+describe('forgeWorkbench 服务键（M3 任务 9——三调用点逐一 pin + 键名 lib-ui 单源）', () => {
+  const entryOf = (): Contract => {
+    const c = loadBaseline().contracts.find(
+      (x) => x.id === 'forge/forgeWorkbench',
+    )
+    expect(c).toBeDefined()
+    return c as Contract
+  }
+
+  it('契约登记形态：service-key 渠道 wired，producer 1 + consumer 2（knowledge 消费方已随桥死面清理退役）', () => {
+    const c = entryOf()
+    expect(c.channel).toBe('service-key')
+    expect(c.status).toBe('wired')
+    expect(c.producer.required).toBe(1)
+    expect(c.consumer.required).toBe(2)
+  })
+
+  it('真扫描三调用点逐一在场且落点名文件（per-export 精度——同侧多 exports 任一命中不算旁证）', () => {
+    const indexes = buildIndexes(collectProductionFiles())
+    const sitesOf = (exports: readonly string[]): string[] =>
+      findSites({ kind: 'lib-call', exports }, indexes)
+    expect(sitesOf(['provideWorkbenchBridge'])).toEqual([
+      'plugins/project/ui/overview-dock-face.ts',
+    ])
+    expect(sitesOf(['createWorkbenchBridgeStore'])).toEqual([
+      'plugins/task-loop/ui/dock-tabs-face.tsx',
+    ])
+    expect(sitesOf(['writeWorkbenchBridge'])).toEqual([
+      'plugins/project/ui/workspace-menu-face.ts',
+    ])
+  })
+
+  it('键名单源：forgeWorkbench 恰一处 const 定义于 lib/ui/src/workbench-service.ts，plugins 生产源码零包内自定义常量回值', () => {
+    const libFiles = collectLibSourceFiles()
+    const path = 'lib/ui/src/workbench-service.ts'
+    const defs = [
+      ...buildConstTable(libFiles.filter((f) => f.path === path)).entries(),
+    ].filter(([, value]) => value === 'forgeWorkbench')
+    expect(defs, 'forgeWorkbench 恰一处定义于 ' + path).toHaveLength(1)
+    const elseConsts = buildConstTable(libFiles.filter((f) => f.path !== path))
+    expect(
+      [...elseConsts.entries()].filter(
+        ([, value]) => value === 'forgeWorkbench',
+      ),
+      'forgeWorkbench 不得在 lib 其它路径定义',
+    ).toEqual([])
+    const pluginConsts = buildConstTable(
+      collectProductionFiles().filter((f) => isDiscoveryProductionFile(f.path)),
+    )
+    expect(
+      [...pluginConsts.entries()]
+        .filter(([, value]) => value === 'forgeWorkbench')
+        .map(([key]) => '包内常量 ' + key + ' 回值服务键名'),
+    ).toEqual([])
   })
 })
