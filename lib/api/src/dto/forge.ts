@@ -320,6 +320,19 @@ export interface TaskCard {
    * slug ≡ 容器 slug 服务不变量（任务 slug 恒等值），kind = 行 source_kind。
    */
   source?: ContainerRef
+  /**
+   * 所在容器的活循环标记（概览任务子 tab 容器下拉的缺省选中依据）：tasks.list 读面由
+   * task-loop 水化——容器有活循环（含挂起中）时该容器每张卡携带；其余读面与无循环容器键缺席。
+   */
+  activeLoop?: ActiveLoopMark
+}
+
+/** 活循环标记（属主会话 + 挂起位——挂起中仍在活循环册） */
+export interface ActiveLoopMark {
+  /** 发起循环的会话 id */
+  ownerSessionId: string
+  /** 挂起中（等待裁决） */
+  suspended: boolean
 }
 
 /** task_records 时间线项（append-only 行应用层形状；verb/from→to/reason/summary/gate/commit/digest） */
