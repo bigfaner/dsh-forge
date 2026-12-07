@@ -3,7 +3,13 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { addTask } from '../../host/domain/tasks/add.js'
 import { claimTask } from '../../host/domain/tasks/claim.js'
-import { createTasksHarness, seedLink, type TasksHarness } from './harness.js'
+import {
+  createTasksHarness,
+  seedEdge,
+  seedLink,
+  seedTask,
+  type TasksHarness,
+} from './harness.js'
 
 let h: TasksHarness
 beforeEach(() => {
@@ -114,6 +120,59 @@ describe('就绪选择（仅扫 pending 池）', () => {
         taskRef: { slug: 'alpha', localId: '1.2' },
       }),
     ).rejects.toMatchObject({ code: 'ERR_DEPENDENCIES_UNMET' })
+  })
+})
+
+describe('source 盲选只取就绪待处理（逐状态负例——spec-start-on-first-dispatch 1.6）', () => {
+  it.each([
+    'completed',
+    'skipped',
+    'blocked',
+    'suspended',
+    'interrupted',
+    'rejected',
+    'in_progress',
+  ] as const)(
+    '状态 %s 不入容器盲选池：容器仅此状态 → Z1 null 零事件',
+    async (status) => {
+      seedTask(h, 'alpha', '1.1', { status })
+      const r = await claim({ source: { slug: 'alpha' } })
+      expect(r.task).toBeNull()
+      expect(h.events.emitted).toHaveLength(0)
+    },
+  )
+
+  it('非就绪状态不遮挡：前置为 blocked 等状态时，同容器就绪 pending 仍被选中', async () => {
+    seedTask(h, 'alpha', '1.1', { status: 'blocked' })
+    seedTask(h, 'alpha', '1.2', { status: 'suspended' })
+    const ok = seedTask(h, 'alpha', '1.3', { status: 'pending' })
+    const r = await claim({ source: { slug: 'alpha' } })
+    expect(r.task?.taskId).toBe(ok)
+    expect(r.task?.taskStatus).toBe('in_progress')
+  })
+
+  it('跨容器状态隔离：他容器终态/非就绪不影响本容器盲选；本容器无非就绪不领他容器', async () => {
+    seedTask(h, 'beta', '1.1', { status: 'completed' })
+    seedTask(h, 'beta', '1.2', { status: 'blocked' })
+    const ok = seedTask(h, 'alpha', '1.1', { status: 'pending' })
+    const r = await claim({ source: { slug: 'alpha' } })
+    expect(r.task?.taskId).toBe(ok)
+    // 本容器（gamma）只有非就绪 → null，不落入 beta 的任何行
+    seedTask(h, 'gamma', '1.1', { status: 'suspended' })
+    const r2 = await claimTask(h.verbDeps, {
+      projectKey: h.projectKey,
+      sessionId: 'sess-2',
+      source: { slug: 'gamma' },
+    })
+    expect(r2.task).toBeNull()
+  })
+
+  it('依赖边未满足的 pending（非就绪待处理）不入盲选池', async () => {
+    const pre = seedTask(h, 'alpha', '1.1', { status: 'pending' })
+    const dep = seedTask(h, 'alpha', '1.2', { status: 'pending' })
+    seedEdge(h, dep, pre)
+    const r = await claim({ source: { slug: 'alpha' } })
+    expect(r.task?.taskId).toBe(pre) // 只取就绪的 1.1，不取被边挡住的 1.2
   })
 })
 
