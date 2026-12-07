@@ -11,6 +11,13 @@ import { type DirFactRow } from '@dsh-forge/lib-api/dto/project'
 import { type RpcErrorPayload } from '@dsh-forge/lib-api/errors'
 import { type RpcResult } from '@dsh-forge/lib-api/dto/rpc'
 import {
+  FORGE_REMOTE_NAMESPACES as FORGE_REMOTE_ALL_NAMESPACES,
+  namespaceFaceOf,
+  type ForgeRemoteFace,
+  type ForgeRemoteNamespaceFace,
+  type ForgeRequiredSubset,
+} from '@dsh-forge/lib-ui/forge-remote-namespaces'
+import {
   type WorktreeAheadBehindRequest,
   type WorktreeAheadBehindResult,
   type WorktreeBranchesRequest,
@@ -46,29 +53,24 @@ export class RpcClientError extends Error {
   }
 }
 
-/** 官方 Typert Remote namespace 窄面（结构切片——ctx.remote.<ns> 结构同型，测试替身同型） */
-export interface ForgeRemoteNamespaceFace {
-  readonly [method: string]: ((...args: never[]) => unknown) | undefined
-}
+/** 官方 Typert Remote namespace 窄面（结构切片——ctx.remote.<ns> 结构同型，测试替身同型）。
+ *  类型与三形态归一取法 namespaceFaceOf 单源 = lib-ui forge-remote-namespaces（本文件
+ *  re-export 供 dock tab 族与 tasks-rpc 消费）；死名 forgeDocs/forgeKnowledge/forgeSettings
+ *  （无提供方）已从全集删除——对应 dock tab 通道命中即 typed 降级，报错文案变化属预期。
+ *  1.13 task-loop 迁包扩展：forgeTasks = 本包自有 Typert namespace（八方法）；
+ *  2.9 死依赖拔除（用户裁决 2026-11-25）：forgeProjects/forgeFs/forgeBugs 逐族核销零消费
+ *  同径移除（消费方=project 包侧，本包无）。必选族仅存 forgeWorktree（self-anchor 归属
+ *  解析 resolve 消费方）。 */
+export type { ForgeRemoteFace, ForgeRemoteNamespaceFace }
+export { namespaceFaceOf }
 
-/** 官方 ctx.remote 消费切片（apply 期 installForgeRemoteFace 安装的解析目标；
- *  必选族 + 可选族集见 FORGE_REMOTE_NAMESPACES / FORGE_REMOTE_OPTIONAL_NAMESPACES 单源——
- *  可选族缺席 = 对应通道 typed 拒绝，不阻断其余族解析）。
- *  1.13 task-loop 迁包扩展：forgeTasks = 本包自有 Typert namespace（八方法——另一 worker
- *  落 host 半 generate-typert 工件后对账；face 缺席 = typed 降级，消费面错误相位收敛）；
- *  docs/knowledge/settings 族 = 可选边（官方宿主 registry 全局注册，各包贡献同场），
- *  缺席族 = dock tab 族对应数据通道 typed 拒绝——零槽渲染崩溃（typert-transport 同口径）。
- *  2.9 死依赖拔除（用户裁决 2026-11-25：feature/proposal 已移除）：forgeFeatures 出归一集
- *  （task-loop ui 侧零 features.list 消费——仅类型声明与 rpc 切片定义，同径移除）；
- *  forgeProjects/forgeFs/forgeBugs 逐族核销零消费同径移除（消费方=project 包侧，本包无）。
- *  必选族仅存 forgeWorktree（self-anchor 归属解析 resolve 消费方）。 */
-export interface ForgeRemoteFace {
-  readonly forgeWorktree: ForgeRemoteNamespaceFace
-  readonly forgeDirs?: ForgeRemoteNamespaceFace
-  readonly forgeTasks?: ForgeRemoteNamespaceFace
-  readonly forgeDocs?: ForgeRemoteNamespaceFace
-  readonly forgeKnowledge?: ForgeRemoteNamespaceFace
-  readonly forgeSettings?: ForgeRemoteNamespaceFace
+/**
+ * 本插件必选子集声明（门控策略单源在 lib-ui 的全集上收窄——task-loop 策略 = 缺全部族
+ * 才缺席，与 project「缺任一必选族即整体缺席」不同，不统一）；全集 ∖ required 全为
+ * 可选族（在场并入归一面、缺席不门控）。
+ */
+export const FORGE_REQUIRED: ForgeRequiredSubset = {
+  required: ['forgeWorktree'],
 }
 
 /** 降级诊断钩子（apply 期可选安装——缺席 console 兜底，client 束豁免面） */
@@ -162,76 +164,14 @@ export function forgeRemoteFaceOf(): ForgeRemoteFace | undefined {
 }
 
 /**
- * namespace face 归一取法（导出面——fix-15 dock tab 族 Typert 传输适配同用此取法，
- * 零形状漂移副本；归一规则与 namespaceOf 同：Map → namespaces 对象 → 顶层三形态回退）。
- */
-export function namespaceFaceOf(
-  face: ForgeRemoteFace,
-  namespace: keyof ForgeRemoteFace,
-): ForgeRemoteNamespaceFace | undefined {
-  const rawNamespaces = (face as unknown as Record<string, unknown>)[
-    'namespaces'
-  ]
-  if (
-    rawNamespaces !== undefined &&
-    rawNamespaces !== null &&
-    typeof rawNamespaces === 'object' &&
-    typeof (rawNamespaces as { get?: unknown })['get'] === 'function'
-  ) {
-    const entry = (rawNamespaces as Map<string, { service?: unknown }>).get(
-      namespace as string,
-    ) as { service?: unknown } | undefined
-    const service = entry?.service
-    if (
-      service === undefined ||
-      service === null ||
-      typeof service !== 'object'
-    )
-      return undefined
-    return service as ForgeRemoteNamespaceFace
-  }
-  const holder =
-    rawNamespaces !== undefined &&
-    rawNamespaces !== null &&
-    typeof rawNamespaces === 'object'
-      ? (rawNamespaces as Record<string, unknown>)
-      : (face as unknown as Record<string, unknown>)
-  const ns = holder[namespace] as unknown
-  if (ns === undefined || ns === null || typeof ns !== 'object')
-    return undefined
-  return ns as ForgeRemoteNamespaceFace
-}
-
-/** 必选族 forge:* namespace 键单源（forgeFaceOf 形状归一 + apply 期 inject 边声明共用）。
- *  2.9 逐族核销：forgeWorktree = self-anchor 归属解析消费（保留）；forgeProjects/forgeFs/
- *  forgeBugs/forgeFeatures = task-loop ui 侧零消费同径移除（去向列任务结算）。 */
-export const FORGE_REMOTE_NAMESPACES = ['forgeWorktree'] as const
-
-/**
- * 可选族 forge:* namespace 键单源（project 包 FORGE_REMOTE_OPTIONAL_NAMESPACES 同型——
- * f3 先例承袭）：在场即并入 forgeFaceOf 归一面、缺席不参与门控不阻断其余族解析。
- * forgeTasks = 本包自供族（任务 tab 数据单门——「仅 forgeTasks 在场」可达，永不为外族
- * 门控条件）；forgeDirs/forgeDocs/forgeKnowledge/forgeSettings = dock tab 族可选数据通道
- * （typert-transport SEG_NAMESPACE 消费）。可选族不得入 apply 期 inject 边声明（外插件
- * 缺席 = 子 fiber 挂死红线）。
- */
-export const FORGE_REMOTE_OPTIONAL_NAMESPACES = [
-  'forgeTasks',
-  'forgeDirs',
-  'forgeDocs',
-  'forgeKnowledge',
-  'forgeSettings',
-] as const
-
-/**
  * forge remote face 归一解析（apply 期 inject 子 fiber 解析缝消费——bug 145b3d3b 同型 +
  * 2.9 forgeTasks 解析缝修口）：官方 gateway client 半 rc.2 形态 = ClientRemoteService，
  * namespace 面物化为 remote.namespaces Map（entry {service}）+ remote.<ns> 平铺 cordis
  * 服务。归一取法复用 namespaceFaceOf 三形态回退（Map → namespaces 对象 → 顶层属性）。
- * 2.9 改型（project f3 可选族归一先例承袭 + 外族门控解除）：必选族（FORGE_REMOTE_
- * NAMESPACES）+ 可选族（FORGE_REMOTE_OPTIONAL_NAMESPACES——forgeTasks 自供族含）在场
- * 即并入归一面，任一族缺席不再门控其余族（AC②「仅 forgeTasks 在场」可达）；全族缺席
- * = undefined 诚实降级。逐调用现查（AGENTS 1.6——不缓存不 memoize）。
+ * 2.9 改型（project f3 可选族归一先例承袭 + 外族门控解除）：全集族（lib-ui FORGE_REMOTE_
+ * NAMESPACES 单源——forgeTasks 自供族含）在场即并入归一面，任一族缺席不再门控其余族
+ * （AC②「仅 forgeTasks 在场」可达）；全族缺席 = undefined 诚实降级（task-loop 门控策略
+ * 原地保留：缺全部族才缺席）。逐调用现查（AGENTS 1.6——不缓存不 memoize）。
  */
 export function forgeFaceOf(fiberCtx: unknown): ForgeRemoteFace | undefined {
   try {
@@ -239,10 +179,7 @@ export function forgeFaceOf(fiberCtx: unknown): ForgeRemoteFace | undefined {
     if (face === undefined || face === null || typeof face !== 'object')
       return undefined
     const normalized: Record<string, unknown> = {}
-    for (const ns of [
-      ...FORGE_REMOTE_NAMESPACES,
-      ...FORGE_REMOTE_OPTIONAL_NAMESPACES,
-    ]) {
+    for (const ns of FORGE_REMOTE_ALL_NAMESPACES) {
       const nsFace = namespaceFaceOf(face as ForgeRemoteFace, ns)
       if (nsFace !== undefined) normalized[ns] = nsFace
     }

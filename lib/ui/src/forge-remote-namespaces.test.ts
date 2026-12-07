@@ -1,0 +1,112 @@
+// forge-remote-namespaces 单源单测（plugin-interaction-contract-m3 任务 8）：
+// 全集清单内容（含死名删除钉）、三形态归一取法（Map → namespaces 对象 → 顶层属性）、
+// 通道段全集映射、必选子集声明类型形状。纯函数零依赖，直测无需宿主。
+import { describe, expect, it } from 'vitest'
+import {
+  FORGE_CHANNEL_SEG_NAMESPACE,
+  FORGE_REMOTE_NAMESPACES,
+  namespaceFaceOf,
+  type ForgeNamespace,
+  type ForgeRequiredSubset,
+} from './forge-remote-namespaces.js'
+
+const probeFace = (): { probe: () => unknown } => ({ probe: () => null })
+
+describe('FORGE_REMOTE_NAMESPACES 全集', () => {
+  it('恰为七个存活契约键——forgeDocs/forgeKnowledge/forgeSettings 三个死名不在集内（AC 5.3 钉）', () => {
+    expect([...FORGE_REMOTE_NAMESPACES]).toEqual([
+      'forgeProjects',
+      'forgeFs',
+      'forgeBugs',
+      'forgeWorktree',
+      'forgeDirs',
+      'forgeSpecs',
+      'forgeTasks',
+    ])
+    expect(FORGE_REMOTE_NAMESPACES).not.toContain('forgeDocs')
+    expect(FORGE_REMOTE_NAMESPACES).not.toContain('forgeKnowledge')
+    expect(FORGE_REMOTE_NAMESPACES).not.toContain('forgeSettings')
+  })
+})
+
+describe('namespaceFaceOf 三形态回退', () => {
+  it('remote.namespaces Map（entry {service}）→ 取 service', () => {
+    const face = {
+      namespaces: new Map([['forgeTasks', { service: probeFace() }]]),
+    }
+    const namespaces = face.namespaces as Map<string, { service: unknown }>
+    const expected = namespaces.get('forgeTasks')?.service
+    expect(namespaceFaceOf(face, 'forgeTasks')).toBe(expected)
+  })
+
+  it('namespaces 普通对象形态 → 直取属性', () => {
+    const face = { namespaces: { forgeDirs: probeFace() } }
+    expect(namespaceFaceOf(face, 'forgeDirs')).toBe(
+      (face.namespaces as Record<string, unknown>).forgeDirs,
+    )
+  })
+
+  it('顶层属性形态 → 直取属性（回退位）', () => {
+    const face = { forgeSpecs: probeFace() }
+    expect(namespaceFaceOf(face, 'forgeSpecs')).toBe(face.forgeSpecs)
+  })
+
+  it('缺席/劣形 → undefined', () => {
+    expect(namespaceFaceOf({}, 'forgeTasks')).toBeUndefined()
+    expect(namespaceFaceOf({ namespaces: {} }, 'forgeTasks')).toBeUndefined()
+    expect(
+      namespaceFaceOf(
+        { namespaces: new Map([['forgeTasks', {}]]) },
+        'forgeTasks',
+      ),
+    ).toBeUndefined()
+    expect(
+      namespaceFaceOf(
+        { namespaces: new Map([['forgeTasks', { service: null }]]) },
+        'forgeTasks',
+      ),
+    ).toBeUndefined()
+    expect(
+      namespaceFaceOf(
+        { namespaces: new Map([['forgeTasks', { service: 'str' }]]) },
+        'forgeTasks',
+      ),
+    ).toBeUndefined()
+  })
+})
+
+describe('FORGE_CHANNEL_SEG_NAMESPACE 全集映射', () => {
+  it('通道段与 namespace 全集一一对应，且不含死名段（docs/knowledge/settings）', () => {
+    const segs = Object.keys(FORGE_CHANNEL_SEG_NAMESPACE)
+    expect(segs).toEqual([
+      'projects',
+      'fs',
+      'bugs',
+      'worktree',
+      'dirs',
+      'specs',
+      'tasks',
+    ])
+    for (const seg of segs)
+      expect(FORGE_REMOTE_NAMESPACES).toContain(
+        FORGE_CHANNEL_SEG_NAMESPACE[seg],
+      )
+    expect(segs).not.toContain('docs')
+    expect(segs).not.toContain('knowledge')
+    expect(segs).not.toContain('settings')
+  })
+})
+
+describe('ForgeRequiredSubset 声明形状', () => {
+  it('两插件必选子集均为全集的子集（类型面钉——required 项必属 ForgeNamespace）', () => {
+    const subsets: readonly ForgeRequiredSubset[] = [
+      {
+        required: ['forgeProjects', 'forgeFs', 'forgeBugs', 'forgeWorktree'],
+      },
+      { required: ['forgeWorktree'] },
+    ]
+    for (const { required } of subsets)
+      for (const ns of required)
+        expect(FORGE_REMOTE_NAMESPACES).toContain(ns as ForgeNamespace)
+  })
+})

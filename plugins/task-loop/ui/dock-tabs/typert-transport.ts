@@ -1,29 +1,31 @@
 // dock tab 族 Typert 传输适配（1.13 随六组件迁包，fix-15 同径）：通道字符串
 // （forge:<seg>/<method>，contracts 常量单源）映射到官方 Typert remote face 的 namespace
-// 方法（installForgeRemoteFace 页内锚解析缝逐调用现查；namespace 取法 = rpc.ts
+// 方法（installForgeRemoteFace 页内锚解析缝逐调用现查；namespace 取法 = lib-ui
 // namespaceFaceOf 归一——Map/对象/顶层三形态零漂移）：在场通道照常送达；缺席通道
 // （官方宿主 registry 未提供对应 namespace）= typed 拒绝信封（RpcErr 形），消费面既有
 // 错误相位收敛，零槽渲染崩溃。forgeTasks = 本包自有 namespace（host 半 Typert 工件
 // 另批落位——face 缺席同径 typed 降级）。preload dshForge transport 不随迁（本包 client
 // 产物零 dshForge 引用——self-containment 机检锚）。
 import { createForgeRpcClient, type ForgeTransport } from './rpc-channels.js'
+import { forgeRemoteFaceOf } from '../rpc.js'
 import {
-  forgeRemoteFaceOf,
+  FORGE_CHANNEL_SEG_NAMESPACE,
   namespaceFaceOf,
-  type ForgeRemoteFace,
-} from '../rpc.js'
+  type ForgeNamespace,
+} from '@dsh-forge/lib-ui/forge-remote-namespaces'
 
-/** 通道 seg → Typert namespace（可选族集；contracts channels 常量的 seg 单源映射）。
- *  2.9 死依赖拔除：projects/fs/bugs/features 行移除——task-loop ui 侧零消费（逐族核销
- *  去向列任务结算；消费方在 project 包侧副本），通道命中即 typed 降级不阻断其余族。 */
-const SEG_NAMESPACE: Readonly<Record<string, keyof ForgeRemoteFace>> = {
-  worktree: 'forgeWorktree',
-  dirs: 'forgeDirs',
-  tasks: 'forgeTasks',
-  docs: 'forgeDocs',
-  knowledge: 'forgeKnowledge',
-  settings: 'forgeSettings',
-}
+/** 通道 seg → Typert namespace（单源 = lib-ui FORGE_CHANNEL_SEG_NAMESPACE 全集投影；
+ *  本包消费白名单 = worktree/dirs/tasks，白名单外通道 = typed 降级不阻断其余族。
+ *  2.9 死依赖拔除 + M3 死名删除：projects/fs/bugs 行不在白名单——task-loop ui 侧零消费；
+ *  docs/knowledge/settings 三个死名已从 lib-ui 全集删除，对应通道命中即 typed 降级，
+ *  降级报错文案随之变化属预期。 */
+const TASK_LOOP_SEGS: ReadonlySet<string> = new Set([
+  'worktree',
+  'dirs',
+  'tasks',
+])
+const segNamespaceOf = (seg: string): ForgeNamespace | undefined =>
+  TASK_LOOP_SEGS.has(seg) ? FORGE_CHANNEL_SEG_NAMESPACE[seg] : undefined
 
 /** 通道字符串解析（forge:<seg>/<method>——形状漂移 = null 调用方 typed 降级） */
 function channelPartsOf(
@@ -41,7 +43,7 @@ function channelPartsOf(
 export function typertTransport(): ForgeTransport {
   return async (channel, payload) => {
     const parts = channelPartsOf(channel)
-    const namespaceName = parts === null ? undefined : SEG_NAMESPACE[parts.seg]
+    const namespaceName = parts === null ? undefined : segNamespaceOf(parts.seg)
     const face = forgeRemoteFaceOf()
     const namespace =
       face === undefined || namespaceName === undefined

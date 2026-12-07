@@ -257,8 +257,8 @@ export {
 // （ui/official-seams.ts——装配缝归插件域，宿主只做 wiring）；inject 声明官方服务含
 // uiConversation（bug 2dde7c9e 候选 A——entry fiber 依赖表 Loader 级等待 + 后到补激活，
 // 官方 ui-secret-mask/ui-workflow-run 同配方先例；缺席宿主 entry 挂起 = fail-loud 形态，
-// reconcile failures 可见诊断）。六族 namespace 键与形状校验单源 = ui/rpc.ts（FORGE_REMOTE_
-// NAMESPACES + FORGE_REMOTE_OPTIONAL_NAMESPACES + forgeFaceOf——bug 145b3d3b 归一修口所在，
+// reconcile failures 可见诊断）。六族 namespace 键与形状校验单源 = lib-ui forge-remote-
+// namespaces + ui/rpc.ts（FORGE_REQUIRED 必选子集 + forgeFaceOf——bug 145b3d3b 归一修口所在，
 // 本文件零副本）。inject 子 fiber 边只声明五硬族 + remote.forgeDirs；remote.forgeSpecs
 // 禁入 inject 边（spec 外插件缺席 = 子 fiber 挂死红线），其归一走 forgeFaceOf 可选族。
 

@@ -15,10 +15,9 @@ import type {
 import {
   RpcClientError,
   forgeRemoteFaceOf,
-  namespaceFaceOf,
   type ForgeRemoteFace,
-  type ForgeRemoteNamespaceFace,
 } from './rpc.js'
+import { namespaceFaceOf } from '@dsh-forge/lib-ui/forge-remote-namespaces'
 
 // ── 聚合 DTO 结构镜像（host 半 host/assembly/typert-remotes.ts 单源——client 束自含纪律：
 // type-only 形态经本镜像收口；两侧同形由 tests/ui 结构赋值机检 pin）──
@@ -89,10 +88,9 @@ export interface ForgeTasksNamespaceFace {
 let forgeTasksResolver: (() => ForgeTasksNamespaceFace | undefined) | undefined
 let tasksDiag: ((line: string) => void) | undefined
 
-/** 官方 ctx.remote face 窄形（forgeTasks 可选族——归一取法经 namespaceFaceOf 三形态回退） */
-type RemoteFaceWithTasks = ForgeRemoteFace & {
-  readonly forgeTasks?: ForgeRemoteNamespaceFace
-}
+/** 官方 ctx.remote face 窄形（forgeTasks 已在 lib-ui ForgeNamespace 全集——映射型可选
+ *  字段语义即本别名；归一取法经 namespaceFaceOf 三形态回退） */
+type RemoteFaceWithTasks = ForgeRemoteFace
 
 /**
  * 安装 forgeTasks namespace 解析缝（entry apply 期 ctx.inject 子 fiber 调用一次）；
@@ -118,11 +116,7 @@ export function forgeTasksFaceOf(): ForgeTasksNamespaceFace | undefined {
   if (local !== undefined) return local
   try {
     const face = forgeRemoteFaceOf() as RemoteFaceWithTasks | undefined
-    return face === undefined
-      ? undefined
-      : (namespaceFaceOf(face, 'forgeTasks' as never) as
-          | ForgeTasksNamespaceFace
-          | undefined)
+    return face === undefined ? undefined : namespaceFaceOf(face, 'forgeTasks')
   } catch {
     return undefined
   }
