@@ -44,11 +44,10 @@ import {
 } from './dock-tabs.js'
 import { DSWF_OVERVIEW_TAB_KEY } from '@dsh-forge/lib-ui'
 import { KEYED_SECTION_M2_KNOWLEDGE_DIR_SLOT } from '../keyed-section.js'
+import type { ForgeWorkbenchBridge } from '@dsh-forge/lib-ui/workbench-service'
 import {
   createWorkbenchBridge,
   initialOverviewContext,
-  type ForgeCenterNav,
-  type WorkbenchBridge,
 } from './bridge-mirror.js'
 
 /** 假 RPC client 构造器（装载在途——SSR 无 effect，恒骨架相位） */
@@ -56,14 +55,9 @@ const pendingClient = vi.fn() as unknown as RpcClientFactory
 
 const NOOP = (): void => {}
 
-const noopNav: ForgeCenterNav = {
-  showKnowledge: () => {},
-  showSession: () => {},
-}
-
 /** 建真桥（快照可写回——setOverviewContext 消费面直测） */
-function freshBridge(): WorkbenchBridge {
-  return createWorkbenchBridge(noopNav)
+function freshBridge(): ForgeWorkbenchBridge {
+  return createWorkbenchBridge()
 }
 
 describe('文档 tab legacy 地址编解码（自宿主壳兼容面——官方宿主零打开径）', () => {

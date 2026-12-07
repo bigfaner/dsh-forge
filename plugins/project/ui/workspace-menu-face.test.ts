@@ -9,10 +9,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { Context } from '@deepseek-ai/cordis'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import {
-  initialOverviewContext,
-  publishWorkbenchBridge,
-} from './dock-tabs/bridge-mirror.js'
+import { initialOverviewContext } from './dock-tabs/bridge-mirror.js'
 import { DSWF_OVERVIEW_TAB_KIND } from './dock-tabs/dock-tabs.js'
 import {
   MENU_ORDER_WORKSPACE_OVERVIEW,
@@ -29,6 +26,14 @@ interface WorkspaceTarget {
   readonly workspaceId: string
   readonly path: string
   readonly displayTitle: string
+}
+
+/** 页内全局桥挂点替身（过渡期：workspace-menu-face 仍读页内全局——本消费面改经
+ *  lib-ui 取面函数取桥后随迁删除；publishWorkbenchBridge 已随 M3 全局发布面删除） */
+function publishWorkbenchBridge(bridge: unknown): void {
+  ;(
+    globalThis as { __DSH_FORGE_WORKBENCH__?: unknown }
+  ).__DSH_FORGE_WORKBENCH__ = bridge
 }
 
 interface RegisteredContribution {

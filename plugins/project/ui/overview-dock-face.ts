@@ -37,12 +37,13 @@ import {
   useSelfAnchor,
   type SelfAnchorServices,
 } from './dock-tabs/self-anchor.js'
+import type { ForgeOverviewContext } from '@dsh-forge/lib-ui/workbench-service'
 import {
-  createWorkbenchBridge,
-  type DshForgeWorkbenchGlobal,
-  type ForgeOverviewContext,
-  type WorkbenchBridge,
-} from './dock-tabs/bridge-mirror.js'
+  provideWorkbenchBridge,
+  type ForgeWorkbenchBridge,
+  type WorkbenchProvideFace,
+} from '@dsh-forge/lib-ui/workbench-service'
+import { createWorkbenchBridge } from './dock-tabs/bridge-mirror.js'
 import { registerKeyedSection, type SectionSlotsFace } from './keyed-section.js'
 import {
   buildBugQuickAdder,
@@ -208,42 +209,61 @@ export function registerOverviewDockFace(
   // selfAnchor 服务缝（bug 84acf85c——概览自解析退路的数据源）：声明缝 cb 内现查官方
   // sessions/workspaces 服务（时序纪律同 sidebar-face——槽声明在场时点服务已入座；
   // 缺席 = warn 留痕、inject 空 selfAnchor（= 现行无锚形态零行为差异）。
-  // face 级共享桥（spec project-officialization-closing §2.2 官方宿主无壳——菜单点击
-  // 写锚的通道）：页内全局已有桥（壳宿主 ShellHost 真桥）= 复用不覆盖；缺席 = 本面创建
-  // 并发布页内全局（nav 绑官方 layout.selectPanel，缺席 = 占位不动作——弹窗导航路径
-  // 零消费）。inject 经 `bridge` 一键递达消费切片供概览 tab body 订读（菜单面写页内
-  // 全局 → 同桥 → body 快照更新）。自发布形态（无壳宿主）= 本面挂 TaskDialogOverlays
-  // （此前由 OverviewTabWithBridge 本地桥自挂——桥注入后 local 分派退役，弹窗自挂
-  // 责任随桥归本面，行为面零差异）。
-  const selfPublishedBridge: WorkbenchBridge = ((): WorkbenchBridge => {
-    const g = globalThis as DshForgeWorkbenchGlobal
-    const existing = g.__DSH_FORGE_WORKBENCH__
-    if (existing !== undefined) return existing
-    const layout = (ctx.get as unknown as (name: string) => unknown)(
-      'layout',
-    ) as { selectPanel?: (panelId: string | null) => void } | undefined
-    const bridge = createWorkbenchBridge({
-      showKnowledge: (): void => layout?.selectPanel?.('dswf-knowledge'),
-      showSession: (): void => layout?.selectPanel?.(null),
-    })
-    g.__DSH_FORGE_WORKBENCH__ = bridge
-    return bridge
+  // face 级共享桥（M3 服务键形态）：装配期经 lib-ui provideWorkbenchBridge 带身份判别
+  // 登记（现查命中存活实例 = 复用不重登；否则创建并在 forgeWorkbench 键下登记——登记
+  // 撤销归 ctx.effect 级联）。provide 缝缺席（窄 ctx 宿主/SSR 面）= 本地桥诚实降级 +
+  // warn：概览 body 订读与弹窗自挂载零中断，仅跨插件共享面不开。复用形态（桥属他实例）
+  // = 直接用 ForgeOverviewSectionHost（弹窗挂载归提供方常驻树）；自登记形态挂
+  // TaskDialogOverlays（任务弹窗/转移对话框呈现面，overview 锚回退与 OverviewTabWithBridge
+  // 同判据：桥锚 null → selfAnchor 补位）。inject 经 `bridge` 一键递达消费切片供概览
+  // tab body 订读。
+  const workbenchProvideFace = ((): WorkbenchProvideFace | undefined => {
+    const provide = (
+      ctx.reflect as unknown as
+        | { provide?: (name: string, value: unknown) => unknown }
+        | undefined
+    )?.provide
+    if (typeof provide !== 'function') return undefined
+    const rawGet = ctx.get as unknown as (name: string) => unknown
+    return {
+      get: (name) => rawGet(name) as ForgeWorkbenchBridge | undefined,
+      reflect: {
+        provide: (name, value) => provide(name, value) as () => void,
+      },
+    }
   })()
-  const selfPublished = ((): boolean => {
-    const g = globalThis as DshForgeWorkbenchGlobal
-    return g.__DSH_FORGE_WORKBENCH__ === selfPublishedBridge
-  })()
+  const existingBridge = workbenchProvideFace?.get('forgeWorkbench')
+  let workbenchBridge: ForgeWorkbenchBridge
+  let selfProvided: boolean
+  if (workbenchProvideFace !== undefined) {
+    const registration = provideWorkbenchBridge(
+      workbenchProvideFace,
+      createWorkbenchBridge,
+    )
+    workbenchBridge = registration.bridge
+    // 复用（登记前已命中同一存活桥）= 不自登记形态；登记缝竞速采纳他桥亦如实判复用
+    selfProvided = existingBridge !== registration.bridge
+    ctx.effect?.call?.(
+      ctx as object,
+      () => registration.dispose,
+      'forgeWorkbench: 桥登记',
+    )
+  } else {
+    workbenchBridge = createWorkbenchBridge()
+    selfProvided = true
+    console.warn(
+      '[dsh-forge/project] ctx.reflect.provide absent——forgeWorkbench 桥不登记（本地桥降级，跨插件共享面不开）',
+    )
+  }
   const SELF_ANCHOR_PROJECT_RESOLVER = anchorProjectResolver()
-  const bridgeSubscribe =
-    selfPublishedBridge.subscribe.bind(selfPublishedBridge)
-  const bridgeSnapshot =
-    selfPublishedBridge.getSnapshot.bind(selfPublishedBridge)
-  // 自发布形态的 body 宿主（React.createElement——本文件保持 .ts 零 JSX）：
+  const bridgeSubscribe = workbenchBridge.subscribe.bind(workbenchBridge)
+  const bridgeSnapshot = workbenchBridge.getSnapshot.bind(workbenchBridge)
+  // 自登记形态的 body 宿主（React.createElement——本文件保持 .ts 零 JSX）：
   // ForgeOverviewSectionHost 原样 + TaskDialogOverlays（桥自挂——无壳宿主任务弹窗/
   // 转移对话框呈现面，overview 锚回退与 OverviewTabWithBridge 同判据：桥锚 null →
-  // selfAnchor 补位）。复用壳真桥形态 = 直接用 ForgeOverviewSectionHost（弹窗挂载
-  // 归 ShellHost 常驻树）。
-  const BodyHost: (props: Record<string, unknown>) => ReactNode = selfPublished
+  // selfAnchor 补位）。复用他实例桥形态 = 直接用 ForgeOverviewSectionHost（弹窗挂载
+  // 归提供方常驻树）。
+  const BodyHost: (props: Record<string, unknown>) => ReactNode = selfProvided
     ? (props: Record<string, unknown>): ReactNode => {
         const snapshot = useSyncExternalStore(
           bridgeSubscribe,
@@ -267,7 +287,7 @@ export function registerOverviewDockFace(
           undefined,
           createElement(ForgeOverviewSectionHost, props as never),
           createElement(TaskDialogOverlays, {
-            bridge: selfPublishedBridge,
+            bridge: workbenchBridge,
             overview,
             ...(props['sidebarRight'] !== undefined
               ? { sidebarRight: props['sidebarRight'] }
@@ -379,18 +399,18 @@ export function registerOverviewDockFace(
         // spec/任务行「打开新会话」入口（行头/诊断/派发——openSessionWithPreset 组合子；
         // uiWorkspace/sessions 缺席 = 键缺席，入口不呈现）
         ...(openSession !== undefined ? { openSession } : {}),
-        // face 级共享桥消费切片（spec project-officialization-closing §2.2——菜单点击
-        // 写锚的读面；body 经 props.bridge 订读快照，写面走页内全局 __DSH_FORGE_WORKBENCH__）
+        // face 级共享桥消费切片（forgeWorkbench 服务键桥——菜单面/知识面经取面函数
+        // 现取同桥；body 经 props.bridge 订读快照，写面透传）
         bridge: {
           subscribe: bridgeSubscribe,
           getSnapshot: bridgeSnapshot,
           openTaskDrawer: (taskId: string): void => {
-            selfPublishedBridge.openTaskDrawer(taskId)
+            workbenchBridge.openTaskDrawer(taskId)
           },
           openTaskTransition: (
-            payload: Parameters<WorkbenchBridge['openTaskTransition']>[0],
+            payload: Parameters<ForgeWorkbenchBridge['openTaskTransition']>[0],
           ): void => {
-            selfPublishedBridge.openTaskTransition(payload)
+            workbenchBridge.openTaskTransition(payload)
           },
         },
       }

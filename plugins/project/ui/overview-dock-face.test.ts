@@ -12,12 +12,29 @@ import { SIDEBAR_RIGHT_PANE_TAB_SLOT } from './official-seams.js'
 
 const OVERVIEW_KEY = 'dswf-overview'
 
-const workbenchGlobal = (): { __DSH_FORGE_WORKBENCH__?: unknown } =>
-  globalThis as { __DSH_FORGE_WORKBENCH__?: unknown }
+/** cordis Context 同型服务注册表假体（provide 拒重 + disposer 注销 + reflect.get 现查） */
+function serviceRegistry(): {
+  get(name: string): unknown
+  provide(name: string, value: unknown): () => void
+  peek(name: string): unknown
+} {
+  const services = new Map<string, unknown>()
+  return {
+    get: (name) => services.get(name),
+    provide: (name, value) => {
+      if (services.has(name))
+        throw new Error(`service "${name}" is already provided`)
+      services.set(name, value)
+      return () => {
+        services.delete(name)
+      }
+    },
+    peek: (name) => services.get(name),
+  }
+}
 
 afterEach(() => {
   vi.restoreAllMocks()
-  workbenchGlobal().__DSH_FORGE_WORKBENCH__ = undefined
 })
 
 interface Occupant {
@@ -88,11 +105,16 @@ function officialishSlots(): SectionSlotsFace & {
   return slots as never
 }
 
-/** 形状合法 ctx（sidebarRightTabs 同型假体——register 可预占 id 抛错 + subscribe 同步失效通知，
- *  官方 SidebarRightTabRegistry 同型：register disposer 内 refresh()→notify） */
+/** 形状合法 ctx（sidebarRightTabs 同型假体 + forgeWorkbench 服务注册表——register 可
+ *  预占 id 抛错 + subscribe 同步失效通知 + provide 拒重，官方 SidebarRightTabRegistry /
+ *  cordis reflect 同型：register disposer 内 refresh()→notify） */
 function fakeCtx(taken: readonly string[] = []): {
   get(name: string): unknown
-  reflect: { get(name: string): unknown }
+  reflect: {
+    get(name: string): unknown
+    provide(name: string, value: unknown): () => void
+  }
+  services: ReturnType<typeof serviceRegistry>
   effects: [string, () => (() => void) | undefined][]
   notifyRegistry(): void
   releaseOverviewType(): void
@@ -103,6 +125,7 @@ function fakeCtx(taken: readonly string[] = []): {
   const notify = (): void => {
     for (const listener of listeners) listener()
   }
+  const services = serviceRegistry()
   // 注册表单例（同一服务对象——用例可包装 register 注入其它拒绝形态）
   const tabs: Record<string, unknown> = {
     register: (definition: { readonly id: string }) => {
@@ -128,6 +151,7 @@ function fakeCtx(taken: readonly string[] = []): {
     },
   }
   return {
+    services,
     effects,
     notifyRegistry: notify,
     releaseOverviewType: () => {
@@ -136,7 +160,12 @@ function fakeCtx(taken: readonly string[] = []): {
       if (i >= 0) takenIds.splice(i, 1)
       notify()
     },
-    get: (name: string) => (name === 'sidebarRightTabs' ? tabs : undefined),
+    get: (name: string) =>
+      name === 'sidebarRightTabs' ? tabs : services.get(name),
+    reflect: {
+      get: (name: string) => services.get(name),
+      provide: services.provide,
+    },
     effect: (factory: () => (() => void) | undefined, name?: string) => {
       effects.push([name ?? '', factory])
       return undefined
@@ -384,7 +413,7 @@ describe('registerOverviewDockFace（裁决 1——project 概览拥有者两段
     ).toBeUndefined()
   })
 
-  it('face 级共享桥（卡 2.2）：inject 递达 bridge 消费切片；页内全局缺席时创建并发布', () => {
+  it('face 级共享桥（M3 服务键）：装配期经 forgeWorkbench 键登记桥；inject 切片与登记桥同源', () => {
     const slots = officialishSlots()
     let face: (() => Record<string, unknown>) | undefined
     const original = slots.register
@@ -394,21 +423,11 @@ describe('registerOverviewDockFace（裁决 1——project 概览拥有者两段
       return original(options, component)
     }
     const ctx = fakeCtx()
-    const baseGet = ctx.get.bind(ctx)
-    ctx.get = (name: string) =>
-      name === 'layout' ? { selectPanel: () => {} } : baseGet(name)
     registerOverviewDockFace(ctx as never, slots)
     expect(face).toBeTypeOf('function')
-    const record = face!()
-    const slice = record['bridge'] as {
+    // 装配期登记：forgeWorkbench 服务在座，桥快照为合法初值
+    const provided = ctx.services.peek('forgeWorkbench') as {
       subscribe: unknown
-      getSnapshot: () => unknown
-      openTaskDrawer: (taskId: string) => void
-      openTaskTransition: (payload: Record<string, unknown>) => void
-    }
-    expect(typeof slice.subscribe).toBe('function')
-    expect(typeof slice.getSnapshot).toBe('function')
-    const published = workbenchGlobal().__DSH_FORGE_WORKBENCH__ as {
       getSnapshot: () => {
         overview: { projectId: string | null; workspaceId: string | null }
       }
@@ -417,25 +436,64 @@ describe('registerOverviewDockFace（裁决 1——project 概览拥有者两段
         workspaceId: string | null
       }) => void
     }
-    expect(published).toBeDefined()
-    // 菜单面写通道：写页内全局桥 → inject 切片订读同快照（同桥零镜像）
-    published.setOverviewContext({ projectId: 'p-9', workspaceId: null })
-    expect(
-      (slice.getSnapshot() as { overview: { projectId: string | null } })
-        .overview.projectId,
-    ).toBe('p-9')
+    expect(provided).toBeDefined()
+    expect(provided.getSnapshot().overview.projectId).toBeNull()
+    // inject 切片订读同桥（同桥零镜像）：写登记桥 → 切片快照同步更新
+    provided.setOverviewContext({ projectId: 'p-9', workspaceId: null })
+    const slice = face!()['bridge'] as {
+      subscribe: unknown
+      getSnapshot: () => { overview: { projectId: string | null } }
+      openTaskDrawer: (taskId: string) => void
+      openTaskTransition: (payload: Record<string, unknown>) => void
+    }
+    expect(slice.getSnapshot().overview.projectId).toBe('p-9')
     // 写面透传（任务弹窗/转移对话框通道）
     expect(typeof slice.openTaskDrawer).toBe('function')
     expect(typeof slice.openTaskTransition).toBe('function')
+    // 登记撤销归 effect 级联：dispose 后服务注销
+    const bridgeEffect = ctx.effects.find(([name]) =>
+      name.includes('forgeWorkbench'),
+    )
+    expect(bridgeEffect).not.toBeUndefined()
+    bridgeEffect?.[1]()?.()
+    expect(ctx.services.peek('forgeWorkbench')).toBeUndefined()
   })
 
-  it('壳真桥在场：inject 复用页内全局真桥，不覆盖发布', () => {
-    const shellSnapshot = { overview: { projectId: null, workspaceId: null } }
-    const realBridge = {
-      getSnapshot: (): unknown => shellSnapshot,
-      subscribe: (): (() => void) => () => {},
-    }
-    workbenchGlobal().__DSH_FORGE_WORKBENCH__ = realBridge
+  it('同名服务已登记：复用存活桥不抛错、不重复登记（dispose no-op——不持有他实例注销责任）', () => {
+    const slots = officialishSlots()
+    const ctx = fakeCtx()
+    const first = registerOverviewDockFace(ctx as never, slots)
+    const registered = ctx.services.peek('forgeWorkbench')
+    // 同一 ctx 二次装配（热更新竞态同象）：不抛错，服务键下仍是首装配的桥
+    expect(() =>
+      registerOverviewDockFace(ctx as never, officialishSlots()),
+    ).not.toThrow()
+    expect(ctx.services.peek('forgeWorkbench')).toBe(registered)
+    expect(first.registered).toContain(
+      `${SIDEBAR_RIGHT_PANE_TAB_SLOT}:dswf-overview`,
+    )
+  })
+
+  it('已登记桥经 dispose 失效（宿主注销 + 标识置空）：再装配时在新名下重新登记新桥', () => {
+    const slots = officialishSlots()
+    const ctx = fakeCtx()
+    registerOverviewDockFace(ctx as never, slots)
+    const first = ctx.services.peek('forgeWorkbench')
+    // 首装配的登记撤销（effect 级联）——桥失效（服务注销）
+    const bridgeEffect = ctx.effects.find(([name]) =>
+      name.includes('forgeWorkbench'),
+    )
+    bridgeEffect?.[1]()?.()
+    expect(ctx.services.peek('forgeWorkbench')).toBeUndefined()
+    // 再装配：判无主 → 自己名下登记新桥
+    registerOverviewDockFace(ctx as never, slots)
+    const second = ctx.services.peek('forgeWorkbench')
+    expect(second).toBeDefined()
+    expect(second).not.toBe(first)
+  })
+
+  it('reflect.provide 缝缺席：装配不炸，桥降级为本地桥（概览 body 订读零中断）', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const slots = officialishSlots()
     let face: (() => Record<string, unknown>) | undefined
     const original = slots.register
@@ -444,9 +502,14 @@ describe('registerOverviewDockFace（裁决 1——project 概览拥有者两段
       if (o.inject !== undefined) face = o.inject
       return original(options, component)
     }
-    registerOverviewDockFace(fakeCtx() as never, slots)
+    const ctx = fakeCtx()
+    const raw = ctx as unknown as Record<string, unknown>
+    raw['reflect'] = { get: () => undefined }
+    expect(() => registerOverviewDockFace(ctx as never, slots)).not.toThrow()
+    expect(
+      warn.mock.calls.some((c) => String(c[0]).includes('forgeWorkbench')),
+    ).toBe(true)
     const slice = face!()['bridge'] as { getSnapshot: () => unknown }
-    expect(workbenchGlobal().__DSH_FORGE_WORKBENCH__).toBe(realBridge)
-    expect(slice.getSnapshot()).toBe(shellSnapshot)
+    expect(typeof slice.getSnapshot).toBe('function')
   })
 })

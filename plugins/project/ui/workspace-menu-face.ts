@@ -29,11 +29,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import { emitDiagOrFallback } from '@dsh-forge/lib-diag'
 import { IconGaugeOutlineRegular } from './icons.js'
 import { anchorProjectResolver } from './dock-tabs/anchor-resolver.js'
-import {
-  initialOverviewContext,
-  type DshForgeWorkbenchGlobal,
-  type ForgeOverviewContext,
-} from './dock-tabs/bridge-mirror.js'
+import type { ForgeOverviewContext } from '@dsh-forge/lib-ui/workbench-service'
+import { initialOverviewContext } from './dock-tabs/bridge-mirror.js'
 import { DSWF_OVERVIEW_TAB_KIND } from './dock-tabs/dock-tabs.js'
 import { createForgeRpcClient, type ForgeRpcClient } from './rpc.js'
 
@@ -208,14 +205,16 @@ export function registerWorkspaceMenuFace(
       )
     })
   }
-  // 工作台桥锚写面（现查不缓存——AGENTS 1.6 检测永不缓存；桥由 overview-dock-face
-  // 装配期发布到页内全局，壳宿主 = 壳真桥复用）。缺席 = 锚定降级留诊断（面板自解析退路）。
+  // 工作台桥锚写面（现查不缓存——AGENTS 1.6 检测永不缓存；过渡期仍读页内全局——
+  // 桥发布改 forgeWorkbench 服务键后本消费面改经 lib-ui 取面函数现取）。缺席 =
+  // 锚定降级留诊断（面板自解析退路）。
   const overviewBridgeWrite = (): OverviewBridgeWriteFace | undefined => {
-    const bridge = (globalThis as DshForgeWorkbenchGlobal)
+    const bridge = (globalThis as { __DSH_FORGE_WORKBENCH__?: unknown })
       .__DSH_FORGE_WORKBENCH__
     return bridge !== undefined &&
-      typeof bridge.setOverviewContext === 'function'
-      ? bridge
+      typeof (bridge as OverviewBridgeWriteFace).setOverviewContext ===
+        'function'
+      ? (bridge as OverviewBridgeWriteFace)
       : undefined
   }
   // 点击动作缺省真身（spec §2.2）：openTab 打开概览 tab → 休眠补判展开（展开面缺席/

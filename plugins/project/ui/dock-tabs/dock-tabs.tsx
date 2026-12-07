@@ -65,13 +65,14 @@ import {
 } from './overview/drawer/transition-dialog.js'
 import { TaskDrawer, useTaskDetail } from './overview/drawer/index.js'
 import { useProjectDocsRoot } from './overview/overview-data.js'
+import type {
+  ForgeOverviewContext,
+  ForgeTaskFocus,
+  ForgeWorkbenchBridge,
+} from '@dsh-forge/lib-ui/workbench-service'
 import {
   createWorkbenchBridge,
-  type ForgeCenterNav,
   initialOverviewContext,
-  type ForgeOverviewContext,
-  type ForgeTaskFocus,
-  type WorkbenchBridge,
 } from './bridge-mirror.js'
 import {
   useActiveSessionId,
@@ -446,7 +447,7 @@ export interface ForgeOverviewTabProps {
   /** 工作台桥（插件 inject face——锚定上下文订阅源 + 弹窗/对话框写面；缺席 = 无壳宿主：
    *  锚走自解析缝、弹窗/对话框由本 tab body 自挂载） */
   readonly bridge?: Pick<
-    WorkbenchBridge,
+    ForgeWorkbenchBridge,
     'subscribe' | 'getSnapshot' | 'openTaskDrawer' | 'openTaskTransition'
   >
   /** 官方右栏导航服务（插件 inject face——文档开出缝；缺席 = 文档行非交互呈现） */
@@ -534,23 +535,16 @@ export function ForgeOverviewSectionHost({
     </>
   )
 }
-/** 无壳宿主本地桥导航位（官方宿主无 layout 桥面——弹窗路径零消费，占位不动作） */
-const LOCAL_BRIDGE_NAV: ForgeCenterNav = {
-  showKnowledge: () => {},
-  showSession: () => {},
-}
-
 type OverviewBridgeSource = NonNullable<ForgeOverviewTabProps['bridge']>
 
 /** 概览 tab body 桥订阅层（useSyncExternalStore 读锚定上下文 + 任务聚焦 + 弹窗受控态
- *  ——ShellHost/pill 点击写回驱动；任务行 → 弹窗/对话框经桥写面[D23 跨树通道]）。
- *  无壳宿主（桥注入缺席——官方 web/desktop）：任务详情弹窗与转移对话框由本层自挂载
- *  ——插件本地桥（不发布页内全局）承载受控态；壳宿主在场维持 ShellHost 挂载，零行为差异。 */
+ *  ——服务键桥写回驱动；任务行 → 弹窗/对话框经桥写面[D23 跨树通道]）。
+ *  桥注入缺席（官方 web/desktop 概览 body 独立消费形态）：任务详情弹窗与转移对话框由
+ *  本层自挂载——插件本地桥（不登记服务键）承载受控态；壳宿主在场维持 ShellHost 挂载，
+ *  零行为差异。 */
 function OverviewTabWithBridge(props: ForgeOverviewTabProps): ReactNode {
   const shellBridge = props.bridge
-  const [localBridge] = useState(() =>
-    createWorkbenchBridge(LOCAL_BRIDGE_NAV, { publish: false }),
-  )
+  const [localBridge] = useState(() => createWorkbenchBridge())
   const local = shellBridge === undefined
   const bridge: OverviewBridgeSource = shellBridge ?? localBridge
   const subscribe = useCallback(
@@ -639,7 +633,7 @@ function OverviewTabWithBridge(props: ForgeOverviewTabProps): ReactNode {
 export interface TaskDialogOverlaysProps {
   /** 受控桥（subscribe/getSnapshot + 关闭写面） */
   readonly bridge: Pick<
-    WorkbenchBridge,
+    ForgeWorkbenchBridge,
     'subscribe' | 'getSnapshot' | 'closeTaskDrawer'
   >
   /** 锚定项目上下文（projectId null = 两窗均不挂载——不猜项目） */
