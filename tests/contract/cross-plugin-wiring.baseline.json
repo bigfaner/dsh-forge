@@ -1,6 +1,6 @@
 {
   "generatedAt": "2026-12-07",
-  "generatedOn": "分支 plugins 容器开跑时的 HEAD（第二批接线未动）——人工核对生成；五条 spec↔task-loop 服务键登记为存量缺口（gap，判定豁免），forge/spec-tiers-query 双侧俱在登记为 wired；2.2 结算更新——五条 spec↔task-loop 服务键契约双侧拆线完成出清（改登记为六事件契约，双侧 wired），forge/spec-handoff 写入方迁 spec 侧；fix-1 结算更新——spec-list-query/spec-anchor-query spec 提供方监听挂接完成，两条 gap 出清翻 wired；fix-4 结算更新——三条 serial 查询消费方判定改 lib-call（lib 补 onForgeTaskSettlementsQuery/onForgeSpecListQuery/onForgeSpecAnchorQuery 类型化挂接，spec/task-loop 真实挂接改经这些函数），literal 渠道匹配改在剥注释文本上进行；盘点补登更新（2026-12-07 收口复核）——补登 8 条漏登契约：服务键 forge.dirFacts / forge.bugs / forgeCombo / forgeTasks / forgeSpecs / knowledge（在场标记）与事件 forge/binding-mismatch（emit）/ slash/input-insert-text（bail），其中 forgeTasks/forgeSpecs/knowledge 消费方由 forge 在场守卫逐键直读承担（守卫同批改常量/字面量直读，计算键拼名退役）；literal 调用点锚更新（5.1——堵 forge/binding-mismatch 假绿通道）——cordis-event literal 条目 match 加 anchor: call-site（锚 emit 族接线调用点事件名实参，字面量或经常量表回值标识符，裸文本不算），forge/binding-mismatch producer 加 viaConst: FORGE_BINDING_MISMATCH_EVENT pin；发现模式对经常量发射生效，字面量禁令口径不变（只禁字面量，经常量发射经 viaConst pin 承担纪律）；文本匹配退役更新（5.2——接线锚清除残余文本匹配在场判据）——扫描器补三类调用点采集：①循环 provide 常量表形态（provide.call(reflect, key, …) 的 key 经本文件解构绑定追溯常量表，命中时表内每字符串值各记一次带键 provide 调用点——PROJECT_SEAM_KEYS 五缝即此形态）；②provide.call(reflect, CONST, …) 接收者显传第二实参位与 session.append(CONST, …) 第一实参位正式入判据；③call-arg 锚（任意调用实参位字面量/常量回值）与会话读侧 switch case 分发子句（session-append 锚 role: read，与 role: append 判别防同包跨侧虚绿）；六条残余文本匹配契约全部改调用点锚：forge.projects/forge.worktrees/forge.dirFacts/forge.bugs producer 改 reflect provide（PROJECT_SEAM_KEYS 循环 provide 回值）、knowledge producer 改 reflect provide（provide.call 形态常量回值）、forge/spec-handoff 改 session-append 锚（producer role append / consumer role read）、forge.dirFacts consumer 改 call-arg（seamFaceOf 缝键实参）、dirKeys consumer 改 call-arg（startsWith 前缀常量实参）；findSites 文本匹配分支删除——「剥注释文本里出现过」不再是合法在场判据；任务 8 结算更新（2026-12-08）——在场标记键 forgeCombo/forgeTasks/forgeSpecs/knowledge 四条整条删除出清（互斥判据改 forge/plugin-presence-query bail 问询），登记 forge/plugin-presence-query bail 条目（producer 与 consumer 按双向关系登记）",
+  "generatedOn": "分支 plugins 容器开跑时的 HEAD（第二批接线未动）——人工核对生成；五条 spec↔task-loop 服务键登记为存量缺口（gap，判定豁免），forge/spec-tiers-query 双侧俱在登记为 wired；2.2 结算更新——五条 spec↔task-loop 服务键契约双侧拆线完成出清（改登记为六事件契约，双侧 wired），forge/spec-handoff 写入方迁 spec 侧；fix-1 结算更新——spec-list-query/spec-anchor-query spec 提供方监听挂接完成，两条 gap 出清翻 wired；fix-4 结算更新——三条 serial 查询消费方判定改 lib-call（lib 补 onForgeTaskSettlementsQuery/onForgeSpecListQuery/onForgeSpecAnchorQuery 类型化挂接，spec/task-loop 真实挂接改经这些函数），literal 渠道匹配改在剥注释文本上进行；盘点补登更新（2026-12-07 收口复核）——补登 8 条漏登契约：服务键 forge.dirFacts / forge.bugs / forgeCombo / forgeTasks / forgeSpecs / knowledge（在场标记）与事件 forge/binding-mismatch（emit）/ slash/input-insert-text（bail），其中 forgeTasks/forgeSpecs/knowledge 消费方由 forge 在场守卫逐键直读承担（守卫同批改常量/字面量直读，计算键拼名退役）；literal 调用点锚更新（5.1——堵 forge/binding-mismatch 假绿通道）——cordis-event literal 条目 match 加 anchor: call-site（锚 emit 族接线调用点事件名实参，字面量或经常量表回值标识符，裸文本不算），forge/binding-mismatch producer 加 viaConst: FORGE_BINDING_MISMATCH_EVENT pin；发现模式对经常量发射生效，字面量禁令口径不变（只禁字面量，经常量发射经 viaConst pin 承担纪律）；文本匹配退役更新（5.2——接线锚清除残余文本匹配在场判据）——扫描器补三类调用点采集：①循环 provide 常量表形态（provide.call(reflect, key, …) 的 key 经本文件解构绑定追溯常量表，命中时表内每字符串值各记一次带键 provide 调用点——PROJECT_SEAM_KEYS 五缝即此形态）；②provide.call(reflect, CONST, …) 接收者显传第二实参位与 session.append(CONST, …) 第一实参位正式入判据；③call-arg 锚（任意调用实参位字面量/常量回值）与会话读侧 switch case 分发子句（session-append 锚 role: read，与 role: append 判别防同包跨侧虚绿）；六条残余文本匹配契约全部改调用点锚：forge.projects/forge.worktrees/forge.dirFacts/forge.bugs producer 改 reflect provide（PROJECT_SEAM_KEYS 循环 provide 回值）、knowledge producer 改 reflect provide（provide.call 形态常量回值）、forge/spec-handoff 改 session-append 锚（producer role append / consumer role read）、forge.dirFacts consumer 改 call-arg（seamFaceOf 缝键实参）、dirKeys consumer 改 call-arg（startsWith 前缀常量实参）；findSites 文本匹配分支删除——「剥注释文本里出现过」不再是合法在场判据；任务 8 结算更新（2026-12-08）——在场标记键 forgeCombo/forgeTasks/forgeSpecs/knowledge 四条整条删除出清（互斥判据改 forge/plugin-presence-query bail 问询），登记 forge/plugin-presence-query bail 条目（producer 与 consumer 按双向关系登记）；任务 9 结算更新（2026-12-08）——experts 事件化一批：登记 forge/expert-root-declared 与 forge/expert-roots-request 两条 emit 双侧条目，另登 forge/expert-profile-query 与 forge/expert-list-query 两条 serial 应答侧先行条目（producer required 0——task-loop 发射侧归任务 10 接线后翻 1，先登防 reconcileLibEvents 发现模式报漏登）；forge/spec/knowledge 三处 experts 服务键读取与 internal/service 迟到补偿退役，experts 服务键条目 consumer 相应收敛到 task-loop 两处（任务 10 出清整条）",
   "identityRule": "identity = 契约名（lib 单源导出常量的值，或官方/约定名字面量）；文件路径与函数名只进 sites 结果输出，不参与匹配",
   "channels": [
     {
@@ -11,7 +11,7 @@
     {
       "channel": "cordis-event",
       "scanAnchor": "成员调用 emit/parallel/bail/serial/waterfall/on 或同名窄面直呼的事件名实参（字面量或经常量表回值标识符；bail 窄面回落第二实参），或 @dsh-forge/lib-api/plugin-events 值导入的 emit*/on*/query* 调用；literal 类条目（anchor: call-site）锚在调用点——裸文本出现（常量声明/诊断文案/注释）不算；分发模式按成员名/lib 函数语义登记",
-      "entries": 10
+      "entries": 14
     },
     {
       "channel": "session-event",
@@ -152,13 +152,10 @@
       },
       "consumer": {
         "required": 1,
-        "found": 5,
+        "found": 2,
         "sites": [
-          "plugins/spec/host/index.ts",
-          "plugins/knowledge/host/index.ts",
           "plugins/task-loop/host/assembly/tool-family.ts",
-          "plugins/task-loop/host/index.ts",
-          "plugins/forge/host/index.ts"
+          "plugins/task-loop/host/index.ts"
         ],
         "match": {
           "kind": "reflect",
@@ -167,7 +164,7 @@
         }
       },
       "status": "wired",
-      "note": "expert-squad 提供 experts 注册表；spec/knowledge/task-loop 每消费点现查不缓存（AGENTS 1.6）；forge 侧两处直读（registerBuiltinExpertsRoot 注册现查 + 在场守卫逐键直读 EXPERTS_SERVICE_KEY——盘点补登同批由计算键拼名改直读后计入）"
+      "note": "expert-squad 提供 experts 注册表；M2 任务 9 结算更新——experts 事件化一批：forge/spec/knowledge 三处 reflect.get('experts')（registerRoot 注册现查 + internal/service 迟到补偿）随广播声明退役删除；task-loop 消费面（expertsFaceOf 现查 + tool-family 双通道防御读取）保留到任务 10 才退役（提前删会让发现模式报漏登）"
     },
     {
       "id": "dirKeys.<declarer>",
@@ -493,6 +490,124 @@
       },
       "status": "wired",
       "note": "M2 任务 8：在场标记键 forgeCombo/forgeTasks/forgeSpecs/knowledge 出清，互斥判据改 bail 问询双向使用——forge 守卫逐成员 emitForgePluginPresenceQuery 问询，五成员侧经 forgePresenceProbeOf 问询 forge（两半都是 producer，方向相反）；被问方守卫段挂 answerForgePluginPresenceQueries 应答 { present: true }（consumer 半，forge 与五成员互为 producer/consumer——双向关系登记）。bail 同步：守卫段（挂应答监听 → 问询 → 裁决）不跨 await"
+    },
+    {
+      "id": "forge/expert-root-declared",
+      "export": "FORGE_EXPERT_ROOT_DECLARED",
+      "channel": "cordis-event",
+      "mode": "emit",
+      "producer": {
+        "required": 4,
+        "found": 4,
+        "sites": [
+          "plugins/forge/host/index.ts",
+          "plugins/knowledge/host/index.ts",
+          "plugins/spec/host/index.ts",
+          "plugins/task-loop/host/index.ts"
+        ],
+        "match": {
+          "kind": "lib-call",
+          "exports": ["emitForgeExpertRootDeclared"]
+        }
+      },
+      "consumer": {
+        "required": 1,
+        "found": 1,
+        "sites": ["plugins/expert-squad/host/index.ts"],
+        "match": {
+          "kind": "lib-call",
+          "exports": ["onForgeExpertRootDeclared"]
+        }
+      },
+      "status": "wired",
+      "note": "M2 任务 9：四声明方随包 experts/ 目录广播声明（pluginName + dir），expert-squad apply 同步段挂登记监听（幂等键 = 插件名 + resolve 归一化目录），声明方先装/后装两序均收敛；registerRoot 服务调用退役（experts 服务键保留到任务 10）"
+    },
+    {
+      "id": "forge/expert-roots-request",
+      "export": "FORGE_EXPERT_ROOTS_REQUEST",
+      "channel": "cordis-event",
+      "mode": "emit",
+      "producer": {
+        "required": 1,
+        "found": 1,
+        "sites": ["plugins/expert-squad/host/index.ts"],
+        "match": {
+          "kind": "lib-call",
+          "exports": ["emitForgeExpertRootsRequest"]
+        }
+      },
+      "consumer": {
+        "required": 4,
+        "found": 4,
+        "sites": [
+          "plugins/forge/host/index.ts",
+          "plugins/knowledge/host/index.ts",
+          "plugins/spec/host/index.ts",
+          "plugins/task-loop/host/index.ts"
+        ],
+        "match": {
+          "kind": "lib-call",
+          "exports": ["onForgeExpertRootsRequest"]
+        }
+      },
+      "status": "wired",
+      "note": "M2 任务 9：expert-squad apply await 后启动请求广播（声明方先装顺序的收敛径），四声明方挂补发监听幂等重发声明——取代 forge/spec/knowledge 三处 internal/service 迟到补偿"
+    },
+    {
+      "id": "forge/expert-profile-query",
+      "export": "FORGE_EXPERT_PROFILE_QUERY",
+      "channel": "cordis-event",
+      "mode": "serial",
+      "producer": {
+        "required": 0,
+        "found": 0,
+        "sites": [],
+        "match": {
+          "kind": "literal",
+          "literal": "forge/expert-profile-query",
+          "packages": [],
+          "anchor": "call-site"
+        }
+      },
+      "consumer": {
+        "required": 1,
+        "found": 1,
+        "sites": ["plugins/expert-squad/host/index.ts"],
+        "match": {
+          "kind": "lib-call",
+          "exports": ["onForgeExpertProfileQuery"]
+        }
+      },
+      "status": "wired",
+      "note": "M2 任务 9：expert-squad 档案查询应答面先行落地（键存在回档案对象、不存在 { miss:'not-found' }、已禁用 { miss:'disabled' }、registry 未就绪抛错=无应答）；producer required 0 且锚为字面量占位（生产源码零发射点——task-loop 发射侧归任务 10 接线 queryForgeExpertProfile 后改 lib-call 锚并翻 required 1）"
+    },
+    {
+      "id": "forge/expert-list-query",
+      "export": "FORGE_EXPERT_LIST_QUERY",
+      "channel": "cordis-event",
+      "mode": "serial",
+      "producer": {
+        "required": 0,
+        "found": 0,
+        "sites": [],
+        "match": {
+          "kind": "literal",
+          "literal": "forge/expert-list-query",
+          "packages": [],
+          "anchor": "call-site"
+        }
+      },
+      "consumer": {
+        "required": 1,
+        "found": 1,
+        "sites": ["plugins/expert-squad/host/index.ts"],
+        "match": {
+          "kind": "lib-call",
+          "exports": ["onForgeExpertListQuery"]
+        }
+      },
+      "status": "wired",
+      "note": "M2 任务 9：expert-squad 清单查询应答面先行落地（回键与标题清单，[] 合法空池）；producer required 0 且锚为字面量占位（生产源码零发射点——task-loop 发射侧归任务 10 接线 queryForgeExpertList 后改 lib-call 锚并翻 required 1）"
     }
   ]
 }
