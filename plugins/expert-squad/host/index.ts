@@ -137,6 +137,11 @@ const expertSquadConfig: Schemastery<any, any, any> = Schema.object({
 })
 
 import { assertInstallMutex } from '@dsh-forge/lib-util/install-mutex'
+import {
+  answerForgePluginPresenceQueries,
+  forgePresenceProbeOf,
+  type PluginEventOn,
+} from '@dsh-forge/lib-api/plugin-events'
 
 /** 插件收到的 volatile 配置引用形状（与 expertSquadConfig 输出对齐；官方 Volatile 协议）。 */
 export interface ExpertSquadPluginConfig {
@@ -284,7 +289,22 @@ async function expertSquadPlugin(
   config?: ExpertSquadPluginConfig,
 ): Promise<void> {
   // INV-3 安装互斥 loud-fail 守卫（bug ef3e92ea）——任何装配副作用之前首查。
-  assertInstallMutex(ctx, config, '@dsh-forge/expert-squad')
+  // 守卫段同步完成（M2 在场问询双向）：先挂本件应答监听（按被问名字自证在场），
+  // 再经 bail 问询 forge 裁决——全程不跨 await（async apply 的守卫段整体在首个
+  // await——storage.domain.open——之前）。
+  const presenceOn = (ctx as { on?: unknown }).on
+  if (typeof presenceOn === 'function') {
+    answerForgePluginPresenceQueries(
+      (presenceOn as PluginEventOn).bind(ctx),
+      'expert-squad',
+    )
+  }
+  assertInstallMutex(
+    ctx,
+    config,
+    '@dsh-forge/expert-squad',
+    forgePresenceProbeOf(ctx),
+  )
   const connection = ctx.connection
   if (connection === undefined)
     throw new Error(

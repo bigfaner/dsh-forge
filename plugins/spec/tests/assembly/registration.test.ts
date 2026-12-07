@@ -15,7 +15,6 @@ import {
 } from '../../host/assembly/default-assembly.js'
 import { FORGE_SPEC_TOOL_NAMES } from '../../host/tools/index.js'
 import { projectKeyOf as deriveProjectKey } from '@dsh-forge/lib-path'
-import { FORGE_SPECS_SERVICE_KEY } from '../../shared/contract-constants.js'
 import {
   FORGE_SPEC_TRANSITIONED,
   FORGE_TASK_SETTLEMENTS_QUERY,
@@ -107,10 +106,9 @@ describe('default plugin（cordis 装配入口——三态可观测）', () => {
       const t = ctxStub()
       const c = config(tempRoot)
       const dispose = specPlugin(t.ctx, c)
-      // 目录键声明（dirKeys.spec）先于域服务 provide——纯声明不依赖 db
+      // 目录键声明（dirKeys.spec）——域服务 forgeSpecs provide 已退役（M2 任务 8）
       expect(t.provided.map((p) => p.name)).toEqual([
         SPEC_DIR_KEYS_SERVICE_NAME,
-        FORGE_SPECS_SERVICE_KEY,
       ])
       // 协作状态两工具常驻注册（spec-review-and-design 6.2——不按协作状态动态放行）
       expect(t.registered).toEqual([

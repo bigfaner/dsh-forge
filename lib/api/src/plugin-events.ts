@@ -664,6 +664,21 @@ export function onForgePluginPresenceQuery(
 }
 
 /**
+ * 挂在场问询应答监听（被问方守卫段调用——先于本件对对侧的问询，同步段不跨 await）。
+ * 只在被问名字 = self 时应答 { present: true }（被点名即自证在场）；问其它插件不代答
+ * ——bail 取首个非空应答，代答会把别人的在场记到应答方头上。监听随调用方 fiber 卸载
+ * 级联摘除（冲突 throw 即不留下应答面）。
+ */
+export function answerForgePluginPresenceQueries(
+  on: PluginEventOn,
+  self: string,
+): () => void {
+  return onForgePluginPresenceQuery(on, (query) =>
+    query.plugin === self ? { present: true } : undefined,
+  )
+}
+
+/**
  * 同步问询。true = 应答 { present: true }；false = 无应答 / 监听方抛错 / 劣形应答
  * （等同缺席）。bail 同步派发取首个非空应答（CORDIS_FACT）——本函数同步返回，
  * 守卫段不得跨 await。
@@ -677,4 +692,19 @@ export function emitForgePluginPresenceQuery(
   } catch {
     return false
   }
+}
+
+/**
+ * 成员侧互斥判据闭包：问询 forge 是否已激活（同步 bail——签名不带 Promise，
+ * assertInstallMutex 守卫段不得跨 await）。ctx.bail 缺席（非 cordis 宿主）= 恒缺席
+ * 放行（等同问询无人应答）。应答方 = forge apply 守卫段挂的 onForgePluginPresenceQuery
+ * 监听（按被问名字自证在场）。与 lib-util FORGE_PKG 同值单源（跨包零 import 红线——
+ * 同值对账 pin 归 plugins/forge/tests/install-mutex.test.ts）。
+ */
+export function forgePresenceProbeOf(ctx: unknown): () => boolean {
+  const bail = (ctx as { bail?: PluginEventBail }).bail
+  if (typeof bail !== 'function') return () => false
+  const emit = bail.bind(ctx)
+  return () =>
+    emitForgePluginPresenceQuery(emit, { plugin: '@dsh-forge/forge' })
 }

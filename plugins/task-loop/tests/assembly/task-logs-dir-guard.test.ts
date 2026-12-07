@@ -18,10 +18,10 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
 import { FORGE_BASE_DIR_ENTRIES, resolveForgeDirs } from '@dsh-forge/lib-path'
 import { FORGE_PROJECT_PORTS_QUERY } from '@dsh-forge/lib-api/plugin-events'
-import { FORGE_TASKS_SERVICE_KEY } from '../../shared/contract-constants.js'
 import {
   assembleTaskLoopServices,
   createDefaultResolveWorkerContext,
+  type TaskLoopAssembly,
 } from '../../host/assembly/default-assembly.js'
 import taskLoopPlugin from '../../host/index.js'
 import { taskLogsDirOf } from '../../host/domain/tasks/task-logs-dir.js'
@@ -30,6 +30,28 @@ import { renderWorkerContext } from '../../host/domain/tasks/worker-context.js'
 import { SPEC_DIR_ENTRIES } from '../../../spec/host/forge-dir-entries.js'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
+
+/** 域装配捕获（M2 任务 8——forgeTasks 具名服务 provide 退役后，测试侧组合根经
+ *  assembleTaskLoopServices 包装捕获插件装配产物，替代原 reflect 键取面；直通原实现） */
+const assemblyCapture = vi.hoisted(() => ({
+  last: undefined as TaskLoopAssembly | undefined,
+}))
+vi.mock('../../host/assembly/default-assembly.js', async (importOriginal) => {
+  const mod =
+    await importOriginal<
+      typeof import('../../host/assembly/default-assembly.js')
+    >()
+  return {
+    ...mod,
+    assembleTaskLoopServices: (
+      ...args: Parameters<typeof mod.assembleTaskLoopServices>
+    ) => {
+      const services = mod.assembleTaskLoopServices(...args)
+      if (services !== undefined) assemblyCapture.last = services
+      return services
+    },
+  }
+})
 
 function isDir(path: string): boolean {
   try {
@@ -239,7 +261,7 @@ describe('worker 规格目录经注册表 spec.dir 解析（forge-dirs-unificati
       resolveWsPath: () => wsEntry,
       diag: () => {},
     })
-    const tasks = provided.get(FORGE_TASKS_SERVICE_KEY) as {
+    const tasks = assemblyCapture.last!.tasks as {
       addTask(input: {
         acceptanceCriteria: ['验收判据']
         projectKey: string

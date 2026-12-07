@@ -23,11 +23,6 @@ import {
   type SeamDiag,
 } from './assembly/seams.js'
 import {
-  onForgeProjectPortsQuery,
-  type PluginEventOn,
-  type ProjectPortsSnapshot,
-} from '@dsh-forge/lib-api/plugin-events'
-import {
   createProjectsServicePort,
   openProjectsDomainDb,
 } from './assembly/projects-port.js'
@@ -111,6 +106,13 @@ import { attachWorkspaceStreamDiag } from './projects/workspace-stream-diag.js'
 import { deleteWorktree } from './worktrees/worktree-ops.js'
 import { existsSync } from 'node:fs'
 import { assertInstallMutex } from '@dsh-forge/lib-util/install-mutex'
+import {
+  answerForgePluginPresenceQueries,
+  forgePresenceProbeOf,
+  onForgeProjectPortsQuery,
+  type PluginEventOn,
+  type ProjectPortsSnapshot,
+} from '@dsh-forge/lib-api/plugin-events'
 import { installProjectPromptSections } from './prompt/index.js'
 
 /** cordis 插件装载形态（loader 只认 default 导出函数）。 */
@@ -193,7 +195,21 @@ const projectPlugin: ProjectPlugin = (
   config: ProjectHostConfig = {},
 ): (() => void) => {
   // INV-3 安装互斥 loud-fail 守卫（bug ef3e92ea）——任何装配副作用之前首查。
-  assertInstallMutex(ctx, config, '@dsh-forge/project')
+  // 守卫段同步完成（M2 在场问询双向）：先挂本件应答监听（按被问名字自证在场），
+  // 再经 bail 问询 forge 裁决——全程不跨 await。
+  const presenceOn = (ctx as { on?: unknown }).on
+  if (typeof presenceOn === 'function') {
+    answerForgePluginPresenceQueries(
+      (presenceOn as PluginEventOn).bind(ctx),
+      'project',
+    )
+  }
+  assertInstallMutex(
+    ctx,
+    config,
+    '@dsh-forge/project',
+    forgePresenceProbeOf(ctx),
+  )
   const face = ctx as ProjectPluginCtx
   // 诊断兜底按级分流（clean-code-review P1-5——对齐 worktrees/index.ts consoleDiagFallback 正典，
   // bug 7ba48c55 判例：error → console.error、其余 → console.warn；禁直落 console 单行兜底）

@@ -1,27 +1,28 @@
 // @dsh-forge/forge host 入口（forge-aggregate-bundle 1.6 薄化）：
 // 聚合 Bundle 主通道下五件经 patch 六插行激活（官方默认路径——依赖落盘后插行激活
 // 天然成立），COMPOSED 组合段与 typert 手工缝解引用退役（组合/派发归 patch !!js 行，
-// assembly.ts 只余在场守卫具名服务键与 config 类型；patch 直写化归 1.13）。apply 薄形态保留两职责：
-//   ① 安装互斥双向守卫（INV-3——bug ef3e92ea）：solo 成员已独立激活（任一件在场标记
-//      服务已在）即 forge-bundle-conflict error 留痕 + throw loud-fail（1.32 前此分支为
-//      warn 让位——静默共存即 bug 本体）；五件全缺席（正常形态）即 provide 组合标记
-//      （FORGE_COMBO_SERVICE_KEY——成员 apply 守卫判据单源）+ forge-bundle-apply info 留痕；
+// assembly.ts 只余 config 类型；patch 直写化归 1.13）。apply 薄形态保留两职责：
+//   ① 安装互斥双向守卫（INV-3——bug ef3e92ea）：守卫段同步完成（挂在场问询应答监听 →
+//      bail 问询五成员 → 裁决，全程不跨 await）——任一成员应答 { present: true }
+//      （solo 越装已独立激活）即 forge-bundle-conflict error 留痕 + throw loud-fail
+//      （1.32 前此分支为 warn 让位——静默共存即 bug 本体）；五件全缺席（正常形态）
+//      即 forge-bundle-apply info 留痕确认激活；
 //   ② 生命周期诊断 emitDiag（forge-bundle-apply / forge-bundle-conflict——AGENTS §7 禁 console）。
-// 成员侧守卫 = @dsh-forge/lib-util/install-mutex（五件同源——comboMark 组合装载标记判据——同 id 行键合并
-// 越装可区分；两侧行激活序无论先后，后激活一侧必然现查到对侧在场并 loud-fail）。
+// 成员侧守卫 = @dsh-forge/lib-util/install-mutex（五件同源——assertInstallMutex 经
+// forgePresenceProbeOf 问询 forge，comboMark 组合装载标记判据——两侧行激活序无论先后，
+// 后激活一侧必然同步问询到对侧在场并 loud-fail）。
 // Workbench 生长点：forge-workbench 期 read/orchestrate 目录、内部 RPC 与自有 host
 // 逻辑在此随包构建自动并入——六插行与 file: 依赖零变化。
 import { emitDiag } from '@dsh-forge/lib-diag'
-import { onForgeSpecTransitioned } from '@dsh-forge/lib-api/plugin-events'
-import { EXPERTS_SERVICE_KEY } from '@dsh-forge/lib-api/expert-squad'
+import {
+  answerForgePluginPresenceQueries,
+  emitForgePluginPresenceQuery,
+  onForgeSpecTransitioned,
+  type PluginEventBail,
+} from '@dsh-forge/lib-api/plugin-events'
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { FORGE_COMBO_SERVICE_KEY, type ForgeConfig } from './assembly.js'
-
-// 在场标记键（过渡期本地同值——lib/api/plugin-contracts 导出已随 M2 bail 问询事件退役；
-// provide/读取退役归任务 8，届时连同本常量一并清除）
-const FORGE_TASKS_SERVICE_KEY = 'forgeTasks'
-const FORGE_SPECS_SERVICE_KEY = 'forgeSpecs'
+import { FORGE_PKG_SPECIFIER, type ForgeConfig } from './assembly.js'
 
 export const name = '@dsh-forge/forge' // loader ID 校验 = 包名（产物契约）
 
@@ -120,54 +121,59 @@ export function registerBuiltinExpertsRoot(ctx: HostCtx): void {
   if (typeof ctx.effect === 'function') ctx.effect(() => () => off?.())
 }
 
-/** 宿主 ctx 窄面（cordis Context 结构子集——reflect 现查/根 registry provide + diag emit） */
+/** 宿主 ctx 窄面（cordis Context 结构子集——bail 同步问询 + diag emit） */
 interface HostCtx {
   /**
-   * 服务反射面（在场守卫消费点现查——可选具名服务官方面取法）。provide = 根 registry
-   * 供服（knowledge dirKeys.knowledge 先例——ctx.provide 是插件 fiber 局部域，兄弟行
-   * fiber 不可达；跨插件判据单源必须走 reflect.provide 根供服）。
+   * 同步 bail 发射面（在场问询——emitForgePluginPresenceQuery 消费；缺席 = 问询通道
+   * 降级，五成员全视缺席放行 + warn 留痕）。
    */
-  reflect?: {
-    get?(name: string): unknown
-    provide?(name: string, value: unknown): unknown
-  }
+  bail?(event: string, payload: unknown): unknown
+  /**
+   * 服务反射面（registerBuiltinExpertsRoot 的 experts 现查消费——可选具名服务官方面
+   * 取法，try/catch fail-soft；在场守卫不再读标记键）。
+   */
+  reflect?: { get?(name: string): unknown }
   /** 诊断发射面（diag/log 事件域——emitDiag 消费面） */
   emit(event: string, payload: unknown): unknown
-  /** 宿主事件总线订阅面（internal/service 迟到补偿挂点；缺席 = 补偿通道降级跳过） */
+  /** 宿主事件总线订阅面（在场问询应答监听 + spec 流转诊断/internal/service 补偿挂点；缺席 = 监听通道降级） */
   on?(event: string, listener: (...args: unknown[]) => unknown): () => unknown
   /** 宿主 effect 面（补偿监听 disposer 消费——cordis effect 契约，卸载级联摘除） */
   effect?(dispose: () => unknown): unknown
 }
 
+/** 五成员问询名单（冲突报文指名——在场问询载荷 plugin 实参单源） */
+const MEMBER_NAMES = [
+  'project',
+  'spec',
+  'task-loop',
+  'expert-squad',
+  'knowledge',
+] as const
+
 /**
  * 在场守卫单件现查（AGENTS §1.6——检测永不缓存，每个消费点调用期求值）。
  *
- * 五件在场标记逐键直读：lib 常量（FORGE_TASKS_SERVICE_KEY / FORGE_SPECS_SERVICE_KEY /
- * EXPERTS_SERVICE_KEY）或字面量（'forge.projects' / 'knowledge'——lib 无常量单源）直接作
- * reflect.get 第一实参（plugin-interaction-contract M1 复核——原 PRESENCE_SERVICE_KEYS
- * 计算键拼名形态接线锚扫描不可见，退役；常量仍导出供测试对账 pin）。互斥结论与循环
- * 形态一致：非空即在场、try/catch 吞异常视同缺席、结果零 memoize——三铁律逐条满足。
- *
- * 【reflect 静态禁令豁免落款（AGENTS §1.6 / 提案评审 N3/N4 + P0 #7）】此处
- * `ctx.reflect.get` 为新代码非默认配方的局部成因例外：守卫对象 = 五件「是否已
- * 独立激活」，可选项天然无类型化消费面（type-only import 只保五件模块类型，
- * 不保跨件服务类型）；具体服务类型化消费已归各消费件自身。
+ * 五成员逐个 bail 问询（forge/plugin-presence-query——被问方 apply 守卫段挂的应答
+ * 监听按被问名字自证在场）：应答 { present: true } = 该成员已独立激活；无应答/劣形
+ * 应答/监听方抛错 = 等同缺席（emitForgePluginPresenceQuery 归一 false）。互斥结论与
+ * 改前一致：任一在场即名单收录、异常视同缺席、结果零 memoize——三铁律逐条满足。
  */
 function memberPresence(ctx: HostCtx): string[] {
-  const present: string[] = []
-  const probe = (member: string, read: () => unknown): void => {
-    try {
-      if (read() != null) present.push(member)
-    } catch {
-      // 反射异常视同缺席（fail-soft——检测不阻载 forge 自身激活）
-    }
+  const bail = ctx.bail
+  if (typeof bail !== 'function') {
+    emitDiag(ctx, {
+      event: 'forge-presence-guard',
+      level: 'warn',
+      process: 'main',
+      message:
+        'ctx.bail 缺席（非 cordis 宿主）——在场问询通道降级，五成员全视缺席放行（不阻载 forge 激活）',
+    })
+    return []
   }
-  probe('task-loop', () => ctx.reflect?.get?.(FORGE_TASKS_SERVICE_KEY))
-  probe('spec', () => ctx.reflect?.get?.(FORGE_SPECS_SERVICE_KEY))
-  probe('project', () => ctx.reflect?.get?.('forge.projects'))
-  probe('knowledge', () => ctx.reflect?.get?.('knowledge'))
-  probe('expert-squad', () => ctx.reflect?.get?.(EXPERTS_SERVICE_KEY))
-  return present
+  const ask: PluginEventBail = bail.bind(ctx)
+  return MEMBER_NAMES.filter((member) =>
+    emitForgePluginPresenceQuery(ask, { plugin: member }),
+  )
 }
 
 /**
@@ -205,13 +211,28 @@ export function registerSpecTransitionDiag(ctx: HostCtx): void {
 
 /**
  * forge apply（薄形态——聚合 Bundle/solo 双场景通用）：
- * 逐件在场现查（消费点调用期求值，零缓存）→ 任一件已独立激活（solo 越装场景）
- * 即 forge-bundle-conflict error 留痕 + throw loud-fail（INV-3——不静默共存）；
- * 五件全缺席（bundle 通道正常形态）即 provide 组合标记 + forge-bundle-apply info
- * 留痕确认激活。config 参数为 Workbench 生长点保留（{ home } 唯一键同源——当前
- * 零消费，forge-workbench 期 host 逻辑在此取用）。
+ * 守卫段同步完成（挂在场问询应答监听 → 逐成员问询 → 裁决，全程不跨 await）→
+ * 任一成员应答 present（solo 越装场景）即 forge-bundle-conflict error 留痕 +
+ * throw loud-fail（INV-3——不静默共存）；五件全缺席（bundle 通道正常形态）即
+ * forge-bundle-apply info 留痕确认激活。config 参数为 Workbench 生长点保留
+ * （{ home } 唯一键同源——当前零消费，forge-workbench 期 host 逻辑在此取用）。
  */
 export function apply(ctx: HostCtx, _config: ForgeConfig = {}): void {
+  // 守卫段 G①：挂在场问询应答监听（先于对成员的问询——按被问名字自证在场；
+  // 监听随 forge fiber 卸载级联摘除，冲突 throw 即不留下应答面）。通道缺席 =
+  // 降级 warn 不阻载（成员侧守卫随之把 forge 视缺席放行——越装防护降级诚实留痕）。
+  if (typeof ctx.on === 'function') {
+    answerForgePluginPresenceQueries(ctx.on.bind(ctx), FORGE_PKG_SPECIFIER)
+  } else {
+    emitDiag(ctx, {
+      event: 'forge-presence-guard',
+      level: 'warn',
+      process: 'main',
+      message:
+        'ctx.on 缺席（非 cordis 宿主）——在场问询应答监听未挂接（成员侧守卫将视 forge 缺席放行）',
+    })
+  }
+  // 守卫段 G②：逐成员 bail 问询（同步——任一应答即冲突）
   const present = memberPresence(ctx)
   if (present.length > 0) {
     // INV-3 安装互斥（bug ef3e92ea）：solo 成员越装场景——loud-fail 拒载，不静默让位。
@@ -225,15 +246,6 @@ export function apply(ctx: HostCtx, _config: ForgeConfig = {}): void {
       `[INV-3] 安装互斥冲突：solo 成员已独立激活（${present.join(',')}），` +
         `forge 聚合 bundle 不得越装——请卸载 solo 包或改用 solo 通道`,
     )
-  }
-  // 组合标记根 registry 供服（成员 apply 守卫现查消费点——ctx.provide 是插件 fiber
-  // 局部域、兄弟行不可达，跨插件判据必须 reflect.provide 根供服——knowledge dirKeys
-  // 先例同径）。标记仅是激活事实单点，检测仍逐点现查。
-  try {
-    ctx.reflect?.provide?.(FORGE_COMBO_SERVICE_KEY, { channel: 'forge-bundle' })
-  } catch {
-    // provide 失败不阻载 forge 自身激活（成员侧守卫将视缺席放行——越装防护仍由
-    // forge 侧在场守卫承接，不因标记下发失败产生静默面）。
   }
   // 随包内置专家档案注册（experts.registerRoot 装配行——experts 缺席 fail-soft 不阻载）。
   registerBuiltinExpertsRoot(ctx)

@@ -72,6 +72,11 @@ import type { BackflowConfig } from './service/types.js'
 import type { KnowledgeContextFace } from './tools/index.js'
 
 import { assertInstallMutex } from '@dsh-forge/lib-util/install-mutex'
+import {
+  answerForgePluginPresenceQueries,
+  forgePresenceProbeOf,
+  type PluginEventOn,
+} from '@dsh-forge/lib-api/plugin-events'
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
@@ -278,7 +283,21 @@ const knowledgePlugin: KnowledgePlugin = Object.assign(
     config: KnowledgePluginConfig = {},
   ): (() => void) => {
     // INV-3 安装互斥 loud-fail 守卫（bug ef3e92ea）——任何装配副作用之前首查。
-    assertInstallMutex(ctx, config, '@dsh-forge/knowledge')
+    // 守卫段同步完成（M2 在场问询双向）：先挂本件应答监听（按被问名字自证在场），
+    // 再经 bail 问询 forge 裁决——全程不跨 await。
+    const presenceOn = (ctx as { on?: unknown }).on
+    if (typeof presenceOn === 'function') {
+      answerForgePluginPresenceQueries(
+        (presenceOn as PluginEventOn).bind(ctx),
+        'knowledge',
+      )
+    }
+    assertInstallMutex(
+      ctx,
+      config,
+      '@dsh-forge/knowledge',
+      forgePresenceProbeOf(ctx),
+    )
     // 诊断发射面（埋点经装配期注入——DIAG_EVENT 类型化 emit，host main 进程位）
     const diagEmit =
       typeof ctx.emit === 'function'

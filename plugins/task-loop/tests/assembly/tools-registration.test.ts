@@ -91,13 +91,13 @@ describe('host apply 期官方 tools 缝工具族注册（bug a033636f）', () =
     expect(registered.disposed.every((d) => d)).toBe(true)
   })
 
-  it('域服务照常 provide（注册缝与 namespace 注册共存互不干扰）', () => {
+  it('域服务键零 provide（M2 任务 8——forgeTasks/forgeCheckpoints 具名服务退役，注册缝与 namespace 注册共存互不干扰）', () => {
     const { ctx } = fakeCtxWithTools()
     const provided: string[] = []
     ;(ctx.reflect as { provide: (n: string) => void }).provide = (n: string) =>
       provided.push(n)
     taskLoopPlugin(ctx, config(home))
-    expect(provided).toContain('forgeTasks')
+    expect(provided).not.toContain('forgeTasks') // M2 任务 8：在场判据改在场问询事件
     expect(provided).not.toContain('forgeCheckpoints') // M2：服务键删除，域服务本体保留
   })
 })

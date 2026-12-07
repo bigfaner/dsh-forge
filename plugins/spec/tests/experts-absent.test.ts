@@ -1,7 +1,7 @@
 // 无 expert-squad 单装行为零变化验证（builtin-redistribution t-ac12）：
 //   ① M4 门挂缝退化形态 = 规则核销单源（specMachine 边表 + note 必填守卫）+ diag warn
 //      （experts 服务缺席留痕）——transitionSpec 本体零影响（transitionGuards 缺省 = 零追加）；
-//   ② 装配面 expert-squad 缺席：插件照常装配（forgeSpecs provide + 工具族注册），
+//   ② 装配面 expert-squad 缺席：插件照常装配（目录键声明 + 工具族注册），
 //      仅一条 experts 缺席 warn 留痕；
 //   ③ inject 名单不含 'experts'（spec 不消费 experts 服务——M4 门 guard 预留位，单装零依赖）。
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -14,7 +14,6 @@ import {
   createForgeSpecsService,
   type ForgeSpecsService,
 } from '../host/domain/specs/service.js'
-import { FORGE_SPECS_SERVICE_KEY } from '../shared/contract-constants.js'
 import { SPEC_DIR_KEYS_SERVICE_NAME } from '../host/forge-dir-entries.js'
 
 const CWD = 'Z:\\project\\demo'
@@ -190,10 +189,9 @@ describe('装配面 expert-squad 缺席（experts 服务缺席 = 单装常态）
         )
         expect(expertWarns).toHaveLength(1)
         expect(expertWarns[0]!.level).toBe('warn')
-        // 本体零影响：域服务 provide 与工具族注册不受 experts 缺席牵连
+        // 域服务 forgeSpecs provide 已退役（M2 任务 8）——目录键声明仍在
         expect(provided.map((p) => p.name)).toEqual([
           SPEC_DIR_KEYS_SERVICE_NAME,
-          FORGE_SPECS_SERVICE_KEY,
         ])
         expect(registered.length).toBeGreaterThan(0)
       } finally {

@@ -79,7 +79,7 @@ describe('forge 边界门（静态四查 / 阶段一最小化包面）', () => {
     }
   })
 
-  it('四查② ctx.reflect.get 静态禁令 + 豁免落款（默认配方 = 类型化 import + 在场性现查——AGENTS §1.6；豁免落款点 = host/index.ts 在场守卫 memberPresence（五键逐键直读；提案评审 N3/N4 + P0 #7）+ host/index.ts registerBuiltinExpertsRoot（builtin-redistribution：experts 可选服务无类型化消费面，现查 + 零 memoize 三铁律逐条满足））', () => {
+  it('四查② ctx.reflect.get 静态禁令 + 豁免落款（默认配方 = 类型化 import + 在场性现查——AGENTS §1.6；豁免落款点 = host/index.ts registerBuiltinExpertsRoot（builtin-redistribution：experts 可选服务无类型化消费面，现查 + 零 memoize 三铁律逐条满足）——在场守卫已改 bail 问询（M2 任务 8），不再读标记键）', () => {
     // 豁免落款（唯一文件）：host/index.ts。名单外任一出现即红。
     const REFLECT_EXEMPT = new Set(['host/index.ts'])
     for (const file of sourceFiles.filter((f) =>
@@ -93,8 +93,8 @@ describe('forge 边界门（静态四查 / 阶段一最小化包面）', () => {
         ).not.toMatch(/reflect\s*\.\s*get\s*\(/)
       }
     }
-    // 豁免点用量上界（防豁免面漫灌）：在场守卫五键逐键直读（plugin-interaction-contract
-    // M1 复核——计算键拼名退役，逐键常量/字面量实参）+ registerBuiltinExpertsRoot 注册现查。
+    // 豁免点用量上界（防豁免面漫灌）：registerBuiltinExpertsRoot 注册现查（在场守卫已改
+    // bail 问询——plugin-interaction-contract-m2 任务 8，标记键读取退役）。
     const guardHits = [
       ...texts
         .get('host/index.ts')!
@@ -102,8 +102,8 @@ describe('forge 边界门（静态四查 / 阶段一最小化包面）', () => {
     ].length
     expect(
       guardHits,
-      'host/index.ts reflect.get 现查点超豁免上界（恰 6 处——在场守卫五键直读 + registerBuiltinExpertsRoot）',
-    ).toBe(6)
+      'host/index.ts reflect.get 现查点超豁免上界（恰 1 处——registerBuiltinExpertsRoot）',
+    ).toBe(1)
   })
 
   it('四查③④ 零 db 句柄 + host/ui 零文件系统写入（按目录禁写——dist 产物写面归 scripts/ 构建链）', () => {
@@ -195,12 +195,13 @@ describe('forge 声明面守卫（package.json 骨架期全量）', () => {
     }
   })
 
-  it('依赖面：peerDeps cordis 4.1.0 + devDeps 限构建期内联（含 lib-api workspace 子出口契约件——plugin-interaction-contract M1）+ dependencies 恰五件相对 file: 依赖', () => {
+  it('依赖面：peerDeps cordis 4.1.0 + devDeps 限构建期内联（含 lib-api/lib-util workspace 子出口契约件——plugin-interaction-contract M1/M2）+ dependencies 恰五件相对 file: 依赖', () => {
     expect(pkg.peerDependencies).toEqual({ '@deepseek-ai/cordis': '4.1.0' })
     expect(Object.keys(pkg.devDependencies ?? {}).sort()).toEqual(
       [
         '@dsh-forge/lib-diag',
         '@dsh-forge/lib-api',
+        '@dsh-forge/lib-util',
         '@types/node',
         'esbuild',
         'typescript',
@@ -222,7 +223,8 @@ describe('forge 声明面守卫（package.json 骨架期全量）', () => {
     }
     // lib-api = 事件契约单源（plugin-events 子出口），workspace 链接随 bundle 内联——
     // 运行期零引用，归 devDependencies（出包守门禁 dependencies 含 workspace: 条目，
-    // 判例 0.33.0 安装后五件 Cannot find package）
+    // 判例 0.33.0 安装后五件 Cannot find package）；lib-util = 测试面成员守卫消费（M2 任务 8）
     expect(pkg.devDependencies?.['@dsh-forge/lib-api']).toBe('workspace:*')
+    expect(pkg.devDependencies?.['@dsh-forge/lib-util']).toBe('workspace:*')
   })
 })

@@ -1,15 +1,14 @@
 // solo 装载贯通（plugin-interaction-contract-m2 AC 2.3 / AC 3.4 task-loop 侧——test-strategy
 // §1 2.3/3.4）：真实 cordis Context 只装 task-loop 本插件——不提供任何 project 五缝键、
 // 不装 project、不提供 experts、不装 expert-squad——await 装载不抛错、插件激活成功
-// （forgeTasks 常驻 provide 在场）。M1 夹具差异（test-strategy §2.1）：forge.projects /
-// experts 假体行不再 provide。
+// （在场问询应答监听自证在场；forgeTasks 具名服务 provide 已退役，键零在场）。
+// M1 夹具差异（test-strategy §2.1）：forge.projects / experts 假体行不再 provide。
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import taskLoopPlugin from '../../host/index.js'
-import { FORGE_TASKS_SERVICE_KEY } from '../../shared/contract-constants.js'
 
 // worker spawn 替身（模块级 mock——进程外装配面；solo 装载无循环启动用例，防真 spawn）
 vi.mock('../../host/spawn/in-process-driver.js', () => ({
@@ -61,12 +60,14 @@ describe('solo 装载：没装 project / expert-squad 时 task-loop 能加载（
       dbFile: ':memory:',
     })
     await new Promise((r) => setTimeout(r, 0))
-    // 激活成功判据：forgeTasks 常驻 provide 在场（域服务面方法完整）
-    const tasks = rootCtx.reflect.get(FORGE_TASKS_SERVICE_KEY) as
-      | Record<string, unknown>
-      | undefined
-    expect(tasks !== undefined, 'forgeTasks 具名服务 provide').toBe(true)
-    expect(typeof tasks?.addTask).toBe('function')
+    // 激活成功判据：在场问询应答监听自证在场（bail 官方面）+
+    // forgeTasks/forgeCheckpoints 具名服务键零 provide（M2 任务 8 退役）
+    const answer = rootCtx.bail('forge/plugin-presence-query', {
+      plugin: 'task-loop',
+    }) as { present: true } | undefined
+    expect(answer).toEqual({ present: true })
+    expect(rootCtx.reflect.get('forgeTasks')).toBeUndefined()
+    expect(rootCtx.reflect.get('forgeCheckpoints')).toBeUndefined()
     await rootCtx.dispose?.()
   })
 })

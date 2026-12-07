@@ -14,7 +14,6 @@
 import { consoleDiagFallback, type DiagLevel } from '@dsh-forge/lib-diag'
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { FORGE_SPECS_SERVICE_KEY } from '../shared/contract-constants.js'
 import {
   assembleSpecServices,
   type SpecAssembly,
@@ -32,7 +31,9 @@ import {
 } from './assembly/typert-remotes.js'
 import { CORDIS_ROOT } from '@dsh-forge/lib-util'
 import {
+  answerForgePluginPresenceQueries,
   emitForgeSpecTransitioned,
+  forgePresenceProbeOf,
   onForgeLoopStarted,
   onForgeSpecAnchorQuery,
   onForgeSpecListQuery,
@@ -243,38 +244,7 @@ function specStageLookup(services: SpecAssembly | undefined): SpecStageLookup {
   }
 }
 
-/** forgeSpecs 在场标记 provide（常驻 provider——装配期一次）。M1 服务面收窄：跨插件
- *  交互只走事件（plugin-interaction-contract），域服务不再经服务键流转，本键只剩
- *  `{ present: true }` 在场标记（生命周期门消费——typert injectKey 判据）。 */
-function provideSpecsService(
-  ctx: unknown,
-  diag: (line: string, level?: DiagLevel) => void,
-): void {
-  const reflect = (ctx as SpecPluginCtx).reflect
-  if (typeof reflect?.provide !== 'function') {
-    diag(
-      '[spec] ctx.reflect.provide 缺席（非 cordis 宿主）——forgeSpecs 零 provide（降级不阻载）',
-      'warn',
-    )
-    return
-  }
-  try {
-    // 方法调用形态（receiver = reflect 官方面——cordis 4 Proxy 方法解绑 this 即崩判例同避）
-    reflect.provide(FORGE_SPECS_SERVICE_KEY, {
-      present: true,
-    } satisfies { readonly present: true })
-    diag(
-      '[spec] forgeSpecs 在场标记 provide 完成（服务面收窄——跨插件交互只走事件）',
-      'info',
-    )
-  } catch (cause) {
-    const message = cause instanceof Error ? cause.message : String(cause)
-    diag(`[spec] 域服务 provide 失败——降级不阻载：${message}`, 'error')
-  }
-}
-
-/**
- * spec 目录键声明登记（根 scope `reflect.provide('dirKeys.spec', entries)`——project 汇总
+/** spec 目录键声明登记（根 scope `reflect.provide('dirKeys.spec', entries)`——project 汇总
  * 工具 forge_dirs / forge_resolve_path 查询时枚举 dirKeys.* 现取；plugins/knowledge 同款）。
  * reflect/provide 缺席或抛 = 声明零生效零抛（fail-soft，不阻载本插件）。
  * @returns 注销器（未登记时 no-op）——并入插件 disposer。
@@ -1255,7 +1225,16 @@ const specCordisPlugin: SpecCordisPlugin = (
   config: SpecHostConfig = {},
 ): (() => void) => {
   // INV-3 安装互斥 loud-fail 守卫（bug ef3e92ea）——任何装配副作用之前首查。
-  assertInstallMutex(ctx, config, '@dsh-forge/spec')
+  // 守卫段同步完成（M2 在场问询双向）：先挂本件应答监听（按被问名字自证在场），
+  // 再经 bail 问询 forge 裁决——全程不跨 await。
+  const presenceOn = (ctx as { on?: unknown }).on
+  if (typeof presenceOn === 'function') {
+    answerForgePluginPresenceQueries(
+      (presenceOn as PluginEventOn).bind(ctx),
+      'spec',
+    )
+  }
+  assertInstallMutex(ctx, config, '@dsh-forge/spec', forgePresenceProbeOf(ctx))
   // 读侧词汇注册：forge/spec 与 forge/spec-handoff 登入官方会话事件词汇表（幂等）
   registerSpecEventVocabulary()
   const diag = config.diag ?? consoleDiagFallback
@@ -1295,7 +1274,6 @@ const specCordisPlugin: SpecCordisPlugin = (
   let disposeTiersQuery: (() => void) | undefined
   let disposeForgeEvents: (() => void) | undefined
   if (services !== undefined) {
-    provideSpecsService(ctx, diag)
     disposeToolFamily = registerSpecToolFamily(
       ctx,
       services,

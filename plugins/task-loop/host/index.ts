@@ -22,7 +22,6 @@ import type {
   ForgeSettings,
   ForgeSettingsService,
 } from '@dsh-forge/lib-api/dto/forge'
-import { FORGE_TASKS_SERVICE_KEY } from '../shared/contract-constants.js'
 import { rootCtxOf } from '@dsh-forge/lib-util'
 import {
   assembleTaskLoopServices,
@@ -101,6 +100,11 @@ import {
   TASK_LOOP_DIR_KEYS_SERVICE_NAME,
 } from './forge-dir-entries.js'
 import { assertInstallMutex } from '@dsh-forge/lib-util/install-mutex'
+import {
+  answerForgePluginPresenceQueries,
+  forgePresenceProbeOf,
+  type PluginEventOn,
+} from '@dsh-forge/lib-api/plugin-events'
 
 /** host 装配 config（全部可选——缺省面 = DSH_HOME + 缺省 db 落点 + git 查找降级）。 */
 export interface TaskLoopHostConfig extends TaskLoopAssemblyConfig {
@@ -364,32 +368,9 @@ export function withUnknownKeyDrop(
   }
 }
 
-/** 具名服务 provide（常驻 provider——装配期一次，零 provide 降级径由装配面承担）。 */
-function provideResidentServices(
-  ctx: unknown,
-  services: TaskLoopAssembly,
-  diag: (line: string, level?: DiagLevel) => void,
-): void {
-  const reflect = (ctx as TaskLoopPluginCtx).reflect
-  if (typeof reflect?.provide !== 'function') {
-    diag(
-      '[task-loop] ctx.reflect.provide 缺席（非 cordis 宿主）——forgeTasks 零 provide（降级不阻载）',
-      'warn',
-    )
-    return
-  }
-  try {
-    // 方法调用形态（receiver = reflect 官方面——cordis 4 Proxy 方法解绑 this.call 即崩，
-    // 'fiber' undefined 判例）
-    reflect.provide(FORGE_TASKS_SERVICE_KEY, services.tasks)
-    // forgeCheckpoints 服务键已删除（plugin-interaction-contract M2——全仓无生产消费方）；
-    // checkpoints 域服务本体保留（services.checkpoints）。
-    diag('[task-loop] 域服务 provide 完成：forgeTasks（常驻 provider）', 'info')
-  } catch (cause) {
-    const message = cause instanceof Error ? cause.message : String(cause)
-    diag(`[task-loop] 域服务 provide 失败——降级不阻载：${message}`, 'error')
-  }
-}
+/** forgeTasks/forgeCheckpoints 服务键已删除（plugin-interaction-contract M2——在场
+ *  判据改在场问询事件、forgeCheckpoints 全仓无生产消费方）；域服务本体保留
+ *  （services.tasks / services.checkpoints）。 */
 
 /**
  * 单装工具族注册缝（bug a033636f——fix-8 修型）：官方 ctx.tools.register 正门逐枚注册
@@ -1172,7 +1153,21 @@ const taskLoopPlugin: TaskLoopPlugin = (
   config: TaskLoopHostConfig = {},
 ): (() => void) => {
   // INV-3 安装互斥 loud-fail 守卫（bug ef3e92ea）——任何装配副作用之前首查。
-  assertInstallMutex(ctx, config, '@dsh-forge/task-loop')
+  // 守卫段同步完成（M2 在场问询双向）：先挂本件应答监听（按被问名字自证在场），
+  // 再经 bail 问询 forge 裁决——全程不跨 await。
+  const presenceOn = (ctx as { on?: unknown }).on
+  if (typeof presenceOn === 'function') {
+    answerForgePluginPresenceQueries(
+      (presenceOn as PluginEventOn).bind(ctx),
+      'task-loop',
+    )
+  }
+  assertInstallMutex(
+    ctx,
+    config,
+    '@dsh-forge/task-loop',
+    forgePresenceProbeOf(ctx),
+  )
   const diag = config.diag ?? consoleDiagFallback
   // forge/progress 读侧词汇注册（#35 / bug 6772ae40）：必须先于任何会话观测——循环进度经
   // session.append 落盘且无 ignorable 标记，宿主词汇表不认识该类型即拒读整本 owner 会话日志。
@@ -1312,7 +1307,6 @@ const taskLoopPlugin: TaskLoopPlugin = (
       captureChainOwnerSession,
     )
     disposeSection = registerTaskLoopSection(ctx, services, diagEmit, diag)
-    provideResidentServices(ctx, services, diag)
     // 启动对账接线（reconcile 降级——fire-and-forget，失败 warn 留痕不阻载）
     void services.reconcile().catch((cause: unknown) => {
       const message = cause instanceof Error ? cause.message : String(cause)

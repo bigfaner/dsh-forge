@@ -1,8 +1,6 @@
-// 包内两半共享契约常量（不出包——exports 基线双键按需扩键，shared 不对外）。
-// 跨插件服务键（forgeSpecs / forgeTasks）原收进 @dsh-forge/lib-api/plugin-contracts 单源
-// （plugin-interaction-contract M1）；M2 起该键随 bail 问询事件退役、lib 导出已删除——
-// provide 退役归任务 8，过渡期在本包保留同值本地常量（不改行为），任务 8 清除。
-export const FORGE_TASKS_SERVICE_KEY = 'forgeTasks'
+// 包内两跨面共享契约常量（不出包——exports 基线双键按需扩键，shared 不对外）。
+// 跨插件服务键（forgeSpecs / forgeTasks）已随 M2 bail 问询事件退役（任务 8）——
+// lib/api 单源导出与本包过渡期同值常量一并清除，本文件不再承载跨插件服务键。
 
 /** 自持库缺省落点约定（单装形态缺省装配义务①：{DSH_HOME}/forge/db/task-loop/task-loop.db）。 */
 export const TASK_LOOP_DB_DEFAULT_DIR = 'forge/db/task-loop'

@@ -8,7 +8,6 @@ import { dirname, join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { deriveDirName } from '@dsh-forge/lib-path'
 import taskLoopPlugin from '../../host/index.js'
-import { FORGE_TASKS_SERVICE_KEY } from '../../shared/contract-constants.js'
 import {
   assembleTaskLoopServices,
   type TaskLoopAssembly,
@@ -50,6 +49,28 @@ vi.mock('../../host/loop/driver.js', async (importOriginal) => {
     createLoopDriver: (deps: Parameters<typeof mod.createLoopDriver>[0]) => {
       driverDepsCapture.deps = deps as never
       return mod.createLoopDriver(deps)
+    },
+  }
+})
+
+/** 域装配捕获（M2 任务 8——forgeTasks 具名服务 provide 退役后，测试侧组合根经
+ *  assembleTaskLoopServices 包装捕获插件装配产物，替代原 reflect 键取面；直通原实现） */
+const assemblyCapture = vi.hoisted(() => ({
+  last: undefined as TaskLoopAssembly | undefined,
+}))
+vi.mock('../../host/assembly/default-assembly.js', async (importOriginal) => {
+  const mod =
+    await importOriginal<
+      typeof import('../../host/assembly/default-assembly.js')
+    >()
+  return {
+    ...mod,
+    assembleTaskLoopServices: (
+      ...args: Parameters<typeof mod.assembleTaskLoopServices>
+    ) => {
+      const services = mod.assembleTaskLoopServices(...args)
+      if (services !== undefined) assemblyCapture.last = services
+      return services
     },
   }
 })
@@ -654,13 +675,13 @@ describe('生产装配 settings 读缝接线（重建径飞轮阈值随 forgeSet
     only.dispose()
   })
 
-  it('种子任务经生产入口可达（FORGE_TASKS_SERVICE_KEY 具名面在场——防假绿的装配前置自证）', async () => {
+  it('种子任务经生产入口可达（域装配捕获面——forgeTasks 具名服务 provide 已退役，测试侧组合根捕获插件装配产物）', async () => {
     const home = tempRoot('task-loop-live-home-')
     const tasksHome = tempRoot('task-loop-live-')
     await seed(home, tasksHome)
     const ctxServices: Record<string, unknown> = {}
     const { dispose } = apply(ctxServices, home, tasksHome)
-    const tasks = ctxServices[FORGE_TASKS_SERVICE_KEY] as {
+    const tasks = assemblyCapture.last!.tasks as {
       taskStats(q: {
         projectKey: string
         slug: string

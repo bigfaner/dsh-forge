@@ -19,7 +19,6 @@ import { KNOWN_SESSION_EVENT_TYPES } from '@deepseek-ai/dsh-session'
 import taskLoopPlugin from '../../host/index.js'
 import { FORGE_PROGRESS_EVENT_TYPE } from '../../host/progress/index.js'
 import { WORKER_BUG_ESSENTIAL_TOOLS } from '../../host/dispatch-core/assemble.js'
-import { FORGE_TASKS_SERVICE_KEY } from '../../shared/contract-constants.js'
 import {
   assembleTaskLoopServices,
   domainDbFileName,
@@ -72,6 +71,30 @@ vi.mock('../../host/assembly/tool-family.js', async (importOriginal) => {
     ) => {
       familyServicesCapture.services = input.services
       return mod.assembleTaskLoopToolFamily(input)
+    },
+  }
+})
+
+/** 域装配捕获（M2 任务 8——forgeTasks 具名服务 provide 退役后，测试侧组合根经
+ *  assembleTaskLoopServices 包装捕获插件装配产物，替代原 reflect 键取面） */
+const assemblyCapture = vi.hoisted(() => ({
+  last: undefined as
+    | import('../../host/assembly/default-assembly.js').TaskLoopAssembly
+    | undefined,
+}))
+vi.mock('../../host/assembly/default-assembly.js', async (importOriginal) => {
+  const mod =
+    await importOriginal<
+      typeof import('../../host/assembly/default-assembly.js')
+    >()
+  return {
+    ...mod,
+    assembleTaskLoopServices: (
+      ...args: Parameters<typeof mod.assembleTaskLoopServices>
+    ) => {
+      const services = mod.assembleTaskLoopServices(...args)
+      if (services !== undefined) assemblyCapture.last = services
+      return services
     },
   }
 })
@@ -153,12 +176,14 @@ describe('单装缺省装配三件', () => {
     ).toBe(true)
   })
 
-  it('② 服务常驻 provider：db 打开即 provide forgeTasks（具名服务键 + 方法面完整），disposer 关库；forgeCheckpoints 服务键零 provide（M2 删除，域服务本体保留）', () => {
+  it('② 域装配：db 打开即装配 services.tasks（方法面完整——经装配捕获面取同一产物）；forgeTasks/forgeCheckpoints 服务键零 provide（M2 任务 8 退役，域服务本体保留）', () => {
     const home = tmpHome()
     const { ctx, services, mounted } = stubCtx()
     const dispose = taskLoopPlugin(ctx, { home, dbFile: ':memory:' })
-    const tasks = services.forgeTasks as Record<string, unknown> | undefined
-    expect(tasks !== undefined, 'forgeTasks 具名服务 provide').toBe(true)
+    const tasks = assemblyCapture.last?.tasks as
+      | Record<string, unknown>
+      | undefined
+    expect(tasks !== undefined, 'services.tasks 域装配').toBe(true)
     for (const method of [
       'addTask',
       'claimTask',
@@ -170,7 +195,11 @@ describe('单装缺省装配三件', () => {
       expect(typeof tasks?.[method], method).toBe('function')
     }
     expect(
-      services.forgeCheckpoints,
+      services['forgeTasks'],
+      'forgeTasks 服务键零 provide（M2 任务 8 退役）',
+    ).toBeUndefined()
+    expect(
+      services['forgeCheckpoints'],
       'forgeCheckpoints 服务键零 provide（M2 删除）',
     ).toBeUndefined()
     // Typert 通道挂载注册行（根 ctx plugin——CONTROLLERS 表 forgeTasks 行）
@@ -178,29 +207,29 @@ describe('单装缺省装配三件', () => {
     dispose()
   })
 
-  it('③ 任务目录缺省约定：config.home 缺席 → env DSH_HOME 兜底；双缺 → 降级零 provide（诊断留痕）', () => {
+  it('③ 任务目录缺省约定：config.home 缺席 → env DSH_HOME 兜底；双缺 → 降级零装配（诊断留痕）', () => {
     const home = tmpHome()
     const prev = process.env.DSH_HOME
     try {
       // env 兜底腿：DSH_HOME 在场 → 缺省装配生效
       process.env.DSH_HOME = home
       expect(resolveTaskLoopHome({})).toBe(home)
-      const { ctx, services } = stubCtx()
+      const { ctx } = stubCtx()
       const dispose = taskLoopPlugin(ctx, { dbFile: ':memory:' })
-      expect(
-        services.forgeTasks !== undefined,
-        'forgeTasks provide（env 兜底腿）',
-      ).toBe(true)
+      expect(assemblyCapture.last !== undefined, '域装配（env 兜底腿）').toBe(
+        true,
+      )
       dispose()
 
-      // 双缺腿：DSH_HOME 清空 → 降级零 provide（fail-soft 不阻载）
+      // 双缺腿：DSH_HOME 清空 → 降级零装配（fail-soft 不阻载）
       delete process.env.DSH_HOME
       const lines: string[] = []
+      const before = assemblyCapture.last
       const bare = stubCtx()
       const disposeBare = taskLoopPlugin(bare.ctx, {
         diag: (line) => lines.push(line),
       })
-      expect(bare.services.forgeTasks).toBeUndefined()
+      expect(assemblyCapture.last).toBe(before)
       disposeBare()
       expect(lines.some((l) => l.includes('缺省装配缺席'))).toBe(true)
     } finally {
@@ -210,19 +239,23 @@ describe('单装缺省装配三件', () => {
   })
 })
 
-describe('cordis 官方宿主兼容（真 Context——reflect.provide 官方面）', () => {
-  it('真 cordis Context：forgeTasks 经 reflect.get 在场（inject 门外的官方面读取）；forgeCheckpoints 键零在场（M2 删除）', () => {
+describe('cordis 官方宿主兼容（真 Context——reflect/bail 官方面）', () => {
+  it('真 cordis Context：在场问询应答监听自证 { present: true }；forgeTasks/forgeCheckpoints 键零 provide（M2 任务 8 退役）', () => {
     const home = tmpHome()
     const ctx = new Context()
     const dispose = taskLoopPlugin(ctx, { home, dbFile: ':memory:' })
     try {
-      const tasks = ctx.reflect.get(FORGE_TASKS_SERVICE_KEY) as
+      const answer = ctx.bail('forge/plugin-presence-query', {
+        plugin: 'task-loop',
+      }) as { present: true } | undefined
+      expect(answer).toEqual({ present: true })
+      const tasks = ctx.reflect.get('forgeTasks') as
         | Record<string, unknown>
         | undefined
       const checkpoints = ctx.reflect.get('forgeCheckpoints') as
         | Record<string, unknown>
         | undefined
-      expect(typeof tasks?.submitTask).toBe('function')
+      expect(tasks).toBeUndefined()
       expect(checkpoints).toBeUndefined()
     } finally {
       dispose()
@@ -347,9 +380,7 @@ describe('worker persona 专家人格段接线（bug 044a310c 回归）', () => 
       }),
     })
     const dispose = taskLoopPlugin(ctx, { home, dbFile: ':memory:' })
-    const tasks = (
-      ctx as { reflect: { get(name: string): unknown } }
-    ).reflect.get('forgeTasks') as {
+    const tasks = assemblyCapture.last!.tasks as {
       addTask(input: {
         acceptanceCriteria: ['验收判据']
         projectKey: string
@@ -386,9 +417,7 @@ describe('worker persona 专家人格段接线（bug 044a310c 回归）', () => 
     const home = tmpHome()
     const { ctx } = stubCtx()
     const dispose = taskLoopPlugin(ctx, { home, dbFile: ':memory:' })
-    const tasks = (
-      ctx as { reflect: { get(name: string): unknown } }
-    ).reflect.get('forgeTasks') as {
+    const tasks = assemblyCapture.last!.tasks as {
       addTask(input: {
         acceptanceCriteria: ['验收判据']
         projectKey: string
@@ -431,9 +460,7 @@ describe('worker persona 专家人格段接线（bug 044a310c 回归）', () => 
       }),
     })
     const dispose = taskLoopPlugin(ctx, { home, dbFile: ':memory:' })
-    const tasks = (
-      ctx as { reflect: { get(name: string): unknown } }
-    ).reflect.get('forgeTasks') as {
+    const tasks = assemblyCapture.last!.tasks as {
       addTask(input: {
         acceptanceCriteria: ['验收判据']
         projectKey: string
@@ -830,7 +857,7 @@ describe('生产装配 resolveWsPath 接缝（bug 9b3c9a9b——零 config 注�
       '# 既有 Spec 正本\n',
       'utf8',
     )
-    const { ctx, services, ports } = stubCtx({
+    const { ctx, ports } = stubCtx({
       'dirKeys.spec': SPEC_DIR_ENTRIES,
     })
     let projectRegistered = true
@@ -848,8 +875,8 @@ describe('生产装配 resolveWsPath 接缝（bug 9b3c9a9b——零 config 注�
     }
     const dispose = taskLoopPlugin(ctx, { tasksHome })
     try {
-      const tasks =
-        services.forgeTasks as import('../../host/domain/tasks/service.js').TasksService
+      const tasks = assemblyCapture.last
+        ?.tasks as import('../../host/domain/tasks/service.js').TasksService
       await tasks.addTask({
         acceptanceCriteria: ['验收判据'],
         projectKey: PROJECT_KEY,

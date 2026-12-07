@@ -9,8 +9,9 @@
 #    该服务，官方安装版 patch 同款；静态守卫
 #    tests/forge/skills-rows-contract.test.ts + plugins/forge/tests/config-contract.test.ts）。
 #    INV-3 安装互斥守卫判据（bug ef3e92ea）：五件插行各携 comboMark: true（组合装载
-#    标记——solo patch 行同 id 键合并越装缺此键，成员 apply 守卫现查 forgeCombo 组合
-#    标记服务 + comboMark 缺席即 loud-fail）。
+#    标记——solo patch 行同 id 键合并越装缺此键，成员 apply 守卫经在场问询事件
+#    forge/plugin-presence-query 问询 forge 在场 + comboMark 缺席即 loud-fail；M2 任务 8——
+#    forgeCombo 组合标记服务已退役）。
 # ② preset-forge：persona 前缀（forge 流水线作业 SOP）+ 官方工具集 standard 同构裁剪；
 #    order 定值 2（官方仓 preset 底稿核销当前 order 全集后定值 + 契约断言 pin——官方升级随真机批次复校）。
 #    preset 子树只收宿主全组合可解析可启动的官方件 + 技能预设独占实例（判例 2026-11-22
