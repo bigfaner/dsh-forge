@@ -7,7 +7,10 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it } from 'vitest'
 import { ForgeKnowledgePanel } from './KnowledgePanel.js'
-import type { WorkbenchBridgeMirror } from '../shared/workbench-bridge.js'
+import type {
+  ForgeWorkbenchBridge,
+  ForgeWorkbenchSnapshot,
+} from '@dsh-forge/lib-ui/workbench-service'
 
 const roots: Root[] = []
 afterEach(() => {
@@ -34,9 +37,14 @@ describe('KnowledgePanel 桥缺席降级快照稳定性（bug 852c6ea7）', () =
     expect(container.querySelector('[data-dswf-knowledge-view]')).not.toBeNull()
   })
 
-  it('桥在场路径不回退：镜像桥快照引用稳定，订阅透传可达', async () => {
+  it('桥在场路径不回退：lib-ui 桥切片快照引用稳定，订阅透传可达', async () => {
     const subscribers = new Set<() => void>()
-    const snapshot = { drawerEntryId: null as number | null }
+    const snapshot: ForgeWorkbenchSnapshot = {
+      overview: { projectId: null, workspaceId: null },
+      taskFocus: null,
+      drawerTaskId: null,
+      transitionFocus: null,
+    }
     const bridge = {
       subscribe: (onChange: () => void) => {
         subscribers.add(onChange)
@@ -44,10 +52,9 @@ describe('KnowledgePanel 桥缺席降级快照稳定性（bug 852c6ea7）', () =
       },
       getSnapshot: () => snapshot,
       setDrawerEntry: () => {},
-    } satisfies Pick<
-      WorkbenchBridgeMirror,
-      'subscribe' | 'getSnapshot' | 'setDrawerEntry'
-    >
+    } satisfies Pick<ForgeWorkbenchBridge, 'subscribe' | 'getSnapshot'> & {
+      setDrawerEntry: () => void
+    }
     const container = await mount(<ForgeKnowledgePanel bridge={bridge} />)
     expect(container.querySelector('[data-dswf-knowledge-view]')).not.toBeNull()
     expect(subscribers.size).toBe(1)

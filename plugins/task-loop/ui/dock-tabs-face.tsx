@@ -12,8 +12,8 @@
 //     project 卸载通知 → 重注册切单装。订阅与各代注册 disposer wire 进 ctx.effect
 //     （插件卸载级联清理）。装载顺序无关（官方 slots 机械核销：probes/host-integration-fixes/
 //     slots-keyed-probe.md）。
-// projectId 解析 = 页内 workbench 桥缝（`__DSH_FORGE_WORKBENCH__` overview.projectId——
-// inject 期现查不缓存，缺席 = 「无任务数据」降级呈现不报错；身份官方语境直投 forgeTasks
+// projectId 解析 = workbench 桥（forgeWorkbench 服务键——lib-ui 类型化取面函数 inject 期
+// 现查不缓存，缺席 = 「无任务数据」降级呈现不报错；身份官方语境直投 forgeTasks
 // 快照族，host 半 forge.projects 缝解析归属键——客户端零投影，bug 9407ff29 修型）；数据
 // 通道 = forgeTasks Typert namespace（makeClient 注入真身，缺席 = 调用期诚实降级）。
 // 逐面 try/catch fail-soft（单面异常只降本面，console.warn 留痕不炸装配）。
@@ -23,6 +23,11 @@ import {
   PRIORITY_PROJECT_OVERVIEW_OWNER,
   PRIORITY_TASK_LOOP_FALLBACK,
 } from '@dsh-forge/lib-ui'
+import {
+  workbenchBridgeOf,
+  type ForgeWorkbenchBridge,
+  type WorkbenchCtxFace,
+} from '@dsh-forge/lib-ui/workbench-service'
 import { OverviewTab } from './overview/overview-tab.js'
 import {
   createForgeTasksClient,
@@ -80,33 +85,20 @@ interface SidebarRightTabsMirror {
   }): () => void
 }
 
-/** workbench 桥窄面（壳 createWorkbenchBridge 产物结构同型镜像——overview.projectId 源） */
-interface WorkbenchBridgeMirror {
-  subscribe(listener: () => void): () => void
-  getSnapshot(): Record<string, unknown>
-}
-
-/** 页内桥缝读取（inject 期现查不缓存——缺席/劣形 = undefined fail-soft） */
-export function workbenchBridgeOf(): WorkbenchBridgeMirror | undefined {
-  const bridge = (globalThis as { __DSH_FORGE_WORKBENCH__?: unknown })
-    .__DSH_FORGE_WORKBENCH__
-  if (typeof bridge !== 'object' || bridge === null) return undefined
-  const record = bridge as Record<string, unknown>
-  return typeof record['subscribe'] === 'function' &&
-    typeof record['getSnapshot'] === 'function'
-    ? (bridge as WorkbenchBridgeMirror)
-    : undefined
+/** apply ctx → lib-ui 取面函数入参窄面（forgeWorkbench 服务键 get——消费方零断言） */
+function workbenchCtxFaceOf(ctx: OfficialSeamCtx): WorkbenchCtxFace {
+  return {
+    get: (name) => ctx.get(name) as ForgeWorkbenchBridge | undefined,
+  }
 }
 
 /** 桥快照 → 项目身份投影（overview.projectId 窄读——缺席 = undefined；bug 9407ff29 修型：
  *  客户端零投影零派生，uuid 原样直投 forgeTasks projectId 入参，host 半解析归属键） */
 export function bridgeProjectIdOf(
-  bridge: WorkbenchBridgeMirror | undefined,
+  bridge: ForgeWorkbenchBridge | undefined,
 ): string | undefined {
   if (bridge === undefined) return undefined
-  const overview = bridge.getSnapshot()['overview']
-  if (typeof overview !== 'object' || overview === null) return undefined
-  const projectId = (overview as Record<string, unknown>)['projectId']
+  const projectId = bridge.getSnapshot().overview.projectId
   return typeof projectId === 'string' && projectId !== ''
     ? projectId
     : undefined
@@ -118,14 +110,14 @@ export function bridgeProjectIdOf(
 export function OverviewSeat(props: {
   readonly projectIdOf?: () => string | undefined
   readonly makeClient?: ForgeTasksClientFactory
-  readonly bridge?: WorkbenchBridgeMirror
+  readonly bridge?: ForgeWorkbenchBridge
   readonly selfAnchor?: SelfAnchorServices
 }): ReactNode {
   const resolve = props.projectIdOf ?? (() => bridgeProjectIdOf(props.bridge))
   const [projectId, setProjectId] = useState<string | undefined>(resolve())
   const anchored = useSelfAnchorProjectId(props.selfAnchor)
   useEffect(() => {
-    const bridge = props.bridge ?? workbenchBridgeOf()
+    const bridge = props.bridge
     if (bridge === undefined) return
     setProjectId(resolve())
     return bridge.subscribe(() => setProjectId(resolve()))
@@ -234,7 +226,9 @@ export function registerDockTabsFace(
   // 概览 inject face 工厂（集成 AC 段 / 单装 body 共用——桥缝 + forgeTasks 数据通道 +
   // 自解析补位缝，inject 期现查零实例缓存）
   const overviewInject = (): Record<string, unknown> => {
-    const bridge = workbenchBridgeOf()
+    // 桥 = lib-ui 取面函数现取（forgeWorkbench 服务键——不进本包 inject 声明，
+    // 写进去会把桥变成硬依赖；缺席 = undefined，组件空态呈现不报错）
+    const bridge = workbenchBridgeOf(workbenchCtxFaceOf(ctx))
     return {
       // projectKey 随桥快照订阅解析（桥缺席 = undefined——组件空态呈现不报错）
       ...(bridge !== undefined ? { bridge } : {}),

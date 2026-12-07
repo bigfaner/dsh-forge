@@ -14,8 +14,8 @@
 // openTab/isExpanded/toggleExpanded/mounted——sidebar-right lib/types/client/service.d.ts
 // :168/:183/:185/:148 形态核销，官方包 0.2.2-rc.5）；右栏休眠（isExpanded false）时
 // toggleExpanded 展开，展开面缺席或抛错不阻断打开并留诊断；再经工作台桥
-// setOverviewContext 锚定到被点项目（桥 = 页内全局 __DSH_FORGE_WORKBENCH__——
-// overview-dock-face 装配的 face 级共享桥，壳宿主复用壳真桥）。
+// setOverviewContext 锚定到被点项目（桥 = lib-ui 类型化取面函数现取的 forgeWorkbench
+// 服务键桥——overview-dock-face 装配期 provide，本菜单面不进 inject 声明）。
 // 锚定交还：屏上会话切换（ctx.sidebarRight.mounted 订阅——官方「The on-screen Session;
 // moves only when the on-screen Session changes」语义）后把桥锚清回初始上下文，概览
 // 改为跟随会话。onOpenProjectOverview 注入缝保留（deps 显式动作优先）。
@@ -29,7 +29,11 @@ import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import { emitDiagOrFallback } from '@dsh-forge/lib-diag'
 import { IconGaugeOutlineRegular } from './icons.js'
 import { anchorProjectResolver } from './dock-tabs/anchor-resolver.js'
-import type { ForgeOverviewContext } from '@dsh-forge/lib-ui/workbench-service'
+import type {
+  ForgeWorkbenchBridge,
+  WorkbenchCtxFace,
+} from '@dsh-forge/lib-ui/workbench-service'
+import { workbenchBridgeOf } from '@dsh-forge/lib-ui/workbench-service'
 import { initialOverviewContext } from './dock-tabs/bridge-mirror.js'
 import { DSWF_OVERVIEW_TAB_KIND } from './dock-tabs/dock-tabs.js'
 import { createForgeRpcClient, type ForgeRpcClient } from './rpc.js'
@@ -66,10 +70,11 @@ export interface WorkspaceSidebarRightFace {
   }
 }
 
-/** 工作台桥概览锚写面（菜单面消费切片——setOverviewContext 单方法） */
-export type OverviewBridgeWriteFace = {
-  setOverviewContext(context: ForgeOverviewContext): void
-}
+/** 工作台桥概览锚写面（菜单面消费切片——lib-ui 桥接口的窄 Pick） */
+export type OverviewBridgeWriteFace = Pick<
+  ForgeWorkbenchBridge,
+  'setOverviewContext'
+>
 
 /** 官方 contextMenus 消费切片（结构同型窄接口——客户端 bundle 纯度） */
 export interface WorkspaceMenuFaceCtx {
@@ -205,17 +210,14 @@ export function registerWorkspaceMenuFace(
       )
     })
   }
-  // 工作台桥锚写面（现查不缓存——AGENTS 1.6 检测永不缓存；过渡期仍读页内全局——
-  // 桥发布改 forgeWorkbench 服务键后本消费面改经 lib-ui 取面函数现取）。缺席 =
-  // 锚定降级留诊断（面板自解析退路）。
+  // 工作台桥锚写面（lib-ui 取面函数现查不缓存——AGENTS 1.6 检测永不缓存；forgeWorkbench
+  // 服务键，get 缺席 = 桥缺席降级留诊断——面板自解析退路）。
   const overviewBridgeWrite = (): OverviewBridgeWriteFace | undefined => {
-    const bridge = (globalThis as { __DSH_FORGE_WORKBENCH__?: unknown })
-      .__DSH_FORGE_WORKBENCH__
-    return bridge !== undefined &&
-      typeof (bridge as OverviewBridgeWriteFace).setOverviewContext ===
-        'function'
-      ? (bridge as OverviewBridgeWriteFace)
-      : undefined
+    if (typeof ctx?.get !== 'function') return undefined
+    const bridgeCtx: WorkbenchCtxFace = {
+      get: (name) => ctx.get!(name) as ForgeWorkbenchBridge | undefined,
+    }
+    return workbenchBridgeOf(bridgeCtx)
   }
   // 点击动作缺省真身（spec §2.2）：openTab 打开概览 tab → 休眠补判展开（展开面缺席/
   // 抛错不阻断打开，已打开成功）→ setOverviewContext 锚定被点项目（workspaceId 未知

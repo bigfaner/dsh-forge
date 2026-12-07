@@ -12,8 +12,10 @@
 // （不猜首个保持）——空态文案由 unanchoredProjectCount 分流说实话（不再谎称未注册）。
 // fix-bug 范围切换：显式拾取（pickedProjectAnchor）粘性优先——工具栏项目切换控件
 //（composer 同款官方 Menu）拾取后不随会话/派生锚漂移；拾取行离场（删除/归档）回落派生。
-// workbench 桥类型：壳侧 workbench-bridge.ts 不迁——本件仅消费切片（Pick 三方法），
-// 类型切片 = ../shared/workbench-bridge.js 下沉件（1.4），桥本体 = 壳 C 类域。
+// workbench 桥类型：单源 @dsh-forge/lib-ui/workbench-service（M3 服务键收敛——消费切片
+// Pick 本包不再持结构同型镜像）。抽屉条目态：M3 桥死面清理已把 drawerEntryId 从桥快照
+// 与接口删除（本地迁移归 3b）——过渡期桥在场快照恒读 null，写入落本地面（原桥缺席降级
+// 路径同型），抽屉开合行为不变。
 import {
   useCallback,
   useEffect,
@@ -26,15 +28,20 @@ import { KnowledgeView } from './KnowledgeView.js'
 import type { KitSelectorHook } from '../shared/kit-types.js'
 import { MainSessionAnchor, useAnchoredProjects } from './anchored-projects.js'
 import { pickedProjectAnchor, projectAnchorOf } from './panel-anchor.js'
-import type { WorkbenchBridgeMirror } from '../shared/workbench-bridge.js'
+import type { ForgeWorkbenchBridge } from '@dsh-forge/lib-ui/workbench-service'
 import type { RpcClientFactory } from './rpc-channels.js'
 import './knowledge.css'
 
-/** 工作台桥消费切片（壳 createWorkbenchBridge 产物结构同型镜像的窄 Pick——抽屉目标缝） */
+/**
+ * 工作台桥消费切片（lib-ui ForgeWorkbenchBridge 的窄 Pick——抽屉目标缝；setDrawerEntry
+ * = 3b 本地迁移前的过渡可选缝：现役桥已无此方法，缺省即落本地态）
+ */
 type WorkbenchBridge = Pick<
-  WorkbenchBridgeMirror,
-  'subscribe' | 'getSnapshot' | 'setDrawerEntry'
->
+  ForgeWorkbenchBridge,
+  'subscribe' | 'getSnapshot'
+> & {
+  setDrawerEntry?(entryId: number | null): void
+}
 
 // 4.1 锚定复用迁移注记：readMainSessionId/MainSessionAnchor 本体已迁 anchored-projects.tsx
 //（ShellHost 概览上下文锚定同源消费）；此处再导出保持既有消费面（KnowledgePanel.test）
@@ -47,13 +54,15 @@ export interface ForgeKnowledgePanelProps {
   readonly useWorkspaces?: KitSelectorHook
   /** 会话账本观察钩子（主视图会话读取——多项目锚定输入；root 标准props 自动递达） */
   readonly useSessions?: KitSelectorHook
-  /** 工作台桥（插件 inject face 注入——抽屉目标缝；缺席 = 抽屉态本地自持降级） */
-  readonly bridge?: Pick<
-    WorkbenchBridge,
-    'subscribe' | 'getSnapshot' | 'setDrawerEntry'
-  >
+  /** 工作台桥（inject face 注入——抽屉目标缝；缺席 = 抽屉态本地自持降级） */
+  readonly bridge?: WorkbenchBridge
   /** RPC client 构造器（fix-9 faces inject 注入——装配期分流选定面；缺席 = 页内缺省缝现读） */
   readonly makeClient?: RpcClientFactory
+}
+
+/** 桥在场抽屉快照（模块级常量——引用稳定，bug 852c6ea7 同判据；恒 null 见上注） */
+const BRIDGE_DRAWER_SNAPSHOT: { drawerEntryId: number | null } = {
+  drawerEntryId: null,
 }
 
 /**
@@ -103,17 +112,16 @@ export function ForgeKnowledgePanel(
   )
   // bug 852c6ea7：降级路径快照必须引用稳定——getSnapshot 数据未变时返回同一对象
   // （原字面量每调用新建 → React 每帧判变 → 无限重渲 #185）。useMemo 按 localDrawer
-  // 值键控，值不变即同一引用；桥在场走镜像面（引用稳定，本修复不触及）。
+  // 值键控，值不变即同一引用；桥在场走模块级常量快照（M3 过渡：桥快照已无 drawerEntryId
+  // 字段——死面清理归 3b 本地迁移，恒 null 引用稳定）。
+  const bridgeDrawerSnapshot = BRIDGE_DRAWER_SNAPSHOT
   const fallbackDrawerSnapshot = useMemo(
     () => ({ drawerEntryId: localDrawer }),
     [localDrawer],
   )
   const readDrawer = useCallback(
-    // 桥快照窄读（镜像面 getSnapshot 为 Record<string,unknown>——抽屉目标字段窄取同壳侧口径）
     () =>
-      bridge === undefined
-        ? fallbackDrawerSnapshot
-        : (bridge.getSnapshot() as { drawerEntryId: number | null }),
+      bridge === undefined ? fallbackDrawerSnapshot : bridgeDrawerSnapshot,
     [bridge, fallbackDrawerSnapshot],
   )
   const drawerEntryId = useSyncExternalStore(
@@ -123,16 +131,17 @@ export function ForgeKnowledgePanel(
   ).drawerEntryId
   const setDrawerEntry = useCallback(
     (entryId: number | null): void => {
-      if (bridge === undefined) {
-        setLocalDrawer(entryId)
+      if (bridge?.setDrawerEntry !== undefined) {
+        bridge.setDrawerEntry(entryId)
         return
       }
-      bridge.setDrawerEntry(entryId)
+      setLocalDrawer(entryId)
     },
     [bridge],
   )
-  // 面板卸载期清桥面抽屉态（再入不残留上次跳转目标——关闭语义归抽屉自持）
-  useEffect(() => () => bridge?.setDrawerEntry(null), [bridge])
+  // 面板卸载期清桥面抽屉态（再入不残留上次跳转目标——关闭语义归抽屉自持；
+  // 桥无此可选缝 = 清本地态的同族降级落空——卸载即组件态消亡，无残留面）
+  useEffect(() => () => bridge?.setDrawerEntry?.(null), [bridge])
 
   return (
     <div className="dswf-knowledge-panel" data-dswf-view="knowledge">

@@ -8,7 +8,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { Context } from '@deepseek-ai/cordis'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { initialOverviewContext } from './dock-tabs/bridge-mirror.js'
 import { DSWF_OVERVIEW_TAB_KIND } from './dock-tabs/dock-tabs.js'
 import {
@@ -28,13 +28,8 @@ interface WorkspaceTarget {
   readonly displayTitle: string
 }
 
-/** 页内全局桥挂点替身（过渡期：workspace-menu-face 仍读页内全局——本消费面改经
- *  lib-ui 取面函数取桥后随迁删除；publishWorkbenchBridge 已随 M3 全局发布面删除） */
-function publishWorkbenchBridge(bridge: unknown): void {
-  ;(
-    globalThis as { __DSH_FORGE_WORKBENCH__?: unknown }
-  ).__DSH_FORGE_WORKBENCH__ = bridge
-}
+/** 工作台桥服务键（lib-ui 单源——现役桥经 forgeWorkbench 服务键取面函数现取） */
+const FORGE_WORKBENCH_SERVICE = 'forgeWorkbench'
 
 interface RegisteredContribution {
   readonly id: string
@@ -51,6 +46,8 @@ function fakeCtx(options?: {
   locale?: unknown
   slots?: unknown
   emit?: unknown
+  /** forgeWorkbench 服务键桥替身（ctx.get 现查递达——缺席 = 取面 undefined 降级） */
+  forgeWorkbench?: unknown
 }): {
   ctx: WorkspaceMenuFaceCtx
   contributions: RegisteredContribution[]
@@ -105,7 +102,12 @@ function fakeCtx(options?: {
     }),
     // bug ef93a72c 教训：contextMenus 经 get 提供服务（真实 cordis 注入语义——
     // 可选服务不进 inject 名单，属性面取不到；挂属性会遮蔽注入语义让缺陷逃过单测）
-    get: (name: string) => (name === 'contextMenus' ? contextMenus : undefined),
+    get: (name: string) =>
+      name === 'contextMenus'
+        ? contextMenus
+        : name === FORGE_WORKBENCH_SERVICE
+          ? options?.forgeWorkbench
+          : undefined,
     slots,
     locale,
     ...(options?.emit !== undefined ? { emit: options.emit } : {}),
@@ -339,13 +341,13 @@ describe('registerWorkspaceMenuFace（官方项目行菜单——spec §2.2 / �
 
 // ── 点击动作（卡 2.2——openTab / 休眠补判展开 / 工作台桥锚定 / mounted 交还）──
 
-/** 工作台桥替身挂页内全局 + sidebarRight 替身（逐例清理经 afterEach） */
+/** 工作台桥替身经 ctx.get 服务键递达 + sidebarRight 替身 */
 function clickFixture(options?: {
   readonly isExpanded?: () => boolean
   readonly toggleExpanded?: () => void
   /** true = fixture 不装 toggleExpanded（缺席降级径） */
   readonly omitToggleExpanded?: boolean
-  /** true = 不发布工作台桥替身（桥缺席降级径） */
+  /** true = 不提供工作台桥替身（桥缺席降级径） */
   readonly omitBridge?: boolean
   readonly emit?: unknown
 }): {
@@ -357,11 +359,6 @@ function clickFixture(options?: {
   subscribe: ReturnType<typeof vi.fn>
 } {
   const bridgeSetOverviewContext = vi.fn()
-  if (options?.omitBridge !== true) {
-    publishWorkbenchBridge({
-      setOverviewContext: bridgeSetOverviewContext,
-    } as never)
-  }
   const openTab = vi.fn()
   const toggle = options?.toggleExpanded ?? vi.fn()
   const subscribe = vi.fn(() => () => {})
@@ -372,7 +369,12 @@ function clickFixture(options?: {
     mounted: { subscribe },
   }
   const { ctx, contributions } = fakeCtx(
-    options?.emit !== undefined ? { emit: options.emit } : undefined,
+    options?.omitBridge === true
+      ? { emit: options?.emit }
+      : {
+          emit: options?.emit,
+          forgeWorkbench: { setOverviewContext: bridgeSetOverviewContext },
+        },
   )
   ;(ctx as { sidebarRight?: WorkspaceSidebarRightFace }).sidebarRight =
     sidebarRight
@@ -405,10 +407,6 @@ async function clickFirst(f: ReturnType<typeof clickFixture>): Promise<void> {
 }
 
 describe('点击动作（卡 2.2）', () => {
-  afterEach(() => {
-    publishWorkbenchBridge(undefined)
-  })
-
   it('[AC-点击] 经 ctx.sidebarRight.openTab 以概览 kind + projectId params 打开概览 tab', async () => {
     const f = clickFixture()
     await clickFirst(f)
@@ -496,7 +494,6 @@ describe('点击动作（卡 2.2）', () => {
   })
 
   it('[AC-锚定降级] 工作台桥缺席 → 打开照常 + 锚定降级诊断（不抛错）', async () => {
-    publishWorkbenchBridge(undefined)
     const emit = vi.fn()
     const f = clickFixture({ omitBridge: true, emit })
     await expect(clickFirst(f)).resolves.toBeUndefined()

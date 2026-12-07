@@ -20,11 +20,10 @@
 // 集成态显式 false = 整组知识面零登记零异常；单面注册异常 = fail-soft 降级不阻宿主
 // （CT-M1 修订：官方形态无「服务缺席」分支，fail-soft 只保留 slots/locale 劣形降级）。
 //
-// 桥消费（fix-25 知识抽屉缝随迁）：知识面板 inject 面消费 workbench 桥（壳 apply 期经
-// createWorkbenchBridge 创建并发布页内全局 __DSH_FORGE_WORKBENCH__）——inject 期现读页内缝
-// （缺席 = undefined 递达，面板联动面 fail-soft；桥本体 = 壳 C 类域不随迁；类型切片 =
-// shared/workbench-bridge.ts 下沉件）。bundle 自含纪律：keyed-section / locale / 小件均本包
-// 自含副本或镜像（mirrors-pin 对账）。
+// 桥消费（M3 服务键形态随迁）：知识面板 inject 面经 lib-ui 类型化取面函数现取 workbench
+// 桥（forgeWorkbench 服务键——project ui 半 provide；inject 期现查不缓存，缺席 = undefined
+// 递达，面板联动面 fail-soft；桥类型切片 = @dsh-forge/lib-ui/workbench-service 单源）。
+// bundle 自含纪律：keyed-section / locale / 小件均本包自含副本或镜像（mirrors-pin 对账）。
 import {
   registerKeyedSection,
   KEYED_SECTION_M2_KNOWLEDGE_DIR_SLOT,
@@ -43,7 +42,10 @@ import {
   KNOWLEDGE_DIR_SECTION_KEY,
   KNOWLEDGE_DIR_SECTION_LABEL,
 } from './knowledge-dir-section.js'
-import type { WorkbenchBridgeMirror } from '../shared/workbench-bridge.js'
+import {
+  workbenchBridgeOf,
+  type WorkbenchCtxFace,
+} from '@dsh-forge/lib-ui/workbench-service'
 import {
   currentDefaultRpcClientFactory,
   installDefaultRpcClientFactory,
@@ -96,15 +98,16 @@ export function knowledgeGateOf(
   return globalObject.__DSH_FORGE_VIEWS__ === undefined
 }
 
-/** 页内桥缝读取（inject 期现查不缓存——缺席/劣形 = undefined fail-soft） */
-function workbenchBridgeOf(): WorkbenchBridgeMirror | undefined {
-  const bridge = (globalThis as { __DSH_FORGE_WORKBENCH__?: unknown })
-    .__DSH_FORGE_WORKBENCH__
-  if (typeof bridge !== 'object' || bridge === null) return undefined
-  const record = bridge as Record<string, unknown>
-  return typeof record['subscribe'] === 'function' &&
-    typeof record['getSnapshot'] === 'function'
-    ? (bridge as WorkbenchBridgeMirror)
+/**
+ * apply ctx → lib-ui 取面函数入参窄面（forgeWorkbench 服务键 get——缺席/劣形 ctx = undefined，
+ * 消费面 inject 递 undefined 桥降级）。
+ */
+function workbenchCtxFaceOf(
+  rec: Record<string, unknown> | undefined,
+): WorkbenchCtxFace | undefined {
+  const get = rec?.['get']
+  return typeof get === 'function'
+    ? { get: get as WorkbenchCtxFace['get'] }
     : undefined
 }
 
@@ -125,6 +128,7 @@ export function registerKnowledgeFaces(
   locale: LocaleServiceFace,
   globalObject: KnowledgeGateGlobal = globalThis as never,
   makeClient: RpcClientFactory = defaultClientFactory,
+  bridgeCtx?: WorkbenchCtxFace,
 ): KnowledgeFacesDiagnostics {
   const registered: string[] = []
   const knowledgeEnabled = knowledgeGateOf(globalObject)
@@ -144,13 +148,18 @@ export function registerKnowledgeFaces(
 
   // ① 知识视图面板（main keyed——inject 携桥 + 运输面 factory：抽屉缝联动面缺席 fail-soft；
   // makeClient = fix-9 装配期分流选定面——connection 在场走官方 connection.rpc，缺席回落
-  // preload，消费面签名不动）
+  // preload，消费面签名不动。桥 = lib-ui 取面函数 inject 期现取（forgeWorkbench 服务键，
+  // 不进本包 inject 声明——写进去会把桥变成硬依赖），缺席 = undefined 降级）
   face(KNOWLEDGE_PANEL_KEY, () => {
     if (
       registerKeyedSection(slots, {
         slot: MAIN_SLOT,
         key: KNOWLEDGE_PANEL_KEY,
-        inject: () => ({ bridge: workbenchBridgeOf(), makeClient }),
+        inject: () => ({
+          bridge:
+            bridgeCtx === undefined ? undefined : workbenchBridgeOf(bridgeCtx),
+          makeClient,
+        }),
         component: ForgeKnowledgePanel,
       }) === undefined
     )
@@ -280,8 +289,17 @@ function applyKnowledgeFaces(ctx: unknown): void {
   // 消费面（面板/召回/目录节——bridge 注入同型先例，消费面签名不动）。
   const makeClient = resolveRpcClientFactory(ctx)
   installDefaultRpcClientFactory(makeClient)
+  // forgeWorkbench 服务键取面缝（apply ctx get → lib-ui WorkbenchCtxFace——缺席/劣形 ctx =
+  // undefined，面板桥联动面 fail-soft 降级；不进 inject 声明——桥非硬依赖）
+  const bridgeCtx = workbenchCtxFaceOf(rec)
   try {
-    const kn = registerKnowledgeFaces(slots, locale, undefined, makeClient)
+    const kn = registerKnowledgeFaces(
+      slots,
+      locale,
+      undefined,
+      makeClient,
+      bridgeCtx,
+    )
     console.info(
       `[dsh-forge/knowledge] knowledge faces registered=[${kn.registered.join(', ')}] enabled=${kn.knowledgeEnabled}`,
     )
