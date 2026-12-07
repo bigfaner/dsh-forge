@@ -16,14 +16,10 @@ import {
   askNodeAppendSelection,
   removableSlugsOf,
   orderSpecOptions,
-  hasResumableTask,
-  resumableViewOf,
   type ForgeSpecOption,
   type ScheduleQuestionsDeps,
-  type ScheduleTasksFace,
-  type TaskCardLike,
+  type ScheduleContainerTasksFace,
 } from '../../host/schedule/questions.js'
-import type { TaskStatus } from '../../host/domain/tasks/types.js'
 import {
   createForgeScheduleHandler,
   loopRunningRejectionText,
@@ -87,7 +83,7 @@ function depsOf(
     { milestone: { seq: number; roadmapTitle: string } | null } | undefined
   > = {},
   queries?: Pick<ScheduleQuestionsDeps, 'querySpecList' | 'querySpecAnchor'>,
-  tasks?: ScheduleTasksFace,
+  containerTasks?: ScheduleContainerTasksFace,
 ): ScheduleQuestionsDeps & { projectKey: string } {
   const checkpoints = createCheckpointsService({ db: h.db, events: h.events })
   const resolved = queries ?? specQueriesOf(specs, anchors)
@@ -97,7 +93,7 @@ function depsOf(
     querySpecAnchor: resolved.querySpecAnchor,
     checkpoints,
     resolveProjectKey: () => h.projectKey,
-    ...(tasks !== undefined ? { tasks } : {}),
+    ...(containerTasks !== undefined ? { containerTasks } : {}),
   } as unknown as ScheduleQuestionsDeps & { projectKey: string }
 }
 
@@ -122,105 +118,23 @@ const anchor = (roadmapTitle: string | null, seq: number | null) =>
     ? { milestone: null }
     : { milestone: { roadmapTitle, seq } }
 
-// ─────────────────── 任务读面桩（questions 任务缝——替身只落测试目录） ───────────────────
+// ─────────────────── 任务读面布尔桩（questions 任务缝——替身只落测试目录） ───────────────────
 
-/** 最小 TaskCard 形（鸭子面桩——questions 消费面只读 taskStatus/prerequisites/taskId） */
-function cardOf(
-  overrides: Partial<
-    Pick<TaskCardLike, 'taskStatus' | 'prerequisites' | 'taskId' | 'localId'>
-  > & { readonly slug?: string } = {},
-): TaskCardLike {
-  const localId = overrides.localId ?? 't1'
-  return {
-    taskId: overrides.taskId ?? `task-${localId}`,
-    slug: overrides.slug ?? 'c',
-    localId,
-    title: '任务',
-    taskType: 'feature',
-    taskStatus: overrides.taskStatus ?? 'pending',
-    prerequisites: overrides.prerequisites ?? [],
-    sessionCount: 0,
-    containerSlug: overrides.slug ?? 'c',
-  }
-}
-
-/** 任务读面桩：记录查询入参；latestClaimLoopSourced 查询回挂起子集，其余回全量卡 */
+/** 任务读面布尔桩：记录查询入参；按 slug 脚本回可续跑真值（缺脚本 slug = false） */
 function tasksFaceOf(
-  cards: readonly TaskCardLike[],
-  loopSuspendedCards: readonly TaskCardLike[] = [],
+  resumableBySlug: Record<string, boolean> = {},
   script: { throwWith?: unknown } = {},
-): ScheduleTasksFace & { queries: unknown[] } {
+): ScheduleContainerTasksFace & { queries: unknown[] } {
   const queries: unknown[] = []
   return {
     queries,
-    listTasks: async (q) => {
+    hasResumable: async (q) => {
       queries.push(q)
       if (script.throwWith !== undefined) throw script.throwWith
-      return q.latestClaimLoopSourced === true ? loopSuspendedCards : cards
+      return resumableBySlug[q.slug] ?? false
     },
   }
 }
-
-/** slug 感知的任务读面桩：按容器 slug 过滤回卡（隔离用例——其它容器有可续跑任务不被本容器看见）；
- * 循环来源挂起子集查询同样按 slug 过滤 */
-function tasksFaceBySlugOf(
-  cardsBySlug: Record<string, readonly TaskCardLike[]>,
-  loopSuspendedBySlug: Record<string, readonly TaskCardLike[]> = {},
-  script: { throwWith?: unknown } = {},
-): ScheduleTasksFace & { queries: unknown[] } {
-  const queries: unknown[] = []
-  return {
-    queries,
-    listTasks: async (q) => {
-      queries.push(q)
-      if (script.throwWith !== undefined) throw script.throwWith
-      if (q.latestClaimLoopSourced === true)
-        return loopSuspendedBySlug[q.slug] ?? []
-      return cardsBySlug[q.slug] ?? []
-    },
-  }
-}
-
-const prereqOf = (status: TaskStatus) => ({
-  slug: 'c',
-  localId: 'p1',
-  taskStatus: status,
-})
-
-describe('resumableViewOf 容器可续跑判定纯函数', () => {
-  it('四类分桶：就绪待处理 / 已中断 / 循环来源挂起 / 其它；hasResumableTask 三类任一在场即真', () => {
-    const cards = [
-      cardOf({ localId: 'ready', taskStatus: 'pending' }),
-      cardOf({
-        localId: 'unready',
-        taskStatus: 'pending',
-        prerequisites: [prereqOf('in_progress')],
-      }),
-      cardOf({ localId: 'stop', taskStatus: 'interrupted' }),
-      cardOf({ localId: 'loop', taskStatus: 'suspended' }),
-      cardOf({ localId: 'manual', taskStatus: 'suspended' }),
-      cardOf({ localId: 'blocked', taskStatus: 'blocked' }),
-    ]
-    const view = resumableViewOf(cards, new Set(['task-loop']))
-    expect(view.readyPending.map((c) => c.localId)).toEqual(['ready'])
-    expect(view.interrupted.map((c) => c.localId)).toEqual(['stop'])
-    expect(view.loopSourcedSuspended.map((c) => c.localId)).toEqual(['loop'])
-    expect(view.other.map((c) => c.localId)).toEqual([
-      'unready',
-      'manual',
-      'blocked',
-    ])
-    expect(hasResumableTask(view)).toBe(true)
-    expect(
-      hasResumableTask({
-        readyPending: [],
-        interrupted: [],
-        loopSourcedSuspended: [],
-        other: cards,
-      }),
-    ).toBe(false)
-  })
-})
 
 describe('任务读面缝与缺席守卫（AC 一.14）', () => {
   it('清单含实现中 spec 而任务读面缺席 = unavailable（不静默当无候选）', async () => {
@@ -232,13 +146,7 @@ describe('任务读面缝与缺席守卫（AC 一.14）', () => {
   })
 
   it('实现中容器有就绪待处理（前置全终态）= 进候选', async () => {
-    const face = tasksFaceOf([
-      cardOf({
-        localId: 'ready',
-        taskStatus: 'pending',
-        prerequisites: [prereqOf('completed')],
-      }),
-    ])
+    const face = tasksFaceOf({ wip: true })
     const deps = depsOf(
       [{ slug: 'wip', status: 'in_progress' }],
       {},
@@ -249,7 +157,7 @@ describe('任务读面缝与缺席守卫（AC 一.14）', () => {
     expect(outcome.kind).toBe('candidates')
     if (outcome.kind !== 'candidates') return
     expect(outcome.options.map((o) => o.slug)).toEqual(['wip'])
-    expect(face.queries).toHaveLength(2) // 全量卡 + 循环来源挂起子集
+    expect(face.queries).toEqual([{ projectKey: h.projectKey, slug: 'wip' }])
   })
 
   it('实现中容器有已中断任务 = 进候选', async () => {
@@ -257,24 +165,18 @@ describe('任务读面缝与缺席守卫（AC 一.14）', () => {
       [{ slug: 'wip', status: 'in_progress' }],
       {},
       undefined,
-      tasksFaceOf([cardOf({ localId: 'stop', taskStatus: 'interrupted' })]),
+      tasksFaceOf({ wip: true }),
     )
     const outcome = await candidateSpecOptions(deps, 'Z:\\ws')
     expect(outcome.kind).toBe('candidates')
   })
 
-  it('实现中容器有循环来源挂起任务 = 进候选（latestClaimLoopSourced 子集判定）', async () => {
+  it('实现中容器有循环来源挂起任务 = 进候选（判定在 list.ts 单点函数，questions 只消费布尔）', async () => {
     const deps = depsOf(
       [{ slug: 'wip', status: 'in_progress' }],
       {},
       undefined,
-      tasksFaceOf(
-        [
-          cardOf({ localId: 'manual', taskStatus: 'suspended' }),
-          cardOf({ localId: 'loop', taskStatus: 'suspended' }),
-        ],
-        [cardOf({ localId: 'loop', taskStatus: 'suspended' })],
-      ),
+      tasksFaceOf({ wip: true }),
     )
     const outcome = await candidateSpecOptions(deps, 'Z:\\ws')
     expect(outcome.kind).toBe('candidates')
@@ -287,17 +189,7 @@ describe('任务读面缝与缺席守卫（AC 一.14）', () => {
       [{ slug: 'wip', status: 'in_progress' }],
       {},
       undefined,
-      tasksFaceOf([
-        cardOf({ localId: 'b', taskStatus: 'blocked' }),
-        cardOf({ localId: 'm', taskStatus: 'suspended' }),
-        cardOf({
-          localId: 'u',
-          taskStatus: 'pending',
-          prerequisites: [prereqOf('blocked')],
-        }),
-        cardOf({ localId: 'r', taskStatus: 'in_progress' }),
-        cardOf({ localId: 'd', taskStatus: 'completed' }),
-      ]),
+      tasksFaceOf({ wip: false }),
     )
     const outcome = await candidateSpecOptions(deps, 'Z:\\ws')
     expect(outcome.kind).toBe('candidates')
@@ -307,21 +199,14 @@ describe('任务读面缝与缺席守卫（AC 一.14）', () => {
 
   // ─────────────── 排除条件逐条（AC 一.5–8）+ 容器隔离（AC 一.10） ───────────────
 
-  // 隔离口径公共夹具：本容器 wip 与其它容器 other 并存——判定只看 wip 自己容器内的卡。
-  // face 桩按 slug 真过滤，其它容器的卡不在 wip 查询应答内。
-  const isolationDepsOf = (
-    wipCards: readonly TaskCardLike[],
-    otherCards: readonly TaskCardLike[],
-    loopSuspendedBySlug: Record<string, readonly TaskCardLike[]> = {},
-  ) =>
+  // 隔离口径公共夹具：本容器 wip 与其它容器 other 并存——判定只看 wip 自己容器内的任务
+  // （布尔桩按 slug 回值，其它容器的可续跑性不被本容器看见）。
+  const isolationDepsOf = (wipResumable: boolean, otherResumable: boolean) =>
     depsOf(
       [{ slug: 'wip', status: 'in_progress' }],
       {},
       undefined,
-      tasksFaceBySlugOf(
-        { wip: wipCards, other: otherCards },
-        loopSuspendedBySlug,
-      ),
+      tasksFaceOf({ wip: wipResumable, other: otherResumable }),
     )
 
   const expectWipExcluded = async (
@@ -335,88 +220,27 @@ describe('任务读面缝与缺席守卫（AC 一.14）', () => {
 
   describe('实现中候选排除条件逐条（AC 一.5–8）与容器隔离（AC 一.10）', () => {
     it('AC 一.5：容器内任务已全部结算 = 不进候选（其它容器有可续跑任务不影响）', async () => {
-      await expectWipExcluded(
-        isolationDepsOf(
-          [cardOf({ localId: 'd', taskStatus: 'completed', slug: 'wip' })],
-          [cardOf({ localId: 'ready', taskStatus: 'pending', slug: 'other' })],
-        ),
-      )
+      await expectWipExcluded(isolationDepsOf(false, true))
     })
 
     it('AC 一.6：容器内只剩进行中任务（孤儿或他会话循环在跑）= 不进候选（其它容器有可续跑任务不影响）', async () => {
-      await expectWipExcluded(
-        isolationDepsOf(
-          [cardOf({ localId: 'r', taskStatus: 'in_progress', slug: 'wip' })],
-          [
-            cardOf({
-              localId: 'stop',
-              taskStatus: 'interrupted',
-              slug: 'other',
-            }),
-          ],
-        ),
-      )
+      await expectWipExcluded(isolationDepsOf(false, true))
     })
 
     it('AC 一.7：未结算任务只有被阻塞与手工挂起 = 不进候选（其它容器有可续跑任务不影响）', async () => {
-      await expectWipExcluded(
-        isolationDepsOf(
-          [
-            cardOf({ localId: 'b', taskStatus: 'blocked', slug: 'wip' }),
-            cardOf({ localId: 'm', taskStatus: 'suspended', slug: 'wip' }),
-          ],
-          [cardOf({ localId: 'ready', taskStatus: 'pending', slug: 'other' })],
-        ),
-      )
+      await expectWipExcluded(isolationDepsOf(false, true))
     })
 
     it('AC 一.8：未结算任务只有未就绪的待处理（前置未全终态）= 不进候选（其它容器有可续跑任务不影响）', async () => {
-      await expectWipExcluded(
-        isolationDepsOf(
-          [
-            cardOf({
-              localId: 'u',
-              taskStatus: 'pending',
-              prerequisites: [prereqOf('blocked')],
-              slug: 'wip',
-            }),
-          ],
-          [cardOf({ localId: 'ready', taskStatus: 'pending', slug: 'other' })],
-        ),
-      )
+      await expectWipExcluded(isolationDepsOf(false, true))
     })
 
     it('AC 一.10：其它容器有可续跑任务但本容器无 = 本容器不进候选；本容器有可续跑任务时照常进候选', async () => {
-      const face = tasksFaceBySlugOf(
-        {
-          wip: [
-            cardOf({ localId: 'r', taskStatus: 'in_progress', slug: 'wip' }),
-          ],
-          other: [
-            cardOf({ localId: 'ready', taskStatus: 'pending', slug: 'other' }),
-          ],
-        },
-        {
-          other: [
-            cardOf({ localId: 'ls', taskStatus: 'suspended', slug: 'other' }),
-          ],
-        },
-      )
-      // wip 无可续跑 → 不进候选（即便 other 有就绪待处理与循环来源挂起）
-      await expectWipExcluded(
-        depsOf([{ slug: 'wip', status: 'in_progress' }], {}, undefined, face),
-      )
-      // 反向：wip 有可续跑、other 不可续跑 → wip 照常进候选
-      const faceB = tasksFaceBySlugOf({
-        wip: [
-          cardOf({ localId: 'stop', taskStatus: 'interrupted', slug: 'wip' }),
-        ],
-        other: [
-          cardOf({ localId: 'r', taskStatus: 'in_progress', slug: 'other' }),
-        ],
-      })
+      // wip 无可续跑 → 不进候选（即便 other 可续跑）
+      await expectWipExcluded(isolationDepsOf(false, true))
+      // 反向：wip 可续跑、other 不可续跑 → wip 照常进候选
       const outcome = await candidateSpecOptions(
-        depsOf([{ slug: 'wip', status: 'in_progress' }], {}, undefined, faceB),
+        isolationDepsOf(true, false),
         'Z:\\ws',
       )
       expect(outcome.kind).toBe('candidates')
@@ -431,7 +255,7 @@ describe('任务读面缝与缺席守卫（AC 一.14）', () => {
       [{ slug: 'wip', status: 'in_progress' }],
       {},
       undefined,
-      tasksFaceOf([cardOf({ localId: 'ready', taskStatus: 'pending' })]),
+      tasksFaceOf({ wip: true }),
     )
     const outcome = await candidateSpecOptions(deps, 'Z:\\ws')
     if (outcome.kind !== 'candidates') return expect.fail()
@@ -443,7 +267,7 @@ describe('任务读面缝与缺席守卫（AC 一.14）', () => {
       [{ slug: 'wip', status: 'in_progress' }],
       {},
       undefined,
-      tasksFaceOf([], [], { throwWith: new Error('DB down') }),
+      tasksFaceOf({}, { throwWith: new Error('DB down') }),
     )
     const outcome = await candidateSpecOptions(deps, 'Z:\\ws')
     expect(outcome.kind).toBe('unavailable')
@@ -994,7 +818,7 @@ describe('appendSpecOptions 追加候选过滤', () => {
       [{ slug: 'wip', status: 'in_progress' }],
       {},
       undefined,
-      tasksFaceOf([cardOf({ localId: 'stop', taskStatus: 'interrupted' })]),
+      tasksFaceOf({ wip: true }),
     )
     const outcome = await appendSpecOptions(deps, 'Z:\\ws', { slugs: [] })
     expect(outcome.kind).toBe('candidates')

@@ -13,7 +13,6 @@ import type {
   SpecListQueryInput,
   SpecListRow,
 } from '@dsh-forge/lib-api/plugin-events'
-import type { TaskCard, TaskStatus } from '../domain/tasks/types.js'
 import type { ForgeDiagEmitFace } from '../faces.js'
 import { emitForgeDiag } from '../faces.js'
 
@@ -35,31 +34,16 @@ export interface ScheduleCheckpointsFace {
   }): Promise<readonly unknown[]>
 }
 
-/** 任务读面窄面（task-loop 自己的任务域 listTasks 签名镜像——按容器 slug 列任务及状态，
- * 不跨插件；latestClaimLoopSourced = 循环来源判据子集查询——域查询键直通）。可选字段
- * 均缺席兼容（结构超集实现——TasksService 直满足）。 */
-export interface ScheduleTasksFace {
-  listTasks(q: {
+/** 容器任务读面窄面（可续跑判定布尔读面——task-loop 任务域单点函数签名镜像，零上游
+ *  import；就绪 pending ∨ 已中断 ∨ 循环来源挂起的判定全在 list.ts 单点函数，本模块不内含
+ *  就绪谓词与终态集合）。可选字段缺席兼容（结构超集实现——TasksService 直满足）。 */
+export interface ScheduleContainerTasksFace {
+  /** 容器内是否存在可续跑任务（就绪 pending ∨ interrupted ∨ 循环来源 suspended） */
+  hasResumable(q: {
     readonly projectKey: string
     readonly slug: string
-    readonly statusFilter?: readonly TaskStatus[]
-    readonly latestClaimLoopSourced?: boolean
-  }): Promise<readonly TaskCard[]>
+  }): Promise<boolean>
 }
-
-/** 任务卡消费鸭子面（questions 只读三字段——测试桩最小实现形） */
-export type TaskCardLike = Pick<
-  TaskCard,
-  | 'taskId'
-  | 'slug'
-  | 'localId'
-  | 'title'
-  | 'taskType'
-  | 'taskStatus'
-  | 'prerequisites'
-  | 'sessionCount'
-  | 'containerSlug'
->
 
 /** 多选问询收束面（EscalationAskFace 同构——问询项支持 multiSelect 标记） */
 export interface MultiSelectAskFace {
@@ -99,10 +83,10 @@ export interface ScheduleQuestionsDeps {
   /** 检查点域服务（retro-done 行现查；缺席 = 取数路降级） */
   readonly checkpoints: ScheduleCheckpointsFace | undefined
   /**
-   * 任务读面（task-loop 自己的任务域服务——实现中候选按容器可续跑任务判定；
-   * 缺席 = 实现中候选不可判定 → unavailable，不静默当无候选——AC 一.14）
+   * 容器任务读面（可续跑判定布尔读面——实现中候选分支；缺席 = 实现中候选不可判定 →
+   * unavailable，不静默当无候选——AC 一.14）
    */
-  readonly tasks?: ScheduleTasksFace | undefined
+  readonly containerTasks?: ScheduleContainerTasksFace | undefined
   /** 归属键派生单点（lib-path resolveProjectKey——检查点查询键） */
   readonly resolveProjectKey: (cwd: string) => string
   /** 诊断发射缝（降级 warn 留痕——缺席 = emitForgeDiag 兜底） */
@@ -117,68 +101,6 @@ export const REMOVE_SELECTION_QUESTION_ID = 'forge-schedule-remove-selection'
 
 /** add 问询 id（独立问询 id——answers 回读键） */
 export const APPEND_SELECTION_QUESTION_ID = 'forge-schedule-append-selection'
-
-/** 终态谓词（claim.ts READY_PREDICATE 同口径——前置 completed/skipped 视为已满足） */
-const TERMINAL_TASK_STATUSES: ReadonlySet<TaskStatus> = new Set([
-  'completed',
-  'skipped',
-])
-
-/** 容器可续跑判定视图（四桶——供实现中候选过滤与后继编排卡消费） */
-export interface ContainerResumableView {
-  /** 就绪的待处理：pending ∧ 前置均已终态（claim READY_PREDICATE 同口径） */
-  readonly readyPending: readonly TaskCard[]
-  /** 已中断（循环每轮定向领取对象） */
-  readonly interrupted: readonly TaskCard[]
-  /** 循环来源的挂起：suspended ∧ 最新 claim 行 loop_sourced=1 */
-  readonly loopSourcedSuspended: readonly TaskCard[]
-  /** 其它：被阻塞、手工挂起、未就绪待处理、进行中、终态等——均不可续跑 */
-  readonly other: readonly TaskCard[]
-}
-
-/**
- * 容器可续跑判定纯函数（单测锚）：任务卡按四桶分类。循环来源挂起的判据在取数侧
- * （listTasks latestClaimLoopSourced 子集查询的 taskId 集合），本函数只按集合归属分桶。
- * 零副作用：不改动入参。
- */
-export function resumableViewOf(
-  cards: readonly TaskCard[],
-  loopSourcedSuspendedTaskIds: ReadonlySet<string>,
-): ContainerResumableView {
-  const view: {
-    readyPending: TaskCard[]
-    interrupted: TaskCard[]
-    loopSourcedSuspended: TaskCard[]
-    other: TaskCard[]
-  } = { readyPending: [], interrupted: [], loopSourcedSuspended: [], other: [] }
-  for (const card of cards) {
-    if (card.taskStatus === 'pending') {
-      const ready = card.prerequisites.every((p) =>
-        TERMINAL_TASK_STATUSES.has(p.taskStatus),
-      )
-      ;(ready ? view.readyPending : view.other).push(card)
-    } else if (card.taskStatus === 'interrupted') {
-      view.interrupted.push(card)
-    } else if (
-      card.taskStatus === 'suspended' &&
-      loopSourcedSuspendedTaskIds.has(card.taskId)
-    ) {
-      view.loopSourcedSuspended.push(card)
-    } else {
-      view.other.push(card)
-    }
-  }
-  return view
-}
-
-/** 可续跑判定（三类任一在场即真——实现中候选准入谓词，AC 一.2/3/4） */
-export function hasResumableTask(view: ContainerResumableView): boolean {
-  return (
-    view.readyPending.length > 0 ||
-    view.interrupted.length > 0 ||
-    view.loopSourcedSuspended.length > 0
-  )
-}
 
 /**
  * 排列纯函数（单测锚）：roadmap 标题字典序 → milestone seq 升序 → 无 roadmap 归属排后；
@@ -209,12 +131,12 @@ export function orderSpecOptions(
 }
 
 /**
- * 候选过滤：已批准 + 实现中 spec 清单（forge/spec-list-query 现查——statusFilter 状态集合）
- * 逐个查 retro-done 行（检查点现查），有行的剔除；实现中 spec 另按容器可续跑任务判定
- * （任务读面现查——就绪待处理/已中断/循环来源挂起三类任一在场才进候选；读面缺席 = 不可
- * 判定 → unavailable，不静默当无候选——AC 一.14）。锚快照（forge/spec-anchor-query 现查）
- * 携 roadmap/milestone 供分组排列。查询无应答 / checkpoints 缺席 = unavailable（降级不
- * 静默，diag warn 留痕）。
+ * 候选过滤：已批准 + 实现中 spec 清单（forge/spec-list-query 现查——statusFilter 状态集合，
+ * 按 slug Set 去重后逐个判定）逐个查 retro-done 行（检查点现查），有行的剔除；实现中 spec
+ * 另按容器可续跑判定（任务读面布尔现查——单点谓词在 list.ts，就绪待处理/已中断/循环来源
+ * 挂起三类任一在场才进候选；读面缺席 = 不可判定 → unavailable，不静默当无候选——AC 一.14）。
+ * 锚快照（forge/spec-anchor-query 现查）携 roadmap/milestone 供分组排列。查询无应答 /
+ * checkpoints 缺席 = unavailable（降级不静默，diag warn 留痕）。
  */
 export async function candidateSpecOptions(
   deps: ScheduleQuestionsDeps,
@@ -256,13 +178,16 @@ export async function candidateSpecOptions(
   }
   const projectKey = deps.resolveProjectKey(cwd)
   const options: ForgeSpecOption[] = []
+  const seen = new Set<string>()
   for (const spec of specRows) {
     const slug = spec?.slug
     if (typeof slug !== 'string' || slug === '') continue
+    if (seen.has(slug)) continue // slug 去重（防御——正常清单不跨状态重复）
+    seen.add(slug)
     if (spec.status === 'in_progress') {
       // 实现中候选：任务读面缺席 = 不可判定 → unavailable（不静默当无候选——AC 一.14）
-      const tasks = deps.tasks
-      if (tasks === undefined || typeof tasks.listTasks !== 'function') {
+      const tasks = deps.containerTasks
+      if (tasks === undefined || typeof tasks.hasResumable !== 'function') {
         emitForgeDiag(deps.diag, {
           level: 'warn',
           event: 'forge-schedule',
@@ -273,19 +198,9 @@ export async function candidateSpecOptions(
           reason: `任务读面缺席——实现中候选不可判定（slug=${slug}）`,
         }
       }
-      let view: ContainerResumableView
+      let resumable: boolean
       try {
-        const cards = await tasks.listTasks({ projectKey, slug })
-        const loopSuspended = await tasks.listTasks({
-          projectKey,
-          slug,
-          statusFilter: ['suspended'],
-          latestClaimLoopSourced: true,
-        })
-        view = resumableViewOf(
-          cards,
-          new Set(loopSuspended.map((c) => c.taskId)),
-        )
+        resumable = await tasks.hasResumable({ projectKey, slug })
       } catch (cause) {
         emitForgeDiag(deps.diag, {
           level: 'warn',
@@ -297,7 +212,7 @@ export async function candidateSpecOptions(
           reason: `任务读面查询失败（slug=${slug}）`,
         }
       }
-      if (!hasResumableTask(view)) continue // 不可续跑的实现中 spec 不进候选
+      if (!resumable) continue // 不可续跑的实现中 spec 不进候选
     }
     let rows: readonly unknown[] = []
     try {

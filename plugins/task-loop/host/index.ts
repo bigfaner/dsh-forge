@@ -830,9 +830,11 @@ function registerForgeScheduleCommand(
           querySpecList,
           querySpecAnchor,
           checkpoints: services.checkpoints,
-          // 任务读面（task-loop 自己的任务域服务——实现中候选按容器可续跑任务判定；
-          // 结构超集满足 ScheduleTasksFace 窄面，不跨插件）
-          tasks: services.tasks,
+          // 容器任务读面（可续跑判定布尔读面——list.ts 单点函数直通；缺席 = 实现中
+          // 候选不可判定 → unavailable）
+          containerTasks: {
+            hasResumable: (q) => services.tasks.containerHasResumableTasks(q),
+          },
           resolveProjectKey: (cwd: string) => services.projectKeyOfCwd(cwd),
           ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
         },
