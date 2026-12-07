@@ -11,9 +11,9 @@
       }
     },
     "lints/lint-all.mjs": {
-      "sha256": "5c9bc278868a0909e4a220c3d70aac312386f0d4e17f36d7021329575b372f7e",
+      "sha256": "27e015e030b6704c535e4d65d561d7b958d58c72546f0ea4fc95e52e45da4323",
       "approved": {
-        "question": "lints/lint-all.mjs 以当前内容入哈希基线，是否批准？",
+        "question": "lints/lint-all.mjs 在你批准后我改了一处：步骤清单加 lint:baseline（lint:selftest、lint:platform 之后，类型检查之前），这是 2.23 简报和 AC-8 要求的入链。以改后的内容重新入基线，是否批准？",
         "answer": "批准（推荐）",
         "date": "2026-12-07"
       }
