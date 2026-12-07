@@ -12,6 +12,7 @@
 // Workbench 生长点：forge-workbench 期 read/orchestrate 目录、内部 RPC 与自有 host
 // 逻辑在此随包构建自动并入——六插行与 file: 依赖零变化。
 import { emitDiag } from '@dsh-forge/lib-diag'
+import { onForgeSpecTransitioned } from '@dsh-forge/lib-api/plugin-events'
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import {
@@ -155,6 +156,37 @@ function isMemberActive(ctx: HostCtx, key: ComposedKey): boolean {
 }
 
 /**
+ * spec 流转诊断监听（plugin-interaction-contract M1——architecture §4）：经 lib 类型化
+ * 函数 onForgeSpecTransitioned 挂接 forge/spec-transitioned（emit 分发），把 spec 侧
+ * SpecRepo.updateStatus 唯一合法写径收口发出的流转事件转写为一条 spec-transition info
+ * 诊断（emitDiag 同径——AGENTS §7 禁 console）。载荷 slug/from/to 就地入 message
+ * （DiagEventPayload 无自由扩展字段——AC「日志含 slug、from、to」以 message 承载）。
+ * 事件只保证发出不保证送到：forge 未装载时该日志缺席、流转不受影响——持久记录以
+ * spec 台账为准（丢失语义表裁决：不收敛）。事件总线缺席 = 监听通道降级，warn 留痕
+ * 不阻载（诊断不静默）。
+ */
+export function registerSpecTransitionDiag(ctx: HostCtx): void {
+  if (typeof ctx.on !== 'function') {
+    emitDiag(ctx, {
+      event: 'spec-transition',
+      level: 'warn',
+      process: 'main',
+      message:
+        'spec 流转诊断监听未挂接：宿主事件总线缺席（fail-soft 不阻载；流转持久记录以 spec 台账为准）',
+    })
+    return
+  }
+  onForgeSpecTransitioned(ctx.on, (payload) => {
+    emitDiag(ctx, {
+      event: 'spec-transition',
+      level: 'info',
+      process: 'main',
+      message: `spec ${payload.specSlug} ${payload.from} → ${payload.to}`,
+    })
+  })
+}
+
+/**
  * forge apply（薄形态——聚合 Bundle/solo 双场景通用）：
  * 逐件在场现查（消费点调用期求值，零缓存）→ 任一件已独立激活（solo 越装场景）
  * 即 forge-bundle-conflict error 留痕 + throw loud-fail（INV-3——不静默共存）；
@@ -189,6 +221,8 @@ export function apply(ctx: HostCtx, _config: ForgeConfig = {}): void {
   }
   // 随包内置专家档案注册（experts.registerRoot 装配行——experts 缺席 fail-soft 不阻载）。
   registerBuiltinExpertsRoot(ctx)
+  // spec 流转诊断监听（M1——architecture §4）：forge/spec-transitioned → spec-transition info 诊断。
+  registerSpecTransitionDiag(ctx)
   emitDiag(ctx, {
     event: 'forge-bundle-apply',
     level: 'info',

@@ -122,12 +122,15 @@ describe('forge patch 六插行契约', () => {
     }
   })
 
-  it('五件相对 file: 依赖全量声明（发布树归一闭包——纯复制物化，零 registry）', () => {
+  it('五件相对 file: 依赖全量声明（发布树归一闭包——纯复制物化，零 registry；另有 lib-api workspace 事件契约件——M1 spec-transition 诊断）', () => {
     const deps = pkg.dependencies ?? {}
     const expected = FIVE.map((m) => `@dsh-forge/${m}`)
     for (const name of expected) {
       expect(deps[name], `缺 file: 依赖：${name}`).toMatch(/^file:\.\.\//)
     }
-    expect(Object.keys(deps).sort()).toEqual([...expected].sort())
+    expect(Object.keys(deps).sort()).toEqual(
+      [...expected, '@dsh-forge/lib-api'].sort(),
+    )
+    expect(deps['@dsh-forge/lib-api']).toBe('workspace:*')
   })
 })

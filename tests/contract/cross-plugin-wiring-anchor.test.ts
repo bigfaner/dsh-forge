@@ -682,7 +682,6 @@ describe('接线锚：当前代码实扫（wired 判定 + 清单输出——AC18
   it('存量缺口逐条登记且不被判红（AC20——由 M1 第二批后续卡清零）', () => {
     const gaps = baseline.contracts.filter((c) => c.status === 'gap')
     expect(gaps.map((c) => c.id)).toEqual([
-      'forge/spec-transitioned',
       'forge/spec-list-query',
       'forge/spec-anchor-query',
     ])

@@ -53,10 +53,11 @@ describe('forge 边界门（静态四查 / 阶段一最小化包面）', () => {
     ])
   })
 
-  it('四查① import 白名单：host/ui 源码 import 仅允许五件名（含 /client 子出口——插行激活下五件 client 半侧自注册）/lib-diag/cordis/相对/node:（禁 db、禁其它跨插件 import）', () => {
+  it('四查① import 白名单：host/ui 源码 import 仅允许五件名（含 /client 子出口——插行激活下五件 client 半侧自注册）/lib-diag/lib-api 子出口（plugin-interaction-contract M1——spec-transition 诊断经 plugin-events 类型化收发，裸根仍禁）/cordis/相对/node:（禁 db、禁其它跨插件 import）', () => {
     const ALLOWED = [
       /^@dsh-forge\/(?:project|spec|task-loop|expert-squad|knowledge)(?:\/(?:client|typert))?$/,
       /^@dsh-forge\/lib-diag$/,
+      /^@dsh-forge\/lib-api\/plugin-events$/,
       /^@deepseek-ai\/cordis$/,
       /^\./,
       /^node:/,
@@ -193,23 +194,28 @@ describe('forge 声明面守卫（package.json 骨架期全量）', () => {
     }
   })
 
-  it('依赖面：peerDeps cordis 4.1.0 + devDeps 限构建期内联 + dependencies 恰五件相对 file: 依赖', () => {
+  it('依赖面：peerDeps cordis 4.1.0 + devDeps 限构建期内联 + dependencies 恰五件相对 file: 依赖 + lib-api workspace 子出口契约件（plugin-interaction-contract M1）', () => {
     expect(pkg.peerDependencies).toEqual({ '@deepseek-ai/cordis': '4.1.0' })
     expect(Object.keys(pkg.devDependencies ?? {}).sort()).toEqual(
       ['@dsh-forge/lib-diag', '@types/node', 'esbuild', 'typescript'].sort(),
     )
     const deps = Object.keys(pkg.dependencies ?? {})
-    expect([...deps].sort()).toEqual(
-      [
-        '@dsh-forge/project',
-        '@dsh-forge/spec',
-        '@dsh-forge/task-loop',
-        '@dsh-forge/expert-squad',
-        '@dsh-forge/knowledge',
-      ].sort(),
+    const fileDeps = [
+      '@dsh-forge/project',
+      '@dsh-forge/spec',
+      '@dsh-forge/task-loop',
+      '@dsh-forge/expert-squad',
+      '@dsh-forge/knowledge',
+    ]
+    expect(deps.filter((d) => d !== '@dsh-forge/lib-api').sort()).toEqual(
+      [...fileDeps].sort(),
     )
-    for (const [name, range] of Object.entries(pkg.dependencies ?? {})) {
-      expect(range, `${name} 须为相对 file: 声明`).toMatch(/^file:\.\.\//)
+    for (const name of fileDeps) {
+      expect(pkg.dependencies?.[name], `${name} 须为相对 file: 声明`).toMatch(
+        /^file:\.\.\//,
+      )
     }
+    // lib-api = 事件契约单源（plugin-events 子出口），workspace 链接随 bundle 内联
+    expect(pkg.dependencies?.['@dsh-forge/lib-api']).toBe('workspace:*')
   })
 })

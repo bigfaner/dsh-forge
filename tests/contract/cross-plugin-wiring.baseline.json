@@ -1,6 +1,6 @@
 {
   "generatedAt": "2026-12-07",
-  "generatedOn": "分支 plugins 容器开跑时的 HEAD（第二批接线未动）——人工核对生成；五条 spec↔task-loop 服务键登记为存量缺口（gap，判定豁免），forge/spec-tiers-query 双侧俱在登记为 wired；2.2 结算更新——五条 spec↔task-loop 服务键契约双侧拆线完成出清（改登记为六事件契约：loop-started/task-settled/task-settlements-query 双侧 wired，spec-transitioned/spec-list-query/spec-anchor-query 单侧在案为 gap 待 2.3 与后续卡翻 wired），forge/spec-handoff 写入方迁 spec 侧",
+  "generatedOn": "分支 plugins 容器开跑时的 HEAD（第二批接线未动）——人工核对生成；五条 spec↔task-loop 服务键登记为存量缺口（gap，判定豁免），forge/spec-tiers-query 双侧俱在登记为 wired；2.2 结算更新——五条 spec↔task-loop 服务键契约双侧拆线完成出清（改登记为六事件契约：loop-started/task-settled/task-settlements-query/spec-transitioned 双侧 wired，spec-list-query/spec-anchor-query 单侧在案为 gap 待后续卡翻 wired），forge/spec-handoff 写入方迁 spec 侧",
   "identityRule": "identity = 契约名（lib 单源导出常量的值，或官方/约定名字面量）；文件路径与函数名只进 sites 结果输出，不参与匹配",
   "channels": [
     {
@@ -325,17 +325,16 @@
         }
       },
       "consumer": {
-        "required": 0,
-        "found": 0,
-        "sites": [],
+        "required": 1,
+        "found": 1,
+        "sites": ["plugins/forge/host/index.ts"],
         "match": {
-          "kind": "literal",
-          "literal": "forge/spec-transitioned",
-          "packages": ["forge"]
+          "kind": "lib-call",
+          "exports": ["onForgeSpecTransitioned"]
         }
       },
-      "status": "gap",
-      "note": "spec 流转发射已接线（2.2——SpecRepo.updateStatus 装配层包装）；forge 监听 + emitDiag info 转写归 2.3——接线后 consumer 改 lib-call onForgeSpecTransitioned 翻 wired"
+      "status": "wired",
+      "note": "spec 流转发射（2.2——SpecRepo.updateStatus 装配层包装）→ forge 监听转写 spec-transition info 诊断（2.3——registerSpecTransitionDiag，emitDiag 同径）"
     },
     {
       "id": "forge/task-settlements-query",
