@@ -103,6 +103,7 @@ describe('静态四查汇总（逐查正本 = plugins/forge/tests/boundary.test.
     const ALLOWED = [
       /^@dsh-forge\/(?:project|spec|task-loop|expert-squad|knowledge)(?:\/(?:client|typert))?$/,
       /^@dsh-forge\/lib-diag$/,
+      /^@dsh-forge\/lib-api\/plugin-events$/,
       /^@deepseek-ai\/cordis$/,
       /^\./,
       /^node:/,
