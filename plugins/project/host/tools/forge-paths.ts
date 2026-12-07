@@ -278,7 +278,7 @@ function renderForgeResolvePath(
     {
       type: 'text',
       text: [
-        `✓ dir resolved`,
+        `✓ dir resolved: ${value.dest}${params === '' ? '' : ` (${params})`}`,
         `- dest: ${value.dest}`,
         ...(params === '' ? [] : [`- params: ${params}`]),
         `- dir: ${value.dir}`,

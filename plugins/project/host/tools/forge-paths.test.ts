@@ -329,7 +329,7 @@ describe('forge_resolve_path（带参条目解析——枚举/参数/校验由�
       .map((c) => c.text)
       .join('\n')
     expect(text.split('\n')).toEqual([
-      '✓ dir resolved',
+      '✓ dir resolved: task_loop.task_dir (slug=demo, localId=1.1)',
       '- dest: task_loop.task_dir',
       '- params: slug=demo, localId=1.1',
       `- dir: ${join(container, 'demo', '1.1')}`,
