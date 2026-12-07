@@ -343,7 +343,8 @@ function parseIndex(file: VFile, constTable: Map<string, string>): FileIndex {
   return idx
 }
 
-function buildIndexes(files: readonly VFile[]): FileIndex[] {
+/** 文件集 → 判定索引（导出供负样例探针/夹具复用） */
+export function buildIndexes(files: readonly VFile[]): FileIndex[] {
   // 常量表扩入 lib 单源（plugins 的 shared/contract-constants 等再导出的键名常量值在 lib
   // 源码里——标识符回值需要它；lib 本身不进扫描索引）
   const libFiles: VFile[] = collectLibSourceFiles()
