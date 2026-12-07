@@ -219,9 +219,8 @@ export function createRecordImplCheckpointTool(
       render(_args, value) {
         if (isForgeToolFailure(value)) return [...formatFailure(value)]
         const { checkpoint } = value as unknown as { checkpoint: CheckpointRow }
-        const bits = [
-          `- ${checkpoint.mark}${checkpoint.waveSeq !== undefined ? `#${String(checkpoint.waveSeq)}` : ''}`,
-        ]
+        const mark = `${checkpoint.mark}${checkpoint.waveSeq !== undefined ? `#${String(checkpoint.waveSeq)}` : ''}`
+        const bits = [`- ${mark}`]
         bits.push(`  container: ${checkpoint.slug}`)
         bits.push(
           `  base commit: ${commitDisplayOf(checkpoint.baseCommitHash)}`,
@@ -229,7 +228,15 @@ export function createRecordImplCheckpointTool(
         bits.push(
           `  snapshots: tasks=${String(checkpoint.tasksTotal)} commits=${String(checkpoint.commitsTotal)} fixes=${String(checkpoint.fixesTotal)} evidenceDebts=${String(checkpoint.evidenceDebtsTotal)}`,
         )
-        return [...textOf(['✓ checkpoint recorded', ...bits].join('\n'))]
+        // 首行点名容器与标记——多容器复盘里各行可分辨
+        return [
+          ...textOf(
+            [
+              `✓ checkpoint recorded — ${checkpoint.slug} ${mark}`,
+              ...bits,
+            ].join('\n'),
+          ),
+        ]
       },
     },
     async execute(

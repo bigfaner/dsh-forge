@@ -245,8 +245,10 @@ export function createReviewTaskAcTool(deps: {
       render(_args, value) {
         if (isForgeToolFailure(value)) return [...formatFailure(value)]
         const v = value as unknown as ReviewTaskAcResult
+        // 首行 = 复核结论本身：本工具是主会话提交 AC 判定（result=success 全部达成 /
+        // blocked 任一未达成），不是「评审被受理」——不得写成 review accepted
         const lines = [
-          `✓ review accepted — ${v.taskId} (appended seq=${String(v.settlementSeq)}, result=${v.result})`,
+          `${v.result === 'blocked' ? '⚑' : '✓'} AC review recorded — ${v.taskId} (appended seq=${String(v.settlementSeq)}, result=${v.result})`,
           ...v.results.map((r) => {
             const aligned =
               r.alignedTo === null
