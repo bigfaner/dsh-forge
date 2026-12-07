@@ -14,8 +14,8 @@
 // openTab/isExpanded/toggleExpanded/mounted——sidebar-right lib/types/client/service.d.ts
 // :168/:183/:185/:148 形态核销，官方包 0.2.2-rc.5）；右栏休眠（isExpanded false）时
 // toggleExpanded 展开，展开面缺席或抛错不阻断打开并留诊断；再经工作台桥
-// setOverviewContext 锚定到被点项目（桥 = lib-ui 类型化取面函数现取的 forgeWorkbench
-// 服务键桥——overview-dock-face 装配期 provide，本菜单面不进 inject 声明）。
+// setOverviewContext 锚定到被点项目（lib-ui 写助手现取现写——M3 订阅收敛，不持有桥；
+// forgeWorkbench 服务键桥——overview-dock-face 装配期 provide，本菜单面不进 inject 声明）。
 // 锚定交还：屏上会话切换（ctx.sidebarRight.mounted 订阅——官方「The on-screen Session;
 // moves only when the on-screen Session changes」语义）后把桥锚清回初始上下文，概览
 // 改为跟随会话。onOpenProjectOverview 注入缝保留（deps 显式动作优先）。
@@ -30,10 +30,15 @@ import { emitDiagOrFallback } from '@dsh-forge/lib-diag'
 import { IconGaugeOutlineRegular } from './icons.js'
 import { anchorProjectResolver } from './dock-tabs/anchor-resolver.js'
 import type {
+  ForgeOverviewContext,
   ForgeWorkbenchBridge,
   WorkbenchCtxFace,
+  WorkbenchDiag,
 } from '@dsh-forge/lib-ui/workbench-service'
-import { workbenchBridgeOf } from '@dsh-forge/lib-ui/workbench-service'
+import {
+  FORGE_WORKBENCH_DIAG_EVENT,
+  writeWorkbenchBridge,
+} from '@dsh-forge/lib-ui/workbench-service'
 import { initialOverviewContext } from './dock-tabs/bridge-mirror.js'
 import { DSWF_OVERVIEW_TAB_KIND } from './dock-tabs/dock-tabs.js'
 import { createForgeRpcClient, type ForgeRpcClient } from './rpc.js'
@@ -69,12 +74,6 @@ export interface WorkspaceSidebarRightFace {
     readonly subscribe: (listener: () => void) => () => void
   }
 }
-
-/** 工作台桥概览锚写面（菜单面消费切片——lib-ui 桥接口的窄 Pick） */
-export type OverviewBridgeWriteFace = Pick<
-  ForgeWorkbenchBridge,
-  'setOverviewContext'
->
 
 /** 官方 contextMenus 消费切片（结构同型窄接口——客户端 bundle 纯度） */
 export interface WorkspaceMenuFaceCtx {
@@ -210,14 +209,36 @@ export function registerWorkspaceMenuFace(
       )
     })
   }
-  // 工作台桥锚写面（lib-ui 取面函数现查不缓存——AGENTS 1.6 检测永不缓存；forgeWorkbench
-  // 服务键，get 缺席 = 桥缺席降级留诊断——面板自解析退路）。
-  const overviewBridgeWrite = (): OverviewBridgeWriteFace | undefined => {
-    if (typeof ctx?.get !== 'function') return undefined
-    const bridgeCtx: WorkbenchCtxFace = {
-      get: (name) => ctx.get!(name) as ForgeWorkbenchBridge | undefined,
+  // 工作台桥锚写面（lib-ui 写助手现取现写——M3 订阅收敛：菜单面不持有桥引用；
+  // forgeWorkbench 服务键 get 缺席 = 写入丢弃，经注入 diag 缝留恰一条 warn 诊断）。
+  const workbenchCtxFace = (): WorkbenchCtxFace | undefined =>
+    typeof ctx?.get !== 'function'
+      ? undefined
+      : { get: (name) => ctx.get!(name) as ForgeWorkbenchBridge | undefined }
+  const workbenchDiag: WorkbenchDiag = (entry): void => {
+    emitDiagOrFallback(
+      emit !== undefined
+        ? (payload) =>
+            emit.call(ctx, 'diag/log', { ...payload, process: 'renderer' })
+        : undefined,
+      { event: entry.event, level: entry.level, message: entry.message },
+    )
+  }
+  const writeOverviewAnchor = (context: ForgeOverviewContext): boolean => {
+    const bridgeCtx = workbenchCtxFace()
+    if (bridgeCtx === undefined) {
+      workbenchDiag({
+        level: 'warn',
+        event: FORGE_WORKBENCH_DIAG_EVENT,
+        message: 'ctx.get 劣形——forgeWorkbench 桥不可及，锚定写入丢弃',
+      })
+      return false
     }
-    return workbenchBridgeOf(bridgeCtx)
+    return writeWorkbenchBridge(
+      bridgeCtx,
+      (bridge) => bridge.setOverviewContext(context),
+      workbenchDiag,
+    )
   }
   // 点击动作缺省真身（spec §2.2）：openTab 打开概览 tab → 休眠补判展开（展开面缺席/
   // 抛错不阻断打开，已打开成功）→ setOverviewContext 锚定被点项目（workspaceId 未知
@@ -259,15 +280,10 @@ export function registerWorkspaceMenuFace(
         }
       }
     }
-    const bridge = overviewBridgeWrite()
-    if (bridge === undefined) {
-      onDiag('工作台桥缺席——概览锚定降级（面板自解析退路保持）')
+    if (
+      !writeOverviewAnchor({ projectId: payload.projectId, workspaceId: null })
+    )
       return
-    }
-    bridge.setOverviewContext({
-      projectId: payload.projectId,
-      workspaceId: null,
-    })
   }
   const onOpenOverview = deps.onOpenProjectOverview ?? openOverviewDefault
   const resolveRow: ProjectRowResolver =
@@ -319,10 +335,8 @@ export function registerWorkspaceMenuFace(
   const mounted = ctx.sidebarRight?.mounted
   if (mounted !== undefined && typeof mounted.subscribe === 'function') {
     const unsubscribe = mounted.subscribe(() => {
-      const bridge = overviewBridgeWrite()
-      if (bridge === undefined) return
       try {
-        bridge.setOverviewContext(initialOverviewContext())
+        writeOverviewAnchor(initialOverviewContext())
       } catch (error) {
         onDiag(`概览锚交还失败——fail-soft：${String(error)}`)
       }

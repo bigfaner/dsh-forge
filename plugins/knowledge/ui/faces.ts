@@ -1,5 +1,4 @@
-// knowledge 族面注册面（注册归插件域单写源——project 包无本域注册行）。三面：① main keyed 'dswf-knowledge'（知识视图面板——inject 携 workbench
-// 桥）；② sidebar.panellist 行 'dswf-knowledge'（官方 PanelRow 行——label 经本插件 NS 词典
+// knowledge 族面注册面（注册归插件域单写源——project 包无本域注册行）。三面：① main keyed 'dswf-knowledge'（知识视图面板）；② sidebar.panellist 行 'dswf-knowledge'（官方 PanelRow 行——label 经本插件 NS 词典
 // thunk）；③ conversation.view 'dswf-recall'（知识召回页签——ui-trajectory 同型先例）。
 // 1.5 增第四面：④ 项目台 keyed 'project.section.knowledge-dir'「知识库目录」只读节
 // （registerKnowledgeDirSection——gate 复用 + safeRegister 降级只降本节）。
@@ -20,9 +19,8 @@
 // 集成态显式 false = 整组知识面零登记零异常；单面注册异常 = fail-soft 降级不阻宿主
 // （CT-M1 修订：官方形态无「服务缺席」分支，fail-soft 只保留 slots/locale 劣形降级）。
 //
-// 桥消费（M3 服务键形态随迁）：知识面板 inject 面经 lib-ui 类型化取面函数现取 workbench
-// 桥（forgeWorkbench 服务键——project ui 半 provide；inject 期现查不缓存，缺席 = undefined
-// 递达，面板联动面 fail-soft；桥类型切片 = @dsh-forge/lib-ui/workbench-service 单源）。
+// 桥消费（M3 收敛终态）：知识面板已零桥消费（桥死面清理——抽屉开关态面板本地自持，
+// 不经工作台桥），注册面不再递桥；桥类型/取面/订阅单源 = @dsh-forge/lib-ui/workbench-service。
 // bundle 自含纪律：keyed-section / locale / 小件均本包自含副本或镜像（mirrors-pin 对账）。
 import {
   registerKeyedSection,
@@ -42,10 +40,6 @@ import {
   KNOWLEDGE_DIR_SECTION_KEY,
   KNOWLEDGE_DIR_SECTION_LABEL,
 } from './knowledge-dir-section.js'
-import {
-  workbenchBridgeOf,
-  type WorkbenchCtxFace,
-} from '@dsh-forge/lib-ui/workbench-service'
 import {
   currentDefaultRpcClientFactory,
   installDefaultRpcClientFactory,
@@ -98,19 +92,6 @@ export function knowledgeGateOf(
   return globalObject.__DSH_FORGE_VIEWS__ === undefined
 }
 
-/**
- * apply ctx → lib-ui 取面函数入参窄面（forgeWorkbench 服务键 get——缺席/劣形 ctx = undefined，
- * 消费面 inject 递 undefined 桥降级）。
- */
-function workbenchCtxFaceOf(
-  rec: Record<string, unknown> | undefined,
-): WorkbenchCtxFace | undefined {
-  const get = rec?.['get']
-  return typeof get === 'function'
-    ? { get: get as WorkbenchCtxFace['get'] }
-    : undefined
-}
-
 /** 注册面诊断（registered = 实际落座面） */
 export interface KnowledgeFacesDiagnostics {
   readonly registered: string[]
@@ -120,15 +101,13 @@ export interface KnowledgeFacesDiagnostics {
 
 /**
  * knowledge 族三面注册（apply 编排）：门控 fail-closed 在前（集成态显式 false = 零登记
- * 零异常）；逐面 try/catch fail-soft。桥经页内缝 inject 期现读（壳在场时联动面可用；官方
- * 宿主无壳 = 桥缺席，面板本体不依赖桥渲染）。
+ * 零异常）；逐面 try/catch fail-soft。
  */
 export function registerKnowledgeFaces(
   slots: SectionSlotsFace,
   locale: LocaleServiceFace,
   globalObject: KnowledgeGateGlobal = globalThis as never,
   makeClient: RpcClientFactory = defaultClientFactory,
-  bridgeCtx?: WorkbenchCtxFace,
 ): KnowledgeFacesDiagnostics {
   const registered: string[] = []
   const knowledgeEnabled = knowledgeGateOf(globalObject)
@@ -146,20 +125,15 @@ export function registerKnowledgeFaces(
     }
   }
 
-  // ① 知识视图面板（main keyed——inject 携桥 + 运输面 factory：抽屉缝联动面缺席 fail-soft；
-  // makeClient = fix-9 装配期分流选定面——connection 在场走官方 connection.rpc，缺席回落
-  // preload，消费面签名不动。桥 = lib-ui 取面函数 inject 期现取（forgeWorkbench 服务键，
-  // 不进本包 inject 声明——写进去会把桥变成硬依赖），缺席 = undefined 降级）
+  // ① 知识视图面板（main keyed——运输面 factory：makeClient = fix-9 装配期分流选定面——
+  // connection 在场走官方 connection.rpc，缺席回落 preload，消费面签名不动。零桥依赖：
+  // M3 桥死面清理后面板本体不消费工作台桥）
   face(KNOWLEDGE_PANEL_KEY, () => {
     if (
       registerKeyedSection(slots, {
         slot: MAIN_SLOT,
         key: KNOWLEDGE_PANEL_KEY,
-        inject: () => ({
-          bridge:
-            bridgeCtx === undefined ? undefined : workbenchBridgeOf(bridgeCtx),
-          makeClient,
-        }),
+        inject: () => ({ makeClient }),
         component: ForgeKnowledgePanel,
       }) === undefined
     )
@@ -289,17 +263,8 @@ function applyKnowledgeFaces(ctx: unknown): void {
   // 消费面（面板/召回/目录节——bridge 注入同型先例，消费面签名不动）。
   const makeClient = resolveRpcClientFactory(ctx)
   installDefaultRpcClientFactory(makeClient)
-  // forgeWorkbench 服务键取面缝（apply ctx get → lib-ui WorkbenchCtxFace——缺席/劣形 ctx =
-  // undefined，面板桥联动面 fail-soft 降级；不进 inject 声明——桥非硬依赖）
-  const bridgeCtx = workbenchCtxFaceOf(rec)
   try {
-    const kn = registerKnowledgeFaces(
-      slots,
-      locale,
-      undefined,
-      makeClient,
-      bridgeCtx,
-    )
+    const kn = registerKnowledgeFaces(slots, locale, undefined, makeClient)
     console.info(
       `[dsh-forge/knowledge] knowledge faces registered=[${kn.registered.join(', ')}] enabled=${kn.knowledgeEnabled}`,
     )

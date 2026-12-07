@@ -493,17 +493,19 @@ describe('点击动作（卡 2.2）', () => {
     })
   })
 
-  it('[AC-锚定降级] 工作台桥缺席 → 打开照常 + 锚定降级诊断（不抛错）', async () => {
+  it('[AC-锚定降级] 工作台桥缺席 → 打开照常 + 经 diag 缝恰一条 warn（forge/workbench 事件域）', async () => {
     const emit = vi.fn()
     const f = clickFixture({ omitBridge: true, emit })
     await expect(clickFirst(f)).resolves.toBeUndefined()
     expect(f.openTab).toHaveBeenCalledTimes(1)
     expect(f.setOverviewContext).not.toHaveBeenCalled()
-    expect(
-      emit.mock.calls.some((c) =>
-        String((c[1] as { message?: string }).message).includes('工作台桥缺席'),
-      ),
-    ).toBe(true)
+    const warns = emit.mock.calls.filter(
+      ([event, payload]) =>
+        event === 'diag/log' &&
+        (payload as { event?: string }).event === 'forge/workbench' &&
+        (payload as { level?: string }).level === 'warn',
+    )
+    expect(warns).toHaveLength(1)
   })
 
   it('[AC-交还] 屏上会话切换（mounted 订阅回调）→ setOverviewContext 清回初始上下文', async () => {

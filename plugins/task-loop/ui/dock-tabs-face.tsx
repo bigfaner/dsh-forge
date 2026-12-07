@@ -12,20 +12,22 @@
 //     project 卸载通知 → 重注册切单装。订阅与各代注册 disposer wire 进 ctx.effect
 //     （插件卸载级联清理）。装载顺序无关（官方 slots 机械核销：probes/host-integration-fixes/
 //     slots-keyed-probe.md）。
-// projectId 解析 = workbench 桥（forgeWorkbench 服务键——lib-ui 类型化取面函数 inject 期
-// 现查不缓存，缺席 = 「无任务数据」降级呈现不报错；身份官方语境直投 forgeTasks
-// 快照族，host 半 forge.projects 缝解析归属键——客户端零投影，bug 9407ff29 修型）；数据
-// 通道 = forgeTasks Typert namespace（makeClient 注入真身，缺席 = 调用期诚实降级）。
+// projectId 解析 = workbench 桥（forgeWorkbench 服务键——lib-ui 订阅助手 store 订阅：
+// 组件 useSyncExternalStore 直订 store，每次回调经 store 现取桥，不持有桥引用；后装载/
+// 换代/卸载收敛由 store 承担——桥缺席 = 「无任务数据」降级呈现不报错。身份官方语境直投
+// forgeTasks 快照族，host 半 forge.projects 缝解析归属键——客户端零投影，bug 9407ff29 修型）；
+// 数据通道 = forgeTasks Typert namespace（makeClient 注入真身，缺席 = 调用期诚实降级）。
 // 逐面 try/catch fail-soft（单面异常只降本面，console.warn 留痕不炸装配）。
-import { useEffect, useState, type ReactNode } from 'react'
+import { useSyncExternalStore, type ReactNode } from 'react'
 import {
   DSWF_OVERVIEW_TAB_KEY,
   PRIORITY_PROJECT_OVERVIEW_OWNER,
   PRIORITY_TASK_LOOP_FALLBACK,
 } from '@dsh-forge/lib-ui'
 import {
-  workbenchBridgeOf,
+  createWorkbenchBridgeStore,
   type ForgeWorkbenchBridge,
+  type WorkbenchBridgeStore,
   type WorkbenchCtxFace,
 } from '@dsh-forge/lib-ui/workbench-service'
 import { OverviewTab } from './overview/overview-tab.js'
@@ -106,25 +108,24 @@ export function bridgeProjectIdOf(
 
 /** 概览 seat 组件（keyed body——projectId 双源解析：桥缝优先[壳宿主]，缺席
  *  宿主 = self-anchor 自解析补位[官方宿主——sessions/workspaces 快照 + forgeWorktree 归属
- *  裁决]，双缺 = 「无任务数据」降级呈现不报错） */
+ *  裁决]，双缺 = 「无任务数据」降级呈现不报错）。桥消费经 lib-ui 订阅助手 store 直订——
+ *  每次回调现取桥，不持有桥引用（M3 订阅收敛）。 */
 export function OverviewSeat(props: {
   readonly projectIdOf?: () => string | undefined
   readonly makeClient?: ForgeTasksClientFactory
-  readonly bridge?: ForgeWorkbenchBridge
+  readonly bridgeStore?: WorkbenchBridgeStore
   readonly selfAnchor?: SelfAnchorServices
 }): ReactNode {
-  const resolve = props.projectIdOf ?? (() => bridgeProjectIdOf(props.bridge))
-  const [projectId, setProjectId] = useState<string | undefined>(resolve())
-  const anchored = useSelfAnchorProjectId(props.selfAnchor)
-  useEffect(() => {
-    const bridge = props.bridge
-    if (bridge === undefined) return
-    setProjectId(resolve())
-    return bridge.subscribe(() => setProjectId(resolve()))
-    // resolve 闭包随 props 稳定（调用方保证——face 工厂单次装配）
-  }, [props.bridge, props.projectIdOf])
+  const readProjectId =
+    props.projectIdOf ??
+    (() => bridgeProjectIdOf(props.bridgeStore?.getSnapshot()))
+  const bridgeProjectId = useSyncExternalStore(
+    (onChange) => props.bridgeStore?.subscribe(onChange) ?? (() => {}),
+    readProjectId,
+    readProjectId,
+  )
   // 双源归一：桥缝优先（壳宿主），桥值缺席时自解析补位（官方宿主水化门）
-  const effective = projectId ?? anchored
+  const effective = bridgeProjectId ?? useSelfAnchorProjectId(props.selfAnchor)
   return (
     <OverviewTab
       projectId={effective}
@@ -164,6 +165,9 @@ export function registerDockTabsFace(
   }
   const t = locale?.bind(FORGE_TASK_LOOP_LOCALE_NS) ?? ((key: string) => key)
   const tabs = ctx.get('sidebarRightTabs') as SidebarRightTabsMirror | undefined
+  // 桥订阅助手 store（face 装配期一次创建，全部 inject 共享——三个消费方只经助手订阅，
+  // 每次回调经 store 现取桥，换代/卸载收敛与缺席降级由 store 承担）
+  const bridgeStore = createWorkbenchBridgeStore(workbenchCtxFaceOf(ctx))
 
   // 概览页型注册（单装形态专属段——裁决 1 复位：project 在场时页型归 project
   // （官方 registry 同 id 二次注册抛错），本包集成形态零页型注册；project 单装
@@ -226,12 +230,10 @@ export function registerDockTabsFace(
   // 概览 inject face 工厂（集成 AC 段 / 单装 body 共用——桥缝 + forgeTasks 数据通道 +
   // 自解析补位缝，inject 期现查零实例缓存）
   const overviewInject = (): Record<string, unknown> => {
-    // 桥 = lib-ui 取面函数现取（forgeWorkbench 服务键——不进本包 inject 声明，
-    // 写进去会把桥变成硬依赖；缺席 = undefined，组件空态呈现不报错）
-    const bridge = workbenchBridgeOf(workbenchCtxFaceOf(ctx))
     return {
-      // projectKey 随桥快照订阅解析（桥缺席 = undefined——组件空态呈现不报错）
-      ...(bridge !== undefined ? { bridge } : {}),
+      // 桥 = lib-ui 订阅助手 store（forgeWorkbench 服务键——组件 useSyncExternalStore
+      // 直订，不进本包 inject 服务声明；桥缺席 = undefined 快照，组件空态呈现不报错）
+      bridgeStore,
       // 数据通道真身（forgeTasks Typert namespace——face 缺席调用期诚实降级）
       makeClient: createForgeTasksClient as ForgeTasksClientFactory,
       // 自解析补位缝（桥缺席宿主的身份水化门——sessions/workspaces 双通道取法：
