@@ -8,6 +8,7 @@ import {
   readUnsettledChain as readUnsettledChainRows,
 } from '../../host/domain/tasks/phase-gate.js'
 import {
+  containerHasResumableTasks,
   listTasks,
   taskGraph,
   taskSettlements,
@@ -21,8 +22,10 @@ import { submitTask } from '../../host/domain/tasks/submit.js'
 import { taskDetail } from '../../host/domain/tasks/detail.js'
 import {
   createTasksHarness,
+  seedEdge,
   seedLink,
   seedRecord,
+  seedTask,
   type TasksHarness,
 } from './harness.js'
 
@@ -520,5 +523,71 @@ describe('submit → settlement 单事务两写（模块②落位）→ taskSett
       localId: t.localId,
       commitHashes: ['abc123'],
     })
+  })
+})
+
+describe('containerHasResumableTasks 单点判定（三支 EXISTS 真值表——实现中候选准入谓词）', () => {
+  it('三支命中：就绪 pending（READY_PREDICATE 单源）/ 已中断 / 循环来源挂起（loop_sourced 判据）各自为真', async () => {
+    const resumableOf = (slug: string): Promise<boolean> =>
+      containerHasResumableTasks(h.verbDeps, {
+        projectKey: h.projectKey,
+        slug,
+      })
+    // ① 就绪 pending：无前置的 pending
+    seedTask(h, 'c', 'ready', { status: 'pending' })
+    await expect(resumableOf('c')).resolves.toBe(true)
+    // ② 已中断
+    seedTask(h, 'c', 'stop', { status: 'interrupted' })
+    await expect(resumableOf('c')).resolves.toBe(true)
+    // ③ 循环来源挂起：suspended ∧ 最新 claim 行 loop_sourced=1
+    const loop = seedTask(h, 'c', 'loop', { status: 'suspended' })
+    seedRecord(h, loop, { verb: 'claim', loopSourced: true })
+    await expect(resumableOf('c')).resolves.toBe(true)
+  })
+
+  it('不可续跑态不命中：被阻塞 / 手工挂起（无 claim 行）/ 未就绪 pending / 进行中 / 全终态', async () => {
+    const resumableOf = (slug: string): Promise<boolean> =>
+      containerHasResumableTasks(h.verbDeps, {
+        projectKey: h.projectKey,
+        slug,
+      })
+    const done = seedTask(h, 'c', 'done', { status: 'completed' })
+    // 未就绪 pending（前置 completed 之外的态——blocked 前置）
+    const unmet = seedTask(h, 'c', 'u', { status: 'pending' })
+    const blocker = seedTask(h, 'c', 'b0', { status: 'blocked' })
+    seedEdge(h, unmet, blocker)
+    seedTask(h, 'c', 'm', { status: 'suspended' }) // 手工挂起（无 claim 行）
+    const manualClaim = seedTask(h, 'c', 'm2', { status: 'suspended' })
+    seedRecord(h, manualClaim, { verb: 'claim', loopSourced: false }) // 最新 claim 无循环标记
+    seedTask(h, 'c', 'r', { status: 'in_progress' })
+    await expect(resumableOf('c')).resolves.toBe(false)
+    // 反证夹具自检：挂起 + loop_sourced claim 命中（判据在读 claim 行）
+    const loop = seedTask(h, 'c', 'loop', { status: 'suspended' })
+    seedRecord(h, loop, { verb: 'claim', loopSourced: true })
+    await expect(resumableOf('c')).resolves.toBe(true)
+    expect(done).not.toBeNull()
+  })
+
+  it('容器隔离：判定只看查询容器；空容器 / 终态容器为假', async () => {
+    seedTask(h, 'c', 'stop', { status: 'interrupted' })
+    await expect(
+      containerHasResumableTasks(h.verbDeps, {
+        projectKey: h.projectKey,
+        slug: 'c',
+      }),
+    ).resolves.toBe(true)
+    await expect(
+      containerHasResumableTasks(h.verbDeps, {
+        projectKey: h.projectKey,
+        slug: 'empty',
+      }),
+    ).resolves.toBe(false)
+    seedTask(h, 'other', 'd', { status: 'interrupted' })
+    await expect(
+      containerHasResumableTasks(h.verbDeps, {
+        projectKey: h.projectKey,
+        slug: 'c',
+      }),
+    ).resolves.toBe(true)
   })
 })

@@ -65,9 +65,11 @@ function taskById(
     .get(taskId)
 }
 
-/** 就绪判定谓词（守卫与就绪集共用同判定）——阶段门已退役（task-loop-expert-carried-tasks
- *  Goal #3）：就绪只判依赖边，验证类任务先后由拆解时生成的依赖边表达 */
-const READY_PREDICATE = `NOT EXISTS (
+/** 就绪判定谓词（守卫与就绪集共用同判定；导出单源——list.ts containerHasResumableTasks
+ *  就绪 pending 支复用同一 SQL 文本，口径漂移在编译期单点收敛）——阶段门已退役
+ *  （task-loop-expert-carried-tasks Goal #3）：就绪只判依赖边，验证类任务先后由拆解时
+ *  生成的依赖边表达 */
+export const READY_PREDICATE = `NOT EXISTS (
   SELECT 1 FROM task_edges e JOIN task_tasks p ON p.id = e.prerequisite_id
   WHERE e.task_id = t.id AND p.task_status NOT IN ('completed', 'skipped'))`
 

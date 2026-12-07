@@ -35,10 +35,12 @@ import {
 } from './detail.js'
 import type { GitExecFile } from './git-lookup.js'
 import {
+  containerHasResumableTasks,
   listTasks,
   taskGraph,
   taskSettlements,
   taskStats,
+  type ContainerResumableQuery,
   type ListTasksQuery,
   type TaskGraph,
   type TaskGraphQuery,
@@ -560,6 +562,11 @@ export function createTasksService(deps: TasksServiceDeps) {
     },
     async listTasks(q: ListTasksQuery): Promise<TaskCard[]> {
       return listTasks(verbDeps, q)
+    },
+    async containerHasResumableTasks(
+      q: ContainerResumableQuery,
+    ): Promise<boolean> {
+      return containerHasResumableTasks(verbDeps, q)
     },
     async taskStats(q: TaskStatsQuery): Promise<TaskStats> {
       return taskStats(verbDeps, q)

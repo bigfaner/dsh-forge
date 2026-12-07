@@ -13,6 +13,7 @@ import {
   type TaskType,
 } from '@dsh-forge/lib-api/labels'
 import { TASK_COLUMNS, taskTypeLabelOf, type TaskStorageRow } from './query.js'
+import { READY_PREDICATE } from './claim.js'
 import { countGatedPending } from './phase-gate.js'
 import type {
   ContainerRef,
@@ -29,6 +30,18 @@ export const SQL_TASKS_BY_CONTAINER = `SELECT ${TASK_COLUMNS} FROM task_tasks WH
 /** EQP 锚 ①b：容器作用域八态分布（chips 数据面） */
 export const SQL_STATS_BY_CONTAINER = `SELECT task_status AS task_status, COUNT(*) AS n FROM task_tasks
   WHERE project_key = ? AND slug = ? GROUP BY task_status`
+
+/** 循环来源判据 SQL 片段（单源导出——readTaskRows 的 latestClaimLoopSourced 键与
+ *  containerHasResumableTasks 循环来源挂起支读同一文本；无 claim 行 / 最新 claim 无
+ *  循环标记 = 手工挂起，不命中）：最新一条 claim 记录带循环来源标记（loop_sourced=1）。
+ *  语义约束：消费查询的外层 task_tasks 须以别名 t 引用（片段经 t.id 关联外层行）。 */
+export const SQL_LATEST_CLAIM_LOOP_SOURCED = `(SELECT r.loop_sourced FROM task_records r
+  WHERE r.task_id = t.id AND r.verb = 'claim'
+  ORDER BY r.created_at DESC, r.id DESC LIMIT 1) = 1`
+
+/** 循环来源判据查询键（ListTasksQuery 字段名单源——driver.ts restorePausedCards 经同键
+ *  消费同一判据片段，读面侧由 readTaskRows 展开为 SQL_LATEST_CLAIM_LOOP_SOURCED） */
+export const LATEST_CLAIM_LOOP_SOURCED_KEY = 'latestClaimLoopSourced' as const
 
 /** active 排序活跃度权重（in_progress → blocked → interrupted → pending → suspended →
  *  skipped → rejected → completed） */
@@ -50,7 +63,7 @@ function readTaskRows(
   q: {
     slug?: string
     statusFilter?: readonly TaskStatus[]
-    latestClaimLoopSourced?: boolean
+    [LATEST_CLAIM_LOOP_SOURCED_KEY]?: boolean
   },
 ): TaskStorageRow[] {
   const clauses: string[] = ['project_key = ?']
@@ -66,17 +79,13 @@ function readTaskRows(
   // 循环来源判据（Spec「登记的生命周期」——reconcile.ts / default-assembly.ts 同谓词读形）：
   // 最新一条 claim 记录带循环来源标记（loop_sourced=1）；无 claim 行 = 手工挂起，不命中。
   if (q.latestClaimLoopSourced === true) {
-    clauses.push(
-      `(SELECT r.loop_sourced FROM task_records r
-        WHERE r.task_id = task_tasks.id AND r.verb = 'claim'
-        ORDER BY r.created_at DESC, r.id DESC LIMIT 1) = 1`,
-    )
+    clauses.push(SQL_LATEST_CLAIM_LOOP_SOURCED)
   }
   return db
     .prepare<
       unknown[],
       TaskStorageRow
-    >(`SELECT ${TASK_COLUMNS} FROM task_tasks WHERE ${clauses.join(' AND ')}`)
+    >(`SELECT ${TASK_COLUMNS} FROM task_tasks t WHERE ${clauses.join(' AND ')}`)
     .all(...params)
 }
 
@@ -276,8 +285,9 @@ export interface ListTasksQuery {
   /** 容器限定（缺席 = 全库） */
   readonly slug?: string
   readonly statusFilter?: readonly TaskStatus[]
-  /** 循环来源判据（true = 仅最新 claim 记录 loop_sourced=1 的任务——循环启动恢复读面） */
-  readonly latestClaimLoopSourced?: boolean
+  /** 循环来源判据（true = 仅最新 claim 记录 loop_sourced=1 的任务——循环启动恢复读面；
+   *  键名与 driver.ts restorePausedCards 共用 LATEST_CLAIM_LOOP_SOURCED_KEY 单源） */
+  readonly [LATEST_CLAIM_LOOP_SOURCED_KEY]?: boolean
   readonly search?: string
   readonly sort?: 'active' | 'created' | 'interrupted'
 }
@@ -361,6 +371,38 @@ function countUnmetPending(
     )
     .get(...args)
   return row?.n ?? 0
+}
+
+export interface ContainerResumableQuery {
+  readonly projectKey: string
+  readonly slug: string
+}
+
+/**
+ * 容器可续跑判定（/forge-schedule 实现中候选准入——单点函数，schedule 域只消费布尔）：
+ * 单条 SQL 三支 EXISTS 任一命中即真——① 就绪 pending（READY_PREDICATE 单源，claim 就绪
+ * 选择读同一常量）；② 已中断（runRound 每轮定向领取对象）；③ 循环来源挂起（最新 claim 行
+ * loop_sourced=1——SQL_LATEST_CLAIM_LOOP_SOURCED 同源片段，restorePausedCards 恢复判据
+ * 经 latestClaimLoopSourced 键读同一片段）。白名单三支天然排除被阻塞 / 手工挂起 / 未就绪
+ * pending / 进行中孤儿——不可续跑容器不进候选（编排链承诺续跑，不承诺处置阻塞）。
+ */
+export async function containerHasResumableTasks(
+  deps: TasksVerbDeps,
+  q: ContainerResumableQuery,
+): Promise<boolean> {
+  const row = deps.db
+    .prepare<unknown[], { n: number }>(
+      `SELECT EXISTS (
+         SELECT 1 FROM task_tasks t WHERE t.project_key = ? AND t.slug = ?
+           AND (
+             (t.task_status = 'pending' AND ${READY_PREDICATE})
+             OR t.task_status = 'interrupted'
+             OR (t.task_status = 'suspended' AND ${SQL_LATEST_CLAIM_LOOP_SOURCED})
+           )
+       ) AS n`,
+    )
+    .get(q.projectKey, q.slug)
+  return (row?.n ?? 0) === 1
 }
 
 export interface TaskSettlementRow {

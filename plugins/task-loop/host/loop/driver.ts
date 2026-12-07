@@ -103,6 +103,7 @@ import {
   type SuspendedPayload,
 } from './registry.js'
 import type { TaskStats } from '../domain/tasks/list.js'
+import { LATEST_CLAIM_LOOP_SOURCED_KEY } from '../domain/tasks/list.js'
 import type { CheckpointsService } from '../domain/checkpoints/service.js'
 import type { TasksService } from '../domain/tasks/service.js'
 import type {
@@ -4229,7 +4230,9 @@ async function restorePausedCards(loop: ActiveLoop): Promise<void> {
       projectKey: loop.scope.projectId,
       slug: loop.source.slug,
       statusFilter: ['suspended'],
-      latestClaimLoopSourced: true,
+      // 循环来源判据查询键（list.ts LATEST_CLAIM_LOOP_SOURCED_KEY 单源——读面侧展开为
+      // 同一 SQL 片段，与 containerHasResumableTasks 循环来源挂起支同判据）
+      [LATEST_CLAIM_LOOP_SOURCED_KEY]: true,
     })
     for (const card of cards) {
       try {
