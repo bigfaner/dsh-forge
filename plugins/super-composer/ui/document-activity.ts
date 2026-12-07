@@ -10,7 +10,7 @@
 //   lib/client.js——text 渲染态与 unsupported 态都落该属性，值 = tab.contentId，
 //   即官方文档预览 tab body 的身份锚）；`[data-document-preview]`（同文件，text
 //   渲染态附加，值 = 选中 renderer id）为辅锚。②产品 dockkit 文档 tab body
-//   `[data-dswf-doc-panel]`（apps/web/src/views/docs/index.tsx——workspace 文档
+//   `[data-dswf-doc-panel]`（workspace 文档
 //   dock tab 的语境容器，三态[骨架/悬空/正文]同落，值锚 data-dswf-doc-key），
 //   第一方源码核销。会话/文件树/终端/开始页/概览等非文档 tab body 均无这些锚。
 // 判据：布局面在场（有 dockkit surface）时，任一可见 dockkit content 内存在文档

@@ -9,7 +9,7 @@
 // input-trigger`——装载序落在其后，属性访问运行期可达；运行期读取仍走 fail-soft 结构
 // 读取，服务缺席 = 降级不炸）；
 // conversation 走 ctx.reflect.get 只读反射（官方面：绕过 inject 义务的只读反射，
-// 缺席 = undefined——apps/web/src/client-plugin/plugin.ts 惰性配方先例，非规避硬门）。
+// 缺席 = undefined——已退役自建壳 client-plugin 的惰性配方先例，非规避硬门）。
 //
 // 接线本体（selection-menu 缝合）：sessions 在场 + document 在场 = mountSelectionMenu
 //（document mouseup → scope 过滤 → primitives Menu 弹层 → insertReferenceAtTail 同径

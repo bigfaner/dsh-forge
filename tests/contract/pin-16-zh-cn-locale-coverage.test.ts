@@ -15,7 +15,7 @@
 //     但 Node 对 node_modules 下 .ts 拒绝 type-stripping
 //     （ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING，实测 rc.5），
 //     vitest 对 node_modules 默认 external 不转换——import 形态不可行；
-//   · 故降级**读文件**：`require.resolve` 锚定 profile（apps/host/profile.dev）实装包，
+//   · 故降级**读文件**：`require.resolve` 锚定 profile 实装包，
 //     pin 文件相对路径（升版漂移即红，符合台账语义），文本解析 zh 字典字面量键值。
 //   · `@deepseek-ai/dsh-client-locale` 同形：`lib` 出口不导出 common 字典面，
 //     读 `src/locales/zh.ts` 同法解析。

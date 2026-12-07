@@ -243,7 +243,7 @@ describe('生命周期与降级', () => {
     })
   })
 
-  // 锚点爬升后 chokidar 触达链外子树（apps/host/userdata.dev 的 Chromium profile
+  // 锚点爬升后 chokidar 触达链外子树（自建宿主 userdata 目录的 Chromium profile
   // 恒锁文件 Preferences*.tmp）→ fs.watch EBUSY 风暴——链外兄弟子树须整体剪除。
   describe('bug 4d539d97：锚点爬升链外子树剪枝', () => {
     it('链外兄弟子树目录 → 剪除（含多级链）', () => {
