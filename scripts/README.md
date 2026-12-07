@@ -64,6 +64,7 @@ node scripts/migrate-state-db.mjs --forge-dirs [--home <DSH_HOME>] [--registry <
 - `bump-version.mjs`：插件版本 bump 唯一正道（node JSON 往返；禁文本替换——eaea8cea 判例）。
 - `package-release.mjs`：forge bundle 打包（WYSIWYG；缺省输出 `release/forge-bundle/{version}`；tgz 仅归档——tgz 安装通道当前不可用，安装源 = 打包产物目录，与 packaging.md TECH-packaging-003 对齐）。
 - `plugin-bundle.mjs`：插件构建共享脚本（host / client / self-check / clean 四子命令，配置源 = 各插件 `scripts/bundle.config.mjs`；`plugins/*/package.json` build 链调用）。
+- `plugin-bundle/plugins/`：plugin-bundle 构建管道 esbuild 插件位（仅由 `plugin-bundle.mjs` 加载，不单独执行）——`cordis-exempt.mjs`（官方包内联豁免）、`css-inline.mjs`（CSS 内联注入）、`decorator-downlevel.mjs`（装饰器预降级）、`md-inline.mjs`（提示词 md 构建期内联）。
 - `test-host.mjs`：测试宿主工具（`node scripts/test-host.mjs up|down|status`——起装着当前代码、数据隔离的 dsh web，真机验证统一入口；AGENTS §1.8）。
 - `build-forge-copy-variant.mjs`：forge npm 通道仓外副本变体构造器（物化 Node 解析闭包的发布树——e2e 支撑件构建方式）。
 - `migrate-forge-db-ac-columns.mjs`：存量 forge.db 后加列补齐。
