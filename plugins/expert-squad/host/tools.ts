@@ -566,7 +566,7 @@ export function createExpertTools(
   const updateTool = defineTool({
     name: 'update_expert',
     description:
-      'Update an existing expert profile in the user experts root. The expert key cannot be renamed after creation; content is re-validated by the same frontmatter gate (required fields, no bare {{).',
+      'Update an existing expert profile in the user experts root (only user-layer experts are writable; project-layer and plugin-layer experts are rejected). The expert key cannot be renamed after creation; content is re-validated by the same frontmatter gate (required fields, no bare {{).',
     parameters: UPDATE_PARAMETERS,
     output: {
       schema: UPDATE_OUTPUT_SCHEMA,
