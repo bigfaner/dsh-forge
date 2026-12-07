@@ -232,6 +232,35 @@
       "note": "project 五缝 worktrees 缝——spec/task-loop 键族快照清单源（缺席回退单键降级）；5.2——producer 判定改循环 provide 调用点锚（PROJECT_SEAM_KEYS 回值，同 forge.projects）"
     },
     {
+      "id": "forge.projectResolution",
+      "export": "forge.projectResolution",
+      "channel": "service-key",
+      "producer": {
+        "required": 1,
+        "found": 1,
+        "sites": ["plugins/project/host/assembly/seams.ts"],
+        "match": {
+          "kind": "reflect",
+          "method": "provide",
+          "key": "forge.projectResolution",
+          "packages": ["project"]
+        }
+      },
+      "consumer": {
+        "required": 1,
+        "found": 1,
+        "sites": ["plugins/spec/host/prompt/index.ts"],
+        "match": {
+          "kind": "literal",
+          "literal": "forge.projectResolution",
+          "packages": ["spec"],
+          "anchor": "call-arg"
+        }
+      },
+      "status": "wired",
+      "note": "project 五缝归属解析缝（PROJECT_SEAM_KEYS.projectResolution 同值）——spec 提示段项目归属现查 seamFaceOf(ctx, 'forge.projectResolution', 'resolveProject')；盘点补登 2026-12-08（M2 task 4 改造前补登——五缝反射面退役改造中不因漏登红挡路）"
+    },
+    {
       "id": "dirKeys.<declarer>",
       "export": "dirKeys.<declarer>（约定名前缀）",
       "channel": "service-key",
