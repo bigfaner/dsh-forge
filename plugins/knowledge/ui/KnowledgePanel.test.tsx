@@ -1,7 +1,7 @@
 // 1.42 随 knowledge 族注册面自 apps/web 平移本包（装配缝归插件域，AGENTS §1.3）。
 // KnowledgePanel 单测 —— 官方 main 面板 'dswf-knowledge' 占用者（fix-25）。
-// SSR 首帧：知识视图锚 + 无项目锚引导空态（RPC/钩子缺席降级）；桥抽屉缝消费 =
-// useSyncExternalStore 面在 bridge 缺席时本地自持降级（效应面零执行归 e2e）。
+// SSR 首帧：知识视图锚 + 无项目锚引导空态（RPC/钩子缺席降级）；抽屉态 = 本地自持
+//（M3 桥死面清理 3b——效应面零执行归 e2e）。
 // 多项目锚定（fix-bug）：主视图会话读取 readMainSessionId（纯读）+ MainSessionAnchor
 // 锚子件（PanelInfoAnchor 同形制——渲染期读取 + null 渲染，效应上抛归 e2e）+ useSessions
 // 在场不炸 SSR（root 标准props 递达面）。
