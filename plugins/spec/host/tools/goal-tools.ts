@@ -68,9 +68,15 @@ export function createAcceptSpecTool(
       render(_a, value) {
         if (isForgeToolFailure(value)) return formatFailure(value)
         const v = value as { spec: { slug: string; specStatus: string } }
+        // 标题按结果状态分流：accept_spec 是人工验收动作（通过 / 退回），不是一个动作一种标题
+        const accepted = v.spec.specStatus === 'completed'
         return formatOk(
-          `Spec 已提请用户确认：${v.spec.slug}${bracketedSpec(v.spec.specStatus)}`,
-          [`- slug: ${v.spec.slug}`, `- status: ${v.spec.specStatus}`],
+          `Spec ${accepted ? '验收通过' : '已退回'}：${v.spec.slug}${bracketedSpec(v.spec.specStatus)}`,
+          [
+            `- slug: ${v.spec.slug}`,
+            `- status: ${v.spec.specStatus}`,
+            `- decision: ${accepted ? 'completed' : 'return'}`,
+          ],
         )
       },
     },
@@ -138,8 +144,10 @@ export function createFinalizeGoalTool(
         const v = value as {
           goal: { goalSeq: number; title: string; goalStatus: string }
         }
+        // 标题按结果状态分流（确认达成 / 退回）——回执首行即结论，状态词不再含糊
+        const confirmed = v.goal.goalStatus === 'completed'
         return formatOk(
-          `Goal 已终审：#${String(v.goal.goalSeq)} ${v.goal.title}［${goalStage(v.goal.goalStatus)}］`,
+          `Goal ${confirmed ? '已确认达成' : '已退回'}：#${String(v.goal.goalSeq)} ${v.goal.title}［${goalStage(v.goal.goalStatus)}］`,
           [`- status: ${v.goal.goalStatus}`],
         )
       },

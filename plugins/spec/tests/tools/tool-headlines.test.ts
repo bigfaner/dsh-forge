@@ -226,12 +226,27 @@ describe('Spec 族标题', () => {
             { spec: row('demo-spec', 'completed') },
           )
           .split('\n')[0],
-      ).toBe('✓ Spec 已提请用户确认：demo-spec［已完成（completed）］')
+      ).toBe('✓ Spec 验收通过：demo-spec［已完成（completed）］')
+      // 退回边：回执首行必须写「已退回」，不能与通过共用一个标题
+      expect(
+        h
+          .render(
+            h.tools.acceptSpec,
+            {},
+            { spec: row('demo-spec', 'in_progress') },
+          )
+          .split('\n')[0],
+      ).toBe('✓ Spec 已退回：demo-spec［实现中（in_progress）］')
       expect(
         h
           .render(h.tools.finalizeGoal, {}, { goal: goal('completed') })
           .split('\n')[0],
-      ).toBe('✓ Goal 已终审：#1 目标一［已完成（completed）］')
+      ).toBe('✓ Goal 已确认达成：#1 目标一［已完成（completed）］')
+      expect(
+        h
+          .render(h.tools.finalizeGoal, {}, { goal: goal('in_progress') })
+          .split('\n')[0],
+      ).toBe('✓ Goal 已退回：#1 目标一［进行中（in_progress）］')
       expect(
         h
           .render(
@@ -597,6 +612,12 @@ describe('协作状态标题', () => {
     expect(
       text(tool.output.render({}, { ...base, slug: null })).split('\n')[0],
     ).toBe('✓ 已进入 Spec 状态（无锚）')
+    // 重复进入同一锚（changed=false）：标题写「已处于」，不谎称刚进入
+    expect(
+      text(
+        tool.output.render({}, { ...base, slug: 'demo-spec', changed: false }),
+      ).split('\n')[0],
+    ).toBe('✓ 已处于 Spec 状态（锚：demo-spec）')
   })
 
   it('exit_spec 三处', () => {

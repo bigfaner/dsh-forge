@@ -136,13 +136,16 @@ export function createEnterSpecTool(deps: EnterSpecDeps): SpecToolDefinition {
         }
         const anchor = v.slug === null ? '无锚' : `锚：${v.slug}`
         return [
-          ...formatOk(`已进入 Spec 状态（${anchor}）`, [
-            `active: true`,
-            `slug: ${v.slug === null ? 'null' : v.slug}`,
-            `changed: ${v.changed}`,
-            `applies: ${v.applies}`,
-            `sections: ${v.sections.join(', ') || '(none)'}`,
-          ]),
+          ...formatOk(
+            `${v.changed ? '已进入' : '已处于'} Spec 状态（${anchor}）`,
+            [
+              `active: true`,
+              `slug: ${v.slug === null ? 'null' : v.slug}`,
+              `changed: ${v.changed}`,
+              `applies: ${v.applies}`,
+              `sections: ${v.sections.join(', ') || '(none)'}`,
+            ],
+          ),
         ]
       },
     },

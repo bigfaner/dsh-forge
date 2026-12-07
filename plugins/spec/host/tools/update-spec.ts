@@ -84,7 +84,7 @@ export function createUpdateSpecTool(deps: {
   return {
     name: UPDATE_TOOL,
     description:
-      'Update spec fields (title / tiers / doc registration path). Rejected when the spec is completed (frozen snapshot) or the doc path collides with another spec.',
+      'Update spec fields (title / tiers / doc registration path / milestone link). Rejected when the spec is completed (frozen snapshot) or the doc path collides with another spec.',
     parameters: UPDATE_SPEC_PARAMETERS,
     output: {
       schema: snapshotOutputSchema('Updated spec snapshot row.'),
