@@ -195,10 +195,16 @@ describe('forge 声明面守卫（package.json 骨架期全量）', () => {
     }
   })
 
-  it('依赖面：peerDeps cordis 4.1.0 + devDeps 限构建期内联 + dependencies 恰五件相对 file: 依赖 + lib-api workspace 子出口契约件（plugin-interaction-contract M1）', () => {
+  it('依赖面：peerDeps cordis 4.1.0 + devDeps 限构建期内联（含 lib-api workspace 子出口契约件——plugin-interaction-contract M1）+ dependencies 恰五件相对 file: 依赖', () => {
     expect(pkg.peerDependencies).toEqual({ '@deepseek-ai/cordis': '4.1.0' })
     expect(Object.keys(pkg.devDependencies ?? {}).sort()).toEqual(
-      ['@dsh-forge/lib-diag', '@types/node', 'esbuild', 'typescript'].sort(),
+      [
+        '@dsh-forge/lib-diag',
+        '@dsh-forge/lib-api',
+        '@types/node',
+        'esbuild',
+        'typescript',
+      ].sort(),
     )
     const deps = Object.keys(pkg.dependencies ?? {})
     const fileDeps = [
@@ -208,15 +214,15 @@ describe('forge 声明面守卫（package.json 骨架期全量）', () => {
       '@dsh-forge/expert-squad',
       '@dsh-forge/knowledge',
     ]
-    expect(deps.filter((d) => d !== '@dsh-forge/lib-api').sort()).toEqual(
-      [...fileDeps].sort(),
-    )
+    expect(deps.sort()).toEqual([...fileDeps].sort())
     for (const name of fileDeps) {
       expect(pkg.dependencies?.[name], `${name} 须为相对 file: 声明`).toMatch(
         /^file:\.\.\//,
       )
     }
-    // lib-api = 事件契约单源（plugin-events 子出口），workspace 链接随 bundle 内联
-    expect(pkg.dependencies?.['@dsh-forge/lib-api']).toBe('workspace:*')
+    // lib-api = 事件契约单源（plugin-events 子出口），workspace 链接随 bundle 内联——
+    // 运行期零引用，归 devDependencies（出包守门禁 dependencies 含 workspace: 条目，
+    // 判例 0.33.0 安装后五件 Cannot find package）
+    expect(pkg.devDependencies?.['@dsh-forge/lib-api']).toBe('workspace:*')
   })
 })

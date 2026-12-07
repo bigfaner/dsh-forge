@@ -78,6 +78,7 @@ describe('forge patch 六插行契约', () => {
   ) as {
     dsh?: { bundle?: { patch?: string } }
     dependencies?: Record<string, string>
+    devDependencies?: Record<string, string>
   }
   const patchYaml = readFileSync(join(FORGE_ROOT, 'cordis.patch.yml'), 'utf8')
   const rows = parseInsertRows(patchYaml)
@@ -122,15 +123,13 @@ describe('forge patch 六插行契约', () => {
     }
   })
 
-  it('五件相对 file: 依赖全量声明（发布树归一闭包——纯复制物化，零 registry；另有 lib-api workspace 事件契约件——M1 spec-transition 诊断）', () => {
+  it('五件相对 file: 依赖全量声明（发布树归一闭包——纯复制物化，零 registry）；lib-api workspace 事件契约件归 devDependencies（M1 spec-transition 诊断，构建期内联）', () => {
     const deps = pkg.dependencies ?? {}
     const expected = FIVE.map((m) => `@dsh-forge/${m}`)
     for (const name of expected) {
       expect(deps[name], `缺 file: 依赖：${name}`).toMatch(/^file:\.\.\//)
     }
-    expect(Object.keys(deps).sort()).toEqual(
-      [...expected, '@dsh-forge/lib-api'].sort(),
-    )
-    expect(deps['@dsh-forge/lib-api']).toBe('workspace:*')
+    expect(Object.keys(deps).sort()).toEqual([...expected].sort())
+    expect(pkg.devDependencies?.['@dsh-forge/lib-api']).toBe('workspace:*')
   })
 })
