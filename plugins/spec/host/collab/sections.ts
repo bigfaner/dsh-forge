@@ -237,7 +237,7 @@ const NEXT_ITEM_BY_EDGE: Record<SpecEdgeKey, string> = {
   'draft>awaiting_approval': '继续完善文档；用户要求送审后流转到待评审',
   'awaiting_approval>approved': '用户审阅后批准或驳回（驳回须附理由）',
   'awaiting_approval>draft': '用户审阅后批准或驳回（驳回须附理由）',
-  'approved>in_progress': '拆解任务',
+  'approved>in_progress': '首次派发',
   'in_progress>awaiting_acceptance': '全部 Goal 完成后进入待验收',
   'awaiting_acceptance>completed': '用户验收通过或退回（退回须附理由）',
   'awaiting_acceptance>in_progress': '用户验收通过或退回（退回须附理由）',
@@ -248,7 +248,10 @@ const STAGE_LOCAL_ITEMS: Partial<
   Record<SpecStatus, { readonly before?: string; readonly after?: string }>
 > = {
   awaiting_approval: { after: '需要时派专家评审' },
-  approved: { before: '做设计', after: '拆解后由用户指示是否执行任务' },
+  approved: {
+    before: '做设计',
+    after: '拆解后由用户指示是否执行；首次派发时转入实现中',
+  },
   in_progress: { before: '继续、暂停或停止任务循环' },
 }
 

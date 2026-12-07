@@ -268,7 +268,7 @@ describe('renderSpecStageSection（纯渲染：生效状态 + 状态头原料 + 
       ...readLf('tests/fixtures/prompts/spec-state-approved.expect.md')
         .replace('<设计目录>', `${SPECS_DIR}\\spec-review\\design\\`)
         .split('\n'),
-      '接下来可做：做设计；拆解任务；拆解后由用户指示是否执行任务。等用户下令。',
+      '接下来可做：做设计；首次派发；拆解后由用户指示是否执行；首次派发时转入实现中。等用户下令。',
     ])
     expect(text).not.toContain('<设计目录>')
   })
@@ -366,7 +366,7 @@ describe('「接下来可做」由状态机边表推出（spec-stage-handoff 13�
       'draft>awaiting_approval': '送审后流转到待评审',
       'awaiting_approval>approved': '用户审阅后批准或驳回',
       'awaiting_approval>draft': '驳回须附理由',
-      'approved>in_progress': '拆解任务',
+      'approved>in_progress': '首次派发',
       'in_progress>awaiting_acceptance': '进入待验收',
       'awaiting_acceptance>completed': '用户验收通过',
       'awaiting_acceptance>in_progress': '退回须附理由',
