@@ -473,14 +473,4 @@ describe('add_tasks 子集门', () => {
     ).toBe(true)
     expect(calls).toHaveLength(2)
   })
-
-  it('生产代码不写事件名字面量、不调 forgeSpecs 取 tiers（add-tasks.ts 源码级机检）', async () => {
-    const { readFileSync } = await import('node:fs')
-    const src = readFileSync(
-      new URL('../../host/tools/add-tasks.ts', import.meta.url),
-      'utf8',
-    )
-    expect(src).not.toContain('forge/spec-tiers-query')
-    expect(src).not.toContain('ctx.reflect')
-  })
 })

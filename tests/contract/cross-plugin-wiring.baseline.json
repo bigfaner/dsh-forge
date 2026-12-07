@@ -1,0 +1,415 @@
+{
+  "generatedAt": "2026-12-07",
+  "generatedOn": "分支 plugins 容器开跑时的 HEAD（第二批接线未动）——人工核对生成；五条 spec↔task-loop 服务键登记为存量缺口（gap，判定豁免），forge/spec-tiers-query 双侧俱在登记为 wired",
+  "identityRule": "identity = 契约名（lib 单源导出常量的值，或官方/约定名字面量）；文件路径与函数名只进 sites 结果输出，不参与匹配",
+  "channels": [
+    {
+      "channel": "service-key",
+      "scanAnchor": "ctx.reflect.get/provide 第一实参（字面量或常量标识符，标识符经全仓常量表回值）",
+      "entries": 9
+    },
+    {
+      "channel": "cordis-event",
+      "scanAnchor": "成员调用 emit/parallel/bail/serial/waterfall/on，或 @dsh-forge/lib-api/plugin-events 值导入的 emit*/on*/query* 调用；分发模式按成员名/lib 函数语义登记",
+      "entries": 2
+    },
+    {
+      "channel": "session-event",
+      "scanAnchor": "session.append 写入的类型键字面量（跨插件写入/读侧词汇消费）",
+      "entries": 1
+    },
+    {
+      "channel": "typert-namespace",
+      "scanAnchor": "typert 注册/远端声明中的命名空间常量引用",
+      "entries": 0,
+      "note": "存量 typert 远端（forgeTasks/forgeSpecs/forgeProjects/forgeBugs/forgeFs/forgeDirs/forgeWorktree）消费方均为同包 UI 束——同包内交互不在盘点范围（spec「覆盖范围」），零跨插件条目"
+    },
+    {
+      "channel": "ui-slot",
+      "scanAnchor": "UI 插件槽位注册调用点的槽位常量引用",
+      "entries": 0,
+      "note": "存量槽位（slots 服务等）消费方在官方宿主包内——官方包内消费方按 spec 接线锚规则不锚本仓侧，零条目"
+    },
+    {
+      "channel": "window-global",
+      "scanAnchor": "window.<x> 赋值/读取点的常量键引用",
+      "entries": 0,
+      "note": "window.dshForge 提供方为 apps 宿主 preload（不在本工作树检出内，无法双侧锚定）；window.__DSH_FORGE_BUG_CHIP_RESTORE__ 为 project 包内自写自读（同包交互不在范围）——零条目；apps/* 字面量消费点待 apps 检出可达时补登"
+    }
+  ],
+  "literalBan": {
+    "scope": "plugins/*/host|shared 生产源码（tests 目录除外，lib 除外）",
+    "rule": "cordis 事件契约名字面量作为 emit/parallel/bail/serial/waterfall/on 成员调用的第一实参即红（AST 判定——接线实参位才判红；诊断文案字符串与注释不是接线点，不判红）",
+    "note": "收编 plugins/task-loop/tests/tools/add-tasks-handoff.test.ts 的局部源码扫描——同一禁令全仓只留本守卫，不并存双守卫（用户裁决 2026-12-05）"
+  },
+  "contracts": [
+    {
+      "id": "forge/spec-tiers-query",
+      "export": "SPEC_TIERS_QUERY_EVENT",
+      "channel": "cordis-event",
+      "mode": "serial",
+      "producer": {
+        "required": 1,
+        "found": 1,
+        "sites": ["plugins/task-loop/host/tools/add-tasks.ts"],
+        "match": {
+          "kind": "lib-call",
+          "exports": ["emitSpecTiersQuery"]
+        }
+      },
+      "consumer": {
+        "required": 1,
+        "found": 1,
+        "sites": ["plugins/spec/host/index.ts"],
+        "match": {
+          "kind": "lib-call",
+          "exports": ["onSpecTiersQuery"]
+        }
+      },
+      "status": "wired",
+      "note": "add_tasks 子集门现发 → spec registerSpecTiersQueryListener 应答；lib 单源类型化收发"
+    },
+    {
+      "id": "slash/input-insert-reference",
+      "export": "slash/input-insert-reference",
+      "channel": "cordis-event",
+      "mode": "bail",
+      "producer": {
+        "required": 1,
+        "found": 2,
+        "sites": [
+          "plugins/quote-reference/src/client/selection-menu.tsx",
+          "plugins/super-composer/ui/data-face.ts"
+        ],
+        "match": {
+          "kind": "literal",
+          "literal": "slash/input-insert-reference",
+          "packages": ["quote-reference", "super-composer"]
+        }
+      },
+      "consumer": {
+        "required": 1,
+        "found": 5,
+        "sites": [
+          "plugins/project/ui/open-session.ts",
+          "plugins/project/ui/session-actions.ts"
+        ],
+        "match": {
+          "kind": "literal",
+          "literal": "slash/input-insert-reference",
+          "packages": ["project"]
+        }
+      },
+      "status": "wired",
+      "note": "官方 scoped bail 域（非 lib 单源——identity 为官方事件名字面量，M2 迁移候选）：划选引用发射方问「谁处理」，project 侧监听写入草稿"
+    },
+    {
+      "id": "forge/spec-handoff",
+      "export": "forge/spec-handoff",
+      "channel": "session-event",
+      "producer": {
+        "required": 1,
+        "found": 1,
+        "sites": ["plugins/task-loop/host/progress/index.ts"],
+        "match": {
+          "kind": "literal",
+          "literal": "forge/spec-handoff",
+          "packages": ["task-loop"]
+        }
+      },
+      "consumer": {
+        "required": 1,
+        "found": 2,
+        "sites": ["plugins/spec/host/collab/projection.ts"],
+        "match": {
+          "kind": "literal",
+          "literal": "forge/spec-handoff",
+          "packages": ["spec"]
+        }
+      },
+      "status": "wired",
+      "note": "task-loop 写入（appendSpecHandoffEvent）→ spec 读侧词汇登记 + 投影消费；M1 第二批写入方迁 spec 侧"
+    },
+    {
+      "id": "forgeSpecs.startSpec",
+      "export": "FORGE_SPECS_SERVICE_KEY",
+      "channel": "service-key",
+      "producer": {
+        "required": 1,
+        "found": 1,
+        "sites": ["plugins/spec/host/index.ts"],
+        "match": {
+          "kind": "reflect",
+          "method": "provide",
+          "key": "forgeSpecs"
+        }
+      },
+      "consumer": {
+        "required": 1,
+        "found": 2,
+        "sites": [
+          "plugins/task-loop/host/assembly/tool-family.ts",
+          "plugins/task-loop/host/tools/add-tasks.ts"
+        ],
+        "match": {
+          "kind": "reflect",
+          "method": "get",
+          "key": "forgeSpecs",
+          "packages": ["task-loop"]
+        }
+      },
+      "status": "gap",
+      "note": "存量缺口——M1 第二批迁移：add_tasks 建卡径 specStartOf 现查缝（tool-family specStartOf → tryStartSpecVia）改 emit forge/loop-started"
+    },
+    {
+      "id": "forgeSpecs.advanceGoals",
+      "export": "FORGE_SPECS_SERVICE_KEY",
+      "channel": "service-key",
+      "producer": {
+        "required": 1,
+        "found": 1,
+        "sites": ["plugins/spec/host/index.ts"],
+        "match": {
+          "kind": "reflect",
+          "method": "provide",
+          "key": "forgeSpecs"
+        }
+      },
+      "consumer": {
+        "required": 1,
+        "found": 2,
+        "sites": [
+          "plugins/task-loop/host/assembly/tool-family.ts",
+          "plugins/task-loop/host/tools/add-tasks.ts",
+          "plugins/task-loop/host/tools/submit-task.ts"
+        ],
+        "match": {
+          "kind": "reflect",
+          "method": "get",
+          "key": "forgeSpecs",
+          "packages": ["task-loop"]
+        }
+      },
+      "status": "gap",
+      "note": "存量缺口——M1 第二批迁移：tryAdvanceSpecGoalsVia（add_tasks + submit_task 两调用点）改 forge/task-settled 事件触发"
+    },
+    {
+      "id": "forgeSpecs.listSpecs",
+      "export": "FORGE_SPECS_SERVICE_KEY",
+      "channel": "service-key",
+      "producer": {
+        "required": 1,
+        "found": 1,
+        "sites": ["plugins/spec/host/index.ts"],
+        "match": {
+          "kind": "reflect",
+          "method": "provide",
+          "key": "forgeSpecs"
+        }
+      },
+      "consumer": {
+        "required": 1,
+        "found": 2,
+        "sites": [
+          "plugins/task-loop/host/index.ts",
+          "plugins/task-loop/host/schedule/questions.ts"
+        ],
+        "match": {
+          "kind": "reflect",
+          "method": "get",
+          "key": "forgeSpecs",
+          "packages": ["task-loop"]
+        }
+      },
+      "status": "gap",
+      "note": "存量缺口——M1 第二批迁移：forgeSpecsQuestionFaceOf → forgeSpecsOf 问询取数缝改 serial forge/spec-list-query 发射"
+    },
+    {
+      "id": "forgeSpecs.getSpecAnchor",
+      "export": "FORGE_SPECS_SERVICE_KEY",
+      "channel": "service-key",
+      "producer": {
+        "required": 1,
+        "found": 1,
+        "sites": ["plugins/spec/host/index.ts"],
+        "match": {
+          "kind": "reflect",
+          "method": "provide",
+          "key": "forgeSpecs"
+        }
+      },
+      "consumer": {
+        "required": 1,
+        "found": 2,
+        "sites": [
+          "plugins/task-loop/host/index.ts",
+          "plugins/task-loop/host/schedule/questions.ts"
+        ],
+        "match": {
+          "kind": "reflect",
+          "method": "get",
+          "key": "forgeSpecs",
+          "packages": ["task-loop"]
+        }
+      },
+      "status": "gap",
+      "note": "存量缺口——M1 第二批迁移：同 forgeSpecsQuestionFaceOf 缝改 serial forge/spec-anchor-query 发射"
+    },
+    {
+      "id": "forgeTasks.matchAcSettlements",
+      "export": "FORGE_TASKS_SERVICE_KEY",
+      "channel": "service-key",
+      "producer": {
+        "required": 1,
+        "found": 1,
+        "sites": ["plugins/task-loop/host/index.ts"],
+        "match": {
+          "kind": "reflect",
+          "method": "provide",
+          "key": "forgeTasks"
+        }
+      },
+      "consumer": {
+        "required": 1,
+        "found": 1,
+        "sites": ["plugins/spec/host/assembly/tool-family.ts"],
+        "match": {
+          "kind": "reflect",
+          "method": "get",
+          "key": "forgeTasks",
+          "packages": ["spec"]
+        }
+      },
+      "status": "gap",
+      "note": "存量缺口——M1 第二批迁移：spec acSettlementsFaceOf 现查缝改 serial forge/task-settlements-query 发射"
+    },
+    {
+      "id": "experts",
+      "export": "EXPERTS_SERVICE_KEY",
+      "channel": "service-key",
+      "producer": {
+        "required": 1,
+        "found": 1,
+        "sites": ["plugins/expert-squad/host/index.ts"],
+        "match": {
+          "kind": "reflect",
+          "method": "provide",
+          "key": "experts"
+        }
+      },
+      "consumer": {
+        "required": 1,
+        "found": 4,
+        "sites": [
+          "plugins/spec/host/index.ts",
+          "plugins/knowledge/host/index.ts",
+          "plugins/task-loop/host/assembly/tool-family.ts",
+          "plugins/task-loop/host/index.ts"
+        ],
+        "match": {
+          "kind": "reflect",
+          "method": "get",
+          "key": "experts"
+        }
+      },
+      "status": "wired",
+      "note": "expert-squad 提供 experts 注册表；spec/knowledge/task-loop 每消费点现查不缓存（AGENTS 1.6）；forge 守卫经 PRESENCE_SERVICE_KEYS 计算键读（非字面量/常量实参形态，不在此计）"
+    },
+    {
+      "id": "forge.projects",
+      "export": "forge.projects",
+      "channel": "service-key",
+      "producer": {
+        "required": 1,
+        "found": 6,
+        "sites": ["plugins/project/host/assembly/seams.ts"],
+        "match": {
+          "kind": "literal",
+          "literal": "forge.projects",
+          "packages": ["project"]
+        }
+      },
+      "consumer": {
+        "required": 1,
+        "found": 2,
+        "sites": [
+          "plugins/spec/host/assembly/typert-remotes.ts",
+          "plugins/task-loop/host/index.ts"
+        ],
+        "match": {
+          "kind": "reflect",
+          "method": "get",
+          "key": "forge.projects"
+        }
+      },
+      "status": "wired",
+      "note": "project 五缝点分缝（PROJECT_SEAM_KEYS.projects 同值）——spec/task-loop typert 身份解析现查"
+    },
+    {
+      "id": "forge.worktrees",
+      "export": "forge.worktrees",
+      "channel": "service-key",
+      "producer": {
+        "required": 1,
+        "found": 8,
+        "sites": ["plugins/project/host/assembly/seams.ts"],
+        "match": {
+          "kind": "literal",
+          "literal": "forge.worktrees",
+          "packages": ["project"]
+        }
+      },
+      "consumer": {
+        "required": 1,
+        "found": 2,
+        "sites": [
+          "plugins/spec/host/assembly/typert-remotes.ts",
+          "plugins/task-loop/host/assembly/typert-remotes.ts"
+        ],
+        "match": {
+          "kind": "reflect",
+          "method": "get",
+          "key": "forge.worktrees"
+        }
+      },
+      "status": "wired",
+      "note": "project 五缝 worktrees 缝——spec/task-loop 键族快照清单源（缺席回退单键降级）"
+    },
+    {
+      "id": "dirKeys.<declarer>",
+      "export": "dirKeys.<declarer>（约定名前缀）",
+      "channel": "service-key",
+      "producer": {
+        "required": 1,
+        "found": 4,
+        "sites": [
+          "plugins/spec/host/index.ts",
+          "plugins/task-loop/host/index.ts",
+          "plugins/knowledge/host/index.ts",
+          "plugins/expert-squad/host/index.ts"
+        ],
+        "match": {
+          "kind": "reflect",
+          "method": "provide",
+          "key": "dirKeys.",
+          "keyPrefix": true
+        }
+      },
+      "consumer": {
+        "required": 1,
+        "found": 11,
+        "sites": [
+          "plugins/project/host/dirs/anchors.ts",
+          "plugins/project/host/tools/forge-paths.ts"
+        ],
+        "match": {
+          "kind": "literal",
+          "literal": "dirKeys.",
+          "packages": ["project"]
+        }
+      },
+      "status": "wired",
+      "note": "目录键声明反向拉取缝：声明方（spec/task_loop/knowledge/expert_squad）根 scope provide dirKeys.<声明方>，project 汇总工具枚举 dirKeys.* 现取"
+    }
+  ]
+}
