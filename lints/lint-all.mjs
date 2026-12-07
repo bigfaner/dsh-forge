@@ -34,7 +34,7 @@ function createLogFile() {
   const file = join(LOG_DIR, `lint-all-${stamp}-${process.pid}.log`)
   writeFileSync(
     file,
-    `# node scripts/lint-all.mjs${process.argv.slice(2).join(' ') ? ` ${process.argv.slice(2).join(' ')}` : ''}\n# cwd: ${process.cwd()}\n# started: ${new Date().toISOString()}\n`,
+    `# node lints/lint-all.mjs${process.argv.slice(2).join(' ') ? ` ${process.argv.slice(2).join(' ')}` : ''}\n# cwd: ${process.cwd()}\n# started: ${new Date().toISOString()}\n`,
   )
   return file
 }

@@ -11,9 +11,9 @@ import { describe, expect, it } from 'vitest'
 const ROOT = resolve(fileURLToPath(import.meta.url), '../../../')
 const read = (p: string) => readFileSync(join(ROOT, p), 'utf8')
 const readJson = (p: string) => JSON.parse(read(p)) as Record<string, unknown>
-/** 全量 lint 链单进程编排（scripts/lint-all.mjs）——步骤在场以步骤名为锚 */
+/** 全量 lint 链单进程编排（lints/lint-all.mjs）——步骤在场以步骤名为锚 */
 const lintChainHas = (step: string): boolean =>
-  read('scripts/lint-all.mjs').includes(`name: '${step}`)
+  read('lints/lint-all.mjs').includes(`name: '${step}`)
 const rel = (p: string) =>
   relative(ROOT, resolve(ROOT, p)).split('\\').join('/')
 
@@ -185,8 +185,8 @@ describe('AC5 G0–G2 门脚本与测试基座', () => {
   it('pnpm lint / test = G0 / G1+单测 门入口（test:e2e 脚本随壳池退役归 1.6——1.7 出表）', () => {
     const scripts = readJson('package.json').scripts as Record<string, string>
     expect(scripts.test).toBe('vitest run')
-    // 全量 lint 链 = scripts/lint-all.mjs 单进程编排（根 lint 脚本只调它——不再逐段起 pnpm）
-    expect(scripts.lint).toBe('node scripts/lint-all.mjs')
+    // 全量 lint 链 = lints/lint-all.mjs 单进程编排（根 lint 脚本只调它——不再逐段起 pnpm）
+    expect(scripts.lint).toBe('node lints/lint-all.mjs')
     // G0 = oxlint + 规则自证 + tsc（project references 全拓扑）
     expect(lintChainHas('lint:ox'))
     expect(lintChainHas('lint:types'))
