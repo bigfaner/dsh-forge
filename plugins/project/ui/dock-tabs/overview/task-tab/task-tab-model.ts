@@ -161,6 +161,33 @@ export function resolveContainer(
   return options[0]
 }
 
+/**
+ * 容器选项排序（缺省选中依据——resolveContainer 取首项）：① 当前会话的活循环容器；
+ * ② 其余活循环容器；③ 剩余容器保持入参序（slug 字典序）。无活循环 = 原序原样返回
+ * （零行为差异）。只决定缺省选中——用户显式选过的容器不经此函数。
+ */
+export function orderContainerOptions(
+  options: readonly TaskContainerOption[],
+  sessionId: string | undefined,
+): readonly TaskContainerOption[] {
+  if (!options.some((option) => option.activeLoop !== undefined)) {
+    return options
+  }
+  const own: TaskContainerOption[] = []
+  const running: TaskContainerOption[] = []
+  const rest: TaskContainerOption[] = []
+  for (const option of options) {
+    if (option.activeLoop === undefined) rest.push(option)
+    else if (
+      sessionId !== undefined &&
+      option.activeLoop.ownerSessionId === sessionId
+    )
+      own.push(option)
+    else running.push(option)
+  }
+  return [...own, ...running, ...rest]
+}
+
 /** 菜单行 id → 选项（未知 id = undefined 不派发） */
 export function containerMenuSelect(
   options: readonly TaskContainerOption[],

@@ -852,3 +852,81 @@ describe('TasksTab 装载壳（容器来源 = 任务数据聚合——AC①②�
     })
   })
 })
+
+describe('TasksTab 容器缺省选中（活循环置顶——卡面 activeLoop）', () => {
+  const OWNER = 's-owner'
+  const loopCards = (): TaskCard_lazy[] =>
+    AGG_CARDS.map((card) =>
+      card.slug === 'm2-pipeline'
+        ? { ...card, activeLoop: { ownerSessionId: OWNER, suspended: false } }
+        : card,
+    )
+  function loopClient(): ForgeRpcClient {
+    const { client } = shellClient()
+    const cards = loopCards()
+    vi.spyOn(client.tasks, 'list').mockImplementation(((q: {
+      source?: { slug: string }
+    }) =>
+      Promise.resolve(
+        (q.source === undefined
+          ? cards
+          : cards.filter((c) => c.slug === q.source?.slug)) as never,
+      )) as never)
+    return client
+  }
+
+  it('本会话有活循环 → 该容器为缺省选中（字典序在后也置顶）；用户显式选过不被抢', async () => {
+    const view = await mountTasksTab(loopClient(), { activeSessionId: OWNER })
+    expect(view.html()).toContain('data-dswf-tt-contpill="m2-pipeline"')
+    await view.cleanup()
+  })
+
+  it('本会话无循环、项目有运行中循环 → 第一个运行中容器为缺省选中', async () => {
+    const view = await mountTasksTab(loopClient(), {
+      activeSessionId: 's-another',
+    })
+    expect(view.html()).toContain('data-dswf-tt-contpill="m2-pipeline"')
+    await view.cleanup()
+  })
+
+  it('无运行中循环 → 字典序首项（行为不变）', async () => {
+    const { client } = shellClient()
+    const view = await mountTasksTab(client, { activeSessionId: OWNER })
+    expect(view.html()).toContain('data-dswf-tt-contpill="legacy-eval-retire"')
+    await view.cleanup()
+  })
+
+  it('菜单行：运行中容器计数注带「运行中」，其余容器不带', async () => {
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
+    await act(async () => {
+      root.render(
+        <TasksTab
+          projectId="p-1"
+          search=""
+          sort="active"
+          activeStatuses={new Set<TaskStatus>()}
+          statusFilter={[]}
+          onToggleStatus={NOOP}
+          onClearStatuses={NOOP}
+          activeSessionId={OWNER}
+          makeClient={() => loopClient()}
+        />,
+      )
+    })
+    await act(async () => {
+      ;(host.querySelector('[data-dswf-tt-contpill]') as HTMLElement).click()
+    })
+    const running = document.querySelector('[data-dswf-tt-mcont="m2-pipeline"]')
+    const idle = document.querySelector(
+      '[data-dswf-tt-mcont="legacy-eval-retire"]',
+    )
+    expect(running?.textContent).toContain('运行中')
+    expect(idle?.textContent).not.toContain('运行中')
+    await act(async () => {
+      root.unmount()
+      host.remove()
+    })
+  })
+})

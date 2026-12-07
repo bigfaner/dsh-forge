@@ -304,10 +304,14 @@ export function useTasksTabLoad(
   return [state, { retry }] as const
 }
 
+/** 容器选项源定时重估间隔 ms（活循环起止不改任务卡、不触发写推送事件——follow 流节拍同值） */
+export const CONTAINER_REFRESH_MS = 3_000
+
 /**
  * 全项目任务卡装载（容器选项源——容器 = 任务数据自身聚合，判例 2026-11-25）：
  * tasks.list({projectId}) 池全域单查询（无 source 参——聚合按卡 source{kind,slug} 归
- * container-pill taskContainerOptionsFromCards）；写推送事件同项目静默重取（新容器即见）。
+ * container-pill taskContainerOptionsFromCards）；写推送事件同项目静默重取（新容器即见）
+ * + 定时重估（卡面 activeLoop 随循环起止变化；内容不变不落态——零多余重渲）。
  * @param projectId - 当前项目
  * @param makeClient - RPC client 构造器（缺省 preload 真身；注入 = 测试面）
  * @returns [装载态, { retry }]（cards undefined = 在途；error fail-soft 归一——呈现面骨架/错误条分派）
@@ -322,6 +326,7 @@ export function useTaskContainerCards(
   })
   const [nonce, setNonce] = useState(0)
   const seqRef = useRef(0)
+  const lastMarkRef = useRef<string | undefined>(undefined)
   useEffect(() => {
     const seq = ++seqRef.current
     const client = makeClient()
@@ -329,6 +334,10 @@ export function useTaskContainerCards(
       .list({ projectId, sort: 'active' })
       .then((cards) => {
         if (seq !== seqRef.current) return
+        // 内容未变不落态（定时重估帧零变化——保持 cards 引用，下游 memo 不重算）
+        const mark = JSON.stringify(cards)
+        if (mark === lastMarkRef.current) return
+        lastMarkRef.current = mark
         setState({ cards, error: undefined })
       })
       .catch((error: unknown) => {
@@ -337,6 +346,14 @@ export function useTaskContainerCards(
       })
   }, [projectId, nonce, makeClient])
   useEffect(() => {
+    const timer = setInterval(
+      () => setNonce((n) => n + 1),
+      CONTAINER_REFRESH_MS,
+    )
+    return () => clearInterval(timer)
+  }, [])
+  useEffect(() => {
+    lastMarkRef.current = undefined
     return subscribeTasksChanged((payload) => {
       if (payload.projectId === projectId) setNonce((n) => n + 1)
     })

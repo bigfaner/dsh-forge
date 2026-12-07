@@ -8,6 +8,7 @@ import {
   TASK_VIEWS,
   dagVisibleSet,
   listGroupsOf,
+  orderContainerOptions,
   resolveContainer,
   swimColumnsOf,
   taskCountNote,
@@ -249,6 +250,53 @@ describe('resolveContainer（容器选中解析——显式命中优先，缺省
 
   it('零选项 = undefined（真真空容器空态）', () => {
     expect(resolveContainer([], undefined)).toBeUndefined()
+  })
+})
+
+describe('orderContainerOptions（缺省选中序——本会话活循环 → 其余活循环 → 原序）', () => {
+  const option = (
+    slug: string,
+    activeLoop?: { ownerSessionId: string; suspended: boolean },
+  ) => ({
+    kind: 'feature' as const,
+    slug,
+    title: slug,
+    mode: 'expedition' as const,
+    taskCount: 1,
+    statusCounts: {},
+    ...(activeLoop === undefined ? {} : { activeLoop }),
+  })
+  const own = option('a-own', { ownerSessionId: 's-me', suspended: false })
+  const other = option('m-other', { ownerSessionId: 's-them', suspended: true })
+  const idleA = option('b-idle')
+  const idleB = option('z-idle')
+
+  it('本会话循环置首，其余运行中随后，剩余保持入参序', () => {
+    const ordered = orderContainerOptions([own, idleA, other, idleB], 's-me')
+    expect(ordered.map((o) => o.slug)).toEqual([
+      'a-own',
+      'm-other',
+      'b-idle',
+      'z-idle',
+    ])
+  })
+
+  it('当前会话缺席 = 只按运行中置顶（入参序内稳定）', () => {
+    expect(
+      orderContainerOptions([idleA, other, own], undefined).map((o) => o.slug),
+    ).toEqual(['m-other', 'a-own', 'b-idle'])
+  })
+
+  it('本会话无循环（循环属他会话）= 运行中置顶，不判属主', () => {
+    expect(
+      orderContainerOptions([idleA, other, own], 's-nobody').map((o) => o.slug),
+    ).toEqual(['m-other', 'a-own', 'b-idle'])
+  })
+
+  it('无活循环 = 原数组原样返回（零行为差异）', () => {
+    const options = [idleB, idleA]
+    expect(orderContainerOptions(options, 's-me')).toBe(options)
+    expect(orderContainerOptions([], 's-me')).toEqual([])
   })
 })
 

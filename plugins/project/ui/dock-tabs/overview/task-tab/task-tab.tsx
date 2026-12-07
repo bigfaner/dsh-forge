@@ -64,6 +64,7 @@ import {
   taskCountNote,
   tasksEmptyView,
   filterContainerOptions,
+  orderContainerOptions,
   type TaskContainerSel,
   type TaskViewMode,
 } from './task-tab-model.js'
@@ -143,7 +144,7 @@ export function containerMenuItems(
         data-dswf-tt-mcont={containerKeyOf(option)}
       >
         <span className="dswf-tt-mkey">{option.slug}</span>
-        <span className="dswf-tt-mchip">{`${option.taskCount} 任务`}</span>
+        <span className="dswf-tt-mchip">{`${option.taskCount} 任务${option.activeLoop === undefined ? '' : ' · 运行中'}`}</span>
       </span>
     ),
   }))
@@ -647,6 +648,8 @@ export interface TasksTabProps {
   readonly docsRoot?: string
   /** RPC client 构造器（缺省 preload 真身；注入 = 测试面） */
   readonly makeClient?: RpcClientFactory
+  /** 当前打开的会话（主视图在留会话——其活循环容器置顶为缺省选中；缺席 = 只按运行中置顶） */
+  readonly activeSessionId?: string
 }
 
 /**
@@ -671,6 +674,7 @@ export function TasksTab({
   onOpenSession,
   onOpenWorkerSession,
   docsRoot,
+  activeSessionId,
   makeClient = overviewRpcClientFactory,
 }: TasksTabProps): ReactNode {
   // 容器选项源 = 任务数据自身（池全域 list 按 slug 聚合——判例 2026-11-25：features/提案
@@ -679,9 +683,14 @@ export function TasksTab({
     projectId,
     makeClient,
   )
+  // 选项序 = 缺省选中序（orderContainerOptions：当前会话活循环 → 其余活循环 → slug 序）
   const options = useMemo(
-    () => taskContainerOptionsFromCards(containers.cards ?? []),
-    [containers.cards],
+    () =>
+      orderContainerOptions(
+        taskContainerOptionsFromCards(containers.cards ?? []),
+        activeSessionId,
+      ),
+    [containers.cards, activeSessionId],
   )
   const [localContainer, setLocalContainer] = useState<
     TaskContainerSel | undefined

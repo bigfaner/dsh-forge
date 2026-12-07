@@ -9,6 +9,7 @@
 // source.kind 必填）——取任务卡自身 kind 原样回传，缺席卡回退 'feature'；kind 不参与分组、
 // 排序与呈现（容器统一为 spec，slug 即容器）。
 import {
+  type ActiveLoopMark,
   type ContainerKind,
   type Mode,
   type TaskCard,
@@ -28,6 +29,8 @@ export interface TaskContainerOption {
   readonly taskCount: number
   /** 状态分布（按聚合卡 taskStatus 计数——菜单/呈现可选注） */
   readonly statusCounts: Partial<Record<TaskStatus, number>>
+  /** 所在容器活循环标记（卡面 activeLoop 聚合——缺省选中排序与菜单「运行中」注的依据；无循环键缺席） */
+  readonly activeLoop?: ActiveLoopMark
 }
 
 function containerMode(kind: ContainerKind): Mode {
@@ -49,6 +52,7 @@ export function taskContainerOptionsFromCards(
       slug: string
       taskCount: number
       statusCounts: Partial<Record<TaskStatus, number>>
+      activeLoop?: ActiveLoopMark
     }
   >()
   for (const card of cards) {
@@ -62,6 +66,10 @@ export function taskContainerOptionsFromCards(
         statusCounts: {},
       }
       groups.set(slug, group)
+    }
+    // 活循环标记：同容器任一卡带即带（host 水化恒给该容器每张卡；首卡缺席亦不漏）
+    if (card.activeLoop !== undefined && group.activeLoop === undefined) {
+      group.activeLoop = card.activeLoop
     }
     group.taskCount += 1
     group.statusCounts[card.taskStatus] =

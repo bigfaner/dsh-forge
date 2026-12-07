@@ -73,7 +73,11 @@ import {
   type ForgeTaskFocus,
   type WorkbenchBridge,
 } from './bridge-mirror.js'
-import { useSelfAnchor, type SelfAnchorServices } from './self-anchor.js'
+import {
+  useActiveSessionId,
+  useSelfAnchor,
+  type SelfAnchorServices,
+} from './self-anchor.js'
 
 /** 文档 tab 类型 kind（legacy 自宿主壳兼容镜像——apps/web 壳侧同源 pin 消费；官方宿主
  * 零注册/零打开径：文档开出改走官方 documentpreview，见 dockDocOpener 头注） */
@@ -222,6 +226,8 @@ export interface OverviewDockAssemblyProps {
   readonly onFeatureUserSwitch?: () => void
   /** RPC client 构造器（缺省 overviewRpcClientFactory Typert 真身；注入 = 测试面） */
   readonly makeClient?: RpcClientFactory
+  /** 当前打开会话（主视图在留会话——任务子 tab 其活循环容器置顶为缺省选中；缺席 = 不判属主） */
+  readonly activeSessionId?: string
 }
 
 /**
@@ -246,6 +252,7 @@ export function OverviewDockAssembly({
   taskFocus,
   onFeatureUserSwitch,
   makeClient,
+  activeSessionId,
 }: OverviewDockAssemblyProps): ReactNode {
   if (projectId === null) {
     return (
@@ -280,6 +287,7 @@ export function OverviewDockAssembly({
       {...(onStartSession !== undefined ? { onStartSession } : {})}
       {...(onOpenSession !== undefined ? { onOpenSession } : {})}
       {...(onOpenWorkerSession !== undefined ? { onOpenWorkerSession } : {})}
+      {...(activeSessionId !== undefined ? { activeSessionId } : {})}
       makeClient={makeClient}
     />
   )
@@ -324,6 +332,8 @@ export interface OverviewDockBodyProps {
   readonly addBugToSession?: BugQuickAddFn
   /** RPC client 构造器（缺省 overviewRpcClientFactory Typert 真身；注入 = 测试面） */
   readonly makeClient?: RpcClientFactory
+  /** 当前打开会话（透传任务子 tab——其活循环容器置顶为缺省选中） */
+  readonly activeSessionId?: string
 }
 
 export function OverviewDockBody({
@@ -338,6 +348,7 @@ export function OverviewDockBody({
   openSession,
   addBugToSession,
   makeClient,
+  activeSessionId,
 }: OverviewDockBodyProps): ReactNode {
   // 任务聚焦应用（4.2 UF-3 流程 7）：桥聚焦 nonce 未曾应用 → 聚焦注入（feature 选中 +
   // 任务子 tab 切换经 assembly 递达——弹窗开面归桥 drawerTaskId[ShellHost 消费]）；
@@ -420,6 +431,7 @@ export function OverviewDockBody({
         taskFocus={appliedFocus}
         onFeatureUserSwitch={handleFeatureUserSwitch}
         makeClient={makeClient}
+        {...(activeSessionId !== undefined ? { activeSessionId } : {})}
       />
     </>
   )
@@ -553,6 +565,8 @@ function OverviewTabWithBridge(props: ForgeOverviewTabProps): ReactNode {
   // 解析缝——宿主半 project.db 归属行 + workspaceRegistry 进程内直查），解析失败维持无锚。
   // 解析缝模块级单例（引用稳定——hook effect deps 不逐帧重挂）。
   const self = useSelfAnchor(props.selfAnchor, SELF_ANCHOR_PROJECT_RESOLVER)
+  // 当前打开会话（任务子 tab 缺省选中依据——本会话活循环容器置顶）
+  const activeSessionId = useActiveSessionId(props.selfAnchor)
   const overview: ForgeOverviewContext =
     bridgeOverview.projectId === null && self !== null
       ? {
@@ -593,6 +607,7 @@ function OverviewTabWithBridge(props: ForgeOverviewTabProps): ReactNode {
         openSession={props.openSession}
         addBugToSession={props.addBugToSession}
         makeClient={props.makeClient}
+        {...(activeSessionId !== undefined ? { activeSessionId } : {})}
       />
       {local ? (
         <TaskDialogOverlays

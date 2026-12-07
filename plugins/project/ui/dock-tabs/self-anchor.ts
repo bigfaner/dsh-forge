@@ -6,7 +6,7 @@
 // 数据源 = 注入缝（无传输环境解析成立由单测钉死：门①结构机检 + 门②解耦证明）。
 // 集成态壳侧 knowledge-anchor 裁决仍为正门，本缝仅在桥锚缺席时补位（回归零变化）。
 // 形状漂移/解析缝故障 = null fail-soft 不炸壳（AGENTS 1.6 现查不缓存）。
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import {
   activeSessionIdOf,
   type ForgeSessionsService,
@@ -151,3 +151,23 @@ export function useSelfAnchor(
   }, [services, resolveProjectId])
   return anchor
 }
+
+/**
+ * 当前打开会话 id（主视图在留会话——activeSessionIdOf 单源判读）：sessions 快照订阅驱动
+ * 重算（订阅缺席 = 挂载期单次解析）。任务子 tab 以此判「本会话的活循环」。
+ */
+export function useActiveSessionId(
+  services: SelfAnchorServices | undefined,
+): string | undefined {
+  return useSyncExternalStore(
+    (onChange) =>
+      subscribeStore(services?.sessions.list, onChange) ?? noopDispose,
+    () =>
+      services === undefined
+        ? undefined
+        : activeSessionIdOf(services.sessions.list),
+    () => undefined,
+  )
+}
+
+const noopDispose = (): void => {}

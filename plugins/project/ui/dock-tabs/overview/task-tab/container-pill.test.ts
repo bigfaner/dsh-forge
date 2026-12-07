@@ -86,6 +86,27 @@ describe('taskContainerOptionsFromCards（容器来源 = 任务数据自身聚�
     })
   })
 
+  it('卡面 activeLoop 聚合到容器（同容器任一卡带即带；无循环容器键缺席）', () => {
+    const mark = { ownerSessionId: 's-owner', suspended: false }
+    const options = taskContainerOptionsFromCards([
+      cardFixture({
+        taskId: 'a',
+        slug: 'm2-pipeline',
+        source: { kind: 'feature', slug: 'm2-pipeline' },
+      }),
+      cardFixture({
+        taskId: 'b',
+        slug: 'm2-pipeline',
+        source: { kind: 'feature', slug: 'm2-pipeline' },
+        activeLoop: mark,
+      }),
+    ])
+    expect(options[0]?.activeLoop).toEqual(mark)
+    expect(
+      taskContainerOptionsFromCards(CARDS).some((o) => 'activeLoop' in o),
+    ).toBe(false)
+  })
+
   it('真实 wire 形态（卡无 source——域层水化为 containerSlug）：回退 feature:slug，容器仍可列出', () => {
     const { source: _dropped, ...bare } = cardFixture({ slug: 'bare-slug' })
     const options = taskContainerOptionsFromCards([bare])
