@@ -8,10 +8,12 @@ export interface ForgeConfig {
 }
 
 /**
- * 五件在场标记服务键（在场守卫消费点现查用——各件 provide 的具名服务正源）：
- *   project = forge.projects 五缝（点分缝，PROJECT_SEAM_KEYS.projects 同值——
- *   camelCase forgeProjects 恒 miss 判例钉死）；spec = forgeSpecs；
- *   task-loop = forgeTasks；expert-squad = experts；knowledge = knowledge。
+ * 五件在场标记服务键（各件 provide 的具名服务正源）：project = forge.projects 五缝
+ * （点分缝，PROJECT_SEAM_KEYS.projects 同值——camelCase forgeProjects 恒 miss 判例钉死）；
+ * spec = forgeSpecs；task-loop = forgeTasks；expert-squad = experts；knowledge = knowledge。
+ * 值与 lib 单源常量（FORGE_TASKS/SPECS_SERVICE_KEY、EXPERTS_SERVICE_KEY）同值；守卫
+ * 已改逐键直读（lib 常量/字面量直接作 reflect.get 实参——接线锚可命中），本表不再参与
+ * 守卫拼键，保留导出供测试对账 pin（tests/install-mutex.test.ts）。
  */
 export const PRESENCE_SERVICE_KEYS = {
   project: 'forge.projects',

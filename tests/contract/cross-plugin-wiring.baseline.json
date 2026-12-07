@@ -1,17 +1,17 @@
 {
   "generatedAt": "2026-12-07",
-  "generatedOn": "分支 plugins 容器开跑时的 HEAD（第二批接线未动）——人工核对生成；五条 spec↔task-loop 服务键登记为存量缺口（gap，判定豁免），forge/spec-tiers-query 双侧俱在登记为 wired；2.2 结算更新——五条 spec↔task-loop 服务键契约双侧拆线完成出清（改登记为六事件契约，双侧 wired），forge/spec-handoff 写入方迁 spec 侧；fix-1 结算更新——spec-list-query/spec-anchor-query spec 提供方监听挂接完成，两条 gap 出清翻 wired；fix-4 结算更新——三条 serial 查询消费方判定改 lib-call（lib 补 onForgeTaskSettlementsQuery/onForgeSpecListQuery/onForgeSpecAnchorQuery 类型化挂接，spec/task-loop 真实挂接改经这些函数），literal 渠道匹配改在剥注释文本上进行",
+  "generatedOn": "分支 plugins 容器开跑时的 HEAD（第二批接线未动）——人工核对生成；五条 spec↔task-loop 服务键登记为存量缺口（gap，判定豁免），forge/spec-tiers-query 双侧俱在登记为 wired；2.2 结算更新——五条 spec↔task-loop 服务键契约双侧拆线完成出清（改登记为六事件契约，双侧 wired），forge/spec-handoff 写入方迁 spec 侧；fix-1 结算更新——spec-list-query/spec-anchor-query spec 提供方监听挂接完成，两条 gap 出清翻 wired；fix-4 结算更新——三条 serial 查询消费方判定改 lib-call（lib 补 onForgeTaskSettlementsQuery/onForgeSpecListQuery/onForgeSpecAnchorQuery 类型化挂接，spec/task-loop 真实挂接改经这些函数），literal 渠道匹配改在剥注释文本上进行；盘点补登更新（2026-12-07 收口复核）——补登 8 条漏登契约：服务键 forge.dirFacts / forge.bugs / forgeCombo / forgeTasks / forgeSpecs / knowledge（在场标记）与事件 forge/binding-mismatch（emit）/ slash/input-insert-text（bail），其中 forgeTasks/forgeSpecs/knowledge 消费方由 forge 在场守卫逐键直读承担（守卫同批改常量/字面量直读，计算键拼名退役）",
   "identityRule": "identity = 契约名（lib 单源导出常量的值，或官方/约定名字面量）；文件路径与函数名只进 sites 结果输出，不参与匹配",
   "channels": [
     {
       "channel": "service-key",
       "scanAnchor": "ctx.reflect.get/provide 第一实参（字面量或常量标识符，标识符经全仓常量表回值）",
-      "entries": 4
+      "entries": 10
     },
     {
       "channel": "cordis-event",
       "scanAnchor": "成员调用 emit/parallel/bail/serial/waterfall/on，或 @dsh-forge/lib-api/plugin-events 值导入的 emit*/on*/query* 调用；分发模式按成员名/lib 函数语义登记",
-      "entries": 8
+      "entries": 10
     },
     {
       "channel": "session-event",
@@ -146,12 +146,13 @@
       },
       "consumer": {
         "required": 1,
-        "found": 4,
+        "found": 5,
         "sites": [
           "plugins/spec/host/index.ts",
           "plugins/knowledge/host/index.ts",
           "plugins/task-loop/host/assembly/tool-family.ts",
-          "plugins/task-loop/host/index.ts"
+          "plugins/task-loop/host/index.ts",
+          "plugins/forge/host/index.ts"
         ],
         "match": {
           "kind": "reflect",
@@ -160,7 +161,7 @@
         }
       },
       "status": "wired",
-      "note": "expert-squad 提供 experts 注册表；spec/knowledge/task-loop 每消费点现查不缓存（AGENTS 1.6）；forge 守卫经 PRESENCE_SERVICE_KEYS 计算键读（非字面量/常量实参形态，不在此计）"
+      "note": "expert-squad 提供 experts 注册表；spec/knowledge/task-loop 每消费点现查不缓存（AGENTS 1.6）；forge 侧两处直读（registerBuiltinExpertsRoot 注册现查 + 在场守卫逐键直读 EXPERTS_SERVICE_KEY——盘点补登同批由计算键拼名改直读后计入）"
     },
     {
       "id": "forge.projects",
@@ -413,6 +414,224 @@
       },
       "status": "wired",
       "note": "task-loop /forge-schedule 发射侧（2.1）→ spec 提供方监听（fix-4——onForgeSpecAnchorQuery 类型化挂接，复用域服务 getSpecAnchor；消费方判定改 lib-call）——双侧俱在"
+    },
+    {
+      "id": "forge.dirFacts",
+      "export": "forge.dirFacts",
+      "channel": "service-key",
+      "producer": {
+        "required": 1,
+        "found": 1,
+        "sites": ["plugins/project/host/assembly/seams.ts"],
+        "match": {
+          "kind": "literal",
+          "literal": "forge.dirFacts",
+          "packages": ["project"]
+        }
+      },
+      "consumer": {
+        "required": 1,
+        "found": 1,
+        "sites": ["plugins/spec/host/prompt/index.ts"],
+        "match": {
+          "kind": "literal",
+          "literal": "forge.dirFacts",
+          "packages": ["spec"]
+        }
+      },
+      "status": "wired",
+      "note": "project 五缝 dirFacts 缝（PROJECT_SEAM_KEYS.dirFacts 同值）——spec 提示段锚清单现查 seamFaceOf(ctx, 'forge.dirFacts', 'listAnchors')（seamFaceOf 内部经变量取键，非 reflect 直写实参形态——literal 匹配）；盘点补登 2026-12-07"
+    },
+    {
+      "id": "forge.bugs",
+      "export": "forge.bugs",
+      "channel": "service-key",
+      "producer": {
+        "required": 1,
+        "found": 1,
+        "sites": ["plugins/project/host/assembly/seams.ts"],
+        "match": {
+          "kind": "literal",
+          "literal": "forge.bugs",
+          "packages": ["project"]
+        }
+      },
+      "consumer": {
+        "required": 1,
+        "found": 1,
+        "sites": ["plugins/task-loop/host/assembly/bugs-face.ts"],
+        "match": {
+          "kind": "reflect",
+          "method": "get",
+          "key": "forge.bugs"
+        }
+      },
+      "status": "wired",
+      "note": "project 五缝 bugs 缝（PROJECT_SEAM_KEYS.bugs 同值，工厂形态 () => service）——task-loop bugs 面工厂现查（forge.bugs seam absent 即 throw，独立模式兜底 stubBugsService）；盘点补登 2026-12-07"
+    },
+    {
+      "id": "forgeCombo",
+      "export": "forgeCombo",
+      "channel": "service-key",
+      "producer": {
+        "required": 1,
+        "found": 1,
+        "sites": ["plugins/forge/host/index.ts"],
+        "match": {
+          "kind": "reflect",
+          "method": "provide",
+          "key": "forgeCombo"
+        }
+      },
+      "consumer": {
+        "required": 0,
+        "found": 0,
+        "sites": [],
+        "match": {
+          "kind": "reflect",
+          "method": "get",
+          "key": "forgeCombo"
+        }
+      },
+      "status": "wired",
+      "note": "forge apply 激活期根 registry provide 组合标记（FORGE_COMBO_SERVICE_KEY——成员 apply 守卫判据单源）；消费方在 lib/util/src/install-mutex.ts（assertInstallMutex 现读同名常量——INV-3 双向互斥对偶侧）——lib 不进接线锚扫描面（扫描只收 plugins 生产源码），按 window-global 渠道先例以 required 0 登记注记；盘点补登 2026-12-07"
+    },
+    {
+      "id": "forgeTasks",
+      "export": "forgeTasks",
+      "channel": "service-key",
+      "producer": {
+        "required": 1,
+        "found": 1,
+        "sites": ["plugins/task-loop/host/index.ts"],
+        "match": {
+          "kind": "reflect",
+          "method": "provide",
+          "key": "forgeTasks"
+        }
+      },
+      "consumer": {
+        "required": 1,
+        "found": 1,
+        "sites": ["plugins/forge/host/index.ts"],
+        "match": {
+          "kind": "reflect",
+          "method": "get",
+          "key": "forgeTasks"
+        }
+      },
+      "status": "wired",
+      "note": "task-loop 在场标记（FORGE_TASKS_SERVICE_KEY——lib/api plugin-contracts 单源常量）→ forge 在场守卫逐键直读（盘点补登同批由 PRESENCE_SERVICE_KEYS 计算键拼名改常量直读，接线锚可命中）；同值 serve 面供 spec/task-loop typert 身份解析；盘点补登 2026-12-07"
+    },
+    {
+      "id": "forgeSpecs",
+      "export": "forgeSpecs",
+      "channel": "service-key",
+      "producer": {
+        "required": 1,
+        "found": 1,
+        "sites": ["plugins/spec/host/index.ts"],
+        "match": {
+          "kind": "reflect",
+          "method": "provide",
+          "key": "forgeSpecs"
+        }
+      },
+      "consumer": {
+        "required": 1,
+        "found": 1,
+        "sites": ["plugins/forge/host/index.ts"],
+        "match": {
+          "kind": "reflect",
+          "method": "get",
+          "key": "forgeSpecs"
+        }
+      },
+      "status": "wired",
+      "note": "spec 在场标记（FORGE_SPECS_SERVICE_KEY——lib/api plugin-contracts 单源常量；M1 起 provide 收窄为在场标记）→ forge 在场守卫逐键直读（同批改常量直读）；盘点补登 2026-12-07"
+    },
+    {
+      "id": "knowledge",
+      "export": "knowledge",
+      "channel": "service-key",
+      "producer": {
+        "required": 1,
+        "found": 1,
+        "sites": ["plugins/knowledge/host/index.ts"],
+        "match": {
+          "kind": "literal",
+          "literal": "KNOWLEDGE_SERVICE_NAME",
+          "packages": ["knowledge"]
+        }
+      },
+      "consumer": {
+        "required": 1,
+        "found": 1,
+        "sites": ["plugins/forge/host/index.ts"],
+        "match": {
+          "kind": "reflect",
+          "method": "get",
+          "key": "knowledge"
+        }
+      },
+      "status": "wired",
+      "note": "knowledge 在场标记（KNOWLEDGE_SERVICE_NAME = 'knowledge'）→ forge 在场守卫逐键直读字面量（lib 无此键常量单源）；提供走 provide.call(reflect, KNOWLEDGE_SERVICE_NAME, …) 形态不经 reflect.provide 直匹配——producer 以常量名 literal 锚定；盘点补登 2026-12-07"
+    },
+    {
+      "id": "forge/binding-mismatch",
+      "export": "forge/binding-mismatch",
+      "channel": "cordis-event",
+      "mode": "emit",
+      "producer": {
+        "required": 1,
+        "found": 1,
+        "sites": ["plugins/project/host/assembly/host-side.ts"],
+        "match": {
+          "kind": "literal",
+          "literal": "forge/binding-mismatch",
+          "packages": ["project"]
+        }
+      },
+      "consumer": {
+        "required": 0,
+        "found": 0,
+        "sites": [],
+        "match": {
+          "kind": "literal",
+          "literal": "forge/binding-mismatch",
+          "packages": []
+        }
+      },
+      "status": "wired",
+      "note": "project 发射（binding-derivation M6——branch 漂移推送，ctx.emit → /remote/forge-stream 镜像）；监听方原为已退役的 apps/host，去留待 M3 裁决（官方包内消费方按 spec 接线锚规则不锚本仓侧）；盘点补登 2026-12-07（发射方接线实参位同批改 FORGE_BINDING_MISMATCH_EVENT 常量——literalBan 守卫同款纪律）"
+    },
+    {
+      "id": "slash/input-insert-text",
+      "export": "slash/input-insert-text",
+      "channel": "cordis-event",
+      "mode": "bail",
+      "producer": {
+        "required": 1,
+        "found": 1,
+        "sites": ["plugins/super-composer/ui/data-face.ts"],
+        "match": {
+          "kind": "literal",
+          "literal": "slash/input-insert-text",
+          "packages": ["super-composer"]
+        }
+      },
+      "consumer": {
+        "required": 0,
+        "found": 0,
+        "sites": [],
+        "match": {
+          "kind": "literal",
+          "literal": "slash/input-insert-text",
+          "packages": []
+        }
+      },
+      "status": "wired",
+      "note": "super-composer 发射（fix-19 chip 保持文本插入单写者正门——bail + span-CAS）；监听方在官方编辑器包内——按 spec 接线锚规则只锚本仓发射方，consumer.required 记 0；盘点补登 2026-12-07"
     }
   ]
 }

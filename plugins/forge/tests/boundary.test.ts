@@ -53,11 +53,11 @@ describe('forge 边界门（静态四查 / 阶段一最小化包面）', () => {
     ])
   })
 
-  it('四查① import 白名单：host/ui 源码 import 仅允许五件名（含 /client 子出口——插行激活下五件 client 半侧自注册）/lib-diag/lib-api 子出口（plugin-interaction-contract M1——spec-transition 诊断经 plugin-events 类型化收发，裸根仍禁）/cordis/相对/node:（禁 db、禁其它跨插件 import）', () => {
+  it('四查① import 白名单：host/ui 源码 import 仅允许五件名（含 /client 子出口——插行激活下五件 client 半侧自注册）/lib-diag/lib-api 子出口（plugin-interaction-contract M1——spec-transition 诊断经 plugin-events 类型化收发；在场守卫逐键直读经 plugin-contracts / expert-squad 子出口常量，裸根仍禁）/cordis/相对/node:（禁 db、禁其它跨插件 import）', () => {
     const ALLOWED = [
       /^@dsh-forge\/(?:project|spec|task-loop|expert-squad|knowledge)(?:\/(?:client|typert))?$/,
       /^@dsh-forge\/lib-diag$/,
-      /^@dsh-forge\/lib-api\/plugin-events$/,
+      /^@dsh-forge\/lib-api\/(?:plugin-events|plugin-contracts|expert-squad)$/,
       /^@deepseek-ai\/cordis$/,
       /^\./,
       /^node:/,
@@ -79,7 +79,7 @@ describe('forge 边界门（静态四查 / 阶段一最小化包面）', () => {
     }
   })
 
-  it('四查② ctx.reflect.get 静态禁令 + 豁免落款（默认配方 = 类型化 import + 在场性现查——AGENTS §1.6；豁免落款点 = host/index.ts 在场守卫 isMemberActive（提案评审 N3/N4 + P0 #7）+ host/index.ts registerBuiltinExpertsRoot（builtin-redistribution：experts 可选服务无类型化消费面，现查 + 零 memoize 三铁律逐条满足））', () => {
+  it('四查② ctx.reflect.get 静态禁令 + 豁免落款（默认配方 = 类型化 import + 在场性现查——AGENTS §1.6；豁免落款点 = host/index.ts 在场守卫 memberPresence（五键逐键直读；提案评审 N3/N4 + P0 #7）+ host/index.ts registerBuiltinExpertsRoot（builtin-redistribution：experts 可选服务无类型化消费面，现查 + 零 memoize 三铁律逐条满足））', () => {
     // 豁免落款（唯一文件）：host/index.ts。名单外任一出现即红。
     const REFLECT_EXEMPT = new Set(['host/index.ts'])
     for (const file of sourceFiles.filter((f) =>
@@ -93,7 +93,8 @@ describe('forge 边界门（静态四查 / 阶段一最小化包面）', () => {
         ).not.toMatch(/reflect\s*\.\s*get\s*\(/)
       }
     }
-    // 豁免点用量上界（防豁免面漫灌）：isMemberActive 守卫 + registerBuiltinExpertsRoot 注册现查。
+    // 豁免点用量上界（防豁免面漫灌）：在场守卫五键逐键直读（plugin-interaction-contract
+    // M1 复核——计算键拼名退役，逐键常量/字面量实参）+ registerBuiltinExpertsRoot 注册现查。
     const guardHits = [
       ...texts
         .get('host/index.ts')!
@@ -101,8 +102,8 @@ describe('forge 边界门（静态四查 / 阶段一最小化包面）', () => {
     ].length
     expect(
       guardHits,
-      'host/index.ts reflect.get 现查点超豁免上界（恰 2 处——isMemberActive + registerBuiltinExpertsRoot）',
-    ).toBe(2)
+      'host/index.ts reflect.get 现查点超豁免上界（恰 6 处——在场守卫五键直读 + registerBuiltinExpertsRoot）',
+    ).toBe(6)
   })
 
   it('四查③④ 零 db 句柄 + host/ui 零文件系统写入（按目录禁写——dist 产物写面归 scripts/ 构建链）', () => {

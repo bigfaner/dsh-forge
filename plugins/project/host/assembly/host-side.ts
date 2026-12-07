@@ -19,6 +19,10 @@ import {
 } from '../worktrees/index.js'
 import { rootCtxOf } from '@dsh-forge/lib-util'
 
+/** forge/binding-mismatch 事件名（盘点基线登记锚——接线实参位不写事件名字面量，
+ *  literalBan 守卫同款纪律；与 lib/api dto/worktree.ts 载荷注释同词汇） */
+const FORGE_BINDING_MISMATCH_EVENT = 'forge/binding-mismatch'
+
 /** cordis ctx 的服务解析窄面（reflect.provide 的逆查询；真 Context.get 结构兼容） */
 interface ServiceGetFace {
   get(name: string): unknown
@@ -207,7 +211,7 @@ export function assembleProjectHostSide(
       // 镜像目录逐帧推送——mobile banner 消费面）
       bindingMismatchEmit: (payload) => {
         try {
-          ctx.emit?.('forge/binding-mismatch', payload)
+          ctx.emit?.(FORGE_BINDING_MISMATCH_EVENT, payload)
         } catch {
           // 推送失败不反压 seal 判定链（fail-soft）
         }

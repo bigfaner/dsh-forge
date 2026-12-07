@@ -13,14 +13,14 @@
 // 逻辑在此随包构建自动并入——六插行与 file: 依赖零变化。
 import { emitDiag } from '@dsh-forge/lib-diag'
 import { onForgeSpecTransitioned } from '@dsh-forge/lib-api/plugin-events'
+import {
+  FORGE_SPECS_SERVICE_KEY,
+  FORGE_TASKS_SERVICE_KEY,
+} from '@dsh-forge/lib-api/plugin-contracts'
+import { EXPERTS_SERVICE_KEY } from '@dsh-forge/lib-api/expert-squad'
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import {
-  FORGE_COMBO_SERVICE_KEY,
-  PRESENCE_SERVICE_KEYS,
-  type ComposedKey,
-  type ForgeConfig,
-} from './assembly.js'
+import { FORGE_COMBO_SERVICE_KEY, type ForgeConfig } from './assembly.js'
 
 export const name = '@dsh-forge/forge' // loader ID 校验 = 包名（产物契约）
 
@@ -141,18 +141,32 @@ interface HostCtx {
 /**
  * 在场守卫单件现查（AGENTS §1.6——检测永不缓存，每个消费点调用期求值）。
  *
+ * 五件在场标记逐键直读：lib 常量（FORGE_TASKS_SERVICE_KEY / FORGE_SPECS_SERVICE_KEY /
+ * EXPERTS_SERVICE_KEY）或字面量（'forge.projects' / 'knowledge'——lib 无常量单源）直接作
+ * reflect.get 第一实参（plugin-interaction-contract M1 复核——原 PRESENCE_SERVICE_KEYS
+ * 计算键拼名形态接线锚扫描不可见，退役；常量仍导出供测试对账 pin）。互斥结论与循环
+ * 形态一致：非空即在场、try/catch 吞异常视同缺席、结果零 memoize——三铁律逐条满足。
+ *
  * 【reflect 静态禁令豁免落款（AGENTS §1.6 / 提案评审 N3/N4 + P0 #7）】此处
  * `ctx.reflect.get` 为新代码非默认配方的局部成因例外：守卫对象 = 五件「是否已
  * 独立激活」，可选项天然无类型化消费面（type-only import 只保五件模块类型，
- * 不保跨件服务类型）；具体服务类型化消费已归各消费件自身。守卫现查 + try/catch
- * 吞异常视同缺席 + 结果零 memoize——三铁律逐条满足。
+ * 不保跨件服务类型）；具体服务类型化消费已归各消费件自身。
  */
-function isMemberActive(ctx: HostCtx, key: ComposedKey): boolean {
-  try {
-    return ctx.reflect?.get?.(PRESENCE_SERVICE_KEYS[key]) != null
-  } catch {
-    return false // 反射异常视同缺席（fail-soft——检测不阻载 forge 自身激活）
+function memberPresence(ctx: HostCtx): string[] {
+  const present: string[] = []
+  const probe = (member: string, read: () => unknown): void => {
+    try {
+      if (read() != null) present.push(member)
+    } catch {
+      // 反射异常视同缺席（fail-soft——检测不阻载 forge 自身激活）
+    }
   }
+  probe('task-loop', () => ctx.reflect?.get?.(FORGE_TASKS_SERVICE_KEY))
+  probe('spec', () => ctx.reflect?.get?.(FORGE_SPECS_SERVICE_KEY))
+  probe('project', () => ctx.reflect?.get?.('forge.projects'))
+  probe('knowledge', () => ctx.reflect?.get?.('knowledge'))
+  probe('expert-squad', () => ctx.reflect?.get?.(EXPERTS_SERVICE_KEY))
+  return present
 }
 
 /**
@@ -195,8 +209,7 @@ export function registerSpecTransitionDiag(ctx: HostCtx): void {
  * 零消费，forge-workbench 期 host 逻辑在此取用）。
  */
 export function apply(ctx: HostCtx, _config: ForgeConfig = {}): void {
-  const keys = Object.keys(PRESENCE_SERVICE_KEYS) as ComposedKey[]
-  const present = keys.filter((key) => isMemberActive(ctx, key))
+  const present = memberPresence(ctx)
   if (present.length > 0) {
     // INV-3 安装互斥（bug ef3e92ea）：solo 成员越装场景——loud-fail 拒载，不静默让位。
     emitDiag(ctx, {
