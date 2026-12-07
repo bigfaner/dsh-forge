@@ -19,10 +19,7 @@ import { KNOWN_SESSION_EVENT_TYPES } from '@deepseek-ai/dsh-session'
 import taskLoopPlugin from '../../host/index.js'
 import { FORGE_PROGRESS_EVENT_TYPE } from '../../host/progress/index.js'
 import { WORKER_BUG_ESSENTIAL_TOOLS } from '../../host/dispatch-core/assemble.js'
-import {
-  FORGE_CHECKPOINTS_SERVICE_KEY,
-  FORGE_TASKS_SERVICE_KEY,
-} from '../../shared/contract-constants.js'
+import { FORGE_TASKS_SERVICE_KEY } from '../../shared/contract-constants.js'
 import {
   assembleTaskLoopServices,
   domainDbFileName,
@@ -146,18 +143,12 @@ describe('单装缺省装配三件', () => {
     ).toBe(true)
   })
 
-  it('② 服务常驻 provider：db 打开即 provide forgeTasks/forgeCheckpoints（具名服务键 + 方法面完整），disposer 关库', () => {
+  it('② 服务常驻 provider：db 打开即 provide forgeTasks（具名服务键 + 方法面完整），disposer 关库；forgeCheckpoints 服务键零 provide（M2 删除，域服务本体保留）', () => {
     const home = tmpHome()
     const { ctx, services, mounted } = stubCtx()
     const dispose = taskLoopPlugin(ctx, { home, dbFile: ':memory:' })
     const tasks = services.forgeTasks as Record<string, unknown> | undefined
-    const checkpoints = services.forgeCheckpoints as
-      | Record<string, unknown>
-      | undefined
     expect(tasks !== undefined, 'forgeTasks 具名服务 provide').toBe(true)
-    expect(checkpoints !== undefined, 'forgeCheckpoints 具名服务 provide').toBe(
-      true,
-    )
     for (const method of [
       'addTask',
       'claimTask',
@@ -168,13 +159,10 @@ describe('单装缺省装配三件', () => {
     ]) {
       expect(typeof tasks?.[method], method).toBe('function')
     }
-    for (const method of [
-      'appendCheckpoint',
-      'ensureCheckpoint',
-      'listCheckpoints',
-    ]) {
-      expect(typeof checkpoints?.[method], method).toBe('function')
-    }
+    expect(
+      services.forgeCheckpoints,
+      'forgeCheckpoints 服务键零 provide（M2 删除）',
+    ).toBeUndefined()
     // Typert 通道挂载注册行（根 ctx plugin——CONTROLLERS 表 forgeTasks 行）
     expect(mounted).toContain('task-loop-typert-forgeTasks')
     dispose()
@@ -193,10 +181,6 @@ describe('单装缺省装配三件', () => {
         services.forgeTasks !== undefined,
         'forgeTasks provide（env 兜底腿）',
       ).toBe(true)
-      expect(
-        services.forgeCheckpoints !== undefined,
-        'forgeCheckpoints provide（env 兜底腿）',
-      ).toBe(true)
       dispose()
 
       // 双缺腿：DSH_HOME 清空 → 降级零 provide（fail-soft 不阻载）
@@ -207,7 +191,6 @@ describe('单装缺省装配三件', () => {
         diag: (line) => lines.push(line),
       })
       expect(bare.services.forgeTasks).toBeUndefined()
-      expect(bare.services.forgeCheckpoints).toBeUndefined()
       disposeBare()
       expect(lines.some((l) => l.includes('缺省装配缺席'))).toBe(true)
     } finally {
@@ -218,7 +201,7 @@ describe('单装缺省装配三件', () => {
 })
 
 describe('cordis 官方宿主兼容（真 Context——reflect.provide 官方面）', () => {
-  it('真 cordis Context：forgeTasks/forgeCheckpoints 经 reflect.get 在场（inject 门外的官方面读取）', () => {
+  it('真 cordis Context：forgeTasks 经 reflect.get 在场（inject 门外的官方面读取）；forgeCheckpoints 键零在场（M2 删除）', () => {
     const home = tmpHome()
     const ctx = new Context()
     const dispose = taskLoopPlugin(ctx, { home, dbFile: ':memory:' })
@@ -226,11 +209,11 @@ describe('cordis 官方宿主兼容（真 Context——reflect.provide 官方面
       const tasks = ctx.reflect.get(FORGE_TASKS_SERVICE_KEY) as
         | Record<string, unknown>
         | undefined
-      const checkpoints = ctx.reflect.get(FORGE_CHECKPOINTS_SERVICE_KEY) as
+      const checkpoints = ctx.reflect.get('forgeCheckpoints') as
         | Record<string, unknown>
         | undefined
       expect(typeof tasks?.submitTask).toBe('function')
-      expect(typeof checkpoints?.listCheckpoints).toBe('function')
+      expect(checkpoints).toBeUndefined()
     } finally {
       dispose()
     }

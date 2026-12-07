@@ -98,7 +98,7 @@ describe('host apply 期官方 tools 缝工具族注册（bug a033636f）', () =
       provided.push(n)
     taskLoopPlugin(ctx, config(home))
     expect(provided).toContain('forgeTasks')
-    expect(provided).toContain('forgeCheckpoints')
+    expect(provided).not.toContain('forgeCheckpoints') // M2：服务键删除，域服务本体保留
   })
 })
 

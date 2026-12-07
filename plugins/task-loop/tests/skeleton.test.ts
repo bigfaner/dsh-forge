@@ -7,10 +7,7 @@ import { describe, expect, it } from 'vitest'
 // 镜像断言；门禁序铁律四条（plugin-project fix-6 假绿家族判例，bug eed9583b）脚本面 pin。
 import taskLoopPlugin from '../host/index.js'
 import { apply as clientApply, taskLoopClient } from '../ui/index.js'
-import {
-  FORGE_CHECKPOINTS_SERVICE_KEY,
-  FORGE_TASKS_SERVICE_KEY,
-} from '../shared/contract-constants.js'
+import { FORGE_TASKS_SERVICE_KEY } from '../shared/contract-constants.js'
 
 const pkgDir = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const HOST_DIST_ENTRY = resolve(pkgDir, 'dist', 'host', 'index.js')
@@ -324,9 +321,8 @@ describe('装载面形态（cordis Loader / 官方 client-modules 消费契约�
     expect(taskLoopPlugin.inject).toContain('webServer')
   })
 
-  it('服务键沿用 pin（圆桌 C1——键稳定性为登记制前提）', () => {
+  it('服务键沿用 pin（圆桌 C1——键稳定性为登记制前提）；forgeCheckpoints 键已删除（M2——域服务本体保留）', () => {
     expect(FORGE_TASKS_SERVICE_KEY).toBe('forgeTasks')
-    expect(FORGE_CHECKPOINTS_SERVICE_KEY).toBe('forgeCheckpoints')
   })
 
   it('client 半为组合 apply 插件面（DI 库件 → 真机 invalid plugin）', () => {

@@ -2,7 +2,7 @@
 // 定位（AC「host/index.ts 只装配零域逻辑」）：本文件只做装配缝合——
 //   ① 单装缺省装配：assembleTaskLoopServices（db 缺省路径/服务常驻 provider/任务目录
 //      缺省约定三件单源，assembly/default-assembly.ts）；
-//   ② 具名服务 provide：forgeTasks/forgeCheckpoints（cordis reflect.provide 官方面）；
+//   ② 具名服务 provide：forgeTasks（cordis reflect.provide 官方面）；
 //   ③ Typert 通道挂载：CONTROLLERS 注册表 → 根 ctx plugin() 注册（注册三态可观测 +
 //      注册后自探针，assembly/typert-remotes.ts）；
 //   ④ 启动对账：reconcileInterrupted 全域接线（fail-soft 降级不阻载，诊断留痕）。
@@ -22,10 +22,7 @@ import type {
   ForgeSettings,
   ForgeSettingsService,
 } from '@dsh-forge/lib-api/dto/forge'
-import {
-  FORGE_CHECKPOINTS_SERVICE_KEY,
-  FORGE_TASKS_SERVICE_KEY,
-} from '../shared/contract-constants.js'
+import { FORGE_TASKS_SERVICE_KEY } from '../shared/contract-constants.js'
 import { rootCtxOf } from '@dsh-forge/lib-util'
 import {
   assembleTaskLoopServices,
@@ -373,7 +370,7 @@ function provideResidentServices(
   const reflect = (ctx as TaskLoopPluginCtx).reflect
   if (typeof reflect?.provide !== 'function') {
     diag(
-      '[task-loop] ctx.reflect.provide 缺席（非 cordis 宿主）——forgeTasks/forgeCheckpoints 零 provide（降级不阻载）',
+      '[task-loop] ctx.reflect.provide 缺席（非 cordis 宿主）——forgeTasks 零 provide（降级不阻载）',
       'warn',
     )
     return
@@ -382,11 +379,9 @@ function provideResidentServices(
     // 方法调用形态（receiver = reflect 官方面——cordis 4 Proxy 方法解绑 this.call 即崩，
     // 'fiber' undefined 判例）
     reflect.provide(FORGE_TASKS_SERVICE_KEY, services.tasks)
-    reflect.provide(FORGE_CHECKPOINTS_SERVICE_KEY, services.checkpoints)
-    diag(
-      '[task-loop] 域服务 provide 完成：forgeTasks/forgeCheckpoints（常驻 provider）',
-      'info',
-    )
+    // forgeCheckpoints 服务键已删除（plugin-interaction-contract M2——全仓无生产消费方）；
+    // checkpoints 域服务本体保留（services.checkpoints）。
+    diag('[task-loop] 域服务 provide 完成：forgeTasks（常驻 provider）', 'info')
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : String(cause)
     diag(`[task-loop] 域服务 provide 失败——降级不阻载：${message}`, 'error')
@@ -1385,12 +1380,13 @@ export type {
 export type { QueryTaskResult } from './domain/tasks/query.js'
 
 // inject 名单（proposal 硬判据：装配行 inject 名单显式含 webServer——目标宿主必带；
-// 名单缺席 = ctx 属性访问被 cordis inject 门拒恒 undefined，fix-8 判例。experts = 可选
-// 消费面（bug dc0f9de3 修型——worker 路由档案取用源）：照 plugin-forge 0b83e3aa 跨 realm
-// 正门声明入名单 + 调用期防御读取（assembly/tool-family expertsFaceOf fail-soft，缺席 =
-// generic 兜底档不阻载）；forge.projects = 身份解析缝显式入名单（bug 9407ff29
-// 修型——解析缝生命周期绑 inject 名单显式；缺席 fail-soft 降级「无任务数据」+ 诊断留痕，
-// 253b8265 判例同族）。tools = 单装工具族注册缝显式入名单（bug a033636f 修型——官方
+// 名单缺席 = ctx 属性访问被 cordis inject 门拒恒 undefined，fix-8 判例）。
+// M2 起 inject 名单只含官方服务（plugin-interaction-contract）：forge.projects 与 experts
+// 均为跨插件服务键，退出名单——forge.projects 经点分键 reflect.get 防御读取（lazyProjectsFace
+// 合法径，不在 inject 门管辖，缺席 fail-soft 降级「无任务数据」+ 诊断留痕）、experts 经
+// reflect.get('experts') 防御读取（assembly/tool-family expertsFaceOf fail-soft，缺席 =
+// generic 兜底档不阻载），两通道行为均不受 inject 名单影响。
+// tools = 单装工具族注册缝显式入名单（bug a033636f 修型——官方
 // ctx.tools.register 正门；缺席 fail-soft 零注册 + warn 留痕）。systemPrompt = 提示段注册缝
 // 显式入名单（prompt-cache-stability——forge:task-loop 段装配期注册正门，bug b41a866d
 // 装配缺口补回；缺席 fail-soft 零注册 + warn 留痕）。sessionProjections = forgeSchedule 编排
@@ -1401,9 +1397,7 @@ const PROJECT_SEAM_KEY = 'forge.projects'
 
 taskLoopPlugin.inject = [
   'webServer',
-  PROJECT_SEAM_KEY,
   'tools',
-  'experts',
   'systemPrompt',
   'sessionProjections',
 ] as const

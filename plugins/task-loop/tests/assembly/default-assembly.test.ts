@@ -8,10 +8,7 @@ import { dirname, join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { deriveDirName } from '@dsh-forge/lib-path'
 import taskLoopPlugin from '../../host/index.js'
-import {
-  FORGE_CHECKPOINTS_SERVICE_KEY,
-  FORGE_TASKS_SERVICE_KEY,
-} from '../../shared/contract-constants.js'
+import { FORGE_TASKS_SERVICE_KEY } from '../../shared/contract-constants.js'
 import {
   assembleTaskLoopServices,
   type TaskLoopAssembly,
@@ -671,18 +668,6 @@ describe('生产装配 settings 读缝接线（重建径飞轮阈值随 forgeSet
     }
     const stats = await tasks.taskStats({ projectKey: PROJECT_KEY, slug: SLUG })
     expect(stats.byStatus.pending).toBe(1)
-    const checkpoints = ctxServices[FORGE_CHECKPOINTS_SERVICE_KEY] as {
-      listCheckpoints(q: {
-        projectKey: string
-        slug: string
-      }): Promise<unknown[]>
-    }
-    expect(
-      await checkpoints.listCheckpoints({
-        projectKey: PROJECT_KEY,
-        slug: SLUG,
-      }),
-    ).toHaveLength(2)
     dispose()
   })
 

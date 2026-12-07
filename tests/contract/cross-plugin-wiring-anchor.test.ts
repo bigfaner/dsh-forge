@@ -2252,10 +2252,7 @@ describe('inject 名单扫描（m2——inject 只含官方服务，与 plugin-c
     ).toEqual([])
   })
 
-  // 真扫描占位（时序约束）：本任务结算时 spec 与 task-loop 的 inject 名单尚未清零
-  // （spec 含 forge.projects、task-loop 含 forge.projects 与 experts，清零归任务 3）——
-  // 真扫描用例写全但跳过，任务 3 摘除占位（it.skip → it）即生效。
-  it.skip('真扫描：六插件 host/index.ts 的 inject 名单与 plugin-contracts 跨插件键名对账（任务 3 摘除占位）', () => {
+  it('真扫描：六插件 host/index.ts 的 inject 名单与 plugin-contracts 跨插件键名对账（对账零失败即绿——inject 名单只含官方服务）', () => {
     const sixPlugins = [
       'spec',
       'task-loop',
@@ -2277,7 +2274,7 @@ describe('inject 名单扫描（m2——inject 只含官方服务，与 plugin-c
     expect(failures).toEqual([])
   })
 
-  it('扫描器自证：真扫描装配面可解析六插件文件且当前对账失败清单点名现存跨插件键（占位摘除前的可见性）', () => {
+  it('扫描器自证：真扫描装配面可解析六插件文件且对账零失败（inject 清零后的现状锚）', () => {
     const sixPlugins = [
       'spec',
       'task-loop',
@@ -2295,9 +2292,7 @@ describe('inject 名单扫描（m2——inject 只含官方服务，与 plugin-c
       buildConstTable(collectProductionFiles()),
     )
     const failures = reconcileInjectLists(lists, crossKeysOfLib())
-    // 时序事实：任务 3 清零前，spec/task-loop 的 forge.projects（与 task-loop 的 experts——
-    // 后者不在本对账正本内，不判）仍命中 forge.projects 一族；占位摘除后本用例改断言零失败
-    expect(failures.length).toBeGreaterThanOrEqual(1)
-    expect(failures.join('\n')).toContain('forge.projects')
+    // spec/task-loop 的 forge.projects 已随 M2 清零出 inject 名单——对账恒零失败
+    expect(failures).toEqual([])
   })
 })

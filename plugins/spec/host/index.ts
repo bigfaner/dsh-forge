@@ -1469,18 +1469,17 @@ function registerPipelineDirsRender(
 // inject 名单：tools = 单装工具族注册缝 + systemPrompt = 提示段注册缝（bug fefd5149 缝①，
 // 同缝先例 plugins/knowledge/host/index.ts:341——名单缺席 = ctx 属性访问被 cordis inject
 // 门拒恒 undefined，两段提示段零注册）+ workspaceRegistry = identity 回落源具名服务取法门
-// （bug b990aa94——纯官方 workspaceId 语境承担）+ forge.projects = identity 正源缝显式入
-// 名单（bug ac27ab1a——签发 projectId 的生态正源，点分键 reflect.get 合法径；task-loop
-// host/index.ts:309 先例同径，缺席 fail-soft 降级 + 诊断留痕）。
+// （bug b990aa94——纯官方 workspaceId 语境承担）。
 // reflect/emit 经防御读取消费（try/catch fail-soft），不入名单（task-loop 同型——具名服务
 // provide 与事件混入为宿主根面）。sessionProjections = 协作状态投影注册正门 + agents =
 // 回合边界读缝（spec-review-and-design 6.2——两缝缺席时协作面在装配期降级留痕、
-// 工具调用期 ERR_SPEC_STATE_UNAVAILABLE 拒绝）。
+// 工具调用期 ERR_SPEC_STATE_UNAVAILABLE 拒绝）。forge.projects 为跨插件服务键（M2 起
+// inject 名单只含官方服务——plugin-interaction-contract）；identity 正源消费经点分键
+// reflect.get 防御读取（bug ac27ab1a 合法径，不在 inject 门管辖，缺席 fail-soft 降级）。
 specCordisPlugin.inject = [
   'tools',
   'systemPrompt',
   'workspaceRegistry',
-  'forge.projects',
   'sessionProjections',
   'agents',
 ] as const
