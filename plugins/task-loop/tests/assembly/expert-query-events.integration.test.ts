@@ -120,7 +120,7 @@ async function mount(opts: { squad: boolean }): Promise<{
   const cordisUrl = pathToFileURL(
     resolve('./plugins/spec/node_modules/@deepseek-ai/cordis/lib/index.js'),
   )
-  const { Context } = (await import(cordisUrl)) as {
+  const { Context } = (await import(cordisUrl.href)) as {
     Context: new () => Record<string, any>
   }
   const rootCtx = new Context()

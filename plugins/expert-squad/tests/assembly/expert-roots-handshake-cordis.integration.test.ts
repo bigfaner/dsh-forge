@@ -88,7 +88,7 @@ async function makeRootCtx(): Promise<{
       './plugins/expert-squad/node_modules/@deepseek-ai/cordis/lib/index.js',
     ),
   )
-  const { Context } = (await import(cordisUrl)) as {
+  const { Context } = (await import(cordisUrl.href)) as {
     Context: new () => Record<string, any>
   }
   const rootCtx = new Context()
