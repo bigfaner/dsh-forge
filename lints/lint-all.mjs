@@ -103,6 +103,10 @@ const STEPS_ALL = [
     name: 'lint:tool-schema',
     args: [join(ROOT, 'lints/lint-tool-schema.mjs')],
   },
+  {
+    name: 'lint:package-json',
+    args: [join(ROOT, 'lints/lint-package-json.mjs')],
+  },
   { name: 'lint:selftest', args: [join(ROOT, 'lints/lint-selftest.mjs')] },
   {
     name: 'lint:types',

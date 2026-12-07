@@ -97,11 +97,11 @@
 | 门 | 命令 | 说明 |
 |---|---|---|
 | compile | `node node_modules/typescript/bin/tsc -b` | 全量类型编译；完整产物构建用 `pnpm build` |
-| fmt | `node node_modules/oxlint/bin/oxlint -c oxlint.config.ts --fix <路径>` | 无独立 formatter；oxlint --fix 承担自动修复 |
-| lint | `node scripts/lint-all.mjs` | 全量门 = ox + imports + tokens + shell-spawn + selftest + types + test-types；快速单项用 `node lints/lint-<名>.mjs` |
+| fmt | `node node_modules/prettier/bin/prettier.cjs --write <路径>` | prettier 承担格式化 |
+| lint | `node lints/lint-all.mjs` | 全量门 = ox + imports + tokens + shell-spawn + selftest + types + test-types；快速单项用 `node lints/lint-<名>.mjs` |
 | test | `node node_modules/vitest/vitest.mjs run <受影响的测试文件或目录>` | **针对性执行受影响功能的测试**；e2e 用 `pnpm test:e2e` |
 
-- **质量门命令直接调 node 入口，不经 `pnpm`/`npx`（agent 与 worker 均适用，见 §2）**：Windows 上 pnpm 执行每个脚本都起一层 `cmd.exe`，`.cmd` 垫片再起一层——无控制台的父进程下每层弹一个窗口，且整条 `lint` 链曾展开为十余个进程。`scripts/lint-all.mjs` 在单进程内串行拉起全部步骤（子进程带 `windowsHide`，macOS/Linux 上忽略）。`package.json` 的同名脚本保留供人手工调用。
+- **质量门命令直接调 node 入口，不经 `pnpm`/`npx`（agent 与 worker 均适用，见 §2）**：Windows 上 pnpm 执行每个脚本都起一层 `cmd.exe`，`.cmd` 垫片再起一层——无控制台的父进程下每层弹一个窗口，且整条 `lint` 链曾展开为十余个进程。`lints/lint-all.mjs` 在单进程内串行拉起全部步骤（子进程带 `windowsHide`，macOS/Linux 上忽略）。`package.json` 的同名脚本保留供人手工调用。
 - **代码不写死平台专有命令**（含 lint、脚本、测试用例）：不写死 `cmd.exe`——命令解释器经 `process.env.ComSpec` 取；`taskkill`、`icacls`、`where.exe` 等 Windows 专有命令须位于 `process.platform === 'win32'` 分支内，其它平台走等价实现或直接跳过。`lints/lint-shell-spawn.mjs` 规则 1 机械拦截写死 cmd 的启动；其自测夹具内的 `cmd.exe` 字面量是规则的靶数据，不在此限。
 - **测试边界纪律**：
   - 测试替身（stub/mock/回放）只落测试进程与测试目录，正式代码路径不触达任何替身。
@@ -124,7 +124,7 @@
 - **插件版本随改动同步 bump**（`plugins/*/package.json`，semver 位）：修 bug → patch 位 +1（0.1.**x**）；功能升级/新增 → minor 位 +1（0.**x**.0）；bump 与对应改动同一提交落。先例：input-history 0.1.1（bug ce803be8 修复）。
 - **全家桶 `@dsh-forge/forge` 版本递增即打版本 tag**（用户裁决 2026-11-30）：版本提交落地后，在该提交上打注解标签 `forge-v<版本号>`（如 `forge-v0.14.0`），说明写本版承载的交付；tag 与版本提交同一批完成，不等合并后才补。仓内多包并存，标签带 `forge-` 前缀以免与成员包版本混淆；成员包不打 tag。先例：`forge-v0.14.0`。
 - **全家桶 `@dsh-forge/forge` 的升版位随成员包的最大变化位**（用户裁决 2026-12-02）：`plugins/forge/package.json` dependencies 所列成员（spec、task-loop、project、knowledge、expert-squad）与基座 `lib/api` 自上一个 `forge-v*` 标签以来有版本变化时，forge 取其中最高的 semver 变化位——成员只有 patch 变化则 forge 升 patch，任一成员升了 minor 则 forge 升 minor，出现 breaking 才升 major；无成员变化不升版。对照口径：`git show forge-v<上一版>:plugins/<包>/package.json` 与当前比较。版本提交同样走 node JSON 往返并打 `forge-v` 标签。先例：`forge-v0.16.0`（spec、task-loop、project 升 minor，lib-api 0.5.2 → 0.6.0）。
-- **package.json 变更唯一正道 = node JSON 往返**（`node scripts/bump-version.mjs <目录> <新版本>`，写后自检；`pnpm build`/`pnpm dev` 前置 `scripts/check-package-json.mjs` 全仓机检）：**禁任何非 UTF-8 文本替换重写**（PowerShell Set-Content 等）——多字节截断损坏已六度复发（判例家族 eaea8cea）；bump 后跑 pin-19（`npx vitest run tests/contract/pin-19-package-json-encoding.test.ts`）。
+- **package.json 变更唯一正道 = node JSON 往返**（`node scripts/bump-version.mjs <目录> <新版本>`，写后自检；`pnpm build`/`pnpm dev` 前置 `lints/lint-package-json.mjs` 全仓机检）：**禁任何非 UTF-8 文本替换重写**（PowerShell Set-Content 等）——多字节截断损坏已六度复发（判例家族 eaea8cea）；bump 后跑 pin-19（`npx vitest run tests/contract/pin-19-package-json-encoding.test.ts`）。
 - **不要提交过程文件**：走查截图、临时取证图、探针脚本输出等过程产物一律不进 git 提交。
 - **取证用的临时出包不改版本号，版本号只随交付改动递增**：临时出包（`.forge/tmp/test-host/out/`）以内容哈希标识代码形态，不动 `release/` 归档版本。
   - `.forge/docs/**/*.png` 已被 `.gitignore` 默认忽略——**禁止 force-add**（d32/d35 的 force-add 归档是旧先例，已被本裁决取代）。

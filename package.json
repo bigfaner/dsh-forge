@@ -8,7 +8,7 @@
     "node": ">=22.12.0"
   },
   "scripts": {
-    "build": "node scripts/check-package-json.mjs && tsc -b && pnpm -C plugins/spec build && pnpm -C plugins/input-history build && pnpm -C plugins/quote-reference build && pnpm -C plugins/super-composer build && pnpm -C plugins/expert-squad build && pnpm -C plugins/knowledge build",
+    "build": "node lints/lint-package-json.mjs && tsc -b && pnpm -C plugins/spec build && pnpm -C plugins/input-history build && pnpm -C plugins/quote-reference build && pnpm -C plugins/super-composer build && pnpm -C plugins/expert-squad build && pnpm -C plugins/knowledge build",
     "lint": "node lints/lint-all.mjs",
     "lint:ox": "oxlint -c oxlint.config.ts .",
     "lint:imports": "node lints/lint-imports.mjs",
@@ -21,7 +21,7 @@
     "test:test-host": "vitest run --mode test-host --project forge-combo-journeys tests/forge/test-host/ --fileParallelism false",
     "test:e2e:bundle": "playwright test -c e2e/playwright.bundle-serial.config.ts",
     "lint:test-types": "node lints/lint-all.mjs --test-types-only",
-    "check:manifests": "node scripts/check-package-json.mjs",
+    "check:manifests": "node lints/lint-package-json.mjs",
     "lint:fmt": "node node_modules/prettier/bin/prettier.cjs --check **/*.ts **/*.tsx **/*.mjs **/*.css"
   },
   "devDependencies": {

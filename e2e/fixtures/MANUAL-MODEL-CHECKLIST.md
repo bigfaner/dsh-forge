@@ -1,6 +1,6 @@
 # 真实模型人工清单（去模型化边界）
 
-自动化门（`tsc -b` / `node scripts/lint-all.mjs` / `vitest run` / `test:e2e:bundle`）零真实模型调用。
+自动化门（`tsc -b` / `node lints/lint-all.mjs` / `vitest run` / `test:e2e:bundle`）零真实模型调用。
 本清单原承载的壳池 dogfood 人工面（SC-M2 派发链重录、SC-M3 自举走查、session-workbench 冒烟、
 flywheel/krf 召回语义抽验）随壳池退役（spec host-and-packages-retirement——`e2e/specs/`、
 `e2e/mobile/` 与 `e2e/support/launch.ts` 已删），对应录制与回放夹具一并退役。

@@ -8,7 +8,7 @@
 //   3. 原始文本无 U+FFFD 替换字符
 //   4. JSON.parse 合法
 // 失败信息携带文件路径与首个损坏字节的字节偏移（机械定位）。
-// 校验器/枚举器单源 = scripts/lib/check-package-json.mjs（bug 家族 eaea8cea 收口——
+// 校验器/枚举器单源 = lints/lint-package-json.mjs（bug 家族 eaea8cea 收口——
 // 同一实现同时供 pnpm build / pnpm dev 前置机检 CLI 消费，不再各持一份）。
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
@@ -16,7 +16,7 @@ import {
   enumerateRepoPackageJsons,
   expectValidPackageJson,
   ROOT,
-} from '../../scripts/lib/check-package-json.mjs'
+} from '../../lints/lint-package-json.mjs'
 
 const BOM = '\uFEFF'
 const SAMPLE_DIR = `${ROOT}/.tmp-pin-19-samples`

@@ -7,7 +7,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { expectValidPackageJson } from './lib/check-package-json.mjs'
+import { expectValidPackageJson } from '../lints/lint-package-json.mjs'
 
 const [targetArg, versionArg] = process.argv.slice(2)
 if (targetArg === undefined || versionArg === undefined) {
