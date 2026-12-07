@@ -792,6 +792,19 @@ describe('appendSpecOptions 追加候选过滤', () => {
     expect(outcome.options.map((o) => o.slug)).toEqual(['fresh'])
   })
 
+  it('实现中的 spec 出现在 add 候选中（可续跑任务——AC 一.12；建链与 add 共用过滤函数）', async () => {
+    const deps = depsOf(
+      [{ slug: 'wip', status: 'in_progress' }],
+      {},
+      undefined,
+      tasksFaceOf([cardOf({ localId: 'stop', taskStatus: 'interrupted' })]),
+    )
+    const outcome = await appendSpecOptions(deps, 'Z:\\ws', { slugs: [] })
+    expect(outcome.kind).toBe('candidates')
+    if (outcome.kind !== 'candidates') return
+    expect(outcome.options.map((o) => o.slug)).toEqual(['wip'])
+  })
+
   it('排列复用建链排列（orderSpecOptions——roadmap/milestone 分组，AC 一.4）', async () => {
     const deps = depsOf([{ slug: 'b' }, { slug: 'solo' }, { slug: 'a' }], {
       a: anchor('r1', 1),
