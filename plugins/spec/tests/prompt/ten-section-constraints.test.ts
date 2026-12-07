@@ -4,6 +4,8 @@
 // 六目录 + git 归属、doc-style 注入 ADR 目录、spec-state 注入 specsBase + validate_mermaid
 // 在场、knowledge-domains 给有条目的域行、task-loop 取 S4 全部完成且评审组专家在场）。
 // 三条守卫：①渲染结果零占位符词表残留；②零「AGENTS.md」字样；③每条迁移锚句恰现一次。
+// 裁决锚句与 project 金样（plugins/project/tests/fixtures/prompts/tenets-main.expect.md）
+// 同句对账——tenets 有意改版时金样先行，本测试随金样同句，不另写第二份字面（防漂移）。
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
@@ -42,6 +44,21 @@ const ANCHORS = (
     anchors: readonly string[]
   }
 ).anchors
+
+// 金样读取（用户裁决锚句正本随金样，不在本测试再写一份字面）
+const GOLD_TENETS_MAIN = readFileSync(
+  fileURLToPath(
+    new URL(
+      '../../../project/tests/fixtures/prompts/tenets-main.expect.md',
+      import.meta.url,
+    ),
+  ),
+  'utf8',
+)
+/** 金样中裁决锚句所在行（「- 有疑问或需要裁决的事项」开头，去行首列表符） */
+const GOLD_ASK_ANCHOR = GOLD_TENETS_MAIN.split('\n')
+  .find((line) => line.startsWith('- 有疑问或需要裁决的事项'))
+  ?.replace(/^- /, '')
 
 // ── 渲染夹具：目录事实与工具在场性齐备的十段主会话渲染 ──
 
@@ -167,6 +184,14 @@ describe('跨段约束（prompt-consolidation f5）：十段主会话渲染零�
 
   it('AC3：迁移锚句清单每句在拼合文本中恰好出现一次', () => {
     expect(ANCHORS.length).toBe(8)
+    expect(
+      GOLD_ASK_ANCHOR,
+      '金样中未找到裁决锚句行——tenets 改版未同步金样',
+    ).toBeTruthy()
+    expect(
+      ANCHORS,
+      '锚句清单未含金样裁决句——锚句与金样漂移，随金样同句迁移',
+    ).toContain(GOLD_ASK_ANCHOR)
     for (const anchor of ANCHORS) {
       expect(occurrencesOf(joined, anchor), `锚句出现次数 ≠ 1：${anchor}`).toBe(
         1,

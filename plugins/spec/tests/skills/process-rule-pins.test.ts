@@ -4,6 +4,7 @@
 import { join } from 'node:path'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { EXPERT_BUILTIN_QUERY_TOOLS } from '@dsh-forge/lib-api/expert-squad'
 
 const ROOT = join(import.meta.dirname, '..', '..', '..', '..')
 const read = (...rel: string[]) =>
@@ -36,11 +37,27 @@ describe('design-reviewer 档案规则 pin', () => {
 describe('architect 档案规则 pin', () => {
   const doc = read('experts', 'architect.md')
 
-  it('跨 Spec 规则冲突核对在职责内，且工具清单含查 Spec 的两件工具', () => {
+  it('跨 Spec 规则冲突核对在职责内，且生效工具清单含查 Spec 的两件工具', () => {
     expect(doc).toContain('跨 Spec 规则冲突核对')
     expect(doc).toContain('只提冲突，不代裁决')
-    const tools = doc.match(/^tools:\s*\[(.*)\]$/m)?.[1] ?? ''
-    expect(tools).toContain('list_specs')
-    expect(tools).toContain('query_spec')
+    // 生效工具清单 = 档案 tools 行 ∪ lib 内置查询集（9574b330：查询类工具登记时并回生效
+    // 名单，档案不再逐份手写）——常量从 lib-api 导入，不在本测试字面重列。
+    const toolsLine = doc.match(/^tools:\s*\[(.*)\]$/m)?.[1] ?? ''
+    const profileTools = toolsLine
+      .split(',')
+      .map((name) => name.trim().replaceAll("'", '').replaceAll('"', ''))
+      .filter(Boolean)
+    const effectiveTools = new Set<string>([
+      ...profileTools,
+      ...EXPERT_BUILTIN_QUERY_TOOLS,
+    ])
+    expect(
+      effectiveTools.has('list_specs'),
+      `architect 生效工具清单缺 list_specs（档案行：${toolsLine}）`,
+    ).toBe(true)
+    expect(
+      effectiveTools.has('query_spec'),
+      `architect 生效工具清单缺 query_spec（档案行：${toolsLine}）`,
+    ).toBe(true)
   })
 })
