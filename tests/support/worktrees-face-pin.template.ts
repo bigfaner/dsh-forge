@@ -1,45 +1,49 @@
 // lazyWorktreesFace 组合根 pin 模板（plugins-remediation-m2c 3.3——plugins/spec 与
-// plugins/task-loop 两份同型测试收敛于此）：断言本体逐字承接两份原文件，语义不变。
+// plugins/task-loop 两份同型测试收敛于此；M2 plugin-interaction-contract-m2 随查询化改型）：
+// 断言本体承接两份原文件的劣形收窄矩阵，取法从 reflect.get('forge.worktrees') 服务键改为
+// forge/project-ports-query 查询事件现取端口快照（serial 异步——await 后再判定）。
 // 差异面全部经 WorktreesFacePinConfig 参数表达：
 //   - plugin：仅用于头注释归属与 describe 标题来源说明，不进断言；
-//   - keyPinNote：点分键 pin 用例标题的措辞差——spec 侧原文「f5 键族同键」、
-//     task-loop 侧原文「PROJECT_SEAM_KEYS.worktrees 同值」（两处均指同一断言
-//     keys === ["forge.worktrees"]，纯措辞差，归属见各入口文件）。
+//   - keyPinNote：查询事件 pin 用例标题的措辞差（归属见各入口文件）。
 // 本文件不是测试入口——由各插件 tests/assembly/worktrees-face-pin.test.ts 薄入口调用。
 import { describe, expect, it } from 'vitest'
+import { FORGE_PROJECT_PORTS_QUERY } from '@dsh-forge/lib-api/plugin-events'
 
-/** worktrees face 窄面（list 可达性即本 pin 的正形判据） */
+/** worktrees face 窄面（list 可达性即本 pin 的正形判据——entries readonly 档与
+ *  ForgeWorktreesFamilyFace 结构兼容） */
 type WorktreesFace = {
-  list: (args: { projectRoot: string }) => Promise<{ entries: unknown[] }>
+  list: (args: {
+    projectRoot: string
+  }) => Promise<{ entries: readonly unknown[] }>
 }
-/** lazyWorktreesFace 形状：惰性工厂 → 每次调用期现查 reflect.get 产 face（typert-remotes 同型） */
-type WorktreesFaceFactory = (ctx: unknown) => () => WorktreesFace | undefined
+/** lazyWorktreesFace 形状：惰性工厂 → 每次调用期现查 project-ports 查询产 face（serial 异步） */
+type WorktreesFaceFactory = (
+  ctx: unknown,
+) => () => Promise<WorktreesFace | undefined>
 
 export interface WorktreesFacePinConfig {
   /** 消费方插件名（归属注记：spec | task-loop） */
   plugin: string
-  /** 点分键 pin 用例标题的键族措辞（spec:「f5 键族同键」；task-loop:「PROJECT_SEAM_KEYS.worktrees 同值」） */
+  /** 查询事件 pin 用例标题的键族措辞（两插件各自原文） */
   keyPinNote: string
   /** 被测惰性工厂（各插件自己的 typert-remotes 导出） */
   lazyWorktreesFace: WorktreesFaceFactory
 }
 
-/** ctx 桩：reflect.get 记录取键（点分键取法 pin 断言源） */
+/** ctx 桩：serial 记录取事件名（查询事件 pin 断言源）；snapshot = 端口快照应答 */
 function ctxOf(
-  getResult: unknown,
-  opts: { throwOnGet?: boolean } = {},
-): { ctx: unknown; keys: string[] } {
-  const keys: string[] = []
+  snapshot: Record<string, unknown> | undefined,
+  opts: { throwOnSerial?: boolean } = {},
+): { ctx: unknown; events: string[] } {
+  const events: string[] = []
   const ctx = {
-    reflect: {
-      get(name: string) {
-        keys.push(name)
-        if (opts.throwOnGet === true) throw new Error('inject 门拒读')
-        return getResult
-      },
+    serial(event: string) {
+      events.push(event)
+      if (opts.throwOnSerial === true) throw new Error('serial 通道拒发')
+      return Promise.resolve(snapshot)
     },
   }
-  return { ctx, keys }
+  return { ctx, events }
 }
 
 const GOOD_FACE = {
@@ -50,68 +54,77 @@ const GOOD_FACE = {
 export function worktreesFacePinSuite(config: WorktreesFacePinConfig): void {
   const { lazyWorktreesFace } = config
 
-  describe('lazyWorktreesFace 组合根 pin（三级劣形收窄 + 点分键取法）', () => {
-    it('正形：惰性工厂 provide → 调用产 face，list 窄面可达', async () => {
-      const { ctx } = ctxOf(() => GOOD_FACE)
+  describe('lazyWorktreesFace 组合根 pin（三级劣形收窄 + project-ports 查询取法——M2）', () => {
+    it('正形：project-ports 查询应答快照 → 「forge.worktrees」端口 face，list 窄面可达', async () => {
+      const { ctx } = ctxOf({ 'forge.worktrees': GOOD_FACE })
       const worktrees = lazyWorktreesFace(ctx)
-      const face = worktrees()
+      const face = await worktrees()
       expect(face).toEqual(GOOD_FACE)
       await expect(face!.list({ projectRoot: 'Z:/ws' })).resolves.toEqual({
         entries: [{ path: 'Z:/ws' }],
       })
     })
 
-    it(`ctxReflectGet 点分键取法 pin：恒走 'forge.worktrees' 同键（${config.keyPinNote}）`, () => {
-      const { ctx, keys } = ctxOf(() => GOOD_FACE)
-      lazyWorktreesFace(ctx)()
-      expect(keys).toEqual(['forge.worktrees'])
+    it(`project-ports 查询事件 pin：恒走 FORGE_PROJECT_PORTS_QUERY 常量（${config.keyPinNote}）`, async () => {
+      const { ctx, events } = ctxOf({ 'forge.worktrees': GOOD_FACE })
+      await lazyWorktreesFace(ctx)()
+      expect(events).toEqual([FORGE_PROJECT_PORTS_QUERY])
     })
 
-    it('现查永不缓存：每次调用期重取 reflect.get（AGENTS 1.6）', () => {
-      let provided: unknown = undefined
-      const keys: string[] = []
+    it('现查永不缓存：每次调用期重发查询（AGENTS 1.6）', async () => {
+      let snapshot: Record<string, unknown> | undefined = undefined
+      const events: string[] = []
       const ctx = {
-        reflect: {
-          get(name: string) {
-            keys.push(name)
-            return provided
-          },
+        serial(event: string) {
+          events.push(event)
+          return Promise.resolve(snapshot)
         },
       }
       const worktrees = lazyWorktreesFace(ctx)
-      expect(worktrees()).toBeUndefined()
-      provided = () => GOOD_FACE
-      expect(worktrees()).toEqual(GOOD_FACE)
-      expect(keys.length).toBe(2)
+      expect(await worktrees()).toBeUndefined()
+      snapshot = { 'forge.worktrees': GOOD_FACE }
+      expect(await worktrees()).toEqual(GOOD_FACE)
+      expect(events.length).toBe(2)
     })
 
-    it('劣形①：reflect.get 产出非函数（undefined / 非函数值）→ undefined', () => {
-      expect(lazyWorktreesFace(ctxOf(undefined).ctx)()).toBeUndefined()
+    it('劣形①：serial 缺席（非 cordis 宿主）/ 查询无应答（project 缺席）→ undefined', async () => {
+      expect(await lazyWorktreesFace({})()).toBeUndefined()
+      expect(await lazyWorktreesFace(ctxOf(undefined).ctx)()).toBeUndefined()
+    })
+
+    it('劣形②：快照无 「forge.worktrees」 键 / 端口非对象 → undefined', async () => {
+      expect(await lazyWorktreesFace(ctxOf({}).ctx)()).toBeUndefined()
       expect(
-        lazyWorktreesFace(ctxOf({ list: () => null }).ctx)(),
+        await lazyWorktreesFace(ctxOf({ 'forge.worktrees': 42 }).ctx)(),
+      ).toBeUndefined()
+      expect(
+        await lazyWorktreesFace(ctxOf({ 'forge.worktrees': null }).ctx)(),
       ).toBeUndefined()
     })
 
-    it('劣形②：工厂调用产出 null / 原始值 → undefined', () => {
-      expect(lazyWorktreesFace(ctxOf(() => null).ctx)()).toBeUndefined()
-      expect(lazyWorktreesFace(ctxOf(() => 42).ctx)()).toBeUndefined()
-      expect(lazyWorktreesFace(ctxOf(() => 'face').ctx)()).toBeUndefined()
-    })
-
-    it('劣形③：face.list 非函数（对象缺 list / list 非函数）→ undefined', () => {
-      expect(lazyWorktreesFace(ctxOf(() => ({})).ctx)()).toBeUndefined()
+    it('劣形③：face.list 非函数（对象缺 list / list 非函数）→ undefined', async () => {
       expect(
-        lazyWorktreesFace(ctxOf(() => ({ list: 'not-a-fn' })).ctx)(),
+        await lazyWorktreesFace(ctxOf({ 'forge.worktrees': {} }).ctx)(),
+      ).toBeUndefined()
+      expect(
+        await lazyWorktreesFace(
+          ctxOf({ 'forge.worktrees': { list: 'not-a-fn' } }).ctx,
+        )(),
       ).toBeUndefined()
     })
 
-    it('fail-soft：reflect.get 抛错（cordis inject 门拒读同径）→ undefined 不外抛', () => {
-      const { ctx } = ctxOf(undefined, { throwOnGet: true })
-      expect(lazyWorktreesFace(ctx)()).toBeUndefined()
+    it('fail-soft：查询发射抛错（serial 通道异常同径）→ undefined 不外抛', async () => {
+      const { ctx } = ctxOf(
+        { 'forge.worktrees': GOOD_FACE },
+        {
+          throwOnSerial: true,
+        },
+      )
+      await expect(lazyWorktreesFace(ctx)()).resolves.toBeUndefined()
     })
 
-    it('reflect 缝缺席（非 cordis 宿主）→ undefined 不外抛', () => {
-      expect(lazyWorktreesFace({})()).toBeUndefined()
+    it(`插件归属注记：${config.plugin}（本套件本体收敛于 tests/support 模板——两侧对锁）`, () => {
+      expect(config.plugin.length).toBeGreaterThan(0)
     })
   })
 }

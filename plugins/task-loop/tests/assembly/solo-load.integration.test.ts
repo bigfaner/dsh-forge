@@ -1,0 +1,72 @@
+// solo 装载贯通（plugin-interaction-contract-m2 AC 2.3 / AC 3.4 task-loop 侧——test-strategy
+// §1 2.3/3.4）：真实 cordis Context 只装 task-loop 本插件——不提供任何 project 五缝键、
+// 不装 project、不提供 experts、不装 expert-squad——await 装载不抛错、插件激活成功
+// （forgeTasks 常驻 provide 在场）。M1 夹具差异（test-strategy §2.1）：forge.projects /
+// experts 假体行不再 provide。
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import taskLoopPlugin from '../../host/index.js'
+import { FORGE_TASKS_SERVICE_KEY } from '../../shared/contract-constants.js'
+
+// worker spawn 替身（模块级 mock——进程外装配面；solo 装载无循环启动用例，防真 spawn）
+vi.mock('../../host/spawn/in-process-driver.js', () => ({
+  createInProcessDriverSpawn: () => async () => ({
+    workerSessionId: 'worker-1',
+    result: Promise.resolve({
+      stopReason: 'end_turn' as const,
+      output: 'done',
+    }),
+    dispose: async () => {},
+  }),
+}))
+
+const tempRoots: string[] = []
+afterEach(() => {
+  for (const root of tempRoots.splice(0)) {
+    try {
+      rmSync(root, {
+        recursive: true,
+        force: true,
+        maxRetries: 3,
+        retryDelay: 200,
+      })
+    } catch {
+      // tmp 目录清理 best-effort（Windows 句柄延迟释放 EPERM 不炸测试）
+    }
+  }
+})
+
+describe('solo 装载：没装 project / expert-squad 时 task-loop 能加载（AC 2.3 / 3.4）', () => {
+  it('真实 cordis ctx 只装 task-loop（零五缝键、零 experts、零 project）→ await 装载不抛错、激活成功', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'task-loop-solo-home-'))
+    tempRoots.push(home)
+    const cordisUrl = pathToFileURL(
+      resolve('./plugins/spec/node_modules/@deepseek-ai/cordis/lib/index.js'),
+    )
+    const { Context } = (await import(cordisUrl.href)) as {
+      Context: new () => Record<string, any>
+    }
+    const rootCtx = new Context()
+    // 宿主注入缝假体只注官方服务（inject 名单覆盖；跨插件键一律不提供）
+    rootCtx.reflect.provide('webServer', {})
+    rootCtx.reflect.provide('tools', { register: () => () => {} })
+    rootCtx.reflect.provide('systemPrompt', {})
+    rootCtx.reflect.provide('sessionProjections', { register: () => undefined })
+    // 激活（await fiber——装载抛错即本用例红；五缝/experts 缺席 = 降级不阻载）
+    await rootCtx.plugin(taskLoopPlugin as never, {
+      home: join(home, 'home'),
+      dbFile: ':memory:',
+    })
+    await new Promise((r) => setTimeout(r, 0))
+    // 激活成功判据：forgeTasks 常驻 provide 在场（域服务面方法完整）
+    const tasks = rootCtx.reflect.get(FORGE_TASKS_SERVICE_KEY) as
+      | Record<string, unknown>
+      | undefined
+    expect(tasks !== undefined, 'forgeTasks 具名服务 provide').toBe(true)
+    expect(typeof tasks?.addTask).toBe('function')
+    await rootCtx.dispose?.()
+  })
+})

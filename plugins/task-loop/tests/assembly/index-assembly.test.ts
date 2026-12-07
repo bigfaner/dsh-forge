@@ -28,6 +28,7 @@ import {
 import { listDistinctProjectKeys } from '../../host/domain/tasks/query.js'
 import { deriveDirName, resolveProjectKey } from '@dsh-forge/lib-path'
 import { EXPERT_BUILTIN_QUERY_TOOLS } from '@dsh-forge/lib-api/expert-squad'
+import { FORGE_PROJECT_PORTS_QUERY } from '@dsh-forge/lib-api/plugin-events'
 import { settleWorkerRun } from '../../host/dispatch-core/settle.js'
 import { assembleTaskLoopToolFamily } from '../../host/assembly/tool-family.js'
 import { SPEC_DIR_ENTRIES } from '../../../spec/host/forge-dir-entries.js'
@@ -86,9 +87,12 @@ function tmpHome(): string {
   return dir
 }
 
-/** 结构化 ctx 桩（reflect.provide/get 同 Map + typert plugin 捕获 + inject 缝替身） */
+/** 结构化 ctx 桩（reflect.provide/get 同 Map + typert plugin 捕获 + inject 缝替身；
+ *  M2——ports 快照经 serial 应答 forge/project-ports-query，五缝消费走查询事件） */
 function stubCtx(initial?: Record<string, unknown>) {
   const services: Record<string, unknown> = { ...initial }
+  /** project 端口快照（测试侧注入——'forge.projects' 等端口键直填） */
+  const ports: Record<string, unknown> = {}
   const mounted: string[] = []
   const pending: Array<{
     key: string
@@ -107,6 +111,11 @@ function stubCtx(initial?: Record<string, unknown>) {
         return services
       },
     },
+    serial(event: string) {
+      return Promise.resolve(
+        event === FORGE_PROJECT_PORTS_QUERY ? { ...ports } : undefined,
+      )
+    },
     plugin(options: { name: string }) {
       mounted.push(options.name)
     },
@@ -124,6 +133,7 @@ function stubCtx(initial?: Record<string, unknown>) {
     ctx,
     mounted,
     services,
+    ports,
     pendingCount: () => pending.length,
   }
 }
@@ -488,8 +498,10 @@ describe('bug 四动词白名单（装配接线结构锚——bug 044a310c 同�
     )
     expect(src.includes('forgeBugs ??')).toBe(false)
     const face = read('host/assembly/bugs-face.ts')
-    // 引号无关匹配（prettier 重排不敏感——只钉反射取缝语义，不钉引号排版）
-    expect(face).toMatch(/reflect\?\.get\?\.\(\s*['"]forge\.bugs['"]\s*\)/)
+    // 引号无关匹配（prettier 重排不敏感——只钉 project-ports 查询取缝语义，不钉排版；
+    // M2——forge.bugs 服务键反射读取退役改查询事件现取）
+    expect(face).toMatch(/queryForgeProjectPorts/)
+    expect(face).not.toMatch(/reflect\?\.get\?\.\(\s*['"]forge\.bugs['"]/)
   })
 
   it('tool-family 装配 createLoopDriver 时传 settings（驱动器径飞轮阈值与重建径同口径——N1″：settings 经 TaskLoopAssembly.settings 透传）', () => {
@@ -818,13 +830,16 @@ describe('生产装配 resolveWsPath 接缝（bug 9b3c9a9b——零 config 注�
       '# 既有 Spec 正本\n',
       'utf8',
     )
-    const { ctx, services } = stubCtx({ 'dirKeys.spec': SPEC_DIR_ENTRIES })
+    const { ctx, services, ports } = stubCtx({
+      'dirKeys.spec': SPEC_DIR_ENTRIES,
+    })
     let projectRegistered = true
-    // forge.projects 缝替身（plugins/project 五缝同形——惰性工厂产 ProjectsServicePort 窄面）
-    services['forge.projects'] = () => ({
+    // project 端口替身（M2——project-ports 查询应答快照 'forge.projects' 端口：
+    // ProjectsServicePort 窄面 getProject 行真值）
+    ports['forge.projects'] = {
       getProject: async (id: string) =>
         id === PROJECT_KEY && projectRegistered ? { wsPath: ws } : null,
-    })
+    }
     const prev = process.env.DSH_HOME
     process.env.DSH_HOME = tmpHome() // 零 config 注入：home 走 env DSH_HOME
     // 官方 tools 缝替身（插件内 family 装配前置——reportRecovery 装配在 family 侧）

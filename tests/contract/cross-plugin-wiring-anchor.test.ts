@@ -1839,16 +1839,19 @@ describe('调用点锚扩展（5.2——循环 provide / provide.call / session.
 describe('基线全条目拆线夹具（5.2 AC——每条契约提供方/消费方调用点锚均可红并点名，临时夹具源码）', () => {
   const LIB = LIB_PLUGIN_EVENTS
 
-  /** 按基线 match 形态生成最小在 Wired 夹具（临时源码，不变异仓库文件） */
+  /** 按基线 match 形态生成最小在 Wired 夹具（临时源码，不变异仓库文件）；
+   *  idx = 同侧多文件序号（required > 1 的侧每 required 一份调用点——如
+   *  project-ports-query producer 两包发射） */
   const fixtureOf = (
     match: SideMatch,
     side: 'producer' | 'consumer',
+    idx = 0,
   ): VFile => {
     const pkg =
       match.kind === 'reflect' || match.kind === 'literal'
         ? (match.packages?.[0] ?? `${side}-pkg`)
         : `${side}-pkg`
-    const path = `plugins/${pkg}/host/wire.ts`
+    const path = `plugins/${pkg}/host/wire${idx}.ts`
     if (match.kind === 'lib-call') {
       const fn = match.exports[0]!
       return {
@@ -1897,22 +1900,31 @@ describe('基线全条目拆线夹具（5.2 AC——每条契约提供方/消费
   it.each(loadBaseline().contracts)(
     '$id：双侧调用点在场 → 绿；删提供方 → 红并点名；required>0 时删消费方 → 红并点名',
     (c) => {
-      const producerFixture = fixtureOf(c.producer.match, 'producer')
-      const consumerFixture = fixtureOf(c.consumer.match, 'consumer')
+      // required > 1 的侧按 required 份数各生一份调用点夹具（同侧多包发射——五缝查询等）
+      const producerFixtures = Array.from(
+        { length: Math.max(1, c.producer.required ?? 1) },
+        (_, i) => fixtureOf(c.producer.match, 'producer', i),
+      )
+      const consumerFixtures = Array.from(
+        { length: Math.max(1, c.consumer.required ?? 1) },
+        (_, i) => fixtureOf(c.consumer.match, 'consumer', i),
+      )
       // 双侧在场 → 全绿
       expect(
-        checkContracts([c], buildIndexes([producerFixture, consumerFixture]))
-          .failures,
+        checkContracts(
+          [c],
+          buildIndexes([...producerFixtures, ...consumerFixtures]),
+        ).failures,
       ).toEqual([])
       // 删提供方（required > 0 时保留消费方）→ 红并点名（required 0 侧 = 改登记退役面，不判）
       if ((c.producer.required ?? 1) > 0) {
-        const noProducer = checkContracts([c], buildIndexes([consumerFixture]))
+        const noProducer = checkContracts([c], buildIndexes(consumerFixtures))
         expect(noProducer.failures).toHaveLength(1)
         expect(noProducer.failures[0]).toContain(c.id)
       }
       // 删消费方（required > 0 时）→ 红并点名
       if ((c.consumer.required ?? 1) > 0) {
-        const noConsumer = checkContracts([c], buildIndexes([producerFixture]))
+        const noConsumer = checkContracts([c], buildIndexes(producerFixtures))
         expect(noConsumer.failures).toHaveLength(1)
         expect(noConsumer.failures[0]).toContain(c.id)
       }

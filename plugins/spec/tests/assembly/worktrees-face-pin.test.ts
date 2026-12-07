@@ -6,7 +6,7 @@ import { worktreesFacePinSuite } from '../../../../tests/support/worktrees-face-
 
 worktreesFacePinSuite({
   plugin: 'spec',
-  // 措辞归属：spec 侧原文标题措辞（task-loop 侧为「PROJECT_SEAM_KEYS.worktrees 同值」）
-  keyPinNote: 'f5 键族同键',
+  // 措辞归属：spec 侧原文标题措辞（task-loop 侧为「M2 project-ports 查询同径」）——M2 查询化后措辞随取法更新
+  keyPinNote: 'f5 键族同径',
   lazyWorktreesFace,
 })

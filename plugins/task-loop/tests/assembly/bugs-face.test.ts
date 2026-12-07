@@ -1,9 +1,14 @@
-// bug 3a776ecc：task-loop 取 bugs 服务的次序与取法——插件缝（project，工厂形态）优先，
-// 缺席/劣形才退 core forgeBugs（服务本体）；与宿主 src/boot/child.ts
-// forgeBugsServiceOf 同序。修复前：core 在前恒读 core；仅插件在场时把工厂当服务查方法
-// → 判缺席 → 四动词剔除 worker allowlist、T2/T3 静默关停。
+// bug 3a776ecc：task-loop 取 bugs 服务的次序与取法——project 端口（forge/project-ports-query
+// 查询事件应答的 'forge.bugs' 工厂形态）优先，查询无应答/劣形才退 core forgeBugs（服务本体）；
+// 与宿主 src/boot/child.ts forgeBugsServiceOf 同序。修复前：core 在前恒读 core；仅插件在场时
+// 把工厂当服务查方法 → 判缺席 → 四动词剔除 worker allowlist、T2/T3 静默关停。
+// M2（plugin-interaction-contract-m2）：'forge.bugs' 服务键反射读取退役——取法改查询事件
+// 现取端口快照（serial 异步，await 后再判定）；查询整体无应答（project 缺席）= 降级矩阵
+// bugs 面行：恰一条 warn（文案含「bugs seam absent」）+ 独立模式兜底。
 
 import { describe, expect, it } from 'vitest'
+import { FORGE_PROJECT_PORTS_QUERY } from '@dsh-forge/lib-api/plugin-events'
+import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import { resolveBugsFace } from '../../host/assembly/bugs-face.js'
 
 type Face = {
@@ -16,63 +21,100 @@ const face = (tag: string): Face => ({
   tag,
 })
 
-/** project 插件 forge.bugs 缝形态：工厂（调用后得服务）——见 project host/index.ts deps.bugs */
-const pluginSeam = (service: unknown) => ({
-  get: (name: string) => (name === 'forge.bugs' ? () => service : undefined),
-})
+/** project 端口查询替身：ctx.serial 应答快照（'forge.bugs' 端口 = 服务本体——M2 查询应答直出面）；
+ *  bugs === undefined = project 整体缺席（serial 无应答返回 undefined） */
+const portsHost = (
+  bugs: unknown,
+  opts: { reject?: boolean } = {},
+): { queryPorts: unknown; diags: DiagEventPayload[] } => {
+  const diags: DiagEventPayload[] = []
+  return {
+    queryPorts: (async (event: string) => {
+      if (event !== FORGE_PROJECT_PORTS_QUERY) return undefined
+      if (opts.reject === true) throw new Error('serial down')
+      return bugs === undefined ? undefined : { 'forge.bugs': bugs }
+    }) as unknown,
+    diags,
+  }
+}
 
-describe('resolveBugsFace：插件缝优先、工厂解包、core 兜底（bug 3a776ecc）', () => {
-  it('插件在场 + core 在场 → 读插件，不读 core', () => {
+describe('resolveBugsFace：project 端口优先、工厂解包、core 兜底（bug 3a776ecc；M2 查询化）', () => {
+  it('project 在场 + core 在场 → 读端口，不读 core', async () => {
     const plugin = face('plugin')
     const core = face('core')
+    const { queryPorts } = portsHost(plugin)
     expect(
-      resolveBugsFace({ forgeBugs: core, reflect: pluginSeam(plugin) }),
+      await resolveBugsFace({ forgeBugs: core, queryPorts } as never),
     ).toBe(plugin)
   })
 
-  it('仅插件在场（core 不可达）→ 工厂解包得服务（修复前判缺席）', () => {
+  it('仅 project 在场（core 不可达）→ 工厂解包得服务（修复前判缺席）', async () => {
     const plugin = face('plugin')
-    expect(resolveBugsFace({ reflect: pluginSeam(plugin) })).toBe(plugin)
+    const { queryPorts } = portsHost(plugin)
+    expect(await resolveBugsFace({ queryPorts } as never)).toBe(plugin)
   })
 
-  it('插件缝劣形（无 findRecurrenceCandidates）→ 退 core', () => {
+  it('端口劣形（无 findRecurrenceCandidates）→ 退 core', async () => {
     const core = face('core')
     const stub = { listBugs: async () => [], tag: 'plugin-stub' } // 独立模式 stubBugsService 形态
+    const { queryPorts } = portsHost(stub)
     expect(
-      resolveBugsFace({ forgeBugs: core, reflect: pluginSeam(stub) }),
+      await resolveBugsFace({ forgeBugs: core, queryPorts } as never),
     ).toBe(core)
   })
 
-  it('插件缝读取抛错 → 退 core', () => {
+  it('查询发射抛错（serial down）→ 退 core', async () => {
     const core = face('core')
-    const reflect = {
-      get: () => {
-        throw new Error('seam down')
-      },
-    }
-    expect(resolveBugsFace({ forgeBugs: core, reflect })).toBe(core)
+    const { queryPorts } = portsHost(undefined, { reject: true })
+    expect(
+      await resolveBugsFace({ forgeBugs: core, queryPorts } as never),
+    ).toBe(core)
   })
 
-  it('core 直接是服务本体——不做工厂解包', () => {
+  it('core 直接是服务本体——不做工厂解包（无查询通道）', async () => {
     const core = face('core')
-    expect(resolveBugsFace({ forgeBugs: core })).toBe(core)
+    expect(await resolveBugsFace({ forgeBugs: core })).toBe(core)
   })
 
-  it('插件与 core 皆缺席 → undefined', () => {
-    expect(resolveBugsFace({})).toBeUndefined()
+  it('project 与 core 皆缺席 → undefined', async () => {
+    expect(await resolveBugsFace({})).toBeUndefined()
   })
 
-  it('仅插件独立模式兜底（无 core）→ undefined（四动词缺席语义保留）', () => {
-    const stub = { listBugs: async () => [], tag: 'plugin-stub' }
-    expect(resolveBugsFace({ reflect: pluginSeam(stub) })).toBeUndefined()
+  it('降级矩阵 bugs 面行：查询无应答（project 缺席）→ 恰一条 warn 文案含「bugs seam absent」+ 退 core/undefined', async () => {
+    const { queryPorts, diags } = portsHost(undefined)
+    // 无 core：独立模式兜底（读空清单/写拒不可用）→ undefined
+    expect(
+      await resolveBugsFace({
+        queryPorts,
+        diag: (p: DiagEventPayload) => diags.push(p),
+      } as never),
+    ).toBeUndefined()
+    expect(diags).toHaveLength(1)
+    expect(diags[0]!.level).toBe('warn')
+    expect(diags[0]!.event).toBe('bugs-face')
+    expect(String(diags[0]!.message)).toContain('bugs seam absent')
+    // 有 core：同一条 warn 后退 core（对照铁则——project 在场零诊断）
+    const core = face('core')
+    const diags2: DiagEventPayload[] = []
+    expect(
+      await resolveBugsFace({
+        forgeBugs: core,
+        queryPorts,
+        diag: (p: DiagEventPayload) => diags2.push(p),
+      } as never),
+    ).toBe(core)
+    expect(diags2).toHaveLength(1)
   })
 
-  it('reflect.get 抛错且无 core → undefined（不抛）', () => {
-    const reflect = {
-      get: () => {
-        throw new Error('ctx down')
-      },
-    }
-    expect(resolveBugsFace({ reflect })).toBeUndefined()
+  it('对照：project 在场 → 零降级诊断（防降级常态化假绿）', async () => {
+    const plugin = face('plugin')
+    const { queryPorts, diags } = portsHost(plugin)
+    expect(
+      await resolveBugsFace({
+        queryPorts,
+        diag: (p: DiagEventPayload) => diags.push(p),
+      } as never),
+    ).toBe(plugin)
+    expect(diags).toEqual([])
   })
 })

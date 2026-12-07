@@ -361,16 +361,48 @@ export function assembleTaskLoopToolFamily(
       expertKey,
     )
   }
-  // bugs 域服务面现查：插件缝 'forge.bugs'（project 提供，工厂形态）优先，缺席/劣形退 core
-  // 'forgeBugs'——与宿主 child.ts forgeBugsServiceOf 同序（bug 3a776ecc：旧取法 core 在前且把
-  // 插件工厂当服务查方法，插件在场恒读 core 或判缺席）。取法单源 bugs-face.ts；本插件不依赖
-  // project 包。两个消费位同源：bugsPresent（四动词入 allow 的在场裁定）+ recurrenceFaces
-  // （T2/T3 两 face 的台账读面）。每次调用现查不缓存（AGENTS 1.6）；缺席/劣形 = undefined。
-  const bugsFaceOf = (): RecurrenceBugsFace | undefined =>
-    resolveBugsFace(input.ctx as Parameters<typeof resolveBugsFace>[0])
+  // cordis serial 发射面现查（M2 查询缝——project-ports 查询与 bugs 面取法消费；绑定接收者，
+  // 每次消费点调用期求值不缓存——AGENTS 1.6；缺席/劣形/抛错 = undefined）
+  const serialEmitFaceOf = (): PluginEventEmit | undefined => {
+    try {
+      const serial = (input.ctx as { serial?: unknown }).serial
+      if (typeof serial === 'function')
+        return serial.bind(input.ctx) as PluginEventEmit
+    } catch {
+      // inject 门拒（名单未声明环境）= 缺席
+    }
+    return undefined
+  }
+  // bugs 域服务面现查：project 端口 'forge.bugs'（forge/project-ports-query 查询事件应答，
+  // 工厂形态）优先，查询无应答/劣形退 core 'forgeBugs'——与宿主 child.ts forgeBugsServiceOf
+  // 同序（bug 3a776ecc：旧取法 core 在前且把插件工厂当服务查方法，插件在场恒读 core 或判
+  // 缺席）。取法单源 bugs-face.ts（M2——forge.bugs 服务键反射读取退役，改查询事件现取）；
+  // 本插件不依赖 project 包。两个消费位同源：bugsPresent（四动词入 allow 的在场裁定）+
+  // recurrenceFaces（T2/T3 两 face 的台账读面）。每次调用现查不缓存（AGENTS 1.6）；
+  // serial 异步面——await 后再判定；查询无应答（project 缺席）= warn 留痕（bugs seam
+  // absent，降级矩阵 bugs 面行）+ 独立模式兜底。
+  const bugsFaceOf = async (): Promise<RecurrenceBugsFace | undefined> => {
+    // forgeBugs 属性访问惰性入闭包（cordis inject 门对未声明具名服务属性访问即抛——
+    // 装配期急切读取会炸整族装配；闭包内 try/catch 缺席兜底，与 bugs-face 取法同防）
+    let forgeBugs: unknown
+    try {
+      forgeBugs = (input.ctx as { forgeBugs?: unknown }).forgeBugs
+    } catch {
+      forgeBugs = undefined
+    }
+    const queryPorts = serialEmitFaceOf()
+    return resolveBugsFace({
+      ...(forgeBugs !== undefined ? { forgeBugs } : {}),
+      ...(queryPorts !== undefined ? { queryPorts } : {}),
+      ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
+    })
+  }
   // bug 四动词在场现查缝（bug 044a310c 同族——装配漏接判例）：deriveWorkerToolFilter 的
   // bugsPresent 此前从未注入 → 四动词恒被剔除 + warn。缺席 = false（既有降级语义不变）。
-  const bugsPresent = (): boolean => bugsFaceOf() !== undefined
+  // M2：bugs 面取法改查询事件（serial 异步）——本缝透传异步布尔（DispatchCoreDeps
+  // bugsPresent 消费点 await 后再判定）。
+  const bugsPresent = async (): Promise<boolean> =>
+    (await bugsFaceOf()) !== undefined
   // recurrence 两 face 生产接线（loop-recurrence-hardening §2.2 T2/T3——bug 0db72bcb 同族：
   // plugin-forge→task-loop 迁移时 createRecurrenceFaces 未迁，两 face 恒缺席 → T2 警示 /
   // T3 同缝拦截静默关停。建模报告探测 = probes 单轨（proposal 域已退役），probes 根派生 =
@@ -379,9 +411,8 @@ export function assembleTaskLoopToolFamily(
   //（装配期定稿，与 git 查找同源——空串 = 探测 false，机制惰性不拦）。
   const recurrenceFaces = createRecurrenceFaces({
     bugs: {
-      findRecurrenceCandidates: (projectId, scope) =>
-        bugsFaceOf()?.findRecurrenceCandidates(projectId, scope) ??
-        Promise.resolve([]),
+      findRecurrenceCandidates: async (projectId, scope) =>
+        (await bugsFaceOf())?.findRecurrenceCandidates(projectId, scope) ?? [],
     },
     resolveProjectDir: (projectId) => {
       const dir = services.resolveWsPath(projectId)

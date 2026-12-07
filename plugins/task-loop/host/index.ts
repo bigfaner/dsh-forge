@@ -73,6 +73,7 @@ import type {
   SpecListRow,
 } from '@dsh-forge/lib-api/plugin-events'
 import {
+  queryForgeProjectPorts,
   queryForgeSpecAnchor,
   queryForgeSpecList,
 } from '@dsh-forge/lib-api/plugin-events'
@@ -176,20 +177,22 @@ function settingsReadFaceOf(ctx: unknown): Pick<ForgeSettingsService, 'get'> {
 }
 
 /**
- * forge.projects 身份解析缝（bug 9407ff29——projectId → project_key 的 host 半解析源）：
- * plugins/project 五缝 forge.projects 结构消费（PROJECT_SEAM_KEYS.projects 同键——seam 为
- * 惰性工厂 provide，工厂调用产出 ProjectsServicePort；本面只取 getProject 行真值窄面）。
- * 现查永不缓存（AGENTS 1.6）；缝缺席/劣形/抛错 = undefined——快照族 fail-soft 降级由
- * remote 面承担（emitDiag 留痕）。
+ * project 端口身份解析缝（bug 9407ff29——projectId → project_key 的 host 半解析源）：
+ * M2 五缝退役（plugin-interaction-contract-m2）——forge.projects 服务键读取改为
+ * forge/project-ports-query 查询事件现取端口快照（serial 异步——await 后再判定），快照取
+ * 'forge.projects' 端口的 getProject 行真值窄面（ForgeProjectsIdentityFace 同形）。
+ * 现查永不缓存（AGENTS 1.6）；查询无应答/端口劣形/抛错 = undefined——快照族 fail-soft
+ * 降级由 remote 面承担（emitDiag 留痕）。
  */
 function lazyProjectsFace(ctx: unknown): ForgeTasksRemoteDeps['projects'] {
-  return () => {
+  return async () => {
     try {
-      const factory = (ctx as TaskLoopPluginCtx).reflect?.get?.(
-        PROJECT_SEAM_KEY,
+      const serial = (ctx as { serial?: unknown }).serial
+      if (typeof serial !== 'function') return undefined
+      const ports = await queryForgeProjectPorts(
+        serial.bind(ctx) as PluginEventEmit,
       )
-      if (typeof factory !== 'function') return undefined
-      const face = (factory as () => unknown)()
+      const face = ports?.['forge.projects']
       if (face === null || face === undefined || typeof face !== 'object')
         return undefined
       const candidate = face as { getProject?: unknown }
@@ -202,16 +205,16 @@ function lazyProjectsFace(ctx: unknown): ForgeTasksRemoteDeps['projects'] {
   }
 }
 /**
- * projectKey → 项目工作区根异步解析缝（bug 9b3c9a9b 生产接线真身）：forge.projects 面
- * 现查（lazyProjectsFace 同配方——惰性现查 + try/catch，检测结果零缓存）→ getProject()
- * .wsPath；项目未注册 / 面缺席 / 抛错 = undefined（fail-soft 不抛）。经装配 config
+ * projectKey → 项目工作区根异步解析缝（bug 9b3c9a9b 生产接线真身）：project 端口现查
+ * （lazyProjectsFace 同配方——查询事件现查 + try/catch，检测结果零缓存）→ getProject()
+ * .wsPath；项目未注册 / 查询无应答 / 抛错 = undefined（fail-soft 不抛）。经装配 config
  * resolveWsPathAsync 下发（worker 锚点节 forgeDir 派生 + 结算回收钩子两链消费）。
  */
 function resolveWsPathAsyncOf(
   ctx: unknown,
 ): (projectKey: string) => Promise<string | undefined> {
   return async (projectKey) => {
-    const projects = lazyProjectsFace(ctx)?.()
+    const projects = await lazyProjectsFace(ctx)?.()
     if (projects === undefined) return undefined
     try {
       const project = await projects.getProject(projectKey)
@@ -1226,7 +1229,7 @@ const taskLoopPlugin: TaskLoopPlugin = (
   const services = assembleTaskLoopServices(
     {
       ...config,
-      // bug 9b3c9a9b——resolveWsPath 生产真身接线（forge.projects 缝异步解析；显式 config
+      // bug 9b3c9a9b——resolveWsPath 生产真身接线（project 端口查询异步解析；显式 config
       // 注入优先，缺省即接缝——生产不再恒空串，回收钩子/worker 锚点节恢复可解析）
       resolveWsPathAsync:
         config.resolveWsPathAsync ?? resolveWsPathAsyncOf(ctx),
@@ -1382,18 +1385,15 @@ export type { QueryTaskResult } from './domain/tasks/query.js'
 // inject 名单（proposal 硬判据：装配行 inject 名单显式含 webServer——目标宿主必带；
 // 名单缺席 = ctx 属性访问被 cordis inject 门拒恒 undefined，fix-8 判例）。
 // M2 起 inject 名单只含官方服务（plugin-interaction-contract）：forge.projects 与 experts
-// 均为跨插件服务键，退出名单——forge.projects 经点分键 reflect.get 防御读取（lazyProjectsFace
-// 合法径，不在 inject 门管辖，缺席 fail-soft 降级「无任务数据」+ 诊断留痕）、experts 经
-// reflect.get('experts') 防御读取（assembly/tool-family expertsFaceOf fail-soft，缺席 =
-// generic 兜底档不阻载），两通道行为均不受 inject 名单影响。
+// 均为跨插件服务键，退出名单——forge.projects 经 forge/project-ports-query 查询事件现取
+// （lazyProjectsFace 合法径，serial 异步——缺席 fail-soft 降级「无任务数据」+ 诊断留痕）、
+// experts 经 reflect.get('experts') 防御读取（assembly/tool-family expertsFaceOf fail-soft，
+// 缺席 = generic 兜底档不阻载），两通道行为均不受 inject 名单影响。
 // tools = 单装工具族注册缝显式入名单（bug a033636f 修型——官方
 // ctx.tools.register 正门；缺席 fail-soft 零注册 + warn 留痕）。systemPrompt = 提示段注册缝
 // 显式入名单（prompt-cache-stability——forge:task-loop 段装配期注册正门，bug b41a866d
 // 装配缺口补回；缺席 fail-soft 零注册 + warn 留痕）。sessionProjections = forgeSchedule 编排
 // 投影注册缝显式入名单（forge-schedule-command——注册跳过 + warn 降级，spec 明文缝缺席回执报错）。
-/** forge.projects 缝键（plugins/project host/assembly/seams.ts PROJECT_SEAM_KEYS.projects
- *  同值——跨包结构消费，本包零依赖声明只持同值常量，漂移由 identity 解析面诊断兜底） */
-const PROJECT_SEAM_KEY = 'forge.projects'
 
 taskLoopPlugin.inject = [
   'webServer',

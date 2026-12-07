@@ -25,6 +25,7 @@ import {
   specPipelineSectionText,
 } from '../../host/prompt/index.js'
 import { XML_TAGS } from '@dsh-forge/lib-api/xml-tags'
+import { FORGE_PROJECT_PORTS_QUERY } from '@dsh-forge/lib-api/plugin-events'
 
 // ─────────────────────────── 合成会话/装配上下文 ───────────────────────────
 
@@ -231,21 +232,25 @@ describe('sessionAgentPresetOf——事件回放投影（出生头为基 + agent
 // ─────────────────────────── specsDir 单值现查（design 4.4 收窄） ───────────────────────────
 
 describe('resolveSpecsDirOf——会话 cwd → 归属 → 锚 → spec.dir 解析（每次调用现求值）', () => {
-  /** 三缝桩（惰性工厂 provide 形态——reflect.get(缝键) 返回工厂） */
+  /** project 端口查询替身（M2——ctx.serial 应答 forge/project-ports-query 快照；
+   *  faces 键 = 端口键，与降级矩阵四行的缝名一致） */
   function seamCtx(
     faces: Record<string, unknown>,
     calls: { cwd?: string[]; projectId?: string[] } = {},
+    opts: { noAnswer?: boolean } = {},
   ) {
     return {
-      reflect: {
-        get: (name: string) => () => {
-          const face = faces[name]
+      serial: (event: string) => {
+        if (event !== FORGE_PROJECT_PORTS_QUERY || opts.noAnswer === true)
+          return Promise.resolve(undefined)
+        const snapshot: Record<string, unknown> = {}
+        for (const [name, face] of Object.entries(faces)) {
           if (
             name === 'forge.projectResolution' &&
             typeof (face as { resolveProject?: unknown })?.resolveProject ===
               'function'
           ) {
-            return {
+            snapshot[name] = {
               resolveProject: (cwd: string) => {
                 calls.cwd?.push(cwd)
                 return (
@@ -253,13 +258,14 @@ describe('resolveSpecsDirOf——会话 cwd → 归属 → 锚 → spec.dir 解�
                 ).resolveProject(cwd)
               },
             }
+            continue
           }
           if (
             name === 'forge.dirFacts' &&
             typeof (face as { listAnchors?: unknown })?.listAnchors ===
               'function'
           ) {
-            return {
+            snapshot[name] = {
               listAnchors: (projectId: string) => {
                 calls.projectId?.push(projectId)
                 return (
@@ -267,9 +273,11 @@ describe('resolveSpecsDirOf——会话 cwd → 归属 → 锚 → spec.dir 解�
                 ).listAnchors(projectId)
               },
             }
+            continue
           }
-          return face
-        },
+          snapshot[name] = face
+        }
+        return Promise.resolve(snapshot)
       },
     }
   }
@@ -321,7 +329,7 @@ describe('resolveSpecsDirOf——会话 cwd → 归属 → 锚 → spec.dir 解�
     expect(calls.projectId).toEqual(['p-plain'])
   })
 
-  it('降级径：无 cwd / 缝缺席 / 未归属 / 锚键缺席 / 缝抛错 = undefined + diag 留痕', async () => {
+  it('降级径：无 cwd / 查询无应答（project 缺席）/ 缝缺席 / 未归属 / 锚键缺席 / 端口抛错 = undefined + diag 留痕', async () => {
     const lines: string[] = []
     const diag = (l: string) => lines.push(l)
     const ok = {
@@ -331,6 +339,16 @@ describe('resolveSpecsDirOf——会话 cwd → 归属 → 锚 → spec.dir 解�
     expect(
       await resolveSpecsDirOf(seamCtx(ok), undefined, diag),
     ).toBeUndefined()
+    // 降级矩阵提示段行：project 整体缺席（查询无应答）→ 段文本退相对根记法（undefined）
+    // + 恰一条 warn 文案含「缝缺席」
+    expect(
+      await resolveSpecsDirOf(
+        seamCtx(ok, {}, { noAnswer: true }),
+        'Z:\\x',
+        diag,
+      ),
+    ).toBeUndefined()
+    expect(lines.filter((l) => l.includes('缝缺席'))).toHaveLength(1)
     expect(
       await resolveSpecsDirOf(
         seamCtx({ 'forge.dirFacts': ok['forge.dirFacts'] }),
@@ -348,7 +366,7 @@ describe('resolveSpecsDirOf——会话 cwd → 归属 → 锚 → spec.dir 解�
     expect(
       await resolveSpecsDirOf(seamCtx(ok), 'Z:\\unregistered', diag),
     ).toBeUndefined()
-    // 工厂产出劣形（listAnchors 非函数）= 缝缺席
+    // 端口产出劣形（listAnchors 非函数）= 端口缺席
     expect(
       await resolveSpecsDirOf(
         seamCtx({ ...ok, 'forge.dirFacts': { listAnchors: 42 } }),
@@ -356,14 +374,10 @@ describe('resolveSpecsDirOf——会话 cwd → 归属 → 锚 → spec.dir 解�
         diag,
       ),
     ).toBeUndefined()
-    const throwing = {
-      reflect: {
-        get: () => () => {
-          throw new Error('boom')
-        },
-      },
-    }
-    expect(await resolveSpecsDirOf(throwing, 'Z:\\x', diag)).toBeUndefined()
+    // 查询通道缺席（非 cordis 宿主——serial 不在场）= 查询无应答同径
+    expect(
+      await resolveSpecsDirOf({ reflect: {} }, 'Z:\\x', diag),
+    ).toBeUndefined()
     // 归属已定但锚键缺失 = undefined
     const partial = seamCtx({
       'forge.projectResolution': {
@@ -381,6 +395,24 @@ describe('resolveSpecsDirOf——会话 cwd → 归属 → 锚 → spec.dir 解�
     expect(
       lines.some((l) => l.includes('目录键 project.probes_dir 缺席')),
     ).toBe(true)
+  })
+
+  it('对照（project 在场）：同路径零「缝缺席」诊断（防降级常态化假绿）', async () => {
+    const lines: string[] = []
+    const diag = (l: string) => lines.push(l)
+    const ctx = seamCtx(
+      {
+        'forge.projectResolution': {
+          resolveProject: async () => ({ projectId: 'p-main', isGit: true }),
+        },
+        'forge.dirFacts': { listAnchors: async () => anchors },
+      },
+      {},
+    )
+    expect(await resolveSpecsDirOf(ctx, 'Z:\\proj\\wt', diag)).toBe(
+      'Z:\\proj\\.forge\\specs',
+    )
+    expect(lines.filter((l) => l.includes('缝缺席'))).toEqual([])
   })
 
   it('sessionCwdOf：header.cwd 字符串在场才给值', () => {
@@ -451,7 +483,8 @@ describe('registerSpecPromptSections——forge:pipeline 单段注册（doc-styl
 // ─────────────────────────── 官方 system-prompt/assemble waterfall 监听 ───────────────────────────
 
 describe('system-prompt/assemble 监听——只服务 forge:spec-state 的 specsDir 单值', () => {
-  /** cordis ctx 桩：systemPrompt + 事件总线 + 缝面 */
+  /** cordis ctx 桩：systemPrompt + 事件总线 + project 端口查询面（M2——faces 键 = 端口键，
+   *  经 serial 应答 forge/project-ports-query 快照） */
   function hostStub(faces: Record<string, unknown> = {}) {
     const listeners: ((
       assembly: unknown,
@@ -465,8 +498,11 @@ describe('system-prompt/assemble 监听——只服务 forge:spec-state 的 spec
       },
       reflect: {
         provide: () => () => {},
-        get: (name: string) => () => faces[name],
       },
+      serial: (event: string) =>
+        Promise.resolve(
+          event === FORGE_PROJECT_PORTS_QUERY ? { ...faces } : undefined,
+        ),
       emit: () => {},
       on: (
         event: string,

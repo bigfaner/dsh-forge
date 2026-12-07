@@ -92,12 +92,10 @@ async function mountBoth(): Promise<{
   })
   rootCtx.reflect.provide('systemPrompt', { section: () => [] })
   rootCtx.reflect.provide('workspaceRegistry', {})
-  rootCtx.reflect.provide('forge.projects', {})
+  // M2 五缝/专家键退役：forge.projects 与 experts 假体行删除（残余 provide 会掩盖
+  // 「缺席可加载」回归——test-strategy §0）；两键消费均已改查询事件 / reflect 防御读取。
   rootCtx.reflect.provide('sessionProjections', { register: () => undefined })
   rootCtx.reflect.provide('agents', {})
-  rootCtx.reflect.provide('experts', {})
-  // task-loop inject 名单含 "experts"——缺席时 cordis inject 门把 fiber 永久 pending
-  // （零注册、零诊断的静默早退，判例见 fix-1 探针），假体必须覆盖名单全键。
   rootCtx.reflect.provide('webServer', {})
   const fiberSpec = rootCtx.plugin(specPlugin as never, specConfig)
   const fiberLoop = rootCtx.plugin(taskLoopPlugin as never, {

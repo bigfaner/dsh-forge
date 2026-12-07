@@ -83,8 +83,9 @@ export interface TaskLoopAssemblyConfig {
   /** projectKey → 项目检出根（taskDetail git 只读查找 cwd；缺席 = 空串降级——actualFiles 走 payload files 面） */
   readonly resolveWsPath?: (projectKey: string) => string
   /**
-   * projectKey → 项目工作区根（异步缝——bug 9b3c9a9b 生产装配接线：host/index.ts 接
-   * forge.projects 面 getProject().wsPath，项目未注册/面缺席 = undefined）。在场即优先于
+   * projectKey → 项目工作区根（异步缝——bug 9b3c9a9b 生产装配接线：host/index.ts 经
+   * forge/project-ports-query 查询现取 'forge.projects' 端口 getProject().wsPath（M2 五缝
+   * 退役），项目未注册/查询无应答 = undefined）。在场即优先于
    * 同步 resolveWsPath 消费（worker 锚点节 forgeDir 派生 + 结算回收钩子 getProject）；
    * 缺席 = 同步缝形态兼容不变。
    */
@@ -322,7 +323,8 @@ export function createDefaultResolveWorkerContext(deps: {
         'warn',
       )
     }
-    // ws 根解析：异步缝在场即优先（生产 forge.projects 接线——bug 9b3c9a9b），缺席退同步缝
+    // ws 根解析：异步缝在场即优先（生产 project-ports 查询接线——bug 9b3c9a9b，M2 五缝
+    // 退役后经 forge/project-ports-query 现取），缺席退同步缝
     const ws =
       deps.resolveWsPathAsync !== undefined
         ? ((await deps.resolveWsPathAsync(projectKey)) ?? '')
@@ -571,7 +573,8 @@ export function assembleTaskLoopServices(
   const retroMaterialsOf =
     containerDirDefaultOf !== undefined
       ? async (projectKey: string, slug: string): Promise<RetroMaterials> => {
-          // ws 根解析：异步缝在场即优先（生产 forge.projects 接线），缺席退同步缝——worker 锚点节同口径
+          // ws 根解析：异步缝在场即优先（生产 project-ports 查询接线——M2 五缝退役后经
+          // forge/project-ports-query 现取），缺席退同步缝——worker 锚点节同口径
           const ws =
             config.resolveWsPathAsync !== undefined
               ? ((await config.resolveWsPathAsync(projectKey)) ?? '')

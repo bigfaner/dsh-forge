@@ -155,14 +155,15 @@ async function mountBoth(): Promise<{
   })
   rootCtx.reflect.provide('systemPrompt', { section: () => [] })
   rootCtx.reflect.provide('workspaceRegistry', {})
-  rootCtx.reflect.provide('forge.projects', {})
+  // M2 五缝/专家键退役（plugin-interaction-contract-m2）：forge.projects 与 experts 假体行
+  // 删除（残余 provide 会掩盖「缺席可加载」回归——test-strategy §0）；两键消费均改查询
+  // 事件 / reflect 防御读取，缺席 = 降级不阻载。
   rootCtx.reflect.provide('sessionProjections', {
     register: async () => ({
       stateOf: () => ({ chainId: null, slugs: [], done: [], open: false }),
     }),
   })
   rootCtx.reflect.provide('agents', {})
-  rootCtx.reflect.provide('experts', {})
   rootCtx.reflect.provide('webServer', {})
   rootCtx.reflect.provide('commands', {
     layers: {},

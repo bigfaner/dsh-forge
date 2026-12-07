@@ -6,7 +6,7 @@
     {
       "channel": "service-key",
       "scanAnchor": "ctx.reflect.get/provide 第一实参（字面量或常量标识符，标识符经全仓常量表回值）；provide.call(reflect, CONST, …) 接收者显传形态第二实参位；循环 provide 常量表形态（key 经解构绑定追溯本文件常量对象/数组表，命中时表内每值各记一次调用点）",
-      "entries": 10
+      "entries": 6
     },
     {
       "channel": "cordis-event",
@@ -170,97 +170,6 @@
       "note": "expert-squad 提供 experts 注册表；spec/knowledge/task-loop 每消费点现查不缓存（AGENTS 1.6）；forge 侧两处直读（registerBuiltinExpertsRoot 注册现查 + 在场守卫逐键直读 EXPERTS_SERVICE_KEY——盘点补登同批由计算键拼名改直读后计入）"
     },
     {
-      "id": "forge.projects",
-      "export": "forge.projects",
-      "channel": "service-key",
-      "producer": {
-        "required": 0,
-        "found": 0,
-        "sites": [],
-        "match": {
-          "kind": "reflect",
-          "method": "provide",
-          "key": "forge.projects",
-          "packages": ["project"]
-        }
-      },
-      "consumer": {
-        "required": 1,
-        "found": 2,
-        "sites": [
-          "plugins/forge/host/index.ts",
-          "plugins/task-loop/host/index.ts"
-        ],
-        "match": {
-          "kind": "reflect",
-          "method": "get",
-          "key": "forge.projects"
-        }
-      },
-      "status": "wired",
-      "note": "project 五缝点分缝（PROJECT_SEAM_KEYS.projects 同值）——spec/task-loop typert 身份解析现查；M2 task 4——project 侧 provide 面退役（五缝 provider 表 + forge/project-ports-query 查询应答取代 reflect.provide），producer 侧改登记 required 0（spec/task-loop 消费面在任务 5 退役时再收口）"
-    },
-    {
-      "id": "forge.worktrees",
-      "export": "forge.worktrees",
-      "channel": "service-key",
-      "producer": {
-        "required": 0,
-        "found": 0,
-        "sites": [],
-        "match": {
-          "kind": "reflect",
-          "method": "provide",
-          "key": "forge.worktrees",
-          "packages": ["project"]
-        }
-      },
-      "consumer": {
-        "required": 1,
-        "found": 2,
-        "sites": [
-          "plugins/spec/host/assembly/typert-remotes.ts",
-          "plugins/task-loop/host/assembly/typert-remotes.ts"
-        ],
-        "match": {
-          "kind": "reflect",
-          "method": "get",
-          "key": "forge.worktrees"
-        }
-      },
-      "status": "wired",
-      "note": "project 五缝 worktrees 缝——spec/task-loop 键族快照清单源（缺席回退单键降级）；M2 task 4——project 侧 provide 面退役（同 forge.projects 改登记 required 0，任务 5 消费侧退役时再收口）"
-    },
-    {
-      "id": "forge.projectResolution",
-      "export": "forge.projectResolution",
-      "channel": "service-key",
-      "producer": {
-        "required": 0,
-        "found": 0,
-        "sites": [],
-        "match": {
-          "kind": "reflect",
-          "method": "provide",
-          "key": "forge.projectResolution",
-          "packages": ["project"]
-        }
-      },
-      "consumer": {
-        "required": 1,
-        "found": 1,
-        "sites": ["plugins/spec/host/prompt/index.ts"],
-        "match": {
-          "kind": "literal",
-          "literal": "forge.projectResolution",
-          "packages": ["spec"],
-          "anchor": "call-arg"
-        }
-      },
-      "status": "wired",
-      "note": "project 五缝归属解析缝（PROJECT_SEAM_KEYS.projectResolution 同值）——spec 提示段项目归属现查 seamFaceOf(ctx, 'forge.projectResolution', 'resolveProject')；M2 task 4——project 侧 provide 面退役（改登记 required 0，producer = resolveProjectSeamProviders provider 表非反射）；盘点补登 2026-12-08（M2 task 4 改造前补登——五缝反射面退役改造中不因漏登红挡路）"
-    },
-    {
       "id": "dirKeys.<declarer>",
       "export": "dirKeys.<declarer>（约定名前缀）",
       "channel": "service-key",
@@ -329,6 +238,20 @@
       "channel": "cordis-event",
       "mode": "serial",
       "producer": {
+        "required": 2,
+        "found": 4,
+        "sites": [
+          "plugins/spec/host/assembly/typert-remotes.ts",
+          "plugins/spec/host/prompt/index.ts",
+          "plugins/task-loop/host/assembly/typert-remotes.ts",
+          "plugins/task-loop/host/index.ts"
+        ],
+        "match": {
+          "kind": "lib-call",
+          "exports": ["queryForgeProjectPorts"]
+        }
+      },
+      "consumer": {
         "required": 1,
         "found": 1,
         "sites": ["plugins/project/host/index.ts"],
@@ -337,18 +260,8 @@
           "exports": ["onForgeProjectPortsQuery"]
         }
       },
-      "consumer": {
-        "required": 0,
-        "found": 0,
-        "sites": [],
-        "match": {
-          "kind": "reflect",
-          "method": "get",
-          "key": "forge/project-ports-query"
-        }
-      },
       "status": "wired",
-      "note": "M2 task 4：project 五缝 provider 表查询应答面（onForgeProjectPortsQuery——每次 portsOf() 现答）；消费方 task-loop/spec 的 queryForgeProjectPorts 现查在后续任务接线，届时 consumer 改 lib-call 判定"
+      "note": "M2 task 5：task-loop/spec 五缝服务键读取退役改经查询事件现取端口快照（queryForgeProjectPorts serial 现查不缓存——身份解析/键族快照/bugs 面/spec 提示段四消费点，await 后再判定）→ project onForgeProjectPortsQuery 每次 portsOf() 现答；五缝 service-key 条目（forge.projects/forge.worktrees/forge.projectResolution/forge.dirFacts/forge.bugs）随本批整条出清"
     },
     {
       "id": "forge/task-settled",
@@ -479,63 +392,6 @@
       },
       "status": "wired",
       "note": "task-loop /forge-schedule 发射侧（2.1）→ spec 提供方监听（fix-4——onForgeSpecAnchorQuery 类型化挂接，复用域服务 getSpecAnchor；消费方判定改 lib-call）——双侧俱在"
-    },
-    {
-      "id": "forge.dirFacts",
-      "export": "forge.dirFacts",
-      "channel": "service-key",
-      "producer": {
-        "required": 0,
-        "found": 0,
-        "sites": [],
-        "match": {
-          "kind": "reflect",
-          "method": "provide",
-          "key": "forge.dirFacts",
-          "packages": ["project"]
-        }
-      },
-      "consumer": {
-        "required": 1,
-        "found": 1,
-        "sites": ["plugins/spec/host/prompt/index.ts"],
-        "match": {
-          "kind": "literal",
-          "literal": "forge.dirFacts",
-          "packages": ["spec"],
-          "anchor": "call-arg"
-        }
-      },
-      "status": "wired",
-      "note": "project 五缝 dirFacts 缝（PROJECT_SEAM_KEYS.dirFacts 同值）——spec 提示段锚清单现查 seamFaceOf(ctx, 'forge.dirFacts', 'listAnchors')；M2 task 4——project 侧 provide 面退役（改登记 required 0）；盘点补登 2026-12-07"
-    },
-    {
-      "id": "forge.bugs",
-      "export": "forge.bugs",
-      "channel": "service-key",
-      "producer": {
-        "required": 0,
-        "found": 0,
-        "sites": [],
-        "match": {
-          "kind": "reflect",
-          "method": "provide",
-          "key": "forge.bugs",
-          "packages": ["project"]
-        }
-      },
-      "consumer": {
-        "required": 1,
-        "found": 1,
-        "sites": ["plugins/task-loop/host/assembly/bugs-face.ts"],
-        "match": {
-          "kind": "reflect",
-          "method": "get",
-          "key": "forge.bugs"
-        }
-      },
-      "status": "wired",
-      "note": "project 五缝 bugs 缝（PROJECT_SEAM_KEYS.bugs 同值，工厂形态 () => service）——task-loop bugs 面工厂现查（forge.bugs seam absent 即 throw，独立模式兜底 stubBugsService）；M2 task 4——project 侧 provide 面退役（同 forge.projects 改登记 required 0，任务 5 消费侧退役时再收口）；盘点补登 2026-12-07"
     },
     {
       "id": "forgeCombo",

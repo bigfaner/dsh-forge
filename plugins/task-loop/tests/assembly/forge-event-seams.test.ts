@@ -352,9 +352,7 @@ describe('forge/spec-list-query / forge/spec-anchor-query 发射缝装配锚（�
       },
     }
     root.reflect.provide('webServer', {})
-    root.reflect.provide('forge.projects', {})
     root.reflect.provide('tools', { register: () => () => {} })
-    root.reflect.provide('experts', {})
     root.reflect.provide('systemPrompt', {})
     root.reflect.provide('sessionProjections', {
       register: async () => ({

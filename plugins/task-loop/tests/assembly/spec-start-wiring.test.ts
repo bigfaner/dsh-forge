@@ -153,7 +153,6 @@ async function mountPlugins(
   })
   ctx.reflect.provide('systemPrompt', { section: () => [] })
   ctx.reflect.provide('workspaceRegistry', {})
-  ctx.reflect.provide('forge.projects', {})
   ctx.reflect.provide('sessionProjections', { register: () => undefined })
   // agents 注册表假体（spec 交接写点经 agents.get(sessionId).session.append 取会话——
   // 记录型 append 即 forge/spec-handoff 写入断言面）
@@ -172,7 +171,6 @@ async function mountPlugins(
       },
     }),
   })
-  ctx.reflect.provide('experts', {})
   ctx.reflect.provide('webServer', {})
   ctx.reflect.provide('commands', {
     layers: {},

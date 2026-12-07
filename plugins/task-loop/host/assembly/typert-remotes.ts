@@ -30,6 +30,12 @@ import { rootCtxOf } from '@dsh-forge/lib-util'
 import { TASK_STATUSES, type TaskStatus } from '@dsh-forge/lib-api/labels'
 import { FORGE_TASKS_SERVICE_KEY } from '../../shared/contract-constants.js'
 import { canonicalizePath, projectKeyOf } from '@dsh-forge/lib-path'
+// M2 五缝退役（plugin-interaction-contract-m2）：forge.projects/forge.worktrees 服务键读取
+// 退役，改经 forge/project-ports-query 查询事件现取端口快照（serial 异步——await 后再判定）。
+import {
+  queryForgeProjectPorts,
+  type PluginEventEmit,
+} from '@dsh-forge/lib-api/plugin-events'
 // 快照族入参的 wire 契约单源（lib/api TasksChannelRequests——界面侧同此契约）：身份 projectId，
 // 容器引用 source{kind,slug}。bug 553ec45a：此前入参从域层查询类型拼出只认 slug，界面发
 // source / featureSlug——graph 缺必填 slug 触发协议包边界校验失败、list/stats 的 source 被忽略
@@ -126,8 +132,8 @@ export interface TasksFollowQuery {
 //    保证（AGENTS 1.1 硬约束）。domain 查询类型仍持 projectKey（工具/loop 面 cwd 绑定语义
 //    不变）——remote 面 Omit 换身份为唯一改型位。
 
-/** forge.projects 缝结构窄面（projectId → 行真值——plugins/project 五缝 forge.projects
- *  同键结构消费；expert-squad 同径不依赖该包，结构兼容最小面） */
+/** project 端口结构窄面（projectId → 行真值——project-ports 查询快照 'forge.projects'
+ *  端口结构消费；expert-squad 同径不依赖该包，结构兼容最小面） */
 export interface ForgeProjectsIdentityFace {
   getProject(projectId: string): Promise<{ readonly wsPath: string } | null>
 }
@@ -174,8 +180,8 @@ export interface TasksRemoteAcSettlementsRequest
   readonly projectId: string
 }
 
-/** forge.worktrees 注册面结构窄面（worktree 键族清单——plugins/project 五缝 forge.worktrees
- *  同键结构消费：list({projectRoot}) → entries[].path（WorktreeEntryDto.path 窄面）；
+/** forge.worktrees 注册面结构窄面（worktree 键族清单——project 端口快照 'forge.worktrees'
+ *  端口结构消费：list({projectRoot}) → entries[].path（WorktreeEntryDto.path 窄面）；
  *  本面零包依赖，结构兼容最小面——同 ForgeProjectsIdentityFace 形态） */
 export interface ForgeWorktreesFamilyFace {
   list(q: {
@@ -183,27 +189,38 @@ export interface ForgeWorktreesFamilyFace {
   }): Promise<{ readonly entries: readonly { readonly path: string }[] }>
 }
 /**
+ * cordis serial 发射面现查（M2 查询缝——ctx.serial 防御读取绑定接收者；缺席/劣形/抛错 =
+ * undefined，查询降级由消费方承担）。每次调用期求值不缓存（AGENTS 1.6）。
+ */
+function serialEmitOf(ctx: unknown): PluginEventEmit | undefined {
+  try {
+    const serial = (ctx as { serial?: unknown }).serial
+    if (typeof serial === 'function') return serial.bind(ctx) as PluginEventEmit
+  } catch {
+    // inject 门拒（名单未声明环境）= 缺席
+  }
+  return undefined
+}
+
+/**
  * forge.worktrees 键族缝组合根取法（f5 键族聚合——快照族 worktree 键清单源单源）：
- * plugins/project 五缝 forge.worktrees 结构消费（PROJECT_SEAM_KEYS.worktrees 同键——
- * 缝为惰性工厂 provide，工厂调用产 face；本面只取 list 清单窄面 entries[].path）。
- * 现查永不缓存（AGENTS 1.6）；三级劣形收窄：reflect.get 产出非函数（劣形①）→ 工厂
- * 调用产出 null/原始值（劣形②）→ face.list 非函数（劣形③），均 undefined——remote
- * 面回退单键降级承担；取法恒走 "forge.worktrees" 点分键（ctxReflectGet 同 project 缝）。
- * 留痕（评审 E①）：本取法与 plugins/spec 同型复制、未收敛跨插件单源——收敛需新建
- * 共享包（超出本任务影响范围）；形状漂移由两侧组合根 pin（worktrees-face-pin）对锁。
+ * M2 起经 forge/project-ports-query 查询事件现取端口快照（serial 异步——await 后再判定），
+ * 快照取 'forge.worktrees' 端口的 list 清单窄面 entries[].path。现查永不缓存（AGENTS 1.6）；
+ * 三级劣形收窄：查询无应答/抛错（劣形①）→ 端口键缺席或非对象（劣形②）→ face.list 非函数
+ * （劣形③），均 undefined——remote 面回退单键降级承担。留痕（评审 E①）：本取法与
+ * plugins/spec 同型复制、未收敛跨插件单源——收敛需新建共享包（超出本任务影响范围）；
+ * 形状漂移由两侧组合根 pin（worktrees-face-pin）对锁。
  */
 export function lazyWorktreesFace(
   ctx: unknown,
-): () => ForgeWorktreesFamilyFace | undefined {
-  return () => {
+): () => Promise<ForgeWorktreesFamilyFace | undefined> {
+  return async () => {
     try {
-      const factory = (
-        ctx as { reflect?: { get?(name: string): unknown } }
-      ).reflect?.get?.('forge.worktrees')
-      if (typeof factory !== 'function') return undefined
-      const face = (factory as () => unknown)()
-      if (face === null || face === undefined || typeof face !== 'object')
-        return undefined
+      const emit = serialEmitOf(ctx)
+      if (emit === undefined) return undefined
+      const ports = await queryForgeProjectPorts(emit)
+      const face = ports?.['forge.worktrees']
+      if (face === null || typeof face !== 'object') return undefined
       const candidate = face as { list?: unknown }
       return typeof candidate.list === 'function'
         ? (candidate as ForgeWorktreesFamilyFace)
@@ -216,7 +233,7 @@ export function lazyWorktreesFace(
 
 /** 项目身份未解析 typed message（钉单源——实现与测试同引本函数） */
 export function projectUnresolvedMessage(projectId: string): string {
-  return `forge.tasks project 未解析（forge.projects 缝缺席或 projectId 未命中）：projectId=${projectId}`
+  return `forge.tasks project 未解析（project-ports 查询无应答或 projectId 未命中）：projectId=${projectId}`
 }
 
 /** query 方法入参（显式命名边界类型——四节 include 门控；agent 面同形） */
@@ -248,17 +265,23 @@ export interface ForgeTasksRemoteDeps {
   /** 诊断缝（装配/降级留痕——禁直落 console 新增站点，走 config.diag 注入面） */
   readonly diag?: (line: string) => void
   /**
-   * forge.projects 身份解析缝（惰性现查——每个消费点调用期求值，AGENTS 1.6；缺席 =
-   * 解析失败 fail-soft 降级「无任务数据」+ 诊断留痕，不静默空集）。253b8265 判例同族：
-   * 缝生命周期绑由 host/index.ts inject 名单显式声明承担，本面零缓存。
+   * project 端口身份解析缝（惰性现查——每个消费点调用期求值，AGENTS 1.6；缺席 =
+   * 解析失败 fail-soft 降级「无任务数据」+ 诊断留痕，不静默空集）。M2 起：装配面注
+   * queryForgeProjectPorts 查询闭包（serial 异步——消费点 await 后再判定）；同步闭包
+   * 仍兼容（union 档——测试桩同步面）。
    */
-  readonly projects?: () => ForgeProjectsIdentityFace | undefined
+  readonly projects?:
+    | (() => ForgeProjectsIdentityFace | undefined)
+    | (() => Promise<ForgeProjectsIdentityFace | undefined>)
   /**
    * forge.worktrees 注册面缝（惰性现查——每个消费点调用期求值，AGENTS 1.6）：键族解析
    * 依据（主根 wsPath → 注册面 worktree 清单 → 各 path 派生 worktree 键）；缺席/抛错 =
-   * 快照族回退单键现状（worktrees 注册缝缺席降级），诊断留痕不静默。
+   * 快照族回退单键现状（worktrees 注册缝缺席降级），诊断留痕不静默。M2 起：装配面注
+   * queryForgeProjectPorts 查询闭包（serial 异步——消费点 await 后再判定）。
    */
-  readonly worktrees?: () => ForgeWorktreesFamilyFace | undefined
+  readonly worktrees?:
+    | (() => ForgeWorktreesFamilyFace | undefined)
+    | (() => Promise<ForgeWorktreesFamilyFace | undefined>)
   /**
    * 活循环登记读缝（循环登记表 LoopRecord 的结构窄面——list 水化 activeLoop 的数据源；
    * 调用期现查不缓存，AGENTS 1.6）。缺席 = 卡面不带 activeLoop（概览容器下拉回落 slug 序）。
@@ -497,17 +520,18 @@ export class ForgeTasksRemote extends TypertRemoteService {
   }
 
   /**
-   * 项目身份解析（host 半单点——projectId → {wsPath, project_key}）：forge.projects 缝现查
-   * getProject().wsPath → deriveProjectKey 本地派生（lib-path 单源）；缝缺席/未命中/
-   * 抛错 = 诊断留痕（不静默）返回 undefined——快照族调用方降级「无任务数据」。
+   * 项目身份解析（host 半单点——projectId → {wsPath, project_key}）：project 端口查询现查
+   * （forge/project-ports-query serial——await 后再判定）getProject().wsPath → deriveProjectKey
+   * 本地派生（lib-path 单源）；查询无应答（project 缺席——降级矩阵身份解析缝缺席行）/
+   * 未命中/抛错 = 诊断留痕（不静默）返回 undefined——快照族调用方降级「无任务数据」。
    */
   private async resolveProject(
     projectId: string,
   ): Promise<{ readonly wsPath: string; readonly key: string } | undefined> {
-    const projects = this.deps.projects?.()
+    const projects = await this.deps.projects?.()
     if (projects === undefined) {
       this.deps.diag?.(
-        `[forgeTasks] 身份解析缝缺席（forge.projects）——快照族降级无任务数据：projectId=${projectId}`,
+        `[forgeTasks] 身份解析缝缺席（project-ports 查询无应答）——快照族降级无任务数据：projectId=${projectId}`,
       )
       return undefined
     }
@@ -554,10 +578,10 @@ export class ForgeTasksRemote extends TypertRemoteService {
   private async keyFamilyOf(projectId: string): Promise<string[]> {
     const main = await this.resolveProject(projectId)
     if (main === undefined) return []
-    const worktrees = this.deps.worktrees?.()
+    const worktrees = await this.deps.worktrees?.()
     if (worktrees === undefined) {
       this.deps.diag?.(
-        `[forgeTasks] 键族缝缺席（forge.worktrees）——快照族回退主根兜底单键（写侧已确定性归拢）：projectId=${projectId}`,
+        `[forgeTasks] 键族缝缺席（project-ports 查询无应答或 worktrees 端口缺席）——快照族回退主根兜底单键（写侧已确定性归拢）：projectId=${projectId}`,
       )
       return [main.key]
     }

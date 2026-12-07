@@ -17,6 +17,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
 import { FORGE_BASE_DIR_ENTRIES, resolveForgeDirs } from '@dsh-forge/lib-path'
+import { FORGE_PROJECT_PORTS_QUERY } from '@dsh-forge/lib-api/plugin-events'
 import { FORGE_TASKS_SERVICE_KEY } from '../../shared/contract-constants.js'
 import {
   assembleTaskLoopServices,
@@ -199,10 +200,18 @@ describe('worker 规格目录经注册表 spec.dir 解析（forge-dirs-unificati
     mkdirSync(join(wsEntry, '.forge', 'specs', 'feat-x'), { recursive: true })
     const tasksHome = mkdtempSync(join(tmpdir(), 'task-loop-spec-entry-home-'))
     const provided = new Map<string, unknown>()
-    // forge.projects 身份缝（生产 resolveWsPathAsync 消费面——getProject().wsPath 供 ws 根）
-    provided.set('forge.projects', () => ({
-      getProject: async () => ({ wsPath: wsEntry }),
-    }))
+    // project 端口替身（M2——生产 resolveWsPathAsync 消费面经 project-ports 查询现取：
+    // 快照 'forge.projects' 端口 getProject().wsPath 供 ws 根）
+    const serial = (event: string): Promise<unknown> =>
+      Promise.resolve(
+        event === FORGE_PROJECT_PORTS_QUERY
+          ? {
+              'forge.projects': {
+                getProject: async () => ({ wsPath: wsEntry }),
+              },
+            }
+          : undefined,
+      )
     // spec 插件声明（生产宿主经 reflect.provide('dirKeys.spec') 提供——get 取值面同源）
     provided.set('dirKeys.spec', SPEC_DIR_ENTRIES)
     const getSpy = vi.fn((name: string) => provided.get(name))
@@ -220,6 +229,7 @@ describe('worker 规格目录经注册表 spec.dir 解析（forge-dirs-unificati
         },
       },
       emit: () => {},
+      serial,
       tools: { register: () => () => {} },
     }
     const dispose = taskLoopPlugin(ctx as never, {

@@ -161,9 +161,10 @@ export interface DispatchCoreDeps {
   /**
    * project bugs 服务在场现查缝（模块④ bug 三动词跨域条件段——调用期求值，检测结果禁止
    * 缓存；true = recordBug/resolveBug/getBug 并入 worker allow 管线必备）。缺席 = 三动词
-   * 剔除 + diag warn 留痕。
+   * 剔除 + diag warn 留痕。M2：bugs 面取法改 project-ports 查询事件（serial 异步）——
+   * 可同步可异步（消费点 await 后再判定，globalToolNames 同款 union 档）。
    */
-  readonly bugsPresent?: () => boolean
+  readonly bugsPresent?: () => boolean | Promise<boolean>
   /** 结算行读缝（v1 列面——submit 全语义载荷归 task_settlements 行；透传 settleWorkerRun） */
   readonly settlements?: SettleSettlementsFace
   /** 诊断发射缝（diag-face-consolidation——结算核 fail-soft 告警走 diag 面；透传 settleWorkerRun） */
@@ -715,9 +716,12 @@ export async function spawnClaimed(
     // 在 child 创建窗口 loud 拆 spawn。bug 三动词跨域条件段：deps.bugsPresent 在场现查。
     const registered =
       (await deps.globalToolNames?.()) ?? registeredToolNamesOf(exec.parent)
+    // bug 三动词跨域条件段：deps.bugsPresent 在场现查（M2 查询缝——可异步，await 后再判定；
+    // 结果以同步闭包回传 deriveWorkerToolFilter 现查选项——单次派发内单点求值，不跨段缓存）。
+    const bugsPresent = (await deps.bugsPresent?.()) === true
     toolFilter = deriveWorkerToolFilter(route, registered, process.platform, {
       ...(deps.bugsPresent !== undefined
-        ? { bugsPresent: deps.bugsPresent }
+        ? { bugsPresent: () => bugsPresent }
         : {}),
       ...(deps.diag !== undefined ? { diag: deps.diag } : {}),
       projectId: options.scope.projectId,

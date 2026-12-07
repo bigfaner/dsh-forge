@@ -35,6 +35,7 @@ const RENDER_SOURCES: Record<string, string[]> = {
   'host/prompt/index.ts': [
     '[spec] ',
     '会话无工作区',
+    'project 端口查询无应答',
     'forge.projectResolution 缝缺席',
     'forge.dirFacts 缝缺席',
     '目录键 ',

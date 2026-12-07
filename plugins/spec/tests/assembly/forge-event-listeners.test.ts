@@ -86,7 +86,6 @@ async function mountSpec(): Promise<{
   })
   root.reflect.provide('systemPrompt', { section: () => () => {} })
   root.reflect.provide('workspaceRegistry', {})
-  root.reflect.provide('forge.projects', {})
   root.reflect.provide('sessionProjections', {
     register: async () => ({
       stateOf: () => ({ active: false, slug: null }),

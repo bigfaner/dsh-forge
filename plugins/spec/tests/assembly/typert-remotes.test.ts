@@ -6,6 +6,7 @@
 import { afterAll, describe, expect, it, vi } from 'vitest'
 import { remoteErrorOf, remoteMethods } from '@deepseek-ai/dsh-typert-protocol'
 import { Context } from '@deepseek-ai/cordis'
+import { FORGE_PROJECT_PORTS_QUERY } from '@dsh-forge/lib-api/plugin-events'
 import {
   mkdtempSync,
   mkdirSync,
@@ -717,9 +718,10 @@ describe('forgeProjectsIdentityOf（identity 双源缝：forge.projects 点分�
     }
   }
 
-  /** forge.projects 缝替身（plugins/project 五缝形态——reflect.get 返回惰性工厂，调用产 face） */
+  /** forge.projects 端口替身（M2——project-ports 查询应答快照 'forge.projects' 端口，
+   *  getProject 行真值） */
   function forgeProjectsSeam(rows: Record<string, { wsPath: string }>): {
-    factory: unknown
+    face: unknown
     calls: () => number
   } {
     let calls = 0
@@ -729,24 +731,26 @@ describe('forgeProjectsIdentityOf（identity 双源缝：forge.projects 点分�
         return rows[id] ?? null
       },
     }
-    const factory = () => face
-    return { factory, calls: () => calls }
+    return { face, calls: () => calls }
   }
 
   function ctxWithSeam(
-    seam: unknown,
+    face: unknown,
     registry?: unknown,
   ): {
-    reflect: { get: (name: string) => unknown }
+    serial: (event: string, payload: unknown) => Promise<unknown>
     workspaceRegistry?: unknown
   } {
     const ctx: {
-      reflect: { get: (name: string) => unknown }
+      serial: (event: string, payload: unknown) => Promise<unknown>
       workspaceRegistry?: unknown
     } = {
-      reflect: {
-        get: (name: string) => (name === 'forge.projects' ? seam : undefined),
-      },
+      serial: (event: string) =>
+        event === FORGE_PROJECT_PORTS_QUERY
+          ? Promise.resolve(
+              face === undefined ? {} : { 'forge.projects': face },
+            )
+          : Promise.resolve(undefined),
     }
     if (registry !== undefined) ctx.workspaceRegistry = registry
     return ctx
@@ -761,7 +765,7 @@ describe('forgeProjectsIdentityOf（identity 双源缝：forge.projects 点分�
   it('缝正源命中 → wsPath + deriveProjectKey 派生（factory 调用产 face；registry 同 id 在座也不消费——projectId 是 forge 签发 ID ≠ workspaceId）', async () => {
     const seam = forgeProjectsSeam({ f940767b: { wsPath: 'Z:\\ws\\forge' } })
     const reg = registryFace({ f940767b: { path: 'Z:\\ws\\wrong' } })
-    const { face, diag } = identityOf(ctxWithSeam(seam.factory, reg))
+    const { face, diag } = identityOf(ctxWithSeam(seam.face, reg))
     expect(await face('f940767b')).toEqual({
       wsPath: 'Z:\\ws\\forge',
       projectKey: deriveProjectKey('Z:\\ws\\forge'),
@@ -771,21 +775,18 @@ describe('forgeProjectsIdentityOf（identity 双源缝：forge.projects 点分�
     expect(diag).toEqual([])
   })
 
-  it('缝反射键 = 点分 forge.projects（plugins/project PROJECT_SEAM_KEYS.projects 同值——camelCase forgeProjects 恒 miss 判例钉死）', async () => {
+  it('身份正源 = forge/project-ports-query 查询事件（M2 五缝退役——lib 常量经 serial 现发，零服务键反射）', async () => {
     const seen: string[] = []
     const ctx = {
-      reflect: {
-        get: (name: string) => {
-          seen.push(name)
-          return undefined
-        },
+      serial: (event: string) => {
+        seen.push(event)
+        return Promise.resolve(undefined)
       },
       workspaceRegistry: registryFace({}),
     }
     const { face } = identityOf(ctx)
     await face('p-1')
-    expect(seen).toContain('forge.projects')
-    expect(seen).not.toContain('forgeProjects')
+    expect(seen).toContain(FORGE_PROJECT_PORTS_QUERY)
   })
 
   it('identity projectKey 口径（bug 3467e146）：wsPath 拼写与磁盘大小写不同 → key = resolveProjectKey 规范化后同键', async () => {
@@ -797,7 +798,7 @@ describe('forgeProjectsIdentityOf（identity 双源缝：forge.projects 点分�
       const spelled = join(real.slice(0, real.length - base.length), flipped)
       expect(realpathSync.native(spelled)).not.toBe(spelled)
       const seam = forgeProjectsSeam({ 'p-case': { wsPath: spelled } })
-      const { face } = identityOf(ctxWithSeam(seam.factory))
+      const { face } = identityOf(ctxWithSeam(seam.face))
       const identity = await face('p-case')
       expect(identity).not.toBeNull()
       const consumed = resolveProjectKey(spelled, {
@@ -824,7 +825,7 @@ describe('forgeProjectsIdentityOf（identity 双源缝：forge.projects 点分�
   it('缝 getProject miss → 回落 workspaceRegistry（行空不截断回落）', async () => {
     const seam = forgeProjectsSeam({})
     const reg = registryFace({ 'ws-1': { path: 'Z:\\ws\\official' } })
-    const { face } = identityOf(ctxWithSeam(seam.factory, reg))
+    const { face } = identityOf(ctxWithSeam(seam.face, reg))
     expect(await face('ws-1')).toEqual({
       wsPath: 'Z:\\ws\\official',
       projectKey: deriveProjectKey('Z:\\ws\\official'),
@@ -848,7 +849,7 @@ describe('forgeProjectsIdentityOf（identity 双源缝：forge.projects 点分�
   it('registry 缺席/抛错 → 缝正源独立承担（双源互不前置依赖）', async () => {
     const seam = forgeProjectsSeam({ 'p-1': { wsPath: 'Z:\\ws\\forge' } })
     const throwingReg = registryFace({}, { throwOnGet: true })
-    const { face } = identityOf(ctxWithSeam(seam.factory, throwingReg))
+    const { face } = identityOf(ctxWithSeam(seam.face, throwingReg))
     expect(await face('p-1')).toEqual({
       wsPath: 'Z:\\ws\\forge',
       projectKey: deriveProjectKey('Z:\\ws\\forge'),
@@ -858,7 +859,7 @@ describe('forgeProjectsIdentityOf（identity 双源缝：forge.projects 点分�
   it('双源全缺 → null + diag warn 留痕（不静默 null——identity 解析失败路径可观测）', async () => {
     const ctx = {
       workspaceRegistry: registryFace({}),
-      reflect: { get: () => undefined },
+      serial: () => Promise.resolve(undefined),
     }
     const { face, diag } = identityOf(ctx)
     expect(await face('p-none')).toBeNull()
@@ -869,7 +870,7 @@ describe('forgeProjectsIdentityOf（identity 双源缝：forge.projects 点分�
   it('每调用现查零缓存（AGENTS 1.6——同 id 两次调用缝 factory 与 registry 各现查两次）', async () => {
     const seam = forgeProjectsSeam({})
     const reg = registryFace({ 'ws-1': { path: 'Z:\\ws\\official' } })
-    const { face } = identityOf(ctxWithSeam(seam.factory, reg))
+    const { face } = identityOf(ctxWithSeam(seam.face, reg))
     await face('ws-1')
     await face('ws-1')
     expect(seam.calls()).toBe(2)

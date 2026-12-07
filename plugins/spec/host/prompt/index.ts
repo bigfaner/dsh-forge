@@ -13,6 +13,11 @@
 // system-prompt/assemble waterfall（design 4.4 收窄：specsDir 单值）。
 import { dirname } from 'node:path'
 import { normalizeFsPath } from '@dsh-forge/lib-path'
+import {
+  queryForgeProjectPorts,
+  type PluginEventEmit,
+  type ProjectPortsSnapshot,
+} from '@dsh-forge/lib-api/plugin-events'
 import { XML_TAGS } from '@dsh-forge/lib-api/xml-tags'
 import { wrapXmlBlock } from '@dsh-forge/lib-api/tools/wrap-xml-block'
 import type {
@@ -104,11 +109,13 @@ export function specPipelineSectionText(
 }
 
 /**
- * 会话 cwd → spec 基目录单值现查（forge.projectResolution + forge.projects + forge.dirFacts
- * 三缝结构消费——每次装配现查零缓存 AGENTS 1.6）：cwd → 项目归属（worktree 归拢主项目）
- * → 锚清单取 project.probes_dir → 工作区根 → SPEC_DIR_ENTRIES['spec.dir'] 解析（slug 占位
- * 写法）→ 去占位段 = specs 基目录。目录输出与 forge_dirs 工具同一注册表解析，天然同源。
- * 归属未定/缝缺席/锚缺席 = undefined（成文位置行整行省略）；降级一律经 diag 留痕。
+ * 会话 cwd → spec 基目录单值现查（project 端口快照 forge.projectResolution + forge.projects +
+ * forge.dirFacts 三端口结构消费——M2 五缝退役：经 forge/project-ports-query 查询事件现取
+ * 端口快照（serial 异步——await 后再判定），每次装配现查零缓存 AGENTS 1.6）：cwd → 项目归属
+ * （worktree 归拢主项目）→ 锚清单取 project.probes_dir → 工作区根 → SPEC_DIR_ENTRIES['spec.dir']
+ * 解析（slug 占位写法）→ 去占位段 = specs 基目录。目录输出与 forge_dirs 工具同一注册表解析，
+ * 天然同源。归属未定/查询无应答（project 缺席——降级矩阵提示段行，warn 文案含「缝缺席」）/
+ * 端口缺席/锚缺席 = undefined（成文位置行整行省略）；降级一律经 diag 留痕。
  */
 export async function resolveSpecsDirOf(
   ctx: unknown,
@@ -120,8 +127,10 @@ export async function resolveSpecsDirOf(
     return undefined
   }
   if (cwd === undefined) return fail('会话无工作区（session.header.cwd 缺席）')
-  const resolution = seamFaceOf(
-    ctx,
+  const ports = await portsOf(ctx)
+  if (ports === undefined) return fail('project 端口查询无应答（缝缺席）')
+  const resolution = portFaceOf(
+    ports,
     'forge.projectResolution',
     'resolveProject',
   )
@@ -138,7 +147,7 @@ export async function resolveSpecsDirOf(
       typeof resolved?.projectId === 'string' && resolved.isGit === true
     const listed = byGit
       ? undefined
-      : seamFaceOf(ctx, 'forge.projects', 'listProjects')
+      : portFaceOf(ports, 'forge.projects', 'listProjects')
     const rows =
       listed === undefined
         ? []
@@ -158,7 +167,7 @@ export async function resolveSpecsDirOf(
         ? direct.id
         : undefined
     if (projectId === undefined) return fail(`工作区未归属项目（cwd=${cwd}）`)
-    const dirFacts = seamFaceOf(ctx, 'forge.dirFacts', 'listAnchors')
+    const dirFacts = portFaceOf(ports, 'forge.dirFacts', 'listAnchors')
     if (dirFacts === undefined) {
       return fail('forge.dirFacts 缝缺席')
     }
@@ -186,25 +195,41 @@ export async function resolveSpecsDirOf(
   }
 }
 
-/** 缝惰性工厂结构读取（reflect.get 缝键 → 工厂调用 → 方法在场校验；缺席/劣形/抛 = undefined） */
-function seamFaceOf(
+/** cordis serial 发射面现查（M2 查询缝——ctx.serial 防御读取绑定接收者；缺席/抛错 = undefined） */
+function serialEmitOf(ctx: unknown): PluginEventEmit | undefined {
+  try {
+    const serial = (ctx as { serial?: unknown }).serial
+    if (typeof serial === 'function') return serial.bind(ctx) as PluginEventEmit
+  } catch {
+    // inject 门拒（名单未声明环境）= 缺席
+  }
+  return undefined
+}
+
+/** project 端口快照现查（forge/project-ports-query serial——查询无应答/抛错 = undefined） */
+async function portsOf(
   ctx: unknown,
-  seamKey: string,
+): Promise<ProjectPortsSnapshot | undefined> {
+  try {
+    const emit = serialEmitOf(ctx)
+    if (emit === undefined) return undefined
+    return await queryForgeProjectPorts(emit)
+  } catch {
+    return undefined
+  }
+}
+
+/** 端口快照结构读取（端口键取 face + 方法在场校验——键缺席/劣形/非对象 = undefined） */
+function portFaceOf(
+  ports: ProjectPortsSnapshot,
+  seamKey: 'forge.projectResolution' | 'forge.projects' | 'forge.dirFacts',
   method: string,
 ): Record<string, unknown> | undefined {
   try {
-    const factory = (
-      ctx as { reflect?: { get?(name: string): unknown } }
-    ).reflect?.get?.(seamKey)
-    if (typeof factory !== 'function') return undefined
-    const face = (factory as () => unknown)()
-    if (
-      face === null ||
-      typeof face !== 'object' ||
-      typeof (face as Record<string, unknown>)[method] !== 'function'
-    ) {
+    const face: unknown = ports[seamKey]
+    if (face === null || typeof face !== 'object') return undefined
+    if (typeof (face as Record<string, unknown>)[method] !== 'function')
       return undefined
-    }
     return face as Record<string, unknown>
   } catch {
     return undefined
