@@ -5,7 +5,10 @@ import { mkdtempSync, existsSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import specPlugin, { registerSpecToolFamily } from '../../host/index.js'
+import specPlugin, {
+  registerForgeEventListeners,
+  registerSpecToolFamily,
+} from '../../host/index.js'
 import {
   assembleSpecServices,
   createSpecDocWriter,
@@ -14,8 +17,10 @@ import { FORGE_SPEC_TOOL_NAMES } from '../../host/tools/index.js'
 import { projectKeyOf as deriveProjectKey } from '@dsh-forge/lib-path'
 import { FORGE_SPECS_SERVICE_KEY } from '../../shared/contract-constants.js'
 import {
+  FORGE_SPEC_TRANSITIONED,
   FORGE_TASK_SETTLEMENTS_QUERY,
   SPEC_TIERS_QUERY_EVENT,
+  type SpecTransitionedPayload,
 } from '@dsh-forge/lib-api/plugin-events'
 import { SPEC_DIR_KEYS_SERVICE_NAME } from '../../host/forge-dir-entries.js'
 
@@ -208,6 +213,68 @@ describe('forge/spec-tiers-query 监听（delivery-tiers-unification——add_ta
       dispose()
     } finally {
       rmSync(tempRoot, { recursive: true, force: true })
+    }
+  })
+
+  it('ctx.on 缺席而 ctx.emit 在场：spec 流转仍发出 forge/spec-transitioned（发射装饰无条件安装——拆掉装饰本锚即红）', () => {
+    const tempRoot = mkdtempSync(join(tmpdir(), 'spec-trans-deco-'))
+    try {
+      const lines: string[] = []
+      const emitted: Array<{ event: string; payload: unknown }> = []
+      const t = ctxStub({ on: false })
+      t.ctx['emit'] = (event: string, payload: unknown) => {
+        emitted.push({ event, payload })
+      }
+      const seedConfig = {
+        home: join(tempRoot, 'home'),
+        dbFile: join(tempRoot, 'spec.db'),
+        resolveWsPath: (projectKey: string) => join(tempRoot, 'ws', projectKey),
+      }
+      const specServices = assembleSpecServices(seedConfig)!
+      // 直挂监听挂接缝（被装插件同函数——M1 复核：装饰先于 on 缺席分支无条件安装）
+      const dispose = registerForgeEventListeners(
+        t.ctx,
+        specServices,
+        (l: string) => lines.push(l),
+      )
+      const cwd = join(tempRoot, 'ws')
+      const spec = specServices.specs.createSpec({
+        cwd,
+        slug: 'deco',
+        title: '装饰',
+        goals: [{ title: 'G1', acs: ['AC-1'] }],
+        docRelPath: '.forge/specs/deco/spec.md',
+      })
+      // on 缺席：warn 留痕 + 零退订器
+      expect(lines.some((l) => l.includes('ctx.on 缺席'))).toBe(true)
+      expect(dispose).toBeUndefined()
+      // 流转发射装饰仍安装：状态流转发出类型化事件（载荷 slug/from/to 就地）
+      specServices.specs.transitionSpec({
+        cwd,
+        slug: 'deco',
+        to: 'awaiting_approval',
+        actor: 'plugin-tool',
+      })
+      const hit = emitted.find((e) => e.event === FORGE_SPEC_TRANSITIONED)
+      expect(hit).toBeDefined()
+      expect(hit!.payload).toEqual({
+        projectKey: spec.projectKey,
+        specSlug: 'deco',
+        from: 'draft',
+        to: 'awaiting_approval',
+      } satisfies SpecTransitionedPayload)
+      specServices.dispose()
+    } finally {
+      try {
+        rmSync(tempRoot, {
+          recursive: true,
+          force: true,
+          maxRetries: 3,
+          retryDelay: 200,
+        })
+      } catch {
+        // tmp 目录清理 best-effort（Windows 句柄延迟释放 EPERM 不炸测试）
+      }
     }
   })
 

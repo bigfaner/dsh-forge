@@ -190,7 +190,9 @@ export function registerSpecTransitionDiag(ctx: HostCtx): void {
     })
     return
   }
-  onForgeSpecTransitioned(ctx.on, (payload) => {
+  // 绑定接收者形态（与仓内其它挂接点同款——方法脱接收者传入会丢 this 上下文形态一致性）
+  const on = ctx.on.bind(ctx)
+  onForgeSpecTransitioned(on, (payload) => {
     emitDiag(ctx, {
       event: 'spec-transition',
       level: 'info',

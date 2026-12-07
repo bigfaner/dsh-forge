@@ -928,14 +928,18 @@ function decorateSpecTransitionedEmitter(
  * 处理函数三步；退订器并入 unmount 收口链（与 forge/spec-tiers-query 监听同链同型）。
  * 同缝并列挂 forge/spec-list-query / forge/spec-anchor-query 两个 serial 查询提供方
  * 监听（§3.2——fix-4 起经 lib 类型化挂接函数，与告知事件 onForge* 同形）。
- * ctx.on 缝缺席 / 挂接抛错 = warn 留痕不挂接（装配不失败，降级不阻载）。
+ * ctx.on 缝缺席 / 挂接抛错 = warn 留痕不挂接（装配不失败，降级不阻载）；流转发射
+ * 装饰（decorateSpecTransitionedEmitter）无条件安装——发射只依赖 ctx.emit，ctx.on
+ * 缺席不阻装饰（M1 复核修正：原先装在 on 在场分支内，缺席时流转事件静默丢失）。
  * @returns 注销器（并入 unmount 收口）；挂接零生效时 undefined。
  */
-function registerForgeEventListeners(
+export function registerForgeEventListeners(
   ctx: unknown,
   services: SpecAssembly,
   diag: (line: string, level?: DiagLevel) => void,
 ): (() => void) | undefined {
+  // 流转发射装饰无条件安装（先于 on 缺席分支——任何形态下 updateStatus 写径都发事件）
+  decorateSpecTransitionedEmitter(ctx, services)
   const on = (ctx as SpecPluginCtx).on
   if (typeof on !== 'function') {
     diag(
@@ -973,7 +977,6 @@ function registerForgeEventListeners(
       // 锚失效（undefined）：serial 取首个非空应答——undefined 应答即发射方降级口径
       return services.specs.getSpecAnchor({ cwd: input.cwd, slug: input.slug })
     })
-    decorateSpecTransitionedEmitter(ctx, services)
     diag(
       '[spec] forge 告知事件监听挂接完成（forge/loop-started、forge/task-settled 同一处理函数三步：开工 → 写交接 → 推进）',
       'info',
