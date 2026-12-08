@@ -8,7 +8,12 @@
 //   · slash/input-insert-text：super-composer（data-face.ts insertText——chip 保持文本
 //     插入单写者正门）经真实 ctx.bail 发射。
 // 断言：记录型监听器收到的载荷与 lib 单源契约形状逐字一致（reference/span 三元组、
-// text/span）；事件名常量与基线登记字面量同值（identity 锚）；无监听方时发射不报错
+// text/span）——双层核对（M4 载荷类型审计任务 4）：
+//   编译期：监听到的载荷赋给 lib 导出的载荷类型变量（SlashInputInsertReferencePayload /
+//     SlashInputInsertTextPayload），且期望字面量 satisfies 同一契约类型——契约字段
+//     增删或形态漂移即 tsc 红；
+//   运行期：toEqual 逐字断言键集合与必填字段形态。
+// 事件名常量与基线登记字面量同值（identity 锚）；无监听方时发射不报错
 // （bail 未登记自愈路径的显式例外——发射方 fail-soft 返 false）。
 // 注入缝说明：会话 binding / 输入 face 为官方面结构同型镜像替身（宿主注入缝，非契约
 // 对端）——契约对端（官方编辑器）以记录型监听器承担，跨插件事件通道 = cordis 本体。
@@ -19,6 +24,8 @@ import { describe, expect, it } from 'vitest'
 import {
   SLASH_INPUT_INSERT_REFERENCE_EVENT,
   SLASH_INPUT_INSERT_TEXT_EVENT,
+  type SlashInputInsertReferencePayload,
+  type SlashInputInsertTextPayload,
 } from '../../lib/ui/src/plugin-events.js'
 import {
   insertReferenceAtTail as projectInsertReferenceAtTail,
@@ -133,9 +140,18 @@ describe('slash/input-insert-reference 贯通（真实 cordis bail 通道——�
   it('project 真实发射（consumer 侧调用点 insertReferenceAtTail）→ 记录型监听器收到契约载荷', async () => {
     const ctx = await newCtx()
     try {
-      const bails: Array<{ name: string; payload: unknown }> = []
+      const bails: Array<{
+        name: string
+        payload: SlashInputInsertReferencePayload
+      }> = []
       ctx.on(SLASH_INPUT_INSERT_REFERENCE_EVENT, (payload) => {
-        bails.push({ name: SLASH_INPUT_INSERT_REFERENCE_EVENT, payload })
+        // 编译期核对：监听到的载荷赋给 lib 导出的载荷类型变量
+        const received: SlashInputInsertReferencePayload =
+          payload as SlashInputInsertReferencePayload
+        bails.push({
+          name: SLASH_INPUT_INSERT_REFERENCE_EVENT,
+          payload: received,
+        })
         return true
       })
       const applied = projectInsertReferenceAtTail(
@@ -151,7 +167,7 @@ describe('slash/input-insert-reference 贯通（真实 cordis bail 通道——�
           payload: {
             reference: REFERENCE,
             span: { start: 9, end: 9, draftRev: 3 },
-          },
+          } satisfies SlashInputInsertReferencePayload,
         },
       ])
     } finally {
@@ -162,9 +178,12 @@ describe('slash/input-insert-reference 贯通（真实 cordis bail 通道——�
   it('super-composer 真实发射（data-face insertReference）→ 记录型监听器收到契约载荷', async () => {
     const ctx = await newCtx()
     try {
-      const payloads: unknown[] = []
+      const payloads: SlashInputInsertReferencePayload[] = []
       ctx.on(SLASH_INPUT_INSERT_REFERENCE_EVENT, (payload) => {
-        payloads.push(payload)
+        // 编译期核对：监听到的载荷赋给 lib 导出的载荷类型变量
+        const received: SlashInputInsertReferencePayload =
+          payload as SlashInputInsertReferencePayload
+        payloads.push(received)
         return true
       })
       const face = createSuperComposerDataFace(superComposerServices(ctx))
@@ -175,7 +194,7 @@ describe('slash/input-insert-reference 贯通（真实 cordis bail 通道——�
         {
           reference: REFERENCE,
           span: { start: 0, end: 0, draftRev: 0 },
-        },
+        } satisfies SlashInputInsertReferencePayload,
       ])
     } finally {
       await ctx.dispose?.()
@@ -187,9 +206,12 @@ describe('slash/input-insert-text 贯通（真实 cordis bail 通道——官方
   it('super-composer 真实发射（data-face insertText——chip 保持文本插入单写者正门）→ 记录型监听器收到契约载荷', async () => {
     const ctx = await newCtx()
     try {
-      const payloads: unknown[] = []
+      const payloads: SlashInputInsertTextPayload[] = []
       ctx.on(SLASH_INPUT_INSERT_TEXT_EVENT, (payload) => {
-        payloads.push(payload)
+        // 编译期核对：监听到的载荷赋给 lib 导出的载荷类型变量
+        const received: SlashInputInsertTextPayload =
+          payload as SlashInputInsertTextPayload
+        payloads.push(received)
         return true
       })
       const face = createSuperComposerDataFace(superComposerServices(ctx))
@@ -200,7 +222,10 @@ describe('slash/input-insert-text 贯通（真实 cordis bail 通道——官方
       })
       expect(applied).toBe(true)
       expect(payloads).toEqual([
-        { text: 'hello', span: { start: 0, end: 0, draftRev: 0 } },
+        {
+          text: 'hello',
+          span: { start: 0, end: 0, draftRev: 0 },
+        } satisfies SlashInputInsertTextPayload,
       ])
     } finally {
       await ctx.dispose?.()

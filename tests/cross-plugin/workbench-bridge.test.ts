@@ -5,11 +5,16 @@
 // （registerDockTabsFace——基线 consumer 调用点，inject 递 lib-ui 订阅助手 store）。
 // 发起方真实动作：经契约写面 writeWorkbenchBridge 写任务聚焦 → 消费方 store 快照可观察
 // 桥载荷（taskFocus 类型键 + nonce 单调）。不以替身代替任一方（桥 = project 真桥非手造）。
+// 载荷类型核对（M4 载荷类型审计任务 4）：消费方观察到的快照段（overview / taskFocus）显式
+// 赋给 lib 单源契约类型变量（ForgeOverviewContext / ForgeTaskFocus——零断言直赋，契约
+// 字段增删或形态漂移即 tsc 红），运行期 toEqual 逐字断言键集合与必填字段形态。
 // 降级面：提供方缺席时 store 快照 undefined、写入丢弃返 false（消费方降级不报错）。
 import { describe, expect, it } from 'vitest'
 // lib-ui 单源取面/写面（lib-ui 未链入根 node_modules——测试经源码相对路径直引）
 import {
   writeWorkbenchBridge,
+  type ForgeOverviewContext,
+  type ForgeTaskFocus,
   type WorkbenchBridgeStore,
 } from '../../lib/ui/src/workbench-service.js'
 import { registerOverviewDockFace } from '../../plugins/project/ui/overview-dock-face.js'
@@ -57,6 +62,7 @@ function capturingSlots(): SectionSlotsFace & {
 }
 
 /** 消费方 ctx 窄面：forgeWorkbench 服务键 get 直通真 cordis Context（服务键注册表真身），
+ *  on 直通 cordis internal/service 事件面（订阅助手桥缺席/换代重探——事件驱动），
  *  sidebarRightTabs 假体（本套件只验桥贯通，非页型注册）——overview-bridge-converge 同构。 */
 function consumerCtxFace(root: AnyCtx): unknown {
   return {
@@ -64,6 +70,11 @@ function consumerCtxFace(root: AnyCtx): unknown {
       name === 'sidebarRightTabs'
         ? { register: () => () => {} }
         : (root.get as (n: string) => unknown)(name),
+    on: (event: string, listener: (name: string) => void) =>
+      (root.on as (e: string, l: (n: string) => void) => () => void)(
+        event,
+        listener,
+      ),
     effect: () => undefined,
   }
 }
@@ -96,7 +107,9 @@ describe('forgeWorkbench 服务键贯通（真实 cordis Context——project �
       expect(provided, 'project 真桥未登记到 forgeWorkbench 服务键').not.toBe(
         undefined,
       )
-      expect(provided.getSnapshot().overview).toEqual({
+      // 编译期核对：消费方观察到的快照段赋给 lib 单源契约类型变量
+      const overview: ForgeOverviewContext = provided.getSnapshot().overview
+      expect(overview).toEqual({
         projectId: null,
         workspaceId: null,
       })
@@ -113,9 +126,12 @@ describe('forgeWorkbench 服务键贯通（真实 cordis Context——project �
       })
       expect(written).toBe(true)
 
-      // 消费方可观察结果：store 快照携带桥载荷（类型键 + nonce 单调判据）
+      // 消费方可观察结果：store 快照携带桥载荷（类型键 + nonce 单调判据）——
+      // 编译期核对：taskFocus 赋给 lib 单源 ForgeTaskFocus 类型变量
       const snap = store.getSnapshot()!.getSnapshot()
-      expect(snap.taskFocus).toEqual({
+      expect(snap.taskFocus).not.toBeNull()
+      const focus: ForgeTaskFocus = snap.taskFocus!
+      expect(focus).toEqual({
         taskId: 't-1',
         featureSlug: 'feat-a',
         nonce: 1,
