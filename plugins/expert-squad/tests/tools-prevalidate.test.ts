@@ -28,7 +28,7 @@ import type {
   ExpertsRegistry,
   ExpertsService,
 } from '../host/registry.js'
-import type { SkillsListFace } from '../host/tools.js'
+import type { AgentPresetsFace, SkillsListFace } from '../host/tools.js'
 
 // ---------------------------------------------------------------------------
 // 夹具：依赖缝 spy（前置校验拒绝 ⇒ 内层依赖零触达）
@@ -63,6 +63,13 @@ function makeToolsSpy(): {
     userRoot: () => 'Z:\\unused-prevalidate',
     toolsSchemas: toolsSchemas as never,
     skills: () => ({ list: skillsList }) as SkillsListFace,
+    agentPresets: () =>
+      ({
+        list: async () => [],
+        acquireScope: async (): Promise<never> => {
+          throw new Error('agentPresets scope not exercised in this test')
+        },
+      }) as AgentPresetsFace,
   }
   const tools = Object.fromEntries(
     createExpertTools(deps).map((t) => [t.name, t]),

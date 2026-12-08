@@ -24,6 +24,7 @@ import {
   createExpertTools,
   createKnownToolsProbe,
   registerExpertTools,
+  type AgentPresetsFace,
   type ExpertToolDefinition,
 } from '../host/tools.js'
 import {
@@ -31,6 +32,17 @@ import {
   EXPERT_BUILTIN_QUERY_TOOLS,
 } from '../shared/constants.js'
 import { ExpertsRegistry } from '../host/registry.js'
+
+/** 缺省 skills 取数面（deps.skills 类型必填后的中性替身——本用例不触达该依赖位）。 */
+const ABSENT_SKILLS = () => ({ list: async () => [] })
+/** 缺省 agentPresets 取数面（deps.agentPresets 类型必填后的中性替身——本用例不触达该依赖位）。 */
+const ABSENT_PRESETS = () =>
+  ({
+    list: async () => [],
+    acquireScope: async (): Promise<never> => {
+      throw new Error('agentPresets scope not exercised in this test')
+    },
+  }) as AgentPresetsFace
 
 // ---------------------------------------------------------------------------
 // 官方注册面契约（dsh-tools assertObjectJsonSchema / assertSupportedJsonSchema）
@@ -92,7 +104,12 @@ async function refresh(): Promise<void> {
 }
 
 function makeTools(): Record<string, ExpertToolDefinition> {
-  const tools = createExpertTools({ registry, userRoot: () => userRoot })
+  const tools = createExpertTools({
+    skills: ABSENT_SKILLS,
+    agentPresets: ABSENT_PRESETS,
+    registry,
+    userRoot: () => userRoot,
+  })
   return Object.fromEntries(tools.map((t) => [t.name, t]))
 }
 
@@ -271,6 +288,8 @@ describe('recruit_expert — 写路径经 frontmatter 校验', () => {
     mkdirSync(projectDir, { recursive: true })
     const tools = Object.fromEntries(
       createExpertTools({
+        skills: ABSENT_SKILLS,
+        agentPresets: ABSENT_PRESETS,
         registry,
         userRoot: () => userRoot,
         projectRoot: () => projectDir,
@@ -303,6 +322,8 @@ describe('recruit_expert — 写路径经 frontmatter 校验', () => {
     const projectDir = join(dir, 'experts-project-absent')
     const tools = Object.fromEntries(
       createExpertTools({
+        skills: ABSENT_SKILLS,
+        agentPresets: ABSENT_PRESETS,
         registry,
         userRoot: () => userRoot,
         projectRoot: () => projectDir,
@@ -322,6 +343,8 @@ describe('recruit_expert — 写路径经 frontmatter 校验', () => {
     await refresh()
     const tools = Object.fromEntries(
       createExpertTools({
+        skills: ABSENT_SKILLS,
+        agentPresets: ABSENT_PRESETS,
         registry,
         userRoot: () => userRoot,
         projectRoot: () => null,
@@ -558,6 +581,8 @@ describe('rename_expert — 同层原子迁移', () => {
     await layeredRegistry.refresh()
     const tools = Object.fromEntries(
       createExpertTools({
+        skills: ABSENT_SKILLS,
+        agentPresets: ABSENT_PRESETS,
         registry: layeredRegistry,
         userRoot: () => userRoot,
       }).map((t) => [t.name, t]),
@@ -605,6 +630,8 @@ describe('rename_expert — 同层原子迁移', () => {
     await layeredRegistry.refresh()
     const tools = Object.fromEntries(
       createExpertTools({
+        skills: ABSENT_SKILLS,
+        agentPresets: ABSENT_PRESETS,
         registry: layeredRegistry,
         userRoot: () => userRoot,
         projectRoot: () => projectDir,
@@ -701,6 +728,8 @@ describe('list_tools / list_skills — 白名单键名取数面', () => {
     let calls = 0
     const tools = Object.fromEntries(
       createExpertTools({
+        skills: ABSENT_SKILLS,
+        agentPresets: ABSENT_PRESETS,
         registry,
         userRoot: () => userRoot,
         toolsSchemas: () => {
@@ -731,6 +760,8 @@ describe('list_tools / list_skills — 白名单键名取数面', () => {
   it('list_tools 取数面缺席 → fail-soft {tools:[]} 且 render 注记', async () => {
     const tools = Object.fromEntries(
       createExpertTools({
+        skills: ABSENT_SKILLS,
+        agentPresets: ABSENT_PRESETS,
         registry,
         userRoot: () => userRoot,
         toolsSchemas: () => undefined,
@@ -757,6 +788,7 @@ describe('list_tools / list_skills — 白名单键名取数面', () => {
     }
     const tools = Object.fromEntries(
       createExpertTools({
+        agentPresets: ABSENT_PRESETS,
         registry,
         userRoot: () => userRoot,
         skills: () => face,
@@ -771,28 +803,10 @@ describe('list_tools / list_skills — 白名单键名取数面', () => {
     expect(listed).toEqual([{ cwd: process.cwd() }])
   })
 
-  it('list_skills 缺席 → fail-soft {skills:[]} 且返回文本注明服务缺席，不抛错', async () => {
-    const tools = Object.fromEntries(
-      createExpertTools({
-        registry,
-        userRoot: () => userRoot,
-        skills: () => undefined,
-      }).map((t) => [t.name, t]),
-    )
-    const result = (await tools.list_skills!.execute({})) as {
-      skills: { name: string; description: string; source: string }[]
-      note?: string
-    }
-    expect(result.skills).toEqual([])
-    const rendered = (
-      tools.list_skills!.output.render({}, result)[0] as { text: string }
-    ).text
-    expect(rendered).toContain('absent')
-  })
-
   it('list_skills 调用异常 → fail-soft {skills:[]} 注记 unavailable', async () => {
     const tools = Object.fromEntries(
       createExpertTools({
+        agentPresets: ABSENT_PRESETS,
         registry,
         userRoot: () => userRoot,
         skills: () => ({
@@ -856,6 +870,7 @@ describe('list_tools / list_skills — 全模式并集视图（bug 6337a936）',
     const calls: (object | undefined)[] = []
     const tools = Object.fromEntries(
       createExpertTools({
+        skills: ABSENT_SKILLS,
         registry,
         userRoot: () => userRoot,
         toolsSchemas: (scope?: object) => {
@@ -893,6 +908,7 @@ describe('list_tools / list_skills — 全模式并集视图（bug 6337a936）',
     const presets = makePresetFace(['broken'])
     const tools = Object.fromEntries(
       createExpertTools({
+        skills: ABSENT_SKILLS,
         registry,
         userRoot: () => userRoot,
         toolsSchemas: (scope?: object) => {
@@ -950,47 +966,10 @@ describe('list_tools / list_skills — 全模式并集视图（bug 6337a936）',
     expect(presets.events.disposed).toEqual([presets.keys.hr])
   })
 
-  it('agentPresets 缺席 → 降级仅全局视图 + note 注明（list_tools 与 list_skills 同径），不抛错', async () => {
-    const skillCalls: unknown[] = []
-    const tools = Object.fromEntries(
-      createExpertTools({
-        registry,
-        userRoot: () => userRoot,
-        toolsSchemas: () => [{ name: 'read', description: 'global read' }],
-        skills: () => ({
-          list: async (opts: unknown) => {
-            skillCalls.push(opts)
-            return [{ name: 'review', description: 'global review' }]
-          },
-        }),
-      }).map((t) => [t.name, t]),
-    )
-    const toolsResult = (await tools.list_tools!.execute({})) as {
-      tools: { name: string; description?: string }[]
-      note?: string
-    }
-    expect(toolsResult.tools).toEqual([
-      { name: 'read', description: 'global read', source: 'global' },
-    ])
-    expect(toolsResult.note).toContain('agentPresets')
-    const skillsResult = (await tools.list_skills!.execute({})) as {
-      skills: { name: string }[]
-      note?: string
-    }
-    expect(skillsResult.skills).toEqual([
-      { name: 'review', description: 'global review', source: 'global' },
-    ])
-    expect(skillsResult.note).toContain('agentPresets')
-    expect(skillCalls).toEqual([{ cwd: process.cwd() }])
-    const rendered = (
-      tools.list_tools!.output.render({}, toolsResult)[0] as { text: string }
-    ).text
-    expect(rendered).toContain('agentPresets')
-  })
-
   it('agentPresets 形状不符（list/acquireScope 非函数）→ 同缺席降级', async () => {
     const tools = Object.fromEntries(
       createExpertTools({
+        skills: ABSENT_SKILLS,
         registry,
         userRoot: () => userRoot,
         toolsSchemas: () => [{ name: 'read', description: 'global read' }],
@@ -1014,6 +993,7 @@ describe('list_tools / list_skills — 全模式并集视图（bug 6337a936）',
     })
     const tools = Object.fromEntries(
       createExpertTools({
+        skills: ABSENT_SKILLS,
         registry,
         userRoot: () => userRoot,
         toolsSchemas: (scope?: object) => {
@@ -1045,6 +1025,7 @@ describe('list_tools / list_skills — 全模式并集视图（bug 6337a936）',
     const presets = makePresetFace(['hr', 'dev'])
     const tools = Object.fromEntries(
       createExpertTools({
+        skills: ABSENT_SKILLS,
         registry,
         userRoot: () => userRoot,
         toolsSchemas: (scope?: object) =>

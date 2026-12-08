@@ -242,29 +242,27 @@ type ExpertSquadAgentPresetsFace = Pick<
  *  AGENTS 1.5——type-only import 保全量类型安全，不再 reflect 字符串键丢类型取法）。 */
 interface ExpertSquadCtx {
   readonly storage?: StorageFace
-  readonly connection?: ConnectionLike
+  /** 必要依赖（硬声明，inject 名单内——缺席判定/形状校验整支删，直接取成员）。 */
+  readonly connection: ConnectionLike
   readonly tools?: ExpertSquadToolsFace
-  /** 官方 subagent 服务正门（inject: ["subagents"]——形状校验保留在取用点）。 */
-  readonly subagents?: Pick<SubagentRuntime, 'startActivation'>
+  /** 官方 subagent 服务正门（inject: ["subagents"]——必要依赖硬声明直取）。 */
+  readonly subagents: Pick<SubagentRuntime, 'startActivation'>
   /** 官方会话存储可选服务（AGENTS 1.6，同 storage 先例——不经 inject 名单声明，
    *  dsh-session 缺席时插件照常装配）：装配期经 reflect.get 惰性取 + try/catch 包裹；
    *  bug 819ea945 取码缝：按 childId 借子会话读末条 turn/end 终止码；
    *  缺席/抛错/形状漂移 = 取码路径不接线，恒走兜底文案（warn 留痕）。 */
   readonly sessions?: ChildSessionStoreFace
-  /** 官方 skill 目录正门（inject: ["skills"]——dsh-skill 声明 `skills: SkillRegistry`
-   *  非可选、宿主恒供；形状校验保留在取用点，同 subagents 先例）。 */
-  readonly skills?: Pick<SkillRegistry, 'list'>
-  /** 官方 agent preset 目录正门（inject: ["agentPresets"]——dsh-agent-preset-registry
-   *  声明 `agentPresets: AgentPresetRegistry` 非可选、宿主恒供；形状校验保留在取用点，
-   *  同 subagents 先例）。 */
-  readonly agentPresets?: ExpertSquadAgentPresetsFace
+  /** 官方 skill 目录正门（inject: ["skills"]——必要依赖硬声明直取）。 */
+  readonly skills: Pick<SkillRegistry, 'list'>
+  /** 官方 agent preset 目录正门（inject: ["agentPresets"]——必要依赖硬声明直取）。 */
+  readonly agentPresets: ExpertSquadAgentPresetsFace
   /** 宿主事件总线（fs/observed 通道二挂点；缺席 → 通道二降级跳过，通道一照常）——lib-api PluginEventOn 类型化形状（bug ddc4c3de）。 */
   readonly on?: PluginEventOn
   /** 宿主事件总线 emit 面（diag/log 诊断事件域发射；缺席 → console 兜底）。 */
   emit?(event: string, ...args: unknown[]): unknown
   /** 官方 systemPrompt 段注册缝（forge:commander 段正门——prompt-consolidation 4.2
-   *  段归属迁入本插件；缺席 = 段零注册 fail-soft）。 */
-  readonly systemPrompt?: { section(section: ForgePromptSection): unknown }
+   *  段归属迁入本插件；必要依赖硬声明直取）。 */
+  readonly systemPrompt: { section(section: ForgePromptSection): unknown }
   effect(dispose: () => unknown): unknown
 }
 
@@ -374,10 +372,6 @@ async function expertSquadPlugin(
     forgePresenceProbeOf(ctx),
   )
   const connection = ctx.connection
-  if (connection === undefined)
-    throw new Error(
-      'expert-squad: ctx.connection absent（宿主形状漂移——路由面无法装配）',
-    )
 
   // 插件 Config 二字段现读面（volatile 引用 .get() 现读快照——registry 每次取用现取，
   // volatile 变更零接线即热生效；settings 服务/配置缺席 = 字段缺席，取用照常）。
@@ -823,8 +817,16 @@ async function expertSquadPlugin(
     // 对应官方服务缺席 = 字段缺席（client 回退兜底）。
     candidates: async () => {
       // bug 66b588e3：bind 宿主保 this——抽出裸调丢 this，官方 schemas 方法体
-      // this.view 抛错归一 400，client 回退兜底残缺
+      // this.view 抛错归一 400，client 回退兜底残缺。tools 为可降级依赖（缺席
+      // fail-soft 字段缺席）——缺席时经诊断发射面 warn 留痕。
       const schemasRead = toolsFace?.schemas?.bind(toolsFace)
+      if (schemasRead === undefined) {
+        diag(
+          'warn',
+          'expert-squad-candidates-tools-absent',
+          'ctx.tools absent——candidates.tools 未取数（client 回退兜底）',
+        )
+      }
       const tools =
         schemasRead !== undefined
           ? (
@@ -842,16 +844,12 @@ async function expertSquadPlugin(
               )
               .map((entry) => ({ name: entry.name, source: entry.source }))
           : undefined
-      const skillsFace = ctx.skills
-      const skills =
-        typeof skillsFace?.list === 'function'
-          ? (
-              await unionSkillsCatalog(skillsFace, ctx.agentPresets)
-            )?.entries.map((entry) => ({
-              name: entry.name,
-              source: entry.source,
-            }))
-          : undefined
+      const skills = (
+        await unionSkillsCatalog(ctx.skills, ctx.agentPresets)
+      )?.entries.map((entry) => ({
+        name: entry.name,
+        source: entry.source,
+      }))
       return {
         ...(tools !== undefined ? { tools } : {}),
         ...(skills !== undefined ? { skills } : {}),
@@ -861,34 +859,16 @@ async function expertSquadPlugin(
   registerExpertSquadRoutes(connection, routes)
 
   // forge:commander 提示段注册（prompt-consolidation design 4.2——段归属自 task-loop
-  // 迁入本插件）：官方 ctx.systemPrompt.section 正门（order 540）；experts 在场性每次
-  // text 求值期经 readOptionalService 现查（惰性 + try/catch，检测结果永不缓存——
-  // AGENTS 1.6：同会话 experts 先在场后缺席 = 先全文后空串）；子会话装配 = 空串。
-  // 缝缺席 = 零注册 fail-soft + warn 留痕不阻载；注销器经 effect 并入插件生命周期。
-  const systemPromptFace = (() => {
-    try {
-      const face = ctx.systemPrompt
-      return face !== undefined && typeof face.section === 'function'
-        ? face
-        : undefined
-    } catch {
-      return undefined
-    }
-  })()
-  if (systemPromptFace === undefined) {
-    diag(
-      'warn',
-      'expert-squad-systemprompt-absent',
-      'ctx.systemPrompt absent——forge:commander 段零注册（降级不阻载）',
-    )
-  } else {
-    const disposeCommanderSection = registerCommanderSection(
-      systemPromptFace,
-      () => readOptionalService(ctx, EXPERTS_SERVICE_KEY) !== undefined,
-      diag,
-    )
-    ctx.effect(() => () => disposeCommanderSection())
-  }
+  // 迁入本插件）：ctx.systemPrompt 为必要依赖（inject 声明，宿主恒供）——直接取成员
+  // 注册（order 540）；experts 在场性每次 text 求值期经 readOptionalService 现查
+  // （惰性 + try/catch，检测结果永不缓存——AGENTS 1.6：同会话 experts 先在场后缺席 =
+  // 先全文后空串）；子会话装配 = 空串。注销器经 effect 并入插件生命周期。
+  const disposeCommanderSection = registerCommanderSection(
+    ctx.systemPrompt,
+    () => readOptionalService(ctx, EXPERTS_SERVICE_KEY) !== undefined,
+    diag,
+  )
+  ctx.effect(() => () => disposeCommanderSection())
 
   // 服务键 experts provide（bug 7b1c9ed4）：官方 provide 机械（cordis reflect.ts
   // `provide(name, value)`——经 fiber.effect 注册，服务生命周期归属插件 fiber、卸载
@@ -976,44 +956,29 @@ async function expertSquadPlugin(
   // 「调用 agent scope cwd」取值点需 tools.ts 面改造（execute 携 exec），超出接线
   // 边界——多工作区宿主为残余风险（fix-10 resume 留痕）。
   const registry = toolRegistry as ExpertsRegistry
-  // subagents 取法（bug 5a1e1132）：官方具名正门 ctx.subagents 直取（cordis Context
-  // 模块扩充，@deepseek-ai/dsh-subagent lib/types/index.d.ts:62-64——subagents:
-  // SubagentRuntime 非可选，宿主恒供 → inject 声明边即可守卫内直读）。此前
-  // readOptionalService 的 reflect 字符串键取法与具名服务失配，真机 delegate_expert
-  // 不注册。形状校验保留：startContinuable 非函数面同按缺席降级。
   // 专家 preset 行同步器（fix-1 agentPreset 注入通道——官方正本核销：dsh-subagent
   // Child presets 段 + agent-preset-registry README/register 正门）：装载期批量预注册
   // （每位启用专家：dsh-persona persona 段 + 模型工具行全集）+ recruit/update/rename/
-  // 启停增删同步（presetSyncHook 挂 refresh 完成回调与显式同步点）。agentPresets.register
-  // 缺席 = warn 降级（委派侧 presetProbe 同缺席——请求面恒携 agentPreset，官方启动时
-  // 对未知 id fail-loud），不阻载插件。
-  const presetsFace = ctx.agentPresets
-  let presetSync: ExpertPresetSync | undefined
-  if (typeof presetsFace?.register === 'function') {
-    presetSync = new ExpertPresetSync({
-      presets: presetsFace as PresetRegistryFace,
-      knownTools: createKnownToolsProbe(
-        (scope?: object) =>
-          scope === undefined
-            ? toolsFace.schemas?.()
-            : toolsFace.schemas?.(scope),
-        () => ctx.agentPresets,
-      ),
-      diag,
-    })
-    presetSyncHook = () => {
-      if (toolRegistry !== undefined) void presetSync!.syncFrom(toolRegistry)
-    }
-    ctx.effect(() => () => void presetSync!.disposeAll())
-    // 装载期批量预注册（首批启用专家全集；失败仅逐专家 warn，不阻载）
-    presetSyncHook()
-  } else {
-    diag(
-      'warn',
-      'expert-squad-agentpresets-register-absent',
-      'ctx.agentPresets.register absent——专家 preset 行未同步（专家委派将诚实降级）',
-    )
+  // 启停增删同步（presetSyncHook 挂 refresh 完成回调与显式同步点）。agentPresets 为
+  // 必要依赖（inject 声明，宿主恒供）——直接取成员（register 失败由 preset-rows
+  // reconcile 逐专家 warn 隔离，不阻载）。
+  const presetSync = new ExpertPresetSync({
+    presets: ctx.agentPresets as PresetRegistryFace,
+    knownTools: createKnownToolsProbe(
+      (scope?: object) =>
+        scope === undefined
+          ? toolsFace.schemas?.()
+          : toolsFace.schemas?.(scope),
+      () => ctx.agentPresets,
+    ),
+    diag,
+  })
+  presetSyncHook = () => {
+    if (toolRegistry !== undefined) void presetSync.syncFrom(toolRegistry)
   }
+  ctx.effect(() => () => void presetSync.disposeAll())
+  // 装载期批量预注册（首批启用专家全集；失败仅逐专家 warn，不阻载）
+  presetSyncHook()
 
   // 专家子会话工具白名单（agent/created 通道——2026-11-25 真机定谳）：
   //   preset scope 内 restrict 掩不到同层工具行（own 层豁免——dsh-tools view()），故白名单
@@ -1044,41 +1009,22 @@ async function expertSquadPlugin(
       ctx.effect(() => () => disposeWhitelist())
   }
   // 委派 preset 在场探针（可用 preset id 名册，每派发现调禁 memoize——AGENTS 1.6；
-  // broken 行剔除；list 失败 = undefined 无校验直派）。register 缺席 = 探针缺席同径。
-  const presetProbe =
-    presetsFace !== undefined && typeof presetsFace.list === 'function'
-      ? async (): Promise<readonly string[] | undefined> => {
-          try {
-            const all = await presetsFace.list()
-            return all.filter((p) => !p.broken).map((p) => p.id)
-          } catch {
-            return undefined
-          }
-        }
-      : undefined
-  const subagents = ctx.subagents
-  if (typeof subagents?.startActivation !== 'function') {
-    delegateAssembly = {
-      status: 'degraded',
-      reason: subagents === undefined ? 'subagents-absent' : 'shape-mismatch',
-    }
-    diag(
-      'warn',
-      'expert-squad-subagents-absent',
-      'ctx.subagents absent——delegate_expert 未注册（委派不可用；管理面照常）',
-    )
-  } else {
-    // registered 落态在注册成功之后：register 抛错时不误报 registered（fail-loud 透传）
-    registerDelegateExpertTool(toolsFace, {
-      registry,
-      subagents,
-      panel,
-      provider: 'spawn',
-      presetProbe,
-      diag,
-    })
-    delegateAssembly = { status: 'registered' }
+  // broken 行剔除）。list 失败 = 委派径既有异常兜底留痕，不加分支。
+  const presetProbe = async (): Promise<readonly string[]> => {
+    const all = await ctx.agentPresets.list()
+    return all.filter((p) => !p.broken).map((p) => p.id)
   }
+  const subagents = ctx.subagents
+  // registered 落态在注册成功之后：register 抛错时不误报 registered（fail-loud 透传）
+  registerDelegateExpertTool(toolsFace, {
+    registry,
+    subagents,
+    panel,
+    provider: 'spawn',
+    presetProbe,
+    diag,
+  })
+  delegateAssembly = { status: 'registered' }
   registerExpertTools(toolsFace, {
     registry,
     userRoot: userExpertsRoot,

@@ -131,7 +131,18 @@ describe('装配 9 员经两处注册缝注册：含未知键调用成功 + 返�
     const registerFace: ToolRegisterFace = {
       register: (d) => void registered.push(d),
     }
-    registerExpertTools(registerFace, { registry, userRoot: () => userRoot })
+    registerExpertTools(registerFace, {
+      registry,
+      userRoot: () => userRoot,
+      skills: () => ({ list: async () => [] }),
+      agentPresets: () =>
+        ({
+          list: async () => [],
+          acquireScope: async (): Promise<never> => {
+            throw new Error('agentPresets scope not exercised in this test')
+          },
+        }) as never,
+    })
     const delegate = makeDelegateDeps()
     registerDelegateExpertTool(registerFace, delegate.deps)
 

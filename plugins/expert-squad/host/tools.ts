@@ -485,10 +485,12 @@ export interface ExpertToolsDeps {
   readonly projectRoot?: () => string | null
   /** 工具目录读取函数（ToolRuntime.schemas() 全局视图；缺席 fail-soft）。 */
   readonly toolsSchemas?: ToolsSchemasReader
-  /** 技能目录读取函数（每次 execute 现查返回 skills face——跨插件服务不 memoize）。 */
-  readonly skills?: () => SkillsListFace | undefined
-  /** 官方 agentPresets 服务取数面（每次 execute 现查——全模式并集枚举缝；缺席降级仅全局视图）。 */
-  readonly agentPresets?: () => AgentPresetsFace | undefined
+  /** 技能目录读取函数（每次 execute 现查返回 skills face——跨插件服务不 memoize；
+   *  必要依赖硬声明，缺席判定/形状校验整支删）。 */
+  readonly skills: () => SkillsListFace
+  /** 官方 agentPresets 服务取数面（每次 execute 现查——全模式并集枚举缝；
+   *  必要依赖硬声明，缺席判定整支删）。 */
+  readonly agentPresets: () => AgentPresetsFace
 }
 
 const text = (t: string): TextContentBlock => ({ type: 'text', text: t })
@@ -793,7 +795,7 @@ export function createExpertTools(
         return { tools: [], note: 'tools catalog absent' }
       }
       // 全模式并集（bug 6337a936；共用取数面 unionToolsCatalog——candidates 读口同源，bug c19eb719）
-      const union = await unionToolsCatalog(read, deps.agentPresets?.())
+      const union = await unionToolsCatalog(read, deps.agentPresets())
       if (union === undefined) {
         return { tools: [], note: 'tools catalog absent' }
       }
@@ -810,7 +812,7 @@ export function createExpertTools(
   const listSkillsTool = defineTool({
     name: 'list_skills',
     description:
-      'List available skills (name + description) usable as recruit/update skill tags. Returns skills:[] with a note when the skills service is absent.',
+      'List available skills (name + description) usable as recruit/update skill tags. Returns skills:[] with a note when the skills catalog cannot be read.',
     parameters: {},
     output: {
       schema: LIST_SKILLS_OUTPUT_SCHEMA,
@@ -830,12 +832,9 @@ export function createExpertTools(
       },
     },
     async execute(): Promise<ListSkillsValue> {
-      const face = deps.skills?.() // 调用点现查（AGENTS 1.6——检测结果不 memoize）
-      if (face === undefined || typeof face.list !== 'function') {
-        return { skills: [], note: 'skills service absent' }
-      }
+      const face = deps.skills() // 调用点现查（AGENTS 1.6——检测结果不 memoize）
       // 全模式并集（bug 6337a936；共用取数面 unionSkillsCatalog——candidates 读口同源，bug c19eb719）
-      const union = await unionSkillsCatalog(face, deps.agentPresets?.())
+      const union = await unionSkillsCatalog(face, deps.agentPresets())
       if (union === undefined) {
         return { skills: [], note: 'skills service unavailable' }
       }
