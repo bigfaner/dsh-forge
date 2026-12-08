@@ -146,25 +146,13 @@ export function createProjectsServicePort(
       const updated = projects.get(id) ?? row
       return toProject(updated, workspaces.getMain(id))
     },
-    reconcileAtStartup: (): Promise<ReconcileReport> => {
-      // face 调用期现查（bug e6351546 同口径——缺席时点对账空转，不缓存装配期快照）
-      if (resolveFace() === undefined) {
-        // 就绪门 B9a 同口径（AGENTS §7 不静默）：缺席空转补 emitDiag warn 留痕后返回空报告
-        deps.onDiag?.({
-          level: 'warn',
-          event: 'project-reconcile-degraded',
-          message:
-            '启动对账跳过：workspaceRegistry face 未就绪——对账不执行、零删行（缺席会话交下一次启动对账收敛）',
-        })
-        return Promise.resolve({ repaired: [], orphans: [] })
-      }
-      return reconcileAtStartup({
+    reconcileAtStartup: (): Promise<ReconcileReport> =>
+      reconcileAtStartup({
         projects,
         workspaces,
         registry: registryPort(),
         onDiag: deps.onDiag,
-      })
-    },
+      }),
     // 善后链委托解析缝（sidebar-official fix-2）：main 关系行 workspaceId 锚单源解析
     // （与 getProject 别名锚同源——queries 域口径），未注册 → null（幂等收敛语义）
     findProjectIdByWorkspace: (workspaceId: string): Promise<string | null> => {

@@ -198,7 +198,7 @@ describe('installProjectPromptSections（官方 systemPrompt.section 正门装�
     expect(sections.length).toBe(0)
   })
 
-  it('waterfall：归属未定 = 段文本退相对根记法（不改写）；systemPrompt 缝缺席 = 零注册降级', async () => {
+  it('waterfall：归属未定 = 段文本退相对根记法（不改写）', async () => {
     const { ctx, sections, listeners } = stubCtx()
     installProjectPromptSections(ctx)
     const listener = listeners['system-prompt/assemble']![0] as (
@@ -221,13 +221,6 @@ describe('installProjectPromptSections（官方 systemPrompt.section 正门装�
     expect(
       assembly.sections.find((s) => s.name === 'forge:tenets')!.text,
     ).toContain('文档根：`.forge/`')
-    // systemPrompt 缝缺席 = 零注册
-    const absent = installProjectPromptSections({
-      ...ctx,
-      systemPrompt: undefined,
-    })
-    expect(absent).toBeTypeOf('function')
-    absent()
   })
 
   /** 目录事实可查装配桩：fake 目录键返回样本路径（workspaceRoot = Z:\proj\demo，Windows 分隔符） */

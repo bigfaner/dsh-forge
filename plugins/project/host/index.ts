@@ -137,7 +137,7 @@ interface CtxReflectFace {
   }
 }
 type ProjectPluginCtx = CtxReflectFace &
-  TypertAssemblyCtxFace & { readonly workspaceRegistry?: RegistryFace }
+  TypertAssemblyCtxFace & { readonly workspaceRegistry: RegistryFace }
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -314,16 +314,9 @@ const projectPlugin: ProjectPlugin = (
     }
   }
 
-  // registry 缺省 = ctx.workspaceRegistry 具名服务取法——具名服务消费以 inject 声明承担
-  // （inject=[] 会被 cordis inject 门守卫拒恒 undefined）；声明后门内可达，运行期存在性
-  // 检查仍承担 fail-soft（服务缺席 = undefined → projects 退兜底拒）。
-  const defaultRegistry = (): RegistryFace | undefined => {
-    try {
-      return face.workspaceRegistry ?? undefined
-    } catch {
-      return undefined
-    }
-  }
+  // registry 缺省 = ctx.workspaceRegistry 具名服务取法——必要依赖直取（inject 声明后
+  // cordis 门内可达，缺席不可达；劣形即崩）。
+  const defaultRegistry = (): RegistryFace => face.workspaceRegistry
 
   // gitWorktree 能力服务惰性取法（git 在场性异步探测后由 worktreePlugin provide——
   // 注入缝 reflect 防御读取，worktrees/index.ts 同配方）。
@@ -353,13 +346,8 @@ const projectPlugin: ProjectPlugin = (
   // projects 行；与官方插件同 cordis 事件总线，随插件 fiber 级联卸载）。db 缺席 = 零订阅。
   // 删行善后 fail-soft（B12）+ emitDiag 留痕整行——域逻辑归 workspace-follow.ts，此处只装配。
   // registry 惰性现查闭包——改名回写快照基线源 / 事件诊断摘要源共用（每个消费点调用期求值，
-  // 禁 memoize；缺席 = 快照留空 + warn 诊断），经 registry-adapter 适配官方 face。
-  const followRegistry = () => {
-    const registryFace = defaultRegistry()
-    return registryFace === undefined
-      ? undefined
-      : createRegistryAdapter(registryFace)
-  }
+  // 禁 memoize；必要依赖直取，经 registry-adapter 适配官方 face）。
+  const followRegistry = () => createRegistryAdapter(defaultRegistry())
   const disposeWorkspaceFollow =
     domainDb !== undefined
       ? attachWorkspaceFollow(
@@ -619,7 +607,7 @@ const projectPlugin: ProjectPlugin = (
   })
   // forge:tenets / forge:doc-style 两提示段安装（prompt-consolidation B3a——官方
   // systemPrompt.section 正门 + system-prompt/assemble waterfall 目录事实预渲染；
-  // systemPrompt/事件缝缺席 = 零注册降级不阻载）
+  // 注册抛 = 零注册 fail-soft 留痕）
   const disposePromptSections = installProjectPromptSections(
     face,
     (payload) => {

@@ -130,18 +130,10 @@ export function assembleProjectHostSide(
       diag(
         '[git-worktree] sessionPersistence 缺席（root/插件 ctx 双探针落空）——seal 判定退独立模式',
       )
-    // bug 925c96d5：官方 workspaceRegistry 惰性取法（具名 ctx 属性 + 运行期存在性检查
-    // ——AGENTS.md Cordis 可选具名服务取法裁决同径）；缺席 = 零归属面降级（宿主不受影响）。
-    const getWorkspaceRegistry = (): unknown => {
-      try {
-        const registry: unknown = (
-          ctx as unknown as { workspaceRegistry?: unknown }
-        ).workspaceRegistry
-        return registry ?? undefined
-      } catch {
-        return undefined // 服务未装载（旧环境/插件行缺席）——零归属面
-      }
-    }
+    // bug 925c96d5：官方 workspaceRegistry 惰性取法（具名 ctx 属性直取——宿主侧装配段
+    // 惰性取法闭包，服务 provide 时序由消费面现查承接）。
+    const getWorkspaceRegistry = (): unknown =>
+      (ctx as unknown as { workspaceRegistry?: unknown }).workspaceRegistry
     // bug 5a9568c8：清单缓存诊断发射面（宿主侧装配路径）——经 gitWorktree 能力服务携带
     //（本包内闭环，同 aheadBehindTtlMs 径）；provide 晚于本装配可达 → 逐调用现查惰性取法
     //（AGENTS 1.6 检测永不缓存同径）；能力缺席/读取异常 = 该条零发射（debug）/退 warn 缝带级别（info）。

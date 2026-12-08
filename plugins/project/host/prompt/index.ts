@@ -254,7 +254,8 @@ export async function resolveTenetsFacts(
  * - 段注册无条件；tenets text 求值期按装配角色选块（交流方式仅主会话），git/目录事实读
  *   waterfall 快照（初始 = 未 git + 相对根记法，装配期预渲染改写为现查值）。
  * - doc-style 段常驻（主/子同一文本），ADR 目录读同一快照。
- * - systemPrompt/事件缝缺席或注册抛 = 零注册 fail-soft + warn 留痕不阻载。
+ * - systemPrompt 段注册抛 = 零注册 fail-soft + warn 留痕不阻载（必要依赖直取——缺席判定
+ *   与 section 形状校验已删，劣形即崩）。
  * @returns 注销器（段注销 + waterfall 退订；未安装时 no-op）。
  */
 export function installProjectPromptSections(
@@ -270,21 +271,8 @@ export function installProjectPromptSections(
   let disposeSections: (() => void) | undefined
   try {
     const systemPrompt = (
-      ctx as {
-        systemPrompt?: { section?(section: ForgePromptSection): unknown }
-      }
+      ctx as { systemPrompt: { section(section: ForgePromptSection): unknown } }
     ).systemPrompt
-    if (
-      systemPrompt === undefined ||
-      typeof systemPrompt.section !== 'function'
-    ) {
-      diag?.({
-        level: 'warn',
-        event: 'project-prompt-sections',
-        message: 'ctx.systemPrompt 缝缺席——两提示段零注册（降级不阻载）',
-      })
-      return () => {}
-    }
     const disposeOf = (raw: unknown): (() => void) =>
       typeof raw === 'function' ? () => void (raw as () => unknown)() : () => {}
     const disposeTenets = disposeOf(

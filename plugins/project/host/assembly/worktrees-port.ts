@@ -18,8 +18,8 @@ export type WorktreesRegistryFace = OfficialRegistryFace & WorkspaceRegistryFace
 export interface WorktreesPortDeps {
   /** gitWorktree 能力服务惰性取法（异步 provide 面——reflect 防御读取） */
   readonly gitWorktree: () => GitWorktreeServiceFace | undefined
-  /** 官方 workspaceRegistry face（宿主注入 config.registry 优先，缺省具名服务取法） */
-  readonly workspaceRegistry: WorktreesRegistryFace | undefined
+  /** 官方 workspaceRegistry face（宿主注入 config.registry 优先，缺省具名服务取法——必要依赖直取） */
+  readonly workspaceRegistry: WorktreesRegistryFace
   /** sessionPersistence root 锚定取法（逐调用现查不缓存——AGENTS 1.6；缺席 = undefined） */
   readonly rootService: (name: string) => unknown
   readonly onDiag: SeamDiag

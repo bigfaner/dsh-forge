@@ -71,7 +71,15 @@ describe('aheadBehindTtlMs 配置水源透传（两条装配路径）', () => {
           getWorktreeDir: (r: string) => join(r, '.forge', 'worktrees'),
         }),
       }),
-      workspaceRegistry: undefined,
+      workspaceRegistry: {
+        list: async () => [],
+        get: async () => undefined,
+        create: async () => {
+          throw new Error('aheadBehind 透传用例不消费 registry')
+        },
+        delete: async () => undefined,
+        resolveByPath: async () => undefined,
+      },
       rootService: () => undefined,
       onDiag: () => {},
       aheadBehindTtlMs: 0,
