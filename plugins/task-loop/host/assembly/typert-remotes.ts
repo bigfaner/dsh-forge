@@ -521,19 +521,16 @@ export class ForgeTasksRemote extends TypertRemoteService {
   /**
    * 项目身份解析（host 半单点——projectId → {wsPath, project_key}）：project 端口查询现查
    * （forge/project-ports-query serial——await 后再判定）getProject().wsPath → deriveProjectKey
-   * 本地派生（lib-path 单源）；查询无应答（project 缺席——降级矩阵身份解析缝缺席行）/
-   * 未命中/抛错 = 诊断留痕（不静默）返回 undefined——快照族调用方降级「无任务数据」。
+   * 本地派生（lib-path 单源）；查询无应答 = undefined（留痕单点在 lib querySerial——
+   * 同一缺席只留一条 warn，消费方不重复留痕）；未命中/抛错 = 诊断留痕（不静默）返回
+   * undefined——快照族调用方降级「无任务数据」。
    */
   private async resolveProject(
     projectId: string,
   ): Promise<{ readonly wsPath: string; readonly key: string } | undefined> {
     const projects = await this.deps.projects?.()
-    if (projects === undefined) {
-      this.deps.diag?.(
-        `[forgeTasks] 身份解析缝缺席（project-ports 查询无应答）——快照族降级无任务数据：projectId=${projectId}`,
-      )
-      return undefined
-    }
+    // 查询无应答 = undefined：留痕单点在 lib querySerial（评审整改 1.3——消费方不重复留痕）
+    if (projects === undefined) return undefined
     try {
       const project = await projects.getProject(projectId)
       if (

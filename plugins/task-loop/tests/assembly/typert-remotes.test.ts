@@ -661,7 +661,7 @@ describe('入参身份 host 半解析（projectId → project_key）', () => {
     ).toBe(false)
   })
 
-  it('缝缺席：快照族 fail-soft 降级「无任务数据」（list 空集/stats 全零/graph 空板/follow 单帧空板）+ 诊断留痕不静默', async () => {
+  it('缝缺席（deps 未注 projects）：快照族 fail-soft 降级「无任务数据」（list 空集/stats 全零/graph 空板/follow 单帧空板）——查询无应答留痕单点在 lib querySerial，消费方零重复诊断', async () => {
     const svc = buildService()
     await addTask(h.verbDeps, {
       acceptanceCriteria: ['验收判据'],
@@ -686,8 +686,8 @@ describe('入参身份 host 半解析（projectId → project_key）', () => {
     for await (const frame of remote.follow({ projectId: 'uuid-2' }))
       frames.push(frame)
     expect(frames).toHaveLength(1) // 单帧空板后收流（不静默空转）
-    expect(diag).toHaveBeenCalledWith(expect.stringContaining('身份解析缝缺席'))
-    expect(diag).toHaveBeenCalledWith(expect.stringContaining('uuid-2'))
+    // 查询无应答留痕单点在 lib querySerial（评审整改 1.3）——缝缺席消费方不重复留痕
+    expect(diag).not.toHaveBeenCalled()
   })
 
   it('缝在场但 projectId 未命中（行空）→ 同 fail-soft 降级 + 诊断留痕', async () => {

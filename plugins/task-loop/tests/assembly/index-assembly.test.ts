@@ -120,6 +120,7 @@ function tmpHome(): string {
 function stubCtx(
   initial?: Record<string, unknown>,
   respond?: (event: string, payload: unknown) => unknown,
+  opts?: { portsNoAnswer?: boolean },
 ) {
   const services: Record<string, unknown> = { ...initial }
   /** project 端口快照（测试侧注入——'forge.projects' 等端口键直填） */
@@ -157,7 +158,9 @@ function stubCtx(
     },
     serial(event: string, payload: unknown) {
       if (event === FORGE_PROJECT_PORTS_QUERY)
-        return Promise.resolve({ ...ports })
+        return Promise.resolve(
+          opts?.portsNoAnswer === true ? undefined : { ...ports },
+        )
       return Promise.resolve(respond?.(event, payload))
     },
     plugin(options: { name: string }) {
@@ -1016,6 +1019,34 @@ describe('循环登记表单例锚（bug 36651d84——等待处理登记表双�
     } finally {
       family.disposeLoop()
       services.dispose()
+    }
+  })
+})
+
+describe('身份解析缺席留痕去重（评审整改 1.3——留痕单点在 lib querySerial）', () => {
+  it('project 端口查询无应答：诊断面恰收到一条 warn（lib 单点——消费方不重复）', async () => {
+    const home = tmpHome()
+    const { ctx, emitted } = stubCtx(undefined, undefined, {
+      portsNoAnswer: true,
+    })
+    const dispose = taskLoopPlugin(ctx, { home, dbFile: ':memory:' })
+    try {
+      // 消费身份解析缝（生产接缝真身 resolveWsPathAsyncOf——经装配产物 resolveWsPathAsync）
+      const services = assemblyCapture.last
+      expect(services?.resolveWsPathAsync, '生产接缝在场').toBeDefined()
+      expect(await services!.resolveWsPathAsync!('pk-absent')).toBeUndefined()
+      // 诊断面 = ctx.emit 的 diag/log 事件域：恰一条 warn（lib querySerial 空应答中性降级）
+      const diagWarns = emitted.filter(
+        (e) =>
+          e.event === 'diag/log' &&
+          (e.payload as { level?: string }).level === 'warn',
+      )
+      expect(diagWarns, '恰一条 warn').toHaveLength(1)
+      expect(
+        String((diagWarns[0]!.payload as { message?: string }).message),
+      ).toContain('forge/project-ports-query')
+    } finally {
+      dispose()
     }
   })
 })

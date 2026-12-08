@@ -10,8 +10,9 @@
 //
 // M2（plugin-interaction-contract-m2）：'forge.bugs' 服务键反射读取退役——改经
 // forge/project-ports-query 查询事件现取端口快照（serial 异步，await 后再判定）。查询整体
-// 无应答（project 缺席）= 降级矩阵 bugs 面行：warn 诊断留痕（文案含「bugs seam absent」）
-// + 独立模式兜底（读空清单 / 写拒不可用）。
+// 无应答（project 缺席）= 降级矩阵 bugs 面行：独立模式兜底（读空清单 / 写拒不可用）；
+// 诊断留痕单点在 lib querySerial（评审整改 1.3——diag 缝透传，同一缺席只留一条 warn，
+// 消费方不重复留痕）。
 
 import {
   queryForgeProjectPorts,
@@ -37,8 +38,8 @@ function faceOf(value: unknown): RecurrenceBugsFace | undefined {
 }
 
 /**
- * project 端口优先解 bugs 面；查询无应答（project 缺席——降级矩阵行，warn 文案含
- * 「bugs seam absent」）/ 端口劣形退 core；两者皆不可得 = undefined（四动词缺席语义）。
+ * project 端口优先解 bugs 面；查询无应答（project 缺席——降级矩阵行，留痕单点在
+ * lib querySerial）/ 端口劣形退 core；两者皆不可得 = undefined（四动词缺席语义）。
  * 不缓存——每次调用现查（AGENTS 1.6：插件可中途装卸）。serial 异步面：await 后再判定。
  */
 export async function resolveBugsFace(
@@ -54,15 +55,7 @@ export async function resolveBugsFace(
   }
   const viaSeam = faceOf(snapshot?.['forge.bugs'])
   if (viaSeam !== undefined) return viaSeam
-  if (snapshot === undefined && host.queryPorts !== undefined) {
-    host.diag?.({
-      level: 'warn',
-      process: 'main',
-      event: 'bugs-face',
-      message:
-        'bugs seam absent（project-ports 查询无应答）——bugs 面退独立模式兜底（读空清单/写拒不可用）',
-    })
-  }
+  // 查询无应答 = 退 core：留痕单点在 lib querySerial（diag 缝已透传——消费方不重复留痕）
   try {
     return faceOf(host.forgeBugs)
   } catch {

@@ -4,7 +4,8 @@
 // 把工厂当服务查方法 → 判缺席 → 四动词剔除 worker allowlist、T2/T3 静默关停。
 // M2（plugin-interaction-contract-m2）：'forge.bugs' 服务键反射读取退役——取法改查询事件
 // 现取端口快照（serial 异步，await 后再判定）；查询整体无应答（project 缺席）= 降级矩阵
-// bugs 面行：恰一条 warn（文案含「bugs seam absent」）+ 独立模式兜底。
+// bugs 面行：独立模式兜底；恰一条 warn（评审整改 1.3——留痕单点在 lib querySerial，
+// event = forge/project-ports-query，消费方不重复留痕）。
 
 import { describe, expect, it } from 'vitest'
 import { FORGE_PROJECT_PORTS_QUERY } from '@dsh-forge/lib-api/plugin-events'
@@ -80,7 +81,7 @@ describe('resolveBugsFace：project 端口优先、工厂解包、core 兜底（
     expect(await resolveBugsFace({})).toBeUndefined()
   })
 
-  it('降级矩阵 bugs 面行：查询无应答（project 缺席）→ 恰一条 warn 文案含「bugs seam absent」+ 退 core/undefined', async () => {
+  it('降级矩阵 bugs 面行：查询无应答（project 缺席）→ 恰一条 warn（lib querySerial 单点留痕）+ 退 core/undefined', async () => {
     const { queryPorts, diags } = portsHost(undefined)
     // 无 core：独立模式兜底（读空清单/写拒不可用）→ undefined
     expect(
@@ -91,8 +92,9 @@ describe('resolveBugsFace：project 端口优先、工厂解包、core 兜底（
     ).toBeUndefined()
     expect(diags).toHaveLength(1)
     expect(diags[0]!.level).toBe('warn')
-    expect(diags[0]!.event).toBe('bugs-face')
-    expect(String(diags[0]!.message)).toContain('bugs seam absent')
+    // 留痕单点在 lib querySerial：event = 查询事件本身（消费方「bugs-face」warn 已去重删除）
+    expect(diags[0]!.event).toBe(FORGE_PROJECT_PORTS_QUERY)
+    expect(String(diags[0]!.message)).toContain('空应答')
     // 有 core：同一条 warn 后退 core（对照铁则——project 在场零诊断）
     const core = face('core')
     const diags2: DiagEventPayload[] = []

@@ -194,15 +194,20 @@ function settingsReadFaceOf(ctx: unknown): Pick<ForgeSettingsService, 'get'> {
  * forge/project-ports-query 查询事件现取端口快照（serial 异步——await 后再判定），快照取
  * 'forge.projects' 端口的 getProject 行真值窄面（ForgeProjectsIdentityFace 同形）。
  * 现查永不缓存（AGENTS 1.6）；查询无应答/端口劣形/抛错 = undefined——快照族 fail-soft
- * 降级由 remote 面承担（emitDiag 留痕）。
+ * 降级由 remote 面承担。诊断留痕单点在 lib querySerial（评审整改 1.3——diag 缝经装配
+ * 传入，同一缺席只留一条 warn；消费方调用点不各自留痕）。
  */
-function lazyProjectsFace(ctx: unknown): ForgeTasksRemoteDeps['projects'] {
+function lazyProjectsFace(
+  ctx: unknown,
+  diag?: ForgeDiagEmitFace,
+): ForgeTasksRemoteDeps['projects'] {
   return async () => {
     try {
       const serial = (ctx as { serial?: unknown }).serial
       if (typeof serial !== 'function') return undefined
       const ports = await queryForgeProjectPorts(
         serial.bind(ctx) as PluginEventEmit,
+        diag,
       )
       const face = ports?.['forge.projects']
       if (face === null || face === undefined || typeof face !== 'object')
@@ -221,12 +226,14 @@ function lazyProjectsFace(ctx: unknown): ForgeTasksRemoteDeps['projects'] {
  * （lazyProjectsFace 同配方——查询事件现查 + try/catch，检测结果零缓存）→ getProject()
  * .wsPath；项目未注册 / 查询无应答 / 抛错 = undefined（fail-soft 不抛）。经装配 config
  * resolveWsPathAsync 下发（worker 锚点节 forgeDir 派生 + 结算回收钩子两链消费）。
+ * 诊断留痕单点在 lib querySerial（diag 缝透传——同一缺席只留一条 warn）。
  */
 function resolveWsPathAsyncOf(
   ctx: unknown,
+  diag?: ForgeDiagEmitFace,
 ): (projectKey: string) => Promise<string | undefined> {
   return async (projectKey) => {
-    const projects = await lazyProjectsFace(ctx)?.()
+    const projects = await lazyProjectsFace(ctx, diag)?.()
     if (projects === undefined) return undefined
     try {
       const project = await projects.getProject(projectKey)
@@ -1310,7 +1317,7 @@ const taskLoopPlugin: TaskLoopPlugin = (
       // bug 9b3c9a9b——resolveWsPath 生产真身接线（project 端口查询异步解析；显式 config
       // 注入优先，缺省即接缝——生产不再恒空串，回收钩子/worker 锚点节恢复可解析）
       resolveWsPathAsync:
-        config.resolveWsPathAsync ?? resolveWsPathAsyncOf(ctx),
+        config.resolveWsPathAsync ?? resolveWsPathAsyncOf(ctx, diagEmit),
       // dirKeys 目录声明（M2 §5.3——声明表快照闭包为唯一源；显式 config 注入优先，
       // 缺省即接 wireDirKeysHandshake 维护的声明表，每次消费点现取快照）
       ...(config.reflectOf !== undefined
@@ -1408,7 +1415,7 @@ const taskLoopPlugin: TaskLoopPlugin = (
     // 同包自读直连（plugin-interaction-contract M1——lazyTasksFace 服务键自读退役）；
     // services 缺席（装配降级）= namespace 诚实降级（undefined）
     tasks: services !== undefined ? () => services.tasks : () => undefined,
-    projects: lazyProjectsFace(ctx),
+    projects: lazyProjectsFace(ctx, diagEmit),
     worktrees: lazyWorktreesFace(ctx),
     // 活循环登记现查（list 水化 activeLoop——概览容器下拉缺省选中依据；登记表进程内单例）
     activeLoops:
