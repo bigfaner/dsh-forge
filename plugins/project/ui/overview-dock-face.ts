@@ -111,6 +111,67 @@ export function registerOverviewDockFace(
   }
   const tabs = ctx.get('sidebarRightTabs') as SidebarRightTabsMirror | undefined
 
+  // face 级共享桥（M3 服务键形态）：装配期经 lib-ui provideWorkbenchBridge 带身份判别
+  // 登记（现查命中存活实例 = 复用不重登；否则创建并在 forgeWorkbench 键下登记——登记
+  // 撤销归 ctx.effect 级联）。provide 缝缺席（窄 ctx 宿主/SSR 面）= 本地桥诚实降级 +
+  // warn：概览 body 订读与弹窗自挂载零中断，仅跨插件共享面不开。复用形态（桥属他实例）
+  // = 直接用 ForgeOverviewSectionHost（弹窗挂载归提供方常驻树）；自登记形态挂
+  // TaskDialogOverlays（任务弹窗/转移对话框呈现面，overview 锚回退与 OverviewTabWithBridge
+  // 同判据：桥锚 null → selfAnchor 补位）。inject 经 `bridge` 一键递达消费切片供概览
+  // tab body 订读。
+  // 注册顺序（bug 61051a4f）：桥登记先于页型注册且整段 try/catch——登记失败（含官方
+  // provide 抛错竞速上抛）降级本地桥继续装配，不在页型已登记后中途弃装，不留半注册
+  // 状态（否则 task-loop 撞 already registered 级联降级）。
+  const workbenchProvideFace = ((): WorkbenchProvideFace | undefined => {
+    const reflect = ctx.reflect as unknown as
+      | { provide?: (name: string, value: unknown) => unknown }
+      | undefined
+    const provide = reflect?.provide
+    if (typeof provide !== 'function') return undefined
+    const rawGet = ctx.get as unknown as (name: string) => unknown
+    return {
+      get: (name) => rawGet(name) as ForgeWorkbenchBridge | undefined,
+      // 方法调用形态（bug 61051a4f）：官方 provide 内读 this.ctx——以 reflect 接收者
+      // 调用，不抽裸引用（裸调 this 得 undefined → TypeError）。
+      reflect: {
+        provide: (name, value) =>
+          provide.call(reflect, name, value) as () => void,
+      },
+    }
+  })()
+  const existingBridge = workbenchProvideFace?.get('forgeWorkbench')
+  let workbenchBridge: ForgeWorkbenchBridge
+  let selfProvided: boolean
+  try {
+    if (workbenchProvideFace !== undefined) {
+      const registration = provideWorkbenchBridge(
+        workbenchProvideFace,
+        createWorkbenchBridge,
+      )
+      workbenchBridge = registration.bridge
+      // 复用（登记前已命中同一存活桥）= 不自登记形态；登记缝竞速采纳他桥亦如实判复用
+      selfProvided = existingBridge !== registration.bridge
+      ctx.effect?.call?.(
+        ctx as object,
+        () => registration.dispose,
+        'forgeWorkbench: 桥登记',
+      )
+    } else {
+      workbenchBridge = createWorkbenchBridge()
+      selfProvided = true
+      console.warn(
+        '[dsh-forge/project] ctx.reflect.provide absent——forgeWorkbench 桥不登记（本地桥降级，跨插件共享面不开）',
+      )
+    }
+  } catch (error) {
+    workbenchBridge = createWorkbenchBridge()
+    selfProvided = true
+    console.warn(
+      '[dsh-forge/project] forgeWorkbench 桥登记失败——降级本地桥（跨插件共享面不开）',
+      error,
+    )
+  }
+
   // 第一段：页型类型定义 + guide 入口卡 order 0。撞车（task-loop 单装先注册同 id）=
   // fail-soft 记挫 + 撞车同表失效订阅补判（task-loop 集成切换 dispose 页型 → 同表同步
   // 通知 → 重试落座即退订；subscribe 缺席宿主 = 无补判通道诚实降级不炸装配）。
@@ -209,52 +270,6 @@ export function registerOverviewDockFace(
   // selfAnchor 服务缝（bug 84acf85c——概览自解析退路的数据源）：声明缝 cb 内现查官方
   // sessions/workspaces 服务（时序纪律同 sidebar-face——槽声明在场时点服务已入座；
   // 缺席 = warn 留痕、inject 空 selfAnchor（= 现行无锚形态零行为差异）。
-  // face 级共享桥（M3 服务键形态）：装配期经 lib-ui provideWorkbenchBridge 带身份判别
-  // 登记（现查命中存活实例 = 复用不重登；否则创建并在 forgeWorkbench 键下登记——登记
-  // 撤销归 ctx.effect 级联）。provide 缝缺席（窄 ctx 宿主/SSR 面）= 本地桥诚实降级 +
-  // warn：概览 body 订读与弹窗自挂载零中断，仅跨插件共享面不开。复用形态（桥属他实例）
-  // = 直接用 ForgeOverviewSectionHost（弹窗挂载归提供方常驻树）；自登记形态挂
-  // TaskDialogOverlays（任务弹窗/转移对话框呈现面，overview 锚回退与 OverviewTabWithBridge
-  // 同判据：桥锚 null → selfAnchor 补位）。inject 经 `bridge` 一键递达消费切片供概览
-  // tab body 订读。
-  const workbenchProvideFace = ((): WorkbenchProvideFace | undefined => {
-    const provide = (
-      ctx.reflect as unknown as
-        | { provide?: (name: string, value: unknown) => unknown }
-        | undefined
-    )?.provide
-    if (typeof provide !== 'function') return undefined
-    const rawGet = ctx.get as unknown as (name: string) => unknown
-    return {
-      get: (name) => rawGet(name) as ForgeWorkbenchBridge | undefined,
-      reflect: {
-        provide: (name, value) => provide(name, value) as () => void,
-      },
-    }
-  })()
-  const existingBridge = workbenchProvideFace?.get('forgeWorkbench')
-  let workbenchBridge: ForgeWorkbenchBridge
-  let selfProvided: boolean
-  if (workbenchProvideFace !== undefined) {
-    const registration = provideWorkbenchBridge(
-      workbenchProvideFace,
-      createWorkbenchBridge,
-    )
-    workbenchBridge = registration.bridge
-    // 复用（登记前已命中同一存活桥）= 不自登记形态；登记缝竞速采纳他桥亦如实判复用
-    selfProvided = existingBridge !== registration.bridge
-    ctx.effect?.call?.(
-      ctx as object,
-      () => registration.dispose,
-      'forgeWorkbench: 桥登记',
-    )
-  } else {
-    workbenchBridge = createWorkbenchBridge()
-    selfProvided = true
-    console.warn(
-      '[dsh-forge/project] ctx.reflect.provide absent——forgeWorkbench 桥不登记（本地桥降级，跨插件共享面不开）',
-    )
-  }
   const SELF_ANCHOR_PROJECT_RESOLVER = anchorProjectResolver()
   const bridgeSubscribe = workbenchBridge.subscribe.bind(workbenchBridge)
   const bridgeSnapshot = workbenchBridge.getSnapshot.bind(workbenchBridge)

@@ -115,6 +115,7 @@ function fakeCtx(taken: readonly string[] = []): {
     provide(name: string, value: unknown): () => void
   }
   services: ReturnType<typeof serviceRegistry>
+  provideCalls: boolean[]
   effects: [string, () => (() => void) | undefined][]
   notifyRegistry(): void
   releaseOverviewType(): void
@@ -126,6 +127,20 @@ function fakeCtx(taken: readonly string[] = []): {
     for (const listener of listeners) listener()
   }
   const services = serviceRegistry()
+  // 官方 cordis provide 同型：方法内读 this（bug 61051a4f 回归锚）——调用方必须以
+  // reflect 为接收者调用，裸引用抽取调用即 this 脱绑抛 TypeError。
+  const provideCalls: boolean[] = []
+  const reflect = {
+    get: (name: string) => services.get(name),
+    provide(this: unknown, name: string, value: unknown): () => void {
+      provideCalls.push(this === reflect)
+      if (this !== reflect)
+        throw new TypeError(
+          "Cannot read properties of undefined (reading 'ctx')",
+        )
+      return services.provide(name, value)
+    },
+  }
   // 注册表单例（同一服务对象——用例可包装 register 注入其它拒绝形态）
   const tabs: Record<string, unknown> = {
     register: (definition: { readonly id: string }) => {
@@ -152,6 +167,7 @@ function fakeCtx(taken: readonly string[] = []): {
   }
   return {
     services,
+    provideCalls,
     effects,
     notifyRegistry: notify,
     releaseOverviewType: () => {
@@ -162,10 +178,7 @@ function fakeCtx(taken: readonly string[] = []): {
     },
     get: (name: string) =>
       name === 'sidebarRightTabs' ? tabs : services.get(name),
-    reflect: {
-      get: (name: string) => services.get(name),
-      provide: services.provide,
-    },
+    reflect,
     effect: (factory: () => (() => void) | undefined, name?: string) => {
       effects.push([name ?? '', factory])
       return undefined
@@ -511,5 +524,53 @@ describe('registerOverviewDockFace（裁决 1——project 概览拥有者两段
     ).toBe(true)
     const slice = face!()['bridge'] as { getSnapshot: () => unknown }
     expect(typeof slice.getSnapshot).toBe('function')
+  })
+
+  it('回归（bug 61051a4f）：桥登记以 reflect 为接收者调用官方 provide（读 this 的替身断言 receiver），桥在座', () => {
+    const slots = officialishSlots()
+    const ctx = fakeCtx()
+    registerOverviewDockFace(ctx as never, slots)
+    // 替身 provide 读 this（真机读 this.ctx）——每次调用接收者均为 reflect 对象
+    expect(ctx.provideCalls.length).toBeGreaterThan(0)
+    expect(ctx.provideCalls.every((hit) => hit)).toBe(true)
+    expect(ctx.services.peek('forgeWorkbench')).toBeDefined()
+  })
+
+  it('回归（bug 61051a4f）：provide 抛错不留半注册——装配不炸、页型 + keyed body 双段落座（task-loop 后续同名页型登记走让位路径，无 already registered 级联拒绝）', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const slots = officialishSlots()
+    const ctx = fakeCtx()
+    const tabs = ctx.get('sidebarRightTabs') as {
+      register: (d: { readonly id: string }) => () => void
+    }
+    const baseRegister = tabs.register.bind(tabs)
+    const taskLoopSees = (): boolean => {
+      try {
+        const dispose = baseRegister({ id: OVERVIEW_KEY })
+        dispose()
+        return false // project 未登记——task-loop 反而能登记（半注册铁证）
+      } catch {
+        return true // already registered 拒绝 = project 页型在座（预期双段归属 project）
+      }
+    }
+    // 桥登记段抛错（官方 provide 竞速上抛同象）：装配整体不得弃装
+    ;(ctx.reflect as { provide: () => () => void }).provide = () => {
+      throw new Error('service "forgeWorkbench" is already provided')
+    }
+    let diag: { registered: string[] } | undefined
+    expect(() => {
+      diag = registerOverviewDockFace(ctx as never, slots)
+    }).not.toThrow()
+    expect(diag?.registered).toContain('dswf-overview: dock tab type')
+    expect(diag?.registered).toContain(
+      `${SIDEBAR_RIGHT_PANE_TAB_SLOT}:dswf-overview`,
+    )
+    expect(taskLoopSees()).toBe(true)
+    expect(
+      warn.mock.calls.some((c) => String(c[0]).includes('registration failed')),
+    ).toBe(false)
+    expect(
+      warn.mock.calls.some((c) => String(c[0]).includes('桥登记失败')),
+    ).toBe(true)
   })
 })
