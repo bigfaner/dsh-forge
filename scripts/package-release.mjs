@@ -4,10 +4,12 @@
 // 发布树字段自检（R3-dsh-dev②：对发布树副本逐包 patch 路径解析 + dsh.client 文件存在
 // 性检查，出树前堵拷贝遗漏）→ tgz。bundle 变体 = 发布树归一交付物（forge 六插行 patch
 // + 五件 file: 依赖闭包——聚合 Bundle 主通道安装物）：自包含交付目录按 npm 包布局
-// （根 package/）打成 forge-bundle-<版本>.tgz，可直接交给 dsh plugin-manager 安装
-// （安装通道只认 .tgz/.tar.gz tarball，不认 zip）；solo 变体（CT-DISK-09 路 C 终态
-// 安装物）：剥离五条相对 file: 依赖（五件自带插行语义在五件侧）。deep 单文件 tgz 变体
-// 随 deep 通道退役删除（forge-aggregate-bundle 1.7）。
+// （根 package/）打成 forge-bundle-<版本>.tgz。安装口径：成员是 forge 的 file: 依赖，
+// 只有 file: 目录装法会物化成员——裸目录/link: 不装 link 目标的依赖，tgz 内的
+// file:./members 按安装方根目录解析而失败（pnpm 10.34.5 / 11.7.0 实测
+// ERR_PNPM_LINKED_PKG_DIR_NOT_FOUND），故 tgz 仅归档、安装一律走 file:<bundle 目录>；
+// solo 变体（CT-DISK-09 路 C 终态安装物）：剥离五条相对 file: 依赖（五件自带插行语义
+// 在五件侧）。deep 单文件 tgz 变体随 deep 通道退役删除（forge-aggregate-bundle 1.7）。
 // freshness 自动编译门（自 deep-build.mjs 迁入——plugins/forge/scripts/freshness.mjs）
 // 在 assembleRelease 入口前置：出树前逐件 run-once 自动编译五件 + forge + 代际双校验。
 // run-once CLI：node scripts/package-release.mjs [--root <dir>] [--out <dir>] [--no-tarball]
@@ -797,6 +799,9 @@ function main(argv) {
   console.log(`[package-release] manifest：${manifestPath}`)
   if (tarballPath !== undefined)
     console.log(`[package-release] tgz：${tarballPath}`)
+  console.log(
+    `[package-release] 安装（plugin-manager 或 dsh plugin add，须带 file: 前缀——裸目录/link: 不装成员）：file:${bundleDir.replaceAll(sep, '/')}`,
+  )
 }
 
 const isCli =

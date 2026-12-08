@@ -13,15 +13,22 @@ plugins/forge/
 
 ## 安装（两宿主）
 
+安装源 = 打包产物目录 `release/forge-bundle/<版本>/bundle`，spec **必须带 `file:` 前缀**：
+
 ```bash
 # dsh-desktop
-dsh plugin --profile desktop add <forge 目录>
+dsh plugin --profile desktop add file:<bundle 目录>
 
 # npm dsh / 任意 CLI 宿主
-dsh plugin --profile forge add <forge 目录>
+dsh plugin --profile forge add file:<bundle 目录>
 ```
 
-安装即五件依赖闭包（相对 `file:` 依赖）随 forge 进 profile `node_modules`，五条插行随 forge bundle patch 生效。
+插件管理器 UI 的安装输入框同理，填 `file:<bundle 目录的绝对路径>`。
+
+- 五件是 forge 的 `file:./members/<pkg>` 依赖，只有 `file:` 装法会把它们物化进 profile `node_modules`，五条插行才解析得到。
+- **裸目录路径会被 pnpm 记成 `link:`，link 目标的依赖不安装**，启动即报 `5 entries did not activate … Cannot find package '@dsh-forge/…'`（仅 forge 一件运行）。
+- `forge-bundle-<版本>.tgz` 仅作归档，当前不可直接安装：tgz 内的 `file:./members/*` 被 pnpm 按安装方根目录解析，报 `ERR_PNPM_LINKED_PKG_DIR_NOT_FOUND`。
+- 从 `link:` 形态改回 `file:` 时先 remove，确认 profile `node_modules/@dsh-forge/forge` 联接已消失再装，装后重启宿主。
 
 ## 集成 config 下发
 
@@ -40,5 +47,5 @@ dsh plugin --profile desktop remove @dsh-forge/forge
 ## 开发态说明（workspace 内）
 
 - 五条 `file:../<pkg>` 相对依赖**在发布树 / 安装位生效**；workspace 内开发态经仓库根 `pnpm install` 以本地目录链接形态解析（`plugins/*` 已入 pnpm-workspace），包名可解析性由此兜底。
-- 开发期真机验证走目录直装：`dsh plugin --profile web add <repo>/plugins/forge`（隔离回路加 `--from-default-profile web`）；junction 直载形态不作取证依据（AGENTS 1.8）。
+- 开发期真机验证走目录直装：`dsh plugin --profile web add file:<repo>/plugins/forge`（同样须带 `file:`；隔离回路加 `--from-default-profile web`）；junction 直载形态不作取证依据（AGENTS 1.8）。
 - 发布树（五件兄弟目录共置 + 相对 `file:` 重写）由聚合打包脚本（收口批 `scripts/package-release.mjs`）组装。
