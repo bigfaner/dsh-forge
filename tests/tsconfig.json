@@ -1,31 +1,27 @@
 {
-    "extends":  "../tsconfig.base.json",
-    "compilerOptions":  {
-                            "module":  "ESNext",
-                            "moduleResolution":  "Bundler",
-                            "types":  [
-                                          "node"
-                                      ],
-                            "noEmit":  true,
-                            "declaration":  false,
-                            "declarationMap":  false,
-                            "allowJs":  true,
-                            "checkJs":  false,
-                            "lib":  [
-                                        "ES2024",
-                                        "DOM",
-                                        "DOM.Iterable"
-                                    ],
-                            "jsx":  "react-jsx",
-                            "allowImportingTsExtensions":  true
-                        },
-    "include":  [
-                    "**/*.ts"
-                ],
-    "files":  [
-                  "../plugins/spec/host/prompt/md-modules.d.ts",
-                  "../plugins/task-loop/host/prompt/md-modules.d.ts",
-                  "../plugins/knowledge/host/prompt/md-modules.d.ts",
-                  "../scripts/test-host.mjs"
-              ]
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "types": ["node"],
+    "noEmit": true,
+    "declaration": false,
+    "declarationMap": false,
+    "allowJs": true,
+    "checkJs": false,
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "allowImportingTsExtensions": true
+  },
+  "include": ["**/*.ts"],
+  "files": [
+    "../plugins/spec/host/prompt/md-modules.d.ts",
+    "../plugins/task-loop/host/prompt/md-modules.d.ts",
+    "../plugins/spec/host/remote-error-codes.d.ts",
+    "../plugins/task-loop/host/remote-error-codes.d.ts",
+    "../plugins/project/host/forge-dirs.d.ts",
+    "../plugins/task-loop/host/forge-dirs.d.ts",
+    "../plugins/knowledge/host/prompt/md-modules.d.ts",
+    "../scripts/test-host.mjs"
+  ]
 }

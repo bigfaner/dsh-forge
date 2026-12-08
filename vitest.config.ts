@@ -86,6 +86,15 @@ export default defineConfig({
       {
         test: { name: 'structure', include: ['tests/structure/**/*.test.ts'] },
       },
+      // 跨插件贯通用例池（plugin-interaction-contract M4）：真实 cordis Context 上组合
+      // 装配多插件的贯通用例（公共夹具 tests/cross-plugin/assemble.ts）——不补此池则该
+      // 目录不被任何既有项目收录且 passWithNoTests，用例写了也不会运行。
+      {
+        test: {
+          name: 'cross-plugin',
+          include: ['tests/cross-plugin/**/*.test.ts'],
+        },
+      },
       // lib 公共包群单测池（plugin-project 1.2 起步：util/diag；1.6 增 path——path-key 归并 +
       // derive-dir 下沉 + normalize 单源；归并扩池随子包到达追加）
       {
