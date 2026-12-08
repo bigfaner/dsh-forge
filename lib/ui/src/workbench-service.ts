@@ -108,13 +108,21 @@ declare module '@deepseek-ai/cordis' {
   }
 }
 
-/**
- * ctx 窄面（只含类型化 get——桥消费方不需要 cordis 编译期依赖与运行时依赖；
+/** ctx 窄面（只含类型化 get——桥消费方不需要 cordis 编译期依赖与运行时依赖；
  * 真 cordis Context 结构兼容此面）。inject 声明不写本服务键（会变硬依赖：
  * project 未装载时消费方整个 ui 半挂起），一律经取面函数现查。
  */
 export interface WorkbenchCtxFace {
   get(name: typeof FORGE_WORKBENCH_SERVICE): ForgeWorkbenchBridge | undefined
+}
+
+/**
+ * 订阅助手所需的事件窄面：cordis 官方 `internal/service`（服务登记与注销时由
+ * ReflectService.notify 发射，事件名 = 服务名——@deepseek-ai/cordis lib/index.js
+ * `notify`；库不分 host/ui 半）。返回摘除函数。
+ */
+export interface WorkbenchBridgeStoreCtxFace extends WorkbenchCtxFace {
+  on(event: 'internal/service', listener: (name: string) => void): () => void
 }
 
 /** ctx 登记窄面（get + reflect.provide——登记方 = project ui 半装配路径） */
@@ -222,14 +230,9 @@ export type WorkbenchDiag = (entry: {
   readonly message: string
 }) => void
 
-export interface WorkbenchBridgeStoreOptions {
-  /** 桥缺席/换代重探周期毫秒（缺省 500——仅存在订阅者期间运行） */
-  readonly probeMs?: number
-}
-
 /** 桥订阅 store（适配 useSyncExternalStore——React 侧一层直订，lib-ui 零 React 依赖） */
 export interface WorkbenchBridgeStore {
-  /** 多订阅者共享一份内部探针与桥订阅 */
+  /** 多订阅者共享一份内部服务事件监听与桥订阅 */
   subscribe(onChange: () => void): () => void
   /** 引用稳定：桥在场 = 桥对象引用；缺席 = undefined（消费方降级） */
   getSnapshot(): ForgeWorkbenchBridge | undefined
@@ -239,18 +242,19 @@ export interface WorkbenchBridgeStore {
  * 订阅助手（三个消费方只经本助手订阅桥，不各自持有桥）：
  * - 桥在场时由桥自身订阅同步驱动快照变更；每次桥回调先现取比对——引用变化即
  *   退订旧桥、订阅新桥再派发（换代收敛）。
- * - 桥缺席 → 在场与换代由重探周期发现（cordis 对 ui 半无服务变更外推缝——读码结论，
- *   证实有外推缝时探针可换事件驱动，接口不变）。
+ * - 桥缺席、提供方后装载、换代与卸载：由 cordis `internal/service` 事件驱动重探
+ *   （仅订阅期间挂监听，末位订阅者退订即摘除）。注销会发两次通知，监听体经
+ *   现取比对幂等——引用未变不派发。
+ * Root cause: 此前以「cordis 对 ui 半无服务变更外推缝」为前提用 500ms 轮询探针，
+ * 该读码结论与 cordis 源码不符（bug 24d1f26e）。
  */
 export function createWorkbenchBridgeStore(
-  ctx: WorkbenchCtxFace,
-  options: WorkbenchBridgeStoreOptions = {},
+  ctx: WorkbenchBridgeStoreCtxFace,
 ): WorkbenchBridgeStore {
-  const probeMs = options.probeMs ?? 500
   const subscribers = new Set<() => void>()
   let current: ForgeWorkbenchBridge | undefined
   let offBridge: (() => void) | undefined
-  let probe: ReturnType<typeof setInterval> | undefined
+  let offService: (() => void) | undefined
 
   const notifyAll = (): void => {
     for (const subscriber of subscribers) subscriber()
@@ -276,18 +280,23 @@ export function createWorkbenchBridgeStore(
     notifyAll()
   }
 
+  /** 服务登记/注销事件：只认本服务键 */
+  const onServiceEvent = (name: string): void => {
+    if (name === FORGE_WORKBENCH_SERVICE) converge()
+  }
+
   return {
     subscribe(onChange: () => void): () => void {
       subscribers.add(onChange)
       if (subscribers.size === 1) {
         converge()
-        probe = setInterval(converge, probeMs)
+        offService = ctx.on('internal/service', onServiceEvent)
       }
       return () => {
         subscribers.delete(onChange)
         if (subscribers.size === 0) {
-          if (probe !== undefined) clearInterval(probe)
-          probe = undefined
+          offService?.()
+          offService = undefined
           offBridge?.()
           offBridge = undefined
           current = undefined

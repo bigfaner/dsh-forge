@@ -28,7 +28,7 @@ import {
   createWorkbenchBridgeStore,
   type ForgeWorkbenchBridge,
   type WorkbenchBridgeStore,
-  type WorkbenchCtxFace,
+  type WorkbenchBridgeStoreCtxFace,
 } from '@dsh-forge/lib-ui/workbench-service'
 import { OverviewTab } from './overview/overview-tab.js'
 import {
@@ -87,10 +87,16 @@ interface SidebarRightTabsMirror {
   }): () => void
 }
 
-/** apply ctx → lib-ui 取面函数入参窄面（forgeWorkbench 服务键 get——消费方零断言） */
-function workbenchCtxFaceOf(ctx: OfficialSeamCtx): WorkbenchCtxFace {
+/** apply ctx → lib-ui 订阅助手入参窄面（forgeWorkbench 服务键 get + internal/service
+ *  监听——消费方零断言；监听缝缺席即抛，不静默退轮询/无收敛） */
+function workbenchCtxFaceOf(ctx: OfficialSeamCtx): WorkbenchBridgeStoreCtxFace {
   return {
     get: (name) => ctx.get(name) as ForgeWorkbenchBridge | undefined,
+    on: (event, listener) => {
+      if (ctx.on === undefined)
+        throw new Error('ctx.on 缺席——forgeWorkbench 订阅助手无法监听服务事件')
+      return ctx.on(event, listener as never)
+    },
   }
 }
 

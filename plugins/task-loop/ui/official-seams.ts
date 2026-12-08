@@ -20,6 +20,8 @@ export interface OfficialSeamCtx {
   effect?(factory: () => (() => void) | undefined, name?: string): unknown
   /** cordis reflect 只读反射（未 inject 服务的官方面；缺席 = undefined fail-soft） */
   reflect?: { get(name: string, strict?: boolean): unknown }
+  /** cordis 事件监听缝（如 internal/service——返回摘除函数；真 apply ctx 恒在场） */
+  on?(event: string, listener: (...args: never[]) => void): () => void
 }
 
 /** unknown → 对象窄化（缺席/非对象 = undefined） */

@@ -1,6 +1,6 @@
 {
   "name": "@dsh-forge/lib-ui",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
   "description": "公共 ui 子包：slot 键与双形态 priority 约定具名常量单源（host-integration-fixes 裁决 5）——sidebar.right.pane.tab 槽名 / dswf-overview tab 键 / project 0 · task-loop -10 priority 常量；子路径 /workbench-service（工作台桥契约单源：桥接口、forgeWorkbench 服务键、类型化取面/登记/订阅助手）、/plugin-events（slash/input-insert-* UI 事件契约单源：事件名与线载荷类型）、/forge-remote-namespaces（Typert 命名空间全集/必选子集声明/face 类型/三形态取法/通道段映射单源）。零运行时依赖纯常量包（cordis/lib-api 仅类型面 devDependencies）。",

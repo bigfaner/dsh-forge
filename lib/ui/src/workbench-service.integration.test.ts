@@ -138,21 +138,19 @@ describe('订阅助手（真实 cordis Context 组装）', () => {
 
   it('换代收敛——提供方换代后消费方收敛到新桥，新桥订阅驱动快照变更', async () => {
     const root = new Context()
-    const store = createWorkbenchBridgeStore(root, { probeMs: 10 })
+    const store = createWorkbenchBridgeStore(root)
     const onChange = vi.fn()
     cleanups.push(store.subscribe(onChange))
 
     const b1 = makeBridge('b1')
     const unload1 = await mountProvider(root, b1)
-    await sleep(50)
     expect(store.getSnapshot()).toBe(b1)
 
     // 换代：旧登记注销（同作用域同名不可并存——先卸旧 fiber）→ 新提供方新桥，
-    // 探针现查引用变化即退旧订新
+    // 服务登记/注销事件现查引用变化即退旧订新
     await unload1()
     const b2 = makeBridge('b2')
     const unload2 = await mountProvider(root, b2)
-    await sleep(50)
     expect(store.getSnapshot()).toBe(b2)
 
     // 新桥自身订阅驱动快照变更
@@ -165,19 +163,45 @@ describe('订阅助手（真实 cordis Context 组装）', () => {
 
   it('桥缺席降级——订阅期间桥缺席不抛、getSnapshot 返回 undefined；桥出现即收敛', async () => {
     const root = new Context()
-    const store = createWorkbenchBridgeStore(root, { probeMs: 10 })
+    const store = createWorkbenchBridgeStore(root)
     const onChange = vi.fn()
     cleanups.push(store.subscribe(onChange))
 
     expect(store.getSnapshot()).toBeUndefined() // 缺席降级，不抛
-    await sleep(30)
     expect(onChange).not.toHaveBeenCalled()
 
     const unload = await mountProvider(root, makeBridge('late'))
-    await sleep(50)
     expect(store.getSnapshot()).toBeDefined()
     expect(onChange).toHaveBeenCalled()
     await unload()
+  })
+})
+
+describe('bug 24d1f26e：订阅助手经 internal/service 收敛，零定时器探针', () => {
+  it('桥后装载——登记事件同步收敛，订阅期间不启动 setInterval', async () => {
+    const root = new Context()
+    const setIntervalSpy = vi.spyOn(globalThis, 'setInterval')
+    try {
+      const store = createWorkbenchBridgeStore(root)
+      cleanups.push(store.subscribe(() => {}))
+      expect(store.getSnapshot()).toBeUndefined()
+      await mountProvider(root, makeBridge('late'))
+      expect(store.getSnapshot()).toBeDefined() // 不等重探周期
+      expect(setIntervalSpy).not.toHaveBeenCalled()
+    } finally {
+      setIntervalSpy.mockRestore()
+    }
+  })
+
+  it('提供方卸载——注销事件同步降级 undefined', async () => {
+    const root = new Context()
+    const bridge = makeBridge('p1')
+    const unload = await mountProvider(root, bridge)
+    const store = createWorkbenchBridgeStore(root)
+    cleanups.push(store.subscribe(() => {}))
+    expect(store.getSnapshot()).toBe(bridge)
+    await unload()
+    expect(store.getSnapshot()).toBeUndefined() // 不等重探周期
   })
 })
 

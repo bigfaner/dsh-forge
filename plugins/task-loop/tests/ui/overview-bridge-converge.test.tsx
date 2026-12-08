@@ -45,9 +45,6 @@ function makeBridge(projectId: string | null): ForgeWorkbenchBridge {
   }
 }
 
-const sleep = (ms: number): Promise<void> =>
-  new Promise((resolve) => setTimeout(resolve, ms))
-
 /** slots 同型假体（register options 全量捕获——inject face 取证面） */
 function capturingSlots(): SectionSlotsFace & {
   registered: { options: Record<string, unknown>; component: unknown }[]
@@ -76,13 +73,17 @@ function fakeLocale(): LocaleServiceFace {
 
 /**
  * ctx 假体：forgeWorkbench 服务键 get 直通真 cordis Context（服务键注册表真身），
- * sidebarRightTabs / effect 同 dock-tabs-dual-form 假体形态。
+ * sidebarRightTabs / effect 同 dock-tabs-dual-form 假体形态；on 直通真 cordis
+ * 事件面（internal/service 登记事件驱动收敛）。
  */
 function fakeCtx(root: Context): {
   get(name: string): unknown
   effect(factory: () => unknown, name?: string): unknown
+  on(event: 'internal/service', listener: (name: string) => void): () => void
 } {
   return {
+    on: (event: 'internal/service', listener: (name: string) => void) =>
+      root.on(event, listener as never),
     get: (name: string) =>
       name === 'sidebarRightTabs'
         ? { register: () => () => {} }
@@ -132,7 +133,7 @@ describe('概览 seat 桥订阅收敛（订阅助手 store）', () => {
     const off = bridgeStore.subscribe(() => {})
     expect(bridgeStore.getSnapshot()).toBeUndefined() // 先消费：桥缺席降级
     const unload = await mountProvider(root, makeBridge('p-late'))
-    await sleep(600) // 重探周期发现（缺省 500ms——cordis ui 半无服务变更外推缝）
+    // internal/service 登记事件同步收敛（bug 24d1f26e：轮询探针退役）
     expect(bridgeStore.getSnapshot()?.getSnapshot().overview.projectId).toBe(
       'p-late',
     )
@@ -150,7 +151,6 @@ describe('概览 seat 桥订阅收敛（订阅助手 store）', () => {
     )
     await unload1()
     const unload2 = await mountProvider(root, makeBridge('p-2'))
-    await sleep(600)
     expect(bridgeStore.getSnapshot()?.getSnapshot().overview.projectId).toBe(
       'p-2',
     )
@@ -165,7 +165,6 @@ describe('概览 seat 桥订阅收敛（订阅助手 store）', () => {
     const off = bridgeStore.subscribe(() => {})
     expect(bridgeStore.getSnapshot()).not.toBeUndefined()
     await unload()
-    await sleep(600)
     expect(bridgeStore.getSnapshot()).toBeUndefined()
     off()
   })
@@ -175,7 +174,6 @@ describe('概览 seat 桥订阅收敛（订阅助手 store）', () => {
     const unload = await mountProvider(root, makeBridge('p-ssr'))
     const { bridgeStore } = overviewInjectPayload(root)
     const off = bridgeStore.subscribe(() => {})
-    await sleep(600)
     const withBridge = renderToStaticMarkup(
       <OverviewSeat bridgeStore={bridgeStore} />,
     )
