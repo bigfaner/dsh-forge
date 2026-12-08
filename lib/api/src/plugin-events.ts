@@ -40,6 +40,58 @@ export interface PluginEventOn {
   (event: string, handler: (payload: unknown) => unknown): () => void
 }
 
+// ─────────────────────────── 三件套泛型工厂（仅本文件内部使用，不导出） ───────────────────────────
+//
+// emit / on（告知档）/ on（查询档）/ query 四族同形实现各收敛为一处；工厂产物逐个具名导出
+// （export const emitForgeXxx = ...），契约基线的接线锚按具名函数调用点采锚，调用方零改动。
+
+/** emit 分发族：同步派发返回 void（cordis emit 同形） */
+function makeEmit<P>(event: string) {
+  return (emit: PluginEventEmit, payload: P): void => {
+    emit(event, payload)
+  }
+}
+
+/** on 告知族：监听方返回类型 `void | Promise<void>`（载荷类型化 + 转发注销器） */
+function makeNotifyOn<P>(event: string) {
+  return (
+    on: PluginEventOn,
+    listener: (payload: P) => void | Promise<void>,
+  ): (() => void) => on(event, (payload) => listener(payload as P))
+}
+
+/**
+ * on 查询族：监听方返回类型 unknown 透传——各提供方回传自己的域聚合（task-loop
+ * AcSettlementsAggregate 的 taskRefs 为 TaskRef 对象、spec 锚快照可 undefined），线形态
+ * 以发射侧契约类型为准，挂接面不二次约束域形态（fix-4）。R 缺省 unknown；监听方返回
+ * 类型需要窄收的事件（onSpecTiersQuery）显式给 R。
+ */
+function makeQueryOn<P, R = unknown>(event: string) {
+  return (on: PluginEventOn, handler: (payload: P) => R): (() => void) =>
+    on(event, (payload) => handler(payload as P))
+}
+
+/** query serial 族：统一 `T | undefined` 降级口径，事件专属良构谓词作缺省档 */
+function makeQuery<I, T>(
+  event: string,
+  defaultPredicate: QueryAnswerPredicate,
+) {
+  return (
+    emit: PluginEventEmit,
+    input: I,
+    diag?: DiagSink,
+    isWellFormed: QueryAnswerPredicate = defaultPredicate,
+  ): Promise<T | undefined> =>
+    querySerial<T>(emit, event, input, diag, isWellFormed)
+}
+
+// 工厂覆盖不到而保留手写的函数清单（逐项，与下方实现一一对应）：
+// - emitSpecTiersQuery：领域封装（发射 + 良构谓词 + 降级，非同形转发）。
+// - queryForgeProjectPorts / queryForgeExpertList：无 input 入参的查询（工厂 query 形状带 input 位）。
+// - onForgePluginPresenceQuery：监听方返回类型第三档 PluginPresenceAnswer | undefined（非 void | Promise<void>、非 unknown）。
+// - answerForgePluginPresenceQueries / emitForgePluginPresenceQuery / forgePresenceProbeOf：在场问询领域封装（bail 同步、自证应答、ctx 探针）。
+// - Events 接口的 declare module 类型级声明：类型级，不经工厂。
+
 /** 应答良构：tiers 是数组且每个元素都在档位词表内；劣形一律视为降级 */
 function isSpecTiersQueryResult(value: unknown): value is SpecTiersQueryResult {
   if (typeof value !== 'object' || value === null) return false
@@ -69,14 +121,10 @@ export async function emitSpecTiersQuery(
 }
 
 /** 提供方：类型化挂接，返回注销器（转发 cordis on 的 disposer） */
-export function onSpecTiersQuery(
-  on: PluginEventOn,
-  handler: (payload: SpecTiersQueryPayload) => SpecTiersQueryResult,
-): () => void {
-  return on(SPEC_TIERS_QUERY_EVENT, (payload) =>
-    handler(payload as SpecTiersQueryPayload),
-  )
-}
+export const onSpecTiersQuery = makeQueryOn<
+  SpecTiersQueryPayload,
+  SpecTiersQueryResult
+>(SPEC_TIERS_QUERY_EVENT)
 
 // ─────────────────────────── M1 六事件契约（plugin-interaction-contract §1.1 事件契约表） ───────────────────────────
 
@@ -214,88 +262,41 @@ declare module '@deepseek-ai/cordis' {
   }
 }
 
-// ── 三个告知事件：发射（emit 同步派发返回 void）与类型化挂接（退订器透传）
+// ── 三个告知事件：发射（emit 同步派发返回 void）与类型化挂接（退订器透传）——三件套泛型工厂产物
 
-export function emitForgeLoopStarted(
-  emit: PluginEventEmit,
-  payload: LoopStartedPayload,
-): void {
-  emit(FORGE_LOOP_STARTED, payload)
-}
+export const emitForgeLoopStarted =
+  makeEmit<LoopStartedPayload>(FORGE_LOOP_STARTED)
 
-export function emitForgeTaskSettled(
-  emit: PluginEventEmit,
-  payload: TaskSettledPayload,
-): void {
-  emit(FORGE_TASK_SETTLED, payload)
-}
+export const emitForgeTaskSettled =
+  makeEmit<TaskSettledPayload>(FORGE_TASK_SETTLED)
 
-export function emitForgeSpecTransitioned(
-  emit: PluginEventEmit,
-  payload: SpecTransitionedPayload,
-): void {
-  emit(FORGE_SPEC_TRANSITIONED, payload)
-}
+export const emitForgeSpecTransitioned = makeEmit<SpecTransitionedPayload>(
+  FORGE_SPEC_TRANSITIONED,
+)
 
-export function onForgeLoopStarted(
-  on: PluginEventOn,
-  listener: (payload: LoopStartedPayload) => void | Promise<void>,
-): () => void {
-  return on(FORGE_LOOP_STARTED, (payload) =>
-    listener(payload as LoopStartedPayload),
-  )
-}
+export const onForgeLoopStarted =
+  makeNotifyOn<LoopStartedPayload>(FORGE_LOOP_STARTED)
 
-export function onForgeTaskSettled(
-  on: PluginEventOn,
-  listener: (payload: TaskSettledPayload) => void | Promise<void>,
-): () => void {
-  return on(FORGE_TASK_SETTLED, (payload) =>
-    listener(payload as TaskSettledPayload),
-  )
-}
+export const onForgeTaskSettled =
+  makeNotifyOn<TaskSettledPayload>(FORGE_TASK_SETTLED)
 
-export function onForgeSpecTransitioned(
-  on: PluginEventOn,
-  listener: (payload: SpecTransitionedPayload) => void | Promise<void>,
-): () => void {
-  return on(FORGE_SPEC_TRANSITIONED, (payload) =>
-    listener(payload as SpecTransitionedPayload),
-  )
-}
+export const onForgeSpecTransitioned = makeNotifyOn<SpecTransitionedPayload>(
+  FORGE_SPEC_TRANSITIONED,
+)
 
-// ── 三个 serial 查询事件：提供方类型化挂接（与告知事件 onForge* 同形——串行查询的
-//    消费方判定走 lib-call，不靠文本子串）。载荷入参类型化；返回值 unknown 透传——
-//    各提供方回传自己的域聚合（task-loop AcSettlementsAggregate 的 taskRefs 为
-//    TaskRef 对象、spec 锚快照可 undefined），线形态以发射侧契约类型为准，挂接面
-//    不二次约束域形态（fix-4）。 ──
+// ── 三个 serial 查询事件：提供方类型化挂接（工厂产物——串行查询的
+//    消费方判定走 lib-call，不靠文本子串）。载荷入参类型化；返回值 unknown 透传。 ──
 
-export function onForgeTaskSettlementsQuery(
-  on: PluginEventOn,
-  handler: (payload: TaskSettlementsQueryInput) => unknown,
-): () => void {
-  return on(FORGE_TASK_SETTLEMENTS_QUERY, (payload) =>
-    handler(payload as TaskSettlementsQueryInput),
-  )
-}
+export const onForgeTaskSettlementsQuery =
+  makeQueryOn<TaskSettlementsQueryInput>(FORGE_TASK_SETTLEMENTS_QUERY)
 
-export function onForgeSpecListQuery(
-  on: PluginEventOn,
-  handler: (payload: SpecListQueryInput) => unknown,
-): () => void {
-  return on(FORGE_SPEC_LIST_QUERY, (payload) =>
-    handler(payload as SpecListQueryInput),
-  )
-}
+export const onForgeSpecListQuery = makeQueryOn<SpecListQueryInput>(
+  FORGE_SPEC_LIST_QUERY,
+)
 
-export function onForgeSpecAnchorQuery(
-  on: PluginEventOn,
-  handler: (payload: SpecAnchorQueryInput) => unknown,
-): () => void {
-  return on(FORGE_SPEC_ANCHOR_QUERY, (payload) =>
-    handler(payload as SpecAnchorQueryInput),
-  )
-}
+export const onForgeSpecAnchorQuery = makeQueryOn<SpecAnchorQueryInput>(
+  FORGE_SPEC_ANCHOR_QUERY,
+)
 
 // ── 三个 serial 查询事件：统一 `T | undefined` 降级口径——
 //    undefined = 无监听方 / 监听方抛错或 reject / 显式空应答（经 diag 留一条中性 warn——
@@ -419,50 +420,20 @@ async function querySerial<T>(
   return response as T
 }
 
-export function queryForgeTaskSettlements(
-  emit: PluginEventEmit,
-  input: TaskSettlementsQueryInput,
-  diag?: DiagSink,
-  isWellFormed: QueryAnswerPredicate = isTaskSettlementsAggregateAnswer,
-): Promise<TaskSettlementsAggregate | undefined> {
-  return querySerial<TaskSettlementsAggregate>(
-    emit,
-    FORGE_TASK_SETTLEMENTS_QUERY,
-    input,
-    diag,
-    isWellFormed,
-  )
-}
+export const queryForgeTaskSettlements = makeQuery<
+  TaskSettlementsQueryInput,
+  TaskSettlementsAggregate
+>(FORGE_TASK_SETTLEMENTS_QUERY, isTaskSettlementsAggregateAnswer)
 
-export function queryForgeSpecList(
-  emit: PluginEventEmit,
-  input: SpecListQueryInput,
-  diag?: DiagSink,
-  isWellFormed: QueryAnswerPredicate = isSpecListRowsAnswer,
-): Promise<readonly SpecListRow[] | undefined> {
-  return querySerial<readonly SpecListRow[]>(
-    emit,
-    FORGE_SPEC_LIST_QUERY,
-    input,
-    diag,
-    isWellFormed,
-  )
-}
+export const queryForgeSpecList = makeQuery<
+  SpecListQueryInput,
+  readonly SpecListRow[]
+>(FORGE_SPEC_LIST_QUERY, isSpecListRowsAnswer)
 
-export function queryForgeSpecAnchor(
-  emit: PluginEventEmit,
-  input: SpecAnchorQueryInput,
-  diag?: DiagSink,
-  isWellFormed: QueryAnswerPredicate = isSpecAnchorSnapshotAnswer,
-): Promise<SpecAnchorSnapshot | undefined> {
-  return querySerial<SpecAnchorSnapshot>(
-    emit,
-    FORGE_SPEC_ANCHOR_QUERY,
-    input,
-    diag,
-    isWellFormed,
-  )
-}
+export const queryForgeSpecAnchor = makeQuery<
+  SpecAnchorQueryInput,
+  SpecAnchorSnapshot
+>(FORGE_SPEC_ANCHOR_QUERY, isSpecAnchorSnapshotAnswer)
 
 // ─────────────────────────── M2 九事件契约（plugin-interaction-contract-m2 §事件契约表 / design §1） ───────────────────────────
 //
@@ -602,16 +573,11 @@ function isPresenceAnswer(value: unknown): value is PluginPresenceAnswer {
   )
 }
 
-// ── ① 查询提供方挂接（on* 与 M1 serial 同形：载荷类型化、返回值 unknown 透传）──
+// ── ① 查询提供方挂接（工厂产物：载荷类型化、返回值 unknown 透传）──
 
-export function onForgeProjectPortsQuery(
-  on: PluginEventOn,
-  handler: (payload: ProjectPortsQueryPayload) => unknown,
-): () => void {
-  return on(FORGE_PROJECT_PORTS_QUERY, (payload) =>
-    handler(payload as ProjectPortsQueryPayload),
-  )
-}
+export const onForgeProjectPortsQuery = makeQueryOn<ProjectPortsQueryPayload>(
+  FORGE_PROJECT_PORTS_QUERY,
+)
 
 export function queryForgeProjectPorts(
   emit: PluginEventEmit,
@@ -627,50 +593,27 @@ export function queryForgeProjectPorts(
   )
 }
 
-// ── ②③ 专家声明广播（emit 同步派发返回 void——与 emitForgeLoopStarted 同形）──
+// ── ②③ 专家声明广播（工厂产物）──
 
-export function emitForgeExpertRootDeclared(
-  emit: PluginEventEmit,
-  payload: ExpertRootDeclaredPayload,
-): void {
-  emit(FORGE_EXPERT_ROOT_DECLARED, payload)
-}
+export const emitForgeExpertRootDeclared = makeEmit<ExpertRootDeclaredPayload>(
+  FORGE_EXPERT_ROOT_DECLARED,
+)
 
-export function emitForgeExpertRootsRequest(
-  emit: PluginEventEmit,
-  payload: ExpertRootsRequestPayload,
-): void {
-  emit(FORGE_EXPERT_ROOTS_REQUEST, payload)
-}
+export const emitForgeExpertRootsRequest = makeEmit<ExpertRootsRequestPayload>(
+  FORGE_EXPERT_ROOTS_REQUEST,
+)
 
-export function onForgeExpertRootDeclared(
-  on: PluginEventOn,
-  listener: (payload: ExpertRootDeclaredPayload) => void | Promise<void>,
-): () => void {
-  return on(FORGE_EXPERT_ROOT_DECLARED, (payload) =>
-    listener(payload as ExpertRootDeclaredPayload),
-  )
-}
+export const onForgeExpertRootDeclared =
+  makeNotifyOn<ExpertRootDeclaredPayload>(FORGE_EXPERT_ROOT_DECLARED)
 
-export function onForgeExpertRootsRequest(
-  on: PluginEventOn,
-  listener: (payload: ExpertRootsRequestPayload) => void | Promise<void>,
-): () => void {
-  return on(FORGE_EXPERT_ROOTS_REQUEST, (payload) =>
-    listener(payload as ExpertRootsRequestPayload),
-  )
-}
+export const onForgeExpertRootsRequest =
+  makeNotifyOn<ExpertRootsRequestPayload>(FORGE_EXPERT_ROOTS_REQUEST)
 
-// ── ④⑤ 专家查询（serial）──
+// ── ④⑤ 专家查询（serial）——on 为工厂产物；queryForgeExpertList 无 input 入参，保留手写 ──
 
-export function onForgeExpertProfileQuery(
-  on: PluginEventOn,
-  handler: (payload: ExpertProfileQueryInput) => unknown,
-): () => void {
-  return on(FORGE_EXPERT_PROFILE_QUERY, (payload) =>
-    handler(payload as ExpertProfileQueryInput),
-  )
-}
+export const onForgeExpertProfileQuery = makeQueryOn<ExpertProfileQueryInput>(
+  FORGE_EXPERT_PROFILE_QUERY,
+)
 
 export function queryForgeExpertProfile(
   emit: PluginEventEmit,
@@ -687,14 +630,9 @@ export function queryForgeExpertProfile(
   )
 }
 
-export function onForgeExpertListQuery(
-  on: PluginEventOn,
-  handler: (payload: ExpertListQueryPayload) => unknown,
-): () => void {
-  return on(FORGE_EXPERT_LIST_QUERY, (payload) =>
-    handler(payload as ExpertListQueryPayload),
-  )
-}
+export const onForgeExpertListQuery = makeQueryOn<ExpertListQueryPayload>(
+  FORGE_EXPERT_LIST_QUERY,
+)
 
 export function queryForgeExpertList(
   emit: PluginEventEmit,
@@ -710,55 +648,31 @@ export function queryForgeExpertList(
   )
 }
 
-// ── ⑥⑦⑧ dirKeys 握手（emit）──
+// ── ⑥⑦⑧ dirKeys 握手（工厂产物）──
 
-export function emitForgeDirKeysDeclared(
-  emit: PluginEventEmit,
-  payload: DirKeysDeclaredPayload,
-): void {
-  emit(FORGE_DIR_KEYS_DECLARED, payload)
-}
+export const emitForgeDirKeysDeclared = makeEmit<DirKeysDeclaredPayload>(
+  FORGE_DIR_KEYS_DECLARED,
+)
 
-export function emitForgeDirKeysRequest(
-  emit: PluginEventEmit,
-  payload: DirKeysRequestPayload,
-): void {
-  emit(FORGE_DIR_KEYS_REQUEST, payload)
-}
+export const emitForgeDirKeysRequest = makeEmit<DirKeysRequestPayload>(
+  FORGE_DIR_KEYS_REQUEST,
+)
 
-export function emitForgeDirKeysWithdrawn(
-  emit: PluginEventEmit,
-  payload: DirKeysWithdrawnPayload,
-): void {
-  emit(FORGE_DIR_KEYS_WITHDRAWN, payload)
-}
+export const emitForgeDirKeysWithdrawn = makeEmit<DirKeysWithdrawnPayload>(
+  FORGE_DIR_KEYS_WITHDRAWN,
+)
 
-export function onForgeDirKeysDeclared(
-  on: PluginEventOn,
-  listener: (payload: DirKeysDeclaredPayload) => void | Promise<void>,
-): () => void {
-  return on(FORGE_DIR_KEYS_DECLARED, (payload) =>
-    listener(payload as DirKeysDeclaredPayload),
-  )
-}
+export const onForgeDirKeysDeclared = makeNotifyOn<DirKeysDeclaredPayload>(
+  FORGE_DIR_KEYS_DECLARED,
+)
 
-export function onForgeDirKeysRequest(
-  on: PluginEventOn,
-  listener: (payload: DirKeysRequestPayload) => void | Promise<void>,
-): () => void {
-  return on(FORGE_DIR_KEYS_REQUEST, (payload) =>
-    listener(payload as DirKeysRequestPayload),
-  )
-}
+export const onForgeDirKeysRequest = makeNotifyOn<DirKeysRequestPayload>(
+  FORGE_DIR_KEYS_REQUEST,
+)
 
-export function onForgeDirKeysWithdrawn(
-  on: PluginEventOn,
-  listener: (payload: DirKeysWithdrawnPayload) => void | Promise<void>,
-): () => void {
-  return on(FORGE_DIR_KEYS_WITHDRAWN, (payload) =>
-    listener(payload as DirKeysWithdrawnPayload),
-  )
-}
+export const onForgeDirKeysWithdrawn = makeNotifyOn<DirKeysWithdrawnPayload>(
+  FORGE_DIR_KEYS_WITHDRAWN,
+)
 
 // ── ⑨ 在场问询（bail 同步——签名不带 Promise，互斥守卫保持同步）──
 
