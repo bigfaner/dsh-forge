@@ -3,13 +3,21 @@
 // 的 mountPlugins 与 plugins/spec/tests/assembly/spec-query-events.integration.test.ts 的
 // mountBoth（二者均为测试文件内局部函数，无可导出夹具，本文件为新写非复用）。
 // 边界：只注入官方服务假体（tools / systemPrompt / workspaceRegistry / sessionProjections /
-// agents / webServer / commands——两插件的宿主注入缝名单），不注入任何跨插件键；事件面与
+// agents / webServer / commands——既有两方的宿主注入缝名单；expert-squad 另补 connection /
+// subagents / skills / agentPresets——其 inject 名单），不注入任何跨插件键；事件面与
 // 反射面 = cordis 本体真实现；保留各插件 fiber 句柄供卸载。跨插件协作一律走 cordis 官方面
 // （reflect.provide / on / emit / serial），由各用例自行驱动与断言。
 // 任务 5（时序与降级用例）扩展：specInstall: 'deferred' —— spec 域服务照常装配（seed/断言面），
 // spec 插件本体延后经 mountSpecLater() 装（监听方晚于发射方注册的时序用例装配形态）；
 // onCtx —— Context 创建后、插件装配前的钩子（测试侧对 ctx 通道面做记录型包装的注入位，
 // 只包装不替换语义）。
+// 任务 6.1（多方可装载扩展——bug 9fb7496c 握手贯通）：装载面由 spec + task-loop 两方扩到
+// 多方——parties.{expertSquad,project,forge} 即装、deferredParties 经 mountPartyLater()
+// 延后装（消费方先装/声明方先装两种装载顺序用例的装配形态）；task-loop 亦可延后
+// （taskLoopInstall: 'deferred' + mountTaskLoopLater()）。装载序钉死「声明方先装」：
+// spec 即装时先 await spec fiber 再启动 task-loop（两序收敛本由请求广播承担，顺序钉死
+// 使「声明方先装」用例字面成立）。forge 参与方带 INV-3 安装互斥（其守卫问询五成员），
+// 只可在五成员全缺席的 ctx 单独装载（withSpec=false 且 task-loop 延后/不装的形态）。
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -28,31 +36,21 @@ export type ToolDef = {
   execute: (a: unknown, e: unknown) => Promise<unknown>
 }
 
-type CtxFace = {
-  reflect: { provide: (name: string, value?: unknown) => unknown }
-  plugin: (p: unknown, config?: unknown) => Promise<unknown>
-  dispose?: () => Promise<void>
-}
+/** 可装载参与方（两方之外的新增面——expert-squad / project / forge） */
+export type PartyName = 'expertSquad' | 'project' | 'forge'
 
-export type Mounted = {
-  /** 被测项目根（隔离临时 git 仓库） */
-  root: string
-  /** 装载两插件的同一个真实 cordis Context */
-  ctx: CtxFace
-  /** 各插件装配 fiber 句柄（ctx.plugin 返回的 thenable，供等待/卸载） */
-  fibers: { spec?: Promise<unknown>; taskLoop: Promise<unknown> }
-  /** 两插件注册的全部工具定义（经官方 tools 注入缝捕获） */
-  registered: ToolDef[]
-  /** 按工具名索引 */
-  byName: Map<string, ToolDef>
-  /** spec 域服务（直连域装配，seed/断言用；withSpec=false 时为 undefined） */
-  specs?: SpecAssembly['specs']
-  /** 卸载：ctx.dispose + spec 域服务释放 */
-  /** 记录型会话 append（agents 注入缝——写会话事件的断言面） */
-  handoffAppends: Array<{ sessionId: string; type: string }>
-  /** spec 插件延后装（specInstall: 'deferred' 时在案——监听方晚于发射方注册） */
-  mountSpecLater?: () => Promise<void>
-  dispose: () => Promise<void>
+/**
+ * 新增参与方宿主源路径（相对检出根——动态 import 计算说明符用）。三参与方宿主经运行期
+ * 计算说明符动态装载、不进静态 import 图：各插件宿主对 cordis Context 的 declare module
+ * 增充（experts / workspaceRegistry 等具名服务）单程序并编时互斥冲突（TS2717/TS2353——
+ * 各插件增强文件按自有 tsconfig 各自收录，仓内从未单程序并编）。跨插件协作在运行期走
+ * cordis 官方面（事件/reflect），类型面隔离不影响贯通语义；spec 与 task-loop 维持既有
+ * 静态 import（两方并编已既有先例）。
+ */
+const PARTY_HOST_OF: Record<PartyName, string> = {
+  expertSquad: 'expert-squad/host/index.js',
+  project: 'project/host/index.js',
+  forge: 'forge/host/index.js',
 }
 
 const tempRoots: string[] = []
@@ -91,11 +89,68 @@ export function execOf(cwd: string): unknown {
   return { agent: { session: { id: 's1', header: { cwd } } } }
 }
 
+type CtxFace = {
+  reflect: { provide: (name: string, value?: unknown) => unknown }
+  plugin: (
+    p: unknown,
+    config?: unknown,
+  ) => Promise<unknown> & { dispose(): unknown }
+  dispose?: () => Promise<void>
+}
+
+/** experts 服务测试探针子面（expert-squad 经官方 reflect.provide('experts') 提供） */
+export type ExpertsProbeService = {
+  list(opts?: { includeDisabled?: boolean }): readonly {
+    instanceId: string
+    sourcePath?: string
+  }[]
+}
+
+/** 插件 fiber 句柄（ctx.plugin 返回的 thenable——可 await、可 dispose 卸载） */
+export type FiberHandle = { dispose(): unknown }
+
+export type Mounted = {
+  /** 被测项目根（隔离临时 git 仓库） */
+  root: string
+  /** 装载各参与方的同一个真实 cordis Context */
+  ctx: CtxFace
+  /** 各插件装配 fiber 句柄（供等待/卸载；taskLoop 延后装时初始为占位 promise，随
+   *  mountTaskLoopLater() 完成 resolve——占位仅承 await 语义，非真实 fiber 句柄） */
+  fibers: {
+    spec?: Promise<unknown>
+    taskLoop: Promise<unknown>
+    expertSquad?: Promise<unknown>
+    project?: Promise<unknown>
+    forge?: Promise<unknown>
+  }
+  /** 各参与方注册的全部工具定义（经官方 tools 注入缝捕获） */
+  registered: ToolDef[]
+  /** 按工具名索引 */
+  byName: Map<string, ToolDef>
+  /** spec 域服务（直连域装配，seed/断言用；withSpec=false 时为 undefined） */
+  specs?: SpecAssembly['specs']
+  /** 卸载：ctx.dispose + spec 域服务释放 */
+  /** 记录型会话 append（agents 注入缝——写会话事件的断言面） */
+  handoffAppends: Array<{ sessionId: string; type: string }>
+  /** spec 插件延后装（specInstall: 'deferred' 时在案——监听方晚于发射方注册）；
+   *  可重复调用（卸载撤回用例的撤回-重载闭环） */
+  mountSpecLater?: () => Promise<FiberHandle>
+  /** task-loop 延后装（taskLoopInstall: 'deferred' 时在案） */
+  mountTaskLoopLater?: () => Promise<FiberHandle>
+  /** 参与方延后装（deferredParties 列出的参与方——消费方先装/声明方先装两序用例） */
+  mountPartyLater?: (party: PartyName) => Promise<unknown>
+  /** experts 服务取数口（expertSquad 参与方在案——registry 真值断言面） */
+  experts?: () => ExpertsProbeService
+  dispose: () => Promise<void>
+}
+
 /**
- * 真实 cordis Context 公共装配：spec + task-loop 两真实插件装同一 root。
+ * 真实 cordis Context 公共装配：spec + task-loop 两真实插件装同一 root，另可装载
+ * expert-squad / project / forge 参与方（parties 即装、deferredParties 延后装）。
  * withSpec=false 只装 task-loop（覆盖提供方缺席的丢失语义用例）。
  * specInstall='deferred'：spec 域服务照常装配（seed/断言面在案），spec 插件本体延后经
  * mountSpecLater() 装（时序用例——监听方晚于发射方注册）。
+ * taskLoopInstall='deferred'：task-loop 延后经 mountTaskLoopLater() 装（消费方先装顺序）。
  * cordis 取自 plugins/spec 自带依赖（仓根 node_modules 无 @deepseek-ai/cordis——
  * mountBoth 先例同径：显式指向插件 node_modules 内的 cordis 入口）。
  */
@@ -103,11 +158,22 @@ export async function mountPlugins(
   options: {
     withSpec?: boolean
     specInstall?: 'immediate' | 'deferred'
+    taskLoopInstall?: 'immediate' | 'deferred'
+    /** task-loop config 追加项（如 resolveWsPathAsync——测试侧组合根注入面） */
+    taskLoopConfig?: Record<string, unknown>
+    /** 参与方即装（与 spec/task-loop 同批装载） */
+    parties?: { expertSquad?: boolean; project?: boolean; forge?: boolean }
+    /** 参与方延后装（经 mountPartyLater 逐个装——两序用例的装载顺序控制面） */
+    deferredParties?: PartyName[]
     onCtx?: (ctx: CtxFace) => void
   } = {},
 ): Promise<Mounted> {
   const withSpec = options.withSpec !== false
   const deferSpec = options.specInstall === 'deferred'
+  const deferLoop = options.taskLoopInstall === 'deferred'
+  const wantExpertSquad =
+    options.parties?.expertSquad === true ||
+    options.deferredParties?.includes('expertSquad') === true
   const root = initGitRoot()
   const specHome = mkdtempSync(join(tmpdir(), 'cross-plugin-spec-home-'))
   const loopHome = mkdtempSync(join(tmpdir(), 'cross-plugin-loop-home-'))
@@ -128,6 +194,17 @@ export async function mountPlugins(
   }
   const ctx = new Context()
   options.onCtx?.(ctx)
+
+  // experts 服务捕获（expertSquad 参与方在案——provide 包装只记录不替换语义，
+  // registry 真值断言口与 expert-roots-handshake-cordis.integration.test.ts 同配方）
+  let expertsService: ExpertsProbeService | undefined
+  if (wantExpertSquad) {
+    const originalProvide = ctx.reflect.provide.bind(ctx.reflect)
+    ctx.reflect.provide = (name: string, value?: unknown): unknown => {
+      if (name === 'experts') expertsService = value as ExpertsProbeService
+      return originalProvide(name, value)
+    }
+  }
 
   // 宿主注入缝假体（只注入官方服务面——不注入任何跨插件键；残余跨插件 provide 会掩盖
   // 「缺席可加载」回归，贯通用例的接线一律走 cordis 事件/serial 官方面）
@@ -168,18 +245,84 @@ export async function mountPlugins(
       return () => {}
     },
   })
+  // expert-squad 注入缝假体（其 inject 名单余量——connection/subagents/skills/agentPresets，
+  // 全为官方服务面；storage 缺席 = 既定内存降级路径）
+  if (wantExpertSquad) {
+    ctx.reflect.provide('connection', { fetch: { register: () => {} } })
+    ctx.reflect.provide('subagents', {})
+    ctx.reflect.provide('skills', {})
+    ctx.reflect.provide('agentPresets', {})
+  }
 
-  const installSpec = (): Promise<unknown> =>
+  const installSpec = (): Promise<unknown> & { dispose(): unknown } =>
     ctx.plugin(specPlugin as never, specConfig)
   const fiberSpec = withSpec && !deferSpec ? installSpec() : undefined
-  const fiberLoop = ctx.plugin(taskLoopPlugin as never, {
+  // 装载序钉「声明方先装」：spec 即装时先等 spec fiber 落座再启动 task-loop
+  if (fiberSpec !== undefined) await fiberSpec
+
+  const loopConfig = {
     home: loopHome,
     dbFile: ':memory:',
-  })
+    ...(options.taskLoopConfig ?? undefined),
+  }
+  const installLoop = (): Promise<unknown> & { dispose(): unknown } =>
+    ctx.plugin(taskLoopPlugin as never, loopConfig)
+  // 延后装形态：占位 promise 只承 await 语义（mountTaskLoopLater 完成时 resolve），
+  // 非真实 fiber 句柄——真实句柄经 mountTaskLoopLater 返回值交付
+  let resolveLoopFiber!: (value: Promise<unknown>) => void
+  const fiberLoop: Promise<unknown> = deferLoop
+    ? new Promise<unknown>((r) => {
+        resolveLoopFiber = r
+      })
+    : installLoop()
+  if (!deferLoop) await fiberLoop
+
+  // 参与方配置（各自隔离临时 home——project db 与 forge home 不落真实数据）
+  const partyHomes = new Map<PartyName, string>()
+  const partyHomeOf = (party: PartyName): string => {
+    let home = partyHomes.get(party)
+    if (home === undefined) {
+      home = mkdtempSync(join(tmpdir(), `cross-plugin-${party}-home-`))
+      partyHomes.set(party, home)
+      tempRoots.push(home)
+    }
+    return home
+  }
+  const partyHostUrlOf = (party: PartyName): string =>
+    pathToFileURL(resolve('./plugins/' + PARTY_HOST_OF[party])).href
+  const installParty = async (party: PartyName): Promise<unknown> => {
+    // 计算说明符动态 import（TS 不静态收录目标模块——增强冲突隔离，见 PARTY_HOST_OF 注）
+    const mod = (await import(partyHostUrlOf(party))) as {
+      default?: unknown
+      apply?: unknown
+    }
+    const host = mod.default ?? mod
+    if (party === 'expertSquad')
+      return ctx.plugin(host as never, { name: 'expert-squad' } as never)
+    if (party === 'project')
+      return ctx.plugin(host as never, {
+        home: partyHomeOf('project'),
+        dbFile: join(partyHomeOf('project'), 'project.db'),
+      })
+    // forge：INV-3 互斥守卫在 apply 同步段——五成员全缺席的 ctx 才可装载（文件头注释）
+    return ctx.plugin(
+      { apply: mod.apply ?? host } as never,
+      {
+        home: partyHomeOf('forge'),
+      } as never,
+    )
+  }
+
   const fibers: Mounted['fibers'] = { taskLoop: fiberLoop }
   if (fiberSpec !== undefined) fibers.spec = fiberSpec
-  await Promise.all([...(fiberSpec ? [fiberSpec] : []), fiberLoop])
-  // 让装配期投递的微任务排空（两先例同径：tick 一拍）
+  const immediateParties = (
+    ['expertSquad', 'project', 'forge'] as const
+  ).filter((p) => options.parties?.[p] === true)
+  for (const party of immediateParties) {
+    const fiber = installParty(party)
+    fibers[party] = fiber
+    await fiber
+  }
   await new Promise((r) => setTimeout(r, 0))
 
   return {
@@ -191,13 +334,45 @@ export async function mountPlugins(
     specs: specServices?.specs,
     /** 记录型会话 append（agents 注入缝——跨插件写会话事件的断言面） */
     handoffAppends,
-    /** spec 插件延后装（监听方晚于发射方注册的时序用例装配形态） */
+    /** spec 插件延后装（监听方晚于发射方注册的时序用例装配形态）；可重复调用（重载闭环） */
     mountSpecLater: deferSpec
       ? async () => {
           const fiber = installSpec()
           fibers.spec = fiber
           await fiber
           await new Promise((r) => setTimeout(r, 0))
+          return { dispose: (): unknown => fiber.dispose() }
+        }
+      : undefined,
+    /** task-loop 延后装（消费方先装顺序——占位 promise 随真实落座 resolve） */
+    mountTaskLoopLater: deferLoop
+      ? async () => {
+          const fiber = installLoop()
+          fibers.taskLoop = fiber
+          resolveLoopFiber(fiber)
+          await fiber
+          await new Promise((r) => setTimeout(r, 0))
+          return { dispose: (): unknown => fiber.dispose() }
+        }
+      : undefined,
+    /** 参与方延后装（deferredParties 列出的参与方） */
+    mountPartyLater:
+      options.deferredParties !== undefined &&
+      options.deferredParties.length > 0
+        ? async (party: PartyName) => {
+            const fiber = installParty(party)
+            fibers[party] = fiber
+            await fiber
+            await new Promise((r) => setTimeout(r, 0))
+            return fiber
+          }
+        : undefined,
+    /** experts 服务取数口（registry 真值断言面——expertSquad 参与方在案） */
+    experts: wantExpertSquad
+      ? () => {
+          if (expertsService === undefined)
+            throw new Error('experts 服务未 provide（expert-squad 未装载）')
+          return expertsService
         }
       : undefined,
     dispose: async () => {
