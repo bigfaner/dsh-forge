@@ -623,7 +623,7 @@
         ],
         "match": {
           "kind": "lib-call",
-          "exports": ["emitForgeDirKeysDeclared"]
+          "exports": ["declareDirKeysHandshake"]
         }
       },
       "consumer": {
@@ -639,7 +639,7 @@
         }
       },
       "status": "wired",
-      "note": "M2 任务 13：四声明方启动时经 emitForgeDirKeysDeclared 广播目录键声明（declarer + 条目对象，取代 reflect.provide dirKeys.*——dirKeys.<declarer> service-key 条目随本批整条出清），project/task-loop 消费方挂 onForgeDirKeysDeclared 落声明表（同方覆盖幂等；条目形状校验单源 = lib/path dirKeyEntryShapeError）",
+      "note": "M2 任务 13：四声明方启动时广播目录键声明（declarer + 条目对象，取代 reflect.provide dirKeys.*——dirKeys.<declarer> service-key 条目随本批整条出清）；bug cbf848a4 收敛后广播点收敛入 lib 单点帮助函数 declareDirKeysHandshake（plugin-events.ts 内调 emitForgeDirKeysDeclared），插件侧锚 = 帮助函数调用点；project/task-loop 消费方挂 onForgeDirKeysDeclared 落声明表（同方覆盖幂等；条目形状校验单源 = lib/path dirKeyEntryShapeError）",
       "test": "plugins/project/tests/assembly/dir-keys-handshake.integration.test.ts",
       "spotCheck": {
         "date": "2026-12-08",
@@ -675,11 +675,11 @@
         ],
         "match": {
           "kind": "lib-call",
-          "exports": ["onForgeDirKeysRequest"]
+          "exports": ["declareDirKeysHandshake"]
         }
       },
       "status": "wired",
-      "note": "M2 任务 13：消费方（project/task-loop）apply 同步段启动广播请求，四声明方挂补发监听幂等重发声明——两种装载顺序在声明段内收敛",
+      "note": "M2 任务 13：消费方（project/task-loop）apply 同步段启动广播请求，四声明方挂补发监听幂等重发声明——两种装载顺序在声明段内收敛；bug cbf848a4 收敛后声明方补发监听由 lib 单点帮助函数 declareDirKeysHandshake（plugin-events.ts 内调 onForgeDirKeysRequest）挂接，插件侧锚 = 帮助函数调用点",
       "test": "plugins/project/tests/assembly/dir-keys-handshake.integration.test.ts",
       "spotCheck": {
         "date": "2026-12-08",
@@ -703,7 +703,7 @@
         ],
         "match": {
           "kind": "lib-call",
-          "exports": ["emitForgeDirKeysWithdrawn"]
+          "exports": ["declareDirKeysHandshake"]
         }
       },
       "consumer": {
@@ -719,7 +719,7 @@
         }
       },
       "status": "wired",
-      "note": "M2 任务 13：声明方卸载函数真实执行时广播撤回（bug 83729990 教训承继——绝不在 apply 当场发出），消费方声明表按 declarer 删行（project 侧回调调 forge-paths refresh 重注册 dest 枚举）",
+      "note": "M2 任务 13：声明方卸载函数真实执行时广播撤回（bug 83729990 教训承继——绝不在 apply 当场发出），消费方声明表按 declarer 删行（project 侧回调调 forge-paths refresh 重注册 dest 枚举）；bug cbf848a4 收敛后撤回广播点收敛入 lib 单点帮助函数 declareDirKeysHandshake（plugin-events.ts 内调 emitForgeDirKeysWithdrawn——effect 在场随 fiber 卸载级联，返回撤回器供 disposer 并入，幂等一次），插件侧锚 = 帮助函数调用点",
       "test": "plugins/project/tests/assembly/dir-keys-handshake.integration.test.ts",
       "spotCheck": {
         "date": "2026-12-08",

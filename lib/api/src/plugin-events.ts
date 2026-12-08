@@ -675,6 +675,103 @@ export const onForgeDirKeysWithdrawn = makeNotifyOn<DirKeysWithdrawnPayload>(
   FORGE_DIR_KEYS_WITHDRAWN,
 )
 
+// ── ⑥⑦⑧ dirKeys 握手声明段单点帮助函数（bug cbf848a4——四声明方同形复制收敛）──
+//
+// 声明方一侧的整套握手动作（启动声明广播、监听 request 补发、卸载广播撤回、缺席 warn）
+// 由本函数单点组装；各声明方的措辞与诊断 event 名经诊断缝归插件侧。签名扁平：除诊断缝外
+// 全为具名值参数；卸载收口由本函数内部处理（总线 effect 面在场即随 fiber 卸载级联登记，
+// 返回的撤回器供 effect 缺席宿主并入自有卸载收口——撤回幂等一次，双路径登记只广播一次）。
+
+/** 声明段诊断行（kind 判别动作位点——措辞与诊断 event 名归声明方诊断缝消费侧） */
+export type DirKeysHandshakeDiagLine =
+  | {
+      readonly kind: 'declared'
+      readonly level: 'info'
+      readonly phase: string
+    }
+  | { readonly kind: 'emit-absent'; readonly level: 'warn' }
+  | {
+      readonly kind: 'declare-fail'
+      readonly level: 'warn'
+      readonly cause: unknown
+    }
+  | { readonly kind: 'on-absent'; readonly level: 'warn' }
+  | {
+      readonly kind: 'withdraw-fail'
+      readonly level: 'warn'
+      readonly cause: unknown
+    }
+
+export interface DirKeysHandshakeInput {
+  /** 声明方插件名（DirKeysDeclaredPayload.declarer / DirKeysWithdrawnPayload.declarer） */
+  readonly declarer: string
+  /** 目录键条目（进程内活引用——条目本体由声明方按 lib-path 泛型档构造） */
+  readonly entries: Record<string, DirKeysEntryLocal>
+  /** 声明总线（cordis ctx）——emit/on/effect 三面由帮助函数按形提取，缺席逐项 warn 降级 */
+  readonly bus: unknown
+  /** 诊断缝（唯一函数参数——本输入内其余参数全为具名值） */
+  readonly diag: (line: DirKeysHandshakeDiagLine) => void
+}
+
+/** 总线成员面按形提取（缺席 undefined——声明段逐项 fail-soft 降级） */
+function busFaceOf<K extends 'emit' | 'on'>(bus: unknown, key: K): unknown {
+  const face = (bus as { [k: string]: unknown })[key]
+  return typeof face === 'function'
+    ? (face as (...a: never[]) => unknown).bind(bus)
+    : undefined
+}
+
+/**
+ * dirKeys 握手声明段单点组装：启动广播 declared → 挂 request 补发监听 → 登记卸载撤回。
+ * 全程 fail-soft：emit/on 面缺席或广播抛错 = warn 留痕零生效零抛，不阻载声明方。
+ * @returns 撤回发射器（幂等一次——总线 effect 面在场时已随 fiber 卸载级联登记，effect
+ * 缺席宿主把它并入自有卸载收口）。
+ */
+export function declareDirKeysHandshake(
+  input: DirKeysHandshakeInput,
+): () => void {
+  const { declarer, entries, bus, diag } = input
+  const emit = busFaceOf(bus, 'emit') as PluginEventEmit | undefined
+  const on = busFaceOf(bus, 'on') as PluginEventOn | undefined
+  const declare = (phase: string): void => {
+    if (emit === undefined) {
+      diag({ kind: 'emit-absent', level: 'warn' })
+      return
+    }
+    try {
+      emitForgeDirKeysDeclared(emit, { declarer, entries })
+      diag({ kind: 'declared', level: 'info', phase })
+    } catch (cause) {
+      diag({ kind: 'declare-fail', level: 'warn', cause })
+    }
+  }
+  declare('启动')
+  if (on === undefined) {
+    diag({ kind: 'on-absent', level: 'warn' })
+  } else {
+    onForgeDirKeysRequest(on, () => declare('request 补发'))
+  }
+  let withdrawn = false
+  const withdraw = (): void => {
+    if (emit === undefined || withdrawn) return
+    withdrawn = true
+    try {
+      emitForgeDirKeysWithdrawn(emit, { declarer })
+    } catch (cause) {
+      diag({ kind: 'withdraw-fail', level: 'warn', cause })
+    }
+  }
+  // 卸载收口单点：effect 面在场即随 fiber 卸载级联（返回值路径与之幂等并存）
+  const effect = (bus as { effect?: unknown }).effect
+  if (typeof effect === 'function') {
+    ;(effect as (this: unknown, setup: () => () => void) => unknown).call(
+      bus,
+      () => withdraw,
+    )
+  }
+  return withdraw
+}
+
 // ── ⑨ 在场问询（bail 同步——签名不带 Promise，互斥守卫保持同步）──
 
 export function onForgePluginPresenceQuery(

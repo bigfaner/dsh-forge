@@ -32,12 +32,10 @@ import {
 import { CORDIS_ROOT } from '@dsh-forge/lib-util'
 import {
   answerForgePluginPresenceQueries,
+  declareDirKeysHandshake,
   emitForgeSpecTransitioned,
   forgePresenceProbeOf,
   emitForgeExpertRootDeclared,
-  emitForgeDirKeysDeclared,
-  emitForgeDirKeysWithdrawn,
-  onForgeDirKeysRequest,
   onForgeExpertRootsRequest,
   onForgeLoopStarted,
   onForgeSpecAnchorQuery,
@@ -46,6 +44,7 @@ import {
   onSpecTiersQuery,
   type LoopStartedPayload,
   type DirKeysEntryLocal,
+  type DirKeysHandshakeDiagLine,
   type PluginEventEmit,
   type PluginEventOn,
   type TaskSettledPayload,
@@ -243,74 +242,70 @@ function specStageLookup(services: SpecAssembly | undefined): SpecStageLookup {
 }
 
 /**
- * spec 目录键声明广播（M2 dirKeys 握手事件——取代 reflect.provide('dirKeys.spec')）：
- * 启动时 emitForgeDirKeysDeclared 广播声明（declarer = 本包包名），挂
- * onForgeDirKeysRequest 监听——消费方（project/task-loop）后装时启动广播请求，本面
- * 幂等补发一次（双向握手事件正门承担一切装载序漂移）。广播与监听同在守卫放行后的
- * 同步段（声明段不跨 await——两序收敛的机械保证）。全程 fail-soft：emit/on 面缺席或
- * 广播抛错 = warn 留痕零声明，不阻载本插件；请求监听随本插件 fiber 卸载级联摘除。
+ * spec 目录键声明段诊断措辞（lib 单点帮助函数诊断缝——[spec] 前缀与文案归本插件，
+ * bug cbf848a4 收敛后逐条保留）。
+ */
+function specDirKeysDiag(
+  line: DirKeysHandshakeDiagLine,
+  diag: (line: string, level?: DiagLevel) => void,
+): void {
+  const causeMessage = (cause: unknown): string =>
+    cause instanceof Error ? cause.message : String(cause)
+  switch (line.kind) {
+    case 'declared':
+      diag(
+        `[spec] 目录键声明广播完成（${line.phase}）：spec.dir / spec.dossier_dir`,
+        'info',
+      )
+      break
+    case 'emit-absent':
+      diag(
+        '[spec] ctx.emit 缺席——目录键声明广播未发出（spec.dir / spec.dossier_dir 零登记，fail-soft 不阻载）',
+        'warn',
+      )
+      break
+    case 'declare-fail':
+      diag(
+        `[spec] 目录键声明广播失败（spec.dir / spec.dossier_dir 零生效零抛）：${causeMessage(line.cause)}`,
+        'warn',
+      )
+      break
+    case 'on-absent':
+      diag(
+        '[spec] ctx.on 缺席——dir-keys-request 补发监听未挂接（消费方后装场景零收敛）',
+        'warn',
+      )
+      break
+    case 'withdraw-fail':
+      diag(
+        `[spec] 目录键撤回广播失败（消费方表内残留，重载收敛）：${causeMessage(line.cause)}`,
+        'warn',
+      )
+      break
+  }
+}
+
+/**
+ * spec 目录键声明广播（M2 dirKeys 握手事件——lib 单点帮助函数 declareDirKeysHandshake
+ * 组装，bug cbf848a4 收敛）：启动广播 declared + request 补发监听 + 卸载撤回收口单点
+ * （双向握手事件正门承担一切装载序漂移）。声明段同在守卫放行后的同步段（不跨 await
+ * ——两序收敛的机械保证）。全程 fail-soft：emit/on 面缺席或广播抛错 = warn 留痕零声明，
+ * 不阻载本插件；请求监听随本插件 fiber 卸载级联摘除。
  * @returns 撤回发射器（并入插件 disposer——卸载函数真实执行时才广播 withdrawn，声明
- * 方卸载后消费方目录事实不再含本件条目）。
+ * 方卸载后消费方目录事实不再含本件条目；总线 effect 面在场时帮助函数已随 fiber 卸载
+ * 级联登记，撤回幂等一次）。
  */
 function declareSpecDirKeys(
   ctx: unknown,
   diag: (line: string, level?: DiagLevel) => void,
 ): () => void {
-  const declarer = SPEC_PACKAGE_NAME
-  const entries = SPEC_DIR_ENTRIES
-  const busEmit = (ctx as { emit?: unknown }).emit
-  const declare = (phase: string): void => {
-    if (typeof busEmit !== 'function') {
-      diag(
-        '[spec] ctx.emit 缺席——目录键声明广播未发出（spec.dir / spec.dossier_dir 零登记，fail-soft 不阻载）',
-        'warn',
-      )
-      return
-    }
-    try {
-      emitForgeDirKeysDeclared(
-        (busEmit as (event: string, payload: unknown) => unknown).bind(ctx),
-        {
-          declarer,
-          // 活引用宽化（条目 resolve 泛型档 → DirKeysEntryLocal 松散档——进程内活引用）
-          entries: entries as unknown as Record<string, DirKeysEntryLocal>,
-        },
-      )
-      diag(
-        `[spec] 目录键声明广播完成（${phase}）：spec.dir / spec.dossier_dir`,
-        'info',
-      )
-    } catch (cause) {
-      diag(
-        `[spec] 目录键声明广播失败（spec.dir / spec.dossier_dir 零生效零抛）：${cause instanceof Error ? cause.message : String(cause)}`,
-        'warn',
-      )
-    }
-  }
-  declare('启动')
-  const on = (ctx as SpecPluginCtx).on
-  if (typeof on !== 'function') {
-    diag(
-      '[spec] ctx.on 缺席——dir-keys-request 补发监听未挂接（消费方后装场景零收敛）',
-      'warn',
-    )
-  } else {
-    onForgeDirKeysRequest(on.bind(ctx), () => declare('request 补发'))
-  }
-  return () => {
-    if (typeof busEmit !== 'function') return
-    try {
-      emitForgeDirKeysWithdrawn(
-        (busEmit as (event: string, payload: unknown) => unknown).bind(ctx),
-        { declarer },
-      )
-    } catch (cause) {
-      diag(
-        `[spec] 目录键撤回广播失败（消费方表内残留，重载收敛）：${cause instanceof Error ? cause.message : String(cause)}`,
-        'warn',
-      )
-    }
-  }
+  return declareDirKeysHandshake({
+    declarer: SPEC_PACKAGE_NAME,
+    // 活引用宽化（条目 resolve 泛型档 → DirKeysEntryLocal 松散档——进程内活引用）
+    entries: SPEC_DIR_ENTRIES as unknown as Record<string, DirKeysEntryLocal>,
+    bus: ctx,
+    diag: (line) => specDirKeysDiag(line, diag),
+  })
 }
 
 /** 官方 tools 缝防御读取（cordis inject 门：属性访问未被 inject 声明即抛——try/catch fail-soft） */

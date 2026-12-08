@@ -74,12 +74,12 @@ import type { KnowledgeContextFace } from './tools/index.js'
 import { assertInstallMutex } from '@dsh-forge/lib-util/install-mutex'
 import {
   answerForgePluginPresenceQueries,
+  declareDirKeysHandshake,
   emitForgeExpertRootDeclared,
-  emitForgeDirKeysDeclared,
-  emitForgeDirKeysWithdrawn,
   forgePresenceProbeOf,
-  onForgeDirKeysRequest,
   onForgeExpertRootsRequest,
+  type DirKeysEntryLocal,
+  type DirKeysHandshakeDiagLine,
   type PluginEventOn,
 } from '@dsh-forge/lib-api/plugin-events'
 import { existsSync } from 'node:fs'
@@ -152,15 +152,45 @@ export const KNOWLEDGE_DIR_ENTRIES = {
 } as const satisfies Partial<ForgeDirs>
 
 /**
- * 装配期声明（M2 dirKeys 握手事件——取代 reflect.provide('dirKeys.knowledge')）：
- * 启动时 emitForgeDirKeysDeclared 广播声明（declarer = 本包包名），挂
- * onForgeDirKeysRequest 监听——消费方（project/task-loop）后装时启动广播请求，本面
- * 幂等补发一次。广播与监听同在守卫放行后的同步段（声明段不跨 await——两序收敛的
- * 机械保证）。全程 fail-soft：emit/on 面缺席或广播抛错 = warn 留痕零声明，不阻载本插件；
- * 请求监听随本插件 fiber 卸载级联摘除。
+ * 目录键声明段诊断措辞（lib 单点帮助函数诊断缝——event 名与文案归本插件，
+ * bug cbf848a4 收敛后逐条保留）。
+ */
+function knowledgeDirKeysDiag(
+  line: DirKeysHandshakeDiagLine,
+  emit?: (payload: DiagEventPayload) => void,
+): void {
+  const message = ((): string => {
+    switch (line.kind) {
+      case 'declared':
+        return `目录键声明广播完成（${line.phase}）：knowledge.root / knowledge.global`
+      case 'emit-absent':
+        return 'ctx.emit 缺席——目录键声明广播未发出（knowledge.* 零登记，fail-soft 不阻载）'
+      case 'declare-fail':
+        return `目录键声明广播失败（knowledge.* 零生效零抛）：${String(line.cause)}`
+      case 'on-absent':
+        return 'ctx.on 缺席——dir-keys-request 补发监听未挂接（消费方后装场景零收敛）'
+      case 'withdraw-fail':
+        return `目录键撤回广播失败（消费方表内残留，重载收敛）：${String(line.cause)}`
+    }
+  })()
+  emit?.({
+    event: 'forge-dirs-declare',
+    level: line.level,
+    message,
+    process: 'main',
+  })
+}
+
+/**
+ * 装配期声明（M2 dirKeys 握手事件——lib 单点帮助函数 declareDirKeysHandshake 组装，
+ * bug cbf848a4 收敛）：启动广播 declared + request 补发监听 + 卸载撤回收口单点。
+ * 声明段同在守卫放行后的同步段（不跨 await——两序收敛的机械保证）。全程 fail-soft：
+ * emit/on 面缺席或广播抛错 = warn 留痕零声明，不阻载本插件；请求监听随本插件 fiber
+ * 卸载级联摘除。
  *
  * @returns 撤回发射器（并入插件 unmount 收口——卸载函数真实执行时才广播 withdrawn，
- * 消费方目录事实不再含本件条目；缺席环境 no-op）。
+ * 消费方目录事实不再含本件条目；缺席环境 no-op；总线 effect 面在场时帮助函数已随
+ * fiber 卸载级联登记，撤回幂等一次）。
  */
 const KNOWLEDGE_DIR_DECLARER = '@dsh-forge/knowledge'
 
@@ -171,60 +201,16 @@ function declareKnowledgeRootDirKey(
   ctx: KnowledgeContextFace,
   emit?: (payload: DiagEventPayload) => void,
 ): () => void {
-  const warn = (message: string): void => {
-    emit?.({
-      event: 'forge-dirs-declare',
-      level: 'warn',
-      message,
-      process: 'main',
-    })
-  }
-  const busEmit = (ctx as { emit?: unknown }).emit
-  const emitOf =
-    typeof busEmit === 'function'
-      ? (busEmit as (event: string, payload: unknown) => unknown).bind(ctx)
-      : undefined
-  const declare = (phase: string): void => {
-    if (emitOf === undefined) {
-      warn(
-        'ctx.emit 缺席——目录键声明广播未发出（knowledge.* 零登记，fail-soft 不阻载）',
-      )
-      return
-    }
-    try {
-      emitForgeDirKeysDeclared(emitOf, {
-        declarer: KNOWLEDGE_DIR_DECLARER,
-        // 活引用宽化（条目 resolve 泛型档 → DirKeysEntryLocal 松散档——进程内活引用）
-        entries: KNOWLEDGE_DIR_ENTRIES as unknown as Record<
-          string,
-          import('@dsh-forge/lib-api/plugin-events').DirKeysEntryLocal
-        >,
-      })
-      emit?.({
-        event: 'forge-dirs-declare',
-        level: 'info',
-        message: `目录键声明广播完成（${phase}）：knowledge.root / knowledge.global`,
-        process: 'main',
-      })
-    } catch (cause) {
-      warn(`目录键声明广播失败（knowledge.* 零生效零抛）：${String(cause)}`)
-    }
-  }
-  declare('启动')
-  const busOn = (ctx as { readonly on?: PluginEventOn }).on
-  if (typeof busOn !== 'function') {
-    warn('ctx.on 缺席——dir-keys-request 补发监听未挂接（消费方后装场景零收敛）')
-  } else {
-    onForgeDirKeysRequest(busOn.bind(ctx), () => declare('request 补发'))
-  }
-  return () => {
-    if (emitOf === undefined) return
-    try {
-      emitForgeDirKeysWithdrawn(emitOf, { declarer: KNOWLEDGE_DIR_DECLARER })
-    } catch (cause) {
-      warn(`目录键撤回广播失败（消费方表内残留，重载收敛）：${String(cause)}`)
-    }
-  }
+  return declareDirKeysHandshake({
+    declarer: KNOWLEDGE_DIR_DECLARER,
+    // 活引用宽化（条目 resolve 泛型档 → DirKeysEntryLocal 松散档——进程内活引用）
+    entries: KNOWLEDGE_DIR_ENTRIES as unknown as Record<
+      string,
+      DirKeysEntryLocal
+    >,
+    bus: ctx,
+    diag: (line) => knowledgeDirKeysDiag(line, emit),
+  })
 }
 
 /** 随包 experts/ 目录解析（源 host/index.ts 深包根 1 级、dist bundle dist/host/index.js 深

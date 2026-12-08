@@ -102,16 +102,15 @@ import { createDirKeysTable } from './assembly/dir-keys-table.js'
 import { assertInstallMutex } from '@dsh-forge/lib-util/install-mutex'
 import {
   answerForgePluginPresenceQueries,
+  declareDirKeysHandshake,
   emitForgeExpertRootDeclared,
-  emitForgeDirKeysDeclared,
   emitForgeDirKeysRequest,
-  emitForgeDirKeysWithdrawn,
   forgePresenceProbeOf,
   onForgeDirKeysDeclared,
-  onForgeDirKeysRequest,
   onForgeDirKeysWithdrawn,
   onForgeExpertRootsRequest,
   type DirKeysEntryLocal,
+  type DirKeysHandshakeDiagLine,
   type PluginEventOn,
 } from '@dsh-forge/lib-api/plugin-events'
 
@@ -310,15 +309,61 @@ export function selfProbeOf(
 }
 
 /**
+ * task-loop 目录键声明段诊断措辞（lib 单点帮助函数诊断缝——[task-loop] 前缀与文案归
+ * 本插件，bug cbf848a4 收敛后逐条保留）。
+ */
+function taskLoopDirKeysDiag(
+  line: DirKeysHandshakeDiagLine,
+  diag: (line: string, level?: DiagLevel) => void,
+): void {
+  const causeMessage = (cause: unknown): string =>
+    cause instanceof Error ? cause.message : String(cause)
+  switch (line.kind) {
+    case 'declared':
+      diag(
+        `[task-loop] 目录键声明广播完成（${line.phase}）：task_loop.runtime_dir / task_loop.task_dir`,
+        'info',
+      )
+      break
+    case 'emit-absent':
+      diag(
+        '[task-loop] ctx.emit 缺席——目录键声明广播未发出（task_loop.* 零登记，fail-soft 不阻载）',
+        'warn',
+      )
+      break
+    case 'declare-fail':
+      diag(
+        `[task-loop] 目录键声明广播失败（task_loop.* 零生效零抛）：${causeMessage(line.cause)}`,
+        'warn',
+      )
+      break
+    case 'on-absent':
+      diag(
+        '[task-loop] ctx.on 缺席——dir-keys-request 补发监听未挂接（消费方后装场景零收敛）',
+        'warn',
+      )
+      break
+    case 'withdraw-fail':
+      diag(
+        `[task-loop] 目录键撤回广播失败（消费方表内残留，重载收敛）：${causeMessage(line.cause)}`,
+        'warn',
+      )
+      break
+  }
+}
+
+/**
  * dirKeys 双向握手接线（M2 dirKeys 握手事件——task-loop 既是声明方也是消费方）：
  * ① 消费侧——apply 同步段挂 declared/request/withdrawn 三监听维护声明表（任务 12 的
  *    createDirKeysTable：declared 同方覆盖落行、withdrawn 删行，表实例归插件闭包，
  *    fiber 卸载级联销毁）；启动时 emitForgeDirKeysRequest 广播请求，各声明方幂等补发。
- * ② 声明侧——启动时广播本件声明（declarer = 本包包名），挂请求监听幂等补发
- *    （取代 reflect.provide('dirKeys.task_loop')）；卸载函数真实执行时广播 withdrawn。
+ * ② 声明侧——本件声明落声明表自记一行后，经 lib 单点帮助函数 declareDirKeysHandshake
+ *    组装声明段（启动广播 declared + 请求补发监听 + 卸载撤回收口——bug cbf848a4 收敛，
+ *    取代 reflect.provide('dirKeys.task_loop')）。
  * 广播与监听同在守卫放行后的同步段（声明段不跨 await——两序收敛的机械保证）。
  * 全程 fail-soft：emit/on 面缺席或广播抛错 = warn 留痕零声明，不阻载本插件。
- * @returns 声明表（default-assembly declarationsOf 消费）与撤回发射器（并入插件 disposer）。
+ * @returns 声明表（default-assembly declarationsOf 消费）与撤回发射器（并入插件
+ * disposer；总线 effect 面在场时帮助函数已随 fiber 卸载级联登记，撤回幂等一次）。
  */
 function wireDirKeysHandshake(
   ctx: unknown,
@@ -346,41 +391,19 @@ function wireDirKeysHandshake(
   } else {
     warn('ctx.on 缺席——dirKeys 声明表监听未挂接（目录声明零收敛，降级不阻载）')
   }
-  // 声明侧：本件声明（声明表自记一行 + 广播——不依赖自发事件回环）
-  const declare = (phase: string): void => {
-    table.declare(TASK_LOOP_DIR_DECLARER, TASK_LOOP_DIR_ENTRIES)
-    if (emitOf === undefined) {
-      warn(
-        'ctx.emit 缺席——目录键声明广播未发出（task_loop.* 零登记，fail-soft 不阻载）',
-      )
-      return
-    }
-    try {
-      emitForgeDirKeysDeclared(emitOf, {
-        declarer: TASK_LOOP_DIR_DECLARER,
-        // 活引用宽化（条目 resolve 泛型档 → DirKeysEntryLocal 松散档——进程内活引用）
-        entries: TASK_LOOP_DIR_ENTRIES as unknown as Record<
-          string,
-          DirKeysEntryLocal
-        >,
-      })
-      diag(
-        `[task-loop] 目录键声明广播完成（${phase}）：task_loop.runtime_dir / task_loop.task_dir`,
-        'info',
-      )
-    } catch (cause) {
-      warn(
-        `目录键声明广播失败（task_loop.* 零生效零抛）：${cause instanceof Error ? cause.message : String(cause)}`,
-      )
-    }
-  }
-  declare('启动')
-  if (onOf !== undefined) {
-    // 声明侧补发监听（消费方后装时启动广播请求）
-    onForgeDirKeysRequest(onOf, () => declare('request 补发'))
-  } else {
-    warn('ctx.on 缺席——dir-keys-request 补发监听未挂接（消费方后装场景零收敛）')
-  }
+  // 声明侧：本件声明自记一行（声明表不依赖自发事件回环）+ 声明段单点组装
+  // （声明广播 + request 补发监听 + 卸载撤回——补发监听先于下方启动请求广播）
+  table.declare(TASK_LOOP_DIR_DECLARER, TASK_LOOP_DIR_ENTRIES)
+  const withdraw = declareDirKeysHandshake({
+    declarer: TASK_LOOP_DIR_DECLARER,
+    // 活引用宽化（条目 resolve 泛型档 → DirKeysEntryLocal 松散档——进程内活引用）
+    entries: TASK_LOOP_DIR_ENTRIES as unknown as Record<
+      string,
+      DirKeysEntryLocal
+    >,
+    bus: ctx,
+    diag: (line) => taskLoopDirKeysDiag(line, diag),
+  })
   // 消费侧启动请求广播（声明方先装顺序的收敛径——各声明方幂等补发）
   if (emitOf === undefined) {
     warn(
@@ -397,16 +420,7 @@ function wireDirKeysHandshake(
   }
   return {
     table,
-    withdraw: (): void => {
-      if (emitOf === undefined) return
-      try {
-        emitForgeDirKeysWithdrawn(emitOf, { declarer: TASK_LOOP_DIR_DECLARER })
-      } catch (cause) {
-        warn(
-          `目录键撤回广播失败（消费方表内残留，重载收敛）：${cause instanceof Error ? cause.message : String(cause)}`,
-        )
-      }
-    },
+    withdraw,
   }
 }
 
