@@ -2,9 +2,10 @@
 // M4 任务 5）。提供方分组 = project（serial 查询应答方未装载）。
 //
 // 降级判据从登记处取（M2 spec 丢失处理表）：「查询类（三个 serial）：返回空，消费方按降级
-// 矩阵处理并留诊断；下一次查询」。特例 bugs 面：seam absent = warn「bugs seam absent」+
-// 独立模式兜底（不是静默成功）——判据出处 plugins/task-loop/host/assembly/bugs-face.ts 与
-// test-strategy §3.3。
+// 矩阵处理并留诊断；下一次查询」。缺席留痕单点在 lib querySerial（评审整改 1.3）：查询
+// 无应答/监听方抛错 = lib 侧恰一条中性 warn（事件名 = 查询事件名 forge/project-ports-query），
+// 消费方不重复留痕；bugs 面消费侧判定 = 无应答即退 core 兜底（非静默成功）——判据出处
+// plugins/task-loop/host/assembly/bugs-face.ts 与 test-strategy §3.3。
 // 形态 = 真实装配 + 真实 serial 通道（零监听方）：真实 cordis Context 上只装 task-loop
 // 消费方真实插件（project 不装），发射面用真实 ctx.serial——与既有 bugs-face.test.ts 的
 // 替身发射面（portsHost fake）判别：本文件证「真实通道零监听方」形态，非替身形态。
@@ -90,7 +91,7 @@ describe('forge/project-ports-query 提供方缺席降级（project 不装——
     }
   })
 
-  it('消费面（bugs 面行）：查询无应答 → 独立模式兜底退 core + 恰一条 warn「bugs seam absent」（登记缺席语义，非静默成功）', async () => {
+  it('消费面（bugs 面行）：查询无应答 → 独立模式兜底退 core + lib querySerial 留痕单点恰一条中性 warn（事件名 = 查询事件名，非静默成功）', async () => {
     const m = (await mountPlugins({ withSpec: false })) as PortsMounted & {
       ctx: SerialFace
     }
@@ -103,16 +104,18 @@ describe('forge/project-ports-query 提供方缺席降级（project 不装——
         diag: (p: DiagEventPayload) => diags.push(p),
       } as never)
       expect(resolved).toBe(core)
+      // 同一缺席恰一条 warn——留痕单点在 lib querySerial（事件名 = 查询事件名，中性文案）
       expect(diags).toHaveLength(1)
       expect(diags[0]!.level).toBe('warn')
-      expect(diags[0]!.event).toBe('bugs-face')
-      expect(String(diags[0]!.message)).toContain('bugs seam absent')
+      expect(diags[0]!.event).toBe(FORGE_PROJECT_PORTS_QUERY)
+      expect(String(diags[0]!.message)).toContain('serial 查询空应答')
+      expect(String(diags[0]!.message)).toContain('forge/project-ports-query')
     } finally {
       await m.dispose()
     }
   })
 
-  it('守卫可红载体：真实通道监听方在场但抛错（serial 语义抛给发射方）→ 消费面捕获降级不抛、同退 core 兜底', async () => {
+  it('守卫可红载体：真实通道监听方在场但抛错（serial 语义抛给发射方）→ 消费面捕获降级不抛、同退 core 兜底 + lib 留痕恰一条中性 warn', async () => {
     const m = (await mountPlugins({ withSpec: false })) as PortsMounted & {
       ctx: SerialFace & {
         on: (event: string, listener: (...a: unknown[]) => unknown) => unknown
@@ -130,9 +133,12 @@ describe('forge/project-ports-query 提供方缺席降级（project 不装——
         diag: (p: DiagEventPayload) => diags.push(p),
       } as never)
       expect(resolved).toBe(core)
-      expect(diags.map((d) => String(d.message))).toContainEqual(
-        expect.stringContaining('bugs seam absent'),
-      )
+      // 同一缺席恰一条 warn——抛错降级文案由 lib querySerial 留（中性，含 cause message）
+      expect(diags).toHaveLength(1)
+      expect(diags[0]!.level).toBe('warn')
+      expect(diags[0]!.event).toBe(FORGE_PROJECT_PORTS_QUERY)
+      expect(String(diags[0]!.message)).toContain('serial 查询降级')
+      expect(String(diags[0]!.message)).toContain('ports responder down')
     } finally {
       await m.dispose()
     }
