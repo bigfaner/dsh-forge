@@ -8,6 +8,9 @@
 #    config !!js 行（bundle 档 forge 根 = 官方 dshHomePath('forge') 写法——由 boot 提供
 #    该服务，官方安装版 patch 同款；静态守卫
 #    tests/forge/skills-rows-contract.test.ts + plugins/forge/tests/config-contract.test.ts）。
+#    home 下发面（member-home-dispatch）：spec / task-loop 两行同 project 显式下发 home——
+#    两件的缺省装配以 config.home ?? process.env.DSH_HOME 取根，Desktop 插件宿主进程不保证
+#    携带该环境变量（home 以配置下发是官方约定），双缺即域服务零 provide。
 #    INV-3 安装互斥守卫判据（bug ef3e92ea）：五件插行各携 comboMark: true（组合装载
 #    标记——solo patch 行同 id 键合并越装缺此键，成员 apply 守卫经在场问询事件
 #    forge/plugin-presence-query 问询 forge 在场 + comboMark 缺席即 loud-fail；M2 任务 8——
@@ -66,11 +69,13 @@
       name: '@dsh-forge/spec'
       config:
         comboMark: true
+        home: !!js dshHomePath('forge')
         dbFile: !!js dshHomePath('forge', 'db/forge/forge.db')
     - id: task-loop
       name: '@dsh-forge/task-loop'
       config:
         comboMark: true
+        home: !!js dshHomePath('forge')
         dbFile: !!js dshHomePath('forge', 'db/forge/forge.db')
         tasksHome: !!js dshHomePath('forge', 'projects')
     - id: knowledge

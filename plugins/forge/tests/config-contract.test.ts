@@ -23,7 +23,7 @@ describe('forge patch config 行物化面（与官方 dshHomePath 写法同源�
     expect(extractHomeExpr()).toBe(HOME_EXPR)
   })
 
-  it('五件插行派发 config 全走 dshHomePath（project home = 运行时根下发 + 四 dbFile = forge.db + tasksHome = projects）', () => {
+  it('五件插行派发 config 全走 dshHomePath（project / spec / task-loop home = 运行时根下发 + 四 dbFile = forge.db + tasksHome = projects）', () => {
     const dispatch = [
       ...patchYaml.matchAll(/^        (\w+): !!js (dshHomePath.+)$/gm),
     ].map((m) => [m[1]!, m[2]!] as const)
@@ -31,7 +31,9 @@ describe('forge patch config 行物化面（与官方 dshHomePath 写法同源�
       ['home', "dshHomePath('forge')"], // forge-bundle
       ['home', "dshHomePath('forge')"], // project 运行时根
       ['dbFile', "dshHomePath('forge', 'db/forge/forge.db')"], // project
+      ['home', "dshHomePath('forge')"], // spec 运行时根（缺省装配不依赖 env DSH_HOME）
       ['dbFile', "dshHomePath('forge', 'db/forge/forge.db')"], // spec
+      ['home', "dshHomePath('forge')"], // task-loop 运行时根（缺省装配不依赖 env DSH_HOME）
       ['dbFile', "dshHomePath('forge', 'db/forge/forge.db')"], // task-loop
       ['tasksHome', "dshHomePath('forge', 'projects')"], // task-loop
       ['dbFile', "dshHomePath('forge', 'db/forge/forge.db')"], // knowledge——组合安装库文件 = {DSH_HOME}/forge/db/forge/forge.db
@@ -114,9 +116,9 @@ describe('forge patch config 行物化面（与官方 dshHomePath 写法同源�
     // 6→5：e5f7a488 摘除 preset-forge 悬空的 project skills 锚（01da6bdd 已删 project skills/，project 零技能）
     expect(skillAnchors).toHaveLength(5)
     const otherPoints = jsPoints.slice(1).filter((p) => !p.startsWith('(()=>{'))
-    // 非自锚点 = 五件插行派发 config 表达式 ×6（home/dbFile/tasksHome）+ 官方 preset 底稿
+    // 非自锚点 = 五件插行派发 config 表达式 ×8（home ×3 / dbFile ×4 / tasksHome ×1）+ 官方 preset 底稿
     // platform 禁用表达式 ×2 + plugin-manager profileContext ×1。
-    expect(otherPoints).toHaveLength(9)
+    expect(otherPoints).toHaveLength(11)
     expect(
       otherPoints.filter((p) => p.startsWith('process.platform')),
     ).toHaveLength(2)
