@@ -1,9 +1,6 @@
-// M2 批 0 改前行为快照（AC「目录键撞名时的处理与改动前一致」对照物——test-strategy §6）：
-// 以当前 dirKeys.* 反射拉缝（resolveSpecDirViaRegistry——default-assembly 枚举宿主 reflect
-// props 约定名）冻结撞名合并产物——改动后只允许机制替换、断言产物逐用例等价；合并产物
-// 形态变化 = 行为变化，须回 spec 裁决而非就地改快照。
-// 覆盖：两声明方同键（撞名不取先到者，解析期报错点名两方——bug 32532117 / fb3777a4）、
-// 同方重复声明（声明时点覆盖）、条目对象合并语义（按声明方逐条保留，不浅合并）。
+// dirKeys 消费侧行为快照（M2 事件化后——声明表 = 唯一数据源，反射枚举默认源已拆除）：
+// 撞名合并产物断言逐用例等价保留（两声明方同键撞名报错点名两方——bug 32532117 / fb3777a4、
+// 同方重复声明覆盖、条目对象按声明方逐条保留不浅合并）。
 import { mkdirSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -30,18 +27,6 @@ function plainEntry(label: string): {
 
 type AssemblyDiag = { line: string; level?: string }
 
-/** 约定名集合 → 宿主 reflect 面替身（props 枚举 + get 取值——拉取缝消费形） */
-function reflectOf(props: Record<string, unknown>): {
-  props: Record<string, unknown>
-  get: (name: string) => unknown
-} {
-  const reflect = {
-    props,
-    get: (name: string): unknown => reflect.props[name],
-  }
-  return reflect
-}
-
 /** 合格条目样本（形状校验通过），resolve 打点供「哪个条目对象被消费」断言 */
 function trackedEntry(
   label: string,
@@ -64,7 +49,15 @@ function trackedEntry(
   }
 }
 
-describe('task-loop dirKeys 撞名行为快照（改前对照物——M2 批 0）', () => {
+/** 声明行装配（source + 条目集——DirKeysDeclaredPayload 同形） */
+function row(
+  source: string,
+  entries: Record<string, unknown>,
+): ForgeDirDeclaration {
+  return { source, entries } as unknown as ForgeDirDeclaration
+}
+
+describe('task-loop dirKeys 消费行为（声明表快照 = 唯一数据源）', () => {
   it('两声明方同键：合并产物 = 撞名报错点名两方 → 规格段降级省略（不取先到者——bug 32532117）', async () => {
     const calls: string[] = []
     const alpha = trackedEntry('alpha', calls)
@@ -74,11 +67,10 @@ describe('task-loop dirKeys 撞名行为快照（改前对照物——M2 批 0�
     const resolve = createDefaultResolveWorkerContext({
       containerDirOf: () => mkdtempSync(join(tmpdir(), 'snap-collide-c-')),
       resolveWsPath: () => ws,
-      reflectOf: () =>
-        reflectOf({
-          'dirKeys.alpha': { 'spec.dir': alpha },
-          'dirKeys.beta': { 'spec.dir': beta },
-        }),
+      declarationsOf: () => [
+        row('dirKeys.alpha', { 'spec.dir': alpha }),
+        row('dirKeys.beta', { 'spec.dir': beta }),
+      ],
       dshHome: 'T:\\dsh-home',
       diag: (line, level) => diag.push({ line, level }),
     })
@@ -97,36 +89,36 @@ describe('task-loop dirKeys 撞名行为快照（改前对照物——M2 批 0�
     ).toHaveLength(1)
   })
 
-  it('同方重复声明：约定名取值随最新声明（声明时点覆盖——消费只见最新条目，零旧值残留）', async () => {
+  it('同方重复声明：表覆盖旧行，消费只见最新条目对象（声明时点覆盖——零旧值残留）', async () => {
     const callsOld: string[] = []
     const callsNew: string[] = []
-    const mk = (calls: string[], label: string) => ({
-      props: { 'dirKeys.spec': { 'spec.dir': trackedEntry(label, calls) } },
-    })
-    // 第一次声明（旧值）：解析消费旧条目对象
+    const table = createDirKeysTable()
     const wsOld = mkdtempSync(join(tmpdir(), 'snap-redcl-ws-old-'))
     mkdirSync(join(wsOld, 'old'), { recursive: true }) // 锚点段在盘探测前置（specDir 解析值）
-    const resolveOld = createDefaultResolveWorkerContext({
-      containerDirOf: () => mkdtempSync(join(tmpdir(), 'snap-redcl-c-')),
-      resolveWsPath: () => wsOld,
-      reflectOf: () => reflectOf(mk(callsOld, 'old').props),
-      dshHome: 'T:\\dsh-home',
+    const mkResolve = (wsDir: string) =>
+      createDefaultResolveWorkerContext({
+        containerDirOf: () => mkdtempSync(join(tmpdir(), 'snap-redcl-c-')),
+        resolveWsPath: () => wsDir,
+        declarationsOf: () => table.snapshot(),
+        dshHome: 'T:\\dsh-home',
+      })
+    // 第一次声明（旧值）：解析消费旧条目对象
+    table.declare('dirKeys.spec', {
+      'spec.dir': trackedEntry('old', callsOld),
     })
-    const textOld = await resolveOld('proj-key', { slug: 'feat-x' }, '1')
+    const textOld = await mkResolve(wsOld)('proj-key', { slug: 'feat-x' }, '1')
     expect(callsOld).toEqual(['old'])
     expect(textOld).toContain(join(wsOld, 'old'))
-    // 同方重声明（reflect.provide 同名覆盖）后再消费 = 新条目对象，零旧值残留
+    // 同方重声明（declared 事件同 declarer 覆盖落行）后再消费 = 新条目对象，零旧值残留
     const wsNew = mkdtempSync(join(tmpdir(), 'snap-redcl-ws-new-'))
     mkdirSync(join(wsNew, 'new'), { recursive: true }) // 锚点段在盘探测前置
-    const resolveNew = createDefaultResolveWorkerContext({
-      containerDirOf: () => mkdtempSync(join(tmpdir(), 'snap-redcl-c2-')),
-      resolveWsPath: () => wsNew,
-      reflectOf: () => reflectOf(mk(callsNew, 'new').props),
-      dshHome: 'T:\\dsh-home',
+    table.declare('dirKeys.spec', {
+      'spec.dir': trackedEntry('new', callsNew),
     })
-    const textNew = await resolveNew('proj-key', { slug: 'feat-x' }, '1')
+    const textNew = await mkResolve(wsNew)('proj-key', { slug: 'feat-x' }, '1')
     expect(callsNew).toEqual(['new'])
     expect(textNew).toContain(join(wsNew, 'new'))
+    expect(callsOld).toEqual(['old']) // 旧条目对象零再消费
   })
 
   it('条目对象合并语义：按声明方逐条保留不浅合并——同键消费的条目 = 其声明方的原对象', async () => {
@@ -136,13 +128,14 @@ describe('task-loop dirKeys 撞名行为快照（改前对照物——M2 批 0�
     const resolve = createDefaultResolveWorkerContext({
       containerDirOf: () => mkdtempSync(join(tmpdir(), 'snap-merge-c-')),
       resolveWsPath: () => ws,
-      reflectOf: () =>
-        reflectOf({
-          'dirKeys.alpha': { 'spec.dir': trackedEntry('alpha', calls) },
-          'dirKeys.beta': {
-            'beta.extra': trackedEntry('beta', calls), // 闭包外键——不参与解析
-          },
+      declarationsOf: () => [
+        row('dirKeys.alpha', {
+          'spec.dir': trackedEntry('alpha', calls),
         }),
+        row('dirKeys.beta', {
+          'beta.extra': trackedEntry('beta', calls), // 闭包外键——不参与解析
+        }),
+      ],
       dshHome: 'T:\\dsh-home',
     })
     const text = await resolve('proj-key', { slug: 'feat-x' }, '1')
@@ -152,24 +145,16 @@ describe('task-loop dirKeys 撞名行为快照（改前对照物——M2 批 0�
   })
 })
 
-describe('task-loop dirKeys 声明表（M2 §5.1——键 = 声明方名，事件接线归任务 13）', () => {
-  it('事件接管前快照 = 注入的默认声明源（本任务默认接现有枚举结果——行为保持）', () => {
-    const rows: readonly ForgeDirDeclaration[] = [
-      {
-        source: 'dirKeys.spec',
-        entries: {
-          'spec.dir': plainEntry('spec'),
-        } as unknown as ForgeDirDeclaration['entries'],
-      },
-    ]
-    const table = createDirKeysTable({ declarations: () => rows })
-    expect(table.snapshot()).toEqual(rows)
+describe('task-loop dirKeys 声明表（M2 §5.1——键 = 声明方名，握手事件为唯一来源）', () => {
+  it('零声明事件 = 表空（反射枚举默认源已拆除——默认声明闭包/注入缝退役，bug def63c1e）', () => {
     expect(createDirKeysTable().snapshot()).toEqual([])
   })
 
-  it('同方重复声明覆盖旧行（幂等）；撤回删行；快照按声明序逐行原样收集', () => {
+  it('声明事件落行后快照含该行；同方重复声明覆盖旧行（幂等）；撤回删行；快照按声明序逐行原样收集', () => {
     const table = createDirKeysTable()
     table.declare('dirKeys.alpha', { 'alpha.dir': plainEntry('v1') })
+    const rowsAfterDeclare = table.snapshot()
+    expect(rowsAfterDeclare.map((d) => d.source)).toEqual(['dirKeys.alpha'])
     table.declare('dirKeys.beta', { 'beta.dir': plainEntry('beta') })
     // 同方重声明 = 覆盖（不追加第二行）
     table.declare('dirKeys.alpha', { 'alpha.dir': plainEntry('v2') })

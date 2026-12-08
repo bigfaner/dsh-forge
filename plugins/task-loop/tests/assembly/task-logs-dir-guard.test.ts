@@ -61,20 +61,10 @@ function isDir(path: string): boolean {
   }
 }
 
-/** 声明方集合 → 宿主 reflect 面替身（props 枚举 + get 取值——resolveSpecDirViaRegistry 消费形） */
-function reflectOf(props: Record<string, unknown>): {
-  props: Record<string, unknown>
-  get: (name: string) => unknown
-} {
-  const reflect = {
-    props,
-    get: (name: string): unknown => reflect.props[name],
-  }
-  return reflect
+/** 声明行装配（source + 条目集——DirKeysDeclaredPayload 同形；声明表快照行同形） */
+function row(source: string, entries: Record<string, unknown>) {
+  return { source, entries }
 }
-
-/** spec 插件声明替身（生产宿主经 reflect.provide('dirKeys.spec', SPEC_DIR_ENTRIES) 提供） */
-const SPEC_DECLARER = { 'dirKeys.spec': SPEC_DIR_ENTRIES }
 
 describe('taskLogsDirOf（任务目录派生单点）', () => {
   it('= join(containerDir, slug, localId)（注册侧 forge_resolve_path(task_loop.task_dir) 同形）', () => {
@@ -154,14 +144,13 @@ describe('worker 规格目录经注册表 spec.dir 解析（forge-dirs-unificati
     expect(withoutSpec).toContain('task_loop.task_dir——')
   })
 
-  it('createDefaultResolveWorkerContext 经反射 dirKeys.* 拉缝 + 注册表解析规格目录（spec 声明 + 基座合并同源）', async () => {
+  it('createDefaultResolveWorkerContext 经声明表快照 + 注册表解析规格目录（spec 声明 + 基座合并同源）', async () => {
     const container = mkdtempSync(join(tmpdir(), 'task-loop-spec-reg-'))
     mkdirSync(join(ws, '.forge', 'specs', 'feat-x'), { recursive: true }) // 在盘探测前置
-    const reflect = reflectOf({ 'dirKeys.knowledge': {}, ...SPEC_DECLARER })
     const resolve = createDefaultResolveWorkerContext({
       containerDirOf: () => container,
       resolveWsPath: () => ws,
-      reflectOf: () => reflect,
+      declarationsOf: () => [row('dirKeys.spec', SPEC_DIR_ENTRIES)],
       dshHome: 'T:\\dsh-home',
     })
     const text = await resolve('proj-key', { slug: 'feat-x' }, '3.0')
@@ -176,7 +165,7 @@ describe('worker 规格目录经注册表 spec.dir 解析（forge-dirs-unificati
     const resolve = createDefaultResolveWorkerContext({
       containerDirOf: () => container,
       resolveWsPath: () => ws,
-      reflectOf: () => reflectOf({ 'dirKeys.knowledge': {} }),
+      declarationsOf: () => [], // 零声明（声明表空——未装载即缺席语义）
       dshHome: 'T:\\dsh-home',
       diag: (line, level) => diag.push({ line, level }),
     })
@@ -199,18 +188,17 @@ describe('worker 规格目录经注册表 spec.dir 解析（forge-dirs-unificati
     const resolve = createDefaultResolveWorkerContext({
       containerDirOf: () => container,
       resolveWsPath: () => ws,
-      reflectOf: () =>
-        reflectOf({
-          ...SPEC_DECLARER,
-          'dirKeys.task_loop': {
-            'task_loop.runtime_dir': {
-              description: 'x',
-              deps: ['project.runtime_dir'],
-              params: ['slug'],
-              resolve: () => 'x',
-            },
+      declarationsOf: () => [
+        row('dirKeys.spec', SPEC_DIR_ENTRIES),
+        row('dirKeys.task_loop', {
+          'task_loop.runtime_dir': {
+            description: 'x',
+            deps: ['project.runtime_dir'],
+            params: ['slug'],
+            resolve: () => 'x',
           },
         }),
+      ],
       dshHome: 'T:\\dsh-home',
     })
     const text = await resolve('proj-key', { slug: 'feat-x' }, '3.0')
@@ -299,23 +287,20 @@ describe('worker 规格目录经注册表 spec.dir 解析（forge-dirs-unificati
     dispose()
   })
 
-  it('resolveWorkerContext 期间经 reflect 拉 dirKeys.* 声明（spy 现查），规格目录 = 注册表解析值（非自拼——§2.3）', async () => {
+  it('resolveWorkerContext 期间现取声明表快照（spy 每消费点现查——零缓存，AGENTS 1.6），规格目录 = 注册表解析值（非自拼——§2.3）', async () => {
     const container = mkdtempSync(join(tmpdir(), 'task-loop-spec-spy-'))
     mkdirSync(join(ws, '.forge', 'specs', 'feat-x'), { recursive: true }) // 在盘探测前置
-    const reflect = reflectOf({ 'dirKeys.knowledge': {}, ...SPEC_DECLARER })
-    const getSpy = vi.fn((name: string) => reflect.props[name])
-    reflect.get = getSpy
+    const snapshotSpy = vi.fn(() => [row('dirKeys.spec', SPEC_DIR_ENTRIES)])
     const resolve = createDefaultResolveWorkerContext({
       containerDirOf: () => container,
       resolveWsPath: () => ws,
-      reflectOf: () => reflect,
+      declarationsOf: snapshotSpy,
       dshHome: 'T:\\dsh-home',
     })
     const text = await resolve('proj-key', { slug: 'feat-x' }, '3.0')
-    // 拉缝行为锚：resolveWorkerContext 期间对 dirKeys.* 声明名现查 reflect.get——
-    // 自行拼接实现不触反射（删 index.ts reflectOf 注入 / 改回自拼 = 本断言红）
-    expect(getSpy).toHaveBeenCalledWith('dirKeys.knowledge')
-    expect(getSpy).toHaveBeenCalledWith('dirKeys.spec')
+    // 拉缝行为锚：resolveWorkerContext 期间现取声明表快照——
+    // 反射枚举默认源已拆除（bug def63c1e），改回枚举/缓存快照 = 本断言红
+    expect(snapshotSpy).toHaveBeenCalled()
     // 值锚：规格目录 = 注册表 resolveForgeDirs 解析值（同一合并事实在测试侧独立复算）
     const registry = resolveForgeDirs(
       [
@@ -328,7 +313,7 @@ describe('worker 规格目录经注册表 spec.dir 解析（forge-dirs-unificati
     expect(text).toContain(`${registry['spec.dir']}\\`)
   })
 
-  it('reflect 缺席 = spec.dir 未声明，规格段省略（规格目录在盘亦不出锚——未装载即缺席；运行时目录双锚恒出）', async () => {
+  it('声明表缺席（declarationsOf 未注入）= spec.dir 未声明，规格段省略（规格目录在盘亦不出锚——未装载即缺席；运行时目录双锚恒出）', async () => {
     const container = mkdtempSync(join(tmpdir(), 'task-loop-spec-absent-'))
     const wsOnDisk = mkdtempSync(join(tmpdir(), 'task-loop-spec-ws-ondisk-'))
     mkdirSync(join(wsOnDisk, '.forge', 'specs', 'feat-x'), { recursive: true })
@@ -352,14 +337,13 @@ describe('worker 规格目录经注册表 spec.dir 解析（forge-dirs-unificati
       resolve: () => 'x',
     }
     const diag: Array<{ line: string; level?: string }> = []
-    const reflect = reflectOf({
-      'dirKeys.alpha': { 'spec.dir': okEntry },
-      'dirKeys.beta': { 'spec.dir': okEntry },
-    })
     const resolve = createDefaultResolveWorkerContext({
       containerDirOf: () => container,
       resolveWsPath: () => ws,
-      reflectOf: () => reflect,
+      declarationsOf: () => [
+        row('dirKeys.alpha', { 'spec.dir': okEntry }),
+        row('dirKeys.beta', { 'spec.dir': okEntry }),
+      ],
       dshHome: 'T:\\dsh-home',
       diag: (line, level) => diag.push({ line, level }),
     })
@@ -380,25 +364,24 @@ describe('worker 规格目录经注册表 spec.dir 解析（forge-dirs-unificati
     const container = mkdtempSync(join(tmpdir(), 'task-loop-spec-shape-'))
     mkdirSync(join(ws, '.forge', 'specs', 'feat-x'), { recursive: true })
     const diag: Array<{ line: string; level?: string }> = []
-    const reflect = reflectOf({
-      ...SPEC_DECLARER,
-      'dirKeys.knowledge': {
-        'forge.custom': {
-          description: 'x',
-          deps: ['workspaceRoot'],
-          resolve: () => 'x',
-        }, // 保留名拒绝
-        'bad.resolve': {
-          description: 'x',
-          deps: ['workspaceRoot'],
-          resolve: 42,
-        }, // 坏形状跳过
-      },
-    })
     const resolve = createDefaultResolveWorkerContext({
       containerDirOf: () => container,
       resolveWsPath: () => ws,
-      reflectOf: () => reflect,
+      declarationsOf: () => [
+        row('dirKeys.spec', SPEC_DIR_ENTRIES),
+        row('dirKeys.knowledge', {
+          'forge.custom': {
+            description: 'x',
+            deps: ['workspaceRoot'],
+            resolve: () => 'x',
+          }, // 保留名拒绝
+          'bad.resolve': {
+            description: 'x',
+            deps: ['workspaceRoot'],
+            resolve: 42,
+          }, // 坏形状跳过
+        }),
+      ],
       dshHome: 'T:\\dsh-home',
       diag: (line, level) => diag.push({ line, level }),
     })
@@ -460,5 +443,11 @@ describe('消费位源码钉（改用别的派生即红）', () => {
     expect(readHost('index.ts')).toMatch(
       /declarationsOf:\s*config\.declarationsOf\s*\?\?/s,
     )
+  })
+
+  it('反射枚举默认源已拆除（default-assembly 零 dirKeys.* 枚举分支——bug def63c1e，改回枚举即红）', () => {
+    const assembly = readHost(join('assembly', 'default-assembly.ts'))
+    expect(assembly).not.toContain(`startsWith('dirKeys.')`)
+    expect(assembly).not.toContain('reflect.props')
   })
 })

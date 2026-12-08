@@ -107,13 +107,13 @@ export interface TaskLoopAssemblyConfig {
    */
   readonly registryQuery?: (cwd: string) => string | undefined
   /**
-   * 宿主反射面取用缝（dirKeys.* 目录声明反射拉缝——worker 规格目录经注册表 spec.dir
-   * 解析，forge-dirs-unification §2.3；缺席/劣形/spec 未声明 = 锚点节规格段降级省略，其余锚不变）。
+   * 【退役死键——bug def63c1e】dirKeys.* 反射枚举注入缝已拆除（装配内零消费；唯一数据源
+   * = declarationsOf 声明表快照）。字段暂留仅为不碰 host/index.ts 的透传三行（任务 2.4
+   * 改 host/index.ts 握手声明段时一并拆除）。
    */
   readonly reflectOf?: () => unknown
   /**
-   * dirKeys 声明表快照闭包（M2 §5.3 数据源注入——任务 13 接线声明事件后为唯一源；注入即
-   * 取代 reflectOf 反射枚举默认源，形状校验与降级诊断口径不变）。
+   * dirKeys 声明表快照闭包（M2 §5.3——唯一数据源；缺省 = 零声明，锚点节规格段降级省略）。
    */
   readonly declarationsOf?: () => readonly ForgeDirDeclaration[]
   /**
@@ -169,18 +169,17 @@ const RUNTIME_SOURCE_KEYS: ReadonlySet<string> = new Set(FORGE_DIR_SOURCE_KEYS)
 
 /**
  * 规格目录注册表解析缝（forge-dirs-unification §2.3——task-loop 不再自行拼接规格路径）：
- * dirKeys.* 反射拉缝（枚举宿主 reflect props 约定名现取第三方声明，在场性每消费点现查、
- * 零缓存——AGENTS 1.6）→ 只取目标键 spec.dir 及其依赖闭包内的条目，与 lib/path 基座键
- * 合并后经 resolveForgeDirs 解析。
- * 反射缺席/声明拉取失败/目标键未声明/解析报错（缺依赖/撞名等）= undefined——锚点节规格段
+ * dirKeys 声明表快照闭包（唯一数据源——反射枚举缺省源已拆除，bug def63c1e）现取第三方
+ * 声明，只取目标键 spec.dir 及其依赖闭包内的条目，与 lib/path 基座键合并后经
+ * resolveForgeDirs 解析。
+ * 声明缺席/声明拉取失败/目标键未声明/解析报错（缺依赖/撞名等）= undefined——锚点节规格段
  * 降级省略，其余锚不变（fail-soft 不阻载）。逐条形状校验 = lib/path dirKeyEntryShapeError
  * 单源（与 project 侧同一套——bug 32532117）：坏形状跳过 + warn 诊断，forge.* 保留名拒绝。
  * 声明按声明方逐条收集（bug fb3777a4——不并入单一对象静默后到者胜），撞名由注册表报错
  * 点名两方 + warn 诊断降级。
  */
 function resolveSpecDirViaRegistry(input: {
-  readonly reflectOf?: () => unknown
-  /** dirKeys 声明表快照闭包（M2 §5.3 数据源注入——任务 13 接线；注入即取代 reflectOf 枚举默认源） */
+  /** dirKeys 声明表快照闭包（唯一数据源——每消费点现取，AGENTS 1.6 零缓存） */
   readonly declarations?: () => readonly ForgeDirDeclaration[]
   readonly dshHome: string
   readonly workspaceRoot: string
@@ -188,40 +187,16 @@ function resolveSpecDirViaRegistry(input: {
   readonly diag?: AssemblyDiag
 }): string | undefined {
   const declarations: ForgeDirDeclaration[] = []
-  // 原始声明行（source + 条目集）——数据源二选一：注入的声明表快照闭包（M2 数据源，任务 13
-  // 接线声明事件后为唯一源）或缺省的 dirKeys.* 反射枚举（本任务默认，保持行为）。
-  // 形状校验与降级诊断对两源同一套（下方共用循环——文案原样保留）。
+  // 原始声明行（source + 条目集）——唯一数据源 = 注入的声明表快照闭包（M2 数据源；
+  // dirKeys.* 反射枚举缺省源已拆除——bug def63c1e，零声明 = 空集即规格段省略）。
+  // 形状校验与降级诊断口径不变（下方共用循环）。
   const rawRows: { source: string; entries: Record<string, unknown> }[] = []
   try {
-    if (input.declarations !== undefined) {
-      for (const row of input.declarations()) {
-        rawRows.push({
-          source: row.source,
-          entries: row.entries as Record<string, unknown>,
-        })
-      }
-    } else {
-      const reflect = input.reflectOf?.() as
-        | { props?: Record<string, unknown>; get?(name: string): unknown }
-        | undefined
-      if (reflect?.props !== undefined) {
-        for (const name of Object.keys(reflect.props)) {
-          if (!name.startsWith('dirKeys.')) continue
-          try {
-            const declaration =
-              typeof reflect.get === 'function'
-                ? reflect.get(name)
-                : reflect.props[name]
-            if (typeof declaration === 'object' && declaration !== null)
-              rawRows.push({
-                source: name,
-                entries: declaration as Record<string, unknown>,
-              })
-          } catch {
-            // 单声明拉取失败 = 跳过该声明方（声明缺席留痕语义，不炸锚点节）
-          }
-        }
-      }
+    for (const row of input.declarations?.() ?? []) {
+      rawRows.push({
+        source: row.source,
+        entries: row.entries as Record<string, unknown>,
+      })
     }
     // 逐条形状校验（project 侧同源单份——lib/path dirKeyEntryShapeError，bug 32532117）：
     // 坏形状跳过 + warn 诊断；forge.* 保留名拒绝（本体权威 = lib-path）。
@@ -329,8 +304,7 @@ export function createDefaultResolveWorkerContext(deps: {
   readonly resolveWsPathAsync?: (
     projectKey: string,
   ) => Promise<string | undefined>
-  readonly reflectOf?: () => unknown
-  /** dirKeys 声明表快照闭包（M2 §5.3 数据源注入——任务 13 接线；注入即取代 reflectOf 枚举默认源） */
+  /** dirKeys 声明表快照闭包（唯一数据源——反射枚举缺省源已拆除，bug def63c1e） */
   readonly declarationsOf?: () => readonly ForgeDirDeclaration[]
   readonly dshHome?: string
   readonly diag?: AssemblyDiag
@@ -357,7 +331,6 @@ export function createDefaultResolveWorkerContext(deps: {
       ws === ''
         ? undefined
         : resolveSpecDirViaRegistry({
-            reflectOf: deps.reflectOf,
             declarations: deps.declarationsOf,
             dshHome: deps.dshHome ?? '',
             workspaceRoot: ws,
@@ -553,9 +526,6 @@ export function assembleTaskLoopServices(
               ...(config.resolveWsPathAsync !== undefined
                 ? { resolveWsPathAsync: config.resolveWsPathAsync }
                 : {}),
-              ...(config.reflectOf !== undefined
-                ? { reflectOf: config.reflectOf }
-                : {}),
               ...(config.declarationsOf !== undefined
                 ? { declarationsOf: config.declarationsOf }
                 : {}),
@@ -611,7 +581,6 @@ export function assembleTaskLoopServices(
             ws === ''
               ? undefined
               : resolveSpecDirViaRegistry({
-                  reflectOf: config.reflectOf,
                   declarations: config.declarationsOf,
                   dshHome: injectedDshHome,
                   workspaceRoot: ws,
