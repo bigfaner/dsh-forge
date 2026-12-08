@@ -93,6 +93,9 @@ export default defineConfig({
         test: {
           name: 'cross-plugin',
           include: ['tests/cross-plugin/**/*.test.ts'],
+          server: {
+            deps: { inline: ['@deepseek-ai/dsh-client-ui-primitives'] },
+          },
         },
       },
       // lib 公共包群单测池（plugin-project 1.2 起步：util/diag；1.6 增 path——path-key 归并 +
