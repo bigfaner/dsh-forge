@@ -64,6 +64,13 @@ function latestBundleDir(releaseRoot) {
   return join(releaseRoot, latest, 'bundle')
 }
 
+/** file: 装法的目录比对键：相对形态按 profile 根解析，分隔符与大小写（win32）归一 */
+function fileSpecDirKey(raw, profileDir) {
+  const dir = resolve(profileDir, raw.replaceAll('/', sep))
+  const key = process.platform === 'win32' ? dir.toLowerCase() : dir
+  return key.endsWith(sep) ? key.slice(0, -1) : key
+}
+
 /** 解析 CLI 旗标（--name value 形态；未知旗标抛错） */
 function parseArgs(argv) {
   const known = new Set(['--version', '--bundle', '--profile', '--dsh'])
@@ -142,8 +149,11 @@ function main(argv) {
     throw new Error(`profile 未初始化：${profileDir}——先启动一次 dsh 再装`)
   log(`profile：${profileDir}`)
 
-  // ③ 已装形态判定：已是 file: 装法则不重装，只做校验（⑥ 之后的校验同一函数）
+  // ③ 已装形态判定：已是 file: 装法且指向本 bundle 目录则不重装，只做校验（⑥ 之后的校验
+  //    同一函数）；file: 但指向别的目录（上一版发布树）= 升级，照常走卸载重装——只看
+  //    前缀会把旧版当「已装」，--version 换版静默不生效。
   const spec = `file:${bundleDir.replaceAll(sep, '/')}`
+  const bundleDirKey = fileSpecDirKey(bundleDir, profileDir)
   const installed =
     readJsonOrNull(profileManifestPath)?.dependencies?.[FORGE_NAME]
   const verify = () => {
@@ -167,9 +177,15 @@ function main(argv) {
     log(`校验通过：${FORGE_NAME} 为 file: 装法，五件成员均可解析`)
   }
   if (typeof installed === 'string' && installed.startsWith('file:')) {
-    log(`已是 file: 装法（${installed}），不重装，仅校验`)
-    verify()
-    return
+    if (
+      fileSpecDirKey(installed.slice('file:'.length), profileDir) ===
+      bundleDirKey
+    ) {
+      log(`已是本 bundle 目录的 file: 装法（${installed}），不重装，仅校验`)
+      verify()
+      return
+    }
+    log(`现装 ${installed} 指向别的发布目录（不是 ${bundleDir}）——按升级处理`)
   }
   const dsh = flags.dsh ?? 'dsh'
   if (dry) {
