@@ -32,10 +32,11 @@ flowchart LR
 2. **插件之间只经 `emit`、`bail` 与 `serial`**：只告知用 `emit`；要数据取首个应答，同步用 `bail`、异步用 `serial`——选用口径：消费点所在执行段必须保持同步（如安装互斥守卫的 apply 是不可分割同步段）时用 `bail`，可接受 `await` 时用 `serial`。
 3. **契约在 lib 单源，缺席返回空**：事件名、载荷、返回值类型在 lib 单源；提供方缺席时查询返回空，消费方按缺席口径降级并留诊断。
 
-不动的两类（不在上述规则范围）：
+不动的三类（不在上述规则范围）：
 
 - 浏览器侧 ui 半的跨插件交互——归 M3。
 - dsh launcher 提供的 `profileContext`——官方服务，安装互斥守卫 Path B 判据读它的 `startedBundles`。
+- `forgeWorkbench` 工作台桥服务键（M3 用户裁决）——桥消费面需要同步取值与共享可变快照语义，事件模型的异步分发与不可变应答不适配，不改走 `serial` 查询；键名与桥接口单源 `lib/ui/src/workbench-service.ts`（`FORGE_WORKBENCH_SERVICE`），提供方为 project ui、消费方经该单源的类型化取面/登记/订阅助手访问。
 
 ## 事件分发模式
 
