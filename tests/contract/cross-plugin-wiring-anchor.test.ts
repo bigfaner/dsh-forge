@@ -14,7 +14,7 @@
 //     （对象字面量/数组字面量表）——命中时表内每个字符串值各记一次带键 provide 调用点；
 //   · provide.call(reflect, CONST, …) 接收者显传形态第二实参位（5.1 已收——本卡纳入基线判据）。
 // 发现模式对经常量发射与循环 provide 同样生效，字面量禁令口径不变（只禁字面量）。
-import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
@@ -383,6 +383,10 @@ type Contract = {
   consumer: SideSpec
   status: 'wired' | 'gap'
   note: string
+  /** M4 对账字段：仓根相对用例文件路径，或 null（显式不立用例——note 写明对端位置）。扫描夹具契约可不带——真实基线由 schema 校验强制必填 */
+  test?: string | null
+  /** M4 抽检结论（任务 6 回填）——结论对象 { date, side, action, result } 或 "由正例覆盖" */
+  spotCheck?: object | string
 }
 
 type Baseline = {
@@ -963,6 +967,34 @@ export function checkContracts(
   return { rows, failures }
 }
 
+/** M4 对账判定（纯函数——负样例夹具注入 exists 替身自证可红）：每条契约要么 test 指向
+ *  一个存在的用例文件，要么 test 为 null 且 note 非空写明对端位置。指向的文件缺席或
+ *  null 且 note 为空即失败并点名契约 id。 */
+export function checkTestFieldRefs(
+  contracts: readonly Contract[],
+  exists: (path: string) => boolean,
+): string[] {
+  const failures: string[] = []
+  for (const c of contracts) {
+    if (typeof c.test === 'string') {
+      if (!exists(c.test))
+        failures.push(
+          `test 字段对账失败：契约 ${c.id} 的 test 指向的用例文件不存在：${c.test}`,
+        )
+    } else if (c.test === null) {
+      if (typeof c.note !== 'string' || c.note.trim() === '')
+        failures.push(
+          `test 字段对账失败：契约 ${c.id} 显式不立用例（test 为 null）但 note 为空——须写明对端位置`,
+        )
+    } else {
+      failures.push(
+        `test 字段对账失败：契约 ${c.id} 缺少 test 字段——须指向用例文件或显式记 null`,
+      )
+    }
+  }
+  return failures
+}
+
 /** lib 单源事件通道对账：基线登记的导出须有调用点；扫描发现的收发调用须有登记 */
 export function reconcileLibEvents(
   contracts: readonly Contract[],
@@ -1175,6 +1207,14 @@ function loadBaseline(): Baseline {
         c.mode,
       )
     expect(['wired', 'gap']).toContain(c.status)
+    // M4 对账字段 schema：test 必填（用例文件路径字符串或 null），spotCheck 可缺省
+    // （对象形态 { date, side, action, result }——任务 6 回填，或 "由正例覆盖" 文本）
+    expect(c.test === null || typeof c.test === 'string').toBe(true)
+    if (c.spotCheck !== undefined)
+      expect(
+        typeof c.spotCheck === 'string' ||
+          (typeof c.spotCheck === 'object' && c.spotCheck !== null),
+      ).toBe(true)
     expect(c.producer.match).toBeTruthy()
     expect(c.consumer.match).toBeTruthy()
     // 文本匹配退役（5.2）：literal 类条目必须带调用点锚形态——裸 literal（剥注释
@@ -2440,5 +2480,89 @@ describe('forgeWorkbench 服务键（M3 任务 9——三调用点逐一 pin + �
         .filter(([, value]) => value === 'forgeWorkbench')
         .map(([key]) => '包内常量 ' + key + ' 回值服务键名'),
     ).toEqual([])
+  })
+})
+
+// ──────────────────── M4 对账：test 字段（每条契约指向存在的用例文件，或显式不立用例） ────────────────────
+
+describe('M4 对账：基线 test 字段（指向存在的用例文件，或 null + note 写明对端位置）', () => {
+  const baseline = loadBaseline()
+  const existsInRepo = (p: string): boolean => existsSync(join(ROOT, p))
+
+  it.each(baseline.contracts)('test 字段对账：$id', (c) => {
+    expect(checkTestFieldRefs([c], existsInRepo)).toEqual([])
+  })
+
+  it('全量契约逐条判定汇总（结算输出）', () => {
+    const failures = checkTestFieldRefs(baseline.contracts, existsInRepo)
+    const lines = baseline.contracts.map(
+      (c) =>
+        `[PASS] ${c.id} → ` +
+        (typeof c.test === 'string'
+          ? c.test
+          : 'null（显式不立用例，note 已写明对端位置）'),
+    )
+    // eslint-disable-next-line no-console
+    console.log(
+      `test 字段对账（${baseline.contracts.length} 条契约逐条判定）：\n${lines.join('\n')}\n失败 ${failures.length} 条`,
+    )
+    expect(failures).toEqual([])
+  })
+})
+
+describe('test 字段判定自测（临时夹具——反例注入证明可红并点名契约 id）', () => {
+  const fixtureOf = (test: string | null, note: string): Contract => ({
+    id: 'fixture/test-field',
+    export: 'FIXTURE_EVENT',
+    channel: 'cordis-event',
+    mode: 'emit',
+    producer: {
+      found: 1,
+      sites: [],
+      match: { kind: 'lib-call', exports: ['emitFixture'] },
+    },
+    consumer: {
+      found: 1,
+      sites: [],
+      match: { kind: 'lib-call', exports: ['onFixture'] },
+    },
+    status: 'wired',
+    note,
+    test,
+  })
+
+  it('反例 1：test 指向不存在的用例文件 → 红并点名契约 id；文件在场（复原）→ 绿', () => {
+    const c = fixtureOf('tests/missing/journey/case.test.ts', '夹具')
+    // 弄坏点：exists 判定为假 = 指向的文件缺席
+    const red = checkTestFieldRefs([c], () => false)
+    expect(red).toHaveLength(1)
+    expect(red[0]).toContain('fixture/test-field')
+    expect(red[0]).toContain('tests/missing/journey/case.test.ts')
+    // 复原：文件在场 → 绿
+    expect(checkTestFieldRefs([c], () => true)).toEqual([])
+  })
+
+  it('反例 2：test 为 null 且 note 为空 → 红并点名契约 id；note 补齐（复原）→ 绿', () => {
+    const c = fixtureOf(null, '')
+    const red = checkTestFieldRefs([c], () => true)
+    expect(red).toHaveLength(1)
+    expect(red[0]).toContain('fixture/test-field')
+    expect(red[0]).toContain('note 为空')
+    // 复原：note 写明对端位置 → 绿
+    expect(
+      checkTestFieldRefs(
+        [fixtureOf(null, '对端在官方编辑器包内（进程外）')],
+        () => true,
+      ),
+    ).toEqual([])
+  })
+
+  it('缺 test 字段（undefined）→ 红并点名契约 id', () => {
+    const c = fixtureOf(null, '夹具')
+    const bad = { ...c, test: undefined } as unknown as Contract
+    const red = checkTestFieldRefs([bad], () => true)
+    expect(red).toHaveLength(1)
+    expect(red[0]).toContain('fixture/test-field')
+    expect(red[0]).toContain('缺少 test 字段')
   })
 })
