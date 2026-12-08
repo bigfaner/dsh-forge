@@ -58,9 +58,12 @@ const clientSrcEntry = resolve(
     .replace(/\.d\.ts$/, '.ts'),
 )
 
+// react-dom 须外置（ui/session-badge/seal-notice.tsx 经 createPortal 引入）：内联的
+// react-dom@18 在 React 19 前端宿主求值期读 __SECRET_INTERNALS… 即崩（bug 7d5a64c9）。
 const PLATFORM_MODULES = [
   'react',
   'react/jsx-runtime',
+  'react-dom',
   '@deepseek-ai/dsh-client-ui-primitives',
 ]
 

@@ -9,6 +9,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -35,7 +36,9 @@ const pb = (await import(CLI)) as {
   auditTarballManifest(manifest: Record<string, unknown>): string[]
   auditTarballTree(rootDir: string): string[]
   BUILD_TIME_EXTERNALS: { specifiers: string[]; prefixes: string[] }
+  inlinedPlatformModules(source: string): string[]
 }
+const read = (rel: string) => readFileSync(resolve(ROOT, rel), 'utf8')
 
 // ── tmp 夹具 ────────────────────────────────────────────────────────────────
 
@@ -363,6 +366,44 @@ describe('self-check CLI 人造违规 dist 受控失败', () => {
     )
     const r = runCli(['self-check', dir])
     expect(r.status, `stderr: ${r.stderr}`).toBe(0)
+  })
+})
+
+// ── e. 平台家族内联守卫（bug 7d5a64c9）──────────────────────────────────────
+// react / react-dom 只能外置取宿主种子表单例；审计只扫残留说明符，内联后说明符消失
+// 即不可见——内联的 react-dom@18 在 React 19 前端宿主求值期读 __SECRET_INTERNALS… 崩。
+
+describe('inlinedPlatformModules 按路径注释识别内联 react 家族', () => {
+  const pnpmReactDom = `// ../../node_modules/.pnpm/react-dom@18.3.1_react@18.3.1/node_modules/react-dom/cjs/react-dom.development.js`
+  const plainReact = `// ../node_modules/react/index.js`
+
+  it('内联 react-dom（pnpm 布局）→ 指名该模块路径', () => {
+    const hits = pb.inlinedPlatformModules(
+      `var x = 1\n${pnpmReactDom}\nvar React = require("react");\n`,
+    )
+    expect(hits).toHaveLength(1)
+    expect(hits[0]).toContain('react-dom')
+  })
+
+  it('内联 react（普通布局）→ 违规', () => {
+    expect(
+      pb.inlinedPlatformModules(`${plainReact}\nmodule.exports = {}`),
+    ).toHaveLength(1)
+  })
+
+  it('外置 require 与同名前缀第三方包 → 零违规', () => {
+    const source = [
+      `// ../node_modules/react-qr-code/lib/index.js`,
+      `var import_react = __toESM(require("react"));`,
+      `var import_jsx_runtime = require("react/jsx-runtime");`,
+      `var createPortal = require("react-dom").createPortal;`,
+    ].join('\n')
+    expect(pb.inlinedPlatformModules(source)).toEqual([])
+  })
+
+  it('runClient 构建期挂载内联守卫（命中即硬失败）', () => {
+    const script = read('scripts/plugin-bundle.mjs')
+    expect(script).toContain('platformInlineGuard(pluginDir)')
   })
 })
 

@@ -221,6 +221,23 @@ const PRIVATE_NAMESPACE = '@dsh-forge/'
 //   - node: 前缀内建。
 const PLATFORM_BARE = /^(?:react|react-dom)(?:\/[A-Za-z0-9-]+)?$/
 
+// 内联 react 家族识别（bug 7d5a64c9）：esbuild 非压缩产物的模块路径注释。审计只扫
+// 残留说明符——react-dom 被内联后说明符消失即不可见，故按路径注释单独守卫。
+// 仅匹配 react / react-dom（普通与 pnpm 两种布局），react-qr-code 等同前缀包不算。
+const INLINED_PLATFORM_MODULE =
+  /\/\/[^\n]*\bnode_modules\/(?:\.pnpm\/[^/\s]*\/node_modules\/)?react(?:-dom)?(?:\/|@)[^\s]*/g
+
+/**
+ * client bundle 源码中内联的 react 家族模块路径注释（去重）。
+ * @param {string} source dist/client.js 全文
+ * @returns {string[]} 命中的路径注释；空数组 = 零内联
+ */
+export function inlinedPlatformModules(source) {
+  return [...new Set(source.match(INLINED_PLATFORM_MODULE) ?? [])].map((s) =>
+    s.trim(),
+  )
+}
+
 // node 内建裸名（零 node: 前缀旧形态）——内联 vendor 体（lodash/d3）的 guarded
 // require("util") 等检测分支，Node 运行时恒可解析，合法外置。
 const NODE_BUILTINS = new Set(builtinModules)
@@ -814,6 +831,20 @@ function applyGuard(pluginDir) {
   }
 }
 
+// 平台家族内联守卫（bug 7d5a64c9 判例）：react / react-dom 必须外置取宿主种子表
+// 单例。内联的 react-dom@18 在 React 19 前端宿主求值期读 __SECRET_INTERNALS… 即崩
+// （client bundle import failed），各 client bundle 一律硬失败。
+function platformInlineGuard(pluginDir) {
+  const clientJs = readFileSync(join(pluginDir, 'dist/client.js'), 'utf8')
+  const hits = inlinedPlatformModules(clientJs)
+  if (hits.length === 0) return
+  console.error(
+    `[plugin-bundle client] 离手门失败：client bundle 内联 react 家族模块（须列入 client.external 外置取宿主单例）：`,
+  )
+  for (const h of hits) console.error(`  - ${h}`)
+  process.exit(1)
+}
+
 const dirHasCss = (dir) => {
   if (!existsSync(dir)) return false
   for (const name of readdirSync(dir, { withFileTypes: true })) {
@@ -909,6 +940,7 @@ async function runClient({ pluginDir, pkg, config, requirePkg, esbuild }) {
   if (client.rmClientCss)
     rmSync(join(pluginDir, 'dist/client.css'), { force: true })
   if (client.applyGuard) applyGuard(pluginDir)
+  platformInlineGuard(pluginDir)
   if (client.cssAssert)
     cssAssert(pluginDir, client.cssAssert, client.cssAssertRoot ?? 'ui')
   if (client.guards) await client.guards(ctx)
