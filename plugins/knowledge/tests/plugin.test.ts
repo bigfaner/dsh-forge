@@ -221,7 +221,7 @@ describe('AC3 inject 面（零 core 依赖——A2 服务切换后仅 dsh 官方
       })
       return (await response.json()) as Record<string, unknown>
     }
-    // projects 数据源 = workspaceRegistry 替身（core forgeProjects 缺席回落投影）→ 空集合法应答
+    // projects 数据源 = workspaceRegistry 替身投影 → 空集合法应答
     const listed = await call('projects.list', {})
     expect(listed).toMatchObject({
       type: 'server-response',
@@ -679,7 +679,7 @@ describe('装载期项目行回填（提案裁决 6——bug d927e8dc：官方�
     }
   })
 
-  it('workspaceRegistry face 缺席：插件不阻载（fail-soft 全装配照常）+ knowledge-register warn 留痕', async () => {
+  it('workspaceRegistry face 缺席：插件不阻载（fail-soft 全装配照常）+ knowledge-register error 留痕（回填枚举即抛由既有 catch 收口）', async () => {
     const rt = freshRt()
     const ctx = rt.ctx() as Record<string, unknown>
     delete ctx['workspaceRegistry']
@@ -692,7 +692,10 @@ describe('装载期项目行回填（提案裁决 6——bug d927e8dc：官方�
     await settle()
     expect(
       rt.diag.some(
-        (d) => d['event'] === 'knowledge-register' && d['level'] === 'warn',
+        (d) =>
+          d['event'] === 'knowledge-register' &&
+          d['level'] === 'error' &&
+          String(d['message']).includes('回填枚举失败'),
       ),
     ).toBe(true)
     dispose()
@@ -957,7 +960,7 @@ describe('装载期项目行回填（提案裁决 6——bug d927e8dc：官方�
     }
   })
 
-  it('官方 workspaceRegistry 面缺席或劣形（list 非函数）：跳过注销——既有孤儿注册行零删除 + warn 留痕', async () => {
+  it('官方 workspaceRegistry 面缺席或劣形（list 非函数）：回填枚举即抛（fail-soft error 留痕）——既有孤儿注册行零删除', async () => {
     for (const malform of ['absent', 'deformed'] as const) {
       const rt = freshRt()
       const root = mkdtempSync(
@@ -984,7 +987,10 @@ describe('装载期项目行回填（提案裁决 6——bug d927e8dc：官方�
         expect(unregisterDiags(rt)).toHaveLength(0)
         expect(
           rt.diag.some(
-            (d) => d['event'] === 'knowledge-register' && d['level'] === 'warn',
+            (d) =>
+              d['event'] === 'knowledge-register' &&
+              d['level'] === 'error' &&
+              String(d['message']).includes('回填枚举失败'),
           ),
         ).toBe(true)
         dispose()

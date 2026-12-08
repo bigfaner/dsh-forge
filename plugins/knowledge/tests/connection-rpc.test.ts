@@ -372,7 +372,7 @@ describe('projects 数据源（registry 投影单源）', () => {
     }
   })
 
-  it('双缺 = typed 拒绝（ERR_WORKSPACE_NOT_REGISTERED——knowledge 端点不受阻；缺席文案零 core 表述）', async () => {
+  it('projects 数据源不成立 = typed 拒绝（ERR_WORKSPACE_NOT_REGISTERED——knowledge 端点不受阻；文案只述劣形不含「缺席」）', async () => {
     const handler = knowledgeRpcHandler({
       service: fakeService(),
       projects: () => undefined,
@@ -386,6 +386,7 @@ describe('projects 数据源（registry 投影单源）', () => {
       error: { code: 'ERR_WORKSPACE_NOT_REGISTERED' },
     })
     expect(out.error?.message).not.toContain('forgeProjects')
+    expect(out.error?.message).not.toContain('缺席')
     expect(await call(handler, 'projects.get', { id: 'p-1' })).toMatchObject({
       ok: false,
     })
@@ -431,7 +432,7 @@ describe('projects 数据源（registry 投影单源）', () => {
 })
 
 describe('registerKnowledgeConnectionRpc 注册/注销语义（/api 精确路由缝）', () => {
-  it('逐 endpoint 注册精确路由 + 注销器并组；fetch.register 缺席 = 零注册零抛', () => {
+  it('逐 endpoint 注册精确路由 + 注销器并组；connection face 劣形（无 fetch.register）即抛——inject 硬声明零缺席守卫', () => {
     const registered: string[] = []
     let disposed = 0
     const dispose = registerKnowledgeConnectionRpc(
@@ -460,18 +461,19 @@ describe('registerKnowledgeConnectionRpc 注册/注销语义（/api 精确路由
     ])
     dispose()
     expect(disposed).toBe(9)
-    expect(
+    // 劣形即崩：无 connection face / face 无 fetch.register 直接抛（调用方 fail-soft 收口）
+    expect(() =>
       registerKnowledgeConnectionRpc(undefined as never, {
         service: fakeService(),
         projects: () => undefined,
       }),
-    ).not.toThrow()
-    expect(
+    ).toThrow()
+    expect(() =>
       registerKnowledgeConnectionRpc({} as never, {
         service: fakeService(),
         projects: () => undefined,
       }),
-    ).not.toThrow()
+    ).toThrow()
   })
 
   it('route fetch：ClientRequest 信封解析 → ServerResponse 应答（合法 rpcId 回显）', async () => {

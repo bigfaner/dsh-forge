@@ -5,7 +5,8 @@
 //   tools / systemPrompt 为 dsh 官方面；connection = fix-9 /api 共享通道 interceptor 注册边
 //   （knowledge.*/projects.* 端点——UI 数据层官方宿主正缝，host/connection-rpc.ts）；
 //   workspaceRegistry = fix-9 projects 端点官方宿主数据源边（具名服务消费以 inject 声明
-//   承担——project host 同款先例；运行期存在性检查仍承担 fail-soft）。
+//   承担——project host 同款先例；严格直取劣形即崩，唯一例外：projects 端点数据源
+//   保留形状检查，劣形 typed 拒绝）。
 // 装配：自持存储自启（失败/锚缺席 fail-soft 降级零注册）→ 'knowledge' 服务 provide →
 // 六 tool 注册（tools/register——search/readAbstract/write/read/supersede/reinstate，
 // 裁决 #1 修订 2026-11-05：supersede/reinstate 开为 agent tool）+ 提示词两段装配（均全局
@@ -67,6 +68,7 @@ import {
   registerKnowledgeConnectionRpc,
   type ForgeProjectsSource,
   type HostConnectionFace,
+  type WorkspaceRegistryFace,
 } from './connection-rpc.js'
 import type { BackflowConfig } from './service/types.js'
 import type { KnowledgeContextFace } from './tools/index.js'
@@ -406,21 +408,17 @@ const knowledgePlugin: KnowledgePlugin = Object.assign(
       undefined
     // workspace 域 id 归一步（fix-10——bug bb11c53e）：官方宿主 projects 行 id = workspaceId
     // （workspaceRegistry 投影），不在绑定表/注册行 project_id 域——经 ctx.workspaceRegistry
-    // 逐调用现查回查 workspace 行 path（AGENTS 1.6 检测永不缓存）；行缺席/面缺席/抛 = undefined
-    // （服务面注册行缺席统一 fail-loud）。dsh-forge 集成宿主 forge projectId 先命中前两级，
-    // 本步零参与零变化。
+    // 逐调用现查回查 workspace 行 path（AGENTS 1.6 检测永不缓存）。workspaceRegistry 为
+    // inject 硬声明，直接取成员零缺席分支；行缺席 = undefined（服务面注册行缺席统一
+    // fail-loud）；卸载竞态窗口自然抛错由调用点外层既有兜底留痕。dsh-forge 集成宿主
+    // forge projectId 先命中前两级，本步零参与零变化。
     const workspacePathOf = async (
       workspaceId: string,
     ): Promise<string | undefined> => {
-      try {
-        const registry: unknown = (
-          ctx as unknown as { workspaceRegistry?: unknown }
-        ).workspaceRegistry
-        if (!isWorkspaceRegistryFace(registry)) return undefined
-        return (await registry.get(workspaceId))?.path
-      } catch {
-        return undefined
-      }
+      const registry = (
+        ctx as unknown as { workspaceRegistry: WorkspaceRegistryFace }
+      ).workspaceRegistry
+      return (await registry.get(workspaceId))?.path
     }
     // 项目知识目录解析缝（1.5 提案项 4）：注册/收编消费点的缺省派生改经 config 纯解析
     // （host/knowledge-dir.ts resolveKnowledgeDir）；非法回退缺省 + warn 埋点（不静默）。
@@ -460,160 +458,134 @@ const knowledgePlugin: KnowledgePlugin = Object.assign(
     // （行已在座跳过；回填落行跳过 .knowledge 目录物化——延迟至首次条目写入）。回填在本
     // 工厂同步段内启动（SC-1 全局库注册同段——判例 5e5592dc：注册行缺装载期回填致存量
     // 项目报不存在），枚举/落行异步 fire-and-forget：失败 fail-soft + knowledge-register
-    // diag（event 走既有缝），不阻载；face 缺席/劣形同样 warn 留痕。projectId 落
+    // diag（event 走既有缝），不阻载；face 劣形/卸载竞态窗口的枚举抛错由 async 链既有
+    // catch 收口（error 留痕）。projectId 落
     // projectKeyOf(path)（与 projects 投影行 id 同域——fix-11 身份统一）。requireProject
     // 四级解析 fail-loud 收口链不动。
     {
-      const registryFace: unknown = (
-        ctx as unknown as { workspaceRegistry?: unknown }
+      // workspaceRegistry 为 inject 硬声明——直接取成员零缺席分支。
+      const backfillFace = (
+        ctx as unknown as { workspaceRegistry: WorkspaceRegistryFace }
       ).workspaceRegistry
-      if (!isWorkspaceRegistryFace(registryFace)) {
+      // 装载时点注册行快照（同步段取——装载之后经服务面 registerProject 落行的行不是
+      // 本轮装载期孤儿，不参与对账；对账只对齐装载时点两侧状态）
+      const registryKeysAtLoad = storage.registry
+        .list()
+        .filter((registryRow) => registryRow.projectId !== null)
+        .map((registryRow) => registryRow.wsPath)
+      void (async () => {
+        const officialRows = await backfillFace.list()
+        for (const row of officialRows) {
+          try {
+            if (storage.registry.findByWsPath(row.path) !== undefined) continue
+            await service.registerProject({
+              wsPath: row.path,
+              projectId: projectKeyOf(canonicalWsPath(row.path)),
+              skipMaterialize: true,
+            })
+          } catch (cause) {
+            diagEmit?.({
+              event: 'knowledge-register',
+              level: 'error',
+              message: `项目行装载期回填失败（fail-soft 不阻载）：${row.path}：${String(cause)}`,
+              process: 'main',
+              stack: cause instanceof Error ? cause.stack : undefined,
+            })
+          }
+        }
+        // 反面（同次枚举——spec §2.1）：注销孤儿注册行——官方 registry 无同路径行（两侧
+        // canonicalWsPath 归一平键差集，不做嵌套路径豁免；判定调 loader-reconcile 纯函数）。
+        // 全局库注册行（project_id 空）不清；注销复用 registry.remove（事务内删
+        // knowledge_registry + knowledge_domains 两表，不动磁盘知识文件）；单行抛错不阻断
+        // 其余行（fail-soft，诊断复用 knowledge-register 事件）。
+        const orphans = orphanWsPaths(
+          registryKeysAtLoad,
+          officialRows.map((row) => row.path),
+        )
+        for (const orphan of orphans) {
+          try {
+            // 注销前探目录（spec §2.1）：路径不可达 = 跳过该行不注销 + warn 留痕（含路径）
+            // ——瞬时不可达时路径归一已退化，不以此判孤儿，待下次装载对账。
+            if (!dirReachable(orphan)) {
+              diagEmit?.({
+                event: 'knowledge-register',
+                level: 'warn',
+                message: `装载期注销跳过——注册行路径目录不可达（不判孤儿，保留该行）：${orphan}`,
+                process: 'main',
+              })
+              continue
+            }
+            if (storage.registry.remove(orphan)) {
+              diagEmit?.({
+                event: 'knowledge-register',
+                level: 'info',
+                message: `装载期注销孤儿注册行（官方 registry 无同路径行）：${orphan}`,
+                process: 'main',
+              })
+            }
+          } catch (cause) {
+            diagEmit?.({
+              event: 'knowledge-register',
+              level: 'error',
+              message: `装载期孤儿注册行注销失败（fail-soft 不阻断其余行）：${orphan}：${String(cause)}`,
+              process: 'main',
+              stack: cause instanceof Error ? cause.stack : undefined,
+            })
+          }
+        }
+      })().catch((cause) => {
         diagEmit?.({
           event: 'knowledge-register',
-          level: 'warn',
-          message:
-            'workspaceRegistry face 缺席/劣形——项目行装载期回填跳过（fail-soft 不阻载）',
+          level: 'error',
+          message: `项目行装载期回填枚举失败（fail-soft 不阻载）：${String(cause)}`,
           process: 'main',
+          stack: cause instanceof Error ? cause.stack : undefined,
         })
-      } else {
-        const backfillFace = registryFace
-        // 装载时点注册行快照（同步段取——装载之后经服务面 registerProject 落行的行不是
-        // 本轮装载期孤儿，不参与对账；对账只对齐装载时点两侧状态）
-        const registryKeysAtLoad = storage.registry
-          .list()
-          .filter((registryRow) => registryRow.projectId !== null)
-          .map((registryRow) => registryRow.wsPath)
-        void (async () => {
-          const officialRows = await backfillFace.list()
-          for (const row of officialRows) {
-            try {
-              if (storage.registry.findByWsPath(row.path) !== undefined)
-                continue
-              await service.registerProject({
-                wsPath: row.path,
-                projectId: projectKeyOf(canonicalWsPath(row.path)),
-                skipMaterialize: true,
-              })
-            } catch (cause) {
-              diagEmit?.({
-                event: 'knowledge-register',
-                level: 'error',
-                message: `项目行装载期回填失败（fail-soft 不阻载）：${row.path}：${String(cause)}`,
-                process: 'main',
-                stack: cause instanceof Error ? cause.stack : undefined,
-              })
-            }
-          }
-          // 反面（同次枚举——spec §2.1）：注销孤儿注册行——官方 registry 无同路径行（两侧
-          // canonicalWsPath 归一平键差集，不做嵌套路径豁免；判定调 loader-reconcile 纯函数）。
-          // 全局库注册行（project_id 空）不清；注销复用 registry.remove（事务内删
-          // knowledge_registry + knowledge_domains 两表，不动磁盘知识文件）；单行抛错不阻断
-          // 其余行（fail-soft，诊断复用 knowledge-register 事件）。
-          const orphans = orphanWsPaths(
-            registryKeysAtLoad,
-            officialRows.map((row) => row.path),
-          )
-          for (const orphan of orphans) {
-            try {
-              // 注销前探目录（spec §2.1）：路径不可达 = 跳过该行不注销 + warn 留痕（含路径）
-              // ——瞬时不可达时路径归一已退化，不以此判孤儿，待下次装载对账。
-              if (!dirReachable(orphan)) {
-                diagEmit?.({
-                  event: 'knowledge-register',
-                  level: 'warn',
-                  message: `装载期注销跳过——注册行路径目录不可达（不判孤儿，保留该行）：${orphan}`,
-                  process: 'main',
-                })
-                continue
-              }
-              if (storage.registry.remove(orphan)) {
-                diagEmit?.({
-                  event: 'knowledge-register',
-                  level: 'info',
-                  message: `装载期注销孤儿注册行（官方 registry 无同路径行）：${orphan}`,
-                  process: 'main',
-                })
-              }
-            } catch (cause) {
-              diagEmit?.({
-                event: 'knowledge-register',
-                level: 'error',
-                message: `装载期孤儿注册行注销失败（fail-soft 不阻断其余行）：${orphan}：${String(cause)}`,
-                process: 'main',
-                stack: cause instanceof Error ? cause.stack : undefined,
-              })
-            }
-          }
-        })().catch((cause) => {
-          diagEmit?.({
-            event: 'knowledge-register',
-            level: 'error',
-            message: `项目行装载期回填枚举失败（fail-soft 不阻载）：${String(cause)}`,
-            process: 'main',
-            stack: cause instanceof Error ? cause.stack : undefined,
-          })
-        })
-      }
+      })
     }
 
     // fix-9 连接 RPC 数据源现查（逐调用现查不缓存——AGENTS 1.6）：官方 workspaceRegistry
     // 投影（唯一数据源——官方宿主添加项目向导注册行；archived 概念缺席恒 false）。
-    // 投影缺席 = undefined（projects 端点 typed 拒绝，knowledge 端点不受阻）。
+    // 投影劣形（形状检查不过）= undefined（projects 端点 typed 拒绝，knowledge 端点不受
+    // 阻）——本端点供自家 UI，该形状检查为必要依赖直取的唯一例外（用户裁决）。
     const projectsSourceOf = (): ForgeProjectsSource | undefined => {
-      try {
-        const registry: unknown = (
-          ctx as unknown as { workspaceRegistry?: unknown }
-        ).workspaceRegistry
-        if (isWorkspaceRegistryFace(registry))
-          return registryProjectsSource(registry)
-      } catch {
-        // 服务缺席/劣形（inject 未声明宿主）——projects 端点 typed 拒绝
-      }
+      const registry = (
+        ctx as unknown as { workspaceRegistry: WorkspaceRegistryFace }
+      ).workspaceRegistry
+      if (isWorkspaceRegistryFace(registry))
+        return registryProjectsSource(registry)
       return undefined
     }
     // fix-9 连接 RPC 注册（官方 exact Fetch-route 缝——/api/knowledge.*|/api/projects.*
     // 逐 endpoint 一条 POST 精确路由，落座 = connection 服务内建表 + 既有 /api 共享路由
     // 分发，零 webServer 依赖；session-log-export 先例）。
-    // cordis inject 语义核销（vendor cordis fiber.ts:603-628 _checkImpl/_refresh）：inject
-    // 硬声明的服务缺席时 impl 不入 _store、fiber epoch 置 INACTIVE——插件停在 PENDING 等
-    // 待，apply 不执行；服务迟到 provide 后自动装载。故 apply 期 connection 恒在场，
-    // 「服务缺席」分支结构性不可达（本插件 inject 硬声明见下方 options）——此处仅保留
-    // 形状劣形守卫（fetch.register 非函数 = 零注册零抛 fail-soft 不阻载），diag 留痕
-    // 不静默——AGENTS §7。
-    const connectionFace = (
-      ctx as unknown as { connection?: HostConnectionFace }
-    ).connection
+    // cordis inject 语义核销（vendor cordis fiber.ts:603-628）：connection 为 inject 硬
+    // 声明，apply 期恒在场——直接取 fetch.register 注册，零缺席分支零形状守卫（劣形即崩，
+    // 由下方既有 catch 收口 fail-soft warn 留痕——AGENTS §7）。
     const connectionDisposers: (() => void)[] = []
-    if (typeof connectionFace?.fetch?.register !== 'function') {
+    try {
+      const d = registerKnowledgeConnectionRpc(
+        (ctx as unknown as { connection: HostConnectionFace }).connection,
+        {
+          service,
+          projects: projectsSourceOf,
+        },
+      )
+      connectionDisposers.push(d)
+      diagEmit?.({
+        event: 'knowledge-connection-rpc',
+        level: 'info',
+        message:
+          '/api knowledge fetch routes registered（9 端点——connection.fetch.register 官方缝）',
+        process: 'main',
+      })
+    } catch (cause) {
       diagEmit?.({
         event: 'knowledge-connection-rpc',
         level: 'warn',
-        message:
-          'ctx.connection.fetch.register 形状劣形——/api 知识端点零注册（fail-soft 不阻载，UI 数据层回落宿主既有运输面）',
+        message: `/api 知识端点注册失败（fail-soft 零注册不阻载）：${String(cause)}`,
         process: 'main',
       })
-    } else {
-      try {
-        const d = registerKnowledgeConnectionRpc(connectionFace, {
-          service,
-          projects: projectsSourceOf,
-        })
-        connectionDisposers.push(d)
-        diagEmit?.({
-          event: 'knowledge-connection-rpc',
-          level: 'info',
-          message:
-            '/api knowledge fetch routes registered（9 端点——connection.fetch.register 官方缝）',
-          process: 'main',
-        })
-      } catch (cause) {
-        diagEmit?.({
-          event: 'knowledge-connection-rpc',
-          level: 'warn',
-          message: `/api 知识端点注册失败（fail-soft 零注册不阻载）：${String(cause)}`,
-          process: 'main',
-        })
-      }
     }
     const tools = createKnowledgeTools({
       knowledge: service,

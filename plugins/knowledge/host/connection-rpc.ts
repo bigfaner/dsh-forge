@@ -10,7 +10,8 @@
 // knowledge 七端点（BrowseKnowledgeService 浏览/裁决/反馈法——apps/host ipc
 // knowledge-rpc.ts 同语义分派，插件域自持副本：host main pin 禁插件源码反向 import）
 // + projects 两端点（knowledge UI 消费切片 list/get——数据源 = 官方 workspaceRegistry
-// 投影（官方宿主添加项目向导注册行）；投影缺席 projects 端点 typed 拒绝）。全端点入口
+// 投影（官方宿主添加项目向导注册行）；投影劣形 projects 端点 typed 拒绝——该端点
+// 供自家 UI，形状检查为必要依赖直取的唯一例外）。全端点入口
 // 同强度 payload 校验（劣形入口即拒
 // 带字段级报文——手检端点判别联合逐分支、透传端点 validatePayload 单点）。
 // 信封：ConnectionRpcHandlerResult {ok,value}|{ok,error:{code,message,details}}
@@ -397,7 +398,7 @@ async function dispatchRecallFeedback(
 
 export interface KnowledgeRpcHandlerDeps {
   readonly service: KnowledgeConnectionService
-  /** projects 数据源现查（缺席 = projects 端点 typed unavailable——不阻 knowledge 端点） */
+  /** projects 数据源现查（数据源不成立 = projects 端点 typed unavailable——不阻 knowledge 端点） */
   readonly projects: () => ForgeProjectsSource | undefined
 }
 
@@ -466,7 +467,7 @@ export function knowledgeRpcHandler(
           if (projects === undefined)
             return fail(
               'ERR_WORKSPACE_NOT_REGISTERED',
-              'projects 数据源缺席（workspaceRegistry 投影缺席）',
+              'projects 数据源形状劣形（workspaceRegistry 投影不合期望形状）',
             )
           return ok(await projects.listProjects())
         }
@@ -475,7 +476,7 @@ export function knowledgeRpcHandler(
           if (projects === undefined)
             return fail(
               'ERR_WORKSPACE_NOT_REGISTERED',
-              'projects 数据源缺席（workspaceRegistry 投影缺席）',
+              'projects 数据源形状劣形（workspaceRegistry 投影不合期望形状）',
             )
           return ok(await projects.getProject(body['id'] as string))
         }
@@ -567,15 +568,14 @@ function knowledgeFetchRoute(
 }
 
 /**
- * /api 精确路由族注册（host 半 apply 期一次——返回合并注销器；fetch.register 缺席/抛
- * = 零注册零抛 fail-soft，不阻载插件）。
+ * /api 精确路由族注册（host 半 apply 期一次——返回合并注销器；connection 为 inject
+ * 硬声明，fetch.register 恒在场——直接取，零缺席守卫，劣形即崩）。
  */
 export function registerKnowledgeConnectionRpc(
   connection: HostConnectionFace,
   deps: KnowledgeRpcHandlerDeps,
 ): () => void {
-  const register = connection?.fetch?.register
-  if (typeof register !== 'function') return () => {}
+  const register = connection.fetch.register
   const disposers: Array<() => void> = []
   for (const endpoint of Object.values(CONNECTION_ENDPOINT_BY_CHANNEL)) {
     const dispose = register.call(
