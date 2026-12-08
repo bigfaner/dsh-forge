@@ -24,7 +24,9 @@ const cordisUrl = new URL(
   import.meta.url,
 ).href
 
-type AnyCtx = Record<string, any>
+type AnyCtx = Record<string, any> & {
+  get: (name: string) => any
+}
 
 async function newCtx(): Promise<AnyCtx> {
   const { Context } = (await import(cordisUrl)) as { Context: new () => AnyCtx }
@@ -43,15 +45,12 @@ function capturingSlots(): SectionSlotsFace & {
     []
   return {
     registered,
-    inject: (_key, cb) => {
+    inject: (_key: unknown, cb: () => void) => {
       cb()
       return () => {}
     },
-    register: (options, component) => {
-      registered.push({
-        options: options as Record<string, unknown>,
-        component,
-      })
+    register: (options: Record<string, unknown>, component: unknown) => {
+      registered.push({ options, component })
       return () => {}
     },
   } as never

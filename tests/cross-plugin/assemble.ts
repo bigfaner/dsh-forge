@@ -6,6 +6,10 @@
 // agents / webServer / commands——两插件的宿主注入缝名单），不注入任何跨插件键；事件面与
 // 反射面 = cordis 本体真实现；保留各插件 fiber 句柄供卸载。跨插件协作一律走 cordis 官方面
 // （reflect.provide / on / emit / serial），由各用例自行驱动与断言。
+// 任务 5（时序与降级用例）扩展：specInstall: 'deferred' —— spec 域服务照常装配（seed/断言面），
+// spec 插件本体延后经 mountSpecLater() 装（监听方晚于发射方注册的时序用例装配形态）；
+// onCtx —— Context 创建后、插件装配前的钩子（测试侧对 ctx 通道面做记录型包装的注入位，
+// 只包装不替换语义）。
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -46,6 +50,8 @@ export type Mounted = {
   /** 卸载：ctx.dispose + spec 域服务释放 */
   /** 记录型会话 append（agents 注入缝——写会话事件的断言面） */
   handoffAppends: Array<{ sessionId: string; type: string }>
+  /** spec 插件延后装（specInstall: 'deferred' 时在案——监听方晚于发射方注册） */
+  mountSpecLater?: () => Promise<void>
   dispose: () => Promise<void>
 }
 
@@ -88,13 +94,20 @@ export function execOf(cwd: string): unknown {
 /**
  * 真实 cordis Context 公共装配：spec + task-loop 两真实插件装同一 root。
  * withSpec=false 只装 task-loop（覆盖提供方缺席的丢失语义用例）。
+ * specInstall='deferred'：spec 域服务照常装配（seed/断言面在案），spec 插件本体延后经
+ * mountSpecLater() 装（时序用例——监听方晚于发射方注册）。
  * cordis 取自 plugins/spec 自带依赖（仓根 node_modules 无 @deepseek-ai/cordis——
  * mountBoth 先例同径：显式指向插件 node_modules 内的 cordis 入口）。
  */
 export async function mountPlugins(
-  options: { withSpec?: boolean } = {},
+  options: {
+    withSpec?: boolean
+    specInstall?: 'immediate' | 'deferred'
+    onCtx?: (ctx: CtxFace) => void
+  } = {},
 ): Promise<Mounted> {
   const withSpec = options.withSpec !== false
+  const deferSpec = options.specInstall === 'deferred'
   const root = initGitRoot()
   const specHome = mkdtempSync(join(tmpdir(), 'cross-plugin-spec-home-'))
   const loopHome = mkdtempSync(join(tmpdir(), 'cross-plugin-loop-home-'))
@@ -104,7 +117,8 @@ export async function mountPlugins(
     dbFile: join(specHome, 'spec.db'), // 文件形——直连域装配 seed 与被装插件同库
     resolveWsPath: (projectKey: string) => join(specHome, 'ws', projectKey),
   }
-  const specServices = withSpec ? assembleSpecServices(specConfig)! : undefined
+  const specServices =
+    withSpec || deferSpec ? assembleSpecServices(specConfig)! : undefined
 
   const cordisUrl = pathToFileURL(
     resolve('./plugins/spec/node_modules/@deepseek-ai/cordis/lib/index.js'),
@@ -113,6 +127,7 @@ export async function mountPlugins(
     Context: new () => CtxFace
   }
   const ctx = new Context()
+  options.onCtx?.(ctx)
 
   // 宿主注入缝假体（只注入官方服务面——不注入任何跨插件键；残余跨插件 provide 会掩盖
   // 「缺席可加载」回归，贯通用例的接线一律走 cordis 事件/serial 官方面）
@@ -128,7 +143,11 @@ export async function mountPlugins(
   })
   ctx.reflect.provide('systemPrompt', { section: () => [] })
   ctx.reflect.provide('workspaceRegistry', {})
-  ctx.reflect.provide('sessionProjections', { register: () => undefined })
+  ctx.reflect.provide('sessionProjections', {
+    register: async () => ({
+      stateOf: () => ({ chainId: null, slugs: [], done: [], open: false }),
+    }),
+  })
   // agents 注册表假体（官方注入缝——会话 append 走记录型替身）
   const handoffAppends: Array<{ sessionId: string; type: string }> = []
   ctx.reflect.provide('agents', {
@@ -150,9 +169,9 @@ export async function mountPlugins(
     },
   })
 
-  const fiberSpec = withSpec
-    ? ctx.plugin(specPlugin as never, specConfig)
-    : undefined
+  const installSpec = (): Promise<unknown> =>
+    ctx.plugin(specPlugin as never, specConfig)
+  const fiberSpec = withSpec && !deferSpec ? installSpec() : undefined
   const fiberLoop = ctx.plugin(taskLoopPlugin as never, {
     home: loopHome,
     dbFile: ':memory:',
@@ -172,6 +191,15 @@ export async function mountPlugins(
     specs: specServices?.specs,
     /** 记录型会话 append（agents 注入缝——跨插件写会话事件的断言面） */
     handoffAppends,
+    /** spec 插件延后装（监听方晚于发射方注册的时序用例装配形态） */
+    mountSpecLater: deferSpec
+      ? async () => {
+          const fiber = installSpec()
+          fibers.spec = fiber
+          await fiber
+          await new Promise((r) => setTimeout(r, 0))
+        }
+      : undefined,
     dispose: async () => {
       try {
         await ctx.dispose?.()

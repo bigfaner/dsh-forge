@@ -65,9 +65,15 @@ function projectServices(ctx: Ctx): ProjectInsertServices {
     conversation: {
       input: {
         for: () => ({
+          setDraft: () => {},
+          submit: () => {},
           focus: () => {},
           state: {
-            getSnapshot: () => ({ draft: '/fix-bug ', draftRev: 3 }),
+            getSnapshot: () => ({
+              draft: '/fix-bug ',
+              draftRev: 3,
+              phase: 'plain',
+            }),
           },
         }),
       },
@@ -106,7 +112,8 @@ function superComposerServices(ctx: Ctx): DataFaceServices {
           submit: () => {},
           focus: () => {},
           state: {
-            getSnapshot: () => ({ draft: '', draftRev: 0 }),
+            getSnapshot: () => ({ draft: '', draftRev: 0, phase: 'plain' }),
+            subscribe: () => () => {},
           },
         }),
       },
