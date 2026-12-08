@@ -13,6 +13,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { DIAG_EVENT, type DiagEventPayload } from '@dsh-forge/lib-api/diag'
+import { FORGE_DIR_KEYS_DECLARED } from '@dsh-forge/lib-api/plugin-events'
+import {
+  KNOWLEDGE_DOMAINS_SECTION_ORDER,
+  KNOWLEDGE_SECTION_ORDER,
+} from '../../../plugins/knowledge/host/prompt/index.js'
 import knowledgePlugin from '../../../plugins/knowledge/host/index.js'
 import type {
   KnowledgeContextFace,
@@ -51,11 +56,14 @@ function fakeCtx(): {
   sections: KnowledgePromptSection[]
   provides: Map<string, unknown>
   diag: DiagEventPayload[]
+  busEvents: { event: string; payload: unknown }[]
 } {
   const tools: RegisteredToolFace[] = []
   const sections: KnowledgePromptSection[] = []
   const provides = new Map<string, unknown>()
   const diag: DiagEventPayload[] = []
+  // 全事件收集（emit 事件面不只 diag/log——M2 起 dirKeys 握手事件同走 ctx.emit 广播）
+  const busEvents: { event: string; payload: unknown }[] = []
   const ctx: KnowledgeContextFace = {
     tools: { register: (definition) => (tools.push(definition), () => {}) },
     systemPrompt: { section: (s) => (sections.push(s), () => {}) },
@@ -66,11 +74,12 @@ function fakeCtx(): {
         () => {}
       ),
     },
-    emit: (event: 'diag/log', payload: DiagEventPayload) => {
-      if (event === DIAG_EVENT) diag.push(payload)
-    },
+    emit: ((event: string, payload: unknown) => {
+      busEvents.push({ event, payload })
+      if (event === DIAG_EVENT) diag.push(payload as DiagEventPayload)
+    }) as KnowledgeContextFace['emit'],
   }
-  return { ctx, tools, sections, provides, diag }
+  return { ctx, tools, sections, provides, diag, busEvents }
 }
 
 function registryRowCount(dbFile: string): number {
@@ -90,7 +99,7 @@ describe('CT-isolated-profile-1（J3-1：仅 knowledge 行 → 装配面在场�
   it('success（面①②）：装配后 tool 面含 knowledge tool schema（结构可判定）+ 提示词段注册 + knowledge 服务 provide', () => {
     const root = tmpRoot()
     const dbFile = join(root, 'knowledge', 'knowledge.db')
-    const { ctx, tools, sections, provides } = fakeCtx()
+    const { ctx, tools, sections, provides, busEvents } = fakeCtx()
     const dispose = knowledgePlugin(ctx, {
       dbFile,
       projects: [{ wsPath: join(root, 'ws'), projectId: 'p-iso' }],
@@ -113,18 +122,31 @@ describe('CT-isolated-profile-1（J3-1：仅 knowledge 行 → 装配面在场�
       expect(typeof tool.output.render).toBe('function')
       expect(typeof tool.execute).toBe('function')
     }
-    // 提示词接线（域树提示词段改全局注册裁决：静态段 forge:knowledge(910) + 动态段
-    // forge:knowledge-domains(911) 均装配期全局注册，text 每步按装配上下文现取会话 cwd
-    // 求值——会话 scope 零闭包，插件卸载后旧会话不再持有已关库的求值函数。装配面锚
-    // = 全局段恰两段一份）
+    // 提示词接线（静态段 + 动态段均装配期全局注册，text 每步按装配上下文现取会话 cwd
+    // 求值——会话 scope 零闭包，插件卸载后旧会话不再持有已关库的求值函数。段位次口径
+    // 来源 = plugins/knowledge/host/prompt/index.ts 段序表（KNOWLEDGE_SECTION_ORDER /
+    // KNOWLEDGE_DOMAINS_SECTION_ORDER，与实现注册位 host/index.ts 同源常量——此处断言
+    // 引常量不写死字面，段序表调整即随源））
     expect(sections.map((s) => s.name)).toEqual([
       'forge:knowledge',
       'forge:knowledge-domains',
     ])
     // 'knowledge' 服务 provide（host 五通道句柄来源——在场判定键）
     expect(provides.has(KNOWLEDGE_SERVICE_KEY)).toBe(true)
-    // knowledge.root 目录键声明（dirKeys.knowledge 反向拉取缝）
-    expect(provides.has('dirKeys.knowledge')).toBe(true)
+    // knowledge 目录键声明（M2 dirKeys 握手事件化口径：不再 reflect.provide 'dirKeys.*'
+    // 服务键——经 forge/dir-keys-declared 广播登记，声明方 @dsh-forge/knowledge，entries
+    // 含 knowledge.root / knowledge.global 两键——host/forge-dirs.d.ts 声明合并同源）
+    const declared = busEvents.find((e) => e.event === FORGE_DIR_KEYS_DECLARED)
+    expect(declared).toBeDefined()
+    const payload = declared!.payload as {
+      declarer: string
+      entries: Record<string, unknown>
+    }
+    expect(payload.declarer).toBe('@dsh-forge/knowledge')
+    expect(Object.keys(payload.entries).sort()).toEqual([
+      'knowledge.global',
+      'knowledge.root',
+    ])
     dispose()
   })
 
@@ -229,7 +251,7 @@ describe('CT-isolated-profile-2（J3-2：重复装配幂等）', () => {
 // 评审 Major 补强：装配→求值→注册全链断言——动态段（全局注册）text 按装配上下文
 // 现取会话 cwd 求值后断言实值非空（非仅段计数）；兼作 F1（1.7 真机发现）回归锚：
 // 注册径触发 rebuild，绑定会话求值动态段非空（不经 listEntries 静默重建）。
-describe('CT-isolated-profile-1 补强（两段全局注册 + text 每步求值全链：静态段 910 + 动态段 911）', () => {
+describe('CT-isolated-profile-1 补强（两段全局注册 + text 每步求值全链：静态段 + 动态段）', () => {
   it('success：注册库在场时动态段 text 求值（绑定 cwd 装配上下文）实值非空且含顶域行（F1 注册径 rebuild）', async () => {
     const root = tmpRoot()
     const dbFile = join(root, 'knowledge', 'knowledge.db')
@@ -273,15 +295,17 @@ describe('CT-isolated-profile-1 补强（两段全局注册 + text 每步求值�
       service.registerProject({ wsPath: ws, projectId: 'p-iso-chain' }),
     ).resolves.toBeUndefined()
 
-    // 两段全局落位锚 + 动态段按装配上下文现取会话 cwd 求值
-    expect(sections[0]?.order).toBe(910)
+    // 两段全局落位锚 + 动态段按装配上下文现取会话 cwd 求值（段位次口径来源 =
+    // plugins/knowledge/host/prompt/index.ts 段序表常量——560/570，与实现注册位
+    // host/index.ts 同源；旧断言 910/911 为 M2 前遗留字面，已过时）
+    expect(sections[0]?.order).toBe(KNOWLEDGE_SECTION_ORDER)
     expect(sections[0]!.text).toContain('<knowledge-base>')
-    expect(sections[1]?.order).toBe(911)
+    expect(sections[1]?.order).toBe(KNOWLEDGE_DOMAINS_SECTION_ORDER)
     const domainsText = sections[1]!.text as (context: unknown) => string
     // 首 turn 动态段非空（F1：注册径 rebuild 已入库，零 listEntries 调用）
     expect(
       domainsText({ agent: { session: { id: 's-iso', header: { cwd: ws } } } }),
-    ).toContain('frontend(1 篇) — <无简介>')
+    ).toContain('frontend — <无简介>') // 行形态 `路径 — 简介`（不带条目计数——prompt/README.md 口径）
     dispose()
   })
 
