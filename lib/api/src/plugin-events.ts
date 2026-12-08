@@ -308,6 +308,61 @@ export function onForgeSpecAnchorQuery(
  */
 export type QueryAnswerPredicate = (response: unknown) => true | string
 
+// ── 六 serial 查询顶层形状谓词（bug 96f9bbc5：校验口径与 emitSpecTiersQuery 的
+//    isSpecTiersQueryResult 对齐——校验深度为顶层形状，不深挖嵌套结构；清单类查询
+//    [] 是合法应答。一个事件一个具名谓词，平铺 if-return，无嵌套三元。）
+
+/** task-settlements 应答良构：对象且 matches / unmatched 均为数组（行元素不深挖） */
+export function isTaskSettlementsAggregateAnswer(
+  response: unknown,
+): true | string {
+  if (typeof response !== 'object' || response === null) return '应答不是对象'
+  const shape = response as Partial<TaskSettlementsAggregate>
+  if (!Array.isArray(shape.matches)) return 'matches 不是数组'
+  if (!Array.isArray(shape.unmatched)) return 'unmatched 不是数组'
+  return true
+}
+
+/** spec-list 应答良构：行数组（[] 是合法空清单） */
+export function isSpecListRowsAnswer(response: unknown): true | string {
+  if (!Array.isArray(response)) return '应答不是行数组'
+  return true
+}
+
+/** spec-anchor 应答良构：对象且 specStatus / enteredAt 为字符串、milestone 为 null 或对象 */
+export function isSpecAnchorSnapshotAnswer(response: unknown): true | string {
+  if (typeof response !== 'object' || response === null) return '应答不是对象'
+  const shape = response as Partial<SpecAnchorSnapshot>
+  if (typeof shape.specStatus !== 'string') return 'specStatus 不是字符串'
+  if (shape.milestone !== null && typeof shape.milestone !== 'object')
+    return 'milestone 不是 null 或对象'
+  if (typeof shape.enteredAt !== 'string') return 'enteredAt 不是字符串'
+  return true
+}
+
+/** project-ports 应答良构：对象（五缝键均可选缺席，空键对象合法） */
+export function isProjectPortsSnapshotAnswer(response: unknown): true | string {
+  if (typeof response !== 'object' || response === null) return '应答不是对象'
+  return true
+}
+
+/** expert-profile 应答良构：对象且 miss 档（若在）取值在判别词表内 */
+export function isExpertProfileQueryResultAnswer(
+  response: unknown,
+): true | string {
+  if (typeof response !== 'object' || response === null) return '应答不是对象'
+  const miss = (response as { miss?: unknown }).miss
+  if (miss !== undefined && miss !== 'not-found' && miss !== 'disabled')
+    return 'miss 档取值不在判别词表内'
+  return true
+}
+
+/** expert-list 应答良构：行数组（[] 是合法空清单） */
+export function isExpertListRowsAnswer(response: unknown): true | string {
+  if (!Array.isArray(response)) return '应答不是行数组'
+  return true
+}
+
 /** 空应答档（cordis serial 三不可分辨档：undefined / 显式 null / 显式 false 同归降级） */
 function isEmptySerialAnswer(response: unknown): boolean {
   return response === undefined || response === null || response === false
@@ -368,7 +423,7 @@ export function queryForgeTaskSettlements(
   emit: PluginEventEmit,
   input: TaskSettlementsQueryInput,
   diag?: DiagSink,
-  isWellFormed?: QueryAnswerPredicate,
+  isWellFormed: QueryAnswerPredicate = isTaskSettlementsAggregateAnswer,
 ): Promise<TaskSettlementsAggregate | undefined> {
   return querySerial<TaskSettlementsAggregate>(
     emit,
@@ -383,7 +438,7 @@ export function queryForgeSpecList(
   emit: PluginEventEmit,
   input: SpecListQueryInput,
   diag?: DiagSink,
-  isWellFormed?: QueryAnswerPredicate,
+  isWellFormed: QueryAnswerPredicate = isSpecListRowsAnswer,
 ): Promise<readonly SpecListRow[] | undefined> {
   return querySerial<readonly SpecListRow[]>(
     emit,
@@ -398,7 +453,7 @@ export function queryForgeSpecAnchor(
   emit: PluginEventEmit,
   input: SpecAnchorQueryInput,
   diag?: DiagSink,
-  isWellFormed?: QueryAnswerPredicate,
+  isWellFormed: QueryAnswerPredicate = isSpecAnchorSnapshotAnswer,
 ): Promise<SpecAnchorSnapshot | undefined> {
   return querySerial<SpecAnchorSnapshot>(
     emit,
@@ -561,7 +616,7 @@ export function onForgeProjectPortsQuery(
 export function queryForgeProjectPorts(
   emit: PluginEventEmit,
   diag?: DiagSink,
-  isWellFormed?: QueryAnswerPredicate,
+  isWellFormed: QueryAnswerPredicate = isProjectPortsSnapshotAnswer,
 ): Promise<ProjectPortsSnapshot | undefined> {
   return querySerial<ProjectPortsSnapshot>(
     emit,
@@ -621,7 +676,7 @@ export function queryForgeExpertProfile(
   emit: PluginEventEmit,
   input: ExpertProfileQueryInput,
   diag?: DiagSink,
-  isWellFormed?: QueryAnswerPredicate,
+  isWellFormed: QueryAnswerPredicate = isExpertProfileQueryResultAnswer,
 ): Promise<ExpertProfileQueryResult | undefined> {
   return querySerial<ExpertProfileQueryResult>(
     emit,
@@ -644,7 +699,7 @@ export function onForgeExpertListQuery(
 export function queryForgeExpertList(
   emit: PluginEventEmit,
   diag?: DiagSink,
-  isWellFormed?: QueryAnswerPredicate,
+  isWellFormed: QueryAnswerPredicate = isExpertListRowsAnswer,
 ): Promise<readonly ExpertListRow[] | undefined> {
   return querySerial<readonly ExpertListRow[]>(
     emit,

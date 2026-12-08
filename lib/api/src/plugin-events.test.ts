@@ -717,10 +717,144 @@ describe('querySerial 空应答留痕与良构谓词（经 queryForgeSpecList �
     expect(diag).not.toHaveBeenCalled()
   })
 
-  it('谓词缺席时劣形应答保持透传（机制可选项，事件谓词由 1.2 接入）', async () => {
-    const weird = { unexpected: 'shape' }
-    const result = await queryForgeSpecList(fakeEmit([() => weird]), input)
-    expect(result).toEqual(weird)
+  it('默认谓词接入后劣形应答归入降级（事件谓词由 1.2 默认传入——bug 96f9bbc5）', async () => {
+    const diag = vi.fn<(payload: unknown) => void>()
+    const result = await queryForgeSpecList(
+      fakeEmit([() => ({ unexpected: 'shape' })]),
+      input,
+      diag as unknown as DiagSink,
+    )
+    expect(result).toBeUndefined()
+    expect(diag).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('六查询顶层形状谓词默认接入（劣形降级——bug 96f9bbc5 修复面）', () => {
+  it.each([
+    {
+      name: 'task-settlements：非对象应答',
+      query: () =>
+        queryForgeTaskSettlements(fakeEmit([() => 'not-an-object']), {
+          projectKey: 'p',
+          criteria: [],
+        }),
+    },
+    {
+      name: 'task-settlements：缺 matches',
+      query: () =>
+        queryForgeTaskSettlements(fakeEmit([() => ({ unmatched: [] })]), {
+          projectKey: 'p',
+          criteria: [],
+        }),
+    },
+    {
+      name: 'task-settlements：unmatched 非数组',
+      query: () =>
+        queryForgeTaskSettlements(
+          fakeEmit([() => ({ matches: [], unmatched: 'x' })]),
+          { projectKey: 'p', criteria: [] },
+        ),
+    },
+    {
+      name: 'spec-list：非数组应答',
+      query: () =>
+        queryForgeSpecList(fakeEmit([() => ({ nope: true })]), {
+          cwd: 'C:/proj',
+        }),
+    },
+    {
+      name: 'spec-anchor：非对象应答',
+      query: () =>
+        queryForgeSpecAnchor(fakeEmit([() => 42]), {
+          cwd: 'C:/proj',
+          slug: 'x',
+        }),
+    },
+    {
+      name: 'spec-anchor：缺 enteredAt',
+      query: () =>
+        queryForgeSpecAnchor(
+          fakeEmit([() => ({ specStatus: 'approved', milestone: null })]),
+          { cwd: 'C:/proj', slug: 'x' },
+        ),
+    },
+    {
+      name: 'spec-anchor：specStatus 非字符串',
+      query: () =>
+        queryForgeSpecAnchor(
+          fakeEmit([
+            () => ({ specStatus: 7, milestone: null, enteredAt: 't' }),
+          ]),
+          { cwd: 'C:/proj', slug: 'x' },
+        ),
+    },
+    {
+      name: 'project-ports：非对象应答',
+      query: () => queryForgeProjectPorts(fakeEmit([() => 'ports'])),
+    },
+    {
+      name: 'expert-profile：非对象应答',
+      query: () =>
+        queryForgeExpertProfile(fakeEmit([() => 'profile']), { key: 'x' }),
+    },
+    {
+      name: 'expert-profile：miss 值域外',
+      query: () =>
+        queryForgeExpertProfile(fakeEmit([() => ({ miss: 'other' })]), {
+          key: 'x',
+        }),
+    },
+    {
+      name: 'expert-list：非数组应答',
+      query: () => queryForgeExpertList(fakeEmit([() => ({ rows: [] })])),
+    },
+  ])('$name → undefined 降级', async ({ query }) => {
+    expect(await query()).toBeUndefined()
+  })
+
+  it('task-settlements 良构聚合（顶层形状）原样透传', async () => {
+    const result = await queryForgeTaskSettlements(
+      fakeEmit([() => AGGREGATE]),
+      { projectKey: 'p', criteria: [] },
+    )
+    expect(result).toEqual(AGGREGATE)
+  })
+
+  it('spec-anchor 良构快照原样透传', async () => {
+    const snapshot = {
+      specStatus: 'in_progress',
+      milestone: null,
+      enteredAt: '2026-12-08T00:00:00.000Z',
+    }
+    const result = await queryForgeSpecAnchor(fakeEmit([() => snapshot]), {
+      cwd: 'C:/proj',
+      slug: 'x',
+    })
+    expect(result).toEqual(snapshot)
+  })
+
+  it('project-ports 空键对象是合法顶层形状（五缝全缺席）', async () => {
+    expect(await queryForgeProjectPorts(fakeEmit([() => ({})]))).toEqual({})
+  })
+
+  it('expert-profile miss 档判别对象透传', async () => {
+    expect(
+      await queryForgeExpertProfile(fakeEmit([() => ({ miss: 'not-found' })]), {
+        key: 'x',
+      }),
+    ).toEqual({ miss: 'not-found' })
+  })
+
+  it.each([
+    [
+      'spec-list 空数组',
+      () => queryForgeSpecList(fakeEmit([() => []]), { cwd: 'C:/proj' }),
+    ],
+    ['expert-list 空数组', () => queryForgeExpertList(fakeEmit([() => []]))],
+  ])('%s 判为合法应答（不降级）', async (_name, query) => {
+    const result = await query()
+    expect(result).toEqual([])
+    expect(result).toBeDefined()
   })
 })
 
