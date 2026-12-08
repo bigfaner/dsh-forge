@@ -69,7 +69,12 @@
       },
       "status": "wired",
       "note": "add_tasks 子集门现发 → spec registerSpecTiersQueryListener 应答；lib 单源类型化收发",
-      "test": "plugins/spec/tests/assembly/spec-tiers-query.test.ts"
+      "test": "plugins/spec/tests/assembly/spec-tiers-query.test.ts",
+      "spotCheck": {
+        "date": "2026-12-08",
+        "removedSide": "producer（task-loop add-tasks.ts emitSpecTiersQuery 发射调用拆除）",
+        "result": "red 确认：plugins/spec/tests/assembly/spec-tiers-query.test.ts「档位越界拒写」用例 1 failed"
+      }
     },
     {
       "id": "slash/input-insert-reference",
@@ -106,7 +111,12 @@
       },
       "status": "wired",
       "note": "官方 scoped bail 域（非 lib 单源——identity 为官方事件名字面量，M2 迁移候选）：划选引用发射方问「谁处理」，project 侧监听写入草稿；5.1——consumer 判定改锚接线调用点（session-actions 的窄面包装器是转发壳非接线点，真实调用点 chip-restore/open-session 各一处 services.bail(ctx, 常量, …)）；M4 盘点——bail 应答方在官方编辑器包内（本仓两侧登记点同为发射点），贯通用例装本仓真实发射方（project open-session/super-composer data-face）做真实动作，官方缝以记录型监听器断言载荷（真实 cordis bail 通道）；M4 任务 5——显式例外登记：无自愈路径，发射即忘（对端在官方编辑器包内，插入成败以用户重划选重试为准，零收敛——规范正本丢失语义「零监听器时直接丢弃」条款）；无监听方发射不报错用例：tests/cross-plugin/slash-input-insert.test.ts「无监听方发射不报错」组",
-      "test": "tests/cross-plugin/slash-input-insert.test.ts"
+      "test": "tests/cross-plugin/slash-input-insert.test.ts",
+      "spotCheck": {
+        "date": "2026-12-08",
+        "removedSide": "producer（project open-session.ts insertReferenceAtTail bail 事件名改道不达监听）",
+        "result": "red 确认：tests/cross-plugin/slash-input-insert.test.ts「project 真实发射」用例 1 failed"
+      }
     },
     {
       "id": "forge/spec-handoff",
@@ -138,7 +148,12 @@
       },
       "status": "wired",
       "note": "写入方已迁 spec 侧（2.2——装配层监听体在 approved → in_progress 实际发生时写入，会话 id 取自 forge/loop-started 载荷）；task-loop 写入函数与写入方词汇登记已删除，spec 读侧词汇登记保留；5.2——producer 锚 append.call(session, SPEC_HANDOFF_EVENT_TYPE, …) 第一实参位（role append），consumer 锚 projection.ts 的 case SPEC_HANDOFF_EVENT_TYPE 分发子句（role read）——删调用/子句而保留 lib 常量定义即红，同包读写以 role 判别防跨侧虚绿",
-      "test": "plugins/task-loop/tests/assembly/spec-start-wiring.test.ts"
+      "test": "plugins/task-loop/tests/assembly/spec-start-wiring.test.ts",
+      "spotCheck": {
+        "date": "2026-12-08",
+        "removedSide": "producer（spec host/index.ts 会话 append 写入接线提前 return）",
+        "result": "red 确认：plugins/task-loop/tests/assembly/spec-start-wiring.test.ts「首次认领成功…forge/spec-handoff 交接写入」用例 1 failed"
+      }
     },
     {
       "id": "forge/loop-started",
@@ -165,7 +180,12 @@
       },
       "status": "wired",
       "note": "循环首次认领成功发射（2.1）→ spec 监听体三步（开工 → 写交接 → 推进，2.2）——lib 单源类型化收发；M4 任务 5——晚注册自愈用例（监听方晚于发射方注册，收敛断言对齐 M1 丢失处理表登记）：tests/cross-plugin/task-loop-timing.test.ts",
-      "test": "plugins/task-loop/tests/assembly/spec-start-wiring.test.ts"
+      "test": "plugins/task-loop/tests/assembly/spec-start-wiring.test.ts",
+      "spotCheck": {
+        "date": "2026-12-08",
+        "removedSide": "producer（task-loop tool-family.ts emitForgeLoopStarted 调用短路）",
+        "result": "red 确认：plugins/task-loop/tests/assembly/spec-start-wiring.test.ts「首次认领成功」用例 1 failed"
+      }
     },
     {
       "id": "forge/project-ports-query",
@@ -197,7 +217,12 @@
       },
       "status": "wired",
       "note": "M2 task 5：task-loop/spec 五缝服务键读取退役改经查询事件现取端口快照（queryForgeProjectPorts serial 现查不缓存——身份解析/键族快照/bugs 面/spec 提示段四消费点，await 后再判定）→ project onForgeProjectPortsQuery 每次 portsOf() 现答；五缝 service-key 条目（forge.projects/forge.worktrees/forge.projectResolution/forge.dirFacts/forge.bugs）随本批整条出清；M4 任务 5——提供方缺席降级用例（真实 serial 通道零监听方 + bugs 面兜底 + 结算回收钩子真实现场）：tests/cross-plugin/project-ports-degrade.test.ts",
-      "test": "plugins/task-loop/tests/assembly/project-ports-query.integration.test.ts"
+      "test": "plugins/task-loop/tests/assembly/project-ports-query.integration.test.ts",
+      "spotCheck": {
+        "date": "2026-12-08",
+        "removedSide": "consumer（project host/index.ts onForgeProjectPortsQuery 应答挂接拆除）",
+        "result": "red 确认：plugins/task-loop/tests/assembly/project-ports-query.integration.test.ts 1 failed"
+      }
     },
     {
       "id": "forge/task-settled",
@@ -224,7 +249,12 @@
       },
       "status": "wired",
       "note": "success 结算发射（2.1）→ spec 监听体三步（2.2）；blocked 结算不发；M4 任务 5——晚注册自愈用例（同上）：tests/cross-plugin/task-loop-timing.test.ts",
-      "test": "plugins/task-loop/tests/assembly/spec-start-wiring.test.ts"
+      "test": "plugins/task-loop/tests/assembly/spec-start-wiring.test.ts",
+      "spotCheck": {
+        "date": "2026-12-08",
+        "removedSide": "producer（task-loop tool-family.ts emitForgeTaskSettled 调用短路）",
+        "result": "red 确认：plugins/task-loop/tests/assembly/spec-start-wiring.test.ts「success 结算」用例 1 failed"
+      }
     },
     {
       "id": "forge/spec-transitioned",
@@ -251,7 +281,12 @@
       },
       "status": "wired",
       "note": "spec 流转发射（2.2——SpecRepo.updateStatus 装配层包装）→ forge 监听转写 spec-transition info 诊断（2.3——registerSpecTransitionDiag，emitDiag 同径）；M4 任务 5——显式例外登记出处 = M1 spec 丢失处理表「forge/spec-transitioned：不需要收敛，台账是持久记录」行；无监听方发射不报错用例：tests/cross-plugin/spec-degrade.test.ts",
-      "test": "plugins/forge/tests/assembly/spec-transitioned-wiring.test.ts"
+      "test": "plugins/forge/tests/assembly/spec-transitioned-wiring.test.ts",
+      "spotCheck": {
+        "date": "2026-12-08",
+        "removedSide": "producer（spec host/index.ts 装配层 updateStatus 包装发射条件短路）",
+        "result": "red 确认：plugins/forge/tests/assembly/spec-transitioned-wiring.test.ts 1 failed"
+      }
     },
     {
       "id": "forge/task-settlements-query",
@@ -278,7 +313,12 @@
       },
       "status": "wired",
       "note": "spec 投影/推进取数发射闭包（acSettlementsFaceOf，2.2）→ task-loop 监听回查 services.tasks.matchAcSettlements（fix-4——onForgeTaskSettlementsQuery 类型化挂接，消费方判定改 lib-call）——双侧俱在",
-      "test": "plugins/spec/tests/assembly/spec-query-events.integration.test.ts"
+      "test": "plugins/spec/tests/assembly/spec-query-events.integration.test.ts",
+      "spotCheck": {
+        "date": "2026-12-08",
+        "removedSide": "consumer（task-loop tool-family.ts onForgeTaskSettlementsQuery 挂接拆除）",
+        "result": "red 确认：plugins/spec/tests/assembly/spec-query-events.integration.test.ts settlements 用例 1 failed"
+      }
     },
     {
       "id": "forge/spec-list-query",
@@ -305,7 +345,12 @@
       },
       "status": "wired",
       "note": "task-loop /forge-schedule 发射侧（2.1）→ spec 提供方监听（fix-4——onForgeSpecListQuery 类型化挂接，复用域服务 listSpecs，行投影 slug/status；消费方判定改 lib-call）——双侧俱在",
-      "test": "plugins/spec/tests/assembly/spec-query-events.integration.test.ts"
+      "test": "plugins/spec/tests/assembly/spec-query-events.integration.test.ts",
+      "spotCheck": {
+        "date": "2026-12-08",
+        "removedSide": "consumer（spec host/index.ts onForgeSpecListQuery 挂接拆除）",
+        "result": "red 确认：plugins/spec/tests/assembly/spec-query-events.integration.test.ts spec-list-query 用例 1 failed"
+      }
     },
     {
       "id": "forge/spec-anchor-query",
@@ -332,7 +377,12 @@
       },
       "status": "wired",
       "note": "task-loop /forge-schedule 发射侧（2.1）→ spec 提供方监听（fix-4——onForgeSpecAnchorQuery 类型化挂接，复用域服务 getSpecAnchor；消费方判定改 lib-call）——双侧俱在",
-      "test": "plugins/spec/tests/assembly/spec-query-events.integration.test.ts"
+      "test": "plugins/spec/tests/assembly/spec-query-events.integration.test.ts",
+      "spotCheck": {
+        "date": "2026-12-08",
+        "removedSide": "consumer（spec host/index.ts onForgeSpecAnchorQuery 挂接拆除）",
+        "result": "red 确认：plugins/spec/tests/assembly/spec-query-events.integration.test.ts spec-anchor-query 用例 1 failed"
+      }
     },
     {
       "id": "slash/input-insert-text",
@@ -363,7 +413,12 @@
       },
       "status": "wired",
       "note": "super-composer 发射（fix-19 chip 保持文本插入单写者正门——bail + span-CAS）；监听方在官方编辑器包内——按 spec 接线锚规则只锚本仓发射方，consumer.required 记 0；盘点补登 2026-12-07；M4 盘点——bail 应答方在官方编辑器包内（本仓两侧登记点同为发射点），贯通用例装本仓真实发射方（project open-session/super-composer data-face）做真实动作，官方缝以记录型监听器断言载荷（真实 cordis bail 通道）；M4 任务 5——显式例外登记：无自愈路径，发射即忘（同 reference 条——插入成败以用户重试为准，零收敛）；无监听方发射不报错用例：tests/cross-plugin/slash-input-insert.test.ts「无监听方发射不报错」组",
-      "test": "tests/cross-plugin/slash-input-insert.test.ts"
+      "test": "tests/cross-plugin/slash-input-insert.test.ts",
+      "spotCheck": {
+        "date": "2026-12-08",
+        "removedSide": "producer（super-composer data-face.ts insertText bail 事件名改道）",
+        "result": "red 确认：tests/cross-plugin/slash-input-insert.test.ts insertText 用例 1 failed"
+      }
     },
     {
       "id": "forge/plugin-presence-query",
@@ -404,7 +459,12 @@
       },
       "status": "wired",
       "note": "M2 任务 8：在场标记键 forgeCombo/forgeTasks/forgeSpecs/knowledge 出清，互斥判据改 bail 问询双向使用——forge 守卫逐成员 emitForgePluginPresenceQuery 问询，五成员侧经 forgePresenceProbeOf 问询 forge（两半都是 producer，方向相反）；被问方守卫段挂 answerForgePluginPresenceQueries 应答 { present: true }（consumer 半，forge 与五成员互为 producer/consumer——双向关系登记）。bail 同步：守卫段（挂应答监听 → 问询 → 裁决）不跨 await",
-      "test": "plugins/forge/tests/assembly/mutex-presence.integration.test.ts"
+      "test": "plugins/forge/tests/assembly/mutex-presence.integration.test.ts",
+      "spotCheck": {
+        "date": "2026-12-08",
+        "removedSide": "consumer（task-loop host/index.ts answerForgePluginPresenceQueries 应答半拆除）",
+        "result": "red 确认：plugins/forge/tests/assembly/mutex-presence.integration.test.ts 冲突组合用例 1 failed（其余 6 绿）"
+      }
     },
     {
       "id": "forge/expert-root-declared",
@@ -436,7 +496,12 @@
       },
       "status": "wired",
       "note": "M2 任务 9：四声明方随包 experts/ 目录广播声明（pluginName + dir），expert-squad apply 同步段挂登记监听（幂等键 = 插件名 + resolve 归一化目录），声明方先装/后装两序均收敛；registerRoot 服务调用退役（experts 服务键保留到任务 10）",
-      "test": "plugins/expert-squad/tests/assembly/expert-roots-handshake-cordis.integration.test.ts"
+      "test": "plugins/expert-squad/tests/assembly/expert-roots-handshake-cordis.integration.test.ts",
+      "spotCheck": {
+        "date": "2026-12-08",
+        "removedSide": "consumer（expert-squad host/index.ts onForgeExpertRootDeclared 挂接拆除）",
+        "result": "red 确认：plugins/expert-squad/tests/assembly/expert-roots-handshake-cordis.integration.test.ts 两序用例 2 failed"
+      }
     },
     {
       "id": "forge/expert-roots-request",
@@ -468,7 +533,12 @@
       },
       "status": "wired",
       "note": "M2 任务 9：expert-squad apply await 后启动请求广播（声明方先装顺序的收敛径），四声明方挂补发监听幂等重发声明——取代 forge/spec/knowledge 三处 internal/service 迟到补偿",
-      "test": "plugins/expert-squad/tests/assembly/expert-roots-handshake-cordis.integration.test.ts"
+      "test": "plugins/expert-squad/tests/assembly/expert-roots-handshake-cordis.integration.test.ts",
+      "spotCheck": {
+        "date": "2026-12-08",
+        "removedSide": "producer（expert-squad host/index.ts 启动广播 emitForgeExpertRootsRequest 拆除）",
+        "result": "red 确认：同文件声明先装序（请求→补发收敛）用例 1 failed"
+      }
     },
     {
       "id": "forge/expert-profile-query",
@@ -495,7 +565,12 @@
       },
       "status": "wired",
       "note": "M2 任务 10 结算更新——task-loop 发射侧接线（faces.createExpertProfileResolver 经 queryForgeExpertProfile serial 现查档案：档案对象走该档案、{ miss:'not-found' } / { miss:'disabled' } / 无应答=池未装载三态各自明确报错）；expert-squad 应答面（任务 9）不变；experts 服务键条目随本批整条删除（仅剩 expert-squad 同包自用，包内交互不在盘点范围）",
-      "test": "plugins/task-loop/tests/assembly/expert-query-events.integration.test.ts"
+      "test": "plugins/task-loop/tests/assembly/expert-query-events.integration.test.ts",
+      "spotCheck": {
+        "date": "2026-12-08",
+        "removedSide": "consumer（expert-squad host/index.ts onForgeExpertProfileQuery 挂接拆除）",
+        "result": "red 确认：plugins/task-loop/tests/assembly/expert-query-events.integration.test.ts 档案查询用例 1 failed"
+      }
     },
     {
       "id": "forge/expert-list-query",
@@ -525,7 +600,12 @@
       },
       "status": "wired",
       "note": "M2 任务 10 结算更新——task-loop 发射侧接线（tool-family reviewExpertsPresent 评审键在场探测经 queryForgeExpertList 清单现查 + add_tasks/update_task expert 预检可用键列取数；查询 undefined=池未装载 → false/只校验键格式）；expert-squad 应答面（任务 9）不变",
-      "test": "plugins/task-loop/tests/assembly/expert-query-events.integration.test.ts"
+      "test": "plugins/task-loop/tests/assembly/expert-query-events.integration.test.ts",
+      "spotCheck": {
+        "date": "2026-12-08",
+        "removedSide": "consumer（expert-squad host/index.ts onForgeExpertListQuery 挂接拆除）",
+        "result": "red 确认：同文件清单两用例 2 failed"
+      }
     },
     {
       "id": "forge/dir-keys-declared",
@@ -560,7 +640,12 @@
       },
       "status": "wired",
       "note": "M2 任务 13：四声明方启动时经 emitForgeDirKeysDeclared 广播目录键声明（declarer + 条目对象，取代 reflect.provide dirKeys.*——dirKeys.<declarer> service-key 条目随本批整条出清），project/task-loop 消费方挂 onForgeDirKeysDeclared 落声明表（同方覆盖幂等；条目形状校验单源 = lib/path dirKeyEntryShapeError）",
-      "test": "plugins/project/tests/assembly/dir-keys-handshake.integration.test.ts"
+      "test": "plugins/project/tests/assembly/dir-keys-handshake.integration.test.ts",
+      "spotCheck": {
+        "date": "2026-12-08",
+        "removedSide": "producer（task-loop host/index.ts 声明广播 emitForgeDirKeysDeclared 拆除）",
+        "result": "red 确认：plugins/project/tests/assembly/dir-keys-handshake.integration.test.ts 顺序 A 用例 1 failed"
+      }
     },
     {
       "id": "forge/dir-keys-request",
@@ -595,7 +680,12 @@
       },
       "status": "wired",
       "note": "M2 任务 13：消费方（project/task-loop）apply 同步段启动广播请求，四声明方挂补发监听幂等重发声明——两种装载顺序在声明段内收敛",
-      "test": "plugins/project/tests/assembly/dir-keys-handshake.integration.test.ts"
+      "test": "plugins/project/tests/assembly/dir-keys-handshake.integration.test.ts",
+      "spotCheck": {
+        "date": "2026-12-08",
+        "removedSide": "producer（project host/index.ts 消费方启动请求广播 emitForgeDirKeysRequest 拆除）",
+        "result": "red 确认：同文件顺序 B 用例 1 failed"
+      }
     },
     {
       "id": "forge/dir-keys-withdrawn",
@@ -630,7 +720,12 @@
       },
       "status": "wired",
       "note": "M2 任务 13：声明方卸载函数真实执行时广播撤回（bug 83729990 教训承继——绝不在 apply 当场发出），消费方声明表按 declarer 删行（project 侧回调调 forge-paths refresh 重注册 dest 枚举）",
-      "test": "plugins/project/tests/assembly/dir-keys-handshake.integration.test.ts"
+      "test": "plugins/project/tests/assembly/dir-keys-handshake.integration.test.ts",
+      "spotCheck": {
+        "date": "2026-12-08",
+        "removedSide": "producer（spec host/index.ts 卸载撤回广播 emitForgeDirKeysWithdrawn 拆除）",
+        "result": "red 确认：同文件卸载撤回用例 1 failed（顺序 A/B 保持绿——撤回径专属红）"
+      }
     },
     {
       "id": "forge/forgeWorkbench",
@@ -663,7 +758,12 @@
       },
       "status": "wired",
       "note": "M3 任务 9：__DSH_FORGE_WORKBENCH__ window 全局退役改 ctx 服务键 forgeWorkbench（键名/桥接口/取面订阅助手单源 lib/ui/src/workbench-service.ts）——producer = project ui overview-dock-face 装配期经 provideWorkbenchBridge 带身份判别登记（复用存活实例不重登）；consumer = task-loop ui dock-tabs-face（createWorkbenchBridgeStore 订阅助手）与 project ui workspace-menu-face（writeWorkbenchBridge 写面，同文件 FORGE_WORKBENCH_DIAG_EVENT 诊断事件随侧登记）；lib-call 判定 = @dsh-forge/lib-ui/workbench-service 值导入调用点，拆任一侧即红并点名。派发简报原列 knowledge ui faces 为第三消费方——桥死面清理（spec AC 4：showKnowledge/showSession/drawerEntryId 删除）后 knowledge 面板零桥消费（faces.ts 注释与本仓现状一致），knowledge 消费方退役，consumer required 记 2",
-      "test": "tests/cross-plugin/workbench-bridge.test.ts"
+      "test": "tests/cross-plugin/workbench-bridge.test.ts",
+      "spotCheck": {
+        "date": "2026-12-08",
+        "removedSide": "producer（project ui overview-dock-face.ts provideWorkbenchBridge 服务键登记拆除）",
+        "result": "red 确认：tests/cross-plugin/workbench-bridge.test.ts 桥贯通用例 1 failed（缺席降级用例保持绿）"
+      }
     }
   ]
 }
