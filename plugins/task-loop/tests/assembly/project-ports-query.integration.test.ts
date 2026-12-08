@@ -111,7 +111,6 @@ describe('project-ports-query 贯通（task-loop 消费侧——真实插件同 
       { id: string; path: string; title: string }
     >()
     let seq = 0
-    rootCtx.reflect.provide('webServer', {})
     rootCtx.reflect.provide('tools', { register: () => () => {} })
     rootCtx.reflect.provide('systemPrompt', {})
     rootCtx.reflect.provide('sessionProjections', { register: () => undefined })

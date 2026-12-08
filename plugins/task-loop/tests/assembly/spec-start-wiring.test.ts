@@ -171,7 +171,6 @@ async function mountPlugins(
       },
     }),
   })
-  ctx.reflect.provide('webServer', {})
   ctx.reflect.provide('commands', {
     layers: {},
     register(this: { layers?: unknown }) {

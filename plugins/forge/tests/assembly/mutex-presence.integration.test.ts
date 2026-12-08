@@ -83,7 +83,6 @@ async function makeRootCtx(): Promise<Mount> {
   rootCtx.reflect.provide('workspaceRegistry', {})
   rootCtx.reflect.provide('sessionProjections', { register: () => undefined })
   rootCtx.reflect.provide('agents', {})
-  rootCtx.reflect.provide('webServer', {})
   rootCtx.reflect.provide('connection', {})
   return { rootCtx, registered }
 }

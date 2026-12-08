@@ -125,7 +125,6 @@ async function mount(order: 'declarers-first' | 'consumer-first'): Promise<{
     }),
   })
   rootCtx.reflect.provide('agents', {})
-  rootCtx.reflect.provide('webServer', {})
   rootCtx.reflect.provide('connection', { fetch: { register: () => {} } })
   const specConfig = {
     home: join(specHome, 'home'),

@@ -1475,8 +1475,8 @@ export type {
 } from './domain/tasks/validate.js'
 export type { QueryTaskResult } from './domain/tasks/query.js'
 
-// inject 名单（proposal 硬判据：装配行 inject 名单显式含 webServer——目标宿主必带；
-// 名单缺席 = ctx 属性访问被 cordis inject 门拒恒 undefined，fix-8 判例）。
+// inject 名单只含官方服务（plugin-interaction-contract M2）：宿主背板服务键零消费点，
+// 退出名单（名单缺席 = ctx 属性访问被 cordis inject 门拒恒 undefined，fix-8 判例）。
 // M2 起 inject 名单只含官方服务（plugin-interaction-contract）：forge.projects 与 experts
 // 均为跨插件服务键，退出名单——forge.projects 经 forge/project-ports-query 查询事件现取
 // （lazyProjectsFace 合法径，serial 异步——缺席 fail-soft 降级「无任务数据」+ 诊断留痕）、
@@ -1488,11 +1488,6 @@ export type { QueryTaskResult } from './domain/tasks/query.js'
 // 装配缺口补回；缺席 fail-soft 零注册 + warn 留痕）。sessionProjections = forgeSchedule 编排
 // 投影注册缝显式入名单（forge-schedule-command——注册跳过 + warn 降级，spec 明文缝缺席回执报错）。
 
-taskLoopPlugin.inject = [
-  'webServer',
-  'tools',
-  'systemPrompt',
-  'sessionProjections',
-] as const
+taskLoopPlugin.inject = ['systemPrompt', 'tools', 'sessionProjections'] as const
 
 export default taskLoopPlugin

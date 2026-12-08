@@ -162,7 +162,6 @@ async function mount(order: 'declarers-first' | 'consumer-first'): Promise<{
     }),
   })
   rootCtx.reflect.provide('agents', {})
-  rootCtx.reflect.provide('webServer', {})
   rootCtx.reflect.provide('connection', { fetch: { register: () => {} } })
   rootCtx.reflect.provide('subagents', {})
   rootCtx.reflect.provide('skills', {})

@@ -130,7 +130,6 @@ async function mount(opts: { squad: boolean }): Promise<{
   rootCtx.reflect.provide('workspaceRegistry', {})
   rootCtx.reflect.provide('sessionProjections', { register: () => undefined })
   rootCtx.reflect.provide('agents', {})
-  rootCtx.reflect.provide('webServer', {})
   rootCtx.reflect.provide('connection', { fetch: { register: () => {} } })
   rootCtx.reflect.provide('subagents', {})
   rootCtx.reflect.provide('skills', {})

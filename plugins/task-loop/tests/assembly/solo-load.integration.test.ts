@@ -51,7 +51,6 @@ async function mountSolo(): Promise<Record<string, any>> {
   }
   const rootCtx = new Context()
   // 宿主注入缝假体只注官方服务（inject 名单覆盖；跨插件键一律不提供）
-  rootCtx.reflect.provide('webServer', {})
   rootCtx.reflect.provide('tools', { register: () => () => {} })
   rootCtx.reflect.provide('systemPrompt', {})
   rootCtx.reflect.provide('sessionProjections', { register: () => undefined })

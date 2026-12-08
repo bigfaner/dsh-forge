@@ -57,7 +57,6 @@ describe('solo 装载：没装 project 时 spec 能加载（AC 2.3）', () => {
     rootCtx.reflect.provide('workspaceRegistry', {})
     rootCtx.reflect.provide('sessionProjections', { register: () => undefined })
     rootCtx.reflect.provide('agents', {})
-    rootCtx.reflect.provide('webServer', {})
     // 激活（await fiber——装载抛错即本用例红；五缝/专家键缺席 = 降级不阻载）
     await rootCtx.plugin(specPlugin as never, specConfig)
     await new Promise((r) => setTimeout(r, 0))

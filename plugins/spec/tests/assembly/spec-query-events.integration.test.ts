@@ -164,7 +164,6 @@ async function mountBoth(): Promise<{
     }),
   })
   rootCtx.reflect.provide('agents', {})
-  rootCtx.reflect.provide('webServer', {})
   rootCtx.reflect.provide('commands', {
     layers: {},
     register(this: { layers?: unknown }) {

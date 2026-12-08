@@ -96,7 +96,6 @@ async function mountBoth(): Promise<{
   // 「缺席可加载」回归——test-strategy §0）；两键消费均已改查询事件 / reflect 防御读取。
   rootCtx.reflect.provide('sessionProjections', { register: () => undefined })
   rootCtx.reflect.provide('agents', {})
-  rootCtx.reflect.provide('webServer', {})
   const fiberSpec = rootCtx.plugin(specPlugin as never, specConfig)
   const fiberLoop = rootCtx.plugin(taskLoopPlugin as never, {
     home: loopHome,

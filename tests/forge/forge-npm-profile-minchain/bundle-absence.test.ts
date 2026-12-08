@@ -16,7 +16,7 @@ const LEGAL_PENDING_STDERR = [
   'some boot noise line',
   'dsh: warning: 4 entries did not activate',
   'project (@dsh-forge/project): pending (waiting for service: workspaceRegistry)',
-  'task-loop (@dsh-forge/task-loop): pending (waiting for services: webServer, forge.projects, experts)',
+  'task-loop (@dsh-forge/task-loop): pending (waiting for services: systemPrompt, tools, sessionProjections)',
   'expert-squad (@dsh-forge/expert-squad): pending (waiting for services: connection, agentPresets)',
   'knowledge (@dsh-forge/knowledge): pending (waiting for services: connection, workspaceRegistry)',
   'more runtime noise',

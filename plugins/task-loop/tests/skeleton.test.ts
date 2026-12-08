@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { describe, expect, it } from 'vitest'
@@ -316,9 +316,25 @@ describe('门禁序铁律四条（bug eed9583b 假绿家族判例——脚本面
 })
 
 describe('装载面形态（cordis Loader / 官方 client-modules 消费契约）', () => {
-  it('host 半 default 导出为 Plugin.Function（loader 只认 default 导出）+ inject 名单显式含 webServer（proposal 硬判据——名单缺席 = cordis inject 门拒恒 undefined）', () => {
+  it('host 半 default 导出为 Plugin.Function（loader 只认 default 导出）+ inject 名单恰为 systemPrompt/tools/sessionProjections（依赖分类终态——webServer 零消费点已退出名单）', () => {
     expect(taskLoopPlugin).toBeTypeOf('function')
-    expect(taskLoopPlugin.inject).toContain('webServer')
+    expect([...taskLoopPlugin.inject]).toEqual([
+      'systemPrompt',
+      'tools',
+      'sessionProjections',
+    ])
+    expect(taskLoopPlugin.inject).toContain('sessionProjections')
+  })
+
+  it('host/ 目录源文本不含 webServer 字面量（依赖声明清账——登记空 webServer 的激活缝一并退役）', () => {
+    const hostDir = resolve(pkgDir, 'host')
+    const files = readdirSync(hostDir, { recursive: true }) as string[]
+    const hits = files
+      .filter((f) => f.endsWith('.ts'))
+      .filter((f) =>
+        readFileSync(resolve(hostDir, f), 'utf8').includes('webServer'),
+      )
+    expect(hits, `webServer 字面量残留: ${hits.join(', ')}`).toEqual([])
   })
 
   it('forgeTasks/forgeCheckpoints 服务键已删除（M2 任务 8——在场判据改在场问询事件，域服务本体保留）', () => {
