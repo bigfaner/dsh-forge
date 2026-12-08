@@ -187,9 +187,18 @@ const KEEP_ONLY = (): void => {}
 export function provideWorkbenchBridge(
   ctx: WorkbenchProvideFace,
   createBridge: () => ForgeWorkbenchBridge,
+  diag?: WorkbenchDiag,
 ): WorkbenchBridgeRegistration {
   const existing = ctx.get(FORGE_WORKBENCH_SERVICE)
   if (existing !== undefined && liveOwnerOf(existing) !== undefined) {
+    // bug e1cb1993 诊断面：复用命中即留痕——旧实例晚于新实例卸载会把登记一并
+    // 带走（桥永久缺席），取证锚 = 此 warn。
+    diag?.({
+      level: 'warn',
+      event: FORGE_WORKBENCH_DIAG_EVENT,
+      message:
+        '复用了存活实例的桥登记，本实例不持有注销责任（旧实例卸载可能带走登记）',
+    })
     return { bridge: existing, dispose: KEEP_ONLY }
   }
   const bridge = createBridge()

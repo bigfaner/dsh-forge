@@ -41,6 +41,7 @@ import type { ForgeOverviewContext } from '@dsh-forge/lib-ui/workbench-service'
 import {
   provideWorkbenchBridge,
   type ForgeWorkbenchBridge,
+  type WorkbenchDiag,
   type WorkbenchProvideFace,
 } from '@dsh-forge/lib-ui/workbench-service'
 import { createWorkbenchBridge } from './dock-tabs/bridge-mirror.js'
@@ -144,9 +145,14 @@ export function registerOverviewDockFace(
   let selfProvided: boolean
   try {
     if (workbenchProvideFace !== undefined) {
+      // 桥登记诊断缝（bug e1cb1993——复用分支命中留 warn 取证锚，发射面经本面注入）
+      const bridgeDiag: WorkbenchDiag = ({ message }): void => {
+        console.warn(`[dsh-forge/project] ${message}`)
+      }
       const registration = provideWorkbenchBridge(
         workbenchProvideFace,
         createWorkbenchBridge,
+        bridgeDiag,
       )
       workbenchBridge = registration.bridge
       // 复用（登记前已命中同一存活桥）= 不自登记形态；登记缝竞速采纳他桥亦如实判复用

@@ -52,12 +52,15 @@ function makeBridge(tag: string): ForgeWorkbenchBridge {
 }
 
 /** 提供方插件对象（真机 project ui 半同构：apply 装配期内经登记助手登记桥） */
-function providerPluginOf(bridge: ForgeWorkbenchBridge): {
+function providerPluginOf(
+  bridge: ForgeWorkbenchBridge,
+  diag?: WorkbenchDiag,
+): {
   apply: (scope: Context) => void
 } {
   return {
     apply: (scope: Context): void => {
-      provideWorkbenchBridge(scope, () => bridge)
+      provideWorkbenchBridge(scope, () => bridge, diag)
     },
   }
 }
@@ -102,6 +105,25 @@ describe('取面函数与登记语义（真实 cordis Context 组装）', () => 
     expect(workbenchBridgeOf(root)).toBe(first)
     // 标识不可枚举：不进键枚举面
     expect(Object.keys(first)).not.toContain('__forgeWorkbenchOwnerId')
+  })
+
+  it('bug e1cb1993：并立双实例命中复用分支——diag 收到一条 warn（本实例不持有注销责任）', async () => {
+    const root = new Context()
+    const diag = vi.fn<WorkbenchDiag>()
+    // 并立双实例装配方法（可复现依据）：对同一 root 以插件对象二次 root.plugin
+    // 装入新 provider，旧 fiber 不 dispose——两提供方 fiber 并立存活，第二例
+    // 装配期现查命中第一例的存活登记（真实 project ui 半热更新窗口形态）。
+    const fiber1 = await root.plugin(providerPluginOf(makeBridge('p1'), diag))
+    const fiber2 = await root.plugin(providerPluginOf(makeBridge('p2'), diag))
+    expect(diag).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        level: 'warn',
+        event: 'forge/workbench',
+        message: expect.stringContaining('不持有注销责任'),
+      }),
+    )
+    await fiber2.dispose()
+    await fiber1.dispose()
   })
 
   it('情形四：提供方注销后取不到——fiber 卸载（真实注销路径）后返回 undefined，不抛', async () => {
