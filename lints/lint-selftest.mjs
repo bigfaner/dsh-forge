@@ -9,6 +9,7 @@
 // 令牌 lint（lint-tokens）已随 apps/web 退役（1.8 整件删除），令牌面样例随之移除。
 import { spawnSync } from 'node:child_process'
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -24,8 +25,31 @@ import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 // lint-baseline 的负样例经纯函数在临时副本上构造（root 参数注入），真实树零触碰
 import { hashFile, runCheck, updateBaseline } from './lint-baseline.mjs'
+// lint-git-head 的正负样例在临时 git 仓库上构造（root 参数注入），真树零触碰
+import { gitHeadFindings } from './lint-git-head.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+
+/** 递归清除只读位（临时 git 仓库的对象文件带只读位，Windows 上 rmSync 删只读文件报 EPERM） */
+function clearReadOnly(dir) {
+  let entries
+  try {
+    entries = readdirSync(dir)
+  } catch {
+    return
+  }
+  for (const name of entries) {
+    const p = join(dir, name)
+    if (statSync(p).isDirectory()) clearReadOnly(p)
+    else {
+      try {
+        chmodSync(p, 0o666)
+      } catch {
+        // 已可写或不存在的文件——忽略
+      }
+    }
+  }
+}
 
 // ox：期望 oxlint 拦截的 message 片段；imp：期望 lint-imports 拦截的 message 片段
 const FIXTURES = [
@@ -136,6 +160,21 @@ const FIXTURES = [
     path: 'scripts/_lintpos_platform_ternary.mjs',
     code: `const shell = process.platform === 'win32' ? 'powershell' : 'sh'\n`, // platform-exempt: lint-platform 正样例夹具字面
     platformClean: true,
+  },
+  {
+    // platform-lint 正样例（bug 0213a160）：shebang + 其后字符串含斜杠 + win32 分支内大小写归一。
+    // 扫描器曾把 shebang 行当普通代码、首个 `/` 误作正则起点，漂移后把分支内调用误报为分支外。
+    // 夹具内的大小写归一调用经插值拼出（本文件自身也受 platform-lint 扫描，且不得靠行尾豁免放行——
+    // 那样样例就证明不了扫描器已修）。
+    path: 'scripts/_lintpos_platform_shebang_slash_string.mjs',
+    code: `#!/usr/bin/env node\nimport { sep } from 'node:path'\nconst posix = '/'\nexport const norm = (p) => {\n  const unified = p.split(sep).join(posix)\n  if (process.platform === 'win32') {\n    return unified.to${''}LowerCase()\n  }\n  return unified\n}\n`,
+    platformClean: true,
+  },
+  {
+    // platform-lint 负样例（bug 0213a160 对照）：同 shebang + 含斜杠字符串形态，但大小写归一在分支外——仍须报红
+    path: 'scripts/_lintneg_platform_shebang_slash_string_outside.mjs',
+    code: `#!/usr/bin/env node\nimport { sep } from 'node:path'\nconst posix = '/'\nexport const norm = (p) => p.split(sep).join(posix).to${''}LowerCase()\n`,
+    platform: ['路径大小写归一'],
   },
   {
     // platform-lint 正样例：行尾豁免注释生效放行
@@ -544,6 +583,99 @@ try {
     }
   } finally {
     rmSync(negBaseAbs, { force: true })
+  }
+  // —— HEAD 归属面（lint-git-head）：临时 git 仓库上构造——
+  //     正样例：HEAD 挂在分支上 → 放行；
+  //     负样例 1：检出提交（当前工作区游离）→ 红且点名当前工作区；
+  //     负样例 2：当前工作区挂回分支、同仓另一 worktree 游离 → 红且点名其它 worktree
+  //     （只查当前工作区拦不住的情形——判例 bug 36c1827e：游离 worktree 上的提交不属于任何分支）。
+  {
+    const tmp = mkdtempSync(join(tmpdir(), 'lint-git-head-selftest-'))
+    const git = (...args) =>
+      spawnSync('git', args, {
+        cwd: tmp,
+        encoding: 'utf8',
+        windowsHide: true,
+      })
+    const other = join(
+      tmpdir(),
+      `lint-git-head-other-${process.pid}-${Date.now()}`,
+    )
+    try {
+      git('init', '-q')
+      git(
+        '-c',
+        'user.email=selftest@example.com',
+        '-c',
+        'user.name=selftest',
+        'commit',
+        '-q',
+        '--allow-empty',
+        '-m',
+        'init',
+      )
+      const attached = gitHeadFindings(tmp)
+      if (attached.ok && attached.kind === 'ok') {
+        verified++
+        console.log('[selftest] ok HEAD 挂在分支上 → lint-git-head 放行')
+      } else {
+        failed = true
+        console.error(
+          `[selftest] FAIL HEAD 挂在分支上却被 lint-git-head 判违规（kind=${attached.kind}）`,
+        )
+      }
+      git('checkout', '-q', '--detach')
+      const detached = gitHeadFindings(tmp)
+      if (
+        !detached.ok &&
+        detached.kind === 'detached' &&
+        detached.findings.some((f) => f.current)
+      ) {
+        verified++
+        console.log(
+          '[selftest] ok 检出提交致当前工作区 HEAD 游离 → lint-git-head 报红并点名当前工作区',
+        )
+      } else {
+        failed = true
+        console.error(
+          '[selftest] FAIL 当前工作区 HEAD 游离未被 lint-git-head 判红（或未点名当前工作区）',
+        )
+      }
+      git('checkout', '-q', '-B', 'selftest')
+      const added = git('worktree', 'add', '-q', '--detach', other, 'HEAD')
+      const otherRes = added.status === 0 ? gitHeadFindings(tmp) : { ok: true }
+      if (
+        !otherRes.ok &&
+        otherRes.kind === 'detached' &&
+        otherRes.findings.some((f) => !f.current)
+      ) {
+        verified++
+        console.log(
+          '[selftest] ok 同仓另一 worktree 游离 → lint-git-head 报红并点名其它 worktree',
+        )
+      } else {
+        failed = true
+        console.error(
+          '[selftest] FAIL 同仓其它 worktree 游离未被 lint-git-head 判红（worktree add exit=${added.status}）',
+        )
+      }
+    } finally {
+      git('worktree', 'remove', '--force', other)
+      rmSync(other, {
+        recursive: true,
+        force: true,
+        maxRetries: 10,
+        retryDelay: 100,
+      })
+      // git 生成的对象文件带只读位，Windows 上 rmSync 删只读文件报 EPERM——先清只读位再删
+      clearReadOnly(tmp)
+      rmSync(tmp, {
+        recursive: true,
+        force: true,
+        maxRetries: 10,
+        retryDelay: 100,
+      })
+    }
   }
   // —— 哈希基线面（lint-baseline）：篡改受保护文件、基线条目缺批准复述两个负样例，
   // 全部在 mkdtemp 临时副本上构造（「挪走基线文件」的位移做法只适用于基线缺失一类，

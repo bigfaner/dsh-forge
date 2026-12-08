@@ -103,7 +103,7 @@
 |---|---|---|
 | compile | `node node_modules/typescript/bin/tsc -b` | 全量类型编译；完整产物构建用 `pnpm build` |
 | fmt | `node node_modules/prettier/bin/prettier.cjs --write <路径>` | prettier 承担格式化 |
-| lint | `node lints/lint-all.mjs` | 全量门 = ox + prettier 检查 + imports + shell-spawn + tool-schema + package-json + selftest + platform 检查 + baseline 检查 + types + test-types；快速单项用 `node lints/lint-<名>.mjs` |
+| lint | `node lints/lint-all.mjs` | 全量门 = git-head（HEAD 归属）+ ox + prettier 检查 + imports + shell-spawn + tool-schema + package-json + selftest + platform 检查 + baseline 检查 + types + test-types；快速单项用 `node lints/lint-<名>.mjs` |
 | test | `node node_modules/vitest/vitest.mjs run <受影响的测试文件或目录>` | **针对性执行受影响功能的测试**；e2e 用 `pnpm test:e2e:bundle` |
 
 - **质量门命令直接调 node 入口，不经 `pnpm`/`npx`（agent 与 worker 均适用，见 §2）**：Windows 上 pnpm 执行每个脚本都起一层 `cmd.exe`，`.cmd` 垫片再起一层——无控制台的父进程下每层弹一个窗口，且整条 `lint` 链曾展开为十余个进程。`lints/lint-all.mjs` 在单进程内串行拉起全部步骤（子进程带 `windowsHide`，macOS/Linux 上忽略）。`package.json` 的同名脚本保留供人手工调用。
@@ -126,6 +126,7 @@
 
 ### 5.2 提交纪律
 - 提交按逻辑单元分批，指名路径 add，禁 `add -A/.` 一把梭；不夹带无关改动与过程产物。
+- **工作区 HEAD 恒挂在分支上，不得检出提交**（判例 bug 36c1827e：worktree 被 `git checkout <提交>` 后遗留游离 HEAD，其后 10 个提交不属于任何分支）。对比历史用 `git show <提交>:<路径>` 或 `git diff <提交> -- <路径>`；需要另一份检出用 `git worktree add <路径> -b <新分支>`，用完 `git worktree remove`。机械面全在 `lints/lint-git-head.mjs`（入根 `pnpm lint` 首位；当前工作区游离、同仓任一 worktree 游离即红）。
 - **插件版本随改动同步 bump**（`plugins/*/package.json`，semver 位）：修 bug → patch 位 +1（0.1.**x**）；功能升级/新增 → minor 位 +1（0.**x**.0）；bump 与对应改动同一提交落。先例：input-history 0.1.1（bug ce803be8 修复）。
 - **全家桶 `@dsh-forge/forge` 版本递增即打版本 tag**（用户裁决 2026-11-30）：版本提交落地后，在该提交上打注解标签 `forge-v<版本号>`（如 `forge-v0.14.0`），说明写本版承载的交付；tag 与版本提交同一批完成，不等合并后才补。仓内多包并存，标签带 `forge-` 前缀以免与成员包版本混淆；成员包不打 tag。先例：`forge-v0.14.0`。
 - **全家桶 `@dsh-forge/forge` 的升版位随成员包的最大变化位**（用户裁决 2026-12-02）：`plugins/forge/package.json` dependencies 所列成员（spec、task-loop、project、knowledge、expert-squad）与基座 `lib/api` 自上一个 `forge-v*` 标签以来有版本变化时，forge 取其中最高的 semver 变化位——成员只有 patch 变化则 forge 升 patch，任一成员升了 minor 则 forge 升 minor，出现 breaking 才升 major；无成员变化不升版。对照口径：`git show forge-v<上一版>:plugins/<包>/package.json` 与当前比较。版本提交同样走 node JSON 往返并打 `forge-v` 标签。先例：`forge-v0.16.0`（spec、task-loop、project 升 minor，lib-api 0.5.2 → 0.6.0）。

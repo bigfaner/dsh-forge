@@ -16,6 +16,7 @@
 // a 支、`… === 'win32' && <表达式>` 的右 operand（至行末）。认不出的一律视为分支外报出
 // （fail-closed）。`!== 'win32'` 取反形态、switch (process.platform) 不识别。
 // 已知识别盲区（命中即报，改写成可识别形态或加行尾豁免）：
+//   - shebang 行（`#!`，仅文件首行）按注释置空，不参与三条规则扫描（bug 0213a160 修复）；
 //   - 提前 return：`if (p !== 'win32') return` 之后的函数体是事实上的 win32 区，不识别；
 //   - 判断结果存变量后再用：`const isWin = p === 'win32'; if (isWin)` 不识别；
 //   - 函数体在分支外但只被分支内调用：静态不可见，判违规；
@@ -98,6 +99,18 @@ function scanViews(raw) {
   while (i < n) {
     const ch = raw[i]
     const next = raw[i + 1]
+    if (ch === '#' && next === '!' && i === 0) {
+      // shebang 行（`#!` 不是注释语法，但不扫）：按行注释置空。
+      // Root cause（bug 0213a160）：此前落到普通字符分支，`#!/usr/bin/…` 的首个 `/` 前导为 `!`，
+      // 命中 isRegexStart 被当正则起点，向后吃到后续字符串里的下一个 `/` 才闭合——引号配对
+      // 整体漂移，win32 判分支区间错判，分支内的大小写归一被误报为分支外。
+      while (i < n && raw[i] !== '\n') {
+        text += ' '
+        code += ' '
+        i++
+      }
+      continue
+    }
     if (ch === '/' && next === '/') {
       while (i < n && raw[i] !== '\n') {
         text += ' '

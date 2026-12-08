@@ -10,6 +10,7 @@
   "scripts": {
     "build": "node lints/lint-package-json.mjs && tsc -b && pnpm -C plugins/spec build && pnpm -C plugins/input-history build && pnpm -C plugins/quote-reference build && pnpm -C plugins/super-composer build && pnpm -C plugins/expert-squad build && pnpm -C plugins/knowledge build",
     "lint": "node lints/lint-all.mjs",
+    "lint:git-head": "node lints/lint-git-head.mjs",
     "lint:ox": "oxlint -c oxlint.config.ts .",
     "lint:imports": "node lints/lint-imports.mjs",
     "lint:shell-spawn": "node lints/lint-shell-spawn.mjs",
