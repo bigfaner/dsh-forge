@@ -524,11 +524,12 @@ export const FORGE_DIR_KEYS_REQUEST = 'forge/dir-keys-request' as const
 export const FORGE_DIR_KEYS_WITHDRAWN = 'forge/dir-keys-withdrawn' as const
 
 /**
- * 目录条目线形态（@dsh-forge/lib-path ForgeDirEntry 的松散档——依赖方向反不得再导出，
+ * 目录键条目（进程内活引用，不可序列化、不可跨进程）。类型名不带 Wire 后缀——条目
+ * 含 resolve 活函数（@dsh-forge/lib-path ForgeDirEntry 的松散档——依赖方向反不得再导出，
  * 结构与其 ForgeDirEntryLoose 校验档同形；条目本体仍由声明方按 lib-path 泛型档构造，
- * 线上只承载结构）。
+ * 经 cordis 同进程 emit 分发，只承载活引用结构）。
  */
-export interface DirKeysEntryWire {
+export interface DirKeysEntryLocal {
   readonly description: string
   readonly deps: readonly string[]
   readonly params?: readonly string[]
@@ -542,7 +543,7 @@ export interface DirKeysDeclaredPayload {
   /** 声明方插件名 */
   readonly declarer: string
   /** 键 = 目录键，值 = 条目 */
-  readonly entries: Record<string, DirKeysEntryWire>
+  readonly entries: Record<string, DirKeysEntryLocal>
 }
 export interface DirKeysRequestPayload {}
 export interface DirKeysWithdrawnPayload {

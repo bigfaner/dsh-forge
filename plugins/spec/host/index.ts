@@ -45,7 +45,7 @@ import {
   onForgeTaskSettled,
   onSpecTiersQuery,
   type LoopStartedPayload,
-  type DirKeysEntryWire,
+  type DirKeysEntryLocal,
   type PluginEventEmit,
   type PluginEventOn,
   type TaskSettledPayload,
@@ -277,8 +277,8 @@ function declareSpecDirKeys(
         (busEmit as (event: string, payload: unknown) => unknown).bind(ctx),
         {
           declarer,
-          // 线形态宽化（条目 resolve 泛型档 → DirKeysEntryWire 松散档——线上只承载结构）
-          entries: entries as unknown as Record<string, DirKeysEntryWire>,
+          // 活引用宽化（条目 resolve 泛型档 → DirKeysEntryLocal 松散档——进程内活引用）
+          entries: entries as unknown as Record<string, DirKeysEntryLocal>,
         },
       )
       diag(

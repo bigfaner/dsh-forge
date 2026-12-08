@@ -384,10 +384,10 @@ async function expertSquadPlugin(
       try {
         emitForgeDirKeysDeclared(dirKeysEmit.bind(ctx), {
           declarer: DIR_KEYS_DECLARER,
-          // 线形态宽化（条目 resolve 泛型档 → DirKeysEntryWire 松散档——线上只承载结构）
+          // 活引用宽化（条目 resolve 泛型档 → DirKeysEntryLocal 松散档——进程内活引用）
           entries: EXPERT_SQUAD_DIR_ENTRIES as unknown as Record<
             string,
-            import('@dsh-forge/lib-api/plugin-events').DirKeysEntryWire
+            import('@dsh-forge/lib-api/plugin-events').DirKeysEntryLocal
           >,
         })
         diag(

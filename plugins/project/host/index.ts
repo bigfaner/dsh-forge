@@ -112,7 +112,7 @@ import {
   onForgeDirKeysDeclared,
   onForgeDirKeysWithdrawn,
   onForgeProjectPortsQuery,
-  type DirKeysEntryWire,
+  type DirKeysEntryLocal,
   type PluginEventOn,
   type ProjectPortsSnapshot,
 } from '@dsh-forge/lib-api/plugin-events'
@@ -686,7 +686,7 @@ function mountDirKeysConsumers(
     }
     onForgeDirKeysDeclared(onFace, (payload) => {
       // 形状校验单源（lib/path dirKeyEntryShapeError——malformed/forge.* 保留名跳过 + warn）
-      const entries: Record<string, DirKeysEntryWire> = {}
+      const entries: Record<string, DirKeysEntryLocal> = {}
       for (const [key, entry] of Object.entries(payload.entries)) {
         const shapeError = dirKeyEntryShapeError(key, entry)
         if (shapeError !== undefined) {
