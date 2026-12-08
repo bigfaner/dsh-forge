@@ -25,6 +25,16 @@ dsh plugin --profile forge add file:<bundle 目录>
 
 插件管理器 UI 的安装输入框同理，填 `file:<bundle 目录的绝对路径>`。
 
+一条命令装好（自动卸掉 `link:` 装法、清残留联接、按 `file:` 安装并校验五件成员可解析）：
+
+```bash
+node scripts/install-release.mjs                      # 最高版本的 bundle → desktop profile
+node scripts/install-release.mjs --profile forge      # 指定 profile
+node scripts/install-release.mjs --version 0.38.1     # 指定版本；--bundle 直接给目录；--dry-run 只打印
+```
+
+脚本用的是 PATH 上的 `dsh`；不在 PATH 时用 `--dsh <dsh 入口>` 指定。装完重启宿主。
+
 - 五件是 forge 的 `file:./members/<pkg>` 依赖，只有 `file:` 装法会把它们物化进 profile `node_modules`，五条插行才解析得到。
 - **裸目录路径会被 pnpm 记成 `link:`，link 目标的依赖不安装**，启动即报 `5 entries did not activate … Cannot find package '@dsh-forge/…'`（仅 forge 一件运行）。
 - `forge-bundle-<版本>.tgz` 仅作归档，当前不可直接安装：tgz 内的 `file:./members/*` 被 pnpm 按安装方根目录解析，报 `ERR_PNPM_LINKED_PKG_DIR_NOT_FOUND`。
