@@ -47,9 +47,7 @@ interface Wiring {
   observedHandlers: Array<(...args: unknown[]) => unknown>
 }
 
-type CtxWithOn = Parameters<typeof expertSquadPlugin>[0] & {
-  on?: (event: string, listener: (...args: unknown[]) => unknown) => unknown
-}
+type CtxWithOn = Parameters<typeof expertSquadPlugin>[0]
 
 /** 装配插件（与 host 同径：connection 在场，storage/tools 缺席降级），收集 fs/observed 监听。 */
 async function boot(): Promise<Wiring> {
@@ -66,7 +64,7 @@ async function boot(): Promise<Wiring> {
     },
     on: (event, listener) => {
       if (event === 'fs/observed') observedHandlers.push(listener)
-      return undefined
+      return () => {}
     },
     effect: (dispose: () => unknown): unknown => {
       pendingEffects.push(dispose)

@@ -143,13 +143,8 @@ interface SpecPluginCtx {
     /** 按注册名取 tool 定义（官方 get(name, scope?)——缺席/未注册 = undefined；在场性现查用） */
     get?(name: string): unknown
   }
-  /** 宿主事件总线订阅面（M1 事件监听挂点；缺席 = 监听通道降级跳过） */
-  readonly on?:
-    | ((
-        event: string,
-        listener: (...args: unknown[]) => unknown,
-      ) => () => unknown)
-    | undefined
+  /** 宿主事件总线订阅面（M1 事件监听挂点；缺席 = 监听通道降级跳过）——lib-api PluginEventOn 类型化形状（bug ddc4c3de） */
+  readonly on?: PluginEventOn | undefined
   /** 宿主 effect 面（补偿监听 disposer 消费——cordis effect 契约，卸载级联摘除） */
   readonly effect?: ((dispose: () => unknown) => unknown) | undefined
 }
@@ -300,9 +295,7 @@ function declareSpecDirKeys(
       'warn',
     )
   } else {
-    onForgeDirKeysRequest(on.bind(ctx) as unknown as PluginEventOn, () =>
-      declare('request 补发'),
-    )
+    onForgeDirKeysRequest(on.bind(ctx), () => declare('request 补发'))
   }
   return () => {
     if (typeof busEmit !== 'function') return
@@ -1254,12 +1247,9 @@ const specCordisPlugin: SpecCordisPlugin = (
   // INV-3 安装互斥 loud-fail 守卫（bug ef3e92ea）——任何装配副作用之前首查。
   // 守卫段同步完成（M2 在场问询双向）：先挂本件应答监听（按被问名字自证在场），
   // 再经 bail 问询 forge 裁决——全程不跨 await。
-  const presenceOn = (ctx as { on?: unknown }).on
+  const presenceOn = (ctx as { readonly on?: PluginEventOn }).on
   if (typeof presenceOn === 'function') {
-    answerForgePluginPresenceQueries(
-      (presenceOn as PluginEventOn).bind(ctx),
-      'spec',
-    )
+    answerForgePluginPresenceQueries(presenceOn.bind(ctx), 'spec')
   }
   assertInstallMutex(ctx, config, '@dsh-forge/spec', forgePresenceProbeOf(ctx))
   // 读侧词汇注册：forge/spec 与 forge/spec-handoff 登入官方会话事件词汇表（幂等）

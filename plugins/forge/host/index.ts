@@ -108,7 +108,7 @@ export function declareBuiltinExpertsRoot(ctx: HostCtx): void {
     )
     return
   }
-  onForgeExpertRootsRequest(ctx.on.bind(ctx) as unknown as PluginEventOn, () =>
+  onForgeExpertRootsRequest(ctx.on.bind(ctx), () =>
     declare('roots-request 补发'),
   )
 }
@@ -122,8 +122,8 @@ interface HostCtx {
   bail?(event: string, payload: unknown): unknown
   /** 诊断发射面（diag/log 事件域——emitDiag 消费面） */
   emit(event: string, payload: unknown): unknown
-  /** 宿主事件总线订阅面（在场问询应答监听 + spec 流转诊断/expert-roots-request 补发监听挂点；缺席 = 监听通道降级） */
-  on?(event: string, listener: (...args: unknown[]) => unknown): () => unknown
+  /** 宿主事件总线订阅面（在场问询应答监听 + spec 流转诊断/expert-roots-request 补发监听挂点；缺席 = 监听通道降级）——lib-api PluginEventOn 类型化形状（bug ddc4c3de） */
+  readonly on?: PluginEventOn
   /** 宿主 effect 面（补偿监听 disposer 消费——cordis effect 契约，卸载级联摘除） */
   effect?(dispose: () => unknown): unknown
 }

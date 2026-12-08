@@ -215,8 +215,8 @@ interface ExpertSquadCtx {
    *  声明 `agentPresets: AgentPresetRegistry` 非可选、宿主恒供；形状校验保留在取用点，
    *  同 subagents 先例）。 */
   readonly agentPresets?: ExpertSquadAgentPresetsFace
-  /** 宿主事件总线（fs/observed 通道二挂点；缺席 → 通道二降级跳过，通道一照常）。 */
-  on?(event: string, listener: (...args: unknown[]) => unknown): unknown
+  /** 宿主事件总线（fs/observed 通道二挂点；缺席 → 通道二降级跳过，通道一照常）——lib-api PluginEventOn 类型化形状（bug ddc4c3de）。 */
+  readonly on?: PluginEventOn
   /** 宿主事件总线 emit 面（diag/log 诊断事件域发射；缺席 → console 兜底）。 */
   emit?(event: string, ...args: unknown[]): unknown
   /** 官方 systemPrompt 段注册缝（forge:commander 段正门——prompt-consolidation 4.2
@@ -320,12 +320,9 @@ async function expertSquadPlugin(
   // 守卫段同步完成（M2 在场问询双向）：先挂本件应答监听（按被问名字自证在场），
   // 再经 bail 问询 forge 裁决——全程不跨 await（async apply 的守卫段整体在首个
   // await——storage.domain.open——之前）。
-  const presenceOn = (ctx as { on?: unknown }).on
+  const presenceOn = (ctx as { readonly on?: PluginEventOn }).on
   if (typeof presenceOn === 'function') {
-    answerForgePluginPresenceQueries(
-      (presenceOn as PluginEventOn).bind(ctx),
-      'expert-squad',
-    )
+    answerForgePluginPresenceQueries(presenceOn.bind(ctx), 'expert-squad')
   }
   assertInstallMutex(
     ctx,
@@ -369,9 +366,7 @@ async function expertSquadPlugin(
     const dirKeysEmit = (ctx as { emit?: unknown }).emit as
       | ((event: string, payload: unknown) => unknown)
       | undefined
-    const dirKeysOn = (ctx as { on?: unknown }).on as
-      | ((event: string, listener: (payload: unknown) => unknown) => unknown)
-      | undefined
+    const dirKeysOn = (ctx as { readonly on?: PluginEventOn }).on
     const declareDirKeys = (phase: string): void => {
       if (typeof dirKeysEmit !== 'function') {
         diag(
@@ -405,9 +400,8 @@ async function expertSquadPlugin(
     }
     declareDirKeys('启动')
     if (typeof dirKeysOn === 'function') {
-      onForgeDirKeysRequest(
-        dirKeysOn.bind(ctx) as unknown as PluginEventOn,
-        () => declareDirKeys('request 补发'),
+      onForgeDirKeysRequest(dirKeysOn.bind(ctx), () =>
+        declareDirKeys('request 补发'),
       )
     } else {
       diag(
@@ -454,10 +448,7 @@ async function expertSquadPlugin(
   }
   let registryForRef: (workspace: string) => Promise<ExpertsRegistry> = () =>
     Promise.reject(new Error('expert registry 未就绪（装配段尚未构建）'))
-  const busOn =
-    typeof ctx.on === 'function'
-      ? (ctx.on.bind(ctx) as PluginEventOn)
-      : undefined
+  const busOn = typeof ctx.on === 'function' ? ctx.on.bind(ctx) : undefined
   if (busOn === undefined) {
     diag(
       'warn',
@@ -663,12 +654,11 @@ async function expertSquadPlugin(
           manager.observeHostMutation(path)
       },
     })
-    const disposeOn = ctx.on(
-      'fs/observed',
-      (target: unknown, observation: unknown, actor: unknown) => {
-        invalidate(target as FsObservedTarget, observation, actor)
-      },
-    )
+    const disposeOn = ctx.on('fs/observed', (...args: unknown[]) => {
+      // fs/observed 三参事件（target, observation, actor）——窄面 on 单载荷签名下经
+      // rest 形参透传（bug ddc4c3de 类型化后参数位收窄的桥接形态）。
+      invalidate(args[0] as FsObservedTarget, args[1], args[2])
+    })
     // 通道二监听器 disposer 消费（cordis effect 契约：cb 返回值即 disposer——卸载摘除）。
     if (typeof disposeOn === 'function') ctx.effect(() => () => disposeOn())
   } else {

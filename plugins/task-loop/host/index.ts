@@ -334,17 +334,13 @@ function wireDirKeysHandshake(
       ? (busEmit as (event: string, payload: unknown) => unknown).bind(ctx)
       : undefined
   const warn = (message: string): void => diag(`[task-loop] ${message}`, 'warn')
-  const on = (ctx as { on?: unknown }).on
-  const onOf =
-    typeof on === 'function'
-      ? (on as (...args: unknown[]) => unknown).bind(ctx)
-      : undefined
+  const onOf = (ctx as { readonly on?: PluginEventOn }).on
   if (onOf !== undefined) {
     // 消费侧声明表维护（声明段同步挂接——两序收敛）
-    onForgeDirKeysDeclared(onOf as never, (payload) => {
+    onForgeDirKeysDeclared(onOf, (payload) => {
       table.declare(payload.declarer, payload.entries)
     })
-    onForgeDirKeysWithdrawn(onOf as never, (payload) => {
+    onForgeDirKeysWithdrawn(onOf, (payload) => {
       table.withdraw(payload.declarer)
     })
   } else {
@@ -381,7 +377,7 @@ function wireDirKeysHandshake(
   declare('启动')
   if (onOf !== undefined) {
     // 声明侧补发监听（消费方后装时启动广播请求）
-    onForgeDirKeysRequest(onOf as never, () => declare('request 补发'))
+    onForgeDirKeysRequest(onOf, () => declare('request 补发'))
   } else {
     warn('ctx.on 缺席——dir-keys-request 补发监听未挂接（消费方后装场景零收敛）')
   }
@@ -1100,7 +1096,7 @@ export function declareBuiltinExpertsRoot(
     }
   }
   declare('启动')
-  const busOn = (ctx as { on?: unknown }).on
+  const busOn = (ctx as { readonly on?: PluginEventOn }).on
   if (typeof busOn !== 'function') {
     diag(
       '[task-loop] ctx.on 缺席——expert-roots-request 补发监听未挂接（expert-squad 后装场景零收敛）',
@@ -1108,14 +1104,8 @@ export function declareBuiltinExpertsRoot(
     )
     return
   }
-  onForgeExpertRootsRequest(
-    (
-      busOn as (
-        event: string,
-        listener: (payload: unknown) => unknown,
-      ) => unknown
-    ).bind(ctx) as unknown as PluginEventOn,
-    () => declare('roots-request 补发'),
+  onForgeExpertRootsRequest(busOn.bind(ctx), () =>
+    declare('roots-request 补发'),
   )
 }
 
@@ -1247,12 +1237,9 @@ const taskLoopPlugin: TaskLoopPlugin = (
   // INV-3 安装互斥 loud-fail 守卫（bug ef3e92ea）——任何装配副作用之前首查。
   // 守卫段同步完成（M2 在场问询双向）：先挂本件应答监听（按被问名字自证在场），
   // 再经 bail 问询 forge 裁决——全程不跨 await。
-  const presenceOn = (ctx as { on?: unknown }).on
+  const presenceOn = (ctx as { readonly on?: PluginEventOn }).on
   if (typeof presenceOn === 'function') {
-    answerForgePluginPresenceQueries(
-      (presenceOn as PluginEventOn).bind(ctx),
-      'task-loop',
-    )
+    answerForgePluginPresenceQueries(presenceOn.bind(ctx), 'task-loop')
   }
   assertInstallMutex(
     ctx,

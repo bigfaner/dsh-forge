@@ -125,7 +125,11 @@ describe.each([
     process.env.DSH_HOME = dshHome
     const m = await makeRootCtx()
     try {
-      const on = m.ctx.on.bind(m.ctx) as unknown as PluginEventOn
+      // 真 cordis ctx.on 是 K extends keyof Events 泛型方法，窄面 PluginEventOn 接受
+      // 全 string 事件名——泛型约束不匹配，经 never 转接桥接（bug ddc4c3de：不再对
+      // 监听函数做 as unknown as 双重强转，强转收敛到事件名/监听器两个实参位）。
+      const on: PluginEventOn = (event, listener) =>
+        m.ctx.on(event as never, listener as never)
       const emit = m.ctx.emit.bind(m.ctx) as unknown as PluginEventEmit
       const forgeHits = (): number =>
         m

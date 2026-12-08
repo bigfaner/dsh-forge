@@ -211,19 +211,11 @@ function declareKnowledgeRootDirKey(
     }
   }
   declare('启动')
-  const busOn = (ctx as { on?: unknown }).on
+  const busOn = (ctx as { readonly on?: PluginEventOn }).on
   if (typeof busOn !== 'function') {
     warn('ctx.on 缺席——dir-keys-request 补发监听未挂接（消费方后装场景零收敛）')
   } else {
-    onForgeDirKeysRequest(
-      (
-        busOn as (
-          event: string,
-          listener: (payload: unknown) => unknown,
-        ) => unknown
-      ).bind(ctx) as unknown as PluginEventOn,
-      () => declare('request 补发'),
-    )
+    onForgeDirKeysRequest(busOn.bind(ctx), () => declare('request 补发'))
   }
   return () => {
     if (emitOf === undefined) return
@@ -301,21 +293,15 @@ export function declareBuiltinExpertsRoot(
     }
   }
   declare('启动')
-  const busOn = (ctx as { on?: unknown }).on
+  const busOn = (ctx as { readonly on?: PluginEventOn }).on
   if (typeof busOn !== 'function') {
     warn(
       'ctx.on 缺席——expert-roots-request 补发监听未挂接（expert-squad 后装场景零收敛）',
     )
     return
   }
-  onForgeExpertRootsRequest(
-    (
-      busOn as (
-        event: string,
-        listener: (payload: unknown) => unknown,
-      ) => unknown
-    ).bind(ctx) as unknown as PluginEventOn,
-    () => declare('roots-request 补发'),
+  onForgeExpertRootsRequest(busOn.bind(ctx), () =>
+    declare('roots-request 补发'),
   )
 }
 
@@ -327,12 +313,9 @@ const knowledgePlugin: KnowledgePlugin = Object.assign(
     // INV-3 安装互斥 loud-fail 守卫（bug ef3e92ea）——任何装配副作用之前首查。
     // 守卫段同步完成（M2 在场问询双向）：先挂本件应答监听（按被问名字自证在场），
     // 再经 bail 问询 forge 裁决——全程不跨 await。
-    const presenceOn = (ctx as { on?: unknown }).on
+    const presenceOn = (ctx as { readonly on?: PluginEventOn }).on
     if (typeof presenceOn === 'function') {
-      answerForgePluginPresenceQueries(
-        (presenceOn as PluginEventOn).bind(ctx),
-        'knowledge',
-      )
+      answerForgePluginPresenceQueries(presenceOn.bind(ctx), 'knowledge')
     }
     assertInstallMutex(
       ctx,
