@@ -75,11 +75,11 @@
       }
     },
     "oxlint.config.ts": {
-      "sha256": "8d9ccad248ddeb017b80cfeb98c6f8bcbcb98c4d862a9bc41cd67fb9a4fe871c",
+      "sha256": "b56b8f249f1bd2327bc65e193f8093b281e3a652622c2fa4c52814181ef17717",
       "approved": {
-        "question": "oxlint.config.ts 以当前内容入哈希基线，是否批准？",
-        "answer": "批准（推荐）",
-        "date": "2026-12-07"
+        "question": "任务 1.2 要求「嵌套三元 lint 规则在 lib/api 零命中」，但该规则当前未启用。怎么处理？",
+        "answer": "只给 lib/api 启用（推荐）——在 oxlint.config.ts 给 lib/api 开启 no-nested-ternary，不动其它包；同步更新受保护文件的哈希基线。用户于 2026-12-08 在 ask_user_question 弹框中选择此项。",
+        "date": "2026-12-08"
       }
     },
     "prettier.config.mjs": {

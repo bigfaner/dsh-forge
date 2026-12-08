@@ -287,12 +287,14 @@ describe('三个告知事件（emit 分发）：发射与挂接', () => {
     ({ event, payload }) => {
       const on = fakeOn()
       const handler = vi.fn<(payload: unknown) => void>()
-      const dispose =
-        event === FORGE_LOOP_STARTED
-          ? onForgeLoopStarted(on, (p) => handler(p))
-          : event === FORGE_TASK_SETTLED
-            ? onForgeTaskSettled(on, (p) => handler(p))
-            : onForgeSpecTransitioned(on, (p) => handler(p))
+      const attach = (): (() => void) => {
+        if (event === FORGE_LOOP_STARTED)
+          return onForgeLoopStarted(on, (p) => handler(p))
+        if (event === FORGE_TASK_SETTLED)
+          return onForgeTaskSettled(on, (p) => handler(p))
+        return onForgeSpecTransitioned(on, (p) => handler(p))
+      }
+      const dispose = attach()
 
       expect(on.handlers).toHaveLength(1)
       on.handlers[0]?.(payload)

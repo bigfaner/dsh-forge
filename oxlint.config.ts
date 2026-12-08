@@ -44,5 +44,14 @@ export default defineConfig({
         ],
       },
     },
+    // —— 可读性门（用户裁决 2026-12-08，plugin-interaction-contract-review-remediation 任务 1.2）：
+    //    lib/api 的契约层禁嵌套三元——良构谓词等具名小函数须平铺组合，不写嵌套三元。
+    //    范围只限 lib/api 源码，不影响其它包。
+    {
+      files: ['lib/api/src/**'],
+      rules: {
+        'no-nested-ternary': 'error',
+      },
+    },
   ],
 })
