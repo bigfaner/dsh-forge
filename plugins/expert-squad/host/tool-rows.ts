@@ -30,7 +30,11 @@ const isWin32 = process.platform === 'win32'
 export const EXPERT_TOOL_ROWS: readonly ExpertPresetRow[] = [
   { id: 'tool-bash', name: '@deepseek-ai/dsh-tool-bash', disabled: isWin32 },
   { id: 'tool-pwsh', name: '@deepseek-ai/dsh-tool-pwsh', disabled: !isWin32 },
-  { id: 'tool-fs', name: '@deepseek-ai/dsh-tool-fs' },
+  {
+    id: 'tool-fs',
+    name: '@deepseek-ai/dsh-tool-fs',
+    config: { applyPatch: false },
+  },
   {
     id: 'tool-fs-search',
     name: '@deepseek-ai/dsh-tool-fs-search',
