@@ -298,39 +298,84 @@ export function onForgeSpecAnchorQuery(
 }
 
 // ── 三个 serial 查询事件：统一 `T | undefined` 降级口径——
-//    undefined = 无监听方（cordis serial 返回 undefined）/ 监听方抛错或 reject（捕获后经可选 diag 留 warn）；
+//    undefined = 无监听方 / 监听方抛错或 reject / 显式空应答（经 diag 留一条中性 warn——
+//    cordis serial 三者不可分辨，文案不写成「无监听方」）；
 //    `[]` 是合法空答复（serial 分发中非 null/false/undefined，会终止分发），与 undefined 严格区分。
+
+/**
+ * 应答良构谓词（可选机制参数——事件专属谓词由接入方逐个传入）：
+ * true = 应答良构原样透传；字符串 = 劣形原因（留带原因的 warn 后降级 undefined）。
+ */
+export type QueryAnswerPredicate = (response: unknown) => true | string
+
+/** 空应答档（cordis serial 三不可分辨档：undefined / 显式 null / 显式 false 同归降级） */
+function isEmptySerialAnswer(response: unknown): boolean {
+  return response === undefined || response === null || response === false
+}
+
+/** 空应答中性降级诊断（文案不写成「无监听方」——缺席原因不可分辨） */
+function warnEmptySerialAnswer(
+  diag: DiagSink | undefined,
+  event: string,
+): void {
+  diag?.({
+    level: 'warn',
+    process: 'main',
+    event,
+    message: `serial 查询空应答，降级返回 undefined（${event}：缺席原因不可分辨）`,
+  })
+}
 
 async function querySerial<T>(
   emit: PluginEventEmit,
   event: string,
   input: unknown,
   diag?: DiagSink,
+  isWellFormed?: QueryAnswerPredicate,
 ): Promise<T | undefined> {
+  let response: unknown
   try {
-    const response: unknown = await emit(event, input)
-    return response as T | undefined
+    response = await emit(event, input)
   } catch (cause) {
     diag?.({
       level: 'warn',
       process: 'main',
       event,
-      message: `serial 查询降级（无监听方口径）：${cause instanceof Error ? cause.message : String(cause)}`,
+      message: `serial 查询降级（监听方抛错或 reject）：${cause instanceof Error ? cause.message : String(cause)}`,
     })
     return undefined
   }
+  if (isEmptySerialAnswer(response)) {
+    warnEmptySerialAnswer(diag, event)
+    return undefined
+  }
+  if (isWellFormed) {
+    const verdict = isWellFormed(response)
+    if (verdict !== true) {
+      diag?.({
+        level: 'warn',
+        process: 'main',
+        event,
+        message: `serial 查询应答未过良构谓词，降级返回 undefined：${verdict}`,
+      })
+      return undefined
+    }
+  }
+  return response as T
 }
 
 export function queryForgeTaskSettlements(
   emit: PluginEventEmit,
   input: TaskSettlementsQueryInput,
   diag?: DiagSink,
+  isWellFormed?: QueryAnswerPredicate,
 ): Promise<TaskSettlementsAggregate | undefined> {
   return querySerial<TaskSettlementsAggregate>(
     emit,
     FORGE_TASK_SETTLEMENTS_QUERY,
     input,
     diag,
+    isWellFormed,
   )
 }
 
@@ -338,12 +383,14 @@ export function queryForgeSpecList(
   emit: PluginEventEmit,
   input: SpecListQueryInput,
   diag?: DiagSink,
+  isWellFormed?: QueryAnswerPredicate,
 ): Promise<readonly SpecListRow[] | undefined> {
   return querySerial<readonly SpecListRow[]>(
     emit,
     FORGE_SPEC_LIST_QUERY,
     input,
     diag,
+    isWellFormed,
   )
 }
 
@@ -351,12 +398,14 @@ export function queryForgeSpecAnchor(
   emit: PluginEventEmit,
   input: SpecAnchorQueryInput,
   diag?: DiagSink,
+  isWellFormed?: QueryAnswerPredicate,
 ): Promise<SpecAnchorSnapshot | undefined> {
   return querySerial<SpecAnchorSnapshot>(
     emit,
     FORGE_SPEC_ANCHOR_QUERY,
     input,
     diag,
+    isWellFormed,
   )
 }
 
@@ -512,12 +561,14 @@ export function onForgeProjectPortsQuery(
 export function queryForgeProjectPorts(
   emit: PluginEventEmit,
   diag?: DiagSink,
+  isWellFormed?: QueryAnswerPredicate,
 ): Promise<ProjectPortsSnapshot | undefined> {
   return querySerial<ProjectPortsSnapshot>(
     emit,
     FORGE_PROJECT_PORTS_QUERY,
     {},
     diag,
+    isWellFormed,
   )
 }
 
@@ -570,12 +621,14 @@ export function queryForgeExpertProfile(
   emit: PluginEventEmit,
   input: ExpertProfileQueryInput,
   diag?: DiagSink,
+  isWellFormed?: QueryAnswerPredicate,
 ): Promise<ExpertProfileQueryResult | undefined> {
   return querySerial<ExpertProfileQueryResult>(
     emit,
     FORGE_EXPERT_PROFILE_QUERY,
     input,
     diag,
+    isWellFormed,
   )
 }
 
@@ -591,12 +644,14 @@ export function onForgeExpertListQuery(
 export function queryForgeExpertList(
   emit: PluginEventEmit,
   diag?: DiagSink,
+  isWellFormed?: QueryAnswerPredicate,
 ): Promise<readonly ExpertListRow[] | undefined> {
   return querySerial<readonly ExpertListRow[]>(
     emit,
     FORGE_EXPERT_LIST_QUERY,
     {},
     diag,
+    isWellFormed,
   )
 }
 

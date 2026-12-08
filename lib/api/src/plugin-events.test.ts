@@ -638,6 +638,92 @@ describe('emitForgePluginPresenceQuery（bail 同步——应答对象形态钉�
   })
 })
 
+// ─────────────────────────── querySerial 降级留痕与良构谓词（bugs ffed5bb0 / 96f9bbc5） ───────────────────────────
+
+describe('querySerial 空应答留痕与良构谓词（经 queryForgeSpecList 面钉测）', () => {
+  const input = { cwd: 'C:/proj' }
+
+  it('无监听 emit（应答 undefined）→ undefined + diag warn 一条，文案中性（不含「无监听方」）且含事件名', async () => {
+    const diag = vi.fn<(payload: unknown) => void>()
+    const emit = fakeEmit([])
+    const result = await queryForgeSpecList(
+      emit,
+      input,
+      diag as unknown as DiagSink,
+    )
+    expect(result).toBeUndefined()
+    expect(diag).toHaveBeenCalledTimes(1)
+    const payload = diag.mock.calls[0]?.[0] as {
+      level: string
+      event: string
+      message: string
+    }
+    expect(payload.level).toBe('warn')
+    expect(payload.event).toBe(FORGE_SPEC_LIST_QUERY)
+    expect(payload.message).toContain(FORGE_SPEC_LIST_QUERY)
+    expect(payload.message).not.toContain('无监听方')
+  })
+
+  it.each([
+    ['false 应答', false],
+    ['null 应答', null],
+  ])(
+    '%s → 与空应答同归降级：undefined + 同一中性 warn',
+    async (_name, answer) => {
+      const diag = vi.fn<(payload: unknown) => void>()
+      const result = await queryForgeSpecList(
+        fakeEmit([() => answer]),
+        input,
+        diag as unknown as DiagSink,
+      )
+      expect(result).toBeUndefined()
+      expect(diag).toHaveBeenCalledTimes(1)
+      const payload = diag.mock.calls[0]?.[0] as { message: string }
+      expect(payload.message).not.toContain('无监听方')
+    },
+  )
+
+  it('应答非 undefined 且未过良构谓词 → undefined + diag warn 带原因', async () => {
+    const diag = vi.fn<(payload: unknown) => void>()
+    const emit = fakeEmit([() => ({ nope: true })])
+    const result = await queryForgeSpecList(
+      emit,
+      input,
+      diag as unknown as DiagSink,
+      (response) => (Array.isArray(response) ? true : '应答不是行数组'),
+    )
+    expect(result).toBeUndefined()
+    expect(diag).toHaveBeenCalledTimes(1)
+    const payload = diag.mock.calls[0]?.[0] as {
+      level: string
+      event: string
+      message: string
+    }
+    expect(payload.level).toBe('warn')
+    expect(payload.event).toBe(FORGE_SPEC_LIST_QUERY)
+    expect(payload.message).toContain('应答不是行数组')
+  })
+
+  it('应答过良构谓词 → 原样透传，零诊断', async () => {
+    const diag = vi.fn<(payload: unknown) => void>()
+    const rows = [{ slug: 'a', status: 'approved' as const }]
+    const result = await queryForgeSpecList(
+      fakeEmit([() => rows]),
+      input,
+      diag as unknown as DiagSink,
+      (response) => (Array.isArray(response) ? true : '应答不是行数组'),
+    )
+    expect(result).toEqual(rows)
+    expect(diag).not.toHaveBeenCalled()
+  })
+
+  it('谓词缺席时劣形应答保持透传（机制可选项，事件谓词由 1.2 接入）', async () => {
+    const weird = { unexpected: 'shape' }
+    const result = await queryForgeSpecList(fakeEmit([() => weird]), input)
+    expect(result).toEqual(weird)
+  })
+})
+
 describe('on* 类型化挂接（M2 族抽检——载荷透传与注销器）', () => {
   it('onForgeDirKeysDeclared：声明载荷类型化透传、注销器生效', () => {
     const on = fakeOn()
