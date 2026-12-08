@@ -1,11 +1,12 @@
-// assembly · forge:task-loop 段装配注册（task-loop-status-off-system-prompt 1.3——段回调静态化）：
+// assembly · forge:task-loop 段装配注册（会话级门控——用户裁决 2026-12-08，反转
+// task-loop-status-off-system-prompt 1.3 的主会话无条件常驻）：
 // 装配期经 taskLoopPlugin 本体注册到官方 systemPrompt.section 通道。断言：
 // ① inject 名单、段注册（name/order 650）；
-// ② text 回调按 context.agent.session.header.origin 二选一返回常量——主会话恒等于
-//    LOOP_STATIC_MD、子会话（origin='subagent'）恒等于 LOOP_STATIC_SUBAGENT_MD、origin 缺席
-//    落主会话常量（无 agent 亦同）；
-// ③ 段回调不触达循环登记册、设置、编排链——「任意相位 × 任意登记读数」经有限反向锚矩阵
-//    （相位格 × 登记读数格）逐格恒等断言 + 桩调用计数零触达双证。
+// ② text 回调按 context.agent.session.header.origin 二选一——子会话（origin='subagent'）
+//    恒等于 LOOP_STATIC_SUBAGENT_MD；主会话受会话触达门控：该会话触达过循环
+//    （registry.isEngaged）才等于 LOOP_STATIC_MD，否则空串（无 agent / origin 缺席且未触达亦同）；
+// ③ 门只翻一次：触达后循环终态注销，段文本不回摆；他人循环不感染本会话；
+// ④ 段回调不触达设置、编排链、循环清单读数（all/awaitingAll）——桩调用计数零增量。
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -324,17 +325,68 @@ describe('forge:task-loop 段装配注册（task-loop-status-off-system-prompt 1
     }
   })
 
-  it('主会话装配：任意相位 × 任意登记读数下，段文本逐字节等于主会话常量', () => {
+  it('主会话装配：触达过循环的会话（owner），任意相位 × 任意登记读数下段文本逐字节等于主会话常量', () => {
     for (const grid of phaseGrids()) {
       const h = apply(grid.registry)
       try {
         expect(
           dispatchSectionOf(h).text(MAIN_CONTEXT),
           `相位格「${grid.label}」偏离主会话常量`,
-        ).toBe(LOOP_STATIC_MD)
+        ).toBe(grid.label === '无登记' ? '' : LOOP_STATIC_MD)
       } finally {
         h.dispose()
       }
+    }
+  })
+
+  it('主会话门控：未触达会话空串；他人循环不感染本会话；接管会话成员放行', () => {
+    const engaged = apply(assign(registerRunning({})))
+    try {
+      const text = dispatchSectionOf(engaged).text
+      expect(
+        text({
+          agent: {
+            id: 'sess-bystander',
+            session: { header: { origin: 'main' } },
+          },
+        }),
+      ).toBe('')
+      expect(
+        text({
+          agent: { id: 'sess-a1', session: { header: { origin: 'main' } } },
+        }),
+      ).toBe(LOOP_STATIC_MD)
+      engaged.registry.register({
+        ...registerRunning({ id: 'run-2', ownerSessionId: 'sess-other' }),
+        takeoverSessions: new Set(['sess-bystander']),
+      })
+      expect(
+        text({
+          agent: {
+            id: 'sess-bystander',
+            session: { header: { origin: 'main' } },
+          },
+        }),
+      ).toBe(LOOP_STATIC_MD)
+    } finally {
+      engaged.dispose()
+    }
+  })
+
+  it('门只翻一次：循环启动即粘性，终态注销后段文本不回摆', () => {
+    const h = apply()
+    try {
+      const text = dispatchSectionOf(h).text
+      const ctx = {
+        agent: { id: 'sess-a1', session: { header: { origin: 'main' } } },
+      }
+      expect(text(ctx)).toBe('')
+      h.registry.engage('sess-a1') // driver start 写点
+      expect(text(ctx)).toBe(LOOP_STATIC_MD)
+      h.registry.remove('absent') // 用户停止径注销（幂等）
+      expect(text(ctx)).toBe(LOOP_STATIC_MD)
+    } finally {
+      h.dispose()
     }
   })
 
@@ -352,19 +404,19 @@ describe('forge:task-loop 段装配注册（task-loop-status-off-system-prompt 1
     }
   })
 
-  it('origin 缺席（无 session 子面 / 无 agent）兜底落主会话常量；两次求值恒等（不在注册时捕获）', () => {
-    const h = apply()
+  it('origin 缺席（无 session 子面 / 无 agent）：门控同主会话——未触达空串、触达出常量；两次求值恒等（不在注册时捕获）', () => {
+    const h = apply(assign(registerRunning({})))
     try {
       const text = dispatchSectionOf(h).text
       expect(text({ agent: { id: 'sess-a1' } })).toBe(LOOP_STATIC_MD)
-      expect(text({})).toBe(LOOP_STATIC_MD)
+      expect(text({})).toBe('')
       expect(text(MAIN_CONTEXT)).toBe(text(MAIN_CONTEXT))
     } finally {
       h.dispose()
     }
   })
 
-  it('段回调不触达循环登记册、设置、编排链——桩调用计数零增量（G1-8 结构断言；基线取装配后现值，排除装配期读取）', () => {
+  it('段回调不触达循环清单读数、设置、编排链——桩调用计数零增量（基线取装配后现值，排除装配期读取）', () => {
     const registry = spyingRegistry()
     const h = apply(registry)
     try {

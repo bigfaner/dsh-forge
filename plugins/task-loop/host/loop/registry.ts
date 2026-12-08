@@ -172,6 +172,16 @@ export interface LoopRegistry {
   all(): readonly LoopRecord[]
   /** stop 作用域读数（ownerSessionId = 敲指令会话——仅停本会话循环） */
   byOwner(ownerSessionId: string): LoopRecord | undefined
+  /**
+   * 会话触达标记（forge:task-loop 段会话级门——用户裁决 2026-12-08）：会话发起过循环即粘性
+   * 记入，循环终态注销后不清除（段文本不随循环起停回摆）。进程内不持久化，重启即空。
+   */
+  engage(sessionId: string): void
+  /**
+   * 会话是否触达过循环：粘性标记，或该会话是活循环/等待处理登记的 owner 或接管会话成员
+   * （重启重建径写入的登记无粘性标记，经登记读数覆盖）。空 id 恒 false。
+   */
+  isEngaged(sessionId: string): boolean
 }
 
 /** 等待处理的登记册扩展面（接口隔离——活循环门控消费 LoopRegistry 窄面零感知；
@@ -194,6 +204,19 @@ export interface LoopAwaitingRegistry extends LoopRegistry {
 export function createLoopRegistry(): LoopAwaitingRegistry {
   const loops = new Map<LoopInstanceId, LoopRecord>()
   const awaiting = new Map<LoopInstanceId, LoopRecord>()
+  const engaged = new Set<string>()
+  const owns = (sessionId: string): boolean => {
+    for (const book of [loops, awaiting]) {
+      for (const record of book.values()) {
+        if (
+          record.ownerSessionId === sessionId ||
+          record.takeoverSessions.has(sessionId)
+        )
+          return true
+      }
+    }
+    return false
+  }
   return {
     register(record): void {
       loops.set(record.id, record)
@@ -219,6 +242,12 @@ export function createLoopRegistry(): LoopAwaitingRegistry {
         if (record.ownerSessionId === ownerSessionId) return record
       }
       return undefined
+    },
+    engage(sessionId): void {
+      if (sessionId !== '') engaged.add(sessionId)
+    },
+    isEngaged(sessionId): boolean {
+      return sessionId !== '' && (engaged.has(sessionId) || owns(sessionId))
     },
     awaitHandling(record): void {
       loops.delete(record.id)

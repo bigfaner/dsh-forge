@@ -39,6 +39,8 @@ function fakeRegistry(record: LoopRecord | undefined): LoopAwaitingRegistry {
     register: () => {},
     get: () => record,
     remove: () => {},
+    engage: () => {},
+    isEngaged: () => false,
     bySlug: (slug: string) =>
       record !== undefined && record.source.slug === slug ? record : undefined,
     all: () => (record !== undefined ? [record] : []),

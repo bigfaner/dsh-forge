@@ -956,9 +956,10 @@ describe('正式装配 · 相位切换消息含指引块、task_stats 循环清�
     }
   })
 
-  it('段文本：主会话与 header.origin=subagent 会话各取对应常量', () => {
+  it('段文本：触达过循环的主会话与 header.origin=subagent 会话各取对应常量', () => {
     const h = applyLive()
     try {
+      h.registry.engage('sess-main')
       const section = h.sections.find(
         (s) => s.name === FORGE_TASK_LOOP_SECTION_NAME,
       ) as

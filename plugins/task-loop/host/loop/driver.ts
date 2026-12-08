@@ -1917,6 +1917,7 @@ export function createLoopDriver(deps: LoopDriverDeps): LoopDriver {
       }
       registry.removeAwaitingHandling(input.source.slug) // 重开：先清除该容器的等待处理登记，再注册新循环
       registry.register(record) // 登记表注册（活循环 → 任务源/主会话/in-flight/worker 子会话）
+      registry.engage(record.ownerSessionId) // 会话触达标记（forge:task-loop 段会话级门）
       // 循环独占守卫：登记即独占（活循环容器拒绝外部 dispatchTask——显式 slug 与盲选
       // 两径由 claim 面消费独占表；终态/停止注销见 runLoop finally 与 stop 面）
       setExclusiveLoopSource(source, id)

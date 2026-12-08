@@ -1,6 +1,6 @@
-// assembly · task-loop-status-off-system-prompt 1.3：段回调静态化 + disposer 段注销回收。
-// ① 无循环登记的会话中，经 taskLoopPlugin 本体装配取得的 forge:task-loop 段文本恒等于
-//    常量（origin 缺席兜底落主会话常量——空串承诺随段静态化退役，段不再是缓存失效源）；
+// assembly · forge:task-loop 段会话级门控（用户裁决 2026-12-08，反转 1.3 无条件常驻）+ disposer 段注销回收。
+// ① 未触达循环的会话中，经 taskLoopPlugin 本体装配取得的 forge:task-loop 段文本为空串
+//    （origin 缺席兜底落主会话门控）；触达后（粘性标记）等于主会话常量；
 // ② 调用插件 disposer 后，forge:task-loop 段的注销器被调用（替身记录 section 注册
 //   与注销调用逐段核对，不靠单一布尔标量）。forge:commander 段已迁出本插件
 //   （prompt-consolidation——归 expert-squad 注册），不在本装配面。
@@ -14,6 +14,10 @@ import type {
   ForgePromptSection,
 } from '../../host/faces.js'
 import { FORGE_TASK_LOOP_SECTION_NAME } from '../../host/loop/injection.js'
+import {
+  createLoopRegistry,
+  type LoopAwaitingRegistry,
+} from '../../host/loop/registry.js'
 import { LOOP_STATIC_MD } from '../../host/prompt/prompts.js'
 
 interface Harness {
@@ -21,12 +25,14 @@ interface Harness {
   readonly sections: readonly ForgePromptSection[]
   /** 注册 → 注销调用流水（段名 → 该段注销器调用次数） */
   readonly unregisterCalls: ReadonlyMap<string, number>
+  readonly registry: LoopAwaitingRegistry
 }
 
 /** 经 taskLoopPlugin 本体装配（systemPrompt 缝替身记录注册与注销调用） */
 function apply(ctxServices: Record<string, unknown> = {}): Harness {
   const sections: ForgePromptSection[] = []
   const unregisterCounts = new Map<string, number>()
+  const registry = createLoopRegistry()
   const ctx = {
     reflect: {
       provide() {},
@@ -56,23 +62,24 @@ function apply(ctxServices: Record<string, unknown> = {}): Harness {
     home: mkdtempSync(join(tmpdir(), 'tl-secd-home-')),
     dbFile: ':memory:',
     tasksHome: mkdtempSync(join(tmpdir(), 'tl-secd-')),
+    registry,
     diag: () => {},
   })
-  return { dispose, sections, unregisterCalls: unregisterCounts }
+  return { dispose, sections, unregisterCalls: unregisterCounts, registry }
 }
 
-describe('forge:task-loop 段静态常量与 disposer 注销（task-loop-status-off-system-prompt 1.3）', () => {
-  it('无循环登记的会话：forge:task-loop 段文本恒等于主会话常量（origin 缺席兜底）', () => {
+describe('forge:task-loop 段会话级门控与 disposer 注销', () => {
+  it('无循环登记的会话：forge:task-loop 段文本空串；触达后等于主会话常量（origin 缺席兜底）', () => {
     const h = apply()
     try {
       const section = h.sections.find(
         (s) => s.name === FORGE_TASK_LOOP_SECTION_NAME,
       )!
       expect(section).toBeDefined()
-      const text = (section.text as (context: ForgeAssembleContext) => string)({
-        agent: { id: 'sess-1' },
-      })
-      expect(text).toBe(LOOP_STATIC_MD)
+      const text = section.text as (context: ForgeAssembleContext) => string
+      expect(text({ agent: { id: 'sess-1' } })).toBe('')
+      h.registry.engage('sess-1')
+      expect(text({ agent: { id: 'sess-1' } })).toBe(LOOP_STATIC_MD)
     } finally {
       h.dispose()
     }

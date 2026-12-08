@@ -987,19 +987,21 @@ export function forgeScheduleChainHintOf(slug: string): ChainHint | undefined {
 }
 
 /**
- * forge:task-loop 提示段注册（task-loop-status-off-system-prompt 1.3——段回调静态化）：
+ * forge:task-loop 提示段注册：
  * 官方 ctx.systemPrompt.section 正门注册（通道不引入 context/variable）；order =
  * FORGE_TASK_LOOP_SECTION_ORDER；text 函数形态按装配上下文求值——按
  * context.agent.session.header.origin 二选一返回常量（判据沿用 forge:commander 段写法：
- * origin === 'subagent' → 子会话常量 LOOP_STATIC_SUBAGENT_MD，其余一律主会话常量
- * LOOP_STATIC_MD）。两份常量逐字节恒定——段回调不再读循环登记册、设置或编排链
- * （不调用 renderInjection），不再是前缀缓存的失效源。缝缺席/劣形/注册抛错 =
- * 零注册 fail-soft + warn 留痕不阻载。
+ * origin === 'subagent' → 子会话常量 LOOP_STATIC_SUBAGENT_MD）。主会话受会话级门控
+ * （用户裁决 2026-12-08，反转 task-loop-status-off-system-prompt 1.3 的无条件常驻）：
+ * 该会话触达过循环（registry.isEngaged——发起即粘性，含重启重建与接管会话）才出主会话
+ * 常量 LOOP_STATIC_MD，否则空串（官方对空串 section 整体过滤）。正文仍是逐字节恒定的
+ * 常量，不读设置或编排链、不调用 renderInjection——门只在该会话首次发起循环时翻转一次。
+ * 缝缺席/劣形/注册抛错 = 零注册 fail-soft + warn 留痕不阻载。
  * @returns 注销器（未注册时 no-op）——并入插件 disposer。
  */
 function registerTaskLoopSection(
   ctx: unknown,
-  _services: TaskLoopAssembly,
+  services: TaskLoopAssembly,
   _diagEmit: ForgeDiagEmitFace | undefined,
   diag: (line: string, level?: DiagLevel) => void,
 ): () => void {
@@ -1015,13 +1017,18 @@ function registerTaskLoopSection(
     const dispose = systemPrompt.section({
       name: FORGE_TASK_LOOP_SECTION_NAME,
       order: FORGE_TASK_LOOP_SECTION_ORDER,
-      text: (context) =>
-        context.agent?.session?.header?.origin === 'subagent'
-          ? LOOP_STATIC_SUBAGENT_MD
-          : LOOP_STATIC_MD,
+      text: (context) => {
+        if (context.agent?.session?.header?.origin === 'subagent')
+          return LOOP_STATIC_SUBAGENT_MD
+        const sessionId = context.agent?.id
+        return typeof sessionId === 'string' &&
+          services.registry.isEngaged(sessionId)
+          ? LOOP_STATIC_MD
+          : ''
+      },
     })
     diag(
-      '[task-loop] forge:task-loop 提示段经官方 systemPrompt.section 注册（静态常量——按 header.origin 二选一）',
+      '[task-loop] forge:task-loop 提示段经官方 systemPrompt.section 注册（子会话常驻；主会话按会话触达门控）',
       'info',
     )
     return typeof dispose === 'function' ? () => void dispose() : () => {}
