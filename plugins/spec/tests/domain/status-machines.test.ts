@@ -127,6 +127,17 @@ describe('边元数据契约（humanOnly / noteRequired）', () => {
     }
   })
 
+  it('spec：discarded 仅一条出边 draft，其余目标全部非法', () => {
+    expect(SPEC_STATES.states.discarded.targets).toEqual(['draft'])
+    for (const to of Object.keys(SPEC_STATES.states)) {
+      if (to === 'draft') continue
+      expect(specMachine.canTransition('discarded', to)).toMatchObject({
+        ok: false,
+        reason: 'ILLEGAL_EDGE',
+      })
+    }
+  })
+
   it('无元数据的合法边 edgeMeta 为 undefined', () => {
     expect(goalMachine.edgeMeta('pending', 'in_progress')).toBeUndefined()
     expect(specMachine.edgeMeta('approved', 'in_progress')).toBeUndefined()
