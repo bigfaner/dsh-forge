@@ -3,8 +3,9 @@
 //（awaiting_confirmation → in_progress，note 必填）。
 // human-only 守卫单点 = assertHumanActor（终审动词仅经对话 tool 径 / UI 径两合法入口——
 // agent 会话自动终审禁止 = 工具 description 显式声明 + skill 面纪律）；
-// completed 边仅本动词可写（机检锚 tests/structure/goal-human-only.test.ts：
-// goal_status 含 completed 的 UPDATE 全包仅本文件）。
+// completed 边仅两动词可写 = goal-finalize（人工径）+ goal-auto-confirm（事件径，note
+// 'auto-confirm:retro-done'；机检锚 tests/structure/goal-human-only.test.ts：
+// goal_status 含 completed 的 UPDATE 全包仅此两文件）。
 // 合法边判定真源 = goalMachine 边表（status-machine.md §4 映射 #2——assert 薄委托，
 // typed Error 直译 ERR_SPEC_GOAL_ILLEGAL_TRANSITION 携 from/to）。
 import { withTransaction } from '@dsh-forge/lib-db'
@@ -99,52 +100,11 @@ export function finalizeGoal(
       actor: input.actor,
       createdAt: ts,
     })
-    // Spec 级链式收口（code-design §3 第 6 步机械段二）：completed 写点 = 「Goals 全
-    // completed」边沿的唯一制造者——事务尾同判：全 completed ∧ spec 现值 in_progress →
-    // 同事务追加 spec awaiting_acceptance 两写（与 Goal 终审原子收口，零轮询）。
-    if (input.decision === 'completed') {
-      const statuses = repos.specs
-        .listGoalsBySpec(spec.id)
-        .map((g) => g.goalStatus)
-      const specNow = repos.specs.getBySlug(input.projectKey, input.specSlug)
-      if (statuses.every((s) => s === 'completed') && specNow !== undefined) {
-        // 存量自愈（bug ec682458——机械段一 approved→in_progress 触发点漏接期卡死的存量
-        // spec）：现值 approved 时同事务先补写机械段一（actor=plugin-tool），再链入机械段
-        // 二 awaiting_acceptance 两写——每步均为状态机合法边、不跳边，台账两行有序留痕；
-        // 现值已 in_progress 走原径，其余现值（draft/awaiting_approval/completed）不误写。
-        let specFrom: (typeof specNow)['specStatus'] = specNow.specStatus
-        if (specFrom === 'approved') {
-          const tsStart = now()
-          repos.specs.updateStatus(specNow.id, 'in_progress', tsStart)
-          repos.transitions.appendTransition({
-            id: generateId(),
-            entityKind: 'spec',
-            entityId: specNow.id,
-            fromStatus: 'approved',
-            toStatus: 'in_progress',
-            note: null,
-            actor: 'plugin-tool',
-            createdAt: tsStart,
-          })
-          specFrom = 'in_progress'
-        }
-        if (specFrom === 'in_progress') {
-          // 链写行取新时点（自愈径段一行先行——两行 created_at 严格有序）
-          const tsChain = now()
-          repos.specs.updateStatus(specNow.id, 'awaiting_acceptance', tsChain)
-          repos.transitions.appendTransition({
-            id: generateId(),
-            entityKind: 'spec',
-            entityId: specNow.id,
-            fromStatus: specFrom,
-            toStatus: 'awaiting_acceptance',
-            note: null,
-            actor: input.actor,
-            createdAt: tsChain,
-          })
-        }
-      }
-    }
+    chainCloseSpecIfAllGoalsComplete(deps, {
+      projectKey: input.projectKey,
+      specSlug: input.specSlug,
+      actor: input.actor,
+    })
   })
   return {
     goalId: goal.id,
@@ -153,5 +113,71 @@ export function finalizeGoal(
     decision: input.decision,
     note: input.note ?? null,
     actor: input.actor,
+  }
+}
+
+/** 链式收口入参（链写行 actor 随调用方径——人工径 = input.actor，事件径 = 'plugin-tool'）。 */
+export interface ChainCloseInput {
+  readonly projectKey: string
+  readonly specSlug: string
+  readonly actor: TransitionActor
+}
+
+/**
+ * Spec 级链式收口（code-design §3 第 6 步机械段二）：Goals 全 completed ∧ spec 现值
+ * in_progress → 同事务追加 spec awaiting_acceptance 两写；spec 现值 approved 先补写
+ * 机械段一（actor 固定 'plugin-tool'，存量自愈口径不变）；其余现值
+ * （draft/awaiting_approval/completed）不误写。
+ * 前置条件 = 调用方已处 in withTransaction 内——本函数不开事务、不捕获异常，
+ * 事务边界由调用方负责（completed 写与链式收口必须原子，零轮询）。
+ */
+export function chainCloseSpecIfAllGoalsComplete(
+  deps: GoalVerbDeps,
+  input: ChainCloseInput,
+): void {
+  const { repos } = deps
+  const now = deps.now ?? (() => new Date().toISOString())
+  const generateId = deps.generateId ?? (() => crypto.randomUUID())
+  const statuses = repos.specs
+    .listGoalsBySpec(
+      repos.specs.getBySlug(input.projectKey, input.specSlug)!.id,
+    )
+    .map((g) => g.goalStatus)
+  const specNow = repos.specs.getBySlug(input.projectKey, input.specSlug)
+  if (!statuses.every((s) => s === 'completed') || specNow === undefined) return
+  // 存量自愈（bug ec682458——机械段一 approved→in_progress 触发点漏接期卡死的存量
+  // spec）：现值 approved 时同事务先补写机械段一（actor=plugin-tool），再链入机械段
+  // 二 awaiting_acceptance 两写——每步均为状态机合法边、不跳边，台账两行有序留痕；
+  // 现值已 in_progress 走原径，其余现值（draft/awaiting_approval/completed）不误写。
+  let specFrom: (typeof specNow)['specStatus'] = specNow.specStatus
+  if (specFrom === 'approved') {
+    const tsStart = now()
+    repos.specs.updateStatus(specNow.id, 'in_progress', tsStart)
+    repos.transitions.appendTransition({
+      id: generateId(),
+      entityKind: 'spec',
+      entityId: specNow.id,
+      fromStatus: 'approved',
+      toStatus: 'in_progress',
+      note: null,
+      actor: 'plugin-tool',
+      createdAt: tsStart,
+    })
+    specFrom = 'in_progress'
+  }
+  if (specFrom === 'in_progress') {
+    // 链写行取新时点（自愈径段一行先行——两行 created_at 严格有序）
+    const tsChain = now()
+    repos.specs.updateStatus(specNow.id, 'awaiting_acceptance', tsChain)
+    repos.transitions.appendTransition({
+      id: generateId(),
+      entityKind: 'spec',
+      entityId: specNow.id,
+      fromStatus: specFrom,
+      toStatus: 'awaiting_acceptance',
+      note: null,
+      actor: input.actor,
+      createdAt: tsChain,
+    })
   }
 }
