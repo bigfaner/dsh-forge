@@ -11,7 +11,7 @@ import {
   type TaskSettlementsQueryInput,
 } from '@dsh-forge/lib-api/plugin-events'
 import type { DiagLevel } from '@dsh-forge/lib-diag'
-import type { PendingSpecIntents } from '../collab/pending.js'
+import type { PendingSpecIntents, SpecIntentDeps } from '../collab/pending.js'
 import type { ForgeSpecState } from '../collab/projection.js'
 import type { SpecAskFace } from '../faces.js'
 import type { SpecAssembly } from './default-assembly.js'
@@ -25,6 +25,11 @@ export interface TransitionCollabSeams {
   readonly pending: PendingSpecIntents
   readonly loggedOf: (session: object) => ForgeSpecState
   readonly askOf: () => SpecAskFace | undefined
+  /**
+   * 挂起/立即写入时点单源（bug fe72ceb9——transition_spec / finalize_goal /
+   * review_goal 流转成功后的自动锚定共用；缺席 = 三工具均不做自动锚定）。
+   */
+  readonly intent?: SpecIntentDeps
 }
 
 /** 装配入参（域服务装配产物 + 插件 ctx 结构化消费面 + 诊断线 + transition_spec 协作缝） */
@@ -109,6 +114,16 @@ export function assembleSpecToolFamily(input: ToolFamilyAssemblyInput): {
                 return undefined
               }
             },
+          },
+        }
+      : {}),
+    // Goal 族流转工具（finalize_goal / review_goal）流转成功后的自动锚定缝：
+    // intent 单源复用协作缝的同一构建（缺席 = 不锚定降级）；诊断线复用装配 diag。
+    ...(input.collabSeams?.intent !== undefined
+      ? {
+          goalAnchor: {
+            intent: input.collabSeams.intent,
+            diag: (line: string, level?: DiagLevel) => input.diag(line, level),
           },
         }
       : {}),

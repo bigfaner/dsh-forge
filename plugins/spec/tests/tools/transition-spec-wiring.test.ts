@@ -185,6 +185,16 @@ describe('transition_spec 装配接线（协作状态读缝 + 提问通道缝）
       expect(result.spec.specStatus).toBe('awaiting_approval')
       expect(result.next?.action).toBe('dispatch-review-auto')
       expect(typeof result.next?.hint).toBe('string')
+      // 自动锚定装配接线（bug fe72ceb9）：确认同意的流转成功后，collabSeams.intent
+      // 经 recordSpecIntent 把 forge/spec 意图写进会话日志（未接线形态 = 零事件，本断言红）
+      const anchorEvents = session.log.filter(
+        (entry) =>
+          entry.type === 'forge/spec' &&
+          (entry.data as { active?: boolean; slug?: string | null }).active ===
+            true &&
+          (entry.data as { slug?: string | null }).slug === 'wiring-probe',
+      )
+      expect(anchorEvents).toHaveLength(1)
     } finally {
       dispose()
     }

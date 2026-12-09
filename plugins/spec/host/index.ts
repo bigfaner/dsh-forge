@@ -422,6 +422,10 @@ export function registerSpecToolFamily(
           collabSeams: {
             pending: collab.pending,
             loggedOf: collab.loggedOf,
+            // 自动锚定写入缝（bug fe72ceb9）：transition_spec / finalize_goal /
+            // review_goal 流转成功后经 recordSpecIntent 写 forge/spec 意图——与
+            // enter_spec / exit_spec 共享同一 SpecIntentDeps 构建（单写者铁律）。
+            intent: createSpecIntentDeps(ctx, collab),
             askOf: () => {
               try {
                 return userQuestionsFaceOf(ctx)

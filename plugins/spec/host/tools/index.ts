@@ -39,6 +39,7 @@ import {
   createReviewGoalTool,
   createReviewObjectiveTool,
   createSpecStatsTool,
+  type GoalAnchorDeps,
 } from './goal-tools.js'
 import type { SpecToolDefinition } from './faces.js'
 
@@ -60,6 +61,11 @@ export interface SpecToolDeps {
    * askOf 提问通道现查缝；缺席 = 非协作态直通，行为与修订前一致）。
    */
   readonly transitionCollab?: TransitionSpecCollabDeps
+  /**
+   * finalize_goal / review_goal 流转成功后的自动锚定缝（bug fe72ceb9——缺席 = 不锚定，
+   * 行为与修订前一致）。
+   */
+  readonly goalAnchor?: GoalAnchorDeps
 }
 
 /** tool 定义组（键序 = FORGE_SPEC_TOOL_NAMES 列序——注册序单源） */
@@ -162,8 +168,8 @@ export function createSpecTools(deps: SpecToolDeps): SpecTools {
     queryMilestone: createQueryMilestoneTool(verbs),
     listMilestones: createListMilestonesTool(verbs),
     acceptSpec: createAcceptSpecTool(verbs),
-    finalizeGoal: createFinalizeGoalTool(verbs),
-    reviewGoal: createReviewGoalTool(verbs),
+    finalizeGoal: createFinalizeGoalTool(verbs, deps.goalAnchor),
+    reviewGoal: createReviewGoalTool(verbs, deps.goalAnchor),
     reviewObjective: createReviewObjectiveTool(verbs),
     specStats: createSpecStatsTool(verbs),
   }

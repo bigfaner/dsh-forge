@@ -17,12 +17,17 @@ import { createForgeToolServices } from '../../host/domain/specs/tool-service.js
 import {
   createSpecTools,
   FORGE_SPEC_TOOL_NAMES,
+  type SpecTools,
 } from '../../host/tools/index.js'
 import type { SpecToolExecFace } from '../../host/tools/faces.js'
 import type {
   AcMatchRow,
   AcSettlementsFace,
 } from '../../host/tools/projection.js'
+import {
+  PendingSpecIntents,
+  type SpecIntentDeps,
+} from '../../host/collab/pending.js'
 
 const CWD = 'Z:\\project\\demo'
 
@@ -846,6 +851,151 @@ describe('spec_stats（诊断——零新落库面）', () => {
       const allowed = Object.keys(success.properties)
       expect(Object.keys(value).filter((k) => !allowed.includes(k))).toEqual([])
       expect(allowed.filter((k) => !(k in value))).toEqual([])
+    } finally {
+      h.close()
+    }
+  })
+})
+
+// ─────────────────────────────────────────────────────────────────────────────
+// finalize_goal / review_goal 流转成功后的自动锚定（bug fe72ceb9）：工具成功即经
+// recordSpecIntent（enter_spec 同径——回合边界意图写入单源）写 forge/spec 意图
+// { active: true, slug }，不做同态去重（已锚同 slug 也写——投影对每条事件重算刷新
+// Spec Chip 阶段名）；goalAnchor 缺席 = 不锚定。
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** 自动锚定夹具：goalAnchor intent 缝替身（sink 收集 append 载荷；agentsOf 缺席 = 立即落日志）。 */
+function makeAnchorHarness() {
+  const h = harness()
+  const appended: { active: boolean; slug: string | null }[] = []
+  const intent: SpecIntentDeps = {
+    sink: {
+      append: (_session, _type, data) => {
+        appended.push(data)
+      },
+    },
+    pending: new PendingSpecIntents(),
+  }
+  const seam = allMetSeam()
+  const service = createForgeSpecsService({
+    db: h.domain.db,
+    repos: h.domain.repos,
+    writeSpecDoc: () => {},
+  })
+  const verbsSeamed = createForgeToolServices({
+    db: h.domain.db,
+    repos: h.domain.repos,
+    specs: service,
+    acSettlementsOf: () => seam,
+    onDiag: (payload) => h.diag.push(payload),
+  })
+  const tools = createSpecTools({
+    specs: service,
+    verbs: verbsSeamed,
+    goalAnchor: { intent },
+  })
+  return { ...h, tools, appended }
+}
+
+/** 驱动到 Goal auto_reviewing（送审→批准→开工→update_spec 尾部推进） */
+async function driveToAutoReviewing(tools: SpecTools): Promise<void> {
+  await tools.createSpec.execute(
+    { slug: 's1', title: '规格', goals: [{ title: 'G1', acs: ['判据 A'] }] },
+    execOf(),
+  )
+  await tools.transitionSpec.execute(
+    { slug: 's1', to: 'awaiting_approval' },
+    execOf(),
+  )
+  await tools.transitionSpec.execute({ slug: 's1', to: 'approved' }, execOf())
+  await tools.transitionSpec.execute(
+    { slug: 's1', to: 'in_progress' },
+    execOf(),
+  )
+  await tools.updateSpec.execute({ slug: 's1', title: '推进载体' }, execOf())
+}
+
+describe('finalize_goal / review_goal 流转成功后的自动锚定（bug fe72ceb9）', () => {
+  it('review_goal 提交 passed 成功：写锚点意图 { active: true, slug }', async () => {
+    const h = makeAnchorHarness()
+    try {
+      await driveToAutoReviewing(h.tools)
+
+      const reviewed = (await h.tools.reviewGoal.execute(
+        {
+          slug: 's1',
+          goal_seq: 1,
+          verdict: 'passed',
+          content: 'AC 对照全 met',
+        },
+        execOf(),
+      )) as { goal: { goalStatus: string } }
+      expect(reviewed.goal.goalStatus).toBe('awaiting_confirmation')
+
+      expect(h.appended).toEqual([{ active: true, slug: 's1' }])
+    } finally {
+      h.close()
+    }
+  })
+
+  it('finalize_goal 确认成功：写锚点意图 { active: true, slug }；已锚同 slug 也写（不重复去重）', async () => {
+    const h = makeAnchorHarness()
+    try {
+      await driveToAutoReviewing(h.tools)
+      await h.tools.reviewGoal.execute(
+        {
+          slug: 's1',
+          goal_seq: 1,
+          verdict: 'passed',
+          content: 'AC 对照全 met',
+        },
+        execOf(),
+      )
+
+      const done = (await h.tools.finalizeGoal.execute(
+        { slug: 's1', goal_seq: 1, decision: 'completed' },
+        execOf(),
+      )) as { goal: { goalStatus: string } }
+      expect(done.goal.goalStatus).toBe('completed')
+
+      // review_goal 与 finalize_goal 各写一次——同 slug 同态不去重（刷新投影）
+      expect(h.appended).toEqual([
+        { active: true, slug: 's1' },
+        { active: true, slug: 's1' },
+      ])
+    } finally {
+      h.close()
+    }
+  })
+
+  it('goalAnchor 缺席：工具照常成功，零锚定写入', async () => {
+    const h = harness()
+    try {
+      const seam = allMetSeam()
+      const service = createForgeSpecsService({
+        db: h.domain.db,
+        repos: h.domain.repos,
+        writeSpecDoc: () => {},
+      })
+      const verbsSeamed = createForgeToolServices({
+        db: h.domain.db,
+        repos: h.domain.repos,
+        specs: service,
+        acSettlementsOf: () => seam,
+        onDiag: (payload) => h.diag.push(payload),
+      })
+      const tools = createSpecTools({ specs: service, verbs: verbsSeamed })
+      await driveToAutoReviewing(tools)
+      const reviewed = (await tools.reviewGoal.execute(
+        {
+          slug: 's1',
+          goal_seq: 1,
+          verdict: 'passed',
+          content: 'AC 对照全 met',
+        },
+        execOf(),
+      )) as { goal: { goalStatus: string } }
+      expect(reviewed.goal.goalStatus).toBe('awaiting_confirmation')
     } finally {
       h.close()
     }

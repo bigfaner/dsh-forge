@@ -17,8 +17,10 @@ import {
   requiredString,
   ToolArgsError,
 } from '@dsh-forge/lib-api/tools/args'
+import type { DiagLevel } from '@dsh-forge/lib-diag'
 import type { ReviewRow } from '../db/row-types.js'
 import type { ForgeToolServices } from '../domain/specs/tool-service.js'
+import { recordSpecIntent, type SpecIntentDeps } from '../collab/pending.js'
 import {
   requireSessionCwd,
   type SpecToolDefinition,
@@ -30,6 +32,42 @@ import {
   goalStage,
   REVIEW_ENTITY_LABELS,
 } from './status-labels.js'
+
+// ── finalize_goal / review_goal 流转成功后的自动锚定（bug fe72ceb9）──
+
+/** Goal 族流转工具的自动锚定缝（缺席 = 不锚定，行为与修订前一致） */
+export interface GoalAnchorDeps {
+  /** 挂起/立即写入时点单源（sink + agents 回合边界 + 单槽 pending——与 enter_spec 同径） */
+  readonly intent?: SpecIntentDeps
+  /** 诊断发射缝（锚定写入失败 warn 留痕——AGENTS §7；缺席 = 静默） */
+  readonly diag?: (line: string, level?: DiagLevel) => void
+}
+
+/**
+ * 流转成功后的自动锚定：经 recordSpecIntent（enter_spec 同径——回合边界意图写入，
+ * 单写者铁律）写 forge/spec 意图 { active: true, slug }。不做同态去重——已锚同 slug
+ * 也写，让投影对每条 forge/spec 事件重算、刷新 Spec Chip 的阶段名。会话缺席 = 静默
+ * 跳过；写入失败不回滚已成功的流转——warn 留痕。
+ */
+function anchorAfterSuccess(
+  deps: GoalAnchorDeps | undefined,
+  exec: SpecToolExecFace,
+  slug: string,
+  tool: string,
+): void {
+  const intent = deps?.intent
+  if (intent === undefined) return
+  const session = exec.agent?.session
+  if (session === undefined) return
+  try {
+    recordSpecIntent(intent, session, { active: true, slug })
+  } catch (cause) {
+    deps?.diag?.(
+      `[spec] ${tool} 流转后自动锚定写入失败（流转已生效，锚未写）：${cause instanceof Error ? cause.message : String(cause)}`,
+      'warn',
+    )
+  }
+}
 
 // ── accept_spec（human-only）──
 
@@ -106,12 +144,13 @@ export function createAcceptSpecTool(
 
 export function createFinalizeGoalTool(
   verbs: ForgeToolServices,
+  anchor?: GoalAnchorDeps,
 ): SpecToolDefinition {
   const TOOL = 'finalize_goal'
   return {
     name: TOOL,
     description:
-      "Human-only Goal finalization: decision='completed' confirms achievement (awaiting_confirmation → completed), decision='rejected' sends back (→ in_progress; note REQUIRED). Call only on an explicit user decision — agent sessions must never auto-complete a goal. Chain edge: when all goals of the spec are completed the spec moves to awaiting_acceptance atomically.",
+      "Human-only Goal finalization: decision='completed' confirms achievement (awaiting_confirmation → completed), decision='rejected' sends back (→ in_progress; note REQUIRED). Call only on an explicit user decision — agent sessions must never auto-complete a goal. Chain edge: when all goals of the spec are completed the spec moves to awaiting_acceptance atomically. On a successful finalization the session is also anchored to this spec (forge/spec intent { active: true, slug } written via the same turn-boundary intent path as enter_spec), refreshing the Spec Chip.",
     parameters: {
       type: 'object',
       properties: {
@@ -155,9 +194,10 @@ export function createFinalizeGoalTool(
     async execute(args: unknown, exec: SpecToolExecFace) {
       return callToolFace(async () => {
         const a = requireArgsObject(args, TOOL)
+        const slug = requiredString(a, 'slug', TOOL)
         const result = verbs.finalizeGoal({
           cwd: requireSessionCwd(exec),
-          slug: requiredString(a, 'slug', TOOL),
+          slug,
           goalSeq: requiredPositiveInteger(a, 'goal_seq'),
           decision: requiredEnum<'completed' | 'rejected'>(
             a,
@@ -169,6 +209,8 @@ export function createFinalizeGoalTool(
             ? { note: optionalString(a, 'note', TOOL)! }
             : {}),
         })
+        // 流转成功后自动锚定（bug fe72ceb9）：human-only 确认即用户授权，写入锚点意图
+        anchorAfterSuccess(anchor, exec, slug, TOOL)
         return { goal: result.goal }
       })
     },
@@ -179,12 +221,13 @@ export function createFinalizeGoalTool(
 
 export function createReviewGoalTool(
   verbs: ForgeToolServices,
+  anchor?: GoalAnchorDeps,
 ): SpecToolDefinition {
   const TOOL = 'review_goal'
   return {
     name: TOOL,
     description:
-      "Submit a Goal review report and drive the state machine (writer = review agent; humans never fill this): verdict='passed' advances auto_reviewing → awaiting_confirmation; verdict='failed' reverts to in_progress (gap_note REQUIRED — one-line gap localization). Precondition: the goal must be in auto_reviewing.",
+      "Submit a Goal review report and drive the state machine (writer = review agent; humans never fill this): verdict='passed' advances auto_reviewing → awaiting_confirmation; verdict='failed' reverts to in_progress (gap_note REQUIRED — one-line gap localization). Precondition: the goal must be in auto_reviewing. On a successful review submission the session is also anchored to this spec (forge/spec intent { active: true, slug } written via the same turn-boundary intent path as enter_spec), refreshing the Spec Chip.",
     parameters: {
       type: 'object',
       properties: {
@@ -234,9 +277,10 @@ export function createReviewGoalTool(
     async execute(args: unknown, exec: SpecToolExecFace) {
       return callToolFace(async () => {
         const a = requireArgsObject(args, TOOL)
+        const slug = requiredString(a, 'slug', TOOL)
         const result = verbs.reviewGoal({
           cwd: requireSessionCwd(exec),
-          slug: requiredString(a, 'slug', TOOL),
+          slug,
           goalSeq: requiredPositiveInteger(a, 'goal_seq'),
           verdict: requiredEnum<'passed' | 'failed'>(
             a,
@@ -247,6 +291,8 @@ export function createReviewGoalTool(
           content: requiredString(a, 'content', TOOL),
           gapNote: optionalStringField(a, 'gap_note'),
         })
+        // 流转成功后自动锚定（bug fe72ceb9）：复核提交成功即写入锚点意图（刷新 Spec Chip）
+        anchorAfterSuccess(anchor, exec, slug, TOOL)
         return { review: result.review, goal: result.goal }
       })
     },
