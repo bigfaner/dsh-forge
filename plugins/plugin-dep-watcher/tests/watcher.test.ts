@@ -380,6 +380,66 @@ describe('plugin-dep-watcher 接线层', () => {
     expect(handle.dedupedKeysOf(fiber)).toBeUndefined()
   })
 
+  it('[AC-重执行-去重] 观察面重挂载（重执行/重挂载径）后同一缺席不再重发：进程级去重状态保留', () => {
+    const ctx = new Context()
+    const fiber = ctx.plugin(
+      pluginNeeding('remounted-dedup', 'remount-stable-key'),
+    )
+    // 第一观察面实例：报一次
+    const first = attachWatcher(ctx)
+    first.clock.advance(40)
+    first.handle.dispose()
+    expect(
+      first.diags.filter(
+        (d) => d.event === 'plugin-dep-absence' && d.level === 'error',
+      ),
+    ).toHaveLength(1)
+    expect(first.handle.dedupedKeysOf(fiber)).toEqual(['remount-stable-key'])
+
+    // 第二实例：同树重挂接（模拟 fiber 重执行/重挂载——同 fiber 对象、同 uid）
+    const second = attachWatcher(ctx)
+    second.clock.advance(40)
+    second.handle.dispose()
+    expect(
+      second.diags.filter(
+        (d) => d.event === 'plugin-dep-absence' && d.level === 'error',
+      ),
+    ).toHaveLength(0)
+    // 全程（两个实例合计）同 uid 同服务键恰一组
+    const all = [...first.diags, ...second.diags]
+    expect(
+      all.filter(
+        (d) => d.event === 'plugin-dep-absence' && d.level === 'error',
+      ),
+    ).toHaveLength(1)
+    expect(second.handle.dedupedKeysOf(fiber)).toEqual(['remount-stable-key'])
+  })
+
+  it('[AC-attached] 观察面每次挂载发一条带实例标记的 plugin-dep-watcher-attached 诊断（info）', () => {
+    const ctx = new Context()
+    const first = attachWatcher(ctx)
+    first.clock.advance(40)
+    first.handle.dispose()
+    const attached = first.diags.filter(
+      (d) => d.event === 'plugin-dep-watcher-attached',
+    )
+    expect(attached).toHaveLength(1)
+    expect(attached[0]?.level).toBe('info')
+    expect(attached[0]?.message).toContain('#')
+    expect(attached[0]?.message.length).toBeGreaterThan(0)
+
+    // 第二次挂载：再发恰一条，实例标记递增（message 不与首条相同）
+    const second = attachWatcher(ctx)
+    second.clock.advance(40)
+    second.handle.dispose()
+    const attached2 = second.diags.filter(
+      (d) => d.event === 'plugin-dep-watcher-attached',
+    )
+    expect(attached2).toHaveLength(1)
+    expect(attached2[0]?.level).toBe('info')
+    expect(attached2[0]?.message).not.toBe(attached[0]?.message)
+  })
+
   it('[AC-卸载-未报过] 从未报过缺席的插件被直接卸载后，推满去抖窗口零输出', async () => {
     const ctx = new Context()
     const { diags, handle, clock } = attachWatcher(ctx)
@@ -390,7 +450,10 @@ describe('plugin-dep-watcher 接线层', () => {
     clock.advance(40)
     handle.dispose()
 
-    expect(diags).toHaveLength(0)
+    // attached 自报（进程级新增诊断面）之外零输出
+    expect(
+      diags.filter((d) => d.event !== 'plugin-dep-watcher-attached'),
+    ).toHaveLength(0)
     expect(handle.dedupedKeysOf(fiber)).toBeUndefined()
   })
 

@@ -167,9 +167,13 @@ describe('plugin-dep-watcher 官方 loader 装载形态', () => {
     expect(warn?.message).toContain('可降级')
 
     // Loader 自身与无 entry 的 fiber（isolate、具名无依赖插件）零诊断：
-    // 全部诊断恰为上面两条，无任何以 Loader/isolate/named-plugin 为标识的输出
-    expect(diags).toHaveLength(2)
-    for (const d of diags) {
+    // 除挂载自报（plugin-dep-watcher-attached，disc-2 新增诊断面）外恰两条缺席/
+    // 恢复诊断，无任何以 Loader/isolate/named-plugin 为标识的输出
+    const nonAttached = diags.filter(
+      (d) => d.event !== 'plugin-dep-watcher-attached',
+    )
+    expect(nonAttached).toHaveLength(2)
+    for (const d of nonAttached) {
       expect(d.pluginName).not.toBe('Loader')
       expect(d.pluginName).not.toBe('isolate')
       expect(d.pluginName).not.toBe('named-plugin')
