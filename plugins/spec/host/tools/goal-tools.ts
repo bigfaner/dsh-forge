@@ -412,6 +412,10 @@ export function createSpecStatsTool(
               'Project key the stats were computed for (derived from session cwd).',
           },
           specCount: { type: 'number', description: 'Spec count.' },
+          discardedCount: {
+            type: 'number',
+            description: 'Discarded spec count (included in specCount).',
+          },
           goalCount: { type: 'number', description: 'Goal count.' },
           acCount: { type: 'number', description: 'AC count.' },
           goalStatusCounts: {
@@ -427,6 +431,7 @@ export function createSpecStatsTool(
         required: [
           'projectKey',
           'specCount',
+          'discardedCount',
           'goalCount',
           'acCount',
           'goalStatusCounts',
@@ -437,13 +442,14 @@ export function createSpecStatsTool(
         if (isForgeToolFailure(value)) return formatFailure(value)
         const v = value as {
           specCount: number
+          discardedCount: number
           goalCount: number
           acCount: number
           goalStatusCounts: Record<string, number>
           projectionStateCounts: Record<string, number>
         }
         return formatOk(
-          `Spec 统计：${String(v.specCount)} 个 Spec / ${String(v.goalCount)} 个 Goal / ${String(v.acCount)} 条 AC`,
+          `Spec 统计：${String(v.specCount)} 个 Spec（其中废弃 ${String(v.discardedCount)}） / ${String(v.goalCount)} 个 Goal / ${String(v.acCount)} 条 AC`,
           [
             `- goals: ${Object.entries(v.goalStatusCounts)
               .map(([k, n]) => `${k}:${String(n)}`)

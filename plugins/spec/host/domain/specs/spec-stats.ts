@@ -17,6 +17,8 @@ import type { GoalVerbDeps } from './goal-advance.js'
 export interface SpecStatsPayload {
   readonly projectKey: string
   readonly specCount: number
+  /** 废弃态 spec 计数（specCount 维持全量口径含 discarded——spec-discard-and-delete §5） */
+  readonly discardedCount: number
   readonly goalCount: number
   readonly acCount: number
   readonly goalStatusCounts: Readonly<Record<GoalStatus, number>>
@@ -27,6 +29,7 @@ export interface SpecStatsPayload {
 export interface SpecStatsInput {
   readonly projectKey: string
   readonly specCount: number
+  readonly discardedCount: number
   readonly goalRows: ReadonlyArray<{ readonly goalStatus: GoalStatus }>
   readonly acCount: number
   readonly projectionRows: ReadonlyArray<{ readonly state: AcProjectionState }>
@@ -69,6 +72,7 @@ export function summarizeSpecs(input: SpecStatsInput): SpecStatsPayload {
   return {
     projectKey: input.projectKey,
     specCount: input.specCount,
+    discardedCount: input.discardedCount,
     goalCount: input.goalRows.length,
     acCount: input.acCount,
     goalStatusCounts: countGoalStatuses(input.goalRows),
@@ -85,6 +89,9 @@ export async function specStats(
   input: { readonly projectKey: string },
 ): Promise<SpecStatsPayload> {
   const specs = deps.repos.specs.list(input.projectKey)
+  const discardedCount = specs.filter(
+    (s) => s.specStatus === 'discarded',
+  ).length
   const goalRows = specs.flatMap((s) => deps.repos.specs.listGoalsBySpec(s.id))
   const acRows = goalRows.flatMap((g) => deps.repos.specs.listAcsByGoal(g.id))
 
@@ -111,6 +118,7 @@ export async function specStats(
   const payload = summarizeSpecs({
     projectKey: input.projectKey,
     specCount: specs.length,
+    discardedCount,
     goalRows,
     acCount: acRows.length,
     projectionRows: projection,
@@ -119,7 +127,7 @@ export async function specStats(
     event: 'spec-milestone',
     level: 'info',
     message:
-      `spec 里程诊断：project=${payload.projectKey} specs=${payload.specCount} goals=${payload.goalCount} acs=${payload.acCount} ` +
+      `spec 里程诊断：project=${payload.projectKey} specs=${payload.specCount} discarded=${payload.discardedCount} goals=${payload.goalCount} acs=${payload.acCount} ` +
       `goalStatus={${Object.entries(payload.goalStatusCounts)
         .map(([k, v]) => `${k}:${v}`)
         .join(', ')}} ` +

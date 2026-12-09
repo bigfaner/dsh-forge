@@ -1,20 +1,32 @@
 // spec-stats 单测（plugin-spec-roadmaps 1.11，code-design §5 测试锚）——
 //   · summarizeSpecs 纯函数计数/分布分支（零替身，直喂值对象）；
 //   · specStats 诊断动词 diag 桩 payload 逐字段断言（onDiag 注入桩，替身位置 =
-//     SpecVerbDeps.onDiag；投影缝缺席 = 全 AC no-task-data 降级）。
+//     SpecVerbDeps.onDiag；投影缝缺席 = 全 AC no-task-data 降级）；
+//   · SPEC_STATUSES 声明序锁定：discarded 排在 completed 之后（spec-discard-and-delete）。
 import { describe, expect, it } from 'vitest'
 import {
   specStats,
   summarizeSpecs,
 } from '../../host/domain/specs/spec-stats.js'
-import type { GoalStatus } from '../../host/db/row-types.js'
+import type { GoalStatus, SpecStatus } from '../../host/db/row-types.js'
+import { SPEC_STATUSES } from '../../host/db/row-types.js'
 import type { SpecDomainDb } from '../../host/db/connection.js'
+
+describe('SPEC_STATUSES 声明序（状态序单源锁定）', () => {
+  it('discarded 在词表内且排在 completed 之后', () => {
+    const completedIdx = SPEC_STATUSES.indexOf('completed')
+    const discardedIdx = SPEC_STATUSES.indexOf('discarded')
+    expect(completedIdx).toBeGreaterThanOrEqual(0)
+    expect(discardedIdx).toBeGreaterThan(completedIdx)
+  })
+})
 
 describe('summarizeSpecs（纯函数——计数/分布分支）', () => {
   it('空输入 = 全零分布（键集封闭：六 goal 态 + 四投影态）', () => {
     const out = summarizeSpecs({
       projectKey: 'p',
       specCount: 0,
+      discardedCount: 0,
       goalRows: [],
       acCount: 0,
       projectionRows: [],
@@ -22,6 +34,7 @@ describe('summarizeSpecs（纯函数——计数/分布分支）', () => {
     expect(out).toEqual({
       projectKey: 'p',
       specCount: 0,
+      discardedCount: 0,
       goalCount: 0,
       acCount: 0,
       goalStatusCounts: {
@@ -50,6 +63,7 @@ describe('summarizeSpecs（纯函数——计数/分布分支）', () => {
     const out = summarizeSpecs({
       projectKey: 'demo',
       specCount: 2,
+      discardedCount: 1,
       goalRows,
       acCount: 4,
       projectionRows: [
@@ -60,6 +74,7 @@ describe('summarizeSpecs（纯函数——计数/分布分支）', () => {
       ],
     })
     expect(out.specCount).toBe(2)
+    expect(out.discardedCount).toBe(1)
     expect(out.goalCount).toBe(4)
     expect(out.acCount).toBe(4)
     expect(out.goalStatusCounts).toEqual({
@@ -79,11 +94,15 @@ describe('summarizeSpecs（纯函数——计数/分布分支）', () => {
 })
 
 describe('specStats（diag 桩 payload 逐字段断言）', () => {
+  const specs: { id: string; specStatus: SpecStatus }[] = [
+    { id: 's1', specStatus: 'in_progress' },
+    { id: 's2', specStatus: 'discarded' },
+  ]
   const depsStub = {
     db: {} as SpecDomainDb['db'],
     repos: {
       specs: {
-        list: () => [{ id: 's1' }, { id: 's2' }],
+        list: () => specs,
         listGoalsBySpec: (specId: string) =>
           specId === 's1'
             ? [
@@ -110,6 +129,7 @@ describe('specStats（diag 桩 payload 逐字段断言）', () => {
     const message = line['message'] as string
     expect(message).toContain('project=demo')
     expect(message).toContain('specs=2')
+    expect(message).toContain('discarded=1')
     expect(message).toContain('goals=3')
     expect(message).toContain('acs=3')
     expect(message).toContain(
@@ -121,6 +141,8 @@ describe('specStats（diag 桩 payload 逐字段断言）', () => {
     // 双承载：返回值与 diag payload 同口径
     expect(out.projectKey).toBe('demo')
     expect(out.specCount).toBe(2)
+    // 总数含 discarded（全量口径），discardedCount 单列废弃计数
+    expect(out.discardedCount).toBe(1)
     expect(out.goalCount).toBe(3)
     expect(out.acCount).toBe(3)
   })
