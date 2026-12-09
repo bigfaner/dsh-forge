@@ -4,6 +4,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   FORGE_LOOP_STARTED,
+  FORGE_RETRO_DONE,
   FORGE_SPEC_ANCHOR_QUERY,
   FORGE_SPEC_LIST_QUERY,
   FORGE_SPEC_TRANSITIONED,
@@ -11,10 +12,12 @@ import {
   FORGE_TASK_SETTLEMENTS_QUERY,
   SPEC_TIERS_QUERY_EVENT,
   emitForgeLoopStarted,
+  emitForgeRetroDone,
   emitForgeSpecTransitioned,
   emitForgeTaskSettled,
   emitSpecTiersQuery,
   onForgeLoopStarted,
+  onForgeRetroDone,
   onForgeSpecTransitioned,
   onForgeTaskSettled,
   onSpecTiersQuery,
@@ -303,6 +306,40 @@ describe('三个告知事件（emit 分发）：发射与挂接', () => {
       expect(on.disposed[0]).toBe(true)
     },
   )
+})
+
+// ─────────────────────────── forge/retro-done（goal-auto-confirm-on-retro-done design §1） ───────────────────────────
+
+describe('FORGE_RETRO_DONE 告知事件三件套', () => {
+  it('事件名常量 = forge/retro-done', () => {
+    expect(FORGE_RETRO_DONE).toBe('forge/retro-done')
+  })
+
+  it('emitForgeRetroDone：载荷透传、事件名常量发射、返回 void', () => {
+    const handler = vi.fn()
+    const on = fakeOn()
+    on(FORGE_RETRO_DONE, handler)
+    const emit = fakeEmit(on.handlers)
+    const payload = { projectKey: 'my-project', containerSlug: 'auth-refactor' }
+    const returned = emitForgeRetroDone(emit, payload)
+    expect(returned).toBeUndefined()
+    expect(handler).toHaveBeenCalledWith(payload)
+    expect(emit.events).toEqual([FORGE_RETRO_DONE])
+  })
+
+  it('onForgeRetroDone：载荷类型化透传、注销器透传', () => {
+    const on = fakeOn()
+    const handler = vi.fn<(payload: unknown) => void>()
+    const payload = { projectKey: 'my-project', containerSlug: 'auth-refactor' }
+    const dispose = onForgeRetroDone(on, (p) => handler(p))
+
+    expect(on.handlers).toHaveLength(1)
+    on.handlers[0]?.(payload)
+    expect(handler).toHaveBeenCalledWith(payload)
+    expect(on.disposed[0]).toBe(false)
+    dispose()
+    expect(on.disposed[0]).toBe(true)
+  })
 })
 
 const AGGREGATE = {

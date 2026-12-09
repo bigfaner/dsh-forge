@@ -170,6 +170,15 @@ export interface SpecTransitionedPayload {
   readonly to: string
 }
 
+// ── forge/retro-done（emit：task-loop→spec，Goal 自动确认——goal-auto-confirm-on-retro-done design §1）
+
+export const FORGE_RETRO_DONE = 'forge/retro-done' as const
+
+export interface RetroDonePayload {
+  readonly projectKey: string
+  readonly containerSlug: string
+}
+
 // ── 要数据（serial 分发）：三个查询事件
 
 export const FORGE_TASK_SETTLEMENTS_QUERY =
@@ -235,6 +244,7 @@ declare module '@deepseek-ai/cordis' {
     'forge/loop-started': (payload: LoopStartedPayload) => void
     'forge/task-settled': (payload: TaskSettledPayload) => void
     'forge/spec-transitioned': (payload: SpecTransitionedPayload) => void
+    'forge/retro-done': (payload: RetroDonePayload) => void
     'forge/task-settlements-query': (
       input: TaskSettlementsQueryInput,
     ) => Promise<TaskSettlementsAggregate>
@@ -283,6 +293,10 @@ export const onForgeTaskSettled =
 export const onForgeSpecTransitioned = makeNotifyOn<SpecTransitionedPayload>(
   FORGE_SPEC_TRANSITIONED,
 )
+
+export const emitForgeRetroDone = makeEmit<RetroDonePayload>(FORGE_RETRO_DONE)
+
+export const onForgeRetroDone = makeNotifyOn<RetroDonePayload>(FORGE_RETRO_DONE)
 
 // ── 三个 serial 查询事件：提供方类型化挂接（工厂产物——串行查询的
 //    消费方判定走 lib-call，不靠文本子串）。载荷入参类型化；返回值 unknown 透传。 ──
