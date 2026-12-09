@@ -54,6 +54,7 @@
   "dependencies": {
     "@dsh-forge/expert-squad": "file:../expert-squad",
     "@dsh-forge/knowledge": "file:../knowledge",
+    "@dsh-forge/plugin-dep-watcher": "file:../plugin-dep-watcher",
     "@dsh-forge/project": "file:../project",
     "@dsh-forge/spec": "file:../spec",
     "@dsh-forge/task-loop": "file:../task-loop"
