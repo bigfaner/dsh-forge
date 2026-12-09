@@ -80,6 +80,7 @@ import {
   emitForgeLoopStarted,
   emitForgeTaskSettled,
   onForgeTaskSettlementsQuery,
+  onForgeTaskCardsQuery,
   queryForgeExpertList,
   type LoopStartedPayload,
   type PluginEventEmit,
@@ -571,9 +572,15 @@ export function assembleTaskLoopToolFamily(
           q.containerSlugs,
         ),
       )
+      // forge/task-cards-query 监听（spec 删除守卫取数——forgeTasks 服务键 M2 退役后的
+      // 既定查询事件径）：应答 = services.tasks.listTasks 同一 projectKey/slug 口径的
+      // 全状态卡行（[] = 零卡合法答复）。随 ctx.on fiber 卸载自动撤销（与上一监听同径）。
+      onForgeTaskCardsQuery(onFace, (q) =>
+        services.tasks.listTasks({ projectKey: q.projectKey, slug: q.slug }),
+      )
     } else {
       input.diag?.(
-        '[task-loop] ctx.on 缺席（非 cordis 宿主）——forge/task-settlements-query 监听未挂接，查询侧按无应答降级',
+        '[task-loop] ctx.on 缺席（非 cordis 宿主）——forge/task-settlements-query 与 forge/task-cards-query 监听未挂接，查询侧按无应答降级',
         'warn',
       )
     }
