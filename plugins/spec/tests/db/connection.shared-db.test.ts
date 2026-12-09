@@ -94,12 +94,13 @@ describe('spec 共库分域版本线（bug 34645ce2）', () => {
       .all(SPEC_DB_SCHEMA_DOMAIN)
     expect(rows).toEqual([
       { domain: SPEC_DB_SCHEMA_DOMAIN, version: 1 },
+      { domain: SPEC_DB_SCHEMA_DOMAIN, version: 2 },
       { domain: SPEC_DB_SCHEMA_DOMAIN, version: SPEC_DB_SCHEMA_VERSION },
     ])
     again.db.close()
   })
 
-  it('单装缺省路径零变化：spec 自持库版本线 = 上限 2', () => {
+  it('单装缺省路径零变化：spec 自持库版本线 = 上限 3', () => {
     dir ??= mkdtempSync(join(tmpdir(), 'spec-shared-db-'))
     const file = join(dir, `solo-${Math.random().toString(36).slice(2)}.db`)
     const domain = openSpecDb('.', { file })
@@ -112,6 +113,7 @@ describe('spec 共库分域版本线（bug 34645ce2）', () => {
         .all()
       expect(rows).toEqual([
         { version: 1 },
+        { version: 2 },
         { version: SPEC_DB_SCHEMA_VERSION },
       ])
     } finally {

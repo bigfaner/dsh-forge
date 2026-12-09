@@ -78,13 +78,13 @@ function insertGoal(
 }
 
 describe('lineage（v1 新线）', () => {
-  it('v1 = 首迁移、schema 版本上限 = 2（v2 重建线见 migrations-v2 测试）', () => {
+  it('v1 = 首迁移、schema 版本上限 = 3（v2/v3 重建线见 migrations-v2 / migrations-v3 测试）', () => {
     expect(SPEC_MIGRATIONS).toHaveLength(1)
     expect(SPEC_MIGRATIONS[0]!.version).toBe(1)
-    expect(SPEC_DB_SCHEMA_VERSION).toBe(2)
+    expect(SPEC_DB_SCHEMA_VERSION).toBe(3)
   })
 
-  it('全新库：schema_meta 落 version 1+2；打开幂等（重开不重迁移、数据保留）', () => {
+  it('全新库：schema_meta 落 version 1+2+3；打开幂等（重开不重迁移、数据保留）', () => {
     const { domain, home } = fileDb()
     try {
       insertSpec(domain)
@@ -97,7 +97,7 @@ describe('lineage（v1 新线）', () => {
             .prepare(`SELECT version FROM schema_meta ORDER BY version`)
             .all() as Array<{ version: number }>
         ).map((r) => r.version),
-      ).toEqual([1, 2])
+      ).toEqual([1, 2, 3])
       expect(second.db.prepare(`SELECT id FROM spec_specs`).all()).toEqual([
         { id: 'sp-1' },
       ])

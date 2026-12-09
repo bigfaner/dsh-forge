@@ -14,9 +14,10 @@ import type { Migration } from '@dsh-forge/lib-db'
 
 /**
  * spec.db schema 版本上限（独立版本线；version 1 起新线，version 2 = plugin-spec-roadmaps
- * v2 目标域表族 + spec_specs/spec_transitions 六态/统一台账重建——语句正本 version-2.ts）。
+ * v2 目标域表族 + spec_specs/spec_transitions 六态/统一台账重建——语句正本 version-2.ts；
+ * version 3 = spec_specs 七态 CHECK 重建（含 discarded）——语句正本 version-3.ts）。
  */
-export const SPEC_DB_SCHEMA_VERSION = 2
+export const SPEC_DB_SCHEMA_VERSION = 3
 
 /**
  * 分域版本线锚（R3-dba「锚域不锚表集合」）：openDatabase domain 选项值——共库形态下

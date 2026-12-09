@@ -37,13 +37,13 @@ function v1Db(): { home: string } {
 }
 
 describe('lineage（v2 重建线）', () => {
-  it('v2 = 单迁移、版本 2；版本上限 = 2', () => {
+  it('v2 = 单迁移、版本 2；版本上限 = 3', () => {
     expect(SPEC_MIGRATIONS_V2).toHaveLength(1)
     expect(SPEC_MIGRATIONS_V2[0]!.version).toBe(2)
-    expect(SPEC_DB_SCHEMA_VERSION).toBe(2)
+    expect(SPEC_DB_SCHEMA_VERSION).toBe(3)
   })
 
-  it('全新库：schema_meta spec 域直落 version 2；八域表全在场', () => {
+  it('全新库：schema_meta spec 域直落 version 1+2+3；八域表全在场', () => {
     const home = mkdtempSync(join(tmpdir(), 'spec-db-v2-fresh-'))
     homes.push(home)
     const domain = openSpecDb(home)
@@ -57,7 +57,7 @@ describe('lineage（v2 重建线）', () => {
           version: number
         }>
       ).map((r) => r.version)
-      expect(versions).toEqual([1, 2])
+      expect(versions).toEqual([1, 2, 3])
       const names = (
         domain.db
           .prepare(

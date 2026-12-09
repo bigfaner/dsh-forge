@@ -13,6 +13,7 @@ import {
   type SpecDbTables,
 } from './migrations/version-1.js'
 import { SPEC_MIGRATIONS_V2 } from './migrations/version-2.js'
+import { SPEC_MIGRATIONS_V3 } from './migrations/version-3.js'
 import { SpecRepo } from './repositories/spec-repo.js'
 import { TransitionsRepo } from './repositories/transitions-repo.js'
 import { DocsRepo } from './repositories/docs-repo.js'
@@ -25,12 +26,17 @@ export {
   SPEC_DB_SCHEMA_VERSION,
   SPEC_MIGRATIONS,
   SPEC_MIGRATIONS_V2,
+  SPEC_MIGRATIONS_V3,
   specTableNames,
   type SpecDbTables,
 }
 
-/** 完整迁移序列（v1 新线 + v2 重建——openDatabase 参数化传入，禁硬编码 import 中央序列）。 */
-export const SPEC_MIGRATION_CHAIN = [...SPEC_MIGRATIONS, ...SPEC_MIGRATIONS_V2]
+/** 完整迁移序列（v1 新线 + v2/v3 重建——openDatabase 参数化传入，禁硬编码 import 中央序列）。 */
+export const SPEC_MIGRATION_CHAIN = [
+  ...SPEC_MIGRATIONS,
+  ...SPEC_MIGRATIONS_V2,
+  ...SPEC_MIGRATIONS_V3,
+]
 
 export interface SpecDbOpts {
   /** 库文件覆盖（':memory:' 供域逻辑测试；缺省 = {home}/forge/db/spec/spec.db） */
