@@ -1,7 +1,7 @@
 // 协作状态两工具注册装配单测（spec-review-and-design 6.2）——
 // ① 双态注册：协作状态投影处于激活与未激活两种取值下，注册清单均含 enter_spec 与
 //    exit_spec（工具表「常驻注册」——不按协作状态动态放行）；
-// ② 投影服务未就绪（sessionProjections 缝缺席 / register 失败 / 句柄尚未就绪）时，
+// ② 投影服务未就绪（register 失败 / 句柄尚未就绪）时，
 //    调用任一工具以 ERR_SPEC_STATE_UNAVAILABLE 拒绝——注册本身不受影响，fail-loud
 //    拒在调用期（工具表 ERR_SPEC_STATE_UNAVAILABLE 行）；
 // ③ 句柄就绪后同一装配恢复可用（含 sink 的会话绑定写入路径冒烟）；
@@ -26,7 +26,6 @@ const flush = (): Promise<void> =>
 function ctxStub(
   opts: {
     state?: ForgeSpecState
-    sessionProjections?: boolean
     registerThrows?: boolean
     pendingRegister?: boolean
   } = {},
@@ -51,18 +50,16 @@ function ctxStub(
     agents: { turnBoundaryOf: () => ({ openTurnStartSeq: null }) },
     reflect: { get: () => undefined },
   }
-  if (opts.sessionProjections !== false) {
-    ctx['sessionProjections'] = {
-      register: async (): Promise<ForgeSpecProjectionHandle> => {
-        if (opts.registerThrows === true) throw new Error('register boom')
-        if (opts.pendingRegister === true) {
-          return await new Promise<ForgeSpecProjectionHandle>((resolve) => {
-            resolveRegister = resolve
-          })
-        }
-        return { stateOf: () => opts.state ?? IDLE }
-      },
-    }
+  ctx['sessionProjections'] = {
+    register: async (): Promise<ForgeSpecProjectionHandle> => {
+      if (opts.registerThrows === true) throw new Error('register boom')
+      if (opts.pendingRegister === true) {
+        return await new Promise<ForgeSpecProjectionHandle>((resolve) => {
+          resolveRegister = resolve
+        })
+      }
+      return { stateOf: () => opts.state ?? IDLE }
+    },
   }
   const exec = { agent: { session } } as unknown as SpecToolExecFace
   return {
@@ -110,23 +107,6 @@ describe('双态注册：激活与未激活投影下注册清单恒含两工具�
 })
 
 describe('投影服务未就绪：调用即 ERR_SPEC_STATE_UNAVAILABLE 拒绝（6.2 AC2）', () => {
-  it('sessionProjections 缝缺席：两工具仍常驻注册，调用任一即以码拒绝', async () => {
-    const t = ctxStub({ sessionProjections: false })
-    const reg = registerCollabTools(t.ctx, undefined, () => {})
-    await flush()
-    expect(t.registered).toEqual(['enter_spec', 'exit_spec'])
-    const enter = findTool(reg.tools, 'enter_spec')
-    const exit = findTool(reg.tools, 'exit_spec')
-    await expect(enter.execute({}, t.exec)).rejects.toThrow(
-      /ERR_SPEC_STATE_UNAVAILABLE/,
-    )
-    await expect(exit.execute({ user_granted: true }, t.exec)).rejects.toThrow(
-      /ERR_SPEC_STATE_UNAVAILABLE/,
-    )
-    // 拒绝零写入零挂起：投影未就绪不产生任何会话日志副作用
-    expect(t.appended).toEqual([])
-  })
-
   it('register 失败：同样以 ERR_SPEC_STATE_UNAVAILABLE 拒绝（error 级诊断留痕）', async () => {
     const t = ctxStub({ registerThrows: true })
     const lines: string[] = []

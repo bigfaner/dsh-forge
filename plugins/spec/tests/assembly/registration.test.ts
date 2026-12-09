@@ -1,6 +1,7 @@
 // 单装装配 + cordis 注册三态可观测单测（plugin-spec 1.4）——
 // default plugin：forgeSpecs provide + 六动词 ctx.tools.register + 诊断留痕
-//（完成/缺席降级/注销三径）+ unmount 全撤回 + tools 缝缺席零注册降级。
+//（完成/注销两径）+ unmount 全撤回；tools/systemPrompt/sessionProjections 为必要依赖
+//直取（缺席 = 装配期抛错，无降级分支）。
 import { mkdtempSync, existsSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -65,6 +66,11 @@ function ctxStub(
       },
     }
   }
+  // systemPrompt / sessionProjections 必要依赖替身面（硬声明直取——装配期即消费）
+  ctx['systemPrompt'] = { section: () => () => {} }
+  ctx['sessionProjections'] = {
+    register: async () => ({ stateOf: () => ({ active: false, slug: null }) }),
+  }
   if (opts.on !== false) {
     ctx['on'] = (event: string, handler: (payload: unknown) => unknown) => {
       const list = listeners.get(event) ?? []
@@ -99,7 +105,7 @@ function config(tempRoot: string) {
 }
 
 describe('default plugin（cordis 装配入口——三态可观测）', () => {
-  it('注册态：forgeSpecs provide + 六动词注册（unmount 全撤回）+ 提示段零缝降级不阻载', () => {
+  it('注册态：六动词注册（unmount 全撤回）', () => {
     const tempRoot = mkdtempSync(join(tmpdir(), 'spec-asm-'))
     try {
       const t = ctxStub()
@@ -116,25 +122,6 @@ describe('default plugin（cordis 装配入口——三态可观测）', () => {
       ])
       dispose()
       expect(t.registered).toEqual([])
-    } finally {
-      rmSync(tempRoot, { recursive: true, force: true })
-    }
-  })
-
-  it('缺席降级态：tools 缝缺席 = 六动词零注册（诊断留痕不阻载）', () => {
-    const tempRoot = mkdtempSync(join(tmpdir(), 'spec-asm-'))
-    try {
-      const t = ctxStub({ tools: false })
-      const lines: string[] = []
-      const dispose = specPlugin(t.ctx, {
-        ...config(tempRoot),
-        diag: (l: string) => lines.push(l),
-      })
-      expect(t.registered).toEqual([])
-      expect(lines.some((l) => l.includes('ctx.tools.register 缺席'))).toBe(
-        true,
-      )
-      dispose()
     } finally {
       rmSync(tempRoot, { recursive: true, force: true })
     }

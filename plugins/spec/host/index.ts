@@ -9,7 +9,7 @@
 //      真实现三件单源，assembly/default-assembly.ts）；
 //   ② 具名服务 provide：forgeSpecs（cordis reflect.provide 官方面——域逻辑唯一事实源）；
 //   ③ 单装工具族注册：六动词经官方 ctx.tools.register 正门逐枚注册（unmount 全撤回；
-//      注册三态可观测——完成/缺席降级/注销三径诊断留痕）；
+//      注册注销两径诊断留痕——tools 必要依赖直取劣形即崩）；
 //   ④ AC 投影现查缝：task-loop forgeTasks 每次调用期防御读取（AGENTS 1.6 不缓存）。
 import { consoleDiagFallback, type DiagLevel } from '@dsh-forge/lib-diag'
 import { existsSync } from 'node:fs'
@@ -136,11 +136,11 @@ interface SpecPluginCtx {
   }
   /** cordis 事件混入（diag/log 事件域诊断埋点；缺席 = console 兜底） */
   readonly emit?: (event: string, payload: Record<string, unknown>) => void
-  /** 官方 dsh tools 注册缝（单装工具族注册正门——inject 名单显式声明，缺席 = 零注册降级） */
-  readonly tools?: {
-    register?(definition: unknown): () => void
-    /** 按注册名取 tool 定义（官方 get(name, scope?)——缺席/未注册 = undefined；在场性现查用） */
-    get?(name: string): unknown
+  /** 官方 dsh tools 注册缝（单装工具族注册正门——inject 名单显式声明的必要依赖，直取） */
+  readonly tools: {
+    register(definition: unknown): () => void
+    /** 按注册名取 tool 定义（官方 get(name, scope?)——未注册 = undefined；在场性现查用） */
+    get(name: string): unknown
   }
   /** 宿主事件总线订阅面（M1 事件监听挂点；缺席 = 监听通道降级跳过）——lib-api PluginEventOn 类型化形状（bug ddc4c3de） */
   readonly on?: PluginEventOn | undefined
@@ -308,16 +308,6 @@ function declareSpecDirKeys(
   })
 }
 
-/** 官方 tools 缝防御读取（cordis inject 门：属性访问未被 inject 声明即抛——try/catch fail-soft） */
-function toolsFaceOf(ctx: unknown): SpecPluginCtx['tools'] | undefined {
-  try {
-    const face = (ctx as SpecPluginCtx).tools
-    return face !== null && typeof face === 'object' ? face : undefined
-  } catch {
-    return undefined
-  }
-}
-
 /**
  * validate_mermaid 工具注册名（markdown-kit 提供方——字面量本地单源，插件间零 import：
  * 在场性判据只认官方 tools 面按名取用的结果，不依赖提供方包）。
@@ -326,16 +316,11 @@ const MERMAID_VALIDATE_TOOL_NAME = 'validate_mermaid'
 
 /**
  * validate_mermaid 工具在场性现查（官方 tools 面按名取用——每次调用期重求值零缓存，
- * AGENTS 1.6；tools 缝/get 缺席、查询抛 = 按缺席 false，fail-soft 不外抛）。
+ * AGENTS 1.6；必要依赖 tools 直取，未注册 = undefined）。
  */
 function mermaidToolPresentOf(ctx: unknown): boolean {
-  try {
-    const get = toolsFaceOf(ctx)?.get
-    if (typeof get !== 'function') return false
-    return get.call(toolsFaceOf(ctx), MERMAID_VALIDATE_TOOL_NAME) !== undefined
-  } catch {
-    return false
-  }
+  const tools = (ctx as SpecPluginCtx).tools
+  return tools.get.call(tools, MERMAID_VALIDATE_TOOL_NAME) !== undefined
 }
 
 /**
@@ -397,8 +382,8 @@ function registerSpecTypertFromCordis(
 
 /**
  * 单装工具族注册缝：官方 ctx.tools.register 正门逐枚注册六动词（unmount 全撤回）；
- * 单枚注册抛错不静默截断（loud 缝——失败 error 留痕其余照常）。缝缺席/劣形 = 工具面
- * 零注册 + warn 留痕（降级诚实不阻载）。
+ * 单枚注册抛错不静默截断（loud 缝——失败 error 留痕其余照常）。tools 为必要依赖直取
+ * （劣形即崩——官方服务漂移在装配期抛 TypeError）。
  */
 export function registerSpecToolFamily(
   ctx: unknown,
@@ -406,18 +391,8 @@ export function registerSpecToolFamily(
   diag: (line: string, level?: DiagLevel) => void,
   collab?: CollabStateSource,
 ): { dispose: () => void } {
-  const toolsFace = toolsFaceOf(ctx)
-  const register =
-    typeof toolsFace?.register === 'function'
-      ? toolsFace.register.bind(toolsFace)
-      : undefined
-  if (register === undefined) {
-    diag(
-      '[spec] ctx.tools.register 缺席（官方 tools 缝缺失）——spec 工具面零注册（22 动词对本宿主不可达，降级不阻载）',
-      'warn',
-    )
-    return { dispose: () => {} }
-  }
+  const toolsFace = (ctx as SpecPluginCtx).tools
+  const register = toolsFace.register.bind(toolsFace)
   const family = assembleSpecToolFamily({
     services,
     ctx,
@@ -562,44 +537,6 @@ function specStateUnavailableError(cause: string): Error {
   return error
 }
 
-/** sessionProjections 官方缝防御读取（register 方法在场的对象；缺席/劣形/抛错 = undefined） */
-function sessionProjectionsFaceOf(
-  ctx: unknown,
-): SessionProjectionsFace | undefined {
-  try {
-    const face = (ctx as { sessionProjections?: unknown }).sessionProjections
-    if (
-      face !== null &&
-      typeof face === 'object' &&
-      typeof (face as SessionProjectionsFace).register === 'function'
-    ) {
-      return face as SessionProjectionsFace
-    }
-    return undefined
-  } catch {
-    return undefined
-  }
-}
-
-/** agents 回合边界官方缝防御读取（turnBoundaryOf 方法在场的对象；缺席/劣形/抛错 = undefined） */
-function agentsTurnBoundaryFaceOf(
-  ctx: unknown,
-): AgentsTurnBoundaryFace | undefined {
-  try {
-    const face = (ctx as { agents?: unknown }).agents
-    if (
-      face !== null &&
-      typeof face === 'object' &&
-      typeof (face as AgentsTurnBoundaryFace).turnBoundaryOf === 'function'
-    ) {
-      return face as AgentsTurnBoundaryFace
-    }
-    return undefined
-  } catch {
-    return undefined
-  }
-}
-
 /**
  * 协作状态单源（装配级单点——参考官方 dsh-plan-mode selectedActive：段与工具读同一份
  * 投影句柄与挂起槽）：全插件只在此注册一次 forgeSpec 投影、只建一个 PendingSpecIntents；
@@ -621,26 +558,21 @@ export function assembleCollabStateSource(
   const pending = new PendingSpecIntents()
   let projection: ForgeSpecProjectionHandle | undefined
   let unavailableCause = '投影句柄尚未就绪'
-  const sessionProjections = sessionProjectionsFaceOf(ctx)
-  if (sessionProjections === undefined) {
-    unavailableCause = 'sessionProjections 服务缺席'
-    diag(
-      '[spec] sessionProjections 缝缺席——协作状态投影未接线（enter_spec/exit_spec 调用将以 ERR_SPEC_STATE_UNAVAILABLE 拒绝）',
-      'warn',
-    )
-  } else {
-    registerForgeSpecProjection(sessionProjections, stageOf)
-      .then((handle) => {
-        projection = handle
-      })
-      .catch((cause: unknown) => {
-        unavailableCause = `投影注册失败：${cause instanceof Error ? cause.message : String(cause)}`
-        diag(
-          `[spec] forgeSpec 投影注册失败——enter_spec/exit_spec 将以 ERR_SPEC_STATE_UNAVAILABLE 拒绝：${unavailableCause}`,
-          'error',
-        )
-      })
-  }
+  // sessionProjections 必要依赖直取（劣形即崩）；注册失败经 promise catch 留痕
+  const sessionProjections = (
+    ctx as { sessionProjections: SessionProjectionsFace }
+  ).sessionProjections
+  registerForgeSpecProjection(sessionProjections, stageOf)
+    .then((handle) => {
+      projection = handle
+    })
+    .catch((cause: unknown) => {
+      unavailableCause = `投影注册失败：${cause instanceof Error ? cause.message : String(cause)}`
+      diag(
+        `[spec] forgeSpec 投影注册失败——enter_spec/exit_spec 将以 ERR_SPEC_STATE_UNAVAILABLE 拒绝：${unavailableCause}`,
+        'error',
+      )
+    })
   return {
     pending,
     stateOf: (session) =>
@@ -794,24 +726,19 @@ function forgeGoalVerbDepsOf(
 /**
  * forge/spec-handoff 交接事件写点（M1——写入方由 task-loop 迁 spec 侧，方案段裁决：
  * 写点在装配层监听体内，不放同步的域函数）。经 spec 已注入的 agents 注册表按会话 id 取
- * 会话对象（task-loop progress/adaptSessionProgressAppend 同径：get 抛错/会话无 append 面
+ * 会话对象（task-loop progress/adaptSessionProgressAppend 同径：会话无 append 面
  * = 跳过）；会话头 origin 为 subagent 时不写；append 抛错留警告不重试（fail-soft）。
+ * agents 为必要依赖直取（不包 try/catch、不加可选链——卸载竞态窗口读到 undefined 时
+ * 成员访问自然抛错，由告知事件监听体既有 catch 兜底留痕；导出供测试面断言抛错）。
  */
-function writeSpecHandoffEvent(
+export function writeSpecHandoffEvent(
   ctx: unknown,
   sessionId: string,
   slug: string,
   diag: (line: string, level?: DiagLevel) => void,
 ): void {
-  let agent: unknown
-  try {
-    const agents = (ctx as { agents?: { get?: (id: string) => unknown } })
-      .agents
-    if (typeof agents?.get !== 'function') return
-    agent = agents.get(sessionId)
-  } catch {
-    return // 会话注册表读取抛错（无活根等）——跳过不重试
-  }
+  const agents = (ctx as { agents: { get(id: string): unknown } }).agents
+  const agent = agents.get(sessionId)
   const session = (
     agent as
       | {
@@ -1017,7 +944,9 @@ function createSpecIntentDeps(
         )
       },
     },
-    agentsOf: () => agentsTurnBoundaryFaceOf(ctx),
+    // agents 必要依赖直取（调用期现查零缓存——AGENTS 1.6；缺席/抛错由消费侧
+    // turnBoundaryNow 的既有 fail-soft 兜底为无开启回合）
+    agentsOf: () => (ctx as { agents: AgentsTurnBoundaryFace }).agents,
     pending: source.pending,
     loggedOf: source.loggedOf,
   }
@@ -1027,10 +956,10 @@ function createSpecIntentDeps(
  * 协作状态两工具装配缝（spec-review-and-design 6.2——工具表「常驻注册」）：
  * enter_spec / exit_spec 不按协作状态动态放行——激活与未激活两种投影下注册清单恒含两员。
  * 投影读缝：sessionProjections.register(forgeSpec) 句柄（Promise-like——await 后取 stateOf）；
- * 句柄就绪前 / sessionProjections 缝缺席 / 注册失败 = 投影服务未就绪，两工具 execute 调用期
+ * 句柄就绪前 / 注册失败 = 投影服务未就绪，两工具 execute 调用期
  * 以 ERR_SPEC_STATE_UNAVAILABLE 拒绝（fail-loud 拒在调用期，注册本身不受影响）。
  * 回合边界现查缝：官方 agents 服务 turnBoundaryOf 每次消费时点经 ctx 现取（AGENTS 1.6 检测永不
- * 缓存，不在装配期捕获）；缺席 = 降级为无开启回合（意图立即写入）——warn 留痕不阻载。
+ * 缓存，不在装配期捕获）；现查抛错/缺席 = 消费侧既有 fail-soft 兜底为无开启回合（意图立即写入）。
  * 会话日志写入缝：官方 session.append——会话由调用时点显式传递（recordSpecIntent 的
  * sink 切片以会话为首参；工具面取 exec.agent.session，pre-step 监听体取入参 agent.session）。
  * 提问通道现查缝：execute 调用时点现取 ctx.reflect.get('userQuestions').ask（官方 exit_plan_mode
@@ -1046,32 +975,12 @@ export function registerCollabTools(
   diag: (line: string, level?: DiagLevel) => void,
   collab?: CollabStateSource,
 ): { dispose: () => void; tools: readonly SpecToolDefinition[] } {
-  const toolsFace = toolsFaceOf(ctx)
-  const register =
-    typeof toolsFace?.register === 'function'
-      ? toolsFace.register.bind(toolsFace)
-      : undefined
-  if (register === undefined) {
-    diag(
-      '[spec] ctx.tools.register 缺席——协作状态两工具零注册（降级不阻载）',
-      'warn',
-    )
-    return { dispose: () => {}, tools: [] }
-  }
+  const toolsFace = (ctx as SpecPluginCtx).tools
+  const register = toolsFace.register.bind(toolsFace)
 
   // 协作状态单源：装配传入共享句柄槽（全插件单例）；独立调用（既有单测）就地自建。
   const source = collab ?? assembleCollabStateSource(ctx, diag)
   const loggedOf = source.loggedOf
-
-  // 回合边界现查缝（AGENTS 1.6 检测永不缓存）：agents 服务引用不在装配期捕获——每次消费
-  // 时点经 ctx 防御读取现取；装配期缺席仅 warn 留痕一次（降级不阻载），调用期缺席/抛错
-  // = 无开启回合降级（协作意图恒立即写入）。
-  if (agentsTurnBoundaryFaceOf(ctx) === undefined) {
-    diag(
-      '[spec] agents 缝缺席——回合边界退化为无开启回合（协作意图恒立即写入，降级不阻载）',
-      'warn',
-    )
-  }
 
   const intent: SpecIntentDeps = createSpecIntentDeps(ctx, source)
 
@@ -1322,11 +1231,10 @@ const specCordisPlugin: SpecCordisPlugin = (
 }
 
 /**
- * 提示段注册的 cordis ctx 适配（systemPrompt 缝防御读取——缺席 = 零注册降级留痕）。
+ * 提示段注册的 cordis ctx 适配（systemPrompt 必要依赖直取——劣形即崩）。
  * forge:spec-state 成文位置行的目录事实挂点：官方 `system-prompt/assemble` waterfall
  * （段 text 回调同步、目录事实现查异步——prompt-consolidation design 4.4 收窄：监听
- * 只服务 spec-state 的 specsDir 单值，forge:pipeline 段 text 回调即终态零重渲染）；
- * 事件面缺席/订阅抛 = 不挂（状态段不出成文位置行 + warn 留痕，不阻载）。
+ * 只服务 spec-state 的 specsDir 单值，forge:pipeline 段 text 回调即终态零重渲染）。
  */
 function registerSpecPromptSectionsFromCordis(
   ctx: unknown,
@@ -1335,41 +1243,30 @@ function registerSpecPromptSectionsFromCordis(
   collab: CollabStateSource,
   services?: SpecAssembly,
 ): () => void {
-  try {
-    const systemPrompt = (
-      ctx as { systemPrompt?: SpecContextFace['systemPrompt'] }
-    ).systemPrompt
-    if (
-      systemPrompt !== undefined &&
-      typeof systemPrompt.section === 'function'
-    ) {
-      const collabDeps: SpecCollabSectionDeps = {
-        pending: collab.pending,
-        stateOf: collab.stateOf,
-        querySpec: (slug) => querySpecStatusBridge(services, slug),
-        queryAnchor: (slug, cwd) => specAnchorBridge(services, slug, cwd),
-        // validate_mermaid 在场性缝：官方 tools 面按名现查（每次求值期调用零缓存，AGENTS 1.6；
-        // tools 缝缺席/查询抛 = 按缺席 fail-soft——半句不出现，不阻渲染）。
-        mermaidToolPresent: () => mermaidToolPresentOf(ctx),
-      }
-      // 生产装配不注入 specsDirOf：同步 text 回调不发异步请求，成文位置基目录由
-      // waterfall 按 await 后的目录事实重渲染时给入。
-      const disposeSections = registerSpecPromptSections(
-        { systemPrompt },
-        config,
-        collabDeps,
-      )
-      const disposeDirs = registerPipelineDirsRender(ctx, diag, collabDeps)
-      return () => {
-        disposeSections()
-        disposeDirs()
-      }
-    }
-  } catch {
-    // inject 门拒（未声明环境）= 降级零注册
+  const systemPrompt = (
+    ctx as { systemPrompt: SpecContextFace['systemPrompt'] }
+  ).systemPrompt
+  const collabDeps: SpecCollabSectionDeps = {
+    pending: collab.pending,
+    stateOf: collab.stateOf,
+    querySpec: (slug) => querySpecStatusBridge(services, slug),
+    queryAnchor: (slug, cwd) => specAnchorBridge(services, slug, cwd),
+    // validate_mermaid 在场性缝：官方 tools 面按名现查（每次求值期调用零缓存，AGENTS 1.6；
+    // 未注册 = 按缺席 fail-soft——半句不出现，不阻渲染）。
+    mermaidToolPresent: () => mermaidToolPresentOf(ctx),
   }
-  diag('[spec] ctx.systemPrompt 缝缺席——提示段零注册（降级不阻载）', 'warn')
-  return () => {}
+  // 生产装配不注入 specsDirOf：同步 text 回调不发异步请求，成文位置基目录由
+  // waterfall 按 await 后的目录事实重渲染时给入。
+  const disposeSections = registerSpecPromptSections(
+    { systemPrompt },
+    config,
+    collabDeps,
+  )
+  const disposeDirs = registerPipelineDirsRender(ctx, diag, collabDeps)
+  return () => {
+    disposeSections()
+    disposeDirs()
+  }
 }
 
 /**
@@ -1454,13 +1351,12 @@ function registerPipelineDirsRender(
 }
 
 // inject 名单：tools = 单装工具族注册缝 + systemPrompt = 提示段注册缝（bug fefd5149 缝①，
-// 同缝先例 plugins/knowledge/host/index.ts:341——名单缺席 = ctx 属性访问被 cordis inject
-// 门拒恒 undefined，两段提示段零注册）+ workspaceRegistry = identity 回落源具名服务取法门
-// （bug b990aa94——纯官方 workspaceId 语境承担）。
+// 同缝先例 plugins/knowledge/host/index.ts:341）+ workspaceRegistry = identity 回落源具名
+// 服务取法门（bug b990aa94——纯官方 workspaceId 语境承担）。
 // reflect/emit 经防御读取消费（try/catch fail-soft），不入名单（task-loop 同型——具名服务
 // provide 与事件混入为宿主根面）。sessionProjections = 协作状态投影注册正门 + agents =
-// 回合边界读缝（spec-review-and-design 6.2——两缝缺席时协作面在装配期降级留痕、
-// 工具调用期 ERR_SPEC_STATE_UNAVAILABLE 拒绝）。forge.projects 为跨插件服务键（M2 起
+// 回合边界读缝（spec-review-and-design 6.2——五项必要依赖在座即直取劣形即崩；投影注册
+// 失败 = 工具调用期 ERR_SPEC_STATE_UNAVAILABLE 拒绝）。forge.projects 为跨插件服务键（M2 起
 // inject 名单只含官方服务——plugin-interaction-contract）；identity 正源消费经点分键
 // reflect.get 防御读取（bug ac27ab1a 合法径，不在 inject 门管辖，缺席 fail-soft 降级）。
 specCordisPlugin.inject = [

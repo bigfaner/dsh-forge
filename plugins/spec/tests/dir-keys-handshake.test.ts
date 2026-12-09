@@ -40,6 +40,13 @@ function makeCtx(): {
       return () => {}
     },
     tools: { register: (_d: unknown) => () => {} },
+    // 必要依赖替身面（systemPrompt/sessionProjections 硬声明直取——装配期即消费）
+    systemPrompt: { section: () => () => {} },
+    sessionProjections: {
+      register: async () => ({
+        stateOf: () => ({ active: false, slug: null }),
+      }),
+    },
   }
   return {
     ctx,

@@ -496,6 +496,13 @@ describe('system-prompt/assemble 监听——只服务 forge:spec-state 的 spec
       systemPrompt: {
         section: () => () => {},
       },
+      // 必要依赖替身面（tools/sessionProjections 硬声明直取——装配期即消费）
+      tools: { register: () => () => {}, get: () => undefined },
+      sessionProjections: {
+        register: async () => ({
+          stateOf: () => ({ active: false, slug: null }),
+        }),
+      },
       reflect: {
         provide: () => () => {},
       },

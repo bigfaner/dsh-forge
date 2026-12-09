@@ -1191,14 +1191,6 @@ interface OfficialWorkspaceRegistryFace {
   get(id: WorkspaceId): Promise<{ readonly path: string } | undefined>
 }
 
-/** 官方 workspaceRegistry face 形状校验（防御读取——AGENTS 1.6 检测永不缓存） */
-function isWorkspaceRegistryFace(
-  value: unknown,
-): value is OfficialWorkspaceRegistryFace {
-  if (value === null || typeof value !== 'object') return false
-  return typeof (value as { get?: unknown }).get === 'function'
-}
-
 /** project 端口 face 现查（forge/project-ports-query 查询事件现取快照 + 形状校验——
  *  查询无应答/端口劣形/抛错 = undefined；serial 异步——await 后再判定） */
 async function forgeProjectsPortFaceOf(
@@ -1223,8 +1215,9 @@ async function forgeProjectsPortFaceOf(
  * ① 正源：forge.projects 端口（签发 projectId 的生态正源——forge/project-ports-query
  *    查询事件现取快照（M2 五缝退役），getProject 窄面 wsPath 直取）；
  * ② 回落：ctx.workspaceRegistry.get(projectId as WorkspaceId).path（纯官方 workspaceId
- *    语境——type-only import 保 typed 具名取法）。
- * 双源全缺/抛错/miss = null + diag warn 留痕（不静默）。
+ *    语境——type-only import 保 typed 具名取法）。workspaceRegistry 为必要依赖直取
+ *    （不包 try/catch、无形状校验——劣形即崩，由消费侧 resolveIdentity 既有 catch 兜底）。
+ * 正源 miss = 回落；双源 miss = null + diag warn 留痕（不静默）。
  */
 export function forgeProjectsIdentityOf(
   ctx: unknown,
@@ -1248,26 +1241,21 @@ export function forgeProjectsIdentityOf(
     } catch {
       // 回落承担——不在此分流诊断（双缺统一留痕）
     }
-    // ② 回落 workspaceRegistry（官方 workspaceId 语境）
-    try {
-      const registry: unknown = (ctx as { workspaceRegistry?: unknown })
-        .workspaceRegistry
-      if (isWorkspaceRegistryFace(registry)) {
-        const ws = await registry.get(projectId as WorkspaceId)
-        const path =
-          typeof ws?.path === 'string' && ws.path !== '' ? ws.path : undefined
-        if (path !== undefined) {
-          return {
-            wsPath: path,
-            projectKey: projectKeyOf(canonicalizePath(path)),
-          }
-        }
+    // ② 回落 workspaceRegistry（官方 workspaceId 语境——必要依赖直取）
+    const registry = (
+      ctx as { workspaceRegistry: OfficialWorkspaceRegistryFace }
+    ).workspaceRegistry
+    const ws = await registry.get(projectId as WorkspaceId)
+    const path =
+      typeof ws?.path === 'string' && ws.path !== '' ? ws.path : undefined
+    if (path !== undefined) {
+      return {
+        wsPath: path,
+        projectKey: projectKeyOf(canonicalizePath(path)),
       }
-    } catch {
-      // 双缺统一留痕
     }
     diag?.(
-      `[spec-typert] identity 双源未解析（forge.projects 缝缺席/miss/抛错 + workspaceRegistry miss/缺席）：projectId=${projectId}`,
+      `[spec-typert] identity 双源未解析（forge.projects 缝缺席/miss/抛错）：projectId=${projectId}`,
     )
     return null
   }
