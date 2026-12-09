@@ -51,10 +51,10 @@
       }
     },
     "lints/lint-selftest.mjs": {
-      "sha256": "1020751135291396c7d7ce69c7966bfeed84db502d1bc1c23269c4164b240231",
+      "sha256": "a7be27ea9a8e5d3a0f10a18d8dd1c2fee93302ce34b7d9642cd24af8cfadf34f",
       "approved": {
-        "question": "lint-selftest 真实树种样例与并发 lint-all 互踩已是 bug 台账同族第三条记录（ae6f9b0a / d215d295 / 207c69b2），是否批准改受保护的 lints/ 文件落机械互斥？",
-        "answer": "用户选择「现在修（推荐）」（2026-12-09），问询写明「让样例落在隔离目录或与 lint 链互斥；选此项即批准改受保护的 lints/lint-selftest.mjs」。互斥需 lint 链一侧配合：新增 lints/lint-chain-lock.mjs、lint-all.mjs 全程持锁并向子步骤传 LINT_CHAIN_LOCK_HELD=1、lint-selftest.mjs 单独运行时取锁并补四条自证。",
+        "question": "lint-chain-lock 的自证块在 lint-all 子步骤形态下必红（bugs edb8151e / 1fc67d1a）：lint-all 给子步骤注入 LINT_CHAIN_LOCK_HELD=1，自证块里的 acquire 成空操作、锁文件不落盘。是否批准改受保护的 lints/lint-selftest.mjs 纠错？",
+        "answer": "属用户 2026-12-09 已批准的「lint-selftest 并发互踩现在修」同一次修复的纠错（用户当时选择「现在修（推荐）」，问询写明「选此项即批准改受保护的 lints/lint-selftest.mjs」）。纠错内容：自证块取锁前先清 LINT_CHAIN_LOCK_HELD、块末恢复；主会话 standalone 与 lint-all 整链各验一遍。",
         "date": "2026-12-09"
       }
     },

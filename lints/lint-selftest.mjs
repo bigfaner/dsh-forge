@@ -553,6 +553,9 @@ try {
   {
     const tmp = mkdtempSync(join(tmpdir(), 'lint-chain-lock-selftest-'))
     const prevHeld = process.env.LINT_CHAIN_LOCK_HELD
+    // 由 lint-all 拉起时本进程带 LINT_CHAIN_LOCK_HELD=1（锁在父进程）；本自证块要在临时根上真取锁，
+    // 先清掉该声明，否则 acquire 成空操作、锁文件不落盘（bugs edb8151e / 1fc67d1a）。块末恢复。
+    delete process.env.LINT_CHAIN_LOCK_HELD
     try {
       const lockFile = join(tmp, '.forge', 'tmp', 'lint-chain.lock')
       const release = acquireChainLock(tmp, 'selftest-a')
