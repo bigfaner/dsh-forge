@@ -20,6 +20,7 @@ import type { Context, Fiber } from '@deepseek-ai/cordis'
 // augmentation 消费面）——type-only 引入，零运行时依赖。
 import type {} from '@deepseek-ai/cordis-plugin-loader'
 import {
+  consoleDiagFallback,
   judgePluginDepAbsence,
   type AbsenceDiagnosis,
   type DiagEventPayload,
@@ -172,17 +173,22 @@ export function attachPluginDepWatcher(
     })()
 
   /** 故障自报：catch 内经 onDiag 发 plugin-dep-watcher-error（warn）；onDiag 自身
-   * 抛错则吞掉——不吞会经 reportWatcherError → onDiag → catch 无限递归自发，吞错
-   * 是此处唯一自洽选择（watcher-error 已不可达，无二次出口，豁免 §7 可观测性）。 */
+   * 抛错则经 lib-diag 的 console 兜底（consoleDiagFallback）按级输出——不静默
+   * （§7 可观测性）。兜底不经 onDiag、自身永不抛，不会递归自发。 */
   const reportWatcherError = (phase: string, err: unknown): void => {
+    const message = `[plugin-dep/${phase}] ${err instanceof Error ? err.message : String(err)}`
     try {
       options.onDiag({
         level: 'warn',
         event: 'plugin-dep-watcher-error',
-        message: `[plugin-dep/${phase}] ${err instanceof Error ? err.message : String(err)}`,
+        message,
       })
-    } catch {
-      // onDiag 自身抛错：吞掉，不递归自发
+    } catch (fallbackErr) {
+      // 行形态兜底（consoleDiagFallback）：行首缀 event 名、正文带 phase 与原始错误
+      // message——载荷经行格式携带（`[plugin-dep-watcher-error] [plugin-dep/<phase>] …`）
+      consoleDiagFallback(
+        `[plugin-dep-watcher-error] ${message}（onDiag 兜底失败：${fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr)}）`,
+      )
     }
   }
 

@@ -302,7 +302,9 @@ describe('plugin-dep-watcher 接线层', () => {
         (d) => d.event === 'plugin-dep-absence' && d.level === 'warn',
       ),
     ).toHaveLength(1)
-    expect(handle.dedupedKeysOf(subFiber!)).toBeUndefined()
+    expect(typeof subFiber?.uid).toBe('number')
+    if (subFiber === undefined) throw new Error('子 fiber 未就绪')
+    expect(handle.dedupedKeysOf(subFiber)).toBeUndefined()
   })
 
   it('[AC-去重-子fiber] 同一子 fiber 的同一缺席在多次事件后仍只输出一条 warn，message 含所属插件名与服务键', async () => {
@@ -344,7 +346,9 @@ describe('plugin-dep-watcher 接线层', () => {
         (d) => d.event === 'plugin-dep-absence' && d.level === 'warn',
       ),
     ).toHaveLength(1)
-    expect(handle.dedupedKeysOf(subFiber!)).toEqual(['absent-sub-key'])
+    expect(typeof subFiber?.uid).toBe('number')
+    if (subFiber === undefined) throw new Error('子 fiber 未就绪')
+    expect(handle.dedupedKeysOf(subFiber)).toEqual(['absent-sub-key'])
   })
 
   it('[AC-卸载-恢复前] 已被报过缺席的插件在恢复前被卸载时，去抖窗口结束后零 info 诊断，且去重状态不再含它的键', async () => {
@@ -646,6 +650,73 @@ describe('plugin-dep-watcher 接线层', () => {
       expect(warnSpy).not.toHaveBeenCalled()
       expect(errorSpy).not.toHaveBeenCalled()
       expect(logSpy).not.toHaveBeenCalled()
+    } finally {
+      vi.restoreAllMocks()
+    }
+  })
+
+  it('[AC-过渡态-零诊断] 依赖全就绪、apply 返回未决 promise 的顶层插件停过渡态（state 1）时，去抖窗口结束后观察面零诊断', async () => {
+    const ctx = new Context()
+    const { diags, handle, clock } = attachWatcher(ctx)
+    // 探针 P4 手法：inject 为空（依赖全部就绪）、apply 返回永未决 promise——fiber 停过渡态
+    const pendingFiber = ctx.plugin({
+      name: 'pending-plugin',
+      inject: [],
+      apply: (): Promise<never> => new Promise<never>(() => {}),
+    })
+    await Promise.resolve()
+    await Promise.resolve()
+    // 前置：fiber 已加载未激活，滞留过渡态 state 1
+    expect(pendingFiber.state).toBe(1)
+    clock.advance(40)
+    handle.dispose()
+
+    // 过渡态不属于缺席判定面——attached 自报之外零诊断
+    expect(
+      diags.filter((d) => d.event !== 'plugin-dep-watcher-attached'),
+    ).toHaveLength(0)
+  })
+
+  it('[AC-故障自报二次失败] onDiag 注入为抛错替身、求值触发故障自报时，经 lib-diag console 兜底按级输出且载荷含 event 名与原始错误 message', () => {
+    const consoleCalls: string[] = []
+    const warnSpy = vi
+      .spyOn(console, 'warn')
+      .mockImplementation((first: string) => {
+        consoleCalls.push(first)
+      })
+    try {
+      const ctx = new Context()
+      const clock = new FakeClock()
+      const boom = new Error('onDiag-boom')
+      const handle = attachPluginDepWatcher(ctx, {
+        onDiag: () => {
+          throw boom
+        },
+        windowMs: 40,
+        clock,
+        // 快照缝抛错 → 触发 reportWatcherError('snapshot') → onDiag 二次失败 → console 兜底
+        snapshot: () => {
+          throw new Error('snapshot-boom')
+        },
+      })
+      clock.advance(40)
+      handle.dispose()
+
+      expect(warnSpy).toHaveBeenCalled()
+      const lines = consoleCalls.filter((l) =>
+        l.includes('plugin-dep-watcher-error'),
+      )
+      expect(lines.length).toBeGreaterThan(0)
+      // 载荷（行形态）：event 名前缀 + phase + 原始错误 message——attach 与 snapshot
+      // 两个 phase 的自报行各验一条
+      for (const line of lines) {
+        expect(line.startsWith('[plugin-dep-watcher-error]')).toBe(true)
+      }
+      const snapshotLine = lines.find((l) => l.includes('plugin-dep/snapshot'))
+      expect(snapshotLine?.includes('snapshot-boom')).toBe(true)
+      expect(snapshotLine?.includes('onDiag 兜底失败')).toBe(true)
+      const attachLine = lines.find((l) => l.includes('plugin-dep/attach'))
+      expect(attachLine?.includes(boom.message)).toBe(true)
     } finally {
       vi.restoreAllMocks()
     }
