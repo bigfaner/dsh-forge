@@ -128,8 +128,9 @@ describe('取面函数与登记语义（真实 cordis Context 组装）', () => 
 
   it('情形四：提供方注销后取不到——fiber 卸载（真实注销路径）后返回 undefined，不抛', async () => {
     const root = new Context()
-    const unload = await mountProvider(root, makeBridge('p1'))
-    expect(workbenchBridgeOf(root)).toBeDefined()
+    const bridge = makeBridge('p1')
+    const unload = await mountProvider(root, bridge)
+    expect(workbenchBridgeOf(root)).toBe(bridge)
     await unload()
     expect(workbenchBridgeOf(root)).toBeUndefined()
   })
@@ -137,8 +138,9 @@ describe('取面函数与登记语义（真实 cordis Context 组装）', () => 
   it('提供方后装载——先消费后登记，下一次取面即取到，不需要重新挂载', async () => {
     const root = new Context()
     expect(workbenchBridgeOf(root)).toBeUndefined()
-    cleanups.push(await mountProvider(root, makeBridge('late')))
-    expect(workbenchBridgeOf(root)).toBeDefined()
+    const late = makeBridge('late')
+    cleanups.push(await mountProvider(root, late))
+    expect(workbenchBridgeOf(root)).toBe(late)
   })
 
   it('登记方 dispose 失效身份标识后，后续装配不再复用该桥', async () => {
@@ -192,8 +194,9 @@ describe('订阅助手（真实 cordis Context 组装）', () => {
     expect(store.getSnapshot()).toBeUndefined() // 缺席降级，不抛
     expect(onChange).not.toHaveBeenCalled()
 
-    const unload = await mountProvider(root, makeBridge('late'))
-    expect(store.getSnapshot()).toBeDefined()
+    const late = makeBridge('late')
+    const unload = await mountProvider(root, late)
+    expect(store.getSnapshot()).toBe(late)
     expect(onChange).toHaveBeenCalled()
     await unload()
   })
@@ -207,8 +210,9 @@ describe('bug 24d1f26e：订阅助手经 internal/service 收敛，零定时器�
       const store = createWorkbenchBridgeStore(root)
       cleanups.push(store.subscribe(() => {}))
       expect(store.getSnapshot()).toBeUndefined()
-      await mountProvider(root, makeBridge('late'))
-      expect(store.getSnapshot()).toBeDefined() // 不等重探周期
+      const late = makeBridge('late')
+      await mountProvider(root, late)
+      expect(store.getSnapshot()).toBe(late) // 不等重探周期
       expect(setIntervalSpy).not.toHaveBeenCalled()
     } finally {
       setIntervalSpy.mockRestore()
