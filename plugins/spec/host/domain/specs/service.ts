@@ -225,6 +225,11 @@ export interface ForgeSpecsService {
     note?: string
     actor: TransitionActor
   }): SpecRow
+  /** GUI 径专用删除（不进 cwd 动词面，架构 §6.1）：状态守卫 → 单事务删除
+   *  （docs → acs → goals → specs 行级级联），返回被移除文档的登记路径列表。 */
+  deleteSpecByKey(input: { projectKey: string; slug: string }): {
+    docRelPaths: readonly string[]
+  }
 }
 
 /** tiers 校验 + 归一（应用层单点——DDL CHECK 无法对 JSON 数组成员做封闭集判定）：
@@ -321,6 +326,20 @@ export function createForgeSpecsService(deps: SpecVerbDeps): ForgeSpecsService {
       )
     }
     return rollup.key
+  }
+
+  /** 删除开放状态集（spec-discard-and-delete §6.1）：仅 draft 与 discarded 可硬删。 */
+  const SPEC_DELETABLE_STATUSES: readonly SpecStatus[] = ['draft', 'discarded']
+
+  /** 删除状态守卫单点：开放集之外抛 ERR_SPEC_DELETE_NOT_ALLOWED（data 携 slug 与 status）。 */
+  function assertSpecDeletable(spec: SpecRow): void {
+    if (!SPEC_DELETABLE_STATUSES.includes(spec.specStatus)) {
+      throw new SpecError(
+        'ERR_SPEC_DELETE_NOT_ALLOWED',
+        `状态 ${spec.specStatus} 不允许删除：${spec.slug}（仅 draft 与 discarded 可删）`,
+        { slug: spec.slug, status: spec.specStatus },
+      )
+    }
   }
 
   function locate(projectKey: string, slug: string): SpecRow {
@@ -632,6 +651,23 @@ export function createForgeSpecsService(deps: SpecVerbDeps): ForgeSpecsService {
         ...(note !== undefined ? { note } : {}),
         actor,
       })
+    },
+
+    deleteSpecByKey({ projectKey, slug }) {
+      const spec = locate(projectKey, slug)
+      assertSpecDeletable(spec)
+      return withTransaction(db, () => {
+        // 插入位（后续任务）：任务卡守卫（三分支 fail-closed，架构 §7）
+        // 插入位（后续任务）：事务体内重查守卫（竞窗①，架构 §6.1 第 4 条）
+        // 删除序（架构 §6.2）：子表先行（docs → acs → goals → specs），真 FK 无 CASCADE
+        // 下避开违例；transitions / reviews 为 append-only 表，不进删除面（触发器机械保证）。
+        const doc = repos.docs.deleteBySpec(spec.id)
+        repos.specs.deleteAcsBySpec(spec.id)
+        repos.specs.deleteGoalsBySpec(spec.id)
+        repos.specs.deleteById(spec.id)
+        return { docRelPaths: doc?.relPath ? [doc.relPath] : [] }
+      })
+      // 插入位（后续任务）：事务提交后按 docRelPaths 移除盘上文档（移除前重查 docs 行，架构 §6.4）
     },
 
     // startSpec 已随 plugin-interaction-contract M1 服务面收窄移除——开工触发改由

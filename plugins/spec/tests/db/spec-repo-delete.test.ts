@@ -109,9 +109,9 @@ describe('SpecRepo.deleteById + DocsRepo.deleteBySpec（真库行级级联）', 
     const d = db()
     try {
       const { specId } = seedAggregate(d)
-      expect(d.repos.specs.getById(specId)).toBeDefined()
+      expect(d.repos.specs.getById(specId)?.id).toBe(specId)
       expect(d.repos.specs.listGoalsBySpec(specId)).toHaveLength(2)
-      expect(d.repos.docs.getBySpec(specId)).toBeDefined()
+      expect(d.repos.docs.getBySpec(specId)?.specId).toBe(specId)
 
       deleteAggregate(d, specId)
 
@@ -176,7 +176,7 @@ describe('SpecRepo.deleteById + DocsRepo.deleteBySpec（真库行级级联）', 
       deleteAggregate(d, specId)
 
       expect(d.repos.specs.getById('absent')).toBeUndefined()
-      expect(d.repos.specs.getById('sp-keep')).toBeDefined()
+      expect(d.repos.specs.getById('sp-keep')?.id).toBe('sp-keep')
       expect(d.repos.specs.listGoalsBySpec('sp-keep')).toHaveLength(1)
     } finally {
       d.db.close()
