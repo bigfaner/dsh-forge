@@ -1,5 +1,5 @@
 # @dsh-forge/forge bundle 档 patch（forge-aggregate-bundle 1.13——直写正本，人工核字维护；生成器已退役）：
-# ① 六插行：forge 自插行（id = forge-bundle 异 id——用户裁定 2026-11-22 自 dshforge
+# ① 七插行：forge 自插行（id = forge-bundle 异 id——用户裁定 2026-11-22 自 dshforge
 #    改名，官方同款构词；bug 1102d9d8：desktop 官方预装
 #    @deepseek-ai/dsh-experimental-forge-bundle 服务行同 id `forge`，id 键合并会整行
 #    替换官方服务行 → 官方 forge/forgeSession 服务缺席 → forge-session/forge-panel
@@ -15,6 +15,10 @@
 #    标记——solo patch 行同 id 键合并越装缺此键，成员 apply 守卫经在场问询事件
 #    forge/plugin-presence-query 问询 forge 在场 + comboMark 缺席即 loud-fail；M2 任务 8——
 #    forgeCombo 组合标记服务已退役）。
+#    第七插行 plugin-dep-watcher（用户裁决 2026-12-09：插件依赖缺席观察面列为本桶
+#    成员——装 forge 即出观察面诊断；单独安装走本包自带 patch）：无 config、无
+#    comboMark——观察面零 inject 不存在依赖缺席态、不参加安装互斥（INV-3 comboMark
+#    键合并 loud-fail 语义不涉）；装载次序不作依赖（晚装靠挂载即初始求值，设计 §3.7）。
 # ② preset-forge：persona 前缀（forge 流水线作业 SOP）+ 官方工具集 standard 同构裁剪；
 #    order 定值 2（官方仓 preset 底稿核销当前 order 全集后定值 + 契约断言 pin——官方升级随真机批次复校）。
 #    preset 子树只收宿主全组合可解析可启动的官方件 + 技能预设独占实例（判例 2026-11-22
@@ -83,6 +87,8 @@
       config:
         comboMark: true
         dbFile: !!js dshHomePath('forge', 'db/forge/forge.db')
+    - id: plugin-dep-watcher
+      name: '@dsh-forge/plugin-dep-watcher'
     - id: preset-forge
       name: '@deepseek-ai/dsh-agent-preset'
       config:

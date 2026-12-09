@@ -1,5 +1,5 @@
 // 五件 skills 自持行契约（forge-aggregate-bundle 1.4——探针④分支 A 物化，圆桌合流
-// 三谓词 + 负断言；1.13 起兼载 forge bundle 档 patch 静态直检——六插行 + 跨 patch
+// 三谓词 + 负断言；1.13 起兼载 forge bundle 档 patch 静态直检——七插行 + 跨 patch
 // 零交集负断言 + preset-forge order pin，生成器退役后直写正本唯一守卫载体）：
 //   · fefd5149 判例：顶层行与官方 base 行同 id（skill-filesystem）即被 dsh-web-app
 //     的定点 disable 命中（patch per-key 覆写只作用该行，provider 根本不注册）——
@@ -273,11 +273,11 @@ function providerNames(yaml: string): string[] {
   return [...yaml.matchAll(/^ {1,4}providerName: (\S+)$/gm)].map((m) => m[1]!)
 }
 
-describe('forge patch 六插行（静态直检——直写正本）', () => {
+describe('forge patch 七插行（静态直检——直写正本）', () => {
   /** forge 自插行 id（异 id——bug 1102d9d8：≠ 官方 experimental-forge-bundle 服务行 id；
    * 用户裁定 2026-11-22 自 dshforge 改名 forge-bundle——官方同款构词） */
   const FORGE_ROW_ID = 'forge-bundle'
-  it('insert 块 id 序 = expert-squad（装配序修正——builtin-redistribution 裁决②）+ forge-bundle（forge 壳异 id——bug 1102d9d8）+ 四件，name = @dsh-forge/<pkg>', () => {
+  it('insert 块 id 序 = expert-squad（装配序修正——builtin-redistribution 裁决②）+ forge-bundle（forge 壳异 id——bug 1102d9d8）+ 四件 + 观察面 plugin-dep-watcher（块末——用户裁决 2026-12-09 装 forge 即出观察面），name = @dsh-forge/<pkg>', () => {
     const insertBody = FORGE_PATCH.slice(
       FORGE_PATCH.indexOf('- insert:'),
       FORGE_PATCH.indexOf('\n    - id: preset-forge'),
@@ -287,6 +287,7 @@ describe('forge patch 六插行（静态直检——直写正本）', () => {
       'expert-squad',
       FORGE_ROW_ID,
       ...MEMBERS.filter((m) => m !== 'expert-squad'),
+      'plugin-dep-watcher',
     ])
     expect(insertBody).toContain(
       `- id: ${FORGE_ROW_ID}\n      name: '@dsh-forge/forge'`,
@@ -296,6 +297,18 @@ describe('forge patch 六插行（静态直检——直写正本）', () => {
         `- id: ${id}\n      name: '@dsh-forge/${id}'`,
       )
     }
+    expect(insertBody).toContain(
+      "- id: plugin-dep-watcher\n      name: '@dsh-forge/plugin-dep-watcher'",
+    )
+  })
+
+  it('观察面插行零 config 零 comboMark（零 inject 不参加安装互斥——INV-3 comboMark 键合并 loud-fail 语义不涉）', () => {
+    const rowAt = FORGE_PATCH.indexOf('    - id: plugin-dep-watcher\n')
+    expect(rowAt, '观察面插行在场').toBeGreaterThanOrEqual(0)
+    const rowEnd = FORGE_PATCH.indexOf('\n    - id: preset-forge', rowAt)
+    const rowBody = FORGE_PATCH.slice(rowAt, rowEnd)
+    expect(rowBody, '零 config').not.toContain('config:')
+    expect(rowBody, '零 comboMark').not.toContain('comboMark')
   })
 
   it('交付 patch 插行 id 与官方 @deepseek-ai/dsh-experimental-forge-bundle 服务行 id 零交集（bug 1102d9d8——同 id 行合并整行替换官方服务行 → 官方 forge/forgeSession 缺席 → forge-session/forge-panel pending → StartupError；官方 id 集自 app.asar 官方 patch 提取件 pin，缺断言即红）', () => {
