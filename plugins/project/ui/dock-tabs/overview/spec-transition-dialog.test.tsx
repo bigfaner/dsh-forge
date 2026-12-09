@@ -229,3 +229,108 @@ describe('目标状态下拉展开（AC-2/AC-3——官方弹层 portal + 逐项
     expect(anchor().getAttribute('data-dswf-ov-std-to')).toBe('discarded')
   })
 })
+
+describe('已废弃源弹框（spec-discard-and-delete 22——恢复边理由必填与单选项）', () => {
+  it('当前状态 Tag 显示「已废弃」+ 目标选项仅草稿（§2.1 discarded 源行单出边）', async () => {
+    await renderDialog('discarded')
+    expect(anchor().getAttribute('data-dswf-ov-std-to')).toBe('draft')
+    expect(anchor().textContent).toContain('草稿')
+    expect(document.body.textContent).toContain('理由（必填）')
+    expect(document.body.textContent).toContain(
+      '恢复：spec 回到草稿，各 Goal 保持废弃前状态，须填写理由。',
+    )
+    await act(async () => {
+      anchor().click()
+    })
+    expect(menuRows().map((el) => el.textContent)).toEqual(['草稿'])
+    await act(async () => {
+      menuRows()[0]!.click()
+    })
+    expect(menuRows()).toHaveLength(0)
+    expect(anchor().getAttribute('data-dswf-ov-std-to')).toBe('draft')
+  })
+
+  it('空理由确认恢复（discarded→draft）→ note-required 错误条留场 + 零 transition 调用 + 弹框不关', async () => {
+    const calls: unknown[] = []
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
+    roots.push({ host, root })
+    await act(async () => {
+      root.render(
+        <SpecTransitionDialog
+          projectId="p1"
+          slug="spec-a"
+          title="标题 A"
+          from="discarded"
+          transition={async (q) => {
+            calls.push(q)
+            return { slug: q.slug, specStatus: q.to }
+          }}
+          onCancel={NOOP}
+          onDone={NOOP}
+        />,
+      )
+    })
+    await act(async () => {
+      document.body
+        .querySelector<HTMLButtonElement>('[data-dswf-ov-std-confirm]')!
+        .click()
+    })
+    expect(calls).toEqual([])
+    expect(
+      document.body
+        .querySelector('[data-dswf-ov-std-error]')
+        ?.getAttribute('data-dswf-ov-std-error'),
+    ).toBe('note-required')
+    expect(
+      document.body.querySelector('[data-dswf-ov-std-note]'),
+      '弹框不关（正文 textarea 在场）',
+    ).not.toBeNull()
+    expect(anchor().getAttribute('data-dswf-ov-std-to')).toBe('draft')
+  })
+
+  it('非空理由确认恢复 → transition 收 note（照常提交，理由进台账）', async () => {
+    const calls: Array<Record<string, unknown>> = []
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
+    roots.push({ host, root })
+    await act(async () => {
+      root.render(
+        <SpecTransitionDialog
+          projectId="p1"
+          slug="spec-a"
+          title="标题 A"
+          from="discarded"
+          transition={async (q) => {
+            calls.push({ ...q })
+            return { slug: q.slug, specStatus: q.to }
+          }}
+          onCancel={NOOP}
+          onDone={NOOP}
+        />,
+      )
+    })
+    await act(async () => {
+      const note = document.body.querySelector<HTMLTextAreaElement>(
+        '[data-dswf-ov-std-note]',
+      )!
+      // 经原型 setter 写值（直赋 .value 会脱钩 React value tracker——onChange 被
+      // 去重吞掉），再冒泡 input 事件驱动受控 onChange
+      Object.getOwnPropertyDescriptor(
+        HTMLTextAreaElement.prototype,
+        'value',
+      )!.set!.call(note, '重新做')
+      note.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => {
+      document.body
+        .querySelector<HTMLButtonElement>('[data-dswf-ov-std-confirm]')!
+        .click()
+    })
+    expect(calls).toEqual([
+      { projectId: 'p1', slug: 'spec-a', to: 'draft', note: '重新做' },
+    ])
+  })
+})
