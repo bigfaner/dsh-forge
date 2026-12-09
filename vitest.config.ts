@@ -196,6 +196,14 @@ export default defineConfig({
           include: ['plugins/input-history/tests/**/*.test.ts'],
         },
       },
+      // plugin-dep-watcher 插件包（plugin-required-dependency-failure 2-watch-core
+      // ——插件依赖缺席观察面接线层单元测试：内存 cordis 根 + 假时钟 + onDiag 捕获替身）
+      {
+        test: {
+          name: 'plugin-dep-watcher',
+          include: ['plugins/plugin-dep-watcher/tests/**/*.test.ts'],
+        },
+      },
       // expert-squad 插件包（双面包装载范式——bundle 声明结构镜像守卫）；
       // panel 图标消费官方 primitives——css 副产物走 vite 转换管道（inline，
       // git-worktree/quote-reference 判例同构）

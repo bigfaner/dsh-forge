@@ -1,0 +1,5 @@
+# @dsh-forge/plugin-dep-watcher 激活行：单 insert（纯 host 包，零 inject——观察面
+# 不消费任何服务；独立于 forge 全家桶生命周期，无 comboMark 不参加安装互斥）。
+- insert:
+    - id: plugin-dep-watcher
+      name: '@dsh-forge/plugin-dep-watcher'

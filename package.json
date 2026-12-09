@@ -8,7 +8,7 @@
     "node": ">=22.12.0"
   },
   "scripts": {
-    "build": "node lints/lint-package-json.mjs && tsc -b && pnpm -C plugins/spec build && pnpm -C plugins/input-history build && pnpm -C plugins/quote-reference build && pnpm -C plugins/super-composer build && pnpm -C plugins/expert-squad build && pnpm -C plugins/knowledge build",
+    "build": "node lints/lint-package-json.mjs && tsc -b && pnpm -C plugins/spec build && pnpm -C plugins/input-history build && pnpm -C plugins/quote-reference build && pnpm -C plugins/super-composer build && pnpm -C plugins/expert-squad build && pnpm -C plugins/knowledge build && pnpm -C plugins/plugin-dep-watcher build",
     "lint": "node lints/lint-all.mjs",
     "lint:git-head": "node lints/lint-git-head.mjs",
     "lint:ox": "oxlint -c oxlint.config.ts .",
