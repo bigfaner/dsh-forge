@@ -2772,4 +2772,36 @@ describe('inject 名单扫描严格变体（依赖声明清账——元素解析
     // forge 不在严格变体扫描清单内（既有 forge 断言保持不动）
     expect(lists.some((l) => l.plugin === 'forge')).toBe(false)
   })
+
+  it('inject 精确名单（依赖分类表「恰为」——expert-squad / knowledge / project 集合相等）', () => {
+    const anchorPlugins = ['expert-squad', 'knowledge', 'project']
+    const all = collectProductionFiles()
+    const scanned = collectInjectListsStrict(
+      all.filter((f) =>
+        anchorPlugins.some((p) => f.path === `plugins/${p}/host/index.ts`),
+      ),
+      buildConstTable(all),
+    )
+    // 严格解析零失败：无展开/运行期元素、每插件恰一处 inject 声明
+    expect(scanned.failures).toEqual([])
+    const byPlugin = new Map(scanned.lists.map((l) => [l.plugin, l.keys]))
+    expect(byPlugin.size).toBe(3)
+    // 集合相等（恰为）——排序后逐位比较：多登、漏登、改键均红
+    const sortedKeys = (k: readonly string[]) => [...k].sort()
+    expect(sortedKeys(byPlugin.get('expert-squad') ?? [])).toEqual(
+      [
+        'agentPresets',
+        'connection',
+        'skills',
+        'subagents',
+        'systemPrompt',
+      ].sort(),
+    )
+    expect(sortedKeys(byPlugin.get('knowledge') ?? [])).toEqual(
+      ['connection', 'systemPrompt', 'tools', 'workspaceRegistry'].sort(),
+    )
+    expect(sortedKeys(byPlugin.get('project') ?? [])).toEqual(
+      ['systemPrompt', 'tools', 'workspaceRegistry'].sort(),
+    )
+  })
 })
