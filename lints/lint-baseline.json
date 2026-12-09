@@ -11,11 +11,11 @@
       }
     },
     "lints/lint-all.mjs": {
-      "sha256": "0fd8ed2b5d3b34354b9d51fd74a52ff2af022b0fe81a2126f88ec76e15bc867f",
+      "sha256": "e2f7499080329f2f0852a7ca6330a6a79e300b2803a4cf03850453a978394bf8",
       "approved": {
-        "question": "这是一条值得记进工作区约定的纪律：worker 不得检出提交，要对比历史用 git show 或 git diff <提交> -- <路径>。要我登记成一条 bug 并写进约定吗？",
-        "answer": "用户回复（2026-12-08）：记录bug，在本项目增加一条lint。lint-all 新增 lint:git-head 步骤并排首位。",
-        "date": "2026-12-08"
+        "question": "用户要求「增加项目 lint 阻止测试用例的弱断言」，并经 ask_user_question 选定「自写 lint 进 lints/」与范围「核心集」（2026-12-09）——是否批准改动受保护的 lint 文件？",
+        "answer": "用户选择「自写 lint 进 lints/（推荐）」与「核心集（推荐）」，问询中已写明「选它即视为对改 lints/ 与基线测试的批准」。",
+        "date": "2026-12-09"
       }
     },
     "lints/lint-baseline.mjs": {
@@ -51,11 +51,11 @@
       }
     },
     "lints/lint-selftest.mjs": {
-      "sha256": "4049835760d086fbbab01c4dfa256b5388262fa772a4b2a0d935c45a544993e8",
+      "sha256": "a1df6a4acef6642ca8ddbe60a7e70dec27fafdf09ce1b4002709ad32709edd58",
       "approved": {
-        "question": "lint-platform 扫描器不识别 shebang，导致新 lint 被误报。是否批准修复 lints/lint-platform.mjs？",
-        "answer": "用户回复（2026-12-08）：批准修复扫描器（推荐）。lint-selftest 为 shebang 形态补一正一负样例（夹具内调用经插值拼出，不靠行尾豁免）；此前同日经「记录bug，在本项目增加一条lint」批准接入 lint-git-head 三条正负样例。",
-        "date": "2026-12-08"
+        "question": "用户要求「增加项目 lint 阻止测试用例的弱断言」，并经 ask_user_question 选定「自写 lint 进 lints/」与范围「核心集」（2026-12-09）——是否批准改动受保护的 lint 文件？",
+        "answer": "用户选择「自写 lint 进 lints/（推荐）」与「核心集（推荐）」，问询中已写明「选它即视为对改 lints/ 与基线测试的批准」。",
+        "date": "2026-12-09"
       }
     },
     "lints/lint-shell-spawn.mjs": {
@@ -104,6 +104,14 @@
         "question": "这是一条值得记进工作区约定的纪律：worker 不得检出提交，要对比历史用 git show 或 git diff <提交> -- <路径>。要我登记成一条 bug 并写进约定吗？",
         "answer": "用户回复（2026-12-08）：记录bug，在本项目增加一条lint。新增 HEAD 归属守卫 lint-git-head.mjs（bug 36c1827e）；主会话按 lint-platform 规则把路径大小写归一移入 win32 判分支（if 块形态）、并把提示文案里的斜杠改写为「或」（绕开 lint-platform 扫描器 shebang 盲区，另行登记）后重算哈希。",
         "date": "2026-12-08"
+      }
+    },
+    "lints/lint-weak-assertions.mjs": {
+      "sha256": "6f01a9bf423aee61caff616d18f95824f9f553fd392ea70c2ff3fecd8486720f",
+      "approved": {
+        "question": "用户要求「增加项目 lint 阻止测试用例的弱断言」，并经 ask_user_question 选定「自写 lint 进 lints/」与范围「核心集」（2026-12-09）——是否批准改动受保护的 lint 文件？",
+        "answer": "用户选择「自写 lint 进 lints/（推荐）」与「核心集（推荐）」，问询中已写明「选它即视为对改 lints/ 与基线测试的批准」。",
+        "date": "2026-12-09"
       }
     }
   }

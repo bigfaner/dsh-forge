@@ -25,7 +25,8 @@
     "test:e2e:bundle": "playwright test -c e2e/playwright.bundle-serial.config.ts",
     "lint:test-types": "node lints/lint-all.mjs --test-types-only",
     "check:manifests": "node lints/lint-package-json.mjs",
-    "lint:fmt": "node node_modules/prettier/bin/prettier.cjs --check **/*.ts **/*.tsx **/*.mjs **/*.css"
+    "lint:fmt": "node node_modules/prettier/bin/prettier.cjs --check **/*.ts **/*.tsx **/*.mjs **/*.css",
+    "lint:weak-assertions": "node lints/lint-weak-assertions.mjs"
   },
   "devDependencies": {
     "@deepseek-ai/dsh-util-code-language": "0.2.2-rc.5",

@@ -2,6 +2,7 @@
 // 负样例自证（G0 组成部分）—— AC2/AC3/AC4 的机械自证：
 //   种植违规样例文件（`_lintneg_*` 前缀，落在真实目录树上以命中 override 文件域）
 //   → 分别断言被 oxlint（依赖铁律）/ lint-imports（plugins 只依赖 lib + lib-api 裸根）/ lint-shell-spawn（禁包 cmd 壳 + shell 包装须隐藏窗口）/
+//     lint-weak-assertions（测试禁 toBeTruthy / toBeFalsy / toBeDefined 弱断言）/
 //     lint-tool-schema（工具须 defineTool + 嵌套 object 开放）
 //     拦截（含预期 message）
 //   → 清理（finally；下次运行前还会先清扫残留）。
@@ -219,6 +220,58 @@ const FIXTURES = [
     path: 'plugins/forge/host/_lintpos_schema_crossfile_call.ts',
     code: `import { defineTool } from '@deepseek-ai/dsh-tools'\nimport { posProps } from './_lintpos_schema_props_fn.js'\nexport const t = defineTool({ name: 'pos-crossfile', output: { schema: { type: 'object', additionalProperties: false, properties: posProps() } }, render: () => '', execute: async () => ({}) })\n`,
     toolSchemaClean: true,
+  },
+  // —— 测试弱断言面（lint-weak-assertions）——
+  {
+    // 负样例：多行 expect + .resolves 形态的 toBeTruthy（按 matcher 名匹配，不依赖 expect 形态）
+    path: 'plugins/forge/tests/_lintneg_weak_truthy.test.ts',
+    code: `import { expect, it } from 'vitest'
+it('neg', async () => {
+  expect(
+    await Promise.resolve({ ok: true }),
+  ).resolves.to${''}BeTruthy()
+})
+`,
+    weak: 1,
+  },
+  {
+    // 负样例：.not.toBeDefined() 与 toBeFalsy（.tsx 测试文件同受约束）
+    path: 'plugins/forge/tests/_lintneg_weak_defined_falsy.test.tsx',
+    code: `import { expect, it } from 'vitest'
+it('neg', () => {
+  const row = { id: 1 }
+  expect(row.missing).not.to${''}BeDefined()
+  expect(row.id).to${''}BeFalsy()
+})
+`,
+    weak: 2,
+  },
+  {
+    // 正样例：对值的精确断言放行
+    path: 'plugins/forge/tests/_lintpos_weak_precise.test.ts',
+    code: `import { expect, it } from 'vitest'
+it('pos', () => {
+  const row = { id: 1, tag: undefined, items: [1, 2] }
+  expect(row.id === 1).toBe(true)
+  expect(row.tag).toBe(undefined)
+  expect(row.items).toHaveLength(2)
+  expect(row).toStrictEqual({ id: 1, tag: undefined, items: [1, 2] })
+})
+`,
+    weakClean: true,
+  },
+  {
+    // 正样例：注释与字符串里提及弱 matcher 不算调用；行尾豁免放行（理由就地写明）
+    path: 'plugins/forge/tests/_lintpos_weak_exempt.test.ts',
+    code: `import { expect, it } from 'vitest'
+it('pos', () => {
+  // 文档性提及：expect(x).to${''}BeTruthy() 属弱断言
+  const mentioned = ['to', 'BeDefined'].join('')
+  expect(mentioned).toBe('toBeDefined')
+  expect(Boolean(process.env.HOME)).to${''}BeTruthy() // weak-assertions-exempt: selftest 正样例——行尾豁免放行
+})
+`,
+    weakClean: true,
   },
 ]
 
@@ -448,6 +501,41 @@ try {
       } else {
         verified++
         console.log(`[selftest] ok ${rel2} → 顶层豁免放行`)
+      }
+    }
+  }
+  // —— 测试弱断言面（lint-weak-assertions）：负样例逐处断言拦截 + 精确断言/豁免正样例断言放行 ——
+  {
+    const weak = runNode('lints/lint-weak-assertions.mjs')
+    const weakOut = `${weak.stdout ?? ''}${weak.stderr ?? ''}`
+    for (const f of FIXTURES.filter((x) => x.weak !== undefined)) {
+      const rel2 = relative(ROOT, join(ROOT, f.path)).split('\\').join('/')
+      const lineHit = weakOut
+        .split('\n')
+        .filter((l) => l.includes(rel2) && l.includes('测试弱断言'))
+      if (weak.status === 0 || lineHit.length !== f.weak) {
+        failed = true
+        console.error(
+          `[selftest] FAIL ${f.path} 未被 weak-assertions-lint 逐处拦截（期望 ${f.weak} 处，实得 ${lineHit.length}，exit=${weak.status}）`,
+        )
+        console.error(weakOut.split('\n').slice(0, 12).join('\n'))
+      } else {
+        verified++
+        console.log(
+          `[selftest] ok ${f.path} → weak-assertions-lint 拦截 ${f.weak} 处`,
+        )
+      }
+    }
+    for (const fx of FIXTURES.filter((x) => x.weakClean)) {
+      const rel2 = relative(ROOT, join(ROOT, fx.path)).split('\\').join('/')
+      if (weakOut.includes(rel2)) {
+        failed = true
+        console.error(
+          `[selftest] FAIL ${rel2} 精确断言/行尾豁免被 weak-assertions-lint 误拦`,
+        )
+      } else {
+        verified++
+        console.log(`[selftest] ok ${rel2} → weak-assertions-lint 放行`)
       }
     }
   }
