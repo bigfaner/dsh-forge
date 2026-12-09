@@ -5,6 +5,7 @@
 import { isDeliveryTier, type DeliveryTier } from './delivery-tiers.js'
 import type { DiagEventPayload } from './diag.js'
 import type { ExpertProfile } from './expert-squad.js'
+import type { TaskCard } from './dto/forge.js'
 import type {
   BugsServicePort,
   DirFactsPort,
@@ -249,6 +250,9 @@ declare module '@deepseek-ai/cordis' {
     'forge/task-settlements-query': (
       input: TaskSettlementsQueryInput,
     ) => Promise<TaskSettlementsAggregate>
+    'forge/task-cards-query': (
+      input: TaskCardsQueryInput,
+    ) => Promise<readonly TaskCard[]>
     'forge/spec-list-query': (
       input: SpecListQueryInput,
     ) => Promise<readonly SpecListRow[]>
@@ -449,6 +453,39 @@ export const queryForgeSpecAnchor = makeQuery<
   SpecAnchorQueryInput,
   SpecAnchorSnapshot
 >(FORGE_SPEC_ANCHOR_QUERY, isSpecAnchorSnapshotAnswer)
+
+// ─────────────────────────── 删除守卫任务卡查询契约（spec-discard-and-delete） ───────────────────────────
+//
+// forgeTasks 具名服务键已在 plugin-interaction-contract M2 退役（域服务本体保留在
+// services.tasks、不再 provide），spec 删除守卫的取数径改走本 serial 查询事件——
+// 形态对照 forge/task-settlements-query 先例，不恢复服务键。
+
+export const FORGE_TASK_CARDS_QUERY = 'forge/task-cards-query' as const
+
+export interface TaskCardsQueryInput {
+  readonly projectKey: string
+  readonly slug: string
+}
+
+/** 应答 = 该容器全状态任务卡行（行形态 = lib 单源 TaskCard；[] 是合法空答复——零卡放行） */
+export type TaskCardsQueryResult = readonly TaskCard[]
+
+/** task-cards 应答良构：行数组（[] 是合法零卡答复；行元素不深挖——对齐顶层形状口径） */
+export function isTaskCardsRowsAnswer(response: unknown): true | string {
+  if (!Array.isArray(response)) return '应答不是行数组'
+  return true
+}
+
+/** 提供方（task-loop）：类型化挂接，返回注销器 */
+export const onForgeTaskCardsQuery = makeQueryOn<TaskCardsQueryInput>(
+  FORGE_TASK_CARDS_QUERY,
+)
+
+/** 调用方（spec 删除守卫）：现发不缓存——undefined = 无监听方 / 抛错 / 劣形（fail-closed） */
+export const queryForgeTaskCards = makeQuery<
+  TaskCardsQueryInput,
+  readonly TaskCard[]
+>(FORGE_TASK_CARDS_QUERY, isTaskCardsRowsAnswer)
 
 // ─────────────────────────── M2 九事件契约（plugin-interaction-contract-m2 §事件契约表 / design §1） ───────────────────────────
 //

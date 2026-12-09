@@ -10,6 +10,7 @@ import {
   FORGE_SPEC_TRANSITIONED,
   FORGE_TASK_SETTLED,
   FORGE_TASK_SETTLEMENTS_QUERY,
+  FORGE_TASK_CARDS_QUERY,
   SPEC_TIERS_QUERY_EVENT,
   emitForgeLoopStarted,
   emitForgeRetroDone,
@@ -19,10 +20,12 @@ import {
   onForgeLoopStarted,
   onForgeRetroDone,
   onForgeSpecTransitioned,
+  onForgeTaskCardsQuery,
   onForgeTaskSettled,
   onSpecTiersQuery,
   queryForgeSpecAnchor,
   queryForgeSpecList,
+  queryForgeTaskCards,
   queryForgeTaskSettlements,
   type DiagSink,
   type PluginEventEmit,
@@ -952,5 +955,89 @@ describe('on* 类型化挂接（M2 族抽检——载荷透传与注销器）', 
     const on = fakeOn()
     onForgePluginPresenceQuery(on, () => ({ present: true }))
     expect(on.handlers[0]?.({ plugin: 'spec' })).toEqual({ present: true })
+  })
+})
+
+describe('FORGE_TASK_CARDS_QUERY 契约（spec 删除守卫取数——forgeTasks 服务键退役后的查询事件径）', () => {
+  const CARDS = [
+    { taskId: 't1', slug: 'auth-refactor', localId: '1.1' },
+    { taskId: 't2', slug: 'auth-refactor', localId: '1.2' },
+  ]
+
+  it('事件名常量 = forge/task-cards-query（单源——插件侧不出现字面量）', () => {
+    expect(FORGE_TASK_CARDS_QUERY).toBe('forge/task-cards-query')
+  })
+
+  it('良构行数组应答原样透传（[] 是合法零卡答复）', async () => {
+    expect(
+      await queryForgeTaskCards(fakeEmit([() => CARDS]), {
+        projectKey: 'my-project',
+        slug: 'auth-refactor',
+      }),
+    ).toEqual(CARDS)
+    expect(
+      await queryForgeTaskCards(fakeEmit([() => []]), {
+        projectKey: 'my-project',
+        slug: 'empty-container',
+      }),
+    ).toEqual([])
+  })
+
+  it('入参 { projectKey, slug } 原样透传、事件名经常量发射', async () => {
+    const handler = vi.fn(() => CARDS)
+    const emit = fakeEmit([handler])
+    const input = { projectKey: 'my-project', slug: 'auth-refactor' }
+    await queryForgeTaskCards(emit, input)
+    expect(handler).toHaveBeenCalledWith(input)
+    expect(emit.events).toEqual([FORGE_TASK_CARDS_QUERY])
+  })
+
+  it('无监听方 / 监听方抛错 → undefined（统一降级口径）', async () => {
+    expect(
+      await queryForgeTaskCards(fakeEmit([]), {
+        projectKey: 'my-project',
+        slug: 'auth-refactor',
+      }),
+    ).toBeUndefined()
+    const emit = fakeEmit([
+      () => {
+        throw new Error('provider exploded')
+      },
+    ])
+    expect(
+      await queryForgeTaskCards(emit, {
+        projectKey: 'my-project',
+        slug: 'auth-refactor',
+      }),
+    ).toBeUndefined()
+  })
+
+  it('劣形应答（非行数组）→ 默认良构谓词降级 undefined', async () => {
+    expect(
+      await queryForgeTaskCards(fakeEmit([() => 'not-an-array']), {
+        projectKey: 'my-project',
+        slug: 'auth-refactor',
+      }),
+    ).toBeUndefined()
+    expect(
+      await queryForgeTaskCards(fakeEmit([() => ({ cards: CARDS })]), {
+        projectKey: 'my-project',
+        slug: 'auth-refactor',
+      }),
+    ).toBeUndefined()
+  })
+
+  it('onForgeTaskCardsQuery：载荷类型化透传、注销器透传', () => {
+    const on = fakeOn()
+    const input = { projectKey: 'my-project', slug: 'auth-refactor' }
+    const dispose = onForgeTaskCardsQuery(on, (q) => {
+      expect(q).toEqual(input)
+      return []
+    })
+    expect(on.handlers).toHaveLength(1)
+    expect(on.handlers[0]?.(input)).toEqual([])
+    expect(on.disposed[0]).toBe(false)
+    dispose()
+    expect(on.disposed[0]).toBe(true)
   })
 })
