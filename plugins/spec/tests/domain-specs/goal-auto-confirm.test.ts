@@ -284,4 +284,74 @@ describe('autoConfirmGoalsOnRetroDone（事件确认动词）', () => {
       h.domain.db.close()
     }
   })
+
+  it('冻结门（discarded）：待确认∧passed 不写——抛 ERR_SPEC_ARCHIVED_FROZEN，Goal 状态与流转台账逐行不变', async () => {
+    const h = await harness(1)
+    try {
+      toAwaitingPassed(h.deps, h.goalIds[0]!)
+      const specId = h.domain.repos.specs.getBySlug(PK, 'demo-spec')!.id
+      h.domain.repos.specs.updateStatus(
+        specId,
+        'discarded',
+        new Date(Date.now() + ++clock).toISOString(),
+      )
+      const goalLedgerBefore = h.domain.repos.transitions.listByEntity(
+        'goal',
+        h.goalIds[0]!,
+      )
+      const specLedgerBefore = h.domain.repos.transitions.listBySpec(specId)
+      expect(
+        codeOf(() =>
+          autoConfirmGoalsOnRetroDone(h.deps, {
+            projectKey: PK,
+            specSlug: 'demo-spec',
+          }),
+        ),
+      ).toBe('ERR_SPEC_ARCHIVED_FROZEN')
+      expect(
+        h.domain.repos.specs.listGoalsBySpec(specId).map((g) => g.goalStatus),
+      ).toEqual(['awaiting_confirmation'])
+      expect(
+        h.domain.repos.transitions.listByEntity('goal', h.goalIds[0]!),
+      ).toEqual(goalLedgerBefore)
+      expect(h.domain.repos.transitions.listBySpec(specId)).toEqual(
+        specLedgerBefore,
+      )
+    } finally {
+      h.domain.db.close()
+    }
+  })
+
+  it('冻结门（completed）：待确认∧passed 不写——抛 ERR_SPEC_ARCHIVED_FROZEN，Goal 状态与流转台账逐行不变', async () => {
+    const h = await harness(1)
+    try {
+      toAwaitingPassed(h.deps, h.goalIds[0]!)
+      const specId = h.domain.repos.specs.getBySlug(PK, 'demo-spec')!.id
+      h.domain.repos.specs.updateStatus(
+        specId,
+        'completed',
+        new Date(Date.now() + ++clock).toISOString(),
+      )
+      const goalLedgerBefore = h.domain.repos.transitions.listByEntity(
+        'goal',
+        h.goalIds[0]!,
+      )
+      expect(
+        codeOf(() =>
+          autoConfirmGoalsOnRetroDone(h.deps, {
+            projectKey: PK,
+            specSlug: 'demo-spec',
+          }),
+        ),
+      ).toBe('ERR_SPEC_ARCHIVED_FROZEN')
+      expect(
+        h.domain.repos.specs.listGoalsBySpec(specId).map((g) => g.goalStatus),
+      ).toEqual(['awaiting_confirmation'])
+      expect(
+        h.domain.repos.transitions.listByEntity('goal', h.goalIds[0]!),
+      ).toEqual(goalLedgerBefore)
+    } finally {
+      h.domain.db.close()
+    }
+  })
 })

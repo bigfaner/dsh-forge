@@ -7,6 +7,7 @@
 // completed 边写点双文件之一（机检锚 tests/structure/goal-human-only.test.ts）。
 import { withTransaction } from '@dsh-forge/lib-db'
 import { goalMachine } from '../status-machines.js'
+import { assertSpecWritable } from './guards.js'
 import { chainCloseSpecIfAllGoalsComplete } from './goal-finalize.js'
 import type { GoalVerbDeps } from './goal-advance.js'
 
@@ -38,6 +39,9 @@ export function autoConfirmGoalsOnRetroDone(
   const { repos } = deps
   const spec = repos.specs.getBySlug(input.projectKey, input.specSlug)
   if (spec === undefined) return []
+  // 冻结门（单源 assertSpecWritable）：discarded/completed 下零写——Goal 状态与
+  // 流转台账逐行不变，typed 拒绝（监听体 fail-soft 接住留痕，不向发射方传播）。
+  assertSpecWritable(spec)
   const candidates = repos.specs
     .listGoalsBySpec(spec.id)
     .filter(

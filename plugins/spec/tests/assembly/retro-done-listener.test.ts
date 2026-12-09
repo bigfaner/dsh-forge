@@ -97,6 +97,26 @@ describe('makeRetroDoneAutoConfirmHandler（监听体 fail-soft 单元锚）', (
     expect(diag).toEqual([])
   })
 
+  it('冻结拒绝（ERR_SPEC_ARCHIVED_FROZEN）：不向发射方抛出、错误级诊断恰一条', () => {
+    const { services, diag } = mountServices()
+    const frozen: ConfirmStub = () => {
+      throw new SpecError(
+        'ERR_SPEC_ARCHIVED_FROZEN',
+        '冻结态（discarded）写面拒绝：demo-spec',
+      )
+    }
+    const handler = makeRetroDoneAutoConfirmHandler(
+      {},
+      services,
+      (line, level) => diag.push({ line, level }),
+      frozen,
+    )
+    expect(() => handler(payloadOf('demo-spec'))).not.toThrow()
+    const errorLines = diag.filter((l) => l.level === 'error')
+    expect(errorLines).toHaveLength(1)
+    expect(errorLines[0]!.line).toContain('冻结态（discarded）写面拒绝')
+  })
+
   it('载荷双键映射：confirm 收到 projectKey 原值与 specSlug = containerSlug', () => {
     const { services, diag } = mountServices()
     const seen: Array<{ projectKey: string; specSlug: string }> = []
