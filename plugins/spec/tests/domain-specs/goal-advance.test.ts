@@ -586,3 +586,89 @@ describe('spec 状态门：Goal 自动开工仅在 spec in_progress 时放行（
     }
   })
 })
+
+// ── spec 状态门（INV-21）：推进分支仅 in_progress；回退分支放行集 = {in_progress, awaiting_acceptance} ──
+
+describe('spec 状态门（INV-21）：decideAdvance 推进/回退分支逐状态判定表', () => {
+  const ALL: SpecStatus[] = [
+    'draft',
+    'awaiting_approval',
+    'approved',
+    'in_progress',
+    'awaiting_acceptance',
+    'completed',
+    'discarded',
+  ]
+
+  it('推进分支（in_progress goal ∧ 全 met）：仅 spec in_progress 放行 advance，其余六态 hold', () => {
+    for (const status of ALL) {
+      expect(
+        decideAdvance('in_progress', PROJ.allMet, status),
+        `advance × ${status}`,
+      ).toBe(status === 'in_progress' ? 'advance' : 'hold')
+    }
+  })
+
+  it('回退分支（auto_reviewing ∧ unmet）：in_progress 与 awaiting_acceptance 放行 revert，其余五态 hold', () => {
+    const REVERT_ALLOWED: SpecStatus[] = ['in_progress', 'awaiting_acceptance']
+    for (const status of ALL) {
+      expect(
+        decideAdvance('auto_reviewing', PROJ.unmet, status),
+        `revert × ${status}`,
+      ).toBe(REVERT_ALLOWED.includes(status) ? 'revert' : 'hold')
+      expect(
+        decideAdvance('awaiting_confirmation', PROJ.unmet, status),
+        `revert(awaiting_confirmation) × ${status}`,
+      ).toBe(REVERT_ALLOWED.includes(status) ? 'revert' : 'hold')
+    }
+  })
+
+  it('开工分支（pending）：原门不变——非 in_progress 一律 hold', () => {
+    for (const status of ALL) {
+      expect(
+        decideAdvance('pending', PROJ.allMet, status),
+        `start × ${status}`,
+      ).toBe(status === 'in_progress' ? 'start' : 'hold')
+    }
+  })
+})
+
+describe('spec 状态门（INV-21）：advanceGoalsIfDue 集成（E17a/E17b）', () => {
+  it('E17a：spec=draft（恢复后）、Goal=in_progress 全 met → hold 零写', async () => {
+    const h = await harness()
+    try {
+      const pk = deriveKey()
+      const spec = h.domain.repos.specs.getBySlug(pk, h.specSlug)!
+      h.seam(metFace)
+      await advanceGoalsIfDue(h.deps, { projectKey: pk, specSlug: h.specSlug }) // start
+      h.domain.repos.specs.updateStatus(spec.id, 'draft', BASE)
+      const applied = await advanceGoalsIfDue(h.deps, {
+        projectKey: pk,
+        specSlug: h.specSlug,
+      })
+      expect(applied).toEqual([])
+      expect(goalStatus(h.domain, h.goalIds[0]!)).toBe('in_progress')
+    } finally {
+      h.domain.db.close()
+    }
+  })
+
+  it('E17b：spec=awaiting_acceptance、Goal=in_progress 全 met → hold（只放行 revert，验收态零机械推进）', async () => {
+    const h = await harness()
+    try {
+      const pk = deriveKey()
+      const spec = h.domain.repos.specs.getBySlug(pk, h.specSlug)!
+      h.seam(metFace)
+      await advanceGoalsIfDue(h.deps, { projectKey: pk, specSlug: h.specSlug }) // start
+      h.domain.repos.specs.updateStatus(spec.id, 'awaiting_acceptance', BASE)
+      const applied = await advanceGoalsIfDue(h.deps, {
+        projectKey: pk,
+        specSlug: h.specSlug,
+      })
+      expect(applied).toEqual([])
+      expect(goalStatus(h.domain, h.goalIds[0]!)).toBe('in_progress')
+    } finally {
+      h.domain.db.close()
+    }
+  })
+})

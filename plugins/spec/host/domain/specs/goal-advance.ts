@@ -67,8 +67,12 @@ export function projectGoalAcs(
  *   ③ 任一投影 no-task-data → hold（无据不判）
  *   ④ pending ∧ 活动信号 ∧ spec in_progress → start（开工 in_progress，台账 from='pending'）
  *      spec 非 in_progress → hold（状态门，bug 41632974：未开工的 spec 下 Goal 不自动开工）
- *   ⑤ in_progress ∧ 全 met → advance（推进 auto_reviewing）
- *   ⑥ auto_reviewing | awaiting_confirmation ∧ 存在 unmet/unmatched → revert（回退 in_progress）
+ *   ⑤ in_progress ∧ 全 met ∧ spec in_progress → advance（推进 auto_reviewing）
+ *      spec 非 in_progress → hold（INV-21 状态门：draft/approved/awaiting_acceptance 下零机械推进）
+ *   ⑥ auto_reviewing | awaiting_confirmation ∧ 存在 unmet/unmatched ∧
+ *      spec ∈ {in_progress, awaiting_acceptance} → revert（回退 in_progress）
+ *      spec 其余状态 → hold（INV-21：回退放行集封闭为开工态 ∪ 验收态——awaiting_acceptance
+ *      下放行是 C4 自愈的前提，唯一例外，不得一刀切成「非 in_progress 即 hold」）
  *   ⑦ 其余组合 → hold
  */
 export function decideAdvance(
@@ -84,12 +88,16 @@ export function decideAdvance(
       ? 'start'
       : 'hold'
   }
-  if (current === 'in_progress' && projection.allMet) return 'advance'
+  if (current === 'in_progress' && projection.allMet) {
+    return specStatus === 'in_progress' ? 'advance' : 'hold'
+  }
   if (
     (current === 'auto_reviewing' || current === 'awaiting_confirmation') &&
     projection.anyUnmetOrUnmatched
   ) {
-    return 'revert'
+    return specStatus === 'in_progress' || specStatus === 'awaiting_acceptance'
+      ? 'revert'
+      : 'hold'
   }
   return 'hold'
 }
