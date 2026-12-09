@@ -1,6 +1,6 @@
 // 接线层单元测试（plugin-required-dependency-failure 2-watch-core 三条 AC）：
 // 内存 cordis 根（new Context + ctx.plugin），假时钟推进去抖窗口，onDiag 捕获替身。
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import type { Fiber } from '@deepseek-ai/cordis'
 import type { DiagEventPayload } from '@dsh-forge/lib-diag'
@@ -493,5 +493,98 @@ describe('plugin-dep-watcher 接线层', () => {
     expect(absence?.pluginName).toBe('payload-probe')
     expect(typeof absence?.pluginFiberUid).toBe('number')
     expect(absence?.serviceKeys).toEqual(['ghost-service'])
+  })
+
+  it('[AC-9边界-窗口内到场] 缺席触发窗口后在窗口内提供服务（假时钟未推进），推满窗口输出 0 条 error 诊断', async () => {
+    const ctx = new Context()
+    const { diags, handle, clock } = attachWatcher(ctx)
+    const fiber = ctx.plugin(pluginNeeding('late-arrival', 'arriving-service'))
+    // 假时钟未推进——窗口仍在计时；窗口内提供服务（事件重置同一窗口）
+    ctx.reflect.provide('arriving-service', { v: 1 })
+    // cordis 行为前置：服务提供后该插件被激活
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(fiber.state).toBe(2)
+    clock.advance(40)
+    handle.dispose()
+
+    expect(
+      diags.filter(
+        (d) => d.event === 'plugin-dep-absence' && d.level === 'error',
+      ),
+    ).toHaveLength(0)
+    expect(diags.filter((d) => d.event === 'plugin-dep-recovery')).toHaveLength(
+      0,
+    )
+  })
+
+  it('[AC-9边界-未激活提供者] 提供者已加载但未激活（apply 未决停 state 1）时，依赖方仍被报缺席', async () => {
+    const ctx = new Context()
+    const { diags, handle, clock } = attachWatcher(ctx)
+    // 探针 P4 手法：提供者依赖齐全但 apply 返回未决 promise，fiber 停在过渡态 1
+    const providerFiber = ctx.plugin({
+      name: 'slow-provider',
+      inject: [],
+      apply: (): Promise<never> => new Promise<never>(() => {}),
+    })
+    await Promise.resolve()
+    await Promise.resolve()
+    // 前置：提供者已加载但未激活
+    expect(providerFiber.state).toBe(1)
+    const dependentFiber = ctx.plugin(
+      pluginNeeding('dependent', 'never-ready-service'),
+    )
+    clock.advance(40)
+    handle.dispose()
+
+    const errors = diags.filter(
+      (d) => d.event === 'plugin-dep-absence' && d.level === 'error',
+    )
+    expect(errors).toHaveLength(1)
+    expect(errors[0]?.pluginName).toBe('dependent')
+    expect(errors[0]?.pluginFiberUid).toBe(dependentFiber.uid)
+    expect(errors[0]?.serviceKeys).toEqual(['never-ready-service'])
+  })
+
+  it('[AC-9边界-零console] 观察面输出的每条诊断 event/level/message 均为非空字符串，且 console 三口零调用', () => {
+    const consoleCalls: string[] = []
+    const warnSpy = vi
+      .spyOn(console, 'warn')
+      .mockImplementation((first: string) => {
+        consoleCalls.push(first)
+      })
+    const errorSpy = vi
+      .spyOn(console, 'error')
+      .mockImplementation((first: string) => {
+        consoleCalls.push(first)
+      })
+    const logSpy = vi
+      .spyOn(console, 'log')
+      .mockImplementation((first: string) => {
+        consoleCalls.push(first)
+      })
+    try {
+      const ctx = new Context()
+      const { diags, handle, clock } = attachWatcher(ctx)
+      ctx.plugin(pluginNeeding('diag-shape', 'shape-absent'))
+      clock.advance(40)
+      handle.dispose()
+
+      expect(diags.length).toBeGreaterThan(0)
+      for (const d of diags) {
+        expect(typeof d.event).toBe('string')
+        expect(d.event.length).toBeGreaterThan(0)
+        expect(typeof d.level).toBe('string')
+        expect(d.level.length).toBeGreaterThan(0)
+        expect(typeof d.message).toBe('string')
+        expect(d.message.length).toBeGreaterThan(0)
+      }
+      expect(consoleCalls).toHaveLength(0)
+      expect(warnSpy).not.toHaveBeenCalled()
+      expect(errorSpy).not.toHaveBeenCalled()
+      expect(logSpy).not.toHaveBeenCalled()
+    } finally {
+      vi.restoreAllMocks()
+    }
   })
 })
