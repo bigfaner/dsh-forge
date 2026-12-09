@@ -104,7 +104,7 @@ function snapshotFromRegistry(ctx: Context): PluginDepWatcherSnapshot {
 
 /** 缺席诊断 message（error/warn 双措辞——AC 直接命中插件标识、uid 与服务键）。 */
 function absenceMessageOf(diagnosis: AbsenceDiagnosis): string {
-  const keys = diagnosis.missingKeys.join(', ')
+  const keys = diagnosis.missingKeys.join('、')
   return diagnosis.level === 'error'
     ? `插件依赖未就绪（必要）：插件「${diagnosis.name}」(uid ${diagnosis.uid}) 等待服务 [${keys}] 未就绪，插件停摆`
     : `插件依赖未就绪（可降级）：插件「${diagnosis.name}」(uid ${diagnosis.uid}) 等待服务 [${keys}] 未就绪`
