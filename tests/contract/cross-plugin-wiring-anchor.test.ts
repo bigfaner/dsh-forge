@@ -2805,3 +2805,34 @@ describe('inject 名单扫描严格变体（依赖声明清账——元素解析
     )
   })
 })
+
+// ──────────────────── inject 精确名单（anchor-lists-b——spec / markdown-kit「恰为」集合相等） ────────────────────
+
+describe('inject 精确名单（依赖分类表「恰为」——spec / markdown-kit 集合相等）', () => {
+  const anchorPlugins = ['spec', 'markdown-kit']
+  const all = collectProductionFiles()
+  const scanned = collectInjectListsStrict(
+    all.filter((f) =>
+      anchorPlugins.some((p) => f.path === `plugins/${p}/host/index.ts`),
+    ),
+    buildConstTable(all),
+  )
+  // 严格解析零失败：无展开/运行期元素、每插件恰一处 inject 声明
+  expect(scanned.failures).toEqual([])
+  const byPlugin = new Map(scanned.lists.map((l) => [l.plugin, l.keys]))
+  expect(byPlugin.size).toBe(2)
+  // 集合相等（恰为）——排序后逐位比较：多登、漏登、改键均红
+  const sortedKeys = (k: readonly string[]) => [...k].sort()
+  expect(sortedKeys(byPlugin.get('spec') ?? [])).toEqual(
+    [
+      'agents',
+      'sessionProjections',
+      'systemPrompt',
+      'tools',
+      'workspaceRegistry',
+    ].sort(),
+  )
+  expect(sortedKeys(byPlugin.get('markdown-kit') ?? [])).toEqual(
+    ['tools'].sort(),
+  )
+})
