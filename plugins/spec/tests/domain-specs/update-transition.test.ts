@@ -8,6 +8,13 @@ import {
   createForgeSpecsService,
   type ForgeSpecsService,
 } from '../../host/domain/specs/service.js'
+import {
+  assertSpecWritable,
+  SPEC_FROZEN_STATUSES,
+} from '../../host/domain/specs/guards.js'
+import { isSpecError } from '../../host/domain/specs/errors.js'
+import { SPEC_STATUSES } from '../../host/db/row-types.js'
+import type { SpecRow, SpecStatus } from '../../host/db/row-types.js'
 
 const CWD = 'Z:\\project\\demo'
 
@@ -463,6 +470,46 @@ describe('完成态边界（裁定：不可 reverse / 冻结快照 / 投影不�
       ).toEqual(['demo-spec'])
     } finally {
       h.domain.db.close()
+    }
+  })
+})
+
+// ── discarded 冻结（spec-discard-and-delete §3.1：冻结集合 {completed, discarded}，错误码沿用）──
+// 服务级 discarded 全链用例须待 v3 迁移（任务 5）落库放行 discarded 写入后补——
+// 当前 DDL CHECK 拒收 discarded 行，先以守卫纯函数单测覆盖判定面。
+
+describe('assertSpecWritable 冻结守卫', () => {
+  function rowOf(status: SpecStatus): SpecRow {
+    return {
+      id: 'sp-1',
+      projectKey: 'p',
+      slug: 'demo-spec',
+      title: '演示规格',
+      specStatus: status,
+      tiers: [],
+      milestoneId: null,
+      createdAt: '2026-12-09T00:00:00.000Z',
+      updatedAt: '2026-12-09T00:00:00.000Z',
+    }
+  }
+
+  it('冻结二元组（completed / discarded）拒写，data 携带 status', () => {
+    for (const status of ['completed', 'discarded'] as const) {
+      try {
+        assertSpecWritable(rowOf(status))
+        expect.unreachable(`${status} 应被拒`)
+      } catch (e) {
+        expect(isSpecError(e)).toBe(true)
+        expect(e.code).toBe('ERR_SPEC_ARCHIVED_FROZEN')
+        expect(e.data).toMatchObject({ slug: 'demo-spec', status })
+      }
+    }
+  })
+
+  it('非冻结态（draft 等）零拒收', () => {
+    for (const status of SPEC_STATUSES) {
+      if ((SPEC_FROZEN_STATUSES as readonly string[]).includes(status)) continue
+      expect(() => assertSpecWritable(rowOf(status))).not.toThrow()
     }
   })
 })

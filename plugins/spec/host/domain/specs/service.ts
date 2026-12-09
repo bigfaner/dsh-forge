@@ -33,7 +33,7 @@ import { isSpecError, SpecError } from './errors.js'
 import { assertMilestoneLinkable } from './milestone-link.js'
 import { specMachine } from '../status-machines.js'
 import { SPEC_STATUSES } from '../../db/row-types.js'
-import type { SpecTransitionGuard } from './guards.js'
+import { assertSpecWritable, type SpecTransitionGuard } from './guards.js'
 
 export { isSpecError, SpecError }
 export type { SpecErrorCode, SpecErrorData } from './errors.js'
@@ -356,16 +356,6 @@ export function createForgeSpecsService(deps: SpecVerbDeps): ForgeSpecsService {
     })
   }
 
-  function guardNotCompleted(spec: SpecRow): void {
-    if (spec.specStatus === 'completed') {
-      throw new SpecError(
-        'ERR_SPEC_ARCHIVED_FROZEN',
-        `完成态为冻结快照，写面拒绝：${spec.slug}`,
-        { slug: spec.slug },
-      )
-    }
-  }
-
   /** 父链追溯 + 文档登记水化（cwd 动词与纯键通道共用流水） */
   function hydrateChain(
     projectKey: string,
@@ -531,7 +521,7 @@ export function createForgeSpecsService(deps: SpecVerbDeps): ForgeSpecsService {
     updateSpec(input) {
       const projectKey = keyOf(input.cwd)
       const spec = locate(projectKey, input.slug)
-      guardNotCompleted(spec)
+      assertSpecWritable(spec)
       const tiers =
         input.tiers !== undefined ? assertTiersValid(input.tiers) : undefined
       if (
@@ -576,7 +566,7 @@ export function createForgeSpecsService(deps: SpecVerbDeps): ForgeSpecsService {
     replaceGoals({ cwd, slug, goals }) {
       const projectKey = keyOf(cwd)
       const spec = locate(projectKey, slug)
-      guardNotCompleted(spec)
+      assertSpecWritable(spec)
       assertGoalsValid(goals) // 必含 Goal 不变式：删至零行拒写（服务层单点守卫）
       const ts = now()
       return withTransaction(db, () => {

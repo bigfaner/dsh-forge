@@ -66,6 +66,25 @@ describe('human-only 机检（spec_status completed 写点单文件）', () => {
           !f.replace(/\\/g, '/').endsWith('db/repositories/milestone-repo.ts'),
       )
       .filter((f) => /SET\s+milestone_status/.test(readFileSync(f, 'utf8')))
+      .map((f) => f.replace(/\\/g, '/'))
     expect(offenders).toEqual([])
+  })
+
+  it('spec 冻结集合单源 guards.ts SPEC_FROZEN_STATUSES == {completed, discarded}（spec-discard-and-delete §3.1）', () => {
+    const guards = readFileSync(join(hostDir, 'domain/specs/guards.ts'), 'utf8')
+    expect(guards.includes('SPEC_FROZEN_STATUSES')).toBe(true)
+    expect(guards.includes('assertSpecWritable')).toBe(true)
+    // 字面量单源（引号/换行/空白无关，prettier 重排不敏感）：冻结集合恰好二元
+    expect(
+      /SPEC_FROZEN_STATUSES\s*=\s*\[?\s*['"]completed['"],\s*['"]discarded['"],?\s*\]?/.test(
+        guards,
+      ),
+    ).toBe(true)
+    const service = readFileSync(
+      join(hostDir, 'domain/specs/service.ts'),
+      'utf8',
+    )
+    expect(service.includes('guardNotCompleted')).toBe(false)
+    expect(service.includes('assertSpecWritable')).toBe(true)
   })
 })
