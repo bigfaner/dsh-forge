@@ -5,8 +5,11 @@
 // 报出通道就是挂载时初始求值）。求值 = registry fiber 快照（跳过 uid === null 的
 // 已卸载 fiber）+ 全部 inject 键并集逐键 reflect.get 现算就绪集（try/catch 兜 false，
 // 不跨窗口缓存），交判定纯函数 judgePluginDepAbsence 出缺席诊断，逐条经 onDiag 发出
-// （process 进程位由装配面补齐）。去重状态、卸载删键与恢复诊断由后续卡承接——本卡
-// 对同一缺席可能重复发，不在本卡判据内。
+// （process 进程位由装配面补齐）。去重状态 Map<fiber 对象, Map<服务键, 缺失集>>
+// 在接线层维护：缺席诊断只对「从未报过的服务键」发出（4-dedupe）；条目建立时缓存
+// fiber 对象引用，卸载事件（fiber.uid === null）按对象身份静默删条目、不触发求值；
+// 键全部就绪时发 plugin-dep-recovery（info）并删键，条目空则删条目；仍缺席但缺失集
+// 变了只更新条目、不发新诊断也不发恢复。
 import type { Context, Fiber } from '@deepseek-ai/cordis'
 // loader 在其类型面给 cordis Fiber 补声明 entry?: Entry（entry 根 fiber 判据的官方
 // augmentation 消费面）——type-only 引入，零运行时依赖。
@@ -28,10 +31,12 @@ export interface WatcherClock {
   clearTimeout(handle: unknown): void
 }
 
-/** 一次求值的输入：fiber 快照列表 + 就绪服务键集 */
+/** 一次求值的输入：fiber 快照列表 + 就绪服务键集（缺省快照另带 uid→fiber 对象
+ * 映射，供去重状态按对象身份建条目；注入缝可缺省——缺省时去重退化为直发）。 */
 export interface PluginDepWatcherSnapshot {
   fibers: readonly FiberDepSnapshot[]
   readyKeys: ReadonlySet<string>
+  fiberByUid?: ReadonlyMap<number, Fiber>
 }
 
 export interface PluginDepWatcherOptions {
@@ -50,7 +55,7 @@ export interface PluginDepWatcherOptions {
 export interface PluginDepWatcherHandle {
   /** 清定时器并退订三事件（watcher 生命周期 = 本插件 fiber 生命周期） */
   dispose(): void
-  /** 白盒观测面：fiber 的去重键（本卡无去重档案，恒 undefined——后续卡承接） */
+  /** 白盒观测面：fiber 的去重键（已报过缺席的服务键；无条目 = undefined） */
   dedupedKeysOf(fiber: Fiber): readonly string[] | undefined
 }
 
@@ -73,12 +78,14 @@ function topLevelOf(fiber: Fiber): boolean {
 /** 缺省快照：registry.values() 下各 runtime 的 fibers 抽取（跳过 uid === null）。 */
 function snapshotFromRegistry(ctx: Context): PluginDepWatcherSnapshot {
   const fibers: FiberDepSnapshot[] = []
+  const fiberByUid = new Map<number, Fiber>()
   const pendingKeys = new Set<string>()
   for (const runtime of ctx.registry.values()) {
     for (const fiber of runtime.fibers) {
       if (fiber.uid === null) continue
       const injectKeys = Object.keys(fiber.inject ?? {})
       for (const key of injectKeys) pendingKeys.add(key)
+      fiberByUid.set(fiber.uid, fiber)
       fibers.push({
         uid: fiber.uid,
         name: fiber.name,
@@ -99,7 +106,16 @@ function snapshotFromRegistry(ctx: Context): PluginDepWatcherSnapshot {
     }
     if (ready) readyKeys.add(key)
   }
-  return { fibers, readyKeys }
+  return { fibers, readyKeys, fiberByUid }
+}
+
+/** 恢复诊断 message（info——AC 直接命中插件标识、uid 与恢复的服务键）。 */
+function recoveryMessageOf(
+  name: string,
+  uid: number,
+  keys: readonly string[],
+): string {
+  return `插件依赖恢复：插件「${name}」(uid ${uid}) 服务 [${keys.join('、')}] 已就绪，插件激活`
 }
 
 /** 缺席诊断 message（error/warn 双措辞——AC 直接命中插件标识、uid 与服务键）。 */
@@ -120,6 +136,9 @@ export function attachPluginDepWatcher(
   const takeSnapshot = options.snapshot ?? (() => snapshotFromRegistry(ctx))
 
   let timer: unknown
+  /** 去重状态：外键 = fiber 对象身份（卸载时 uid 已置 null、重装得新 uid），内层
+   * Map = 已报过缺席的服务键 → 报出时的缺失集。 */
+  const dedup = new Map<Fiber, Map<string, readonly string[]>>()
 
   /** 故障自报：catch 内经 onDiag 发 plugin-dep-watcher-error（warn）；onDiag 自身
    * 抛错则吞掉并经 console 兜底按级分流——不递归、不静默。 */
@@ -154,16 +173,75 @@ export function attachPluginDepWatcher(
       reportWatcherError('judge', err)
       return
     }
+    // 恢复派生：先对既有条目处理（缺席诊断建立/更新条目在后，两段互不覆盖）
+    if (snapshot.fiberByUid !== undefined) {
+      for (const [fiber, entry] of dedup) {
+        const reportedKeys = [...entry.keys()]
+        const recoveredKeys = reportedKeys.filter((key) =>
+          snapshot.readyKeys.has(key),
+        )
+        if (recoveredKeys.length > 0) {
+          try {
+            options.onDiag({
+              level: 'info',
+              event: 'plugin-dep-recovery',
+              message: recoveryMessageOf(
+                fiber.name,
+                fiber.uid ?? 0,
+                recoveredKeys,
+              ),
+              pluginName: fiber.name,
+              pluginFiberUid: fiber.uid ?? 0,
+              serviceKeys: recoveredKeys,
+            })
+          } catch (err) {
+            reportWatcherError('emit', err)
+          }
+          for (const key of recoveredKeys) entry.delete(key)
+        }
+        // 仍缺席的键：缺失集收窄为现存的未就绪键（不发新诊断）
+        const stillAbsentKeys = reportedKeys.filter(
+          (key) => !snapshot.readyKeys.has(key),
+        )
+        for (const key of stillAbsentKeys) entry.set(key, stillAbsentKeys)
+        if (entry.size === 0) dedup.delete(fiber)
+      }
+    }
     for (const diagnosis of diagnoses) {
       try {
-        options.onDiag({
-          level: diagnosis.level,
-          event: 'plugin-dep-absence',
-          message: absenceMessageOf(diagnosis),
-          pluginName: diagnosis.name,
-          pluginFiberUid: diagnosis.uid,
-          serviceKeys: [...diagnosis.missingKeys],
-        })
+        const fiber = snapshot.fiberByUid?.get(diagnosis.uid)
+        if (fiber !== undefined) {
+          const entry = dedup.get(fiber) ?? new Map<string, readonly string[]>()
+          const newKeys = diagnosis.missingKeys.filter((key) => !entry.has(key))
+          if (newKeys.length > 0) {
+            options.onDiag({
+              level: diagnosis.level,
+              event: 'plugin-dep-absence',
+              message: absenceMessageOf({
+                ...diagnosis,
+                missingKeys: newKeys,
+              }),
+              pluginName: diagnosis.name,
+              pluginFiberUid: diagnosis.uid,
+              serviceKeys: [...newKeys],
+            })
+          }
+          // 报过的键也刷新缺失集（仍缺席但缺失集变了只更新条目）
+          for (const key of diagnosis.missingKeys) {
+            entry.set(key, [...diagnosis.missingKeys])
+          }
+          dedup.set(fiber, entry)
+        } else {
+          // 无 fiber 对象引用（注入缝快照未带映射）——无去重档案，直发
+          options.onDiag({
+            level: diagnosis.level,
+            event: 'plugin-dep-absence',
+            message: absenceMessageOf(diagnosis),
+            pluginName: diagnosis.name,
+            pluginFiberUid: diagnosis.uid,
+            serviceKeys: [...diagnosis.missingKeys],
+          })
+        }
       } catch (err) {
         reportWatcherError('emit', err)
       }
@@ -186,8 +264,13 @@ export function attachPluginDepWatcher(
   const offStatus = ctx.on('internal/status', () => {
     schedule()
   })
-  const offPlugin = ctx.on('internal/plugin', (_fiber: Fiber) => {
-    // 卸载事件（fiber.uid === null）的去重删键由后续卡承接——本卡统一触发去抖求值。
+  const offPlugin = ctx.on('internal/plugin', (fiber: Fiber) => {
+    // 卸载事件（fiber.uid === null）：按 fiber 对象身份静默删去重条目，不发恢复、
+    // 不触发求值（卸载的 fiber 不在窗口末快照里）
+    if (fiber.uid === null) {
+      dedup.delete(fiber)
+      return
+    }
     schedule()
   })
   // 挂载即调度一次初始求值（覆盖观察面晚于被观察插件装载的次序）
@@ -200,10 +283,16 @@ export function attachPluginDepWatcher(
       offStatus()
       offPlugin()
     },
-    dedupedKeysOf: (_fiber: Fiber) => {
-      // 去重状态由后续卡建立——本卡无档案，恒 undefined
-      void _fiber
-      return undefined
+    dedupedKeysOf: (fiber: Fiber) => {
+      // ctx.plugin 返回 Object.create(fiber) 包装对象（cordis :1708）——沿原型链
+      // 回溯解析到去重状态里的真 fiber 对象身份
+      let probe: object | null = fiber
+      for (;;) {
+        const entry = dedup.get(probe)
+        if (entry !== undefined) return [...entry.keys()]
+        probe = Object.getPrototypeOf(probe)
+        if (probe === null) return undefined
+      }
     },
   }
 }

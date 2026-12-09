@@ -164,6 +164,96 @@ describe('plugin-dep-watcher 接线层', () => {
     expect(absence?.message).toContain('double-miss')
   })
 
+  it('[AC-4] 服务提供后该插件被激活，同一缺席不再输出 error 诊断（窗口期满无新 error，且有恢复 info）', async () => {
+    const ctx = new Context()
+    const { diags, handle, clock } = attachWatcher(ctx)
+    const fiber = ctx.plugin(pluginNeeding('recovering', 'late-service'))
+    clock.advance(40)
+    expect(
+      diags.filter(
+        (d) => d.event === 'plugin-dep-absence' && d.level === 'error',
+      ),
+    ).toHaveLength(1)
+
+    ctx.reflect.provide('late-service', { v: 1 })
+    // cordis 行为前置：服务提供后该插件被激活（apply promise 异步落 state 2）
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(fiber.state).toBe(2)
+    clock.advance(40)
+    handle.dispose()
+
+    const errors = diags.filter(
+      (d) => d.event === 'plugin-dep-absence' && d.level === 'error',
+    )
+    expect(errors).toHaveLength(1)
+    const recovery = diags.find((d) => d.event === 'plugin-dep-recovery')
+    expect(recovery?.level).toBe('info')
+    expect(recovery?.pluginFiberUid).toBe(fiber.uid)
+    expect(recovery?.serviceKeys).toEqual(['late-service'])
+  })
+
+  it('[AC-5] 服务撤走后该插件再次停摆，观察面再输出一条 error 诊断；卸载后去重状态不再含它的键', async () => {
+    const ctx = new Context()
+    const { diags, handle, clock } = attachWatcher(ctx)
+    const fiber = ctx.plugin(pluginNeeding('flappy', 'revoked-service'))
+    clock.advance(40)
+    expect(
+      diags.filter(
+        (d) => d.event === 'plugin-dep-absence' && d.level === 'error',
+      ),
+    ).toHaveLength(1)
+
+    const disposeProvider = ctx.reflect.provide('revoked-service', { v: 1 })
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(fiber.state).toBe(2)
+    clock.advance(40)
+    // 恢复已删去重键——白盒观测面确认
+    expect(handle.dedupedKeysOf(fiber)).toBeUndefined()
+
+    disposeProvider()
+    // cordis 行为前置：提供者撤走后依赖方停回 state 0、uid 不变（2→5→0 异步落定）
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(fiber.state).toBe(0)
+    clock.advance(40)
+    handle.dispose()
+
+    const errors = diags.filter(
+      (d) => d.event === 'plugin-dep-absence' && d.level === 'error',
+    )
+    expect(errors).toHaveLength(2)
+    expect(errors[1]?.pluginFiberUid).toBe(fiber.uid)
+    expect(errors[1]?.serviceKeys).toEqual(['revoked-service'])
+    expect(handle.dedupedKeysOf(fiber)).toEqual(['revoked-service'])
+  })
+
+  it('[AC-6] 重复触发事件（多次 provide 无关服务）不得重复发同一缺席', () => {
+    const ctx = new Context()
+    const { diags, handle, clock } = attachWatcher(ctx)
+    ctx.plugin(pluginNeeding('deduped', 'once-service'))
+    clock.advance(40)
+    expect(
+      diags.filter(
+        (d) => d.event === 'plugin-dep-absence' && d.level === 'error',
+      ),
+    ).toHaveLength(1)
+
+    // 首报之后多轮无关服务触发事件——去重后仍恰一条
+    for (let i = 0; i < 3; i++) {
+      const disposeNoise = ctx.reflect.provide(`unrelated-${i}`, { v: i })
+      disposeNoise()
+    }
+    clock.advance(40)
+    handle.dispose()
+
+    const errors = diags.filter(
+      (d) => d.event === 'plugin-dep-absence' && d.level === 'error',
+    )
+    expect(errors).toHaveLength(1)
+    expect(errors[0]?.serviceKeys).toEqual(['once-service'])
+  })
+
   it('[AC-payload] 缺席诊断经装配面（index 默认导出）发出时，payload 的 level/process/event 为精确值且字段齐全', async () => {
     const ctx = new Context()
     const captured: DiagEventPayload[] = []
