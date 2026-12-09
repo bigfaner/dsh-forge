@@ -299,6 +299,53 @@ describe('plugin-dep-watcher 接线层', () => {
     expect(handle.dedupedKeysOf(subFiber!)).toBeUndefined()
   })
 
+  it('[AC-卸载-恢复前] 已被报过缺席的插件在恢复前被卸载时，去抖窗口结束后零 info 诊断，且去重状态不再含它的键', async () => {
+    const ctx = new Context()
+    const { diags, handle, clock } = attachWatcher(ctx)
+    const fiber = ctx.plugin(
+      pluginNeeding('unloaded-before-recovery', 'gone-service'),
+    )
+    clock.advance(40)
+    expect(
+      diags.filter(
+        (d) => d.event === 'plugin-dep-absence' && d.level === 'error',
+      ),
+    ).toHaveLength(1)
+    // 前置：缺席已建立去重条目（白盒观测面确认在档）
+    expect(handle.dedupedKeysOf(fiber)).toEqual(['gone-service'])
+
+    await fiber.dispose()
+    // 卸载事件静默删条目（按 fiber 对象身份）——白盒断言，不经观察面
+    expect(handle.dedupedKeysOf(fiber)).toBeUndefined()
+
+    clock.advance(40)
+    handle.dispose()
+
+    expect(diags.filter((d) => d.event === 'plugin-dep-recovery')).toHaveLength(
+      0,
+    )
+    expect(
+      diags.filter(
+        (d) => d.event === 'plugin-dep-absence' && d.level === 'error',
+      ),
+    ).toHaveLength(1)
+    expect(handle.dedupedKeysOf(fiber)).toBeUndefined()
+  })
+
+  it('[AC-卸载-未报过] 从未报过缺席的插件被直接卸载后，推满去抖窗口零输出', async () => {
+    const ctx = new Context()
+    const { diags, handle, clock } = attachWatcher(ctx)
+    const fiber = ctx.plugin(pluginNeeding('never-reported', 'never-missed'))
+    // 不推初始窗口（未建立任何去重条目），直接卸载
+    await fiber.dispose()
+
+    clock.advance(40)
+    handle.dispose()
+
+    expect(diags).toHaveLength(0)
+    expect(handle.dedupedKeysOf(fiber)).toBeUndefined()
+  })
+
   it('[AC-payload-恢复] 恢复诊断经装配面（index 默认导出）发出时，payload 的 level/process/event 为精确值且字段齐全', async () => {
     const ctx = new Context()
     const captured: DiagEventPayload[] = []

@@ -1,6 +1,6 @@
 {
   "name": "@dsh-forge/plugin-dep-watcher",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "private": true,
   "type": "module",
   "description": "plugin-dep-watcher cordis 插件（纯 host 包）：插件依赖缺席观察面接线层——订阅 internal/service|status|plugin 事件驱动去抖求值，registry fiber 快照 + reflect.get 就绪集交 judgePluginDepAbsence 判定，顶层插件行缺席报 error、其余报 warn；去重状态 Map<fiber 对象, Map<服务键, 缺失集>>，同一缺席只报一次，恢复发 info，卸载按对象身份静默删条目。",
