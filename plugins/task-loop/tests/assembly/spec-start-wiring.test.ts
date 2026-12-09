@@ -122,6 +122,8 @@ type Mounted = {
   root: string
   ctx: CtxFace
   specs?: SpecAssembly['specs']
+  /** spec 域库句柄（withSpec=true 才在场——seed 写面 spec-repo/reviews-repo 与台账读面） */
+  specDb?: SpecAssembly['db']
   byName: Map<string, ToolDef>
   family: {
     driver: {
@@ -283,6 +285,7 @@ async function mountPlugins(
     root,
     ctx,
     specs: specServices?.specs,
+    specDb: specServices?.db,
     byName: new Map(registered.map((t) => [t.name, t])),
     family: familyCapture.family as Mounted['family'],
     services: familyCapture.services as Mounted['services'],
@@ -386,6 +389,14 @@ function specsOf(m: Mounted): NonNullable<Mounted['specs']> {
   if (specs === undefined)
     throw new Error('expected spec domain services mounted')
   return specs
+}
+
+/** spec 域库句柄守卫收窄（替代非空断言 !——withSpec=true 装配必在场；seed 写面
+ *  spec-repo.updateGoalStatus / reviews-repo.appendReview 与复核读面 latestByEntity） */
+function specDbOf(m: Mounted): NonNullable<Mounted['specDb']> {
+  const db = m.specDb
+  if (db === undefined) throw new Error('expected spec domain db mounted')
+  return db
 }
 
 /** getSpec 详情守卫收窄（替代非空断言 !——slug 在座即详情在场） */
@@ -708,6 +719,181 @@ describe('forge/retro-done 缺省接线贯通（真实 cordis Context——不�
       expect(rows).toHaveLength(1)
       // 无错误级诊断日志（warn/info 允许——只禁 error）
       expect(diagLinesOf(m).filter((l) => l.level === 'error')).toEqual([])
+    } finally {
+      await m.dispose()
+    }
+  }, 20_000)
+})
+
+// ─────────────────────────── forge/retro-done 自动确认三起点（goal-auto-confirm-on-retro-done AC 2.1 / 2.2 / 2.3） ───────────────────────────
+//
+// 双插件真实 cordis 装配（mountPlugins 缺省接线——不传 config.onRetroDone）上，Goal 三个
+// 起点在记 retro-done 前后各断言一次（前后夹住变化，不恒真）。断言统一经 spec 域读面
+// （getSpec 详情）与台账读面（reviews-repo.latestByEntity），不用内部表直查充当唯一证据。
+describe('forge/retro-done 自动确认（真实 cordis Context——三起点）', () => {
+  /** 发射方真实动作：record_impl_checkpoint 工具正门记 retro-done（缺省接线 emit 闭包同步触发） */
+  async function recordRetroDone(m: Mounted): Promise<void> {
+    const out = (await toolOf(m, 'record_impl_checkpoint').execute(
+      { slug: 'wiring-pin', mark: 'retro-done' },
+      execOf(m.root),
+    )) as { checkpoint: { mark: string; slug: string } }
+    expect(out.checkpoint.mark).toBe('retro-done')
+    expect(out.checkpoint.slug).toBe('wiring-pin')
+  }
+
+  /** Goal 状态与最新复核读面（spec 域读面 + 复核台账读面——非内部表直查） */
+  function goalSnapshot(
+    m: Mounted,
+    slug: string,
+  ): {
+    status: string
+    latestVerdict: string | undefined
+  } {
+    const chain = specDetailOf(m, slug)
+    const first = chain.goals.at(0)
+    if (first === undefined) throw new Error('expected first goal row')
+    return {
+      status: first.goal.goalStatus,
+      latestVerdict: specDbOf(m).repos.reviews.latestByEntity(
+        'goal',
+        first.goal.id,
+      )?.verdict,
+    }
+  }
+
+  /** seed 单一 Goal 至 awaiting_confirmation 起点（唯一 Goal——id 自详情读面取） */
+  function seedGoalId(m: Mounted): string {
+    const chain = specDetailOf(m, 'wiring-pin')
+    const first = chain.goals.at(0)
+    if (first === undefined) throw new Error('expected first goal row')
+    return first.goal.id
+  }
+
+  it('AC 2.1 待确认 ∧ 最新复核 passed：经真实动词链到达，记 retro-done 后 Goal 自动确认 completed', async () => {
+    const m = await mountPlugins()
+    try {
+      // 真实动词链：approved spec → 两单 in_progress 任务 success 结算（Goal 判据全 met）
+      // → auto_reviewing → review_goal passed → awaiting_confirmation（既有 ③④ 同径）
+      seedApprovedSpec(specsOf(m), m.root, 'wiring-pin')
+      seedInProgressTask(m.services, projectKeyOf(m.root), '1', ['判据 A'])
+      seedInProgressTask(m.services, projectKeyOf(m.root), '2', ['判据 A'])
+      const settle = (localId: string) =>
+        toolOf(m, 'submit_task').execute(
+          {
+            slug: 'wiring-pin',
+            local_id: localId,
+            result: 'success',
+            summary: 'done',
+            gate: { compile: true, fmt: true, lint: true, test: true },
+            ac_results: [{ met: true, evidence: '贯通证据' }],
+          },
+          execOf(m.root),
+        ) as Promise<{ status: string }>
+      expect((await settle('1')).status).toBe('completed')
+      expect((await settle('2')).status).toBe('completed')
+      await vi.waitFor(
+        () => {
+          expect(goalSnapshot(m, 'wiring-pin').status).toBe('auto_reviewing')
+        },
+        { timeout: 8000, interval: 10 },
+      )
+      expect(
+        (await toolOf(m, 'review_goal').execute(
+          {
+            slug: 'wiring-pin',
+            goal_seq: 1,
+            verdict: 'passed',
+            content: '复核报告：AC 全达成',
+          },
+          execOf(m.root),
+        )) as { goal: { goalStatus: string } },
+      ).toBeDefined()
+
+      // 事件前断言起点（非恒真保障）：awaiting_confirmation + 最新复核 passed
+      await vi.waitFor(
+        () => {
+          const before = goalSnapshot(m, 'wiring-pin')
+          expect(before.status).toBe('awaiting_confirmation')
+          expect(before.latestVerdict).toBe('passed')
+        },
+        { timeout: 8000, interval: 10 },
+      )
+
+      // 记 retro-done → spec 监听体自动确认
+      await recordRetroDone(m)
+      await vi.waitFor(
+        () => {
+          expect(goalSnapshot(m, 'wiring-pin').status).toBe('completed')
+        },
+        { timeout: 8000, interval: 10 },
+      )
+    } finally {
+      await m.dispose()
+    }
+  }, 20_000)
+
+  it('AC 2.2 最新复核 failed 不被自动确认：retro-done 后仍 awaiting_confirmation', async () => {
+    const m = await mountPlugins()
+    try {
+      seedApprovedSpec(specsOf(m), m.root, 'wiring-pin')
+      // 该态按不变量不可达（进入待确认的唯一边是复核 passed），只能经 repo 正式写面
+      // 直设：updateGoalStatus（行级 SQL 单源）置 awaiting_confirmation + appendReview
+      // 写一条 failed 复核行
+      const goalId = seedGoalId(m)
+      const ts = '2026-01-01T00:00:00.000Z'
+      specDbOf(m).repos.specs.updateGoalStatus(
+        goalId,
+        'awaiting_confirmation',
+        ts,
+      )
+      specDbOf(m).repos.reviews.appendReview({
+        id: 'rev-wiring-failed-1',
+        entityKind: 'goal',
+        entityId: goalId,
+        verdict: 'failed',
+        content: '复核失败：AC 未达成',
+        gapNote: '判据 A 未验证',
+        actor: 'plugin-tool',
+        createdAt: ts,
+      })
+
+      // 事件前断言起点：awaiting_confirmation + 最新复核 failed（failed 分支可观察）
+      expect(goalSnapshot(m, 'wiring-pin')).toEqual({
+        status: 'awaiting_confirmation',
+        latestVerdict: 'failed',
+      })
+
+      // 记 retro-done → failed 分支不动
+      await recordRetroDone(m)
+      await tick()
+      expect(goalSnapshot(m, 'wiring-pin').status).toBe('awaiting_confirmation')
+    } finally {
+      await m.dispose()
+    }
+  }, 20_000)
+
+  it('AC 2.3 零复核结论不被自动确认：retro-done 后仍 awaiting_confirmation', async () => {
+    const m = await mountPlugins()
+    try {
+      seedApprovedSpec(specsOf(m), m.root, 'wiring-pin')
+      // 只设状态、不写复核行（repo 正式写面）
+      const goalId = seedGoalId(m)
+      specDbOf(m).repos.specs.updateGoalStatus(
+        goalId,
+        'awaiting_confirmation',
+        '2026-01-01T00:00:00.000Z',
+      )
+
+      // 事件前断言起点：awaiting_confirmation + 零复核行（latestByEntity 为 undefined 可观察）
+      expect(goalSnapshot(m, 'wiring-pin')).toEqual({
+        status: 'awaiting_confirmation',
+        latestVerdict: undefined,
+      })
+
+      // 记 retro-done → 零复核不动
+      await recordRetroDone(m)
+      await tick()
+      expect(goalSnapshot(m, 'wiring-pin').status).toBe('awaiting_confirmation')
     } finally {
       await m.dispose()
     }
