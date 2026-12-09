@@ -23,6 +23,7 @@ import {
   acSettlementsFaceOf,
   assembleSpecToolFamily,
 } from './assembly/tool-family.js'
+import { taskCardsFaceOf } from './assembly/task-cards-face.js'
 import {
   forgeProjectsIdentityOf,
   lazyWorktreesFace,
@@ -1230,8 +1231,13 @@ const specCordisPlugin: SpecCordisPlugin = (
   // 随包内置专家档案声明广播（M2 experts 事件化——fail-soft 不阻载）
   declareBuiltinExpertsRoot(ctx, diag)
   // 单装缺省装配（home 缺席/db 打开失败 = 整体降级零 provide）——先装配，两新段的
-  // spec 状态现查桥消费 services.db（缺席 = 桥恒 undefined，两段按查不到/空渲染）
-  const services = assembleSpecServices(config, diag)
+  // spec 状态现查桥消费 services.db（缺席 = 桥恒 undefined，两段按查不到/空渲染）。
+  // taskCardsOf：任务卡守卫现查缝（spec-discard-and-delete §7.1——真 ctx 闭包每次
+  // 调用期现查 ctx.forgeTasks，AGENTS 1.6 检测永不缓存；与 acSettlementsOf 同位注入）。
+  const services = assembleSpecServices(
+    { ...config, taskCardsOf: taskCardsFaceOf(ctx) },
+    diag,
+  )
   // 协作状态单源（全插件单点——投影注册一次、挂起槽单例）：提示词段与工具共享同一组引用
   // （官方 dsh-plan-mode selectedActive 同构——段与工具读同一份状态）；投影视图的阶段名
   // 经阶段查询缝按锚 slug 现查 spec 表（services 缺席 = stage 恒 null）

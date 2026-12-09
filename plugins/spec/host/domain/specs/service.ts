@@ -31,6 +31,8 @@ import type {
 } from '../../db/row-types.js'
 import { isSpecError, SpecError } from './errors.js'
 import { assertMilestoneLinkable } from './milestone-link.js'
+import { emitDiagOrFallback, type DiagEventPayload } from '@dsh-forge/lib-diag'
+import type { ForgeTasksContainerCardsFace } from '../../assembly/task-cards-face.js'
 import { specMachine } from '../status-machines.js'
 import { SPEC_STATUSES } from '../../db/row-types.js'
 import { assertSpecWritable, type SpecTransitionGuard } from './guards.js'
@@ -152,6 +154,15 @@ export interface SpecVerbDeps {
   gitPorcelain?: GitPorcelainRunner
   /** 诊断缝（归属键归拢/回退留痕——缺席静默不阻载） */
   diag?: (line: string) => void
+  /** 结构化诊断发射缝（emitDiagOrFallback 语义——守卫拒绝等失败路径按级留痕，
+   *  缺席 console 兜底；process 进程位由装配桥接层补齐） */
+  onDiag?: (payload: Omit<DiagEventPayload, 'process'>) => void
+  /**
+   * 任务卡守卫现查缝（spec-discard-and-delete §7.1——装配期注入 taskCardsFaceOf(ctx)
+   * 闭包，服务域零 reflect.get、零 task-loop import；每个消费点调用期求值零缓存，
+   * AGENTS 1.6）。缺席 = 守卫按 service-absent fail-closed。
+   */
+  taskCardsOf?: () => ForgeTasksContainerCardsFace | undefined
 }
 
 /**
@@ -225,11 +236,12 @@ export interface ForgeSpecsService {
     note?: string
     actor: TransitionActor
   }): SpecRow
-  /** GUI 径专用删除（不进 cwd 动词面，架构 §6.1）：状态守卫 → 单事务删除
-   *  （docs → acs → goals → specs 行级级联），返回被移除文档的登记路径列表。 */
-  deleteSpecByKey(input: { projectKey: string; slug: string }): {
+  /** GUI 径专用删除（不进 cwd 动词面，架构 §6.1）：状态守卫 → 任务卡守卫（§7.3
+   *  fail-closed 三分支）→ 单事务删除（docs → acs → goals → specs 行级级联），
+   *  返回被移除文档的登记路径列表。异步（任务卡查询面为 Promise）。 */
+  deleteSpecByKey(input: { projectKey: string; slug: string }): Promise<{
     docRelPaths: readonly string[]
-  }
+  }>
 }
 
 /** tiers 校验 + 归一（应用层单点——DDL CHECK 无法对 JSON 数组成员做封闭集判定）：
@@ -305,6 +317,8 @@ export function createForgeSpecsService(deps: SpecVerbDeps): ForgeSpecsService {
     transitionGuards = [],
     gitPorcelain,
     diag,
+    onDiag,
+    taskCardsOf,
   } = deps
 
   // 归属键派生单点（M3 写侧归拢——写读动词全量经此，worktree cwd 归拢主根键；
@@ -339,6 +353,72 @@ export function createForgeSpecsService(deps: SpecVerbDeps): ForgeSpecsService {
         `状态 ${spec.specStatus} 不允许删除：${spec.slug}（仅 draft 与 discarded 可删）`,
         { slug: spec.slug, status: spec.specStatus },
       )
+    }
+  }
+
+  /** 任务卡守卫拒绝值（三分支同码 ERR_SPEC_TASK_CARDS_PRESENT，data.reason 区分——
+   *  架构 §7.3：拒绝语义同质「不可删」，reason 供诊断与测试断言）。 */
+  type TaskCardsRejectReason =
+    | 'service-absent'
+    | 'query-failed'
+    | 'cards-present'
+
+  /** 拒绝单点：emitDiag warn 留痕（fail-closed 不静默，AGENTS §7）+ typed 抛错。 */
+  function rejectTaskCards(
+    projectKey: string,
+    slug: string,
+    reason: TaskCardsRejectReason,
+    cardCount?: number,
+  ): never {
+    emitDiagOrFallback(onDiag, {
+      event: 'spec-delete-rejected',
+      level: 'warn',
+      message: `删除拒绝（任务卡守卫 fail-closed）：slug=${slug} reason=${reason}${
+        cardCount !== undefined ? ` cardCount=${String(cardCount)}` : ''
+      }`,
+      projectId: projectKey,
+    })
+    throw new SpecError(
+      'ERR_SPEC_TASK_CARDS_PRESENT',
+      `容器下存在任务卡或守卫不可判定，拒绝删除：${slug}（reason=${reason}）`,
+      {
+        slug,
+        reason,
+        ...(cardCount !== undefined ? { cardCount } : {}),
+      },
+    )
+  }
+
+  /**
+   * 任务卡守卫（spec-discard-and-delete §7.3——三分支一律 fail-closed）：
+   *   ① 服务不在场或劣形（face undefined，含 face 在场但查询回 undefined）→ service-absent；
+   *   ② 查询抛错 → query-failed（原因留诊断 message，reason 仍归 query-failed）；
+   *   ③ 结果非空 → cards-present（卡数随 data 携带）。
+   * 缝缺席同分支 ①——守卫不可判定时宁拒勿删（fail-closed），空数组 = 无卡放行。
+   */
+  async function assertNoContainerTaskCards(
+    projectKey: string,
+    slug: string,
+  ): Promise<void> {
+    const face = taskCardsOf?.()
+    if (face === undefined) {
+      rejectTaskCards(projectKey, slug, 'service-absent')
+    }
+    let cards: readonly unknown[]
+    try {
+      cards = await face.listTasks({ projectKey, slug })
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : String(cause)
+      diag?.(
+        `[spec] 任务卡查询抛错（fail-closed 拒绝删除）：slug=${slug} ${message}`,
+      )
+      rejectTaskCards(projectKey, slug, 'query-failed')
+    }
+    if (cards === undefined) {
+      rejectTaskCards(projectKey, slug, 'service-absent')
+    }
+    if (cards.length > 0) {
+      rejectTaskCards(projectKey, slug, 'cards-present', cards.length)
     }
   }
 
@@ -653,11 +733,12 @@ export function createForgeSpecsService(deps: SpecVerbDeps): ForgeSpecsService {
       })
     },
 
-    deleteSpecByKey({ projectKey, slug }) {
+    async deleteSpecByKey({ projectKey, slug }) {
       const spec = locate(projectKey, slug)
       assertSpecDeletable(spec)
+      // 任务卡守卫（架构 §6.1 第 3 条——事务外拒收；三分支 fail-closed 见 §7.3）
+      await assertNoContainerTaskCards(projectKey, slug)
       return withTransaction(db, () => {
-        // 插入位（后续任务）：任务卡守卫（三分支 fail-closed，架构 §7）
         // 插入位（后续任务）：事务体内重查守卫（竞窗①，架构 §6.1 第 4 条）
         // 删除序（架构 §6.2）：子表先行（docs → acs → goals → specs），真 FK 无 CASCADE
         // 下避开违例；transitions / reviews 为 append-only 表，不进删除面（触发器机械保证）。

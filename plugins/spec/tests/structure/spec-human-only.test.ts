@@ -91,16 +91,26 @@ describe('human-only 机检（spec_status completed 写点单文件）', () => {
   it('废弃路径零任务卡写：废弃调用链（transitionByKey / transition-spec 工具）零任务卡写点（spec-discard-and-delete）', () => {
     // 废弃链 = transitionByKey（service.ts，工具径与 GUI transition 端点共用单源）
     // → transition-spec 工具装配。任务卡写（含跨插件 forgeTasks 面的任何引用——
-    // list 型读也不属废弃链，删除守卫的 listTasks 属 deleteSpec 专用面）一律不得进入。
-    const chainFiles = ['domain/specs/service.ts', 'tools/transition-spec.ts']
-    const offenders = chainFiles
-      .map((rel) => join(hostDir, rel))
-      .filter((f) =>
-        /listTasks|taskCardsOf|FORGE_TASKS_SERVICE_KEY|forgeTasks/.test(
-          readFileSync(f, 'utf8'),
-        ),
-      )
-      .map((f) => f.replace(/\\/g, '/').split('/').slice(-2).join('/'))
+    // list 型读也不属废弃链）一律不得进入。删除守卫的 taskCardsOf / listTasks 属
+    // deleteSpec 专用面（架构 §7——读型 fail-closed 守卫），不在废弃链判据内：
+    // service.ts 只扫 transitionByKey 起点到删除动词实现边界这一段。
+    const regex = /listTasks|taskCardsOf|FORGE_TASKS_SERVICE_KEY|forgeTasks/
+    const offenders: string[] = []
+    const transitionSpec = readFileSync(
+      join(hostDir, 'tools/transition-spec.ts'),
+      'utf8',
+    )
+    if (regex.test(transitionSpec)) offenders.push('tools/transition-spec.ts')
+    const service = readFileSync(
+      join(hostDir, 'domain/specs/service.ts'),
+      'utf8',
+    )
+    const discardChainOfService = service.slice(
+      service.indexOf('function transitionByKey'),
+      service.lastIndexOf('deleteSpecByKey'),
+    )
+    if (regex.test(discardChainOfService))
+      offenders.push('domain/specs/service.ts')
     expect(offenders).toEqual([])
   })
 })

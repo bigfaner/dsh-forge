@@ -18,6 +18,7 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     ERR_PROJECT_KEY_DERIVATION: object
     ERR_SPEC_NOT_FOUND: object
     ERR_SPEC_DELETE_NOT_ALLOWED: object
+    ERR_SPEC_TASK_CARDS_PRESENT: object
     ERR_SPEC_ARCHIVED_FROZEN: object
     ERR_SPEC_ILLEGAL_TRANSITION: object
     ERR_SPEC_REJECT_NOTE_REQUIRED: object

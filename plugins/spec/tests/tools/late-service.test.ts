@@ -14,6 +14,8 @@ import {
 import { PendingSpecIntents } from '../../host/collab/pending.js'
 import type { ForgeSpecState } from '../../host/collab/projection.js'
 import type { SpecToolExecFace } from '../../host/tools/faces.js'
+import { taskCardsFaceOf } from '../../host/assembly/task-cards-face.js'
+import type { ForgeTasksContainerCardsFace } from '../../host/assembly/task-cards-face.js'
 
 const ACTIVE: ForgeSpecState = { active: true, slug: 'late-service' }
 const AGREE_LABEL = '退出 Spec 状态'
@@ -45,6 +47,7 @@ function makeLateAssembly() {
   const exec = { agent: { session } } as unknown as SpecToolExecFace
   return {
     ctx,
+    namedServices,
     exec,
     session,
     collab,
@@ -123,5 +126,50 @@ describe('装配后才就绪的服务面，调用时点仍能取到（AGENTS 1.6
     expect(t.appended).toHaveLength(1) // 未新增事件
     expect(t.pending.get(t.session)).toEqual({ active: true, slug: null })
     reg.dispose()
+  })
+})
+
+describe('任务卡守卫缝的调用时点现查（taskCardsFaceOf——AGENTS 1.6 检测永不缓存）', () => {
+  /** forgeTasks 具名服务替身（listTasks 窄面——接口级替身，零真实 task-loop 组装）。 */
+  function makeCardsFace(calls: string[]): ForgeTasksContainerCardsFace {
+    return {
+      listTasks: (query) => {
+        calls.push(`${query.projectKey}#${query.slug}`)
+        return Promise.resolve([])
+      },
+    }
+  }
+
+  it('装配期 forgeTasks 缺席 → 现查 undefined；服务晚于装配就绪后同一闭包取到 face（调用期现查）', async () => {
+    const t = makeLateAssembly()
+    const taskCardsOf = taskCardsFaceOf(t.ctx)
+    // 装配期服务缺席：现查 undefined（face 缺席 → 删除守卫按 service-absent fail-closed）
+    expect(taskCardsOf()).toBeUndefined()
+    // 服务晚于装配就绪：同一闭包、同一 ctx，调用时点现查取到窄面且 query 透传
+    const calls: string[] = []
+    t.namedServices.set('forgeTasks', makeCardsFace(calls))
+    const face = taskCardsOf()
+    expect(face?.listTasks).toBeTypeOf('function')
+    await face?.listTasks({ projectKey: 'p-key', slug: 's1' })
+    expect(calls).toEqual(['p-key#s1'])
+    // 重复现查直达同一服务引用（窄面 = 服务本体，无包装缓存层）
+    expect(taskCardsOf()).toBe(face)
+  })
+
+  it('forgeTasks 劣形（listTasks 非函数）→ undefined 诚实降级；取法抛错 → undefined 不外泄', () => {
+    const t = makeLateAssembly()
+    const taskCardsOf = taskCardsFaceOf(t.ctx)
+    t.namedServices.set('forgeTasks', { addTask: () => {} })
+    expect(taskCardsOf()).toBeUndefined()
+    t.namedServices.set('forgeTasks', null)
+    expect(taskCardsOf()).toBeUndefined()
+    // reflect.get 抛错（卸载竞态等）→ undefined，异常不外泄
+    t.namedServices.clear()
+    t.ctx['reflect'] = {
+      get: () => {
+        throw new Error('ctx 卸载竞态')
+      },
+    }
+    expect(taskCardsOf()).toBeUndefined()
   })
 })

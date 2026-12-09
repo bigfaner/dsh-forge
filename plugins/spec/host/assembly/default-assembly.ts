@@ -6,12 +6,14 @@
 // home 缺席 / db 打开失败 = 整体降级缺席（返回 undefined——零 provide，诊断留痕不阻载）。
 import { mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import type { DiagEventPayload, DiagLevel } from '@dsh-forge/lib-diag'
 import {
   openSpecDb,
   specDbFileName,
   type SpecDomainDb,
 } from '../db/connection.js'
 import { SpecError } from '../domain/specs/errors.js'
+import type { ForgeTasksContainerCardsFace } from './task-cards-face.js'
 import {
   createForgeSpecsService,
   type ForgeSpecsService,
@@ -30,9 +32,14 @@ export interface SpecAssemblyConfig {
   readonly resolveWsPath?: (projectKey: string) => string
   /** git porcelain 探针缝（缺省写缝主根归拢 lib 单源消费——测试注桩；缺省 = lib 真探针） */
   readonly gitPorcelain?: import('@dsh-forge/lib-path/project-root').GitPorcelainRunner
+  /**
+   * 任务卡守卫现查缝（spec-discard-and-delete §7.1——index.ts 装配位注入
+   * taskCardsFaceOf(ctx)；缺席 = 删除守卫按 service-absent fail-closed）。
+   */
+  readonly taskCardsOf?: () => ForgeTasksContainerCardsFace | undefined
 }
 
-type AssemblyDiag = (line: string, level?: 'info' | 'warn' | 'error') => void
+type AssemblyDiag = (line: string, level?: DiagLevel) => void
 
 /** 单装装配产物（服务常驻 + 库句柄生命周期）。 */
 export interface SpecAssembly {
@@ -113,6 +120,16 @@ export function assembleSpecServices(
     repos: db.repos,
     ...(config.gitPorcelain !== undefined
       ? { gitPorcelain: config.gitPorcelain }
+      : {}),
+    ...(config.taskCardsOf !== undefined
+      ? { taskCardsOf: config.taskCardsOf }
+      : {}),
+    // 结构化诊断发射缝：payload 形态 → 行形态（diagConsoleLine 同构——[event] message 按级分流）
+    ...(diag !== undefined
+      ? {
+          onDiag: (payload: Omit<DiagEventPayload, 'process'>) =>
+            diag(`[${payload.event}] ${payload.message}`, payload.level),
+        }
       : {}),
     writeSpecDoc: (relPath, content, projectKey, cwd) => {
       // 检出根解析缝（bug fefd5149 缝② + M3 写侧归拢双锚）：config.resolveWsPath 显式
