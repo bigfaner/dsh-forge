@@ -133,7 +133,7 @@ export interface DiagSink {
   (payload: DiagEventPayload): void
 }
 
-/** Spec 状态机值域（六态——spec 域 status-machines/entities §3 ck_spec_specs_status 快照镜像） */
+/** Spec 状态机值域（七态——spec 域 status-machines/entities §3 ck_spec_specs_status 快照镜像） */
 export type SpecStatus =
   | 'draft'
   | 'awaiting_approval'
@@ -141,6 +141,7 @@ export type SpecStatus =
   | 'in_progress'
   | 'awaiting_acceptance'
   | 'completed'
+  | 'discarded'
 
 // ── 只告知（emit 分发）：forge/loop-started、forge/task-settled（task-loop→spec）、forge/spec-transitioned（spec→forge）
 

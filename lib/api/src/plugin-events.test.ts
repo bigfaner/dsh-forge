@@ -28,6 +28,7 @@ import {
   type PluginEventEmit,
   type PluginEventOn,
   type SpecAnchorSnapshot,
+  type SpecStatus,
   type SpecTiersQueryPayload,
   type SpecTiersQueryResult,
 } from './plugin-events.js'
@@ -887,6 +888,42 @@ describe('六查询顶层形状谓词默认接入（劣形降级——bug 96f9bb
     ['expert-list 空数组', () => queryForgeExpertList(fakeEmit([() => []]))],
   ])('%s 判为合法应答（不降级）', async (_name, query) => {
     const result = await query()
+    expect(Array.isArray(result)).toBe(true)
+  })
+})
+
+// ─────────────────────────── SpecStatus 值域 pin（spec-discard-and-delete design §1.2） ───────────────────────────
+
+describe('SpecStatus 值域 pin（七态镜像）', () => {
+  // 数组元素逐位穷举联合：联合缺值则编译红，声明序即状态序（discarded 排 completed 之后）
+  const ALL_SPEC_STATUSES: readonly SpecStatus[] = [
+    'draft',
+    'awaiting_approval',
+    'approved',
+    'in_progress',
+    'awaiting_acceptance',
+    'completed',
+    'discarded',
+  ]
+
+  it('值域 = 七态且声明序中 discarded 排在 completed 之后', () => {
+    expect(ALL_SPEC_STATUSES).toHaveLength(7)
+    expect(ALL_SPEC_STATUSES).toEqual([
+      'draft',
+      'awaiting_approval',
+      'approved',
+      'in_progress',
+      'awaiting_acceptance',
+      'completed',
+      'discarded',
+    ])
+  })
+
+  it('statusFilter 载荷接受 discarded（forge/spec-list-query 词表扩值可用）', async () => {
+    const result = await queryForgeSpecList(fakeEmit([() => []]), {
+      cwd: 'C:/proj',
+      statusFilter: ['discarded'],
+    })
     expect(Array.isArray(result)).toBe(true)
   })
 })
