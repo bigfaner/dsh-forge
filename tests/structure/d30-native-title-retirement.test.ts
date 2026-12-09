@@ -180,7 +180,7 @@ const EXEMPT_LEDGER: Readonly<Record<string, number>> = {
   // Modal 形态；详情就地化后 onOpenEntry 桥缝退役）+ spec 子 tab 状态流转对话框×1
   //（ForgeWorkspacePanel×3 位随 ui/sidebar/ 退役出清单）
   //（remote/ForgeRemoteEntry×2 位随远程入口死组件整改删除出清单）
-  Modal: 7,
+  Modal: 8,
   // stage④ 1.8：read 快照 dialog 组件标题文本 prop（RecallTab 就地快照呈现——标题文本
   // 非悬浮提示位；Modal 承载计入上行）
   RecallSnapshotDialog: 1,
@@ -200,7 +200,11 @@ const EXEMPT_LEDGER: Readonly<Record<string, number>> = {
   // 整改删除出清单）
   DrawerSection: 2,
   // spec 子 tab 状态流转对话框标题文本 prop ×1（spec-transition-dialog——标题文本非悬浮提示位；其 Modal 承载计入上行）
+  // +1 位（Modal 7→8）：spec 子 tab 列表行删除确认框，官方 Modal 承载（spec-discard-and-delete 任务 23）
   SpecTransitionDialog: 1,
+  // spec 子 tab 列表行删除确认框标题文本 prop ×1（spec-delete-dialog——标题文本非悬浮提示位；
+  // 其 Modal 承载计入 Modal 8 位；spec-discard-and-delete 任务 23）
+  SpecDeleteDialog: 1,
 }
 
 /** D36 ⑤ + D37 Tooltip 退役锚（采纳锚位 1:1 对位迁移——零 Tooltip 在场；27 walk 位恒数：
