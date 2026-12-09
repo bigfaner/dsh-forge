@@ -196,11 +196,12 @@ loader 测试另核两条：entry 插件体内 `ctx.plugin` 的子插件缺服�
 | 提供者启动抛错 | 诊断指向依赖方、写「未就绪」；cordis 另有 logger error（spec 既定取舍） |
 | 判定分不开运行期 `ctx.inject` 子 fiber 与插件体内装载的插件 | 后者报 warn（spec 既定取舍） |
 | 嵌套 group / 子树 entry 下的 entry 判别式未取证 | 顶层布尔量在接线层单点计算，判错只影响级别、不会静默；扩探针 p3 补证。**真机实测（2026-12-09 走查 002-absence-diag）：真宿主 cordis:group 嵌套子 entry 根 fiber 被判顶层，报 error（uid 119/120，必要措辞），非 warn——判别式真机成立** |
-| 真宿主在 Loader 之外是否另有包裹层未取证 | 判别式只依赖 fiber 字段关系，不依赖「父是 Loader」；按 AGENTS §1.8 用测试宿主装载一个硬缺席插件走查后回填。**真机实测（002-absence-diag）：判别式真机成立、无额外包裹层（loader entry fiber 直接报出）；但 bundle 通道 forge 聚合 patch 缺观察面激活行（bug 2367b075），出厂装配观察面零挂载、零诊断——取证须补挂行；官方 web 宿主无 diag/log JSONL appender（诊断落盘为宿主进程域面），取证用 diag/log 订阅夹具落盘** |
+| 真宿主在 Loader 之外是否另有包裹层未取证 | 判别式只依赖 fiber 字段关系，不依赖「父是 Loader」；按 AGENTS §1.8 用测试宿主装载一个硬缺席插件走查后回填。**真机实测（002-absence-diag）：判别式真机成立、无额外包裹层（loader entry fiber 直接报出）；但 bundle 通道 forge 聚合 patch 缺观察面激活行（bug 2367b075），出厂装配观察面零挂载、零诊断——取证须补挂行；官方 web 宿主无 diag/log JSONL appender（诊断落盘为宿主进程域面），取证用 diag/log 订阅夹具落盘**；**003 轮复验（2026-12-09，包 5e2b06198312）：出厂装配即报出全部缺席诊断——forge 聚合 patch 插行在位、user 层零补挂，bug 2367b075 修复实证** |
 | 测试依赖与宿主运行时的版本差 | 宿主升级 cordis 或 loader 前先对目标版本重跑探针 |
 | 观察面插件在官方宿主的装载次序 | 设计零次序依赖：晚装靠挂载时的初始求值，早装靠事件；次序只影响首报时点 |
-| 真机同键重复输出（002-absence-diag 实测） | 同一 fiber.uid + 服务键重复报缺席（嵌套行单轮双发 + 680ms 后整组再报；bug f18b17be，open）——去重口径真机不成立，归因待 fix 链 |
+| 真机同键重复输出（002-absence-diag 实测） | 同一 fiber.uid + 服务键重复报缺席（嵌套行单轮双发 + 680ms 后整组再报；bug f18b17be，open）——去重口径真机不成立，归因待 fix 链 ；**003 轮复验：新包仍复现——07:19:36.898 与 07:19:37.571 两组同键输出相隔 673ms（uid 51/120/374 各两发），f18b17be 在新包上未修** |
 | 观察面两通道真机收敛（002-absence-diag 实测） | boot 期 user 层补挂与 dsh-hmr 运行期补挂两径均「挂载即初始求值」报出全部已停摆 fiber；cordis uid 单调递增可作装载序旁证 |
+| process 字段、装载序与嵌套 entry 判定（003-process-calib 实测） | process=`main` 真机成立（plugin-dep-absence 全部行带 process:main）；观察面为 forge 聚合 patch 块末插行，Loader 先于一切 entry fiber，fixture bundle 层先于观察面（组合树序 + uid 单调 51<120<374），晚装靠挂载即初始求值一轮全量报出；嵌套 cordis:group 子 entry 缺席报 error（uid 120）非 warn——与 002 结论一致 |
 
 ## 7. 版本与交付
 
