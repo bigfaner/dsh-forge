@@ -305,6 +305,48 @@ describe('plugin-dep-watcher 接线层', () => {
     expect(handle.dedupedKeysOf(subFiber!)).toBeUndefined()
   })
 
+  it('[AC-去重-子fiber] 同一子 fiber 的同一缺席在多次事件后仍只输出一条 warn，message 含所属插件名与服务键', async () => {
+    const ctx = new Context()
+    const { diags, handle, clock } = attachWatcher(ctx)
+    let subFiber: Fiber | undefined
+    // 已激活插件 apply 内运行期 ctx.inject 等待子 fiber 服务（未提供）
+    ctx.plugin({
+      name: 'dedup-host',
+      apply: (hostCtx: Context): void => {
+        subFiber = hostCtx.inject(['absent-sub-key'], () => {})
+      },
+    })
+    await Promise.resolve()
+    clock.advance(40)
+    const warns = diags.filter(
+      (d) => d.event === 'plugin-dep-absence' && d.level === 'warn',
+    )
+    expect(warns).toHaveLength(1)
+    expect(warns[0]?.pluginName).toBe('dedup-host')
+    expect(warns[0]?.serviceKeys).toEqual(['absent-sub-key'])
+    // message 含所属插件标识（匿名回调 fiber.name 取最近具名祖先）与服务键
+    expect(warns[0]?.message).toContain('dedup-host')
+    expect(warns[0]?.message).toContain('absent-sub-key')
+    expect(warns[0]?.message).toContain('可降级')
+
+    // 首报之后多轮无关事件触发（provide/revoke + 新插件构造）——去重后仍恰一条 warn
+    for (let i = 0; i < 3; i++) {
+      const disposeNoise = ctx.reflect.provide(`sub-noise-${i}`, { v: i })
+      disposeNoise()
+    }
+    ctx.plugin(pluginNeeding('sub-noise-plugin', 'sub-noise-absent'))
+    clock.advance(40)
+    handle.dispose()
+
+    expect(typeof subFiber?.uid).toBe('number')
+    expect(
+      diags.filter(
+        (d) => d.event === 'plugin-dep-absence' && d.level === 'warn',
+      ),
+    ).toHaveLength(1)
+    expect(handle.dedupedKeysOf(subFiber!)).toEqual(['absent-sub-key'])
+  })
+
   it('[AC-卸载-恢复前] 已被报过缺席的插件在恢复前被卸载时，去抖窗口结束后零 info 诊断，且去重状态不再含它的键', async () => {
     const ctx = new Context()
     const { diags, handle, clock } = attachWatcher(ctx)
