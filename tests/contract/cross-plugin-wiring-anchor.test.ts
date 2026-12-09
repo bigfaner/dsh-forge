@@ -2566,3 +2566,210 @@ describe('test 字段判定自测（临时夹具——反例注入证明可红�
     expect(red[0]).toContain('缺少 test 字段')
   })
 })
+
+// ──────────────────── inject 名单扫描严格变体（plugin-dependency-declaration-cleanup——「恰为」名单断言基底） ────────────────────
+
+// TsApi 接口扩充（声明合并）：严格变体需识别数组展开元素
+interface TsApi {
+  isSpreadElement(node: TsNode): boolean
+}
+
+/** inject 名单扫描严格变体（依赖声明清账 spec——每插件精确名单断言挂本函数，不在各插件测试散写）：
+ *  与 collectInjectLists 同一扫描面（host/index.ts 的 inject 数组，元素取字符串字面量、
+ *  常量回值标识符与平面表回值），但两类漏采形态不静默过滤而是报错点名：
+ *  ① 元素解析失败——展开元素、运行期变量、其它非常量表达式、非数组初值 → 失败并点名插件与元素；
+ *  ② 同一插件多处 inject 声明 → 失败并点名插件与各声明文件。
+ *  既有 reconcileInjectLists（inject 只含官方服务对账）与 forge 相关断言保持不动。 */
+export function collectInjectListsStrict(
+  files: readonly VFile[],
+  constTable: Map<string, string>,
+): { lists: InjectList[]; failures: string[] } {
+  const flatTables = buildFlatObjectTables(files)
+  const lists: InjectList[] = []
+  const failures: string[] = []
+  const declarations = new Map<string, string[]>()
+  const unwrap = (n: TsNode): TsNode => {
+    let cur = n
+    while (ts.isParenthesizedExpression(cur) || ts.isAsExpression(cur)) {
+      cur = (cur as TsWrapper).expression
+    }
+    return cur
+  }
+  for (const f of files) {
+    const plugin = packageOfPath(f.path)
+    if (plugin === undefined || !f.path.endsWith('host/index.ts')) continue
+    const sf = ts.createSourceFile(
+      f.path,
+      f.text,
+      ts.ScriptTarget.Latest,
+      true,
+      ts.ScriptKind.TS,
+    )
+    const resolveElement = (el: TsNode): string | undefined => {
+      if (ts.isStringLiteral(el)) return (el as TsStringLiteral).text
+      if (ts.isIdentifier(el)) return constTable.get(el.getText())
+      if (ts.isPropertyAccessExpression(el)) {
+        const names = chainNames(el)
+        if (names.length === 2) return flatTables.get(names[1]!)?.get(names[0]!)
+      }
+      return undefined
+    }
+    const countDeclaration = (): void => {
+      const at = declarations.get(plugin) ?? []
+      at.push(f.path)
+      declarations.set(plugin, at)
+    }
+    const collectFromArray = (init: TsNode): void => {
+      const lit = unwrap(init)
+      if (!ts.isArrayLiteralExpression(lit)) {
+        failures.push(
+          `inject 名单严格解析失败：插件 ${plugin}（${f.path}）inject 初值不是数组字面量（${init.getText()}）——名单不可静态枚举，禁用`,
+        )
+        countDeclaration()
+        return
+      }
+      const keys: string[] = []
+      for (const el of (lit as TsArrayLiteral).elements) {
+        const n = unwrap(el)
+        if (ts.isStringLiteral(n)) {
+          keys.push((n as TsStringLiteral).text)
+          continue
+        }
+        if (ts.isSpreadElement(n)) {
+          failures.push(
+            `inject 名单严格解析失败：插件 ${plugin}（${f.path}）inject 数组含展开元素（${n.getText()}）——展开使名单不可静态枚举，禁用`,
+          )
+          continue
+        }
+        const resolved = resolveElement(n)
+        if (resolved !== undefined) {
+          keys.push(resolved)
+          continue
+        }
+        failures.push(
+          `inject 名单严格解析失败：插件 ${plugin}（${f.path}）inject 元素无法解析为静态键名（${n.getText()}）——运行期变量使名单不可静态枚举，禁用`,
+        )
+      }
+      countDeclaration()
+      lists.push({ plugin, file: f.path, keys })
+    }
+    const visit = (node: TsNode): void => {
+      if (ts.isPropertyAssignment(node)) {
+        const pa = node as TsPropertyAssignment
+        if (pa.name.getText() === 'inject' && pa.initializer !== undefined)
+          collectFromArray(pa.initializer)
+      }
+      // 赋值形态（specCordisPlugin.inject = [...] 同款——左端 `X.inject`）
+      if (ts.isBinaryExpression(node)) {
+        const bin = node as TsBinaryExpression
+        if (
+          bin.operatorToken.getText() === '=' &&
+          ts.isPropertyAccessExpression(bin.left) &&
+          (bin.left as TsPropertyAccess).name.getText() === 'inject'
+        )
+          collectFromArray(bin.right)
+      }
+      node.forEachChild(visit)
+    }
+    sf.forEachChild(visit)
+  }
+  for (const [plugin, at] of declarations) {
+    if (at.length > 1)
+      failures.push(
+        `inject 名单严格解析失败：插件 ${plugin} 存在 ${at.length} 处 inject 声明（${[...new Set(at)].join(', ')}）——每插件恰一处声明`,
+      )
+  }
+  return { lists, failures }
+}
+
+// ──────────────────── 严格变体自证（内联夹具源码——反例注入：弄坏 → 红 → 复原 → 绿） ────────────────────
+
+describe('inject 名单扫描严格变体（依赖声明清账——元素解析失败即失败、每插件恰一处声明）', () => {
+  const pluginFile = (
+    pkg: string,
+    injectExpr: string,
+    prelude = '',
+  ): VFile => ({
+    path: `plugins/${pkg}/host/index.ts`,
+    text: `${prelude}export const config = { inject: ${injectExpr} }\n`,
+  })
+  const scan = (files: readonly VFile[]) =>
+    collectInjectListsStrict(files, buildConstTable(files))
+
+  it('反例一（展开元素）：inject 数组含展开 → 报错并点名插件与元素；复原为字面量 → 绿', () => {
+    const red = scan([pluginFile('fx-sp', "['tools', ...runtimeKeys()]")])
+    expect(red.failures).toHaveLength(1)
+    expect(red.failures[0]).toContain('fx-sp')
+    expect(red.failures[0]).toContain('展开元素')
+    expect(red.failures[0]).toContain('runtimeKeys()')
+    // 展开元素被报错点名而非静默漏采：lists 只含可解析的 'tools'，不含幻元素
+    expect(red.lists[0]?.keys).toEqual(['tools'])
+    // 复原：字面量数组 → 绿
+    expect(scan([pluginFile('fx-sp', "['tools']")]).failures).toEqual([])
+  })
+
+  it('反例二（运行期变量）：inject 元素为非常量标识符 → 报错并点名插件与元素；常量回值标识符仍合法 → 绿', () => {
+    const bad = pluginFile(
+      'fx-var',
+      '[RUNTIME_KEYS]',
+      `const RUNTIME_KEYS = buildKeys()\n`,
+    )
+    const red = scan([bad])
+    expect(red.failures).toHaveLength(1)
+    expect(red.failures[0]).toContain('fx-var')
+    expect(red.failures[0]).toContain('RUNTIME_KEYS')
+    expect(red.failures[0]).toContain('无法解析为静态键名')
+    // 复原：元素经全仓常量表/平面表回值（静态可枚举）→ 绿且全采
+    const good = pluginFile(
+      'fx-var',
+      '[TOOLS_KEY, FACE_KEYS.a]',
+      `const TOOLS_KEY = 'tools'\nconst FACE_KEYS = { a: 'systemPrompt' } as const\n`,
+    )
+    const ok = scan([good])
+    expect(ok.failures).toEqual([])
+    expect(ok.lists[0]?.keys).toEqual(['tools', 'systemPrompt'])
+  })
+
+  it('反例三（两处声明）：同一插件两处 inject 声明 → 报错并点名插件与声明处；复原单处 → 绿', () => {
+    const twoDecls: VFile = {
+      path: 'plugins/fx-dup/host/index.ts',
+      text:
+        `export const a = { inject: ['tools'] }\n` +
+        `export const b = { inject: ['systemPrompt'] }\n`,
+    }
+    const red = scan([twoDecls])
+    expect(red.failures).toHaveLength(1)
+    expect(red.failures[0]).toContain('fx-dup')
+    expect(red.failures[0]).toContain('2 处 inject 声明')
+    expect(red.failures[0]).toContain('plugins/fx-dup/host/index.ts')
+    // 复原：单处声明 → 绿
+    expect(
+      scan([pluginFile('fx-dup', "['tools', 'systemPrompt']")]).failures,
+    ).toEqual([])
+  })
+
+  it('真扫描：分类表六插件（含 markdown-kit、不含 forge）host/index.ts 严格扫描零失败——每插件恰一处声明且全部元素可解析', () => {
+    const sixPlugins = [
+      'expert-squad',
+      'knowledge',
+      'markdown-kit',
+      'project',
+      'spec',
+      'task-loop',
+    ]
+    const all = collectProductionFiles()
+    const files = all.filter((f) =>
+      sixPlugins.some((p) => f.path === `plugins/${p}/host/index.ts`),
+    )
+    expect(files).toHaveLength(sixPlugins.length)
+    const { lists, failures } = collectInjectListsStrict(
+      files,
+      buildConstTable(all),
+    )
+    // 严格解析零失败：无展开/运行期元素、每插件恰一处 inject 声明
+    expect(failures).toEqual([])
+    expect(lists.map((l) => l.plugin).sort()).toEqual([...sixPlugins].sort())
+    // forge 不在严格变体扫描清单内（既有 forge 断言保持不动）
+    expect(lists.some((l) => l.plugin === 'forge')).toBe(false)
+  })
+})
