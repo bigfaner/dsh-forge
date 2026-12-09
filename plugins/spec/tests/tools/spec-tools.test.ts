@@ -446,16 +446,26 @@ describe('query_spec / list_specs（查询族薄封装 + include 封闭枚举）
     const h = harness({ discardedSlugs: ['demo-spec'] })
     try {
       await createDemo(h)
+      // 并存场景：默认视图只余未废弃的 draft——混合视图下 discarded 被剔除而非整表清空
+      const second = (await h.tools.createSpec.execute(
+        { slug: 'other-spec', title: '另一规格', goals: validGoals },
+        execOf(),
+      )) as { spec: { slug: string } }
+      expect(second.spec.slug).toBe('other-spec')
       const all = (await h.tools.listSpecs.execute({}, execOf())) as {
         specs: { slug: string; specStatus: string }[]
       }
-      // 唯一 spec 已废弃——默认视图空集
-      expect(all.specs).toEqual([])
+      // 默认视图：只含未废弃 spec，discarded 不出现
+      expect(all.specs.map((s) => s.slug)).toEqual(['other-spec'])
       const discarded = (await h.tools.listSpecs.execute(
         { status_filter: 'discarded' },
         execOf(),
-      )) as { specs: { slug: string }[] }
+      )) as { specs: { slug: string; specStatus: string }[] }
+      // 显式筛选：只返回废弃 spec
       expect(discarded.specs.map((s) => s.slug)).toEqual(['demo-spec'])
+      expect(discarded.specs.every((s) => s.specStatus === 'discarded')).toBe(
+        true,
+      )
     } finally {
       h.close()
     }
