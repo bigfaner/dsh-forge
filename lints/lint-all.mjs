@@ -9,6 +9,9 @@
 // `--test-types-only` 只执行测试类型步骤（复用 TEST_TYPE_PROJECTS 清单与下方同一执行循环）。
 // 全程日志落盘（事后回溯不必重跑）：`.forge/tmp/lint-all/lint-all-<时间戳>.log`，每步先写步骤头再写
 // 合并输出，控制台照常同步显示；结束行（通过与否）打印日志绝对路径。只保留最近 20 份。
+// 互斥：全程持有 lint 链锁（lints/lint-chain-lock.mjs），与单独运行的 lint-selftest 互斥——后者把负样例
+// 种在真实工作树，并发时本链会扫到样例而假红（bugs ae6f9b0a / d215d295 / 207c69b2）。
+// 子步骤带 LINT_CHAIN_LOCK_HELD=1（锁由本进程持有），不重复取锁。
 import { spawnSync } from 'node:child_process'
 import {
   appendFileSync,
@@ -19,9 +22,14 @@ import {
 } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { acquireChainLock } from './lint-chain-lock.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const node = process.execPath
+
+// 取锁失败（被并发的 lint 链占用超时）即抛错退出：不与并发链抢写真实工作树
+const releaseChainLock = acquireChainLock(ROOT, 'lint-all')
+process.on('exit', releaseChainLock)
 
 const LOG_DIR = join(ROOT, '.forge', 'tmp', 'lint-all')
 const LOG_KEEP = 20
@@ -148,6 +156,7 @@ for (const step of STEPS) {
   // 输出经管道捕获：先落盘再原样转给控制台（顺序 = 先 stdout 后 stderr；合并口径与落盘一致）
   const result = spawnSync(node, step.args, {
     cwd: ROOT,
+    env: { ...process.env, LINT_CHAIN_LOCK_HELD: '1' },
     stdio: ['inherit', 'pipe', 'pipe'],
     windowsHide: true,
     maxBuffer: 256 * 1024 * 1024,

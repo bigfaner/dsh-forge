@@ -28,8 +28,14 @@ import { fileURLToPath } from 'node:url'
 import { hashFile, runCheck, updateBaseline } from './lint-baseline.mjs'
 // lint-git-head 的正负样例在临时 git 仓库上构造（root 参数注入），真树零触碰
 import { gitHeadFindings } from './lint-git-head.mjs'
+// 样例种在真实工作树：单独运行时先取 lint 链互斥锁，与并发的 lint-all 互斥（bugs ae6f9b0a / d215d295 / 207c69b2）
+import { acquireChainLock } from './lint-chain-lock.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+
+// 由 lint-all 拉起时环境变量已声明锁由父进程持有；单独运行时取锁，超时即抛错退出
+const releaseChainLock = acquireChainLock(ROOT, 'lint-selftest')
+process.on('exit', releaseChainLock)
 
 /** 递归清除只读位（临时 git 仓库的对象文件带只读位，Windows 上 rmSync 删只读文件报 EPERM） */
 function clearReadOnly(dir) {
@@ -537,6 +543,82 @@ try {
         verified++
         console.log(`[selftest] ok ${rel2} → weak-assertions-lint 放行`)
       }
+    }
+  }
+  // —— lint 链互斥锁面（lint-chain-lock）：临时根上构造——
+  //     正样例 1：取锁后文件记录持有者 PID，释放后锁文件消失；
+  //     正样例 2：残锁（持有者进程已退出）自动清除后取锁成功；
+  //     正样例 3：环境变量声明父进程已持锁时不取锁（lint-all 子步骤形态，防死锁）；
+  //     负样例：锁被存活进程持有，等待上限到即抛错且不越权清锁。
+  {
+    const tmp = mkdtempSync(join(tmpdir(), 'lint-chain-lock-selftest-'))
+    const prevHeld = process.env.LINT_CHAIN_LOCK_HELD
+    try {
+      const lockFile = join(tmp, '.forge', 'tmp', 'lint-chain.lock')
+      const release = acquireChainLock(tmp, 'selftest-a')
+      const ownerText = readFileSync(lockFile, 'utf8')
+      if (ownerText.startsWith(`${process.pid} `)) {
+        verified++
+        console.log('[selftest] ok 取锁后锁文件记录持有者 PID')
+      } else {
+        failed = true
+        console.error(
+          `[selftest] FAIL 锁文件未记录持有者 PID（内容：${JSON.stringify(ownerText)}）`,
+        )
+      }
+      let denied = false
+      try {
+        acquireChainLock(tmp, 'selftest-b', { waitMs: 300 })
+      } catch (e) {
+        denied = e.message.includes('lint 链锁被占用超时')
+      }
+      release()
+      if (denied && existsSync(lockFile) === false) {
+        verified++
+        console.log(
+          '[selftest] ok 锁被存活进程持有时等待超时报错，且未越权清锁；释放后锁文件消失',
+        )
+      } else {
+        failed = true
+        console.error(
+          `[selftest] FAIL 锁被占用未报超时或被越权清除（denied=${denied}，锁文件残留=${existsSync(lockFile)}）`,
+        )
+      }
+      const exited = spawnSync(process.execPath, ['-e', 'process.exit(0)'], {
+        windowsHide: true,
+      })
+      writeFileSync(
+        lockFile,
+        `${exited.pid} selftest-stale ${new Date().toISOString()}\n`,
+        'utf8',
+      )
+      const releaseStale = acquireChainLock(tmp, 'selftest-stale', {
+        waitMs: 300,
+      })
+      releaseStale()
+      if (existsSync(lockFile) === false) {
+        verified++
+        console.log('[selftest] ok 残锁（持有者已退出）自动清除后取锁成功')
+      } else {
+        failed = true
+        console.error('[selftest] FAIL 残锁未被清除')
+      }
+      process.env.LINT_CHAIN_LOCK_HELD = '1'
+      const noop = acquireChainLock(tmp, 'selftest-child')
+      noop()
+      if (existsSync(lockFile) === false) {
+        verified++
+        console.log(
+          '[selftest] ok 父进程已持锁声明下不取锁（lint-all 子步骤形态）',
+        )
+      } else {
+        failed = true
+        console.error('[selftest] FAIL 已持锁声明下仍创建了锁文件')
+      }
+    } finally {
+      if (prevHeld === undefined) delete process.env.LINT_CHAIN_LOCK_HELD
+      else process.env.LINT_CHAIN_LOCK_HELD = prevHeld
+      rmSync(tmp, { recursive: true, force: true })
     }
   }
   // —— 基线路径面（bug fcc6e0ed）：缺席容忍只留给缺省路径；显式传不存在的路径须报错非零退出 ——

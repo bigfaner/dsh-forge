@@ -11,10 +11,10 @@
       }
     },
     "lints/lint-all.mjs": {
-      "sha256": "e2f7499080329f2f0852a7ca6330a6a79e300b2803a4cf03850453a978394bf8",
+      "sha256": "b26d4ccaeefdc8614429a4627391a7e57bfbf2bbf7cc83c91759a7f40276f349",
       "approved": {
-        "question": "用户要求「增加项目 lint 阻止测试用例的弱断言」，并经 ask_user_question 选定「自写 lint 进 lints/」与范围「核心集」（2026-12-09）——是否批准改动受保护的 lint 文件？",
-        "answer": "用户选择「自写 lint 进 lints/（推荐）」与「核心集（推荐）」，问询中已写明「选它即视为对改 lints/ 与基线测试的批准」。",
+        "question": "lint-selftest 真实树种样例与并发 lint-all 互踩已是 bug 台账同族第三条记录（ae6f9b0a / d215d295 / 207c69b2），是否批准改受保护的 lints/ 文件落机械互斥？",
+        "answer": "用户选择「现在修（推荐）」（2026-12-09），问询写明「让样例落在隔离目录或与 lint 链互斥；选此项即批准改受保护的 lints/lint-selftest.mjs」。互斥需 lint 链一侧配合：新增 lints/lint-chain-lock.mjs、lint-all.mjs 全程持锁并向子步骤传 LINT_CHAIN_LOCK_HELD=1、lint-selftest.mjs 单独运行时取锁并补四条自证。",
         "date": "2026-12-09"
       }
     },
@@ -51,10 +51,10 @@
       }
     },
     "lints/lint-selftest.mjs": {
-      "sha256": "a1df6a4acef6642ca8ddbe60a7e70dec27fafdf09ce1b4002709ad32709edd58",
+      "sha256": "1020751135291396c7d7ce69c7966bfeed84db502d1bc1c23269c4164b240231",
       "approved": {
-        "question": "用户要求「增加项目 lint 阻止测试用例的弱断言」，并经 ask_user_question 选定「自写 lint 进 lints/」与范围「核心集」（2026-12-09）——是否批准改动受保护的 lint 文件？",
-        "answer": "用户选择「自写 lint 进 lints/（推荐）」与「核心集（推荐）」，问询中已写明「选它即视为对改 lints/ 与基线测试的批准」。",
+        "question": "lint-selftest 真实树种样例与并发 lint-all 互踩已是 bug 台账同族第三条记录（ae6f9b0a / d215d295 / 207c69b2），是否批准改受保护的 lints/ 文件落机械互斥？",
+        "answer": "用户选择「现在修（推荐）」（2026-12-09），问询写明「让样例落在隔离目录或与 lint 链互斥；选此项即批准改受保护的 lints/lint-selftest.mjs」。互斥需 lint 链一侧配合：新增 lints/lint-chain-lock.mjs、lint-all.mjs 全程持锁并向子步骤传 LINT_CHAIN_LOCK_HELD=1、lint-selftest.mjs 单独运行时取锁并补四条自证。",
         "date": "2026-12-09"
       }
     },
@@ -111,6 +111,14 @@
       "approved": {
         "question": "用户要求「增加项目 lint 阻止测试用例的弱断言」，并经 ask_user_question 选定「自写 lint 进 lints/」与范围「核心集」（2026-12-09）——是否批准改动受保护的 lint 文件？",
         "answer": "用户选择「自写 lint 进 lints/（推荐）」与「核心集（推荐）」，问询中已写明「选它即视为对改 lints/ 与基线测试的批准」。",
+        "date": "2026-12-09"
+      }
+    },
+    "lints/lint-chain-lock.mjs": {
+      "sha256": "966142f9ef13ebfaa8ceeb8ea747e39413cd2ab9c041aef3c198a70b69ec0511",
+      "approved": {
+        "question": "lint-selftest 真实树种样例与并发 lint-all 互踩已是 bug 台账同族第三条记录（ae6f9b0a / d215d295 / 207c69b2），是否批准改受保护的 lints/ 文件落机械互斥？",
+        "answer": "用户选择「现在修（推荐）」（2026-12-09），问询写明「让样例落在隔离目录或与 lint 链互斥；选此项即批准改受保护的 lints/lint-selftest.mjs」。互斥需 lint 链一侧配合：新增 lints/lint-chain-lock.mjs、lint-all.mjs 全程持锁并向子步骤传 LINT_CHAIN_LOCK_HELD=1、lint-selftest.mjs 单独运行时取锁并补四条自证。",
         "date": "2026-12-09"
       }
     }
