@@ -118,7 +118,9 @@ function build(
     registry,
     resolveWsPath: () => WS,
     ...(settingsGet !== undefined ? { settings: { get: settingsGet } } : {}),
-  })!
+  })
+  if (services === undefined)
+    throw new Error('expected task-loop services assembly')
   return {
     services,
     registry,
@@ -226,24 +228,28 @@ describe('重启重建等待处理的登记（装配 reconcile 重建步）', ()
     })
     await harness.services.reconcile()
     const record = harness.registry.awaitingBySlug('rebuild-finish')
-    expect(record).not.toBeUndefined()
-    expect(record!.ownerSessionId).toBe(OWNER)
-    expect([...record!.takeoverSessions]).toEqual([TAKER])
+    if (record === undefined)
+      throw new Error('expected awaiting record: rebuild-finish')
+    expect(record.ownerSessionId).toBe(OWNER)
+    expect([...record.takeoverSessions]).toEqual([TAKER])
     expect((record as unknown as { loopEnd: string }).loopEnd).toBe(
       'finished-all',
     )
-    expect(record!.progress).toEqual({ completed: 1, pending: 0, blocked: 1 })
+    expect(record.progress).toEqual({ completed: 1, pending: 0, blocked: 1 })
     // 阻塞信息现算：reason 取最新 blocked 结算、续跑说明取任务目录派生路径
-    expect(record!.blockedInfo).toHaveLength(1)
-    expect(record!.blockedInfo![0]).toMatchObject({
+    expect(record.blockedInfo).toHaveLength(1)
+    const blockedInfo = record.blockedInfo?.at(0)
+    if (blockedInfo === undefined)
+      throw new Error('expected exactly one blocked info entry')
+    expect(blockedInfo).toMatchObject({
       taskKey: 'rebuild-finish/1.1',
       title: '阻塞任务',
       reason: 'lint gate red',
       commitHash: 'abc1234',
     })
-    expect(record!.blockedInfo![0]!.resumeDoc).toMatch(/resume\.md$/)
+    expect(blockedInfo.resumeDoc).toMatch(/resume\.md$/)
     // 飞轮指标现算写入（无 first-pass 帧 → waveCount 0，缺席默认阈值 6）
-    expect(record!.flywheel).toMatchObject({
+    expect(record.flywheel).toMatchObject({
       waveCount: 0,
       threshold: 6,
       overThreshold: false,
@@ -265,22 +271,24 @@ describe('重启重建等待处理的登记（装配 reconcile 重建步）', ()
       takeoverSessions: [],
     })
     await harness.services.reconcile()
-    const record = harness.registry.awaitingBySlug('rebuild-suspend')!
+    const suspendRecord = harness.registry.awaitingBySlug('rebuild-suspend')
+    if (suspendRecord === undefined)
+      throw new Error('expected awaiting record: rebuild-suspend')
     // scenario 沿用原值（重建投影——渲染与消费面的场景词单源）
-    expect(record.rebuild?.lastLoopState).toEqual({
+    expect(suspendRecord.rebuild?.lastLoopState).toEqual({
       verb: 'suspend',
       scenario: 'loop/blocked-pool',
       status: 'blocked',
     })
     // 挂起投影（deadlock 升级载荷——S3 渲染通道）
-    expect(record.suspended?.escalation.kind).toBe('deadlock')
-    expect(record.suspended?.escalation.source).toEqual({
+    expect(suspendRecord.suspended?.escalation.kind).toBe('deadlock')
+    expect(suspendRecord.suspended?.escalation.source).toEqual({
       slug: 'rebuild-suspend',
     })
     // 注入断言走 2.1 共用渲染入口 renderLoopGuidance（登记与相位直传——重建 suspend 记录经
     // awaitHandling 入等待处理册后按 awaiting 相位渲染 S3 重建体，不经 renderInjection 段级径）
-    harness.registry.awaitHandling(record)
-    const text = renderLoopGuidance(record, 'awaiting')
+    harness.registry.awaitHandling(suspendRecord)
+    const text = renderLoopGuidance(suspendRecord, 'awaiting')
     expect(text).toContain('【任务循环·挂起】rebuild-suspend')
     // 重建径（verb=suspend）状态行换写「进程重启后循环无法续跑」（prompt-consolidation——S3_REBUILT_SUSPEND_STATUS_LINE）
     expect(text).toContain('循环受阻——进程重启后循环无法续跑')
@@ -318,8 +326,12 @@ describe('重启重建等待处理的登记（装配 reconcile 重建步）', ()
       takeoverSessions: [],
     })
     await harness.services.reconcile()
-    const record = harness.registry.awaitingBySlug('rebuild-leftover')!
-    expect(record.rebuild?.leftoverSuspended).toEqual(['rebuild-leftover/1.3'])
+    const leftoverRecord = harness.registry.awaitingBySlug('rebuild-leftover')
+    if (leftoverRecord === undefined)
+      throw new Error('expected awaiting record: rebuild-leftover')
+    expect(leftoverRecord.rebuild?.leftoverSuspended).toEqual([
+      'rebuild-leftover/1.3',
+    ])
     harness.services.dispose()
   })
 
@@ -437,7 +449,10 @@ describe('重启重建等待处理的登记（装配 reconcile 重建步）', ()
     })
     await harness.services.reconcile()
     // 越阈判定与 threshold 落值读 settings 当前值（2）——非默认 6
-    expect(harness.registry.awaitingBySlug(slug)!.flywheel).toMatchObject({
+    const thresholdRecord = harness.registry.awaitingBySlug(slug)
+    if (thresholdRecord === undefined)
+      throw new Error(`expected awaiting record: ${slug}`)
+    expect(thresholdRecord.flywheel).toMatchObject({
       waveCount: 2,
       threshold: 2,
       overThreshold: true,
@@ -459,7 +474,10 @@ describe('重启重建等待处理的登记（装配 reconcile 重建步）', ()
         takeoverSessions: [],
       })
       await harness.services.reconcile()
-      expect(harness.registry.awaitingBySlug(slug)!.flywheel).toMatchObject({
+      const fallbackRecord = harness.registry.awaitingBySlug(slug)
+      if (fallbackRecord === undefined)
+        throw new Error(`expected awaiting record: ${slug}`)
+      expect(fallbackRecord.flywheel).toMatchObject({
         waveCount: 0,
         threshold: 6,
         overThreshold: false,
@@ -493,8 +511,10 @@ describe('重启重建等待处理的登记（装配 reconcile 重建步）', ()
       slugEarly,
       slugLate,
     ])
-    const early = harness.registry.awaitingBySlug(slugEarly)!
-    const late = harness.registry.awaitingBySlug(slugLate)!
+    const early = harness.registry.awaitingBySlug(slugEarly)
+    const late = harness.registry.awaitingBySlug(slugLate)
+    if (early === undefined || late === undefined)
+      throw new Error('expected both awaiting records registered')
     expect((early as unknown as { loopEnd: string }).loopEnd).toBe('timeout')
     expect((late as unknown as { loopEnd: string }).loopEnd).toBe('halted')
     harness.services.dispose()
@@ -537,12 +557,15 @@ describe('生产装配 settings 读缝接线（重建径飞轮阈值随 forgeSet
 
   /** 种容器：文件 db（跨「重启」持久）+ 两道 review-wave 检查点 + 两道等待处置挂起事件 + finish-all 末条 loop-state */
   async function seed(home: string, tasksHome: string): Promise<void> {
-    const services = assembleTaskLoopServices({
+    const seedServices = assembleTaskLoopServices({
       home,
       dbFile: join(home, DB_FILE),
       tasksHome,
       resolveWsPath: () => WS,
-    })!
+    })
+    if (seedServices === undefined)
+      throw new Error('expected task-loop services assembly')
+    const services = seedServices
     try {
       await services.tasks.addTask({
         acceptanceCriteria: ['验收判据'],
@@ -644,7 +667,10 @@ describe('生产装配 settings 读缝接线（重建径飞轮阈值随 forgeSet
     await vi.waitFor(() =>
       expect(first.registry.awaitingBySlug(SLUG)).toBeDefined(),
     )
-    expect(first.registry.awaitingBySlug(SLUG)!.flywheel).toMatchObject({
+    const firstRecord = first.registry.awaitingBySlug(SLUG)
+    if (firstRecord === undefined)
+      throw new Error('expected awaiting record after first apply')
+    expect(firstRecord.flywheel).toMatchObject({
       waveCount: 2,
       threshold: 2,
       overThreshold: true,
@@ -656,7 +682,10 @@ describe('生产装配 settings 读缝接线（重建径飞轮阈值随 forgeSet
     await vi.waitFor(() =>
       expect(second.registry.awaitingBySlug(SLUG)).toBeDefined(),
     )
-    expect(second.registry.awaitingBySlug(SLUG)!.flywheel).toMatchObject({
+    const secondRecord = second.registry.awaitingBySlug(SLUG)
+    if (secondRecord === undefined)
+      throw new Error('expected awaiting record after second apply')
+    expect(secondRecord.flywheel).toMatchObject({
       waveCount: 2,
       threshold: 5,
       overThreshold: false,
@@ -672,7 +701,10 @@ describe('生产装配 settings 读缝接线（重建径飞轮阈值随 forgeSet
     await vi.waitFor(() =>
       expect(only.registry.awaitingBySlug(SLUG)).toBeDefined(),
     )
-    expect(only.registry.awaitingBySlug(SLUG)!.flywheel).toMatchObject({
+    const onlyRecord = only.registry.awaitingBySlug(SLUG)
+    if (onlyRecord === undefined)
+      throw new Error('expected awaiting record with settings absent')
+    expect(onlyRecord.flywheel).toMatchObject({
       threshold: 6,
       overThreshold: false,
     })
@@ -685,7 +717,10 @@ describe('生产装配 settings 读缝接线（重建径飞轮阈值随 forgeSet
     await seed(home, tasksHome)
     const ctxServices: Record<string, unknown> = {}
     const { dispose } = apply(ctxServices, home, tasksHome)
-    const tasks = assemblyCapture.last!.tasks as {
+    const captured = assemblyCapture.last
+    if (captured === undefined)
+      throw new Error('expected captured assembly services')
+    const tasks = captured.tasks as {
       taskStats(q: {
         projectKey: string
         slug: string
@@ -708,13 +743,15 @@ describe('生产装配 settings 读缝接线（重建径飞轮阈值随 forgeSet
       const { dispose } = apply(ctxServices, home, tasksHome)
       try {
         // 装配锚：注入行被删 → deps.settings 缺席 → 本断言红
-        expect(driverDepsCapture.deps?.settings).not.toBeUndefined()
+        const driverDeps = driverDepsCapture.deps
+        if (driverDeps?.settings === undefined)
+          throw new Error('expected driver deps.settings injected')
         // 读面现查语义：每调现读（AGENTS 1.6）——驱动器收口写回时阈值 = 设置当前值
-        expect(await driverDepsCapture.deps!.settings!.get()).toMatchObject({
+        expect(await driverDeps.settings.get()).toMatchObject({
           flywheel: { reviewWaveThreshold: 2 },
         })
         threshold = 5
-        expect(await driverDepsCapture.deps!.settings!.get()).toMatchObject({
+        expect(await driverDeps.settings.get()).toMatchObject({
           flywheel: { reviewWaveThreshold: 5 },
         })
       } finally {
@@ -727,8 +764,10 @@ describe('生产装配 settings 读缝接线（重建径飞轮阈值随 forgeSet
       const tasksHome = tempRoot('task-loop-driver-')
       const { dispose } = apply({}, home, tasksHome)
       try {
-        expect(driverDepsCapture.deps?.settings).not.toBeUndefined()
-        expect(await driverDepsCapture.deps!.settings!.get()).toBeUndefined()
+        const absentDeps = driverDepsCapture.deps
+        if (absentDeps?.settings === undefined)
+          throw new Error('expected driver deps.settings injected')
+        expect(await absentDeps.settings.get()).toBeUndefined()
       } finally {
         dispose()
       }
@@ -860,8 +899,9 @@ describe('正式装配 · 相位切换消息含指引块、task_stats 循环清�
       diag: () => {},
     })
     const narrator = driverDepsCapture.deps?.narrator
-    expect(narrator).not.toBeUndefined()
-    return { dispose, registry, sent, sections, tools, narrator: narrator! }
+    if (narrator === undefined)
+      throw new Error('expected driver deps.narrator injected')
+    return { dispose, registry, sent, sections, tools, narrator }
   }
 
   /** 指引块通用断言（与 driver.test 同径）：位于时间行之后、块体 = 共用入口渲染逐字产物 */
@@ -902,8 +942,11 @@ describe('正式装配 · 相位切换消息含指引块、task_stats 循环清�
         { record, phase: 'suspended' },
       )
       expect(h.sent).toHaveLength(1)
-      expectGuidanceBlock(h.sent[0]!, record, 'suspended')
-      expect(h.sent[0]!).toContain(`【任务循环·挂起】${SLUG}`)
+      const sentText = h.sent.at(0)
+      if (sentText === undefined)
+        throw new Error('expected exactly one sent message')
+      expectGuidanceBlock(sentText, record, 'suspended')
+      expect(sentText).toContain(`【任务循环·挂起】${SLUG}`)
     } finally {
       h.dispose()
     }
@@ -922,8 +965,11 @@ describe('正式装配 · 相位切换消息含指引块、task_stats 循环清�
         { record, phase: 'awaiting' },
       )
       expect(h.sent).toHaveLength(1)
-      expectGuidanceBlock(h.sent[0]!, record, 'awaiting')
-      expect(h.sent[0]!).toContain(`【任务循环·全部完成】${SLUG}`)
+      const settleText = h.sent.at(0)
+      if (settleText === undefined)
+        throw new Error('expected exactly one settle message')
+      expectGuidanceBlock(settleText, record, 'awaiting')
+      expect(settleText).toContain(`【任务循环·全部完成】${SLUG}`)
     } finally {
       h.dispose()
     }
@@ -937,24 +983,25 @@ describe('正式装配 · 相位切换消息含指引块、task_stats 循环清�
       h.registry.register(suspended)
       h.registry.awaitHandling(awaiting)
       const tool = h.tools.find((d) => d.name === 'task_stats')
-      expect(tool).not.toBeUndefined()
+      if (tool === undefined)
+        throw new Error('expected task_stats tool registered')
       const exec = {
         agent: { session: { id: 'sess-exec', header: { cwd: WS } } },
       }
-      const value = (await tool!.execute({}, exec)) as {
+      const value = (await tool.execute({}, exec)) as {
         loops: { slug: string; phase: string; guidance: string }[]
       }
       expect(value.loops.map((l) => [l.slug, l.phase])).toEqual([
         ['stats-susp', 'suspended'],
         ['stats-await', 'awaiting'],
       ])
-      expect(value.loops[0]!.guidance).toBe(
-        renderLoopGuidance(suspended, 'suspended'),
-      )
-      expect(value.loops[0]!.guidance).toContain(`【任务循环·挂起】stats-susp`)
-      expect(value.loops[1]!.guidance).toBe(
-        renderLoopGuidance(awaiting, 'awaiting'),
-      )
+      const suspLoop = value.loops.at(0)
+      const awaitLoop = value.loops.at(1)
+      if (suspLoop === undefined || awaitLoop === undefined)
+        throw new Error('expected two loop rows in task_stats output')
+      expect(suspLoop.guidance).toBe(renderLoopGuidance(suspended, 'suspended'))
+      expect(suspLoop.guidance).toContain(`【任务循环·挂起】stats-susp`)
+      expect(awaitLoop.guidance).toBe(renderLoopGuidance(awaiting, 'awaiting'))
     } finally {
       h.dispose()
     }
@@ -971,15 +1018,16 @@ describe('正式装配 · 相位切换消息含指引块、task_stats 循环清�
             text: (context: ForgeAssembleContext) => string
           })
         | undefined
-      expect(section).not.toBeUndefined()
+      if (section === undefined)
+        throw new Error('expected forge:task-loop section registered')
       const main: ForgeAssembleContext = {
         agent: { id: 'sess-main', session: { header: { origin: 'main' } } },
       }
       const sub: ForgeAssembleContext = {
         agent: { id: 'sess-sub', session: { header: { origin: 'subagent' } } },
       }
-      expect(section!.text(main)).toBe(LOOP_STATIC_MD)
-      expect(section!.text(sub)).toBe(LOOP_STATIC_SUBAGENT_MD)
+      expect(section.text(main)).toBe(LOOP_STATIC_MD)
+      expect(section.text(sub)).toBe(LOOP_STATIC_SUBAGENT_MD)
     } finally {
       h.dispose()
     }

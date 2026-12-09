@@ -40,7 +40,11 @@ describe('元数据表格（行序固定 + 缺省行省）', () => {
     const keys = doc
       .split('\n')
       .filter((l) => l.startsWith('| '))
-      .map((l) => l.split('|')[1]!.trim())
+      .map((l) => {
+        const key = l.split('|').at(1)
+        if (key === undefined) throw new Error(`expected table row: ${l}`)
+        return key.trim()
+      })
     expect(keys).toEqual([
       '键',
       'TASK_ID',
@@ -96,7 +100,10 @@ describe('正文段（TITLE/任务目标/验收条件/影响范围）', () => {
       scope: { created: ['b.ts', 'a.ts'], modified: ['m.ts'] },
     })
     expect(doc).toContain('## 影响范围')
-    const lines = doc.split('## 影响范围')[1]!.trim().split('\n')
+    const scopeBody = doc.split('## 影响范围').at(1)
+    if (scopeBody === undefined)
+      throw new Error('expected 影响范围 section body')
+    const lines = scopeBody.trim().split('\n')
     expect(lines).toEqual([
       '- created: a.ts',
       '- created: b.ts',

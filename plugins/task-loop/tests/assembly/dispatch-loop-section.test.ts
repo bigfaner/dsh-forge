@@ -147,9 +147,9 @@ function dispatchSectionOf(
 ): ForgePromptSection & { text: (context: ForgeAssembleContext) => string } {
   const section = h.sections.find(
     (s) => s.name === FORGE_TASK_LOOP_SECTION_NAME,
-  )!
-  expect(section).toBeDefined()
-  expect(typeof section.text).toBe('function')
+  )
+  if (section === undefined || typeof section.text !== 'function')
+    throw new Error('expected forge:task-loop section with text fn')
   return section as ForgePromptSection & {
     text: (context: ForgeAssembleContext) => string
   }

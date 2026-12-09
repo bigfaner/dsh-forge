@@ -260,7 +260,10 @@ export function collectInjectLists(
       }
       if (ts.isPropertyAccessExpression(el)) {
         const names = chainNames(el)
-        if (names.length === 2) return flatTables.get(names[1]!)?.get(names[0]!)
+        const last = names.at(1)
+        const first = names.at(0)
+        if (names.length === 2 && last !== undefined && first !== undefined)
+          return flatTables.get(last)?.get(first)
       }
       return undefined
     }
@@ -444,8 +447,10 @@ function buildConstTable(files: readonly VFile[]): Map<string, string> {
     /(?:export\s+)?const\s+([A-Za-z_$][\w$]*)\s*(?::[^=\n]+)?=\s*(?:'([^']*)'|"([^"]*)")/gu
   for (const f of files) {
     for (const m of f.text.matchAll(re)) {
+      const name = m.at(1)
+      if (name === undefined) continue
       const value = m[2] ?? m[3] ?? ''
-      if (!table.has(m[1]!)) table.set(m[1]!, value)
+      if (!table.has(name)) table.set(name, value)
     }
   }
   return table
@@ -555,9 +560,11 @@ function parseIndex(file: VFile, constTable: Map<string, string>): FileIndex {
     }
     if (ts.isPropertyAccessExpression(n)) {
       const names = chainNames(n)
-      if (names.length === 2) {
-        const t = fileTables.get(names[1]!)
-        return t?.get(names[0]!)?.[0]
+      const last = names.at(1)
+      const first = names.at(0)
+      if (names.length === 2 && last !== undefined && first !== undefined) {
+        const t = fileTables.get(last)
+        return t?.get(first)?.[0]
       }
     }
     return undefined
@@ -694,8 +701,10 @@ function parseIndex(file: VFile, constTable: Map<string, string>): FileIndex {
     }
     if (ts.isPropertyAccessExpression(n)) {
       const names = chainNames(n)
-      if (names.length === 2)
-        return fileTables.get(names[1]!)?.get(names[0]!) ?? []
+      const last = names.at(1)
+      const first = names.at(0)
+      if (names.length === 2 && last !== undefined && first !== undefined)
+        return fileTables.get(last)?.get(first) ?? []
       return []
     }
     if (ts.isElementAccessExpression(n)) {
@@ -734,7 +743,9 @@ function parseIndex(file: VFile, constTable: Map<string, string>): FileIndex {
     name: string,
   ): { table: string; prop: string } | undefined => {
     for (let i = scopeStack.length - 1; i >= 0; i--) {
-      const m = scopeDestructures.get(scopeStack[i]!)
+      const scopeKey = scopeStack.at(i)
+      if (scopeKey === undefined) continue
+      const m = scopeDestructures.get(scopeKey)
       const hit = m?.get(name)
       if (hit !== undefined) return hit
     }
@@ -1351,9 +1362,11 @@ describe('扫描器自测（临时夹具源码——拆任一方接线必红并�
         `import { onForgeTaskSettlementsQuery } from '${LIB}'\n` +
         `export const off = onForgeTaskSettlementsQuery(null as never, () => undefined)\n`,
     }
+    const baseFirst = baseFixture().at(0)
+    if (baseFirst === undefined)
+      throw new Error('expected base fixture first file')
     expect(
-      checkContracts([contract], buildIndexes([baseFixture()[0]!, wired]))
-        .failures,
+      checkContracts([contract], buildIndexes([baseFirst, wired])).failures,
     ).toEqual([])
   })
 
@@ -1489,7 +1502,9 @@ describe('扫描器自测（临时夹具源码——拆任一方接线必红并�
     const files = [bad, good]
     const hits = literalBanHits(['forge/loop-started'], files, constTable)
     expect(hits).toHaveLength(1)
-    expect(hits[0]!.file).toBe('plugins/z/host/bad.ts')
+    const hit = hits.at(0)
+    if (hit === undefined) throw new Error('expected exactly one ban hit')
+    expect(hit.file).toBe('plugins/z/host/bad.ts')
     expect(literalBanHits(['forge/task-settled'], files, constTable)).toEqual(
       [],
     )
@@ -1915,7 +1930,9 @@ describe('基线全条目拆线夹具（5.2 AC——每条契约提供方/消费
         : `${side}-pkg`
     const path = `plugins/${pkg}/host/wire${idx}.ts`
     if (match.kind === 'lib-call') {
-      const fn = match.exports[0]!
+      const fn = match.exports.at(0)
+      if (fn === undefined)
+        throw new Error('expected lib-call match export name')
       return {
         path,
         text: `import { ${fn} } from '${LIB}'\nexport const go = (): unknown => ${fn}(null as never, {})\n`,
@@ -2610,7 +2627,10 @@ export function collectInjectListsStrict(
       if (ts.isIdentifier(el)) return constTable.get(el.getText())
       if (ts.isPropertyAccessExpression(el)) {
         const names = chainNames(el)
-        if (names.length === 2) return flatTables.get(names[1]!)?.get(names[0]!)
+        const last = names.at(1)
+        const first = names.at(0)
+        if (names.length === 2 && last !== undefined && first !== undefined)
+          return flatTables.get(last)?.get(first)
       }
       return undefined
     }

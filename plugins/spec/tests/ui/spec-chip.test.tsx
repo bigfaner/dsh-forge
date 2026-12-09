@@ -119,21 +119,25 @@ describe('specClient 装配（conversation.input.left 注册）', () => {
     specClient.apply(ctx)
     expect(slotsInjectKeys).toEqual(['conversation.input.left'])
     expect(registrations.length).toBe(1)
-    expect(registrations[0]!.options['name']).toBe('conversation.input.left')
+    const registration = registrations.at(0)
+    if (registration === undefined)
+      throw new Error('expected exactly one slot registration')
+    expect(registration.options['name']).toBe('conversation.input.left')
     // list 槽注册项必须带 id（SlotCore.register list 分支：缺 id 即抛）。
-    expect(typeof registrations[0]!.options['id']).toBe('string')
-    expect((registrations[0]!.options['id'] as string).length).toBeGreaterThan(
-      0,
-    )
+    expect(typeof registration.options['id']).toBe('string')
+    expect((registration.options['id'] as string).length).toBeGreaterThan(0)
     // 注册进插槽的就是导出的 SpecChip 本体（同一引用）。
-    expect(registrations[0]!.component).toBe(SpecChip)
+    expect(registration.component).toBe(SpecChip)
     expect(warn).not.toHaveBeenCalled()
   })
 
   it("注册项 inject 闭包：onExit → remote.commands.execute(sessionId, '/forge-spec exit', [])", async () => {
     const { ctx, registrations, executeCalls } = ctxStub({})
     specClient.apply(ctx)
-    const inject = registrations[0]!.options['inject'] as (
+    const firstRegistration = registrations.at(0)
+    if (firstRegistration === undefined)
+      throw new Error('expected slot registration captured')
+    const inject = firstRegistration.options['inject'] as (
       sessionId: string,
     ) => { onExit: () => Promise<unknown> }
     expect(typeof inject).toBe('function')
@@ -190,15 +194,17 @@ describe('SpecChip 渲染结构', () => {
     const exit = host.querySelector<HTMLButtonElement>(
       '[data-dswf-spchip-exit]',
     )
-    expect(exit).not.toBeNull()
-    expect(exit!.getAttribute('aria-label')).toBe('退出 Spec 状态')
+    if (exit === null) throw new Error('expected exit button rendered')
+    expect(exit.getAttribute('aria-label')).toBe('退出 Spec 状态')
     // 删除图标 = 官方基础件 IconCloseOutlineRegular（官方图标件渲染为 svg glyph）。
-    expect(exit!.querySelector('svg')).not.toBeNull()
+    expect(exit.querySelector('svg')).not.toBeNull()
     // 图标画在胶囊内部、标签右侧（同一胶囊面内，DOM 序标签在前）。
-    const pill = host.querySelector('.dswf-spchip')!
+    const pill = host.querySelector('.dswf-spchip')
+    if (pill === null) throw new Error('expected chip pill rendered')
+    if (label === null) throw new Error('expected chip label rendered')
     expect(pill.contains(exit)).toBe(true)
     expect(
-      label!.compareDocumentPosition(exit) & Node.DOCUMENT_POSITION_FOLLOWING,
+      label.compareDocumentPosition(exit) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
     expect(pill.firstElementChild).toBe(label)
     expect(pill.lastElementChild).toBe(exit)
@@ -247,7 +253,8 @@ describe('SpecChip 渲染结构', () => {
     const host = await renderChip({ onExit })
     const exit = host.querySelector<HTMLButtonElement>(
       '[data-dswf-spchip-exit]',
-    )!
+    )
+    if (exit === null) throw new Error('expected exit button rendered')
     await act(async () => {
       exit.click()
     })
@@ -256,7 +263,8 @@ describe('SpecChip 渲染结构', () => {
 
   it('删除图标照官方移除钮先例：指针按下与按键事件阻止冒泡（不外溢 composer 行）', async () => {
     const host = await renderChip()
-    const exit = host.querySelector('[data-dswf-spchip-exit]')!
+    const exit = host.querySelector('[data-dswf-spchip-exit]')
+    if (exit === null) throw new Error('expected exit button rendered')
     let bubbled = 0
     // React 根委托在容器（host）上——冒泡断言面取容器外的 composer 行替身（document.body）。
     document.body.addEventListener('pointerdown', () => {
@@ -356,7 +364,8 @@ describe('SpecChip 失败反馈（远端执行失败 → Tooltip label 临时切
   const clickExit = async (host: HTMLElement): Promise<void> => {
     const exit = host.querySelector<HTMLButtonElement>(
       '[data-dswf-spchip-exit]',
-    )!
+    )
+    if (exit === null) throw new Error('expected exit button rendered')
     await act(async () => {
       exit.click()
       await Promise.resolve() // flush 微任务（onExit settle → setFailed）

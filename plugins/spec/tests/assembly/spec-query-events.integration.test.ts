@@ -134,7 +134,9 @@ async function mountBoth(): Promise<{
     dbFile: join(specHome, 'spec.db'), // 文件形——直连域装配 seed 与被装插件同库
     resolveWsPath: (projectKey: string) => join(specHome, 'ws', projectKey),
   }
-  const specServices = assembleSpecServices(specConfig)!
+  const specServices = assembleSpecServices(specConfig)
+  if (specServices === undefined)
+    throw new Error('expected spec services assembly')
   const cordisUrl = pathToFileURL(
     resolve('./plugins/spec/node_modules/@deepseek-ai/cordis/lib/index.js'),
   )
@@ -259,7 +261,10 @@ describe('forge/task-settlements-query 贯通（真实 cordis Context——spec 
       seedApprovedSpec(m.specs, m.root, 'wiring-pin')
       // 容器内种 in_progress 任务并 success 结算（判据 A met——结算行落 task-loop 真库）
       seedInProgressTask(m.services, projectKeyOf(m.root), '1')
-      const out = (await m.byName.get('submit_task')!.execute(
+      const submitTask = m.byName.get('submit_task')
+      if (submitTask === undefined)
+        throw new Error('expected submit_task tool registered')
+      const out = (await submitTask.execute(
         {
           slug: 'wiring-pin',
           local_id: '1',
@@ -273,12 +278,13 @@ describe('forge/task-settlements-query 贯通（真实 cordis Context——spec 
       expect(out.status).toBe('completed')
 
       // 发射方真实动作：spec 投影查询（acSettlementsFaceOf 发射闭包现发 serial 查询）
-      const projection = (await m.byName
-        .get('query_spec')!
-        .execute(
-          { cwd: m.root, slug: 'wiring-pin', include: ['acProjection'] },
-          execOf(m.root),
-        )) as {
+      const querySpec = m.byName.get('query_spec')
+      if (querySpec === undefined)
+        throw new Error('expected query_spec tool registered')
+      const projection = (await querySpec.execute(
+        { cwd: m.root, slug: 'wiring-pin', include: ['acProjection'] },
+        execOf(m.root),
+      )) as {
         goals?: Array<{ acs?: Array<{ criterion: string; state: string }> }>
       }
       // 发射方取到的返回值 = task-loop 监听回查的真实结算聚合换算——判据 A 达成

@@ -186,17 +186,20 @@ describe('readWorktreeList 失败共享', () => {
 describe('在途竞态（失效后陈旧结果不写缓存）', () => {
   it('读取在途时失效：完成结果仍返回本次调用方，但不写缓存——后续读取重新执行', async () => {
     invalidateWorktreeList()
-    let release!: (entries: WorktreeEntry[]) => void
-    const gate = new Promise<WorktreeEntry[]>((resolve) => {
-      release = resolve
+    const gate: { release: ((entries: WorktreeEntry[]) => void) | undefined } =
+      { release: undefined }
+    const promise = new Promise<WorktreeEntry[]>((resolve) => {
+      gate.release = resolve
     })
     const gateExecutor = vi.fn(async () => {
-      return gate
+      return promise
     })
     const pending = readWorktreeList('C:/repo', { executor: gateExecutor })
     expect(gateExecutor).toHaveBeenCalledTimes(1)
     // 在途期间失效：缓存与在途表同时逐出
     invalidateWorktreeList('C:/repo')
+    const release = gate.release
+    if (release === undefined) throw new Error('expected gate release captured')
     release(entries)
     await expect(pending).resolves.toBe(entries) // 本次调用方仍拿到结果
     // 陈旧结果未写缓存、陈旧在途 Promise 已被逐出：下一次读取走全新执行
@@ -210,18 +213,24 @@ describe('在途竞态（失效后陈旧结果不写缓存）', () => {
 
   it('aheadBehind 在途时失效：完成结果不写缓存——后续读取重新探测', async () => {
     invalidateWorktreeList()
-    let release!: (counts: { ahead: number; behind: number } | null) => void
-    const gate = new Promise<{ ahead: number; behind: number } | null>(
+    const gate: {
+      release:
+        | ((counts: { ahead: number; behind: number } | null) => void)
+        | undefined
+    } = { release: undefined }
+    const promise = new Promise<{ ahead: number; behind: number } | null>(
       (resolve) => {
-        release = resolve
+        gate.release = resolve
       },
     )
-    const gateExecutor = vi.fn(async () => gate)
+    const gateExecutor = vi.fn(async () => promise)
     const pending = readAheadBehind('C:/repo', 'C:/repo', 'main', {
       executor: gateExecutor,
       ttlMs: 60_000,
     })
     invalidateWorktreeList('C:/repo')
+    const release = gate.release
+    if (release === undefined) throw new Error('expected gate release captured')
     release(counts)
     await expect(pending).resolves.toEqual(counts)
     const second = makeAheadBehindExecutor(counts)
@@ -622,7 +631,9 @@ describe('文件监听注册表', () => {
       watchDeps(resolver, fake.watch, allTargets, makeDiag()),
     )
     await flush()
-    const commonHandle = fake.handles.find((h) => h.path === commonDir)!
+    const commonHandle = fake.handles.find((h) => h.path === commonDir)
+    if (commonHandle === undefined)
+      throw new Error(`expected watch handle for ${commonDir}`)
     const read = async (): Promise<number> => {
       const run = makeExecutor(entries)
       await readWorktreeList('C:/repo', {
@@ -659,9 +670,12 @@ describe('文件监听注册表', () => {
       now: () => now,
     })
     expect(first.calls()).toBe(1)
-    fake.handles
-      .find((h) => h.path === join(commonDir, 'refs', 'heads'))!
-      .change()
+    const headsHandle = fake.handles.find(
+      (h) => h.path === join(commonDir, 'refs', 'heads'),
+    )
+    if (headsHandle === undefined)
+      throw new Error('expected refs/heads watch handle')
+    headsHandle.change()
     const second = makeExecutor(entries)
     await readWorktreeList('C:/repo', {
       executor: second.executor,
@@ -801,18 +815,20 @@ describe('文件监听注册表', () => {
 
   it('卸载发生在装配等待期：复查注册表后不再挂接——句柄零泄漏', async () => {
     invalidateWorktreeList()
-    let release!: () => void
-    const gate = new Promise<string>((resolve) => {
-      release = () => resolve('C:/repo/.git')
+    const gate: { release: (() => void) | undefined } = { release: undefined }
+    const promise = new Promise<string>((resolve) => {
+      gate.release = () => resolve('C:/repo/.git')
     })
     const fake = makeWatchFake()
     ensureWorktreeListWatcher('C:/repo', {
-      resolveCommonDir: async () => gate,
+      resolveCommonDir: async () => promise,
       watch: fake.watch,
       pathExists: async () => true,
       diag: makeDiag(),
     })
     closeAllWorktreeListWatchers() // 卸载先于解析完成
+    const release = gate.release
+    if (release === undefined) throw new Error('expected gate release captured')
     release()
     await flush()
     expect(fake.targets).toEqual([]) // 等待返回后复查注册表——不再挂任何监听
@@ -820,9 +836,11 @@ describe('文件监听注册表', () => {
 
   it('卸载发生在 pathExists 等待期：身份比对不符即中止——已挂句柄关闭、不把句柄挂到被丢弃的旧 entry', async () => {
     invalidateWorktreeList()
-    let releaseExists!: () => void
-    const gate = new Promise<boolean>((resolve) => {
-      releaseExists = () => resolve(true)
+    const gate: { releaseExists: (() => void) | undefined } = {
+      releaseExists: undefined,
+    }
+    const existsPromise = new Promise<boolean>((resolve) => {
+      gate.releaseExists = () => resolve(true)
     })
     const fake = makeWatchFake()
     ensureWorktreeListWatcher('C:/repo', {
@@ -831,7 +849,7 @@ describe('文件监听注册表', () => {
       pathExists: async (path) => {
         if (path === join(commonDir, 'worktrees')) return false // worktrees/ 缺席——跳过该目标
         if (path === commonDir) return true // 第一个目标直接挂接
-        return gate // 第二个目标的探测挂起——卸载窗口
+        return existsPromise // 第二个目标的探测挂起——卸载窗口
       },
       diag: makeDiag(),
     })
@@ -844,6 +862,9 @@ describe('文件监听注册表', () => {
       'C:/repo',
       watchDeps(makeResolver(commonDir), rewatch.watch, allTargets, makeDiag()),
     )
+    const releaseExists = gate.releaseExists
+    if (releaseExists === undefined)
+      throw new Error('expected pathExists gate release captured')
     releaseExists()
     await flush()
     expect(fake.handles).toHaveLength(1) // 中止后不往旧 entry 补挂句柄
@@ -862,13 +883,16 @@ describe('文件监听注册表', () => {
     })
     expect(calls()).toBe(1)
     // 在途读取期间卸载
-    let release!: (entries: WorktreeEntry[]) => void
-    const gate = new Promise<WorktreeEntry[]>((resolve) => {
-      release = resolve
+    const gate: { release: ((entries: WorktreeEntry[]) => void) | undefined } =
+      { release: undefined }
+    const promise = new Promise<WorktreeEntry[]>((resolve) => {
+      gate.release = resolve
     })
-    const gateExecutor = vi.fn(async () => gate)
+    const gateExecutor = vi.fn(async () => promise)
     const pending = readWorktreeList('C:/other', { executor: gateExecutor })
     closeAllWorktreeListWatchers()
+    const release = gate.release
+    if (release === undefined) throw new Error('expected gate release captured')
     release(entries)
     await expect(pending).resolves.toEqual(entries) // 在途调用方仍拿到结果
     // 清单缓存已清：同键读取重新执行

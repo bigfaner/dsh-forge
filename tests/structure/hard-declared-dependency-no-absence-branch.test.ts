@@ -89,15 +89,18 @@ function lex(text: string): {
           openBlock.lines.push(maskedLines.length + 1)
           out += ' '.repeat(end + 2 - j) + rawLine.slice(end + 2)
           j = end + 2
+          const startLine = openBlock.lines.at(0)
+          if (startLine === undefined)
+            throw new Error('expected comment block start line')
           blocks.push({
-            startLine: openBlock.lines[0]!,
+            startLine,
             text: openBlock.pieces.join('\n'),
           })
           openBlock = undefined
         }
         continue
       }
-      const ch = rawLine[j]!
+      const ch = rawLine.charAt(j)
       if (ch === '/' && rawLine[j + 1] === '/') {
         blocks.push({
           startLine: maskedLines.length + 1,
@@ -130,7 +133,7 @@ function lex(text: string): {
         j += 1
         const quote = ch
         while (j < rawLine.length) {
-          const c2 = rawLine[j]!
+          const c2 = rawLine.charAt(j)
           if (c2 === '\\') {
             out += '  '
             j += 2
@@ -147,11 +150,15 @@ function lex(text: string): {
     }
     maskedLines.push(out)
   }
-  if (openBlock !== undefined)
+  if (openBlock !== undefined) {
+    const openStartLine = openBlock.lines.at(0)
+    if (openStartLine === undefined)
+      throw new Error('expected open comment block start line')
     blocks.push({
-      startLine: openBlock.lines[0]!,
+      startLine: openStartLine,
       text: openBlock.pieces.join('\n'),
     })
+  }
   // 相邻注释行合并为一条注释（同一条注释的续行）。
   const merged: CommentBlock[] = []
   for (const b of blocks) {
@@ -280,7 +287,8 @@ function scanFile(plugin: string, file: SourceFile): AbsenceHit[] {
     for (const block of commentBlocks) {
       const blockLines = block.text.split('\n')
       for (let bi = 0; bi < blockLines.length; bi += 1) {
-        const commentLine = blockLines[bi]!
+        const commentLine = blockLines[bi]
+        if (commentLine === undefined) continue
         const hasDep = new RegExp(`(?<![\\w.$])${dep}(?![\\w$])`).test(
           commentLine,
         )

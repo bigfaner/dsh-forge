@@ -151,8 +151,8 @@ describe('装配 9 员经两处注册缝注册：含未知键调用成功 + 返�
     )
     const toolOf = (name: string): ExpertToolDefinition => {
       const t = registered.find((x) => x.name === name)
-      expect(t, name).toBeDefined()
-      return t!
+      if (t === undefined) throw new Error(`expected tool registered: ${name}`)
+      return t
     }
 
     // 九员逐员最小入参（顺序含依赖：recruit 先行、rename 收尾），每员都注入未知键。

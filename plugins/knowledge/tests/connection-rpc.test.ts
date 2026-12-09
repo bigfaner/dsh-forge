@@ -337,10 +337,11 @@ describe('projects 数据源（registry 投影单源）', () => {
     const dispose = knowledgePlugin(rt.ctx() as never, { dbFile: rt.dbFile() })
     try {
       const route = routes.get('/api/projects.list')
-      expect(route).toBeDefined()
+      if (route === undefined)
+        throw new Error('expected /api/projects.list route registered')
       const row = { id: 'w-9', path: 'C:/kn', title: 'kn' }
       rt.workspaceRows.push(row)
-      const response = await route!({
+      const response = await route({
         json: async () => ({
           type: 'client-request',
           rpcId: 'r-1',
@@ -416,7 +417,10 @@ describe('projects 数据源（registry 投影单源）', () => {
       },
     ])
     // 两字段不再同值（id 域统一 forge project key；workspaceId 归位官方关联列）
-    expect(summaries[0]!.id).not.toBe(summaries[0]!.workspaceId)
+    const summary = summaries.at(0)
+    if (summary === undefined)
+      throw new Error('expected exactly one project summary')
+    expect(summary.id).not.toBe(summary.workspaceId)
     // getProject 派生键命中（域内反查）；workspace 域 id 不再命中
     const project = await source.getProject(key)
     expect(project).toMatchObject({
@@ -508,7 +512,9 @@ describe('registerKnowledgeConnectionRpc 注册/注销语义（/api 精确路由
         }),
       },
     )
-    const response = await route!({
+    if (route === undefined)
+      throw new Error('expected /api/projects.list route registered')
+    const response = await route({
       json: async () => ({
         type: 'client-request',
         rpcId: 'r-9',
@@ -540,13 +546,13 @@ describe('registerKnowledgeConnectionRpc 注册/注销语义（/api 精确路由
       },
     })
     // 非法信封 = 400 + server-response 错误信封（官方 clientRequestSchema 门）
-    const bad = await route!({
+    const bad = await route({
       json: async () => ({ nonsense: true }),
       signal: AbortSignal.abort(),
     })
     expect(bad.status).toBe(400)
     // method↔endpoint 失配 = gateway/bad-request
-    const mismatch = await route!({
+    const mismatch = await route({
       json: async () => ({
         type: 'client-request',
         rpcId: 'r-1',

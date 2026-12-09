@@ -27,6 +27,7 @@ import {
   forgeProjectsIdentityOf,
   lazyWorktreesFace,
   registerSpecTypertRemotes,
+  type OfficialWorkspaceRegistryFace,
   type TypertAssemblyCtxFace,
 } from './assembly/typert-remotes.js'
 import { CORDIS_ROOT } from '@dsh-forge/lib-util'
@@ -123,7 +124,7 @@ export interface SpecHostConfig extends SpecAssemblyConfig, SpecPluginConfig {
 
 /** cordis 插件装载形态（loader 只认 default 导出函数）。 */
 interface SpecCordisPlugin {
-  (ctx: unknown, config?: SpecHostConfig): () => void
+  (ctx: SpecTypertAssemblyCtxFace, config?: SpecHostConfig): () => void
   inject: readonly string[]
 }
 
@@ -146,6 +147,18 @@ interface SpecPluginCtx {
   readonly on?: PluginEventOn | undefined
   /** 宿主 effect 面（补偿监听 disposer 消费——cordis effect 契约，卸载级联摘除） */
   readonly effect?: ((dispose: () => unknown) => unknown) | undefined
+}
+
+/**
+ * Typert 装配链 ctx 类型化窄面（bug 0c2c543c——workspaceRegistry 必要依赖直取，
+ * forgeProjectsIdentityOf 经 ForgeProjectsIdentityCtxFace 消费零强转；plugin/on 缝
+ * 保位供既有防御读取；真 Context 结构兼容）。
+ */
+interface SpecTypertAssemblyCtxFace extends SpecPluginCtx {
+  /** typert 遥控器注册缝（根 ctx plugin 注册——TypertAssemblyCtxFace plugin 同形） */
+  readonly plugin?: unknown
+  /** 官方 workspaceRegistry（identity 回落源——inject 硬声明，直取零强转） */
+  readonly workspaceRegistry: OfficialWorkspaceRegistryFace
 }
 
 /**
@@ -328,7 +341,7 @@ function mermaidToolPresentOf(ctx: unknown): boolean {
  * 可观测 registered/degraded/pending；fail-soft 不阻载，诊断留痕分级分流）。
  */
 function registerSpecTypertFromCordis(
-  ctx: unknown,
+  ctx: SpecTypertAssemblyCtxFace,
   services: SpecAssembly,
   diag: (line: string, level?: DiagLevel) => void,
 ): void {
@@ -345,9 +358,12 @@ function registerSpecTypertFromCordis(
     })
   try {
     // 根 ctx 取法走符号键（bug 2801eeeb 同族复发——source.root 属性访问触发 cordis 1.1.0
-    // inject 门控；face 携符号键指向树根，typert-remotes 侧 rootCtxOf 同键消费）
+    // inject 门控；face 携符号键指向树根，typert-remotes 侧 rootCtxOf 同键消费）。
+    // 符号键无公开类型——经 unknown 快照承载既有 Record 强转（存量口径，bug 0c2c543c
+    // 只收必要依赖读取面）。
+    const rawCtx: unknown = ctx
     const source = ctx as { plugin?: unknown }
-    const rootValue = (ctx as Record<PropertyKey, unknown>)[CORDIS_ROOT]
+    const rootValue = (rawCtx as Record<PropertyKey, unknown>)[CORDIS_ROOT]
     const face: TypertAssemblyCtxFace = {
       ...(rootValue !== undefined ? { [CORDIS_ROOT]: rootValue } : {}),
       ...(typeof source.plugin === 'function'
@@ -1145,7 +1161,7 @@ export function declareBuiltinExpertsRoot(
 }
 
 const specCordisPlugin: SpecCordisPlugin = (
-  ctx: unknown,
+  ctx: SpecTypertAssemblyCtxFace,
   config: SpecHostConfig = {},
 ): (() => void) => {
   // INV-3 安装互斥 loud-fail 守卫（bug ef3e92ea）——任何装配副作用之前首查。

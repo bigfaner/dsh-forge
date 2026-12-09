@@ -67,8 +67,6 @@ import {
   registryProjectsSource,
   registerKnowledgeConnectionRpc,
   type ForgeProjectsSource,
-  type HostConnectionFace,
-  type WorkspaceRegistryFace,
 } from './connection-rpc.js'
 import type { BackflowConfig } from './service/types.js'
 import type { KnowledgeContextFace } from './tools/index.js'
@@ -415,9 +413,7 @@ const knowledgePlugin: KnowledgePlugin = Object.assign(
     const workspacePathOf = async (
       workspaceId: string,
     ): Promise<string | undefined> => {
-      const registry = (
-        ctx as unknown as { workspaceRegistry: WorkspaceRegistryFace }
-      ).workspaceRegistry
+      const registry = ctx.workspaceRegistry
       return (await registry.get(workspaceId))?.path
     }
     // 项目知识目录解析缝（1.5 提案项 4）：注册/收编消费点的缺省派生改经 config 纯解析
@@ -463,10 +459,8 @@ const knowledgePlugin: KnowledgePlugin = Object.assign(
     // projectKeyOf(path)（与 projects 投影行 id 同域——fix-11 身份统一）。requireProject
     // 四级解析 fail-loud 收口链不动。
     {
-      // workspaceRegistry 为 inject 硬声明——直接取成员零缺席分支。
-      const backfillFace = (
-        ctx as unknown as { workspaceRegistry: WorkspaceRegistryFace }
-      ).workspaceRegistry
+      // workspaceRegistry 为 inject 硬声明——直接取成员零缺席分支（bug 0c2c543c 类型化窄面）。
+      const backfillFace = ctx.workspaceRegistry
       // 装载时点注册行快照（同步段取——装载之后经服务面 registerProject 落行的行不是
       // 本轮装载期孤儿，不参与对账；对账只对齐装载时点两侧状态）
       const registryKeysAtLoad = storage.registry
@@ -549,9 +543,7 @@ const knowledgePlugin: KnowledgePlugin = Object.assign(
     // 投影劣形（形状检查不过）= undefined（projects 端点 typed 拒绝，knowledge 端点不受
     // 阻）——本端点供自家 UI，该形状检查为必要依赖直取的唯一例外（用户裁决）。
     const projectsSourceOf = (): ForgeProjectsSource | undefined => {
-      const registry = (
-        ctx as unknown as { workspaceRegistry: WorkspaceRegistryFace }
-      ).workspaceRegistry
+      const registry = ctx.workspaceRegistry
       if (isWorkspaceRegistryFace(registry))
         return registryProjectsSource(registry)
       return undefined
@@ -560,17 +552,15 @@ const knowledgePlugin: KnowledgePlugin = Object.assign(
     // 逐 endpoint 一条 POST 精确路由，落座 = connection 服务内建表 + 既有 /api 共享路由
     // 分发，零 webServer 依赖；session-log-export 先例）。
     // cordis inject 语义核销（vendor cordis fiber.ts:603-628）：connection 为 inject 硬
-    // 声明，apply 期恒在场——直接取 fetch.register 注册，零缺席分支零形状守卫（劣形即崩，
-    // 由下方既有 catch 收口 fail-soft warn 留痕——AGENTS §7）。
+    // 声明，apply 期恒在场——必要依赖直取零 try/catch 包裹（劣形即崩，不静默），注册
+    // 失败仍由下方既有 catch 收口 fail-soft warn 留痕——AGENTS §7。
+    const connection = ctx.connection
     const connectionDisposers: (() => void)[] = []
     try {
-      const d = registerKnowledgeConnectionRpc(
-        (ctx as unknown as { connection: HostConnectionFace }).connection,
-        {
-          service,
-          projects: projectsSourceOf,
-        },
-      )
+      const d = registerKnowledgeConnectionRpc(connection, {
+        service,
+        projects: projectsSourceOf,
+      })
       connectionDisposers.push(d)
       diagEmit?.({
         event: 'knowledge-connection-rpc',

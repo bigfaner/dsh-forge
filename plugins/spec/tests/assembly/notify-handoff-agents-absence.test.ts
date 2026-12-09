@@ -26,7 +26,8 @@ function mount(
     home: join(tempRoot, 'home'),
     dbFile: join(tempRoot, 'spec.db'),
     resolveWsPath: (projectKey: string) => join(tempRoot, 'ws', projectKey),
-  })!
+  })
+  if (services === undefined) throw new Error('expected spec services assembly')
   const handlers: Array<(payload: unknown) => unknown> = []
   // 替身 ctx：on/emit 在场、agents 缺席（必要依赖卸载竞态窗口替身形态）
   const ctx: Record<string, unknown> = {
@@ -74,7 +75,9 @@ describe('告知事件交接写点 agents 直取（缺 agents 即抛 + 监听体
       home: join(tempRoot, 'home'),
       dbFile: ':memory:',
       resolveWsPath: (projectKey: string) => join(tempRoot, 'ws', projectKey),
-    })!
+    })
+    if (services === undefined)
+      throw new Error('expected spec services assembly')
     try {
       const ctx: Record<string, unknown> = { emit: () => {} } // 无 agents
       expect(() =>

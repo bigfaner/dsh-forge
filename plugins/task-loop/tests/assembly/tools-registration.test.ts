@@ -112,6 +112,12 @@ describe('/stop-dag-tasks 与 /forge-schedule 指令注册（官方 ctx.commands
     name: string
     handler: (invocation: unknown) => Promise<unknown>
   }
+  /** 具名指令定义守卫收窄（替代非空断言 !——守卫失败即测试失败） */
+  function defOf(defs: CommandDef[], name: string): CommandDef {
+    const def = defs.find((d) => d.name === name)
+    if (def === undefined) throw new Error(`expected command def: ${name}`)
+    return def
+  }
   function fakeCtx(commands: unknown, defer = false) {
     const { ctx, registered } = fakeCtxWithTools()
     const defs: CommandDef[] = []
@@ -178,11 +184,17 @@ describe('/stop-dag-tasks 与 /forge-schedule 指令注册（官方 ctx.commands
           | undefined
       )?.input?.hint,
     ).toBe('[<slug>]')
+    const firstDef = defs.at(0)
+    if (firstDef === undefined)
+      throw new Error('expected first command def registered')
     expect(
-      await defs[0]!.handler({ agent: { session: { id: 's1' } } }),
+      await firstDef.handler({ agent: { session: { id: 's1' } } }),
     ).toEqual({ kind: 'success', text: '本会话没有派发任务' })
     // /forge-schedule 空输入已接问询缝：bare ctx（sessionProjections 缺席）= 建链拒绝门缝缺席 error
-    const degraded = await defs[2]!.handler({
+    const thirdDef = defs.at(2)
+    if (thirdDef === undefined)
+      throw new Error('expected third command def registered')
+    const degraded = await thirdDef.handler({
       agent: { session: { id: 's1' } },
       rawInput: '',
     })
@@ -200,7 +212,7 @@ describe('/stop-dag-tasks 与 /forge-schedule 指令注册（官方 ctx.commands
     delete (ctx as Record<string, unknown>).sessionProjections
     freshTaskLoopPlugin(ctx, config(home))
     await new Promise((resolve) => setTimeout(resolve, 0))
-    const handler = defs.find((d) => d.name === 'forge-schedule')!.handler
+    const handler = defOf(defs, 'forge-schedule').handler
     const appends: { type: string; data: unknown }[] = []
     const agent = {
       session: {
@@ -230,8 +242,8 @@ describe('/stop-dag-tasks 与 /forge-schedule 指令注册（官方 ctx.commands
   it('/run-dag-tasks 带参直通（RED 锚——指令注册缺失定罪）：未知 slug 错误回执非静默 undefined', async () => {
     const { ctx, defs } = fakeCtx(undefined)
     taskLoopPlugin(ctx, config(home))
-    const handler = defs.find((d) => d.name === 'run-dag-tasks')!.handler
-    const result = (await handler({
+    const runDagHandler = defOf(defs, 'run-dag-tasks').handler
+    const result = (await runDagHandler({
       agent: {
         session: { id: 's1', header: { cwd: join(home, 'plain-cwd') } },
       },
@@ -306,7 +318,7 @@ describe('/stop-dag-tasks 与 /forge-schedule 指令注册（官方 ctx.commands
     taskLoopPlugin(ctx, config(home))
     // 投影注册为 fire-and-forget（句柄经微任务承载）——先排空微任务再驱动 handler
     await new Promise((resolve) => setTimeout(resolve, 0))
-    const handler = defs.find((d) => d.name === 'forge-schedule')!.handler
+    const handler = defOf(defs, 'forge-schedule').handler
     const appends: { type: string; data: unknown }[] = []
     const steered: unknown[] = []
     const agent = {
@@ -374,7 +386,7 @@ describe('/stop-dag-tasks 与 /forge-schedule 指令注册（官方 ctx.commands
     ;(ctx.reflect as Record<string, unknown>).get = () => undefined
     taskLoopPlugin(ctx, config(home))
     await new Promise((resolve) => setTimeout(resolve, 0))
-    const handler = defs.find((d) => d.name === 'forge-schedule')!.handler
+    const handler = defOf(defs, 'forge-schedule').handler
     const appends: { type: string; data: unknown }[] = []
     const result = (await handler({
       agent: {
@@ -424,7 +436,9 @@ describe('add_tasks specTiersEmit 装配锚（bug 666fb676——tool-family 注�
     const services = assembleTaskLoopServices({
       home: workspace,
       dbFile: ':memory:',
-    })!
+    })
+    if (services === undefined)
+      throw new Error('expected task-loop services assembly')
     const serialCalls: { event: string; payload: unknown }[] = []
     // cordis serial 同形替身：异步串行派发、返回首个非空应答（异步 Promise 形——bug e7a96eb6 面）
     const ctx = {
@@ -441,7 +455,9 @@ describe('add_tasks specTiersEmit 装配锚（bug 666fb676——tool-family 注�
     }
     const family = assembleTaskLoopToolFamily({ services, ctx, diag: () => {} })
     try {
-      const addTasks = family.tools.find((t) => t.name === 'add_tasks')!
+      const addTasks = family.tools.find((t) => t.name === 'add_tasks')
+      if (addTasks === undefined)
+        throw new Error('expected add_tasks tool registered')
       const exec = {
         agent: { session: { id: 'owner-1', header: { cwd: workspace } } },
       }
@@ -478,7 +494,9 @@ describe('add_tasks specTiersEmit 装配锚（bug 666fb676——tool-family 注�
     const services = assembleTaskLoopServices({
       home: workspace,
       dbFile: ':memory:',
-    })!
+    })
+    if (services === undefined)
+      throw new Error('expected task-loop services assembly')
     const diagLines: string[] = []
     const ctx = { emit: () => {}, reflect: { get: () => undefined } } // 无 serial
     const family = assembleTaskLoopToolFamily({
@@ -487,11 +505,13 @@ describe('add_tasks specTiersEmit 装配锚（bug 666fb676——tool-family 注�
       diag: (l, level) => diagLines.push(`${level}: ${l}`),
     })
     try {
-      const addTasks = family.tools.find((t) => t.name === 'add_tasks')!
+      const absentAddTasks = family.tools.find((t) => t.name === 'add_tasks')
+      if (absentAddTasks === undefined)
+        throw new Error('expected add_tasks tool registered')
       const exec = {
         agent: { session: { id: 'owner-1', header: { cwd: workspace } } },
       }
-      const out = (await addTasks.execute(
+      const out = (await absentAddTasks.execute(
         structuredClone(GATE_TASK),
         exec as never,
       )) as { ok: boolean }

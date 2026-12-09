@@ -290,9 +290,10 @@ describe('bug 767e7580: run-state 读口装配 + subagent/end 监听接线', () 
   it('GET run-state 路由注册（GET 形制对齐既有路由族）', async () => {
     const { routes } = await bootWithEvents()
     const route = routes.find((r) => r.path === '/api/expert-squad/run-state')
-    expect(route, 'run-state 读口路由必须在装配期注册').toBeDefined()
+    if (route === undefined)
+      throw new Error('run-state 读口路由必须在装配期注册')
     expect(route?.methods).toEqual(['GET'])
-    const res = await route!.fetch(
+    const res = await route.fetch(
       new Request('http://host/api/expert-squad/run-state'),
     )
     expect(res.status).toBe(200)
@@ -303,8 +304,13 @@ describe('bug 767e7580: run-state 读口装配 + subagent/end 监听接线', () 
     expect(endListeners, 'subagent/end 监听必须在装配期挂接').toHaveLength(1)
     // end 载荷 → 面板换代 → 路由读口：同链路单元组装取证（面板闭包在 apply 内，
     // 监听体即 observeSubagentEnd——markEnded 对未知 childId 零操作，读口恒 200）。
-    endListeners[0]!({ id: 'stranger', stopReason: 'completed' })
-    const route = routes.find((r) => r.path === '/api/expert-squad/run-state')!
+    const endListener = endListeners.at(0)
+    if (endListener === undefined)
+      throw new Error('subagent/end 监听必须在装配期挂接')
+    endListener({ id: 'stranger', stopReason: 'completed' })
+    const route = routes.find((r) => r.path === '/api/expert-squad/run-state')
+    if (route === undefined)
+      throw new Error('run-state 读口路由必须在装配期注册')
     const res = await route.fetch(
       new Request('http://host/api/expert-squad/run-state'),
     )
@@ -328,7 +334,10 @@ describe('bug 767e7580: run-state 读口装配 + subagent/end 监听接线', () 
       },
       panel,
     )
-    listeners[0]!({ id: 'child-1', stopReason: 'completed' })
+    const listener = listeners.at(0)
+    if (listener === undefined)
+      throw new Error('expected subagent/end listener registered')
+    listener({ id: 'child-1', stopReason: 'completed' })
     const routes = expertSquadRoutes({
       list: async () => [],
       get: async () => {
@@ -342,7 +351,9 @@ describe('bug 767e7580: run-state 读口装配 + subagent/end 监听接线', () 
       },
       runState: () => panel.list(),
     })
-    const route = routes.find((r) => r.path === '/api/expert-squad/run-state')!
+    const route = routes.find((r) => r.path === '/api/expert-squad/run-state')
+    if (route === undefined)
+      throw new Error('run-state 读口路由必须在路由族注册')
     const res = await route.fetch(
       new Request('http://host/api/expert-squad/run-state'),
     )
@@ -386,8 +397,9 @@ describe('bug 7b1c9ed4: experts 服务键 provide（ctx.experts 正门）', () =
       },
     } as never)
     const hit = provided.find((p) => p.name === 'experts')
-    expect(hit, '服务键 experts 必须 provide（ctx.experts 正门）').toBeDefined()
-    const service = hit!.value as Record<string, unknown>
+    if (hit === undefined)
+      throw new Error('服务键 experts 必须 provide（ctx.experts 正门）')
+    const service = hit.value as Record<string, unknown>
     expect(typeof service.get).toBe('function')
     expect(typeof service.list).toBe('function')
     expect(typeof service.registerRoot).toBe('function')
@@ -430,7 +442,10 @@ describe('bug 7b1c9ed4: experts 服务键 provide（ctx.experts 正门）', () =
           return undefined
         },
       } as never)
-      const service = provided.find((p) => p.name === 'experts')!.value as {
+      const expertsProvide = provided.find((p) => p.name === 'experts')
+      if (expertsProvide === undefined)
+        throw new Error('服务键 experts 必须 provide（ctx.experts 正门）')
+      const service = expertsProvide.value as {
         registerRoot(ctx: unknown, dir: string): void
       }
       // 面板 list 先行建 registry（面板先开、外部插件后注册的时序）
@@ -453,9 +468,9 @@ describe('bug 7b1c9ed4: experts 服务键 provide（ctx.experts 正门）', () =
         effective: boolean
       }>
       const row = after.find((e) => e.name === 'forge-expert')
-      expect(row, '注册后面板 list 应含外部内置专家').toBeDefined()
-      expect(row!.origin).toBe('plugin')
-      expect(row!.effective).toBe(true)
+      if (row === undefined) throw new Error('注册后面板 list 应含外部内置专家')
+      expect(row.origin).toBe('plugin')
+      expect(row.effective).toBe(true)
       // 幂等：同目录重复注册不产生重复条目
       service.registerRoot({}, externalDir)
       const again = JSON.parse(
@@ -484,7 +499,10 @@ describe('来源保持（用户裁决 2026-10-31）：编辑不换层、不新�
       const prior = stubDshHome()
       try {
         const ws = makeWorkspace()
-        const userRoot = join(process.env.DSH_HOME!, 'forge', 'experts')
+        const dshHome = process.env.DSH_HOME
+        if (dshHome === undefined)
+          throw new Error('expected DSH_HOME stubbed by stubDshHome')
+        const userRoot = join(dshHome, 'forge', 'experts')
         mkdirSync(userRoot, { recursive: true })
         const USER_KEY = 'solo-user-expert'
         writeFileSync(
@@ -554,10 +572,13 @@ describe('来源保持（用户裁决 2026-10-31）：编辑不换层、不新�
             return undefined
           },
         } as never)
-        const service = provided.find((p) => p.name === 'experts')!.value as {
+        const service = provided.find((p) => p.name === 'experts')
+        if (service === undefined)
+          throw new Error('服务键 experts 必须 provide（ctx.experts 正门）')
+        const registerRoot = service.value as {
           registerRoot(ctx: unknown, dir: string): void
         }
-        service.registerRoot({}, externalDir)
+        registerRoot.registerRoot({}, externalDir)
         await new Promise((resolve) => setTimeout(resolve, 150))
         const result = await post(routeOf(routes, 'update'), {
           workspace: ws,
@@ -572,9 +593,14 @@ describe('来源保持（用户裁决 2026-10-31）：编辑不换层、不新�
         const entry = result.json as { origin?: string; title?: string }
         // user 层覆写生效（遮蔽 plugin）——键不变，非新建专家
         expect(entry.title).toBe('内置一号（覆写）')
-        const userRoot = join(process.env.DSH_HOME!, 'forge', 'experts')
+        const userRoot2 = process.env.DSH_HOME
+        if (userRoot2 === undefined)
+          throw new Error('expected DSH_HOME stubbed by stubDshHome')
         expect(
-          readFileSync(join(userRoot, 'builtin-one.md'), 'utf8'),
+          readFileSync(
+            join(userRoot2, 'forge', 'experts', 'builtin-one.md'),
+            'utf8',
+          ),
         ).toContain('内置一号（覆写）')
         // project 层零落盘
         expect(readdirSync(join(ws, '.dsh', 'experts'))).toEqual([`${KEY}.md`])
@@ -667,7 +693,9 @@ describe('bug 712278fe: sessions 可选服务装配期惰性取（reflect.get + 
       ),
       '缺席 = 取码路径未接线，warn 留痕',
     ).toBe(true)
-    const route = routes.find((r) => r.path === '/api/expert-squad/run-state')!
+    const route = routes.find((r) => r.path === '/api/expert-squad/run-state')
+    if (route === undefined)
+      throw new Error('run-state 读口路由必须在装配期注册')
     const res = await route.fetch(
       new Request('http://host/api/expert-squad/run-state'),
     )

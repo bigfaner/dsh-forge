@@ -235,9 +235,11 @@ describe('门禁序铁律四条（bug eed9583b 假绿家族判例——脚本面
       'utf8',
     )
     // 换行无关提取（prettier 重排可把常量值拆到下一行——取值行后 trim 成正则字面量）
-    const exempt = /const INLINE_EXEMPT =\s*([^\n]+)/.exec(script)?.[1]?.trim()
-    expect(exempt, 'INLINE_EXEMPT 常量缺席').toBeDefined()
-    const pattern = new RegExp(exempt!.replace(/^\/|\/$/g, ''))
+    const exemptMatch = /const INLINE_EXEMPT =\s*([^\n]+)/
+      .exec(script)?.[1]
+      ?.trim()
+    if (exemptMatch === undefined) throw new Error('INLINE_EXEMPT 常量缺席')
+    const pattern = new RegExp(exemptMatch.replace(/^\/|\/$/g, ''))
     expect(pattern.test('@deepseek-ai/dsh-typert-protocol')).toBe(true)
     expect(
       pattern.test('@deepseek-ai/dsh-typert-protocol/remote-methods'),
@@ -259,11 +261,12 @@ describe('门禁序铁律四条（bug eed9583b 假绿家族判例——脚本面
       'utf8',
     )
     // 换行无关提取（prettier 重排可把常量值拆到下一行——取值行后 trim 成正则字面量）
-    const exemptLiteral = /const INLINE_EXEMPT =\s*([^\n]+)/
+    const exemptLiteralMatch = /const INLINE_EXEMPT =\s*([^\n]+)/
       .exec(script)?.[1]
       ?.trim()
-    expect(exemptLiteral, 'INLINE_EXEMPT 常量缺席').toBeDefined()
-    const exempt = new RegExp(exemptLiteral!.replace(/^\/|\/$/g, ''))
+    if (exemptLiteralMatch === undefined)
+      throw new Error('INLINE_EXEMPT 常量缺席')
+    const exempt = new RegExp(exemptLiteralMatch.replace(/^\/|\/$/g, ''))
     const { cordisExempt } = await import(
       pathToFileURL(
         resolve(
@@ -293,21 +296,23 @@ describe('门禁序铁律四条（bug eed9583b 假绿家族判例——脚本面
       },
     })
     expect(onResolve).toBeTypeOf('function')
+    if (onResolve === undefined)
+      throw new Error('expected inline-official onResolve callback')
     // 豁免面 → undefined（外置落回默认解析）——判定行删除则此处拿到内联对象即红
     expect(
-      onResolve!({ path: '@deepseek-ai/cordis', importer: '' }),
+      onResolve({ path: '@deepseek-ai/cordis', importer: '' }),
     ).toBeUndefined()
     expect(
-      onResolve!({
+      onResolve({
         path: '@deepseek-ai/dsh-typert-protocol/remote-methods',
         importer: '',
       }),
     ).toBeUndefined()
     expect(
-      onResolve!({ path: '@deepseek-ai/dsh-session', importer: '' }),
+      onResolve({ path: '@deepseek-ai/dsh-session', importer: '' }),
     ).toBeUndefined()
     // 其余官方件 → 内联（createRequire 解析出绝对路径对象）
-    const inlined = onResolve!({
+    const inlined = onResolve({
       path: '@deepseek-ai/dsh-subagent-in-process-driver',
       importer: '',
     }) as { path?: string }
@@ -383,7 +388,10 @@ describe('bundle 管线产物 self-containment', () => {
       for (const m of bundled.matchAll(
         /(?:\bfrom\s*|\bimport\s*\(\s*)["'](@deepseek-ai\/[^"']+)["']/g,
       )) {
-        specs.add(m[1]!.split('/').slice(0, 2).join('/'))
+        const specifier = m.at(1)
+        if (specifier === undefined)
+          throw new Error('expected capture group in bundle import match')
+        specs.add(specifier.split('/').slice(0, 2).join('/'))
       }
       expect(
         specs.size,

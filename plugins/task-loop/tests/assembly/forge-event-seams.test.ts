@@ -82,7 +82,9 @@ async function mountFamilyOnRealContext(): Promise<{
     },
   })
   await tick()
-  const services = assembleTaskLoopServices({ home: ws, dbFile: ':memory:' })!
+  const services = assembleTaskLoopServices({ home: ws, dbFile: ':memory:' })
+  if (services === undefined)
+    throw new Error('expected task-loop services assembly')
   const family = assembleTaskLoopToolFamily({
     services,
     ctx: pluginCtx,
@@ -119,11 +121,14 @@ describe('forge/loop-started 发射缝装配锚（真实 Context——tool-famil
         projectKey,
         slug: 'alpha',
       })
+      const firstCard = cards.at(0)
+      if (firstCard === undefined)
+        throw new Error('expected at least one task card listed')
       fakeSpawnState.submit = () =>
         services.tasks.submitTask({
           gate: { test: true },
           projectKey,
-          taskRef: { slug: 'alpha', localId: cards[0]!.localId },
+          taskRef: { slug: 'alpha', localId: firstCard.localId },
           result: 'success',
           summary: 'done',
         })
@@ -168,11 +173,14 @@ describe('forge/loop-started 发射缝装配锚（真实 Context——tool-famil
         projectKey,
         slug: 'alpha',
       })
+      const firstCard = cards.at(0)
+      if (firstCard === undefined)
+        throw new Error('expected at least one task card listed')
       fakeSpawnState.submit = () =>
         services.tasks.submitTask({
           gate: { test: true },
           projectKey,
-          taskRef: { slug: 'alpha', localId: cards[0]!.localId },
+          taskRef: { slug: 'alpha', localId: firstCard.localId },
           result: 'success',
           summary: 'done',
         })
@@ -223,7 +231,9 @@ describe('forge/task-settled 发射缝装配锚（真实 Context——submit_tas
     })
     try {
       seedInProgress(services, projectKey, '1')
-      const submitTask = family.tools.find((t) => t.name === 'submit_task')!
+      const submitTask = family.tools.find((t) => t.name === 'submit_task')
+      if (submitTask === undefined)
+        throw new Error('expected submit_task tool registered')
       const out = (await submitTask.execute(
         {
           slug: 'alpha',
@@ -260,8 +270,12 @@ describe('forge/task-settled 发射缝装配锚（真实 Context——submit_tas
     })
     try {
       seedInProgress(services, projectKey, '2')
-      const submitTask = family.tools.find((t) => t.name === 'submit_task')!
-      const out = (await submitTask.execute(
+      const blockedSubmitTask = family.tools.find(
+        (t) => t.name === 'submit_task',
+      )
+      if (blockedSubmitTask === undefined)
+        throw new Error('expected submit_task tool registered')
+      const out = (await blockedSubmitTask.execute(
         {
           slug: 'alpha',
           local_id: '2',
@@ -291,7 +305,9 @@ describe('forge/task-settlements-query 监听缝装配锚（真实 Context——
         | ((event: string, payload: unknown) => Promise<unknown>)
         | undefined
       expect(typeof serial).toBe('function')
-      const aggregate = (await serial!(FORGE_TASK_SETTLEMENTS_QUERY, {
+      if (serial === undefined)
+        throw new Error('expected serial emit face present')
+      const aggregate = (await serial(FORGE_TASK_SETTLEMENTS_QUERY, {
         projectKey,
         criteria: ['判据甲', '判据乙'],
       })) as { matches: unknown[]; unmatched: string[] }

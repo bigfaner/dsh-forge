@@ -108,10 +108,20 @@ function makeDelegateSpy() {
 // ---------------------------------------------------------------------------
 
 describe('九员 defineTool 前置校验：已声明键形状违规 → ToolArgsError、执行体未触达', () => {
+  /** 具名工具守卫收窄（替代非空断言 !——守卫失败即测试失败） */
+  function toolOf(
+    tools: Record<string, ExpertToolDefinition>,
+    name: string,
+  ): ExpertToolDefinition {
+    const t = tools[name]
+    if (t === undefined) throw new Error(`expected tool registered: ${name}`)
+    return t
+  }
+
   it('recruit_expert：必填字符串 title 给数字 → ToolArgsError，registry 零触达（不落盘）', async () => {
     const { tools, registry } = makeToolsSpy()
     await expect(
-      tools.recruit_expert!.execute({
+      toolOf(tools, 'recruit_expert').execute({
         name: 'code-reviewer',
         title: 123,
         description: 'Runs code review on diffs.',
@@ -128,7 +138,7 @@ describe('九员 defineTool 前置校验：已声明键形状违规 → ToolArgs
   it('update_expert：必填数组 tools 给数字 → ToolArgsError，registry 零触达', async () => {
     const { tools, registry } = makeToolsSpy()
     await expect(
-      tools.update_expert!.execute({
+      toolOf(tools, 'update_expert').execute({
         name: 'code-reviewer',
         title: '资深评审',
         description: 'Runs code review on diffs.',
@@ -144,7 +154,10 @@ describe('九员 defineTool 前置校验：已声明键形状违规 → ToolArgs
   it('rename_expert：必填字符串 from 给数字 → ToolArgsError，registry 零触达', async () => {
     const { tools, registry } = makeToolsSpy()
     await expect(
-      tools.rename_expert!.execute({ from: 123, to: 'renamed-reviewer' }),
+      toolOf(tools, 'rename_expert').execute({
+        from: 123,
+        to: 'renamed-reviewer',
+      }),
     ).rejects.toThrow(ToolArgsError)
     expect(registry.refresh).not.toHaveBeenCalled()
     expect(registry.list).not.toHaveBeenCalled()
@@ -153,7 +166,7 @@ describe('九员 defineTool 前置校验：已声明键形状违规 → ToolArgs
 
   it('enable_expert：必填键 name 缺席 → ToolArgsError，setEnabled 零调用', async () => {
     const { tools, registry } = makeToolsSpy()
-    await expect(tools.enable_expert!.execute({})).rejects.toThrow(
+    await expect(toolOf(tools, 'enable_expert').execute({})).rejects.toThrow(
       ToolArgsError,
     )
     expect(registry.setEnabled).not.toHaveBeenCalled()
@@ -162,7 +175,7 @@ describe('九员 defineTool 前置校验：已声明键形状违规 → ToolArgs
 
   it('disable_expert：必填键 name 缺席 → ToolArgsError，setEnabled 零调用', async () => {
     const { tools, registry } = makeToolsSpy()
-    await expect(tools.disable_expert!.execute({})).rejects.toThrow(
+    await expect(toolOf(tools, 'disable_expert').execute({})).rejects.toThrow(
       ToolArgsError,
     )
     expect(registry.setEnabled).not.toHaveBeenCalled()
@@ -174,23 +187,25 @@ describe('九员 defineTool 前置校验：已声明键形状违规 → ToolArgs
   // withUnknownKeyDrop 注释裁决），与「未知键被拒」无关。
   it('list_experts：非对象根入参 → ToolArgsError，registry.list 零调用', async () => {
     const { tools, registry } = makeToolsSpy()
-    await expect(tools.list_experts!.execute('not-an-object')).rejects.toThrow(
-      ToolArgsError,
-    )
+    await expect(
+      toolOf(tools, 'list_experts').execute('not-an-object'),
+    ).rejects.toThrow(ToolArgsError)
     expect(registry.list).not.toHaveBeenCalled()
   })
 
   it('list_tools：非对象根入参 → ToolArgsError，toolsSchemas 零调用', async () => {
     const { tools, toolsSchemas } = makeToolsSpy()
     await expect(
-      tools.list_tools!.execute(['not', 'an', 'object']),
+      toolOf(tools, 'list_tools').execute(['not', 'an', 'object']),
     ).rejects.toThrow(ToolArgsError)
     expect(toolsSchemas).not.toHaveBeenCalled()
   })
 
   it('list_skills：非对象根入参 → ToolArgsError，skills.list 零调用', async () => {
     const { tools, skillsList } = makeToolsSpy()
-    await expect(tools.list_skills!.execute(123)).rejects.toThrow(ToolArgsError)
+    await expect(toolOf(tools, 'list_skills').execute(123)).rejects.toThrow(
+      ToolArgsError,
+    )
     expect(skillsList).not.toHaveBeenCalled()
   })
 

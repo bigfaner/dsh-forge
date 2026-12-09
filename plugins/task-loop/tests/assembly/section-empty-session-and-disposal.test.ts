@@ -77,8 +77,9 @@ describe('forge:task-loop 段会话级门控与 disposer 注销', () => {
     try {
       const section = h.sections.find(
         (s) => s.name === FORGE_TASK_LOOP_SECTION_NAME,
-      )!
-      expect(section).toBeDefined()
+      )
+      if (section === undefined)
+        throw new Error('expected forge:task-loop section registered')
       const text = section.text as (context: ForgeAssembleContext) => string
       expect(text({ agent: { id: 'sess-1' } })).toBe('')
       h.registry.engage('sess-1')

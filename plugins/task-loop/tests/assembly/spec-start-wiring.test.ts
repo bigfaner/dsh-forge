@@ -138,7 +138,12 @@ async function mountPlugins(
     dbFile: join(specHome, 'spec.db'), // 文件形——直连域装配 seed 与被装插件同库
     resolveWsPath: (projectKey: string) => join(specHome, 'ws', projectKey),
   }
-  const specServices = withSpec ? assembleSpecServices(specConfig)! : undefined
+  let specServices: ReturnType<typeof assembleSpecServices>
+  if (withSpec) {
+    specServices = assembleSpecServices(specConfig)
+    if (specServices === undefined)
+      throw new Error('expected spec services assembly')
+  }
   const ctx = new Context() as unknown as CtxFace
   const registered: ToolDef[] = []
   // 宿主注入缝假体（两插件 inject 名单覆盖；事件面/反射面 = cordis 本体真实现）
@@ -299,25 +304,46 @@ const BATCH = {
   ],
 }
 
+/** 具名工具守卫收窄（替代非空断言 !——守卫失败即测试失败） */
+function toolOf(m: Mounted, name: string): ToolDef {
+  const tool = m.byName.get(name)
+  if (tool === undefined) throw new Error(`expected tool registered: ${name}`)
+  return tool
+}
+
+/** spec 域服务守卫收窄（替代非空断言 !——withSpec=true 装配必在场） */
+function specsOf(m: Mounted): NonNullable<Mounted['specs']> {
+  const specs = m.specs
+  if (specs === undefined)
+    throw new Error('expected spec domain services mounted')
+  return specs
+}
+
+/** getSpec 详情守卫收窄（替代非空断言 !——slug 在座即详情在场） */
+function specDetailOf(m: Mounted, slug: string) {
+  const detail = specsOf(m).getSpec({ cwd: m.root, slug })
+  if (detail === undefined) throw new Error(`expected spec detail: ${slug}`)
+  return detail
+}
+
 describe('add_tasks 建卡不开工（拆线 pin——真实 cordis Context 组合装配）', () => {
   it('approved spec 建卡后保持 approved：零状态写、零台账行、Goal 保持 pending', async () => {
     const m = await mountPlugins()
     try {
-      seedApprovedSpec(m.specs!, m.root, 'wiring-pin')
-      expect(
-        m.specs!.getSpec({ cwd: m.root, slug: 'wiring-pin' })!.spec.specStatus,
-      ).toBe('approved')
+      seedApprovedSpec(specsOf(m), m.root, 'wiring-pin')
+      expect(specDetailOf(m, 'wiring-pin').spec.specStatus).toBe('approved')
 
-      const out = (await m.byName
-        .get('add_tasks')!
-        .execute(BATCH, execOf(m.root))) as { ok: boolean }
+      const out = (await toolOf(m, 'add_tasks').execute(
+        BATCH,
+        execOf(m.root),
+      )) as { ok: boolean }
       expect(out.ok).toBe(true)
 
-      const chain = m.specs!.getSpec({ cwd: m.root, slug: 'wiring-pin' })!
+      const chain = specDetailOf(m, 'wiring-pin')
       // 只建卡不发事件、不触 spec——spec 留在 approved（AC：没人开工，spec 就不开工）；
       // 台账只有 seed 时的 draft→awaiting_approval→approved 两行，零新增
       expect(chain.spec.specStatus).toBe('approved')
-      const seedRows = specTransitionRows(m.specs!, m.root, 'wiring-pin')
+      const seedRows = specTransitionRows(specsOf(m), m.root, 'wiring-pin')
       expect(seedRows).toHaveLength(2) // 台账只有 seed 两行（读序倒序），零新增
       expect(
         seedRows.some(([f, t]) => f === 'approved' && t === 'in_progress'),
@@ -331,19 +357,20 @@ describe('add_tasks 建卡不开工（拆线 pin——真实 cordis Context 组�
   it('重复建卡同样零 spec 写（幂等零交互——服务键调用已拆，无开工径可重入）', async () => {
     const m = await mountPlugins()
     try {
-      seedApprovedSpec(m.specs!, m.root, 'wiring-pin')
-      await m.byName.get('add_tasks')!.execute(BATCH, execOf(m.root))
-      await m.byName.get('add_tasks')!.execute(
+      seedApprovedSpec(specsOf(m), m.root, 'wiring-pin')
+      await toolOf(m, 'add_tasks').execute(BATCH, execOf(m.root))
+      const batchFirst = BATCH.tasks.at(0)
+      if (batchFirst === undefined)
+        throw new Error('expected BATCH first task entry')
+      await toolOf(m, 'add_tasks').execute(
         {
           ...BATCH,
-          tasks: [{ ...BATCH.tasks[0]!, local_id: '2', title: 'second' }],
+          tasks: [{ ...batchFirst, local_id: '2', title: 'second' }],
         },
         execOf(m.root),
       )
-      expect(
-        m.specs!.getSpec({ cwd: m.root, slug: 'wiring-pin' })!.spec.specStatus,
-      ).toBe('approved')
-      const seedRows = specTransitionRows(m.specs!, m.root, 'wiring-pin')
+      expect(specDetailOf(m, 'wiring-pin').spec.specStatus).toBe('approved')
+      const seedRows = specTransitionRows(specsOf(m), m.root, 'wiring-pin')
       expect(seedRows).toHaveLength(2) // 台账只有 seed 两行（读序倒序），零新增
       expect(
         seedRows.some(([f, t]) => f === 'approved' && t === 'in_progress'),
@@ -356,27 +383,24 @@ describe('add_tasks 建卡不开工（拆线 pin——真实 cordis Context 组�
   it('draft spec 建卡后仍 draft、零台账行、Goal 保持 pending（非 approved 现值不误写——新语义下零写径）', async () => {
     const m = await mountPlugins()
     try {
-      m.specs!.createSpec({
+      specsOf(m).createSpec({
         cwd: m.root,
         slug: 'draft-pin',
         title: '草稿',
         goals: [{ title: '目标一', acs: ['判据 A'] }],
         docRelPath: '.forge/specs/draft-pin/spec.md',
       })
-      const out = (await m.byName
-        .get('add_tasks')!
-        .execute({ ...BATCH, slug: 'draft-pin' }, execOf(m.root))) as {
+      const out = (await toolOf(m, 'add_tasks').execute(
+        { ...BATCH, slug: 'draft-pin' },
+        execOf(m.root),
+      )) as {
         ok: boolean
       }
       expect(out.ok).toBe(true)
+      expect(specDetailOf(m, 'draft-pin').spec.specStatus).toBe('draft')
+      expect(specTransitionRows(specsOf(m), m.root, 'draft-pin')).toEqual([])
       expect(
-        m.specs!.getSpec({ cwd: m.root, slug: 'draft-pin' })!.spec.specStatus,
-      ).toBe('draft')
-      expect(specTransitionRows(m.specs!, m.root, 'draft-pin')).toEqual([])
-      expect(
-        m
-          .specs!.getSpec({ cwd: m.root, slug: 'draft-pin' })!
-          .goals.map((g) => g.goal.goalStatus),
+        specDetailOf(m, 'draft-pin').goals.map((g) => g.goal.goalStatus),
       ).toEqual(['pending'])
     } finally {
       await m.dispose()
@@ -388,11 +412,12 @@ describe('forge/loop-started 贯通（真实 cordis Context——容器内有就
   it('首次认领成功：spec 开工 in_progress + 台账 approved→in_progress 一行 + forge/spec-handoff 交接写入（写入方 = spec 侧）', async () => {
     const m = await mountPlugins()
     try {
-      seedApprovedSpec(m.specs!, m.root, 'wiring-pin')
+      seedApprovedSpec(specsOf(m), m.root, 'wiring-pin')
       // 容器内种就绪任务（add_tasks 真实建卡）
-      const added = (await m.byName
-        .get('add_tasks')!
-        .execute(BATCH, execOf(m.root))) as { ok: boolean }
+      const added = (await toolOf(m, 'add_tasks').execute(
+        BATCH,
+        execOf(m.root),
+      )) as { ok: boolean }
       expect(added.ok).toBe(true)
 
       // 发射方真实动作：启动循环，首轮认领到任务（spawn 替身即成——发射点在派发前）
@@ -412,14 +437,13 @@ describe('forge/loop-started 贯通（真实 cordis Context——容器内有就
       // 监听方收到的效果：spec 开工（in_progress）+ 台账一行 approved→in_progress
       await vi.waitFor(
         () => {
-          expect(
-            m.specs!.getSpec({ cwd: m.root, slug: 'wiring-pin' })!.spec
-              .specStatus,
-          ).toBe('in_progress')
+          expect(specDetailOf(m, 'wiring-pin').spec.specStatus).toBe(
+            'in_progress',
+          )
         },
         { timeout: 8000, interval: 10 },
       )
-      const rows = specTransitionRows(m.specs!, m.root, 'wiring-pin')
+      const rows = specTransitionRows(specsOf(m), m.root, 'wiring-pin')
       expect(
         rows.some(([f, t]) => f === 'approved' && t === 'in_progress'),
       ).toBe(true)
@@ -442,12 +466,12 @@ describe('forge/task-settled 贯通（真实 cordis Context——submit_task suc
   it('success 结算：spec 监听体经 forge/task-settlements-query 回查达成数据 → Goal 推进 + spec 链式收口 awaiting_acceptance', async () => {
     const m = await mountPlugins()
     try {
-      seedApprovedSpec(m.specs!, m.root, 'wiring-pin') // Goal AC = 判据 A
+      seedApprovedSpec(specsOf(m), m.root, 'wiring-pin') // Goal AC = 判据 A
       // 容器内种两单 in_progress 任务（任务定义判据 = 判据 A——与 spec AC 文本相等对齐）
       seedInProgressTask(m.services, projectKeyOf(m.root), '1', ['判据 A'])
       seedInProgressTask(m.services, projectKeyOf(m.root), '2', ['判据 A'])
       const settle = (localId: string) =>
-        m.byName.get('submit_task')!.execute(
+        toolOf(m, 'submit_task').execute(
           {
             slug: 'wiring-pin',
             local_id: localId,
@@ -462,10 +486,9 @@ describe('forge/task-settled 贯通（真实 cordis Context——submit_task suc
       expect((await settle('1')).status).toBe('completed')
       await vi.waitFor(
         () => {
-          expect(
-            m.specs!.getSpec({ cwd: m.root, slug: 'wiring-pin' })!.spec
-              .specStatus,
-          ).toBe('in_progress')
+          expect(specDetailOf(m, 'wiring-pin').spec.specStatus).toBe(
+            'in_progress',
+          )
         },
         { timeout: 8000, interval: 10 },
       )
@@ -476,18 +499,14 @@ describe('forge/task-settled 贯通（真实 cordis Context——submit_task suc
       await vi.waitFor(
         () => {
           expect(
-            m
-              .specs!.getSpec({ cwd: m.root, slug: 'wiring-pin' })!
-              .goals.map((g) => g.goal.goalStatus),
+            specDetailOf(m, 'wiring-pin').goals.map((g) => g.goal.goalStatus),
           ).toEqual(['auto_reviewing'])
         },
         { timeout: 8000, interval: 10 },
       )
       // Goal 终态 completed 属人类写入域（finalize_goal）——事件链不越权，spec 留 in_progress
-      expect(
-        m.specs!.getSpec({ cwd: m.root, slug: 'wiring-pin' })!.spec.specStatus,
-      ).toBe('in_progress')
-      const rows = specTransitionRows(m.specs!, m.root, 'wiring-pin')
+      expect(specDetailOf(m, 'wiring-pin').spec.specStatus).toBe('in_progress')
+      const rows = specTransitionRows(specsOf(m), m.root, 'wiring-pin')
       expect(
         rows.some(([f, t]) => f === 'approved' && t === 'in_progress'),
       ).toBe(true)
@@ -501,7 +520,7 @@ describe('forge/task-settled 贯通（真实 cordis Context——submit_task suc
     try {
       seedInProgressTask(m.services, projectKeyOf(m.root), '1', ['判据 A'])
       // 根面订阅承接发射（spec 缺席 = 生产监听方零在场）——发射不炸即达意
-      const out = (await m.byName.get('submit_task')!.execute(
+      const out = (await toolOf(m, 'submit_task').execute(
         {
           slug: 'wiring-pin',
           local_id: '1',

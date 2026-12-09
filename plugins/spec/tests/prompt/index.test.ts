@@ -457,7 +457,10 @@ describe('registerSpecPromptSections——forge:pipeline 单段注册（doc-styl
     expect(stub.sections.map((s) => s.name)).toEqual([
       FORGE_PIPELINE_SECTION_NAME,
     ])
-    expect(stub.sections[0]!.order).toBe(530)
+    const pipelineSection = stub.sections.at(0)
+    if (pipelineSection === undefined)
+      throw new Error('expected pipeline section registered')
+    expect(pipelineSection.order).toBe(530)
     dispose()
     expect(stub.sections).toHaveLength(0)
   })
@@ -468,7 +471,9 @@ describe('registerSpecPromptSections——forge:pipeline 单段注册（doc-styl
       { systemPrompt: stub.face },
       { presetBinding: 'forge' },
     )
-    const section = stub.sections.find((s) => s.name === 'forge:pipeline')!
+    const section = stub.sections.find((s) => s.name === 'forge:pipeline')
+    if (section === undefined)
+      throw new Error('expected forge:pipeline section registered')
     const text = section.text as (context: unknown) => string
     expect(text({ agent: { id: 's1' } })).toBe('')
     expect(
@@ -554,15 +559,21 @@ describe('system-prompt/assemble 监听——只服务 forge:spec-state 的 spec
         ],
       }
       const downstream = { marker: true }
-      const result = await t.listeners[0]!(
+      const listener = t.listeners.at(0)
+      if (listener === undefined)
+        throw new Error('expected system-prompt/assemble listener registered')
+      const result = await listener(
         assembly,
         { agent: { session: { header: { cwd: 'Z:\\proj' } } } },
         async () => ({ ...assembly, ...downstream }),
       )
       expect(result).toMatchObject(downstream)
-      expect(
-        (result as { sections: { text: string }[] }).sections[0]!.text,
-      ).toBe(renderPipelineSection())
+      const resultSections = (result as { sections: { text: string }[] })
+        .sections
+      const resultSection = resultSections.at(0)
+      if (resultSection === undefined)
+        throw new Error('expected pipeline section in waterfall result')
+      expect(resultSection.text).toBe(renderPipelineSection())
       expect(t.lines.filter((l) => l.includes('提示段目录事实未解析'))).toEqual(
         [],
       )
@@ -586,14 +597,20 @@ describe('system-prompt/assemble 监听——只服务 forge:spec-state 的 spec
           { name: FORGE_PIPELINE_SECTION_NAME, text: renderPipelineSection() },
         ],
       }
-      const result = await t.listeners[0]!(
+      const unresolvedListener = t.listeners.at(0)
+      if (unresolvedListener === undefined)
+        throw new Error('expected system-prompt/assemble listener registered')
+      const result = await unresolvedListener(
         assembly,
         { agent: { id: 's' } },
         async () => assembly,
       )
-      expect(
-        (result as { sections: { text: string }[] }).sections[0]!.text,
-      ).toBe(renderPipelineSection())
+      const unresolvedSection = (
+        result as { sections: { text: string }[] }
+      ).sections.at(0)
+      if (unresolvedSection === undefined)
+        throw new Error('expected pipeline section in waterfall result')
+      expect(unresolvedSection.text).toBe(renderPipelineSection())
       expect(t.lines.some((l) => l.includes('提示段目录事实未解析'))).toBe(true)
     } finally {
       dispose()
@@ -629,13 +646,14 @@ describe('system-prompt/assemble 监听——只服务 forge:spec-state 的 spec
         agent: { id: 's', session: { header: { cwd: 'Z:\\proj' } } },
       }
       // 官方装配先同步求值各段 text——生产同步回调不注入基目录，成文位置行缺席
+      const stageSection = sections.find(
+        (s) => s.name === SPEC_STATE_SECTION_NAME,
+      )
+      if (stageSection === undefined)
+        throw new Error('expected spec-state section registered')
       const stage = {
         name: SPEC_STATE_SECTION_NAME,
-        text: (
-          sections.find((s) => s.name === SPEC_STATE_SECTION_NAME)!.text as (
-            c: unknown,
-          ) => string
-        )(context),
+        text: (stageSection.text as (c: unknown) => string)(context),
       }
       const assembly = {
         sections: [
@@ -643,7 +661,10 @@ describe('system-prompt/assemble 监听——只服务 forge:spec-state 的 spec
           stage,
         ],
       }
-      await t.listeners[0]!(assembly, context, async () => assembly)
+      const stageListener = t.listeners.at(0)
+      if (stageListener === undefined)
+        throw new Error('expected system-prompt/assemble listener registered')
+      await stageListener(assembly, context, async () => assembly)
       return { text: stage.text, lines: t.lines }
     } finally {
       dispose()

@@ -205,13 +205,14 @@ describe('forge/expert-profile-query 贯通（真实 cordis ctx——task-loop �
       // 发射方真实动作：task-loop 档案取用面（faces 装配单源——spawn/claim 链同款）
       const resolver = createExpertProfileResolver({ emit: m.emit })
       const profile = await resolver('fixture-expert')
-      expect(profile).not.toBeUndefined()
+      if (profile === undefined)
+        throw new Error('expected expert profile resolved')
       expect(profile).toMatchObject({
         name: 'fixture-expert',
         personaMd: '# 贯通钉专家人设正文',
         expertKey: 'fixture-expert', // 生效键注解随档案带回（bug 17734753）
       })
-      expect(profile!.tools).toContain('read')
+      expect(profile.tools).toContain('read')
     } finally {
       await m.dispose()
     }

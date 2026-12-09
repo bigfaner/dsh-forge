@@ -209,8 +209,9 @@ describe('AC3 inject 面（零 core 依赖——A2 服务切换后仅 dsh 官方
       payload: unknown,
     ): Promise<Record<string, unknown>> => {
       const route = rt.connectionRpc.routes.get(`/api/${endpoint}`)
-      expect(route, endpoint).toBeDefined()
-      const response = await route!({
+      if (route === undefined)
+        throw new Error(`expected route registered: /api/${endpoint}`)
+      const response = await route({
         json: async () => ({
           type: 'client-request',
           rpcId: 't1',
@@ -239,7 +240,9 @@ describe('AC3 inject 面（零 core 依赖——A2 服务切换后仅 dsh 官方
     const bareCall = async (
       endpoint: string,
     ): Promise<Record<string, unknown>> => {
-      const route = bareRt.connectionRpc.routes.get(`/api/${endpoint}`)!
+      const route = bareRt.connectionRpc.routes.get(`/api/${endpoint}`)
+      if (route === undefined)
+        throw new Error(`expected route registered: /api/${endpoint}`)
       return (await (
         await route({
           json: async () => ({
@@ -263,7 +266,9 @@ describe('AC3 inject 面（零 core 依赖——A2 服务切换后仅 dsh 官方
     const browse = await call('knowledge.browse', { projectId: 'p-none' })
     expect(browse.result).toMatchObject({ ok: false })
     // method↔endpoint 失配 = gateway/bad-request 信封
-    const route = rt.connectionRpc.routes.get('/api/projects.list')!
+    const route = rt.connectionRpc.routes.get('/api/projects.list')
+    if (route === undefined)
+      throw new Error('expected route registered: /api/projects.list')
     const mismatch = (await (
       await route({
         json: async () => ({
@@ -326,9 +331,12 @@ describe('AC1/AC2 装配：服务 provide + 六 tool 注册 + 提示词两段全
     ])
     expect(rt.sections[0]?.order).toBe(560)
     expect(typeof rt.sections[0]?.text).toBe('string')
-    expect(rt.sections[0]!.text as string).toContain('<knowledge-base>')
-    expect(rt.sections[0]!.text as string).not.toContain('knowledge_write') // 写入面零工具说明（检索面指针行豁免）
-    expect(rt.sections[0]!.text as string).not.toContain('knowledge_supersede')
+    const staticSection = rt.sections.at(0)
+    if (staticSection === undefined || typeof staticSection.text !== 'string')
+      throw new Error('expected static forge:knowledge section text')
+    expect(staticSection.text).toContain('<knowledge-base>')
+    expect(staticSection.text).not.toContain('knowledge_write') // 写入面零工具说明（检索面指针行豁免）
+    expect(staticSection.text).not.toContain('knowledge_supersede')
     // 动态段全局注册（order 570，text 函数形态——每步按装配上下文求值）
     expect(rt.sections[1]?.order).toBe(570)
     expect(typeof rt.sections[1]?.text).toBe('function')
@@ -353,9 +361,17 @@ describe('AC1/AC2 装配：服务 provide + 六 tool 注册 + 提示词两段全
         }): Promise<unknown>
       }
       await service.registerProject({ wsPath: wsDir, projectId: 'p-5' })
-      const text = rt.sections.find(
+      const domainSection = rt.sections.find(
         (s) => s.name === 'forge:knowledge-domains',
-      )!.text as (context: KnowledgeAssembleContext) => string
+      )
+      if (
+        domainSection === undefined ||
+        typeof domainSection.text !== 'function'
+      )
+        throw new Error('expected forge:knowledge-domains section with text fn')
+      const text = domainSection.text as (
+        context: KnowledgeAssembleContext,
+      ) => string
       const assemble = (cwd: string | undefined): string => {
         const session = {
           id: 's',
@@ -620,7 +636,9 @@ describe('装载期项目行回填（提案裁决 6——bug d927e8dc：官方�
       const dispose = knowledgePlugin(rt.ctx(), { dbFile: rt.dbFile() })
       await settle()
       // 知识页条目加载断言：/api knowledge.listEntries 以投影行 id（projectKeyOf 同域）查询合法应答
-      const route = rt.connectionRpc.routes.get('/api/knowledge.listEntries')!
+      const route = rt.connectionRpc.routes.get('/api/knowledge.listEntries')
+      if (route === undefined)
+        throw new Error('expected route registered: /api/knowledge.listEntries')
       const response = await route({
         json: async () => ({
           type: 'client-request',
@@ -916,7 +934,10 @@ describe('装载期项目行回填（提案裁决 6——bug d927e8dc：官方�
           String(d['message']).includes('目录不可达'),
       )
       expect(warns).toHaveLength(1)
-      expect(String(warns[0]!['message'])).toContain(canonicalWsPath(lost)) // 载荷含路径
+      const warnPayload = warns.at(0)
+      if (warnPayload === undefined)
+        throw new Error('expected exactly one warn payload')
+      expect(String(warnPayload['message'])).toContain(canonicalWsPath(lost)) // 载荷含路径
       dispose()
     } finally {
       rmSync(root, {
@@ -1040,7 +1061,10 @@ describe('装载期项目行回填（提案裁决 6——bug d927e8dc：官方�
           String(d['message']).includes('注销失败'),
       )
       expect(errors).toHaveLength(1)
-      expect(String(errors[0]!['message'])).toContain(canonicalWsPath(b)) // 载荷含路径
+      const errorPayload = errors.at(0)
+      if (errorPayload === undefined)
+        throw new Error('expected exactly one error payload')
+      expect(String(errorPayload['message'])).toContain(canonicalWsPath(b)) // 载荷含路径
       expect(unregisterDiags(rt).map((d) => String(d['message']))).toHaveLength(
         1,
       ) // 仅 a 成功留痕
@@ -1104,7 +1128,10 @@ describe('装载期项目行回填（提案裁决 6——bug d927e8dc：官方�
       await settle()
       const diags = unregisterDiags(rt)
       expect(diags).toHaveLength(1)
-      expect(String(diags[0]!['message'])).toContain(canonicalWsPath(gone))
+      const diagPayload = diags.at(0)
+      if (diagPayload === undefined)
+        throw new Error('expected exactly one unregister diag payload')
+      expect(String(diagPayload['message'])).toContain(canonicalWsPath(gone))
       dispose()
     } finally {
       rmSync(root, {

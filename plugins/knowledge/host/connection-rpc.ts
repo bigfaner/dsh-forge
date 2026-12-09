@@ -93,12 +93,18 @@ export type ConnectionRpcHandlerResult =
       }
     }
 
+/** 客户端请求消费切片（官方 Request 结构兼容——handler 侧只消费 json()/signal） */
+export interface ConnectionRequestBodyFace {
+  json(): Promise<unknown>
+  readonly signal: AbortSignal
+}
+
 /** 上游 ConnectionFetchRoute 消费切片（rpc.d.ts:111-129 结构同型——测试替身同型） */
 export interface ConnectionFetchRouteFace {
   readonly path: string
   readonly methods: readonly ('GET' | 'HEAD' | 'POST')[]
   readonly requestBody: 'buffered' | 'streaming'
-  fetch(request: Request): Promise<Response>
+  fetch(request: ConnectionRequestBodyFace): Promise<Response>
 }
 
 /** 官方 ctx.connection 消费切片（host 半——session-log-export ConnectionLike 同型窄面） */

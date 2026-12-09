@@ -22,6 +22,7 @@ import {
   forgeProjectsIdentityOf,
   registerSpecTypertRemotes,
   unavailableMessage,
+  type ForgeProjectsIdentityCtxFace,
   type ForgeSpecRemoteDeps,
   type ForgeWorktreesFamilyFace,
   type TypertAssemblyCtxFace,
@@ -709,14 +710,14 @@ describe('forgeProjectsIdentityOf（identity 双源缝：forge.projects 点分�
 
   function ctxWithSeam(
     face: unknown,
-    registry?: unknown,
-  ): {
+    registry?: ForgeProjectsIdentityCtxFace['workspaceRegistry'],
+  ): ForgeProjectsIdentityCtxFace & {
     serial: (event: string, payload: unknown) => Promise<unknown>
-    workspaceRegistry?: unknown
   } {
-    const ctx: {
+    // workspaceRegistry 为 inject 硬声明——ctx 恒携带（缺席语义由 registry.get 抛错/空
+    // 返回承载，ctx 形不再表达缺省）
+    const ctx: ForgeProjectsIdentityCtxFace & {
       serial: (event: string, payload: unknown) => Promise<unknown>
-      workspaceRegistry?: unknown
     } = {
       serial: (event: string) =>
         event === FORGE_PROJECT_PORTS_QUERY
@@ -724,12 +725,12 @@ describe('forgeProjectsIdentityOf（identity 双源缝：forge.projects 点分�
               face === undefined ? {} : { 'forge.projects': face },
             )
           : Promise.resolve(undefined),
+      workspaceRegistry: registry ?? registryFace({}),
     }
-    if (registry !== undefined) ctx.workspaceRegistry = registry
     return ctx
   }
 
-  function identityOf(ctx: unknown) {
+  function identityOf(ctx: ForgeProjectsIdentityCtxFace) {
     const diag: string[] = []
     const face = forgeProjectsIdentityOf(ctx, (line: string) => diag.push(line))
     return { face, diag }

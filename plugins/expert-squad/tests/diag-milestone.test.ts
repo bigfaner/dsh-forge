@@ -138,11 +138,14 @@ afterEach(async () => {
 describe('diag-milestone-coverage：expert-squad onError 定级 + setEnabled 成功 info 埋点', () => {
   it('watch 通道异常（openWatcher 抛）→ onError 定级 error（event=expert-squad-watch-error，不降 warn）', async () => {
     makeWorkspace()
+    const workspace = wsDir
+    if (workspace === undefined)
+      throw new Error('expected workspace created by makeWorkspace')
     const { routes, diags } = await boot()
     const list = routeOf(routes, 'list')
     const res = await list.fetch(
       new Request(
-        `http://host/api/expert-squad/list?workspace=${encodeURIComponent(wsDir!)}`,
+        `http://host/api/expert-squad/list?workspace=${encodeURIComponent(workspace)}`,
       ),
     )
     expect(res.status).toBe(200)

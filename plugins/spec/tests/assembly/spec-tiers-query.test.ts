@@ -68,7 +68,9 @@ async function mountBoth(): Promise<{
     dbFile: join(specHome, 'spec.db'), // 文件形——直连域装配 seed 与被装插件同库
     resolveWsPath: (projectKey: string) => join(specHome, 'ws', projectKey),
   }
-  const specServices = assembleSpecServices(specConfig)!
+  const specServices = assembleSpecServices(specConfig)
+  if (specServices === undefined)
+    throw new Error('expected spec services assembly')
   tempRoots.push({
     dispose: () => specServices.dispose(),
   } as unknown as string)
@@ -144,9 +146,12 @@ describe('forge/spec-tiers-query 贯通（真实 cordis Context——两真实�
   it('档位在 spec tiers 内建卡成功，越界档位 ERR_TIERS_OUTSIDE_SPEC 拒写（tiers 经事件真实取到）', async () => {
     const { root, specs, byName, dispose } = await mountBoth()
     try {
+      const addTasks = byName.get('add_tasks')
+      if (addTasks === undefined)
+        throw new Error('expected add_tasks tool registered')
       seedApprovedSpec(specs, root, 'tiers-e2e')
       // 档位在 spec tiers（function）内 → 子集门放行，建卡成功
-      const inSpec = (await byName.get('add_tasks')!.execute(
+      const inSpec = (await addTasks.execute(
         {
           slug: 'tiers-e2e',
           tasks: [
@@ -163,7 +168,7 @@ describe('forge/spec-tiers-query 贯通（真实 cordis Context——两真实�
       )) as { ok: boolean }
       expect(inSpec.ok).toBe(true)
       // 档位越出 spec tiers（ui 不在 function 内）→ ERR_TIERS_OUTSIDE_SPEC 拒写（批内零落库）
-      const outside = (await byName.get('add_tasks')!.execute(
+      const outside = (await addTasks.execute(
         {
           slug: 'tiers-e2e',
           tasks: [

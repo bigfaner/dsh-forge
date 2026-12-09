@@ -142,7 +142,8 @@ describe('project-ports-query 贯通（task-loop 消费侧——真实插件同 
     const ports = await queryForgeProjectPorts(
       rootCtx.serial.bind(rootCtx) as never,
     )
-    expect(ports).toBeDefined()
+    if (ports === undefined)
+      throw new Error('expected project ports snapshot received')
     for (const key of [
       'forge.projects',
       'forge.worktrees',
@@ -150,11 +151,11 @@ describe('project-ports-query 贯通（task-loop 消费侧——真实插件同 
       'forge.bugs',
       'forge.dirFacts',
     ] as const) {
-      expect(ports![key], `端口 ${key} 在快照内`).toBeDefined()
+      expect(ports[key], `端口 ${key} 在快照内`).toBeDefined()
     }
     // ② 端口方法返回真实 project 域数据（identity 消费形态——registerProject 落行 →
     //    getProject 行真值 wsPath 即登记检出根）
-    const projects = ports!['forge.projects'] as ProjectsPort
+    const projects = ports['forge.projects'] as ProjectsPort
     const registeredRow = await projects.registerProject({
       workspaceDir: ws,
       name: 'tl-ports',
@@ -164,7 +165,7 @@ describe('project-ports-query 贯通（task-loop 消费侧——真实插件同 
     const row = await projects.getProject(registeredRow.projectId)
     expect(row?.wsPath).toBe(ws)
     // ③ 键族消费形态——worktrees.list 真实清单（主根检出下注册面应答，非降级假体）
-    const worktrees = ports!['forge.worktrees'] as WorktreesPort
+    const worktrees = ports['forge.worktrees'] as WorktreesPort
     const listing = await worktrees.list({ projectRoot: ws })
     expect(Array.isArray(listing.entries)).toBe(true)
     await rootCtx.dispose?.()

@@ -148,7 +148,9 @@ describe('forge/spec-tiers-query 监听（delivery-tiers-unification——add_ta
       dbFile: join(tempRoot, 'spec.db'),
       resolveWsPath: (projectKey: string) => join(tempRoot, 'ws', projectKey),
     }
-    const specServices = assembleSpecServices(seedConfig)!
+    const specServices = assembleSpecServices(seedConfig)
+    if (specServices === undefined)
+      throw new Error('expected spec services assembly')
     const dispose = specPlugin(t.ctx, {
       ...seedConfig,
       diag: (l: string, level?: string) =>
@@ -213,7 +215,9 @@ describe('forge/spec-tiers-query 监听（delivery-tiers-unification——add_ta
         dbFile: join(tempRoot, 'spec.db'),
         resolveWsPath: (projectKey: string) => join(tempRoot, 'ws', projectKey),
       }
-      const specServices = assembleSpecServices(seedConfig)!
+      const specServices = assembleSpecServices(seedConfig)
+      if (specServices === undefined)
+        throw new Error('expected spec services assembly')
       // 直挂监听挂接缝（被装插件同函数——M1 复核：装饰先于 on 缺席分支无条件安装）
       const dispose = registerForgeEventListeners(
         t.ctx,
@@ -239,8 +243,9 @@ describe('forge/spec-tiers-query 监听（delivery-tiers-unification——add_ta
         actor: 'plugin-tool',
       })
       const hit = emitted.find((e) => e.event === FORGE_SPEC_TRANSITIONED)
-      expect(hit).toBeDefined()
-      expect(hit!.payload).toEqual({
+      if (hit === undefined)
+        throw new Error('expected FORGE_SPEC_TRANSITIONED emit')
+      expect(hit.payload).toEqual({
         projectKey: spec.projectKey,
         specSlug: 'deco',
         from: 'draft',
@@ -332,7 +337,9 @@ describe('装配件（default-assembly / tool-family）', () => {
     const prevHome = process.env.DSH_HOME
     process.env.DSH_HOME = join(tempRoot, 'home')
     try {
-      const services = assembleSpecServices({ dbFile: ':memory:' })!
+      const services = assembleSpecServices({ dbFile: ':memory:' })
+      if (services === undefined)
+        throw new Error('expected spec services assembly')
       try {
         // 命中：cwd 即检出根（deriveProjectKey(cwd) === projectKey）
         const ws = join(tempRoot, 'ws-demo')
@@ -371,7 +378,9 @@ describe('装配件（default-assembly / tool-family）', () => {
   it('registerSpecToolFamily：六动词逐枚注册 + dispose 全撤回', () => {
     const tempRoot = mkdtempSync(join(tmpdir(), 'spec-family-'))
     try {
-      const services = assembleSpecServices(config(tempRoot))!
+      const services = assembleSpecServices(config(tempRoot))
+      if (services === undefined)
+        throw new Error('expected spec services assembly')
       try {
         const t = ctxStub()
         const family = registerSpecToolFamily(t.ctx, services, () => {})

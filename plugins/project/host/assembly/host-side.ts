@@ -16,6 +16,7 @@ import {
   type SessionControllerFace,
   type SessionPersistenceFace,
   type WorktreeRpcService,
+  type WorkspaceRegistryFace,
 } from '../worktrees/index.js'
 import { rootCtxOf } from '@dsh-forge/lib-util'
 
@@ -28,6 +29,8 @@ interface ServiceGetFace {
 interface HostSideCtxFace extends ServiceGetFace {
   /** 官方事件监听缝（session/created——fork 亦发布，ignorable 事件直写合法缝） */
   on(event: string, listener: (payload: unknown) => void): unknown
+  /** 官方 workspaceRegistry（硬声明依赖——插件激活时必在场，bug 0c2c543c 类型化窄面） */
+  readonly workspaceRegistry: WorkspaceRegistryFace
 }
 
 /** 装配依赖缝（host 侧诊断 emit 面——child.ts 既有 emitDiag 闭包透传） */
@@ -65,6 +68,13 @@ export function assembleProjectHostSide(
 ): ProjectHostSideAssembly {
   const ctx = rawCtx as HostSideCtxFace
   const { diag } = deps
+  // bug 925c96d5：官方 workspaceRegistry 惰性取法（具名 ctx 属性直取——宿主侧装配段
+  // 惰性取法闭包，服务 provide 时序由消费面现查承接）。
+  // bug 0c2c543c：经类型化窄面返回 WorkspaceRegistryFace（不再 unknown + as never）；
+  // 硬声明依赖直取不包 try/catch（必要依赖读取零缺席分支——定义在装配 try 块外，
+  // 闭包本身惰性，消费时序仍由调用点现查承接）。
+  const getWorkspaceRegistry = (): WorkspaceRegistryFace =>
+    ctx.workspaceRegistry
   // worktree-branch-management 1.7 扩展点注入已退役：identity 单源 = 插件自注入
   // （provideWorktreeIdentity）——本装配段零 core 服务键读取、零 identity 数据注入。
   try {
@@ -130,10 +140,6 @@ export function assembleProjectHostSide(
       diag(
         '[git-worktree] sessionPersistence 缺席（root/插件 ctx 双探针落空）——seal 判定退独立模式',
       )
-    // bug 925c96d5：官方 workspaceRegistry 惰性取法（具名 ctx 属性直取——宿主侧装配段
-    // 惰性取法闭包，服务 provide 时序由消费面现查承接）。
-    const getWorkspaceRegistry = (): unknown =>
-      (ctx as unknown as { workspaceRegistry: unknown }).workspaceRegistry
     // bug 5a9568c8：清单缓存诊断发射面（宿主侧装配路径）——经 gitWorktree 能力服务携带
     //（本包内闭环，同 aheadBehindTtlMs 径）；provide 晚于本装配可达 → 逐调用现查惰性取法
     //（AGENTS 1.6 检测永不缓存同径）；能力缺席/读取异常 = 该条零发射（debug）/退 warn 缝带级别（info）。
@@ -159,7 +165,7 @@ export function assembleProjectHostSide(
       getGitWorktree: getGitWorktree as never,
       sessionController,
       sessionPersistence,
-      getWorkspaceRegistry: getWorkspaceRegistry as never,
+      getWorkspaceRegistry,
       // binding-derivation §2.2：留痕 append 失败诊断 emit 缝（warn 级）
       bindWarnDiag: deps.bindWarnDiag,
       // binding-derivation §2.2：session/created 监听装配缝（提案裁决：ctx.on 监听装配留

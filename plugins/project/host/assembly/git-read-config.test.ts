@@ -118,12 +118,14 @@ describe('aheadBehindTtlMs 配置水源透传（两条装配路径）', () => {
       bindDriftDiag: () => {},
       aheadBehindTtlMs: 0,
     })
-    expect(typeof assembled.service?.aheadBehind).toBe('function') // 具体断言：装配产出服务携带 aheadBehind 读口
-    const first = await assembled.service!.aheadBehind({
+    const service = assembled.service
+    if (service?.aheadBehind === undefined)
+      throw new Error('expected assembled service with aheadBehind read face')
+    const first = await service.aheadBehind({
       projectRoot: root,
       path: wt,
     })
-    const second = await assembled.service!.aheadBehind({
+    const second = await service.aheadBehind({
       projectRoot: root,
       path: wt,
     })

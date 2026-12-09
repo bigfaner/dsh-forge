@@ -199,8 +199,9 @@ describe('单装缺省装配三件', () => {
       join(home, TASK_LOOP_DB_DEFAULT_DIR, TASK_LOOP_DB_FILENAME),
     )
     const services = assembleTaskLoopServices({ home })
-    expect(services !== null, '缺省装配返回面在场').toBe(true)
-    services!.dispose()
+    if (services === undefined)
+      throw new Error('缺省装配返回面在场——返回 undefined 即红')
+    services.dispose()
     expect(
       existsSync(join(home, TASK_LOOP_DB_DEFAULT_DIR, TASK_LOOP_DB_FILENAME)),
     ).toBe(true)
@@ -324,7 +325,10 @@ describe('forge/progress 读侧词汇激活注册（bug 6772ae40——直迁丢�
 describe('启动对账接线（reconcile 降级）', () => {
   it('loop_sourced in_progress 中断态 → 装配对账收敛 interrupted；空库零对账零写入', async () => {
     const home = tmpHome()
-    const services = assembleTaskLoopServices({ home })!
+    const reconcileServices = assembleTaskLoopServices({ home })
+    if (reconcileServices === undefined)
+      throw new Error('expected task-loop services assembly')
+    const services = reconcileServices
     // 种中断态：addTask → loopSourced claim（in_progress ∧ loop_sourced=1）
     const projectKey = 'p-reconcile'
     const added = await services.tasks.addTask({
@@ -405,7 +409,10 @@ describe('worker persona 专家人格段接线（bug 044a310c 回归）', () => 
       }),
     )
     const dispose = taskLoopPlugin(ctx, { home, dbFile: ':memory:' })
-    const tasks = assemblyCapture.last!.tasks as {
+    const capturedAssembly = assemblyCapture.last
+    if (capturedAssembly === undefined)
+      throw new Error('expected captured assembly services')
+    const tasks = capturedAssembly.tasks as {
       addTask(input: {
         acceptanceCriteria: ['验收判据']
         projectKey: string
@@ -442,7 +449,10 @@ describe('worker persona 专家人格段接线（bug 044a310c 回归）', () => 
     const home = tmpHome()
     const { ctx } = stubCtx()
     const dispose = taskLoopPlugin(ctx, { home, dbFile: ':memory:' })
-    const tasks = assemblyCapture.last!.tasks as {
+    const capturedAssembly = assemblyCapture.last
+    if (capturedAssembly === undefined)
+      throw new Error('expected captured assembly services')
+    const tasks = capturedAssembly.tasks as {
       addTask(input: {
         acceptanceCriteria: ['验收判据']
         projectKey: string
@@ -486,7 +496,10 @@ describe('worker persona 专家人格段接线（bug 044a310c 回归）', () => 
       }),
     )
     const dispose = taskLoopPlugin(ctx, { home, dbFile: ':memory:' })
-    const tasks = assemblyCapture.last!.tasks as {
+    const capturedAssembly = assemblyCapture.last
+    if (capturedAssembly === undefined)
+      throw new Error('expected captured assembly services')
+    const tasks = capturedAssembly.tasks as {
       addTask(input: {
         acceptanceCriteria: ['验收判据']
         projectKey: string
@@ -632,7 +645,9 @@ describe('结算报告回收装配回归锚（bug a31b96a2——proposalId 门�
       dbFile: ':memory:',
       tasksHome,
       resolveWsPath: (key) => (key === PROJECT_KEY ? ws : ''),
-    })!
+    })
+    if (services === undefined)
+      throw new Error('expected task-loop services assembly')
     const family = assembleTaskLoopToolFamily({ services, ctx, diag: () => {} })
     return { services, family }
   }
@@ -652,7 +667,9 @@ describe('结算报告回收装配回归锚（bug a31b96a2——proposalId 门�
     const { services, family } = assembleWithRecovery(ws, tasksHome, entries)
     try {
       // 装配锚：tasksHome 注入形态下回收缝在场（漏接变异即红）
-      expect(family.reportRecovery).not.toBeUndefined()
+      const recoveryFace = family.reportRecovery
+      if (recoveryFace === undefined)
+        throw new Error('expected reportRecovery face assembled')
 
       // 运行时任务目录（真实 mkdtemp 树）顶层放 .md 报告——localId 随真实任务编号
       const derivedKey = services.db.projectKeyOf(ws)
@@ -693,7 +710,7 @@ describe('结算报告回收装配回归锚（bug a31b96a2——proposalId 门�
       const settlement = await settleWorkerRun(
         {
           tasks: services.tasks,
-          reportRecovery: family.reportRecovery!,
+          reportRecovery: recoveryFace,
           diag: (p) => entries.push(p),
         },
         {
@@ -751,7 +768,10 @@ describe('结算报告回收装配回归锚（bug a31b96a2——proposalId 门�
         projectKey: PROJECT_KEY,
         slug: 'alpha',
       })
-      const localId = cards[0]!.localId
+      const firstCard = cards.at(0)
+      if (firstCard === undefined)
+        throw new Error('expected at least one task card listed')
+      const localId = firstCard.localId
       // 预置运行时回收源（结算前落 .md 报告——localId 随真实任务编号）
       const runtimeDir = join(tasksHome, derivedKey, 'alpha', localId)
       mkdirSync(runtimeDir, { recursive: true })
@@ -842,14 +862,18 @@ describe('回收钩子目录归拢（bug 245bacf3——worktree 会话同目录�
       tasksHome,
       resolveWsPath: (key) => (key === PROJECT_KEY ? wt : ''),
       registryQuery: (cwd) => (cwd === wt ? mainRoot : undefined),
-    })!
+    })
+    if (services === undefined)
+      throw new Error('expected task-loop services assembly')
     const family = assembleTaskLoopToolFamily({ services, ctx, diag: () => {} })
     try {
-      expect(family.reportRecovery).not.toBeUndefined()
+      const rollupRecovery = family.reportRecovery
+      if (rollupRecovery === undefined)
+        throw new Error('expected reportRecovery face assembled')
       const rolledKey = resolveProjectKey(wt, {
         registryQuery: (cwd) => (cwd === wt ? mainRoot : undefined),
       }).key
-      const runtimeDir = await family.reportRecovery!.resolveRuntimeTaskDir({
+      const runtimeDir = await rollupRecovery.resolveRuntimeTaskDir({
         projectId: PROJECT_KEY,
         slug: 'alpha',
         localId: '1.0',
@@ -936,20 +960,23 @@ describe('生产装配 resolveWsPath 接缝（bug 9b3c9a9b——零 config 注�
       expect(claimed.persona).toContain(join(ws, '.forge', 'specs', 'alpha'))
 
       // ③ 回收钩子（生产装配产物 family）把 projectId 解析出运行时任务目录，与 worker 简报直接比较相等
-      const family = assembleTaskLoopToolFamily({
+      const briefFamily = assembleTaskLoopToolFamily({
         services: familyServicesCapture.services as Parameters<
           typeof assembleTaskLoopToolFamily
         >[0]['services'],
         ctx,
         diag: () => {},
       })
-      const runtimeDir = await family.reportRecovery!.resolveRuntimeTaskDir({
+      const briefRecovery = briefFamily.reportRecovery
+      if (briefRecovery === undefined)
+        throw new Error('expected reportRecovery face assembled')
+      const runtimeDir = await briefRecovery.resolveRuntimeTaskDir({
         projectId: PROJECT_KEY,
         slug: 'alpha',
         localId: task.localId,
       })
       expect(runtimeDir).toBe(expectedDir)
-      const issuesDir = await family.reportRecovery!.resolveSpecsIssuesDir({
+      const issuesDir = await briefRecovery.resolveSpecsIssuesDir({
         projectId: PROJECT_KEY,
         slug: 'alpha',
         localId: task.localId,
@@ -961,13 +988,13 @@ describe('生产装配 resolveWsPath 接缝（bug 9b3c9a9b——零 config 注�
       // ④ 项目未注册 → undefined 不抛（fail-soft 惰性跳过语义）
       projectRegistered = false
       expect(
-        await family.reportRecovery!.resolveRuntimeTaskDir({
+        await briefRecovery.resolveRuntimeTaskDir({
           projectId: PROJECT_KEY,
           slug: 'alpha',
           localId: task.localId,
         }),
       ).toBeUndefined()
-      family.disposeLoop()
+      briefFamily.disposeLoop()
     } finally {
       dispose()
       process.env.DSH_HOME = prev
@@ -980,7 +1007,9 @@ describe('循环登记表单例锚（bug 36651d84——等待处理登记表双�
     const services = assembleTaskLoopServices({
       home: tmpHome(),
       dbFile: ':memory:',
-    })!
+    })
+    if (services === undefined)
+      throw new Error('expected task-loop services assembly')
     const family = assembleTaskLoopToolFamily({
       services,
       ctx: stubCtx().ctx,
@@ -998,7 +1027,9 @@ describe('循环登记表单例锚（bug 36651d84——等待处理登记表双�
     const services = assembleTaskLoopServices({
       home: tmpHome(),
       dbFile: ':memory:',
-    })!
+    })
+    if (services === undefined)
+      throw new Error('expected task-loop services assembly')
     const family = assembleTaskLoopToolFamily({
       services,
       ctx: stubCtx().ctx,
@@ -1015,8 +1046,9 @@ describe('循环登记表单例锚（bug 36651d84——等待处理登记表双�
       })
       // 工具壳注入面：stop_task_loop 确认清除（发起会话指向该容器）
       const stop = family.tools.find((t) => t.name === 'stop_task_loop')
-      expect(stop).not.toBeUndefined()
-      const result = (await stop!.execute({ slug: 'await-anchored' }, {
+      if (stop === undefined)
+        throw new Error('expected stop_task_loop tool registered')
+      const result = (await stop.execute({ slug: 'await-anchored' }, {
         sessionId: 's-owner',
       } as never)) as {
         kind: string
@@ -1041,8 +1073,9 @@ describe('身份解析缺席留痕去重（评审整改 1.3——留痕单点在
     try {
       // 消费身份解析缝（生产接缝真身 resolveWsPathAsyncOf——经装配产物 resolveWsPathAsync）
       const services = assemblyCapture.last
-      expect(services?.resolveWsPathAsync, '生产接缝在场').toBeDefined()
-      expect(await services!.resolveWsPathAsync!('pk-absent')).toBeUndefined()
+      if (services?.resolveWsPathAsync === undefined)
+        throw new Error('生产接缝在场——resolveWsPathAsync 缺席即红')
+      expect(await services.resolveWsPathAsync('pk-absent')).toBeUndefined()
       // 诊断面 = ctx.emit 的 diag/log 事件域：端口查询缺席径恰一条 warn
       // （lib querySerial 空应答中性降级——filter 收敛到端口查询缺席本径，
       //  装配面其余可降级缺席留痕如 task-loop-agents 不在本测窗口）
@@ -1055,8 +1088,11 @@ describe('身份解析缺席留痕去重（评审整改 1.3——留痕单点在
           ),
       )
       expect(diagWarns, '恰一条 warn').toHaveLength(1)
+      const diagPayload = diagWarns.at(0)
+      if (diagPayload === undefined)
+        throw new Error('expected exactly one diag warn payload')
       expect(
-        String((diagWarns[0]!.payload as { message?: string }).message),
+        String((diagPayload.payload as { message?: string }).message),
       ).toContain('forge/project-ports-query')
     } finally {
       dispose()

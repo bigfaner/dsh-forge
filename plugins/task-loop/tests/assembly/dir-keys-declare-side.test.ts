@@ -108,7 +108,10 @@ describe('task-loop 目录键握手声明侧调用点行为（cbf848a4 特征钉
     // ① 声明侧弧：启动 declared（声明广播，桩 emit 不派发监听——补发见下方手动触发）
     const declared = declaredOf(emitted)
     expect(declared.length).toBe(1)
-    const payload = declared[0]!.payload as {
+    const declaredPayload = declared.at(0)
+    if (declaredPayload === undefined)
+      throw new Error('expected exactly one declared event')
+    const payload = declaredPayload.payload as {
       declarer: string
       entries: Record<string, unknown>
     }
@@ -120,10 +123,14 @@ describe('task-loop 目录键握手声明侧调用点行为（cbf848a4 特征钉
     const requestHandlers = listeners['forge/dir-keys-request'] ?? []
     expect(requestHandlers.length).toBeGreaterThan(0)
     for (const h of requestHandlers) h({})
-    expect(declaredOf(emitted).length).toBe(2)
-    expect(
-      (declaredOf(emitted)[1]!.payload as { declarer: string }).declarer,
-    ).toBe('@dsh-forge/task-loop')
+    const redeclared = declaredOf(emitted)
+    expect(redeclared.length).toBe(2)
+    const secondDeclared = redeclared.at(1)
+    if (secondDeclared === undefined)
+      throw new Error('expected exactly two declared events')
+    expect((secondDeclared.payload as { declarer: string }).declarer).toBe(
+      '@dsh-forge/task-loop',
+    )
     // ④ 诊断前缀保留：声明完成 info 带 [task-loop] 前缀
     expect(
       lines.some(
@@ -142,7 +149,10 @@ describe('task-loop 目录键握手声明侧调用点行为（cbf848a4 特征钉
       (e) => e.event === 'forge/dir-keys-withdrawn',
     )
     expect(withdrawn.length).toBe(1)
-    expect((withdrawn[0]!.payload as { declarer: string }).declarer).toBe(
+    const withdrawnPayload = withdrawn.at(0)
+    if (withdrawnPayload === undefined)
+      throw new Error('expected exactly one withdrawn event')
+    expect((withdrawnPayload.payload as { declarer: string }).declarer).toBe(
       '@dsh-forge/task-loop',
     )
   })

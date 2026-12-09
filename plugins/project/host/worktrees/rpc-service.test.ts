@@ -887,8 +887,11 @@ describe('bug f9a23367：icacls 补权全子树传播阻塞（A′ 预铸时序 
       await withEnv(() => defaultEnsureDirAcl('Z:\\repo', run))
       const grants = calls.filter((c) => c.args.includes('/grant'))
       expect(grants.length).toBe(1)
+      const grant = grants.at(0)
+      if (grant === undefined)
+        throw new Error('expected exactly one grant call')
       expect(
-        grants[0]!.opts?.timeout,
+        grant.opts?.timeout,
         '无超时——传播分钟级阻塞无上界（bug 在场）',
       ).toBeGreaterThan(0)
     },
@@ -1040,8 +1043,11 @@ describe('worktree create 前移官方 workspace 幂等创建 + WorktreeEntryDto
       const second = await service.create({ ...req, branch: 'feat/b' })
       expect(created.length).toBe(2)
       expect(first.entry.workspaceId).toBe(second.entry.workspaceId)
-      expect(created[1]!.path).toBe(wt) // 幂等 find-or-create 仍被调用
-      expect(created[1]!.title).toBe('wt-a') // 传入 title，但复用面不生效（官方语义，桩内裁）
+      const secondCreate = created.at(1)
+      if (secondCreate === undefined)
+        throw new Error('expected second create call')
+      expect(secondCreate.path).toBe(wt) // 幂等 find-or-create 仍被调用
+      expect(secondCreate.title).toBe('wt-a') // 传入 title，但复用面不生效（官方语义，桩内裁）
     })
   })
 

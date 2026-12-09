@@ -207,7 +207,9 @@ async function mount(order: 'declarers-first' | 'consumer-first'): Promise<{
       : projectFiber
   if (order === 'declarers-first') await consumerFiber
   await new Promise((r) => setTimeout(r, 0))
-  const forgeDirs = registered.find((d) => d.name === 'forge_dirs')!
+  const forgeDirs = registered.find((d) => d.name === 'forge_dirs')
+  if (forgeDirs === undefined)
+    throw new Error('expected forge_dirs tool registered')
   return {
     ws,
     forgeDirs,

@@ -31,8 +31,11 @@ describe('forgeSettings 缺席诊断留痕（依赖声明清账——可降级�
       (p) => p.level === 'warn' && p.event === 'task-loop-settings-read',
     )
     expect(warns, '同一实例三次触发恰一条 warn').toHaveLength(1)
-    expect(warns[0]!.event).not.toBe('')
-    expect(warns[0]!.message).not.toBe('')
+    const only = warns.at(0)
+    if (only === undefined)
+      throw new Error('expected exactly one settings-read warn')
+    expect(only.event).not.toBe('')
+    expect(only.message).not.toBe('')
     // 其余诊断面零 warn 噪声（三调只欠一条）
     expect(payloads.filter((p) => p.level === 'warn')).toHaveLength(1)
   })

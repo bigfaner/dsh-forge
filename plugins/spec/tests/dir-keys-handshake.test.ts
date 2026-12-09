@@ -72,7 +72,10 @@ describe('spec 目录键握手调用点行为（cbf848a4 特征钉）', () => {
     // ① 启动广播：declarer = @dsh-forge/spec，条目对象 = SPEC_DIR_ENTRIES
     const declared = declaredOf(events)
     expect(declared.length).toBe(1)
-    const payload = declared[0]!.payload as {
+    const declaredPayload = declared.at(0)
+    if (declaredPayload === undefined)
+      throw new Error('expected exactly one declared event')
+    const payload = declaredPayload.payload as {
       declarer: string
       entries: Record<string, unknown>
     }
@@ -94,17 +97,24 @@ describe('spec 目录键握手调用点行为（cbf848a4 特征钉）', () => {
     // ② 请求 → 补发：dir-keys-request 监听幂等重发声明
     events.length = 0
     emitRequest()
-    expect(declaredOf(events).length).toBe(1)
-    expect(
-      (declaredOf(events)[0]!.payload as { declarer: string }).declarer,
-    ).toBe('@dsh-forge/spec')
+    const redegin = declaredOf(events)
+    expect(redegin.length).toBe(1)
+    const redeclared = redegin.at(0)
+    if (redeclared === undefined)
+      throw new Error('expected exactly one re-declared event')
+    expect((redeclared.payload as { declarer: string }).declarer).toBe(
+      '@dsh-forge/spec',
+    )
     // ③ 卸载收口：withdrawn 广播一次，declarer 同源
     dispose()
     const withdrawn = events.filter(
       (e) => e.event === 'forge/dir-keys-withdrawn',
     )
     expect(withdrawn.length).toBe(1)
-    expect((withdrawn[0]!.payload as { declarer: string }).declarer).toBe(
+    const withdrawnPayload = withdrawn.at(0)
+    if (withdrawnPayload === undefined)
+      throw new Error('expected exactly one withdrawn event')
+    expect((withdrawnPayload.payload as { declarer: string }).declarer).toBe(
       '@dsh-forge/spec',
     )
   })

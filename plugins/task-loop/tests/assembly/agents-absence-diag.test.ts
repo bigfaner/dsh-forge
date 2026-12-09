@@ -23,6 +23,32 @@ function captureEmit(
   }
 }
 
+/** 单条 warn 守卫收窄（替代非空断言 !——守卫失败即测试失败，不弱断言） */
+function singleWarnOf(
+  payloads: DiagPayload[],
+  event: string,
+): { event: string; message: string } {
+  const warns = payloads.filter(
+    (p): p is DiagPayload & { event: string; message: string } =>
+      p.level === 'warn' && p.event === event && p.message !== undefined,
+  )
+  if (warns.length !== 1)
+    throw new Error(
+      `expected exactly one warn event=${event}, got ${warns.length}`,
+    )
+  const only = warns.at(0)
+  if (only === undefined) throw new Error('expected exactly one warn payload')
+  return only
+}
+
+/** 装配注入缝守卫收窄（替代非空断言 !） */
+function capturedDepsOf(): NonNullable<typeof handlerDepsCapture.deps> {
+  const deps = handlerDepsCapture.deps
+  if (deps === undefined)
+    throw new Error('expected run-dag-tasks handler deps captured')
+  return deps
+}
+
 /** 替身 ctx：reflect 缺席面 + inject commands 缝直通（指令注册替身） */
 function stubCtx(
   payloads: DiagPayload[],
@@ -89,28 +115,28 @@ describe('agents / sessionController 缺席诊断留痕（依赖声明清账）'
     const payloads: DiagPayload[] = []
     register(stubCtx(payloads))
     expect(handlerDepsCapture.deps?.resolveAgent).toBeTypeOf('function')
-    const resolved = await handlerDepsCapture.deps!.resolveAgent!('owner-1')
+    const resolveAgent = capturedDepsOf().resolveAgent
+    if (resolveAgent === undefined)
+      throw new Error('expected resolveAgent in captured deps')
+    const resolved = await resolveAgent('owner-1')
     expect(resolved).toBeUndefined()
-    const warns = payloads.filter(
-      (p) => p.level === 'warn' && p.event === 'task-loop-agents',
-    )
-    expect(warns).toHaveLength(1)
-    expect(warns[0]!.event!.length).toBeGreaterThan(0)
-    expect(warns[0]!.message!.length).toBeGreaterThan(0)
+    const only = singleWarnOf(payloads, 'task-loop-agents')
+    expect(only.event.length).toBeGreaterThan(0)
+    expect(only.message.length).toBeGreaterThan(0)
   })
 
   it('enterAgent 缺席：恰一条 warn，event=task-loop-session-controller 非空', async () => {
     const payloads: DiagPayload[] = []
     register(stubCtx(payloads))
     expect(handlerDepsCapture.deps?.enterAgent).toBeTypeOf('function')
-    const entered = await handlerDepsCapture.deps!.enterAgent!('owner-1')
+    const enterAgent = capturedDepsOf().enterAgent
+    if (enterAgent === undefined)
+      throw new Error('expected enterAgent in captured deps')
+    const entered = await enterAgent('owner-1')
     expect(entered).toBeUndefined()
-    const warns = payloads.filter(
-      (p) => p.level === 'warn' && p.event === 'task-loop-session-controller',
-    )
-    expect(warns).toHaveLength(1)
-    expect(warns[0]!.event!.length).toBeGreaterThan(0)
-    expect(warns[0]!.message!.length).toBeGreaterThan(0)
+    const only = singleWarnOf(payloads, 'task-loop-session-controller')
+    expect(only.event.length).toBeGreaterThan(0)
+    expect(only.message.length).toBeGreaterThan(0)
   })
 
   it('agents 在场：resolveAgent 正常取活根，零缺席 warn（留痕只归缺席径）', async () => {
@@ -120,7 +146,10 @@ describe('agents / sessionController 缺席诊断留痕（依赖声明清账）'
         name === 'agents' ? { get: () => 'agent-root' } : undefined,
       ),
     )
-    const resolved = await handlerDepsCapture.deps!.resolveAgent!('owner-1')
+    const resolveAgent = capturedDepsOf().resolveAgent
+    if (resolveAgent === undefined)
+      throw new Error('expected resolveAgent in captured deps')
+    const resolved = await resolveAgent('owner-1')
     expect(resolved).toBe('agent-root')
     expect(payloads.filter((p) => p.level === 'warn')).toHaveLength(0)
   })
@@ -133,7 +162,9 @@ describe('tool-family 单装 agents 现查缺席诊断留痕（依赖声明清�
   ): ReturnType<typeof assembleTaskLoopToolFamily> {
     const home = mkdtempSync(join(tmpdir(), 'task-loop-agents-diag-'))
     dirs.push(home)
-    const services = assembleTaskLoopServices({ home, dbFile: ':memory:' })!
+    const services = assembleTaskLoopServices({ home, dbFile: ':memory:' })
+    if (services === undefined)
+      throw new Error('expected task-loop services assembly')
     return assembleTaskLoopToolFamily({ services, ctx, diag: () => {} })
   }
 
@@ -141,12 +172,9 @@ describe('tool-family 单装 agents 现查缺席诊断留痕（依赖声明清�
     const payloads: DiagPayload[] = []
     const family = assemble({ emit: captureEmit(payloads) })
     try {
-      const warns = payloads.filter(
-        (p) => p.level === 'warn' && p.event === 'task-loop-agents',
-      )
-      expect(warns).toHaveLength(1)
-      expect(warns[0]!.event!.length).toBeGreaterThan(0)
-      expect(warns[0]!.message!.length).toBeGreaterThan(0)
+      const only = singleWarnOf(payloads, 'task-loop-agents')
+      expect(only.event.length).toBeGreaterThan(0)
+      expect(only.message.length).toBeGreaterThan(0)
     } finally {
       family.disposeLoop()
     }

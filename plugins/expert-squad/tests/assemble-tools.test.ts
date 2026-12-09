@@ -187,9 +187,10 @@ describe(
       const route = routes.find(
         (r) => r.path === '/api/expert-squad/candidates',
       )
-      expect(route, 'candidates 读口必须在装配期注册').toBeDefined()
+      if (route === undefined)
+        throw new Error('candidates 读口必须在装配期注册')
       const call = async (): Promise<Record<string, unknown>> => {
-        const res = await route!.fetch(
+        const res = await route.fetch(
           new Request('http://host/api/expert-squad/candidates'),
         )
         return (await res.json()) as Record<string, unknown>
@@ -287,8 +288,11 @@ describe(
       expect('tools' in body).toBe(false)
       const warns = diagPayloads.filter((p) => p.level === 'warn')
       expect(warns.length).toBe(1)
-      expect(typeof warns[0]!.event).toBe('string')
-      expect(warns[0]!.event!.length).toBeGreaterThan(0)
+      const only = warns.at(0)
+      if (only === undefined || only.event === undefined)
+        throw new Error('expected exactly one warn with event')
+      expect(typeof only.event).toBe('string')
+      expect(only.event.length).toBeGreaterThan(0)
     })
   },
 )
@@ -340,8 +344,8 @@ describe(
         for (const dispose of effects) await dispose()
       }
       const route = routes.find((r) => r.path === '/api/expert-squad/run-state')
-      expect(route, 'run-state 读口必须在装配期注册').toBeDefined()
-      const res = await route!.fetch(
+      if (route === undefined) throw new Error('run-state 读口必须在装配期注册')
+      const res = await route.fetch(
         new Request('http://host/api/expert-squad/run-state'),
       )
       const body = (await res.json()) as { delegate?: unknown }

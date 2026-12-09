@@ -6,6 +6,10 @@
 // = 自有 'knowledge' 服务，本插件不再消费任何 forge 服务）。
 import type { KnowledgeAssembleContext } from '../service/session-prompt.js'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
+import type {
+  HostConnectionFace,
+  WorkspaceRegistryFace,
+} from '../connection-rpc.js'
 
 /** dsh 官方 ContentBlock 的文本块子面（output.render 产物） */
 export interface TextContentBlock {
@@ -125,4 +129,14 @@ export interface KnowledgeContextFace {
     event: 'diag/log',
     payload: import('@dsh-forge/lib-api/diag').DiagEventPayload,
   ) => void
+  /**
+   * 官方 workspaceRegistry（inject 硬声明——直取成员零缺席分支；类型化窄面
+   * bug 0c2c543c，替代 ctx as unknown as 双重强转）。
+   */
+  readonly workspaceRegistry: WorkspaceRegistryFace
+  /**
+   * 官方 connection（inject 硬声明——fetch.register 注册缝直取；类型化窄面
+   * bug 0c2c543c，替代 ctx as unknown as 强转）。
+   */
+  readonly connection: HostConnectionFace
 }

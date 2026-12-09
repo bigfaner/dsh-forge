@@ -113,6 +113,16 @@ function makeTools(): Record<string, ExpertToolDefinition> {
   return Object.fromEntries(tools.map((t) => [t.name, t]))
 }
 
+/** 具名工具守卫收窄（替代非空断言 !——守卫失败即测试失败） */
+function toolOf(
+  tools: Record<string, ExpertToolDefinition>,
+  name: string,
+): ExpertToolDefinition {
+  const t = tools[name]
+  if (t === undefined) throw new Error(`expected tool registered: ${name}`)
+  return t
+}
+
 const RECRUIT_ARGS = {
   name: 'code-reviewer',
   title: '资深评审',
@@ -156,7 +166,7 @@ describe('官方注册面契约：8 员工具定义可被 ctx.tools.register 接
 
   for (const name of EXPERT_TOOLS) {
     describe(name, () => {
-      const tool = makeTools()[name]!
+      const tool = toolOf(makeTools(), name)
 
       it('parameters 过官方 assertObjectJsonSchema', () => {
         expect(() => assertObjectJsonSchema(tool.parameters)).not.toThrow()
@@ -210,7 +220,9 @@ describe('recruit_expert — 写路径经 frontmatter 校验', () => {
   it('合法建档：写盘 + 刷新后 list 可见', async () => {
     await refresh()
     const tools = makeTools()
-    const result = (await tools.recruit_expert!.execute(RECRUIT_ARGS)) as {
+    const result = (await toolOf(tools, 'recruit_expert').execute(
+      RECRUIT_ARGS,
+    )) as {
       name: string
       path: string
     }
@@ -227,17 +239,17 @@ describe('recruit_expert — 写路径经 frontmatter 校验', () => {
   it('撞名（同名档案已存在）→ fail-loud', async () => {
     await refresh()
     const tools = makeTools()
-    await tools.recruit_expert!.execute(RECRUIT_ARGS)
-    await expect(tools.recruit_expert!.execute(RECRUIT_ARGS)).rejects.toThrow(
-      /already exists/,
-    )
+    await toolOf(tools, 'recruit_expert').execute(RECRUIT_ARGS)
+    await expect(
+      toolOf(tools, 'recruit_expert').execute(RECRUIT_ARGS),
+    ).rejects.toThrow(/already exists/)
   })
 
   it('人设含裸 {{ → 校验拒绝', async () => {
     await refresh()
     const tools = makeTools()
     await expect(
-      tools.recruit_expert!.execute({
+      toolOf(tools, 'recruit_expert').execute({
         ...RECRUIT_ARGS,
         name: 'bad-one',
         personaMd: 'use {{user}} here',
@@ -250,7 +262,10 @@ describe('recruit_expert — 写路径经 frontmatter 校验', () => {
     await refresh()
     const tools = makeTools()
     await expect(
-      tools.recruit_expert!.execute({ ...RECRUIT_ARGS, name: 'bad name!' }),
+      toolOf(tools, 'recruit_expert').execute({
+        ...RECRUIT_ARGS,
+        name: 'bad name!',
+      }),
     ).rejects.toThrow(ExpertToolError)
     expect(existsSync(join(userRoot, 'bad name!.md'))).toBe(false)
   })
@@ -261,7 +276,10 @@ describe('recruit_expert — 写路径经 frontmatter 校验', () => {
     await refresh()
     const tools = makeTools()
     await expect(
-      tools.recruit_expert!.execute({ ...RECRUIT_ARGS, personaMd: '' }),
+      toolOf(tools, 'recruit_expert').execute({
+        ...RECRUIT_ARGS,
+        personaMd: '',
+      }),
     ).rejects.toThrow(ExpertToolError)
     expect(existsSync(join(userRoot, 'code-reviewer.md'))).toBe(false)
   })
@@ -270,7 +288,7 @@ describe('recruit_expert — 写路径经 frontmatter 校验', () => {
     await refresh()
     const tools = makeTools()
     await expect(
-      tools.recruit_expert!.execute({ ...RECRUIT_ARGS, tools: [] }),
+      toolOf(tools, 'recruit_expert').execute({ ...RECRUIT_ARGS, tools: [] }),
     ).rejects.toThrow(ExpertToolError)
     expect(existsSync(join(userRoot, 'code-reviewer.md'))).toBe(false)
   })
@@ -281,9 +299,9 @@ describe('recruit_expert — 写路径经 frontmatter 校验', () => {
     await refresh()
     const tools = makeTools()
     const { target: _omit, ...noTarget } = RECRUIT_ARGS
-    await expect(tools.recruit_expert!.execute(noTarget)).rejects.toThrow(
-      ToolArgsError,
-    )
+    await expect(
+      toolOf(tools, 'recruit_expert').execute(noTarget),
+    ).rejects.toThrow(ToolArgsError)
     expect(existsSync(join(userRoot, 'code-reviewer.md'))).toBe(false)
   })
 
@@ -300,7 +318,7 @@ describe('recruit_expert — 写路径经 frontmatter 校验', () => {
         projectRoot: () => projectDir,
       }).map((t) => [t.name, t]),
     )
-    const result = (await tools.recruit_expert!.execute({
+    const result = (await toolOf(tools, 'recruit_expert').execute({
       ...RECRUIT_ARGS,
       target: 'project',
     })) as {
@@ -315,7 +333,9 @@ describe('recruit_expert — 写路径经 frontmatter 校验', () => {
     await refresh()
     rmSync(userRoot, { recursive: true, force: true }) // 模拟 {forge.home}\experts 不在盘
     const tools = makeTools()
-    const result = (await tools.recruit_expert!.execute(RECRUIT_ARGS)) as {
+    const result = (await toolOf(tools, 'recruit_expert').execute(
+      RECRUIT_ARGS,
+    )) as {
       path: string
     }
     expect(result.path).toBe(join(userRoot, 'code-reviewer.md'))
@@ -334,7 +354,7 @@ describe('recruit_expert — 写路径经 frontmatter 校验', () => {
         projectRoot: () => projectDir,
       }).map((t) => [t.name, t]),
     )
-    const result = (await tools.recruit_expert!.execute({
+    const result = (await toolOf(tools, 'recruit_expert').execute({
       ...RECRUIT_ARGS,
       target: 'project',
     })) as {
@@ -356,7 +376,10 @@ describe('recruit_expert — 写路径经 frontmatter 校验', () => {
       }).map((t) => [t.name, t]),
     )
     await expect(
-      tools.recruit_expert!.execute({ ...RECRUIT_ARGS, target: 'project' }),
+      toolOf(tools, 'recruit_expert').execute({
+        ...RECRUIT_ARGS,
+        target: 'project',
+      }),
     ).rejects.toThrow(/project layer unavailable/)
     expect(existsSync(join(userRoot, 'code-reviewer.md'))).toBe(false)
   })
@@ -366,7 +389,7 @@ describe('recruit_expert — 写路径经 frontmatter 校验', () => {
 // 包内断言防 plugin-forge 跨包测试依赖——圆桌 m5）
 describe('recruit_expert — 工具级 description 双层口径', () => {
   it('描述为 target 双层口径（layer chosen by target），不再声称恒写 user root', () => {
-    const desc = makeTools().recruit_expert!.description
+    const desc = toolOf(makeTools(), 'recruit_expert').description
     expect(desc).toContain(
       'writes a validated expert .md archive into the layer chosen by target (user or project)',
     )
@@ -374,7 +397,7 @@ describe('recruit_expert — 工具级 description 双层口径', () => {
   })
 
   it('描述含 rename_expert 迁移出路提示（key immutable + separate migration path）', () => {
-    const desc = makeTools().recruit_expert!.description
+    const desc = toolOf(makeTools(), 'recruit_expert').description
     expect(desc).toContain('immutable after creation')
     expect(desc).toContain('rename_expert offers a separate migration path')
   })
@@ -382,7 +405,7 @@ describe('recruit_expert — 工具级 description 双层口径', () => {
 
 describe('recruit_expert — 档案书写体系纪律（参数 description 承载：2026-11-15 裁决四维归档案写径）', () => {
   it('description 参数要求双句口径（做什么 + 不做什么，场景唯一命中）', () => {
-    const params = makeTools().recruit_expert!.parameters as {
+    const params = toolOf(makeTools(), 'recruit_expert').parameters as {
       properties: Record<string, { description?: string }>
     }
     const desc = params.properties.description?.description ?? ''
@@ -391,7 +414,7 @@ describe('recruit_expert — 档案书写体系纪律（参数 description 承�
   })
 
   it('personaMd 参数承载体系完整性纪律（职责互斥/档案自含/口径一致）', () => {
-    const params = makeTools().recruit_expert!.parameters as {
+    const params = toolOf(makeTools(), 'recruit_expert').parameters as {
       properties: Record<string, { description?: string }>
     }
     const desc = params.properties.personaMd?.description ?? ''
@@ -404,13 +427,13 @@ describe('recruit_expert — 档案书写体系纪律（参数 description 承�
 describe('update_expert — name 建档后不可改 + 不存在键 fail-loud', () => {
   beforeEach(async () => {
     await refresh()
-    await makeTools().recruit_expert!.execute(RECRUIT_ARGS)
+    await toolOf(makeTools(), 'recruit_expert').execute(RECRUIT_ARGS)
     await refresh()
   })
 
   it('改 title/description：校验通过并写盘', async () => {
     const tools = makeTools()
-    const result = (await tools.update_expert!.execute({
+    const result = (await toolOf(tools, 'update_expert').execute({
       ...RECRUIT_ARGS,
       title: '首席评审',
     })) as { name: string }
@@ -422,14 +445,17 @@ describe('update_expert — name 建档后不可改 + 不存在键 fail-loud', (
   it('改 name（指向不存在的新键）→ fail-loud（name 建档后不可改，改键即找不到档案）', async () => {
     const tools = makeTools()
     await expect(
-      tools.update_expert!.execute({ ...RECRUIT_ARGS, name: 'renamed' }),
+      toolOf(tools, 'update_expert').execute({
+        ...RECRUIT_ARGS,
+        name: 'renamed',
+      }),
     ).rejects.toThrow(/not found/)
   })
 
   it('不存在的键 → fail-loud', async () => {
     const tools = makeTools()
     await expect(
-      tools.update_expert!.execute({
+      toolOf(tools, 'update_expert').execute({
         ...RECRUIT_ARGS,
         name: 'ghost',
         title: 'x',
@@ -444,9 +470,9 @@ describe('update_expert — name 建档后不可改 + 不存在键 fail-loud', (
   it('缺必填键（title 缺席）→ ToolArgsError（defineTool 前置校验，执行体未触达）', async () => {
     const tools = makeTools()
     const { title: _omit, ...noTitle } = RECRUIT_ARGS
-    await expect(tools.update_expert!.execute(noTitle)).rejects.toThrow(
-      ToolArgsError,
-    )
+    await expect(
+      toolOf(tools, 'update_expert').execute(noTitle),
+    ).rejects.toThrow(ToolArgsError)
   })
 
   // 方言外约束在执行点（spec §2.3）：作者方言字符串无 minLength，空串过前置校验，
@@ -454,7 +480,7 @@ describe('update_expert — name 建档后不可改 + 不存在键 fail-loud', (
   it('name 空串 → 执行点拒收（ExpertToolError）', async () => {
     const tools = makeTools()
     await expect(
-      tools.update_expert!.execute({ ...RECRUIT_ARGS, name: '' }),
+      toolOf(tools, 'update_expert').execute({ ...RECRUIT_ARGS, name: '' }),
     ).rejects.toThrow(ExpertToolError)
   })
 })
@@ -462,13 +488,13 @@ describe('update_expert — name 建档后不可改 + 不存在键 fail-loud', (
 describe('rename_expert — 同层原子迁移', () => {
   beforeEach(async () => {
     await refresh()
-    await makeTools().recruit_expert!.execute(RECRUIT_ARGS)
+    await toolOf(makeTools(), 'recruit_expert').execute(RECRUIT_ARGS)
     await refresh()
   })
 
   it('成功迁移：旧键文件消失、新键文件在场，frontmatter 字段原样继承且 name 同步新键', async () => {
     const tools = makeTools()
-    const result = (await tools.rename_expert!.execute({
+    const result = (await toolOf(tools, 'rename_expert').execute({
       from: 'code-reviewer',
       to: 'diff-keeper',
     })) as {
@@ -497,13 +523,13 @@ describe('rename_expert — 同层原子迁移', () => {
 
   it('撞名（新键已有档案）→ fail-loud 且不留半迁移产物', async () => {
     const tools = makeTools()
-    await tools.recruit_expert!.execute({
+    await toolOf(tools, 'recruit_expert').execute({
       ...RECRUIT_ARGS,
       name: 'diff-keeper',
       title: '占位',
     })
     await expect(
-      tools.rename_expert!.execute({
+      toolOf(tools, 'rename_expert').execute({
         from: 'code-reviewer',
         to: 'diff-keeper',
       }),
@@ -516,7 +542,10 @@ describe('rename_expert — 同层原子迁移', () => {
   it('新键非法（EXPERT_KEY 正则）→ 执行点正则闸 fail-loud（ExpertToolError）', async () => {
     const tools = makeTools()
     await expect(
-      tools.rename_expert!.execute({ from: 'code-reviewer', to: 'Bad Key!' }),
+      toolOf(tools, 'rename_expert').execute({
+        from: 'code-reviewer',
+        to: 'Bad Key!',
+      }),
     ).rejects.toThrow(ExpertToolError)
     expect(existsSync(join(userRoot, 'code-reviewer.md'))).toBe(true)
   })
@@ -524,7 +553,10 @@ describe('rename_expert — 同层原子迁移', () => {
   it('旧键非法（EXPERT_KEY 正则）→ 执行点正则闸 fail-loud（ExpertToolError）', async () => {
     const tools = makeTools()
     await expect(
-      tools.rename_expert!.execute({ from: 'Bad Key!', to: 'diff-keeper' }),
+      toolOf(tools, 'rename_expert').execute({
+        from: 'Bad Key!',
+        to: 'diff-keeper',
+      }),
     ).rejects.toThrow(ExpertToolError)
     expect(existsSync(join(userRoot, 'diff-keeper.md'))).toBe(false)
   })
@@ -533,7 +565,7 @@ describe('rename_expert — 同层原子迁移', () => {
   it('to 空串 → 执行点拒收（ExpertToolError，不走撞名分支）', async () => {
     const tools = makeTools()
     await expect(
-      tools.rename_expert!.execute({ from: 'code-reviewer', to: '' }),
+      toolOf(tools, 'rename_expert').execute({ from: 'code-reviewer', to: '' }),
     ).rejects.toThrow(ExpertToolError)
     expect(existsSync(join(userRoot, 'code-reviewer.md'))).toBe(true)
   })
@@ -541,7 +573,7 @@ describe('rename_expert — 同层原子迁移', () => {
   it('缺必填键（to 缺席）→ ToolArgsError（defineTool 前置校验，执行体未触达）', async () => {
     const tools = makeTools()
     await expect(
-      tools.rename_expert!.execute({ from: 'code-reviewer' }),
+      toolOf(tools, 'rename_expert').execute({ from: 'code-reviewer' }),
     ).rejects.toThrow(ToolArgsError)
     expect(existsSync(join(userRoot, 'code-reviewer.md'))).toBe(true)
   })
@@ -549,7 +581,7 @@ describe('rename_expert — 同层原子迁移', () => {
   it('旧键不存在 → fail-loud 且无新文件', async () => {
     const tools = makeTools()
     await expect(
-      tools.rename_expert!.execute({ from: 'ghost', to: 'phantom' }),
+      toolOf(tools, 'rename_expert').execute({ from: 'ghost', to: 'phantom' }),
     ).rejects.toThrow(/not found/)
     expect(existsSync(join(userRoot, 'phantom.md'))).toBe(false)
   })
@@ -592,7 +624,7 @@ describe('rename_expert — 同层原子迁移', () => {
         userRoot: () => userRoot,
       }).map((t) => [t.name, t]),
     )
-    const result = (await tools.rename_expert!.execute({
+    const result = (await toolOf(tools, 'rename_expert').execute({
       from: 'code-reviewer',
       to: 'diff-keeper',
     })) as {
@@ -642,9 +674,12 @@ describe('rename_expert — 同层原子迁移', () => {
         projectRoot: () => projectDir,
       }).map((t) => [t.name, t]),
     )
-    await tools.recruit_expert!.execute({ ...RECRUIT_ARGS, target: 'project' })
+    await toolOf(tools, 'recruit_expert').execute({
+      ...RECRUIT_ARGS,
+      target: 'project',
+    })
     await layeredRegistry.refresh()
-    const result = (await tools.rename_expert!.execute({
+    const result = (await toolOf(tools, 'rename_expert').execute({
       from: 'code-reviewer',
       to: 'diff-keeper',
     })) as {
@@ -663,26 +698,26 @@ describe('rename_expert — 同层原子迁移', () => {
 describe('enable_expert / disable_expert / list_experts', () => {
   beforeEach(async () => {
     await refresh()
-    await makeTools().recruit_expert!.execute(RECRUIT_ARGS)
+    await toolOf(makeTools(), 'recruit_expert').execute(RECRUIT_ARGS)
     await refresh()
   })
 
   it('disable → list_experts 不含该项；enable 恢复可见（render 带 title+description）', async () => {
     const tools = makeTools()
-    const listed0 = (await tools.list_experts!.execute({})) as {
+    const listed0 = (await toolOf(tools, 'list_experts').execute({})) as {
       experts: { name: string; title: string; description: string }[]
     }
     expect(listed0.experts.find((e) => e.name === 'code-reviewer')).toBeTruthy()
-    await tools.disable_expert!.execute({ name: 'code-reviewer' })
+    await toolOf(tools, 'disable_expert').execute({ name: 'code-reviewer' })
     expect(registry.list().map((e) => e.name)).not.toContain('code-reviewer')
-    const listed = (await tools.list_experts!.execute({})) as {
+    const listed = (await toolOf(tools, 'list_experts').execute({})) as {
       experts: { name: string }[]
     }
     expect(listed.experts.map((e) => e.name)).not.toContain('code-reviewer')
-    await tools.enable_expert!.execute({ name: 'code-reviewer' })
+    await toolOf(tools, 'enable_expert').execute({ name: 'code-reviewer' })
     expect(registry.list().map((e) => e.name)).toContain('code-reviewer')
     // render 投影：一行一专家，name — title：description（人岗匹配零二次查询）
-    const blocks = tools.list_experts!.output.render({}, listed0)
+    const blocks = toolOf(tools, 'list_experts').output.render({}, listed0)
     const rendered = (blocks[0] as { text: string }).text
     expect(rendered).toContain('- code-reviewer — 资深评审：')
   })
@@ -690,10 +725,10 @@ describe('enable_expert / disable_expert / list_experts', () => {
   it('不存在键 disable/enable → fail-loud', async () => {
     const tools = makeTools()
     await expect(
-      tools.disable_expert!.execute({ name: 'ghost' }),
+      toolOf(tools, 'disable_expert').execute({ name: 'ghost' }),
     ).rejects.toThrow(/not found/)
     await expect(
-      tools.enable_expert!.execute({ name: 'ghost' }),
+      toolOf(tools, 'enable_expert').execute({ name: 'ghost' }),
     ).rejects.toThrow(/not found/)
   })
 
@@ -701,12 +736,12 @@ describe('enable_expert / disable_expert / list_experts', () => {
   // 由执行体拒收（ExpertToolError）。
   it('name 空串 → 执行点拒收（ExpertToolError，enable/disable 同径）', async () => {
     const tools = makeTools()
-    await expect(tools.disable_expert!.execute({ name: '' })).rejects.toThrow(
-      ExpertToolError,
-    )
-    await expect(tools.enable_expert!.execute({ name: '' })).rejects.toThrow(
-      ExpertToolError,
-    )
+    await expect(
+      toolOf(tools, 'disable_expert').execute({ name: '' }),
+    ).rejects.toThrow(ExpertToolError)
+    await expect(
+      toolOf(tools, 'enable_expert').execute({ name: '' }),
+    ).rejects.toThrow(ExpertToolError)
     expect(
       registry.list({ includeDisabled: true }).map((e) => e.name),
     ).toContain('code-reviewer')
@@ -714,10 +749,10 @@ describe('enable_expert / disable_expert / list_experts', () => {
 
   it('name 缺失 → ToolArgsError（defineTool 前置校验，执行体未触达）', async () => {
     const tools = makeTools()
-    await expect(tools.disable_expert!.execute({})).rejects.toThrow(
+    await expect(toolOf(tools, 'disable_expert').execute({})).rejects.toThrow(
       ToolArgsError,
     )
-    await expect(tools.enable_expert!.execute({})).rejects.toThrow(
+    await expect(toolOf(tools, 'enable_expert').execute({})).rejects.toThrow(
       ToolArgsError,
     )
   })
@@ -743,7 +778,7 @@ describe('list_tools / list_skills — 白名单键名取数面', () => {
         },
       }).map((t) => [t.name, t]),
     )
-    const result = (await tools.list_tools!.execute({})) as {
+    const result = (await toolOf(tools, 'list_tools').execute({})) as {
       tools: { name: string; description: string; source: string }[]
     }
     expect(result.tools).toEqual(
@@ -754,10 +789,12 @@ describe('list_tools / list_skills — 白名单键名取数面', () => {
       })),
     )
     // 每次调用现查（不 memoize）
-    await tools.list_tools!.execute({})
+    await toolOf(tools, 'list_tools').execute({})
     expect(calls).toBe(2)
     const rendered = (
-      tools.list_tools!.output.render({}, result)[0] as { text: string }
+      toolOf(tools, 'list_tools').output.render({}, result)[0] as {
+        text: string
+      }
     ).text
     expect(rendered).toContain('- recruit_expert — Recruit a new expert.')
   })
@@ -772,13 +809,15 @@ describe('list_tools / list_skills — 白名单键名取数面', () => {
         toolsSchemas: () => undefined,
       }).map((t) => [t.name, t]),
     )
-    const result = (await tools.list_tools!.execute({})) as {
+    const result = (await toolOf(tools, 'list_tools').execute({})) as {
       tools: { name: string; description: string; source: string }[]
       note?: string
     }
     expect(result.tools).toEqual([])
     const rendered = (
-      tools.list_tools!.output.render({}, result)[0] as { text: string }
+      toolOf(tools, 'list_tools').output.render({}, result)[0] as {
+        text: string
+      }
     ).text
     expect(rendered).toContain('absent')
   })
@@ -799,7 +838,7 @@ describe('list_tools / list_skills — 白名单键名取数面', () => {
         skills: () => face,
       }).map((t) => [t.name, t]),
     )
-    const result = (await tools.list_skills!.execute({})) as {
+    const result = (await toolOf(tools, 'list_skills').execute({})) as {
       skills: { name: string; description: string }[]
     }
     expect(result.skills).toEqual([
@@ -821,7 +860,7 @@ describe('list_tools / list_skills — 白名单键名取数面', () => {
         }),
       }).map((t) => [t.name, t]),
     )
-    const result = (await tools.list_skills!.execute({})) as {
+    const result = (await toolOf(tools, 'list_skills').execute({})) as {
       skills: unknown[]
       note?: string
     }
@@ -892,7 +931,7 @@ describe('list_tools / list_skills — 全模式并集视图（bug 6337a936）',
         agentPresets: () => presets.face,
       }).map((t) => [t.name, t]),
     )
-    const result = (await tools.list_tools!.execute({})) as {
+    const result = (await toolOf(tools, 'list_tools').execute({})) as {
       tools: { name: string; description: string }[]
       note?: string
     }
@@ -923,7 +962,7 @@ describe('list_tools / list_skills — 全模式并集视图（bug 6337a936）',
         agentPresets: () => presets.face,
       }).map((t) => [t.name, t]),
     )
-    const result = (await tools.list_tools!.execute({})) as {
+    const result = (await toolOf(tools, 'list_tools').execute({})) as {
       tools: { name: string }[]
       note?: string
     }
@@ -955,7 +994,7 @@ describe('list_tools / list_skills — 全模式并集视图（bug 6337a936）',
         agentPresets: () => presets.face,
       }).map((t) => [t.name, t]),
     )
-    const result = (await tools.list_skills!.execute({})) as {
+    const result = (await toolOf(tools, 'list_skills').execute({})) as {
       skills: { name: string; description: string }[]
       note?: string
     }
@@ -982,7 +1021,7 @@ describe('list_tools / list_skills — 全模式并集视图（bug 6337a936）',
           ({ list: 'not-a-function', acquireScope: () => {} }) as never,
       }).map((t) => [t.name, t]),
     )
-    const result = (await tools.list_tools!.execute({})) as {
+    const result = (await toolOf(tools, 'list_tools').execute({})) as {
       tools: { name: string; description?: string }[]
       note?: string
     }
@@ -1011,7 +1050,7 @@ describe('list_tools / list_skills — 全模式并集视图（bug 6337a936）',
         agentPresets: () => presets.face,
       }).map((t) => [t.name, t]),
     )
-    const result = (await tools.list_tools!.execute({})) as {
+    const result = (await toolOf(tools, 'list_tools').execute({})) as {
       tools: { name: string; description: string }[]
       note?: string
     }
@@ -1042,7 +1081,7 @@ describe('list_tools / list_skills — 全模式并集视图（bug 6337a936）',
         agentPresets: () => presets.face,
       }).map((t) => [t.name, t]),
     )
-    const result = (await tools.list_tools!.execute({})) as {
+    const result = (await toolOf(tools, 'list_tools').execute({})) as {
       tools: { name: string; source: string }[]
     }
     expect(result.tools).toEqual([

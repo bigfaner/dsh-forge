@@ -102,6 +102,8 @@ function makeRt(): {
         return () => provided.delete(name)
       },
     },
+    connection: { fetch: { register: () => undefined } },
+    workspaceRegistry: { list: async () => [], get: async () => undefined },
   })
   return {
     dbFile: () => {

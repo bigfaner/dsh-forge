@@ -192,8 +192,8 @@ describe('installProjectPromptSections（官方 systemPrompt.section 正门装�
       'forge:doc-style',
       'forge:tenets',
     ])
-    expect(sections.find((s) => s.name === 'forge:tenets')!.order).toBe(510)
-    expect(sections.find((s) => s.name === 'forge:doc-style')!.order).toBe(520)
+    expect(sections.find((s) => s.name === 'forge:tenets')?.order).toBe(510)
+    expect(sections.find((s) => s.name === 'forge:doc-style')?.order).toBe(520)
     dispose()
     expect(sections.length).toBe(0)
   })
@@ -201,7 +201,10 @@ describe('installProjectPromptSections（官方 systemPrompt.section 正门装�
   it('waterfall：归属未定 = 段文本退相对根记法（不改写）', async () => {
     const { ctx, sections, listeners } = stubCtx()
     installProjectPromptSections(ctx)
-    const listener = listeners['system-prompt/assemble']![0] as (
+    const listener0 = listeners['system-prompt/assemble']?.at(0)
+    if (listener0 === undefined)
+      throw new Error('expected system-prompt/assemble listener registered')
+    const listener = listener0 as (
       assembly: { sections: { name: string; text: string }[] },
       context: unknown,
       next: () => Promise<unknown>,
@@ -219,7 +222,7 @@ describe('installProjectPromptSections（官方 systemPrompt.section 正门装�
       async () => 'settled',
     )
     expect(
-      assembly.sections.find((s) => s.name === 'forge:tenets')!.text,
+      assembly.sections.find((s) => s.name === 'forge:tenets')?.text,
     ).toContain('文档根：`.forge/`')
   })
 
@@ -288,7 +291,10 @@ describe('installProjectPromptSections（官方 systemPrompt.section 正门装�
     it('waterfall：tenets 段文档根与四目录均绝对路径，不含 .forge/ 相对根记法；分隔符随样本路径', async () => {
       const { ctx, portsOf, ws, sections, listeners } = resolvableCtx()
       installProjectPromptSections(ctx, undefined, portsOf)
-      const listener = listeners['system-prompt/assemble']![0] as (
+      const listener0 = listeners['system-prompt/assemble']?.at(0)
+      if (listener0 === undefined)
+        throw new Error('expected system-prompt/assemble listener registered')
+      const listener = listener0 as (
         assembly: { sections: { name: string; text: string }[] },
         context: unknown,
         next: () => Promise<unknown>,
@@ -306,7 +312,9 @@ describe('installProjectPromptSections（官方 systemPrompt.section 正门装�
       )
       const tenets = assembly.sections.find(
         (s) => s.name === 'forge:tenets',
-      )!.text
+      )?.text
+      if (tenets === undefined)
+        throw new Error('expected forge:tenets section text')
       expect(tenets).toContain(`文档根：\`${join(ws, '.forge')}\\\``)
       expect(tenets).toContain(
         `${join(ws, '.forge', 'specs')}\\{slug}\\spec.md`,
@@ -322,7 +330,10 @@ describe('installProjectPromptSections（官方 systemPrompt.section 正门装�
     it('waterfall：doc-style 段 ADR 落点 = 含真实项目根的绝对路径', async () => {
       const { ctx, portsOf, ws, sections, listeners } = resolvableCtx()
       installProjectPromptSections(ctx, undefined, portsOf)
-      const listener = listeners['system-prompt/assemble']![0] as (
+      const listener0 = listeners['system-prompt/assemble']?.at(0)
+      if (listener0 === undefined)
+        throw new Error('expected system-prompt/assemble listener registered')
+      const listener = listener0 as (
         assembly: { sections: { name: string; text: string }[] },
         context: unknown,
         next: () => Promise<unknown>,
@@ -340,7 +351,9 @@ describe('installProjectPromptSections（官方 systemPrompt.section 正门装�
       )
       const docStyle = assembly.sections.find(
         (s) => s.name === 'forge:doc-style',
-      )!.text
+      )?.text
+      if (docStyle === undefined)
+        throw new Error('expected forge:doc-style section text')
       expect(docStyle).toContain(
         `落 \`${join(ws, '.forge', 'adr')}\\YYYY-MM-DD-{slug}.md\`，进 git`,
       )
