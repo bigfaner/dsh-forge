@@ -1234,7 +1234,8 @@ const specCordisPlugin: SpecCordisPlugin = (
   // 单装缺省装配（home 缺席/db 打开失败 = 整体降级零 provide）——先装配，两新段的
   // spec 状态现查桥消费 services.db（缺席 = 桥恒 undefined，两段按查不到/空渲染）。
   // taskCardsOf：任务卡守卫现查缝（spec-discard-and-delete §7.1——真 ctx 闭包每次
-  // 调用期现查 ctx.forgeTasks，AGENTS 1.6 检测永不缓存；与 acSettlementsOf 同位注入）。
+  // listTasks 调用期现发 forge/task-cards-query 查询事件，AGENTS 1.6 现发不缓存；
+  // 与 acSettlementsOf 同位注入）。
   const services = assembleSpecServices(
     { ...config, taskCardsOf: taskCardsFaceOf(ctx) },
     diag,

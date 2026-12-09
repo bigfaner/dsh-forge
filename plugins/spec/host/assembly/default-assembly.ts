@@ -35,7 +35,8 @@ export interface SpecAssemblyConfig {
   readonly gitPorcelain?: import('@dsh-forge/lib-path/project-root').GitPorcelainRunner
   /**
    * 任务卡守卫现查缝（spec-discard-and-delete §7.1——index.ts 装配位注入
-   * taskCardsFaceOf(ctx)；缺席 = 删除守卫按 service-absent fail-closed）。
+   * taskCardsFaceOf(ctx)；listTasks 回 undefined = 删除守卫按 service-absent
+   * fail-closed）。
    */
   readonly taskCardsOf?: () => ForgeTasksContainerCardsFace | undefined
 }

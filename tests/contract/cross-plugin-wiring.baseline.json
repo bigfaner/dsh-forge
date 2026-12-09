@@ -1,6 +1,6 @@
 {
   "generatedAt": "2026-12-08",
-  "generatedOn": "分支 plugins 容器开跑时的 HEAD（第二批接线未动）——人工核对生成；五条 spec↔task-loop 服务键登记为存量缺口（gap，判定豁免），forge/spec-tiers-query 双侧俱在登记为 wired；2.2 结算更新——五条 spec↔task-loop 服务键契约双侧拆线完成出清（改登记为六事件契约，双侧 wired），forge/spec-handoff 写入方迁 spec 侧；fix-1 结算更新——spec-list-query/spec-anchor-query spec 提供方监听挂接完成，两条 gap 出清翻 wired；fix-4 结算更新——三条 serial 查询消费方判定改 lib-call（lib 补 onForgeTaskSettlementsQuery/onForgeSpecListQuery/onForgeSpecAnchorQuery 类型化挂接，spec/task-loop 真实挂接改经这些函数），literal 渠道匹配改在剥注释文本上进行；盘点补登更新（2026-12-07 收口复核）——补登 8 条漏登契约：服务键 forge.dirFacts / forge.bugs / forgeCombo / forgeTasks / forgeSpecs / knowledge（在场标记）与事件 forge/binding-mismatch（emit）/ slash/input-insert-text（bail），其中 forgeTasks/forgeSpecs/knowledge 消费方由 forge 在场守卫逐键直读承担（守卫同批改常量/字面量直读，计算键拼名退役）；literal 调用点锚更新（5.1——堵 forge/binding-mismatch 假绿通道）——cordis-event literal 条目 match 加 anchor: call-site（锚 emit 族接线调用点事件名实参，字面量或经常量表回值标识符，裸文本不算），forge/binding-mismatch producer 加 viaConst: FORGE_BINDING_MISMATCH_EVENT pin；发现模式对经常量发射生效，字面量禁令口径不变（只禁字面量，经常量发射经 viaConst pin 承担纪律）；文本匹配退役更新（5.2——接线锚清除残余文本匹配在场判据）——扫描器补三类调用点采集：①循环 provide 常量表形态（provide.call(reflect, key, …) 的 key 经本文件解构绑定追溯常量表，命中时表内每字符串值各记一次带键 provide 调用点——PROJECT_SEAM_KEYS 五缝即此形态）；②provide.call(reflect, CONST, …) 接收者显传第二实参位与 session.append(CONST, …) 第一实参位正式入判据；③call-arg 锚（任意调用实参位字面量/常量回值）与会话读侧 switch case 分发子句（session-append 锚 role: read，与 role: append 判别防同包跨侧虚绿）；六条残余文本匹配契约全部改调用点锚：forge.projects/forge.worktrees/forge.dirFacts/forge.bugs producer 改 reflect provide（PROJECT_SEAM_KEYS 循环 provide 回值）、knowledge producer 改 reflect provide（provide.call 形态常量回值）、forge/spec-handoff 改 session-append 锚（producer role append / consumer role read）、forge.dirFacts consumer 改 call-arg（seamFaceOf 缝键实参）、dirKeys consumer 改 call-arg（startsWith 前缀常量实参）；findSites 文本匹配分支删除——「剥注释文本里出现过」不再是合法在场判据；任务 8 结算更新（2026-12-08）——在场标记键 forgeCombo/forgeTasks/forgeSpecs/knowledge 四条整条删除出清（互斥判据改 forge/plugin-presence-query bail 问询），登记 forge/plugin-presence-query bail 条目（producer 与 consumer 按双向关系登记）；任务 9 结算更新（2026-12-08）——experts 事件化一批：登记 forge/expert-root-declared 与 forge/expert-roots-request 两条 emit 双侧条目，另登 forge/expert-profile-query 与 forge/expert-list-query 两条 serial 应答侧先行条目（producer required 0——task-loop 发射侧归任务 10 接线后翻 1，先登防 reconcileLibEvents 发现模式报漏登）；forge/spec/knowledge 三处 experts 服务键读取与 internal/service 迟到补偿退役，experts 服务键条目 consumer 相应收敛到 task-loop 两处（任务 10 出清整条）；任务 13 结算更新（2026-12-08）——dirKeys 三握手事件登记齐（declared/request/withdrawn 双侧 wired），dirKeys.<declarer> service-key 条目随批整条出清；任务 15 收口核对（2026-12-08）——十条被取代服务键契约（experts、forge.projects、forge.worktrees、forge.dirFacts、forge.bugs、forgeCombo、forgeTasks、forgeSpecs、knowledge、dirKeys.<declarer>）与 forge.projectResolution 确认零残留，九事件契约 match 与 plugin-events.ts 实际导出名逐一对账通过，接线锚 58 用例全绿零 gap 零漏登；渠道元数据计数同步现状（service-key 0 条——跨插件服务键契约全部退役，cordis-event 19 条）；任务 9 结算更新（2026-12-08）——删除 forge/binding-mismatch 条目（M3 事件类型化：发射缝与载荷类型已删，自证用例换 forge/forgeWorkbench 存活契约）；登记 forge/forgeWorkbench 服务键条目（channel service-key 首条目：project ui overview-dock-face 经 provideWorkbenchBridge 登记，task-loop ui dock-tabs-face / project ui workspace-menu-face 经 lib-ui 取面/订阅/写面函数消费，consumer required 2——knowledge ui 面板经桥死面清理零桥消费，消费方退役）；服务键发现扫描面扩到 ui 段；forgeWorkbench 键名单源 pin lib/ui/src/workbench-service.ts；任务 5 结算更新（2026-12-08）——时序与降级用例补齐：slash/input-insert-reference 与 slash/input-insert-text 基线 note 补登显式例外（无自愈路径，发射即忘）；forge/loop-started、forge/task-settled 基线 note 补晚注册自愈用例指认；forge/spec-transitioned、forge/project-ports-query 基线 note 补无监听方发射/提供方缺席用例指认；对账表落 spec 卷宗 timing-degrade-audit.md（不进 git）",
+  "generatedOn": "分支 plugins 容器开跑时的 HEAD（第二批接线未动）——人工核对生成；五条 spec↔task-loop 服务键登记为存量缺口（gap，判定豁免），forge/spec-tiers-query 双侧俱在登记为 wired；2.2 结算更新——五条 spec↔task-loop 服务键契约双侧拆线完成出清（改登记为六事件契约，双侧 wired），forge/spec-handoff 写入方迁 spec 侧；fix-1 结算更新——spec-list-query/spec-anchor-query spec 提供方监听挂接完成，两条 gap 出清翻 wired；fix-4 结算更新——三条 serial 查询消费方判定改 lib-call（lib 补 onForgeTaskSettlementsQuery/onForgeSpecListQuery/onForgeSpecAnchorQuery 类型化挂接，spec/task-loop 真实挂接改经这些函数），literal 渠道匹配改在剥注释文本上进行；盘点补登更新（2026-12-07 收口复核）——补登 8 条漏登契约：服务键 forge.dirFacts / forge.bugs / forgeCombo / forgeTasks / forgeSpecs / knowledge（在场标记）与事件 forge/binding-mismatch（emit）/ slash/input-insert-text（bail），其中 forgeTasks/forgeSpecs/knowledge 消费方由 forge 在场守卫逐键直读承担（守卫同批改常量/字面量直读，计算键拼名退役）；literal 调用点锚更新（5.1——堵 forge/binding-mismatch 假绿通道）——cordis-event literal 条目 match 加 anchor: call-site（锚 emit 族接线调用点事件名实参，字面量或经常量表回值标识符，裸文本不算），forge/binding-mismatch producer 加 viaConst: FORGE_BINDING_MISMATCH_EVENT pin；发现模式对经常量发射生效，字面量禁令口径不变（只禁字面量，经常量发射经 viaConst pin 承担纪律）；文本匹配退役更新（5.2——接线锚清除残余文本匹配在场判据）——扫描器补三类调用点采集：①循环 provide 常量表形态（provide.call(reflect, key, …) 的 key 经本文件解构绑定追溯常量表，命中时表内每字符串值各记一次带键 provide 调用点——PROJECT_SEAM_KEYS 五缝即此形态）；②provide.call(reflect, CONST, …) 接收者显传第二实参位与 session.append(CONST, …) 第一实参位正式入判据；③call-arg 锚（任意调用实参位字面量/常量回值）与会话读侧 switch case 分发子句（session-append 锚 role: read，与 role: append 判别防同包跨侧虚绿）；六条残余文本匹配契约全部改调用点锚：forge.projects/forge.worktrees/forge.dirFacts/forge.bugs producer 改 reflect provide（PROJECT_SEAM_KEYS 循环 provide 回值）、knowledge producer 改 reflect provide（provide.call 形态常量回值）、forge/spec-handoff 改 session-append 锚（producer role append / consumer role read）、forge.dirFacts consumer 改 call-arg（seamFaceOf 缝键实参）、dirKeys consumer 改 call-arg（startsWith 前缀常量实参）；findSites 文本匹配分支删除——「剥注释文本里出现过」不再是合法在场判据；任务 8 结算更新（2026-12-08）——在场标记键 forgeCombo/forgeTasks/forgeSpecs/knowledge 四条整条删除出清（互斥判据改 forge/plugin-presence-query bail 问询），登记 forge/plugin-presence-query bail 条目（producer 与 consumer 按双向关系登记）；任务 9 结算更新（2026-12-08）——experts 事件化一批：登记 forge/expert-root-declared 与 forge/expert-roots-request 两条 emit 双侧条目，另登 forge/expert-profile-query 与 forge/expert-list-query 两条 serial 应答侧先行条目（producer required 0——task-loop 发射侧归任务 10 接线后翻 1，先登防 reconcileLibEvents 发现模式报漏登）；forge/spec/knowledge 三处 experts 服务键读取与 internal/service 迟到补偿退役，experts 服务键条目 consumer 相应收敛到 task-loop 两处（任务 10 出清整条）；任务 13 结算更新（2026-12-08）——dirKeys 三握手事件登记齐（declared/request/withdrawn 双侧 wired），dirKeys.<declarer> service-key 条目随批整条出清；任务 15 收口核对（2026-12-08）——十条被取代服务键契约（experts、forge.projects、forge.worktrees、forge.dirFacts、forge.bugs、forgeCombo、forgeTasks、forgeSpecs、knowledge、dirKeys.<declarer>）与 forge.projectResolution 确认零残留，九事件契约 match 与 plugin-events.ts 实际导出名逐一对账通过，接线锚 58 用例全绿零 gap 零漏登；渠道元数据计数同步现状（service-key 0 条——跨插件服务键契约全部退役，cordis-event 19 条）；任务 9 结算更新（2026-12-08）——删除 forge/binding-mismatch 条目（M3 事件类型化：发射缝与载荷类型已删，自证用例换 forge/forgeWorkbench 存活契约）；登记 forge/forgeWorkbench 服务键条目（channel service-key 首条目：project ui overview-dock-face 经 provideWorkbenchBridge 登记，task-loop ui dock-tabs-face / project ui workspace-menu-face 经 lib-ui 取面/订阅/写面函数消费，consumer required 2——knowledge ui 面板经桥死面清理零桥消费，消费方退役）；服务键发现扫描面扩到 ui 段；forgeWorkbench 键名单源 pin lib/ui/src/workbench-service.ts；任务 5 结算更新（2026-12-08）——时序与降级用例补齐：slash/input-insert-reference 与 slash/input-insert-text 基线 note 补登显式例外（无自愈路径，发射即忘）；forge/loop-started、forge/task-settled 基线 note 补晚注册自愈用例指认；forge/spec-transitioned、forge/project-ports-query 基线 note 补无监听方发射/提供方缺席用例指认；对账表落 spec 卷宗 timing-degrade-audit.md（不进 git）；disc-1 结算更新（2026-12-10）——登记 forge/task-cards-query serial 条目（spec 删除守卫取数——forgeTasks 服务键 M2 退役后的既定查询事件径，producer=spec queryForgeTaskCards 发射闭包 / consumer=task-loop onForgeTaskCardsQuery 应答监听）",
   "identityRule": "identity = 契约名（lib 单源导出常量的值，或官方/约定名字面量）；文件路径与函数名只进 sites 结果输出，不参与匹配",
   "channels": [
     {
@@ -12,7 +12,7 @@
     {
       "channel": "cordis-event",
       "scanAnchor": "成员调用 emit/parallel/bail/serial/waterfall/on 或同名窄面直呼的事件名实参（字面量或经常量表回值标识符；bail 窄面回落第二实参），或 @dsh-forge/lib-api/plugin-events 值导入的 emit*/on*/query* 调用；literal 类条目（anchor: call-site）锚在调用点——裸文本出现（常量声明/诊断文案/注释）不算；分发模式按成员名/lib 函数语义登记",
-      "entries": 19
+      "entries": 20
     },
     {
       "channel": "session-event",
@@ -346,6 +346,34 @@
         "removedSide": "consumer（task-loop tool-family.ts onForgeTaskSettlementsQuery 挂接拆除）",
         "result": "red 确认：plugins/spec/tests/assembly/spec-query-events.integration.test.ts settlements 用例 1 failed"
       }
+    },
+    {
+      "id": "forge/task-cards-query",
+      "export": "FORGE_TASK_CARDS_QUERY",
+      "channel": "cordis-event",
+      "mode": "serial",
+      "producer": {
+        "required": 1,
+        "found": 1,
+        "sites": ["plugins/spec/host/assembly/task-cards-face.ts"],
+        "match": {
+          "kind": "lib-call",
+          "exports": ["queryForgeTaskCards"]
+        }
+      },
+      "consumer": {
+        "required": 1,
+        "found": 1,
+        "sites": ["plugins/task-loop/host/assembly/tool-family.ts"],
+        "match": {
+          "kind": "lib-call",
+          "exports": ["onForgeTaskCardsQuery"]
+        }
+      },
+      "status": "wired",
+      "note": "spec 删除守卫取数发射闭包（taskCardsFaceOf——forgeTasks 服务键 M2 退役后的既定查询事件径）→ task-loop 监听回查 services.tasks.listTasks 同口径全状态卡行（[] = 零卡合法答复；disc-1）",
+      "test": "tests/cross-plugin/spec-task-cards-query.integration.test.ts",
+      "spotCheck": "由正例覆盖（集成用例三态：零卡放行 / 有卡 cards-present 拒绝 / 卸载后 service-absent fail-closed）"
     },
     {
       "id": "forge/spec-list-query",

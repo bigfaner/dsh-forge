@@ -163,8 +163,9 @@ export interface SpecVerbDeps {
   onDiag?: (payload: Omit<DiagEventPayload, 'process'>) => void
   /**
    * 任务卡守卫现查缝（spec-discard-and-delete §7.1——装配期注入 taskCardsFaceOf(ctx)
-   * 闭包，服务域零 reflect.get、零 task-loop import；每个消费点调用期求值零缓存，
-   * AGENTS 1.6）。缺席 = 守卫按 service-absent fail-closed。
+   * 闭包，取数经 forge/task-cards-query 查询事件，服务域零 reflect.get、零 task-loop
+   * import；每个消费点调用期现发零缓存，AGENTS 1.6）。face.listTasks 回 undefined =
+   * 守卫按 service-absent fail-closed。
    */
   taskCardsOf?: () => ForgeTasksContainerCardsFace | undefined
 }
@@ -419,7 +420,7 @@ export function createForgeSpecsService(deps: SpecVerbDeps): ForgeSpecsService {
     if (face === undefined) {
       rejectTaskCards(projectKey, slug, 'service-absent')
     }
-    let cards: readonly unknown[]
+    let cards: readonly unknown[] | undefined
     try {
       cards = await face.listTasks({ projectKey, slug })
     } catch (cause) {

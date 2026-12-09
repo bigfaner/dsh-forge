@@ -25,6 +25,7 @@ import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 import specPlugin from '../../plugins/spec/host/index.js'
+import { taskCardsFaceOf } from '../../plugins/spec/host/assembly/task-cards-face.js'
 import {
   assembleSpecServices,
   type SpecAssembly,
@@ -178,13 +179,6 @@ export async function mountPlugins(
   const specHome = mkdtempSync(join(tmpdir(), 'cross-plugin-spec-home-'))
   const loopHome = mkdtempSync(join(tmpdir(), 'cross-plugin-loop-home-'))
   tempRoots.push(specHome, loopHome)
-  const specConfig = {
-    home: join(specHome, 'home'),
-    dbFile: join(specHome, 'spec.db'), // 文件形——直连域装配 seed 与被装插件同库
-    resolveWsPath: (projectKey: string) => join(specHome, 'ws', projectKey),
-  }
-  const specServices =
-    withSpec || deferSpec ? assembleSpecServices(specConfig)! : undefined
 
   const cordisUrl = pathToFileURL(
     resolve('./plugins/spec/node_modules/@deepseek-ai/cordis/lib/index.js'),
@@ -194,6 +188,17 @@ export async function mountPlugins(
   }
   const ctx = new Context()
   options.onCtx?.(ctx)
+
+  const specConfig = {
+    home: join(specHome, 'home'),
+    dbFile: join(specHome, 'spec.db'), // 文件形——直连域装配 seed 与被装插件同库
+    resolveWsPath: (projectKey: string) => join(specHome, 'ws', projectKey),
+    // 删除守卫取数缝（spec-discard-and-delete——生产闭包经真实 serial 查询事件走
+    // task-loop 应答；被装 spec 插件本体在 index.ts 装配位另行注入同一闭包形态）
+    taskCardsOf: taskCardsFaceOf(ctx),
+  }
+  const specServices =
+    withSpec || deferSpec ? assembleSpecServices(specConfig)! : undefined
 
   // experts 服务捕获（expertSquad 参与方在案——provide 包装只记录不替换语义，
   // registry 真值断言口与 expert-roots-handshake-cordis.integration.test.ts 同配方）

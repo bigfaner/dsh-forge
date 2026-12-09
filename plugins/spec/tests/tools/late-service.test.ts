@@ -15,7 +15,6 @@ import { PendingSpecIntents } from '../../host/collab/pending.js'
 import type { ForgeSpecState } from '../../host/collab/projection.js'
 import type { SpecToolExecFace } from '../../host/tools/faces.js'
 import { taskCardsFaceOf } from '../../host/assembly/task-cards-face.js'
-import type { ForgeTasksContainerCardsFace } from '../../host/assembly/task-cards-face.js'
 
 const ACTIVE: ForgeSpecState = { active: true, slug: 'late-service' }
 const AGREE_LABEL = '退出 Spec 状态'
@@ -129,47 +128,64 @@ describe('装配后才就绪的服务面，调用时点仍能取到（AGENTS 1.6
   })
 })
 
-describe('任务卡守卫缝的调用时点现查（taskCardsFaceOf——AGENTS 1.6 检测永不缓存）', () => {
-  /** forgeTasks 具名服务替身（listTasks 窄面——接口级替身，零真实 task-loop 组装）。 */
-  function makeCardsFace(calls: string[]): ForgeTasksContainerCardsFace {
+describe('任务卡守卫缝：forge/task-cards-query 现发闭包（AGENTS 1.6 现发不缓存）', () => {
+  /** serial 假面（测试侧组合根——记录接线事件名与入参，按脚本回值） */
+  function makeSerial(
+    respond: (input: { projectKey: string; slug: string }) => unknown,
+  ): {
+    serial: (event: string, payload: unknown) => unknown
+    events: string[]
+  } {
+    const events: string[] = []
     return {
-      listTasks: (query) => {
-        calls.push(`${query.projectKey}#${query.slug}`)
-        return Promise.resolve([])
+      events,
+      serial: (event: string, payload: unknown) => {
+        events.push(event)
+        return respond(payload as { projectKey: string; slug: string })
       },
     }
   }
 
-  it('装配期 forgeTasks 缺席 → 现查 undefined；服务晚于装配就绪后同一闭包取到 face（调用期现查）', async () => {
-    const t = makeLateAssembly()
-    const taskCardsOf = taskCardsFaceOf(t.ctx)
-    // 装配期服务缺席：现查 undefined（face 缺席 → 删除守卫按 service-absent fail-closed）
-    expect(taskCardsOf()).toBeUndefined()
-    // 服务晚于装配就绪：同一闭包、同一 ctx，调用时点现查取到窄面且 query 透传
-    const calls: string[] = []
-    t.namedServices.set('forgeTasks', makeCardsFace(calls))
-    const face = taskCardsOf()
-    expect(face?.listTasks).toBeTypeOf('function')
-    await face?.listTasks({ projectKey: 'p-key', slug: 's1' })
-    expect(calls).toEqual(['p-key#s1'])
-    // 重复现查直达同一服务引用（窄面 = 服务本体，无包装缓存层）
-    expect(taskCardsOf()).toBe(face)
+  it('ctx.serial 缺席（非 cordis 宿主）→ listTasks 归 undefined（service-absent 同口径，不抛）', async () => {
+    const taskCardsOf = taskCardsFaceOf({})
+    const cards = await taskCardsOf().listTasks({
+      projectKey: 'p-key',
+      slug: 's1',
+    })
+    expect(cards).toBeUndefined()
   })
 
-  it('forgeTasks 劣形（listTasks 非函数）→ undefined 诚实降级；取法抛错 → undefined 不外泄', () => {
-    const t = makeLateAssembly()
-    const taskCardsOf = taskCardsFaceOf(t.ctx)
-    t.namedServices.set('forgeTasks', { addTask: () => {} })
-    expect(taskCardsOf()).toBeUndefined()
-    t.namedServices.set('forgeTasks', null)
-    expect(taskCardsOf()).toBeUndefined()
-    // reflect.get 抛错（卸载竞态等）→ undefined，异常不外泄
-    t.namedServices.clear()
-    t.ctx['reflect'] = {
-      get: () => {
-        throw new Error('ctx 卸载竞态')
-      },
-    }
-    expect(taskCardsOf()).toBeUndefined()
+  it('无应答（serial 回 undefined）→ undefined，入参 { projectKey, slug } 原样透传', async () => {
+    const serial = makeSerial(() => undefined)
+    const taskCardsOf = taskCardsFaceOf(serial)
+    expect(
+      await taskCardsOf().listTasks({ projectKey: 'p-key', slug: 's1' }),
+    ).toBeUndefined()
+    expect(serial.events).toEqual(['forge/task-cards-query'])
+  })
+
+  it('劣形应答（非行数组）→ undefined（lib 良构谓词降级）', async () => {
+    const serial = makeSerial(() => 'not-an-array')
+    const taskCardsOf = taskCardsFaceOf(serial)
+    expect(
+      await taskCardsOf().listTasks({ projectKey: 'p-key', slug: 's1' }),
+    ).toBeUndefined()
+  })
+
+  it('良构行数组透传（含 [] 零卡合法答复）；闭包每次调用重建——face 无缓存层', async () => {
+    const serial = makeSerial((input) =>
+      input.slug === 's1' ? [{ localId: '1.1' }] : [],
+    )
+    const taskCardsOf = taskCardsFaceOf(serial)
+    const face = taskCardsOf()
+    expect(face.listTasks).toBeTypeOf('function')
+    expect(await face.listTasks({ projectKey: 'p-key', slug: 's1' })).toEqual([
+      { localId: '1.1' },
+    ])
+    expect(
+      await face.listTasks({ projectKey: 'p-key', slug: 'empty' }),
+    ).toEqual([])
+    // 重复调用重取 face：闭包产物形态稳定（每次现发，无服务快照缓存）
+    expect(taskCardsOf().listTasks).toBeTypeOf('function')
   })
 })
