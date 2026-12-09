@@ -5,6 +5,8 @@
 // 替身口径（spec §5 禁 mkdir 假子树）：project 端口查询用 serial 快照桩（先例
 // spec/tests/prompt/index.test.ts:235——ctx 侧 emit 应答 FORGE_PROJECT_PORTS_QUERY
 // 快照）；git 侧 spawnSync 全量替身（spy——命中径零 git 调用断言）。
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { FORGE_PROJECT_PORTS_QUERY } from '@dsh-forge/lib-api/plugin-events'
 import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
@@ -131,11 +133,76 @@ describe('createProjectKeyResolver——归属解析三级查询（异步）', (
     expect(spawnSyncMock).not.toHaveBeenCalled()
   })
 
+  it('project 缺席 + 注册表保留段子树命中父项目行 → 主检出键（第②级回落，零 git）', async () => {
+    spawnSyncMock.mockClear()
+    const diags = diagCollector()
+    const resolve = resolverWith({
+      registryQuery: (cwd) => (cwd === WORKTREE_CWD ? MAIN_WS : undefined),
+      diags,
+    })
+    const key = await resolve(WORKTREE_CWD)
+    expect(key).toBe(projectKeyOf(MAIN_WS))
+    expect(spawnSyncMock).not.toHaveBeenCalled()
+    // 归拢成功对照：一条 info（主检出 ≠ cwd）
+    const infos = diags.filter((d) => d.level === 'info')
+    expect(infos).toHaveLength(1)
+    expect(infos[0]!.message).toContain(MAIN_WS)
+  })
+
+  it('三级未命中（保留段 cwd + 注册表 miss + git 清单不含 cwd）→ cwd 键 + 一条 warn 携回退原因', async () => {
+    spawnSyncMock.mockReset()
+    spawnSyncMock.mockReturnValue({
+      status: 0,
+      stdout: 'worktree Z:/other/repo\nHEAD abc\nbranch refs/heads/main\n',
+      stderr: '',
+    })
+    const diags = diagCollector()
+    const resolve = resolverWith({ registryQuery: () => undefined, diags })
+    const key = await resolve(WORKTREE_CWD)
+    expect(key).toBe(projectKeyOf(WORKTREE_CWD))
+    const warns = diags.filter((d) => d.level === 'warn')
+    expect(warns).toHaveLength(1)
+    expect(warns[0]!.event).toBe('knowledge-ownership')
+    expect(warns[0]!.cwd).toBe(WORKTREE_CWD)
+    expect(warns[0]!.message).toContain('回退')
+  })
+
+  it('三级未命中（git 探针抛错形态）→ 同样回退 cwd 键 + 一条 warn', async () => {
+    spawnSyncMock.mockReset()
+    spawnSyncMock.mockReturnValue({
+      status: 1,
+      stdout: '',
+      stderr: 'git not found',
+    })
+    const diags = diagCollector()
+    const resolve = resolverWith({ registryQuery: () => undefined, diags })
+    const key = await resolve(WORKTREE_CWD)
+    expect(key).toBe(projectKeyOf(WORKTREE_CWD))
+    expect(diags.filter((d) => d.level === 'warn')).toHaveLength(1)
+  })
+
   it('project 缺席 + 注册表未命中 + 非保留段 cwd：回退 cwd 键（lib-path 兜底，零 git）', async () => {
     spawnSyncMock.mockClear()
     const resolve = resolverWith({ registryQuery: () => undefined })
     const key = await resolve('C:\\elsewhere\\proj')
     expect(key).toBe(projectKeyOf('C:\\elsewhere\\proj'))
     expect(spawnSyncMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('结构 pin：findByWorktreePath 符号退役（knowledge-worktree-multi-checkout §3.1）', () => {
+  it('plugins/knowledge/host/** 递归扫描零该符号', () => {
+    const hostDir = join(import.meta.dirname, '..', '..', 'host')
+    const offenders: string[] = []
+    const walk = (dir: string): void => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const p = join(dir, entry.name)
+        if (entry.isDirectory()) walk(p)
+        else if (readFileSync(p, 'utf8').includes('findByWorktreePath'))
+          offenders.push(p)
+      }
+    }
+    walk(hostDir)
+    expect(offenders).toEqual([])
   })
 })

@@ -62,17 +62,10 @@ export interface KnowledgeRegistry {
   /** 按键查行（入参同样 realpath 归一——变体拼写命中 canonical 键） */
   findByWsPath(wsPath: string): RegistryRow | undefined
   /**
-   * worktree 包含层查行（bug b979ec34）：cwd 严格落在 `<wsPath>/.forge/worktrees` 子树
-   * （forge 派发工作树保留段——forge.worktrees 锚同位）→ 返回该注册行；projectId 缺席的
-   * 行不参与（无路由价值）。非保留段子树不命中（前缀匹配不放开——任意项目子目录不误绑）。
-   */
-  findByWorktreePath(cwd: string): RegistryRow | undefined
-  /**
    * 归属回落查询面（knowledge-worktree-multi-checkout §3.1 第②级——project 端口未命中
-   * 时 resolveProjectKey 的 registryQuery 缝）：cwd 与某注册行 ws_path 整串相等，或落在
-   * 该行 `<ws_path>/.forge/worktrees` 保留段子树 → 返回该行 wsPath（父项目行）；否则
-   * undefined。本卡只接入既有两命中形态的委托组合；两形态矩阵口径（去 project_id 门槛）
-   * 归命中逻辑卡收口。
+   * 时 resolveProjectKey 装配端的回落查询缝）：只做两种命中——cwd 与某注册行 ws_path
+   * 整串相等，或 cwd 落在该行 `<ws_path>/.forge/worktrees` 保留段子树（取父项目行）；
+   * 其余子目录不命中（任意子目录前缀匹配不放开）。命中返回该行 wsPath，否则 undefined。
    */
   registryQuery(cwd: string): string | undefined
   /** 按 API 级 projectId 查行（fix-2 一级解析动态化回查面；无值/未命中 → undefined） */
@@ -184,7 +177,7 @@ export function createKnowledgeRegistry(
     updatedAt: r.updated_at,
   })
 
-  /** worktree 包含层查行（findByWorktreePath / registryQuery 第②级共用语句体） */
+  /** 保留段子树命中（registryQuery 第②种命中形态——`<ws_path>/.forge/worktrees` 保留段） */
   function findWorktreeRow(cwd: string): RegistryRow | undefined {
     // 双分隔符归一比较（canonical 键 realpath 真值拼写，Windows 反斜杠/posix 正斜杠并防）
     const norm = (p: string): string =>
@@ -194,7 +187,6 @@ export function createKnowledgeRegistry(
     let best: RegistryRow | undefined
     let bestLen = -1
     for (const row of listAll.all()) {
-      if (row.project_id === null) continue
       const base = norm(row.ws_path)
       if (base.length <= bestLen) continue
       const under = `${base}\\.forge\\worktrees`
@@ -222,9 +214,6 @@ export function createKnowledgeRegistry(
     findByProjectId(projectId) {
       const row = selectByProjectId.get(projectId)
       return row === undefined ? undefined : toRow(row)
-    },
-    findByWorktreePath(cwd) {
-      return findWorktreeRow(cwd)
     },
     registryQuery(cwd) {
       const exact = select.get(canonicalWsPath(cwd))

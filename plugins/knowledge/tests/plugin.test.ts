@@ -3,6 +3,7 @@
 // 与注册/provide/disposer 全生命周期。
 // 假宿主语义锚定 Cordis：inject 声明的服务全部可提供才加载（service-availability）；
 // register/section 各返回注销器（effect disposer 同型）。
+import { execFileSync } from 'node:child_process'
 import {
   existsSync,
   mkdirSync,
@@ -536,13 +537,20 @@ describe('AC1/AC2 装配：服务 provide + 六 tool 注册 + 提示词两段全
     }
   })
 
-  it('worktree 会话路由（bug b979ec34）：注册行只落主检出，cwd 在 .forge/worktrees 子树 → 解析到该 projectId 非 not bound', async () => {
+  it('worktree 会话归拢（knowledge-worktree-multi-checkout §3.1）：真 git worktree cwd 经自有注册表回落 → 解析主检出键（非 not bound）', async () => {
     const rt = freshRt()
-    const root = mkdtempSync(join(tmpdir(), 'dsh-forge-kn-wt-'))
+    const root = mkdtempSync(join(tmpdir(), 'dsh-forge-kn-wtgit-'))
     try {
-      const wsDir = join(root, 'ws')
-      const worktree = join(wsDir, '.forge', 'worktrees', 'plugins')
-      mkdirSync(worktree, { recursive: true })
+      // 真 git worktree 形态（spec §5 禁 mkdir 假子树——先例 task-loop worktree-rollup
+      // initRepoWithWorktree）：git init + 空 commit + worktree add 保留段
+      const git = (args: string[], cwd: string): string =>
+        execFileSync('git', args, { cwd, encoding: 'utf8' })
+      git(['init', '-b', 'main'], root)
+      git(['config', 'user.email', 't@t'], root)
+      git(['config', 'user.name', 't'], root)
+      git(['commit', '--allow-empty', '-m', 'init'], root)
+      const worktree = join(root, '.forge', 'worktrees', 'wt-a')
+      git(['worktree', 'add', '-b', 'b1', worktree, 'main'], root)
       const dispose = knowledgePlugin(rt.ctx(), { dbFile: rt.dbFile() }) // 零 config.projects
       const service = rt.provided.get(KNOWLEDGE_SERVICE_NAME) as {
         registerProject(q: {
@@ -550,11 +558,12 @@ describe('AC1/AC2 装配：服务 provide + 六 tool 注册 + 提示词两段全
           projectId: string
         }): Promise<unknown>
       }
-      await service.registerProject({ wsPath: wsDir, projectId: 'p-wt' }) // 只落主检出注册行
+      await service.registerProject({ wsPath: root, projectId: 'p-wt' }) // 只落主检出注册行
       const search = rt.registeredTools.find(
         (t) => t.name === 'knowledge_search',
       )
-      // worktree cwd → 解析出 p-wt 注入服务（空知识库零命中，不抛 not bound）
+      // worktree cwd → ② 级注册表保留段子树命中主检出行 → 主检出键（requireProject
+      // 派生键反查命中注册行，不抛 not bound）
       const result = (await search?.execute({}, {
         agent: { session: { id: 's', header: { cwd: worktree } } },
       } as unknown as Parameters<
@@ -574,14 +583,33 @@ describe('AC1/AC2 装配：服务 provide + 六 tool 注册 + 提示词两段全
       ).rejects.toThrow(/项目不存在/)
       dispose()
     } finally {
-      rmSync(root, {
-        recursive: true,
-        force: true,
-        maxRetries: 10,
-        retryDelay: 50,
-      })
+      // 先摘 worktree（git 元数据持句柄——直接 rmSync EPERM）再清临时根（best-effort）
+      try {
+        execFileSync(
+          'git',
+          [
+            'worktree',
+            'remove',
+            '--force',
+            join(root, '.forge', 'worktrees', 'wt-a'),
+          ],
+          { cwd: root, stdio: 'ignore' },
+        )
+      } catch {
+        // 已摘/未建成均忽略
+      }
+      try {
+        rmSync(root, {
+          recursive: true,
+          force: true,
+          maxRetries: 10,
+          retryDelay: 200,
+        })
+      } catch {
+        // Windows 句柄延迟释放 EPERM——tmp 清理 best-effort（worktree-rollup 先例同型）
+      }
     }
-  })
+  }, 30_000)
 
   it('服务面反向解析同获注册表回退径（projectId→wsPath 两级解析第二级）：config 零绑定、注册行在场 → sessionRecall 可用', async () => {
     const rt = freshRt()

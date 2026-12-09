@@ -12,6 +12,8 @@ import {
   openKnowledgeDatabase,
 } from '../host/storage/index.js'
 import knowledgePlugin from '../host/index.js'
+import { canonicalWsPath } from '../host/storage/registry.js'
+import { projectKeyOf } from '@dsh-forge/lib-path'
 import type { KnowledgePromptSection } from '../host/tools/index.js'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { EntryAbstract, SearchHit } from '../host/service/index.js'
@@ -56,7 +58,10 @@ async function mount(corpus: Record<string, string>) {
   const registeredTools: ToolDefinition[] = []
   const sections: KnowledgePromptSection[] = []
   const provided = new Map<string, unknown>()
-  const projectId = 'p-int-1'
+  // 键域收敛（knowledge-worktree-multi-checkout §3：键 = project_key）：工具面三级解析
+  // ② 级注册表命中返回主检出派生键——静态绑定 projectId 不再经工具链（legacyQuery 过渡
+  // 径随 findByWorktreePath 退役），夹具绑定键同取派生键域。
+  const projectId = projectKeyOf(canonicalWsPath(wsDir))
   disposers.push(() => db.close())
   disposers.push(
     knowledgePlugin(

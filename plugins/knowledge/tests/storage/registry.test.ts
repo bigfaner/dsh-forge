@@ -117,31 +117,47 @@ describe('project_id 列（fix-2 一级解析动态化——API 级 projectId �
   })
 })
 
-describe('findByWorktreePath（bug b979ec34：worktree 会话 cwd 路由——包含层）', () => {
-  it('cwd 在 <wsPath>/.forge/worktrees 子树 → 命中该行（projectId 承载）；任意子目录不命中', () => {
-    const ws = join(tmpRoot(), 'wt-ws')
+describe('registryQuery（归属回落查询面——只做两种命中：整串相等 / 保留段子树取父项目行）', () => {
+  it('整串相等命中（canonical 归一——大小写/尾分隔符变体同命中）；返回注册行 ws_path', () => {
+    const ws = join(tmpRoot(), 'rq-exact', 'ws')
+    mkdirSync(ws, { recursive: true })
+    const db = openKnowledgeDatabase(join(tmpRoot(), 'knowledge.db'))
+    try {
+      const reg = createKnowledgeRegistry(db)
+      reg.upsert(ws, join(ws, '.knowledge'), 'p-rq')
+      expect(reg.registryQuery(ws)).toBe(canonicalWsPath(ws))
+      // 尾分隔符变体（realpath 收敛命中）
+      expect(reg.registryQuery(`${ws}\\`)).toBe(canonicalWsPath(ws))
+    } finally {
+      db.close()
+    }
+  })
+
+  it('保留段子树命中取父项目行（深层/尾分隔符）；注册行其它子目录与兄弟路径不命中', () => {
+    const ws = join(tmpRoot(), 'rq-wt', 'ws')
     const wt = join(ws, '.forge', 'worktrees', 'plugins')
     mkdirSync(wt, { recursive: true })
     const db = openKnowledgeDatabase(join(tmpRoot(), 'knowledge.db'))
     try {
       const reg = createKnowledgeRegistry(db)
-      reg.upsert(ws, join(ws, '.knowledge'), 'p-wt')
-      expect(reg.findByWorktreePath(wt)?.projectId).toBe('p-wt')
-      // 变体拼写（尾分隔符 + 更深实存子目录——realpath 归一同口径）同样命中
-      mkdirSync(join(wt, 'sub'))
-      expect(reg.findByWorktreePath(join(wt, 'sub') + '\\')?.projectId).toBe(
-        'p-wt',
+      reg.upsert(ws, join(ws, '.knowledge'), 'p-rq')
+      // 保留段子树（含保留段本身）→ 父项目行 ws_path
+      expect(reg.registryQuery(wt)).toBe(canonicalWsPath(ws))
+      expect(reg.registryQuery(join(ws, '.forge', 'worktrees'))).toBe(
+        canonicalWsPath(ws),
       )
-      // 保留段本身（.forge/worktrees 根）也命中
-      expect(
-        reg.findByWorktreePath(join(ws, '.forge', 'worktrees'))?.projectId,
-      ).toBe('p-wt')
+      // 更深实存子目录 + 尾分隔符变体
+      mkdirSync(join(wt, 'sub'))
+      expect(reg.registryQuery(join(wt, 'sub') + '\\')).toBe(
+        canonicalWsPath(ws),
+      )
       // 非保留段子树（任意项目子目录）不命中——前缀匹配不放开
-      expect(reg.findByWorktreePath(join(ws, 'src'))).toBeUndefined()
-      // 注册行 wsPath 之外的兄弟路径不命中
+      expect(reg.registryQuery(join(ws, 'src'))).toBeUndefined()
+      expect(reg.registryQuery(join(ws, '.forge', 'tmp'))).toBeUndefined()
+      // 注册行 ws_path 之外的兄弟路径不命中
       expect(
-        reg.findByWorktreePath(
-          join(tmpRoot(), 'other-ws', '.forge', 'worktrees', 'x'),
+        reg.registryQuery(
+          join(tmpRoot(), 'rq-wt', 'other-ws', '.forge', 'worktrees', 'x'),
         ),
       ).toBeUndefined()
     } finally {
@@ -149,15 +165,16 @@ describe('findByWorktreePath（bug b979ec34：worktree 会话 cwd 路由——�
     }
   })
 
-  it('projectId 缺席的行不参与 worktree 路由（无 project_id 的种子行/全局行不误绑）', () => {
-    const ws = join(tmpRoot(), 'wt-nopid')
-    const wt = join(ws, '.forge', 'worktrees', 'feat-x')
-    mkdirSync(wt, { recursive: true })
+  it('project_id 缺席的行同样参与保留段路由（无门槛——返回 ws_path 供键派生）', () => {
+    const ws = join(tmpRoot(), 'rq-nopid', 'ws')
+    mkdirSync(join(ws, '.forge', 'worktrees', 'feat-x'), { recursive: true })
     const db = openKnowledgeDatabase(join(tmpRoot(), 'knowledge.db'))
     try {
       const reg = createKnowledgeRegistry(db)
       reg.upsert(ws, join(ws, '.knowledge')) // 无 projectId
-      expect(reg.findByWorktreePath(wt)).toBeUndefined()
+      expect(reg.registryQuery(join(ws, '.forge', 'worktrees', 'feat-x'))).toBe(
+        canonicalWsPath(ws),
+      )
     } finally {
       db.close()
     }

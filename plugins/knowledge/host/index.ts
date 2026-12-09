@@ -304,21 +304,16 @@ export function declareBuiltinExpertsRoot(
  * queryPorts 闭包）：
  * ① forge/project-ports-query 现取 project 端口调 mainPathOf(cwd)（每次消费现查——
  *    AGENTS 1.6；归拢成功零 git 调用），命中则 key = projectKeyOf(canonical(mainPath))；
- * ②③ resolveProjectKey 同步兜底——registryQuery 接自持注册表回落查询面（整串相等 /
- *    保留段子树命中父项目行），gitRunner 走生产探针。归拢成功（主检出 ≠ cwd）发 info
- *    诊断；回退（fallbackReason——保留段外 worktree 回退 cwd 键）发 warn。
+ * ② 自有注册表回落——registryQuery（整串相等 / 保留段子树取父项目行）命中即采信零 git；
+ * ③ 两级未命中交 lib-path resolveProjectKey 同步兜底（registryQuery 传空），保留段外
+ *    worktree 回退 cwd 键并带 fallbackReason。归拢成功（主检出 ≠ cwd）发 info 诊断；
+ * 回退（fallbackReason）发 warn。
  */
 export interface ProjectKeyResolverDeps {
   /** serial 查询发射面（① 级 project 端口——缺席 = 该级跳过，直接走 ②③ 兜底） */
   readonly portsQueryEmit?: PluginEventEmit
   /** ② 级自持注册表回落查询面（命中 = 返回父项目行 wsPath，未命中 = undefined） */
   readonly registryQuery: (cwd: string) => string | undefined
-  /**
-   * 过渡期回落（装配缝行为零回归）：端口未命中时先试既有工具面解析链（静态绑定表 +
-   * 注册行 projectId + worktree 包含层）——键语义收口与 findByWorktreePath 退役归
-   * 后续卡；缺席 = 直接走注册表回落与 lib-path 兜底。
-   */
-  readonly legacyQuery?: (cwd: string) => string | undefined
   /** 诊断发射面（归拢 info / 回退 warn / 端口查询失败 warn——缺席 = 零发射） */
   readonly emit?: (payload: DiagEventPayload) => void
 }
@@ -368,10 +363,24 @@ export function createProjectKeyResolver(
         )
       }
     }
-    const legacy = deps.legacyQuery?.(cwd)
-    if (legacy !== undefined && legacy !== '') return legacy
+    // ② 自有注册表回落（knowledge-worktree-multi-checkout §3.1 第②级——registry.ts
+    // registryQuery：整串相等 / 保留段子树取父项目行；命中即采信零 git）
+    const registryHit = deps.registryQuery(cwd)
+    if (registryHit !== undefined) {
+      const main = canonicalizePath(registryHit)
+      if (main !== canonicalizePath(cwd)) {
+        emitOwnershipDiag(
+          'info',
+          `worktree 会话归属归拢到主检出库（注册表回落命中）：${cwd} → ${main}`,
+          cwd,
+        )
+      }
+      return projectKeyOf(main)
+    }
+    // ③ lib-path resolveProjectKey 同步兜底（registryQuery 传空——② 级已查完）：保留段
+    // 外 worktree 回退 cwd 键并带 fallbackReason，发 warn（AGENTS §7）。
     const resolution = resolveProjectKey(cwd, {
-      registryQuery: deps.registryQuery,
+      registryQuery: () => undefined,
     })
     const main = resolution.mainRoot
     if (
@@ -501,9 +510,6 @@ const knowledgePlugin: KnowledgePlugin = Object.assign(
     const resolveProjectId: ProjectIdResolver = (cwd) =>
       staticResolveProjectId(cwd) ??
       storage.registry.findByWsPath(cwd)?.projectId ??
-      // worktree 包含层（bug b979ec34）：循环派发把 worker cwd 钉定到
-      // .forge/worktrees/<slug> 检出——整串相等恒 miss → 按保留段路由到主检出项目
-      storage.registry.findByWorktreePath(cwd)?.projectId ??
       undefined
     const resolveWsPath: WsPathResolver = (projectId) =>
       staticResolveWsPath(projectId) ??
@@ -520,9 +526,6 @@ const knowledgePlugin: KnowledgePlugin = Object.assign(
     const resolveProjectKeyAsync = createProjectKeyResolver({
       portsQueryEmit,
       registryQuery: (queryCwd) => storage.registry.registryQuery(queryCwd),
-      // 过渡期回落：既有工具面解析链（静态绑定表 + 注册行 projectId + worktree 包含层）
-      // 在端口未命中时保持原解析语义——键语义收口与 findByWorktreePath 退役归后续卡
-      legacyQuery: resolveProjectId,
       emit: diagEmit,
     })
     // workspace 域 id 归一步（fix-10——bug bb11c53e）：官方宿主 projects 行 id = workspaceId
