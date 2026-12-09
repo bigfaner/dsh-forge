@@ -5,11 +5,16 @@
 // 报出通道就是挂载时初始求值）。求值 = registry fiber 快照（跳过 uid === null 的
 // 已卸载 fiber）+ 全部 inject 键并集逐键 reflect.get 现算就绪集（try/catch 兜 false，
 // 不跨窗口缓存），交判定纯函数 judgePluginDepAbsence 出缺席诊断，逐条经 onDiag 发出
-// （process 进程位由装配面补齐）。去重状态 Map<fiber 对象, Map<服务键, 缺失集>>
-// 在接线层维护：缺席诊断只对「从未报过的服务键」发出（4-dedupe）；条目建立时缓存
-// fiber 对象引用，卸载事件（fiber.uid === null）按对象身份静默删条目、不触发求值；
-// 键全部就绪时发 plugin-dep-recovery（info）并删键，条目空则删条目；仍缺席但缺失集
-// 变了只更新条目、不发新诊断也不发恢复。
+// （process 进程位由装配面补齐）。去重状态进程级去实例化（disc-2）：外域按挂载
+// context 分域（WeakMap），内域键 = fiber.uid（cordis counter 单调递增，单树内不复用）
+// + 服务键（条目内层 Map<服务键, 缺失集>）——不随观察面实例销毁清零：fiber 被重执行
+// （cordis restart/reload：同 fiber 对象、同 uid、无卸载事件、apply 重跑）或同 ctx
+// 重挂载后，同一 (uid, 服务键) 仍命中既有条目，不再整组重发（bug 44549c64）。
+// 建档时缓存 fiber→uid（WeakMap，卸载事件到达时 uid 已 null，按缓存删条目）与条目
+// fiber 弱引用（dedupedKeysOf 身份校验、陈旧条目回收）；卸载事件（uid === null）删
+// 条目、不触发求值；键全部就绪时发 plugin-dep-recovery（info）并删键，条目空则删
+// 条目；仍缺席但缺失集变了只更新条目、不发新诊断也不发恢复。挂载即发
+// plugin-dep-watcher-attached（info，实例标记）——装配次数在诊断面直接可数。
 import type { Context, Fiber } from '@deepseek-ai/cordis'
 // loader 在其类型面给 cordis Fiber 补声明 entry?: Entry（entry 根 fiber 判据的官方
 // augmentation 消费面）——type-only 引入，零运行时依赖。
@@ -31,7 +36,7 @@ export interface WatcherClock {
 }
 
 /** 一次求值的输入：fiber 快照列表 + 就绪服务键集（缺省快照另带 uid→fiber 对象
- * 映射，供去重状态按对象身份建条目；注入缝可缺省——缺省时去重退化为直发）。 */
+ * 映射，供去重状态按 uid 建档；注入缝可缺省——缺省时去重退化为直发）。 */
 export interface PluginDepWatcherSnapshot {
   fibers: readonly FiberDepSnapshot[]
   readyKeys: ReadonlySet<string>
@@ -59,6 +64,28 @@ export interface PluginDepWatcherHandle {
 }
 
 const DEFAULT_WINDOW_MS = 100
+
+/** 进程级去重条目：建档时缓存的插件名（恢复诊断取 name 用——卸载后 fiber 引用不可靠）
+ * + 已报过缺席的服务键 → 报出时的缺失集 + fiber 对象弱引用（白盒观测面身份校验与
+ * 陈旧条目回收用）。 */
+interface DedupEntry {
+  name: string
+  keys: Map<string, readonly string[]>
+  fiberRef: WeakRef<object>
+}
+
+/** 进程级去重状态（disc-2 去实例化）：外域 = 观察面挂载 context 对象（fiber 重执行
+ * 传同一 ctx——去重状态跨实例保留），内域键 = fiber.uid（cordis counter 单调递增，
+ * 单树内不复用）+ 服务键（条目内层 Map）。不随观察面实例销毁清零；按挂载 context
+ * 分域：uid 只在单树内唯一，跨树同号 uid 不得互相污染。 */
+const dedupStores = new WeakMap<object, Map<number, DedupEntry>>()
+
+/** fiber 对象 → uid 缓存（建档时写入）：卸载事件到达时 fiber.uid 已置 null，按缓存
+ * 定位待删条目；fiber 对象为键（弱引用语义），不阻止 fiber 回收。 */
+const fiberUidCache = new WeakMap<object, number>()
+
+/** 进程级挂载序号（attached 自报的实例标记——装配次数在诊断面直接可数） */
+let attachSeq = 0
 
 const defaultClock: WatcherClock = {
   setTimeout: (fn, ms) => setTimeout(fn, ms),
@@ -135,12 +162,14 @@ export function attachPluginDepWatcher(
   const takeSnapshot = options.snapshot ?? (() => snapshotFromRegistry(ctx))
 
   let timer: unknown
-  /** 去重条目：fiber 引用（发恢复诊断取 name/uid 用）+ 已报过缺席的服务键 →
-   * 报出时的缺失集。外键 = fiber 对象身份（卸载时 uid 已置 null、重装得新 uid）。 */
-  const dedup = new Map<
-    object,
-    { fiber: Fiber; keys: Map<string, readonly string[]> }
-  >()
+  /** 本实例的去重内域（同 ctx 的重执行/重挂载共享同一 Map——去实例化的关键） */
+  const dedup: Map<number, DedupEntry> =
+    dedupStores.get(ctx) ??
+    (() => {
+      const fresh = new Map<number, DedupEntry>()
+      dedupStores.set(ctx, fresh)
+      return fresh
+    })()
 
   /** 故障自报：catch 内经 onDiag 发 plugin-dep-watcher-error（warn）；onDiag 自身
    * 抛错则吞掉——不吞会经 reportWatcherError → onDiag → catch 无限递归自发，吞错
@@ -175,9 +204,15 @@ export function attachPluginDepWatcher(
     // 求值体余段（去重维护 + emit）整体包 try/catch——快照与 judge 已各自短路，
     // 这段覆盖恢复派生、缺失集更新与诊断发射，任何一处抛错都归入 emit 相位自报
     try {
-      // 恢复派生：先对既有条目处理（缺席诊断建立/更新条目在后，两段互不覆盖）
+      // 恢复派生（进程级内域）：先对既有条目处理（缺席诊断建立/更新条目在后，
+      // 两段互不覆盖）；fiberRef 已失效的陈旧条目（fiber 对象已回收，uid 必然已
+      // 腾空）就地回收，不参与派生
       if (snapshot.fiberByUid !== undefined) {
-        for (const [key, entry] of dedup) {
+        for (const [uid, entry] of dedup) {
+          if (entry.fiberRef.deref() === undefined) {
+            dedup.delete(uid)
+            continue
+          }
           const reportedKeys = [...entry.keys.keys()]
           const recoveredKeys = reportedKeys.filter((k) =>
             snapshot.readyKeys.has(k),
@@ -187,13 +222,9 @@ export function attachPluginDepWatcher(
               options.onDiag({
                 level: 'info',
                 event: 'plugin-dep-recovery',
-                message: recoveryMessageOf(
-                  entry.fiber.name,
-                  entry.fiber.uid ?? 0,
-                  recoveredKeys,
-                ),
-                pluginName: entry.fiber.name,
-                pluginFiberUid: entry.fiber.uid ?? 0,
+                message: recoveryMessageOf(entry.name, uid, recoveredKeys),
+                pluginName: entry.name,
+                pluginFiberUid: uid,
                 serviceKeys: recoveredKeys,
               })
             } catch (err) {
@@ -206,16 +237,19 @@ export function attachPluginDepWatcher(
             (k) => !snapshot.readyKeys.has(k),
           )
           for (const k of stillAbsentKeys) entry.keys.set(k, stillAbsentKeys)
-          if (entry.keys.size === 0) dedup.delete(key)
+          if (entry.keys.size === 0) dedup.delete(uid)
         }
       }
       for (const diagnosis of diagnoses) {
         try {
           const fiber = snapshot.fiberByUid?.get(diagnosis.uid)
           if (fiber !== undefined) {
-            const entry = dedup.get(fiber) ?? {
-              fiber,
+            // 建档时缓存 fiber 对象 → uid（卸载事件到达时 uid 已 null，按缓存删条目）
+            fiberUidCache.set(fiber, diagnosis.uid)
+            const entry = dedup.get(diagnosis.uid) ?? {
+              name: diagnosis.name,
               keys: new Map<string, readonly string[]>(),
+              fiberRef: new WeakRef(fiber),
             }
             const newKeys = diagnosis.missingKeys.filter(
               (key) => !entry.keys.has(key),
@@ -237,7 +271,7 @@ export function attachPluginDepWatcher(
             for (const key of diagnosis.missingKeys) {
               entry.keys.set(key, [...diagnosis.missingKeys])
             }
-            dedup.set(fiber, entry)
+            dedup.set(diagnosis.uid, entry)
           } else {
             // 无 fiber 对象引用（注入缝快照未带映射）——无去重档案，直发
             options.onDiag({
@@ -286,10 +320,17 @@ export function attachPluginDepWatcher(
   })
   const offPlugin = ctx.on('internal/plugin', (fiber: Fiber) => {
     try {
-      // 卸载事件（fiber.uid === null）：按 fiber 对象身份静默删去重条目，不发恢复、
-      // 不触发求值（卸载的 fiber 不在窗口末快照里）
+      // 卸载事件（fiber.uid === null）：按建档时缓存的 fiber→uid 映射删进程级去重
+      // 条目，不发恢复、不触发求值（卸载的 fiber 不在窗口末快照里）
       if (fiber.uid === null) {
-        dedup.delete(fiber)
+        const uid = fiberUidCache.get(fiber)
+        if (uid !== undefined) {
+          const entry = dedup.get(uid)
+          if (entry !== undefined && entry.fiberRef.deref() === fiber) {
+            dedup.delete(uid)
+          }
+          fiberUidCache.delete(fiber)
+        }
         return
       }
       schedule()
@@ -300,6 +341,18 @@ export function attachPluginDepWatcher(
   // 挂载即调度一次初始求值（覆盖观察面晚于被观察插件装载的次序）
   schedule()
 
+  // 可观测面自证先行：每次挂载发一条带实例标记的 attached 诊断（level info，
+  // process 由装配面补齐）——装配次数在诊断面直接可数（bug 44549c64 判别面）
+  try {
+    options.onDiag({
+      level: 'info',
+      event: 'plugin-dep-watcher-attached',
+      message: `插件依赖观察面已挂载（实例 #${++attachSeq}）`,
+    })
+  } catch (err) {
+    reportWatcherError('attach', err)
+  }
+
   return {
     dispose: () => {
       clock.clearTimeout(timer)
@@ -308,12 +361,19 @@ export function attachPluginDepWatcher(
       offPlugin()
     },
     dedupedKeysOf: (fiber: Fiber) => {
-      // ctx.plugin 返回 Object.create(fiber) 包装对象（cordis :1708）——沿原型链
-      // 回溯解析到去重状态里的真 fiber 对象身份
+      // ctx.plugin 返回 Object.create(fiber) 包装对象（cordis :1708）——uid 属真
+      // fiber（包装沿原型链读穿）；条目按 uid 查本 ctx 内域，并以建档时缓存的弱
+      // 引用校验对象身份（跨树同号 uid 不误报）。卸载后 uid 为 null → undefined
+      //（白盒观测面语义保持：卸载即删条目）。
+      const uid = fiber.uid
+      if (typeof uid !== 'number') return undefined
+      const entry = dedup.get(uid)
+      if (entry === undefined) return undefined
+      const real = entry.fiberRef.deref()
+      if (real === undefined) return undefined
       let probe: object | null = fiber
       for (;;) {
-        const entry = probe !== null ? dedup.get(probe) : undefined
-        if (entry !== undefined) return [...entry.keys.keys()]
+        if (probe === real) return [...entry.keys.keys()]
         probe = Object.getPrototypeOf(probe)
         if (probe === null) return undefined
       }
