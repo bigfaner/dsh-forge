@@ -1043,11 +1043,16 @@ describe('身份解析缺席留痕去重（评审整改 1.3——留痕单点在
       const services = assemblyCapture.last
       expect(services?.resolveWsPathAsync, '生产接缝在场').toBeDefined()
       expect(await services!.resolveWsPathAsync!('pk-absent')).toBeUndefined()
-      // 诊断面 = ctx.emit 的 diag/log 事件域：恰一条 warn（lib querySerial 空应答中性降级）
+      // 诊断面 = ctx.emit 的 diag/log 事件域：端口查询缺席径恰一条 warn
+      // （lib querySerial 空应答中性降级——filter 收敛到端口查询缺席本径，
+      //  装配面其余可降级缺席留痕如 task-loop-agents 不在本测窗口）
       const diagWarns = emitted.filter(
         (e) =>
           e.event === 'diag/log' &&
-          (e.payload as { level?: string }).level === 'warn',
+          (e.payload as { level?: string }).level === 'warn' &&
+          String((e.payload as { message?: string }).message).includes(
+            'forge/project-ports-query',
+          ),
       )
       expect(diagWarns, '恰一条 warn').toHaveLength(1)
       expect(

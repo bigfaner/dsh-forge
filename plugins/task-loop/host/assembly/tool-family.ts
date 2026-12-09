@@ -1,7 +1,7 @@
 // host/assembly · tool-family.ts —— 单装工具族装配（bug a033636f——fix-8）：
 // 任务域 13 员工具定义组装 + 循环内核（driver/registry/narrator/spawn/triage）单装接线。
 // 定位 = 装配缝合零域逻辑：工具薄封装消费本插件两域服务（tasks/checkpoints）；循环内核
-// 依赖按 AGENTS 1.6 可选消费现查（agents 注册表缺席 = 叙述通道 no-op 降级，循环正确性
+// 依赖按 AGENTS 1.6 可选消费现查（agents 注册表缺席 = 叙述通道 no-op 降级 + warn 留痕，循环正确性
 // 只依赖宿主事件）。返回注册清单 + 循环卸载收口（driver.dispose——活循环同步终态注销）。
 
 /**
@@ -274,6 +274,15 @@ export function assembleTaskLoopToolFamily(
   //    此前本地 createLoopRegistry() 自建第二实例致双实例分叉；驱动器/工具壳/回归锚同此一册）──
   const registry: LoopAwaitingRegistry = services.registry
   const agents = agentsRegistryOf(input.ctx)
+  if (agents === undefined) {
+    // 可降级依赖缺席留痕（依赖声明清账——AGENTS 1.6 现查语义不变，本装配单例只评一次）
+    emitForgeDiag(diagEmit, {
+      level: 'warn',
+      event: 'task-loop-agents',
+      message:
+        'agents 注册表缺席（可降级依赖不在场）——叙述通道降级 no-op、循环进度面缺席（循环正确性只依赖宿主事件）',
+    })
+  }
   const narrationChannel =
     agents !== undefined
       ? adaptAgentNarrationChannel(agents, undefined, diagEmit)

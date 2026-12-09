@@ -680,7 +680,7 @@ function registerStopDagTasksCommand(
  * 问询通道、agents 注册表活根解析、sessionController 未进入态激活面；缺席 = 对应路降级
  * （handler 回执指引，不静默）。
  */
-function registerRunDagTasksCommand(
+export function registerRunDagTasksCommand(
   ctx: unknown,
   services: TaskLoopAssembly,
   driver: LoopDriver,
