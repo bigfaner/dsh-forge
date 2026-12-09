@@ -446,6 +446,7 @@ export function createForgeSpecsService(deps: SpecVerbDeps): ForgeSpecsService {
       })
     }
     const ts = now()
+    const unlinking = input.to === 'discarded' && spec.milestoneId != null
     // 两写同事务：现值 UPDATE + 台账 append（台账 append-only 由双触发器兜底）
     return withTransaction(db, () => {
       repos.specs.updateStatus(spec.id, input.to, ts)
@@ -458,6 +459,11 @@ export function createForgeSpecsService(deps: SpecVerbDeps): ForgeSpecsService {
         actor: input.actor,
         createdAt: ts,
       })
+      // 废弃摘链（INV-8）：挂链 spec 流转到 discarded 时同事务第三写置空 milestone_id，
+      // 摘链失败随事务整体回滚；未挂链（null/undefined）零额外写，恢复边不触发本写（INV-9）。
+      if (unlinking) {
+        repos.specs.updateFields(spec.id, { milestoneId: null }, ts)
+      }
       return locate(projectKey, slug)
     })
   }
