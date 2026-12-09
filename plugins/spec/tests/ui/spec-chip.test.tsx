@@ -299,12 +299,12 @@ describe('SpecChip 渲染结构', () => {
 // ---------------------------------------------------------------------------
 
 describe('SpecChip 悬停提示（官方 Tooltip label——纯函数）', () => {
-  it('specChipTooltipText：有锚携 slug 与阶段中文名，无锚「正在探索中」', () => {
+  it('specChipTooltipText：有锚携 slug 与阶段中文名，无锚「未锚定」（bug fe72ceb9——不宣称探索中）', () => {
     expect(specChipTooltipText({ slug: 'spec-a', stage: '草稿' })).toBe(
       'Spec · spec-a · 草稿',
     )
     expect(specChipTooltipText({ slug: null, stage: null })).toBe(
-      'Spec · 正在探索中',
+      'Spec · 未锚定',
     )
     // 有锚但 spec 表查不到阶段 → 阶段位省略（不留空分隔符）。
     expect(specChipTooltipText({ slug: 'spec-a', stage: null })).toBe(

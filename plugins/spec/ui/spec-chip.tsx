@@ -35,12 +35,12 @@ export interface SpecChipProps {
   readonly onExit?: () => Promise<unknown>
 }
 
-/** 常规悬停文案（纯函数——有锚携 slug 与阶段中文名，无锚「正在探索中」）。 */
+/** 常规悬停文案（纯函数——有锚携 slug 与阶段中文名；无锚如实称「未锚定」，不对 spec 阶段作任何宣称）。 */
 export function specChipTooltipText(
   view: Pick<ForgeSpecView, 'slug' | 'stage'>,
 ): string {
   return view.slug === null
-    ? 'Spec · 正在探索中'
+    ? 'Spec · 未锚定'
     : view.stage
       ? `Spec · ${view.slug} · ${view.stage}`
       : `Spec · ${view.slug}`

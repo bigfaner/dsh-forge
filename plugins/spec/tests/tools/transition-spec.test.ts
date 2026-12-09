@@ -7,8 +7,14 @@ import { describe, expect, it } from 'vitest'
 import { needsDesignStage } from '@dsh-forge/lib-api/delivery-tiers'
 import { createTransitionSpecTool } from '../../host/tools/transition-spec.js'
 import type { SpecRow, SpecStatus } from '../../host/db/row-types.js'
-import { initForgeSpecState } from '../../host/collab/projection.js'
-import type { PendingSpecIntents } from '../../host/collab/pending.js'
+import {
+  initForgeSpecState,
+  type ForgeSpecState,
+} from '../../host/collab/projection.js'
+import {
+  PendingSpecIntents,
+  type SpecIntentDeps,
+} from '../../host/collab/pending.js'
 import type { SpecAskFace, SpecAskQuestion } from '../../host/faces.js'
 import type { SpecToolExecFace } from '../../host/tools/faces.js'
 import {
@@ -1673,5 +1679,88 @@ describe('transition_spec 回执文本明示用户的弹框决定（bug 6996ce2e
 
     expect(text).not.toContain(DECISION_HEAD)
     expect(text).toContain('未流转')
+  })
+})
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 成功流转后的自动锚定（bug fe72ceb9 修复面 2）：user_granted=true 或问询弹框确认同意
+// 的流转成功后，会话经 recordSpecIntent（回合边界意图写入单源，与 enter_spec 同径）锚到
+// 该 spec（forge/spec 意图 { active: true, slug }）；未授权且未经弹框同意 = 不锚定；
+// 已锚到同一 slug = 不重复写。
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** 自动锚定夹具：intent 写入缝替身（sink 收集 append 载荷；agentsOf 缺席 = 立即落日志）。 */
+function makeAnchorFixture(opts: { logged?: ForgeSpecState } = {}) {
+  const session: object = { header: { cwd: CWD } }
+  const appended: ForgeSpecState[] = []
+  const pending = new PendingSpecIntents()
+  const intent: SpecIntentDeps = {
+    sink: {
+      append: (_session, _type, data) => {
+        appended.push(data)
+      },
+    },
+    pending,
+  }
+  const askCalls: { questions: readonly SpecAskQuestion[] }[] = []
+  const answerQueue: unknown[] = [CONFIRM_AGREED, REVIEW_AUTO_ANSWER]
+  const collab: TransitionSpecCollabDeps = {
+    pending,
+    intent,
+    loggedOf: () => opts.logged ?? initForgeSpecState(),
+    askOf: () =>
+      ({
+        ask: async (request: { questions: readonly SpecAskQuestion[] }) => {
+          askCalls.push({ questions: request.questions })
+          const answer = answerQueue.shift()
+          if (answer === undefined)
+            throw new Error(
+              `ask 桩无预置应答（第 ${String(askCalls.length)} 次提问）`,
+            )
+          return answer
+        },
+      }) satisfies SpecAskFace,
+  }
+  const specs = makeSpecsService('awaiting_approval')
+  const tool = createTransitionSpecTool({ specs: specs as never, collab })
+  const exec = {
+    agent: { session },
+  } as unknown as SpecToolExecFace
+  return {
+    session,
+    pending,
+    appended,
+    run: (args: unknown) => tool.execute(args, exec) as Promise<unknown>,
+  }
+}
+
+describe('transition_spec 成功流转后的自动锚定（bug fe72ceb9）', () => {
+  it('user_granted=true 且流转成功：经 recordSpecIntent 写入意图 { active: true, slug }（applies=now）', async () => {
+    const f = makeAnchorFixture({ logged: initForgeSpecState() })
+    await f.run({ slug: 'probe', to: 'approved', user_granted: true })
+
+    expect(f.appended).toEqual([{ active: true, slug: 'probe' }])
+    expect(f.pending.get(f.session)).toBeUndefined() // 立即落日志，槽已清
+  })
+
+  it('问询弹框确认同意的流转：等同 user_granted，同样锚定（未锚定会话 → slug 非空意图）', async () => {
+    const f = makeAnchorFixture({ logged: { active: true, slug: null } })
+    await f.run({ slug: 'probe', to: 'awaiting_approval' })
+
+    expect(f.appended).toEqual([{ active: true, slug: 'probe' }])
+  })
+
+  it('未授权且未声明 user_granted（非协作态直通）：不锚定', async () => {
+    const f = makeAnchorFixture({ logged: initForgeSpecState() })
+    await f.run({ slug: 'probe', to: 'approved' })
+
+    expect(f.appended).toEqual([])
+  })
+
+  it('已锚到同一 slug：流转成功但不重复写锚事件', async () => {
+    const f = makeAnchorFixture({ logged: { active: true, slug: 'probe' } })
+    await f.run({ slug: 'probe', to: 'approved', user_granted: true })
+
+    expect(f.appended).toEqual([])
   })
 })

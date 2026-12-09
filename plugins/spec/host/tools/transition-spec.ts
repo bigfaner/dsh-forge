@@ -39,7 +39,9 @@ import { effectiveState, type CollabState } from '../collab/effective-state.js'
 import {
   ERR_SPEC_SESSION_ABSENT,
   isAskCancelled,
+  recordSpecIntent,
   type PendingSpecIntents,
+  type SpecIntentDeps,
 } from '../collab/pending.js'
 import type { ForgeSpecState } from '../collab/projection.js'
 import { SPEC_STAGE_LABELS } from '../collab/projection.js'
@@ -111,7 +113,7 @@ const TRANSITION_SPEC_PARAMETERS = {
   user_granted: {
     type: 'boolean',
     description:
-      'Set true only when the user explicitly asked, in their message, for this exact transition. Omit to let the tool ask the user for confirmation first (collab state only).',
+      'Set true only when the user explicitly asked, in their message, for this exact transition. Omit to let the tool ask the user for confirmation first (collab state only). When true (or when the user agrees in the confirmation dialog) and the transition succeeds, the session is also anchored to this spec (forge/spec intent { active: true, slug }).',
   },
 } as const
 /**
@@ -171,6 +173,11 @@ export interface TransitionSpecCollabDeps {
   readonly loggedOf: (session: object) => ForgeSpecState
   /** userQuestions.ask 现查供给缝（AGENTS 1.6 检测永不缓存——每次 execute 调用时点现取） */
   readonly askOf: () => SpecAskFace | undefined
+  /**
+   * 挂起/立即写入时点单源（sink + agents 回合边界 + 单槽 pending——与 enter_spec 同径）。
+   * 缺席 = 不做流转后的自动锚定（降级形态，行为同修订前）。
+   */
+  readonly intent?: SpecIntentDeps
   /** spec 标题/tier 现查桥（阶段问题题干占位与推荐项文案；缺席/抛错 = undefined 回退） */
   readonly specInfoOf?: (i: {
     cwd: string
@@ -232,6 +239,34 @@ function concludeTurnIfPossible(
   }
 }
 
+/**
+ * 流转成功后的自动锚定（bug fe72ceb9）：user_granted 或弹框确认同意的流转成功后，
+ * 经 recordSpecIntent（enter_spec 同径——回合进行中挂起、无回合立即落日志，单写者
+ * 铁律：不在工具面自拼事件直写）把会话锚到该 spec。已锚到同一 slug = 不重复写；
+ * 写入失败不回滚已成功的流转——经诊断缝 warn 留痕（AGENTS §7）。
+ */
+function anchorAfterTransition(
+  collabDeps: TransitionSpecCollabDeps,
+  session: object,
+  slug: string,
+): void {
+  const intent = collabDeps.intent
+  if (intent === undefined) return
+  try {
+    const current = effectiveState(
+      collabDeps.pending.get(session) ?? null,
+      collabDeps.loggedOf(session),
+    )
+    if (current.active && current.slug === slug) return
+    recordSpecIntent(intent, session, { active: true, slug })
+  } catch (cause) {
+    collabDeps.diag?.(
+      `[spec] transition_spec 流转后自动锚定失败（流转已生效，锚未写）：${cause instanceof Error ? cause.message : String(cause)}`,
+      'warn',
+    )
+  }
+}
+
 /** tool 定义工厂（状态流转薄封装；协作态确认分支 + 阶段问题；流转后尾部触发 Goal 推进） */
 export function createTransitionSpecTool(deps: {
   readonly specs: ForgeSpecsService
@@ -248,7 +283,7 @@ export function createTransitionSpecTool(deps: {
   // SpecToolDefinition 消费面（编译产物运行期已过 assertObjectJsonSchema，见 schema 契约测试）。
   return defineTool({
     name: TOOL,
-    description: `Transition a spec along its state machine (legal edges: ${SPEC_TRANSITION_EDGES_DESC}). completed is human-only — call it only on an explicit user decision; rejection (awaiting_approval → draft) and return (awaiting_acceptance → in_progress) require a note. approved→in_progress is an internal mechanical edge with no tool. The transition is written atomically with its ledger entry; the actor is fixed to the conversation tool channel. While the session is in the forge spec collaboration state the tool first asks the user for confirmation (unless user_granted is declared) and then a stage question for review-approval transitions; the instruction is returned as next.`,
+    description: `Transition a spec along its state machine (legal edges: ${SPEC_TRANSITION_EDGES_DESC}). completed is human-only — call it only on an explicit user decision; rejection (awaiting_approval → draft) and return (awaiting_acceptance → in_progress) require a note. approved→in_progress is an internal mechanical edge with no tool. The transition is written atomically with its ledger entry; the actor is fixed to the conversation tool channel. While the session is in the forge spec collaboration state the tool first asks the user for confirmation (unless user_granted is declared) and then a stage question for review-approval transitions; the instruction is returned as next. On a successful transition the session is automatically anchored to this spec (a forge/spec intent { active: true, slug } is written via the same turn-boundary intent path as enter_spec) — but only when user_granted is true or the user agreed in the confirmation dialog.`,
     parameters: TRANSITION_SPEC_PARAMETERS,
     output: {
       schema: TRANSITION_SPEC_OUTPUT_SPEC,
@@ -298,6 +333,9 @@ export function createTransitionSpecTool(deps: {
         const to = requiredEnum<SpecStatus>(a, 'to', SPEC_STATUSES, TOOL)
         const note = optionalString(a, 'note', TOOL)
         const userGranted = optionalBoolean(a, 'user_granted', TOOL)
+        // 自动锚定授权（bug fe72ceb9）：user_granted 声明 = 明确授权；问询弹框确认同意
+        // 的路径在下方确认分支命中时置真（等同 user_granted）。
+        let anchorAuthorized = userGranted === true
         // 会话缺席分支（照 exit_spec：ERR_SPEC_SESSION_ABSENT 单点复用）——协作与否都先拦：
         // 协作态提问需要会话承载，非协作态 cwd 归属路由同样依赖会话上下文。
         const session = exec.agent?.session
@@ -384,6 +422,7 @@ export function createTransitionSpecTool(deps: {
                 `${ERR_DECLINED}: 用户未同意 spec 流转（${before.specStatus} → ${to}）。`,
               )
             }
+            anchorAuthorized = true // 弹框确认同意 = 等同 user_granted
           }
           // ── 第二次提问：阶段问题（声明与否都出现——授权的只是流转，下一阶段做不做是另一件事）──
           // 取消 = 收束回合、不流转；未作答（应答归属表）= 不流转，原话经 notice 回传
@@ -435,6 +474,9 @@ export function createTransitionSpecTool(deps: {
             slug,
             ...(sessionId !== undefined ? { sessionId } : {}),
           })
+        }
+        if (anchorAuthorized && collabDeps !== undefined) {
+          anchorAfterTransition(collabDeps, session, slug)
         }
         // 非协作态输出零 next 键；协作态恒输出 next（无边题 = null）
         return collabState?.active ? { ...transitioned, next } : transitioned
