@@ -1,8 +1,18 @@
-// deleteSpecByKey 服务动词测试（spec-discard-and-delete 任务 28/29，架构 §6.1/§6.5/§7）——
+// deleteSpecByKey 服务动词测试（spec-discard-and-delete 任务 28/29/32，架构 §6.1/§6.4/§6.5/§7）——
 // 状态守卫（draft / discarded 放行，其余态 ERR_SPEC_DELETE_NOT_ALLOWED）+ 任务卡守卫
 // 三分支 fail-closed（ERR_SPEC_TASK_CARDS_PRESENT，data.reason 区分——接口级替身注入
 // taskCardsOf，不在测试进程内组装真实 task-loop）+ 单事务删除（行级级联 docs → acs →
-// goals → specs；transitions/reviews 保留）。真库 in-memory。
+// goals → specs；transitions/reviews 保留）+ 提交后盘上文档移除（removeSpecDoc 缝注桩，
+// INV-12 时序 / INV-22b 移除前重查 / 失败 error 留痕）。真库 in-memory。
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { deriveDirName } from '@dsh-forge/lib-path'
 import { openSpecDb, type SpecDomainDb } from '../../host/db/connection.js'
@@ -28,9 +38,17 @@ function emptyCardsFace(): ForgeTasksContainerCardsFace {
   return { listTasks: () => Promise.resolve([]) }
 }
 
+/** 文件移除缝缺省桩（no-op——在场形态；缺席形态由用例自行组装服务构造）。 */
+const noopRemoveSpecDoc = (): void => {}
+
 function harness(
   taskCardsOf: () => ForgeTasksContainerCardsFace | undefined = emptyCardsFace,
   docsFace?: DocsRepoFace,
+  removeSpecDoc: (
+    relPath: string,
+    projectKey: string,
+    cwd: string,
+  ) => void = noopRemoveSpecDoc,
 ) {
   const domain: SpecDomainDb = openSpecDb('.', { file: ':memory:' })
   const diagPayloads: Omit<DiagEventPayload, 'process'>[] = []
@@ -39,6 +57,7 @@ function harness(
     // DocsRepoFace 收窄缝（架构 §6.3）：测试侧组合根注入替身 docs 面，真实现缺省。
     repos: docsFace ? { ...domain.repos, docs: docsFace } : domain.repos,
     writeSpecDoc: () => {},
+    removeSpecDoc,
     taskCardsOf,
     onDiag: (payload) => diagPayloads.push(payload),
   })
@@ -324,7 +343,13 @@ describe('deleteSpecByKey 任务卡守卫三分支 fail-closed（internal-api，
 
       expect(result.docRelPaths).toEqual([DOC])
       expect(h.counts().specs).toBe(0)
-      expect(h.diagPayloads).toHaveLength(0)
+      // 成功埋点（架构 §6.4）：info 级 spec-deleted，唯一诊断
+      expect(h.diagPayloads).toHaveLength(1)
+      expect(h.diagPayloads[0]).toMatchObject({
+        event: 'spec-deleted',
+        level: 'info',
+        projectId: PROJECT_KEY,
+      })
     } finally {
       h.domain.db.close()
     }
@@ -599,3 +624,181 @@ describe('deleteSpecByKey 主根键取法与两处重查（任务 31，架构 §
     }
   })
 })
+
+describe('deleteSpecByKey 提交后盘上文档移除（任务 32，架构 §6.4 / INV-12 / INV-22b）', () => {
+  it('删除事务提交后盘上登记文档被移除：移除缝收 (relPath, projectKey, cwd)，且移除时 spec 行已删（internal-api）', async () => {
+    const root = mkdtempRoot()
+    try {
+      const absDoc = join(root, DOC)
+      mkdirSync(dirname(absDoc), { recursive: true })
+      writeFileSync(absDoc, '# demo\n', 'utf8')
+      const calls: Array<{
+        relPath: string
+        projectKey: string
+        cwd: string
+        specRowsAtCall: number
+      }> = []
+      const h = harness(undefined, undefined, (relPath, projectKey, cwd) => {
+        // 移除时点观测：spec 行数此刻必须为 0——证明移除发生在事务提交之后（INV-12）
+        calls.push({
+          relPath,
+          projectKey,
+          cwd,
+          specRowsAtCall: countOf(h.domain, 'spec_specs'),
+        })
+        rmSync(absDoc)
+      })
+      h.seed()
+      expect(existsSync(absDoc)).toBe(true)
+
+      const result = await h.service.deleteSpecByKey({
+        projectKey: PROJECT_KEY,
+        slug: SLUG,
+        mainRootKey: MAIN_ROOT_KEY,
+        cwd: CWD,
+      })
+
+      expect(result.docRelPaths).toEqual([DOC])
+      // 移除缝恰一次、参数为登记路径 + 归属键 + cwd 透传；盘上文件已消失
+      expect(calls).toEqual([
+        { relPath: DOC, projectKey: PROJECT_KEY, cwd: CWD, specRowsAtCall: 0 },
+      ])
+      expect(existsSync(absDoc)).toBe(false)
+      // 成功埋点仍在：info 级 spec-deleted
+      expect(h.diagPayloads.at(-1)).toMatchObject({
+        event: 'spec-deleted',
+        level: 'info',
+      })
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('移除前重查到登记路径已被新 spec 行占用 → 跳过移除 + warn 留痕，移除缝零调用（INV-22b 场景 B）', async () => {
+    const removed: string[] = []
+    // docs 替身按调用序变档：createSpec 的路径查重（第 1 次）返回 false 放行建 spec；
+    // 删除提交后的移除前重查（第 2 次）返回 true——同 slug 新 spec 已登记同一路径。
+    let relPathChecks = 0
+    const occupiedDocs: DocsRepoFace = {
+      upsert: () => {},
+      getBySpec: () => undefined,
+      relPathTaken: () => {
+        relPathChecks += 1
+        return relPathChecks >= 2
+      },
+      deleteBySpec: () => ({
+        specId: 'removed-spec',
+        relPath: DOC,
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      }),
+    }
+    const h = harness(undefined, occupiedDocs, (relPath) => {
+      removed.push(relPath)
+    })
+    h.seed()
+
+    const result = await h.service.deleteSpecByKey({
+      projectKey: PROJECT_KEY,
+      slug: SLUG,
+      mainRootKey: MAIN_ROOT_KEY,
+    })
+
+    // spec 行照删（返回登记路径），但文件移除被跳过——文件现属新登记，不可删
+    expect(result.docRelPaths).toEqual([DOC])
+    expect(removed).toEqual([])
+    // 诊断恰两条：warn 跳过留痕 + info 成功埋点
+    expect(h.diagPayloads).toHaveLength(2)
+    expect(h.diagPayloads[0]).toMatchObject({
+      event: 'spec-doc-remove-skipped',
+      level: 'warn',
+      projectId: PROJECT_KEY,
+    })
+    expect(h.diagPayloads[0].message).toContain(DOC)
+  })
+
+  it('文档移除失败：spec 行已删不回滚 + error 级 spec-doc-remove-failed 诊断携 slug/relPath/原因，不中断（function）', async () => {
+    const h = harness(undefined, undefined, () => {
+      throw new Error('disk full')
+    })
+    h.seed()
+
+    // 移除失败不外抛——删除调用本身成功返回
+    const result = await h.service.deleteSpecByKey({
+      projectKey: PROJECT_KEY,
+      slug: SLUG,
+      mainRootKey: MAIN_ROOT_KEY,
+    })
+
+    expect(result.docRelPaths).toEqual([DOC])
+    expect(h.counts()).toEqual({ specs: 0, goals: 0, acs: 0, docs: 0 })
+    expect(h.service.getSpec({ cwd: CWD, slug: SLUG })).toBeUndefined()
+    // 诊断恰两条：error 失败留痕（携 slug/relPath/原因）+ info 成功埋点
+    expect(h.diagPayloads).toHaveLength(2)
+    expect(h.diagPayloads[0]).toMatchObject({
+      event: 'spec-doc-remove-failed',
+      level: 'error',
+      projectId: PROJECT_KEY,
+    })
+    expect(h.diagPayloads[0].message).toContain(SLUG)
+    expect(h.diagPayloads[0].message).toContain(DOC)
+    expect(h.diagPayloads[0].message).toContain('disk full')
+    expect(h.diagPayloads[1]).toMatchObject({
+      event: 'spec-deleted',
+      level: 'info',
+    })
+  })
+
+  it('移除缝缺席：跳过移除并留 error 级诊断（诚实降级），spec 行照删（function）', async () => {
+    const domain: SpecDomainDb = openSpecDb('.', { file: ':memory:' })
+    try {
+      const diagPayloads: Omit<DiagEventPayload, 'process'>[] = []
+      const service: ForgeSpecsService = createForgeSpecsService({
+        db: domain.db,
+        repos: domain.repos,
+        writeSpecDoc: () => {},
+        // 缺席形态：不注入 removeSpecDoc（§6.4 诚实降级面）
+        taskCardsOf: emptyCardsFace,
+        onDiag: (payload) => diagPayloads.push(payload),
+      })
+      service.createSpec({
+        cwd: CWD,
+        slug: SLUG,
+        title: '演示规格',
+        goals: [{ title: '目标一', acs: ['判据 A'] }],
+        docRelPath: DOC,
+      })
+
+      const result = await service.deleteSpecByKey({
+        projectKey: PROJECT_KEY,
+        slug: SLUG,
+        mainRootKey: MAIN_ROOT_KEY,
+      })
+
+      expect(result.docRelPaths).toEqual([DOC])
+      expect(
+        (
+          domain.db.prepare('SELECT COUNT(*) AS n FROM spec_specs').get() as {
+            n: number
+          }
+        ).n,
+      ).toBe(0)
+      // 诊断恰两条：error 缺席留痕 + info 成功埋点
+      expect(diagPayloads).toHaveLength(2)
+      expect(diagPayloads[0]).toMatchObject({
+        event: 'spec-doc-remove-failed',
+        level: 'error',
+        projectId: PROJECT_KEY,
+      })
+      expect(diagPayloads[0].message).toContain('removeSpecDoc')
+      expect(diagPayloads[0].message).toContain(DOC)
+    } finally {
+      domain.db.close()
+    }
+  })
+})
+
+/** 测试临时根（mkdtemp 单源——每用例独立目录，用例自清理）。 */
+function mkdtempRoot(): string {
+  return mkdtempSync(join(tmpdir(), 'dsh-spec-delete-'))
+}

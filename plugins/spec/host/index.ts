@@ -6,7 +6,8 @@
 // 1.4 起 host/index.ts 兼作 cordis 装配入口（loader 只认 default 导出函数，
 // 组合层 cordis.patch.yml 单行 insert 挂载）：
 //   ① 单装缺省装配：assembleSpecServices（db 缺省路径 / forgeSpecs 服务常驻 / 文档写缝
-//      真实现三件单源，assembly/default-assembly.ts）；
+//      与文档移除缝真实现 / 任务卡守卫缝透传——spec-discard-and-delete §6.4/§7.1，
+//      assembly/default-assembly.ts 单源）；
 //   ② 具名服务 provide：forgeSpecs（cordis reflect.provide 官方面——域逻辑唯一事实源）；
 //   ③ 单装工具族注册：六动词经官方 ctx.tools.register 正门逐枚注册（unmount 全撤回；
 //      注册注销两径诊断留痕——tools 必要依赖直取劣形即崩）；

@@ -146,6 +146,10 @@ export interface SpecVerbDeps {
     projectKey: string,
     cwd: string,
   ) => void
+  /** 文件移除缝（写缝 writeSpecDoc 的对称位，spec-discard-and-delete §6.4）：
+   *  装配面注真实现（按 projectKey 解析检出根 + fs.rm），测试注桩。缺席 = 跳过移除
+   *  并按 error 级诊断留痕（诚实降级）；移除抛错不回滚（spec 行已删），error 留痕。 */
+  removeSpecDoc?: (relPath: string, projectKey: string, cwd: string) => void
   generateId?: () => string
   now?: () => string
   /** M4 专家门挂缝（guards.ts seam 单源） */
@@ -239,12 +243,16 @@ export interface ForgeSpecsService {
   /** GUI 径专用删除（不进 cwd 动词面，架构 §6.1）：状态守卫 → 任务卡守卫（§7.3
    *  fail-closed 三分支，查询键 = mainRootKey 归拢主根键 §7.2）→ 提交前任务卡复查
    *  → 单事务删除（事务体内重查 spec 现值 §6.1 第 4 条；docs → acs → goals → specs
-   *  行级级联），返回被移除文档的登记路径列表。异步（任务卡查询面为 Promise）。 */
+   *  行级级联），返回被移除文档的登记路径列表；事务提交后按登记路径移除盘上文档
+   *  （INV-12 提交后时序 / INV-22b 移除前重查，失败经诊断留痕不回滚）。异步（任务卡
+   *  查询面为 Promise）。 */
   deleteSpecByKey(input: {
     projectKey: string
     slug: string
     /** 任务卡守卫查询键：locateInFamily 返回的归拢主根键——spec 行按命中键删，卡按主根键查 */
     mainRootKey: string
+    /** 调用会话检出根（可选——文件移除缝检出根解析的回退锚，写缝 cwd 同位） */
+    cwd?: string
   }): Promise<{
     docRelPaths: readonly string[]
   }>
@@ -318,6 +326,7 @@ export function createForgeSpecsService(deps: SpecVerbDeps): ForgeSpecsService {
     db,
     repos,
     writeSpecDoc,
+    removeSpecDoc,
     generateId = () => randomUUID(),
     now = () => new Date().toISOString(),
     transitionGuards = [],
@@ -426,6 +435,64 @@ export function createForgeSpecsService(deps: SpecVerbDeps): ForgeSpecsService {
     if (cards.length > 0) {
       rejectTaskCards(projectKey, slug, 'cards-present', cards.length)
     }
+  }
+
+  /**
+   * 提交后盘上文档移除（spec-discard-and-delete §6.4 / INV-12 / INV-22b）：调用时点在
+   * 删除事务提交之后、spec 行已删——本段只做文件移除与诊断留痕，零 DB 写、不抛错、
+   * 不回滚（移除失败不是 SpecError，架构 §6.5）。
+   *   ① 移除缝缺席 → error 留痕跳过（诚实降级，不静默）；
+   *   ② 移除前以登记路径重查 docs 行（竞窗②）：已被同 projectKey 新登记占用（同 slug
+   *      重建场景 B）→ warn 留痕跳过，不删新 spec 的文件；
+   *   ③ 移除抛错 → error 留痕（spec-doc-remove-failed，携 slug/relPath/原因），单路径
+   *      失败不中断其余路径。
+   * 成功路径末尾统一发 info 'spec-deleted' 埋点。
+   */
+  function removeDocsAfterCommit(
+    projectKey: string,
+    slug: string,
+    cwd: string,
+    docRelPaths: readonly string[],
+  ): void {
+    for (const relPath of docRelPaths) {
+      if (removeSpecDoc === undefined) {
+        emitDiagOrFallback(onDiag, {
+          event: 'spec-doc-remove-failed',
+          level: 'error',
+          message: `盘上文档移除缝缺席（removeSpecDoc）——跳过移除：slug=${slug} relPath=${relPath}`,
+          projectId: projectKey,
+        })
+        continue
+      }
+      if (repos.docs.relPathTaken(relPath, projectKey)) {
+        emitDiagOrFallback(onDiag, {
+          event: 'spec-doc-remove-skipped',
+          level: 'warn',
+          message: `盘上文档登记路径已被新 spec 占用——跳过移除：slug=${slug} relPath=${relPath}`,
+          projectId: projectKey,
+        })
+        continue
+      }
+      try {
+        removeSpecDoc(relPath, projectKey, cwd)
+      } catch (cause) {
+        const reason = cause instanceof Error ? cause.message : String(cause)
+        emitDiagOrFallback(onDiag, {
+          event: 'spec-doc-remove-failed',
+          level: 'error',
+          message: `盘上文档移除失败（spec 行已删不回滚）：slug=${slug} relPath=${relPath} ${reason}`,
+          projectId: projectKey,
+        })
+      }
+    }
+    emitDiagOrFallback(onDiag, {
+      event: 'spec-deleted',
+      level: 'info',
+      message: `spec 已删除：slug=${slug} docRelPaths=${
+        docRelPaths.length > 0 ? docRelPaths.join(', ') : '(无登记文档)'
+      }`,
+      projectId: projectKey,
+    })
   }
 
   function locate(projectKey: string, slug: string): SpecRow {
@@ -739,7 +806,7 @@ export function createForgeSpecsService(deps: SpecVerbDeps): ForgeSpecsService {
       })
     },
 
-    async deleteSpecByKey({ projectKey, slug, mainRootKey }) {
+    async deleteSpecByKey({ projectKey, slug, mainRootKey, cwd }) {
       const spec = locate(projectKey, slug)
       assertSpecDeletable(spec)
       // 任务卡守卫（架构 §6.1 第 3 条，三分支 fail-closed 见 §7.3）：查询键 = 归拢
@@ -751,7 +818,7 @@ export function createForgeSpecsService(deps: SpecVerbDeps): ForgeSpecsService {
       // transaction.ts，bug 46f106c5），任务卡在 task-loop 自持库无法进 spec 同步
       // 事务；复查后、提交前新卡入容器的残余窗口按 formal-verifier 建议明示接受。
       await assertNoContainerTaskCards(mainRootKey, slug)
-      return withTransaction(db, () => {
+      const { docRelPaths } = withTransaction(db, () => {
         // 事务内重查守卫（竞窗①，架构 §6.1 第 4 条）：现值仍在开放集才继续，
         // 否则同码抛错整体回滚——关闭「守卫通过后、事务执行前 spec 被并发流转」窗口。
         const current = repos.specs.getBySlug(projectKey, slug)
@@ -771,7 +838,10 @@ export function createForgeSpecsService(deps: SpecVerbDeps): ForgeSpecsService {
         repos.specs.deleteById(current.id)
         return { docRelPaths: doc?.relPath ? [doc.relPath] : [] }
       })
-      // 插入位（后续任务）：事务提交后按 docRelPaths 移除盘上文档（移除前重查 docs 行，架构 §6.4）
+      // 提交后按事务内读出的登记路径快照移除盘上文档（INV-12 时序）——提交后重查不到
+      // 登记行（行已删），移除段零 DB 写、失败只留痕不回滚。
+      removeDocsAfterCommit(projectKey, slug, cwd ?? '', docRelPaths)
+      return { docRelPaths }
     },
 
     // startSpec 已随 plugin-interaction-contract M1 服务面收窄移除——开工触发改由
