@@ -33,6 +33,7 @@ import {
   storageDiag,
   type DiagEmitter,
 } from '../storage/diag.js'
+import { guardOverwriteClean, type GitStatusProbe } from './write.js'
 import type {
   KnowledgeMergeOutcome,
   KnowledgeMergeQuery,
@@ -44,6 +45,8 @@ import type {
 export interface SupersedeGatewayDeps {
   readonly db: Database.Database
   readonly emit?: DiagEmitter
+  /** git status 探针缝（knowledge-worktree-multi-checkout §3.2 覆写保护——缺省 = 生产探针） */
+  readonly gitStatusProbe?: GitStatusProbe
 }
 
 /** entries 投影行（supersede 面消费列） */
@@ -191,6 +194,15 @@ export function createSupersedeGateway(deps: SupersedeGatewayDeps) {
     data.merged_into = q.winnerId
     if (wasConfirmed) data.status = 'superseded'
     const serialized = matter.stringify(parsed.content, data)
+    // 覆写保护（knowledge-worktree-multi-checkout §3.2）：merged_into 正本回写前查未提交改动
+    guardOverwriteClean({
+      filePath: read.authority.file_path,
+      event: KNOWLEDGE_SUPERSEDE_EVENT,
+      emit,
+      ...(deps.gitStatusProbe !== undefined
+        ? { probe: deps.gitStatusProbe }
+        : {}),
+    })
     writeFileSync(read.authority.file_path, serialized, 'utf8')
     const newStatus: EntryStatus = wasConfirmed
       ? 'superseded'
@@ -314,6 +326,15 @@ export function createSupersedeGateway(deps: SupersedeGatewayDeps) {
     ) {
       restoredStatus = data.status
     }
+    // 覆写保护（knowledge-worktree-multi-checkout §3.2）：驳回逆向正本回写前查未提交改动
+    guardOverwriteClean({
+      filePath: read.authority.file_path,
+      event: KNOWLEDGE_SUPERSEDE_EVENT,
+      emit,
+      ...(deps.gitStatusProbe !== undefined
+        ? { probe: deps.gitStatusProbe }
+        : {}),
+    })
     writeFileSync(
       read.authority.file_path,
       matter.stringify(parsed.content, data),

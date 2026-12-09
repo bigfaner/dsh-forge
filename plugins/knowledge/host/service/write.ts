@@ -7,7 +7,8 @@
 // ——只给归并建议不拒收；「同 id 版本化」与 candidate_of 挂起互斥（§2.3）。
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { spawnSync } from 'node:child_process'
 import { setTimeout as sleep } from 'node:timers/promises'
 import matter from 'gray-matter'
 import type Database from '@dsh-forge/lib-db'
@@ -39,6 +40,84 @@ import { KNOWLEDGE_TYPES } from './types.js'
 export interface WriteGatewayDeps {
   readonly db: Database.Database
   readonly emit?: DiagEmitter
+  /** git status 探针缝（knowledge-worktree-multi-checkout §3.2 覆写保护——缺省 = 生产探针） */
+  readonly gitStatusProbe?: GitStatusProbe
+}
+
+// ── 覆写保护（knowledge-worktree-multi-checkout §3.2）：覆写已跟踪文件前查主检出
+//    工作区该文件是否有未提交改动——git status --porcelain -- <file> 探针缝。
+//    有未提交改动 → 拒绝并抛 typed 错误 ERR_KNOWLEDGE_DIRTY_WORKTREE（提示人审）；
+//    git 不可用 → 放行并记 warn（无法核验不硬拒）。
+
+/** git status 探针缝（测试注入桩；生产 = probeGitStatus 真探针） */
+export type GitStatusProbe = (filePath: string) => string
+
+/** 生产探针：git status --porcelain -- <file>（只读查询，零 git 变更操作）；git 不可用抛错 */
+export function probeGitStatus(filePath: string): string {
+  const result = spawnSync('git', ['status', '--porcelain', '--', filePath], {
+    cwd: dirname(filePath),
+    windowsHide: true,
+    timeout: 5000,
+    encoding: 'utf8',
+  })
+  if (result.error !== undefined || result.status !== 0) {
+    throw new Error(
+      `git status 探针失败：${result.error !== undefined ? String(result.error) : `退出码 ${String(result.status)} ${(result.stderr ?? '').trim()}`}`,
+    )
+  }
+  return result.stdout ?? ''
+}
+
+/** 覆写拒绝 typed 错误（RPC 边界序列化 { code, message, data }——ERR_KNOWLEDGE_DIRTY_WORKTREE 409） */
+export class KnowledgeDirtyWorktreeError extends Error {
+  readonly code = 'ERR_KNOWLEDGE_DIRTY_WORKTREE' as const
+  readonly data: { filePath: string; statusOutput: string }
+
+  constructor(filePath: string, statusOutput: string) {
+    super(
+      `主检出工作区该文件存在未提交改动，拒绝覆写（请人工审阅后提交或还原）：${filePath}`,
+    )
+    this.name = 'KnowledgeDirtyWorktreeError'
+    this.data = { filePath, statusOutput }
+  }
+}
+
+/**
+ * 覆写守卫（write/supersede/review 三面共用）：真实覆写语句前调用。porcelain 非空
+ * → 抛 KnowledgeDirtyWorktreeError；探针抛错（git 不可用）→ 放行并记 warn（禁静默）。
+ */
+export function guardOverwriteClean(args: {
+  filePath: string
+  event: string
+  emit?: DiagEmitter
+  probe?: GitStatusProbe
+}): void {
+  let output: string
+  try {
+    output = (args.probe ?? probeGitStatus)(args.filePath)
+  } catch (cause) {
+    emitStorageDiag(
+      args.emit,
+      storageDiag(
+        'warn',
+        args.event,
+        `覆写前未提交改动检查不可用（git 探针失败），放行覆写：${args.filePath}（${String(cause)}）`,
+        { cwd: args.filePath },
+      ),
+    )
+    return
+  }
+  if (output.trim() === '') return
+  emitStorageDiag(
+    args.emit,
+    storageDiag(
+      'warn',
+      args.event,
+      `覆写拒绝（主检出有未提交改动）：${args.filePath}`,
+      { cwd: args.filePath },
+    ),
+  )
+  throw new KnowledgeDirtyWorktreeError(args.filePath, output)
 }
 
 // ── slug id 生成链（§2.2 身份层） ──
@@ -850,6 +929,15 @@ export function createWriteGateway(deps: WriteGatewayDeps) {
       } else {
         continue
       }
+      // 覆写保护（knowledge-worktree-multi-checkout §3.2）：升格产物写回已跟踪文件前查未提交改动
+      guardOverwriteClean({
+        filePath: v.file_path,
+        event: KNOWLEDGE_CONFIRM_EVENT,
+        emit,
+        ...(deps.gitStatusProbe !== undefined
+          ? { probe: deps.gitStatusProbe }
+          : {}),
+      })
       writeFileSync(v.file_path, matter.stringify(parsed.content, data), 'utf8')
     }
     // DB 面（同事务）：权威指针前移 + rank 派生 + FTS 权威面刷新

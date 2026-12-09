@@ -9,6 +9,7 @@
 // 无孤儿中间态。id 缺席的存量文件不入实体表（skipped 计数——存量收编任务补发 id 后入表）。
 import { existsSync, readFileSync } from 'node:fs'
 import type Database from '@dsh-forge/lib-db'
+import { MARKER_PATTERN } from '@dsh-forge/lib-path'
 import { withImmediateTransaction } from './concurrency.js'
 import { parseKnowledgeFile } from './parser.js'
 import { scanKnowledgeDir } from './scan.js'
@@ -147,6 +148,14 @@ export function rebuildKnowledgeIndex(
     const liveDomains = new Map<string, Set<string>>()
     let skipped = 0
     for (const row of registryRows) {
+      // worktree 目录跳过（knowledge-worktree-multi-checkout §3.2）：worktree 自己的
+      // .knowledge/ 不注册、不索引、不读——MARKER_PATTERN 判别（lib-path 单源，不抄字面量），
+      // 存量迁移前的残留 worktree 行其目录内容零入索引
+      if (
+        MARKER_PATTERN.test(row.ws_path) ||
+        MARKER_PATTERN.test(row.knowledge_dir)
+      )
+        continue
       // 目录缺席行 = 零条目（装载期回填径——bug d927e8dc：注册行落表跳过 .knowledge
       // 物化，目录延迟至首次条目写入；不可达非 ENOENT 仍 fail-loud 由 scanKnowledgeDir 收口）
       if (!existsSync(row.knowledge_dir)) continue

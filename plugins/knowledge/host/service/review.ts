@@ -46,11 +46,14 @@ import {
   type DiagEmitter,
 } from '../storage/diag.js'
 import { validateDomainPath } from './internal.js'
+import { guardOverwriteClean, type GitStatusProbe } from './write.js'
 
 /** 裁决面依赖（service 工厂注入） */
 export interface ReviewGatewayDeps {
   readonly db: Database.Database
   readonly emit?: DiagEmitter
+  /** git status 探针缝（knowledge-worktree-multi-checkout §3.2 覆写保护——缺省 = 生产探针） */
+  readonly gitStatusProbe?: GitStatusProbe
 }
 
 /** entries 行（裁决面消费列——rid 供逐条回执 entryId） */
@@ -225,6 +228,15 @@ export function createReviewGateway(deps: ReviewGatewayDeps) {
         } else {
           continue
         }
+        // 覆写保护（knowledge-worktree-multi-checkout §3.2）：批量升格正本回写前查未提交改动
+        guardOverwriteClean({
+          filePath: v.file_path,
+          event: KNOWLEDGE_CONFIRM_EVENT,
+          emit,
+          ...(deps.gitStatusProbe !== undefined
+            ? { probe: deps.gitStatusProbe }
+            : {}),
+        })
         writeFileSync(
           v.file_path,
           matter.stringify(parsed.content, data),
@@ -574,6 +586,16 @@ export function createReviewGateway(deps: ReviewGatewayDeps) {
         `YAML round-trip 不等值（注入拒收）：${q.id}`,
       )
     // 新版本文件落盘（同域目录）+ 旧权威降 superseded（保 confirmed_at 曾审标记）
+    // 覆写保护（knowledge-worktree-multi-checkout §3.2）：authority 降级改写前查未提交改动
+    //（守卫先于新版本文件落盘——拒绝时零落盘残留）
+    guardOverwriteClean({
+      filePath: authority.file_path,
+      event: KNOWLEDGE_META_EDIT_EVENT,
+      emit,
+      ...(deps.gitStatusProbe !== undefined
+        ? { probe: deps.gitStatusProbe }
+        : {}),
+    })
     const fileTs = versionTs.replace(/[-:]/g, '').replace(/\./g, '')
     const newPath = join(dirname(authority.file_path), `${fileTs}.md`)
     writeFileSync(newPath, serialized, 'utf8')

@@ -340,4 +340,36 @@ describe('rebuildKnowledgeIndex（stage② 文档权威对账）', () => {
     expect(report).toEqual({ indexed: 0, skipped: 0, purged: 0 })
     db.close()
   })
+
+  it('worktree 目录跳过（knowledge-worktree-multi-checkout §3.2 AC 4.4）：MARKER_PATH 注册行的合法 md 零入索引', () => {
+    const root = tmpRoot()
+    const { db, knowledgeDir } = setup(root)
+    buildCorpus(knowledgeDir)
+    // worktree 残留行（真实目录形态：MARKER_PATTERN 命中的注册行 + 合法条目文件）
+    const wtWsPath = join(root, 'main', '.forge', 'worktrees', 'wt-a')
+    const wtKnowledgeDir = join(wtWsPath, '.knowledge')
+    mkdirSync(wtKnowledgeDir, { recursive: true })
+    writeFileSync(
+      join(wtKnowledgeDir, 'wt-entry-v1.md'),
+      `---\nid: wt-entry\ntitle: Worktree Entry\nsummary: worktree 目录条目\nkeywords: [wt]\nstatus: confirmed\nversion_ts: 2026-01-01T00:00:00.000Z\n---\n\n正文。`,
+      'utf8',
+    )
+    createKnowledgeRegistry(db).upsert(wtWsPath, wtKnowledgeDir)
+
+    const report = rebuildKnowledgeIndex(db)
+    // 计数只含主检出行 corpus；worktree 条目零入索引
+    expect(report.indexed).toBe(5)
+    const ids = entryRows(db).map((r) => r.id)
+    expect(ids).not.toContain('wt-entry')
+    const wtVersions = db
+      .prepare<
+        unknown[],
+        { n: number }
+      >(`SELECT COUNT(*) AS n FROM knowledge_entry_versions WHERE id = 'wt-entry'`)
+      .get()
+    expect(wtVersions).toEqual({ n: 0 })
+    // 主检出行条目照常收编（既有行为零回归）
+    expect(ids).toContain('auth-1')
+    db.close()
+  })
 })
