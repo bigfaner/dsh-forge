@@ -495,6 +495,12 @@ export interface ForgeSpecsRpc {
     readonly to: string
     readonly note?: string
   }): Promise<{ readonly slug: string; readonly specStatus: string }>
+  /** 删除写面（spec-discard-and-delete 23——GUI 专用端点，不进 agent 工具注册面）；
+   *  draft/discarded 之外态与任务卡守卫拒绝均 typed 拒绝（RpcClientError.code 保真过 wire） */
+  deleteSpec(q: {
+    readonly projectId: string
+    readonly slug: string
+  }): Promise<{ readonly docRelPaths: readonly string[] }>
 }
 
 // ── Roadmap DTO 窄镜像（2.18——形状权威 = plugins/spec host/assembly/typert-remotes.ts
@@ -624,6 +630,12 @@ export function createForgeRpcClient(): ForgeRpcClient {
         invokeRemote<{ readonly slug: string; readonly specStatus: string }>(
           'forgeSpecs',
           'transition',
+          [q],
+        ),
+      deleteSpec: (q) =>
+        invokeRemote<{ readonly docRelPaths: readonly string[] }>(
+          'forgeSpecs',
+          'deleteSpec',
           [q],
         ),
     },

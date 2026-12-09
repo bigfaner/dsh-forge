@@ -10,7 +10,7 @@ import type { ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { act } from 'react'
-import { installForgeRemoteFace } from '../../rpc.js'
+import { installForgeRemoteFace, RpcClientError } from '../../rpc.js'
 import type { ForgeRpcClient, SpecCardDto, SpecDetailDto } from '../../rpc.js'
 import type { DirListing } from '@dsh-forge/lib-api/dto/fs'
 import {
@@ -19,6 +19,7 @@ import {
   SpecStatusChips,
   SpecTab,
   filterSpecsByStatuses,
+  specDeleteAvailable,
   specMetaRows,
   specSessionRequest,
   specStatusCounts,
@@ -89,6 +90,9 @@ function specsClientOf(
     readonly to: string
     readonly note?: string
   }) => Promise<{ readonly slug: string; readonly specStatus: string }>,
+  remove?: (q: { readonly slug: string }) => Promise<{
+    readonly docRelPaths: readonly string[]
+  }>,
 ): typeof overviewSpecsRpcFactory {
   const defaultTransition = async (q: {
     readonly slug: string
@@ -97,10 +101,14 @@ function specsClientOf(
     slug: q.slug,
     specStatus: q.to,
   })
+  const defaultRemove = async (): Promise<{
+    readonly docRelPaths: readonly string[]
+  }> => ({ docRelPaths: [] })
   return () => ({
     list: () => list(),
     detail: (q) => detail(q.slug),
     transition: (q) => (transition ?? defaultTransition)(q),
+    deleteSpec: (q) => (remove ?? defaultRemove)(q),
   })
 }
 
@@ -489,6 +497,7 @@ describe('SpecTab（数据路 + 失败两支分开 + 行形态）', () => {
         },
         detail: () => Promise.resolve({ ...CARDS[0]!, goals: [] }),
         transition: () => Promise.reject(new Error('unused')),
+        deleteSpec: () => Promise.reject(new Error('unused')),
       }),
     })
     expect(host.querySelector('[data-dswf-ov-specs]')).not.toBeNull()
@@ -1009,6 +1018,233 @@ describe('SpecTab（数据路 + 失败两支分开 + 行形态）', () => {
     expect(
       diags.some((line) => line.includes('forgeSpecs/transition 失败')),
     ).toBe(true)
+  })
+
+  it('删除钮可见性（AC-1/AC-2）：draft/discarded 呈现且位于「流转」之后；其余态不渲染', async () => {
+    const host = await renderSpecTab({
+      makeSpecsClient: specsClientOf(
+        async () => [
+          card({ slug: 'spec-draft', specStatus: 'draft' }),
+          card({ slug: 'spec-discarded', specStatus: 'discarded' }),
+          card({ slug: 'spec-appr', specStatus: 'awaiting_approval' }),
+          card({ slug: 'spec-prog', specStatus: 'in_progress' }),
+          card({ slug: 'spec-acc', specStatus: 'awaiting_acceptance' }),
+          card({ slug: 'spec-done', specStatus: 'completed' }),
+        ],
+        async () => ({ ...CARDS[0]!, goals: [] }),
+      ),
+    })
+    expect(
+      host.querySelector('[data-dswf-ov-spec-delete="spec-draft"]'),
+    ).not.toBeNull()
+    expect(
+      host.querySelector('[data-dswf-ov-spec-delete="spec-discarded"]'),
+    ).not.toBeNull()
+    for (const slug of ['spec-appr', 'spec-prog', 'spec-acc', 'spec-done']) {
+      expect(
+        host.querySelector(`[data-dswf-ov-spec-delete="${slug}"]`),
+      ).toBeNull()
+    }
+    // 同族文字钮（不混排图标钮）+ 官方 Tooltip 文案 + 位置在「流转」之后
+    const del = host.querySelector<HTMLButtonElement>(
+      '[data-dswf-ov-spec-delete="spec-draft"]',
+    )!
+    expect(del.textContent).toBe('删除')
+    expect(del.className).toContain('dswf-ov-act')
+    const siblings = [...del.closest('.dswf-ov-parent')!.children]
+    expect(siblings.findIndex((el) => el.contains(del))).toBeGreaterThan(
+      siblings.findIndex((el) =>
+        el.contains(
+          host.querySelector('[data-dswf-ov-spec-advance="spec-draft"]')!,
+        ),
+      ),
+    )
+  })
+
+  it('纯投影 specDeleteAvailable：draft/discarded 放行、其余态封闭拒绝', () => {
+    expect(specDeleteAvailable('draft')).toBe(true)
+    expect(specDeleteAvailable('discarded')).toBe(true)
+    for (const status of [
+      'awaiting_approval',
+      'approved',
+      'in_progress',
+      'awaiting_acceptance',
+      'completed',
+    ]) {
+      expect(specDeleteAvailable(status)).toBe(false)
+    }
+  })
+
+  it('点击删除先弹确认框（AC-3）：标题/正文含标题与 slug；取消 → 零删除调用、清单不重拉、弹框关', async () => {
+    const calls: unknown[] = []
+    let lists = 0
+    const host = await renderSpecTab({
+      makeSpecsClient: specsClientOf(
+        async () => {
+          lists += 1
+          return CARDS
+        },
+        async () => ({ ...CARDS[0]!, goals: [] }),
+        undefined,
+        async (q) => {
+          calls.push(q)
+          return { docRelPaths: [] }
+        },
+      ),
+    })
+    expect(lists).toBe(1)
+    expect(document.body.querySelector('[data-dswf-ov-sdel]')).toBeNull()
+    await act(async () => {
+      host
+        .querySelector<HTMLButtonElement>(
+          '[data-dswf-ov-spec-delete="spec-a"]',
+        )!
+        .click()
+    })
+    const dialog = document.body.querySelector('[data-dswf-ov-sdel]')
+    expect(dialog).not.toBeNull()
+    expect(document.body.textContent).toContain('删除 spec')
+    expect(dialog!.textContent).toContain('标题 spec-a')
+    expect(dialog!.textContent).toContain('spec-a')
+    expect(dialog!.textContent).toContain('不可恢复')
+    await act(async () => {
+      document.body
+        .querySelector<HTMLButtonElement>('[data-dswf-ov-sdel-cancel]')!
+        .click()
+    })
+    // 取消 = 零删除 + 清单不重拉 + spec 行不变
+    expect(calls).toEqual([])
+    expect(document.body.querySelector('[data-dswf-ov-sdel]')).toBeNull()
+    expect(lists).toBe(1)
+    expect(
+      host.querySelector('[data-dswf-ov-spec-parent="spec-a"]'),
+    ).not.toBeNull()
+  })
+
+  it('确认删除：forgeSpecs.deleteSpec（projectId+slug）→ 弹框关 + 清单重拉 + 行消失', async () => {
+    const calls: unknown[] = []
+    let lists = 0
+    const host = await renderSpecTab({
+      makeSpecsClient: specsClientOf(
+        async () => {
+          lists += 1
+          return lists === 1 ? CARDS : [CARDS[1]!]
+        },
+        async () => ({ ...CARDS[0]!, goals: [] }),
+        undefined,
+        async (q) => {
+          calls.push(q)
+          return { docRelPaths: ['.forge/specs/spec-a/spec.md'] }
+        },
+      ),
+    })
+    await act(async () => {
+      host
+        .querySelector<HTMLButtonElement>(
+          '[data-dswf-ov-spec-delete="spec-a"]',
+        )!
+        .click()
+    })
+    expect(document.body.querySelector('[data-dswf-ov-sdel]')).not.toBeNull()
+    await act(async () => {
+      document.body
+        .querySelector<HTMLButtonElement>('[data-dswf-ov-sdel-confirm]')!
+        .click()
+    })
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(calls).toEqual([{ projectId: 'p1', slug: 'spec-a' }])
+    expect(document.body.querySelector('[data-dswf-ov-sdel]')).toBeNull()
+    expect(lists).toBe(2)
+    expect(host.querySelector('[data-dswf-ov-spec-parent="spec-a"]')).toBeNull()
+  })
+
+  it('任务卡守卫拒绝（ERR_SPEC_TASK_CARDS_PRESENT）→ 弹框留场 + 错误条 + diag 留痕', async () => {
+    const diags: string[] = []
+    installForgeRemoteFace(
+      () => undefined,
+      (line) => diags.push(line),
+    )
+    const host = await renderSpecTab({
+      makeSpecsClient: specsClientOf(
+        async () => CARDS,
+        async () => ({ ...CARDS[0]!, goals: [] }),
+        undefined,
+        async () => {
+          throw new RpcClientError({
+            code: 'ERR_SPEC_TASK_CARDS_PRESENT',
+            message: '该 spec 容器下仍有任务卡',
+            details: { cardCount: 3 },
+          })
+        },
+      ),
+    })
+    await act(async () => {
+      host
+        .querySelector<HTMLButtonElement>(
+          '[data-dswf-ov-spec-delete="spec-a"]',
+        )!
+        .click()
+    })
+    await act(async () => {
+      document.body
+        .querySelector<HTMLButtonElement>('[data-dswf-ov-sdel-confirm]')!
+        .click()
+    })
+    await act(async () => {
+      await Promise.resolve()
+    })
+    // 确认框留场（不关闭）+ 错误条
+    expect(document.body.querySelector('[data-dswf-ov-sdel]')).not.toBeNull()
+    expect(
+      document.body
+        .querySelector('[data-dswf-ov-sdel-error]')
+        ?.getAttribute('data-dswf-ov-sdel-error'),
+    ).toBe('task-cards')
+    expect(
+      document.body.querySelector('[role="alert"]')?.textContent,
+    ).toContain('删除被拒绝')
+    expect(
+      diags.some((line) => line.includes('forgeSpecs/deleteSpec 失败')),
+    ).toBe(true)
+  })
+
+  it('其余 rpc 失败 → 同口径弹框留场 + 通用错误条', async () => {
+    const host = await renderSpecTab({
+      makeSpecsClient: specsClientOf(
+        async () => CARDS,
+        async () => ({ ...CARDS[0]!, goals: [] }),
+        undefined,
+        async () => {
+          throw new Error('通道断裂')
+        },
+      ),
+    })
+    await act(async () => {
+      host
+        .querySelector<HTMLButtonElement>(
+          '[data-dswf-ov-spec-delete="spec-a"]',
+        )!
+        .click()
+    })
+    await act(async () => {
+      document.body
+        .querySelector<HTMLButtonElement>('[data-dswf-ov-sdel-confirm]')!
+        .click()
+    })
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(document.body.querySelector('[data-dswf-ov-sdel]')).not.toBeNull()
+    expect(
+      document.body
+        .querySelector('[data-dswf-ov-sdel-error]')
+        ?.getAttribute('data-dswf-ov-sdel-error'),
+    ).toBe('rpc')
+    expect(
+      document.body.querySelector('[role="alert"]')?.textContent,
+    ).toContain('删除失败')
   })
 
   it('子 tab 显示名（1.2）：OVERVIEW_SUBTABS spec 位 label = “Spec”（键与锚不变）', async () => {

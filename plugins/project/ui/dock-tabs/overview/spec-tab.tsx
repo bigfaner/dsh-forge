@@ -1,7 +1,8 @@
 // G3 spec 子 tab 本体（overview-dockkit-alignment——对齐 apps/web 提案子 tab 形态）：
 // 状态 chips 行（六态中文：草稿/送审中/已批准/进行中/待验收/已完成）+ 列表行（标题 +
 // 状态 tag + 打开入口[打开新会话——onStartSession 缺席 = 不呈现，降级安全] + 状态流转钮
-// [终态无出边 = 不呈现；点击开 SpecTransitionDialog]）+ 行展开元数据（两列网格：标识 |
+// [终态无出边 = 不呈现；点击开 SpecTransitionDialog] + 删除钮[spec-discard-and-delete 23——
+// draft/discarded 才呈现；点击开 SpecDeleteDialog 确认框] + 行展开元数据（两列网格：标识 |
 // 档位 / Goal·AC | 更新；文档区在最下方——本体行与目录其余文件合一清单「文档（N 篇）」
 // [detail 按需装载——doc 悬空态标注]）。SpecCardDto 字段面消费——mode/谱系/作者无等价物不映射（spec 裁定留痕）。
 // 数据源 = forgeSpecs Typert namespace（overviewSpecsRpcFactory 单门——rpc.ts specs 切片）。
@@ -55,10 +56,26 @@ import {
   SPEC_TRANSITION_MATRIX,
   SpecTransitionDialog,
 } from './spec-transition-dialog.js'
+import { SpecDeleteDialog } from './spec-delete-dialog.js'
 import './overview.css'
 
 /** 行头状态流转钮文案（单点——改名只动此行） */
 export const SPEC_ADVANCE_LABEL = '流转'
+
+/** 行头删除钮文案（单点——改名只动此行） */
+export const SPEC_DELETE_LABEL = '删除'
+
+/** 删除开放状态集（draft / discarded——plugins/spec host 删除守卫白名单的 UI 消费边；
+ *  其余状态不渲染删除钮——design/ui.md §3.1 可见性规则） */
+const SPEC_DELETE_OPEN_STATUSES: ReadonlySet<string> = new Set([
+  'draft',
+  'discarded',
+])
+
+/** 行头删除钮可见性（纯投影——开放集之外不渲染） */
+export function specDeleteAvailable(specStatus: string): boolean {
+  return SPEC_DELETE_OPEN_STATUSES.has(specStatus)
+}
 
 /** Spec 六态值域（形状权威 = plugins/spec status-machines SPEC_STATES——行序 = 生命周期序） */
 export const SPEC_STATUSES = [
@@ -376,6 +393,8 @@ export function SpecTab({
   >(new Map())
   // 流转对话框目标行（null = 关闭）
   const [advanceTarget, setAdvanceTarget] = useState<SpecCardDto | null>(null)
+  // 删除确认对话框目标行（null = 关闭）
+  const [deleteTarget, setDeleteTarget] = useState<SpecCardDto | null>(null)
   const seqRef = useRef(0)
 
   // 列路：mount / projectId / search / 手动刷新 nonce（序号守卫——快速切换不串台）
@@ -528,9 +547,8 @@ export function SpecTab({
     [onStartSession, details, makeSpecsClient, makeRpc, projectId],
   )
 
-  // 流转成功：该行详情/文档缓存失效（重展开即重取）+ 清单重拉（状态 tag/chips 计数即时反映）
-  const handleAdvanced = useCallback((slug: string): void => {
-    setAdvanceTarget(null)
+  // 行级失效（重展开即重取）+ 清单重拉——流转成功与删除成功共用
+  const handleRowInvalidated = useCallback((slug: string): void => {
     setDetails((prev) => {
       const next = new Map(prev)
       next.delete(slug)
@@ -543,6 +561,24 @@ export function SpecTab({
     })
     setNonce((n) => n + 1)
   }, [])
+
+  // 流转成功：关闭对话框 + 行级失效
+  const handleAdvanced = useCallback(
+    (slug: string): void => {
+      setAdvanceTarget(null)
+      handleRowInvalidated(slug)
+    },
+    [handleRowInvalidated],
+  )
+
+  // 删除成功：关闭确认框 + 行级失效（同 handleAdvanced 缓存失效 + nonce 重取路径）
+  const handleDeleted = useCallback(
+    (slug: string): void => {
+      setDeleteTarget(null)
+      handleRowInvalidated(slug)
+    },
+    [handleRowInvalidated],
+  )
 
   if (load.kind === 'error') {
     return (
@@ -665,6 +701,20 @@ export function SpecTab({
                         }}
                       >
                         {SPEC_ADVANCE_LABEL}
+                      </button>
+                    </Tooltip>
+                  ) : null}
+                  {specDeleteAvailable(card.specStatus) ? (
+                    <Tooltip label="删除 spec（不可恢复）" portal>
+                      <button
+                        type="button"
+                        className="dswf-ov-act dswf-ov-act-danger"
+                        data-dswf-ov-spec-delete={card.slug}
+                        onClick={() => {
+                          setDeleteTarget(card)
+                        }}
+                      >
+                        {SPEC_DELETE_LABEL}
                       </button>
                     </Tooltip>
                   ) : null}
@@ -802,6 +852,21 @@ export function SpecTab({
           }}
           onDone={() => {
             handleAdvanced(advanceTarget.slug)
+          }}
+          onDiag={forgeDiagEmit}
+        />
+      ) : null}
+      {deleteTarget !== null ? (
+        <SpecDeleteDialog
+          projectId={projectId}
+          slug={deleteTarget.slug}
+          title={deleteTarget.title || deleteTarget.slug}
+          remove={makeSpecsClient().deleteSpec}
+          onCancel={() => {
+            setDeleteTarget(null)
+          }}
+          onDone={() => {
+            handleDeleted(deleteTarget.slug)
           }}
           onDiag={forgeDiagEmit}
         />

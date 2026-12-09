@@ -336,6 +336,14 @@
   background: var(--dsw-alias-interactive-bg-hover);
 }
 
+/* 删除钮破坏性标注（spec-discard-and-delete 23——hover 错误色 alias 令牌，
+   官方 Menu danger 行同语义色；不引 static 原始色） */
+.dswf-ov-act-danger:hover {
+  background: transparent;
+  border-color: var(--dsw-alias-state-error-primary);
+  color: var(--dsw-alias-state-error-primary);
+}
+
 /* ⋯ 行操作钮（提案行——评审流转/更改模式/打开新会话菜单门户） */
 .dswf-ov-more {
   flex: none;
@@ -731,6 +739,20 @@
 }
 
 .dswf-ov-std-err {
+  font-weight: 600;
+  color: var(--dsw-alias-state-error-primary);
+}
+
+/* ── spec 删除确认对话框（官方 Modal children——流转弹框同族单行语言） ── */
+.dswf-ov-sdel-body {
+  margin: 0;
+  font: var(--dsw-font-xs-13);
+  color: var(--dsw-alias-label-secondary);
+}
+
+.dswf-ov-sdel-err {
+  margin: 0;
+  font: var(--dsw-font-xs-13);
   font-weight: 600;
   color: var(--dsw-alias-state-error-primary);
 }
