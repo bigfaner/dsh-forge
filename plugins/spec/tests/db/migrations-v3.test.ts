@@ -244,6 +244,20 @@ describe('v2 库升级（v1→v2→v3 迁移链）', () => {
         )
         .all()
       expect(residue).toEqual([])
+      // 升级后写面：discarded 可写，枚举外被 CHECK 拒绝
+      domain.db
+        .prepare(
+          `INSERT INTO spec_specs (id, slug, title, spec_status, tiers_json, project_key, created_at, updated_at)
+           VALUES ('sp-3', 'gone', '废弃', 'discarded', '[]', 'Z-p@a', 'c3', 'u3')`,
+        )
+        .run()
+      expect(() =>
+        domain.db
+          .prepare(
+            `UPDATE spec_specs SET spec_status = 'archived' WHERE id = 'sp-3'`,
+          )
+          .run(),
+      ).toThrowError(/CHECK/)
     } finally {
       domain.db.close()
     }
