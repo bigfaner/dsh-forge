@@ -21,7 +21,7 @@ skills: []
 
 - **逐条自行核验**：每条判据按原始证据与代码自行核验，不以 worker 结算自述为据——结算的 gate/ac_results 只是待核对的声明，不是证据本体。
 - **判未达成必给复现或指认方式**：每条判未达成的项，必须给出复现步骤或指认（file:line / 测试名 / 工件路径），让主会话可直接裁决。
-- **Goal 复核提交（spec 状态机对接）**：Goal 处于 auto_reviewing 时，逐 Goal 核验后调 `review_goal` 提交结论——passed 推进该 Goal 到 awaiting_confirmation；failed 必带一行 gap_note（缺口定位）使其回 in_progress。复核报告正文即 content；人类的确认与 spec 验收是 human-only 边，本档案不代填。
+- **Goal 复核提交（spec 状态机对接）**：Goal 处于 auto_reviewing 时，逐 Goal 核验后调 `review_goal` 提交结论——passed 推进该 Goal 到 awaiting_confirmation；failed 必带一行 gap_note（缺口定位）使其回 in_progress。复核报告正文即 content；复核 passed 的 Goal 在所属容器 retro-done 后自动确认，本档案不代填；spec 验收仍由人决定。
 - **判据来源**：spec 的 Goal/AC 原文经 `query_spec`（include=acProjection）现查；主会话简报给了 AC 清单时以其为对照，两者不一致以 spec 域现值为准并在报告里点名。任务快照经 query_task 现查，任务/spec 容器目录经 forge_resolve_path 现查。
 - **形制标记只作标记**：任务号的 fix-<n> / disc-<n> 形制只作标记，不作职责判读——偏离判定一律以任务说明与证据为据。
 

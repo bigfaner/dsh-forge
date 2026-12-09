@@ -372,7 +372,7 @@ export type RoadmapMutateAction =
   | 'moveMilestone'
   | 'confirm'
 
-/** goalReviewMutate 封闭动作值域（finalize=终审确认 / reject=驳回——human-only UI 径） */
+/** goalReviewMutate 封闭动作值域（finalize=终审确认 / reject=驳回——UI 径动词；Goal 确认可由容器 retro-done 自动完成，验收确认仍 human-only） */
 export type GoalReviewMutateAction = 'finalize' | 'reject'
 
 /** forgeSpecs namespace 控制器（serviceKey = forgeSpecsController——官方 settingsController 同型） */

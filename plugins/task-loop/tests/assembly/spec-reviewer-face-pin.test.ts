@@ -36,6 +36,12 @@ describe('spec-reviewer 档案工具面 pin', () => {
     expect(md).toContain('gap_note')
   })
 
+  it('明文：Goal 确认自动（retro-done 后）、spec 验收仍由人决定', () => {
+    expect(md).toContain('retro-done 后自动确认')
+    expect(md).toContain('spec 验收仍由人决定')
+    expect(md).not.toContain('human-only 边')
+  })
+
   it('有效名单除 review_goal 外保持无写面工具', () => {
     const writeFace = new Set([
       'write',
