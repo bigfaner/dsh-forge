@@ -844,6 +844,7 @@ export class ForgeSpecsRemote extends TypertRemoteService {
         projectKey: located.ws.projectKey,
         slug: input.slug,
         mainRootKey: located.mainKey, // 任务卡守卫查询键（架构 §7.2 主根键取法）
+        cwd: located.ws.wsPath, // 提交后文档移除的检出根锚——缺省装配 cwdWsResolver 依赖
       })
       return { docRelPaths }
     } catch (cause) {

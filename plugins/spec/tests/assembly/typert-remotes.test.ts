@@ -8,6 +8,7 @@ import { remoteErrorOf, remoteMethods } from '@deepseek-ai/dsh-typert-protocol'
 import { Context } from '@deepseek-ai/cordis'
 import { FORGE_PROJECT_PORTS_QUERY } from '@dsh-forge/lib-api/plugin-events'
 import {
+  existsSync,
   mkdtempSync,
   mkdirSync,
   realpathSync,
@@ -754,6 +755,55 @@ describe('forgeSpecs 端点族契约快照（M3 六端点——真服务 + 假 i
         isolated.deleteSpec({ projectId: 'proj-1', slug: 'absent' }),
       )
       expect(missing.code).toBe('ERR_SPEC_NOT_FOUND')
+    } finally {
+      own.dispose()
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('deleteSpec：生产缺省装配（不注 resolveWsPath）端点透传 cwd → 盘上登记文档移除', async () => {
+    // GUI 删除端点径（缺陷修复回归）：缺省装配的 cwdWsResolver 只认调用 cwd——端点
+    // 不透传 cwd 时恒抛「缺席检出根解析」，孤儿 spec 文档留盘。本例生产形态装配
+    // （resolveWsPath 不注入），替身只在测试侧组合根注入（任务卡守卫缝）。
+    const root = mkdtempSync(join(tmpdir(), 'spec-typert-delete-cwd-'))
+    const ws = join(root, 'ws-cwd')
+    mkdirSync(ws, { recursive: true })
+    const docAbs = join(ws, '.forge', 'specs', 'cwd-removable', 'spec.md')
+    const own = assembleSpecServices({
+      home: root,
+      dbFile: ':memory:',
+      taskCardsOf: emptyCardsFace,
+    })!
+    try {
+      own.specs.createSpec({
+        cwd: ws,
+        slug: 'cwd-removable',
+        title: 'Cwd Removable',
+        tiers: [],
+        goals: [{ title: 'G', acs: ['AC'] }],
+        docRelPath: '.forge/specs/cwd-removable/spec.md',
+        docContent: '# cwd-removable\n',
+      })
+      expect(existsSync(docAbs)).toBe(true)
+      const isolated = new ForgeSpecsRemote(fakeCtx(), {
+        specs: () => own.specs,
+        tools: () => lazy().deps.tools(),
+        uiTools: () => lazy().deps.uiTools(),
+        repos: () => own.db.repos,
+        identity: async () => ({
+          projectKey: deriveProjectKey(ws),
+          wsPath: ws,
+        }),
+      })
+      const result = await isolated.deleteSpec({
+        projectId: 'proj-1',
+        slug: 'cwd-removable',
+      })
+      expect(result.docRelPaths).toEqual(['.forge/specs/cwd-removable/spec.md'])
+      expect(
+        own.specs.getSpec({ cwd: ws, slug: 'cwd-removable' }),
+      ).toBeUndefined()
+      expect(existsSync(docAbs)).toBe(false)
     } finally {
       own.dispose()
       rmSync(root, { recursive: true, force: true })
