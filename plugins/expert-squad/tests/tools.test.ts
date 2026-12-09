@@ -131,7 +131,12 @@ describe('官方注册面契约：8 员工具定义可被 ctx.tools.register 接
     expect(() =>
       registerExpertTools(
         { register: (d) => void registered.push(d) },
-        { registry, userRoot: () => userRoot },
+        {
+          skills: ABSENT_SKILLS,
+          agentPresets: ABSENT_PRESETS,
+          registry,
+          userRoot: () => userRoot,
+        },
       ),
     ).not.toThrow()
     expect(registered.map((d) => d.name).sort()).toEqual(

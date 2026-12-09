@@ -17,6 +17,19 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { FetchRouteLike } from '../host/routes.js'
 import expertSquadPlugin from '../host/index.js'
+import type {
+  SubagentActivationSpec,
+  SubagentRuntime,
+} from '@deepseek-ai/dsh-subagent'
+
+/** startActivation 替身（官方 SubagentRuntime.startActivation 正门类型——派发径本测试
+ *  不触达：调用即 fail-loud；返回 never 兼容官方双载签名，免手抄激活记录 branded 形）。 */
+const SUBAGENTS: Pick<SubagentRuntime, 'startActivation'> = {
+  startActivation: (spec: SubagentActivationSpec) => {
+    void spec
+    throw new Error('startActivation not exercised in this test')
+  },
+}
 
 const KEY = 'test-reviewer'
 
@@ -98,6 +111,16 @@ async function boot(): Promise<FetchRouteLike[]> {
         },
       },
     },
+    subagents: SUBAGENTS,
+    skills: { list: async () => [] },
+    agentPresets: {
+      list: async () => [],
+      acquireScope: async (): Promise<never> => {
+        throw new Error('agentPresets scope not exercised in this test')
+      },
+      register: async () => async (): Promise<void> => undefined,
+    },
+    systemPrompt: { section: () => undefined },
     effect: (dispose: () => unknown): unknown => {
       disposers.push(dispose)
       return undefined
@@ -621,13 +644,12 @@ describe('bug 712278fe: sessions 可选服务装配期惰性取（reflect.get + 
       '装配不得被 sessions 读取中断',
     ).toBe(true)
     expect(endListeners, 'subagent/end 监听照常挂接').toHaveLength(1)
-    const warn = diags.find(
-      (d) => d.level === 'warn' && d.event === 'expert-squad-sessions-absent',
-    )
     expect(
-      warn,
+      diags.some(
+        (d) => d.level === 'warn' && d.event === 'expert-squad-sessions-absent',
+      ),
       '装配期须留一条 warn 诊断说明 sessions 未接线原因',
-    ).toBeDefined()
+    ).toBe(true)
   })
 
   it('sessions 缺席（reflect.get 恒 undefined）：装配照常 + 取码路径未接线（warn 留痕）', async () => {

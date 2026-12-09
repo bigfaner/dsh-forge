@@ -52,7 +52,7 @@ function makeCtx(
         acquireScope: async (): Promise<never> => {
           throw new Error('preset scope not exercised in this test')
         },
-        register: async () => () => undefined,
+        register: async () => async (): Promise<void> => undefined,
       },
       systemPrompt: { section: () => undefined },
       reflect: {

@@ -25,6 +25,19 @@ vi.mock('chokidar', () => ({
 
 import type { FetchRouteLike } from '../host/routes.js'
 import expertSquadPlugin from '../host/index.js'
+import type {
+  SubagentActivationSpec,
+  SubagentRuntime,
+} from '@deepseek-ai/dsh-subagent'
+
+/** startActivation 替身（官方 SubagentRuntime.startActivation 正门类型——派发径本测试
+ *  不触达：调用即 fail-loud；返回 never 兼容官方双载签名，免手抄激活记录 branded 形）。 */
+const SUBAGENTS: Pick<SubagentRuntime, 'startActivation'> = {
+  startActivation: (spec: SubagentActivationSpec) => {
+    void spec
+    throw new Error('startActivation not exercised in this test')
+  },
+}
 
 const KEY = 'diag-reviewer'
 
@@ -80,6 +93,16 @@ async function boot(): Promise<{
         },
       },
     },
+    subagents: SUBAGENTS,
+    skills: { list: async () => [] },
+    agentPresets: {
+      list: async () => [],
+      acquireScope: async (): Promise<never> => {
+        throw new Error('agentPresets scope not exercised in this test')
+      },
+      register: async () => async (): Promise<void> => undefined,
+    },
+    systemPrompt: { section: () => undefined },
     emit: (_event: string, ...args: unknown[]): unknown => {
       diags.push(args[0] as DiagPayload)
       return undefined

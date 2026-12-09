@@ -176,7 +176,7 @@ describe.each([
     const rows = (await bus.emit(FORGE_EXPERT_LIST_QUERY, {})) as
       | readonly ExpertListRow[]
       | undefined
-    expect(rows).toBeDefined()
+    expect(Array.isArray(rows)).toBe(true)
     expect(
       rows?.some(
         (row) =>
