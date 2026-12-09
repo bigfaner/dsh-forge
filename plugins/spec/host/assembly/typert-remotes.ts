@@ -821,8 +821,8 @@ export class ForgeSpecsRemote extends TypertRemoteService {
   /**
    * 删除端点（GUI 远程通道专用——架构 §8.1，不进 agent 工具注册面）：定位降级
    * （unresolved/missing）与 detail/query 同码 typed 拒绝，域错误经 failureOf 保真
-   * 过 wire（含删除新码）。spec 行按命中键删；任务卡守卫查询键（主根键）接线由
-   * 任务卡守卫任务完成（§7.3 接线分离）。
+   * 过 wire（含删除新码）。spec 行按命中键删；任务卡守卫查询键取 locateInFamily
+   * 返回的归拢主根键（§7.2 主根键取法——worktree 检出下主根键下的卡同样导致拒绝）。
    */
   @Remote
   async deleteSpec(
@@ -843,6 +843,7 @@ export class ForgeSpecsRemote extends TypertRemoteService {
       const { docRelPaths } = await svc.deleteSpecByKey({
         projectKey: located.ws.projectKey,
         slug: input.slug,
+        mainRootKey: located.mainKey, // 任务卡守卫查询键（架构 §7.2 主根键取法）
       })
       return { docRelPaths }
     } catch (cause) {

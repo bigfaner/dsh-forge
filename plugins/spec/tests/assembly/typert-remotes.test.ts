@@ -1465,7 +1465,9 @@ describe('detail/query/transition 键族兼容读（审计 M4——列表有卡�
    * （porcelain 桩含主根 + worktree → keyOf 归拢生效——修口前族成员经 svc.getSpec 的查询键
    * 被归拢中和恒等主根键 → 本组用例必红；修口后 getSpecByKey 纯键直查 → 命中）。
    */
-  function markerFamilyRemote(): ForgeSpecsRemote {
+  function markerFamilyRemote(
+    taskCardsOf?: () => ForgeTasksContainerCardsFace | undefined,
+  ): ForgeSpecsRemote {
     const { deps, cwd } = lazy()
     const wt = join(cwd, '.forge', 'worktrees', 'wt')
     const porcelain = [
@@ -1504,6 +1506,7 @@ describe('detail/query/transition 键族兼容读（审计 M4——列表有卡�
       repos: services.db.repos,
       writeSpecDoc: () => {},
       gitPorcelain: () => porcelain,
+      ...(taskCardsOf !== undefined ? { taskCardsOf } : {}),
     })
     return new ForgeSpecsRemote(fakeCtx(), {
       ...deps,
@@ -1543,6 +1546,51 @@ describe('detail/query/transition 键族兼容读（审计 M4——列表有卡�
       r.detail({ projectId: 'proj-1', slug: 'missing' }),
     )
     expect(failure.code).toBe('ERR_SPEC_NOT_FOUND')
+  })
+
+  it('deleteSpec：任务卡查询键取主根键——worktree 检出行按命中键删、卡按主根键查（架构 §7.2）', async () => {
+    const { cwd } = lazy()
+    const wt = join(cwd, '.forge', 'worktrees', 'wt')
+    const queriedKeys: string[] = []
+    const r = markerFamilyRemote(() => ({
+      listTasks: ({ projectKey }) => {
+        queriedKeys.push(projectKey)
+        return Promise.resolve([])
+      },
+    }))
+    // 前序用例已把 wt-spec 流到 awaiting_approval——删除开放态复位（直接置行，非本测面）
+    services.db.db
+      .prepare(`UPDATE spec_specs SET spec_status = 'draft' WHERE slug = ?`)
+      .run('wt-spec')
+
+    const result = await r.deleteSpec({ projectId: 'proj-1', slug: 'wt-spec' })
+
+    // spec 行按命中键（worktree 键）删除
+    expect(result.docRelPaths).toEqual(['.forge/specs/wt-spec/spec.md'])
+    expect(
+      services.db.repos.specs.getBySlug(deriveProjectKey(wt), 'wt-spec'),
+    ).toBeUndefined()
+    // 任务卡查询键 = 主根键（family[0]），非命中键（守卫 + 提交前复查各一次）
+    expect(queriedKeys).toEqual([deriveProjectKey(cwd), deriveProjectKey(cwd)])
+    expect(queriedKeys).not.toContain(deriveProjectKey(wt))
+  })
+
+  it('deleteSpec：主根键下存在任务卡 → typed 拒绝零删除（worktree 检出下发起删除同拒）', async () => {
+    const { cwd } = lazy()
+    const wt = join(cwd, '.forge', 'worktrees', 'wt')
+    const r = markerFamilyRemote(() => ({
+      listTasks: () => Promise.resolve([{ id: 't1' }]),
+    }))
+
+    const failure = await failureOf(() =>
+      r.deleteSpec({ projectId: 'proj-1', slug: 'wt-spec' }),
+    )
+
+    expect(failure.code).toBe('ERR_SPEC_TASK_CARDS_PRESENT')
+    // 行仍在（零删除）——精确断言行键命中
+    expect(
+      services.db.repos.specs.getBySlug(deriveProjectKey(wt), 'wt-spec')?.slug,
+    ).toBe('wt-spec')
   })
 })
 

@@ -237,9 +237,15 @@ export interface ForgeSpecsService {
     actor: TransitionActor
   }): SpecRow
   /** GUI 径专用删除（不进 cwd 动词面，架构 §6.1）：状态守卫 → 任务卡守卫（§7.3
-   *  fail-closed 三分支）→ 单事务删除（docs → acs → goals → specs 行级级联），
-   *  返回被移除文档的登记路径列表。异步（任务卡查询面为 Promise）。 */
-  deleteSpecByKey(input: { projectKey: string; slug: string }): Promise<{
+   *  fail-closed 三分支，查询键 = mainRootKey 归拢主根键 §7.2）→ 提交前任务卡复查
+   *  → 单事务删除（事务体内重查 spec 现值 §6.1 第 4 条；docs → acs → goals → specs
+   *  行级级联），返回被移除文档的登记路径列表。异步（任务卡查询面为 Promise）。 */
+  deleteSpecByKey(input: {
+    projectKey: string
+    slug: string
+    /** 任务卡守卫查询键：locateInFamily 返回的归拢主根键——spec 行按命中键删，卡按主根键查 */
+    mainRootKey: string
+  }): Promise<{
     docRelPaths: readonly string[]
   }>
 }
@@ -733,19 +739,36 @@ export function createForgeSpecsService(deps: SpecVerbDeps): ForgeSpecsService {
       })
     },
 
-    async deleteSpecByKey({ projectKey, slug }) {
+    async deleteSpecByKey({ projectKey, slug, mainRootKey }) {
       const spec = locate(projectKey, slug)
       assertSpecDeletable(spec)
-      // 任务卡守卫（架构 §6.1 第 3 条——事务外拒收；三分支 fail-closed 见 §7.3）
-      await assertNoContainerTaskCards(projectKey, slug)
+      // 任务卡守卫（架构 §6.1 第 3 条，三分支 fail-closed 见 §7.3）：查询键 = 归拢
+      // 主根键（§7.2 主根键取法——spec 行按命中键删，卡按主根键查；worktree 检出下
+      // 发起删除时主根键下的任务卡同样导致拒绝）。
+      await assertNoContainerTaskCards(mainRootKey, slug)
+      // 提交前任务卡复查（任务 31——同守卫再查一次，查到即拒绝、零删除）。置于
+      // BEGIN 之前而非事务体内：withTransaction 同步窗口禁 await（lib/db
+      // transaction.ts，bug 46f106c5），任务卡在 task-loop 自持库无法进 spec 同步
+      // 事务；复查后、提交前新卡入容器的残余窗口按 formal-verifier 建议明示接受。
+      await assertNoContainerTaskCards(mainRootKey, slug)
       return withTransaction(db, () => {
-        // 插入位（后续任务）：事务体内重查守卫（竞窗①，架构 §6.1 第 4 条）
+        // 事务内重查守卫（竞窗①，架构 §6.1 第 4 条）：现值仍在开放集才继续，
+        // 否则同码抛错整体回滚——关闭「守卫通过后、事务执行前 spec 被并发流转」窗口。
+        const current = repos.specs.getBySlug(projectKey, slug)
+        if (current === undefined) {
+          throw new SpecError(
+            'ERR_SPEC_NOT_FOUND',
+            `事务内重查：spec 行已消失：${slug}`,
+            { slug },
+          )
+        }
+        assertSpecDeletable(current)
         // 删除序（架构 §6.2）：子表先行（docs → acs → goals → specs），真 FK 无 CASCADE
         // 下避开违例；transitions / reviews 为 append-only 表，不进删除面（触发器机械保证）。
-        const doc = repos.docs.deleteBySpec(spec.id)
-        repos.specs.deleteAcsBySpec(spec.id)
-        repos.specs.deleteGoalsBySpec(spec.id)
-        repos.specs.deleteById(spec.id)
+        const doc = repos.docs.deleteBySpec(current.id)
+        repos.specs.deleteAcsBySpec(current.id)
+        repos.specs.deleteGoalsBySpec(current.id)
+        repos.specs.deleteById(current.id)
         return { docRelPaths: doc?.relPath ? [doc.relPath] : [] }
       })
       // 插入位（后续任务）：事务提交后按 docRelPaths 移除盘上文档（移除前重查 docs 行，架构 §6.4）

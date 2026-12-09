@@ -17,6 +17,8 @@ import type { ForgeTasksContainerCardsFace } from '../../host/assembly/task-card
 
 const CWD = 'Z:\\project\\demo'
 const PROJECT_KEY = deriveDirName(CWD)
+// 主根键刻意取与命中键不同的值——证明任务卡查询键走 mainRootKey 而非命中键（架构 §7.2）
+const MAIN_ROOT_KEY = 'demo-main-root'
 const SLUG = 'demo-spec'
 const DOC = '.forge/specs/demo-spec/spec.md'
 
@@ -101,6 +103,7 @@ describe('deleteSpecByKey 开放状态放行', () => {
       const result = await h.service.deleteSpecByKey({
         projectKey: PROJECT_KEY,
         slug: SLUG,
+        mainRootKey: MAIN_ROOT_KEY,
       })
 
       expect(result.docRelPaths).toEqual([DOC])
@@ -119,6 +122,7 @@ describe('deleteSpecByKey 开放状态放行', () => {
       const result = await h.service.deleteSpecByKey({
         projectKey: PROJECT_KEY,
         slug: SLUG,
+        mainRootKey: MAIN_ROOT_KEY,
       })
 
       expect(result.docRelPaths).toEqual([DOC])
@@ -155,6 +159,7 @@ describe('deleteSpecByKey 状态守卫拒绝（internal-api）', () => {
           h.service.deleteSpecByKey({
             projectKey: PROJECT_KEY,
             slug: SLUG,
+            mainRootKey: MAIN_ROOT_KEY,
           }),
         )
 
@@ -171,7 +176,11 @@ describe('deleteSpecByKey 状态守卫拒绝（internal-api）', () => {
     const h = harness()
     try {
       const { code } = await codeOf(() =>
-        h.service.deleteSpecByKey({ projectKey: 'p', slug: 'absent' }),
+        h.service.deleteSpecByKey({
+          projectKey: 'p',
+          slug: 'absent',
+          mainRootKey: MAIN_ROOT_KEY,
+        }),
       )
       expect(code).toBe('ERR_SPEC_NOT_FOUND')
     } finally {
@@ -192,7 +201,11 @@ describe('deleteSpecByKey 任务卡守卫三分支 fail-closed（internal-api，
       const before = h.counts()
 
       const { code, data } = await codeOf(() =>
-        h.service.deleteSpecByKey({ projectKey: PROJECT_KEY, slug: SLUG }),
+        h.service.deleteSpecByKey({
+          projectKey: PROJECT_KEY,
+          slug: SLUG,
+          mainRootKey: MAIN_ROOT_KEY,
+        }),
       )
 
       expect(code).toBe('ERR_SPEC_TASK_CARDS_PRESENT')
@@ -206,7 +219,8 @@ describe('deleteSpecByKey 任务卡守卫三分支 fail-closed（internal-api，
       expect(h.diagPayloads[0]).toMatchObject({
         event: 'spec-delete-rejected',
         level: 'warn',
-        projectId: PROJECT_KEY,
+        // 诊断 projectId = 守卫查询键（主根键取法——架构 §7.2）
+        projectId: MAIN_ROOT_KEY,
       })
       expect(h.diagPayloads[0].message).toContain('cards-present')
     } finally {
@@ -221,7 +235,11 @@ describe('deleteSpecByKey 任务卡守卫三分支 fail-closed（internal-api，
       const before = h.counts()
 
       const { code, data } = await codeOf(() =>
-        h.service.deleteSpecByKey({ projectKey: PROJECT_KEY, slug: SLUG }),
+        h.service.deleteSpecByKey({
+          projectKey: PROJECT_KEY,
+          slug: SLUG,
+          mainRootKey: MAIN_ROOT_KEY,
+        }),
       )
 
       expect(code).toBe('ERR_SPEC_TASK_CARDS_PRESENT')
@@ -248,7 +266,11 @@ describe('deleteSpecByKey 任务卡守卫三分支 fail-closed（internal-api，
       h.seed()
 
       const { data } = await codeOf(() =>
-        h.service.deleteSpecByKey({ projectKey: PROJECT_KEY, slug: SLUG }),
+        h.service.deleteSpecByKey({
+          projectKey: PROJECT_KEY,
+          slug: SLUG,
+          mainRootKey: MAIN_ROOT_KEY,
+        }),
       )
 
       expect(data).toEqual({ slug: SLUG, reason: 'service-absent' })
@@ -267,7 +289,11 @@ describe('deleteSpecByKey 任务卡守卫三分支 fail-closed（internal-api，
       const before = h.counts()
 
       const { code, data } = await codeOf(() =>
-        h.service.deleteSpecByKey({ projectKey: PROJECT_KEY, slug: SLUG }),
+        h.service.deleteSpecByKey({
+          projectKey: PROJECT_KEY,
+          slug: SLUG,
+          mainRootKey: MAIN_ROOT_KEY,
+        }),
       )
 
       expect(code).toBe('ERR_SPEC_TASK_CARDS_PRESENT')
@@ -290,6 +316,7 @@ describe('deleteSpecByKey 任务卡守卫三分支 fail-closed（internal-api，
       const result = await h.service.deleteSpecByKey({
         projectKey: PROJECT_KEY,
         slug: SLUG,
+        mainRootKey: MAIN_ROOT_KEY,
       })
 
       expect(result.docRelPaths).toEqual([DOC])
@@ -308,7 +335,11 @@ describe('deleteSpecByKey 任务卡守卫三分支 fail-closed（internal-api，
     try {
       h.seed()
       const first = await codeOf(() =>
-        h.service.deleteSpecByKey({ projectKey: PROJECT_KEY, slug: SLUG }),
+        h.service.deleteSpecByKey({
+          projectKey: PROJECT_KEY,
+          slug: SLUG,
+          mainRootKey: MAIN_ROOT_KEY,
+        }),
       )
       expect(first.data).toEqual({
         slug: SLUG,
@@ -317,11 +348,166 @@ describe('deleteSpecByKey 任务卡守卫三分支 fail-closed（internal-api，
       })
       face = undefined
       const second = await codeOf(() =>
-        h.service.deleteSpecByKey({ projectKey: PROJECT_KEY, slug: SLUG }),
+        h.service.deleteSpecByKey({
+          projectKey: PROJECT_KEY,
+          slug: SLUG,
+          mainRootKey: MAIN_ROOT_KEY,
+        }),
       )
       expect(second.data).toEqual({ slug: SLUG, reason: 'service-absent' })
     } finally {
       h.domain.db.close()
+    }
+  })
+})
+
+describe('deleteSpecByKey 主根键取法与两处重查（任务 31，架构 §6.1 第 4 条 / §7.2）', () => {
+  it('任务卡查询键 = mainRootKey 主根键而非命中键：worktree 命中键删 spec 行、卡按主根键查（internal-api）', async () => {
+    const queriedKeys: string[] = []
+    const h = harness(() => ({
+      listTasks: ({ projectKey }) => {
+        queriedKeys.push(projectKey)
+        return Promise.resolve([])
+      },
+    }))
+    try {
+      h.seed()
+
+      const result = await h.service.deleteSpecByKey({
+        projectKey: PROJECT_KEY,
+        slug: SLUG,
+        mainRootKey: MAIN_ROOT_KEY,
+      })
+
+      expect(result.docRelPaths).toEqual([DOC])
+      // 两次查询（守卫 + 提交前复查）全部以主根键发出，零命中键查询
+      expect(queriedKeys).toEqual([MAIN_ROOT_KEY, MAIN_ROOT_KEY])
+      expect(queriedKeys).not.toContain(PROJECT_KEY)
+    } finally {
+      h.domain.db.close()
+    }
+  })
+
+  it('主根键下存在任务卡 → 拒绝（worktree 检出下发起删除同拒，internal-api）', async () => {
+    const h = harness(() => ({
+      listTasks: () => Promise.resolve([{ id: 't1' }]),
+    }))
+    try {
+      h.seed()
+      const before = h.counts()
+
+      const { code } = await codeOf(() =>
+        h.service.deleteSpecByKey({
+          projectKey: PROJECT_KEY,
+          slug: SLUG,
+          mainRootKey: MAIN_ROOT_KEY,
+        }),
+      )
+
+      expect(code).toBe('ERR_SPEC_TASK_CARDS_PRESENT')
+      expect(h.counts()).toEqual(before)
+    } finally {
+      h.domain.db.close()
+    }
+  })
+
+  it('提交前任务卡复查查到新卡 → ERR_SPEC_TASK_CARDS_PRESENT，零删除（internal-api）', async () => {
+    // 守卫首查空、复查非空——模拟「守卫通过后、提交前新卡入容器」被复查拦截
+    let calls = 0
+    const h = harness(() => ({
+      listTasks: () => {
+        calls += 1
+        return Promise.resolve(calls === 1 ? [] : [{ id: 'late-card' }])
+      },
+    }))
+    try {
+      h.seed()
+      const before = h.counts()
+
+      const { data } = await codeOf(() =>
+        h.service.deleteSpecByKey({
+          projectKey: PROJECT_KEY,
+          slug: SLUG,
+          mainRootKey: MAIN_ROOT_KEY,
+        }),
+      )
+
+      expect(calls).toBe(2)
+      expect(data).toEqual({
+        slug: SLUG,
+        reason: 'cards-present',
+        cardCount: 1,
+      })
+      expect(h.counts()).toEqual(before)
+    } finally {
+      h.domain.db.close()
+    }
+  })
+
+  it('事务内重查：守卫通过后 spec 现值离开开放集 → ERR_SPEC_DELETE_NOT_ALLOWED 同码回滚零删除（竞窗①）', async () => {
+    const domain: SpecDomainDb = openSpecDb('.', { file: ':memory:' })
+    try {
+      let service!: ForgeSpecsService
+      // 复查窗口内并发流转注入点：守卫首查时把 spec 流出开放集（→ awaiting_approval）
+      let flipped = false
+      const face: ForgeTasksContainerCardsFace = {
+        listTasks: () => {
+          if (!flipped) {
+            flipped = true
+            service.transitionSpec({
+              cwd: CWD,
+              slug: SLUG,
+              to: 'awaiting_approval',
+              note: '守卫后并发流转',
+              actor: 'ui',
+            })
+          }
+          return Promise.resolve([])
+        },
+      }
+      service = createForgeSpecsService({
+        db: domain.db,
+        repos: domain.repos,
+        writeSpecDoc: () => {},
+        taskCardsOf: () => face,
+        onDiag: () => {},
+      })
+      service.createSpec({
+        cwd: CWD,
+        slug: SLUG,
+        title: '演示规格',
+        goals: [{ title: '目标一', acs: ['判据 A'] }],
+        docRelPath: DOC,
+      })
+      const before = {
+        specs: countOf(domain, 'spec_specs'),
+        goals: countOf(domain, 'spec_goals'),
+        acs: countOf(domain, 'spec_acs'),
+        docs: countOf(domain, 'spec_docs'),
+      }
+
+      const { code, data } = await codeOf(() =>
+        service.deleteSpecByKey({
+          projectKey: PROJECT_KEY,
+          slug: SLUG,
+          mainRootKey: MAIN_ROOT_KEY,
+        }),
+      )
+
+      // 事务体内重查发现现值 awaiting_approval → 同码拒绝，事务回滚零删除
+      expect(code).toBe('ERR_SPEC_DELETE_NOT_ALLOWED')
+      expect(data).toEqual({ slug: SLUG, status: 'awaiting_approval' })
+      expect({
+        specs: countOf(domain, 'spec_specs'),
+        goals: countOf(domain, 'spec_goals'),
+        acs: countOf(domain, 'spec_acs'),
+        docs: countOf(domain, 'spec_docs'),
+      }).toEqual(before)
+      expect(service.getSpec({ cwd: CWD, slug: SLUG })?.spec.specStatus).toBe(
+        'awaiting_approval',
+      )
+    } finally {
+      domain.db.close()
     }
   })
 })
