@@ -18,7 +18,7 @@ import {
   normalizeTiers,
 } from '@dsh-forge/lib-api/delivery-tiers'
 import type { SpecStatus as ApiSpecStatus } from '@dsh-forge/lib-api/plugin-events'
-import type { DocsRepo } from '../../db/repositories/docs-repo.js'
+import type { DocsRepoFace } from '../../db/repositories/docs-repo.js'
 import type { MilestoneRepo } from '../../db/repositories/milestone-repo.js'
 import type { RoadmapRepo } from '../../db/repositories/roadmap-repo.js'
 import type { SpecRepo } from '../../db/repositories/spec-repo.js'
@@ -129,7 +129,8 @@ export interface SpecVerbDeps {
   repos: {
     specs: SpecRepo
     transitions: TransitionsRepo
-    docs: DocsRepo
+    /** docs 能力面（依赖倒置收窄——测试组合根注桩，真实现 DocsRepo 结构化实现零分支） */
+    docs: DocsRepoFace
     /** 挂链守卫查询面（plugin-spec-roadmaps 1.13——assertMilestoneLinkable 单源消费） */
     milestones: MilestoneRepo
     roadmaps: RoadmapRepo

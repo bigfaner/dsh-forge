@@ -12,7 +12,21 @@ interface DocRowDb {
   updated_at: string
 }
 
-export class DocsRepo {
+/** docs 仓储能力面（依赖倒置边界——服务层 SpecVerbDeps.repos.docs 依赖此接口，
+ *  测试组合根注入桩对象，真实现照常装配；结构化收窄零运行期分支）。 */
+export interface DocsRepoFace {
+  upsert(row: DocRow): void
+  getBySpec(specId: string): DocRow | undefined
+  relPathTaken(
+    relPath: string,
+    projectKey: string,
+    excludeSpecId?: string,
+  ): boolean
+  /** 删登记行并返回该行（供事务提交后盘上文件移除取登记路径）；无行 = undefined。 */
+  deleteBySpec(specId: string): DocRow | undefined
+}
+
+export class DocsRepo implements DocsRepoFace {
   constructor(
     private readonly db: Database.Database,
     private readonly t: SpecDbTables,
@@ -43,6 +57,14 @@ export class DocsRepo {
           createdAt: row.created_at,
           updatedAt: row.updated_at,
         }
+  }
+
+  /** 删前读行再删行——单点承担「返回登记路径」语义（spec 删除事务体首步，架构 §6.2）。 */
+  deleteBySpec(specId: string): DocRow | undefined {
+    const row = this.getBySpec(specId)
+    if (row === undefined) return undefined
+    this.db.prepare(`DELETE FROM ${this.t.docs} WHERE spec_id = ?`).run(specId)
+    return row
   }
 
   /** 跨 spec rel_path 重复守卫查询面（同一 project 归属域内判定）。 */

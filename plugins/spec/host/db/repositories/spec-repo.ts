@@ -180,6 +180,12 @@ export class SpecRepo {
     this.db.prepare(`DELETE FROM ${this.t.goals} WHERE spec_id = ?`).run(specId)
   }
 
+  /** spec 聚合删除尾步（架构 §6.2 删除序 docs → acs → goals → specs——子表先行避开
+   *  无 CASCADE 的外键）；单行硬删，transitions / reviews 不在此面（append-only）。 */
+  deleteById(id: string): void {
+    this.db.prepare(`DELETE FROM ${this.t.specs} WHERE id = ?`).run(id)
+  }
+
   listGoalsBySpec(specId: string): GoalRow[] {
     const rows = this.db
       .prepare<
