@@ -171,6 +171,27 @@ describe('discoverPackages（字段驱动六包发现）', () => {
     }
   })
 
+  it('反例·成员包 dependencies 含工作区协议条目：红（forge 壳守门不查成员自身清单，换成员即复发——判例 a63ed800 lib-diag 误落 plugin-dep-watcher dependencies）', () => {
+    for (const spec of ['workspace:*', 'link:../lib/diag']) {
+      const root = writeFixtureRepo()
+      const manifestPath = join(root, 'plugins', 'alpha', 'package.json')
+      const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as {
+        dependencies?: Record<string, string>
+      }
+      manifest.dependencies = { '@dsh-forge/lib-diag': spec }
+      writeFileSync(manifestPath, JSON.stringify(manifest, null, 2))
+      try {
+        expect(() => discoverPackages(root)).toThrow(
+          new RegExp(
+            `成员包 dependencies 含工作区协议条目：@dsh-forge/alpha "@dsh-forge/lib-diag": "${spec.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`,
+          ),
+        )
+      } finally {
+        rmSync(root, { recursive: true, force: true })
+      }
+    }
+  })
+
   it('正例·工作区协议条目在 devDependencies：不红（构建期内联的 lib-* 归 dev——五件同约定）', () => {
     const root = writeFixtureRepo()
     const manifestPath = join(root, 'plugins', 'forge', 'package.json')

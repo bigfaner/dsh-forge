@@ -104,10 +104,20 @@ export function discoverPackages(repoRoot) {
       throw new Error(
         `forge dependencies 含非相对 file: 条目：${name} "${spec}"`,
       )
-    members.push({
-      name,
-      sourceDir: resolve(forgeDir, spec.slice('file:'.length)),
-    })
+    const sourceDir = resolve(forgeDir, spec.slice('file:'.length))
+    // 成员包自身清单同口径：成员 dependencies 里的工作区协议条目同样在出仓后
+    // 无物可解（同族复发判例 a63ed800：成员把构建期内联的 lib-* 误落
+    // dependencies，forge 壳守门查不到成员自己的 dependencies 换成员即复发）。
+    const memberPkg = readJson(join(sourceDir, 'package.json'))
+    for (const [depName, depSpec] of Object.entries(
+      memberPkg.dependencies ?? {},
+    )) {
+      if (/^(workspace|link):/.test(depSpec))
+        throw new Error(
+          `成员包 dependencies 含工作区协议条目：${memberPkg.name} "${depName}": "${depSpec}"——出仓后不可解析；构建期内联的 lib-* 请归 devDependencies`,
+        )
+    }
+    members.push({ name, sourceDir })
   }
   return [{ name: forge.name, sourceDir: forgeDir }, ...members]
 }
