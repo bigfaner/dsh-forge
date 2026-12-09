@@ -297,9 +297,9 @@ export function registeredToolNamesOf(
   if (typeof parent !== 'object' || parent === null) return undefined
   const ctx = (parent as { ctx?: unknown }).ctx
   if (typeof ctx !== 'object' || ctx === null) return undefined
-  const tools = (ctx as { tools?: unknown }).tools
-  if (typeof tools !== 'object' || tools === null) return undefined
-  return readToolNamesOfToolsFace(tools)
+  // tools 为必要依赖硬声明——「非对象即 undefined」判定删；unknown 面形状校验仍单源
+  // globalToolNamesOfToolsFace（劣形守卫保留）。
+  return readToolNamesOfToolsFace((ctx as { tools?: unknown }).tools)
 }
 
 /**

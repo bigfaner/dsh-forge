@@ -2,7 +2,8 @@
 // 全工具面注册（13 员：add_tasks + 6 任务动词 + requeue_task 修订重排 + review_task_ac 主会话复核 + impl_checkpoint 双员 + dispatch/stop——
 // task-tools-card-query：add_task 与 batch_add_tasks 合并为 add_tasks；
 // task-tools-transition：新增 transition_task 工具面，pause_task/unblock_task 退役），
-// unmount 撤回；官方 tools 缝缺席 = 零注册 + 诊断留痕（不抛、不阻载——降级诚实）。
+// unmount 撤回；tools/systemPrompt/sessionProjections 为必要依赖硬声明（cordis inject
+// 保证在场），夹具须以替身缝装配（依赖声明清账——bare 回落径已退役）。
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -49,6 +50,7 @@ function fakeCtxWithTools(): {
     },
     emit: () => {},
     tools: {
+      schemas: () => [],
       register: (definition: RegisteredTool) => {
         tools.push(definition)
         disposed.push(false)
@@ -57,6 +59,8 @@ function fakeCtxWithTools(): {
         }
       },
     },
+    systemPrompt: { section: () => [] },
+    sessionProjections: { register: () => undefined },
   }
   return {
     ctx,
@@ -504,34 +508,5 @@ describe('add_tasks specTiersEmit 装配锚（bug 666fb676——tool-family 注�
       family.disposeLoop()
       services.dispose()
     }
-  })
-})
-
-describe('官方 tools 缝缺席（RED 锚——单装工具面零注册根因钉住）', () => {
-  it('ctx.tools 缺席：零注册 + 诊断 warn 留痕（含 tools.register 指认）', () => {
-    const diagLines: string[] = []
-    const ctx: Record<string, unknown> = {
-      reflect: { provide: () => {}, get: () => undefined },
-      emit: () => {},
-    }
-    taskLoopPlugin(ctx, {
-      ...config(home),
-      diag: (line: string) => diagLines.push(line),
-    })
-    expect(diagLines.some((l) => l.includes('tools.register'))).toBe(true)
-  })
-
-  it('ctx.tools.register 非函数（劣形）：同零注册降级径', () => {
-    const diagLines: string[] = []
-    const ctx: Record<string, unknown> = {
-      reflect: { provide: () => {}, get: () => undefined },
-      emit: () => {},
-      tools: {},
-    }
-    taskLoopPlugin(ctx, {
-      ...config(home),
-      diag: (line: string) => diagLines.push(line),
-    })
-    expect(diagLines.some((l) => l.includes('tools.register'))).toBe(true)
   })
 })

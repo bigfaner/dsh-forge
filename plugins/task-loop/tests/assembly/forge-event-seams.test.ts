@@ -72,7 +72,7 @@ async function mountFamilyOnRealContext(): Promise<{
   const root = new Context()
   const ws = tmpHome()
   // tools 缝 provide（真实 ctx 未声明 inject 的属性访问会抛——globalToolNames 探针经 inject 取）
-  root.reflect.provide('tools', { register: () => () => {} })
+  root.reflect.provide('tools', { register: () => () => {}, schemas: () => [] })
   let pluginCtx: unknown
   await root.plugin({
     name: 'tl-capture',
@@ -351,8 +351,11 @@ describe('forge/spec-list-query / forge/spec-anchor-query 发射缝装配锚（�
         return () => {}
       },
     }
-    root.reflect.provide('tools', { register: () => () => {} })
-    root.reflect.provide('systemPrompt', {})
+    root.reflect.provide('tools', {
+      register: () => () => {},
+      schemas: () => [],
+    })
+    root.reflect.provide('systemPrompt', { section: () => [] })
     root.reflect.provide('sessionProjections', {
       register: async () => ({
         stateOf: () => ({ chainId: null, slugs: [], done: [], open: false }),

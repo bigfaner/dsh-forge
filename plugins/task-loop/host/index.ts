@@ -137,20 +137,9 @@ interface TaskLoopPluginCtx {
   }
   /** cordis 事件混入（diag/log 事件域诊断埋点；缺席 = console 兜底） */
   readonly emit?: (event: string, payload: Record<string, unknown>) => void
-  /** 官方 dsh tools 注册缝（单装工具族注册正门——inject 名单显式声明，缺席 = 零注册降级） */
-  readonly tools?: {
-    register?(definition: unknown): () => void
-  }
-}
-
-/** 官方 tools 缝防御读取（cordis inject 门：属性访问未被 inject 声明即抛「cannot get
- *  property without inject」——try/catch fail-soft 归 undefined，apply 永不因缝读取崩） */
-function toolsFaceOf(ctx: unknown): TaskLoopPluginCtx['tools'] | undefined {
-  try {
-    const face = (ctx as TaskLoopPluginCtx).tools
-    return face !== null && typeof face === 'object' ? face : undefined
-  } catch {
-    return undefined
+  /** 官方 dsh tools 注册缝（单装工具族注册正门——必要依赖硬声明，直取成员） */
+  readonly tools: {
+    register(definition: unknown): () => void
   }
 }
 
@@ -168,18 +157,36 @@ const SETTINGS_SERVICE_KEY = 'forgeSettings'
  * 无可选 inject 后缀，静态声明会使 fiber 在缺席环境永久 pending（expert-squad readOptionalService
  * 先例同因）——故不作静态 inject 声明，走 reflect.get 惰性现查。AGENTS 1.6：检测永不缓存，
  * 每个消费点调用期求值——get() 每调现查在场性，改设置后重建即读当前值（改完即生效同门语义）。
- * 缺席/劣形/读故障 = 结果 undefined（fail-soft 不阻载；消费侧 ?? 默认值 6 承担降级——
+ * 缺席/读故障 = 结果 undefined（fail-soft 不阻载；消费侧 ?? 默认值 6 承担降级——
  * ForgeSettings 返回体键全可选，undefined 为消费侧既有降级语义内的缺席真值）。
+ * 缺席诊断（依赖声明清账——可降级依赖缺席留痕）：warn 一条经既有诊断发射面（event:
+ * task-loop-settings-read）；去重状态落本函数实例闭包——同一 settingsReadFaceOf 实例
+ * 生命周期内多次触发仍只发这一条，实例各建各计。
+ * 导出仅供装配级测试观察（forgeScheduleChainHintOf 先例同径）。
  */
-function settingsReadFaceOf(ctx: unknown): Pick<ForgeSettingsService, 'get'> {
+export function settingsReadFaceOf(
+  ctx: unknown,
+): Pick<ForgeSettingsService, 'get'> {
+  const diagEmit = createDiagEmitter((ctx as TaskLoopPluginCtx).emit)
+  let absenceWarned = false
   return {
     get: async (): Promise<ForgeSettings> => {
       try {
         const svc = (ctx as TaskLoopPluginCtx).reflect?.get?.(
           SETTINGS_SERVICE_KEY,
         ) as { get?: unknown } | undefined
-        if (svc === undefined || typeof svc.get !== 'function')
+        if (svc === undefined || typeof svc.get !== 'function') {
+          if (!absenceWarned) {
+            absenceWarned = true
+            emitForgeDiag(diagEmit, {
+              level: 'warn',
+              event: 'task-loop-settings-read',
+              message:
+                'forgeSettings 具名服务缺席（可选降级依赖不在场）——设置读面返回 undefined，消费侧回落默认值（本实例内去重，只留此一条）',
+            })
+          }
           return undefined as unknown as ForgeSettings
+        }
         return await (svc.get as () => Promise<ForgeSettings>).call(svc)
       } catch {
         return undefined as unknown as ForgeSettings
@@ -472,19 +479,17 @@ export function withUnknownKeyDrop(
  * 单装工具族注册缝（bug a033636f——fix-8 修型）：官方 ctx.tools.register 正门逐枚注册
  * 工具族 12 员（add_tasks + 6 任务动词 + review_task_ac 主会话复核 + impl_checkpoint 双员 + dispatch/stop；
  * 注册 disposer 全量回收（unmount 撤回）；单枚注册抛错不再静默截断（loud 缝——plugin-forge
- * registerToolLoud 先例，失败 error 留痕其余照常）。缝缺席/劣形 = 工具面零注册 + warn 留痕
- * （降级诚实不阻载——单装全链不可达的根因即本缝遗漏）。
+ * registerToolLoud 先例，失败 error 留痕其余照常）。tools 为必要依赖硬声明（cordis inject
+ * 保证在场），直取成员不再有缺席径。
  */
 export function registerToolFamily(
   ctx: unknown,
   services: TaskLoopAssembly,
   diag: (line: string, level?: DiagLevel) => void,
 ): { dispose: () => void; driver: LoopDriver } {
-  const toolsFace = toolsFaceOf(ctx)
-  const register =
-    typeof toolsFace?.register === 'function'
-      ? toolsFace.register.bind(toolsFace)
-      : undefined
+  const register = (ctx as TaskLoopPluginCtx).tools.register.bind(
+    (ctx as TaskLoopPluginCtx).tools,
+  )
   // 开链会话锚重捕获接线（bug 88e9b0d3——两读缝共用：dispatch_task 编排门 + record_impl_checkpoint
   // 会话触点；判据 = 该会话自己的投影显示有开链，单链单锚不覆盖）
   const anchorRecaptureDiag = createDiagEmitter(
@@ -555,23 +560,6 @@ export function registerToolFamily(
         }
       : {}),
   })
-  if (register === undefined) {
-    diag(
-      '[task-loop] ctx.tools.register 缺席（官方 tools 缝缺失）——单装工具面零注册（任务/派发工具族对本宿主不可达，降级不阻载）',
-      'warn',
-    )
-    // 工具缝缺席：循环内核仍装配——/stop-dag-tasks 指令面与工具面互不依赖
-    const bare = assembleTaskLoopToolFamily({
-      services,
-      ctx,
-      diag,
-      chainGate,
-      onLoopAbnormalEnd,
-      onAnchorCandidate,
-      chainHintOf: forgeScheduleChainHintOf,
-    })
-    return { dispose: () => bare.disposeLoop(), driver: bare.driver }
-  }
   const family = assembleTaskLoopToolFamily({
     services,
     ctx,
@@ -756,9 +744,17 @@ function registerRunDagTasksCommand(
           ).reflect?.get?.('agents') as
             | { get?: (id: string) => unknown }
             | undefined
-          return agents !== undefined && typeof agents.get === 'function'
-            ? agents.get(ownerSessionId)
-            : undefined
+          if (agents === undefined || typeof agents.get !== 'function') {
+            // 可降级依赖缺席留痕（AGENTS 1.6 现查语义不变——每次消费点现查，缺席即留痕）
+            emitForgeDiag(diagEmit, {
+              level: 'warn',
+              event: 'task-loop-agents',
+              message:
+                'agents 注册表缺席（可降级依赖不在场）——owner 会话叙述/进度通道降级 no-op',
+            })
+            return undefined
+          }
+          return agents.get(ownerSessionId)
         },
         enterAgent: async (ownerSessionId: string): Promise<unknown> => {
           const controller = (
@@ -769,8 +765,16 @@ function registerRunDagTasksCommand(
           if (
             controller === undefined ||
             typeof controller.resolveAgent !== 'function'
-          )
+          ) {
+            // 可降级依赖缺席留痕（同上——现查语义不变，缺席即留痕）
+            emitForgeDiag(diagEmit, {
+              level: 'warn',
+              event: 'task-loop-session-controller',
+              message:
+                'sessionController 缺席（可降级依赖不在场）——未进入态激活面降级（返回 undefined）',
+            })
             return undefined
+          }
           const result = await controller.resolveAgent(ownerSessionId)
           return (result as { agent?: unknown } | null)?.agent
         },
@@ -940,20 +944,6 @@ function registerForgeScheduleCommand(
   }
 }
 
-/** 官方 systemPrompt 缝防御读取（cordis inject 门同 toolsFaceOf 配方——fail-soft 归 undefined） */
-function systemPromptFaceOf(ctx: unknown): SystemPromptSectionFace | undefined {
-  try {
-    const face = (ctx as { systemPrompt?: unknown }).systemPrompt
-    return face !== null &&
-      typeof face === 'object' &&
-      typeof (face as SystemPromptSectionFace).section === 'function'
-      ? (face as SystemPromptSectionFace)
-      : undefined
-  } catch {
-    return undefined
-  }
-}
-
 /**
  * S4 编排链提示读缝（forge-schedule-command §8——注入组装方现查投影传入）：投影句柄
  * 与链 owner 会话锚每次现查不缓存（AGENTS 1.6），stateOf(session) 同步读（异常
@@ -1005,14 +995,8 @@ function registerTaskLoopSection(
   _diagEmit: ForgeDiagEmitFace | undefined,
   diag: (line: string, level?: DiagLevel) => void,
 ): () => void {
-  const systemPrompt = systemPromptFaceOf(ctx)
-  if (systemPrompt === undefined) {
-    diag(
-      '[task-loop] systemPrompt 缝缺席（劣形）——forge:task-loop 段零注册（降级不阻载）',
-      'warn',
-    )
-    return () => {}
-  }
+  const systemPrompt = (ctx as { systemPrompt: SystemPromptSectionFace })
+    .systemPrompt
   try {
     const dispose = systemPrompt.section({
       name: FORGE_TASK_LOOP_SECTION_NAME,
@@ -1052,14 +1036,8 @@ function registerTestDisciplineSectionOnCtx(
   ctx: unknown,
   diag: (line: string, level?: DiagLevel) => void,
 ): () => void {
-  const systemPrompt = systemPromptFaceOf(ctx)
-  if (systemPrompt === undefined) {
-    diag(
-      '[task-loop] systemPrompt 缝缺席（劣形）——forge:test-discipline 段零注册（降级不阻载）',
-      'warn',
-    )
-    return () => {}
-  }
+  const systemPrompt = (ctx as { systemPrompt: SystemPromptSectionFace })
+    .systemPrompt
   return registerTestDisciplineSection(systemPrompt, diag)
 }
 
@@ -1137,47 +1115,23 @@ export function declareBuiltinExpertsRoot(
   )
 }
 
-/** 官方 sessionProjections 缝防御读取（register 方法在场的对象；缺席/劣形/抛错 = undefined）。
- * 配方同 spec 插件 host/index.ts sessionProjectionsFaceOf（collab/projection.ts 注记同源）。 */
-function sessionProjectionsFaceOf(
-  ctx: unknown,
-): SessionProjectionsFace | undefined {
-  try {
-    const face = (ctx as { sessionProjections?: unknown }).sessionProjections
-    if (
-      face !== null &&
-      typeof face === 'object' &&
-      typeof (face as SessionProjectionsFace).register === 'function'
-    ) {
-      return face as SessionProjectionsFace
-    }
-    return undefined
-  } catch {
-    return undefined
-  }
-}
-
 /**
  * forgeSchedule 投影注册（forge-schedule-command 架构设计 §1——官方 sessionProjections
- * 缝接入）：装配期防御读取（sessionProjectionsFaceOf）→ registerForgeScheduleProjection
- * 注册投影定义（register 返回 Promise-like 句柄，await 收口后才能取 stateOf——spec 插件
- * registerForgeSpecProjection 先例同径）。缝缺席 = 注册跳过 + warn 留痕（spec 明文降级
- * 语义——后续消费点对 stateOf 面缺席回执报错，本插件既有事件零影响）；注册失败 = error
- * 留痕不阻载。fire-and-forget（cordis apply 期不可 await——句柄就绪经闭包变量承载，
- * 供后续编排消费点现查）。
+ * 缝接入）：sessionProjections 为必要依赖硬声明（cordis inject 保证在场），直取成员
+ * → registerForgeScheduleProjection 注册投影定义（register 返回 Promise-like 句柄，
+ * await 收口后才能取 stateOf——spec 插件 registerForgeSpecProjection 先例同径）。
+ * 注册失败 = error 留痕不阻载。fire-and-forget（cordis apply 期不可 await——句柄就绪
+ * 经闭包变量承载，供后续编排消费点现查）。
  */
 function registerForgeScheduleProjectionSeam(
   ctx: unknown,
   diag: (line: string, level?: DiagLevel) => void,
 ): void {
-  const sessionProjections = sessionProjectionsFaceOf(ctx)
-  if (sessionProjections === undefined) {
-    diag(
-      '[task-loop] sessionProjections 缝缺席——forgeSchedule 投影注册跳过（/forge-schedule 将以缝缺席回执报错）',
-      'warn',
-    )
-    return
-  }
+  const sessionProjections = (
+    ctx as {
+      sessionProjections: SessionProjectionsFace
+    }
+  ).sessionProjections
   void registerForgeScheduleProjection(sessionProjections)
     .then((handle: ForgeScheduleProjectionHandle) => {
       diag(
@@ -1281,7 +1235,7 @@ const taskLoopPlugin: TaskLoopPlugin = (
   // Root cause: 直迁（76224990）只带了定义与单测，apply 期调用点未随迁；注册落点还须是
   // 宿主那份 dsh-session（bundle 对 dsh-session 内联豁免，见 scripts/bundle.config.mjs）。
   registerProgressEventVocabulary()
-  // forgeSchedule 投影注册（官方 sessionProjections 缝——缺席注册跳过 + warn，降级不阻载）
+  // forgeSchedule 投影注册（官方 sessionProjections 缝——必要依赖硬声明直取）
   registerForgeScheduleProjectionSeam(ctx, diag)
   // forge 诊断发射面（payload 面——createExpertProfileResolver / typert 桥接共用；ctx.emit
   // 在场即 typed emit，缺席 console 兜底）。纯构造无副作用，前移到装配之前供 persona 接线消费。
@@ -1483,10 +1437,10 @@ export type { QueryTaskResult } from './domain/tasks/query.js'
 // experts 档案经 forge/expert-profile-query 与 forge/expert-list-query 两个查询事件现取
 // （M2 任务 10——experts 服务键零读取；池未装载 = 未指定键走通用档 / 指定了键三态明确报错）。
 // tools = 单装工具族注册缝显式入名单（bug a033636f 修型——官方
-// ctx.tools.register 正门；缺席 fail-soft 零注册 + warn 留痕）。systemPrompt = 提示段注册缝
+// ctx.tools.register 正门；必要依赖硬声明，直取成员无缺席径）。systemPrompt = 提示段注册缝
 // 显式入名单（prompt-cache-stability——forge:task-loop 段装配期注册正门，bug b41a866d
-// 装配缺口补回；缺席 fail-soft 零注册 + warn 留痕）。sessionProjections = forgeSchedule 编排
-// 投影注册缝显式入名单（forge-schedule-command——注册跳过 + warn 降级，spec 明文缝缺席回执报错）。
+// 装配缺口补回；必要依赖硬声明直取）。sessionProjections = forgeSchedule 编排
+// 投影注册缝显式入名单（forge-schedule-command——必要依赖硬声明直取）。
 
 taskLoopPlugin.inject = ['systemPrompt', 'tools', 'sessionProjections'] as const
 

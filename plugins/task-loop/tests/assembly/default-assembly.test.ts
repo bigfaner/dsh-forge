@@ -521,6 +521,10 @@ describe('生产装配 settings 读缝接线（重建径飞轮阈值随 forgeSet
         },
       },
       plugin(_options: { name: string }) {},
+      // 必要依赖硬声明替身缝（依赖声明清账——bare 回落径已退役，夹具须以替身装配）
+      systemPrompt: { section: () => [] },
+      sessionProjections: { register: () => undefined },
+      tools: { register: () => () => {} },
       inject(
         deps: readonly string[],
         cb: (scope: Record<string, unknown>) => void,

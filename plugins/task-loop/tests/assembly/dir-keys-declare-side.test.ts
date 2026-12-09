@@ -72,6 +72,10 @@ function stubCtx(): {
       return Promise.resolve(undefined)
     },
     plugin() {},
+    // 必要依赖硬声明替身缝（依赖声明清账——bare 回落径已退役）
+    systemPrompt: { section: () => [] },
+    sessionProjections: { register: () => undefined },
+    tools: { register: () => () => {} },
     inject(
       _deps: readonly string[],
       cb: (scope: Record<string, unknown>) => void,

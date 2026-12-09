@@ -210,6 +210,9 @@ export async function mountPlugins(
   // 「缺席可加载」回归，贯通用例的接线一律走 cordis 事件/serial 官方面）
   const registered: ToolDef[] = []
   ctx.reflect.provide('tools', {
+    // schemas 读缝替身（无参 = 全局单层视图，官方 dsh-tools 语义——tool-family 的
+    // globalToolNames 探针消费；tools 为必要依赖硬声明后直取成员，夹具须以替身装配）
+    schemas: () => [],
     register: (definition: ToolDef) => {
       registered.push(definition)
       return () => {

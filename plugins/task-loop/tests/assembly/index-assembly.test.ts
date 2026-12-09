@@ -175,6 +175,10 @@ function stubCtx(
       else pending.push({ key, cb })
       return () => {}
     },
+    // 必要依赖硬声明替身缝（依赖声明清账——bare 回落径已退役，夹具以替身缝装配）
+    systemPrompt: { section: () => [] },
+    sessionProjections: { register: () => undefined },
+    tools: { register: () => () => {}, schemas: () => [] },
   }
   return {
     ctx,
@@ -269,6 +273,10 @@ describe('cordis 官方宿主兼容（真 Context——reflect/bail 官方面）
   it('真 cordis Context：在场问询应答监听自证 { present: true }；forgeTasks/forgeCheckpoints 键零 provide（M2 任务 8 退役）', () => {
     const home = tmpHome()
     const ctx = new Context()
+    // 必要依赖硬声明替身缝（依赖声明清账——bare 回落径已退役，真 Context 夹具同须装配）
+    ctx.reflect.provide('tools', { register: () => () => {} })
+    ctx.reflect.provide('systemPrompt', { section: () => [] })
+    ctx.reflect.provide('sessionProjections', { register: () => undefined })
     const dispose = taskLoopPlugin(ctx, { home, dbFile: ':memory:' })
     try {
       const answer = ctx.bail('forge/plugin-presence-query', {

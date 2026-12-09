@@ -143,6 +143,7 @@ async function mountPlugins(
   const registered: ToolDef[] = []
   // 宿主注入缝假体（两插件 inject 名单覆盖；事件面/反射面 = cordis 本体真实现）
   ctx.reflect.provide('tools', {
+    schemas: () => [],
     register: (definition: ToolDef) => {
       registered.push(definition)
       return () => {

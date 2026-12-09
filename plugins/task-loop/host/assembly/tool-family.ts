@@ -295,15 +295,13 @@ export function assembleTaskLoopToolFamily(
     reflect?: { get?(name: string): unknown }
   }
   const toolsSchemasReaderOf = (): ToolsSchemasReader => (scope?: object) => {
-    const tools = hostCtx.tools as
-      | {
-          schemas?: (
-            this: unknown,
-            scope?: object,
-          ) => readonly { name: string }[] | undefined
-        }
-      | undefined
-    return tools?.schemas?.call(hostCtx.tools, scope)
+    const tools = hostCtx.tools as {
+      schemas: (
+        this: unknown,
+        scope?: object,
+      ) => readonly { name: string }[] | undefined
+    }
+    return tools.schemas.call(hostCtx.tools, scope)
   }
   const agentPresetsOf = (): AgentPresetsFace | undefined => {
     try {

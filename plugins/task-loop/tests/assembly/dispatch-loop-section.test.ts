@@ -121,6 +121,9 @@ function apply(registry: LoopAwaitingRegistry = createLoopRegistry()): Harness {
         return () => {}
       },
     },
+    // 必要依赖硬声明替身缝（依赖声明清账——bare 回落径已退役）
+    sessionProjections: { register: () => undefined },
+    tools: { register: () => () => {} },
   }
   const dispose = taskLoopPlugin(ctx, {
     home: mkdtempSync(join(tmpdir(), 'tl-section-home-')),
