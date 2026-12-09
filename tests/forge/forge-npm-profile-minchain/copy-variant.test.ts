@@ -94,10 +94,14 @@ describe('build-forge-copy-variant: copyVariantRootDeps（union 闭包物化清�
       project: {
         dependencies: {
           '@dsh-forge/project': 'file:../project',
-          '@dsh-forge/lib-db': 'workspace:*',
           zod: '4.6.6',
         },
-        devDependencies: { '@dsh-forge/lib-api': 'workspace:*' },
+        // 构建期内联的 lib-* 归 devDependencies（成员 dependencies 含
+        // workspace: 条目被出仓守卫拒绝——判例 a63ed800）
+        devDependencies: {
+          '@dsh-forge/lib-api': 'workspace:*',
+          '@dsh-forge/lib-db': 'workspace:*',
+        },
       },
     })
     const deps = copyVariantRootDeps(root)
