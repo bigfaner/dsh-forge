@@ -35,9 +35,19 @@ import type {
  * code-design §6）。常驻 provider = plugins/project host/projects ProjectsRegisterService +
  * ProjectsQueryService + reconcile（project.db 三 repositories 承载）；兜底 provider =
  * StubProjectsService（零库恒空清单——独立模式/隔离态降级）；覆写 provider = 宿主注入。
- * 六动词形状 = dto/project ProjectService 单源别名（零字段镜像）。
+/**
+ * projects 域服务缝契约（plugin-project 1.17 五缝合拢——proposal seam 表 `forge.projects`，
+ * code-design §6）。常驻 provider = plugins/project host/projects ProjectsRegisterService +
+ * ProjectsQueryService + reconcile（project.db 三 repositories 承载）；兜底 provider =
+ * StubProjectsService（零库恒空清单——独立模式/隔离态降级）；覆写 provider = 宿主注入。
+ * 六动词形状 = dto/project ProjectService 单源别名（零字段镜像）；knowledge-worktree-
+ * multi-checkout §1.1 扩读径 `mainPathOf(cwd)`（worktree 行 → 所属项目 main 行 ws_path，
+ * main 行与非检出 = undefined）以交叉类型扩入，不动 ProjectService 本体。
  */
-export type ProjectsServicePort = ProjectService
+export type ProjectsServicePort = ProjectService & {
+  /** worktree 路径 → 所属项目 main 行 ws_path（入参先 canonicalizePath 再查表） */
+  mainPathOf(cwd: string): string | undefined
+}
 
 /**
  * worktrees 域服务缝契约（plugin-project 1.17 五缝合拢——proposal seam 表 `forge.worktrees`，

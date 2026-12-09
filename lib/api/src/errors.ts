@@ -123,6 +123,8 @@ export const ERROR_CODES = [
   'ERR_SPEC_AC_ADDRESS_UNKNOWN', // → SpecError：milestone 条目 address 指向缺席（400）
   'ERR_SPEC_CONFIRM_NOT_ACHIEVED', // → SpecError：验收确认前置不满足（聚合派生未达成）（409）
   'ERR_SPEC_INCLUDE_UNKNOWN', // → SpecError：query 族 include 未知值（封闭枚举外——400）
+  // ── knowledge-worktree-multi-checkout §3（覆写保护——多检出归属 typed 拒绝码） ──
+  'ERR_KNOWLEDGE_DIRTY_WORKTREE', // → KnowledgeDirtyWorktreeError：主检出存在未提交改动拒绝覆写（409；git 不可用放行不走此码）
 ] as const
 
 export type ErrorCode = (typeof ERROR_CODES)[number]

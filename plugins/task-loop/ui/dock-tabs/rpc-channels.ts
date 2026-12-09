@@ -170,6 +170,7 @@ export const RPC_UI_STATE_BY_CODE: Readonly<Record<ErrorCode, RpcUiStateKind>> =
     ERR_SPEC_AC_ADDRESS_UNKNOWN: 'error-bar',
     ERR_SPEC_CONFIRM_NOT_ACHIEVED: 'error-bar',
     ERR_SPEC_INCLUDE_UNKNOWN: 'error-bar',
+    ERR_KNOWLEDGE_DIRTY_WORKTREE: 'error-bar',
   }
 
 /**

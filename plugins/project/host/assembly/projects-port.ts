@@ -5,12 +5,13 @@
 import type {
   Project,
   ProjectPatch,
-  ProjectService,
   ProjectSummary,
   RegisterProjectInput,
   RegisterResult,
   ReconcileReport,
 } from '@dsh-forge/lib-api/dto/project'
+import type { ProjectsServicePort } from '@dsh-forge/lib-api/ports'
+import { canonicalizePath } from '@dsh-forge/lib-path'
 import type { DiagEventPayload } from '@dsh-forge/lib-diag'
 import {
   archiveLegacyWindowDb,
@@ -67,10 +68,10 @@ function toProject(
   }
 }
 
-/** ProjectsServicePort 常驻 provider（六动词逐项委托域本体）。 */
+/** ProjectsServicePort 常驻 provider（六动词逐项委托域本体 + mainPathOf 关系表读径）。 */
 export function createProjectsServicePort(
   deps: ProjectsPortDeps,
-): ProjectService {
+): ProjectsServicePort {
   const { repos, tables } = deps.domainDb
   const projects = repos.projects
   const workspaces = repos.workspaces
@@ -173,6 +174,14 @@ export function createProjectsServicePort(
       projects.delete(id)
       workspaces.deleteByProject(id)
       return Promise.resolve(true)
+    },
+    // knowledge-worktree-multi-checkout §1.1 读径：入参先 canonicalizePath（与写径
+    // insert 落行同一口径——findByWsPath 精确串匹配），命中 worktree 行返回所属项目
+    // main 行 ws_path；main 行与非检出返回 undefined（零 git，纯关系表归属正源）。
+    mainPathOf: (cwd: string): string | undefined => {
+      const hit = workspaces.findByWsPath(canonicalizePath(cwd))
+      if (hit === undefined || hit.memberRole !== 'worktree') return undefined
+      return workspaces.getMain(hit.projectId)?.wsPath
     },
   }
 }

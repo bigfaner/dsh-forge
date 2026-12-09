@@ -85,6 +85,8 @@ export function stubProjectsService(onDiag?: SeamDiag): ProjectsServicePort {
     // （幂等收敛语义，与 B13 同族）
     findProjectIdByWorkspace: async () => null,
     deleteProject: async () => false,
+    // knowledge-worktree-multi-checkout §1.1——兜底面零库恒无检出，mainPathOf 恒 undefined
+    mainPathOf: () => undefined,
   }
   return stub
 }
