@@ -39,11 +39,13 @@ import {
   emitForgeExpertRootDeclared,
   onForgeExpertRootsRequest,
   onForgeLoopStarted,
+  onForgeRetroDone,
   onForgeSpecAnchorQuery,
   onForgeSpecListQuery,
   onForgeTaskSettled,
   onSpecTiersQuery,
   type LoopStartedPayload,
+  type RetroDonePayload,
   type DirKeysEntryLocal,
   type DirKeysHandshakeDiagLine,
   type PluginEventEmit,
@@ -54,6 +56,11 @@ import { SPEC_HANDOFF_EVENT_TYPE } from '@dsh-forge/lib-api/dto/forge'
 import type { SpecHandoffEventPayload } from '@dsh-forge/lib-api/dto/forge'
 import { normalizeTiers } from '@dsh-forge/lib-api/delivery-tiers'
 import { isSpecError } from './domain/specs/errors.js'
+import {
+  autoConfirmGoalsOnRetroDone,
+  type AutoConfirmInput,
+  type AutoConfirmedGoal,
+} from './domain/specs/goal-auto-confirm.js'
 import { startSpecImpl } from './domain/specs/spec-lifecycle.js'
 import {
   advanceGoalsIfDue,
@@ -832,6 +839,40 @@ function makeForgeNotifyHandler(
 }
 
 /**
+ * forge/retro-done 事件确认监听体工厂（goal-auto-confirm-on-retro-done design §3——与
+ * makeForgeNotifyHandler 同构）：同一入参三元组，同一 forgeGoalVerbDepsOf 现查组装
+ * （AGENTS 1.6 每次事件现建零绑定态）；监听体 fail-soft——ERR_SPEC_NOT_FOUND（容器不是
+ * spec / spec 缺席）静默跳过，其它异常 error 级留痕、状态不变、不向发射方抛（cordis emit
+ * 同步派发，监听方抛错会冒回发射方——本工厂整体吞掉）；返回同步 void。
+ * confirm 确认依赖参数注入缝（缺省 = 事件确认动词；单元测试注入抛错桩——替身只落测试目录）。
+ */
+export function makeRetroDoneAutoConfirmHandler(
+  ctx: unknown,
+  services: SpecAssembly,
+  diag: (line: string, level?: DiagLevel) => void,
+  confirm: (
+    deps: GoalVerbDeps,
+    input: AutoConfirmInput,
+  ) => AutoConfirmedGoal[] = autoConfirmGoalsOnRetroDone,
+): (payload: RetroDonePayload) => void {
+  return (payload) => {
+    try {
+      const deps = forgeGoalVerbDepsOf(ctx, services, diag)
+      confirm(deps, {
+        projectKey: payload.projectKey,
+        specSlug: payload.containerSlug,
+      })
+    } catch (cause) {
+      if (isSpecError(cause) && cause.code === 'ERR_SPEC_NOT_FOUND') return
+      diag(
+        `[spec] forge/retro-done 监听体异常（不向发射方抛，留痕）：${cause instanceof Error ? cause.message : String(cause)}`,
+        'error',
+      )
+    }
+  }
+}
+
+/**
  * forge/spec-transitioned 流转事实发射（M1——design §3.3）：装配层对唯一合法写径
  * SpecRepo.updateStatus 做一次性包装——写前经 getById 取现值，实际发生状态变更（写前
  * 现值 ≠ 目标态）即经 ctx.emit 发射类型化事件（载荷 projectKey/specSlug/from/to）。
@@ -904,6 +945,10 @@ export function registerForgeEventListeners(
     const handle = makeForgeNotifyHandler(ctx, services, diag)
     const disposeStarted = onForgeLoopStarted(onFace, handle)
     const disposeSettled = onForgeTaskSettled(onFace, handle)
+    // forge/retro-done 事件确认监听（goal-auto-confirm-on-retro-done——同缝同退订链；
+    // 监听体 fail-soft：ERR_SPEC_NOT_FOUND 静默，其它异常 error 级留痕不向发射方抛）
+    const handleRetroDone = makeRetroDoneAutoConfirmHandler(ctx, services, diag)
+    const disposeRetroDone = onForgeRetroDone(onFace, handleRetroDone)
     // 两个 serial 查询提供方监听（plugin-interaction-contract M1——fix-4 改经 lib 类型化
     // 挂接函数，与告知事件 onForge* 同形）：与告知事件同点同退订链；载荷字段、排序与过滤
     // 口径 = 域服务既有实现（cwd → projectKey 归拢由域服务 keyOf 单点承担，监听体零派生）；
@@ -922,7 +967,7 @@ export function registerForgeEventListeners(
       return services.specs.getSpecAnchor({ cwd: input.cwd, slug: input.slug })
     })
     diag(
-      '[spec] forge 告知事件监听挂接完成（forge/loop-started、forge/task-settled 同一处理函数三步：开工 → 写交接 → 推进）',
+      '[spec] forge 告知事件监听挂接完成（forge/loop-started、forge/task-settled 同一处理函数三步：开工 → 写交接 → 推进；forge/retro-done 事件确认：待确认∧复核passed → 自动完成）',
       'info',
     )
     diag(
@@ -932,6 +977,7 @@ export function registerForgeEventListeners(
     return () => {
       disposeStarted()
       disposeSettled()
+      disposeRetroDone()
       disposeSpecList()
       disposeSpecAnchor()
     }

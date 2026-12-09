@@ -12,7 +12,7 @@
     {
       "channel": "cordis-event",
       "scanAnchor": "成员调用 emit/parallel/bail/serial/waterfall/on 或同名窄面直呼的事件名实参（字面量或经常量表回值标识符；bail 窄面回落第二实参），或 @dsh-forge/lib-api/plugin-events 值导入的 emit*/on*/query* 调用；literal 类条目（anchor: call-site）锚在调用点——裸文本出现（常量声明/诊断文案/注释）不算；分发模式按成员名/lib 函数语义登记",
-      "entries": 18
+      "entries": 19
     },
     {
       "channel": "session-event",
@@ -186,6 +186,33 @@
         "removedSide": "producer（task-loop tool-family.ts emitForgeLoopStarted 调用短路）",
         "result": "red 确认：plugins/task-loop/tests/assembly/spec-start-wiring.test.ts「首次认领成功」用例 1 failed"
       }
+    },
+    {
+      "id": "forge/retro-done",
+      "export": "FORGE_RETRO_DONE",
+      "channel": "cordis-event",
+      "mode": "emit",
+      "producer": {
+        "required": 1,
+        "found": 1,
+        "sites": ["plugins/task-loop/host/index.ts"],
+        "match": {
+          "kind": "lib-call",
+          "exports": ["emitForgeRetroDone"]
+        }
+      },
+      "consumer": {
+        "required": 1,
+        "found": 1,
+        "sites": ["plugins/spec/host/index.ts"],
+        "match": {
+          "kind": "lib-call",
+          "exports": ["onForgeRetroDone"]
+        }
+      },
+      "status": "wired",
+      "note": "retro-done 检查点落库后发射（缺省接线组合闭包——judge + emit 顺序串联）→ spec 事件确认动词（待确认∧复核passed → completed，幂等 no-op）——lib 单源类型化收发；显式注入 config.onRetroDone（测试组合根）不发",
+      "test": "plugins/task-loop/tests/assembly/spec-start-wiring.test.ts"
     },
     {
       "id": "forge/project-ports-query",
