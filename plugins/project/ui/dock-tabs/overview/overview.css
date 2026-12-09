@@ -662,7 +662,43 @@
   color: var(--dsw-alias-label-secondary);
 }
 
-.dswf-ov-std-select,
+/* 目标状态下拉锚钮（官方 Menu anchor——ViewDropdown 锚钮同款刻度族 dswf-tt-viewbtn
+ * 先例：22px 行刻度、l2 描边、radius-xs、hover 交互底；弹层 = 官方 MenuSurface portal） */
+.dswf-ov-std-dd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  box-sizing: border-box;
+  height: 22px;
+  padding: 0 calc(var(--dsw-font-xs-13-line-height) / 2);
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-xs);
+  background: transparent;
+  font: var(--dsw-font-xs-13);
+  color: var(--dsw-alias-label-secondary);
+  cursor: var(--dsh-cursor-pointer, pointer);
+}
+
+.dswf-ov-std-dd:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.dswf-ov-std-dd:disabled {
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary);
+  cursor: default;
+}
+
+.dswf-ov-std-dd:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
+  outline-offset: 0;
+}
+
+.dswf-ov-std-dd-caret {
+  color: var(--dsw-alias-label-tertiary);
+}
+
 .dswf-ov-std-note {
   width: 100%;
   box-sizing: border-box;
@@ -674,7 +710,6 @@
   color: var(--dsw-alias-label-primary);
 }
 
-.dswf-ov-std-select:focus-visible,
 .dswf-ov-std-note:focus-visible {
   outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
   outline-offset: 0;

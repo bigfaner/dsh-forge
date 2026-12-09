@@ -1,40 +1,66 @@
-// spec 状态流转对话框（spec 子 tab 行头入口）：官方 Modal 形制 + 目标态允许集（六态机
+// spec 状态流转对话框（spec 子 tab 行头入口）：官方 Modal 形制 + 目标态允许集（七态机
 // 矩阵窄镜像——形状权威 = plugins/spec host/domain/status-machines SPEC_STATES，跨插件零
-// import → 本面只持 UI 消费边表；服务端同门校验为超集，UI 恒不送非法目标）+ 驳回/退回边
-// note 必填 + 空因拒绝留场。提交 = forgeSpecs.transition 唯一通道（actor='ui'——human-only
-// 边由 UI 径承载）；成功关闭 + 上抛新状态（消费面重取），失败错误条留场。
+// import → 本面只持 UI 消费边表；服务端同门校验为超集，UI 恒不送非法目标）+ 驳回/退回/废弃/
+// 恢复边 note 必填 + 空因拒绝留场。提交 = forgeSpecs.transition 唯一通道（actor='ui'——
+// human-only 边由 UI 径承载）；成功关闭 + 上抛新状态（消费面重取），失败错误条留场。
+// 目标状态控件 = 官方 Menu 下拉（spec-discard-and-delete 21——官方 primitives 无 Select，
+// 下拉同语义形态 = Menu；先例 ViewDropdown：锚钮直出当前值 + ▾、selection='check'、
+// portal 弹层挂 document.body + minWidthFromAnchor；Modal 内 Escape 先归菜单 = 官方保证）。
 import { useCallback, useState, type ReactNode } from 'react'
-import { Button, Modal, Tag } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Menu, Modal, Tag } from '@deepseek-ai/dsh-client-ui-primitives'
 import {
   SPEC_STATUS_LABELS,
   SPEC_STATUS_TAG_TONE,
   type SpecStatus,
 } from './spec-tab.js'
 
-/** 六态机允许集（行序 = 生命周期序在前、回退边在后） */
+/** 七态词汇取值（六态 SPEC_STATUS_LABELS + discarded——chips 词汇表扩容归任务 24，本面自持；
+ *  调用期惰性取词——spec-tab ↔ 本面循环 import，模块求值期展开 spread 会命中未初始化绑定） */
+type SpecUiStatus = SpecStatus | 'discarded'
+
+function specStatusLabel(status: SpecUiStatus): string {
+  return status === 'discarded' ? '已废弃' : SPEC_STATUS_LABELS[status]
+}
+
+/** 七态机允许集（行序 = 生命周期序在前、回退边在后、废弃居末——design/ui.md §2.1 派生表；
+ *  discarded 源行 = 恢复边，恢复交互文案承接任务 22，本表先按 host 形状权威对齐） */
 export const SPEC_TRANSITION_MATRIX: Readonly<
-  Record<SpecStatus, readonly SpecStatus[]>
+  Record<SpecUiStatus, readonly SpecUiStatus[]>
 > = {
-  draft: ['awaiting_approval'],
-  awaiting_approval: ['approved', 'draft'],
-  approved: ['in_progress'],
-  in_progress: ['awaiting_acceptance'],
-  awaiting_acceptance: ['completed', 'in_progress'],
+  draft: ['awaiting_approval', 'discarded'],
+  awaiting_approval: ['approved', 'draft', 'discarded'],
+  approved: ['in_progress', 'discarded'],
+  in_progress: ['awaiting_acceptance', 'discarded'],
+  awaiting_acceptance: ['completed', 'in_progress', 'discarded'],
+  discarded: ['draft'],
   completed: [],
 }
 
-/** note 必填边（驳回 awaiting_approval→draft / 退回 awaiting_acceptance→in_progress） */
-export function specNoteRequired(from: SpecStatus, to: SpecStatus): boolean {
-  return (
-    (from === 'awaiting_approval' && to === 'draft') ||
-    (from === 'awaiting_acceptance' && to === 'in_progress')
+/** 菜单 id 守卫（未知 id = undefined 不派发——Menu onSelect 防御面，ViewDropdown 同形） */
+export function asSpecUiStatus(id: string): SpecUiStatus | undefined {
+  return (Object.keys(SPEC_TRANSITION_MATRIX) as readonly SpecUiStatus[]).find(
+    (status) => status === id,
   )
 }
 
-/** 边说明（目标态下拉后的语义提示——human-only 边显式点名） */
+/** note 必填边（驳回 awaiting_approval→draft / 退回 awaiting_acceptance→in_progress /
+ *  废弃任一未完成态→discarded / 恢复 discarded→draft——design/ui.md §2.1 理由必填列） */
+export function specNoteRequired(
+  from: SpecUiStatus,
+  to: SpecUiStatus,
+): boolean {
+  return (
+    (from === 'awaiting_approval' && to === 'draft') ||
+    (from === 'awaiting_acceptance' && to === 'in_progress') ||
+    to === 'discarded' ||
+    from === 'discarded'
+  )
+}
+
+/** 边说明（目标态下拉后的语义提示——human-only 边显式点名；废弃/恢复两行 = ui.md §2.1） */
 export function specTransitionHint(
-  from: SpecStatus,
-  to: SpecStatus | undefined,
+  from: SpecUiStatus,
+  to: SpecUiStatus | undefined,
 ): string | undefined {
   if (to === undefined) return undefined
   if (from === 'awaiting_approval' && to === 'draft')
@@ -43,6 +69,10 @@ export function specTransitionHint(
     return '验收通过：spec 冻结为 completed，之后不再改动。'
   if (from === 'awaiting_acceptance' && to === 'in_progress')
     return '退回：spec 回到实现中，须填写理由。'
+  if (from !== 'discarded' && to === 'discarded')
+    return '废弃：spec 停止推进并留档，须填写理由。'
+  if (from === 'discarded')
+    return '恢复：spec 回到草稿，各 Goal 保持废弃前状态，须填写理由。'
   return undefined
 }
 
@@ -61,8 +91,8 @@ export interface SpecTransitionDialogProps {
     readonly note?: string
   }) => Promise<{ readonly slug: string; readonly specStatus: string }>
   readonly onCancel: () => void
-  /** 提交成功（新状态回传——消费面重取清单） */
-  readonly onDone: (to: SpecStatus) => void
+  /** 提交成功（新状态回传——消费面重取清单；目标态可含 discarded——v3 七态机） */
+  readonly onDone: (to: SpecUiStatus) => void
   /** 诊断缝（rpc 失败留痕——emitDiag 面） */
   readonly onDiag?: (line: string) => void
 }
@@ -78,7 +108,8 @@ export function SpecTransitionDialog({
   onDiag,
 }: SpecTransitionDialogProps): ReactNode {
   const options = SPEC_TRANSITION_MATRIX[from]
-  const [to, setTo] = useState<SpecStatus | undefined>(options[0])
+  const [to, setTo] = useState<SpecUiStatus | undefined>(options[0])
+  const [menuOpen, setMenuOpen] = useState(false)
   const [note, setNote] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<SpecTransitionSubmitError | undefined>(
@@ -152,26 +183,46 @@ export function SpecTransitionDialog({
           </Tag>
         </div>
         <div className="dswf-ov-std-row">
-          <label className="dswf-ov-std-label" htmlFor="dswf-ov-std-to">
-            目标状态
-          </label>
-          <select
-            id="dswf-ov-std-to"
-            className="dswf-ov-std-select"
-            data-dswf-ov-std-to=""
-            data-modal-autofocus
-            value={to ?? ''}
-            disabled={submitting}
-            onChange={(event) => {
-              setTo(event.target.value as SpecStatus)
+          <span className="dswf-ov-std-label">目标状态</span>
+          <Menu
+            open={menuOpen}
+            side="bottom"
+            portal
+            minWidthFromAnchor
+            items={options.map((status) => ({
+              id: status,
+              label: specStatusLabel(status),
+            }))}
+            selectedId={to}
+            selection="check"
+            onClose={() => {
+              setMenuOpen(false)
             }}
-          >
-            {options.map((status) => (
-              <option key={status} value={status}>
-                {SPEC_STATUS_LABELS[status]}
-              </option>
-            ))}
-          </select>
+            onSelect={(id) => {
+              setMenuOpen(false)
+              const next = asSpecUiStatus(id)
+              if (next !== undefined) setTo(next)
+            }}
+            anchor={
+              <button
+                type="button"
+                className="dswf-ov-std-dd"
+                data-dswf-ov-std-to={to ?? ''}
+                data-modal-autofocus
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+                disabled={submitting}
+                onClick={() => {
+                  setMenuOpen(!menuOpen)
+                }}
+              >
+                {to !== undefined ? specStatusLabel(to) : ''}
+                <span className="dswf-ov-std-dd-caret" aria-hidden="true">
+                  ▾
+                </span>
+              </button>
+            }
+          />
         </div>
         {hint !== undefined ? (
           <p className="dswf-ov-std-hint" data-dswf-ov-std-hint="">

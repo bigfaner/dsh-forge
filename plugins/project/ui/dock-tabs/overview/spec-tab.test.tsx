@@ -847,13 +847,11 @@ describe('SpecTab（数据路 + 失败两支分开 + 行形态）', () => {
     })
     const dialog = document.body.querySelector('[data-dswf-ov-std]')
     expect(dialog).not.toBeNull()
-    // draft 仅一条出边 → 目标态 = 送审中；无 note 必填
+    // draft 仅一条出边 → 目标态 = 送审中；无 note 必填（官方 Menu 锚钮直出当前目标态）
     expect(
-      (
-        document.body.querySelector(
-          '[data-dswf-ov-std-to]',
-        ) as HTMLSelectElement
-      ).value,
+      document.body
+        .querySelector('[data-dswf-ov-std-to]')
+        ?.getAttribute('data-dswf-ov-std-to'),
     ).toBe('awaiting_approval')
   })
 
@@ -917,23 +915,17 @@ describe('SpecTab（数据路 + 失败两支分开 + 行形态）', () => {
         )!
         .click()
     })
-    // 缺省目标 = 首项 completed（human-only 验收边）；切到退回边 in_progress → note 必填
-    // 受控输入模拟：取原型链上的原生 value setter（跳过实例上 React 值追踪器的同名描述符）再派发事件
-    const valueSetterOf = (el: Element): ((v: string) => void) => {
-      let proto: object | null = Object.getPrototypeOf(el) as object | null
-      while (proto !== null) {
-        const desc = Object.getOwnPropertyDescriptor(proto, 'value')
-        if (desc?.set !== undefined) return (v) => desc.set!.call(el, v)
-        proto = Object.getPrototypeOf(proto) as object | null
-      }
-      throw new Error('value setter 缺席')
-    }
-    const select = document.body.querySelector(
-      '[data-dswf-ov-std-to]',
-    ) as HTMLSelectElement
+    // 缺省目标 = 首项 completed（human-only 验收边）；展开官方下拉切到退回边 in_progress → note 必填
     await act(async () => {
-      valueSetterOf(select)('in_progress')
-      select.dispatchEvent(new Event('change', { bubbles: true }))
+      document.body
+        .querySelector<HTMLButtonElement>('[data-dswf-ov-std-to]')!
+        .click()
+    })
+    const inProgressRow = [
+      ...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+    ].find((el) => el.textContent?.includes('进行中'))
+    await act(async () => {
+      inProgressRow!.click()
     })
     await act(async () => {
       document.body
@@ -949,6 +941,16 @@ describe('SpecTab（数据路 + 失败两支分开 + 行形态）', () => {
     const note = document.body.querySelector(
       '[data-dswf-ov-std-note]',
     ) as HTMLTextAreaElement
+    // 受控输入模拟：取原型链上的原生 value setter（跳过实例上 React 值追踪器的同名描述符）再派发事件
+    const valueSetterOf = (el: Element): ((v: string) => void) => {
+      let proto: object | null = Object.getPrototypeOf(el) as object | null
+      while (proto !== null) {
+        const desc = Object.getOwnPropertyDescriptor(proto, 'value')
+        if (desc?.set !== undefined) return (v) => desc.set!.call(el, v)
+        proto = Object.getPrototypeOf(proto) as object | null
+      }
+      throw new Error('value setter 缺席')
+    }
     await act(async () => {
       valueSetterOf(note)('  AC-2 证据不足  ')
       note.dispatchEvent(new Event('input', { bubbles: true }))
