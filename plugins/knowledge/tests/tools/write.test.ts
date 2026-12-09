@@ -38,9 +38,8 @@ function stubService() {
 
 const deps = (service: KnowledgeService) => ({
   knowledge: service,
-  resolveProjectId: createProjectResolver([
-    { wsPath: 'C:\\ws\\demo', projectId: 'p-1' },
-  ]),
+  resolveProjectId: async (cwd: string) =>
+    createProjectResolver([{ wsPath: 'C:\\ws\\demo', projectId: 'p-1' }])(cwd),
 })
 
 /** exec 夹具：会话 sess-1 @ C:\ws\demo（官方 exec 面结构兼容——测试桩只带会话身份） */

@@ -6,7 +6,7 @@
 //（fix-评审2——merge/revert 开为 agent tool，自动执行保真；followups #1 重命名 2026-11-05）
 // + browse（knowledge-browse-tool 1.1——只读导航动词，零 recall_logs 写入）。
 import type { KnowledgeService } from '../service/types.js'
-import type { ProjectIdResolver } from './session.js'
+import type { ProjectIdResolverAsync } from './session.js'
 import type { DiagEmitter } from '../storage/diag.js'
 import { createSearchTool } from './search.js'
 import { createBrowseTool } from './browse.js'
@@ -20,8 +20,11 @@ import { createReinstateTool } from './reinstate.js'
 export interface KnowledgeToolDeps {
   /** knowledge 服务面（插件自有 'knowledge' 服务——自持库供数） */
   knowledge: KnowledgeService
-  /** 会话 cwd → projectId 解析器（session.ts 静态绑定表产物） */
-  resolveProjectId: ProjectIdResolver
+  /**
+   * 会话 cwd → projectId 解析器（异步——装配端 resolveProjectKeyAsync 三级查询：
+   * project 端口 → 自有注册表回落 → lib-path 兜底）
+   */
+  resolveProjectId: ProjectIdResolverAsync
   /**
    * 诊断发射面（stage④ 1.5——会话归因派生 fail-soft warn 经此发射；缺席 =
    * emitStorageDiag console 兜底，禁静默——bug 0520cbaf）
@@ -61,6 +64,7 @@ export {
 export type {
   ProjectBinding,
   ProjectIdResolver,
+  ProjectIdResolverAsync,
   ToolSessionContext,
   WsPathResolver,
 } from './session.js'

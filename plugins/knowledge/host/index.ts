@@ -34,7 +34,11 @@ import {
   KNOWLEDGE_SECTION_ORDER,
   renderKnowledgeStaticSection,
 } from './prompt/index.js'
-import type { ProjectIdResolver, WsPathResolver } from './tools/index.js'
+import type {
+  ProjectIdResolver,
+  ProjectIdResolverAsync,
+  WsPathResolver,
+} from './tools/index.js'
 import { domainTreeIndexOf } from './service/internal.js'
 import {
   createKnowledgeDomainsText,
@@ -55,6 +59,7 @@ import { joinDirSegment } from '@dsh-forge/lib-path'
 import {
   canonicalizePath,
   projectKeyOf,
+  resolveProjectKey,
   type ForgeDirs,
 } from '@dsh-forge/lib-path'
 import {
@@ -78,8 +83,10 @@ import {
   emitForgeExpertRootDeclared,
   forgePresenceProbeOf,
   onForgeExpertRootsRequest,
+  queryForgeProjectPorts,
   type DirKeysEntryLocal,
   type DirKeysHandshakeDiagLine,
+  type PluginEventEmit,
   type PluginEventOn,
 } from '@dsh-forge/lib-api/plugin-events'
 import { existsSync } from 'node:fs'
@@ -291,6 +298,104 @@ export function declareBuiltinExpertsRoot(
   )
 }
 
+/**
+ * 归属解析三级查询（knowledge-worktree-multi-checkout §3.1——整体异步，装配期构造一次的
+ * 闭包工厂：serial 发射面 + registryQuery 缝 + 诊断面；先例 task-loop bugs-face
+ * queryPorts 闭包）：
+ * ① forge/project-ports-query 现取 project 端口调 mainPathOf(cwd)（每次消费现查——
+ *    AGENTS 1.6；归拢成功零 git 调用），命中则 key = projectKeyOf(canonical(mainPath))；
+ * ②③ resolveProjectKey 同步兜底——registryQuery 接自持注册表回落查询面（整串相等 /
+ *    保留段子树命中父项目行），gitRunner 走生产探针。归拢成功（主检出 ≠ cwd）发 info
+ *    诊断；回退（fallbackReason——保留段外 worktree 回退 cwd 键）发 warn。
+ */
+export interface ProjectKeyResolverDeps {
+  /** serial 查询发射面（① 级 project 端口——缺席 = 该级跳过，直接走 ②③ 兜底） */
+  readonly portsQueryEmit?: PluginEventEmit
+  /** ② 级自持注册表回落查询面（命中 = 返回父项目行 wsPath，未命中 = undefined） */
+  readonly registryQuery: (cwd: string) => string | undefined
+  /**
+   * 过渡期回落（装配缝行为零回归）：端口未命中时先试既有工具面解析链（静态绑定表 +
+   * 注册行 projectId + worktree 包含层）——键语义收口与 findByWorktreePath 退役归
+   * 后续卡；缺席 = 直接走注册表回落与 lib-path 兜底。
+   */
+  readonly legacyQuery?: (cwd: string) => string | undefined
+  /** 诊断发射面（归拢 info / 回退 warn / 端口查询失败 warn——缺席 = 零发射） */
+  readonly emit?: (payload: DiagEventPayload) => void
+}
+
+export function createProjectKeyResolver(
+  deps: ProjectKeyResolverDeps,
+): ProjectIdResolverAsync {
+  const emitOwnershipDiag = (
+    level: 'info' | 'warn',
+    message: string,
+    cwd: string,
+  ): void => {
+    deps.emit?.({
+      event: 'knowledge-ownership',
+      level,
+      message,
+      process: 'main',
+      cwd,
+    })
+  }
+  return async (cwd) => {
+    if (cwd.trim() === '') return undefined
+    if (deps.portsQueryEmit !== undefined) {
+      try {
+        const ports = await queryForgeProjectPorts(deps.portsQueryEmit)
+        const project = ports?.['forge.projects']
+        const mainPathOf = project?.mainPathOf
+        if (typeof mainPathOf === 'function') {
+          const mainPath = mainPathOf.call(project, canonicalizePath(cwd))
+          if (typeof mainPath === 'string' && mainPath !== '') {
+            const main = canonicalizePath(mainPath)
+            if (main !== canonicalizePath(cwd)) {
+              emitOwnershipDiag(
+                'info',
+                `worktree 会话归属归拢到主检出库（project 端口 mainPathOf 命中）：${cwd} → ${main}`,
+                cwd,
+              )
+            }
+            return projectKeyOf(main)
+          }
+        }
+      } catch (cause) {
+        emitOwnershipDiag(
+          'warn',
+          `project 端口查询失败（回落自有注册表——fail-soft 不阻归属解析）：${String(cause)}`,
+          cwd,
+        )
+      }
+    }
+    const legacy = deps.legacyQuery?.(cwd)
+    if (legacy !== undefined && legacy !== '') return legacy
+    const resolution = resolveProjectKey(cwd, {
+      registryQuery: deps.registryQuery,
+    })
+    const main = resolution.mainRoot
+    if (
+      resolution.rolledUp &&
+      main !== undefined &&
+      canonicalizePath(main) !== canonicalizePath(cwd)
+    ) {
+      emitOwnershipDiag(
+        'info',
+        `worktree 会话归属归拢到主检出库（注册表回落命中）：${cwd} → ${main}`,
+        cwd,
+      )
+    }
+    if (resolution.fallbackReason !== undefined) {
+      emitOwnershipDiag(
+        'warn',
+        `归属解析回退 cwd 键（${resolution.fallbackReason}）：${cwd}`,
+        cwd,
+      )
+    }
+    return resolution.key
+  }
+}
+
 const knowledgePlugin: KnowledgePlugin = Object.assign(
   (
     ctx: KnowledgeContextFace,
@@ -404,6 +509,22 @@ const knowledgePlugin: KnowledgePlugin = Object.assign(
       staticResolveWsPath(projectId) ??
       storage.registry.findByProjectId(projectId)?.wsPath ??
       undefined
+    // 归属解析三级查询（§3.1——工厂见 createProjectKeyResolver；装配期构造一次闭包）。
+    // serial 发射面取法沿 declareBuiltinExpertsRoot 同款未知→PluginEventEmit 收窄
+    // （ctx.emit 结构面类型化窄到 DIAG_EVENT——serial 查询事件名取法需全量事件面）。
+    const busEmit = (ctx as { emit?: unknown }).emit
+    const portsQueryEmit: PluginEventEmit | undefined =
+      typeof busEmit === 'function'
+        ? (busEmit as PluginEventEmit).bind(ctx)
+        : undefined
+    const resolveProjectKeyAsync = createProjectKeyResolver({
+      portsQueryEmit,
+      registryQuery: (queryCwd) => storage.registry.registryQuery(queryCwd),
+      // 过渡期回落：既有工具面解析链（静态绑定表 + 注册行 projectId + worktree 包含层）
+      // 在端口未命中时保持原解析语义——键语义收口与 findByWorktreePath 退役归后续卡
+      legacyQuery: resolveProjectId,
+      emit: diagEmit,
+    })
     // workspace 域 id 归一步（fix-10——bug bb11c53e）：官方宿主 projects 行 id = workspaceId
     // （workspaceRegistry 投影），不在绑定表/注册行 project_id 域——经 ctx.workspaceRegistry
     // 逐调用现查回查 workspace 行 path（AGENTS 1.6 检测永不缓存）。workspaceRegistry 为
@@ -579,7 +700,7 @@ const knowledgePlugin: KnowledgePlugin = Object.assign(
     }
     const tools = createKnowledgeTools({
       knowledge: service,
-      resolveProjectId,
+      resolveProjectId: resolveProjectKeyAsync,
       emit: diagEmit,
     })
 

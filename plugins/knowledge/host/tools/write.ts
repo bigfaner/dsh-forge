@@ -251,7 +251,7 @@ export function createWriteTool(deps: KnowledgeToolDeps) {
       checkWriteContract(args)
       const session = sessionContextOf(exec)
       if (session.cwd === undefined) throw unboundSessionError(session)
-      const projectId = deps.resolveProjectId(session.cwd)
+      const projectId = await deps.resolveProjectId(session.cwd)
       if (projectId === undefined) throw unboundSessionError(session)
       // 三问平铺键 → 服务面 NecessityAnswers 聚合（执行点唯一聚合缝）
       const necessity: NecessityAnswers = {

@@ -29,7 +29,7 @@ import { createReinstateTool } from '../../host/tools/reinstate.js'
 /** 最小桩 deps（schema 静态字面量，创建期不消费 knowledge 服务缝） */
 const stubDeps: KnowledgeToolDeps = {
   knowledge: {} as KnowledgeService,
-  resolveProjectId: createProjectResolver([]),
+  resolveProjectId: async (cwd) => createProjectResolver([])(cwd),
 }
 
 /** 7 员工厂 + 注册名（host/index.ts createKnowledgeTools 同一清单） */

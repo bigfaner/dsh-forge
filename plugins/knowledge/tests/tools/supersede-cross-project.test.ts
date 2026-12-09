@@ -77,7 +77,7 @@ describe('knowledge_supersede tool execute 跨项目归并校验（followups #3�
       // tool 装配：会话绑定 wsA（agent 视角在 A 项目内发起归并，winner 却属 B 域）
       const tool = createSupersedeTool({
         knowledge: service,
-        resolveProjectId: createProjectResolver(bindings),
+        resolveProjectId: async (cwd) => createProjectResolver(bindings)(cwd),
       })
       const exec = {
         agent: { session: { id: 'sess-x', header: { cwd: wsA } } },
@@ -181,7 +181,7 @@ describe('knowledge_supersede tool execute 跨项目归并校验（followups #3�
 
       const tool = createSupersedeTool({
         knowledge: service,
-        resolveProjectId: createProjectResolver(bindings),
+        resolveProjectId: async (cwd) => createProjectResolver(bindings)(cwd),
       })
       const exec = {
         agent: { session: { id: 'sess-y', header: { cwd: wsA } } },

@@ -111,7 +111,7 @@ export function createReinstateTool(deps: KnowledgeToolDeps) {
       checkIdNonEmpty(args)
       const session = sessionContextOf(exec)
       if (session.cwd === undefined) throw unboundSessionError(session)
-      const projectId = deps.resolveProjectId(session.cwd)
+      const projectId = await deps.resolveProjectId(session.cwd)
       if (projectId === undefined) throw unboundSessionError(session)
       const q: KnowledgeRevertQuery = {
         projectId,

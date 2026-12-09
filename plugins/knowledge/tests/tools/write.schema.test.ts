@@ -13,7 +13,7 @@ import { createProjectResolver } from '../../host/tools/session.js'
 
 const tool = createWriteTool({
   knowledge: {} as KnowledgeService,
-  resolveProjectId: createProjectResolver([]),
+  resolveProjectId: async (cwd) => createProjectResolver([])(cwd),
 })
 
 describe('knowledge_write schema 方言契约', () => {

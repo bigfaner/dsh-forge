@@ -13,7 +13,7 @@ import type { KnowledgeService } from '../../host/service/types.js'
 
 const tool = createBrowseTool({
   knowledge: {} as KnowledgeService,
-  resolveProjectId: createProjectResolver([]),
+  resolveProjectId: async (cwd) => createProjectResolver([])(cwd),
 })
 
 describe('knowledge_browse schema 方言契约', () => {

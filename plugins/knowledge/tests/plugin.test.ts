@@ -472,12 +472,14 @@ describe('AC1/AC2 装配：服务 provide + 六 tool 注册 + 提示词两段全
           agent: { session: { id: 's', header: { cwd: wsDir } } },
         } as unknown as Parameters<NonNullable<typeof search>['execute']>[1]),
       ).rejects.toThrow(/项目不存在/)
-      // 绑定缺席：同表下其它 cwd 拒绝
+      // 绑定缺席：同表下其它 cwd 拒绝（归属解析收口三级查询后，未注册 cwd 经 lib-path
+      // 兜底回退 cwd 键 → 服务面 requireProject fail-loud「项目不存在」——knowledge-
+      // worktree-multi-checkout §3.1 第③级口径；工具面「not bound」口径随解析链退役）
       await expect(
         search?.execute({}, {
           agent: { session: { id: 's', header: { cwd: join(root, 'other') } } },
         } as unknown as Parameters<NonNullable<typeof search>['execute']>[1]),
-      ).rejects.toThrow(/not bound/)
+      ).rejects.toThrow(/项目不存在/)
       dispose()
     } finally {
       rmSync(root, {
@@ -516,12 +518,13 @@ describe('AC1/AC2 装配：服务 provide + 六 tool 注册 + 提示词两段全
       }
       expect(result).toBeDefined()
       expect(JSON.stringify(result)).not.toContain('not bound')
-      // 注册行缺席的 cwd 仍 not bound（失败口径不变）
+      // 注册行缺席的 cwd 仍 fail-loud 拒绝（三级查询兜底回退 cwd 键 → requireProject
+      // 「项目不存在」——§3.1 第③级口径；「not bound」口径随工具面解析链退役）
       await expect(
         search?.execute({}, {
           agent: { session: { id: 's', header: { cwd: join(root, 'other') } } },
         } as unknown as Parameters<NonNullable<typeof search>['execute']>[1]),
-      ).rejects.toThrow(/not bound/)
+      ).rejects.toThrow(/项目不存在/)
       dispose()
     } finally {
       rmSync(root, {
@@ -562,12 +565,13 @@ describe('AC1/AC2 装配：服务 provide + 六 tool 注册 + 提示词两段全
         hits: expect.any(Array),
       })
       expect(JSON.stringify(result)).not.toContain('not bound')
-      // 主检出外非 worktree 路径失败口径不变
+      // 主检出外非 worktree 路径仍 fail-loud 拒绝（三级查询兜底回退 cwd 键 →
+      // requireProject「项目不存在」——§3.1 第③级口径；「not bound」口径退役）
       await expect(
         search?.execute({}, {
           agent: { session: { id: 's', header: { cwd: join(root, 'other') } } },
         } as unknown as Parameters<NonNullable<typeof search>['execute']>[1]),
-      ).rejects.toThrow(/not bound/)
+      ).rejects.toThrow(/项目不存在/)
       dispose()
     } finally {
       rmSync(root, {

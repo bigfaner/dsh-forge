@@ -480,9 +480,8 @@ describe('CT-bm25-recall-05 零命中诚实回执（BR-G5/BR-E5）', () => {
     // 无 hint = 诚实空回执行（未命中明示 + 零兜底声明）+ 查询回显（词面回显键 = text）
     const tool = createSearchTool({
       knowledge: w.service as never,
-      resolveProjectId: createProjectResolver([
-        { wsPath: w.ws, projectId: w.projectId },
-      ]),
+      resolveProjectId: async (cwd) =>
+        createProjectResolver([{ wsPath: w.ws, projectId: w.projectId }])(cwd),
     })
     const plain = tool.output.render(
       { domain_prefix: 'core', text: 'nosuchterm', limit: 5 },
@@ -525,9 +524,8 @@ describe('CT-stage4-search-schema 键集闭集与参数收窄（stage4 §3 / J1-
     await w.service.rebuildIndex(w.projectId)
     const tool = createSearchTool({
       knowledge: w.service as never,
-      resolveProjectId: createProjectResolver([
-        { wsPath: w.ws, projectId: w.projectId },
-      ]),
+      resolveProjectId: async (cwd) =>
+        createProjectResolver([{ wsPath: w.ws, projectId: w.projectId }])(cwd),
     })
     const exec = {
       agent: { session: { id: 's', header: { cwd: w.ws } } },
@@ -560,9 +558,8 @@ describe('CT-stage4-search-schema 键集闭集与参数收窄（stage4 §3 / J1-
         },
         annotateSearchHint: () => {},
       } as never,
-      resolveProjectId: createProjectResolver([
-        { wsPath: w.ws, projectId: w.projectId },
-      ]),
+      resolveProjectId: async (cwd) =>
+        createProjectResolver([{ wsPath: w.ws, projectId: w.projectId }])(cwd),
     })
     await probe.execute({ text: 'krecall', limit: 5, retry: true }, exec)
     expect(calls[0]).toMatchObject({ text: 'krecall', limit: 5 })

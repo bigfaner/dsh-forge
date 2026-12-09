@@ -231,7 +231,7 @@ describe('tool 调用链穿透插件自有服务并落 recall_logs（集成自�
           },
         },
       } as unknown as Parameters<ToolDefinition['execute']>[1]),
-    ).rejects.toThrow(/not bound/)
+    ).rejects.toThrow(/项目不存在/) // 三级查询兜底回退 cwd 键 → requireProject fail-loud（§3.1 第③级口径）
     const groups = await service.sessionRecall({
       projectId,
       sessionId: 'sess-x',

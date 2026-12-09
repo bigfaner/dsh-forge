@@ -181,7 +181,7 @@ export function createSearchTool(deps: KnowledgeToolDeps) {
       // fail-soft 双 NULL + warn diag）
       const session = sessionContextOf(exec, deps.emit)
       if (session.cwd === undefined) throw unboundSessionError(session)
-      const projectId = deps.resolveProjectId(session.cwd)
+      const projectId = await deps.resolveProjectId(session.cwd)
       if (projectId === undefined) throw unboundSessionError(session)
       // 调用锚：域弃重试与首发共用同 call（hint 为该逻辑调用的写时点结果事实——
       // annotateSearchHint 按此回填同 call 行 query_json 快照键）

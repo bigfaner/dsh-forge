@@ -48,6 +48,15 @@ export interface ProjectBinding {
 /** cwd → projectId 解析器 */
 export type ProjectIdResolver = (cwd: string) => string | undefined
 
+/**
+ * cwd → projectId 异步解析器（knowledge-worktree-multi-checkout §3.1——归属解析整体
+ * 异步：① 级经 forge/project-ports-query serial 事件通道现取 project 端口调
+ * mainPathOf(cwd)，值到不了同步缝；②③ 级 resolveProjectKey 同步兜底）。
+ */
+export type ProjectIdResolverAsync = (
+  cwd: string,
+) => Promise<string | undefined>
+
 /** projectId → wsPath 解析器（两级解析第一级） */
 export type WsPathResolver = (projectId: string) => string | undefined
 

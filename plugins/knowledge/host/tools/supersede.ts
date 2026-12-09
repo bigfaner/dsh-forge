@@ -115,7 +115,7 @@ export function createSupersedeTool(deps: KnowledgeToolDeps) {
       checkIdsNonEmpty(args)
       const session = sessionContextOf(exec)
       if (session.cwd === undefined) throw unboundSessionError(session)
-      const projectId = deps.resolveProjectId(session.cwd)
+      const projectId = await deps.resolveProjectId(session.cwd)
       if (projectId === undefined) throw unboundSessionError(session)
       const q: KnowledgeMergeQuery = {
         projectId,

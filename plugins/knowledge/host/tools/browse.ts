@@ -147,7 +147,7 @@ export function createBrowseTool(deps: KnowledgeToolDeps) {
       // 会话归因派生（stage④ 1.5——sessionContextOf 唯一派生点；browse 召回行落账归因）
       const session = sessionContextOf(exec, deps.emit)
       if (session.cwd === undefined) throw unboundSessionError(session)
-      const projectId = deps.resolveProjectId(session.cwd)
+      const projectId = await deps.resolveProjectId(session.cwd)
       if (projectId === undefined) throw unboundSessionError(session)
       const rows = await deps.knowledge.browseEntries({
         projectId,

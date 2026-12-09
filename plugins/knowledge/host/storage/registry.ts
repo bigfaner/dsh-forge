@@ -67,6 +67,14 @@ export interface KnowledgeRegistry {
    * 行不参与（无路由价值）。非保留段子树不命中（前缀匹配不放开——任意项目子目录不误绑）。
    */
   findByWorktreePath(cwd: string): RegistryRow | undefined
+  /**
+   * 归属回落查询面（knowledge-worktree-multi-checkout §3.1 第②级——project 端口未命中
+   * 时 resolveProjectKey 的 registryQuery 缝）：cwd 与某注册行 ws_path 整串相等，或落在
+   * 该行 `<ws_path>/.forge/worktrees` 保留段子树 → 返回该行 wsPath（父项目行）；否则
+   * undefined。本卡只接入既有两命中形态的委托组合；两形态矩阵口径（去 project_id 门槛）
+   * 归命中逻辑卡收口。
+   */
+  registryQuery(cwd: string): string | undefined
   /** 按 API 级 projectId 查行（fix-2 一级解析动态化回查面；无值/未命中 → undefined） */
   findByProjectId(projectId: string): RegistryRow | undefined
   /**
@@ -176,6 +184,28 @@ export function createKnowledgeRegistry(
     updatedAt: r.updated_at,
   })
 
+  /** worktree 包含层查行（findByWorktreePath / registryQuery 第②级共用语句体） */
+  function findWorktreeRow(cwd: string): RegistryRow | undefined {
+    // 双分隔符归一比较（canonical 键 realpath 真值拼写，Windows 反斜杠/posix 正斜杠并防）
+    const norm = (p: string): string =>
+      p.replace(/[\\/]+$/, '').replace(/[\\/]+/g, '\\')
+    const key = norm(canonicalWsPath(cwd))
+    // 嵌套注册时最长 wsPath 胜出（深行更特异）
+    let best: RegistryRow | undefined
+    let bestLen = -1
+    for (const row of listAll.all()) {
+      if (row.project_id === null) continue
+      const base = norm(row.ws_path)
+      if (base.length <= bestLen) continue
+      const under = `${base}\\.forge\\worktrees`
+      if (key === under || key.startsWith(`${under}\\`)) {
+        best = toRow(row)
+        bestLen = base.length
+      }
+    }
+    return best
+  }
+
   return {
     upsert(wsPath, knowledgeDir, projectId) {
       const key = canonicalWsPath(wsPath)
@@ -194,24 +224,12 @@ export function createKnowledgeRegistry(
       return row === undefined ? undefined : toRow(row)
     },
     findByWorktreePath(cwd) {
-      // 双分隔符归一比较（canonical 键 realpath 真值拼写，Windows 反斜杠/posix 正斜杠并防）
-      const norm = (p: string): string =>
-        p.replace(/[\\/]+$/, '').replace(/[\\/]+/g, '\\')
-      const key = norm(canonicalWsPath(cwd))
-      // 嵌套注册时最长 wsPath 胜出（深行更特异）
-      let best: RegistryRow | undefined
-      let bestLen = -1
-      for (const row of listAll.all()) {
-        if (row.project_id === null) continue
-        const base = norm(row.ws_path)
-        if (base.length <= bestLen) continue
-        const under = `${base}\\.forge\\worktrees`
-        if (key === under || key.startsWith(`${under}\\`)) {
-          best = toRow(row)
-          bestLen = base.length
-        }
-      }
-      return best
+      return findWorktreeRow(cwd)
+    },
+    registryQuery(cwd) {
+      const exact = select.get(canonicalWsPath(cwd))
+      if (exact !== undefined) return exact.ws_path
+      return findWorktreeRow(cwd)?.wsPath
     },
     remove(wsPath) {
       const key = canonicalWsPath(wsPath)
