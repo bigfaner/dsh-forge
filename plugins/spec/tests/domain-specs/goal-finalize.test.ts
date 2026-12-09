@@ -2,6 +2,8 @@
 // 合法边表逐格（合法边 + 非法枚举）/ note 必填 / human-only actor 守卫 / 单事务两写。
 import { describe, expect, it } from 'vitest'
 import { openSpecDb, type SpecDomainDb } from '../../host/db/connection.js'
+import { SpecRepo } from '../../host/db/repositories/spec-repo.js'
+import type { SpecRow } from '../../host/db/row-types.js'
 import { createForgeSpecsService } from '../../host/domain/specs/service.js'
 import { projectKeyOf as deriveProjectKey } from '@dsh-forge/lib-path'
 import {
@@ -230,6 +232,58 @@ describe('finalizeGoal（human-only 终审）', () => {
           }),
         ),
       ).toBe('ERR_SPEC_GOAL_NOT_FOUND')
+    } finally {
+      h.domain.db.close()
+    }
+  })
+
+  it('spec discarded → ERR_SPEC_ARCHIVED_FROZEN（INV-6 冻结零写）', async () => {
+    const h = await harness()
+    try {
+      toAwaiting(h)
+      // v3 迁移落库前 DDL CHECK 拒收 discarded 行（同 update-transition.test.ts 先例）——
+      // 测试侧组合根注入覆写 getBySlug 的冻结 repo，spec 行现值 discarded 触达冻结门
+      // （门在 locateGoal 与事务之前，替身仅须承担 getBySlug，db 为真实 :memory: 连接）。
+      const realSpecs = h.domain.repos.specs
+      class DiscardedSpecsRepo extends SpecRepo {
+        override getBySlug(
+          projectKey: string,
+          slug: string,
+        ): SpecRow | undefined {
+          const row = realSpecs.getBySlug(projectKey, slug)
+          return row === undefined
+            ? undefined
+            : { ...row, specStatus: 'discarded' }
+        }
+      }
+      const frozenDeps: GoalVerbDeps = {
+        ...h.deps,
+        repos: {
+          ...h.domain.repos,
+          specs: new DiscardedSpecsRepo(h.domain.db, h.domain.tables),
+        },
+      }
+      expect(
+        codeOf(() =>
+          finalizeGoal(frozenDeps, {
+            projectKey: PK,
+            specSlug: 'demo-spec',
+            goalId: h.goalId,
+            decision: 'completed',
+            actor: 'ui',
+          }),
+        ),
+      ).toBe('ERR_SPEC_ARCHIVED_FROZEN')
+      // 零写：goal 未被推进、spec 现值不变、台账无新行
+      expect(
+        (
+          h.domain.db
+            .prepare(`SELECT goal_status FROM spec_goals WHERE id = ?`)
+            .get(h.goalId) as { goal_status: string }
+        ).goal_status,
+      ).toBe('awaiting_confirmation')
+      const ledger = h.domain.repos.transitions.listByEntity('goal', h.goalId)
+      expect(ledger[ledger.length - 1]!.toStatus).toBe('awaiting_confirmation')
     } finally {
       h.domain.db.close()
     }

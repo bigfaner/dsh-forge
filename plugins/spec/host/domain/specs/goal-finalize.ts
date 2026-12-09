@@ -13,6 +13,7 @@ import type { TransitionActor } from '../../db/row-types.js'
 import { goalMachine } from '../status-machines.js'
 import { SpecError } from './errors.js'
 import { locateGoal, type GoalVerbDeps } from './goal-advance.js'
+import { assertSpecWritable } from './guards.js'
 
 /** 终审决策值域（确认达成 / 驳回退回——note 区分径）。 */
 export type GoalFinalizeDecision = 'completed' | 'rejected'
@@ -65,6 +66,8 @@ export function finalizeGoal(
       { slug: input.specSlug },
     )
   }
+  // INV-6：冻结态 spec（discarded）下人工终审零写——定位 spec 后、边判定前拒绝
+  assertSpecWritable(spec)
   const goal = locateGoal(repos, spec, input.goalId)
   const to = input.decision === 'completed' ? 'completed' : 'in_progress'
   // 合法边判定单源 goalMachine（非法边 → typed ILLEGAL_TRANSITION 携 from/to）

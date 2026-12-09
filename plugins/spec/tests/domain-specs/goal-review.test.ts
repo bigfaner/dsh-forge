@@ -3,6 +3,8 @@
 // failed→in_progress 同事务三写）/ reviewObjective 不驱动（只落报告行）。
 import { describe, expect, it } from 'vitest'
 import { openSpecDb, type SpecDomainDb } from '../../host/db/connection.js'
+import { SpecRepo } from '../../host/db/repositories/spec-repo.js'
+import type { SpecRow } from '../../host/db/row-types.js'
 import { createForgeSpecsService } from '../../host/domain/specs/service.js'
 import { projectKeyOf as deriveProjectKey } from '@dsh-forge/lib-path'
 import {
@@ -160,6 +162,63 @@ describe('reviewGoal（驱动状态机）', () => {
             .get() as { n: number }
         ).n,
       ).toBe(0)
+    } finally {
+      h.domain.db.close()
+    }
+  })
+
+  it('spec discarded → ERR_SPEC_ARCHIVED_FROZEN（INV-6 冻结零写）', async () => {
+    const h = await harness()
+    try {
+      // v3 迁移落库前 DDL CHECK 拒收 discarded 行（同 update-transition.test.ts 先例）——
+      // 测试侧组合根注入覆写 getBySlug 的冻结 repo，spec 行现值 discarded 触达冻结门
+      // （门在 locateGoal 与事务之前，替身仅须承担 getBySlug，db 为真实 :memory: 连接）。
+      const realSpecs = h.domain.repos.specs
+      class DiscardedSpecsRepo extends SpecRepo {
+        override getBySlug(
+          projectKey: string,
+          slug: string,
+        ): SpecRow | undefined {
+          const row = realSpecs.getBySlug(projectKey, slug)
+          return row === undefined
+            ? undefined
+            : { ...row, specStatus: 'discarded' }
+        }
+      }
+      const frozenDeps: GoalVerbDeps = {
+        ...h.deps,
+        repos: {
+          ...h.domain.repos,
+          specs: new DiscardedSpecsRepo(h.domain.db, h.domain.tables),
+        },
+      }
+      expect(
+        codeOf(() =>
+          reviewGoal(frozenDeps, {
+            projectKey: PK,
+            specSlug: 'demo-spec',
+            goalId: h.goalId,
+            verdict: 'passed',
+            content: '逐条对照输出',
+            actor: 'plugin-tool',
+          }),
+        ),
+      ).toBe('ERR_SPEC_ARCHIVED_FROZEN')
+      // 零写：无报告行、goal 现值不变
+      expect(
+        (
+          h.domain.db
+            .prepare(`SELECT COUNT(*) AS n FROM spec_reviews`)
+            .get() as { n: number }
+        ).n,
+      ).toBe(0)
+      expect(
+        (
+          h.domain.db
+            .prepare(`SELECT goal_status FROM spec_goals WHERE id = ?`)
+            .get(h.goalId) as { goal_status: string }
+        ).goal_status,
+      ).toBe('auto_reviewing')
     } finally {
       h.domain.db.close()
     }

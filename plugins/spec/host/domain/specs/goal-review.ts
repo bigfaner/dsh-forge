@@ -10,6 +10,7 @@ import type { ReviewRow, TransitionActor } from '../../db/row-types.js'
 import { goalMachine } from '../status-machines.js'
 import { SpecError } from './errors.js'
 import { locateGoal, type GoalVerbDeps } from './goal-advance.js'
+import { assertSpecWritable } from './guards.js'
 
 export interface ReviewGoalInput {
   readonly projectKey: string
@@ -58,6 +59,8 @@ export function reviewGoal(
       { slug: input.specSlug },
     )
   }
+  // INV-6：冻结态 spec（discarded）下复核提交零写——定位 spec 后、档校验前拒绝
+  assertSpecWritable(spec)
   const goal = locateGoal(repos, spec, input.goalId)
   // 档校验：未推进先复核拒（goal 现值须 auto_reviewing）
   if (goal.goalStatus !== 'auto_reviewing') {
