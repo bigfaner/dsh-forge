@@ -288,6 +288,9 @@ importers:
       '@dsh-forge/knowledge':
         specifier: file:../knowledge
         version: link:../knowledge
+      '@dsh-forge/plugin-dep-watcher':
+        specifier: file:../plugin-dep-watcher
+        version: file:plugins/plugin-dep-watcher(@deepseek-ai/cordis@4.1.0)
       '@dsh-forge/project':
         specifier: file:../project
         version: link:../project
@@ -1982,6 +1985,11 @@ packages:
 
   '@deepseek-ai/schemastery@3.19.0':
     resolution: {integrity: sha512-bDXoYQa7ghAhmdYD5VPlzKxEzJV/aKkz5l4V5h1u06z8GAPN1ROewSjvR9WiXhpa52E9fng8lpH5QdCRIQgnyQ==}
+
+  '@dsh-forge/plugin-dep-watcher@file:plugins/plugin-dep-watcher':
+    resolution: {directory: plugins/plugin-dep-watcher, type: directory}
+    peerDependencies:
+      '@deepseek-ai/cordis': 4.1.0
 
   '@electron/asar@3.2.1':
     resolution: {integrity: sha512-hE2cQMZ5+4o7+6T2lUaVbxIzrOjZZfX7dB02xuapyYFJZEAiWTelq6J3mMoxzd0iONDvYLPVKecB5tyjIoVDVA==}
@@ -6809,6 +6817,11 @@ snapshots:
     dependencies:
       '@deepseek-ai/cosmokit': 1.9.0
       '@standard-schema/spec': 1.1.0
+
+  '@dsh-forge/plugin-dep-watcher@file:plugins/plugin-dep-watcher(@deepseek-ai/cordis@4.1.0)':
+    dependencies:
+      '@deepseek-ai/cordis': 4.1.0(@deepseek-ai/cordis-plugin-include@1.1.0)(@deepseek-ai/cordis-plugin-loader@1.1.0)
+      '@dsh-forge/lib-diag': link:lib/diag
 
   '@electron/asar@3.2.1':
     dependencies:
