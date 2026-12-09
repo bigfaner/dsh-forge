@@ -431,7 +431,7 @@ export function createForgeSpecsService(deps: SpecVerbDeps): ForgeSpecsService {
     ) {
       throw new SpecError(
         'ERR_SPEC_REJECT_NOTE_REQUIRED',
-        '驳回/退回必须附理由（note 必填）',
+        '驳回/退回/废弃/恢复必须附理由（note 必填）',
         {
           slug,
         },

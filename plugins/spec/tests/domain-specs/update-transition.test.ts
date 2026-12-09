@@ -619,6 +619,111 @@ describe('transitionSpec 状态机边表', () => {
     }
   })
 
+  describe('废弃/恢复理由门（discarded 边 note 必填——transitionByKey noteRequired 单点）', () => {
+    /** 逐未完成态把 demo-spec 沿合法链推进到该态（draft 无步） */
+    function driveTo(
+      service: ForgeSpecsService,
+      to: Exclude<SpecStatus, 'completed' | 'discarded' | 'draft'>,
+    ) {
+      const chain: Array<{
+        to: SpecStatus
+        note?: string
+        actor: 'plugin-tool' | 'ui'
+      }> = [
+        { to: 'awaiting_approval', actor: 'plugin-tool' },
+        { to: 'approved', actor: 'ui' },
+        { to: 'in_progress', actor: 'ui' },
+        { to: 'awaiting_acceptance', actor: 'ui' },
+      ]
+      for (const step of chain) {
+        service.transitionSpec({ cwd: CWD, slug: 'demo-spec', ...step })
+        if (step.to === to) break
+      }
+    }
+
+    const statusOf = (h: ReturnType<typeof harness>) =>
+      h.service.getSpec({ cwd: CWD, slug: 'demo-spec' })!.spec.specStatus
+
+    /**
+     * 种废弃前置态：v3 迁移（CHECK 扩 discarded）落地前，库级 CHECK 尚拒 discarded 值——
+     * 测试进程内临时放行 CHECK 直种前置态（test-strategy §2.6 SQL 直种配方同源），
+     * 服务面守卫路径不受影响（守卫在落库前判定）。
+     */
+    function seedDiscarded(h: ReturnType<typeof harness>) {
+      h.seed()
+      const specId = h.service.getSpec({ cwd: CWD, slug: 'demo-spec' })!.spec.id
+      h.domain.db.exec('PRAGMA ignore_check_constraints = ON')
+      h.domain.repos.specs.updateStatus(specId, 'discarded', '')
+      h.domain.db.exec('PRAGMA ignore_check_constraints = OFF')
+    }
+
+    it('五条入边（各未完成态 → discarded）缺理由拒写且零半态', () => {
+      for (const from of [
+        'draft',
+        'awaiting_approval',
+        'approved',
+        'in_progress',
+        'awaiting_acceptance',
+      ] as const) {
+        const h = harness()
+        try {
+          h.seed()
+          if (from !== 'draft') driveTo(h.service, from)
+          const ledgerBefore = transitionsOf(h.domain)
+          expect(
+            codeOf(() =>
+              h.service.transitionSpec({
+                cwd: CWD,
+                slug: 'demo-spec',
+                to: 'discarded',
+                actor: 'ui',
+              }),
+            ),
+          ).toBe('ERR_SPEC_REJECT_NOTE_REQUIRED')
+          // 零半态：spec 现值不变、台账零新增
+          expect(statusOf(h)).toBe(from)
+          expect(transitionsOf(h.domain)).toEqual(ledgerBefore)
+        } finally {
+          h.domain.db.close()
+        }
+      }
+    })
+
+    it('discarded → draft 缺理由拒写且零半态，附理由后恢复放行', () => {
+      const h = harness()
+      try {
+        seedDiscarded(h)
+        expect(
+          codeOf(() =>
+            h.service.transitionSpec({
+              cwd: CWD,
+              slug: 'demo-spec',
+              to: 'draft',
+              actor: 'ui',
+            }),
+          ),
+        ).toBe('ERR_SPEC_REJECT_NOTE_REQUIRED')
+        // 零半态：spec 停在 discarded、台账零新增
+        expect(statusOf(h)).toBe('discarded')
+        expect(transitionsOf(h.domain)).toEqual([])
+        // 附理由 → 恢复放行，理由入台账
+        h.service.transitionSpec({
+          cwd: CWD,
+          slug: 'demo-spec',
+          to: 'draft',
+          note: '重启推进',
+          actor: 'ui',
+        })
+        expect(statusOf(h)).toBe('draft')
+        expect(transitionsOf(h.domain)).toEqual([
+          { from: 'discarded', to: 'draft', note: '重启推进', actor: 'ui' },
+        ])
+      } finally {
+        h.domain.db.close()
+      }
+    })
+  })
+
   it('退回支 awaiting_acceptance→in_progress：note 必填（ERR_SPEC_REJECT_NOTE_REQUIRED）+ 理由留痕', () => {
     const h = harness()
     try {
