@@ -22,6 +22,7 @@ const EXPECTED_MD = [
   'spec-state-awaiting-acceptance.md',
   'spec-state-awaiting-approval.md',
   'spec-state-completed.md',
+  'spec-state-discarded.md',
   'spec-state-draft.md',
   'spec-state-in-progress.md',
   'spec-state-pending-notice.md',

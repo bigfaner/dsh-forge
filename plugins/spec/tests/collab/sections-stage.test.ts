@@ -1030,4 +1030,15 @@ describe('sp2c 两形态：prompts md 正本与期望文件同文（构建期内
       readLf('tests/fixtures/prompts/spec-state-pending-notice.expect.md'),
     )
   })
+
+  it('已废弃（spec-state-discarded）', async () => {
+    const md = readLf('prompts/spec-state-discarded.md')
+    expect(md).toBe(
+      readLf('tests/fixtures/prompts/spec-state-discarded.expect.md'),
+    )
+    const { SPEC_STATE_DISCARDED_MD } = await import(
+      '../../host/prompt/prompts.js'
+    )
+    expect(SPEC_STATE_DISCARDED_MD.trim()).toBe(md)
+  })
 })

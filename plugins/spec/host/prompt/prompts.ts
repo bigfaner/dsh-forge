@@ -11,6 +11,7 @@ import specStateApproved from '../../prompts/spec-state-approved.md'
 import specStateInProgress from '../../prompts/spec-state-in-progress.md'
 import specStateAwaitingAcceptance from '../../prompts/spec-state-awaiting-acceptance.md'
 import specStateCompleted from '../../prompts/spec-state-completed.md'
+import specStateDiscarded from '../../prompts/spec-state-discarded.md'
 import specStatePendingNotice from '../../prompts/spec-state-pending-notice.md'
 
 export const PIPELINE_MD = pipeline
@@ -22,4 +23,5 @@ export const SPEC_STATE_APPROVED_MD = specStateApproved
 export const SPEC_STATE_IN_PROGRESS_MD = specStateInProgress
 export const SPEC_STATE_AWAITING_ACCEPTANCE_MD = specStateAwaitingAcceptance
 export const SPEC_STATE_COMPLETED_MD = specStateCompleted
+export const SPEC_STATE_DISCARDED_MD = specStateDiscarded
 export const SPEC_STATE_PENDING_NOTICE_MD = specStatePendingNotice

@@ -24,6 +24,7 @@ import {
   SPEC_STATE_AWAITING_APPROVAL_MD,
   SPEC_STATE_DRAFT_MD,
   SPEC_STATE_COMPLETED_MD,
+  SPEC_STATE_DISCARDED_MD,
   SPEC_STATE_IN_PROGRESS_MD,
   SPEC_STATE_PENDING_NOTICE_MD,
   SPEC_STATE_UNLINKED_MD,
@@ -230,6 +231,17 @@ type SpecEdgeKey = {
 }[SpecStatus]
 
 /**
+ * 废弃相关段正文（正本 prompts/spec-state-discarded.md——构建期内联，md 为唯一正本）：
+ * 三行依次为废弃只读声明、废弃出边事项（五条入边共用一句，渲染时去重）、恢复边事项。
+ * 本文件只做选行与拼接，不内写段正文（对账3 结构 pin：渲染源不含段正文字面量）。
+ */
+const [
+  DISCARDED_READ_ONLY_LINE = '',
+  DISCARD_EDGE_ITEM = '',
+  RESTORE_EDGE_ITEM = '',
+] = SPEC_STATE_DISCARDED_MD.trim().split('\n')
+
+/**
  * 每条出边对应的事项；一条用户决定同时覆盖多条出边时共用一句，渲染时去重。
  * 边表是唯一真源：这里不另记「哪些状态有哪些出边」，只给每条边配一句。
  */
@@ -241,13 +253,13 @@ const NEXT_ITEM_BY_EDGE: Record<SpecEdgeKey, string> = {
   'in_progress>awaiting_acceptance': '全部 Goal 完成后进入待验收',
   'awaiting_acceptance>completed': '用户验收通过或退回（退回须附理由）',
   'awaiting_acceptance>in_progress': '用户验收通过或退回（退回须附理由）',
-  // 废弃是一个用户决定，覆盖五条入边——共用一句，渲染时去重
-  'draft>discarded': '用户放弃后流转到已废弃（须附理由）',
-  'awaiting_approval>discarded': '用户放弃后流转到已废弃（须附理由）',
-  'approved>discarded': '用户放弃后流转到已废弃（须附理由）',
-  'in_progress>discarded': '用户放弃后流转到已废弃（须附理由）',
-  'awaiting_acceptance>discarded': '用户放弃后流转到已废弃（须附理由）',
-  'discarded>draft': '用户要求恢复后流转回草稿（须附理由）',
+  // 废弃是一个用户决定，覆盖五条入边——共用一句，渲染时去重；句正本见 DISCARD_EDGE_ITEM
+  'draft>discarded': DISCARD_EDGE_ITEM,
+  'awaiting_approval>discarded': DISCARD_EDGE_ITEM,
+  'approved>discarded': DISCARD_EDGE_ITEM,
+  'in_progress>discarded': DISCARD_EDGE_ITEM,
+  'awaiting_acceptance>discarded': DISCARD_EDGE_ITEM,
+  'discarded>draft': RESTORE_EDGE_ITEM,
 }
 
 /** 不落在出边上的阶段内事项：出边事项之前、之后各排一次。 */
@@ -264,13 +276,6 @@ const STAGE_LOCAL_ITEMS: Partial<
 
 /** 状态段收尾句：任何阶段不设默认动作。 */
 const AWAIT_USER_ORDER = '等用户下令。'
-
-/**
- * 已废弃只读声明（唯一阶段行）：discarded 停止推进、Goal 全冻结，协作段不派任何阶段
- * 任务——只告知当前为只读留档，恢复经用户在 GUI 流转回草稿。
- */
-const SPEC_STATE_DISCARDED_LINE =
-  '【只读留档】本 spec 已废弃、停止推进：不推进 Goal、不派任务、不改文档；想恢复时由用户在 GUI 流转回草稿（须附理由）。'
 
 /**
  * 「接下来可做」行（prompt-sections 第二节）：按状态机边表列出当前状态全部出边对应的
@@ -453,7 +458,7 @@ function specStageRuleLines(
     case 'discarded':
       // 已废弃：没有阶段问题，只读呈现——单行只读声明，不接任何阶段规则
       //（留档查询、恢复均由用户经 GUI 驱动；「接下来可做」由边表 discarded→draft 推出）
-      return [SPEC_STATE_DISCARDED_LINE]
+      return [DISCARDED_READ_ONLY_LINE]
   }
 }
 
