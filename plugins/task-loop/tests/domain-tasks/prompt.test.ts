@@ -168,6 +168,8 @@ describe('digest 幂等 + 词汇校验 + persona 程序段', () => {
     expect(persona).toContain('受影响包的类型检查/构建，含直接依赖它的包')
     expect(persona).not.toContain('Coding Strategy')
     expect(persona).not.toContain('Testing Strategy')
+    expect(persona).toContain('### 8. 代码自说明')
+    expect(persona).toContain('代码就是最好的注释，代码可以自说明')
     const low = composePersona('low')
     expect(low).toContain('仅改动包')
     for (const anchor of ANTI_CHURN_ANCHORS) {
