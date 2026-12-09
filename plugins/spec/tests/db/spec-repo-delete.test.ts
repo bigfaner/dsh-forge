@@ -104,6 +104,27 @@ function deleteAggregate(d: SpecDomainDb, specId: string): string[] {
   return doc?.relPath ? [doc.relPath] : []
 }
 
+describe('删除后 append-only 触发器仍存活（任务 27，INV-11）', () => {
+  it('删除 spec 后对 spec_transitions / spec_reviews 发起 DELETE 仍被 no_delete 触发器 ABORT', () => {
+    const d = db()
+    try {
+      const { specId } = seedAggregate(d)
+      deleteAggregate(d, specId)
+
+      expect(() =>
+        d.db.prepare(`DELETE FROM spec_transitions WHERE id = 't-1'`).run(),
+      ).toThrowError(/append-only/)
+      expect(() =>
+        d.db.prepare(`DELETE FROM spec_reviews WHERE id = 'rv-1'`).run(),
+      ).toThrowError(/append-only/)
+      // 触发器拦截 = 行保留的机械保证：删除前后行数严格相等
+      expect(d.repos.transitions.listBySpec(specId)).toHaveLength(1)
+    } finally {
+      d.db.close()
+    }
+  })
+})
+
 describe('SpecRepo.deleteById + DocsRepo.deleteBySpec（真库行级级联）', () => {
   it('删除后 specs / goals / acs / docs 行全部不存在', () => {
     const d = db()

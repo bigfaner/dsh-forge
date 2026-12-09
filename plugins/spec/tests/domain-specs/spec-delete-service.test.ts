@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest'
 import { deriveDirName } from '@dsh-forge/lib-path'
 import { openSpecDb, type SpecDomainDb } from '../../host/db/connection.js'
+import type { DocsRepoFace } from '../../host/db/repositories/docs-repo.js'
 import type { DiagEventPayload } from '@dsh-forge/lib-diag'
 import {
   createForgeSpecsService,
@@ -29,12 +30,14 @@ function emptyCardsFace(): ForgeTasksContainerCardsFace {
 
 function harness(
   taskCardsOf: () => ForgeTasksContainerCardsFace | undefined = emptyCardsFace,
+  docsFace?: DocsRepoFace,
 ) {
   const domain: SpecDomainDb = openSpecDb('.', { file: ':memory:' })
   const diagPayloads: Omit<DiagEventPayload, 'process'>[] = []
   const service: ForgeSpecsService = createForgeSpecsService({
     db: domain.db,
-    repos: domain.repos,
+    // DocsRepoFace 收窄缝（架构 §6.3）：测试侧组合根注入替身 docs 面，真实现缺省。
+    repos: docsFace ? { ...domain.repos, docs: docsFace } : domain.repos,
     writeSpecDoc: () => {},
     taskCardsOf,
     onDiag: (payload) => diagPayloads.push(payload),
@@ -355,6 +358,91 @@ describe('deleteSpecByKey 任务卡守卫三分支 fail-closed（internal-api，
         }),
       )
       expect(second.data).toEqual({ slug: SLUG, reason: 'service-absent' })
+    } finally {
+      h.domain.db.close()
+    }
+  })
+})
+
+describe('deleteSpecByKey 事务原子性（任务 27，架构 §6.2 / INV-10）', () => {
+  it('docs 面注入失败 → 整个删除事务回滚：spec 主行与 goals/acs/docs 子行原样在（internal-api）', async () => {
+    // 替身只拦删除链首步（deleteBySpec）抛错——被测对象是 deleteSpecByKey
+    // 生产路径的 withTransaction 事务体，测试零事务组装；删除路径不触达其余方法。
+    const failingDocs: DocsRepoFace = {
+      upsert: () => {},
+      getBySpec: () => undefined,
+      relPathTaken: () => false,
+      deleteBySpec: () => {
+        throw new Error('injected: docs delete failed')
+      },
+    }
+    const domain: SpecDomainDb = openSpecDb('.', { file: ':memory:' })
+    try {
+      const service: ForgeSpecsService = createForgeSpecsService({
+        db: domain.db,
+        repos: { ...domain.repos, docs: failingDocs },
+        writeSpecDoc: () => {},
+        taskCardsOf: emptyCardsFace,
+        onDiag: () => {},
+      })
+      service.createSpec({
+        cwd: CWD,
+        slug: SLUG,
+        title: '演示规格',
+        goals: [{ title: '目标一', acs: ['判据 A'] }],
+        docRelPath: DOC,
+      })
+      const before = {
+        specs: countOf(domain, 'spec_specs'),
+        goals: countOf(domain, 'spec_goals'),
+        acs: countOf(domain, 'spec_acs'),
+        docs: countOf(domain, 'spec_docs'),
+      }
+
+      await expect(
+        service.deleteSpecByKey({
+          projectKey: PROJECT_KEY,
+          slug: SLUG,
+          mainRootKey: MAIN_ROOT_KEY,
+        }),
+      ).rejects.toThrowError(/injected/)
+
+      // 注入失败 → withTransaction 整体回滚：主行与子行全部原样在，无半删残留
+      expect({
+        specs: countOf(domain, 'spec_specs'),
+        goals: countOf(domain, 'spec_goals'),
+        acs: countOf(domain, 'spec_acs'),
+        docs: countOf(domain, 'spec_docs'),
+      }).toEqual(before)
+      const spec = domain.repos.specs.getBySlug(PROJECT_KEY, SLUG)
+      expect(spec?.specStatus).toBe('draft')
+      const goals = domain.repos.specs.listGoalsBySpec(spec!.id)
+      expect(goals).toHaveLength(1)
+      expect(domain.repos.specs.listAcsByGoal(goals[0].id)).toHaveLength(1)
+    } finally {
+      domain.db.close()
+    }
+  })
+})
+
+describe('deleteSpecByKey 删除后 slug 复用（任务 27，internal-api）', () => {
+  it('删除后同 slug 可再次创建新 spec（internal-api）', async () => {
+    const h = harness()
+    try {
+      h.seed()
+      await h.service.deleteSpecByKey({
+        projectKey: PROJECT_KEY,
+        slug: SLUG,
+        mainRootKey: MAIN_ROOT_KEY,
+      })
+      expect(h.counts().specs).toBe(0)
+
+      h.seed()
+
+      const spec = h.service.getSpec({ cwd: CWD, slug: SLUG })
+      expect(spec?.spec.slug).toBe(SLUG)
+      expect(spec?.spec.specStatus).toBe('draft')
+      expect(h.counts()).toEqual({ specs: 1, goals: 1, acs: 1, docs: 1 })
     } finally {
       h.domain.db.close()
     }
