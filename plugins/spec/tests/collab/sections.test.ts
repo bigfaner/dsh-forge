@@ -192,6 +192,7 @@ describe('renderSpecStatusHeader（纯渲染：锚 slug + 查询切片 → 状�
     ['in_progress', '实现中'],
     ['awaiting_acceptance', '待验收'],
     ['completed', '已完成'],
+    ['discarded', '已废弃'],
   ] as const)('%s 的中文阶段名为 %s，括号内带状态值', (specStatus, label) => {
     const line = renderSpecStatusHeader('s', { ...linked, specStatus }).split(
       '\n',

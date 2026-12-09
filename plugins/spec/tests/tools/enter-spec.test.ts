@@ -200,6 +200,7 @@ describe('enter_spec 对任何状态的 spec 都成功', () => {
     'in_progress',
     'awaiting_acceptance',
     'completed',
+    'discarded',
   ] as const
   it.each(statuses)('锚 spec 状态为 %s：进入成功且零拒绝', async (status) => {
     const f = makeEnterSpecFixture({ querySpec: () => status })

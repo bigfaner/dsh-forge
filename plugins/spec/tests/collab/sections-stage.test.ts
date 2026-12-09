@@ -134,7 +134,7 @@ describe('renderSpecStageSection（纯渲染：生效状态 + 状态头原料 + 
       ...readLf('tests/fixtures/prompts/spec-state-draft.expect.md')
         .replace('<Spec 文档路径>', `${SPECS_DIR}\\spec-review\\spec.md`)
         .split('\n'),
-      '接下来可做：继续完善文档；用户要求送审后流转到待评审。等用户下令。',
+      '接下来可做：继续完善文档；用户要求送审后流转到待评审；用户放弃后流转到已废弃（须附理由）。等用户下令。',
     ])
     expect(text).not.toContain('<slug>')
     expect(text).not.toContain('{{')
@@ -248,7 +248,7 @@ describe('renderSpecStageSection（纯渲染：生效状态 + 状态头原料 + 
       ...readLf(
         'tests/fixtures/prompts/spec-state-awaiting-approval.expect.md',
       ).split('\n'),
-      '接下来可做：用户审阅后批准或驳回（驳回须附理由）；需要时派专家评审。等用户下令。',
+      '接下来可做：用户审阅后批准或驳回（驳回须附理由）；用户放弃后流转到已废弃（须附理由）；需要时派专家评审。等用户下令。',
     ])
   })
 
@@ -268,7 +268,7 @@ describe('renderSpecStageSection（纯渲染：生效状态 + 状态头原料 + 
       ...readLf('tests/fixtures/prompts/spec-state-approved.expect.md')
         .replace('<设计目录>', `${SPECS_DIR}\\spec-review\\design\\`)
         .split('\n'),
-      '接下来可做：做设计；首次派发；拆解后由用户指示是否执行；首次派发时转入实现中。等用户下令。',
+      '接下来可做：做设计；首次派发；用户放弃后流转到已废弃（须附理由）；拆解后由用户指示是否执行；首次派发时转入实现中。等用户下令。',
     ])
     expect(text).not.toContain('<设计目录>')
   })
@@ -300,7 +300,7 @@ describe('renderSpecStageSection（纯渲染：生效状态 + 状态头原料 + 
       ...readLf(
         'tests/fixtures/prompts/spec-state-in-progress.expect.md',
       ).split('\n'),
-      '接下来可做：继续、暂停或停止任务循环；全部 Goal 完成后进入待验收。等用户下令。',
+      '接下来可做：继续、暂停或停止任务循环；全部 Goal 完成后进入待验收；用户放弃后流转到已废弃（须附理由）。等用户下令。',
     ])
   })
 
@@ -313,7 +313,7 @@ describe('renderSpecStageSection（纯渲染：生效状态 + 状态头原料 + 
       ...readLf(
         'tests/fixtures/prompts/spec-state-awaiting-acceptance.expect.md',
       ).split('\n'),
-      '接下来可做：用户验收通过或退回（退回须附理由）。等用户下令。',
+      '接下来可做：用户验收通过或退回（退回须附理由）；用户放弃后流转到已废弃（须附理由）。等用户下令。',
     ])
   })
 
@@ -325,6 +325,23 @@ describe('renderSpecStageSection（纯渲染：生效状态 + 状态头原料 + 
       ),
       '接下来可做：无后续动作。等用户下令。',
     ])
+  })
+
+  it('discarded（已废弃）→ 段头标明已废弃，正文只有只读留档一行 + 恢复事项，无任何阶段规则', () => {
+    const text = renderSpecStageSection(ACTIVE_ANCHOR, anchorOf('discarded'))
+    const lines = text.split('\n')
+    expect(lines.slice(0, 3)).toEqual([
+      '【Spec 状态】当前锚 spec-review；',
+      '属于 roadmap「账号体系」的 milestone「登录改造」（序号 2）；',
+      '当前阶段：已废弃（discarded），自 2026-11-20 17:30 起；',
+    ])
+    expect(lines.slice(3)).toEqual([
+      '【只读留档】本 spec 已废弃、停止推进：不推进 Goal、不派任务、不改文档；想恢复时由用户在 GUI 流转回草稿（须附理由）。',
+      '接下来可做：用户要求恢复后流转回草稿（须附理由）。等用户下令。',
+    ])
+    for (const token of ['成文位置', '用例图', '评审规则', '验收规则', '<']) {
+      expect(text, `已废弃段命中「${token}」`).not.toContain(token)
+    }
   })
 })
 
@@ -338,7 +355,9 @@ describe('「接下来可做」由状态机边表推出（spec-stage-handoff 13�
     [ACTIVE_ANCHOR, anchorOf('awaiting_approval'), 'awaiting_approval'],
     [ACTIVE_ANCHOR, anchorOf('approved'), 'approved'],
     [ACTIVE_ANCHOR, anchorOf('in_progress'), 'in_progress'],
+    [ACTIVE_ANCHOR, anchorOf('awaiting_acceptance'), 'awaiting_acceptance'],
     [ACTIVE_ANCHOR, anchorOf('completed'), 'completed'],
+    [ACTIVE_ANCHOR, anchorOf('discarded'), 'discarded'],
   ]
   const lastLineOf = (
     state: ForgeSpecState,
@@ -348,7 +367,7 @@ describe('「接下来可做」由状态机边表推出（spec-stage-handoff 13�
     return lines[lines.length - 1]!
   }
 
-  it('六阶段均以「接下来可做：…」收尾，且全段恰有一处（无锚 = 等待用户指示，锚定态 = 等用户下令）', () => {
+  it('七阶段均以「接下来可做：…」收尾，且全段恰有一处（无锚 = 等待用户指示，锚定态 = 等用户下令）', () => {
     for (const [state, anchor, label] of stages) {
       const text = renderSpecStageSection(state, anchor, SPECS_DIR)
       const tailRegex =
@@ -370,6 +389,12 @@ describe('「接下来可做」由状态机边表推出（spec-stage-handoff 13�
       'in_progress>awaiting_acceptance': '进入待验收',
       'awaiting_acceptance>completed': '用户验收通过',
       'awaiting_acceptance>in_progress': '退回须附理由',
+      'draft>discarded': '放弃后流转到已废弃',
+      'awaiting_approval>discarded': '放弃后流转到已废弃',
+      'approved>discarded': '放弃后流转到已废弃',
+      'in_progress>discarded': '放弃后流转到已废弃',
+      'awaiting_acceptance>discarded': '放弃后流转到已废弃',
+      'discarded>draft': '恢复后流转回草稿',
     }
     const edges = Object.keys(SPEC_STATES.states).flatMap((from) =>
       SPEC_STATES.states[from as SpecStatus].targets.map(
@@ -394,7 +419,7 @@ describe('「接下来可做」由状态机边表推出（spec-stage-handoff 13�
 describe('状态段不描述程序自动行为（spec-stage-handoff 13）', () => {
   const banned = ['自动开工', '自动复核', '自动转入', '自动派发'] as const
 
-  it('六阶段状态段均不含「自动开工/复核/转入/派发」', () => {
+  it('七阶段状态段均不含「自动开工/复核/转入/派发」', () => {
     const anchored: readonly SpecStatus[] = [
       'draft',
       'awaiting_approval',
@@ -402,6 +427,7 @@ describe('状态段不描述程序自动行为（spec-stage-handoff 13）', () =
       'in_progress',
       'awaiting_acceptance',
       'completed',
+      'discarded',
     ]
     const texts = [
       renderSpecStageSection(ACTIVE_NO_ANCHOR, undefined, SPECS_DIR),

@@ -241,6 +241,13 @@ const NEXT_ITEM_BY_EDGE: Record<SpecEdgeKey, string> = {
   'in_progress>awaiting_acceptance': '全部 Goal 完成后进入待验收',
   'awaiting_acceptance>completed': '用户验收通过或退回（退回须附理由）',
   'awaiting_acceptance>in_progress': '用户验收通过或退回（退回须附理由）',
+  // 废弃是一个用户决定，覆盖五条入边——共用一句，渲染时去重
+  'draft>discarded': '用户放弃后流转到已废弃（须附理由）',
+  'awaiting_approval>discarded': '用户放弃后流转到已废弃（须附理由）',
+  'approved>discarded': '用户放弃后流转到已废弃（须附理由）',
+  'in_progress>discarded': '用户放弃后流转到已废弃（须附理由）',
+  'awaiting_acceptance>discarded': '用户放弃后流转到已废弃（须附理由）',
+  'discarded>draft': '用户要求恢复后流转回草稿（须附理由）',
 }
 
 /** 不落在出边上的阶段内事项：出边事项之前、之后各排一次。 */
@@ -257,6 +264,13 @@ const STAGE_LOCAL_ITEMS: Partial<
 
 /** 状态段收尾句：任何阶段不设默认动作。 */
 const AWAIT_USER_ORDER = '等用户下令。'
+
+/**
+ * 已废弃只读声明（唯一阶段行）：discarded 停止推进、Goal 全冻结，协作段不派任何阶段
+ * 任务——只告知当前为只读留档，恢复经用户在 GUI 流转回草稿。
+ */
+const SPEC_STATE_DISCARDED_LINE =
+  '【只读留档】本 spec 已废弃、停止推进：不推进 Goal、不派任务、不改文档；想恢复时由用户在 GUI 流转回草稿（须附理由）。'
 
 /**
  * 「接下来可做」行（prompt-sections 第二节）：按状态机边表列出当前状态全部出边对应的
@@ -436,6 +450,10 @@ function specStageRuleLines(
     case 'completed':
       // 正文正本 prompts/spec-state-completed.md（构建期内联，无占位符无条件句）
       return [SPEC_STATE_COMPLETED_MD.trim()]
+    case 'discarded':
+      // 已废弃：没有阶段问题，只读呈现——单行只读声明，不接任何阶段规则
+      //（留档查询、恢复均由用户经 GUI 驱动；「接下来可做」由边表 discarded→draft 推出）
+      return [SPEC_STATE_DISCARDED_LINE]
   }
 }
 
