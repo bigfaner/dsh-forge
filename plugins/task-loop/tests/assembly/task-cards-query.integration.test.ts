@@ -64,7 +64,12 @@ const tempRoots: string[] = []
 afterEach(() => {
   for (const root of tempRoots.splice(0)) {
     try {
-      rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 })
+      rmSync(root, {
+        recursive: true,
+        force: true,
+        maxRetries: 3,
+        retryDelay: 200,
+      })
     } catch {
       // tmp 目录清理 best-effort（Windows 句柄延迟释放 EPERM 不炸测试）
     }
@@ -75,7 +80,10 @@ const PROJECT_KEY = 'proj-cards-query'
 const SLUG = 'cards-container'
 
 /** solo 装载（零跨插件：零五缝键、零 spec——应答面独测形态）；返回 ctx 与插件 fiber 句柄 */
-async function mountSolo(): Promise<{ ctx: HostCtx; fiber: { dispose(): unknown } }> {
+async function mountSolo(): Promise<{
+  ctx: HostCtx
+  fiber: { dispose(): unknown }
+}> {
   const home = mkdtempSync(join(tmpdir(), 'task-loop-cards-query-home-'))
   tempRoots.push(home)
   const cordisUrl = pathToFileURL(
@@ -109,11 +117,10 @@ async function seedOneCard(services: TaskLoopAssembly): Promise<void> {
 }
 
 /** 经真实 ctx.serial 发查询事件（lib queryForgeTaskCards——与 spec 消费侧同径） */
-function queryCards(ctx: HostCtx): Promise<
-  readonly { localId: string }[] | undefined
-> {
-  const emit: PluginEventEmit = (event, payload) =>
-    ctx.serial(event, payload)
+function queryCards(
+  ctx: HostCtx,
+): Promise<readonly { localId: string }[] | undefined> {
+  const emit: PluginEventEmit = (event, payload) => ctx.serial(event, payload)
   return queryForgeTaskCards(emit, { projectKey: PROJECT_KEY, slug: SLUG })
 }
 
