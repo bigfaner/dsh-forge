@@ -1,4 +1,5 @@
-// G3 spec 子 tab 单测 —— AC 覆盖：六态 chips（中文词汇 + 计数 + 0 计数禁用）+ 列表行
+// G3 spec 子 tab 单测 —— AC 覆盖：七态 chips（中文词汇 + 计数 + 0 计数禁用 + discarded
+// 单值互斥服务端筛选）+ 列表行
 // （标题/状态 tag/打开新会话降级安全）+ 展开元数据（slug/档位/Goal·AC/更新/文档区）+
 // 失败两支分开（typed 拒绝 = 错误条 + emitDiag 面 error 留痕；ok([]) = 静默空态 + info 留痕）。
 // 数据路 = makeSpecsClient 注入替身（forgeSpecs 消费切片同型）。
@@ -82,9 +83,14 @@ const CARDS: readonly SpecCardDto[] = [
   card({ slug: 'spec-b', specStatus: 'in_progress', tiers: [] }),
 ]
 
-/** forgeSpecs 消费切片替身（list/detail——RpcClientError 同型拒绝用 throw Error 简化，语义同径） */
+/** forgeSpecs 消费切片替身（list/detail——RpcClientError 同型拒绝用 throw Error 简化，语义同径；
+ *  list 请求参原样上抛——statusFilter 透传断言消费面） */
 function specsClientOf(
-  list: () => Promise<readonly SpecCardDto[]>,
+  list: (q: {
+    readonly projectId: string
+    readonly statusFilter?: string
+    readonly search?: string
+  }) => Promise<readonly SpecCardDto[]>,
   detail: (slug: string) => Promise<SpecDetailDto>,
   transition?: (q: {
     readonly to: string
@@ -105,7 +111,7 @@ function specsClientOf(
     readonly docRelPaths: readonly string[]
   }> => ({ docRelPaths: [] })
   return () => ({
-    list: () => list(),
+    list: (q) => list(q),
     detail: (q) => detail(q.slug),
     transition: (q) => (transition ?? defaultTransition)(q),
     deleteSpec: (q) => (remove ?? defaultRemove)(q),
@@ -128,11 +134,12 @@ async function renderSpecTab(
 }
 
 describe('specStatusCounts / filterSpecsByStatuses（纯投影）', () => {
-  it('六态计数（无参全量行投影）+ 多选并集过滤 + 空激活集 = 全部', () => {
+  it('七态计数（无参全量行投影）+ 多选并集过滤 + 空激活集 = 全部', () => {
     const counts = specStatusCounts(CARDS)
     expect(counts.draft).toBe(1)
     expect(counts.in_progress).toBe(1)
     expect(counts.completed).toBe(0)
+    expect(counts.discarded).toBe(0)
     expect(filterSpecsByStatuses(CARDS, new Set()).length).toBe(2)
     expect(
       filterSpecsByStatuses(CARDS, new Set(['draft'])).map((c) => c.slug),
@@ -140,6 +147,17 @@ describe('specStatusCounts / filterSpecsByStatuses（纯投影）', () => {
     expect(
       filterSpecsByStatuses(CARDS, new Set(['draft', 'in_progress'])).length,
     ).toBe(2)
+  })
+
+  it('discarded 计数取自全量卡片投影（不随过滤漂移——已废弃计数误用可见列表恒 0 的回归面）', () => {
+    const cards = [CARDS[0]!, card({ slug: 'spec-x', specStatus: 'discarded' })]
+    const counts = specStatusCounts(cards)
+    expect(counts.discarded).toBe(1)
+    expect(counts.draft).toBe(1)
+    // 客户端并集过滤不改变计数单源（计数先行于过滤）
+    const filtered = filterSpecsByStatuses(cards, new Set(['draft']))
+    expect(specStatusCounts(filtered).discarded).toBe(0)
+    expect(specStatusCounts(cards).discarded).toBe(1)
   })
 
   it('specSessionRequest：@ 锚随 doc 目录 + 现状行 + 文档清单；零 mode、不 autosend', () => {
@@ -217,8 +235,8 @@ describe('specStatusCounts / filterSpecsByStatuses（纯投影）', () => {
   })
 })
 
-describe('SpecStatusChips（六态 chips 行）', () => {
-  it('六态全呈现（生命周期行序）+ 中文词汇 + 计数', () => {
+describe('SpecStatusChips（七态 chips 行）', () => {
+  it('七态全呈现（生命周期行序，discarded 居末）+ 中文词汇 + 计数', () => {
     const markup = renderToStatic(
       SpecStatusChips({
         counts: specStatusCounts(CARDS),
@@ -235,6 +253,7 @@ describe('SpecStatusChips（六态 chips 行）', () => {
     expect(markup).toContain('送审中')
     expect(markup).toContain('已批准')
     expect(markup).toContain('进行中')
+    expect(markup).toContain('已废弃')
     expect(markup).toContain('待验收')
     expect(markup).toContain('已完成')
   })
@@ -265,6 +284,26 @@ describe('SpecStatusChips（六态 chips 行）', () => {
     expect(markup).toContain('data-dswf-ov-spchip-clear')
     expect(markup).toContain('data-dswf-ov-sprefresh')
     expect(markup).toContain('aria-busy="true"')
+  })
+
+  it('discarded chip 0 计数不禁用（单值筛选入口——禁用则永远进不了已废弃视图）；激活 = is-on + aria-pressed', () => {
+    const markup = renderToStatic(
+      SpecStatusChips({
+        counts: specStatusCounts(CARDS), // discarded 计数 0
+        active: new Set(['discarded']),
+        onToggle: () => {},
+      }),
+    )
+    const at = markup.indexOf('data-dswf-ov-spchip="discarded"')
+    const chip = markup.slice(
+      markup.lastIndexOf('<button', at),
+      markup.indexOf('</button>', at),
+    )
+    expect(chip).not.toContain('disabled')
+    expect(chip).toContain('aria-pressed="true"')
+    expect(chip).toContain('is-on')
+    expect(chip).toContain('已废弃')
+    expect(chip).toContain('<span class="dswf-ov-stchip-count">0</span>')
   })
 })
 
@@ -1251,14 +1290,189 @@ describe('SpecTab（数据路 + 失败两支分开 + 行形态）', () => {
     const { OVERVIEW_SUBTABS } = await import('./overview-model.js')
     expect(OVERVIEW_SUBTABS.find((t) => t.value === 'spec')?.label).toBe('Spec')
   })
+
+  // ── 已废弃筛选视图（spec-discard-and-delete 24——单值互斥、服务端承载）──
+
+  const DISCARDED: readonly SpecCardDto[] = [
+    card({ slug: 'spec-gone', specStatus: 'discarded' }),
+  ]
+
+  it('AC-1 默认视图：list 请求不带 statusFilter（服务端默认不含 discarded），返回无 discarded 行即不呈现', async () => {
+    const requests: unknown[] = []
+    const host = await renderSpecTab({
+      makeSpecsClient: specsClientOf(
+        async (q) => {
+          requests.push(q)
+          // 服务端默认过滤形态：只回非 discarded 行（含 discarded 也属服务端违约——UI 不额外滤）
+          return CARDS
+        },
+        async () => ({ ...CARDS[0]!, goals: [] }),
+      ),
+    })
+    expect(requests).toEqual([{ projectId: 'p1' }])
+    expect(
+      host.querySelector('[data-dswf-ov-spec-parent="spec-a"]'),
+    ).not.toBeNull()
+    expect(
+      host.querySelector('[data-dswf-ov-spec-parent="spec-gone"]'),
+    ).toBeNull()
+    const chip = host.querySelector<HTMLButtonElement>(
+      '[data-dswf-ov-spchip="discarded"]',
+    )
+    expect(chip?.getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('AC-2 点「已废弃」chip → 重取带 statusFilter=discarded + chip 高亮 + 行 Tag 已废弃；再点回默认', async () => {
+    const requests: unknown[] = []
+    const host = await renderSpecTab({
+      makeSpecsClient: specsClientOf(
+        async (q) => {
+          requests.push(q)
+          return q.statusFilter === 'discarded' ? DISCARDED : CARDS
+        },
+        async () => ({ ...CARDS[0]!, goals: [] }),
+      ),
+    })
+    await act(async () => {
+      host
+        .querySelector<HTMLButtonElement>('[data-dswf-ov-spchip="discarded"]')!
+        .click()
+    })
+    await act(async () => {
+      await Promise.resolve()
+    })
+    // 重取请求带 statusFilter=discarded（服务端承载）；默认视图行不在
+    expect(requests[1]).toEqual({ projectId: 'p1', statusFilter: 'discarded' })
+    expect(
+      host.querySelector('[data-dswf-ov-spec-parent="spec-gone"]'),
+    ).not.toBeNull()
+    expect(host.querySelector('[data-dswf-ov-spec-parent="spec-a"]')).toBeNull()
+    // chip 高亮 + 重置入口呈现
+    const chip = host.querySelector<HTMLButtonElement>(
+      '[data-dswf-ov-spchip="discarded"]',
+    )
+    expect(chip?.getAttribute('aria-pressed')).toBe('true')
+    expect(chip?.className).toContain('is-on')
+    expect(host.querySelector('[data-dswf-ov-spchip-clear]')).not.toBeNull()
+    // 行状态 Tag = 已废弃（quiet tone——ui.md §5；tone 形由 SPEC_STATUS_TAG_TONE 单源）
+    const tag = host
+      .querySelector('[data-dswf-ov-spec-parent="spec-gone"]')!
+      .querySelector('.dswf-ov-parent-chip')!
+    expect(tag.textContent).toBe('已废弃')
+    // 再点 = 回默认视图（单值互斥 toggle）
+    await act(async () => {
+      chip!.click()
+    })
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(requests[2]).toEqual({ projectId: 'p1' })
+    expect(
+      host.querySelector('[data-dswf-ov-spec-parent="spec-a"]'),
+    ).not.toBeNull()
+  })
+
+  it('已废弃视图点「✕ 重置」回默认请求；空态命中「暂无已废弃的 spec」文案（ui.md §4.3）', async () => {
+    const requests: unknown[] = []
+    const host = await renderSpecTab({
+      makeSpecsClient: specsClientOf(
+        async (q) => {
+          requests.push(q)
+          return q.statusFilter === 'discarded' ? [] : CARDS
+        },
+        async () => ({ ...CARDS[0]!, goals: [] }),
+      ),
+    })
+    await act(async () => {
+      host
+        .querySelector<HTMLButtonElement>('[data-dswf-ov-spchip="discarded"]')!
+        .click()
+    })
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(host.textContent).toContain('暂无已废弃的 spec')
+    expect(host.textContent).toContain(
+      '在默认视图选中 spec 点「流转」→「已废弃」可将其移入此处',
+    )
+    await act(async () => {
+      host
+        .querySelector<HTMLButtonElement>('[data-dswf-ov-spchip-clear]')!
+        .click()
+    })
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(requests[2]).toEqual({ projectId: 'p1' })
+    expect(
+      host.querySelector('[data-dswf-ov-spec-parent="spec-a"]'),
+    ).not.toBeNull()
+  })
+
+  it('AC-3 已废弃视图确认删除 → 重取仍带 statusFilter=discarded + 行消失（清单重取联动）', async () => {
+    const requests: unknown[] = []
+    let deleted = false
+    const host = await renderSpecTab({
+      makeSpecsClient: specsClientOf(
+        async (q) => {
+          requests.push(q)
+          return q.statusFilter === 'discarded'
+            ? deleted
+              ? []
+              : DISCARDED
+            : CARDS
+        },
+        async () => ({ ...CARDS[0]!, goals: [] }),
+        undefined,
+        async () => {
+          deleted = true
+          return { docRelPaths: [] }
+        },
+      ),
+    })
+    await act(async () => {
+      host
+        .querySelector<HTMLButtonElement>('[data-dswf-ov-spchip="discarded"]')!
+        .click()
+    })
+    await act(async () => {
+      await Promise.resolve()
+    })
+    await act(async () => {
+      host
+        .querySelector<HTMLButtonElement>(
+          '[data-dswf-ov-spec-delete="spec-gone"]',
+        )!
+        .click()
+    })
+    await act(async () => {
+      document.body
+        .querySelector<HTMLButtonElement>('[data-dswf-ov-sdel-confirm]')!
+        .click()
+    })
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(document.body.querySelector('[data-dswf-ov-sdel]')).toBeNull()
+    // 重取保持已废弃视图（statusFilter=discarded 不被删除重置）
+    expect(requests[requests.length - 1]).toEqual({
+      projectId: 'p1',
+      statusFilter: 'discarded',
+    })
+    expect(
+      host.querySelector('[data-dswf-ov-spec-parent="spec-gone"]'),
+    ).toBeNull()
+    expect(host.textContent).toContain('暂无已废弃的 spec')
+  })
 })
 
-describe('SPEC_STATUS_LABELS（六态封闭）', () => {
-  it('六键封闭 + 中文词汇逐键', () => {
+describe('SPEC_STATUS_LABELS（七态封闭）', () => {
+  it('七键封闭 + 中文词汇逐键', () => {
     expect(Object.keys(SPEC_STATUS_LABELS).sort()).toEqual(
       [...SPEC_STATUSES].sort(),
     )
     expect(SPEC_STATUS_LABELS.awaiting_approval).toBe('送审中')
     expect(SPEC_STATUS_LABELS.awaiting_acceptance).toBe('待验收')
+    expect(SPEC_STATUS_LABELS.discarded).toBe('已废弃')
   })
 })

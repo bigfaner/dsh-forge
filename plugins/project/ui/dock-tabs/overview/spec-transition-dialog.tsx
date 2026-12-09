@@ -15,17 +15,17 @@ import {
 } from './spec-tab.js'
 import type { TagTone } from '@deepseek-ai/dsh-client-ui-primitives'
 
-/** 七态词汇取值（六态 SPEC_STATUS_LABELS + discarded——chips 词汇表扩容归任务 24，本面自持；
- *  调用期惰性取词——spec-tab ↔ 本面循环 import，模块求值期展开 spread 会命中未初始化绑定） */
+/** 七态词汇/tone 取词（chips 词汇表已扩容七态——任务 24；调用期惰性取词——spec-tab ↔ 本面
+ *  循环 import，模块求值期展开 spread 会命中未初始化绑定） */
 type SpecUiStatus = SpecStatus | 'discarded'
 
 function specStatusLabel(status: SpecUiStatus): string {
-  return status === 'discarded' ? '已废弃' : SPEC_STATUS_LABELS[status]
+  return SPEC_STATUS_LABELS[status]
 }
 
 /** 当前状态 → Tag tone（discarded = quiet——ui.md §5：终态留档语义，非健康/非告警） */
 function specStatusTone(status: SpecUiStatus): TagTone {
-  return status === 'discarded' ? 'quiet' : SPEC_STATUS_TAG_TONE[status]
+  return SPEC_STATUS_TAG_TONE[status]
 }
 
 /** 七态机允许集（行序 = 生命周期序在前、回退边在后、废弃居末——design/ui.md §2.1 派生表；

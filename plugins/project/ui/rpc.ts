@@ -475,6 +475,9 @@ export interface SpecDetailDto extends SpecCardDto {
 export interface ForgeSpecsRpc {
   list(q: {
     readonly projectId: string
+    /** 状态筛选单值参（已废弃视图透传 'discarded'——服务端 listSpecs 默认过滤的显式出口；
+     *  缺省 = 服务端默认视图，不含 discarded） */
+    readonly statusFilter?: string
     readonly search?: string
   }): Promise<readonly SpecCardDto[]>
   detail(q: {

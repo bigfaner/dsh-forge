@@ -1,5 +1,7 @@
 // G3 spec 子 tab 本体（overview-dockkit-alignment——对齐 apps/web 提案子 tab 形态）：
-// 状态 chips 行（六态中文：草稿/送审中/已批准/进行中/待验收/已完成）+ 列表行（标题 +
+// 状态 chips 行（七态中文：草稿/送审中/已批准/进行中/待验收/已完成/已废弃——六态客户端
+// 并集过滤 + 已废弃单值互斥筛选[服务端承载 statusFilter=discarded——spec-discard-and-delete
+// 24]）+ 列表行（标题 +
 // 状态 tag + 打开入口[打开新会话——onStartSession 缺席 = 不呈现，降级安全] + 状态流转钮
 // [终态无出边 = 不呈现；点击开 SpecTransitionDialog] + 删除钮[spec-discard-and-delete 23——
 // draft/discarded 才呈现；点击开 SpecDeleteDialog 确认框] + 行展开元数据（两列网格：标识 |
@@ -77,7 +79,8 @@ export function specDeleteAvailable(specStatus: string): boolean {
   return SPEC_DELETE_OPEN_STATUSES.has(specStatus)
 }
 
-/** Spec 六态值域（形状权威 = plugins/spec status-machines SPEC_STATES——行序 = 生命周期序） */
+/** Spec 七态值域（形状权威 = plugins/spec status-machines SPEC_STATES——行序 = 生命周期序，
+ *  discarded 居末；chips 行序同源——spec-discard-and-delete 24） */
 export const SPEC_STATUSES = [
   'draft',
   'awaiting_approval',
@@ -85,11 +88,12 @@ export const SPEC_STATUSES = [
   'in_progress',
   'awaiting_acceptance',
   'completed',
+  'discarded',
 ] as const
 
 export type SpecStatus = (typeof SPEC_STATUSES)[number]
 
-/** 六态中文标签（spec AC 词汇：草稿/送审中/已批准/进行中/待验收/已完成） */
+/** 七态中文标签（spec AC 词汇：草稿/送审中/已批准/进行中/待验收/已完成/已废弃） */
 export const SPEC_STATUS_LABELS: Readonly<Record<SpecStatus, string>> = {
   draft: '草稿',
   awaiting_approval: '送审中',
@@ -97,6 +101,7 @@ export const SPEC_STATUS_LABELS: Readonly<Record<SpecStatus, string>> = {
   in_progress: '进行中',
   awaiting_acceptance: '待验收',
   completed: '已完成',
+  discarded: '已废弃',
 }
 
 /** 状态 → 官方 StateDot 语义（官方无蓝/紫令牌——中性三档映射，提案子 tab 同款取舍） */
@@ -109,6 +114,7 @@ export const SPEC_STATUS_DOT: Readonly<
   in_progress: 'ongoing',
   awaiting_acceptance: 'warning',
   completed: 'done',
+  discarded: 'idle',
 }
 
 /** 状态 → 官方 Tag tone（行状态 tag 着色单源；spec 域零 danger 语义） */
@@ -119,9 +125,10 @@ export const SPEC_STATUS_TAG_TONE: Readonly<Record<SpecStatus, TagTone>> = {
   in_progress: 'neutral',
   awaiting_acceptance: 'info',
   completed: 'success',
+  discarded: 'quiet',
 }
 
-/** 六态计数（无参全量行投影——chips 计数单源，不随搜索/过滤漂移） */
+/** 七态计数（无参全量行投影——chips 计数单源，不随搜索/过滤漂移） */
 export function specStatusCounts(
   cards: readonly SpecCardDto[],
 ): Record<SpecStatus, number> {
@@ -132,6 +139,7 @@ export function specStatusCounts(
     in_progress: 0,
     awaiting_acceptance: 0,
     completed: 0,
+    discarded: 0,
   }
   for (const card of cards) {
     const status = card.specStatus as SpecStatus
@@ -276,7 +284,9 @@ export function SpecStatusChips({
     >
       {SPEC_STATUSES.map((status) => {
         const count = counts[status] ?? 0
-        const disabled = isChipDisabled(count)
+        // discarded chip 恒可点（单值互斥筛选入口——默认视图服务端不含 discarded，
+        // 计数恒 0；禁用则永远进不了已废弃视图——design/ui.md §4.2）
+        const disabled = status === 'discarded' ? false : isChipDisabled(count)
         const on = active.has(status)
         const cls = [
           'dswf-ov-stchip',
@@ -384,6 +394,9 @@ export function SpecTab({
   const [activeStatuses, setActiveStatuses] = useState<ReadonlySet<SpecStatus>>(
     new Set(),
   )
+  // 已废弃单值互斥筛选（spec-discard-and-delete 24——服务端承载：list 带
+  // statusFilter='discarded'；六态 chips 客户端并集过滤与它互斥不叠加）
+  const [discardedOnly, setDiscardedOnly] = useState(false)
   const [openRows, setOpenRows] = useState<ReadonlySet<string>>(new Set())
   const [details, setDetails] = useState<ReadonlyMap<string, SpecDetailDto>>(
     new Map(),
@@ -405,6 +418,8 @@ export function SpecTab({
     void client
       .list({
         projectId,
+        // 已废弃视图 = 服务端单值筛选（statusFilter=discarded——与 listSpecs 默认过滤同源）
+        ...(discardedOnly ? { statusFilter: 'discarded' as const } : {}),
         ...(searchQueryOf(search ?? '') !== undefined
           ? { search: searchQueryOf(search ?? '') }
           : {}),
@@ -430,9 +445,17 @@ export function SpecTab({
         )
         setLoad({ kind: 'error', message })
       })
-  }, [projectId, search, nonce, makeSpecsClient])
+  }, [projectId, search, nonce, discardedOnly, makeSpecsClient])
 
   const handleToggleStatus = useCallback((status: SpecStatus): void => {
+    // 已废弃 chip = 单值互斥筛选（不在六态并集内——点按切换 discardedOnly 并清并集）
+    if (status === 'discarded') {
+      setDiscardedOnly((prev) => !prev)
+      setActiveStatuses(new Set())
+      return
+    }
+    // 点六态 chip = 回默认视图（互斥——废弃视图下六态 chips 计数为 0 恒禁用，防御收敛）
+    setDiscardedOnly(false)
     setActiveStatuses((prev) => {
       const next = new Set(prev)
       if (next.has(status)) next.delete(status)
@@ -442,6 +465,7 @@ export function SpecTab({
   }, [])
   const handleClearStatuses = useCallback((): void => {
     setActiveStatuses(new Set())
+    setDiscardedOnly(false)
   }, [])
   const handleRefresh = useCallback((): void => {
     setNonce((n) => n + 1)
@@ -608,13 +632,18 @@ export function SpecTab({
   }
 
   const counts = specStatusCounts(load.cards)
-  const visible = filterSpecsByStatuses(load.cards, activeStatuses)
-  const hasFilter = activeStatuses.size > 0
+  // 已废弃视图 = 服务端已按 statusFilter=discarded 筛过，客户端并集过滤不叠加（单值互斥）
+  const visible = discardedOnly
+    ? load.cards
+    : filterSpecsByStatuses(load.cards, activeStatuses)
+  const hasFilter = discardedOnly || activeStatuses.size > 0
   return (
     <div className="dswf-ov-proposalpage" data-dswf-ov-specpage="">
       <SpecStatusChips
         counts={counts}
-        active={activeStatuses}
+        active={
+          discardedOnly ? new Set<SpecStatus>(['discarded']) : activeStatuses
+        }
         onToggle={handleToggleStatus}
         onClear={handleClearStatuses}
         onRefresh={handleRefresh}
@@ -623,11 +652,19 @@ export function SpecTab({
       {visible.length === 0 ? (
         <EmptyState
           className="dswf-ov-empty"
-          title={hasFilter ? '无匹配当前状态过滤的 spec' : '暂无 spec'}
+          title={
+            discardedOnly
+              ? '暂无已废弃的 spec'
+              : hasFilter
+                ? '无匹配当前状态过滤的 spec'
+                : '暂无 spec'
+          }
           description={
-            hasFilter
-              ? '调整或清除过滤后重试'
-              : 'spec 由 agent 会话经 spec 管线产生'
+            discardedOnly
+              ? '在默认视图选中 spec 点「流转」→「已废弃」可将其移入此处'
+              : hasFilter
+                ? '调整或清除过滤后重试'
+                : 'spec 由 agent 会话经 spec 管线产生'
           }
         />
       ) : (
