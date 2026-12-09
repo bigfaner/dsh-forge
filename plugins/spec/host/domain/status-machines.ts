@@ -15,7 +15,7 @@ export type GoalStatus =
   | 'awaiting_confirmation'
   | 'completed'
 
-/** Spec 状态机值域（六态——entities.md §3 ck_spec_specs_status CHECK 快照）。 */
+/** Spec 状态机值域（七态——entities.md §3 ck_spec_specs_status CHECK 快照）。 */
 export type SpecStatus =
   | 'draft'
   | 'awaiting_approval'
@@ -23,6 +23,7 @@ export type SpecStatus =
   | 'in_progress'
   | 'awaiting_acceptance'
   | 'completed'
+  | 'discarded'
 
 /** Objective（milestone/roadmap 共享）状态机值域（四态——单侧演化时再拆独立类型，演进位）。 */
 export type ObjectiveStatus =
@@ -51,21 +52,38 @@ export const GOAL_STATES = {
 export const SPEC_STATES = {
   initial: 'draft',
   states: {
-    draft: { targets: ['awaiting_approval'] },
-    awaiting_approval: {
-      targets: ['approved', 'draft'],
-      edges: { draft: { noteRequired: true } },
+    draft: {
+      targets: ['awaiting_approval', 'discarded'],
+      edges: { discarded: { humanOnly: true, noteRequired: true } },
     },
-    approved: { targets: ['in_progress'] },
-    in_progress: { targets: ['awaiting_acceptance'] },
+    awaiting_approval: {
+      targets: ['approved', 'draft', 'discarded'],
+      edges: {
+        draft: { noteRequired: true },
+        discarded: { humanOnly: true, noteRequired: true },
+      },
+    },
+    approved: {
+      targets: ['in_progress', 'discarded'],
+      edges: { discarded: { humanOnly: true, noteRequired: true } },
+    },
+    in_progress: {
+      targets: ['awaiting_acceptance', 'discarded'],
+      edges: { discarded: { humanOnly: true, noteRequired: true } },
+    },
     awaiting_acceptance: {
-      targets: ['completed', 'in_progress'],
+      targets: ['completed', 'in_progress', 'discarded'],
       edges: {
         completed: { humanOnly: true },
         in_progress: { noteRequired: true },
+        discarded: { humanOnly: true, noteRequired: true },
       },
     },
     completed: { targets: [] },
+    discarded: {
+      targets: ['draft'],
+      edges: { draft: { humanOnly: true, noteRequired: true } },
+    },
   },
 } as const satisfies StateMachineConfig<SpecStatus>
 

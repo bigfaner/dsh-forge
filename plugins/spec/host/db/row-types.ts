@@ -1,5 +1,5 @@
 // 行级类型（plugin-spec 1.3）——repo 行级门进出边界；蛇列/驼列互斥不出本目录。
-// SpecStatus 值域单源 = domain/status-machines.ts SPEC_STATES（六态，与 DDL CHECK 对读锁定）。
+// SpecStatus 值域单源 = domain/status-machines.ts SPEC_STATES（七态，与 DDL CHECK 对读锁定）。
 import { SPEC_STATES } from '../domain/status-machines.js'
 export type {
   SpecStatus,

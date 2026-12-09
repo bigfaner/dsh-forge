@@ -96,7 +96,7 @@ export interface ForgeSpecEventSlice {
  */
 export type SpecStageLookup = (slug: string) => string | null
 
-/** Spec 六态的中文阶段名（prompt-sections §六阶段标题同源——状态钮与视图共用）。 */
+/** Spec 七态的中文阶段名（prompt-sections §六阶段标题同源——状态钮与视图共用）。 */
 export const SPEC_STAGE_LABELS: Readonly<Record<SpecStatus, string>> = {
   draft: '草稿',
   awaiting_approval: '待评审',
@@ -104,6 +104,7 @@ export const SPEC_STAGE_LABELS: Readonly<Record<SpecStatus, string>> = {
   in_progress: '实现中',
   awaiting_acceptance: '待验收',
   completed: '已完成',
+  discarded: '已废弃',
 }
 
 /** 交接标记集合读值（键缺席视同空集合）。 */

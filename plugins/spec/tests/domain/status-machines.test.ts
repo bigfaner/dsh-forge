@@ -87,7 +87,7 @@ describe('边元数据契约（humanOnly / noteRequired）', () => {
     ).toEqual({ noteRequired: true })
   })
 
-  it('spec：awaiting_acceptance→completed humanOnly、→in_progress noteRequired、awaiting_approval→draft noteRequired', () => {
+  it('spec：discarded 六条边均 humanOnly + noteRequired、completed 零出边', () => {
     expect(specMachine.edgeMeta('awaiting_acceptance', 'completed')).toEqual({
       humanOnly: true,
     })
@@ -97,6 +97,23 @@ describe('边元数据契约（humanOnly / noteRequired）', () => {
     expect(specMachine.edgeMeta('awaiting_approval', 'draft')).toEqual({
       noteRequired: true,
     })
+    for (const from of [
+      'draft',
+      'awaiting_approval',
+      'approved',
+      'in_progress',
+      'awaiting_acceptance',
+    ] as const) {
+      expect(specMachine.edgeMeta(from, 'discarded')).toEqual({
+        humanOnly: true,
+        noteRequired: true,
+      })
+    }
+    expect(specMachine.edgeMeta('discarded', 'draft')).toEqual({
+      humanOnly: true,
+      noteRequired: true,
+    })
+    expect(specMachine.edgeMeta('completed', 'discarded')).toBeUndefined()
   })
 
   it('milestone/roadmap：awaiting_acceptance→completed humanOnly、→in_progress noteRequired（同构各持）', () => {
@@ -127,7 +144,7 @@ describe('值域 ↔ entities.md §3 CHECK 枚举清单快照对读（DDL 扩值
     ])
   })
 
-  it('spec_status 六态 == ck_spec_specs_status CHECK 快照', () => {
+  it('spec_status 七态 == ck_spec_specs_status CHECK 快照（discarded 排 completed 之后）', () => {
     expect(Object.keys(SPEC_STATES.states)).toEqual([
       'draft',
       'awaiting_approval',
@@ -135,6 +152,7 @@ describe('值域 ↔ entities.md §3 CHECK 枚举清单快照对读（DDL 扩值
       'in_progress',
       'awaiting_acceptance',
       'completed',
+      'discarded',
     ])
   })
 
