@@ -1043,3 +1043,143 @@ describe('transitionSpec 状态机边表', () => {
     }
   })
 })
+
+// ── 批准边沿链式收口（spec-discard-and-delete §11.A / INV-19、INV-20）──
+// Goals 全 completed 的 spec 被批准时，批准事务内机械两跳 approved → in_progress →
+// awaiting_acceptance（两次 updateStatus + 两条台账行，与批准两写同事务）——
+// 无任务容器没有 loop-started 回调，恢复径的收口只能挂批准边沿。
+
+describe('批准边沿链式收口（Goals 全 completed）', () => {
+  /** 种前置态：Goals 全 completed 且 spec 处于 awaiting_approval（恢复径人工链的落点） */
+  function seedAllCompletedAtAwaitingApproval(h: ReturnType<typeof harness>) {
+    const spec = h.seed()
+    const TS = '2026-12-09T00:00:00.000Z'
+    for (const g of h.domain.repos.specs.listGoalsBySpec(spec.id)) {
+      h.domain.repos.specs.updateGoalStatus(g.id, 'completed', TS)
+    }
+    h.service.transitionSpec({
+      cwd: CWD,
+      slug: 'demo-spec',
+      to: 'awaiting_approval',
+      actor: 'plugin-tool',
+    })
+  }
+
+  const statusOf = (h: ReturnType<typeof harness>) =>
+    h.service.getSpec({ cwd: CWD, slug: 'demo-spec' })!.spec.specStatus
+
+  it('批准即事务内机械链写至 awaiting_acceptance：台账三行（批准 + 两跳），actor 沿用输入', () => {
+    const h = harness()
+    try {
+      seedAllCompletedAtAwaitingApproval(h)
+      const row = h.service.transitionSpec({
+        cwd: CWD,
+        slug: 'demo-spec',
+        to: 'approved',
+        actor: 'ui',
+      })
+      // 出参 = 事务终态 awaiting_acceptance（非中间态 approved）
+      expect(row.specStatus).toBe('awaiting_acceptance')
+      expect(statusOf(h)).toBe('awaiting_acceptance')
+      // Goals 全 completed 原样保留，零 Goal 写入
+      const specId = h.service.getSpec({ cwd: CWD, slug: 'demo-spec' })!.spec.id
+      expect(
+        h.domain.repos.specs.listGoalsBySpec(specId).map((g) => g.goalStatus),
+      ).toEqual(['completed'])
+      expect(transitionsOf(h.domain)).toEqual([
+        {
+          from: 'draft',
+          to: 'awaiting_approval',
+          note: null,
+          actor: 'plugin-tool',
+        },
+        { from: 'awaiting_approval', to: 'approved', note: null, actor: 'ui' },
+        { from: 'approved', to: 'in_progress', note: null, actor: 'ui' },
+        {
+          from: 'in_progress',
+          to: 'awaiting_acceptance',
+          note: null,
+          actor: 'ui',
+        },
+      ])
+    } finally {
+      h.domain.db.close()
+    }
+  })
+
+  it('链写与批准两写同一事务：第二跳台账写失败 → 整体回滚（状态/台账零半态）', () => {
+    const h = harness()
+    try {
+      seedAllCompletedAtAwaitingApproval(h)
+      // 竞窗注入：第二跳（to=in_progress）的台账 append 抛错 → withTransaction 整体回滚，
+      // 批准行与两跳行同生共死——四写不同事务即留下批准行/半跳残迹
+      const original = h.domain.repos.transitions.appendTransition.bind(
+        h.domain.repos.transitions,
+      )
+      h.domain.repos.transitions.appendTransition = (row) => {
+        if (
+          row.entityKind === 'spec' &&
+          row.toStatus === 'awaiting_acceptance'
+        ) {
+          throw new Error('injected hop failure')
+        }
+        original(row)
+      }
+      expect(
+        codeOf(() =>
+          h.service.transitionSpec({
+            cwd: CWD,
+            slug: 'demo-spec',
+            to: 'approved',
+            actor: 'ui',
+          }),
+        ),
+      ).toMatch(/injected hop failure/)
+      // 整体回滚：spec 停在 awaiting_approval，台账仅剩 fixture 的 draft→awaiting_approval
+      // 行（批准行与两跳行全部随事务回滚，零半态）
+      expect(statusOf(h)).toBe('awaiting_approval')
+      expect(transitionsOf(h.domain)).toEqual([
+        {
+          from: 'draft',
+          to: 'awaiting_approval',
+          note: null,
+          actor: 'plugin-tool',
+        },
+      ])
+    } finally {
+      h.domain.db.close()
+    }
+  })
+
+  it('Goals 未全 completed 批准不链写：停在 approved，台账仅批准一行', () => {
+    const h = harness()
+    try {
+      h.seed() // 唯一 Goal = pending
+      h.service.transitionSpec({
+        cwd: CWD,
+        slug: 'demo-spec',
+        to: 'awaiting_approval',
+        actor: 'plugin-tool',
+      })
+      const row = h.service.transitionSpec({
+        cwd: CWD,
+        slug: 'demo-spec',
+        to: 'approved',
+        actor: 'ui',
+      })
+      expect(row.specStatus).toBe('approved')
+      expect(statusOf(h)).toBe('approved')
+      expect(transitionsOf(h.domain)).toEqual([
+        {
+          from: 'draft',
+          to: 'awaiting_approval',
+          note: null,
+          actor: 'plugin-tool',
+        },
+        { from: 'awaiting_approval', to: 'approved', note: null, actor: 'ui' },
+      ])
+    } finally {
+      h.domain.db.close()
+    }
+  })
+})

@@ -12,7 +12,12 @@
 import { withTransaction } from '@dsh-forge/lib-db'
 import { emitDiagOrFallback, type DiagEventPayload } from '@dsh-forge/lib-diag'
 import type { SpecDomainDb } from '../../db/connection.js'
-import type { GoalRow, SpecRow } from '../../db/row-types.js'
+import type {
+  GoalRow,
+  SpecRow,
+  SpecStatus,
+  TransitionActor,
+} from '../../db/row-types.js'
 import { goalMachine, type GoalStatus } from '../status-machines.js'
 import { SpecError } from './errors.js'
 import {
@@ -105,6 +110,46 @@ export function decideAdvance(
 /** 决策 → 目标态（三决策全部落在 goalMachine 合法边上——边表契约测试锁定）。 */
 function targetOf(decision: Exclude<AdvanceDecision, 'hold'>): GoalStatus {
   return decision === 'advance' ? 'auto_reviewing' : 'in_progress'
+}
+
+/**
+ * Goals 全 completed 判定单源（链式收口共用——goal-advance 写点与批准边沿链写
+ * 同款不变式；空集不判 completed，禁止任何调用方另写第二份判定）。
+ */
+export function goalsAllCompleted(statuses: readonly GoalStatus[]): boolean {
+  return statuses.length > 0 && statuses.every((s) => s === 'completed')
+}
+
+/** 机械 spec 流转一跳的写上下文（调用方必须已处于 withTransaction 闭包内；repos 只取两写触达的面）。 */
+export interface SpecHopContext {
+  repos: Pick<SpecDomainDb['repos'], 'specs' | 'transitions'>
+  generateId: () => string
+  ts: string
+  actor: TransitionActor
+}
+
+/**
+ * Spec 状态机械一跳（updateStatus + 台账 append 两写形态单源）：链式收口 / C4 自愈 /
+ * 批准边沿链写共用——note 由调用方携带（链式收口与批准跳为 null，自愈带机械理由）。
+ */
+export function writeSpecHop(
+  ctx: SpecHopContext,
+  specId: string,
+  from: SpecStatus,
+  to: SpecStatus,
+  note: string | null,
+): void {
+  ctx.repos.specs.updateStatus(specId, to, ctx.ts)
+  ctx.repos.transitions.appendTransition({
+    id: ctx.generateId(),
+    entityKind: 'spec',
+    entityId: specId,
+    fromStatus: from,
+    toStatus: to,
+    note,
+    actor: ctx.actor,
+    createdAt: ctx.ts,
+  })
 }
 
 /** Goal 推进动词共享依赖（三动词同形注入——装配面/测试同径组合）。 */
@@ -243,27 +288,24 @@ export async function advanceGoalsIfDue(
         writes.push({ goalId: goal.id, from: current, to, decision })
       }
 
-      // Spec 级链式收口（机械段二）/ C4 竞窗机械自愈（revert 尾追加）——同事务原子
-      const statusesNow = [...fresh.values()]
-      const allCompleted =
-        statusesNow.length > 0 && statusesNow.every((s) => s === 'completed')
+      // Spec 级链式收口（机械段二）/ C4 竞窗机械自愈（revert 尾追加）——同事务原子，
+      // 两写形态与批准边沿链写共用 writeSpecHop，判定共用 goalsAllCompleted 单源
       const anyReverted = writes.some((w) => w.decision === 'revert')
-      if (
-        specNow !== undefined &&
-        allCompleted &&
-        specNow.specStatus === 'in_progress'
-      ) {
-        repos.specs.updateStatus(specNow.id, 'awaiting_acceptance', ts)
-        repos.transitions.appendTransition({
-          id: generateId(),
-          entityKind: 'spec',
-          entityId: specNow.id,
-          fromStatus: specNow.specStatus,
-          toStatus: 'awaiting_acceptance',
-          note: null,
-          actor: 'plugin-tool',
-          createdAt: ts,
-        })
+      const allCompleted = goalsAllCompleted([...fresh.values()])
+      const hopCtx: SpecHopContext = {
+        repos,
+        generateId,
+        ts,
+        actor: 'plugin-tool',
+      }
+      if (allCompleted && specNow.specStatus === 'in_progress') {
+        writeSpecHop(
+          hopCtx,
+          specNow.id,
+          specNow.specStatus,
+          'awaiting_acceptance',
+          null,
+        )
         specWrite = {
           from: specNow.specStatus,
           to: 'awaiting_acceptance',
@@ -271,22 +313,17 @@ export async function advanceGoalsIfDue(
           kind: 'chain',
         }
       } else if (
-        specNow !== undefined &&
         anyReverted &&
         !allCompleted &&
         specNow.specStatus === 'awaiting_acceptance'
       ) {
-        repos.specs.updateStatus(specNow.id, 'in_progress', ts)
-        repos.transitions.appendTransition({
-          id: generateId(),
-          entityKind: 'spec',
-          entityId: specNow.id,
-          fromStatus: specNow.specStatus,
-          toStatus: 'in_progress',
-          note: 'auto: goal reverted',
-          actor: 'plugin-tool',
-          createdAt: ts,
-        })
+        writeSpecHop(
+          hopCtx,
+          specNow.id,
+          specNow.specStatus,
+          'in_progress',
+          'auto: goal reverted',
+        )
         specWrite = {
           from: specNow.specStatus,
           to: 'in_progress',

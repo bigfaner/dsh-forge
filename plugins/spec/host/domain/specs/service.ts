@@ -34,6 +34,11 @@ import { assertMilestoneLinkable } from './milestone-link.js'
 import { specMachine } from '../status-machines.js'
 import { SPEC_STATUSES } from '../../db/row-types.js'
 import { assertSpecWritable, type SpecTransitionGuard } from './guards.js'
+import {
+  goalsAllCompleted,
+  writeSpecHop,
+  type SpecHopContext,
+} from './goal-advance.js'
 
 export { isSpecError, SpecError }
 export type { SpecErrorCode, SpecErrorData } from './errors.js'
@@ -463,6 +468,33 @@ export function createForgeSpecsService(deps: SpecVerbDeps): ForgeSpecsService {
       // 摘链失败随事务整体回滚；未挂链（null/undefined）零额外写，恢复边不触发本写（INV-9）。
       if (unlinking) {
         repos.specs.updateFields(spec.id, { milestoneId: null }, ts)
+      }
+      // 批准边沿链式收口（spec-discard-and-delete §11.A / INV-19、INV-20）：Goals 全
+      // completed 的 spec 被批准时（approved 起边唯一——每批准周期至多一次），同事务机械
+      // 两跳 approved → in_progress → awaiting_acceptance（两次 updateStatus + 两条台账行，
+      // note null，actor 沿用输入），与批准两写同一事务提交——无任务容器没有 loop-started
+      // 回调，恢复径的收口只能挂批准边沿。判定单源 = goalsAllCompleted（goal-advance
+      // 链式收口共用，不写第二份判定）。
+      if (input.to === 'approved') {
+        const statuses = repos.specs
+          .listGoalsBySpec(spec.id)
+          .map((g) => g.goalStatus)
+        if (goalsAllCompleted(statuses)) {
+          const hopCtx: SpecHopContext = {
+            repos,
+            generateId,
+            ts,
+            actor: input.actor,
+          }
+          writeSpecHop(hopCtx, spec.id, 'approved', 'in_progress', null)
+          writeSpecHop(
+            hopCtx,
+            spec.id,
+            'in_progress',
+            'awaiting_acceptance',
+            null,
+          )
+        }
       }
       return locate(projectKey, slug)
     })
