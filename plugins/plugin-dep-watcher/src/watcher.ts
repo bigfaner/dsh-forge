@@ -136,9 +136,12 @@ export function attachPluginDepWatcher(
   const takeSnapshot = options.snapshot ?? (() => snapshotFromRegistry(ctx))
 
   let timer: unknown
-  /** 去重状态：外键 = fiber 对象身份（卸载时 uid 已置 null、重装得新 uid），内层
-   * Map = 已报过缺席的服务键 → 报出时的缺失集。 */
-  const dedup = new Map<Fiber, Map<string, readonly string[]>>()
+  /** 去重条目：fiber 引用（发恢复诊断取 name/uid 用）+ 已报过缺席的服务键 →
+   * 报出时的缺失集。外键 = fiber 对象身份（卸载时 uid 已置 null、重装得新 uid）。 */
+  const dedup = new Map<
+    object,
+    { fiber: Fiber; keys: Map<string, readonly string[]> }
+  >()
 
   /** 故障自报：catch 内经 onDiag 发 plugin-dep-watcher-error（warn）；onDiag 自身
    * 抛错则吞掉并经 console 兜底按级分流——不递归、不静默。 */
@@ -175,10 +178,10 @@ export function attachPluginDepWatcher(
     }
     // 恢复派生：先对既有条目处理（缺席诊断建立/更新条目在后，两段互不覆盖）
     if (snapshot.fiberByUid !== undefined) {
-      for (const [fiber, entry] of dedup) {
-        const reportedKeys = [...entry.keys()]
-        const recoveredKeys = reportedKeys.filter((key) =>
-          snapshot.readyKeys.has(key),
+      for (const [key, entry] of dedup) {
+        const reportedKeys = [...entry.keys.keys()]
+        const recoveredKeys = reportedKeys.filter((k) =>
+          snapshot.readyKeys.has(k),
         )
         if (recoveredKeys.length > 0) {
           try {
@@ -186,33 +189,38 @@ export function attachPluginDepWatcher(
               level: 'info',
               event: 'plugin-dep-recovery',
               message: recoveryMessageOf(
-                fiber.name,
-                fiber.uid ?? 0,
+                entry.fiber.name,
+                entry.fiber.uid ?? 0,
                 recoveredKeys,
               ),
-              pluginName: fiber.name,
-              pluginFiberUid: fiber.uid ?? 0,
+              pluginName: entry.fiber.name,
+              pluginFiberUid: entry.fiber.uid ?? 0,
               serviceKeys: recoveredKeys,
             })
           } catch (err) {
             reportWatcherError('emit', err)
           }
-          for (const key of recoveredKeys) entry.delete(key)
+          for (const k of recoveredKeys) entry.keys.delete(k)
         }
         // 仍缺席的键：缺失集收窄为现存的未就绪键（不发新诊断）
         const stillAbsentKeys = reportedKeys.filter(
-          (key) => !snapshot.readyKeys.has(key),
+          (k) => !snapshot.readyKeys.has(k),
         )
-        for (const key of stillAbsentKeys) entry.set(key, stillAbsentKeys)
-        if (entry.size === 0) dedup.delete(fiber)
+        for (const k of stillAbsentKeys) entry.keys.set(k, stillAbsentKeys)
+        if (entry.keys.size === 0) dedup.delete(key)
       }
     }
     for (const diagnosis of diagnoses) {
       try {
         const fiber = snapshot.fiberByUid?.get(diagnosis.uid)
         if (fiber !== undefined) {
-          const entry = dedup.get(fiber) ?? new Map<string, readonly string[]>()
-          const newKeys = diagnosis.missingKeys.filter((key) => !entry.has(key))
+          const entry = dedup.get(fiber) ?? {
+            fiber,
+            keys: new Map<string, readonly string[]>(),
+          }
+          const newKeys = diagnosis.missingKeys.filter(
+            (key) => !entry.keys.has(key),
+          )
           if (newKeys.length > 0) {
             options.onDiag({
               level: diagnosis.level,
@@ -228,7 +236,7 @@ export function attachPluginDepWatcher(
           }
           // 报过的键也刷新缺失集（仍缺席但缺失集变了只更新条目）
           for (const key of diagnosis.missingKeys) {
-            entry.set(key, [...diagnosis.missingKeys])
+            entry.keys.set(key, [...diagnosis.missingKeys])
           }
           dedup.set(fiber, entry)
         } else {
@@ -288,8 +296,8 @@ export function attachPluginDepWatcher(
       // 回溯解析到去重状态里的真 fiber 对象身份
       let probe: object | null = fiber
       for (;;) {
-        const entry = dedup.get(probe)
-        if (entry !== undefined) return [...entry.keys()]
+        const entry = probe !== null ? dedup.get(probe) : undefined
+        if (entry !== undefined) return [...entry.keys.keys()]
         probe = Object.getPrototypeOf(probe)
         if (probe === null) return undefined
       }

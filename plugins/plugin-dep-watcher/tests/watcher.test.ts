@@ -66,6 +66,12 @@ function pluginNeedingMulti(name: string, services: readonly string[]) {
   }
 }
 
+/** 匿名函数插件替身：函数名不以具名插件形态传给 cordis（fiber.name 回落 'root'），
+ * 硬声明单服务键经函数插件的 inject 属性。 */
+function anonymousNeeding(service: string): Context.Plugin {
+  return Object.assign((_ctx: Context): void => {}, { inject: [service] })
+}
+
 interface WatchHarness {
   diags: CapturedDiag[]
   handle: PluginDepWatcherHandle
@@ -381,6 +387,49 @@ describe('plugin-dep-watcher 接线层', () => {
         (d) => d.event === 'plugin-dep-absence' && d.level === 'error',
       ),
     ).toHaveLength(1)
+  })
+
+  it('[AC-多具名] 两个顶层插件缺同一个服务时，输出两条 error 诊断，各含一个插件标识', () => {
+    const ctx = new Context()
+    const { diags, handle, clock } = attachWatcher(ctx)
+    const fiberA = ctx.plugin(pluginNeeding('plugin-alpha', 'shared-absent'))
+    const fiberB = ctx.plugin(pluginNeeding('plugin-beta', 'shared-absent'))
+    clock.advance(40)
+    handle.dispose()
+
+    const errors = diags.filter(
+      (d) => d.event === 'plugin-dep-absence' && d.level === 'error',
+    )
+    expect(errors).toHaveLength(2)
+    const names = errors.map((d) => d.pluginName).sort()
+    expect(names).toEqual(['plugin-alpha', 'plugin-beta'])
+    const uids = errors.map((d) => d.pluginFiberUid).sort()
+    expect(uids).toEqual([fiberA.uid, fiberB.uid].sort())
+    for (const d of errors) expect(d.serviceKeys).toEqual(['shared-absent'])
+    // pluginName 各异 → uid 也各异（fiber 为去重单位）
+    expect(new Set(errors.map((d) => d.pluginFiberUid)).size).toBe(2)
+  })
+
+  it('[AC-多匿名] 两个匿名顶层插件缺同一个服务时，输出两条 error 诊断，各含一个不同的 fiber.uid', () => {
+    const ctx = new Context()
+    const { diags, handle, clock } = attachWatcher(ctx)
+    const fiberA = ctx.plugin(anonymousNeeding('shared-anon-absent'))
+    const fiberB = ctx.plugin(anonymousNeeding('shared-anon-absent'))
+    clock.advance(40)
+    handle.dispose()
+
+    const errors = diags.filter(
+      (d) => d.event === 'plugin-dep-absence' && d.level === 'error',
+    )
+    expect(errors).toHaveLength(2)
+    expect(new Set(errors.map((d) => d.pluginFiberUid)).size).toBe(2)
+    // fiber.name 不参与去重：两个匿名顶层插件 fiber.name 相同（均回落 'root'）
+    expect(fiberA.name).toBe('root')
+    expect(fiberB.name).toBe('root')
+    for (const d of errors) {
+      expect(d.serviceKeys).toEqual(['shared-anon-absent'])
+      expect(d.pluginName).toBe('root')
+    }
   })
 
   it('[AC-payload] 缺席诊断经装配面（index 默认导出）发出时，payload 的 level/process/event 为精确值且字段齐全', async () => {
