@@ -2,6 +2,7 @@
 // 内存 cordis 根（new Context + ctx.plugin），假时钟推进去抖窗口，onDiag 捕获替身。
 import { describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
+import type { Fiber } from '@deepseek-ai/cordis'
 import type { DiagEventPayload } from '@dsh-forge/lib-diag'
 import {
   attachPluginDepWatcher,
@@ -252,6 +253,87 @@ describe('plugin-dep-watcher 接线层', () => {
     )
     expect(errors).toHaveLength(1)
     expect(errors[0]?.serviceKeys).toEqual(['once-service'])
+  })
+
+  it('[AC-恢复-子fiber] 运行期 ctx.inject 子 fiber：缺席报 warn，服务就绪后子 fiber 激活、窗口期满恰一条 info 零新增 warn', async () => {
+    const ctx = new Context()
+    const { diags, handle, clock } = attachWatcher(ctx)
+    let subFiber: Fiber | undefined
+    // 已激活插件 apply 内运行期 ctx.inject 等待子 fiber 服务 's'（未提供）
+    ctx.plugin({
+      name: 'host-plugin',
+      apply: (hostCtx: Context): void => {
+        subFiber = hostCtx.inject(['s'], () => {})
+      },
+    })
+    await Promise.resolve()
+    clock.advance(40)
+    // 前置：子 fiber 缺席已被报为 warn
+    const warns = diags.filter(
+      (d) => d.event === 'plugin-dep-absence' && d.level === 'warn',
+    )
+    expect(warns).toHaveLength(1)
+    expect(warns[0]?.pluginName).toBe('host-plugin')
+    expect(warns[0]?.serviceKeys).toEqual(['s'])
+
+    // 提供服务：子 fiber 激活（cordis 行为前置），窗口期满恢复派生发 info
+    ctx.reflect.provide('s', { v: 1 })
+    await Promise.resolve()
+    await Promise.resolve()
+    clock.advance(40)
+    handle.dispose()
+
+    const recoveries = diags.filter((d) => d.event === 'plugin-dep-recovery')
+    expect(recoveries).toHaveLength(1)
+    expect(recoveries[0]?.level).toBe('info')
+    expect(recoveries[0]?.pluginName).toBe('host-plugin')
+    expect(recoveries[0]?.serviceKeys).toEqual(['s'])
+    expect(recoveries[0]?.message).toContain('host-plugin')
+    expect(recoveries[0]?.message).toContain('已就绪')
+    // 不再输出 warn：全程恰一条（就绪前那一条）
+    expect(
+      diags.filter(
+        (d) => d.event === 'plugin-dep-absence' && d.level === 'warn',
+      ),
+    ).toHaveLength(1)
+    expect(handle.dedupedKeysOf(subFiber!)).toBeUndefined()
+  })
+
+  it('[AC-payload-恢复] 恢复诊断经装配面（index 默认导出）发出时，payload 的 level/process/event 为精确值且字段齐全', async () => {
+    const ctx = new Context()
+    const captured: DiagEventPayload[] = []
+    ctx.on('diag/log', (payload: DiagEventPayload) => {
+      captured.push(payload)
+    })
+    ctx.plugin(pluginDepWatcher)
+    const fiber = ctx.plugin(pluginNeeding('recover-payload', 'ghost-service'))
+    // 缺席先行：等窗口期满报 error
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    expect(
+      captured.filter(
+        (d) => d.event === 'plugin-dep-absence' && d.level === 'error',
+      ),
+    ).toHaveLength(1)
+
+    ctx.reflect.provide('ghost-service', { v: 1 })
+    await new Promise((resolve) => setTimeout(resolve, 200))
+
+    const recovery = captured.find((d) => d.event === 'plugin-dep-recovery')
+    expect(recovery?.level).toBe('info')
+    expect(recovery?.process).toBe('main')
+    expect(recovery?.event).toBe('plugin-dep-recovery')
+    expect(recovery?.message).toContain('recover-payload')
+    expect(recovery?.message).toContain(`(uid ${fiber.uid})`)
+    expect(recovery?.message).toContain('ghost-service')
+    expect(recovery?.pluginName).toBe('recover-payload')
+    expect(recovery?.pluginFiberUid).toBe(fiber.uid)
+    expect(recovery?.serviceKeys).toEqual(['ghost-service'])
+    // 提供后不再重复输出 error
+    expect(
+      captured.filter(
+        (d) => d.event === 'plugin-dep-absence' && d.level === 'error',
+      ),
+    ).toHaveLength(1)
   })
 
   it('[AC-payload] 缺席诊断经装配面（index 默认导出）发出时，payload 的 level/process/event 为精确值且字段齐全', async () => {
