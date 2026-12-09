@@ -137,6 +137,108 @@ describe('startSpecImpl（机械段一 approved → in_progress）', () => {
   })
 })
 
+describe('discarded 废弃与恢复（spec-discard-and-delete 任务 6：恢复不触碰 Goal）', () => {
+  /**
+   * 成功废弃走服务路径：v3 迁移（CHECK 扩 discarded）落地前 UPDATE 会被库级 CHECK 拒收，
+   * 测试进程内临时放行（test-strategy §2.6 SQL 直种配方同源）——守卫与台账写入不受影响。
+   */
+  function discardViaService(
+    h: ReturnType<typeof harness>,
+    slug: string,
+    note: string,
+  ): void {
+    h.domain.db.exec('PRAGMA ignore_check_constraints = ON')
+    try {
+      h.service.transitionSpec({
+        cwd: CWD,
+        slug,
+        to: 'discarded',
+        note,
+        actor: 'ui',
+      })
+    } finally {
+      h.domain.db.exec('PRAGMA ignore_check_constraints = OFF')
+    }
+  }
+
+  it('in_progress 废弃→恢复：各 Goal 状态与废弃前逐一相等，恢复后 startSpecImpl 仍拒（draft 非现值）', () => {
+    const h = harness()
+    const spec = h.service.createSpec({
+      cwd: CWD,
+      slug: 'discard-a',
+      title: 'discard-a',
+      goals: [
+        { title: 'g-active', acs: ['AC one'] },
+        { title: 'g-done', acs: ['AC two'] },
+      ],
+      docRelPath: '.forge/specs/discard-a/spec.md',
+    })
+    h.service.transitionSpec({
+      cwd: CWD,
+      slug: spec.slug,
+      to: 'awaiting_approval',
+      actor: 'plugin-tool',
+    })
+    h.service.transitionSpec({
+      cwd: CWD,
+      slug: spec.slug,
+      to: 'approved',
+      actor: 'ui',
+    })
+    h.service.transitionSpec({
+      cwd: CWD,
+      slug: spec.slug,
+      to: 'in_progress',
+      actor: 'ui',
+    })
+    // 两 Goal 混合状态：in_progress + completed
+    const goals = h.domain.repos.specs.listGoalsBySpec(spec.id)
+    h.domain.repos.specs.updateGoalStatus(goals[0]!.id, 'in_progress', BASE)
+    h.domain.repos.specs.updateGoalStatus(goals[1]!.id, 'completed', BASE)
+    const before = h.domain.repos.specs
+      .listGoalsBySpec(spec.id)
+      .map((g) => [g.id, g.goalStatus] as const)
+
+    discardViaService(h, spec.slug, '暂缓')
+    expect(
+      h.domain.repos.specs.getBySlug(spec.projectKey, spec.slug)?.specStatus,
+    ).toBe('discarded')
+    h.service.transitionSpec({
+      cwd: CWD,
+      slug: spec.slug,
+      to: 'draft',
+      note: '重新推进',
+      actor: 'ui',
+    })
+
+    // 恢复是纯状态两写：Goal 原样保留，解冻即恢复推进
+    expect(
+      h.domain.repos.specs
+        .listGoalsBySpec(spec.id)
+        .map((g) => [g.id, g.goalStatus] as const),
+    ).toEqual(before)
+    // 台账尾行 = 恢复行（from/to/note/actor 留痕）
+    const ledger = h.domain.repos.transitions.listByEntity('spec', spec.id)
+    const last = ledger[ledger.length - 1]
+    expect([last.fromStatus, last.toStatus, last.note, last.actor]).toEqual([
+      'discarded',
+      'draft',
+      '重新推进',
+      'ui',
+    ])
+    // 恢复到 draft 不自动开工：startSpecImpl 维持非法现值拒绝
+    try {
+      startSpecImpl(h.deps, {
+        projectKey: spec.projectKey,
+        specSlug: spec.slug,
+      })
+      throw new Error('should throw')
+    } catch (e) {
+      expect(isSpecError(e) && e.code).toBe('ERR_SPEC_ILLEGAL_TRANSITION')
+    }
+  })
+})
+
 describe('acceptSpec（human-only completed / return）+ 边沿二链入', () => {
   it('human-only actor 守卫：非法通道 → ERR_SPEC_ACTOR_INVALID', () => {
     const h = harness()

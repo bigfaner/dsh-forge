@@ -689,6 +689,56 @@ describe('transitionSpec 状态机边表', () => {
       }
     })
 
+    /**
+     * 成功废弃：v3 迁移（CHECK 扩 discarded）落地前，UPDATE 落库会被 CHECK 拒收——
+     * 测试进程内临时放行 CHECK 让服务全路径走通（test-strategy §2.6 SQL 直种配方同源；
+     * 守卫与台账写入均在服务路径内判定，放行只影响最终 UPDATE 值域）。
+     */
+    function discardViaService(
+      h: ReturnType<typeof harness>,
+      slug: string,
+      note: string,
+    ): void {
+      h.domain.db.exec('PRAGMA ignore_check_constraints = ON')
+      try {
+        h.service.transitionSpec({
+          cwd: CWD,
+          slug,
+          to: 'discarded',
+          note,
+          actor: 'ui',
+        })
+      } finally {
+        h.domain.db.exec('PRAGMA ignore_check_constraints = OFF')
+      }
+    }
+
+    it('五条入边成功废弃：台账逐行 from/to/note/actor 留痕', () => {
+      for (const from of [
+        'draft',
+        'awaiting_approval',
+        'approved',
+        'in_progress',
+        'awaiting_acceptance',
+      ] as const) {
+        const h = harness()
+        try {
+          h.seed()
+          if (from !== 'draft') driveTo(h.service, from)
+          discardViaService(h, 'demo-spec', `废弃自 ${from}`)
+          expect(statusOf(h)).toBe('discarded')
+          expect(transitionsOf(h.domain).at(-1)).toEqual({
+            from,
+            to: 'discarded',
+            note: `废弃自 ${from}`,
+            actor: 'ui',
+          })
+        } finally {
+          h.domain.db.close()
+        }
+      }
+    })
+
     it('discarded → draft 缺理由拒写且零半态，附理由后恢复放行', () => {
       const h = harness()
       try {
@@ -717,6 +767,74 @@ describe('transitionSpec 状态机边表', () => {
         expect(statusOf(h)).toBe('draft')
         expect(transitionsOf(h.domain)).toEqual([
           { from: 'discarded', to: 'draft', note: '重启推进', actor: 'ui' },
+        ])
+      } finally {
+        h.domain.db.close()
+      }
+    })
+
+    it('恢复是纯状态两写：多 Goal 混合状态废弃后恢复，各 Goal（含 AC）与废弃前逐一相等', () => {
+      const h = harness()
+      try {
+        const TS = '2026-12-09T00:00:00.000Z'
+        h.service.createSpec({
+          cwd: CWD,
+          slug: 'multi-goal',
+          title: '多目标规格',
+          goals: [
+            { title: 'g-pending', acs: ['判据一'] },
+            { title: 'g-active', acs: ['判据二'] },
+            { title: 'g-done', acs: ['判据三'] },
+          ],
+          docRelPath: '.forge/specs/multi-goal/spec.md',
+        })
+        const specId = h.service.getSpec({ cwd: CWD, slug: 'multi-goal' })!.spec
+          .id
+        const goalsBefore = h.domain.repos.specs.listGoalsBySpec(specId)
+        expect(goalsBefore.map((g) => g.goalStatus)).toEqual([
+          'pending',
+          'pending',
+          'pending',
+        ])
+        const active = goalsBefore.find((g) => g.title === 'g-active')!
+        const done = goalsBefore.find((g) => g.title === 'g-done')!
+        h.domain.repos.specs.updateGoalStatus(active.id, 'in_progress', TS)
+        h.domain.repos.specs.updateGoalStatus(done.id, 'completed', TS)
+        const acsOf = () =>
+          h.domain.repos.specs
+            .listGoalsBySpec(specId)
+            .flatMap((g) => h.domain.repos.specs.listAcsByGoal(g.id))
+        const goalsSnapshot = h.domain.repos.specs
+          .listGoalsBySpec(specId)
+          .map((g) => [g.id, g.goalStatus] as const)
+        const acsSnapshot = acsOf().map((a) => [a.id, a.title] as const)
+
+        // 废弃（in_progress 入边）→ 恢复，两族边全走服务路径
+        discardViaService(h, 'multi-goal', '暂缓')
+        h.service.transitionSpec({
+          cwd: CWD,
+          slug: 'multi-goal',
+          to: 'draft',
+          note: '重新立项',
+          actor: 'ui',
+        })
+        expect(
+          h.service.getSpec({ cwd: CWD, slug: 'multi-goal' })!.spec.specStatus,
+        ).toBe('draft')
+        // Goal 状态逐一与废弃前相等：pending / in_progress / completed 原样保留
+        expect(
+          h.domain.repos.specs
+            .listGoalsBySpec(specId)
+            .map((g) => [g.id, g.goalStatus] as const),
+        ).toEqual(goalsSnapshot)
+        // AC 行零变化
+        expect(acsOf().map((a) => [a.id, a.title] as const)).toEqual(
+          acsSnapshot,
+        )
+        // 台账两行：废弃行 + 恢复行，from/to/note/actor 全留痕
+        expect(transitionsOf(h.domain)).toEqual([
+          { from: 'draft', to: 'discarded', note: '暂缓', actor: 'ui' },
+          { from: 'discarded', to: 'draft', note: '重新立项', actor: 'ui' },
         ])
       } finally {
         h.domain.db.close()
