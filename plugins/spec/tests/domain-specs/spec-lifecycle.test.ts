@@ -236,6 +236,27 @@ describe('discarded 废弃与恢复（spec-discard-and-delete 任务 6：恢复�
     }
   }
 
+  it('discarded 现值 → startSpecImpl 拒（ERR_SPEC_ILLEGAL_TRANSITION），spec 状态不变', () => {
+    const h = harness()
+    const spec = makeSpec(h, 'discard-b')
+    discardViaService(h, spec.slug, '不再推进')
+    try {
+      startSpecImpl(h.deps, {
+        projectKey: spec.projectKey,
+        specSlug: spec.slug,
+      })
+      throw new Error('should throw')
+    } catch (e) {
+      expect(isSpecError(e) && e.code).toBe('ERR_SPEC_ILLEGAL_TRANSITION')
+    }
+    expect(
+      h.domain.repos.specs.getBySlug(spec.projectKey, spec.slug)?.specStatus,
+    ).toBe('discarded')
+    const ledger = h.domain.repos.transitions.listByEntity('spec', spec.id)
+    const last = ledger[ledger.length - 1]
+    expect([last.fromStatus, last.toStatus]).toEqual(['draft', 'discarded'])
+  })
+
   it('in_progress 废弃→恢复：各 Goal 状态与废弃前逐一相等，恢复后 startSpecImpl 仍拒（draft 非现值）', () => {
     const h = harness()
     const spec = h.service.createSpec({
