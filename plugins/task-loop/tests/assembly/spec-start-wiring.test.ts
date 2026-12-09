@@ -14,13 +14,23 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
+import {
+  FORGE_RETRO_DONE,
+  type RetroDonePayload,
+} from '@dsh-forge/lib-api/plugin-events'
+import { FORGE_SCHEDULE_EVENT_TYPE } from '@dsh-forge/lib-api/dto/forge'
 import { projectKeyOf } from '@dsh-forge/lib-path'
 import specPlugin from '../../../../plugins/spec/host/index.js'
 import {
   assembleSpecServices,
   type SpecAssembly,
 } from '../../../../plugins/spec/host/assembly/default-assembly.js'
-import taskLoopPlugin from '../../host/index.js'
+import taskLoopPlugin, { captureChainOwnerSession } from '../../host/index.js'
+import {
+  applyForgeScheduleEvent,
+  initForgeScheduleState,
+  type ForgeScheduleState,
+} from '../../host/schedule/projection.js'
 
 // worker spawn 替身（模块级 mock——进程外装配面；循环真跑但不拉子代理）
 const fakeSpawnState = vi.hoisted(() => ({
@@ -62,6 +72,8 @@ vi.mock('../../host/assembly/tool-family.js', async (importOriginal) => {
 const tempRoots: string[] = []
 
 afterEach(() => {
+  // 链 owner 会话锚复位（模块级单锚——本文件用例不串锚；anchor-recapture.test.ts 同配方）
+  captureChainOwnerSession(undefined)
   fakeSpawnState.submit = undefined
   fakeSpawnState.requests = []
   for (const root of tempRoots.splice(0)) {
@@ -104,6 +116,8 @@ type CtxFace = {
   dispose?: () => Promise<void>
 }
 
+type DiagLineRec = { readonly line: string; readonly level?: string }
+
 type Mounted = {
   root: string
   ctx: CtxFace
@@ -117,8 +131,22 @@ type Mounted = {
   }
   services: {
     db: { db: { prepare: (s: string) => { run: (...v: unknown[]) => void } } }
+    checkpoints: {
+      listCheckpoints: (q: {
+        projectKey: string
+        slug: string
+        marks?: readonly string[]
+      }) => Promise<Array<{ mark: string; slug: string }>>
+    }
   }
   handoffAppends: Array<{ sessionId: string; type: string; data: unknown }>
+  /** 编排投影折叠面（realScheduleProjection=true 才在场——fold 用真实折叠定义收敛状态） */
+  schedule?: {
+    state: () => ForgeScheduleState
+    fold: (type: string, data: unknown) => void
+  }
+  /** 诊断收集（collectDiag=true 才在场——AC 无错误级诊断断言面） */
+  diagLines?: DiagLineRec[]
   dispose: () => Promise<void>
 }
 
@@ -126,13 +154,35 @@ type Mounted = {
  *  task-loop 单插件，覆盖 spec 缺席的丢失语义）。spec 域服务经同 config 文件库直连域装配
  *  取得（seed/断言用——forgeSpecs 服务面收窄后 provide 只剩在场标记）。 */
 async function mountPlugins(
-  options: { withSpec?: boolean } = {},
+  options: {
+    withSpec?: boolean
+    /** 真实 forgeSchedule 投影折叠面（sessionProjections 假体接真实折叠定义——retro-done
+     *  编排判定的 node-done 可观察；缺省维持零注册假体，既有用例行为零变化） */
+    realScheduleProjection?: boolean
+    /** 收集 task-loop 诊断行（config.diag 缝——无错误级诊断断言面） */
+    collectDiag?: boolean
+  } = {},
 ): Promise<Mounted> {
   const withSpec = options.withSpec !== false
   const root = initGitRoot()
   const specHome = mkdtempSync(join(tmpdir(), 'task-loop-spec-home-'))
   const loopHome = mkdtempSync(join(tmpdir(), 'task-loop-loop-home-'))
   tempRoots.push(specHome, loopHome)
+  const diagLines: DiagLineRec[] = []
+  const scheduleHolder: { state?: ForgeScheduleState } = {}
+  const schedule =
+    options.realScheduleProjection === true
+      ? {
+          state: (): ForgeScheduleState =>
+            scheduleHolder.state ?? initForgeScheduleState(),
+          fold: (type: string, data: unknown): void => {
+            scheduleHolder.state = applyForgeScheduleEvent(
+              scheduleHolder.state ?? initForgeScheduleState(),
+              { type, data },
+            )
+          },
+        }
+      : undefined
   const specConfig = {
     home: join(specHome, 'home'),
     dbFile: join(specHome, 'spec.db'), // 文件形——直连域装配 seed 与被装插件同库
@@ -159,7 +209,17 @@ async function mountPlugins(
   })
   ctx.reflect.provide('systemPrompt', { section: () => [] })
   ctx.reflect.provide('workspaceRegistry', {})
-  ctx.reflect.provide('sessionProjections', { register: () => undefined })
+  // forgeSchedule 投影假体：真实投影折叠面在场时 register 返回读该折叠状态的句柄
+  // （官方契约 register(definition) → Promise-like 句柄——projection.ts SessionProjectionsFace）；
+  // 缺省维持零注册假体（句柄缺席 = 编排判定关门，既有用例行为零变化）
+  ctx.reflect.provide(
+    'sessionProjections',
+    schedule !== undefined
+      ? {
+          register: () => Promise.resolve({ stateOf: () => schedule.state() }),
+        }
+      : { register: () => undefined },
+  )
   // agents 注册表假体（spec 交接写点经 agents.get(sessionId).session.append 取会话——
   // 记录型 append 即 forge/spec-handoff 写入断言面）
   const handoffAppends: Array<{
@@ -208,6 +268,13 @@ async function mountPlugins(
     ctx.plugin(taskLoopPlugin as never, {
       home: loopHome,
       dbFile: ':memory:',
+      ...(options.collectDiag === true
+        ? {
+            diag: (line: string, level?: string) => {
+              diagLines.push({ line, level })
+            },
+          }
+        : {}),
     }),
   )
   await Promise.all(fibers)
@@ -220,6 +287,8 @@ async function mountPlugins(
     family: familyCapture.family as Mounted['family'],
     services: familyCapture.services as Mounted['services'],
     handoffAppends,
+    schedule,
+    ...(options.collectDiag === true ? { diagLines } : {}),
     dispose: async () => {
       try {
         await ctx.dispose?.()
@@ -535,6 +604,110 @@ describe('forge/task-settled 贯通（真实 cordis Context——submit_task suc
       await tick()
       // spec 缺席：结算照常成功且发射路径零抛错（丢失语义——不阻载）
       expect(out.status).toBe('completed')
+    } finally {
+      await m.dispose()
+    }
+  }, 20_000)
+})
+
+/** 编排投影折叠面守卫收窄（替代非空断言 !——realScheduleProjection=true 装配必在场） */
+function scheduleOf(m: Mounted): NonNullable<Mounted['schedule']> {
+  const schedule = m.schedule
+  if (schedule === undefined)
+    throw new Error('expected real schedule projection mounted')
+  return schedule
+}
+
+/** 诊断收集守卫收窄（collectDiag=true 装配必在场） */
+function diagLinesOf(m: Mounted): DiagLineRec[] {
+  const lines = m.diagLines
+  if (lines === undefined) throw new Error('expected diag collection mounted')
+  return lines
+}
+
+// ─────────────────────────── forge/retro-done 缺省接线贯通（goal-auto-confirm-on-retro-done AC 1.5 / 1.8） ───────────────────────────
+//
+// ① AC 1.5：双插件装配不传 config.onRetroDone（缺省接线 = 编排判定 + emit 组合闭包），
+//    真实驱动（record_impl_checkpoint 工具正门）记 retro-done，两个消费者都断言——
+//    消费者① 编排判定写下的 node-done 投影（经真实折叠定义收敛，done 并入 slug）+ retro-done
+//    检查点行在库；消费者② forge/retro-done 到达同一 cordis 总线上的捕获监听（spec 侧监听体
+//    属任务 7，其 Goal 状态断言由任务 8/9 承担——本用例只验证事件贯通到监听体被调用）。
+//    只断其一另一消费者拆线仍会假绿，两条都要断。
+// ② AC 1.8：withSpec:false 只装 task-loop 记 retro-done——正常返回、retro-done 行在库、
+//    零错误级诊断日志。
+describe('forge/retro-done 缺省接线贯通（真实 cordis Context——不传 onRetroDone）', () => {
+  it('记 retro-done：编排判定写下的 node-done 在投影 done、检查点行在库，forge/retro-done 到达监听', async () => {
+    const m = await mountPlugins({ realScheduleProjection: true })
+    try {
+      seedApprovedSpec(specsOf(m), m.root, 'wiring-pin')
+      // 编排前置种子：经真实折叠定义收敛的 open 链（节点 = wiring-pin）+ 链 owner 会话锚
+      // 捕获（建链正规径 = /forge-schedule handler 写 created 并捕获锚——本夹具以同一
+      // 官方缝（会话事件 + captureChainOwnerSession）承担前置态，retro-done 判定本体仍真实）
+      scheduleOf(m).fold(FORGE_SCHEDULE_EVENT_TYPE, {
+        action: 'created',
+        chainId: 'chain-1',
+        slugs: ['wiring-pin'],
+      })
+      const ownerSession = {
+        id: 's-owner',
+        header: { origin: 'main' },
+        append: (type: string, data: unknown) => {
+          scheduleOf(m).fold(type, data)
+        },
+      }
+      captureChainOwnerSession(ownerSession)
+      // 捕获监听（spec 侧监听体属任务 7——事件到达断言面，同一 cordis 总线）
+      const received: RetroDonePayload[] = []
+      m.ctx.on(FORGE_RETRO_DONE, (payload: unknown) => {
+        received.push(payload as RetroDonePayload)
+      })
+      expect(scheduleOf(m).state().done).toEqual([]) // 事件前链内零收口（非恒真保障）
+
+      // 发射方真实动作：record_impl_checkpoint 工具正门记 retro-done（缺省接线闭包同步触发）
+      const out = (await toolOf(m, 'record_impl_checkpoint').execute(
+        { slug: 'wiring-pin', mark: 'retro-done' },
+        execOf(m.root),
+      )) as { checkpoint: { mark: string; slug: string } }
+      expect(out.checkpoint.mark).toBe('retro-done')
+      expect(out.checkpoint.slug).toBe('wiring-pin')
+
+      // 消费者①：retro-done 检查点行在库 + 编排判定写下的 node-done 并入投影 done
+      const rows = await m.services.checkpoints.listCheckpoints({
+        projectKey: projectKeyOf(m.root),
+        slug: 'wiring-pin',
+        marks: ['retro-done'],
+      })
+      expect(rows).toHaveLength(1)
+      expect(scheduleOf(m).state().done).toContain('wiring-pin')
+
+      // 消费者②：forge/retro-done 到达监听恰一次，载荷双键 = 检查点行取值
+      expect(received).toEqual([
+        { projectKey: projectKeyOf(m.root), containerSlug: 'wiring-pin' },
+      ])
+    } finally {
+      await m.dispose()
+    }
+  }, 20_000)
+
+  it('spec 未装载：只装 task-loop 记 retro-done 正常返回、行在库、零错误级诊断', async () => {
+    const m = await mountPlugins({ withSpec: false, collectDiag: true })
+    try {
+      const out = (await toolOf(m, 'record_impl_checkpoint').execute(
+        { slug: 'wiring-pin', mark: 'retro-done' },
+        execOf(m.root),
+      )) as { checkpoint: { mark: string; slug: string } }
+      // 正常返回（发射径零抛错——spec 缺席 = 事件无人接收，丢失语义不算丢失）
+      expect(out.checkpoint.mark).toBe('retro-done')
+      expect(out.checkpoint.slug).toBe('wiring-pin')
+      // 检查点行在库（写径本身成立——不报错且不吞写）
+      const rows = await m.services.checkpoints.listCheckpoints({
+        projectKey: projectKeyOf(m.root),
+        slug: 'wiring-pin',
+        marks: ['retro-done'],
+      })
+      expect(rows).toHaveLength(1)
+      // 无错误级诊断日志（warn/info 允许——只禁 error）
+      expect(diagLinesOf(m).filter((l) => l.level === 'error')).toEqual([])
     } finally {
       await m.dispose()
     }
