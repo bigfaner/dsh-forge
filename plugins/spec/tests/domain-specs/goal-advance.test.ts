@@ -672,3 +672,129 @@ describe('spec 状态门（INV-21）：advanceGoalsIfDue 集成（E17a/E17b）',
     }
   })
 })
+
+// ── discarded 全冻结 + 事务内重读现值（spec-discard-and-delete：INV-5 / architecture §11.B）──
+
+describe('discarded 自动推进零写入 + 事务内判定重读现值（spec-discard-and-delete）', () => {
+  // 说明：v3 迁移（CHECK 含 discarded）属链上并行任务、本 worktree 尚未落库——
+  // discarded 现值经测试侧组合根在读缝变档（返回行对象现值改写）构造，语义等价 §2.7 的
+  // 调用序变档替身；DB 行零直写，断言只看零写入本身。
+  type SpecRepoView = SpecDomainDb['repos']['specs']
+
+  function readVariantSpecs(
+    real: SpecRepoView,
+    variant: (
+      row: NonNullable<ReturnType<SpecRepoView['getBySlug']>>,
+    ) => NonNullable<ReturnType<SpecRepoView['getBySlug']>> | undefined,
+  ): SpecRepoView {
+    return Object.assign(Object.create(Object.getPrototypeOf(real)), real, {
+      getBySlug: (
+        projectKey: string,
+        slug: string,
+      ): ReturnType<SpecRepoView['getBySlug']> =>
+        variant(real.getBySlug(projectKey, slug)!),
+    })
+  }
+
+  function rowSnapshot(
+    domain: SpecDomainDb,
+    goalIds: string[],
+  ): Array<[string, string]> {
+    return goalIds.map((id) => [id, goalStatus(domain, id)])
+  }
+
+  it('AC：spec=discarded 时自动推进对任何 Goal 零写入（零 UPDATE、零台账行）', async () => {
+    const h = await harness([['判据 A'], ['判据 B']])
+    try {
+      const pk = deriveKey()
+      const before = rowSnapshot(h.domain, h.goalIds)
+      const ledgerBefore = ledgerCount(h.domain)
+      const variantRepos: GoalVerbDeps['repos'] = {
+        ...h.domain.repos,
+        specs: readVariantSpecs(h.domain.repos.specs, (row) => ({
+          ...row,
+          specStatus: 'discarded',
+        })),
+      }
+      h.seam(metFace)
+      const applied = await advanceGoalsIfDue(
+        { ...h.deps, repos: variantRepos },
+        { projectKey: pk, specSlug: h.specSlug },
+      )
+      expect(applied).toEqual([])
+      expect(rowSnapshot(h.domain, h.goalIds)).toEqual(before)
+      expect(ledgerCount(h.domain)).toBe(ledgerBefore)
+    } finally {
+      h.domain.db.close()
+    }
+  })
+
+  it('AC：事务内判定用重读后的 spec 现值——预筛后、事务内前 spec 被流转 → 零状态门外写入', async () => {
+    const h = await harness([['判据 A'], ['判据 B']])
+    try {
+      const pk = deriveKey()
+      // 第 1 次读（预筛，事务外）= in_progress 快照；第 2 次读（事务内重读）= discarded 现值
+      let reads = 0
+      const variantRepos: GoalVerbDeps['repos'] = {
+        ...h.domain.repos,
+        specs: readVariantSpecs(h.domain.repos.specs, (row) => {
+          reads += 1
+          return reads === 2 ? { ...row, specStatus: 'discarded' } : row
+        }),
+      }
+      h.seam(metFace)
+      const applied = await advanceGoalsIfDue(
+        { ...h.deps, repos: variantRepos },
+        { projectKey: pk, specSlug: h.specSlug },
+      )
+      expect(reads).toBe(2)
+      expect(applied).toEqual([])
+      expect(goalStatus(h.domain, h.goalIds[0]!)).toBe('pending')
+      expect(goalStatus(h.domain, h.goalIds[1]!)).toBe('pending')
+      expect(ledgerCount(h.domain)).toBe(0)
+    } finally {
+      h.domain.db.close()
+    }
+  })
+
+  it('事务内重读不到（spec 已被并发删除）→ 零写返回', async () => {
+    const h = await harness([['判据 A']])
+    try {
+      const pk = deriveKey()
+      let reads = 0
+      const variantRepos: GoalVerbDeps['repos'] = {
+        ...h.domain.repos,
+        specs: readVariantSpecs(h.domain.repos.specs, (row) => {
+          reads += 1
+          return reads === 2 ? undefined : row
+        }),
+      }
+      h.seam(metFace)
+      const applied = await advanceGoalsIfDue(
+        { ...h.deps, repos: variantRepos },
+        { projectKey: pk, specSlug: h.specSlug },
+      )
+      expect(reads).toBe(2)
+      expect(applied).toEqual([])
+      expect(goalStatus(h.domain, h.goalIds[0]!)).toBe('pending')
+      expect(ledgerCount(h.domain)).toBe(0)
+    } finally {
+      h.domain.db.close()
+    }
+  })
+
+  it('防替身偏置：真 repos（无变档 stub）预筛与事务内同值 in_progress → 推进照常', async () => {
+    const h = await harness([['判据 A']])
+    try {
+      h.seam(metFace)
+      const applied = await advanceGoalsIfDue(h.deps, {
+        projectKey: deriveKey(),
+        specSlug: h.specSlug,
+      })
+      expect(applied.map((a) => a.decision)).toEqual(['start'])
+      expect(goalStatus(h.domain, h.goalIds[0]!)).toBe('in_progress')
+    } finally {
+      h.domain.db.close()
+    }
+  })
+})

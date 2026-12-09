@@ -210,6 +210,12 @@ export async function advanceGoalsIfDue(
   try {
     ;({ applied, specWrite } = withTransaction(db, () => {
       const ts = now()
+      // 事务内重读 spec 现值（INV-5，architecture §11.B）：判定真源 = 重读值，
+      // 关闭「预筛后、事务执行前 spec 被并发流转」窗口；重读不到 = 零写返回。
+      const specNow = repos.specs.getBySlug(input.projectKey, input.specSlug)
+      if (specNow === undefined) {
+        return { applied: [], specWrite: undefined }
+      }
       const fresh = new Map(
         repos.specs.listGoalsBySpec(spec.id).map((g) => [g.id, g.goalStatus]),
       )
@@ -217,7 +223,7 @@ export async function advanceGoalsIfDue(
       for (const { goal, projection } of candidates) {
         const current = fresh.get(goal.id)
         if (current === undefined) continue
-        const decision = decideAdvance(current, projection, spec.specStatus)
+        const decision = decideAdvance(current, projection, specNow.specStatus)
         if (decision === 'hold') continue
         const to = targetOf(decision)
         // 合法边兜底查（判定表与边表同源锁定——非法即 hold 不写）
@@ -242,7 +248,6 @@ export async function advanceGoalsIfDue(
       const allCompleted =
         statusesNow.length > 0 && statusesNow.every((s) => s === 'completed')
       const anyReverted = writes.some((w) => w.decision === 'revert')
-      const specNow = repos.specs.getBySlug(input.projectKey, input.specSlug)
       if (
         specNow !== undefined &&
         allCompleted &&
