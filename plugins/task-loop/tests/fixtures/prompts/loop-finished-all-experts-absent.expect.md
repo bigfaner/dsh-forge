@@ -23,4 +23,5 @@
 
 ③ 呈报
 
-- 呈报：提交验收材料，含 AC 投影、提交清单、评审结论、复盘要点
+- 读取：呈报前经 query_spec（include 取 goals 与 latestReviews）读各 Goal 的当前状态与最新复核结论
+- 呈报：提交验收材料，含 AC 投影、提交清单、评审结论、复盘要点；逐 Goal 列明已自动确认（retro-done 自动确认为 completed）与未确认的 Goal；不以提问工具等待确认

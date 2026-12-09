@@ -1226,7 +1226,7 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
       }),
       'awaiting',
     )
-    const tail = text.split('\n').slice(-21)
+    const tail = text.split('\n').slice(-22)
     expect(tail).toEqual([
       '收口分三段，前一段完成才进下一段。点名专家按 forge:commander 派发，同时不超过 3 位。',
       '',
@@ -1248,7 +1248,8 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
       '',
       '③ 呈报',
       '',
-      '- 呈报：提交验收材料，含 AC 投影、提交清单、评审结论、复盘要点',
+      '- 读取：呈报前经 query_spec（include 取 goals 与 latestReviews）读各 Goal 的当前状态与最新复核结论',
+      '- 呈报：提交验收材料，含 AC 投影、提交清单、评审结论、复盘要点；逐 Goal 列明已自动确认（retro-done 自动确认为 completed）与未确认的 Goal；不以提问工具等待确认',
     ])
   })
 
@@ -1767,6 +1768,7 @@ describe('复盘指引边界（end-of-loop-instruction 2.8）：只在 S4 注入
           '阻塞项',
           '复盘',
           '沉淀',
+          '读取',
           '收口',
           '呈报',
         ],

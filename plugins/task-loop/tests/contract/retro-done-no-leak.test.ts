@@ -26,3 +26,22 @@ describe('检查点域服务对 forge/retro-done 零感知（结构 pin）', () 
     expect(offenders).toEqual([])
   })
 })
+
+// 结构 pin 第二段（goal-auto-confirm-on-retro-done 任务 13，AC 3.10）：循环结束指引
+// 及其两份夹具 expect 文件全文零 ask_user_question——收口第③段呈报经 query_spec 读
+// Goal 状态与复核结论，不以提问工具等待确认。
+const PROMPT_FILES = [
+  '../../prompts/loop-finished-all.md',
+  '../../tests/fixtures/prompts/loop-finished-all.expect.md',
+  '../../tests/fixtures/prompts/loop-finished-all-experts-absent.expect.md',
+] as const
+
+describe('循环结束指引与夹具零 ask_user_question（结构 pin）', () => {
+  it.each(PROMPT_FILES)('%s 不含 ask_user_question', (relativePath) => {
+    const text = readFileSync(
+      fileURLToPath(new URL(relativePath, import.meta.url)),
+      'utf8',
+    )
+    expect(text).not.toContain('ask_user_question')
+  })
+})
