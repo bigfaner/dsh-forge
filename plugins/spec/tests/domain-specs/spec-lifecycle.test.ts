@@ -135,6 +135,81 @@ describe('startSpecImpl（机械段一 approved → in_progress）', () => {
       expect(isSpecError(e) && e.code).toBe('ERR_SPEC_NOT_FOUND')
     }
   })
+
+  it('收紧（§11.A）：awaiting_acceptance 现值 → null 零写、不回拉 spec 状态', () => {
+    const h = harness()
+    const spec = makeSpec(h, 'lifecycle-d')
+    h.service.transitionSpec({
+      cwd: CWD,
+      slug: spec.slug,
+      to: 'awaiting_approval',
+      actor: 'ui',
+    })
+    h.service.transitionSpec({
+      cwd: CWD,
+      slug: spec.slug,
+      to: 'approved',
+      actor: 'ui',
+    })
+    h.domain.repos.specs.updateStatus(spec.id, 'awaiting_acceptance', BASE)
+    const rowsBefore = h.domain.repos.transitions.listByEntity(
+      'spec',
+      spec.id,
+    ).length
+    expect(
+      startSpecImpl(h.deps, {
+        projectKey: spec.projectKey,
+        specSlug: spec.slug,
+      }),
+    ).toBeNull()
+    expect(
+      h.domain.repos.transitions.listByEntity('spec', spec.id).length,
+    ).toBe(rowsBefore)
+    const after = h.domain.repos.specs.getBySlug(spec.projectKey, spec.slug)
+    expect(after?.specStatus).toBe('awaiting_acceptance')
+  })
+
+  it('开工兜底链式收口（§11.A）：approved ∧ Goals 全 completed → 开工后同事务补 awaiting_acceptance 两写', () => {
+    const h = harness()
+    const spec = makeSpec(h, 'lifecycle-e')
+    h.service.transitionSpec({
+      cwd: CWD,
+      slug: spec.slug,
+      to: 'awaiting_approval',
+      actor: 'ui',
+    })
+    h.service.transitionSpec({
+      cwd: CWD,
+      slug: spec.slug,
+      to: 'approved',
+      actor: 'ui',
+    })
+    // Goal 批准后才置 completed（不经 goal-advance 链写径）——模拟批准边沿漏期存量
+    const goalId = h.domain.repos.specs.listGoalsBySpec(spec.id)[0]!.id
+    h.domain.repos.specs.updateGoalStatus(goalId, 'completed', BASE)
+    const rowsBefore = h.domain.repos.transitions.listByEntity(
+      'spec',
+      spec.id,
+    ).length
+    const result = startSpecImpl(h.deps, {
+      projectKey: spec.projectKey,
+      specSlug: spec.slug,
+    })
+    expect(result).toEqual({
+      specId: spec.id,
+      from: 'approved',
+      to: 'in_progress',
+    })
+    const after = h.domain.repos.specs.getBySlug(spec.projectKey, spec.slug)
+    expect(after?.specStatus).toBe('awaiting_acceptance')
+    const ledger = h.domain.repos.transitions
+      .listByEntity('spec', spec.id)
+      .slice(rowsBefore)
+    expect(ledger.map((r) => [r.fromStatus, r.toStatus, r.actor])).toEqual([
+      ['approved', 'in_progress', 'plugin-tool'],
+      ['in_progress', 'awaiting_acceptance', 'plugin-tool'],
+    ])
+  })
 })
 
 describe('discarded 废弃与恢复（spec-discard-and-delete 任务 6：恢复不触碰 Goal）', () => {

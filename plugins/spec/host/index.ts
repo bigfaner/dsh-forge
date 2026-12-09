@@ -798,7 +798,8 @@ export function writeSpecHandoffEvent(
  * 处理函数，顺序固定三步——①startSpecImpl 幂等开工 → ②approved→in_progress 确实发生
  * 且载荷带会话 id 时写 forge/spec-handoff → ③advanceGoalsIfDue 推进）。
  * 监听体一律不向发射方抛错：slug 不是 spec 容器（ERR_SPEC_NOT_FOUND）静默跳过不留诊断；
- * 其它异常（含草稿/待评审/待验收现值被 startSpecImpl typed 拒绝）留警告诊断，spec 状态不变。
+ * 其它异常（含草稿/待评审现值被 startSpecImpl typed 拒绝——awaiting_acceptance 除外，
+ * 改 null 零写不回拉，保证第 ③ 步 advanceGoalsIfDue 走通）留警告诊断，spec 状态不变。
  */
 function makeForgeNotifyHandler(
   ctx: unknown,
@@ -812,7 +813,8 @@ function makeForgeNotifyHandler(
           ? payload.sessionId
           : undefined
       const deps = forgeGoalVerbDepsOf(ctx, services, diag)
-      // ① 幂等开工（已 in_progress 返回 null 零写；非 approved/in_progress 现值 typed 拒绝）
+      // ① 幂等开工（已 in_progress 返回 null 零写；awaiting_acceptance 除外 → null 零写
+      // 不回拉；其余非 approved/in_progress 现值 typed 拒绝）
       const started = startSpecImpl(deps, {
         projectKey: payload.projectKey,
         specSlug: payload.containerSlug,

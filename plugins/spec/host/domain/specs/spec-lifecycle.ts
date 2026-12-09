@@ -13,7 +13,10 @@ import { emitDiagOrFallback, type DiagEventPayload } from '@dsh-forge/lib-diag'
 import type { SpecStatus, TransitionActor } from '../../db/row-types.js'
 import { specMachine } from '../status-machines.js'
 import { SpecError } from './errors.js'
-import { assertHumanActor } from './goal-finalize.js'
+import {
+  assertHumanActor,
+  chainCloseSpecIfAllGoalsComplete,
+} from './goal-finalize.js'
 import type { GoalVerbDeps } from './goal-advance.js'
 import { decideObjectiveEdge } from './objective-edge.js'
 
@@ -60,7 +63,9 @@ function locateSpec(deps: GoalVerbDeps, projectKey: string, slug: string) {
 
 /**
  * 机械段一：approved → in_progress（派发缝回调单事务两写）。
- * 幂等：现值已 in_progress → 返回 null 零写；其余非法现值 → typed 拒绝。
+ * 幂等：现值已 in_progress → 返回 null 零写；awaiting_acceptance → null 零写不回拉
+ *（spec-discard-and-delete §11.A 收紧）；其余非法现值 → typed 拒绝。
+ * 开工事务尾链式收口兜底（§11.A）：Goals 全 completed 时补 awaiting_acceptance 两写。
  */
 export function startSpecImpl(
   deps: GoalVerbDeps,
@@ -71,6 +76,10 @@ export function startSpecImpl(
   const generateId = deps.generateId ?? (() => crypto.randomUUID())
   const spec = locateSpec(deps, input.projectKey, input.specSlug)
   if (spec.specStatus === 'in_progress') return null
+  // §11.A 收紧：awaiting_acceptance 现值 → null 零写、不回拉 spec 状态——唯一调用点
+  // makeForgeNotifyHandler 三步同一 try，typed 拒绝会跳过第 ③ 步 advanceGoalsIfDue
+  //（C4 自愈与链式收口都依赖它走通）。
+  if (spec.specStatus === 'awaiting_acceptance') return null
   try {
     specMachine.assertTransition(spec.specStatus, 'in_progress')
   } catch {
@@ -92,6 +101,14 @@ export function startSpecImpl(
       note: null,
       actor: 'plugin-tool',
       createdAt: ts,
+    })
+    // §11.A 兜底：常规路径（approved 确有任务派发）开工后同事务链式收口——Goals 全
+    // completed 时补 awaiting_acceptance 两写（批准边沿链写漏期/竞窗的自愈兜底，
+    // 判定与写点单源复用 chainCloseSpecIfAllGoalsComplete）。
+    chainCloseSpecIfAllGoalsComplete(deps, {
+      projectKey: input.projectKey,
+      specSlug: input.specSlug,
+      actor: 'plugin-tool',
     })
   })
   diag(deps, {
