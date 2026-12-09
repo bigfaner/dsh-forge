@@ -672,13 +672,14 @@ export function createWriteGateway(deps: WriteGatewayDeps) {
     // 提示下次可携参补齐——检索按语义路由；扩参后提醒闭环闭合）
     let domainUnbound: string | undefined
     if (domainDir !== '' && !hasDesc) {
+      // 一项目一行口径简化（knowledge-worktree-multi-checkout §3.2）：域简介行以本注册行
+      // ws_path 为键（knowledgeDir 与 ws_path 同源主检出行——join 注册表的旧查询退役）
       const bound = db
-        .prepare<[string, string], { c: number }>(
-          `SELECT COUNT(*) AS c FROM knowledge_domains kd
-             JOIN knowledge_registry r ON kd.ws_path = r.ws_path
-            WHERE r.knowledge_dir = ? AND kd.domain = ?`,
-        )
-        .get(knowledgeDir, domainDir)
+        .prepare<
+          [string, string],
+          { c: number }
+        >(`SELECT COUNT(*) AS c FROM knowledge_domains WHERE ws_path = ? AND domain = ?`)
+        .get(wsPath, domainDir)
       if ((bound?.c ?? 0) === 0) domainUnbound = domainDir
     }
     emitStorageDiag(

@@ -318,9 +318,17 @@ export interface ProjectKeyResolverDeps {
   readonly emit?: (payload: DiagEventPayload) => void
 }
 
-export function createProjectKeyResolver(
+/** 归属解析器（键形态 + 路径形态——service ④ 兜底与装载期回填消费路径形态） */
+export interface ProjectOwnershipResolver {
+  /** cwd → 主检出 wsPath（canonical；零归拢 = cwd canonical 原样——恒有值） */
+  readonly resolveMainPath: (cwd: string) => Promise<string>
+  /** cwd → 主检出 project_key（空 cwd = undefined——工具面 ProjectIdResolverAsync 形态） */
+  readonly resolveKey: (cwd: string) => Promise<string | undefined>
+}
+
+export function createOwnershipResolver(
   deps: ProjectKeyResolverDeps,
-): ProjectIdResolverAsync {
+): ProjectOwnershipResolver {
   const emitOwnershipDiag = (
     level: 'info' | 'warn',
     message: string,
@@ -334,8 +342,7 @@ export function createProjectKeyResolver(
       cwd,
     })
   }
-  return async (cwd) => {
-    if (cwd.trim() === '') return undefined
+  const resolveMainPath = async (cwd: string): Promise<string> => {
     if (deps.portsQueryEmit !== undefined) {
       try {
         const ports = await queryForgeProjectPorts(deps.portsQueryEmit)
@@ -352,7 +359,7 @@ export function createProjectKeyResolver(
                 cwd,
               )
             }
-            return projectKeyOf(main)
+            return main
           }
         }
       } catch (cause) {
@@ -375,7 +382,7 @@ export function createProjectKeyResolver(
           cwd,
         )
       }
-      return projectKeyOf(main)
+      return main
     }
     // ③ lib-path resolveProjectKey 同步兜底（registryQuery 传空——② 级已查完）：保留段
     // 外 worktree 回退 cwd 键并带 fallbackReason，发 warn（AGENTS §7）。
@@ -401,8 +408,21 @@ export function createProjectKeyResolver(
         cwd,
       )
     }
-    return resolution.key
+    return resolution.rolledUp && main !== undefined
+      ? canonicalizePath(main)
+      : canonicalizePath(cwd)
   }
+  return {
+    resolveMainPath,
+    resolveKey: async (cwd) =>
+      cwd.trim() === '' ? undefined : projectKeyOf(await resolveMainPath(cwd)),
+  }
+}
+
+export function createProjectKeyResolver(
+  deps: ProjectKeyResolverDeps,
+): ProjectIdResolverAsync {
+  return createOwnershipResolver(deps).resolveKey
 }
 
 const knowledgePlugin: KnowledgePlugin = Object.assign(
@@ -523,11 +543,12 @@ const knowledgePlugin: KnowledgePlugin = Object.assign(
       typeof busEmit === 'function'
         ? (busEmit as PluginEventEmit).bind(ctx)
         : undefined
-    const resolveProjectKeyAsync = createProjectKeyResolver({
+    const ownershipResolver = createOwnershipResolver({
       portsQueryEmit,
       registryQuery: (queryCwd) => storage.registry.registryQuery(queryCwd),
       emit: diagEmit,
     })
+    const resolveProjectKeyAsync = ownershipResolver.resolveKey
     // workspace 域 id 归一步（fix-10——bug bb11c53e）：官方宿主 projects 行 id = workspaceId
     // （workspaceRegistry 投影），不在绑定表/注册行 project_id 域——经 ctx.workspaceRegistry
     // 逐调用现查回查 workspace 行 path（AGENTS 1.6 检测永不缓存）。workspaceRegistry 为
@@ -560,6 +581,7 @@ const knowledgePlugin: KnowledgePlugin = Object.assign(
       db: storage.db,
       resolveWsPath,
       resolveWorkspacePath: workspacePathOf,
+      resolveMainWsPath: ownershipResolver.resolveMainPath,
       emit: diagEmit,
       resolveDefaultKnowledgeDir,
       ...(config.backflow !== undefined ? { backflow: config.backflow } : {}),
@@ -573,15 +595,15 @@ const knowledgePlugin: KnowledgePlugin = Object.assign(
       topDomains: (wsPath) => domainTreeIndexOf(storage.db, wsPath),
     }
 
-    // 装载期项目行回填（提案裁决 6——bug d927e8dc）：官方宿主 registerProject 零调用方致
-    // registry 零项目行——workspaceRegistry face 在座即枚举其注册行，按 wsPath 幂等回填
-    // （行已在座跳过；回填落行跳过 .knowledge 目录物化——延迟至首次条目写入）。回填在本
-    // 工厂同步段内启动（SC-1 全局库注册同段——判例 5e5592dc：注册行缺装载期回填致存量
-    // 项目报不存在），枚举/落行异步 fire-and-forget：失败 fail-soft + knowledge-register
+    // 项目行装载期回填（提案裁决 6——bug d927e8dc）：官方宿主 registerProject 零调用方致
+    // registry 零项目行——workspaceRegistry face 在座即枚举其注册行，按 wsPath 幂等回填。
+    // 一项目一行口径（knowledge-worktree-multi-checkout §3.2/design §4）：官方行先经归属
+    // 解析归拢到主检出，主检出行才落行（worktree 行不注册），主检出行的 project_id 写主
+    // 检出的 project_key（projectKeyOf(main)）；孤儿判定喂入侧同口径（残留 worktree 行判
+    // 孤儿，注销侧对账与迁移双保险）。回填在本工厂同步段内启动（SC-1 全局库注册同段——
+    // 判例 5e5592dc），枚举/落行异步 fire-and-forget：失败 fail-soft + knowledge-register
     // diag（event 走既有缝），不阻载；face 劣形/卸载竞态窗口的枚举抛错由 async 链既有
-    // catch 收口（error 留痕）。projectId 落
-    // projectKeyOf(path)（与 projects 投影行 id 同域——fix-11 身份统一）。requireProject
-    // 四级解析 fail-loud 收口链不动。
+    // catch 收口（error 留痕）。
     {
       // workspaceRegistry 为 inject 硬声明——直接取成员零缺席分支（bug 0c2c543c 类型化窄面）。
       const backfillFace = ctx.workspaceRegistry
@@ -593,19 +615,32 @@ const knowledgePlugin: KnowledgePlugin = Object.assign(
         .map((registryRow) => registryRow.wsPath)
       void (async () => {
         const officialRows = await backfillFace.list()
+        // 一项目一行口径（knowledge-worktree-multi-checkout §3.2——design §4）：官方行先经
+        // 归属解析归拢到主检出，主检出行才落行（worktree 自己的行不注册），project_id 写
+        // 主检出的 project_key；同主检出多行归一去重。
+        const officialMainPaths: string[] = []
         for (const row of officialRows) {
+          const mainPath = await ownershipResolver.resolveMainPath(row.path)
+          if (
+            !officialMainPaths.some(
+              (p) => canonicalWsPath(p) === canonicalWsPath(mainPath),
+            )
+          )
+            officialMainPaths.push(mainPath)
+        }
+        for (const mainPath of officialMainPaths) {
           try {
-            if (storage.registry.findByWsPath(row.path) !== undefined) continue
+            if (storage.registry.findByWsPath(mainPath) !== undefined) continue
             await service.registerProject({
-              wsPath: row.path,
-              projectId: projectKeyOf(canonicalWsPath(row.path)),
+              wsPath: mainPath,
+              projectId: projectKeyOf(canonicalWsPath(mainPath)),
               skipMaterialize: true,
             })
           } catch (cause) {
             diagEmit?.({
               event: 'knowledge-register',
               level: 'error',
-              message: `项目行装载期回填失败（fail-soft 不阻载）：${row.path}：${String(cause)}`,
+              message: `项目行装载期回填失败（fail-soft 不阻载）：${mainPath}：${String(cause)}`,
               process: 'main',
               stack: cause instanceof Error ? cause.stack : undefined,
             })
@@ -613,13 +648,12 @@ const knowledgePlugin: KnowledgePlugin = Object.assign(
         }
         // 反面（同次枚举——spec §2.1）：注销孤儿注册行——官方 registry 无同路径行（两侧
         // canonicalWsPath 归一平键差集，不做嵌套路径豁免；判定调 loader-reconcile 纯函数）。
+        // 一项目一行口径（design §4）：喂入侧 = 官方行归拢后的主检出行集——残留的
+        // worktree 注册行由此判孤儿（注销侧对账与迁移双保险）。
         // 全局库注册行（project_id 空）不清；注销复用 registry.remove（事务内删
         // knowledge_registry + knowledge_domains 两表，不动磁盘知识文件）；单行抛错不阻断
         // 其余行（fail-soft，诊断复用 knowledge-register 事件）。
-        const orphans = orphanWsPaths(
-          registryKeysAtLoad,
-          officialRows.map((row) => row.path),
-        )
+        const orphans = orphanWsPaths(registryKeysAtLoad, officialMainPaths)
         for (const orphan of orphans) {
           try {
             // 注销前探目录（spec §2.1）：路径不可达 = 跳过该行不注销 + warn 留痕（含路径）

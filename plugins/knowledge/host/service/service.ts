@@ -33,7 +33,7 @@ import {
   canonicalWsPath,
   createKnowledgeRegistry,
 } from '../storage/registry.js'
-import { projectKeyOf } from '@dsh-forge/lib-path'
+import { projectKeyOf, MARKER_PATTERN } from '@dsh-forge/lib-path'
 import { rebuildKnowledgeIndex } from '../storage/rebuild.js'
 import { InvalidKnowledgeDirError as StorageInvalidKnowledgeDirError } from '../storage/scan.js'
 import {
@@ -42,6 +42,7 @@ import {
   KNOWLEDGE_DOMAIN_UPDATE_EVENT,
   KNOWLEDGE_ENTRY_MOVE_EVENT,
   KNOWLEDGE_META_EDIT_EVENT,
+  KNOWLEDGE_OWNERSHIP_EVENT,
   KNOWLEDGE_REJECT_EVENT,
   KNOWLEDGE_REGISTER_EVENT,
   emitStorageDiag,
@@ -123,6 +124,12 @@ export interface KnowledgeServiceDeps {
   readonly resolveWorkspacePath?: (
     workspaceId: string,
   ) => string | undefined | Promise<string | undefined>
+  /**
+   * worktree cwd → 主检出 wsPath 归拢解析缝（knowledge-worktree-multi-checkout——host/index
+   * 注入三级查询的路径形态；④ workspace 域 id 兜底先经归拢再查行，design §1.4）。
+   * 缺席 = 零归拢（path 原样——行为同引入前）。
+   */
+  readonly resolveMainWsPath?: (path: string) => Promise<string | undefined>
   /** 装配期注入诊断发射面（rebuild 事件域——SC-10；缺席走 diag.ts 兜底） */
   readonly emit?: DiagEmitter
   /** 回流配置面（§2.4：阈值归插件 config，非代码常量——滞回限次/冷却窗/两档分阈） */
@@ -345,10 +352,18 @@ export function createKnowledgeService(
         }
       }
     }
-    // A 方案兜底（fix-10 保留——防御径非主径）：旧客户端直传 workspace 域 id 归一步
+    // A 方案兜底（fix-10 保留——防御径非主径）：旧客户端直传 workspace 域 id 归一步。
+    // ④ 兜底先经归拢解析器归到主检出再查行（design §1.4——workspace 域 id 解析出的
+    // path 可能是 worktree 根，一项目一行口径下必须落到主检出行）
     if (bound === undefined && deps.resolveWorkspacePath !== undefined) {
       try {
-        bound = await deps.resolveWorkspacePath(projectId)
+        const wsPath = await deps.resolveWorkspacePath(projectId)
+        if (wsPath !== undefined) {
+          bound =
+            deps.resolveMainWsPath !== undefined
+              ? ((await deps.resolveMainWsPath(wsPath)) ?? wsPath)
+              : wsPath
+        }
       } catch {
         bound = undefined // 归一步异常 = 未命中（fail-loud 在注册行缺席统一收口）
       }
@@ -359,6 +374,19 @@ export function createKnowledgeService(
         : selectRegistryRow.get(canonicalWsPath(bound))
     if (row === undefined) {
       throw new Error(`项目不存在：${projectId}（未注册或已移除）`)
+    }
+    // 残留 worktree 行 warn（spec §3.3——迁移后注册表里不应再有能被判为 worktree 的行；
+    // 解析时遇到不拒（目录残留行仍归主检出），但发 warn 不静默放行）
+    if (MARKER_PATTERN.test(row.ws_path)) {
+      emitStorageDiag(
+        emit,
+        storageDiag(
+          'warn',
+          KNOWLEDGE_OWNERSHIP_EVENT,
+          `解析命中疑似 worktree 残留注册行（一项目一行口径下的存量残留——不拒但留痕）：${row.ws_path}`,
+          { cwd: row.ws_path, projectId },
+        ),
+      )
     }
     return { wsPath: row.ws_path, knowledgeDir: row.knowledge_dir }
   }
@@ -754,6 +782,7 @@ export function createKnowledgeService(
     db,
     emit,
     resolveDefaultKnowledgeDir: deps.resolveDefaultKnowledgeDir,
+    resolveMainWsPath: deps.resolveMainWsPath,
   })
 
   // ── 人工裁决写面（review.ts——confirmBatch/rejectBatch/moveEntry/updateEntry/createDomain；

@@ -11,7 +11,10 @@ import type {
   RecallQuerySnapshot,
   RecallVerb,
 } from '@dsh-forge/lib-api/dto/knowledge'
-import { canonicalWsPath } from '../storage/registry.js'
+import {
+  canonicalWsPath,
+  createKnowledgeRegistry,
+} from '../storage/registry.js'
 import { isSafeRelPath } from '../storage/index.js'
 
 /** LIKE 通配转义（% _ \）——域前缀 SQL 段匹配防通配符注入（prepared + 输入规整） */
@@ -331,12 +334,16 @@ export function domainTreeIndexOf(
   db: Database.Database,
   wsPath: string,
 ): DomainIndexRow[] {
+  // 归属归拢（knowledge-worktree-multi-checkout——裁剪按主检出 knowledge_dir）：先整串
+  // 命中，未命中走注册表回落查询（保留段子树取父项目行）；主检出 ws_path 键定行与简介
+  const resolvedWsPath =
+    createKnowledgeRegistry(db).registryQuery(wsPath) ?? wsPath
   const row = db
     .prepare<
       [string],
       { knowledge_dir: string }
     >(`SELECT knowledge_dir FROM knowledge_registry WHERE ws_path = ?`)
-    .get(canonicalWsPath(wsPath))
+    .get(canonicalWsPath(resolvedWsPath))
   if (row === undefined) return []
   const ids = collectEntryIdsUnderDir(
     db
@@ -368,7 +375,7 @@ export function domainTreeIndexOf(
       .prepare<[string], { domain: string; description: string | null }>(
         `SELECT domain, description FROM knowledge_domains WHERE ws_path = ?`,
       )
-      .all(canonicalWsPath(wsPath))
+      .all(canonicalWsPath(resolvedWsPath))
       .map((r) => [r.domain, r.description] as const),
   )
   return [...counts.entries()]

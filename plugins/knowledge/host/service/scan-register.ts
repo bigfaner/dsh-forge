@@ -70,6 +70,8 @@ export function createScanRegister(deps: {
   emit?: DiagEmitter
   /** 项目知识目录缺省解析缝（1.5 config.knowledgeDir——service 工厂透传；缺席 = 恒缺省 {wsPath}/.knowledge） */
   resolveDefaultKnowledgeDir?: (projectDir: string) => string
+  /** worktree cwd → 主检出 wsPath 归拢缝（一项目一行口径——service 工厂透传；缺席 = 零归拢） */
+  resolveMainWsPath?: (wsPath: string) => Promise<string | undefined>
 }) {
   const { db, emit } = deps
   // 缺省派生单源（1.5 提案项 4）：config 解析缝在场走缝（显式字面量 / per-project map），
@@ -169,12 +171,18 @@ export function createScanRegister(deps: {
   async function registerKnowledge(
     q: RegisterKnowledgeQuery,
   ): Promise<RegisterKnowledgeOutcome> {
+    // 归属模型（knowledge-worktree-multi-checkout）：注册径 wsPath 先经归拢缝归到主检出
+    // ——一项目一行，worktree 自己的 .knowledge/ 不注册；缺席缝 = 零归拢（行为同引入前）
+    const rolledUp =
+      deps.resolveMainWsPath !== undefined
+        ? ((await deps.resolveMainWsPath(q.wsPath)) ?? q.wsPath)
+        : q.wsPath
     // reparse 检查在 canonical 化之前（realpath 会展开符号链接/junction——先验原拼写）
     const rawKnowledgeDir =
       q.knowledgeDir !== undefined && q.knowledgeDir !== ''
         ? q.knowledgeDir
-        : defaultDirOf(q.wsPath)
-    const wsPath = canonicalWsPath(q.wsPath)
+        : defaultDirOf(rolledUp)
+    const wsPath = canonicalWsPath(rolledUp)
     const knowledgeDir =
       q.knowledgeDir !== undefined && q.knowledgeDir !== ''
         ? canonicalWsPath(q.knowledgeDir)

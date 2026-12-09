@@ -49,6 +49,9 @@ export const KNOWLEDGE_DERIVE_EVENT = 'knowledge-recall-derive'
 /** 召回反馈事件域（stage④ 1.5——全动作含撤销记账，note 原文不入 diag） */
 export const KNOWLEDGE_FEEDBACK_EVENT = 'knowledge-recall-feedback'
 
+/** 归属解析事件域（knowledge-worktree-multi-checkout——info=归拢成功 / warn=回退或残留行） */
+export const KNOWLEDGE_OWNERSHIP_EVENT = 'knowledge-ownership'
+
 /** 装配期注入的诊断发射面（host 侧 = ctx.emit(DIAG_EVENT, payload)；storage 域零 cordis 依赖） */
 export type DiagEmitter = (payload: DiagEventPayload) => void
 

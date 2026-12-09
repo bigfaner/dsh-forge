@@ -1,7 +1,8 @@
 // 装载期对账纯函数（spec §2.1/§3.1）：目录探针与孤儿注册行集合差判定。
 // 判定口径：官方 workspaceRegistry 行 path 与注册行键两侧均经 canonicalWsPath 归一后的
-// 平键差集——不做嵌套路径豁免。编排（同次枚举、注销复用 storage/registry.remove 事务删
-// 两表、诊断留痕）留在 host/index.ts 既有装载期回填段。
+// 平键差集——不做嵌套路径豁免。一项目一行口径（knowledge-worktree-multi-checkout）：
+// officialPaths 喂入侧 = 官方行经归属解析归拢后的主检出行集（喂入侧编排见 host/index.ts
+// 装载期回填段——残留 worktree 注册行由此判孤儿）；orphanWsPaths 纯函数本体不动。
 import { statSync } from 'node:fs'
 import { canonicalWsPath } from './storage/registry.js'
 
