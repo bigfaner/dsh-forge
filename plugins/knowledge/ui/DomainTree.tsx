@@ -30,7 +30,7 @@ import './knowledge.css'
 const DRAG_ENTRY_TYPE = 'text/knowledge-entry'
 
 export interface DomainTreeProps {
-  /** 域树聚合节点（core 契约序：depth 升序再路径升序——父先于子） */
+  /** 域树聚合节点（core 契约序：段路径先序——父行后紧跟其子域） */
   readonly nodes: readonly DomainNode[]
   /** 全部域计数（无过滤底表卡片数——含根域文件） */
   readonly total: number

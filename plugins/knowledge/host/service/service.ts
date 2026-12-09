@@ -55,6 +55,7 @@ import {
 } from './errors.js'
 import {
   aggregateDomainTree,
+  byDomainTreeOrder,
   applyStatusFilter,
   buildSearchFtsMatch,
   collectEntryIdsUnderDir,
@@ -920,9 +921,7 @@ export function createKnowledgeService(
         nodes.push(node)
       }
     }
-    return nodes.sort(
-      (a, b) => a.depth - b.depth || (a.domainPath < b.domainPath ? -1 : 1),
-    )
+    return nodes.sort(byDomainTreeOrder)
   }
 
   return {

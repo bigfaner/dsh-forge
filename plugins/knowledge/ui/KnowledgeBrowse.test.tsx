@@ -10,7 +10,12 @@ import type {
   KnowledgeCard,
 } from '@dsh-forge/lib-api/dto/knowledge'
 import { KnowledgeBrowse, KnowledgeBrowseBody } from './KnowledgeBrowse.js'
-import { EMPTY_FILTER, EMPTY_MULTI_SELECT } from './browse-model.js'
+import {
+  domainRows,
+  EMPTY_FILTER,
+  EMPTY_MULTI_SELECT,
+  visibleDomainRows,
+} from './browse-model.js'
 import type {
   KnowledgeBrowseActions,
   KnowledgeBrowseState,
@@ -208,6 +213,45 @@ describe('KnowledgeBrowseBody（纯渲染装配）', () => {
     )
     expect(markup).toContain('data-dswf-kn-skeleton')
     expect(markup).not.toContain('尚无知识')
+  })
+})
+
+describe('域树收合可见行（visibleDomainRows）', () => {
+  const ROWS = domainRows(
+    [
+      {
+        domainPath: 'forge',
+        label: 'forge',
+        depth: 1,
+        entryCount: 1,
+        unconfirmedCount: 0,
+      },
+      {
+        domainPath: 'forge/loop',
+        label: 'loop',
+        depth: 2,
+        entryCount: 1,
+        unconfirmedCount: 0,
+      },
+      {
+        domainPath: 'lessons',
+        label: 'lessons',
+        depth: 1,
+        entryCount: 1,
+        unconfirmedCount: 0,
+      },
+    ],
+    3,
+  )
+  const paths = (collapsed: readonly string[]): readonly string[] =>
+    visibleDomainRows(ROWS, collapsed).map((row) => row.domainPath)
+
+  it('根行收合 = 仅剩「全部域」根行', () => {
+    expect(paths([''])).toEqual([''])
+  })
+
+  it('域行收合 = 隐去其子域，本行与兄弟域保留', () => {
+    expect(paths(['forge'])).toEqual(['', 'forge', 'lessons'])
   })
 })
 

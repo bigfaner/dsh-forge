@@ -192,16 +192,16 @@ describe('读面行为等价（v4 实体表）', () => {
         unconfirmedCount: 0,
       },
       {
-        domainPath: '新域',
-        label: '新域',
-        depth: 1,
+        domainPath: 'a/b',
+        label: 'b',
+        depth: 2,
         entryCount: 0,
         unconfirmedCount: 0,
       },
       {
-        domainPath: 'a/b',
-        label: 'b',
-        depth: 2,
+        domainPath: '新域',
+        label: '新域',
+        depth: 1,
         entryCount: 0,
         unconfirmedCount: 0,
       },
@@ -211,6 +211,20 @@ describe('读面行为等价（v4 实体表）', () => {
       entryCount: 2,
       unconfirmedCount: 1,
     })
+  })
+
+  it('browse 输出序 = 段路径先序：子域紧跟父行，同级字典序（forge 与 forge-x 不被彼此子域插队）', async () => {
+    await service.createDomain({ projectId, domain: 'backend/sub' })
+    await service.createDomain({ projectId, domain: 'backend-x' })
+    const nodes = await service.browse({ projectId })
+    expect(nodes.map((node) => node.domainPath)).toEqual([
+      'a',
+      'a/b',
+      'backend',
+      'backend/sub',
+      'backend-x',
+      '新域',
+    ])
   })
 
   it('browseDomains：browse 同底表同口径（计数一致）+ KNOWLEDGE_DOMAINS 简介联查 + 字典序', async () => {

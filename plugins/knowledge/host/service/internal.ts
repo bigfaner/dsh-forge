@@ -386,8 +386,25 @@ export function domainTreeIndexOf(
 /**
  * 域树聚合（listEntries 兼作聚合底表）：目录即域 ≤3 层（索引已裁剪超层），节点计数含子域
  * （与域前缀过滤同口径）；根域文件（domainPath=''）不生成节点（域树 = 目录树）。输出序
- * depth 升序再 domainPath 升序（父先于子，确定性）。
+ * 段路径先序（父紧随其子域、同级按段字典序，确定性——平铺树行渲染依赖此序成树）。
  */
+export const byDomainTreeOrder = (
+  a: { readonly domainPath: string },
+  b: { readonly domainPath: string },
+): number => {
+  const aSegments = a.domainPath.split('/')
+  const bSegments = b.domainPath.split('/')
+  const shared = Math.min(aSegments.length, bSegments.length)
+  const segmentAt = (segments: readonly string[], i: number): string =>
+    segments[i] ?? ''
+  for (let i = 0; i < shared; i += 1) {
+    const left = segmentAt(aSegments, i)
+    if (left !== segmentAt(bSegments, i))
+      return left < segmentAt(bSegments, i) ? -1 : 1
+  }
+  return aSegments.length - bSegments.length
+}
+
 export function aggregateDomainTree(
   cards: readonly KnowledgeCard[],
 ): DomainNode[] {
@@ -413,7 +430,7 @@ export function aggregateDomainTree(
         unconfirmedCount: unconfirmed.get(domainPath) ?? 0,
       }
     })
-    .sort((a, b) => a.depth - b.depth || (a.domainPath < b.domainPath ? -1 : 1))
+    .sort(byDomainTreeOrder)
 }
 
 // ── sessionRecall 行分组聚合 ──

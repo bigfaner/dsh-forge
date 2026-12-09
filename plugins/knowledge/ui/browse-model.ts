@@ -263,7 +263,7 @@ export interface DomainRow {
  * 域树行投影（纯函数）：「全部域」根行（entryCount = 全量卡片数，含根域文件——
  * aggregateDomainTree 不为根域文件生成节点，全量计数只能取自无过滤底表；
  * unconfirmedCount = 一级域求和——徽记口径「哪里有待审核」，与节点计数同底表聚合）
- * + 聚合节点原序（core 契约：depth 升序再路径升序，父先于子）。
+ * + 聚合节点原序（core 契约：段路径先序，父紧随其子域——平铺行按 depth 缩进即成树）。
  */
 export function domainRows(
   nodes: readonly DomainNode[],
@@ -331,6 +331,8 @@ export function visibleDomainRows(
   rows: readonly DomainRow[],
   collapsed: readonly string[],
 ): readonly DomainRow[] {
+  // 根行（'' = 全部域）收合 = 隐去全部域行；其余按祖先前缀判
+  if (collapsed.includes('')) return rows.filter((row) => row.domainPath === '')
   return rows.filter(
     (row) => !collapsed.some((path) => row.domainPath.startsWith(`${path}/`)),
   )
