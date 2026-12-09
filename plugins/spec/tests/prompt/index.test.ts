@@ -86,9 +86,8 @@ describe('renderPipelineSection——主会话版 Spec 总纲（md 正本 + 包�
     expect(MAIN_RENDER).toContain(
       'spec 的阶段以管线工具的查询结果为准，不以盘上文件或记忆推断',
     )
-    expect(MAIN_RENDER).toContain(
-      '从待验收到已完成；Goal 的 finalize_goal 确认',
-    )
+    expect(MAIN_RENDER).toContain('从待验收到已完成')
+    expect(MAIN_RENDER).toContain('Goal 确认：容器记下 retro-done 后')
     expect(MAIN_RENDER).toContain('隐式赞同：<用户动作>')
     expect(MAIN_RENDER).toContain(
       'Goal 进入 auto_reviewing 即派 spec-reviewer 调 review_goal 提交结论',
