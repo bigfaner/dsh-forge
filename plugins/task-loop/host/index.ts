@@ -87,6 +87,7 @@ import {
   createRetroDoneJudge,
   createStopChain,
   type ChainGateFace,
+  type RetroDoneRowSlice,
 } from './schedule/chain.js'
 import { ownerActiveLoopOf } from './dispatch-core/index.js'
 import {
@@ -105,6 +106,7 @@ import {
   declareDirKeysHandshake,
   emitForgeExpertRootDeclared,
   emitForgeDirKeysRequest,
+  emitForgeRetroDone,
   forgePresenceProbeOf,
   onForgeDirKeysDeclared,
   onForgeDirKeysWithdrawn,
@@ -1266,6 +1268,13 @@ const taskLoopPlugin: TaskLoopPlugin = (
   // dirKeys 双向握手接线（声明表维护 + 本件声明广播 + 请求应答/补发——先于服务装配；
   // 纯事件面不依赖 db，恒接线）
   const dirKeys = wireDirKeysHandshake(ctx, diag)
+  // forge/retro-done 广播发射面（emitOf 配方同 wireDirKeysHandshake——ctx.emit 绑定 ctx
+  // 后作 PluginEventEmit；缺席 = 非 cordis 环境，retro-done emit 段跳过发射不 warn）
+  const busEmitFace = (ctx as { emit?: unknown }).emit
+  const retroDoneEmitOf =
+    typeof busEmitFace === 'function'
+      ? (busEmitFace as (event: string, payload: unknown) => unknown).bind(ctx)
+      : undefined
   // 重建径异常停链出口（forge-schedule-command §6 接线点③——重启不可续跑的停链）：
   // headOnly stopChain（链头由投影 done 推导，该容器是当前链头且链 open 才写 stopped，
   // reason=restart-unresumable；检查点读面退出停链判定）；惰性建单例，投影句柄 + 链 owner
@@ -1290,15 +1299,37 @@ const taskLoopPlugin: TaskLoopPlugin = (
       // 缺省即接 forgeSettings 惰性现查面（每消费点现查不缓存，AGENTS 1.6）；
       // 显式 config 注入优先（测试侧组合根），缺席/劣形/读故障 = 读面返回 undefined 回落默认
       settings: config.settings ?? settingsReadFaceOf(ctx),
-      // retro-done 写点编排判定钩子（host.md §3——判定本体 createRetroDoneJudge，同步回调：
-      // 投影句柄 + 链 owner 会话锚每次现查不缓存；判据「本容器在链内且不在 done 里」即写
-      // node-done，不看是否链头；显式 config 注入优先，测试侧组合根同径）
+      // retro-done 写点钩子（host.md §3——缺省 = 编排判定 + emit 组合闭包，同步回调：
+      // 消费者① createRetroDoneJudge 现查投影句柄 + 链 owner 会话锚不缓存，判据
+      // 「本容器在链内且不在 done 里」即写 node-done，自身 fail-soft 全包；消费者②
+      // emitForgeRetroDone 广播 forge/retro-done 载荷 {projectKey, row.slug}，独立
+      // try/catch fail-soft——抛错降级 warn 级诊断（event 'retro-done-emit'）不外溢
+      // 出检查点写点；emit 缝缺席（非 cordis 环境）= 跳过发射不 warn，与「无监听方」
+      // 等价；显式 config 注入优先（测试侧组合根），注入时整个闭包不构造、零 emit）
       onRetroDone:
         config.onRetroDone ??
-        createRetroDoneJudge({
-          chainOf: () => forgeScheduleProjectionHandleOf(),
-          sessionAnchorOf: () => chainOwnerSessionOf(),
-          ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
+        ((row: RetroDoneRowSlice) => {
+          // 消费者①：既有编排判定（createRetroDoneJudge 内部 fail-soft 全包，不外溢）
+          createRetroDoneJudge({
+            chainOf: () => forgeScheduleProjectionHandleOf(),
+            sessionAnchorOf: () => chainOwnerSessionOf(),
+            ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
+          })(row)
+          // 消费者②：forge/retro-done 广播（独立 fail-soft——抛错 warn 降级不外溢）
+          if (retroDoneEmitOf !== undefined) {
+            try {
+              emitForgeRetroDone(retroDoneEmitOf, {
+                projectKey: row.projectKey,
+                containerSlug: row.slug,
+              })
+            } catch (cause) {
+              emitForgeDiag(diagEmit, {
+                level: 'warn',
+                event: 'retro-done-emit',
+                message: `forge/retro-done 发射失败（fail-soft 不外溢出检查点写点）：${cause instanceof Error ? cause.message : String(cause)}`,
+              })
+            }
+          }
         }),
       // 重建径异常停链通报（forge-schedule-command §6 接线点③——timeout/halt 终态登记
       // 重建为等待处理登记时经 headOnly stopChain 写 stopped（reason=restart-unresumable）；
