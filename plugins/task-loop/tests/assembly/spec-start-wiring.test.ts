@@ -113,6 +113,7 @@ type CtxFace = {
   reflect: { provide: (name: string, value?: unknown) => unknown }
   plugin: (p: unknown, config?: unknown) => Promise<unknown>
   on: (event: string, listener: (...args: unknown[]) => unknown) => unknown
+  emit: (event: string, payload: unknown) => unknown
   dispose?: () => Promise<void>
 }
 
@@ -798,16 +799,18 @@ describe('forge/retro-done 自动确认（真实 cordis Context——三起点�
         { timeout: 8000, interval: 10 },
       )
       expect(
-        (await toolOf(m, 'review_goal').execute(
-          {
-            slug: 'wiring-pin',
-            goal_seq: 1,
-            verdict: 'passed',
-            content: '复核报告：AC 全达成',
-          },
-          execOf(m.root),
-        )) as { goal: { goalStatus: string } },
-      ).toBeDefined()
+        (
+          (await toolOf(m, 'review_goal').execute(
+            {
+              slug: 'wiring-pin',
+              goal_seq: 1,
+              verdict: 'passed',
+              content: '复核报告：AC 全达成',
+            },
+            execOf(m.root),
+          )) as { goal: { goalStatus: string } }
+        ).goal.goalStatus,
+      ).toBe('awaiting_confirmation')
 
       // 事件前断言起点（非恒真保障）：awaiting_confirmation + 最新复核 passed
       await vi.waitFor(
@@ -894,6 +897,201 @@ describe('forge/retro-done 自动确认（真实 cordis Context——三起点�
       await recordRetroDone(m)
       await tick()
       expect(goalSnapshot(m, 'wiring-pin').status).toBe('awaiting_confirmation')
+    } finally {
+      await m.dispose()
+    }
+  }, 20_000)
+})
+
+// ─────────────────────────── forge/retro-done 自动确认边界（goal-auto-confirm-on-retro-done AC 2.4 / 2.5 / 2.6） ───────────────────────────
+//
+// 双插件真实 cordis 装配（mountPlugins 缺省接线）上补三案：非待确认档不动、全部完成后
+// spec 链式收口到 awaiting_acceptance（经抽出的单一份实现 chainCloseSpecIfAllGoalsComplete，
+// 与确认动词同一事务）、重复事件幂等（主证 = 流转台账零新增行，不是「无错误抛出」）。
+// 每用例事件前后各断言一次；in_progress 起点经 spec-repo.updateGoalStatus 正式写面直设
+// （同 AC 2.2/2.3 直设配方——真实径无 in_progress Goal 直达边：开工只写 spec 状态，
+// Goal 推进边都过 auto_reviewing，见 spec-lifecycle / goal-advance）。
+describe('forge/retro-done 自动确认边界（真实 cordis Context——不动/收口/幂等）', () => {
+  /** 发射方真实动作：record_impl_checkpoint 工具正门记 retro-done（缺省接线 emit 闭包同步触发） */
+  async function recordRetroDone(m: Mounted): Promise<void> {
+    const out = (await toolOf(m, 'record_impl_checkpoint').execute(
+      { slug: 'wiring-pin', mark: 'retro-done' },
+      execOf(m.root),
+    )) as { checkpoint: { mark: string; slug: string } }
+    expect(out.checkpoint.mark).toBe('retro-done')
+    expect(out.checkpoint.slug).toBe('wiring-pin')
+  }
+
+  /** 真实动词链到 awaiting_confirmation 起点（既有 ③④ 同径——AC 2.1 配方复用）：两单
+   *  success 结算（Goal 判据全 met）→ auto_reviewing → review_goal passed。 */
+  async function advanceGoalToAwaitingConfirmation(m: Mounted): Promise<void> {
+    seedApprovedSpec(specsOf(m), m.root, 'wiring-pin')
+    seedInProgressTask(m.services, projectKeyOf(m.root), '1', ['判据 A'])
+    seedInProgressTask(m.services, projectKeyOf(m.root), '2', ['判据 A'])
+    const settle = (localId: string) =>
+      toolOf(m, 'submit_task').execute(
+        {
+          slug: 'wiring-pin',
+          local_id: localId,
+          result: 'success',
+          summary: 'done',
+          gate: { compile: true, fmt: true, lint: true, test: true },
+          ac_results: [{ met: true, evidence: '贯通证据' }],
+        },
+        execOf(m.root),
+      ) as Promise<{ status: string }>
+    expect((await settle('1')).status).toBe('completed')
+    expect((await settle('2')).status).toBe('completed')
+    await vi.waitFor(
+      () => {
+        expect(firstGoalStatus(m)).toBe('auto_reviewing')
+      },
+      { timeout: 8000, interval: 10 },
+    )
+    expect(
+      (
+        (await toolOf(m, 'review_goal').execute(
+          {
+            slug: 'wiring-pin',
+            goal_seq: 1,
+            verdict: 'passed',
+            content: '复核报告：AC 全达成',
+          },
+          execOf(m.root),
+        )) as { goal: { goalStatus: string } }
+      ).goal.goalStatus,
+    ).toBe('awaiting_confirmation')
+    await vi.waitFor(
+      () => {
+        expect(firstGoalStatus(m)).toBe('awaiting_confirmation')
+      },
+      { timeout: 8000, interval: 10 },
+    )
+  }
+
+  /** 首 Goal 状态读面（getSpec 详情读面） */
+  function firstGoalStatus(m: Mounted): string {
+    const chain = specDetailOf(m, 'wiring-pin')
+    const first = chain.goals.at(0)
+    if (first === undefined) throw new Error('expected first goal row')
+    return first.goal.goalStatus
+  }
+
+  /** 首 Goal id 读面 */
+  function firstGoalId(m: Mounted): string {
+    const chain = specDetailOf(m, 'wiring-pin')
+    const first = chain.goals.at(0)
+    if (first === undefined) throw new Error('expected first goal row')
+    return first.goal.id
+  }
+
+  /** 首 Goal 流转台账行读面（transitions-repo.listByEntity——统一台账读面，非内部表直查） */
+  function goalTransitionRows(m: Mounted): Array<{
+    fromStatus: string
+    toStatus: string
+    note: string | null
+    actor: string
+  }> {
+    return specDbOf(m)
+      .repos.transitions.listByEntity('goal', firstGoalId(m))
+      .map((r) => ({
+        fromStatus: r.fromStatus,
+        toStatus: r.toStatus,
+        note: r.note,
+        actor: r.actor,
+      }))
+  }
+
+  it('AC 2.4 不在待确认档的 Goal 不被自动确认：in_progress 记 retro-done 后状态不变', async () => {
+    const m = await mountPlugins()
+    try {
+      seedApprovedSpec(specsOf(m), m.root, 'wiring-pin')
+      // in_progress 起点直设（repo 正式写面 updateGoalStatus——同 AC 2.2/2.3 直设配方）
+      specDbOf(m).repos.specs.updateGoalStatus(
+        firstGoalId(m),
+        'in_progress',
+        '2026-01-01T00:00:00.000Z',
+      )
+      // 事件前断言起点（非恒真保障）：in_progress
+      expect(firstGoalStatus(m)).toBe('in_progress')
+
+      // 记 retro-done → 非待确认档不动
+      await recordRetroDone(m)
+      await tick()
+      expect(firstGoalStatus(m)).toBe('in_progress')
+    } finally {
+      await m.dispose()
+    }
+  }, 20_000)
+
+  it('AC 2.5 全部 Goal 完成后 spec 进入待验收：链式收口与确认动词同一事务（单一份实现）', async () => {
+    const m = await mountPlugins()
+    try {
+      await advanceGoalToAwaitingConfirmation(m)
+      // 事件前断言起点：awaiting_confirmation + spec 留 in_progress（未收口可观察）
+      expect(firstGoalStatus(m)).toBe('awaiting_confirmation')
+      expect(specDetailOf(m, 'wiring-pin').spec.specStatus).toBe('in_progress')
+
+      // 记 retro-done → Goal 自动确认 + 同事务链式收口 spec → awaiting_acceptance
+      await recordRetroDone(m)
+      await vi.waitFor(
+        () => {
+          expect(specDetailOf(m, 'wiring-pin').spec.specStatus).toBe(
+            'awaiting_acceptance',
+          )
+        },
+        { timeout: 8000, interval: 10 },
+      )
+      expect(firstGoalStatus(m)).toBe('completed')
+    } finally {
+      await m.dispose()
+    }
+  }, 20_000)
+
+  it('AC 2.6 同一容器重复收 forge/retro-done 幂等：Goal 状态不变、流转台账零新增行', async () => {
+    const m = await mountPlugins()
+    try {
+      await advanceGoalToAwaitingConfirmation(m)
+      // 首次事件：Goal 自动确认 completed，台账恰好一行 awaiting_confirmation→completed
+      await recordRetroDone(m)
+      await vi.waitFor(
+        () => {
+          expect(firstGoalStatus(m)).toBe('completed')
+        },
+        { timeout: 8000, interval: 10 },
+      )
+      // 台账尾行 = 自动确认行（真实动词链的种子行在前——pending→in_progress→…）
+      expect(goalTransitionRows(m).at(-1)).toEqual({
+        fromStatus: 'awaiting_confirmation',
+        toStatus: 'completed',
+        note: 'auto-confirm:retro-done',
+        actor: 'plugin-tool',
+      })
+      // 幂等前快照：Goal 台账行 + spec 台账行（收口行在座）逐行取值
+      const goalRowsBefore = goalTransitionRows(m)
+      const specRowsBefore = specTransitionRows(
+        specsOf(m),
+        m.root,
+        'wiring-pin',
+      )
+      expect(
+        specRowsBefore.some(
+          ([f, t]) => f === 'in_progress' && t === 'awaiting_acceptance',
+        ),
+      ).toBe(true)
+
+      // 二次同一事件（同一 cordis 总线直发同一载荷——检查点工具对重复 retro-done 行
+      // 有唯一性拒写，二次发射只能经事件面直发；幂等主证 = 台账零新增行）
+      m.ctx.emit(FORGE_RETRO_DONE, {
+        projectKey: projectKeyOf(m.root),
+        containerSlug: 'wiring-pin',
+      })
+      await tick()
+      expect(firstGoalStatus(m)).toBe('completed')
+      expect(goalTransitionRows(m)).toEqual(goalRowsBefore)
+      expect(specTransitionRows(specsOf(m), m.root, 'wiring-pin')).toEqual(
+        specRowsBefore,
+      )
     } finally {
       await m.dispose()
     }
