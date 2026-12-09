@@ -9,3 +9,8 @@ export {
   type DiagLevel,
   type DiagProcess,
 } from './diag.js'
+export {
+  judgePluginDepAbsence,
+  type AbsenceDiagnosis,
+  type FiberDepSnapshot,
+} from './plugin-dep-judge.js'

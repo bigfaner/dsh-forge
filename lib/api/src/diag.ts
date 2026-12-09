@@ -42,4 +42,10 @@ export interface DiagEventPayload {
   durationMs?: number
   /** renderer→main 排队时延 ms（ipc-rpc-slow——sentAt 缺席时缺席） */
   hopMs?: number
+  /** 插件标识（仅 plugin-dep-* 事件携带——fiber.name，只进 message 不唯一） */
+  pluginName?: string
+  /** 插件 fiber uid（仅 plugin-dep-* 事件携带——每 fiber 唯一） */
+  pluginFiberUid?: number
+  /** 未就绪/恢复的服务键（仅 plugin-dep-* 事件携带——全部键，保持 inject 原序） */
+  serviceKeys?: string[]
 }
