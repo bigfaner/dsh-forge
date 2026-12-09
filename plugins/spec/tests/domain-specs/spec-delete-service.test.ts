@@ -16,6 +16,10 @@ import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { deriveDirName } from '@dsh-forge/lib-path'
 import { openSpecDb, type SpecDomainDb } from '../../host/db/connection.js'
+import { SPEC_STATUSES } from '../../host/db/row-types.js'
+import { PendingSpecIntents } from '../../host/collab/pending.js'
+import { createEnterSpecTool } from '../../host/tools/enter-spec.js'
+import type { SpecToolExecFace } from '../../host/tools/faces.js'
 import type { DocsRepoFace } from '../../host/db/repositories/docs-repo.js'
 import type { DiagEventPayload } from '@dsh-forge/lib-diag'
 import {
@@ -794,6 +798,91 @@ describe('deleteSpecByKey 提交后盘上文档移除（任务 32，架构 §6.4
       expect(diagPayloads[0].message).toContain(DOC)
     } finally {
       domain.db.close()
+    }
+  })
+})
+
+describe('deleteSpecByKey 删除后三查询面不可达（任务 33，function）', () => {
+  it('listSpecs 默认视图与显式全状态筛选（含 discarded）均不返回该 slug', async () => {
+    const h = harness()
+    try {
+      h.seed()
+      h.transitionTo('discarded')
+      await h.service.deleteSpecByKey({
+        projectKey: PROJECT_KEY,
+        slug: SLUG,
+        mainRootKey: MAIN_ROOT_KEY,
+      })
+
+      // 默认视图（服务层单点过滤）不含已删 slug
+      expect(
+        h.service.listSpecs({ cwd: CWD }).map((s) => s.slug),
+      ).not.toContain(SLUG)
+      // 显式全状态筛选（最宽可达视图）也不返回——删除后零残留，不是被默认过滤掩盖
+      expect(
+        h.service.listSpecs({ cwd: CWD, statusFilter: [...SPEC_STATUSES] }),
+      ).toEqual([])
+    } finally {
+      h.domain.db.close()
+    }
+  })
+
+  it('getSpec（query_spec 后端）与 getSpecAnchor（锚定缝）均查不到', async () => {
+    const h = harness()
+    try {
+      h.seed()
+      await h.service.deleteSpecByKey({
+        projectKey: PROJECT_KEY,
+        slug: SLUG,
+        mainRootKey: MAIN_ROOT_KEY,
+      })
+
+      expect(h.service.getSpec({ cwd: CWD, slug: SLUG })).toBeUndefined()
+      expect(h.service.getSpecAnchor({ cwd: CWD, slug: SLUG })).toBeUndefined()
+    } finally {
+      h.domain.db.close()
+    }
+  })
+
+  it('enter_spec 锚定已删 slug → 失败 DTO ERR_SPEC_NOT_FOUND，零写入零挂起', async () => {
+    const h = harness()
+    try {
+      h.seed()
+      await h.service.deleteSpecByKey({
+        projectKey: PROJECT_KEY,
+        slug: SLUG,
+        mainRootKey: MAIN_ROOT_KEY,
+      })
+
+      // enter_spec 的存在性/锚定缝接真服务读面（生产装配同一 read 单源），
+      // 意图写入缝在测试侧组合根以替身组装。
+      const appended: { type: string; data: unknown }[] = []
+      const pending = new PendingSpecIntents()
+      const session: object = {}
+      const tool = createEnterSpecTool({
+        loggedOf: () => ({ active: false, slug: null }),
+        intent: {
+          sink: { append: (_s, type, data) => appended.push({ type, data }) },
+          agentsOf: () => ({
+            turnBoundaryOf: () => ({ openTurnStartSeq: null }),
+          }),
+          pending,
+        },
+        querySpec: (slug) =>
+          h.service.getSpec({ cwd: CWD, slug })?.spec.specStatus,
+        queryAnchor: (slug) => h.service.getSpecAnchor({ cwd: CWD, slug }),
+      })
+      const out = (await tool.execute({ slug: SLUG }, {
+        agent: { session: session as never },
+      } as SpecToolExecFace)) as { ok: boolean; code: string }
+
+      // callToolFace 把 typed SpecError 收敛为失败 DTO（enter-spec.test.ts 先例）
+      expect(out.ok).toBe(false)
+      expect(out.code).toBe('ERR_SPEC_NOT_FOUND')
+      expect(appended).toEqual([])
+      expect(pending.get(session)).toBeUndefined()
+    } finally {
+      h.domain.db.close()
     }
   })
 })

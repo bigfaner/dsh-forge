@@ -9,6 +9,8 @@ import {
   type ForgeToolFailure,
 } from '@dsh-forge/lib-api'
 import { openSpecDb, type SpecDomainDb } from '../../host/db/connection.js'
+import { deriveDirName } from '@dsh-forge/lib-path'
+import type { ForgeTasksContainerCardsFace } from '../../host/assembly/task-cards-face.js'
 import { SpecRepo } from '../../host/db/repositories/spec-repo.js'
 import type { SpecRow, SpecStatus } from '../../host/db/row-types.js'
 import {
@@ -31,6 +33,12 @@ import type {
 } from '../../host/tools/projection.js'
 
 const CWD = 'Z:\\project\\demo'
+const PROJECT_KEY = deriveDirName(CWD)
+
+/** 删除守卫缝缺省替身：恒回空卡清单（无任务容器放行形态——任务 33 删除面用例消费）。 */
+const emptyCardsFace: ForgeTasksContainerCardsFace = {
+  listTasks: () => Promise.resolve([]),
+}
 
 function execOf(): SpecToolExecFace {
   return { agent: { session: { id: 's1', header: { cwd: CWD } } } }
@@ -68,7 +76,12 @@ class DiscardedSeededSpecsRepo extends SpecRepo {
 }
 
 function harness(
-  opts: { failWrite?: boolean; discardedSlugs?: readonly string[] } = {},
+  opts: {
+    failWrite?: boolean
+    discardedSlugs?: readonly string[]
+    /** 删除守卫缝替身（任务 33——缺省空卡清单；不注入时 fail-closed 会拒删除） */
+    taskCardsFace?: ForgeTasksContainerCardsFace
+  } = {},
 ) {
   const domain: SpecDomainDb = openSpecDb('.', { file: ':memory:' })
   let failWrite = opts.failWrite ?? false
@@ -98,6 +111,8 @@ function harness(
       void content
       void projectKey
     },
+    // 删除守卫缝（任务 33）：缺省空卡清单——无任务容器放行形态
+    taskCardsOf: () => opts.taskCardsFace ?? emptyCardsFace,
   })
   const verbs: ForgeToolServices = createForgeToolServices({
     db: domain.db,
@@ -470,4 +485,43 @@ describe('query_spec / list_specs（查询族薄封装 + include 封闭枚举）
       h.close()
     }
   })
+})
+
+describe('删除后三查询面不可达（任务 33，function）', () => {
+  it('删除后 list_specs 默认视图与显式全状态筛选均不返回该 slug，query_spec 拒 ERR_SPEC_NOT_FOUND', async () => {
+    const h = harness()
+    try {
+      await createDemo(h)
+      await h.service.deleteSpecByKey({
+        projectKey: PROJECT_KEY,
+        slug: 'demo-spec',
+        mainRootKey: PROJECT_KEY,
+      })
+
+      // list_specs 默认视图：已删 slug 不出现
+      const listed = (await h.tools.listSpecs.execute({}, execOf())) as {
+        specs: { slug: string }[]
+      }
+      expect(listed.specs.map((s) => s.slug)).not.toContain('demo-spec')
+      // 最宽可达视图（status_filter=discarded）也不返回——零残留，不是被默认过滤掩盖
+      const widest = (await h.tools.listSpecs.execute(
+        { status_filter: 'discarded' },
+        execOf(),
+      )) as { specs: unknown[] }
+      expect(widest.specs).toEqual([])
+
+      // query_spec：已删 slug → 失败 DTO ERR_SPEC_NOT_FOUND
+      const queried = (await h.tools.querySpec.execute(
+        { slug: 'demo-spec' },
+        execOf(),
+      )) as ForgeToolFailure
+      expect(isForgeToolFailure(queried)).toBe(true)
+      expect(queried.code).toBe('ERR_SPEC_NOT_FOUND')
+    } finally {
+      h.close()
+    }
+  })
+
+  // enter_spec 面的删除后不可达断言在 tests/domain-specs/spec-delete-service.test.ts
+  //（enter_spec 不在 createSpecTools 组——其存在性校验缝接同一服务读面）。
 })
