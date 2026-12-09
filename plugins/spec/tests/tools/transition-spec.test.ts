@@ -1764,3 +1764,92 @@ describe('transition_spec 成功流转后的自动锚定（bug fe72ceb9）', () 
     expect(f.appended).toEqual([])
   })
 })
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 废弃（discarded）工具面（spec-discard-and-delete）：to 枚举随值域扩展自动含 discarded；
+// human-only 软门 = 确认弹框 + user_granted 声明（服务层不加硬门）；流转结果文案
+// 「已废弃（discarded）」（标签单源 SPEC_STAGE_LABELS）。
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe('transition_spec 废弃（discarded）工具面（spec-discard-and-delete）', () => {
+  const CONFIRM_ID = 'forge-transition-spec-confirm'
+  const DECLINE_LABEL = '留在当前状态'
+
+  it('to 枚举含 discarded：合法边描述写明废弃与恢复两类边', () => {
+    const ask = makeAskFace()
+    const tool = createTransitionSpecTool({
+      specs: makeSpecsService('draft') as never,
+      collab: inactiveCollabDeps(ask.face),
+    })
+    const toDesc = tool.parameters.properties.to?.description ?? ''
+
+    expect(toDesc).toContain('discarded')
+    expect(toDesc).toContain('draft→discarded')
+    expect(toDesc).toContain('discarded→draft')
+    // 理由必填文案补上废弃与恢复两类边（纯文案）
+    expect(tool.description).toContain(
+      'discard (any non-terminal status → discarded)',
+    )
+    expect(tool.description).toContain('restore (discarded → draft)')
+  })
+
+  it('协作态未声明 user_granted：先经确认弹框，用户未同意 → 不流转（零流转副作用）', async () => {
+    const f = makeTransitionSpecFixture({
+      from: 'draft',
+      answers: [{ answers: [{ id: CONFIRM_ID, selected: [DECLINE_LABEL] }] }],
+    })
+    await expect(
+      f.run({ slug: 'probe', to: 'discarded', note: '不再推进' }),
+    ).rejects.toThrow('ERR_SPEC_TRANSITION_DECLINED')
+
+    expect(f.askCalls).toHaveLength(1)
+    expect(f.specs.calls).toEqual([])
+  })
+
+  it('协作态未声明 user_granted、用户未作答：不流转，notice 回传（未决不按拒绝）', async () => {
+    const f = makeTransitionSpecFixture({
+      from: 'draft',
+      answers: [{ answers: [{ id: CONFIRM_ID, selected: [] }] }],
+    })
+    const result = (await f.run({
+      slug: 'probe',
+      to: 'discarded',
+      note: '不再推进',
+    })) as { spec: SpecRow; notice?: string }
+
+    expect(f.specs.calls).toEqual([])
+    expect(result.spec.specStatus).toBe('draft')
+    expect(result.notice).toContain('未流转')
+  })
+
+  it('声明 user_granted=true：跳过确认弹框，直接流转到 discarded', async () => {
+    const f = makeTransitionSpecFixture({ from: 'draft' })
+    const result = (await f.run({
+      slug: 'probe',
+      to: 'discarded',
+      note: '不再推进',
+      user_granted: true,
+    })) as { spec: SpecRow }
+
+    expect(f.askCalls).toHaveLength(0)
+    expect(f.specs.calls).toEqual([{ slug: 'probe', to: 'discarded' }])
+    expect(result.spec.specStatus).toBe('discarded')
+  })
+
+  it('流转结果文案：discarded 显示「已废弃（discarded）」', async () => {
+    const ask = makeAskFace()
+    const tool = createTransitionSpecTool({
+      specs: makeSpecsService('discarded') as never,
+      collab: inactiveCollabDeps(ask.face),
+    })
+    const result = (await tool.execute(
+      { slug: 'probe', to: 'discarded' },
+      makeExec(),
+    )) as { spec: SpecRow }
+    const [block] = tool.output.render({}, result)
+
+    expect(block?.text).toContain(
+      'Spec probe：从「草稿（draft）」流转到「已废弃（discarded）」',
+    )
+  })
+})

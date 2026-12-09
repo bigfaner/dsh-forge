@@ -187,6 +187,29 @@ describe('Spec 族标题', () => {
       ).toBe(
         '✓ Spec demo-spec：从「待评审（awaiting_approval）」退回到「草稿（draft）」',
       )
+      // 废弃（spec-discard-and-delete）：draft → discarded 与恢复 discarded → draft
+      expect(
+        (
+          await h.run(h.tools.transitionSpec, {
+            slug: 'demo-spec',
+            to: 'discarded',
+            note: '不再推进',
+          })
+        ).split('\n')[0],
+      ).toBe(
+        '✓ Spec demo-spec：从「草稿（draft）」流转到「已废弃（discarded）」',
+      )
+      expect(
+        (
+          await h.run(h.tools.transitionSpec, {
+            slug: 'demo-spec',
+            to: 'draft',
+            note: '重新做',
+          })
+        ).split('\n')[0],
+      ).toBe(
+        '✓ Spec demo-spec：从「已废弃（discarded）」流转到「草稿（draft）」',
+      )
     } finally {
       h.close()
     }
@@ -435,6 +458,7 @@ describe('Goal 族其余标题', () => {
             {
               projectKey: 'pk',
               specCount: 1,
+              discardedCount: 0,
               goalCount: 2,
               acCount: 3,
               goalStatusCounts: {},
@@ -442,7 +466,7 @@ describe('Goal 族其余标题', () => {
             },
           )
           .split('\n')[0],
-      ).toBe('✓ Spec 统计：1 个 Spec / 2 个 Goal / 3 条 AC')
+      ).toBe('✓ Spec 统计：1 个 Spec（其中废弃 0） / 2 个 Goal / 3 条 AC')
     } finally {
       h.close()
     }
