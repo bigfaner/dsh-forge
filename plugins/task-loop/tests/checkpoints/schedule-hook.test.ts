@@ -33,6 +33,12 @@ import {
   type TasksHarness,
 } from '../domain-tasks/harness.js'
 import type { ForgeDiagBase } from '../../host/faces.js'
+import {
+  FORGE_RETRO_DONE,
+  emitForgeRetroDone,
+  type PluginEventEmit,
+  type RetroDonePayload,
+} from '@dsh-forge/lib-api/plugin-events'
 
 let h: TasksHarness
 beforeEach(() => {
@@ -56,6 +62,16 @@ function makeService(
       ? { onCheckpointAppended: opts.onCheckpointAppended }
       : {}),
   })
+}
+
+/** cordis 监听实参运行期收窄守卫（显式类型化——unknown 形参经谓词收窄，零逃逸转型） */
+function isRetroDonePayload(v: unknown): v is RetroDonePayload {
+  return (
+    typeof v === 'object' &&
+    v !== null &&
+    'projectKey' in v &&
+    'containerSlug' in v
+  )
 }
 
 const append = (
@@ -84,6 +100,38 @@ describe('appendCheckpoint · retro-done 写点通报', () => {
     expect(seen[0]!.slug).toBe('alpha')
     expect(seen[0]!.mark).toBe('retro-done')
     expect(seen[0]!.projectKey).toBe(h.projectKey)
+
+    // AC 1.9 扩展：其它标记经 host 缺省 onRetroDone 组合闭包（判定 + emit）对 forge/retro-done
+    // 零发射——发射门 = service 的 mark === 'retro-done' 通报单行；独立容器避开首段行集。
+    const emittedEvents: string[] = []
+    const payloads: RetroDonePayload[] = []
+    const emitFace: PluginEventEmit = (event, payload) => {
+      if (event === FORGE_RETRO_DONE && isRetroDonePayload(payload)) {
+        emittedEvents.push(event)
+        payloads.push(payload)
+      }
+    }
+    const judge = createRetroDoneJudge({
+      chainOf: () => ({ stateOf: () => stateOf(['beta']) }),
+      sessionAnchorOf: () => undefined, // 会话锚缺席 → 判定零动作（本段只看发射门）
+    })
+    const svc2 = makeService({
+      onCheckpointAppended: (row) => {
+        judge({ slug: row.slug, projectKey: row.projectKey })
+        emitForgeRetroDone(emitFace, {
+          projectKey: row.projectKey,
+          containerSlug: row.slug,
+        })
+      },
+    })
+    await append(svc2, 'beta', 'stabilized')
+    expect(emittedEvents).toEqual([])
+    // 反例对照：同一闭包下 retro-done 标记恰发射一枚 forge/retro-done（零发射断言可红性锚）
+    await append(svc2, 'beta', 'retro-done')
+    expect(emittedEvents).toEqual([FORGE_RETRO_DONE])
+    expect(payloads).toEqual([
+      { projectKey: h.projectKey, containerSlug: 'beta' },
+    ])
   })
 
   it('钩子抛错不外溢：判定钩子全包——检查点写入正常落行返回（检查点写入语义不受影响）', async () => {

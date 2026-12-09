@@ -572,6 +572,14 @@ interface Built {
     snapshots: unknown
     appended: boolean
   }>
+  /** AC 1.9 守卫读面：appendCheckpoint 调用录制（retro-done 行直写路径观察） */
+  cpAppends: Array<{
+    projectKey: string
+    containerSlug: string
+    mark: string
+    baseCommitHash: string
+    snapshots: unknown
+  }>
   /** 登记表（终态转等待处理用例——双册读数断言消费） */
   registry: ReturnType<typeof createLoopRegistry>
 }
@@ -716,6 +724,13 @@ function build(
     snapshots: unknown
     appended: boolean
   }> = []
+  const cpAppends: Array<{
+    projectKey: string
+    containerSlug: string
+    mark: string
+    baseCommitHash: string
+    snapshots: unknown
+  }> = []
   const cpRows = [...(options.checkpointRows ?? [])]
   let ensureFails = options.ensureFailures ?? 0
   const checkpoints =
@@ -749,13 +764,16 @@ function build(
             })
             return { appended: true as const }
           },
-          appendCheckpoint: async (_input: {
+          appendCheckpoint: async (input: {
             projectKey: string
             containerSlug: string
             mark: string
             baseCommitHash: string
             snapshots: unknown
-          }) => ({}),
+          }) => {
+            cpAppends.push({ ...input })
+            return {}
+          },
           listCheckpoints: async (q: { marks?: readonly string[] }) =>
             cpRows.filter(
               (r) => q.marks === undefined || q.marks.includes(r.mark),
@@ -891,6 +909,7 @@ function build(
     escalations,
     progressCalls,
     cpEnsures,
+    cpAppends,
     registry,
   }
 }
@@ -2195,6 +2214,34 @@ describe('blocked 结算分支（图 C）', () => {
       note: 'tests hang on flaky selector',
     })
     await built.driver.stop({ ownerSessionId: OWNER }) // 断言后收口
+  })
+
+  it('AC 1.9：阻塞挂起径检查点零 retro-done（决断段判出阻塞项的循环不记 retro-done 行）', async () => {
+    // 既有阻塞挂起夹具（FAIL-2 径① escalate 硬停）+ checkpoints 域在场——挂起后两写读面
+    // （ensure 调用集 / append 调用集）均零 retro-done 标记，行集即无该行。
+    const built = build({
+      checkpointRows: [],
+      claim: [claimed('2.5'), claimed('should-not-claim')],
+      stats: [
+        statsOf({ pending: 1 }),
+        statsOf({ in_progress: 1, blocked: 1 }),
+        statsOf({ in_progress: 1, blocked: 1 }),
+      ],
+      query: [queryOfBlocked()],
+      triage: async () => ({ action: 'escalate' }),
+    })
+    blockedScript(built)
+    await built.driver.start({
+      source: SOURCE,
+      ownerSessionId: OWNER,
+      parent: {},
+    })
+    await untilSuspended(built.driver)
+    // 不变量断言（可红性：循环在挂起前写任何 retro-done 行即红）
+    expect(built.cpEnsures.some((c) => c.mark === 'retro-done')).toBe(false)
+    expect(built.cpAppends.some((c) => c.mark === 'retro-done')).toBe(false)
+    expect(built.cpAppends).toEqual([]) // 阻塞径零检查点直写
+    await built.driver.stop({ ownerSessionId: OWNER })
   })
 
   it('FAIL-2 径①（决策执行）：blocked 无进展 + triage add-fix → 修复任务创建、循环自续 fix 链（不再硬停问询）', async () => {
