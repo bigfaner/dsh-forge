@@ -301,7 +301,7 @@ describe('读侧词汇注册 registerSpecEventVocabulary', () => {
 })
 
 describe('阶段名表 SPEC_STAGE_LABELS', () => {
-  it('SpecStatus 六态逐一有中文阶段名，与 prompt-sections 阶段标题一致', () => {
+  it('SpecStatus 七态逐一有中文阶段名，与 prompt-sections 阶段标题一致', () => {
     expect(SPEC_STAGE_LABELS).toEqual({
       draft: '草稿',
       awaiting_approval: '待评审',
@@ -309,6 +309,7 @@ describe('阶段名表 SPEC_STAGE_LABELS', () => {
       in_progress: '实现中',
       awaiting_acceptance: '待验收',
       completed: '已完成',
+      discarded: '已废弃',
     })
   })
 })
