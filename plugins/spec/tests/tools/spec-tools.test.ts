@@ -9,6 +9,8 @@ import {
   type ForgeToolFailure,
 } from '@dsh-forge/lib-api'
 import { openSpecDb, type SpecDomainDb } from '../../host/db/connection.js'
+import { SpecRepo } from '../../host/db/repositories/spec-repo.js'
+import type { SpecRow, SpecStatus } from '../../host/db/row-types.js'
 import {
   createForgeSpecsService,
   SpecError,
@@ -34,12 +36,56 @@ function execOf(): SpecToolExecFace {
   return { agent: { session: { id: 's1', header: { cwd: CWD } } } }
 }
 
-function harness(opts: { failWrite?: boolean } = {}) {
+/**
+ * v3 迁移落库前 DDL CHECK 拒收 discarded 行（update-transition.test.ts 先例）——
+ * 测试侧组合根注入覆写 list 的种子 repo：命中 slug 现值改 discarded，其余读法同真 repo
+ * （过滤语义忠实：按传入 statusFilter 收窄），触达服务层默认过滤的判定面。
+ */
+class DiscardedSeededSpecsRepo extends SpecRepo {
+  constructor(
+    db: SpecDomainDb['db'],
+    tables: SpecDomainDb['tables'],
+    private readonly seededSlugs: readonly string[],
+  ) {
+    super(db, tables)
+  }
+
+  override list(
+    projectKey: string,
+    statusFilter?: readonly SpecStatus[],
+  ): SpecRow[] {
+    const rows = super
+      .list(projectKey)
+      .map((row) =>
+        this.seededSlugs.includes(row.slug)
+          ? { ...row, specStatus: 'discarded' as const }
+          : row,
+      )
+    return statusFilter !== undefined && statusFilter.length > 0
+      ? rows.filter((row) => statusFilter.includes(row.specStatus))
+      : rows
+  }
+}
+
+function harness(
+  opts: { failWrite?: boolean; discardedSlugs?: readonly string[] } = {},
+) {
   const domain: SpecDomainDb = openSpecDb('.', { file: ':memory:' })
   let failWrite = opts.failWrite ?? false
+  const repos =
+    opts.discardedSlugs === undefined
+      ? domain.repos
+      : {
+          ...domain.repos,
+          specs: new DiscardedSeededSpecsRepo(
+            domain.db,
+            domain.tables,
+            opts.discardedSlugs,
+          ),
+        }
   const service = createForgeSpecsService({
     db: domain.db,
-    repos: domain.repos,
+    repos,
     writeSpecDoc: (relPath, content, projectKey) => {
       if (failWrite) {
         // 装配面写缝真实现形态：文件写失败 → typed 上抛（ERR_SPEC_DOC_WRITE——服务层同事务回滚）
@@ -55,7 +101,7 @@ function harness(opts: { failWrite?: boolean } = {}) {
   })
   const verbs: ForgeToolServices = createForgeToolServices({
     db: domain.db,
-    repos: domain.repos,
+    repos,
     specs: service,
   })
   const tools = createSpecTools({ specs: service, verbs })
@@ -391,6 +437,25 @@ describe('query_spec / list_specs（查询族薄封装 + include 封闭枚举）
       expect(isForgeToolFailure(bad)).toBe(true)
       expect(bad.code).toBe('ERR_TOOL_ARGS_INVALID')
       expect(bad.message).toContain('status_filter')
+    } finally {
+      h.close()
+    }
+  })
+
+  it('list_specs 默认过滤不含 discarded（INV-15——服务层单点）；显式 status_filter=discarded 可达（INV-16）', async () => {
+    const h = harness({ discardedSlugs: ['demo-spec'] })
+    try {
+      await createDemo(h)
+      const all = (await h.tools.listSpecs.execute({}, execOf())) as {
+        specs: { slug: string; specStatus: string }[]
+      }
+      // 唯一 spec 已废弃——默认视图空集
+      expect(all.specs).toEqual([])
+      const discarded = (await h.tools.listSpecs.execute(
+        { status_filter: 'discarded' },
+        execOf(),
+      )) as { specs: { slug: string }[] }
+      expect(discarded.specs.map((s) => s.slug)).toEqual(['demo-spec'])
     } finally {
       h.close()
     }

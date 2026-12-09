@@ -32,6 +32,8 @@ import {
   type SpecAssembly,
 } from '../../host/assembly/default-assembly.js'
 import { createForgeSpecsService } from '../../host/domain/specs/service.js'
+import { SpecRepo } from '../../host/db/repositories/spec-repo.js'
+import type { SpecRow, SpecStatus } from '../../host/db/row-types.js'
 import {
   projectKeyOf as deriveProjectKey,
   resolveProjectKey,
@@ -71,6 +73,37 @@ async function failureOf(
 function fakeCtx(): Context {
   // 真实 cordis ctx（TypertRemoteService 构造期 super(ctx, key) 走 reflect.provide）
   return new Context() as unknown as Context
+}
+
+/**
+ * v3 迁移落库前 DDL CHECK 拒收 discarded 行（update-transition.test.ts 先例）——
+ * 测试侧组合根注入覆写 list 的种子 repo：命中 slug 现值改 discarded，其余读法同真 repo
+ * （过滤语义忠实：按传入 statusFilter 收窄），触达服务层默认过滤的判定面。
+ */
+class DiscardedSeededSpecsRepo extends SpecRepo {
+  constructor(
+    db: SpecAssembly['db']['db'],
+    tables: SpecAssembly['db']['tables'],
+    private readonly seededSlugs: readonly string[],
+  ) {
+    super(db, tables)
+  }
+
+  override list(
+    projectKey: string,
+    statusFilter?: readonly SpecStatus[],
+  ): SpecRow[] {
+    const rows = super
+      .list(projectKey)
+      .map((row) =>
+        this.seededSlugs.includes(row.slug)
+          ? { ...row, specStatus: 'discarded' as const }
+          : row,
+      )
+    return statusFilter !== undefined && statusFilter.length > 0
+      ? rows.filter((row) => statusFilter.includes(row.specStatus))
+      : rows
+  }
 }
 
 /** 根 ctx plugin 捕获替身（plugin 挂载记录——注册门 = absentWhen，inject 缝已退役） */
@@ -424,6 +457,79 @@ describe('forgeSpecs 端点族契约快照（M3 六端点——真服务 + 假 i
       expect(own.specs.listSpecs({ cwd: ws }).map((s) => s.slug)).toEqual(
         expected,
       )
+    } finally {
+      own.dispose()
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('list / follow 默认过滤不含 discarded（INV-15——服务层单点，GUI 两端点同源）；显式 statusFilter=discarded 可达（INV-16）', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'spec-typert-discard-'))
+    const ws = join(root, 'ws-discard')
+    mkdirSync(ws, { recursive: true })
+    const own = assembleSpecServices({
+      home: root,
+      dbFile: ':memory:',
+      resolveWsPath: () => ws,
+    })!
+    try {
+      const seed = (slug: string) =>
+        own.specs.createSpec({
+          cwd: ws,
+          slug,
+          title: slug,
+          tiers: [],
+          goals: [{ title: 'G', acs: ['AC'] }],
+          docRelPath: `.forge/specs/${slug}/spec.md`,
+          docContent: `# ${slug}\n`,
+        })
+      seed('alive')
+      seed('gone')
+      // v3 迁移落库前 DDL CHECK 拒收 discarded 行——测试侧组合根注入种子 repo（见 helper 注释），
+      // 服务以替身 repo 重建：'gone' 现值 discarded 触达默认过滤判定面，其余行为同真服务。
+      const stubSvc = createForgeSpecsService({
+        db: own.db.db,
+        repos: {
+          ...own.db.repos,
+          specs: new DiscardedSeededSpecsRepo(own.db.db, own.db.tables, [
+            'gone',
+          ]),
+        },
+        writeSpecDoc: () => {},
+      })
+      const isolated = new ForgeSpecsRemote(fakeCtx(), {
+        specs: () => stubSvc,
+        tools: () => lazy().deps.tools(),
+        uiTools: () => lazy().deps.uiTools(),
+        repos: () => own.db.repos,
+        identity: async () => ({
+          projectKey: deriveProjectKey(ws),
+          wsPath: ws,
+        }),
+      })
+      // list 端点：默认不含 discarded；显式 statusFilter=discarded 可达
+      expect(
+        (await isolated.list({ projectId: 'proj-1' })).map((c) => c.slug),
+      ).toEqual(['alive'])
+      expect(
+        (
+          await isolated.list({
+            projectId: 'proj-1',
+            statusFilter: 'discarded',
+          })
+        ).map((c) => c.slug),
+      ).toEqual(['gone'])
+      // follow 端点：baseline 帧卡片清单（与看板统计）不含 discarded
+      const controller = new AbortController()
+      const frames: string[][] = []
+      for await (const frame of isolated.follow(
+        { projectId: 'proj-1' },
+        controller.signal,
+      )) {
+        frames.push(frame.snapshot.cards.map((c) => c.slug))
+        controller.abort()
+      }
+      expect(frames).toEqual([['alive']])
     } finally {
       own.dispose()
       rmSync(root, { recursive: true, force: true })

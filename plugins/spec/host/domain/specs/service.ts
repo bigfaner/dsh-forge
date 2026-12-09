@@ -598,10 +598,17 @@ export function createForgeSpecsService(deps: SpecVerbDeps): ForgeSpecsService {
     // startSpec 已随 plugin-interaction-contract M1 服务面收窄移除——开工触发改由
     // M1 首次派发的 forge/loop-started 事件（spec 装配层监听体调 startSpecImpl），服务面不再携带写动词。
 
+    // 默认过滤单点（spec-discard-and-delete INV-15/16）：statusFilter 缺省或空 = 全部
+    // 状态去掉 discarded；工具、GUI list 端点与 follow 卡片清单三处经此同源。签名不变、
+    // 不设第二开关——显式传 ['discarded'] 即可达废弃视图。
     listSpecs({ cwd, statusFilter }) {
       const projectKey = keyOf(cwd)
+      const effective =
+        statusFilter !== undefined && statusFilter.length > 0
+          ? statusFilter
+          : SPEC_STATUSES.filter((s) => s !== 'discarded')
       return repos.specs
-        .list(projectKey, statusFilter)
+        .list(projectKey, effective)
         .map(withNormalizedTiers)
         .sort(compareSpecListing)
     },
