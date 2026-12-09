@@ -247,6 +247,21 @@ describe('Spec 族标题', () => {
           .render(h.tools.finalizeGoal, {}, { goal: goal('in_progress') })
           .split('\n')[0],
       ).toBe('✓ Goal 已退回：#1 目标一［进行中（in_progress）］')
+      // 描述口径：人工专属只保留给 rejected；completed 改述「retro-done 后自动确认」
+      expect(h.tools.finalizeGoal.description).toContain(
+        "decision='rejected' sends back",
+      )
+      expect(h.tools.finalizeGoal.description).toContain(
+        'rejected is human-only',
+      )
+      expect(h.tools.finalizeGoal.description).not.toContain(
+        'agent sessions must never auto-complete',
+      )
+      expect(h.tools.finalizeGoal.description).toMatch(/retro-done/)
+      // accept_spec 描述一字不改（快照 pin 伴随锚——快照段不含描述文本，此处直 pin）
+      expect(h.tools.acceptSpec.description).toContain(
+        'Human-only spec acceptance',
+      )
       expect(
         h
           .render(

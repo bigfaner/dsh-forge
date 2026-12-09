@@ -140,7 +140,7 @@ export function createAcceptSpecTool(
   }
 }
 
-// ── finalize_goal（human-only）──
+// ── finalize_goal（rejected 人工专属；completed 可经容器 retro-done 自动确认）──
 
 export function createFinalizeGoalTool(
   verbs: ForgeToolServices,
@@ -150,7 +150,7 @@ export function createFinalizeGoalTool(
   return {
     name: TOOL,
     description:
-      "Human-only Goal finalization: decision='completed' confirms achievement (awaiting_confirmation → completed), decision='rejected' sends back (→ in_progress; note REQUIRED). Call only on an explicit user decision — agent sessions must never auto-complete a goal. Chain edge: when all goals of the spec are completed the spec moves to awaiting_acceptance atomically. On a successful finalization the session is also anchored to this spec (forge/spec intent { active: true, slug } written via the same turn-boundary intent path as enter_spec), refreshing the Spec Chip.",
+      "Goal finalization: decision='completed' confirms achievement (awaiting_confirmation → completed); decision='rejected' sends back (→ in_progress; note REQUIRED) — rejected is human-only: call it only on an explicit user decision. A goal in awaiting_confirmation is confirmed automatically once its container's retro is done (retro-done checkpoint), so completed no longer requires a human call. Chain edge: when all goals of the spec are completed the spec moves to awaiting_acceptance atomically. On a successful finalization the session is also anchored to this spec (forge/spec intent { active: true, slug } written via the same turn-boundary intent path as enter_spec), refreshing the Spec Chip.",
     parameters: {
       type: 'object',
       properties: {
