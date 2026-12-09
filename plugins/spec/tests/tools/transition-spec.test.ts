@@ -1852,4 +1852,57 @@ describe('transition_spec 废弃（discarded）工具面（spec-discard-and-dele
       'Spec probe：从「草稿（draft）」流转到「已废弃（discarded）」',
     )
   })
+
+  // 恢复边（discarded → draft）：同样走 human-only 软门——未声明 user_granted 时先经
+  // 确认弹框；确认弹框取消（关闭面板）= concludeTurn 结束回合交还用户、零流转
+  // （取消与拒绝分开断言——拒绝码 ERR_SPEC_TRANSITION_DECLINED，取消为收束回合）。
+
+  it('恢复（discarded→draft）未声明 user_granted：先经确认弹框，用户未同意 → 不流转（零流转副作用）', async () => {
+    const f = makeTransitionSpecFixture({
+      from: 'discarded',
+      answers: [{ answers: [{ id: CONFIRM_ID, selected: [DECLINE_LABEL] }] }],
+    })
+    await expect(
+      f.run({ slug: 'probe', to: 'draft', note: '重新推进' }),
+    ).rejects.toThrow('ERR_SPEC_TRANSITION_DECLINED')
+
+    expect(f.askCalls).toHaveLength(1)
+    expect(f.specs.calls).toEqual([])
+  })
+
+  it('废弃（→discarded）确认弹框取消: concludeTurn() 结束回合交还用户，不流转', async () => {
+    const f = makeTransitionSpecFixture({
+      from: 'draft',
+      askRejects: new AskCancelledStub(),
+    })
+    const result = (await f.run({
+      slug: 'probe',
+      to: 'discarded',
+      note: '不再推进',
+    })) as { spec: SpecRow; next: unknown }
+
+    expect(f.askCalls).toHaveLength(1)
+    expect(f.concludeTurnCalls).toHaveLength(1)
+    expect(f.specs.calls).toEqual([]) // 零流转副作用
+    expect(result.next).toBeNull()
+    expect(result.spec.specStatus).toBe('draft') // 回读流转前快照
+  })
+
+  it('恢复（discarded→draft）确认弹框取消: concludeTurn() 结束回合交还用户，不流转', async () => {
+    const f = makeTransitionSpecFixture({
+      from: 'discarded',
+      askRejects: new AskCancelledStub(),
+    })
+    const result = (await f.run({
+      slug: 'probe',
+      to: 'draft',
+      note: '重新推进',
+    })) as { spec: SpecRow; next: unknown }
+
+    expect(f.askCalls).toHaveLength(1)
+    expect(f.concludeTurnCalls).toHaveLength(1)
+    expect(f.specs.calls).toEqual([]) // 零流转副作用
+    expect(result.next).toBeNull()
+    expect(result.spec.specStatus).toBe('discarded') // 回读流转前快照
+  })
 })
