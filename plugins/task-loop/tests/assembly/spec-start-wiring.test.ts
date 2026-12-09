@@ -6,7 +6,8 @@
 // ② forge/loop-started 贯通：容器内有就绪任务的循环首次认领成功 → spec 开工（in_progress +
 //    台账 approved→in_progress 一行 + forge/spec-handoff 交接写入——写入方迁 spec 侧的迁移断言）；
 // ③ forge/task-settled 贯通：submit_task success 结算发射 → spec 监听体经
-//    forge/task-settlements-query 回查任务达成数据 → Goal 推进 + spec 链式收口 awaiting_acceptance；
+//    forge/task-settlements-query 回查任务达成数据 → Goal 推进；复核 passed 后由
+//    retro-done 自动确认收口（Goal completed + spec awaiting_acceptance——AC 3.6 新语义）；
 // ④ spec 插件缺席：add_tasks 与结算照常成功且零告知事件（丢失语义——发射方不炸）。
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -585,11 +586,45 @@ describe('forge/task-settled 贯通（真实 cordis Context——submit_task suc
         },
         { timeout: 8000, interval: 10 },
       )
-      // Goal 终态 completed 属人类写入域（finalize_goal）——事件链不越权，spec 留 in_progress
-      expect(specDetailOf(m, 'wiring-pin').spec.specStatus).toBe('in_progress')
+      // 新语义（AC 3.6）：Goal 到 auto_reviewing 后经 review_goal passed 进入待确认；
+      // retro-done 自动确认后 Goal 为 completed、spec 链式收口 awaiting_acceptance
+      expect(
+        (
+          (await toolOf(m, 'review_goal').execute(
+            {
+              slug: 'wiring-pin',
+              goal_seq: 1,
+              verdict: 'passed',
+              content: '复核报告：AC 全达成',
+            },
+            execOf(m.root),
+          )) as { goal: { goalStatus: string } }
+        ).goal.goalStatus,
+      ).toBe('awaiting_confirmation')
+      const retro = (await toolOf(m, 'record_impl_checkpoint').execute(
+        { slug: 'wiring-pin', mark: 'retro-done' },
+        execOf(m.root),
+      )) as { checkpoint: { mark: string; slug: string } }
+      expect(retro.checkpoint.mark).toBe('retro-done')
+      await vi.waitFor(
+        () => {
+          expect(specDetailOf(m, 'wiring-pin').spec.specStatus).toBe(
+            'awaiting_acceptance',
+          )
+        },
+        { timeout: 8000, interval: 10 },
+      )
+      expect(
+        specDetailOf(m, 'wiring-pin').goals.map((g) => g.goal.goalStatus),
+      ).toEqual(['completed'])
       const rows = specTransitionRows(specsOf(m), m.root, 'wiring-pin')
       expect(
         rows.some(([f, t]) => f === 'approved' && t === 'in_progress'),
+      ).toBe(true)
+      expect(
+        rows.some(
+          ([f, t]) => f === 'in_progress' && t === 'awaiting_acceptance',
+        ),
       ).toBe(true)
     } finally {
       await m.dispose()
@@ -1092,6 +1127,174 @@ describe('forge/retro-done 自动确认边界（真实 cordis Context——不�
       expect(specTransitionRows(specsOf(m), m.root, 'wiring-pin')).toEqual(
         specRowsBefore,
       )
+    } finally {
+      await m.dispose()
+    }
+  }, 20_000)
+})
+
+// ─────────────────────────── forge/retro-done 自动确认查询面可读（goal-auto-confirm-on-retro-done AC 3.11） ───────────────────────────
+//
+// 呈报会话不靠事件回传（未确认结果不回传），而是经既有 query_spec 读面（goals +
+// latestReviews）读各 Goal 的当前状态与最新复核结论，据此列明已自动确认与未确认的
+// Goal。双容器夹具：wiring-pin 走真实动词链到待确认（自动确认 → completed + passed），
+// stuck-pin 直设待确认 + failed 复核（不被确认 → 保持原状态 + failed 结论）——两态
+// 同一查询面可分辨，呈报清单的两种行都有读径。
+describe('forge/retro-done 自动确认结果经 query_spec 查询面可读（真实 cordis Context）', () => {
+  /** query_spec 读面（include goals+latestReviews——呈报会话的既有查询口径） */
+  async function queryGoalRows(
+    m: Mounted,
+    slug: string,
+  ): Promise<{
+    specStatus: string
+    goals: ReadonlyArray<{
+      goalStatus: string
+      latestReview?: { verdict: string }
+    }>
+  }> {
+    const out = (await toolOf(m, 'query_spec').execute(
+      { slug, include: ['goals', 'latestReviews'] },
+      execOf(m.root),
+    )) as {
+      spec: { specStatus: string }
+      goals?: ReadonlyArray<{
+        goalStatus: string
+        latestReview?: { verdict: string }
+      }>
+    }
+    const goals = out.goals
+    if (goals === undefined) throw new Error('expected goals layer in result')
+    return { specStatus: out.spec.specStatus, goals }
+  }
+
+  /** 发射方真实动作：record_impl_checkpoint 工具正门记 retro-done */
+  async function recordRetroDone(m: Mounted, slug: string): Promise<void> {
+    const out = (await toolOf(m, 'record_impl_checkpoint').execute(
+      { slug, mark: 'retro-done' },
+      execOf(m.root),
+    )) as { checkpoint: { mark: string; slug: string } }
+    expect(out.checkpoint.mark).toBe('retro-done')
+    expect(out.checkpoint.slug).toBe(slug)
+  }
+
+  /** 首 Goal 状态读面（getSpec 详情——仅用于 waitFor 等待，断言主证走 query_spec 读面） */
+  function firstGoalStatusOf(m: Mounted, slug: string): string {
+    const chain = specDetailOf(m, slug)
+    const first = chain.goals.at(0)
+    if (first === undefined) throw new Error('expected first goal row')
+    return first.goal.goalStatus
+  }
+
+  it('记 retro-done 后：已确认容器读到 completed+passed（spec 待验收），未确认容器保持原状态+failed 结论', async () => {
+    const m = await mountPlugins()
+    try {
+      // 已确认 Goal：真实动词链到 awaiting_confirmation（AC 2.1 同径）
+      seedApprovedSpec(specsOf(m), m.root, 'wiring-pin')
+      seedInProgressTask(m.services, projectKeyOf(m.root), '1', ['判据 A'])
+      seedInProgressTask(m.services, projectKeyOf(m.root), '2', ['判据 A'])
+      const settle = (localId: string) =>
+        toolOf(m, 'submit_task').execute(
+          {
+            slug: 'wiring-pin',
+            local_id: localId,
+            result: 'success',
+            summary: 'done',
+            gate: { compile: true, fmt: true, lint: true, test: true },
+            ac_results: [{ met: true, evidence: '贯通证据' }],
+          },
+          execOf(m.root),
+        ) as Promise<{ status: string }>
+      expect((await settle('1')).status).toBe('completed')
+      expect((await settle('2')).status).toBe('completed')
+      await vi.waitFor(
+        () => {
+          expect(firstGoalStatusOf(m, 'wiring-pin')).toBe('auto_reviewing')
+        },
+        { timeout: 8000, interval: 10 },
+      )
+      expect(
+        (
+          (await toolOf(m, 'review_goal').execute(
+            {
+              slug: 'wiring-pin',
+              goal_seq: 1,
+              verdict: 'passed',
+              content: '复核报告：AC 全达成',
+            },
+            execOf(m.root),
+          )) as { goal: { goalStatus: string } }
+        ).goal.goalStatus,
+      ).toBe('awaiting_confirmation')
+
+      // 未确认 Goal：另一容器直设待确认 + failed 复核（AC 2.2 直设配方——failed 态
+      // 按不变量不可达，只能经 repo 正式写面直设）
+      seedApprovedSpec(specsOf(m), m.root, 'stuck-pin')
+      const stuckChain = specDetailOf(m, 'stuck-pin')
+      const stuckGoal = stuckChain.goals.at(0)
+      if (stuckGoal === undefined) throw new Error('expected stuck goal row')
+      const ts = '2026-01-01T00:00:00.000Z'
+      specDbOf(m).repos.specs.updateGoalStatus(
+        stuckGoal.goal.id,
+        'awaiting_confirmation',
+        ts,
+      )
+      specDbOf(m).repos.reviews.appendReview({
+        id: 'rev-stuck-failed-1',
+        entityKind: 'goal',
+        entityId: stuckGoal.goal.id,
+        verdict: 'failed',
+        content: '复核失败：AC 未达成',
+        gapNote: '判据 A 未验证',
+        actor: 'plugin-tool',
+        createdAt: ts,
+      })
+
+      // 事件前断言起点（非恒真保障）：查询面读到的就是两容器的待确认起点
+      const wiringBefore = await queryGoalRows(m, 'wiring-pin')
+      expect(wiringBefore.specStatus).toBe('in_progress')
+      expect(wiringBefore.goals.map((g) => g.goalStatus)).toEqual([
+        'awaiting_confirmation',
+      ])
+      expect(wiringBefore.goals.map((g) => g.latestReview?.verdict)).toEqual([
+        'passed',
+      ])
+      const stuckBefore = await queryGoalRows(m, 'stuck-pin')
+      expect(stuckBefore.specStatus).toBe('approved')
+      expect(stuckBefore.goals.map((g) => g.goalStatus)).toEqual([
+        'awaiting_confirmation',
+      ])
+      expect(stuckBefore.goals.map((g) => g.latestReview?.verdict)).toEqual([
+        'failed',
+      ])
+
+      // 记两个容器的 retro-done → 已确认容器自动确认，未确认容器（failed 复核）不动
+      await recordRetroDone(m, 'wiring-pin')
+      await recordRetroDone(m, 'stuck-pin')
+      await vi.waitFor(
+        () => {
+          expect(firstGoalStatusOf(m, 'wiring-pin')).toBe('completed')
+        },
+        { timeout: 8000, interval: 10 },
+      )
+      await tick()
+
+      // 查询面读到自动确认结果（呈报清单两种行）：
+      // 已确认 —— Goal completed、最新复核 passed、spec 待验收
+      const wiringAfter = await queryGoalRows(m, 'wiring-pin')
+      expect(wiringAfter.specStatus).toBe('awaiting_acceptance')
+      expect(wiringAfter.goals.map((g) => g.goalStatus)).toEqual(['completed'])
+      expect(wiringAfter.goals.map((g) => g.latestReview?.verdict)).toEqual([
+        'passed',
+      ])
+      // 未确认 —— Goal 保持 awaiting_confirmation、最新复核 failed（呈报会话据此列明）
+      const stuckAfter = await queryGoalRows(m, 'stuck-pin')
+      expect(stuckAfter.specStatus).toBe('approved')
+      expect(stuckAfter.goals.map((g) => g.goalStatus)).toEqual([
+        'awaiting_confirmation',
+      ])
+      expect(stuckAfter.goals.map((g) => g.latestReview?.verdict)).toEqual([
+        'failed',
+      ])
     } finally {
       await m.dispose()
     }
