@@ -133,7 +133,7 @@ export function assembleProjectHostSide(
     // bug 925c96d5：官方 workspaceRegistry 惰性取法（具名 ctx 属性直取——宿主侧装配段
     // 惰性取法闭包，服务 provide 时序由消费面现查承接）。
     const getWorkspaceRegistry = (): unknown =>
-      (ctx as unknown as { workspaceRegistry?: unknown }).workspaceRegistry
+      (ctx as unknown as { workspaceRegistry: unknown }).workspaceRegistry
     // bug 5a9568c8：清单缓存诊断发射面（宿主侧装配路径）——经 gitWorktree 能力服务携带
     //（本包内闭环，同 aheadBehindTtlMs 径）；provide 晚于本装配可达 → 逐调用现查惰性取法
     //（AGENTS 1.6 检测永不缓存同径）；能力缺席/读取异常 = 该条零发射（debug）/退 warn 缝带级别（info）。

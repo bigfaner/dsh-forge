@@ -290,7 +290,7 @@ export function assembleTaskLoopToolFamily(
   // 含 read 金丝雀 → 可信求交）；agentPresets 经 ctx 具名属性 + reflect 双通道现查
   // （AGENTS 1.6 不缓存），缺席 fail-soft 降级 global 单层。worker/triage 两面共用。
   const hostCtx = input.ctx as {
-    tools?: unknown
+    tools: unknown
     agentPresets?: AgentPresetsFace
     reflect?: { get?(name: string): unknown }
   }

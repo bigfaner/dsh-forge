@@ -78,7 +78,7 @@ function registeredToolNamesOf(parent: unknown): readonly string[] | undefined {
   const ctx = (parent as { ctx?: unknown }).ctx
   if (typeof ctx !== 'object' || ctx === null) return undefined
   // tools 为必要依赖硬声明——「非对象即 undefined」判定删（依赖声明清账）；
-  const tools = (ctx as { tools?: unknown }).tools
+  const tools = (ctx as { tools: unknown }).tools
   const schemas = (tools as { schemas?: unknown }).schemas
   if (typeof schemas !== 'function') return undefined
   let projected: unknown

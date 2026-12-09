@@ -422,7 +422,7 @@ function toolsFaceOf(
   | { register?(definition: unknown): () => void; get?(name: string): unknown }
   | undefined {
   try {
-    const face = (ctx as { tools?: unknown }).tools
+    const face = (ctx as { tools: unknown }).tools
     return face !== null && typeof face === 'object'
       ? (face as {
           register?(d: unknown): () => void
