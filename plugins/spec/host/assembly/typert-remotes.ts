@@ -818,6 +818,39 @@ export class ForgeSpecsRemote extends TypertRemoteService {
     }
   }
 
+  /**
+   * 删除端点（GUI 远程通道专用——架构 §8.1，不进 agent 工具注册面）：定位降级
+   * （unresolved/missing）与 detail/query 同码 typed 拒绝，域错误经 failureOf 保真
+   * 过 wire（含删除新码）。spec 行按命中键删；任务卡守卫查询键（主根键）接线由
+   * 任务卡守卫任务完成（§7.3 接线分离）。
+   */
+  @Remote
+  async deleteSpec(
+    input: { readonly projectId: string; readonly slug: string },
+    signal?: AbortSignal,
+  ): Promise<{ readonly docRelPaths: readonly string[] }> {
+    signal?.throwIfAborted()
+    try {
+      const svc = this.specs()
+      const located = await this.locateInFamily(input.projectId, input.slug)
+      if (located.kind === 'unresolved')
+        typedFailure(
+          IDENTITY_UNRESOLVED_CODE,
+          `projectId 未解析：${input.projectId}`,
+        )
+      if (located.kind === 'missing')
+        typedFailure(NOT_FOUND_CODE, `spec 不存在：${input.slug}`)
+      const { docRelPaths } = await svc.deleteSpecByKey({
+        projectKey: located.ws.projectKey,
+        slug: input.slug,
+      })
+      return { docRelPaths }
+    } catch (cause) {
+      if (this.specsOf() === undefined) this.unavailableFailure('deleteSpec')
+      failureOf(cause)
+    }
+  }
+
   // ── M4a 目标域五端点（plugin-spec-roadmaps 1.9——写面透传 actor='ui'，零改 M3 六端点）──
 
   /** roadmap 清单（listing 索引序——身份未解析 = 空集诚实降级，清单族同 list 判型） */

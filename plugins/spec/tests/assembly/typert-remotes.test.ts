@@ -39,6 +39,12 @@ import {
   resolveProjectKey,
 } from '@dsh-forge/lib-path'
 import { createForgeToolServices } from '../../host/domain/specs/tool-service.js'
+import type { ForgeTasksContainerCardsFace } from '../../host/assembly/task-cards-face.js'
+
+/** 接口级替身：恒回空卡清单的任务卡守卫缝（无任务容器放行形态——域删除测试同径） */
+function emptyCardsFace(): ForgeTasksContainerCardsFace {
+  return { listTasks: () => Promise.resolve([]) }
+}
 
 /** marker 端点表投影（method/exportName/mode 快照——gateway SRC 端点真源） */
 function endpointsOf(service: object): string[] {
@@ -124,7 +130,7 @@ function captureFace(): {
 }
 
 describe('端点面 pin（forgeSpecs host 半——gateway SRC 端点真源）', () => {
-  it('十一端点：M3 六端点零改 + M4a 五端点追加（roadmaps/roadmapDetail/roadmapMutate/goalBoard/goalReviewMutate）+ follow mode:stream', () => {
+  it('十二端点：M3 六端点零改 + deleteSpec 删除端点（架构 §8.1）+ M4a 五端点 + follow mode:stream', () => {
     const svc = new ForgeSpecsRemote(fakeCtx(), {})
     expect(endpointsOf(svc)).toEqual([
       'list',
@@ -132,6 +138,7 @@ describe('端点面 pin（forgeSpecs host 半——gateway SRC 端点真源）',
       'query',
       'projection',
       'transition',
+      'deleteSpec',
       'roadmaps',
       'roadmapDetail',
       'roadmapMutate',
@@ -676,6 +683,83 @@ describe('forgeSpecs 端点族契约快照（M3 六端点——真服务 + 假 i
     expect(ledger.transitions).toHaveLength(1)
   })
 
+  it('deleteSpec：事务删除 + docRelPaths 返回 + 文档文件移除；开放态直删、其余态 typed 拒绝（架构 §8.1）', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'spec-typert-delete-'))
+    const ws = join(root, 'ws-delete')
+    mkdirSync(ws, { recursive: true })
+    const own = assembleSpecServices({
+      home: root,
+      dbFile: ':memory:',
+      resolveWsPath: () => ws,
+    })!
+    try {
+      own.specs.createSpec({
+        cwd: ws,
+        slug: 'deletable',
+        title: 'Deletable',
+        tiers: [],
+        goals: [{ title: 'G', acs: ['AC'] }],
+        docRelPath: '.forge/specs/deletable/spec.md',
+        docContent: '# deletable\n',
+      })
+      own.specs.createSpec({
+        cwd: ws,
+        slug: 'frozen',
+        title: 'Frozen',
+        tiers: [],
+        goals: [{ title: 'G', acs: ['AC'] }],
+        docRelPath: '.forge/specs/frozen/spec.md',
+      })
+      own.db.db
+        .prepare(
+          `UPDATE spec_specs SET spec_status = 'approved' WHERE slug = ?`,
+        )
+        .run('frozen')
+      // 任务卡守卫缝注空卡清单接口级替身（spec-delete-service.test.ts 同径——本测试
+      // 进程不组装真实 task-loop；守卫 fail-closed 场景归域测试覆盖）
+      const stubSvc = createForgeSpecsService({
+        db: own.db.db,
+        repos: own.db.repos,
+        writeSpecDoc: () => {},
+        taskCardsOf: emptyCardsFace,
+      })
+      const isolated = new ForgeSpecsRemote(fakeCtx(), {
+        specs: () => stubSvc,
+        tools: () => lazy().deps.tools(),
+        uiTools: () => lazy().deps.uiTools(),
+        repos: () => own.db.repos,
+        identity: async () => ({
+          projectKey: deriveProjectKey(ws),
+          wsPath: ws,
+        }),
+      })
+      // 开放态（draft）直删：返回登记路径，DB 行清 + 文档文件移除
+      const result = await isolated.deleteSpec({
+        projectId: 'proj-1',
+        slug: 'deletable',
+      })
+      expect(result.docRelPaths).toEqual(['.forge/specs/deletable/spec.md'])
+      expect(own.specs.getSpec({ cwd: ws, slug: 'deletable' })).toBeUndefined()
+      // 盘上文档移除由服务层后续任务接线（架构 §6.4 插入位）——本端点只核销登记路径返回
+      // 非开放态（approved）：状态守卫 typed 拒绝，零写
+      const frozen = await failureOf(() =>
+        isolated.deleteSpec({ projectId: 'proj-1', slug: 'frozen' }),
+      )
+      expect(frozen.code).toBe('ERR_SPEC_DELETE_NOT_ALLOWED')
+      expect(own.specs.getSpec({ cwd: ws, slug: 'frozen' })?.spec.slug).toBe(
+        'frozen',
+      )
+      // missing：键族全键未命中 → NOT_FOUND 同码
+      const missing = await failureOf(() =>
+        isolated.deleteSpec({ projectId: 'proj-1', slug: 'absent' }),
+      )
+      expect(missing.code).toBe('ERR_SPEC_NOT_FOUND')
+    } finally {
+      own.dispose()
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
   it('follow：首帧 seq=1 全量快照（cards + stats）+ abort 出循环', async () => {
     const controller = new AbortController()
     const frames: unknown[] = []
@@ -696,7 +780,7 @@ describe('forgeSpecs 端点族契约快照（M3 六端点——真服务 + 假 i
     expect(first.snapshot.cards).toHaveLength(2)
   })
 
-  it('projectId 未解析分层：list 空集裸值 / detail·query·projection·transition typed 诚实拒绝', async () => {
+  it('projectId 未解析分层：list 空集裸值 / detail·query·projection·transition·deleteSpec typed 诚实拒绝', async () => {
     const r = remote()
     const listing = await r.list({ projectId: 'unknown' })
     expect(listing).toEqual([])
@@ -710,6 +794,7 @@ describe('forgeSpecs 端点族契约快照（M3 六端点——真服务 + 假 i
           slug: 'alpha',
           to: 'awaiting_approval',
         }),
+      () => r.deleteSpec({ projectId: 'unknown', slug: 'alpha' }),
     ]) {
       const failure = await failureOf(call)
       expect(failure.code).toBe('ERR_SPEC_IDENTITY_UNRESOLVED')
@@ -741,6 +826,17 @@ describe('族缺席降级（specs 服务缝 typed unavailable）', () => {
   })
 
   it('族缺席降级：M4a 五端点 RemoteError 抛出（typed unavailable）', async () => {
+    await expect(svc.roadmaps({ projectId: 'p' })).rejects.toMatchObject({
+      code: 'ERR_SPEC_UNAVAILABLE',
+      message: unavailableMessage('roadmaps', 'specs'),
+    })
+    // deleteSpec：specs 缺席 → typed unavailable（与 list 同判型——specs 窄取先行）
+    await expect(
+      svc.deleteSpec({ projectId: 'p', slug: 's' }),
+    ).rejects.toMatchObject({
+      code: 'ERR_SPEC_UNAVAILABLE',
+      message: unavailableMessage('deleteSpec', 'specs'),
+    })
     await expect(svc.roadmaps({ projectId: 'p' })).rejects.toMatchObject({
       code: 'ERR_SPEC_UNAVAILABLE',
       message: unavailableMessage('roadmaps', 'specs'),

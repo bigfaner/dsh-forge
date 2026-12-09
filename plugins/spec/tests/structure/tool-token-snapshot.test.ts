@@ -92,4 +92,10 @@ describe('工具 schema ↔ 注册动词 token 快照对读（双向集合相等
       domain.db.close()
     }
   })
+
+  it('删除动词不进 agent 工具注册面（架构 §8.2——delete_spec/deleteSpec 均不在 FORGE_SPEC_TOOL_NAMES）', () => {
+    const registered = FORGE_SPEC_TOOL_NAMES.map((name) => name.toLowerCase())
+    expect(registered).not.toContain('delete_spec')
+    expect(registered.some((name) => name.includes('delete'))).toBe(false)
+  })
 })
