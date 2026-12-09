@@ -20,7 +20,7 @@ v1 的落点 `packages/core/src/diag/` 与 `apps/host/src/boot/child.ts` 已随 
 | cordis/loader 测试依赖 pin | `apps/host` devDependency | `plugins/plugin-dep-watcher/package.json` devDependency | 宿主退役；两包已在 pnpm-lock 可解析（1.1.0/4.1.0） |
 | 订阅面结构化最小面理由 | 「core 免 cordis 编译期依赖」 | 不再需要——插件本就 peer cordis（AGENTS §1.3 新增插件姿态），类型化直接用 cordis 类型 | 依赖约束随宿主退役失效 |
 
-未变：判定规则四条（§2.3）、去抖窗口语义、去重状态键（fiber 对象身份）、info 派生规则、watcher-error 故障自报、三 event 名与 payload 字段、三事件/去抖/去重的全部 AC 对账结论。
+未变：判定规则四条（§2.3）、去抖窗口语义、info 派生规则、watcher-error 故障自报、三 event 名与 payload 字段、三事件/去抖/去重的全部 AC 对账结论。改版（disc-2，bug 44549c64）：去重状态键由 fiber 对象身份改为进程级去实例化的 uid+服务键（§3.5），并新增挂载自报 `plugin-dep-watcher-attached`。
 
 ## 1. 总体形态
 
@@ -33,7 +33,7 @@ flowchart LR
     S[ctx.on internal/service / status / plugin] --> DEB[去抖：可注入时钟]
     DEB --> EVAL[求值：registry 快照 + ready 键集]
     EVAL --> J[调 judgePluginDepAbsence]
-    DEDUP[去重状态 Map&lt;fiber 对象, Map&lt;键, 缺席集&gt;&gt;] <--> EVAL
+    DEDUP[去重状态 WeakMap&lt;ctx, Map&lt;uid, 条目&gt;&gt;（进程级去实例化）] <--> EVAL
     EVAL --> E1["emitDiag(ctx) plugin-dep-absence error/warn"]
     EVAL --> E2[plugin-dep-recovery info]
     EVAL -.catch.-> E3[plugin-dep-watcher-error warn]
@@ -145,7 +145,7 @@ function isTopLevelPluginRow(fiber: Fiber): boolean {
 |---|---|---|
 | `internal/service` | scheduleEvaluate()（服务 provide/revoke 都发，cordis:1437） |
 | `internal/status` | scheduleEvaluate()（状态转换，cordis:592） |
-| `internal/plugin` | `fiber.uid === null` → 立即按 fiber 对象身份静默删键（卸载事件，cordis:372-373 发事件前已置 null，探针 P2）；否则 scheduleEvaluate()（构造事件，cordis:387，且自始缺席不发 status——cordis:611-625，全靠此事件兜住） |
+| `internal/plugin` | `fiber.uid === null` → 立即按建档时缓存的 fiber→uid 映射删进程级去重条目（卸载事件，cordis:372-373 发事件前已置 null，探针 P2）；否则 scheduleEvaluate()（构造事件，cordis:387，且自始缺席不发 status——cordis:611-625，全靠此事件兜住） |
 
 订阅用结构最小面 `{ on(event, cb): () => void }`；插件本就 peer cordis，可直接以 cordis 类型收窄，无需 v1 的「declare module 留 host 侧」——宿主已退役，不再有 augmentation 点。
 
@@ -175,17 +175,24 @@ export interface PluginDepWatcherOptions {
 - 窗口结束时的快照求值：窗口内服务已到场的键进 ready 集 → 不报（AC G3-1）；窗口结束仍缺席 → 报一条（AC G3-2）；窗口内被卸载的 fiber `uid === null`，抽快照时跳过。
 - disposer：清定时器 + 退订三个事件（watcher 生命周期 = 本插件 fiber 生命周期）。
 
-### 3.5 去重状态与删键定位（v1 保留）
+### 3.5 去重状态与删键定位（disc-2 去实例化改版）
 
 ```ts
-/** 去重状态：fiber 对象身份为外键（uid 每 fiber 唯一但卸载后置 null、重装得新 uid——不可按 uid 反查） */
-const dedupe = new Map<object, Map<string, readonly string[]>>() // fiber → (服务键 → 报缺席时的缺失集)
+/** 去重状态：进程级去实例化——外域按挂载 context 分域（fiber 重执行传同一 ctx，
+ * 去重跨实例保留），内域键 = fiber.uid（cordis counter 单调递增，单树内不复用）。
+ * bug 44549c64 实证：fiber 重执行/重挂载（同 uid、无卸载事件、apply 重跑）会以
+ * 对象身份键创建全新去重状态整组重发；去实例化后同一 (uid, 服务键) 仍命中条目。 */
+const dedupStores = new WeakMap<object, Map<number, DedupEntry>>()
+// DedupEntry = { name, keys: Map<服务键 → 报缺席时的缺失集>, fiberRef: WeakRef<fiber 对象> }
+const fiberUidCache = new WeakMap<object, number>() // 建档时缓存 fiber 对象 → uid
 ```
 
-- 建档：求值输出一条缺席诊断 → 按 fiber 对象建/并条目，键 = 服务键，值 = 本次缺失集快照（供 recovery 对比）。
-- 卸载删键：`internal/plugin` 且 `fiber.uid === null` 时 `dedupe.delete(该 fiber 对象)`——按对象身份定位（探针 P2）。静默删，不发 info（AC G3-4）。
+- 建档：求值输出一条缺席诊断 → 按 uid 建/并条目（fiberRef 弱引用 + name 缓存），键 = 服务键，值 = 本次缺失集快照（供 recovery 对比）；同时写入 fiber→uid 缓存。
+- 卸载删键：`internal/plugin` 且 `fiber.uid === null` 时按 fiber→uid 缓存定位（卸载事件到达时 uid 已 null，探针 P2）并校验条目 fiberRef 身份后删条目。静默删，不发 info（AC G3-4）。
 - 恢复删键：求值时条目中的键已全部进入 ready 集 → 发 `plugin-dep-recovery` info 并删该键；条目空则删条目（AC G3-3）。
-- 白盒观测：返回值 `dedupedKeysOf(fiber)` 供 AC G3-5 进程内断言，不经观察面输出。
+- 陈旧条目回收：求值时 fiberRef 已失效（fiber 对象已回收，uid 腾空）的条目就地删除。
+- 白盒观测：`dedupedKeysOf(fiber)` 按 uid 查内域并以 fiberRef 身份校验（跨树同号 uid 不误报）；卸载后返回 undefined（AC G3-5 语义保持）。
+- 挂载自报：每次 attach 发 `plugin-dep-watcher-attached`（info，实例标记 = 进程级挂载序号）。
 
 ### 3.6 info 派生规则（v1 保留）
 

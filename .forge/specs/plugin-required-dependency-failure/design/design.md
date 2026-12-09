@@ -88,7 +88,8 @@ export function attachPluginDepWatcher(ctx: { on(event: string, cb: (...args: un
 | 订阅 | `internal/service`、`internal/status`：重置去抖窗口。`internal/plugin`：`fiber.uid === null` 是卸载事件，按 fiber 对象身份静默删去重条目；否则重置窗口 |
 | 初始求值 | `attachPluginDepWatcher` 调用即调度一次求值，覆盖观察面晚于被观察插件装载的情况 |
 | 去抖 | 每次触发清旧定时器、起新定时器；窗口静默期满求值一次，以当时的快照为准 |
-| 去重状态 | `Map<fiber 对象, Map<服务键, 缺失集>>`。外键用对象身份，因为卸载时 uid 已置 null、重装得新 uid |
+| 去重状态 | 进程级去实例化（disc-2）：外域按挂载 context 分域（`WeakMap<ctx, Map>`），内域键 = `fiber.uid` + 服务键（条目内层 `Map<服务键, 缺失集>`）。uid 由 cordis counter 单调递增、单树内不复用；去重状态不随观察面实例销毁清零——fiber 被重执行（同 uid 无卸载事件）或同 ctx 重挂载后同一 (uid, 服务键) 仍命中条目不重发（bug 44549c64）。建档时缓存 fiber→uid（WeakMap，卸载事件 uid 已 null 按缓存删条目）与条目 fiber 弱引用（dedupedKeysOf 身份校验、陈旧条目回收） |
+| 挂载自报 | 每次 attach 发 `plugin-dep-watcher-attached`（info，message 含进程级实例标记）——装配次数在诊断面直接可数 |
 | 恢复 | 求值时某条目的键全部就绪：发 `plugin-dep-recovery`（info）并删键；条目空则删条目 |
 | 缺失集变化 | 仍缺席但缺失集变了：不发新诊断也不发恢复，只更新条目的缺失集 |
 | 卸载 | 删条目，不发恢复诊断 |
@@ -127,7 +128,8 @@ serviceKeys?: string[]
 |---|---|---|---|
 | `plugin-dep-absence` | error（顶层）/ warn（其余） | `process:'main'`、`event`、`message`、`pluginName`、`pluginFiberUid`、`serviceKeys` | `插件依赖未就绪（必要）：插件「{name}」(uid {uid}) 等待服务 [{keys}] 未就绪，插件停摆`；warn 支去掉「（必要）」换成「（可降级）」且不写「插件停摆」 |
 | `plugin-dep-recovery` | info | 同上，`serviceKeys` 为恢复的键 | `插件依赖恢复：插件「{name}」(uid {uid}) 服务 [{keys}] 已就绪，插件激活` |
-| `plugin-dep-watcher-error` | warn | `process:'main'`、`event`、`message` | `[plugin-dep/{phase}] {原始错误 message}`，phase ∈ schedule / snapshot / judge / emit |
+| `plugin-dep-watcher-error` | warn | `process:'main'`、`event`、`message` | `[plugin-dep/{phase}] {原始错误 message}`，phase ∈ schedule / snapshot / judge / emit / attach |
+| `plugin-dep-watcher-attached` | info | `process:'main'`、`event`、`message` | `插件依赖观察面已挂载（实例 #N）`，N 为进程级挂载序号 |
 
 发射统一走 `emitDiag`，不直落 console。`process` 取 `'main'`：插件装进官方 dsh 主进程，仓内 host 侧诊断取 `'main'` 是通行做法（task-loop 的 `'child'` 是子代理 worker 面）。
 
@@ -199,7 +201,7 @@ loader 测试另核两条：entry 插件体内 `ctx.plugin` 的子插件缺服�
 | 真宿主在 Loader 之外是否另有包裹层未取证 | 判别式只依赖 fiber 字段关系，不依赖「父是 Loader」；按 AGENTS §1.8 用测试宿主装载一个硬缺席插件走查后回填。**真机实测（002-absence-diag）：判别式真机成立、无额外包裹层（loader entry fiber 直接报出）；但 bundle 通道 forge 聚合 patch 缺观察面激活行（bug 2367b075），出厂装配观察面零挂载、零诊断——取证须补挂行；官方 web 宿主无 diag/log JSONL appender（诊断落盘为宿主进程域面），取证用 diag/log 订阅夹具落盘**；**003 轮复验（2026-12-09，包 5e2b06198312）：出厂装配即报出全部缺席诊断——forge 聚合 patch 插行在位、user 层零补挂，bug 2367b075 修复实证** |
 | 测试依赖与宿主运行时的版本差 | 宿主升级 cordis 或 loader 前先对目标版本重跑探针 |
 | 观察面插件在官方宿主的装载次序 | 设计零次序依赖：晚装靠挂载时的初始求值，早装靠事件；次序只影响首报时点 |
-| 真机同键重复输出（002-absence-diag 实测） | 同一 fiber.uid + 服务键重复报缺席（嵌套行单轮双发 + 680ms 后整组再报；bug f18b17be，open）——去重口径真机不成立，归因待 fix 链 ；**003 轮复验：新包仍复现——07:19:36.898 与 07:19:37.571 两组同键输出相隔 673ms（uid 51/120/374 各两发），f18b17be 在新包上未修** |
+| 真机同键重复输出（002-absence-diag 实测） | 同一 fiber.uid + 服务键重复报缺席（嵌套行单轮双发 + 680ms 后整组再报；bug f18b17be，open）——去重口径真机不成立，归因待 fix 链 ；**003 轮复验：新包仍复现——07:19:36.898 与 07:19:37.571 两组同键输出相隔 673ms（uid 51/120/374 各两发），f18b17be 在新包上未修**；**disc-2 归因与修复（2026-12-09，bug 44549c64）：E1 判别面排除观察面 fiber 卸载重建（全窗零卸载/零重建事件、零 commit）与静态双行（E5 出包插行恰 1），命中 cordis fiber 重执行/重挂载径（同 uid、无卸载事件、apply 重跑 → 全新去重 Map 整组重发）；修复 = 去重状态去实例化（进程级 uid+服务键）+ 挂载自报 attached 诊断；真机复验（出包 14cffc487f7e，0.1.10）：每个 (uid, 服务键) 恰一组（3 键各 1），延长窗无迟到组——真机去重口径成立** |
 | 观察面两通道真机收敛（002-absence-diag 实测） | boot 期 user 层补挂与 dsh-hmr 运行期补挂两径均「挂载即初始求值」报出全部已停摆 fiber；cordis uid 单调递增可作装载序旁证 |
 | process 字段、装载序与嵌套 entry 判定（003-process-calib 实测） | process=`main` 真机成立（plugin-dep-absence 全部行带 process:main）；观察面为 forge 聚合 patch 块末插行，Loader 先于一切 entry fiber，fixture bundle 层先于观察面（组合树序 + uid 单调 51<120<374），晚装靠挂载即初始求值一轮全量报出；嵌套 cordis:group 子 entry 缺席报 error（uid 120）非 warn——与 002 结论一致 |
 
