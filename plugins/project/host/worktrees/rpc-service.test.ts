@@ -185,9 +185,19 @@ function fakeWorkspaceRegistry(
   return { registry, created, attached, titled }
 }
 
+/** registry 行为无关用例的 deps 形满足（resolveByPath 缺席 = 解析 miss fail-soft 面） */
+const stubRegistry = {
+  create: async (): Promise<never> => {
+    throw new Error('stubRegistry：registry 行为无关用例不应触达 create')
+  },
+}
+
 describe('createWorktreeRpcService（child 侧服务本体——透传插件域）', () => {
   it('list：非 git / 未注册路径 → isGit false 零清单（能力位条件渲染单源）', async () => {
-    const service = createWorktreeRpcService({ gitWorktree: fakeExt })
+    const service = createWorktreeRpcService({
+      workspaceRegistry: stubRegistry,
+      gitWorktree: fakeExt,
+    })
     const result = await service.list({
       projectRoot: 'C:/foreign',
     } satisfies WorktreeListRequest)
@@ -205,7 +215,10 @@ describe('createWorktreeRpcService（child 侧服务本体——透传插件域�
         getWorktreeDir: (root: string) => `${root}/.forge/worktrees`,
       }),
     }
-    const service = createWorktreeRpcService({ gitWorktree: countingExt })
+    const service = createWorktreeRpcService({
+      workspaceRegistry: stubRegistry,
+      gitWorktree: countingExt,
+    })
     const first = await service.list({
       projectRoot: 'C:/plain',
     } satisfies WorktreeListRequest)
@@ -233,7 +246,10 @@ describe('createWorktreeRpcService（child 侧服务本体——透传插件域�
       }),
     }
     invalidateResolveCaches() // 用例隔离：清其他用例残留缓存
-    const service = createWorktreeRpcService({ gitWorktree: countingExt })
+    const service = createWorktreeRpcService({
+      workspaceRegistry: stubRegistry,
+      gitWorktree: countingExt,
+    })
     await service.list({
       projectRoot: 'C:/plain',
     } satisfies WorktreeListRequest)
@@ -333,13 +349,17 @@ describe('createWorktreeRpcService（child 侧服务本体——透传插件域�
   })
 
   it('checks 降级：registry 缺席 → attachedSessions = 0（零计数不抛）', async () => {
-    const service = createWorktreeRpcService({ gitWorktree: fakeExt })
+    const service = createWorktreeRpcService({
+      workspaceRegistry: stubRegistry,
+      gitWorktree: fakeExt,
+    })
     const result = await service.checks({ projectRoot: 'C:/repo', path: WT_A })
     expect(result.attachedSessions).toBe(0)
   })
 
   it('seal（推导制读侧）：绑定 = header.cwd——不在场 sealed；在场未封存 + 实时 branch；无 cwd 零注入面', async () => {
     const sealedSvc = createWorktreeRpcService({
+      workspaceRegistry: stubRegistry,
       gitWorktree: fakeExt,
       sessionPersistence: fakePersistence(
         {},
@@ -365,6 +385,7 @@ describe('createWorktreeRpcService（child 侧服务本体——透传插件域�
     expect(sealedResult.aheadBehind).toBeNull() // fake 路径 git 解析失败 → null 零注入
     expect(sealedResult.blank).toBeUndefined() // seal.blank 事件判读退役
     const liveSvc = createWorktreeRpcService({
+      workspaceRegistry: stubRegistry,
       gitWorktree: fakeExt,
       sessionPersistence: fakePersistence({}, { s1: { cwd: 'C:/repo' } })
         .persistence,
@@ -377,6 +398,7 @@ describe('createWorktreeRpcService（child 侧服务本体——透传插件域�
       binding: { worktreePath: 'C:/repo', branch: 'main' },
     })
     const unboundSvc = createWorktreeRpcService({
+      workspaceRegistry: stubRegistry,
       gitWorktree: fakeExt,
       sessionPersistence: fakePersistence({}).persistence,
     })
@@ -390,6 +412,7 @@ describe('createWorktreeRpcService（child 侧服务本体——透传插件域�
   it('P0-1 seal 误封存修复：listPresent 失败显式降级——sealed=false + presentUnknown + warn 留痕（fail-open 于瞬时 IO）', async () => {
     const warns: string[] = []
     const service = createWorktreeRpcService({
+      workspaceRegistry: stubRegistry,
       gitWorktree: fakeExt,
       sessionPersistence: fakePersistence({}, { s1: { cwd: WT_A } })
         .persistence,
@@ -419,6 +442,7 @@ describe('createWorktreeRpcService（child 侧服务本体——透传插件域�
       opens,
     )
     const service = createWorktreeRpcService({
+      workspaceRegistry: stubRegistry,
       gitWorktree: fakeExt,
       sessionPersistence: persistence,
       bindDiag: (line) => diagLines.push(line),
@@ -431,6 +455,7 @@ describe('createWorktreeRpcService（child 侧服务本体——透传插件域�
   it('session-bind 埋点：seal 推导判定结果 bindDiag(info) 缝触发；缺席 = 零 emit 不抛', async () => {
     const diagLines: string[] = []
     const service = createWorktreeRpcService({
+      workspaceRegistry: stubRegistry,
       gitWorktree: fakeExt,
       sessionPersistence: fakePersistence({}, { s1: { cwd: 'C:/repo' } })
         .persistence,
@@ -442,6 +467,7 @@ describe('createWorktreeRpcService（child 侧服务本体——透传插件域�
     expect(diagLines.join('\n')).toContain('session-bind 推导判定')
     expect(diagLines.join('\n')).toContain('C:/repo')
     const bare = createWorktreeRpcService({
+      workspaceRegistry: stubRegistry,
       gitWorktree: fakeExt,
       sessionPersistence: fakePersistence({}, { s1: { cwd: 'C:/repo' } })
         .persistence,
@@ -453,6 +479,7 @@ describe('createWorktreeRpcService（child 侧服务本体——透传插件域�
 
   it('1.19 SessionCwdMismatch 读侧拒绝位退役：推导即真——stale attach 事件不再引发 seal 抛错（绑定 = header.cwd）', async () => {
     const service = createWorktreeRpcService({
+      workspaceRegistry: stubRegistry,
       gitWorktree: fakeExt,
       sessionPersistence: fakePersistence(
         { s1: attachEvent('C:/elsewhere') }, // 陈旧预铸事件指向他树
@@ -474,6 +501,7 @@ describe('createWorktreeRpcService（child 侧服务本体——透传插件域�
     ]
     const diagLines: string[] = []
     const service = createWorktreeRpcService({
+      workspaceRegistry: stubRegistry,
       gitWorktree: fakeExt,
       sessionPersistence: fakePersistence({}, { s1: { cwd: 'C:/repo' } })
         .persistence,
@@ -508,6 +536,7 @@ describe('createWorktreeRpcService（child 侧服务本体——透传插件域�
       { path: 'C:/repo', branch: 'main' },
     ]
     const service = createWorktreeRpcService({
+      workspaceRegistry: stubRegistry,
       gitWorktree: fakeExt,
       sessionPersistence: fakePersistence({}, { s1: { cwd: 'C:/repo' } })
         .persistence,
@@ -521,7 +550,10 @@ describe('createWorktreeRpcService（child 侧服务本体——透传插件域�
   })
 
   it('resolve：批量归属解析（身份归并单点）——命中带 projectId/projectName，未命中不进结果', async () => {
-    const service = createWorktreeRpcService({ gitWorktree: fakeExt })
+    const service = createWorktreeRpcService({
+      workspaceRegistry: stubRegistry,
+      gitWorktree: fakeExt,
+    })
     const result = await service.resolve({
       paths: [
         'C:/repo/.forge/worktrees/wt-a',
@@ -547,6 +579,7 @@ describe('createWorktreeRpcService（child 侧服务本体——透传插件域�
 
   it('bug 4a30b193：list present 兑现盘上事实——已删树陈旧行（git prune 前）present=false', async () => {
     const service = createWorktreeRpcService({
+      workspaceRegistry: stubRegistry,
       gitWorktree: fakeExt,
       listWorktreeRows: async () => [
         { path: 'C:/repo', branch: 'main', detached: false, bare: false },
@@ -582,6 +615,7 @@ describe('forge/worktree-bind 留痕（session/created 监听 append + 惰性补
     const live = new Map<string, LiveSessionFace | undefined>()
     let createdHandler: ((sessionId: string) => void) | undefined
     const service = createWorktreeRpcService({
+      workspaceRegistry: stubRegistry,
       gitWorktree: fakeExt,
       sessionPersistence: fakePersistence({}, input.headers ?? {}).persistence,
       listWorktreeEntries: async () => [
@@ -751,6 +785,7 @@ it('G7② seal 判序反转：request.cwd 命中非 git 能力缓存 → 零会�
     opens,
   )
   const service = createWorktreeRpcService({
+    workspaceRegistry: stubRegistry,
     gitWorktree: fakeExt,
     sessionPersistence: persistence,
   })
@@ -762,6 +797,7 @@ it('G7② seal 判序反转：request.cwd 命中非 git 能力缓存 → 零会�
 // ── bug 9eb9d6cb 真机反馈：unborn HEAD 仓库（git init 后零提交——porcelain 无 branch 行）──
 it('unborn HEAD 兜底（seal 径）：清单无 branch 行 → symbolic-ref 取分支短名（留痕快照有 branch）', async () => {
   const service = createWorktreeRpcService({
+    workspaceRegistry: stubRegistry,
     gitWorktree: fakeExt,
     sessionPersistence: fakePersistence({}, { s1: { cwd: WT_A } }).persistence,
     listWorktreeEntries: async () => [{ path: WT_A, branch: null }], // unborn HEAD：porcelain 无 branch 行
@@ -778,6 +814,7 @@ it('unborn HEAD 兜底（seal 径）：清单无 branch 行 → symbolic-ref 取
 
 it('unborn HEAD 兜底落空（seal 径）：symbolic-ref 探测失败（null）→ branch 落空（零猜测）', async () => {
   const service = createWorktreeRpcService({
+    workspaceRegistry: stubRegistry,
     gitWorktree: fakeExt,
     sessionPersistence: fakePersistence({}, { s1: { cwd: WT_A } }).persistence,
     listWorktreeEntries: async () => [{ path: WT_A, branch: null }],
@@ -891,6 +928,7 @@ describe('bug f9a23367：icacls 补权全子树传播阻塞（A′ 预铸时序 
     let dirStateAtAcl: string[] | undefined
     try {
       const service = createWorktreeRpcService({
+        workspaceRegistry: stubRegistry,
         gitWorktree: fakeExt,
         ensureDirAcl: async (path) => {
           order.push('acl')
@@ -1069,28 +1107,6 @@ describe('worktree create 前移官方 workspace 幂等创建 + WorktreeEntryDto
       ['gone', undefined], // present=false 行零注入
     ])
   })
-
-  it('降级面：registry 缺席 → create/list 照常（workspaceId undefined 零注入，不阻断主链）', async () => {
-    await withTempWs(async (_ws, wt) => {
-      const service = createWorktreeRpcService({
-        gitWorktree: fakeExt,
-        createWorktreeOp: createRowOf(wt),
-        listWorktreeRows: async () => [
-          { path: wt, branch: 'feat/a', detached: false, bare: false },
-        ],
-        pathPresent: (p) => p === wt,
-      })
-      const created = await service.create({
-        projectRoot: 'C:/repo',
-        branch: 'feat/a',
-        path: wt,
-        base: 'main',
-      })
-      expect(created.entry.workspaceId).toBeUndefined()
-      const listed = await service.list({ projectRoot: 'C:/repo' })
-      expect(listed.entries[0]!.workspaceId).toBeUndefined()
-    })
-  })
 })
 
 /** 点选时点懒物化（bug 9d2b7e6a）：无 workspace 记录的树（git 手建/流程 A 前老树）点选 →
@@ -1155,6 +1171,7 @@ describe('worktree ensureWorkspace 点选懒物化（bug 9d2b7e6a）', () => {
     await withTempWs(async (_ws, wt) => {
       const warns: string[] = []
       const degraded = createWorktreeRpcService({
+        workspaceRegistry: stubRegistry,
         gitWorktree: fakeExt,
         warn: (line) => warns.push(line),
       })
@@ -1229,6 +1246,7 @@ describe('吞没点分级补点（diag-milestone-coverage）', () => {
     invalidateResolveCaches()
     const warns: string[] = []
     const service = createWorktreeRpcService({
+      workspaceRegistry: stubRegistry,
       gitWorktree: fakeExt,
       sessionPersistence: {
         open: (async () => {
@@ -1249,6 +1267,7 @@ describe('P1-2 读面失败显式降级（warn 留痕 + degraded 标记——假
   it('branches：listBranches/defaultBranch 失败 → 兜底值 + degraded 双标记 + warn', async () => {
     const warns: string[] = []
     const service = createWorktreeRpcService({
+      workspaceRegistry: stubRegistry,
       gitWorktree: fakeExt,
       warn: (l) => warns.push(l),
       listBranchesOp: async () => {
@@ -1271,6 +1290,7 @@ describe('P1-2 读面失败显式降级（warn 留痕 + degraded 标记——假
   it('checks：status/清单失败 → dirtyCount/aheadCount 兜底 + degraded + warn', async () => {
     const warns: string[] = []
     const service = createWorktreeRpcService({
+      workspaceRegistry: stubRegistry,
       gitWorktree: fakeExt,
       warn: (l) => warns.push(l),
       worktreeStatusOp: async () => {
@@ -1292,6 +1312,7 @@ describe('P1-2 读面失败显式降级（warn 留痕 + degraded 标记——假
   it('aheadBehind：探测抛错 → degraded true + warn；探测返回 null（无 upstream）不标降级', async () => {
     const warns: string[] = []
     const service = createWorktreeRpcService({
+      workspaceRegistry: stubRegistry,
       gitWorktree: fakeExt,
       warn: (l) => warns.push(l),
       listWorktreeRows: async () => [
@@ -1310,6 +1331,7 @@ describe('P1-2 读面失败显式降级（warn 留痕 + degraded 标记——假
     expect(warns.join('\n')).toContain('worktree-ahead-behind-degraded')
     expect(warns.join('\n')).toContain('ahead boom')
     const noUpstream = createWorktreeRpcService({
+      workspaceRegistry: stubRegistry,
       gitWorktree: fakeExt,
       listWorktreeRows: async () => [
         { path: WT_A, branch: 'feat/a', detached: false, bare: false },
@@ -1326,6 +1348,7 @@ describe('P1-2 读面失败显式降级（warn 留痕 + degraded 标记——假
 
   it('正常路径形状不变：零 degraded 字段（DTO 兼容——正常读取缺席）', async () => {
     const service = createWorktreeRpcService({
+      workspaceRegistry: stubRegistry,
       gitWorktree: fakeExt,
       listWorktreeRows: async () => [
         { path: 'C:/repo', branch: 'main', detached: false, bare: false },
@@ -1359,6 +1382,7 @@ describe('P1-2 读面失败显式降级（warn 留痕 + degraded 标记——假
       }),
     }
     const service = createWorktreeRpcService({
+      workspaceRegistry: stubRegistry,
       gitWorktree: boomExt,
       warn: (l) => warns.push(l),
     })
@@ -1421,6 +1445,7 @@ describe('service 读面经清单缓存（真仓 fixture + worktree list 计数�
 
   it('AC：同一项目根连续两次 list——第二次不起 git worktree list，清单与首次等价', async () => {
     const service = createWorktreeRpcService({
+      workspaceRegistry: stubRegistry,
       gitWorktree: extFor(root),
       listWatch: false,
     })
@@ -1443,6 +1468,7 @@ describe('service 读面经清单缓存（真仓 fixture + worktree list 计数�
       git(['init', '--initial-branch', 'main'], soloRoot)
       git(['commit', '--allow-empty', '-m', 'seed'], soloRoot)
       const service = createWorktreeRpcService({
+        workspaceRegistry: stubRegistry,
         gitWorktree: extFor(soloRoot),
         listWatch: false,
       })
@@ -1471,6 +1497,7 @@ describe('service 读面经清单缓存（真仓 fixture + worktree list 计数�
   it('AC：followSeal 一次重估——resolveBranch/listPresent/aheadBehind 清单读取合计只执行一次 git worktree list', async () => {
     const { persistence } = fakePersistence({}, { s1: { cwd: wt } })
     const service = createWorktreeRpcService({
+      workspaceRegistry: stubRegistry,
       gitWorktree: extFor(root),
       sessionPersistence: persistence,
       listWatch: false,
@@ -1485,6 +1512,7 @@ describe('service 读面经清单缓存（真仓 fixture + worktree list 计数�
 
   it('AC：经服务建树/删树后清单缓存立即失效——下次 list 重新执行 git 并读到新清单', async () => {
     const service = createWorktreeRpcService({
+      workspaceRegistry: stubRegistry,
       gitWorktree: extFor(root),
       listWatch: false,
     })
@@ -1535,6 +1563,7 @@ describe('aheadBehind 通道与 seal 经领先落后缓存', () => {
   it('AC：分支无上游的空结果进缓存——有效期内重复请求不重复探测上游', async () => {
     vi.mocked(aheadBehind).mockImplementation(async () => null)
     const service = createWorktreeRpcService({
+      workspaceRegistry: stubRegistry,
       gitWorktree: fakeExt,
       listWorktreeRows: rowsAsync,
     })
@@ -1557,6 +1586,7 @@ describe('aheadBehind 通道与 seal 经领先落后缓存', () => {
       behind: 2,
     }))
     const service = createWorktreeRpcService({
+      workspaceRegistry: stubRegistry,
       gitWorktree: fakeExt,
       listWorktreeRows: rowsAsync,
       aheadBehindTtlMs: 0, // 0ms 有效期——读取即过期，逐请求重探
@@ -1580,6 +1610,7 @@ describe('aheadBehind 通道与 seal 经领先落后缓存', () => {
       throw new Error('probe boom')
     })
     const service = createWorktreeRpcService({
+      workspaceRegistry: stubRegistry,
       gitWorktree: fakeExt,
       listWorktreeRows: rowsAsync,
       warn: (l) => warns.push(l),
@@ -1605,6 +1636,7 @@ describe('aheadBehind 通道与 seal 经领先落后缓存', () => {
       behind: 0,
     }))
     const service = createWorktreeRpcService({
+      workspaceRegistry: stubRegistry,
       gitWorktree: fakeExt,
       listWorktreeRows: rowsAsync,
       worktreeStatusOp: async () => ({ dirtyCount: 0 }),
@@ -1623,6 +1655,7 @@ describe('aheadBehind 通道与 seal 经领先落后缓存', () => {
     }))
     const { persistence } = fakePersistence({}, { s1: { cwd: WT_A } })
     const service = createWorktreeRpcService({
+      workspaceRegistry: stubRegistry,
       gitWorktree: fakeExt,
       sessionPersistence: persistence,
       listWorktreeRows: rowsAsync,
@@ -1641,6 +1674,7 @@ describe('aheadBehind 通道与 seal 经领先落后缓存', () => {
     ]
     const diagLines: string[] = []
     const service = createWorktreeRpcService({
+      workspaceRegistry: stubRegistry,
       gitWorktree: fakeExt,
       sessionPersistence: fakePersistence({}, { s1: { cwd: 'C:/repo' } })
         .persistence,
@@ -1711,6 +1745,7 @@ describe('aheadBehind 通道与 seal 经领先落后缓存', () => {
       invalidateWorktreeList(root)
       const { persistence } = fakePersistence({}, { s1: { cwd: wt } })
       const service = createWorktreeRpcService({
+        workspaceRegistry: stubRegistry,
         gitWorktree: extFor,
         sessionPersistence: persistence,
         listWatch: false,
@@ -1729,6 +1764,7 @@ describe('aheadBehind 通道与 seal 经领先落后缓存', () => {
       invalidateWorktreeList(root)
       const { persistence } = fakePersistence({}, { s1: { cwd: wt } })
       const service = createWorktreeRpcService({
+        workspaceRegistry: stubRegistry,
         gitWorktree: extFor,
         sessionPersistence: persistence,
         listWatch: false,
@@ -1800,6 +1836,7 @@ describe('清单监听生产接线与诊断缝', () => {
     }> = []
     const debugs: string[] = []
     const service = createWorktreeRpcService({
+      workspaceRegistry: stubRegistry,
       gitWorktree: extFor,
       debugDiag: (l) => debugs.push(l),
       listWatchDeps: {
@@ -1834,6 +1871,7 @@ describe('清单监听生产接线与诊断缝', () => {
       const warns: string[] = []
       const debugs: string[] = []
       const service = createWorktreeRpcService({
+        workspaceRegistry: stubRegistry,
         gitWorktree: extFor,
         warn: (l) => warns.push(l),
         debugDiag: (l) => debugs.push(l),

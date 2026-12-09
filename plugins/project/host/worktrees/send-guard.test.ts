@@ -58,6 +58,11 @@ afterAll(() => {
 describe('R5 · 发送拦截回调内 listPresentFresh() 现查（临时 git 仓 fixture）', () => {
   it('回调执行前删树（git worktree remove）→ 发送仍被拒（SessionSealedError）', async () => {
     const service = createWorktreeRpcService({
+      workspaceRegistry: {
+        create: async (): Promise<never> => {
+          throw new Error('stubRegistry：registry 行为无关用例不应触达 create')
+        },
+      },
       gitWorktree: fakeExt,
       listWatch: false,
     })
@@ -80,6 +85,11 @@ describe('R5 · 发送拦截回调内 listPresentFresh() 现查（临时 git 仓
 
   it('拦截路径不读清单缓存：缓存未失效（无监听失效）时外部删树后发送仍被拒', async () => {
     const service = createWorktreeRpcService({
+      workspaceRegistry: {
+        create: async (): Promise<never> => {
+          throw new Error('stubRegistry：registry 行为无关用例不应触达 create')
+        },
+      },
       gitWorktree: fakeExt,
       listWatch: false,
     })

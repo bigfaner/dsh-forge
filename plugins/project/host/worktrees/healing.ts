@@ -31,12 +31,7 @@ export function createHealing(ctx: WorktreeServiceContext): Healing {
     healWorkspaceTitles(resolution, dtos) {
       const registry = resolveWorkspaceRegistry()
       const projectName = resolution.projectName
-      if (
-        registry === undefined ||
-        projectName === undefined ||
-        projectName === ''
-      )
-        return
+      if (projectName === undefined || projectName === '') return
       for (const entry of dtos) {
         // bug 63180253：盘上缺席陈旧行（git prune 前残留）跳过——resolveByPath realpath
         // ENOENT warn 空转（现场 26 次/天）。树重建后 list 自然重新对齐，自愈语义零损失。
@@ -61,10 +56,10 @@ export function createHealing(ctx: WorktreeServiceContext): Healing {
       }
     },
 
-    /** 挂靠会话计数：registry 缺席/解析 miss = 0（降级零计数）；读失败 fail-soft 0。 */
+    /** 挂靠会话计数：解析 miss = 0（降级零计数）；读失败 fail-soft 0。 */
     async attachedSessionsOf(path) {
       const registry = resolveWorkspaceRegistry()
-      if (registry?.resolveByPath === undefined) return 0
+      if (registry.resolveByPath === undefined) return 0
       try {
         return (await registry.resolveByPath(path))?.sessionIds.length ?? 0
       } catch (cause) {
@@ -75,10 +70,9 @@ export function createHealing(ctx: WorktreeServiceContext): Healing {
       }
     },
 
-    /** workspaceId 随行解析：缺席/失败 = undefined 零注入（fail-soft）。 */
+    /** workspaceId 随行解析：失败 = undefined 零注入（fail-soft）。 */
     async resolveWorkspaceId(path) {
       const registry = resolveWorkspaceRegistry()
-      if (registry === undefined) return undefined
       try {
         return (await registry.resolveByPath?.(path))?.id
       } catch (cause) {

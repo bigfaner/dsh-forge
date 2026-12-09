@@ -30,8 +30,8 @@ export interface WorktreeRpcHostInjection {
   readonly sessionController?: SessionControllerFace | undefined
   /** 官方 SessionPersistence（留痕反查/头读取面） */
   readonly sessionPersistence?: SessionPersistenceFace | undefined
-  /** 官方 workspaceRegistry 惰性取法（缺席 = 旧环境零归属面降级） */
-  readonly getWorkspaceRegistry: () => WorkspaceRegistryFace | undefined
+  /** 官方 workspaceRegistry 惰性取法（硬声明依赖——插件激活时必在场） */
+  readonly getWorkspaceRegistry: () => WorkspaceRegistryFace
   /** 绑定表失效锚（host 单源——knowledge-bindings.json 刷新编排留宿主） */
   readonly onWorktreeSetChanged?:
     | ((worktreePath?: string) => Promise<void> | void)

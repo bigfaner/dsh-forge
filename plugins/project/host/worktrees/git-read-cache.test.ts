@@ -82,6 +82,11 @@ afterAll(() => {
  *  挂接（本区判定前提为缓存语义不含监听失效——计数确定性） */
 const serviceDeps = {
   listWatch: false as const,
+  workspaceRegistry: {
+    create: async (): Promise<never> => {
+      throw new Error('stubRegistry：registry 行为无关用例不应触达 create')
+    },
+  },
   gitWorktree: {
     getExtensionPoints: () => ({
       resolveProject: async (cwd: string) =>

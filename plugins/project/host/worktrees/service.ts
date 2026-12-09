@@ -206,8 +206,8 @@ export interface WorktreeServiceContext {
   readonly aheadBehindTtlMs?: number | undefined
   /** 会话 header 消费切片（cwd + parentSession 单读双取，逐会话记忆） */
   headerOf(sessionId: string): Promise<{ cwd?: string; parentSession?: string }>
-  /** workspaceRegistry 惰性解析（healing 域消费） */
-  resolveWorkspaceRegistry(): WorkspaceRegistryFace | undefined
+  /** workspaceRegistry 惰性解析（healing 域消费——硬声明依赖，激活时必在场） */
+  resolveWorkspaceRegistry(): WorkspaceRegistryFace
   /** 诊断兜底出口（warn 级 fail-soft 降级告警——lib-diag 单出口） */
   warn(message: string): void
   readonly deps: WorktreeServiceDeps
@@ -219,10 +219,9 @@ export interface WorktreeServiceDeps {
     | GitWorktreeServiceFace
     | undefined
   readonly sessionPersistence?: SessionPersistenceFace | undefined
-  readonly workspaceRegistry?:
-    | (() => WorkspaceRegistryFace | undefined)
+  readonly workspaceRegistry:
+    | (() => WorkspaceRegistryFace)
     | WorkspaceRegistryFace
-    | undefined
   readonly listPresent?:
     | ((projectRoot: string) => Promise<readonly string[]>)
     | undefined
@@ -396,7 +395,7 @@ export function createWorktreeRpcService(
     }
     return capability.getExtensionPoints()
   }
-  const resolveWorkspaceRegistry = (): WorkspaceRegistryFace | undefined =>
+  const resolveWorkspaceRegistry = (): WorkspaceRegistryFace =>
     typeof deps.workspaceRegistry === 'function'
       ? deps.workspaceRegistry()
       : deps.workspaceRegistry
@@ -583,7 +582,6 @@ export function createWorktreeRpcService(
     path: string,
   ): Promise<string | undefined> => {
     const wsRegistry = resolveWorkspaceRegistry()
-    if (wsRegistry === undefined) return undefined
     try {
       return (await wsRegistry.create(path, worktreeNameOf(path))).id
     } catch (cause) {
@@ -640,15 +638,14 @@ export function createWorktreeRpcService(
     /**
      * 点选懒物化：无 workspace 记录的树（git 手建/流程 A 前老树——list resolveByPath
      * 只读解析不物化）点选时点幂等 find-or-create 官方 workspace 记录，客户端拿 id 走
-     * 官方 openWorkspace 显式传参。盘上缺席 = 不物化（防幽灵记录）；registry 缺席/失败
+     * 官方 openWorkspace 显式传参。盘上缺席 = 不物化（防幽灵记录）；registry 失败
      * = workspaceId undefined fail-soft（点选链退显示态不阻断）。
      */
     async ensureWorkspace(
       request: WorktreeEnsureWorkspaceRequest,
     ): Promise<WorktreeEnsureWorkspaceResult> {
       const wsRegistry = resolveWorkspaceRegistry()
-      if (wsRegistry === undefined || !existsSync(request.path))
-        return { workspaceId: undefined }
+      if (!existsSync(request.path)) return { workspaceId: undefined }
       try {
         const workspace = await wsRegistry.create(
           request.path,
