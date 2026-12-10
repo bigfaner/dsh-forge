@@ -130,7 +130,10 @@ describe('回合进行中挂起的意图，在被接受的 pre-step 后写入为
     )
     expect(decision.kind).toBe('accept')
     expect(session.appended).toEqual([
-      { type: 'forge/spec', data: { active: true, slug: 'spec-a' } },
+      {
+        type: 'forge/spec',
+        data: { active: true, slug: 'spec-a', stage: null },
+      },
     ])
     expect(intents.get(session)).toBeUndefined()
   })

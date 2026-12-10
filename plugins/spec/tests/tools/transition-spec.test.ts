@@ -1739,7 +1739,7 @@ describe('transition_spec 成功流转后的自动锚定（bug fe72ceb9）', () 
     const f = makeAnchorFixture({ logged: initForgeSpecState() })
     await f.run({ slug: 'probe', to: 'approved', user_granted: true })
 
-    expect(f.appended).toEqual([{ active: true, slug: 'probe' }])
+    expect(f.appended).toEqual([{ active: true, slug: 'probe', stage: null }])
     expect(f.pending.get(f.session)).toBeUndefined() // 立即落日志，槽已清
   })
 
@@ -1747,7 +1747,7 @@ describe('transition_spec 成功流转后的自动锚定（bug fe72ceb9）', () 
     const f = makeAnchorFixture({ logged: { active: true, slug: null } })
     await f.run({ slug: 'probe', to: 'awaiting_approval' })
 
-    expect(f.appended).toEqual([{ active: true, slug: 'probe' }])
+    expect(f.appended).toEqual([{ active: true, slug: 'probe', stage: null }])
   })
 
   it('未授权且未声明 user_granted（非协作态直通）：不锚定', async () => {

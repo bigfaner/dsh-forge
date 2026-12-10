@@ -304,7 +304,7 @@ describe('exit_spec（5.1 确认分支——表驱动）', () => {
       if (row.expectEvent) {
         expect(f.appended[0]).toEqual({
           type: 'forge/spec',
-          data: { active: false, slug: null },
+          data: { active: false, slug: null, stage: null },
         })
       }
       expect(f.pending.get(f.session)?.active).toBe(
@@ -364,7 +364,7 @@ describe('exit_spec（5.3 取消 / 通道缺席 / 叠加读）', () => {
     })
     expect(f.askCalls).toHaveLength(1)
     expect(f.appended).toEqual([
-      { type: 'forge/spec', data: { active: false, slug: null } },
+      { type: 'forge/spec', data: { active: false, slug: null, stage: null } },
     ])
   })
 

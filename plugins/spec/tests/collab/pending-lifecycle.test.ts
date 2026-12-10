@@ -75,7 +75,7 @@ describe('判据一：pre-step 被拒绝或中止但回合继续 → 挂起不�
     await runPreStep(deps, session, new AbortController().signal, async () => ({
       kind: 'accept',
     }))
-    expect(sink.appended).toEqual([enterWithSlug('spec-a')])
+    expect(sink.appended).toEqual([{ ...enterWithSlug('spec-a'), stage: null }])
     expect(deps.pending.get(session)).toBeUndefined()
   })
 
@@ -131,7 +131,7 @@ describe('判据三：同一边界上先后挂起进入与退出 → 单槽覆�
     await runPreStep(deps, session, new AbortController().signal, async () => ({
       kind: 'accept',
     }))
-    expect(sink.appended).toEqual([exitCollab()])
+    expect(sink.appended).toEqual([{ ...exitCollab(), stage: null }])
   })
 
   it('先挂起退出、再挂起进入，被接受的 pre-step 只写进入事件', async () => {
@@ -142,7 +142,7 @@ describe('判据三：同一边界上先后挂起进入与退出 → 单槽覆�
     await runPreStep(deps, session, new AbortController().signal, async () => ({
       kind: 'accept',
     }))
-    expect(sink.appended).toEqual([enterWithSlug('spec-b')])
+    expect(sink.appended).toEqual([{ ...enterWithSlug('spec-b'), stage: null }])
   })
 
   it('拒绝边界之后发生覆盖：拒绝保留的是最新意图，接受时只写它', async () => {
@@ -156,7 +156,7 @@ describe('判据三：同一边界上先后挂起进入与退出 → 单槽覆�
     await runPreStep(deps, session, new AbortController().signal, async () => ({
       kind: 'accept',
     }))
-    expect(sink.appended).toEqual([exitCollab()])
+    expect(sink.appended).toEqual([{ ...exitCollab(), stage: null }])
   })
 })
 
@@ -212,7 +212,7 @@ describe('判据四：挂起之后写过交接事件 → 挂起的进入意图�
     await runPreStep(deps, session, new AbortController().signal, async () => ({
       kind: 'accept',
     }))
-    expect(sink.appended).toEqual([enterWithSlug('spec-b')])
+    expect(sink.appended).toEqual([{ ...enterWithSlug('spec-b'), stage: null }])
   })
 
   it('挂起时读不到日志（无基准）：不做交接失效判定，按需追加', async () => {
@@ -229,6 +229,6 @@ describe('判据四：挂起之后写过交接事件 → 挂起的进入意图�
       new AbortController().signal,
       async () => ({ kind: 'accept' }),
     )
-    expect(sink.appended).toEqual([enterWithSlug('spec-b')])
+    expect(sink.appended).toEqual([{ ...enterWithSlug('spec-b'), stage: null }])
   })
 })

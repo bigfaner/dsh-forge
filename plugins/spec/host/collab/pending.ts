@@ -16,6 +16,7 @@ import {
   FORGE_SPEC_EVENT_TYPE,
   handoffsOf,
   type ForgeSpecState,
+  type SpecStageLookup,
 } from './projection.js'
 import { hasOpenTurn } from './turn-open.js'
 
@@ -129,6 +130,12 @@ export interface SpecIntentDeps {
    * 落盘前比对 loggedActive 同径）。缺席 / 现读抛错（投影未就绪）= 无法比对，按需追加。
    */
   readonly loggedOf?: (session: object) => ForgeSpecState
+  /**
+   * 阶段查询缝（projection.ts 的 SpecStageLookup 复用——spec-stage-in-collab-event）：
+   * 落盘时点现查锚 slug 的阶段，写入事件与「不重复写」比对都用现查值。
+   * 缝缺席 / 现查抛错 / 查不到都按 null 处理，不拒写。
+   */
+  readonly stageOf?: SpecStageLookup
 }
 
 /**
@@ -149,20 +156,39 @@ function turnBoundaryNow(
 }
 
 /**
+ * 落盘时点现查阶段（spec-stage-in-collab-event——stage 进事件与三项比对，值为
+ * 写入时点经 stageOf 现查的快照）：无锚恒 null；缝缺席 / 现查抛错 / 查不到都按
+ * null 处理，不拒写。
+ */
+function stageNow(deps: SpecIntentDeps, slug: string | null): string | null {
+  if (slug === null) return null
+  try {
+    return deps.stageOf?.(slug) ?? null
+  } catch {
+    return null
+  }
+}
+
+/**
  * enter_spec / exit_spec 的写入时点等价入口：按回合状态决定立即写入或挂起。
- * 返回 applies 供工具回执输出；事件载荷为完整变更后状态（官方事件约定）。
+ * 返回 applies 供工具回执输出；事件载荷为完整变更后状态（官方事件约定）——
+ * stage 为写入时点现查快照；挂起意图只存 { active, slug }，stage 留到落盘时点现查。
  */
 export function recordSpecIntent(
   deps: SpecIntentDeps,
   session: object,
   state: ForgeSpecState,
 ): { applies: SpecApplies } {
+  const intent: ForgeSpecState = { active: state.active, slug: state.slug }
   if (resolveApplies(turnBoundaryNow(deps, session)) === 'now') {
-    deps.sink.append(session, FORGE_SPEC_EVENT_TYPE, state)
+    deps.sink.append(session, FORGE_SPEC_EVENT_TYPE, {
+      ...intent,
+      stage: stageNow(deps, intent.slug),
+    })
     deps.pending.delete(session)
     return { applies: 'now' }
   }
-  deps.pending.set(session, state, handoffCountNow(deps, session))
+  deps.pending.set(session, intent, handoffCountNow(deps, session))
   return { applies: 'next-step' }
 }
 
@@ -211,9 +237,10 @@ export function recordSpecExit(
 
 /**
  * pre-step 边界写入：挂起意图落为事件并清槽（官方 plan 模式 onBoundary 同径）：
- *   ① 落盘前与日志现状比对——目标与当前生效状态相同则不追加事件（spec-review-and-design
- *      「不重复写」条；loggedOf 缺席 / 现读抛错 = 无法比对，按需追加 fail-soft）；
- *      挂起之后写过交接事件的进入意图同样丢弃（spec-stage-handoff §四）；
+ *   ① 落盘前与日志现状比对——active、slug、stage 三项皆同则不追加事件
+ *      （spec-stage-in-collab-event：stage 比对项为落盘时点现查值；loggedOf 缺席 /
+ *      现读抛错 = 无法比对，按需追加 fail-soft）；挂起之后写过交接事件的进入意图
+ *      同样丢弃（spec-stage-handoff §四——交接失效判定在前，同态判定在后）；
  *   ② append 成功后才清槽——失败写入留待下一个被接受的 pre-step 重试（官方同序）。
  * 无挂起为空操作。
  */
@@ -223,6 +250,7 @@ export function flushPendingSpecIntent(
 ): void {
   const pending = deps.pending.get(session)
   if (pending === undefined) return
+  const stage = stageNow(deps, pending.slug)
   try {
     const logged = deps.loggedOf?.(session)
     if (
@@ -232,7 +260,9 @@ export function flushPendingSpecIntent(
         deps.pending.handoffBaselineOf(session),
         logged,
       ) ||
-        (pending.active === logged.active && pending.slug === logged.slug))
+        (pending.active === logged.active &&
+          pending.slug === logged.slug &&
+          stage === (logged.stage ?? null)))
     ) {
       deps.pending.delete(session)
       return
@@ -240,7 +270,7 @@ export function flushPendingSpecIntent(
   } catch {
     // 投影未就绪视同无法比对（fail-soft，落盘继续）
   }
-  deps.sink.append(session, FORGE_SPEC_EVENT_TYPE, pending)
+  deps.sink.append(session, FORGE_SPEC_EVENT_TYPE, { ...pending, stage })
   deps.pending.delete(session)
 }
 

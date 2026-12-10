@@ -932,7 +932,7 @@ describe('finalize_goal / review_goal 流转成功后的自动锚定（bug fe72c
       )) as { goal: { goalStatus: string } }
       expect(reviewed.goal.goalStatus).toBe('awaiting_confirmation')
 
-      expect(h.appended).toEqual([{ active: true, slug: 's1' }])
+      expect(h.appended).toEqual([{ active: true, slug: 's1', stage: null }])
     } finally {
       h.close()
     }
@@ -960,8 +960,8 @@ describe('finalize_goal / review_goal 流转成功后的自动锚定（bug fe72c
 
       // review_goal 与 finalize_goal 各写一次——同 slug 同态不去重（刷新投影）
       expect(h.appended).toEqual([
-        { active: true, slug: 's1' },
-        { active: true, slug: 's1' },
+        { active: true, slug: 's1', stage: null },
+        { active: true, slug: 's1', stage: null },
       ])
     } finally {
       h.close()

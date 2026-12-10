@@ -114,7 +114,7 @@ describe(`${FORGE_SPEC_COMMAND_NAME}：无尾随文本`, () => {
     const result = invoke(handler, fakeAgent(calls), '')
     expect(result.kind).toBe('success')
     expect(calls).toEqual([
-      { kind: 'event', data: { active: true, slug: null } },
+      { kind: 'event', data: { active: true, slug: null, stage: null } },
     ])
   })
 
@@ -142,7 +142,7 @@ describe(`${FORGE_SPEC_COMMAND_NAME}：无尾随文本`, () => {
     const { calls, handler } = assemble(null)
     invoke(handler, fakeAgent(calls), '   ')
     expect(calls).toEqual([
-      { kind: 'event', data: { active: true, slug: null } },
+      { kind: 'event', data: { active: true, slug: null, stage: null } },
     ])
   })
 })
@@ -192,7 +192,7 @@ describe(`${FORGE_SPEC_COMMAND_NAME} exit：退出分支`, () => {
     const result = invoke(handler, fakeAgent(calls), 'exit')
     expect(result.kind).toBe('success')
     expect(calls).toEqual([
-      { kind: 'event', data: { active: false, slug: null } },
+      { kind: 'event', data: { active: false, slug: null, stage: null } },
     ])
     expect(askCalls[0]!.count).toBe(0)
   })
@@ -201,7 +201,7 @@ describe(`${FORGE_SPEC_COMMAND_NAME} exit：退出分支`, () => {
     const { calls, handler, askCalls } = assemble(null)
     invoke(handler, fakeAgent(calls), '  exit  ')
     expect(calls).toEqual([
-      { kind: 'event', data: { active: false, slug: null } },
+      { kind: 'event', data: { active: false, slug: null, stage: null } },
     ])
     expect(askCalls[0]!.count).toBe(0)
   })
@@ -232,7 +232,7 @@ describe(`${FORGE_SPEC_COMMAND_NAME} exit：退出分支`, () => {
     const { calls, handler } = assemble(null)
     invoke(handler, fakeAgent(calls), 'exit soon')
     expect(calls).toEqual([
-      { kind: 'event', data: { active: true, slug: null } },
+      { kind: 'event', data: { active: true, slug: null, stage: null } },
       { kind: 'steer', message: expect.anything() },
     ])
   })
@@ -243,7 +243,7 @@ describe('时序：先记下进入，再排入消息（共用时间线）', () =
     const { calls, handler } = assemble(null)
     invoke(handler, fakeAgent(calls), '评审这份')
     expect(calls).toEqual([
-      { kind: 'event', data: { active: true, slug: null } },
+      { kind: 'event', data: { active: true, slug: null, stage: null } },
       { kind: 'steer', message: expect.anything() },
     ])
   })
@@ -287,7 +287,7 @@ describe('跨包契约：预填格式剥去首行后作为尾随文本原样排�
     const result = invoke(handler, fakeAgent(calls), rawInput)
     expect(result.kind).toBe('success')
     expect(calls).toEqual([
-      { kind: 'event', data: { active: true, slug: null } },
+      { kind: 'event', data: { active: true, slug: null, stage: null } },
       { kind: 'steer', message: expect.anything() },
     ])
     const messages = steerMessages(calls)

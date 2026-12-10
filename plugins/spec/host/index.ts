@@ -434,7 +434,11 @@ export function registerSpecToolFamily(
             // 自动锚定写入缝（bug fe72ceb9）：transition_spec / finalize_goal /
             // review_goal 流转成功后经 recordSpecIntent 写 forge/spec 意图——与
             // enter_spec / exit_spec 共享同一 SpecIntentDeps 构建（单写者铁律）。
-            intent: createSpecIntentDeps(ctx, collab),
+            intent: createSpecIntentDeps(
+              ctx,
+              collab,
+              specStageLookup(services),
+            ),
             askOf: () => {
               try {
                 return userQuestionsFaceOf(ctx)
@@ -498,6 +502,7 @@ function registerForgeSpecCommand(
   ctx: unknown,
   collab: CollabStateSource,
   diag: (line: string, level?: DiagLevel) => void,
+  stageOf?: SpecStageLookup,
 ): () => void {
   let disposeCommand: (() => void) | undefined
   const inject = (
@@ -528,7 +533,7 @@ function registerForgeSpecCommand(
     // 在真宿主抛 TypeError 且被 inject fiber 静默吞掉（指令零注册、零留痕）。
     disposeCommand = commands.register(
       createForgeSpecDefinition({
-        intent: createSpecIntentDeps(ctx, collab),
+        intent: createSpecIntentDeps(ctx, collab, stageOf),
         // 提问通道现查缝（AGENTS 1.6 检测永不缓存）：exit 分支零调用（用户亲手开关不确认），
         // 声明供测试夹具断言零提问；现查抛错按缺席降级 + warn 留痕（与 exit_spec 同径）。
         askOf: () => {
@@ -1002,6 +1007,7 @@ export function registerForgeEventListeners(
 function createSpecIntentDeps(
   ctx: unknown,
   source: CollabStateSource,
+  stageOf?: SpecStageLookup,
 ): SpecIntentDeps {
   return {
     // 会话显式入参：写入发生在工具 execute / pre-step 边界 / 指令 handler 三个时点，
@@ -1019,6 +1025,9 @@ function createSpecIntentDeps(
     agentsOf: () => (ctx as { agents: AgentsTurnBoundaryFace }).agents,
     pending: source.pending,
     loggedOf: source.loggedOf,
+    // 阶段查询缝（spec-stage-in-collab-event）：落盘时点现查锚 slug 的阶段——
+    // 与投影视图同一条 specStageLookup 构建（services 缺席 = 查不到，写 null）
+    stageOf,
   }
 }
 
@@ -1052,7 +1061,11 @@ export function registerCollabTools(
   const source = collab ?? assembleCollabStateSource(ctx, diag)
   const loggedOf = source.loggedOf
 
-  const intent: SpecIntentDeps = createSpecIntentDeps(ctx, source)
+  const intent: SpecIntentDeps = createSpecIntentDeps(
+    ctx,
+    source,
+    specStageLookup(services),
+  )
 
   // pre-step 挂接（官方 plan 模式同径）：挂起意图在被接受的边界写入 + 回合终止丢弃；
   // 返回退订器并入 disposer 链（unmount 级联摘除）。
@@ -1254,6 +1267,7 @@ const specCordisPlugin: SpecCordisPlugin = (
     ctx,
     collabState,
     diag,
+    specStageLookup(services),
   )
   // 提示段注册恒在（A1 自含——1.8 面零变化；段注册无条件、text 运行期按装配求值）
   // + forge:spec / forge:spec-state 两新段（3.7：text(context) 函数形态注册）

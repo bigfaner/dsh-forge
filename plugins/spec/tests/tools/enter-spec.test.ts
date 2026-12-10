@@ -48,6 +48,7 @@ function makeEnterSpecFixture(
         }),
       }),
       pending,
+      stageOf: () => null,
     },
     querySpec,
     queryAnchor:
@@ -106,7 +107,7 @@ describe('enter_spec 无 slug（无锚进入是正常路径）', () => {
       sections: [SPEC_SECTION_NAME, SPEC_STATE_SECTION_NAME],
     })
     expect(f.appended).toEqual([
-      { type: 'forge/spec', data: { active: true, slug: null } },
+      { type: 'forge/spec', data: { active: true, slug: null, stage: null } },
     ])
     expect(f.pending.get(f.session)).toBeUndefined()
   })
@@ -132,7 +133,10 @@ describe('enter_spec 带 slug', () => {
     expect(out.active).toBe(true)
     expect(out.slug).toBe('demo-spec')
     expect(f.appended).toEqual([
-      { type: 'forge/spec', data: { active: true, slug: 'demo-spec' } },
+      {
+        type: 'forge/spec',
+        data: { active: true, slug: 'demo-spec', stage: null },
+      },
     ])
   })
 
@@ -186,7 +190,10 @@ describe('enter_spec 带 slug', () => {
     // 写入已发生（不复检）；失效锚由映射表「查不到」行兜底——状态段出「已失效」一行，仍为非空段
     expect(out.sections).toEqual([SPEC_SECTION_NAME, SPEC_STATE_SECTION_NAME])
     expect(f.appended).toEqual([
-      { type: 'forge/spec', data: { active: true, slug: 'demo-spec' } },
+      {
+        type: 'forge/spec',
+        data: { active: true, slug: 'demo-spec', stage: null },
+      },
     ])
   })
 })
@@ -213,7 +220,10 @@ describe('enter_spec 对任何状态的 spec 都成功', () => {
     expect(out.active).toBe(true)
     expect(out.slug).toBe('demo-spec')
     expect(f.appended).toEqual([
-      { type: 'forge/spec', data: { active: true, slug: 'demo-spec' } },
+      {
+        type: 'forge/spec',
+        data: { active: true, slug: 'demo-spec', stage: null },
+      },
     ])
   })
 })
@@ -240,7 +250,10 @@ describe('enter_spec 切换锚（不同 slug）', () => {
       applies: 'now',
     })
     expect(f.appended).toEqual([
-      { type: 'forge/spec', data: { active: true, slug: 'other-spec' } },
+      {
+        type: 'forge/spec',
+        data: { active: true, slug: 'other-spec', stage: null },
+      },
     ])
     expect(f.pending.get(f.session)).toBeUndefined()
   })
@@ -293,7 +306,7 @@ describe('enter_spec 覆盖挂起的退出（最新为准，不拦截）', () =>
     const out = (await f.run({})) as { ok: boolean; applies: string }
     expect(out.applies).toBe('now')
     expect(f.appended).toEqual([
-      { type: 'forge/spec', data: { active: true, slug: null } },
+      { type: 'forge/spec', data: { active: true, slug: null, stage: null } },
     ])
     expect(f.pending.get(f.session)).toBeUndefined()
   })

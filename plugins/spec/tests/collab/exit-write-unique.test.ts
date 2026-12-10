@@ -76,7 +76,7 @@ describe('行为：recordSpecExit 落 active=false 退出状态', () => {
     const { deps, sink } = assemble(null)
     const result = recordSpecExit(deps, {})
     expect(result.applies).toBe('now')
-    expect(sink.appended).toEqual([{ active: false, slug: null }])
+    expect(sink.appended).toEqual([{ active: false, slug: null, stage: null }])
   })
 
   it('有开启回合：记挂起 active=false 意图，applies = next-step，零日志写入', () => {
