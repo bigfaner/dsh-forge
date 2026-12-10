@@ -128,6 +128,20 @@ describe('adaptAgentNarrationChannel · 消息 source 元数据', () => {
     await channel.send('s1', '正文')
     expect(sourceOf(sent[0]).kind).toBe('forge-dispatch')
   })
+
+  it('注册表以惰性面传入时每次 send 现查：装配后才到场的注册表照常送达（bug d77b961f）', async () => {
+    const { agents, sent } = captureAgents()
+    let arrived = false
+    const channel = adaptAgentNarrationChannel(() =>
+      arrived ? agents : undefined,
+    )
+    await channel.send('s1', '注册表未到场')
+    expect(sent).toHaveLength(0)
+    arrived = true
+    await channel.send('s1', '注册表已到场')
+    expect(sent).toHaveLength(1)
+    expect(sourceOf(sent[0]).kind).toBe('forge-dispatch')
+  })
 })
 
 describe('forgeCommandLineMessage', () => {

@@ -405,8 +405,18 @@ export type NarrationActivationFace = (
  * send 面缺席 = 静默跳过（settle 形态加必达告警——降级为任意会话凭 slug 认领处置）；
  * narrator fail-soft 包装之外的第二道防线。
  */
+/** 叙述通道的注册表取面归一：惰性面现查；对象或现查结果缺 get 函数 = 缺席 */
+function resolveNarrationAgents(
+  agents: AgentLookupFace | (() => AgentLookupFace | undefined),
+): AgentLookupFace | undefined {
+  const resolved = typeof agents === 'function' ? agents() : agents
+  return resolved !== undefined && typeof resolved.get === 'function'
+    ? resolved
+    : undefined
+}
+
 export function adaptAgentNarrationChannel(
-  agents: AgentLookupFace,
+  agents: AgentLookupFace | (() => AgentLookupFace | undefined),
   activate?: NarrationActivationFace,
   diag?: ForgeDiagEmitFace,
 ): NarrationChannel {
@@ -419,6 +429,8 @@ export function adaptAgentNarrationChannel(
       const form = options.form ?? 'notice'
       let target: SendAgentFace | undefined
       let activationFailed = false
+      // 注册表每个消费点现查（AGENTS 1.6）：装配期捕获会把装配时序上的缺席固化为永久缺席
+      const registry = resolveNarrationAgents(agents)
       if (activate !== undefined) {
         try {
           const activated = (await activate(sessionId)) as
@@ -437,7 +449,10 @@ export function adaptAgentNarrationChannel(
         }
       }
       if (target === undefined) {
-        target = agents.get(sessionId) as SendAgentFace | undefined
+        target =
+          registry === undefined
+            ? undefined
+            : (registry.get(sessionId) as SendAgentFace | undefined)
         // 激活失败走 registry 兜底：注册表可持陈旧把手（send 面在场而运行时内件已死，
         // 调用静默无效即零落库——bug 8d1a18bd 同源）——必达告警留痕（激活成功径零日志）。
         if (activationFailed && typeof target?.send === 'function') {
@@ -455,7 +470,9 @@ export function adaptAgentNarrationChannel(
             diag,
             sessionId,
             text,
-            '已失活/无活根或 send 面缺席',
+            registry === undefined
+              ? 'agents 注册表不在场'
+              : '已失活/无活根或 send 面缺席',
           )
         return
       }

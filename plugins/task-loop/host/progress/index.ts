@@ -249,22 +249,83 @@ export function createSubmitSettleDisplay(deps: {
 }
 
 /**
- * 适配层：agents 注册表 → 进度 append 面（第二缝唯一落点）。链 = agents.get(id) →
- * agent.session.append('forge/progress', data)；链上任一环缺席（会话无活根/面漂移/
- * get 抛错）或 append 抛错 = 静默跳过告警——进度事件零循环正确性依赖（fail-soft）。
+ * agents 注册表惰性取面（AGENTS 1.6——每个消费点调用期求值）。装配期把注册表捕成常量，
+ * 会把装配时序上的缺席固化为永久缺席：宿主先装载插件、后启动 agents 服务时，进度面与
+ * 叙述通道终身 no-op 且零信号（bug d77b961f——DSH Desktop 宿主判例）。
+ */
+export type AgentLookupThunk = () => AgentLookupFace | undefined
+
+/** 注册表面归一：对象直接用、惰性面现查；非函数 get = 缺席 */
+export function resolveAgentLookup(
+  agents: AgentLookupFace | AgentLookupThunk | undefined,
+): AgentLookupFace | undefined {
+  const resolved =
+    typeof agents === 'function' ? agents() : (agents ?? undefined)
+  return resolved !== undefined && typeof resolved.get === 'function'
+    ? resolved
+    : undefined
+}
+
+/** 跳过告警节流（同一原因 60 秒内只留一条——进度事件高频，逐条告警会刷屏） */
+const SKIP_WARN_INTERVAL_MS = 60_000
+const skipWarnedAt = new Map<string, number>()
+
+function warnProgressSkipped(
+  diag: ForgeDiagEmitFace | undefined,
+  reason: string,
+  ownerSessionId: string,
+  detail: string,
+): void {
+  const key = `${reason}:${ownerSessionId}`
+  const now = Date.now()
+  const last = skipWarnedAt.get(key)
+  if (last !== undefined && now - last < SKIP_WARN_INTERVAL_MS) return
+  skipWarnedAt.set(key, now)
+  emitForgeDiag(diag, {
+    level: 'warn',
+    event: 'forge-progress',
+    message: `forge progress skipped (${reason}; ${ownerSessionId}): ${detail}`,
+    sessionId: ownerSessionId,
+  })
+}
+
+/**
+ * 适配层：agents 注册表 → 进度 append 面（第二缝唯一落点）。链 = 注册表现查（对象或
+ * 惰性面）→ agents.get(id) → agent.session.append('forge/progress', data)。链上每一环
+ * 缺席都 fail-soft 跳过（进度零循环正确性依赖），但逐环留 warn 诊断指明缺的是哪一环
+ * ——可观测性面自身不得静默失效（AGENTS §7）。
  */
 export function adaptSessionProgressAppend(
-  agents: AgentLookupFace | undefined,
+  agents: AgentLookupFace | AgentLookupThunk | undefined,
   diag?: ForgeDiagEmitFace,
 ): ProgressAppendFace | undefined {
-  if (agents === undefined || typeof agents.get !== 'function') return undefined
+  if (agents === undefined) return undefined
+  if (typeof agents !== 'function' && typeof agents.get !== 'function') {
+    return undefined
+  }
   return {
     append(ownerSessionId: string, data: ForgeProgressEventData): void {
+      const registry = resolveAgentLookup(agents)
+      if (registry === undefined) {
+        warnProgressSkipped(
+          diag,
+          'agents-absent',
+          ownerSessionId,
+          'agents 注册表不在场或劣形（get 非函数）',
+        )
+        return
+      }
       let agent: unknown
       try {
-        agent = agents.get(ownerSessionId)
-      } catch {
-        return // 无活根（会话已关闭/删除）——静默跳过（faces.adaptAgentNarrationChannel 同径）
+        agent = registry.get(ownerSessionId)
+      } catch (cause) {
+        warnProgressSkipped(
+          diag,
+          'agents-get-threw',
+          ownerSessionId,
+          cause instanceof Error ? cause.message : String(cause),
+        )
+        return // 无活根（会话已关闭/删除）——跳过
       }
       const session = (
         agent as
@@ -273,7 +334,19 @@ export function adaptSessionProgressAppend(
           | undefined
       )?.session
       const append = session?.append
-      if (typeof append !== 'function') return // append 面缺席（面漂移/窄面测试）——跳过
+      if (typeof append !== 'function') {
+        warnProgressSkipped(
+          diag,
+          agent === undefined || agent === null
+            ? 'no-live-root'
+            : 'append-absent',
+          ownerSessionId,
+          agent === undefined || agent === null
+            ? 'agents.get 未返回该会话的 agent（无活根）'
+            : 'agent.session.append 不是函数（面漂移）',
+        )
+        return // append 面缺席（面漂移/窄面测试）——跳过
+      }
       try {
         append.call(session, FORGE_PROGRESS_EVENT_TYPE, data)
       } catch (cause) {

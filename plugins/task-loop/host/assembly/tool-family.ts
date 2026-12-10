@@ -274,20 +274,25 @@ export function assembleTaskLoopToolFamily(
   //    （default-assembly reconcile）写等待处理册与工具壳门控/注入消费面必须是同一实例，
   //    此前本地 createLoopRegistry() 自建第二实例致双实例分叉；驱动器/工具壳/回归锚同此一册）──
   const registry: LoopAwaitingRegistry = services.registry
-  const agents = agentsRegistryOf(input.ctx)
-  if (agents === undefined) {
-    // 可降级依赖缺席留痕（依赖声明清账——AGENTS 1.6 现查语义不变，本装配单例只评一次）
+  // agents 注册表惰性取面：每个消费点现查（AGENTS 1.6）。装配期捕成常量会把装配时序上的
+  // 缺席固化为永久缺席——宿主先装载插件后启动 agents 服务时，叙述通道与进度面终身 no-op
+  // 且零信号（bug d77b961f，DSH Desktop 宿主判例）。
+  const agentsOf = (): AgentLookupFace | undefined =>
+    agentsRegistryOf(input.ctx)
+  if (agentsOf() === undefined) {
+    // 可降级依赖装配时缺席留痕——消费点现查，注册表到场即恢复，不是永久降级
     emitForgeDiag(diagEmit, {
       level: 'warn',
       event: 'task-loop-agents',
       message:
-        'agents 注册表缺席（可降级依赖不在场）——叙述通道降级 no-op、循环进度面缺席（循环正确性只依赖宿主事件）',
+        'agents 注册表装配时缺席（可降级依赖）——叙述通道与循环进度面按消费点现查，注册表到场即恢复',
     })
   }
-  const narrationChannel =
-    agents !== undefined
-      ? adaptAgentNarrationChannel(agents, undefined, diagEmit)
-      : { send: async () => {} }
+  const narrationChannel = adaptAgentNarrationChannel(
+    agentsOf,
+    undefined,
+    diagEmit,
+  )
   const spawn = createInProcessDriverSpawn({
     treeGuard: () => defaultWorkerTreeGuard(),
     ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
@@ -625,13 +630,12 @@ export function assembleTaskLoopToolFamily(
     services.containerDirOf !== undefined
       ? { containerDirOf: services.containerDirOf }
       : {}),
-    // 循环进度 append 面（'forge/progress' 会话事件——chatview 进度卡唯一数据源）：agents 注册表
-    // 在场即注入；缺席 = 零发射 fail-soft（循环正确性零依赖）。可观测性面自身不可静默漏接——
-    // 装配回归锚 tests/assembly/progress-wiring.test.ts。
+    // 循环进度 append 面（'forge/progress' 会话事件——chatview 进度卡唯一数据源）：agents
+    // 注册表按消费点现查（惰性面）——装配时缺席不再固化为永久缺席；每一环缺席留 warn
+    // 诊断（bug d77b961f）。可观测性面自身不可静默漏接——装配回归锚
+    // tests/assembly/progress-wiring.test.ts。
     // Root cause: 76224990 派发内核自 plugin-forge 直迁时 progress 模块随迁、装配注入行漏迁。
-    ...(agents !== undefined
-      ? { progress: adaptSessionProgressAppend(agents, diagEmit) }
-      : {}),
+    progress: adaptSessionProgressAppend(agentsOf, diagEmit),
     // 收口复盘事实材料面（机械③指示段「零、事实材料」——运行时目录扫描；缺席 = 材料节缺席）
     ...(services.retroMaterialsOf !== undefined
       ? { retroMaterialsOf: services.retroMaterialsOf }

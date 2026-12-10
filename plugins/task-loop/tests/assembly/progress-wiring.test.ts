@@ -124,17 +124,92 @@ describe('循环进度 append 面生产装配（bug 92069965——装配漏接�
     }
   })
 
-  it('agents 注册表缺席时 progress 面合法缺席（adaptSessionProgressAppend(undefined) = undefined——fail-soft 降级形态保留）', () => {
+  it('agents 注册表缺席时 progress 面仍在场：append 零抛零发射并留 warn 诊断（bug d77b961f——缺席不再静默）', () => {
     const home = mkdtempSync(join(tmpdir(), 'task-loop-progress-asm-'))
     dirs.push(home)
     const services = assembleTaskLoopServices({ home, dbFile: ':memory:' })!
+    const diags: { level: string; event: string; message: string }[] = []
     const family = assembleTaskLoopToolFamily({
       services,
-      ctx: { emit: () => {} },
+      ctx: {
+        emit: (_event: string, payload: Record<string, unknown>) => {
+          const p = payload as {
+            level?: string
+            event?: string
+            message?: string
+          }
+          diags.push({
+            level: p.level ?? '',
+            event: p.event ?? '',
+            message: p.message ?? '',
+          })
+        },
+      },
       diag: () => {},
     })
     try {
-      expect(driverDepsCapture.deps?.progress).toBeUndefined()
+      const progress = driverDepsCapture.deps?.progress
+      expect(progress).not.toBeUndefined()
+      expect(() =>
+        progress!.append('owner-1', {
+          sourceSlug: 'alpha',
+          verb: 'loop',
+          status: 'running',
+          at: Date.now(),
+        }),
+      ).not.toThrow()
+      expect(
+        diags.some(
+          (d) =>
+            d.level === 'warn' &&
+            d.message.includes('forge progress skipped (agents-absent'),
+        ),
+      ).toBe(true)
+    } finally {
+      family.disposeLoop()
+      services.dispose()
+    }
+  })
+
+  it('注册表在装配之后才到场：惰性面现查，进度事件照常落进 owner 会话（bug d77b961f——装配时序缺席不固化为永久缺席）', () => {
+    const home = mkdtempSync(join(tmpdir(), 'task-loop-progress-asm-'))
+    dirs.push(home)
+    const services = assembleTaskLoopServices({ home, dbFile: ':memory:' })!
+    const appended: { type: string; data: unknown }[] = []
+    const lateAgents = {
+      get: (id: string) =>
+        id === 'owner-1'
+          ? {
+              session: {
+                append: (type: string, data: unknown) =>
+                  appended.push({ type, data }),
+              },
+            }
+          : undefined,
+    }
+    let agentsArrived = false
+    const ctx = {
+      emit: () => {},
+      reflect: {
+        get: (name: string) =>
+          name === 'agents' && agentsArrived ? lateAgents : undefined,
+      },
+    }
+    const family = assembleTaskLoopToolFamily({
+      services,
+      ctx,
+      diag: () => {},
+    })
+    try {
+      agentsArrived = true
+      driverDepsCapture.deps!.progress!.append('owner-1', {
+        sourceSlug: 'alpha',
+        verb: 'claim',
+        status: 'running',
+        at: Date.now(),
+      })
+      expect(appended).toHaveLength(1)
+      expect(appended[0]!.type).toBe('forge/progress')
     } finally {
       family.disposeLoop()
       services.dispose()
