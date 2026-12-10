@@ -159,6 +159,7 @@ function applyHandoffEvent(
   return {
     active: false,
     slug: state.slug,
+    stage: state.stage ?? null,
     handoffs: known ? handoffs : [...handoffs, payload.data.slug],
   }
 }

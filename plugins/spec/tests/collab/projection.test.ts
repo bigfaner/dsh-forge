@@ -188,6 +188,7 @@ describe('旧日志全量重放（事件不含 stage）', () => {
     for (const event of events) state = applyForgeSpecEvent(state, event)
     expect(state.active).toBe(false)
     expect(state.slug).toBe('spec-b')
+    expect(state.stage).toBeNull()
     expect(state.handoffs).toEqual(['spec-a', 'spec-b'])
     // 非本域事件同引用门不回退
     const idle = applyForgeSpecEvent(state, {
@@ -211,7 +212,7 @@ describe('旧日志全量重放（事件不含 stage）', () => {
 })
 
 describe('交接事件折叠', () => {
-  it('协作中遇交接：slug 并入交接标记集合，active 置 false', () => {
+  it('协作中遇交接：slug 并入交接标记集合，active 置 false，stage 原样保留', () => {
     const state = applyForgeSpecEvent(
       applyForgeSpecEvent(initForgeSpecState(), enter('spec-a')),
       handoffEvent({ slug: 'spec-a' }),
@@ -219,6 +220,25 @@ describe('交接事件折叠', () => {
     expect(state).toEqual({
       active: false,
       slug: 'spec-a',
+      stage: null,
+      handoffs: ['spec-a'],
+    })
+  })
+
+  it('含 stage 快照的状态遇交接：折叠保留原 stage（不丢键不置 null）', () => {
+    const anchored = applyForgeSpecEvent(
+      initForgeSpecState(),
+      forgeSpecEvent({ active: true, slug: 'spec-a', stage: '待评审' }),
+    )
+    expect(anchored.stage).toBe('待评审')
+    const handed = applyForgeSpecEvent(
+      anchored,
+      handoffEvent({ slug: 'spec-a' }),
+    )
+    expect(handed).toEqual({
+      active: false,
+      slug: 'spec-a',
+      stage: '待评审',
       handoffs: ['spec-a'],
     })
   })
@@ -228,7 +248,12 @@ describe('交接事件折叠', () => {
       initForgeSpecState(),
       handoffEvent({ slug: 'spec-a' }),
     )
-    expect(state).toEqual({ active: false, slug: null, handoffs: ['spec-a'] })
+    expect(state).toEqual({
+      active: false,
+      slug: null,
+      stage: null,
+      handoffs: ['spec-a'],
+    })
   })
 
   it('交接后遇 forge/spec 事件：只覆盖 active 与 slug，交接标记集合不变', () => {
