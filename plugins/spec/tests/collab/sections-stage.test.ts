@@ -248,7 +248,7 @@ describe('renderSpecStageSection（纯渲染：生效状态 + 状态头原料 + 
       ...readLf(
         'tests/fixtures/prompts/spec-state-awaiting-approval.expect.md',
       ).split('\n'),
-      '接下来可做：用户审阅后批准或驳回（驳回须附理由）；用户放弃后流转到已废弃（须附理由）；需要时派专家评审。等用户下令。',
+      '接下来可做：用户审阅后批准，或显式指令驳回（驳回须附理由）；用户放弃后流转到已废弃（须附理由）；需要时派专家评审，评审发现问题经 update_spec、replace_spec_goals 原地修订后重新派评审（重新派 spec-reviewer 调 review_goal，复核行只追加、读最新文档，不经状态流转）。等用户下令。',
     ])
   })
 
@@ -383,8 +383,8 @@ describe('「接下来可做」由状态机边表推出（spec-stage-handoff 13�
     /** 出边 → 该边事项中的标志性短语（同一用户决定覆盖的两条边共用短语）。 */
     const markerOfEdge: Record<string, string> = {
       'draft>awaiting_approval': '送审后流转到待评审',
-      'awaiting_approval>approved': '用户审阅后批准或驳回',
-      'awaiting_approval>draft': '驳回须附理由',
+      'awaiting_approval>approved': '用户审阅后批准',
+      'awaiting_approval>draft': '显式指令驳回',
       'approved>in_progress': '首次派发',
       'in_progress>awaiting_acceptance': '进入待验收',
       'awaiting_acceptance>completed': '用户验收通过',
