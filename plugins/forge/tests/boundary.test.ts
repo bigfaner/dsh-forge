@@ -56,7 +56,7 @@ describe('forge 边界门（静态四查 / 阶段一最小化包面）', () => {
   it('四查① import 白名单：host/ui 源码 import 仅允许五件名（含 /client 子出口——插行激活下五件 client 半侧自注册）/lib-diag/lib-api 子出口（plugin-interaction-contract M1——spec-transition 诊断经 plugin-events 类型化收发；在场守卫逐键直读经 plugin-contracts / expert-squad 子出口常量，裸根仍禁）/cordis/相对/node:（禁 db、禁其它跨插件 import）', () => {
     const ALLOWED = [
       /^@dsh-forge\/(?:project|spec|task-loop|expert-squad|knowledge)(?:\/(?:client|typert))?$/,
-      /^@dsh-forge\/lib-diag$/,
+      /^@dsh-forge\/lib-diag(?:\/appender)?$/,
       /^@dsh-forge\/lib-api\/(?:plugin-events|plugin-contracts|expert-squad)$/,
       /^@deepseek-ai\/cordis$/,
       /^\./,

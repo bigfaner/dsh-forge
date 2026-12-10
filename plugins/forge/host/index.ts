@@ -16,12 +16,11 @@
 // 后激活一侧必然同步问询到对侧在场并 loud-fail）。
 // Workbench 生长点：forge-workbench 期 read/orchestrate 目录、内部 RPC 与自有 host
 // 逻辑在此随包构建自动并入——六插行与 file: 依赖零变化。
+import { consoleDiagFallback, emitDiag } from '@dsh-forge/lib-diag'
 import {
   attachDiagAppender,
-  consoleDiagFallback,
-  emitDiag,
   type AttachedDiagAppender,
-} from '@dsh-forge/lib-diag'
+} from '@dsh-forge/lib-diag/appender'
 import {
   answerForgePluginPresenceQueries,
   emitForgeExpertRootDeclared,

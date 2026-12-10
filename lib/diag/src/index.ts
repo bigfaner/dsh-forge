@@ -10,18 +10,6 @@ export {
   type DiagProcess,
 } from './diag.js'
 export {
-  DiagAppender,
-  attachDiagAppender,
-  isDiagEventPayload,
-  logFileNameFor,
-  type AppenderCounters,
-  type AppenderDriver,
-  type AppenderOptions,
-  type AttachedDiagAppender,
-  type DiagLine,
-  type DiagSubscribeFace,
-} from './appender.js'
-export {
   judgePluginDepAbsence,
   type AbsenceDiagnosis,
   type FiberDepSnapshot,
