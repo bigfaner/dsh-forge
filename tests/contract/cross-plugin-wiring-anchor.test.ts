@@ -2817,8 +2817,9 @@ describe('inject 名单扫描严格变体（依赖声明清账——元素解析
         'systemPrompt',
       ].sort(),
     )
+    // knowledge：connection 随旧运输面退役（knowledge-typert-data-path——数据通路改走 Typert）
     expect(sortedKeys(byPlugin.get('knowledge') ?? [])).toEqual(
-      ['connection', 'systemPrompt', 'tools', 'workspaceRegistry'].sort(),
+      ['systemPrompt', 'tools', 'workspaceRegistry'].sort(),
     )
     expect(sortedKeys(byPlugin.get('project') ?? [])).toEqual(
       ['systemPrompt', 'tools', 'workspaceRegistry'].sort(),
