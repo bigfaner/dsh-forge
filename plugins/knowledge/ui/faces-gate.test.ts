@@ -64,7 +64,7 @@ function makeApplyCtx(
   deps: readonly (readonly string[])[]
 } {
   const mixins: Array<(fiberCtx: unknown) => unknown> = []
-  const deps: readonly (readonly string[])[] = []
+  const deps: Array<readonly string[]> = []
   const ctx: Record<string, unknown> = {
     slots,
     locale,

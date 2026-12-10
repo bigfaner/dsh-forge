@@ -21,6 +21,13 @@ const NAMESPACES_ANCHORS = [
   FORGE_KNOWLEDGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY,
 ] as const
 
+/** 官方 RemoteNamespaceService 手写同型（cordis Service 为 abstract——具象子类声明服务键） */
+class FakeNamespaceService extends Service {
+  constructor(ctx: Context) {
+    super(ctx, 'remote.forgeKnowledge')
+  }
+}
+
 /** 官方 ClientRemoteService 手写同型（$mount 异步建 forgeKnowledge namespace 子 Service） */
 class FakeClientRemote extends Service {
   private readonly withNamespace: boolean
@@ -36,7 +43,7 @@ class FakeClientRemote extends Service {
     this.ctx.plugin({
       name: 'remote.forgeKnowledge',
       apply: (scope: CordisContext) => {
-        const svc = new Service(scope, 'remote.forgeKnowledge')
+        const svc = new FakeNamespaceService(scope)
         // 官方 RemoteNamespaceService.installDirect 同型：方法 = getter 函数属性，
         // 返回 RemoteResult 信封（成功裸值包 ok；typed 失败包 error code/details）
         Object.defineProperty(svc, 'browse', {
@@ -160,7 +167,7 @@ describe('forgeKnowledge face 解析（真实 cordis 握手面回归钉）', () 
     >([{ id: 'ns1', kind: 'dsh-workspace' }])
     // 失败支 → RpcClientError（code 与 details 保真）
     const failure = await client.knowledge
-      .entryDetail({ entryId: 404 })
+      .entryDetail({ projectId: 'p1', entryId: 404 })
       .catch((error: unknown) => error)
     expect(failure).toBeInstanceOf(RpcClientError)
     expect((failure as RpcClientError).code).toBe('ERR_ENTRY_NOT_FOUND')
