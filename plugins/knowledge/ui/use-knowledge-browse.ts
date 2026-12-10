@@ -2,7 +2,7 @@
 // 知识浏览数据装载（定位：业务——UF-6 浏览主体的 forge:knowledge/* 消费面）。
 // 数据纪律（AC5 索引直读首显不阻塞）：
 //   - 全量装载 = listEntries（项目库无过滤底表）∥ listEntries(scopeFilter='global')（全局源）
-//     ∥ browse（域树聚合）∥ projects.get（项目名 + 知识目录位置——空库引导文案数据）四路并发，
+//     ∥ browse（域树聚合）∥ namespaces.getNamespace（namespace 元数据——空库引导文案数据）四路并发，
 //     索引缓存直读即瞬时呈现；双源卡片分组合流（G-1——项目组在前全局组在后，mergeScopedCards）；
 //   - 过滤重拉 = 项目源 listEntries(域前缀 + 关键词 + 状态片) ∥ 全局源同过滤 + scopeFilter='global'
 //     双请求合流 ∥ browse 域树重建——旧卡片保持可见（busy 标注），
@@ -29,18 +29,15 @@ import type {
   KnowledgeCard,
 } from '@dsh-forge/lib-api/dto/knowledge'
 import {
-  currentDefaultRpcClientFactory,
   rpcUiState,
   RpcClientError,
-  type ForgeRpcClient,
   type RpcClientFactory,
   type RpcUiStateKind,
 } from './rpc-channels.js'
+import { createKnowledgeRpcClient, type KnowledgeRpcClient } from './rpc.js'
 
-/** 缺省工厂（页内缺省缝——apply 期装配分流安装；模块级常量保引用稳定——hook deps 安全） */
-const defaultClientFactory: RpcClientFactory = () =>
-  currentDefaultRpcClientFactory()()
-import { deriveKnowledgeDir } from '@dsh-forge/lib-path/path-key'
+/** 缺省工厂（client 单源 = ui/rpc.ts createKnowledgeRpcClient——Typert 遥控器真身；页内可变缺省缝已退役） */
+const defaultClientFactory: RpcClientFactory = () => createKnowledgeRpcClient()
 import {
   EMPTY_FILTER,
   EMPTY_MULTI_SELECT,
@@ -103,7 +100,7 @@ export interface KnowledgeBrowseState {
   readonly busy: boolean
   readonly error: BrowseErrorInfo | undefined
   readonly projectName: string
-  /** 知识目录绝对路径（空库引导说明位；projects.get 失败/缺席 = null） */
+  /** 知识目录绝对路径（空库引导说明位；namespaces.getNamespace 失败/缺席 = null） */
   readonly knowledgeDir: string | null
   /** 多选模式态（SC-F——态机单一来源 = multiSelectReducer，返回面合并注入） */
   readonly multiSelect: MultiSelectState
@@ -172,26 +169,22 @@ export function mapBrowseError(error: unknown): BrowseErrorInfo {
   }
 }
 
-/** 项目元数据窄切片（projects.get 的浏览消费面） */
+/** namespace 元数据窄切片（namespaces.getNamespace 的浏览消费面） */
 interface ProjectMeta {
   projectName: string
   knowledgeDir: string | null
 }
 
-/** 项目元数据拉取（fail-soft：get null / 失败 = 名称空 + 目录 null——浏览主数据不因此失败）。
- *  知识目录 = wsPath 缺省派生 `<工作区>/.knowledge`（knowledge_dir 列退役后产品口径恒缺省——
- *  派生单源 = @dsh-forge/lib-path path-key deriveKnowledgeDir（1.4 下沉共享单源））。 */
+/** namespace 元数据拉取（fail-soft：失败 = 名称空 + 目录 null——浏览主数据不因此失败）。
+ *  namespace 行仅 {id, kind}——name/wsPath 无独立字段：projectName 临时以 id 承载、
+ *  knowledgeDir 恒 null（deriveKnowledgeDir 缺省派生的回接归任务 10 消费点改接）。 */
 async function fetchProjectMeta(
-  client: ForgeRpcClient,
+  client: KnowledgeRpcClient,
   projectId: string,
 ): Promise<ProjectMeta> {
   try {
-    const project = await client.projects.get(projectId)
-    return {
-      projectName: project?.name ?? '',
-      knowledgeDir:
-        project === null ? null : deriveKnowledgeDir(project.wsPath),
-    }
+    const namespace = await client.namespaces.getNamespace(projectId)
+    return { projectName: namespace.id, knowledgeDir: null }
   } catch {
     return { projectName: '', knowledgeDir: null }
   }
@@ -203,7 +196,7 @@ async function fetchProjectMeta(
  * 项目主数据。
  */
 async function fetchGlobalCards(
-  client: ForgeRpcClient,
+  client: KnowledgeRpcClient,
   projectId: string,
 ): Promise<readonly KnowledgeCard[]> {
   try {
@@ -233,7 +226,7 @@ export function mergeScopedCards(
  * 保 code 映射），全局源 fail-soft 回空。
  */
 export async function loadBrowseBundle(
-  client: ForgeRpcClient,
+  client: KnowledgeRpcClient,
   projectId: string,
 ): Promise<BrowseFetch<BrowseBundle>> {
   try {
@@ -256,7 +249,7 @@ export async function loadBrowseBundle(
 /** 过滤重拉（纯异步面）：项目源 listEntries(过滤) ∥ 全局源 listEntries(过滤+scopeFilter='global')
  *  双请求合流（同一过滤片 AND 交集语义在服务端各自执行——客户端零过滤语义铁律维持） */
 export async function fetchFilteredCards(
-  client: ForgeRpcClient,
+  client: KnowledgeRpcClient,
   projectId: string,
   filter: BrowseFilter,
 ): Promise<BrowseFetch<readonly KnowledgeCard[]>> {
@@ -273,7 +266,7 @@ export async function fetchFilteredCards(
 
 /** 过滤重拉的全局源（entriesQueryOf 第三参出键 scopeFilter='global'；fail-soft 同 fetchGlobalCards） */
 async function fetchFilteredGlobalCards(
-  client: ForgeRpcClient,
+  client: KnowledgeRpcClient,
   projectId: string,
   filter: BrowseFilter,
 ): Promise<readonly KnowledgeCard[]> {
@@ -305,7 +298,7 @@ export type LoadApply =
  * （重试/跨项目装载不打散过滤语义——cards 与当前过滤条件保持一致）。
  */
 export async function runFullLoad(
-  client: ForgeRpcClient,
+  client: KnowledgeRpcClient,
   projectId: string,
   filter: BrowseFilter,
 ): Promise<LoadApply> {
@@ -341,7 +334,7 @@ export function initialBrowseState(): KnowledgeBrowseState {
  *  目录即域（SC-H）：树每次重拉与 knowledgeDir 现盘对账（带外新建目录即时在场）；
  *  browse 失败 fail-soft（保留旧树，卡片重拉不受牵连）。 */
 export async function runFilteredLoad(
-  client: ForgeRpcClient,
+  client: KnowledgeRpcClient,
   projectId: string,
   filter: BrowseFilter,
 ): Promise<LoadApply> {
@@ -464,7 +457,7 @@ export function browseActions(
 
 /** entryAction 执行入口（全动词共用——runEntryActionRequest 单点透传通道） */
 export async function runEntryActionRequest(
-  client: ForgeRpcClient,
+  client: KnowledgeRpcClient,
   request: EntryActionRequest,
 ): Promise<BrowseFetch<EntryActionReceipt>> {
   try {
@@ -479,7 +472,7 @@ export async function runEntryActionRequest(
  * 回执归一 BrowseFetch（永不 reject）——逐条回执文案分派归 entryActionNotice。
  */
 export async function runEntryAction(
-  client: ForgeRpcClient,
+  client: KnowledgeRpcClient,
   projectId: string,
   action: EntryActionVerb,
   entryIds: readonly number[],
@@ -556,7 +549,7 @@ export function multiSelectActions(
  * 激活翻转（false→true）即全量重拉（epoch 递增 → fullKey 变更 → bundle 三路并发——
  * 热度等使用事件计数随激活刷新，卡片缓存先行不闪骨架）。
  * @param projectId - 当前项目（视图态注入——3.8 装配接线）
- * @param makeClient - RPC client 构造器（缺省 = 页内缺省缝工厂 currentDefaultRpcClientFactory；注入 = 测试面）
+ * @param makeClient - RPC client 构造器（缺省 = createKnowledgeRpcClient 真身；注入 = 显式 props）
  * @param active - 视图激活态（缺省 true = 无激活机制面——单测/常挂载直载）
  */
 export function useKnowledgeBrowse(

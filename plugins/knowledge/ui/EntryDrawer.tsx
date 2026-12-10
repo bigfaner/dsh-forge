@@ -42,15 +42,11 @@ import {
 import type { EntryDetail } from '@dsh-forge/lib-api/dto/knowledge'
 import { EmptyState, ErrorBar, StateChip } from './components.js'
 import { MD_PREVIEW_MARKDOWN_LABELS, MarkdownDoc } from './components-mirror.js'
-import {
-  currentDefaultRpcClientFactory,
-  type ForgeRpcClient,
-  type RpcClientFactory,
-} from './rpc-channels.js'
+import { type RpcClientFactory } from './rpc-channels.js'
+import { createKnowledgeRpcClient, type KnowledgeRpcClient } from './rpc.js'
 
-/** 缺省工厂（页内缺省缝——apply 期装配分流安装；模块级常量保引用稳定——hook deps 安全） */
-const defaultClientFactory: RpcClientFactory = () =>
-  currentDefaultRpcClientFactory()()
+/** 缺省工厂（client 单源 = ui/rpc.ts createKnowledgeRpcClient——Typert 遥控器真身；页内可变缺省缝已退役） */
+const defaultClientFactory: RpcClientFactory = () => createKnowledgeRpcClient()
 import { mapBrowseError, type BrowseErrorInfo } from './use-knowledge-browse.js'
 import { entryActionFailureText } from './browse-model.js'
 import {
@@ -169,7 +165,7 @@ export type EntryActionOutcome =
  * 请求级拒收 = typed error 归一。
  */
 export async function runEntryMetaEdit(
-  client: ForgeRpcClient,
+  client: KnowledgeRpcClient,
   projectId: string,
   entryId: number,
   draft: KnEditDraft,
@@ -205,7 +201,7 @@ export async function runEntryMetaEdit(
  * （forge:knowledge/entryAction confirm/reject——副作用语义逐位一致）。
  */
 export async function runEntryVerdict(
-  client: ForgeRpcClient,
+  client: KnowledgeRpcClient,
   projectId: string,
   action: 'confirm' | 'reject',
   entryId: number,
@@ -321,7 +317,7 @@ export type EntryDetailFetch =
  * 不预载全库，browse/listEntries/heat 零调用）；typed error 经 mapBrowseError 三态归一。
  */
 export async function fetchEntryDetail(
-  client: ForgeRpcClient,
+  client: KnowledgeRpcClient,
   projectId: string,
   entryId: number,
 ): Promise<EntryDetailFetch> {
@@ -1144,7 +1140,7 @@ export interface EntryDrawerProps {
   readonly entryId: number | null
   /** 关闭（Esc / ✕）——浏览上下文归装配方持有（本件不触碰过滤态） */
   readonly onClose: () => void
-  /** RPC client 构造器（缺省 = 页内缺省缝工厂 currentDefaultRpcClientFactory——apply 期装配分流选定面；注入 = 测试面） */
+  /** RPC client 构造器（client 单源 = ui/rpc.ts createKnowledgeRpcClient——注入 = 显式 props） */
   readonly makeClient?: RpcClientFactory
   /** 元数据时间标签基准（缺省当次渲染时刻） */
   readonly now?: number

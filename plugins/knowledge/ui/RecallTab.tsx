@@ -47,17 +47,15 @@ import {
 import { EmptyState, ErrorBar, SkeletonRows, StateChip } from './components.js'
 import { MarkdownDoc, MD_PREVIEW_MARKDOWN_LABELS } from './components-mirror.js'
 import {
-  currentDefaultRpcClientFactory,
   rpcUiState,
   RpcClientError,
-  type ForgeRpcClient,
   type RpcClientFactory,
   type RpcUiStateKind,
 } from './rpc-channels.js'
+import { createKnowledgeRpcClient, type KnowledgeRpcClient } from './rpc.js'
 
-/** 缺省工厂（页内缺省缝——apply 期装配分流安装；模块级常量保引用稳定——hook deps 安全） */
-const defaultClientFactory: RpcClientFactory = () =>
-  currentDefaultRpcClientFactory()()
+/** 缺省工厂（client 单源 = ui/rpc.ts createKnowledgeRpcClient——Typert 遥控器真身；页内可变缺省缝已退役） */
+const defaultClientFactory: RpcClientFactory = () => createKnowledgeRpcClient()
 import {
   recallCallHead,
   recallDatetimeLabel,
@@ -95,7 +93,7 @@ export type RecallFetch =
 
 /** 单次拉取（纯异步面）：唯一通道 = forge:knowledge/sessionRecall */
 export async function fetchSessionRecall(
-  client: ForgeRpcClient,
+  client: KnowledgeRpcClient,
   q: SessionRecallQuery,
 ): Promise<RecallFetch> {
   try {
@@ -257,7 +255,7 @@ export type RecallFeedbackSubmit =
  * 分派文案 + 服务 message；请求级拒收 = typed error 信封/异常归一。
  */
 export async function submitRecallFeedback(
-  client: ForgeRpcClient,
+  client: KnowledgeRpcClient,
   req: RecallFeedbackRequest,
 ): Promise<RecallFeedbackSubmit> {
   try {
@@ -298,7 +296,7 @@ export function initialRecallEntryState(): RecallEntryState {
 
 /** 详情拉取（纯异步面）：唯一通道 = forge:knowledge/entryDetail（按需读取，不预载） */
 export async function fetchRecallEntryDetail(
-  client: ForgeRpcClient,
+  client: KnowledgeRpcClient,
   projectId: string,
   entryId: number,
 ): Promise<
@@ -1519,7 +1517,15 @@ export function ForgeRecallView(props: ForgeRecallViewProps): ReactNode {
   const projectId = projectAnchorOf({
     sessionId: props.sessionId ?? null,
     workspaces,
-    projects: projectsState.phase === 'ready' ? projectsState.projects : [],
+    // 锚推导行投影（临时窄化）：namespace 行仅 {id, kind}——workspaceId 临时以 id 承载
+    // （归属消费点改接归任务 10）
+    projects:
+      projectsState.phase === 'ready'
+        ? projectsState.namespaces.map((ns) => ({
+            id: ns.id,
+            workspaceId: ns.id,
+          }))
+        : [],
   })
   return (
     <div className="dswf-session-pane dswf-view-pane" data-dswf-pane="recall">

@@ -3,14 +3,12 @@
 // keyed-section.ts 正本读源核销后落座；bundle 自含副本逐字 pin = mirrors-pin）呈现本项目
 // 知识库目录只读节。单向：零写面零 configForms 依赖；目录值 = deriveKnowledgeDir 缺省派生
 // 单源（@dsh-forge/lib-path path-key——use-knowledge-browse 空库引导同源，产品口径恒缺省
-// 派生；host config.knowledgeDir 显式覆盖的回读通道不在本批范围）。锚解析判据 = 唯一非
-// archived 项目充锚（project detail-section 同型——零/多项目/拉取失败不猜锚 fail-soft）。
+// 派生；host config.knowledgeDir 显式覆盖的回读通道不在本批范围）。锚解析判据 = 唯一
+// namespace 充锚（零/多/拉取失败不猜锚 fail-soft）。
 import { useEffect, useState, type ReactNode } from 'react'
 import { deriveKnowledgeDir } from '@dsh-forge/lib-path/path-key'
-import {
-  currentDefaultRpcClientFactory,
-  type RpcClientFactory,
-} from './rpc-channels.js'
+import { createKnowledgeRpcClient } from './rpc.js'
+import { type RpcClientFactory } from './rpc-channels.js'
 
 /** 节 keyed 占用键（官方 SlotCore keyed 槽判同键；e2e/排障锚——单源 = @dsh-forge/lib-ui keyed-sections）。 */
 export { KNOWLEDGE_DIR_SECTION_KEY } from '@dsh-forge/lib-ui/keyed-sections'
@@ -25,20 +23,24 @@ export type KnowledgeDirAnchorPhase =
   | { readonly state: 'absent' }
 
 /**
- * 锚解析（纯异步面，mount 期单拉）：projects.list 唯一非 archived 行充锚 → 缺省派生
- * 知识目录。absent 三形态均 fail-soft（拉取失败 console.warn 留痕不静默——AGENTS §7）。
+ * 锚解析（纯异步面，mount 期单拉）：namespaces.listNamespaces 唯一行充锚 → 缺省派生
+ * 知识目录。absent 形态均 fail-soft（拉取失败 console.warn 留痕不静默——AGENTS §7）。
+ * 临时窄化注记：namespace 行仅 {id, kind}——workspace 路径字段随 lib-api
+ * KnowledgeNamespace 落地回接（归任务 10），临时以 id 充派生输入。
  */
 export async function loadKnowledgeDirAnchor(
   makeClient: RpcClientFactory,
 ): Promise<KnowledgeDirAnchorPhase> {
   try {
-    const projects = await makeClient().projects.list()
-    const live = projects.filter((row) => !row.archived)
-    if (live.length !== 1) return { state: 'absent' }
-    return { state: 'ready', knowledgeDir: deriveKnowledgeDir(live[0]!.wsPath) }
+    const namespaces = await makeClient().namespaces.listNamespaces()
+    if (namespaces.length !== 1) return { state: 'absent' }
+    return {
+      state: 'ready',
+      knowledgeDir: deriveKnowledgeDir(namespaces[0]!.id),
+    }
   } catch (cause) {
     console.warn(
-      '[dsh-forge/knowledge] knowledge-dir section projects.list failed——节退 null（fail-soft）',
+      '[dsh-forge/knowledge] knowledge-dir section namespaces.listNamespaces failed——节退 null（fail-soft）',
       cause,
     )
     return { state: 'absent' }
@@ -91,7 +93,7 @@ export function KnowledgeDirSectionView(props: {
 export function KnowledgeDirSection(
   props: { readonly makeClient?: RpcClientFactory } = {},
 ): ReactNode {
-  const makeClient = props.makeClient ?? currentDefaultRpcClientFactory()
+  const makeClient = props.makeClient ?? createKnowledgeRpcClient
   const [phase, setPhase] = useState<KnowledgeDirAnchorPhase>({
     state: 'loading',
   })

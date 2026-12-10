@@ -50,12 +50,8 @@ import {
   KNOWLEDGE_DIR_SECTION_KEY,
   KNOWLEDGE_DIR_SECTION_LABEL,
 } from './knowledge-dir-section.js'
-import {
-  currentDefaultRpcClientFactory,
-  installDefaultRpcClientFactory,
-  resolveRpcClientFactory,
-  type RpcClientFactory,
-} from './rpc-channels.js'
+import { type RpcClientFactory } from './rpc-channels.js'
+import { createKnowledgeRpcClient } from './rpc.js'
 import { KNOWLEDGE_REMOTE_CONTRIBUTION } from './remote.js'
 import {
   forgeKnowledgeFaceOf,
@@ -64,9 +60,8 @@ import {
   resetKnowledgeRemoteMountSettled,
 } from './rpc.js'
 
-/** 缺省工厂（页内缺省缝——apply 期装配分流安装；模块级常量保引用稳定） */
-const defaultClientFactory: RpcClientFactory = () =>
-  currentDefaultRpcClientFactory()()
+/** 缺省工厂（client 单源 = ui/rpc.ts createKnowledgeRpcClient——Typert 遥控器真身；页内可变缺省缝已退役） */
+const defaultClientFactory: RpcClientFactory = () => createKnowledgeRpcClient()
 
 /** 官方 main 面板 keyed 槽名（ui-layout AppFrame root——官方全局面板径） */
 export const MAIN_SLOT = 'main'
@@ -274,12 +269,9 @@ function applyKnowledgeFaces(ctx: unknown): void {
     return
   }
   registerKnowledgeLocale(locale, rec ?? {})
-  // fix-9 装配期运输面分流（一次求值——ctx.connection.rpc 在场走 connection 面，
-  // 缺席回落 preload 面）：选定 factory ① 安装页内缺省缝（anchored-projects 镜像
-  // pin 逐字面签名不动——useForgeProjects 缺省参经缝换面）；② inject 递达各数据
-  // 消费面（面板/召回/目录节——bridge 注入同型先例，消费面签名不动）。
-  const makeClient = resolveRpcClientFactory(ctx)
-  installDefaultRpcClientFactory(makeClient)
+  // client 取面（单源 = createKnowledgeRpcClient——Typert forgeKnowledge 遥控器真身；
+  // 页内可变缺省缝已退役——faces inject 递达各数据消费面，显式 props 注入为唯一换面径）。
+  const makeClient = defaultClientFactory
   try {
     const kn = registerKnowledgeFaces(slots, locale, undefined, makeClient)
     console.info(

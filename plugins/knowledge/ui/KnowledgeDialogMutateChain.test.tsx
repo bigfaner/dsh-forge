@@ -8,14 +8,12 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { describe, expect, it } from 'vitest'
 import type {
+  EntryActionReceipt,
   EntryDetail,
   KnowledgeCard,
+  RecallFeedbackOutcome,
 } from '@dsh-forge/lib-api/dto/knowledge'
-import {
-  KNOWLEDGE_CHANNELS,
-  PROJECTS_CHANNELS,
-} from '@dsh-forge/lib-api/channels'
-import { createForgeRpcClient, type ForgeRpcClient } from './rpc-channels.js'
+import type { KnowledgeRpcClient } from './rpc.js'
 import { EntryDrawer } from './EntryDrawer.js'
 import { KnowledgeView } from './KnowledgeView.js'
 
@@ -43,18 +41,6 @@ const DETAIL: EntryDetail = {
   body: '正文。',
 }
 
-const PROJECT = {
-  id: 'p-1',
-  workspaceId: 'w-1',
-  wsPath: 'Z:/ws/demo',
-  name: 'demo',
-  forgeDir: 'Z:/ws/demo/.forge',
-  forgeDirExternal: false,
-  archived: false,
-  createdAt: '2026-10-01T00:00:00.000Z',
-  updatedAt: '2026-10-01T00:00:00.000Z',
-}
-
 const NODES = [
   {
     domainPath: '前端',
@@ -66,33 +52,41 @@ const NODES = [
 ]
 
 interface Stub {
-  readonly client: ForgeRpcClient
+  readonly client: KnowledgeRpcClient
   listEntriesCalls(): number
   readonly entryActions: unknown[]
-  setEntryActionReceipt(receipt: unknown): void
+  setEntryActionReceipt(receipt: EntryActionReceipt): void
 }
 
 function stubClient(): Stub {
   let listEntriesCount = 0
-  let receipt: unknown = { results: [{ entryId: 7, outcome: 'success' }] }
+  let receipt: EntryActionReceipt = {
+    results: [{ entryId: 7, outcome: 'success' }],
+  }
   const entryActions: unknown[] = []
-  const client = createForgeRpcClient(async (channel, payload) => {
-    const data = await (async (): Promise<unknown> => {
-      if (channel === KNOWLEDGE_CHANNELS.listEntries) {
+  const client: KnowledgeRpcClient = {
+    knowledge: {
+      browse: async () => NODES,
+      listEntries: async () => {
         listEntriesCount++
         return [CARD]
-      }
-      if (channel === KNOWLEDGE_CHANNELS.browse) return NODES
-      if (channel === PROJECTS_CHANNELS.get) return PROJECT
-      if (channel === KNOWLEDGE_CHANNELS.entryDetail) return DETAIL
-      if (channel === KNOWLEDGE_CHANNELS.entryAction) {
-        entryActions.push(payload)
+      },
+      entryDetail: async () => DETAIL,
+      entryAction: async (req) => {
+        entryActions.push(req)
         return receipt
-      }
-      throw new Error(`unexpected channel: ${String(channel)}`)
-    })()
-    return { ok: true as const, data }
-  })
+      },
+      heat: async () => [],
+      sessionRecall: async () => [],
+      recallFeedback: async (): Promise<RecallFeedbackOutcome> => ({
+        results: [],
+      }),
+    },
+    namespaces: {
+      listNamespaces: async () => [],
+      getNamespace: async () => ({ id: 'p-1', kind: 'dsh-workspace' }),
+    },
+  }
   return {
     client,
     listEntriesCalls: () => listEntriesCount,
@@ -125,7 +119,9 @@ function modalConfirmButton(scope: ParentNode): HTMLElement {
 }
 
 describe('EntryDrawer（dialog 动作 → onMutated 通知接线）', () => {
-  async function mount(overrides: Partial<{ receipt: unknown }> = {}): Promise<{
+  async function mount(
+    overrides: Partial<{ receipt: EntryActionReceipt }> = {},
+  ): Promise<{
     container: HTMLElement
     root: ReturnType<typeof createRoot>
     stub: Stub
@@ -263,7 +259,7 @@ describe('KnowledgeView（装配级：dialog 动作成功 → 浏览列表重拉
     rerender(): Promise<void>
   }> {
     const stub = stubClient()
-    const makeClient = (): ForgeRpcClient => stub.client // 恒等工厂（引用稳定——防重渲染触发浏览 effect 重拉假阳性）
+    const makeClient = (): KnowledgeRpcClient => stub.client // 恒等工厂（引用稳定——防重渲染触发浏览 effect 重拉假阳性）
     const container = document.createElement('div')
     document.body.append(container)
     const root = createRoot(container)

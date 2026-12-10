@@ -31,7 +31,7 @@ import {
   type RecallLoadState,
 } from './RecallTab.js'
 import { recallSnapshotMeta, recallTurnsOf } from './recall-model.js'
-import type { ForgeRpcClient } from './rpc-channels.js'
+import type { KnowledgeRpcClient } from './rpc.js'
 
 const hit = (over: Partial<RecallGroupHit>): RecallGroupHit => ({
   rowId: 1,
@@ -424,8 +424,8 @@ describe('recallSnapshotParts（read 快照头行拆分——Modal 承载归装�
 })
 
 describe('submitRecallFeedback / recallFeedbackFailureText（第七通道消费面）', () => {
-  const clientOf = (impl: () => Promise<unknown>): ForgeRpcClient =>
-    ({ knowledge: { recallFeedback: impl } }) as unknown as ForgeRpcClient
+  const clientOf = (impl: () => Promise<unknown>): KnowledgeRpcClient =>
+    ({ knowledge: { recallFeedback: impl } }) as unknown as KnowledgeRpcClient
 
   it('成功回执 ok；逐行 failure 归一失败文案；请求级拒收/异常归一 message', async () => {
     const ok = await submitRecallFeedback(
@@ -492,7 +492,9 @@ describe('recallLoadPlan / runRecallLoad / applyRecallOutcome 装载机械（改
     expect(recallLoadPlan({ projectId: null, sessionId: 's-1' })).toBe('idle')
   })
   it('plan=fetch：loading 起步 → ready 落点；失败 → error（fail-soft）', async () => {
-    const clientOf = (out: readonly RecallGroup[] | Error): ForgeRpcClient =>
+    const clientOf = (
+      out: readonly RecallGroup[] | Error,
+    ): KnowledgeRpcClient =>
       ({
         knowledge: {
           sessionRecall: async () => {
@@ -500,7 +502,7 @@ describe('recallLoadPlan / runRecallLoad / applyRecallOutcome 装载机械（改
             return out
           },
         },
-      }) as unknown as ForgeRpcClient
+      }) as unknown as KnowledgeRpcClient
     const steps = await runRecallLoad(
       { projectId: 'p-1', sessionId: 's-1' },
       () => clientOf(groups),
@@ -516,7 +518,7 @@ describe('recallLoadPlan / runRecallLoad / applyRecallOutcome 装载机械（改
   it('plan=idle → 复位空态', async () => {
     const idle = await runRecallLoad(
       { projectId: null, sessionId: 's-1' },
-      () => ({}) as ForgeRpcClient,
+      () => ({}) as KnowledgeRpcClient,
     )
     expect(
       applyRecallOutcome(
@@ -545,7 +547,7 @@ describe('mapRecallError / fetchSessionRecall 错误归一（永不 reject）', 
   it('fetchSessionRecall：ok 透传 groups / error 归一', async () => {
     const okClient = {
       knowledge: { sessionRecall: async () => groups },
-    } as unknown as ForgeRpcClient
+    } as unknown as KnowledgeRpcClient
     const ok = await fetchSessionRecall(okClient, {
       projectId: 'p-1',
       sessionId: 's-1',

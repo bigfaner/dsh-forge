@@ -53,7 +53,16 @@ export function ForgeKnowledgePanel(
     workspaces,
     anchor: workspacesAnchor,
   } = useAnchoredProjects(props.useWorkspaces)
-  const projects = projectsState.phase === 'ready' ? projectsState.projects : []
+  // 锚推导行投影（临时窄化）：namespace 行仅 {id, kind}——workspaceId/name 无独立字段，
+  // 临时以 id 承载（归属/name 消费点改接归任务 10）
+  const projects =
+    projectsState.phase === 'ready'
+      ? projectsState.namespaces.map((ns) => ({
+          id: ns.id,
+          workspaceId: ns.id,
+          name: ns.id,
+        }))
+      : []
   // 主视图会话（fix-bug 多项目锚定）：锚子件效应上抛——首帧 null（SSR/非壳载体降级同径）
   const [mainSessionId, setMainSessionId] = useState<string | null>(null)
   const derivedProjectId = projectAnchorOf({
@@ -61,10 +70,11 @@ export function ForgeKnowledgePanel(
     workspaces,
     projects,
   })
-  // 范围切换行集（archived 排除——hero 弹层同口径）+ 显式拾取（粘性优先，fix-bug 切换控件）
-  const scopeProjects = projects
-    .filter((project) => !project.archived)
-    .map((project) => ({ id: project.id, name: project.name }))
+  // 范围切换行集（namespace 行无 archived 概念——全量在集）+ 显式拾取（粘性优先，fix-bug 切换控件）
+  const scopeProjects = projects.map((project) => ({
+    id: project.id,
+    name: project.name,
+  }))
   const [pickedProjectId, setPickedProjectId] = useState<string | null>(null)
   const projectId =
     pickedProjectAnchor(pickedProjectId, scopeProjects) ?? derivedProjectId

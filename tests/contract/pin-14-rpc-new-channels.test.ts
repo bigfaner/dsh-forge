@@ -6,11 +6,12 @@
 // M2-α 增补：proposals 四通道 RPC 面整体退役（插件零消费，装配已于 4206f66e 拆除）——
 // contracts 词汇面、host ipc 注册器、dto 负载映射随删，本 pin 的 proposals 行同步退役。
 // 1.7 改锚注记：apps/host ipc 注册面（settings-rpc/features-rpc/m2-wiring）与 apps/web client
-// 消费面随 apps/ 退役——消费面对账改锚 plugins/knowledge/ui/rpc-channels.ts（装配缝归插件域
-// 后 forge:* channels 传输 client 的唯一正本，dock-tabs 与 knowledge 消费面一律经本件再导出）。
+// 消费面随 apps/ 退役——settings 消费面对账改锚 plugins/project/ui/dock-tabs/rpc-channels.ts 副本
+// （knowledge-typert-data-path 9：knowledge 副本 settings/features 消费面随七族瘦身退役；
+// features.listDocs 的消费面已零在场——消费行断言随消费者退役，contracts 面断言不动）。
 // 审计面（机械断言）：
 //   1. contracts：族常量值精确 + 平铺视图键（族前缀）+ allowlist 全收 + dto 负载映射键 ↔ 族常量键；
-//   2. 消费面：rpc-channels 唯一正本 settings/features 逐通道消费行（族常量引用非字面量）。
+//   2. 消费面：dock-tabs 副本 settings 逐通道消费行（族常量引用非字面量）。
 // 任一侧私改（加通道/改值/漏消费）即红。
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -28,7 +29,7 @@ import type {
 import { ROOT } from './pins.js'
 
 const rpcChannels = readFileSync(
-  join(ROOT, 'plugins/knowledge/ui/rpc-channels.ts'),
+  join(ROOT, 'plugins/project/ui/dock-tabs/rpc-channels.ts'),
   'utf8',
 )
 
@@ -80,11 +81,10 @@ describe('pin ㉒-1 contracts 面（族常量 + 平铺视图 + allowlist + dto �
   })
 })
 
-describe('pin ㉒-2 消费面对账（plugins/knowledge/ui/rpc-channels.ts 唯一正本）', () => {
-  it('settings get/set + features.listDocs 消费行逐通道在场（族常量引用非字面量）', () => {
+describe('pin ㉒-2 消费面对账（plugins/project/ui/dock-tabs/rpc-channels.ts 副本）', () => {
+  it('settings get/set 消费行逐通道在场（族常量引用非字面量）', () => {
     expect(rpcChannels).toContain('SETTINGS_CHANNELS.get')
     expect(rpcChannels).toContain('SETTINGS_CHANNELS.set')
-    expect(rpcChannels).toContain('FEATURES_CHANNELS.listDocs')
   })
 
   it('通道常量消费零字面量私改（消费面禁硬编码通道名——族常量唯一源纪律）', () => {

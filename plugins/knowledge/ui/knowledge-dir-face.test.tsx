@@ -16,43 +16,40 @@ import {
   type SectionSlotsFace,
 } from './keyed-section.js'
 import { KNOWLEDGE_DIR_SECTION_KEY as LIB_UI_KNOWLEDGE_DIR_KEY } from '@dsh-forge/lib-ui/keyed-sections'
-import type { ProjectSummary } from '@dsh-forge/lib-api/dto/project'
+import type { KnowledgeNamespace } from './rpc.js'
 import type { RpcClientFactory } from './rpc-channels.js'
 
-function project(partial: Partial<ProjectSummary>): ProjectSummary {
-  return {
-    id: 'p1',
-    workspaceId: 'w1',
-    name: 'demo',
-    wsPath: 'Z:\\ws\\demo',
-    archived: false,
-    ...partial,
-  }
+function namespace(id: string): KnowledgeNamespace {
+  return { id, kind: 'dsh-workspace' }
 }
 
-function clientOf(projects: ProjectSummary[] | Error): RpcClientFactory {
-  // 只读节单测仅消费 projects.list——其余 RPC 族以 never 桩填形（ForgeRpcClient 形状完备性）
+function clientOf(namespaces: KnowledgeNamespace[] | Error): RpcClientFactory {
+  // 只读节单测仅消费 namespaces.listNamespaces——knowledge 七法以空桩填形（形状完备性）
   const client = {
-    projects: {
-      list: () =>
-        projects instanceof Error
-          ? Promise.reject(projects)
-          : Promise.resolve(projects),
-      get: () => Promise.resolve(null),
-      register: () => Promise.reject(new Error('unused in test')),
-      update: () => Promise.reject(new Error('unused in test')),
-      reconcile: () => Promise.reject(new Error('unused in test')),
+    knowledge: {
+      browse: () => Promise.reject(new Error('unused in test')),
+      listEntries: () => Promise.reject(new Error('unused in test')),
+      entryDetail: () => Promise.reject(new Error('unused in test')),
+      heat: () => Promise.reject(new Error('unused in test')),
+      sessionRecall: () => Promise.reject(new Error('unused in test')),
+      entryAction: () => Promise.reject(new Error('unused in test')),
+      recallFeedback: () => Promise.reject(new Error('unused in test')),
     },
-    knowledge: {} as never,
-    worktree: {} as never,
-  } as unknown as ReturnType<RpcClientFactory>
+    namespaces: {
+      listNamespaces: () =>
+        namespaces instanceof Error
+          ? Promise.reject(namespaces)
+          : Promise.resolve(namespaces),
+      getNamespace: () => Promise.reject(new Error('unused in test')),
+    },
+  }
   return () => client
 }
 
 describe('loadKnowledgeDirAnchor 锚解析（纯异步面）', () => {
-  it('唯一非 archived 项目 → ready + 缺省派生知识目录（deriveKnowledgeDir 单源）', async () => {
+  it('唯一 namespace → ready + 缺省派生知识目录（deriveKnowledgeDir 单源；workspace 路径回接归任务 10，临时以 id 充派生输入）', async () => {
     const out = await loadKnowledgeDirAnchor(
-      clientOf([project({ wsPath: 'Z:\\ws\\demo' })]),
+      clientOf([namespace('Z:\\ws\\demo')]),
     )
     expect(out).toEqual({
       state: 'ready',
@@ -60,20 +57,15 @@ describe('loadKnowledgeDirAnchor 锚解析（纯异步面）', () => {
     })
   })
 
-  it('archived 行不充锚；零项目 = absent（不猜锚）', async () => {
-    expect(
-      await loadKnowledgeDirAnchor(clientOf([project({ archived: true })])),
-    ).toEqual({ state: 'absent' })
+  it('零 namespace = absent（不猜锚）', async () => {
     expect(await loadKnowledgeDirAnchor(clientOf([]))).toEqual({
       state: 'absent',
     })
   })
 
-  it('多项目 = absent（锚歧义不猜首个——detail-section 同判据）；拉取失败 = absent（fail-soft）', async () => {
+  it('多 namespace = absent（锚歧义不猜首个——detail-section 同判据）；拉取失败 = absent（fail-soft）', async () => {
     expect(
-      await loadKnowledgeDirAnchor(
-        clientOf([project({ id: 'a' }), project({ id: 'b' })]),
-      ),
+      await loadKnowledgeDirAnchor(clientOf([namespace('a'), namespace('b')])),
     ).toEqual({ state: 'absent' })
     expect(
       await loadKnowledgeDirAnchor(clientOf(new Error('rpc down'))),

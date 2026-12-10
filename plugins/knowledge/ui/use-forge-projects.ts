@@ -1,32 +1,36 @@
 // 1.42 随 knowledge 族注册面自 apps/web 平移本包（装配缝归插件域，AGENTS §1.3）。
-// 项目列表加载（定位：业务——AC2 项目树读 forge:projects/list）。
-// 相位机：loading（首拉/重试）→ ready | error（fail-soft：RPC 面/通道/传输任一失败都不炸壳，
-// 错误条相位由面板呈现——profile 中 core 行未启用期即此相位）。
+// 项目台账加载（定位：业务——原 AC2 项目树读 forge:projects/list）。
+// knowledge-typert-data-path：projects 族随 rpc-channels 七族瘦身退役——数据源改
+// namespaces.listNamespaces（命名空间 = 知识库归属单位，spec 命名空间口径）。
+// 相位机：loading（首拉/重试）→ ready | error（fail-soft：RPC 面任一失败都不炸壳，
+// 错误条相位由面板呈现）。
 // 刷新锚 = workspace 归属快照身份变化（注册/删除 workspace 会改变快照对象身份）——挂项目
-// 后自动对齐，无需 2.10 额外接线；projects 为应用侧数据（SC2 零副本纪律只约 dsh 账本面）。
+// 后自动对齐，无需 2.10 额外接线；台账为应用侧数据（SC2 零副本纪律只约 dsh 账本面）。
+// 消费面窄化注记：KnowledgeNamespace 行仅 {id, kind}——锚推导行的 workspaceId/name 投影
+// 与消费点逐处改接归任务 10（消费点改接）。
 import { useCallback, useEffect, useState } from 'react'
-import type { ProjectSummary } from '@dsh-forge/lib-api/dto/project'
-import {
-  currentDefaultRpcClientFactory,
-  type RpcClientFactory,
-} from './rpc-channels.js'
+import { createKnowledgeRpcClient, type KnowledgeNamespace } from './rpc.js'
+import type { RpcClientFactory } from './rpc-channels.js'
 
-/** 项目列表相位 */
+/** 项目台账相位 */
 export type ProjectsPhase =
   | { readonly phase: 'loading' }
-  | { readonly phase: 'ready'; readonly projects: readonly ProjectSummary[] }
+  | {
+      readonly phase: 'ready'
+      readonly namespaces: readonly KnowledgeNamespace[]
+    }
   | { readonly phase: 'error'; readonly message: string }
 
 /**
  * 单次拉取的相位映射（纯异步面——错误归一为 error 相位，永不 reject）。
- * @param makeClient - RPC client 构造器（preload 缺席/通道未注册/typed error 统一收敛于此）
+ * @param makeClient - RPC client 构造器（typed error/面缺席统一收敛于此）
  */
 export async function fetchProjectsPhase(
   makeClient: RpcClientFactory,
 ): Promise<ProjectsPhase> {
   try {
-    const projects = await makeClient().projects.list()
-    return { phase: 'ready', projects }
+    const namespaces = await makeClient().namespaces.listNamespaces()
+    return { phase: 'ready', namespaces }
   } catch (error) {
     return {
       phase: 'error',
@@ -36,15 +40,13 @@ export async function fetchProjectsPhase(
 }
 
 /**
- * 拉取 forge:projects/list（mount + refreshKey 变化 + 显式重试 + 静默重拉）。
+ * 拉取 namespace 台账（mount + refreshKey 变化 + 显式重试 + 静默重拉）。
  * @param refreshKey - 刷新锚（workspace 归属快照对象——身份变化即重拉）
- * @param makeClient - RPC client 构造器
+ * @param makeClient - RPC client 构造器（缺省 = createKnowledgeRpcClient 真身；注入 = 显式 props）
  */
 export function useForgeProjects(
   refreshKey: unknown,
-  // 缺省 factory = 页内缝现读（fix-9——faces apply 期安装装配期分流选定面；调用期求值
-  // 非装载期冻结，缺省参表达式每次调用重读）。签名不动：显式注入仍覆写。
-  makeClient: RpcClientFactory = currentDefaultRpcClientFactory(),
+  makeClient: RpcClientFactory = createKnowledgeRpcClient,
 ): readonly [ProjectsPhase, () => void, () => void] {
   const [state, setState] = useState<ProjectsPhase>({ phase: 'loading' })
   const [nonce, setNonce] = useState(0)

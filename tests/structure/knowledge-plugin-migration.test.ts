@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { KNOWLEDGE_CHANNELS } from '@dsh-forge/lib-api/channels'
-import { createForgeRpcClient } from '../../plugins/knowledge/ui/rpc-channels.js'
+import { createKnowledgeRpcClient } from '../../plugins/knowledge/ui/rpc.js'
 
 const ROOT = join(fileURLToPath(import.meta.url), '..', '..', '..')
 const rel = (...p: string[]): string => join(ROOT, ...p)
@@ -128,8 +128,7 @@ describe('验收1/2 旧位零残留 + project 白名单口径', () => {
 })
 
 describe('CT-KN-CH 通道键结构 pin（knowledge 侧切片 = contracts 本尊，双侧同钉）', () => {
-  const noopTransport = async (): Promise<unknown> => ({ ok: true, data: null })
-  const client = createForgeRpcClient(noopTransport)
+  const client = createKnowledgeRpcClient()
 
   it('knowledge 切片键集合逐字 = KNOWLEDGE_CHANNELS 七键（任一键漂移即红）', () => {
     expect(Object.keys(client.knowledge).sort()).toEqual(
@@ -209,10 +208,7 @@ describe('验收4 M4 随迁锚清单逐项在场（评审 M4 + 圆桌补项）',
     ).toBe(true)
   })
 
-  it('通道键随迁 pin 双侧在场（knowledge 侧 channels-pin + project 侧 dock-tabs mirror pin）', () => {
-    expect(
-      existsSync(rel('plugins', 'knowledge', 'ui', 'channels-pin.test.ts')),
-    ).toBe(true)
+  it('通道键随迁 pin 在场（project 侧 dock-tabs mirror pin——knowledge 侧 channels-pin 随 rpc-channels 瘦身退役，键集对账由本 describe CT-KN-CH 对 createKnowledgeRpcClient 承接）', () => {
     expect(
       existsSync(
         rel(
