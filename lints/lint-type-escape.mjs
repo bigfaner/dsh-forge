@@ -4,7 +4,10 @@
 // 计入形态：any 系（: any / <any> / as any / any[] / 泛型实参 / Record<string, any>）、
 // unknown 系（类型位置的 unknown / unknown[] / 泛型实参 / Record<string, unknown>）、
 // as unknown as X（word 匹配天然只计一次）、类型位的 : object / : Function、
-// @ts-ignore / @ts-nocheck；@ts-expect-error 在测试文件中带同行理由时放行，其余计入。
+// @ts-ignore / @ts-nocheck；@ts-expect-error 在测试文件中、指令标记之后的同行文本非空时放行，
+// 源码文件中与无同行理由的均计入。放行判定锚定「指令标记之后的同行剩余文本」——指令两种合法形态
+// （行尾注释：code // @ts-expect-error 理由；单独成行写在代码上一行：// @ts-expect-error\ncode）都成立，
+// 普通注释里提及该词（非指令）不计。
 // 不计：`.` 后的成员访问（expect.any(...)）、对象键名（any: 后跟冒号且非类型注解位）、
 // T extends object、typeof x === 'object'、注释与字符串里的同形词。
 // 判定在剥离普通注释与字符串之后进行：复用 lint-weak-assertions.mjs 的 stripForScan。
@@ -38,8 +41,8 @@ const toPosix = (p) => p.replaceAll('\\', '/')
 /** any / unknown 的同形词匹配（词边界；排除成员访问与标识符片段） */
 const RE_ANY = /(?<![\w$.])any(?![\w$])/g
 const RE_UNKNOWN = /(?<![\w$.])unknown(?![\w$])/g
-/** ts 指令：行首注释紧跟指令名（真指令必然以 // @ts-… 起头；行中提及不命中） */
-const RE_TS_DIRECTIVE = /^\s*\/\/\s*@ts-(ignore|nocheck|expect-error)\b/
+/** ts 指令：注释体（剥掉 // 或 /* 前缀后）紧跟指令名——行中提及不命中（与 tsc 识别口径一致） */
+const RE_TS_DIRECTIVE = /^@ts-(ignore|nocheck|expect-error)\b/
 const RE_OBJECT_TYPE = /:\s*object\b/
 const RE_FUNCTION_TYPE = /:\s*Function\b/
 /** 索引签名：[键名: string]: —— 映射类型 [K in string] 不命中（分隔符是 in 不是冒号） */
@@ -101,15 +104,57 @@ function* escapeWordHits(code, regex, occupied) {
   }
 }
 
+/** 逐个取出真实的注释区间（字符串字面量内的 // 与 /* 不算注释；与 tsc 的指令识别前提一致） */
+function* commentRegions(raw) {
+  let i = 0
+  while (i < raw.length) {
+    const ch = raw[i]
+    if (ch === '"' || ch === "'" || ch === '`') {
+      i++
+      while (i < raw.length && raw[i] !== ch) i += raw[i] === '\\' ? 2 : 1
+      i++
+      continue
+    }
+    if (ch === '/' && raw[i + 1] === '/') {
+      const nl = raw.indexOf('\n', i)
+      const end = nl === -1 ? raw.length : nl
+      yield { start: i, text: raw.slice(i, end) }
+      i = end
+      continue
+    }
+    if (ch === '/' && raw[i + 1] === '*') {
+      const close = raw.indexOf('*/', i + 2)
+      const end = close === -1 ? raw.length : close + 2
+      yield { start: i, text: raw.slice(i, end) }
+      i = end
+      continue
+    }
+    i++
+  }
+}
+
 function* directiveHits(raw, isTest) {
-  const lines = raw.split('\n')
-  for (let i = 0; i < lines.length; i++) {
-    const m = RE_TS_DIRECTIVE.exec(lines[i])
+  for (const comment of commentRegions(raw)) {
+    const prefix = /^(\/\/+|\/\*)/.exec(comment.text)
+    if (prefix === null) continue
+    const body = comment.text.slice(prefix[0].length)
+    const m = RE_TS_DIRECTIVE.exec(body.replace(/^\s+/, ''))
     if (m === null) continue
     const kind = m[1]
-    const reason = lines[i].slice(m.index + m[0].length).trim()
-    if (kind === 'expect-error' && isTest && reason !== '') continue
-    yield { line: i + 1, text: kind }
+    if (kind !== 'expect-error' || !isTest) {
+      yield { line: raw.slice(0, comment.start).split('\n').length, text: kind }
+      continue
+    }
+    const bodyLeadWs = body.length - body.replace(/^\s+/, '').length
+    const markerEnd =
+      comment.start + prefix[0].length + bodyLeadWs + m.index + m[0].length
+    const lineEnd = raw.indexOf('\n', markerEnd)
+    const rest = raw
+      .slice(markerEnd, lineEnd === -1 ? raw.length : lineEnd)
+      .replace(/\*\/\s*$/, '')
+      .trim()
+    if (rest !== '') continue
+    yield { line: raw.slice(0, comment.start).split('\n').length, text: kind }
   }
 }
 
