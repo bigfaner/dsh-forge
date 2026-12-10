@@ -5,8 +5,8 @@
 //   ① KNOWLEDGE_CHANNELS 六键锚（值精确）；② 通道→门面方法映射表（entryAction ↔
 //   confirmBatch/rejectBatch/moveEntry/updateEntry/createDomain 五分支）——satisfies
 //   类型级锚 keyof KnowledgeService（方法缺席即编译红）+ types.ts 声明行机械审计；
-//   ③ knowledge-rpc.ts 注册行 ↔ KnowledgeChannelService Pick 面一致性（注册行全集 ⊆
-//   Pick 成员集——注册了通道但 Pick 漏扩即红，防通道 404）。
+//   ③ typert-remotes.ts @Remote 端点方法集 = 七通道键面 + 命名空间两法（端点方法名 ↔
+//   服务面方法类型级锚 satisfies——端点改名/服务面漏扩均编译红）。
 // SA-2 码集 ↔ 夹具一一对应：DTO 封闭码集（EntryActionFailureCode 七成员 +
 //   EntryActionRequestRejectCode）+ success 样例 ↔ fixtures/entryAction/ 文件逐位对应
 //   （删码不删夹具 / 加码不加样例即红）。
@@ -15,6 +15,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { KNOWLEDGE_CHANNELS } from '@dsh-forge/lib-api/channels'
 import type { BrowseKnowledgeService } from '../../plugins/knowledge/host/service/types.js'
+import type { KnowledgeRpcClient } from '../../plugins/knowledge/ui/rpc.js'
 import { ROOT } from './pins.js'
 
 const FIXTURES_DIR = join(ROOT, 'e2e/support/knowledge-golden/fixtures')
@@ -119,43 +120,42 @@ describe('SA-1 七通道 ↔ 服务面方法一一对应（防 Pick 漏扩致通
     }
   })
 
-  it('connection-rpc.ts：分发 case 全集 = KNOWLEDGE_CHANNELS 键面且 ⊆ Pick 成员集（漏扩 Pick 即红；1.7 改锚——host ipc knowledge-rpc.ts 随 apps/ 退役，通道层正本 = plugins/knowledge/host/connection-rpc.ts 插件域自持副本）', () => {
-    const src = readSrc('plugins/knowledge/host/connection-rpc.ts')
-    const registered = [...src.matchAll(/case 'knowledge\.(\w+)':/g)].map(
+  it('typert-remotes.ts：@Remote 端点方法集 = 七通道键面 + 命名空间两法（漏实现端点/超出九端点即红；connection 运输面分发对账随 knowledge-typert-data-path 11 退役，正本改锚 Typert 控制器）', () => {
+    const src = readSrc('plugins/knowledge/host/assembly/typert-remotes.ts')
+    const endpoints = [...src.matchAll(/@Remote\s*\n\s*async (\w+)\(/g)].map(
       (m) => m[1] as string,
     )
-    const pickBlock = src.match(
-      /Pick<\s*BrowseKnowledgeService,\s*([\s\S]*?)>/,
-    )?.[1]
-    expect(pickBlock, 'KnowledgeConnectionService Pick 声明缺席').toBeTruthy()
-    const pickMembers = [...(pickBlock as string).matchAll(/'(\w+)'/g)].map(
-      (m) => m[1] as string,
-    )
-    const channelKeys = Object.keys(KNOWLEDGE_CHANNELS)
     expect(
-      registered.length,
-      '分发 case 数与 Pick 面零对齐（通道 404 风险面）',
+      endpoints.length,
+      '@Remote 端点为零——源码形态漂移（对账基失效）',
     ).toBeGreaterThan(0)
-    for (const key of registered) {
-      expect(channelKeys, `分发 case knowledge.${key} 不在通道键面`).toContain(
+    for (const key of Object.keys(KNOWLEDGE_CHANNELS)) {
+      expect(endpoints, `通道 KNOWLEDGE_CHANNELS.${key} 端点退役`).toContain(
         key,
       )
-      for (const method of CHANNEL_FACADE_METHODS[
-        key as keyof typeof CHANNEL_FACADE_METHODS
-      ]) {
-        expect(
-          pickMembers,
-          `通道 KNOWLEDGE_CHANNELS.${key} 已分发但 Pick 面漏扩 ${method}（防 404）`,
-        ).toContain(method)
-      }
     }
-    // 七通道分发零回退（既有行为零回归锚——注册面 = CONNECTION_ENDPOINT_BY_CHANNEL 全集同源）
-    for (const key of channelKeys) {
-      expect(
-        registered,
-        `通道 KNOWLEDGE_CHANNELS.${key} 分发 case 退役`,
-      ).toContain(key)
+    for (const ns of ['listNamespaces', 'getNamespace']) {
+      expect(endpoints, `命名空间端点 ${ns} 退役`).toContain(ns)
     }
+    expect(endpoints, '端点面超出九端点（防回流多出端点）').toHaveLength(9)
+  })
+
+  it('端点方法名 ↔ 服务面方法类型级锚（编译期即红——端点键面漂移/服务面方法缺席均编译红；entryAction 取代表成员 confirmBatch，五写法逐法锚由 CHANNEL_FACADE_METHODS 承担）', () => {
+    const endpointServiceMethods: Record<
+      keyof KnowledgeRpcClient['knowledge'],
+      keyof BrowseKnowledgeService
+    > = {
+      browse: 'browse',
+      listEntries: 'listEntries',
+      entryDetail: 'getEntryDetail',
+      heat: 'heatByEntry',
+      sessionRecall: 'sessionRecall',
+      entryAction: 'confirmBatch',
+      recallFeedback: 'recallFeedback',
+    }
+    expect(Object.keys(endpointServiceMethods).sort()).toEqual(
+      Object.keys(KNOWLEDGE_CHANNELS).sort(),
+    )
   })
 })
 

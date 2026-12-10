@@ -109,7 +109,7 @@
     "plugins/task-loop/tests/ui/event-node/forge-event-node.replay.test.ts": 4,
     "plugins/task-loop/tests/ui/schedule-chip.test.tsx": 1,
     "tests/contract/pin-05-ui-props.test.ts": 1,
-    "tests/contract/pin-21-knowledge-entryaction-golden.test.ts": 3,
+    "tests/contract/pin-21-knowledge-entryaction-golden.test.ts": 2,
     "tests/contract/pin-22-tsc-launcher-windows-hide.test.ts": 1,
     "tests/contract/pin-domain-changed-payload.test.ts": 3,
     "tests/contract/pin-official-face-drift-anchors.test.ts": 1,

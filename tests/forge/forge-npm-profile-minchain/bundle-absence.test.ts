@@ -18,7 +18,7 @@ const LEGAL_PENDING_STDERR = [
   'project (@dsh-forge/project): pending (waiting for service: workspaceRegistry)',
   'task-loop (@dsh-forge/task-loop): pending (waiting for services: systemPrompt, tools, sessionProjections)',
   'expert-squad (@dsh-forge/expert-squad): pending (waiting for services: connection, agentPresets)',
-  'knowledge (@dsh-forge/knowledge): pending (waiting for services: connection, workspaceRegistry)',
+  'knowledge (@dsh-forge/knowledge): pending (waiting for services: tools, systemPrompt, workspaceRegistry)',
   'more runtime noise',
 ].join('\r\n')
 

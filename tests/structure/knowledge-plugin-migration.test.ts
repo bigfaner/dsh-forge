@@ -35,6 +35,24 @@ function scanSources(
   }
 }
 
+/** knowledge 包内源码递归扫描（旧运输面探针词判据面——*.test.* 防回流 pin 自身豁免） */
+function scanKnowledgeSources(
+  dir: string,
+  probe: (relPath: string, text: string) => void,
+): void {
+  const base = rel('plugins', 'knowledge', dir)
+  if (!existsSync(base)) return
+  for (const e of readdirSync(base, { withFileTypes: true })) {
+    const relPath = `${dir}/${e.name}`
+    if (e.isDirectory()) {
+      if (['node_modules', 'dist'].includes(e.name)) continue
+      scanKnowledgeSources(join(dir, e.name), probe)
+    } else if (e.name.endsWith('.ts') && !e.name.includes('.test.')) {
+      probe(relPath, readFileSync(join(base, e.name), 'utf8'))
+    }
+  }
+}
+
 describe('验收1 结构门——plugins/knowledge 三目录制齐备', () => {
   it('三目录 + skills 随包在场（host/ui/shared/skills）', () => {
     for (const d of ['host', 'ui', 'shared', 'skills', 'tests']) {
@@ -202,10 +220,25 @@ describe('验收4 M4 随迁锚清单逐项在场（评审 M4 + 圆桌补项）',
     expect(existsSync(rel('e2e', 'support', 'knowledge-golden'))).toBe(true)
   })
 
-  it('通道层正本在场（apps/host ipc knowledge-rpc 随壳退役——插件域自持副本 = host/connection-rpc.ts，1.7 改锚）', () => {
+  it('通道层正本在场（apps/host ipc 与 connection 运输面随壳/typert 改造退役——Typert 正本 = host/assembly/typert-remotes.ts）', () => {
     expect(
-      existsSync(rel('plugins', 'knowledge', 'host', 'connection-rpc.ts')),
+      existsSync(
+        rel('plugins', 'knowledge', 'host', 'assembly', 'typert-remotes.ts'),
+      ),
     ).toBe(true)
+  })
+
+  it('knowledge 源码旧运输面探针词零命中（dsh-client-connection / connection-rpc / invokeHeat——命中即红回显文件；检索范围 = plugins/knowledge 源码目录 host/ui/shared 递归，*.test.* 防回流 pin 自身豁免，scripts 注释与 package.json devDep 既有事实不在判据面）', () => {
+    const probes = ['dsh-client-connection', 'connection-rpc', 'invokeHeat']
+    const hits: string[] = []
+    for (const dir of ['host', 'ui', 'shared']) {
+      scanKnowledgeSources(dir, (relPath, text) => {
+        for (const probe of probes) {
+          if (text.includes(probe)) hits.push(`${relPath}（${probe}）`)
+        }
+      })
+    }
+    expect(hits, `旧运输面探针词命中：${hits.join(', ')}`).toEqual([])
   })
 
   it('通道键随迁 pin 在场（project 侧 dock-tabs mirror pin——knowledge 侧 channels-pin 随 rpc-channels 瘦身退役，键集对账由本 describe CT-KN-CH 对 createKnowledgeRpcClient 承接）', () => {
