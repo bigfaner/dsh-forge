@@ -12,7 +12,8 @@
 // 单层包传输信封——端点自返结果信封会被再包一层；typed 失败抛 RemoteError（code 保真
 // 过 wire）。四码产生点分层收口在 failureOf：owner 码直透保真、invalid-request 由
 // validated 在服务调用之前抛出、unknown 归 internal 兜底；传输层 gateway/* 码不做映射。
-// heat 数组化出参 / entryAction 显式联合出参细化归后继任务 6。
+// heat 出参数组化与 entryAction 显式联合出参（KnowledgeEntryActionReceipt）已落位；
+// heat 端点在 UI 侧没有直接调用（卡片热度走 KnowledgeCard.heat 内联值），端点照留。
 //
 // 发现面铁律（spec 判例同径）：gateway 只遍历根 ctx reflect.props——控制器经根 ctx
 // plugin 注册进根 ctx；根 ctx 取法走符号键 rootCtxOf（bug 2801eeeb：ctx.root 属性访问
@@ -56,6 +57,12 @@ export type KnowledgeCreateDomainReceipt =
       readonly code: EntryActionFailureCode
       readonly message: string
     }
+
+/** entryAction 出参显式联合（结果列表 = confirm/reject/move/editMeta 逐条回执包；
+ *  拒绝体 = createDomain 树级直投——成功或带码拒绝分支，零信封自包） */
+export type KnowledgeEntryActionReceipt =
+  | EntryActionReceipt
+  | KnowledgeCreateDomainReceipt
 
 /** 命名空间数据源缝（multi-checkout 产出；装配面注真实现，测试注窄面替身） */
 export interface KnowledgeNamespaceSource {
@@ -360,14 +367,14 @@ export class ForgeKnowledgeRemote extends TypertRemoteService {
 
   /**
    * 人工裁决写面（逐动词路由到服务层五写法；判别联合入参校验 invalid-request，
-   * 显式联合出参细化归后继任务 6）。confirm/reject = 集合语义批量（{results} 包裹）；
-   * move/editMeta = 恰单条；createDomain = 树级直投。
+   * 出参显式联合 KnowledgeEntryActionReceipt——confirm/reject = 集合语义批量（{results}
+   * 包裹）；move/editMeta = 恰单条；createDomain = 树级直投）。
    */
   @Remote
   async entryAction(
     req: EntryActionRequest,
     signal?: AbortSignal,
-  ): Promise<EntryActionReceipt | KnowledgeCreateDomainReceipt> {
+  ): Promise<KnowledgeEntryActionReceipt> {
     signal?.throwIfAborted()
     const input = validated('entryAction', entryActionSchema, req)
     try {

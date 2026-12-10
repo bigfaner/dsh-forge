@@ -16,10 +16,16 @@ import {
 } from '../storage/index.js'
 import { createKnowledgeService } from '../service/service.js'
 import type { BrowseKnowledgeService } from '../service/types.js'
+import type {
+  EntryActionReceipt,
+  HeatEntry,
+  KnowledgeNamespace,
+} from '@dsh-forge/lib-api/dto/knowledge'
 import {
   ForgeKnowledgeRemote,
   registerKnowledgeTypertRemotes,
   type ForgeKnowledgeRemoteDeps,
+  type KnowledgeEntryActionReceipt,
   type KnowledgeNamespaceSource,
   type KnowledgeTypertDiagEmit,
   type TypertAssemblyCtxFace,
@@ -226,6 +232,66 @@ describe('九端点裸值与单层信封往返（每端点一次真实调用）'
       remote.entryDetail({ projectId, entryId: 999_999 }),
     )
     expect(failure.code).toBe('ERR_ENTRY_NOT_FOUND')
+  })
+})
+
+// ── 出参形状（heat 数组形可序列化 / entryAction 显式联合两径 / 命名空间 kind） ──
+
+describe('出参形状（heat 数组形 / entryAction 显式联合 / 命名空间 kind）', () => {
+  it('heat：出参为 {entryId, count} 数组且可 JSON 序列化——UI 侧没有直接调用（卡片热度走 KnowledgeCard.heat 内联值），端点照留防后人误删', async () => {
+    const heat = await buildRemote().heat({ projectId })
+    expect(Array.isArray(heat)).toBe(true)
+    const row: HeatEntry | undefined = heat.find((h) => h.entryId === entryId)
+    expect(row === undefined).toBe(false)
+    expect(typeof row!.count).toBe('number')
+    // src-json codec 序列化保真：数组形往返零形变（Map 形在 codec 下不可序列化）
+    expect(JSON.parse(JSON.stringify(heat))).toEqual(heat)
+  })
+
+  it('entryAction 成功径：confirm → 结果列表分支（results 逐条回执包）', async () => {
+    const receipt: KnowledgeEntryActionReceipt =
+      await buildRemote().entryAction({
+        projectId,
+        action: 'confirm',
+        entryIds: [entryId],
+      })
+    // 已 confirmed 条目再 confirm = 幂等成功等价回执（契约码集注释锚）
+    expect((receipt as EntryActionReceipt).results).toEqual([
+      { entryId, outcome: 'success' },
+    ])
+  })
+
+  it('entryAction 拒绝径：reject 作用于 confirmed 条目 → 逐条拒绝码 rejected-confirmed', async () => {
+    const receipt: KnowledgeEntryActionReceipt =
+      await buildRemote().entryAction({
+        projectId,
+        action: 'reject',
+        entryIds: [entryId],
+      })
+    expect((receipt as EntryActionReceipt).results[0]).toMatchObject({
+      entryId,
+      outcome: 'failure',
+      code: 'rejected-confirmed',
+    })
+  })
+
+  it('entryAction 拒绝体分支：createDomain 域超 3 层 → 树级拒绝体（outcome failure 带 code）', async () => {
+    const receipt: KnowledgeEntryActionReceipt =
+      await buildRemote().entryAction({
+        projectId,
+        action: 'createDomain',
+        domain: 'a/b/c/d',
+      })
+    expect(receipt).toMatchObject({ outcome: 'failure', code: 'domain-depth' })
+  })
+
+  it('命名空间出参：每行 kind 恰为 dsh-workspace（本 spec 唯一取值）', async () => {
+    const remote = buildRemote()
+    const rows: readonly KnowledgeNamespace[] = await remote.listNamespaces({})
+    expect(rows.length).toBeGreaterThan(0)
+    for (const row of rows) expect(row.kind).toBe('dsh-workspace')
+    const one: KnowledgeNamespace = await remote.getNamespace({ id: 'ns-1' })
+    expect(one.kind).toBe('dsh-workspace')
   })
 })
 
