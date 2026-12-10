@@ -7,13 +7,21 @@
 //      （solo 越装已独立激活）即 forge-bundle-conflict error 留痕 + throw loud-fail
 //      （1.32 前此分支为 warn 让位——静默共存即 bug 本体）；五件全缺席（正常形态）
 //      即 forge-bundle-apply info 留痕确认激活；
-//   ② 生命周期诊断 emitDiag（forge-bundle-apply / forge-bundle-conflict——AGENTS §7 禁 console）。
+//   ② 生命周期诊断 emitDiag（forge-bundle-apply / forge-bundle-conflict——AGENTS §7 禁 console）；
+//   ③ 诊断落盘器（bug 2ba0579c）：`diag/log` 的订阅者归本包——自建宿主层退役后无任何
+//      宿主消费该事件域，forge 全部诊断曾是死信；apply 期恒挂落盘器写 <home>/logs，
+//      卸载时排空。
 // 成员侧守卫 = @dsh-forge/lib-util/install-mutex（五件同源——assertInstallMutex 经
 // forgePresenceProbeOf 问询 forge，comboMark 组合装载标记判据——两侧行激活序无论先后，
 // 后激活一侧必然同步问询到对侧在场并 loud-fail）。
 // Workbench 生长点：forge-workbench 期 read/orchestrate 目录、内部 RPC 与自有 host
 // 逻辑在此随包构建自动并入——六插行与 file: 依赖零变化。
-import { emitDiag } from '@dsh-forge/lib-diag'
+import {
+  attachDiagAppender,
+  consoleDiagFallback,
+  emitDiag,
+  type AttachedDiagAppender,
+} from '@dsh-forge/lib-diag'
 import {
   answerForgePluginPresenceQueries,
   emitForgeExpertRootDeclared,
@@ -25,6 +33,7 @@ import {
   type PluginEventOn,
 } from '@dsh-forge/lib-api/plugin-events'
 import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { FORGE_PKG_SPECIFIER, type ForgeConfig } from './assembly.js'
 
@@ -128,6 +137,47 @@ interface HostCtx {
   effect?(dispose: () => unknown): unknown
 }
 
+/**
+ * 诊断落盘器装配（bug 2ba0579c）：挂为 `diag/log` 订阅者，warn 及以上写
+ * `<home>/logs/diag-YYYYMMDD.jsonl`，卸载时经 ctx.effect 排空并注销。
+ * 两种不挂的情形都走 console 兜底留痕（此刻诊断域还没有订阅者，emit 出去即死信）：
+ * 宿主无订阅面、forge home 未配置。挂接后写失败只在落盘器内存计数（不反压业务）。
+ * 挂接本身发一条 warn 诊断——它既是首条落盘行，也是「订阅者已到位」的自证。
+ */
+export function attachForgeDiagAppender(
+  ctx: HostCtx,
+  home: string | undefined,
+): AttachedDiagAppender | undefined {
+  if (typeof ctx.on !== 'function') {
+    consoleDiagFallback(
+      '[diag-appender] ctx.on 缺席（非 cordis 宿主）——诊断落盘器未挂接',
+      'warn',
+    )
+    return undefined
+  }
+  if (home === undefined || home === '') {
+    consoleDiagFallback(
+      '[diag-appender] forge home 未配置——诊断落盘器未挂接（诊断将无持久留痕）',
+      'warn',
+    )
+    return undefined
+  }
+  const attached = attachDiagAppender(ctx.on.bind(ctx), {
+    dir: join(home, 'logs'),
+  })
+  if (typeof ctx.effect === 'function') {
+    // cordis effect 契约：回调返回卸载时执行的 disposer（仓内既有挂接点同形）
+    ctx.effect(() => () => attached.dispose())
+  }
+  emitDiag(ctx, {
+    event: 'diag-appender',
+    level: 'warn',
+    message: `诊断落盘器已挂接：${join(home, 'logs')}（warn 及以上；级别门见 lib-diag appender）`,
+    process: 'main',
+  })
+  return attached
+}
+
 /** 五成员问询名单（冲突报文指名——在场问询载荷 plugin 实参单源） */
 const MEMBER_NAMES = [
   'project',
@@ -201,13 +251,15 @@ export function registerSpecTransitionDiag(ctx: HostCtx): void {
  * 守卫段同步完成（挂在场问询应答监听 → 逐成员问询 → 裁决，全程不跨 await）→
  * 任一成员应答 present（solo 越装场景）即 forge-bundle-conflict error 留痕 +
  * throw loud-fail（INV-3——不静默共存）；五件全缺席（bundle 通道正常形态）即
- * forge-bundle-apply info 留痕确认激活。config 参数为 Workbench 生长点保留
- * （{ home } 唯一键同源——当前零消费，forge-workbench 期 host 逻辑在此取用）。
+ * forge-bundle-apply info 留痕确认激活。config 的 { home } 由诊断落盘器消费
+ * （日志目录 = <home>/logs；forge-workbench 期 host 逻辑在此取用同一数据根）。
  */
-export function apply(ctx: HostCtx, _config: ForgeConfig = {}): void {
+export function apply(ctx: HostCtx, config: ForgeConfig = {}): void {
   // 守卫段 G①：挂在场问询应答监听（先于对成员的问询——按被问名字自证在场；
   // 监听随 forge fiber 卸载级联摘除，冲突 throw 即不留下应答面）。通道缺席 =
   // 降级 warn 不阻载（成员侧守卫随之把 forge 视缺席放行——越装防护降级诚实留痕）。
+  // 落盘器先于守卫挂接（bug 2ba0579c）：守卫段自身的 error 诊断要有持久留痕。
+  attachForgeDiagAppender(ctx, config.home)
   if (typeof ctx.on === 'function') {
     answerForgePluginPresenceQueries(ctx.on.bind(ctx), FORGE_PKG_SPECIFIER)
   } else {
