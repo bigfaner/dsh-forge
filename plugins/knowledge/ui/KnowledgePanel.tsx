@@ -53,14 +53,13 @@ export function ForgeKnowledgePanel(
     workspaces,
     anchor: workspacesAnchor,
   } = useAnchoredProjects(props.useWorkspaces)
-  // 锚推导行投影（临时窄化）：namespace 行仅 {id, kind}——workspaceId/name 无独立字段，
-  // 临时以 id 承载（归属/name 消费点改接归任务 10）
+  // 锚推导行投影：行 id = namespace.id、工作区匹配 = namespace.workspaceId、行名 = namespace.name
   const projects =
     projectsState.phase === 'ready'
       ? projectsState.namespaces.map((ns) => ({
           id: ns.id,
-          workspaceId: ns.id,
-          name: ns.id,
+          workspaceId: ns.workspaceId,
+          name: ns.name,
         }))
       : []
   // 主视图会话（fix-bug 多项目锚定）：锚子件效应上抛——首帧 null（SSR/非壳载体降级同径）

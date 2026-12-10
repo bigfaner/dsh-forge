@@ -19,8 +19,14 @@ import { KNOWLEDGE_DIR_SECTION_KEY as LIB_UI_KNOWLEDGE_DIR_KEY } from '@dsh-forg
 import type { KnowledgeNamespace } from './rpc.js'
 import type { RpcClientFactory } from './rpc-channels.js'
 
-function namespace(id: string): KnowledgeNamespace {
-  return { id, kind: 'dsh-workspace' }
+function namespace(id: string, workspaceDir: string): KnowledgeNamespace {
+  return {
+    id,
+    name: id,
+    workspaceDir,
+    workspaceId: `ws-${id}`,
+    kind: 'dsh-workspace',
+  }
 }
 
 function clientOf(namespaces: KnowledgeNamespace[] | Error): RpcClientFactory {
@@ -47,9 +53,9 @@ function clientOf(namespaces: KnowledgeNamespace[] | Error): RpcClientFactory {
 }
 
 describe('loadKnowledgeDirAnchor 锚解析（纯异步面）', () => {
-  it('唯一 namespace → ready + 缺省派生知识目录（deriveKnowledgeDir 单源；workspace 路径回接归任务 10，临时以 id 充派生输入）', async () => {
+  it('唯一 namespace → ready + deriveKnowledgeDir(workspaceDir) 缺省派生知识目录（单源 @dsh-forge/lib-path path-key）', async () => {
     const out = await loadKnowledgeDirAnchor(
-      clientOf([namespace('Z:\\ws\\demo')]),
+      clientOf([namespace('ns-1', 'Z:\\ws\\demo')]),
     )
     expect(out).toEqual({
       state: 'ready',
@@ -65,7 +71,9 @@ describe('loadKnowledgeDirAnchor 锚解析（纯异步面）', () => {
 
   it('多 namespace = absent（锚歧义不猜首个——detail-section 同判据）；拉取失败 = absent（fail-soft）', async () => {
     expect(
-      await loadKnowledgeDirAnchor(clientOf([namespace('a'), namespace('b')])),
+      await loadKnowledgeDirAnchor(
+        clientOf([namespace('a', 'Z:\\ws\\a'), namespace('b', 'Z:\\ws\\b')]),
+      ),
     ).toEqual({ state: 'absent' })
     expect(
       await loadKnowledgeDirAnchor(clientOf(new Error('rpc down'))),

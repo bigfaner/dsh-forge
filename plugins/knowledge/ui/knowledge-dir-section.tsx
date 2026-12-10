@@ -16,17 +16,16 @@ export { KNOWLEDGE_DIR_SECTION_KEY } from '@dsh-forge/lib-ui/keyed-sections'
 /** 节行 label（官方 SlotLabel 字符串形态——插槽节文案沿用现状口径） */
 export const KNOWLEDGE_DIR_SECTION_LABEL = '知识库目录'
 
-/** 项目锚相位（唯一非 archived 项目充锚；absent = 零/多项目/拉取失败——节退 null） */
+/** 节锚相位（恰一个命名空间充锚——命名空间无 archived 概念；absent = 零/多/拉取失败——节退 null） */
 export type KnowledgeDirAnchorPhase =
   | { readonly state: 'loading' }
   | { readonly state: 'ready'; readonly knowledgeDir: string }
   | { readonly state: 'absent' }
 
 /**
- * 锚解析（纯异步面，mount 期单拉）：namespaces.listNamespaces 唯一行充锚 → 缺省派生
- * 知识目录。absent 形态均 fail-soft（拉取失败 console.warn 留痕不静默——AGENTS §7）。
- * 临时窄化注记：namespace 行仅 {id, kind}——workspace 路径字段随 lib-api
- * KnowledgeNamespace 落地回接（归任务 10），临时以 id 充派生输入。
+ * 锚解析（纯异步面，mount 期单拉）：namespaces.listNamespaces 恰一行充锚 → 该命名空间
+ * workspaceDir 经 deriveKnowledgeDir 缺省派生知识目录（单源——use-knowledge-browse 空库
+ * 引导同源）。absent 形态均 fail-soft（拉取失败 console.warn 留痕不静默——AGENTS §7）。
  */
 export async function loadKnowledgeDirAnchor(
   makeClient: RpcClientFactory,
@@ -36,7 +35,7 @@ export async function loadKnowledgeDirAnchor(
     if (namespaces.length !== 1) return { state: 'absent' }
     return {
       state: 'ready',
-      knowledgeDir: deriveKnowledgeDir(namespaces[0]!.id),
+      knowledgeDir: deriveKnowledgeDir(namespaces[0]!.workspaceDir),
     }
   } catch (cause) {
     console.warn(

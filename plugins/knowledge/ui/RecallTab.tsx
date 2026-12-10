@@ -1517,13 +1517,12 @@ export function ForgeRecallView(props: ForgeRecallViewProps): ReactNode {
   const projectId = projectAnchorOf({
     sessionId: props.sessionId ?? null,
     workspaces,
-    // 锚推导行投影（临时窄化）：namespace 行仅 {id, kind}——workspaceId 临时以 id 承载
-    // （归属消费点改接归任务 10）
+    // 锚推导行投影：行 id = namespace.id、工作区匹配 = namespace.workspaceId
     projects:
       projectsState.phase === 'ready'
         ? projectsState.namespaces.map((ns) => ({
             id: ns.id,
-            workspaceId: ns.id,
+            workspaceId: ns.workspaceId,
           }))
         : [],
   })

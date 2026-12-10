@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 // forgeKnowledge 遥控器取面缝装配回归钉（knowledge-typert-data-path——project/ui/
 // rpc.face-resolution.test.ts 同型）：用真实 cordis 复刻官方 client runtime 握手面——
 // remote 服务 + $mount 异步挂 forgeKnowledge namespace（remote.forgeKnowledge Service，
@@ -7,11 +8,22 @@
 import { describe, expect, it, afterEach, vi } from 'vitest'
 import { Context, Service } from '@deepseek-ai/cordis'
 import type { Context as CordisContext } from '@deepseek-ai/cordis'
+import { act } from 'react'
+import { createElement } from 'react'
+import { createRoot } from 'react-dom/client'
 import { knowledgeClient } from './faces.js'
+import { useForgeProjects } from './use-forge-projects.js'
+import type { KnowledgeRpcClient } from './rpc.js'
+import type { RpcClientFactory } from './rpc-channels.js'
 import {
   createKnowledgeRpcClient,
   FORGE_KNOWLEDGE_REMOTE_FACE_ANCHOR_KEY,
   FORGE_KNOWLEDGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY,
+  installKnowledgeRemoteFace,
+  knowledgeRemoteMountSettled,
+  markKnowledgeRemoteMountSettled,
+  resetKnowledgeRemoteMountSettled,
+  waitForNextKnowledgeRemoteMountSettled,
   RpcClientError,
   type KnowledgeNamespace,
 } from './rpc.js'
@@ -83,7 +95,15 @@ class FakeClientRemote extends Service {
           get() {
             return async () => ({
               ok: true,
-              value: [{ id: 'ns1', kind: 'dsh-workspace' }],
+              value: [
+                {
+                  id: 'ns1',
+                  name: 'NS 1',
+                  workspaceDir: 'Z:\\ws\\ns1',
+                  workspaceId: 'ws-1',
+                  kind: 'dsh-workspace',
+                },
+              ],
             })
           },
         })
@@ -164,7 +184,15 @@ describe('forgeKnowledge face 解析（真实 cordis 握手面回归钉）', () 
     ).resolves.toEqual([])
     await expect(client.namespaces.listNamespaces()).resolves.toEqual<
       readonly KnowledgeNamespace[]
-    >([{ id: 'ns1', kind: 'dsh-workspace' }])
+    >([
+      {
+        id: 'ns1',
+        name: 'NS 1',
+        workspaceDir: 'Z:\\ws\\ns1',
+        workspaceId: 'ws-1',
+        kind: 'dsh-workspace',
+      },
+    ])
     // 失败支 → RpcClientError（code 与 details 保真）
     const failure = await client.knowledge
       .entryDetail({ projectId: 'p1', entryId: 404 })
@@ -263,6 +291,124 @@ describe('forgeKnowledge face 解析（真实 cordis 握手面回归钉）', () 
       expect(warn).toHaveBeenCalled()
     } finally {
       delete g[FORGE_KNOWLEDGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY]
+    }
+  })
+
+  it('二次 mount 前锚复位（resetKnowledgeRemoteMountSettled）：终态 + FACE 锚清除、竞速窗口重开（面缺席诊断静默）、等待者等新代际 mark 唤醒', async () => {
+    const g = globalThis as Record<string, unknown>
+    delete g[FORGE_KNOWLEDGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY]
+    delete g[FORGE_KNOWLEDGE_REMOTE_FACE_ANCHOR_KEY]
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      // 上一代际：终态已翻 + FACE 锚在场（mark + install 同型写入器）
+      g[FORGE_KNOWLEDGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY] = true
+      installKnowledgeRemoteFace(
+        () => undefined,
+        () => {},
+      )
+      // 二次 $mount 前复位：双锚清除，竞速窗口重开
+      resetKnowledgeRemoteMountSettled()
+      expect(g[FORGE_KNOWLEDGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY]).toBeUndefined()
+      expect(g[FORGE_KNOWLEDGE_REMOTE_FACE_ANCHOR_KEY]).toBeUndefined()
+      expect(knowledgeRemoteMountSettled()).toBe(false)
+      // 竞速窗口内的面缺席：typed Error 照抛，console 静默（warn 零调用）
+      const client = createKnowledgeRpcClient()
+      await expect(client.knowledge.browse('p1')).rejects.toThrow(
+        /面缺席.*forgeKnowledge\.browse/s,
+      )
+      expect(warn).not.toHaveBeenCalled()
+      // error 相位常驻等待者：reset 后挂起的 waitForNext 不即刻 resolve（已落座不空转的
+      // 反向钉——纯等下一次 mark），新代际落座 mark 发布才唤醒
+      let woken = false
+      const pending = waitForNextKnowledgeRemoteMountSettled().then(() => {
+        woken = true
+      })
+      await Promise.resolve()
+      expect(woken).toBe(false)
+      installKnowledgeRemoteFace(
+        () => undefined,
+        () => {},
+      )
+      markKnowledgeRemoteMountSettled()
+      await pending
+      expect(woken).toBe(true)
+    } finally {
+      delete g[FORGE_KNOWLEDGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY]
+      delete g[FORGE_KNOWLEDGE_REMOTE_FACE_ANCHOR_KEY]
+    }
+  })
+
+  it('消费面首拉竞速（useForgeProjects）：mount 未落座的首拉失败保持 loading，落座后重取一次翻 ready', async () => {
+    const g = globalThis as Record<string, unknown>
+    delete g[FORGE_KNOWLEDGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY]
+    delete g[FORGE_KNOWLEDGE_REMOTE_FACE_ANCHOR_KEY]
+    try {
+      let attempts = 0
+      const row: KnowledgeNamespace = {
+        id: 'ns1',
+        name: 'NS 1',
+        workspaceDir: 'Z:\\ws\\ns1',
+        workspaceId: 'ws-1',
+        kind: 'dsh-workspace',
+      }
+      // 时序替身（hero-worktree-picker.test 同形）：listNamespaces 首次 = 面缺席 throw
+      // （mount 前竞速窗口）；其后 = 单行。锚缺席即竞速窗口——与真身 face 缺席失败同象。
+      const client: KnowledgeRpcClient = {
+        knowledge: {
+          browse: () => Promise.reject(new Error('unused in test')),
+          listEntries: () => Promise.reject(new Error('unused in test')),
+          entryDetail: () => Promise.reject(new Error('unused in test')),
+          heat: () => Promise.reject(new Error('unused in test')),
+          sessionRecall: () => Promise.reject(new Error('unused in test')),
+          entryAction: () => Promise.reject(new Error('unused in test')),
+          recallFeedback: () => Promise.reject(new Error('unused in test')),
+        },
+        namespaces: {
+          listNamespaces: async () => {
+            attempts++
+            if (!knowledgeRemoteMountSettled())
+              throw new Error(
+                'dsh-forge knowledge client: 官方 forge remote 面缺席（forgeKnowledge.listNamespaces）',
+              )
+            return [row]
+          },
+          getNamespace: () => Promise.reject(new Error('unused in test')),
+        },
+      }
+      const makeClient: RpcClientFactory = () => client
+      const container = document.createElement('div')
+      document.body.append(container)
+      const root = createRoot(container)
+      let phase: 'loading' | 'ready' | 'error' = 'loading'
+      function Probe(): null {
+        const [state] = useForgeProjects(undefined, makeClient)
+        phase = state.phase
+        return null
+      }
+      await act(async () => {
+        root.render(createElement(Probe))
+        await new Promise((r) => setTimeout(r, 0))
+      })
+      // 竞速窗口：首拉失败不进 error 相位，loading 照常；期间恰一次调用（等待落座挂起）
+      expect(phase).toBe('loading')
+      expect(attempts).toBe(1)
+      // 落座：缝装配 + 终态同点发布 → 常驻 effect 重取一次 → ready
+      await act(async () => {
+        installKnowledgeRemoteFace(
+          () => undefined,
+          () => {},
+        )
+        markKnowledgeRemoteMountSettled()
+        await new Promise((r) => setTimeout(r, 0))
+      })
+      expect(phase).toBe('ready')
+      expect(attempts).toBe(2)
+      await act(async () => {
+        root.unmount()
+      })
+    } finally {
+      delete g[FORGE_KNOWLEDGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY]
+      delete g[FORGE_KNOWLEDGE_REMOTE_FACE_ANCHOR_KEY]
     }
   })
 })

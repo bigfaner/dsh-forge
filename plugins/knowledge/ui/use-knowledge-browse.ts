@@ -34,7 +34,14 @@ import {
   type RpcClientFactory,
   type RpcUiStateKind,
 } from './rpc-channels.js'
-import { createKnowledgeRpcClient, type KnowledgeRpcClient } from './rpc.js'
+import {
+  createKnowledgeRpcClient,
+  knowledgeRemoteMountSettled,
+  waitForKnowledgeRemoteMountSettled,
+  waitForNextKnowledgeRemoteMountSettled,
+  type KnowledgeRpcClient,
+} from './rpc.js'
+import { deriveKnowledgeDir } from '@dsh-forge/lib-path/path-key'
 
 /** 缺省工厂（client 单源 = ui/rpc.ts createKnowledgeRpcClient——Typert 遥控器真身；页内可变缺省缝已退役） */
 const defaultClientFactory: RpcClientFactory = () => createKnowledgeRpcClient()
@@ -176,15 +183,18 @@ interface ProjectMeta {
 }
 
 /** namespace 元数据拉取（fail-soft：失败 = 名称空 + 目录 null——浏览主数据不因此失败）。
- *  namespace 行仅 {id, kind}——name/wsPath 无独立字段：projectName 临时以 id 承载、
- *  knowledgeDir 恒 null（deriveKnowledgeDir 缺省派生的回接归任务 10 消费点改接）。 */
+ *  行名取 `namespace.name`；知识目录由 `namespace.workspaceDir` 经 deriveKnowledgeDir
+ *  缺省派生（单源 @dsh-forge/lib-path path-key——knowledge-dir-section 同源）。 */
 async function fetchProjectMeta(
   client: KnowledgeRpcClient,
   projectId: string,
 ): Promise<ProjectMeta> {
   try {
     const namespace = await client.namespaces.getNamespace(projectId)
-    return { projectName: namespace.id, knowledgeDir: null }
+    return {
+      projectName: namespace.name,
+      knowledgeDir: deriveKnowledgeDir(namespace.workspaceDir),
+    }
   } catch {
     return { projectName: '', knowledgeDir: null }
   }
@@ -612,10 +622,7 @@ export function useKnowledgeBrowse(
     setState((prev) => pendingBrowseState(prev, plan.mustClear))
 
     let alive = true
-    const task: Promise<LoadApply> = plan.isFull
-      ? runFullLoad(client, projectId, filter)
-      : runFilteredLoad(client, projectId, filter)
-    void task.then((out) => {
+    const applyOut = (out: LoadApply): void => {
       if (!alive || seq !== seqRef.current) return
       if (plan.isFull && out.kind === 'bundle') hasBundleRef.current = true
       setState((prev) => applyBrowseLoad(prev, out))
@@ -624,7 +631,33 @@ export function useKnowledgeBrowse(
         const aliveIds = out.cards.map((card) => card.entryId)
         dispatchMulti({ type: 'prune', aliveIds })
       }
-    })
+    }
+    const loadOnce = (): Promise<LoadApply> =>
+      plan.isFull
+        ? runFullLoad(client, projectId, filter)
+        : runFilteredLoad(client, projectId, filter)
+    void (async () => {
+      let out = await loadOnce()
+      applyOut(out)
+      // 首拉竞速窗口（mount 终态锚，project workspaces-snapshot 同型）：mount 未落座期的
+      // 取数失败保持 loading 相位，等落座后重取一次；落座后的失败 = 真不可用，照常
+      // error 相位（mapBrowseError 三态映射承接）。
+      if (out.kind === 'error' && !knowledgeRemoteMountSettled()) {
+        await waitForKnowledgeRemoteMountSettled()
+        if (!alive || seq !== seqRef.current) return
+        out = await loadOnce()
+        applyOut(out)
+      }
+      // error 相位常驻等待者（bug 05c726ae 残留二同款）：插件热重载 reset + $mount 后
+      // 新代际落座再发布一次 mount 终态，本 effect 依赖不随代际变化——error 下常驻订阅，
+      // 每次终态再发布即重取一次（纯事件驱动零轮询；ready 相位不挂等待者）。
+      while (alive && seq === seqRef.current && out.kind === 'error') {
+        await waitForNextKnowledgeRemoteMountSettled()
+        if (!alive || seq !== seqRef.current) return
+        out = await loadOnce()
+        applyOut(out)
+      }
+    })()
     return () => {
       alive = false
     }

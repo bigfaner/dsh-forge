@@ -15,7 +15,9 @@ import {
   type EntryActionRequest,
   type EntryDetail,
   type EntryDetailQuery,
+  type HeatEntry,
   type KnowledgeCard,
+  type KnowledgeNamespace,
   type ListEntriesQuery,
   type RecallFeedbackOutcome,
   type RecallFeedbackRequest,
@@ -41,21 +43,11 @@ export class RpcClientError extends Error {
   }
 }
 
-// ───────────────── 命名空间窄镜像（单源 = lib-api dto/knowledge 的 Typert 线上传输类型——
-// 该族类型由 spec 改动范围「lib/api dto/knowledge.ts 新增」行落地，未落地前本包先以窄镜像
-// 承接消费面；迁移点：两 interface 换 lib-api 再导出即净） ─────────────────
+// ───────────────── 线上传输类型再导出（单源 = lib-api dto/knowledge——本地窄镜像退役：
+// KnowledgeNamespace 带 name/workspaceDir/workspaceId，消费面行名/知识目录/工作区匹配
+// 逐处取用；HeatEntry 为 heat 端点数组形出参元素，UI 现状零直呼消费） ─────────────────
 
-/** 知识库归属单位（命名空间 = forge 的 project 或独立 dsh 原生工作区——本 spec 只承接，kind 值域本批只有 dsh-workspace） */
-export interface KnowledgeNamespace {
-  readonly id: string
-  readonly kind: 'dsh-workspace'
-}
-
-/** heat 出参单行（Typert src-json codec 下 Map 不可序列化——端点出参数组形） */
-export interface HeatEntry {
-  readonly entryId: number
-  readonly count: number
-}
+export type { HeatEntry, KnowledgeNamespace }
 
 // ───────────────── 页内跨 bundle 单例锚（键为本包自有——D1） ─────────────────
 

@@ -84,7 +84,13 @@ function stubClient(): Stub {
     },
     namespaces: {
       listNamespaces: async () => [],
-      getNamespace: async () => ({ id: 'p-1', kind: 'dsh-workspace' }),
+      getNamespace: async () => ({
+        id: 'p-1',
+        name: 'P 1',
+        workspaceDir: 'Z:\\ws\\p-1',
+        workspaceId: 'ws-p-1',
+        kind: 'dsh-workspace',
+      }),
     },
   }
   return {

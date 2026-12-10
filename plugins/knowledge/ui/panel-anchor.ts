@@ -15,10 +15,9 @@ import { normalizeFsPath } from '@dsh-forge/lib-path/path-key'
  * = 保持 null 不猜首个，空态文案分流见 KnowledgeView.anchorlessCopy）。
  * fix-33 ⑨：projects 行 workspaceId 收紧为必填（contracts Project/ProjectSummary 镜像
  * ——原可选放宽无消费面，属漂移面）。
- * bug 1e761ada：锚定只在活跃（非归档）行内进行——行可选携带 archived（ProjectSummary
- * 同形；缺席 = 活跃，既有调用形状零变化）。归档行参与兜底计数曾致「5 归档 + 1 活跃」
- * 恒无锚：宿主重启落开始页（无主会话）时概览谎称未注册、入口卡消失（左栏自滤归档故
- * 正常，形成分裂）。
+ * knowledge-typert-data-path：行源 = KnowledgeNamespace（命名空间无 archived 概念）——
+ * bug 1e761ada 的归档行过滤退役（历史：归档行参与兜底计数曾致恒无锚），行集即全集；
+ * 工作区匹配比对 namespace.workspaceId。
  */
 export function projectAnchorOf(input: {
   readonly sessionId: string | null
@@ -32,20 +31,20 @@ export function projectAnchorOf(input: {
   readonly projects: readonly {
     readonly id: string
     readonly workspaceId: string
-    readonly archived?: boolean
   }[]
   /** 工作区路径（归一键）→ 归属项目 id——host 身份裁决映射（forge:worktree/resolve 批量
    *  通道产物，bug 52fc94db：worktree 工作区会话概览锚定接 host 裁决——e9330692 同族，
    *  概览锚定径补同款两段键）。缺席 = 既有行为零变化。 */
   readonly workspaceProject?: ReadonlyMap<string, string>
 }): string | null {
-  const active = input.projects.filter((p) => p.archived !== true)
   if (input.sessionId !== null && input.workspaces !== null) {
     const home = input.workspaces.items.find((ws) =>
       ws.sessionIds.includes(input.sessionId as string),
     )
     if (home !== undefined) {
-      const byWorkspace = active.find((p) => p.workspaceId === home.workspaceId)
+      const byWorkspace = input.projects.find(
+        (p) => p.workspaceId === home.workspaceId,
+      )
       if (byWorkspace !== undefined) return byWorkspace.id
       // miss 段（orchestrateRootOf 同形制——e9330692 修订）：worktree 工作区不在注册表，
       // 经 host 身份裁决映射归并回属主项目；裁决行须核销活跃（归档/未解析 → 落兜底，不锚定）。
@@ -54,13 +53,13 @@ export function projectAnchorOf(input: {
           normalizeFsPath(home.path),
         )
         if (resolvedId !== undefined) {
-          const resolvedRow = active.find((p) => p.id === resolvedId)
+          const resolvedRow = input.projects.find((p) => p.id === resolvedId)
           if (resolvedRow !== undefined) return resolvedRow.id
         }
       }
     }
   }
-  if (active.length === 1) return active[0]!.id
+  if (input.projects.length === 1) return input.projects[0]!.id
   return null
 }
 
