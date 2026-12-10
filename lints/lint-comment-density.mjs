@@ -12,6 +12,9 @@
 // 基线 lints/lint-comment-density.baseline.json 为计数级 { files: { 文件: 注释行数 } }
 // （同 lint-tool-schema.baseline.json 形态）：基线为空时只报告不拦截——比对规则与初始基线由后续
 // 任务接入；接入后实际 ≤ 记录值放行、超出逐条报红、少于记录值提示下调（只减不增）、归零删条目。
+// 不在基线中的新路径按纯机械规则判定，不设任何登记通道（用户裁决 2026-12-10）：
+// 注释行数不超过 max(1 行, 非空行的 5%) 即放行；本轮有旧基线路径消失且新路径注释行合计
+// 不超过消失条目的合计，视为移动或拆分放行——该判定在全部文件扫完后统一做，不逐文件提前判。
 // 本文件同时是后续 lint 的共享件：文件枚举（collectScanFiles）、路径比较键（pathKey）、
 // 测试文件域判定（isTestFilePath）、注释剥离（maskComments）、计数（countCommentLines）与
 // 计数级基线读写三态比对（loadCountBaseline / writeCountBaselineFile / compareCountBaseline）
@@ -282,6 +285,44 @@ export function compareCountBaseline(actual, baseline) {
   return errors
 }
 
+/**
+ * 新路径两条机械规则（不在基线中的路径，纯机械判定、不设登记通道）：
+ * 规则 1：注释行数不超过 max(1, 非空行的 5%) 即放行，超出报红并写明阈值与实测占比。
+ * 规则 2：在全部文件扫完后统一判定——本轮有旧基线路径消失（基线条目不在扫描结果中）且
+ * 新路径注释行合计不超过消失条目的合计，视为移动或拆分，全部新路径放行。
+ * scanned 为 scanCommentDensity 结果（Map<比较键, { commentLines, nonEmptyLines, ... }>），
+ * baselineCounts 为 loadCountBaseline 的 counts。
+ */
+export function compareNewPaths(scanned, baselineCounts) {
+  const newEntries = [...scanned].filter(([key]) => !baselineCounts.has(key))
+  const newTotal = newEntries.reduce((sum, [, d]) => sum + d.commentLines, 0)
+  let movedTotal = 0
+  for (const [key, count] of baselineCounts)
+    if (!scanned.has(key)) movedTotal += count
+  const movedSplit = movedTotal > 0 && newTotal <= movedTotal
+  const errors = []
+  if (!movedSplit) {
+    for (const [, d] of newEntries) {
+      const threshold = Math.max(1, d.nonEmptyLines * 0.05)
+      if (d.commentLines <= threshold) continue
+      const share =
+        d.nonEmptyLines === 0
+          ? '—'
+          : `${((d.commentLines / d.nonEmptyLines) * 100).toFixed(1)}%`
+      errors.push(
+        `${d.rel}: ${TAG} 注释行 ${d.commentLines} 超新路径阈值 max(1, 非空行 ${d.nonEmptyLines} 的 5%) = ${threshold}（实测占比 ${share}）`,
+      )
+    }
+  }
+  return {
+    errors,
+    movedSplit,
+    newCount: newEntries.length,
+    newTotal,
+    movedTotal,
+  }
+}
+
 /** 由当前扫描结果写基线文件（计数级；条目按比较键排序） */
 export function writeBaselineFile(scanned, file) {
   const files = {}
@@ -332,6 +373,18 @@ function main() {
   }
   const actual = new Map([...scanned].map(([key, d]) => [key, d.commentLines]))
   const errors = compareCountBaseline(actual, baseline.counts)
+  const {
+    errors: newErrors,
+    movedSplit,
+    newCount,
+    newTotal,
+    movedTotal,
+  } = compareNewPaths(scanned, baseline.counts)
+  errors.push(...newErrors)
+  if (movedSplit)
+    console.log(
+      `${TAG} 新路径 ${newCount} 个、注释行合计 ${newTotal} ≤ 消失基线条目合计 ${movedTotal}，视为移动或拆分放行`,
+    )
   if (errors.length > 0) {
     console.error(`${TAG} 违规：`)
     for (const e of errors) console.error('  ' + e)
