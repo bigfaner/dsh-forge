@@ -90,8 +90,8 @@ describe('AC3 errors.ts 扩池 15 新码（M2 表逐条一致）', () => {
 })
 
 describe('AC5 errors.ts 扩池 3 新码（M3 Interface 6 表逐条一致）', () => {
-  it('ERROR_CODES = 82 码：… + bug 0880892f 三码（updateBug/close 写径回锚） + loop-phase-gate 三码 + plugin-spec 1.4 十二码/tool 入参码 + plugin-spec-roadmaps 1.5–1.8 十五码（goal 终审/复核 + 生命周期 + roadmap/milestone 服务域 + include 封闭枚举）', () => {
-    expect([...ERROR_CODES]).toHaveLength(82)
+  it('ERROR_CODES = 83 码：… + bug 0880892f 三码（updateBug/close 写径回锚） + loop-phase-gate 三码 + plugin-spec 1.4 十二码/tool 入参码 + plugin-spec-roadmaps 1.5–1.8 十五码（goal 终审/复核 + 生命周期 + roadmap/milestone 服务域 + include 封闭枚举）+ knowledge-worktree-multi-checkout 一码（ERR_KNOWLEDGE_DIRTY_WORKTREE）', () => {
+    expect([...ERROR_CODES]).toHaveLength(83)
     expect([...ERROR_CODES].slice(21, 23)).toEqual(
       M3_ERROR_TABLE.map(([code]) => code),
     )
@@ -174,8 +174,9 @@ describe('AC5 errors.ts 扩池 3 新码（M3 Interface 6 表逐条一致）', ()
       'ERR_SPEC_AC_ADDRESS_UNKNOWN',
       'ERR_SPEC_CONFIRM_NOT_ACHIEVED',
       'ERR_SPEC_INCLUDE_UNKNOWN',
+      'ERR_KNOWLEDGE_DIRTY_WORKTREE', // knowledge-worktree-multi-checkout：主检出脏拒绝覆写
     ])
-    expect(new Set(ERROR_CODES).size).toBe(82)
+    expect(new Set(ERROR_CODES).size).toBe(83)
   })
 
   it('M3/S3/工具面/fix-bug/复发链新码命名一律 ERR_ 前缀（与 P1/M2 面同构）', () => {
