@@ -38,7 +38,7 @@ import {
   type ProjectSummary,
 } from '@dsh-forge/lib-api/dto/project'
 import { CONNECTION_ENDPOINT_BY_CHANNEL } from '../shared/connection-rpc.js'
-import { projectKeyOf } from '@dsh-forge/lib-path'
+import { projectKeyOf, MARKER_PATTERN } from '@dsh-forge/lib-path'
 import { canonicalWsPath } from './storage/registry.js'
 import type { BrowseKnowledgeService } from './service/index.js'
 
@@ -613,21 +613,61 @@ export function isWorkspaceRegistryFace(
 }
 
 /**
+ * 行 → 主检出归拢（归拢解析器——spec §3.4 列表归拢，M2 搬运锚点）：
+ * 保留段内 worktree 行按 MARKER_PATTERN 词法归拢到主检出根（lib-path 单源，不抄字面量），
+ * 非保留段原样；键 = projectKeyOf(canonical(主检出))。normPath 供同键多行取最短代表。
+ */
+function collapseRegistryRow(row: {
+  id: string
+  path: string
+  title: string
+}): {
+  row: { id: string; path: string; title: string }
+  key: string
+  rawKey: string
+  mainPath: string
+  normPath: string
+} {
+  const marker = MARKER_PATTERN.exec(row.path)
+  const mainPath = marker === null ? row.path : row.path.slice(0, marker.index)
+  return {
+    row,
+    mainPath,
+    key: projectKeyOf(canonicalWsPath(mainPath)),
+    rawKey: projectKeyOf(canonicalWsPath(row.path)),
+    normPath: canonicalWsPath(row.path),
+  }
+}
+
+/** 同键多行取归一后路径最短的代表行（主检出行恒短于其 worktree 行——路径严格更短） */
+function shortestCollapsedRow(
+  rows: ReturnType<typeof collapseRegistryRow>[],
+): ReturnType<typeof collapseRegistryRow> | undefined {
+  return rows.reduce<ReturnType<typeof collapseRegistryRow> | undefined>(
+    (best, c) =>
+      best === undefined || c.normPath.length < best.normPath.length ? c : best,
+    undefined,
+  )
+}
+
+/**
  * 官方 workspace 行 → ProjectSummary 投影（archived 概念官方注册行缺席——恒 false）。
- * fix-11 B 方案·身份统一：行 id = projectKeyOf(path) 派生稳定 forge project key
+ * fix-11 B 方案·身份统一：行 id = 归拢到主检出后 projectKeyOf 派生稳定 forge project key
  *（lib-path 单源——plugins/project 同款先例），workspaceId 归位官方 workspace id
  * 关联列——两字段不再同值；派生键与 knowledge_registry 注册行解析同域。
+ * spec §3.4：worktree 行先归拢到主检出再派生键——worktree 行不再独立成条。
  */
 function registryRowToSummary(row: {
   id: string
   path: string
   title: string
 }): ProjectSummary {
+  const collapsed = collapseRegistryRow(row)
   return {
-    id: projectKeyOf(canonicalWsPath(row.path)),
+    id: collapsed.key,
     workspaceId: row.id,
     name: row.title,
-    wsPath: row.path,
+    wsPath: collapsed.mainPath,
     archived: false,
   }
 }
@@ -637,18 +677,36 @@ export function registryProjectsSource(
   registry: WorkspaceRegistryFace,
 ): ForgeProjectsSource {
   return {
-    listProjects: async () => (await registry.list()).map(registryRowToSummary),
+    listProjects: async () => {
+      // 行先经归拢解析器归一到主检出再派生键：一项目一条，代表取归一后路径最短的行
+      const collapsed = (await registry.list()).map(collapseRegistryRow)
+      const byKey = new Map<string, ReturnType<typeof collapseRegistryRow>>()
+      for (const c of collapsed) {
+        const best = byKey.get(c.key)
+        if (best === undefined || c.normPath.length < best.normPath.length)
+          byKey.set(c.key, c)
+      }
+      return [...byKey.values()].map((c) => registryRowToSummary(c.row))
+    },
     getProject: async (id: string): Promise<Project | null> => {
-      // 派生键域内反查（官方 get(id) 面 = workspace 域 id，不在本源 id 域——逐行现派生比对）
-      const row = (await registry.list()).find(
-        (r) => projectKeyOf(canonicalWsPath(r.path)) === id,
+      // 派生键域内反查（官方 get(id) 面 = workspace 域 id，不在本源 id 域——逐行现归拢比对）：
+      // 命中归拢键或该行自身路径派生键皆可；worktree 派生键命中时返回其归拢组的主检出代表
+      //（同键多行取归一后路径最短者）
+      const collapsed = (await registry.list()).map(collapseRegistryRow)
+      const groupKeys = new Set(
+        collapsed
+          .filter((c) => c.key === id || c.rawKey === id)
+          .map((c) => c.key),
+      )
+      const row = shortestCollapsedRow(
+        collapsed.filter((c) => groupKeys.has(c.key)),
       )
       if (row === undefined) return null
       return {
-        id,
-        workspaceId: row.id,
-        wsPath: row.path,
-        name: row.title,
+        id: row.key,
+        workspaceId: row.row.id,
+        wsPath: row.mainPath,
+        name: row.row.title,
         forgeDir: '',
         forgeDirExternal: false,
         archived: false,

@@ -433,6 +433,69 @@ describe('projects 数据源（registry 投影单源）', () => {
     expect(await source.getProject('w-9')).toBeNull()
     expect(await source.getProject('absent')).toBeNull()
   })
+
+  describe('列表归拢（spec §3.4——行先归一到主检出再派生键，一项目一条）', () => {
+    const mainRow = { id: 'w-9', path: 'C:/kn', title: 'kn' }
+    const wtRow = {
+      id: 'w-10',
+      path: 'C:/kn/.forge/worktrees/wt-a',
+      title: 'kn-wt',
+    }
+    const makeRegistry = (rows: (typeof mainRow)[]) => ({
+      list: async () => rows,
+      get: async (id: string) => rows.find((r) => r.id === id),
+    })
+
+    it('main + worktree 两行 → listProjects 一条、位于主检出（worktree 行被归并）', async () => {
+      const source = registryProjectsSource(makeRegistry([mainRow, wtRow]))
+      const mainKey = libProjectKeyOf(mainRow.path)
+      const summaries = await source.listProjects()
+      expect(summaries).toEqual([
+        {
+          id: mainKey,
+          workspaceId: 'w-9',
+          name: 'kn',
+          wsPath: 'C:/kn',
+          archived: false,
+        },
+      ])
+    })
+
+    it('按 worktree 派生键 getProject → 返回主检出那条（miss 仍 null）', async () => {
+      const source = registryProjectsSource(makeRegistry([mainRow, wtRow]))
+      const mainKey = libProjectKeyOf(mainRow.path)
+      const wtKey = libProjectKeyOf(wtRow.path)
+      expect(wtKey).not.toBe(mainKey)
+      const project = await source.getProject(wtKey)
+      expect(project).toMatchObject({
+        id: mainKey,
+        workspaceId: 'w-9',
+        wsPath: 'C:/kn',
+        name: 'kn',
+        archived: false,
+      })
+      expect(await source.getProject('absent')).toBeNull()
+    })
+
+    it('注册表只有 worktree 行（主检出行缺席）→ 仍归一到主检出一行', async () => {
+      const source = registryProjectsSource(makeRegistry([wtRow]))
+      const summaries = await source.listProjects()
+      expect(summaries).toEqual([
+        {
+          id: libProjectKeyOf(mainRow.path),
+          workspaceId: 'w-10',
+          name: 'kn-wt',
+          wsPath: 'C:/kn',
+          archived: false,
+        },
+      ])
+      const project = await source.getProject(libProjectKeyOf(mainRow.path))
+      expect(project).toMatchObject({
+        id: libProjectKeyOf(mainRow.path),
+        wsPath: 'C:/kn',
+      })
+    })
+  })
 })
 
 describe('registerKnowledgeConnectionRpc 注册/注销语义（/api 精确路由缝）', () => {
