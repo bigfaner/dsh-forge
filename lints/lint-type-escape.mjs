@@ -1,0 +1,186 @@
+#!/usr/bin/env node
+// 类型逃逸 lint——扫描 plugins/** 与 lib/** 的 .ts/.tsx 源码与测试文件，统计逃逸类型写法
+// （用户裁决 2026-12-09：禁 any / unknown 及同类逃逸；源码与测试同一口径）。
+// 计入形态：any 系（: any / <any> / as any / any[] / 泛型实参 / Record<string, any>）、
+// unknown 系（类型位置的 unknown / unknown[] / 泛型实参 / Record<string, unknown>）、
+// as unknown as X（word 匹配天然只计一次）、类型位的 : object / : Function、
+// @ts-ignore / @ts-nocheck；@ts-expect-error 在测试文件中带同行理由时放行，其余计入。
+// 不计：`.` 后的成员访问（expect.any(...)）、对象键名（any: 后跟冒号且非类型注解位）、
+// T extends object、typeof x === 'object'、注释与字符串里的同形词。
+// 判定在剥离普通注释与字符串之后进行：复用 lint-weak-assertions.mjs 的 stripForScan。
+// 已知边界（本任务不改 stripForScan）：它不识别正则字面量，/'/ 形态可能误剥——
+// 由任务 4.1 的 selftest 正样例固化该边界。
+// 索引签名 [key: string]: T 不另立计数项：T 为 any/unknown 时已被 : any / : unknown 命中，
+// T 为具体类型与 Record<string, T> 同为合法形态。
+// 文件枚举、路径比较键、测试文件域判定复用 lint-comment-density.mjs 的共享导出
+// （collectScanFiles / pathKey / isTestFilePath）；计数级基线读写复用其
+// loadCountBaseline / compareCountBaseline。
+// 基线 lints/lint-type-escape.baseline.json 为计数级 { files: { 文件: 条数 } }：基线为空时
+// 只报告不拦截——比对规则与初始基线由后续任务接入；接入后实际 ≤ 记录值放行、超出逐条报红、
+// 少于记录值提示下调（只减不增）、归零删条目。不设豁免注释语法。
+import { readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join, relative, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { stripForScan } from './lint-weak-assertions.mjs'
+import {
+  compareCountBaseline,
+  collectScanFiles,
+  isTestFilePath,
+  loadCountBaseline,
+  pathKey,
+} from './lint-comment-density.mjs'
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const BASELINE = join(ROOT, 'lints', 'lint-type-escape.baseline.json')
+const TAG = '[type-escape-lint]'
+
+const toPosix = (p) => p.replaceAll('\\', '/')
+
+/** any / unknown 的同形词匹配（词边界；排除成员访问与标识符片段） */
+const RE_ANY = /(?<![\w$.])any(?![\w$])/g
+const RE_UNKNOWN = /(?<![\w$.])unknown(?![\w$])/g
+/** ts 指令：行首注释紧跟指令名（真指令必然以 // @ts-… 起头；行中提及不命中） */
+const RE_TS_DIRECTIVE = /^\s*\/\/\s*@ts-(ignore|nocheck|expect-error)\b/
+const RE_OBJECT_TYPE = /:\s*object\b/
+const RE_FUNCTION_TYPE = /:\s*Function\b/
+
+function prevSignificantChar(text, index) {
+  for (let i = index - 1; i >= 0; i--) {
+    const ch = text[i]
+    if (ch !== ' ' && ch !== '\t' && ch !== '\n') return ch
+  }
+  return ''
+}
+
+function nextSignificantChar(text, index, end) {
+  for (let i = index + end; i < text.length; i++) {
+    const ch = text[i]
+    if (ch !== ' ' && ch !== '\t' && ch !== '\n') return ch
+  }
+  return ''
+}
+
+/** 对象键名位：any 后跟冒号、且前面不是类型注解的冒号（{ any: … } / (any: … 形参标签不存在于 TS) */
+function isObjectKeyLike(code, index, end) {
+  if (nextSignificantChar(code, index, end) !== ':') return false
+  return prevSignificantChar(code, index) !== ':'
+}
+
+function* escapeWordHits(code, regex) {
+  regex.lastIndex = 0
+  let m
+  while ((m = regex.exec(code)) !== null) {
+    if (isObjectKeyLike(code, m.index, m[0].length)) continue
+    yield {
+      line: code.slice(0, m.index).split('\n').length,
+      text: code.slice(Math.max(0, m.index - 16), m.index + m[0].length + 16),
+    }
+  }
+}
+
+function* directiveHits(raw, isTest) {
+  const lines = raw.split('\n')
+  for (let i = 0; i < lines.length; i++) {
+    const m = RE_TS_DIRECTIVE.exec(lines[i])
+    if (m === null) continue
+    const kind = m[1]
+    const reason = lines[i].slice(m.index + m[0].length).trim()
+    if (kind === 'expect-error' && isTest && reason !== '') continue
+    yield { line: i + 1, text: kind }
+  }
+}
+
+/**
+ * 单文件逃逸命中（剥离注释与字符串后判定；行号对原文保持）：
+ * 返回逐处 { line, text }。
+ */
+export function typeEscapeHits(raw, isTest) {
+  const code = stripForScan(raw)
+  return [
+    ...escapeWordHits(code, RE_ANY),
+    ...escapeWordHits(code, RE_UNKNOWN),
+    ...code
+      .split('\n')
+      .map((line, i) =>
+        RE_OBJECT_TYPE.test(line) || RE_FUNCTION_TYPE.test(line)
+          ? { line: i + 1, text: line.trim() }
+          : null,
+      )
+      .filter((h) => h !== null),
+    ...directiveHits(raw, isTest),
+  ]
+}
+
+/** 扫描全仓：Map<比较键, { rel, hits, isTest }> */
+export function scanTypeEscape(root) {
+  const result = new Map()
+  for (const absPath of collectScanFiles(root)) {
+    const rel = toPosix(relative(root, absPath))
+    const key = pathKey(rel)
+    if (result.has(key)) continue
+    const isTest = isTestFilePath(rel)
+    const hits = typeEscapeHits(readFileSync(absPath, 'utf8'), isTest)
+    result.set(key, { rel, hits, isTest })
+  }
+  return result
+}
+
+/** 由当前扫描结果写基线文件（计数级；条目按比较键排序） */
+export function writeBaselineFile(scanned, file) {
+  const files = {}
+  for (const key of [...scanned.keys()].sort())
+    files[key] = scanned.get(key).hits.length
+  const out = {
+    comment:
+      '类型逃逸计数级基线：由 lints/lint-type-escape.mjs --write-baseline 生成；键 = POSIX 相对仓库根路径（win32 下大小写折叠），值 = 该文件逃逸写法条数（剥离注释与字符串后判定）。只减不增：超出即红，缩减后同步下调，归零即删条目。',
+    files,
+  }
+  writeFileSync(file, `${JSON.stringify(out, null, 2)}\n`, 'utf8')
+  return Object.keys(files).length
+}
+
+function main() {
+  const t0 = Date.now()
+  const scanned = scanTypeEscape(ROOT)
+  let total = 0
+  let testTotal = 0
+  for (const d of scanned.values()) {
+    total += d.hits.length
+    if (d.isTest) testTotal += d.hits.length
+  }
+  if (process.argv.includes('--write-baseline')) {
+    const n = writeBaselineFile(scanned, BASELINE)
+    console.log(`${TAG} 基线已写入 ${relative(ROOT, BASELINE)}：${n} 个文件`)
+    return
+  }
+  let baseline
+  try {
+    baseline = loadCountBaseline(BASELINE)
+  } catch (e) {
+    console.error(
+      `${TAG} 基线不可用（${relative(ROOT, BASELINE)}）：${e.message}`,
+    )
+    process.exit(1)
+  }
+  if (baseline.counts.size === 0) {
+    console.log(
+      `${TAG} 比对未启用（基线为空，初始基线与拦截规则由后续任务接入）：${scanned.size} 个文件、逃逸写法 ${total} 处（其中测试文件 ${testTotal} 处）、${Date.now() - t0}ms`,
+    )
+    return
+  }
+  const actual = new Map([...scanned].map(([key, d]) => [key, d.hits.length]))
+  const errors = compareCountBaseline(actual, baseline.counts)
+  if (errors.length > 0) {
+    console.error(`${TAG} 违规：`)
+    for (const e of errors) console.error('  ' + e)
+    process.exit(1)
+  }
+  console.log(
+    `${TAG} 0 新增违规（${scanned.size} 个文件、逃逸写法 ${total} 处、${Date.now() - t0}ms）`,
+  )
+}
+
+const isCli =
+  process.argv[1] !== undefined &&
+  resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+if (isCli) main()
