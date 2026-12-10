@@ -16,6 +16,31 @@
 // 可空字段铁律（判例 7db97a7c）：显式 undefined 炸 lossless JSON——可空字段一律 `| null`
 // 且生产面恒显式置 null（键恒在场），禁 undefined。
 // 定位铁律：纯类型，零逻辑零依赖。
+// Typert 线上传输类型（knowledge-typert-data-path，design.md §2.4）：HeatEntry 与
+// KnowledgeNamespace 是 Typert remote 端点（src-json codec）的出参类型——不得携带
+// Map/Set 字段；可空字段遵循本文件既有 `| null` 口径。
+
+/**
+ * heat 端点出参元素（`forgeKnowledge/heat`——服务层 `HeatByEntry` 在端点出参处的
+ * 数组化投影；卡片热度 UI 不直调该端点，端点照留）
+ */
+export interface HeatEntry {
+  readonly entryId: number
+  readonly count: number
+}
+
+/**
+ * Typert 命名空间行（`listNamespaces`/`getNamespace` 出参——UI 消费面：行名取 `name`、
+ * 知识目录由 `workspaceDir` 派生、工作区匹配比对 `workspaceId`；字段定稿归
+ * knowledge-worktree-multi-checkout，此处为本 spec 消费需求）
+ */
+export interface KnowledgeNamespace {
+  readonly id: string
+  readonly name: string
+  readonly workspaceDir: string
+  readonly workspaceId: string
+  readonly kind: 'dsh-workspace'
+}
 
 /** 召回动词（knowledge_recall_logs.verb CHECK 口径——v7 起四值：read/browse 为采纳/浏览动词） */
 export type RecallVerb = 'search' | 'read-abstract' | 'read' | 'browse'

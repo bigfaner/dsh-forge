@@ -1,5 +1,5 @@
 // forge-remote-namespaces 单源单测（plugin-interaction-contract-m3 任务 8）：
-// 全集清单内容（含死名删除钉）、三形态归一取法（Map → namespaces 对象 → 顶层属性）、
+// 全集清单内容（含死名钉与 forgeKnowledge 回归钉）、三形态归一取法（Map → namespaces 对象 → 顶层属性）、
 // 通道段全集映射、必选子集声明类型形状。纯函数零依赖，直测无需宿主。
 import { describe, expect, it } from 'vitest'
 import {
@@ -13,7 +13,7 @@ import {
 const probeFace = (): { probe: () => unknown } => ({ probe: () => null })
 
 describe('FORGE_REMOTE_NAMESPACES 全集', () => {
-  it('恰为七个存活契约键——forgeDocs/forgeKnowledge/forgeSettings 三个死名不在集内（AC 5.3 钉）', () => {
+  it('恰为八个存活契约键——forgeKnowledge 回归在场，forgeDocs/forgeSettings 死名不在集内', () => {
     expect([...FORGE_REMOTE_NAMESPACES]).toEqual([
       'forgeProjects',
       'forgeFs',
@@ -22,9 +22,10 @@ describe('FORGE_REMOTE_NAMESPACES 全集', () => {
       'forgeDirs',
       'forgeSpecs',
       'forgeTasks',
+      'forgeKnowledge',
     ])
     expect(FORGE_REMOTE_NAMESPACES).not.toContain('forgeDocs')
-    expect(FORGE_REMOTE_NAMESPACES).not.toContain('forgeKnowledge')
+    expect(FORGE_REMOTE_NAMESPACES).toContain('forgeKnowledge')
     expect(FORGE_REMOTE_NAMESPACES).not.toContain('forgeSettings')
   })
 })
@@ -76,7 +77,7 @@ describe('namespaceFaceOf 三形态回退', () => {
 })
 
 describe('FORGE_CHANNEL_SEG_NAMESPACE 全集映射', () => {
-  it('通道段与 namespace 全集一一对应，且不含死名段（docs/knowledge/settings）', () => {
+  it('通道段与 namespace 全集一一对应，forgeKnowledge 段在场，死名段 docs/settings 不在', () => {
     const segs = Object.keys(FORGE_CHANNEL_SEG_NAMESPACE)
     expect(segs).toEqual([
       'projects',
@@ -86,13 +87,14 @@ describe('FORGE_CHANNEL_SEG_NAMESPACE 全集映射', () => {
       'dirs',
       'specs',
       'tasks',
+      'knowledge',
     ])
     for (const seg of segs)
       expect(FORGE_REMOTE_NAMESPACES).toContain(
         FORGE_CHANNEL_SEG_NAMESPACE[seg],
       )
+    expect(FORGE_CHANNEL_SEG_NAMESPACE['knowledge']).toBe('forgeKnowledge')
     expect(segs).not.toContain('docs')
-    expect(segs).not.toContain('knowledge')
     expect(segs).not.toContain('settings')
   })
 })
