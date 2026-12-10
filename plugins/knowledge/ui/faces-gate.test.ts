@@ -183,13 +183,16 @@ describe('registerKnowledgeFaces 编排（diag 读数 = A-KN-8 语义）', () =>
     warn.mockRestore()
   })
 
-  it('apply 编排：面缺席（remote.forgeKnowledge 不在场）→ 零注册零词典登记（面板不挂——Goal 3 AC3）', () => {
+  it('apply 编排：面缺席（remote.forgeKnowledge 不在场）→ 零注册零词典登记（面板不挂——Goal 3 AC3）', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const slots = fakeSlots()
     const locale = fakeLocale()
     const { ctx, mixins } = makeApplyCtx(slots, locale)
     knowledgeClient.apply(ctx)
     mixins[0]!({})
+    // 面缺席 → 等 mount 终态重查后仍缺席才零注册 + warn（不把瞬时缺席固化成永久零注册）
+    await Promise.resolve()
+    await Promise.resolve()
     expect(slots.registered).toEqual([])
     expect(locale.namespaces).toEqual([])
     expect(

@@ -12,6 +12,7 @@ import { act } from 'react'
 import { createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { knowledgeClient } from './faces.js'
+import { FORGE_KNOWLEDGE_LOCALE_NS } from './locale.js'
 import { useForgeProjects } from './use-forge-projects.js'
 import type { KnowledgeRpcClient } from './rpc.js'
 import type { RpcClientFactory } from './rpc-channels.js'
@@ -218,7 +219,7 @@ describe('forgeKnowledge face 解析（真实 cordis 握手面回归钉）', () 
         },
         inject: (
           deps: readonly string[],
-          mixin: (c: unknown) => unknown,
+          mixin: (fiberCtx: unknown) => unknown,
         ): unknown => {
           expect(deps).toEqual(['remote', 'remote.forgeKnowledge'])
           mixins.push(mixin)
@@ -231,9 +232,12 @@ describe('forgeKnowledge face 解析（真实 cordis 握手面回归钉）', () 
       // $mount 已 resolve（mounted 日志时点）而 inject 子 fiber 未激活：终态锚必须未翻——
       // 早翻会让消费方「落座后重取一次」在解析缝装配前落空
       expect(g[FORGE_KNOWLEDGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY]).toBeUndefined()
-      // inject 激活：缝装配 + 终态标记同点发布（面缺席 = 零注册，warn diag 留痕）
+      // inject 激活：缝装配（面缺席 → 等 mount 终态后重查）——重查仍缺席才标终态 + warn
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
       mixins[0]!({})
+      expect(g[FORGE_KNOWLEDGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY]).toBeUndefined()
+      await Promise.resolve()
+      await Promise.resolve()
       expect(g[FORGE_KNOWLEDGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY]).toBe(true)
       expect(
         warn.mock.calls
@@ -246,7 +250,101 @@ describe('forgeKnowledge face 解析（真实 cordis 握手面回归钉）', () 
     }
   })
 
-  it('缺 remote 服务的 ctx：$mount 缺席诚实降级，inject 子 fiber 照开；面缺席 → 零注册（面板不挂）', () => {
+  it('$mount 未决 + 命名空间已登记而 face 延迟到 mount resolve 后才挂 → 落座后重查即注册四面（修前红：瞬时缺席被固化成永久零注册）', async () => {
+    const slots = fakeSlots()
+    const locale = fakeLocale()
+    const mixins: Array<(fiberCtx: unknown) => unknown> = []
+    let resolveMount!: () => void
+    const mountDone = new Promise<void>((resolve) => {
+      resolveMount = resolve
+    })
+    let facePresent = false
+    const namespaceFace = {
+      browse: async () => ({ ok: true, value: [] }),
+      listNamespaces: async () => ({ ok: true, value: [] }),
+    }
+    const fiberCtx: Record<string, unknown> = {}
+    Object.defineProperty(fiberCtx, 'remote', {
+      configurable: true,
+      get: () => (facePresent ? { forgeKnowledge: namespaceFace } : undefined),
+    })
+    const rec = {
+      slots,
+      locale,
+      reflect: {
+        get: (key: string) =>
+          key === 'remote' ? { $mount: () => mountDone } : undefined,
+      },
+      inject: (
+        deps: readonly string[],
+        mixin: (fiberCtx: unknown) => unknown,
+      ): unknown => {
+        expect(deps).toEqual(['remote', 'remote.forgeKnowledge'])
+        mixins.push(mixin)
+        return undefined
+      },
+    }
+    knowledgeClient.apply(rec)
+    // 子 fiber 激活：命名空间服务已登记（inject 已激活）但 face 未挂——瞬时缺席不判零注册
+    mixins[0]!(fiberCtx)
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(slots.registered).toEqual([])
+    expect(locale.namespaces).toEqual([])
+    // $mount 落座、face 挂上：落座后重查 → 标终态 + 注册四面（真机判例形态）
+    facePresent = true
+    resolveMount()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(slots.registered).toHaveLength(4)
+    expect(locale.namespaces).toContain(FORGE_KNOWLEDGE_LOCALE_NS)
+    expect(
+      (globalThis as Record<string, unknown>)[
+        FORGE_KNOWLEDGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY
+      ],
+    ).toBe(true)
+  })
+
+  it('mount resolve 后 face 仍缺席 → 零注册且 warn 一条（「面缺席时面板不挂」判据保留）', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    vi.spyOn(console, 'info').mockImplementation(() => undefined)
+    const slots = fakeSlots()
+    const locale = fakeLocale()
+    const mixins: Array<(fiberCtx: unknown) => unknown> = []
+    const rec = {
+      slots,
+      locale,
+      reflect: {
+        get: (key: string) =>
+          key === 'remote' ? { $mount: async () => undefined } : undefined,
+      },
+      inject: (
+        deps: readonly string[],
+        mixin: (fiberCtx: unknown) => unknown,
+      ): unknown => {
+        mixins.push(mixin)
+        return undefined
+      },
+    }
+    knowledgeClient.apply(rec)
+    mixins[0]!({})
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(slots.registered).toEqual([])
+    expect(locale.namespaces).toEqual([])
+    expect(
+      warn.mock.calls
+        .map((c) => String(c[0]))
+        .filter((line) => line.includes('remote.forgeKnowledge 面缺席')),
+    ).toHaveLength(1)
+    expect(
+      (globalThis as Record<string, unknown>)[
+        FORGE_KNOWLEDGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY
+      ],
+    ).toBe(true)
+  })
+
+  it('缺 remote 服务的 ctx：$mount 缺席诚实降级，inject 子 fiber 照开；面缺席 → 零注册（面板不挂）', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const slots = fakeSlots()
     const locale = fakeLocale()
@@ -267,8 +365,10 @@ describe('forgeKnowledge face 解析（真实 cordis 握手面回归钉）', () 
     expect(warn.mock.calls.map((c) => String(c[0]))).toContainEqual(
       expect.stringContaining('ctx.remote.$mount absent'),
     )
-    // 无 namespace 的宿主形态（mount 空转）：激活回调零注册——slots/locale 均零登记
+    // 无 namespace 的宿主形态（mount 空转）：激活回调等 mount 终态重查后零注册
     mixins[0]!({})
+    await Promise.resolve()
+    await Promise.resolve()
     expect(slots.registered).toEqual([])
     expect(locale.namespaces).toEqual([])
     expect(
