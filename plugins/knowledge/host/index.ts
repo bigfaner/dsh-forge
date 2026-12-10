@@ -55,6 +55,7 @@ import {
   type DshHomePathProbe,
 } from './storage/index.js'
 import { canonicalWsPath } from './storage/registry.js'
+import { rebuildKnowledgeIndex } from './storage/rebuild.js'
 import { dirReachable, orphanWsPaths } from './loader-reconcile.js'
 import { FRONTMATTER_DOMAIN_MAX_DEPTH } from '@dsh-forge/lib-api/frontmatter'
 import { DIAG_EVENT, type DiagEventPayload } from '@dsh-forge/lib-api/diag'
@@ -800,6 +801,21 @@ const knowledgePlugin: KnowledgePlugin = Object.assign(
               stack: cause instanceof Error ? cause.stack : undefined,
             })
           }
+        }
+        // fix-2（bug 984e1fc2）：回填段收尾触发一次索引全集再生（rebuildKnowledgeIndex
+        // 单源复用，不另造扫描）——注册行新落与既有行两态都收敛存量条目（主检出预置的
+        // .knowledge 条目此前永无收敛径，worktree/主检出会话 read 恒 denied）。
+        // rebuild 对目录缺席行按零条目容错；失败 fail-soft error 埋点不阻载。
+        try {
+          rebuildKnowledgeIndex(storage.db, { emit: diagEmit, silent: true })
+        } catch (cause) {
+          diagEmit?.({
+            event: 'knowledge-register',
+            level: 'error',
+            message: `装载期存量条目索引收敛失败（fail-soft 不阻载）：${String(cause)}`,
+            process: 'main',
+            stack: cause instanceof Error ? cause.stack : undefined,
+          })
         }
       })().catch((cause) => {
         diagEmit?.({

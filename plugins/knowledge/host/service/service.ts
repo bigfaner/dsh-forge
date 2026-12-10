@@ -699,8 +699,9 @@ export function createKnowledgeService(
     // F1（1.7 真机发现）：注册径触发入库 rebuild——绑定会话首 turn 动态段供数就位，
     // 不依赖 listEntries 静默重建。失败 best-effort（注册行已落、留 error 埋点；
     // 后续 listEntries 仍按既有 IndexStale 静默重建兜底）。
-    // 跳过物化径零 rebuild（空目录无条目可扫；物化延迟至首次条目写入）。
-    if (input.skipMaterialize !== true) {
+    // 跳过物化径同样 rebuild（fix-2 bug 984e1fc2：目录可能预置存量条目——rebuild 对
+    // 目录缺席行按零条目容错（rebuild.ts existsSync continue），不物化仍安全收敛）。
+    {
       try {
         runRebuild(input.wsPath, { emit, silent: true })
       } catch (cause) {
