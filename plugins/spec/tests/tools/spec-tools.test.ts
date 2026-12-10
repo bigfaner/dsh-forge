@@ -347,6 +347,144 @@ describe('update_spec / replace_spec_goals / transition_spec（调整族 + 状�
   })
 })
 
+describe('awaiting_approval 原地修订（送审后可直接改 + 回执重新派评审提示）', () => {
+  /** 执行成功后按同一值渲染（回执提示随 render 落文案——纯函数面直接断言）。 */
+  function renderOf(
+    tool: { output: { render: (a: unknown, v: unknown) => unknown } },
+    args: unknown,
+    value: unknown,
+  ): string {
+    return (tool.output.render(args, value) as readonly { text?: string }[])
+      .map((b) => b?.text ?? '')
+      .join('\n')
+  }
+
+  it('awaiting_approval 态：update_spec 与 replace_spec_goals 直接改成功', async () => {
+    const h = harness()
+    try {
+      await createDemo(h)
+      await h.tools.transitionSpec.execute(
+        { slug: 'demo-spec', to: 'awaiting_approval' },
+        execOf(),
+      )
+      const updated = (await h.tools.updateSpec.execute(
+        { slug: 'demo-spec', title: '送审后改题' },
+        execOf(),
+      )) as { spec: { title: string; specStatus: string } }
+      expect(updated.spec.title).toBe('送审后改题')
+      expect(updated.spec.specStatus).toBe('awaiting_approval')
+      const replaced = (await h.tools.replaceSpecGoals.execute(
+        { slug: 'demo-spec', goals: [{ title: '修订目标', acs: ['判据 R'] }] },
+        execOf(),
+      )) as { spec: { slug: string } }
+      expect(replaced.spec.slug).toBe('demo-spec')
+    } finally {
+      h.close()
+    }
+  })
+
+  it('awaiting_approval 态成功回执附「修订后重新派评审」提示；非 awaiting_approval 不附', async () => {
+    const h = harness()
+    try {
+      await createDemo(h)
+      await h.tools.transitionSpec.execute(
+        { slug: 'demo-spec', to: 'awaiting_approval' },
+        execOf(),
+      )
+      const updatedValue = await h.tools.updateSpec.execute(
+        { slug: 'demo-spec', title: '送审后改题' },
+        execOf(),
+      )
+      const updatedText = renderOf(
+        h.tools.updateSpec,
+        { slug: 'demo-spec' },
+        updatedValue,
+      )
+      expect(updatedText).toContain('修订后重新派评审')
+      expect(updatedText).toContain('重新派 spec-reviewer 调 review_goal')
+      const replacedValue = await h.tools.replaceSpecGoals.execute(
+        { slug: 'demo-spec', goals: [{ title: '修订目标', acs: ['判据 R'] }] },
+        execOf(),
+      )
+      const replacedText = renderOf(
+        h.tools.replaceSpecGoals,
+        { slug: 'demo-spec' },
+        replacedValue,
+      )
+      expect(replacedText).toContain('修订后重新派评审')
+      // 非 awaiting_approval（draft 态新建即改）不附提示
+      await h.tools.transitionSpec.execute(
+        { slug: 'demo-spec', to: 'draft', note: '显式驳回指令' },
+        execOf(),
+      )
+      const draftValue = await h.tools.updateSpec.execute(
+        { slug: 'demo-spec', title: '草稿改题' },
+        execOf(),
+      )
+      expect(
+        renderOf(h.tools.updateSpec, { slug: 'demo-spec' }, draftValue),
+      ).not.toContain('重新派评审')
+    } finally {
+      h.close()
+    }
+  })
+
+  it('completed / discarded 仍被冻结拒绝（update_spec 与 replace_spec_goals 同拒）', async () => {
+    const completed = harness()
+    try {
+      await createDemo(completed)
+      for (const to of [
+        'awaiting_approval',
+        'approved',
+        'in_progress',
+        'awaiting_acceptance',
+        'completed',
+      ] as const) {
+        await completed.tools.transitionSpec.execute(
+          { slug: 'demo-spec', to },
+          execOf(),
+        )
+      }
+      const frozenUpdate = (await completed.tools.updateSpec.execute(
+        { slug: 'demo-spec', title: '再改' },
+        execOf(),
+      )) as ForgeToolFailure
+      expect(isForgeToolFailure(frozenUpdate)).toBe(true)
+      expect(frozenUpdate.code).toBe('ERR_SPEC_ARCHIVED_FROZEN')
+      const frozenReplace = (await completed.tools.replaceSpecGoals.execute(
+        { slug: 'demo-spec', goals: [{ title: '再改', acs: ['判据 R'] }] },
+        execOf(),
+      )) as ForgeToolFailure
+      expect(isForgeToolFailure(frozenReplace)).toBe(true)
+      expect(frozenReplace.code).toBe('ERR_SPEC_ARCHIVED_FROZEN')
+    } finally {
+      completed.close()
+    }
+    const discarded = harness()
+    try {
+      await createDemo(discarded)
+      await discarded.tools.transitionSpec.execute(
+        { slug: 'demo-spec', to: 'discarded', note: '用户显式放弃' },
+        execOf(),
+      )
+      const frozenUpdate = (await discarded.tools.updateSpec.execute(
+        { slug: 'demo-spec', title: '再改' },
+        execOf(),
+      )) as ForgeToolFailure
+      expect(isForgeToolFailure(frozenUpdate)).toBe(true)
+      expect(frozenUpdate.code).toBe('ERR_SPEC_ARCHIVED_FROZEN')
+      const frozenReplace = (await discarded.tools.replaceSpecGoals.execute(
+        { slug: 'demo-spec', goals: [{ title: '再改', acs: ['判据 R'] }] },
+        execOf(),
+      )) as ForgeToolFailure
+      expect(isForgeToolFailure(frozenReplace)).toBe(true)
+      expect(frozenReplace.code).toBe('ERR_SPEC_ARCHIVED_FROZEN')
+    } finally {
+      discarded.close()
+    }
+  })
+})
+
 describe('query_spec / list_specs（查询族薄封装 + include 封闭枚举）', () => {
   it('缺省 = 快照 + goalCount 概览；include=goals+transitions 展开父链 + 台账；未知 slug → ERR_SPEC_NOT_FOUND 失败面', async () => {
     const h = harness()

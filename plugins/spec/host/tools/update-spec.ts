@@ -77,6 +77,19 @@ function snapshotOutputSchema(headline: string) {
   })
 }
 
+// 送审后原地修订（spec-stage-in-collab-event Goal 3）：待评审态改成功即提示重新派评审，
+// 不经状态流转——只是回执文本，不改流程与状态机。
+const RE_REVIEW_HINT =
+  '修订后重新派评审：重新派 spec-reviewer 调 review_goal（复核行只追加、读最新文档），不经状态流转'
+
+function formatSnapshotOk(headline: string, spec: SpecRow) {
+  const entries =
+    spec.specStatus === 'awaiting_approval'
+      ? [...specSnapshotLines(spec), RE_REVIEW_HINT]
+      : specSnapshotLines(spec)
+  return formatOk(headline, entries)
+}
+
 /** tool 定义工厂（updateSpec 字段改写薄封装——组合根 verbs.updateSpec 消费：尾部 Goal 推进触发） */
 export function createUpdateSpecTool(deps: {
   readonly verbs: ForgeToolServices
@@ -91,9 +104,9 @@ export function createUpdateSpecTool(deps: {
       render(_args, value) {
         if (isForgeToolFailure(value)) return formatFailure(value)
         const v = value as { spec: SpecRow }
-        return formatOk(
+        return formatSnapshotOk(
           `Spec 已更新：${v.spec.slug}${bracketedSpec(v.spec.specStatus)}`,
-          specSnapshotLines(v.spec),
+          v.spec,
         )
       },
     },
@@ -144,9 +157,9 @@ export function createReplaceSpecGoalsTool(deps: {
       render(_args, value) {
         if (isForgeToolFailure(value)) return formatFailure(value)
         const v = value as { spec: SpecRow }
-        return formatOk(
+        return formatSnapshotOk(
           `Spec 的 Goal 已整体替换：${v.spec.slug}${bracketedSpec(v.spec.specStatus)}`,
-          specSnapshotLines(v.spec),
+          v.spec,
         )
       },
     },
