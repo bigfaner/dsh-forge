@@ -21,6 +21,7 @@ import {
   registerKnowledgeTypertRemotes,
   type ForgeKnowledgeRemoteDeps,
   type KnowledgeNamespaceSource,
+  type KnowledgeTypertDiagEmit,
   type TypertAssemblyCtxFace,
 } from './typert-remotes.js'
 
@@ -67,7 +68,12 @@ function namespacesStub(): KnowledgeNamespaceSource {
   return {
     listNamespaces: async () => [row],
     getNamespace: async (id) => {
-      if (id !== row.id) throw new Error(`namespace 未命中：${id}`)
+      if (id !== row.id) {
+        // 缝契约：未命中抛 owner 码（端点零映射直透——generic Error 会折 internal）
+        throw Object.assign(new Error(`namespace 未命中：${id}`), {
+          code: 'ERR_WORKSPACE_NOT_REGISTERED',
+        })
+      }
       return row
     },
   }
@@ -223,11 +229,162 @@ describe('九端点裸值与单层信封往返（每端点一次真实调用）'
   })
 })
 
+// ── 四码保真（端点 typed 失败 → serve 层信封折叠 → client error.code 逐字） ──
+
+describe('四码保真（remoteErrorOf 结构标记 → serve 层折叠 → wire error.code 逐字）', () => {
+  /** gateway serve 层失败折叠复刻：标记命中保真 code/message/details，未命中折 gateway/internal */
+  function serveFold(cause: unknown): {
+    ok: false
+    error: { code: string; message: string; details: object }
+  } {
+    const failure = remoteErrorOf(cause)
+    if (failure === undefined) {
+      return {
+        ok: false,
+        error: {
+          code: 'gateway/internal',
+          message: String(cause),
+          details: {},
+        },
+      }
+    }
+    return {
+      ok: false,
+      error: {
+        code: failure.code,
+        message: failure.message,
+        details: failure.details,
+      },
+    }
+  }
+
+  /** 保真链全跑：typed 结构标记钉 → serve 折叠 → client 侧解得 wire 错误码 */
+  async function wireFailureOf(
+    run: () => Promise<unknown>,
+  ): Promise<{ code: string; details: object }> {
+    let cause: unknown
+    try {
+      await run()
+    } catch (caught) {
+      cause = caught
+    }
+    const failure = remoteErrorOf(cause)
+    if (failure === undefined) {
+      throw new Error(
+        `期望官方 isDSHRemoteError 结构标记的 RemoteError，实得：${String(cause)}（退化普通 Error 在真 gateway 上折 gateway/internal）`,
+      )
+    }
+    const envelope = serveFold(cause)
+    return { code: envelope.error.code, details: envelope.error.details }
+  }
+
+  /** wire 劣形载荷注入面：wire 侧无类型防线，窄化 cast 让劣形原样到达端点（入参校验正是被测对象） */
+  function wireCallOf(remote: ForgeKnowledgeRemote): {
+    entryAction(req: {
+      projectId: string
+      action?: string
+      domain?: string
+      extra?: number
+    }): Promise<unknown>
+    recallFeedback(req: {
+      projectId: string
+      action?: string
+      rowId?: number
+      feedback?: number
+    }): Promise<unknown>
+  } {
+    return {
+      entryAction: remote.entryAction.bind(remote) as (req: {
+        projectId: string
+        action?: string
+        domain?: string
+        extra?: number
+      }) => Promise<unknown>,
+      recallFeedback: remote.recallFeedback.bind(remote) as (req: {
+        projectId: string
+        action?: string
+        rowId?: number
+        feedback?: number
+      }) => Promise<unknown>,
+    }
+  }
+
+  it('ERR_ENTRY_NOT_FOUND：域层条目未命中 → owner 码逐字过 wire', async () => {
+    const wire = await wireFailureOf(() =>
+      buildRemote().entryDetail({ projectId, entryId: 999_999 }),
+    )
+    expect(wire.code).toBe('ERR_ENTRY_NOT_FOUND')
+  })
+
+  it('ERR_WORKSPACE_NOT_REGISTERED：命名空间未命中 → owner 码逐字过 wire（不新增码）', async () => {
+    const wire = await wireFailureOf(() =>
+      buildRemote().getNamespace({ id: 'no-such-ns' }),
+    )
+    expect(wire.code).toBe('ERR_WORKSPACE_NOT_REGISTERED')
+  })
+
+  it('invalid-request：entryAction 缺 action → endpoint/field 明细逐字过 wire', async () => {
+    const wire = await wireFailureOf(() =>
+      wireCallOf(buildRemote()).entryAction({ projectId }),
+    )
+    expect(wire.code).toBe('invalid-request')
+    expect(wire.details).toEqual({ endpoint: 'entryAction', field: 'action' })
+  })
+
+  it('invalid-request：entryAction 越界字段（strictObject 拒绝）→ field 报越界键', async () => {
+    const wire = await wireFailureOf(() =>
+      wireCallOf(buildRemote()).entryAction({
+        projectId,
+        action: 'createDomain',
+        domain: 'alpha',
+        extra: 1,
+      }),
+    )
+    expect(wire.code).toBe('invalid-request')
+    expect(wire.details).toEqual({ endpoint: 'entryAction', field: 'extra' })
+  })
+
+  it('invalid-request：recallFeedback 行级缺 rowId → 判别联合分支校验', async () => {
+    const wire = await wireFailureOf(() =>
+      wireCallOf(buildRemote()).recallFeedback({
+        projectId,
+        action: 'row',
+        feedback: 1,
+      }),
+    )
+    expect(wire.code).toBe('invalid-request')
+    expect(wire.details).toEqual({ endpoint: 'recallFeedback', field: 'rowId' })
+  })
+
+  it('internal：命名空间数据源缺席兜底 → error 级诊断带 endpoint，一次不静默', async () => {
+    const diag = vi.fn()
+    const remote = new ForgeKnowledgeRemote(new Context(), {
+      service: () => service,
+      namespaces: () => undefined,
+      diag,
+    })
+    const wire = await wireFailureOf(() => remote.getNamespace({ id: 'ns-1' }))
+    expect(wire.code).toBe('internal')
+    expect(diag).toHaveBeenCalledTimes(1)
+    expect(diag).toHaveBeenCalledWith(
+      expect.objectContaining({
+        level: 'error',
+        endpoint: 'getNamespace',
+        message: expect.stringContaining('internal'),
+      }),
+    )
+  })
+
+  it('传输层 gateway/* 码不做映射：serve 层对未标记抛错折 gateway/internal，端点侧零参与', () => {
+    expect(serveFold(new Error('boom')).error.code).toBe('gateway/internal')
+  })
+})
+
 // ── 注册装配（根 ctx plugin——gateway 发现面 = 根 ctx reflect.props） ──
 
 function depsOf(
   svc: BrowseKnowledgeService | undefined,
-  diag?: (line: string) => void,
+  diag?: KnowledgeTypertDiagEmit,
 ): ForgeKnowledgeRemoteDeps {
   return {
     service: () => svc,
@@ -285,9 +442,17 @@ describe('registerKnowledgeTypertRemotes（根 ctx 装配）', () => {
       'forgeKnowledgeController',
     )
     expect(diag).toHaveBeenCalledWith(
-      expect.stringContaining('knowledge-typert'),
+      expect.objectContaining({
+        level: 'warn',
+        message: expect.stringContaining('knowledge-typert'),
+      }),
     )
-    expect(diag).toHaveBeenCalledWith(expect.stringContaining('注册完成'))
+    expect(diag).toHaveBeenCalledWith(
+      expect.objectContaining({
+        level: 'info',
+        message: expect.stringContaining('注册完成'),
+      }),
+    )
   })
 
   it('ctx.plugin 缺席（非 cordis 宿主）→ assembly 降级 + 诊断留痕', () => {
@@ -296,7 +461,10 @@ describe('registerKnowledgeTypertRemotes（根 ctx 装配）', () => {
     expect(result.registered).toEqual([])
     expect(result.degraded).toEqual(['assembly'])
     expect(diag).toHaveBeenCalledWith(
-      expect.stringContaining('ctx.plugin 缺席'),
+      expect.objectContaining({
+        level: 'warn',
+        message: expect.stringContaining('ctx.plugin 缺席'),
+      }),
     )
   })
 })
