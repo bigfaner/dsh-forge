@@ -95,6 +95,7 @@ export {
   type SessionPersistenceFace,
   type WorkspaceEntityFace,
   type WorkspaceRegistryFace,
+  type WorktreeRowsFace,
   type WorktreeRpcService,
 } from './rpc-service.js'
 export { interceptSessionSends } from './send-guard.js'

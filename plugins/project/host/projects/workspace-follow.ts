@@ -16,6 +16,7 @@
 // 喂官方形状锚定；put value = 官方 WorkspaceRecord {path,title,sessionIds,createdAt,updatedAt}
 // 的 title 窄切片）。
 import { existsSync } from 'node:fs'
+import { canonicalizePath } from '@dsh-forge/lib-path'
 import { emitDiagOrFallback } from '@dsh-forge/lib-diag'
 import type { DiagEventPayload } from '@dsh-forge/lib-diag'
 import type { ProjectsRepo, WorkspacesRepo } from '../db/repositories/index.js'
@@ -405,8 +406,9 @@ async function cascadeWorktree(
   }
   const present = cascade.pathPresent?.(wsPath) ?? existsSync(wsPath)
   if (!present) {
-    // 守卫①前奏：目录 ENOENT → 视为已清理仅标记（不执行 Git）
-    deps.workspaces.deleteByWsPath(wsPath)
+    // 守卫①前奏：目录 ENOENT → 视为已清理仅标记（不执行 Git）。
+    // 删行口径与创建落行同一 canonicalizePath（此处目录已不在，恒 identity——精确串匹配）。
+    deps.workspaces.deleteByWsPath(canonicalizePath(wsPath))
     cascade.onRemoved?.(projectRoot)
     emitDiagOrFallback(deps.onDiag, {
       level: 'info',
@@ -445,7 +447,8 @@ async function cascadeWorktree(
   }
   try {
     await cascade.removeWorktree({ cwd: projectRoot, path: wsPath })
-    deps.workspaces.deleteByWsPath(wsPath)
+    // 删行口径与创建落行同一 canonicalizePath（目录已删，恒 identity——精确串匹配）
+    deps.workspaces.deleteByWsPath(canonicalizePath(wsPath))
     cascade.onRemoved?.(projectRoot)
     emitDiagOrFallback(deps.onDiag, {
       level: 'info',

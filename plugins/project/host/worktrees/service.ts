@@ -64,6 +64,7 @@ import {
   type WorktreeListWatchDeps,
 } from './git-read-cache.js'
 import type { AheadBehind } from './worktree-ops.js'
+import { canonicalizePath } from '@dsh-forge/lib-path'
 
 /** worktree 存放目录段（Port 投影/兜底扩展点/host 常驻装配三面单源——禁字面量散落） */
 export const WORKTREE_DIR_RELATIVE = '.forge/worktrees'
@@ -73,6 +74,26 @@ import { createHealing, type Healing } from './healing.js'
 /** 插件域扩展点消费窄面（ctx `gitWorktree` 能力服务形状——缺省退独立模式默认实现） */
 export interface GitWorktreeServiceFace {
   getExtensionPoints(): GitWorktreeExtensionPoints
+}
+
+/**
+ * project↔workspace 关系表写缝（knowledge-worktree-multi-checkout §1.1——关系表成为
+ * 归属正源：创建落行 / 回收删行的投影窄面）。host 装配期以 WorkspacesRepo 投影实现注入；
+ * 缺席（独立模式 / db 降级装配）= 零行跳过，缺口由启动对账补行自愈。
+ */
+export interface WorktreeRowsFace {
+  /** main 行 ws_path → project_id（未注册项目返回 undefined——零行跳过） */
+  projectIdOfMainPath(mainWsPath: string): string | undefined
+  /** worktree 成员行插入（UNIQUE(ws_path) 撞键抛错——调用方 fail-soft） */
+  insertWorktreeRow(row: {
+    readonly projectId: string
+    readonly workspaceId: string
+    readonly wsPath: string
+    readonly boundAt: string
+    readonly createdAt: string
+  }): void
+  /** 按精确 ws_path 删行（与落行同一 canonicalizePath 口径） */
+  deleteByWsPath(wsPath: string): void
 }
 
 /** 官方 SessionPersistence.open 消费切片（结构化窄面——零官方包 import；读侧 = 留痕反查/头读取） */
@@ -275,6 +296,8 @@ export interface WorktreeServiceDeps {
     | (() => { get(id: string): LiveSessionFace | undefined } | undefined)
     | undefined
   readonly pathPresent?: ((path: string) => boolean) | undefined
+  /** 关系表写缝（knowledge-worktree-multi-checkout §1.1——创建落行/回收删行；缺席 = 零行降级） */
+  readonly worktreeRows?: WorktreeRowsFace | undefined
 }
 
 /**
@@ -592,6 +615,49 @@ export function createWorktreeRpcService(
     }
   }
 
+  // ── 关系表写缝（knowledge-worktree-multi-checkout §1.1：关系表成为归属正源）──
+  // 创建成功后落 worktree 成员行：ws_path = worktree 根目录，与 mainPathOf 入参同一
+  // canonicalizePath 口径（findByWsPath 精确串匹配）；落行失败 fail-soft 不阻断创建
+  // （warn 留痕不静默），缺口由启动对账补行自愈。关系库缺席 / 项目未注册 = 零行降级。
+  const recordWorktreeRow = (
+    projectRoot: string,
+    worktreePath: string,
+    workspaceId: string | undefined,
+  ): void => {
+    const rows = deps.worktreeRows
+    if (rows === undefined) return
+    try {
+      const projectId = rows.projectIdOfMainPath(canonicalizePath(projectRoot))
+      if (projectId === undefined) return // 项目未注册——零行（注册/对账径自愈）
+      const now = new Date().toISOString()
+      rows.insertWorktreeRow({
+        projectId,
+        workspaceId: workspaceId ?? '',
+        wsPath: canonicalizePath(worktreePath),
+        boundAt: now,
+        createdAt: now,
+      })
+    } catch (cause) {
+      warn(
+        `[git-worktree] worktree 关系行落行失败（fail-soft 不阻断创建，缺口由启动对账补行自愈）：${worktreePath}：${String(cause)}`,
+      )
+    }
+  }
+  // 回收删行：目录已删才删行；目录残留的行保留（该 worktree 的会话仍归主检出，
+  // 残留收敛归启动对账）。删行失败 fail-soft 留痕，行由对账径收敛。
+  const clearWorktreeRow = (worktreePath: string): void => {
+    const rows = deps.worktreeRows
+    if (rows === undefined) return
+    try {
+      if (presentOf(worktreePath)) return // 目录残留——行保留
+      rows.deleteByWsPath(canonicalizePath(worktreePath))
+    } catch (cause) {
+      warn(
+        `[git-worktree] worktree 关系行删行失败（fail-soft，行由启动对账收敛）：${worktreePath}：${String(cause)}`,
+      )
+    }
+  }
+
   const service: WorktreeRpcServiceWithSendGuardSeal = {
     async list(request) {
       const cacheKey = normalizePathForCompare(request.projectRoot)
@@ -671,6 +737,7 @@ export function createWorktreeRpcService(
         },
       )
       const workspaceId = await ensureWorkspaceId(request.path)
+      recordWorktreeRow(request.projectRoot, entry.path, workspaceId)
       await notifyWorktreeSetChanged(request.path) // 绑定表失效锚：新树路径即需路由行
       invalidateCaches(request.projectRoot) // 建树即失效（唯一失效出口——清单缓存同链）
       return {
@@ -684,6 +751,7 @@ export function createWorktreeRpcService(
         request.path,
         async () => true,
       )
+      clearWorktreeRow(request.path)
       await notifyWorktreeSetChanged(request.path) // 绑定表失效锚：被删路径旧行随全量重写即时消失
       invalidateCaches(request.projectRoot) // 删树即失效（唯一失效出口——清单缓存同链）
       return { removed: result.removed }

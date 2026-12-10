@@ -6,6 +6,7 @@ import {
   createWorktreeRpcService,
   type GitWorktreeServiceFace,
   type WorkspaceRegistryFace,
+  type WorktreeRowsFace,
 } from '../worktrees/index.js'
 import type { WorktreeRpcService } from '../worktrees/rpc-service.js'
 import { WORKTREE_DIR_RELATIVE } from '../worktrees/service.js'
@@ -29,6 +30,8 @@ export interface WorktreesPortDeps {
   readonly debugDiag?: ((message: string) => void) | undefined
   /** 清单缓存失效/监听退回 info 发射面（bug 5a9568c8 同缝；缺席 = warn 缝带级别兜底） */
   readonly infoDiag?: ((message: string) => void) | undefined
+  /** 关系表写缝透传（knowledge-worktree-multi-checkout §1.1——缺席 = 零行降级） */
+  readonly worktreeRows?: WorktreeRowsFace | undefined
 }
 
 /**
@@ -76,6 +79,7 @@ export function createWorktreesResident(
       debugDiag: deps.debugDiag,
       infoDiag: deps.infoDiag,
       aheadBehindTtlMs: deps.aheadBehindTtlMs,
+      worktreeRows: deps.worktreeRows,
     }))
   return (): WorktreeServicePort => {
     const svc = svcOnce()

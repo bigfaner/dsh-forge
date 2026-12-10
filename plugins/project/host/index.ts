@@ -66,6 +66,7 @@ import {
   WORKTREE_RPC_METHODS,
   invalidateResolveCaches,
   type WorktreeRpcService,
+  type WorktreeRowsFace,
 } from './worktrees/rpc-service.js'
 // forge:* 六族收编 Typert namespace（官方 UI 数据第一等通道——控制器注册进根 ctx，
 // gateway SRC 发现面 = 根 ctx reflect.props）；forge:settings 族归 configForms 自有 namespace。
@@ -416,6 +417,10 @@ const projectPlugin: ProjectPlugin = (
     aheadBehindTtlMs: config.aheadBehindTtlMs,
     debugDiag: worktreeCacheDebugDiag,
     infoDiag: worktreeCacheInfoDiag,
+    // knowledge-worktree-multi-checkout §1.1：关系表成为归属正源——创建落行/回收删行
+    // 写缝（WorkspacesRepo 投影）；db 缺席 = 零行降级（启动对账补行自愈）。
+    worktreeRows:
+      domainDb !== undefined ? createWorktreeRowsFace(domainDb) : undefined,
   })
 
   // 三运行时事实自装配（forge-dirs-unification §2.4/§2.6）：workspaceRoot 经官方宿主工作区面
@@ -741,6 +746,36 @@ function mountPortsQueryListener(
       'warn',
     )
     return () => {}
+  }
+}
+
+/**
+ * knowledge-worktree-multi-checkout §1.1 关系表写缝工厂——WorkspacesRepo 投影成
+ * WorktreeRowsFace（创建落行 / 回收删行的唯一装配位）。projectIdOfMainPath 只认
+ * main 行（worktree 行不作归属锚——与 getKeyByMainPath 同判据）。
+ */
+function createWorktreeRowsFace(
+  domainDb: ReturnType<typeof openProjectsDomainDb>,
+): WorktreeRowsFace {
+  const workspaces = domainDb.repos.workspaces
+  return {
+    projectIdOfMainPath: (mainWsPath) => {
+      const row = workspaces.findByWsPath(mainWsPath)
+      return row !== undefined && row.memberRole === 'main'
+        ? row.projectId
+        : undefined
+    },
+    insertWorktreeRow: (row) =>
+      workspaces.insert({
+        id: null,
+        projectId: row.projectId,
+        workspaceId: row.workspaceId,
+        wsPath: row.wsPath,
+        memberRole: 'worktree',
+        boundAt: row.boundAt,
+        createdAt: row.createdAt,
+      }),
+    deleteByWsPath: (wsPath) => workspaces.deleteByWsPath(wsPath),
   }
 }
 

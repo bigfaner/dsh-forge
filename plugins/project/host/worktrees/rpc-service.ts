@@ -17,5 +17,6 @@ export {
   type WorktreeRpcServiceWithSendGuardSeal,
   type WorktreeServiceContext,
   type WorktreeServiceDeps,
+  type WorktreeRowsFace,
 } from './service.js'
 export { defaultEnsureDirAcl, type AclRunner } from './git-client.js'
