@@ -10,8 +10,7 @@
 // 判定在剥离普通注释与字符串之后进行：复用 lint-weak-assertions.mjs 的 stripForScan。
 // 已知边界（本任务不改 stripForScan）：它不识别正则字面量，/'/ 形态可能误剥——
 // 由任务 4.1 的 selftest 正样例固化该边界。
-// 索引签名 [key: string]: T 不另立计数项：T 为 any/unknown 时已被 : any / : unknown 命中，
-// T 为具体类型与 Record<string, T> 同为合法形态。
+// 索引签名 [key: string]: T 计入（T 为 any/unknown 时值型与签名形态重叠，按归并规则只计一次）。
 // 文件枚举、路径比较键、测试文件域判定复用 lint-comment-density.mjs 的共享导出
 // （collectScanFiles / pathKey / isTestFilePath）；计数级基线读写复用其
 // loadCountBaseline / compareCountBaseline。
@@ -43,6 +42,8 @@ const RE_UNKNOWN = /(?<![\w$.])unknown(?![\w$])/g
 const RE_TS_DIRECTIVE = /^\s*\/\/\s*@ts-(ignore|nocheck|expect-error)\b/
 const RE_OBJECT_TYPE = /:\s*object\b/
 const RE_FUNCTION_TYPE = /:\s*Function\b/
+/** 索引签名：[键名: string]: —— 映射类型 [K in string] 不命中（分隔符是 in 不是冒号） */
+const RE_INDEX_SIGNATURE = /\[\s*[\w$]+\s*:\s*string\s*\]\s*:/
 
 function prevSignificantChar(text, index) {
   for (let i = index - 1; i >= 0; i--) {
@@ -66,11 +67,33 @@ function isObjectKeyLike(code, index, end) {
   return prevSignificantChar(code, index) !== ':'
 }
 
-function* escapeWordHits(code, regex) {
+/** 索引签名命中的占有区间：自 `[` 起到值型结束（下一个 , ; } 或行尾）——值型里的 any/unknown 属同一处，不另计 */
+function indexSignatureSpans(code) {
+  const spans = []
+  const re = new RegExp(RE_INDEX_SIGNATURE.source, 'g')
+  let m
+  while ((m = re.exec(code)) !== null) {
+    let end = code.length
+    for (let i = m.index + m[0].length; i < code.length; i++) {
+      if (',;}\n'.includes(code[i])) {
+        end = i
+        break
+      }
+    }
+    spans.push([m.index, end])
+  }
+  return spans
+}
+
+const inSpans = (spans, start, end) =>
+  spans.some(([s, e]) => start < e && s < end)
+
+function* escapeWordHits(code, regex, occupied) {
   regex.lastIndex = 0
   let m
   while ((m = regex.exec(code)) !== null) {
     if (isObjectKeyLike(code, m.index, m[0].length)) continue
+    if (inSpans(occupied, m.index, m.index + m[0].length)) continue
     yield {
       line: code.slice(0, m.index).split('\n').length,
       text: code.slice(Math.max(0, m.index - 16), m.index + m[0].length + 16),
@@ -96,9 +119,11 @@ function* directiveHits(raw, isTest) {
  */
 export function typeEscapeHits(raw, isTest) {
   const code = stripForScan(raw)
+  const occupied = indexSignatureSpans(code)
   return [
-    ...escapeWordHits(code, RE_ANY),
-    ...escapeWordHits(code, RE_UNKNOWN),
+    ...indexSignatureHits(code, occupied),
+    ...escapeWordHits(code, RE_ANY, occupied),
+    ...escapeWordHits(code, RE_UNKNOWN, occupied),
     ...code
       .split('\n')
       .map((line, i) =>
@@ -109,6 +134,15 @@ export function typeEscapeHits(raw, isTest) {
       .filter((h) => h !== null),
     ...directiveHits(raw, isTest),
   ]
+}
+
+function* indexSignatureHits(code, spans) {
+  for (const [start] of spans) {
+    yield {
+      line: code.slice(0, start).split('\n').length,
+      text: code.slice(Math.max(0, start - 8), start + 40),
+    }
+  }
 }
 
 /** 扫描全仓：Map<比较键, { rel, hits, isTest }> */
