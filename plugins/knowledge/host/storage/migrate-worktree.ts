@@ -2,8 +2,11 @@
 // 并排挂在开库装配期——不走 schema 版本门，标记行入 seed_migration 同表）：
 // 备份 → 判别（事务外，git IO）→ 单一事务落库（注册行与域行删除 + recall_logs 归并改写 +
 // 主检出注册行 project_id 改写 + 标记行）。
-// · 备份：迁移落库前库文件整份复制为带时间戳的 <dbFile>.backup-<UTC时间戳>——迁移
-//   任何中断后人工回滚的锚；备份失败即中止迁移（下次启动重试，不带病落库）。
+// · 备份：迁移落库前先对本连接执行 PRAGMA wal_checkpoint(TRUNCATE) 把 WAL 里未
+//   checkpoint 的已提交事务合回主文件，再整份复制为带时间戳的
+//   <dbFile>.backup-<UTC时间戳>——迁移任何中断后人工回滚的锚；checkpoint 未完成
+//   （外部连接持锁）时发 warn 并降级为「主文件 + -wal/-shm 三件套」备份；备份失败
+//   即中止迁移（下次启动重试，不带病落库）。
 // · 判别不依赖 project 端口（开库装配期应答方未必就绪）：git 可用时经
 //   resolveMainCheckoutRoot 判非首条目；git 不可用且目录不可达时 canonicalWsPath 回退
 //   词法上 MARKER_PATTERN 兜底；git 不可用而目录可达时不判删（无 git 分不清 worktree
@@ -76,13 +79,63 @@ function backupTimestamp(now: Date): string {
   )
 }
 
+/** checkpoint 结果行（PRAGMA wal_checkpoint(TRUNCATE) 单行投影——只消费 busy 位） */
+interface WalCheckpointRow {
+  readonly busy: number
+}
+
 /**
- * 迁移前库文件备份：整份复制为 <dbFile>.backup-<时间戳>。tmp 中转 + rename 收口——
- * 复制中断不残留半份备份占位名；备份失败上抛（迁移中止，下次启动重试）。
+ * WAL checkpoint TRUNCATE 尝试：TRUNCATE 模式把 WAL 中全部已提交事务合回主文件并把
+ * WAL 文件截断为零——之后裸拷主文件即完整快照。返回是否完成：busy=1（其它连接的读
+ * 事务挡住 checkpoint）或执行抛错（锁竞争 / IO）都视为未完成，由备份主流程发 warn
+ * 并降级三件套备份。
  */
-function backupDbFile(dbFile: string, now: Date): string {
+function tryCheckpointWal(db: Database.Database): boolean {
+  try {
+    const row = db
+      .prepare<unknown[], WalCheckpointRow>(`PRAGMA wal_checkpoint(TRUNCATE)`)
+      .get()
+    return row !== undefined && row.busy === 0
+  } catch {
+    return false
+  }
+}
+
+/** 侧文件在场才拷（-wal/-shm 可能缺席——已 checkpoint 或非 WAL 形态的库） */
+function copySideFileIfExists(from: string, to: string): void {
+  if (existsSync(from)) copyFileSync(from, to)
+}
+
+/**
+ * 迁移前库文件备份：先对本连接执行 PRAGMA wal_checkpoint(TRUNCATE) 把 WAL 里未
+ * checkpoint 的已提交事务合回主文件（库开 WAL——上次会话异常退出时 WAL 带尾，
+ * 裸拷主文件缺尾、恢复备份会丢行），再整份复制为 <dbFile>.backup-<时间戳>。
+ * tmp 中转 + rename 收口——复制中断不残留半份备份占位名；备份失败上抛（迁移中止，
+ * 下次启动重试）。
+ * 降级（checkpoint 未完成，不静默继续——发 warn）：主文件 + 在场的 -wal/-shm 侧文件
+ * 一并复制为三件套（<备份名>-wal / <备份名>-shm）。恢复：三件套须三文件同目录聚齐后
+ * 以主文件名开库，SQLite 回放 WAL 补齐尾事务。
+ */
+function backupDbFile(
+  db: Database.Database,
+  dbFile: string,
+  now: Date,
+  emit: DiagEmitter | undefined,
+): string {
   const backupFile = `${dbFile}.backup-${backupTimestamp(now)}`
   const tmpFile = `${backupFile}.${process.pid}.tmp`
+  if (!tryCheckpointWal(db)) {
+    emitStorageDiag(
+      emit,
+      storageDiag(
+        'warn',
+        KNOWLEDGE_MIGRATE_EVENT,
+        `worktree 行塌缩：WAL checkpoint 未完成（外部连接持锁），备份改走主文件 + -wal/-shm 三件套`,
+      ),
+    )
+    copySideFileIfExists(`${dbFile}-wal`, `${backupFile}-wal`)
+    copySideFileIfExists(`${dbFile}-shm`, `${backupFile}-shm`)
+  }
   copyFileSync(dbFile, tmpFile)
   renameSync(tmpFile, backupFile)
   return backupFile
@@ -173,7 +226,7 @@ export function runWorktreeRowCollapseMigration(
   }
 
   if (opts.dbFile !== undefined) {
-    backupDbFile(opts.dbFile, new Date())
+    backupDbFile(db, opts.dbFile, new Date(), opts.emit)
   }
 
   const gitRunner: GitPorcelainRunner =

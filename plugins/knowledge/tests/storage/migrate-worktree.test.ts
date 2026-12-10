@@ -3,11 +3,13 @@
 // （start.test.ts 先例，零 DSH_HOME）。迁移不依赖 project 端口——被测签名无端口参数，
 // 端口缺席与在场的判定面结构同型，本文件全程零端口注入即缺席形态。
 import {
+  existsSync,
   mkdtempSync,
   mkdirSync,
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -409,6 +411,13 @@ describe('runWorktreeRowCollapseMigration（幂等零写入 / 事务 / 备份）
     const worktree = join(main, '.forge', 'worktrees', 'wt-h')
     const dbFile = join(root, 'knowledge.db')
     const db = buildOwnershipDb(root, { main, worktree })
+    // 归一 WAL 状态再取快照：迁移内 checkpoint(TRUNCATE) 会把 WAL 合回主文件——
+    // 不归一时「合并前主文件」与「合并后备份」字节必异；归一后主文件字节稳定，
+    // 逐字节断言锚定的是已含全部已提交数据的完整形态（旧实现裸拷缺尾，字节相等
+    // 恰是缺陷证据——归因见本条注释）
+    db.prepare<unknown[], { busy: number }>(
+      `PRAGMA wal_checkpoint(TRUNCATE)`,
+    ).get()
     const before = readFileSync(dbFile)
     runWorktreeRowCollapseMigration(db, {
       gitRunner: porcelain(main, worktree),
@@ -428,6 +437,40 @@ describe('runWorktreeRowCollapseMigration（幂等零写入 / 事务 / 备份）
     })
     expect(second.status).toBe('skipped-done')
     expect(backups(root)).toHaveLength(1)
+    db.close()
+  })
+
+  it('WAL 未 checkpoint 的已提交事务入备份：备份文件可独立打开且包含这些行', () => {
+    const root = tmpRoot()
+    const main = join(root, 'ws-main')
+    const worktree = join(main, '.forge', 'worktrees', 'wt-j')
+    const dbFile = join(root, 'knowledge.db')
+    const db = buildOwnershipDb(root, {
+      main,
+      worktree,
+      recall: { worktreeKeyed: 1, unrelated: 0 },
+    })
+    // 前置：-wal 文件在场且非空——已提交事务尚未 checkpoint 进主文件
+    const walFile = `${dbFile}-wal`
+    expect(existsSync(walFile)).toBe(true)
+    expect(statSync(walFile).size).toBeGreaterThan(0)
+    runWorktreeRowCollapseMigration(db, {
+      gitRunner: porcelain(main, worktree),
+      dbFile,
+    })
+    // 备份可独立打开且包含迁移前全部已提交行——WAL 尾事务不缺
+    const list = readdirSync(root).filter((f) =>
+      /^knowledge\.db\.backup-\d{8}T\d{6}Z$/.test(f),
+    )
+    expect(list).toHaveLength(1)
+    const restored = openKnowledgeDatabase(join(root, list[0]!))
+    try {
+      expect(registryPaths(restored)).toContain(canonicalWsPath(worktree))
+      expect(domainPathsOf(restored, worktree)).toBe(1)
+      expect(recallProjectIds(restored)).toHaveLength(1)
+    } finally {
+      restored.close()
+    }
     db.close()
   })
 
