@@ -1,6 +1,6 @@
 {
   "name": "@dsh-forge/knowledge",
-  "version": "0.52.5",
+  "version": "0.52.6",
   "private": true,
   "type": "module",
   "description": "知识库：沉淀项目的约定、决策与踩坑经验，会话中按域检索随时查阅。",
@@ -51,7 +51,6 @@
     "@deepseek-ai/cordis": "4.1.0"
   },
   "devDependencies": {
-    "@deepseek-ai/dsh-client-connection": "0.2.2-rc.5",
     "@deepseek-ai/dsh-client-ui-primitives": "0.2.2-rc.5",
     "@deepseek-ai/dsh-home-paths": "0.2.2-rc.5",
     "@deepseek-ai/dsh-tools": "0.2.2-rc.5",

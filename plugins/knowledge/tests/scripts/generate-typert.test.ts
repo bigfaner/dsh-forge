@@ -160,13 +160,18 @@ describe('knowledge generate-typert 生成链', () => {
     expect(pkg.dependencies['zod']).toBe(specPkg.dependencies['zod'])
   })
 
-  it('package.json：dsh.client.external 含 dsh-api-gateway/client；dsh-client-connection 仍在', () => {
+  it('package.json：dsh.client.external 含 dsh-api-gateway/client；旧运输面依赖 dsh-client-connection 随退役删除（dependencies 与 devDependencies 均不在）', () => {
     const pkg = readPackageJson()
     expect(pkg.dsh.client.external).toContain(
       '@deepseek-ai/dsh-api-gateway/client',
     )
-    expect(pkg.devDependencies['@deepseek-ai/dsh-client-connection']).toBe(
-      '0.2.2-rc.5',
-    )
+    expect(
+      pkg.dependencies,
+      '旧运输面依赖不得回 dependencies',
+    ).not.toHaveProperty('@deepseek-ai/dsh-client-connection')
+    expect(
+      pkg.devDependencies,
+      '旧运输面依赖不得回 devDependencies（源码零引用）',
+    ).not.toHaveProperty('@deepseek-ai/dsh-client-connection')
   })
 })
