@@ -119,6 +119,7 @@ writeFileSyncStaged(
     type: 'module',
     exports: {
       '.': './src/index.ts',
+      './types': './src/types.ts',
       './client': { types: './ui/index.ts', default: './ui/index.ts' },
       './typert': {
         types: './lib/typert.host.d.ts',

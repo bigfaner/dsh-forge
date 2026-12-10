@@ -1001,3 +1001,12 @@ export type {
   SearchHit,
   SearchQuery,
 } from './service/index.js'
+export {
+  ForgeKnowledgeRemote,
+  registerKnowledgeTypertRemotes,
+  type ForgeKnowledgeRemoteDeps,
+  type KnowledgeCreateDomainReceipt,
+  type KnowledgeNamespaceSource,
+  type KnowledgeTypertRegistration,
+  type TypertAssemblyCtxFace,
+} from './assembly/typert-remotes.js'

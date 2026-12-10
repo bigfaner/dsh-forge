@@ -59,7 +59,7 @@ describe('knowledge generate-typert 生成链', () => {
     expect(source).toContain('if (!remoteSurface)')
   })
 
-  it('冒烟执行生成脚本：五件占位工件在场且非空', () => {
+  it('冒烟执行生成脚本：五件工件在场且非空', () => {
     const run = spawnSync(process.execPath, [scriptPath], {
       cwd: pkgDir,
       encoding: 'utf8',
@@ -72,7 +72,7 @@ describe('knowledge generate-typert 生成链', () => {
     }
   })
 
-  it('占位 remote 工件含 TYPERT_REMOTE 具名导出（.js/.d.ts 声明一致）', () => {
+  it('remote 工件含 TYPERT_REMOTE 具名导出（.js/.d.ts 声明一致）+ 九端点取材', () => {
     const run = spawnSync(process.execPath, [scriptPath], {
       cwd: pkgDir,
       encoding: 'utf8',
@@ -87,17 +87,29 @@ describe('knowledge generate-typert 生成链', () => {
       join(pkgDir, 'dist/typert.remote-client.d.ts'),
       'utf8',
     )
-    // .js：具名导出 + 默认导出 + createTypertRemoteInfo 空贡献形态（与真实生成物同形）。
+    // .js：具名导出 + 默认导出 + 真实贡献形态（forgeKnowledge 九端点逐一入 methods）。
     expect(js).toContain('export const TYPERT_REMOTE = createTypertRemoteInfo(')
     expect(js).toContain(`package: '@dsh-forge/knowledge'`)
-    expect(js).toContain('methods: {}')
+    for (const method of [
+      'browse',
+      'listEntries',
+      'entryDetail',
+      'heat',
+      'sessionRecall',
+      'entryAction',
+      'recallFeedback',
+      'listNamespaces',
+      'getNamespace',
+    ]) {
+      expect(js).toContain(`forgeKnowledge/${method}`)
+    }
     expect(js).toContain('export default TYPERT_REMOTE')
     // .d.ts：同名具名声明 + 默认导出，与 .js 导出面一致。
     expect(dts).toContain(
       'export declare const TYPERT_REMOTE: TypertRemoteInfo',
     )
     expect(dts).toContain('export default TYPERT_REMOTE')
-    // 占位 .d.ts 面不落 any/unknown 逃逸（显式类型化口径）。
+    // 生成工件面不落 any/unknown 逃逸（显式类型化口径）。
     expect(js).not.toMatch(/\bany\b/)
     expect(dts).not.toMatch(/\bany\b/)
   })

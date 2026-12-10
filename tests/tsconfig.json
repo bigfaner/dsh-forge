@@ -22,6 +22,7 @@
     "../plugins/project/host/forge-dirs.d.ts",
     "../plugins/task-loop/host/forge-dirs.d.ts",
     "../plugins/knowledge/host/prompt/md-modules.d.ts",
+    "../plugins/knowledge/host/remote-error-codes.d.ts",
     "../scripts/test-host.mjs"
   ]
 }

@@ -19,6 +19,7 @@
     "../project/host/forge-dirs.d.ts",
     "../expert-squad/host/forge-dirs.d.ts",
     "../spec/host/forge-dirs.d.ts",
-    "../spec/host/remote-error-codes.d.ts"
+    "../spec/host/remote-error-codes.d.ts",
+    "../knowledge/host/remote-error-codes.d.ts"
   ]
 }

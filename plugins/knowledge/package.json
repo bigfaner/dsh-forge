@@ -23,6 +23,9 @@
     "./remote": {
       "types": "./dist/typert.remote-client.d.ts",
       "default": "./dist/typert.remote-client.js"
+    },
+    "./types": {
+      "types": "./dist/host/types.d.ts"
     }
   },
   "files": [

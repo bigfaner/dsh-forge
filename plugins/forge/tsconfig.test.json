@@ -22,6 +22,7 @@
     "../task-loop/host/remote-error-codes.d.ts",
     "../spec/host/prompt/md-modules.d.ts",
     "../task-loop/host/prompt/md-modules.d.ts",
-    "../knowledge/host/prompt/md-modules.d.ts"
+    "../knowledge/host/prompt/md-modules.d.ts",
+    "../knowledge/host/remote-error-codes.d.ts"
   ]
 }
