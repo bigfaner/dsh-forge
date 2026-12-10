@@ -77,6 +77,11 @@ describe('to-tasks SKILL.md 快照契约', () => {
     expect(doc).not.toContain('做不到的应声明取证欠账')
     expect(doc).toContain('取证欠账只对 `ui` 与 `public-api` 开放')
     expect(doc).toContain('属环境问题，修环境、不记欠账')
+    // 简报收尾句（bug 03e613cb——worker 是否结算取决于简报有没有要求；只读卡是结构性暴露面）
+    expect(doc).toContain('最后必须调用 submit_task 结算')
+    expect(doc).toContain('文本报告不代替结算')
+    expect(doc).toContain('不做 git 提交')
+    expect(doc).toContain('只读 / 验证类任务无此行不提交')
     // 两级划分：阻断级穷举 + 建议级；阻断级修订后才派发
     expect(doc).toContain('阻断级')
     expect(doc).toContain('建议级')

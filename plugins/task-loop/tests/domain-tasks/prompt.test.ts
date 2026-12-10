@@ -187,4 +187,21 @@ describe('digest 幂等 + 词汇校验 + persona 程序段', () => {
     )
     expect(() => composePersona('ultra' as never)).toThrow(/unknown complexity/)
   })
+
+  it('收尾规则是义务句不是许可句（bug 03e613cb）：回合结束前必须调用 submit_task 结算，文本报告不代替，只读任务同样适用，「不提交」消歧为 git 提交', () => {
+    // 旧措辞「才允许 submit_task 结算」把结算定义成被允许的行为——worker 据此判定
+    // 「没人要求我结算」并以文本报告收尾；本断言钉住义务句措辞不被改回许可句
+    expect(PERSONA_CORE_SECTION).toContain(
+      '回合结束前必须调用 submit_task 结算',
+    )
+    expect(PERSONA_CORE_SECTION).not.toContain('才允许 submit_task 结算')
+    expect(PERSONA_CORE_SECTION).toContain('文本报告、对话里的结论都不代替结算')
+    expect(PERSONA_CORE_SECTION).toContain('只读/验证类任务')
+    expect(PERSONA_CORE_SECTION).toContain('不做 git 提交')
+    for (const complexity of ['low', 'high'] as const) {
+      expect(composePersona(complexity)).toContain(
+        '回合结束前必须调用 submit_task 结算',
+      )
+    }
+  })
 })
