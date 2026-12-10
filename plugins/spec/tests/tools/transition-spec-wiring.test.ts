@@ -200,6 +200,66 @@ describe('transition_spec 装配接线（协作状态读缝 + 提问通道缝）
     }
   })
 
+  it('锚定去重连带阶段（spec-stage-in-collab-event）：已锚同 slug 而阶段已流转 → 仍写锚点意图，事件带现查阶段', async () => {
+    const ask = makeAskFace()
+    ask.answerQueue.push(REVIEW_AUTO_ANSWER)
+    const t = assemblyStub(ask.face)
+    const cwd = join(tmpdir(), 'spec-transition-wiring-project3')
+    const session = makeSession(cwd)
+    const exec = { agent: { session } } as unknown as SpecToolExecFace
+    const dispose = specPlugin(t.ctx, {
+      home: join(tmpdir(), 'spec-transition-wiring'),
+      dbFile: ':memory:',
+      diag: () => {},
+    })
+    try {
+      await flush()
+      const create = findTool(t.registered, 'create_spec')
+      const enter = findTool(t.registered, 'enter_spec')
+      const transition = findTool(t.registered, 'transition_spec')
+      await create.execute(
+        {
+          slug: 'stage-dedupe-probe',
+          title: '阶段去重探针',
+          goals: [{ title: 'g1', acs: ['ac1'] }],
+        },
+        exec,
+      )
+      // 进入协作状态并锚到该 spec：锚点事件带落盘时点阶段快照（draft = 草稿）
+      await enter.execute({ slug: 'stage-dedupe-probe' }, exec)
+      const anchorEvents = () =>
+        session.log.filter(
+          (entry) =>
+            entry.type === 'forge/spec' &&
+            (entry.data as { active?: boolean }).active === true &&
+            (entry.data as { slug?: string | null }).slug ===
+              'stage-dedupe-probe',
+        )
+      expect(anchorEvents()).toHaveLength(1)
+      expect((anchorEvents()[0].data as { stage?: string | null }).stage).toBe(
+        '草稿',
+      )
+
+      // 送审流转（user_granted 声明豁免流转确认）：spec 进入 awaiting_approval，
+      // 已锚同 slug 但阶段快照（草稿）≠ 现查（待评审）→ 不去重，写第二条锚点意图
+      const result = (await transition.execute(
+        {
+          slug: 'stage-dedupe-probe',
+          to: 'awaiting_approval',
+          user_granted: true,
+        },
+        exec,
+      )) as { spec: { specStatus: string } }
+      expect(result.spec.specStatus).toBe('awaiting_approval')
+      expect(anchorEvents()).toHaveLength(2)
+      expect((anchorEvents()[1].data as { stage?: string | null }).stage).toBe(
+        '待评审',
+      )
+    } finally {
+      dispose()
+    }
+  })
+
   it('非协作态调用 transition_spec：行为与修订前一致——零提问、零 next 键', async () => {
     const ask = makeAskFace()
     const t = assemblyStub(ask.face)

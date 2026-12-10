@@ -158,9 +158,13 @@ function turnBoundaryNow(
 /**
  * 落盘时点现查阶段（spec-stage-in-collab-event——stage 进事件与三项比对，值为
  * 写入时点经 stageOf 现查的快照）：无锚恒 null；缝缺席 / 现查抛错 / 查不到都按
- * null 处理，不拒写。
+ * null 处理，不拒写。导出单点——工具面的去重比对（enter_spec changed / transition_spec
+ * 锚定去重）复用同一实现，不自造第二份现查逻辑。
  */
-function stageNow(deps: SpecIntentDeps, slug: string | null): string | null {
+export function stageOfNow(
+  deps: Pick<SpecIntentDeps, 'stageOf'>,
+  slug: string | null,
+): string | null {
   if (slug === null) return null
   try {
     return deps.stageOf?.(slug) ?? null
@@ -183,7 +187,7 @@ export function recordSpecIntent(
   if (resolveApplies(turnBoundaryNow(deps, session)) === 'now') {
     deps.sink.append(session, FORGE_SPEC_EVENT_TYPE, {
       ...intent,
-      stage: stageNow(deps, intent.slug),
+      stage: stageOfNow(deps, intent.slug),
     })
     deps.pending.delete(session)
     return { applies: 'now' }
@@ -250,7 +254,7 @@ export function flushPendingSpecIntent(
 ): void {
   const pending = deps.pending.get(session)
   if (pending === undefined) return
-  const stage = stageNow(deps, pending.slug)
+  const stage = stageOfNow(deps, pending.slug)
   try {
     const logged = deps.loggedOf?.(session)
     if (

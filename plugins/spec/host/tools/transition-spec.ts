@@ -40,6 +40,7 @@ import {
   ERR_SPEC_SESSION_ABSENT,
   isAskCancelled,
   recordSpecIntent,
+  stageOfNow,
   type PendingSpecIntents,
   type SpecIntentDeps,
 } from '../collab/pending.js'
@@ -253,11 +254,23 @@ function anchorAfterTransition(
   const intent = collabDeps.intent
   if (intent === undefined) return
   try {
-    const current = effectiveState(
-      collabDeps.pending.get(session) ?? null,
-      collabDeps.loggedOf(session),
-    )
-    if (current.active && current.slug === slug) return
+    const pendingIntent = collabDeps.pending.get(session)
+    const logged = collabDeps.loggedOf(session)
+    const current = effectiveState(pendingIntent ?? null, logged)
+    // 阶段比对维度（spec-stage-in-collab-event）：挂起意图不带 stage（落盘时点现查，
+    // 比对由 flush 的三项判定承担），日志折叠态用其落盘快照与现查值比——锚相同而
+    // 阶段已流转 = 仍写锚点意图，投影视图据此重算。
+    const currentStage =
+      pendingIntent === undefined
+        ? (logged.stage ?? null)
+        : stageOfNow(intent, current.slug)
+    if (
+      current.active &&
+      current.slug === slug &&
+      currentStage === stageOfNow(intent, slug)
+    ) {
+      return
+    }
     recordSpecIntent(intent, session, { active: true, slug })
   } catch (cause) {
     collabDeps.diag?.(

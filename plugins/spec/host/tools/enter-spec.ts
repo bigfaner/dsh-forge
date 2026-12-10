@@ -24,6 +24,7 @@ import {
   ERR_SPEC_SESSION_ABSENT,
   ERR_SPEC_STATE_UNAVAILABLE,
   recordSpecIntent,
+  stageOfNow,
   type SpecIntentDeps,
   type SpecApplies,
 } from '../collab/pending.js'
@@ -190,8 +191,17 @@ export function createEnterSpecTool(deps: EnterSpecDeps): SpecToolDefinition {
             )
           }
         }
+        // 三项比对（spec-stage-in-collab-event）：active、slug、stage 皆同才算无变化。
+        // stage 比对维度：挂起意图不带 stage（落盘时点现查），日志折叠态用其落盘快照
+        // 与目标锚的现查值比——锚相同而阶段已流转 = changed:true，仍写意图让投影重算。
+        const currentStage =
+          deps.intent.pending.get(session) !== undefined
+            ? stageOfNow(deps.intent, current.slug)
+            : (logged.stage ?? null)
         const changed = !(
-          current.active === target.active && current.slug === target.slug
+          current.active === target.active &&
+          current.slug === target.slug &&
+          currentStage === stageOfNow(deps.intent, target.slug)
         )
         let applies: SpecApplies = 'now'
         if (changed) {

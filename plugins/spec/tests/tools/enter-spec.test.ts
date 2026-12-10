@@ -30,6 +30,8 @@ function makeEnterSpecFixture(
     querySpec?: (slug: string) => string | undefined
     /** queryAnchor 替身；缺省 = 调用时点校验查得到的 slug 即查得到（状态取 querySpec 同值）。 */
     queryAnchor?: (slug: string) => SpecAnchorSnapshot | undefined
+    /** stageOf 替身；缺省 = 恒 null（查不到）。 */
+    stageOf?: (slug: string) => string | null
   } = {},
 ) {
   const session: object = {}
@@ -48,7 +50,7 @@ function makeEnterSpecFixture(
         }),
       }),
       pending,
-      stageOf: () => null,
+      stageOf: opts.stageOf ?? (() => null),
     },
     querySpec,
     queryAnchor:
@@ -323,5 +325,58 @@ describe('enter_spec 不重复写', () => {
     expect(out.applies).toBe('now')
     expect(f.appended).toEqual([])
     expect(f.pending.get(f.session)).toBeUndefined()
+  })
+})
+
+describe('enter_spec 三项比对连带阶段（spec-stage-in-collab-event）', () => {
+  it('已锚同 slug 而日志阶段快照与现查阶段不同 → changed:true，事件写入现查阶段', async () => {
+    const f = makeEnterSpecFixture({
+      logged: { active: true, slug: 'demo-spec', stage: '草稿' },
+      stageOf: () => '待评审',
+    })
+    const out = (await f.run({ slug: 'demo-spec' })) as {
+      changed: boolean
+      applies: string
+    }
+    expect(out.changed).toBe(true)
+    expect(out.applies).toBe('now')
+    expect(f.appended).toEqual([
+      {
+        type: 'forge/spec',
+        data: { active: true, slug: 'demo-spec', stage: '待评审' },
+      },
+    ])
+    expect(f.pending.get(f.session)).toBeUndefined()
+  })
+
+  it('已锚同 slug 且阶段相同（快照 = 现查）→ changed:false，零事件', async () => {
+    const f = makeEnterSpecFixture({
+      logged: { active: true, slug: 'demo-spec', stage: '草稿' },
+      stageOf: () => '草稿',
+    })
+    const out = (await f.run({ slug: 'demo-spec' })) as { changed: boolean }
+    expect(out.changed).toBe(false)
+    expect(f.appended).toEqual([])
+    expect(f.pending.get(f.session)).toBeUndefined()
+  })
+
+  it('挂起意图同 slug 优先于日志态：阶段比对取落盘时点现查，同 slug 恒无变化（比对由 flush 承担）', async () => {
+    const f = makeEnterSpecFixture({
+      logged: { active: true, slug: 'demo-spec', stage: '草稿' },
+      stageOf: () => '待评审',
+      openTurn: true,
+    })
+    f.pending.set(f.session, { active: true, slug: 'demo-spec' })
+    const out = (await f.run({ slug: 'demo-spec' })) as {
+      changed: boolean
+      applies: string
+    }
+    expect(out.changed).toBe(false)
+    expect(out.applies).toBe('now')
+    expect(f.appended).toEqual([])
+    expect(f.pending.get(f.session)).toEqual({
+      active: true,
+      slug: 'demo-spec',
+    })
   })
 })

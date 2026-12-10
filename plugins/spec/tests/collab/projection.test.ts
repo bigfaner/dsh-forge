@@ -74,6 +74,30 @@ describe('纯折叠 applyForgeSpecEvent', () => {
     expect(state).toEqual({ active: false, slug: null, stage: null })
   })
 
+  it('锚相同而阶段不同：状态对象引用变化（Object.is 门命中 → 投影视图重算），锚与交接集合不丢', () => {
+    const anchored = applyForgeSpecEvent(
+      applyForgeSpecEvent(initForgeSpecState(), enter('spec-a')),
+      handoffEvent({ slug: 'spec-b' }),
+    )
+    const restaged = applyForgeSpecEvent(
+      anchored,
+      forgeSpecEvent({ active: true, slug: 'spec-a', stage: '待评审' }),
+    )
+    expect(Object.is(restaged, anchored)).toBe(false)
+    expect(restaged).toEqual({
+      active: true,
+      slug: 'spec-a',
+      stage: '待评审',
+      handoffs: ['spec-b'],
+    })
+    // 阶段快照相同（三项全同的载荷）：仍重建对象——同态去重在写入侧（pending flush），折叠不比对
+    const same = applyForgeSpecEvent(
+      restaged,
+      forgeSpecEvent({ active: true, slug: 'spec-a', stage: '待评审' }),
+    )
+    expect(Object.is(same, restaged)).toBe(false)
+  })
+
   it('非本域事件返回同引用（Object.is 门——零下游工作）', () => {
     const state = initForgeSpecState()
     const next = applyForgeSpecEvent(state, {
