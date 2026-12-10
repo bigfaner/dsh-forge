@@ -407,6 +407,32 @@ describe('投影定义', () => {
   })
 })
 
+describe('视图 stage 现查：stage 快照只作重算触发器，不作 Chip 数据源', () => {
+  it('同一 state、stageOf 可变：改返回值后重算，view.stage 随之变化；事件快照 stage 不进数据源', () => {
+    let current: string | null = '草稿'
+    const stageOf = (slug: string): string | null =>
+      slug === 'spec-a' ? current : null
+    const { wire } = createForgeSpecProjectionDefinition(stageOf)
+    // 同一 state 对象：事件快照写成一个不同的值，view 仍等于 stageOf 现查值
+    const state: ForgeSpecState = {
+      active: true,
+      slug: 'spec-a',
+      stage: '已废弃',
+    }
+    expect(wire.view(state)).toEqual({
+      active: true,
+      slug: 'spec-a',
+      stage: '草稿',
+    })
+    current = '待评审'
+    expect(wire.view(state)).toEqual({
+      active: true,
+      slug: 'spec-a',
+      stage: '待评审',
+    })
+  })
+})
+
 describe('注册缝 registerForgeSpecProjection', () => {
   it('透传定义对象；await 后返回就绪 stateOf 句柄', async () => {
     const captured: unknown[] = []
