@@ -1,4 +1,4 @@
-﻿// e2e worktree 夹具单源（knowledge-worktree-multi-checkout / 真机收口卡 14——测试策略 §7
+// e2e worktree 夹具单源（knowledge-worktree-multi-checkout / 真机收口卡 14——测试策略 §7
 // 支撑件清单）：真实 git 仓主检出 + `.forge/worktrees/` 保留段子树 worktree、主检出
 // `.knowledge/` 条目预置、文件路径断言读面、宿主项目注册通道。纯 Node 面零 Playwright
 // import——vitest e2e-support 池单测与 Playwright spec 同一消费口径。
