@@ -90,8 +90,12 @@ function toolOf(
 
 async function executeLoops(
   tool: ReturnType<typeof createTaskStatsTool>,
+  slug?: string,
 ): Promise<{ slug: string; phase: string; guidance: string }[]> {
-  const r = (await tool.execute({}, {} as TaskToolExecFace)) as {
+  const exec = {} as TaskToolExecFace
+  const r = (await (slug === undefined
+    ? tool.execute({}, exec)
+    : tool.execute({ slug }, exec))) as {
     loops: { slug: string; phase: string; guidance: string }[]
   }
   return r.loops
@@ -150,6 +154,29 @@ describe('task_stats 循环清单（2.4）', () => {
       ['s1', 'suspended'],
       ['a1', 'awaiting'],
     ])
+  })
+
+  it('带 slug 时循环清单随容器收窄（bug e07ab73f）：只列该容器的挂起 / 等待处理循环，别的容器不出现', async () => {
+    const mine = awaitingRecordOf(SLUG)
+    const tool = toolOf(
+      registryWith((r) => {
+        r.register(suspendedRecordOf('other-a'))
+        r.awaitHandling(awaitingRecordOf('other-b'))
+        r.awaitHandling(mine)
+      }),
+    )
+    const loops = await executeLoops(tool, SLUG)
+    expect(loops.map((l) => [l.slug, l.phase])).toEqual([[SLUG, 'awaiting']])
+    expect(loops[0]!.guidance).toBe(renderLoopGuidance(mine, 'awaiting'))
+  })
+
+  it('带 slug 时该容器没有循环：loops 为空数组（全项目仍有别的容器的循环）', async () => {
+    const tool = toolOf(
+      registryWith((r) => r.awaitHandling(awaitingRecordOf('other-b'))),
+    )
+    expect(await executeLoops(tool, SLUG)).toEqual([])
+    // 不带 slug 仍为项目级清单
+    expect((await executeLoops(tool)).map((l) => l.slug)).toEqual(['other-b'])
   })
 
   it('没有挂起与等待处理循环：loops 为空数组', async () => {

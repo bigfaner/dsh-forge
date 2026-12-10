@@ -114,10 +114,17 @@ type LoopRow = {
 
 /** 循环清单现查（每次调用求值，不缓存——登记册读缝与编排链读缝均调用期求值）。
  *  活循环册只取挂起态（running 不列——用户停止的循环零登记自然缺席）；等待处理册全量。
+ *  slug 在场时清单随容器收窄（与任务统计同一作用域——bug e07ab73f：此前循环清单恒为
+ *  项目级，带 slug 查询会刷出别的容器的全部指引），且先过滤再渲染，范围外零渲染开销。
  *  渲染抛错由共用入口兜底（兜底文本 + warn 告警，与通知径同款）。 */
-function loopRowsOf(deps: TaskStatsToolDeps): LoopRow[] {
+function loopRowsOf(
+  deps: TaskStatsToolDeps,
+  slug: string | undefined,
+): LoopRow[] {
   const registry = deps.registry
   if (registry === undefined) return []
+  const inScope = (record: { source: { slug: string } }): boolean =>
+    slug === undefined || record.source.slug === slug
   const rowOf = (
     record: { source: { slug: string } },
     phase: 'suspended' | 'awaiting',
@@ -133,10 +140,11 @@ function loopRowsOf(deps: TaskStatsToolDeps): LoopRow[] {
   })
   const rows: LoopRow[] = []
   for (const record of registry.all()) {
-    if (record.suspended !== undefined) rows.push(rowOf(record, 'suspended'))
+    if (record.suspended !== undefined && inScope(record))
+      rows.push(rowOf(record, 'suspended'))
   }
   for (const record of registry.awaitingAll())
-    rows.push(rowOf(record, 'awaiting'))
+    if (inScope(record)) rows.push(rowOf(record, 'awaiting'))
   return rows
 }
 
@@ -191,7 +199,7 @@ export function createTaskStatsTool(
   return defineTool({
     name: TOOL,
     description:
-      'Read task-pool statistics: total count, distribution across the eight task statuses, and unmetPending (pending tasks whose prerequisites are not yet completed/skipped). Optionally scope to one container via slug; omitted = whole project. Also lists suspended and awaiting-handling loops with their full status guidance (read-only — no loop state is changed). Same data source as the GUI status chips.',
+      'Read task-pool statistics: total count, distribution across the eight task statuses, and unmetPending (pending tasks whose prerequisites are not yet completed/skipped). Optionally scope to one container via slug; omitted = whole project. Also lists suspended and awaiting-handling loops with their full status guidance, scoped the same way as the statistics (read-only — no loop state is changed). Same data source as the GUI status chips.',
     parameters: TASK_STATS_PARAMETERS,
     output: {
       schema: TASK_STATS_OUTPUT_SPEC,
@@ -210,8 +218,8 @@ export function createTaskStatsTool(
           projectKey: deps.resolveProjectKey(exec),
           ...(slug !== undefined ? { slug } : {}),
         })
-        // 循环清单现查（与域读数同一调用时点——登记册零写点，查询只读）
-        return { ...stats, loops: loopRowsOf(deps) }
+        // 循环清单现查（与域读数同一调用时点、同一作用域——登记册零写点，查询只读）
+        return { ...stats, loops: loopRowsOf(deps, slug) }
       })) as TaskStatsToolValue
     },
   })
