@@ -375,8 +375,10 @@ export function createKnowledgeRpcClient(): KnowledgeRpcClient {
         invokeRemote<RecallFeedbackOutcome>('recallFeedback', [req]),
     },
     namespaces: {
+      // 服务端签名 listNamespaces(q: Record<string, never>)——官方 typert client face 按
+      // 业务参个数校验实参，零参调用被拒（真机判例 bug 0d4b761f）；空对象即该参
       listNamespaces: () =>
-        invokeRemote<readonly KnowledgeNamespace[]>('listNamespaces', []),
+        invokeRemote<readonly KnowledgeNamespace[]>('listNamespaces', [{}]),
       getNamespace: (id) =>
         invokeRemote<KnowledgeNamespace>('getNamespace', [{ id }]),
     },
