@@ -1,14 +1,17 @@
 // worktree 注册行塌缩迁移（knowledge-worktree-multi-checkout §2/§3.3，与 runSeedMigration
 // 并排挂在开库装配期——不走 schema 版本门，标记行入 seed_migration 同表）：
-// 判别（事务外，git IO）→ 单一事务落库（注册行与域行删除 + recall_logs 归并改写 +
+// 备份 → 判别（事务外，git IO）→ 单一事务落库（注册行与域行删除 + recall_logs 归并改写 +
 // 主检出注册行 project_id 改写 + 标记行）。
+// · 备份：迁移落库前库文件整份复制为带时间戳的 <dbFile>.backup-<UTC时间戳>——迁移
+//   任何中断后人工回滚的锚；备份失败即中止迁移（下次启动重试，不带病落库）。
 // · 判别不依赖 project 端口（开库装配期应答方未必就绪）：git 可用时经
 //   resolveMainCheckoutRoot 判非首条目；git 不可用/目录不可达时 canonicalWsPath 回退
 //   词法上 MARKER_PATTERN 兜底；全局库行（scope='global'）排除在判别之外。
 // · 归并改写：worktree 键的 knowledge_recall_logs.project_id 改写为其主检出键
 //   （历史召回记录不丢）；git 确认为主检出的注册行 project_id 改写为
 //   projectKeyOf(canonical(ws_path))（lib-path resolveProjectKey 口径——先规范化再派生）。
-// · 幂等：标记行（source = 'worktree-row-collapse:v1'）在场即整体跳过。
+// · 幂等：标记行（source = 'worktree-row-collapse:v1'）在场即整体跳过（零备份零写入）。
+import { copyFileSync, renameSync } from 'node:fs'
 import type Database from '@dsh-forge/lib-db'
 import { projectKeyOf, MARKER_PATTERN } from '@dsh-forge/lib-path'
 import {
@@ -28,10 +31,23 @@ import {
 /** seed_migration 标记行 source（与种子迁移同表不同键） */
 export const WORKTREE_ROW_COLLAPSE_SOURCE = 'worktree-row-collapse:v1'
 
-/** 迁移入参（gitRunner = git porcelain 探针缝——生产缺省 spawn 探针，测试注入桩） */
+/**
+ * 注册行级联删除缝（与 registry.deleteRegistryRowCascade 同签名）——生产缺省真实
+ * 语句体；测试侧组合根注入故障桩（事务回滚断言用），正式装配路径零测试切换。
+ */
+export type WorktreeRowRemover = (
+  db: Database.Database,
+  canonicalKey: string,
+) => boolean
+
+/** 迁移入参（gitRunner = git porcelain 探针缝；dbFile = 库文件路径——备份锚） */
 export interface WorktreeRowCollapseOptions {
   readonly emit?: DiagEmitter
   readonly gitRunner?: GitPorcelainRunner
+  /** 库文件路径（startSelfHostedStorage 传开库文件）——在场即迁移前落时间戳备份 */
+  readonly dbFile?: string
+  /** 注册行级联删除缝——缺省真实语句体，测试侧组合根注入故障桩 */
+  readonly removeRegistryRow?: WorktreeRowRemover
 }
 
 /** 迁移终态 */
@@ -48,6 +64,27 @@ export interface WorktreeRowCollapseResult {
 /** 分隔符/尾分隔符归一（registry findWorktreeRow 同形——canonical 键双分隔符并防） */
 function normPath(p: string): string {
   return p.replace(/[\\/]+$/, '').replace(/[\\/]+/g, '\\')
+}
+
+/** 备份文件名时间戳（UTC、不含冒号——Windows 文件名安全） */
+function backupTimestamp(now: Date): string {
+  const p = (n: number): string => String(n).padStart(2, '0')
+  return (
+    `${now.getUTCFullYear()}${p(now.getUTCMonth() + 1)}${p(now.getUTCDate())}` +
+    `T${p(now.getUTCHours())}${p(now.getUTCMinutes())}${p(now.getUTCSeconds())}Z`
+  )
+}
+
+/**
+ * 迁移前库文件备份：整份复制为 <dbFile>.backup-<时间戳>。tmp 中转 + rename 收口——
+ * 复制中断不残留半份备份占位名；备份失败上抛（迁移中止，下次启动重试）。
+ */
+function backupDbFile(dbFile: string, now: Date): string {
+  const backupFile = `${dbFile}.backup-${backupTimestamp(now)}`
+  const tmpFile = `${backupFile}.${process.pid}.tmp`
+  copyFileSync(dbFile, tmpFile)
+  renameSync(tmpFile, backupFile)
+  return backupFile
 }
 
 /** 单行判别产出：doomed = worktree 行待删；confirmedMain = git 确认为主检出的注册行 */
@@ -100,8 +137,9 @@ function listProjectRows(
 
 /**
  * worktree 注册行塌缩迁移入口（startSelfHostedStorage 开库后消费）：标记行在场即跳过；
- * 否则事务外判别全部非全局注册行，单一事务内——
- * ① worktree 行级联删除（注册行 + 域行，复用 registry.remove 语句体）；
+ * 否则先落库文件备份（dbFile 在场时），事务外判别全部非全局注册行，单一事务内——
+ * ① worktree 行级联删除（注册行 + 域行，经 removeRegistryRow 缝——生产缺省 registry
+ *    remove 语句体）；
  * ② 该 worktree 键的 recall_logs.project_id 归并改写为主检出键；
  * ③ git 确认为主检出的注册行 project_id 改写为 projectKeyOf(canonical(ws_path))；
  * ④ 落标记行——中途失败整体回滚，下次启动重试。
@@ -125,8 +163,14 @@ export function runWorktreeRowCollapseMigration(
     }
   }
 
+  if (opts.dbFile !== undefined) {
+    backupDbFile(opts.dbFile, new Date())
+  }
+
   const gitRunner: GitPorcelainRunner =
     opts.gitRunner ?? spawnGitWorktreePorcelain
+  const removeRow: WorktreeRowRemover =
+    opts.removeRegistryRow ?? deleteRegistryRowCascade
   const verdicts: RowVerdict[] = []
   let fellBack = 0
   for (const row of listProjectRows(db)) {
@@ -150,7 +194,7 @@ export function runWorktreeRowCollapseMigration(
             )
             .run(mainKey, worktreeKey).changes
         }
-        if (deleteRegistryRowCascade(db, verdict.key)) removed += 1
+        if (removeRow(db, verdict.key)) removed += 1
       } else if (verdict.confirmedMain) {
         const mainKey = projectKeyOf(verdict.key)
         rewrittenMain += db

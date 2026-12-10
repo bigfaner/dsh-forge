@@ -16,6 +16,7 @@ import {
   type WorktreeRowCollapseResult,
 } from './migrate-worktree.js'
 import { emitStorageDiag, storageDiag, type DiagEmitter } from './diag.js'
+import { rebuildKnowledgeIndex } from './rebuild.js'
 import type { GitPorcelainRunner } from '@dsh-forge/lib-path/project-root'
 
 /** 自持存储句柄（装配持有，disposer 调 close） */
@@ -75,6 +76,7 @@ export function startSelfHostedStorage(
       worktreeCollapse = runWorktreeRowCollapseMigration(db, {
         emit: config.emit,
         gitRunner: config.worktreeGitRunner,
+        dbFile: file,
       })
     } catch (cause) {
       // 塌缩迁移意外异常兜底记账（不静默）；不阻载——自持库照常交出，下次启动重试
@@ -90,6 +92,25 @@ export function startSelfHostedStorage(
         ),
       )
       worktreeCollapse = undefined
+    }
+    if (worktreeCollapse?.status === 'done') {
+      // 迁移提交后索引再生成一次（worktree 行已塌缩、归属改写完毕——缓存表按
+      // 注册行全集再生）；失败 fail-soft 记账不阻载，索引由后续 rebuild 路径收敛
+      try {
+        rebuildKnowledgeIndex(db)
+      } catch (cause) {
+        emitStorageDiag(
+          config.emit,
+          storageDiag(
+            'error',
+            'knowledge-migrate',
+            `塌缩迁移后 rebuild 失败：${String(cause)}`,
+            {
+              stack: cause instanceof Error ? cause.stack : undefined,
+            },
+          ),
+        )
+      }
     }
     return {
       db,

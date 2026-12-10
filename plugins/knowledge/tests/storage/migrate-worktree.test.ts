@@ -2,17 +2,28 @@
 // 真实 sqlite（openKnowledgeDatabase 建库）+ git porcelain 桩 + config.dbFile 显式触发
 // （start.test.ts 先例，零 DSH_HOME）。迁移不依赖 project 端口——被测签名无端口参数，
 // 端口缺席与在场的判定面结构同型，本文件全程零端口注入即缺席形态。
-import { mkdtempSync, rmSync } from 'node:fs'
+import {
+  mkdtempSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type Database from '@dsh-forge/lib-db'
 import { afterEach, describe, expect, it } from 'vitest'
 import { projectKeyOf } from '@dsh-forge/lib-path'
 import { openKnowledgeDatabase } from '../../host/storage/open.js'
-import { canonicalWsPath } from '../../host/storage/registry.js'
+import {
+  canonicalWsPath,
+  deleteRegistryRowCascade,
+} from '../../host/storage/registry.js'
 import {
   runWorktreeRowCollapseMigration,
   WORKTREE_ROW_COLLAPSE_SOURCE,
+  type WorktreeRowRemover,
 } from '../../host/storage/migrate-worktree.js'
 import { startSelfHostedStorage } from '../../host/storage/start.js'
 import type { GitPorcelainRunner } from '@dsh-forge/lib-path/project-root'
@@ -160,8 +171,14 @@ describe('runWorktreeRowCollapseMigration（判别与删除）', () => {
     const main = join(root, 'ws-main')
     const worktree = join(main, '.forge', 'worktrees', 'wt-a')
     const dbFile = join(root, 'knowledge.db')
-    // 先种存量库文件（含 worktree 行），再经 config.dbFile 显式路径触发装配期迁移
+    // 先种存量库文件（含 worktree 行），再经 config.dbFile 显式路径触发装配期迁移；
+    // 主检出 .knowledge 物化——迁移提交后的 rebuild 以盘上文件再生，域行保留
     buildOwnershipDb(root, { main, worktree }).close()
+    mkdirSync(join(main, '.knowledge', 'guides'), { recursive: true })
+    writeFileSync(
+      join(main, '.knowledge', 'guides', 'a.md'),
+      `---\nid: entry-1\ntitle: A\nsummary: 摘要\nkeywords: [a]\n---\n\n正文。`,
+    )
     const storage = startSelfHostedStorage({
       dbFile: dbFile,
       worktreeGitRunner: porcelain(main, worktree),
@@ -229,7 +246,7 @@ describe('runWorktreeRowCollapseMigration（判别与删除）', () => {
     db.close()
   })
 
-  it('幂等：标记行落账后二次迁移 skipped-done 零删除', () => {
+  it('幂等：标记行落账后二次迁移 skipped-done 零删除（连接 total_changes 增量 0）', () => {
     const root = tmpRoot()
     const main = join(root, 'ws-main')
     const worktree = join(main, '.forge', 'worktrees', 'wt-c')
@@ -238,7 +255,9 @@ describe('runWorktreeRowCollapseMigration（判别与删除）', () => {
       gitRunner: porcelain(main, worktree),
     })
     expect(first.status).toBe('done')
+    installChangeCounter(db)
     const before = registryPaths(db)
+    const changesBefore = totalChanges(db)
     const second = runWorktreeRowCollapseMigration(db, {
       gitRunner: porcelain(main, worktree),
     })
@@ -248,6 +267,7 @@ describe('runWorktreeRowCollapseMigration（判别与删除）', () => {
       rewrittenRecallRows: 0,
       rewrittenMainRows: 0,
     })
+    expect(totalChanges(db) - changesBefore).toBe(0)
     expect(registryPaths(db)).toEqual(before)
     db.close()
   })
@@ -327,6 +347,179 @@ describe('runWorktreeRowCollapseMigration（归并与改写）', () => {
     db.close()
   })
 })
+
+describe('runWorktreeRowCollapseMigration（幂等零写入 / 事务 / 备份）', () => {
+  it('单一事务：删除缝注入故障（DELETE 后抛错）→ 整体回滚，库与迁移前快照逐表一致', () => {
+    const root = tmpRoot()
+    const main = join(root, 'ws-main')
+    const worktree = join(main, '.forge', 'worktrees', 'wt-g')
+    const db = buildOwnershipDb(root, {
+      main,
+      worktree,
+      recall: { worktreeKeyed: 1, unrelated: 1 },
+    })
+    const before = wholeDbSnapshot(db)
+    // remove 缝故障桩：先执行真实级联删除语句体、后抛错——落在事务中途
+    const injecting: WorktreeRowRemover = (d, key) => {
+      deleteRegistryRowCascade(d, key)
+      throw new Error('inject-after-delete')
+    }
+    expect(() =>
+      runWorktreeRowCollapseMigration(db, {
+        gitRunner: porcelain(main, worktree),
+        removeRegistryRow: injecting,
+      }),
+    ).toThrow('inject-after-delete')
+    expect(wholeDbSnapshot(db)).toEqual(before)
+    expect(markerRow(db)).toBeUndefined()
+    db.close()
+  })
+
+  it('迁移前库文件带时间戳备份，逐字节等于迁移前快照；幂等跳过不再新增备份', () => {
+    const root = tmpRoot()
+    const main = join(root, 'ws-main')
+    const worktree = join(main, '.forge', 'worktrees', 'wt-h')
+    const dbFile = join(root, 'knowledge.db')
+    const db = buildOwnershipDb(root, { main, worktree })
+    const before = readFileSync(dbFile)
+    runWorktreeRowCollapseMigration(db, {
+      gitRunner: porcelain(main, worktree),
+      dbFile,
+    })
+    const backups = (dir: string): string[] =>
+      readdirSync(dir).filter((f) =>
+        /^knowledge\.db\.backup-\d{8}T\d{6}Z$/.test(f),
+      )
+    expect(backups(root)).toHaveLength(1)
+    const backup = readFileSync(join(root, backups(root)[0]!))
+    expect(backup.equals(before)).toBe(true)
+    // 幂等路径：标记行在场 → skipped-done，零新备份
+    const second = runWorktreeRowCollapseMigration(db, {
+      gitRunner: porcelain(main, worktree),
+      dbFile,
+    })
+    expect(second.status).toBe('skipped-done')
+    expect(backups(root)).toHaveLength(1)
+    db.close()
+  })
+
+  it('迁移提交后 startSelfHostedStorage 触发一次 rebuild：主检出条目入索引，worktree 目录零入索引', () => {
+    const root = tmpRoot()
+    const main = join(root, 'ws-main')
+    const worktree = join(main, '.forge', 'worktrees', 'wt-i')
+    const dbFile = join(root, 'knowledge.db')
+    const frontmatter = (id: string): string =>
+      `---\nid: ${id}\ntitle: ${id}\nsummary: ${id} 摘要\nkeywords: [k]\n---\n\n正文。`
+    mkdirSync(join(main, '.knowledge', 'guides'), { recursive: true })
+    mkdirSync(join(worktree, '.knowledge', 'guides'), { recursive: true })
+    writeFileSync(
+      join(main, '.knowledge', 'guides', 'main.md'),
+      frontmatter('kb-main'),
+    )
+    writeFileSync(
+      join(worktree, '.knowledge', 'guides', 'wt.md'),
+      frontmatter('kb-wt'),
+    )
+    buildOwnershipDb(root, { main, worktree }).close()
+    const storage = startSelfHostedStorage({
+      dbFile,
+      worktreeGitRunner: porcelain(main, worktree),
+    })
+    const s = storage!
+    try {
+      expect(s.worktreeCollapse?.status).toBe('done')
+      // rebuild 以注册行全集再生：迁移后仅剩主检出行——kb-main 入索引、
+      // 夹具预置的失锚 entry-1 被 purge、worktree 条目零入索引
+      expect(entryIds(s.db)).toEqual(['kb-main'])
+    } finally {
+      s.close()
+    }
+  })
+})
+
+function totalChanges(db: Database.Database): number {
+  return (
+    db.prepare<unknown[], { n: number }>(`SELECT n FROM change_audit`).get()
+      ?.n ?? 0
+  )
+}
+
+/**
+ * 行变更计数器：对迁移波及面各表挂 AFTER 触发器、累计到 temp 计数表——
+ * 幂等「零写入」的机械断言（连接级 PRAGMA total_changes 经 lib-db 句柄不可达，
+ * 计数器以纯 SQL 承载同一语义）。
+ */
+function installChangeCounter(db: Database.Database): void {
+  db.exec(`CREATE TEMP TABLE change_audit (n INTEGER NOT NULL DEFAULT 0)`)
+  db.exec(`INSERT INTO change_audit (n) VALUES (0)`)
+  const tables = [
+    'knowledge_registry',
+    'knowledge_domains',
+    'knowledge_entries',
+    'knowledge_entry_versions',
+    'knowledge_recall_logs',
+    'seed_migration',
+  ]
+  for (const table of tables) {
+    for (const event of ['INSERT', 'DELETE', 'UPDATE']) {
+      db.exec(
+        `CREATE TEMP TRIGGER audit_${table}_${event} AFTER ${event} ON ${table}
+         BEGIN UPDATE change_audit SET n = n + 1; END`,
+      )
+    }
+  }
+}
+
+function entryIds(db: Database.Database): string[] {
+  return db
+    .prepare<unknown[], { id: string }>(
+      `SELECT id FROM knowledge_entries ORDER BY id`,
+    )
+    .all()
+    .map((r) => r.id)
+}
+
+/** 迁移波及面全表快照（判别表 + 域行 + 索引缓存 + recall）——回滚断言锚 */
+function wholeDbSnapshot(db: Database.Database): {
+  registry: { ws_path: string; project_id: string | null }[]
+  domains: { ws_path: string; domain: string }[]
+  entries: { id: string }[]
+  versions: { id: string; content_hash: string }[]
+  recall: { call_id: string; project_id: string }[]
+} {
+  return {
+    registry: db
+      .prepare<
+        unknown[],
+        { ws_path: string; project_id: string | null }
+      >(`SELECT ws_path, project_id FROM knowledge_registry ORDER BY ws_path`)
+      .all(),
+    domains: db
+      .prepare<
+        unknown[],
+        { ws_path: string; domain: string }
+      >(`SELECT ws_path, domain FROM knowledge_domains ORDER BY ws_path, domain`)
+      .all(),
+    entries: db
+      .prepare<
+        unknown[],
+        { id: string }
+      >(`SELECT id FROM knowledge_entries ORDER BY id`)
+      .all(),
+    versions: db
+      .prepare<
+        unknown[],
+        { id: string; content_hash: string }
+      >(`SELECT id, content_hash FROM knowledge_entry_versions ORDER BY id`)
+      .all(),
+    recall: db
+      .prepare<
+        unknown[],
+        { call_id: string; project_id: string }
+      >(`SELECT call_id, project_id FROM knowledge_recall_logs ORDER BY id`)
+      .all(),
+  }
+}
 
 function markerRow(
   db: Database.Database,
