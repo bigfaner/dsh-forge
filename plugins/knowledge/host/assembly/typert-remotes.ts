@@ -33,8 +33,6 @@ import { z } from 'zod'
 import { rootCtxOf } from '@dsh-forge/lib-util'
 import type {
   DomainNode,
-  EntryActionFailureCode,
-  EntryActionReceipt,
   EntryActionRequest,
   EntryDetail,
   EntryDetailQuery,
@@ -48,21 +46,14 @@ import type {
   SessionRecallQuery,
 } from '@dsh-forge/lib-api/dto/knowledge'
 import type { BrowseKnowledgeService } from '../service/index.js'
+import type { KnowledgeEntryActionReceipt } from '../types.js'
 
-/** createDomain 回执（树级——无 entryId 维度；类型直投 dto 码族，零内部类型过 wire） */
-export type KnowledgeCreateDomainReceipt =
-  | { readonly outcome: 'success' }
-  | {
-      readonly outcome: 'failure'
-      readonly code: EntryActionFailureCode
-      readonly message: string
-    }
-
-/** entryAction 出参显式联合（结果列表 = confirm/reject/move/editMeta 逐条回执包；
- *  拒绝体 = createDomain 树级直投——成功或带码拒绝分支，零信封自包） */
-export type KnowledgeEntryActionReceipt =
-  | EntryActionReceipt
-  | KnowledgeCreateDomainReceipt
+// 边界类型声明正本在 host/types.ts（typert 边界类型公共面——@Remote 方法签名内的
+// workspace 类型须经包的 ./types 公共子路径导出）；此处再导出维持既有消费点。
+export type {
+  KnowledgeCreateDomainReceipt,
+  KnowledgeEntryActionReceipt,
+} from '../types.js'
 
 /** 命名空间数据源缝（multi-checkout 产出；装配面注真实现，测试注窄面替身） */
 export interface KnowledgeNamespaceSource {
