@@ -6,6 +6,10 @@
 import { existsSync } from 'node:fs'
 import type { ReconcileReport } from '@dsh-forge/lib-api/dto/project'
 import type { DiagEventPayload } from '@dsh-forge/lib-diag'
+import {
+  parseWorktreePorcelain,
+  spawnGitWorktreePorcelain,
+} from '@dsh-forge/lib-path/project-root'
 import type { ProjectsRepo, WorkspacesRepo } from '../db/repositories/index.js'
 import { diag } from './errors.js'
 import type { ProjectRegistryPort } from './registry-adapter.js'
@@ -19,8 +23,20 @@ export interface ReconcileDeps {
   readonly registry: ProjectRegistryPort
   /** 盘上在场探测缝（缺省 = existsSync；测试注入桩） */
   readonly pathPresent?: (path: string) => boolean
+  /**
+   * git porcelain 缝（knowledge-worktree-multi-checkout §8.8 补存量径——形制同 pathPresent
+   * 替身点）：入参 = 项目 main 行 ws_path，返回该仓在场 worktree 根目录清单（含主检出自身，
+   * 跳过归消费面）。缺省 = `git worktree list --porcelain` 真探针 + parseWorktreePorcelain
+   * 解析单源；测试注入桩。
+   */
+  readonly gitWorktreeList?: (mainWsPath: string) => readonly string[]
   readonly onDiag?: ((payload: DiagPayload) => void) | undefined
 }
+
+const defaultGitWorktreeList = (mainWsPath: string): readonly string[] =>
+  parseWorktreePorcelain(spawnGitWorktreePorcelain(mainWsPath)).map(
+    (entry) => entry.path,
+  )
 
 const normKey = (p: string): string => p.replaceAll('/', '\\').toLowerCase()
 
@@ -113,8 +129,61 @@ async function reconcileRow(
 }
 
 /**
+ * 补存量 worktree 行（knowledge-worktree-multi-checkout §8.8）：项目 main 行在场且目录
+ * 可达时，按 `git worktree list` 清单给缺席的 worktree 成员行补行——先于逐行对账
+ * （否则当轮补出的行会被 worktree 分支处置）。幂等靠 findByWsPath 跳过 + 表 UNIQUE(ws_path)；
+ * workspace_id 沿用 ensureWorkspace（registry.create find-or-create）懒物化，失败 fail-soft
+ * 行仍落（workspace_id 置空，后续对账 relink 径自愈）。git 失败单项降级不抛断启动。
+ */
+async function backfillWorktreeRows(
+  deps: ReconcileDeps,
+  projectId: string,
+  mainRow: WorkspaceRow,
+): Promise<void> {
+  const gitWorktreeList = deps.gitWorktreeList ?? defaultGitWorktreeList
+  let entries: readonly string[]
+  try {
+    entries = gitWorktreeList(mainRow.wsPath)
+  } catch (cause) {
+    throw new Error(
+      `git worktree list 失败（补存量单项降级）：${mainRow.wsPath}：${String(cause)}`,
+    )
+  }
+  const mainKey = normKey(mainRow.wsPath)
+  for (const wtPath of entries) {
+    const wsPath = wtPath.trim()
+    if (wsPath === '' || normKey(wsPath) === mainKey) continue
+    // 幂等跳过：行已在场（精确匹配 findByWsPath——与 mainPathOf 同一精确串口径）
+    if (deps.workspaces.findByWsPath(wsPath) !== undefined) continue
+    // workspace_id 沿用 ensureWorkspace 懒物化；失败 fail-soft 行仍落（置空占位）
+    let workspaceId = ''
+    try {
+      workspaceId = (await deps.registry.create(wsPath)).workspaceId
+    } catch (cause) {
+      diag(deps.onDiag, {
+        level: 'warn',
+        event: 'project-reconcile-item-degraded',
+        message: `补存量 worktree 行的 ensureWorkspace 失败（fail-soft 行仍落，workspace_id 置空待 relink 自愈）：${wsPath}：${String(cause)}`,
+        projectId,
+        cwd: wsPath,
+      })
+    }
+    const now = new Date().toISOString()
+    deps.workspaces.insert({
+      id: null,
+      projectId,
+      workspaceId,
+      wsPath,
+      memberRole: 'worktree',
+      boundAt: now,
+      createdAt: now,
+    })
+  }
+}
+
+/**
  * 启动对账：两表全量（含归档）逐行 + registry 孤儿扫描；三层防御永不抛断启动。
- * 孤儿（registry 有实体而两表无行）只提示不删。
+ * 孤儿（registry 有实体而两表无行）只提示不删。补存量 worktree 行 pass 先于逐行对账。
  */
 export async function reconcileAtStartup(
   deps: ReconcileDeps,
@@ -122,7 +191,22 @@ export async function reconcileAtStartup(
   const report: ReconcileReport = { repaired: [], orphans: [] }
   try {
     const known = new Set<string>()
+    const pathPresent = deps.pathPresent ?? ((p: string) => existsSync(p))
     for (const project of deps.projects.list({ includeArchived: true })) {
+      // 补存量 pass（先于逐行对账）：main 行在场且目录可达才触发；git 失败单项降级
+      const mainRow = deps.workspaces.getMain(project.id)
+      if (mainRow !== undefined && pathPresent(mainRow.wsPath)) {
+        try {
+          await backfillWorktreeRows(deps, project.id, mainRow)
+        } catch (cause) {
+          diag(deps.onDiag, {
+            level: 'warn',
+            event: 'project-reconcile-item-degraded',
+            message: `补存量 worktree 行单项降级（不抛断启动）：${String(cause)}`,
+            projectId: project.id,
+          })
+        }
+      }
       for (const row of deps.workspaces.listByProject(project.id)) {
         known.add(normKey(row.wsPath))
         try {

@@ -116,6 +116,7 @@ describe('reconcileAtStartup（对账矩阵）', () => {
           { workspaceId: 'ws-1', wsPath: 'Z:\\ws\\ok', title: 't' },
         ]),
         pathPresent: present(),
+        gitWorktreeList: () => [],
       })
       expect(report).toEqual({ repaired: [], orphans: [] })
     } finally {
@@ -139,6 +140,7 @@ describe('reconcileAtStartup（对账矩阵）', () => {
           { workspaceId: 'ws-fresh', wsPath: 'Z:\\ws\\beta', title: 't' },
         ]),
         pathPresent: present(),
+        gitWorktreeList: () => [],
       })
       expect(report.repaired).toEqual([
         { projectId: 'p1', workspaceId: 'ws-fresh', action: 'relinked' },
@@ -164,6 +166,7 @@ describe('reconcileAtStartup（对账矩阵）', () => {
         workspaces: domain.repos.workspaces,
         registry: fakeRegistry(),
         pathPresent: present(),
+        gitWorktreeList: () => [],
         onDiag: (p) => diags.push(p),
       })
       expect(report.repaired).toEqual([]) // 删行不入修复清单
@@ -194,6 +197,7 @@ describe('reconcileAtStartup（对账矩阵）', () => {
           { workspaceId: 'ws-1', wsPath: 'Z:\\ws\\missing-dir', title: 't' },
         ]),
         pathPresent: present(),
+        gitWorktreeList: () => [],
         onDiag: (p) => diags.push(p),
       })
       expect(report.repaired).toEqual([])
@@ -227,6 +231,7 @@ describe('reconcileAtStartup（对账矩阵）', () => {
           },
         ]),
         pathPresent: present(),
+        gitWorktreeList: () => [],
         onDiag: (p) => diags.push(p),
       })
       expect(report.repaired).toEqual([])
@@ -255,6 +260,7 @@ describe('reconcileAtStartup（对账矩阵）', () => {
         workspaces: domain.repos.workspaces,
         registry: fakeRegistry(),
         pathPresent: (p) => p !== 'Z:\\ws\\wt-deleted',
+        gitWorktreeList: () => [],
         onDiag: (p: unknown) => diags.push(p),
       }
       const report = await reconcileAtStartup(deps)
@@ -291,6 +297,7 @@ describe('reconcileAtStartup（对账矩阵）', () => {
         workspaces: domain.repos.workspaces,
         registry: fakeRegistry(),
         pathPresent: () => true,
+        gitWorktreeList: () => [],
         onDiag: (p: unknown) => diags.push(p),
       }
       const report = await reconcileAtStartup(deps)
@@ -325,6 +332,7 @@ describe('reconcileAtStartup（对账矩阵）', () => {
           { workspaceId: 'ws-orphan', wsPath: 'Z:\\ws\\orphan', title: 't' },
         ]),
         pathPresent: present(),
+        gitWorktreeList: () => [],
       })
       expect(report.orphans).toEqual([
         { workspaceId: 'ws-orphan', wsPath: 'Z:\\ws\\orphan' },
@@ -360,6 +368,7 @@ describe('reconcileAtStartup（对账矩阵）', () => {
           },
         ),
         pathPresent: present(),
+        gitWorktreeList: () => [],
         onDiag: (p) => diags.push(p),
       })
       // 毒行单项降级留原引用；好行照常 relink
@@ -372,6 +381,174 @@ describe('reconcileAtStartup（对账矩阵）', () => {
       expect(diags).toMatchObject([
         { level: 'warn', event: 'project-reconcile-item-degraded' },
       ])
+    } finally {
+      domain.db.close()
+    }
+  })
+
+  // ── 补存量 worktree 行（knowledge-worktree-multi-checkout §8.8：关系表成为归属正源）──
+
+  it('补存量：git 替身返回清单 → 补 worktree 成员行（ensureWorkspace 懒物化），连跑两次幂等', async () => {
+    const domain = mem()
+    try {
+      seedProject(domain, { id: 'p1' })
+      seedRow(domain, {
+        projectId: 'p1',
+        wsPath: 'Z:\\ws\\ok',
+        workspaceId: 'ws-1',
+      })
+      const registry = fakeRegistry([
+        { workspaceId: 'ws-1', wsPath: 'Z:\\ws\\ok', title: 't' },
+      ])
+      const gitList = () => [
+        'Z:\\ws\\ok', // 主检出自身——跳过
+        'Z:\\ws\\wt-a',
+        'Z:\\ws\\wt-b',
+      ]
+      const deps = {
+        projects: domain.repos.projects,
+        workspaces: domain.repos.workspaces,
+        registry,
+        pathPresent: present(),
+        gitWorktreeList: gitList,
+      }
+      const report = await reconcileAtStartup(deps)
+      expect(report.repaired).toEqual([])
+      const wtA = domain.repos.workspaces.findByWsPath('Z:\\ws\\wt-a')
+      const wtB = domain.repos.workspaces.findByWsPath('Z:\\ws\\wt-b')
+      expect(wtA).toMatchObject({
+        projectId: 'p1',
+        memberRole: 'worktree',
+      })
+      expect(wtB).toMatchObject({ projectId: 'p1', memberRole: 'worktree' })
+      // workspace_id 沿用 ensureWorkspace 懒物化（registry.create find-or-create）
+      expect(wtA!.workspaceId).not.toBe('')
+      // 幂等：连跑两次——行已补，第二次零新增、零重复
+      const report2 = await reconcileAtStartup(deps)
+      expect(report2).toEqual({ repaired: [], orphans: [] })
+      expect(domain.repos.workspaces.listByProject('p1')).toHaveLength(3)
+    } finally {
+      domain.db.close()
+    }
+  })
+
+  it('补存量：git 失败单项降级（warn 留痕）不抛断启动，其余对账照常', async () => {
+    const domain = mem()
+    try {
+      seedProject(domain, { id: 'p1' })
+      seedRow(domain, {
+        projectId: 'p1',
+        wsPath: 'Z:\\ws\\bad',
+        workspaceId: 'ws-poison',
+      })
+      seedProject(domain, { id: 'p2' })
+      seedRow(domain, {
+        projectId: 'p2',
+        wsPath: 'Z:\\ws\\good',
+        workspaceId: 'ws-stale',
+      })
+      const diags: unknown[] = []
+      const report = await reconcileAtStartup({
+        projects: domain.repos.projects,
+        workspaces: domain.repos.workspaces,
+        registry: fakeRegistry([
+          { workspaceId: 'ws-fresh', wsPath: 'Z:\\ws\\good', title: 't' },
+        ]),
+        pathPresent: present(),
+        gitWorktreeList: () => {
+          throw new Error('git boom')
+        },
+        onDiag: (p) => diags.push(p),
+      })
+      // git 失败的单项降级不抛断启动：p1/p2 补存量各自降级，p2 relink 照常
+      expect(report.repaired).toEqual([
+        { projectId: 'p2', workspaceId: 'ws-fresh', action: 'relinked' },
+      ])
+      expect(diags).toEqual(
+        expect.arrayContaining([
+          {
+            level: 'warn',
+            event: 'project-reconcile-item-degraded',
+            projectId: 'p1',
+            message: expect.stringContaining('补存量 worktree 行单项降级'),
+          },
+          {
+            level: 'warn',
+            event: 'project-reconcile-item-degraded',
+            projectId: 'p2',
+            message: expect.stringContaining('git worktree list 失败'),
+          },
+        ]),
+      )
+    } finally {
+      domain.db.close()
+    }
+  })
+
+  it('补存量触发条件：main 行缺席或目录不可达 → 零 git 调用', async () => {
+    const domain = mem()
+    try {
+      // 项目 p1 无 main 行；项目 p2 main 行目录不可达
+      seedProject(domain, { id: 'p1' })
+      seedProject(domain, { id: 'p2' })
+      seedRow(domain, {
+        projectId: 'p2',
+        wsPath: 'Z:\\ws\\missing-dir',
+        workspaceId: 'ws-2',
+      })
+      let calls = 0
+      const report = await reconcileAtStartup({
+        projects: domain.repos.projects,
+        workspaces: domain.repos.workspaces,
+        registry: fakeRegistry([
+          {
+            workspaceId: 'ws-2',
+            wsPath: 'Z:\\ws\\missing-dir',
+            title: 't',
+          },
+        ]),
+        pathPresent: present(),
+        gitWorktreeList: () => {
+          calls += 1
+          return []
+        },
+      })
+      expect(calls).toBe(0)
+      expect(report).toEqual({ repaired: [], orphans: [] })
+    } finally {
+      domain.db.close()
+    }
+  })
+
+  it('补存量：ensureWorkspace（registry.create）失败 fail-soft——行仍落，workspace_id 置空', async () => {
+    const domain = mem()
+    try {
+      seedProject(domain, { id: 'p1' })
+      seedRow(domain, {
+        projectId: 'p1',
+        wsPath: 'Z:\\ws\\ok',
+        workspaceId: 'ws-1',
+      })
+      const registry = fakeRegistry([
+        { workspaceId: 'ws-1', wsPath: 'Z:\\ws\\ok', title: 't' },
+      ])
+      registry.create = async () => {
+        throw new Error('ensureWorkspace boom')
+      }
+      await reconcileAtStartup({
+        projects: domain.repos.projects,
+        workspaces: domain.repos.workspaces,
+        registry,
+        pathPresent: present(),
+        gitWorktreeList: () => ['Z:\\ws\\wt-a'],
+        onDiag: () => {},
+      })
+      const row = domain.repos.workspaces.findByWsPath('Z:\\ws\\wt-a')
+      expect(row).toMatchObject({
+        projectId: 'p1',
+        memberRole: 'worktree',
+        workspaceId: '',
+      })
     } finally {
       domain.db.close()
     }
@@ -395,6 +572,7 @@ describe('reconcileAtStartup（对账矩阵）', () => {
           { failList: true },
         ),
         pathPresent: present(),
+        gitWorktreeList: () => [],
         onDiag: (p) => diags.push(p),
       })
       expect(report).toEqual({ repaired: [], orphans: [] })
