@@ -19,6 +19,16 @@
 // 集成态显式 false = 整组知识面零登记零异常；单面注册异常 = fail-soft 降级不阻宿主
 // （CT-M1 修订：官方形态无「服务缺席」分支，fail-soft 只保留 slots/locale 劣形降级）。
 //
+// Typert 装配（knowledge-typert-data-path——project/ui/index.ts 同型，单命名空间收窄）：
+// apply 期 ①官方 remote 贡献挂载（reset 终态锚 → remote.$mount(KNOWLEDGE_REMOTE_CONTRIBUTION)
+// ——$mount 前复位锚，重载双代际交错竞速窗口才成立）；②ctx.inject(['remote','remote.forgeKnowledge'])
+// 子 fiber——namespace 边不入主插件 inject（namespace 由本插件 $mount 自供，主插件声明 =
+// 「等待自身 apply 产物」自锁死锁，project w33 真机实证）。注册本体移入子 fiber 激活回调：
+// 面缺席（$mount 失败 / namespace 未落座）→ 零注册（面板不挂——诚实降级 diag 留痕）；
+// 面在场 → 装配取面缝（installKnowledgeRemoteFace——逐调用现查不缓存）+ 标记 mount 终态
+// （终态 = 缝装配完成时点，非 $mount resolve——bug 05c726ae）+ 注册现有四面（门控与
+// locale 词典登记顺序不变）。
+//
 // 桥消费（M3 收敛终态）：知识面板已零桥消费（桥死面清理——抽屉开关态面板本地自持，
 // 不经工作台桥），注册面不再递桥；桥类型/取面/订阅单源 = @dsh-forge/lib-ui/workbench-service。
 // bundle 自含纪律：keyed-section / locale / 小件均本包自含副本或镜像（mirrors-pin 对账）。
@@ -46,6 +56,13 @@ import {
   resolveRpcClientFactory,
   type RpcClientFactory,
 } from './rpc-channels.js'
+import { KNOWLEDGE_REMOTE_CONTRIBUTION } from './remote.js'
+import {
+  forgeKnowledgeFaceOf,
+  installKnowledgeRemoteFace,
+  markKnowledgeRemoteMountSettled,
+  resetKnowledgeRemoteMountSettled,
+} from './rpc.js'
 
 /** 缺省工厂（页内缺省缝——apply 期装配分流安装；模块级常量保引用稳定） */
 const defaultClientFactory: RpcClientFactory = () =>
@@ -82,7 +99,7 @@ export interface KnowledgeGateGlobal {
  * fail-closed 分支）；knowledge:true/缺省 → true（恒 true 路径不变）。壳缝整体缺席时按
  * 形态判别：集成态（壳发布面 __DSH_FORGE_VIEWS__ 在场而 boot 缝缺席 = 壳 boot 缝失效）
  * → fail-closed false（集成态不宽判半挂载）；官方宿主（无壳页内缝族）→ true——client
- * bundle 在场即挂载态本体，apply 期无条件注册。纯读页内缝、无缓存、无 ctx 依赖。
+ * bundle 在场即挂载态本体。纯读页内缝、无缓存、无 ctx 依赖。
  */
 export function knowledgeGateOf(
   globalObject: KnowledgeGateGlobal = globalThis as never,
@@ -239,7 +256,7 @@ function registerKnowledgeLocale(
   }
 }
 
-/** faces 注册本体（gate=true 路径：词典登记 + 三面 + 项目台知识目录节） */
+/** faces 注册本体（子 fiber 激活回调 face 在场路径：词典登记 + 三面 + 项目台知识目录节） */
 function applyKnowledgeFaces(ctx: unknown): void {
   const rec = ctx as Record<string, unknown> | undefined
   const slots = rec?.['slots'] as SectionSlotsFace | undefined
@@ -291,28 +308,112 @@ function applyKnowledgeFaces(ctx: unknown): void {
 
 /**
  * knowledge client face 组合插件对象（client-modules 装载契约——expert-squad 同型判例）：
- * apply 期自注册三面（官方装载协议形态）。返回值铁律：必须返回 undefined（cordis 组合把返回值
- * 当 effect 消费）。inject = ['slots', 'locale']（cordis 装载契：声明边等待官方服务就绪，
- * 缺声明 = apply 期 `cannot get property` fiber FAILED）。门控（fix-3）：官方形态 bundle
- * 在场即挂载——壳缝缺席 = 无条件注册；集成态壳缝显式 false = 零登记零异常（唯一
- * fail-closed 分支，无迟到补偿——fix-2 internal/service 订阅随 G-B reflect 分支一并裁撤）。
+ * apply 期先挂官方 Typert remote 贡献（$mount），再开 ctx.inject(['remote','remote.forgeKnowledge'])
+ * 子 fiber；注册本体（词典 + 四面）移入子 fiber 激活回调——forgeKnowledge 面缺席 = 零注册
+ * = 面板不挂（诚实降级）。返回值铁律：必须返回 undefined（cordis 组合把返回值当 effect
+ * 消费）。inject = ['slots', 'locale', 'remote']（remote 边 = 官方 client-ui-forge 同型
+ * mount.ts inject = ['remote', ...]；namespace 边不在主插件声明：namespace 由本插件 $mount
+ * 自供，主插件声明 = 「等待自身 apply 产物」自锁死锁——w33 真机实证）。
  */
 export const knowledgeClient = {
-  // fix-9 增 'connection' 声明边（官方 dsh-client-connection client 插件 ctx.provide
-  // ('connection')——上游正本核销；dsh-forge 官方 client 内核同源两宿主恒在场，裁决记
-  // rpc-channels.ts 双运输面段）。声明边等待服务就绪（cordis 装载契），apply 期仍做
-  // 面形状现查分流——缺席宿主回落 preload 面（劣形 fail-soft 不炸 apply）。
-  inject: ['slots', 'locale', 'connection'] as string[],
+  inject: ['slots', 'locale', 'remote'] as string[],
   apply(ctx: unknown): void {
-    // 门控 fail-closed 在前（集成态壳缝 false → 零登记零异常，diag info 留痕；
-    // 官方形态壳缝缺席 → 无条件注册——bundle 在场即挂载态本体）
+    // 门控 fail-closed 在前（集成态壳缝 false → 零登记零异常零 mount，diag info 留痕；
+    // 官方形态壳缝缺席 → 无条件装配——bundle 在场即挂载态本体）
     if (!knowledgeGateOf()) {
       console.info(
         '[dsh-forge/knowledge] gate=false（集成态壳缝 knowledge:false）——faces 零登记（壳掌舵让位同源 fail-closed）',
       )
       return
     }
-    applyKnowledgeFaces(ctx)
+    const rec = ctx as Record<string, unknown> | undefined
+    try {
+      const reflect = rec?.['reflect'] as
+        | { get?: (key: string) => unknown }
+        | undefined
+      const readReflect = (key: string): unknown => {
+        try {
+          return typeof reflect?.get === 'function'
+            ? reflect.get(key)
+            : undefined
+        } catch {
+          return undefined
+        }
+      }
+      // ① 官方 Typert remote 贡献挂载：ctx.remote 缺席宿主（宿主形状漂移）= 不挂载——
+      //    RPC 调用期诚实降级（diag 留痕 + typed Error），不炸组合。
+      const remote = readReflect('remote') as
+        | { $mount?: (contribution: unknown) => Promise<unknown> }
+        | undefined
+      if (remote !== undefined && typeof remote.$mount === 'function') {
+        // 重载会重跑 $mount：先复位上一代终态锚，落座前的面缺席才算竞速窗口
+        resetKnowledgeRemoteMountSettled()
+        void Promise.resolve(remote.$mount(KNOWLEDGE_REMOTE_CONTRIBUTION))
+          .then(() => {
+            console.info(
+              '[dsh-forge/knowledge] forge knowledge remote contribution mounted',
+            )
+          })
+          .catch((error: unknown) => {
+            markKnowledgeRemoteMountSettled()
+            console.warn(
+              '[dsh-forge/knowledge] forge knowledge remote contribution mount failed——RPC 调用期诚实降级',
+              error,
+            )
+          })
+      } else {
+        markKnowledgeRemoteMountSettled()
+        console.warn(
+          '[dsh-forge/knowledge] ctx.remote.$mount absent——forge knowledge 面不挂载（诚实降级）',
+        )
+      }
+      // ② namespace 边子 fiber（官方 client-ui-forge mount.ts 同型）：子 fiber 停驻至
+      //    $mount 提供 namespace 服务后激活，激活回调内现查面——面缺席 = 零注册（面板不挂）；
+      //    面在场 = 装配取面缝（缝持子 fiber ctx 逐调用现查；fiber 随主插件卸载级联拆卸，
+      //    此后缝读取 throw = 诚实降级 undefined）+ 标记终态 + 注册现有四面。
+      const injectFn = (
+        rec as
+          | {
+              inject?: (
+                deps: readonly string[],
+                mixin: (c: unknown) => unknown,
+              ) => unknown
+            }
+          | undefined
+      )?.['inject']
+      if (typeof injectFn === 'function') {
+        injectFn.call(rec, ['remote', 'remote.forgeKnowledge'], (fiberCtx) => {
+          const face = forgeKnowledgeFaceOf(fiberCtx)
+          // 解析缝装配（缝持子 fiber ctx 逐调用现查不缓存；fiber 随主插件卸载级联拆卸，
+          // 此后缝读取 throw = 诚实降级 undefined）。面缺席/劣形 = resolver 现查 undefined。
+          installKnowledgeRemoteFace(
+            () => forgeKnowledgeFaceOf(fiberCtx),
+            (line) => console.warn(line),
+          )
+          // mount 终态 = 解析缝装配完成（非 $mount resolve——缝装配在其后的 inject 子
+          // fiber 激活，二者间微任务隙内终态早翻会让消费方「落座后重取一次」落空）。
+          markKnowledgeRemoteMountSettled()
+          if (face === undefined) {
+            console.warn(
+              '[dsh-forge/knowledge] remote.forgeKnowledge 面缺席——知识面板不挂载（零注册）',
+            )
+            return undefined
+          }
+          applyKnowledgeFaces(rec)
+          return undefined
+        })
+      } else {
+        markKnowledgeRemoteMountSettled()
+        console.warn(
+          '[dsh-forge/knowledge] ctx.inject absent——forge knowledge face fiber 不开（诚实降级）',
+        )
+      }
+    } catch (error) {
+      console.warn(
+        '[dsh-forge/knowledge] forge knowledge remote face install failed——调用期诚实降级',
+        error,
+      )
+    }
     return undefined
   },
 }

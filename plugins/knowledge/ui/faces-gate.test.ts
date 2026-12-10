@@ -50,6 +50,45 @@ function fakeLocale(): LocaleServiceFace & { namespaces: string[] } {
   }
 }
 
+/**
+ * apply 编排测试 ctx：slots/locale 显式注入 + reflect（remote 缺席 = $mount 诚实降级）
+ * + inject 捕获 mixin（子 fiber 激活由测试手工驱动——fiberCtx 里放不放 remote 面即分叉
+ * 「面在场装配注册 / 面缺席零注册」两条路径）。
+ */
+function makeApplyCtx(
+  slots: SectionSlotsFace,
+  locale: LocaleServiceFace,
+): {
+  ctx: Record<string, unknown>
+  mixins: Array<(fiberCtx: unknown) => unknown>
+  deps: readonly (readonly string[])[]
+} {
+  const mixins: Array<(fiberCtx: unknown) => unknown> = []
+  const deps: readonly (readonly string[])[] = []
+  const ctx: Record<string, unknown> = {
+    slots,
+    locale,
+    reflect: { get: (): undefined => undefined },
+    inject: (d: readonly string[], mixin: (c: unknown) => unknown) => {
+      deps.push(d)
+      mixins.push(mixin)
+      return () => {}
+    },
+  }
+  return { ctx, mixins, deps }
+}
+
+/** forgeKnowledge 面在场的 fiberCtx（官方 ClientRemoteService namespaces 对象形态） */
+function fiberCtxWithFace(): unknown {
+  return {
+    remote: {
+      namespaces: {
+        forgeKnowledge: { list: async () => ({ ok: true, value: [] }) },
+      },
+    },
+  }
+}
+
 describe('knowledgeGateOf 门控（CT-KN-GATE fix-3 修订：官方形态 bundle 在场即挂载）', () => {
   it('官方形态：壳缝整体缺席（无 __DSH_FORGE_HOST_PLUGINS__）→ true（bundle 在场 = 挂载态本体）', () => {
     expect(knowledgeGateOf({})).toBe(true)
@@ -126,11 +165,14 @@ describe('registerKnowledgeFaces 编排（diag 读数 = A-KN-8 语义）', () =>
     expect(slots.registered).toEqual([])
   })
 
-  it('apply 编排（官方形态默认参数）：词典登记 = knowledge 自有 NS（词条随迁锚）+ 三面 registered 读数 + 项目台知识目录节（1.5）', () => {
+  it('apply 编排（官方形态默认参数）：$mount 诚实降级 + 子 fiber 激活面在场 → 词典登记 = knowledge 自有 NS（词条随迁锚）+ 四面 registered 读数 + inject 边恰 [remote, remote.forgeKnowledge]', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const slots = fakeSlots()
     const locale = fakeLocale()
-    const ctx = { slots, locale }
+    const { ctx, mixins, deps } = makeApplyCtx(slots, locale)
     expect(knowledgeClient.apply(ctx)).toBeUndefined()
+    expect(deps).toEqual([['remote', 'remote.forgeKnowledge']])
+    mixins[0]!(fiberCtxWithFace())
     expect(locale.namespaces).toEqual(['dsh-forge.knowledge'])
     expect(slots.registered).toEqual([
       'main:dswf-knowledge',
@@ -138,10 +180,29 @@ describe('registerKnowledgeFaces 编排（diag 读数 = A-KN-8 语义）', () =>
       'conversation.view:dswf-recall',
       `${KEYED_SECTION_M2_KNOWLEDGE_DIR_SLOT}:${KNOWLEDGE_DIR_SECTION_KEY}`,
     ])
+    warn.mockRestore()
+  })
+
+  it('apply 编排：面缺席（remote.forgeKnowledge 不在场）→ 零注册零词典登记（面板不挂——Goal 3 AC3）', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const slots = fakeSlots()
+    const locale = fakeLocale()
+    const { ctx, mixins } = makeApplyCtx(slots, locale)
+    knowledgeClient.apply(ctx)
+    mixins[0]!({})
+    expect(slots.registered).toEqual([])
+    expect(locale.namespaces).toEqual([])
+    expect(
+      warn.mock.calls
+        .map((c) => String(c[0]))
+        .some((line) => line.includes('remote.forgeKnowledge 面缺席')),
+    ).toBe(true)
+    warn.mockRestore()
   })
 
   it('fiber reload 重跑 apply：词典 disposer 经 ctx.effect 承接——旧登记随 fiber 释放，二次登记零 already has locale', () => {
     // 官方 dsh-client-locale 语义同型：同 ns+locale 重复登记抛错，register 返回 disposer
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const dicts = new Set<string>()
     const locale = {
       ...fakeLocale(),
@@ -152,22 +213,30 @@ describe('registerKnowledgeFaces 编排（diag 读数 = A-KN-8 语义）', () =>
         return () => void dicts.delete(ns)
       },
     } as LocaleServiceFace & { namespaces: string[] }
+    const slots = fakeSlots()
     const disposers: Array<() => void> = []
-    const ctx = {
-      slots: fakeSlots(),
+    const mixins: Array<(fiberCtx: unknown) => unknown> = []
+    const ctx: Record<string, unknown> = {
+      slots,
       locale,
       effect: (setup: () => unknown) => {
         const out = setup()
         if (typeof out === 'function') disposers.push(out as () => void)
         return out
       },
+      reflect: { get: (): undefined => undefined },
+      inject: (deps: readonly string[], mixin: (c: unknown) => unknown) => {
+        mixins.push(mixin)
+        return () => {}
+      },
     }
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     try {
       knowledgeClient.apply(ctx)
+      mixins.splice(0).forEach((mixin) => mixin(fiberCtxWithFace()))
       expect(dicts.size).toBe(1)
       for (const dispose of disposers.splice(0)) dispose() // fiber reload：旧 fiber effect 清理
       knowledgeClient.apply(ctx)
+      mixins.splice(0).forEach((mixin) => mixin(fiberCtxWithFace()))
       expect(dicts.size).toBe(1)
       expect(
         warn.mock.calls
@@ -180,9 +249,10 @@ describe('registerKnowledgeFaces 编排（diag 读数 = A-KN-8 语义）', () =>
   })
 
   it('apply 编排（集成态壳缝 true）：同上四面落座（G-A 恒 true 路径行为等价）', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const slots = fakeSlots()
     const locale = fakeLocale()
-    const ctx = { slots, locale }
+    const { ctx, mixins } = makeApplyCtx(slots, locale)
     const prev = (globalThis as { __DSH_FORGE_HOST_PLUGINS__?: unknown })
       .__DSH_FORGE_HOST_PLUGINS__
     ;(
@@ -190,6 +260,7 @@ describe('registerKnowledgeFaces 编排（diag 读数 = A-KN-8 语义）', () =>
     ).__DSH_FORGE_HOST_PLUGINS__ = { knowledge: true }
     try {
       expect(knowledgeClient.apply(ctx)).toBeUndefined()
+      mixins[0]!(fiberCtxWithFace())
       expect(slots.registered).toHaveLength(4)
     } finally {
       if (prev === undefined)
@@ -199,13 +270,14 @@ describe('registerKnowledgeFaces 编排（diag 读数 = A-KN-8 语义）', () =>
         (
           globalThis as { __DSH_FORGE_HOST_PLUGINS__?: unknown }
         ).__DSH_FORGE_HOST_PLUGINS__ = prev
+      warn.mockRestore()
     }
   })
 })
 
 describe('knowledgeClient 组合插件对象（client-modules 装载契约）', () => {
-  it('inject 声明边 = [slots, locale, connection]（fix-9 增 connection 边——缺声明 = apply 期 cannot get property）', () => {
-    expect(knowledgeClient.inject).toEqual(['slots', 'locale', 'connection'])
+  it('inject 声明边 = [slots, locale, remote]（Typert 通路——缺声明 = apply 期 cannot get property；namespace 边不入主插件声明：namespace 由 $mount 自供，声明 = 自锁死锁）', () => {
+    expect(knowledgeClient.inject).toEqual(['slots', 'locale', 'remote'])
   })
 
   it('apply 返回值铁律：恒 undefined（cordis 组合把返回值当 effect 消费）', () => {

@@ -1,0 +1,261 @@
+// forgeKnowledge 遥控器取面缝装配回归钉（knowledge-typert-data-path——project/ui/
+// rpc.face-resolution.test.ts 同型）：用真实 cordis 复刻官方 client runtime 握手面——
+// remote 服务 + $mount 异步挂 forgeKnowledge namespace（remote.forgeKnowledge Service，
+// dsh-api-gateway client.js createNamespace 同型），走 knowledge/ui/faces.ts apply 期
+// 同一装配路径，钉住取面路径与 mount 终态锚竞速语义。替身只在测试侧组合根注入——
+// 正式代码路径不触达替身（AGENTS §4）。
+import { describe, expect, it, afterEach, vi } from 'vitest'
+import { Context, Service } from '@deepseek-ai/cordis'
+import type { Context as CordisContext } from '@deepseek-ai/cordis'
+import { knowledgeClient } from './faces.js'
+import {
+  createKnowledgeRpcClient,
+  FORGE_KNOWLEDGE_REMOTE_FACE_ANCHOR_KEY,
+  FORGE_KNOWLEDGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY,
+  RpcClientError,
+  type KnowledgeNamespace,
+} from './rpc.js'
+
+const NAMESPACES_ANCHORS = [
+  FORGE_KNOWLEDGE_REMOTE_FACE_ANCHOR_KEY,
+  FORGE_KNOWLEDGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY,
+] as const
+
+/** 官方 ClientRemoteService 手写同型（$mount 异步建 forgeKnowledge namespace 子 Service） */
+class FakeClientRemote extends Service {
+  private readonly withNamespace: boolean
+
+  constructor(ctx: Context, withNamespace = true) {
+    super(ctx, 'remote')
+    this.withNamespace = withNamespace
+  }
+
+  async $mount(): Promise<() => Promise<void>> {
+    await new Promise((r) => setTimeout(r, 0))
+    if (!this.withNamespace) return async () => {}
+    this.ctx.plugin({
+      name: 'remote.forgeKnowledge',
+      apply: (scope: CordisContext) => {
+        const svc = new Service(scope, 'remote.forgeKnowledge')
+        // 官方 RemoteNamespaceService.installDirect 同型：方法 = getter 函数属性，
+        // 返回 RemoteResult 信封（成功裸值包 ok；typed 失败包 error code/details）
+        Object.defineProperty(svc, 'browse', {
+          configurable: true,
+          enumerable: true,
+          get() {
+            return async (payload: { projectId: string }) => ({
+              ok: true,
+              value: [{ path: 'a', title: payload.projectId, count: 1 }],
+            })
+          },
+        })
+        Object.defineProperty(svc, 'listEntries', {
+          configurable: true,
+          enumerable: true,
+          get() {
+            return async () => ({ ok: true, value: [] })
+          },
+        })
+        Object.defineProperty(svc, 'entryDetail', {
+          configurable: true,
+          enumerable: true,
+          get() {
+            return async () => ({
+              ok: false,
+              error: {
+                code: 'ERR_ENTRY_NOT_FOUND',
+                message: 'entry 404',
+                details: { endpoint: 'entryDetail', field: 'entryId' },
+              },
+            })
+          },
+        })
+        Object.defineProperty(svc, 'listNamespaces', {
+          configurable: true,
+          enumerable: true,
+          get() {
+            return async () => ({
+              ok: true,
+              value: [{ id: 'ns1', kind: 'dsh-workspace' }],
+            })
+          },
+        })
+      },
+    })
+    return async () => {}
+  }
+}
+
+/** 形状合法假 slots（inject 声明缝 + register 落座均计数） */
+function fakeSlots(): {
+  registered: string[]
+  inject: (key: string, cb: () => void) => () => void
+  register: (options: unknown) => () => void
+} {
+  const registered: string[] = []
+  return {
+    registered,
+    inject: (key, cb) => {
+      cb()
+      return () => {}
+    },
+    register: (options) => {
+      const o = options as { name?: string; id?: string; key?: string }
+      registered.push(`${o.name ?? ''}:${o.key ?? o.id ?? ''}`)
+      return () => {}
+    },
+  }
+}
+
+/** 形状合法假 locale（bind 回 ns 键名；register 计录 NS） */
+function fakeLocale(): {
+  namespaces: string[]
+  register: (ns: string) => () => void
+  bind: () => (key: string) => string
+} {
+  const namespaces: string[] = []
+  return {
+    namespaces,
+    register: (ns) => {
+      namespaces.push(ns)
+      return () => {}
+    },
+    bind: () => (key) => key,
+  }
+}
+
+describe('forgeKnowledge face 解析（真实 cordis 握手面回归钉）', () => {
+  afterEach(() => {
+    for (const key of NAMESPACES_ANCHORS)
+      delete (globalThis as Record<string, unknown>)[key]
+    vi.restoreAllMocks()
+  })
+
+  it('remote 服务 + $mount 异步挂 forgeKnowledge → inject 子 fiber 激活取面缝 → 九法走通', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    vi.spyOn(console, 'info').mockImplementation(() => undefined)
+    const ctx = new Context()
+    new FakeClientRemote(ctx)
+    // ── knowledgeClient.apply 期同一装配路径（真实 cordis：apply 内 readReflect('remote')
+    //    取 FakeClientRemote、$mount 贡献、ctx.inject(['remote','remote.forgeKnowledge'])
+    //    子 fiber 停驻至 namespace 服务落座后激活）──
+    knowledgeClient.apply(ctx as unknown as Record<string, unknown>)
+    await new Promise((r) => setTimeout(r, 10))
+    // 终态锚已翻（子 fiber 激活 = 缝装配完成时点）
+    expect(
+      (globalThis as Record<string, unknown>)[
+        FORGE_KNOWLEDGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY
+      ],
+    ).toBe(true)
+    // 取面路径走通：knowledge 七法切片 + namespaces 两法（信封拆装 → 裸值）
+    const client = createKnowledgeRpcClient()
+    await expect(client.knowledge.browse('p1')).resolves.toEqual([
+      { path: 'a', title: 'p1', count: 1 },
+    ])
+    await expect(
+      client.knowledge.listEntries({ projectId: 'p1' }),
+    ).resolves.toEqual([])
+    await expect(client.namespaces.listNamespaces()).resolves.toEqual<
+      readonly KnowledgeNamespace[]
+    >([{ id: 'ns1', kind: 'dsh-workspace' }])
+    // 失败支 → RpcClientError（code 与 details 保真）
+    const failure = await client.knowledge
+      .entryDetail({ entryId: 404 })
+      .catch((error: unknown) => error)
+    expect(failure).toBeInstanceOf(RpcClientError)
+    expect((failure as RpcClientError).code).toBe('ERR_ENTRY_NOT_FOUND')
+    expect((failure as RpcClientError).data).toEqual({
+      endpoint: 'entryDetail',
+      field: 'entryId',
+    })
+  })
+
+  it('mount 终态 = 缝装配时点（$mount resolve 早于 inject 激活的微任务隙——终态不早翻，bug 05c726ae 竞速钉随迁）', async () => {
+    const g = globalThis as Record<string, unknown>
+    delete g[FORGE_KNOWLEDGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY]
+    delete g[FORGE_KNOWLEDGE_REMOTE_FACE_ANCHOR_KEY]
+    try {
+      const mixins: Array<(fiberCtx: unknown) => unknown> = []
+      const rec = {
+        reflect: {
+          get: (key: string) =>
+            key === 'remote' ? { $mount: async () => undefined } : undefined,
+        },
+        inject: (
+          deps: readonly string[],
+          mixin: (c: unknown) => unknown,
+        ): unknown => {
+          expect(deps).toEqual(['remote', 'remote.forgeKnowledge'])
+          mixins.push(mixin)
+          return undefined
+        },
+      }
+      knowledgeClient.apply(rec)
+      await Promise.resolve()
+      await Promise.resolve()
+      // $mount 已 resolve（mounted 日志时点）而 inject 子 fiber 未激活：终态锚必须未翻——
+      // 早翻会让消费方「落座后重取一次」在解析缝装配前落空
+      expect(g[FORGE_KNOWLEDGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY]).toBeUndefined()
+      // inject 激活：缝装配 + 终态标记同点发布（面缺席 = 零注册，warn diag 留痕）
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+      mixins[0]!({})
+      expect(g[FORGE_KNOWLEDGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY]).toBe(true)
+      expect(
+        warn.mock.calls
+          .map((c) => String(c[0]))
+          .some((line) => line.includes('remote.forgeKnowledge 面缺席')),
+      ).toBe(true)
+    } finally {
+      delete g[FORGE_KNOWLEDGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY]
+      delete g[FORGE_KNOWLEDGE_REMOTE_FACE_ANCHOR_KEY]
+    }
+  })
+
+  it('缺 remote 服务的 ctx：$mount 缺席诚实降级，inject 子 fiber 照开；面缺席 → 零注册（面板不挂）', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const slots = fakeSlots()
+    const locale = fakeLocale()
+    const mixins: Array<(fiberCtx: unknown) => unknown> = []
+    const rec = {
+      slots,
+      locale,
+      reflect: { get: () => undefined },
+      inject: (
+        deps: readonly string[],
+        mixin: (c: unknown) => unknown,
+      ): unknown => {
+        mixins.push(mixin)
+        return undefined
+      },
+    }
+    expect(knowledgeClient.apply(rec)).toBeUndefined()
+    expect(warn.mock.calls.map((c) => String(c[0]))).toContainEqual(
+      expect.stringContaining('ctx.remote.$mount absent'),
+    )
+    // 无 namespace 的宿主形态（mount 空转）：激活回调零注册——slots/locale 均零登记
+    mixins[0]!({})
+    expect(slots.registered).toEqual([])
+    expect(locale.namespaces).toEqual([])
+    expect(
+      warn.mock.calls
+        .map((c) => String(c[0]))
+        .some((line) => line.includes('remote.forgeKnowledge 面缺席')),
+    ).toBe(true)
+  })
+
+  it('面缺席的 ctx：取面缝调用期诚实降级（typed Error 抛出，不静默不炸壳）', async () => {
+    const g = globalThis as Record<string, unknown>
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    // 无缝无锚：mount 终态已翻（真缺席），调用期 typed Error + warn diag
+    g[FORGE_KNOWLEDGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY] = true
+    try {
+      const client = createKnowledgeRpcClient()
+      await expect(client.knowledge.browse('p1')).rejects.toThrow(
+        /面缺席.*forgeKnowledge\.browse/s,
+      )
+      expect(warn).toHaveBeenCalled()
+    } finally {
+      delete g[FORGE_KNOWLEDGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY]
+    }
+  })
+})
