@@ -92,6 +92,25 @@ export interface KnowledgeRegistry {
   ): GlobalRegisterOutcome
 }
 
+/**
+ * 注册行 + 该 ws_path 全部 knowledge_domains 域行的级联删除语句体（无事务边界）。
+ * 迁移与注销共用（knowledge-worktree-multi-checkout §2）——事务边界由调用方持有：
+ * remove() 单行短事务；worktree 行塌缩迁移在自己的单一事务内逐行调用。
+ */
+export function deleteRegistryRowCascade(
+  db: Database.Database,
+  canonicalKey: string,
+): boolean {
+  db.prepare(`DELETE FROM knowledge_domains WHERE ws_path = ?`).run(
+    canonicalKey,
+  )
+  return (
+    db
+      .prepare(`DELETE FROM knowledge_registry WHERE ws_path = ?`)
+      .run(canonicalKey).changes > 0
+  )
+}
+
 /** 建注册表（句柄由 open.ts 唯一产出） */
 export function createKnowledgeRegistry(
   db: Database.Database,
@@ -222,14 +241,9 @@ export function createKnowledgeRegistry(
     },
     remove(wsPath) {
       const key = canonicalWsPath(wsPath)
-      return withImmediateTransaction(db, () => {
-        db.prepare(`DELETE FROM knowledge_domains WHERE ws_path = ?`).run(key)
-        return (
-          db
-            .prepare(`DELETE FROM knowledge_registry WHERE ws_path = ?`)
-            .run(key).changes > 0
-        )
-      })
+      return withImmediateTransaction(db, () =>
+        deleteRegistryRowCascade(db, key),
+      )
     },
     list() {
       return listAll.all().map(toRow)

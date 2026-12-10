@@ -1,0 +1,198 @@
+// worktree 注册行塌缩迁移集成测试（knowledge-worktree-multi-checkout §2 / 测试策略 §4）：
+// 真实 sqlite（openKnowledgeDatabase 建库）+ git porcelain 桩 + config.dbFile 显式触发
+// （start.test.ts 先例，零 DSH_HOME）。迁移不依赖 project 端口——被测签名无端口参数，
+// 端口缺席与在场的判定面结构同型，本文件全程零端口注入即缺席形态。
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type Database from '@dsh-forge/lib-db'
+import { afterEach, describe, expect, it } from 'vitest'
+import { openKnowledgeDatabase } from '../../host/storage/open.js'
+import { canonicalWsPath } from '../../host/storage/registry.js'
+import {
+  runWorktreeRowCollapseMigration,
+  WORKTREE_ROW_COLLAPSE_SOURCE,
+} from '../../host/storage/migrate-worktree.js'
+import { startSelfHostedStorage } from '../../host/storage/start.js'
+import type { GitPorcelainRunner } from '@dsh-forge/lib-path/project-root'
+
+const roots: string[] = []
+function tmpRoot(): string {
+  const root = mkdtempSync(join(tmpdir(), 'knowledge-wt-migrate-'))
+  roots.push(root)
+  return root
+}
+afterEach(() => {
+  for (const r of roots.splice(0)) rmSync(r, { recursive: true, force: true })
+})
+
+/** 夹具库形态（migrate.test.ts buildLegacyDb 同族改型——自持库直接种 worktree 行）： */
+interface OwnershipRows {
+  readonly main: string
+  readonly worktree: string
+}
+
+/**
+ * 自持库种行：main 注册行 + worktree 注册行（各带一条 knowledge_domains 域行）+
+ * 全局行（scope='global'）。全部走 canonical 键（与注册链口径一致）。
+ */
+function buildOwnershipDb(
+  root: string,
+  rows: OwnershipRows,
+): Database.Database {
+  const db = openKnowledgeDatabase(join(root, 'knowledge.db'))
+  const now = '2026-01-01T00:00:00Z'
+  const insert = db.prepare(
+    `INSERT INTO knowledge_registry (ws_path, knowledge_dir, created_at, updated_at)
+     VALUES (?, ?, ?, ?)`,
+  )
+  const insertGlobal = db.prepare(
+    `INSERT INTO knowledge_registry (ws_path, knowledge_dir, scope, created_at, updated_at)
+     VALUES (?, ?, 'global', ?, ?)`,
+  )
+  const insertDomain = db.prepare(
+    `INSERT INTO knowledge_domains (ws_path, domain, updated_at) VALUES (?, ?, ?)`,
+  )
+  insert.run(
+    canonicalWsPath(rows.main),
+    join(rows.main, '.knowledge'),
+    now,
+    now,
+  )
+  insert.run(
+    canonicalWsPath(rows.worktree),
+    join(rows.worktree, '.knowledge'),
+    now,
+    now,
+  )
+  insertGlobal.run(join(root, 'global'), join(root, 'global'), now, now)
+  insertDomain.run(canonicalWsPath(rows.main), 'guides', now)
+  insertDomain.run(canonicalWsPath(rows.worktree), 'guides', now)
+  return db
+}
+
+function registryPaths(db: Database.Database): string[] {
+  return db
+    .prepare<unknown[], { ws_path: string }>(
+      `SELECT ws_path FROM knowledge_registry ORDER BY ws_path`,
+    )
+    .all()
+    .map((r) => r.ws_path)
+    .sort()
+}
+
+function domainPathsOf(db: Database.Database, wsPath: string): number {
+  return (
+    db
+      .prepare<
+        [string],
+        { n: number }
+      >(`SELECT COUNT(*) AS n FROM knowledge_domains WHERE ws_path = ?`)
+      .get(canonicalWsPath(wsPath))?.n ?? 0
+  )
+}
+
+/** porcelain 桩：首条目 = main、第二条目 = worktree（git 主检出恒先列） */
+function porcelain(main: string, worktree: string): GitPorcelainRunner {
+  return () =>
+    `worktree ${main.replace(/\\/g, '/')}\n\nworktree ${worktree.replace(/\\/g, '/')}\n`
+}
+
+describe('runWorktreeRowCollapseMigration（判别与删除）', () => {
+  it('git 可用：非首条目的 worktree 注册行与其域行删除，main 行与全局行不动（config.dbFile 显式触发）', () => {
+    const root = tmpRoot()
+    const main = join(root, 'ws-main')
+    const worktree = join(main, '.forge', 'worktrees', 'wt-a')
+    const dbFile = join(root, 'knowledge.db')
+    // 先种存量库文件（含 worktree 行），再经 config.dbFile 显式路径触发装配期迁移
+    buildOwnershipDb(root, { main, worktree }).close()
+    const storage = startSelfHostedStorage({
+      dbFile: dbFile,
+      worktreeGitRunner: porcelain(main, worktree),
+    })
+    const s = storage!
+    try {
+      expect(s.worktreeCollapse).toEqual({ status: 'done', removedRows: 1 })
+      expect(registryPaths(s.db)).toEqual([
+        join(root, 'global'),
+        canonicalWsPath(main),
+      ])
+      expect(domainPathsOf(s.db, worktree)).toBe(0)
+      expect(domainPathsOf(s.db, main)).toBe(1)
+      expect(markerRow(s.db)).toEqual({
+        source: WORKTREE_ROW_COLLAPSE_SOURCE,
+        registry_rows: 1,
+      })
+    } finally {
+      s.close()
+    }
+  })
+
+  it('迁移不依赖 project 端口：无端口 ctx（零端口注入）判定结果同型', () => {
+    const root = tmpRoot()
+    const main = join(root, 'ws-main')
+    const worktree = join(main, '.forge', 'worktrees', 'wt-b')
+    const db = buildOwnershipDb(root, { main, worktree })
+    // 端口缺席形态 = 迁移调用零端口参数（签名结构上不触达 project 端口）
+    const result = runWorktreeRowCollapseMigration(db, {
+      gitRunner: porcelain(main, worktree),
+    })
+    expect(result.status).toBe('done')
+    expect(result.removedRows).toBe(1)
+    expect(registryPaths(db)).not.toContain(canonicalWsPath(worktree))
+    expect(domainPathsOf(db, worktree)).toBe(0)
+    expect(registryPaths(db)).toContain(canonicalWsPath(main))
+    db.close()
+  })
+
+  it('git 不可用且目录不可达：canonicalWsPath 词法回退，ws_path 命中 MARKER_PATTERN 的注册行被删除', () => {
+    const root = tmpRoot()
+    const main = join(root, 'ws-main')
+    // 目录不可达：路径不存在（spawnSync cwd 非法 → 探针抛错 fail-soft）；
+    // gitRunner 注入桩恒抛错双保险——两条 git 不可用形态同轮覆盖
+    const unreachable = join(root, 'ws-main', '.forge', 'worktrees', 'gone')
+    const db = buildOwnershipDb(root, { main, worktree: unreachable })
+    const throwing: GitPorcelainRunner = () => {
+      throw new Error('git absent')
+    }
+    const result = runWorktreeRowCollapseMigration(db, {
+      gitRunner: throwing,
+    })
+    expect(result.status).toBe('done')
+    expect(result.removedRows).toBe(1)
+    expect(registryPaths(db)).not.toContain(canonicalWsPath(unreachable))
+    expect(domainPathsOf(db, unreachable)).toBe(0)
+    expect(registryPaths(db)).toContain(canonicalWsPath(main))
+    db.close()
+  })
+
+  it('幂等：标记行落账后二次迁移 skipped-done 零删除', () => {
+    const root = tmpRoot()
+    const main = join(root, 'ws-main')
+    const worktree = join(main, '.forge', 'worktrees', 'wt-c')
+    const db = buildOwnershipDb(root, { main, worktree })
+    const first = runWorktreeRowCollapseMigration(db, {
+      gitRunner: porcelain(main, worktree),
+    })
+    expect(first.status).toBe('done')
+    const before = registryPaths(db)
+    const second = runWorktreeRowCollapseMigration(db, {
+      gitRunner: porcelain(main, worktree),
+    })
+    expect(second.status).toBe('skipped-done')
+    expect(second.removedRows).toBe(0)
+    expect(registryPaths(db)).toEqual(before)
+    db.close()
+  })
+})
+
+function markerRow(
+  db: Database.Database,
+): { source: string; registry_rows: number } | undefined {
+  return db
+    .prepare<
+      [string],
+      { source: string; registry_rows: number }
+    >(`SELECT source, registry_rows FROM seed_migration WHERE source = ?`)
+    .get(WORKTREE_ROW_COLLAPSE_SOURCE)
+}
