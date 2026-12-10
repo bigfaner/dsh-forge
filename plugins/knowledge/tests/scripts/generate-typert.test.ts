@@ -72,6 +72,36 @@ describe('knowledge generate-typert 生成链', () => {
     }
   })
 
+  it('占位 remote 工件含 TYPERT_REMOTE 具名导出（.js/.d.ts 声明一致）', () => {
+    const run = spawnSync(process.execPath, [scriptPath], {
+      cwd: pkgDir,
+      encoding: 'utf8',
+      windowsHide: true,
+    })
+    expect(run.status, run.stderr).toBe(0)
+    const js = readFileSync(
+      join(pkgDir, 'dist/typert.remote-client.js'),
+      'utf8',
+    )
+    const dts = readFileSync(
+      join(pkgDir, 'dist/typert.remote-client.d.ts'),
+      'utf8',
+    )
+    // .js：具名导出 + 默认导出 + createTypertRemoteInfo 空贡献形态（与真实生成物同形）。
+    expect(js).toContain('export const TYPERT_REMOTE = createTypertRemoteInfo(')
+    expect(js).toContain(`package: '@dsh-forge/knowledge'`)
+    expect(js).toContain('methods: {}')
+    expect(js).toContain('export default TYPERT_REMOTE')
+    // .d.ts：同名具名声明 + 默认导出，与 .js 导出面一致。
+    expect(dts).toContain(
+      'export declare const TYPERT_REMOTE: TypertRemoteInfo',
+    )
+    expect(dts).toContain('export default TYPERT_REMOTE')
+    // 占位 .d.ts 面不落 any/unknown 逃逸（显式类型化口径）。
+    expect(js).not.toMatch(/\bany\b/)
+    expect(dts).not.toMatch(/\bany\b/)
+  })
+
   it('package.json：exports 含 ./typert 与 ./remote（dist/typert.* 工件形）', () => {
     const pkg = readPackageJson()
     expect(pkg.exports['./typert']).toEqual({
