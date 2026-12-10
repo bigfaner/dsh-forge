@@ -17,10 +17,11 @@
 // 文件枚举、路径比较键、测试文件域判定复用 lint-comment-density.mjs 的共享导出
 // （collectScanFiles / pathKey / isTestFilePath）；计数级基线读写复用其
 // loadCountBaseline / compareCountBaseline。
-// 基线 lints/lint-type-escape.baseline.json 为计数级 { files: { 文件: 条数 } }：基线为空时
-// 只报告不拦截——比对规则与初始基线由后续任务接入；接入后实际 ≤ 记录值放行、超出逐条报红、
-// 少于记录值提示下调（只减不增）、归零删条目。不设豁免注释语法。
-import { readFileSync, writeFileSync } from 'node:fs'
+// 基线 lints/lint-type-escape.baseline.json 为计数级 { files: { 文件: 条数 } }：实际 ≤ 记录值
+// 放行、超出逐条报红、少于记录值提示下调（只减不增）、归零删条目。--write-baseline 走共享
+// writeBaselineGuarded（只减不增护栏：基线不存在或新计数均不高于既有基线才写；超基线拒整体写、
+// 不可解析拒写不覆盖）。
+import { readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { stripForScan } from './lint-weak-assertions.mjs'
@@ -30,6 +31,7 @@ import {
   isTestFilePath,
   loadCountBaseline,
   pathKey,
+  writeBaselineGuarded,
 } from './lint-comment-density.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -204,19 +206,9 @@ export function scanTypeEscape(root) {
   return result
 }
 
-/** 由当前扫描结果写基线文件（计数级；条目按比较键排序） */
-export function writeBaselineFile(scanned, file) {
-  const files = {}
-  for (const key of [...scanned.keys()].sort())
-    files[key] = scanned.get(key).hits.length
-  const out = {
-    comment:
-      '类型逃逸计数级基线：由 lints/lint-type-escape.mjs --write-baseline 生成；键 = POSIX 相对仓库根路径（win32 下大小写折叠），值 = 该文件逃逸写法条数（剥离注释与字符串后判定）。只减不增：超出即红，缩减后同步下调，归零即删条目。',
-    files,
-  }
-  writeFileSync(file, `${JSON.stringify(out, null, 2)}\n`, 'utf8')
-  return Object.keys(files).length
-}
+/** 基线文件注释头（--write-baseline 写入） */
+const BASELINE_COMMENT =
+  '类型逃逸计数级基线：由 lints/lint-type-escape.mjs --write-baseline 生成；键 = POSIX 相对仓库根路径（win32 下大小写折叠），值 = 该文件逃逸写法条数（剥离注释与字符串后判定）。只减不增：超出即红，缩减后同步下调，归零即删条目。'
 
 function main() {
   const t0 = Date.now()
@@ -228,7 +220,8 @@ function main() {
     if (d.isTest) testTotal += d.hits.length
   }
   if (process.argv.includes('--write-baseline')) {
-    const n = writeBaselineFile(scanned, BASELINE)
+    const counts = new Map([...scanned].map(([key, d]) => [key, d.hits.length]))
+    const n = writeBaselineGuarded(counts, BASELINE, BASELINE_COMMENT)
     console.log(`${TAG} 基线已写入 ${relative(ROOT, BASELINE)}：${n} 个文件`)
     return
   }

@@ -19,8 +19,9 @@
 // 不超过消失条目的合计，视为移动或拆分放行——该判定在全部文件扫完后统一做，不逐文件提前判。
 // 本文件同时是后续 lint 的共享件：文件枚举（collectScanFiles）、路径比较键（pathKey）、
 // 测试文件域判定（isTestFilePath）、注释剥离（maskComments）、计数（countCommentLines）与
-// 计数级基线读写三态比对（loadCountBaseline / writeCountBaselineFile / compareCountBaseline）
-// 均以导出形式提供，调用方直接 import 复用。
+// 计数级基线读写三态比对（loadCountBaseline / compareCountBaseline）与带只减不增护栏的
+// 基线写入口（writeBaselineGuarded——只在基线不存在或新计数均不高于既有基线时写入，
+// 任一条目超基线拒整体写、既有基线不可解析拒写不覆盖）均以导出形式提供，调用方直接 import 复用。
 import {
   existsSync,
   readdirSync,
@@ -34,6 +35,8 @@ import { fileURLToPath } from 'node:url'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const BASELINE = join(ROOT, 'lints', 'lint-comment-density.baseline.json')
+const BASELINE_COMMENT =
+  '注释密度计数级基线：由 lints/lint-comment-density.mjs --write-baseline 生成；键 = POSIX 相对仓库根路径（win32 下大小写折叠），值 = 该文件注释行数（剥掉注释后剩余为纯空白的行）。只减不增：超出即红，缩减后同步下调，归零即删条目。'
 const TAG = '[comment-density-lint]'
 
 const SCAN_ROOTS = ['plugins', 'lib']
@@ -325,18 +328,44 @@ export function compareNewPaths(scanned, baselineCounts) {
   }
 }
 
-/** 由当前扫描结果写基线文件（计数级；条目按比较键排序） */
-export function writeBaselineFile(scanned, file) {
+/** 由计数 Map 写基线文件（计数级；条目按比较键排序；零计数条目不入基线） */
+export function writeCountBaselineFile(counts, file, comment) {
   const files = {}
-  for (const key of [...scanned.keys()].sort())
-    files[key] = scanned.get(key).commentLines
-  const out = {
-    comment:
-      '注释密度计数级基线：由 lints/lint-comment-density.mjs --write-baseline 生成；键 = POSIX 相对仓库根路径（win32 下大小写折叠），值 = 该文件注释行数（剥掉注释后剩余为纯空白的行）。只减不增：超出即红，缩减后同步下调，归零即删条目。',
-    files,
+  for (const key of [...counts.keys()].sort()) {
+    if (counts.get(key) === 0) continue
+    files[key] = counts.get(key)
   }
+  const out = { comment, files }
   writeFileSync(file, `${JSON.stringify(out, null, 2)}\n`, 'utf8')
   return Object.keys(files).length
+}
+
+/**
+ * 带只减不增护栏的基线写入口（三条 lint 的 --write-baseline 共用；
+ * 不照搬 lint-weak-assertions 的无条件整体重写）：
+ * 基线文件不存在 → 整体写入；每个文件的新计数都不高于既有基线 → 写入；
+ * 任一条目高于既有基线 → 拒绝整体写入（抛错，调用方转非零退出）；
+ * 既有基线无法解析 → 拒写、不得覆盖（bug 9d91a397 同类风险护栏）。
+ */
+export function writeBaselineGuarded(counts, file, comment) {
+  if (existsSync(file)) {
+    let existing
+    try {
+      existing = loadCountBaseline(file)
+    } catch (e) {
+      throw new Error(
+        `既有基线无法解析，拒写不覆盖（${relative(ROOT, file)}）：${e.message}`,
+      )
+    }
+    const over = [...counts]
+      .filter(([key, n]) => n > (existing.counts.get(key) ?? 0))
+      .map(([key, n]) => `${key}: ${n} > 基线 ${existing.counts.get(key) ?? 0}`)
+    if (over.length > 0)
+      throw new Error(
+        `新计数高于既有基线，拒绝整体写入（只减不增）：\n  ${over.join('\n  ')}`,
+      )
+  }
+  return writeCountBaselineFile(counts, file, comment)
 }
 
 // —— 命令行入口（唯一固定仓库根的位置） ——
@@ -354,8 +383,16 @@ function main() {
     if (d.isTest) testComment += d.commentLines
   }
   if (process.argv.includes('--write-baseline')) {
-    const n = writeBaselineFile(scanned, BASELINE)
-    console.log(`${TAG} 基线已写入 ${relative(ROOT, BASELINE)}：${n} 个文件`)
+    try {
+      const counts = new Map(
+        [...scanned].map(([key, d]) => [key, d.commentLines]),
+      )
+      const n = writeBaselineGuarded(counts, BASELINE, BASELINE_COMMENT)
+      console.log(`${TAG} 基线已写入 ${relative(ROOT, BASELINE)}：${n} 个文件`)
+    } catch (e) {
+      console.error(`${TAG} ${e.message}`)
+      process.exit(1)
+    }
     return
   }
   let baseline

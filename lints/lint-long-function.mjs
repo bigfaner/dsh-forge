@@ -8,8 +8,9 @@
 // （collectScanFiles / pathKey / isTestFilePath / loadTs）；计数级基线读写与三态比对复用其
 // loadCountBaseline / compareCountBaseline。基线 lints/lint-long-function.baseline.json 为
 // 计数级 { files: { 文件: 条数 } }：逐文件计数只减不增——实际 ≤ 记录值放行、超出逐条报红、
-// 少于记录值提示下调、归零删条目。
-import { readFileSync, writeFileSync } from 'node:fs'
+// 少于记录值提示下调、归零删条目。--write-baseline 走共享 writeBaselineGuarded
+// （只减不增护栏：基线不存在或新计数均不高于既有基线才写；超基线拒整体写、不可解析拒写不覆盖）。
+import { readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
@@ -19,6 +20,7 @@ import {
   loadCountBaseline,
   loadTs,
   pathKey,
+  writeBaselineGuarded,
 } from './lint-comment-density.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -94,19 +96,9 @@ export function scanLongFunctions(root, ts) {
   return result
 }
 
-/** 由当前扫描结果写基线文件（计数级；条目按比较键排序） */
-export function writeBaselineFile(scanned, file) {
-  const files = {}
-  for (const key of [...scanned.keys()].sort())
-    files[key] = scanned.get(key).count
-  const out = {
-    comment:
-      '超长函数计数级基线：由 lints/lint-long-function.mjs --write-baseline 生成；键 = POSIX 相对仓库根路径（win32 下大小写折叠），值 = 该文件起止行数 ≥120 的函数个数（编译器 API 口径，测试文件不在扫描面）。只减不增：超出即红，缩减后同步下调，归零即删条目。',
-    files,
-  }
-  writeFileSync(file, `${JSON.stringify(out, null, 2)}\n`, 'utf8')
-  return Object.keys(files).length
-}
+/** 基线文件注释头（--write-baseline 写入） */
+const BASELINE_COMMENT =
+  '超长函数计数级基线：由 lints/lint-long-function.mjs --write-baseline 生成；键 = POSIX 相对仓库根路径（win32 下大小写折叠），值 = 该文件起止行数 ≥120 的函数个数（编译器 API 口径，测试文件不在扫描面）。只减不增：超出即红，缩减后同步下调，归零即删条目。'
 
 function main() {
   const t0 = Date.now()
@@ -115,7 +107,8 @@ function main() {
   let total = 0
   for (const d of scanned.values()) total += d.count
   if (process.argv.includes('--write-baseline')) {
-    const n = writeBaselineFile(scanned, BASELINE)
+    const counts = new Map([...scanned].map(([key, d]) => [key, d.count]))
+    const n = writeBaselineGuarded(counts, BASELINE, BASELINE_COMMENT)
     console.log(
       `${TAG} 基线已写入 ${relative(ROOT, BASELINE)}：${n} 个文件、超长函数 ${total} 个`,
     )
