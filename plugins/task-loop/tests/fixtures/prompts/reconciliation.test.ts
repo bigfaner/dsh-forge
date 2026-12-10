@@ -36,8 +36,8 @@ const EXPECTED_MD = [
 ]
 
 // 对账3 扫描面：渲染纯函数所在源文件 → 允许的字面量前缀（均设计明载——design.md 第二节/第六节：
-// 场景头行与状态词、S2/S3/S5/S6 动态读数行（缺席整行省略）、S4 整行占位符替换行（<评审组>/<复盘行>/
-// <编排行> 等）、专家三值单选、占位符完整性闸门诊断、interpolate 占位符词表键、fail-soft 兜底日志）。
+// 场景头行与状态词、S2/S3/S5/S6 动态读数行（缺席整行省略）、S4 整行占位符替换行（<评审组>/<复盘行> 等
+// ）、专家三值单选、占位符完整性闸门诊断、interpolate 占位符词表键、fail-soft 兜底日志）。
 const RENDER_SOURCES: Record<string, string[]> = {
   'host/prompt/test-discipline.ts': ['[task-loop] '],
   'host/loop/injection.ts': [
@@ -46,7 +46,6 @@ const RENDER_SOURCES: Record<string, string[]> = {
     '残留占位符 ',
     'reason 全文', // interpolate 占位符词表键（loop-blocked-single.md「- 原因：<reason 全文>」）
     '- 评审：',
-    '- 编排结束',
     '- 复盘',
     '- 状态：',
     '- 状态: ',

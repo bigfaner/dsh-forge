@@ -15,7 +15,7 @@
 // 旧插件 ForgeToolDeps/events/session 缝不迁移——sessionId/exec.agent 从 TaskToolExecFace
 // 结构化子面取（faces.ts sessionId 官方 ToolRunContext 子面）。
 import { poolOf } from '../dispatch-core/pool.js'
-import { renderLoopGuidance, type ChainHint } from '../loop/injection.js'
+import { renderLoopGuidance } from '../loop/injection.js'
 import { emitLoopStateEvent, loopStateForClaim } from '../loop/driver.js'
 import type { LoopToolDeps } from '../loop/driver-face.js'
 import type { LoopRecord } from '../loop/registry.js'
@@ -111,27 +111,13 @@ export type DispatchLoopResult =
 
 /** 等待处理状态段全文（认领响应携带——共用渲染入口 renderLoopGuidance 单点（2.1）：登记与
  *  相位直传、不按登记册反查；尖括号净化闸门与抛错兜底同径，与下一回合注入逐字同文。
- *  单登记视图不再喂入——入口直接吃该登记。编排链读缝与通知径 / task_stats 径同参：
- *  extras 现查直传（bug d9ec555a——认领支与已归属触碰支此前漏传，编排行缺席） */
+ *  单登记视图不再喂入——入口直接吃该登记（bug d9ec555a——认领支与已归属触碰支此前漏传）。
+ *  编排接力不在此处：节点收口通知由 retro-done 写点直接发消息（bug 2b3a6009）。 */
 function renderAwaitingSection(
   record: LoopRecord,
   deps: DispatchTaskToolDeps,
 ): string {
-  return renderLoopGuidance(
-    record,
-    'awaiting',
-    chainHintExtrasOf(deps, record.source.slug),
-    deps.loop.diag,
-  )
-}
-
-/** 编排链提示 extras（挂起摘要径——读缝现查投影传入；缺席 = 无未结束编排，零追加） */
-function chainHintExtrasOf(
-  deps: DispatchTaskToolDeps,
-  slug: string,
-): { readonly chainHint?: ChainHint } | undefined {
-  const chainHint = deps.chainHintOf?.(slug)
-  return chainHint !== undefined ? { chainHint } : undefined
+  return renderLoopGuidance(record, 'awaiting', undefined, deps.loop.diag)
 }
 
 /**
@@ -365,12 +351,6 @@ export type DispatchTaskToolDeps = {
   readonly resolveProjectKey: (exec: TaskToolExecFace) => string
   readonly loop: LoopToolDeps
   /**
-   * 编排链提示读缝（forge-schedule-command §8——与通知径同参：组装方现查投影传入，
-   * 挂起摘要经共用渲染入口的 extras 读数消费；缺席 = 零追加零行为变化。读缝每消费点
-   * 调用期求值不缓存（AGENTS 1.6）。
-   */
-  readonly chainHintOf?: (contextSlug: string) => ChainHint | undefined
-  /**
    * 编排门（forge-schedule-command §4——schedule/chain.ts 工厂产物，装配闭包注入）：
    * driver.start 前判定（链头放行 / 不在链内 / 上一节点收口门 / 非链头门；同步判定）。
    * 缺席 = 门
@@ -454,7 +434,7 @@ export function createDispatchTaskTool(
         const summary = renderLoopGuidance(
           record,
           'suspended',
-          chainHintExtrasOf(deps, slug),
+          undefined,
           deps.loop.diag,
         )
         if (args.resume !== true) {

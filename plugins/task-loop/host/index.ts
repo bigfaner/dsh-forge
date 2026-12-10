@@ -44,6 +44,7 @@ import {
   emitForgeDiag,
   createExpertProfileResolver,
   FORGE_PACKAGE_NAME,
+  type AgentLookupFace,
   type ExpertProfileResolver,
   type ForgeDiagEmitFace,
   type SystemPromptSectionFace,
@@ -51,7 +52,6 @@ import {
 import {
   FORGE_TASK_LOOP_SECTION_NAME,
   FORGE_TASK_LOOP_SECTION_ORDER,
-  type ChainHint,
 } from './loop/injection.js'
 import { LOOP_STATIC_MD, LOOP_STATIC_SUBAGENT_MD } from './prompt/prompts.js'
 import { registerTestDisciplineSection } from './prompt/test-discipline.js'
@@ -84,6 +84,7 @@ import {
 } from './schedule/projection.js'
 import {
   createChainGate,
+  createChainNoticeSteerer,
   createRetroDoneJudge,
   createStopChain,
   type ChainGateFace,
@@ -164,7 +165,7 @@ const SETTINGS_SERVICE_KEY = 'forgeSettings'
  * 缺席诊断（依赖声明清账——可降级依赖缺席留痕）：warn 一条经既有诊断发射面（event:
  * task-loop-settings-read）；去重状态落本函数实例闭包——同一 settingsReadFaceOf 实例
  * 生命周期内多次触发仍只发这一条，实例各建各计。
- * 导出仅供装配级测试观察（forgeScheduleChainHintOf 先例同径）。
+ * 导出仅供装配级测试观察。
  */
 export function settingsReadFaceOf(
   ctx: unknown,
@@ -569,7 +570,6 @@ export function registerToolFamily(
     chainGate,
     onLoopAbnormalEnd,
     onAnchorCandidate,
-    chainHintOf: forgeScheduleChainHintOf,
   })
   const disposers: (() => void)[] = []
   for (const definition of family.tools) {
@@ -947,38 +947,6 @@ function registerForgeScheduleCommand(
 }
 
 /**
- * S4 编排链提示读缝（forge-schedule-command §8——注入组装方现查投影传入）：投影句柄
- * 与链 owner 会话锚每次现查不缓存（AGENTS 1.6），stateOf(session) 同步读（异常
- * fail-soft = undefined）；链 open 为假 / 本容器不在编排清单 = 无未结束编排（undefined，
- * S4 体零追加）。nextSlug = 编排清单中本容器之后第一个未收口节点（跳过 done——已收口
- * 节点不接力）；其后无未收口节点 = finished（编排结束推导）。position 取原始编排位次
- * （移除节点后不重排）。渲染径零数据库调用、零检查点现查——读数只取投影状态。
- */
-/** 编排链提示读缝（forge-schedule-command §8——本文件模块级单点；导出仅供装配级测试观察，
- *  段回调静态化后 S4 编排提示的装配级证据面由此承担）。 */
-export function forgeScheduleChainHintOf(slug: string): ChainHint | undefined {
-  const handle = forgeScheduleProjectionHandleOf()
-  const session = chainOwnerSessionOf()
-  if (handle === undefined || session === undefined) return undefined
-  let state
-  try {
-    state = handle.stateOf(session)
-  } catch {
-    return undefined
-  }
-  if (!state.open || state.chainId === null) return undefined
-  const index = state.slugs.indexOf(slug)
-  if (index === -1) return undefined
-  const position = index + 1
-  const remaining = state.slugs
-    .slice(index + 1)
-    .find((s) => !state.done.includes(s))
-  if (remaining === undefined)
-    return { chainId: state.chainId, position, finished: true }
-  return { chainId: state.chainId, position, nextSlug: remaining }
-}
-
-/**
  * forge:task-loop 提示段注册：
  * 官方 ctx.systemPrompt.section 正门注册（通道不引入 context/variable）；order =
  * FORGE_TASK_LOOP_SECTION_ORDER；text 函数形态按装配上下文求值——按
@@ -1179,15 +1147,15 @@ export function chainOwnerSessionOf(): unknown {
 
 /**
  * 链 owner 会话锚重捕获（bug 88e9b0d3——宿主重启后模块级锚回 undefined，retro-done
- * 判定钩子 / S4 编排提示 / stopChain 三处读缝失效而链静默停止推进）。单链单锚语义不变：
+ * 判定钩子 / stopChain 两处读缝失效而链静默停止推进）。单链单锚语义不变：
  *   - 锚已在 = no-op（不覆盖既有锚）；
  *   - 投影句柄未就绪 / stateOf 抛错 = fail-soft no-op；
  *   - 判据 = 「该会话自己的投影显示有开链」（state.open ∧ chainId 非 null）——多会话
  *     各有各的投影状态时不串链（不按「任意会话」取锚）；
  *   - 命中 = captureChainOwnerSession + info 诊断留痕（恢复可见，不静默）。
  * 消费点 = 手里有会话引用的读缝（dispatch_task 编排门、record_impl_checkpoint 会话触点）：
- * S4 提示组装路径本身不持会话引用（锚是其唯一会话源），无法承载重捕获——重捕获先于
- * 该路径的下游读缝发生即可（装配级测试验证 S4 推进行随重捕获重新出现）。
+ * 重捕获先于下游读缝发生——retro-done 写点（node-done 事件 + 节点收口通知）在同一个
+ * record_impl_checkpoint 调用里先经会话触点重捕获锚、再进判定钩子（装配级测试验证）。
  */
 export function recaptureChainOwnerSessionIfOpen(
   session: unknown,
@@ -1280,6 +1248,19 @@ const taskLoopPlugin: TaskLoopPlugin = (
   // reason=restart-unresumable；检查点读面退出停链判定）；惰性建单例，投影句柄 + 链 owner
   // 会话锚每次现查不缓存
   let rebuildStopChain: ReturnType<typeof createStopChain> | undefined
+  // 节点收口通知发送器（bug 2b3a6009）：agents 注册表每次调用现查（tool-family 的
+  // agentsRegistryOf 同形——cordis reflect.get 正门，缺席/劣形 = undefined 降级 warn）
+  const chainNoticeSteer = createChainNoticeSteerer({
+    agentsOf: () => {
+      const viaReflect = (
+        ctx as { reflect?: { get?(name: string): unknown } }
+      ).reflect?.get?.('agents') as AgentLookupFace | undefined
+      return viaReflect !== undefined && typeof viaReflect.get === 'function'
+        ? viaReflect
+        : undefined
+    },
+    ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
+  })
   // 单装缺省装配（三件单源——home 缺席/db 打开失败 = 整体降级零 provide）
   const services = assembleTaskLoopServices(
     {
@@ -1309,11 +1290,15 @@ const taskLoopPlugin: TaskLoopPlugin = (
       onRetroDone:
         config.onRetroDone ??
         ((row: RetroDoneRowSlice) => {
-          // 消费者①：既有编排判定（createRetroDoneJudge 内部 fail-soft 全包，不外溢）
+          // 消费者①：既有编排判定（createRetroDoneJudge 内部 fail-soft 全包，不外溢）；
+          // 写事件的同一写点经 agents 注册表向链 owner 会话发节点收口通知（注册表与锚
+          // 每次现查不缓存，AGENTS 1.6）
           createRetroDoneJudge({
             chainOf: () => forgeScheduleProjectionHandleOf(),
             sessionAnchorOf: () => chainOwnerSessionOf(),
             ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
+            notify: (message) =>
+              chainNoticeSteer(chainOwnerSessionOf(), message),
           })(row)
           // 消费者②：forge/retro-done 广播（独立 fail-soft——抛错 warn 降级不外溢）
           if (retroDoneEmitOf !== undefined) {

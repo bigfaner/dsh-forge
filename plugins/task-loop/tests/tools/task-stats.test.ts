@@ -71,7 +71,6 @@ function registryWith(
 
 function toolOf(
   registry: LoopAwaitingRegistry,
-  chainHintOf?: (slug: string) => unknown,
   diag?: ForgeDiagBase[],
 ): ReturnType<typeof createTaskStatsTool> {
   harness()
@@ -79,13 +78,6 @@ function toolOf(
     verbDeps: h.verbDeps,
     resolveProjectKey: () => h.projectKey,
     ...(registry !== undefined ? { registry } : {}),
-    ...(chainHintOf !== undefined
-      ? {
-          chainHintOf: chainHintOf as Parameters<
-            typeof createTaskStatsTool
-          >[0]['chainHintOf'],
-        }
-      : {}),
     ...(diag !== undefined
       ? {
           diag: (p) => {
@@ -227,7 +219,6 @@ describe('task_stats 循环清单（2.4）', () => {
     const diag: ForgeDiagBase[] = []
     const tool = toolOf(
       registryWith((r) => r.register(record)),
-      undefined,
       diag,
     )
     const loops = await executeLoops(tool)
@@ -236,22 +227,5 @@ describe('task_stats 循环清单（2.4）', () => {
     )
     const warn = diag.find((p) => p.event === 'loop-injection-fallback')
     expect(warn?.level).toBe('warn')
-  })
-
-  it('编排链读缝现查：chainHintOf 返回提示时，awaiting S4 指引含编排行', async () => {
-    const record = awaitingRecordOf(SLUG)
-    let calls = 0
-    const tool = toolOf(
-      registryWith((r) => r.awaitHandling(record)),
-      () => {
-        calls += 1
-        return { chainId: 'chain-1', position: 2, nextSlug: 'beta' }
-      },
-    )
-    const loops = await executeLoops(tool)
-    expect(calls).toBe(1) // 每次调用现查、不缓存
-    expect(loops[0]!.guidance).toContain(
-      '- 编排：本容器属于自动编排链 chain-1，序位 2',
-    )
   })
 })

@@ -22,7 +22,6 @@
 <复盘行>
 - 沉淀：委派 knowledge-curator，以复盘结论为输入；回填本批 bug 台账的终态
 - 收口：复盘、沉淀、台账回填齐备后，用 record_impl_checkpoint 记 retro-done
-<编排行>
 
 ③ 呈报
 

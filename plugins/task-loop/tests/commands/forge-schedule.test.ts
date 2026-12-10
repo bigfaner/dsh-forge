@@ -145,7 +145,7 @@ describe('/forge-schedule 建链主径', () => {
     expect(text).toContain('gamma')
     expect(text.indexOf('alpha')).toBeLessThan(text.indexOf('beta'))
     expect(text.indexOf('beta')).toBeLessThan(text.indexOf('gamma'))
-    // steer 排一条会话消息：首句 = 立即启动链头的直接指令，其后保留接力说明
+    // steer 排一条会话消息：首句 = 立即启动链头的直接指令，其后说明后续节点按通知推进
     expect(steered).toHaveLength(1)
     const message = steered[0] as {
       role?: string
@@ -162,8 +162,9 @@ describe('/forge-schedule 建链主径', () => {
       '立即对链头 alpha 执行 dispatch_task 启动任务循环',
     )
     expect(textBlocks).toContain(
-      '任务循环结束并完成收口三段后，直接派发下一节点',
+      '每个节点收口后会收到下一条节点通知，按通知逐节点推进',
     )
+    expect(textBlocks).not.toContain('直接派发下一节点')
     expect(typeof payload.chainId).toBe('string')
   })
 
@@ -379,7 +380,7 @@ describe('/forge-schedule 建链拒绝门（forge-schedule-command/7——零副
     expect(steered).toHaveLength(1)
   })
 
-  it('空输入问询径建链：steer 消息首句为立即启动链头的直接指令、保留接力说明', async () => {
+  it('空输入问询径建链：steer 消息首句为立即启动链头的直接指令、后续按节点通知推进', async () => {
     const steered: unknown[] = []
     const handler = createForgeScheduleHandler(
       chainDepsOf(initForgeScheduleState(), [], {
@@ -422,7 +423,7 @@ describe('/forge-schedule 建链拒绝门（forge-schedule-command/7——零副
       '立即对链头 beta 执行 dispatch_task 启动任务循环',
     )
     expect(textBlocks).toContain(
-      '任务循环结束并完成收口三段后，直接派发下一节点',
+      '每个节点收口后会收到下一条节点通知，按通知逐节点推进',
     )
   })
 

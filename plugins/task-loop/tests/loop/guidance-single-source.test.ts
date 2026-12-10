@@ -22,7 +22,6 @@ import {
 import type { StateSectionExtras } from '../../host/loop/injection.js'
 import {
   renderLoopGuidance,
-  type ChainHint,
   type LoopGuidancePhase,
 } from '../../host/loop/injection.js'
 import type { LoopDriver } from '../../host/loop/driver-face.js'
@@ -431,22 +430,12 @@ describe('行为面：同一登记读数下三径指引逐字相等（挂起三�
   }
 })
 
-// ── 编排链读缝对账（bug d9ec555a 收口——等待处理径两支漏传 chainHint extras）──────
-// chainHintOf 注入编排链读数后，等待处理登记下通知 / dispatch_task（认领支 + 已归属
-// 触碰支）/ task_stats 三径指引均含编排行，且逐字相同（spec.md:70 三处渲染读缝相同）。
+// ── 等待处理三径指引对账（bug d9ec555a——等待处理径两支漏传 extras 的回归锚）──────
+// 通知 / dispatch_task（认领支 + 已归属触碰支）/ task_stats 三径指引逐字相同（spec.md:70
+// 三处渲染读缝相同）；编排接力句自 bug 2b3a6009 起不在循环结束通知里（节点收口通知承担）。
 
-const CHAIN_HINT: ChainHint = {
-  chainId: 'c1c0ffee-0000-4000-8000-000000000001',
-  position: 2,
-  nextSlug: 'next-node-slug',
-}
-
-/** 各径同款 chainHintOf 读缝（按容器 slug 现查——三径注入同一函数） */
-const chainHintOf = (slug: string): ChainHint | undefined =>
-  slug === SLUG ? CHAIN_HINT : undefined
-
-/** 通知径（tool-family.ts 装配同款绑定）：guidanceOf 内现查 chainHintOf 再传共用入口 */
-async function narratorGuidanceWithChainOf(
+/** 通知径（tool-family.ts 装配同款绑定） */
+async function narratorAwaitingGuidanceOf(
   fixture: GuidanceFixture,
 ): Promise<string> {
   let captured = ''
@@ -456,15 +445,8 @@ async function narratorGuidanceWithChainOf(
         captured = text
       },
     },
-    guidanceOf: (record, phase) => {
-      const loopRecord = record as LoopRecord
-      const hint = chainHintOf(loopRecord.source.slug)
-      return renderLoopGuidance(
-        loopRecord,
-        phase,
-        hint !== undefined ? { chainHint: hint } : undefined,
-      )
-    },
+    guidanceOf: (record, phase) =>
+      renderLoopGuidance(record as LoopRecord, phase, undefined),
   })
   await narrator.followup('sess-1', '同源样例摘要', undefined, undefined, {
     record: fixture.record,
@@ -486,19 +468,17 @@ async function dispatchAwaitingGuidanceOf(
     verbDeps: {} as never,
     resolveProjectKey: () => 'pk',
     loop: { driver, registry },
-    chainHintOf,
   })
   const sessionId = variant === 'claim' ? 'claimer' : 'owner'
-  const args = variant === 'claim' ? { slug: SLUG } : { slug: SLUG }
-  const result = (await tool.execute(args, {
+  const result = (await tool.execute({ slug: SLUG }, {
     sessionId,
   } as TaskToolExecFace)) as { kind: string; section?: string }
   expect(result.kind).toBe('claimed')
   return result.section!
 }
 
-/** task_stats 径：chainHintOf 注入同款读缝 */
-async function taskStatsGuidanceWithChainOf(
+/** task_stats 径 */
+async function taskStatsAwaitingGuidanceOf(
   record: LoopRecord,
 ): Promise<string> {
   const registry = createLoopRegistry()
@@ -508,7 +488,6 @@ async function taskStatsGuidanceWithChainOf(
     verbDeps: h.verbDeps,
     resolveProjectKey: () => h.projectKey,
     registry,
-    chainHintOf,
   })
   const result = (await tool.execute({}, {} as TaskToolExecFace)) as {
     loops: { slug: string; guidance: string }[]
@@ -517,25 +496,21 @@ async function taskStatsGuidanceWithChainOf(
   return result.loops[0]!.guidance
 }
 
-describe('编排链读缝对账（bug d9ec555a）：chainHintOf 注入下等待处理三径指引逐字相等', () => {
-  // S4 全部完成体含「编排行」占位（chainHint 在场才追加）；S5/S6 场景体无该占位，
-  // chainHint 零追加——对账只在占位在场的场景有意义
+describe('等待处理三径指引对账（bug d9ec555a）：通知 / dispatch_task 两支 / task_stats 逐字相等', () => {
   for (const { label, build } of FIXTURES.filter((f) =>
     f.label.includes('S4'),
   )) {
-    it(`${label}：编排行在场，认领支 / 已归属触碰支与通知径、task_stats 径逐字相同`, async () => {
+    it(`${label}：四径逐字相同，且不含编排接力句`, async () => {
       const { record } = build()
-      const direct = renderLoopGuidance(record, 'awaiting', {
-        chainHint: CHAIN_HINT,
-      })
-      expect(direct).toContain('- 编排：本容器属于自动编排链')
+      const direct = renderLoopGuidance(record, 'awaiting')
+      expect(direct).not.toContain('- 编排')
 
       // 通知径（tool-family.ts 装配同款 guidanceOf 绑定）
-      const message = await narratorGuidanceWithChainOf(build())
+      const message = await narratorAwaitingGuidanceOf(build())
       const suffix = `\n\n${GUIDANCE_BLOCK_HEADER}\n\n${direct}`
       expect(
         message.endsWith(suffix),
-        'narrator 消息的指引块与编排链直调不同文',
+        'narrator 消息的指引块与直调不同文',
       ).toBe(true)
 
       // dispatch_task 认领支（非归属首触）
@@ -553,7 +528,7 @@ describe('编排链读缝对账（bug d9ec555a）：chainHintOf 注入下等待�
       ).toBe(direct)
 
       // task_stats 循环清单径
-      expect(await taskStatsGuidanceWithChainOf(build().record)).toBe(direct)
+      expect(await taskStatsAwaitingGuidanceOf(build().record)).toBe(direct)
     })
   }
 })

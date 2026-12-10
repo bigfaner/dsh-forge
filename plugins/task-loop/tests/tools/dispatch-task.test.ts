@@ -969,21 +969,6 @@ describe('dispatch_task · 挂起摘要走共用渲染入口（2.2）', () => {
     expect(result.summary).not.toContain('**复核要求**')
   })
 
-  it('编排链读缝（与通知径同参）：chainHintOf 按容器 slug 现查，签名形态 = 2.1 共用入口 extras', async () => {
-    const record = suspendedRecordOf({ slug: SLUG, ownerSessionId: 'owner' })
-    const registry = registrySuspended(record)
-    const calls: string[] = []
-    const tool = createDispatchTaskTool({
-      ...toolDeps(registry, fakeDriver()),
-      chainHintOf: (slug) => {
-        calls.push(slug)
-        return undefined
-      },
-    })
-    await tool.execute({ slug: SLUG }, execOf('me'))
-    expect(calls).toEqual([SLUG])
-  })
-
   it('启动（无登记新开循环）：响应不携带状态指引（零 summary / section 键，渲染文本无指引块）', async () => {
     const driver = fakeDriver()
     const tool = createDispatchTaskTool(toolDeps(createLoopRegistry(), driver))

@@ -204,26 +204,6 @@ export interface BlockedTaskExtras {
   readonly incidentDir?: string
 }
 
-/**
- * S4 编排链提示（forge-schedule-command §8——读数由注入组装方现查投影传入，渲染径
- * 零数据库调用；缺席 = 无未结束编排，S4 体逐字节等于现状）。position = 本容器在
- * 编排清单中的原始序位（1 起；节点移除后位次不重排）；nextSlug = 编排清单中本容器
- * 之后第一个未收口节点（跳过 done）；finished = 其后无未收口节点（编排结束推导）。
- */
-export type ChainHint =
-  | {
-      readonly chainId: string
-      readonly position: number
-      readonly nextSlug: string
-      readonly finished?: undefined
-    }
-  | {
-      readonly chainId: string
-      readonly position: number
-      readonly finished: true
-      readonly nextSlug?: undefined
-    }
-
 /** renderStateSection 的机制侧补齐视图（缺席 = 零值进度 + 六项全缺省——骨架行为） */
 export interface StateSectionExtras {
   readonly progress?: LoopProgressCounts
@@ -240,8 +220,6 @@ export interface StateSectionExtras {
   readonly experts?:
     | { readonly present: true; readonly reviewKeysPresent: boolean }
     | { readonly present: false }
-  /** S4 编排链提示（forge-schedule-command §8——组装方现查投影传入；缺席 = 无未结束编排，零追加） */
-  readonly chainHint?: ChainHint
 }
 
 /** 原因摘要（S2「原因」行——阻塞结算 reason 的首行，最多 80 字） */
@@ -263,7 +241,7 @@ export function reasonSummary(reason: string, max = 80): string {
 
 // S4 循环级固定行已随 forge:task-loop 全部完成场景 md 化（prompt-consolidation）并入
 // prompts/loop-finished-all.md（整行占位符骨架——规格/修复轮次/飞轮/超出阈值/遗留/评审组/
-// 复盘/编排行由渲染函数按登记读数填充）；收尾编排三段的固定行正本在 md。
+// 复盘行由渲染函数按登记读数填充）；收尾编排三段的固定行正本在 md。
 
 /**
  * S4 评审组整行占位符的填充块（spec S4 条件句 L559 逐字正本——两态单选）：
@@ -289,22 +267,6 @@ function s4ReviewGroupOf(extras: StateSectionExtras | undefined): string {
     !(experts.present && experts.reviewKeysPresent)
     ? S4_REVIEW_GROUP_SUBAGENTS
     : S4_REVIEW_GROUP_NAMED
-}
-
-/**
- * S4 编排接力两行（forge-schedule §8 逐字锚——prompt-consolidation 条件句 L555-558 新文本；
- * chainHint 在场才追加，恒两行：编排链说明行 + 推进/结束行；追加位置 = md「编排行」占位符
- * ——收口行之后、③ 呈报之前。缺席 = 零行。模板值（chainId/nextSlug）直插，占位符完整性
- * 闸门同径生效）。
- */
-function s4ChainLinesOf(chainHint: ChainHint): string[] {
-  const chainLine = `- 编排：本容器属于自动编排链 ${chainHint.chainId}，序位 ${chainHint.position}`
-  if (chainHint.finished === true)
-    return [chainLine, '- 编排结束：所有节点已完成，向用户提交编排总结']
-  return [
-    chainLine,
-    `- 编排推进：本容器的收口三段做完后，直接派发下一节点 ${chainHint.nextSlug}；未拆解的先拆解再派发，已拆解的直接调 dispatch_task`,
-  ]
 }
 
 /**
@@ -603,7 +565,7 @@ function firstLineOf(text: string): string {
  * 整行占位符由渲染函数按登记读数逐行填充：规格（record.specDoc）、修复轮次（flywheel.usedRounds，
  * 只计数——无上限，程序不据此拦截）、飞轮（record.flywheel 四值 + 越阈判定 + 阈值）、超出阈值（overThreshold
  * === true 才出）、遗留（rebuild.leftoverSuspended 非空才出）、评审组（experts 三值两态单选）、
- * 复盘（runtimeDir 在场渲染绝对路径）、编排（chainHint 在场才追加）。读数缺席整行省略。
+ * 复盘（runtimeDir 在场渲染绝对路径）。读数缺席整行省略。
  */
 function renderS4Body(
   record: LoopRecord,
@@ -639,12 +601,6 @@ function renderS4Body(
     ['遗留行', leftoverLineOf(record)],
     ['评审组', s4ReviewGroupOf(extras)],
     ['复盘行', s4RetroInputLineOf(record.runtimeDir)],
-    [
-      '编排行',
-      extras?.chainHint !== undefined
-        ? s4ChainLinesOf(extras.chainHint).join('\n')
-        : '',
-    ],
   ])
   return text.trimEnd()
 }
@@ -920,8 +876,6 @@ export function renderInjection(
   registry: Pick<LoopAwaitingRegistry, 'all' | 'awaitingAll'>,
   diag?: ForgeDiagEmitFace,
   statusLog?: LoopInjectionStatusLog,
-  /** 编排链提示读缝（forge-schedule-command §8——组装方现查投影传入；缺席 = 零追加） */
-  chainHintOf?: (contextSlug: string) => ChainHint | undefined,
 ): string {
   const entitled = (record: LoopRecord): boolean =>
     record.ownerSessionId === agentId || record.takeoverSessions.has(agentId)
@@ -968,13 +922,10 @@ export function renderInjection(
   }): string => {
     const contextSlug = record.source.slug
     try {
-      const chainHint = chainHintOf?.(contextSlug)
-      const extras: StateSectionExtras =
-        chainHint !== undefined ? { chainHint } : {}
       return checkPlaceholders(
         FORGE_TASK_LOOP_SECTION_NAME,
         contextSlug,
-        renderStateSection(record, phase, extras),
+        renderStateSection(record, phase, {}),
         warn,
       )
     } catch (error) {

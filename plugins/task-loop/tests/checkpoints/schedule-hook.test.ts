@@ -19,7 +19,10 @@ import {
   type CheckpointRow,
 } from '../../host/domain/checkpoints/service.js'
 import {
+  createChainNoticeSteerer,
   createRetroDoneJudge,
+  type ChainNoticeSink,
+  type ForgeScheduleNoticeMessage,
   type RetroDoneJudgeDeps,
 } from '../../host/schedule/chain.js'
 import {
@@ -209,10 +212,16 @@ interface JudgeHarness {
   setHandle: (state: ForgeScheduleState | undefined) => void
   /** 会话 append 记录（type + data——编排事件写入面） */
   appends: { type: string; data: { action: string; [k: string]: unknown } }[]
+  /** 节点收口通知记录（通知缝缺省接记录器；opts.notify === null = 缝缺席） */
+  notices: ForgeScheduleNoticeMessage[]
 }
 
 function makeJudge(
-  opts: { slugs?: readonly string[]; done?: readonly string[] } = {},
+  opts: {
+    slugs?: readonly string[]
+    done?: readonly string[]
+    notify?: ChainNoticeSink | null
+  } = {},
 ): JudgeHarness {
   const diag: ForgeDiagBase[] = []
   let state: ForgeScheduleState | undefined =
@@ -222,6 +231,7 @@ function makeJudge(
         ? stateOf(opts.slugs)
         : stateOf(['a', 'b', 'c'])
   const appends: JudgeHarness['appends'] = []
+  const notices: ForgeScheduleNoticeMessage[] = []
   const deps: RetroDoneJudgeDeps = {
     chainOf: () =>
       state === undefined
@@ -233,12 +243,16 @@ function makeJudge(
       },
     }),
     diag: (p) => diag.push(p),
+    ...(opts.notify === null
+      ? {}
+      : { notify: opts.notify ?? ((m) => void notices.push(m)) }),
   }
   return {
     judge: createRetroDoneJudge(deps),
     diag,
     setHandle: (s) => void (state = s),
     appends,
+    notices,
   }
 }
 
@@ -506,6 +520,167 @@ describe('createRetroDoneJudge · 同步性', () => {
     expect(stripped).not.toMatch(/\bawait\b/)
     expect(stripped).not.toMatch(/\basync\b/)
     expect(stripped).not.toMatch(/\.then\(/)
+  })
+})
+
+// ─────────────────────────── 节点收口通知（bug 2b3a6009——接力指令改在可执行时点送达） ───────────────────────────
+
+describe('createRetroDoneJudge · 节点收口通知（写事件的同一写点发消息）', () => {
+  it('链头收口且链未结束：通知恰一条，指名下一节点与派发口径；事件照写', async () => {
+    const hh = makeJudge({ slugs: ['a', 'b', 'c'], done: [] })
+    await judgeNow(hh, 'a')
+    expect(hh.notices).toHaveLength(1)
+    const notice = hh.notices[0]!
+    expect(notice.role).toBe('user')
+    expect(notice.source).toEqual({
+      kind: 'forge-schedule',
+      chainId: 'chain-9',
+      form: 'notice',
+      summary: '编排链节点已收口：a → 下一节点 b',
+    })
+    const text = notice.content.map((c) => c.text).join('\n')
+    expect(text).toContain('节点 a 已收口')
+    expect(text).toContain('立即对下一节点 b 执行 dispatch_task')
+    expect(text).toContain('未拆解先拆解再派发')
+    expect(hh.appends.map((a) => a.data.action)).toEqual(['node-done'])
+  })
+
+  it('链内最后一个未收口节点收口：通知为链完成通知（带 chainId 与全部节点），事件含 stopped', async () => {
+    const hh = makeJudge({ slugs: ['a', 'b', 'c'], done: ['a', 'b'] })
+    await judgeNow(hh, 'c')
+    expect(hh.notices).toHaveLength(1)
+    const notice = hh.notices[0]!
+    expect(notice.source.summary).toBe('编排链已全部完成：a → b → c')
+    const text = notice.content.map((c) => c.text).join('\n')
+    expect(text).toContain('编排链已全部完成')
+    expect(text).toContain('chain-9')
+    expect(text).toContain('a → b → c')
+    expect(text).toContain('整链收尾')
+    expect(hh.appends.map((a) => a.data.action)).toEqual([
+      'node-done',
+      'stopped',
+    ])
+  })
+
+  it('乱序收口（后继先于链头）：下一节点取链头（首个未收口），不是「本容器之后」', async () => {
+    const hh = makeJudge({ slugs: ['a', 'b', 'c'], done: [] })
+    await judgeNow(hh, 'b')
+    expect(hh.notices).toHaveLength(1)
+    expect(hh.notices[0]!.source.summary).toBe(
+      '编排链节点已收口：b → 下一节点 a',
+    )
+  })
+
+  it('重复 node-done（slug 已在 done 里）：零事件零通知', async () => {
+    const hh = makeJudge({ slugs: ['a', 'b', 'c'], done: ['a'] })
+    await judgeNow(hh, 'a')
+    expect(hh.appends).toEqual([])
+    expect(hh.notices).toEqual([])
+  })
+
+  it('通知缝抛错：事件已写入不受影响，warn 留痕不外溢', async () => {
+    const hh = makeJudge({
+      slugs: ['a', 'b', 'c'],
+      done: [],
+      notify: () => {
+        throw new Error('steer down')
+      },
+    })
+    await judgeNow(hh, 'a')
+    expect(hh.appends.map((a) => a.data.action)).toEqual(['node-done'])
+    expect(
+      hh.diag.some(
+        (d) =>
+          d.level === 'warn' &&
+          String(d.message).includes('节点收口通知发送失败') &&
+          String(d.message).includes('steer down'),
+      ),
+    ).toBe(true)
+  })
+
+  it('通知缝缺席：事件照写，warn 一次后静默（两次收口只留一条告警）', async () => {
+    const hh = makeJudge({
+      slugs: ['a', 'b', 'c'],
+      done: [],
+      notify: null,
+    })
+    await judgeNow(hh, 'b')
+    await judgeNow(hh, 'c')
+    expect(hh.appends.map((a) => a.data.action)).toEqual([
+      'node-done',
+      'node-done',
+    ])
+    expect(
+      hh.diag.filter((d) => String(d.message).includes('通知缝缺席')),
+    ).toHaveLength(1)
+  })
+})
+
+describe('createChainNoticeSteerer · 经 agents 注册表向链 owner 会话发消息', () => {
+  interface SteerCall {
+    readonly sessionId: string
+    readonly message: ForgeScheduleNoticeMessage
+  }
+
+  function message(text: string): ForgeScheduleNoticeMessage {
+    return {
+      id: 'm-1',
+      role: 'user',
+      content: [{ type: 'text', text }],
+      source: {
+        kind: 'forge-schedule',
+        chainId: 'chain-9',
+        form: 'notice',
+        summary: text,
+      },
+    }
+  }
+
+  it('注册表在场：按 owner 会话 id 现取 agent 并以接收者绑定调用 steer', () => {
+    const calls: SteerCall[] = []
+    const steerer = createChainNoticeSteerer({
+      agentsOf: () => ({
+        get: (id: string) => ({
+          steer: (m: ForgeScheduleNoticeMessage) => {
+            calls.push({ sessionId: id, message: m })
+          },
+        }),
+      }),
+    })
+    steerer({ id: 'owner-1' }, message('下一节点'))
+    expect(calls).toHaveLength(1)
+    expect(calls[0]!.sessionId).toBe('owner-1')
+    expect(calls[0]!.message.content[0]!.text).toBe('下一节点')
+  })
+
+  it('注册表每次调用现查不缓存（AGENTS 1.6）：换注册表后下一次发往新注册表', () => {
+    const seen: string[] = []
+    let registry: { get(id: string): unknown } | undefined = {
+      get: () => ({ steer: () => void seen.push('old') }),
+    }
+    const steerer = createChainNoticeSteerer({
+      agentsOf: () => (registry === undefined ? undefined : registry),
+    })
+    steerer({ id: 'owner-1' }, message('一'))
+    registry = { get: () => ({ steer: () => void seen.push('new') }) }
+    steerer({ id: 'owner-1' }, message('二'))
+    expect(seen).toEqual(['old', 'new'])
+  })
+
+  it('降级三态均 warn 不抛：会话无 id / 注册表不在场 / agent 无 steer 面', () => {
+    const diag: ForgeDiagBase[] = []
+    let registry: { get(id: string): unknown } | undefined = undefined
+    const steerer = createChainNoticeSteerer({
+      agentsOf: () => registry,
+      diag: (p) => diag.push(p),
+    })
+    const msg = message('x')
+    expect(() => steerer(undefined, msg)).not.toThrow()
+    expect(() => steerer({}, msg)).not.toThrow()
+    registry = { get: () => ({}) }
+    expect(() => steerer({ id: 'owner-1' }, msg)).not.toThrow()
+    expect(diag).toHaveLength(3)
+    for (const d of diag) expect(d.level).toBe('warn')
   })
 })
 

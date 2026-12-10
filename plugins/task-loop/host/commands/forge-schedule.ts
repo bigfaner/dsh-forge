@@ -24,6 +24,11 @@ import {
   type ScheduleQuestionsDeps,
 } from '../schedule/questions.js'
 import type { HandoffSessionFace } from '../progress/index.js'
+import {
+  CHAIN_DISPATCH_WORDING,
+  forgeScheduleNoticeMessage,
+  type ForgeScheduleNoticeMessage,
+} from '../schedule/chain.js'
 import type {
   ForgeCommandDefinition,
   ForgeCommandInvocation,
@@ -243,29 +248,25 @@ interface ForgeScheduleAgentDuck {
   readonly steer?: (message: unknown) => void
 }
 /**
- * 用户消息铸造（forgeSpecUserMessage 先例同形：id 铸造 + role/content/source）。
+ * 建链接力消息（forgeScheduleNoticeMessage 同形：id 铸造 + role/content/source）。
  * source.kind='forge-schedule' 携带 chainId——消费端按编排接力语境分派；文本块在后。
+ * 只在建链时发这一次；后续每个节点收口（写 node-done 的同一写点）各发一条节点通知
+ * （bug 2b3a6009——接力指令在它可执行的时点送达，不靠回读循环结束通知）。
  */
 function forgeScheduleUserMessage(
   chainId: string,
   slugs: readonly string[],
-): unknown {
+): ForgeScheduleNoticeMessage {
   const [head] = slugs
   const text = [
-    `立即对链头 ${head} 执行 dispatch_task 启动任务循环（未拆解先拆解再派发，已拆解直接派发）。`,
-    '链头任务循环结束并完成收口三段后，直接派发下一节点（未拆解先拆解再派发，已拆解直接 dispatch_task）。',
+    `立即对链头 ${head} 执行 dispatch_task 启动任务循环（${CHAIN_DISPATCH_WORDING}）。`,
+    '每个节点收口后会收到下一条节点通知，按通知逐节点推进。',
   ].join('\n')
-  return {
-    id: crypto.randomUUID(),
-    role: 'user',
-    content: [{ type: 'text', text }],
-    source: {
-      kind: 'forge-schedule',
-      chainId,
-      form: 'notice',
-      summary: `编排链已创建：${slugs.join(' → ')}`,
-    },
-  }
+  return forgeScheduleNoticeMessage(
+    chainId,
+    text,
+    `编排链已创建：${slugs.join(' → ')}`,
+  )
 }
 
 /** 建链回执（列出编排顺序——AC 口径） */

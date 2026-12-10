@@ -1,9 +1,9 @@
 // 链 owner 会话锚重捕获（bug 88e9b0d3——宿主重启后模块级 chainOwnerSession 回 undefined，
-// 三处读缝失效：retro-done 钩子零判定 / S4 编排提示缺席 / stopChain 零停链）。
+// 两处读缝失效：retro-done 钩子零判定（node-done 事件与节点收口通知都不发）/ stopChain 零停链）。
 // 单元面（经正式装配入口 taskLoopPlugin——重捕获助手读模块级投影句柄与锚，单元语义
 // 也在装配内验证）+ 装配面（模拟重启：新插件实例 + 既有会话投影 created 未结束 →
 // owner 会话下一次触碰（record_impl_checkpoint）重捕获锚 → retro-done 写出 node-done，
-// S4 编排推进行重新出现）。
+// 节点收口通知发出）。
 // 重捕获判据 = 「该会话自己的投影显示有开链」（state.open === true）——多会话各有各的
 // 投影状态时不串链；锚已在 = 不覆盖（单链单锚）。
 import { mkdtempSync } from 'node:fs'
@@ -13,7 +13,6 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import taskLoopPlugin, {
   captureChainOwnerSession,
   chainOwnerSessionOf,
-  forgeScheduleChainHintOf,
   forgeScheduleProjectionHandleOf,
 } from '../../host/index.js'
 import {
@@ -26,6 +25,7 @@ import {
   type ForgeScheduleState,
 } from '../../host/schedule/projection.js'
 import type { ForgePromptSection } from '../../host/faces.js'
+import type { ForgeScheduleNoticeMessage } from '../../host/schedule/chain.js'
 
 /** 投影句柄就绪等待（注册为 fire-and-forget promise——句柄经闭包变量承载） */
 async function untilReady(cond: () => boolean): Promise<void> {
@@ -48,6 +48,8 @@ interface Harness {
     execute(args: unknown, exec: unknown): Promise<unknown>
   }>
   readonly sections: readonly ForgePromptSection[]
+  /** 节点收口通知记录（agents 注册表桩的 agent.steer 接收面——装配级通知证据） */
+  readonly steered: ForgeScheduleNoticeMessage[]
   setState(next: ForgeScheduleState): void
 }
 
@@ -69,12 +71,24 @@ async function restartHarness(state: ForgeScheduleState): Promise<Harness> {
   }
   const registered: Harness['registered'] = []
   const sections: ForgePromptSection[] = []
+  const steered: ForgeScheduleNoticeMessage[] = []
   let current = state
   const ctx = {
     reflect: {
       provide(): void {},
-      get(): unknown {
-        return undefined
+      get(name: unknown): unknown {
+        // agents 注册表桩：只有 owner 会话有活根（steer 接收面）；其余键与他会话缺席
+        if (name !== 'agents') return undefined
+        return {
+          get: (id: string) =>
+            id === session.id
+              ? {
+                  steer: (message: ForgeScheduleNoticeMessage) => {
+                    steered.push(message)
+                  },
+                }
+              : undefined,
+        }
       },
     },
     plugin(): void {},
@@ -118,6 +132,7 @@ async function restartHarness(state: ForgeScheduleState): Promise<Harness> {
     session,
     registered,
     sections,
+    steered,
     setState: (next: ForgeScheduleState) => {
       current = next
     },
@@ -211,7 +226,7 @@ describe('链 owner 会话锚重捕获（bug 88e9b0d3）', () => {
     }
   })
 
-  it('装配级 · 模拟重启全链：锚丢失时 S4 无编排推进行；owner 会话触碰后 node-done 写出且 S4 推进行重新出现', async () => {
+  it('装配级 · 模拟重启全链：锚丢失；owner 会话触碰后 node-done 写出且节点收口通知发出（指名下一节点）', async () => {
     const h = await restartHarness({
       chainId: 'chain-9',
       slugs: ['alpha-node', 'next-node'],
@@ -233,10 +248,11 @@ describe('链 owner 会话锚重捕获（bug 88e9b0d3）', () => {
       h.registry.awaitHandling(record)
       const section = h.sections.find((s) => s.name === 'forge:task-loop')
       expect(section).toBeDefined()
-      // 锚缺席：S4 编排链读缝零提示（bug 症状②——段回调已静态化，读缝本身即证据面）
-      const before = forgeScheduleChainHintOf('alpha-node')
-      expect(before).toBeUndefined()
-      // owner 会话下一次触碰（记 retro-done）→ 重捕获 + node-done
+      // 锚缺席（bug 症状——重启后模块级锚回 undefined）
+      expect(chainOwnerSessionOf()).toBeUndefined()
+      expect(h.appends).toEqual([])
+      expect(h.steered).toEqual([])
+      // owner 会话下一次触碰（记 retro-done）→ 重捕获锚 + node-done + 节点收口通知
       const recordTool = h.registered.find(
         (t) => t.name === 'record_impl_checkpoint',
       )!
@@ -248,19 +264,17 @@ describe('链 owner 会话锚重捕获（bug 88e9b0d3）', () => {
         type: 'forge/schedule',
         data: { action: 'node-done', chainId: 'chain-9', slug: 'alpha-node' },
       })
-      // 投影折叠推进（真实投影由 node-done 事件折叠——桩按状态置 done，链头推导到 next-node）
-      h.setState({
+      // 通知经 agents 注册表（装配期现查）送达 owner 会话：接力指令在可执行的时点送达
+      expect(h.steered).toHaveLength(1)
+      expect(h.steered[0]!.source).toEqual({
+        kind: 'forge-schedule',
         chainId: 'chain-9',
-        slugs: ['alpha-node', 'next-node'],
-        done: ['alpha-node'],
-        open: true,
+        form: 'notice',
+        summary: '编排链节点已收口：alpha-node → 下一节点 next-node',
       })
-      // S4 编排链读缝恢复（症状②消除）：接力提示指名下一节点 next-node（渲染面按 hint 投影推进行）
-      expect(forgeScheduleChainHintOf('alpha-node')).toEqual({
-        chainId: 'chain-9',
-        position: 1,
-        nextSlug: 'next-node',
-      })
+      expect(h.steered[0]!.content[0]!.text).toContain(
+        '立即对下一节点 next-node 执行 dispatch_task',
+      )
     } finally {
       h.dispose()
     }

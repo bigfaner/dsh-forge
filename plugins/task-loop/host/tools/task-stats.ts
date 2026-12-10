@@ -23,7 +23,7 @@ import {
 import { withFailureVariantSpec } from '@dsh-forge/lib-api/tools/tool-failure-spec'
 import { taskStats, type TaskStats } from '../domain/tasks/list.js'
 import type { TasksVerbDeps } from '../domain/tasks/types.js'
-import { renderLoopGuidance, type ChainHint } from '../loop/injection.js'
+import { renderLoopGuidance } from '../loop/injection.js'
 import type { LoopAwaitingRegistry } from '../loop/registry.js'
 import type { ForgeDiagEmitFace } from '../faces.js'
 import type { TaskToolDefinitionFace, TaskToolExecFace } from './faces.js'
@@ -118,12 +118,6 @@ type LoopRow = {
 function loopRowsOf(deps: TaskStatsToolDeps): LoopRow[] {
   const registry = deps.registry
   if (registry === undefined) return []
-  const chainHintExtrasOf = (
-    slug: string,
-  ): { readonly chainHint?: ChainHint } | undefined => {
-    const chainHint = deps.chainHintOf?.(slug)
-    return chainHint !== undefined ? { chainHint } : undefined
-  }
   const rowOf = (
     record: { source: { slug: string } },
     phase: 'suspended' | 'awaiting',
@@ -133,7 +127,7 @@ function loopRowsOf(deps: TaskStatsToolDeps): LoopRow[] {
     guidance: renderLoopGuidance(
       record as Parameters<typeof renderLoopGuidance>[0],
       phase,
-      chainHintExtrasOf(record.source.slug),
+      undefined,
       deps.diag,
     ),
   })
@@ -185,16 +179,11 @@ export interface TaskStatsToolDeps {
    * 现查 all()/awaitingAll()，不做模块级单例。缺席 = loops 恒空数组。
    */
   readonly registry?: LoopAwaitingRegistry
-  /**
-   * 编排链提示读缝（forge-schedule-command §8——与通知径/dispatch_task 径同参：调用期
-   * 现查投影传入，awaiting S4 指引经共用渲染入口 extras 消费；缺席 = 零追加）。
-   */
-  readonly chainHintOf?: (contextSlug: string) => ChainHint | undefined
   /** 诊断发射缝（指引渲染抛错的兜底 warn 告警——缺席 = 静默兜底，循环行为不变） */
   readonly diag?: ForgeDiagEmitFace
 }
 
-/** tool 定义工厂（deps 注入 verbDeps——域读动词薄封装；registry/chainHintOf/diag——循环
+/** tool 定义工厂（deps 注入 verbDeps——域读动词薄封装；registry/diag——循环
  *  清单读缝，登记册缺席 = loops 恒空，行为零变化） */
 export function createTaskStatsTool(
   deps: TaskStatsToolDeps,

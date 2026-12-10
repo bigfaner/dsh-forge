@@ -20,7 +20,6 @@ import { createLoopDriver } from '../loop/driver.js'
 import {
   LOOP_REVIEW_EXPERT_KEYS,
   renderLoopGuidance,
-  type ChainHint,
 } from '../loop/injection.js'
 import type { LoopRecord } from '../loop/registry.js'
 import type { LoopDriver } from '../loop/driver-face.js'
@@ -110,11 +109,6 @@ export interface ToolFamilyAssemblyInput {
   readonly diag: (line: string, level?: 'info' | 'warn' | 'error') => void
   /** dispatch_task 编排门（forge-schedule-command §4——index.ts 装配闭包注入，同步判定；缺席 = 门关闭） */
   readonly chainGate?: ChainGateFace
-  /**
-   * dispatch_task 编排链提示读缝（forge-schedule-command §8——index.ts 的
-   * forgeScheduleChainHintOf 注入；挂起摘要经共用渲染入口 extras 消费；缺席 = 零追加）。
-   */
-  readonly chainHintOf?: (contextSlug: string) => ChainHint | undefined
   /** 异常停链接线（forge-schedule-command §6——index.ts 装配闭包组装 stopChain 注入；缺席 = 行为零变化） */
   readonly onLoopAbnormalEnd?: LoopDriverDeps['onLoopAbnormalEnd']
   /**
@@ -500,21 +494,14 @@ export function assembleTaskLoopToolFamily(
     },
   }
   // 指引读缝装配（task-loop-status-off-system-prompt 2.5——narrator 发送时点现查：
-  // 共用渲染入口 renderLoopGuidance 直传登记与相位，不按登记册反查；chainHintOf 现查投影
-  // 传入，渲染抛错兜底与 warn 告警入口内单点；缺席 = 消息不带指引块，行为零变化）
+  // 共用渲染入口 renderLoopGuidance 直传登记与相位，不按登记册反查；渲染抛错兜底与 warn 告警入口内单点；缺席 = 消息不带指引块，行为零变化）
   const narrator = createNarrator({
     channel: narrationChannel,
     // 投递失败告警缝（2.7——failSoftNarrationChannel 吞发送异常时发 forge-narration warn）
     ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
     guidanceOf: (record, phase) => {
       const loopRecord = record as LoopRecord
-      const chainHint = input.chainHintOf?.(loopRecord.source.slug)
-      return renderLoopGuidance(
-        loopRecord,
-        phase,
-        chainHint !== undefined ? { chainHint } : undefined,
-        diagEmit,
-      )
+      return renderLoopGuidance(loopRecord, phase, undefined, diagEmit)
     },
   })
   const triage = createTriageHook({
@@ -699,9 +686,6 @@ export function assembleTaskLoopToolFamily(
       verbDeps,
       resolveProjectKey,
       registry,
-      ...(input.chainHintOf !== undefined
-        ? { chainHintOf: input.chainHintOf }
-        : {}),
       ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
     }),
     createTransitionTaskTool({ verbDeps, resolveProjectKey, loop }),
@@ -711,9 +695,6 @@ export function assembleTaskLoopToolFamily(
       resolveProjectKey,
       loop,
       ...(input.chainGate !== undefined ? { chainGate: input.chainGate } : {}),
-      ...(input.chainHintOf !== undefined
-        ? { chainHintOf: input.chainHintOf }
-        : {}),
     }),
     createStopTaskLoopTool({ loop }),
     createRecordImplCheckpointTool({

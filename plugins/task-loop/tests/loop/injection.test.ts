@@ -1350,121 +1350,21 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
     }
   })
 
-  it('无编排组（forge-schedule §8）：chainHint 缺席 = S4 体零编排行', () => {
+  it('编排接力句不在循环结束通知里（bug 2b3a6009）：S4 体零编排行——接力指令改由节点收口通知在可执行时点送达', () => {
     const record = finishRecord({
       progress: { completed: 8, pending: 0, blocked: 0 },
-      flywheel: {
-        passRate: 1,
-        reworkRatio: 0,
-        waveCount: 0,
-        fixDensity: 0,
-        threshold: 6,
-        overThreshold: false,
-        usedRounds: 0,
-      },
     })
-    const baseline = renderStateSection(record, 'awaiting')
-    expect(baseline).not.toContain('- 编排')
-    // extras 在场但无 chainHint 键 = 同样零追加（逐字节等于现状）
-    expect(renderStateSection(record, 'awaiting', {})).toBe(baseline)
-  })
-
-  it('有编排组·推进形（forge-schedule §8）：编排链说明行 + 编排推进行追加于「- 收口」之后、「③ 呈报」之前（逐字）', () => {
-    const text = renderStateSection(
-      finishRecord({ progress: { completed: 8, pending: 0, blocked: 0 } }),
-      'awaiting',
-      {
-        chainHint: {
-          chainId: '11111111-2222-3333-4444-555555555555',
-          position: 2,
-          nextSlug: 'next-node',
-        },
-      },
-    )
+    const text = renderStateSection(record, 'awaiting')
+    expect(text).not.toContain('- 编排')
+    expect(text).not.toContain('直接派发下一节点')
+    // 「收口」行之后紧接 ③ 呈报（原编排行占位符已从 md 正本删除）
     const lines = text.split('\n')
     const tailIndex = lines.indexOf(
       '- 收口：复盘、沉淀、台账回填齐备后，用 record_impl_checkpoint 记 retro-done',
     )
-    expect(lines.slice(tailIndex + 1, tailIndex + 5)).toEqual([
-      '- 编排：本容器属于自动编排链 11111111-2222-3333-4444-555555555555，序位 2',
-      '- 编排推进：本容器的收口三段做完后，直接派发下一节点 next-node；未拆解的先拆解再派发，已拆解的直接调 dispatch_task',
-      '',
-      '③ 呈报',
-    ])
-    expect(text).not.toContain('- 编排结束')
+    expect(tailIndex).toBeGreaterThan(0)
+    expect(lines.slice(tailIndex + 1, tailIndex + 3)).toEqual(['', '③ 呈报'])
     expect(text).not.toMatch(/<[^<>\n]+>/)
-  })
-
-  it('有编排组·跳过 done（接力句取数 §6）：hint 为跳过已收口节点后的下一个节点，position 保持原始编排位次（移除后不重排），模板按 nextSlug 原样插值', () => {
-    // 场景：slugs [a, b, c, d]，a 已收口、b 已移除；本容器 = c（原始位次 3），接力句指名 d（跳过 done 的 a 与已移除的 b）
-    const text = renderStateSection(
-      finishRecord({ progress: { completed: 8, pending: 0, blocked: 0 } }),
-      'awaiting',
-      {
-        chainHint: {
-          chainId: '11111111-2222-3333-4444-555555555555',
-          position: 3,
-          nextSlug: 'node-d',
-        },
-      },
-    )
-    expect(text).toContain(
-      '- 编排：本容器属于自动编排链 11111111-2222-3333-4444-555555555555，序位 3',
-    )
-    expect(text).toContain(
-      '- 编排推进：本容器的收口三段做完后，直接派发下一节点 node-d；未拆解的先拆解再派发，已拆解的直接调 dispatch_task',
-    )
-  })
-
-  it('有编排组·结束形（forge-schedule §8）：编排链说明行 + 编排结束行（提交编排总结），无推进行', () => {
-    const text = renderStateSection(
-      finishRecord({ progress: { completed: 8, pending: 0, blocked: 0 } }),
-      'awaiting',
-      {
-        chainHint: {
-          chainId: '11111111-2222-3333-4444-555555555555',
-          position: 3,
-          finished: true,
-        },
-      },
-    )
-    const lines = text.split('\n')
-    const tailIndex = lines.indexOf(
-      '- 收口：复盘、沉淀、台账回填齐备后，用 record_impl_checkpoint 记 retro-done',
-    )
-    expect(lines.slice(tailIndex + 1, tailIndex + 5)).toEqual([
-      '- 编排：本容器属于自动编排链 11111111-2222-3333-4444-555555555555，序位 3',
-      '- 编排结束：所有节点已完成，向用户提交编排总结',
-      '',
-      '③ 呈报',
-    ])
-    expect(text).not.toContain('- 编排推进')
-    expect(text).not.toMatch(/<[^<>\n]+>/)
-  })
-
-  it('renderInjection 全链：chainHintOf 读缝传入 → S4 段含接力句；返回 undefined → 零追加', () => {
-    const registry = createLoopRegistry()
-    const record = finishRecord({
-      progress: { completed: 8, pending: 0, blocked: 0 },
-    })
-    registry.register(record)
-    registry.awaitHandling(record)
-    const withHint = renderInjection(
-      'sess-a1',
-      registry,
-      undefined,
-      undefined,
-      (slug) =>
-        slug === 'dispatch-loop-hardening'
-          ? { chainId: 'chain-1', position: 1, nextSlug: 'next-node' }
-          : undefined,
-    )
-    expect(withHint).toContain('- 编排：本容器属于自动编排链 chain-1，序位 1')
-    expect(withHint).toContain(
-      '- 编排推进：本容器的收口三段做完后，直接派发下一节点 next-node；未拆解的先拆解再派发，已拆解的直接调 dispatch_task',
-    )
-    const withoutHint = renderInjection('sess-a1', registry)
-    expect(withoutHint).not.toContain('- 编排')
   })
 
   it('评审组三值（spec 条件句 L559 + design 6.2）：专家缺席改派子代理（写明承担职责）；服务在场但三评审键缺席同落子代理态；未提供按在场处理', () => {

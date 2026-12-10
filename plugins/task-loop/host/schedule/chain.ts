@@ -19,6 +19,7 @@ import {
 import type { HandoffSessionFace } from '../progress/index.js'
 import {
   emitForgeDiag,
+  type AgentLookupFace,
   type ForgeDiagEmitFace,
   type ForgeDiagPayload,
 } from '../faces.js'
@@ -335,6 +336,102 @@ export interface RetroDoneJudgeDeps {
   readonly sessionAnchorOf: () => unknown
   /** 诊断发射缝（留痕与 fail-soft warn；缺席 = emitForgeDiag console 兜底） */
   readonly diag?: ForgeDiagEmitFace
+  /**
+   * 节点收口通知缝（bug 2b3a6009）：写事件的同一写点向链 owner 会话发消息——接力指令在
+   * 它可执行的时点送达，不再靠主会话回读循环结束通知。缺席 = warn 一次后只写事件。
+   */
+  readonly notify?: ChainNoticeSink
+}
+
+/** 节点收口通知消息的来源标记（source.kind='forge-schedule' 携 chainId——消费端按编排语境分派） */
+export interface ForgeScheduleNoticeSource {
+  readonly kind: 'forge-schedule'
+  readonly chainId: string
+  readonly form: 'notice'
+  readonly summary: string
+}
+
+/** 编排通知消息（用户消息形态——与 /forge-schedule 建链接力消息同形：id + role/content/source） */
+export interface ForgeScheduleNoticeMessage {
+  readonly id: string
+  readonly role: 'user'
+  readonly content: readonly { readonly type: 'text'; readonly text: string }[]
+  readonly source: ForgeScheduleNoticeSource
+}
+
+export type ChainNoticeSink = (message: ForgeScheduleNoticeMessage) => void
+
+/** 编排通知消息铸造（建链接力消息与节点收口通知共用——形态单源） */
+export function forgeScheduleNoticeMessage(
+  chainId: string,
+  text: string,
+  summary: string,
+): ForgeScheduleNoticeMessage {
+  return {
+    id: crypto.randomUUID(),
+    role: 'user',
+    content: [{ type: 'text', text }],
+    source: { kind: 'forge-schedule', chainId, form: 'notice', summary },
+  }
+}
+
+/** 派发口径句（通知与建链接力消息共用——两处措辞不漂移） */
+export const CHAIN_DISPATCH_WORDING = '未拆解先拆解再派发，已拆解直接派发'
+
+/**
+ * 通知发送器：经 agents 注册表按链 owner 会话 id 现取 agent，以接收者绑定调用 steer
+ * （与 /forge-schedule 建链接力同径）。注册表每次调用现查不缓存（AGENTS 1.6）；会话无
+ * id / 注册表不在场 / agent 无 steer 面均 warn 不抛——通知失败不外溢出检查点写点。
+ */
+export function createChainNoticeSteerer(deps: {
+  readonly agentsOf: () => AgentLookupFace | undefined
+  readonly diag?: ForgeDiagEmitFace
+}): (session: unknown, message: ForgeScheduleNoticeMessage) => void {
+  return (session, message) => {
+    const sessionId = (session as { readonly id?: unknown } | undefined)?.id
+    if (typeof sessionId !== 'string' || sessionId === '') {
+      emitForgeDiag(deps.diag, {
+        level: 'warn',
+        event: 'forge-schedule',
+        message: '编排通知未发送：链 owner 会话锚缺席或无会话 id',
+      })
+      return
+    }
+    const registry = deps.agentsOf()
+    if (registry === undefined || typeof registry.get !== 'function') {
+      emitForgeDiag(deps.diag, {
+        level: 'warn',
+        event: 'forge-schedule',
+        message: `编排通知未发送：agents 注册表不在场（会话 ${sessionId}）`,
+        sessionId,
+      })
+      return
+    }
+    let agent: unknown
+    try {
+      agent = registry.get(sessionId)
+    } catch (cause) {
+      emitForgeDiag(deps.diag, {
+        level: 'warn',
+        event: 'forge-schedule',
+        message: `编排通知未发送：agents.get 抛错（会话 ${sessionId}）——${cause instanceof Error ? cause.message : String(cause)}`,
+        sessionId,
+      })
+      return
+    }
+    const steer = (agent as { readonly steer?: unknown } | null | undefined)
+      ?.steer
+    if (typeof steer !== 'function') {
+      emitForgeDiag(deps.diag, {
+        level: 'warn',
+        event: 'forge-schedule',
+        message: `编排通知未发送：会话 ${sessionId} 的 agent 无 steer 面（会话已关闭/无活根）`,
+        sessionId,
+      })
+      return
+    }
+    steer.call(agent, message)
+  }
 }
 
 /** retro-done 写点判定钩子（service onCheckpointAppended 消费面——同步返回，内部 fail-soft 全包） */
@@ -401,10 +498,10 @@ export function createRetroDoneJudge(deps: RetroDoneJudgeDeps): RetroDoneJudge {
         { action: 'node-done', chainId, slug: row.slug },
         deps.diag,
       )
-      const remaining = state.slugs.filter(
+      const [next] = state.slugs.filter(
         (slug) => slug !== row.slug && !state.done.includes(slug),
       )
-      if (remaining.length === 0) {
+      if (next === undefined) {
         // done ∪ 本行覆盖 slugs——链内最后一个未收口节点收口：补写 stopped（不重读投影）
         appendForgeScheduleEvent(
           session as HandoffSessionFace,
@@ -416,6 +513,35 @@ export function createRetroDoneJudge(deps: RetroDoneJudgeDeps): RetroDoneJudge {
           },
           deps.diag,
         )
+      }
+      // 事件写入之后的同一写点发通知（接力指令在可执行的时点送达）：下一节点 = 首个未收口
+      // 节点（乱序收口时即当前链头，与派发门口径一致）；通知失败不影响已写入的事件。
+      const notice =
+        next === undefined
+          ? forgeScheduleNoticeMessage(
+              chainId,
+              `编排链已全部完成（${chainId}，共 ${String(state.slugs.length)} 个节点：${state.slugs.join(' → ')}）。向用户呈报编排总结，并执行整链收尾。`,
+              `编排链已全部完成：${state.slugs.join(' → ')}`,
+            )
+          : forgeScheduleNoticeMessage(
+              chainId,
+              `编排链节点 ${row.slug} 已收口。立即对下一节点 ${next} 执行 dispatch_task 启动任务循环（${CHAIN_DISPATCH_WORDING}；该节点的循环已在跑则无需重复派发）。`,
+              `编排链节点已收口：${row.slug} → 下一节点 ${next}`,
+            )
+      if (deps.notify === undefined) {
+        warnOnce(
+          'retro-done 编排判定：节点收口通知缝缺席——只写事件不发通知（warn 一次）',
+        )
+        return
+      }
+      try {
+        deps.notify(notice)
+      } catch (cause) {
+        emitForgeDiag(deps.diag, {
+          level: 'warn',
+          event: 'forge-schedule',
+          message: `节点收口通知发送失败（事件已写入，fail-soft）：${cause instanceof Error ? cause.message : String(cause)}`,
+        })
       }
     } catch (cause) {
       // fail-soft 全包：钩子抛错不外溢出 appendCheckpoint
