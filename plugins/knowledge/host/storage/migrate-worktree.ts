@@ -5,13 +5,14 @@
 // · 备份：迁移落库前库文件整份复制为带时间戳的 <dbFile>.backup-<UTC时间戳>——迁移
 //   任何中断后人工回滚的锚；备份失败即中止迁移（下次启动重试，不带病落库）。
 // · 判别不依赖 project 端口（开库装配期应答方未必就绪）：git 可用时经
-//   resolveMainCheckoutRoot 判非首条目；git 不可用/目录不可达时 canonicalWsPath 回退
-//   词法上 MARKER_PATTERN 兜底；全局库行（scope='global'）排除在判别之外。
+//   resolveMainCheckoutRoot 判非首条目；git 不可用且目录不可达时 canonicalWsPath 回退
+//   词法上 MARKER_PATTERN 兜底；git 不可用而目录可达时不判删（无 git 分不清 worktree
+//   与主检出，不删比误删安全）；全局库行（scope='global'）排除在判别之外。
 // · 归并改写：worktree 键的 knowledge_recall_logs.project_id 改写为其主检出键
 //   （历史召回记录不丢）；git 确认为主检出的注册行 project_id 改写为
 //   projectKeyOf(canonical(ws_path))（lib-path resolveProjectKey 口径——先规范化再派生）。
 // · 幂等：标记行（source = 'worktree-row-collapse:v1'）在场即整体跳过（零备份零写入）。
-import { copyFileSync, renameSync } from 'node:fs'
+import { copyFileSync, existsSync, renameSync } from 'node:fs'
 import type Database from '@dsh-forge/lib-db'
 import { projectKeyOf, MARKER_PATTERN } from '@dsh-forge/lib-path'
 import {
@@ -94,12 +95,17 @@ interface RowVerdict {
   readonly confirmedMain: boolean
   /** git 探针成功时的所属主检出根（git 清单首条目——判别与归并共用，欠缺 = fallback 行） */
   readonly mainRoot: string | undefined
+  /** git 探针失败且目录可达被保留的行（不判删——发 warn 诊断） */
+  readonly keptGitUnavailable: boolean
 }
 
 /**
  * 单行判别：git 可用 → 行在其仓 worktree 清单内且非首条目（主检出恒首条目）→ 待删；
- * 清单首条目即该行 → 主检出注册行。git fail-soft / 目录不可达 → canonicalWsPath
- * 词法回退，命中 MARKER_PATTERN 兜底判删。
+ * 清单首条目即该行 → 主检出注册行。git 探针失败时：
+ * · 目录不可达（已回收的 worktree）→ canonicalWsPath 词法回退，命中 MARKER_PATTERN 兜底判删；
+ * · 目录可达 → 不判删——没有 git 分不清 worktree 与主检出，不删比误删安全。迁移一次性
+ *   （标记行），被保留行不会再被本迁移处理，残留的 worktree 注册行由归属解析的二级
+ *   精确命中承接（有意取舍）。
  */
 function judgeRow(wsPath: string, gitRunner: GitPorcelainRunner): RowVerdict {
   const key = canonicalWsPath(wsPath)
@@ -113,13 +119,16 @@ function judgeRow(wsPath: string, gitRunner: GitPorcelainRunner): RowVerdict {
       doomed: inList && keyNorm !== mainNorm,
       confirmedMain: inList && keyNorm === mainNorm,
       mainRoot: probe.entries[0]!.path,
+      keptGitUnavailable: false,
     }
   }
+  const dirReachable = existsSync(wsPath)
   return {
     key,
-    doomed: MARKER_PATTERN.test(key),
+    doomed: dirReachable ? false : MARKER_PATTERN.test(key),
     confirmedMain: false,
     mainRoot: undefined,
+    keptGitUnavailable: dirReachable,
   }
 }
 
@@ -172,10 +181,10 @@ export function runWorktreeRowCollapseMigration(
   const removeRow: WorktreeRowRemover =
     opts.removeRegistryRow ?? deleteRegistryRowCascade
   const verdicts: RowVerdict[] = []
-  let fellBack = 0
+  const keptKeys: string[] = []
   for (const row of listProjectRows(db)) {
     const verdict = judgeRow(row.ws_path, gitRunner)
-    if (verdict.mainRoot === undefined) fellBack += 1
+    if (verdict.keptGitUnavailable) keptKeys.push(verdict.key)
     verdicts.push(verdict)
   }
 
@@ -218,13 +227,13 @@ export function runWorktreeRowCollapseMigration(
     return { removed, rewrittenRecall, rewrittenMain }
   })
 
-  if (fellBack > 0) {
+  if (keptKeys.length > 0) {
     emitStorageDiag(
       opts.emit,
       storageDiag(
         'warn',
         KNOWLEDGE_MIGRATE_EVENT,
-        `worktree 行塌缩：${fellBack} 行 git 探针不可用，MARKER_PATTERN 词法兜底判别`,
+        `worktree 行塌缩：git 探针不可用且目录可达的 ${keptKeys.length} 行不判删（无 git 分不清 worktree 与主检出）：${keptKeys.join(', ')}`,
       ),
     )
   }

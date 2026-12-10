@@ -26,6 +26,8 @@ import {
   type WorktreeRowRemover,
 } from '../../host/storage/migrate-worktree.js'
 import { startSelfHostedStorage } from '../../host/storage/start.js'
+import { KNOWLEDGE_MIGRATE_EVENT } from '../../host/storage/diag.js'
+import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import type { GitPorcelainRunner } from '@dsh-forge/lib-path/project-root'
 
 const roots: string[] = []
@@ -225,6 +227,33 @@ describe('runWorktreeRowCollapseMigration（判别与删除）', () => {
     db.close()
   })
 
+  it('git 不可用且目录可达：路径含保留段的行不判删（主检出误删防线不依赖 git 成功），warn 诊断列出跳过行', () => {
+    const root = tmpRoot()
+    const main = join(root, 'ws-main')
+    const kept = join(root, 'elsewhere', 'worktrees', 'main-checkout')
+    const db = buildOwnershipDb(root, { main, worktree: kept })
+    mkdirSync(join(kept, '.knowledge'), { recursive: true })
+    const throwing: GitPorcelainRunner = () => {
+      throw new Error('git absent')
+    }
+    const diags: DiagEventPayload[] = []
+    const result = runWorktreeRowCollapseMigration(db, {
+      gitRunner: throwing,
+      emit: (p) => diags.push(p),
+    })
+    expect(result.status).toBe('done')
+    expect(result.removedRows).toBe(0)
+    expect(registryPaths(db)).toContain(canonicalWsPath(kept))
+    expect(domainPathsOf(db, kept)).toBe(1)
+    expect(registryPaths(db)).toContain(canonicalWsPath(main))
+    const warns = diags.filter(
+      (d) => d.level === 'warn' && d.event === KNOWLEDGE_MIGRATE_EVENT,
+    )
+    expect(warns).toHaveLength(1)
+    expect(warns[0]!.message).toContain(canonicalWsPath(kept))
+    db.close()
+  })
+
   it('git 不可用且目录不可达：canonicalWsPath 词法回退，ws_path 命中 MARKER_PATTERN 的注册行被删除', () => {
     const root = tmpRoot()
     const main = join(root, 'ws-main')
@@ -245,7 +274,6 @@ describe('runWorktreeRowCollapseMigration（判别与删除）', () => {
     expect(registryPaths(db)).toContain(canonicalWsPath(main))
     db.close()
   })
-
   it('幂等：标记行落账后二次迁移 skipped-done 零删除（连接 total_changes 增量 0）', () => {
     const root = tmpRoot()
     const main = join(root, 'ws-main')
