@@ -1793,6 +1793,29 @@ describe('transition_spec 废弃（discarded）工具面（spec-discard-and-dele
     expect(tool.description).toContain('restore (discarded → draft)')
   })
 
+  it('驳回边（awaiting_approval → draft）标注为仅响应用户显式指令，无「评审发现问题即驳回」表述', () => {
+    const ask = makeAskFace()
+    const tool = createTransitionSpecTool({
+      specs: makeSpecsService('draft') as never,
+      collab: inactiveCollabDeps(ask.face),
+    })
+
+    // 边表派生的合法边列表保留该边与备注必填标注（状态机边表不改）
+    const toDesc = tool.parameters.properties.to?.description ?? ''
+    expect(toDesc).toContain('awaiting_approval→draft (note required)')
+    // 工具描述：该边标注为仅响应用户显式指令
+    expect(tool.description).toContain(
+      'The awaiting_approval → draft edge is also human-only — take it only on an explicit user instruction',
+    )
+    const noteDesc = tool.parameters.properties.note?.description ?? ''
+    expect(noteDesc).toContain(
+      'awaiting_approval → draft edge (explicit user instruction only)',
+    )
+    // 「评审发现问题即驳回」一类表述不回潮
+    expect(tool.description).not.toMatch(/rejection|review found/)
+    expect(noteDesc).not.toMatch(/rejection/)
+  })
+
   it('协作态未声明 user_granted：先经确认弹框，用户未同意 → 不流转（零流转副作用）', async () => {
     const f = makeTransitionSpecFixture({
       from: 'draft',

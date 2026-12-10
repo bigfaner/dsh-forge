@@ -109,7 +109,7 @@ const TRANSITION_SPEC_PARAMETERS = {
   note: {
     type: 'string',
     description:
-      'Transition note; REQUIRED on rejection (awaiting_approval → draft), return (awaiting_acceptance → in_progress), discard (any non-terminal status → discarded), and restore (discarded → draft).',
+      'Transition note; REQUIRED on the human-only awaiting_approval → draft edge (explicit user instruction only), return (awaiting_acceptance → in_progress), discard (any non-terminal status → discarded), and restore (discarded → draft).',
   },
   user_granted: {
     type: 'boolean',
@@ -296,7 +296,7 @@ export function createTransitionSpecTool(deps: {
   // SpecToolDefinition 消费面（编译产物运行期已过 assertObjectJsonSchema，见 schema 契约测试）。
   return defineTool({
     name: TOOL,
-    description: `Transition a spec along its state machine (legal edges: ${SPEC_TRANSITION_EDGES_DESC}). completed is human-only — call it only on an explicit user decision; rejection (awaiting_approval → draft), return (awaiting_acceptance → in_progress), discard (any non-terminal status → discarded), and restore (discarded → draft) require a note. approved→in_progress is an internal mechanical edge with no tool. The transition is written atomically with its ledger entry; the actor is fixed to the conversation tool channel. While the session is in the forge spec collaboration state the tool first asks the user for confirmation (unless user_granted is declared) and then a stage question for review-approval transitions; the instruction is returned as next. On a successful transition the session is automatically anchored to this spec (a forge/spec intent { active: true, slug } is written via the same turn-boundary intent path as enter_spec) — but only when user_granted is true or the user agreed in the confirmation dialog.`,
+    description: `Transition a spec along its state machine (legal edges: ${SPEC_TRANSITION_EDGES_DESC}). completed is human-only — call it only on an explicit user decision. The awaiting_approval → draft edge is also human-only — take it only on an explicit user instruction (it still requires a note). return (awaiting_acceptance → in_progress), discard (any non-terminal status → discarded), and restore (discarded → draft) require a note. approved→in_progress is an internal mechanical edge with no tool. The transition is written atomically with its ledger entry; the actor is fixed to the conversation tool channel. While the session is in the forge spec collaboration state the tool first asks the user for confirmation (unless user_granted is declared) and then a stage question for review-approval transitions; the instruction is returned as next. On a successful transition the session is automatically anchored to this spec (a forge/spec intent { active: true, slug } is written via the same turn-boundary intent path as enter_spec) — but only when user_granted is true or the user agreed in the confirmation dialog.`,
     parameters: TRANSITION_SPEC_PARAMETERS,
     output: {
       schema: TRANSITION_SPEC_OUTPUT_SPEC,
