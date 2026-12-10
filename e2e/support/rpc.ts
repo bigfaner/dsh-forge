@@ -1,4 +1,4 @@
-// e2e renderer RPC 面（fix-37 ① 收编）——forgeInvoke（×9 同体）/ invokeHeat /
+// e2e renderer RPC 面（fix-37 ① 收编）——forgeInvoke（×9 同体）/
 // registerProject（RPC 直注 + 等待收敛）/ selectWorkspaceViaChip 单源。
 // DTO 手抄面（ProjectSummaryLike/RegisterResultLike ×5——fix-37 ⑤）改 import contracts
 // typed DTO（纯类型单源，两侧各自引包防 schema 漂移——TECH-rpc-002）。
@@ -43,37 +43,6 @@ export async function forgeInvoke<T>(
     { ch: channel, args: payload },
   )
   return data as T
-}
-
-/** heat 通道专用（Map 经 Playwright 通道退化为普通对象——页内先转 entries，Node 侧重建） */
-export async function invokeHeat(
-  page: Page,
-  projectId: string,
-): Promise<Map<number, number>> {
-  const entries = await page.evaluate(async (id) => {
-    const forge = (
-      globalThis as {
-        dshForge?: {
-          invoke(
-            c: string,
-            p?: unknown,
-          ): Promise<{ ok: boolean; data?: unknown; message?: string }>
-        }
-      }
-    ).dshForge
-    const envelope = await forge!.invoke('forge:knowledge/heat', {
-      projectId: id,
-    })
-    if (!envelope.ok)
-      throw new Error(`forge RPC heat 失败：${JSON.stringify(envelope)}`)
-    const heat = envelope.data as Map<number, number>
-    return heat instanceof Map
-      ? [...heat.entries()]
-      : Object.entries(heat as Record<string, number>).map(
-          ([k, v]) => [Number(k), v] as [number, number],
-        )
-  }, projectId)
-  return new Map(entries as readonly [number, number][])
 }
 
 /**
