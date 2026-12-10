@@ -194,7 +194,7 @@ describe('forge 声明面守卫（package.json 骨架期全量）', () => {
     }
   })
 
-  it('依赖面：peerDeps cordis 4.1.0 + devDeps 限构建期内联（含 lib-api/lib-util workspace 子出口契约件——plugin-interaction-contract M1/M2）+ dependencies 恰六件相对 file: 依赖（五件 + 观察面 plugin-dep-watcher）', () => {
+  it('依赖面：peerDeps cordis 4.1.0 + devDeps 限构建期内联（含 lib-api/lib-util workspace 子出口契约件——plugin-interaction-contract M1/M2）+ dependencies 恰五件相对 file: 依赖', () => {
     expect(pkg.peerDependencies).toEqual({ '@deepseek-ai/cordis': '4.1.0' })
     expect(Object.keys(pkg.devDependencies ?? {}).sort()).toEqual(
       [
@@ -213,7 +213,6 @@ describe('forge 声明面守卫（package.json 骨架期全量）', () => {
       '@dsh-forge/task-loop',
       '@dsh-forge/expert-squad',
       '@dsh-forge/knowledge',
-      '@dsh-forge/plugin-dep-watcher',
     ]
     expect(deps.sort()).toEqual([...fileDeps].sort())
     for (const name of fileDeps) {

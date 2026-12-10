@@ -63,7 +63,6 @@ const SIX_ROW_IDS = [
   'spec',
   'task-loop',
   'knowledge',
-  'plugin-dep-watcher',
 ]
 const FIVE = [
   'project',
@@ -89,7 +88,7 @@ describe('forge patch 六插行契约', () => {
     expect(patchYaml).toContain('- insert:')
   })
 
-  it('顶层行恰十条 = registry default 覆写行（默认预设 = Forge模式——dsh-forge host presets/cordis.patch.yml 同款形态）+ 六插行 + 观察面 plugin-dep-watcher 插行 + preset-forge + preset-headhunter（序 pin——六插行激活官方默认路径；preset-headhunter 正本自含承带——WYSIWYG 铁律）', () => {
+  it('顶层行恰九条 = registry default 覆写行（默认预设 = Forge模式——dsh-forge host presets/cordis.patch.yml 同款形态）+ 六插行 + preset-forge + preset-headhunter（序 pin——六插行激活官方默认路径；preset-headhunter 正本自含承带——WYSIWYG 铁律）', () => {
     expect(rows.map((r) => r.id)).toEqual([
       'agent-preset-registry',
       ...SIX_ROW_IDS,
@@ -124,15 +123,13 @@ describe('forge patch 六插行契约', () => {
     }
   })
 
-  it('五件 + 观察面 plugin-dep-watcher 相对 file: 依赖全量声明（发布树归一闭包——纯复制物化，零 registry）；lib-api workspace 事件契约件归 devDependencies（M1 spec-transition 诊断，构建期内联）', () => {
+  it('五件相对 file: 依赖全量声明（发布树归一闭包——纯复制物化，零 registry）；lib-api workspace 事件契约件归 devDependencies（M1 spec-transition 诊断，构建期内联）', () => {
     const deps = pkg.dependencies ?? {}
     const expected = FIVE.map((m) => `@dsh-forge/${m}`)
-    const watcher = '@dsh-forge/plugin-dep-watcher'
-    expect(deps[watcher], '缺 file: 依赖：观察面').toMatch(/^file:\.\.\//)
     for (const name of expected) {
       expect(deps[name], `缺 file: 依赖：${name}`).toMatch(/^file:\.\.\//)
     }
-    expect(Object.keys(deps).sort()).toEqual([...expected, watcher].sort())
+    expect(Object.keys(deps).sort()).toEqual([...expected].sort())
     expect(pkg.devDependencies?.['@dsh-forge/lib-api']).toBe('workspace:*')
   })
 })

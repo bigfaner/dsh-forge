@@ -288,9 +288,6 @@ importers:
       '@dsh-forge/knowledge':
         specifier: file:../knowledge
         version: link:../knowledge
-      '@dsh-forge/plugin-dep-watcher':
-        specifier: file:../plugin-dep-watcher
-        version: link:../plugin-dep-watcher
       '@dsh-forge/project':
         specifier: file:../project
         version: link:../project

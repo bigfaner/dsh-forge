@@ -1,17 +1,17 @@
 // 聚合打包发布流水线（plugin-forge-combo 1.12——G1 打包门；forge-aggregate-bundle 1.7
 // bundle 变体定形）。字段驱动纯物化器：读各包 package.json 的 dsh 声明字段 → 组装发布
-// 树（七包共置）→ 重写 forge 依赖为相对 file: → manifest 版本清单 + 一致性机检 →
+// 树（六包共置）→ 重写 forge 依赖为相对 file: → manifest 版本清单 + 一致性机检 →
 // 发布树字段自检（R3-dsh-dev②：对发布树副本逐包 patch 路径解析 + dsh.client 文件存在
-// 性检查，出树前堵拷贝遗漏）→ tgz。bundle 变体 = 发布树归一交付物（forge 七插行 patch
-// + 六件 file: 依赖闭包——聚合 Bundle 主通道安装物）：自包含交付目录按 npm 包布局
+// 性检查，出树前堵拷贝遗漏）→ tgz。bundle 变体 = 发布树归一交付物（forge 六插行 patch
+// + 五件 file: 依赖闭包——聚合 Bundle 主通道安装物）：自包含交付目录按 npm 包布局
 // （根 package/）打成 forge-bundle-<版本>.tgz。安装口径：成员是 forge 的 file: 依赖，
 // 只有 file: 目录装法会物化成员——裸目录/link: 不装 link 目标的依赖，tgz 内的
 // file:./members 按安装方根目录解析而失败（pnpm 10.34.5 / 11.7.0 实测
 // ERR_PNPM_LINKED_PKG_DIR_NOT_FOUND），故 tgz 仅归档、安装一律走 file:<bundle 目录>；
-// solo 变体（CT-DISK-09 路 C 终态安装物）：剥离全部相对 file: 依赖（成员自带插行语义
-// 在成员侧——六件同构，观察面 plugin-dep-watcher 随成员清单单源同构处理）。deep 单文件 tgz 变体随 deep 通道退役删除（forge-aggregate-bundle 1.7）。
+// solo 变体（CT-DISK-09 路 C 终态安装物）：剥离五条相对 file: 依赖（五件自带插行语义
+// 在五件侧）。deep 单文件 tgz 变体随 deep 通道退役删除（forge-aggregate-bundle 1.7）。
 // freshness 自动编译门（自 deep-build.mjs 迁入——plugins/forge/scripts/freshness.mjs）
-// 在 assembleRelease 入口前置：出树前逐件 run-once 自动编译成员件 + forge + 代际双校验。
+// 在 assembleRelease 入口前置：出树前逐件 run-once 自动编译五件 + forge + 代际双校验。
 // run-once CLI：node scripts/package-release.mjs [--root <dir>] [--out <dir>] [--no-tarball]
 import {
   cpSync,
@@ -34,8 +34,8 @@ const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const FORGE_DIR_REL = join('plugins', 'forge')
 const SOLO_REL = join('solo', 'forge')
 // 自包含 bundle 交付目录（forge-aggregate-bundle 1.16——staging 孤立根除）：forge 壳 +
-// members/<pkg> 六件全闭包内嵌，forge 依赖改 file:./members/<pkg>（in-tree 相对路径随目录
-// 走）→ 交付目录任意复制/搬移/install 均 self-contained。发布树七包共置形态继续作为
+// members/<pkg> 五件全闭包内嵌，forge 依赖改 file:./members/<pkg>（in-tree 相对路径随目录
+// 走）→ 交付目录任意复制/搬移/install 均 self-contained。发布树六包共置形态继续作为
 // monorepo 开发态通道，两者并存机检分开。
 // bundle 目录直铺（用户裁定 2026-11-24）：交付目录 = release/forge-bundle/{version}/bundle/
 // 本体——forge 壳落在 bundle/ 根，不再多套 bundle/forge/ 子目录。
@@ -46,7 +46,7 @@ const BUNDLE_REL = join('bundle')
 // 交付目录仍补发 pnpm-workspace.yaml（allowBuilds 空批准表）——独立目录无 workspace 上游，
 // 保留 ignored-builds 门消音壳（闭包内零安装脚本即空表通过）。
 // WYSIWYG 铁律（用户裁定 2026-11-22）：交付 cordis.patch.yml = forge 正本逐字节原样，
-// 打包脚本零改写。正本自含 bundle 全量内容（七插行 + preset-forge + preset-headhunter
+// 打包脚本零改写。正本自含 bundle 全量内容（六插行 + preset-forge + preset-headhunter
 // + 双 preset 子树技能实例），本脚本对 patch 只做只读恒等校验；preset-headhunter 搬移、
 // tool-exclude-office 行名重写、skills 行增补、成员非插行承带对账（NON_CARRY_EXEMPT/
 // patchOutsideFirstInsertIds）等改写面已随形态全部退役（exclude 行退役判例 bug bfd37960）。
@@ -83,8 +83,7 @@ export function patchInsertEntryNames(patchText) {
   return out
 }
 
-/** 成员包发现：forge package.json dependencies 的相对 file: 条目（字段驱动，零硬编码清单——
- * 成员随依赖清单单源，观察面 plugin-dep-watcher 入列即随行）。
+/** 六包发现：forge package.json dependencies 的相对 file: 条目（字段驱动，零硬编码清单）。
  * 非成员依赖（组合目标插件 agent-preset/skill-filesystem 等 registry 条目）跳过——
  * 它们按 dependencies 原样进交付目录（generation 从 npm 解析，非 file: 闭包成员）。 */
 export function discoverPackages(repoRoot) {
@@ -181,7 +180,7 @@ function copyPackageToTree(sourceDir, treePkgDir, { deps } = {}) {
   return manifest
 }
 
-/** solo 变体 dependencies：全部 file: 依赖剥离（成员插行语义在成员侧，forge 侧单行自插激活不变——观察面行随正本承带与五成员行同构） */
+/** solo 变体 dependencies：五条 file: 依赖全剥离（五插行语义在五件侧，forge 侧单行自插激活不变） */
 export function soloDependencies(forgeManifest) {
   const deps = { ...forgeManifest.dependencies }
   for (const [name, spec] of Object.entries(deps)) {
@@ -208,8 +207,8 @@ export function bundleDependencies(forgeManifest) {
 }
 
 /**
- * 聚合发布树组装（bundle 变体主通道）：freshness 门入口前置（成员件 + forge 自动编译 +
- * 代际双校验——圆桌裁定迁移与删除同提交，freshness 门自 1.7 起归属本链）→ outDir 清空重建 → 七包共置
+ * 聚合发布树组装（bundle 变体主通道）：freshness 门入口前置（五件 + forge 自动编译 +
+ * 代际双校验——圆桌裁定迁移与删除同提交，freshness 门自 1.7 起归属本链）→ outDir 清空重建 → 六包共置
  * 拷贝（forge deps 重写为相对 file:）→ solo 变体产出 → manifest 落盘 → bundle tgz。
  * 返回 { treeDir, manifestPath, tarballPath, warnings }。
  * @param {{ repoRoot?: string, outDir?: string, tarball?: boolean, freshness?: boolean }} [opts]
@@ -237,7 +236,7 @@ export function assembleRelease({
   mkdirSync(outDir, { recursive: true })
   const warnings = []
   const treeDirs = {}
-  // 第一遍：成员件拷贝（零依赖重写）+ forge 拷贝
+  // 第一遍：五件成员拷贝（零依赖重写）+ forge 拷贝
   const forgeEntry = packages[0]
   const forgeTreeDir = join(outDir, 'forge')
   copyPackageToTree(forgeEntry.sourceDir, forgeTreeDir)
@@ -273,7 +272,7 @@ export function assembleRelease({
       readJson(join(dir, 'package.json')).version,
     ]),
   )
-  // solo 变体：forge 树副本 + 全部 file: 依赖剥离（成员自带插行语义在成员侧，forge patch 原样随副本）
+  // solo 变体：forge 树副本 + 五条 file: 依赖剥离（五件自带插行语义在五件侧，forge patch 原样随副本）
   const soloDir = join(outDir, SOLO_REL)
   const soloManifest = {
     ...forgeManifest,
@@ -284,7 +283,7 @@ export function assembleRelease({
     join(soloDir, 'package.json'),
     `${JSON.stringify(soloManifest, null, 2)}\n`,
   )
-  // 自包含 bundle 交付目录：forge 壳 + members/<pkg> 成员全闭包拷贝 + 依赖改指 file:./members/<pkg>
+  // 自包含 bundle 交付目录：forge 壳 + members/<pkg> 五件全闭包拷贝 + 依赖改指 file:./members/<pkg>
   const bundleDir = join(outDir, BUNDLE_REL)
   copyPackageToTree(forgeEntry.sourceDir, bundleDir)
   for (const entry of packages.slice(1)) {
@@ -306,7 +305,7 @@ export function assembleRelease({
     '# 生成文件（scripts/package-release.mjs）——交付目录 pnpm 构建批准表：闭包零安装脚本（持久层 node:sqlite 内置模块），空表仅消 ignored-builds 门。\nallowBuilds: {}\n',
   )
   // WYSIWYG 只读恒等校验（正本自含化——交付 patch = forge 正本逐字节原样，零改写）：
-  // 正本自含 bundle 全量（七插行 + preset-forge + preset-headhunter + 双 preset 子树
+  // 正本自含 bundle 全量（六插行 + preset-forge + preset-headhunter + 双 preset 子树
   // 技能实例），任何改写/增补面已退役；不等即红（出树前堵截）。前置断言（正本在场 +
   // 含 insert 块）并入恒等校验——基座断裂即不等即红。
   const bundlePatchPath = join(bundleDir, 'cordis.patch.yml')
@@ -401,8 +400,8 @@ export function verifyPackageFields(pkgDir, label) {
 
 /**
  * 发布树整树机检：逐包字段自检 + manifest 版本一致性 + files 拷贝完整性 +
- * forge bundle 七插行断言（forge 自插行 + 成员插行——七插行随成员清单单源）+
- * 成员各件自带插行断言（solo 语义在成员侧）+ forge file: 依赖快层契约断言
+ * forge bundle 六插行断言（forge 自插行 + 成员插行——六插行随成员清单单源）+
+ * 五件各件自带插行断言（solo 语义在五件侧）+ forge file: 依赖快层契约断言
  * （指称恰落发布树兄弟目录且包名吻合）+ solo 变体 file: 剥离与 patch 正本一致。
  */
 export function verifyReleaseTree(treeDir, { repoRoot = REPO_ROOT } = {}) {
@@ -434,7 +433,7 @@ export function verifyReleaseTree(treeDir, { repoRoot = REPO_ROOT } = {}) {
       if (!existsSync(join(dir, rel)))
         violations.push(`${entry.name}: files 条目拷贝遗漏：${rel}`)
     }
-    // 成员各件自带插行断言（solo 语义在成员侧——plain dependency 不进层，成员单装
+    // 五件各件自带插行断言（solo 语义在五件侧——plain dependency 不进层，五件单装
     // 靠自带插行激活；forge 单行自插后成员 patch 不得被误剥）
     if (entry !== packages[0]) {
       const memberPatchRel = srcPkg.dsh?.bundle?.patch
@@ -469,7 +468,7 @@ export function verifyReleaseTree(treeDir, { repoRoot = REPO_ROOT } = {}) {
     if (manifest.packages?.[entry.name] === undefined)
       violations.push(`${entry.name}: manifest 版本清单缺条目`)
   }
-  // forge bundle 七插行断言（forge-aggregate-bundle 形态：forge 自插行 + 成员插行，
+  // forge bundle 六插行断言（forge-aggregate-bundle 形态：forge 自插行 + 成员插行，
   // 顺序随成员清单单源）+ file: 依赖快层契约断言（指称恰落发布树兄弟目录——file: 孤立
   // 风险快层落测，圆桌裁定双层落测之快层；e2e 副本独立存活归收口断言）
   const forgeTreeDir = join(treeDir, 'forge')
@@ -513,7 +512,7 @@ export function verifyReleaseTree(treeDir, { repoRoot = REPO_ROOT } = {}) {
       }
     }
   }
-  // solo 变体：file: 全剥离 + forge patch 插行与源正本一致 + 字段自检
+  // solo 变体：五条 file: 全剥离 + forge patch 单行自插（与源正本一致）+ 字段自检
   const soloDir = join(treeDir, 'solo', 'forge')
   if (!existsSync(join(soloDir, 'package.json'))) {
     violations.push('solo 变体缺席（solo/forge）')
@@ -564,7 +563,7 @@ export function verifyReleaseTree(treeDir, { repoRoot = REPO_ROOT } = {}) {
 }
 
 /**
- * 自包含 bundle 交付目录机检（闭包完整性断言）：forge 壳在场 + members/<pkg> 成员逐件
+ * 自包含 bundle 交付目录机检（闭包完整性断言）：forge 壳在场 + members/<pkg> 五件逐件
  * 在场（package.json + files[] 拷贝完整 + 字段自检 + 自带插行随包）+ forge file: 依赖
  * 全部 in-tree（恰 file:./members/<short> 形态、指称在场、包名吻合、零目录外指称）。
  */

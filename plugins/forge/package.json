@@ -1,6 +1,6 @@
 {
   "name": "@dsh-forge/forge",
-  "version": "0.39.0",
+  "version": "0.39.1",
   "private": true,
   "type": "module",
   "description": "forge 全家桶：一次安装获得完整交付流水线——任务规格、任务循环、专家团、知识库与 Forge/猎头双预设模式。",
@@ -54,7 +54,6 @@
   "dependencies": {
     "@dsh-forge/expert-squad": "file:../expert-squad",
     "@dsh-forge/knowledge": "file:../knowledge",
-    "@dsh-forge/plugin-dep-watcher": "file:../plugin-dep-watcher",
     "@dsh-forge/project": "file:../project",
     "@dsh-forge/spec": "file:../spec",
     "@dsh-forge/task-loop": "file:../task-loop"
