@@ -128,6 +128,11 @@ const WHITELIST: readonly {
     reason:
       'migration digest fixture 字面（combo-assembly 迁移账本假数据键——非域引用）',
   },
+  {
+    pattern: /knowledge-worktree-multi-checkout §/,
+    reason:
+      '测试标题里的 spec 容器名引用（knowledge-worktree-multi-checkout 的 project 侧用例叙述——非域引用）',
+  },
 ]
 
 const ROOTS = ['plugins/project/ui', 'plugins/project/host']
