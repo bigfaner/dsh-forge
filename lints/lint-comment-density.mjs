@@ -10,8 +10,10 @@
 // 各包 scripts/ 子树。lints/ 自身不在计数面。
 // 测试文件域：位于根 tests/ 目录，或文件名含 .test. / .spec.。
 // 基线 lints/lint-comment-density.baseline.json 为计数级 { files: { 文件: 注释行数 } }
-// （同 lint-tool-schema.baseline.json 形态）：基线为空时只报告不拦截——比对规则与初始基线由后续
-// 任务接入；接入后实际 ≤ 记录值放行、超出逐条报红、少于记录值提示下调（只减不增）、归零删条目。
+// （同 lint-tool-schema.baseline.json 形态）：实际 ≤ 记录值放行、超出逐条报红、少于记录值
+// 提示下调（只减不增）、归零删条目。边界照 lint-tool-schema.mjs:555-564：基线文件存在但为
+// 空对象时报错要求删除基线文件与放行分支（缩空即删基线）；基线文件缺席时视为空——不报
+// 「路径不存在」，只报告不拦截（比对规则与初始基线由后续任务接入）。
 // 不在基线中的新路径按纯机械规则判定，不设任何登记通道（用户裁决 2026-12-10）：
 // 注释行数不超过 max(1 行, 非空行的 5%) 即放行；本轮有旧基线路径消失且新路径注释行合计
 // 不超过消失条目的合计，视为移动或拆分放行——该判定在全部文件扫完后统一做，不逐文件提前判。
@@ -365,9 +367,15 @@ function main() {
     )
     process.exit(1)
   }
+  // 边界（照 lint-tool-schema.mjs:555-564）：文件存在但为空对象 → 报错要求删除（缩空即删基线）；
+  // 文件缺席 → 视为空，容忍（不报「路径不存在」）。
+  if (baseline.exists && baseline.counts.size === 0) {
+    console.error(`${TAG} 基线缩空——删除基线文件与放行分支（缩空即删基线）`)
+    process.exit(1)
+  }
   if (baseline.counts.size === 0) {
     console.log(
-      `${TAG} 比对未启用（基线为空，初始基线与拦截规则由后续任务接入）：${scanned.size} 个文件、注释行 ${totalComment} / 非空行 ${totalNonEmpty}（其中测试文件注释行 ${testComment}）、${Date.now() - t0}ms`,
+      `${TAG} 比对未启用（基线缺席视为空，初始基线与拦截规则由后续任务接入）：${scanned.size} 个文件、注释行 ${totalComment} / 非空行 ${totalNonEmpty}（其中测试文件注释行 ${testComment}）、${Date.now() - t0}ms`,
     )
     return
   }
