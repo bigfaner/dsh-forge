@@ -102,7 +102,7 @@ describe('静态四查汇总（逐查正本 = plugins/forge/tests/boundary.test.
   it('① import 白名单（禁 db / 跨插件 import）', () => {
     const ALLOWED = [
       /^@dsh-forge\/(?:project|spec|task-loop|expert-squad|knowledge)(?:\/(?:client|typert))?$/,
-      /^@dsh-forge\/lib-diag$/,
+      /^@dsh-forge\/lib-diag(?:\/appender)?$/,
       /^@dsh-forge\/lib-api\/(?:plugin-events|plugin-contracts|expert-squad)$/,
       /^@deepseek-ai\/cordis$/,
       /^\./,
