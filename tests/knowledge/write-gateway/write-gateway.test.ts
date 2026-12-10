@@ -766,8 +766,14 @@ describe('CT-WG-15 confirm：升格与 CAS（WG-G6，裁决 #9）', () => {
     expect(fmOf(v2.filePath).status).toBe('confirmed') // 目标版升格（正本权威）
     expect(fmOf(v1.filePath).status).toBe('superseded') // 旧版同事务降级
     expect(fmOf(v1.filePath).confirmed_at).toBeDefined() // 曾审标记保留
-    expect(confirmEvents(w.events)).toHaveLength(2) // knowledge-confirm 逐例埋点（V1 前置 + V2 升格）
-    expect(confirmEvents(w.events).at(-1)!.message).toContain(v2.versionTs)
+    // 随 knowledge-worktree-multi-checkout（§3.2 覆写保护）：confirm 事件域新增探针兜底
+    // warn（测试临时目录无 git → 探针失败放行记账）——升格埋点按 info 级分流计数
+    const embeds = confirmEvents(w.events).filter((e) => e.level === 'info')
+    expect(embeds).toHaveLength(2) // knowledge-confirm 逐例埋点（V1 前置 + V2 升格）
+    expect(embeds.at(-1)!.message).toContain(v2.versionTs)
+    const probeWarns = confirmEvents(w.events).filter((e) => e.level === 'warn')
+    expect(probeWarns).toHaveLength(3) // 覆写保护探针兜底（v1 一版 + v2 两版，逐版本文件各一次）
+    expect(probeWarns[0]!.message).toContain('覆写前未提交改动检查不可用')
     w.storage.close()
   })
   it('O2 CAS 失败：已归并（merged_into≠空）→ confirm 拒 + 状态零变更', async () => {

@@ -111,7 +111,11 @@ function collector(): {
 function migrateEvents(
   events: readonly DiagEventPayload[],
 ): DiagEventPayload[] {
-  return events.filter((e) => e.event === 'knowledge-migrate')
+  // 随 knowledge-worktree-multi-checkout：knowledge-migrate 事件域新增 worktree 行塌缩
+  // 迁移事件（与种子迁移同域）——按消息关键词分流，只取种子迁移自己的事件
+  return events.filter(
+    (e) => e.event === 'knowledge-migrate' && !e.message.includes('塌缩'),
+  )
 }
 
 function rebuildEvents(
@@ -307,7 +311,9 @@ describe('CT-seed-migration-4（J1-4：entries 零迁 + 首用 rebuild 再生）
       emit,
     })!
     expect(storage.migration?.status).toBe('migrated')
-    // 迁移后 entries 初建为空（不携带旧缓存行）
+    // 随 knowledge-worktree-multi-checkout：塌缩迁移提交后按注册行全集再生索引一次
+    //（start.ts 迁移收口 rebuild）——存量 .knowledge 语料在迁移完成时点即收敛入索引，
+    // 「entries 初建为空 + 首用 rebuild 再生」前提改为「迁移收口即再生」
     expect(
       storage.db
         .prepare<
@@ -315,9 +321,9 @@ describe('CT-seed-migration-4（J1-4：entries 零迁 + 首用 rebuild 再生）
           { n: number }
         >(`SELECT COUNT(*) AS n FROM knowledge_entries`)
         .get()?.n,
-    ).toBe(0)
+    ).toBe(4)
 
-    // 首用知识消费（五通道之一）：首用 rebuild 自动再生索引全集
+    // 首用知识消费（五通道之一）：索引已收敛，直接返回全集
     const projectId = 'p-seed'
     const service = createKnowledgeService({
       db: storage.db,
@@ -326,15 +332,14 @@ describe('CT-seed-migration-4（J1-4：entries 零迁 + 首用 rebuild 再生）
     })
     const cards = await service.listEntries({ projectId })
     expect(cards).toHaveLength(4) // 再生全集 = fixture corpus 全集
-    const rebuilds = rebuildEvents(events)
-    expect(rebuilds.length).toBe(1) // knowledge-index-rebuild 事件产生（静默重建 warn 级）
-    expect(rebuilds[0]!.level).toBe('warn')
-    expect(rebuilds[0]!.message).toContain('indexed=4')
+    // 索引已在迁移收口收敛 → 首用消费零补重建（rebuildMissingIndex 仅项目级零行触发；
+    // 首用 rebuild 触发面由下方 boundary-零知识项目用例继续承担）
+    expect(rebuildEvents(events)).toHaveLength(0)
 
-    // 再次消费同一查询：结果一致 + 零重复 rebuild 副作用（幂等）
+    // 再次消费同一查询：结果一致 + 零 rebuild 副作用（幂等）
     const again = await service.listEntries({ projectId })
     expect(again.map((c) => c.title)).toEqual(cards.map((c) => c.title))
-    expect(rebuildEvents(events)).toHaveLength(1)
+    expect(rebuildEvents(events)).toHaveLength(0)
     storage.close()
   })
 

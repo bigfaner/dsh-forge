@@ -352,7 +352,9 @@ describe('CT-isolated-profile-3（J3-3：对照面隔离——config 未命中�
           },
         },
       ),
-    ).rejects.toThrow(/not bound to a registered project|no session workspace/)
+      // 随 knowledge-worktree-multi-checkout（fix-10 文案收敛）：解析未命中的 fail-loud
+      // 裸错统一为「项目不存在：<键>（未注册或已移除）」——不再暴露解析链内部措辞
+    ).rejects.toThrow(/项目不存在/)
     dispose()
 
     // 无本项目注册表副作用（不落行、不误写——全局行零注册：dshHomePath 服务缺席降级）
