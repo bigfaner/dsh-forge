@@ -299,6 +299,22 @@ describe('问询材料（renderEscalationAsk——纯函数，reason 原文 + �
     })
     expect(abort.question).toContain('4 次')
 
+    const noSettlement = renderEscalationAsk({
+      kind: 'worker-no-settlement',
+      ownerSessionId: OWNER,
+      source: SOURCE,
+      taskKey: 'feat-x/2.5',
+      attempts: 1,
+      workerSessionId: 'worker-sess-7',
+      report:
+        'worker run ended without a settlement (stopReason: completed): # 质量门报告\n全部门通过',
+    })
+    expect(noSettlement.question).toContain('跑完了但没有结算')
+    expect(noSettlement.detail).toContain('worker-sess-7')
+    expect(noSettlement.detail).toContain('submit_task 代为结算')
+    expect(noSettlement.detail).toContain('不要按原简报重跑')
+    expect(noSettlement.detail).toContain('全部门通过')
+
     const rateLimit = renderEscalationAsk({
       kind: 'rate-limit',
       ownerSessionId: OWNER,

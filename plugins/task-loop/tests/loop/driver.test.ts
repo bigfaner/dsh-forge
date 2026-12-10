@@ -3469,25 +3469,81 @@ describe('回合终止原因路由（d5c4a1fa + f7843d54 候选 c 挂起径）',
     await built.driver.stop({ ownerSessionId: OWNER })
   })
 
-  it('回归锚：跑完未结算（stopReason: completed，协议违约）重入零退避零真化（既有幂等重入语义不回归）', async () => {
-    const at: number[] = []
+  it('跑完未结算（stopReason: completed，协议违约——bug 03e613cb）：不自动重试，首次即挂起上浮主会话；任务保持 in_progress 零真化（可代结算）', async () => {
+    const diag: Array<{ level: string; event: string; message: string }> = []
     const built = build({
-      claim: [claimed(), claimed()],
+      claim: [claimed(), claimed(), NO_TASK],
       stats: [
         statsOf({ pending: 1 }),
         statsOf({ in_progress: 1 }),
         statsOf({ in_progress: 1 }),
+        statsOf({ in_progress: 1 }),
+        statsOf({ completed: 1 }),
+        statsOf({ completed: 1 }),
       ],
-      query: [queryOf('in_progress')],
-      backoffBaseMs: 200,
+      query: [queryOf('in_progress'), queryOf('completed')],
+      diag: (p) => diag.push(p),
     })
+    built.spawn.setBehavior(async (n) => ({
+      workerSessionId: `worker-${n}`,
+      result: Promise.resolve({
+        stopReason: 'completed',
+        output: '质量门报告：tsc 0 / lint 0 / spec 全绿',
+      }),
+      dispose: async () => {},
+    }))
+    await built.driver.start({
+      source: SOURCE,
+      ownerSessionId: OWNER,
+      parent: {},
+    })
+    const suspended = await untilSuspended(built.driver)
+    // 同一份简报重跑必然复现同一失误——零重跑
+    expect(built.spawn.requests).toHaveLength(1)
+    // interrupted 态不可代结算：上浮径不真化，任务留 in_progress
+    expect(built.h.transitions).toEqual([])
+    expect(suspended.escalation).toEqual({
+      kind: 'worker-no-settlement',
+      ownerSessionId: OWNER,
+      source: SOURCE,
+      taskKey: 'feat-x/2.5',
+      attempts: 1,
+      workerSessionId: 'worker-1',
+      report: expect.stringContaining('质量门报告：tsc 0'),
+    })
+    expect(diag.find((d) => d.event === 'loop-no-settlement')).toMatchObject({
+      level: 'warn',
+    })
+    expect(
+      diag.find((d) => d.event === 'loop-no-settlement')?.message,
+    ).toContain('不重试，上浮主会话')
+    expect(
+      built.progressCalls.filter((e) => e.scenario === S.suspendNoSettlement),
+    ).toHaveLength(1)
+    await built.driver.stop({ ownerSessionId: OWNER })
+  })
+
+  it('未结算但停因非正常结束（max_tokens / error）：不属协议违约，维持自动重试阶梯', async () => {
+    const built = build({
+      claim: [claimed(), claimed(), NO_TASK],
+      stats: [
+        statsOf({ pending: 1 }),
+        statsOf({ in_progress: 1 }),
+        statsOf({ in_progress: 1 }),
+        statsOf({ in_progress: 1 }),
+        statsOf({ completed: 1 }),
+        statsOf({ completed: 1 }),
+      ],
+      query: [queryOf('in_progress'), queryOf('completed')],
+    })
+    let calls = 0
     built.spawn.setBehavior(async (n) => {
-      at.push(Date.now())
+      calls += 1
       return {
         workerSessionId: `worker-${n}`,
         result: Promise.resolve({
-          stopReason: 'completed',
-          output: 'ran out of turns without submit',
+          stopReason: calls === 1 ? 'max_tokens' : 'end_turn',
+          output: calls === 1 ? '输出被截断' : 'done',
         }),
         dispose: async () => {},
       }
@@ -3497,16 +3553,8 @@ describe('回合终止原因路由（d5c4a1fa + f7843d54 候选 c 挂起径）',
       ownerSessionId: OWNER,
       parent: {},
     })
-    const suspended = await untilSuspended(built.driver)
-    expect(built.spawn.requests).toHaveLength(4)
-    expect(at[1]! - at[0]!).toBeLessThan(100) // 零退避——立即幂等重入
-    expect(built.h.transitions).toEqual([
-      expect.objectContaining({ taskId: 't-1', toStatus: 'interrupted' }),
-    ]) // 重试径零真化；仅超限挂起径一次
-    expect(suspended.escalation).toMatchObject({
-      kind: 'worker-abort-over-limit',
-    })
-    await built.driver.stop({ ownerSessionId: OWNER })
+    await untilSettled(built.driver)
+    expect(calls).toBe(2)
   })
 })
 
@@ -4619,7 +4667,7 @@ describe('1.5 发射点扩展：retry 族场景码（⑪⑫——自动重试径
     })
   })
 
-  it('⑫b 跑完未结算分桶（spawn-false-alarm）：diag 冠「跑完未结算」非「异常退出」——重入后成功收口', async () => {
+  it('⑫b 跑完未结算分桶（spawn-false-alarm）：diag 冠「跑完未结算」非「异常退出」——停因非正常结束（截断）时重入后成功收口', async () => {
     const diag: Array<{ level: string; event: string; message: string }> = []
     const built = build({
       claim: [claimed(), claimed(), NO_TASK],
@@ -4640,8 +4688,9 @@ describe('1.5 发射点扩展：retry 族场景码（⑪⑫——自动重试径
       if (calls === 1) {
         return {
           workerSessionId: `worker-${n}`,
+          // 输出被截断（非正常结束）：未结算但可重试——与「做完了没交卷」分流
           result: Promise.resolve({
-            stopReason: 'completed',
+            stopReason: 'max_tokens',
             output: 'fix-4 完成，两 bug 两阶段落库闭环……',
           }),
           dispose: async () => {},

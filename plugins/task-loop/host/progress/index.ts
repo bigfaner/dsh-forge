@@ -89,6 +89,7 @@ export const FORGE_PROGRESS_SCENARIO = {
   suspendSpawnRateLimited: 'suspend/spawn-rate-limited',
   suspendWorkerRateLimited: 'suspend/worker-rate-limited',
   suspendAbortOverLimit: 'suspend/abort-over-limit',
+  suspendNoSettlement: 'suspend/no-settlement',
   suspendLandingRejected: 'suspend/landing-rejected',
   suspendRecurrenceEscalation: 'suspend/recurrence-escalation',
   // S2b 暂停在飞任务挂起（transition_task 在飞径——driver.pause 写点；现有挂起场景码皆异常挂起，不复用）

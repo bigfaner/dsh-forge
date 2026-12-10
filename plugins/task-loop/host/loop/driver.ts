@@ -171,6 +171,16 @@ export const LOOP_PATIENCE_MAX_WAIT_ROUNDS = 3
 export const LOOP_WORKER_ABORT_MAX_RETRIES = 3
 
 /**
+ * worker 回合「正常结束」的 stopReason 取值（生产径回合自然结束 = 'completed'；'end_turn'
+ * 为同义的模型侧终止原因）。跑完未结算且停因在此集合内 = 协议违约（做完了没交卷），
+ * 与限流 / 截断 / 中途被杀等「没做完」的未结算分流——前者重跑必复现，后者重试有意义。
+ */
+export const WORKER_NORMAL_END_STOP_REASONS: ReadonlySet<string> = new Set([
+  'completed',
+  'end_turn',
+])
+
+/**
  * 同任务处置计数封顶（第二层——处置代理对同一任务的运行次数上限，成功失败均计数）。
  * 到顶强制升级第三层（模型失误爆炸半径 = 有界处置轮次——不再给模型下一次机会）。
  */
@@ -1270,6 +1280,7 @@ const SUSPEND_MINORS = [
   'spawn-rate-limited',
   'worker-rate-limited',
   'abort-over-limit',
+  'no-settlement',
   'landing-rejected',
   'recurrence-escalation',
 ] as const
@@ -2869,6 +2880,43 @@ async function runRound(loop: ActiveLoop): Promise<RoundOutcome> {
       eventType: noSettlement ? 'worker-no-settlement' : 'worker-aborted',
       error: settled.message,
     })
+    if (
+      noSettlement &&
+      settled.stopReason !== undefined &&
+      WORKER_NORMAL_END_STOP_REASONS.has(settled.stopReason)
+    ) {
+      // 跑完未结算（bug 03e613cb）：回合正常结束却没调 submit_task——同一份简报重跑必然
+      // 复现同一失误，不自动重试，直接上浮主会话。任务保持 in_progress：主会话核实 worker
+      // 报告后可直接代为 submit_task 结算（interrupted 态不可代结算——本缺陷首版的失败形态）。
+      emitLoopDiag(
+        loop,
+        'warn',
+        'loop-no-settlement',
+        `worker 跑完未结算（回合正常结束未调 submit_task）——不重试，上浮主会话 — ${taskKey}: ${settled.message}`,
+      )
+      return await suspendWithWakeup(
+        loop,
+        {
+          kind: 'worker-no-settlement',
+          ownerSessionId: owner,
+          source: record.source,
+          taskKey,
+          attempts: attempt,
+          workerSessionId,
+          report: settled.message,
+        },
+        {
+          minor: 'no-settlement',
+          eventType: 'worker-no-settlement',
+          reason: settled.message,
+          incidentTaskKey: task.localId,
+          progressTaskKey: taskKey,
+          taskTitle: task.title,
+          workerSessionId,
+          headline: `worker 跑完未结算（${taskKey}）——循环已挂起：核实其报告后代为结算，或处置后重开`,
+        },
+      )
+    }
     if (attempt > LOOP_WORKER_ABORT_MAX_RETRIES) {
       // 裁决①：worker-abort-over-limit → 挂起待裁决（执行面反复崩溃需人裁决——非终局）
       // 挂起径任务真化 interrupted（f7843d54 候选 c——worker 已死，任务不再以 in_progress

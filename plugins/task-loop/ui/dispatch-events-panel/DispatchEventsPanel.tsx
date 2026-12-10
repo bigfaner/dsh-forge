@@ -212,6 +212,7 @@ export const DISPATCH_EVENT_MINOR_LABELS: Readonly<Record<string, string>> = {
   'spawn-rate-limited': '启动限流',
   'worker-rate-limited': '执行限流',
   'abort-over-limit': '中止超限',
+  'no-settlement': '未结算上浮',
   'landing-rejected': '结算被拒',
 }
 

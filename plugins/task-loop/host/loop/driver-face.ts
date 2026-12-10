@@ -62,6 +62,20 @@ export type LoopEscalation =
       readonly attempts: number
     }
   | {
+      /**
+       * worker 跑完未结算（bug 03e613cb）：回合正常结束却未调用 submit_task。不自动重试
+       * （同简报重跑必然复现）——直接上浮主会话；任务保持 in_progress，主会话核实后可
+       * 代为结算。report = worker 最终输出摘录（全文见 workerSessionId 的会话日志）。
+       */
+      readonly kind: 'worker-no-settlement'
+      readonly ownerSessionId: string
+      readonly source: ContainerRef
+      readonly taskKey: string
+      readonly attempts: number
+      readonly workerSessionId: string
+      readonly report: string
+    }
+  | {
       readonly kind: 'disposition-over-limit'
       readonly ownerSessionId: string
       readonly source: ContainerRef

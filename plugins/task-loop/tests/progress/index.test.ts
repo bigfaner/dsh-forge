@@ -130,13 +130,14 @@ describe("isForgeProgressData（'forge/progress' 数据守卫）", () => {
   })
 })
 
-describe('FORGE_PROGRESS_SCENARIOS（场景码单源常量表——30 值）', () => {
-  it('恰 30 值，值域 = 提案事件清单 {major}/{minor} 七族 + 1.16 池级族 + bug 3bd8b829 领取确认 + triage 处置族 + T3 同缝拦截挂起 + bug 6d98a275 孤儿回收 + 越径直接结算 + loop-phase-gate 阶段门持有 + S2b 暂停在飞挂起', () => {
-    expect(FORGE_PROGRESS_SCENARIOS).toHaveLength(30)
-    expect(new Set(FORGE_PROGRESS_SCENARIOS).size).toBe(30)
+describe('FORGE_PROGRESS_SCENARIOS（场景码单源常量表——31 值）', () => {
+  it('恰 31 值，值域 = 提案事件清单 {major}/{minor} 七族 + 1.16 池级族 + bug 3bd8b829 领取确认 + triage 处置族 + T3 同缝拦截挂起 + bug 6d98a275 孤儿回收 + 越径直接结算 + loop-phase-gate 阶段门持有 + S2b 暂停在飞挂起 + bug 03e613cb 跑完未结算上浮', () => {
+    expect(FORGE_PROGRESS_SCENARIOS).toHaveLength(31)
+    expect(new Set(FORGE_PROGRESS_SCENARIOS).size).toBe(31)
     expect([...FORGE_PROGRESS_SCENARIOS]).toEqual(Object.values(S))
     expect(S.settleOutOfBand).toBe('settle/out-of-band')
     expect(S.loopGateHeld).toBe('loop/gate-held')
+    expect(S.suspendNoSettlement).toBe('suspend/no-settlement')
   })
   it('编码格式：纯英文 + 中划线，{major}/{minor} 两段', () => {
     for (const code of FORGE_PROGRESS_SCENARIOS) {

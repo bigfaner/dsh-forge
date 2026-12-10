@@ -370,6 +370,27 @@ export function renderEscalationAsk(
         ].join('\n'),
         options: ESCALATION_OPTIONS,
       }
+    case 'worker-no-settlement': {
+      const excerpt = escalation.report.slice(0, 800)
+      return {
+        header: '派发循环裁决',
+        question: `任务 ${escalation.taskKey} 的执行子代理跑完了但没有结算（回合正常结束，未调用 submit_task），需要你处置`,
+        detail: [
+          `任务源: ${escalation.source.slug}`,
+          `任务: ${escalation.taskKey}`,
+          `worker 会话: ${escalation.workerSessionId}（最终报告全文见该会话日志）`,
+          '',
+          '处置口径：',
+          '1. 核实 worker 的报告与落盘证据后，直接对任务 submit_task 代为结算（任务仍为 in_progress，可代结算）',
+          '2. 证据不成立或报告自相矛盾：按需重派（dispatch_task resume=true）或建修复任务',
+          '3. 不要按原简报重跑——同一份简报会复现同一结果',
+          '',
+          'worker 最终输出（摘录）：',
+          excerpt,
+        ].join('\n'),
+        options: ESCALATION_OPTIONS,
+      }
+    }
     case 'halted':
       return {
         header: '派发循环裁决',
