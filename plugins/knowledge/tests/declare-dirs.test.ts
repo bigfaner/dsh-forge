@@ -291,7 +291,6 @@ describe('装配期声明广播（M2 dirKeys 握手事件）', () => {
     expect(knowledgePlugin.inject).toEqual([
       'tools',
       'systemPrompt',
-      'connection',
       'workspaceRegistry',
     ])
   })

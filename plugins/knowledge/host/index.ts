@@ -1,12 +1,10 @@
 // @dsh-forge/knowledge 插件定义（定位：装配——3.4；1.7 A2 服务切换：自有服务面）。
 // 形态：Cordis Plugin.Function（loader 取 default 导出）：
-//   inject = ['tools', 'systemPrompt', 'connection', 'workspaceRegistry'] —— 零 core 依赖（SC-2）：五通道供数 = 自有
-//   'knowledge' 服务（reflect.provide；core 八法随迁 service/，自持库 storage/ 供数），
-//   tools / systemPrompt 为 dsh 官方面；connection = fix-9 /api 共享通道 interceptor 注册边
-//   （knowledge.*/projects.* 端点——UI 数据层官方宿主正缝，host/connection-rpc.ts）；
-//   workspaceRegistry = fix-9 projects 端点官方宿主数据源边（具名服务消费以 inject 声明
-//   承担——project host 同款先例；严格直取劣形即崩，唯一例外：projects 端点数据源
-//   保留形状检查，劣形 typed 拒绝）。
+//   inject = ['tools', 'systemPrompt', 'workspaceRegistry'] —— 零 core 依赖（SC-2）：三通道
+//   供数 = 自有 'knowledge' 服务（reflect.provide；core 八法随迁 service/，自持库 storage/
+//   供数），tools / systemPrompt 为 dsh 官方面；workspaceRegistry = 官方宿主数据源边
+//   （具名服务消费以 inject 声明承担——project host 同款先例；严格直取劣形即崩）：
+//   装载期回填链 + workspacePathOf 归一步 + forgeKnowledge 命名空间投影三处消费。
 // 装配：自持存储自启（失败/锚缺席 fail-soft 降级零注册）→ 'knowledge' 服务 provide →
 // 六 tool 注册（tools/register——search/readAbstract/write/read/supersede/reinstate，
 // 裁决 #1 修订 2026-11-05：supersede/reinstate 开为 agent tool）+ 提示词两段装配（均全局
@@ -14,7 +12,8 @@
 // plugin load 时点先于一切会话装配，首轮请求即在场；bug be4bac44 判例）+ 动态段
 // forge:knowledge-domains(911)（text(context) 同步读按 cwd 的提前计算结果表——
 // agent/created 预热 + agent/pre-step 每步重算写入，miss 回落同步两级——
-// service/session-prompt.ts）+
+// service/session-prompt.ts）+ forgeKnowledge Typert 遥控器根 ctx 注册（typert-remotes，
+// 控制器 fiber 归宿主管辖；fail-soft 注册失败不阻载）+
 // knowledge 目录键声明（root/global 两键——forge/dir-keys-declared 广播登记，M2 dirKeys
 // 握手事件，卸载广播 withdrawn）；交出合并 disposer。
 // projectId 解析缝（用户裁决 Q19）：纯 config 静态注入——config.projects 绑定表为唯一
@@ -72,15 +71,17 @@ import {
   type KnowledgeDirSetting,
 } from './knowledge-dir.js'
 import {
-  isWorkspaceRegistryFace,
-  registryProjectsSource,
-  registerKnowledgeConnectionRpc,
-  type ForgeProjectsSource,
-} from './connection-rpc.js'
+  registerKnowledgeTypertRemotes,
+  type KnowledgeNamespaceSource,
+  type KnowledgeTypertDiag,
+  type TypertAssemblyCtxFace,
+} from './assembly/typert-remotes.js'
+import type { KnowledgeNamespace } from '@dsh-forge/lib-api/dto/knowledge'
 import type { BackflowConfig } from './service/types.js'
 import type { KnowledgeContextFace } from './tools/index.js'
 
 import { assertInstallMutex } from '@dsh-forge/lib-util/install-mutex'
+import { CORDIS_ROOT } from '@dsh-forge/lib-util'
 import {
   answerForgePluginPresenceQueries,
   declareDirKeysHandshake,
@@ -207,6 +208,14 @@ const KNOWLEDGE_DIR_DECLARER = '@dsh-forge/knowledge'
 
 /** knowledge 服务 provide 名（A2 服务切换：去 forge 前缀——host 在场判定/通道句柄同键） */
 export const KNOWLEDGE_SERVICE_NAME = 'knowledge'
+
+/** 命名空间未注册 owner 码错误（getNamespace 未命中——端点零映射直透，failureOf 折叠） */
+class WorkspaceNamespaceNotRegisteredError extends Error {
+  readonly code = 'ERR_WORKSPACE_NOT_REGISTERED' as const
+  constructor(id: string) {
+    super(`命名空间未注册（官方 workspaceRegistry 无对应项目行）：${id}`)
+  }
+}
 
 function declareKnowledgeRootDirKey(
   ctx: KnowledgeContextFace,
@@ -828,45 +837,65 @@ const knowledgePlugin: KnowledgePlugin = Object.assign(
       })
     }
 
-    // fix-9 连接 RPC 数据源现查（逐调用现查不缓存——AGENTS 1.6）：官方 workspaceRegistry
-    // 投影（唯一数据源——官方宿主添加项目向导注册行；archived 概念缺席恒 false）。
-    // 投影劣形（形状检查不过）= undefined（projects 端点 typed 拒绝，knowledge 端点不受
-    // 阻）——本端点供自家 UI，该形状检查为必要依赖直取的唯一例外（用户裁决）。
-    const projectsSourceOf = (): ForgeProjectsSource | undefined => {
-      const registry = ctx.workspaceRegistry
-      if (isWorkspaceRegistryFace(registry))
-        return registryProjectsSource(registry)
-      return undefined
+    // Typert 命名空间数据源（forgeKnowledge namespace 两法供数——design 1.4）：官方
+    // workspaceRegistry 行经归属解析归拢到主检出（一项目一行口径，与装载期回填同径），
+    // 行 → KnowledgeNamespace 投影：id = 主检出派生键（knowledge_registry 注册行 project_id
+    // 同域——UI 以行 id 作 projectId 消费 knowledge 服务面）；workspaceId = 官方行 id；
+    // name = 行 title；workspaceDir = 主检出路径。每次调用期现查不缓存（AGENTS 1.6）。
+    // getNamespace 未命中抛 owner 码（端点零映射直透——typert-remotes failureOf 折叠）。
+    const namespaces: KnowledgeNamespaceSource = {
+      listNamespaces: async () => {
+        const rows = await ctx.workspaceRegistry.list()
+        const byKey = new Map<string, KnowledgeNamespace>()
+        for (const row of rows) {
+          const mainPath = await ownershipResolver.resolveMainPath(row.path)
+          const id = projectKeyOf(canonicalWsPath(mainPath))
+          if (!byKey.has(id))
+            byKey.set(id, {
+              id,
+              name: row.title,
+              workspaceDir: mainPath,
+              workspaceId: row.id,
+              kind: 'dsh-workspace',
+            })
+        }
+        return [...byKey.values()]
+      },
+      getNamespace: async (id) => {
+        const all = await namespaces.listNamespaces()
+        const hit = all.find((ns) => ns.id === id)
+        if (hit === undefined)
+          throw new WorkspaceNamespaceNotRegisteredError(id)
+        return hit
+      },
     }
-    // fix-9 连接 RPC 注册（官方 exact Fetch-route 缝——/api/knowledge.*|/api/projects.*
-    // 逐 endpoint 一条 POST 精确路由，落座 = connection 服务内建表 + 既有 /api 共享路由
-    // 分发，零 webServer 依赖；session-log-export 先例）。
-    // cordis inject 语义核销（vendor cordis fiber.ts:603-628）：connection 为 inject 硬
-    // 声明，apply 期恒在场——必要依赖直取零 try/catch 包裹（劣形即崩，不静默），注册
-    // 失败仍由下方既有 catch 收口 fail-soft warn 留痕——AGENTS §7。
-    const connection = ctx.connection
-    const connectionDisposers: (() => void)[] = []
-    try {
-      const d = registerKnowledgeConnectionRpc(connection, {
-        service,
-        projects: projectsSourceOf,
-      })
-      connectionDisposers.push(d)
+    // Typert 遥控器注册（forgeKnowledge namespace——根 ctx plugin 缝，控制器 fiber 生命周期
+    // 归宿主管辖）：根 ctx face 组装照 spec/host/index.ts 判例（CORDIS 符号键 + plugin
+    // 函数切片——ctx.root 属性访问触发 cordis inject 门控，bug 2801eeeb）；注册三态经
+    // diagEmit 留痕（适配 KnowledgeTypertDiag → DIAG_EVENT，event 'knowledge-typert'）；
+    // fail-soft（注册失败不阻载）由 registerKnowledgeTypertRemotes 内部承接。
+    const typertDiag = (payload: KnowledgeTypertDiag): void => {
       diagEmit?.({
-        event: 'knowledge-connection-rpc',
-        level: 'info',
-        message:
-          '/api knowledge fetch routes registered（9 端点——connection.fetch.register 官方缝）',
+        event: 'knowledge-typert',
+        level: payload.level,
+        message: payload.message,
         process: 'main',
       })
-    } catch (cause) {
-      diagEmit?.({
-        event: 'knowledge-connection-rpc',
-        level: 'warn',
-        message: `/api 知识端点注册失败（fail-soft 零注册不阻载）：${String(cause)}`,
-        process: 'main',
-      })
     }
+    const rawCtx: unknown = ctx
+    const pluginSource = ctx as { plugin?: unknown }
+    const rootValue = (rawCtx as Record<PropertyKey, unknown>)[CORDIS_ROOT]
+    const typertFace: TypertAssemblyCtxFace = {
+      ...(rootValue !== undefined ? { [CORDIS_ROOT]: rootValue } : {}),
+      ...(typeof pluginSource.plugin === 'function'
+        ? { plugin: pluginSource.plugin as TypertAssemblyCtxFace['plugin'] }
+        : {}),
+    }
+    registerKnowledgeTypertRemotes(typertFace, {
+      service: () => service,
+      namespaces: () => namespaces,
+      diag: typertDiag,
+    })
     const tools = createKnowledgeTools({
       knowledge: service,
       resolveProjectId: resolveProjectKeyAsync,
@@ -926,16 +955,11 @@ const knowledgePlugin: KnowledgePlugin = Object.assign(
       ctx.tools.register(withUnknownKeyDrop(tools.reinstate)),
     ]
     return () => {
-      for (const dispose of [...disposers, ...connectionDisposers]) dispose()
+      for (const dispose of disposers) dispose()
     }
   },
   {
-    inject: [
-      'tools',
-      'systemPrompt',
-      'connection',
-      'workspaceRegistry',
-    ] as const,
+    inject: ['tools', 'systemPrompt', 'workspaceRegistry'] as const,
   },
 )
 

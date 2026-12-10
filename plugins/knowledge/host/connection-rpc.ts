@@ -41,6 +41,7 @@ import { CONNECTION_ENDPOINT_BY_CHANNEL } from '../shared/connection-rpc.js'
 import { projectKeyOf, MARKER_PATTERN } from '@dsh-forge/lib-path'
 import { canonicalWsPath } from './storage/registry.js'
 import type { BrowseKnowledgeService } from './service/index.js'
+import type { WorkspaceRegistryFace } from './tools/faces.js'
 
 /** 知识七端点注入服务面（apps/host ipc knowledge-rpc.ts KnowledgeChannelService 同形 Pick） */
 export type KnowledgeConnectionService = Pick<
@@ -62,23 +63,6 @@ export type KnowledgeConnectionService = Pick<
 export interface ForgeProjectsSource {
   listProjects(): Promise<ProjectSummary[]>
   getProject(id: string): Promise<Project | null>
-}
-
-/** 官方 workspaceRegistry 消费窄面（registry-adapter OfficialRegistryFace 同形子集） */
-export interface WorkspaceRegistryFace {
-  list(): Promise<
-    readonly {
-      readonly id: string
-      readonly path: string
-      readonly title: string
-    }[]
-  >
-  get(
-    id: string,
-  ): Promise<
-    | { readonly id: string; readonly path: string; readonly title: string }
-    | undefined
-  >
 }
 
 /** 上游 ConnectionRpcHandlerResult 结构切片（rpc.d.ts:34-42——零官方包运行期依赖） */

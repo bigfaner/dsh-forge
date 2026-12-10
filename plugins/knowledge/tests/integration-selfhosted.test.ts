@@ -75,7 +75,6 @@ async function mount(corpus: Record<string, string>) {
             () => provided.delete(name)
           ),
         },
-        connection: { fetch: { register: () => undefined } },
         workspaceRegistry: { list: async () => [], get: async () => undefined },
       },
       {

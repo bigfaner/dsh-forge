@@ -18,10 +18,6 @@ import { canonicalWsPath } from '../../host/storage/registry.js'
 // 被测口径 = knowledge 派生键（lib projectKeyOf · canonical 基准 ws_path）
 const projectKeyOf = (wsPath: string): string =>
   libProjectKeyOf(canonicalWsPath(wsPath))
-import {
-  registryProjectsSource,
-  type WorkspaceRegistryFace,
-} from '../../host/connection-rpc.js'
 import type { BrowseKnowledgeService } from '../../host/service/types.js'
 
 let home: string
@@ -117,26 +113,6 @@ describe('requireProject 解析链 workspace 域 id 归一步（fix-10）', () =
 })
 
 describe('官方宿主全链派生键同域（fix-11 B 方案——身份统一）', () => {
-  const officialRow = () => ({ id: 'ws-official', path: wsDir, title: 'ws' })
-
-  /** projects.list 投影源（官方 workspaceRegistry 形态） */
-  const projectsSource = () =>
-    registryProjectsSource({
-      list: async () => [officialRow()],
-      get: async (id: string) =>
-        id === 'ws-official' ? officialRow() : undefined,
-    } satisfies WorkspaceRegistryFace)
-
-  it('注册 → projects.list(派生 key) → listEntries(派生 key) → requireProject 命中注册行（project_id 列 null 形态）', async () => {
-    const key = projectKeyOf(wsDir)
-    const summaries = await projectsSource().listProjects()
-    expect(summaries[0]!.id).toBe(key)
-    expect(summaries[0]!.workspaceId).toBe('ws-official')
-    const rows = await officialHostService().listEntries({ projectId: key })
-    expect(rows).toHaveLength(1)
-    expect(rows[0]?.title).toBe('Domain Note')
-  })
-
   it('project_id 列为 core randomUUID 形态：派生 key 双域键命中（回查链不依赖该列）', async () => {
     const wsDir2 = join(home, 'ws-uuid')
     const knowledgeDir2 = join(wsDir2, '.knowledge')

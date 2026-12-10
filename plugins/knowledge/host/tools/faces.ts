@@ -6,10 +6,23 @@
 // = 自有 'knowledge' 服务，本插件不再消费任何 forge 服务）。
 import type { KnowledgeAssembleContext } from '../service/session-prompt.js'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
-import type {
-  HostConnectionFace,
-  WorkspaceRegistryFace,
-} from '../connection-rpc.js'
+
+/** 官方 workspaceRegistry 消费窄面（registry-adapter OfficialRegistryFace 同形子集） */
+export interface WorkspaceRegistryFace {
+  list(): Promise<
+    readonly {
+      readonly id: string
+      readonly path: string
+      readonly title: string
+    }[]
+  >
+  get(
+    id: string,
+  ): Promise<
+    | { readonly id: string; readonly path: string; readonly title: string }
+    | undefined
+  >
+}
 
 /** dsh 官方 ContentBlock 的文本块子面（output.render 产物） */
 export interface TextContentBlock {
@@ -134,9 +147,4 @@ export interface KnowledgeContextFace {
    * bug 0c2c543c，替代 ctx as unknown as 双重强转）。
    */
   readonly workspaceRegistry: WorkspaceRegistryFace
-  /**
-   * 官方 connection（inject 硬声明——fetch.register 注册缝直取；类型化窄面
-   * bug 0c2c543c，替代 ctx as unknown as 强转）。
-   */
-  readonly connection: HostConnectionFace
 }

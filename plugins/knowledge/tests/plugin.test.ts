@@ -86,48 +86,14 @@ class TempRuntime {
           }
         },
       },
-      // fix-9：连接 RPC 面（/api 精确路由注册缝——path 捕获供通道断言）
-      connection: this.connection,
-      // fix-9：官方 workspaceRegistry 具名服务替身（inject 声明边；官方宿主 projects 投影源）
+      // fix-9 /api 连接 RPC 面随 Typert 接线退役——connection 通道与路由捕获替身同退
+      // fix-9：官方 workspaceRegistry 具名服务替身（inject 声明边；回填与命名空间投影源）
       workspaceRegistry: this.workspaceRegistry,
       // 诊断发射面捕获（host/index diagEmit 消费——fail-soft 留痕断言）
       emit: (_event: 'diag/log', payload: DiagEventPayload) => {
         this.diag.push(payload as unknown as Record<string, unknown>)
       },
     }
-  }
-
-  /** 连接 RPC 面捕获（fix-9——fetch.register(route) 注册行 + route 表记账） */
-  readonly connectionRpc = {
-    paths: new Set<string>(),
-    routes: new Map<
-      string,
-      (request: {
-        json(): Promise<unknown>
-        signal: AbortSignal
-      }) => Promise<Response>
-    >(),
-    disposed: 0,
-  }
-
-  private readonly connection = {
-    fetch: {
-      register: (route: {
-        path: string
-        fetch: (request: {
-          json(): Promise<unknown>
-          signal: AbortSignal
-        }) => Promise<Response>
-      }) => {
-        this.connectionRpc.paths.add(route.path)
-        this.connectionRpc.routes.set(route.path, route.fetch)
-        return () => {
-          this.connectionRpc.disposed += 1
-          this.connectionRpc.paths.delete(route.path)
-          this.connectionRpc.routes.delete(route.path)
-        }
-      },
-    },
   }
 
   /** 官方 workspaceRegistry 替身（list/get 窄面——workspaceRows 可预置注册行；投影源形状校验消费） */
@@ -180,9 +146,8 @@ function injectSatisfied(
 }
 
 describe('AC3 inject 面（零 core 依赖——A2 服务切换后仅 dsh 官方面）', () => {
-  it("inject 声明 = ['tools', 'systemPrompt', 'connection', 'workspaceRegistry']——core 面已退役；connection/workspaceRegistry = fix-9 边", () => {
+  it("inject 声明 = ['tools', 'systemPrompt', 'workspaceRegistry']——core 面与 connection 通道已退役（Typert 接线后仅三通道）", () => {
     expect([...knowledgePlugin.inject].sort()).toEqual([
-      'connection',
       'systemPrompt',
       'tools',
       'workspaceRegistry',
@@ -198,93 +163,6 @@ describe('AC3 inject 面（零 core 依赖——A2 服务切换后仅 dsh 官方
       delete hole[name]
       expect(injectSatisfied(knowledgePlugin, hole)).toBe(false)
     }
-  })
-
-  it('fix-9 连接 RPC：/api 精确路由族注册 + route fetch 分发（registry 投影源 = 空集合法应答；registry 缺席 = typed 拒绝）+ 注销器并组', async () => {
-    const rt = freshRt()
-    const dispose = knowledgePlugin(rt.ctx(), { dbFile: rt.dbFile() })
-    expect(rt.connectionRpc.paths.size).toBe(9)
-    expect(rt.connectionRpc.paths.has('/api/projects.list')).toBe(true)
-    const call = async (
-      endpoint: string,
-      payload: unknown,
-    ): Promise<Record<string, unknown>> => {
-      const route = rt.connectionRpc.routes.get(`/api/${endpoint}`)
-      if (route === undefined)
-        throw new Error(`expected route registered: /api/${endpoint}`)
-      const response = await route({
-        json: async () => ({
-          type: 'client-request',
-          rpcId: 't1',
-          method: endpoint,
-          payload,
-        }),
-        signal: AbortSignal.abort(),
-      })
-      return (await response.json()) as Record<string, unknown>
-    }
-    // projects 数据源 = workspaceRegistry 替身投影 → 空集合法应答
-    const listed = await call('projects.list', {})
-    expect(listed).toMatchObject({
-      type: 'server-response',
-      rpcId: 't1',
-      result: { ok: true, value: [] },
-    })
-    // registry 缺席宿主（hole ctx）：projects 数据源双缺 → typed 拒绝信封
-    const bareRt = freshRt()
-    const bareCtx = bareRt.ctx() as Record<string, unknown>
-    delete bareCtx['workspaceRegistry']
-    const bareDispose = knowledgePlugin(
-      bareCtx as unknown as Parameters<typeof knowledgePlugin>[0],
-      { dbFile: bareRt.dbFile() },
-    )
-    const bareCall = async (
-      endpoint: string,
-    ): Promise<Record<string, unknown>> => {
-      const route = bareRt.connectionRpc.routes.get(`/api/${endpoint}`)
-      if (route === undefined)
-        throw new Error(`expected route registered: /api/${endpoint}`)
-      return (await (
-        await route({
-          json: async () => ({
-            type: 'client-request',
-            rpcId: 't2',
-            method: endpoint,
-            payload: {},
-          }),
-          signal: AbortSignal.abort(),
-        })
-      ).json()) as Record<string, unknown>
-    }
-    const rejected = await bareCall('projects.list')
-    expect(rejected.result).toMatchObject({
-      ok: false,
-      error: { code: 'ERR_WORKSPACE_NOT_REGISTERED' },
-    })
-    bareDispose()
-    expect(bareRt.connectionRpc.paths.has('/api/projects.list')).toBe(false)
-    // knowledge 端点不在场拒绝（未注册项目 → typed 码带内返回）
-    const browse = await call('knowledge.browse', { projectId: 'p-none' })
-    expect(browse.result).toMatchObject({ ok: false })
-    // method↔endpoint 失配 = gateway/bad-request 信封
-    const route = rt.connectionRpc.routes.get('/api/projects.list')
-    if (route === undefined)
-      throw new Error('expected route registered: /api/projects.list')
-    const mismatch = (await (
-      await route({
-        json: async () => ({
-          type: 'client-request',
-          rpcId: 't3',
-          method: 'other',
-          payload: {},
-        }),
-        signal: AbortSignal.abort(),
-      })
-    ).json()) as { result?: { error?: { code?: string } } }
-    expect(mismatch.result?.error?.code).toBe('gateway/bad-request')
-    // 注销器并组：路由表撤销
-    dispose()
-    expect(rt.connectionRpc.paths.has('/api/projects.list')).toBe(false)
   })
 })
 
@@ -667,24 +545,14 @@ describe('装载期项目行回填（提案裁决 6——bug d927e8dc：官方�
       rt.workspaceRows.push({ id: 'w1', path: wsDir, title: 'WS' })
       const dispose = knowledgePlugin(rt.ctx(), { dbFile: rt.dbFile() })
       await settle()
-      // 知识页条目加载断言：/api knowledge.listEntries 以投影行 id（projectKeyOf 同域）查询合法应答
-      const route = rt.connectionRpc.routes.get('/api/knowledge.listEntries')
-      if (route === undefined)
-        throw new Error('expected route registered: /api/knowledge.listEntries')
-      const response = await route({
-        json: async () => ({
-          type: 'client-request',
-          rpcId: 'bf1',
-          method: 'knowledge.listEntries',
-          payload: { projectId: projectKeyOf(wsDir) },
-        }),
-        signal: AbortSignal.abort(),
-      })
-      const body = (await response.json()) as {
-        result?: { ok?: boolean; error?: { message?: string } }
+      // 知识页条目加载断言：以投影行 id（projectKeyOf 同域）直查服务面（/api 运输面随
+      // Typert 接线退役——等价断言改经 provided 服务面，不经运输层）
+      const service = rt.provided.get(KNOWLEDGE_SERVICE_NAME) as {
+        listEntries(q: { projectId: string }): Promise<unknown>
       }
-      expect(body.result?.ok).toBe(true)
-      expect(JSON.stringify(body)).not.toContain('项目不存在')
+      await expect(
+        service.listEntries({ projectId: projectKeyOf(wsDir) }),
+      ).resolves.toHaveLength(0) // 合法应答（空库零条目）——不报「项目不存在」
       // 回填落行跳过物化：.knowledge 目录不存在（物化延迟至首次条目写入）
       expect(existsSync(join(wsDir, '.knowledge'))).toBe(false)
       dispose()

@@ -3,7 +3,7 @@
 //   ① inject 名单零增（不含 'experts'）；
 //   ② 单装（声明广播无接收方）：零 warn 零抛——emit 分发语义下无人接收即丢失，无收敛诊断径；
 //   ③ emit 缝缺席：fail-soft warn 一次留痕；
-//   ④ 整体装配无 expert-squad：插件照常装配（工具注册 + RPC 路由照常），行为面零变化。
+//   ④ 整体装配无 expert-squad：插件照常装配（工具注册照常），行为面零变化。
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -94,7 +94,6 @@ describe('整体装配无 expert-squad（单装常态）——行为面零变化
     tempRoots.push(tempRoot)
     const diag: Record<string, unknown>[] = []
     const registeredTools: Array<{ name: string }> = []
-    const rpcPaths = new Set<string>()
     const ctx = {
       tools: {
         register: (d: { name: string }) => {
@@ -107,16 +106,6 @@ describe('整体装配无 expert-squad（单装常态）——行为面零变化
       reflect: {
         get: () => undefined, // expert-squad 缺席（零 experts 消费面——本名仅诊断）
         provide: () => () => {},
-      },
-      connection: {
-        fetch: {
-          register: (route: { path: string }) => {
-            rpcPaths.add(route.path)
-            return () => {
-              rpcPaths.delete(route.path)
-            }
-          },
-        },
       },
       workspaceRegistry: { list: async () => [], get: async () => undefined },
       emit: (_event: string, payload: Record<string, unknown>) => {
@@ -138,10 +127,9 @@ describe('整体装配无 expert-squad（单装常态）——行为面零变化
           p['event'] === 'knowledge-experts-register' && p['level'] === 'info',
       ),
     ).toHaveLength(1)
-    // 本体照常：工具注册非空 + RPC 路由族在场
+    // 本体照常：工具注册非空（/api 路由族 pin 随 Typert 接线退役——运输面 pin 归
+    // typert-remotes.test.ts 装配断言）
     expect(registeredTools.length).toBeGreaterThan(0)
-    expect(rpcPaths.size).toBeGreaterThan(0)
     dispose()
-    expect(rpcPaths.size).toBe(0)
   })
 })

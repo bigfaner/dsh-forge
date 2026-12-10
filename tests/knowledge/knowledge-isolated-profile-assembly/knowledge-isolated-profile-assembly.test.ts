@@ -78,7 +78,6 @@ function fakeCtx(): {
       busEvents.push({ event, payload })
       if (event === DIAG_EVENT) diag.push(payload as DiagEventPayload)
     }) as KnowledgeContextFace['emit'],
-    connection: { fetch: { register: () => undefined } },
     workspaceRegistry: { list: async () => [], get: async () => undefined },
   }
   return { ctx, tools, sections, provides, diag, busEvents }
