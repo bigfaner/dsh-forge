@@ -31,7 +31,11 @@ describe('折叠语义：进入与退出', () => {
       initForgeSpecState(),
       forgeSpecEvent({ active: true, slug: 'spec-review-and-design' }),
     )
-    expect(state).toEqual({ active: true, slug: 'spec-review-and-design' })
+    expect(state).toEqual({
+      active: true,
+      slug: 'spec-review-and-design',
+      stage: null,
+    })
   })
 
   it('无锚进入：slug 为 null 仍 active=true', () => {
@@ -39,7 +43,7 @@ describe('折叠语义：进入与退出', () => {
       initForgeSpecState(),
       forgeSpecEvent({ active: true, slug: null }),
     )
-    expect(state).toEqual({ active: true, slug: null })
+    expect(state).toEqual({ active: true, slug: null, stage: null })
   })
 
   it('切换锚：后一条进入的 slug 覆盖前一条', () => {
@@ -47,7 +51,7 @@ describe('折叠语义：进入与退出', () => {
       forgeSpecEvent({ active: true, slug: 'spec-a' }),
       forgeSpecEvent({ active: true, slug: 'spec-b' }),
     ])
-    expect(state).toEqual({ active: true, slug: 'spec-b' })
+    expect(state).toEqual({ active: true, slug: 'spec-b', stage: null })
   })
 
   it('退出事件写入后 active=false（slug 归 null）', () => {
@@ -55,7 +59,7 @@ describe('折叠语义：进入与退出', () => {
       forgeSpecEvent({ active: true, slug: 'spec-a' }),
       forgeSpecEvent({ active: false, slug: null }),
     ])
-    expect(state).toEqual({ active: false, slug: null })
+    expect(state).toEqual({ active: false, slug: null, stage: null })
   })
 
   it('退出后再进入：状态回到 active=true 与新入参 slug', () => {
@@ -64,7 +68,7 @@ describe('折叠语义：进入与退出', () => {
       forgeSpecEvent({ active: false, slug: null }),
       forgeSpecEvent({ active: true, slug: 'spec-c' }),
     ])
-    expect(state).toEqual({ active: true, slug: 'spec-c' })
+    expect(state).toEqual({ active: true, slug: 'spec-c', stage: null })
   })
 })
 
@@ -76,7 +80,7 @@ describe('折叠语义：多条事件取尾', () => {
       forgeSpecEvent({ active: true, slug: 'spec-b' }),
       forgeSpecEvent({ active: false, slug: null }),
     ])
-    expect(state).toEqual({ active: false, slug: null })
+    expect(state).toEqual({ active: false, slug: null, stage: null })
   })
 
   it('中间事件不影响终态：仅尾部不同即终态不同', () => {
@@ -86,10 +90,10 @@ describe('折叠语义：多条事件取尾', () => {
     ]
     expect(
       replay([...prefix, forgeSpecEvent({ active: true, slug: 'x' })]),
-    ).toEqual({ active: true, slug: 'x' })
+    ).toEqual({ active: true, slug: 'x', stage: null })
     expect(
       replay([...prefix, forgeSpecEvent({ active: true, slug: 'y' })]),
-    ).toEqual({ active: true, slug: 'y' })
+    ).toEqual({ active: true, slug: 'y', stage: null })
   })
 })
 
@@ -101,7 +105,7 @@ describe('折叠语义：幂等与重放一致性', () => {
       forgeSpecEvent({ active: true, slug: 'spec-a' }),
     ])
     expect(twice).toEqual(once)
-    expect(twice).toEqual({ active: true, slug: 'spec-a' })
+    expect(twice).toEqual({ active: true, slug: 'spec-a', stage: null })
   })
 
   it('重复退出载荷：终态不变（幂等）', () => {
@@ -112,7 +116,7 @@ describe('折叠语义：幂等与重放一致性', () => {
       forgeSpecEvent({ active: false, slug: null }),
     ])
     expect(thrice).toEqual(once)
-    expect(thrice).toEqual({ active: false, slug: null })
+    expect(thrice).toEqual({ active: false, slug: null, stage: null })
   })
 
   it('按事件序列重放的结果与逐事件写入的结果一致（重放 = 逐事件折叠）', () => {
@@ -131,7 +135,7 @@ describe('折叠语义：幂等与重放一致性', () => {
 
     // 序列重放：reduce 同一折叠函数
     expect(replay(events)).toEqual(stepwise)
-    expect(stepwise).toEqual({ active: true, slug: 'spec-b' })
+    expect(stepwise).toEqual({ active: true, slug: 'spec-b', stage: null })
   })
 
   it('重放对事件批切分不敏感：任意分组逐段折叠结果一致', () => {
@@ -143,6 +147,6 @@ describe('折叠语义：幂等与重放一致性', () => {
     const whole = replay(events)
     const chunked = applyForgeSpecEvent(replay(events.slice(0, 2)), events[2])
     expect(chunked).toEqual(whole)
-    expect(whole).toEqual({ active: true, slug: 'spec-b' })
+    expect(whole).toEqual({ active: true, slug: 'spec-b', stage: null })
   })
 })
