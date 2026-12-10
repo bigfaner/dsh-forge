@@ -412,8 +412,16 @@ const EXCLUDED_SEGMENTS = new Set([
 
 function walk(dir: string, out: string[]): void {
   for (const name of readdirSync(dir)) {
+    // 点目录不是生产源码：生成链的 staging（如 plugins/knowledge/.typert-ws）在测试期
+    // 整树重建源码副本——扫进去会把同一文件数两遍，并行批跑下还会读到半拷贝
+    if (name.startsWith('.')) continue
     const full = join(dir, name)
-    const st = statSync(full)
+    let st
+    try {
+      st = statSync(full)
+    } catch {
+      continue // 并行批跑下文件在 readdir 与 stat 之间被物化/移除——跳过，不撕裂读
+    }
     if (st.isDirectory()) {
       if (!EXCLUDED_SEGMENTS.has(name)) walk(full, out)
     } else if (/\.[cm]?tsx?$/u.test(name)) {
@@ -422,14 +430,18 @@ function walk(dir: string, out: string[]): void {
   }
 }
 
-/** 生产源码（全部插件包，tests/node_modules/dist 等排除；路径正斜杠归一） */
+/** 生产源码（全部插件包，tests/node_modules/dist/点目录等排除；路径正斜杠归一） */
 function collectProductionFiles(): VFile[] {
   const paths: string[] = []
   walk(PLUGINS_DIR, paths)
-  return paths.map((p) => ({
-    path: p.slice(ROOT.length).split('\\').join('/'),
-    text: readFileSync(p, 'utf8'),
-  }))
+  return paths.flatMap((p) => {
+    const path = p.slice(ROOT.length).split('\\').join('/')
+    try {
+      return [{ path, text: readFileSync(p, 'utf8') }]
+    } catch {
+      return [] // 并行批跑下扫描期间被移除的文件——跳过
+    }
+  })
 }
 
 /** 指定目录段（host/shared 等）内的生产源码——事件名字面量禁令扫描面 */
