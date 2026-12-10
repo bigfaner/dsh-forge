@@ -1,6 +1,7 @@
-// 单测——forge:knowledge-domains 动态段每步求值（stage③ C2 / 提案 §2.2 裁决 #9）：
-// 全局注册一处，text(context) 每步按 context.agent 现取会话 cwd → 解析项目 → 域树实时聚合；
-// 未绑定 / 注册库缺席 / agent 缺席空返 ''、求值抛错 fail-soft 留痕。规则段 forge:knowledge
+// 单测——forge:knowledge-domains 动态段每步求值（stage③ C2 / 提案 §2.2 裁决 #9；
+// 提前计算口径——design §1.5）：全局注册一处，text(context) 同步读按 cwd 的解析结果表
+//（agent/created 预热 + pre-step 重算写入），miss 回落同步两级；双 miss / 未绑定 /
+// 注册库缺席 / agent 缺席空返 ''、求值抛错 fail-soft 留痕。规则段 forge:knowledge
 // 为静态全局注册（plugin.test.ts 钉），不经本文件。
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -22,23 +23,24 @@ import type { DomainIndexRow } from '../../host/service/internal.js'
 const WS = 'C:/ws/a'
 const OTHER = 'C:/ws/other'
 
-/** 假供数面：注册库集合与顶域聚合可变（每步求值断言用） */
+/** 假供数面：结果表 + 同步两级回落 + 注册库集合与顶域聚合可变（每步求值断言用） */
 function mount() {
   const registered = new Set<string>([WS])
+  const table = new Map<string, string>()
   const stats: DomainIndexRow[] = [
     { domainPath: 'conventions', entryCount: 3, depth: 1, description: '约束' },
   ]
   const topCalls: string[] = []
   const deps: KnowledgePromptBindDeps = {
-    resolveProjectId: (cwd) => (cwd === WS ? 'p-1' : undefined),
-    resolveWsPath: (projectId) => (projectId === 'p-1' ? WS : undefined),
+    resolvePrecomputedWsPath: (cwd) => table.get(cwd),
+    resolveWsPathSync: (cwd) => (cwd === WS ? WS : undefined),
     isRegistered: (wsPath) => registered.has(wsPath),
     topDomains: (wsPath) => {
       topCalls.push(wsPath)
       return [...stats]
     },
   }
-  return { deps, registered, stats, topCalls }
+  return { deps, registered, stats, topCalls, table }
 }
 
 const agentOf = (cwd: unknown) => ({
@@ -77,6 +79,33 @@ describe('绑定会话注入（每步按 context.agent 现取 cwd）', () => {
     expect(text(agentOf(WS))).toContain('conventions')
     r.registered.delete(WS)
     expect(text(agentOf(WS))).toBe('') // 注册库消失（注销后）空返退场
+  })
+})
+
+describe('提前计算结果表口径（表由 agent/created 预热 + pre-step 重算写入——design §1.5）', () => {
+  it('钩子未跑（结果表空）→ 回落同步两级供段', () => {
+    const r = mount()
+    const text = createKnowledgeDomainsText(r.deps)
+    expect(r.table.size).toBe(0)
+    expect(text(agentOf(WS))).toContain('conventions — 约束')
+    expect(r.topCalls).toEqual([WS])
+  })
+
+  it('结果表命中优先于回落（预热值 = 主检出，回落值被旁路）', () => {
+    const r = mount()
+    const MAIN = 'C:/ws/main-a'
+    r.table.set(WS, MAIN)
+    r.registered.add(MAIN)
+    const text = createKnowledgeDomainsText(r.deps)
+    expect(text(agentOf(WS))).toContain('conventions')
+    expect(r.topCalls).toEqual([MAIN])
+  })
+
+  it('结果表 miss + 回落两级皆未命中 → 空串退段', () => {
+    const r = mount()
+    r.registered.clear()
+    expect(createKnowledgeDomainsText(r.deps)(agentOf(WS))).toBe('')
+    expect(createKnowledgeDomainsText(r.deps)(agentOf(OTHER))).toBe('')
   })
 })
 
@@ -137,7 +166,7 @@ describe('fail-soft（段失败只让本段缺席，不炸整轮装配）', () =
     const r = mount()
     const text = createKnowledgeDomainsText({
       ...r.deps,
-      resolveProjectId: () => {
+      resolveWsPathSync: () => {
         throw new Error('x')
       },
     })
@@ -155,8 +184,8 @@ describe('段稳定性（真实临时库供数——条目数变化不改段文�
   /** 真实库供数的段求值（topDomains = domainTreeIndexOf 实时聚合，与装配缝同口径） */
   const textOf = (): string =>
     createKnowledgeDomainsText({
-      resolveProjectId: (cwd) => (cwd === wsDir ? projectId : undefined),
-      resolveWsPath: (id) => (id === projectId ? wsDir : undefined),
+      resolvePrecomputedWsPath: () => undefined,
+      resolveWsPathSync: (cwd) => (cwd === wsDir ? wsDir : undefined),
       isRegistered: (wsPath) => wsPath === wsDir,
       topDomains: (wsPath) => domainTreeIndexOf(db, wsPath),
     })(agentOf(wsDir))

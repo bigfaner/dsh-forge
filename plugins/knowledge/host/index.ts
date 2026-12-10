@@ -12,7 +12,8 @@
 // 裁决 #1 修订 2026-11-05：supersede/reinstate 开为 agent tool）+ 提示词两段装配（均全局
 // 注册，随插件 fiber 注销）：静态段 forge:knowledge(910)（fix-11 裁决 B 侧 Interface 3——
 // plugin load 时点先于一切会话装配，首轮请求即在场；bug be4bac44 判例）+ 动态段
-// forge:knowledge-domains(911)（text(context) 每步按 context.agent 现取会话 cwd 求值——
+// forge:knowledge-domains(911)（text(context) 同步读按 cwd 的提前计算结果表——
+// agent/created 预热 + agent/pre-step 每步重算写入，miss 回落同步两级——
 // service/session-prompt.ts）+
 // knowledge 目录键声明（root/global 两键——forge/dir-keys-declared 广播登记，M2 dirKeys
 // 握手事件，卸载广播 withdrawn）；交出合并 disposer。
@@ -42,6 +43,8 @@ import type {
 import { domainTreeIndexOf } from './service/internal.js'
 import {
   createKnowledgeDomainsText,
+  cwdOfAgentPayload,
+  type KnowledgeAssembleContext,
   type KnowledgePromptBindDeps,
 } from './service/session-prompt.js'
 import { createKnowledgeService } from './service/index.js'
@@ -425,6 +428,88 @@ export function createProjectKeyResolver(
   return createOwnershipResolver(deps).resolveKey
 }
 
+/**
+ * 动态域段提前计算监听挂接缝（knowledge-worktree-multi-checkout design §1.5）：官方时序
+ * 每步先 systemPrompt.assemble（段 text() 同步读结果表）后派 agent/pre-step——钩子里算的
+ * 结果供下一步读，故挂两监听把完整三级归属解析提前跑：
+ * ① `agent/created`（serial 事件，先于首步装配已核实）会话创建时预热落表；serial 监听
+ *    抛错会令会话创建失败——落表 catch 后 fail-soft 不阻断创建；
+ * ② `agent/pre-step`（waterfall）每步重算覆盖——监听体必须调 next() 委托，否则卡死整条
+ *    waterfall。
+ * cwd 从 payload.agent 现取（禁闭包绑单会话——同进程多会话各按自己的 cwd 写表）；缓存的是
+ * 路径解析结果，端口在场性仍每步现查（AGENTS 1.6 边界）。监听随插件 fiber 注册与回收。
+ * @returns 退订器（并入 unmount 收口）；总线挂接面缺席 = 挂接零生效 + warn 留痕。
+ */
+export interface KnowledgePromptPrecomputeDeps {
+  /** 事件总线挂接面（cordis on 同形） */
+  readonly busOn: PluginEventOn
+  /** 完整三级归属解析（cwd → 主检出 wsPath——createOwnershipResolver.resolveMainPath） */
+  readonly resolveMainPath: (cwd: string) => Promise<string>
+  /** 结果表（键 = cwd 原串；预热与每步重算共用一表，读侧 text() 同步现读） */
+  readonly table: Map<string, string>
+  /** 诊断发射面（提前计算失败 warn——缺席 = 零发射） */
+  readonly emit?: (payload: DiagEventPayload) => void
+}
+
+export function registerKnowledgePromptPrecompute(
+  deps: KnowledgePromptPrecomputeDeps,
+): () => void {
+  const warn = (message: string, cwd?: string, cause?: unknown): void => {
+    deps.emit?.({
+      event: 'knowledge-domains',
+      level: 'warn',
+      message,
+      process: 'main',
+      ...(cwd !== undefined ? { cwd } : {}),
+      ...(cause instanceof Error ? { stack: cause.stack } : {}),
+    })
+  }
+  const precompute = async (payload: unknown): Promise<void> => {
+    const cwd = cwdOfAgentPayload(payload as KnowledgeAssembleContext)
+    if (cwd === undefined) return
+    try {
+      deps.table.set(cwd, await deps.resolveMainPath(cwd))
+    } catch (cause) {
+      warn(
+        `动态域段提前计算失败（结果表不更新，读侧回落同步两级）：${cwd}：${String(cause)}`,
+        cwd,
+        cause,
+      )
+    }
+  }
+  let offCreated: (() => void) | undefined
+  let offPreStep: (() => void) | undefined
+  try {
+    offCreated = deps.busOn('agent/created', (payload: unknown) =>
+      precompute(payload),
+    )
+  } catch (cause) {
+    warn(
+      `agent/created 预热监听挂接抛错（首步退回落两级，降级不阻载）：${String(cause)}`,
+      undefined,
+      cause,
+    )
+  }
+  try {
+    offPreStep = deps.busOn('agent/pre-step', ((
+      payload: unknown,
+      next: () => Promise<unknown>,
+    ) => precompute(payload).then(() => next())) as (
+      payload: unknown,
+    ) => unknown)
+  } catch (cause) {
+    warn(
+      `agent/pre-step 重算监听挂接抛错（每步读表退回落两级，降级不阻载）：${String(cause)}`,
+      undefined,
+      cause,
+    )
+  }
+  return () => {
+    offCreated?.()
+    offPreStep?.()
+  }
+}
+
 const knowledgePlugin: KnowledgePlugin = Object.assign(
   (
     ctx: KnowledgeContextFace,
@@ -586,13 +671,44 @@ const knowledgePlugin: KnowledgePlugin = Object.assign(
       resolveDefaultKnowledgeDir,
       ...(config.backflow !== undefined ? { backflow: config.backflow } : {}),
     })
+    // 动态域段提前计算结果表（design §1.5——cwd → 主检出 wsPath）：agent/created 预热 +
+    // agent/pre-step 每步重算写入；缓存的是路径解析结果，端口在场性仍每步现查（AGENTS 1.6）。
+    const promptWsPathTable = new Map<string, string>()
     /** 注册库在场判定 + 顶域实时聚合（动态段每步求值供数面——两段均全局注册） */
     const promptBindDeps: KnowledgePromptBindDeps = {
-      resolveProjectId,
-      resolveWsPath,
+      resolvePrecomputedWsPath: (cwd) => promptWsPathTable.get(cwd),
+      // 同步两级回落（结果表 miss 时——design §1.5）：① config 静态绑定表/注册表整串
+      // ② registryQuery 保留段子树命中父项目行（② 级同径，钩子缺席的降级正径）
+      resolveWsPathSync: (cwd) => {
+        const projectId = resolveProjectId(cwd)
+        const viaId =
+          projectId === undefined ? undefined : resolveWsPath(projectId)
+        return viaId ?? storage.registry.registryQuery(cwd)
+      },
       isRegistered: (wsPath) =>
         storage.registry.findByWsPath(wsPath) !== undefined,
       topDomains: (wsPath) => domainTreeIndexOf(storage.db, wsPath),
+    }
+    // 提前计算监听挂接（agent/created 预热 + agent/pre-step 每步重算——design §1.5；
+    // 随插件 fiber 注册与回收——退订器并入下方 disposers 收口）。
+    const promptPrecomputeBusOn = (ctx as { readonly on?: PluginEventOn }).on
+    const promptPrecomputeOff =
+      typeof promptPrecomputeBusOn === 'function'
+        ? registerKnowledgePromptPrecompute({
+            busOn: promptPrecomputeBusOn.bind(ctx),
+            resolveMainPath: ownershipResolver.resolveMainPath,
+            table: promptWsPathTable,
+            emit: diagEmit,
+          })
+        : undefined
+    if (promptPrecomputeOff === undefined) {
+      diagEmit?.({
+        event: 'knowledge-domains',
+        level: 'warn',
+        message:
+          'ctx.on 缺席——动态域段提前计算监听未挂接：首步/每步域段退回同步两级回落（降级不阻载）',
+        process: 'main',
+      })
     }
 
     // 项目行装载期回填（提案裁决 6——bug d927e8dc）：官方宿主 registerProject 零调用方致
@@ -758,6 +874,7 @@ const knowledgePlugin: KnowledgePlugin = Object.assign(
       () => storage.close(),
       provideKnowledgeService(),
       disposeDirKeys,
+      ...(promptPrecomputeOff !== undefined ? [promptPrecomputeOff] : []),
       // 静态段全局注册（fix-11 裁决 B 侧 Interface 3——能力性指引固定文本零会话信息，
       // plugin load 时点注册先于一切会话装配，首轮请求即在场；bug be4bac44 判例）。
       ctx.systemPrompt.section({

@@ -152,10 +152,13 @@ afterAll(() => {
  */
 function mountScoped() {
   const text = createKnowledgeDomainsText({
-    resolveProjectId: (cwd) =>
-      createKnowledgeRegistry(W.db).findByWsPath(cwd)?.projectId ?? undefined,
-    resolveWsPath: (projectId) =>
-      createKnowledgeRegistry(W.db).findByProjectId(projectId)?.wsPath,
+    resolvePrecomputedWsPath: () => undefined,
+    resolveWsPathSync: (cwd: string) => {
+      const registry = createKnowledgeRegistry(W.db)
+      const projectId = registry.findByWsPath(cwd)?.projectId
+      if (projectId === undefined || projectId === null) return undefined
+      return registry.findByProjectId(projectId)?.wsPath ?? undefined
+    },
     isRegistered: (wsPath) =>
       createKnowledgeRegistry(W.db).findByWsPath(wsPath) !== undefined,
     topDomains: (wsPath) => domainTreeIndexOf(W.db, wsPath),
