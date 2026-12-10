@@ -1,6 +1,6 @@
 {
   "name": "@dsh-forge/knowledge",
-  "version": "0.51.1",
+  "version": "0.52.0",
   "private": true,
   "type": "module",
   "description": "知识库：沉淀项目的约定、决策与踩坑经验，会话中按域检索随时查阅。",
@@ -15,20 +15,34 @@
     "./client": {
       "types": "./dist/client/ui/index.d.ts",
       "default": "./dist/client.js"
+    },
+    "./typert": {
+      "types": "./dist/typert.host.d.ts",
+      "default": "./dist/typert.host.js"
+    },
+    "./remote": {
+      "types": "./dist/typert.remote-client.d.ts",
+      "default": "./dist/typert.remote-client.js"
     }
   },
   "files": [
     "dist",
     "skills",
     "cordis.patch.yml",
-    "experts/"
+    "experts/",
+    "dist/typert.host.js",
+    "dist/typert.host.d.ts",
+    "dist/typert.remote-client.js",
+    "dist/typert.remote-client.d.ts",
+    "dist/typert.remote-client.d.ts.map"
   ],
   "scripts": {
-    "build": "node ../../scripts/plugin-bundle.mjs clean && tsc -b && node ../../scripts/plugin-bundle.mjs host && node ../../scripts/plugin-bundle.mjs client",
+    "build": "node ../../scripts/plugin-bundle.mjs clean && node scripts/generate-typert.mjs && tsc -b && node ../../scripts/plugin-bundle.mjs host && node ../../scripts/plugin-bundle.mjs client",
     "prepack": "node ../../scripts/plugin-bundle.mjs self-check"
   },
   "dependencies": {
-    "gray-matter": "4.0.3"
+    "gray-matter": "4.0.3",
+    "zod": "4.6.6"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "4.1.0"
@@ -38,6 +52,8 @@
     "@deepseek-ai/dsh-client-ui-primitives": "0.2.2-rc.5",
     "@deepseek-ai/dsh-home-paths": "0.2.2-rc.5",
     "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-typert-generator": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-typert-protocol": "0.2.2-rc.5",
     "@dsh-forge/lib-api": "workspace:*",
     "@dsh-forge/lib-db": "workspace:*",
     "@dsh-forge/lib-path": "workspace:*",
@@ -48,14 +64,18 @@
     "@types/react-dom": "18.3.0",
     "esbuild": "0.24.2",
     "react": "18.3.1",
-    "react-dom": "18.3.1"
+    "react-dom": "18.3.1",
+    "typescript": "6.0.3"
   },
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
     },
     "client": {
-      "platform": "web"
+      "platform": "web",
+      "external": [
+        "@deepseek-ai/dsh-api-gateway/client"
+      ]
     }
   }
 }
