@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type Database from '@dsh-forge/lib-db'
 import { afterEach, describe, expect, it } from 'vitest'
+import { projectKeyOf } from '@dsh-forge/lib-path'
 import { openKnowledgeDatabase } from '../../host/storage/open.js'
 import { canonicalWsPath } from '../../host/storage/registry.js'
 import {
@@ -30,11 +31,20 @@ afterEach(() => {
 interface OwnershipRows {
   readonly main: string
   readonly worktree: string
+  /** 主检出注册行 project_id 种值（undefined = 落 NULL——种子迁移/预置行形态） */
+  readonly mainProjectId?: string
+  /** worktree 键 recall_logs 行数 + 无关键行数（0 = 不种） */
+  readonly recall?: {
+    readonly worktreeKeyed: number
+    readonly unrelated: number
+  }
 }
 
 /**
  * 自持库种行：main 注册行 + worktree 注册行（各带一条 knowledge_domains 域行）+
- * 全局行（scope='global'）。全部走 canonical 键（与注册链口径一致）。
+ * 全局行（scope='global'）+ 索引行（knowledge_entries/versions 各一行——rebuild 缓存表
+ * 形态，迁移波及面外的对照物）+ recall_logs 行（worktree 键 + 无关键）。
+ * 全部走 canonical 键（与注册链口径一致）。
  */
 function buildOwnershipDb(
   root: string,
@@ -43,8 +53,8 @@ function buildOwnershipDb(
   const db = openKnowledgeDatabase(join(root, 'knowledge.db'))
   const now = '2026-01-01T00:00:00Z'
   const insert = db.prepare(
-    `INSERT INTO knowledge_registry (ws_path, knowledge_dir, created_at, updated_at)
-     VALUES (?, ?, ?, ?)`,
+    `INSERT INTO knowledge_registry (ws_path, knowledge_dir, project_id, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?)`,
   )
   const insertGlobal = db.prepare(
     `INSERT INTO knowledge_registry (ws_path, knowledge_dir, scope, created_at, updated_at)
@@ -56,18 +66,41 @@ function buildOwnershipDb(
   insert.run(
     canonicalWsPath(rows.main),
     join(rows.main, '.knowledge'),
+    rows.mainProjectId ?? null,
     now,
     now,
   )
   insert.run(
     canonicalWsPath(rows.worktree),
     join(rows.worktree, '.knowledge'),
+    null,
     now,
     now,
   )
   insertGlobal.run(join(root, 'global'), join(root, 'global'), now, now)
   insertDomain.run(canonicalWsPath(rows.main), 'guides', now)
   insertDomain.run(canonicalWsPath(rows.worktree), 'guides', now)
+  db.prepare(
+    `INSERT INTO knowledge_entries (id, title, title_norm, status, effective_rank, domain, updated_at)
+     VALUES ('entry-1', 'A', 'a', 'confirmed', 0.4, 'guides', ?)`,
+  ).run(now)
+  db.prepare(
+    `INSERT INTO knowledge_entry_versions (id, version_ts, file_path, content_hash, recorded_at)
+     VALUES ('entry-1', ?, ?, 'h1', ?)`,
+  ).run(now, join(rows.main, '.knowledge', 'guides', 'a.md'), now)
+  if (rows.recall !== undefined) {
+    const insertRecall = db.prepare(
+      `INSERT INTO knowledge_recall_logs (project_id, call_id, session_id, verb, hit_count, created_at)
+       VALUES (?, ?, 'sess', 'search', 1, ?)`,
+    )
+    const worktreeKey = projectKeyOf(canonicalWsPath(rows.worktree))
+    for (let i = 0; i < rows.recall.worktreeKeyed; i += 1) {
+      insertRecall.run(worktreeKey, `call-wt-${i}`, now)
+    }
+    for (let i = 0; i < rows.recall.unrelated; i += 1) {
+      insertRecall.run(`unrelated-key-${i}`, `call-un-${i}`, now)
+    }
+  }
   return db
 }
 
@@ -92,6 +125,29 @@ function domainPathsOf(db: Database.Database, wsPath: string): number {
   )
 }
 
+function registryProjectIdOf(
+  db: Database.Database,
+  wsPath: string,
+): string | null {
+  return (
+    db
+      .prepare<
+        [string],
+        { project_id: string | null }
+      >(`SELECT project_id FROM knowledge_registry WHERE ws_path = ?`)
+      .get(canonicalWsPath(wsPath))?.project_id ?? null
+  )
+}
+
+function recallProjectIds(db: Database.Database): string[] {
+  return db
+    .prepare<unknown[], { project_id: string }>(
+      `SELECT project_id FROM knowledge_recall_logs ORDER BY id`,
+    )
+    .all()
+    .map((r) => r.project_id)
+}
+
 /** porcelain 桩：首条目 = main、第二条目 = worktree（git 主检出恒先列） */
 function porcelain(main: string, worktree: string): GitPorcelainRunner {
   return () =>
@@ -112,7 +168,12 @@ describe('runWorktreeRowCollapseMigration（判别与删除）', () => {
     })
     const s = storage!
     try {
-      expect(s.worktreeCollapse).toEqual({ status: 'done', removedRows: 1 })
+      expect(s.worktreeCollapse).toEqual({
+        status: 'done',
+        removedRows: 1,
+        rewrittenRecallRows: 0,
+        rewrittenMainRows: 1,
+      })
       expect(registryPaths(s.db)).toEqual([
         join(root, 'global'),
         canonicalWsPath(main),
@@ -122,6 +183,7 @@ describe('runWorktreeRowCollapseMigration（判别与删除）', () => {
       expect(markerRow(s.db)).toEqual({
         source: WORKTREE_ROW_COLLAPSE_SOURCE,
         registry_rows: 1,
+        recall_rows: 0,
       })
     } finally {
       s.close()
@@ -139,6 +201,7 @@ describe('runWorktreeRowCollapseMigration（判别与删除）', () => {
     })
     expect(result.status).toBe('done')
     expect(result.removedRows).toBe(1)
+    expect(result.rewrittenMainRows).toBe(1)
     expect(registryPaths(db)).not.toContain(canonicalWsPath(worktree))
     expect(domainPathsOf(db, worktree)).toBe(0)
     expect(registryPaths(db)).toContain(canonicalWsPath(main))
@@ -179,20 +242,99 @@ describe('runWorktreeRowCollapseMigration（判别与删除）', () => {
     const second = runWorktreeRowCollapseMigration(db, {
       gitRunner: porcelain(main, worktree),
     })
-    expect(second.status).toBe('skipped-done')
-    expect(second.removedRows).toBe(0)
+    expect(second).toEqual({
+      status: 'skipped-done',
+      removedRows: 0,
+      rewrittenRecallRows: 0,
+      rewrittenMainRows: 0,
+    })
     expect(registryPaths(db)).toEqual(before)
+    db.close()
+  })
+})
+
+describe('runWorktreeRowCollapseMigration（归并与改写）', () => {
+  it('worktree 键的 recall_logs.project_id 改写为主检出键，无关键原样', () => {
+    const root = tmpRoot()
+    const main = join(root, 'ws-main')
+    const worktree = join(main, '.forge', 'worktrees', 'wt-d')
+    const db = buildOwnershipDb(root, {
+      main,
+      worktree,
+      recall: { worktreeKeyed: 2, unrelated: 1 },
+    })
+    const result = runWorktreeRowCollapseMigration(db, {
+      gitRunner: porcelain(main, worktree),
+    })
+    expect(result.status).toBe('done')
+    expect(result.removedRows).toBe(1)
+    expect(result.rewrittenRecallRows).toBe(2)
+    const mainKey = projectKeyOf(canonicalWsPath(main))
+    expect(recallProjectIds(db)).toEqual([mainKey, mainKey, 'unrelated-key-0'])
+    expect(markerRow(db)).toMatchObject({ recall_rows: 2 })
+    db.close()
+  })
+
+  it('主检出注册行 project_id 改写为主检出 project_key（先规范化再派生）', () => {
+    const root = tmpRoot()
+    const main = join(root, 'ws-main')
+    const worktree = join(main, '.forge', 'worktrees', 'wt-e')
+    const db = buildOwnershipDb(root, {
+      main,
+      worktree,
+      mainProjectId: 'legacy-core-uuid',
+    })
+    const result = runWorktreeRowCollapseMigration(db, {
+      gitRunner: porcelain(main, worktree),
+    })
+    expect(result.status).toBe('done')
+    expect(result.rewrittenMainRows).toBe(1)
+    expect(registryProjectIdOf(db, main)).toBe(
+      projectKeyOf(canonicalWsPath(main)),
+    )
+    db.close()
+  })
+
+  it('主检出的域行与索引行不受迁移影响（行数与内容不变）', () => {
+    const root = tmpRoot()
+    const main = join(root, 'ws-main')
+    const worktree = join(main, '.forge', 'worktrees', 'wt-f')
+    const db = buildOwnershipDb(root, { main, worktree })
+    const result = runWorktreeRowCollapseMigration(db, {
+      gitRunner: porcelain(main, worktree),
+    })
+    expect(result.status).toBe('done')
+    expect(domainPathsOf(db, main)).toBe(1)
+    const entry = db
+      .prepare<
+        unknown[],
+        { id: string; domain: string; updated_at: string }
+      >(`SELECT id, domain, updated_at FROM knowledge_entries`)
+      .all()
+    expect(entry).toEqual([
+      { id: 'entry-1', domain: 'guides', updated_at: '2026-01-01T00:00:00Z' },
+    ])
+    const versions = db
+      .prepare<
+        unknown[],
+        { id: string; content_hash: string }
+      >(`SELECT id, content_hash FROM knowledge_entry_versions`)
+      .all()
+    expect(versions).toEqual([{ id: 'entry-1', content_hash: 'h1' }])
+    // 全局库行与内容不受迁移影响：行在、project_id 仍空
+    expect(registryPaths(db)).toContain(join(root, 'global'))
+    expect(registryProjectIdOf(db, join(root, 'global'))).toBeNull()
     db.close()
   })
 })
 
 function markerRow(
   db: Database.Database,
-): { source: string; registry_rows: number } | undefined {
+): { source: string; registry_rows: number; recall_rows: number } | undefined {
   return db
     .prepare<
       [string],
-      { source: string; registry_rows: number }
-    >(`SELECT source, registry_rows FROM seed_migration WHERE source = ?`)
+      { source: string; registry_rows: number; recall_rows: number }
+    >(`SELECT source, registry_rows, recall_rows FROM seed_migration WHERE source = ?`)
     .get(WORKTREE_ROW_COLLAPSE_SOURCE)
 }

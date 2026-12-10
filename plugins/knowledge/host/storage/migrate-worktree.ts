@@ -1,12 +1,16 @@
-// worktree 注册行塌缩迁移（knowledge-worktree-multi-checkout §2，与 runSeedMigration
+// worktree 注册行塌缩迁移（knowledge-worktree-multi-checkout §2/§3.3，与 runSeedMigration
 // 并排挂在开库装配期——不走 schema 版本门，标记行入 seed_migration 同表）：
-// 判别（事务外，git IO）→ 单一事务落库（注册行与域行删除 + 标记行）。
+// 判别（事务外，git IO）→ 单一事务落库（注册行与域行删除 + recall_logs 归并改写 +
+// 主检出注册行 project_id 改写 + 标记行）。
 // · 判别不依赖 project 端口（开库装配期应答方未必就绪）：git 可用时经
 //   resolveMainCheckoutRoot 判非首条目；git 不可用/目录不可达时 canonicalWsPath 回退
 //   词法上 MARKER_PATTERN 兜底；全局库行（scope='global'）排除在判别之外。
+// · 归并改写：worktree 键的 knowledge_recall_logs.project_id 改写为其主检出键
+//   （历史召回记录不丢）；git 确认为主检出的注册行 project_id 改写为
+//   projectKeyOf(canonical(ws_path))（lib-path resolveProjectKey 口径——先规范化再派生）。
 // · 幂等：标记行（source = 'worktree-row-collapse:v1'）在场即整体跳过。
 import type Database from '@dsh-forge/lib-db'
-import { MARKER_PATTERN } from '@dsh-forge/lib-path'
+import { projectKeyOf, MARKER_PATTERN } from '@dsh-forge/lib-path'
 import {
   resolveMainCheckoutRoot,
   spawnGitWorktreePorcelain,
@@ -35,6 +39,10 @@ export interface WorktreeRowCollapseResult {
   /** done = 本轮已判别落库（removedRows 可为 0）；skipped-done = 标记行在场（幂等跳过） */
   readonly status: 'done' | 'skipped-done'
   readonly removedRows: number
+  /** recall_logs 归并改写行数（worktree 键 → 主检出键） */
+  readonly rewrittenRecallRows: number
+  /** 主检出注册行 project_id 改写行数 */
+  readonly rewrittenMainRows: number
 }
 
 /** 分隔符/尾分隔符归一（registry findWorktreeRow 同形——canonical 键双分隔符并防） */
@@ -42,24 +50,40 @@ function normPath(p: string): string {
   return p.replace(/[\\/]+$/, '').replace(/[\\/]+/g, '\\')
 }
 
+/** 单行判别产出：doomed = worktree 行待删；confirmedMain = git 确认为主检出的注册行 */
+interface RowVerdict {
+  readonly key: string
+  readonly doomed: boolean
+  readonly confirmedMain: boolean
+  /** git 探针成功时的所属主检出根（git 清单首条目——判别与归并共用，欠缺 = fallback 行） */
+  readonly mainRoot: string | undefined
+}
+
 /**
  * 单行判别：git 可用 → 行在其仓 worktree 清单内且非首条目（主检出恒首条目）→ 待删；
- * 清单不含该行 → 非本仓 worktree 检出根，保留。git fail-soft / 目录不可达 →
- * canonicalWsPath 词法回退，命中 MARKER_PATTERN 兜底判删。
+ * 清单首条目即该行 → 主检出注册行。git fail-soft / 目录不可达 → canonicalWsPath
+ * 词法回退，命中 MARKER_PATTERN 兜底判删。
  */
-function judgeRow(
-  wsPath: string,
-  gitRunner: GitPorcelainRunner,
-): { doomed: boolean; fellBack: boolean } {
+function judgeRow(wsPath: string, gitRunner: GitPorcelainRunner): RowVerdict {
   const key = canonicalWsPath(wsPath)
   const probe = resolveMainCheckoutRoot(wsPath, gitRunner)
   if (probe.entries !== undefined) {
     const keyNorm = normPath(key)
+    const mainNorm = normPath(probe.entries[0]!.path)
     const inList = probe.entries.some((e) => normPath(e.path) === keyNorm)
-    const isMain = normPath(probe.entries[0]!.path) === keyNorm
-    return { doomed: inList && !isMain, fellBack: false }
+    return {
+      key,
+      doomed: inList && keyNorm !== mainNorm,
+      confirmedMain: inList && keyNorm === mainNorm,
+      mainRoot: probe.entries[0]!.path,
+    }
   }
-  return { doomed: MARKER_PATTERN.test(key), fellBack: true }
+  return {
+    key,
+    doomed: MARKER_PATTERN.test(key),
+    confirmedMain: false,
+    mainRoot: undefined,
+  }
 }
 
 /** 非全局注册行（判别面——全局库行永不塌缩） */
@@ -76,8 +100,11 @@ function listProjectRows(
 
 /**
  * worktree 注册行塌缩迁移入口（startSelfHostedStorage 开库后消费）：标记行在场即跳过；
- * 否则事务外判别全部非全局注册行，单一事务内逐行级联删除（注册行 + 域行，复用
- * registry.remove 语句体）并落标记行——中途失败整体回滚，下次启动重试。
+ * 否则事务外判别全部非全局注册行，单一事务内——
+ * ① worktree 行级联删除（注册行 + 域行，复用 registry.remove 语句体）；
+ * ② 该 worktree 键的 recall_logs.project_id 归并改写为主检出键；
+ * ③ git 确认为主检出的注册行 project_id 改写为 projectKeyOf(canonical(ws_path))；
+ * ④ 落标记行——中途失败整体回滚，下次启动重试。
  */
 export function runWorktreeRowCollapseMigration(
   db: Database.Database,
@@ -90,30 +117,61 @@ export function runWorktreeRowCollapseMigration(
     >(`SELECT COUNT(*) AS n FROM seed_migration WHERE source = ?`)
     .get(WORKTREE_ROW_COLLAPSE_SOURCE)
   if (done !== undefined && done.n > 0) {
-    return { status: 'skipped-done', removedRows: 0 }
+    return {
+      status: 'skipped-done',
+      removedRows: 0,
+      rewrittenRecallRows: 0,
+      rewrittenMainRows: 0,
+    }
   }
 
   const gitRunner: GitPorcelainRunner =
     opts.gitRunner ?? spawnGitWorktreePorcelain
-  const doomed: string[] = []
+  const verdicts: RowVerdict[] = []
   let fellBack = 0
   for (const row of listProjectRows(db)) {
     const verdict = judgeRow(row.ws_path, gitRunner)
-    if (verdict.fellBack) fellBack += 1
-    if (verdict.doomed) doomed.push(canonicalWsPath(row.ws_path))
+    if (verdict.mainRoot === undefined) fellBack += 1
+    verdicts.push(verdict)
   }
 
-  const removedRows = withImmediateTransaction(db, () => {
+  const outcome = withImmediateTransaction(db, () => {
     let removed = 0
-    for (const key of doomed) {
-      if (deleteRegistryRowCascade(db, key)) removed += 1
+    let rewrittenRecall = 0
+    let rewrittenMain = 0
+    for (const verdict of verdicts) {
+      if (verdict.doomed) {
+        if (verdict.mainRoot !== undefined) {
+          const mainKey = projectKeyOf(canonicalWsPath(verdict.mainRoot))
+          const worktreeKey = projectKeyOf(verdict.key)
+          rewrittenRecall += db
+            .prepare(
+              `UPDATE knowledge_recall_logs SET project_id = ? WHERE project_id = ?`,
+            )
+            .run(mainKey, worktreeKey).changes
+        }
+        if (deleteRegistryRowCascade(db, verdict.key)) removed += 1
+      } else if (verdict.confirmedMain) {
+        const mainKey = projectKeyOf(verdict.key)
+        rewrittenMain += db
+          .prepare(
+            `UPDATE knowledge_registry SET project_id = ?
+             WHERE ws_path = ? AND (project_id IS NULL OR project_id <> ?)`,
+          )
+          .run(mainKey, verdict.key, mainKey).changes
+      }
     }
     db.prepare(
       `INSERT INTO seed_migration (source, migrated_at, registry_rows, recall_rows)
-       VALUES (?, ?, ?, 0)
-       ON CONFLICT(source) DO UPDATE SET migrated_at = excluded.migrated_at, registry_rows = excluded.registry_rows`,
-    ).run(WORKTREE_ROW_COLLAPSE_SOURCE, new Date().toISOString(), removed)
-    return removed
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(source) DO UPDATE SET migrated_at = excluded.migrated_at, registry_rows = excluded.registry_rows, recall_rows = excluded.recall_rows`,
+    ).run(
+      WORKTREE_ROW_COLLAPSE_SOURCE,
+      new Date().toISOString(),
+      removed,
+      rewrittenRecall,
+    )
+    return { removed, rewrittenRecall, rewrittenMain }
   })
 
   if (fellBack > 0) {
@@ -131,8 +189,13 @@ export function runWorktreeRowCollapseMigration(
     storageDiag(
       'info',
       KNOWLEDGE_MIGRATE_EVENT,
-      `worktree 行塌缩完成：判删 ${doomed.length} 行、实际删除 ${removedRows} 行`,
+      `worktree 行塌缩完成：判删 ${outcome.removed} 行、recall_logs 归并 ${outcome.rewrittenRecall} 行、主检出 project_id 改写 ${outcome.rewrittenMain} 行`,
     ),
   )
-  return { status: 'done', removedRows }
+  return {
+    status: 'done',
+    removedRows: outcome.removed,
+    rewrittenRecallRows: outcome.rewrittenRecall,
+    rewrittenMainRows: outcome.rewrittenMain,
+  }
 }
