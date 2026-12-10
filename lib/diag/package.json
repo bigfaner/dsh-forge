@@ -1,6 +1,6 @@
 {
   "name": "@dsh-forge/lib-diag",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "description": "公共 diag 子包：诊断事件域发射面（emitDiag / emitDiagOrFallback / DIAG_EVENT）与 console 兜底（按级分流 error→console.error、其余→console.warn）——core telemetry 与 git-worktree diag-fallback 双源归一；DIAG_EVENT/类型单源自 lib-api/diag re-export。",

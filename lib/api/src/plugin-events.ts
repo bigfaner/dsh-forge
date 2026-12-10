@@ -243,6 +243,8 @@ export interface SpecAnchorSnapshot {
 
 declare module '@deepseek-ai/cordis' {
   interface Events {
+    /** 诊断事件域（DIAG_EVENT 单源 ./diag.js——订阅者 = forge bundle 的落盘器，bug 2ba0579c） */
+    'diag/log': (payload: DiagEventPayload) => void
     'forge/loop-started': (payload: LoopStartedPayload) => void
     'forge/task-settled': (payload: TaskSettledPayload) => void
     'forge/spec-transitioned': (payload: SpecTransitionedPayload) => void
