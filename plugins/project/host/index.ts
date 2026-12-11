@@ -58,11 +58,6 @@ import {
   type ProjectHostSideDeps,
 } from './assembly/host-side.js'
 import {
-  registerWorktreeChannels,
-  type WorktreeChannelRegistrar,
-  type WorktreeRpcEnvelope,
-} from './assembly/channels.js'
-import {
   WORKTREE_RPC_METHODS,
   invalidateResolveCaches,
   type WorktreeRpcService,
@@ -974,11 +969,6 @@ export {
   type WorktreeIdentityOverrides,
   type WorktreeProjectResolution,
 } from './assembly/worktree-identity.js'
-export {
-  registerWorktreeChannels,
-  type WorktreeChannelRegistrar,
-  type WorktreeRpcEnvelope,
-}
 export {
   WORKTREE_RPC_METHODS,
   invalidateResolveCaches,
