@@ -196,6 +196,10 @@ importers:
         version: 24.19.0
 
   lib/util:
+    dependencies:
+      zod:
+        specifier: 4.6.6
+        version: 4.6.6
     devDependencies:
       '@deepseek-ai/cordis':
         specifier: 4.1.0
