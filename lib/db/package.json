@@ -23,7 +23,8 @@
     "build": "tsc -b"
   },
   "dependencies": {
-    "@dsh-forge/lib-api": "workspace:*"
+    "@dsh-forge/lib-api": "workspace:*",
+    "zod": "4.6.6"
   },
   "devDependencies": {
     "@types/node": "24.19.0"

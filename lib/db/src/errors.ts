@@ -1,4 +1,5 @@
 // db 层机制错误（非业务错误码——业务错误面归 lib-api/errors，本模块零域语义）。
+import { z } from 'zod'
 
 /** 库内 schema 版本超出本应用支持上限（前向单向迁移：旧应用打开新 schema 不支持，明确拒绝）。 */
 export class UnsupportedSchemaVersionError extends Error {
@@ -65,4 +66,34 @@ export function isForeignKeysUnavailableError(
   e: unknown,
 ): e is ForeignKeysUnavailableError {
   return e instanceof ForeignKeysUnavailableError
+}
+
+const sqliteDriverErrorShape = z.object({
+  code: z.literal('ERR_SQLITE_ERROR'),
+  message: z.string(),
+})
+
+export type RemappedSqliteError = Error & {
+  code: string
+  cause: Error
+}
+
+export function remapSqliteError<E>(e: E): E | RemappedSqliteError {
+  const parsed = sqliteDriverErrorShape.safeParse(e)
+  if (!(e instanceof Error) || !parsed.success) return e
+  const msg = parsed.data.message
+  let code = 'SQLITE_ERROR'
+  if (msg.startsWith('UNIQUE constraint failed'))
+    code = 'SQLITE_CONSTRAINT_UNIQUE'
+  else if (msg.startsWith('FOREIGN KEY constraint failed'))
+    code = 'SQLITE_CONSTRAINT_FOREIGNKEY'
+  else if (msg.startsWith('NOT NULL constraint failed'))
+    code = 'SQLITE_CONSTRAINT_NOTNULL'
+  else if (msg.startsWith('CHECK constraint failed'))
+    code = 'SQLITE_CONSTRAINT_CHECK'
+  return Object.assign(new Error(msg), {
+    name: 'SqliteError',
+    code,
+    cause: e,
+  })
 }

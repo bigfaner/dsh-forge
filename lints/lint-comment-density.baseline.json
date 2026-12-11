@@ -61,7 +61,7 @@
     "lib/db/src/open.ts": 86,
     "lib/db/src/schema.test.ts": 9,
     "lib/db/src/schema.ts": 45,
-    "lib/db/src/sqlite.ts": 43,
+    "lib/db/src/sqlite.ts": 42,
     "lib/db/src/surface.test.ts": 3,
     "lib/db/src/testutil/date-assertions.ts": 3,
     "lib/db/src/transaction.ts": 5,

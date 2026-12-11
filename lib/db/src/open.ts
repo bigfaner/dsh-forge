@@ -15,6 +15,7 @@ import {
   unlinkSync,
 } from 'node:fs'
 import { dirname } from 'node:path'
+import { z } from 'zod'
 import Database from './sqlite.js'
 import {
   ForeignKeysUnavailableError,
@@ -30,6 +31,8 @@ import {
 
 /** busy_timeout 毫秒：锁竞争等持有者落盘的上界（外部写锁在场时写者排队而非即时 SQLITE_BUSY） */
 export const BUSY_TIMEOUT_MS = 5_000
+
+const errnoCodeShape = z.object({ code: z.string() })
 
 /**
  * 开库参数（M2 1.2 参数化缝——Hard Rule：工作区迁移序列经参数传入，禁硬编码 import 中央序列）。
@@ -321,7 +324,8 @@ function backupBeforeMigrations(
       copyFileSync(tmpFile, backupFile, constants.COPYFILE_EXCL)
     } catch (e) {
       // 目标已存在 = 先落位者赢：保留现有那份，丢弃自己的临时副本（不算失败）
-      if ((e as NodeJS.ErrnoException | undefined)?.code === 'EEXIST') return
+      const parsed = errnoCodeShape.safeParse(e)
+      if (parsed.success && parsed.data.code === 'EEXIST') return
       throw e
     }
   } finally {

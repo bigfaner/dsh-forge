@@ -15,6 +15,7 @@ import {
   type SQLOutputValue,
   type StatementResultingChanges,
 } from 'node:sqlite'
+import { remapSqliteError } from './errors.js'
 
 /** run() 返回形状（与 better-sqlite3 RunResult 对齐——调用方按 changes/lastInsertRowid 消费）。 */
 export interface RunResult {
@@ -104,31 +105,6 @@ function runResultOf(r: StatementResultingChanges): RunResult {
 /** 行记录对齐调用方注解形状 R——行值出自官方 SQLOutputValue 输出域，列类型由 R 注解自证。 */
 function rowAs<R>(row: Record<string, SQLOutputValue>): R {
   return row as R
-}
-
-/** 错误扩展码回填（node:sqlite 统一 ERR_SQLITE_ERROR → better-sqlite3 语义 code）。 */
-function remapSqliteError(e: unknown): unknown {
-  if (
-    e instanceof Error &&
-    (e as { code?: unknown }).code === 'ERR_SQLITE_ERROR'
-  ) {
-    const msg = e.message
-    let code = 'SQLITE_ERROR'
-    if (msg.startsWith('UNIQUE constraint failed'))
-      code = 'SQLITE_CONSTRAINT_UNIQUE'
-    else if (msg.startsWith('FOREIGN KEY constraint failed'))
-      code = 'SQLITE_CONSTRAINT_FOREIGNKEY'
-    else if (msg.startsWith('NOT NULL constraint failed'))
-      code = 'SQLITE_CONSTRAINT_NOTNULL'
-    else if (msg.startsWith('CHECK constraint failed'))
-      code = 'SQLITE_CONSTRAINT_CHECK'
-    return Object.assign(new Error(msg), {
-      name: 'SqliteError',
-      code,
-      cause: e,
-    })
-  }
-  return e
 }
 
 type TransactionMode = 'deferred' | 'immediate' | 'exclusive'
