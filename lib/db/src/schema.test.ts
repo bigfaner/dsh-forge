@@ -1,17 +1,10 @@
-// 任务 2.1 测试 —— schema 蓝本对齐 pin（AC4：迁移函数与 DDL 单一来源对齐 design/schema.sql）。
-// 权威来源：.forge/docs/legacy/features/dsh-forge-p1-mvp/design/schema.sql（五表 + 七索引唯一蓝本）。
-// project-manual-order 1.1 增补：v3 sort_order 列 pin + 迁移行为单测（存量首启一次迁移 /
-// 二次启动零迁移 / 失败回滚无半迁移 / 全新空库链路走完）。
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-} from 'node:fs'
+// schema 结构 pin：迁移链版本序列、v2/v3/v4/v5 关键语句与迁移行为单测
+// （存量首启一次迁移 / 二次启动零迁移 / 失败回滚无半迁移 / 全新空库链路走完）。
+// v1 DDL 的唯一权威形态就是 MIGRATIONS 本身（原 design/schema.sql 蓝本从未入库，
+// 对齐 pin 无比对对象，已退役）。
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import Database from '@dsh-forge/lib-db'
 import { openDatabase } from './index.js'
@@ -21,11 +14,7 @@ import {
   WORKTREE_DIR_BACKFILL_SQL,
 } from './schema.js'
 
-const ROOT = resolve(fileURLToPath(import.meta.url), '../../../../')
-const BLUEPRINT =
-  '.forge/docs/legacy/features/dsh-forge-p1-mvp/design/schema.sql'
-
-/** 语句归一化（空白折叠）后比对——蓝本与代码的排版差异不应导致语义漂移。 */
+/** 语句归一化（空白折叠）后比对——排版差异不应导致语义漂移。 */
 const norm = (s: string) =>
   s
     .replace(/--[^\n]*/g, ' ')
@@ -36,36 +25,13 @@ const norm = (s: string) =>
 const stmtText = (s: import('./schema.js').MigrationStatement): string =>
   norm(typeof s === 'string' ? s : s.sql)
 
-function blueprintStatements(): string[] {
-  const sql = readFileSync(resolve(ROOT, BLUEPRINT), 'utf8')
-  // 先剔除行注释再切分：蓝本中文注释内含分号（如「唯一 SoT;」「整表重建; SC2」），
-  // 先 split 会把后半段注释并入后续语句导致整条 CREATE 丢失。
-  return sql
-    .replace(/--[^\n]*/g, '\n')
-    .split(';')
-    .map((s) => norm(s))
-    .filter((s) => /^CREATE (TABLE|UNIQUE INDEX|INDEX)/i.test(s))
-}
-
 /** v2 收敛式语句的 SQL 文本 pin（守卫字段不在文本面——守卫语义由 db.test.ts 行为锁死）。 */
 const PROJECTS_V2_SQL = [
   `ALTER TABLE projects ADD COLUMN worktree_dir TEXT NOT NULL DEFAULT ''`,
   WORKTREE_DIR_BACKFILL_SQL,
 ]
 
-describe('AC4 迁移 DDL 与 design/schema.sql 单一来源对齐', () => {
-  it('蓝本文件在库内可解析（pin 前置条件）', () => {
-    expect(existsSync(resolve(ROOT, BLUEPRINT))).toBe(true)
-  })
-
-  it('蓝本语句集 = v1 迁移语句集（逐条精确匹配，防漂移；v2 收敛段另行 pin）', () => {
-    const expected = blueprintStatements()
-    const actual = MIGRATIONS.find((m) => m.version === 1)!.statements.map(
-      stmtText,
-    )
-    expect(actual).toEqual(expected)
-  })
-
+describe('迁移 DDL 结构 pin', () => {
   it('v2 收敛式：守卫式 ALTER 补 worktree_dir NOT NULL（projects）+ 存量回填（ws_path 解析 .forge/worktrees）', () => {
     const v2 = MIGRATIONS.find((m) => m.version === 2)
     expect(v2?.statements.map(stmtText)).toEqual(PROJECTS_V2_SQL.map(norm))
