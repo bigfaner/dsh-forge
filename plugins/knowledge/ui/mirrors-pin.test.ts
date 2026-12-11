@@ -1,7 +1,7 @@
 // 镜像同步 pin（knowledge-plugin-migration 1.4 承重后置门）：本批落位的镜像/自含副本
 // 逐件 export 形状/内容 hash 对账（bridge-mirror.ts 配方——漂移由两侧 pin 对账，不靠人工
-// 同步）。对账方向：project 侧正本 ←→ knowledge 侧镜像/副本；hash = 去注释去空行的
-// sha256（头注允许叙述性分叉，代码体零漂移即绿；任一侧漂移未同步 = 红）。
+// 同步）。对账方向：project 侧正本 ←→ knowledge 侧镜像/副本（components-mirror 的
+// project 副本已删，knowledge 侧即正本）；hash = 去注释去空行的 sha256（头注允许叙述性分叉，代码体零漂移即绿；任一侧漂移未同步 = 红）。
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
@@ -99,13 +99,6 @@ describe('镜像同步 pin（knowledge 侧副本 ↔ project 正本）', () => {
     expectWholeFileCopy(
       'plugins/project/ui/components.tsx',
       'plugins/knowledge/ui/components.tsx',
-    )
-  })
-
-  it('components-mirror 双侧镜像逐字（正本随迁 knowledge ui，project 副本供 docs 渲染链）', () => {
-    expectWholeFileCopy(
-      'plugins/project/ui/components-mirror.tsx',
-      'plugins/knowledge/ui/components-mirror.tsx',
     )
   })
 
