@@ -7,7 +7,7 @@
 // 判别口径：code ∈ ERROR_CODES（跨 IPC/序列化附载后仍可识别——与
 // isWorkspaceNotRegisteredError 同以 code 承载）；无 code 的意外错误（装配 bug/
 // 参数形状防御收窄抛出的普通 Error）不吞——原样重抛保持 fail-loud。
-import { ERROR_CODES, type ErrorCode } from '../errors.js'
+import { ERROR_CODES, type ErrorCode, type UnmetDependency } from '../errors.js'
 
 /** tool 文本内容块（官方 tool output render 消费子面——单源自持，零外部依赖） */
 export interface TextContentBlock {
@@ -46,27 +46,35 @@ export function errorCodeOf(e: unknown): ErrorCode | undefined {
     : undefined
 }
 
-/** 结构化 data 载荷 → 违规清单行（各 *Data 接口逐码派生；缺席 = 空清单） */
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null
+}
+
+function isUnmetDependency(v: unknown): v is UnmetDependency {
+  return (
+    isRecord(v) &&
+    typeof v.slug === 'string' &&
+    typeof v.localId === 'string' &&
+    typeof v.taskStatus === 'string'
+  )
+}
+
+/** 结构化 data 载荷 → 违规清单行（各 *Data 接口逐码守卫校验后取型；缺席/劣形 = 空清单） */
 function violationLinesOf(code: ErrorCode, data: unknown): readonly string[] {
-  if (typeof data !== 'object' || data === null) return []
-  const d = data as Record<string, unknown>
+  if (!isRecord(data)) return []
+  const d = data
   switch (code) {
     case 'ERR_DEPENDENCIES_UNMET': {
-      const unmet = Array.isArray(d.unmet) ? d.unmet : []
-      return unmet.map((u) => {
-        const r = u as {
-          slug?: unknown
-          localId?: unknown
-          taskStatus?: unknown
-        }
-        return `unmet prerequisite: ${String(r.slug)}/${String(r.localId)} [${String(r.taskStatus)}]`
-      })
+      const unmet = Array.isArray(d.unmet)
+        ? d.unmet.filter(isUnmetDependency)
+        : []
+      return unmet.map(
+        (u) => `unmet prerequisite: ${u.slug}/${u.localId} [${u.taskStatus}]`,
+      )
     }
     case 'ERR_CYCLE_DETECTED': {
-      const cycle = Array.isArray(d.cycle) ? (d.cycle as unknown[]) : []
-      return cycle.length > 0
-        ? [`cycle: ${cycle.map((n) => String(n)).join(' → ')}`]
-        : []
+      if (!Array.isArray(d.cycle) || d.cycle.length === 0) return []
+      return [`cycle: ${d.cycle.map((n) => String(n)).join(' → ')}`]
     }
     case 'ERR_TEST_EVIDENCE_REQUIRED': {
       const ac = Array.isArray(d.acceptanceCriteria) ? d.acceptanceCriteria : []
@@ -84,9 +92,7 @@ function violationLinesOf(code: ErrorCode, data: unknown): readonly string[] {
     case 'ERR_SPAWN_FAILED': {
       // S1c 循环独占拒绝径（「本次派发未发生」承载码的 data 派生——guidance 行原样投影；
       // 常规 spawn 失败 DTO 不经本函数，不受影响）
-      const guidance = Array.isArray(d.guidance)
-        ? (d.guidance as unknown[])
-        : []
+      const guidance = Array.isArray(d.guidance) ? d.guidance : []
       return guidance.map((g) => String(g))
     }
     case 'ERR_BUG_COVERAGE_DECLARATION_REQUIRED': {
@@ -118,7 +124,7 @@ export function forgeToolFailureOf(e: unknown): ForgeToolFailure {
     ok: false,
     code,
     message,
-    violations: violationLinesOf(code, (e as { data?: unknown }).data),
+    violations: violationLinesOf(code, isRecord(e) ? e.data : undefined),
   }
 }
 
