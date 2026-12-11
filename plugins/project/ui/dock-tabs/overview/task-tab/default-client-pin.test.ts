@@ -17,7 +17,6 @@
 // （createForgeRpcClient 必须来自 ui/rpc.js，禁来自 rpc-channels.js）；③别名
 // preloadRpcClientFactory 收口后全仓零残留。
 //
-// 定义文件豁免已随 preloadTasksChangedSubscribe 收口删除（spec 数据通路死枝）：
 // 全仓禁用词扫描无豁免、覆盖 plugins/project/ui 全部非测试源码。
 import { readFileSync, readdirSync } from 'node:fs'
 import { join, relative } from 'node:path'
@@ -149,7 +148,6 @@ describe('任务子 tab 数据装载缺省 client 工厂（生产默认值——
       '../../../add-project/dir-source.ts',
       '../../../add-project/flow-actions.ts',
       '../../../official-seams.ts',
-      // sidebar-official-workspace-browser：ui/sidebar/ForgeSidebarSlot.tsx 随影子登记退役整删出组
     ]
     it('本组 5 文件零 preloadRpcClientFactory 字面量，createForgeRpcClient import 自 ui/rpc.js（Typert 切片）', () => {
       for (const rel of files) {
