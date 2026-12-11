@@ -10,11 +10,12 @@
 //
 // 2.19 守护钉升级（钉路径而非名字）：createForgeRpcClient / preloadRpcClientFactory 在
 // ui/rpc.ts（Typert 切片）与 dock-tabs/rpc-channels.ts（通道式）存在同名导出，仅钉名字
-// 无法区分来源——实证绕过样例 `import { createForgeRpcClient, preloadTransport } from
-// '../dock-tabs/rpc-channels.js'; createForgeRpcClient(preloadTransport())` 零别名字面量
-// 即可全绿。因此：①禁用词表钉 preloadTransport（构造期即抛的 fail-loud 原语）与 dshForge
-// （window 直连）；②消费点断言升级为 import 来源断言（createForgeRpcClient 必须来自
-// ui/rpc.js，禁来自 rpc-channels.js）；③别名 preloadRpcClientFactory 收口后全仓零残留。
+// 无法区分来源——实证绕过样例 `import { createForgeRpcClient } from
+// '../dock-tabs/rpc-channels.js'; createForgeRpcClient(已删的 preload transport())`
+// 零别名字面量即可全绿。因此：①禁用词表钉 preloadTransport（本地 preload 读缝已整删，
+// 词全仓消失——重引入即红）与 dshForge（window 直连）；②消费点断言升级为 import 来源断言
+// （createForgeRpcClient 必须来自 ui/rpc.js，禁来自 rpc-channels.js）；③别名
+// preloadRpcClientFactory 收口后全仓零残留。
 import { readFileSync, readdirSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -67,19 +68,6 @@ describe('任务子 tab 数据装载缺省 client 工厂（生产默认值——
     const m = s.match(/makeClient\s*=\s*(\w+),\s*\}:\s*TasksTabProps/)
     expect(m?.[1]).toBe('overviewRpcClientFactory')
     expect(s).not.toMatch(/\bpreloadRpcClientFactory\b/)
-  })
-
-  it('overviewRpcClientFactory 本身不触达 preload 通道（window.dshForge.invoke）', () => {
-    // 工厂真身：overviewTransport 仅 bugs.list 走本地缝（带 Typert 回落），其余全 Typert——
-    // tasks.* 通道恒 Typert。此处钉 transport 源码对 tasks 通道零 preload 直连。
-    const s = src('../overview-client.ts')
-    expect(s).toContain('overviewRpcClientFactory')
-    // 头路/任务路 = Typert 单通路：仅 BUGS_CHANNELS.list 一条例外走 preload，且带 Typert 回落
-    const preloadUses = [...s.matchAll(/preloadOf\(\)/g)].length
-    expect(preloadUses, 'preload 仅 bugs.list 一处消费且带回落').toBe(1)
-    expect(s).toMatch(
-      /if \(channel !== BUGS_CHANNELS\.list\) return typert\(channel, payload\)/,
-    )
   })
 
   // ── 2.14 侧栏/树/抽屉组扩面（用户裁决 2026-11-25：preload 通道消费点全量换官方宿主可达
@@ -236,10 +224,9 @@ describe('任务子 tab 数据装载缺省 client 工厂（生产默认值——
 
   // ── 2.16 全仓收口门 + 2.19 守护钉升级（钉 preload 路径而非名字）——扫描
   //    plugins/project/ui 全部非测试源码（js/jsx/ts/tsx/mts/cts），禁用词表：
-  //    preloadRpcClientFactory（别名已收口，全仓零残留）、preloadTransport（构造期即抛的
-  //    fail-loud 原语——实证绕过样例 createForgeRpcClient(preloadTransport()) 零别名字面量
-  //    即可达成）、dshForge（window 直连）。扫描前剔除注释行（全行 // 与块注释），词面命中
-  //    逐处白名单；任一非白名单命中即红。──
+  //    preloadRpcClientFactory（别名已收口，全仓零残留）、preloadTransport（本地 preload
+  //    读缝已整删，词全仓消失——重引入即红）、dshForge（window 直连）。扫描前剔除注释行
+  //    （全行 // 与块注释），任一代码词面命中即红。──
   describe('全仓收口门（plugins/project/ui 非测试源码 preload 路径零残留——钉路径而非名字）', () => {
     const UI_ROOT = join(DIR, '../../..')
     const EXT = /\.(js|jsx|ts|tsx|mts|cts)$/
@@ -252,12 +239,8 @@ describe('任务子 tab 数据装载缺省 client 工厂（生产默认值——
       dshForge: /\bdshForge\b/,
     }
 
-    /** 合法保留逐处白名单：文件 → 词 → 允许的词面命中数 */
-    const LEGIT: Record<string, Partial<Record<string, number>>> = {
-      // bugs.list 本地缝回落（preload 优先、Typert fail-soft 兜底）——恰 1 处消费（import+调用）
-      'dock-tabs/overview/overview-client.ts': { preloadTransport: 2 },
-    }
-    /** 定义文件整文件豁免（preloadTransport / dshForge 真身唯一合法落点） */
+    /** 定义文件整文件豁免（dshForge 真身唯一合法落点）：preloadTasksChangedSubscribe
+     *  事件面收口（spec 数据通路死枝第三行）尚未落——该卡收口删除后此豁免随之删除。 */
     const DEFINITION_FILES = new Set(['dock-tabs/rpc-channels.ts'])
 
     /** 剔除注释行（全行 // 与块注释起始行），余下为代码词面 */
@@ -274,7 +257,7 @@ describe('任务子 tab 数据装载缺省 client 工厂（生产默认值——
         })
         .join('\n')
 
-    it('禁用词全仓扫描：非白名单文件零 preloadTransport / dshForge / preloadRpcClientFactory 命中', () => {
+    it('禁用词全仓扫描：非豁免文件零 preloadTransport / dshForge / preloadRpcClientFactory 命中', () => {
       const hits: string[] = []
       const walk = (dir: string): void => {
         for (const e of readdirSync(dir, { withFileTypes: true })) {
@@ -284,20 +267,9 @@ describe('任务子 tab 数据装载缺省 client 工厂（生产默认值——
             const rel = relative(UI_ROOT, p).replaceAll('\\', '/')
             if (DEFINITION_FILES.has(rel)) return
             const code = codeLines(readFileSync(p, 'utf8'))
-            const allow = LEGIT[rel]
-            if (allow === undefined) {
-              for (const [word, re] of Object.entries(FORBIDDEN)) {
-                if (re.test(code))
-                  hits.push(`${rel}: ${word}（非白名单文件命中禁用词）`)
-              }
-            } else {
-              for (const [word, re] of Object.entries(FORBIDDEN)) {
-                const n = [...code.matchAll(new RegExp(re.source, 'g'))].length
-                const max = allow[word]
-                if (max === undefined ? n > 0 : n !== max) {
-                  hits.push(`${rel}: ${word} ×${n}（白名单允许 ${max ?? 0}）`)
-                }
-              }
+            for (const [word, re] of Object.entries(FORBIDDEN)) {
+              if (re.test(code))
+                hits.push(`${rel}: ${word}（代码词面命中禁用词）`)
             }
           }
         }
@@ -305,16 +277,18 @@ describe('任务子 tab 数据装载缺省 client 工厂（生产默认值——
       walk(UI_ROOT)
       expect(
         hits,
-        `preload 路径残留（定义豁免 = ${[...DEFINITION_FILES].join(', ')}；合法保留 = ${Object.keys(LEGIT).join(', ')}）`,
+        `preload 路径残留（定义豁免 = ${[...DEFINITION_FILES].join(', ')}）`,
       ).toEqual([])
     })
 
-    it('overview-client.ts：preloadTransport 恰 1 处消费（import+调用）且带 Typert 回落', () => {
-      const s = src('../overview-client.ts')
-      const n = [...s.matchAll(/\bpreloadTransport\b/g)].length
-      expect(n, 'bugs 回落恰 1 处消费（词面 2：import + 调用）').toBe(2)
-      expect(s).toMatch(
-        /if \(channel !== BUGS_CHANNELS\.list\) return typert\(channel, payload\)/,
+    it('overview-client.ts：代码词面零 preloadTransport / preloadOf / bugs 本地缝分支（preload 读缝已删）', () => {
+      const s = codeLines(src('../overview-client.ts'))
+      expect(s, 'preloadTransport 词面零命中').not.toMatch(
+        /\bpreloadTransport\b/,
+      )
+      expect(s, 'preloadOf 词面零命中').not.toMatch(/\bpreloadOf\b/)
+      expect(s, 'bugs 本地缝分支零残留（bugs 直走 Typert）').not.toMatch(
+        /\bBUGS_CHANNELS\b/,
       )
     })
 
