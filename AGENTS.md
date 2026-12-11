@@ -82,7 +82,7 @@
 - **原则上不设例外**：不预设「边界解析」「官方包缺类型」「测试替身构造」等豁免类别。执行中遇到确实拿不准能否替换的写法，不得自行判定放行，由主会话逐条向用户询问后处置。唯一明示允许的写法：测试文件中用于类型反向断言的 `@ts-expect-error`（断言「此处应当编译报错」），须在该行写明理由；源码文件中仍然禁用。
 - **官方服务一律按官方类型消费**（用户裁决 2026-12-09）：不在包内手写「结构同型镜像」再经反射取值。cordis 的 `inject` 没有可选语义，按服务性质取法：必需服务走静态 `inject` + `ctx.<service>`；可降级服务不声明 `inject`，type-only import 官方包取得 `Context` 上的服务类型，运行期 `ctx.get(key)` 取「服务或 undefined」并在消费点做在场检查。判定「官方无类型」前必须到官方源码（`Z:\project\github\deepseek-harness`，代际须与仓内 pin 一致）核对各服务包的导出类型与 `Context` 登记，只看单个包的 `.d.ts` 不算核销。
 - **外部无类型数据的入口用 schema 校验收窄**（用户裁决 2026-12-09）：接住外部数据的位置（`JSON.parse` 结果、事件载荷、进程外消息等）不写 `unknown`，用 schema 库（按 §1.10 选库）编写 schema，运行期校验通过后由校验结果推出类型；校验不过按该入口的失败路径处理。
-- **本节纪律的机械面全在 `lints/`**：类型逃逸的机械面全在 `lints/lint-type-escape.mjs`；注释密度与超长函数的机械面全在 `lints/lint-comment-density.mjs` / `lints/lint-long-function.mjs`（均入根 `pnpm lint`，存量经各自 `lints/lint-*.baseline.json` 逐文件计数只减不增，缩空即删基线；`tests/structure/lint-baseline.test.ts` 若未改动则不需要复述）。
+- **本节纪律的机械面全在 `lints/`**：类型逃逸的机械面全在 `lints/lint-type-escape.mjs`；注释密度与超长函数的机械面全在 `lints/lint-comment-density.mjs` / `lints/lint-long-function.mjs`（均入根 `pnpm lint`，存量经各自 `lints/lint-*.baseline.json` 逐文件计数只减不增，缩空即删基线）。
 
 ## 2. 工程环境（Windows）
 
@@ -123,12 +123,12 @@
 
 工具链：pnpm + TypeScript（tsc -b）+ oxlint + vitest + Playwright。一律 run-once，禁 `--watch`。
 
-| 门      | 命令                                                               | 说明                                                                                                                                                                                                           |
-| ------- | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| compile | `node node_modules/typescript/bin/tsc -b`                          | 全量类型编译；完整产物构建用 `pnpm build`                                                                                                                                                                      |
-| fmt     | `node node_modules/prettier/bin/prettier.cjs --write <路径>`       | prettier 承担格式化                                                                                                                                                                                            |
-| lint    | `node lints/lint-all.mjs`                                          | 全量门 = git-head（HEAD 归属）+ ox + prettier 检查 + imports + shell-spawn + tool-schema + package-json + selftest + platform 检查 + baseline 检查 + types + test-types；快速单项用 `node lints/lint-<名>.mjs` |
-| test    | `node node_modules/vitest/vitest.mjs run <受影响的测试文件或目录>` | **针对性执行受影响功能的测试**；e2e 用 `pnpm test:e2e:bundle`                                                                                                                                                  |
+| 门      | 命令                                                               | 说明                                                                                                                                                                                                                                                           |
+| ------- | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| compile | `node node_modules/typescript/bin/tsc -b`                          | 全量类型编译；完整产物构建用 `pnpm build`                                                                                                                                                                                                                      |
+| fmt     | `node node_modules/prettier/bin/prettier.cjs --write <路径>`       | prettier 承担格式化                                                                                                                                                                                                                                            |
+| lint    | `node lints/lint-all.mjs`                                          | 全量门 = git-head（HEAD 归属）+ ox + prettier 检查 + imports + shell-spawn + tool-schema + package-json + comment-density + type-escape + long-function + selftest + platform 检查 + baseline 检查 + types + test-types；快速单项用 `node lints/lint-<名>.mjs` |
+| test    | `node node_modules/vitest/vitest.mjs run <受影响的测试文件或目录>` | **针对性执行受影响功能的测试**；e2e 用 `pnpm test:e2e:bundle`                                                                                                                                                                                                  |
 
 - **质量门命令直接调 node 入口，不经 `pnpm`/`npx`（agent 与 worker 均适用，见 §2）**：Windows 上 pnpm 执行每个脚本都起一层 `cmd.exe`，`.cmd` 垫片再起一层——无控制台的父进程下每层弹一个窗口，且整条 `lint` 链曾展开为十余个进程。`lints/lint-all.mjs` 在单进程内串行拉起全部步骤（子进程带 `windowsHide`，macOS/Linux 上忽略）。`package.json` 的同名脚本保留供人手工调用。
 - **代码不写死平台专有命令**（含 lint、脚本、测试用例）：规则正文机械面全在 `lints/lint-platform.mjs`——平台专有命令字面须位于 `win32` 判分支内，不写反斜杠路径字面；豁免一律逐处行尾注释放行，`lint-shell-spawn` 自测夹具内的 `cmd.exe` 字面量是规则靶数据，不在此限。
