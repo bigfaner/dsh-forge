@@ -24,8 +24,20 @@ const bundleBrowser = async (specifier: string): Promise<BuildResult> =>
     logLevel: 'silent',
   })
 
+const bundleTextOf = (result: BuildResult): string => {
+  const outputFiles = result.outputFiles
+  if (outputFiles === undefined) {
+    throw new Error('esbuild bundle produced no output files')
+  }
+  const file = outputFiles[0]
+  if (file === undefined) {
+    throw new Error('esbuild bundle produced no output files')
+  }
+  return file.text
+}
+
 const importBundle = async <T>(result: BuildResult): Promise<T> => {
-  const text = result.outputFiles[0].text
+  const text = bundleTextOf(result)
   const dataUrl = `data:text/javascript;base64,${Buffer.from(text).toString('base64')}`
   return (await import(dataUrl)) as T
 }
@@ -33,7 +45,7 @@ const importBundle = async <T>(result: BuildResult): Promise<T> => {
 describe('lib-util 浏览器安全子路径（esbuild platform: browser）', () => {
   it('./as-record 打包成功且产物零 node: 依赖', async () => {
     const result = await bundleBrowser('@dsh-forge/lib-util/as-record')
-    const text = result.outputFiles[0].text
+    const text = bundleTextOf(result)
     expect(text).toContain('asRecord')
     expect(text).not.toContain('node:')
     expect(text).not.toContain('require("node:')
@@ -41,7 +53,7 @@ describe('lib-util 浏览器安全子路径（esbuild platform: browser）', () 
 
   it('./remote-envelope 打包成功且产物零 node: 依赖', async () => {
     const result = await bundleBrowser('@dsh-forge/lib-util/remote-envelope')
-    const text = result.outputFiles[0].text
+    const text = bundleTextOf(result)
     expect(text).toContain('remoteValueOf')
     expect(text).not.toContain('node:')
     expect(text).not.toContain('require("node:')
