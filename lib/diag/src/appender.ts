@@ -1,6 +1,6 @@
-// 诊断落盘器（bug 2ba0579c——`diag/log` 事件域的订阅者归 forge bundle 自带）：
+// 诊断落盘器（`diag/log` 事件域的订阅者归 forge bundle 自带）：
 // emit 侧只知 ctx.emit(DIAG_EVENT, payload)，不依赖任何订阅方；原订阅者在自建宿主层
-// 退役时（host-and-packages-retirement）被整目录删除且无替代，而官方 dsh 各代际均无
+// 退役时被整目录删除且无替代，而官方 dsh 各代际均无
 // diag/log 消费者——此后 forge 全部诊断在任何宿主上都是死信。cordis emit 同步分发且
 // 返回 void，emit 侧拿不到订阅者数量，故由 forge bundle 装配期恒挂本落盘器、写自有
 // 日志目录，不依赖宿主。

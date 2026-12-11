@@ -1,4 +1,4 @@
-// 诊断落盘器单测（bug 2ba0579c——diag/log 订阅者归 forge bundle）：内存驱动注入，
+// 诊断落盘器单测（diag/log 订阅者归 forge bundle）：内存驱动注入，
 // 覆盖级别门、行形状、载荷守卫、队列上界、写失败计数、截断、留存清理、同步排空、
 // 订阅装配与注销。驱动为接口级替身，只在测试进程内组装。
 import { describe, expect, it } from 'vitest'

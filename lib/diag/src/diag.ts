@@ -1,6 +1,5 @@
-// 诊断事件域发射面（lib 公共包归拢——plugin-project 1.2 双源归一）：
-// core telemetry（packages/core/src/telemetry/diag-events.ts）与 git-worktree
-// diag-fallback（packages/plugins/git-worktree/src/diag-fallback.ts）逐字同逻辑的
+// 诊断事件域发射面（lib 公共包归拢双源归一）：
+// 宿主 telemetry 与 git-worktree diag-fallback 逐字同逻辑的
 // console 兜底在此单源；DIAG_EVENT / DiagLevel / DiagProcess / DiagEventPayload
 // 单源在 @dsh-forge/lib-api/diag（contracts 已归并 lib-api），本包 re-export 不复制。
 // 埋点归一单面：所有诊断埋点 = 一次 cordis `ctx.emit`（复用优先纪律：不自造事件总线）；
