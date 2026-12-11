@@ -10,9 +10,12 @@
 // 普通注释里提及该词（非指令）不计。
 // 不计：`.` 后的成员访问（expect.any(...)）、对象键名（any: 后跟冒号且非类型注解位）、
 // T extends object、typeof x === 'object'、注释与字符串里的同形词。
-// 判定在剥离普通注释与字符串之后进行：复用 lint-weak-assertions.mjs 的 stripForScan。
-// 已知边界（本任务不改 stripForScan）：它不识别正则字面量，/'/ 形态可能误剥——
-// 由任务 4.1 的 selftest 正样例固化该边界。
+// 判定在剥离注释与字面量之后进行：先经 lint-comment-density.mjs 的 maskComments 置空注释
+// （含正则字面量识别与模板插值跟踪），再叠加 ts.createSourceFile 的 AST 字面量掩码——
+// StringLiteral / NoSubstitutionTemplateLiteral / TemplateHead / TemplateMiddle / TemplateTail /
+// RegularExpressionLiteral / JsxText 节点区间按长度置空（保留换行与原文偏移）；模板插值 ${...}
+// 内的表达式代码与正则字面量之后的代码保留参与逃逸计数。@ts-* 指令经 collectCommentSpans
+// 提取真实注释区间识别（正则字面量后的指令不再漏计）。
 // 索引签名 [key: string]: T 计入（T 为 any/unknown 时值型与签名形态重叠，按归并规则只计一次）。
 // 文件枚举、路径比较键、测试文件域判定复用 lint-comment-density.mjs 的共享导出
 // （collectScanFiles / pathKey / isTestFilePath）；计数级基线读写复用其
@@ -25,7 +28,11 @@ import { readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { acquireChainLock } from './lint-chain-lock.mjs'
-import { stripForScan } from './lint-weak-assertions.mjs'
+import {
+  collectCommentSpans,
+  loadTs,
+  maskComments,
+} from './lint-comment-density.mjs'
 import {
   compareCountBaseline,
   collectScanFiles,
@@ -107,66 +114,77 @@ function* escapeWordHits(code, regex, occupied) {
   }
 }
 
-/** 逐个取出真实的注释区间（字符串字面量内的 // 与 /* 不算注释；与 tsc 的指令识别前提一致） */
-function* commentRegions(raw) {
-  let i = 0
-  while (i < raw.length) {
-    const ch = raw[i]
-    if (ch === '"' || ch === "'" || ch === '`') {
-      i++
-      while (i < raw.length && raw[i] !== ch) i += raw[i] === '\\' ? 2 : 1
-      i++
-      continue
+/** 逃逸计数字面量节点的 AST 掩码：字面量区间按长度置空（保留换行与原文偏移），插值表达式代码保留 */
+function maskLiteralNodes(raw, ts, sourceFile) {
+  let masked = raw
+  const literalKinds = [
+    ts.SyntaxKind.StringLiteral,
+    ts.SyntaxKind.NoSubstitutionTemplateLiteral,
+    ts.SyntaxKind.TemplateHead,
+    ts.SyntaxKind.TemplateMiddle,
+    ts.SyntaxKind.TemplateTail,
+    ts.SyntaxKind.RegularExpressionLiteral,
+    ts.SyntaxKind.JsxText,
+  ]
+  const walk = (node) => {
+    if (literalKinds.includes(node.kind)) {
+      const start = node.getStart(sourceFile)
+      const end = node.getEnd()
+      masked =
+        masked.slice(0, start) +
+        masked.slice(start, end).replaceAll(/[^\n]/g, ' ') +
+        masked.slice(end)
     }
-    if (ch === '/' && raw[i + 1] === '/') {
-      const nl = raw.indexOf('\n', i)
-      const end = nl === -1 ? raw.length : nl
-      yield { start: i, text: raw.slice(i, end) }
-      i = end
-      continue
-    }
-    if (ch === '/' && raw[i + 1] === '*') {
-      const close = raw.indexOf('*/', i + 2)
-      const end = close === -1 ? raw.length : close + 2
-      yield { start: i, text: raw.slice(i, end) }
-      i = end
-      continue
-    }
-    i++
+    node.forEachChild(walk)
   }
+  walk(sourceFile)
+  return masked
 }
 
-function* directiveHits(raw, isTest) {
-  for (const comment of commentRegions(raw)) {
-    const prefix = /^(\/\/+|\/\*)/.exec(comment.text)
+/** 逃逸计数用代码剥离：先置空注释（maskComments，长度保持故 AST 偏移不变），再置空 AST 字面量节点区间 */
+export function stripTypeEscapeCode(raw, ts, isTsx) {
+  const sourceFile = ts.createSourceFile(
+    isTsx ? 'scan.tsx' : 'scan.ts',
+    raw,
+    ts.ScriptTarget.Latest,
+    true,
+    isTsx ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+  )
+  return maskLiteralNodes(maskComments(raw, ts), ts, sourceFile)
+}
+
+function* directiveHits(raw, isTest, ts) {
+  for (const [start] of collectCommentSpans(raw, ts)) {
+    const text = raw.slice(start)
+    const prefix = /^(\/\/+|\/\*)/.exec(text)
     if (prefix === null) continue
-    const body = comment.text.slice(prefix[0].length)
+    const body = text.slice(prefix[0].length)
     const m = RE_TS_DIRECTIVE.exec(body.replace(/^\s+/, ''))
     if (m === null) continue
     const kind = m[1]
     if (kind !== 'expect-error' || !isTest) {
-      yield { line: raw.slice(0, comment.start).split('\n').length, text: kind }
+      yield { line: raw.slice(0, start).split('\n').length, text: kind }
       continue
     }
     const bodyLeadWs = body.length - body.replace(/^\s+/, '').length
     const markerEnd =
-      comment.start + prefix[0].length + bodyLeadWs + m.index + m[0].length
+      start + prefix[0].length + bodyLeadWs + m.index + m[0].length
     const lineEnd = raw.indexOf('\n', markerEnd)
     const rest = raw
       .slice(markerEnd, lineEnd === -1 ? raw.length : lineEnd)
       .replace(/\*\/\s*$/, '')
       .trim()
     if (rest !== '') continue
-    yield { line: raw.slice(0, comment.start).split('\n').length, text: kind }
+    yield { line: raw.slice(0, start).split('\n').length, text: kind }
   }
 }
 
 /**
- * 单文件逃逸命中（剥离注释与字符串后判定；行号对原文保持）：
- * 返回逐处 { line, text }。
+ * 单文件逃逸命中（剥离注释与字面量后判定；行号对原文保持）：
+ * 返回逐处 { line, text }。ts / isTsx 缺省时按默认 TypeScript 常量加载（scanTypeEscape 传入）。
  */
-export function typeEscapeHits(raw, isTest) {
-  const code = stripForScan(raw)
+export function typeEscapeHits(raw, isTest, ts = loadTs(), isTsx = false) {
+  const code = stripTypeEscapeCode(raw, ts, isTsx)
   const occupied = indexSignatureSpans(code)
   return [
     ...indexSignatureHits(code, occupied),
@@ -180,7 +198,7 @@ export function typeEscapeHits(raw, isTest) {
           : null,
       )
       .filter((h) => h !== null),
-    ...directiveHits(raw, isTest),
+    ...directiveHits(raw, isTest, ts),
   ]
 }
 
@@ -193,15 +211,20 @@ function* indexSignatureHits(code, spans) {
   }
 }
 
-/** 扫描全仓：Map<比较键, { rel, hits, isTest }> */
-export function scanTypeEscape(root) {
+/** 扫描全仓：Map<比较键, { rel, hits, isTest }>；ts 由调用方（main）加载传入 */
+export function scanTypeEscape(root, ts) {
   const result = new Map()
   for (const absPath of collectScanFiles(root)) {
     const rel = toPosix(relative(root, absPath))
     const key = pathKey(rel)
     if (result.has(key)) continue
     const isTest = isTestFilePath(rel)
-    const hits = typeEscapeHits(readFileSync(absPath, 'utf8'), isTest)
+    const hits = typeEscapeHits(
+      readFileSync(absPath, 'utf8'),
+      isTest,
+      ts,
+      rel.endsWith('.tsx'),
+    )
     result.set(key, { rel, hits, isTest })
   }
   return result
@@ -213,7 +236,8 @@ const BASELINE_COMMENT =
 
 function main() {
   const t0 = Date.now()
-  const scanned = scanTypeEscape(ROOT)
+  const ts = loadTs()
+  const scanned = scanTypeEscape(ROOT, ts)
   let total = 0
   let testTotal = 0
   for (const d of scanned.values()) {
