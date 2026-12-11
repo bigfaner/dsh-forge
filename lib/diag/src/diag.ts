@@ -21,7 +21,7 @@ export {
 
 /** 结构化 emit 最小面（cordis Context.emit 的结构子集——消费方免 cordis 编译期依赖） */
 export interface DiagEmitFace {
-  emit(event: string, payload: DiagEventPayload): unknown
+  emit(event: string, payload: DiagEventPayload): void
 }
 
 /**
