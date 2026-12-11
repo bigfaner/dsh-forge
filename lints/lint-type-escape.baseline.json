@@ -170,7 +170,6 @@
     "plugins/markdown-kit/ui/enhancer.ts": 5,
     "plugins/markdown-kit/ui/mermaid-diagram.test.tsx": 3,
     "plugins/markdown-kit/ui/mermaid-diagram.tsx": 3,
-    "plugins/plugin-dep-watcher/src/watcher.ts": 5,
     "plugins/plugin-dep-watcher/tests/loader.test.ts": 4,
     "plugins/plugin-dep-watcher/tests/watcher-error.test.ts": 4,
     "plugins/plugin-dep-watcher/tests/watcher.test.ts": 4,
