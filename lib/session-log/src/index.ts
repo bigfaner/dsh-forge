@@ -3,6 +3,7 @@
 // 只得到首帧，须按帧魔数 28 B5 2F FD 逐帧解），兼容未压缩 .jsonl。解压缝可注入，
 // 供测试计数与命中即停类扩展。
 import { zstdDecompressSync } from 'node:zlib'
+import { z } from 'zod'
 
 /** dsh 会话事件（官方日志 JSONL 行的宽松超集形状） */
 export interface SessionEvent {
@@ -19,6 +20,41 @@ export interface SessionEvent {
         readonly text?: string
       }[]
     }
+  }
+}
+
+const sessionEventSchema: z.ZodType<SessionEvent> = z.object({
+  type: z.string(),
+  seq: z.number().optional(),
+  data: z
+    .object({
+      name: z.string().optional(),
+      arguments: z.string().optional(),
+      kind: z.string().optional(),
+      text: z.string().optional(),
+      message: z
+        .object({
+          content: z
+            .array(
+              z.object({
+                type: z.string().optional(),
+                text: z.string().optional(),
+              }),
+            )
+            .optional(),
+        })
+        .optional(),
+    })
+    .optional(),
+})
+
+/** JSONL 行解析：非 JSON 行与形状不符行同样返回 undefined（跳过） */
+function parseSessionEventLine(line: string): SessionEvent | undefined {
+  try {
+    const parsed = sessionEventSchema.safeParse(JSON.parse(line))
+    return parsed.success ? parsed.data : undefined
+  } catch {
+    return undefined
   }
 }
 
@@ -61,12 +97,8 @@ function parseJsonlLines(
   const events: SessionEvent[] = []
   for (const line of text.split('\n')) {
     if (line === '') continue
-    try {
-      const event = JSON.parse(line) as SessionEvent
-      if (accept(event)) events.push(event)
-    } catch {
-      // 帧内非 JSON 行跳过
-    }
+    const event = parseSessionEventLine(line)
+    if (event !== undefined && accept(event)) events.push(event)
   }
   return events
 }
@@ -113,12 +145,8 @@ function lastMatchInFrame(
   for (let i = lines.length - 1; i >= 0; i--) {
     const line = lines[i]!
     if (line === '') continue
-    try {
-      const event = JSON.parse(line) as SessionEvent
-      if (event.type === type) return event
-    } catch {
-      // 帧内非 JSON 行跳过
-    }
+    const event = parseSessionEventLine(line)
+    if (event !== undefined && event.type === type) return event
   }
   return undefined
 }

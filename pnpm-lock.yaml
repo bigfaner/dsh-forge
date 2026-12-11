@@ -182,6 +182,10 @@ importers:
         version: 24.19.0
 
   lib/session-log:
+    dependencies:
+      zod:
+        specifier: 4.6.6
+        version: 4.6.6
     devDependencies:
       '@types/node':
         specifier: 24.19.0

@@ -1,6 +1,6 @@
 {
   "name": "@dsh-forge/lib-session-log",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "会话日志读取基元：整文件解码（多帧 zstd / 未压缩 jsonl）+ 按类型过滤 + 从尾读指定类型最后一条。",
@@ -20,5 +20,8 @@
   },
   "devDependencies": {
     "@types/node": "24.19.0"
+  },
+  "dependencies": {
+    "zod": "4.6.6"
   }
 }

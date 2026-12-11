@@ -89,7 +89,7 @@
     "lib/path/src/project-key.ts": 31,
     "lib/path/src/project-root.test.ts": 5,
     "lib/path/src/project-root.ts": 22,
-    "lib/session-log/src/index.ts": 23,
+    "lib/session-log/src/index.ts": 22,
     "lib/session-log/tests/decode.test.ts": 4,
     "lib/session-log/tests/read-last.test.ts": 3,
     "lib/status-machine/src/index.ts": 33,

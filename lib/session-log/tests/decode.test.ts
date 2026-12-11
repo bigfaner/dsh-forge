@@ -59,6 +59,15 @@ describe('decodeSessionLog（整文件解码）', () => {
     ])
     expect(decodeSessionLog(raw)).toEqual([event('system', 1)])
   })
+
+  it('合法 JSON 但形状不符的行同样跳过', () => {
+    const raw = multiFrameFixture([
+      ['{"foo":1}', JSON.stringify(event('system', 1))],
+    ])
+    expect(decodeSessionLog(raw, { types: ['system'] })).toEqual([
+      event('system', 1),
+    ])
+  })
 })
 
 describe('decodeSessionLog 按类型过滤', () => {
