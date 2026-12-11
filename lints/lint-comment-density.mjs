@@ -172,6 +172,8 @@ export function maskComments(text, ts) {
     text,
   )
   const spans = []
+  const braceDepths = []
+  let braceDepth = 0
   let prevSignificant
   let token = scanner.scan()
   while (token !== ts.SyntaxKind.EndOfFileToken) {
@@ -198,6 +200,30 @@ export function maskComments(text, ts) {
           prevSignificant = rescanned
           token = scanner.scan()
           continue
+        }
+      }
+      // 模板上下文跟踪（bug c3acffd5）：TemplateHead 表示进入 `${` 插值表达式，此后
+      // 花括号按深度配对；深度归零处遇 } 时调 reScanTemplateToken 区分 TemplateMiddle /
+      // TemplateTail 与普通右括号——这正是 TypeScript 解析器在自己的状态机上判断「处于
+      // 模板插值内」之后才做的。不能无条件调：reScanTemplateToken 会从 } 起把后续代码
+      // 当模板文本重扫直到反引号，普通代码的 } 一旦被误调即整段脱同步。
+      // 模板上下文跟踪（bug c3acffd5）：TemplateHead 表示进入 `${` 插值表达式，此后
+      // 花括号按层深度配对；当前层深度归零处遇 } 时调 reScanTemplateToken 区分
+      // TemplateMiddle / TemplateTail 与普通右括号——这正是 TypeScript 解析器在自己的
+      // 状态机上判断「处于模板插值内」之后才做的。不能无条件调：reScanTemplateToken
+      // 会从 } 起把后续代码当模板文本重扫直到反引号，普通代码的 } 一旦被误调即整段脱同步。
+      if (token === ts.SyntaxKind.TemplateHead) {
+        braceDepths.push(braceDepth)
+        braceDepth = 0
+      } else if (braceDepths.length > 0) {
+        if (token === ts.SyntaxKind.OpenBraceToken) braceDepth++
+        else if (token === ts.SyntaxKind.CloseBraceToken && braceDepth > 0)
+          braceDepth--
+        else if (token === ts.SyntaxKind.CloseBraceToken) {
+          const rescanned = scanner.reScanTemplateToken()
+          token = rescanned
+          if (rescanned !== ts.SyntaxKind.TemplateMiddle)
+            braceDepth = braceDepths.pop()
         }
       }
       prevSignificant = token
