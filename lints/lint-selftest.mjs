@@ -384,6 +384,11 @@ export const s = \`\${v as any}\`
     path: 'plugins/forge/host/_lintpos_longfn_test.test.ts',
     code: genLongFnSource(130),
   },
+  {
+    // 正样例：上游复制子树（PROVENANCE.md 复制清单 skeleton/、input/）不在扫描面
+    path: 'plugins/super-composer/ui/official-input/skeleton/_lintpos_longfn_excluded.ts',
+    code: genLongFnSource(130),
+  },
 ]
 
 function sweep() {
@@ -905,6 +910,12 @@ try {
       assertHit(
         !out.includes('plugins/forge/host/_lintpos_longfn_test.test.ts'),
         '测试文件不在超长函数扫描面',
+      )
+      assertHit(
+        !out.includes(
+          'plugins/super-composer/ui/official-input/skeleton/_lintpos_longfn_excluded.ts',
+        ),
+        '上游复制子树 skeleton/ 不在超长函数扫描面',
       )
     } finally {
       rmSync(realBase, { force: true })

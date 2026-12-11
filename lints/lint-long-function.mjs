@@ -31,6 +31,13 @@ const TAG = '[long-function-lint]'
 const LONG_FUNCTION_MIN_LINES = 120
 const toPosix = (p) => p.replaceAll('\\', '/')
 
+// 上游复制子树豁免：PROVENANCE.md 复制清单对应的 skeleton/ 与 input/ 不守卫，
+// 同目录根下自建胶水（如 surrogate-composer.tsx）仍在扫描面
+const EXCLUDED_PREFIXES = [
+  'plugins/super-composer/ui/official-input/skeleton/',
+  'plugins/super-composer/ui/official-input/input/',
+]
+
 const FUNCTION_KINDS = new Set()
 
 /** 编译器 SyntaxKind 集合：函数类节点（幂等填充） */
@@ -85,6 +92,7 @@ export function scanLongFunctions(root, ts) {
     const key = pathKey(rel)
     if (result.has(key)) continue
     if (isTestFilePath(rel)) continue
+    if (EXCLUDED_PREFIXES.some((prefix) => rel.startsWith(prefix))) continue
     result.set(key, {
       rel,
       count: countLongFunctions(
