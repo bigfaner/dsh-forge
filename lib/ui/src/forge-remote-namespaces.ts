@@ -1,11 +1,8 @@
-// Typert 命名空间契约单源（plugin-interaction-contract-m3 spec 任务 8）：namespace 全集、
-// 必选子集声明类型、namespace face 类型、三形态归一取法与通道段映射的唯一正本。
-// 消费方 = project 与 task-loop 两插件的 ui 半；两插件的硬族门控策略不同（project 缺任一
-// 必选族即整体缺席，task-loop 缺全部族才缺席），门控判定留在各插件 forgeFaceOf——本模块
-// 只供清单与取法，不统一策略。死名 forgeDocs/forgeSettings（无提供方）已从全集与
-// 通道映射删除，对应通道命中即 typed 降级，报错文案变化属预期。forgeKnowledge
-// （knowledge-typert-data-path）走 Typert 通道回归全集。
-// 纯常量与纯函数模块：零依赖、零 IO，namespace 取法可脱离宿主直接单测。
+// Typert 命名空间契约单源：namespace 全集、必选子集声明、face 类型、三形态归一取法与
+// 通道段映射的唯一正本；消费方 = project 与 task-loop 两插件的 ui 半，门控策略（缺任一
+// vs 缺全部必选族）留在各插件 forgeFaceOf。死名 forgeDocs/forgeSettings 已删，通道命中
+// 即 typed 降级。纯常量与纯函数模块：零 IO，取法可脱离宿主直接单测。
+import { z } from 'zod'
 
 /** 官方 Typert Remote namespace 全集（forge:* 各族——有提供方的存活契约键） */
 export const FORGE_REMOTE_NAMESPACES = [
@@ -22,10 +19,7 @@ export const FORGE_REMOTE_NAMESPACES = [
 /** namespace 全集键类型（映射型 face 与通道段映射的取值域） */
 export type ForgeNamespace = (typeof FORGE_REMOTE_NAMESPACES)[number]
 
-/**
- * 按插件必选子集声明（门控策略的清单载体）：各插件声明自己缺哪些族即整体缺席；
- * 全集 ∖ required 即该插件的可选族（在场并入归一面、缺席不门控）。
- */
+/** 按插件必选子集声明（门控策略的清单载体）：required = 缺任一即整体缺席的族；全集 ∖ required = 可选族，在场并入归一面、缺席不门控 */
 export interface ForgeRequiredSubset {
   readonly required: readonly ForgeNamespace[]
 }
@@ -40,46 +34,52 @@ export type ForgeRemoteFace = {
   readonly [ns in ForgeNamespace]?: ForgeRemoteNamespaceFace
 }
 
+/** gateway 包装 face：远端面映射键 + namespaces 容器键；容器运行期可为 Map/对象/缺席，读取经 zod schema 收窄 */
+export interface ForgeGatewayRemoteFace extends ForgeRemoteFace {
+  readonly namespaces?: ForgeRemoteNamespaceFace
+}
+
+// namespace face 入口 schema：任何非空对象即放行，方法成员由调用方动态派发，不在入口枚举。
+// Map 形态容器 = 带 callable get 的对象（Map 实例的 get 在原型链上同样命中）；entry = { service: face }
+const namespaceFaceSchema = z.looseObject({})
+const namespacesMapFormSchema = z.looseObject({ get: z.function() })
+const mapEntrySchema = z.looseObject({ service: namespaceFaceSchema })
+
 /**
- * namespace face 归一取法（官方 gateway client 半 rc.2 ClientRemoteService 三形态回退：
- * remote.namespaces Map（entry {service}）→ namespaces 普通对象 → remote 顶层属性）。
- * 缺席/劣形 = undefined，调用方 typed 降级；零状态纯函数。
+ * namespace face 归一取法（官方 gateway client 半 rc.2 三形态回退：remote.namespaces
+ * Map（entry {service}）→ namespaces 对象 → remote 顶层属性）：经 zod schema 校验收窄后
+ * 取值，缺席/劣形 = undefined 调用方 typed 降级零抛错；Map 形态 entry 劣形即降级不回退顶层。
  */
 export function namespaceFaceOf(
-  face: ForgeRemoteFace,
+  face: ForgeGatewayRemoteFace,
   namespace: ForgeNamespace,
 ): ForgeRemoteNamespaceFace | undefined {
-  const rawNamespaces = (face as unknown as Record<string, unknown>)[
-    'namespaces'
-  ]
-  if (
-    rawNamespaces !== undefined &&
-    rawNamespaces !== null &&
-    typeof rawNamespaces === 'object' &&
-    typeof (rawNamespaces as { get?: unknown })['get'] === 'function'
-  ) {
-    const entry = (rawNamespaces as Map<string, { service?: unknown }>).get(
-      namespace,
-    ) as { service?: unknown } | undefined
-    const service = entry?.service
-    if (
-      service === undefined ||
-      service === null ||
-      typeof service !== 'object'
-    )
-      return undefined
-    return service as ForgeRemoteNamespaceFace
+  const rawNamespaces = face.namespaces
+  if (rawNamespaces === undefined) return topNamespaceFace(face, namespace)
+  if (namespacesMapFormSchema.safeParse(rawNamespaces).success) {
+    // get 须以原容器为 receiver 调用（解构出的 get 会丢 Map this）
+    const get = rawNamespaces.get as
+      | ((ns: ForgeNamespace) => unknown)
+      | undefined
+    const entry = get?.call(rawNamespaces, namespace)
+    return mapEntrySchema.safeParse(entry).success
+      ? (entry as { service: ForgeRemoteNamespaceFace }).service
+      : undefined
   }
-  const holder =
-    rawNamespaces !== undefined &&
-    rawNamespaces !== null &&
-    typeof rawNamespaces === 'object'
-      ? (rawNamespaces as Record<string, unknown>)
-      : (face as unknown as Record<string, unknown>)
-  const ns = holder[namespace] as unknown
-  if (ns === undefined || ns === null || typeof ns !== 'object')
-    return undefined
-  return ns as ForgeRemoteNamespaceFace
+  if (namespaceFaceSchema.safeParse(rawNamespaces).success)
+    return topNamespaceFace(rawNamespaces, namespace)
+  return topNamespaceFace(face, namespace)
+}
+
+/** 顶层属性形态回退：返回原对象引用（schema 只做校验，不取 parse 产物） */
+function topNamespaceFace(
+  holder: ForgeGatewayRemoteFace,
+  namespace: ForgeNamespace,
+): ForgeRemoteNamespaceFace | undefined {
+  const ns = holder[namespace]
+  return namespaceFaceSchema.safeParse(ns).success
+    ? (ns as ForgeRemoteNamespaceFace)
+    : undefined
 }
 
 /**

@@ -25,7 +25,7 @@
     "lib/path/src/path-key.test.ts": 2,
     "lib/status-machine/tests/status-machine.spec.ts": 3,
     "lib/ui/src/forge-remote-namespaces.test.ts": 3,
-    "lib/ui/src/forge-remote-namespaces.ts": 10,
+    "lib/ui/src/forge-remote-namespaces.ts": 2,
     "lib/util/src/atomic-write-json.test.ts": 1,
     "lib/util/src/atomic-write-json.ts": 1,
     "lib/util/src/cordis-root.ts": 3,

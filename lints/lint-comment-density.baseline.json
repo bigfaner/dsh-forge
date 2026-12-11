@@ -95,7 +95,7 @@
     "lib/status-machine/src/index.ts": 33,
     "lib/status-machine/tests/status-machine.spec.ts": 2,
     "lib/ui/src/forge-remote-namespaces.test.ts": 3,
-    "lib/ui/src/forge-remote-namespaces.ts": 26,
+    "lib/ui/src/forge-remote-namespaces.ts": 24,
     "lib/ui/src/index.ts": 2,
     "lib/ui/src/keyed-sections.ts": 5,
     "lib/ui/src/plugin-events.ts": 17,

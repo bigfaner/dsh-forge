@@ -7,6 +7,7 @@ import {
   FORGE_REMOTE_NAMESPACES,
   namespaceFaceOf,
   type ForgeNamespace,
+  type ForgeRemoteFace,
   type ForgeRequiredSubset,
 } from './forge-remote-namespaces.js'
 
@@ -50,6 +51,22 @@ describe('namespaceFaceOf 三形态回退', () => {
   it('顶层属性形态 → 直取属性（回退位）', () => {
     const face = { forgeSpecs: probeFace() }
     expect(namespaceFaceOf(face, 'forgeSpecs')).toBe(face.forgeSpecs)
+  })
+
+  it('三形态全缺席（namespaces 容器缺席且顶层无该族）→ 降级 undefined 不抛错', () => {
+    const face: ForgeRemoteFace = {}
+    Object.assign(face, { unrelatedHolder: probeFace() })
+    expect(namespaceFaceOf(face, 'forgeTasks')).toBeUndefined()
+  })
+
+  it('输入劣形（namespaces 与顶层属性均为原始值/null）→ 降级 undefined 不抛错', () => {
+    const primitiveHolder: ForgeRemoteFace = {}
+    Object.assign(primitiveHolder, { namespaces: 'str', forgeTasks: 42 })
+    expect(namespaceFaceOf(primitiveHolder, 'forgeTasks')).toBeUndefined()
+
+    const nullHolder: ForgeRemoteFace = {}
+    Object.assign(nullHolder, { namespaces: null })
+    expect(namespaceFaceOf(nullHolder, 'forgeTasks')).toBeUndefined()
   })
 
   it('缺席/劣形 → undefined', () => {
