@@ -59,7 +59,7 @@
     "lib/db/src/open-concurrency.integration.test.ts": 15,
     "lib/db/src/open-concurrency.test.ts": 15,
     "lib/db/src/open.ts": 86,
-    "lib/db/src/schema.test.ts": 11,
+    "lib/db/src/schema.test.ts": 9,
     "lib/db/src/schema.ts": 45,
     "lib/db/src/sqlite.ts": 43,
     "lib/db/src/surface.test.ts": 3,
