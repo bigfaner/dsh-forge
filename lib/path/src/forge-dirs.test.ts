@@ -20,11 +20,17 @@ const SOURCES: ForgeDirSources = {
 
 const PROJECT_KEY = deriveDirName(SOURCES.projectRoot)
 
+interface TestDirEntry {
+  description: string
+  deps?: readonly string[]
+  params?: readonly ('slug' | 'localId')[]
+  resolve(deps: Record<string, string>, params: Record<string, string>): string
+}
+
 const own = (
   source: string,
-  entries: Record<string, unknown>,
-): ForgeDirDeclaration =>
-  ({ source, entries }) as unknown as ForgeDirDeclaration
+  entries: Record<string, TestDirEntry>,
+): ForgeDirDeclaration => ({ source, entries }) as ForgeDirDeclaration
 
 describe('ForgeDirs 基座键', () => {
   it('键集恰为 forge.home 一个（业务目录键归各插件声明）', () => {
@@ -50,14 +56,14 @@ describe('插件键经注册表解析（基座键 + 插件声明依赖链）', (
     'sample.runtime_dir': {
       description: '样例运行时目录',
       deps: ['sample.project_dir'],
-      params: ['slug'],
+      params: ['slug'] as const,
       resolve: (deps: Record<string, string>, params: Record<string, string>) =>
         join(deps['sample.project_dir']!, params.slug!),
     },
     'sample.task_dir': {
       description: '样例任务目录',
       deps: ['sample.runtime_dir'],
-      params: ['slug', 'localId'],
+      params: ['slug', 'localId'] as const,
       resolve: (deps: Record<string, string>, params: Record<string, string>) =>
         join(deps['sample.runtime_dir']!, params.localId!),
     },
@@ -109,12 +115,12 @@ describe('运行期注册表', () => {
       'custom.a': {
         description: 'a',
         deps: ['custom.b'] as const,
-        resolve: (deps: Record<string, string>) => deps['custom.b'],
+        resolve: (deps: Record<string, string>) => deps['custom.b']!,
       },
       'custom.b': {
         description: 'b',
         deps: ['custom.a'] as const,
-        resolve: (deps: Record<string, string>) => deps['custom.a'],
+        resolve: (deps: Record<string, string>) => deps['custom.a']!,
       },
     }
     expect(() => resolveForgeDirs([own('p', loop)], SOURCES)).toThrow(
@@ -127,7 +133,7 @@ describe('运行期注册表', () => {
       'custom.x': {
         description: 'x',
         deps: ['custom.missing'] as const,
-        resolve: (deps: Record<string, string>) => deps['custom.missing'],
+        resolve: (deps: Record<string, string>) => deps['custom.missing']!,
       },
     }
     expect(() => resolveForgeDirs([own('p', dangling)], SOURCES)).toThrow(
@@ -160,7 +166,7 @@ describe('运行期注册表', () => {
       'custom.dir': {
         description: '带参样例',
         deps: ['workspaceRoot'],
-        params: ['slug', 'localId'],
+        params: ['slug', 'localId'] as const,
         resolve: (
           deps: Record<string, string>,
           params: Record<string, string>,

@@ -154,9 +154,9 @@ interface ForgeDirEntryLoose {
  * 键须带声明方前缀命名空间且不得占用 forge.* 保留名；条目须为对象且 description/deps/resolve
  * 完整（params 可选，仅 slug/localId 子集）。
  */
-export function dirKeyEntryShapeError(
+export function dirKeyEntryShapeError<E>(
   key: string,
-  entry: unknown,
+  entry: E,
 ): string | undefined {
   if (key === '' || !key.includes('.'))
     return `目录键 '${key}' 须带声明方前缀命名空间（如 'knowledge.root'）`
