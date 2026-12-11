@@ -1,16 +1,16 @@
-// IPC 通道名常量（P1 tech-design §Interface 4 + M2 §Interface 7 通道族清单）。
+// IPC 通道名常量（tech-design 通道族清单）。
 // 定位铁律：纯常量，零逻辑零依赖。main 侧 allowlist 校验与 web/src/rpc client 均以本文件为唯一源
 //（共享类型唯一源，防 schema 漂移）。新增通道 = 三处一体：本文件 + dto 请求/响应映射 +
 // web/rpc 与 core 对应域——禁单侧私改。
-// M2 面分治（Interface 7/8）：写动词 addTask/claimTask/submitTask/createProposal/transitionProposal
+// 面分治：写动词 addTask/claimTask/submitTask/createProposal/transitionProposal
 // = agent tool 专属，恒不上 RPC（SC7 断言面）；forge:events/* = 主→渲染单向推送，
 // 不进 invoke allowlist（preload 订阅面守卫以 FORGE_EVENT_CHANNELS 为唯一源）。
-// M3（1.1）drift 修订（Interface 4）：transitionProposal 从 tool 专属 → 双面（UF-1 人工裁决，
+// drift 修订：transitionProposal 从 tool 专属 → 双面（人工裁决，
 // agent 面保留——评审发生在 agent 会话时技能代笔）+ setMode/listDocs 扩族 + forge:settings/* 新族；
 // 恒不上 RPC 的写动词收窄为 addTask/submitTask/createProposal（claimTask 退役并入 dispatchTask，
 // 仅存 core 服务 API）。
 
-// mobile-remote-approval（1.1）增补：forge:remote/* 新族两通道——远程只读进度（progress：
+// forge:remote/* 新族两通道——远程只读进度（progress：
 // 复用既有 forge 只读 rpc 口径，直读 forgeTasks 列表/七态计数，零本地副本）+ 审批动作转发
 // （approval：产品不自持审批状态，官方 user-approval 面经桥转发）；allowlist 36 → 38。
 // 远程默认关闭、可达性由官方 api-remotes 配对认证承载（通道层只定义面，不定义暴露策略）。
@@ -21,16 +21,16 @@ export const PROJECTS_CHANNELS = {
   list: 'forge:projects/list',
   get: 'forge:projects/get',
   update: 'forge:projects/update',
-  // 待观察：host 已接、UI 零调用（M2-α 裁决保留，评审日期 2026-11-28）
+  // 待观察：host 已接、UI 零调用
   reconcile: 'forge:projects/reconcile',
 } as const
 
 export type ProjectsChannel =
   (typeof PROJECTS_CHANNELS)[keyof typeof PROJECTS_CHANNELS]
 
-/** forge:projects/* M2 扩族（Interface 5：任务库派生行——注册表单预检位，纯读）。
- *  独立常量而非并入 PROJECTS_CHANNELS：P1 host 注册面（projects-rpc.ts 五通道）零波及，
- *  3.1 host 接线时与本族常量合流。 */
+/** forge:projects/* 扩族（任务库派生行——注册表单预检位，纯读）。
+ *  独立常量而非并入 PROJECTS_CHANNELS：既有 host 注册面（projects-rpc.ts 五通道）零波及，
+ *  host 接线时与本族常量合流。 */
 export const PROJECTS_M2_CHANNELS = {
   deriveTaskStoreDir: 'forge:projects/deriveTaskStoreDir',
 } as const
@@ -39,15 +39,15 @@ export type ProjectsM2Channel =
   (typeof PROJECTS_M2_CHANNELS)[keyof typeof PROJECTS_M2_CHANNELS]
 
 /** forge:knowledge/*（七通道信封——服务面归 knowledge 插件域 provide 'knowledge' 服务；search / readAbstract 走 agent 面插件 tool，不经 web RPC——双门分工。
- *  knowledge-review-ui（1.3）增补 entryAction 第六通道：人工裁决写面（confirm/reject 批量 + move/editMeta/createDomain，
+ *  entryAction 通道：人工裁决写面（confirm/reject 批量 + move/editMeta/createDomain，
  *  action 判别联合单通道形态，先例 TASKS_CHANNELS.transition）。
- *  stage④ 1.7 增补 recallFeedback 第七通道：召回反馈动作写面（行级 👍/👎/撤销 + 事件级 👎 批——
+ *  recallFeedback 通道：召回反馈动作写面（行级 👍/👎/撤销 + 事件级 👎 批——
  *  契约正本 proposals/knowledge-stage4-recall-scope/testing/recall-feedback-loop/contracts/feedback-channel.md §1 S1/S2） */
 export const KNOWLEDGE_CHANNELS = {
   browse: 'forge:knowledge/browse',
   listEntries: 'forge:knowledge/listEntries',
   entryDetail: 'forge:knowledge/entryDetail',
-  // 待观察：host 已接、UI 零调用（M2-α 裁决保留，评审日期 2026-11-28）
+  // 待观察：host 已接、UI 零调用
   heat: 'forge:knowledge/heat',
   sessionRecall: 'forge:knowledge/sessionRecall',
   entryAction: 'forge:knowledge/entryAction',
@@ -57,7 +57,7 @@ export const KNOWLEDGE_CHANNELS = {
 export type KnowledgeChannel =
   (typeof KNOWLEDGE_CHANNELS)[keyof typeof KNOWLEDGE_CHANNELS]
 
-/** forge:fs/*（宿主文件系统浏览面——UF-3 文件浏览器数据源；只读目录列举，任务 2.8：
+/** forge:fs/*（宿主文件系统浏览面——文件浏览器数据源；只读目录列举：
  *  本机目录读取经 RPC，renderer 不开 Node fs 通道） */
 export const FS_CHANNELS = {
   listDir: 'forge:fs/listDir',
@@ -68,41 +68,41 @@ export type FsChannel = (typeof FS_CHANNELS)[keyof typeof FS_CHANNELS]
 /** forge:tasks/*（Interface 7：RPC 人类面 + 读面；add/claim/submit = agent tool 专属不上 RPC） */
 export const TASKS_CHANNELS = {
   transition: 'forge:tasks/transition',
-  // 待观察：host 已接、UI 零调用（M2-α 裁决保留，评审日期 2026-11-28）
+  // 待观察：host 已接、UI 零调用
   query: 'forge:tasks/query',
   validateFeatureTasks: 'forge:tasks/validateFeatureTasks',
   list: 'forge:tasks/list',
   stats: 'forge:tasks/stats',
   graph: 'forge:tasks/graph',
   detail: 'forge:tasks/detail',
-  // 待观察：host 已接、UI 零调用（M2-α 裁决保留，评审日期 2026-11-28）
+  // 待观察：host 已接、UI 零调用
   sessionLinks: 'forge:tasks/sessionLinks',
 } as const
 
 export type TasksChannel = (typeof TASKS_CHANNELS)[keyof typeof TASKS_CHANNELS]
 
-/** forge:features/*（register/transition/upsertDoc/list/listDocs——UI 直调；M2 仅 core API + RPC，tool 封装 = M3）。
- *  listDocs = feature_documents 列举读面（fix-2：概览 feature 子 tab 文档行数据源）。 */
+/** forge:features/*（register/transition/upsertDoc/list/listDocs——UI 直调；core API + RPC 上，tool 封装另行）。
+ *  listDocs = feature_documents 列举读面（概览 feature 子 tab 文档行数据源）。 */
 export const FEATURES_CHANNELS = {
-  // 待观察：host 已接、UI 零调用（M2-α 裁决保留，评审日期 2026-11-28）
+  // 待观察：host 已接、UI 零调用
   register: 'forge:features/register',
-  // 待观察：host 已接、UI 零调用（M2-α 裁决保留，评审日期 2026-11-28）
+  // 待观察：host 已接、UI 零调用
   transition: 'forge:features/transition',
-  // 待观察：host 已接、UI 零调用（M2-α 裁决保留，评审日期 2026-11-28）
+  // 待观察：host 已接、UI 零调用
   upsertDoc: 'forge:features/upsertDoc',
   list: 'forge:features/list',
-  // 待观察：host 已接、UI 零调用（M2-α 裁决保留，评审日期 2026-11-28）
+  // 待观察：host 已接、UI 零调用
   listDocs: 'forge:features/listDocs',
 } as const
 
 export type FeaturesChannel =
   (typeof FEATURES_CHANNELS)[keyof typeof FEATURES_CHANNELS]
 
-/** forge:settings/*（M3 Interface 4 扩池：Forge设置 读写——forgeSettings 服务单门，UI 分区消费；
+/** forge:settings/*（Forge设置 读写——forgeSettings 服务单门，UI 分区消费；
  *  host 接线归 3.8，web client 归 4.1） */
 export const SETTINGS_CHANNELS = {
   get: 'forge:settings/get',
-  // 待观察：host 已接、UI 零调用（M2-α 裁决保留，评审日期 2026-11-28）
+  // 待观察：host 已接、UI 零调用
   set: 'forge:settings/set',
 } as const
 
@@ -137,7 +137,7 @@ export type DocsChannel = (typeof DOCS_CHANNELS)[keyof typeof DOCS_CHANNELS]
 export const REMOTE_CHANNELS = {
   progress: 'forge:remote/progress',
   approval: 'forge:remote/approval',
-  /** fix-10：断开连接（撤该设备会话——connected 粘性位收回；缺席缝 = fail-soft revoked:false） */
+  /** 断开连接（撤该设备会话——connected 粘性位收回；缺席缝 = fail-soft revoked:false） */
   disconnect: 'forge:remote/disconnect',
 } as const
 
@@ -145,8 +145,8 @@ export type RemoteChannel =
   (typeof REMOTE_CHANNELS)[keyof typeof REMOTE_CHANNELS]
 
 /**
- * forge:worktree/*（worktree-branch-management fix-2：worktree/branch 管理域 + 会话绑定面）。
- * 域实现 = packages/plugins/git-worktree（通用层），host ipc/worktree-rpc 装配透传；
+ * forge:worktree/*（worktree/branch 管理域 + 会话绑定面）。
+ * 域实现归 git-worktree 通用层，host ipc/worktree-rpc 装配透传；
  * seal = 封存判定快照（三通道提示数据源）。会话创建不走本族——桌面端客户端直呼官方
  * `session.create({ workspaceId })`，移动端经 `forge:proxy/session-create` 中继同一
  * sessionController；绑定 = header.cwd 推导（binding-derivation §2.1/§2.3）。
@@ -171,7 +171,7 @@ export type WorktreeChannel =
 
 /**
  * invoke 通道全集平铺视图（allowlist 数据单源）。
- * 键约定：P1 三族 + projects 扩族 = 族方法名；M2 四族方法键跨族重名（list/transition/register），
+ * 键约定：先期三族 + projects 扩族 = 族方法名；后增四族方法键跨族重名（list/transition/register），
  * 平铺视图内加族前缀键保全键唯一（族权威键面 = 各族 *CHANNELS 常量，dto 负载映射亦键于族常量）。
  */
 export const FORGE_CHANNELS = {

@@ -2,9 +2,9 @@
 // 权威来源：tech-design §Interface 1–5（方法签名与身份双轨）/ §Interface 6（BridgeEventMessage）/
 // §Interface 7（负载映射键 = 通道族键）。接口形状为编译期面——期望断言锚键结构，
 // expectTypeOf 锚经 lint:test-types（tsc -p lib/api/tsconfig.test.json）机械执行。
-// 1.1（M3）增补：mode 词汇/ContainerRef/settings DTO 判别 + 服务签名容器化改写 +
+// 增补：mode 词汇/ContainerRef/settings DTO 判别 + 服务签名容器化改写 +
 // ForgePluginEvent 两层联合 exhaustiveness + settings 负载映射扩池（proposals 通道负载映射
-// 已随 M2-α proposals RPC 面退役删除）。
+// 随 proposals RPC 面退役删除）。
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import {
   DOCS_CHANNELS,
@@ -332,7 +332,7 @@ describe('AC5 BridgeEventMessage 信封（Interface 6：channel/payload 只读�
   })
 })
 
-// ─────────────────────────── M3（1.1）契约面扩池 ───────────────────────────
+// ─────────────────────────── 契约面扩池 ───────────────────────────
 
 describe('AC1 mode 词汇 + ContainerRef + settings DTO 判别（Interface 1 M3 面）', () => {
   it('MODES 恰 expedition/blitz 双值（proposals.mode CHECK 与 tasks.mode 快照共用词汇）', () => {
@@ -371,7 +371,7 @@ describe('AC1 mode 词汇 + ContainerRef + settings DTO 判别（Interface 1 M3 
     expectTypeOf<ReturnType<ForgeSettingsService['set']>>().toEqualTypeOf<
       Promise<void>
     >()
-    // worktree 分节：跨分支风险「不再提示」持久化（可选布尔，键缺席 = 未配置不抑制）
+    // worktree 分节：跨分支风险「跳过提示」持久化（可选布尔，键缺席 = 未配置不抑制）
     const worktreeSettings: ForgeSettings = {
       worktree: { crossBranchRiskDismissed: true },
     }

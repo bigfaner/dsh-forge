@@ -1,11 +1,11 @@
-// M2 forge 四域 DTO 与方法签名（tech-design §Interface 1–5 逐项对照，不自行增删方法；
+// forge 四域 DTO 与方法签名（tech-design §Interface 1–5 逐项对照，不自行增删方法；
 // 载荷映射键 = channels.ts 族常量键——三处一体的 DTO 侧落点）。字段形状依据
 // design/schema.sql 七域表（SQLite INTEGER 0/1 → boolean，TEXT ISO-8601 → string，
 // *_json 列 → 解码形）与 Cross-Layer Data Map。身份双轨（2026-10-06 用户裁决）：
 // taskId = tasks.id（uuid 代理主键——FK/前端/RPC 引用锚，slug 改名零级联）；
 // TaskRef = { slug; localId }（agent 自然键，UNIQUE(slug, local_id) 查捞）——
 // TaskSnapshot/TaskCard/TaskDetail 恒含 { taskId, slug, localId }。
-// M3（1.1）：容器双轨容器化改写（featureSlug 族 → source: ContainerRef 族——Interface 1）+
+// 容器化改写（featureSlug 族 → source: ContainerRef 族——Interface 1）+
 // mode 词汇 + tasks.mode 快照/ac_json 快照面 + main_session 砍除 + 提案域三新面
 // （setProposalMode/listProposalDocs/supersededBy 谱系）+ forgeSettings 服务签名 +
 // ForgePluginEvent 事件两层联合（Interface 3）。
@@ -32,19 +32,19 @@ import type { ProjectService } from './project.js'
 
 /** 任务自然键（agent 面输入 = slug + localId 两显式参；dispatchPrompt TASK_ID 与界面展示 = 'slug/localId'） */
 export interface TaskRef {
-  /** 容器 slug（M3：feature 或 proposal 目录名；slug 列 ≡ 容器 slug——服务不变量 + validateFeatureTasks 断言） */
+  /** 容器 slug（feature 或 proposal 目录名；slug 列 ≡ 容器 slug——服务不变量 + validateFeatureTasks 断言） */
   slug: string
   /** 容器内局部键（混合分配 §6-35⑦：常规数值顺延 / fix-N·disc-N 动态前缀） */
   localId: string
 }
 
-/** M3 任务容器类型双值（tasks.source_kind CHECK 同词汇；容器 = feature 或 proposal） */
+/** 任务容器类型双值（tasks.source_kind CHECK 同词汇；容器 = feature 或 proposal） */
 export const CONTAINER_KINDS = ['feature', 'proposal'] as const
 
 export type ContainerKind = (typeof CONTAINER_KINDS)[number]
 
 /**
- * 任务容器引用（M3 通用源头双列的 agent 面 DTO——Cross-Layer Data Map：
+ * 任务容器引用（通用源头双列的 agent 面 DTO——Cross-Layer Data Map：
  * ContainerRef{kind,slug}（agent 面）/ sourceId（RPC 面））。kind 判别 + slug 承载；
  * 服务不变量：tasks.slug ≡ 解析出的容器 slug + source_id 必命中 kind 对应表
  * （多态引用无 DB FK——写入校验承载）。
@@ -56,7 +56,7 @@ export interface ContainerRef {
 }
 
 /**
- * M3 模式词汇双值（proposals.mode CHECK expedition|blitz|NULL 与 tasks.mode 快照列共用；
+ * 模式词汇双值（proposals.mode CHECK expedition|blitz|NULL 与 tasks.mode 快照列共用；
  * 远征 = 全管线（提案→PRD→设计→任务分解）/ 突击 = 提案直挂任务直达）。
  * feature 容器恒 'expedition'（无列——成链门保证，裁决⑥）；tasks.mode = 创建时快照不回溯。
  */
@@ -110,8 +110,8 @@ export type BeforeSuccessorAllowedStatus =
   (typeof BEFORE_SUCCESSOR_ALLOWED_STATUSES)[number]
 
 /**
- * fix 链深上限（task-pause-primitive §2.2-3 单源收敛——原 core add.ts:70 与宿主
- * driver.ts TRIAGE_FIX_CHAIN_DEPTH_LIMIT 双常量漂移面收敛于此）。C6 用户裁决：≤6。
+ * fix 链深上限（原 core 与宿主
+ * driver 各持常量的漂移面收敛于此）。C6 用户裁决：≤6。
  */
 export const FIX_CHAIN_DEPTH_LIMIT = 6
 
@@ -122,8 +122,8 @@ export const FIX_CHAIN_DEPTH_LIMIT = 6
  */
 export const TASK_RECORD_LOOP_SOURCED = 'loop_sourced'
 
-/** feature_records.verb 三值（TS 单源无 CHECK——M3 2.1；append-only 审计行的动词面）。
- *  三动词闭包伴随：register = registerFeature（含 2.2 成链内聚同事务调用）/
+/** feature_records.verb 三值（TS 单源无 CHECK——append-only 审计行的动词面）。
+ *  三动词闭包伴随：register = registerFeature（成链内聚同事务调用）/
  *  transition = transitionFeature / doc-upsert = upsertFeatureDoc。 */
 export const FEATURE_RECORD_VERBS = [
   'register',
@@ -182,9 +182,9 @@ export interface TaskAcResult {
 }
 
 /**
- * e2e 取证债声明（dispatch-loop-hardening 改进7——实现态部分结算）：success 结算携带 =
+ * e2e 取证债声明（实现态部分结算）：success 结算携带 =
  * 实现+单测绿但真机 e2e 断言取证欠账，结算核据此自动生成独立 test-run 欠账任务
- * （依赖实现卡）——实现卡不再因取证欠账无限期 blocked。
+ * （依赖实现卡）——实现卡不因取证欠账无限期 blocked。
  */
 export interface TaskEvidenceDebt {
   /** 取证套件名（如 'e2e'） */
@@ -245,7 +245,7 @@ export interface TaskSnapshot {
   taskId: string
   slug: string
   localId: string
-  /** 所属容器（M3 通用源头双列的行形状承载——feature 恒在；proposal = 突击直挂） */
+  /** 所属容器（通用源头双列的行形状承载——feature 恒在；proposal = 突击直挂） */
   source: ContainerRef
   title: string
   /** 类型标签位（task-loop-expert-carried-tasks Goal #3）：有 expert 取 expert 键，无 expert 的旧任务取原 task_type 词表值 */
@@ -266,7 +266,7 @@ export interface TaskSnapshot {
   /** fix 链源（uuid 自引用，链深 ≤ 6；非 fix 任务缺省） */
   sourceTaskId?: string
   blockedReason?: string
-  /** M3 创建时模式快照（容器 mode 的不可回溯快照；feature 容器恒 'expedition'；NULL = 键缺席） */
+  /** 创建时模式快照（容器 mode 的不可回溯快照；feature 容器恒 'expedition'；NULL = 键缺席） */
   mode?: Mode
   /** 验收清单（ac_json 解码形——submitTask AC 证据门判据；无 AC 任务键缺席） */
   acceptanceCriteria?: string[]
@@ -405,7 +405,7 @@ export interface TaskDocRef {
 }
 
 /**
- * 任务容器水化摘要（M3 Interface 1：queryTask/taskDetail 增 container 水化——诊断两路消息
+ * 任务容器水化摘要（queryTask/taskDetail 增 container 水化——诊断两路消息
  * 数据源）。phase 仅 feature 容器（proposal 容器无相位域——derive 闭包按 source_kind 过滤）；
  * feature 容器 mode 恒 'expedition'，proposal 容器 = proposals.mode（NULL = 键缺席缺省占位）。
  */
@@ -472,10 +472,10 @@ export interface ValidateReport {
 }
 
 /** addTask 入参（fix 链走 sourceTask + blockSource：单事务同置源 blocked + auto-block 行 + 链深 ≤ FIX_CHAIN_DEPTH_LIMIT + 增量环校验）。
- *  M3 容器化（Interface 1）：featureSlug → source: ContainerRef——容器必须在场（服务不变量·
+ *  容器化（Interface 1）：featureSlug → source: ContainerRef——容器必须在场（服务不变量·
  *  多态引用无 DB FK，写入校验 source_id 必命中 kind 对应表）；tasks.mode = 容器 mode 创建时
  *  快照（feature 容器恒 'expedition'；proposal 容器取 proposals.mode·可 NULL——键缺席）。
- *  main_session 砍除（M3 裁决⑦：老 forge 形态约束残留·新形态零消费者）。
+ *  main_session 砍除（老 forge 形态约束残留·新形态零消费者）。
  *  loop-phase-gate 硬约束（设计 §1.1）：本 DTO 不含 e2e_attribution 标记字段（E2E_ATTRIBUTION_COLUMN
  *  列常量在 contracts labels.ts）——归因卡生成侧标记是机械事实，不可经 addTask 参数暴露；
  *  写入路径 = 归因卡生成点 addTask 返回后经任务存储句柄后置 UPDATE。 */
@@ -578,7 +578,7 @@ export type TestBaselineBrief =
     }
   | { readonly present: false }
 
-/** claimTask 入参（M3 容器化：featureSlug? → source?: ContainerRef——容器限定盲选，缺省 = 全库） */
+/** claimTask 入参（容器化：featureSlug? → source?: ContainerRef——容器限定盲选，缺省 = 全库） */
 export interface ClaimTaskInput {
   projectId: string
   /** 显式重入（in_progress 幂等重入 = reclaimed；无 taskRef 盲选不领 in_progress——双 dispatcher 不双派发） */
@@ -790,7 +790,7 @@ export interface UnblockTaskResult {
  * reconcileInterrupted 入参（S3——启动对账动词，implementation-blueprint §2/图 D）。
  * registryEmpty = 进程内循环登记表空判据（三重判据之③）：插件装配时点恒真（重启即空——
  * 图 D）；活循环在场 = false（在飞任务可能被活循环持有——不对账，零写入）。
- * source = 容器作用域（bug 6d98a275 循环启动径）：在场则只扫该容器（loop-start 时点他容器
+ * source = 容器作用域：在场则只扫该容器（loop-start 时点他容器
  * 活循环可能在飞——全域扫描会误伤）；缺席 = 装配期全域径（登记表进程级恒空，行为同前）。
  */
 export interface ReconcileInterruptedInput {
@@ -803,7 +803,7 @@ export interface ReconcileInterruptedInput {
 export interface ReconcileInterruptedResult {
   reconciled: TaskRef[]
   /**
-   * 判定统计（bug 92d642c2 排查衍生——零命中不可判缺的可观测面）：inProgress = 判据①
+   * 判定统计（零命中不可判缺的可观测面）：inProgress = 判据①
    * 考察面行数（in_progress）；loopSourced = ①+② 命中数（最新 claim 行带循环来源标记）。
    * reconciled = loopSourced −（判据③ 短路）。缺席 = 旧实现兼容。
    */
@@ -836,7 +836,7 @@ export interface QueryTaskInput {
 /** queryTask 返回体（未命中 → ERR_TASK_NOT_FOUND；四节按 include 门控；container 恒水化） */
 export interface QueryTaskResult {
   task: TaskSnapshot
-  /** 容器水化（诊断消息数据源——Interface 1 M3 增量） */
+  /** 容器水化（诊断消息数据源） */
   container: TaskContainerSummary
   prerequisites?: TaskPrerequisiteSummary[]
   waitingOnMe?: TaskPrerequisiteSummary[]
@@ -851,7 +851,7 @@ export interface ValidateFeatureTasksInput {
 }
 
 /** listTasks 查询（search = 服务端 core 过滤——中英双语标签常量匹配；IME 安全 = 前端仅更新内容区；
- *  M3 容器化：featureSlug? → source?: ContainerRef） */
+ *  容器化：featureSlug? → source?: ContainerRef） */
 export interface ListTasksQuery {
   projectId: string
   source?: ContainerRef
@@ -866,14 +866,14 @@ export interface ListTasksQuery {
   sort?: 'active' | 'created' | 'interrupted'
 }
 
-/** taskStats 查询（M3 容器化） */
+/** taskStats 查询（容器化） */
 export interface TaskStatsQuery {
   projectId: string
   source?: ContainerRef
 }
 
 /** taskStats 返回体（七态 chips 计数单源；0 计数禁用+淡化）。
- *  M3 增 unmetPending（pending ∧ 前置未全满足计数——单查询派生；dispatchTask 池快照数据源）。 */
+ *  unmetPending（pending ∧ 前置未全满足计数——单查询派生；dispatchTask 池快照数据源）。 */
 export interface TaskStats {
   total: number
   byStatus: Record<TaskStatus, number>
@@ -903,7 +903,7 @@ export interface TaskSettlementRow {
   evidenceDebtCount: number
 }
 
-/** taskGraph 查询（M3 容器化：容器子图） */
+/** taskGraph 查询（容器化：容器子图） */
 export interface TaskGraphQuery {
   projectId: string
   source: ContainerRef
@@ -972,7 +972,7 @@ export interface ForgeTasksService {
   claimTask(input: ClaimTaskInput): Promise<ClaimTaskResult>
   /**
    * spawn 审计（dispatchTask spawn 成功即记——verb='spawn'，from/to 空，actor='plugin-tool'，
-   * session_id = worker 执行子会话 id）：执行会话事实的库侧单源（此前 submit 才首次落——
+   * session_id = worker 执行子会话 id）：执行会话事实的库侧单源（submit 才首次落会导致
    * 进行中任务无执行会话行，⟞ 打开链只能账本父反查启发式）。零状态效应（不转移不重算相位）；
    * 未命中 ERR_TASK_NOT_FOUND。agent 面专用（dispatchTask 内部径），不入 RPC/tool 面。
    */
@@ -981,12 +981,11 @@ export interface ForgeTasksService {
    * E2E 归因卡生成侧标记（loop-phase-gate §2.9——CE-6 方案 A 写入径）：归因卡生成点
    * （plugin-forge issueAttributionCard）addTask 返回后调用——后置 UPDATE tasks.e2e_attribution = 1
    * （单点写；标记不经 addTask 参数暴露——硬约束见 AddTaskInput）。未命中 fail-loud
-   * （ERR_TASK_NOT_FOUND——归因卡无标记等于无豁免）；幂等重写无害。必选面（bug 834d975d
-   * 收口）：生成侧调用零可选链——面缺席 fail-loud（TypeError），不做形态兼容跳过。
+   * （ERR_TASK_NOT_FOUND——归因卡无标记等于无豁免）；幂等重写无害。必选面：生成侧调用零可选链——面缺席 fail-loud（TypeError），不做形态兼容跳过。
    */
   markE2eAttribution(input: MarkE2eAttributionInput): Promise<void>
   /**
-   * 容器实现链未终态非 fix 卡清单只读读面（bug a587123e 收口——链集合判据单点）：判据 =
+   * 容器实现链未终态非 fix 卡清单只读读面（链集合判据单点）：判据 =
    * local_id 非 fix-/disc- 前缀 ∧ 状态非终态（类型维度已退役——task-loop-expert-carried-tasks
    * Goal #3）。消费方（plugin-forge loop suspend 载荷）零第二实现、载荷零复制。
    */
@@ -1078,7 +1077,7 @@ export interface ListFeaturesQuery {
   sort?: 'active' | 'created'
 }
 
-/** listFeatureDocs 查询（fix-2：feature_documents 列举读面——概览 feature 子 tab 文档行数据源；
+/** listFeatureDocs 查询（feature_documents 列举读面——概览 feature 子 tab 文档行数据源；
  *  行归属过滤归 UI（featureId 分组呈现），无 search 面） */
 export interface ListFeatureDocsQuery {
   projectId: string
@@ -1133,13 +1132,13 @@ export interface ForgeFeaturesService {
   upsertFeatureDoc(input: UpsertFeatureDocInput): Promise<FeatureDocumentRow>
   /** 含七态分布/文档统计/谱系 */
   listFeatures(q: ListFeaturesQuery): Promise<FeatureCard[]>
-  /** feature_documents 列举读面（fix-2：文档行浏览源；纯读零事件） */
+  /** feature_documents 列举读面（文档行浏览源；纯读零事件） */
   listFeatureDocs(q: ListFeatureDocsQuery): Promise<FeatureDocumentRow[]>
 }
 
 // ─────────────────────────── Interface 3：提案域（ctx.forgeProposals） ───────────────────────────
 
-/** createProposal 入参（tool 专属——写动词不上 RPC；M3 增 mode 由创建技能透传溯源） */
+/** createProposal 入参（tool 专属——写动词不上 RPC；mode 由创建技能透传溯源） */
 export interface CreateProposalInput {
   projectId: string
   slug: string
@@ -1153,7 +1152,7 @@ export interface CreateProposalInput {
   parentProposalId?: string
 }
 
-/** transitionProposal 入参（M3 双面：tool + RPC（UF-1 人工裁决）——M2「tool 专属」纪律 drift 修订；
+/** transitionProposal 入参（双面：tool + RPC（人工裁决）——「tool 专属」纪律 drift 修订；
  *  裁决写 decided_at；toStatus='superseded' 必带 supersededBy） */
 export interface TransitionProposalInput {
   projectId: string
@@ -1169,7 +1168,7 @@ export interface TransitionProposalInput {
  *  feature 时单事务内聚 registerFeature，返回 chained；mode='blitz'|NULL 不成链） */
 export type TransitionProposalResult = ProposalRow & { chained?: FeatureRow }
 
-/** setProposalMode 入参（M3 新·律三唯一正门·UI 专属 RPC——agent tool 面无模式改写动词（SC6 契约断言）） */
+/** setProposalMode 入参（律三唯一正门·UI 专属 RPC——agent tool 面无模式改写动词（SC6 契约断言）） */
 export interface SetProposalModeInput {
   projectId: string
   proposalId: string
@@ -1210,7 +1209,7 @@ export interface ListDerivedProposalsQuery {
 }
 
 /** proposals 行应用层形状（身份与名称分离——slug 可改名，关联走 id）。
- *  M3 增 mode（CHECK expedition|blitz|NULL——扫描吸收旧行 = NULL 缺省占位）与
+ *  mode（CHECK expedition|blitz|NULL——扫描吸收旧行 = NULL 缺省占位）与
  *  supersededBy（自引用 FK——取代链谱系）。 */
 export interface ProposalRow {
   proposalId: string
@@ -1234,19 +1233,19 @@ export interface ProposalRow {
   updatedAt: string
 }
 
-/** 提案列表卡（提案子 tab 父行 = 行全量 + M3 taskCount（JOIN tasks 按 source_id 分组——
+/** 提案列表卡（提案子 tab 父行 = 行全量 + taskCount（JOIN tasks 按 source_id 分组——
  *  容器 pill「有任务的提案」判据 + 提案谱系联读）；展开元数据由行字段+文档读承载） */
 export type ProposalCard = ProposalRow & {
   /** 容器下任务数（成链 feature 同 slug 任务并入同计——容器维度口径） */
   taskCount: number
 }
 
-/** Interface 3：core · forge 提案域服务面（ctx.forgeProposals——M3 五法） */
+/** Interface 3：core · forge 提案域服务面（ctx.forgeProposals——五法） */
 export interface ForgeProposalsService {
-  /** tool 写动词（M3 起不上 RPC 的仍仅 createProposal/addTask/submitTask 族） */
+  /** tool 写动词（不上 RPC 的仍仅 createProposal/addTask/submitTask 族） */
   createProposal(input: CreateProposalInput): Promise<ProposalRow>
   /**
-   * 裁决转移（→ accepted/rejected 写 decided_at；M3 双面：tool + RPC）。
+   * 裁决转移（→ accepted/rejected 写 decided_at；双面：tool + RPC）。
    * 成链分叉内聚（单事务）：accepted ∧ mode='expedition' ∧ 无同链 feature →
    * registerFeature（同名 slug/title/summary 继承/proposalId）+ feature_records(register)
    * → 返回 chained；mode='blitz'|NULL → 不成链（NULL 边界：先 setProposalMode）。
@@ -1289,7 +1288,7 @@ export interface ForgeDocsService {
   read(q: ReadDocRequest): Promise<DocContent>
 }
 
-// ─────────────────────────── Interface 1（M3）：设置域（ctx.forgeSettings，provide ×1） ───────────────────────────
+// ─────────────────────────── Interface 1：设置域（ctx.forgeSettings，provide ×1） ───────────────────────────
 
 /** worker 推理档位四值（'default' = 默认值——不下发 effort，落 provider/模型自带默认档；
  * 其余三值 → agentOptions.reasoningEffort 直映射——设置三段与上游请求字段一对一。
@@ -1314,20 +1313,20 @@ export interface WorkerSettings {
   reasoning: ReasoningLevel
 }
 
-/** 远程审批（手机远程）段——mobile-remote-approval fix-3 重启生效形态：开关写产品自有
+/** 远程审批（手机远程）段——重启生效形态：开关写产品自有
  *  配置（官方 remote.settings 无 webserver 可写命名空间且拒绝运行期 rebind），宿主装配期
  *  （boot overlay webserver 行覆写）读之决定全卡绑定暴露，下次启动生效 */
 export interface RemoteApprovalSettings {
   enabled: boolean
 }
 
-/** worktree 段——跨分支风险确认「不再提示」持久化（用户级一票：勾选确认后全项目
- *  的首条消息编排不再弹跨分支确认框，直通编排） */
+/** worktree 段——跨分支风险「跳过提示」持久化（用户级一票：勾选确认后全项目
+ *  的首条消息编排不弹跨分支确认框，直通编排） */
 export interface WorktreeSettings {
   crossBranchRiskDismissed?: boolean
 }
 
-/** 飞轮修正波次阈值默认值（机械⑦：修正波次 ≥ 阈值视为流程级 Blocker 强制 M5 复盘；
+/** 飞轮修正波次阈值默认值（机械⑦：修正波次 ≥ 阈值视为流程级 Blocker 强制复盘；
  *  settings 键缺席 = 默认值生效；无 UI，暂经文件/服务面配置） */
 export const FLYWHEEL_REVIEW_WAVE_THRESHOLD_DEFAULT = 6
 
@@ -1351,7 +1350,7 @@ export interface ExpertsSettings {
 /** forgeSettings.get 返回体（worker 段已退役：路由组装改经 experts 服务——见 WorkerSettings
  *  deprecated 注记；存储 = {userData}/forge-settings.json，路径经 boot overlay 注 core 行 config） */
 export interface ForgeSettings {
-  /** @deprecated 硬切退役（expert-squad-default-routing）——机械不再读取，残值静默失效 */
+  /** @deprecated 硬切退役——机械零读取，残值静默失效 */
   worker?: WorkerSettings
   remoteApproval?: RemoteApprovalSettings
   worktree?: WorktreeSettings
@@ -1362,7 +1361,7 @@ export interface ForgeSettings {
 /** forgeSettings.set 入参（分节覆写——只覆写携带的节、保留其余（core 读-改-写）；
  *  至少携带一节） */
 export interface SetForgeSettingsInput {
-  /** @deprecated 硬切退役（expert-squad-default-routing）——机械不再读取，勿写入新值 */
+  /** @deprecated 硬切退役——机械零读取，勿写入新值 */
   worker?: WorkerSettings
   remoteApproval?: RemoteApprovalSettings
   worktree?: WorktreeSettings
@@ -1370,7 +1369,7 @@ export interface SetForgeSettingsInput {
   experts?: ExpertsSettings
 }
 
-/** Interface 1（M3）：core · forge 设置域服务面（ctx.forgeSettings——单写者 = core，
+/** Interface 1：core · forge 设置域服务面（ctx.forgeSettings——单写者 = core，
  *  UI 设置分区（RPC）与 dispatchTask（服务注入）同门消费；改完即生效无重启） */
 export interface ForgeSettingsService {
   get(): Promise<ForgeSettings>
@@ -1399,7 +1398,7 @@ export interface DeriveTaskStoreDirResult {
   dir: string
 }
 
-/** Interface 5：ctx.forgeProjects M2 形状（P1 五法不动 + 派生行第六法；
+/** Interface 5：ctx.forgeProjects 形状（先期五法不动 + 派生行第六法；
  *  碰撞三态 = 本动词表单预检位 + 注册闭包复检，ERR_SUSPECTED_MOVE 在中央行落库之前抛出——零副作用） */
 export interface ProjectServiceM2 extends ProjectService {
   deriveTaskStoreDir(
@@ -1426,7 +1425,7 @@ export interface BridgeEventMessage {
   readonly payload: TasksChangedEvent
 }
 
-// ─────────────────────────── Interface 3（M3）：事件两层抽象 + 业务日志（产品自建总线） ───────────────────────────
+// ─────────────────────────── Interface 3：事件两层抽象 + 业务日志（产品自建总线） ───────────────────────────
 
 /** task-claimed 载荷（claim 落定；dispatchDigest = task_records.claim 行双记指纹） */
 export interface TaskClaimedPayload {
@@ -1868,7 +1867,7 @@ export interface RemoteChannelResponses {
   disconnect: RemoteDisconnectResult
 }
 
-/** forge:projects/deriveTaskStoreDir 负载映射（P1 五法负载映射在 dto/rpc.ts；M2 扩族键单列——键 = PROJECTS_M2_CHANNELS 键） */
+/** forge:projects/deriveTaskStoreDir 负载映射（先期五法负载映射在 dto/rpc.ts；扩族键单列——键 = PROJECTS_M2_CHANNELS 键） */
 export interface ProjectsM2ChannelRequests {
   deriveTaskStoreDir: DeriveTaskStoreDirRequest
 }

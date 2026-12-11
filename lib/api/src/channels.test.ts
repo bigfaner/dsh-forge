@@ -1,17 +1,17 @@
 // 1.3 AC3 —— 通道名常量 pin（Interface 4：Web RPC 面，两域全通道）。
-// 2.8 增补：`forge:fs/*` 宿主文件系统浏览面（任务 2.8 Hard Rules——目录读取经 RPC，
+// 增补：`forge:fs/*` 宿主文件系统浏览面（目录读取经 RPC，
 // renderer 不开 Node fs 通道；只读列举）。
-// 1.1（M2）增补：Interface 7 四族——forge:tasks|features|docs/* +
+// 增补：forge:tasks|features|docs/* 四族 +
 // forge:projects/deriveTaskStoreDir 扩族 + forge:events/tasks-changed 推送面；
 // 写动词 add/claim/submit/createProposal/transitionProposal 恒不上 RPC（SC7 断言面）。
-// 1.1（M3）增补：Interface 4 扩池——forge:settings/{get,set} 新族；
+// 增补：forge:settings/{get,set} 新族；
 // transitionProposal 移出 RPC 拒绝集（drift 修订）。
-// M2-α 增补：proposals 四通道 RPC 面整体退役（插件零消费，装配已于 4206f66e 拆除）——
+// proposals 四通道 RPC 面整体退役（插件零消费，装配拆除）——
 // contracts 词汇面随之删除，allowlist 52 → 48（RPC 通道面零 proposals 族）。
 // fix-bug 增补：forge:bugs/list 新族（Bug 子 tab 列表读面）；recordBug/resolveBug 写动词恒不上 RPC（拒绝集 pin 扩充）。
-// plugin-project 1.11 归拢锚：bug 域服务归拢 plugins/project host/bugs（服务缝 = lib/api
+// bug 域服务归拢 plugins/project host/bugs（服务缝 = lib/api
 // ports BugsServicePort）——本 pin 的面分治断言（bug 两写径 tool 专属恒不上 RPC）随迁保持。
-// mobile-remote-approval（1.1）增补：forge:remote/* 新族两通道（progress 只读进度 / approval 审批转发）；
+// 增补：forge:remote/* 新族两通道（progress 只读进度 / approval 审批转发）；
 // allowlist 36 → 38；远程受限面零写动词（审批走官方 user-approval 转发语义，不直改 forge 状态）。
 import { describe, expect, it } from 'vitest'
 import {

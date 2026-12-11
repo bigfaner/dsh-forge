@@ -1,4 +1,4 @@
-// 失败支单源契约测试（tool-contract M1 G1）——
+// 失败支单源契约测试——
 // 类型面：FORGE_TOOL_FAILURE_SPEC 键集与 ForgeToolFailure 双向一致（红面在
 // tsc -p lib/api/tsconfig.test.json；vitest 下 expectTypeOf 为空操作，绿不算证据）。
 // 运行期面：作者方言经官方 valueSchemaSpecToJsonSchema 投影（registry 同径）后，

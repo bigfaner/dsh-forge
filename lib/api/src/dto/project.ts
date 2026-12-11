@@ -56,7 +56,7 @@ export interface RegisterProjectInput {
 }
 
 /**
- * 补偿已执行信息（fix-33：RegisterResult 死字段 compensated 删除——成功径永不置位，
+ * 补偿已执行信息（RegisterResult 死字段 compensated 删除——成功径永不置位，
  * 补偿语义实际载体 = ProjectWriteError.data.compensated（RpcErrorPayload.data 附载，
  * UI 失败反馈口径））。保留本形状供 core 错误附载消费。
  */

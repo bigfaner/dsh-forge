@@ -1,4 +1,4 @@
-// forge:fs/* 浏览面 DTO（UF-3 文件浏览器数据源；任务 2.8 Hard Rules——本机目录读取经 RPC，
+// forge:fs/* 浏览面 DTO（文件浏览器数据源；本机目录读取经 RPC，
 // renderer 不开 Node fs 通道）。定位铁律：纯类型，零逻辑零依赖。
 
 /** forge:fs/listDir 请求（dirPath 缺省 = 用户主目录——浏览器起始态） */

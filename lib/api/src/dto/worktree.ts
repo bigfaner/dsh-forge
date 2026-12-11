@@ -1,7 +1,7 @@
 // worktree/branch 管理 DTO（旧 contracts 包域归并）。
 // 通道族 forge:worktree/*（九通道：list/create/delete/ahead-behind/branches/checks/
 // seal/select/resolve）的请求/响应载荷唯一源（三处一体：contracts → web/rpc
-// → host ipc worktree-rpc；域实现 = packages/plugins/git-worktree——host ipc 装配透传）。
+// → host ipc worktree-rpc；域实现归 git-worktree 通用层——host ipc 装配透传）。
 // 面分治：list/create/delete/ahead-behind/branches/checks = 管理域读+封闭写集（create/delete
 // ——提案「数据源与命令面」）；seal = 封存判定快照（chip 失效态 / notice / composer 占位
 // 数据源）；select = hero 选中树推送；resolve = 批量归属解析（host 身份归并单点）。
@@ -66,7 +66,7 @@ export interface WorktreeDeleteResult {
 }
 
 /**
- * forge:worktree/ensure-workspace（bug 9d2b7e6a 点选懒物化）：无 workspace 记录的树
+ * forge:worktree/ensure-workspace（点选懒物化）：无 workspace 记录的树
  * （git 手建/流程 A 前老树）点选时点幂等 find-or-create 官方 workspace 记录——list 的
  * resolveByPath 只读解析不物化。盘上缺席/registry 缺席/失败 = workspaceId undefined
  * fail-soft（点选链退显示态，不阻断）。
@@ -172,7 +172,7 @@ export interface WorktreeSealResult {
     readonly bindBranch: string
     readonly branch: string
   } | null
-  /** 已退役（binding-derivation §2.1）：seal 改 header.cwd 推导后不再产出 blank 事件判读
+  /** 已退役（binding-derivation）：seal 改 header.cwd 推导后不产出 blank 事件判读
    *  ——消费面回落账本 isBlank；字段保留 = 旧 web bundle 兼容读面 */
   readonly blank?: boolean
   /**
@@ -197,7 +197,7 @@ export interface WorktreeSelectResult {
 }
 
 /**
- * forge:worktree/selected（host 唯一事实源读面——bug 9eb9d6cb 后续收敛）：读该项目
+ * forge:worktree/selected（host 唯一事实源读面）：读该项目
  * host 侧选中记忆（select 推送的读镜像）。hero chip 回填唯一事实源——web sessionStorage
  * 记忆已退役（漂移源拆除）；host 重启后记忆为空 = 无记忆（web 走锚定链回填）。
  */

@@ -1,8 +1,7 @@
 // 1.1 AC5 —— XML 标签集七枚封闭 pin（tech-design §Interface 9 标签总表；dual-mode-overhaul
 // 扩 doc-style；prompt-consolidation 收编 knowledge-base / knowledge-domains）。
 // 标签集封闭于七枚——新增 = 契约面变更；每类型快照测试断言标签在场 + 块序（core 侧）。
-// 迁入 lib/api（bug b0a1d9de——原 packages/contracts 壳删除后覆盖断链，测试随真源落地；
-// 对检锚改从包内 ./tools/doc-style.js 直取——包内单源，不再绕包名导出）。
+// 对检锚从包内 ./tools/doc-style.js 直取——包内单源，不经包名导出。
 import { describe, expect, it } from 'vitest'
 import { DOC_STYLE_XML_TAG } from './tools/doc-style.js'
 import { XML_TAGS, XML_TAG_SET } from './xml-tags.js'

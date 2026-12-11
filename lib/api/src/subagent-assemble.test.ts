@@ -1,7 +1,6 @@
 // subagent-assemble 单测（架构裁决 verification-report §5.1 ⑤ 最小增量——persona 合成 /
 // agentOptions 折叠族单源；用例语义与 plugin-forge assemble.test.ts /
 // expert-squad compose 既有锚定同源）。
-// 迁入 lib/api（bug b0a1d9de——原 packages/contracts 壳删除后覆盖断链，测试随真源落地）。
 import { describe, expect, it } from 'vitest'
 import {
   composePersonaText,

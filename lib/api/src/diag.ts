@@ -1,6 +1,6 @@
-// 诊断事件域契约（bug 5f7d7ebd——DIAG_EVENT 单源下沉）：`diag/log` 通道名 +
-// DiagLevel / DiagProcess / DiagEventPayload 基础类型。core telemetry
-// （packages/core/src/telemetry/diag-events.ts）与 plugin-forge faces 共同引此单源，
+// 诊断事件域契约（DIAG_EVENT 单源下沉）：`diag/log` 通道名 +
+// DiagLevel / DiagProcess / DiagEventPayload 基础类型。宿主诊断面
+// 与插件 faces 共同引此单源，
 // 防无护栏双份字面量漂移（漂移症状 = 运行期静默丢事件）。纯常量 + 接口，零逻辑，
 // 符合 contracts 定位；cordis Events 接口的类型化扩充（declare module）仍留 host 侧。
 // emit 侧零对 appender 的静态依赖——appender 为 `diag/log` 事件域的唯一订阅者
@@ -36,7 +36,7 @@ export interface DiagEventPayload {
   projectCount?: number
   /** 同文重复折叠计数（12③ 噪音治理——被折叠掉的重复行数；首次行/未折叠缺席） */
   repeat?: number
-  /** 通道名（ipc-rpc-slow 慢 RPC 诊断——bug 2a284e9d） */
+  /** 通道名（慢 RPC 诊断） */
   channel?: string
   /** handler 执行时长 ms（ipc-rpc-slow 慢 RPC 诊断） */
   durationMs?: number

@@ -1,6 +1,5 @@
-// 工具注册面投影/求交族（bug a5b12254 集中化裁决——expert-squad 与 plugin-forge 同根因
-// 重复实现的「工具白名单 × 真机注册面求交」族单源；两包 e3b045dc 家族各炸一次、复发两次
-// 的定谳路径：逐字重复 = 每张 bug 单修两处）。定位：中立域纯逻辑——回答「dsh 工具注册面 +
+// 工具注册面投影/求交族（集中化裁决——expert-squad 与 plugin-forge 同根因
+// 重复实现的「工具白名单 × 真机注册面求交」族单源；逐字重复的代价：每张 bug 单修两处）。定位：中立域纯逻辑——回答「dsh 工具注册面 +
 // agent-preset 分层装配面上有哪些名」，与专家档案/forge 任务矩阵无关；官方机械仅经
 // type-only import（@deepseek-ai/dsh-agent-preset-registry，AGENTS §1.5）与注入的读取函数
 // 触达，运行期零 cordis 依赖（插件可移植性 §1.3 无损）。
@@ -17,7 +16,7 @@ import type { ScopeKey } from '@deepseek-ai/dsh-scope'
 export const SHELL_TOOL_CANDIDATES = ['bash', 'pwsh'] as const
 
 /**
- * 平台确定性 shell 名兜底（bug a5b12254 附加要求）：探针不可信/缺席时 shell 同族名按
+ * 平台确定性 shell 名兜底：探针不可信/缺席时 shell 同族名按
  * process.platform 判定（可注入参数，纯函数不裸读全局）——win32 → pwsh、其余平台 → bash，
  * 与官方装配面一致。仅作用于 SHELL_TOOL_CANDIDATES 内的名（不借兜底扩大裁剪面）。
  */
@@ -26,8 +25,8 @@ export function platformShellToolName(platform: string): 'bash' | 'pwsh' {
 }
 
 /**
- * 探针可信金丝雀（bug 92d642c2 真机定谳）：全局恒在的官方工具名。无参 schemas() 是
- * ScopedLayers global 单层投影——官方工具全随 preset 装 preset scope 层（bug e3b045dc），
+ * 探针可信金丝雀（真机定谳）：全局恒在的官方工具名。无参 schemas() 是
+ * ScopedLayers global 单层投影——官方工具全随 preset 装 preset scope 层，
  * global 层可能只剩子域工具。投影非空且不含金丝雀 = 子域采样，不可作裁剪/断言依据。
  */
 export const PROBE_CANARY_TOOL = 'read'
@@ -62,7 +61,7 @@ export type PresetScopeLease = Awaited<
 
 /**
  * 官方 tools 面 unknown 形状校验读取（两包各一份副本的合并单源）：结构化读
- * `tools.schemas(scope?)` 逐 schema 取 name（plugin-forge bug 989997bd / expert-squad
+ * `tools.schemas(scope?)` 逐 schema 取 name（两包既有
  * ToolsSchemasReader 同法）。任一环缺席/形状不符/调用抛错 = undefined（调用方回落
  * 不裁剪或 parent 探针）。
  */
@@ -132,10 +131,10 @@ const PRESETS_ABSENT_NOTE =
   'preset scope views unavailable (agentPresets absent or malformed) — global view only'
 
 /**
- * 全模式并集取数（bug 6337a936 / e3b045dc 家族核心，expert-squad tools.ts 平移）：
+ * 全模式并集取数（各消费包同法的合并单源）：
  * 全局视图先入（source="global"），逐 preset acquireScope 租约内取 scope 视图合并
  * （source=preset id）；单 preset 失败不外溢（记 note 部分并集），租约 try/finally 经
- * 官方 asyncDispose 机械释放（bug 66e1bd5d——租约形 `{key} & AsyncDisposable`，无
+ * 官方 asyncDispose 机械释放——租约形 `{key} & AsyncDisposable`，无
  * dispose()），单租约释放失败记 note 不外溢。agentPresets 缺席 = global 单层 + note。
  */
 export async function unionAcrossPresets(
@@ -204,7 +203,7 @@ export async function unionAcrossPresets(
 }
 
 /**
- * 全模式并集名表探针（bug e3b045dc / a5b12254——求交基准不接 global 单层投影）：
+ * 全模式并集名表探针（求交基准不接 global 单层投影）：
  * global 视图 ∪ 逐 preset acquireScope 租约内 scope 视图的名表。global 读取失败
  * （tools 面缺席/形状漂移）= undefined（调用方回落 parent 探针/不裁剪）；agentPresets
  * 缺席 fail-soft 降级 global 单层。消费点现查禁 memoize（AGENTS §1.6）——本工厂返回
@@ -228,8 +227,8 @@ export function createUnionToolNamesProbe(
 
 /**
  * dsh tools 域保留传输名（官方 @deepseek-ai/dsh-tools lib/index.js RUN_CODE_NAME：
- * register（:2885）与 restrict allow/deny（:2905）均硬拒）。transport 由 registry 在
- * 创建窗口对 ptc 模式 scope 自动追加（:2979），schemas() 投影（:3023）永不返回 →
+ * register 与 restrict allow/deny 均硬拒）。transport 由 registry 在
+ * 创建窗口对 ptc 模式 scope 自动追加，schemas() 投影永不返回 →
  * 可信求交分支天然不含；仅不可信透传分支需要显式剔除——剔除零能力损失。
  * 字面量单源（运行期零依赖铁律，禁 value import dsh-tools）；官方版本升级时以源码
  * 核销更新。禁作「可注册工具全集」或通配裁剪依据使用。
@@ -243,7 +242,7 @@ export interface IntersectToolNamesOptions {
   /** 空集 fail-loud 异常工厂（默认 Error；expert-squad 注入 ExpertToolError 包装） */
   readonly emptyError?: (message: string) => Error
   /**
-   * 探针缺席/不可信（子域投影）时的 shell 同族平台兜底（bug a5b12254 附加要求）：
+   * 探针缺席/不可信（子域投影）时的 shell 同族平台兜底：
    * win32 → pwsh、其余 → bash（platformShellToolName）。仅作用于 SHELL_TOOL_CANDIDATES
    * 名，其余名原样放行；缺省 = 不兜底（探针缺席时白名单原样承载，既有语义）。
    */
@@ -251,8 +250,7 @@ export interface IntersectToolNamesOptions {
 }
 
 /**
- * 白名单/allow 名表与真机注册面求交（两包求交核心单源——bug 3cb118cf / e3b045dc /
- * a5b12254）：
+ * 白名单/allow 名表与真机注册面求交（两包求交核心单源）：
  * - 保留传输名（RESERVED_TOOL_TRANSPORT_NAMES）与排除集前置剔除——所有分支恒生效，
  *   优先级最高、不可被 opts 豁免；仅保留名入表（剔除后空）与全未知同口径 fail-loud
  *   （避免 allow:[] 空表炸官方 restrict empty-filter 守卫）；
@@ -269,7 +267,7 @@ export function intersectToolNames(
   opts?: IntersectToolNamesOptions,
 ): string[] {
   const excluded = opts?.excluded
-  // Root cause: bug 0a6a1055 —— 不可信透传分支原样携带保留传输名（run_code）落官方
+  // Root cause: 不可信透传分支原样携带保留传输名（run_code）落官方
   // tools.restrict 硬抛；保留名剔除须在 allow 构造拍完成（全分支恒生效）。
   const reserved = RESERVED_TOOL_TRANSPORT_NAMES as readonly string[]
   const isReserved = (name: string) => reserved.includes(name)

@@ -1,7 +1,7 @@
 // frontmatter 最小契约（tech-design §frontmatter 最小契约）。
-// 执行面消费的常量 = STATUS_DEFAULT / DOMAIN_MAX_DEPTH（core 知识域解析器 3.1 消费）；
+// 执行面消费的常量 = STATUS_DEFAULT / DOMAIN_MAX_DEPTH（知识域解析器消费）；
 // 字段全集与必填/可选口径由 KnowledgeFrontmatter 形状承载（parser 手写校验不驱动化，
-// fix-34 删零引用清单 FRONTMATTER_KEYS/REQUIRED/OPTIONAL 后注释如实）。
+// 零引用清单 FRONTMATTER_KEYS/REQUIRED/OPTIONAL 已删后注释如实）。
 // 定位铁律：纯常量与类型，零逻辑零依赖。
 
 /** status 字段缺省值 */
@@ -20,7 +20,7 @@ export interface KnowledgeFrontmatter {
   keywords: string[]
   /** 默认 FRONTMATTER_STATUS_DEFAULT */
   status: string
-  /** 存而不强求（M6 转正锚点） */
+  /** 存而不强求（转正锚点） */
   id?: string
   authors?: string
   /** 缺省取文件 mtime */

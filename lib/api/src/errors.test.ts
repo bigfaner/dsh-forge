@@ -1,7 +1,7 @@
 // 1.3 AC1 —— 六错误码 typed 定义 pin（tech-design §Error Handling「Error Types & Codes」表逐行对照）。
-// fix-34：ERROR_NAMES/ErrorCodeNameMap 零生产消费已删——Name 列降格为 errors.ts 行尾文档性映射，
-// 本文件只 pin code 面（行序/语义），名映射不再有运行期形状可断言。
-// 1.1（M2）增补：扩池 15 新码（M2 Error Handling 表逐行）+ 三码 data 载荷形状 pin。
+// ERROR_NAMES/ErrorCodeNameMap 零生产消费已删——Name 列降格为 errors.ts 行尾文档性映射，
+// 本文件只 pin code 面（行序/语义），名映射零运行期形状可断言。
+// 增补：扩池 15 新码（Error Handling 表逐行）+ 三码 data 载荷形状 pin。
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import {
   type BlockSourceInProgressData,
@@ -26,7 +26,7 @@ const ERROR_TABLE = [
   ['ERR_INVALID_KNOWLEDGE_DIR', 'InvalidKnowledgeDirError'],
 ] as const
 
-// M2 Error Handling 表（15 新码；行序 = 表行序）
+// Error Handling 表（15 新码；行序 = 表行序）
 const M2_ERROR_TABLE = [
   ['ERR_TASK_NOT_FOUND', 'TaskNotFoundError'],
   ['ERR_INVALID_TRANSITION', 'InvalidTransitionError'],
@@ -45,7 +45,7 @@ const M2_ERROR_TABLE = [
   ['ERR_DOC_PATH_INVALID', 'DocPathInvalidError'],
 ] as const
 
-// M3 Interface 6 表（2 新码；行序 = 表行序）
+// Interface 6 表（2 新码；行序 = 表行序）
 const M3_ERROR_TABLE = [
   ['ERR_TEST_EVIDENCE_REQUIRED', 'TestEvidenceRequiredError'],
   ['ERR_SPAWN_FAILED', 'SpawnFailedError'],
@@ -113,9 +113,9 @@ describe('AC5 errors.ts 扩池 3 新码（M3 Interface 6 表逐条一致）', ()
       'ERR_BUG_RECURRENCE_DANGLING',
     ])
     expect([...ERROR_CODES].slice(35, 38)).toEqual([
-      'ERR_BUG_RECURRENCE_CYCLE', // bug 0880892f：updateBug recurrence_of 改向成环拒绝
-      'ERR_BUG_CLOSE_KIND_REQUIRED', // bug 0880892f：resolveBug(closed) 缺/词表外 close_kind 拒写
-      'ERR_BUG_DUPLICATE_OF_INVALID', // bug 0880892f：duplicate_of 约束拒写
+      'ERR_BUG_RECURRENCE_CYCLE', // updateBug recurrence_of 改向成环拒绝
+      'ERR_BUG_CLOSE_KIND_REQUIRED', // resolveBug(closed) 缺/词表外 close_kind 拒写
+      'ERR_BUG_DUPLICATE_OF_INVALID', // duplicate_of 约束拒写
     ])
     expect([...ERROR_CODES].slice(38, 41)).toEqual([
       'ERR_WORKER_ADDTASK_DENIED',

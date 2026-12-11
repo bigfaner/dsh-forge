@@ -6,7 +6,7 @@ import type { ReasoningEffortLevel } from './dto/forge.js'
 export const EXPERTS_SERVICE_KEY = 'experts' as const
 
 /**
- * 候选/白名单排除集（bug c19eb719 最终口径）：expert-squad 管理/取数 7 枚工具不进 Dialog
+ * 候选/白名单排除集：expert-squad 管理/取数 7 枚工具不进 Dialog
  * 候选面与专家白名单（管理面归属 HR 主会话；候选面已对齐 list_tools/list_skills 应答，
  * 专家再挂取数工具属自指冗余）。**list_experts 与 delegate_expert 保留**——专家互查/
  * 互派是合法用法。单点定义：candidates 读口（index.ts）与 compose 白名单
@@ -27,7 +27,7 @@ export type ExcludedExpertToolName = (typeof EXCLUDED_EXPERT_TOOL_NAMES)[number]
 /**
  * 专家内置查询类工具（用户裁决 2026-12-06）：只读查询面所有专家一律自带，不分档案层——
  * 专家登记时并入其工具清单（档案 tools ∪ 本集），展示面与派发面读同一份并集（所见即所得），
- * 档案不再逐份手写这些名。新增查询工具只改本集一处。宿主未注册的名在求交层 fail-soft
+ * 档案免逐份手写这些名。新增查询工具只改本集一处。宿主未注册的名在求交层 fail-soft
  * 剔除（无 spec/knowledge 插件的宿主零影响）。无退出开关：档案无法排除其中任一员。
  * 不含 forge_dirs / forge_resolve_path（目录查询另有 worker 面放行径）与写面动词。
  */

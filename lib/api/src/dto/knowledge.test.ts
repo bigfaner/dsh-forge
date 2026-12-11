@@ -1,10 +1,10 @@
-// knowledge-review-ui（1.3）—— knowledge 域 DTO pin（人工裁决写面契约）。
+// knowledge-review-ui —— knowledge 域 DTO pin（人工裁决写面契约）。
 // 契约正本：.forge/docs/proposals/knowledge-review-ui/testing/contracts/entry-action-channel.md
 //（§1 通道形状 / §2 回执 code 封闭字面量联合）。接口形状为编译期面——键结构断言锚，
 // expectTypeOf 锚经 lint:test-types 机械执行。
 // 定位铁律：dto 文件纯类型零逻辑零依赖（本测试只 pin 形状）。
 // stage④ golden 零漂移对照（运行期 fixture 断言）已迁 tests/knowledge/stage4-golden-mirror/
-//（bug c8a50d50：e2e/support import 越出 contracts 测试 tsconfig rootDir，TS6059）。
+//（e2e/support import 越出 contracts 测试 tsconfig rootDir，TS6059）。
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import type {
   DomainNode,
@@ -96,7 +96,7 @@ describe('knowledge-review-ui AC1 EntryActionRequest 判别联合（action 判�
       Extract<EntryActionRequest, { action: 'editMeta' }>['entryIds']
     >().toEqualTypeOf<[number]>()
     // confirm/reject 共享同一联合成员（action: 'confirm' | 'reject'）——单键 Extract 得
-    // never（bug c8a50d50 TS2344），按成员判别键全集断言
+    // never（TS2344），按成员判别键全集断言
     expectTypeOf<
       Extract<EntryActionRequest, { action: 'confirm' | 'reject' }>['entryIds']
     >().toEqualTypeOf<number[]>()
@@ -186,7 +186,7 @@ describe('stage④ 1.7 RecallGroup 扩 call 级三字段（S2/S3/S4）', () => {
       hits: [],
     }
     for (const key of Object.keys(group)) {
-      // 接口无字符串索引签名——经 unknown 二段转（bug c8a50d50 TS2352）
+      // 接口无字符串索引签名——经 unknown 二段转（TS2352）
       expect(
         (group as unknown as Record<string, unknown>)[key],
         `键 ${key} 不得为 undefined`,

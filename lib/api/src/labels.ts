@@ -1,8 +1,8 @@
-// M2 词汇与中英标签常量（tech-design §Interface 9 §7-6 映射定稿 + design/schema.sql 三态 CHECK
+// 词汇与中英标签常量（tech-design §Interface 9 §7-6 映射定稿 + design/schema.sql 三态 CHECK
 // + Cross-Layer Data Map「标签 contracts 常量（搜索中英共用）」）。
 // TaskType 19 值（= 21 模板 − fix-record-missed − gate）/ TaskStatus 八态 / FeatureStatus 六态 /
 // ProposalStatus 五态——exhaustive 词汇 + 中英标签（服务端 search 双语标签匹配共用；
-// UI 状态 tag 中文呈现）。定位铁律：纯常量与类型，零逻辑零依赖（P1 沿袭）。
+// UI 状态 tag 中文呈现）。定位铁律：纯常量与类型，零逻辑零依赖。
 // S3（run-tasks-host-command）：TaskStatus 七态 → 八态——+interrupted（进程重启真化的
 // 非终态，run-tasks-host-command proposal.md S3/SC3/R6；schema v1 直改先例）。
 // fix-bug：+BugStatus 三态（bugs.ck_bugs_status 行序 open|fixed|unresolved——两阶段落库
@@ -18,8 +18,8 @@ export interface BilingualLabel {
 
 /**
  * TaskType 19 值词汇（§7-6 映射定稿；行序 = 映射表读序）。
- * 类型职责迁移终态（task-loop-expert-carried-tasks Goal #3）：本词表降为只读历史词表——
- * 不再决定任何派发/结算/读面行为（任务行为由 expert 字段与结构性字段承载）；仅为既有行
+ * 类型职责迁移终态：本词表降为只读历史词表——
+ * 零派发/结算/读面行为决定权（任务行为由 expert 字段与结构性字段承载）；仅为既有行
  * task_type 列的读面标签与历史测试夹具保留。
  * 老 ValidTypes → TaskType：implementation 默认/细分 → coding-*；fix → coding-fix；
  * doc-generation.* → doc / doc-*；test.run / test.gen-* → test-*；
@@ -51,8 +51,8 @@ export const TASK_TYPES = [
 export type TaskType = (typeof TASK_TYPES)[number]
 
 /**
- * 验证族 V（loop-phase-gate 设计 §3）——只读历史词表（task-loop-expert-carried-tasks Goal #3）：
- * 阶段门退役后不再被任何运行期判据消费，仅为历史数据/测试夹具保留。
+ * 验证族 V（loop-phase-gate 设计 §3）——只读历史词表：
+ * 阶段门退役后零运行期判据消费，仅为历史数据/测试夹具保留。
  * test-gen-* 属实现族（测试代码生产，随相位推进）。
  */
 export const VALIDATION_TASK_TYPES = [
@@ -67,11 +67,11 @@ export type ValidationTaskType = (typeof VALIDATION_TASK_TYPES)[number]
 
 /**
  * 实现链集合 I（loop-phase-gate 设计 §3）：TASK_TYPES 全集 − V 的派生常量——
- * 只读历史词表（task-loop-expert-carried-tasks Goal #3）：阶段门退役后不再被运行期判据消费，
+ * 只读历史词表：阶段门退役后零运行期判据消费，
  * 仅为历史数据/测试夹具与 core 契约编译保留。
  */
 export type ImplementationTaskType = Exclude<TaskType, ValidationTaskType>
-/** 实现链 14 值字面常量（零逻辑铁律；历史词表——不再被任何派发行为分支消费） */
+/** 实现链 14 值字面常量（零逻辑铁律；历史词表——零派发行为分支消费） */
 export const IMPLEMENTATION_TASK_TYPES: readonly ImplementationTaskType[] = [
   'coding-feature',
   'coding-enhancement',

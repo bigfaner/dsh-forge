@@ -1,5 +1,5 @@
 // 插件间事件契约 forge/spec-tiers-query（design §2 + 测试策略「lib/api/src/plugin-events.test.ts」）：
-// 正常应答、三降级（无监听方 / 抛错 / 劣形）、现发不缓存、异步 serial 面（bug e7a96eb6——
+// 正常应答、三降级（无监听方 / 抛错 / 劣形）、现发不缓存、异步 serial 面——
 // cordis emit 返回 void，取应答走 serial 异步；发射面须兼容 Promise 应答与 Promise reject）。
 import { describe, expect, it, vi } from 'vitest'
 import {
@@ -194,7 +194,7 @@ describe('现发不缓存', () => {
   })
 })
 
-// ─────────────────────────── M1 六事件契约（plugin-interaction-contract §1.1） ───────────────────────────
+// ─────────────────────────── 六事件契约（plugin-interaction-contract §1.1） ───────────────────────────
 
 describe('M1 事件名常量', () => {
   it.each([
@@ -520,7 +520,7 @@ describe('plugin-contracts 五缝键名单源', () => {
   })
 })
 
-// ─────────────────────────── M2 九事件契约（plugin-interaction-contract-m2） ───────────────────────────
+// ─────────────────────────── 九事件契约（plugin-interaction-contract-m2） ───────────────────────────
 
 describe('M2 事件名常量', () => {
   it.each([

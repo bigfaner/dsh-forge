@@ -11,11 +11,11 @@
 export const XML_TAGS = {
   /** 系统提示段·最外层唯一（forge 管线系统提示——老 forge hook 注入文本平移；不含 tool 说明） */
   forgePipeline: 'forge-pipeline',
-  /** 块级词汇：约束块（S2b 后 dispatchPrompt 不再渲染——失败分诊/门序列/提交纪律迁 persona） */
+  /** 块级词汇：约束块（dispatchPrompt 渲染面已收窄——失败分诊/门序列/提交纪律迁 persona） */
   constraints: 'constraints',
-  /** dispatchPrompt 块级（S2b 渲染面唯一块）：动态信息块（TASK_ID/SOURCE/TITLE/TYPE/CATEGORY/SURFACE/BLOCKERS/PHASE_SUMMARY/COVERAGE/PRIORITY/标记/VARS + GOAL/AC + 结算出口） */
+  /** dispatchPrompt 块级（渲染面唯一块）：动态信息块（TASK_ID/SOURCE/TITLE/TYPE/CATEGORY/SURFACE/BLOCKERS/PHASE_SUMMARY/COVERAGE/PRIORITY/标记/VARS + GOAL/AC + 结算出口） */
   taskContext: 'task-context',
-  /** 块级词汇：类型策略块（S2b 后 dispatchPrompt 不再渲染——20 类型工作流/门禁迁 persona 变体表） */
+  /** 块级词汇：类型策略块（dispatchPrompt 渲染面已收窄——20 类型工作流/门禁迁 persona 变体表） */
   typePolicy: 'type-policy',
   /** 系统提示段·独立段（forge 文档风格公约——双模式共用注入，dual-mode-overhaul 扩集） */
   docStyle: 'doc-style',

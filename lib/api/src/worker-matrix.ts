@@ -18,7 +18,7 @@ export type WorkerToolFamily = (typeof WORKER_TOOL_FAMILIES)[number]
 /**
  * 全局拒绝集（一切 worker——安全面收窄，与任务类型无关）；`skill` 不拒。
  * 语义族四门（Interface 2：ask-user / delegation / goal / present），名 = 上游 0.2.0-rc.2
- * 组合实面实名（fix-1 / drift #10：driver `tools.restrict()` 对未知名 loud 校验，族代称
+ * 组合实面实名（driver `tools.restrict()` 对未知名 loud 校验，族代称
  * 入表会拆一切 spawn——3.9 实跑证据 dispatch-round 附已知名表全文）：
  * ask_user_question（ask-user）· delegation 族五员 = subagent_fork / list_agents /
  * send_message / interrupt_agent / workflow（上游 delegation 组合实注册面）·

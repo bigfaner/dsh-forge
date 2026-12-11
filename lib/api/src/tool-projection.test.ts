@@ -1,6 +1,5 @@
-// tool-projection 单测（bug a5b12254 集中化锚定——用例集合平移自 plugin-forge in-flight
+// tool-projection 单测（集中化锚定——用例集合承接自 plugin-forge in-flight
 // 红测试 + expert-squad tools/compose 既有行为等价锚定）。
-// 迁入 lib/api（bug b0a1d9de——原 packages/contracts 壳删除后覆盖断链，测试随真源落地）。
 import { describe, expect, it } from 'vitest'
 import {
   createUnionToolNamesProbe,
@@ -13,7 +12,7 @@ import {
   type AgentPresetsFace,
 } from './tool-projection.js'
 
-/** global 层仅 expert 域 10 名形态（bug e3b045dc 已定谳）——官方工具全随 preset 装 preset scope 层 */
+/** global 层仅 expert 域 10 名形态——官方工具全随 preset 装 preset scope 层 */
 const globalExpertOnly = [
   'recruit_expert',
   'update_expert',

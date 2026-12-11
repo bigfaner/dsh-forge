@@ -28,9 +28,9 @@ export interface SpecTiersQueryResult {
 /**
  * 最小发射面：经 cordis serial 异步串行派发、await 取首个非空应答。
  * 官方语义核销（@deepseek-ai/cordis 4.1.0 lib/types/events.d.ts）：emit 同步派发且返回
- * void（:44），取不到监听方应答；serial 异步派发、返回首个非空返回值（:54）——spec 与
- * M1 spec 均定 serial，故本面允许同步值或 Promise<unknown>（bug e7a96eb6：此前按同步
- * emit 直读返回值当应答，真实 cordis 上恒 undefined）。
+ * void，取不到监听方应答；serial 异步派发、返回首个非空返回值——spec 与
+ * 官方 spec 均定 serial，故本面允许同步值或 Promise<unknown>（按同步
+ * emit 直读返回值当应答会在真实 cordis 上恒 undefined）。
  */
 export interface PluginEventEmit {
   (event: string, payload: unknown): unknown | Promise<unknown>
@@ -64,7 +64,7 @@ function makeNotifyOn<P>(event: string) {
 /**
  * on 查询族：监听方返回类型 unknown 透传——各提供方回传自己的域聚合（task-loop
  * AcSettlementsAggregate 的 taskRefs 为 TaskRef 对象、spec 锚快照可 undefined），线形态
- * 以发射侧契约类型为准，挂接面不二次约束域形态（fix-4）。R 缺省 unknown；监听方返回
+ * 以发射侧契约类型为准，挂接面不二次约束域形态。R 缺省 unknown；监听方返回
  * 类型需要窄收的事件（onSpecTiersQuery）显式给 R。
  */
 function makeQueryOn<P, R = unknown>(event: string) {
@@ -127,7 +127,7 @@ export const onSpecTiersQuery = makeQueryOn<
   SpecTiersQueryResult
 >(SPEC_TIERS_QUERY_EVENT)
 
-// ─────────────────────────── M1 六事件契约（plugin-interaction-contract §1.1 事件契约表） ───────────────────────────
+// ─────────────────────────── 六事件契约（plugin-interaction-contract §1.1 事件契约表） ───────────────────────────
 
 /** 诊断发射面（最小能力面——生产装配传 emitDiag 适配闭包，测试传替身） */
 export interface DiagSink {
@@ -239,11 +239,11 @@ export interface SpecAnchorSnapshot {
 }
 
 // ── cordis Events 接口扩展（官方机械：@deepseek-ai/cordis lib/types/events.d.ts——
-//    Events 值域 = 监听器签名；emit 同步派发返回 void（:44），serial 取首个非空应答（:54））
+//    Events 值域 = 监听器签名；emit 同步派发返回 void，serial 取首个非空应答）
 
 declare module '@deepseek-ai/cordis' {
   interface Events {
-    /** 诊断事件域（DIAG_EVENT 单源 ./diag.js——订阅者 = forge bundle 的落盘器，bug 2ba0579c） */
+    /** 诊断事件域（DIAG_EVENT 单源 ./diag.js——订阅者 = forge bundle 的落盘器） */
     'diag/log': (payload: DiagEventPayload) => void
     'forge/loop-started': (payload: LoopStartedPayload) => void
     'forge/task-settled': (payload: TaskSettledPayload) => void
@@ -330,7 +330,7 @@ export const onForgeSpecAnchorQuery = makeQueryOn<SpecAnchorQueryInput>(
  */
 export type QueryAnswerPredicate = (response: unknown) => true | string
 
-// ── 六 serial 查询顶层形状谓词（bug 96f9bbc5：校验口径与 emitSpecTiersQuery 的
+// ── 六 serial 查询顶层形状谓词（校验口径与 emitSpecTiersQuery 的
 //    isSpecTiersQueryResult 对齐——校验深度为顶层形状，不深挖嵌套结构；清单类查询
 //    [] 是合法应答。一个事件一个具名谓词，平铺 if-return，无嵌套三元。）
 
@@ -458,8 +458,8 @@ export const queryForgeSpecAnchor = makeQuery<
 
 // ─────────────────────────── 删除守卫任务卡查询契约（spec-discard-and-delete） ───────────────────────────
 //
-// forgeTasks 具名服务键已在 plugin-interaction-contract M2 退役（域服务本体保留在
-// services.tasks、不再 provide），spec 删除守卫的取数径改走本 serial 查询事件——
+// forgeTasks 具名服务键已在 plugin-interaction-contract 退役（域服务本体保留在
+// services.tasks、零 provide），spec 删除守卫的取数径改走本 serial 查询事件——
 // 形态对照 forge/task-settlements-query 先例，不恢复服务键。
 
 export const FORGE_TASK_CARDS_QUERY = 'forge/task-cards-query' as const
@@ -489,9 +489,9 @@ export const queryForgeTaskCards = makeQuery<
   readonly TaskCard[]
 >(FORGE_TASK_CARDS_QUERY, isTaskCardsRowsAnswer)
 
-// ─────────────────────────── M2 九事件契约（plugin-interaction-contract-m2 §事件契约表 / design §1） ───────────────────────────
+// ─────────────────────────── 九事件契约（plugin-interaction-contract-m2 §事件契约表 / design §1） ───────────────────────────
 //
-// 形态沿用 M1 三件套：emit 同步派发、on 类型化挂接透传退订器、查询走 querySerial
+// 形态沿用既有三件套：emit 同步派发、on 类型化挂接透传退订器、查询走 querySerial
 // （T | undefined 降级、[] 合法、DiagSink 留痕）。bail 新增最小同步发射面 PluginEventBail。
 // 类型单源偏差注记：ForgeExpertProfile 在 plugins/task-loop（lib 不反向 import 插件包），
 // 档案查询结果用 lib 单源 ExpertProfile 承载；ForgeDirEntry 在 @dsh-forge/lib-path
@@ -729,7 +729,7 @@ export const onForgeDirKeysWithdrawn = makeNotifyOn<DirKeysWithdrawnPayload>(
   FORGE_DIR_KEYS_WITHDRAWN,
 )
 
-// ── ⑥⑦⑧ dirKeys 握手声明段单点帮助函数（bug cbf848a4——四声明方同形复制收敛）──
+// ── ⑥⑦⑧ dirKeys 握手声明段单点帮助函数（四声明方同形复制收敛）──
 //
 // 声明方一侧的整套握手动作（启动声明广播、监听 request 补发、卸载广播撤回、缺席 warn）
 // 由本函数单点组装；各声明方的措辞与诊断 event 名经诊断缝归插件侧。签名扁平：除诊断缝外
@@ -778,7 +778,7 @@ function busFaceOf<K extends 'emit' | 'on'>(bus: unknown, key: K): unknown {
 /**
  * dirKeys 握手声明段单点组装：启动广播 declared → 挂 request 补发监听 → 登记卸载撤回。
  * 全程 fail-soft：emit/on 面缺席或广播抛错 = warn 留痕零生效零抛，不阻载声明方。
- * @returns 撤回发射器（幂等一次——总线 effect 面在场时已随 fiber 卸载级联登记，effect
+ * @returns 撤回发射器（幂等一次——总线 effect 面在场时随 fiber 卸载级联登记，effect
  * 缺席宿主把它并入自有卸载收口）。
  */
 export function declareDirKeysHandshake(
@@ -885,7 +885,7 @@ export function forgePresenceProbeOf(ctx: unknown): () => boolean {
     emitForgePluginPresenceQuery(emit, { plugin: '@dsh-forge/forge' })
 }
 
-// ─────────────────────────── M3 事件类型化（plugin-interaction-contract-m3 §事件类型化） ───────────────────────────
+// ─────────────────────────── 事件类型化（plugin-interaction-contract-m3 §事件类型化） ───────────────────────────
 //
 // forge/progress 是官方 SessionEventMap 合并键的会话事件（非 cordis emit 通道）：写入方
 // task-loop host 经 session.append 落 owner 会话日志，读取方 task-loop ui 经客户端事件流
