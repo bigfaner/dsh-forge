@@ -114,7 +114,7 @@
     "lib/util/src/remote-envelope.test.ts": 2,
     "lib/util/src/remote-envelope.ts": 11,
     "lib/util/src/result.ts": 9,
-    "lib/util/tests/install-mutex.test.ts": 7,
+    "lib/util/tests/install-mutex.test.ts": 5,
     "plugins/expert-squad/host/dispatch/compose.ts": 52,
     "plugins/expert-squad/host/dispatch/dispatch.ts": 99,
     "plugins/expert-squad/host/index.ts": 265,

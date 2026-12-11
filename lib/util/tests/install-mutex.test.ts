@@ -1,14 +1,12 @@
-// INV-3 安装互斥 loud-fail 守卫单测（bug ef3e92ea——forge-aggregate-bundle 1.32）。
-// 五插件原 tests/inv3-install-mutex.test.ts（expert-squad/knowledge/project/spec/task-loop，
-// 仅 MEMBER 常量差）合并为本份参数化：MEMBER = "@dsh-forge/<pkg>" 逐插件断言，
-// 覆盖面 = 原五份之和（逐条对照原用例 it 标题）。
-// M2 在场问询改型（plugin-interaction-contract-m2 任务 8）：Path A 判据由读 forgeCombo
-// 标记键改为 forgePresence 问询闭包（同步替身注入——测试侧组合根），Path B 不动。
+// INV-3 安装互斥守卫对拍矩阵（真实 cordis Context，不用替身 ctx）：改造前固化为基线，
+// 改造后同矩阵复跑，逐项 diff 为空。判据结果三形：放行 / Path A 报错 / Path B 报错。
+import { Context } from '@deepseek-ai/cordis'
 import { describe, expect, it } from 'vitest'
 import {
   assertInstallMutex,
+  FORGE_PKG,
   PROFILE_CONTEXT_SERVICE_KEY,
-} from '@dsh-forge/lib-util/install-mutex'
+} from '../src/install-mutex.js'
 
 const MEMBERS = [
   '@dsh-forge/expert-squad',
@@ -18,60 +16,89 @@ const MEMBERS = [
   '@dsh-forge/task-loop',
 ] as const
 
-/** 问询闭包替身（true = forge 已激活；false = 问询无人应答——等同缺席） */
+/** 问询闭包（true = forge 已激活；false = 问询无人应答） */
 const forgePresent = (present: boolean) => () => present
 
-const comboCtx = (
-  opts: { startedBundles?: readonly string[] } = {},
-): unknown => ({
-  reflect: {
-    get: (name: string) => {
-      if (name === PROFILE_CONTEXT_SERVICE_KEY)
-        return { startedBundles: opts.startedBundles }
-      return undefined
-    },
-  },
-})
+/** 真实 Context + launcher profileContext 名单（undefined = 服务缺席） */
+const ctxWithBundles = (startedBundles?: readonly string[]): Context => {
+  const ctx = new Context()
+  if (startedBundles)
+    ctx.provide(PROFILE_CONTEXT_SERVICE_KEY, { startedBundles })
+  return ctx
+}
 
-describe('INV-3 安装互斥守卫（五成员参数化）', () => {
+/** 真实 Context，服务层读取抛错（问询之外的 Path B 读取段 fail-soft 路径） */
+const ctxWithBrokenReflect = (): Context => {
+  const ctx = new Context()
+  Object.defineProperty(ctx, 'reflect', {
+    get() {
+      throw new Error('reflect broken')
+    },
+    configurable: true,
+  })
+  return ctx
+}
+
+describe('INV-3 安装互斥对拍矩阵（五成员参数化，真实 Context）', () => {
   it.each(MEMBERS)(
-    'Path A：问询应答 forge 在场 + comboMark 缺席（solo 后装裸行整行替换）→ throw loud-fail（%s）',
+    '矩阵一：forge 缺席（问询无人应答）→ 放行（%s）',
     (member) => {
       expect(() =>
-        assertInstallMutex(comboCtx(), {}, member, forgePresent(true)),
+        assertInstallMutex(
+          ctxWithBundles([FORGE_PKG, member]),
+          {},
+          member,
+          forgePresent(false),
+        ),
+      ).not.toThrow()
+    },
+  )
+
+  it.each(MEMBERS)(
+    '矩阵二：探针命中 + comboMark 缺席 → Path A loud-fail（%s）',
+    (member) => {
+      expect(() =>
+        assertInstallMutex(ctxWithBundles(), {}, member, forgePresent(true)),
       ).toThrow(/INV-3/)
       expect(() =>
-        assertInstallMutex(comboCtx(), undefined, member, forgePresent(true)),
-      ).toThrow(/安装互斥/)
+        assertInstallMutex(
+          ctxWithBundles(),
+          undefined,
+          member,
+          forgePresent(true),
+        ),
+      ).toThrow(/solo patch 裸行越装/)
     },
   )
 
   it.each(MEMBERS)(
-    'Path B：comboMark 行获胜（bundle 后装层）+ solo bundle 仍在 bundles 名单 → throw loud-fail（%s）',
+    '矩阵三：comboMark 命中 + 名单含双包（forge 与成员）→ Path B loud-fail（%s）',
     (member) => {
-      const ctx = comboCtx({
-        startedBundles: ['@deepseek-ai/dsh-base', '@dsh-forge/forge', member],
-      })
       expect(() =>
         assertInstallMutex(
-          ctx,
+          ctxWithBundles([FORGE_PKG, member]),
           { comboMark: true },
           member,
           forgePresent(true),
         ),
       ).toThrow(/INV-3/)
+      expect(() =>
+        assertInstallMutex(
+          ctxWithBundles([FORGE_PKG, member]),
+          { comboMark: true },
+          member,
+          forgePresent(true),
+        ),
+      ).toThrow(/名单在场/)
     },
   )
 
   it.each(MEMBERS)(
-    'bundle 正常装载：comboMark 在场 + bundles 名单无本包独立条目 → 放行（%s）',
+    '矩阵四：名单含 forge 不含成员（bundle 正常装载）→ 放行（%s）',
     (member) => {
-      const ctx = comboCtx({
-        startedBundles: ['@deepseek-ai/dsh-base', '@dsh-forge/forge'],
-      })
       expect(() =>
         assertInstallMutex(
-          ctx,
+          ctxWithBundles([FORGE_PKG]),
           { comboMark: true },
           member,
           forgePresent(true),
@@ -81,23 +108,11 @@ describe('INV-3 安装互斥守卫（五成员参数化）', () => {
   )
 
   it.each(MEMBERS)(
-    '问询无人应答（forge 缺席，solo 正常单装）→ 放行（%s）',
-    (member) => {
-      expect(() =>
-        assertInstallMutex(comboCtx(), {}, member, forgePresent(false)),
-      ).not.toThrow()
-      expect(() =>
-        assertInstallMutex({}, {}, member, forgePresent(false)),
-      ).not.toThrow()
-    },
-  )
-
-  it.each(MEMBERS)(
-    'profileContext 缺席/劣形（非 launcher 宿主）→ comboMark 在场即放行（fail-soft）（%s）',
+    '矩阵五：profileContext 缺席（非 launcher 宿主）→ 放行（%s）',
     (member) => {
       expect(() =>
         assertInstallMutex(
-          comboCtx(),
+          ctxWithBundles(),
           { comboMark: true },
           member,
           forgePresent(true),
@@ -107,11 +122,45 @@ describe('INV-3 安装互斥守卫（五成员参数化）', () => {
   )
 
   it.each(MEMBERS)(
-    '问询闭包抛错视同缺席（fail-soft 不阻载正常激活）（%s）',
+    '矩阵六：名单劣形（startedBundles 非数组 / 服务载荷劣形）→ 放行（%s）',
+    (member) => {
+      const malformed = new Context()
+      malformed.provide(PROFILE_CONTEXT_SERVICE_KEY, { startedBundles: 42 })
+      expect(() =>
+        assertInstallMutex(
+          malformed,
+          { comboMark: true },
+          member,
+          forgePresent(true),
+        ),
+      ).not.toThrow()
+      const misshapen = new Context()
+      misshapen.provide(PROFILE_CONTEXT_SERVICE_KEY, 'not-an-object')
+      expect(() =>
+        assertInstallMutex(
+          misshapen,
+          { comboMark: true },
+          member,
+          forgePresent(true),
+        ),
+      ).not.toThrow()
+    },
+  )
+
+  it.each(MEMBERS)(
+    '矩阵七：服务读取抛错（reflect.get 中断）→ 放行（%s）',
     (member) => {
       expect(() =>
-        assertInstallMutex(comboCtx(), {}, member, () => {
-          throw new Error('boom')
+        assertInstallMutex(
+          ctxWithBrokenReflect(),
+          { comboMark: true },
+          member,
+          forgePresent(true),
+        ),
+      ).not.toThrow()
+      expect(() =>
+        assertInstallMutex(ctxWithBrokenReflect(), {}, member, () => {
+          throw new Error('probe boom')
         }),
       ).not.toThrow()
     },

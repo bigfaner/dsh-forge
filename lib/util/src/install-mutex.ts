@@ -6,6 +6,8 @@
 // config 越装激活）→ throw loud-fail，不静默共存。
 // forge 侧对偶守卫见 plugins/forge/host/index.ts。
 
+import type { Context } from '@deepseek-ai/cordis'
+
 /** launcher 供服 profileContext 服务键（官方 @deepseek-ai/cordis Context 声明——Path B
  *  startedBundles 名单现查；forge patch !!js 表达式同键先例 `ctx.get('profileContext')`） */
 export const PROFILE_CONTEXT_SERVICE_KEY = 'profileContext'
@@ -40,7 +42,7 @@ export interface InstallMutexConfigFace {
  * @param forgePresence forge 在场问询闭包（同步替身注入点——测试侧组合根装配）
  */
 export function assertInstallMutex(
-  ctx: unknown,
+  ctx: Context,
   config: InstallMutexConfigFace | undefined,
   member: string,
   forgePresence: ForgePresenceProbe,
@@ -75,11 +77,9 @@ function conflictError(member: string, why: string): Error {
 }
 
 /** Path B 判据（launcher 供服 profileContext 现查——缺席/劣形 = 未检出，fail-soft 放行） */
-function soloBundleCoInstalled(ctx: unknown, member: string): boolean {
+function soloBundleCoInstalled(ctx: Context, member: string): boolean {
   try {
-    const reflect = (ctx as { reflect?: { get?(name: string): unknown } })
-      .reflect
-    const raw = reflect?.get?.(PROFILE_CONTEXT_SERVICE_KEY) as
+    const raw = ctx.reflect.get(PROFILE_CONTEXT_SERVICE_KEY) as
       | { startedBundles?: readonly string[] }
       | undefined
     const list = raw?.startedBundles
