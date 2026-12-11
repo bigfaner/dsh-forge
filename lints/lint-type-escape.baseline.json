@@ -8,7 +8,6 @@
     "lib/api/src/tool-projection.test.ts": 9,
     "lib/api/src/tool-projection.ts": 6,
     "lib/api/src/tools/format.ts": 11,
-    "lib/diag/src/appender.ts": 1,
     "lib/ui/src/forge-remote-namespaces.ts": 1,
     "lib/util/src/remote-envelope.ts": 5,
     "plugins/expert-squad/host/dispatch/dispatch.ts": 5,
