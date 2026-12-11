@@ -1,12 +1,11 @@
 import { createRequire } from 'node:module'
-import { pathToFileURL } from 'node:url'
+import { pathToFileURL, fileURLToPath } from 'node:url'
 import { build, type BuildResult } from 'esbuild'
 import { describe, expect, it } from 'vitest'
 import { asRecord } from '../src/as-record.js'
 import { remoteValueOf } from '../src/remote-envelope.js'
 
-const LIB_UTIL_DIR =
-  'Z:/project/dsh/dsh-forge/.forge/worktrees/plugins/lib/util'
+const LIB_UTIL_DIR = fileURLToPath(new URL('..', import.meta.url))
 
 type AsRecordModule = { asRecord: typeof asRecord }
 type RemoteEnvelopeModule = { remoteValueOf: typeof remoteValueOf }
