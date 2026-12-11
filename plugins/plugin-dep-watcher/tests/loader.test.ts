@@ -1,7 +1,6 @@
-// loader 装载形态测试（plugin-required-dependency-failure 11-loader）：
-// 内存 new Context() 上装载官方 @deepseek-ai/cordis-plugin-loader@1.1.0（devDependency，
-// 精确 pin，进程内），指向临时 entry 目录（普通 node 进程下 loader 走
-// import(new URL(name, baseUrl)) 分支——探针 p3.mjs 手法）。目录里配：
+// loader 装载形态测试：内存 new Context() 上装载官方 @deepseek-ai/cordis-plugin-loader
+// @1.1.0（devDependency，精确 pin，进程内），指向临时 entry 目录（普通 node 进程下
+// loader 走 import(new URL(name, baseUrl)) 分支）。目录里配：
 // 具名插件（无依赖）、inject: ['absent-service'] 的缺席 entry 插件、apply 内
 // ctx.plugin 一个 inject 缺席子插件的 entry 插件（覆盖「插件体内子 fiber 仍报 warn」）。
 // 断言：缺席 entry 插件产生 error 级 plugin-dep-absence（pluginName = 模块导出的 name）；
@@ -72,7 +71,7 @@ async function setupLoaderHarness(): Promise<LoaderHarness> {
   await ctx.loader.create({ name: './needy.mjs' })
   await ctx.loader.create({ name: './parent.mjs' })
   await ctx.loader.await()
-  // entry 模块动态 import + 插件 apply 落定（真实时钟短暂等待——探针 p3 tick 手法）
+  // entry 模块动态 import + 插件 apply 落定（真实时钟短暂等待）
   await new Promise((resolve) => setTimeout(resolve, 50))
 
   const diags: CapturedDiag[] = []
@@ -132,7 +131,7 @@ describe('plugin-dep-watcher 官方 loader 装载形态', () => {
     expect(warn?.message).toContain('可降级')
 
     // Loader 自身与无 entry 的 fiber（isolate、具名无依赖插件）零诊断：
-    // 除挂载自报（plugin-dep-watcher-attached，disc-2 新增诊断面）外恰两条缺席/
+    // 除挂载自报（plugin-dep-watcher-attached）外恰两条缺席/
     // 恢复诊断，无任何以 Loader/isolate/named-plugin 为标识的输出
     const nonAttached = diags.filter(
       (d) => d.event !== 'plugin-dep-watcher-attached',

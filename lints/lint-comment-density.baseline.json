@@ -406,7 +406,7 @@
     "plugins/markdown-kit/ui/theme.ts": 23,
     "plugins/plugin-dep-watcher/src/index.ts": 10,
     "plugins/plugin-dep-watcher/src/watcher.ts": 73,
-    "plugins/plugin-dep-watcher/tests/loader.test.ts": 22,
+    "plugins/plugin-dep-watcher/tests/loader.test.ts": 21,
     "plugins/plugin-dep-watcher/tests/watcher-error.test.ts": 6,
     "plugins/plugin-dep-watcher/tests/watcher.test.ts": 41,
     "plugins/project/host/assembly/git-read-config.test.ts": 5,

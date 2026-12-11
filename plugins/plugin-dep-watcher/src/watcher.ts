@@ -269,7 +269,7 @@ function handlePluginUnload(
 }
 
 /** 白盒观测面：查 fiber 的去重键（已报过缺席的服务键；无条目 = undefined）。
- * ctx.plugin 返回 Object.create(fiber) 包装对象（cordis :1708）——uid 属真 fiber
+ * ctx.plugin 返回 Object.create(fiber) 包装对象——uid 属真 fiber
  * （包装沿原型链读穿）；条目按 uid 查本 ctx 内域，并以建档时缓存的弱引用校验对象
  * 身份（跨树同号 uid 不误报）。卸载后 uid 为 null → undefined（卸载即删条目）。 */
 function readDedupedKeys(

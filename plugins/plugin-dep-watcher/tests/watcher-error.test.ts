@@ -1,4 +1,4 @@
-// 接线层故障自报单元测试（plugin-required-dependency-failure 10-self-error）：
+// 接线层故障自报单元测试：
 // options.judge 注入抛错替身，触发事件推进去抖窗口，断言恰一条
 // plugin-dep-watcher-error（warn，message 含失败阶段与原始错误 message）。
 import { describe, expect, it } from 'vitest'

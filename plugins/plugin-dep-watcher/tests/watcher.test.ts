@@ -1,4 +1,4 @@
-// 接线层单元测试（plugin-required-dependency-failure 2-watch-core 三条 AC）：
+// 接线层单元测试：
 // 内存 cordis 根（new Context + ctx.plugin），假时钟推进去抖窗口，onDiag 捕获替身。
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
@@ -185,7 +185,7 @@ describe('plugin-dep-watcher 接线层', () => {
     expect(handle.dedupedKeysOf(fiber)).toBeUndefined()
 
     disposeProvider()
-    // cordis 行为前置：提供者撤走后依赖方停回 state 0、uid 不变（2→5→0 异步落定）
+    // cordis 行为前置：提供者撤走后依赖方停回 state 0、uid 不变（异步落定）
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(fiber.state).toBe(0)
     clock.advance(40)
@@ -419,7 +419,7 @@ describe('plugin-dep-watcher 接线层', () => {
     clock.advance(40)
     handle.dispose()
 
-    // attached 自报（进程级新增诊断面）之外零输出
+    // attached 自报之外零输出
     expect(
       diags.filter((d) => d.event !== 'plugin-dep-watcher-attached'),
     ).toHaveLength(0)
@@ -553,7 +553,7 @@ describe('plugin-dep-watcher 接线层', () => {
   it('[AC-9边界-未激活提供者] 提供者已加载但未激活（apply 未决停 state 1）时，依赖方仍被报缺席', async () => {
     const ctx = new Context()
     const { diags, handle, clock } = attachWatcher(ctx)
-    // 探针 P4 手法：提供者依赖齐全但 apply 返回未决 promise，fiber 停在过渡态 1
+    // 提供者依赖齐全但 apply 返回未决 promise，fiber 停在过渡态 1
     const providerFiber = ctx.plugin({
       name: 'slow-provider',
       inject: [],
@@ -623,7 +623,7 @@ describe('plugin-dep-watcher 接线层', () => {
   it('[AC-过渡态-零诊断] 依赖全就绪、apply 返回未决 promise 的顶层插件停过渡态（state 1）时，去抖窗口结束后观察面零诊断', async () => {
     const ctx = new Context()
     const { diags, handle, clock } = attachWatcher(ctx)
-    // 探针 P4 手法：inject 为空（依赖全部就绪）、apply 返回永未决 promise——fiber 停过渡态
+    // inject 为空（依赖全部就绪）、apply 返回永未决 promise——fiber 停过渡态
     const pendingFiber = ctx.plugin({
       name: 'pending-plugin',
       inject: [],
