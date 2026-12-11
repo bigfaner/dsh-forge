@@ -8,7 +8,7 @@
 // 差异吸收（对调用方零感知）：
 // - 错误 code 重映射：node:sqlite 统一 ERR_SQLITE_ERROR，按 message 前缀回填 SQLITE_CONSTRAINT_*
 //   扩展码（UNIQUE/PRIMARYKEY/FOREIGNKEY/NOTNULL/CHECK）——消息文本与 better-sqlite3 逐字一致；
-// - 事务窗口同步铁律不变：DatabaseSync 同步 API，fn 内不得 await（bug 46f106c5 纪律承袭）。
+// - 事务窗口同步铁律不变：DatabaseSync 同步 API，fn 内不得 await（未闭合事务并发写即崩——纪律承袭）。
 import {
   DatabaseSync,
   type SQLInputValue,

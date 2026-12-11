@@ -1,4 +1,4 @@
-// 分域版本线（R3-dba「锚域不锚表集合」——bug e62f3458 机制处方）：
+// 分域版本线（R3-dba「锚域不锚表集合」）：
 // domain 选项下 schema_meta / migration_digests 行按域隔离，版本门只判读本域版本线；
 // 旧全局单版本线库升级走整表重建 + 指纹认领（指纹缺失库走空指纹兜底）。
 // 临时库执行（vitest，Node 直跑 better-sqlite3）。

@@ -3,8 +3,6 @@
 // pragma 走 better-sqlite3 官方 pragma API，DDL/查询一律 db.prepare()。
 // 迁移纪律与机制规范（指纹守卫 / 迁移前备份 / defer_foreign_keys / 守卫语句 / 数据迁移配方）
 // 单一来源：docs/conventions/db-migrations.md——本文件只承载实现，不复述规范。
-// 归并锚（plugin-project 1.7）：自 packages/core/src/db/open.ts git mv 迁入（零语义改动，
-// 增 I4 逐连接 foreign_keys 断言——RED 锚①）。
 import { createHash } from 'node:crypto'
 import type { SQLInputValue } from 'node:sqlite'
 import {
@@ -35,7 +33,7 @@ export const BUSY_TIMEOUT_MS = 5_000
 const errnoCodeShape = z.object({ code: z.string() })
 
 /**
- * 开库参数（M2 1.2 参数化缝——Hard Rule：工作区迁移序列经参数传入，禁硬编码 import 中央序列）。
+ * 开库参数（参数化缝——Hard Rule：工作区迁移序列经参数传入，禁硬编码 import 中央序列）。
  * 缺省 = 中央 state.db 序列与版本上限：既有调用面（core index.ts 单句柄）零变化。
  */
 export interface OpenDatabaseOptions {
@@ -260,7 +258,7 @@ function columnExists(
 }
 
 /**
- * 单事务原子应用一条迁移（并发安全——bug 3392c74f）：
+ * 单事务原子应用一条迁移（并发安全）：
  * - 事务以 BEGIN IMMEDIATE 开启：后到者在写锁上等先到者提交，两进程不会同时在迁移事务内；
  * - 进事务后先重读当前版本：版本已达到该迁移版本（先到者已应用）→ 直接返回跳过全部语句，
  *   不会在已迁移的 schema 上重跑 RENAME COLUMN 类语句；
@@ -303,7 +301,7 @@ function applyMigration(
 
 /**
  * 迁移前自动备份：先 VACUUM INTO 到进程唯一临时名，再以「目标已存在就不覆盖」落位
- * 到 `{file}.bak-{日期}-pre-v{目标版本}`（先落位者赢——bug 3392c74f）。
+ * 到 `{file}.bak-{日期}-pre-v{目标版本}`（先落位者赢）。
  * 并发首开时两进程同时进入备份阶段：先落位的那份必是迁移前状态（每个应用者都是先落位
  * 自己的备份再应用迁移），后到者落位遇目标已存在即保留现有那份、丢弃自己的临时副本。
  * 用 VACUUM INTO 而非裸拷贝：库开 WAL，裸拷主文件丢最近事务；VACUUM INTO 产出含全部已提交数据的完整快照。
@@ -368,8 +366,8 @@ export function openDatabase(
   const db = new Database(file)
   try {
     db.pragma('journal_mode = WAL')
-    // busy_timeout（65e7a104 H-B）：外部连接持写锁（BEGIN IMMEDIATE）期间写语句即时 SQLITE_BUSY
-    // 失败——锁竞争等持有者落盘（5s 上界），补偿链不再被瞬时外部写锁误触发。
+    // busy_timeout：外部连接持写锁（BEGIN IMMEDIATE）期间写语句即时 SQLITE_BUSY
+    // 失败——锁竞争等持有者落盘（5s 上界），补偿链免被瞬时外部写锁误触发。
     db.pragma(`busy_timeout = ${BUSY_TIMEOUT_MS}`)
     db.pragma('foreign_keys = ON')
     // I4 逐连接断言（RED 锚①）：foreign_keys 是 per-connection PRAGMA，写入不等于生效——

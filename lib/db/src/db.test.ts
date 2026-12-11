@@ -1,4 +1,4 @@
-// 任务 2.1 测试 —— openDatabase 行为面（AC1 DDL 零错+索引 / AC2 FK+CHECK 负样例 /
+// openDatabase 行为面（AC1 DDL 零错+索引 / AC2 FK+CHECK 负样例 /
 // AC3 schema_meta 前向门 / 事务助手 / WAL）。临时库执行（vitest，Node 直跑 better-sqlite3）。
 import {
   existsSync,

@@ -1,4 +1,4 @@
-// busy_timeout 开库钉（bug 65e7a104 H-B）：openDatabase 打开的连接 busy_timeout 回读 =
+// busy_timeout 开库钉：openDatabase 打开的连接 busy_timeout 回读 =
 // BUSY_TIMEOUT_MS——外部连接持写锁（BEGIN IMMEDIATE）期间写者排队等持有者落盘，
 // 而非即时 SQLITE_BUSY 失败误触发补偿链。
 import { mkdtempSync, rmSync } from 'node:fs'

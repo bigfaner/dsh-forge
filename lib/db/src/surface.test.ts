@@ -1,4 +1,4 @@
-// 任务 2.1 测试 —— db/ 零域语义 pin（AC4）：导出面仅机制能力
+// db/ 零域语义 pin（AC4）：导出面仅机制能力
 // （句柄/迁移/事务/版本门），不出现 forge/知识业务概念。
 // import 边界（db ↛ forge/knowledge）由 oxlint no-restricted-imports 机械执行（1.2 已建）。
 import * as dbModule from './index.js'
