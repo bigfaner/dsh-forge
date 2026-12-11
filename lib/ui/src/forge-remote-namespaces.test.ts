@@ -11,7 +11,7 @@ import {
   type ForgeRequiredSubset,
 } from './forge-remote-namespaces.js'
 
-const probeFace = (): { probe: () => unknown } => ({ probe: () => null })
+const probeFace = () => ({ probe: () => null })
 
 describe('FORGE_REMOTE_NAMESPACES 全集', () => {
   it('恰为八个存活契约键——forgeKnowledge 回归在场，forgeDocs/forgeSettings 死名不在集内', () => {
@@ -36,16 +36,17 @@ describe('namespaceFaceOf 三形态回退', () => {
     const face = {
       namespaces: new Map([['forgeTasks', { service: probeFace() }]]),
     }
-    const namespaces = face.namespaces as Map<string, { service: unknown }>
+    const namespaces = face.namespaces as Map<
+      string,
+      { service: ReturnType<typeof probeFace> }
+    >
     const expected = namespaces.get('forgeTasks')?.service
     expect(namespaceFaceOf(face, 'forgeTasks')).toBe(expected)
   })
 
   it('namespaces 普通对象形态 → 直取属性', () => {
     const face = { namespaces: { forgeDirs: probeFace() } }
-    expect(namespaceFaceOf(face, 'forgeDirs')).toBe(
-      (face.namespaces as Record<string, unknown>).forgeDirs,
-    )
+    expect(namespaceFaceOf(face, 'forgeDirs')).toBe(face.namespaces.forgeDirs)
   })
 
   it('顶层属性形态 → 直取属性（回退位）', () => {

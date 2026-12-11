@@ -59,11 +59,13 @@ export function namespaceFaceOf(
   if (namespacesMapFormSchema.safeParse(rawNamespaces).success) {
     // get 须以原容器为 receiver 调用（解构出的 get 会丢 Map this）
     const get = rawNamespaces.get as
-      | ((ns: ForgeNamespace) => unknown)
+      | ((
+          ns: ForgeNamespace,
+        ) => { readonly service: ForgeRemoteNamespaceFace } | undefined)
       | undefined
     const entry = get?.call(rawNamespaces, namespace)
-    return mapEntrySchema.safeParse(entry).success
-      ? (entry as { service: ForgeRemoteNamespaceFace }).service
+    return entry !== undefined && mapEntrySchema.safeParse(entry).success
+      ? entry.service
       : undefined
   }
   if (namespaceFaceSchema.safeParse(rawNamespaces).success)
