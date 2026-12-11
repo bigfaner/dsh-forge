@@ -150,8 +150,8 @@ export * from './icons.js'
 export type { AheadBehind } from '@dsh-forge/lib-api/dto/worktree'
 
 // ── add-project 流程（1.14 UI 迁入第一批——inventory §2.4：两段式向导组件本体 + 纯函数
-// 模型 + css 整体平移；RPC 数据源 = 本插件内部面 ui/rpc.ts；宿主壳经 exports./client-ui
-// 消费 ShellHost 挂载，入口经 flow-open 页内缝跨单元直达）──
+// 模型 + css 整体平移；RPC 数据源 = 本插件内部面 ui/rpc.ts，入口经 flow-open 页内缝
+// 跨单元直达）──
 export * from './add-project/index.js'
 
 // ── bug 三件（1.14——BugGlyph / BugPreview / bug-source+chip-restore+ChipRestoreOverlay）：
@@ -185,9 +185,8 @@ export * from './components.js'
 
 // ── dock tab 族（1.13 迁移退役：overview/doc 两键注册面随六组件迁批迁 @dsh-forge/task-loop
 //    （ui/dock-tabs-face.ts——组件族本体留本包：TaskDrawer/文档数据面壳侧仍消费；
-//    bug-tab 归 project 域）。编排面 = ./session-actions.ts +
-//    ./open-session.ts；壳侧消费面经 client-ui/dock-tabs、client-ui/session-actions、
-//    client-ui/open-session 窄子路径出口。open-session 不经本出口 star-export——
+//    bug-tab 归 project 域）。编排面 = ./session-actions.ts + ./open-session.ts。
+//    open-session 不经本出口 star-export——
 //    bug-refs/reference-mirrors 同名镜像面（ComposerInputFace/TokenSpanMirror 等）会
 //    造成 star-export 歧义，消费面一律走窄子路径）──
 export * from './session-actions.js'

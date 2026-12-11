@@ -23,34 +23,6 @@
     "./remote": {
       "types": "./dist/typert.remote-client.d.ts",
       "default": "./dist/typert.remote-client.js"
-    },
-    "./client-ui": {
-      "types": "./dist/client/ui/index.d.ts",
-      "default": "./ui/index.ts"
-    },
-    "./client-ui/add-project": {
-      "types": "./dist/client/ui/add-project/index.d.ts",
-      "default": "./ui/add-project/index.ts"
-    },
-    "./client-ui/dock-tabs": {
-      "types": "./dist/client/ui/dock-tabs/index.d.ts",
-      "default": "./ui/dock-tabs/index.ts"
-    },
-    "./client-ui/workspaces-snapshot": {
-      "types": "./dist/client/ui/workspaces-snapshot/index.d.ts",
-      "default": "./ui/workspaces-snapshot/index.ts"
-    },
-    "./client-ui/session-actions": {
-      "types": "./dist/client/ui/session-actions.d.ts",
-      "default": "./ui/session-actions.ts"
-    },
-    "./client-ui/open-session": {
-      "types": "./dist/client/ui/open-session.d.ts",
-      "default": "./ui/open-session.ts"
-    },
-    "./client-ui/rpc": {
-      "types": "./dist/client/ui/rpc.d.ts",
-      "default": "./ui/rpc.ts"
     }
   },
   "dsh": {
