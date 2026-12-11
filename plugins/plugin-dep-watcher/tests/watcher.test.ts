@@ -2,51 +2,16 @@
 // 内存 cordis 根（new Context + ctx.plugin），假时钟推进去抖窗口，onDiag 捕获替身。
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import type { Fiber } from '@deepseek-ai/cordis'
+import type { Fiber, Plugin } from '@deepseek-ai/cordis'
 import type { DiagEventPayload } from '@dsh-forge/lib-diag'
 import {
   attachPluginDepWatcher,
   type PluginDepWatcherHandle,
-  type WatcherClock,
 } from '../src/watcher.js'
 import pluginDepWatcher from '../src/index.js'
+import { FakeClock } from './support/fake-clock.js'
 
 type CapturedDiag = Omit<DiagEventPayload, 'process'>
-
-/** 手动推进的假时钟：窗口回调登记入队，advance 按到期序逐个执行（含推进中新增）。 */
-class FakeClock implements WatcherClock {
-  private readonly tasks = new Map<unknown, { at: number; fn: () => void }>()
-  private seq = 0
-  private now = 0
-
-  setTimeout(fn: () => void, ms: number): unknown {
-    const id = ++this.seq
-    this.tasks.set(id, { at: this.now + ms, fn })
-    return id
-  }
-
-  clearTimeout(handle: unknown): void {
-    this.tasks.delete(handle)
-  }
-
-  advance(ms: number): void {
-    const deadline = this.now + ms
-    for (;;) {
-      let due: { id: unknown; at: number; fn: () => void } | undefined
-      for (const [id, task] of this.tasks) {
-        if (task.at > deadline) continue
-        if (due === undefined || task.at < due.at) {
-          due = { id, at: task.at, fn: task.fn }
-        }
-      }
-      if (due === undefined) break
-      this.tasks.delete(due.id)
-      this.now = due.at
-      due.fn()
-    }
-    this.now = deadline
-  }
-}
 
 /** 顶层插件行替身：具名 + 硬声明单服务键，apply 空载。 */
 function pluginNeeding(name: string, service: string) {
@@ -68,7 +33,7 @@ function pluginNeedingMulti(name: string, services: readonly string[]) {
 
 /** 匿名函数插件替身：函数名不以具名插件形态传给 cordis（fiber.name 回落 'root'），
  * 硬声明单服务键经函数插件的 inject 属性。 */
-function anonymousNeeding(service: string): Context.Plugin {
+function anonymousNeeding(service: string): Plugin {
   return Object.assign((_ctx: Context): void => {}, { inject: [service] })
 }
 

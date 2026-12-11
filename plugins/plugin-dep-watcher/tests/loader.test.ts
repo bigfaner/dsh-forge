@@ -19,45 +19,10 @@ import type { DiagEventPayload } from '@dsh-forge/lib-diag'
 import {
   attachPluginDepWatcher,
   type PluginDepWatcherHandle,
-  type WatcherClock,
 } from '../src/watcher.js'
+import { FakeClock } from './support/fake-clock.js'
 
 type CapturedDiag = Omit<DiagEventPayload, 'process'>
-
-/** 手动推进的假时钟：窗口回调登记入队，advance 按到期序逐个执行（含推进中新增）。 */
-class FakeClock implements WatcherClock {
-  private readonly tasks = new Map<unknown, { at: number; fn: () => void }>()
-  private seq = 0
-  private now = 0
-
-  setTimeout(fn: () => void, ms: number): unknown {
-    const id = ++this.seq
-    this.tasks.set(id, { at: this.now + ms, fn })
-    return id
-  }
-
-  clearTimeout(handle: unknown): void {
-    this.tasks.delete(handle)
-  }
-
-  advance(ms: number): void {
-    const deadline = this.now + ms
-    for (;;) {
-      let due: { id: unknown; at: number; fn: () => void } | undefined
-      for (const [id, task] of this.tasks) {
-        if (task.at > deadline) continue
-        if (due === undefined || task.at < due.at) {
-          due = { id, at: task.at, fn: task.fn }
-        }
-      }
-      if (due === undefined) break
-      this.tasks.delete(due.id)
-      this.now = due.at
-      due.fn()
-    }
-    this.now = deadline
-  }
-}
 
 // 临时 entry 目录（模块级一次性创建，afterAll 清理）——package.json + 三个具名插件模块。
 const entryDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dep-watcher-loader-'))
