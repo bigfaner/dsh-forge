@@ -61,7 +61,6 @@ describe('forge patch config 行物化面（与官方 dshHomePath 写法同源�
     const anchorPoints = [
       ...patchYaml.matchAll(/^(?!#).*!!js\s+(\(\(\)=>\{.*\}\)\(\))$/gm),
     ].map((m) => m[1]!)
-    // 6→5：e5f7a488 摘除 preset-forge 悬空的 project skills 锚（01da6bdd 已删 project skills/，project 零技能）
     expect(
       anchorPoints,
       '四成员混合锚逐件在场（preset-forge ×4 + preset-headhunter expert-squad ×1）',
@@ -113,7 +112,6 @@ describe('forge patch config 行物化面（与官方 dshHomePath 写法同源�
     expect(jsPoints[0]).toBe(HOME_EXPR)
     // preset 子树技能混合锚（IIFE 双腿形——形态断言归本文件混合锚封闭 + skills-rows-contract）
     const skillAnchors = jsPoints.filter((p) => p.startsWith('(()=>{'))
-    // 6→5：e5f7a488 摘除 preset-forge 悬空的 project skills 锚（01da6bdd 已删 project skills/，project 零技能）
     expect(skillAnchors).toHaveLength(5)
     const otherPoints = jsPoints.slice(1).filter((p) => !p.startsWith('(()=>{'))
     // 非自锚点 = 五件插行派发 config 表达式 ×8（home ×3 / dbFile ×4 / tasksHome ×1）+ 官方 preset 底稿

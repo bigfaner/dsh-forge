@@ -1,6 +1,5 @@
-// forge 边界门机检（forge-deep-pack 1.3 骨架批随提案 §三改写：纯声明守卫 → 静态四查
-// + 声明面守卫）。阶段一最小化：包面 = 组合 + 派发 + 合并 client + 打包，零占位空模块
-// （read/orchestrate/shared 归 forge-workbench 期按需增目录）。
+// forge 边界门机检：静态四查 + 声明面守卫。包面 = 组合 + 派发 + 合并 client + 打包，
+// 零占位空模块（read/orchestrate/shared 按需增目录）。
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'

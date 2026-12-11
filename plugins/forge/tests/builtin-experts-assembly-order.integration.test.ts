@@ -1,8 +1,8 @@
 // 装配序集成形态断言（spec AC「声明方先装载与 expert-squad 先装载
 // 两种顺序下档案都登记成功」）：四件消费插件（spec/task-loop/forge/knowledge）的声明
 // 广播与 expert-squad 侧请求补发双向握手，两种装载序下 (插件名, 目录) 收敛一致。
-//   形态A（裁决②序修正后当前 patch 序）：expert-squad 先行（监听挂接 + 启动请求广播）→ 四声明方
-//   形态B（t-1.2 证伪的旧序）：四声明方先行（声明暂无人接收）→ expert-squad 挂监听 + 启动
+//   形态A：expert-squad 先行（监听挂接 + 启动请求广播）→ 四声明方
+//   形态B：四声明方先行（声明暂无人接收）→ expert-squad 挂监听 + 启动
 //     请求广播 → 各声明方经 expert-roots-request 补发监听幂等补发一次
 // 机械：fake 事件总线（emit 同步派发 / on 挂接）；expert-squad 侧 = onForgeExpertRootDeclared
 // 监听替身（真实 expert-squad 侧收敛归 expert-squad 包 expert-roots-handshake 集成测试）；
@@ -121,7 +121,6 @@ describe.each([
   it('两序下 (插件名, 目录) 均收敛齐四包，键集 = task-loop 16 + spec 6 + knowledge 1 + forge 6', () => {
     const declarations = runAssembly(squadAt)
     expect(declarations, '四包各收敛一次').toHaveLength(4)
-    // 23→16：7d590d73 expert-roster-consolidation-a/1.1 删除 7 个下线专家档案（已提交事实）
     expect(expectedByPlugin(declarations, 'task-loop')).toHaveLength(16)
     expect(expectedByPlugin(declarations, 'spec')).toHaveLength(6)
     expect(expectedByPlugin(declarations, 'knowledge')).toHaveLength(1)
@@ -133,7 +132,6 @@ describe.each([
       ...keysOf(expertsDirOf('knowledge')),
       ...keysOf(expertsDirOf('forge')),
     ].sort()
-    // 36→29：7d590d73 删除 7 个下线专家档案后四包随包并集
     expect(union).toHaveLength(29)
   })
 
