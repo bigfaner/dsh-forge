@@ -4,32 +4,16 @@
 // knowledge-plugin-migration 1.4 传输单源归位（typert-strict-migration 前置修同口径）：
 // 原「ui-state 复用 knowledge 镜像单源」的包内源依赖（../knowledge/rpc-channels.js re-export）
 // 剥离——knowledge 28 件已 git mv 迁 @dsh-forge/knowledge（跨 bundle 不可 import），transport
-// + ui-state 面（preloadTransport / ForgeTransport / rpcUiState / RpcUiStateKind）落本文件
+// + ui-state 面（ForgeTransport / rpcUiState / RpcUiStateKind）落本文件
 // 自含镜像（镜像同步 pin = dock-tabs/rpc-channels-mirror-pin.test.ts）；下游约 30 消费面
 // 零触碰（同名导出面零漂移）。本包从此零跨插件 import。
 // ───────────────── transport.ts 镜像（自 knowledge rpc-channels 逐字） ─────────────────
 
-/** forge:* 通道调用形状（client 注入消费——测试替身与 preload 真身同型） */
+/** forge:* 通道调用形状（client 注入消费——测试替身同型） */
 export type ForgeTransport = (
   channel: string,
   payload?: unknown,
 ) => Promise<unknown>
-
-/** preload 暴露面的 RPC 切片（window.dshForge.invoke） */
-interface DshForgeInvokeGlobal {
-  invoke(channel: string, payload?: unknown): Promise<unknown>
-}
-
-/** 取 preload 传输真身；缺席即装配断裂（host 未接 preload / 非 Electron 载体），fail-loud。 */
-export function preloadTransport(): ForgeTransport {
-  const bridge = (globalThis as { dshForge?: DshForgeInvokeGlobal }).dshForge
-  if (bridge === undefined || typeof bridge.invoke !== 'function') {
-    throw new Error(
-      'window.dshForge.invoke 缺席——宿主 preload 未接 RPC 面（forge:* 通道常量 = @dsh-forge/lib-api channels）',
-    )
-  }
-  return (channel, payload) => bridge.invoke(channel, payload)
-}
 
 // ───────────────── errors.ts 镜像 ─────────────────
 // RPC 客户端错误（信封 RpcErr 的反序列化面，AC2 边界保真的 renderer 侧半边）：
@@ -604,7 +588,7 @@ export interface ForgeWorktreeRpc {
   ): Promise<WorktreeEnsureWorkspaceResult>
 }
 
-/** forge RPC client（transport 注入：preloadTransport() 真身 / 测试替身） */
+/** forge RPC client（transport 注入：生产 = Typert 传输适配 / 测试 = 替身） */
 export interface ForgeRpcClient {
   readonly projects: ForgeProjectsRpc
   readonly fs: ForgeFsRpc
