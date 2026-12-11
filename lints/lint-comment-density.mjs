@@ -13,7 +13,7 @@
 // （同 lint-tool-schema.baseline.json 形态）：实际 ≤ 记录值放行、超出逐条报红、少于记录值
 // 提示下调（只减不增）、归零删条目。边界照 lint-tool-schema.mjs:555-564：基线文件存在但为
 // 空对象时报错要求删除基线文件与放行分支（缩空即删基线）；基线文件缺席时视为空——不报
-// 「路径不存在」，只报告不拦截（比对规则与初始基线由后续任务接入）。
+// 「路径不存在」，只报告不拦截。
 // 不在基线中的新路径按纯机械规则判定，不设任何登记通道（用户裁决 2026-12-10）：
 // 注释行数不超过 max(1 行, 非空行的 5%) 即放行；本轮有旧基线路径消失且新路径注释行合计
 // 不超过消失条目的合计，视为移动或拆分放行——该判定在全部文件扫完后统一做，不逐文件提前判。
@@ -204,14 +204,8 @@ export function maskComments(text, ts) {
       }
       // 模板上下文跟踪（bug c3acffd5）：TemplateHead 表示进入 `${` 插值表达式，此后
       // 花括号按深度配对；深度归零处遇 } 时调 reScanTemplateToken 区分 TemplateMiddle /
-      // TemplateTail 与普通右括号——这正是 TypeScript 解析器在自己的状态机上判断「处于
-      // 模板插值内」之后才做的。不能无条件调：reScanTemplateToken 会从 } 起把后续代码
-      // 当模板文本重扫直到反引号，普通代码的 } 一旦被误调即整段脱同步。
-      // 模板上下文跟踪（bug c3acffd5）：TemplateHead 表示进入 `${` 插值表达式，此后
-      // 花括号按层深度配对；当前层深度归零处遇 } 时调 reScanTemplateToken 区分
-      // TemplateMiddle / TemplateTail 与普通右括号——这正是 TypeScript 解析器在自己的
-      // 状态机上判断「处于模板插值内」之后才做的。不能无条件调：reScanTemplateToken
-      // 会从 } 起把后续代码当模板文本重扫直到反引号，普通代码的 } 一旦被误调即整段脱同步。
+      // TemplateTail 与普通右括号。不能无条件调：reScanTemplateToken 会从 } 起把后续
+      // 代码当模板文本重扫直到反引号，普通代码的 } 一旦被误调即整段脱同步。
       if (token === ts.SyntaxKind.TemplateHead) {
         braceDepths.push(braceDepth)
         braceDepth = 0
@@ -439,7 +433,7 @@ function main() {
   }
   if (baseline.counts.size === 0) {
     console.log(
-      `${TAG} 比对未启用（基线缺席视为空，初始基线与拦截规则由后续任务接入）：${scanned.size} 个文件、注释行 ${totalComment} / 非空行 ${totalNonEmpty}（其中测试文件注释行 ${testComment}）、${Date.now() - t0}ms`,
+      `${TAG} 比对未启用（基线缺席视为空，不拦截）：${scanned.size} 个文件、注释行 ${totalComment} / 非空行 ${totalNonEmpty}（其中测试文件注释行 ${testComment}）、${Date.now() - t0}ms`,
     )
     return
   }

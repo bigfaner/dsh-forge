@@ -123,10 +123,10 @@
       }
     },
     "lints/lint-comment-density.mjs": {
-      "sha256": "72fcc860a6e0bd956da654c3acd8a396d4cd0b33aa2dc3b8388641199d6ce597",
+      "sha256": "8b105dcbc4e1a7793e4811fe003272b1a15826649554fa465fe4f285224965cf",
       "approved": {
-        "question": "任务 plugins-lib-code-clean/4.1：lint-comment-density.mjs 入口在单独运行（isCli）时取 lint 链锁（与并发 lint-all / lint-selftest 互斥），是否批准改受保护的 lints/lint-comment-density.mjs？",
-        "answer": "批准（2026-12-09 用户批准新增注释密度 lint 并入根 lint 链；2026-12-10 用户批准三条新 lint 入口取链锁、负样例接入 lint:selftest；改动仅 isCli 门控下经 acquireChainLock 取锁并挂 exit 释放，规则本体未动）。",
+        "question": "修复 lint-comment-density.mjs 的 maskComments 模板插值脱同步缺陷（bug c3acffd5，方向为修扫描器）并删除后重生成三条初始基线；同步哈希基线并清理同文件内的重复与过期注释",
+        "answer": "2026-12-11 用户批准：修复 lint-comment-density.mjs 的 maskComments 模板插值脱同步缺陷（bug c3acffd5，方向为修扫描器）并删除后重生成三条初始基线；同日批准为该文件同步哈希基线并清理同文件内的重复与过期注释",
         "date": "2026-12-11"
       }
     },
