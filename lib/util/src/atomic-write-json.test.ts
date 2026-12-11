@@ -49,7 +49,8 @@ describe('atomicWriteJson', () => {
 
   it('JSON 序列化失败（循环引用）→ 原异常上抛，目标文件不落', () => {
     const dir = join(TMP, 'circular')
-    const value: Record<string, unknown> = {}
+    type Circular = { self: Circular }
+    const value = {} as Circular
     value.self = value
     expect(() => atomicWriteJson(join(dir, 'f.json'), value)).toThrow()
     expect(existsSync(join(dir, 'f.json'))).toBe(false)
