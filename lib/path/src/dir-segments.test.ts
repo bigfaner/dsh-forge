@@ -1,6 +1,4 @@
-// §2.8 散点收编等价断言（逐字节等价——每收编点一条）。plugin-project 1.6 随本体 git mv
-// 迁入 lib/path；core 侧消费面等价断言（defaultWorktreeDir / schema SQL 段名）随 core 本体
-// 留在 packages/core/src/forge/workspace/dir-segments.test.ts。
+// §2.8 散点收编等价断言（逐字节等价——每收编点一条）。
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {

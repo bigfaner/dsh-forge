@@ -1,7 +1,7 @@
 // ForgeDirs 基座：目录键接口 + 基座键（forge.home）+ 运行期注册表（拓扑解析，成环/缺依赖/
 // 撞名报错）+ slug/localId 参数校验。纯函数，不做 IO——三个运行时事实（ForgeDirSources）由
 // 装配层注入。业务目录键归使用它的插件就近声明（接口声明合并 + forge/dir-keys-declared
-// 广播登记——M2 dirKeys 握手事件，消费方在声明表内维护），
+// 广播登记——dirKeys 握手事件，消费方在声明表内维护），
 // 基座不定义业务目录；forge_dirs / forge_resolve_path 只汇总各插件声明。
 // 接口形状见 .forge/specs/forge-dirs-unification/spec.md §2.1、§2.2；注释随类型一并维护。
 import { join } from 'node:path'

@@ -1,5 +1,4 @@
-// fix-30 单测 —— 比对归一键口径 pin（core 注册链与 knowledge 绑定表的同源契约面）。
-// plugin-project 1.6 随本体 git mv 迁入 lib/path（packages/path-key 退役待删）。
+// 比对归一键口径 pin（core 注册链与 knowledge 绑定表的同源契约面）。
 // 变体矩阵 = 两消费方共同承诺：同一拼写变体在 core 命中既有行 ⟺ 在 knowledge 命中绑定行。
 import { describe, expect, it, vi } from 'vitest'
 import {

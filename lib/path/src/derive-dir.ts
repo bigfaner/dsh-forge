@@ -1,16 +1,15 @@
-// 每工作区任务库派生目录单源（任务 1.4；tech-design Interface 5 + Cross-Layer Data Map
+// 每工作区任务库派生目录单源（tech-design Interface 5 + Cross-Layer Data Map
 // 「派生目录 {flatten}@{hash8} core 单源」+ db-schema §6-33/34 裁决 + S10 spike）。
-// plugin-project 1.6 下沉 @dsh-forge/lib-path（自 packages/core/src/forge/workspace/derive-dir.ts
-// git mv 迁入，零语义改动——快照契约锚「前缀参数+模板」防抖动原则：tasksHome 前缀参数 +
-// `{flatten}@{hash8}` 模板逐字承袭）。定位：业务（共享基建）——纯函数零句柄零状态，
+// 快照契约锚「前缀参数+模板」防抖动原则：tasksHome 前缀参数 +
+// `{flatten}@{hash8}` 模板逐字承袭。定位：业务（共享基建）——纯函数零句柄零状态，
 // node:crypto 单源（path-key 保持浏览器安全不承载）。
 //
 // 规则（§6-34）：`{tasksHome}/{flatten(canonical-path)}@{hash8(canonical-path)}`——
 //   · flatten：`/`、`\` → `-`、盘符冒号去除（`Z:\project\dsh` → `Z-project-dsh`；UNC 双前导/
-//     POSIX 前导 → 前导 `-`）——与 apps/web form-model 原型 deriveTaskStore 同口径（4.3 起
-//     前端自算废除，本文件即唯一源）；
+//     POSIX 前导 → 前导 `-`）——与 apps/web form-model 原型 deriveTaskStore 同口径
+//     （前端自算废除，本文件即唯一源）；
 //   · hash8 = 归一拼写输入的 sha-256 前 8 hex 小写；输入先经 normalizeDirSpelling canonical
-//     化（`/` → `\` + 去尾分隔符——键拼写归一，key-audit M2 修口）：同一物理路径不同分隔符/
+//     化（`/` → `\` + 去尾分隔符——键拼写归一）：同一物理路径不同分隔符/
 //     尾分隔符拼写派生同键（`Z:\a` ≡ `Z:/a` ≡ `Z:\a\`）——键族（git worktree list 正斜杠
 //     输出派生）对存量行（会话 cwd 反斜杠派生键）有效。大小写仍拼写敏感（归一不折叠大小写，
 //     S10：js realpath 已收敛大小写/junction/subst/8.3 全形态，真实移动/改名即换 hash——
@@ -39,7 +38,7 @@ export function flattenWorkspacePath(workspaceDir: string): string {
 }
 
 /**
- * hash8：归一拼写输入的 sha-256 前 8 hex 小写（key-audit M2 键拼写归一：输入先经
+ * hash8：归一拼写输入的 sha-256 前 8 hex 小写（键拼写归一：输入先经
  * normalizeDirSpelling canonical 化——同物理路径不同正字法派生同键；大小写不折叠，
  * 「疑似移动」信号面保留）。
  */
@@ -73,7 +72,7 @@ export function deriveTaskStoreDir(
 // ───────────────────────── 注册碰撞三态分类（纯读 tasksHome 目录面） ─────────────────────────
 
 /**
- * 手工处置指引（PRD §6-111：删孤儿目录或改回原名；认领对话框 = M3——M2 留场文案即此）。
+ * 手工处置指引（PRD §6-111：删孤儿目录或改回原名；认领对话框另行落位——留场文案即此）。
  * data.guidance 单源：动词预检位与注册闭包复检同文案。
  */
 function suspectedMoveGuidance(

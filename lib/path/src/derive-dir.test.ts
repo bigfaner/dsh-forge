@@ -1,7 +1,7 @@
-// 任务 1.4 测试 —— 派生目录单源（AC1：flatten/hash8/逐字 pin——G1-12「每工作区 DB 布局逐字」半边，
-// schema.sql ↔ MIGRATIONS 半边归 1.2 migrations.test.ts）+ 注册碰撞三态分类器（AC2 纯机械面）。
+// 派生目录单源（AC1：flatten/hash8/逐字 pin——G1-12「每工作区 DB 布局逐字」半边，
+// schema.sql ↔ MIGRATIONS 半边归 migrations.test.ts）+ 注册碰撞三态分类器（AC2 纯机械面）。
 // SuspectedMoveError typed 形状断言随 errors 本体留在 core（workspace/errors.test.ts）。
-// plugin-project 1.6 随本体 git mv 迁入 lib/path，并新增 projectKey 五步派生 golden 参数化
+// projectKey 五步派生 golden 参数化
 //（canonical → normalize → flatten → hash8 → 拼接；junction/大小写/分隔符变体 + 锚值）。
 // /fixtures 的 hash8 字面量经 node:crypto 独立预计算钉死（pin 防漂移——实现若换摘要/规范化口径即红）。
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -84,7 +84,7 @@ describe('AC1 存量键兼容读（key-audit M2 评估留痕）：反斜杠 cwd 
   it('存量（会话 cwd 反斜杠派生）键与正斜杠 worktree 输出派生键同键——键族对存量行有效', () => {
     // 存量形态：harness 反斜杠 cwd 直入 hash8（归一前原样哈希 = 归一后同串）→ 存量键值不变
     expect(hash8OfPath('Z:\\project\\dsh')).toBe('9d2471be') // 归一前 pin 字面量同值
-    // 键族形态：git worktree list 正斜杠输出 → 同键（M2 断裂收口）
+    // 键族形态：git worktree list 正斜杠输出 → 同键（键族断裂收口）
     expect(deriveDirName('Z:/project/dsh')).toBe(
       deriveDirName('Z:\\project\\dsh'),
     )
@@ -150,7 +150,7 @@ describe('projectKey 五步派生 golden 参数化（canonical → normalizeDirS
     ({ canonical, flattened, hash8, dirName }) => {
       // ① canonical（调用方 realpath 产出入参）→ ② normalizeDirSpelling → ③ flatten
       expect(flattenWorkspacePath(canonical)).toBe(flattened)
-      // ④ hash8（输入 normalizeDirSpelling canonical 化——M2 键拼写归一）
+      // ④ hash8（输入 normalizeDirSpelling canonical 化——键拼写归一）
       expect(hash8OfPath(canonical)).toBe(hash8)
       // ⑤ 拼接：{tasksHome}/{flatten}@{hash8}（tasksHome 前缀参数 + 模板——防抖动锚）
       expect(deriveDirName(canonical)).toBe(dirName)

@@ -1,7 +1,7 @@
-// @dsh-forge/lib-path —— 路径归一单源（plugin-project 1.6 归并自 path-key 包）。
+// @dsh-forge/lib-path —— 路径归一单源。
 // 定位：基础·零依赖纯函数，
 // contracts 零逻辑铁律与 knowledge「生产面禁 import core」边界之间的共享逻辑唯一去处。
-// fix-30 口径单一来源：core 注册链（① 预检 / fix-27 自愈查询 / 真新建结构判据的比对键）
+// 口径单一来源：core 注册链（① 预检 / 自愈查询 / 真新建结构判据的比对键）
 // 与 knowledge 绑定表解析（cwd → projectId）同源消费——同一变体拼写（盘符大小写/正反斜杠/
 // 尾分隔符）在两侧判定一致，消「同源数据两种归一口径」分裂。
 // 语义边界：比对键只做纯字符串比对口径，不是落库形态——projects.ws_path 恒以 dsh registry
