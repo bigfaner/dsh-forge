@@ -81,7 +81,7 @@
 - **类型必须显式，不写逃逸类型**（用户裁决 2026-12-09）：不允许使用 `any`、`unknown` 等逃逸类型，以及同类的逃逸写法——`as any`、`as unknown as X`、`@ts-ignore`、`@ts-expect-error`、`@ts-nocheck`、以 `Function` / `object` / `Record<string, any>` 代替具体类型。源码与测试代码同一口径。
 - **原则上不设例外**：不预设「边界解析」「官方包缺类型」「测试替身构造」等豁免类别。执行中遇到确实拿不准能否替换的写法，不得自行判定放行，由主会话逐条向用户询问后处置。唯一明示允许的写法：测试文件中用于类型反向断言的 `@ts-expect-error`（断言「此处应当编译报错」），须在该行写明理由；源码文件中仍然禁用。
 - **在册的明示例外**（逐条经用户裁决，带退出条件；退出后本条随之删除）：
-  - `lib/ui/src/forge-remote-namespaces.ts` 的远端命名空间方法返回值类型（用户裁决 2026-12-11）：它描述的是外部远端返回任意数据的函数，返回形状取决于被调用的方法，该层无从得知。退出条件：rpc-channels 退役后调用方改用带类型的远端面，该面随之消失。
+  - `lib/ui/src/forge-remote-namespaces.ts` 的远端命名空间方法返回值类型（用户裁决 2026-12-11）：它描述的是外部远端返回任意数据的函数，返回形状取决于被调用的方法，该层无从得知。退出条件：project 与 task-loop 的 UI 调用改指带类型的远端面时，同批把依赖它的 `lib/ui/src/rpc-core.ts` 与命名空间读取改为由调用方提供类型，该面连同 `rpc-core` 里依赖它的类型一并消失；归属 project、task-loop 两个包的清理里程碑。
 - **官方服务一律按官方类型消费**（用户裁决 2026-12-09）：不在包内手写「结构同型镜像」再经反射取值。cordis 的 `inject` 没有可选语义，按服务性质取法：必需服务走静态 `inject` + `ctx.<service>`；可降级服务不声明 `inject`，type-only import 官方包取得 `Context` 上的服务类型，运行期 `ctx.get(key)` 取「服务或 undefined」并在消费点做在场检查。判定「官方无类型」前必须到官方源码（`Z:\project\github\deepseek-harness`，代际须与仓内 pin 一致）核对各服务包的导出类型与 `Context` 登记，只看单个包的 `.d.ts` 不算核销。
 - **外部无类型数据的入口用 schema 校验收窄**（用户裁决 2026-12-09）：接住外部数据的位置（`JSON.parse` 结果、事件载荷、进程外消息等）不写 `unknown`，用 schema 库（按 §1.10 选库）编写 schema，运行期校验通过后由校验结果推出类型；校验不过按该入口的失败路径处理。
 - **本节纪律的机械面全在 `lints/`**：类型逃逸的机械面全在 `lints/lint-type-escape.mjs`；注释密度与超长函数的机械面全在 `lints/lint-comment-density.mjs` / `lints/lint-long-function.mjs`（均入根 `pnpm lint`，存量经各自 `lints/lint-*.baseline.json` 逐文件计数只减不增，缩空即删基线）。
