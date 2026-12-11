@@ -113,9 +113,19 @@ export default defineConfig({
       // plugins-remediation-m1 3.1：lib/git（identity-anchor 迁入单测——tests/ 域池）
       { test: { name: 'lib-git', include: ['lib/git/tests/**/*.test.ts'] } },
       // host-integration-fixes 1.2：lib/ui（slot 键 + priority 约定具名常量单源）；
-      // code-clean-m2-lib UI0：tsx 组件测试起 .test.tsx 收录（DOM 环境照 project-domain
-      // 池——文件级 @vitest-environment happy-dom 声明，池整体保持 node）
-      { test: { name: 'lib-ui', include: ['lib/ui/src/**/*.test.{ts,tsx}'] } },
+      // code-clean-m2-lib UI0：tsx 组件测试起 .test.tsx 收录；UI2：池整体 happy-dom——
+      // 组件渲染测试需 DOM 环境，且新文件注释零基线不可写文件级 @vitest-environment
+      // 指令注释，文件级声明走不通；池内既有非 DOM 测试在 happy-dom 下实跑全绿。
+      {
+        test: {
+          name: 'lib-ui',
+          include: ['lib/ui/src/**/*.test.{ts,tsx}'],
+          environment: 'happy-dom',
+          server: {
+            deps: { inline: ['@deepseek-ai/dsh-client-ui-primitives'] },
+          },
+        },
+      },
       // plugin-spec-roadmaps 1.1：lib/status-machine（泛型状态机 lib 本体单测）
       {
         test: {
