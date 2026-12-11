@@ -6,7 +6,7 @@
     "lib/api/src/plugin-events.test.ts": 21,
     "lib/api/src/plugin-events.ts": 36,
     "lib/api/src/tool-projection.test.ts": 9,
-    "lib/api/src/tool-projection.ts": 10,
+    "lib/api/src/tool-projection.ts": 6,
     "lib/api/src/tools/args.ts": 13,
     "lib/api/src/tools/format.ts": 15,
     "lib/db/src/db.test.ts": 25,

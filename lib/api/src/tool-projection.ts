@@ -8,6 +8,7 @@
 // EXCLUDED_EXPERT_TOOL_NAMES + ExpertToolError；plugin-forge 不传排除集、默认 Error）；
 // deriveWorkerToolFilter / essentials 断言 / resolveToolAllow 排除集语义不入本模块。
 import type { AgentPresetRegistry } from '@deepseek-ai/dsh-agent-preset-registry'
+import type { ScopeKey } from '@deepseek-ai/dsh-scope'
 
 /**
  * shell 工具名候选（跨平台同族：win32 注册 pwsh，其余平台注册 bash——dsh-tool-pwsh /
@@ -41,7 +42,7 @@ export function probeIsSubdomain(registered: readonly string[]): boolean {
  * preset scope key = 该 preset 装配面视图；unknown 形状校验由 globalToolNamesOfToolsFace 承担）。
  */
 export type ToolsSchemasReader = (
-  scope?: object,
+  scope?: ScopeKey,
 ) =>
   | readonly { readonly name: string; readonly description?: string }[]
   | undefined
@@ -67,14 +68,14 @@ export type PresetScopeLease = Awaited<
  */
 export function globalToolNamesOfToolsFace(
   tools: unknown,
-  scope?: object,
+  scope?: ScopeKey,
 ): readonly string[] | undefined {
   if (typeof tools !== 'object' || tools === null) return undefined
   const schemas = (tools as { schemas?: unknown }).schemas
   if (typeof schemas !== 'function') return undefined
   let projected: unknown
   try {
-    projected = (schemas as (this: unknown, scope?: object) => unknown).call(
+    projected = (schemas as (this: unknown, scope?: ScopeKey) => unknown).call(
       tools,
       scope,
     )
@@ -142,7 +143,7 @@ export async function unionAcrossPresets(
     | readonly { name: string; description?: string }[]
     | undefined,
   readScoped: (
-    scope: object,
+    scope: ScopeKey,
   ) =>
     | readonly { name: string; description?: string }[]
     | undefined
