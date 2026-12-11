@@ -18,6 +18,7 @@ import type { DirFactRow } from '@dsh-forge/lib-api/dto/project'
 import type { TaskStats } from '@dsh-forge/lib-api/dto/forge'
 import {
   subscribeTasksChanged,
+  typertTasksChangedSubscribe,
   type ForgeRpcClient,
   type RpcClientFactory,
 } from '../rpc-channels.js'
@@ -362,12 +363,12 @@ export function useOverviewLoad(
     })
   }, [projectId, subtab, search, sort, refreshNonce, makeClient, status])
 
-  // 写推送事件（forge:events/tasks-changed）→ 同项目静默重取（50ms 合并归订阅层）
+  // 写推送事件（forgeTasks.follow Typert 流正缝）→ 同项目静默重取（50ms 合并归订阅层）
   useEffect(
     () =>
       subscribeTasksChanged((payload) => {
         if (payload.projectId === projectId) setEventNonce((n) => n + 1)
-      }),
+      }, typertTasksChangedSubscribe(projectId)),
     [projectId],
   )
 

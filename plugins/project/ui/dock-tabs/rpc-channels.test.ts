@@ -42,4 +42,24 @@ describe('subscribeTasksChanged 订阅源分流', () => {
     vi.advanceTimersByTime(TASKS_CHANGED_COALESCE_MS)
     expect(calls).toEqual([{ projectId: 'p2' }])
   })
+
+  it('显式订阅源每次调用独立建 hub——两路订阅源各自收到各自事件、互不串扰', () => {
+    vi.useFakeTimers()
+    const emits = new Map<string, TasksChangedListener>()
+    const underlyingOf =
+      (sourceId: string): TasksChangedSubscribe =>
+      (listener) => {
+        emits.set(sourceId, listener)
+        return () => {}
+      }
+    const callsA: TasksChangedEvent[] = []
+    const callsB: TasksChangedEvent[] = []
+    subscribeTasksChanged((payload) => callsA.push(payload), underlyingOf('a'))
+    subscribeTasksChanged((payload) => callsB.push(payload), underlyingOf('b'))
+    emits.get('a')?.({ projectId: 'pa' })
+    emits.get('b')?.({ projectId: 'pb' })
+    vi.advanceTimersByTime(TASKS_CHANGED_COALESCE_MS)
+    expect(callsA).toEqual([{ projectId: 'pa' }])
+    expect(callsB).toEqual([{ projectId: 'pb' }])
+  })
 })

@@ -16,6 +16,7 @@ import type {
 import type { TaskStatus } from '@dsh-forge/lib-api/labels'
 import {
   subscribeTasksChanged,
+  typertTasksChangedSubscribe,
   type ForgeRpcClient,
   type RpcClientFactory,
 } from '../../rpc-channels.js'
@@ -290,12 +291,12 @@ export function useTasksTabLoad(
     graphRefsKey,
   ])
 
-  // 写推送事件（forge:events/tasks-changed）→ 同项目静默重取（50ms 合并归订阅层）
+  // 写推送事件（forgeTasks.follow Typert 流正缝）→ 同项目静默重取（50ms 合并归订阅层）
   useEffect(() => {
     if (!scopeEnabled) return () => {}
     return subscribeTasksChanged((payload) => {
       if (payload.projectId === projectId) setNonce((n) => n + 1)
-    })
+    }, typertTasksChangedSubscribe(projectId))
   }, [projectId, scopeEnabled])
 
   const retry = useCallback(() => {
@@ -356,7 +357,7 @@ export function useTaskContainerCards(
     lastMarkRef.current = undefined
     return subscribeTasksChanged((payload) => {
       if (payload.projectId === projectId) setNonce((n) => n + 1)
-    })
+    }, typertTasksChangedSubscribe(projectId))
   }, [projectId])
   const retry = useCallback(() => {
     setNonce((n) => n + 1)
