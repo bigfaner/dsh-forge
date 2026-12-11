@@ -9,6 +9,7 @@ import {
   isDiagEventPayload,
   logFileNameFor,
   type AppenderDriver,
+  type DiagHandlerRegistrar,
 } from './appender.js'
 import { DIAG_EVENT, type DiagEventPayload } from './diag.js'
 
@@ -199,21 +200,18 @@ describe('DiagAppender', () => {
 })
 
 describe('attachDiagAppender', () => {
-  it('以 DIAG_EVENT 挂订阅、经订阅回调落盘；dispose 先同步排空再注销，重复 dispose 无副作用', async () => {
+  it('以注册函数形态挂处理函数、经订阅回调落盘；dispose 先同步排空再注销，重复 dispose 无副作用', async () => {
     const { driver, files } = fakeDriver()
     const listeners = new Map<string, (payload: DiagEventPayload) => void>()
     let unsubscribed = 0
-    const on = (
-      event: string,
-      handler: (payload: DiagEventPayload) => void,
-    ): (() => void) => {
-      listeners.set(event, handler)
+    const register: DiagHandlerRegistrar = (handler) => {
+      listeners.set(DIAG_EVENT, handler)
       return () => {
         unsubscribed += 1
-        listeners.delete(event)
+        listeners.delete(DIAG_EVENT)
       }
     }
-    const attached = attachDiagAppender(on, { dir: LOGS, driver })
+    const attached = attachDiagAppender(register, { dir: LOGS, driver })
     expect([...listeners.keys()]).toEqual([DIAG_EVENT])
     const handler = listeners.get(DIAG_EVENT)
     expect(handler).toBeTypeOf('function')

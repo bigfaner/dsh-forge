@@ -21,7 +21,7 @@ import {
   unlink,
 } from 'node:fs/promises'
 import { join } from 'node:path'
-import { DIAG_EVENT, type DiagEventPayload, type DiagLevel } from './diag.js'
+import { type DiagEventPayload, type DiagLevel } from './diag.js'
 
 /** JSONL 行（固定字段恒在、可选字段缺席省略） */
 export interface DiagLine {
@@ -324,9 +324,9 @@ export class DiagAppender {
   }
 }
 
-/** 诊断事件订阅面（cordis `ctx.on` 同形——与 lib-api PluginEventOn 同口径，返回注销器） */
-export interface DiagSubscribeFace {
-  (event: typeof DIAG_EVENT, handler: (payload: unknown) => void): () => void
+/** 诊断事件订阅注册面（依赖倒置——lib 只要求「注册处理函数、返回注销器」的最小形态，回调形参即具体诊断载荷类型） */
+export interface DiagHandlerRegistrar {
+  (handler: (payload: DiagEventPayload) => void): () => void
 }
 
 export interface AttachedDiagAppender {
@@ -336,17 +336,17 @@ export interface AttachedDiagAppender {
 }
 
 /**
- * 装配：把落盘器挂为 `diag/log` 订阅者。`on` 传宿主 `ctx.on` 的绑定形态
- * （cordis 方法解绑接收者即丢语义）。forge bundle 在 apply 期调用并把 dispose 并入
- * 插件卸载链。
+ * 装配：把落盘器挂为 `diag/log` 订阅者。`register` 传把处理函数注册到诊断事件的
+ * 注册函数（依赖倒置——事件挂接形态由调用方 closure 承担）。forge bundle 在 apply 期
+ * 调用并把 dispose 并入插件卸载链。
  */
 export function attachDiagAppender(
-  on: DiagSubscribeFace,
+  register: DiagHandlerRegistrar,
   options: AppenderOptions,
 ): AttachedDiagAppender {
   const appender = new DiagAppender(options)
   appender.warmDir()
-  const unsubscribe = on(DIAG_EVENT, (payload) => appender.handleEvent(payload))
+  const unsubscribe = register((payload) => appender.handleEvent(payload))
   let disposed = false
   return {
     appender,
