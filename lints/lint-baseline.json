@@ -51,10 +51,10 @@
       }
     },
     "lints/lint-selftest.mjs": {
-      "sha256": "60b39a9bec94805b07f4b88a46cbcb5088aa1a99d76498472de84be696ba64d9",
+      "sha256": "7aa1c00b371f8ba274f48d80268c201554497a737b2bd921559fcc5b834b8592",
       "approved": {
-        "question": "是否批准在 lint-selftest 增补注释密度基线三态负样例（超基线只报超出不报下调）？",
-        "answer": "2026-12-11 用户批准修复计数基线三态比对对超基线条目多报下调提示的缺陷（含补自测负样例与同步哈希基线）。",
+        "question": "是否批准为 code-clean-m2b-pre-hardening 修改 4 个受保护文件：lints/lint-comment-density.mjs、lints/lint-type-escape.mjs、lints/lint-long-function.mjs、lints/lint-selftest.mjs？",
+        "answer": "批准修改上述 4 个受保护 lint 文件（推荐）",
         "date": "2026-12-11"
       }
     },
@@ -123,26 +123,26 @@
       }
     },
     "lints/lint-comment-density.mjs": {
-      "sha256": "328f1ac15e930815441bdba840be15f602afc8863dc464f072663baf7091a4ec",
+      "sha256": "92717143c91bd508c40b54d7148eb9a69cb7d56c1c93b4dd290f3fe08b84d432",
       "approved": {
-        "question": "是否批准修复计数基线三态比对对超基线条目多报下调提示的缺陷？",
-        "answer": "2026-12-11 用户批准修复计数基线三态比对对超基线条目多报下调提示的缺陷（含补自测负样例与同步哈希基线）。",
+        "question": "是否批准为 code-clean-m2b-pre-hardening 修改 4 个受保护文件：lints/lint-comment-density.mjs、lints/lint-type-escape.mjs、lints/lint-long-function.mjs、lints/lint-selftest.mjs？",
+        "answer": "批准修改上述 4 个受保护 lint 文件（推荐）",
         "date": "2026-12-11"
       }
     },
     "lints/lint-long-function.mjs": {
-      "sha256": "ffa942816e8c83b445b5bc50429fbb2d390fca0e4be03a1c55257e2ea90cf7cd",
+      "sha256": "210682ad08b80b55f58e98e86d857a36e4ea04d87934a00e9a8a98c95d4c5b4a",
       "approved": {
-        "question": "任务 plugins-lib-code-clean/4.1：lint-long-function.mjs 入口在单独运行（isCli）时取 lint 链锁（与并发 lint-all / lint-selftest 互斥），是否批准改受保护的 lints/lint-long-function.mjs？",
-        "answer": "批准（2026-12-10 用户批准改三条新 lint 入口取链锁、负样例接入 lint:selftest；改动仅 isCli 门控下经 acquireChainLock 取锁并挂 exit 释放，规则本体未动）。",
+        "question": "是否批准为 code-clean-m2b-pre-hardening 修改 4 个受保护文件：lints/lint-comment-density.mjs、lints/lint-type-escape.mjs、lints/lint-long-function.mjs、lints/lint-selftest.mjs？",
+        "answer": "批准修改上述 4 个受保护 lint 文件（推荐）",
         "date": "2026-12-11"
       }
     },
     "lints/lint-type-escape.mjs": {
-      "sha256": "650a31689765e0af93d96526b2c365045f75791ae7146b9193e591ba4d7938f9",
+      "sha256": "70396879a2f212050134384f6696cb4570314879eb67e496c8f3f34488297170",
       "approved": {
-        "question": "任务 plugins-lib-code-clean/4.1：lint-type-escape.mjs 入口在单独运行（isCli）时取 lint 链锁（与并发 lint-all / lint-selftest 互斥），是否批准改受保护的 lints/lint-type-escape.mjs？",
-        "answer": "批准（2026-12-09 用户批准新增类型逃逸 lint 并入根 lint 链；2026-12-10 用户批准三条新 lint 入口取链锁、负样例接入 lint:selftest；改动仅 isCli 门控下经 acquireChainLock 取锁并挂 exit 释放，规则本体未动）。",
+        "question": "是否批准为 code-clean-m2b-pre-hardening 修改 4 个受保护文件：lints/lint-comment-density.mjs、lints/lint-type-escape.mjs、lints/lint-long-function.mjs、lints/lint-selftest.mjs？",
+        "answer": "批准修改上述 4 个受保护 lint 文件（推荐）",
         "date": "2026-12-11"
       }
     }
