@@ -95,16 +95,22 @@ describe('applyMigration：BEGIN IMMEDIATE + 事务内重读版本', () => {
       expect(
         db
           .prepare<
-            unknown[],
-            { name: string }
-          >(`SELECT name FROM sqlite_master WHERE type='table' AND name='marker_v2'`)
+            SQLInputValue | undefined,
+            {
+              name: string
+            }
+          >(
+            `SELECT name FROM sqlite_master WHERE type='table' AND name='marker_v2'`,
+          )
           .get(),
       ).toBeUndefined()
       expect(
         db
           .prepare<
-            unknown[],
-            { n: number }
+            SQLInputValue | undefined,
+            {
+              n: number
+            }
           >(`SELECT COUNT(*) AS n FROM schema_meta WHERE version = 2`)
           .get()?.n,
       ).toBe(1)
@@ -137,7 +143,7 @@ describe('backupBeforeMigrations：先落位者赢（目标已存在不覆盖）
       expect(
         db
           .prepare<
-            unknown[],
+            SQLInputValue | undefined,
             { v: number }
           >(`SELECT MAX(version) AS v FROM schema_meta`)
           .get()?.v,
@@ -179,7 +185,7 @@ describe('备份失败 fail-closed（临时名形态）', () => {
     expect(
       check
         .prepare<
-          unknown[],
+          SQLInputValue | undefined,
           { v: number }
         >(`SELECT MAX(version) AS v FROM schema_meta`)
         .get()?.v,

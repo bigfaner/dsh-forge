@@ -159,14 +159,14 @@ describe('多进程并发首开（迁移互斥 + 备份先落位者赢）', () =
     const check = new Database(dbFile, { readonly: true })
     try {
       const versions = check
-        .prepare<unknown[], { version: number }>(
+        .prepare<SQLInputValue | undefined, { version: number }>(
           `SELECT version FROM schema_meta WHERE domain = ? ORDER BY version`,
         )
         .all(DOMAIN)
         .map((r) => r.version)
       expect(versions).toEqual([1, 2, 3, 4])
       const digestVersions = check
-        .prepare<unknown[], { version: number }>(
+        .prepare<SQLInputValue | undefined, { version: number }>(
           `SELECT version FROM migration_digests WHERE domain = ? ORDER BY version`,
         )
         .all(DOMAIN)
@@ -186,7 +186,7 @@ describe('多进程并发首开（迁移互斥 + 备份先落位者赢）', () =
     const bak = new Database(join(dir, backups[0]), { readonly: true })
     try {
       const cols = bak
-        .prepare<unknown[], { name: string }>(
+        .prepare<SQLInputValue | undefined, { name: string }>(
           `SELECT name FROM pragma_table_info('task_tasks')`,
         )
         .all()
@@ -195,7 +195,7 @@ describe('多进程并发首开（迁移互斥 + 备份先落位者赢）', () =
       expect(
         bak
           .prepare<
-            unknown[],
+            SQLInputValue | undefined,
             { n: number }
           >(`SELECT COUNT(*) AS n FROM task_tasks`)
           .get()?.n,

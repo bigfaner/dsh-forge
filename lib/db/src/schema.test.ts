@@ -173,29 +173,35 @@ describe('v3 sort_order 迁移行为（project-manual-order 1.1）', () => {
     expect(
       db
         .prepare<
-          unknown[],
+          SQLInputValue | undefined,
           { v: number }
         >(`SELECT MAX(version) AS v FROM schema_meta`)
         .get()?.v,
     ).toBe(5)
     const digest3 = db
       .prepare<
-        unknown[],
-        { digest: string }
+        SQLInputValue | undefined,
+        {
+          digest: string
+        }
       >(`SELECT digest FROM migration_digests WHERE version = 3`)
       .get()
     expect(digest3?.digest).toBeTruthy()
     const digest4 = db
       .prepare<
-        unknown[],
-        { digest: string }
+        SQLInputValue | undefined,
+        {
+          digest: string
+        }
       >(`SELECT digest FROM migration_digests WHERE version = 4`)
       .get()
     expect(digest4?.digest).toBeTruthy()
     const digest5 = db
       .prepare<
-        unknown[],
-        { digest: string }
+        SQLInputValue | undefined,
+        {
+          digest: string
+        }
       >(`SELECT digest FROM migration_digests WHERE version = 5`)
       .get()
     expect(digest5?.digest).toBeTruthy()
@@ -207,8 +213,10 @@ describe('v3 sort_order 迁移行为（project-manual-order 1.1）', () => {
     expect(
       db
         .prepare<
-          unknown[],
-          { sort_order: number | null }
+          SQLInputValue | undefined,
+          {
+            sort_order: number | null
+          }
         >(`SELECT sort_order FROM projects WHERE id = 'p1'`)
         .get(),
     ).toEqual({
@@ -223,14 +231,18 @@ describe('v3 sort_order 迁移行为（project-manual-order 1.1）', () => {
     const first = openDatabase(file)
     const digestBefore = first
       .prepare<
-        unknown[],
-        { digest: string }
+        SQLInputValue | undefined,
+        {
+          digest: string
+        }
       >(`SELECT digest FROM migration_digests WHERE version = 3`)
       .get()
     const appliedBefore = first
       .prepare<
-        unknown[],
-        { n: number }
+        SQLInputValue | undefined,
+        {
+          n: number
+        }
       >(`SELECT COUNT(*) AS n FROM schema_meta WHERE version = 3`)
       .get()?.n
     first.close()
@@ -238,16 +250,20 @@ describe('v3 sort_order 迁移行为（project-manual-order 1.1）', () => {
     expect(
       second
         .prepare<
-          unknown[],
-          { n: number }
+          SQLInputValue | undefined,
+          {
+            n: number
+          }
         >(`SELECT COUNT(*) AS n FROM schema_meta WHERE version = 3`)
         .get()?.n,
     ).toBe(appliedBefore)
     expect(
       second
         .prepare<
-          unknown[],
-          { digest: string }
+          SQLInputValue | undefined,
+          {
+            digest: string
+          }
         >(`SELECT digest FROM migration_digests WHERE version = 3`)
         .get(),
     ).toEqual(digestBefore)
@@ -260,7 +276,7 @@ describe('v3 sort_order 迁移行为（project-manual-order 1.1）', () => {
     expect(
       db
         .prepare<
-          unknown[],
+          SQLInputValue | undefined,
           { v: number }
         >(`SELECT MAX(version) AS v FROM schema_meta`)
         .get()?.v,
@@ -277,8 +293,10 @@ describe('v3 sort_order 迁移行为（project-manual-order 1.1）', () => {
     expect(
       db
         .prepare<
-          unknown[],
-          { sort_order: number | null }
+          SQLInputValue | undefined,
+          {
+            sort_order: number | null
+          }
         >(`SELECT sort_order FROM projects`)
         .get(),
     ).toEqual({
@@ -311,7 +329,7 @@ describe('v3 sort_order 迁移行为（project-manual-order 1.1）', () => {
       expect(
         raw
           .prepare<
-            unknown[],
+            SQLInputValue | undefined,
             { v: number }
           >(`SELECT MAX(version) AS v FROM schema_meta`)
           .get()?.v,
@@ -323,7 +341,7 @@ describe('v3 sort_order 迁移行为（project-manual-order 1.1）', () => {
       expect(
         raw
           .prepare<
-            unknown[],
+            SQLInputValue | undefined,
             { n: number }
           >(`SELECT COUNT(*) AS n FROM projects`)
           .get(),

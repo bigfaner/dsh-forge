@@ -78,8 +78,11 @@ describe('分域版本线（domain 选项）', () => {
       db.prepare(`INSERT INTO alpha_t (id) VALUES ('r1')`).run()
       const rows = db
         .prepare<
-          unknown[],
-          { domain: string; version: number }
+          SQLInputValue | undefined,
+          {
+            domain: string
+            version: number
+          }
         >(`SELECT domain, version FROM schema_meta ORDER BY domain, version`)
         .all()
       expect(rows).toEqual([
@@ -98,7 +101,10 @@ describe('分域版本线（domain 选项）', () => {
     })
     expect(
       again
-        .prepare<unknown[], { n: number }>(`SELECT COUNT(*) AS n FROM alpha_t`)
+        .prepare<
+          SQLInputValue | undefined,
+          { n: number }
+        >(`SELECT COUNT(*) AS n FROM alpha_t`)
         .get()?.n,
     ).toBe(1)
     again.close()
@@ -142,9 +148,13 @@ describe('分域版本线（domain 选项）', () => {
     try {
       const rows = raw
         .prepare<
-          unknown[],
-          { domain: string }
-        >(`SELECT DISTINCT domain FROM schema_meta WHERE domain != '' ORDER BY domain`)
+          SQLInputValue | undefined,
+          {
+            domain: string
+          }
+        >(
+          `SELECT DISTINCT domain FROM schema_meta WHERE domain != '' ORDER BY domain`,
+        )
         .all()
       expect(rows.map((r) => r.domain)).toEqual(['alpha', 'gamma'])
     } finally {
@@ -171,7 +181,7 @@ describe('分域版本线（domain 选项）', () => {
       expect(
         db
           .prepare<
-            unknown[],
+            SQLInputValue | undefined,
             { n: number }
           >(`SELECT COUNT(*) AS n FROM alpha_t`)
           .get()?.n,
@@ -179,8 +189,10 @@ describe('分域版本线（domain 选项）', () => {
       expect(
         db
           .prepare<
-            unknown[],
-            { v: number }
+            SQLInputValue | undefined,
+            {
+              v: number
+            }
           >(`SELECT MAX(version) AS v FROM schema_meta WHERE domain='alpha'`)
           .get()?.v,
       ).toBe(1)
@@ -215,7 +227,7 @@ describe('分域版本线（domain 选项）', () => {
       expect(
         db
           .prepare<
-            unknown[],
+            SQLInputValue | undefined,
             { n: number }
           >(`SELECT COUNT(*) AS n FROM alpha_t`)
           .get()?.n,
@@ -223,8 +235,10 @@ describe('分域版本线（domain 选项）', () => {
       expect(
         db
           .prepare<
-            unknown[],
-            { v: number }
+            SQLInputValue | undefined,
+            {
+              v: number
+            }
           >(`SELECT MAX(version) AS v FROM schema_meta WHERE domain='alpha'`)
           .get()?.v,
       ).toBe(1)
@@ -247,7 +261,7 @@ describe('分域版本线（domain 选项）', () => {
       expect(
         db
           .prepare<
-            unknown[],
+            SQLInputValue | undefined,
             { v: number }
           >(`SELECT MAX(version) AS v FROM schema_meta`)
           .get()?.v,

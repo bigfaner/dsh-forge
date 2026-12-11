@@ -68,7 +68,7 @@ describe('AC1 全 DDL 在临时库执行零错（v4 后四表 + 索引 + FK prag
   it('打开全新库：四表全部存在（知识域两表已随 v4 退役）', () => {
     const db = openDatabase(dbPath())
     const tables = db
-      .prepare<unknown[], { name: string }>(
+      .prepare<SQLInputValue | undefined, { name: string }>(
         `SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name`,
       )
       .all()
@@ -85,7 +85,7 @@ describe('AC1 全 DDL 在临时库执行零错（v4 后四表 + 索引 + FK prag
   it('索引全部创建（知识域索引随表退役）', () => {
     const db = openDatabase(dbPath())
     const indexes = db
-      .prepare<unknown[], { name: string }>(
+      .prepare<SQLInputValue | undefined, { name: string }>(
         `SELECT name FROM sqlite_master WHERE type='index' AND name LIKE 'idx_%' ORDER BY name`,
       )
       .all()
@@ -111,7 +111,7 @@ describe('v4 知识域两表结构退役（knowledge-stage1-foundation 1.8）', 
   it('全新库：knowledge_entries / knowledge_recall_logs 不存在', () => {
     const db = openDatabase(dbPath())
     const tables = db
-      .prepare<unknown[], { name: string }>(
+      .prepare<SQLInputValue | undefined, { name: string }>(
         `SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'knowledge_%'`,
       )
       .all()
@@ -145,13 +145,13 @@ describe('v4 知识域两表结构退役（knowledge-stage1-foundation 1.8）', 
     expect(
       db
         .prepare<
-          unknown[],
+          SQLInputValue | undefined,
           { v: number }
         >(`SELECT MAX(version) AS v FROM schema_meta`)
         .get()?.v,
     ).toBe(5)
     const tables = db
-      .prepare<unknown[], { name: string }>(
+      .prepare<SQLInputValue | undefined, { name: string }>(
         `SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'knowledge_%'`,
       )
       .all()
@@ -159,7 +159,10 @@ describe('v4 知识域两表结构退役（knowledge-stage1-foundation 1.8）', 
     expect(tables).toEqual([])
     expect(
       db
-        .prepare<unknown[], { n: number }>(`SELECT COUNT(*) AS n FROM projects`)
+        .prepare<
+          SQLInputValue | undefined,
+          { n: number }
+        >(`SELECT COUNT(*) AS n FROM projects`)
         .get()?.n,
     ).toBe(1)
     db.close()
@@ -242,8 +245,11 @@ describe('AC3 schema_meta 前向门', () => {
     const db = openDatabase(path)
     const rows = db
       .prepare<
-        unknown[],
-        { version: number; applied_at: string }
+        SQLInputValue | undefined,
+        {
+          version: number
+          applied_at: string
+        }
       >(`SELECT version, applied_at FROM schema_meta`)
       .all()
     expect(rows.map((r) => r.version)).toEqual(
@@ -293,7 +299,7 @@ describe('AC3 schema_meta 前向门', () => {
       n: SCHEMA_VERSION,
     })
     const tables = db
-      .prepare<unknown[], { name: string }>(
+      .prepare<SQLInputValue | undefined, { name: string }>(
         `SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name`,
       )
       .all()
@@ -334,7 +340,7 @@ describe('openDatabase 参数化迁移序列（M2 1.2：工作区库独立版本
       schemaVersion: 1,
     })
     const tables = db
-      .prepare<unknown[], { name: string }>(
+      .prepare<SQLInputValue | undefined, { name: string }>(
         `SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name`,
       )
       .all()
@@ -343,7 +349,7 @@ describe('openDatabase 参数化迁移序列（M2 1.2：工作区库独立版本
     expect(
       db
         .prepare<
-          unknown[],
+          SQLInputValue | undefined,
           { v: number }
         >(`SELECT MAX(version) AS v FROM schema_meta`)
         .get()?.v,
@@ -374,7 +380,10 @@ describe('openDatabase 参数化迁移序列（M2 1.2：工作区库独立版本
     const db = openDatabase(dbPath())
     expect(
       db
-        .prepare<unknown[], { n: number }>(`SELECT COUNT(*) AS n FROM projects`)
+        .prepare<
+          SQLInputValue | undefined,
+          { n: number }
+        >(`SELECT COUNT(*) AS n FROM projects`)
         .get()?.n,
     ).toBe(0)
     db.close()
@@ -476,7 +485,7 @@ describe('守卫语句：columnGuard 命中跳过 / 未命中执行', () => {
     expect(
       db
         .prepare<
-          unknown[],
+          SQLInputValue | undefined,
           { v: number }
         >(`SELECT MAX(version) AS v FROM schema_meta`)
         .get()?.v,
@@ -510,8 +519,10 @@ describe('v2 worktree_dir 列迁移（守卫式 ALTER + 存量回填默认绝对
     ).run()
     const row = db
       .prepare<
-        unknown[],
-        { worktree_dir: string }
+        SQLInputValue | undefined,
+        {
+          worktree_dir: string
+        }
       >(`SELECT worktree_dir FROM projects WHERE id='pn'`)
       .get()
     expect(row?.worktree_dir).toBe('')
@@ -531,8 +542,11 @@ describe('v2 worktree_dir 列迁移（守卫式 ALTER + 存量回填默认绝对
     const db = openDatabase(path)
     const rows = db
       .prepare<
-        unknown[],
-        { id: string; worktree_dir: string }
+        SQLInputValue | undefined,
+        {
+          id: string
+          worktree_dir: string
+        }
       >(`SELECT id, worktree_dir FROM projects ORDER BY id`)
       .all()
     expect(rows).toEqual([
@@ -570,8 +584,11 @@ describe('迁移指纹守卫：记录 / 校验 / 篡改拒开 / 回填幂等', (
     const db = openDatabase(dbPath())
     const rows = db
       .prepare<
-        unknown[],
-        { version: number; digest: string }
+        SQLInputValue | undefined,
+        {
+          version: number
+          digest: string
+        }
       >(`SELECT version, digest FROM migration_digests`)
       .all()
     expect(rows.map((r) => r.version)).toEqual(
@@ -617,7 +634,7 @@ describe('迁移指纹守卫：记录 / 校验 / 篡改拒开 / 回填幂等', (
     expect(
       check
         .prepare<
-          unknown[],
+          SQLInputValue | undefined,
           { v: number }
         >(`SELECT MAX(version) AS v FROM schema_meta`)
         .get()?.v,
@@ -651,7 +668,7 @@ describe('迁移指纹守卫：记录 / 校验 / 篡改拒开 / 回填幂等', (
     })
     const rows = db1
       .prepare<
-        unknown[],
+        SQLInputValue | undefined,
         { version: number }
       >(`SELECT version FROM migration_digests`)
       .all()
@@ -665,7 +682,7 @@ describe('迁移指纹守卫：记录 / 校验 / 篡改拒开 / 回填幂等', (
     expect(
       db2
         .prepare<
-          unknown[],
+          SQLInputValue | undefined,
           { n: number }
         >(`SELECT COUNT(*) AS n FROM migration_digests`)
         .get(),
@@ -723,7 +740,7 @@ describe('迁移前自动备份（VACUUM INTO，按目标版本覆盖，失败 f
     expect(
       check
         .prepare<
-          unknown[],
+          SQLInputValue | undefined,
           { v: number }
         >(`SELECT MAX(version) AS v FROM schema_meta`)
         .get()?.v,
@@ -731,9 +748,13 @@ describe('迁移前自动备份（VACUUM INTO，按目标版本覆盖，失败 f
     expect(
       check
         .prepare<
-          unknown[],
-          { n: number }
-        >(`SELECT COUNT(*) AS n FROM pragma_table_info('alt_widgets') WHERE name='extra'`)
+          SQLInputValue | undefined,
+          {
+            n: number
+          }
+        >(
+          `SELECT COUNT(*) AS n FROM pragma_table_info('alt_widgets') WHERE name='extra'`,
+        )
         .get()?.n,
     ).toBe(0)
     check.close()
@@ -770,7 +791,7 @@ describe('迁移原子性 + defer_foreign_keys', () => {
     expect(
       check
         .prepare<
-          unknown[],
+          SQLInputValue | undefined,
           { v: number }
         >(`SELECT MAX(version) AS v FROM schema_meta`)
         .get()?.v,
@@ -778,24 +799,30 @@ describe('迁移原子性 + defer_foreign_keys', () => {
     expect(
       check
         .prepare<
-          unknown[],
-          { n: number }
+          SQLInputValue | undefined,
+          {
+            n: number
+          }
         >(`SELECT COUNT(*) AS n FROM sqlite_master WHERE name='alt_gadgets'`)
         .get()?.n,
     ).toBe(0)
     expect(
       check
         .prepare<
-          unknown[],
-          { n: number }
+          SQLInputValue | undefined,
+          {
+            n: number
+          }
         >(`SELECT COUNT(*) AS n FROM alt_widgets WHERE id='w1'`)
         .get()?.n,
     ).toBe(1)
     expect(
       check
         .prepare<
-          unknown[],
-          { n: number }
+          SQLInputValue | undefined,
+          {
+            n: number
+          }
         >(`SELECT COUNT(*) AS n FROM migration_digests WHERE version=2`)
         .get()?.n,
     ).toBe(0)
@@ -823,8 +850,10 @@ describe('迁移原子性 + defer_foreign_keys', () => {
     expect(
       db
         .prepare<
-          unknown[],
-          { n: number }
+          SQLInputValue | undefined,
+          {
+            n: number
+          }
         >(`SELECT COUNT(*) AS n FROM pragma_foreign_key_check`)
         .get()?.n,
     ).toBe(0)

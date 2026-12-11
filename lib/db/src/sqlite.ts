@@ -3,17 +3,18 @@
 // 工厂导出启停循环崩溃）。内置模块不走磁盘 CJS 装载 → hookCommonJsLoad 无物可包。
 // 官方同款实锚：@deepseek-ai/dsh-session-query-sqlite 运行时亦为 node:sqlite DatabaseSync。
 //
-// API 覆盖面（全仓 better-sqlite3 用点普查——1.40 映射清单）：
-// - new Database(file, { readonly, fileMustExist }) → DatabaseSync(file, { readOnly })
-// - prepare<P,R>().run/get/all（匿名 ? 位置绑定 + 具名 :name 对象绑定，语义一致）
-// - exec / transaction(fn)（BEGIN/COMMIT/ROLLBACK + 嵌套 SAVEPOINT + .immediate()）/
-//   pragma(source, { simple }) / close / open
+// API 覆盖面（全仓 better-sqlite3 用点普查——1.40 映射清单）：构造器选项、prepare().run/get/all、
+// exec / transaction（BEGIN/COMMIT/ROLLBACK + 嵌套 SAVEPOINT + .immediate()）、pragma、close/open——语义逐项对齐。
 // 差异吸收（对调用方零感知）：
-// - 错误 code 重映射：node:sqlite 统一 ERR_SQLITE_ERROR，按 message 前缀回填
-//   SQLITE_CONSTRAINT_* 扩展码（UNIQUE/PRIMARYKEY/FOREIGNKEY/NOTNULL/CHECK）——
-//   消息文本与 better-sqlite3 逐字一致，判据面零改动；
+// - 错误 code 重映射：node:sqlite 统一 ERR_SQLITE_ERROR，按 message 前缀回填 SQLITE_CONSTRAINT_*
+//   扩展码（UNIQUE/PRIMARYKEY/FOREIGNKEY/NOTNULL/CHECK）——消息文本与 better-sqlite3 逐字一致；
 // - 事务窗口同步铁律不变：DatabaseSync 同步 API，fn 内不得 await（bug 46f106c5 纪律承袭）。
-import { DatabaseSync } from 'node:sqlite'
+import {
+  DatabaseSync,
+  type SQLInputValue,
+  type SQLOutputValue,
+  type StatementResultingChanges,
+} from 'node:sqlite'
 
 /** run() 返回形状（与 better-sqlite3 RunResult 对齐——调用方按 changes/lastInsertRowid 消费）。 */
 export interface RunResult {
@@ -22,19 +23,87 @@ export interface RunResult {
 }
 
 /** prepare 语句形状（better-sqlite3 Statement 结构兼容面——泛型参数序 <Params, Result>）。 */
-export interface Statement<P = unknown[], R = Record<string, unknown>> {
-  run(...params: unknown[]): RunResult
-  get(...params: unknown[]): R | undefined
-  all(...params: unknown[]): R[]
+export interface Statement<
+  P = SQLInputValue | undefined,
+  R = Record<string, unknown>,
+> {
+  run(
+    first?:
+      | SQLInputValue
+      | undefined
+      | Readonly<Record<string, SQLInputValue | undefined>>,
+    ...rest: (SQLInputValue | undefined)[]
+  ): RunResult
+  get(
+    first?:
+      | SQLInputValue
+      | undefined
+      | Readonly<Record<string, SQLInputValue | undefined>>,
+    ...rest: (SQLInputValue | undefined)[]
+  ): R | undefined
+  all(
+    first?:
+      | SQLInputValue
+      | undefined
+      | Readonly<Record<string, SQLInputValue | undefined>>,
+    ...rest: (SQLInputValue | undefined)[]
+  ): R[]
   /** 原始 SQL 文本（better-sqlite3 Statement.source 对齐——字面量同源 pin 消费）。 */
   readonly source: string
   /** 泛型参数仅承载类型标注（结构兼容 better-sqlite3 Statement<Binding, Result> 用法）。 */
   readonly __params?: P
 }
 
+type BindingValue = SQLInputValue | undefined
+type NamedBindings = Readonly<Record<string, BindingValue>>
+
 /** 绑定参数归一：undefined → null（better-sqlite3 语义——省略的可选绑定列落 NULL）。 */
-function normalizeParams(params: unknown[]): unknown[] {
+function normalizeParams(params: readonly BindingValue[]): SQLInputValue[] {
   return params.map((p) => (p === undefined ? null : p))
+}
+
+function normalizeNamedParams(
+  named: NamedBindings,
+): Record<string, SQLInputValue> {
+  const out: Record<string, SQLInputValue> = {}
+  for (const [key, value] of Object.entries(named)) {
+    out[key] = value === undefined ? null : value
+  }
+  return out
+}
+
+/** 具名绑定判定（与 node:sqlite 自身路由一致：非 view 的对象按具名参数消费）。 */
+function isNamedBindings(
+  p: BindingValue | NamedBindings | undefined,
+): p is NamedBindings {
+  return (
+    p !== null &&
+    p !== undefined &&
+    typeof p === 'object' &&
+    !ArrayBuffer.isView(p)
+  )
+}
+
+/** 首参非具名时还原位置绑定序列（无参与显式首参 undefined 区分）。 */
+function positionalParams(
+  first: BindingValue | NamedBindings | undefined,
+  rest: readonly BindingValue[],
+): BindingValue[] {
+  if (first !== undefined && !isNamedBindings(first)) return [first, ...rest]
+  return rest.length === 0 ? [] : [undefined, ...rest]
+}
+
+/** run 结果对齐：官方 changes 为 number | bigint——全仓未启用 readBigInts，恒为 number。 */
+function runResultOf(r: StatementResultingChanges): RunResult {
+  return {
+    changes: typeof r.changes === 'bigint' ? Number(r.changes) : r.changes,
+    lastInsertRowid: r.lastInsertRowid,
+  }
+}
+
+/** 行记录对齐调用方注解形状 R——行值出自官方 SQLOutputValue 输出域，列类型由 R 注解自证。 */
+function rowAs<R>(row: Record<string, SQLOutputValue>): R {
+  return row as R
 }
 
 /** 错误扩展码回填（node:sqlite 统一 ERR_SQLITE_ERROR → better-sqlite3 语义 code）。 */
@@ -90,10 +159,7 @@ export class Database {
 
   /** 事务在场性（better-sqlite3 db.inTransaction 对齐——node:sqlite isTransaction 映射）。 */
   get inTransaction(): boolean {
-    return (
-      (this.#sync as unknown as { isTransaction?: boolean }).isTransaction ===
-      true
-    )
+    return this.#sync.isTransaction
   }
 
   /** 连接在场性（better-sqlite3 db.open 对齐——close 后 false）。 */
@@ -101,39 +167,42 @@ export class Database {
     return !this.#closed
   }
 
-  prepare<P = unknown[], R = Record<string, unknown>>(
+  prepare<P = SQLInputValue | undefined, R = Record<string, unknown>>(
     sql: string,
   ): Statement<P, R> {
     const st = this.#sync.prepare(sql)
     // better-sqlite3 具名绑定语义：对象参数允许携带多余键（未声明键被忽略）——node:sqlite
     // 默认逐键报错（Unknown named parameter），随语句开启 unknown-named 容忍对齐。
     st.setAllowUnknownNamedParameters(true)
-    const runFn = st.run.bind(st) as unknown as (
-      ...params: unknown[]
-    ) => RunResult
-    const getFn = st.get.bind(st) as unknown as (
-      ...params: unknown[]
-    ) => R | undefined
-    const allFn = st.all.bind(st) as unknown as (...params: unknown[]) => R[]
     return {
       source: sql,
-      run: (...params: unknown[]) => {
+      run: (first, ...rest) => {
         try {
-          return runFn(...normalizeParams(params))
+          return isNamedBindings(first)
+            ? runResultOf(st.run(normalizeNamedParams(first)))
+            : runResultOf(
+                st.run(...normalizeParams(positionalParams(first, rest))),
+              )
         } catch (e) {
           throw remapSqliteError(e)
         }
       },
-      get: (...params: unknown[]) => {
+      get: (first, ...rest) => {
         try {
-          return getFn(...normalizeParams(params))
+          const row = isNamedBindings(first)
+            ? st.get(normalizeNamedParams(first))
+            : st.get(...normalizeParams(positionalParams(first, rest)))
+          return row === undefined ? undefined : rowAs<R>(row)
         } catch (e) {
           throw remapSqliteError(e)
         }
       },
-      all: (...params: unknown[]) => {
+      all: (first, ...rest) => {
         try {
-          return allFn(...normalizeParams(params))
+          const rows = isNamedBindings(first)
+            ? st.all(normalizeNamedParams(first))
+            : st.all(...normalizeParams(positionalParams(first, rest)))
+          return rows.map((row) => rowAs<R>(row))
         } catch (e) {
           throw remapSqliteError(e)
         }
@@ -158,9 +227,7 @@ export class Database {
   pragma(source: string, options?: { simple?: boolean }): unknown {
     if (options?.simple === true) {
       try {
-        const row = this.#sync.prepare(`PRAGMA ${source}`).get() as
-          | Record<string, unknown>
-          | undefined
+        const row = this.#sync.prepare(`PRAGMA ${source}`).get()
         return row === undefined ? undefined : Object.values(row)[0]
       } catch (e) {
         throw remapSqliteError(e)
@@ -241,7 +308,7 @@ export class Database {
 export namespace Database {
   export type Database = DatabaseInstance
   export type Statement<
-    P = unknown[],
+    P = SQLInputValue | undefined,
     R = Record<string, unknown>,
   > = StatementApi<P, R>
   export type RunResult = RunResultApi

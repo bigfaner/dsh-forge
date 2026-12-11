@@ -6,6 +6,7 @@
 // 归并锚（plugin-project 1.7）：自 packages/core/src/db/open.ts git mv 迁入（零语义改动，
 // 增 I4 逐连接 foreign_keys 断言——RED 锚①）。
 import { createHash } from 'node:crypto'
+import type { SQLInputValue } from 'node:sqlite'
 import {
   constants,
   copyFileSync,
@@ -52,7 +53,7 @@ export interface OpenDatabaseOptions {
 function readCurrentVersion(db: Database.Database, domain?: string): number {
   const table = db
     .prepare<
-      unknown[],
+      SQLInputValue | undefined,
       { name: string }
     >(`SELECT name FROM sqlite_master WHERE type='table' AND name='schema_meta'`)
     .get()
@@ -61,13 +62,13 @@ function readCurrentVersion(db: Database.Database, domain?: string): number {
     domain !== undefined
       ? db
           .prepare<
-            unknown[],
+            SQLInputValue | undefined,
             { v: number | null }
           >(`SELECT MAX(version) AS v FROM schema_meta WHERE domain = ?`)
           .get(domain)
       : db
           .prepare<
-            unknown[],
+            SQLInputValue | undefined,
             { v: number | null }
           >(`SELECT MAX(version) AS v FROM schema_meta`)
           .get()
@@ -99,7 +100,7 @@ function hasTable(db: Database.Database, table: string): boolean {
   return (
     db
       .prepare<
-        unknown[],
+        SQLInputValue | undefined,
         { name: string }
       >(`SELECT name FROM sqlite_master WHERE type='table' AND name=?`)
       .get(table) !== undefined
@@ -155,7 +156,7 @@ function adoptLegacyRows(
   const digestRows = hasTable(db, 'migration_digests')
     ? db
         .prepare<
-          unknown[],
+          SQLInputValue | undefined,
           { version: number; digest: string }
         >(`SELECT version, digest FROM migration_digests WHERE domain = ''`)
         .all()
@@ -218,13 +219,13 @@ function verifyAndBootstrapDigests(
       domain !== undefined
         ? db
             .prepare<
-              unknown[],
+              SQLInputValue | undefined,
               { digest: string }
             >(`SELECT digest FROM migration_digests WHERE version = ? AND domain = ?`)
             .get(migration.version, domain)
         : db
             .prepare<
-              unknown[],
+              SQLInputValue | undefined,
               { digest: string }
             >(`SELECT digest FROM migration_digests WHERE version = ?`)
             .get(migration.version)
