@@ -13,7 +13,6 @@
     "lib/db/src/sqlite.ts": 7,
     "lib/diag/src/appender.test.ts": 4,
     "lib/diag/src/appender.ts": 6,
-    "lib/diag/src/diag.ts": 1,
     "lib/path/src/forge-dirs.test.ts": 2,
     "lib/path/src/forge-dirs.ts": 7,
     "lib/path/src/path-key.test.ts": 2,
