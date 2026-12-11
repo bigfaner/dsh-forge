@@ -14,7 +14,7 @@
       "sha256": "46382ecf7dbf726eed86971983d5122d8a79d6b72f3af0ed487cfc48d9b164c5",
       "approved": {
         "question": "lints/lint-all.mjs 磁盘内容与哈希基线不符（本任务未改动该文件，磁盘 = HEAD 提交内容；系先前「lint-selftest 并发互踩机械互斥」链锁落地（步骤清单含 comment-density / type-escape / long-function / selftest，全程持锁）提交后基线哈希未同步刷新），是否批准刷新其哈希基线？",
-        "answer": "批准——沿用用户 2026-12-09 对该改动的既有批准（「现在修（推荐）」：lint-all 全程持锁并向子步骤传 LINT_CHAIN_LOCK_HELD=1、步骤清单加入三条新 lint 与 selftest）；本次仅刷新哈希登记使基线与已批准并已提交的内容一致，无新的语义改动。",
+        "answer": "批准——2026-12-09 用户批准新增注释密度 lint 与类型逃逸 lint、2026-12-10 批准新增超长函数 lint（步骤清单加入三条新 lint 与 selftest 属其接入面），并沿用 2026-12-09 对链锁改动的既有批准（「现在修（推荐）」：lint-all 全程持锁并向子步骤传 LINT_CHAIN_LOCK_HELD=1）；本次仅刷新哈希登记使基线与已批准并已提交的内容一致，无新的语义改动。",
         "date": "2026-12-11"
       }
     },
@@ -126,7 +126,7 @@
       "sha256": "72fcc860a6e0bd956da654c3acd8a396d4cd0b33aa2dc3b8388641199d6ce597",
       "approved": {
         "question": "任务 plugins-lib-code-clean/4.1：lint-comment-density.mjs 入口在单独运行（isCli）时取 lint 链锁（与并发 lint-all / lint-selftest 互斥），是否批准改受保护的 lints/lint-comment-density.mjs？",
-        "answer": "批准（2026-12-10 用户批准改三条新 lint 入口取链锁、负样例接入 lint:selftest；改动仅 isCli 门控下经 acquireChainLock 取锁并挂 exit 释放，规则本体未动）。",
+        "answer": "批准（2026-12-09 用户批准新增注释密度 lint 并入根 lint 链；2026-12-10 用户批准三条新 lint 入口取链锁、负样例接入 lint:selftest；改动仅 isCli 门控下经 acquireChainLock 取锁并挂 exit 释放，规则本体未动）。",
         "date": "2026-12-11"
       }
     },
@@ -142,7 +142,7 @@
       "sha256": "650a31689765e0af93d96526b2c365045f75791ae7146b9193e591ba4d7938f9",
       "approved": {
         "question": "任务 plugins-lib-code-clean/4.1：lint-type-escape.mjs 入口在单独运行（isCli）时取 lint 链锁（与并发 lint-all / lint-selftest 互斥），是否批准改受保护的 lints/lint-type-escape.mjs？",
-        "answer": "批准（2026-12-10 用户批准改三条新 lint 入口取链锁、负样例接入 lint:selftest；改动仅 isCli 门控下经 acquireChainLock 取锁并挂 exit 释放，规则本体未动）。",
+        "answer": "批准（2026-12-09 用户批准新增类型逃逸 lint 并入根 lint 链；2026-12-10 用户批准三条新 lint 入口取链锁、负样例接入 lint:selftest；改动仅 isCli 门控下经 acquireChainLock 取锁并挂 exit 释放，规则本体未动）。",
         "date": "2026-12-11"
       }
     }
