@@ -1,4 +1,4 @@
-// 工作台桥服务单源（plugin-interaction-contract M3「window 全局替换为服务键」）：
+// 工作台桥服务单源（plugin-interaction-contract「window 全局替换为服务键」）：
 // 桥接口类型、ctx 服务键名、Context 可选属性声明、类型化取面函数、带身份判别的
 // 登记函数与订阅助手，全部落本模块——plugins 目录内不得再有同型镜像。
 //
@@ -191,7 +191,7 @@ export function provideWorkbenchBridge(
 ): WorkbenchBridgeRegistration {
   const existing = ctx.get(FORGE_WORKBENCH_SERVICE)
   if (existing !== undefined && liveOwnerOf(existing) !== undefined) {
-    // bug e1cb1993 诊断面：复用命中即留痕——旧实例晚于新实例卸载会把登记一并
+    // 诊断面：复用命中即留痕——旧实例晚于新实例卸载会把登记一并
     // 带走（桥永久缺席），取证锚 = 此 warn。
     diag?.({
       level: 'warn',
@@ -254,8 +254,8 @@ export interface WorkbenchBridgeStore {
  * - 桥缺席、提供方后装载、换代与卸载：由 cordis `internal/service` 事件驱动重探
  *   （仅订阅期间挂监听，末位订阅者退订即摘除）。注销会发两次通知，监听体经
  *   现取比对幂等——引用未变不派发。
- * Root cause: 此前以「cordis 对 ui 半无服务变更外推缝」为前提用 500ms 轮询探针，
- * 该读码结论与 cordis 源码不符（bug 24d1f26e）。
+ * 取径约束：cordis 服务变更的正确信号源是 `internal/service` 事件——「ui 半无服务变更
+ * 外推缝 + 轮询探针」的读码结论与 cordis 源码不符，弃用。
  */
 export function createWorkbenchBridgeStore(
   ctx: WorkbenchBridgeStoreCtxFace,
@@ -341,7 +341,7 @@ export function writeWorkbenchBridge(
 }
 
 /**
- * 持引用写前自检（消费方确需闭包持有桥引用时）：held 不再是现查结果 = 桥已失效
+ * 持引用写前自检（消费方确需闭包持有桥引用时）：held 与现查结果不一致 = 桥已失效
  * （提供方换代/卸载），留 warn 诊断并拒绝写入。
  */
 export function confirmWorkbenchBridgeLive(

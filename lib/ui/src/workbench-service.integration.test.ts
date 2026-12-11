@@ -1,4 +1,4 @@
-// 工作台桥取面与登记语义（plugin-interaction-contract M3——spec Goal 3 AC 3.1）：
+// 工作台桥取面与登记语义（plugin-interaction-contract——spec Goal 3 AC 3.1）：
 // 真实 cordis Context 组装 lib-ui 取面/登记/订阅助手，替身只有桥对象本身（手造普通
 // 对象，最小桥面 = 一个读法一个写法）。覆盖四种规定情形 + 提供方后装载 + 订阅助手
 // 换代收敛与缺席降级 + 失效桥写入 warn 诊断。

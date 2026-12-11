@@ -1,4 +1,4 @@
-// 插件间 UI 事件契约单源（plugin-interaction-contract M3 §事件类型化）。
+// 插件间 UI 事件契约单源（plugin-interaction-contract §事件类型化）。
 // slash/input-insert-* 是官方编辑器的 scoped bail 事件（官方 input.d.ts Events 契约）：
 // plugins 目录内只有发射点、无监听点。事件名与线载荷类型在本文件恰一处定义，
 // plugins 生产代码的接线实参一律经本文件导出的常量承担——事件名字面量或包内自定义
