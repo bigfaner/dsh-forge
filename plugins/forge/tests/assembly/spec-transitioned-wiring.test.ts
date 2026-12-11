@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
-import { Context } from '@deepseek-ai/cordis'
+import { Context, type Plugin } from '@deepseek-ai/cordis'
 import { DIAG_EVENT, type DiagEventPayload } from '@dsh-forge/lib-diag'
 import {
   FORGE_SPEC_TRANSITIONED,
@@ -43,9 +43,43 @@ interface DiagRecord {
   message: string
 }
 
+/** 工具入参（create_spec / transition_spec 两支） */
+interface CreateSpecArgs {
+  readonly cwd: string
+  readonly slug: string
+  readonly title: string
+  readonly goals: ReadonlyArray<{
+    readonly title: string
+    readonly acs: readonly string[]
+  }>
+  readonly docRelPath: string
+}
+
+interface TransitionSpecArgs {
+  readonly cwd: string
+  readonly slug: string
+  readonly to: string
+  readonly actor: string
+}
+
+type ToolArgs = CreateSpecArgs | TransitionSpecArgs
+
+interface ToolExecContext {
+  readonly agent: {
+    readonly session: {
+      readonly id: string
+      readonly header: { readonly cwd: string }
+    }
+  }
+}
+
 type ToolDef = {
   readonly name: string
-  execute: (a: unknown, e: unknown) => Promise<unknown>
+  execute: (args: ToolArgs, exec: ToolExecContext) => Promise<{ ok?: boolean }>
+}
+
+function execOf(cwd: string): ToolExecContext {
+  return { agent: { session: { id: 's1', header: { cwd } } } }
 }
 
 /** 真实 cordis Context：spec 真实插件 + forge apply 装配面装同一 root；
@@ -56,7 +90,6 @@ async function mountSpecAndForge(): Promise<{
   byName: Map<string, ToolDef>
   transitions: SpecTransitionedPayload[]
   diags: DiagRecord[]
-  dispose: () => Promise<void>
 }> {
   const rootPath = mkdtempSync(join(tmpdir(), 'spec-tx-forge-'))
   tempRoots.push(rootPath)
@@ -77,21 +110,20 @@ async function mountSpecAndForge(): Promise<{
     resolve('./plugins/spec/node_modules/@deepseek-ai/cordis/lib/index.js'),
   )
   const { Context: RealContext } = (await import(cordisUrl.href)) as {
-    Context: new () => Record<string, any>
+    Context: typeof Context
   }
   const rootCtx = new RealContext()
   const transitions: SpecTransitionedPayload[] = []
   const diags: DiagRecord[] = []
-  const on = rootCtx.on as unknown as (
-    event: string,
-    listener: (...args: unknown[]) => unknown,
-  ) => unknown
-  on(FORGE_SPEC_TRANSITIONED, (payload: unknown) => {
-    transitions.push(payload as SpecTransitionedPayload)
+  rootCtx.on(FORGE_SPEC_TRANSITIONED, (payload) => {
+    transitions.push(payload)
   })
-  on(DIAG_EVENT, (payload: unknown) => {
-    const p = payload as DiagEventPayload
-    diags.push({ event: p.event, level: p.level, message: p.message })
+  rootCtx.on(DIAG_EVENT, (payload: DiagEventPayload) => {
+    diags.push({
+      event: payload.event,
+      level: payload.level,
+      message: payload.message,
+    })
   })
   const registered: ToolDef[] = []
   rootCtx.reflect.provide('tools', {
@@ -112,10 +144,10 @@ async function mountSpecAndForge(): Promise<{
   // forge 侧：INV-3 安装互斥（聚合 apply 与 solo 成员互斥双向 loud-fail）——本贯通挂
   // apply 内的 M1 监听缝本体 registerSpecTransitionDiag（导出面，on + emitDiag 零注入缝），
   // 与真实 spec 插件共 ctx；聚合 apply 的互斥编排归 bundle 装载域，不在本测试面。
-  let forgeCtx: unknown
+  let forgeCtx: Context | undefined
   await rootCtx.plugin({
     name: 'forge-capture',
-    async apply(ctx: unknown) {
+    async apply(ctx: Context) {
       forgeCtx = ctx
     },
   })
@@ -123,68 +155,57 @@ async function mountSpecAndForge(): Promise<{
     forgeCtx as Parameters<typeof registerSpecTransitionDiag>[0],
   )
   rootCtx.reflect.provide('forge.projects', {})
-  await rootCtx.plugin(specPlugin as never, specConfig)
+  const specMount: Plugin = specPlugin
+  await rootCtx.plugin(specMount, specConfig)
   await tick()
   return {
-    root: rootCtx as unknown as Context,
+    root: rootCtx,
     rootPath,
     byName: new Map(registered.map((t) => [t.name, t])),
     transitions,
     diags,
-    dispose: async () => {
-      await rootCtx.dispose?.()
-    },
   }
-}
-
-function execOf(cwd: string): unknown {
-  return { agent: { session: { id: 's1', header: { cwd } } } }
 }
 
 describe('forge/spec-transitioned 贯通（真实 cordis Context——spec 真实流转 → forge 诊断）', () => {
   it('transition_spec 真实流转：forge 收到流转载荷 + 诊断面 spec-transition info（slug/from/to 入 message）', async () => {
     const m = await mountSpecAndForge()
-    try {
-      // eslint-disable-next-line no-console
-      // 发射方真实动作：spec 真实状态流转 draft → awaiting_approval → approved → in_progress
-      const created = (await m.byName.get('create_spec')!.execute(
-        {
-          cwd: m.rootPath,
-          slug: 'demo-spec',
-          title: '贯通',
-          goals: [{ title: '目标一', acs: ['判据 A'] }],
-          docRelPath: '.forge/specs/demo-spec/spec.md',
-        },
-        execOf(m.rootPath),
-      )) as { ok?: boolean }
-      expect(created.ok === undefined || created.ok).toBe(true)
-      for (const to of ['awaiting_approval', 'approved', 'in_progress']) {
-        await m.byName
-          .get('transition_spec')!
-          .execute(
-            { cwd: m.rootPath, slug: 'demo-spec', to, actor: 'plugin-tool' },
-            execOf(m.rootPath),
-          )
-      }
-      await tick()
-      // 监听方（forge）收到的载荷：每次真实流转一条，载荷四字段齐、projectKey 稳定
-      expect(m.transitions.length).toBeGreaterThanOrEqual(3)
-      const last = m.transitions[m.transitions.length - 1]!
-      expect(last.specSlug).toBe('demo-spec')
-      expect(last.from).toBe('approved')
-      expect(last.to).toBe('in_progress')
-      const key = m.transitions[0]!.projectKey
-      expect(key).toBeTruthy()
-      expect(m.transitions.every((p) => p.projectKey === key)).toBe(true)
-      // 诊断面（emitDiag 同径零注入缝）：每条流转一条 spec-transition info，message 含 slug/from/to
-      const hits = m.diags.filter((d) => d.event === 'spec-transition')
-      expect(hits.length).toBeGreaterThanOrEqual(3)
-      expect(hits.every((d) => d.level === 'info')).toBe(true)
-      expect(hits[hits.length - 1]!.message).toContain('demo-spec')
-      expect(hits[hits.length - 1]!.message).toContain('approved')
-      expect(hits[hits.length - 1]!.message).toContain('in_progress')
-    } finally {
-      await m.dispose()
+    // 发射方真实动作：spec 真实状态流转 draft → awaiting_approval → approved → in_progress
+    const created = await m.byName.get('create_spec')!.execute(
+      {
+        cwd: m.rootPath,
+        slug: 'demo-spec',
+        title: '贯通',
+        goals: [{ title: '目标一', acs: ['判据 A'] }],
+        docRelPath: '.forge/specs/demo-spec/spec.md',
+      },
+      execOf(m.rootPath),
+    )
+    expect(created.ok === undefined || created.ok).toBe(true)
+    for (const to of ['awaiting_approval', 'approved', 'in_progress']) {
+      await m.byName
+        .get('transition_spec')!
+        .execute(
+          { cwd: m.rootPath, slug: 'demo-spec', to, actor: 'plugin-tool' },
+          execOf(m.rootPath),
+        )
     }
+    await tick()
+    // 监听方（forge）收到的载荷：每次真实流转一条，载荷四字段齐、projectKey 稳定
+    expect(m.transitions.length).toBeGreaterThanOrEqual(3)
+    const last = m.transitions[m.transitions.length - 1]!
+    expect(last.specSlug).toBe('demo-spec')
+    expect(last.from).toBe('approved')
+    expect(last.to).toBe('in_progress')
+    const key = m.transitions[0]!.projectKey
+    expect(key).toBeTruthy()
+    expect(m.transitions.every((p) => p.projectKey === key)).toBe(true)
+    // 诊断面（emitDiag 同径零注入缝）：每条流转一条 spec-transition info，message 含 slug/from/to
+    const hits = m.diags.filter((d) => d.event === 'spec-transition')
+    expect(hits.length).toBeGreaterThanOrEqual(3)
+    expect(hits.every((d) => d.level === 'info')).toBe(true)
+    expect(hits[hits.length - 1]!.message).toContain('demo-spec')
+    expect(hits[hits.length - 1]!.message).toContain('approved')
+    expect(hits[hits.length - 1]!.message).toContain('in_progress')
   })
 })

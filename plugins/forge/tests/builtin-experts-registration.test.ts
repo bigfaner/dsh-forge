@@ -36,14 +36,14 @@ function makeBus(opts?: { brokenEmit?: boolean }): {
   const declarations: Declaration[] = []
   const requestTriggers: Array<() => void> = []
   const diag: DiagCall[] = []
-  const ctx = {
-    emit: (event: string, payload: unknown) => {
+  const ctx: Parameters<typeof declareBuiltinExpertsRoot>[0] = {
+    emit: (event, payload) => {
       if (opts?.brokenEmit === true) throw new Error('boom')
       if (event === FORGE_EXPERT_ROOT_DECLARED)
         declarations.push(payload as Declaration)
       else if (event === 'diag/log') diag.push(payload as DiagCall)
     },
-    on: (event: string, listener: (payload: unknown) => unknown) => {
+    on: (event, listener) => {
       if (event === FORGE_EXPERT_ROOTS_REQUEST)
         requestTriggers.push(() => listener({}))
       return () => {}
@@ -69,14 +69,8 @@ describe('declareBuiltinExpertsRoot（expert-root-declared 声明广播）', () 
 
   it('ctx.emit 缺席：fail-soft 不抛、零声明', () => {
     const broken = makeBus()
-    expect(() =>
-      declareBuiltinExpertsRoot({
-        ...broken.ctx,
-        emit: undefined as unknown as Parameters<
-          typeof declareBuiltinExpertsRoot
-        >[0]['emit'],
-      }),
-    ).not.toThrow()
+    Reflect.deleteProperty(broken.ctx, 'emit')
+    expect(() => declareBuiltinExpertsRoot(broken.ctx)).not.toThrow()
     expect(broken.declarations).toHaveLength(0)
   })
 

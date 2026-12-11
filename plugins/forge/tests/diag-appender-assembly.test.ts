@@ -34,13 +34,13 @@ function tmpHome(): string {
 /** 真实 cordis Context：mini-plugin 捕获 forge apply 的作用域 ctx */
 async function capturePluginCtx(home: string | undefined): Promise<{
   root: Context
-  pluginCtx: unknown
+  pluginCtx: Context | undefined
 }> {
   const root = new Context()
-  let pluginCtx: unknown
+  let pluginCtx: Context | undefined
   await root.plugin({
     name: 'forge-diag-capture',
-    async apply(ctx: unknown) {
+    async apply(ctx: Context) {
       pluginCtx = ctx
     },
   })

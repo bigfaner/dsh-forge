@@ -36,19 +36,12 @@ const FIVE = [
 function makeCtx(opts: { memberPresent?: boolean } = {}) {
   const diag: Array<{ event: string; level?: string }> = []
   const provide = vi.fn()
-  const listeners = new Map<string, Array<(...args: unknown[]) => unknown>>()
+  const listeners = new Map<string, Array<Parameters<PluginEventOn>[1]>>()
   const asked: string[] = []
-  const on: PluginEventOn = (event, listener) => {
-    const list = listeners.get(event) ?? []
-    list.push(listener)
-    listeners.set(event, list)
-    return () => {
-      const at = list.indexOf(listener)
-      if (at >= 0) list.splice(at, 1)
-    }
-  }
-  const ctx = {
-    bail: (event: string, payload: unknown): unknown => {
+  const ctx: Parameters<typeof apply>[0] & {
+    reflect: { provide: typeof provide; get: () => undefined }
+  } = {
+    bail: (event, payload) => {
       if (event !== FORGE_PLUGIN_PRESENCE_QUERY) return undefined
       const query = payload as { plugin: string }
       asked.push(query.plugin)
@@ -64,9 +57,17 @@ function makeCtx(opts: { memberPresent?: boolean } = {}) {
         ? { present: true }
         : undefined
     },
-    on,
+    on: (event, listener) => {
+      const list = listeners.get(event) ?? []
+      list.push(listener)
+      listeners.set(event, list)
+      return () => {
+        const at = list.indexOf(listener)
+        if (at >= 0) list.splice(at, 1)
+      }
+    },
     reflect: { provide, get: () => undefined },
-    emit: (event: string, payload: unknown) => {
+    emit: (event, payload) => {
       const diagPayload = payload as { event?: string; level?: string }
       diag.push({ event: diagPayload.event ?? event, level: diagPayload.level })
       return diagPayload

@@ -43,7 +43,7 @@ function makeSharedHost(): {
   busEmit: PluginEventEmit
   makeCtx(): { emit: PluginEventEmit; on: PluginEventOn }
 } {
-  const listeners = new Map<string, Array<(payload: unknown) => unknown>>()
+  const listeners = new Map<string, Array<Parameters<PluginEventOn>[1]>>()
   const busOn: PluginEventOn = (event, listener) => {
     const list = listeners.get(event) ?? []
     list.push(listener)

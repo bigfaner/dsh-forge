@@ -28,19 +28,17 @@ async function mountForgeOnRealContext(): Promise<{
 }> {
   const root = new Context()
   const diags: DiagRecord[] = []
-  // diag/log 不在 cordis Events 声明域（lib 侧诊断域）——诊断面订阅走窄面 cast（HostCtx.on 同形）
-  const on = root.on as unknown as (
-    event: string,
-    listener: (...args: unknown[]) => unknown,
-  ) => () => unknown
-  on(DIAG_EVENT, (payload: unknown) => {
-    const p = payload as DiagEventPayload
-    diags.push({ event: p.event, level: p.level, message: p.message })
+  root.on(DIAG_EVENT, (payload: DiagEventPayload) => {
+    diags.push({
+      event: payload.event,
+      level: payload.level,
+      message: payload.message,
+    })
   })
-  let pluginCtx: unknown
+  let pluginCtx: Context | undefined
   await root.plugin({
     name: 'forge-capture',
-    async apply(ctx: unknown) {
+    async apply(ctx: Context) {
       pluginCtx = ctx
     },
   })

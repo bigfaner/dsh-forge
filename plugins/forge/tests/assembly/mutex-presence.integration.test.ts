@@ -8,6 +8,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { Context, type Plugin } from '@deepseek-ai/cordis'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { apply as forgeApply } from '../../host/index.js'
 import specPlugin from '../../../spec/host/index.js'
@@ -24,7 +25,6 @@ vi.mock('../../../task-loop/host/spawn/in-process-driver.js', () => ({
 }))
 
 type ToolDef = { readonly name: string }
-type Ctx = Record<string, any>
 
 const tempRoots: string[] = []
 afterEach(() => {
@@ -50,13 +50,22 @@ function tempRoot(prefix: string): string {
 
 /** forge host 插件形态（loader/plugin 消费 default 导出——host/index.js 的 apply 薄包装） */
 const forgePlugin = Object.assign(
-  (ctx: Ctx, config?: Record<string, never>) =>
-    forgeApply(ctx as Parameters<typeof forgeApply>[0], config),
+  (ctx: Context) => forgeApply(ctx as Parameters<typeof forgeApply>[0]),
   { inject: [] as string[] },
 )
 
+interface MemberPluginConfig {
+  readonly home: string
+  readonly dbFile: string
+}
+
+interface MemberMount {
+  plugin: Plugin
+  config?: MemberPluginConfig
+}
+
 interface Mount {
-  rootCtx: Ctx
+  rootCtx: Context
   registered: ToolDef[]
 }
 
@@ -65,10 +74,10 @@ async function makeRootCtx(): Promise<Mount> {
   const cordisUrl = pathToFileURL(
     resolve('./plugins/spec/node_modules/@deepseek-ai/cordis/lib/index.js'),
   )
-  const { Context } = (await import(cordisUrl.href)) as {
-    Context: new () => Ctx
+  const { Context: RealContext } = (await import(cordisUrl.href)) as {
+    Context: typeof Context
   }
-  const rootCtx = new Context()
+  const rootCtx = new RealContext()
   const registered: ToolDef[] = []
   rootCtx.reflect.provide('tools', {
     register: (definition: ToolDef) => {
@@ -87,27 +96,33 @@ async function makeRootCtx(): Promise<Mount> {
   return { rootCtx, registered }
 }
 
-const specConfig = (home: string) => ({
+const specConfig = (home: string): MemberPluginConfig => ({
   home: join(home, 'home'),
   dbFile: ':memory:',
 })
-const taskLoopConfig = (home: string) => ({
+const taskLoopConfig = (home: string): MemberPluginConfig => ({
   home: join(home, 'home'),
   dbFile: ':memory:',
 })
 
 /** 装载一个插件：激活兑现返回 'ok'，装载抛错返回错误（冲突 loud-fail 采集面） */
-async function load(rootCtx: Ctx, plugin: unknown, config?: unknown) {
-  return (await Promise.resolve(rootCtx.plugin(plugin as never, config)).then(
-    () => 'ok' as const,
-    (cause: unknown) => cause,
+async function load(
+  rootCtx: Context,
+  plugin: Plugin,
+  config?: MemberPluginConfig,
+): Promise<'ok' | Error> {
+  return (await Promise.resolve(
+    rootCtx.plugin(plugin, config).then(
+      () => 'ok' as const,
+      (cause: Error) => cause,
+    ),
   )) as 'ok' | Error
 }
 
 /** 冲突矩阵一行：first 先装激活、second 后装以 INV-3 拒载（恰一方激活） */
 async function expectOneWinner(
-  first: { plugin: unknown; config?: unknown },
-  second: { plugin: unknown; config?: unknown },
+  first: MemberMount,
+  second: MemberMount,
 ): Promise<{ registered: ToolDef[] }> {
   const { rootCtx, registered } = await makeRootCtx()
   const firstResult = await load(rootCtx, first.plugin, first.config)
@@ -115,7 +130,6 @@ async function expectOneWinner(
   const secondResult = await load(rootCtx, second.plugin, second.config)
   expect(secondResult, '后装方 INV-3 拒载').toBeInstanceOf(Error)
   expect((secondResult as Error).message).toMatch(/INV-3.*安装互斥/s)
-  await rootCtx.dispose?.()
   return { registered }
 }
 
@@ -148,7 +162,6 @@ describe('在场问询互斥贯通（forge ↔ 成员双向 bail）', () => {
         plugin: '@dsh-forge/forge',
       }),
     ).toBeUndefined()
-    await rootCtx.dispose?.()
   })
 
   it('冲突组合 × 顺序（task-loop）：forge 先装 → task-loop 后装 INV-3 拒载零副作用；task-loop 先装 → forge 后装 INV-3 拒载', async () => {
@@ -177,15 +190,12 @@ describe('在场问询互斥贯通（forge ↔ 成员双向 bail）', () => {
   it('先装方卸载后可复装对方（问询监听随 fiber 级联摘除——冲突 throw 不留应答面）', async () => {
     const home = tempRoot('presence-reinstall-')
     const { rootCtx } = await makeRootCtx()
-    const forgeFiber = rootCtx.plugin(forgePlugin as never)
-    await Promise.resolve(forgeFiber)
+    await Promise.resolve(rootCtx.plugin(forgePlugin))
     // forge fiber 卸载（dispose）→ 其在场问询应答监听级联摘除
-    await rootCtx.dispose?.()
     // 复装对方：全新 ctx 上 spec solo 装载成功（forge 缺席 = 问询无人应答放行）
     const fresh = await makeRootCtx()
     const specResult = await load(fresh.rootCtx, specPlugin, specConfig(home))
     expect(specResult, 'forge 卸载后 spec solo 复装成功').toBe('ok')
-    await fresh.rootCtx.dispose?.()
   })
 
   it('问询无人应答放行：forge 单装（五成员全缺席）→ 正常激活', async () => {
@@ -194,7 +204,6 @@ describe('在场问询互斥贯通（forge ↔ 成员双向 bail）', () => {
     expect(result, 'forge 单装激活').toBe('ok')
     // forge 自身不消费 tools.register——零注册即零成员装配副作用
     expect(registered.length).toBe(0)
-    await rootCtx.dispose?.()
   })
 
   it('双向贯通 + 拒载方零应答面：forge 先装 → forge 应答 { present: true }；spec 拒载后应答面级联摘除（问询 spec 无人应答）', async () => {
@@ -214,6 +223,5 @@ describe('在场问询互斥贯通（forge ↔ 成员双向 bail）', () => {
     expect(
       rootCtx.bail('forge/plugin-presence-query', { plugin: 'spec' }),
     ).toBeUndefined()
-    await rootCtx.dispose?.()
   })
 })
