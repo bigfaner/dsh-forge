@@ -24,6 +24,7 @@
 import { readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { acquireChainLock } from './lint-chain-lock.mjs'
 import { stripForScan } from './lint-weak-assertions.mjs'
 import {
   compareCountBaseline,
@@ -255,4 +256,9 @@ function main() {
 const isCli =
   process.argv[1] !== undefined &&
   resolve(process.argv[1]) === fileURLToPath(import.meta.url)
-if (isCli) main()
+if (isCli) {
+  // 单独运行时取 lint 链锁（与并发的 lint-all / lint-selftest 互斥；由 lint-all 拉起时锁在父进程，acquire 为空操作）
+  const releaseChainLock = acquireChainLock(ROOT, 'lint-type-escape')
+  process.on('exit', releaseChainLock)
+  main()
+}

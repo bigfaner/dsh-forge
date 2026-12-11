@@ -3,12 +3,14 @@
 //   种植违规样例文件（`_lintneg_*` 前缀，落在真实目录树上以命中 override 文件域）
 //   → 分别断言被 oxlint（依赖铁律）/ lint-imports（plugins 只依赖 lib + lib-api 裸根）/ lint-shell-spawn（禁包 cmd 壳 + shell 包装须隐藏窗口）/
 //     lint-weak-assertions（测试禁 toBeTruthy / toBeFalsy / toBeDefined 弱断言）/
-//     lint-tool-schema（工具须 defineTool + 嵌套 object 开放）
+//     lint-tool-schema（工具须 defineTool + 嵌套 object 开放）/
+//     lint-comment-density（注释密度基线三态 + 新路径阈值）/ lint-type-escape（类型逃逸计数）/
+//     lint-long-function（超长函数 ≥120 行）
 //     拦截（含预期 message）
 //   → 清理（finally；下次运行前还会先清扫残留）。
 // 对应任务 AC「违规样例文件被 lint 拦截（负样例自证后删除）」的自动化常驻版。
 // 令牌 lint（lint-tokens）已随 apps/web 退役（1.8 整件删除），令牌面样例随之移除。
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import {
   chmodSync,
   existsSync,
@@ -33,9 +35,10 @@ import { acquireChainLock } from './lint-chain-lock.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
-// 由 lint-all 拉起时环境变量已声明锁由父进程持有；单独运行时取锁，超时即抛错退出
-const releaseChainLock = acquireChainLock(ROOT, 'lint-selftest')
-process.on('exit', releaseChainLock)
+// 由 lint-all 拉起时环境变量已声明锁由父进程持有；单独运行时取锁，超时即抛错退出。
+// 释放句柄保存在 let 绑定：链锁自证块临时释放自身锁后须重新取锁（exit 钩子经闭包取最新句柄）。
+let releaseChainLock = acquireChainLock(ROOT, 'lint-selftest')
+process.on('exit', () => releaseChainLock())
 
 /** 递归清除只读位（临时 git 仓库的对象文件带只读位，Windows 上 rmSync 删只读文件报 EPERM） */
 function clearReadOnly(dir) {
@@ -56,6 +59,13 @@ function clearReadOnly(dir) {
       }
     }
   }
+}
+
+/** 超长函数夹具程序化生成：函数体 lineCount-2 行赋值语句，声明行到结束行恰为 lineCount 行 */
+function genLongFnSource(lineCount) {
+  const body = []
+  for (let i = 0; i < lineCount - 2; i++) body.push(`  const v${i} = ${i}`)
+  return `export const gen = () => {\n${body.join('\n')}\n}\n`
 }
 
 // ox：期望 oxlint 拦截的 message 片段；imp：期望 lint-imports 拦截的 message 片段
@@ -279,6 +289,82 @@ it('pos', () => {
 `,
     weakClean: true,
   },
+  // —— 注释密度面（lint-comment-density）夹具：注释行计数手工核定（基线登记见自证块）——
+  {
+    // 负样例：基线登记 2、实际 3 行 → 超基线报红
+    path: 'plugins/forge/host/_lintneg_comment_over.ts',
+    code: `// c1\n// c2\n// c3\nexport const a = 1\n`,
+  },
+  {
+    // 正样例：基线登记与实际等值 → 放行
+    path: 'plugins/forge/host/_lintpos_comment_equal.ts',
+    code: `// e1\nexport const b = 2\n`,
+  },
+  {
+    // 负样例：基线登记 2、实际 1 行 → 提示下调（只减不增）
+    path: 'plugins/forge/host/_lintneg_comment_down.ts',
+    code: `// d1\nexport const c = 3\n`,
+  },
+  {
+    // 负样例：基线登记 1、实际 0 行 → 提示删条目（缩空即删）
+    path: 'plugins/forge/host/_lintneg_comment_zero.ts',
+    code: `export const d = 4\n`,
+  },
+  {
+    // 负样例：不在基线的新路径，注释行超 max(1, 非空行的 5%) → 报红；
+    // movedSplit 放行轮里对同文件断言不再报红
+    path: 'plugins/forge/host/_lintneg_comment_newpath.ts',
+    code: `// n1\n// n2\n// n3\nexport const e = 5\n`,
+  },
+  // —— 类型逃逸面（lint-type-escape）夹具 ——
+  {
+    // 负样例：any 系（: any / as any）与 unknown 系（: unknown / unknown[] / as unknown as X）
+    // 各命中一处、as unknown as X 只计一次 → 共 5 处（基线登记 4）
+    path: 'plugins/forge/host/_lintneg_type_escape_words.ts',
+    code: `export const a: any = 1\nexport const b = x as any\nexport const c: unknown = 1\nexport const d: unknown[] = []\nexport const e = y as unknown as string\n`,
+  },
+  {
+    // 正样例：测试文件带理由的 @ts-expect-error（单独成行写在代码上一行）放行
+    path: 'plugins/forge/host/_lintpos_type_escape_test_reason.test.ts',
+    code: `// @ts-expect-error 断言此处应当编译报错\nconst bad = 1 as never\nexport {}\n`,
+  },
+  {
+    // 负样例：测试文件无理由的 @ts-expect-error 计入
+    path: 'plugins/forge/host/_lintneg_type_escape_test_noreason.test.ts',
+    code: `// @ts-expect-error\nconst bad = 1 as never\nexport {}\n`,
+  },
+  {
+    // 负样例：源码文件的 @ts-expect-error（即便带理由）计入
+    path: 'plugins/forge/host/_lintneg_type_escape_src_directive.ts',
+    code: `// @ts-expect-error 源码文件禁止\nconst bad = 1 as never\nexport {}\n`,
+  },
+  {
+    // 正样例：同形词（many/company）/对象键（any:）/T extends object/字符串内提及/expect.any( 均不计
+    path: 'plugins/forge/host/_lintpos_type_escape_shapes.ts',
+    code: `export const many = 1\nexport const obj = { any: 1, company: 2 }\nexport function f<T extends object>(x: T) {\n  return x\n}\nconst s = 'any unknown here'\nexport const m = expect.any(Number)\n`,
+  },
+  {
+    // 正样例（已知边界固化）：stripForScan 不识别正则字面量，/'/ 的引号被当字符串起点，
+    // 其后文本被当字符串内容置空——其后的 any 不被计数。固化当前行为：整文件 0 命中。
+    path: 'plugins/forge/host/_lintpos_type_escape_regex_boundary.ts',
+    code: `export const re = /'/\nconst swallowed = x as any\nexport const u = re\n`,
+  },
+  // —— 超长函数面（lint-long-function）夹具：函数体由 genLongFnSource 程序化生成 ——
+  {
+    // 正样例：119 行函数不报（阈值 ≥120 才计）
+    path: 'plugins/forge/host/_lintpos_longfn_119.ts',
+    code: genLongFnSource(119),
+  },
+  {
+    // 负样例：120 行函数报红
+    path: 'plugins/forge/host/_lintneg_longfn_120.ts',
+    code: genLongFnSource(120),
+  },
+  {
+    // 正样例：测试文件不在超长函数扫描面（130 行函数放行）
+    path: 'plugins/forge/host/_lintpos_longfn_test.test.ts',
+    code: genLongFnSource(130),
+  },
 ]
 
 function sweep() {
@@ -303,6 +389,8 @@ function sweep() {
 function runNode(script, args = []) {
   return spawnSync(process.execPath, [join(ROOT, script), ...args], {
     cwd: ROOT,
+    // 自证进程自身持锁（或由 lint-all 父进程持锁），子步骤声明不重复取锁
+    env: { ...process.env, LINT_CHAIN_LOCK_HELD: '1' },
     encoding: 'utf8',
     maxBuffer: 16 * 1024 * 1024,
     windowsHide: true,
@@ -326,6 +414,18 @@ function runOxlint(paths) {
 
 let verified = 0
 let failed = false
+
+/** selftest 断言助手：ok 计 verified，否则记 failed 并打印细节（detail 可省） */
+function assertHit(ok, msg, detail) {
+  if (ok) {
+    verified++
+    console.log(`[selftest] ok ${msg}`)
+  } else {
+    failed = true
+    console.error(`[selftest] FAIL ${msg}`)
+    if (detail !== undefined) console.error(detail)
+  }
+}
 
 /** 真树 lints/*.mjs 哈希快照：基线面负样例全程在临时副本上构造，快照兜底证明真树零触碰 */
 function snapshotLintsHashes() {
@@ -543,6 +643,206 @@ try {
         verified++
         console.log(`[selftest] ok ${rel2} → weak-assertions-lint 放行`)
       }
+    }
+  }
+  // —— 注释密度面（lint-comment-density）：计数级基线三态矩阵 + 新路径两条规则。
+  //     真实基线临时挪走（.selftest-stash），夹具基线写回正位；清理放 finally（BUG_LESSON a158ecbf）。
+  {
+    const realBase = join(ROOT, 'lints', 'lint-comment-density.baseline.json')
+    const stashAbs = realBase + '.selftest-stash'
+    const hadReal = existsSync(realBase)
+    renameSync(realBase, stashAbs)
+    try {
+      // 基线缺席容忍：不报「路径不存在」，报告不拦截，退出 0
+      const absent = runNode('lints/lint-comment-density.mjs')
+      const absentOut = `${absent.stdout ?? ''}${absent.stderr ?? ''}`
+      assertHit(
+        absent.status === 0 && absentOut.includes('比对未启用'),
+        '基线缺席 → comment-density-lint 容忍并正常运行',
+        `exit=${absent.status}\n${absentOut.split('\n').slice(0, 12).join('\n')}`,
+      )
+      // 空对象基线 → 报错要求删除基线文件（缩空即删基线），非零退出
+      writeFileSync(realBase, '{}', 'utf8')
+      const empty = runNode('lints/lint-comment-density.mjs')
+      const emptyOut = `${empty.stdout ?? ''}${empty.stderr ?? ''}`
+      assertHit(
+        empty.status !== 0 && emptyOut.includes('删除基线文件'),
+        '空对象基线 → comment-density-lint 报错要求删除',
+        `exit=${empty.status}\n${emptyOut.split('\n').slice(0, 12).join('\n')}`,
+      )
+      // 三态矩阵轮：登记 over=2 / equal=1 / down=2 / zero=1（新路径阈值规则同时在位）
+      const writeFixtureBase = (files) =>
+        writeFileSync(
+          realBase,
+          `${JSON.stringify({ comment: 'selftest', files })}\n`,
+          'utf8',
+        )
+      writeFixtureBase({
+        'plugins/forge/host/_lintneg_comment_over.ts': 2,
+        'plugins/forge/host/_lintpos_comment_equal.ts': 1,
+        'plugins/forge/host/_lintneg_comment_down.ts': 2,
+        'plugins/forge/host/_lintneg_comment_zero.ts': 1,
+      })
+      const matrix = runNode('lints/lint-comment-density.mjs')
+      const matrixOut = `${matrix.stdout ?? ''}${matrix.stderr ?? ''}`
+      const matrixLines = matrixOut.split('\n')
+      const matrixHits = (rel, frag) =>
+        matrixLines.filter((l) => l.includes(rel) && l.includes(frag)).length
+      assertHit(
+        matrix.status !== 0 &&
+          matrixHits(
+            'plugins/forge/host/_lintneg_comment_over.ts',
+            '注释行 3 > 基线 2',
+          ) === 1,
+        '基线内文件注释行高于登记 → 逐条报红',
+      )
+      assertHit(
+        matrixHits(
+          'plugins/forge/host/_lintneg_comment_down.ts',
+          '基线 2 > 现状 1，下调该条',
+        ) === 1,
+        '基线内文件注释行低于登记 → 提示下调（只减不增）',
+      )
+      assertHit(
+        matrixHits(
+          'plugins/forge/host/_lintneg_comment_zero.ts',
+          '删去基线条目',
+        ) === 1,
+        '基线内文件注释行归零 → 提示删除条目',
+      )
+      assertHit(
+        !matrixOut.includes('plugins/forge/host/_lintpos_comment_equal.ts'),
+        '基线内文件注释行与登记等值 → 放行',
+      )
+      assertHit(
+        matrixHits(
+          'plugins/forge/host/_lintneg_comment_newpath.ts',
+          '超新路径阈值',
+        ) === 1,
+        '不在基线的新路径注释行超 max(1, 非空行的 5%) → 报红',
+      )
+      // 新路径总量不增轮：基线只留一条消失条目（巨量）→ movedSplit 生效，全部新路径放行
+      writeFixtureBase({
+        'plugins/forge/host/_lintpos_comment_moved_ghost.ts': 1000000000,
+      })
+      const moved = runNode('lints/lint-comment-density.mjs')
+      const movedOut = `${moved.stdout ?? ''}${moved.stderr ?? ''}`
+      assertHit(
+        movedOut.includes('视为移动或拆分放行') &&
+          !movedOut.includes('超新路径阈值'),
+        '旧条目消失且新路径注释行合计不超消失合计 → 新路径全部放行',
+      )
+    } finally {
+      rmSync(realBase, { force: true })
+      if (hadReal) renameSync(stashAbs, realBase)
+    }
+  }
+  // —— 类型逃逸面（lint-type-escape）：夹具基线只登记负样例（正样例不在基线、0 命中不报）——
+  {
+    const realBase = join(ROOT, 'lints', 'lint-type-escape.baseline.json')
+    const stashAbs = realBase + '.selftest-stash'
+    const hadReal = existsSync(realBase)
+    renameSync(realBase, stashAbs)
+    try {
+      writeFileSync(
+        realBase,
+        `${JSON.stringify({
+          comment: 'selftest',
+          files: {
+            'plugins/forge/host/_lintneg_type_escape_words.ts': 4,
+            'plugins/forge/host/_lintneg_type_escape_test_noreason.test.ts': 0,
+            'plugins/forge/host/_lintneg_type_escape_src_directive.ts': 0,
+          },
+        })}\n`,
+        'utf8',
+      )
+      const res = runNode('lints/lint-type-escape.mjs')
+      const out = `${res.stdout ?? ''}${res.stderr ?? ''}`
+      const lines = out.split('\n')
+      const hits = (rel, frag) =>
+        lines.filter((l) => l.includes(rel) && l.includes(frag)).length
+      assertHit(
+        res.status !== 0 &&
+          hits(
+            'plugins/forge/host/_lintneg_type_escape_words.ts',
+            '5 > 基线 4',
+          ) === 1,
+        'any 系与 unknown 系各形态命中 5 处（as unknown as X 只计一次）',
+      )
+      assertHit(
+        hits(
+          'plugins/forge/host/_lintneg_type_escape_test_noreason.test.ts',
+          '1 > 基线 0',
+        ) === 1,
+        '测试文件无理由的 @ts-expect-error 计入',
+      )
+      assertHit(
+        hits(
+          'plugins/forge/host/_lintneg_type_escape_src_directive.ts',
+          '1 > 基线 0',
+        ) === 1,
+        '源码文件的 @ts-expect-error（即便带理由）计入',
+      )
+      assertHit(
+        !out.includes(
+          'plugins/forge/host/_lintpos_type_escape_test_reason.test.ts',
+        ),
+        '测试文件带理由的 @ts-expect-error 放行',
+      )
+      assertHit(
+        !out.includes('plugins/forge/host/_lintpos_type_escape_shapes.ts'),
+        '同形词 / 对象键 / T extends object / 字符串内提及 / expect.any( 不计',
+      )
+      assertHit(
+        !out.includes(
+          'plugins/forge/host/_lintpos_type_escape_regex_boundary.ts',
+        ),
+        "含 /'/ 正则字面量的正样例 0 命中（固化 stripForScan 已知边界）",
+      )
+    } finally {
+      rmSync(realBase, { force: true })
+      if (hadReal) renameSync(stashAbs, realBase)
+    }
+  }
+  // —— 超长函数面（lint-long-function）：阈值 120 边界 + 测试文件不在扫描面；函数体程序化生成 ——
+  {
+    const realBase = join(ROOT, 'lints', 'lint-long-function.baseline.json')
+    const stashAbs = realBase + '.selftest-stash'
+    const hadReal = existsSync(realBase)
+    renameSync(realBase, stashAbs)
+    try {
+      writeFileSync(
+        realBase,
+        `${JSON.stringify({
+          comment: 'selftest',
+          files: { 'plugins/forge/host/_lintneg_longfn_120.ts': 0 },
+        })}\n`,
+        'utf8',
+      )
+      const res = runNode('lints/lint-long-function.mjs')
+      const out = `${res.stdout ?? ''}${res.stderr ?? ''}`
+      const longfnHits = out
+        .split('\n')
+        .filter(
+          (l) =>
+            l.includes('plugins/forge/host/_lintneg_longfn_120.ts') &&
+            l.includes('1 > 基线 0'),
+        ).length
+      assertHit(
+        res.status !== 0 && longfnHits === 1,
+        '120 行函数报红（阈值 <120 不计）',
+      )
+      assertHit(
+        !out.includes('plugins/forge/host/_lintpos_longfn_119.ts'),
+        '119 行函数不报',
+      )
+      assertHit(
+        !out.includes('plugins/forge/host/_lintpos_longfn_test.test.ts'),
+        '测试文件不在超长函数扫描面',
+      )
+    } finally {
+      rmSync(realBase, { force: true })
+      if (hadReal) renameSync(stashAbs, realBase)
     }
   }
   // —— lint 链互斥锁面（lint-chain-lock）：临时根上构造——
@@ -951,6 +1251,52 @@ try {
       }
     } finally {
       rmSync(tmp, { recursive: true, force: true })
+    }
+  }
+  // —— 三条新 lint 单独运行取链锁面：自证进程先持锁，子进程单独运行目标 lint——
+  //     子进程未声明父进程持锁（无 LINT_CHAIN_LOCK_HELD），须等自证进程的锁；释放后，
+  //     锁文件须被子进程的 tag 占有（证明其单独运行时真实取锁）。随后杀掉子进程、重取锁
+  //     （子进程被强杀留下的残锁由「持有者已死自动清除」路径回收——该机制已在前块自证）。
+  //     lint-all 拉起形态（锁在父进程、子步骤不取锁）无法观察此行为，跳过——
+  //     单独运行 lint-selftest 时必然覆盖。
+  if (process.env.LINT_CHAIN_LOCK_HELD !== '1') {
+    const chainLockFile = join(ROOT, '.forge', 'tmp', 'lint-chain.lock')
+    const sleepTick = (ms) =>
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+    for (const [script, tag] of [
+      ['lint-comment-density.mjs', 'lint-comment-density'],
+      ['lint-type-escape.mjs', 'lint-type-escape'],
+      ['lint-long-function.mjs', 'lint-long-function'],
+    ]) {
+      const child = spawn(process.execPath, [join(ROOT, 'lints', script)], {
+        cwd: ROOT,
+        stdio: 'ignore',
+        windowsHide: true,
+      })
+      sleepTick(2000)
+      releaseChainLock()
+      const deadline = Date.now() + 15000
+      let sawTag = false
+      while (Date.now() < deadline) {
+        if (
+          existsSync(chainLockFile) &&
+          readFileSync(chainLockFile, 'utf8').includes(tag)
+        ) {
+          sawTag = true
+          break
+        }
+        sleepTick(200)
+      }
+      child.kill()
+      const killDeadline = Date.now() + 10000
+      while (child.exitCode === null && Date.now() < killDeadline)
+        sleepTick(100)
+      releaseChainLock = acquireChainLock(ROOT, 'lint-selftest')
+      assertHit(
+        sawTag,
+        `${script} 单独运行时取 lint 链锁`,
+        `释放自证进程锁后 15 秒内锁文件未被子进程占有（pid=${child.pid}）`,
+      )
     }
   }
 } finally {

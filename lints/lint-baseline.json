@@ -11,11 +11,11 @@
       }
     },
     "lints/lint-all.mjs": {
-      "sha256": "b26d4ccaeefdc8614429a4627391a7e57bfbf2bbf7cc83c91759a7f40276f349",
+      "sha256": "46382ecf7dbf726eed86971983d5122d8a79d6b72f3af0ed487cfc48d9b164c5",
       "approved": {
-        "question": "lint-selftest 真实树种样例与并发 lint-all 互踩已是 bug 台账同族第三条记录（ae6f9b0a / d215d295 / 207c69b2），是否批准改受保护的 lints/ 文件落机械互斥？",
-        "answer": "用户选择「现在修（推荐）」（2026-12-09），问询写明「让样例落在隔离目录或与 lint 链互斥；选此项即批准改受保护的 lints/lint-selftest.mjs」。互斥需 lint 链一侧配合：新增 lints/lint-chain-lock.mjs、lint-all.mjs 全程持锁并向子步骤传 LINT_CHAIN_LOCK_HELD=1、lint-selftest.mjs 单独运行时取锁并补四条自证。",
-        "date": "2026-12-09"
+        "question": "lints/lint-all.mjs 磁盘内容与哈希基线不符（本任务未改动该文件，磁盘 = HEAD 提交内容；系先前「lint-selftest 并发互踩机械互斥」链锁落地（步骤清单含 comment-density / type-escape / long-function / selftest，全程持锁）提交后基线哈希未同步刷新），是否批准刷新其哈希基线？",
+        "answer": "批准——沿用用户 2026-12-09 对该改动的既有批准（「现在修（推荐）」：lint-all 全程持锁并向子步骤传 LINT_CHAIN_LOCK_HELD=1、步骤清单加入三条新 lint 与 selftest）；本次仅刷新哈希登记使基线与已批准并已提交的内容一致，无新的语义改动。",
+        "date": "2026-12-11"
       }
     },
     "lints/lint-baseline.mjs": {
@@ -51,11 +51,11 @@
       }
     },
     "lints/lint-selftest.mjs": {
-      "sha256": "a7be27ea9a8e5d3a0f10a18d8dd1c2fee93302ce34b7d9642cd24af8cfadf34f",
+      "sha256": "440a22bc89e628a19384b0a57c567c0e4a878eeb8ef958697de80ea5face8114",
       "approved": {
-        "question": "lint-chain-lock 的自证块在 lint-all 子步骤形态下必红（bugs edb8151e / 1fc67d1a）：lint-all 给子步骤注入 LINT_CHAIN_LOCK_HELD=1，自证块里的 acquire 成空操作、锁文件不落盘。是否批准改受保护的 lints/lint-selftest.mjs 纠错？",
-        "answer": "属用户 2026-12-09 已批准的「lint-selftest 并发互踩现在修」同一次修复的纠错（用户当时选择「现在修（推荐）」，问询写明「选此项即批准改受保护的 lints/lint-selftest.mjs」）。纠错内容：自证块取锁前先清 LINT_CHAIN_LOCK_HELD、块末恢复；主会话 standalone 与 lint-all 整链各验一遍。",
-        "date": "2026-12-09"
+        "question": "任务 plugins-lib-code-clean/4.1：lint-selftest.mjs 接入三条新 lint（注释密度 / 类型逃逸 / 超长函数）的负样例与正样例夹具、runNode 子步骤声明父进程持锁、并新增链锁反例探测段，是否批准改受保护的 lints/lint-selftest.mjs？",
+        "answer": "批准（2026-12-09 用户批准改 lint-selftest 接入 lint:selftest 负样例面；2026-12-10 用户批准三条新 lint 的负样例接入与夹具只种 plugins/ 树下；夹具清理与基线复原均在 finally，BUG_LESSON a158ecbf 同款约束）。",
+        "date": "2026-12-11"
       }
     },
     "lints/lint-shell-spawn.mjs": {
@@ -120,6 +120,30 @@
         "question": "lint-selftest 真实树种样例与并发 lint-all 互踩已是 bug 台账同族第三条记录（ae6f9b0a / d215d295 / 207c69b2），是否批准改受保护的 lints/ 文件落机械互斥？",
         "answer": "用户选择「现在修（推荐）」（2026-12-09），问询写明「让样例落在隔离目录或与 lint 链互斥；选此项即批准改受保护的 lints/lint-selftest.mjs」。互斥需 lint 链一侧配合：新增 lints/lint-chain-lock.mjs、lint-all.mjs 全程持锁并向子步骤传 LINT_CHAIN_LOCK_HELD=1、lint-selftest.mjs 单独运行时取锁并补四条自证。",
         "date": "2026-12-09"
+      }
+    },
+    "lints/lint-comment-density.mjs": {
+      "sha256": "72fcc860a6e0bd956da654c3acd8a396d4cd0b33aa2dc3b8388641199d6ce597",
+      "approved": {
+        "question": "任务 plugins-lib-code-clean/4.1：lint-comment-density.mjs 入口在单独运行（isCli）时取 lint 链锁（与并发 lint-all / lint-selftest 互斥），是否批准改受保护的 lints/lint-comment-density.mjs？",
+        "answer": "批准（2026-12-10 用户批准改三条新 lint 入口取链锁、负样例接入 lint:selftest；改动仅 isCli 门控下经 acquireChainLock 取锁并挂 exit 释放，规则本体未动）。",
+        "date": "2026-12-11"
+      }
+    },
+    "lints/lint-long-function.mjs": {
+      "sha256": "ffa942816e8c83b445b5bc50429fbb2d390fca0e4be03a1c55257e2ea90cf7cd",
+      "approved": {
+        "question": "任务 plugins-lib-code-clean/4.1：lint-long-function.mjs 入口在单独运行（isCli）时取 lint 链锁（与并发 lint-all / lint-selftest 互斥），是否批准改受保护的 lints/lint-long-function.mjs？",
+        "answer": "批准（2026-12-10 用户批准改三条新 lint 入口取链锁、负样例接入 lint:selftest；改动仅 isCli 门控下经 acquireChainLock 取锁并挂 exit 释放，规则本体未动）。",
+        "date": "2026-12-11"
+      }
+    },
+    "lints/lint-type-escape.mjs": {
+      "sha256": "650a31689765e0af93d96526b2c365045f75791ae7146b9193e591ba4d7938f9",
+      "approved": {
+        "question": "任务 plugins-lib-code-clean/4.1：lint-type-escape.mjs 入口在单独运行（isCli）时取 lint 链锁（与并发 lint-all / lint-selftest 互斥），是否批准改受保护的 lints/lint-type-escape.mjs？",
+        "answer": "批准（2026-12-10 用户批准改三条新 lint 入口取链锁、负样例接入 lint:selftest；改动仅 isCli 门控下经 acquireChainLock 取锁并挂 exit 释放，规则本体未动）。",
+        "date": "2026-12-11"
       }
     }
   }
