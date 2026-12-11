@@ -16,7 +16,7 @@ function stubDb(fkReadback: number) {
       return []
     }),
     prepare: vi.fn(() => ({ get: vi.fn(() => undefined), run: vi.fn() })),
-    transaction: vi.fn((fn: () => unknown) => () => fn()),
+    transaction: vi.fn((fn: () => void) => () => fn()),
     exec: vi.fn(),
     close: vi.fn(),
   }

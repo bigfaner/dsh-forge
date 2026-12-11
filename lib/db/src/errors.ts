@@ -35,16 +35,16 @@ export class MigrationTamperedError extends Error {
 }
 
 /** 运行期判别（跨 IPC / 日志附载后仍可识别）。 */
-export function isMigrationTamperedError(
-  e: unknown,
-): e is MigrationTamperedError {
+export function isMigrationTamperedError<E>(
+  e: E,
+): e is E & MigrationTamperedError {
   return e instanceof MigrationTamperedError
 }
 
 /** 运行期判别（跨 IPC / 日志附载后仍可识别）。 */
-export function isUnsupportedSchemaVersionError(
-  e: unknown,
-): e is UnsupportedSchemaVersionError {
+export function isUnsupportedSchemaVersionError<E>(
+  e: E,
+): e is E & UnsupportedSchemaVersionError {
   return e instanceof UnsupportedSchemaVersionError
 }
 
@@ -62,9 +62,9 @@ export class ForeignKeysUnavailableError extends Error {
 }
 
 /** 运行期判别（跨 IPC / 日志附载后仍可识别）。 */
-export function isForeignKeysUnavailableError(
-  e: unknown,
-): e is ForeignKeysUnavailableError {
+export function isForeignKeysUnavailableError<E>(
+  e: E,
+): e is E & ForeignKeysUnavailableError {
   return e instanceof ForeignKeysUnavailableError
 }
 

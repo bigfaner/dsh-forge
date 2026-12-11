@@ -26,7 +26,7 @@ export interface RunResult {
 /** prepare 语句形状（better-sqlite3 Statement 结构兼容面——泛型参数序 <Params, Result>）。 */
 export interface Statement<
   P = SQLInputValue | undefined,
-  R = Record<string, unknown>,
+  R = Record<string, SQLOutputValue>,
 > {
   run(
     first?:
@@ -143,7 +143,7 @@ export class Database {
     return !this.#closed
   }
 
-  prepare<P = SQLInputValue | undefined, R = Record<string, unknown>>(
+  prepare<P = SQLInputValue | undefined, R = Record<string, SQLOutputValue>>(
     sql: string,
   ): Statement<P, R> {
     const st = this.#sync.prepare(sql)
@@ -200,7 +200,15 @@ export class Database {
    * - 赋值形态（含 '='）→ exec 执行，返回 []（回写面无人消费返回值）；
    * - 读取形态 → 行数组（table_info / foreign_key_check）。
    */
-  pragma(source: string, options?: { simple?: boolean }): unknown {
+  pragma(source: string, options: { simple: true }): SQLOutputValue | undefined
+  pragma(
+    source: string,
+    options?: { simple?: boolean },
+  ): Record<string, SQLOutputValue>[]
+  pragma(
+    source: string,
+    options?: { simple?: boolean },
+  ): SQLOutputValue | undefined | Record<string, SQLOutputValue>[] {
     if (options?.simple === true) {
       try {
         const row = this.#sync.prepare(`PRAGMA ${source}`).get()
@@ -220,20 +228,14 @@ export class Database {
    * 事务（BEGIN/COMMIT/ROLLBACK + 嵌套 SAVEPOINT——better-sqlite3 transaction 兼容面，
    * 含 .deferred()/.immediate()/.exclusive() 变体）。fn 内不得 await（同步窗口铁律）。
    */
-  transaction<Args extends unknown[], R>(
-    fn: (...args: Args) => R,
-  ): ((...args: Args) => R) & {
-    deferred(...args: Args): R
-    immediate(...args: Args): R
-    exclusive(...args: Args): R
-  } {
-    const run = (mode: TransactionMode, args: unknown[]): R => {
+  transaction<R, F extends (...args: never[]) => R>(fn: F): TransactionFn<F> {
+    const run = (mode: TransactionMode, args: Parameters<F>): R => {
       if (this.#txDepth > 0) {
         const sp = `dsh_sp_${this.#txDepth}`
         this.exec(`SAVEPOINT ${sp}`)
         this.#txDepth++
         try {
-          const result = fn(...(args as Args))
+          const result = fn(...(args as never[]))
           this.#txDepth--
           this.exec(`RELEASE SAVEPOINT ${sp}`)
           return result
@@ -252,7 +254,7 @@ export class Database {
             : 'BEGIN'
       this.exec(begin)
       try {
-        const result = fn(...(args as Args))
+        const result = fn(...(args as never[]))
         this.exec('COMMIT')
         return result
       } catch (e) {
@@ -264,13 +266,11 @@ export class Database {
         throw e
       }
     }
-    const wrapped = ((...args: Args) => run('deferred', args)) as TransactionFn<
-      Args,
-      R
-    >
-    wrapped.deferred = (...args: Args) => run('deferred', args)
-    wrapped.immediate = (...args: Args) => run('immediate', args)
-    wrapped.exclusive = (...args: Args) => run('exclusive', args)
+    const wrapped = ((...args: Parameters<F>) =>
+      run('deferred', args)) as TransactionFn<F>
+    wrapped.deferred = (...args: Parameters<F>) => run('deferred', args)
+    wrapped.immediate = (...args: Parameters<F>) => run('immediate', args)
+    wrapped.exclusive = (...args: Parameters<F>) => run('exclusive', args)
     return wrapped
   }
 
@@ -285,7 +285,7 @@ export namespace Database {
   export type Database = DatabaseInstance
   export type Statement<
     P = SQLInputValue | undefined,
-    R = Record<string, unknown>,
+    R = Record<string, SQLOutputValue>,
   > = StatementApi<P, R>
   export type RunResult = RunResultApi
 }
@@ -294,10 +294,12 @@ type DatabaseInstance = Database
 type StatementApi<P, R> = Statement<P, R>
 type RunResultApi = RunResult
 
-type TransactionFn<Args extends unknown[], R> = ((...args: Args) => R) & {
-  deferred(...args: Args): R
-  immediate(...args: Args): R
-  exclusive(...args: Args): R
-}
+type TransactionFn<F> = F extends (...args: never[]) => infer R
+  ? ((...args: Parameters<F>) => R) & {
+      deferred(...args: Parameters<F>): R
+      immediate(...args: Parameters<F>): R
+      exclusive(...args: Parameters<F>): R
+    }
+  : never
 
 export default Database
