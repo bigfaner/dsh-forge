@@ -3,6 +3,7 @@
 // updateFields / reassignSeq（重排两步法：全量临时负值区 → 目标值，避开 uq_spec_milestones_order，
 // 调用方事务闭包内两步同事务）/ listByRoadmap（uq 前缀 seq 序）/ findById。
 import type Database from '@dsh-forge/lib-db'
+import type { SQLInputValue } from 'node:sqlite'
 import { SpecError } from '../../domain/specs/errors.js'
 import type { SpecDbTables } from '../migrations/version-1.js'
 import type { AcEntry, MilestoneInsert, MilestoneRow } from '../row-types.js'
@@ -98,7 +99,7 @@ export class MilestoneRepo {
     updatedAt: string,
   ): void {
     const sets: string[] = ['updated_at = ?']
-    const args: unknown[] = [updatedAt]
+    const args: SQLInputValue[] = [updatedAt]
     if (patch.title !== undefined) {
       sets.push('title = ?')
       args.push(patch.title)

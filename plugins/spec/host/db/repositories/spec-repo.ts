@@ -1,6 +1,7 @@
 // spec-repo（plugin-spec 1.3）——specs/goals/acs 三表 DAO 单源（行级唯一 SQL 落点）。
 // 排序锚纪律：读面 ORDER BY created_at/sort_key 索引序，禁 ORDER BY id 单锚。
 import type Database from '@dsh-forge/lib-db'
+import type { SQLInputValue } from 'node:sqlite'
 import type { SpecDbTables } from '../migrations/version-1.js'
 import type {
   AcRow,
@@ -119,7 +120,7 @@ export class SpecRepo {
     updatedAt: string,
   ): void {
     const sets: string[] = ['updated_at = ?']
-    const args: unknown[] = [updatedAt]
+    const args: SQLInputValue[] = [updatedAt]
     if (patch.title !== undefined) {
       sets.push('title = ?')
       args.push(patch.title)
