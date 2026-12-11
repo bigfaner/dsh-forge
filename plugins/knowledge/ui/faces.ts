@@ -138,8 +138,8 @@ export function registerKnowledgeFaces(
     }
   }
 
-  // ① 知识视图面板（main keyed——运输面 factory：makeClient = fix-9 装配期分流选定面——
-  // connection 在场走官方 connection.rpc，缺席回落 preload，消费面签名不动。零桥依赖：
+  // ① 知识视图面板（main keyed——运输面 factory：makeClient = fix-9 装配期选定面——
+  // 缺省单源 createKnowledgeRpcClient，消费面签名不动。零桥依赖：
   // M3 桥死面清理后面板本体不消费工作台桥）
   face(KNOWLEDGE_PANEL_KEY, () => {
     if (
