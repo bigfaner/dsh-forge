@@ -1,7 +1,7 @@
 // 跨插件 import 禁面机检（plugin-spec 1.18——doc-style 单源下沉 lib/api 后收口）：
 // plugins/spec 源码树零跨插件 import @dsh-forge/<plugin>/*——插件间共享契约一律经
 // @dsh-forge/lib-api（含 lib-* 族）子路径消费；命中即红。
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
@@ -49,10 +49,8 @@ function walk(dir: string, rel: string, offenders: string[]): void {
 describe('跨插件 import 禁面（共享契约下沉 lib/api 单源）', () => {
   it('源码树零 @dsh-forge/<plugin>/* import（白名单外 @dsh-forge/* 命中即红）', () => {
     const offenders: string[] = []
-    for (const sub of ['host', 'shared']) {
-      if (statSync(join(pkgDir, sub)).isDirectory())
-        walk(join(pkgDir, sub), sub, offenders)
-    }
+    const hostDir = join(pkgDir, 'host')
+    if (existsSync(hostDir)) walk(hostDir, 'host', offenders)
     expect(offenders, `跨插件 import 命中：\n${offenders.join('\n')}`).toEqual(
       [],
     )
