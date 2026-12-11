@@ -18,9 +18,9 @@ const pkg = JSON.parse(
   dsh?: { bundle?: { patch?: string }; client?: { platform?: string } }
 }
 
-describe('包骨架（三目录制 + scripts 五件 + build 链）', () => {
-  it('三目录制 host/ui/shared + tests 在位、无 src 中间层', () => {
-    for (const dir of ['host', 'ui', 'shared', 'tests', 'scripts']) {
+describe('包骨架（两目录制 + scripts 五件 + build 链）', () => {
+  it('两目录制 host/ui + tests/scripts 在位、无 src 中间层', () => {
+    for (const dir of ['host', 'ui', 'tests', 'scripts']) {
       expect(existsSync(resolve(pkgDir, dir)), `${dir}/ 缺席`).toBe(true)
     }
     expect(existsSync(resolve(pkgDir, 'src')), '禁止 src 中间层').toBe(false)
@@ -55,12 +55,11 @@ describe('包骨架（三目录制 + scripts 五件 + build 链）', () => {
     )
   })
 
-  it('tsconfig 四件在位：solution 壳汇总 shared/host/ui 三叶', () => {
+  it('tsconfig 三件在位：solution 壳汇总 host/ui 两叶', () => {
     for (const file of [
       'tsconfig.json',
       'tsconfig.host.json',
       'tsconfig.ui.json',
-      'tsconfig.shared.json',
     ]) {
       expect(existsSync(resolve(pkgDir, file)), `${file} 缺席`).toBe(true)
     }
@@ -70,7 +69,6 @@ describe('包骨架（三目录制 + scripts 五件 + build 链）', () => {
       references?: { path: string }[]
     }
     expect(solution.references?.map((r) => r.path)).toEqual([
-      './tsconfig.shared.json',
       './tsconfig.host.json',
       './tsconfig.ui.json',
     ])

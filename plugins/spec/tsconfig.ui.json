@@ -12,7 +12,5 @@
   },
   "include": ["ui"],
   "exclude": ["**/*.test.ts", "**/*.test.tsx"],
-  "references": [
-    { "path": "./tsconfig.shared.json" }
-  ]
+  "references": []
 }
