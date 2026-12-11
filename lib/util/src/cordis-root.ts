@@ -1,4 +1,4 @@
-// 根 ctx 取法（bug bf4f3851 / 2801eeeb 同族——vendor cordis 1.1.0 起 ctx 属性访问按
+// 根 ctx 取法（vendor cordis 1.1.0 起 ctx 属性访问按
 // 服务名走 inject 门：`ctx.root` 属性取法即抛 "cannot get property root without
 // inject"）。官方正规取法 = 全局注册符号键（vendor cordis symbols.root =
 // Symbol.for("cordis.root") 同值——isSpecialProperty 符号直通，且跨代际/跨模块副本

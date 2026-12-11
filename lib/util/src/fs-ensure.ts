@@ -5,7 +5,6 @@
 // 会被 umask 再削，故 mkdir 后补 chmod 0o755（确定性）；chmod fail-soft——不支持
 // 位权限的文件系统/平台（Windows ACL 面）失败不抛断调用方。mkdir 失败原样上抛，
 // 由调用方按各自 typed 面收口（ProjectWriteError 等）。
-// lib 公共包归拢（plugin-project 1.2）：自 packages/core/src/fs-ensure.ts git mv 迁入，core 留 re-export 兼容面。
 import { chmodSync, mkdirSync } from 'node:fs'
 
 /** chmod 注入缝（单测替身；缺省 = node:fs 同步 chmod） */

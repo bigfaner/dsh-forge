@@ -1,4 +1,4 @@
-// INV-3 安装互斥 loud-fail 守卫（bug ef3e92ea——forge-aggregate-bundle 1.32）：
+// INV-3 安装互斥 loud-fail 守卫（对拍矩阵锚定）：
 // 对侧 forge 聚合 bundle 已激活（经 forge/plugin-presence-query bail 问询同步现查——
 // forge 侧 apply 守卫段挂应答监听、问询对侧、裁决在同一同步段内完成，AGENTS §1.6
 // 三铁律：调用期求值、零缓存、异常视同缺席）而本行缺 bundle 组合标记（comboMark
