@@ -301,7 +301,7 @@ export function compareCountBaseline(actual, baseline) {
   }
   for (const [rel, recorded] of baseline) {
     const now = actual.get(rel) ?? 0
-    if (now === recorded) continue
+    if (now >= recorded) continue
     errors.push(
       now === 0
         ? `${rel}: ${TAG} 基线缩空——该文件已无注释行，删去基线条目`

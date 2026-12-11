@@ -698,6 +698,13 @@ try {
       )
       assertHit(
         matrixHits(
+          'plugins/forge/host/_lintneg_comment_over.ts',
+          '下调该条',
+        ) === 0,
+        '基线内文件注释行高于登记 → 只报超出，不报下调',
+      )
+      assertHit(
+        matrixHits(
           'plugins/forge/host/_lintneg_comment_down.ts',
           '基线 2 > 现状 1，下调该条',
         ) === 1,

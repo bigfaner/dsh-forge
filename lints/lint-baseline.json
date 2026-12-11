@@ -51,10 +51,10 @@
       }
     },
     "lints/lint-selftest.mjs": {
-      "sha256": "440a22bc89e628a19384b0a57c567c0e4a878eeb8ef958697de80ea5face8114",
+      "sha256": "60b39a9bec94805b07f4b88a46cbcb5088aa1a99d76498472de84be696ba64d9",
       "approved": {
-        "question": "任务 plugins-lib-code-clean/4.1：lint-selftest.mjs 接入三条新 lint（注释密度 / 类型逃逸 / 超长函数）的负样例与正样例夹具、runNode 子步骤声明父进程持锁、并新增链锁反例探测段，是否批准改受保护的 lints/lint-selftest.mjs？",
-        "answer": "批准（2026-12-09 用户批准改 lint-selftest 接入 lint:selftest 负样例面；2026-12-10 用户批准三条新 lint 的负样例接入与夹具只种 plugins/ 树下；夹具清理与基线复原均在 finally，BUG_LESSON a158ecbf 同款约束）。",
+        "question": "是否批准在 lint-selftest 增补注释密度基线三态负样例（超基线只报超出不报下调）？",
+        "answer": "2026-12-11 用户批准修复计数基线三态比对对超基线条目多报下调提示的缺陷（含补自测负样例与同步哈希基线）。",
         "date": "2026-12-11"
       }
     },
@@ -123,10 +123,10 @@
       }
     },
     "lints/lint-comment-density.mjs": {
-      "sha256": "8b105dcbc4e1a7793e4811fe003272b1a15826649554fa465fe4f285224965cf",
+      "sha256": "328f1ac15e930815441bdba840be15f602afc8863dc464f072663baf7091a4ec",
       "approved": {
-        "question": "修复 lint-comment-density.mjs 的 maskComments 模板插值脱同步缺陷（bug c3acffd5，方向为修扫描器）并删除后重生成三条初始基线；同步哈希基线并清理同文件内的重复与过期注释",
-        "answer": "2026-12-11 用户批准：修复 lint-comment-density.mjs 的 maskComments 模板插值脱同步缺陷（bug c3acffd5，方向为修扫描器）并删除后重生成三条初始基线；同日批准为该文件同步哈希基线并清理同文件内的重复与过期注释",
+        "question": "是否批准修复计数基线三态比对对超基线条目多报下调提示的缺陷？",
+        "answer": "2026-12-11 用户批准修复计数基线三态比对对超基线条目多报下调提示的缺陷（含补自测负样例与同步哈希基线）。",
         "date": "2026-12-11"
       }
     },
