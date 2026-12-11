@@ -32,10 +32,9 @@ describe('normalizeFsPath（比对归一键）', () => {
   })
 
   it('浏览器捆包（无 process）经 navigator 探测 win32 折叠——web 侧键与 host 键同源', () => {
-    const realProcess = globalThis.process
     try {
       // 模拟浏览器：process 缺席 + Windows UA
-      ;(globalThis as { process?: unknown }).process = undefined
+      vi.stubGlobal('process', undefined)
       vi.stubGlobal('navigator', {
         platform: 'Win32',
         userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
@@ -52,7 +51,6 @@ describe('normalizeFsPath（比对归一键）', () => {
       expect(normalizeFsPath('/WS/Demo')).toBe('/WS/Demo')
     } finally {
       vi.unstubAllGlobals()
-      ;(globalThis as { process?: unknown }).process = realProcess
     }
   })
 })

@@ -5,6 +5,7 @@
 // 基座不定义业务目录；forge_dirs / forge_resolve_path 只汇总各插件声明。
 // 接口形状见 .forge/specs/forge-dirs-unification/spec.md §2.1、§2.2；注释随类型一并维护。
 import { join } from 'node:path'
+import { z } from 'zod'
 
 /** 三个不可再派生的运行时事实，由装配层注入 */
 export interface ForgeDirSources {
@@ -108,16 +109,44 @@ export interface ForgeDirDeclaration {
   entries: Partial<ForgeDirs>
 }
 
-/** 注册表视角的松散条目形状（声明合并后的键类型在编译期已各自受检） */
+const dirKeyEntrySchema = (key: string) =>
+  z.object(
+    {
+      description: z
+        .string(`条目 '${key}' description 须为非空字符串`)
+        .refine(
+          (v) => v.trim() !== '',
+          `条目 '${key}' description 须为非空字符串`,
+        ),
+      deps: z
+        .array(
+          z.string(`条目 '${key}' deps 须为非空字符串数组`),
+          `条目 '${key}' deps 须为非空字符串数组`,
+        )
+        .min(1, `条目 '${key}' deps 须为非空字符串数组`),
+      params: z
+        .array(
+          z.enum(
+            ['slug', 'localId'],
+            `条目 '${key}' params 须为 'slug'/'localId' 子集`,
+          ),
+          `条目 '${key}' params 须为 'slug'/'localId' 子集`,
+        )
+        .optional(),
+      resolve: z.custom<
+        (deps: Record<string, string>, params: Record<string, string>) => string
+      >((v) => typeof v === 'function', `条目 '${key}' resolve 须为函数`),
+    },
+    `条目须为对象（description/deps/resolve）`,
+  )
+
+/** 注册表视角的松散条目形状（声明合并后的键类型在编译期已各自受检；deps 用只读宽松型承接各声明方的清单） */
 interface ForgeDirEntryLoose {
   description: string
-  deps: readonly ForgeDirDep[]
+  deps: readonly string[]
   params?: readonly DirParam[]
   resolve(deps: Record<string, string>, params: Record<string, string>): string
 }
-
-const asLoose = (entry: unknown): ForgeDirEntryLoose =>
-  entry as ForgeDirEntryLoose
 
 /**
  * 第三方 dirKey 条目形状校验（forge-dirs-unification §2.2/§2.3 拉取缝单源——plugins/project
@@ -133,32 +162,8 @@ export function dirKeyEntryShapeError(
     return `目录键 '${key}' 须带声明方前缀命名空间（如 'knowledge.root'）`
   if (key.startsWith('forge.'))
     return `目录键 '${key}' 占用 forge.* 保留命名空间（本体权威 = @dsh-forge/lib-path）`
-  const e = entry as {
-    description?: unknown
-    deps?: unknown
-    params?: unknown
-    resolve?: unknown
-  } | null
-  if (e === null || typeof e !== 'object')
-    return '条目须为对象（description/deps/resolve）'
-  if (typeof e.description !== 'string' || e.description.trim() === '')
-    return `条目 '${key}' description 须为非空字符串`
-  if (
-    !Array.isArray(e.deps) ||
-    e.deps.length === 0 ||
-    !e.deps.every((d) => typeof d === 'string')
-  ) {
-    return `条目 '${key}' deps 须为非空字符串数组`
-  }
-  if (
-    e.params !== undefined &&
-    (!Array.isArray(e.params) ||
-      !e.params.every((p) => p === 'slug' || p === 'localId'))
-  ) {
-    return `条目 '${key}' params 须为 'slug'/'localId' 子集`
-  }
-  if (typeof e.resolve !== 'function') return `条目 '${key}' resolve 须为函数`
-  return undefined
+  const parsed = dirKeyEntrySchema(key).safeParse(entry)
+  return parsed.success ? undefined : parsed.error.issues[0]?.message
 }
 
 /**
@@ -185,7 +190,7 @@ export function resolveForgeDirs(
         )
       }
       sourcesOfKey.set(key, [declaration.source])
-      entries.set(key, asLoose(entry))
+      entries.set(key, entry)
     }
   }
 
@@ -232,12 +237,12 @@ export function resolveForgeDirs(
     return result
   }
 
-  const errors: unknown[] = []
+  const errors: Error[] = []
   for (const key of entries.keys()) {
     try {
       resolveKey(key, [])
     } catch (error) {
-      errors.push(error)
+      errors.push(error instanceof Error ? error : new Error(String(error)))
     }
   }
   if (errors.length > 0) throw errors[0]
