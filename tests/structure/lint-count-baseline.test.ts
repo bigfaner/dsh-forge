@@ -85,3 +85,54 @@ describe('writeBaselineGuarded 拒绝分支', () => {
     expect(existsSync(file)).toBe(true)
   })
 })
+
+describe('writeBaselineGuarded allowNewPaths 回调（移动/拆分放行，bug 88d4a2e5）', () => {
+  it('回调放行 → 允许整体写入：既有条目缩减 + 新路径入库，不再误拒合规拆分', () => {
+    const root = tracked()
+    const file = join(root, 'baseline.json')
+    writeBaselineGuarded(mapOf({ 'a/old.ts': 3 }), file, COMMENT)
+    // 拆分形态：old.ts 缩到 1、新路径 new.ts 占 2——默认严格语义必拒，回调放行后写入
+    const n = writeBaselineGuarded(
+      mapOf({ 'a/old.ts': 1, 'a/new.ts': 2 }),
+      file,
+      COMMENT,
+      { allowNewPaths: () => true },
+    )
+    expect(n).toBe(2)
+    expect(JSON.parse(readFileSync(file, 'utf8')).files).toEqual({
+      'a/new.ts': 2,
+      'a/old.ts': 1,
+    })
+  })
+
+  it('回调拒绝 → 拒绝整体写入，既有文件逐字不变（超释放量分支）', () => {
+    const root = tracked()
+    const file = join(root, 'baseline.json')
+    writeBaselineGuarded(mapOf({ 'a/old.ts': 1 }), file, COMMENT)
+    const before = readFileSync(file, 'utf8')
+    expect(() =>
+      writeBaselineGuarded(
+        mapOf({ 'a/old.ts': 1, 'a/new.ts': 5 }),
+        file,
+        COMMENT,
+        {
+          allowNewPaths: () => false,
+        },
+      ),
+    ).toThrow(/只减不增.*a\/new\.ts/s)
+    expect(readFileSync(file, 'utf8')).toBe(before)
+  })
+
+  it('默认严格语义不变：不传回调时任何非零新路径仍拒写', () => {
+    const root = tracked()
+    const file = join(root, 'baseline.json')
+    writeBaselineGuarded(mapOf({ 'a/old.ts': 1 }), file, COMMENT)
+    expect(() =>
+      writeBaselineGuarded(
+        mapOf({ 'a/old.ts': 1, 'a/new.ts': 1 }),
+        file,
+        COMMENT,
+      ),
+    ).toThrow(/只减不增.*a\/new\.ts/s)
+  })
+})

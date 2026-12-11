@@ -653,12 +653,14 @@ try {
     const hadReal = existsSync(realBase)
     renameSync(realBase, stashAbs)
     try {
-      // 基线缺席容忍：不报「路径不存在」，报告不拦截，退出 0
+      // 基线缺席 fail-closed：非零退出并指名缺失的基线路径
       const absent = runNode('lints/lint-comment-density.mjs')
       const absentOut = `${absent.stdout ?? ''}${absent.stderr ?? ''}`
       assertHit(
-        absent.status === 0 && absentOut.includes('比对未启用'),
-        '基线缺席 → comment-density-lint 容忍并正常运行',
+        absent.status !== 0 &&
+          absentOut.includes('基线文件缺席') &&
+          absentOut.includes('lint-comment-density.baseline.json'),
+        '基线缺席 → comment-density-lint 非零拦截并指名缺失路径',
         `exit=${absent.status}\n${absentOut.split('\n').slice(0, 12).join('\n')}`,
       )
       // 空对象基线 → 报错要求删除基线文件（缩空即删基线），非零退出
@@ -751,6 +753,16 @@ try {
     const hadReal = existsSync(realBase)
     renameSync(realBase, stashAbs)
     try {
+      // 基线缺席 fail-closed：非零退出并指名缺失的基线路径
+      const absent = runNode('lints/lint-type-escape.mjs')
+      const absentOut = `${absent.stdout ?? ''}${absent.stderr ?? ''}`
+      assertHit(
+        absent.status !== 0 &&
+          absentOut.includes('基线文件缺席') &&
+          absentOut.includes('lint-type-escape.baseline.json'),
+        '基线缺席 → type-escape-lint 非零拦截并指名缺失路径',
+        `exit=${absent.status}\n${absentOut.split('\n').slice(0, 12).join('\n')}`,
+      )
       writeFileSync(
         realBase,
         `${JSON.stringify({
@@ -818,6 +830,16 @@ try {
     const hadReal = existsSync(realBase)
     renameSync(realBase, stashAbs)
     try {
+      // 基线缺席 fail-closed：非零退出并指名缺失的基线路径
+      const absent = runNode('lints/lint-long-function.mjs')
+      const absentOut = `${absent.stdout ?? ''}${absent.stderr ?? ''}`
+      assertHit(
+        absent.status !== 0 &&
+          absentOut.includes('基线文件缺席') &&
+          absentOut.includes('lint-long-function.baseline.json'),
+        '基线缺席 → long-function-lint 非零拦截并指名缺失路径',
+        `exit=${absent.status}\n${absentOut.split('\n').slice(0, 12).join('\n')}`,
+      )
       writeFileSync(
         realBase,
         `${JSON.stringify({

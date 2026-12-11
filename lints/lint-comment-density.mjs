@@ -11,17 +11,17 @@
 // 测试文件域：位于根 tests/ 目录，或文件名含 .test. / .spec.。
 // 基线 lints/lint-comment-density.baseline.json 为计数级 { files: { 文件: 注释行数 } }
 // （同 lint-tool-schema.baseline.json 形态）：实际 ≤ 记录值放行、超出逐条报红、少于记录值
-// 提示下调（只减不增）、归零删条目。边界照 lint-tool-schema.mjs:555-564：基线文件存在但为
-// 空对象时报错要求删除基线文件与放行分支（缩空即删基线）；基线文件缺席时视为空——不报
-// 「路径不存在」，只报告不拦截。
+// 提示下调（只减不增）、归零删条目。检查模式 fail-closed：基线文件缺席或为空对象均非零退出
+// 并指名路径（缩空即删基线文件与放行分支）；--write-baseline 在基线缺席时仍允许整体新建。
 // 不在基线中的新路径按纯机械规则判定，不设任何登记通道（用户裁决 2026-12-10）：
-// 注释行数不超过 max(1 行, 非空行的 5%) 即放行；本轮有旧基线路径消失且新路径注释行合计
-// 不超过消失条目的合计，视为移动或拆分放行——该判定在全部文件扫完后统一做，不逐文件提前判。
+// 注释行数不超过 max(1 行, 非空行的 5%) 即放行；本轮既有基线条目的缩减量合计（含消失条目）
+// 覆盖新路径注释行合计时，视为移动或拆分放行——该判定在全部文件扫完后统一做，不逐文件提前判。
 // 本文件同时是后续 lint 的共享件：文件枚举（collectScanFiles）、路径比较键（pathKey）、
-// 测试文件域判定（isTestFilePath）、注释剥离（maskComments）、计数（countCommentLines）与
-// 计数级基线读写三态比对（loadCountBaseline / compareCountBaseline）与带只减不增护栏的
-// 基线写入口（writeBaselineGuarded——只在基线不存在或新计数均不高于既有基线时写入，
-// 任一条目超基线拒整体写、既有基线不可解析拒写不覆盖）均以导出形式提供，调用方直接 import 复用。
+// 测试文件域判定（isTestFilePath）、注释区间提取（collectCommentSpans）与注释剥离（maskComments）、
+// 计数（countCommentLines）、计数级基线读写三态比对（loadCountBaseline / compareCountBaseline）
+// 与带只减不增护栏的基线写入口（writeBaselineGuarded——默认严格语义：基线不存在或新计数均
+// 不高于既有基线才写入，任一条目超基线拒整体写、既有基线不可解析拒写不覆盖；可选回调
+// options.allowNewPaths 供调用方放行机械规则允许的移动/拆分）均以导出形式提供，调用方直接 import 复用。
 import {
   existsSync,
   readdirSync,
@@ -160,11 +160,11 @@ function regexAllowed(ts, prevSignificant) {
 }
 
 /**
- * 注释剥离（长度保持——行号不变；换行保留，注释字符逐字置空格）：
- * 行注释到行尾、块注释（含 JSDoc）到闭合。正则字面量经 reScanSlashToken 识别，
+ * 注释区间提取（[[start, end], ...]，偏移对原文保持；供 maskComments 与
+ * lint-type-escape 的 directiveHits 共用）。正则字面量经 reScanSlashToken 识别，
  * 正则体内的 // 与 /* 不误判为注释。
  */
-export function maskComments(text, ts) {
+export function collectCommentSpans(text, ts) {
   const scanner = ts.createScanner(
     ts.ScriptTarget.Latest,
     false,
@@ -224,8 +224,16 @@ export function maskComments(text, ts) {
     }
     token = scanner.scan()
   }
+  return spans
+}
+
+/**
+ * 注释剥离（长度保持——行号不变；换行保留，注释字符逐字置空格）：
+ * 行注释到行尾、块注释（含 JSDoc）到闭合。
+ */
+export function maskComments(text, ts) {
   let masked = text
-  for (const [start, end] of spans) {
+  for (const [start, end] of collectCommentSpans(text, ts)) {
     const slice = masked.slice(start, end).replaceAll(/[^\n]/g, ' ')
     masked = masked.slice(0, start) + slice + masked.slice(end)
   }
@@ -314,18 +322,19 @@ export function compareCountBaseline(actual, baseline) {
 /**
  * 新路径两条机械规则（不在基线中的路径，纯机械判定、不设登记通道）：
  * 规则 1：注释行数不超过 max(1, 非空行的 5%) 即放行，超出报红并写明阈值与实测占比。
- * 规则 2：在全部文件扫完后统一判定——本轮有旧基线路径消失（基线条目不在扫描结果中）且
- * 新路径注释行合计不超过消失条目的合计，视为移动或拆分，全部新路径放行。
+ * 规则 2：在全部文件扫完后统一判定——本轮全部既有基线条目的缩减量合计（含消失条目，
+ * freedTotal = Σ max(0, recorded - now)）大于 0 且新路径注释行合计不超过 freedTotal，
+ * 视为移动或拆分，全部新路径放行。
  * scanned 为 scanCommentDensity 结果（Map<比较键, { commentLines, nonEmptyLines, ... }>），
  * baselineCounts 为 loadCountBaseline 的 counts。
  */
 export function compareNewPaths(scanned, baselineCounts) {
   const newEntries = [...scanned].filter(([key]) => !baselineCounts.has(key))
   const newTotal = newEntries.reduce((sum, [, d]) => sum + d.commentLines, 0)
-  let movedTotal = 0
-  for (const [key, count] of baselineCounts)
-    if (!scanned.has(key)) movedTotal += count
-  const movedSplit = movedTotal > 0 && newTotal <= movedTotal
+  let freedTotal = 0
+  for (const [key, recorded] of baselineCounts)
+    freedTotal += Math.max(0, recorded - (scanned.get(key)?.commentLines ?? 0))
+  const movedSplit = freedTotal > 0 && newTotal <= freedTotal
   const errors = []
   if (!movedSplit) {
     for (const [, d] of newEntries) {
@@ -345,7 +354,7 @@ export function compareNewPaths(scanned, baselineCounts) {
     movedSplit,
     newCount: newEntries.length,
     newTotal,
-    movedTotal,
+    freedTotal,
   }
 }
 
@@ -365,10 +374,12 @@ export function writeCountBaselineFile(counts, file, comment) {
  * 带只减不增护栏的基线写入口（三条 lint 的 --write-baseline 共用；
  * 不照搬 lint-weak-assertions 的无条件整体重写）：
  * 基线文件不存在 → 整体写入；每个文件的新计数都不高于既有基线 → 写入；
- * 任一条目高于既有基线 → 拒绝整体写入（抛错，调用方转非零退出）；
+ * 任一条目高于既有基线 → 默认拒绝整体写入（抛错，调用方转非零退出；默认严格语义下
+ * 任何非零新路径即属此类）；调用方传 options.allowNewPaths(existingCounts, newCounts)
+ * 回调时，回调返回 true 放行整体写入（机械规则允许的移动/拆分由回调判定）；
  * 既有基线无法解析 → 拒写、不得覆盖（bug 9d91a397 同类风险护栏）。
  */
-export function writeBaselineGuarded(counts, file, comment) {
+export function writeBaselineGuarded(counts, file, comment, options) {
   if (existsSync(file)) {
     let existing
     try {
@@ -381,10 +392,16 @@ export function writeBaselineGuarded(counts, file, comment) {
     const over = [...counts]
       .filter(([key, n]) => n > (existing.counts.get(key) ?? 0))
       .map(([key, n]) => `${key}: ${n} > 基线 ${existing.counts.get(key) ?? 0}`)
-    if (over.length > 0)
-      throw new Error(
-        `新计数高于既有基线，拒绝整体写入（只减不增）：\n  ${over.join('\n  ')}`,
-      )
+    if (over.length > 0) {
+      const allowed =
+        options?.allowNewPaths?.(existing.counts, counts) === true
+          ? true
+          : false
+      if (!allowed)
+        throw new Error(
+          `新计数高于既有基线，拒绝整体写入（只减不增）：\n  ${over.join('\n  ')}`,
+        )
+    }
   }
   return writeCountBaselineFile(counts, file, comment)
 }
@@ -408,7 +425,15 @@ function main() {
       const counts = new Map(
         [...scanned].map(([key, d]) => [key, d.commentLines]),
       )
-      const n = writeBaselineGuarded(counts, BASELINE, BASELINE_COMMENT)
+      const n = writeBaselineGuarded(counts, BASELINE, BASELINE_COMMENT, {
+        // 与检查模式同源（bug 88d4a2e5）：既有条目全部未上升且 compareNewPaths 无错误
+        // 时放行整体写入——compareNewPaths 按两条机械规则判定移动/拆分
+        allowNewPaths: (existingCounts, newCounts) => {
+          for (const [key, recorded] of existingCounts)
+            if ((newCounts.get(key) ?? 0) > recorded) return false
+          return compareNewPaths(scanned, existingCounts).errors.length === 0
+        },
+      })
       console.log(`${TAG} 基线已写入 ${relative(ROOT, BASELINE)}：${n} 个文件`)
     } catch (e) {
       console.error(`${TAG} ${e.message}`)
@@ -425,17 +450,16 @@ function main() {
     )
     process.exit(1)
   }
-  // 边界（照 lint-tool-schema.mjs:555-564）：文件存在但为空对象 → 报错要求删除（缩空即删基线）；
-  // 文件缺席 → 视为空，容忍（不报「路径不存在」）。
-  if (baseline.exists && baseline.counts.size === 0) {
-    console.error(`${TAG} 基线缩空——删除基线文件与放行分支（缩空即删基线）`)
+  if (!baseline.exists) {
+    console.error(
+      `${TAG} 基线文件缺席（${relative(ROOT, BASELINE)}）：检查模式 fail-closed，误删须以 --write-baseline 重建`,
+    )
     process.exit(1)
   }
+  // 边界（照 lint-tool-schema.mjs:555-564）：文件存在但为空对象 → 报错要求删除（缩空即删基线）
   if (baseline.counts.size === 0) {
-    console.log(
-      `${TAG} 比对未启用（基线缺席视为空，不拦截）：${scanned.size} 个文件、注释行 ${totalComment} / 非空行 ${totalNonEmpty}（其中测试文件注释行 ${testComment}）、${Date.now() - t0}ms`,
-    )
-    return
+    console.error(`${TAG} 基线缩空——删除基线文件与放行分支（缩空即删基线）`)
+    process.exit(1)
   }
   const actual = new Map([...scanned].map(([key, d]) => [key, d.commentLines]))
   const errors = compareCountBaseline(actual, baseline.counts)
@@ -444,12 +468,12 @@ function main() {
     movedSplit,
     newCount,
     newTotal,
-    movedTotal,
+    freedTotal,
   } = compareNewPaths(scanned, baseline.counts)
   errors.push(...newErrors)
   if (movedSplit)
     console.log(
-      `${TAG} 新路径 ${newCount} 个、注释行合计 ${newTotal} ≤ 消失基线条目合计 ${movedTotal}，视为移动或拆分放行`,
+      `${TAG} 新路径 ${newCount} 个、注释行合计 ${newTotal} ≤ 既有基线条目释放量合计 ${freedTotal}，视为移动或拆分放行`,
     )
   if (errors.length > 0) {
     console.error(`${TAG} 违规：`)

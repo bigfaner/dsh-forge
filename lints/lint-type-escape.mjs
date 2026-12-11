@@ -235,11 +235,15 @@ function main() {
     )
     process.exit(1)
   }
-  if (baseline.counts.size === 0) {
-    console.log(
-      `${TAG} 比对未启用（基线为空，初始基线与拦截规则由后续任务接入）：${scanned.size} 个文件、逃逸写法 ${total} 处（其中测试文件 ${testTotal} 处）、${Date.now() - t0}ms`,
+  if (!baseline.exists) {
+    console.error(
+      `${TAG} 基线文件缺席（${relative(ROOT, BASELINE)}）：检查模式 fail-closed，误删须以 --write-baseline 重建`,
     )
-    return
+    process.exit(1)
+  }
+  if (baseline.counts.size === 0) {
+    console.error(`${TAG} 基线缩空——删除基线文件与放行分支（缩空即删基线）`)
+    process.exit(1)
   }
   const actual = new Map([...scanned].map(([key, d]) => [key, d.hits.length]))
   const errors = compareCountBaseline(actual, baseline.counts)
