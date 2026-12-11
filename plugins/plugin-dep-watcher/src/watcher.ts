@@ -291,8 +291,17 @@ export function attachPluginDepWatcher<H = ReturnType<typeof setTimeout>>(
   ctx: Context,
   options: PluginDepWatcherOptions<H>,
 ): PluginDepWatcherHandle {
+  return options.clock !== undefined
+    ? attachWithClock(ctx, options.clock, options)
+    : attachWithClock(ctx, defaultClock, options)
+}
+
+function attachWithClock<H>(
+  ctx: Context,
+  clock: WatcherClock<H>,
+  options: Omit<PluginDepWatcherOptions<H>, 'clock'>,
+): PluginDepWatcherHandle {
   const windowMs = options.windowMs ?? DEFAULT_WINDOW_MS
-  const clock = options.clock ?? defaultClock
   const judge = options.judge ?? judgePluginDepAbsence
   const takeSnapshot = options.snapshot ?? (() => snapshotFromRegistry(ctx))
 
