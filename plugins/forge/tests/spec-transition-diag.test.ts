@@ -1,8 +1,8 @@
-// forge/spec-transitioned 监听缝装配锚（plugin-interaction-contract M1——真实 cordis
+// forge/spec-transitioned 监听缝装配锚（真实 cordis
 // Context，硬要求）：在真实 Context 上装 forge host apply 装配面，经真实 ctx.emit 走
 // 完整分发链发射 forge/spec-transitioned，断言诊断面收到 spec-transition info 日志；
 // 临时拆掉 apply 内监听装配行（registerSpecTransitionDiag 调用）本锚即红（监听零命中）。
-// 假 ctx 会把注入语义遮住（bug ef93a72c 判例），故不许手写假 ctx。配方借用
+// 假 ctx 会把注入语义遮住，故不许手写假 ctx。配方借用
 // plugins/task-loop/tests/assembly/forge-event-seams.test.ts 的 mini-plugin 作用域捕获。
 import { describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'

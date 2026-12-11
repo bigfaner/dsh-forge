@@ -1,8 +1,8 @@
-// 诊断落盘器装配锚（bug 2ba0579c——真实 cordis Context，硬要求）：forge host apply
-// 装配后，diag/log 事件域必须有订阅者且落盘到 <home>/logs——自建宿主层退役后无任何宿主
-// 消费该事件域，forge 全部诊断曾是死信（判例：Desktop 宿主下循环挂起通知丢失且零告警）。
+// 诊断落盘器装配锚（真实 cordis Context，硬要求）：forge host apply 装配后，
+// diag/log 事件域必须有订阅者且落盘到 <home>/logs——无宿主消费该事件域，forge 诊断
+// 不落盘即死信（判例：Desktop 宿主下循环挂起通知丢失且零告警）。
 // 临时拆掉 apply 内的 attachForgeDiagAppender 调用本锚即红（文件零落盘）。
-// 假 ctx 会把订阅语义遮住（bug ef93a72c 判例），故走真实 Context。
+// 假 ctx 会把订阅语义遮住，故走真实 Context。
 import {
   existsSync,
   mkdtempSync,

@@ -1,4 +1,4 @@
-// 装配序集成形态断言（M2 experts 事件化——spec AC「声明方先装载与 expert-squad 先装载
+// 装配序集成形态断言（spec AC「声明方先装载与 expert-squad 先装载
 // 两种顺序下档案都登记成功」）：四件消费插件（spec/task-loop/forge/knowledge）的声明
 // 广播与 expert-squad 侧请求补发双向握手，两种装载序下 (插件名, 目录) 收敛一致。
 //   形态A（裁决②序修正后当前 patch 序）：expert-squad 先行（监听挂接 + 启动请求广播）→ 四声明方

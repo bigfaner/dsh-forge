@@ -79,7 +79,7 @@ describe('forge 边界门（静态四查 / 阶段一最小化包面）', () => {
     }
   })
 
-  it('四查② ctx.reflect.get 静态禁令（默认配方 = 类型化 import + 在场性现查——AGENTS §1.6；experts 注册现查随 M2 experts 事件化退役——声明方零 experts 服务依赖，host 源码零 reflect.get）——在场守卫已改 bail 问询（M2 任务 8），不再读标记键', () => {
+  it('ctx.reflect.get 静态禁令（默认配方 = 类型化 import + 在场性现查——AGENTS 跨插件服务在场性检测；声明方零 experts 服务依赖，host 源码零 reflect.get）——在场守卫走 bail 问询，不读标记键', () => {
     // 豁免落款（唯一文件）：host/index.ts。名单外任一出现即红。
     const REFLECT_EXEMPT = new Set(['host/index.ts'])
     for (const file of sourceFiles.filter((f) =>
@@ -222,7 +222,7 @@ describe('forge 声明面守卫（package.json 骨架期全量）', () => {
     }
     // lib-api = 事件契约单源（plugin-events 子出口），workspace 链接随 bundle 内联——
     // 运行期零引用，归 devDependencies（出包守门禁 dependencies 含 workspace: 条目，
-    // 判例 0.33.0 安装后五件 Cannot find package）；lib-util = 测试面成员守卫消费（M2 任务 8）
+    // 判例 0.33.0 安装后五件 Cannot find package）；lib-util = 测试面成员守卫消费
     expect(pkg.devDependencies?.['@dsh-forge/lib-api']).toBe('workspace:*')
     expect(pkg.devDependencies?.['@dsh-forge/lib-util']).toBe('workspace:*')
   })

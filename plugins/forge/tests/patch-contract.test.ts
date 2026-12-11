@@ -49,8 +49,7 @@ function parseInsertRows(yaml: string): InsertRow[] {
   return rows
 }
 
-/** 六插行 id 序（forge 自插 id = forge-bundle 异 id——用户裁定 2026-11-22 自 dshforge
- *  改名；bug 1102d9d8：≠ 官方
+/** 六插行 id 序（forge 自插 id = forge-bundle 异 id——≠ 官方
  *  @deepseek-ai/dsh-experimental-forge-bundle 服务行 id `forge`，防 id 键合并整行替换
  *  官方服务行 → StartupError + 五件插行——bundle 档唯一插行面）。
  *  装配序（builtin-redistribution 裁决②）：expert-squad 提前到一切消费件之前——

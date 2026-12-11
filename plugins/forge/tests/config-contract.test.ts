@@ -12,7 +12,7 @@ const patchYaml = readFileSync(resolve(FORGE_ROOT, 'cordis.patch.yml'), 'utf8')
 /** forge 根官方写法（spec §2.4——dshHomePath('forge')） */
 const HOME_EXPR = `dshHomePath('forge')`
 
-/** 抽取 forge 行 home 键的 !!js 表达式（id = forge-bundle 异 id——bug 1102d9d8；缺失 = undefined）。 */
+/** 抽取 forge 行 home 键的 !!js 表达式（id = forge-bundle 异 id；缺失 = undefined）。 */
 function extractHomeExpr(): string | undefined {
   const block = patchYaml.match(/-\s+id:\s*forge-bundle\b[\s\S]*$/)
   return block?.[0]?.match(/^\s+home:\s*!!js\s+(.+)$/m)?.[1]

@@ -1,4 +1,4 @@
-// forge/spec-transitioned 贯通（plugin-interaction-contract M1 批 2——test-strategy §1 AC14）：
+// forge/spec-transitioned 贯通（test-strategy §1 AC14）：
 // 真实 cordis Context 上装 spec 真实插件 + forge apply 装配面（同 ctx 三方贯通的 forge 侧——
 // 配方 = 本目录 spec-transition-diag.test.ts 的 mini-plugin 捕获 + spec-tiers-query.test.ts
 // 真实插件装配），发射方做真实动作（spec 真实状态流转 transition_spec），断言：
@@ -142,7 +142,7 @@ async function mountSpecAndForge(): Promise<{
   })
   rootCtx.reflect.provide('agents', {})
   // forge 侧：INV-3 安装互斥（聚合 apply 与 solo 成员互斥双向 loud-fail）——本贯通挂
-  // apply 内的 M1 监听缝本体 registerSpecTransitionDiag（导出面，on + emitDiag 零注入缝），
+  // apply 内的监听缝本体 registerSpecTransitionDiag（导出面，on + emitDiag 零注入缝），
   // 与真实 spec 插件共 ctx；聚合 apply 的互斥编排归 bundle 装载域，不在本测试面。
   let forgeCtx: Context | undefined
   await rootCtx.plugin({

@@ -1,5 +1,4 @@
-// forge apply 安装互斥守卫单测（INV-3——bug ef3e92ea，forge-aggregate-bundle 1.32）：
-// forge 侧双向守卫改 bail 问询形态（M2 plugin-interaction-contract 任务 8）——挂应答
+// forge apply 安装互斥守卫单测（INV-3）：forge 侧双向守卫 bail 问询形态——挂应答
 // 监听 + 问询五成员在同一同步段（RULE：守卫段不得跨 await）；patch comboMark 行形态 pin
 // 保留；问询事件名常量对账（成员侧 forgePresenceProbeOf 同值单源——键字面量对账随
 // forgeCombo/forgeTasks/forgeSpecs/knowledge 在场标记键退役）。

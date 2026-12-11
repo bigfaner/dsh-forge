@@ -7,8 +7,8 @@
 //      已独立激活）即 forge-bundle-conflict error 留痕 + throw loud-fail；五件全缺席
 //      （正常形态）即 forge-bundle-apply info 留痕确认激活；
 //   ② 生命周期诊断 emitDiag（forge-bundle-apply / forge-bundle-conflict——AGENTS §7 禁 console）；
-//   ③ 诊断落盘器：`diag/log` 的订阅者归本包——自建宿主层退役后无任何宿主消费该
-//      事件域，forge 全部诊断曾是死信；apply 期恒挂落盘器写 <home>/logs，卸载时排空。
+//   ③ 诊断落盘器：`diag/log` 的订阅者归本包——无宿主消费该事件域，诊断不落盘即死信；
+//      apply 期恒挂落盘器写 <home>/logs，卸载时排空。
 // 成员侧守卫 = @dsh-forge/lib-util/install-mutex（五件同源——assertInstallMutex 经
 // forgePresenceProbeOf 问询 forge，comboMark 组合装载标记判据——两侧行激活序无论先后，
 // 后激活一侧必然同步问询到对侧在场并 loud-fail）。
@@ -57,7 +57,7 @@ function bundledExpertsRoot(
 }
 
 /**
- * 随包内置专家档案声明广播（声明方不再调用 experts.registerRoot）：
+ * 随包内置专家档案声明广播（声明方零 experts 服务依赖，不经 experts.registerRoot）：
  * 解析随包 experts/ 目录后经 forge/expert-root-declared 广播（pluginName = 本包包名，
  * 专家实例 ID 前缀 `@dsh-forge/forge#键`），登记与去重归 expert-squad 侧（其 apply
  * 同步段挂 expert-root-declared 监听——声明方先装/后装两序均收敛）。同时挂
@@ -195,7 +195,7 @@ const MEMBER_NAMES = [
 ] as const
 
 /**
- * 在场守卫单件现查（AGENTS §1.6——检测永不缓存，每个消费点调用期求值）。
+ * 在场守卫单件现查（AGENTS 跨插件服务在场性检测——检测永不缓存，每个消费点调用期求值）。
  *
  * 五成员逐个 bail 问询（forge/plugin-presence-query——被问方 apply 守卫段挂的应答
  * 监听按被问名字自证在场）：应答 { present: true } = 该成员已独立激活；无应答/劣形
