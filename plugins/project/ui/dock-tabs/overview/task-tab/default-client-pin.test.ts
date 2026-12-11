@@ -16,6 +16,9 @@
 // 词全仓消失——重引入即红）与 dshForge（window 直连）；②消费点断言升级为 import 来源断言
 // （createForgeRpcClient 必须来自 ui/rpc.js，禁来自 rpc-channels.js）；③别名
 // preloadRpcClientFactory 收口后全仓零残留。
+//
+// 定义文件豁免已随 preloadTasksChangedSubscribe 收口删除（spec 数据通路死枝）：
+// 全仓禁用词扫描无豁免、覆盖 plugins/project/ui 全部非测试源码。
 import { readFileSync, readdirSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -226,7 +229,8 @@ describe('任务子 tab 数据装载缺省 client 工厂（生产默认值——
   //    plugins/project/ui 全部非测试源码（js/jsx/ts/tsx/mts/cts），禁用词表：
   //    preloadRpcClientFactory（别名已收口，全仓零残留）、preloadTransport（本地 preload
   //    读缝已整删，词全仓消失——重引入即红）、dshForge（window 直连）。扫描前剔除注释行
-  //    （全行 // 与块注释），任一代码词面命中即红。──
+  //    （全行 // 与块注释），任一代码词面命中即红；无豁免文件（定义文件豁免已随
+  //    preloadTasksChangedSubscribe 收口删除）。──
   describe('全仓收口门（plugins/project/ui 非测试源码 preload 路径零残留——钉路径而非名字）', () => {
     const UI_ROOT = join(DIR, '../../..')
     const EXT = /\.(js|jsx|ts|tsx|mts|cts)$/
@@ -238,10 +242,6 @@ describe('任务子 tab 数据装载缺省 client 工厂（生产默认值——
       preloadTransport: /\bpreloadTransport\b/,
       dshForge: /\bdshForge\b/,
     }
-
-    /** 定义文件整文件豁免（dshForge 真身唯一合法落点）：preloadTasksChangedSubscribe
-     *  事件面收口（spec 数据通路死枝第三行）尚未落——该卡收口删除后此豁免随之删除。 */
-    const DEFINITION_FILES = new Set(['dock-tabs/rpc-channels.ts'])
 
     /** 剔除注释行（全行 // 与块注释起始行），余下为代码词面 */
     const codeLines = (s: string): string =>
@@ -257,7 +257,7 @@ describe('任务子 tab 数据装载缺省 client 工厂（生产默认值——
         })
         .join('\n')
 
-    it('禁用词全仓扫描：非豁免文件零 preloadTransport / dshForge / preloadRpcClientFactory 命中', () => {
+    it('禁用词全仓扫描：非测试源码零 preloadTransport / dshForge / preloadRpcClientFactory 命中（无豁免）', () => {
       const hits: string[] = []
       const walk = (dir: string): void => {
         for (const e of readdirSync(dir, { withFileTypes: true })) {
@@ -265,7 +265,6 @@ describe('任务子 tab 数据装载缺省 client 工厂（生产默认值——
           if (e.isDirectory()) walk(p)
           else if (EXT.test(e.name) && !IS_TEST.test(e.name)) {
             const rel = relative(UI_ROOT, p).replaceAll('\\', '/')
-            if (DEFINITION_FILES.has(rel)) return
             const code = codeLines(readFileSync(p, 'utf8'))
             for (const [word, re] of Object.entries(FORBIDDEN)) {
               if (re.test(code))
@@ -275,10 +274,7 @@ describe('任务子 tab 数据装载缺省 client 工厂（生产默认值——
         }
       }
       walk(UI_ROOT)
-      expect(
-        hits,
-        `preload 路径残留（定义豁免 = ${[...DEFINITION_FILES].join(', ')}）`,
-      ).toEqual([])
+      expect(hits, 'preload 路径残留（全仓禁用词零命中，无豁免）').toEqual([])
     })
 
     it('overview-client.ts：代码词面零 preloadTransport / preloadOf / bugs 本地缝分支（preload 读缝已删）', () => {
