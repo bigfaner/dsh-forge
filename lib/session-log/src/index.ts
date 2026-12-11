@@ -153,7 +153,7 @@ function lastMatchInFrame(
 
 /**
  * 从尾读：自最后一帧倒序扫描，返回指定类型的最后一条事件，命中即停——
- * 命中帧之后的更早帧不再解码。未压缩 .jsonl 与压缩形态同语义。
+ * 命中帧之后的更早帧零解码。未压缩 .jsonl 与压缩形态同语义。
  */
 export function readLastSessionEvent(
   raw: Buffer,

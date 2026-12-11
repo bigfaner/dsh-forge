@@ -1,5 +1,5 @@
 // @dsh-forge/lib-session-log 单测：从尾读——自最后一帧倒序扫描，返回指定类型的最后一条
-// 事件，命中即停。能红证明：注入记录被解帧序号的 spy，断言命中后不再解码更早的帧；
+// 事件，命中即停。能红证明：注入记录被解帧序号的 spy，断言命中后更早的帧零解码；
 // 另用坏帧哨兵法辅证——更早的帧在魔数后放损坏字节，实现正确时碰不到（结果不受影响）。
 import { zstdCompressSync, zstdDecompressSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
