@@ -8,13 +8,9 @@ import type {
 } from '../src/index.js'
 
 // 测试机形态沿 status-machine.md §5 泛型机单测锚：直喂配置，零 db。
-interface TestStates {
-  draft: unknown
-  reviewing: unknown
-  done: unknown
-}
+type TestStates = 'draft' | 'reviewing' | 'done'
 
-const TEST_CONFIG: StateMachineConfig<keyof TestStates> = {
+const TEST_CONFIG: StateMachineConfig<TestStates> = {
   initial: 'draft',
   states: {
     draft: {
@@ -64,7 +60,7 @@ describe('defineStateMachine 三 API', () => {
 
     it('未知目标 UNKNOWN_TARGET', () => {
       expect(
-        machine.canTransition('draft', 'nonexistent' as keyof TestStates),
+        machine.canTransition('draft', 'nonexistent' as TestStates),
       ).toEqual({
         ok: false,
         reason: 'UNKNOWN_TARGET',
@@ -123,9 +119,7 @@ describe('defineStateMachine 三 API', () => {
     it('canTransitionTo 真值表', () => {
       const draft = machine.status('draft')
       expect(draft.canTransitionTo('done')).toBe(true)
-      expect(draft.canTransitionTo('nonexistent' as keyof TestStates)).toBe(
-        false,
-      )
+      expect(draft.canTransitionTo('nonexistent' as TestStates)).toBe(false)
     })
 
     it('isTerminal 真值表', () => {
@@ -191,7 +185,7 @@ describe('defineStateMachine 三 API', () => {
       expectTypeOf(machine.edgeMeta('draft', 'done')).toEqualTypeOf<
         TransitionMeta | undefined
       >()
-      expectTypeOf(machine).toEqualTypeOf<StateMachine<keyof TestStates>>()
+      expectTypeOf(machine).toEqualTypeOf<StateMachine<TestStates>>()
     })
 
     it('M 不从配置推断：各边形状不同（humanOnly / noteRequired 并存）仍可缺省 M', () => {
