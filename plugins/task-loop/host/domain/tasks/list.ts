@@ -5,6 +5,7 @@
 // 读源 = task_settlements（success 结算 commit_hash——settlements 单源化前向兼容）。
 // search = 服务端过滤（中英双语）；sort：active 活跃度权重序 / created 创建降序。
 import type Database from '@dsh-forge/lib-db'
+import type { SQLInputValue } from 'node:sqlite'
 import {
   TASK_STATUSES,
   TASK_STATUS_LABELS,
@@ -67,7 +68,7 @@ function readTaskRows(
   },
 ): TaskStorageRow[] {
   const clauses: string[] = ['project_key = ?']
-  const params: unknown[] = [projectKey]
+  const params: SQLInputValue[] = [projectKey]
   if (q.slug !== undefined) {
     clauses.push('slug = ?')
     params.push(q.slug)

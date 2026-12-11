@@ -16,6 +16,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import Database from '@dsh-forge/lib-db'
+import type { SQLInputValue } from 'node:sqlite'
 import { deriveDirName } from '@dsh-forge/lib-path'
 import { TASK_LOOP_MIGRATIONS } from '../../host/db/migrations/version-1.js'
 
@@ -46,7 +47,7 @@ const columnMap = mod[COLUMN_MAP_KEY] as Record<string, any>
 // 1.40：better-sqlite3 CJS require 退役——lib-db ESM default import（node:sqlite 适配层）。
 
 interface LegacyRow {
-  [k: string]: unknown
+  [k: string]: SQLInputValue
 }
 interface Fixture {
   category: string
@@ -181,7 +182,7 @@ function openTarget(s: Scenario) {
   const db = new Database(s.target)
   return {
     db,
-    q: (sql: string, ...args: unknown[]) =>
+    q: (sql: string, ...args: SQLInputValue[]) =>
       db.prepare(sql).all(...args) as Array<Record<string, unknown>>,
     close: () => db.close(),
   }

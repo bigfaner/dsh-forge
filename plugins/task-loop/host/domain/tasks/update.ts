@@ -11,6 +11,7 @@
 // 幂等、增量环校验共用；与 dependsOn 互斥。
 // 审计：verb='updateTask' 行（actor='plugin-tool'）。blocked 卡改写后同事务补跑恢复判定。
 import { withTransaction } from '@dsh-forge/lib-db'
+import type { SQLInputValue } from 'node:sqlite'
 import { normalizeTiers } from '@dsh-forge/lib-api/delivery-tiers'
 import { acceptanceCriteriaIssue } from './ac-predicate.js'
 import { findPathThroughOutEdges, naturalKeysByIds } from './add.js'
@@ -192,7 +193,7 @@ export async function updateTask(
 
     // ④ 宽字段 partial UPDATE（给定即改、未给不动；updated_at 单点刷新）
     const sets: string[] = []
-    const args: unknown[] = []
+    const args: SQLInputValue[] = []
     if (input.title !== undefined) {
       sets.push('title = ?')
       args.push(input.title)
