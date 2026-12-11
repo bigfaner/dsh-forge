@@ -843,7 +843,6 @@
     "plugins/spec/host/tools/transition-spec.ts": 86,
     "plugins/spec/host/tools/update-spec.ts": 7,
     "plugins/spec/host/types.ts": 5,
-    "plugins/spec/shared/contract-constants.ts": 3,
     "plugins/spec/tests/assembly/forge-event-listeners.test.ts": 13,
     "plugins/spec/tests/assembly/home-canonicalization.test.ts": 8,
     "plugins/spec/tests/assembly/notify-handoff-agents-absence.test.ts": 5,

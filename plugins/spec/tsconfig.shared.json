@@ -8,5 +8,6 @@
     "emitDeclarationOnly": true,
     "tsBuildInfoFile": "dist/.tsbuildinfo-shared"
   },
-  "include": ["shared"]
+  "include": [],
+  "references": []
 }
