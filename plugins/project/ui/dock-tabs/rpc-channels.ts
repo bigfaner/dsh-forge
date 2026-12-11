@@ -189,45 +189,30 @@ export function rpcUiState(code: ErrorCode): RpcUiStateKind {
 // ───────────────── events.ts 镜像 ─────────────────
 // 写推送事件订阅层（3.1；交互二事件链 renderer 段——tech-design §交互二「web/rpc
 // 共享订阅层 50ms 合并重取」裁决落点）。链路：core 写动词闭包尾部 emitTasksChanged →
-// process.send（child 形态）→ main webContents.send('forge:events/tasks-changed') →
-// preload onForgeTasksChanged（本模块唯一消费面）→ 共享订阅层 → 各视图重取活跃查询
+// Typert follow 流帧（task-loop 插件 @Remote mode:'stream' 经官方 gateway 下发）→
+// typertTasksChangedSubscribe → 订阅入口 → 各视图重取活跃查询
 //（概览/文档 tab/会话头 pill），延迟上限 500ms。
 // 合并语义：50ms 窗内多事件合并为一次通知（载荷 latest-wins——重取方只关心「有变化」，
 // 单写闭包单事件、多事件 = 多闭包连发，合并后一次重取即见最终值）。
-// 形状权威 = 宿主 preload 暴露面 window.dshForge.onForgeTasksChanged
-//（结构同型镜像，运行期边界禁互引源码）；preload 面缺席（非 Electron 载体）= 静默降级
-// no-op 订阅（交互重取兜底——与 core 侧 direct 形态缺席静默同口径）。
+// 订阅源由调用方按项目显式构造（typertTasksChangedSubscribe(projectId)）注入；
+// 订阅源缺席（Typert 流缺席 / 未安装 task-loop）= 静默降级 no-op 订阅
+//（交互重取兜底——与 core 侧 direct 形态缺席静默同口径）。
 
 /** 事件订阅回调（载荷只读 { projectId }——Hard Rule） */
 export type TasksChangedListener = (payload: TasksChangedEvent) => void
 
-/** preload 暴露面的事件切片（window.dshForge.onForgeTasksChanged） */
+/** 底层事件订阅源（Typert follow 流适配 / 测试替身同型） */
 export type TasksChangedSubscribe = (cb: TasksChangedListener) => () => void
-
-interface DshForgeEventGlobal {
-  onForgeTasksChanged?: TasksChangedSubscribe
-}
 
 /** 合并窗（ms）——重取合并与表单防抖均归 web/rpc 模块（tech-design §交互二裁决） */
 export const TASKS_CHANGED_COALESCE_MS = 50
 
-/** 取 preload 订阅真身；缺席 = undefined（非 Electron 载体 / preload 未接事件面） */
-export function preloadTasksChangedSubscribe():
-  | TasksChangedSubscribe
-  | undefined {
-  const bridge = (globalThis as { dshForge?: DshForgeEventGlobal }).dshForge
-  return typeof bridge?.onForgeTasksChanged === 'function'
-    ? bridge.onForgeTasksChanged
-    : undefined
-}
-
-// ── Typert follow 流底层订阅（2.21 官方宿主事件缝——fix 同族 preloadTasksChangedSubscribe 收口）──
-// 官方宿主无 preload 事件面 → preloadTasksChangedSubscribe() = undefined → 任务变化事件
-// 永不触发。官方正缝 = forgeTasks.follow（task-loop 插件 Typert 贡献 @Remote mode:'stream'
+// ── Typert follow 流底层订阅（2.21 官方宿主事件缝）──
+// 官方宿主 = forgeTasks.follow（task-loop 插件 Typert 贡献 @Remote mode:'stream'
 // 经官方 gateway 下发——task-loop ui/tasks-rpc.ts 同源核销）：按项目 follow 流，帧 = 全量
 // 快照（周期重估 3s 节拍），快照 cards 无变化帧不投递（重估 ≠ 变更）；namespace 缺席
-// （task-loop 未安装）= undefined → 订阅入口静默降级 no-op（交互重取兜底，与 preload
-// 缺席同口径）。face 解析缝 import 同包 ui/rpc.js（自含纪律只约束跨插件包 import）。
+// （task-loop 未安装）= undefined → 订阅入口静默降级 no-op（交互重取兜底）。
+// face 解析缝 import 同包 ui/rpc.js（自含纪律只约束跨插件包 import）。
 
 /** forgeTasks follow 流帧窄形（Envelope<TaskBoardDto> 结构切片——client 束零 task-loop import） */
 interface TasksFollowFrame {
@@ -285,7 +270,7 @@ export interface TasksChangedHub {
 /**
  * 建订阅中枢（单底层订阅 + 本地监听扇出 + 50ms 尾沿合并）。首监听挂底层订阅、
  * 末退订拆订阅（无监听零占用）；监听方异常隔离（不阻断其余监听与底层）。
- * @param underlying - preload 订阅真身（或测试替身）
+ * @param underlying - 底层事件订阅源（Typert follow 流适配或测试替身）
  */
 export function createTasksChangedHub(
   underlying: TasksChangedSubscribe,
@@ -339,25 +324,18 @@ export function createTasksChangedHub(
   }
 }
 
-/** 共享单例（进程内唯一底层订阅——多视图共用） */
-let sharedHub: TasksChangedHub | undefined
-
 /**
  * 订阅入口（视图消费面）：概览/文档 tab/会话头 pill 重取活跃查询。
  * @param underlying - 底层订阅（2.21：官方宿主 = typertTasksChangedSubscribe(projectId)
- * follow 流缝——调用方按项目显式构造；缺省 = preload 全局事件面（dsh-forge 集成态），
- * 共享单例中枢合并语义保留）。缺席 = 静默降级 no-op 退订器（交互重取兜底）。
+ * follow 流缝——调用方按项目显式构造）。缺席 = 静默降级 no-op 退订器（交互重取兜底）。
+ * 注意：显式订阅源路径每次调用独立建 hub、不共享单例——project 的订阅源按项目构造，
+ * 共享会把首个项目冻结进 hub，切换项目后监听永不触发。
  */
 export function subscribeTasksChanged(
   listener: TasksChangedListener,
   underlying?: TasksChangedSubscribe,
 ): () => void {
-  if (underlying === undefined) {
-    const preload = preloadTasksChangedSubscribe()
-    if (preload === undefined) return () => {}
-    sharedHub ??= createTasksChangedHub(preload)
-    return sharedHub.subscribe(listener)
-  }
+  if (underlying === undefined) return () => {}
   return createTasksChangedHub(underlying).subscribe(listener)
 }
 
