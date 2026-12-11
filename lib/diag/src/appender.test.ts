@@ -117,7 +117,7 @@ describe('DiagAppender', () => {
       appender.handleEvent({ level: 'verbose', event: 'x', message: 'y' }),
     ).not.toThrow()
     appender.handleEvent(null)
-    appender.handleEvent(payload({ event: 42 as unknown as string }))
+    appender.handleEvent({ ...payload(), event: 42 })
     await appender.idle()
     expect(files.size).toBe(0)
     expect(appender.counters.malformedDropped).toBe(3)
@@ -201,12 +201,12 @@ describe('DiagAppender', () => {
 describe('attachDiagAppender', () => {
   it('以 DIAG_EVENT 挂订阅、经订阅回调落盘；dispose 先同步排空再注销，重复 dispose 无副作用', async () => {
     const { driver, files } = fakeDriver()
-    const listeners = new Map<string, (payload: unknown) => void>()
+    const listeners = new Map<string, (payload: DiagEventPayload) => void>()
     let unsubscribed = 0
     const on = (
       event: string,
-      handler: (payload: unknown) => void,
-    ): (() => unknown) => {
+      handler: (payload: DiagEventPayload) => void,
+    ): (() => void) => {
       listeners.set(event, handler)
       return () => {
         unsubscribed += 1

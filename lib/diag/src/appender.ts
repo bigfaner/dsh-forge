@@ -118,9 +118,9 @@ function dayNumberFromFileName(name: string): number | undefined {
 }
 
 /** 载荷形状守卫：级别、事件名、消息三必填位合法才算诊断行 */
-export function isDiagEventPayload(value: unknown): value is DiagEventPayload {
+export function isDiagEventPayload<V>(value: V): value is V & DiagEventPayload {
   if (typeof value !== 'object' || value === null) return false
-  const raw = value as Record<string, unknown>
+  const raw = value as Partial<DiagEventPayload>
   return (
     typeof raw['level'] === 'string' &&
     LEVELS.has(raw['level']) &&
@@ -195,7 +195,7 @@ export class DiagAppender {
    * 订阅回调（cordis emit 同步分发）：同步完成守卫、序列化与入队，磁盘写
    * fire-and-forget。整体不抛——监听器异常会被 cordis 落回业务 emit 点。
    */
-  handleEvent(payload: unknown): void {
+  handleEvent<P>(payload: P): void {
     try {
       if (!isDiagEventPayload(payload)) {
         this.#counters.malformedDropped += 1
@@ -249,12 +249,10 @@ export class DiagAppender {
 
   #ensureDir(): Promise<void> {
     if (this.#dirReady === undefined) {
-      this.#dirReady = this.#driver
-        .ensureDir(this.#dir)
-        .catch((cause: unknown) => {
-          this.#dirReady = undefined // 目录创建失败：下一条重试
-          throw cause
-        })
+      this.#dirReady = this.#driver.ensureDir(this.#dir).catch((cause) => {
+        this.#dirReady = undefined // 目录创建失败：下一条重试
+        throw cause
+      })
     }
     return this.#dirReady
   }
@@ -328,7 +326,7 @@ export class DiagAppender {
 
 /** 诊断事件订阅面（cordis `ctx.on` 同形——与 lib-api PluginEventOn 同口径，返回注销器） */
 export interface DiagSubscribeFace {
-  (event: typeof DIAG_EVENT, handler: (payload: unknown) => void): () => unknown
+  (event: typeof DIAG_EVENT, handler: (payload: unknown) => void): () => void
 }
 
 export interface AttachedDiagAppender {
