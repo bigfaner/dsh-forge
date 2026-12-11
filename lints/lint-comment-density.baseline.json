@@ -34,7 +34,7 @@
     "lib/api/src/subagent-assemble.ts": 52,
     "lib/api/src/tool-projection.test.ts": 6,
     "lib/api/src/tool-projection.ts": 90,
-    "lib/api/src/tools/args.ts": 21,
+    "lib/api/src/tools/args.ts": 19,
     "lib/api/src/tools/doc-style.test.ts": 2,
     "lib/api/src/tools/doc-style.ts": 5,
     "lib/api/src/tools/forge-paths.test.ts": 2,
