@@ -742,7 +742,6 @@
     "plugins/project/ui/state/worktree-switch-gate.ts": 16,
     "plugins/project/ui/workspace-menu-face.test.ts": 29,
     "plugins/project/ui/workspace-menu-face.ts": 64,
-    "plugins/project/ui/workspaces-snapshot/index.ts": 6,
     "plugins/project/ui/workspaces-snapshot/types.ts": 18,
     "plugins/project/ui/workspaces-snapshot/use-forge-projects.ts": 32,
     "plugins/project/ui/worktree-picker/combobox-model.test.ts": 1,
