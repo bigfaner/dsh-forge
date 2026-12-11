@@ -344,10 +344,29 @@ it('pos', () => {
     code: `export const many = 1\nexport const obj = { any: 1, company: 2 }\nexport function f<T extends object>(x: T) {\n  return x\n}\nconst s = 'any unknown here'\nexport const m = expect.any(Number)\n`,
   },
   {
-    // 正样例（已知边界固化）：stripForScan 不识别正则字面量，/'/ 的引号被当字符串起点，
-    // 其后文本被当字符串内容置空——其后的 any 不被计数。固化当前行为：整文件 0 命中。
-    path: 'plugins/forge/host/_lintpos_type_escape_regex_boundary.ts',
-    code: `export const re = /'/\nconst swallowed = x as any\nexport const u = re\n`,
+    // 负样例（原正样例翻转，台账 97f11388）：stripForScan 曾把 /'/ 的引号当字符串起点
+    // 吞掉其后文本致 any 不被计数；AST 掩码修复后其后 as any 计入
+    path: 'plugins/forge/host/_lintneg_type_escape_regex_boundary.ts',
+    code: `export const re = /'/
+const swallowed = x as any
+export const u = re
+`,
+  },
+  {
+    // 负样例：正则字面量之后的源码 @ts-expect-error 指令计入（directiveHits 改用真实注释区间）
+    path: 'plugins/forge/host/_lintneg_type_escape_regex_directive.ts',
+    code: `export const re = /'/
+// @ts-expect-error 源码文件禁止
+const bad = 1 as never
+export {}
+`,
+  },
+  {
+    // 负样例：模板插值内的逃逸（${v as any}）计入——AST 字面量掩码保留插值表达式代码
+    path: 'plugins/forge/host/_lintneg_type_escape_template_interp.ts',
+    code: `export const v = 1
+export const s = \`\${v as any}\`
+`,
   },
   // —— 超长函数面（lint-long-function）夹具：函数体由 genLongFnSource 程序化生成 ——
   {
@@ -771,6 +790,9 @@ try {
             'plugins/forge/host/_lintneg_type_escape_words.ts': 4,
             'plugins/forge/host/_lintneg_type_escape_test_noreason.test.ts': 0,
             'plugins/forge/host/_lintneg_type_escape_src_directive.ts': 0,
+            'plugins/forge/host/_lintneg_type_escape_template_interp.ts': 0,
+            'plugins/forge/host/_lintneg_type_escape_regex_boundary.ts': 0,
+            'plugins/forge/host/_lintneg_type_escape_regex_directive.ts': 0,
           },
         })}\n`,
         'utf8',
@@ -813,10 +835,25 @@ try {
         '同形词 / 对象键 / T extends object / 字符串内提及 / expect.any( 不计',
       )
       assertHit(
-        !out.includes(
-          'plugins/forge/host/_lintpos_type_escape_regex_boundary.ts',
-        ),
-        "含 /'/ 正则字面量的正样例 0 命中（固化 stripForScan 已知边界）",
+        hits(
+          'plugins/forge/host/_lintneg_type_escape_template_interp.ts',
+          '1 > 基线 0',
+        ) === 1,
+        '模板插值内 ${v as any} 计入逃逸',
+      )
+      assertHit(
+        hits(
+          'plugins/forge/host/_lintneg_type_escape_regex_boundary.ts',
+          '1 > 基线 0',
+        ) === 1,
+        "含 /'/ 正则字面量之后的 as any 计入（原盲区正样例翻转）",
+      )
+      assertHit(
+        hits(
+          'plugins/forge/host/_lintneg_type_escape_regex_directive.ts',
+          '1 > 基线 0',
+        ) === 1,
+        "含 /'/ 正则字面量之后的源码 @ts-expect-error 指令计入",
       )
     } finally {
       rmSync(realBase, { force: true })
