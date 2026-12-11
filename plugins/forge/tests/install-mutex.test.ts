@@ -10,6 +10,7 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   FORGE_PLUGIN_PRESENCE_QUERY,
   forgePresenceProbeOf,
+  type PluginEventOn,
 } from '@dsh-forge/lib-api/plugin-events'
 import {
   assertInstallMutex,
@@ -37,6 +38,15 @@ function makeCtx(opts: { memberPresent?: boolean } = {}) {
   const provide = vi.fn()
   const listeners = new Map<string, Array<(...args: unknown[]) => unknown>>()
   const asked: string[] = []
+  const on: PluginEventOn = (event, listener) => {
+    const list = listeners.get(event) ?? []
+    list.push(listener)
+    listeners.set(event, list)
+    return () => {
+      const at = list.indexOf(listener)
+      if (at >= 0) list.splice(at, 1)
+    }
+  }
   const ctx = {
     bail: (event: string, payload: unknown): unknown => {
       if (event !== FORGE_PLUGIN_PRESENCE_QUERY) return undefined
@@ -54,19 +64,12 @@ function makeCtx(opts: { memberPresent?: boolean } = {}) {
         ? { present: true }
         : undefined
     },
-    on: (event: string, listener: (...args: unknown[]) => unknown) => {
-      const list = listeners.get(event) ?? []
-      list.push(listener)
-      listeners.set(event, list)
-      return () => {
-        const at = list.indexOf(listener)
-        if (at >= 0) list.splice(at, 1)
-      }
-    },
+    on,
     reflect: { provide, get: () => undefined },
-    emit: (event: string, payload: { event?: string; level?: string }) => {
-      diag.push({ event: payload.event ?? event, level: payload.level })
-      return payload
+    emit: (event: string, payload: unknown) => {
+      const diagPayload = payload as { event?: string; level?: string }
+      diag.push({ event: diagPayload.event ?? event, level: diagPayload.level })
+      return diagPayload
     },
   }
   return { ctx, diag, provide, asked, listeners }

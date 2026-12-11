@@ -1,16 +1,14 @@
-// @dsh-forge/forge host 入口（forge-aggregate-bundle 1.6 薄化）：
+// @dsh-forge/forge host 入口：
 // 聚合 Bundle 主通道下五件经 patch 六插行激活（官方默认路径——依赖落盘后插行激活
-// 天然成立），COMPOSED 组合段与 typert 手工缝解引用退役（组合/派发归 patch !!js 行，
-// assembly.ts 只余 config 类型；patch 直写化归 1.13）。apply 薄形态保留两职责：
-//   ① 安装互斥双向守卫（INV-3——bug ef3e92ea）：守卫段同步完成（挂在场问询应答监听 →
-//      bail 问询五成员 → 裁决，全程不跨 await）——任一成员应答 { present: true }
-//      （solo 越装已独立激活）即 forge-bundle-conflict error 留痕 + throw loud-fail
-//      （1.32 前此分支为 warn 让位——静默共存即 bug 本体）；五件全缺席（正常形态）
-//      即 forge-bundle-apply info 留痕确认激活；
+// 天然成立），组合/派发归 patch !!js 行，assembly.ts 只余 config 类型。apply 薄形态
+// 保留两职责：
+//   ① 安装互斥双向守卫（INV-3）：守卫段同步完成（挂在场问询应答监听 → bail 问询
+//      五成员 → 裁决，全程不跨 await）——任一成员应答 { present: true }（solo 越装
+//      已独立激活）即 forge-bundle-conflict error 留痕 + throw loud-fail；五件全缺席
+//      （正常形态）即 forge-bundle-apply info 留痕确认激活；
 //   ② 生命周期诊断 emitDiag（forge-bundle-apply / forge-bundle-conflict——AGENTS §7 禁 console）；
-//   ③ 诊断落盘器（bug 2ba0579c）：`diag/log` 的订阅者归本包——自建宿主层退役后无任何
-//      宿主消费该事件域，forge 全部诊断曾是死信；apply 期恒挂落盘器写 <home>/logs，
-//      卸载时排空。
+//   ③ 诊断落盘器：`diag/log` 的订阅者归本包——自建宿主层退役后无任何宿主消费该
+//      事件域，forge 全部诊断曾是死信；apply 期恒挂落盘器写 <home>/logs，卸载时排空。
 // 成员侧守卫 = @dsh-forge/lib-util/install-mutex（五件同源——assertInstallMutex 经
 // forgePresenceProbeOf 问询 forge，comboMark 组合装载标记判据——两侧行激活序无论先后，
 // 后激活一侧必然同步问询到对侧在场并 loud-fail）。
@@ -59,12 +57,12 @@ function bundledExpertsRoot(
 }
 
 /**
- * 随包内置专家档案声明广播（M2 experts 事件化——声明方不再调用 experts.registerRoot）：
+ * 随包内置专家档案声明广播（声明方不再调用 experts.registerRoot）：
  * 解析随包 experts/ 目录后经 forge/expert-root-declared 广播（pluginName = 本包包名，
  * 专家实例 ID 前缀 `@dsh-forge/forge#键`），登记与去重归 expert-squad 侧（其 apply
  * 同步段挂 expert-root-declared 监听——声明方先装/后装两序均收敛）。同时挂
  * forge/expert-roots-request 监听：expert-squad 后装时启动广播请求，本面幂等补发一次
- * （取代旧 internal/service 迟到补偿——双向握手事件正门承担一切装载序漂移）。
+ * （双向握手事件正门承担一切装载序漂移）。
  * 全程 fail-soft：目录/emit 面缺席或广播抛错 = warn 留痕零声明，不阻载 forge 激活；
  * 请求监听随 forge fiber 卸载级联摘除（cordis ctx.on 登记面，registerSpecTransitionDiag
  * 同款，不另收 disposer）。
@@ -95,7 +93,7 @@ export function declareBuiltinExpertsRoot(ctx: HostCtx): void {
     warnDiag('ctx.emit 缺席——随包专家档案声明广播未发出（fail-soft 不阻载）')
     return
   }
-  const emit = ctx.emit.bind(ctx) as unknown as PluginEventEmit
+  const emit = ctx.emit.bind(ctx)
   const declare = (phase: string): void => {
     try {
       emitForgeExpertRootDeclared(emit, {
@@ -132,17 +130,17 @@ interface HostCtx {
    * 同步 bail 发射面（在场问询——emitForgePluginPresenceQuery 消费；缺席 = 问询通道
    * 降级，五成员全视缺席放行 + warn 留痕）。
    */
-  bail?(event: string, payload: unknown): unknown
+  bail?: PluginEventBail
   /** 诊断发射面（diag/log 事件域——emitDiag 消费面） */
-  emit(event: string, payload: unknown): unknown
-  /** 宿主事件总线订阅面（在场问询应答监听 + spec 流转诊断/expert-roots-request 补发监听挂点；缺席 = 监听通道降级）——lib-api PluginEventOn 类型化形状（bug ddc4c3de） */
+  emit: PluginEventEmit
+  /** 宿主事件总线订阅面（在场问询应答监听 + spec 流转诊断/expert-roots-request 补发监听挂点；缺席 = 监听通道降级）——lib-api PluginEventOn 类型化形状 */
   readonly on?: PluginEventOn
   /** 宿主 effect 面（补偿监听 disposer 消费——cordis effect 契约，卸载级联摘除） */
-  effect?(dispose: () => unknown): unknown
+  effect?(setup: () => void | (() => void) | (() => Promise<void>)): void
 }
 
 /**
- * 诊断落盘器装配（bug 2ba0579c）：挂为 `diag/log` 订阅者，warn 及以上写
+ * 诊断落盘器装配：挂为 `diag/log` 订阅者，warn 及以上写
  * `<home>/logs/diag-YYYYMMDD.jsonl`，卸载时经 ctx.effect 排空并注销。
  * 两种不挂的情形都走 console 兜底留痕（此刻诊断域还没有订阅者，emit 出去即死信）：
  * 宿主无订阅面、forge home 未配置。挂接后写失败只在落盘器内存计数（不反压业务）。
@@ -223,14 +221,14 @@ function memberPresence(ctx: HostCtx): string[] {
 }
 
 /**
- * spec 流转诊断监听（plugin-interaction-contract M1——architecture §4）：经 lib 类型化
- * 函数 onForgeSpecTransitioned 挂接 forge/spec-transitioned（emit 分发），把 spec 侧
- * SpecRepo.updateStatus 唯一合法写径收口发出的流转事件转写为一条 spec-transition info
- * 诊断（emitDiag 同径——AGENTS §7 禁 console）。载荷 slug/from/to 就地入 message
- * （DiagEventPayload 无自由扩展字段——AC「日志含 slug、from、to」以 message 承载）。
- * 事件只保证发出不保证送到：forge 未装载时该日志缺席、流转不受影响——持久记录以
- * spec 台账为准（丢失语义表裁决：不收敛）。事件总线缺席 = 监听通道降级，warn 留痕
- * 不阻载（诊断不静默）。
+ * spec 流转诊断监听：经 lib 类型化函数 onForgeSpecTransitioned 挂接
+ * forge/spec-transitioned（emit 分发），把 spec 侧 SpecRepo.updateStatus 唯一合法
+ * 写径收口发出的流转事件转写为一条 spec-transition info 诊断（emitDiag 同径——
+ * AGENTS §7 禁 console）。载荷 slug/from/to 就地入 message（DiagEventPayload 无
+ * 自由扩展字段——AC「日志含 slug、from、to」以 message 承载）。事件只保证发出不
+ * 保证送到：forge 未装载时该日志缺席、流转不受影响——持久记录以 spec 台账为准
+ * （丢失语义表裁决：不收敛）。事件总线缺席 = 监听通道降级，warn 留痕不阻载
+ * （诊断不静默）。
  */
 export function registerSpecTransitionDiag(ctx: HostCtx): void {
   if (typeof ctx.on !== 'function') {
@@ -267,7 +265,7 @@ export function apply(ctx: HostCtx, config: ForgeConfig = {}): void {
   // 守卫段 G①：挂在场问询应答监听（先于对成员的问询——按被问名字自证在场；
   // 监听随 forge fiber 卸载级联摘除，冲突 throw 即不留下应答面）。通道缺席 =
   // 降级 warn 不阻载（成员侧守卫随之把 forge 视缺席放行——越装防护降级诚实留痕）。
-  // 落盘器先于守卫挂接（bug 2ba0579c）：守卫段自身的 error 诊断要有持久留痕。
+  // 落盘器先于守卫挂接：守卫段自身的 error 诊断要有持久留痕。
   attachForgeDiagAppender(ctx, config.home)
   if (typeof ctx.on === 'function') {
     answerForgePluginPresenceQueries(ctx.on.bind(ctx), FORGE_PKG_SPECIFIER)
@@ -283,7 +281,7 @@ export function apply(ctx: HostCtx, config: ForgeConfig = {}): void {
   // 守卫段 G②：逐成员 bail 问询（同步——任一应答即冲突）
   const present = memberPresence(ctx)
   if (present.length > 0) {
-    // INV-3 安装互斥（bug ef3e92ea）：solo 成员越装场景——loud-fail 拒载，不静默让位。
+    // INV-3 安装互斥：solo 成员越装场景——loud-fail 拒载，不静默让位。
     emitDiag(ctx, {
       event: 'forge-bundle-conflict',
       level: 'error',
@@ -295,9 +293,9 @@ export function apply(ctx: HostCtx, config: ForgeConfig = {}): void {
         `forge 聚合 bundle 不得越装——请卸载 solo 包或改用 solo 通道`,
     )
   }
-  // 随包内置专家档案声明广播（M2 experts 事件化——emit 缺席 fail-soft 不阻载）。
+  // 随包内置专家档案声明广播（emit 缺席 fail-soft 不阻载）。
   declareBuiltinExpertsRoot(ctx)
-  // spec 流转诊断监听（M1——architecture §4）：forge/spec-transitioned → spec-transition info 诊断。
+  // spec 流转诊断监听：forge/spec-transitioned → spec-transition info 诊断。
   registerSpecTransitionDiag(ctx)
   emitDiag(ctx, {
     event: 'forge-bundle-apply',
