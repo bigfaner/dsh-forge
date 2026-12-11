@@ -12,7 +12,7 @@
 // git CLI 实现（子模块：锚 = 子模块自身 common dir，天然归并到子模块项目）。
 //
 // porcelain 单源：worktree 清单的获取与解析复用 @dsh-forge/lib-path/project-root 的
-// spawnGitWorktreePorcelain / parseWorktreePorcelain（plugin-remediation M1 阶段 C——
+// spawnGitWorktreePorcelain / parseWorktreePorcelain——
 // 本包不持第二份 porcelain 解析实现）。主树归拢（resolveMainCheckoutRoot）与标记检测
 // （MARKER_PATTERN）语义不同且均为 lib/path 既有单源——本包不复制、不包装。
 import { execFile } from 'node:child_process'
