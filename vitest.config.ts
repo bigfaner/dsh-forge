@@ -112,8 +112,10 @@ export default defineConfig({
       { test: { name: 'lib-path', include: ['lib/path/src/**/*.test.ts'] } },
       // plugins-remediation-m1 3.1：lib/git（identity-anchor 迁入单测——tests/ 域池）
       { test: { name: 'lib-git', include: ['lib/git/tests/**/*.test.ts'] } },
-      // host-integration-fixes 1.2：lib/ui（slot 键 + priority 约定具名常量单源）
-      { test: { name: 'lib-ui', include: ['lib/ui/src/**/*.test.ts'] } },
+      // host-integration-fixes 1.2：lib/ui（slot 键 + priority 约定具名常量单源）；
+      // code-clean-m2-lib UI0：tsx 组件测试起 .test.tsx 收录（DOM 环境照 project-domain
+      // 池——文件级 @vitest-environment happy-dom 声明，池整体保持 node）
+      { test: { name: 'lib-ui', include: ['lib/ui/src/**/*.test.{ts,tsx}'] } },
       // plugin-spec-roadmaps 1.1：lib/status-machine（泛型状态机 lib 本体单测）
       {
         test: {
