@@ -552,6 +552,7 @@ export interface TypertAssemblyCtxFace {
     deps: readonly string[],
     cb: (scope: Record<string, unknown>) => void,
   ): unknown
+  get?(name: string): unknown
 }
 
 /** 控制器注册表（namespace → 工厂——缺族不注册，不空挂；injectKey = cordis inject
@@ -689,9 +690,7 @@ export function registerForgeTypertRemotes(
 export function selfProbeOf(
   face: TypertAssemblyCtxFace,
 ): NonNullable<ForgeTypertDeps['selfProbe']> {
-  const root = (rootCtxOf(face) ?? face) as Context & {
-    get?: (name: string) => unknown
-  }
+  const root = rootCtxOf(face) as TypertAssemblyCtxFace & Context
   return async (namespace, method) => {
     let gateway: unknown
     try {

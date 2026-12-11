@@ -10,7 +10,7 @@ import { dirname } from 'node:path'
  * 内容 = `${JSON.stringify(value, null, 2)}\n`（settings 文件既有形状）。父目录不在场即递归建。
  * 任一步失败：最佳努力清理 tmp（清理失败不掩盖原始异常）后原样上抛，由调用方按各自 typed 面收口。
  */
-export function atomicWriteJson(file: string, value: unknown): void {
+export function atomicWriteJson<T>(file: string, value: T): void {
   const tmp = `${file}.${randomUUID()}.tmp`
   try {
     mkdirSync(dirname(file), { recursive: true })

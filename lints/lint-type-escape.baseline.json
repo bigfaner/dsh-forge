@@ -20,8 +20,6 @@
     "lib/ui/src/forge-remote-namespaces.test.ts": 3,
     "lib/ui/src/forge-remote-namespaces.ts": 2,
     "lib/util/src/atomic-write-json.test.ts": 1,
-    "lib/util/src/atomic-write-json.ts": 1,
-    "lib/util/src/cordis-root.ts": 3,
     "lib/util/src/err-message.ts": 1,
     "lib/util/src/remote-envelope.ts": 5,
     "plugins/expert-squad/host/dispatch/dispatch.ts": 5,

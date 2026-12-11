@@ -5,7 +5,8 @@
 // 符号同一性成立，零 cordis 运行期 import）。
 export const CORDIS_ROOT = /* @__PURE__ */ Symbol.for('cordis.root')
 
-/** 根 ctx 取法：ctx 形入参返回树根，非 ctx 形入参（纯 face 对象）原样返回。 */
-export function rootCtxOf(ctxLike: unknown): unknown {
-  return (ctxLike as Record<PropertyKey, unknown>)[CORDIS_ROOT] ?? ctxLike
+/** 根 ctx 取法：ctx 形入参返回树根、非 ctx 形入参原样返回；无约束泛型（调用点存在逃逸类型入参），运行期经符号键判别。 */
+export function rootCtxOf<T>(ctxLike: T): T {
+  const host = ctxLike as Partial<Record<PropertyKey, T | undefined>>
+  return host[CORDIS_ROOT] ?? ctxLike
 }
