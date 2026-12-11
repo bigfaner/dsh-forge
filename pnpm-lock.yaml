@@ -239,6 +239,9 @@ importers:
       '@types/node':
         specifier: 24.19.0
         version: 24.19.0
+      esbuild:
+        specifier: 0.24.2
+        version: 0.24.2
 
   plugins/expert-squad:
     dependencies:
