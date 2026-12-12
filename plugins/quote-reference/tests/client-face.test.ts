@@ -1,11 +1,25 @@
+import { Context } from '@deepseek-ai/cordis'
+import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
+import type {
+  ConversationController,
+  IConversation,
+  SessionInputResolver,
+} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type {
+  InputTriggerServiceContract,
+  InputTriggerSource,
+} from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { describe, expect, it } from 'vitest'
-import {
+import { describe, expect, it, vi } from 'vitest'
+import quoteReferenceClientDefault, {
+  apply,
   quoteReferenceClient,
   wireQuoteReferenceClient,
+  wireQuoteReferenceServices,
 } from '../src/client/index.js'
+import { createQuoteReferenceSource } from '../src/client/quote-source.js'
 
 /** 本包 package.json（dsh.client 清单硬门断言源）。 */
 const pkg = JSON.parse(
@@ -21,11 +35,72 @@ const pkg = JSON.parse(
   }
 }
 
-/** 最小 cordis ctx 窄面（apply 直驱——服务/注入缝/effect 缝按用例供给）。 */
-interface FakeCtx {
-  sessions?: unknown
-  inject?: (names: readonly string[], cb: (scope: unknown) => void) => unknown
-  effect?: (execute: () => unknown) => unknown
+const unused = (): never => {
+  throw new Error('test fixture: 官方面成员未被 quote-reference 消费')
+}
+
+/** 官方 ISessions 最小替身（本包只消费 list 快照 + binding；binding 恒缺席 = 空态）。 */
+function emptySessions(): ISessions {
+  return {
+    list: {
+      getSnapshot: () => ({
+        ids: [],
+        byId: {},
+        phase: 'ready',
+        projectionsBySession: {},
+      }),
+      subscribe: () => () => undefined,
+    },
+    retain: unused,
+    using: unused,
+    retainInfo: unused,
+    searchResultLimit: 20,
+    create: unused,
+    subagentAddress: () => undefined,
+    refreshProjections: unused,
+    refresh: unused,
+    search: unused,
+    fork: unused,
+    scope: () => undefined,
+    scopeOf: () => undefined,
+    sessionOf: () => undefined,
+    binding: () => undefined,
+  }
+}
+
+/** conversation 替身（IConversation 面 + 官方具体类的 sendSession 成员）。 */
+function conversationWithSendSessionOf(
+  sendSession: ConversationController['sendSession'],
+): IConversation & { sendSession: ConversationController['sendSession'] } {
+  const input: SessionInputResolver = {
+    for: unused,
+    requestDraftInitialization: unused,
+  }
+  return {
+    input,
+    blocks: {
+      set: () => undefined,
+      storeFor: () => ({
+        getSnapshot: () => undefined,
+        subscribe: () => () => undefined,
+        update: unused,
+        set: unused,
+      }),
+      forget: () => undefined,
+    },
+    send: unused,
+    updateQueue: unused,
+    cancel: unused,
+    loadOlder: unused,
+    sendSession,
+  }
+}
+
+/** inputTriggers 名册替身（registerSource 间谍；sessionOf 未被本包消费）。 */
+function inputTriggersOf(
+  register: (src: InputTriggerSource) => () => void,
+): InputTriggerServiceContract {
+  return { registerSource: register, sessionOf: unused }
 }
 
 describe('组合包形态清单（proposal 硬门 ⑧）', () => {
@@ -42,93 +117,105 @@ describe('组合包形态清单（proposal 硬门 ⑧）', () => {
     expect(pkg.dsh.client.inject).toContain(
       '@deepseek-ai/dsh-api-session-controller',
     )
-    // 评审 A3：与 super-composer 对称——inputTriggers 读取虽走 fail-soft 反射，
-    // 装配期注入边声明入清单（装载序落在 input-trigger 之后，服务可达性同源保障）。
     expect(pkg.dsh.client.inject).toContain(
       '@deepseek-ai/dsh-client-ui-input-trigger',
     )
   })
 })
 
-describe('client face apply 骨架', () => {
-  it('组合插件对象：含 apply 方法；apply 返回 undefined（cordis effect 返回值铁律）', () => {
-    expect(typeof quoteReferenceClient.apply).toBe('function')
-    const ctx: FakeCtx = {}
-    expect(quoteReferenceClient.apply(ctx as never)).toBeUndefined()
+describe('client face apply 骨架（真实 cordis Context）', () => {
+  it('default 导出即插件本体：静态 inject 声明 sessions、apply 为组合入口、具名 apply 为装载器兜底', () => {
+    expect(quoteReferenceClient.inject).toEqual(['sessions'])
+    expect(quoteReferenceClient.apply).toBeTypeOf('function')
+    expect(quoteReferenceClientDefault).toBe(quoteReferenceClient)
+    expect(apply).toBeTypeOf('function')
   })
 
-  it('fail-soft：sessions 与 inject 缝俱缺 = 静默降级不抛', () => {
-    expect(() => quoteReferenceClient.apply({} as never)).not.toThrow()
+  it('apply 返回 undefined（cordis effect 返回值铁律）；sessions 缺席 = fail-soft 静默降级不抛', () => {
+    const ctx = new Context()
+    expect(quoteReferenceClient.apply(ctx)).toBeUndefined()
+    expect(wireQuoteReferenceClient(ctx).sessionsAvailable).toBe(false)
   })
 
-  it('sessions 在场 + effect 缝在场 = 接线挂卸载（dispose 幂等）', () => {
-    const effects: Array<() => unknown> = []
-    const ctx: FakeCtx = {
-      sessions: { list: [] },
-      effect: (execute) => {
-        effects.push(execute)
-        return undefined
-      },
-    }
-    expect(() => quoteReferenceClient.apply(ctx as never)).not.toThrow()
-    // 评审 A5：wire 内 disposer + registrationTimer 顶层兜底 = 两条 effect
-    expect(effects.length, 'wire 卸载 + registrationTimer 顶层兜底').toBe(2)
-    const face = wireQuoteReferenceClient(ctx as never)
+  it('sessions 在场 = 接线（face sessionsAvailable true；dispose 幂等）', () => {
+    const ctx = new Context()
+    ctx.provide('sessions', emptySessions())
+    const face = wireQuoteReferenceClient(ctx)
     expect(face.sessionsAvailable).toBe(true)
     face.dispose()
     expect(() => face.dispose()).not.toThrow()
   })
 
-  it('装配序兜底：sessions 缺席 + inject 缝在场 = 运行期注入 sessions', () => {
-    const injected: readonly string[][] = []
-    const ctx: FakeCtx = {
-      inject: (names) => {
-        injected.push(names)
-        return undefined
-      },
+  it('apply：sessions 在场 = 组合入口不抛（Node 无 document = 菜单不装配，只挂卸载缝）', () => {
+    vi.useFakeTimers()
+    try {
+      const ctx = new Context()
+      ctx.provide('sessions', emptySessions())
+      expect(() => quoteReferenceClient.apply(ctx)).not.toThrow()
+    } finally {
+      vi.useRealTimers()
     }
-    quoteReferenceClient.apply(ctx as never)
-    expect(injected).toEqual([['sessions']])
   })
 
-  it('bug: 兜底回调执行时以注入后 scope 接线（effect 缝注册——回调空体 = 菜单永不装配）', () => {
-    const effects: Array<() => unknown> = []
-    let callback: ((scope: unknown) => void) | undefined
-    const ctx: FakeCtx = {
-      inject: (_names, cb) => {
-        callback = cb
-        return undefined
-      },
-      effect: (execute) => {
-        effects.push(execute)
-        return undefined
-      },
+  it('wireQuoteReferenceServices：quote source 挂 inputTriggers 名册 + conversation.sendSession 方法 wrap', () => {
+    vi.useFakeTimers()
+    try {
+      const ctx = new Context()
+      ctx.provide('sessions', emptySessions())
+      const registered: string[] = []
+      ctx.provide(
+        'inputTriggers',
+        inputTriggersOf((src) => {
+          // 官方契约：duplicate trigger/name pairs throw——重复注册抛错
+          if (registered.includes(src.name))
+            throw new Error(`duplicate trigger ${src.name}`)
+          registered.push(src.name)
+          return () => undefined
+        }),
+      )
+      const conversation = conversationWithSendSessionOf(unused)
+      ctx.provide('conversation', conversation)
+      const originalSend = conversation.sendSession
+      wireQuoteReferenceServices(ctx, createQuoteReferenceSource())
+      expect(registered).toEqual(['quote'])
+      // 方法 wrap 落实：sendSession 已被替换为归一化包装（AGENTS §1.1 方法 wrap 合法缝）
+      expect(conversation.sendSession).not.toBe(originalSend)
+      wireQuoteReferenceServices(ctx, createQuoteReferenceSource())
+      expect(registered).toEqual(['quote'])
+    } finally {
+      vi.useRealTimers()
     }
-    quoteReferenceClient.apply(ctx as never)
-    // provide 晚于 apply：宿主 provide 时以注入后 scope 触发回调
-    callback?.({ sessions: { list: [] } })
-    expect(
-      effects.length,
-      '兜底回调必须完成接线（dispose 挂 ctx.effect + registrationTimer 顶层兜底）',
-    ).toBe(2)
   })
 
-  it('bug: 兜底回调幂等防重挂（二次触发不再重复接线）', () => {
-    const effects: Array<() => unknown> = []
-    let callback: ((scope: unknown) => void) | undefined
-    const ctx: FakeCtx = {
-      inject: (_names, cb) => {
-        callback = cb
-        return undefined
-      },
-      effect: (execute) => {
-        effects.push(execute)
-        return undefined
-      },
+  it('可降级服务俱缺 = 有界重试降级（30 次上界后定时器自清，不炸不挂死）', () => {
+    vi.useFakeTimers()
+    try {
+      const ctx = new Context()
+      ctx.provide('sessions', emptySessions())
+      wireQuoteReferenceServices(ctx, createQuoteReferenceSource())
+      for (let i = 0; i < 40; i += 1) vi.advanceTimersByTime(2_000)
+      expect(ctx.get('conversation', false)).toBeUndefined()
+      expect(ctx.get('inputTriggers', false)).toBeUndefined()
+    } finally {
+      vi.useRealTimers()
     }
-    quoteReferenceClient.apply(ctx as never)
-    callback?.({ sessions: { list: [] } })
-    callback?.({ sessions: { list: [] } })
-    expect(effects.length).toBe(2)
+  })
+
+  it('conversation 迟到 provide：下一轮重试即完成 sendSession wrap（服务晚序装配径）', () => {
+    vi.useFakeTimers()
+    try {
+      const ctx = new Context()
+      ctx.provide('sessions', emptySessions())
+      const conversation = conversationWithSendSessionOf(unused)
+      wireQuoteReferenceServices(ctx, createQuoteReferenceSource())
+      const originalSend = conversation.sendSession
+      vi.advanceTimersByTime(2_000)
+      expect(conversation.sendSession).toBe(originalSend)
+      ctx.provide('conversation', conversation)
+      vi.advanceTimersByTime(2_000)
+      expect(conversation.sendSession).not.toBe(originalSend)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

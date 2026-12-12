@@ -57,7 +57,7 @@
     "plugins/project/ui/settings-section/settings-section.test.tsx": 6,
     "plugins/project/ui/workspace-menu-face.test.ts": 1,
     "plugins/quote-reference/tests/client-face.test.ts": 1,
-    "plugins/quote-reference/tests/client-scope.test.ts": 2,
+    "plugins/quote-reference/tests/client-scope.test.ts": 1,
     "plugins/quote-reference/tests/selection-menu.test.tsx": 2,
     "plugins/spec/tests/assembly/project-ports-query.integration.test.ts": 5,
     "plugins/spec/tests/assembly/spec-query-events.integration.test.ts": 1,

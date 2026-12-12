@@ -15,6 +15,17 @@
 // createRoot/flushSync 触达宿主 react 单例，无第二 dispatcher）；primitives 的
 // *.module.css 副产物由打包脚本以 empty loader 丢弃——真机页面壳层已装载同一
 // primitives 样式（类名同源），弹层 portal 到 body 直接命中既有规则。
+import type { Context } from '@deepseek-ai/cordis'
+import type {
+  ISessions,
+  SessionBinding,
+} from '@deepseek-ai/dsh-api-session-controller/client'
+import type {
+  InputState,
+  InsertReferenceRequest,
+  ReferenceInsert,
+  SessionInput,
+} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { createElement, useMemo } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { flushSync } from 'react-dom'
@@ -22,7 +33,6 @@ import { Menu } from '@deepseek-ai/dsh-client-ui-primitives'
 import { isQuotableSelection, type SelectionProbe } from './scope.js'
 import {
   quoteReferenceInsertOf,
-  type QuoteReferenceInsert,
   type QuoteReferenceSource,
 } from './quote-source.js'
 
@@ -181,67 +191,34 @@ export function extractSelection(
 
 // ─────────────────────────── insertReferenceAtTail 同径（open-session 判例镜像） ───────────────────────────
 
-/** scoped 事件 bail 窄面（cordis actx.bail——官方 input-trigger execute 同径）。 */
-export type ScopedEventBail = (
-  actx: unknown,
-  name: string,
-  payload: unknown,
-) => unknown
+type SessionIdOf = SessionBinding['sessionId']
 
-/** composer 输入 face 窄面（官方 SessionInput 消费切片：state 快照 + 聚焦）。 */
-export interface QuoteComposerFace {
-  readonly state?: {
-    getSnapshot(): {
-      readonly draft: string
-      readonly draftRev: number
-      readonly occurrences?: readonly (ComposerSpanOccurrence | string)[]
-    }
-  }
-  focus(): void
-}
-
-/** 引用插入依赖（会话寻址 + 输入面 + scoped 事件发射——测试注入面）。 */
+/** 引用插入依赖（会话寻址 + 输入面——测试注入面；bail 经 binding.ctx 官方 scoped 事件径）。
+ * conversation 每消费点现查（provide 晚序可达），缺席 = for 返回 undefined。 */
 export interface QuoteInsertServices {
-  readonly sessions: {
-    binding(sessionId: string): { readonly ctx: unknown } | undefined
-  }
+  readonly sessions: Pick<ISessions, 'binding'>
   readonly conversation: {
-    readonly input: { for(actx: unknown): QuoteComposerFace | undefined }
+    readonly input: { for(actx: Context): SessionInput | undefined }
   }
-  readonly bail: ScopedEventBail
 }
 
 /** 官方 scoped 引用插入事件名（单源在 lib-ui plugin-events——M3 事件类型化；本包零自定义常量） */
 import { SLASH_INPUT_INSERT_REFERENCE_EVENT } from '@dsh-forge/lib-ui/plugin-events'
 
-/** TokenSpan 结构同型镜像（span-CAS 三元组）。 */
-export interface TokenSpanMirror {
-  readonly start: number
-  readonly end: number
-  readonly draftRev: number
-}
-
 /** tail span-CAS 构造单源（detect 平面反推——@dsh-forge/lib-ui/composer-span）。 */
 import {
   tailSpanOf,
-  type ComposerSpanOccurrence,
   type ComposerSpanState,
 } from '@dsh-forge/lib-ui/composer-span'
 
 export { tailSpanOf }
 
-/** 快照 → composer span 单源入参（occurrences 字符串哨兵按无长度语义剥离）。 */
-function composerSpanStateOf(snapshot: {
-  readonly draft: string
-  readonly draftRev: number
-  readonly occurrences?: readonly (ComposerSpanOccurrence | string)[]
-}): ComposerSpanState {
+/** 官方 InputState 快照 → composer span 单源入参（occurrences 为官方 Occurrence 线载）。 */
+function composerSpanStateOf(state: InputState): ComposerSpanState {
   return {
-    draft: snapshot.draft,
-    draftRev: snapshot.draftRev,
-    occurrences: (snapshot.occurrences ?? []).map((occ) =>
-      typeof occ === 'string' ? {} : occ,
-    ),
+    draft: state.draft,
+    draftRev: state.draftRev,
+    occurrences: state.occurrences,
   }
 }
 
@@ -250,33 +227,29 @@ function composerSpanStateOf(snapshot: {
  * 草稿尾接 clipboardText 投影 = 已应用；否则未应用。
  */
 export function referenceApplied(
-  before: { readonly draft: string; readonly occurrences?: readonly unknown[] },
-  after: { readonly draft: string; readonly occurrences?: readonly unknown[] },
+  before: InputState,
+  after: InputState,
   clipboardText: string,
 ): boolean {
-  if (
-    after.occurrences !== undefined &&
-    before.occurrences !== undefined &&
-    after.occurrences.length > before.occurrences.length
-  )
-    return true
+  if (after.occurrences.length > before.occurrences.length) return true
   return clipboardText.length > 0 && after.draft.endsWith(clipboardText)
 }
 
 /**
  * 活跃会话草稿末尾插入原子引用（纯编排——官方 scoped 事件径，不直捅 editor 内部
- * API）：binding 解析会话作用域 actx → input.for(actx) 取 state 快照 → tail span-CAS
- * → actx.bail('slash/input-insert-reference', {reference, span})。bail 未回 true 时
+ * API）：binding 解析会话作用域 → input.for(actx) 取 state 快照 → tail span-CAS →
+ * binding.ctx.bail('slash/input-insert-reference', {reference, span})（官方 cordis
+ * Context['bail']，事件契约在 conversation input.d.ts Events）。bail 未回 true 时
  * 症状级复核（再取一帧快照比对）。不含聚焦——聚焦归调用方（全屏/常规对应面裁决）。
  */
 export function insertReferenceAtTail(
   services: QuoteInsertServices,
   sessionId: string,
-  reference: QuoteReferenceInsert,
+  reference: ReferenceInsert,
 ): boolean {
-  const binding = services.sessions.binding(sessionId)
+  const binding = services.sessions.binding(sessionId as SessionIdOf)
   if (binding === undefined) return false
-  let face: QuoteComposerFace | undefined
+  let face: SessionInput | undefined
   try {
     face = services.conversation.input.for(binding.ctx)
   } catch {
@@ -284,24 +257,19 @@ export function insertReferenceAtTail(
   }
   const state = face?.state?.getSnapshot()
   if (face === undefined || state === undefined) return false
-  let applied: unknown
+  const request: InsertReferenceRequest = {
+    reference,
+    span: tailSpanOf(composerSpanStateOf(state)),
+  }
+  let applied: true | undefined
   try {
-    applied = services.bail(binding.ctx, SLASH_INPUT_INSERT_REFERENCE_EVENT, {
-      reference,
-      span: tailSpanOf(composerSpanStateOf(state)),
-    })
+    applied = binding.ctx.bail(SLASH_INPUT_INSERT_REFERENCE_EVENT, request)
   } catch {
     return false
   }
   if (applied !== true) {
     // 症状级复核（bug 2d5434d1）：bail 返回值漂移但插入事实已落——再取一帧快照比对。
-    let after:
-      | {
-          readonly draft: string
-          readonly draftRev: number
-          readonly occurrences?: readonly unknown[]
-        }
-      | undefined
+    let after: InputState | undefined
     try {
       after = face.state?.getSnapshot()
     } catch {
@@ -530,7 +498,7 @@ export function mountSelectionMenu(
         }
       }
       if (!replacementFocused) {
-        const binding = services.sessions.binding(sessionId)
+        const binding = services.sessions.binding(sessionId as SessionIdOf)
         if (binding !== undefined) {
           try {
             services.conversation.input.for(binding.ctx)?.focus()

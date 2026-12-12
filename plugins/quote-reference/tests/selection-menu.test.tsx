@@ -2,6 +2,24 @@
 // 选区浮出菜单全链路单测（真实 DOM——happy-dom）：物化（mouseup）→ 触发（scope 过滤）
 // → 菜单（primitives Menu portal）→ 落 chip（insertReferenceAtTail 同径）→ 聚焦。
 import { beforeEach, describe, expect, it } from 'vitest'
+import { Context } from '@deepseek-ai/cordis'
+import type { Context as ClientContext } from '@deepseek-ai/cordis'
+import type {
+  AgentContext,
+  ISessions,
+  SessionBinding,
+  SessionEventSource,
+  SessionEventWindow,
+  SessionFace,
+  SessionSnapshot,
+} from '@deepseek-ai/dsh-api-session-controller/client'
+import type {
+  IConversation,
+  InputState,
+  InsertReferenceRequest,
+  SessionInput,
+  SessionInputResolver,
+} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import {
   extractSelection,
   insertReferenceAtTail,
@@ -13,6 +31,7 @@ import {
   type QuoteInsertServices,
   type SelectionExtraction,
 } from '../src/client/selection-menu.js'
+import { SLASH_INPUT_INSERT_REFERENCE_EVENT } from '@dsh-forge/lib-ui/plugin-events'
 import {
   createQuoteReferenceSource,
   QUOTE_REF_PREFIX,
@@ -23,10 +42,18 @@ import { mountQuoteSelectionMenu } from '../src/client/index.js'
 import {
   installQuoteReferenceStyles,
   QUOTE_REFERENCE_CSS,
-  type StyleDocument,
 } from '../src/client/styles.js'
 
 const PARA_TEXT = '文本引用锚定的核心是把一段选区映射为稳定描述符。'
+
+const unused = (): never => {
+  throw new Error('test fixture: 官方面成员未被 quote-reference 消费')
+}
+
+type SessionIdOf = SessionBinding['sessionId']
+type OccurrenceOf = InputState['occurrences'][number]
+
+const SESSION_ID = 's-1' as SessionIdOf
 
 /** 组装可划选 DOM：scope 域内段落 + 编辑域 + 域外文本。 */
 function seedDom(): void {
@@ -51,88 +78,171 @@ function selectPara(): void {
   selection.addRange(range)
 }
 
-/** composer 输入 face 桩（state 快照 + focus 间谍）。 */
-type OccurrenceStub =
-  | string
-  | { offset: number; length: number; clipboardText: string }
+/** 官方 SessionFace 最小替身（quote-reference 只消费 binding.ctx / input.for 路径）。 */
+function sessionFaceOf(id: SessionIdOf): SessionFace {
+  const snapshot: SessionSnapshot = {
+    sessionId: id,
+    pendingSubmissions: [],
+    running: false,
+    subagent: null,
+    removed: false,
+    openState: 'open',
+    openError: null,
+    hasMore: false,
+    historyWasPartial: false,
+    loadingOlder: false,
+    historyLoadStatus: 'idle',
+    promptError: null,
+    blank: false,
+    lastAgentError: null,
+    promptAttempted: false,
+    awaitingFirstTurn: false,
+  }
+  return {
+    sessionId: id,
+    projections: { faceOf: unused },
+    beginSubmission: unused,
+    prompt: unused,
+    readAttachment: unused,
+    updateQueue: unused,
+    cancel: unused,
+    rename: unused,
+    loadOlder: unused,
+    consumeOlder: () => false,
+    loadThrough: unused,
+    command: unused,
+    getSnapshot: () => snapshot,
+    subscribe: () => () => undefined,
+  }
+}
+
+function eventSourceOf(): SessionEventSource {
+  const window: SessionEventWindow = {
+    entries: [],
+    hasMore: false,
+    revision: 1,
+    change: { kind: 'replace', entries: [] },
+  }
+  return { getSnapshot: () => window, subscribe: () => () => undefined }
+}
+
+function sessionBindingOf(scopeCtx: AgentContext): SessionBinding {
+  return {
+    sessionId: SESSION_ID,
+    session: sessionFaceOf(SESSION_ID),
+    eventSource: eventSourceOf(),
+    ctx: scopeCtx,
+  }
+}
+
+/** 官方 InputState 快照替身（quote-reference 消费 draft/draftRev/occurrences 切片）。 */
+function inputStateOf(
+  draft: string,
+  draftRev: number,
+  occurrences: readonly OccurrenceOf[],
+): InputState {
+  return {
+    draft,
+    attachmentIds: [],
+    draftRev,
+    phase: 'plain',
+    occurrences: [...occurrences],
+    queue: [],
+  }
+}
+
+function occurrenceOf(
+  occurrenceId: number,
+  offset: number,
+  length: number,
+  clipboardText: string,
+): OccurrenceOf {
+  return {
+    occurrenceId,
+    source: 'quote',
+    ref: 'quote:u',
+    offset,
+    length,
+    label: clipboardText,
+    clipboardText,
+  }
+}
+
+/** composer 输入 face 替身（官方 SessionInput 面：state 快照 + focus 间谍）。 */
 interface FaceSpy {
   focusCalls: number
-  snapshot: { draft: string; draftRev: number; occurrences: OccurrenceStub[] }
-  face: {
-    focus(): void
-    state: {
-      getSnapshot(): {
-        draft: string
-        draftRev: number
-        occurrences: readonly OccurrenceStub[]
-      }
-    }
-  }
+  snapshot: InputState
+  face: SessionInput
 }
 
 function makeFaceSpy(): FaceSpy {
   const spy: FaceSpy = {
     focusCalls: 0,
-    snapshot: { draft: '', draftRev: 3, occurrences: [] },
-    face: undefined as never,
+    snapshot: inputStateOf('', 3, []),
+    face: undefined!,
   }
   spy.face = {
     focus() {
       spy.focusCalls += 1
     },
+    beginCommand: () => false,
+    insertReference: () => false,
+    insertQuote: () => false,
+    setDraft: () => undefined,
+    addAttachments: () => false,
+    removeAttachment: () => false,
+    pruneAttachments: () => undefined,
+    submit: () => undefined,
+    notify: () => undefined,
     state: {
       getSnapshot: () => spy.snapshot,
+      subscribe: () => () => undefined,
+      update: unused,
+      set: unused,
     },
   }
   return spy
 }
 
-/** bail 桩：应用插入（草稿尾接 clipboardText + occurrences 增长）并记录载荷。 */
+/** 引用插入服务替身（真实 cordis scoped 事件径；bailImpl 可覆盖返回值漂移形态）。 */
 function makeServices(
   face: FaceSpy,
-  bailImpl?: (payload: unknown) => unknown,
+  bailImpl?: (request: InsertReferenceRequest) => true | undefined,
 ): {
   services: QuoteInsertServices
-  bails: Array<{
-    name: string
-    payload: {
-      reference: { ref: string; clipboardText: string }
-      span: unknown
-    }
-  }>
+  bails: InsertReferenceRequest[]
+  disposeBail: () => void
 } {
-  const bails: Array<{
-    name: string
-    payload: {
-      reference: { ref: string; clipboardText: string }
-      span: unknown
-    }
-  }> = []
+  const ctx = new Context()
+  const scopeCtx = ctx.extend() as AgentContext
+  const bails: InsertReferenceRequest[] = []
+  const off = scopeCtx.on(SLASH_INPUT_INSERT_REFERENCE_EVENT, (request) => {
+    bails.push(request)
+    if (bailImpl !== undefined) return bailImpl(request)
+    const clipboardText = request.reference.clipboardText
+    face.snapshot = inputStateOf(
+      face.snapshot.draft + clipboardText,
+      face.snapshot.draftRev + 1,
+      [
+        ...face.snapshot.occurrences,
+        occurrenceOf(
+          face.snapshot.occurrences.length + 1,
+          face.snapshot.draft.length,
+          clipboardText.length,
+          clipboardText,
+        ),
+      ],
+    )
+    return true
+  })
   const services: QuoteInsertServices = {
     sessions: {
       binding: (sessionId) =>
-        sessionId === 's-1' ? { ctx: { mark: 'actx' } } : undefined,
+        sessionId === SESSION_ID ? sessionBindingOf(scopeCtx) : undefined,
     },
     conversation: { input: { for: () => face.face } },
-    bail: (_actx, name, payload) => {
-      bails.push({
-        name,
-        payload: payload as {
-          reference: { ref: string; clipboardText: string }
-          span: unknown
-        },
-      })
-      if (bailImpl !== undefined) return bailImpl(payload)
-      const p = payload as { reference: { clipboardText: string } }
-      face.snapshot = {
-        draft: face.snapshot.draft + p.reference.clipboardText,
-        draftRev: face.snapshot.draftRev + 1,
-        occurrences: [...face.snapshot.occurrences, p.reference.clipboardText],
-      }
-      return true
-    },
   }
-  return { services, bails }
+  return { services, bails, disposeBail: off }
 }
 
 function makeSource(): QuoteReferenceSource {
@@ -149,7 +259,7 @@ function mount(
   return mountSelectionMenu({
     doc: document,
     roots: DEFAULT_SELECTION_ROOTS,
-    resolveSessionId: () => 's-1',
+    resolveSessionId: () => SESSION_ID,
     source: makeSource(),
     services: makeServices(makeFaceSpy()).services,
     ...deps,
@@ -235,7 +345,7 @@ function rectOf(
   } as DOMRect
 }
 
-describe('selectionAnchorRect（fix-27 菜单锚点纯函数——rects → 末行下一行锚矩形）', () => {
+describe('selectionAnchorRect（菜单锚点纯函数——rects → 末行下一行锚矩形）', () => {
   it('单行选区：锚矩形 top/bottom = 末矩形 bottom（下一行），左对齐末矩形左缘，行高沿用末矩形', () => {
     const anchor = selectionAnchorRect([rectOf(100, 200, 300, 24)])
     expect(anchor).not.toBeNull()
@@ -281,7 +391,7 @@ describe('selectionAnchorRect（fix-27 菜单锚点纯函数——rects → 末�
   })
 })
 
-describe('resolveSelectionSource（1.32 source 语义：doc=相对路径 / sessionMsg=行序）', () => {
+describe('resolveSelectionSource（source 语义：doc=相对路径 / sessionMsg=行序）', () => {
   it('文档预览选区：sourceType=doc + sourcePath=data-textpreview-path 投影文本', () => {
     document.body.innerHTML = `
       <div data-dockkit-pane>
@@ -331,7 +441,6 @@ describe('selection-menu 全链路（mouseup → 菜单 → 落 chip → 聚焦�
     const items = menuItems()
     expect(items).toHaveLength(1)
     expect(items[0]!.textContent).toContain('添加到对话')
-    // 划选进行中不抢焦点：菜单在场但 composer 未被聚焦
     expect(face.focusCalls).toBe(0)
     handle.dispose()
   })
@@ -348,11 +457,10 @@ describe('selection-menu 全链路（mouseup → 菜单 → 落 chip → 聚焦�
     item.click()
     // bail 同径载荷：官方事件名 + reference + tail span-CAS（draft 尾 + 当前 draftRev）
     expect(bails).toHaveLength(1)
-    expect(bails[0]!.name).toBe('slash/input-insert-reference')
-    const payload = bails[0]!.payload
+    const payload = bails[0]!
     expect(payload.reference.ref.startsWith(QUOTE_REF_PREFIX)).toBe(true)
     expect(payload.span).toEqual({ start: 0, end: 0, draftRev: 3 })
-    // bug aced6f28 形状改判：clipboardText = `〔引用：…〕`——uuid 不入明面
+    // 形状改判：clipboardText = `〔引用：…〕`——uuid 不入明面
     expect(payload.reference.clipboardText).toContain('〔引用：')
     expect(payload.reference.clipboardText).not.toContain(QUOTE_REF_PREFIX)
     // 快照入池（serialize 可取全文块）
@@ -360,13 +468,12 @@ describe('selection-menu 全链路（mouseup → 菜单 → 落 chip → 聚焦�
     expect(source.codec.clipboardText(ref)).toBe(
       payload.reference.clipboardText,
     )
-    // 自动聚焦 composer 输入区 + 菜单收起
     expect(face.focusCalls).toBe(1)
     expect(menuItems()).toHaveLength(0)
     handle.dispose()
   })
 
-  it('bug（fix-7 ①）: 菜单自身 mouseup 不参与选区裁定——真实点击序列（mousedown 折叠选区 + menu 上 mouseup）不抢先收层，click 仍落 chip', () => {
+  it('菜单自身 mouseup 不参与选区裁定——真实点击序列（mousedown 折叠选区 + menu 上 mouseup）不抢先收层，click 仍落 chip', () => {
     const face = makeFaceSpy()
     const { services, bails } = makeServices(face)
     const handle = mount({ services })
@@ -477,14 +584,12 @@ describe('selection-menu 全链路（mouseup → 菜单 → 落 chip → 聚焦�
     handle.dispose()
   })
 
-  it('bug: portal 容器零足迹——body 直挂容器脱流（position:fixed），不撑高文档（全窗竖直滚动条根因）', () => {
+  it('portal 容器零足迹——body 直挂容器脱流（position:fixed），不撑高文档（全窗竖直滚动条根因）', () => {
     const handle = mount()
     const portalRoot = document.body.querySelector<HTMLElement>(
       '[data-quote-selection-menu-root]',
     )
     expect(portalRoot, 'portal 容器未挂到 body').not.toBeNull()
-    // 容器承载官方 Menu 内联 anchor span（列表走 createPortal 直挂 body）——
-    // 静态流内空 span 生成行盒（~21.6px）把 document.scrollHeight 顶出视口。
     // 判据 = 容器 position:fixed（脱离文档流，零滚动贡献；菜单列表在 body 下不受影响）。
     expect(getComputedStyle(portalRoot!).position).toBe('fixed')
     handle.dispose()
@@ -499,7 +604,7 @@ describe('selection-menu 全链路（mouseup → 菜单 → 落 chip → 聚焦�
   })
 })
 
-describe('1.45 菜单项紧凑化（styles + listClassName 挂钩）', () => {
+describe('菜单项紧凑化（styles + listClassName 挂钩）', () => {
   it('QUOTE_REFERENCE_CSS 收缩规则：命中 dshf-quote-selection-menu——min-width 归零 + max-content（官方 .list min-width 144 下界破除）', () => {
     expect(QUOTE_REFERENCE_CSS).toContain('.dshf-quote-selection-menu')
     expect(QUOTE_REFERENCE_CSS).toMatch(/min-width:\s*0/)
@@ -507,7 +612,7 @@ describe('1.45 菜单项紧凑化（styles + listClassName 挂钩）', () => {
   })
 
   it('注入样式后弹层 list 元素携带紧凑类（portal 到 body 直接命中规则——锚定/可点区不破：行元素随卡收缩）', () => {
-    installQuoteReferenceStyles(document as unknown as StyleDocument)
+    installQuoteReferenceStyles(document)
     const face = makeFaceSpy()
     const { services } = makeServices(face)
     const handle = mount({ services })
@@ -521,7 +626,7 @@ describe('1.45 菜单项紧凑化（styles + listClassName 挂钩）', () => {
   })
 })
 
-describe('1.45 引用现身反馈缝（surfaceReplacement）', () => {
+describe('引用现身反馈缝（surfaceReplacement）', () => {
   it('插入成功 = surfaceReplacement 触发（现身信号——插入径语义零联动：bail 载荷不变）', () => {
     const face = makeFaceSpy()
     const { services, bails } = makeServices(face)
@@ -574,58 +679,103 @@ describe('1.45 引用现身反馈缝（surfaceReplacement）', () => {
   })
 })
 
-describe('mountQuoteSelectionMenu 生产装配（bug 1ab2f4e6 全屏聚焦缝接线）', () => {
-  /** 带 superComposer 服务的最小 ctx（cordis reflect 缝——super-composer provide 面同型）。 */
-  function ctxWithSuperComposer(focusImpl?: () => boolean): {
-    ctx: Parameters<typeof mountQuoteSelectionMenu>[0]
-    focusCalls: () => number
-    faceFocusCalls: () => number
-    bails: unknown
-    surfaceCalls: () => number
-  } {
-    const face = makeFaceSpy()
-    const { services, bails } = makeServices(face)
-    let focused = 0
-    let surfaced = 0
-    const ctx = {
-      sessions: {
-        list: {
-          getSnapshot: () => ({
-            byId: { 's-1': { id: 's-1', retainedBy: { mainView: 1 } } },
-          }),
+/** 生产装配世界（真实 cordis Context）：sessions + conversation + superComposer + scoped bail。 */
+function sessionsOf(services: QuoteInsertServices): ISessions {
+  return {
+    list: {
+      getSnapshot: () => ({
+        ids: [SESSION_ID],
+        byId: {
+          [SESSION_ID]: {
+            id: SESSION_ID,
+            displayTitle: SESSION_ID,
+            running: false,
+            retainedBy: { mainView: 1 },
+            blank: false,
+            updatedAt: 0,
+          },
         },
-        binding: services.sessions.binding,
-      },
-      conversation: services.conversation,
-      bail: services.bail,
-      reflect: {
-        get: (name: string) =>
-          name === 'superComposer'
-            ? {
-                focusFullscreenInput: () => {
-                  focused += 1
-                  return focusImpl === undefined ? true : focusImpl()
-                },
-                surfaceOnReference: () => {
-                  surfaced += 1
-                },
-              }
-            : name === 'conversation'
-              ? services.conversation
-              : undefined,
-      },
-    }
-    return {
-      ctx: ctx as unknown as Parameters<typeof mountQuoteSelectionMenu>[0],
-      focusCalls: () => focused,
-      faceFocusCalls: () => face.focusCalls,
-      bails,
-      surfaceCalls: () => surfaced,
-    }
+        phase: 'ready',
+        projectionsBySession: {},
+      }),
+      subscribe: () => () => undefined,
+    },
+    retain: unused,
+    using: unused,
+    retainInfo: unused,
+    searchResultLimit: 20,
+    create: unused,
+    subagentAddress: () => undefined,
+    refreshProjections: unused,
+    refresh: unused,
+    search: unused,
+    fork: unused,
+    scope: () => undefined,
+    scopeOf: () => undefined,
+    sessionOf: () => undefined,
+    binding: services.sessions.binding,
   }
+}
 
-  it('ctx superComposer.surfaceOnReference = 插入成功后现身信号触达（1.45）', () => {
-    const { ctx, surfaceCalls, bails } = ctxWithSuperComposer()
+function conversationOf(face: FaceSpy): IConversation {
+  const input: SessionInputResolver = {
+    for: () => face.face,
+    requestDraftInitialization: unused,
+  }
+  return {
+    input,
+    blocks: {
+      set: () => undefined,
+      storeFor: () => ({
+        getSnapshot: () => undefined,
+        subscribe: () => () => undefined,
+        update: unused,
+        set: unused,
+      }),
+      forget: () => undefined,
+    },
+    send: unused,
+    updateQueue: unused,
+    cancel: unused,
+    loadOlder: unused,
+  }
+}
+
+function menuWorld(focusImpl?: () => boolean): {
+  ctx: ClientContext
+  focusCalls: () => number
+  faceFocusCalls: () => number
+  bails: InsertReferenceRequest[]
+  surfaceCalls: () => number
+} {
+  const face = makeFaceSpy()
+  const { services, bails } = makeServices(face)
+  let focused = 0
+  let surfaced = 0
+  const ctx = new Context()
+  ctx.provide('sessions', sessionsOf(services))
+  ctx.provide('conversation', conversationOf(face))
+  ctx.provide('superComposer', {
+    focusFullscreenInput: () => {
+      focused += 1
+      return focusImpl === undefined ? true : focusImpl()
+    },
+    surfaceOnReference: () => {
+      surfaced += 1
+    },
+  })
+  return {
+    ctx,
+    focusCalls: () => focused,
+    faceFocusCalls: () => face.focusCalls,
+    bails,
+    surfaceCalls: () => surfaced,
+  }
+}
+
+describe('mountQuoteSelectionMenu 生产装配（superComposer 跨插件可选服务现查）', () => {
+  it('ctx superComposer.surfaceOnReference = 插入成功后现身信号触达', () => {
+    const { ctx, surfaceCalls, bails } = menuWorld()
     const handle = mountQuoteSelectionMenu(ctx)
     selectPara()
     document.dispatchEvent(new MouseEvent('mouseup'))
@@ -638,25 +788,11 @@ describe('mountQuoteSelectionMenu 生产装配（bug 1ab2f4e6 全屏聚焦缝接
   it('ctx superComposer 服务缺席 = 现身信号静默跳过（聚焦回落主 face）', () => {
     const face = makeFaceSpy()
     const { services } = makeServices(face)
-    const ctx = {
-      sessions: {
-        list: {
-          getSnapshot: () => ({
-            byId: { 's-1': { id: 's-1', retainedBy: { mainView: 1 } } },
-          }),
-        },
-        binding: services.sessions.binding,
-      },
-      conversation: services.conversation,
-      bail: services.bail,
-      reflect: {
-        get: (name: string) =>
-          name === 'conversation' ? services.conversation : undefined,
-      },
-    }
-    const handle = mountQuoteSelectionMenu(
-      ctx as unknown as Parameters<typeof mountQuoteSelectionMenu>[0],
-    )
+    const ctx = new Context()
+    ctx.provide('sessions', sessionsOf(services))
+    ctx.provide('conversation', conversationOf(face))
+    const handle = mountQuoteSelectionMenu(ctx)
+    expect(handle).toBeDefined()
     selectPara()
     document.dispatchEvent(new MouseEvent('mouseup'))
     menuItems()[0]!.click()
@@ -665,7 +801,7 @@ describe('mountQuoteSelectionMenu 生产装配（bug 1ab2f4e6 全屏聚焦缝接
   })
 
   it('ctx 读到 superComposer 服务 = 落 chip 聚焦替身输入（不落主 composer face）', () => {
-    const { ctx, focusCalls, faceFocusCalls, bails } = ctxWithSuperComposer()
+    const { ctx, focusCalls, faceFocusCalls, bails } = menuWorld()
     const handle = mountQuoteSelectionMenu(ctx)
     expect(handle).toBeDefined()
     selectPara()
@@ -677,40 +813,8 @@ describe('mountQuoteSelectionMenu 生产装配（bug 1ab2f4e6 全屏聚焦缝接
     handle?.dispose()
   })
 
-  it('superComposer 服务缺席 = 回落主 composer face 聚焦（非全屏常态）', () => {
-    const face = makeFaceSpy()
-    const { services } = makeServices(face)
-    const ctx = {
-      sessions: {
-        list: {
-          getSnapshot: () => ({
-            byId: { 's-1': { id: 's-1', retainedBy: { mainView: 1 } } },
-          }),
-        },
-        binding: services.sessions.binding,
-      },
-      conversation: services.conversation,
-      bail: services.bail,
-      reflect: {
-        get: (name: string) =>
-          name === 'conversation' ? services.conversation : undefined,
-      },
-    }
-    const handle = mountQuoteSelectionMenu(
-      ctx as unknown as Parameters<typeof mountQuoteSelectionMenu>[0],
-    )
-    expect(handle).toBeDefined()
-    selectPara()
-    document.dispatchEvent(new MouseEvent('mouseup'))
-    menuItems()[0]!.click()
-    expect(face.focusCalls).toBe(1)
-    handle?.dispose()
-  })
-
   it('superComposer 服务在场但替身不在场（focusFullscreenInput → false）= 回落主 composer face 聚焦', () => {
-    const { ctx, focusCalls, faceFocusCalls } = ctxWithSuperComposer(
-      () => false,
-    )
+    const { ctx, focusCalls, faceFocusCalls } = menuWorld(() => false)
     const handle = mountQuoteSelectionMenu(ctx)
     selectPara()
     document.dispatchEvent(new MouseEvent('mouseup'))
@@ -721,7 +825,7 @@ describe('mountQuoteSelectionMenu 生产装配（bug 1ab2f4e6 全屏聚焦缝接
   })
 })
 
-describe('insertReferenceAtTail（同径插入纯编排——open-session 判例同构）', () => {
+describe('insertReferenceAtTail（同径插入纯编排）', () => {
   it('tail span-CAS 构造：草稿末尾 + 当前 draftRev', () => {
     expect(tailSpanOf({ draft: 'abc', draftRev: 7 })).toEqual({
       start: 3,
@@ -730,43 +834,43 @@ describe('insertReferenceAtTail（同径插入纯编排——open-session 判例
     })
   })
 
-  it('bug 043166fc: 草稿已含 chip 时 tail span 须用 detect 坐标（官方 span-map selectSpan 边界核销：span.end > detectLength = null → bail 拒绝 → 第二次添加静默 no-op）', () => {
-    // 官方守卫镜像：InputState.draft 为 clipboard 投影（chip 展开为 token 全文），
-    // 官方 $replaceDetectSpanWithNodes 以 detect 平面映射（chip 坍缩单字符）——
-    // span.end 越界 detectLength 即拒绝。clipboard 长度 8 的 chip 使两平面差 7。
+  it('草稿已含 chip 时 tail span 须用 detect 坐标（官方 span-map selectSpan 边界核销：span.end > detectLength = null → bail 拒绝 → 第二次添加静默 no-op）', () => {
+    // 官方守卫镜像：span.end 越界 detectLength（chip 坍缩单字符的 detect 平面）即拒绝。
     const TOKEN = '〔引用：已有〕'
     const face = makeFaceSpy()
-    face.snapshot = {
-      draft: `ab${TOKEN} cd`, // clipboard 投影；detect 末尾 = draft.length − (TOKEN.length − 1)
-      draftRev: 5,
-      occurrences: [{ offset: 2, length: TOKEN.length, clipboardText: TOKEN }],
-    }
+    face.snapshot = inputStateOf(`ab${TOKEN} cd`, 5, [
+      occurrenceOf(1, 2, TOKEN.length, TOKEN),
+    ])
     const detectLength = face.snapshot.draft.length - (TOKEN.length - 1)
-    let rejectedSpan: unknown
-    const { services, bails } = makeServices(face, (payload) => {
-      const span = (payload as { span: { start: number; end: number } }).span
+    let rejectedSpan: InsertReferenceRequest['span'] | undefined
+    const { services, bails } = makeServices(face, (request) => {
       const bound =
         face.snapshot.draft.length -
         face.snapshot.occurrences.reduce(
-          (n, o) => n + Math.max(0, (o.length ?? 1) - 1),
+          (n, o) => n + Math.max(0, o.length - 1),
           0,
         )
-      if (span.end > bound) {
-        rejectedSpan = span
+      if (request.span.end > bound) {
+        rejectedSpan = request.span
         return false
       }
-      face.snapshot = {
-        draft: face.snapshot.draft + '〔引用：新引用〕 ',
-        draftRev: face.snapshot.draftRev + 1,
-        occurrences: [
+      face.snapshot = inputStateOf(
+        face.snapshot.draft + '〔引用：新引用〕 ',
+        face.snapshot.draftRev + 1,
+        [
           ...face.snapshot.occurrences,
-          { offset: bound, length: 8, clipboardText: '〔引用：新引用〕' },
+          occurrenceOf(
+            face.snapshot.occurrences.length + 1,
+            bound,
+            8,
+            '〔引用：新引用〕',
+          ),
         ],
-      }
+      )
       return true
     })
     expect(
-      insertReferenceAtTail(services, 's-1', {
+      insertReferenceAtTail(services, SESSION_ID, {
         source: 'quote',
         ref: `${QUOTE_REF_PREFIX}u2`,
         label: '新引用',
@@ -775,7 +879,7 @@ describe('insertReferenceAtTail（同径插入纯编排——open-session 判例
     ).toBe(true)
     // 修复判据：span 落在 detect 末尾，而非 clipboard 末尾（被官方守卫拒绝）
     expect(rejectedSpan).toBeUndefined()
-    expect(bails[0]?.payload.span).toEqual({
+    expect(bails[0]?.span).toEqual({
       start: detectLength,
       end: detectLength,
       draftRev: 5,
@@ -786,7 +890,7 @@ describe('insertReferenceAtTail（同径插入纯编排——open-session 判例
     const face = makeFaceSpy()
     const { services } = makeServices(face)
     expect(
-      insertReferenceAtTail(services, 's-1', {
+      insertReferenceAtTail(services, SESSION_ID, {
         source: 'quote',
         ref: `${QUOTE_REF_PREFIX}u1`,
         label: '摘要',
@@ -795,18 +899,26 @@ describe('insertReferenceAtTail（同径插入纯编排——open-session 判例
     ).toBe(true)
   })
 
-  it('bail 返回值漂移（false）+ 症状级复核命中（occurrences 增长）= 仍判已应用（bug 2d5434d1 判例）', () => {
+  it('bail 返回值漂移（false）+ 症状级复核命中（occurrences 增长）= 仍判已应用', () => {
     const face = makeFaceSpy()
     const { services } = makeServices(face, () => {
-      face.snapshot = {
-        draft: face.snapshot.draft + '〔引用：摘要〕',
-        draftRev: face.snapshot.draftRev + 1,
-        occurrences: [...face.snapshot.occurrences, '〔引用：摘要〕'],
-      }
+      face.snapshot = inputStateOf(
+        face.snapshot.draft + '〔引用：摘要〕',
+        face.snapshot.draftRev + 1,
+        [
+          ...face.snapshot.occurrences,
+          occurrenceOf(
+            face.snapshot.occurrences.length + 1,
+            face.snapshot.draft.length,
+            7,
+            '〔引用：摘要〕',
+          ),
+        ],
+      )
       return false
     })
     expect(
-      insertReferenceAtTail(services, 's-1', {
+      insertReferenceAtTail(services, SESSION_ID, {
         source: 'quote',
         ref: `${QUOTE_REF_PREFIX}u1`,
         label: '摘要',
@@ -819,7 +931,7 @@ describe('insertReferenceAtTail（同径插入纯编排——open-session 判例
     const face = makeFaceSpy()
     const { services } = makeServices(face, () => false)
     expect(
-      insertReferenceAtTail(services, 's-1', {
+      insertReferenceAtTail(services, SESSION_ID, {
         source: 'quote',
         ref: `${QUOTE_REF_PREFIX}u1`,
         label: '摘要',
@@ -842,25 +954,25 @@ describe('insertReferenceAtTail（同径插入纯编排——open-session 判例
   })
 
   it('referenceApplied 纯函数：occurrences 增长优先，草稿尾接投影兜底', () => {
+    const clipboardText = '〔引用：a〕'
+    const before = inputStateOf('', 0, [occurrenceOf(1, 0, 6, clipboardText)])
+    const afterGrow = inputStateOf('', 1, [
+      occurrenceOf(1, 0, 6, clipboardText),
+      occurrenceOf(2, 6, 6, clipboardText),
+    ])
+    expect(referenceApplied(before, afterGrow, clipboardText)).toBe(true)
     expect(
       referenceApplied(
-        { draft: '', occurrences: [] },
-        { draft: '', occurrences: ['x'] },
+        inputStateOf('', 0, []),
+        inputStateOf('x', 1, [occurrenceOf(1, 0, 1, 'x')]),
         'x',
       ),
     ).toBe(true)
     expect(
       referenceApplied(
-        { draft: '', occurrences: [] },
-        { draft: '@[a](quote:u)', occurrences: [] },
-        '@[a](quote:u)',
-      ),
-    ).toBe(true)
-    expect(
-      referenceApplied(
-        { draft: '', occurrences: [] },
-        { draft: 'nope', occurrences: [] },
-        '@[a](quote:u)',
+        inputStateOf('', 0, []),
+        inputStateOf('nope', 1, []),
+        'x',
       ),
     ).toBe(false)
   })

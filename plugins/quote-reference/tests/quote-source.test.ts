@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+﻿import { describe, expect, it } from 'vitest'
+import type { ClientSessionContext } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 import {
   QUOTE_REF_PREFIX,
   createQuoteReferenceSource,
@@ -10,6 +11,10 @@ import {
   serializeQuoteSnapshot,
   type QuoteSnapshot,
 } from '../src/client/quote-source.js'
+
+const SESSION: ClientSessionContext = {
+  sessionId: 's1' as ClientSessionContext['sessionId'],
+}
 
 /** 快照基线（各用例在此上改单一字段）。 */
 function snapshot(overrides: Partial<QuoteSnapshot> = {}): QuoteSnapshot {
@@ -43,10 +48,12 @@ describe('候选投影（选段快照 → @ 菜单候选）', () => {
   it('offerSelection 后 candidates 投影候选行（name=id / label=摘要 / description=来源）', async () => {
     const src = createQuoteReferenceSource()
     src.offerSelection(snapshot())
-    const rows = await src.candidates(
-      { sessionId: 's1' },
-      { query: '', position: 'leading', drilled: false, signal: ABORT },
-    )
+    const rows = await src.candidates(SESSION, {
+      query: '',
+      position: 'leading',
+      drilled: false,
+      signal: ABORT,
+    })
     expect(rows).toHaveLength(1)
     expect(rows[0]?.name).toBe('3f9c2a1e-8b14-4c6d-9a77-2e5f0b81c9d3')
     expect(rows[0]?.label).toContain('文本引用锚定的核心')
@@ -60,10 +67,12 @@ describe('候选投影（选段快照 → @ 菜单候选）', () => {
     src.offerSelection(
       snapshot({ id: 'other', summary: '无关选段', text: '别的句子' }),
     )
-    const rows = await src.candidates(
-      { sessionId: 's1' },
-      { query: '锚定', position: 'leading', drilled: false, signal: ABORT },
-    )
+    const rows = await src.candidates(SESSION, {
+      query: '锚定',
+      position: 'leading',
+      drilled: false,
+      signal: ABORT,
+    })
     expect(rows).toHaveLength(1)
     expect(rows[0]?.name).toBe('3f9c2a1e-8b14-4c6d-9a77-2e5f0b81c9d3')
   })
@@ -71,16 +80,13 @@ describe('候选投影（选段快照 → @ 菜单候选）', () => {
   it('quoted=true 一律空候选（引号态 = 文件路径专属语义，bug-source 判例同则）', async () => {
     const src = createQuoteReferenceSource()
     src.offerSelection(snapshot())
-    const rows = await src.candidates(
-      { sessionId: 's1' },
-      {
-        query: '',
-        quoted: true,
-        position: 'leading',
-        drilled: false,
-        signal: ABORT,
-      },
-    )
+    const rows = await src.candidates(SESSION, {
+      query: '',
+      quoted: true,
+      position: 'leading',
+      drilled: false,
+      signal: ABORT,
+    })
     expect(rows).toEqual([])
   })
 })
@@ -89,16 +95,19 @@ describe('pick 与 codec 往返', () => {
   it('onPick 落快照并返回原子引用插入（ref/label/clipboardText 同径）', async () => {
     const src = createQuoteReferenceSource()
     src.offerSelection(snapshot())
-    const rows = await src.candidates(
-      { sessionId: 's1' },
-      { query: '', position: 'leading', drilled: false, signal: ABORT },
-    )
+    const rows = await src.candidates(SESSION, {
+      query: '',
+      position: 'leading',
+      drilled: false,
+      signal: ABORT,
+    })
     const outcome = src.onPick({
       candidate: rows[0]!,
-      session: { sessionId: 's1' },
+      session: SESSION,
       position: 'inline',
       via: 'menu',
       action: 'pick',
+      span: { start: 0, end: 0, draftRev: 0 },
     })
     if (!outcome || !('insert' in outcome)) throw new Error('expect insert')
     expect(outcome.insert.ref).toBe(

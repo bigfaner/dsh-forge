@@ -182,6 +182,18 @@ describe('client bundle 装载契约（官方 clientBundle 配方）', () => {
     ).toEqual([])
   })
 
+  it('default 导出即插件本体：静态 inject 声明 sessions + apply（cordis unwrapExports 读 default）', () => {
+    const exports = materialize()
+    const plugin = exports.default as {
+      inject?: readonly string[]
+      apply?: () => void
+    }
+    expect(plugin.inject, 'client face 缺静态 inject 声明').toEqual([
+      'sessions',
+    ])
+    expect(typeof plugin.apply).toBe('function')
+  })
+
   it('守卫硬门：产物非相对 import 说明符全落 PLATFORM_MODULES 种子表（表外依赖全内联）', () => {
     const nonRelative = bundleImportSpecifiers().filter(
       (spec) => !spec.startsWith('.') && !spec.startsWith('/'),
