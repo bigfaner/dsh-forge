@@ -35,8 +35,8 @@ export const DOM_DOC_ACTIVITY_SELECTORS = {
 
 /** 兜底 DOM 窄面（真实 Document 与测试桩同型——不锁 Document 全量形状） */
 export interface DocActivityDom {
-  querySelectorAll(selectors: string): ArrayLike<unknown>
-  querySelector(selectors: string): unknown
+  querySelectorAll(selectors: string): ArrayLike<Element>
+  querySelector(selectors: string): Element | null
 }
 
 /**
@@ -55,10 +55,12 @@ export function documentActivityFromDocument(
     )
     const anchors = doc.querySelectorAll(DOM_DOC_ACTIVITY_SELECTORS.docBody)
     for (let i = 0; i < visible.length; i++) {
-      const section = visible[i] as { contains?: (node: unknown) => boolean }
+      const section = visible[i]
+      if (section === undefined) continue
       // 锚须落在可见 content 子树内（多 pane 时非本 tab 的锚不算活动）
       for (let j = 0; j < anchors.length; j++) {
-        if (section.contains?.(anchors[j]) === true) return true
+        const anchor = anchors[j]
+        if (anchor !== undefined && section.contains(anchor)) return true
       }
     }
     return false

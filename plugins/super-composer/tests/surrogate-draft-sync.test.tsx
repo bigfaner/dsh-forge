@@ -17,9 +17,9 @@ import {
   $isRangeSelection,
   $isTextNode,
 } from 'lexical'
+import { tailSpanOf } from '@dsh-forge/lib-ui/composer-span'
 import {
   createSuperComposerDataFace,
-  tailSpanOf,
   type DataFaceServices,
 } from '../ui/data-face.js'
 import {

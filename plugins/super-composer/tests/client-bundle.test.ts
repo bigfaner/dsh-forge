@@ -49,7 +49,7 @@ describe('client bundle 装载契约（官方 clientBundle 配方）', () => {
     expect(registrations[0]!.factory).toBeTypeOf('function')
   })
 
-  it('工厂可物化——种子 require 全落 PLATFORM_MODULES，exports 顶层为 cordis 插件面（apply）', () => {
+  it('工厂可物化——种子 require 全落 PLATFORM_MODULES，exports 顶层为 cordis 插件面（apply + default + inject）', () => {
     const [registration] = harness.evalBundleAsClassicScript()
     const requested: string[] = []
     const exports = registration!.factory(harness.seedRequire(requested))
@@ -57,6 +57,15 @@ describe('client bundle 装载契约（官方 clientBundle 配方）', () => {
       typeof exports.apply,
       'loader 正门：顶层 apply（嵌套导出不被识别）',
     ).toBe('function')
+    expect(
+      exports.default?.apply,
+      'default 导出还原插件本体（esbuild CJS namespace 丢具名对象上的 inject——default 经 unwrapExports 还原）',
+    ).toBeTypeOf('function')
+    expect(
+      exports.default?.inject,
+      '必需服务静态 inject 声明（sessions 缺席 = cordis 挂起等待 provide）',
+    ).toEqual(['sessions'])
+    expect(exports.superComposerClient?.inject).toEqual(['sessions'])
     expect(
       [...new Set(requested)].filter(
         (spec) => !PLATFORM_MODULES.includes(spec),

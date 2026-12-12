@@ -14,16 +14,18 @@
 
 /** tabInfo hook 快照的窄面（只消费 sidebar.fullscreen 切片——形状漂移不抛） */
 export interface FullscreenTabInfoLike {
-  readonly sidebar?: { readonly fullscreen?: unknown }
+  readonly sidebar?: { readonly fullscreen?: boolean }
 }
 
 /**
  * 正门读数：tabInfo hook 快照 → sidebar.fullscreen 布尔。
  * 布尔逐值透传；形状漂移（缺字段/非布尔/非对象）= undefined（交由兜底接管）。
  */
-export function fullscreenFromTabInfo(info: unknown): boolean | undefined {
+export function fullscreenFromTabInfo(
+  info: FullscreenTabInfoLike | undefined,
+): boolean | undefined {
   if (typeof info !== 'object' || info === null) return undefined
-  const value = (info as FullscreenTabInfoLike).sidebar?.fullscreen
+  const value = info.sidebar?.fullscreen
   return typeof value === 'boolean' ? value : undefined
 }
 
@@ -39,7 +41,7 @@ export const DOM_FULLSCREEN_SELECTORS: readonly string[] = [
 
 /** 兜底 DOM 窄面（真实 Document 与测试桩同型——不锁 Document 全量形状） */
 export interface FullscreenDom {
-  querySelectorAll(selectors: string): ArrayLike<unknown>
+  querySelectorAll(selectors: string): ArrayLike<Element>
 }
 
 /**

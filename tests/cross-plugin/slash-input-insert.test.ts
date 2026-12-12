@@ -92,14 +92,18 @@ function projectServices(ctx: Ctx): ProjectInsertServices {
 /** super-composer data-face 服务组装：sessions/binding/list 快照 + 输入 face 官方面
  *  镜像替身，bail 走真实 cordis ctx.bail。 */
 function superComposerServices(ctx: Ctx): DataFaceServices {
+  // 宿主注入缝替身（非契约对端）：官方面替身按消费切片铸造，官方全量契约类型
+  // （SessionBinding/SessionInput/ObservableSnapshot 品牌面与全量成员）在仓外——
+  // 桩面窄化经 never 断言承载（发射面行为断言在监听器侧，与本替身形状解耦）。
   const actx = { tag: 'actx' }
-  return {
+  const services = {
     sessions: {
-      binding: (id) =>
+      binding: (id: string) =>
         id === 's-1'
           ? {
               sessionId: 's-1',
               ctx: actx,
+              session: { loadOlder: () => Promise.resolve() },
               eventSource: {
                 getSnapshot: () => ({ entries: [] }),
                 subscribe: () => () => {},
@@ -108,8 +112,21 @@ function superComposerServices(ctx: Ctx): DataFaceServices {
           : undefined,
       list: {
         getSnapshot: () => ({
-          byId: { 's-1': { id: 's-1', retainedBy: { mainView: 1 } } },
+          ids: ['s-1'],
+          byId: {
+            's-1': {
+              id: 's-1',
+              displayTitle: 's-1',
+              running: false,
+              blank: false,
+              updatedAt: 0,
+              retainedBy: { mainView: 1 },
+            },
+          },
+          phase: 'ready',
+          projectionsBySession: {},
         }),
+        subscribe: () => () => {},
       },
     },
     conversation: {
@@ -119,14 +136,25 @@ function superComposerServices(ctx: Ctx): DataFaceServices {
           submit: () => {},
           focus: () => {},
           state: {
-            getSnapshot: () => ({ draft: '', draftRev: 0, phase: 'plain' }),
+            getSnapshot: () => ({
+              draft: '',
+              draftRev: 0,
+              phase: 'plain',
+              attachmentIds: [],
+              occurrences: [],
+              queue: [],
+            }),
             subscribe: () => () => {},
+            update: () => undefined,
+            set: () => undefined,
           },
         }),
       },
     },
-    bail: (_subject, name, payload) => ctx.bail(name, payload),
+    bail: (_subject: never, name: string, payload: never) =>
+      ctx.bail(name, payload),
   }
+  return services as never
 }
 
 describe('slash/input-insert-reference 贯通（真实 cordis bail 通道——官方对端行）', () => {

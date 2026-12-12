@@ -48,15 +48,16 @@ export const SUPER_COMPOSER_CSS = [
   '',
 ].join('\n')
 
+export interface StyleElement {
+  setAttribute(name: string, value: string): void
+  textContent: string
+}
+
 /** 最小文档窄面（真实 DOM 与测试注入同型——不锁 Document 全量形状） */
 export interface StyleDocument {
-  createElement(tagName: string): {
-    setAttribute(name: string, value: string): void
-    appendChild(node: unknown): unknown
-    textContent: string
-  }
-  querySelectorAll(selectors: string): ArrayLike<unknown>
-  head: { appendChild(node: unknown): unknown }
+  createElement(tagName: string): StyleElement
+  querySelectorAll(selectors: string): ArrayLike<StyleElement>
+  head: { appendChild(node: StyleElement): void }
 }
 
 /**
@@ -66,7 +67,7 @@ export interface StyleDocument {
  */
 export function installSuperComposerStyles(
   doc: StyleDocument | undefined,
-): unknown | undefined {
+): StyleElement | undefined {
   if (doc === undefined) return undefined
   const existing = doc.querySelectorAll(`[${SUPER_COMPOSER_STYLE_MARKER}]`)
   if (existing.length > 0) return existing[0]
@@ -94,12 +95,12 @@ export const OFFICIAL_INPUT_STYLE_MARKER =
  */
 export function installOfficialInputStyles(
   doc: StyleDocument | undefined,
-): unknown | undefined {
+): StyleElement | undefined {
   if (doc === undefined) return undefined
   const existing = doc.querySelectorAll(`[${OFFICIAL_INPUT_STYLE_MARKER}]`)
   if (existing.length > 0) return existing[0]
-  const sheets = (globalThis as unknown as OfficialCssCarrier)
-    .__DSCF_OFFICIAL_CSS__
+  const carrier = globalThis as typeof globalThis & OfficialCssCarrier
+  const sheets = carrier.__DSCF_OFFICIAL_CSS__
   if (sheets === undefined || sheets.length === 0) return undefined
   const style = doc.createElement('style')
   style.setAttribute(OFFICIAL_INPUT_STYLE_MARKER, '')

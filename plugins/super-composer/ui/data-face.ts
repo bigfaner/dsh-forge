@@ -3,30 +3,52 @@
 // 同数据渠道）。
 //
 // bundle 自含纪律（client-plugin 经典 script 形状，open-session.ts 先例）：本文件零官方
-// 运行期 import（类型面 type-only 直连官方/契约单源）——官方面以结构同型承载：
-//   - SessionInput（dsh-client-ui-conversation contract/input.d.ts）——setDraft /
-//     submit / focus / state（InputState 快照店：draft/draftRev/phase/occurrences）
-//   - slash/input-insert-reference scoped bail 事件（span-CAS + 漂移症状级复核，
-//     bug 2d5434d1 判例；open-session.ts insertReferenceAtTail 单源镜像）
-//   - InputTriggerController（dsh-client-ui-input-trigger client/controller.d.ts）——
-//     menu 快照店 / track（官方 trigger 检测入口）/ arbitrate（↑↓/Enter/Esc 键盘
-//     仲裁）/ pick（点击落选）——替身 mention 菜单只做同壳渲染，模型全在官方
-//     controller，零自造候选源
-//   - SessionEventSource（dsh-api-session-controller contract/events.d.ts）——
-//     SessionEventWindow 快照：durable user/assistant message + assistant/live-chunk
-//     transient 流式增量
-//   - sessions.list 快照活跃会话解析（retainedBy.mainView 在留锚，quote-reference
-//     activeSessionIdOf 判例同构）
+// 运行期 import（类型面 type-only 直连官方单源，不本地镜像官方面）：
+//   - SessionInput / InputState / ReferenceInsert / TokenSpan（dsh-client-ui-conversation
+//     contract/input + draft-editor）——setDraft / submit / focus / state（InputState
+//     快照店：draft/draftRev/phase/occurrences/queue）
+//   - slash/input-insert-* scoped bail 事件（span-CAS + 漂移症状级复核，bug 判例同径；
+//     open-session.ts insertReferenceAtTail 单源镜像）
+//   - InputTriggerController / MenuState（dsh-client-ui-input-trigger client）——menu
+//     快照店 / track（官方 trigger 检测入口）/ arbitrate（↑↓/Enter/Esc 键盘仲裁）/
+//     pick（点击落选）——替身 mention 菜单只做同壳渲染，模型全在官方 controller，
+//     零自造候选源
+//   - ISessions / SessionBinding / SessionEventWindow（dsh-api-session-controller
+//     client）——SessionEventWindow 快照：durable user/assistant message +
+//     assistant/live-chunk transient 流式增量
+//   - StreamChunk / ContentBlock（dsh-llm）
+//   - SnapshotStore（dsh-client-store）
+//   - 活跃会话解析与尾插 span-CAS：@dsh-forge/lib-ui active-session / composer-span
+//     单源（M4/M5 判例）
 //
 // 全缝 fail-soft：sessions/conversation 缺席或形状漂移 = 投影空态 + 操作 no-op，
 // 不抛不炸（替身消失即共享无损——草稿与消息流都在宿主单点）。
+import type { Context } from '@deepseek-ai/cordis'
+import type { ContentBlock, StreamChunk } from '@deepseek-ai/dsh-llm'
+import type {
+  ISessions,
+  SessionBinding,
+  SessionEventWindow,
+} from '@deepseek-ai/dsh-api-session-controller/client'
+import type {
+  InputState,
+  ReferenceInsert,
+  SessionInput,
+} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type {
+  InputTriggerController,
+  MenuState,
+} from '@deepseek-ai/dsh-client-ui-input-trigger/client'
+import type { TokenSpan } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { SessionSummary } from '@deepseek-ai/dsh-api-session-controller/client'
+import { activeSessionIdOf } from '@dsh-forge/lib-ui/active-session'
+import { tailSpanOf } from '@dsh-forge/lib-ui/composer-span'
 import type {
   MiniComposerMessage,
   MiniComposerProps,
   MiniMentionMenu,
 } from './mini-composer.js'
 import { splitQuoteSegments } from './mini-composer.js'
-import type { InboxState } from '@deepseek-ai/dsh-agent/types'
 import type { Occurrence } from './official-input/contract/draft-editor.js'
 // slash/input-insert-* 事件名单源（lib-ui plugin-events——M3 事件类型化；client bundle
 // 期 esbuild 内联，输出面自含纪律不变——源码期零事件名字面量）。
@@ -35,225 +57,57 @@ import {
   SLASH_INPUT_INSERT_TEXT_EVENT,
 } from '@dsh-forge/lib-ui/plugin-events'
 
-// ─────────────────────────── 官方面结构同型镜像 ───────────────────────────
-
-/** 官方 SnapshotStore 消费切片（getSnapshot + subscribe） */
-export interface SnapshotStoreMirror<T> {
-  getSnapshot(): T
-  subscribe(listener: () => void): () => void
-}
-
-/** InputState 消费切片（dsh-client-ui-conversation contract/input.d.ts:236-255） */
-export interface InputStateMirror {
-  readonly draft: string
-  readonly draftRev: number
-  readonly phase:
-    | 'plain'
-    | 'adjudicating'
-    | 'claimed'
-    | 'submitting'
-    | 'sending'
-  readonly occurrences?: readonly OccurrenceSlice[]
-  readonly queue?: InboxState['next-turn']
-}
-
 export type OccurrenceSlice = Pick<Occurrence, 'offset' | 'length'> & // legacy 投影面缺 source/ref/label/clipboardText——消费侧按字段在场性守卫
   Partial<Pick<Occurrence, 'source' | 'ref' | 'label' | 'clipboardText'>>
 
-/** ReferenceInsert 消费切片（draft-editor contract） */
-export interface ReferenceInsertMirror {
-  readonly source: string
-  readonly ref: string
-  readonly label: string
-  readonly clipboardText: string
-}
-
-/** TokenSpan 消费切片（draft-editor contract——span-CAS 三元组） */
-export interface TokenSpanMirror {
-  readonly start: number
-  readonly end: number
-  readonly draftRev: number
-}
-
-/** SessionInput 消费切片（dsh-client-ui-conversation contract/input.d.ts:172-210——同一草稿机操作面） */
-export interface SessionInputFaceMirror {
-  setDraft(text: string): void
-  submit(mode?: unknown, source?: 'click' | 'enter'): void
-  focus(): void
-  insertReference?(ref: ReferenceInsertMirror, span: TokenSpanMirror): boolean
-  readonly state: SnapshotStoreMirror<InputStateMirror>
-}
-
-/** SessionBinding 消费切片（dsh-api-session-controller sessions/service.d.ts:76-83） */
-export interface BindingMirror {
-  readonly sessionId: string
-  readonly ctx: unknown
-  readonly eventSource: EventSourceMirror
-  /** ISession 行为缝切片（contract/session.d.ts:122-127——loadOlder 历史分页动词） */
-  readonly session?: { readonly loadOlder?: () => Promise<unknown> }
-}
-
-/** ISessions 消费切片（binding 寻址 + list 快照） */
-export interface SessionsMirror {
-  binding(id: string): BindingMirror | undefined
-  readonly list: { getSnapshot(): unknown }
-}
-
-/** assistant/live-chunk StreamChunk 消费切片（dsh-llm types.d.ts:417-425） */
-export interface StreamChunkMirror {
-  readonly type?: string
-  readonly text?: string
-}
-
-/** SessionEventWindow 消费切片（contract/events.d.ts:20-63——窗口有界：hasMore=true
- * 表示仍有更早历史页，官方 ChatView 经 loadOlder prepend 补齐） */
-export interface EventWindowMirror {
-  readonly entries: readonly EventEntryMirror[]
-  readonly hasMore?: boolean
-}
-
-export type EventEntryMirror =
-  | {
-      readonly type: 'event'
-      readonly event: {
-        readonly type: string
-        readonly seq?: number
-        readonly data?: unknown
-      }
-    }
-  | {
-      readonly type: 'transient'
-      readonly event: {
-        readonly type: 'assistant/live-chunk'
-        readonly seq?: number
-        readonly data?: {
-          readonly attemptId?: string
-          readonly chunk?: StreamChunkMirror
-        }
-      }
-    }
-
-export interface EventSourceMirror
-  extends SnapshotStoreMirror<EventWindowMirror> {}
-
-/** InputTriggerController 消费切片（dsh-client-ui-input-trigger controller.d.ts） */
-export interface TriggerControllerMirror {
-  readonly menu: SnapshotStoreMirror<MenuStateMirror>
-  track(
-    draft: string,
-    caret: number,
-    guard: { readonly tier: 'plain' | 'claimed' | 'frozen' },
-    draftRev: number,
-  ): void
-  arbitrate(
-    key: 'up' | 'down' | 'enter' | 'escape' | 'tab' | 'tabBack',
-    composing: boolean,
-  ): 'consumed' | 'pick-highlighted' | 'pass'
-  pick(source: string, index: number, action?: 'pick' | 'drill'): void
-  dismiss(): void
-  /** Space 仲裁（官方 controller.onSpace——复制件 keyboard.space 消费；漂移 = undefined） */
-  onSpace?(composing?: boolean): boolean
-}
-
-/** MenuState 消费切片（input-trigger core/contract.d.ts） */
-export interface MenuStateMirror {
-  readonly open: boolean
-  readonly groups: readonly {
-    readonly source: string
-    readonly items: readonly {
-      readonly name: string
-      readonly label?: string
-      readonly description?: string
-    }[]
-  }[]
-  readonly highlight: { readonly source: string; readonly index: number } | null
-}
-
 /** 数据面服务组装（真实 ctx 服务切片 → 窄面；任一缺席 = 对应能力空态） */
 export interface DataFaceServices {
-  readonly sessions?: SessionsMirror
+  readonly sessions?: ISessions
   readonly conversation?: {
     readonly input: {
-      readonly for: (actx: unknown) => SessionInputFaceMirror | undefined
+      readonly for: (actx: Context) => SessionInput | undefined
     }
   }
-  readonly bail?: (actx: unknown, name: string, payload: unknown) => unknown
+  readonly bail?: Context['bail']
   readonly inputTriggers?: {
-    readonly sessionOf: (actx: unknown) => TriggerControllerMirror
+    readonly sessionOf: (actx: Context) => InputTriggerController | undefined
   }
 }
 
 // ─────────────────────────── 纯函数 ───────────────────────────
 
 /**
- * 活跃会话解析（官方快照形状——retainedBy.mainView 在留锚；quote-reference 判例同构）。
- */
-export function activeSessionIdOf(list: unknown): string | undefined {
-  if (typeof list !== 'object' || list === null) return undefined
-  const getSnapshot = (list as { getSnapshot?: () => unknown }).getSnapshot
-  if (typeof getSnapshot !== 'function') return undefined
-  let snapshot: unknown
-  try {
-    snapshot = getSnapshot.call(list)
-  } catch {
-    return undefined
-  }
-  const byId = (snapshot as { byId?: unknown } | null)?.byId
-  if (typeof byId !== 'object' || byId === null) return undefined
-  for (const row of Object.values(byId as Record<string, unknown>)) {
-    const id = (row as { id?: unknown } | null)?.id
-    const mainView = (row as { retainedBy?: { mainView?: unknown } } | null)
-      ?.retainedBy?.mainView
-    if (
-      typeof id === 'string' &&
-      id !== '' &&
-      typeof mainView === 'number' &&
-      mainView > 0
-    )
-      return id
-  }
-  return undefined
-}
-
-/**
  * 活跃会话标题解析（1.41 用户裁决——标题栏左侧会话标题）：
- * sessions.list 快照活跃行（activeSessionIdOf 现径）的 `title`（官方 rename/自动
+ * sessions.list 快照活跃行（activeSessionIdOf 单源现径）的 `title`（官方 rename/自动
  * title 落的 list 投影列）优先，未命名回落 `displayTitle`（官方 manager 投影的
  * 展示口径 = durable title → project basename → session id，与官方侧栏同源同值）。
  * 快照缺席/形状漂移 fail-soft 回空串。
  */
-export function sessionTitleOf(list: unknown): string {
-  if (typeof list !== 'object' || list === null) return ''
-  const getSnapshot = (list as { getSnapshot?: () => unknown }).getSnapshot
-  if (typeof getSnapshot !== 'function') return ''
-  let snapshot: unknown
+export function sessionTitleOf(list: ISessions['list'] | undefined): string {
+  if (list === undefined) return ''
   try {
-    snapshot = getSnapshot.call(list)
+    const id = activeSessionIdOf(list)
+    if (id === undefined) return ''
+    const rows: Record<string, SessionSummary | undefined> =
+      list.getSnapshot().byId
+    const row = rows[id]
+    if (typeof row !== 'object' || row === null) return ''
+    const title = row.title
+    if (typeof title === 'string' && title !== '') return title
+    const displayTitle = row.displayTitle
+    if (typeof displayTitle === 'string' && displayTitle !== '')
+      return displayTitle
+    return ''
   } catch {
     return ''
   }
-  const id = activeSessionIdOf(list)
-  if (id === undefined) return ''
-  const row = (snapshot as { byId?: Record<string, unknown> } | null)?.byId?.[
-    id
-  ]
-  if (typeof row !== 'object' || row === null) return ''
-  const title = (row as { title?: unknown }).title
-  if (typeof title === 'string' && title !== '') return title
-  const displayTitle = (row as { displayTitle?: unknown }).displayTitle
-  if (typeof displayTitle === 'string' && displayTitle !== '')
-    return displayTitle
-  return ''
 }
 
 /** PromptContentPart 文本拼合（text parts 投影；非文本 part 跳过——消息流只投文本）。 */
-export function messageTextOf(content: unknown): string {
-  if (!Array.isArray(content)) return ''
+export function messageTextOf(content: readonly ContentBlock[]): string {
   return content
     .map((part) =>
-      typeof (part as { text?: unknown })?.text === 'string'
-        ? (part as { text: string }).text
-        : '',
+      'text' in part && typeof part.text === 'string' ? part.text : '',
     )
     .join('')
 }
@@ -264,9 +118,9 @@ export function messageTextOf(content: unknown): string {
  * 消息行；transient `assistant/live-chunk` 按 attemptId 聚合 text-delta → 流式行
  *（id = live:<attemptId>）；transient 在场 = streaming。非消息事件跳过。
  */
-export function projectEventWindow(window: {
-  readonly entries?: readonly EventEntryMirror[]
-}): {
+export function projectEventWindow(
+  window: Pick<SessionEventWindow, 'entries'>,
+): {
   readonly messages: readonly MiniComposerMessage[]
   readonly streaming: boolean
 } {
@@ -274,10 +128,14 @@ export function projectEventWindow(window: {
   const live = new Map<string, { index: number; text: string }>()
   for (const entry of window.entries ?? []) {
     if (entry.type === 'transient') {
-      if (entry.event.type !== 'assistant/live-chunk') continue
-      const attemptId = entry.event.data?.attemptId
-      const text = entry.event.data?.chunk?.text
-      if (typeof attemptId !== 'string' || typeof text !== 'string') continue
+      const data = entry.event.data
+      const attemptId = data?.attemptId
+      const chunk: StreamChunk | undefined = data?.chunk
+      const text =
+        chunk !== undefined && 'text' in chunk && typeof chunk.text === 'string'
+          ? chunk.text
+          : undefined
+      if (typeof attemptId !== 'string' || text === undefined) continue
       const known = live.get(attemptId)
       if (known === undefined) {
         live.set(attemptId, { index: messages.length, text })
@@ -296,23 +154,17 @@ export function projectEventWindow(window: {
       }
       continue
     }
-    const type = entry.event.type
-    if (type === 'user/message') {
-      const message = entry.event.data as
-        | { id?: unknown; content?: unknown }
-        | undefined
+    const event = entry.event
+    if (event.type === 'user/message') {
+      const message = event.data
       if (typeof message?.id !== 'string') continue
       messages.push({
         id: message.id,
         role: 'user',
         content: messageTextOf(message.content),
       })
-    } else if (type === 'assistant/message') {
-      const message = (
-        entry.event.data as
-          | { message?: { id?: unknown; content?: unknown } }
-          | undefined
-      )?.message
+    } else if (event.type === 'assistant/message') {
+      const message = event.data?.message
       if (typeof message?.id !== 'string') continue
       messages.push({
         id: message.id,
@@ -326,7 +178,7 @@ export function projectEventWindow(window: {
 
 /** InputState.phase → 官方 TriggerGuard tier（claimed: '/' 抑制 '@' 活；frozen: 全停）。 */
 export function trackGuardOf(
-  phase: InputStateMirror['phase'],
+  phase: InputState['phase'],
 ): 'plain' | 'claimed' | 'frozen' {
   if (phase === 'submitting') return 'frozen'
   // rc.5 'sending'：消息等待 Host 接受期官方编辑器全冻结——替身 mention 同口径
@@ -336,31 +188,10 @@ export function trackGuardOf(
   return 'claimed'
 }
 
-/**
- * span-CAS 构造（草稿 detect 末尾 + 当前 draftRev）。fix-19 对齐官方 span-map 平面
- * 契约（quote-reference bug 043166fc 同源判例）：chip 在 detect 投影坍缩为单字符，
- * InputState.draft 是 clipboard 投影——occurrences 反推 detect 尾 = draft.length −
- * Σ(chip 长 − 1)；clipboard 平面旧径在 chip 在稿时 span.end 越界 → bail 拒绝 →
- * 替身径插入静默被吞。
- */
-export function tailSpanOf(state: InputStateMirror): TokenSpanMirror {
-  const chipExtra = (state.occurrences ?? []).reduce<number>((n, occ) => {
-    const len = (occ as { length?: unknown } | null | undefined)?.length
-    return (
-      n +
-      (typeof len === 'number' && Number.isFinite(len)
-        ? Math.max(0, len - 1)
-        : 0)
-    )
-  }, 0)
-  const at = state.draft.length - chipExtra
-  return { start: at, end: at, draftRev: state.draftRev }
-}
-
-/** 插入事实复核（bug 2d5434d1 症状级：occurrences 增长 ∨ 草稿尾接 clipboardText）。 */
+/** 插入事实复核（症状级：occurrences 增长 ∨ 草稿尾接 clipboardText）。 */
 export function referenceApplied(
-  before: { readonly occurrences?: readonly unknown[] },
-  after: { readonly draft: string; readonly occurrences?: readonly unknown[] },
+  before: Pick<InputState, 'occurrences'>,
+  after: InputState,
   clipboardText: string,
 ): boolean {
   if (
@@ -378,11 +209,11 @@ export function referenceApplied(
 /** 替身数据面（操作 + 投影 + mention 同壳面；实例可用 dispose 摘订阅）。 */
 export interface SuperComposerDataFace {
   /** 活跃会话 binding（缺席 = undefined——全部操作降空态） */
-  activeBinding(): BindingMirror | undefined
+  activeBinding(): SessionBinding | undefined
   /** 草稿投影（draft + chip 计数；会话缺席 = 空态） */
   draftProjection(): { readonly draft: string; readonly chipCount: number }
   /** 官方 input state 全量快照（复制件 surrogate-composer 的 phase/queue 消费面） */
-  inputState(): InputStateMirror | undefined
+  inputState(): InputState | undefined
   /** 整体替换草稿（同一草稿机 setDraft 同径） */
   setDraft(text: string): void
   /**
@@ -393,17 +224,17 @@ export interface SuperComposerDataFace {
    * == detect 坐标，可直达。Root cause fix-28：旧径丢 span 恒尾插，删除场景幸存
    * token 明文原位保留 + 尾插复制 chip，同步回灌令 chip 越删越多）。
    */
-  insertReference(
-    reference: ReferenceInsertMirror,
-    span?: TokenSpanMirror,
-  ): boolean
+  insertReference(reference: ReferenceInsert, span?: TokenSpan): boolean
   /**
    * chip 保持文本插入（fix-19 单写者正门：bail slash/input-insert-text + span-CAS；
    * 复制件回写与替身径文本插入共用——官方 editor 动词，chip 节点零损伤）。
    */
-  insertText(text: string, span: TokenSpanMirror): boolean
+  insertText(text: string, span: TokenSpan): boolean
   /** 进入提交（官方发送链 submit 同径——mode 透传 busyEnter 投影，含 slash 仲裁与默认 sink） */
-  submit(mode?: unknown, source?: 'click' | 'enter'): void
+  submit(
+    mode?: Parameters<SessionInput['submit']>[0],
+    source?: Parameters<SessionInput['submit']>[1],
+  ): void
   /** 消息流投影（同一 eventSource 快照——durable + 流式增量 + streaming 旗标） */
   streamProjection(): {
     readonly messages: readonly MiniComposerMessage[]
@@ -412,7 +243,7 @@ export interface SuperComposerDataFace {
   /** 活跃会话标题投影（sessions.list title/displayTitle 口径；会话缺席 = 空串） */
   titleProjection(): string
   /** mention 官方 controller（inputTriggers.sessionOf；服务/会话缺席 = undefined） */
-  mention(): TriggerControllerMirror | undefined
+  mention(): InputTriggerController | undefined
   /** 官方 trigger 检测入口转发（草稿/光标变更时调用——菜单开合由官方 controller 决定） */
   trackMention(draft: string, caret: number): void
   /**
@@ -428,9 +259,7 @@ export interface SuperComposerDataFace {
   dispose(): void
 }
 
-function faceOf(
-  services: DataFaceServices,
-): SessionInputFaceMirror | undefined {
+function faceOf(services: DataFaceServices): SessionInput | undefined {
   const binding = bindingOf(services)
   if (binding === undefined) return undefined
   try {
@@ -440,13 +269,13 @@ function faceOf(
   }
 }
 
-function bindingOf(services: DataFaceServices): BindingMirror | undefined {
+function bindingOf(services: DataFaceServices): SessionBinding | undefined {
   const sessions = services.sessions
   if (sessions === undefined) return undefined
   try {
     const id = activeSessionIdOf(sessions.list)
     if (id === undefined) return undefined
-    return sessions.binding(id) ?? undefined
+    return sessions.binding(id as Parameters<ISessions['binding']>[0])
   } catch {
     return undefined
   }
@@ -468,21 +297,21 @@ export function createSuperComposerDataFace(
   let stateSubAttached = false
   let menuSubAttached = false
   let eventSourceSubAttached = false
-  // 每会话订阅的 binding 身份（bug 1d1e07af）：活跃会话变更（sessions.list 主会话切换
-  // ∨ 同 id 会话 scope 重物化铸造新 binding）时，旧会话的 state/menu/eventSource store
-  // 永不再发布当前会话的事实——须摘旧重挂，单标志闩锁会把替身钉死在首会话的 store 上
-  //（chip 行/草稿投影「冻结」假象；官方 DOM 绑定链本身健康，face 与可见编辑器同代纪）。
-  let attachedBinding: unknown
+  // 每会话订阅的 binding 身份：活跃会话变更（sessions.list 主会话切换 ∨ 同 id 会话
+  // scope 重物化铸造新 binding）时，旧会话的 state/menu/eventSource store 永不再发布
+  // 当前会话的事实——须摘旧重挂，单标志闩锁会把替身钉死在首会话的 store 上（chip 行/
+  // 草稿投影「冻结」假象；官方 DOM 绑定链本身健康，face 与可见编辑器同代纪）。
+  let attachedBinding: SessionBinding | undefined
   // sessions.list 订阅退订（生命周期级——不在会话切换摘除面：detach 时或正处在 list
   // 通知回调内，摘自身通知源不安全且会断掉后续会话变更扇出）
   let listOff: (() => void) | undefined
-  // 历史分页单飞闩锁 + 有界上界（bug e9fec642：防重入拉页；20 页 = 官方 loadOlder
-  // 每页 ≥50 条的上万条余量，超界收敛为只投影当前窗口）
+  // 历史分页单飞闩锁 + 有界上界（防重入拉页；20 页 = 官方 loadOlder 每页 ≥50 条的
+  // 上万条余量，超界收敛为只投影当前窗口）
   let drainInFlight = false
   const DRAIN_MAX_PAGES = 20
-  const drainHistory = (binding: BindingMirror): void => {
+  const drainHistory = (binding: SessionBinding): void => {
     if (drainInFlight) return
-    const loadOlder = binding.session?.loadOlder
+    const loadOlder = binding.session.loadOlder
     if (typeof loadOlder !== 'function') return
     drainInFlight = true
     void (async () => {
@@ -566,28 +395,24 @@ export function createSuperComposerDataFace(
     // sessions.list 订阅恒挂（会话后到——挂载时 binding 缺席也要在会话在留后扇出
     // 重渲染并补挂每会话源订阅）
     try {
-      const list = (
-        services.sessions as
-          | { list?: { subscribe?: (l: () => void) => () => void } }
-          | undefined
-      )?.list
+      const list = services.sessions?.list
       if (typeof list?.subscribe === 'function') {
         const off = list.subscribe(() => {
-          // bug 1d1e07af 续：摘旧重挂不得在 sessions.list 通知循环内同步进行——循环内
-          // 触发会话 scope 解析/每会话 store 订阅变更会与官方 list-change applier
-          //（agent-preset apply → ctx 代理链）交织，真机实测 Maximum call stack 递归
-          // 爆栈；出循环微任务执行，语义不变（list 扇出仍是变更后必达）。
+          // 摘旧重挂不得在 sessions.list 通知循环内同步进行——循环内触发会话 scope
+          // 解析/每会话 store 订阅变更会与官方 list-change applier 交织，真机实测
+          // Maximum call stack 递归爆栈；出循环微任务执行，语义不变（list 扇出仍是
+          // 变更后必达）。
           queueMicrotask(() => {
-            // bug 0b94b710：dispose 后已排队微任务仍会重挂订阅并对已 unmount root 调
-            // listener → render——微任务体首行 disposed 守卫（Root cause: 微任务延迟体
-            // 与 dispose 无 happens-before，出循环重挂决策必须在执行时点复核存活态）。
+            // dispose 后已排队微任务仍会重挂订阅并对已 unmount root 调 listener →
+            // render——微任务体首行 disposed 守卫（Root cause: 微任务延迟体与 dispose
+            // 无 happens-before，出循环重挂决策必须在执行时点复核存活态）。
             if (disposed) return
             attachSessionSubs(listener)
             listener()
           })
         })
-        // bug 1d1e07af：list 退订走独立生命周期（不入 inputOffs——会话切换摘旧订阅时
-        // 不得摘掉 list 扇出源，且 detach 可发生在 list 通知回调内）
+        // list 退订走独立生命周期（不入 inputOffs——会话切换摘旧订阅时不得摘掉 list
+        // 扇出源，且 detach 可发生在 list 通知回调内）
         if (typeof off === 'function') listOff = off
       }
     } catch {
@@ -630,7 +455,7 @@ export function createSuperComposerDataFace(
         return false
       const before = readState(services)
       if (before === undefined) return false
-      let applied: unknown
+      let applied: true | undefined
       try {
         applied = bail(binding.ctx, SLASH_INPUT_INSERT_REFERENCE_EVENT, {
           reference,
@@ -640,8 +465,8 @@ export function createSuperComposerDataFace(
         return false
       }
       if (applied !== true) {
-        // 漂移症状级复核（bug 2d5434d1）：返回值漂移但插入事实已落 = 同判成功。
-        let after: InputStateMirror | undefined
+        // 漂移症状级复核：返回值漂移但插入事实已落 = 同判成功。
+        let after: InputState | undefined
         try {
           after = face.state?.getSnapshot()
         } catch {
@@ -653,11 +478,10 @@ export function createSuperComposerDataFace(
         )
           return false
       }
-      // 无还焦（fix-31，bug 0c6f7504）：官方 facade.insertReference 契约不含 focus
-      //（ui-conversation facade.ts:435 逐条核销——纯插入动词，还焦是 pick 路径自己的
-      // 事，index.ts 添加到对话径自带 input.focus）。替身删除径经此重物化时，还焦会
-      // 在键击中把 activeElement 从替身输入面抢到官方 composer——后续 Backspace 落
-      // 官方面，替身 chip 边界删除被吞。
+      // 无还焦（fix-31）：官方 facade.insertReference 契约不含 focus（ui-conversation
+      // facade 逐条核销——纯插入动词，还焦是 pick 路径自己的事，index.ts 添加到对话径
+      // 自带 input.focus）。替身删除径经此重物化时，还焦会在键击中把 activeElement 从
+      // 替身输入面抢到官方 composer——后续 Backspace 落官方面，替身 chip 边界删除被吞。
       return true
     },
     insertText(text, span) {
@@ -683,16 +507,16 @@ export function createSuperComposerDataFace(
     streamProjection() {
       const binding = bindingOf(services)
       if (binding === undefined) return { messages: [], streaming: false }
-      let window: EventWindowMirror
+      let window: SessionEventWindow
       try {
         window = binding.eventSource.getSnapshot()
       } catch {
         return { messages: [], streaming: false }
       }
-      // bug e9fec642：窗口有界（官方 follow 开场快照截尾 maxMessages=500/turnWindow，
-      // hasMore=true = 仍有更早 durable 历史）——经 binding.session.loadOlder 官方动词
-      // 按页 prepend 补齐（fire-and-forget，每页发布驱动既有订阅重渲染），对齐官方
-      // ChatView 取数面。session 面缺席 = 静默跳过（仅投影当前窗口）。
+      // 窗口有界（官方 follow 开场快照截尾 maxMessages=500/turnWindow，hasMore=true =
+      // 仍有更早 durable 历史）——经 binding.session.loadOlder 官方动词按页 prepend
+      // 补齐（fire-and-forget，每页发布驱动既有订阅重渲染），对齐官方 ChatView 取数面。
+      // session 面缺席 = 静默跳过（仅投影当前窗口）。
       if (window.hasMore === true) drainHistory(binding)
       return projectEventWindow(window)
     },
@@ -764,7 +588,7 @@ export function createSuperComposerDataFace(
   }
 }
 
-function readState(services: DataFaceServices): InputStateMirror | undefined {
+function readState(services: DataFaceServices): InputState | undefined {
   try {
     return faceOf(services)?.state?.getSnapshot()
   } catch {
@@ -782,7 +606,7 @@ export function mentionMenuOf(
 ): MiniMentionMenu | undefined {
   const controller = face.mention()
   if (controller === undefined) return undefined
-  let menu: MenuStateMirror
+  let menu: MenuState
   try {
     menu = controller.menu.getSnapshot()
   } catch {

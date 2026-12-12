@@ -19,6 +19,8 @@
 // sessionId 来自 session-maybe 标准 seat（ui-session merge：sessionId | undefined），
 // 消息流（conversation.session）/composer bar（conversation.composer.bar）由官方
 // 子槽自供——1.28 复制件消息渲染退役（official-chatview 目录删除）。
+import type { Context } from '@deepseek-ai/cordis'
+import type { ConversationContentInputProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import {
   useEffect,
   useLayoutEffect,
@@ -33,11 +35,10 @@ import {
   type SnapshotStore,
 } from './official-input/store.js'
 
-/** renderFactorySlot 窄面（renderer 交付 props——结构同型镜像，零运行时依赖）。 */
+/** renderFactorySlot 窄面（renderer 交付 props——官方 PropsRenderFactories 消费切片）。 */
 export type RenderFactorySlotFace = (
   name: string,
-  props: Record<string, unknown>,
-  options?: { slots?: Record<string, unknown>; fallback?: ReactNode },
+  props: ConversationContentInputProps,
 ) => ReactNode
 
 /** 工厂桥入口组件 props（renderer 交付面——只消费 renderFactorySlot）。 */
@@ -80,7 +81,7 @@ export function FactoryBridgeEntry(props: FactoryBridgeEntryProps): ReactNode {
   )
 }
 
-/** slots 服务窄面（结构读取——漂移/缺席 = undefined）。 */
+/** slots 服务窄面（@deepseek-ai/dsh-client-ui-slots 非本包依赖——窄面就地声明）。 */
 interface SlotsServiceFace {
   register?: (
     options: { name: string; id?: string },
@@ -88,38 +89,19 @@ interface SlotsServiceFace {
   ) => () => void
 }
 
-/** cordis ctx 只读反射/属性读取（与 client/index.ts readServiceOf 同缝）。 */
-function readSlotsOf(source: unknown): SlotsServiceFace | undefined {
-  try {
-    const direct = (source as { slots?: unknown } | null)?.slots
-    if (direct != null) return direct as SlotsServiceFace
-  } catch {
-    // fail-soft
-  }
-  try {
-    const reflect = (
-      source as { reflect?: { get?: (name: string) => unknown } }
-    ).reflect
-    if (typeof reflect?.get === 'function') {
-      const service = reflect.get('slots')
-      if (service != null) return service as SlotsServiceFace
-    }
-  } catch {
-    // fail-soft
-  }
-  return undefined
-}
-
 /**
  * 装配工厂桥：ctx.slots.register('shell.overlay') 官方缝注册入口组件（disposer 经
  * caller ctx.effect 挂 fiber——SlotRegistry 契约；返回值再手动收口一次幂等）。slots
  * 服务缺席（无官方 renderer 的宿主）= undefined，替身 S2 呈现空流区（降级不炸组合）。
  */
-export function installFactoryBridge(
-  ctx: unknown,
-  fallbackSource?: unknown,
-): (() => void) | undefined {
-  const slots = readSlotsOf(ctx) ?? readSlotsOf(fallbackSource)
+export function installFactoryBridge(ctx: Context): (() => void) | undefined {
+  let slots: SlotsServiceFace | undefined
+  try {
+    slots = ctx.get('slots', false) as SlotsServiceFace | undefined
+  } catch {
+    // fail-soft（非 cordis ctx / 缝缺席）
+    slots = undefined
+  }
   if (typeof slots?.register !== 'function') {
     // 真机判读留痕（services provide 晚序判例——调用方须重试补挂，不可一次性焊死）
     console.warn(

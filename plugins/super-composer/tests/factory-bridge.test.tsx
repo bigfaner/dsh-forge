@@ -26,23 +26,25 @@ function ctxWithSlots(): {
 } {
   const entries: Array<{ name: string; component: EntryComponent }> = []
   const disposers: Array<() => void> = []
-  const ctx = {
-    slots: {
-      register: (
-        options: { name: string; id?: string },
-        component: EntryComponent,
-      ) => {
-        entries.push({ name: options.name, id: options.id, component })
-        const dispose = () => {
-          const index = entries.findIndex(
-            (entry) => entry.component === component,
-          )
-          if (index >= 0) entries.splice(index, 1)
-        }
-        disposers.push(dispose)
-        return dispose
-      },
+  const slots = {
+    register: (
+      options: { name: string; id?: string },
+      component: EntryComponent,
+    ) => {
+      entries.push({ name: options.name, id: options.id, component })
+      const dispose = () => {
+        const index = entries.findIndex(
+          (entry) => entry.component === component,
+        )
+        if (index >= 0) entries.splice(index, 1)
+      }
+      disposers.push(dispose)
+      return dispose
     },
+  }
+  const ctx = {
+    get: (name: string) => (name === 'slots' ? slots : undefined),
+    slots,
   } as unknown as Context
   return {
     ctx,
@@ -126,12 +128,14 @@ describe('installFactoryBridge（shell.overlay 官方缝注册）', () => {
   it('slots 服务缺席 = undefined（降级不炸组合）；register 抛错 = undefined + console 留痕', () => {
     const fail = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     expect(installFactoryBridge({} as Context)).toBeUndefined()
-    const throwing = {
-      slots: {
-        register: () => {
-          throw new Error('occupied')
-        },
+    const throwingSlots = {
+      register: () => {
+        throw new Error('occupied')
       },
+    }
+    const throwing = {
+      get: (name: string) => (name === 'slots' ? throwingSlots : undefined),
+      slots: throwingSlots,
     } as unknown as Context
     expect(installFactoryBridge(throwing)).toBeUndefined()
     expect(fail).toHaveBeenCalled()

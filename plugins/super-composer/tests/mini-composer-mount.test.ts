@@ -4,7 +4,10 @@
 // ⑤ inputTriggers 接线 / ④ ⧉ exitFullscreen 官方径。
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Context } from '@deepseek-ai/cordis'
-import { superComposerClient } from '../ui/index.js'
+import {
+  superComposerClient,
+  type SuperComposerBridgeFace,
+} from '../ui/index.js'
 
 const tick = (): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, 0))
@@ -97,7 +100,12 @@ const sessionsLiveWithInput = {
 }
 
 function stubCtx(
-  options: { sessions?: unknown; inject?: boolean } = {},
+  options: {
+    sessions?: unknown
+    inject?: boolean
+    sidebarRight?: unknown
+    inputTriggers?: unknown
+  } = {},
 ): Context {
   const effects: Array<() => unknown> = []
   const ctx: Record<string, unknown> = {
@@ -105,10 +113,15 @@ function stubCtx(
       effects.push(execute)
       return undefined
     },
+    get: (name: string) => ctx[name],
   }
   // inject:true = 模拟真机 provide 晚于 apply——ctx 不直挂 sessions（快路径不触发）
   if (options.sessions !== undefined && options.inject !== true)
     ctx.sessions = options.sessions
+  if (options.sidebarRight !== undefined)
+    ctx.sidebarRight = options.sidebarRight
+  if (options.inputTriggers !== undefined)
+    ctx.inputTriggers = options.inputTriggers
   if (options.inject === true) {
     ctx.inject = (names: readonly string[], cb: (scope: unknown) => void) => {
       // provide 晚于 apply：注入 scope 承载服务切片
@@ -164,22 +177,19 @@ afterEach(() => {
   setFullscreenMarker(false)
 })
 
-describe('bug 1ab2f4e6: apply 提供 superComposer 服务（cordis reflect.provide——quote-reference 全屏聚焦缝组合面）', () => {
+describe('bug 1ab2f4e6: apply 提供 superComposer 服务（cordis ctx.provide——quote-reference 全屏聚焦缝组合面）', () => {
   function ctxWithReflect(options: { sessions?: unknown } = {}): Context {
     const ctx = stubCtx(options) as unknown as Record<string, unknown>
     const provided: Record<string, unknown> = {}
-    ctx.reflect = {
-      provide: (name: string, value?: unknown) => {
-        provided[name] = value
-        return () => undefined
-      },
-      get: (name: string) => provided[name],
+    ctx.provide = (name: string, value?: SuperComposerBridgeFace) => {
+      provided[name] = value
+      return () => undefined
     }
     ;(ctx as { __provided: Record<string, unknown> }).__provided = provided
     return ctx as unknown as Context
   }
 
-  it("apply 经 ctx.reflect.provide('superComposer', { focusFullscreenInput }) 注册组合服务", async () => {
+  it("apply 经 ctx.provide('superComposer', { focusFullscreenInput }) 注册组合服务", async () => {
     setFullscreenMarker(true)
     const ctx = ctxWithReflect({ sessions: sessionsStub })
     superComposerClient.apply(ctx)
@@ -305,7 +315,7 @@ describe('bug: apply 挂载 mini-composer 替身（MiniComposerCard + DataFace �
     expect(document.querySelector('[data-testid="dscf-root"]')).not.toBeNull()
   })
 
-  it('bug ba885f7d ②: 装配序兜底——sessions 缺席 + inject 缝 = 注入 scope 接线后替身在常', async () => {
+  it('静态 inject 契约：sessions 直驱缺席 = apply 不等待，门控内替身空态挂载（数据面空投影）', async () => {
     setFullscreenMarker(true)
     const ctx = stubCtx({ inject: true, sessions: sessionsStub })
     superComposerClient.apply(ctx)
@@ -338,7 +348,10 @@ describe('bug: apply 挂载 mini-composer 替身（MiniComposerCard + DataFace �
     session.appendChild(pane)
     panel.appendChild(session)
     document.body.appendChild(panel)
-    const ctx = stubCtx({ inject: true, sessions: sessionsWithMessage })
+    const ctx = stubCtx({
+      sessions: sessionsWithMessage,
+      sidebarRight: sidebarRightStub,
+    })
     superComposerClient.apply(ctx)
     await waitFor(
       () => document.querySelector('[data-testid="dscf-fullscreen"]') !== null,
@@ -356,7 +369,10 @@ describe('bug: apply 挂载 mini-composer 替身（MiniComposerCard + DataFace �
     setFullscreenMarker(true)
     sidebarRightCalls.length = 0
     capturedTargets.length = 0
-    const ctx = stubCtx({ inject: true, sessions: sessionsWithMessage })
+    const ctx = stubCtx({
+      sessions: sessionsWithMessage,
+      sidebarRight: sidebarRightStub,
+    })
     superComposerClient.apply(ctx)
     await waitFor(
       () => document.querySelector('[data-testid="dscf-fullscreen"]') !== null,
@@ -398,12 +414,9 @@ describe('1.47 引用自动展开（surfaceOnReference——收起态直展卡�
   function ctxWithReflect(sessions: unknown = sessionsStub): Context {
     const ctx = stubCtx({ sessions }) as unknown as Record<string, unknown>
     const provided: Record<string, unknown> = {}
-    ctx.reflect = {
-      provide: (name: string, value?: unknown) => {
-        provided[name] = value
-        return () => undefined
-      },
-      get: (name: string) => provided[name],
+    ctx.provide = (name: string, value?: SuperComposerBridgeFace) => {
+      provided[name] = value
+      return () => undefined
     }
     ;(ctx as { __provided: Record<string, unknown> }).__provided = provided
     return ctx as unknown as Context

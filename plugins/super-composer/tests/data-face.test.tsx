@@ -15,7 +15,6 @@ import {
   type MiniComposerProps,
 } from '../ui/mini-composer.js'
 import {
-  activeSessionIdOf,
   createSuperComposerDataFace,
   mentionMenuOf,
   miniComposerPropsOf,
@@ -26,6 +25,7 @@ import {
   type EventEntryMirror,
   type ReferenceInsertMirror,
 } from '../ui/data-face.js'
+import { activeSessionIdOf } from '@dsh-forge/lib-ui/active-session'
 ;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
 
 // ─────────────────────────── fake 官方面（结构同型） ───────────────────────────
