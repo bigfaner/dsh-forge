@@ -28,7 +28,10 @@ export interface ExpertView {
   readonly effective?: boolean
   /** 来源文件绝对路径（条目身份键——同键同 origin 可有多份内置注册）。 */
   readonly sourcePath?: string
+  readonly instanceId?: string
 }
+
+export type ExpertFieldValue = ExpertView[keyof ExpertView]
 
 /** 条目身份键（sourcePath 优先；同键同 origin 可有多份内置注册，origin 不足以区分）。 */
 export function entryIdOf(entry: ExpertView): string {
@@ -235,7 +238,7 @@ export const COMPARE_FIELDS: readonly {
   { field: 'skills', label: '技能' },
 ]
 
-function fieldValueText(value: unknown): string {
+function fieldValueText(value: ExpertFieldValue): string {
   return Array.isArray(value) ? value.join(',') : String(value ?? '')
 }
 

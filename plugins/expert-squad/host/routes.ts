@@ -2,8 +2,9 @@
 // ctx.connection.fetch.register 精确 /api/expert-squad/* 路由（session-log-export /
 // annotutor 先例；官方契约 ConnectionFetchRoute：dsh-client-connection rpc.d.ts:111-129
 // —— path/methods(GET|HEAD|POST)/requestBody/fetch，由既有 /api 桥分发，不触 webServer）。
-// 路由面 zod 门：非法载荷在任何 handler 逻辑运行前以 400 文本应答（annotutor 先例）。
-// workspace 参数（D4 钉死）：client 请求显式携带（来源 WorkspaceView.path），
+// 路由面 zod 门：入参（查询串/JSON 体）与应答双 schema——非法载荷在任何 handler 逻辑
+// 运行前以 400 文本应答（annotutor 先例）；handler 产物不过应答 schema 同样 400（畸形
+// 不静默透传）。workspace 参数（D4 钉死）：client 请求显式携带（来源 WorkspaceView.path），
 // 经 zod 门校验后原样下传 deps（canonical 化与禁用状态 key 由 state 层承担）——
 // 杜绝进程级 cwd 串域。
 
@@ -51,7 +52,7 @@ export interface FetchRouteLike {
 /** 官方 connection 服务缝（结构最小面；register 返回官方 disposer，本层不消费）。 */
 export interface ConnectionLike {
   readonly fetch: {
-    register(route: FetchRouteLike): unknown
+    register(route: FetchRouteLike): void
   }
 }
 
@@ -103,8 +104,6 @@ const runStateQuerySchema = z.object({}).passthrough()
 /** GET candidates 查询门：无参（候选目录为进程级宿主半读口，不带 workspace 维度）。 */
 const candidatesQuerySchema = z.object({}).passthrough()
 
-// ---- 候选目录读口（Dialog 工具/技能下拉候选用——目录缺席 = 字段缺席，client 兜底） ----
-
 /** 候选条目（bug c19eb719：候选面 = list_tools/list_skills 同款全模式并集条目）。
  *  source = 条目级来源："global" = 全局层，preset id = 该模式 scope 层（同名先见者
  *  保留来源）；UI 侧呈现「全局」/模式名徽标。 */
@@ -124,8 +123,6 @@ interface CandidateCatalog {
   readonly skills?: readonly CandidateEntry[]
 }
 
-// ---- delegate 装配状态（观测面-only）---------------------------------------
-
 /** delegate_expert 装配状态（apply 尾部装配结果——run-state 读口暴露，装配降级
  *  不再依赖主进程 stdout 可观测）。status：registered = 委派工具已注册；
  *  degraded = 未注册，reason 携降级原因（subagents-absent / shape-mismatch /
@@ -133,6 +130,68 @@ interface CandidateCatalog {
 export type DelegateAssemblyState =
   | { readonly status: 'registered' }
   | { readonly status: 'degraded'; readonly reason: string }
+
+const expertEntryResponseSchema = z.object({
+  name: z.string().min(1),
+  title: z.string().min(1),
+  description: z.string(),
+  personaMd: z.string(),
+  tools: z.array(z.string()),
+  skills: z.array(z.string()),
+  model: z.string().optional(),
+  provider: z.string().optional(),
+  reasoning: z.enum(['low', 'medium', 'high']).optional(),
+  origin: z.string().min(1),
+  enabled: z.boolean(),
+  updatedAt: z.string().min(1),
+  sourcePath: z.string().min(1),
+  instanceId: z.string().min(1),
+  effective: z.boolean().optional(),
+})
+
+const expertListResponseSchema = z.array(expertEntryResponseSchema).readonly()
+
+const expertEntryOnlyResponseSchema = expertEntryResponseSchema
+
+const runPanelEntrySchema = z.object({
+  childId: z.string().min(1),
+  expert: z.string().min(1),
+  messageId: z.string().min(1),
+  stopReason: z.string().optional(),
+  errorCode: z.string().optional(),
+  errorGuidance: z.string().optional(),
+})
+
+const delegateAssemblyResponseSchema = z.discriminatedUnion('status', [
+  z.object({ status: z.literal('registered') }),
+  z.object({ status: z.literal('degraded'), reason: z.string().min(1) }),
+])
+
+const runStateResponseSchema = z.object({
+  entries: z.array(runPanelEntrySchema).readonly(),
+  delegate: delegateAssemblyResponseSchema.optional(),
+})
+
+const candidateCatalogResponseSchema = z.object({
+  tools: z
+    .array(
+      z.object({
+        name: z.string().min(1),
+        source: z.string().min(1).optional(),
+      }),
+    )
+    .readonly()
+    .optional(),
+  skills: z
+    .array(
+      z.object({
+        name: z.string().min(1),
+        source: z.string().min(1).optional(),
+      }),
+    )
+    .readonly()
+    .optional(),
+})
 
 // ---- 依赖面 -----------------------------------------------------------------
 
@@ -166,14 +225,18 @@ export interface ExpertRoutesDeps {
 
 /**
  * 组装五条精确路由（每 endpoint 一条，official ConnectionFetchRoute 形态）。
- * zod 门语义：载荷非法（含缺 workspace）→ 400 文本、handler 不运行；handler
- * 抛错（键不存在/禁用/写失败）→ 400 文本（annotutor 先例同型）。
+ * zod 门语义：载荷非法（含缺 workspace）→ 400 文本、handler 不运行；handler 抛错
+ * （键不存在/禁用/写失败）或 handler 产物不过应答 schema → 400 文本（畸形不透传，
+ * 含 request.json() 本体失败）。
  */
 export function expertSquadRoutes(deps: ExpertRoutesDeps): FetchRouteLike[] {
-  /** 应答归一单点：handler 成功 → JSON；抛错（含 zod 门 400）→ 错误消息文本。 */
-  const respond = async (handle: () => Promise<unknown>): Promise<Response> => {
+  /** 应答归一单点：成功 → 应答 schema 校验 → JSON；抛错（含 zod 门）→ 错误消息文本。 */
+  const respond = async <S extends z.ZodType>(
+    schema: S,
+    handle: () => Promise<z.output<S>>,
+  ): Promise<Response> => {
     try {
-      return Response.json(await handle())
+      return Response.json(schema.parse(await handle()))
     } catch (err) {
       return new Response(err instanceof Error ? err.message : String(err), {
         status: 400,
@@ -181,55 +244,65 @@ export function expertSquadRoutes(deps: ExpertRoutesDeps): FetchRouteLike[] {
     }
   }
 
-  const post = (
+  const post = <B extends z.ZodType, S extends z.ZodType>(
     endpoint: ExpertSquadEndpoint,
-    handler: (payload: unknown) => Promise<unknown>,
+    bodySchema: B,
+    responseSchema: S,
+    handler: (body: z.output<B>) => Promise<z.output<S>>,
   ): FetchRouteLike => ({
     path: expertSquadRoute(endpoint),
     methods: ['POST'],
     requestBody: 'buffered',
-    fetch: async (request) => {
-      const payload = await request.json()
-      return respond(() => handler(payload))
-    },
+    fetch: (request) =>
+      respond(responseSchema, async () =>
+        handler(bodySchema.parse(await request.json())),
+      ),
   })
 
-  const get = (
+  const get = <S extends z.ZodType>(
     endpoint: ExpertSquadEndpoint,
-    handler: (query: URLSearchParams) => Promise<unknown>,
+    responseSchema: S,
+    handler: (query: URLSearchParams) => Promise<z.output<S>>,
   ): FetchRouteLike => ({
     path: expertSquadRoute(endpoint),
     methods: ['GET'],
     requestBody: 'buffered',
     fetch: (request) =>
-      respond(() => handler(new URL(request.url).searchParams)),
+      respond(responseSchema, () => handler(new URL(request.url).searchParams)),
   })
 
   return [
-    get('list', async (params) => {
+    get('list', expertListResponseSchema, async (params) => {
       const query = expertListQuerySchema.parse(Object.fromEntries(params))
       return deps.list(query.workspace, query.includeDisabled)
     }),
-    get('get', async (params) => {
+    get('get', expertEntryOnlyResponseSchema, async (params) => {
       const query = expertGetQuerySchema.parse(Object.fromEntries(params))
       return deps.get(query.workspace, query.key)
     }),
-    post('update', async (payload) =>
-      deps.update(expertUpdateBodySchema.parse(payload)),
+    post(
+      'update',
+      expertUpdateBodySchema,
+      expertEntryOnlyResponseSchema,
+      (body) => deps.update(body),
     ),
     // [演练定位注记（bug 950b845c）]：UI 启停写径已退役（experts.<实例ID>.disabled 配置位
     // ——settings 缝，见 EXPERT_SQUAD_ENDPOINTS 注记）；本对面保留为 e2e 演练消费通道。
     // 启停回包 = 换新档案（bug 34a284e3 契约收敛：client defaultDetailMutations 消费
     // updated.enabled 切状态灯——{ok:true} 即渲染断链；与 update 路由同型）。
-    post('enable', async (payload) => {
-      const body = expertEnableBodySchema.parse(payload)
-      return deps.setEnabled(body.workspace, body.key, true)
-    }),
-    post('disable', async (payload) => {
-      const body = expertEnableBodySchema.parse(payload)
-      return deps.setEnabled(body.workspace, body.key, false)
-    }),
-    get('run-state', async (params) => {
+    post(
+      'enable',
+      expertEnableBodySchema,
+      expertEntryOnlyResponseSchema,
+      (body) => deps.setEnabled(body.workspace, body.key, true),
+    ),
+    post(
+      'disable',
+      expertEnableBodySchema,
+      expertEntryOnlyResponseSchema,
+      (body) => deps.setEnabled(body.workspace, body.key, false),
+    ),
+    get('run-state', runStateResponseSchema, async (params) => {
       runStateQuerySchema.parse(Object.fromEntries(params))
       const delegate = deps.delegateState?.()
       return {
@@ -237,7 +310,7 @@ export function expertSquadRoutes(deps: ExpertRoutesDeps): FetchRouteLike[] {
         ...(delegate !== undefined ? { delegate } : {}),
       }
     }),
-    get('candidates', async (params) => {
+    get('candidates', candidateCatalogResponseSchema, async (params) => {
       candidatesQuerySchema.parse(Object.fromEntries(params))
       // 异常分类观测注记：目录读口 handler 抛错（目录面异常/序列化失败）与 zod 门
       // 400 同型归一为 400 文本应答——候选是建议面，无 5xx 分级（client 回退兜底）。

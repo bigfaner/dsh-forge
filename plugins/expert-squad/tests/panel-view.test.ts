@@ -14,6 +14,11 @@ import {
 } from '../ui/panel/expert-panel.js'
 import type { ExpertView } from '../ui/panel/filter.js'
 import { groupExperts } from '../ui/panel/filter.js'
+import type { RemoteEnvelope } from '@dsh-forge/lib-util/remote-envelope'
+import type {
+  ReflectBundleEntry,
+  ReflectService,
+} from '../ui/shared/client-seams.js'
 
 function entry(overrides: Partial<ExpertView> = {}): ExpertView {
   return {
@@ -417,13 +422,20 @@ describe('openPluginConfigTab 导航序列', () => {
 describe('pluginConfigJumpOf 官方导航缝', () => {
   let calls: string[] = []
 
+  const driftService = <V extends object>(value: V): ReflectService =>
+    value as ReflectService
+
   /** 组装 ctx：pluginNavigation 在场 + remote.pluginManager.listBundles 应答 bundles。 */
   const makeCtx = (
-    bundles: unknown,
+    bundles:
+      | RemoteEnvelope<readonly ReflectBundleEntry[]>
+      | readonly ReflectBundleEntry[]
+      | string
+      | undefined,
     opts?: { remoteAbsent?: boolean; throwOnList?: boolean },
   ) => ({
     reflect: {
-      get: (n: string): unknown => {
+      get: (n: string) => {
         if (n === 'pluginNavigation')
           return {
             openBundle: (pkg: string) => {
@@ -435,7 +447,10 @@ describe('pluginConfigJumpOf 官方导航缝', () => {
           return {
             listBundles: opts?.throwOnList
               ? () => Promise.reject(new Error('remote down'))
-              : () => Promise.resolve(bundles),
+              : () =>
+                  Promise.resolve(
+                    bundles as RemoteEnvelope<readonly ReflectBundleEntry[]>,
+                  ),
           }
         }
         return undefined
@@ -489,7 +504,7 @@ describe('pluginConfigJumpOf 官方导航缝', () => {
     const { pluginConfigJumpOf } = await import('../ui/panel/config-jump.js')
     calls = []
     // !ok 信封 = 空清单 → 兜底
-    await pluginConfigJumpOf(makeCtx({ ok: false, value: [] }))()!()
+    await pluginConfigJumpOf(makeCtx({ ok: false }))()!()
     expect(calls).toEqual(['@dsh-forge/expert-squad'])
     calls = []
     // 裸数组（非信封）= undefined → 兜底（官方 remote 恒信封形，不承担裸值透传）
@@ -532,7 +547,9 @@ describe('pluginConfigJumpOf 官方导航缝', () => {
       })(),
     ).toBeUndefined()
     expect(
-      pluginConfigJumpOf({ reflect: { get: () => ({ openBundle: 42 }) } })(),
+      pluginConfigJumpOf({
+        reflect: { get: () => driftService({ openBundle: 42 }) },
+      })(),
     ).toBeUndefined()
     expect(pluginConfigJumpOf({})()).toBeUndefined()
   })

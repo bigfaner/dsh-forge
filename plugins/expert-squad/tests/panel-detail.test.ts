@@ -134,6 +134,10 @@ describe('defaultCatalogProbe（bug c19eb719：候选条目双形状容缺）', 
       })
       stub({ tools: [42] })
       expect(await defaultCatalogProbe()).toBeUndefined()
+      stub({ tools: 'junk' })
+      expect(await defaultCatalogProbe()).toBeUndefined()
+      stub('garbage')
+      expect(await defaultCatalogProbe()).toBeUndefined()
     } finally {
       vi.unstubAllGlobals()
     }
@@ -1616,18 +1620,20 @@ describe('MultiSelect 开合交互（原型 mountMsel 语义：默认收起 + bo
   })
 
   it('bug 1e1e30b5: Dialog 内非 msel 点击（root 外）→ 收起（outside）；msel 内部点击（root 内）→ 保持展开（inside）', () => {
-    let captured: ((event: { target: unknown }) => void) | undefined
+    const outsideTarget = new EventTarget()
+    const inRootTarget = new EventTarget()
+    let captured: ((event: { target?: EventTarget | null }) => void) | undefined
     const doc = {
       addEventListener: (
         _type: string,
-        fn: (event: { target: unknown }) => void,
+        fn: (event: { target?: EventTarget | null }) => void,
       ): void => {
         captured = fn
       },
       removeEventListener: (): void => undefined,
     }
     const root = {
-      contains: (target: unknown): boolean => target === 'in-root',
+      contains: (target: unknown): boolean => target === inRootTarget,
     }
     let open = true
     attachMselCollapse(
@@ -1639,11 +1645,11 @@ describe('MultiSelect 开合交互（原型 mountMsel 语义：默认收起 + bo
     )
     expect(captured).toBeTypeOf('function')
     // Dialog 内点击（如头部名称、底部钮）：target 在 msel root 外 → 收起
-    captured!({ target: 'dialog-body' })
+    captured!({ target: outsideTarget })
     expect(open).toBe(false)
     // msel 内部点击（勾选行/新增输入）：保持展开（收起态内部点击不误开——box 才开合）
     open = true
-    captured!({ target: 'in-root' })
+    captured!({ target: inRootTarget })
     expect(open).toBe(true)
   })
 })

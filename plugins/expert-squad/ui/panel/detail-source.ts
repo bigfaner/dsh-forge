@@ -78,11 +78,11 @@ export interface DetailMutations {
 
 /**
  * 专家实例 ID 取法（experts 配置映射寻址键——list 应答逐条透出 instanceId
- * （registry ExpertEntry），ExpertView 类型面未声明故经记录窄化；缺席 = undefined
- * （旧宿主载荷漂移——保存时 fail-loud，不静默丢路由覆写））。
+ * （ExpertView 消费切片）；缺席 = undefined（旧宿主载荷漂移——保存时 fail-loud，
+ * 不静默丢路由覆写））。
  */
 export function configKeyOf(entry: ExpertView): string | undefined {
-  const id = (entry as { instanceId?: unknown }).instanceId
+  const id = entry.instanceId
   return typeof id === 'string' && id !== '' ? id : undefined
 }
 

@@ -2,10 +2,9 @@
 // 移除面板内自建消息 Modal）。[召唤] = 经官方缝打开/切换到猎头模式预设会话（PRD US14：
 // 对猎头会话说需求 → 猎头调管理工具建档 → 面板经既有 fs/observed + 5s 轮询通道热
 // 刷新联动——零新增旁路）。缝先例 = openSessionWithPreset 编排（open-session 面同构）：
-// uiWorkspace.openWorkspace
-//（reuse-or-create blank，beforeOpen 同步回传会话 id）→ remote.agentPresets.select
-//（blank 会话首回合前重绑；猎头预设 id 对齐部署侧 preset-headhunter config.id = 'headhunter'
-//——原 HR · 专家管理 2026-11-01 改名）。
+// uiWorkspace.openWorkspace（reuse-or-create blank，beforeOpen 同步回传会话 id）→
+// remote.agentPresets.select（blank 会话首回合前重绑；猎头预设 id 对齐部署侧
+// preset-headhunter config.id = 'headhunter'——原 HR · 专家管理 2026-11-01 改名）。
 //
 // 绑定语义（裁决③ + formal-verifier 评审 2026-11-01）：召唤会话绑定「主视图会话锚及其
 // 归属 workspace 行」——官方选中态真源 = 会话账本 `retainedBy.mainView`（UiWorkspaceService
@@ -17,24 +16,42 @@
 // bundle 自含纪律：零运行时 import——上游服务面以结构同型窄接口承载（open-session.ts
 // 同法）；服务解析（ctx.reflect 惰性取法）归装配壳（ui/index.ts，调用期解析）。
 
+import { asRecord } from '@dsh-forge/lib-util/as-record'
+
 /** 猎头模式预设 id（对齐部署侧 preset-headhunter 底稿 config.id——plugins/expert-squad/cordis.patch.yml（随包自带））。 */
 export const HEADHUNTER_PRESET_ID = 'headhunter'
 
-/** 官方 WorkspaceView 消费切片（workspace-controller client store 快照行窄面）。 */
+/** 官方 workspace 归属快照行窄面（workspace-controller client store 快照行切片）。 */
 export interface SummonWorkspaceRow {
   /** dsh 工作区 id（官方 openWorkspace 寻址面；缺席 = 归属解析不明 → 降级引导）。 */
   readonly workspaceId?: string
   /** 工作区路径（面板 list 请求 workspace 参数同参同源——D4 取值径）。 */
   readonly path?: string
+  /** 该工作区打开的会话 id 集（主视图锚归属判定键）。 */
+  readonly sessionIds?: readonly string[]
 }
+
+export type SnapshotScalar = string | number | bigint | boolean | symbol | null
 
 /** 官方 workspace 归属快照窄形状（items 数组；形状漂移 = undefined）。 */
-interface SummonWorkspaceListSnapshot {
-  readonly items?: readonly unknown[]
+export interface SummonWorkspaceListSnapshot {
+  readonly items?: readonly SummonWorkspaceRow[]
 }
 
+export type SessionsSnapshotHook = <S>(
+  selector: (
+    snapshot: SummonSessionsSnapshot | SnapshotScalar | undefined,
+  ) => S,
+) => S
+
+export type WorkspacesSnapshotHook = <S>(
+  selector: (
+    snapshot: SummonWorkspaceListSnapshot | SnapshotScalar | undefined,
+  ) => S,
+) => S
+
 /** 官方会话账本快照窄形状（byId 表——retainedBy.mainView 为主视图锚公开投影）。 */
-interface SummonSessionsSnapshot {
+export interface SummonSessionsSnapshot {
   readonly byId?: Readonly<
     Record<string, { retainedBy?: { mainView?: number } } | undefined>
   >
@@ -42,20 +59,22 @@ interface SummonSessionsSnapshot {
 
 /** 从 list 快照取单库兜底行（仅唯一带 path 行时；多行/零行/形状漂移 = undefined——不猜）。 */
 export function summonWorkspaceOf(
-  snapshot: unknown,
+  snapshot: SummonWorkspaceListSnapshot | SnapshotScalar | undefined,
 ): SummonWorkspaceRow | undefined {
-  const items = (snapshot as SummonWorkspaceListSnapshot | undefined)?.items
+  const items = asRecord(snapshot)?.items
   if (!Array.isArray(items)) return undefined
-  const pathRows = (items as readonly SummonWorkspaceRow[]).filter(
+  const pathRows = items.filter(
     (row) => typeof row?.path === 'string' && row.path !== '',
   )
   return pathRows.length === 1 ? pathRows[0] : undefined
 }
 
 /** 主视图会话锚（retainedBy.mainView > 0 的会话 id；缺席/形状漂移 = undefined）。 */
-export function mainViewSessionIdOf(snapshot: unknown): string | undefined {
-  const byId = (snapshot as SummonSessionsSnapshot | undefined)?.byId
-  if (byId === undefined || typeof byId !== 'object') return undefined
+export function mainViewSessionIdOf(
+  snapshot: SummonSessionsSnapshot | SnapshotScalar | undefined,
+): string | undefined {
+  const byId = asRecord(snapshot)?.byId
+  if (byId === undefined) return undefined
   for (const [sessionId, summary] of Object.entries(byId)) {
     if ((summary?.retainedBy?.mainView ?? 0) > 0) return sessionId
   }
@@ -68,17 +87,15 @@ export function mainViewSessionIdOf(snapshot: unknown): string | undefined {
  * → 单库兜底（清单仅一个带 path 行——此时无更强锚，官方单库语境同形）。
  */
 export function summonWorkspaceRowOf(
-  sessions: unknown,
-  workspaces: unknown,
+  sessions: SummonSessionsSnapshot | SnapshotScalar | undefined,
+  workspaces: SummonWorkspaceListSnapshot | SnapshotScalar | undefined,
 ): SummonWorkspaceRow | undefined {
   const anchor = mainViewSessionIdOf(sessions)
   if (anchor !== undefined) {
-    const items = (workspaces as SummonWorkspaceListSnapshot | undefined)?.items
+    const items = asRecord(workspaces)?.items
     if (!Array.isArray(items)) return undefined
-    for (const row of items as readonly (SummonWorkspaceRow & {
-      sessionIds?: readonly string[]
-    })[]) {
-      if (Array.isArray(row?.sessionIds) && row.sessionIds.includes(anchor))
+    for (const row of items) {
+      if (row.sessionIds !== undefined && row.sessionIds.includes(anchor))
         return row
     }
     return undefined

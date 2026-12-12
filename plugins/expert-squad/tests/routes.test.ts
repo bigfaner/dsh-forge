@@ -17,6 +17,7 @@ import {
   expertUpdateBodySchema,
   registerExpertSquadRoutes,
 } from '../host/routes.js'
+import type { LayeredExpertEntry } from '../host/registry.js'
 
 /** 官方 register 正门 spy（annotutor host-inject.test 同型）。 */
 function makeConnection(): {
@@ -27,7 +28,11 @@ function makeConnection(): {
   return {
     routes,
     connection: {
-      fetch: { register: vi.fn((r: FetchRouteLike) => routes.push(r)) },
+      fetch: {
+        register: vi.fn((r: FetchRouteLike) => {
+          routes.push(r)
+        }),
+      },
     },
   }
 }
@@ -50,6 +55,8 @@ function makeDeps(): ExpertRoutesDeps & {
     origin: 'project',
     enabled: true,
     updatedAt: '2026-10-18T08:30:00.000Z',
+    sourcePath: 'Z:/proj/experts/code-reviewer.md',
+    instanceId: 'project#code-reviewer',
     effective: true,
   } as const
   const list = vi.fn(async () => [entry])
@@ -385,6 +392,47 @@ describe('expert-squad fetch 路由族（官方 fetch.register 契约镜像）',
     )
     expect(res.status).toBe(400)
     expect(await text(res)).toBe('expert not found: ghost')
+  })
+
+  it('畸形 JSON 体 → 400 文本显式拒收（request.json() 失败归一应答门）', async () => {
+    const deps = makeDeps()
+    const routes = expertSquadRoutes(deps)
+    const update = routes.find((r) => r.path === expertSquadRoute('update'))!
+    const res = await update.fetch(
+      new Request('http://host/api/expert-squad/update', {
+        method: 'POST',
+        body: '{not-json',
+      }),
+    )
+    expect(res.status).toBe(400)
+    expect(await text(res)).not.toBe('')
+    expect(deps.update).not.toHaveBeenCalled()
+  })
+
+  it('handler 产物不过应答 schema → 400 文本（畸形应答不静默透传）', async () => {
+    const incomplete = {
+      name: 'a',
+      title: 't',
+      description: 'd',
+      personaMd: 'p',
+      tools: ['read'],
+      skills: [],
+      origin: 'user',
+      enabled: true,
+      effective: true,
+    }
+    const driftEntries = (
+      entries: readonly object[],
+    ): Promise<LayeredExpertEntry[]> =>
+      Promise.resolve(entries as LayeredExpertEntry[])
+    const broken = { ...makeDeps(), list: () => driftEntries([incomplete]) }
+    const routes = expertSquadRoutes(broken)
+    const [route] = routes
+    const res = await route!.fetch(
+      new Request('http://host/api/expert-squad/list?workspace=C%3A%5Cws'),
+    )
+    expect(res.status).toBe(400)
+    expect(await text(res)).not.toBe('')
   })
 
   it('update 体门 schema 直接核销：workspace 门沿用 state 层 workspaceParamSchema', () => {

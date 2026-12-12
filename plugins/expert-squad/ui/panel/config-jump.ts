@@ -11,28 +11,15 @@
 // openBundle(本包名)（与旧行为一致，不比现状差）。
 
 import { asRecord } from '@dsh-forge/lib-util/as-record'
-import {
-  remoteValueOf,
-  type RemoteEnvelope,
-} from '@dsh-forge/lib-util/remote-envelope'
+import { remoteValueOf } from '@dsh-forge/lib-util/remote-envelope'
+import type { ReflectFace } from '../shared/client-seams.js'
 
 /** 本插件包名（插件详情页定位键——detail.section subject.pkg.name 门控同源）。 */
 export const EXPERT_SQUAD_PKG = '@dsh-forge/expert-squad'
 
 /** cordis ctx 窄面（ui/index.ts LazyCtx 同型——reflect.get 缺席返 undefined）。 */
 interface NavLazyCtx {
-  reflect?: { get(name: string): unknown }
-}
-
-/** remote.pluginManager 官方面消费切片（listBundles 结构同型镜像——只取跳转判定面）。 */
-interface PluginManagerNs {
-  listBundles?: () => Promise<RemoteEnvelope<readonly BundleEntry[]>>
-}
-
-/** listBundles 应答窄面（BundleInfo 结构同型镜像——name + rows[].moduleName）。 */
-interface BundleEntry {
-  readonly name?: unknown
-  readonly rows?: unknown
+  reflect?: ReflectFace
 }
 
 /**
@@ -45,9 +32,7 @@ export function pluginConfigJumpOf(
 ): () => (() => Promise<void>) | undefined {
   return () => {
     try {
-      const nav = ctx.reflect?.get('pluginNavigation') as
-        | { openBundle?: (pkg: string) => void }
-        | undefined
+      const nav = ctx.reflect?.get('pluginNavigation')
       const openBundle = nav?.openBundle
       if (typeof openBundle !== 'function') return undefined
       const open = (pkg: string): void => openBundle.call(nav, pkg)
@@ -70,12 +55,8 @@ async function hostBundlePkgOf(ctx: NavLazyCtx): Promise<string | undefined> {
     const reflect = ctx.reflect
     if (reflect === undefined) return undefined
     // 'remote' 嵌套双径（ui/index.ts agentPresetsOf 同径——direct 优先、remote 命名空间次之）
-    const direct = reflect.get('remote.pluginManager') as
-      | PluginManagerNs
-      | undefined
-    const ns = (direct ??
-      (reflect.get('remote') as { pluginManager?: PluginManagerNs } | undefined)
-        ?.pluginManager) as PluginManagerNs | undefined
+    const direct = reflect.get('remote.pluginManager')
+    const ns = direct ?? reflect.get('remote')?.pluginManager
     if (ns === undefined || typeof ns.listBundles !== 'function')
       return undefined
     // RemoteResult 信封解包（lib-util 单源正本：listBundles 应答 = {ok, value}；

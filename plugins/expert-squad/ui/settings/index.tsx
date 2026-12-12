@@ -21,6 +21,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type ComponentType,
   type ReactNode,
 } from 'react'
 import { FilterSelect } from '../panel/filter-select.js'
@@ -39,11 +40,23 @@ import {
   defaultOptionsDraftOf,
   defaultOptionsPatchOf,
   draftFoldOnRevision,
-  type ConfigSectionFace,
   type DefaultOptionsDraft,
 } from '../shared/default-options-logic.js'
+import {
+  type ConfigFormMirror,
+  type ConfigFormsFace,
+  type ExpertsConfigEntry,
+  type ReflectFace,
+  type SlotEntryOptions,
+  type SlotsFace,
+} from '../shared/client-seams.js'
 import type { ExpertsEntryPatch } from '../panel/detail-logic.js'
 import type { DetailMutations } from '../panel/detail-source.js'
+
+export type {
+  ConfigFormMirror,
+  ConfigFormsFace,
+} from '../shared/client-seams.js'
 
 /** 官方插件详情页 section list 槽键（dsh-client-ui-plugin-manager client.js:3749 声明；
  * 消费点 client.js:2534 = 「包含的组件」RowsSection 之后——面板落位正解）。 */
@@ -67,46 +80,13 @@ const NAMESPACE_CANDIDATES: readonly string[] = [
 /** 配置字段（cordis Config volatile 字段一）。 */
 const FIELD = 'defaultAgentOptions'
 
-/** 官方 ConfigForm 消费切片（dsh-client-ui-settings config-form-types 结构同型镜像——
- *  只承载本面板用到的面：快照/订阅/定向字段写。revisioned 写径官方承担）。 */
-export interface ConfigFormMirror {
-  getSnapshot(): {
-    status: 'loading' | 'ready' | 'unavailable'
-    value: unknown
-    revision: number | undefined
-    writable: boolean
-  }
-  subscribe(listener: () => void): () => void
-  set(field: string, value: unknown): Promise<boolean>
-  unset(field: string): Promise<boolean>
-}
-
-/** 官方 configForms 服务消费切片（get(name) → ConfigForm 镜像；whileServed 在场门可选）。 */
-interface ConfigFormsFace {
-  get(entryId: string): ConfigFormMirror | undefined
-  whileServed?(
-    namespaces: readonly string[],
-    register: (served: ReadonlySet<string>) => () => void,
-  ): () => void
-}
-
-/** config 快照 experts 映射条目窄面（experts.<实例ID> 行——写缝消费面）。 */
-interface ExpertsEntryFace {
-  readonly disabled?: boolean
-  readonly skills?: readonly string[]
-}
-
-interface ExpertsSnapshotFace {
-  readonly experts?: Readonly<Record<string, ExpertsEntryFace>>
-}
-
 /** configForms 官方面取法（inject 正门——ctx.configForms；apply 前由 cordis 注入边保证
  * 实例化。bug 9577a867：reflect.get 在 apply 期取到的是未实例化的缺席——官方 settings-*
  * 族全数声明 inject: ["configForms"] 后用类型化 ctx.configForms 消费，同缝收口）。 */
 function configFormsFaceOf(ctx: {
-  configForms?: unknown
+  configForms?: ConfigFormsFace
 }): ConfigFormsFace | undefined {
-  const face = ctx.configForms as ConfigFormsFace | undefined
+  const face = ctx.configForms
   if (typeof face?.get !== 'function') return undefined
   return face
 }
@@ -115,15 +95,10 @@ function configFormsFaceOf(ctx: {
  * 单行登记（注册面异常只降本行——console 留痕不外溢；index.ts safeRegister 同款微复制
  * ——两处均为「槽登记守卫」，抽共享模块反增耦合，保持就地可读）。
  */
-function safeRegister(
-  slots: {
-    register?(
-      options: Record<string, unknown>,
-      component: unknown,
-    ): (() => void) | undefined
-  },
-  options: Record<string, unknown>,
-  component: unknown,
+function safeRegister<P>(
+  slots: SlotsFace,
+  options: SlotEntryOptions<P>,
+  component: ComponentType<P>,
 ): (() => void) | undefined {
   try {
     return slots.register?.(options, component)
@@ -171,7 +146,7 @@ function servedFormOf(
     } catch {
       form = undefined
     }
-    let status: unknown
+    let status: 'loading' | 'ready' | 'unavailable' | undefined
     try {
       status = form?.getSnapshot()['status']
     } catch {
@@ -197,23 +172,14 @@ function servedFormOf(
  */
 export function registerDefaultAgentOptionsSection(
   ctx: {
-    configForms?: unknown
-    reflect?: { get(name: string): unknown }
+    configForms?: ConfigFormsFace
+    reflect?: ReflectFace
     effect?(
       factory: () => (() => void) | undefined,
       name?: string,
     ): (() => void) | undefined
   },
-  slots: {
-    inject?(
-      key: string,
-      callback: () => (() => void) | undefined,
-    ): (() => void) | undefined
-    register?(
-      options: Record<string, unknown>,
-      component: unknown,
-    ): (() => void) | undefined
-  },
+  slots: SlotsFace,
 ): (() => void) | undefined {
   const forms = configFormsFaceOf(ctx)
   const inject = slots.inject
@@ -303,7 +269,7 @@ export function registerDefaultAgentOptionsSection(
  * 返回 undefined = configForms 缺席（宿主未组 settings 域——旧装配降级，保存走档案径）。
  */
 export function expertsConfigWriteOf(ctx: {
-  configForms?: unknown
+  configForms?: ConfigFormsFace
 }): DetailMutations['writeExpertsConfig'] | undefined {
   const forms = configFormsFaceOf(ctx)
   if (forms === undefined) return undefined
@@ -333,17 +299,13 @@ export function expertsConfigWriteOf(ctx: {
       // active" 族——启停连点/保存连写即命中），固定 2s 间隔 × 5 次重试，每次携 fresh
       // revision 快照重合成条目再写（重试只是收写完成的体验面，正确性仍归 Host 单点）。
       for (let left = 5; ; left -= 1) {
-        const experts =
-          asRecord(
-            (form.getSnapshot().value as ExpertsSnapshotFace | undefined)
-              ?.experts,
-          ) ?? {}
-        const prior = asRecord(experts[instanceId]) ?? {}
+        const experts = form.getSnapshot().value?.experts ?? {}
+        const prior: ExpertsConfigEntry = experts[instanceId] ?? {}
         // 条目合成：补丁位整组替换（缺键 = 摘除）；disabled 位——补丁 true = 禁用落位，
         // 补丁 false = 启用且位摘除（键归缺）；补丁未触碰（undefined）= 保留 prior。
         // skills：save 补丁缺键 = prior 保留（补丁未触碰位，如启停 {disabled} 补丁）；
         // 补丁在场（字段归属矩阵配置半）= 整组替换，清空 = 键归缺 = 回退档案值。
-        const merged: Record<string, unknown> = {}
+        const merged: ExpertsConfigEntry = {}
         if (entry.disabled === true) merged.disabled = true
         else if (entry.disabled === false) {
           /* 启用 = 位摘除 */
@@ -386,9 +348,11 @@ export function expertsConfigWriteOf(ctx: {
  */
 export function DefaultAgentOptionsSection(props: {
   readonly subject?: {
-    kind?: unknown
-    id?: unknown
-    pkg?: { name?: unknown; rows?: unknown }
+    readonly kind?: string
+    readonly pkg?: {
+      readonly name?: string
+      readonly rows?: readonly { readonly moduleName?: string }[]
+    }
   }
   readonly form?: ConfigFormMirror
   readonly modelCatalogLoader?: ModelCatalogLoader
@@ -456,7 +420,7 @@ export function DefaultAgentOptionsTab(props: {
   const [draft, setDraft] = useState<DefaultOptionsDraft>(() =>
     snapshot === undefined
       ? EMPTY_DRAFT
-      : defaultOptionsDraftOf(snapshot.value as ConfigSectionFace | undefined),
+      : defaultOptionsDraftOf(snapshot.value),
   )
   // 在输脏标（ref 镜像——事件闭包与 render 期收敛裁决共读单源）
   const dirtyRef = useRef(false)
@@ -469,7 +433,7 @@ export function DefaultAgentOptionsTab(props: {
     setSyncedRevision(snapshot.revision)
     const folded = draftFoldOnRevision(
       draft,
-      defaultOptionsDraftOf(snapshot.value as ConfigSectionFace | undefined),
+      defaultOptionsDraftOf(snapshot.value),
       dirtyRef.current,
     )
     setDraft(folded.draft)
@@ -522,7 +486,7 @@ export function DefaultAgentOptionsTab(props: {
           2_000,
         )
       })
-      .catch((error: unknown) => {
+      .catch((error) => {
         console.error(
           '[dsh-forge/expert-squad] defaultAgentOptions write rejected——等待下一次修订',
           error,

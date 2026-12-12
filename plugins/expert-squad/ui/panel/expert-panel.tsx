@@ -48,28 +48,21 @@ import { ExpertDetailDialog } from './detail-dialog.js'
 import { FilterSelect } from './filter-select.js'
 import {
   summonWorkspaceRowOf,
+  type SessionsSnapshotHook,
   type SummonOutcome,
   type SummonWorkspaceRow,
+  type WorkspacesSnapshotHook,
 } from './summon-session.js'
 import type { ModelCatalogEntry, ModelCatalogLoader } from './model-catalog.js'
 import { ensurePanelStyles } from './styles.js'
-
-/** 官方 workspace 归属快照选择钩子（root 标准props——结构窄面，缺席 = 降级）。 */
-type WorkspacesHook = (selector: (snapshot: unknown) => unknown) => unknown
-
-/**
- * workspace 归属行推导（formal-verifier 评审 2026-11-01 取值径改写）：主视图会话锚
- * （sessions 快照 retainedBy.mainView）→ 归属 workspace 行；锚缺席 = 单库兜底（清单
- * 唯一带 path 行）；锚在场而归属不明 = undefined（引导，不落兜底——判例 2026-10-24
- * 引导 > 猜测）。与 apps/web panel-model projectAnchorOf 同径（跨包不可 import，
- * 语义漂移由双侧单测各自锚定）。
- */
-function summonRowOf(
-  sessions: unknown,
-  workspaces: unknown,
-): SummonWorkspaceRow | undefined {
-  return summonWorkspaceRowOf(sessions, workspaces)
-}
+import { z } from 'zod/mini'
+import {
+  candidateCatalogResponseSchema,
+  expertListResponseSchema,
+  expertViewSchema,
+  runStateResponseSchema,
+} from '../shared/wire-schemas.js'
+import type { ExpertWireDraft } from './detail-logic.js'
 
 /** 渲染期锚子件入参（双钩子形制：kit hook 缺席不挂载、在场则子件内无条件调用）。 */
 function SummonAnchor({
@@ -77,14 +70,14 @@ function SummonAnchor({
   useWorkspaces,
   onRow,
 }: {
-  readonly useSessions?: WorkspacesHook
-  readonly useWorkspaces?: WorkspacesHook
+  readonly useSessions?: SessionsSnapshotHook
+  readonly useWorkspaces?: WorkspacesSnapshotHook
   readonly onRow: (row: SummonWorkspaceRow | undefined) => void
 }): ReactNode {
   // root 标准props 在场性随装配静态（props 常量）——两钩子无条件调用不违 rules-of-hooks
   const sessions = useSessions?.((snapshot) => snapshot)
   const workspaces = useWorkspaces?.((snapshot) => snapshot)
-  const row = summonRowOf(sessions, workspaces)
+  const row = summonWorkspaceRowOf(sessions, workspaces)
   useEffect(() => {
     onRow(row)
   }, [row, onRow])
@@ -109,9 +102,12 @@ export function defaultListFetcher(workspace: string): ListFetcher {
           `专家目录拉取失败（HTTP ${response.status}${detail ? `：${detail}` : ''}）`,
         )
       }
-      const payload: unknown = await response.json()
-      if (!Array.isArray(payload)) throw new Error('专家目录载荷形状漂移')
-      return payload as ExpertView[]
+      const parsed = z.safeParse(
+        expertListResponseSchema,
+        await response.json(),
+      )
+      if (!parsed.success) throw new Error('专家目录载荷形状漂移')
+      return parsed.data
     },
   }
 }
@@ -146,36 +142,20 @@ function candidatesUrl(): string {
 
 /** 默认候选目录探针（GET candidates 读口；失败/载荷漂移 = 容缺 undefined——旧宿主兼容。
  *  bug c19eb719 双形状：条目对象 {name, source}（新宿主）与纯字符串数组（旧宿主，
- *  来源缺席）均解析；数组含非法项 = 该字段容缺）。 */
+ *  来源缺席）均经 zod schema 解析；字段含非法项 = 该字段拒收容缺）。 */
 export function defaultCatalogProbe(): Promise<
   CandidateCatalogSnapshot | undefined
 > {
   return (async () => {
     const response = await fetch(candidatesUrl())
     if (!response.ok) return undefined
-    const payload = (await response.json()) as {
-      tools?: unknown
-      skills?: unknown
-    }
-    const entryArr = (
-      value: unknown,
-    ): readonly CandidateEntrySnapshot[] | undefined => {
-      if (!Array.isArray(value)) return undefined
-      const out: CandidateEntrySnapshot[] = []
-      for (const item of value) {
-        if (typeof item === 'string') {
-          out.push({ name: item })
-          continue
-        }
-        if (typeof item !== 'object' || item === null) return undefined
-        const { name, source } = item as { name?: unknown; source?: unknown }
-        if (typeof name !== 'string') return undefined
-        out.push(typeof source === 'string' ? { name, source } : { name })
-      }
-      return out
-    }
-    const tools = entryArr(payload?.tools)
-    const skills = entryArr(payload?.skills)
+    const parsed = z.safeParse(
+      candidateCatalogResponseSchema,
+      await response.json(),
+    )
+    if (!parsed.success) return undefined
+    const tools = parsed.data.tools
+    const skills = parsed.data.skills
     if (tools === undefined && skills === undefined) return undefined
     return {
       ...(tools !== undefined ? { tools } : {}),
@@ -189,18 +169,9 @@ function defaultDelegateProbe(): Promise<DelegateAssemblySnapshot | undefined> {
   return (async () => {
     const response = await fetch(runStateUrl())
     if (!response.ok) return undefined
-    const payload = (await response.json()) as { delegate?: unknown }
-    const delegate = payload?.delegate
-    if (typeof delegate !== 'object' || delegate === null) return undefined
-    const { status, reason } = delegate as {
-      status?: unknown
-      reason?: unknown
-    }
-    if (status !== 'registered' && status !== 'degraded') return undefined
-    return {
-      status,
-      ...(typeof reason === 'string' ? { reason } : {}),
-    }
+    const parsed = z.safeParse(runStateResponseSchema, await response.json())
+    if (!parsed.success) return undefined
+    return parsed.data.delegate
   })()
 }
 
@@ -209,15 +180,26 @@ function defaultDelegateProbe(): Promise<DelegateAssemblySnapshot | undefined> {
  *  位——settings revisioned 缝），旧 per-workspace 启停径从 Dialog 面退役。 */
 const DETAIL_UPDATE_URL = '/api/expert-squad/update'
 
-/** POST 路由公共请求面（非 2xx → 抛业务错消息）。 */
-async function postJson(url: string, body: unknown): Promise<unknown> {
+/** POST update 请求体（workspace 显式传参 + wireDraftOf 归一档案字段）。 */
+type ExpertUpdateWireBody = {
+  readonly workspace: string
+  readonly name: string
+} & ExpertWireDraft
+
+/** POST update 请求公共面（非 2xx → 抛业务错消息；应答经 schema 校验，畸形拒收）。 */
+async function postJson(
+  url: string,
+  body: ExpertUpdateWireBody,
+): Promise<ExpertView> {
   const response = await fetch(url, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
   })
   if (!response.ok) throw new Error(await response.text())
-  return response.json()
+  const parsed = z.safeParse(expertViewSchema, await response.json())
+  if (!parsed.success) throw new Error('专家档案应答形状漂移')
+  return parsed.data
 }
 
 /**
@@ -233,11 +215,11 @@ export function defaultDetailMutations(
 ): DetailMutations {
   return {
     update: async (name, draft) =>
-      (await postJson(DETAIL_UPDATE_URL, {
+      postJson(DETAIL_UPDATE_URL, {
         workspace,
         name,
         ...draft,
-      })) as ExpertView,
+      }),
     ...(writeExpertsConfig !== undefined ? { writeExpertsConfig } : {}),
   }
 }
@@ -339,11 +321,11 @@ export type SummonOpener = (
 ) => Promise<SummonOutcome>
 
 /** ExpertPanelApp 入参（官方 main keyed 槽占用者组合 props 的消费切片）。 */
-interface ExpertPanelAppProps {
+export interface ExpertPanelAppProps {
   /** workspace 归属观察钩子（root 标准props 自动递达；缺席 = 骨架降级）。 */
-  readonly useWorkspaces?: WorkspacesHook
+  readonly useWorkspaces?: WorkspacesSnapshotHook
   /** 会话账本观察钩子（root 标准props 自动递达——主视图锚 `retainedBy.mainView` 源；缺席 = 单库兜底径）。 */
-  readonly useSessions?: WorkspacesHook
+  readonly useSessions?: SessionsSnapshotHook
   /** 取数缝（测试/装配注入；缺省 = /api 桥 fetch）。 */
   readonly fetchList?: ListFetcher
   /** 详情变更缝（测试/装配注入；缺省 = update POST fetch）。 */
@@ -561,7 +543,7 @@ export function ExpertPanelApp(props: ExpertPanelAppProps): ReactNode {
       .then((outcome) => {
         if (summonAlive.current && !outcome.ok) setSummonNotice(outcome.message)
       })
-      .catch((error: unknown) => {
+      .catch((error) => {
         if (summonAlive.current)
           setSummonNotice(
             `寻访失败：${error instanceof Error ? error.message : String(error)}`,

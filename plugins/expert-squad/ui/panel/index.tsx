@@ -5,7 +5,11 @@ import { IconUsersOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ReactNode } from 'react'
 import { ensurePanelStyles } from './styles.js'
 
-export { ExpertPanelApp, type SummonOpener } from './expert-panel.js'
+export {
+  ExpertPanelApp,
+  type ExpertPanelAppProps,
+  type SummonOpener,
+} from './expert-panel.js'
 
 /**
  * 面板行字形（官方 sidebar.panellist 占用者 owner props = { size, active }——

@@ -9,6 +9,7 @@
 import { describe, expect, it } from 'vitest'
 import { summonOpenerOf } from '../ui/index.js'
 import type { SummonWorkspaceRow } from '../ui/panel/summon-session.js'
+import type { ReflectService } from '../ui/shared/client-seams.js'
 
 const ROW: SummonWorkspaceRow = { workspaceId: 'ws-1', path: 'Z:/proj/demo' }
 
@@ -42,10 +43,10 @@ function officialAgentPresetsLike() {
   }
 }
 
-function fakeCtx(uiWorkspace: unknown, remoteNamespace: unknown) {
+function fakeCtx(uiWorkspace: ReflectService, remoteNamespace: ReflectService) {
   return {
     reflect: {
-      get(name: string): unknown {
+      get(name: string) {
         if (name === 'uiWorkspace') return uiWorkspace
         if (name === 'remote') return remoteNamespace
         return undefined

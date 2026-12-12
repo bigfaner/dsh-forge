@@ -23,6 +23,11 @@ import {
   defaultOptionsPatchOf,
   draftFoldOnRevision,
 } from '../ui/shared/default-options-logic.js'
+import {
+  type ConfigFormsFace,
+  type ConfigFormValue,
+  type ExpertsConfigEntry,
+} from '../ui/shared/client-seams.js'
 
 // ── 纯逻辑 ──────────────────────────────────────────────
 
@@ -113,7 +118,7 @@ describe('defaultOptionsPatchOf（草稿 → 写径补丁）', () => {
 // ── 测试替身 ──────────────────────────────────────────────
 
 function formMirrorOf(
-  value: unknown,
+  value: ConfigFormValue | undefined,
   status: 'loading' | 'ready' | 'unavailable' = 'ready',
 ): ConfigFormMirror {
   const listeners = new Set<() => void>()
@@ -599,7 +604,7 @@ describe('draftFoldOnRevision（快照换代 × 在输编辑）', () => {
 
 describe('expertsConfigWriteOf（experts 条目写缝生产装配）', () => {
   const mirrorOf = (
-    experts: unknown,
+    experts: Readonly<Record<string, ExpertsConfigEntry>>,
     setImpl: (field: string, value: unknown) => Promise<boolean> = async () =>
       true,
   ): ConfigFormMirror => ({
@@ -616,7 +621,9 @@ describe('expertsConfigWriteOf（experts 条目写缝生产装配）', () => {
 
   it('configForms 缺席/形状漂移 = undefined（旧装配降级——保存走档案径）', () => {
     expect(expertsConfigWriteOf({})).toBeUndefined()
-    expect(expertsConfigWriteOf({ configForms: {} })).toBeUndefined()
+    expect(
+      expertsConfigWriteOf({ configForms: {} as ConfigFormsFace }),
+    ).toBeUndefined()
   })
 
   it('现读 experts 映射浅合并本条目：disabled/skills 位保留，agentOptions/tools 整组替换（补丁缺键 = 位摘除）', async () => {
@@ -777,7 +784,9 @@ describe('expertsConfigWriteOf（experts 条目写缝生产装配）', () => {
     try {
       let calls = 0
       const sets: [string, unknown][] = []
-      let experts: Record<string, unknown> = { 'k#1': { disabled: true } }
+      let experts: Record<string, ExpertsConfigEntry> = {
+        'k#1': { disabled: true },
+      }
       const forms = {
         get: () => ({
           getSnapshot: () => ({
@@ -791,7 +800,7 @@ describe('expertsConfigWriteOf（experts 条目写缝生产装配）', () => {
             calls += 1
             if (calls === 1) return false // 首写命中热重载窗口被拒
             sets.push([field, value])
-            experts = value as Record<string, unknown>
+            experts = value as Record<string, ExpertsConfigEntry>
             return true
           },
           unset: async () => true,

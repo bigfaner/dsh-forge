@@ -211,4 +211,26 @@ describe('defaultListFetcher（bug 44e70a5f 诊断面）', () => {
       '专家目录拉取失败（HTTP 400：realpath ENOENT: C:\\ws\\a）',
     )
   })
+
+  it('畸形应答显式拒收：载荷非数组 / 条目缺核心字段 → 抛「形状漂移」（zod 应答 schema）', async () => {
+    const fetcher = defaultListFetcher('C:\\ws\\a')
+    for (const payload of [
+      'not-json-array',
+      [42],
+      [
+        {
+          name: 'a',
+          title: 't',
+          description: 'd',
+          personaMd: 'p',
+          origin: 'user',
+          enabled: true,
+        },
+      ],
+    ]) {
+      globalThis.fetch = (async () =>
+        new Response(JSON.stringify(payload), { status: 200 })) as typeof fetch
+      await expect(fetcher.fetchList()).rejects.toThrow('专家目录载荷形状漂移')
+    }
+  })
 })

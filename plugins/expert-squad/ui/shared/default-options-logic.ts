@@ -34,9 +34,9 @@ export const EMPTY_DRAFT: DefaultOptionsDraft = {
 }
 
 interface DefaultOptionsFields {
-  readonly provider?: unknown
-  readonly model?: unknown
-  readonly reasoning?: unknown
+  readonly provider?: string
+  readonly model?: string
+  readonly reasoning?: string
 }
 
 /** Config 快照 section 窄面（快照 value → defaultAgentOptions 挂载位，字段值运行期校验）。 */
@@ -46,14 +46,15 @@ export interface ConfigSectionFace {
 
 type SectionScalar = string | number | bigint | boolean | symbol | null
 
-/** Config 快照 section 的 defaultAgentOptions 字段 → 表单草稿（非法值归位空串）。 */
+/** Config 快照 section → 表单草稿（字段值运行期校验——非法值归位空串）。 */
 export function defaultOptionsDraftOf(
   section: ConfigSectionFace | SectionScalar | undefined,
 ): DefaultOptionsDraft {
-  const field = asRecord(asRecord(section)?.defaultAgentOptions)
-  const provider = field?.['provider']
-  const model = field?.['model']
-  const reasoning = field?.['reasoning']
+  const face = asRecord(section)
+  const field = asRecord(face?.defaultAgentOptions)
+  const provider = field?.provider
+  const model = field?.model
+  const reasoning = field?.reasoning
   return {
     provider: typeof provider === 'string' ? provider : '',
     model: typeof model === 'string' ? model : '',

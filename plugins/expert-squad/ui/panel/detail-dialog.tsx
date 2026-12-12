@@ -297,26 +297,29 @@ export function mselNextOpen(
  * click，冒泡期挂 document 的监听收不到 Dialog 内任何点击——外点收起对 Dialog 内
  * 点击恒失效。捕获阶段先于 root 委托触发，Dialog 内非 msel 点击照常视为「外部」。
  */
+interface MselClickEvent {
+  readonly target?: EventTarget | null
+}
+
 export function attachMselCollapse(
   doc: {
     addEventListener(
       type: string,
-      listener: (event: unknown) => void,
+      listener: (event: MselClickEvent) => void,
       capture: boolean,
     ): void
     removeEventListener(
       type: string,
-      listener: (event: unknown) => void,
+      listener: (event: MselClickEvent) => void,
       capture: boolean,
     ): void
   },
-  root: () => { contains(target: unknown): boolean } | null,
+  root: () => { contains(target: EventTarget | null): boolean } | null,
   setOpen: (updater: (current: boolean) => boolean) => void,
 ): () => void {
-  const onDocClick = (event: unknown): void => {
+  const onDocClick = (event: MselClickEvent): void => {
     const r = root()
-    const target = (event as { target?: unknown })?.target
-    if (r && r.contains(target)) {
+    if (r && r.contains(event.target ?? null)) {
       setOpen((current) => mselNextOpen(current, 'inside'))
       return
     }

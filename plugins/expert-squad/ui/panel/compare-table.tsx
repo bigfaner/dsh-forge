@@ -9,6 +9,7 @@ import {
   diffFields,
   fieldDiffers,
   originLabel,
+  type ExpertFieldValue,
   type ExpertView,
 } from './filter.js'
 
@@ -17,7 +18,7 @@ function CompareCell({
   value,
   diff,
 }: {
-  readonly value: unknown
+  readonly value: ExpertFieldValue
   readonly diff: boolean
 }): ReactNode {
   return (
@@ -80,11 +81,11 @@ export function PairCompareTable({
               <tr key={field}>
                 <th>{label}</th>
                 <CompareCell
-                  value={effective[field] as unknown}
+                  value={effective[field]}
                   diff={fieldDiffers(field, effective, shadow)}
                 />
                 <CompareCell
-                  value={shadow[field] as unknown}
+                  value={shadow[field]}
                   diff={fieldDiffers(field, effective, shadow)}
                 />
               </tr>
