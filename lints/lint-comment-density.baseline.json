@@ -942,12 +942,12 @@
     "plugins/spec/ui/spec-chip.tsx": 23,
     "plugins/super-composer/host/index.ts": 6,
     "plugins/super-composer/tests/client-bundle.test.ts": 14,
-    "plugins/super-composer/tests/client-face.test.ts": 9,
-    "plugins/super-composer/tests/data-face.test.tsx": 34,
+    "plugins/super-composer/tests/client-face.test.ts": 8,
+    "plugins/super-composer/tests/data-face.test.tsx": 33,
     "plugins/super-composer/tests/document-activity.test.ts": 17,
     "plugins/super-composer/tests/factory-bridge.test.tsx": 13,
     "plugins/super-composer/tests/fullscreen.test.ts": 9,
-    "plugins/super-composer/tests/mini-composer-mount.test.ts": 33,
+    "plugins/super-composer/tests/mini-composer-mount.test.ts": 31,
     "plugins/super-composer/tests/mini-composer.test.tsx": 24,
     "plugins/super-composer/tests/official-root-repair.test.ts": 7,
     "plugins/super-composer/tests/surrogate-draft-sync.test.tsx": 61,
@@ -1300,6 +1300,7 @@
     "plugins/task-loop/ui/schedule-chip.tsx": 25,
     "plugins/task-loop/ui/self-anchor.ts": 34,
     "plugins/task-loop/ui/tasks-hub.ts": 23,
-    "plugins/task-loop/ui/tasks-rpc.ts": 40
+    "plugins/task-loop/ui/tasks-rpc.ts": 40,
+    "plugins/super-composer/tests/support/index.ts": 1
   }
 }

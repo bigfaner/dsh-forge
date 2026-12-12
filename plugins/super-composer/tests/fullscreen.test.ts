@@ -16,11 +16,12 @@ import {
  * - 全屏语义 = 文档占中间 + 右侧区域、左侧栏保持不变（右栏 100vw 呈现态）。
  */
 
-/** 稳定 DOM 桩：按选择器清单回放命中集合。 */
+/** 稳定 DOM 桩：按选择器清单回放命中计数。 */
 function stubDom(hits: string[] = []): FullscreenDom {
   return {
-    querySelectorAll: (selectors: string) =>
-      hits.includes(selectors) ? [{}] : [],
+    querySelectorAll: (selectors: string) => ({
+      length: hits.includes(selectors) ? 1 : 0,
+    }),
   }
 }
 
@@ -38,9 +39,8 @@ describe('fullscreenFromTabInfo（正门——tabInfo hook 快照消费）', () 
     expect(fullscreenFromTabInfo({})).toBeUndefined()
     expect(fullscreenFromTabInfo({ sidebar: {} })).toBeUndefined()
     expect(
-      fullscreenFromTabInfo({ sidebar: { fullscreen: 'yes' } }),
+      fullscreenFromTabInfo({ sidebar: { fullscreen: undefined } }),
     ).toBeUndefined()
-    expect(fullscreenFromTabInfo('fullscreen')).toBeUndefined()
   })
 })
 

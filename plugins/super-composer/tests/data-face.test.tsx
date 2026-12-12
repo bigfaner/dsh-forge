@@ -9,7 +9,17 @@
 //     assistant/live-chunk 流式增量上屏 + 滚动吸底。
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi, type Mock } from 'vitest'
+import type { Context } from '@deepseek-ai/cordis'
+import type {
+  SessionEventWindow,
+  SessionListState,
+} from '@deepseek-ai/dsh-api-session-controller/client'
+import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
+import type {
+  InputState,
+  ReferenceInsert,
+} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import {
   MiniComposerCard,
   type MiniComposerProps,
@@ -22,141 +32,92 @@ import {
   sessionTitleOf,
   trackGuardOf,
   type DataFaceServices,
-  type EventEntryMirror,
-  type ReferenceInsertMirror,
 } from '../ui/data-face.js'
 import { activeSessionIdOf } from '@dsh-forge/lib-ui/active-session'
-;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
+import {
+  assistantMessageEventOf,
+  bailOf,
+  bindingOf,
+  controllerOf,
+  eventWindowOf,
+  inputStateOf,
+  liveChunkEntryOf,
+  menuStateOf,
+  occurrenceOf,
+  sessionInputOf,
+  sessionListOf,
+  sessionSummaryOf,
+  sessionIdOf,
+  sessionsOf,
+  setEventWindow,
+  storeOf,
+  stubCtx,
+  turnStartEntryOf,
+  userMessageEventOf,
+} from './support/index.js'
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
-// ─────────────────────────── fake 官方面（结构同型） ───────────────────────────
-
-interface FakeStore<T> {
-  getSnapshot(): T
-  subscribe(listener: () => void): () => void
-  set(next: T): void
-}
-
-function storeOf<T>(initial: T): FakeStore<T> & { setSnapshot(next: T): void } {
-  let snapshot = initial
-  const listeners = new Set<() => void>()
+function stateViewOf(
+  store: SnapshotStore<InputState>,
+): SnapshotStore<InputState> {
   return {
-    getSnapshot: () => snapshot,
-    subscribe(listener) {
-      listeners.add(listener)
-      return () => listeners.delete(listener)
-    },
-    setSnapshot(next) {
-      snapshot = next
-      for (const listener of listeners) listener()
-    },
-    set(next) {
-      this.setSnapshot(next)
-    },
+    getSnapshot: () => store.getSnapshot(),
+    subscribe: (listener) => store.subscribe(listener),
+    set: (next) => store.set(next),
+    update: (mutator) => store.update(mutator),
   }
 }
 
-function makeInputState(
-  overrides: Partial<{
-    draft: string
-    draftRev: number
-    phase: string
-    occurrences: unknown[]
-  }> = {},
-) {
+function driftedList(): NonNullable<DataFaceServices['sessions']>['list'] {
   return {
-    draft: overrides.draft ?? '',
-    draftRev: overrides.draftRev ?? 1,
-    phase: overrides.phase ?? 'plain',
-    attachmentIds: [],
-    occurrences: overrides.occurrences ?? [],
-    queue: { rows: [] },
+    getSnapshot: () => {
+      throw new Error('list 形状漂移')
+    },
+    subscribe: () => () => undefined,
   }
-}
-
-interface FakeWorld {
-  services: DataFaceServices
-  actx: Record<string, unknown>
-  otherActx: Record<string, unknown>
-  inputState: ReturnType<typeof storeOf<ReturnType<typeof makeInputState>>>
-  setDraft: ReturnType<typeof vi.fn>
-  submit: ReturnType<typeof vi.fn>
-  focus: ReturnType<typeof vi.fn>
-  bail: ReturnType<typeof vi.fn>
-  eventWindow: ReturnType<typeof storeOf<{ entries: EventEntryMirror[] }>>
-  menu: ReturnType<
-    typeof storeOf<{
-      open: boolean
-      groups: { source: string; items: { name: string; label?: string }[] }[]
-      highlight: { source: string; index: number } | null
-    }>
-  >
-  track: ReturnType<typeof vi.fn>
-  arbitrate: ReturnType<typeof vi.fn>
-  pick: ReturnType<typeof vi.fn>
 }
 
 function makeWorld(): FakeWorld {
-  const actx = { tag: 'actx-main' }
-  const otherActx = { tag: 'actx-other' }
-  const inputState = storeOf(makeInputState())
+  const actx = stubCtx()
+  const otherActx = stubCtx()
+  const inputState = storeOf(inputStateOf())
   const setDraft = vi.fn((text: string) => {
-    inputState.setSnapshot({
+    inputState.set({
       ...inputState.getSnapshot(),
       draft: text,
       draftRev: inputState.getSnapshot().draftRev + 1,
     })
   })
   const submit = vi.fn()
-  const face = {
+  const face = sessionInputOf({
     setDraft,
     submit,
     focus: vi.fn(),
-    state: {
-      getSnapshot: () => inputState.getSnapshot(),
-      subscribe: (l: () => void) => inputState.subscribe(l),
-    },
-  }
-  const eventWindow = storeOf<{ entries: EventEntryMirror[] }>({ entries: [] })
-  const binding = { sessionId: 's-1', ctx: actx, eventSource: eventWindow }
-  const menu = storeOf({
-    open: false,
-    groups: [] as {
-      source: string
-      items: { name: string; label?: string }[]
-    }[],
-    highlight: null as { source: string; index: number } | null,
+    state: stateViewOf(inputState),
   })
-  const track = vi.fn()
-  const arbitrate = vi.fn(() => 'consumed' as const)
-  const pick = vi.fn()
-  const bail = vi.fn(() => true)
-  const services: DataFaceServices = {
-    sessions: {
-      binding: (id: string) => (id === 's-1' ? binding : undefined),
-      list: {
-        getSnapshot: () => ({
-          byId: { 's-1': { id: 's-1', retainedBy: { mainView: 1 } } },
-        }),
-      },
-    },
+  const eventWindow = eventWindowOf([])
+  const binding = bindingOf({
+    sessionId: 's-1',
+    actx,
+    eventSource: eventWindow,
+  })
+  const controller = controllerOf()
+  const track = vi.spyOn(controller, 'track')
+  const arbitrate = vi.spyOn(controller, 'arbitrate')
+  const pick = vi.spyOn(controller, 'pick')
+  const bail = bailOf(() => true)
+  const sessions = sessionsOf({
+    byId: { 's-1': sessionSummaryOf('s-1', { retainedBy: { mainView: 1 } }) },
+    binding,
+  })
+  const services: MutableServices = {
+    sessions,
     conversation: {
-      input: { for: (a: unknown) => (a === actx ? face : undefined) },
+      input: { for: (a: Context) => (a === actx ? face : undefined) },
     },
-    bail: bail as unknown as DataFaceServices['bail'],
+    bail,
     inputTriggers: {
-      sessionOf: (a: unknown) => {
-        if (a !== actx) throw new Error('no scope')
-        return {
-          menu: {
-            getSnapshot: () => menu.getSnapshot(),
-            subscribe: (l: () => void) => menu.subscribe(l),
-          },
-          track,
-          arbitrate,
-          pick,
-          dismiss: vi.fn(),
-        }
-      },
+      sessionOf: (a: Context) => (a === actx ? controller : undefined),
     },
   }
   return {
@@ -169,11 +130,33 @@ function makeWorld(): FakeWorld {
     focus: face.focus,
     bail,
     eventWindow,
-    menu,
+    controller,
     track,
     arbitrate,
     pick,
+    binding,
   }
+}
+
+interface FakeWorld {
+  services: MutableServices
+  actx: Context
+  otherActx: Context
+  inputState: SnapshotStore<InputState>
+  setDraft: Mock<(text: string) => void>
+  submit: Mock<() => void>
+  focus: () => void
+  bail: ReturnType<typeof bailOf>
+  eventWindow: SnapshotStore<SessionEventWindow>
+  controller: ReturnType<typeof controllerOf>
+  binding: ReturnType<typeof bindingOf>
+  track: Mock
+  arbitrate: Mock
+  pick: Mock
+}
+
+type MutableServices = {
+  -readonly [K in keyof DataFaceServices]: DataFaceServices[K]
 }
 
 // ─────────────────────────── React 卡片挂载 harness ───────────────────────────
@@ -225,12 +208,14 @@ function mountWithFace(world: FakeWorld): Harness {
   }
 }
 
-function q(h: Harness, testId: string): HTMLElement | null {
+function q(h: Harness | null, testId: string): HTMLElement | null {
+  if (h === null) throw new Error('missing harness')
   return h.container.querySelector(`[data-testid="${testId}"]`)
 }
 
-function editorOf(h: Harness): HTMLElement {
-  const editor = h.container.querySelector(
+function editorOf(h: Harness | null): HTMLElement {
+  if (h === null) throw new Error('missing harness')
+  const editor = h.container.querySelector<HTMLElement>(
     '[data-dscf-official-input] [data-composer-input]',
   )
   if (editor === null) throw new Error('missing official composer input')
@@ -301,11 +286,19 @@ describe('同草稿机操作（ctx.conversation.input.for(actx) 同一 facade）
     harness = mountWithFace(world)
     expect(q(harness, 'dscf-chips')).toBeNull()
     act(() => {
-      world.inputState.setSnapshot(
-        makeInputState({
+      world.inputState.set(
+        inputStateOf({
           occurrences: [
-            { start: 0, end: 5 },
-            { start: 6, end: 9 },
+            occurrenceOf({
+              offset: 0,
+              length: 5,
+              clipboardText: '〔引用：甲〕',
+            }),
+            occurrenceOf({
+              offset: 6,
+              length: 9,
+              clipboardText: '〔引用：乙丙丁〕',
+            }),
           ],
         }),
       )
@@ -324,10 +317,7 @@ describe('同草稿机操作（ctx.conversation.input.for(actx) 同一 facade）
     harness.face.submit()
     expect(world.submit).toHaveBeenCalledTimes(1)
     const lonely = createSuperComposerDataFace({
-      sessions: {
-        binding: () => undefined,
-        list: { getSnapshot: () => ({ byId: {} }) },
-      },
+      sessions: sessionsOf(),
       conversation: { input: { for: () => undefined } },
     })
     expect(() => {
@@ -341,7 +331,7 @@ describe('同草稿机操作（ctx.conversation.input.for(actx) 同一 facade）
 // ─────────────────────────── insertReference（span-CAS + bail 官方径） ───────────────────────────
 
 describe('insertReference（官方 scoped 事件径）', () => {
-  const REFERENCE: ReferenceInsertMirror = {
+  const REFERENCE: ReferenceInsert = {
     source: 'quote',
     ref: 'quote:abc',
     label: '选段摘要',
@@ -352,33 +342,32 @@ describe('insertReference（官方 scoped 事件径）', () => {
     const world = makeWorld()
     harness = mountWithFace(world)
     expect(harness.face.insertReference(REFERENCE)).toBe(true)
-    expect(world.bail).toHaveBeenCalledWith(
-      world.actx,
-      'slash/input-insert-reference',
-      {
-        reference: REFERENCE,
-        span: { start: 0, end: 0, draftRev: 1 },
-      },
-    )
+    expect(world.bail.calls).toHaveLength(1)
+    expect(world.bail.calls[0]!.name).toBe('slash/input-insert-reference')
+    expect(world.bail.calls[0]!.request).toEqual({
+      reference: REFERENCE,
+      span: { start: 0, end: 0, draftRev: 1 },
+    })
     expect(world.focus).not.toHaveBeenCalled()
   })
 
   it('bail 返回值漂移但 occurrences 增长（bug 2d5434d1 症状级复核）= 仍判成功', () => {
     const world = makeWorld()
-    world.bail.mockReturnValue(undefined)
+    world.bail.setImplementation(() => undefined)
     harness = mountWithFace(world)
-    const apply = (): void => {
-      world.inputState.setSnapshot(
-        makeInputState({
+    world.bail.setImplementation(() => {
+      world.inputState.set(
+        inputStateOf({
           occurrences: [
             ...world.inputState.getSnapshot().occurrences,
-            { start: 0, end: 5 },
+            occurrenceOf({
+              offset: 0,
+              length: 5,
+              clipboardText: '〔引用：甲〕',
+            }),
           ],
         }),
       )
-    }
-    world.bail.mockImplementation(() => {
-      apply()
       return undefined
     })
     expect(harness.face.insertReference(REFERENCE)).toBe(true)
@@ -386,7 +375,7 @@ describe('insertReference（官方 scoped 事件径）', () => {
 
   it('bail 未应用且快照无变化 = false（调用方 fail-soft）', () => {
     const world = makeWorld()
-    world.bail.mockReturnValue(undefined)
+    world.bail.setImplementation(() => undefined)
     harness = mountWithFace(world)
     expect(harness.face.insertReference(REFERENCE)).toBe(false)
   })
@@ -427,12 +416,14 @@ describe('mention 菜单（官方 controller 同壳）', () => {
 
   it('键盘链（菜单开）：↑↓/Enter/Esc 全路由 arbitrate——Enter 命中不发送', () => {
     const world = makeWorld()
-    world.menu.setSnapshot({
-      open: true,
-      groups: [{ source: 'commands', items: [{ name: 'help' }] }],
-      highlight: { source: 'commands', index: 0 },
-    })
-    world.arbitrate.mockImplementation((key: string) =>
+    world.controller.menu.set(
+      menuStateOf({
+        open: true,
+        groups: [{ source: 'commands', items: [{ name: 'help' }] }],
+        highlight: { source: 'commands', index: 0 },
+      }),
+    )
+    world.arbitrate.mockImplementation((key) =>
       key === 'enter' ? 'pick-highlighted' : 'consumed',
     )
     harness = mountWithFace(world)
@@ -451,7 +442,7 @@ describe('mention 菜单（官方 controller 同壳）', () => {
 
   it('键盘链（菜单开 + arbitrate pass）：Enter 落回发送链（复制件 keymap submit → face.submit）', () => {
     const world = makeWorld()
-    world.menu.setSnapshot({ open: true, groups: [], highlight: null })
+    world.controller.menu.set(menuStateOf({ open: true }))
     world.arbitrate.mockReturnValue('pass')
     harness = mountWithFace(world)
     act(() => {
@@ -463,11 +454,13 @@ describe('mention 菜单（官方 controller 同壳）', () => {
 
   it('点击候选 → controller.pick(source, index)', () => {
     const world = makeWorld()
-    world.menu.setSnapshot({
-      open: true,
-      groups: [{ source: 'commands', items: [{ name: 'help' }] }],
-      highlight: { source: 'commands', index: 0 },
-    })
+    world.controller.menu.set(
+      menuStateOf({
+        open: true,
+        groups: [{ source: 'commands', items: [{ name: 'help' }] }],
+        highlight: { source: 'commands', index: 0 },
+      }),
+    )
     harness = mountWithFace(world)
     const item = q(harness, 'dscf-mention-item-commands-0')
     expect(item).not.toBeNull()
@@ -483,67 +476,42 @@ describe('mention 菜单（官方 controller 同壳）', () => {
 describe('bug e9fec642：streamProjection 历史分页（loadOlder 官方缝补齐超窗 durable 历史）', () => {
   function makePagingWorld(): {
     world: FakeWorld
-    loadOlder: ReturnType<typeof vi.fn>
+    loadOlder: Mock<() => Promise<void>>
   } {
     const world = makeWorld()
     const loadOlder = vi.fn(async () => {
       // 官方 loadOlder 同型：异步拉页——prepend 一页更早历史 + 收敛 hasMore
       await Promise.resolve()
-      const current = world.eventWindow.getSnapshot() as {
-        entries: EventEntryMirror[]
-        hasMore?: boolean
-      }
-      world.eventWindow.setSnapshot({
-        entries: [
-          {
-            type: 'event',
-            event: {
-              type: 'user/message',
-              seq: 0,
-              data: {
-                id: 'm0',
-                role: 'user',
-                content: [{ type: 'text', text: '更早历史消息' }],
-              },
-            },
-          },
+      const current = world.eventWindow.getSnapshot()
+      setEventWindow(
+        world.eventWindow,
+        [
+          userMessageEventOf({ seq: 0, id: 'm0', text: '更早历史消息' }),
           ...current.entries,
         ],
-        hasMore: false,
-      } as never)
+        false,
+      )
     })
-    ;(world.services.sessions as { binding: (id: string) => unknown }).binding =
-      (id: string) =>
-        id === 's-1'
-          ? {
-              sessionId: 's-1',
-              ctx: world.actx,
-              eventSource: world.eventWindow,
-              session: { loadOlder },
-            }
-          : undefined
+    world.services.sessions = sessionsOf({
+      byId: { 's-1': sessionSummaryOf('s-1', { retainedBy: { mainView: 1 } }) },
+      binding: bindingOf({
+        sessionId: 's-1',
+        actx: world.actx,
+        eventSource: world.eventWindow,
+        loadOlder,
+      }),
+      list: world.services.sessions!.list,
+    })
     return { world, loadOlder }
   }
 
   it('window.hasMore=true → 经 binding.session.loadOlder 拉页；补齐后投影含更早历史', async () => {
     const { world, loadOlder } = makePagingWorld()
-    world.eventWindow.setSnapshot({
-      entries: [
-        {
-          type: 'event',
-          event: {
-            type: 'user/message',
-            seq: 9,
-            data: {
-              id: 'm9',
-              role: 'user',
-              content: [{ type: 'text', text: '窗口内消息' }],
-            },
-          },
-        },
-      ],
-      hasMore: true,
-    } as never)
+    setEventWindow(
+      world.eventWindow,
+      [userMessageEventOf({ seq: 9, id: 'm9', text: '窗口内消息' })],
+      true,
+    )
     harness = mountWithFace(world)
     const first = harness.face.streamProjection()
     expect(first.messages.map((m) => m.id)).toEqual(['m9'])
@@ -559,7 +527,7 @@ describe('bug e9fec642：streamProjection 历史分页（loadOlder 官方缝补�
 
   it('hasMore 收敛后不再拉页（单飞 + 终态零重复调用）；无 session 面 = 静默跳过', async () => {
     const { world, loadOlder } = makePagingWorld()
-    world.eventWindow.setSnapshot({ entries: [], hasMore: true } as never)
+    setEventWindow(world.eventWindow, [], true)
     harness = mountWithFace(world)
     await act(async () => {
       await Promise.resolve()
@@ -574,14 +542,14 @@ describe('bug e9fec642：streamProjection 历史分页（loadOlder 官方缝补�
     expect(loadOlder).toHaveBeenCalledTimes(1)
     // 无 session 面的 binding：投影不抛、不拉页
     const bare = createSuperComposerDataFace({
-      sessions: {
-        binding: () => ({
+      sessions: sessionsOf({
+        binding: bindingOf({
           sessionId: 's-1',
-          ctx: world.actx,
+          actx: world.actx,
           eventSource: world.eventWindow,
         }),
         list: world.services.sessions!.list,
-      },
+      }),
       conversation: world.services.conversation,
     })
     expect(() => bare.streamProjection()).not.toThrow()
@@ -593,40 +561,21 @@ describe('消息流投影（同一 eventSource 快照）', () => {
   it('projectEventWindow：durable user/assistant message + live-chunk 流式增量聚合', () => {
     const window = {
       entries: [
-        {
-          type: 'event',
-          event: {
-            type: 'user/message',
-            seq: 1,
-            data: {
-              id: 'm1',
-              role: 'user',
-              content: [{ type: 'text', text: '这段什么意思？' }],
-            },
-          },
-        },
-        {
-          type: 'transient',
-          event: {
-            type: 'assistant/live-chunk',
-            seq: 2,
-            data: {
-              attemptId: 'a1',
-              chunk: { type: 'text-delta', text: '文本引用' },
-            },
-          },
-        },
-        {
-          type: 'transient',
-          event: {
-            type: 'assistant/live-chunk',
-            seq: 3,
-            data: {
-              attemptId: 'a1',
-              chunk: { type: 'text-delta', text: '锚定是……' },
-            },
-          },
-        },
+        userMessageEventOf({ seq: 1, id: 'm1', text: '这段什么意思？' }),
+        liveChunkEntryOf({
+          seq: 2,
+          attemptId: 'a1',
+          turn: 1,
+          step: 1,
+          text: '文本引用',
+        }),
+        liveChunkEntryOf({
+          seq: 3,
+          attemptId: 'a1',
+          turn: 1,
+          step: 1,
+          text: '锚定是……',
+        }),
       ],
     } as const
     const projection = projectEventWindow(window)
@@ -640,32 +589,14 @@ describe('消息流投影（同一 eventSource 快照）', () => {
   it('settle 后（无 transient）streaming=false，durable assistant/message 上屏', () => {
     const projection = projectEventWindow({
       entries: [
-        {
-          type: 'event',
-          event: {
-            type: 'user/message',
-            seq: 1,
-            data: {
-              id: 'm1',
-              role: 'user',
-              content: [{ type: 'text', text: 'hi' }],
-            },
-          },
-        },
-        {
-          type: 'event',
-          event: {
-            type: 'assistant/message',
-            seq: 2,
-            data: {
-              message: {
-                id: 'm2',
-                role: 'assistant',
-                content: [{ type: 'text', text: '答案' }],
-              },
-            },
-          },
-        },
+        userMessageEventOf({ seq: 1, id: 'm1', text: 'hi' }),
+        assistantMessageEventOf({
+          seq: 2,
+          turn: 1,
+          step: 1,
+          id: 'm2',
+          text: '答案',
+        }),
       ],
     })
     expect(projection.streaming).toBe(false)
@@ -681,33 +612,16 @@ describe('消息流投影（同一 eventSource 快照）', () => {
     expect(q(harness, 'dscf-messages')).toBeNull()
     // durable user message + transient chunk 同窗投影 → 消息非空（可展开）→ 热区展开 S2
     act(() => {
-      world.eventWindow.set({
-        entries: [
-          {
-            type: 'event',
-            event: {
-              type: 'user/message',
-              seq: 1,
-              data: {
-                id: 'm1',
-                role: 'user',
-                content: [{ type: 'text', text: '问' }],
-              },
-            },
-          },
-          {
-            type: 'transient',
-            event: {
-              type: 'assistant/live-chunk',
-              seq: 2,
-              data: {
-                attemptId: 'a1',
-                chunk: { type: 'text-delta', text: '流' },
-              },
-            },
-          },
-        ],
-      })
+      setEventWindow(world.eventWindow, [
+        userMessageEventOf({ seq: 1, id: 'm1', text: '问' }),
+        liveChunkEntryOf({
+          seq: 2,
+          attemptId: 'a1',
+          turn: 1,
+          step: 1,
+          text: '流',
+        }),
+      ])
     })
     act(() => {
       q(harness, 'dscf-hotzone')!.dispatchEvent(
@@ -719,22 +633,16 @@ describe('消息流投影（同一 eventSource 快照）', () => {
     expect(messages!.getAttribute('data-streaming')).toBe('true')
     // 流式增量：追加 chunk → 投影面增长（卡片判据跟随；渲染本体 = conversation.content 工厂）
     act(() => {
-      world.eventWindow.set({
-        entries: [
-          ...(world.eventWindow.getSnapshot().entries ?? []),
-          {
-            type: 'transient',
-            event: {
-              type: 'assistant/live-chunk',
-              seq: 3,
-              data: {
-                attemptId: 'a1',
-                chunk: { type: 'text-delta', text: '式回复' },
-              },
-            },
-          },
-        ],
-      })
+      setEventWindow(world.eventWindow, [
+        ...world.eventWindow.getSnapshot().entries,
+        liveChunkEntryOf({
+          seq: 3,
+          attemptId: 'a1',
+          turn: 1,
+          step: 1,
+          text: '式回复',
+        }),
+      ])
     })
     expect(q(harness, 'dscf-messages')).not.toBeNull()
     expect(q(harness, 'dscf-messages')!.getAttribute('data-streaming')).toBe(
@@ -744,7 +652,7 @@ describe('消息流投影（同一 eventSource 快照）', () => {
 
   it('发送自动展开：复制件 Enter 提交（face.submit 径）→ 消息流展开', () => {
     const world = makeWorld()
-    world.menu.setSnapshot({ open: false, groups: [], highlight: null })
+    world.controller.menu.set(menuStateOf({ open: false }))
     world.arbitrate.mockReturnValue('pass')
     harness = mountWithFace(world)
     act(() => {
@@ -753,22 +661,9 @@ describe('消息流投影（同一 eventSource 快照）', () => {
     fireKey(editorOf(harness), 'Enter')
     expect(world.submit).toHaveBeenCalledTimes(1)
     act(() => {
-      world.eventWindow.set({
-        entries: [
-          {
-            type: 'event',
-            event: {
-              type: 'user/message',
-              seq: 1,
-              data: {
-                id: 'm1',
-                role: 'user',
-                content: [{ type: 'text', text: '首条' }],
-              },
-            },
-          },
-        ],
-      })
+      setEventWindow(world.eventWindow, [
+        userMessageEventOf({ seq: 1, id: 'm1', text: '首条' }),
+      ])
     })
     expect(q(harness, 'dscf-messages')).not.toBeNull()
   })
@@ -778,59 +673,44 @@ describe('消息流投影（同一 eventSource 快照）', () => {
 
 describe('活跃会话切换订阅重挂（bug 1d1e07af：订阅闩锁首会话）', () => {
   it('binding 变更 → 摘旧会话订阅、重挂新会话——新会话 state 发布驱动替身投影', async () => {
-    const actx1 = { tag: 'actx-1' }
-    const actx2 = { tag: 'actx-2' }
-    const state1 = storeOf(makeInputState({ draft: '旧会话稿' }))
-    const state2 = storeOf(makeInputState({ draft: '' }))
-    const eventWindow2 = storeOf<{ entries: EventEntryMirror[] }>({
-      entries: [],
+    const actx1 = stubCtx()
+    const actx2 = stubCtx()
+    const state1 = storeOf(inputStateOf({ draft: '旧会话稿' }))
+    const state2 = storeOf(inputStateOf())
+    const eventWindow2 = eventWindowOf([])
+    const face1 = sessionInputOf({
+      state: stateViewOf(state1),
+      setDraft: vi.fn(),
     })
-    const face1 = {
+    const face2 = sessionInputOf({
+      state: stateViewOf(state2),
       setDraft: vi.fn(),
-      submit: vi.fn(),
-      focus: vi.fn(),
-      state: {
-        getSnapshot: () => state1.getSnapshot(),
-        subscribe: (l: () => void) => state1.subscribe(l),
-      },
-    }
-    const face2 = {
-      setDraft: vi.fn(),
-      submit: vi.fn(),
-      focus: vi.fn(),
-      state: {
-        getSnapshot: () => state2.getSnapshot(),
-        subscribe: (l: () => void) => state2.subscribe(l),
-      },
-    }
-    const binding1 = {
+    })
+    const binding1 = bindingOf({
       sessionId: 's-1',
-      ctx: actx1,
-      eventSource: storeOf<{ entries: EventEntryMirror[] }>({ entries: [] }),
-    }
-    const binding2 = { sessionId: 's-2', ctx: actx2, eventSource: eventWindow2 }
-    let listSnap: unknown = {
-      byId: {
-        's-1': { id: 's-1', retainedBy: { mainView: 1 } },
-        's-2': { id: 's-2', retainedBy: { mainView: 0 } },
-      },
-    }
-    const listSubs = new Set<() => void>()
+      actx: actx1,
+      eventSource: eventWindowOf([]),
+    })
+    const binding2 = bindingOf({
+      sessionId: 's-2',
+      actx: actx2,
+      eventSource: eventWindow2,
+    })
+    const listStore = storeOf(
+      sessionListStateWith({
+        's-1': { retainedBy: { mainView: 1 } },
+        's-2': { retainedBy: { mainView: 0 } },
+      }),
+    )
     const services: DataFaceServices = {
-      sessions: {
+      sessions: sessionsOf({
         binding: (id: string) =>
           id === 's-1' ? binding1 : id === 's-2' ? binding2 : undefined,
-        list: {
-          getSnapshot: () => listSnap,
-          subscribe: (l: () => void) => (
-            listSubs.add(l),
-            () => listSubs.delete(l)
-          ),
-        },
-      },
+        list: listStore,
+      }),
       conversation: {
         input: {
-          for: (a: unknown) =>
+          for: (a: Context) =>
             a === actx1 ? face1 : a === actx2 ? face2 : undefined,
         },
       },
@@ -841,22 +721,27 @@ describe('活跃会话切换订阅重挂（bug 1d1e07af：订阅闩锁首会话�
       face.subscribe(() => fired.push(face.draftProjection().draft))
       // 切换活跃会话 s-1 → s-2（sessions.list 快照变更通知；重挂出通知循环微任务执行）
       await act(async () => {
-        listSnap = {
-          byId: {
-            's-1': { id: 's-1', retainedBy: { mainView: 0 } },
-            's-2': { id: 's-2', retainedBy: { mainView: 1 } },
-          },
-        }
-        Array.from(listSubs).forEach((listener) => listener())
+        listStore.set(
+          sessionListStateWith({
+            's-1': { retainedBy: { mainView: 0 } },
+            's-2': { retainedBy: { mainView: 1 } },
+          }),
+        )
         await Promise.resolve()
       })
       // 新会话 state 发布（官方 shell.publish 径）→ 须驱动替身
       act(() => {
-        state2.setSnapshot(
-          makeInputState({
+        state2.set(
+          inputStateOf({
             draft: '新会话稿',
             draftRev: 6,
-            occurrences: [{ start: 0, end: 5 }],
+            occurrences: [
+              occurrenceOf({
+                offset: 0,
+                length: 5,
+                clipboardText: '〔引用：甲〕',
+              }),
+            ],
           }),
         )
       })
@@ -871,36 +756,41 @@ describe('活跃会话切换订阅重挂（bug 1d1e07af：订阅闩锁首会话�
   })
 })
 
+function sessionListStateWith(
+  rows: Record<string, Partial<SessionSummaryLike>>,
+): SessionListState {
+  const byId: Record<string, SessionSummaryLike> = {}
+  for (const [id, overrides] of Object.entries(rows)) {
+    byId[id] = sessionSummaryOf(id, overrides)
+  }
+  return {
+    ids: Object.keys(byId).map(sessionIdOf),
+    byId,
+    phase: 'ready',
+    projectionsBySession: {},
+  }
+}
+type SessionSummaryLike = ReturnType<typeof sessionSummaryOf>
+
 // ─────────────────────────── 卸载竞态（bug 0b94b710） ───────────────────────────
 
 describe('dispose 后微任务重挂竞态守卫（bug 0b94b710）', () => {
   it('sessions.list 通知后立即 dispose：已排队微任务不重挂订阅、不触发 render', async () => {
-    const state = storeOf(makeInputState({ draft: '' }))
-    const faceImpl = {
+    const state = storeOf(inputStateOf())
+    const faceImpl = sessionInputOf({
+      state: stateViewOf(state),
       setDraft: vi.fn(),
-      submit: vi.fn(),
-      focus: vi.fn(),
-      state: {
-        getSnapshot: () => state.getSnapshot(),
-        subscribe: (l: () => void) => state.subscribe(l),
-      },
-    }
-    const binding = {
-      sessionId: 's-1',
-      ctx: { tag: 'actx' },
-      eventSource: storeOf<{ entries: EventEntryMirror[] }>({ entries: [] }),
-    }
-    const listStore = storeOf<unknown>({
-      byId: { 's-1': { id: 's-1', retainedBy: { mainView: 1 } } },
     })
+    const binding = bindingOf({
+      sessionId: 's-1',
+      actx: stubCtx(),
+      eventSource: eventWindowOf([]),
+    })
+    const listStore = storeOf(
+      sessionListStateWith({ 's-1': { retainedBy: { mainView: 1 } } }),
+    )
     const services: DataFaceServices = {
-      sessions: {
-        binding: () => binding,
-        list: {
-          getSnapshot: () => listStore.getSnapshot(),
-          subscribe: (l: () => void) => listStore.subscribe(l),
-        },
-      },
+      sessions: sessionsOf({ binding, list: listStore }),
       conversation: { input: { for: () => faceImpl } },
     }
     const face = createSuperComposerDataFace(services)
@@ -910,15 +800,15 @@ describe('dispose 后微任务重挂竞态守卫（bug 0b94b710）', () => {
     })
     expect(renders).toBe(0)
     // 通知 sessions.list → 已排微任务；随后立即 dispose（卸载竞态窗口）
-    listStore.setSnapshot({
-      byId: { 's-1': { id: 's-1', retainedBy: { mainView: 2 } } },
-    })
+    listStore.set(
+      sessionListStateWith({ 's-1': { retainedBy: { mainView: 2 } } }),
+    )
     face.dispose()
     // 微任务推进：dispose 后已排队微任务不得执行 attachSessionSubs / listener
     await Promise.resolve()
     await Promise.resolve()
     // 零重挂判据：state store 上无替身订阅残留——发布不触达 listener
-    state.setSnapshot(makeInputState({ draft: 'dispose 后变更' }))
+    state.set(inputStateOf({ draft: 'dispose 后变更' }))
     expect(renders).toBe(0)
   })
 })
@@ -927,21 +817,22 @@ describe('dispose 后微任务重挂竞态守卫（bug 0b94b710）', () => {
 
 describe('纯函数边角', () => {
   it('activeSessionIdOf：retainedBy.mainView 在留行；形状漂移 = undefined', () => {
-    const listOf = (byId: unknown): unknown => ({
-      getSnapshot: () => ({ byId }),
-    })
     expect(
       activeSessionIdOf(
-        listOf({ a: { id: 'a', retainedBy: { mainView: 2 } } }),
+        sessionListOf({
+          a: sessionSummaryOf('a', { retainedBy: { mainView: 2 } }),
+        }),
       ),
     ).toBe('a')
     expect(
       activeSessionIdOf(
-        listOf({ a: { id: 'a', retainedBy: { mainView: 0 } } }),
+        sessionListOf({
+          a: sessionSummaryOf('a', { retainedBy: { mainView: 0 } }),
+        }),
       ),
     ).toBeUndefined()
-    expect(activeSessionIdOf(null)).toBeUndefined()
     expect(activeSessionIdOf(undefined)).toBeUndefined()
+    expect(activeSessionIdOf(driftedList())).toBeUndefined()
   })
 
   it('projectEventWindow：空窗口 / 非消息事件 = 空投影不抛', () => {
@@ -951,97 +842,89 @@ describe('纯函数边角', () => {
     })
     expect(
       projectEventWindow({
-        entries: [
-          { type: 'event', event: { type: 'turn/start', seq: 1, data: {} } },
-        ],
+        entries: [turnStartEntryOf(1, 1)],
       }).messages,
     ).toEqual([])
   })
 })
 
 describe('1.41 标题栏左侧会话标题（sessions.list title/displayTitle 口径）', () => {
-  const listOf = (byId: unknown): unknown => ({ getSnapshot: () => ({ byId }) })
-
   it('sessionTitleOf：durable title 优先；未命名回落 displayTitle（官方侧栏同口径）', () => {
     expect(
       sessionTitleOf(
-        listOf({
-          s1: {
-            id: 's1',
+        sessionListOf({
+          s1: sessionSummaryOf('s1', {
             title: '重命名后',
             displayTitle: '重命名后',
             retainedBy: { mainView: 1 },
-          },
+          }),
         }),
       ),
     ).toBe('重命名后')
     expect(
       sessionTitleOf(
-        listOf({
-          s1: {
-            id: 's1',
+        sessionListOf({
+          s1: sessionSummaryOf('s1', {
             displayTitle: 'proj-basename',
             retainedBy: { mainView: 1 },
-          },
+          }),
         }),
       ),
     ).toBe('proj-basename')
     // 官方 manager 投影保证 displayTitle 在场；双缺 = 回空串（fail-soft）
-    expect(
-      sessionTitleOf(listOf({ s1: { id: 's1', retainedBy: { mainView: 1 } } })),
-    ).toBe('')
+    expect(sessionTitleOf(sessionListOf({ s1: sessionSummaryOf('s1') }))).toBe(
+      '',
+    )
   })
 
   it('sessionTitleOf：非活跃行不取；快照/形状缺席 = 空串不抛', () => {
     expect(
       sessionTitleOf(
-        listOf({
-          s1: { id: 's1', title: '主会话', retainedBy: { mainView: 1 } },
-          s2: { id: 's2', title: '后台会话', retainedBy: { mainView: 0 } },
+        sessionListOf({
+          s1: sessionSummaryOf('s1', {
+            title: '主会话',
+            retainedBy: { mainView: 1 },
+          }),
+          s2: sessionSummaryOf('s2', {
+            title: '后台会话',
+            retainedBy: { mainView: 0 },
+          }),
         }),
       ),
     ).toBe('主会话')
-    expect(sessionTitleOf(null)).toBe('')
     expect(sessionTitleOf(undefined)).toBe('')
-    expect(sessionTitleOf({})).toBe('')
+    expect(sessionTitleOf(driftedList())).toBe('')
   })
 
   it('titleProjection/miniComposerPropsOf：标题注入 props.title；重命名经 list 通知后投影更新', async () => {
     const world = makeWorld()
-    const listStore = storeOf({
-      byId: {
+    const listStore = storeOf(
+      sessionListStateWith({
         s1: {
-          id: 's1',
           title: '首会话',
           displayTitle: '首会话',
           retainedBy: { mainView: 1 },
         },
-      },
-    })
-    world.services.sessions = {
-      binding: world.services.sessions!.binding,
-      list: {
-        getSnapshot: () => listStore.getSnapshot(),
-        subscribe: (l: () => void) => listStore.subscribe(l),
-      },
-    }
+      }),
+    )
+    const binding = world.binding
+    world.services.sessions = sessionsOf({ binding, list: listStore })
     const face = createSuperComposerDataFace(world.services)
     try {
       expect(face.titleProjection()).toBe('首会话')
       expect(miniComposerPropsOf(face).title).toBe('首会话')
 
       // 活跃会话切换：list 快照换代 → 投影随行
-      listStore.setSnapshot({
-        byId: {
-          s1: { id: 's1', title: '首会话', retainedBy: { mainView: 0 } },
+      listStore.set(
+        sessionListStateWith({
+          s1: { title: '首会话', retainedBy: { mainView: 0 } },
           s2: {
-            id: 's2',
             title: '切到的会话',
             displayTitle: '切到的会话',
             retainedBy: { mainView: 1 },
           },
-        },
-      })
+        }),
+      )
       expect(face.titleProjection()).toBe('切到的会话')
 
       // 重命名：官方 manager rename → list 投影列更新 → 通知扇出后重读
@@ -1049,17 +932,16 @@ describe('1.41 标题栏左侧会话标题（sessions.list title/displayTitle �
       const off = face.subscribe(() => {
         notified += 1
       })
-      listStore.setSnapshot({
-        byId: {
-          s1: { id: 's1', title: '首会话', retainedBy: { mainView: 0 } },
+      listStore.set(
+        sessionListStateWith({
+          s1: { title: '首会话', retainedBy: { mainView: 0 } },
           s2: {
-            id: 's2',
             title: '重命名后的标题',
             displayTitle: '重命名后的标题',
             retainedBy: { mainView: 1 },
           },
-        },
-      })
+        }),
+      )
       await Promise.resolve()
       expect(notified, 'list 通知扇出（订阅链驱动实时更新）').toBeGreaterThan(0)
       expect(miniComposerPropsOf(face).title).toBe('重命名后的标题')
@@ -1071,10 +953,7 @@ describe('1.41 标题栏左侧会话标题（sessions.list title/displayTitle �
 
   it('会话缺席（binding 不可寻）= 标题空投影不抛', () => {
     const world = makeWorld()
-    world.services.sessions = {
-      binding: () => undefined,
-      list: { getSnapshot: () => ({ byId: {} }) },
-    }
+    world.services.sessions = sessionsOf()
     const face = createSuperComposerDataFace(world.services)
     expect(face.titleProjection()).toBe('')
     expect(miniComposerPropsOf(face).title).toBe('')

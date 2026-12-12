@@ -6,6 +6,7 @@ import {
   documentActivityFromDocument,
 } from '../ui/document-activity.js'
 import { superComposerClient } from '../ui/index.js'
+import { sessionsOf, testCtx } from './support/index.js'
 
 const tick = (): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, 0))
@@ -28,27 +29,11 @@ function setFullscreenMarker(on: boolean): void {
   }
 }
 
-const sessionsStub = {
-  list: { getSnapshot: () => ({ byId: {} }) },
-  binding: () => undefined,
-}
-
 function stubCtx(): {
   ctx: import('@deepseek-ai/cordis').Context
-  effects: Array<() => unknown>
+  effects: Array<() => () => void>
 } {
-  const effects: Array<() => unknown> = []
-  const ctx: Record<string, unknown> = {
-    effect: (execute: () => unknown) => {
-      effects.push(execute)
-      return undefined
-    },
-    sessions: sessionsStub,
-  }
-  return {
-    ctx: ctx as unknown as import('@deepseek-ai/cordis').Context,
-    effects,
-  }
+  return testCtx({ sessions: sessionsOf() })
 }
 
 /** 造 dockkit 布局面 + 可见 content（可选挂文档体锚）。 */
@@ -191,7 +176,7 @@ describe('1.39 可见性合取（apply 正门 + MutationObserver 扇出）', () 
         '切走文档 tab 须隐藏',
       ).toBeNull()
     } finally {
-      if (effects.length > 0) (effects[0]!() as () => void)()
+      if (effects.length > 0) effects[0]!()()
       panel.remove()
       surface.remove()
       setFullscreenMarker(false)
@@ -252,7 +237,7 @@ describe('1.39 可见性合取（apply 正门 + MutationObserver 扇出）', () 
         '新会话文档锚落位须回挂',
       ).not.toBeNull()
     } finally {
-      if (effects.length > 0) (effects[0]!() as () => void)()
+      if (effects.length > 0) effects[0]!()()
       panel.remove()
       surface.remove()
       setFullscreenMarker(false)
@@ -267,7 +252,7 @@ describe('1.39 可见性合取（apply 正门 + MutationObserver 扇出）', () 
       await tick()
       expect(document.querySelector('[data-testid="dscf-root"]')).not.toBeNull()
     } finally {
-      if (effects.length > 0) (effects[0]!() as () => void)()
+      if (effects.length > 0) effects[0]!()()
       setFullscreenMarker(false)
     }
   })

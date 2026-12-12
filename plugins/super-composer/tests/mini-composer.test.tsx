@@ -18,8 +18,9 @@ import {
 } from '../ui/mini-composer.js'
 import { SUPER_COMPOSER_CSS } from '../ui/styles.js'
 import type { SuperComposerDataFace } from '../ui/data-face.js'
-import type { InputStateMirror } from '../ui/data-face.js'
-;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
+import type { InputState } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import { inputStateOf } from './support/index.js'
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
 interface Harness {
   root: Root
@@ -29,25 +30,16 @@ interface Harness {
 }
 
 /** 替身数据面桩（单订阅者——notify 手动扇出；state 由用例直改后 notify）。 */
-function makeFace(
-  initial?: Partial<InputStateMirror>,
-): SuperComposerDataFace & {
-  state: InputStateMirror
+function makeFace(initial?: Partial<InputState>): SuperComposerDataFace & {
+  state: InputState
   notify(): void
-  setDraft: ReturnType<typeof vi.fn>
-  submit: ReturnType<typeof vi.fn>
-  trackMention: ReturnType<typeof vi.fn>
+  setDraft: ReturnType<typeof vi.fn<(text: string) => void>>
+  submit: ReturnType<typeof vi.fn<() => void>>
+  trackMention: ReturnType<typeof vi.fn<(draft: string, caret: number) => void>>
 } {
   let listener: (() => void) | null = null
   const face = {
-    state: {
-      draft: '',
-      draftRev: 0,
-      phase: 'plain' as const,
-      occurrences: [],
-      queue: [],
-      ...initial,
-    },
+    state: inputStateOf(initial),
     notify() {
       listener?.()
     },
@@ -67,8 +59,10 @@ function makeFace(
       }
     }),
     insertReference: () => false,
+    insertText: () => false,
     submit: vi.fn(),
     streamProjection: () => ({ messages: [], streaming: false }),
+    titleProjection: () => '',
     mention: () => undefined,
     trackMention: vi.fn(),
     subscribe(l: () => void) {
@@ -80,7 +74,7 @@ function makeFace(
     syncSubscriptions: () => true,
     dispose: () => undefined,
   }
-  return face as never
+  return face
 }
 
 function baseProps(): MiniComposerProps {

@@ -1,0 +1,13 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "allowJs": true,
+    "types": ["node", "vitest/globals"],
+    "jsx": "react-jsx",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"]
+  },
+  "include": ["ui", "tests"],
+  "exclude": ["dist"],
+  "references": [{ "path": "./tsconfig.client.json" }, { "path": "../../lib/ui" }]
+}

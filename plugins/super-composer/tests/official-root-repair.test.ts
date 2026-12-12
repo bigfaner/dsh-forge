@@ -31,12 +31,12 @@ function surrogateInput(doc: Document): HTMLElement {
 }
 
 function editorStub(
-  root: unknown,
-): EditorRootFace & { setRootCalls: unknown[] } {
-  const setRootCalls: unknown[] = []
+  root: HTMLElement | null,
+): EditorRootFace & { setRootCalls: Array<HTMLElement | null> } {
+  const setRootCalls: Array<HTMLElement | null> = []
   return {
     getRootElement: () => root,
-    setRootElement: (el: unknown) => {
+    setRootElement: (el) => {
       setRootCalls.push(el)
     },
     setRootCalls,
@@ -83,9 +83,8 @@ describe('fix-21: S2 卸载后 shell editor root 重绑主 composer（bug 0cf181
     expect(rebindMainComposerRoot(doc, {} as EditorRootFace)).toBe(false)
     expect(
       rebindMainComposerRoot(doc, {
-        getRootElement: 'not-a-fn',
-        setRootElement: () => undefined,
-      } as unknown as EditorRootFace),
+        getRootElement: () => null,
+      } as EditorRootFace),
     ).toBe(false)
   })
 

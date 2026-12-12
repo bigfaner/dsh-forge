@@ -22,7 +22,7 @@ export interface FullscreenTabInfoLike {
  * 布尔逐值透传；形状漂移（缺字段/非布尔/非对象）= undefined（交由兜底接管）。
  */
 export function fullscreenFromTabInfo(
-  info: FullscreenTabInfoLike | undefined,
+  info: FullscreenTabInfoLike | undefined | null,
 ): boolean | undefined {
   if (typeof info !== 'object' || info === null) return undefined
   const value = info.sidebar?.fullscreen
@@ -39,9 +39,9 @@ export const DOM_FULLSCREEN_SELECTORS: readonly string[] = [
   '[data-sidebar-right-panel="fullscreen"]',
 ]
 
-/** 兜底 DOM 窄面（真实 Document 与测试桩同型——不锁 Document 全量形状） */
+/** 兜底 DOM 窄面（真实 Document 与测试桩同型——只消费命中计数，不锁 Document 全量形状） */
 export interface FullscreenDom {
-  querySelectorAll(selectors: string): ArrayLike<Element>
+  querySelectorAll(selectors: string): { readonly length: number }
 }
 
 /**

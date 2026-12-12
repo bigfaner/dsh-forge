@@ -10,14 +10,16 @@
 // fake 官方 world 按官方源码核销语义铸造（ui-conversation 0.2.0-rc.2 facade.ts /
 // runtime.ts）：setDraft 纯文本整稿替换（occurrences 清零）、insertReference span
 // 覆盖域替换 chip（$replaceDetectSpanWithNodes）、insert-text bail 按 detect span 插文本。
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi, type Mock } from 'vitest'
 import {
   $getRoot,
   $getSelection,
+  $isElementNode,
   $isRangeSelection,
   $isTextNode,
 } from 'lexical'
 import { tailSpanOf } from '@dsh-forge/lib-ui/composer-span'
+import type { Occurrence } from '../ui/official-input/contract/draft-editor.js'
 import {
   createSuperComposerDataFace,
   type DataFaceServices,
@@ -28,6 +30,14 @@ import {
   detectOffsetAtClipboardOffset,
   type DraftSyncFace,
 } from '../ui/official-input/surrogate-composer.js'
+import {
+  bailOf,
+  bindingOf,
+  occurrenceOf,
+  sessionSummaryOf,
+  sessionsOf,
+  stubCtx,
+} from './support/index.js'
 
 // ─────────────────────────── fake 官方草稿机（官方语义） ───────────────────────────
 
@@ -36,40 +46,28 @@ const QUOTE_TOKEN_RE = /〔引用：([^〕\n]*)〕/g
 interface FakeOfficial {
   draft: string
   draftRev: number
-  occurrences: readonly {
-    offset: number
-    length: number
-    clipboardText: string
-    source?: string
-    ref?: string
-    label?: string
-  }[]
+  occurrences: Occurrence[]
   /** setDraft spy（断言回写径） */
   setDraftCalls: string[]
   /** occurrences 投影是否带 chip 真值（legacy 无 ref 面测试旗标） */
   withChipTruth: boolean
 }
 
-function occurrencesOf(
-  draft: string,
-  withChipTruth: boolean,
-): FakeOfficial['occurrences'] {
-  const out: NonNullable<FakeOfficial['occurrences']> = []
+function occurrencesOf(draft: string, withChipTruth: boolean): Occurrence[] {
+  const out: Occurrence[] = []
   for (const match of draft.matchAll(QUOTE_TOKEN_RE)) {
     const clipboardText = match[0]
     const label = match[1] ?? ''
     out.push(
-      withChipTruth
-        ? // 官方 $projectComposer 投影带 chip 真值（source/ref/label/clipboardText）
-          {
-            source: 'quote',
-            ref: `quote:${label}`,
-            offset: match.index,
-            length: clipboardText.length,
-            label,
-            clipboardText,
-          }
-        : { offset: match.index, length: clipboardText.length, clipboardText },
+      occurrenceOf({
+        offset: match.index,
+        length: clipboardText.length,
+        clipboardText,
+        ...(withChipTruth
+          ? // 官方 $projectComposer 投影带 chip 真值（source/ref/label）
+            { source: 'quote', ref: `quote:${label}`, label }
+          : { source: '', ref: '', label: '' }),
+      }),
     )
   }
   return out
@@ -138,28 +136,56 @@ function officialInsertText(
   official.draftRev += 1
 }
 
+interface BailPayload {
+  text?: string
+  reference?: {
+    source: string
+    ref: string
+    label: string
+    clipboardText: string
+  }
+  span?: { start: number; end: number; draftRev: number }
+}
+
 /** 替身数据面桩（模型消费切片——直连 fake 官方机）。 */
 function faceStubOf(
   official: FakeOfficial,
-  bailSpy?: ReturnType<typeof vi.fn>,
+  bailSpy?: Mock<(name: string, payload: BailPayload) => void>,
 ): DraftSyncFace & {
-  setDraft: ReturnType<typeof vi.fn>
-  insertText: ReturnType<typeof vi.fn>
-  insertReference: ReturnType<typeof vi.fn>
+  setDraft: Mock<(text: string) => void>
+  insertText: Mock<
+    (
+      text: string,
+      span: { start: number; end: number; draftRev: number },
+    ) => boolean
+  >
+  insertReference: Mock<
+    (
+      reference: {
+        source: string
+        ref: string
+        label: string
+        clipboardText: string
+      },
+      span: { start: number; end: number; draftRev: number },
+    ) => boolean
+  >
   notify(): void
 } {
   let listener: (() => void) | null = null
-  const state = () => ({
+  const state = (): ReturnType<typeof officialStateOf> => officialStateOf()
+  const officialStateOf = () => ({
     draft: official.draft,
     draftRev: official.draftRev,
     phase: 'plain' as const,
+    attachmentIds: [],
     occurrences: official.occurrences,
     queue: [],
   })
   const face = {
     state,
     notify: () => listener?.(),
-    inputState: state,
+    inputState: officialStateOf,
     setDraft: vi.fn((text: string) => officialSetDraft(official, text)),
     insertText: vi.fn(
       (
@@ -198,6 +224,7 @@ function faceStubOf(
     ),
     trackMention: vi.fn(),
     mention: () => undefined,
+    submit: vi.fn(),
     subscribe(l: () => void) {
       listener = l
       return () => {
@@ -213,7 +240,7 @@ function faceStubOf(
 describe('fix-19: 复制件编辑回写不摧毁官方 chip 真值（bug 65b8e9d0）', () => {
   it('引用 chip 在稿时复制件端打字 → 官方草稿保 chip（occurrences 不清零、bail insert-text 正门）', () => {
     const official = makeOfficial()
-    const bailSpy = vi.fn()
+    const bailSpy = vi.fn<(name: string, payload: BailPayload) => void>()
     const face = faceStubOf(official, bailSpy)
     const model = new SurrogateComposerModel(face, () => {})
     model.start()
@@ -359,7 +386,13 @@ describe('fix-19: 回写增量纯函数', () => {
 
   it('detectOffsetAtClipboardOffset：clipboard → detect 平面换算（chip 坍缩 1 字符）', () => {
     // 草稿 = 〔引用：文档摘要〕(8 字符 clipboard → 1 detect) + "hi"
-    const occ = [{ offset: 0, length: 8, clipboardText: '〔引用：文档摘要〕' }]
+    const occ = [
+      occurrenceOf({
+        offset: 0,
+        length: 8,
+        clipboardText: '〔引用：文档摘要〕',
+      }),
+    ]
     expect(detectOffsetAtClipboardOffset('〔引用：文档摘要〕hi', occ, 10)).toBe(
       3,
     )
@@ -389,56 +422,27 @@ function realFaceWorld() {
     official.draftRev += 1
     notify()
   }
-  const ctx = {}
-  const state = {
-    getSnapshot: () => ({
-      draft: official.draft,
-      draftRev: official.draftRev,
-      phase: 'plain' as const,
-      occurrences: official.occurrences,
-      queue: [],
-    }),
-    subscribe: (l: () => void) => {
-      listeners.add(l)
-      return () => {
-        listeners.delete(l)
-      }
-    },
-  }
-  const bail = vi.fn(
-    (_ctx: unknown, name: string, req: unknown): true | undefined => {
-      if (name === 'slash/input-insert-reference') {
-        const { reference, span } = req as {
-          reference: { clipboardText: string }
-          span: { start: number; end: number; draftRev: number }
-        }
-        if (span.draftRev !== official.draftRev) return undefined // 官方 span-CAS
-        official.draft =
-          official.draft.slice(0, span.start) +
-          reference.clipboardText +
-          official.draft.slice(span.end)
-        publish()
-        return true
-      }
-      return undefined
-    },
-  )
+  const bail = bailOf((record) => {
+    if (record.name !== 'slash/input-insert-reference') return undefined
+    if (!('reference' in record.request)) return undefined
+    const { reference, span } = record.request
+    if (span.draftRev !== official.draftRev) return undefined // 官方 span-CAS
+    official.draft =
+      official.draft.slice(0, span.start) +
+      reference.clipboardText +
+      official.draft.slice(span.end)
+    publish()
+    return true
+  })
   const services: DataFaceServices = {
-    sessions: {
-      binding: () => ({
+    sessions: sessionsOf({
+      byId: { s1: sessionSummaryOf('s1', { retainedBy: { mainView: 1 } }) },
+      binding: bindingOf({
         sessionId: 's1',
-        ctx,
-        eventSource: {
-          getSnapshot: () => ({ entries: [] as never[] }),
-          subscribe: () => () => undefined,
-        },
+        actx: stubCtx(),
+        eventSource: eventSourceWithNoEntries(),
       }),
-      list: {
-        getSnapshot: () => ({
-          byId: { s1: { id: 's1', retainedBy: { mainView: 1 } } },
-        }),
-      },
-    },
+    }),
     conversation: {
       input: {
         for: () => ({
@@ -448,13 +452,49 @@ function realFaceWorld() {
           },
           submit: () => undefined,
           focus: () => undefined,
-          state,
+          insertQuote: () => false,
+          addAttachments: () => false,
+          removeAttachment: () => false,
+          pruneAttachments: () => undefined,
+          notify: () => undefined,
+          beginCommand: () => false,
+          insertReference: () => false,
+          state: {
+            getSnapshot: () => ({
+              draft: official.draft,
+              draftRev: official.draftRev,
+              phase: 'plain' as const,
+              attachmentIds: [],
+              occurrences: official.occurrences,
+              queue: [],
+            }),
+            subscribe: (l: () => void) => {
+              listeners.add(l)
+              return () => {
+                listeners.delete(l)
+              }
+            },
+            set: () => undefined,
+            update: () => undefined,
+          },
         }),
       },
     },
-    bail: bail as unknown as DataFaceServices['bail'],
+    bail,
   }
   return { official, face: createSuperComposerDataFace(services), bail, notify }
+}
+
+function eventSourceWithNoEntries() {
+  return {
+    getSnapshot: () => ({
+      entries: [],
+      hasMore: false,
+      revision: 0,
+      change: { kind: 'replace', entries: [] } as const,
+    }),
+    subscribe: () => () => undefined,
+  }
 }
 
 describe('fix-28: Backspace 删 chip 收敛（真实 data-face insertReference span 尊重）', () => {
@@ -502,10 +542,12 @@ describe('fix-28: Backspace 删 chip 收敛（真实 data-face insertReference s
       },
       { start: 2, end: 8, draftRev: 0 },
     )
-    const req = bail.mock.calls[0]?.[2] as {
-      span: { start: number; end: number; draftRev: number }
+    expect(bail.calls).toHaveLength(1)
+    const record = bail.calls[0]!
+    if (!('reference' in record.request)) {
+      throw new Error('expected insert-reference request')
     }
-    expect(req.span).toEqual({ start: 2, end: 8, draftRev: 0 })
+    expect(record.request.span).toEqual({ start: 2, end: 8, draftRev: 0 })
   })
 })
 
@@ -522,26 +564,22 @@ describe('fix-28: Backspace 删 chip 收敛（真实 data-face insertReference s
  * 测量前提缺席）：按 deleteCharacter 扩展后的等价 RangeSelection 驱动共享删除原语
  * removeText——文本单元 = 尾字符；chip = 尾节点整体。 */
 function backspaceUnitAtEnd(editor: {
-  update: (fn: () => void, opts?: unknown) => void
+  update: (fn: () => void, opts?: { discrete?: true }) => void
 }): 'text' | 'chip' | 'noop' {
   let kind: 'text' | 'chip' | 'noop' = 'noop'
   editor.update(
     () => {
       const root = $getRoot()
       const para = root.getLastChild()
-      if (para === null || !('getChildren' in para)) return
-      const kids = (
-        para as { getChildren: () => { getKey(): string }[] }
-      ).getChildren()
+      if (para === null || !$isElementNode(para)) return
+      const kids = para.getChildren()
       const last = kids[kids.length - 1]
       if (last === undefined) return
       const selection = $getSelection()
       if (!$isRangeSelection(selection)) return
       const paraKey = para.getKey()
-      if ($isTextNode(last as never)) {
-        const size = (
-          last as unknown as { getTextContentSize(): number }
-        ).getTextContentSize()
+      if ($isTextNode(last)) {
+        const size = last.getTextContentSize()
         if (size === 0) return
         selection.anchor.set(last.getKey(), size - 1, 'text')
         selection.focus.set(last.getKey(), size, 'text')
@@ -605,7 +643,11 @@ describe('fix-19: data-face tailSpanOf 对齐 detect 平面（043166fc 同源漂
       draft,
       draftRev: 4,
       occurrences: [
-        { offset: 0, length: 9, clipboardText: '〔引用：文档摘要〕' } as never,
+        occurrenceOf({
+          offset: 0,
+          length: 9,
+          clipboardText: '〔引用：文档摘要〕',
+        }),
       ],
     })
     expect(span).toEqual({ start: 2, end: 2, draftRev: 4 })

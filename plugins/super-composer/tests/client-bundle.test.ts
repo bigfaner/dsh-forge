@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
   clientBundleHarness,
+  type ClientPluginFace,
   type StubElement,
 } from '../../../tests/support/client-bundle-harness.js'
 import {
@@ -65,7 +66,10 @@ describe('client bundle 装载契约（官方 clientBundle 配方）', () => {
       exports.default?.inject,
       '必需服务静态 inject 声明（sessions 缺席 = cordis 挂起等待 provide）',
     ).toEqual(['sessions'])
-    expect(exports.superComposerClient?.inject).toEqual(['sessions'])
+    expect(
+      (exports as { superComposerClient?: ClientPluginFace })
+        .superComposerClient?.inject,
+    ).toEqual(['sessions'])
     expect(
       [...new Set(requested)].filter(
         (spec) => !PLATFORM_MODULES.includes(spec),

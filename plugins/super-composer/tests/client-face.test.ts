@@ -6,15 +6,25 @@ import {
   wireSuperComposerClient,
 } from '../ui/index.js'
 import { createFullscreenTracker } from '../ui/fullscreen.js'
+import {
+  stubCtx,
+  setGlobalDocument,
+  windowDocumentOf,
+} from './support/index.js'
 
 /**
  * client face 组装单测：组合 apply 契约（返回值铁律 + fail-soft）+ 接线本体
  * wireSuperComposerClient 的 tracker 在场性判读与撤销聚合。
  */
 
-/** 最小 cordis ctx 桩（effect 缝可选拼装）。 */
-function stubCtx(effect?: (execute: () => unknown) => unknown): Context {
-  return (effect === undefined ? {} : { effect }) as unknown as Context
+function brokenEffectCtx(): Context {
+  const ctx = stubCtx()
+  return new Proxy(ctx, {
+    get(target, prop) {
+      if (prop === 'effect') throw new Error('boom')
+      return Reflect.get(target, prop, target)
+    },
+  })
 }
 
 describe('组合 apply 契约（装载器正门）', () => {
@@ -31,23 +41,14 @@ describe('组合 apply 契约（装载器正门）', () => {
     const errorSpy = vi
       .spyOn(console, 'error')
       .mockImplementation(() => undefined)
-    // 挂最小 document 桩使装配走到 effect 缝——effect getter 抛错须被 apply 捕获降级
-    const globals = globalThis as typeof globalThis & Record<string, unknown>
-    const previousDocument = globals.document
-    globals.document = {
-      querySelectorAll: () => [],
-      head: { appendChild: () => undefined },
-    }
-    const brokenCtx = {
-      get effect() {
-        throw new Error('boom')
-      },
-    } as unknown as Context
+    // 挂真实最小 document 使装配走到 effect 缝——effect getter 抛错须被 apply 捕获降级
+    const previousDocument = (globalThis as { document?: Document }).document
+    setGlobalDocument(windowDocumentOf())
     try {
-      expect(() => superComposerClient.apply(brokenCtx)).not.toThrow()
+      expect(() => superComposerClient.apply(brokenEffectCtx())).not.toThrow()
       expect(errorSpy).toHaveBeenCalled()
     } finally {
-      globals.document = previousDocument
+      setGlobalDocument(previousDocument)
       errorSpy.mockRestore()
     }
   })
@@ -63,24 +64,29 @@ describe('接线本体 wireSuperComposerClient', () => {
   })
 
   it('effect 缝在场 = disposer 挂 ctx.effect（fiber unload 自动执行）', () => {
-    // 挂最小 document 桩使 tracker 装配成立（Node 求值环境默认无 document）
-    const globals = globalThis as typeof globalThis & Record<string, unknown>
-    const previousDocument = globals.document
-    globals.document = {
-      querySelectorAll: () => [],
-      head: { appendChild: () => undefined },
-    }
-    const mounted: Array<() => () => void> = []
+    // 挂真实最小 document 使 tracker 装配成立（Node 求值环境默认无 document）
+    const previousDocument = (globalThis as { document?: Document }).document
+    setGlobalDocument(windowDocumentOf())
+    const executed: Array<() => () => void> = []
     try {
-      const face = wireSuperComposerClient(
-        stubCtx((execute) => void mounted.push(execute)),
-      )
-      expect(mounted.length).toBe(1)
+      const ctx = new Proxy(stubCtx(), {
+        get(target, prop) {
+          if (prop === 'effect') {
+            return (execute: () => () => void) => {
+              executed.push(execute)
+              return () => Promise.resolve()
+            }
+          }
+          return Reflect.get(target, prop, target)
+        },
+      })
+      const face = wireSuperComposerClient(ctx)
+      expect(executed.length).toBe(1)
       // 模拟 fiber unload：执行 effect 产物 disposer → face dispose 被间接调用
-      expect(() => mounted[0]!()).not.toThrow()
+      expect(() => executed[0]!()).not.toThrow()
       expect(() => face.dispose()).not.toThrow() // 幂等（已 dispose）
     } finally {
-      globals.document = previousDocument
+      setGlobalDocument(previousDocument)
     }
   })
 })
