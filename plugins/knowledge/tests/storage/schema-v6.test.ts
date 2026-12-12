@@ -1,6 +1,7 @@
 // DDL v6 单测（stage③ 1.3——提案 §2.2 KNOWLEDGE_DOMAINS）：v5→v6 迁移与降级往返、
 // rebuild 域对账三径（补行/简介保留/超集清除——与 entries 重建同事务）、register 首跑
 // 同径批量初始化、注销径应用层级联（registry.remove 手删 ws_path 域行）。
+import type { SQLInputValue } from 'node:sqlite'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -45,7 +46,7 @@ function domainRows(db: Database.Database, wsPath?: string): DomainRow[] {
   return wsPath === undefined
     ? db
         .prepare<
-          unknown[],
+          SQLInputValue | undefined,
           DomainRow
         >(`SELECT ws_path, domain, description, updated_at FROM knowledge_domains ORDER BY ws_path, domain`)
         .all()
@@ -79,14 +80,14 @@ describe('DDL v6（KNOWLEDGE_DOMAINS 迁移线）', () => {
     expect(
       db
         .prepare<
-          unknown[],
+          SQLInputValue | undefined,
           { v: number }
         >(`SELECT MAX(version) AS v FROM schema_meta`)
         .get(),
     ).toEqual({ v: 7 }) // v7 起 6 为历史版本行（stage④ 1.3）
     const cols = db
       .prepare<
-        unknown[],
+        SQLInputValue | undefined,
         { name: string; notnull: number; pk: number }
       >(`PRAGMA table_info(knowledge_domains)`)
       .all()
@@ -105,7 +106,7 @@ describe('DDL v6（KNOWLEDGE_DOMAINS 迁移线）', () => {
     expect(
       db
         .prepare<
-          unknown[],
+          SQLInputValue | undefined,
           { n: number }
         >(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name='knowledge_domains'`)
         .get(),
@@ -113,7 +114,7 @@ describe('DDL v6（KNOWLEDGE_DOMAINS 迁移线）', () => {
     expect(
       db
         .prepare<
-          unknown[],
+          SQLInputValue | undefined,
           { v: number }
         >(`SELECT MAX(version) AS v FROM schema_meta`)
         .get(),
@@ -125,7 +126,7 @@ describe('DDL v6（KNOWLEDGE_DOMAINS 迁移线）', () => {
     expect(
       db2
         .prepare<
-          unknown[],
+          SQLInputValue | undefined,
           { v: number }
         >(`SELECT MAX(version) AS v FROM schema_meta`)
         .get(),
@@ -136,7 +137,7 @@ describe('DDL v6（KNOWLEDGE_DOMAINS 迁移线）', () => {
     expect(
       db2
         .prepare<
-          unknown[],
+          SQLInputValue | undefined,
           { n: number }
         >(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name='knowledge_domains'`)
         .get(),
@@ -144,7 +145,7 @@ describe('DDL v6（KNOWLEDGE_DOMAINS 迁移线）', () => {
     expect(
       db2
         .prepare<
-          unknown[],
+          SQLInputValue | undefined,
           { v: number }
         >(`SELECT MAX(version) AS v FROM schema_meta`)
         .get(),

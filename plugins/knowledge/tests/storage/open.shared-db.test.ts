@@ -5,6 +5,7 @@
 // 修复处方 = fix-3 task-loop 同配方（lib/db 单源）：openKnowledgeDatabase 经 lib/db
 // openDatabase domain 模式——版本行/指纹行按 knowledge 域分域写，异域行零触碰；单装
 // 自持库行为零变化（既有 storage 测试全绿）。
+import type { SQLInputValue } from 'node:sqlite'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -61,7 +62,7 @@ describe('knowledge 写侧域内写（bug 34645ce2）', () => {
     const db = openKnowledgeDatabase(file)
     try {
       const tables = db
-        .prepare<unknown[], { name: string }>(
+        .prepare<SQLInputValue | undefined, { name: string }>(
           `SELECT name FROM sqlite_master WHERE type='table' ORDER BY name`,
         )
         .all()
@@ -77,7 +78,7 @@ describe('knowledge 写侧域内写（bug 34645ce2）', () => {
       // 版本行按域写（上限版本在 knowledge 域线），spec 异域行原样保留
       const rows = db
         .prepare<
-          unknown[],
+          SQLInputValue | undefined,
           { domain: string; version: number }
         >(`SELECT domain, version FROM schema_meta ORDER BY domain, version`)
         .all()
@@ -96,7 +97,7 @@ describe('knowledge 写侧域内写（bug 34645ce2）', () => {
     const again = openKnowledgeDatabase(file)
     const rows = again
       .prepare<
-        unknown[],
+        SQLInputValue | undefined,
         { domain: string; version: number }
       >(`SELECT domain, version FROM schema_meta WHERE domain != ''`)
       .all()
@@ -119,7 +120,7 @@ describe('knowledge 写侧域内写（bug 34645ce2）', () => {
     const db = openKnowledgeDatabase(file)
     try {
       const versions = db
-        .prepare<unknown[], { version: number }>(
+        .prepare<SQLInputValue | undefined, { version: number }>(
           `SELECT version FROM schema_meta ORDER BY version`,
         )
         .all()

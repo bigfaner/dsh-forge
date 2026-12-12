@@ -4,6 +4,7 @@
 // 写路径 = BEGIN IMMEDIATE 短事务 upsert（并发纪律见 concurrency.ts）；读路径直读。
 // config 静态注入（KnowledgePluginConfig.projects 绑定表）为另一径——本表是注册行
 // 读写径（种子迁移任务自此承接 core projects.knowledge_dir）。
+import type { SQLInputValue } from 'node:sqlite'
 import { mkdirSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import type Database from '@dsh-forge/lib-db'
@@ -140,7 +141,7 @@ export function createKnowledgeRegistry(
     `SELECT ws_path, knowledge_dir, project_id, created_at, updated_at FROM knowledge_registry WHERE project_id = ?`,
   )
   const listAll = db.prepare<
-    unknown[],
+    SQLInputValue | undefined,
     {
       ws_path: string
       knowledge_dir: string

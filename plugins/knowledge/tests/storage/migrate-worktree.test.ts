@@ -2,6 +2,7 @@
 // 真实 sqlite（openKnowledgeDatabase 建库）+ git porcelain 桩 + config.dbFile 显式触发
 // （start.test.ts 先例，零 DSH_HOME）。迁移不依赖 project 端口——被测签名无端口参数，
 // 端口缺席与在场的判定面结构同型，本文件全程零端口注入即缺席形态。
+import type { SQLInputValue } from 'node:sqlite'
 import {
   existsSync,
   mkdtempSync,
@@ -121,7 +122,7 @@ function buildOwnershipDb(
 
 function registryPaths(db: Database.Database): string[] {
   return db
-    .prepare<unknown[], { ws_path: string }>(
+    .prepare<SQLInputValue | undefined, { ws_path: string }>(
       `SELECT ws_path FROM knowledge_registry ORDER BY ws_path`,
     )
     .all()
@@ -156,7 +157,7 @@ function registryProjectIdOf(
 
 function recallProjectIds(db: Database.Database): string[] {
   return db
-    .prepare<unknown[], { project_id: string }>(
+    .prepare<SQLInputValue | undefined, { project_id: string }>(
       `SELECT project_id FROM knowledge_recall_logs ORDER BY id`,
     )
     .all()
@@ -357,7 +358,7 @@ describe('runWorktreeRowCollapseMigration（归并与改写）', () => {
     expect(domainPathsOf(db, main)).toBe(1)
     const entry = db
       .prepare<
-        unknown[],
+        SQLInputValue | undefined,
         { id: string; domain: string; updated_at: string }
       >(`SELECT id, domain, updated_at FROM knowledge_entries`)
       .all()
@@ -366,7 +367,7 @@ describe('runWorktreeRowCollapseMigration（归并与改写）', () => {
     ])
     const versions = db
       .prepare<
-        unknown[],
+        SQLInputValue | undefined,
         { id: string; content_hash: string }
       >(`SELECT id, content_hash FROM knowledge_entry_versions`)
       .all()
@@ -415,7 +416,7 @@ describe('runWorktreeRowCollapseMigration（幂等零写入 / 事务 / 备份）
     // 不归一时「合并前主文件」与「合并后备份」字节必异；归一后主文件字节稳定，
     // 逐字节断言锚定的是已含全部已提交数据的完整形态（旧实现裸拷缺尾，字节相等
     // 恰是缺陷证据——归因见本条注释）
-    db.prepare<unknown[], { busy: number }>(
+    db.prepare<SQLInputValue | undefined, { busy: number }>(
       `PRAGMA wal_checkpoint(TRUNCATE)`,
     ).get()
     const before = readFileSync(dbFile)
@@ -510,8 +511,12 @@ describe('runWorktreeRowCollapseMigration（幂等零写入 / 事务 / 备份）
 
 function totalChanges(db: Database.Database): number {
   return (
-    db.prepare<unknown[], { n: number }>(`SELECT n FROM change_audit`).get()
-      ?.n ?? 0
+    db
+      .prepare<
+        SQLInputValue | undefined,
+        { n: number }
+      >(`SELECT n FROM change_audit`)
+      .get()?.n ?? 0
   )
 }
 
@@ -543,7 +548,7 @@ function installChangeCounter(db: Database.Database): void {
 
 function entryIds(db: Database.Database): string[] {
   return db
-    .prepare<unknown[], { id: string }>(
+    .prepare<SQLInputValue | undefined, { id: string }>(
       `SELECT id FROM knowledge_entries ORDER BY id`,
     )
     .all()
@@ -561,31 +566,31 @@ function wholeDbSnapshot(db: Database.Database): {
   return {
     registry: db
       .prepare<
-        unknown[],
+        SQLInputValue | undefined,
         { ws_path: string; project_id: string | null }
       >(`SELECT ws_path, project_id FROM knowledge_registry ORDER BY ws_path`)
       .all(),
     domains: db
       .prepare<
-        unknown[],
+        SQLInputValue | undefined,
         { ws_path: string; domain: string }
       >(`SELECT ws_path, domain FROM knowledge_domains ORDER BY ws_path, domain`)
       .all(),
     entries: db
       .prepare<
-        unknown[],
+        SQLInputValue | undefined,
         { id: string }
       >(`SELECT id FROM knowledge_entries ORDER BY id`)
       .all(),
     versions: db
       .prepare<
-        unknown[],
+        SQLInputValue | undefined,
         { id: string; content_hash: string }
       >(`SELECT id, content_hash FROM knowledge_entry_versions ORDER BY id`)
       .all(),
     recall: db
       .prepare<
-        unknown[],
+        SQLInputValue | undefined,
         { call_id: string; project_id: string }
       >(`SELECT call_id, project_id FROM knowledge_recall_logs ORDER BY id`)
       .all(),

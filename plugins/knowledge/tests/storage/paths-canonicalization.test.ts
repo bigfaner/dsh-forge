@@ -2,6 +2,7 @@
 // resolveForgeRootOf（库文件路径解析腿）与装配期全局注册消费点（index.ts）两处均在链选出
 // 最终值后 canonicalizePath——forge 根层级的值不被再拼 forge 段（db/knowledge、knowledge/global
 // 为消费派生段，层级套错会出现 forge/forge）。反例 = 入口拼写与真实路径字符串不相等。
+import type { SQLInputValue } from 'node:sqlite'
 import {
   mkdirSync,
   mkdtempSync,
@@ -65,7 +66,7 @@ function globalRowDir(dbFile: string): string | undefined {
   const db = openKnowledgeDatabase(dbFile)
   const row = db
     .prepare<
-      unknown[],
+      SQLInputValue | undefined,
       { knowledge_dir: string }
     >(`SELECT knowledge_dir FROM knowledge_registry WHERE project_id IS NULL`)
     .get()

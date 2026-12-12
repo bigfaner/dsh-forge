@@ -17,6 +17,7 @@
 // knowledge-entry-move / knowledge-meta-edit；createDomain 沿用 knowledge-domain-update），
 // 经装配期注入发射面——零直落 console。回执 code 封闭字面量联合（contracts
 // EntryActionFailureCode 单源；'stale' 码载荷无版本锚，CAS 锚待通道层扩展，暂不触发）。
+import type { SQLInputValue } from 'node:sqlite'
 import { createHash } from 'node:crypto'
 import {
   existsSync,
@@ -28,6 +29,7 @@ import {
 } from 'node:fs'
 import { basename, dirname, join, relative } from 'node:path'
 import matter from 'gray-matter'
+import { z } from 'zod'
 import type Database from '@dsh-forge/lib-db'
 import type {
   EntryActionFailureCode,
@@ -48,6 +50,8 @@ import {
 import type { FrontmatterValue } from './internal.js'
 import { validateDomainPath } from './internal.js'
 import { guardOverwriteClean, type GitStatusProbe } from './write.js'
+
+const matterMetaSchema = z.looseObject({})
 
 /** 裁决面依赖（service 工厂注入） */
 export interface ReviewGatewayDeps {
@@ -142,7 +146,7 @@ export function createReviewGateway(deps: ReviewGatewayDeps) {
   const selectStatusByIds = (ids: readonly string[]): Map<string, string> => {
     const rows = db
       .prepare<
-        unknown[],
+        SQLInputValue | undefined,
         { id: string; status: string }
       >(`SELECT id, status FROM knowledge_entries WHERE id IN (${placeholders(ids.length)})`)
       .all(...ids)
@@ -613,11 +617,10 @@ export function createReviewGateway(deps: ReviewGatewayDeps) {
       'utf8',
     )
     const digest = createHash('sha256').update(serialized, 'utf8').digest('hex')
-    // DB 派生列从重写后文件重新解析（不信任入参副本）
-    const nf = matter(readFileSync(newPath, 'utf8')).data as Record<
-      string,
-      unknown
-    >
+    // DB 派生列从重写后文件重新解析（不信任入参副本；frontmatter 入口经 schema 取型）
+    const nf = matterMetaSchema
+      .catch({})
+      .parse(matter(readFileSync(newPath, 'utf8')).data)
     const newTitle = typeof nf.title === 'string' ? nf.title : q.id
     const newKeywords = Array.isArray(nf.keywords)
       ? (nf.keywords as string[]).join(' ')

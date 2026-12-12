@@ -14,6 +14,11 @@ import {
   createKnowledgeService,
   truncateTriggerSnap,
 } from '../../host/service/service.js'
+import {
+  groupRecallRows,
+  parseRecallQuerySnapshot,
+  type RecallRow,
+} from '../../host/service/internal.js'
 import type { BrowseKnowledgeService } from '../../host/service/types.js'
 import type {
   RecallFeedbackOutcome,
@@ -150,6 +155,65 @@ describe('search 写入点扩展（turn_seq/trigger_snap/score + callId + hint �
           (JSON.parse(String(row['query_json'])) as Record<string, unknown>),
       ).toBe(false)
     }
+  })
+
+  it('annotateSearchHint：未知扩展键回写保留（loose 不剥键）；畸形 query_json 行跳过不改写', async () => {
+    const insert = db.prepare(
+      `INSERT INTO knowledge_recall_logs (project_id, call_id, session_id, verb, entry_id, frontmatter_id, title_snap, domain_snap, query_json, hit_count, created_at)
+       VALUES (?, 'call-hint-2', 's-hint', 'search', NULL, NULL, NULL, NULL, ?, 0, ?)`,
+    )
+    insert.run(
+      projectId,
+      '{"text":"api","ext":{"n":1}}',
+      '2026-01-01T00:00:00Z',
+    )
+    insert.run(projectId, '{broken', '2026-01-01T00:00:00Z')
+    service.annotateSearchHint({ callId: 'call-hint-2', hint: 'reworded' })
+    const kept = JSON.parse(
+      String(
+        rowsOf(`WHERE call_id = 'call-hint-2' AND query_json LIKE '%ext%'`)[0]![
+          'query_json'
+        ],
+      ),
+    )
+    expect(kept).toEqual({ text: 'api', ext: { n: 1 }, hint: 'reworded' })
+    const rows = rowsOf(`WHERE call_id = 'call-hint-2'`)
+    expect(rows.some((r) => r['query_json'] === '{broken')).toBe(true)
+  })
+})
+
+describe('query_json 外部入口 schema 取型', () => {
+  it('parseRecallQuerySnapshot：畸形 JSON / 非对象 / 已知键错型 = null；未知扩展键保留（loose）', () => {
+    expect(parseRecallQuerySnapshot('{not json')).toBeNull()
+    expect(parseRecallQuerySnapshot('["array"]')).toBeNull()
+    expect(parseRecallQuerySnapshot('{"offset":"x"}')).toBeNull()
+    expect(parseRecallQuerySnapshot('{"text":"api","ext":{"n":1}}')).toEqual({
+      text: 'api',
+      ext: { n: 1 },
+    })
+  })
+
+  it('groupRecallRows：query_json 畸形行 query=null（读面降级路径）', () => {
+    const row: RecallRow = {
+      row_id: 1,
+      call_id: 'c-schema',
+      verb: 'search',
+      entry_id: null,
+      frontmatter_id: null,
+      title_snap: null,
+      domain_snap: null,
+      query_json: '{broken',
+      hit_count: 0,
+      duration_ms: null,
+      created_at: '2026-01-01T00:00:00Z',
+      turn_seq: null,
+      trigger_snap: null,
+      score: null,
+      content_snap: null,
+    }
+    const groups = groupRecallRows([row], new Map(), new Map())
+    expect(groups).toHaveLength(1)
+    expect(groups[0]!.query).toBeNull()
   })
 })
 

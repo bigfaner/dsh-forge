@@ -1,6 +1,7 @@
 // schema v4/v5 迁移线单测（stage② A1 + followups #1）：v3 → v4 前向升级（注册行数据完整
 // 迁移 + 六表在场）+ v5 台账表改名（存量行完整）+ 独立事务 downgrade（v5 → v3 形态恢复、
 // 注册行数据保全、缓存表空表重建）+ 再升级。
+import type { SQLInputValue } from 'node:sqlite'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -56,7 +57,7 @@ function buildV3Db(file: string): void {
 
 function tableNames(db: Database.Database): string[] {
   return db
-    .prepare<unknown[], { name: string }>(
+    .prepare<SQLInputValue | undefined, { name: string }>(
       `SELECT name FROM sqlite_master WHERE type='table' ORDER BY name`,
     )
     .all()
@@ -82,7 +83,7 @@ describe('schema v4 迁移线（独立事务可 downgrade）', () => {
       expect(tables).toContain('knowledge_fts') // FTS5 虚表
       // 新形列核销：slug 主键 + 三态 CHECK + 四档 rank CHECK + procedure_tag + merged_into + domain
       const cols = db
-        .prepare<unknown[], { name: string }>(
+        .prepare<SQLInputValue | undefined, { name: string }>(
           `PRAGMA table_info(knowledge_entries)`,
         )
         .all()
@@ -105,7 +106,7 @@ describe('schema v4 迁移线（独立事务可 downgrade）', () => {
       // 注册行数据完整迁移（ALTER RENAME 零重建）
       const row = db
         .prepare<
-          unknown[],
+          SQLInputValue | undefined,
           { ws_path: string; knowledge_dir: string; project_id: string | null }
         >(`SELECT ws_path, knowledge_dir, project_id FROM knowledge_registry`)
         .get()
@@ -116,7 +117,7 @@ describe('schema v4 迁移线（独立事务可 downgrade）', () => {
       })
       const version = db
         .prepare<
-          unknown[],
+          SQLInputValue | undefined,
           { v: number }
         >(`SELECT MAX(version) AS v FROM schema_meta`)
         .get()
@@ -157,7 +158,7 @@ describe('schema v4 迁移线（独立事务可 downgrade）', () => {
       expect(tables).not.toContain('knowledge_fts')
       // 旧 knowledge_entries 缓存空表恢复（v2 形态列核销）
       const cols = db
-        .prepare<unknown[], { name: string }>(
+        .prepare<SQLInputValue | undefined, { name: string }>(
           `PRAGMA table_info(knowledge_entries)`,
         )
         .all()
@@ -174,7 +175,7 @@ describe('schema v4 迁移线（独立事务可 downgrade）', () => {
       // 注册行数据保全
       const row = db
         .prepare<
-          unknown[],
+          SQLInputValue | undefined,
           { ws_path: string; project_id: string | null }
         >(`SELECT ws_path, project_id FROM projects`)
         .get()
@@ -182,7 +183,7 @@ describe('schema v4 迁移线（独立事务可 downgrade）', () => {
       expect(
         db
           .prepare<
-            unknown[],
+            SQLInputValue | undefined,
             { v: number }
           >(`SELECT MAX(version) AS v FROM schema_meta`)
           .get(),
@@ -196,7 +197,7 @@ describe('schema v4 迁移线（独立事务可 downgrade）', () => {
       expect(
         again
           .prepare<
-            unknown[],
+            SQLInputValue | undefined,
             { v: number }
           >(`SELECT MAX(version) AS v FROM schema_meta`)
           .get(),
@@ -205,7 +206,7 @@ describe('schema v4 迁移线（独立事务可 downgrade）', () => {
       expect(
         again
           .prepare<
-            unknown[],
+            SQLInputValue | undefined,
             { ws_path: string }
           >(`SELECT ws_path FROM knowledge_registry`)
           .get(),

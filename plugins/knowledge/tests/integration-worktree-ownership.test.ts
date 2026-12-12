@@ -3,6 +3,7 @@
 // 假子树造 worktree）：「主检出行 + worktree cwd + 桩」证落径——worktree cwd 只作为会话
 // cwd 字符串（保留段拼写，磁盘不落目录），project 端口用 serial 快照桩（ownership-resolution
 // 同款）答 mainPathOf；真 git worktree 归拢分支冒烟归 plugin.test.ts 既有用例。
+import type { SQLInputValue } from 'node:sqlite'
 import {
   existsSync,
   mkdirSync,
@@ -181,7 +182,7 @@ const registryKeysOf = (
   try {
     return db
       .prepare<
-        unknown[],
+        SQLInputValue | undefined,
         { ws_path: string; project_id: string | null }
       >(`SELECT ws_path, project_id FROM knowledge_registry`)
       .all()

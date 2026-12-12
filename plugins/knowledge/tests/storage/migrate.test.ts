@@ -1,5 +1,6 @@
 // 轻量种子迁移单测（SC-4 轻量口径 / CT-seed-migration-1..3 单测面）：fixture 旧库 =
 // core 现役三表 schema 最小子集（本包内联 SQL 预播——零 core 依赖，SC-2 结构铁律）。
+import type { SQLInputValue } from 'node:sqlite'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -127,7 +128,7 @@ describe('runSeedMigration（注册行种子 + recall best-effort + 幂等 + 只
     expect(
       self
         .prepare<
-          unknown[],
+          SQLInputValue | undefined,
           { n: number }
         >(`SELECT COUNT(*) AS n FROM knowledge_recall_logs`)
         .get(),
@@ -135,7 +136,7 @@ describe('runSeedMigration（注册行种子 + recall best-effort + 幂等 + 只
     expect(
       self
         .prepare<
-          unknown[],
+          SQLInputValue | undefined,
           { n: number }
         >(`SELECT COUNT(*) AS n FROM knowledge_entries`)
         .get(),
@@ -166,7 +167,7 @@ describe('runSeedMigration（注册行种子 + recall best-effort + 幂等 + 只
     expect(
       self
         .prepare<
-          unknown[],
+          SQLInputValue | undefined,
           { n: number }
         >(`SELECT COUNT(*) AS n FROM knowledge_registry`)
         .get(),
@@ -242,7 +243,7 @@ describe('runSeedMigration（注册行种子 + recall best-effort + 幂等 + 只
     expect(
       self
         .prepare<
-          unknown[],
+          SQLInputValue | undefined,
           { n: number }
         >(`SELECT COUNT(*) AS n FROM knowledge_registry`)
         .get(),

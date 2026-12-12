@@ -1,6 +1,7 @@
 // rebuild 再生单测（stage② A1 文档权威对账）：从 md frontmatter 逐行重建等价（含
 // merged_into/redirect 与四档 effective_rank）、作用域白名单（业务账零波及）、文件亡
 // → 记录亡（purge 分级埋点 + 无孤儿中间态）、幂等、id 缺席跳过、成败事件面。
+import type { SQLInputValue } from 'node:sqlite'
 import {
   mkdirSync,
   mkdtempSync,
@@ -103,7 +104,7 @@ interface EntryProjection {
 
 function entryRows(db: Database.Database): EntryProjection[] {
   return db
-    .prepare<unknown[], EntryProjection>(
+    .prepare<SQLInputValue | undefined, EntryProjection>(
       `SELECT id, title, title_norm, type, procedure_tag, status, effective_rank,
               confirmed_version_id, merged_into, domain
          FROM knowledge_entries ORDER BY id`,
@@ -164,7 +165,7 @@ describe('rebuildKnowledgeIndex（stage② 文档权威对账）', () => {
     // 版本链：chain-1 双版本 + auth-1 权威投影；版本行 = 全部 6 个 id 化文件
     const chainVersions = db
       .prepare<
-        unknown[],
+        SQLInputValue | undefined,
         { version_ts: string }
       >(`SELECT version_ts FROM knowledge_entry_versions WHERE id = 'chain-1' ORDER BY version_ts`)
       .all()
@@ -174,14 +175,14 @@ describe('rebuildKnowledgeIndex（stage② 文档权威对账）', () => {
     ])
     const versionCount = db
       .prepare<
-        unknown[],
+        SQLInputValue | undefined,
         { n: number }
       >(`SELECT COUNT(*) AS n FROM knowledge_entry_versions`)
       .get()
     expect(versionCount).toEqual({ n: 6 })
     const chainNew = db
       .prepare<
-        unknown[],
+        SQLInputValue | undefined,
         { file_path: string }
       >(`SELECT file_path FROM knowledge_entry_versions WHERE id = 'chain-1' AND version_ts = '2026-02-01T00:00:00.000Z'`)
       .get()
@@ -190,7 +191,7 @@ describe('rebuildKnowledgeIndex（stage② 文档权威对账）', () => {
     // FTS5 虚表：entries 数一致（superseded 版本轻量索引同承载）
     const fts = db
       .prepare<
-        unknown[],
+        SQLInputValue | undefined,
         { n: number }
       >(`SELECT COUNT(*) AS n FROM knowledge_fts`)
       .get()
@@ -218,13 +219,13 @@ describe('rebuildKnowledgeIndex（stage② 文档权威对账）', () => {
     rebuildKnowledgeIndex(db) // 二连 rebuild 也不波及
     const ledger = db
       .prepare<
-        unknown[],
+        SQLInputValue | undefined,
         { n: number }
       >(`SELECT COUNT(*) AS n FROM knowledge_supersede_ledger`)
       .get()
     const recalls = db
       .prepare<
-        unknown[],
+        SQLInputValue | undefined,
         { n: number }
       >(`SELECT COUNT(*) AS n FROM knowledge_recall_logs`)
       .get()
@@ -246,7 +247,10 @@ describe('rebuildKnowledgeIndex（stage② 文档权威对账）', () => {
       'knowledge_fts',
     ]) {
       const n = db
-        .prepare<unknown[], { n: number }>(`SELECT COUNT(*) AS n FROM ${t}`)
+        .prepare<
+          SQLInputValue | undefined,
+          { n: number }
+        >(`SELECT COUNT(*) AS n FROM ${t}`)
         .get()
       expect(n!.n).toBeGreaterThan(0)
     }
@@ -289,7 +293,7 @@ describe('rebuildKnowledgeIndex（stage② 文档权威对账）', () => {
     expect(ids).not.toContain('fresh-1')
     const versionResidue = db
       .prepare<
-        unknown[],
+        SQLInputValue | undefined,
         { n: number }
       >(`SELECT COUNT(*) AS n FROM knowledge_entry_versions WHERE id IN ('auth-1', 'fresh-1')`)
       .get()
@@ -363,7 +367,7 @@ describe('rebuildKnowledgeIndex（stage② 文档权威对账）', () => {
     expect(ids).not.toContain('wt-entry')
     const wtVersions = db
       .prepare<
-        unknown[],
+        SQLInputValue | undefined,
         { n: number }
       >(`SELECT COUNT(*) AS n FROM knowledge_entry_versions WHERE id = 'wt-entry'`)
       .get()

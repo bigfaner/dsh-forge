@@ -3,6 +3,7 @@
 // 注册表键同源），recall_logs 保留 project_id 列承载 API 级 projectId 值）。
 // 关键异常降级：core 走 app_key_logs；自持域经 storage/diag.ts 事件面（rebuild 事件
 // 已含成败路径——SC-10），本文件不再另设关键日志表。
+import type { SQLInputValue } from 'node:sqlite'
 import type Database from '@dsh-forge/lib-db'
 import type {
   DomainNode,
@@ -16,6 +17,7 @@ import {
   createKnowledgeRegistry,
 } from '../storage/registry.js'
 import { isSafeRelPath } from '../storage/index.js'
+import { z } from 'zod'
 
 /** LIKE 通配转义（% _ \）——域前缀 SQL 段匹配防通配符注入（prepared + 输入规整） */
 export function escapeLike(s: string): string {
@@ -32,6 +34,30 @@ export type FrontmatterValue =
   | FrontmatterDict
 
 export interface FrontmatterDict extends Record<string, FrontmatterValue> {}
+
+const recallQuerySnapshotSchema = z.looseObject({
+  domainPrefix: z.string().optional(),
+  keywords: z.array(z.string()).optional(),
+  text: z.string().optional(),
+  entryId: z.number().optional(),
+  frontmatterId: z.string().optional(),
+  hint: z.string().optional(),
+  domain: z.string().optional(),
+  offset: z.number().optional(),
+  limit: z.number().optional(),
+  order: z.enum(['status', 'created']).optional(),
+})
+
+export function parseRecallQuerySnapshot(
+  raw: string,
+): RecallQuerySnapshot | null {
+  try {
+    const parsed = recallQuerySnapshotSchema.safeParse(JSON.parse(raw))
+    return parsed.success ? parsed.data : null
+  } catch {
+    return null
+  }
+}
 
 /** 非空字符串判定（空串/纯空白视同缺失） */
 export function isNonEmptyString(v: FrontmatterValue | undefined): v is string {
@@ -64,8 +90,14 @@ export const KNOWLEDGE_HEAT_TERM = `SUM(CASE WHEN feedback = -1 THEN 0 WHEN verb
  */
 export function prepareHeatByEntry(
   db: Database.Database,
-): Database.Statement<unknown[], { entry_id: number; heat: number }> {
-  return db.prepare<unknown[], { entry_id: number; heat: number }>(
+): Database.Statement<
+  SQLInputValue | undefined,
+  { entry_id: number; heat: number }
+> {
+  return db.prepare<
+    SQLInputValue | undefined,
+    { entry_id: number; heat: number }
+  >(
     `SELECT entry_id, ${KNOWLEDGE_HEAT_TERM} AS heat FROM knowledge_recall_logs
      WHERE entry_id IS NOT NULL GROUP BY entry_id ORDER BY entry_id`,
   )
@@ -362,7 +394,7 @@ export function domainTreeIndexOf(
   const ids = collectEntryIdsUnderDir(
     db
       .prepare<
-        unknown[],
+        SQLInputValue | undefined,
         { id: string; file_path: string }
       >(`SELECT id, file_path FROM knowledge_entry_versions`)
       .all(),
@@ -371,7 +403,7 @@ export function domainTreeIndexOf(
   const counts = new Map<string, number>()
   for (const e of db
     .prepare<
-      unknown[],
+      SQLInputValue | undefined,
       { id: string; status: string; merged_into: string | null; domain: string }
     >(`SELECT id, status, merged_into, domain FROM knowledge_entries`)
     .all()) {
@@ -492,14 +524,10 @@ export function groupRecallRows(
   let current: RecallGroup | null = null
   for (const row of rows) {
     if (current === null || current.callId !== row.call_id) {
-      let query: RecallQuerySnapshot | null = null
-      if (row.query_json !== null) {
-        try {
-          query = JSON.parse(row.query_json) as RecallQuerySnapshot
-        } catch {
-          query = null
-        }
-      }
+      const query =
+        row.query_json !== null
+          ? parseRecallQuerySnapshot(row.query_json)
+          : null
       current = {
         callId: row.call_id,
         verb: row.verb,

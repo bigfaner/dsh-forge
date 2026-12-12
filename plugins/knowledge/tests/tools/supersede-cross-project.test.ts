@@ -3,6 +3,7 @@
 // 真实服务面（自持存储 + createKnowledgeService）+ 真实 tool 装配（createSupersedeTool +
 // createProjectResolver），winner/loser 分属两个项目域 → tool.execute 返回
 // cas-failed/cross-project 回执（非裸错），业务台账零行、loser 正本零触碰。
+import type { SQLInputValue } from 'node:sqlite'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -94,7 +95,7 @@ describe('knowledge_supersede tool execute 跨项目归并校验（followups #3�
       })
       const ledgerRows = storage.db
         .prepare<
-          unknown[],
+          SQLInputValue | undefined,
           { n: number }
         >(`SELECT COUNT(*) AS n FROM knowledge_supersede_ledger`)
         .get()?.n
@@ -134,7 +135,7 @@ describe('knowledge_supersede tool execute 跨项目归并校验（followups #3�
       expect(
         storage.db
           .prepare<
-            unknown[],
+            SQLInputValue | undefined,
             { n: number }
           >(`SELECT COUNT(*) AS n FROM knowledge_supersede_ledger WHERE loser_id = '${loser.id}'`)
           .get()?.n,

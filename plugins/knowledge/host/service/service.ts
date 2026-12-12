@@ -37,6 +37,7 @@ import {
 import { projectKeyOf, MARKER_PATTERN } from '@dsh-forge/lib-path'
 import { rebuildKnowledgeIndex } from '../storage/rebuild.js'
 import { InvalidKnowledgeDirError as StorageInvalidKnowledgeDirError } from '../storage/scan.js'
+import { z } from 'zod'
 import {
   KNOWLEDGE_BACKFLOW_EVENT,
   KNOWLEDGE_CONFIRM_EVENT,
@@ -217,6 +218,10 @@ export function truncateTriggerSnap(text: string): string {
   )
 }
 
+const queryJsonHintSchema = z.looseObject({
+  hint: z.string().nullable().optional(),
+})
+
 /** 调用参数快照（query_json 形状 = RecallQuerySnapshot；仅记在位的过滤维度） */
 function searchSnapshot(q: SearchQuery): RecallQuerySnapshot {
   const snap: RecallQuerySnapshot = {}
@@ -288,7 +293,7 @@ export function createKnowledgeService(
   // ── 两级解析：projectId → wsPath（config 静态表，未命中回查注册行 project_id 列——fix-2
   //    动态化：运行期 registerProject 落列，无需重启/无绑定表文件）→ 注册行（canonical 键存在性） ──
   const selectRegistryRow = db.prepare<
-    unknown[],
+    SQLInputValue | undefined,
     { ws_path: string; knowledge_dir: string }
   >(`SELECT ws_path, knowledge_dir FROM knowledge_registry WHERE ws_path = ?`)
   const selectWsPathByProjectId = db.prepare<[string], { ws_path: string }>(
@@ -296,14 +301,15 @@ export function createKnowledgeService(
   )
   // fix-11 B 方案·身份统一：派生 key 反查行集（注册行数零星——逐行现派生比对，键基准
   // 双侧 canonical 同域；project_id 列 core randomUUID/null 形态不阻派生键命中）
-  const selectRegistryWsPaths = db.prepare<unknown[], { ws_path: string }>(
-    `SELECT ws_path FROM knowledge_registry`,
-  )
+  const selectRegistryWsPaths = db.prepare<
+    SQLInputValue | undefined,
+    { ws_path: string }
+  >(`SELECT ws_path FROM knowledge_registry`)
   // SC-1 全域检索改判：registry 全行枚举语句（现役只有单行查询——search 覆盖全部
   // 注册域的行集来源，每调用期现查禁缓存——判例 d24a4464 同口径）。
   // stage④ 1.7：scope 列同捞（entryScopeIndex 来源归属派生——global 行识别）。
   const selectRegistryDirs = db.prepare<
-    unknown[],
+    SQLInputValue | undefined,
     { knowledge_dir: string; scope: string }
   >(`SELECT knowledge_dir, scope FROM knowledge_registry`)
 
@@ -404,14 +410,14 @@ export function createKnowledgeService(
 
   const ENTRY_COLUMNS = `e.rowid AS rid, e.id, e.title, e.status, e.domain AS domain_path, e.effective_rank, e.confirmed_version_id, f.summary, f.keywords`
 
-  const selectAll = db.prepare<unknown[], EntryRow>(
+  const selectAll = db.prepare<SQLInputValue | undefined, EntryRow>(
     `SELECT ${ENTRY_COLUMNS} FROM knowledge_entries e JOIN knowledge_fts f ON f.id = e.id`,
   )
   const selectByDomain = db.prepare<[string, string], EntryRow>(
     `SELECT ${ENTRY_COLUMNS} FROM knowledge_entries e JOIN knowledge_fts f ON f.id = e.id
      WHERE (e.domain = ? OR e.domain LIKE ? ESCAPE '\\')`,
   )
-  const browseAllStmt = db.prepare<unknown[], BrowseEntryRow>(
+  const browseAllStmt = db.prepare<SQLInputValue | undefined, BrowseEntryRow>(
     `SELECT ${ENTRY_COLUMNS} FROM knowledge_entries e JOIN knowledge_fts f ON f.id = e.id ORDER BY e.domain, e.id`,
   )
   const browseByDomainStmt = db.prepare<[string, string], BrowseEntryRow>(
@@ -469,7 +475,7 @@ export function createKnowledgeService(
   }
 
   const selectVersionPaths = db.prepare<
-    unknown[],
+    SQLInputValue | undefined,
     { id: string; file_path: string }
   >(`SELECT id, file_path FROM knowledge_entry_versions`)
   const selectAuthorityFile = db.prepare<
@@ -481,7 +487,7 @@ export function createKnowledgeService(
 
   const selectHeatByEntry = prepareHeatByEntry(db)
   const selectHeatByFrontmatterId = db.prepare<
-    unknown[],
+    SQLInputValue | undefined,
     { frontmatter_id: string; heat: number }
   >(
     `SELECT frontmatter_id, ${KNOWLEDGE_HEAT_TERM} AS heat FROM knowledge_recall_logs
@@ -794,7 +800,7 @@ export function createKnowledgeService(
 
   /** 全局注册行（write scope='global' 目标解析——v7 registry.scope 应用层二值） */
   const selectGlobalRow = db.prepare<
-    unknown[],
+    SQLInputValue | undefined,
     { ws_path: string; knowledge_dir: string }
   >(
     `SELECT ws_path, knowledge_dir FROM knowledge_registry WHERE scope = 'global' ORDER BY ws_path LIMIT 1`,
@@ -1486,9 +1492,13 @@ export function createKnowledgeService(
         )
         for (const row of rows) {
           if (row.query_json === null) continue
-          let obj: Record<string, unknown>
+          let obj: z.infer<typeof queryJsonHintSchema>
           try {
-            obj = JSON.parse(row.query_json) as Record<string, FrontmatterValue>
+            const parsed = queryJsonHintSchema.safeParse(
+              JSON.parse(row.query_json),
+            )
+            if (!parsed.success) continue
+            obj = parsed.data
           } catch {
             continue
           }

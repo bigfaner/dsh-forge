@@ -3,6 +3,7 @@
 // 与注册/provide/disposer 全生命周期。
 // 假宿主语义锚定 Cordis：inject 声明的服务全部可提供才加载（service-availability）；
 // register/section 各返回注销器（effect disposer 同型）。
+import type { SQLInputValue } from 'node:sqlite'
 import { execFileSync } from 'node:child_process'
 import {
   existsSync,
@@ -658,7 +659,7 @@ describe('装载期项目行回填（提案裁决 6——bug d927e8dc：官方�
   const registryKeys = (dbFile: string): string[] =>
     withDb(dbFile, (db) =>
       db
-        .prepare<unknown[], { ws_path: string }>(
+        .prepare<SQLInputValue | undefined, { ws_path: string }>(
           `SELECT ws_path FROM knowledge_registry`,
         )
         .all()
@@ -667,7 +668,7 @@ describe('装载期项目行回填（提案裁决 6——bug d927e8dc：官方�
   const domainKeys = (dbFile: string): string[] =>
     withDb(dbFile, (db) =>
       db
-        .prepare<unknown[], { ws_path: string }>(
+        .prepare<SQLInputValue | undefined, { ws_path: string }>(
           `SELECT DISTINCT ws_path FROM knowledge_domains`,
         )
         .all()

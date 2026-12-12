@@ -2,6 +2,7 @@
 // ALTER + recall_logs 表重建承载 ck_krl_verb 四值枚举扩 + 七新列 + 业务行全量搬移行数
 // 等价）+ downgradeGuard 拒降门（feedback<>0 OR turn_seq IS NOT NULL fail-loud；
 // trigger_snap 不入门）+ 降级往返（v7→v6 形态恢复）+ 运行期 sqlite_version 门槛断言。
+import type { SQLInputValue } from 'node:sqlite'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -95,7 +96,7 @@ interface RecallRowShape {
 
 function recallRowsAll(db: Database.Database): RecallRowShape[] {
   return db
-    .prepare<unknown[], RecallRowShape>(
+    .prepare<SQLInputValue | undefined, RecallRowShape>(
       `SELECT id, project_id, call_id, session_id, verb, entry_id, frontmatter_id, title_snap, domain_snap,
             query_json, hit_count, duration_ms, created_at FROM knowledge_recall_logs ORDER BY id`,
     )
@@ -104,7 +105,9 @@ function recallRowsAll(db: Database.Database): RecallRowShape[] {
 
 function columnNames(db: Database.Database, table: string): string[] {
   return db
-    .prepare<unknown[], { name: string }>(`PRAGMA table_info(${table})`)
+    .prepare<SQLInputValue | undefined, { name: string }>(
+      `PRAGMA table_info(${table})`,
+    )
     .all()
     .map((c) => c.name)
 }
@@ -114,7 +117,10 @@ describe('DDL v7（八列 + verb 枚举扩 + recall_logs 表重建）', () => {
     const db = new Database(':memory:')
     try {
       const row = db
-        .prepare<unknown[], { v: string }>('SELECT sqlite_version() AS v')
+        .prepare<
+          SQLInputValue | undefined,
+          { v: string }
+        >('SELECT sqlite_version() AS v')
         .get()
       const [major, minor] = (row?.v ?? '0.0.0')
         .split('.')
@@ -134,7 +140,7 @@ describe('DDL v7（八列 + verb 枚举扩 + recall_logs 表重建）', () => {
       expect(
         db
           .prepare<
-            unknown[],
+            SQLInputValue | undefined,
             { v: number }
           >(`SELECT MAX(version) AS v FROM schema_meta`)
           .get(),
@@ -142,7 +148,7 @@ describe('DDL v7（八列 + verb 枚举扩 + recall_logs 表重建）', () => {
       // registry.scope：无 DB CHECK——二值校验落应用层（迁移测试 pin 列形）
       const scopeCol = db
         .prepare<
-          unknown[],
+          SQLInputValue | undefined,
           { name: string; type: string; notnull: number; dflt_value: string }
         >(`PRAGMA table_info(knowledge_registry)`)
         .all()
@@ -176,7 +182,7 @@ describe('DDL v7（八列 + verb 枚举扩 + recall_logs 表重建）', () => {
       expect(() => insert.run('read-full')).toThrow(/ck_krl_verb|CHECK/)
       // 三索引重建在场（表重建后 idx_krl_* 复建）
       const idx = db
-        .prepare<unknown[], { name: string }>(
+        .prepare<SQLInputValue | undefined, { name: string }>(
           `SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='knowledge_recall_logs'`,
         )
         .all()
@@ -199,7 +205,7 @@ describe('DDL v7（八列 + verb 枚举扩 + recall_logs 表重建）', () => {
     buildV6Db(file, 37)
     const before = new Database(file)
     const legacyRows = before
-      .prepare<unknown[], RecallRowShape>(
+      .prepare<SQLInputValue | undefined, RecallRowShape>(
         `SELECT id, project_id, call_id, session_id, verb, entry_id, frontmatter_id, title_snap, domain_snap,
               query_json, hit_count, duration_ms, created_at FROM knowledge_recall_logs ORDER BY id`,
       )
@@ -211,7 +217,7 @@ describe('DDL v7（八列 + verb 枚举扩 + recall_logs 表重建）', () => {
       expect(
         db
           .prepare<
-            unknown[],
+            SQLInputValue | undefined,
             { v: number }
           >(`SELECT MAX(version) AS v FROM schema_meta`)
           .get(),
@@ -223,14 +229,14 @@ describe('DDL v7（八列 + verb 枚举扩 + recall_logs 表重建）', () => {
       expect(
         db
           .prepare<
-            unknown[],
+            SQLInputValue | undefined,
             { n: number }
           >(`SELECT COUNT(*) AS n FROM knowledge_recall_logs WHERE feedback = 0`)
           .get(),
       ).toEqual({ n: 37 })
       expect(
         db
-          .prepare<unknown[], { n: number }>(
+          .prepare<SQLInputValue | undefined, { n: number }>(
             `SELECT COUNT(*) AS n FROM knowledge_recall_logs WHERE feedback_note IS NOT NULL OR feedback_at IS NOT NULL
            OR turn_seq IS NOT NULL OR trigger_snap IS NOT NULL OR score IS NOT NULL OR content_snap IS NOT NULL`,
           )
@@ -239,7 +245,7 @@ describe('DDL v7（八列 + verb 枚举扩 + recall_logs 表重建）', () => {
       // registry 存量行 scope 落 DEFAULT 'project'
       const reg = db
         .prepare<
-          unknown[],
+          SQLInputValue | undefined,
           { ws_path: string; scope: string }
         >(`SELECT ws_path, scope FROM knowledge_registry`)
         .get()
@@ -254,7 +260,7 @@ describe('DDL v7（八列 + verb 枚举扩 + recall_logs 表重建）', () => {
     try {
       const sql = db
         .prepare<
-          unknown[],
+          SQLInputValue | undefined,
           { sql: string }
         >(`SELECT sql FROM sqlite_master WHERE type='table' AND name='knowledge_recall_logs'`)
         .get()
@@ -282,7 +288,7 @@ describe('downgradeGuard 拒降门（v7——通用逐版循环消费）', () =>
       expect(
         db
           .prepare<
-            unknown[],
+            SQLInputValue | undefined,
             { v: number }
           >(`SELECT MAX(version) AS v FROM schema_meta`)
           .get(),
@@ -303,7 +309,7 @@ describe('downgradeGuard 拒降门（v7——通用逐版循环消费）', () =>
       expect(
         db
           .prepare<
-            unknown[],
+            SQLInputValue | undefined,
             { v: number }
           >(`SELECT MAX(version) AS v FROM schema_meta`)
           .get(),
@@ -326,7 +332,7 @@ describe('downgradeGuard 拒降门（v7——通用逐版循环消费）', () =>
       expect(
         db
           .prepare<
-            unknown[],
+            SQLInputValue | undefined,
             { v: number }
           >(`SELECT MAX(version) AS v FROM schema_meta`)
           .get(),
@@ -340,7 +346,7 @@ describe('downgradeGuard 拒降门（v7——通用逐版循环消费）', () =>
       expect(
         db2
           .prepare<
-            unknown[],
+            SQLInputValue | undefined,
             { v: number }
           >(`SELECT MAX(version) AS v FROM schema_meta`)
           .get(),
@@ -360,7 +366,7 @@ describe('downgradeGuard 拒降门（v7——通用逐版循环消费）', () =>
       expect(
         db
           .prepare<
-            unknown[],
+            SQLInputValue | undefined,
             { v: number }
           >(`SELECT MAX(version) AS v FROM schema_meta`)
           .get(),
@@ -391,7 +397,7 @@ describe('downgradeGuard 拒降门（v7——通用逐版循环消费）', () =>
       expect(
         db
           .prepare<
-            unknown[],
+            SQLInputValue | undefined,
             { ws_path: string; project_id: string }
           >(`SELECT ws_path, project_id FROM knowledge_registry`)
           .get(),
@@ -408,7 +414,7 @@ describe('downgradeGuard 拒降门（v7——通用逐版循环消费）', () =>
       expect(
         db
           .prepare<
-            unknown[],
+            SQLInputValue | undefined,
             { v: number }
           >(`SELECT MAX(version) AS v FROM schema_meta`)
           .get(),

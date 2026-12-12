@@ -7,6 +7,7 @@
 // → 记录随整表重建同步消失，并按缺失前状态发 knowledge-entry-purge 埋点
 // （unconfirmed=info / confirmed 与 superseded=warn——已审知识意外丢失应被看见），
 // 无孤儿中间态。id 缺席的存量文件不入实体表（skipped 计数——存量收编任务补发 id 后入表）。
+import type { SQLInputValue } from 'node:sqlite'
 import { existsSync, readFileSync } from 'node:fs'
 import type Database from '@dsh-forge/lib-db'
 import { MARKER_PATTERN } from '@dsh-forge/lib-path'
@@ -133,7 +134,7 @@ export function rebuildKnowledgeIndex(
   try {
     const registryRows = db
       .prepare<
-        unknown[],
+        SQLInputValue | undefined,
         { ws_path: string; knowledge_dir: string }
       >(`SELECT ws_path, knowledge_dir FROM knowledge_registry ORDER BY ws_path`)
       .all()
@@ -237,7 +238,7 @@ export function rebuildKnowledgeIndex(
     // 该文件曾入版本表即承载知识面，按已审面 warn 从严，不静默）。
     const priorVersions = db
       .prepare<
-        unknown[],
+        SQLInputValue | undefined,
         {
           id: string
           version_ts: string
@@ -370,7 +371,7 @@ export function rebuildKnowledgeIndex(
       const wsPaths = new Set<string>([
         ...registryRows.map((r) => r.ws_path),
         ...db
-          .prepare<unknown[], { ws_path: string }>(
+          .prepare<SQLInputValue | undefined, { ws_path: string }>(
             `SELECT DISTINCT ws_path FROM knowledge_domains`,
           )
           .all()

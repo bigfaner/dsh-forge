@@ -15,6 +15,7 @@
 //   （历史召回记录不丢）；git 确认为主检出的注册行 project_id 改写为
 //   projectKeyOf(canonical(ws_path))（lib-path resolveProjectKey 口径——先规范化再派生）。
 // · 幂等：标记行（source = 'worktree-row-collapse:v1'）在场即整体跳过（零备份零写入）。
+import type { SQLInputValue } from 'node:sqlite'
 import { copyFileSync, existsSync, renameSync } from 'node:fs'
 import type Database from '@dsh-forge/lib-db'
 import { projectKeyOf, MARKER_PATTERN } from '@dsh-forge/lib-path'
@@ -93,7 +94,10 @@ interface WalCheckpointRow {
 function tryCheckpointWal(db: Database.Database): boolean {
   try {
     const row = db
-      .prepare<unknown[], WalCheckpointRow>(`PRAGMA wal_checkpoint(TRUNCATE)`)
+      .prepare<
+        SQLInputValue | undefined,
+        WalCheckpointRow
+      >(`PRAGMA wal_checkpoint(TRUNCATE)`)
       .get()
     return row !== undefined && row.busy === 0
   } catch {
@@ -191,7 +195,7 @@ function listProjectRows(
 ): { ws_path: string; scope: string }[] {
   return db
     .prepare<
-      unknown[],
+      SQLInputValue | undefined,
       { ws_path: string; scope: string }
     >(`SELECT ws_path, scope FROM knowledge_registry WHERE scope <> 'global'`)
     .all()
@@ -212,7 +216,7 @@ export function runWorktreeRowCollapseMigration(
 ): WorktreeRowCollapseResult {
   const done = db
     .prepare<
-      unknown[],
+      SQLInputValue | undefined,
       { n: number }
     >(`SELECT COUNT(*) AS n FROM seed_migration WHERE source = ?`)
     .get(WORKTREE_ROW_COLLAPSE_SOURCE)

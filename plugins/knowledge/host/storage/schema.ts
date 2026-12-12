@@ -5,6 +5,7 @@
 // 旧形状全局 schema_meta DDL 死语句已清（F1 配方清理）；
 // entries/recall_logs 等表由后续任务按 v2+ 追加（轻量种子迁移任务承接）。
 // 独立版本线：与 core state.db 的 MIGRATIONS 无关（零 core 依赖——SC-2 铁律）。
+import type { SQLInputValue } from 'node:sqlite'
 import type Database from '@dsh-forge/lib-db'
 // v2（轻量种子迁移任务）：entries 索引缓存 + recall_logs 召回轨迹 + seed_migration
 // 幂等标记表——entries/recall_logs 零 FK（裁决：不建 FK 重映射机械；recall_logs 的
@@ -320,7 +321,7 @@ export const STORAGE_MIGRATIONS: readonly StorageMigration[] = [
     downgradeGuard: (db) => {
       const row = db
         .prepare<
-          unknown[],
+          SQLInputValue | undefined,
           { n: number }
         >(`SELECT COUNT(*) AS n FROM knowledge_recall_logs WHERE feedback <> 0 OR turn_seq IS NOT NULL`)
         .get()
@@ -350,7 +351,7 @@ export function downgradeKnowledgeSchema(
   // 降级配方后改引单源口，本标注即豁免理由。
   const current = db
     .prepare<
-      unknown[],
+      SQLInputValue | undefined,
       { v: number | null }
     >(`SELECT MAX(version) AS v FROM schema_meta WHERE domain = ?`)
     .get(KNOWLEDGE_DB_SCHEMA_DOMAIN)

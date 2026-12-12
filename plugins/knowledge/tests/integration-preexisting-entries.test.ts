@@ -3,6 +3,7 @@
 // 全集再生单源），worktree/主检出会话 knowledge_read / knowledge_search 即可命中。
 // 替身口径（spec §5）：测试进程内组装真实 knowledge host（真实 sqlite 库文件 + 真实临时
 // 目录知识文件），project 端口 serial 快照桩，官方 workspaceRegistry 投影供回填枚举。
+import type { SQLInputValue } from 'node:sqlite'
 import {
   existsSync,
   mkdirSync,
@@ -182,7 +183,7 @@ const entriesOf = (dbFile: string): { id: string }[] => {
   try {
     return db
       .prepare<
-        unknown[],
+        SQLInputValue | undefined,
         { id: string }
       >(`SELECT id FROM knowledge_entries ORDER BY id`)
       .all()

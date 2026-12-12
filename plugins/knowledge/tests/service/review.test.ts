@@ -5,6 +5,7 @@
 // 指针前移 + 旧版降 superseded + 派生列从文件重解析）、createDomain（mkdir+域行 upsert +
 // 超层拒收）、listEntries statusFilter（服务端过滤 + browse 徽记未过滤口径）、
 // 四事件域成败两径 emit（注入发射面 spy）。
+import type { SQLInputValue } from 'node:sqlite'
 import {
   existsSync,
   mkdirSync,
@@ -149,7 +150,7 @@ describe('confirmBatch 集合升格', () => {
     })
     const rows = db
       .prepare<
-        unknown[],
+        SQLInputValue | undefined,
         { id: string; status: string; effective_rank: number }
       >(`SELECT id, status, effective_rank FROM knowledge_entries WHERE id IN ('kb-ua', 'kb-ub')`)
       .all()
@@ -399,7 +400,7 @@ describe('updateEntry 元数据编辑', () => {
     expect(result).toMatchObject({ outcome: 'success', entryId: cc })
     const versions = db
       .prepare<
-        unknown[],
+        SQLInputValue | undefined,
         { version_ts: string; file_path: string }
       >(`SELECT version_ts, file_path FROM knowledge_entry_versions WHERE id = ? ORDER BY version_ts`)
       .all('kb-cc')
@@ -472,7 +473,7 @@ describe('updateEntry 元数据编辑', () => {
     const cc = await entryIdOf('kb-cc')
     const versionsBefore = db
       .prepare<
-        unknown[],
+        SQLInputValue | undefined,
         { version_ts: string }
       >(`SELECT version_ts FROM knowledge_entry_versions WHERE id = ?`)
       .all('kb-cc')
@@ -488,7 +489,7 @@ describe('updateEntry 元数据编辑', () => {
     expect(result).toMatchObject({ outcome: 'success' })
     const versions = db
       .prepare<
-        unknown[],
+        SQLInputValue | undefined,
         { version_ts: string; file_path: string }
       >(`SELECT version_ts, file_path FROM knowledge_entry_versions WHERE id = ? ORDER BY version_ts`)
       .all('kb-cc')

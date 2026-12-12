@@ -6,6 +6,7 @@
 // · 旧库只读打开（readonly 连接——零写回由连接属性承载）；幂等：seed_migration 标记行
 //   在场即整体跳过（二次启动零迁移零事件）。
 // · 时序 = proposal §2.2：start → 注册行里程碑 → recall（best-effort）→ cutover。
+import type { SQLInputValue } from 'node:sqlite'
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import type Database from '@dsh-forge/lib-db'
@@ -74,7 +75,7 @@ export function runSeedMigration(
   }
   const done = db
     .prepare<
-      unknown[],
+      SQLInputValue | undefined,
       { n: number }
     >(`SELECT COUNT(*) AS n FROM seed_migration WHERE source = ?`)
     .get(source)
@@ -106,7 +107,10 @@ export function runSeedMigration(
     let legacyProjects: { ws_path: string; knowledge_dir: string }[]
     try {
       legacyProjects = legacy
-        .prepare<unknown[], { ws_path: string; knowledge_dir: string }>(
+        .prepare<
+          SQLInputValue | undefined,
+          { ws_path: string; knowledge_dir: string }
+        >(
           `SELECT ws_path, knowledge_dir FROM projects`, // 旧 core 库表名（现役正本）——非自持库 v4 改名面
         )
         .all()
@@ -189,7 +193,10 @@ export function runSeedMigration(
     let recallRows = 0
     let recallCopied = false
     try {
-      const legacyRecall = legacy.prepare<unknown[], LegacyRecallRow>(
+      const legacyRecall = legacy.prepare<
+        SQLInputValue | undefined,
+        LegacyRecallRow
+      >(
         `SELECT project_id, call_id, session_id, verb, entry_id, frontmatter_id, title_snap,
                 domain_snap, query_json, hit_count, duration_ms, created_at
          FROM knowledge_recall_logs ORDER BY id`,

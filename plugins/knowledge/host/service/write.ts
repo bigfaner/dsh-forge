@@ -5,6 +5,7 @@
 // （路径非法 / YAML round-trip 失真 / 缺字段）逐例 knowledge-write-reject 埋点零残留
 //（INV-B）。查重三通道：title_norm 精确 + FTS5 归一分 ≥0.8 近似 + keywords Jaccard 缩围
 // ——只给归并建议不拒收；「同 id 版本化」与 candidate_of 挂起互斥（§2.3）。
+import type { SQLInputValue } from 'node:sqlite'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -364,7 +365,7 @@ export function findMergeSuggestions(
   }
   // ③ keywords Jaccard 缩围（在 ①② 候选域上确认——全集小表直算）
   const allFts = db.prepare<
-    unknown[],
+    SQLInputValue | undefined,
     { id: string; title: string; keywords: string }
   >(`SELECT id, title, keywords FROM knowledge_fts`)
   for (const row of allFts.all()) {
