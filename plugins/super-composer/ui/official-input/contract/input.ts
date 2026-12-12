@@ -1,9 +1,9 @@
-// 本地薄片（退役留切片）。PROVENANCE：主体退役自官方镜像 ui-conversation/src/client/contract/input.ts
+// 本地薄片。PROVENANCE：切片自官方镜像 ui-conversation/src/client/contract/input.ts
 // @ deepseek-harness f059f01ce367748392d8f665c0705fb4302a626b（0.2.0-rc.2，2026-10-22）。
 //
-// 退役核销（任务 1.5，type-mirror-retirement.md）：
-// - 官方公开 types（@deepseek-ai/dsh-client-ui-conversation 的 client 导出面）已承载
-//   InputState/InputActions 全量正本——公开导出的非替身消费切片全部退役，消费点直连官方；
+// 切片判据：
+// - InputState/InputActions 全量正本由官方公开 types 承载（@deepseek-ai/dsh-client-ui-conversation
+//   的 client 导出面）——非替身消费切片由消费点直连官方；
 // - 本片仅保留替身降级域适配切片（官方全量面无此承载位）：
 //   ① DraftAttachmentId 去 brand（string）——替身无附件域；
 //   ② InputState.queue 收窄为官方 InboxState['next-turn']（PROVENANCE 适配：dsh-agent 类型单源，与官方 InputState.queue 同型）；
@@ -57,7 +57,7 @@ export interface InputState {
   readonly attachmentIds: readonly DraftAttachmentId[]
   /** Monotonic editor revision (span CAS compares against this). */
   readonly draftRev: number
-  // rc.5 新增 'sending'：消息等待 Host 接受的冻结相（InputBar machineBusy 含 sending——
+  // 'sending'：消息等待 Host 接受的冻结相（InputBar machineBusy 含 sending——
   // 替身官方 phase 透传经 data-face，形态随官方）。
   readonly phase:
     | 'plain'

@@ -18,7 +18,7 @@ import {
  * 产物必须自注册——`window.__ModuleLoader__.load({ id, factory: (require) => {
  * var module = …; …cjs 体…; return module.exports; } })`。
  *
- * proposal 硬门 ⑨：client 半 esbuild 单文件预打包，守卫测试断言产物**非相对 import
+ * client 半 esbuild 单文件预打包硬门：守卫测试断言产物**非相对 import
  * 说明符全部落在 PLATFORM_MODULES 声明种子表内**——react 家族 + primitives 种子位
  * （mini-composer 一体卡替身组件化消费预留：组件 hooks 须与壳层渲染树共用同一
  * react dispatcher 单例）；种子表之外的任何新非相对 require 漂移即测试失败，阻止
@@ -87,9 +87,9 @@ describe('client bundle 装载契约（官方 clientBundle 配方）', () => {
   })
 })
 
-describe('发送钮对齐 artifact 保鲜 pin（bug d5bae340 / fix-12 官方同源切换）', () => {
-  // fix-12 起发送钮/输入形态 = 官方 InputBar 复制件（自绘 dscf-send 钮已退役）——
-  // pin 改锚官方同源签名：作用域化官方 CSS 在场 + 官方主钮背景令牌 + 官方箭头 path。
+describe('发送钮对齐 artifact 保鲜 pin（官方同源切换）', () => {
+  // 发送钮/输入形态 = 官方 InputBar 复制件——
+  // pin 锚官方同源签名：作用域化官方 CSS 在场 + 官方主钮背景令牌 + 官方箭头 path。
   it('dist/client.js 产物含官方 InputBar 复制件（作用域 CSS + .primary 令牌 + 官方箭头 path）', () => {
     const bundle = readFileSync(bundlePath, 'utf8')
     expect(
@@ -98,7 +98,7 @@ describe('发送钮对齐 artifact 保鲜 pin（bug d5bae340 / fix-12 官方同�
     ).toContain('[data-dscf-official-input] .primary')
     expect(
       bundle,
-      '作用域化不漏注释——.primary 基规则选择器洁净（注释漏入 = 浏览器整条丢弃 = 黑方块，1.23 判例）',
+      '作用域化不漏注释——.primary 基规则选择器洁净（注释漏入 = 浏览器整条丢弃 = 黑方块）',
     ).toMatch(/\[data-dscf-official-input\] \.primary\{/)
     expect(
       bundle,

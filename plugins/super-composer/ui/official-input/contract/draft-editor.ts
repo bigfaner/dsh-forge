@@ -1,9 +1,9 @@
-// 本地薄片（退役留切片）。PROVENANCE：主体退役自官方镜像 ui-conversation/src/client/contract/draft-editor.ts
+// 本地薄片。PROVENANCE：切片自官方镜像 ui-conversation/src/client/contract/draft-editor.ts
 // @ deepseek-harness f059f01ce367748392d8f665c0705fb4302a626b（0.2.0-rc.2，2026-10-22）。
 //
-// 退役核销（任务 1.5，type-mirror-retirement.md）：
-// - TokenSpan / ReferenceInsert / ArbitrateKey / ArbitrateOutcome 已进官方 client
-//   公开导出面 → 有承载位，消费点直连 @deepseek-ai/dsh-client-ui-conversation/client；
+// 切片判据：
+// - TokenSpan / ReferenceInsert / ArbitrateKey / ArbitrateOutcome 在官方 client
+//   公开导出面有承载位，消费点直连 @deepseek-ai/dsh-client-ui-conversation/client；
 // - ComposerKeyboard / EditSelection / Occurrence 在官方源内但未进导出面 → 无公开
 //   承载位，本片保留（与官方 0.2.2-rc.5 同型，2c990f0b14fbe870cd6a083c1708b35fd22a7172）。
 /** Editor-facing ranges, reference projections, and the composer keyboard interface. */

@@ -1,21 +1,21 @@
-// mini-composer —— 底部一体卡替身（proposal §UI/UX 交互规格终态）。
+// mini-composer —— 底部一体卡替身（UI/UX 交互规格终态）。
 //
 // 四态状态机：S0 输入卡（简易 composer）/ S1 标题栏态（标题栏 + 简易 composer）/
 // S2 对话态（消息流 + 完整控件行）/ C 悬浮球。视觉派生（derivePhase）：collapsed =
 // C；展开 ∧ 有消息 = S2；active（chip ∨ 草稿 ∨ 消息）= S1；否则 S0。
 //
-// 转换表（proposal 转换表逐条）：标题栏热区开合（可展开判定 = 消息流非空）/
+// 转换表逐条：标题栏热区开合（可展开判定 = 消息流非空）/
 //「—」收球 /「⧉」退全屏 / Esc 逐层（S2→S1→C）/ 发送自动展开 / 流式钉死（一切自动
 // 收起禁用）/ 30s 四条件空闲（无流式 ∧ 无草稿 ∧ 无焦点 ∧ 无 hover）→ 3s 预告
 //（淡化 + 提示，任一条件恢复即取消）→ 收球 / 点球：未读直达 S2 否则回 S1/S0 /
 // 鼠标离开不收起（鼠标位置 ≠ 注意力归属）。
 //
-// 球面信号（1.35 用户裁决）：流式中 = 官方 StateDot ongoing spinner（同源动效
+// 球面信号（用户裁决）：流式中 = 官方 StateDot ongoing spinner（同源动效
 // 词汇）；流式停止 ∧ 未读 = 右上角官方 warning 圆点（官方 unread 指示词汇——
 // sidebar pendingInteraction→warning 同源），查看（点球/展开）即消失；未读面
 // 流式增量与非流式补账合并记账。
 //
-// 标题栏：左「—」+ 会话 title（1.41 用户裁决——header 左侧当前会话标题，官方
+// 标题栏：左「—」+ 会话 title（用户裁决——header 左侧当前会话标题，官方
 // sessions.list title/displayTitle 口径，切换/重命名经既有订阅实时更新；单行溢出
 // 裁剪按 DESIGN.md PathLabel 规格）、中热区（承载开合 affordance）、右「⧉」；热区
 // 光标 = 应用风格 chevron
@@ -39,7 +39,7 @@ declare const __DSH_FORGE_BUILD_REV__: string | undefined
 
 /**
  * 构建版本戳解析（data-dscf-rev，供用户/排查者肉眼对账当前构建）：
- * ① 壳掌舵装载的 bundle URL ?rev=（= apps/web 构建期 __DSH_FORGE_BUILD_REV__ 缓存戳
+ * ① 壳掌舵装载的 bundle URL ?rev=（构建期 __DSH_FORGE_BUILD_REV__ 缓存戳
  * ——脚本标签常驻 DOM，真机装载必命中）；② 同名全局（若宿主以 define 注入）；
  * ③ 兜底 "unknown"（单测等无装载链环境——属性仍在场非空）。
  */
@@ -96,7 +96,7 @@ export interface MiniComposerProps {
    */
   readonly composer?: SuperComposerDataFace
   /**
-   * 挂载层草稿同步信号扇出（fix-19 单一数据面收敛：复制件模型经此取官方机器
+   * 挂载层草稿同步信号扇出（单一数据面收敛：复制件模型经此取官方机器
    * 变更，不再私挂第二份数据面订阅；缺席 = 复制件直订 composer face）。
    */
   readonly subscribeSync?: (listener: () => void) => () => void
@@ -105,7 +105,7 @@ export interface MiniComposerProps {
   /** 预告时长 ms（默认 3_000；测试注入缩短） */
   readonly previewMs?: number
   /**
-   * 1.47 引用自动展开：expandRequest 计数变化 = 选区菜单「添加到对话」插入成功
+   * 引用自动展开：expandRequest 计数变化 = 选区菜单「添加到对话」插入成功
    * （挂载层 surfaceOnReference 触发）——替身收起时直接回卡片输入态（chip 落稿
    * 可见），计数值不变不动作（不重复展开）。
    */
@@ -115,7 +115,7 @@ export interface MiniComposerProps {
   /** 折叠态读数上报（挂载层现身判据探测——门控隐藏期视同收起；每次渲染同步） */
   readonly reportCollapsed?: (collapsed: boolean) => void
   /**
-   * fix-21（bug 0cf1818b）：S2 对话态收起（FactoryChatView 卸载）信号——挂载层
+   * S2 对话态收起（FactoryChatView 卸载）信号——挂载层
    * 据此重绑 shell editor root（S2 官方 composer 副本卸载置 null 后主视图官方
    * composer 空白）。
    */
@@ -158,12 +158,12 @@ export interface MiniMentionMenu {
 }
 
 /**
- * 草稿分段（bug 49368004）：quote 引用 token（`〔引用：label〕`——quote-reference
- * mentionTextOf 序列化形状同形镜像，bug aced6f28 形状改判：旧 `@[label](quote:uuid)`
+ * 草稿分段：quote 引用 token（`〔引用：label〕`——quote-reference
+ * mentionTextOf 序列化形状同形镜像；该形状不得用 `@[label](quote:uuid)`——
  * 与官方 projectUserText file-chip 投影形状集碰撞且 uuid 明面暴露）与普通明文拆开，
  * 供叠加层把明文段替换为原子 chip 渲染。
- * 官方 file mention `@"path"` / session wire `@[..](dsh-session:..)` 语法不误伤（新
- * 形状不含 `@`，形状集零交集）。
+ * 官方 file mention `@"path"` / session wire `@[..](dsh-session:..)` 语法不误伤
+ *（形状集零交集）。
  */
 export type QuoteSegment =
   | { readonly kind: 'text'; readonly text: string }
@@ -186,7 +186,7 @@ export function splitQuoteSegments(draft: string): readonly QuoteSegment[] {
   return segments
 }
 
-/** active 判据：加 chip ∨ 草稿非空 ∨ 有消息（proposal 状态机表 S1 进入条件）。 */
+/** active 判据：加 chip ∨ 草稿非空 ∨ 有消息（状态机表 S1 进入条件）。 */
 export function isCardActive(
   props: Pick<MiniComposerProps, 'draft' | 'chipCount' | 'messages'>,
 ): boolean {
@@ -204,7 +204,7 @@ export function isExpandable(
   return props.messages.length > 0
 }
 
-/** 四条件空闲判据：无流式 ∧ 无草稿 ∧ 无焦点 ∧ 无 hover（proposal 转换表空闲行）。 */
+/** 四条件空闲判据：无流式 ∧ 无草稿 ∧ 无焦点 ∧ 无 hover（转换表空闲行）。 */
 export function isIdleEligible(
   props: Pick<MiniComposerProps, 'draft' | 'streaming'>,
   focus: boolean,
@@ -224,7 +224,7 @@ export function derivePhase(
   return 's0'
 }
 
-/** 30s 空闲 / 3s 预告默认时序（proposal 转换表）。 */
+/** 30s 空闲 / 3s 预告默认时序（转换表）。 */
 export const DEFAULT_IDLE_MS = 30_000
 export const DEFAULT_PREVIEW_MS = 3_000
 
@@ -248,9 +248,9 @@ function BallGlyph(): React.JSX.Element {
   )
 }
 
-/** 标题栏实测高 + S2 增高上限锚 hook（1.34 尺寸锚——dscf-header 底缘，DOM 锚核销后
+/** 标题栏实测高 + S2 增高上限锚 hook（尺寸锚——dscf-header 底缘，DOM 锚核销后
  * 定值；happy-dom 等无布局环境回落 40px 定值。增高上限 = 100dvh - 底部留白 - 标题栏
- * 高——再减 factory-bridge 的 GROW_RESERVE 顶缘留白，不顶格；fix-22 数值面 = 同源
+ * 高——再减 factory-bridge 的 GROW_RESERVE 顶缘留白，不顶格；maxHeightPx 数值面 = 同源
  * 数值锚，实测内容高 ≥ 上限时展开高度一次钳到上限，不经 .25s 渐进中间值）。 */
 function useHeaderHeight(phase: MiniComposerPhase): {
   headerRef: React.MutableRefObject<HTMLDivElement | null>
@@ -300,15 +300,15 @@ function useGrownTracking(args: {
     if (messageCount > seenMessagesRef.current) setGrown(true)
     seenMessagesRef.current = messageCount
   }, [expanded, messageCount])
-  // fix-22：手动展开即增高（grown 置位）——历史消息内容自然高 ≥ 上限时经
-  // maxHeightPx 数值钳制直达最大高度，不经渐进增长（1.40 渐进语义不回归）。
+  // 手动展开即增高（grown 置位）——历史消息内容自然高 ≥ 上限时经
+  // maxHeightPx 数值钳制直达最大高度，不经渐进增长（渐进语义不回归）。
   useEffect(() => {
     if (manualExpandSeq > 0 && expanded) setGrown(true)
   }, [manualExpandSeq, expanded])
   return grown
 }
 
-/** 未读追踪（1.35 合并语义）：球态期间消息流增长（流式增量 ∨ 非流式补账）= 未读；
+/** 未读追踪（合并语义）：球态期间消息流增长（流式增量 ∨ 非流式补账）= 未读；
  * 卡体在场即清账（seen = 当前消息数）。圆点面 = 未读 ∧ 非流式（流式期间球面由
  * spinner 动效承担，停止后未读转圆点提示——查看（点球/展开）即消失）。 */
 function useUnreadTracking(collapsed: boolean, messageCount: number): boolean {
@@ -325,7 +325,7 @@ function useUnreadTracking(collapsed: boolean, messageCount: number): boolean {
   return unread
 }
 
-/** 折叠态读数上报 + 收球转段上报（挂载层现身判据/豁免解除探测——1.45 语义保留）。 */
+/** 折叠态读数上报 + 收球转段上报（挂载层现身判据/豁免解除探测）。 */
 function useCollapseReporting(
   collapsed: boolean,
   reportCollapsed: ((collapsed: boolean) => void) | undefined,
@@ -393,7 +393,7 @@ function useEscapeCollapse(args: {
   }, [collapsed, expanded, mentionOpen, setViewSafe])
 }
 
-/** C 悬浮球（1.35 用户裁决）：流式 = 官方 StateDot ongoing spinner（同源动效词汇）；
+/** C 悬浮球（用户裁决）：流式 = 官方 StateDot ongoing spinner（同源动效词汇）；
  * 流式停止 ∧ 未读 = 官方 warning 圆点；点球——未读直达 S2，否则回 S1/S0。 */
 function MiniComposerBall(props: {
   streaming: boolean
@@ -425,7 +425,7 @@ function MiniComposerBall(props: {
           position: 'fixed',
           right: 'var(--dsw-space-6, 24px)',
           bottom: 'var(--dsw-space-6, 24px)',
-          // 层叠修正（bug ba885f7d ③ + fix-8）：fixed 球/卡须浮出 dock pane 层叠上下文
+          // 层叠修正：fixed 球/卡须浮出 dock pane 层叠上下文
           //——常规 doc pane 族之上，且全屏呈现态 dock layer 升至 40（官方 sidebar-right
           // panel [data-sidebar-right-panel=fullscreen] --dsh-dockkit-dock-layer:40），
           // 取 50 盖过全屏内容（float 层 60 仍在其上，官方弹层不被压）。
@@ -640,9 +640,9 @@ function MiniMentionList(props: {
   )
 }
 
-/** S2 工厂对话区（官方 conversation.content 工厂宿主——slots 复用裁决 1.30——经
- * shell.overlay 桥 portal 渲染，消息流/composer bar 官方子槽自供；1.28 复制件消息
- * 渲染与 S2 复制件输入区退役。1.34 布局融合：composer 与 chat-view 同一平面，上限 =
+/** S2 工厂对话区（官方 conversation.content 工厂宿主——slots 复用裁决——经
+ * shell.overlay 桥 portal 渲染，消息流/composer bar 官方子槽自供。
+ * 布局融合：composer 与 chat-view 同一平面，上限 =
  * 标题栏底部分隔线锚减顶缘留白（grownMaxHeight + factory-bridge GROW_RESERVE））。 */
 function MiniComposerFactorySeat(props: {
   card: MiniComposerProps
@@ -661,7 +661,7 @@ function MiniComposerFactorySeat(props: {
   )
 }
 
-/** S0/S1 简易态输入区（官方 InputBar/DraftEditor 复制件宿主——fix-12 用户裁决
+/** S0/S1 简易态输入区（官方 InputBar/DraftEditor 复制件宿主——用户裁决
  * 源码复制径：quote chip 原生原子渲染（Lexical ReferenceChipNode 装饰器 portal），
  * 发送钮/输入形态与官方同源；官方工厂无裁剪缝——declaring-is-claiming 红线）。 */
 function MiniComposerInputSeat(props: {
@@ -830,7 +830,7 @@ export function MiniComposerCard(props: MiniComposerProps): React.JSX.Element {
     props.onCollapseFromCard,
   )
 
-  // 1.47 引用自动展开：expandRequest 计数变化（收起替身收到「添加到会话」插入成功
+  // 引用自动展开：expandRequest 计数变化（收起替身收到「添加到会话」插入成功
   // 信号）→ 直接回卡片输入态（跳过球态中间步，chip 落稿可见）；计数不变不动作。
   const expandSeq = props.expandRequest ?? 0
 

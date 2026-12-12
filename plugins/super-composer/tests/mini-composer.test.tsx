@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
 // mini-composer 一体卡四态状态机全转换测试（真实 DOM——happy-dom；fake timers 承载
-// 30s 空闲 + 3s 预告时序）。转换表逐条（proposal §UI/UX 交互规格）：
+// 30s 空闲 + 3s 预告时序）。转换表逐条（UI/UX 交互规格）：
 // 标题栏热区开合 /「—」收球 /「⧉」退全屏 / Esc 逐层 / 发送自动展开 / 流式钉死 /
 // 30s 四条件 + 3s 预告（可拦截）/ 点球未读直达 S2 / 鼠标离开不收起。
 //
-// fix-12 输入面切换：官方 InputBar/DraftEditor 复制件（SurrogateComposer 宿主）——
-// textarea 旧径退役；输入/发送断言改走复制件官方面（data-composer-card / .primary
+// 输入面：官方 InputBar/DraftEditor 复制件（SurrogateComposer 宿主）——
+// 输入/发送断言走复制件官方面（data-composer-card / .primary
 // 官方钮 / face.setDraft·submit 官方发送链）。
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -183,7 +183,7 @@ afterEach(() => {
 })
 
 describe('四态派生（S0/S1/S2/C）', () => {
-  it('初始 = S0 输入卡：无标题栏、无消息流；输入面 = 官方复制件（textarea 旧径退役）', () => {
+  it('初始 = S0 输入卡：无标题栏、无消息流；输入面 = 官方复制件', () => {
     harness = mount({ composer: makeFace() })
     expect(phaseOf(harness)).toBe('s0')
     expect(q(harness, 'dscf-header')).toBeNull()
@@ -206,7 +206,7 @@ describe('四态派生（S0/S1/S2/C）', () => {
   })
 })
 
-describe('1.41 标题栏左侧会话标题（用户标注位：header 左）', () => {
+describe('标题栏左侧会话标题（用户标注位：header 左）', () => {
   it('标题段在 header 左侧（先于热区；左对齐、单行溢出截断样式在场）', () => {
     harness = mount({ chipCount: 1, composer: makeFace() })
     const header = q(harness, 'dscf-header')
@@ -380,7 +380,7 @@ describe('点球 C 回归', () => {
   })
 })
 
-describe('悬浮球流式动效 + 未读圆点（1.35 用户裁决）', () => {
+describe('悬浮球流式动效 + 未读圆点（用户裁决）', () => {
   /** 收球前置：有消息卡体 → minimize 进球态。 */
   function toBall(): void {
     harness = mount({ messages: [msg('m1', 'user', 'hi')] })
@@ -538,7 +538,7 @@ describe('发送链与输入（官方复制件面）', () => {
     )
   })
 
-  it('S2 输入区 = 工厂自带官方 composer.bar（复制件输入退役；流式 Stop 形态由官方子槽自供，真机取证）', () => {
+  it('S2 输入区 = 工厂自带官方 composer.bar（流式 Stop 形态由官方子槽自供，真机取证）', () => {
     const face = makeFace()
     harness = mount({
       messages: [msg('m1', 'user', 'hi')],
@@ -546,7 +546,7 @@ describe('发送链与输入（官方复制件面）', () => {
       composer: face,
     })
     fire(harness, 'dscf-hotzone', 'click')
-    // S2 复制件输入区退役（1.30 slots 复用裁决）：工厂宿主在场，复制件官方面不在场
+    // S2（slots 复用裁决）：工厂宿主在场，复制件官方面不在场
     expect(q(harness, 'dscf-messages')).not.toBeNull()
     expect(
       harness.container.querySelector('[data-dscf-factory-host]'),
@@ -555,7 +555,7 @@ describe('发送链与输入（官方复制件面）', () => {
   })
 })
 
-describe('fix-12: quote chip 原生原子渲染（Lexical ReferenceChipNode，叠加层退役）', () => {
+describe('quote chip 原生原子渲染（Lexical ReferenceChipNode）', () => {
   const REF = '〔引用：文档摘要〕'
 
   it('分段纯函数：明文与引用段逐段拆分（raw/label 保真）', () => {
@@ -593,7 +593,7 @@ describe('fix-12: quote chip 原生原子渲染（Lexical ReferenceChipNode，�
     expect(editorRoot.textContent).not.toContain('〔引用：')
   })
 
-  it('叠加 chip 层旧径退役（dscf-mirror / dscf-quote-chip / dscf-chips 计数行不在场）', () => {
+  it('叠加 chip 层不在场（dscf-mirror / dscf-quote-chip / dscf-chips 计数行）', () => {
     const face = makeFace({ draft: `前${REF}后`, draftRev: 1 })
     harness = mount({ composer: face, chipCount: 1 })
     expect(q(harness, 'dscf-mirror')).toBeNull()
@@ -644,14 +644,14 @@ describe('标题栏热区光标 + 浮层 tooltip（应用风格，非原生 titl
     expect(SUPER_COMPOSER_CSS).toContain('data-ds-dark-theme')
   })
 
-  it('bug 64817807: data-uri 内色值须转义 #（裸 # 截断 URI → 光标加载失败回落 ns-resize 双向箭头）', () => {
+  it('data-uri 内色值须转义 #（裸 # 截断 URI → 光标加载失败回落 ns-resize 双向箭头）', () => {
     // URL 片段语义：data-uri 中裸 `#` 起始 fragment，svg 截断解析失败，浏览器回落
     // ns-resize（↕ 双向）——用户所见双向箭头即此回落。色值必须 %23 转义。
     expect(SUPER_COMPOSER_CSS).toMatch(/%23[0-9a-fA-F]{6}/)
     expect(SUPER_COMPOSER_CSS).not.toMatch(/stroke='#|stroke="#/)
   })
 
-  it('bug 64817807: 光标回落不得为双向箭头（expand=n-resize 单向上 / collapse=s-resize 单向下）', () => {
+  it('光标回落不得为双向箭头（expand=n-resize 单向上 / collapse=s-resize 单向下）', () => {
     // 光标与点击语义一致：可展开态单向上、可折叠态单向下；ns-resize（↕ 双向）禁用。
     expect(SUPER_COMPOSER_CSS).not.toContain('ns-resize')
     expect(SUPER_COMPOSER_CSS).toMatch(/dscf-hotzone-expand[^}]*n-resize/)
@@ -659,7 +659,7 @@ describe('标题栏热区光标 + 浮层 tooltip（应用风格，非原生 titl
   })
 })
 
-describe('S2 布局融合 + 发送增高（1.34）', () => {
+describe('S2 布局融合 + 发送增高', () => {
   function hostOf(h: Harness): HTMLElement {
     const host = h.container.querySelector<HTMLElement>(
       '[data-dscf-factory-host]',
@@ -668,7 +668,7 @@ describe('S2 布局融合 + 发送增高（1.34）', () => {
     return host
   }
 
-  it('进入 S2（fix-22 箭头展开即增高）：chat-view 增高态（无 RO 环境回落上限锚）；composer 与 chat-view 同面（工厂宿主单面承载，分隔线规则在注入样式表）', () => {
+  it('进入 S2（箭头展开即增高）：chat-view 增高态（无 RO 环境回落上限锚）；composer 与 chat-view 同面（工厂宿主单面承载，分隔线规则在注入样式表）', () => {
     harness = mount({ messages: [msg('m1', 'user', 'hi')] })
     fire(harness, 'dscf-hotzone', 'click')
     expect(phaseOf(harness)).toBe('s2')
@@ -691,7 +691,7 @@ describe('S2 布局融合 + 发送增高（1.34）', () => {
     expect(host.style.transition).toContain('height')
   })
 
-  it('fix-22 箭头展开即增高：热区展开既有消息流（消息数不变）也置增高态（无 RO 回落上限锚）', () => {
+  it('箭头展开即增高：热区展开既有消息流（消息数不变）也置增高态（无 RO 回落上限锚）', () => {
     harness = mount({
       messages: [msg('m1', 'user', 'hi'), msg('m2', 'assistant', '答')],
     })
@@ -700,7 +700,7 @@ describe('S2 布局融合 + 发送增高（1.34）', () => {
     expect(hostOf(harness).style.height).toContain('calc(100dvh')
   })
 
-  it('收起（Esc → S1）复位：再展开（无新消息）回增高态（fix-22——箭头展开即增高），各态布局不破', () => {
+  it('收起（Esc → S1）复位：再展开（无新消息）回增高态（箭头展开即增高），各态布局不破', () => {
     harness = mount({ messages: [msg('m1', 'user', 'hi')] })
     fire(harness, 'dscf-hotzone', 'click')
     harness.rerender({
@@ -729,7 +729,7 @@ describe('消息流投影（S2 宿主锚）', () => {
   })
 })
 
-describe('fix-22 展开直达最大高度（箭头展开 grown 置位）', () => {
+describe('展开直达最大高度（箭头展开 grown 置位）', () => {
   it('历史消息多时标题栏箭头展开即增高（grown 置位，直达上限锚）', () => {
     const harness = mount({
       messages: [
@@ -745,7 +745,7 @@ describe('fix-22 展开直达最大高度（箭头展开 grown 置位）', () =>
   })
 })
 
-describe('1.47 引用自动展开（expandRequest 状态机触发段）', () => {
+describe('引用自动展开（expandRequest 状态机触发段）', () => {
   it('expandRequest 计数变化 = 收起球态直接回卡片输入态（跳过球态中间步，chip 落稿可见）', () => {
     harness = mount({ draft: '草稿', chipCount: 0 })
     fire(harness, 'dscf-minimize', 'click')

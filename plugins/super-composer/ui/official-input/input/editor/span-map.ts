@@ -104,7 +104,7 @@ function selectSpan(
   return selection
 }
 
-// PROVENANCE 适配（死导出退役）：官方 $selectDetectSpan 全仓零引用删除。
+// PROVENANCE 适配（死导出去除）：官方 $selectDetectSpan 无仓内消费，不复制进薄片。
 
 /**
  * Replace one detect span with plain text (empty text deletes the span).

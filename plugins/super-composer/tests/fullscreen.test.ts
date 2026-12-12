@@ -8,7 +8,7 @@ import {
 } from '../ui/fullscreen.js'
 
 /**
- * 全屏呈现感知纯逻辑单测（proposal §3 包二 fullscreen.ts）：
+ * 全屏呈现感知纯逻辑单测：
  * - 正门 = SidebarRightTabInfo.sidebar.fullscreen（tabInfo hook 订阅——本面只消费
  *   hook 已取出的布尔快照，React 侧订阅由 client face 组装缝承担）；
  * - 兜底 = DOM 标记（[data-sidebar-right-panel="fullscreen"] / [data-dockkit-*]
@@ -45,7 +45,7 @@ describe('fullscreenFromTabInfo（正门——tabInfo hook 快照消费）', () 
 })
 
 describe('fullscreenFromDocument（兜底——DOM 标记）', () => {
-  it('默认选择器清单 = right panel fullscreen 主标记（评审 A2：dockkit 死选择器已删）', () => {
+  it('默认选择器清单 = right panel fullscreen 主标记（不列 dockkit 无生产者死选择器）', () => {
     expect(DOM_FULLSCREEN_SELECTORS).toEqual([
       '[data-sidebar-right-panel="fullscreen"]',
     ])

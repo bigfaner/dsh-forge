@@ -22,7 +22,7 @@ import {
 import { registerPlainText } from '@lexical/plain-text'
 import { createEmptyHistoryState, registerHistory } from '@lexical/history'
 import { mergeRegister } from '@lexical/utils'
-// Occurrence 未进官方导出面 → 留 draft-editor 薄片；ReferenceInsert 有公开承载位 → 直连（任务 1.5 镜像退役）。
+// Occurrence 未进官方导出面 → 留 draft-editor 薄片；ReferenceInsert 有公开承载位 → 直连。
 import type { Occurrence } from '../../contract/draft-editor.js'
 import type { ReferenceInsert } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { registerReferenceActivation } from './reference-activation.js'

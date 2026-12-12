@@ -43,7 +43,7 @@ import {
 export interface SuperComposerClientFace {
   /** 全屏感知 tracker（document 在场时装配；缺席 = undefined 空态） */
   readonly tracker: FullscreenTracker | undefined
-  /** 文档活动 tracker（1.39：dockkit 布局面缺席 = 恒 true 降级） */
+  /** 文档活动 tracker（dockkit 布局面缺席 = 恒 true 降级） */
   readonly activity: DocumentActivityTracker | undefined
   /** 全量撤销（tracker 停 watch；幂等） */
   dispose(): void
@@ -95,7 +95,7 @@ function exitFullscreenOf(ctx: Context, doc: Document): () => void {
         '[data-sidebar-right-panel="fullscreen"] [data-dockkit-pane]',
       )
       if (pane === null) return
-      // 官方公开命令径（sidebar-right client.js:9122 同型）：commandTarget() 无参捕获
+      // 官方公开命令径（官方 sidebar-right client.js 同型）：commandTarget() 无参捕获
       //（activeElement 在会话外 = 回落 active dock pane，布局自洽目标）。DOM pane 元素
       // 仅作方向门（真实全屏 pane 在场才动作）；捕获走官方径，避免 DOM 派生目标与
       // isTargetCurrent 的 occurrence/revision 校验错位。
@@ -128,7 +128,7 @@ export function surfaceGateOk(
 export interface MountMiniComposerOptions {
   /** 全屏感知 tracker（在场 = 替身按全屏呈现门控挂载可见） */
   readonly tracker?: FullscreenTracker
-  /** 文档活动 tracker（1.39：在场 = 替身按「全屏 ∧ 文档活动」合取门控挂载可见） */
+  /** 文档活动 tracker（在场 = 替身按「全屏 ∧ 文档活动」合取门控挂载可见） */
   readonly activity?: DocumentActivityTracker
   /**「⧉」退全屏动作（缺省 = no-op） */
   readonly exitFullscreen?: () => void
@@ -141,8 +141,7 @@ export interface MountMiniComposerOptions {
  */
 function focusFullscreenInputOf(container: HTMLElement): () => boolean {
   return () => {
-    // 复制件输入面（fix-12）：官方 DraftEditor 的 Lexical contenteditable（textarea
-    // 旧径已退役）
+    // 复制件输入面：官方 DraftEditor 的 Lexical contenteditable
     const input = container.querySelector(
       '[data-dscf-official-input] [data-composer-input]',
     ) as HTMLElement | null
@@ -172,7 +171,7 @@ interface EditorCarrier {
 }
 
 /**
- * S2 卸载后 shell editor root 重绑主 composer（fix-21，根因修复落点）。
+ * S2 卸载后 shell editor root 重绑主 composer。
  * Root cause: 替身卡 S2 经工厂桥 portal 渲染第二个官方 InputBar occurrence——官方
  * ComposerContentEditable mount=editor.setRootElement(el)/cleanup=setRootElement(null)
  * 且每实例只绑一次；S2 卸载把 shell editor root 置 null 后，主视图官方 composer 的
@@ -276,7 +275,7 @@ function createSyncFanout(): {
 }
 
 /**
- * S2 卸载后 shell editor root 重绑缝（fix-21）：替身卡 S2 经工厂桥 portal 的官方
+ * S2 卸载后 shell editor root 重绑缝：替身卡 S2 经工厂桥 portal 的官方
  * InputBar 卸载时把 shell editor root 置 null（官方 ComposerContentEditable 每实例
  * 只绑一次）→ 主视图官方 composer 空白。S2 卸载信号由卡片经 FactoryChatView unmount
  * 回传，此处有界重试重绑（0/100/300ms——官方子树卸载 cleanup 晚于回调时点也覆盖；
@@ -373,8 +372,8 @@ function createCardRenderer(args: {
     }
     const fullscreenOk =
       options.tracker === undefined || options.tracker.isFullscreen()
-    // 全屏门不豁免现身态（Root cause: 现身豁免语义只扩球态现身；球态中间步退役后
-    // 直接 card 态，豁免面被扩到 card 常驻——退出全屏卡片驻留）。退出全屏一律隐藏；
+    // 全屏门不豁免现身态（现身豁免只应覆盖全屏内的现身呈现——若连 card 常驻一并
+    // 豁免，退出全屏卡片驻留）。退出全屏一律隐藏；
     // 重进全屏门控放行恢复可见。
     if (!fullscreenOk) {
       surface.collapsedProbe.collapsed = true // 隐藏期视同收起（现身判据）
@@ -429,17 +428,17 @@ export function mountMiniComposer(
     inputTriggers: inputTriggersSliceOf(ctx),
   })
   const root = createRoot(container)
-  // ── fix-19 草稿同步通用机制（用户架构裁决正本）──
+  // ── 草稿同步通用机制（用户架构裁决正本）──
   // 唯一数据面 = 上方单一 face（官方 conversation.input.for(actx) 草稿源镜像）；
   // 数据订阅单槽（data-face 单订阅者契约）由挂载层扇出聚合：face → fanout →
   // { render, 复制件模型同步 }。可见性门控（tracker/activity/surfaceState）只决定
   // 替身显不显示，永不承载草稿数据职责；替身对草稿的全部读取/回写都经同一 face
   // 投影与官方动词正门（bail insert-text / setDraft / submit）——无第二份各自为政
-  // 的数据面实例（原 composerFace 独立实例退役）。
+  // 的数据面实例。
   const sync = createSyncFanout()
   let render: () => void = () => undefined
   const surface = createSurfaceController(options, () => render())
-  // 1.30 slots 复用裁决：conversation.content 工厂桥（官方树内 shell.overlay 入口
+  // slots 复用裁决：conversation.content 工厂桥（官方树内 shell.overlay 入口
   // 持 renderFactorySlot，portal 进替身卡 S2 宿主锚）。slots 服务晚序 provide 判例
   // 同构（sessions/inputTriggers）——立即尝试 + syncTimer 有界补挂；服务缺席 = 降级。
   let bridgeDisposers: Array<() => void> = []

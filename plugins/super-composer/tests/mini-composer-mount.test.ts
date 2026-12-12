@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // mini-composer 挂载接线测试（真实 DOM 链路——apply 正门 createRoot 替身容器）。
-// bug ba885f7d：④ 全屏门控（非全屏不常驻）/ ② 装配序兜底（inject scope 接线）/
-// ⑤ inputTriggers 接线 / ④ ⧉ exitFullscreen 官方径。
+// 全屏门控（非全屏不常驻）/ 装配序兜底（inject scope 接线）/
+// inputTriggers 接线 / ⧉ exitFullscreen 官方径。
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Context } from '@deepseek-ai/cordis'
 import type { InputState } from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -132,7 +132,7 @@ afterEach(() => {
   setFullscreenMarker(false)
 })
 
-describe('bug 1ab2f4e6: apply 提供 superComposer 服务（cordis ctx.provide——quote-reference 全屏聚焦缝组合面）', () => {
+describe('apply 提供 superComposer 服务（cordis ctx.provide——quote-reference 全屏聚焦缝组合面）', () => {
   function providedSuperComposerOf(
     ctx: Context,
   ): SuperComposerBridgeFace | undefined {
@@ -174,7 +174,7 @@ describe('bug 1ab2f4e6: apply 提供 superComposer 服务（cordis ctx.provide�
   })
 })
 
-describe('bug: apply 挂载 mini-composer 替身（MiniComposerCard + DataFace 真实接线）', () => {
+describe('apply 挂载 mini-composer 替身（MiniComposerCard + DataFace 真实接线）', () => {
   it('apply（sessions 在场 + 全屏标记）后 DOM 在场 dscf-root/官方复制件输入锚', async () => {
     setFullscreenMarker(true)
     const { ctx, effects } = stubCtx({ sessions: sessionsStub })
@@ -191,7 +191,7 @@ describe('bug: apply 挂载 mini-composer 替身（MiniComposerCard + DataFace �
     expect(effects.length).toBe(1)
   })
 
-  it('1.30：S2 展开后复制件输入退役——工厂宿主锚在场（官方 composer.bar 经桥 portal 自供）', async () => {
+  it('S2 展开后输入面 = 工厂宿主锚（官方 composer.bar 经桥 portal 自供）', async () => {
     setFullscreenMarker(true)
     // 消息流非空 = 可展开 → s2
     const { ctx } = stubCtx({ sessions: sessionsWithMessage })
@@ -206,7 +206,7 @@ describe('bug: apply 挂载 mini-composer 替身（MiniComposerCard + DataFace �
     expect(hotzone).not.toBeNull()
     hotzone!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     await tick()
-    // S2 = 工厂宿主锚（conversation.content occurrence 渲入）；复制件输入面退役
+    // S2 = 工厂宿主锚（conversation.content occurrence 渲入）
     expect(
       document.querySelector(
         '[data-testid="dscf-messages"] [data-dscf-factory-host], [data-dscf-factory-host]',
@@ -241,7 +241,7 @@ describe('bug: apply 挂载 mini-composer 替身（MiniComposerCard + DataFace �
     expect(() => dispose()).not.toThrow()
   })
 
-  it('bug ba885f7d ④: 全屏门控——fullscreenMarkers=0 时替身不常驻（dscf-root 不在场）', async () => {
+  it('全屏门控——fullscreenMarkers=0 时替身不常驻（dscf-root 不在场）', async () => {
     setFullscreenMarker(false)
     const { ctx } = stubCtx({ sessions: sessionsStub })
     superComposerClient.apply(ctx)
@@ -266,7 +266,7 @@ describe('bug: apply 挂载 mini-composer 替身（MiniComposerCard + DataFace �
     expect(document.querySelector('[data-testid="dscf-root"]')).not.toBeNull()
   })
 
-  it('1.39 降级：dockkit 布局面缺席（无 surface）= 文档判据未知，保持全屏单信号语义', async () => {
+  it('降级：dockkit 布局面缺席（无 surface）= 文档判据未知，保持全屏单信号语义', async () => {
     setFullscreenMarker(true)
     const { ctx } = stubCtx({ sessions: sessionsStub })
     superComposerClient.apply(ctx)
@@ -276,7 +276,7 @@ describe('bug: apply 挂载 mini-composer 替身（MiniComposerCard + DataFace �
     expect(document.querySelector('[data-testid="dscf-root"]')).not.toBeNull()
   })
 
-  it('bug d976ed15: ⧉ 退全屏捕获真实全屏 pane（fullscreen panel 内 dockkit pane）', async () => {
+  it('⧉ 退全屏捕获真实全屏 pane（fullscreen panel 内 dockkit pane）', async () => {
     sidebarRightCalls.length = 0
     capturedTargets.length = 0
     // 真实全屏形态：fullscreen panel 内含带 id 的 dockkit pane（官方 sidebarTargetFromElement 读 dataset 捕获）
@@ -306,7 +306,7 @@ describe('bug: apply 挂载 mini-composer 替身（MiniComposerCard + DataFace �
     expect(capturedTargets[0]).toBeUndefined()
   })
 
-  it('bug d976ed15: 无真实全屏 pane（注入式假标记）时 ⧉ no-op（禁把常规视图翻进全屏）', async () => {
+  it('无真实全屏 pane（注入式假标记）时 ⧉ no-op（禁把常规视图翻进全屏）', async () => {
     setFullscreenMarker(true)
     sidebarRightCalls.length = 0
     capturedTargets.length = 0
@@ -326,7 +326,7 @@ describe('bug: apply 挂载 mini-composer 替身（MiniComposerCard + DataFace �
     expect(capturedTargets).toEqual([])
   })
 
-  it("bug 80421b57: inputTriggers 晚序 provide 后 menu store 补挂——'@' 菜单投影进替身渲染", async () => {
+  it("inputTriggers 晚序 provide 后 menu store 补挂——'@' 菜单投影进替身渲染", async () => {
     setFullscreenMarker(true)
     // 首轮订阅时 inputTriggers 缺席（真机 provide 晚序——run3/run4 取证持续 absent）
     const { ctx } = stubCtx({ sessions: sessionsLiveWithInput })
@@ -354,14 +354,14 @@ describe('bug: apply 挂载 mini-composer 替身（MiniComposerCard + DataFace �
   })
 })
 
-describe('1.47 引用自动展开（surfaceOnReference——收起态直展卡片 + 门控组合）', () => {
+describe('引用自动展开（surfaceOnReference——收起态直展卡片 + 门控组合）', () => {
   function svcOf(ctx: Context): SuperComposerBridgeFace {
     const svc = ctx.get('superComposer', false)
     expect(svc, 'superComposer 服务未注册').toBeDefined()
     return svc!
   }
 
-  it('fix-17: 非全屏门控隐藏态 surfaceOnReference() → 不现身（现身态不豁免全屏门）', async () => {
+  it('非全屏门控隐藏态 surfaceOnReference() → 不现身（现身态不豁免全屏门）', async () => {
     setFullscreenMarker(false)
     const { ctx } = stubCtx({ sessions: sessionsStub })
     superComposerClient.apply(ctx)
@@ -379,7 +379,7 @@ describe('1.47 引用自动展开（surfaceOnReference——收起态直展卡�
     expect(document.querySelector('[data-testid="dscf-ball"]')).toBeNull()
   })
 
-  it('fix-17: 全屏内现身展开后退出全屏 → 替身自动隐藏；重进全屏恢复可见（1.47 展开不回归）', async () => {
+  it('全屏内现身展开后退出全屏 → 替身自动隐藏；重进全屏恢复可见（展开不回归）', async () => {
     setFullscreenMarker(true)
     const { ctx } = stubCtx({ sessions: sessionsStub })
     superComposerClient.apply(ctx)
@@ -445,7 +445,7 @@ describe('1.47 引用自动展开（surfaceOnReference——收起态直展卡�
     dispose()
   })
 
-  it('fix-20 集成：挂载层 surfaceOnReference 经合取门——非全屏触发零现身，重进全屏 1.50 展开反馈不回归', async () => {
+  it('挂载层 surfaceOnReference 经合取门——非全屏触发零现身，重进全屏展开反馈不回归', async () => {
     setFullscreenMarker(false)
     const { ctx } = stubCtx({ sessions: sessionsStub })
     superComposerClient.apply(ctx)
@@ -461,7 +461,7 @@ describe('1.47 引用自动展开（surfaceOnReference——收起态直展卡�
       '非全屏触发零现身',
     ).toBeNull()
     expect(document.querySelector('[data-testid="dscf-ball"]')).toBeNull()
-    // 重进全屏 + 文档活动 → 1.50 展开反馈不回归（现身态未被非全屏触发污染）
+    // 重进全屏 + 文档活动 → 展开反馈不回归（现身态未被非全屏触发污染）
     setFullscreenMarker(true)
     await waitFor(
       () => document.querySelector('[data-testid="dscf-root"]') !== null,
@@ -470,7 +470,7 @@ describe('1.47 引用自动展开（surfaceOnReference——收起态直展卡�
   })
 })
 
-describe('fix-20: 现身门通用合取判定（surfaceGateOk——全屏呈现 ∧ 文档活动，无降级恒真）', () => {
+describe('现身门通用合取判定（surfaceGateOk——全屏呈现 ∧ 文档活动，无降级恒真）', () => {
   it('activity 缺席（undefined）= 判据未知 → 不现身（不得降级恒真误现身）', async () => {
     const { surfaceGateOk } = await import('../ui/index.js')
     expect(surfaceGateOk(trackerOf(true), undefined)).toBe(false)
@@ -486,13 +486,13 @@ describe('fix-20: 现身门通用合取判定（surfaceGateOk——全屏呈现 
     expect(surfaceGateOk(trackerOf(false), activityOf(true))).toBe(false)
   })
 
-  it('全屏 ∧ 文档活动 → 现身（1.50 替身自动展开反馈语义不回归）', async () => {
+  it('全屏 ∧ 文档活动 → 现身（替身自动展开反馈语义不回归）', async () => {
     const { surfaceGateOk } = await import('../ui/index.js')
     expect(surfaceGateOk(trackerOf(true), activityOf(true))).toBe(true)
   })
 })
 
-describe('fix-19: 单一数据面收敛（composerFace 第二实例退役——挂载层扇出承载复制件同步）', () => {
+describe('单一数据面收敛（composerFace 单实例——挂载层扇出承载复制件同步）', () => {
   it('卡片在场时官方草稿变更 → 复制件输入区同步（扇出链：face → fanout → 模型同步）', async () => {
     const { ctx } = stubCtx({
       sessions: sessionsLiveWithInput,

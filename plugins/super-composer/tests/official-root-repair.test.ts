@@ -1,15 +1,15 @@
 // @vitest-environment happy-dom
-// fix-21（bug 0cf1818b）：S2 工厂桥官方 composer 副本卸载后 shell editor root 失联
+// S2 工厂桥官方 composer 副本卸载后 shell editor root 失联
 // ——主视图官方 composer 空白（官方 ComposerContentEditable 每实例只绑一次 root，
 // cleanup setRootElement(null) 后无人重绑；官方源码核销 ui-conversation
-// input/editor/ComposerContentEditable.tsx:31-32 + input/facade.ts shell-owned editor）。
-// 修复缝 = 替身组合层检测「shell editor root 为 null ∧ 主 composer editable 在场」
+// input/editor/ComposerContentEditable.tsx + input/facade.ts shell-owned editor）。
+// 重绑缝 = 替身组合层检测「shell editor root 为 null ∧ 主 composer editable 在场」
 // 时重绑（官方 Lexical setRootElement 正门，语义同官方绑定 effect）。
 import { describe, expect, it } from 'vitest'
 import { rebindMainComposerRoot, type EditorRootFace } from '../ui/index.js'
 
 function freshDoc(): Document {
-  return document.implementation.createHTMLDocument('fix-21')
+  return document.implementation.createHTMLDocument('repair')
 }
 
 function mainInput(doc: Document): HTMLElement {
@@ -43,7 +43,7 @@ function editorStub(
   }
 }
 
-describe('fix-21: S2 卸载后 shell editor root 重绑主 composer（bug 0cf1818b）', () => {
+describe('S2 卸载后 shell editor root 重绑主 composer', () => {
   it('root=null ∧ 主 editable 在场 → 重绑主 editable（返回 true）', () => {
     const doc = freshDoc()
     const main = mainInput(doc)

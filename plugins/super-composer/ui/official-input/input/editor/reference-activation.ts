@@ -8,7 +8,7 @@ import {
   COMMAND_PRIORITY_LOW,
 } from 'lexical'
 import type { LexicalEditor } from 'lexical'
-// 有官方公开承载位 → 直连（任务 1.5 镜像退役）。
+// 有官方公开承载位 → 直连。
 import type { ReferenceInsert } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { $isReferenceChipNode } from './chip-node.js'
 import { TextRefNode } from './text-ref.js'

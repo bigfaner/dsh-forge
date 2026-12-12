@@ -27,7 +27,7 @@ import {
   PASTE_COMMAND,
 } from 'lexical'
 import { mergeRegister } from '@lexical/utils'
-// 有官方公开承载位 → 直连（任务 1.5 镜像退役；draft-editor 薄片仅留未导出切片）。
+// 有官方公开承载位 → 直连（draft-editor 薄片仅留未导出切片）。
 import type {
   ArbitrateKey,
   ArbitrateOutcome,

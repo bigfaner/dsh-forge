@@ -172,7 +172,7 @@ interface Harness {
 
 function mountWithFace(world: FakeWorld): Harness {
   const face = createSuperComposerDataFace(world.services)
-  // fix-12：替身输入面 = 官方复制件宿主的专用数据面（单订阅者——与外层渲染扇出分实例）
+  // 替身输入面 = 官方复制件宿主的专用数据面（单订阅者——与外层渲染扇出分实例）
   const composerFace = createSuperComposerDataFace(world.services)
   const container = document.createElement('div')
   document.body.appendChild(container)
@@ -281,7 +281,7 @@ describe('同草稿机操作（ctx.conversation.input.for(actx) 同一 facade）
     face.dispose()
   })
 
-  it('occurrences 投影 → chipCount 判据（叠加 chip 计数行已退役，native chip 走复制件）', () => {
+  it('occurrences 投影 → chipCount 判据（native chip 走复制件）', () => {
     const world = makeWorld()
     harness = mountWithFace(world)
     expect(q(harness, 'dscf-chips')).toBeNull()
@@ -338,7 +338,7 @@ describe('insertReference（官方 scoped 事件径）', () => {
     clipboardText: '〔引用：选段摘要〕',
   }
 
-  it('bail 返回 true：tail span-CAS 载荷 + 零还焦（fix-31：还焦抢替身键击焦点，官方 facade.insertReference 契约不含 focus）', () => {
+  it('bail 返回 true：tail span-CAS 载荷 + 零还焦（还焦抢替身键击焦点，官方 facade.insertReference 契约不含 focus）', () => {
     const world = makeWorld()
     harness = mountWithFace(world)
     expect(harness.face.insertReference(REFERENCE)).toBe(true)
@@ -351,7 +351,7 @@ describe('insertReference（官方 scoped 事件径）', () => {
     expect(world.focus).not.toHaveBeenCalled()
   })
 
-  it('bail 返回值漂移但 occurrences 增长（bug 2d5434d1 症状级复核）= 仍判成功', () => {
+  it('bail 返回值漂移但 occurrences 增长（症状级复核）= 仍判成功', () => {
     const world = makeWorld()
     world.bail.setImplementation(() => undefined)
     harness = mountWithFace(world)
@@ -473,7 +473,7 @@ describe('mention 菜单（官方 controller 同壳）', () => {
 
 // ─────────────────────────── 消息流投影（同一 session eventSource） ───────────────────────────
 
-describe('bug e9fec642：streamProjection 历史分页（loadOlder 官方缝补齐超窗 durable 历史）', () => {
+describe('streamProjection 历史分页（loadOlder 官方缝补齐超窗 durable 历史）', () => {
   function makePagingWorld(): {
     world: FakeWorld
     loadOlder: Mock<() => Promise<void>>
@@ -669,9 +669,9 @@ describe('消息流投影（同一 eventSource 快照）', () => {
   })
 })
 
-// ─────────────────────────── 会话切换订阅重挂（bug 1d1e07af） ───────────────────────────
+// ─────────────────────────── 会话切换订阅重挂 ───────────────────────────
 
-describe('活跃会话切换订阅重挂（bug 1d1e07af：订阅闩锁首会话）', () => {
+describe('活跃会话切换订阅重挂（订阅闩锁首会话）', () => {
   it('binding 变更 → 摘旧会话订阅、重挂新会话——新会话 state 发布驱动替身投影', async () => {
     const actx1 = stubCtx()
     const actx2 = stubCtx()
@@ -772,9 +772,9 @@ function sessionListStateWith(
 }
 type SessionSummaryLike = ReturnType<typeof sessionSummaryOf>
 
-// ─────────────────────────── 卸载竞态（bug 0b94b710） ───────────────────────────
+// ─────────────────────────── 卸载竞态 ───────────────────────────
 
-describe('dispose 后微任务重挂竞态守卫（bug 0b94b710）', () => {
+describe('dispose 后微任务重挂竞态守卫', () => {
   it('sessions.list 通知后立即 dispose：已排队微任务不重挂订阅、不触发 render', async () => {
     const state = storeOf(inputStateOf())
     const faceImpl = sessionInputOf({
@@ -848,7 +848,7 @@ describe('纯函数边角', () => {
   })
 })
 
-describe('1.41 标题栏左侧会话标题（sessions.list title/displayTitle 口径）', () => {
+describe('标题栏左侧会话标题（sessions.list title/displayTitle 口径）', () => {
   it('sessionTitleOf：durable title 优先；未命名回落 displayTitle（官方侧栏同口径）', () => {
     expect(
       sessionTitleOf(

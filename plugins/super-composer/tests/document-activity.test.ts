@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// document-activity 纯逻辑测试（1.39 文档活动判据——官方源码核销锚）。
+// document-activity 纯逻辑测试（文档活动判据——官方源码核销锚）。
 import { describe, expect, it } from 'vitest'
 import {
   createDocumentActivityTracker,
@@ -132,7 +132,7 @@ describe('documentActivityFromDocument（判据读数）', () => {
   })
 })
 
-describe('1.39 可见性合取（apply 正门 + MutationObserver 扇出）', () => {
+describe('可见性合取（apply 正门 + MutationObserver 扇出）', () => {
   it('dockkit 布局面在场 + 可见文档锚 = 显示；aria-hidden 翻转切非文档 tab = 隐藏；回文档 tab = 恢复', async () => {
     setFullscreenMarker(true)
     const panel = document.createElement('div')
@@ -183,7 +183,7 @@ describe('1.39 可见性合取（apply 正门 + MutationObserver 扇出）', () 
     }
   })
 
-  it('bug 06a56121: 会话切换（文档锚 childList 摘换 + 既有节点属性翻转触发中间态卸载）后须回挂', async () => {
+  it('会话切换（文档锚 childList 摘换 + 既有节点属性翻转触发中间态卸载）后须回挂', async () => {
     setFullscreenMarker(true)
     const panel = document.createElement('div')
     panel.setAttribute('data-sidebar-right-panel', 'fullscreen')

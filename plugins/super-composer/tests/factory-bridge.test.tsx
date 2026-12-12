@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// factory-bridge 测试（1.30 slots 复用裁决）：官方树内 shell.overlay 入口持
+// factory-bridge 测试（slots 复用裁决）：官方树内 shell.overlay 入口持
 // renderFactorySlot → portal 渲 conversation.content 工厂进替身卡 S2 宿主锚。
 // 注册缝（ctx.slots.register）/ 锚生命周期（mount 置锚 / unmount 清锚）/ 缺席降级 /
 // occurrence props 形状（embedded/active/非 hero）。
@@ -147,7 +147,7 @@ describe('installFactoryBridge（shell.overlay 官方缝注册）', () => {
   })
 })
 
-describe('FactoryChatView S2 布局（1.34 融合 + 1.38 内容驱动渐进展开）', () => {
+describe('FactoryChatView S2 布局（布局融合 + 内容驱动渐进展开）', () => {
   it('未增高（进入 S2 未发送）：宿主 40vh 初始块 + 高度过渡动效在场', () => {
     chat = mountChatView()
     const host = chat.host()!
@@ -155,7 +155,7 @@ describe('FactoryChatView S2 布局（1.34 融合 + 1.38 内容驱动渐进展�
     expect(host.style.transition).toContain('height')
   })
 
-  it('增高态（无布局环境回落）：宿主高度 = 上限锚减顶缘留白 100px（不顶格，1.40 参数裁决）+ maxHeight 钳制，过渡动效保持', () => {
+  it('增高态（无布局环境回落）：宿主高度 = 上限锚减顶缘留白 100px（不顶格）+ maxHeight 钳制，过渡动效保持', () => {
     const container = document.createElement('div')
     document.body.appendChild(container)
     const root = createRoot(container)
@@ -230,7 +230,7 @@ describe('FactoryChatView S2 布局（1.34 融合 + 1.38 内容驱动渐进展�
     }
   })
 
-  it('fix-22 数值钳制（maxHeightPx）：内容自然高 ≥ 上限 → 高度一次钳到上限（不渐进）；低于上限随内容增长（渐进语义不回归）', () => {
+  it('数值钳制（maxHeightPx）：内容自然高 ≥ 上限 → 高度一次钳到上限（不渐进）；低于上限随内容增长（渐进语义不回归）', () => {
     const restore = swapResizeObserver()
     try {
       const container = document.createElement('div')
@@ -257,7 +257,7 @@ describe('FactoryChatView S2 布局（1.34 融合 + 1.38 内容驱动渐进展�
       act(() => {
         root.unmount()
       })
-      // 内容矮 → 随内容逐块增长（1.40 渐进语义保留）
+      // 内容矮 → 随内容逐块增长（渐进语义保留）
       const container2 = document.createElement('div')
       document.body.appendChild(container2)
       const root2 = createRoot(container2)

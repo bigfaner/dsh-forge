@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
-// fix-19 双 composer 草稿同步收敛测试（bug 65b8e9d0）：
+// 双 composer 草稿同步收敛测试：
 //   - 复制件编辑回写必须保 chip 真值（官方 setDraft 契约 = 纯文本整稿替换、摧毁
 //     chip 节点——回写不得走该径，chip 在稿时走 bail 'slash/input-insert-text'
 //     span 正门）；自身回声零写。
-//   - data-face tailSpanOf 必须输出 detect 平面 span（clipboard 平面旧径 = 官方
+//   - data-face tailSpanOf 必须输出 detect 平面 span（clipboard 平面 span = 官方
 //     span-map 契约错位，chip 在稿时 span-CAS 必败 → 替身径插入静默被吞）。
-// fix-18（bug d7fe1ab6）：setDraft 兜底摧毁官方 chip → 发送链零 occurrence 跳过
+// setDraft 兜底摧毁官方 chip → 发送链零 occurrence 跳过
 //   serializeReference，`〔引用：…〕` 明文原样落会话消息——兜底后按备忘逆序重物化。
 // fake 官方 world 按官方源码核销语义铸造（ui-conversation 0.2.0-rc.2 facade.ts /
 // runtime.ts）：setDraft 纯文本整稿替换（occurrences 清零）、insertReference span
@@ -83,7 +83,7 @@ function makeOfficial(withChipTruth = true): FakeOfficial {
   }
 }
 
-/** 官方 setDraft 契约（facade.ts:215 → runtime.setDraft）：等值早退；否则纯文本
+/** 官方 setDraft 契约（facade.ts → runtime.setDraft）：等值早退；否则纯文本
  * 整稿替换——chip 节点摧毁（occurrences 清零、token 落明文）。 */
 function officialSetDraft(official: FakeOfficial, text: string): void {
   official.setDraftCalls.push(text)
@@ -235,9 +235,9 @@ function faceStubOf(
   return face
 }
 
-// ─────────────────────────── 失败测试（修复前红） ───────────────────────────
+// ─────────────────────────── 复制件编辑回写保 chip 真值 ───────────────────────────
 
-describe('fix-19: 复制件编辑回写不摧毁官方 chip 真值（bug 65b8e9d0）', () => {
+describe('复制件编辑回写不摧毁官方 chip 真值', () => {
   it('引用 chip 在稿时复制件端打字 → 官方草稿保 chip（occurrences 不清零、bail insert-text 正门）', () => {
     const official = makeOfficial()
     const bailSpy = vi.fn<(name: string, payload: BailPayload) => void>()
@@ -251,7 +251,7 @@ describe('fix-19: 复制件编辑回写不摧毁官方 chip 真值（bug 65b8e9d
     expect(model.runtime.projection.clipboardText).toBe('〔引用：文档摘要〕 ')
     // 复制件端打字（尾部插入）
     model.runtime.paste('hi')
-    // 修复后：chip 仍在官方 editor（occurrences 保真）；修复前 setDraft 全文替换 → 0
+    // chip 仍在官方 editor（occurrences 保真）；若走 setDraft 全文替换 → 0
     expect(official.occurrences).toHaveLength(1)
     expect(official.draft).toBe('〔引用：文档摘要〕 hi')
     expect(bailSpy).toHaveBeenCalledWith(
@@ -296,15 +296,15 @@ describe('fix-19: 复制件编辑回写不摧毁官方 chip 真值（bug 65b8e9d
   })
 })
 
-// ─────────────────────────── fix-18：setDraft 兜底后 chip 重物化（bug d7fe1ab6） ───────────────────────────
+// ─────────────────────────── setDraft 兜底后 chip 重物化 ───────────────────────────
 //
-// 根因链：writeBack 兜底 face.setDraft（官方契约 = 纯文本整稿替换）摧毁官方 chip 节点
-// （occurrences 清零）→ 官方发送链 sinkSerialized 对零 occurrence 草稿跳过
+// 兜底契约：writeBack 兜底 face.setDraft（官方契约 = 纯文本整稿替换）会摧毁官方
+// chip 节点（occurrences 清零）→ 官方发送链 sinkSerialized 对零 occurrence 草稿跳过
 // serializeReference → clipboard 投影 `〔引用：…〕` 明文原样落会话消息。
-// 修复：兜底 setDraft 后按 label→reference 备忘逆序把幸存 token 重物化为官方 chip
+// 防线：兜底 setDraft 后按 label→reference 备忘逆序把幸存 token 重物化为官方 chip
 //（insertReference span 覆盖域替换语义，官方 draftEditor.insertReference 核销）。
 
-describe('fix-18: setDraft 兜底不摧毁 quote chip 真值（bug d7fe1ab6）', () => {
+describe('setDraft 兜底不摧毁 quote chip 真值', () => {
   it('chip 在稿破坏性差量（回落 setDraft）→ 官方 chip 重物化（occurrences 保真，token 不落明文）', () => {
     const official = makeOfficial()
     const face = faceStubOf(official)
@@ -317,7 +317,7 @@ describe('fix-18: setDraft 兜底不摧毁 quote chip 真值（bug d7fe1ab6）',
     face.notify()
     // 复制件端破坏性差量：删去尾部 x（长度收缩 = 非纯插入 → 兜底径）
     model.runtime.setDraft('〔引用：文档摘要〕 ')
-    // 修复后：token 被换回官方 chip（occurrences 1）；修复前 occurrences=0 → 发送明文
+    // token 被换回官方 chip（occurrences 1）；无重物化则 occurrences=0 → 发送明文
     expect(official.occurrences).toHaveLength(1)
     expect(official.draft).toBe('〔引用：文档摘要〕 ')
     expect(face.insertReference).toHaveBeenCalledWith(
@@ -373,7 +373,7 @@ describe('fix-18: setDraft 兜底不摧毁 quote chip 真值（bug d7fe1ab6）',
   })
 })
 
-describe('fix-19: 回写增量纯函数', () => {
+describe('回写增量纯函数', () => {
   it('insertDeltaOf：纯插入识别（公共前后缀收敛）', () => {
     expect(insertDeltaOf('〔引用：a〕 ', '〔引用：a〕 hi')).toEqual({
       at: 7,
@@ -403,7 +403,7 @@ describe('fix-19: 回写增量纯函数', () => {
   })
 })
 
-// ─────────────────────────── fix-28：真实 data-face 集成径（bug Backspace 删 chip 增殖） ───────────────────────────
+// ─────────────────────────── 真实 data-face 集成径（Backspace 删 chip 增殖） ───────────────────────────
 //
 // 上面的 faceStubOf 用 span 覆盖域语义 mock 了 insertReference，掩盖真实
 // createSuperComposerDataFace.insertReference 的行为。此处按官方源码核销语义
@@ -497,7 +497,7 @@ function eventSourceWithNoEntries() {
   }
 }
 
-describe('fix-28: Backspace 删 chip 收敛（真实 data-face insertReference span 尊重）', () => {
+describe('Backspace 删 chip 收敛（真实 data-face insertReference span 尊重）', () => {
   it('删 1 个 chip：官方草稿 token 单调减，不产生复制；同步后替身一致', () => {
     const { official, face, notify } = realFaceWorld()
     const model = new SurrogateComposerModel(face, () => {})
@@ -508,7 +508,7 @@ describe('fix-28: Backspace 删 chip 收敛（真实 data-face insertReference s
     notify()
     // 模拟替身 Backspace 删 chip 乙（整稿收缩差量 → writeBack 兜底径）
     model.runtime.setDraft('〔引用：甲〕 ')
-    // 删除是合法单向变更：官方草稿不再含乙，且甲不复制（修复前：甲明文 + 尾插 chip 双份）
+    // 删除是合法单向变更：官方草稿不再含乙，且甲不复制（无 chip 计数比对则甲明文 + 尾插 chip 双份）
     expect(official.draft).toBe('〔引用：甲〕 ')
     expect(official.occurrences).toHaveLength(1)
     expect(model.runtime.projection.clipboardText).toBe('〔引用：甲〕 ')
@@ -551,10 +551,10 @@ describe('fix-28: Backspace 删 chip 收敛（真实 data-face insertReference s
   })
 })
 
-// ─────────────────────────── fix-31：Backspace 真键击径在 chip 边界收敛（bug 0c6f7504） ───────────────────────────
+// ─────────────────────────── Backspace 真键击径在 chip 边界收敛 ───────────────────────────
 //
 // 上面的删除测试都用 runtime.setDraft 程序化整稿写模拟删除——绕开了真键击径。
-// 真机证据（logs/super-composer/1.66/003-backspace-chip/，commit da48dfa1）：替身
+// 真机证据：替身
 // 输入面真机 Backspace 在 chip 边界被吞（6 击零删减），'x' 对照可删。此处按 Lexical
 // plain-text KEY_BACKSPACE 语义（caret 置末 → RangeSelection.deleteCharacter(true)）
 // 驱动复制件 editor 的真删除径，验证删除经 writeBack→官方写入→onOfficialSync 回灌
@@ -597,8 +597,8 @@ function backspaceUnitAtEnd(editor: {
   return kind
 }
 
-describe('fix-31: Backspace 真键击径（deleteCharacter）在 chip 边界收敛（bug 0c6f7504）', () => {
-  it('Backspace 删 chip 尾空格 → 复制件保持删除、官方保归一形态、chip 计数双面一致（fix-31 已知边界）', () => {
+describe('Backspace 真键击径（deleteCharacter）在 chip 边界收敛', () => {
+  it('Backspace 删 chip 尾空格 → 复制件保持删除、官方保归一形态、chip 计数双面一致（已知边界）', () => {
     const { official, face, notify } = realFaceWorld()
     const model = new SurrogateComposerModel(face, () => {})
     model.start()
@@ -636,8 +636,8 @@ describe('fix-31: Backspace 真键击径（deleteCharacter）在 chip 边界收�
   })
 })
 
-describe('fix-19: data-face tailSpanOf 对齐 detect 平面（043166fc 同源漂移）', () => {
-  it('chip 在稿：tail span = draft 长度 − Σ(chip 长 − 1)（clipboard 平面旧径否决）', () => {
+describe('data-face tailSpanOf 对齐 detect 平面（上游契约对齐）', () => {
+  it('chip 在稿：tail span = draft 长度 − Σ(chip 长 − 1)（clipboard 平面 span 否决）', () => {
     const draft = '〔引用：文档摘要〕x'
     const span = tailSpanOf({
       draft,

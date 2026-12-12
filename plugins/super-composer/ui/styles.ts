@@ -1,12 +1,12 @@
 // super-composer —— 样式生命周期（dsh-plugin-dev-guide §5 判别）：
-// **factory 同步段注入**（本模块在 bundle 顶层被 src/client/index.ts 调用，apply 之外）
+// **factory 同步段注入**（本模块在 bundle 顶层被 client 入口调用，apply 之外）
 // → 官方 modules 在模块 factory 物化同步返回后清点未打标的 <style>（claimStyles，
-// modules/system.ts:304-306）打 data-plugin 标，停用时 removeOwnedStyles 随卸载移除。
+// modules/system.ts）打 data-plugin 标，停用时 removeOwnedStyles 随卸载移除。
 // 不用「apply 内注入 + ctx.effect 自管」备选——两法取一，不混。
 //
 // 本体样式（mini-composer 一体卡替身）：chevron 自定义光标（应用风格 svg data-uri，
 // cursor 无法消费 CSS 变量——以主题锚 body[data-ds-dark-theme] 覆写双色双套；色值
-// %23 转义 + 单向系统回落，bug 64817807）+
+// %23 转义 + 单向系统回落）+
 // 预告淡化过渡；其余视觉（材质/令牌间距）由组件内联 --dsw-alias-* 令牌承载。
 
 /** 样式元素标识（幂等重入判据 + 诊断锚；非官方 claim 标——官方只认未打标元素清点） */
@@ -14,7 +14,7 @@ export const SUPER_COMPOSER_STYLE_MARKER = 'data-dsh-forge-super-composer'
 
 /**
  * svg data-uri 光标（chevron 箭头，1.6px 描边应用风格；hotspot = 箭头尖端）。
- * bug 64817807：色值 `#` 必须转义为 %23——裸 `#` 在 data-uri 中起始 URL fragment，
+ * 色值 `#` 必须转义为 %23——裸 `#` 在 data-uri 中起始 URL fragment，
  * svg 被截断解析失败，浏览器回落 fallback 光标（曾为 ns-resize 双向 ↕，即用户所见
  * 双向箭头）。回落亦取单向系统箭头（up=n-resize / down=s-resize），保证光标与
  * 点击语义一致（可展开单向上 / 可折叠单向下）。
@@ -40,9 +40,9 @@ export const SUPER_COMPOSER_CSS = [
   `body[data-ds-dark-theme] .dscf-hotzone.dscf-hotzone-expand { cursor: ${chevronCursor('up', DARK)}; }`,
   `body[data-ds-dark-theme] .dscf-hotzone.dscf-hotzone-collapse { cursor: ${chevronCursor('down', DARK)}; }`,
   `[data-testid="dscf-root"] { transition: opacity .2s var(--ds-ease-in-out, ease); }`,
-  // placeholder 显式着色（bug 49368004：textarea color 透明化后 placeholder 不得跟随透明）
+  // placeholder 显式着色（textarea color 透明化后 placeholder 不得跟随透明）
   `[data-dscf-composer-input]::placeholder { color: var(--dsw-alias-label-tertiary); }`,
-  // 1.34 S2 布局融合：composer seat 与消息流同面之间的分隔线（DESIGN.md Border L1
+  // S2 布局融合：composer seat 与消息流同面之间的分隔线（DESIGN.md Border L1
   // 分隔线令牌 + 官方分隔线词汇 0.5px——官方 conversation header 同为 0.5px 细线）
   `[data-dscf-factory-host] [data-composer-seat] { border-top: .5px solid var(--dsw-alias-border-l1); }`,
   '',

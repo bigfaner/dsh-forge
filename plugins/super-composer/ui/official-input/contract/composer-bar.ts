@@ -5,7 +5,7 @@
  * InjectFace/PropsLocale），替身只消费其中的结构面。本文件按复制件 InputBar/
  * view-binding/ContextMeter 实际消费字段承载同型结构（字段逐一对照官方
  * dsh-client-ui-conversation@0.2.2-rc.5，deepseek-harness
- * 2c990f0b14fbe870cd6a083c1708b35fd22a7172，2026-11 任务 1.4 glue 逐字段核对更新）。
+ * 2c990f0b14fbe870cd6a083c1708b35fd22a7172，2026-11 glue 逐字段核对更新）。
  * renderSlot 等槽位面由替身装配层给空实现（不申请官方槽位授权——
  * declaring-is-claiming 红线）。UseProjection/PendingSubmission 改官方类型单源（PROVENANCE 适配：type-only 直连 api-session-controller/client）。
  */
@@ -54,7 +54,7 @@ export type { UseProjection }
 /** 快照 hook 面（官方 useStore 适配形——getSnapshot + subscribe 的 React 绑定） */
 export type SnapshotHook<T> = <S>(selector: (snapshot: T) => S) => S
 
-/** 文档级 paste 路由目标（官方 ComposerFileIntakeTarget 结构同型——rc.5 新增；替身给空路由） */
+/** 文档级 paste 路由目标（官方 ComposerFileIntakeTarget 结构同型；替身给空路由） */
 export interface ComposerFileIntakeTarget {
   readonly card: HTMLElement
   /** 渲染该 composer 的会话内容 occurrence（'main' | 'embedded'） */
@@ -86,13 +86,13 @@ export interface ComposerBarProps {
     | ((ids: readonly string[]) => readonly ComposerAttachment[])
     | undefined
   retryFileUpload: ((id: string) => void) | undefined
-  /** 文档级 paste 路由注册（rc.5 新增——替身无附件域，给空路由桩） */
+  /** 文档级 paste 路由注册（替身无附件域，给空路由桩） */
   registerFileIntake: (target: ComposerFileIntakeTarget) => () => void
   toggleCommandMenu:
     | ((selection: { readonly start: number; readonly end: number }) => void)
     | undefined
   stop: (() => void) | undefined
-  /** 对展示的失败 turn 重发空输入（rc.5 新增——替身无 retry 域 = undefined） */
+  /** 对展示的失败 turn 重发空输入（替身无 retry 域 = undefined） */
   retry: ((failureSeq: number) => void) | undefined
   hooks: {
     stopShortcut: ObservableSnapshot<readonly string[]>
@@ -111,7 +111,7 @@ export interface ComposerBarProps {
     menuLauncher: ObservableSnapshot<string | null>
   }
   renderSlot: <P extends object>(name: string, props: P) => ReactNode // PROVENANCE 适配（逃逸收窄：props 泛型承载官方槽位 props 面）
-  /** 权限快照读取（rc.5 新增——替身给恒 undefined 桩：Send/Stop/文件入口不因权限缺席） */
+  /** 权限快照读取（替身给恒 undefined 桩：Send/Stop/文件入口不因权限缺席） */
   useAccess: UseAccess
   useProjection: UseProjection
   useBusyEnter: SnapshotHook<BusyEnterBehavior>
@@ -131,7 +131,7 @@ export interface ComposerBarProps {
   t: Translate
   sessionId: string | undefined
   variant: 'hero' | 'composer'
-  /** 渲染该 composer 的会话内容 occurrence（rc.5 新增——paste 路由选举键） */
+  /** 渲染该 composer 的会话内容 occurrence（paste 路由选举键） */
   occurrence: 'main' | 'embedded'
   disabled?: boolean | undefined
   blocked?: { readonly reason: string } // PROVENANCE 适配（逃逸收窄：官方 ComposerBarOwnerProps.blocked 同型）

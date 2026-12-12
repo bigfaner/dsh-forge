@@ -1,4 +1,4 @@
-// @dsh-forge/super-composer —— dockkit 文档活动感知（1.39 用户裁决：替身可见性
+// @dsh-forge/super-composer —— dockkit 文档活动感知（用户裁决：替身可见性
 // 绑定「dockkit 文档」——离文档/插件页/非文档 tab 即隐藏）。
 //
 // 文档活动判据（官方源码核销，禁裸路径猜测）：

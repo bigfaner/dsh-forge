@@ -1,4 +1,4 @@
-// data-face —— 替身数据面（提案 §2.4：全部操作走 ctx.conversation.input.for(actx)
+// data-face —— 替身数据面：全部操作走 ctx.conversation.input.for(actx)
 // 同一 facade + 同一 session eventSource 订阅——与主 composer / 主 ChatView 同草稿机、
 // 同数据渠道）。
 //
@@ -7,7 +7,7 @@
 //   - SessionInput / InputState / ReferenceInsert / TokenSpan（dsh-client-ui-conversation
 //     contract/input + draft-editor）——setDraft / submit / focus / state（InputState
 //     快照店：draft/draftRev/phase/occurrences/queue）
-//   - slash/input-insert-* scoped bail 事件（span-CAS + 漂移症状级复核，bug 判例同径；
+//   - slash/input-insert-* scoped bail 事件（span-CAS + 漂移症状级复核；
 //     open-session.ts insertReferenceAtTail 单源镜像）
 //   - InputTriggerController / MenuState（dsh-client-ui-input-trigger client）——menu
 //     快照店 / track（官方 trigger 检测入口）/ arbitrate（↑↓/Enter/Esc 键盘仲裁）/
@@ -19,7 +19,7 @@
 //   - StreamChunk / ContentBlock（dsh-llm）
 //   - SnapshotStore（dsh-client-store）
 //   - 活跃会话解析与尾插 span-CAS：@dsh-forge/lib-ui active-session / composer-span
-//     单源（M4/M5 判例）
+//     单源
 //
 // 全缝 fail-soft：sessions/conversation 缺席或形状漂移 = 投影空态 + 操作 no-op，
 // 不抛不炸（替身消失即共享无损——草稿与消息流都在宿主单点）。
@@ -50,7 +50,7 @@ import type {
 } from './mini-composer.js'
 import { splitQuoteSegments } from './mini-composer.js'
 import type { Occurrence } from './official-input/contract/draft-editor.js'
-// slash/input-insert-* 事件名单源（lib-ui plugin-events——M3 事件类型化；client bundle
+// slash/input-insert-* 事件名单源（lib-ui plugin-events 事件类型化；client bundle
 // 期 esbuild 内联，输出面自含纪律不变——源码期零事件名字面量）。
 import {
   SLASH_INPUT_INSERT_REFERENCE_EVENT,
@@ -77,7 +77,7 @@ export interface DataFaceServices {
 // ─────────────────────────── 纯函数 ───────────────────────────
 
 /**
- * 活跃会话标题解析（1.41 用户裁决——标题栏左侧会话标题）：
+ * 活跃会话标题解析（标题栏左侧会话标题——用户裁决）：
  * sessions.list 快照活跃行（activeSessionIdOf 单源现径）的 `title`（官方 rename/自动
  * title 落的 list 投影列）优先，未命名回落 `displayTitle`（官方 manager 投影的
  * 展示口径 = durable title → project basename → session id，与官方侧栏同源同值）。
@@ -181,8 +181,7 @@ export function trackGuardOf(
   phase: InputState['phase'],
 ): 'plain' | 'claimed' | 'frozen' {
   if (phase === 'submitting') return 'frozen'
-  // rc.5 'sending'：消息等待 Host 接受期官方编辑器全冻结——替身 mention 同口径
-  //（dep-audit §3 行为微漂移消解落点）。
+  // rc.5 'sending'：消息等待 Host 接受期官方编辑器全冻结——替身 mention 同口径。
   if (phase === 'sending') return 'frozen'
   if (phase === 'plain') return 'plain'
   return 'claimed'
@@ -221,12 +220,12 @@ export interface SuperComposerDataFace {
    * 尾插（tailSpanOf span-CAS）；显式 span = 覆盖域替换语义直达官方 shell
    *（facade.insertReference → draftEditor.insertReference(span,…) 换 chip，span 为
    * detect 坐标——重物化径在 setDraft 兜底后官方 occurrences 清零，clipboard 坐标
-   * == detect 坐标，可直达。Root cause fix-28：旧径丢 span 恒尾插，删除场景幸存
+   * == detect 坐标，可直达——丢 span 恒尾插会在删除场景令幸存
    * token 明文原位保留 + 尾插复制 chip，同步回灌令 chip 越删越多）。
    */
   insertReference(reference: ReferenceInsert, span?: TokenSpan): boolean
   /**
-   * chip 保持文本插入（fix-19 单写者正门：bail slash/input-insert-text + span-CAS；
+   * chip 保持文本插入（单写者正门：bail slash/input-insert-text + span-CAS；
    * 复制件回写与替身径文本插入共用——官方 editor 动词，chip 节点零损伤）。
    */
   insertText(text: string, span: TokenSpan): boolean
@@ -248,9 +247,9 @@ export interface SuperComposerDataFace {
   trackMention(draft: string, caret: number): void
   /**
    * 变更订阅（input state store + eventSource 扇出；返回退订）。
-   * 单订阅者契约（评审 C2）：本面状态即单槽——二次 subscribe 会覆写 listOff 并与
+   * 单订阅者契约：本面状态即单槽——二次 subscribe 会覆写 listOff 并与
    * 前一订阅共享 inputOffs（前订阅退订会连带拆掉后订阅的每会话源）。当前唯一消费方
-   * = mountMiniComposer 的单一 render 扇出；新增订阅方须先经扇出聚合，不得直订。
+   * = mountMiniComposer 的单一 render 扇出；后续订阅方须先经扇出聚合，不得直订。
    */
   subscribe(listener: () => void): () => void
   /** 订阅补挂重试（晚序服务就绪后调用——全源挂上 = true） */
@@ -638,7 +637,7 @@ function insertReferenceOf(
     )
       return false
   }
-  // 无还焦（fix-31）：官方 facade.insertReference 契约不含 focus（ui-conversation
+  // 无还焦：官方 facade.insertReference 契约不含 focus（ui-conversation
   // facade 逐条核销——纯插入动词，还焦是 pick 路径自己的事，index.ts 添加到对话径
   // 自带 input.focus）。替身删除径经此重物化时，还焦会在键击中把 activeElement 从
   // 替身输入面抢到官方 composer——后续 Backspace 落官方面，替身 chip 边界删除被吞。

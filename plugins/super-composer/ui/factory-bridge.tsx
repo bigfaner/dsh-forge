@@ -1,4 +1,4 @@
-// factory-bridge —— 官方 conversation.content 工厂桥（1.30 slots 复用裁决）。
+// factory-bridge —— 官方 conversation.content 工厂桥（slots 复用裁决）。
 //
 // 核销依据（官方包源码穷尽核查）：
 // - `conversation.content` 注册在官方 slots 工厂注册表（ui-conversation lib/client.js
@@ -18,7 +18,7 @@
 // 工厂 occurrence props = 官方 ConversationContentInputProps（variant/phase/hero）；
 // sessionId 来自 session-maybe 标准 seat（ui-session merge：sessionId | undefined），
 // 消息流（conversation.session）/composer bar（conversation.composer.bar）由官方
-// 子槽自供——1.28 复制件消息渲染退役（official-chatview 目录删除）。
+// 子槽自供（无复制件消息渲染——消息流与 composer bar 均取官方子槽）。
 import type { Context } from '@deepseek-ai/cordis'
 import type { ConversationContentInputProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import {
@@ -110,7 +110,7 @@ export function installFactoryBridge(ctx: Context): (() => void) | undefined {
     return undefined
   }
   try {
-    // list 槽注册须带 id（SlotCore load-time 校验——真机判例 sc130：缺 id fail-loud）
+    // list 槽注册须带 id（SlotCore load-time 校验——真机取证判例：缺 id fail-loud）
     return slots.register(
       { name: 'shell.overlay', id: 'super-composer-factory-bridge' },
       FactoryBridgeEntry,
@@ -127,24 +127,24 @@ export function installFactoryBridge(ctx: Context): (() => void) | undefined {
 /**
  * 替身卡 S2 对话态宿主：落工厂宿主锚（mount 置锚 / unmount 清锚），工厂 occurrence
  * （官方 ConversationContent：消息流 + composer bar）经桥 portal 渲进本元素。
- * data-testid="dscf-messages" 沿用 1.28 前消息流锚（状态机测试口径不变）。
+ * data-testid="dscf-messages" 沿用既有消息流锚（状态机测试口径不变）。
  *
- * 1.34 布局融合：composer 与 chat-view 同面（宿主单面承载工厂 occurrence，官方
+ * 布局融合：composer 与 chat-view 同面（宿主单面承载工厂 occurrence，官方
  * embedded 布局 composerSeat 常驻底部——无独立高度块）。
- * 1.38 渐进展开（用户 UX 裁决 2026-10-22）：不再发送/流式一步伸到最高——增高态
+ * 渐进展开（用户 UX 裁决）：不再发送/流式一步伸到最高——增高态
  * （grown）高度 = min(实测内容高, 上限)；内容每增长，高度平滑跟着增长（逐块递进，
  * ResizeObserver 监听工厂 occurrence 内容尺寸）。上限 = 标题栏底部分隔线锚
  * （grownMaxHeight）再减留白 GROW_RESERVE——顶缘与分隔线保留一段距离，不顶格。
  * 无布局环境（happy-dom 等 RO 缺席）回落 = 上限定值（锚核销口径不丢）。
  */
-/** 增长上限留白（1.40 参数裁决 2026-10-22：32px→100px）：chat-view 顶缘距标题栏底部分隔线的保留距离。 */
+/** 增长上限留白：chat-view 顶缘距标题栏底部分隔线的保留距离。 */
 export const GROW_RESERVE_PX = 100
 const GROW_RESERVE = `${GROW_RESERVE_PX}px`
 
 /**
  * 工厂 occurrence 内容高观测 hook：真实内容实测高（null = 未测量/无 RO 环境 →
  * 调用方回落上限锚）。测量面 = 消息流内部滚动容器的内容盒 + chrome；直接观察
- * occurrence 根不可用——根 flex:1 拉伸至宿主高（自反馈环，1.38 真机判例 sc138）。
+ * occurrence 根不可用——根 flex:1 拉伸至宿主高（自反馈环，真机取证判例）。
  */
 function useFactoryContentHeight(
   hostRef: React.RefObject<HTMLDivElement | null>,
@@ -209,7 +209,7 @@ function useFactoryHostLifecycle(
     setFactoryTarget(hostRef.current)
     return () => {
       setFactoryTarget(null)
-      // fix-21（bug 0cf1818b）：官方 S2 InputBar 卸载 cleanup（shell editor root
+      // 官方 S2 InputBar 卸载 cleanup（shell editor root
       // 置 null）晚于本 effect——延迟一拍到挂载层重绑缝（rebind 内 root 在场即
       // 零干预，幂等；重试时序由挂载层有界承担）。
       setTimeout(() => factoryUnmountRef.current?.(), 0)
@@ -224,13 +224,13 @@ export function FactoryChatView(props: {
   /** 增高上限锚（标题栏底部分隔线 calc——mini-composer 按实测标题栏高计算） */
   grownMaxHeight?: string
   /**
-   * fix-22（bug f959ab05）：上限数值锚（100dvh − 24px − 标题栏高 − GROW_RESERVE，
+   * 上限数值锚（100dvh − 24px − 标题栏高 − GROW_RESERVE，
    * mini-composer 计算）——实测内容高 ≥ 上限（历史消息多）时高度在此数值面一次钳到
-   * 上限（直达，不经 .25s 渐进中间值）；低于上限仍随内容逐块渐进（1.40 语义）。
+   * 上限（直达，不经 .25s 渐进中间值）；低于上限仍随内容逐块渐进。
    */
   maxHeightPx?: number
   /**
-   * fix-21（bug 0cf1818b）：本视图卸载（S2 收起）回调——S2 官方 composer 副本
+   * 本视图卸载（S2 收起）回调——S2 官方 composer 副本
    * 卸载会把 shell editor root 置 null（官方 ComposerContentEditable cleanup），
    * 挂载层据此重绑主视图官方 composer。挂载层注入稳定引用。
    */
@@ -244,12 +244,12 @@ export function FactoryChatView(props: {
       ? `calc(${props.grownMaxHeight} - ${GROW_RESERVE})`
       : undefined
   // 高度 = 实测内容高（逐块递进）；钳制两级：maxHeightPx 在场时数值面 min()
-  // 钳到上限（fix-22——内容自然高 ≥ 上限的历史消息展开首测即直达最大高度，
+  // 钳到上限（内容自然高 ≥ 上限的历史消息展开首测即直达最大高度，
   // 不呈现超出上限的渐进中间值；真实环境 RO 首测先于绘制，回落面不可见），
   // 仅 capHeight 字符串锚时交 maxHeight CSS 钳制（不顶格）——避免 CSS min()
-  // （测试环境 CSS 解析不识别）。未测量（RO 缺席）回落 = 上限锚定值（1.38 口径）。
-  // Root cause: 旧实现高度恒等于实测内容高、钳制只在 CSS 面，展开高内容时
-  // inline height 呈现超出上限的渐进中间值，无法一次到位。
+  // （测试环境 CSS 解析不识别）。未测量（RO 缺席）回落 = 上限锚定值。
+  // 仅靠 CSS 面钳制不足：展开高内容时 inline height 呈现超出上限的
+  // 渐进中间值，无法一次到位。
   const grown = props.grown === true && capHeight !== undefined
   const capPx = props.maxHeightPx
   const height = grown

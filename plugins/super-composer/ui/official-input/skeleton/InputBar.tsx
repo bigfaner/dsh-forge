@@ -1,4 +1,4 @@
-// PROVENANCE: 复制自官方 dsh-client-ui-conversation@0.2.2-rc.5 npm pack src/client/skeleton/InputBar.tsx（对照 deepseek-harness 2c990f0b14fbe870cd6a083c1708b35fd22a7172，2026-11 任务 1.4）；升级需人工 re-copy，漂移自担。
+// PROVENANCE: 复制自官方 dsh-client-ui-conversation@0.2.2-rc.5 npm pack src/client/skeleton/InputBar.tsx（对照 deepseek-harness 2c990f0b14fbe870cd6a083c1708b35fd22a7172，2026-11）；升级需人工 re-copy，漂移自担。
 /** The default composer body: the 'conversation.composer.bar' slot entry.
  * Machine state arrives through the standard provide channel
  * (useInput + inputActions); the keyboard/DOM command face and stop arrive

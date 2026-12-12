@@ -1,9 +1,9 @@
-// @dsh-forge/super-composer bundle 配置 —— 原 scripts/bundle-client.mjs 收敛
-// （m2c γ·3.2；共享脚本 = 根 scripts/plugin-bundle.mjs，判据 = dist 逐字节等价）。
+// @dsh-forge/super-composer bundle 配置
+// （共享脚本 = 根 scripts/plugin-bundle.mjs，判据 = dist 逐字节等价）。
 //
 // 纯 client 包（无 host 半、无离手审计）。平台基线外置表逐位对齐官方 dsh-client-web
 // getStaticModules 冻结种子表（react 家族 + react-dom/client + primitives）；Lexical
-// 家族不外置（1.23 判例：官方种子表无 lexical——复制件 editor 全链自洽用同一内联副本）。
+// 家族不外置（官方种子表无 lexical——复制件 editor 全链自洽用同一内联副本）。
 // tsc 产物目录不搬 .module.css——bundle 前镜像复制（css-module 插件按相对路径解析）。
 import { copyFile, mkdir, readdir, readFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
@@ -20,7 +20,7 @@ const PLATFORM_MODULES = [
 ]
 
 /**
- * official-input .module.css 转译（fix-12 复制件样式装配）：CJS bundle 无 vite 的
+ * official-input .module.css 转译（复制件样式装配）：CJS bundle 无 vite 的
  * css-modules 通道——把每个 .module.css 转成「类名恒等映射对象 + 原文推入
  * globalThis.__DSCF_OFFICIAL_CSS__ 收集器」（styles.ts installOfficialInputStyles
  * factory 同步段落 <style>）。原文选择器在转译期作用域化 [data-dscf-official-input]
@@ -28,7 +28,7 @@ const PLATFORM_MODULES = [
  * @media/@supports 内层递归作用域化。
  */
 function scopeOfficialCss(cssInput) {
-  // 注释先剥（1.23 判例：depth-0 注释文本漏进选择器 → 浏览器整条丢弃规则 →
+  // 注释先剥（depth-0 注释文本漏进选择器 → 浏览器整条丢弃规则 →
   // .primary 基规则失效 = 替身发送钮黑方块）；字符串体内无注释语法面，全局剥离安全。
   const css = cssInput.replace(/\/\*[\s\S]*?\*\//g, '')
   const out = []

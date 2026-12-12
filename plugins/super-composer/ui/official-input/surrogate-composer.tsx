@@ -1,12 +1,12 @@
 // surrogate-composer —— 替身输入区装配层（官方 InputBar/DraftEditor 复制件的宿主胶水）。
 //
-// 职责（proposal 用户裁决 2026-10-22 源码复制径）：为复制件 InputBar 组装
+// 职责（用户裁决 源码复制径）：为复制件 InputBar 组装
 // ComposerBarProps 消费面——本包自有 Lexical editor（DraftEditorRuntime 复制件）+
 // 本地 InputState 快照店 + ComposerKeyboard 面（submit 走官方 SessionInput 发送链、
 // arbitrate/space/dismiss 走官方 inputTriggers controller），并把官方机器草稿双向
 // 同步到本地 editor（官方 editor 与替身 editor 共用同一草稿机 setDraft 通道）。
 //
-// 同步协议（fix-19 单一草稿源通用机制——用户架构裁决正本）：官方草稿是唯一事实源
+// 同步协议（单一草稿源通用机制——用户架构裁决正本）：官方草稿是唯一事实源
 //（conversation.input.for(actx) 草稿面），复制件 editor 只是投影/编辑面——
 // 官方机器变更 → 与本地 projection 比对，不等（他端写入 / quote token 回流）时
 // runtime.restoreDraft 回灌（quote token 重建为原生 ReferenceChipNode）；本地编辑 →
@@ -77,15 +77,15 @@ export function quoteOccurrencesOf(
   return out
 }
 
-/** quote token 判定（fix-19 回写径 chip 在稿判定——quoteOccurrencesOf 同形状）。 */
+/** quote token 判定（回写径 chip 在稿判定——quoteOccurrencesOf 同形状）。 */
 const QUOTE_DRAFT_TOKEN_RE = /〔引用：[^〕\n]*〕/g
 
 /**
- * chip 边缘空白归一（fix-31）：折叠紧贴 quote token 的空白——官方 insertReference
+ * chip 边缘空白归一：折叠紧贴 quote token 的空白——官方 insertReference
  * 尾规则（chip 后无分隔空格则补一，ui-conversation runtime.insertReference 核销）
  * 使 chip 邻接空白在回写兜底（setDraft + 重物化）后必然回到官方归一形态，用户对
- * chip 邻接空白的删除无法经官方动词在官方机保持。同步判据（回写回声门 + fix-28
- * 回灌判据）按此归一比较：token 集与 chip 计数一致、仅 chip 邻接空白有差 = 等价
+ * chip 邻接空白的删除无法经官方动词在官方机保持。同步判据（回写回声门 + 回灌判据）
+ * 按此归一比较：token 集与 chip 计数一致、仅 chip 邻接空白有差 = 等价
  * （已知边界：该空白删除在官方机一侧保留官方归一形态，不逐字逐字镜像）。
  */
 export function chipEdgeNormalized(draft: string): string {
@@ -93,7 +93,7 @@ export function chipEdgeNormalized(draft: string): string {
 }
 
 /**
- * 回写差量（fix-19 纯插入识别）：公共前缀 + 公共后缀收敛——中间段即插入差量。
+ * 回写差量（纯插入识别）：公共前缀 + 公共后缀收敛——中间段即插入差量。
  * 非纯插入（删除/替换/无差量语义不明）= undefined（调用方走兜底径）。
  */
 export function insertDeltaOf(
@@ -136,7 +136,7 @@ export function detectOffsetAtClipboardOffset(
 }
 
 /**
- * 复制件模型的官方草稿同步消费切片（fix-19）：挂载层单一数据面扇出供给
+ * 复制件模型的官方草稿同步消费切片：挂载层单一数据面扇出供给
  * （subscribeSync），或降级直订（单订阅者契约由调用方保证）。insertText =
  * bail 'slash/input-insert-text' span 正门（官方 chip 保持动词——在场才启用）。
  */
@@ -159,7 +159,7 @@ export type DraftSyncFace = Pick<
     },
   ): boolean
   /**
-   * 引用 chip 插入（官方 insertReference span 覆盖域替换语义——fix-18 setDraft 兜底后
+   * 引用 chip 插入（官方 insertReference span 覆盖域替换语义——setDraft 兜底后
    * quote token 重物化动词；漂移/缺席 = 跳过重物化，保持症状级兜底）。
    */
   insertReference?(
@@ -188,10 +188,10 @@ export class SurrogateComposerModel {
   private officialQueue: InputState['queue'] = []
   private running = false
   private started = false
-  /** 最近一次同步的官方草稿投影（回写判据基线——fix-19 单一草稿源同步协议） */
+  /** 最近一次同步的官方草稿投影（回写判据基线——单一草稿源同步协议） */
   private syncedDraft = ''
   /**
-   * quote token → reference 备忘（fix-18：官方 occurrences 投影带 chip 真值
+   * quote token → reference 备忘：官方 occurrences 投影带 chip 真值
    * source/ref/label/clipboardText——clipboardText 即草稿 token 全文；setDraft 兜底
    * 摧毁 chip 后据此把幸存 token 重物化回官方 chip，发送链才走 serializeReference
    * 出裸 <quote> 块。官方 occurrences 缺 ref 的 legacy 面 = 无备忘不重物化）。
@@ -203,14 +203,14 @@ export class SurrogateComposerModel {
   private unregisterEditor: (() => void) | undefined
   private unsubscribeFace: (() => void) | undefined
   /**
-   * 自身回写进行中旗标（fix-31）：writeBack 触发的官方 notify 会在本 editor update
+   * 自身回写进行中旗标：writeBack 触发的官方 notify 会在本 editor update
    * 批内同步进入 onOfficialSync，此时 setDraft 兜底刚清零官方 occurrences、
-   * rematerialize 尚未补回——fix-28 的 chip 计数判据把这一瞬态差量判为双面分歧而
-   * restoreDraft 重建复制件 editor。实测（logs/super-composer/fix-20/005、008 取证）：
-   * 首次删除本可落稿，但重建把编辑器 DOM/选区测量基准打碎后，双面（含官方 composer）
-   * 后续 Backspace 全部空删——键击链一次性报废。写中一拍抑制重建：真键击径复制件
+   * rematerialize 尚未补回——chip 计数判据会把这一瞬态差量判为双面分歧而
+   * restoreDraft 重建复制件 editor：首次删除本可落稿，但重建把编辑器 DOM/选区
+   * 测量基准打碎后，双面（含官方 composer）后续 Backspace 全部空删——键击链
+   * 一次性报废。写中一拍抑制重建：真键击径复制件
    * chip 节点本就是删除后真值，rematerialize 补回后计数自洽零重建；写毕补偿同步
-   * 补跑 fix-28 判据——程序化 setDraft 径（chip 被整稿替换摧毁、计数不等）仍回灌
+   * 补跑 chip 计数判据——程序化 setDraft 径（chip 被整稿替换摧毁、计数不等）仍回灌
    * 重物化复制件 chip，官方持 chip 复制件残留明文的持久分歧不受此豁免。
    */
   private writingBack = false
@@ -290,7 +290,7 @@ export class SurrogateComposerModel {
   }
 
   /** 挂 editor 行为 + 官方机器订阅（返回全量撤销）。subscribeSync 在场 = 经挂载层
-   * 单一数据面扇出取同步信号（fix-19 收敛——不再私挂第二份 face 订阅）。 */
+   * 单一数据面扇出取同步信号（收敛——不再私挂第二份 face 订阅）。 */
   start(subscribeSync?: (listener: () => void) => () => void): () => void {
     if (this.started) return () => undefined
     this.started = true
@@ -355,17 +355,17 @@ export class SurrogateComposerModel {
 
   /**
    * 本地编辑发布：projection → 官方机器写入 + mention track + 本地快照。
-   * fix-19 单一草稿源同步协议（用户架构裁决正本——复制件回写不得旁路官方草稿真值）：
+   * 单一草稿源同步协议（用户架构裁决正本——复制件回写不得旁路官方草稿真值）：
    *   ① 自身回声（projection === 最近同步的官方草稿）→ 零写（restoreDraft 回灌驱动
    *      的 editor update 不再折返写官方机）。
    *   ② 双侧无 chip → face.setDraft（官方 setDraft 契约 = 纯文本整稿替换，无 chip
    *      时无损）。
    *   ③ chip 在稿 ∨ 纯插入差量 → bail 'slash/input-insert-text' span 正门（官方
-   *      chip 保持动词——Root cause: 旧径无条件 setDraft 全文替换，官方 runtime
+   *      chip 保持动词——若无条件 setDraft 全文替换，官方 runtime
    *      root.clear + 纯文本节点，官方 chip 节点被摧毁 → 官方 composer placeholder
    *      消失但 chip 不渲染、chip 只剩替身可见的双面不一致）。
    *   ④ chip 在稿 ∧ 破坏性差量（删除/替换）→ 官方无 chip 保持删除动词，症状级回落
-   *      setDraft + quote chip 逆序重物化（fix-18：官方 occurrences 备忘把幸存 token
+   *      setDraft + quote chip 逆序重物化（官方 occurrences 备忘把幸存 token
    *      换回 chip——官方发送链对零 occurrence 草稿不做 serializeReference，不重物化
    *      则 clipboard 投影明文原样落会话消息）。
    */
@@ -373,7 +373,7 @@ export class SurrogateComposerModel {
     this.runtime.refreshProjection()
     const projection = this.runtime.projection
     const text = projection.clipboardText
-    // fix-31：回声门按 chip 边缘归一比较（官方重物化尾规则使 chip 邻接空白在官方机
+    // 回声门按 chip 边缘归一比较（官方重物化尾规则使 chip 邻接空白在官方机
     // 侧恒为归一形态；字面不等会驱动 setDraft+重物化逐键空转回写环）。
     if (chipEdgeNormalized(text) !== chipEdgeNormalized(this.syncedDraft))
       this.writeBack(text)
@@ -440,18 +440,17 @@ export class SurrogateComposerModel {
       this.fallbackSetDraft(text)
     } finally {
       this.writingBack = false
-      // 回写收尾补偿同步（fix-31）：写中脉冲被抑制后补跑 fix-28 chip 真值判据
+      // 回写收尾补偿同步：写中脉冲被抑制后补跑 chip 真值判据
       //（真键击径计数相等 → 零重建；程序化 setDraft 径计数不等 → 仍回灌重物化）。
       this.onOfficialSync()
     }
   }
 
   /**
-   * setDraft 兜底 + quote chip 重物化（fix-18 根因修复落点）：
-   * Root cause: 官方 setDraft 契约 = 纯文本整稿替换，摧毁 chip 节点（occurrences
+   * setDraft 兜底 + quote chip 重物化：
+   * 根因：官方 setDraft 契约 = 纯文本整稿替换，摧毁 chip 节点（occurrences
    * 清零）——官方发送链 sinkSerialized 对零 occurrence 草稿跳过 serializeReference，
-   * clipboard 投影 `〔引用：摘要…〕` 明文原样落会话消息（fix-19 注释「不外溢」假设
-   * 不成立）。修法：兜底 setDraft 后按备忘逆序把幸存 token 换回官方 chip
+   * clipboard 投影 `〔引用：摘要…〕` 明文原样落会话消息。修法：兜底 setDraft 后按备忘逆序把幸存 token 换回官方 chip
    *（insertReference span 覆盖域替换语义；逆序 = 已插入 chip 全在当前 token 之后，
    * detect 偏移不漂移、draftRev 每步取官方 fresh 快照）。
    */
@@ -500,9 +499,9 @@ export class SurrogateComposerModel {
         return
       }
       if (state === undefined) return
-      // fix-28：兜底 setDraft 已清零官方 occurrences → clipboard 坐标 == detect 坐标，
-      // span 直传为覆盖域替换（Root cause fix-28：data-face 旧径丢 span 恒尾插，删除
-      // 场景幸存 token 明文原位保留 + 尾插复制 chip，回灌令 chip 越删越多）。
+      // 兜底 setDraft 已清零官方 occurrences → clipboard 坐标 == detect 坐标，
+      // span 直传为覆盖域替换（丢 span 恒尾插会在删除
+      // 场景令幸存 token 明文原位保留 + 尾插复制 chip，回灌令 chip 越删越多）。
       const start = match.index ?? 0
       try {
         this.face.insertReference(reference, {
@@ -529,11 +528,11 @@ export class SurrogateComposerModel {
       this.officialQueue = state.queue ?? []
       this.syncedDraft = state.draft
       this.harvestQuoteMemo(state.occurrences ?? [])
-      // fix-28：回灌判据除草稿字符串外加 chip 计数——删除径兜底 setDraft + span 覆盖
+      // 回灌判据除草稿字符串外加 chip 计数——删除径兜底 setDraft + span 覆盖
       // 重物化后官方草稿字符串与复制件 projection 相等但官方持 chip、复制件残留明文
-      // token，字符串回声抑制会把双面 chip 性分歧钉死（Root cause 同源：删除收敛须
+      // token，字符串回声抑制会把双面 chip 性分歧钉死（删除收敛须
       // 双面 chip 真值一致，不只 clipboard 投影一致）。
-      // fix-31：字符串与计数比较均按 chip 边缘归一（chipEdgeNormalized）——官方
+      // 字符串与计数比较均按 chip 边缘归一（chipEdgeNormalized）——官方
       // insertReference 尾规则使 chip 邻接空白在官方机侧恒为归一形态，字面比较会把
       // 用户对 chip 邻接空白的合法删除逐键回灌回滚（吞键根因之一）。
       if (
@@ -686,7 +685,7 @@ export function SurrogateComposer(props: {
   /** 专用数据面实例（挂载方为替身创建——单订阅者契约） */
   readonly face: SuperComposerDataFace
   /**
-   * 挂载层同步信号扇出（fix-19 单一数据面收敛——在场 = 模型经此取官方机器变更，
+   * 挂载层同步信号扇出（单一数据面收敛——在场 = 模型经此取官方机器变更，
    * 不再私挂第二份 face 订阅；缺席 = 降级直订 face，单订阅者契约由调用方保证）。
    */
   readonly subscribeSync?: (listener: () => void) => () => void
