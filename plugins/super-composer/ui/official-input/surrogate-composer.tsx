@@ -36,9 +36,10 @@ import type {
 import type { ComposerKeyboard, Occurrence } from './contract/draft-editor.js'
 import type { InputActions, InputState } from './contract/input.js'
 import type { InputSubmitMode } from './contract/composer-submission.js'
+import type { SessionProjectionMap } from '@deepseek-ai/dsh-api-session-controller/client' // PROVENANCE 适配（官方类型单源——空投影源契约）
 import { DraftEditorRuntime } from './input/editor/runtime.js'
 import { surrogateTranslate } from './locale.js'
-import type { SuperComposerDataFace } from '../data-face.js'
+import type { OccurrenceSlice, SuperComposerDataFace } from '../data-face.js'
 
 const EMPTY_INPUT: InputState = {
   draft: '',
@@ -120,17 +121,14 @@ export function insertDeltaOf(
  */
 export function detectOffsetAtClipboardOffset(
   draft: string,
-  occurrences: readonly {
-    readonly offset?: unknown
-    readonly length?: unknown
-  }[],
+  occurrences: readonly OccurrenceSlice[],
   clipboardAt: number,
 ): number {
   const at = Math.max(0, Math.min(clipboardAt, draft.length))
   let extra = 0
   for (const occ of occurrences) {
-    const offset = typeof occ.offset === 'number' ? occ.offset : Number.NaN
-    const length = typeof occ.length === 'number' ? occ.length : Number.NaN
+    const offset = occ.offset
+    const length = occ.length
     if (!Number.isFinite(offset) || !Number.isFinite(length)) continue
     if (offset + length <= at) extra += Math.max(0, length - 1)
   }
@@ -187,7 +185,7 @@ export class SurrogateComposerModel {
   private readonly store: SnapshotStore<InputState>
   private rev = 0
   private officialPhase: InputState['phase'] = 'plain'
-  private officialQueue: readonly unknown[] = []
+  private officialQueue: InputState['queue'] = []
   private running = false
   private started = false
   /** 最近一次同步的官方草稿投影（回写判据基线——fix-19 单一草稿源同步协议） */
@@ -401,10 +399,7 @@ export class SurrogateComposerModel {
     this.harvestQuoteMemo(state?.occurrences ?? [])
     this.writingBack = true
     try {
-      const occurrences = (state?.occurrences ?? []) as readonly {
-        readonly offset?: unknown
-        readonly length?: unknown
-      }[]
+      const occurrences = state?.occurrences ?? []
       const chipsInvolved =
         occurrences.length > 0 ||
         QUOTE_DRAFT_TOKEN_RE.test(text) ||
@@ -470,25 +465,19 @@ export class SurrogateComposerModel {
   }
 
   /** 官方 occurrences → token 备忘采集（clipboardText 全文为键；缺 ref 的行跳过）。 */
-  private harvestQuoteMemo(occurrences: readonly unknown[]): void {
+  private harvestQuoteMemo(occurrences: readonly OccurrenceSlice[]): void {
     for (const occ of occurrences) {
-      const row = occ as {
-        source?: unknown
-        ref?: unknown
-        label?: unknown
-        clipboardText?: unknown
-      }
-      if (typeof row.ref !== 'string' || row.ref === '') continue
+      if (typeof occ.ref !== 'string' || occ.ref === '') continue
       const clipboardText =
-        typeof row.clipboardText === 'string' ? row.clipboardText : undefined
-      if (clipboardText === undefined || clipboardText === '') continue
+        typeof occ.clipboardText === 'string' ? occ.clipboardText : ''
+      if (clipboardText === '') continue
       this.quoteMemo.set(clipboardText, {
         source:
-          typeof row.source === 'string' && row.source !== ''
-            ? row.source
+          typeof occ.source === 'string' && occ.source !== ''
+            ? occ.source
             : 'quote',
-        ref: row.ref,
-        label: typeof row.label === 'string' ? row.label : clipboardText,
+        ref: occ.ref,
+        label: typeof occ.label === 'string' ? occ.label : clipboardText,
         clipboardText,
       })
     }
@@ -639,10 +628,16 @@ export function SurrogateComposer(props: {
     () => createSnapshotStore(DEFAULT_BUSY_ENTER_BEHAVIOR),
     [],
   )
-  const useProjection = useMemo(
-    () => ((_key: string) => undefined) as UseProjection,
-    [],
-  )
+  const useProjection = useMemo((): UseProjection => {
+    const bare = <K extends keyof SessionProjectionMap & string>(
+      _key: K,
+    ): SessionProjectionMap[K] | undefined => undefined
+    const selected = <K extends keyof SessionProjectionMap & string, S>(
+      _key: K,
+      select: (value: SessionProjectionMap[K] | undefined) => S,
+    ): S => select(undefined)
+    return Object.assign(bare, selected)
+  }, [])
   const barProps: ComposerBarProps = {
     useSession: bindSnapshot(sessionStore),
     useInput: (selector) =>

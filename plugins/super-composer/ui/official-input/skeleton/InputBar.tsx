@@ -35,9 +35,13 @@ import {
   Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 // PROVENANCE 适配（imports 重写）：官方 plan/goal projection key-merge type-only 副作用
-// 导入与 dsh-client-ui-slots Translate 不入复制件——替身装配层提供空投影源与本地
-// Translate 镜像（contract/translate.ts）。slots.ts ComposerBarProps 以本地消费子集
-// 镜像（contract/composer-bar.ts）承载。
+// 导入按官方 InputBar 同款恢复（plan/goal/conversationContinuation/imageLimits/inbox/
+// token-meter 合并键入 program——官方 UseProjection 键查全），Translate 与 slots.ts
+// ComposerBarProps 以本地镜像承载（contract/translate.ts、contract/composer-bar.ts）。
+import type {} from '@deepseek-ai/dsh-api-session-controller/types'
+import type {} from '@deepseek-ai/dsh-plan-mode/client'
+import type {} from '@deepseek-ai/dsh-goal/client'
+import type {} from '@deepseek-ai/dsh-token-meter/client'
 import type { Translate } from '../contract/translate.js'
 import type { ComposerBarProps } from '../contract/composer-bar.js'
 import { DraftEditor } from '../input/editor/DraftEditor.js'
@@ -119,7 +123,9 @@ export const InputBar = memo(function InputBar({
     'inbox',
     (inbox) =>
       inbox?.['next-step'].some(
-        (message: unknown) =>
+        (
+          message, // PROVENANCE 适配（逃逸收窄：官方 UseProjection inbox wire 元素类型推断）
+        ) =>
           typeof message === 'object' &&
           message !== null &&
           'source' in message &&

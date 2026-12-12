@@ -4,7 +4,5 @@
 // Plugin.Function 空载体——零副作用、零注入；功能全在浏览器半（./client = 自注册
 // CJS bundle）：全屏感知/替身挂载由后续任务在 client face 移植。
 
-export const SUPER_COMPOSER_PLUGIN_NAME = 'super-composer' as const
-
 /** 空载 host face（Plugin.Function）：纯 client 包，宿主侧零行为。 */
 export default function superComposerPlugin(): void {}

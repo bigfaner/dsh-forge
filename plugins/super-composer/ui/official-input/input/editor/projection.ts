@@ -190,12 +190,12 @@ export interface EditorProjection {
 }
 
 /**
- * Fold one selection point to a detect offset.
+ * Fold one selection point to a detect offset.（PROVENANCE 适配：文件内自用，去 export）
  * @param layout - the current walk product.
  * @param point - selection anchor/focus point.
  * @returns detect offset, or null when the point references an unknown node.
  */
-export function $detectOffsetOfPoint(
+function $detectOffsetOfPoint(
   layout: ComposerLayout,
   point: Point,
 ): number | null {

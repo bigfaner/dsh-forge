@@ -8,14 +8,14 @@
 export interface ConfigForm<T> {
   subscribe(listener: () => void): () => void
   getSnapshot(): { readonly value?: T }
-  set(key: string, value: unknown): unknown
+  set(key: string, value: T[keyof T]): void // PROVENANCE 适配（逃逸收窄：value 按段键类型、返回值替身消费面为 void）
 }
 
 /** Field carrying the delivery mode for plain Enter while an agent is busy. */
 export const BUSY_ENTER_FIELD = 'busyEnter'
 
 /** Busy-Enter behaviors accepted at settings and input boundaries. */
-export const BUSY_ENTER_BEHAVIORS = ['queue', 'steer'] as const
+const BUSY_ENTER_BEHAVIORS = ['queue', 'steer'] as const // PROVENANCE 适配（去 export——文件内自用）
 
 /** Configurable meaning of plain Enter while the addressed agent is busy. */
 export type BusyEnterBehavior = (typeof BUSY_ENTER_BEHAVIORS)[number]

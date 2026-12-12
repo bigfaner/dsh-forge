@@ -6,7 +6,7 @@
 //   InputState/InputActions 全量正本——公开导出的非替身消费切片全部退役，消费点直连官方；
 // - 本片仅保留替身降级域适配切片（官方全量面无此承载位）：
 //   ① DraftAttachmentId 去 brand（string）——替身无附件域；
-//   ② InputState.queue 放宽为 readonly unknown[]——官方 queue 类型绑 dsh-agent InboxState；
+//   ② InputState.queue 收窄为官方 InboxState['next-turn']（PROVENANCE 适配：dsh-agent 类型单源，与官方 InputState.queue 同型）；
 //   ③ InputActions 为替身消费子集——无 insertQuote/persistDraft 动词（替身无 quote/持久化域）。
 /**
  * Frozen input-machine contract. Types only. The draft text and its
@@ -14,6 +14,7 @@
  * submit plane (phase, claim, attempt) alone.
  */
 import type { TokenSpan } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { InboxState } from '@deepseek-ai/dsh-agent/types' // PROVENANCE 适配（官方类型单源）
 import type { Occurrence } from './draft-editor.js'
 
 /** Browser-runtime identity of one unsent attachment draft（镜像面去 brand——替身无附件域）。 */
@@ -73,6 +74,6 @@ export interface InputState {
   }
   /** Reference occurrence view of the editor's chips, sorted by offset. */
   readonly occurrences: readonly Occurrence[]
-  /** Messages still waiting for their own turn（镜像面放宽——官方绑 dsh-agent InboxState，替身结构读取）。 */
-  readonly queue: readonly unknown[]
+  /** Messages still waiting for their own turn（官方 queue 类型单源——InboxState['next-turn']）。 */
+  readonly queue: InboxState['next-turn'] // PROVENANCE 适配（逃逸收窄）
 }

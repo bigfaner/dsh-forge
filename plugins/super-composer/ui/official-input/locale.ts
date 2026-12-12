@@ -38,7 +38,7 @@ const ZH: Record<string, string> = {
 /** 官方 Translate 同形：{param} 插值替换；缺键回显 key（与官方词典 miss 行为同形）。 */
 export function surrogateTranslate(
   key: string,
-  params?: Record<string, unknown>,
+  params?: Record<string, string | number | undefined>, // PROVENANCE 适配（逃逸收窄：同 contract/translate.ts 参数面）
 ): string {
   const template = ZH[key]
   if (template === undefined || params === undefined) return template ?? key

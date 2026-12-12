@@ -7,7 +7,7 @@
  * dsh-client-ui-conversation@0.2.2-rc.5，deepseek-harness
  * 2c990f0b14fbe870cd6a083c1708b35fd22a7172，2026-11 任务 1.4 glue 逐字段核对更新）。
  * renderSlot 等槽位面由替身装配层给空实现（不申请官方槽位授权——
- * declaring-is-claiming 红线）。
+ * declaring-is-claiming 红线）。UseProjection/PendingSubmission 改官方类型单源（PROVENANCE 适配：type-only 直连 api-session-controller/client）。
  */
 import type { ReactNode } from 'react'
 import type { Translate } from './translate.js'
@@ -15,6 +15,10 @@ import type { ComposerKeyboard } from './draft-editor.js'
 import type { InputActions, InputState } from './input.js'
 import type { BusyEnterBehavior } from './composer-submission.js'
 import type { ObservableSnapshot } from '../store.js'
+import type {
+  PendingSubmission,
+  UseProjection,
+} from '@deepseek-ai/dsh-api-session-controller/client' // PROVENANCE 适配（官方类型单源）
 
 /** 会话事实切片（官方 useSession store 消费面——rc.5 InputBar 的 promptError/running/openState/pendingSubmissions/subagent/removed） */
 export interface SessionFacts {
@@ -28,8 +32,8 @@ export interface SessionFacts {
   readonly running: boolean | null
   /** 会话面板开合态（rc.5 retry 主钮前置条件——替身不可达 = null） */
   readonly openState: 'open' | 'closed' | null
-  /** 尚未落 turn 的提交（rc.5 retry 主钮前置条件——替身零值） */
-  readonly pendingSubmissions: readonly unknown[]
+  /** 尚未落 turn 的提交（rc.5 retry 主钮前置条件——替身零值；官方 PendingSubmission 单源） */
+  readonly pendingSubmissions: readonly PendingSubmission[]
   readonly subagent: {
     readonly address: { readonly mode: string }
     readonly parentAvailable?: boolean
@@ -44,12 +48,8 @@ export interface ComposerAttachment {
   readonly file: File
 }
 
-/** 投影读取面（官方 UseProjection 结构同型——替身装配层给空投影源；select 管线放宽以承载官方泛型投影键消费） */
-/* eslint-disable-next-line @typescript-eslint/no-explicit-any */
-export type UseProjection = <K extends string>(
-  key: K,
-  select?: (value: any) => any,
-) => any
+/** 投影读取面（官方 UseProjection 单源——key merge 经复制件/官方包 type-only 导入入 program） */
+export type { UseProjection }
 
 /** 快照 hook 面（官方 useStore 适配形——getSnapshot + subscribe 的 React 绑定） */
 export type SnapshotHook<T> = <S>(selector: (snapshot: T) => S) => S
@@ -110,7 +110,7 @@ export interface ComposerBarProps {
     lexicon: ObservableSnapshot<ReadonlyMap<'/' | '@', readonly string[]>>
     menuLauncher: ObservableSnapshot<string | null>
   }
-  renderSlot: (name: string, props: unknown) => ReactNode
+  renderSlot: <P extends object>(name: string, props: P) => ReactNode // PROVENANCE 适配（逃逸收窄：props 泛型承载官方槽位 props 面）
   /** 权限快照读取（rc.5 新增——替身给恒 undefined 桩：Send/Stop/文件入口不因权限缺席） */
   useAccess: UseAccess
   useProjection: UseProjection
@@ -134,7 +134,7 @@ export interface ComposerBarProps {
   /** 渲染该 composer 的会话内容 occurrence（rc.5 新增——paste 路由选举键） */
   occurrence: 'main' | 'embedded'
   disabled?: boolean | undefined
-  blocked?: unknown
+  blocked?: { readonly reason: string } // PROVENANCE 适配（逃逸收窄：官方 ComposerBarOwnerProps.blocked 同型）
   workspacePickerOpen?: boolean | undefined
   onRequestWorkspace?: (() => void) | undefined
   placeholder?: string | undefined

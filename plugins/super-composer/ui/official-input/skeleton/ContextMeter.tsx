@@ -7,8 +7,8 @@
 
 import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-// PROVENANCE 适配（imports 重写）：UseProjection / token-meter key-merge 以本地结构
-// 镜像承载（contract/composer-bar.ts）。
+// PROVENANCE 适配（imports 重写）：UseProjection 改官方类型单源（contract/composer-bar
+// re-export）；token-meter key-merge type-only 导入经 InputBar 程序级入 program。
 import {
   Tooltip,
   useDismissOnOutsidePointer,

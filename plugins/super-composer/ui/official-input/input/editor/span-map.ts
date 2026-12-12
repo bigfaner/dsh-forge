@@ -104,15 +104,7 @@ function selectSpan(
   return selection
 }
 
-/**
- * Select one detect span (collapsed spans place the caret). Exposed for the
- * shell's caret placement and tests; the replace helpers below build on it.
- * @param span - detect span to select.
- * @returns whether both endpoints mapped.
- */
-export function $selectDetectSpan(span: DetectSpan): boolean {
-  return selectSpan($composerLayout(), span) !== null
-}
+// PROVENANCE 适配（死导出退役）：官方 $selectDetectSpan 全仓零引用删除。
 
 /**
  * Replace one detect span with plain text (empty text deletes the span).

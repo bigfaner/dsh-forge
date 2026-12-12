@@ -7,5 +7,5 @@
  */
 export type Translate<K extends string = string> = (
   key: K,
-  params?: Record<string, unknown>,
+  params?: Record<string, string | number | undefined>, // PROVENANCE 适配（逃逸收窄：插值参数面 string | number，缺席键回显原文）
 ) => string

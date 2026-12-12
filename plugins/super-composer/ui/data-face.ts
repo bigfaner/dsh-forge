@@ -2,8 +2,8 @@
 // 同一 facade + 同一 session eventSource 订阅——与主 composer / 主 ChatView 同草稿机、
 // 同数据渠道）。
 //
-// bundle 自含纪律（client-plugin 经典 script 形状，open-session.ts 先例）：本文件零
-// 外部 import——官方面以结构同型镜像承载：
+// bundle 自含纪律（client-plugin 经典 script 形状，open-session.ts 先例）：本文件零官方
+// 运行期 import（类型面 type-only 直连官方/契约单源）——官方面以结构同型承载：
 //   - SessionInput（dsh-client-ui-conversation contract/input.d.ts）——setDraft /
 //     submit / focus / state（InputState 快照店：draft/draftRev/phase/occurrences）
 //   - slash/input-insert-reference scoped bail 事件（span-CAS + 漂移症状级复核，
@@ -26,6 +26,8 @@ import type {
   MiniMentionMenu,
 } from './mini-composer.js'
 import { splitQuoteSegments } from './mini-composer.js'
+import type { InboxState } from '@deepseek-ai/dsh-agent/types'
+import type { Occurrence } from './official-input/contract/draft-editor.js'
 // slash/input-insert-* 事件名单源（lib-ui plugin-events——M3 事件类型化；client bundle
 // 期 esbuild 内联，输出面自含纪律不变——源码期零事件名字面量）。
 import {
@@ -51,9 +53,12 @@ export interface InputStateMirror {
     | 'claimed'
     | 'submitting'
     | 'sending'
-  readonly occurrences?: readonly unknown[]
-  readonly queue?: readonly unknown[]
+  readonly occurrences?: readonly OccurrenceSlice[]
+  readonly queue?: InboxState['next-turn']
 }
+
+export type OccurrenceSlice = Pick<Occurrence, 'offset' | 'length'> & // legacy 投影面缺 source/ref/label/clipboardText——消费侧按字段在场性守卫
+  Partial<Pick<Occurrence, 'source' | 'ref' | 'label' | 'clipboardText'>>
 
 /** ReferenceInsert 消费切片（draft-editor contract） */
 export interface ReferenceInsertMirror {
