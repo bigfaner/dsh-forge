@@ -385,6 +385,7 @@ export function emptySessions(): ISessions {
 
 export interface InputHistoryWorldOptions {
   readonly withConversation?: boolean
+  readonly withTriggers?: boolean
 }
 
 export interface InputHistoryWorld {
@@ -483,13 +484,14 @@ export function inputHistoryWorld(
   ctx.provide('sessions', sessions)
   if (options.withConversation !== false)
     ctx.provide('conversation', conversationOf(drafts, scopeIdByCtx))
-  ctx.provide('inputTriggers', {
-    registerSource: () => () => undefined,
-    sessionOf: (actx) =>
-      triggerControllerOf(scopeIdByCtx.get(actx) ?? '', (id) =>
-        id === 'menu-open' ? 'command' : null,
-      ),
-  } satisfies InputTriggersFixture)
+  if (options.withTriggers !== false)
+    ctx.provide('inputTriggers', {
+      registerSource: () => () => undefined,
+      sessionOf: (actx) =>
+        triggerControllerOf(scopeIdByCtx.get(actx) ?? '', (id) =>
+          id === 'menu-open' ? 'command' : null,
+        ),
+    } satisfies InputTriggersFixture)
 
   setComposerDocument(doc)
 

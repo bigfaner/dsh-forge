@@ -1,7 +1,13 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
+import type { Context as ClientContext } from '@deepseek-ai/cordis'
+import type { AgentContext } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
-import type { IConversation } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type {
+  IConversation,
+  SessionInputResolver,
+} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { InputTriggerController } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 import type { InputTriggerServiceContract } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 import inputHistoryClient, {
   wireInputHistoryClient,
@@ -13,9 +19,67 @@ import {
   inputHistoryWorld,
   setComposerDocument,
 } from './support/dom-fixtures.js'
+import type { FakeComposerDoc } from './support/dom-fixtures.js'
 
 const FIBER_STATE_PENDING = 0
 const FIBER_STATE_ACTIVE = 2
+
+interface MenuOpenStub {
+  readonly open: boolean
+}
+
+interface MenuTriggerFixture {
+  registerSource: InputTriggerServiceContract['registerSource']
+  sessionOf(actx: ClientContext): {
+    readonly launcher: InputTriggerController['launcher']
+  }
+}
+
+function menuTriggerFixtureOf(menu: MenuOpenStub): MenuTriggerFixture {
+  return {
+    registerSource: () => () => undefined,
+    sessionOf: (_actx: ClientContext) => ({
+      launcher: {
+        getSnapshot: () => (menu.open ? 'command' : null),
+        subscribe: () => () => undefined,
+        update: () => undefined,
+        set: () => undefined,
+      },
+    }),
+  }
+}
+
+interface CallCounter {
+  count: number
+}
+
+function countedConversationOf(
+  drafts: Map<string, string>,
+  counter: CallCounter,
+): IConversation {
+  const conversation = conversationOf(drafts, new Map<AgentContext, string>())
+  const input: SessionInputResolver = {
+    for: (actx) => {
+      counter.count += 1
+      return conversation.input.for(actx)
+    },
+    requestDraftInitialization: conversation.input.requestDraftInitialization,
+  }
+  return { ...conversation, input }
+}
+
+function popupComposerDoc(
+  base: FakeComposerDoc,
+  optionHits: number,
+): FakeComposerDoc {
+  return {
+    ...base,
+    querySelectorAll: (selectors: string) =>
+      selectors.includes('[role="option"]')
+        ? { length: optionHits }
+        : { length: 0 },
+  }
+}
 
 afterEach(() => {
   setComposerDocument(undefined)
@@ -103,6 +167,93 @@ describe('inputHistoryClient 静态 inject 装配（真实 cordis Context）', (
     world.ctx.provide('conversation', conversationOf(world.drafts, new Map()))
     expect(world.doc.dispatch('ArrowUp', editableTarget()).prevented).toBe(true)
     expect(world.drafts.get('')).toBe('late')
+    face.dispose()
+  })
+})
+
+describe('可降级服务三态时序（真实 cordis Context）', () => {
+  it('缺席：conversation 与 inputTriggers 均缺席走降级路径，DOM 弹层在场放行方向键', () => {
+    const world = inputHistoryWorld({
+      withConversation: false,
+      withTriggers: false,
+    })
+    world.setBinding('s1', [{ seq: 1, text: 'late' }])
+    world.setRetained('s1', 1)
+    world.notifyList()
+    expect(world.ctx.get('conversation', false)).toBeUndefined()
+    expect(world.ctx.get('inputTriggers', false)).toBeUndefined()
+    const plainFace = wireInputHistoryClient(world.ctx)
+    expect(world.doc.dispatch('ArrowUp', editableTarget()).prevented).toBe(true)
+    expect(world.doc.dispatch('ArrowDown', editableTarget()).prevented).toBe(
+      true,
+    )
+    expect(world.drafts.size).toBe(0)
+    plainFace.dispose()
+    setComposerDocument(popupComposerDoc(world.doc, 1))
+    const popupFace = wireInputHistoryClient(world.ctx)
+    const popupDoc = popupComposerDoc(world.doc, 1)
+    expect(popupDoc.dispatch('ArrowUp', editableTarget()).prevented).toBe(false)
+    expect(popupDoc.dispatch('ArrowDown', editableTarget()).prevented).toBe(
+      false,
+    )
+    expect(world.drafts.size).toBe(0)
+    popupFace.dispose()
+  })
+
+  it('迟到：conversation 与 inputTriggers 迟到 provide 后下一次按键即消费到', () => {
+    const world = inputHistoryWorld({
+      withConversation: false,
+      withTriggers: false,
+    })
+    world.setBinding('s1', [{ seq: 1, text: 'late' }])
+    world.setRetained('s1', 1)
+    world.notifyList()
+    const menu = { open: false }
+    const face = wireInputHistoryClient(world.ctx)
+    expect(world.doc.dispatch('ArrowUp', editableTarget()).prevented).toBe(true)
+    expect(world.drafts.size).toBe(0)
+    const drafts = new Map<string, string>()
+    world.ctx.provide('conversation', conversationOf(drafts, new Map()))
+    world.ctx.provide('inputTriggers', menuTriggerFixtureOf(menu))
+    menu.open = true
+    expect(world.doc.dispatch('ArrowUp', editableTarget()).prevented).toBe(
+      false,
+    )
+    expect(drafts.size).toBe(0)
+    menu.open = false
+    expect(world.doc.dispatch('ArrowUp', editableTarget()).prevented).toBe(true)
+    expect(drafts.get('')).toBe('late')
+    face.dispose()
+  })
+
+  it('重载：提供者卸载再重供后消费点取到新实例，旧实例调用计数不再增加', () => {
+    const world = inputHistoryWorld({
+      withConversation: false,
+      withTriggers: false,
+    })
+    world.setBinding('s1', [{ seq: 1, text: 'only' }])
+    world.setRetained('s1', 1)
+    world.notifyList()
+    const face = wireInputHistoryClient(world.ctx)
+    const countA: CallCounter = { count: 0 }
+    const draftsA = new Map<string, string>()
+    const disposeA = world.ctx.provide(
+      'conversation',
+      countedConversationOf(draftsA, countA),
+    )
+    expect(world.doc.dispatch('ArrowUp', editableTarget()).prevented).toBe(true)
+    expect(draftsA.get('')).toBe('only')
+    expect(countA.count).toBeGreaterThan(0)
+    const countAAfterFirst = countA.count
+    disposeA()
+    expect(world.ctx.get('conversation', false)).toBeUndefined()
+    const countB: CallCounter = { count: 0 }
+    const draftsB = new Map<string, string>()
+    world.ctx.provide('conversation', countedConversationOf(draftsB, countB))
+    expect(world.doc.dispatch('ArrowUp', editableTarget()).prevented).toBe(true)
+    expect(draftsB.get('')).toBe('only')
+    expect(countB.count).toBeGreaterThan(0)
+    expect(countA.count).toBe(countAAfterFirst)
     face.dispose()
   })
 })
