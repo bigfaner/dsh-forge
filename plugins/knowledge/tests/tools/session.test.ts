@@ -170,13 +170,21 @@ describe('unboundSessionError（未绑定失败口径——agent 回落检索原
 // ── stage④ 1.5 会话归因派生（roundtable2 B2——核销卷 review/session-events-verification.md） ──
 import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import type {
+  SessionEventDataFace,
   SessionEventFace,
   ToolSessionEventsFace,
 } from '../../host/tools/faces.js'
+import type {
+  SessionEventMap,
+  SessionEventType,
+} from '@deepseek-ai/dsh-session'
 import { deriveTurnContext } from '../../host/tools/session.js'
 
-/** 事件面构造（shape = faces SessionEventFace） */
-function ev(type: string, data: unknown): SessionEventFace {
+/** 事件面构造（shape = faces SessionEventFace——官方事件载荷联合 ∪ 归因消费子面） */
+function ev<T extends SessionEventType>(
+  type: T,
+  data: SessionEventMap[T] | SessionEventDataFace,
+): SessionEventFace {
   return { type, data }
 }
 
@@ -200,13 +208,11 @@ const standardTurn: SessionEventFace[] = [
   ev('user/message', {
     source: {
       kind: 'system-prompt',
-      form: 'notice',
-      summary: 'AGENTS.md 变更',
     },
     content: [{ type: 'text', text: '注入上下文——不得作触发输入' }],
   }),
   ev('step/start', { turn: 7, step: 1 }),
-  ev('assistant/message', { turn: 7, step: 1, message: {} }),
+  ev('step/end', { turn: 7, step: 1 }),
 ]
 
 describe('deriveTurnContext（session 事件日志归因派生——纯函数）', () => {
@@ -220,7 +226,7 @@ describe('deriveTurnContext（session 事件日志归因派生——纯函数）
   it('多轮递进：锚定最近一轮（现派生零缓存——无 stale 锚）', () => {
     const events = [
       ...standardTurn,
-      ev('turn/end', { turn: 7, reason: 'completed' }),
+      ev('turn/end', { turn: 7, reason: { kind: 'completed' } }),
       ev('turn/start', { turn: 8 }),
       ev('user/message', {
         source: { kind: 'user' },
@@ -377,7 +383,7 @@ describe('sessionContextOf 归因派生集成（fail-soft 双 NULL + warn diag�
     sessionContextOf(exec as ToolExecFace)
     expect(calls).toBe(1)
     live.push(
-      ev('turn/end', { turn: 7, reason: 'completed' }),
+      ev('turn/end', { turn: 7, reason: { kind: 'completed' } }),
       ev('turn/start', { turn: 9 }),
       ev('user/message', {
         source: { kind: 'user' },

@@ -253,7 +253,7 @@
     "plugins/knowledge/host/storage/schema.ts": 95,
     "plugins/knowledge/host/storage/start.ts": 19,
     "plugins/knowledge/host/tools/browse.ts": 24,
-    "plugins/knowledge/host/tools/faces.ts": 60,
+    "plugins/knowledge/host/tools/faces.ts": 56,
     "plugins/knowledge/host/tools/index.ts": 18,
     "plugins/knowledge/host/tools/read-abstract.ts": 15,
     "plugins/knowledge/host/tools/read.ts": 16,

@@ -77,7 +77,6 @@ class TempRuntime {
         },
       },
       reflect: {
-        get: () => undefined,
         provide: (name: string, service: unknown) => {
           this.provided.set(name, service)
           return () => {
@@ -96,13 +95,12 @@ class TempRuntime {
     }
   }
 
-  /** 官方 workspaceRegistry 替身（list/get 窄面——workspaceRows 可预置注册行；投影源形状校验消费） */
+  /** 官方 workspaceRegistry 替身（list/get 同步窄面——workspaceRows 可预置注册行；投影源形状校验消费） */
   readonly workspaceRows: { id: string; path: string; title: string }[] = []
   private readonly workspaceRegistry = {
-    list: async (): Promise<
-      readonly { id: string; path: string; title: string }[]
-    > => this.workspaceRows,
-    get: async (id: string) => this.workspaceRows.find((r) => r.id === id),
+    list: (): readonly { id: string; path: string; title: string }[] =>
+      this.workspaceRows,
+    get: (id: string) => this.workspaceRows.find((r) => r.id === id),
   }
 
   /** 诊断发射捕获（DIAG_EVENT 直写——knowledge-register 留痕断言用） */

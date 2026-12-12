@@ -20,9 +20,9 @@ import {
   type DiagEmitter,
 } from '../storage/diag.js'
 import type {
+  SessionContentBlockFace,
   SessionEventFace,
   ToolExecFace,
-  ToolSessionEventsFace,
 } from './faces.js'
 
 /** 会话上下文（tool 执行点可解析的全部会话身份） */
@@ -85,18 +85,15 @@ export function createWsPathResolver(
 }
 
 /** content 块数组 → 文本（type 'text' 块按序拼接；无文本块 = undefined） */
-function textOfContent(content: unknown): string | undefined {
-  if (!Array.isArray(content)) return undefined
+function textOfContent(
+  content: readonly SessionContentBlockFace[] | undefined,
+): string | undefined {
+  if (content === undefined) return undefined
   const parts = content
-    .filter((b): b is { type: 'text'; text: string } => {
-      const o = b as Record<string, unknown> | null
-      return (
-        typeof o === 'object' &&
-        o !== null &&
-        o['type'] === 'text' &&
-        typeof o['text'] === 'string'
-      )
-    })
+    .filter(
+      (b): b is { readonly type: 'text'; readonly text: string } =>
+        b.type === 'text' && typeof b.text === 'string',
+    )
     .map((b) => b.text)
   const joined = parts.join('\n')
   return joined === '' ? undefined : joined
@@ -121,22 +118,15 @@ export function deriveTurnContext(events: readonly SessionEventFace[]): {
     }
   }
   if (anchor === -1) return {}
-  const turnData = events[anchor]!.data as { turn?: unknown } | null
-  const turnSeq =
-    typeof turnData === 'object' &&
-    turnData !== null &&
-    typeof turnData.turn === 'number'
-      ? turnData.turn
-      : undefined
+  const anchorData = events[anchor]!.data
+  const turn = 'turn' in anchorData ? anchorData.turn : undefined
+  const turnSeq = typeof turn === 'number' ? turn : undefined
   for (let i = anchor + 1; i < events.length; i += 1) {
     const ev = events[i]!
     if (ev.type === 'turn/start') break
     if (ev.type !== 'user/message') continue
-    const d = ev.data as {
-      source?: { kind?: unknown }
-      content?: unknown
-    } | null
-    if (typeof d !== 'object' || d === null || d.source?.kind !== 'user')
+    const d = ev.data
+    if (!('source' in d) || d.source?.kind !== 'user' || !('content' in d))
       continue
     const triggerText = textOfContent(d.content)
     return {
@@ -160,20 +150,13 @@ export function sessionContextOf(
   if (session === undefined) return { sessionId: '', cwd: undefined }
   // 官方读取位 header.cwd；顶层 cwd 为结构兼容位（真实现不携带）
   const cwd = session.header?.cwd ?? session.cwd
-  // 事件日志取数缝（bug 派生缝缺失——真机双 NULL 根因）：官方 Session 的同步读位是
+  // 事件日志取数缝（真机双 NULL 根因消解缝）：官方 Session 的同步读位是
   // session.snapshotEvents() 方法直挂（eventsSnapshot private，无 events 属性）——
   // events 子面缺席时回落 session.snapshotEvents 结构兼容位；两者皆缺席才降级双 NULL。
   const eventsFace =
     session.events ??
-    (typeof (session as { snapshotEvents?: unknown }).snapshotEvents ===
-    'function'
-      ? {
-          snapshotEvents: (
-            session as {
-              snapshotEvents: ToolSessionEventsFace['snapshotEvents']
-            }
-          ).snapshotEvents.bind(session),
-        }
+    (typeof session.snapshotEvents === 'function'
+      ? { snapshotEvents: session.snapshotEvents.bind(session) }
       : undefined)
   if (eventsFace === undefined) {
     emitStorageDiag(

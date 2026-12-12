@@ -36,7 +36,7 @@ interface FeedbackRow {
 }
 
 /** 三值校验（应用层——通道层形状防线之后的业务闸；越界 = 请求级拒收） */
-function isValidFeedback(v: unknown): v is 1 | -1 | 0 {
+function isValidFeedback(v: number): v is 1 | -1 | 0 {
   return v === 1 || v === -1 || v === 0
 }
 
@@ -121,11 +121,7 @@ export function createRecallFeedbackGateway(deps: RecallFeedbackDeps) {
    * notePresent 计数）。
    */
   function apply(q: RecallFeedbackRequest): RecallFeedbackOutcome {
-    if (
-      typeof q !== 'object' ||
-      q === null ||
-      typeof (q as { projectId?: unknown }).projectId !== 'string'
-    ) {
+    if (typeof q.projectId !== 'string') {
       return {
         outcome: 'rejected-request',
         code: 'invalid-request',

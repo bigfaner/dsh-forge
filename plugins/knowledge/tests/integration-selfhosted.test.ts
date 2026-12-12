@@ -69,13 +69,12 @@ async function mount(corpus: Record<string, string>) {
         tools: { register: (d) => (registeredTools.push(d), () => undefined) },
         systemPrompt: { section: (s) => (sections.push(s), () => undefined) },
         reflect: {
-          get: () => undefined,
           provide: (name: string, value: unknown) => (
             provided.set(name, value),
             () => provided.delete(name)
           ),
         },
-        workspaceRegistry: { list: async () => [], get: async () => undefined },
+        workspaceRegistry: { list: () => [], get: () => undefined },
       },
       {
         dbFile: join(root, 'knowledge.db'),

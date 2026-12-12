@@ -45,6 +45,7 @@ import {
   storageDiag,
   type DiagEmitter,
 } from '../storage/diag.js'
+import type { FrontmatterValue } from './internal.js'
 import { validateDomainPath } from './internal.js'
 import { guardOverwriteClean, type GitStatusProbe } from './write.js'
 
@@ -103,7 +104,10 @@ function pickAuthority(
 }
 
 /** round-trip 等值判定（键序不敏感深比较——write.ts 同口径局部副本） */
-function deepEqual(a: unknown, b: unknown): boolean {
+function deepEqual(
+  a: FrontmatterValue | undefined,
+  b: FrontmatterValue | undefined,
+): boolean {
   if (a === b) return true
   if (
     typeof a !== 'object' ||
@@ -112,13 +116,13 @@ function deepEqual(a: unknown, b: unknown): boolean {
     b === null
   )
     return false
-  const ka = Object.keys(a as object)
-  const kb = Object.keys(b as object)
+  const ka = Object.keys(a)
+  const kb = Object.keys(b)
   if (ka.length !== kb.length) return false
   return ka.every((k) =>
     deepEqual(
-      (a as Record<string, unknown>)[k],
-      (b as Record<string, unknown>)[k],
+      (a as Record<string, FrontmatterValue>)[k],
+      (b as Record<string, FrontmatterValue>)[k],
     ),
   )
 }
@@ -219,7 +223,7 @@ export function createReviewGateway(deps: ReviewGatewayDeps) {
           break
         }
         const parsed = matter(raw)
-        const data = { ...parsed.data } as Record<string, unknown>
+        const data = { ...parsed.data } as Record<string, FrontmatterValue>
         if (v.version_ts === item.target.version_ts) {
           data.status = 'confirmed'
           data.confirmed_at = now
@@ -261,7 +265,7 @@ export function createReviewGateway(deps: ReviewGatewayDeps) {
           ).run(item.target.version_ts, item.id)
           // FTS 权威面刷新（从 target 文件重解析）
           const tf = matter(readFileSync(item.target.file_path, 'utf8'))
-            .data as Record<string, unknown>
+            .data as Record<string, FrontmatterValue>
           db.prepare(`DELETE FROM knowledge_fts WHERE id = ?`).run(item.id)
           db.prepare(
             `INSERT INTO knowledge_fts (id, title, keywords, summary) VALUES (?, ?, ?, ?)`,
@@ -560,7 +564,7 @@ export function createReviewGateway(deps: ReviewGatewayDeps) {
     // frontmatter 重写：保留 id/status/confirmed_at/type/procedure 等既有键；title/summary/
     // keywords 换新；version_ts 前进 + supersedes 锚旧权威（版本链前进）
     const parsed = matter(raw)
-    const fm = { ...parsed.data } as Record<string, unknown>
+    const fm = { ...parsed.data } as Record<string, FrontmatterValue>
     const versionTs = new Date().toISOString()
     fm.title = q.title
     fm.summary = q.summary
@@ -600,7 +604,7 @@ export function createReviewGateway(deps: ReviewGatewayDeps) {
     const newPath = join(dirname(authority.file_path), `${fileTs}.md`)
     writeFileSync(newPath, serialized, 'utf8')
     const oldParsed = matter(raw)
-    const oldFm = { ...oldParsed.data } as Record<string, unknown>
+    const oldFm = { ...oldParsed.data } as Record<string, FrontmatterValue>
     oldFm.status = 'superseded'
     // 同缝对象形态（旧正文可能以 --- 开头——string 形态误解析，见上注）
     writeFileSync(

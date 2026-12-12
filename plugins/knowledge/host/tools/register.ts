@@ -5,31 +5,29 @@
 // defineTool 定义、其余六员为手写 JSON Schema，parameters 根同形均带 properties 声明。
 // 包装定义在插件内（仿 project host/tools/register.ts 同名先例）；knowledge 无其他
 // execute 包装，丢弃层即注册链最外层。
-export function withUnknownKeyDrop<
-  D extends {
-    readonly name: string
-    readonly parameters: object
-    execute(args: unknown, exec: never): Promise<unknown>
-  },
->(definition: D): D {
-  // defineTool 产物 parameters 根为 type:object + properties——已声明属性名从其键集读出
-  //（手写六员同为 JSON Schema object 根；官方面 parameters 为宽类型，防御读取）
-  const properties =
-    (definition.parameters as { properties?: Record<string, unknown> })
-      .properties ?? {}
-  const declared = new Set(Object.keys(properties))
+import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
+
+export function withUnknownKeyDrop(definition: ToolDefinition): ToolDefinition {
+  // 官方 parameters 根 = JSON Schema object（Record<string, unknown>）——已声明属性名
+  // 从 properties 键集读出（手写六员同为 JSON Schema object 根；防御读取）。
+  const properties = definition.parameters['properties']
+  const declared = new Set(
+    properties !== null &&
+      typeof properties === 'object' &&
+      !Array.isArray(properties)
+      ? Object.keys(properties)
+      : [],
+  )
   return {
     ...definition,
-    execute: async (args: unknown, exec: never): Promise<unknown> => {
+    execute: async (args, exec) => {
       const filtered =
         args !== null && typeof args === 'object' && !Array.isArray(args)
           ? Object.fromEntries(
-              Object.entries(args as Record<string, unknown>).filter(([key]) =>
-                declared.has(key),
-              ),
+              Object.entries(args).filter(([key]) => declared.has(key)),
             )
           : args
       return definition.execute(filtered, exec)
     },
-  } as D
+  }
 }

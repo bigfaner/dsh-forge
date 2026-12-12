@@ -43,7 +43,7 @@ export function deriveDomainPath(relPath: string): {
 export class InvalidKnowledgeDirError extends Error {
   constructor(
     readonly knowledgeDir: string,
-    cause: unknown,
+    cause: Error,
   ) {
     super(`知识目录不可达或非法：${knowledgeDir}（${String(cause)}）`)
     this.name = 'InvalidKnowledgeDirError'
@@ -59,7 +59,10 @@ export function scanKnowledgeDir(knowledgeDir: string): ScannedKnowledgeFile[] {
   try {
     isDir = statSync(knowledgeDir).isDirectory()
   } catch (cause) {
-    throw new InvalidKnowledgeDirError(knowledgeDir, cause)
+    throw new InvalidKnowledgeDirError(
+      knowledgeDir,
+      cause instanceof Error ? cause : new Error(String(cause)),
+    )
   }
   if (!isDir) {
     throw new InvalidKnowledgeDirError(

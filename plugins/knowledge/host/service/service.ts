@@ -14,6 +14,7 @@ import { mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import matter from 'gray-matter'
 import type Database from '@dsh-forge/lib-db'
+import type { SQLInputValue } from 'node:sqlite'
 import { joinDirSegment } from '@dsh-forge/lib-path'
 import type {
   DomainNode,
@@ -73,6 +74,7 @@ import {
   tokenizeSearchTerms,
   unionEntryIds,
   validateDomainPath,
+  type FrontmatterValue,
   type RecallRow,
 } from './internal.js'
 import { createWriteGateway } from './write.js'
@@ -456,16 +458,13 @@ export function createKnowledgeService(
 
   /** 项目域行读取（全域/域前缀——JS 侧按 id 集过滤） */
   function selectRows<R extends { id: string }>(
-    stmt: { all(...a: unknown[]): R[] },
+    stmt: { all(...a: (SQLInputValue | undefined)[]): R[] },
     knowledgeDir: string,
     prefix: string | undefined,
-    ...args: unknown[]
+    ...args: (SQLInputValue | undefined)[]
   ): R[] {
     const ids = projectEntryIds(knowledgeDir)
-    const rows =
-      args.length === 0
-        ? stmt.all()
-        : (stmt as { all(...a: unknown[]): R[] }).all(...args)
+    const rows = stmt.all(...args)
     return rows.filter((r) => ids.has(r.id))
   }
 
@@ -626,7 +625,7 @@ export function createKnowledgeService(
       if (cause instanceof InvalidKnowledgeDirError) throw cause
       throw new IndexStaleError(
         { projectId, reason: String((cause as Error)?.message ?? cause) },
-        cause,
+        cause instanceof Error ? cause : new Error(String(cause)),
       )
     }
   }
@@ -1191,14 +1190,14 @@ export function createKnowledgeService(
         })
       }
 
-      let parsed: { data: Record<string, unknown>; body: string }
+      let parsed: { data: Record<string, FrontmatterValue>; body: string }
       let mtimeMs: number
       try {
         mtimeMs = statSync(authority.file_path).mtimeMs
         const { data, content } = matter(
           readFileSync(authority.file_path, 'utf8'),
         )
-        parsed = { data: data as Record<string, unknown>, body: content.trim() }
+        parsed = { data: data as Record<string, FrontmatterValue>, body: content.trim() }
       } catch (cause) {
         throw new EntryNotFoundError(
           {
@@ -1206,7 +1205,7 @@ export function createKnowledgeService(
             entryId: q.entryId,
             reason: `源文件不可读：${authority.file_path}`,
           },
-          cause,
+          cause instanceof Error ? cause : new Error(String(cause)),
         )
       }
 
@@ -1486,7 +1485,7 @@ export function createKnowledgeService(
           if (row.query_json === null) continue
           let obj: Record<string, unknown>
           try {
-            obj = JSON.parse(row.query_json) as Record<string, unknown>
+            obj = JSON.parse(row.query_json) as Record<string, FrontmatterValue>
           } catch {
             continue
           }

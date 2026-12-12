@@ -27,7 +27,7 @@ export interface SingleFlightMutex {
 
 /** 建单飞互斥（rebuild 单飞承载——调用方以资源键（如 wsPath/projectId）键控） */
 export function createSingleFlightMutex(): SingleFlightMutex {
-  const tails = new Map<string, Promise<unknown>>()
+  const tails = new Map<string, Promise<void>>()
   return {
     run(key, fn) {
       const run = (tails.get(key) ?? Promise.resolve()).then(fn, fn)

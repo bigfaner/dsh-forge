@@ -20,7 +20,7 @@ export function defaultKnowledgeDirOf(projectDir: string): string {
   return joinDirSegment(projectDir, KNOWLEDGE_DIR_DEFAULT_SEGMENT)
 }
 
-function isNonEmptyString(value: unknown): value is string {
+function isNonEmptyString(value: string | undefined): value is string {
   return typeof value === 'string' && value.trim() !== ''
 }
 
@@ -38,7 +38,7 @@ export function resolveKnowledgeDir(
   if (typeof setting === 'string')
     return setting.trim() !== '' ? setting.trim() : undefined
   if (typeof setting !== 'object' || setting === null) return undefined
-  const hit = (setting as Readonly<Record<string, string>>)[projectDir]
+  const hit = setting[projectDir]
   if (hit === undefined) return defaultKnowledgeDirOf(projectDir)
   return isNonEmptyString(hit) ? hit.trim() : undefined
 }

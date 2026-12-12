@@ -34,6 +34,7 @@ import {
   type DiagEmitter,
 } from '../storage/diag.js'
 import { guardOverwriteClean, type GitStatusProbe } from './write.js'
+import type { FrontmatterValue } from './internal.js'
 import type {
   KnowledgeMergeOutcome,
   KnowledgeMergeQuery,
@@ -189,7 +190,7 @@ export function createSupersedeGateway(deps: SupersedeGatewayDeps) {
     }
     // ① 正本回写（文件面先行——正本权威）：merged_into + confirmed 降 superseded（保 confirmed_at）
     const parsed = matter(read.raw)
-    const data = { ...parsed.data } as Record<string, unknown>
+    const data = { ...parsed.data } as Record<string, FrontmatterValue>
     const wasConfirmed = data.status === 'confirmed'
     data.merged_into = q.winnerId
     if (wasConfirmed) data.status = 'superseded'
@@ -313,7 +314,7 @@ export function createSupersedeGateway(deps: SupersedeGatewayDeps) {
     }
     // ③ 驳回逆向：loser 解除 redirect 恢复检索地位；winner 融合正文不回退（零触碰）
     const parsed = matter(read.raw)
-    const data = { ...parsed.data } as Record<string, unknown>
+    const data = { ...parsed.data } as Record<string, FrontmatterValue>
     delete data.merged_into
     let restoredStatus: EntryStatus = 'unconfirmed'
     if (data.status === 'superseded' && typeof data.confirmed_at === 'string') {

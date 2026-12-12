@@ -22,13 +22,29 @@ export function escapeLike(s: string): string {
   return s.replace(/[\\%_]/g, (c) => `\\${c}`)
 }
 
+export type FrontmatterValue =
+  | string
+  | number
+  | boolean
+  | null
+  | Date
+  | FrontmatterValue[]
+  | FrontmatterDict
+
+export interface FrontmatterDict extends Record<string, FrontmatterValue> {}
+
 /** 非空字符串判定（空串/纯空白视同缺失） */
-export function isNonEmptyString(v: unknown): v is string {
+export function isNonEmptyString(
+  v: FrontmatterValue | undefined,
+): v is string {
   return typeof v === 'string' && v.trim() !== ''
 }
 
 /** updated 展示位归一：非空串直传 / Date 字面量（js-yaml 产物）ISO-8601 化 / 其余取缺省（fallbackMs 毫秒） */
-export function normalizeUpdated(value: unknown, fallbackMs: number): string {
+export function normalizeUpdated(
+  value: FrontmatterValue | undefined,
+  fallbackMs: number,
+): string {
   if (isNonEmptyString(value)) return value
   if (value instanceof Date && !Number.isNaN(value.getTime()))
     return value.toISOString()

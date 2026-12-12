@@ -23,6 +23,7 @@ import {
   storageDiag,
   type DiagEmitter,
 } from '../storage/diag.js'
+import type { FrontmatterValue } from './internal.js'
 import { validateDomainPath } from './internal.js'
 import type {
   KnowledgeConfirmOutcome,
@@ -408,7 +409,10 @@ function fileTsOf(versionTs: string): string {
 }
 
 /** 深比较（round-trip 等值判定——键序不敏感） */
-function deepEqual(a: unknown, b: unknown): boolean {
+function deepEqual(
+  a: FrontmatterValue | undefined,
+  b: FrontmatterValue | undefined,
+): boolean {
   if (a === b) return true
   if (
     typeof a !== 'object' ||
@@ -417,13 +421,13 @@ function deepEqual(a: unknown, b: unknown): boolean {
     b === null
   )
     return false
-  const ka = Object.keys(a as object)
-  const kb = Object.keys(b as object)
+  const ka = Object.keys(a)
+  const kb = Object.keys(b)
   if (ka.length !== kb.length) return false
   return ka.every((k) =>
     deepEqual(
-      (a as Record<string, unknown>)[k],
-      (b as Record<string, unknown>)[k],
+      (a as Record<string, FrontmatterValue>)[k],
+      (b as Record<string, FrontmatterValue>)[k],
     ),
   )
 }
@@ -607,7 +611,7 @@ export function createWriteGateway(deps: WriteGatewayDeps) {
       return reject('illegal-path', `id 生成链产物非法：${id}`)
     // ⑧ frontmatter 回写元数据 + YAML round-trip 自证（CT-WG-04）
     const versionTs = new Date().toISOString()
-    const fm: Record<string, unknown> = {
+    const fm: Record<string, FrontmatterValue> = {
       title: q.title,
       summary: q.summary,
       keywords: [...q.keywords],
@@ -810,7 +814,7 @@ export function createWriteGateway(deps: WriteGatewayDeps) {
     let title: string | undefined
     try {
       const raw = readFileSync(authority.file_path, 'utf8')
-      const fm = matter(raw).data as Record<string, unknown>
+      const fm = matter(raw).data as Record<string, FrontmatterValue>
       // frontmatter 正本权威：状态/曾审标记以文件为准
       if (typeof fm.status === 'string') status = fm.status
       confirmedAt =
@@ -919,7 +923,7 @@ export function createWriteGateway(deps: WriteGatewayDeps) {
         }
       }
       const parsed = matter(raw)
-      const data = { ...parsed.data } as Record<string, unknown>
+      const data = { ...parsed.data } as Record<string, FrontmatterValue>
       if (v.version_ts === target.version_ts) {
         data.status = 'confirmed'
         data.confirmed_at = confirmedAt
@@ -943,7 +947,7 @@ export function createWriteGateway(deps: WriteGatewayDeps) {
     // DB 面（同事务）：权威指针前移 + rank 派生 + FTS 权威面刷新
     const targetRaw = readFileSync(target.file_path, 'utf8')
     const targetParsed = matter(targetRaw)
-    const tf = targetParsed.data as Record<string, unknown>
+    const tf = targetParsed.data as Record<string, FrontmatterValue>
     const domain = row.domain
     withImmediateTransaction(db, () => {
       db.prepare(

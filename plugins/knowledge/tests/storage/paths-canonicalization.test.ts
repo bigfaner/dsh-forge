@@ -142,12 +142,12 @@ describe('装配期全局注册消费点（index.ts，forge 根层级）', () =>
       tools: { register: (d: ToolDefinition) => (tools.push(d), () => {}) },
       systemPrompt: { section: (_s: unknown) => () => {} },
       reflect: {
-        get: (name: string) =>
-          name === 'dshHomePath'
-            ? (segment: string) => join(j.entry, segment)
-            : undefined,
         provide: (_name: string, _service: unknown) => () => {},
       },
+      get: (name: string) =>
+        name === 'dshHomePath'
+          ? (segment: string) => join(j.entry, segment)
+          : undefined,
       emit: (_event: unknown, _payload: unknown) => {},
     } as unknown as KnowledgeContextFace
     const dispose = knowledgePlugin(ctx, { dbFile })

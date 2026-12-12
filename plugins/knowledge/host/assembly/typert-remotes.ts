@@ -28,7 +28,7 @@ import {
   RemoteError,
   TypertRemoteService,
 } from '@deepseek-ai/dsh-typert-protocol'
-import type { Context } from '@deepseek-ai/cordis'
+import type { Context, Fiber } from '@deepseek-ai/cordis'
 import { z } from 'zod'
 import { rootCtxOf } from '@dsh-forge/lib-util'
 import type {
@@ -46,6 +46,7 @@ import type {
   SessionRecallQuery,
 } from '@dsh-forge/lib-api/dto/knowledge'
 import type { BrowseKnowledgeService } from '../service/index.js'
+import type { KnowledgeErrorData } from '../service/errors.js'
 import type { KnowledgeEntryActionReceipt } from '../types.js'
 
 // 边界类型声明正本在 host/types.ts（typert 边界类型公共面——@Remote 方法签名内的
@@ -82,9 +83,12 @@ export interface ForgeKnowledgeRemoteDeps {
   readonly diag?: KnowledgeTypertDiagEmit
 }
 
-/** 插件 ctx 窄面（根 ctx 取法走符号键 rootCtxOf——非 ctx 形入参退自身） */
+/** 插件 ctx 窄面（rootCtxOf 符号键根取法——plugin 为官方 ctx.plugin 单参消费投影，返回值零消费） */
 export interface TypertAssemblyCtxFace {
-  plugin?(options: { name: string; apply: (scope: Context) => void }): unknown
+  plugin?(options: {
+    name: string
+    apply: (scope: Context) => void
+  }): Fiber & PromiseLike<Fiber> | void
 }
 
 /** 注册结果（可观测面——registered = 根 ctx 装上的 namespace；degraded = 降级清单；
@@ -98,11 +102,11 @@ export interface KnowledgeTypertRegistration {
 // ── 入参校验（zod——包内部数据校验档，AGENTS 1.10：非 tool schema 非插件 Config）──
 
 /** 端点入参校验收口：失败 = invalid-request typed 拒绝，details 带 endpoint/field 明细 */
-function validated<T>(
+function validated<S extends z.ZodType>(
   endpoint: string,
-  schema: z.ZodType<T>,
-  payload: unknown,
-): T {
+  schema: S,
+  payload: z.input<S>,
+): z.output<S> {
   const result = schema.safeParse(payload)
   if (result.success) return result.data
   const issue = result.error.issues[0]
@@ -207,33 +211,32 @@ function isKnowledgeOwnerCode(code: string): code is KnowledgeOwnerCode {
 }
 
 /**
- * typed 失败收口（四码保真）：isDSHRemoteError 结构标记直透（含 invalid-request 等
- * 端点自抛 RemoteError）；域 owner 码保真折叠；其余归 internal 兜底——每次兜底经诊断
+ * typed 失败收口（四码保真）：RemoteError 直透（含 invalid-request 等
+ * 端点自抛）；域 owner 码保真折叠；其余归 internal 兜底——每次兜底经诊断
  * 缝发一条 error 级诊断（带 endpoint 归因字段，不静默）。传输层 gateway/* 码零参与。
  */
 function failureOf(
-  cause: unknown,
+  cause: Error,
   endpoint: string,
   diag?: KnowledgeTypertDiagEmit,
 ): never {
-  if (
-    typeof cause === 'object' &&
-    cause !== null &&
-    (cause as { isDSHRemoteError?: boolean }).isDSHRemoteError === true
-  ) {
+  if (cause instanceof RemoteError) {
     throw cause
   }
-  if (cause instanceof Error) {
-    const { code, data } = cause as Error & { code?: unknown; data?: unknown }
-    if (typeof code === 'string' && isKnowledgeOwnerCode(code)) {
-      throw new RemoteError(
-        code,
-        cause.message,
-        data !== null && typeof data === 'object' ? data : {},
-      )
-    }
+  const carrier = cause as KnowledgeErrorCarrier
+  if (
+    typeof carrier.code === 'string' &&
+    isKnowledgeOwnerCode(carrier.code)
+  ) {
+    throw new RemoteError(
+      carrier.code,
+      cause.message,
+      carrier.data !== null && typeof carrier.data === 'object'
+        ? carrier.data
+        : {},
+    )
   }
-  const message = messageOf(cause)
+  const message = messageOf(cause instanceof Error ? cause : new Error(String(cause)))
   diag?.({
     level: 'error',
     message: `[knowledge-typert] 端点 ${endpoint} 未知异常归 internal：${message}`,
@@ -242,9 +245,13 @@ function failureOf(
   throw new RemoteError('internal', message, {})
 }
 
+interface KnowledgeErrorCarrier {  readonly code?: string
+  readonly data?: KnowledgeErrorData | null
+}
+
 /** 未知抛错归一（诊断行保 message 可读） */
-function messageOf(cause: unknown): string {
-  return cause instanceof Error ? cause.message : String(cause)
+function messageOf(cause: Error): string {
+  return cause.message
 }
 
 /** forgeKnowledge namespace 控制器（serviceKey = forgeKnowledgeController） */
@@ -289,7 +296,7 @@ export class ForgeKnowledgeRemote extends TypertRemoteService {
     try {
       return await this.requireService().browse({ projectId: input.projectId })
     } catch (cause) {
-      failureOf(cause, 'browse', this.diagOf)
+      failureOf(cause instanceof Error ? cause : new Error(String(cause)), 'browse', this.diagOf)
     }
   }
 
@@ -304,7 +311,7 @@ export class ForgeKnowledgeRemote extends TypertRemoteService {
     try {
       return await this.requireService().listEntries(input)
     } catch (cause) {
-      failureOf(cause, 'listEntries', this.diagOf)
+      failureOf(cause instanceof Error ? cause : new Error(String(cause)), 'listEntries', this.diagOf)
     }
   }
 
@@ -319,7 +326,7 @@ export class ForgeKnowledgeRemote extends TypertRemoteService {
     try {
       return await this.requireService().getEntryDetail(input)
     } catch (cause) {
-      failureOf(cause, 'entryDetail', this.diagOf)
+      failureOf(cause instanceof Error ? cause : new Error(String(cause)), 'entryDetail', this.diagOf)
     }
   }
 
@@ -337,7 +344,7 @@ export class ForgeKnowledgeRemote extends TypertRemoteService {
       )
       return [...heatByEntry].map(([entryId, count]) => ({ entryId, count }))
     } catch (cause) {
-      failureOf(cause, 'heat', this.diagOf)
+      failureOf(cause instanceof Error ? cause : new Error(String(cause)), 'heat', this.diagOf)
     }
   }
 
@@ -352,7 +359,7 @@ export class ForgeKnowledgeRemote extends TypertRemoteService {
     try {
       return await this.requireService().sessionRecall(input)
     } catch (cause) {
-      failureOf(cause, 'sessionRecall', this.diagOf)
+      failureOf(cause instanceof Error ? cause : new Error(String(cause)), 'sessionRecall', this.diagOf)
     }
   }
 
@@ -415,7 +422,7 @@ export class ForgeKnowledgeRemote extends TypertRemoteService {
           })
       }
     } catch (cause) {
-      failureOf(cause, 'entryAction', this.diagOf)
+      failureOf(cause instanceof Error ? cause : new Error(String(cause)), 'entryAction', this.diagOf)
     }
   }
 
@@ -430,7 +437,7 @@ export class ForgeKnowledgeRemote extends TypertRemoteService {
     try {
       return await this.requireService().recallFeedback(input)
     } catch (cause) {
-      failureOf(cause, 'recallFeedback', this.diagOf)
+      failureOf(cause instanceof Error ? cause : new Error(String(cause)), 'recallFeedback', this.diagOf)
     }
   }
 
@@ -445,7 +452,7 @@ export class ForgeKnowledgeRemote extends TypertRemoteService {
     try {
       return await this.requireNamespaces().listNamespaces()
     } catch (cause) {
-      failureOf(cause, 'listNamespaces', this.diagOf)
+      failureOf(cause instanceof Error ? cause : new Error(String(cause)), 'listNamespaces', this.diagOf)
     }
   }
 
@@ -460,7 +467,7 @@ export class ForgeKnowledgeRemote extends TypertRemoteService {
     try {
       return await this.requireNamespaces().getNamespace(input.id)
     } catch (cause) {
-      failureOf(cause, 'getNamespace', this.diagOf)
+      failureOf(cause instanceof Error ? cause : new Error(String(cause)), 'getNamespace', this.diagOf)
     }
   }
 }
@@ -472,7 +479,10 @@ export class ForgeKnowledgeRemote extends TypertRemoteService {
 const CONTROLLER: {
   readonly namespace: string
   readonly absentWhen: (deps: ForgeKnowledgeRemoteDeps) => boolean
-  readonly mount: (scope: Context, deps: ForgeKnowledgeRemoteDeps) => unknown
+  readonly mount: (
+    scope: Context,
+    deps: ForgeKnowledgeRemoteDeps,
+  ) => ForgeKnowledgeRemote
 } = {
   namespace: 'forgeKnowledge',
   absentWhen: (d) => d.service() === undefined,
@@ -523,7 +533,7 @@ export function registerKnowledgeTypertRemotes(
     } catch (cause) {
       diag?.({
         level: 'warn',
-        message: `[knowledge-typert] ${namespace} 注册抛错——本族降级（fail-soft 不阻载）：${messageOf(cause)}`,
+        message: `[knowledge-typert] ${namespace} 注册抛错——本族降级（fail-soft 不阻载）：${messageOf(cause instanceof Error ? cause : new Error(String(cause)))}`,
       })
       degraded.push(namespace)
     }

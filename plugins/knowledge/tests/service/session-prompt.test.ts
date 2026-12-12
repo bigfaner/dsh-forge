@@ -43,7 +43,7 @@ function mount() {
   return { deps, registered, stats, topCalls, table }
 }
 
-const agentOf = (cwd: unknown) => ({
+const agentOf = (cwd: string | undefined) => ({
   agent: { session: { id: 's-1', header: { cwd } } },
 })
 

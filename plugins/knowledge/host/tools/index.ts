@@ -71,12 +71,10 @@ export type {
 export type {
   KnowledgeContextFace,
   KnowledgePromptSection,
+  SessionContentBlockFace,
   SessionEventFace,
-  SystemPromptSectionFace,
-  TextContentBlock,
   ToolAgentFace,
   ToolExecFace,
-  ToolRegisterFace,
   ToolSessionEventsFace,
   ToolSessionFace,
   ToolSessionHeaderFace,

@@ -3,6 +3,7 @@
 // 域超 3 层 → 条目不入索引（调用方报告计数），不硬拒。
 import { createHash } from 'node:crypto'
 import matter from 'gray-matter'
+import type { FrontmatterValue } from '../service/internal.js'
 import {
   FRONTMATTER_DOMAIN_MAX_DEPTH,
   FRONTMATTER_STATUS_DEFAULT,
@@ -62,12 +63,15 @@ export interface ParseKnowledgeFileInput {
 }
 
 /** 非空字符串判定（空串/纯空白视同缺失） */
-function isNonEmptyString(v: unknown): v is string {
+function isNonEmptyString(v: FrontmatterValue | undefined): v is string {
   return typeof v === 'string' && v.trim() !== ''
 }
 
 /** updated 展示位归一：非空串直传 / Date 字面量 ISO 化 / 其余取缺省（fallbackMs 毫秒） */
-function normalizeUpdated(value: unknown, fallbackMs: number): string {
+function normalizeUpdated(
+  value: FrontmatterValue | undefined,
+  fallbackMs: number,
+): string {
   if (isNonEmptyString(value)) return value
   if (value instanceof Date && !Number.isNaN(value.getTime()))
     return value.toISOString()
@@ -96,9 +100,9 @@ export function parseKnowledgeFile(
     }
   }
 
-  let data: Record<string, unknown>
+  let data: Record<string, FrontmatterValue>
   try {
-    data = matter(input.content).data as Record<string, unknown>
+    data = matter(input.content).data as Record<string, FrontmatterValue>
   } catch (cause) {
     return {
       ok: false,

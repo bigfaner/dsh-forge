@@ -96,13 +96,12 @@ function makeRt(): {
       diagEvents.push(payload as DiagEventPayload)
     },
     reflect: {
-      get: () => undefined,
       provide: (name: string, service: unknown) => {
         provided.set(name, service)
         return () => provided.delete(name)
       },
     },
-    workspaceRegistry: { list: async () => [], get: async () => undefined },
+    workspaceRegistry: { list: () => [], get: () => undefined },
   })
   return {
     dbFile: () => {

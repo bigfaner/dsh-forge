@@ -481,7 +481,6 @@ describe('registerKnowledgeTypertRemotes（根 ctx 装配）', () => {
         const scope = new Context()
         mounted.push({ name: options.name, scope })
         options.apply(scope)
-        return scope
       },
     }
     const face = { [Symbol.for('cordis.root')]: rootFace }

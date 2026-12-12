@@ -81,7 +81,7 @@ import type { BackflowConfig } from './service/types.js'
 import type { KnowledgeContextFace } from './tools/index.js'
 
 import { assertInstallMutex } from '@dsh-forge/lib-util/install-mutex'
-import { CORDIS_ROOT } from '@dsh-forge/lib-util'
+import { CORDIS_ROOT, rootCtxOf } from '@dsh-forge/lib-util'
 import {
   answerForgePluginPresenceQueries,
   declareDirKeysHandshake,
@@ -151,15 +151,21 @@ export const KNOWLEDGE_DIR_ENTRIES = {
     description:
       '项目知识库（.knowledge/——conventions/lessons/examples 三类沉淀所在）',
     deps: ['workspaceRoot'],
-    resolve: (deps: { workspaceRoot: string }): string =>
-      joinDirSegment(deps.workspaceRoot, '.knowledge'),
+    // resolve 依赖位按 lib DirKeysEntryLocal 松散档记录（运行期 deps 只含 deps 声明的键）
+    resolve(deps: Record<string, string>): string {
+      return joinDirSegment(deps['workspaceRoot'] ?? '', '.knowledge')
+    },
   },
   'knowledge.global': {
     description:
       '全局知识库目录（{forge.home}/knowledge/global——只随 forge 根，不随库文件路径）',
     deps: ['forge.home'],
-    resolve: (deps: { 'forge.home': string }): string =>
-      joinDirSegment(joinDirSegment(deps['forge.home'], 'knowledge'), 'global'),
+    resolve(deps: Record<string, string>): string {
+      return joinDirSegment(
+        joinDirSegment(deps['forge.home'] ?? '', 'knowledge'),
+        'global',
+      )
+    },
   },
 } as const satisfies Partial<ForgeDirs>
 
@@ -223,11 +229,7 @@ function declareKnowledgeRootDirKey(
 ): () => void {
   return declareDirKeysHandshake({
     declarer: KNOWLEDGE_DIR_DECLARER,
-    // 活引用宽化（条目 resolve 泛型档 → DirKeysEntryLocal 松散档——进程内活引用）
-    entries: KNOWLEDGE_DIR_ENTRIES as unknown as Record<
-      string,
-      DirKeysEntryLocal
-    >,
+    entries: KNOWLEDGE_DIR_ENTRIES,
     bus: ctx,
     diag: (line) => knowledgeDirKeysDiag(line, emit),
   })
@@ -275,7 +277,7 @@ export function declareBuiltinExpertsRoot(
     warn('随包 experts/ 目录解析缺席——内置专家档案零声明（fail-soft 不阻载）')
     return
   }
-  const busEmit = (ctx as { emit?: unknown }).emit
+  const busEmit = (ctx as { emit?: PluginEventEmit }).emit
   if (typeof busEmit !== 'function') {
     warn('ctx.emit 缺席——随包专家档案声明广播未发出（fail-soft 不阻载）')
     return
@@ -283,7 +285,7 @@ export function declareBuiltinExpertsRoot(
   const declare = (phase: string): void => {
     try {
       emitForgeExpertRootDeclared(
-        (busEmit as (event: string, payload: unknown) => unknown).bind(ctx),
+        busEmit.bind(ctx),
         { pluginName: KNOWLEDGE_PACKAGE_NAME, dir },
       )
       emit?.({
@@ -464,7 +466,7 @@ export interface KnowledgePromptPrecomputeDeps {
 export function registerKnowledgePromptPrecompute(
   deps: KnowledgePromptPrecomputeDeps,
 ): () => void {
-  const warn = (message: string, cwd?: string, cause?: unknown): void => {
+  const warn = (message: string, cwd?: string, cause?: Error): void => {
     deps.emit?.({
       event: 'knowledge-domains',
       level: 'warn',
@@ -474,8 +476,8 @@ export function registerKnowledgePromptPrecompute(
       ...(cause instanceof Error ? { stack: cause.stack } : {}),
     })
   }
-  const precompute = async (payload: unknown): Promise<void> => {
-    const cwd = cwdOfAgentPayload(payload as KnowledgeAssembleContext)
+  const precompute = async (payload: KnowledgeAssembleContext): Promise<void> => {
+    const cwd = cwdOfAgentPayload(payload)
     if (cwd === undefined) return
     try {
       deps.table.set(cwd, await deps.resolveMainPath(cwd))
@@ -483,38 +485,40 @@ export function registerKnowledgePromptPrecompute(
       warn(
         `动态域段提前计算失败（结果表不更新，读侧回落同步两级）：${cwd}：${String(cause)}`,
         cwd,
-        cause,
+        cause instanceof Error ? cause : new Error(String(cause)),
       )
     }
   }
   let offCreated: (() => void) | undefined
   let offPreStep: (() => void) | undefined
   try {
-    offCreated = deps.busOn('agent/created', (payload: unknown) =>
-      precompute(payload),
+    offCreated = deps.busOn('agent/created', (payload) =>
+      precompute(payload as KnowledgeAssembleContext),
     )
   } catch (cause) {
     warn(
       `agent/created 预热监听挂接抛错（首步退回落两级，降级不阻载）：${String(cause)}`,
       undefined,
-      cause,
+      cause instanceof Error ? cause : new Error(String(cause)),
     )
   }
+  const preStepHandler = (
+    payload: KnowledgeAssembleContext,
+    next?: () => Promise<void>,
+  ): Promise<void> =>
+    precompute(payload).then(() => next?.() ?? Promise.resolve())
   try {
-    offPreStep = deps.busOn('agent/pre-step', ((
-      payload: unknown,
-      next: () => Promise<unknown>,
-    ) => precompute(payload).then(() => next())) as (
-      payload: unknown,
-    ) => unknown)
+    offPreStep = deps.busOn(
+      'agent/pre-step',
+      preStepHandler as Parameters<PluginEventOn>[1],
+    )
   } catch (cause) {
     warn(
       `agent/pre-step 重算监听挂接抛错（每步读表退回落两级，降级不阻载）：${String(cause)}`,
       undefined,
-      cause,
+      cause instanceof Error ? cause : new Error(String(cause)),
     )
-  }
-  return () => {
+  }  return () => {
     offCreated?.()
     offPreStep?.()
   }
@@ -556,9 +560,9 @@ const knowledgePlugin: KnowledgePlugin = Object.assign(
     // 缺席」字样，经诊断发射面——不直落 console，AGENTS §7）。
     const dshHomePathOf: DshHomePathProbe = (): string | undefined => {
       try {
-        const svc: unknown = ctx.reflect?.get?.('dshHomePath')
-        if (typeof svc !== 'function') return undefined
-        const p = (svc as (segment: string) => unknown).call(svc, 'forge')
+        const svc = ctx.get?.('dshHomePath', false)
+        if (svc === undefined) return undefined
+        const p = svc('forge')
         return typeof p === 'string' ? p : undefined
       } catch {
         return undefined
@@ -633,7 +637,7 @@ const knowledgePlugin: KnowledgePlugin = Object.assign(
     // 归属解析三级查询（§3.1——工厂见 createProjectKeyResolver；装配期构造一次闭包）。
     // serial 发射面取法沿 declareBuiltinExpertsRoot 同款未知→PluginEventEmit 收窄
     // （ctx.emit 结构面类型化窄到 DIAG_EVENT——serial 查询事件名取法需全量事件面）。
-    const busEmit = (ctx as { emit?: unknown }).emit
+    const busEmit = (ctx as { emit?: PluginEventEmit }).emit
     const portsQueryEmit: PluginEventEmit | undefined =
       typeof busEmit === 'function'
         ? (busEmit as PluginEventEmit).bind(ctx)
@@ -882,13 +886,14 @@ const knowledgePlugin: KnowledgePlugin = Object.assign(
         process: 'main',
       })
     }
-    const rawCtx: unknown = ctx
-    const pluginSource = ctx as { plugin?: unknown }
-    const rootValue = (rawCtx as Record<PropertyKey, unknown>)[CORDIS_ROOT]
+    const pluginSource = ctx as { plugin?: TypertAssemblyCtxFace['plugin'] }
+    const rootTagged: Record<symbol, KnowledgeContextFace> = {
+      [CORDIS_ROOT]: rootCtxOf(ctx),
+    }
     const typertFace: TypertAssemblyCtxFace = {
-      ...(rootValue !== undefined ? { [CORDIS_ROOT]: rootValue } : {}),
+      ...rootTagged,
       ...(typeof pluginSource.plugin === 'function'
-        ? { plugin: pluginSource.plugin as TypertAssemblyCtxFace['plugin'] }
+        ? { plugin: pluginSource.plugin }
         : {}),
     }
     registerKnowledgeTypertRemotes(typertFace, {
