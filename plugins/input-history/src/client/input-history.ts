@@ -10,11 +10,21 @@
 // 会话事件流消费窄面（官方 dsh-session 事件切片——event-source.ts 装配真实订阅）
 // ---------------------------------------------------------------------------
 
-/** 官方会话事件结构切片（本面只读 type/seq/data） */
+/** 官方会话事件结构切片（本面只读 type/seq/data；data 为两类承载人工消息的事件载荷切片） */
+export interface HistorySessionEventData {
+  readonly source?: { readonly kind?: string }
+  readonly content?: readonly {
+    readonly type?: string
+    readonly text?: string
+  }[]
+  readonly outcome?: string
+  readonly inserted?: readonly UserMessageDataSlice[]
+}
+
 export interface HistorySessionEvent {
   readonly type: string
   readonly seq: number
-  readonly data?: unknown
+  readonly data?: HistorySessionEventData
 }
 
 /** 会话事件 feed（官方 Session 事件流消费切片：快照 + 订阅） */
@@ -32,12 +42,6 @@ interface UserMessageDataSlice {
   }[]
 }
 
-/** 收件箱拼入事件切片（rc.5 世代 durable 事件窗——data.inserted: UserMessage[]） */
-interface InboxSplicedDataSlice {
-  readonly outcome?: string
-  readonly inserted?: readonly UserMessageDataSlice[]
-}
-
 /** 官方人工消息文本提取（多段 text 拼接；无文本段 = undefined） */
 function messageTextOf(
   data: UserMessageDataSlice | undefined,
@@ -52,16 +56,14 @@ function messageTextOf(
 /** 人工发送的 user/message 判定（append-origin 人工消息） */
 export function isSentUserMessageEvent(event: HistorySessionEvent): boolean {
   if (event.type !== 'user/message') return false
-  return (
-    (event.data as UserMessageDataSlice | undefined)?.source?.kind === 'user'
-  )
+  return event.data?.source?.kind === 'user'
 }
 
 /** user/message 事件文本提取（多段 text 拼接；无文本段 = undefined） */
 export function userMessageTextOf(
   event: HistorySessionEvent,
 ): string | undefined {
-  return messageTextOf(event.data as UserMessageDataSlice | undefined)
+  return messageTextOf(event.data)
 }
 
 /**
@@ -71,7 +73,7 @@ export function userMessageTextOf(
  */
 function inboxSplicedUserTextsOf(event: HistorySessionEvent): string[] {
   if (event.type !== 'agent/inbox/spliced') return []
-  const data = event.data as InboxSplicedDataSlice | undefined
+  const data = event.data
   if (data?.outcome === 'canceled') return []
   const texts: string[] = []
   for (const message of data?.inserted ?? []) {

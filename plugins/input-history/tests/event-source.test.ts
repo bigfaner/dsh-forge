@@ -9,12 +9,30 @@ beforeEach(() => {
   cbs = []
 })
 
-/** 官方窗口条目包装形（{type:'event',event}|{type:'transient',…}） */
-function wrappedEvent(type: string, seq: number): unknown {
-  return { type: 'event', event: { type, seq, data: {} } }
+/** 官方窗口条目包装形（{type:'event',event}|{type:'transient',…}）；user/message 携带人工消息切片 */
+interface FakeEventData {
+  source?: { kind: string }
+  content?: { type: string; text: string }[]
+  turn?: number
 }
 
-function fakeEventSource(entries: unknown[]) {
+function wrappedEvent(
+  type: string,
+  seq: number,
+  data: FakeEventData = { source: { kind: 'user' }, content: [] },
+): {
+  type: 'event'
+  event: { type: string; seq: number; data: FakeEventData }
+} {
+  return { type: 'event', event: { type, seq, data } }
+}
+
+function fakeEventSource(
+  entries: {
+    type: 'event'
+    event: { type: string; seq: number; data: FakeEventData }
+  }[],
+) {
   return {
     getSnapshot: () => ({ entries }),
     subscribe: (cb: () => void) => {
@@ -28,23 +46,28 @@ function fakeEventSource(entries: unknown[]) {
 }
 
 describe('historyFeedOf（binding.eventSource 解包适配）', () => {
-  it('解包 {type:event,event} 条目为裸事件流；transient 条目丢弃', () => {
+  it('解包 {type:event,event} 条目为裸事件流；transient 条目与非消息载荷丢弃', () => {
     const feed = historyFeedOf({
       eventSource: fakeEventSource([
         wrappedEvent('user/message', 1),
         { type: 'transient' },
-        wrappedEvent('turn/start', 2),
+        wrappedEvent('turn/start', 2, { turn: 1 }),
       ]),
-    })
+    } as never)
     expect(feed).toBeDefined()
     expect(feed!.snapshot()).toEqual([
-      { type: 'user/message', seq: 1, data: {} },
-      { type: 'turn/start', seq: 2, data: {} },
+      {
+        type: 'user/message',
+        seq: 1,
+        data: { source: { kind: 'user' }, content: [] },
+      },
     ])
   })
 
   it('subscribe 透传上游发布；退订器撤上游监听', () => {
-    const feed = historyFeedOf({ eventSource: fakeEventSource([]) })!
+    const feed = historyFeedOf({
+      eventSource: fakeEventSource([]),
+    } as never)!
     const listener = vi.fn()
     const dispose = feed.subscribe(listener)
     expect(cbs).toHaveLength(1)
@@ -56,17 +79,17 @@ describe('historyFeedOf（binding.eventSource 解包适配）', () => {
 
   it('binding/eventSource 缺席或形状漂移 = undefined（fail-soft 空态）', () => {
     expect(historyFeedOf(undefined)).toBeUndefined()
-    expect(historyFeedOf({})).toBeUndefined()
-    expect(historyFeedOf({ eventSource: {} })).toBeUndefined()
+    expect(historyFeedOf({} as never)).toBeUndefined()
+    expect(historyFeedOf({ eventSource: {} } as never)).toBeUndefined()
     expect(
       historyFeedOf({
         eventSource: { getSnapshot: 'x', subscribe: () => undefined },
-      }),
+      } as never),
     ).toBeUndefined()
     expect(
       historyFeedOf({
         eventSource: { getSnapshot: () => ({}), subscribe: 'x' },
-      }),
+      } as never),
     ).toBeUndefined()
   })
 
@@ -76,7 +99,7 @@ describe('historyFeedOf（binding.eventSource 解包适配）', () => {
         getSnapshot: () => ({ entries: [] }),
         subscribe: () => 42,
       },
-    })
+    } as never)
     expect(() => feed!.subscribe(() => {})()).not.toThrow()
   })
 
@@ -88,7 +111,7 @@ describe('historyFeedOf（binding.eventSource 解包适配）', () => {
         },
         subscribe: () => () => undefined,
       },
-    })
+    } as never)
     expect(feed!.snapshot()).toEqual([])
   })
 })

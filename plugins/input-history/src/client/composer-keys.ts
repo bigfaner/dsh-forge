@@ -1,71 +1,56 @@
 // 键位源 + mention 菜单态守卫（composer-correction 分支 src/client-plugin/
 // plugin.ts:1479-1656 判例移植内联——键位接线与守卫归插件域，共享逻辑各自内联）：
-// 官方缝核销（上游 0.2.0-rc.2 源码实读，同参考分支判例）：
-//   ① 菜单开合态官方服务面：公开 SessionInput 明文不含菜单态——运行期
-//     `conversation.input` 解析器本体为 InputHub 结构超集，其 `launcher`
-//     ObservableSnapshot<string|null> 即菜单开合态（非 null = 触发菜单开）。
-//     官方面探测 = 结构性 fail-soft 反射（面缺席/漂移 = undefined → DOM 降级）。
+//   ① 菜单开合态官方服务面：`ctx.get('inputTriggers')`（InputTriggerServiceContract，
+//     dsh-client-ui-input-trigger/client 公开导出）——`sessionOf(binding.ctx).launcher`
+//     的 ObservableSnapshot<string|null> 即菜单开合态（非 null = 触发菜单开）；
+//     sessionOf 在无 retained scope 时抛错、服务缺席 = undefined，均回落 DOM 降级。
 //   ② DOM 降级面（dsh-client-ui-commands）：候选菜单弹层 = role="listbox" 容器 +
 //     role="option" 行——pin 选择器 + option 结构要求即漂移守卫：读不到/结构不认识
 //     一律判 false 不拦键（宁可历史失灵不可吞菜单导航）。
 // 守卫只短路转发（菜单开 = 键归官方菜单导航），不动官方 keymap 与 composer DOM。
 
-import { asRecord } from '@dsh-forge/lib-util/as-record'
+import type { Context } from '@deepseek-ai/cordis'
+import type { SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
 
 /** 官方候选菜单弹层 pin 选择器（dsh-client-ui-commands 核销——role=listbox 容器） */
 export const COMPOSER_MENU_POPUP_SELECTOR = '[role="listbox"]'
 
-/** 服务反射读取窄面（cordis ctx——具名服务 fail-soft 读取；异常 = undefined） */
-export function serviceGet<T extends object>(
-  ctx: unknown,
-  name: string,
-): Readonly<T> | undefined {
-  const source = ctx as { reflect?: { get?: unknown } } | undefined
-  const reflect = asRecord(source?.reflect)?.['get']
-  if (typeof reflect !== 'function') return undefined
-  try {
-    return asRecord((reflect as (n: string) => T).call(source?.reflect, name))
-  } catch {
-    return undefined
-  }
-}
-
 /** DOM 查询窄面（bundle/test 双 tsconfig 零 DOM lib——globalThis.document 结构消费切片） */
 export interface ForgeComposerMenuDocument {
   querySelectorAll(selectors: string): { readonly length: number } | undefined
-  getSelection?():
-    | { readonly anchorNode: unknown; readonly anchorOffset: number }
-    | null
-    | undefined
+  getSelection?(): ForgeComposerSelection | null | undefined
+}
+
+/** selection 消费切片（光标偏移纯函数面——anchorNode 类型化窄面） */
+export interface ForgeComposerSelection {
+  readonly anchorNode: ForgeComposerDomNode | null
+  readonly anchorOffset: number
 }
 
 /**
- * 官方服务面菜单开合判定（守卫第一优先）：`conversation.input` 解析器结构反射
- * `inputTriggers(sessionId).launcher.getSnapshot()`——非 null = 触发菜单开（slash/mention
- * 共用弹层壳）；null = 关。解析器/inputTriggers/launcher 任一缺席或形状漂移 = undefined
- * （调用方降级 DOM 判定）；调用异常同 undefined。
+ * 官方服务面菜单开合判定（守卫第一优先）：每次消费点现查 `inputTriggers` 服务，
+ * 经会话绑定上下文寻址 `sessionOf(actx).launcher.getSnapshot()`——非 null = 触发
+ * 菜单开（slash/mention 共用弹层壳）；null = 关。服务缺席 / 会话绑定缺席 /
+ * sessionOf 抛错（无 retained scope）= DOM 降级面接管。
  */
-export function officialMenuOpenOf(
-  resolver: unknown,
-  sessionId: string,
-): boolean | undefined {
-  const source = resolver as { inputTriggers?: unknown } | undefined
-  const inputTriggers = source?.inputTriggers
-  if (typeof inputTriggers !== 'function') return undefined
-  try {
-    const controller = asRecord(
-      (inputTriggers as (id: string) => { launcher?: unknown }).call(
-        source,
-        sessionId,
-      ),
-    )
-    const launcher = controller?.['launcher'] as
-      | { getSnapshot?: () => unknown }
-      | undefined
-    if (typeof launcher?.getSnapshot !== 'function') return undefined
-    return launcher.getSnapshot() !== null
-  } catch {
-    return undefined
+export function composerMenuGuardOf(
+  ctx: Context,
+  doc?: ForgeComposerMenuDocument,
+): (sessionId: string) => boolean {
+  return (sessionId: string): boolean => {
+    try {
+      const binding = ctx.sessions.binding(
+        sessionId as SessionBinding['sessionId'],
+      )
+      if (binding === undefined) return domMenuPopupOpen(doc)
+      const launcher = ctx
+        .get('inputTriggers', false)
+        ?.sessionOf(binding.ctx).launcher
+      if (launcher !== undefined) return launcher.getSnapshot() !== null
+    } catch {
+      // sessionOf 无 retained scope 抛错 / sessions 服务缺席——回落 DOM 判定
+    }
+    return domMenuPopupOpen(doc)
   }
 }
 
@@ -89,45 +74,30 @@ export function domMenuPopupOpen(
   }
 }
 
-/**
- * mention 菜单态守卫组装（方向键转发前判定；只短路转发，不动纯函数层）：
- * 官方服务面可读 = 官方判定；缺席/漂移 = DOM 弹层在场降级；两径皆不可得 = false
- * （读不到一律不拦键——宁可历史失灵不可吞菜单导航）。
- */
-export function composerMenuGuardOf(
-  ctx: unknown,
-  doc?: ForgeComposerMenuDocument,
-): (sessionId: string) => boolean {
-  return (sessionId: string): boolean => {
-    const official = officialMenuOpenOf(
-      asRecord(serviceGet<{ input?: unknown }>(ctx, 'conversation'))?.['input'],
-      sessionId,
-    )
-    if (official !== undefined) return official
-    return domMenuPopupOpen(doc)
-  }
-}
-
 /** DOM 节点窄面（光标偏移纯函数消费切片——Node 测试环境零 DOM lib） */
 export interface ForgeComposerDomNode {
   readonly nodeType?: number
-  readonly textContent?: unknown
+  readonly textContent?: string
   readonly parentNode?: ForgeComposerDomNode | null
+  readonly parentElement?: ForgeComposerDomNode | null
   readonly childNodes?: readonly ForgeComposerDomNode[]
+  closest?(selectors: string): ForgeComposerDomNode | null
 }
 
 /** composer 编辑面目标判定（纯函数）：事件 target 在带 Lexical 编辑器标记的
  * contenteditable 内（官方 ComposerContentEditable 渲染面——contenteditable="true" +
  * `__lexicalEditor` 挂载标记；结构漂移 = false 不接键） */
-export function isComposerEditableTarget(target: unknown): boolean {
-  const el = target as
-    | { closest?: (selectors: string) => ForgeComposerDomNode | null }
-    | null
-    | undefined
-  if (typeof el?.closest !== 'function') return false
+export function isComposerEditableTarget(
+  target: ForgeComposerDomNode | null | undefined,
+): boolean {
+  if (target === null || target?.closest === undefined) return false
   try {
-    const editable = asRecord(el.closest('[contenteditable="true"]'))
-    return editable !== undefined && '__lexicalEditor' in editable
+    const editable = target.closest('[contenteditable="true"]')
+    return (
+      editable !== null &&
+      editable !== undefined &&
+      '__lexicalEditor' in editable
+    )
   } catch {
     return false
   }
@@ -137,7 +107,7 @@ export function isComposerEditableTarget(target: unknown): boolean {
  * 吞键：官方 Lexical keymap 的 target 级监听不再收到） */
 export interface ForgeComposerDomKeyEvent {
   readonly key: string
-  readonly target: unknown
+  readonly target: ForgeComposerDomNode | null
   preventDefault(): void
   stopImmediatePropagation(): void
 }
@@ -204,8 +174,6 @@ export function createComposerDomKeySource(
  * 空段/空行对文本长度贡献为 0，不计数会把「空行后的行首」误读为文档起点（caret=0）
  * 触发历史翻阅、吞掉原生逐行光标移动。anchor 不在 root 内 = undefined（调用方退非零
  * = 不触发行首门——宁可历史失灵不可误触翻阅）。
- * Root cause: 旧实现只累加文本节点长度，草稿首部空行（空 <p>，无文本子节点）后面的
- * 行首偏移被算成 0，browseUp 的行首门误开——↑ 直接翻历史、跳过空行。
  */
 export function caretOffsetInEditor(
   root: ForgeComposerDomNode,
@@ -225,7 +193,7 @@ export function caretOffsetInEditor(
   ): number | undefined => {
     if (node === anchor) return acc + offset
     if (node.nodeType === 3) {
-      acc += typeof node.textContent === 'string' ? node.textContent.length : 0
+      acc += node.textContent?.length ?? 0
       return undefined
     }
     const kids = node.childNodes ?? []
@@ -255,22 +223,13 @@ export function composerCaretOf(
 ): number {
   try {
     const selection = doc?.getSelection?.()
-    const anchor = selection?.anchorNode
+    if (selection === null || selection === undefined) return 1
+    const anchor = selection.anchorNode
     if (anchor === null || anchor === undefined) return 1
-    const el = anchor as {
-      parentElement?: { closest?: (s: string) => ForgeComposerDomNode | null }
-    } | null
-    const root = asRecord(
-      el?.parentElement?.closest?.('[contenteditable="true"]'),
-    )
-    if (root === undefined || !('__lexicalEditor' in root)) return 1
-    return (
-      caretOffsetInEditor(
-        root,
-        anchor as ForgeComposerDomNode,
-        selection?.anchorOffset ?? 0,
-      ) ?? 1
-    )
+    const root = anchor.parentElement?.closest?.('[contenteditable="true"]')
+    if (root === null || root === undefined || !('__lexicalEditor' in root))
+      return 1
+    return caretOffsetInEditor(root, anchor, selection.anchorOffset) ?? 1
   } catch {
     return 1
   }

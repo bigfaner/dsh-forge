@@ -76,12 +76,20 @@ describe('client bundle 装载契约（官方 clientBundle 配方四断言）', 
     // 另一副本的 dispatcher（Invalid hook call）。当前 client face 为纯逻辑接线、
     // 运行期零平台 require（见 scripts/bundle.config.mjs 平台基线外置表注释）。
     expect(Array.isArray(requested)).toBe(true)
-    const face = exports.inputHistoryClient as { apply?: unknown }
+    const face = exports.default as {
+      inject?: string[]
+      apply?: unknown
+    }
     expect(face).toBeTypeOf('object')
+    expect(
+      face?.inject,
+      'client face 缺静态 inject 声明（必需服务 sessions 装配期注入边）',
+    ).toEqual(['sessions'])
     expect(
       face?.apply,
       'client face 缺组合 apply（DI 库件 → 真机 invalid plugin）',
     ).toBeTypeOf('function')
+    expect(exports.apply).toBeTypeOf('function')
   })
 
   it('产物不含顶层 ESM 语句与 import.meta（classic script 语法兼容）', () => {

@@ -3,11 +3,14 @@
 // 全在包内 apply 装配（fake ctx/fake document 驱动）。
 import { afterEach, describe, expect, it } from 'vitest'
 import {
+  apply,
+  default as defaultExport,
   inputHistoryClient,
   wireInputHistoryClient,
 } from '../src/client/index.js'
 import type {
   ForgeComposerDomKeyEvent,
+  ForgeComposerDomNode,
   ForgeComposerEventTarget,
 } from '../src/client/composer-keys.js'
 
@@ -18,15 +21,17 @@ afterEach(() => {
 
 // --- fake 官方面 ---------------------------------------------------------------
 
-function editableTarget(): unknown {
+function editableTarget(): ForgeComposerDomNode {
   return {
     closest: (s: string) =>
-      s === '[contenteditable="true"]' ? { __lexicalEditor: {} } : undefined,
+      s === '[contenteditable="true"]'
+        ? ({ __lexicalEditor: {} } as ForgeComposerDomNode)
+        : null,
   }
 }
 
 interface FakeDoc extends ForgeComposerEventTarget {
-  dispatch(key: string, target: unknown): void
+  dispatch(key: string, target: ForgeComposerDomNode): void
 }
 
 function fakeDoc(): FakeDoc {
@@ -40,7 +45,7 @@ function fakeDoc(): FakeDoc {
     },
   }
   return Object.assign(target, {
-    dispatch(key: string, eventTarget: unknown): void {
+    dispatch(key: string, eventTarget: ForgeComposerDomNode): void {
       listener?.({
         key,
         target: eventTarget,
@@ -89,7 +94,7 @@ interface World {
   listSnapshot: { byId: Record<string, unknown> }
 }
 
-/** 组装 fake 宿主世界：sessions（binding/list）+ conversation（input 缝）+ document */
+/** 组装 fake 宿主世界：sessions（binding/list）+ conversation（input 缝）+ inputTriggers 服务 + document */
 function fakeWorld(byId: Record<string, unknown> = {}): World {
   const doc = fakeDoc()
   const drafts = new Map<string, string>()
@@ -111,11 +116,6 @@ function fakeWorld(byId: Record<string, unknown> = {}): World {
   }
   const conversation = {
     input: {
-      inputTriggers: (id: string) => ({
-        launcher: {
-          getSnapshot: () => (id === 'menu-open' ? 'command' : null),
-        },
-      }),
       for: (actx: { sessionId?: string }) => ({
         setDraft: (text: string) => {
           drafts.set(actx.sessionId ?? '', text)
@@ -128,14 +128,27 @@ function fakeWorld(byId: Record<string, unknown> = {}): World {
       }),
     },
   }
+  const inputTriggers = {
+    // 官方菜单开合态：launcher 快照非 null = 触发菜单开（本 fake 以会话 id 区分开合）
+    sessionOf: (actx: { sessionId?: string }) => ({
+      launcher: {
+        getSnapshot: () => (actx.sessionId === 'menu-open' ? 'command' : null),
+      },
+    }),
+  }
   const ctx = {
     sessions,
     conversation,
-    reflect: {
-      get: (name: string) =>
-        name === 'conversation' ? conversation : undefined,
-    },
-    // 活跃会话绑定上下文（conversation.input.for 消费切片寻址键）
+    inputTriggers,
+    // cordis ctx.get 现查面（可降级服务取法：conversation/inputTriggers 每次消费点调用）
+    get: (name: string) =>
+      name === 'conversation'
+        ? conversation
+        : name === 'inputTriggers'
+          ? inputTriggers
+          : name === 'sessions'
+            ? sessions
+            : undefined,
   }
   ;(globalThis as { document?: unknown }).document = doc
   return { doc, ctx, drafts, bindings, listListeners, listSnapshot }
@@ -175,6 +188,14 @@ function mountEffectRecorder(world: World): { unload(): void } {
     },
   }
 }
+
+describe('inputHistoryClient 装载契约', () => {
+  it('必需服务静态 inject 声明 sessions；default 导出与具名 apply 同源', () => {
+    expect(inputHistoryClient.inject).toEqual(['sessions'])
+    expect(defaultExport).toBe(inputHistoryClient)
+    expect(apply).toBeTypeOf('function')
+  })
+})
 
 describe('wireInputHistoryClient（组合接线面）', () => {
   it('sessions 缺席 = 空态降级（sessionsAvailable=false，不炸组合）', () => {
@@ -267,34 +288,5 @@ describe('wireInputHistoryClient（组合接线面）', () => {
     expect(world.drafts.get('s1')).toBe('消息') // keydown 已退订，不再触发
     expect(world.listListeners).toHaveLength(0) // list.subscribe 已退订
     expect(feedDisposes.reduce((n, t) => n + t.count, 0)).toBeGreaterThan(0) // feed 订阅已释放
-  })
-
-  it('apply late-wiring 路径同样挂 ctx.effect：inject 晚到接线后 unload 全量退订', () => {
-    const world = fakeWorld()
-    const feedDisposes: { count: number }[] = []
-    // 先不提供 sessions——走 inject 兜底路径
-    const sessions = (world.ctx as { sessions: unknown }).sessions
-    delete (world.ctx as { sessions?: unknown }).sessions
-    const fiber = mountEffectRecorder(world)
-    const injectListeners: ((scope: unknown) => void)[] = []
-    ;(world.ctx as { inject?: unknown }).inject = (
-      _names: readonly string[],
-      cb: (scope: unknown) => void,
-    ) => {
-      injectListeners.push(cb)
-    }
-    inputHistoryClient.apply(world.ctx as never)
-    expect(injectListeners).toHaveLength(1)
-    // sessions 晚到：注入回调触发接线
-    ;(world.ctx as { sessions?: unknown }).sessions = sessions
-    worldWithSession(world, 's1', [{ seq: 1, text: '消息' }], feedDisposes)
-    for (const cb of injectListeners) cb(world.ctx)
-    world.doc.dispatch('ArrowUp', editableTarget())
-    expect(world.drafts.get('s1')).toBe('消息') // 晚到接线有效
-    fiber.unload()
-    world.doc.dispatch('ArrowUp', editableTarget())
-    expect(world.drafts.get('s1')).toBe('消息') // 卸载后不再触发
-    expect(world.listListeners).toHaveLength(0)
-    expect(feedDisposes.reduce((n, t) => n + t.count, 0)).toBeGreaterThan(0)
   })
 })

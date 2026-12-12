@@ -3,63 +3,56 @@
 // 非宿主 wiring 注入）。官方 SessionBinding 契约（dsh-api-session-controller
 // service.d.ts）：session 面（SessionFace）只有行为动词 + 会话快照，无事件流；事件
 // feed 在 binding.eventSource（ObservableSnapshot<SessionEventWindow>）——
-// getSnapshot().entries 为事件窗口、subscribe 为同步窗口发布订阅。正门 =
-// binding(id) 同步借用 → binding.eventSource。binding 对未保留代返回 undefined，
-// 消费面 fail-soft 空态。
+// getSnapshot().entries 为官方 SessionEventLikeEntry 事件窗口、subscribe 为同步窗口
+// 发布订阅。正门 = binding(id) 同步借用 → binding.eventSource。binding 对未保留代
+// 返回 undefined，消费面 fail-soft 空态。
 
+import type {
+  SessionBinding,
+  SessionEventSource,
+} from '@deepseek-ai/dsh-api-session-controller/client'
 import type { HistoryEventFeed, HistorySessionEvent } from './input-history.js'
 
 export { activeSessionIdOf } from '@dsh-forge/lib-ui/active-session'
 
-/** 官方 SessionBinding 消费切片（只读 eventSource；缺席/漂移 = undefined） */
-export function historyFeedOf(binding: unknown): HistoryEventFeed | undefined {
-  try {
-    const source = (binding as { eventSource?: unknown } | undefined)
-      ?.eventSource as
-      | { getSnapshot?: unknown; subscribe?: unknown }
-      | undefined
-    if (
-      source === undefined ||
-      typeof source.getSnapshot !== 'function' ||
-      typeof source.subscribe !== 'function'
-    ) {
-      return undefined
-    }
-    return {
-      // 官方窗口条目为包装形（{type:'event',event}|{type:'transient',…}）——插件 feed
-      // 契约为裸 SessionEvent 流，解包属本适配层。
-      snapshot: () => {
-        let entries: readonly unknown[]
-        try {
-          entries = ((
-            source.getSnapshot as () => { entries?: readonly unknown[] }
-          )().entries ?? []) as readonly unknown[]
-        } catch {
-          return []
-        }
-        return entries.flatMap((entry) => {
-          const wrapped = entry as { type?: string; event?: unknown }
-          return wrapped?.type === 'event' && wrapped.event !== undefined
-            ? [wrapped.event as HistorySessionEvent]
-            : []
-        })
-      },
-      subscribe: (listener: () => void) => {
-        // 退订器形状与 getSnapshot 同口径严格校验：非函数真值/缺席/上游抛错 = 按缺席
-        // fail-soft 降级为 no-op 退订（下游 dispose 语义恒安全）。
-        try {
-          const dispose = (source.subscribe as (cb: () => void) => unknown)(
-            listener,
-          )
-          return typeof dispose === 'function'
-            ? (dispose as () => void)
-            : () => undefined
-        } catch {
-          return () => undefined
-        }
-      },
-    }
-  } catch {
+/** 官方 SessionEventSource → 插件 feed 契约（快照解包 + 订阅透传，均 fail-soft） */
+export function historyFeedOf(
+  binding: SessionBinding | undefined,
+): HistoryEventFeed | undefined {
+  const source: SessionEventSource | undefined = binding?.eventSource
+  if (
+    source === undefined ||
+    typeof source.getSnapshot !== 'function' ||
+    typeof source.subscribe !== 'function'
+  ) {
     return undefined
+  }
+  return {
+    snapshot: () => {
+      try {
+        const events: HistorySessionEvent[] = []
+        for (const entry of source.getSnapshot().entries) {
+          if (entry.type !== 'event') continue
+          const { type, seq, data } = entry.event
+          // 只收承载人工消息的两类载荷（user/message / agent/inbox/spliced）——
+          // 消费面（historyEntriesOf）只读这两类，其余条目直落无消费者。
+          if (!('source' in data || 'inserted' in data)) continue
+          events.push({ type, seq, data })
+        }
+        return events
+      } catch {
+        return []
+      }
+    },
+    subscribe: (listener: () => void) => {
+      // 退订器形状与官方口径校验：非函数真值/上游抛错 = 降级 no-op 退订
+      // （下游 dispose 语义恒安全）。
+      try {
+        const dispose = source.subscribe(listener)
+        return typeof dispose === 'function' ? dispose : () => undefined
+      } catch {
+        return () => undefined
+      }
+    },
   }
 }

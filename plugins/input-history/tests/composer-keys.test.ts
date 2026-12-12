@@ -1,6 +1,6 @@
 // 键位源 + mention 菜单态守卫单测（composer-correction plugin.ts:1479-1656 判例移植）：
-// 官方服务面菜单开合判定 / DOM 弹层降级判定 / 守卫组装 / DOM 方向键源（菜单开不抢键、
-// preventDefault = 吞键）/ 编辑面目标与光标偏移判定。
+// 官方服务面菜单开合判定（ctx.get('inputTriggers') 现查）/ DOM 弹层降级判定 / 守卫组装 /
+// DOM 方向键源（菜单开不抢键、preventDefault = 吞键）/ 编辑面目标与光标偏移判定。
 import { describe, expect, it, vi } from 'vitest'
 import {
   composerMenuGuardOf,
@@ -8,62 +8,77 @@ import {
   caretOffsetInEditor,
   domMenuPopupOpen,
   isComposerEditableTarget,
-  officialMenuOpenOf,
   type ForgeComposerDomKeyEvent,
+  type ForgeComposerDomNode,
   type ForgeComposerEventTarget,
   type ForgeComposerMenuDocument,
 } from '../src/client/composer-keys.js'
 
 /** 可编辑 target（官方 ComposerContentEditable 消费切片——contenteditable + lexical 标记） */
-function editableTarget(): unknown {
+function editableTarget(): ForgeComposerDomNode {
   return {
     closest: (s: string) =>
-      s === '[contenteditable="true"]' ? { __lexicalEditor: {} } : undefined,
+      s === '[contenteditable="true"]'
+        ? ({ __lexicalEditor: {} } as ForgeComposerDomNode)
+        : null,
   }
 }
 
-function plainTarget(): unknown {
-  return { closest: () => undefined }
+function plainTarget(): ForgeComposerDomNode {
+  return { closest: () => null }
 }
 
-describe('officialMenuOpenOf（官方服务面菜单开合判定）', () => {
-  const resolverWithLauncher = (snapshot: unknown): unknown => ({
-    inputTriggers: () => ({ launcher: { getSnapshot: () => snapshot } }),
-  })
+describe('composerMenuGuardOf（官方服务面菜单开合判定）', () => {
+  function ctxWithLauncher(snapshot: string | null): never {
+    return {
+      sessions: {
+        binding: (id: string) => ({ ctx: { sessionId: id } }),
+      },
+      get: (name: string) =>
+        name === 'inputTriggers'
+          ? {
+              sessionOf: (actx: { sessionId?: string }) => ({
+                launcher: {
+                  getSnapshot: () =>
+                    actx.sessionId === 's1' ? snapshot : null,
+                },
+              }),
+            }
+          : undefined,
+    } as never
+  }
 
   it('launcher 非空 = 菜单开（slash/mention 共用弹层壳）', () => {
-    expect(officialMenuOpenOf(resolverWithLauncher('command'), 's1')).toBe(true)
+    expect(composerMenuGuardOf(ctxWithLauncher('command'))('s1')).toBe(true)
   })
 
   it('launcher null = 菜单关', () => {
-    expect(officialMenuOpenOf(resolverWithLauncher(null), 's1')).toBe(false)
+    expect(composerMenuGuardOf(ctxWithLauncher(null))('s1')).toBe(false)
   })
 
-  it('解析器/inputTriggers/launcher 任一缺席或形状漂移 = undefined（调用方降级 DOM）', () => {
-    expect(officialMenuOpenOf(undefined, 's1')).toBeUndefined()
-    expect(officialMenuOpenOf({}, 's1')).toBeUndefined()
-    expect(
-      officialMenuOpenOf({ inputTriggers: 'not-a-function' }, 's1'),
-    ).toBeUndefined()
-    expect(
-      officialMenuOpenOf({ inputTriggers: () => ({}) }, 's1'),
-    ).toBeUndefined()
-    expect(
-      officialMenuOpenOf({ inputTriggers: () => ({ launcher: {} }) }, 's1'),
-    ).toBeUndefined()
+  it('inputTriggers 服务缺席 = DOM 弹层降级；两径皆不可得 = false', () => {
+    const doc: ForgeComposerMenuDocument = {
+      querySelectorAll: () => ({ length: 2 }),
+    }
+    expect(composerMenuGuardOf({} as never, doc)('s1')).toBe(true)
+    expect(composerMenuGuardOf({} as never, undefined)('s1')).toBe(false)
   })
 
-  it('调用异常 = undefined（fail-soft）', () => {
-    expect(
-      officialMenuOpenOf(
-        {
-          inputTriggers: () => {
-            throw new Error('boom')
-          },
+  it('sessionOf 抛错（无 retained scope）= DOM 降级（不外溢）', () => {
+    const ctx = {
+      sessions: {
+        binding: (id: string) => ({ ctx: { sessionId: id } }),
+      },
+      get: () => ({
+        sessionOf: () => {
+          throw new Error('slash.sessionOf requires a retained Session scope')
         },
-        's1',
-      ),
-    ).toBeUndefined()
+      }),
+    }
+    const doc: ForgeComposerMenuDocument = {
+      querySelectorAll: () => ({ length: 1 }),
+    }
+    expect(composerMenuGuardOf(ctx as never, doc)('s1')).toBe(true)
   })
 })
 
@@ -93,37 +108,9 @@ describe('domMenuPopupOpen（DOM 弹层降级判定）', () => {
   })
 })
 
-describe('composerMenuGuardOf（守卫组装：官方优先 → DOM 降级）', () => {
-  it('官方面可读 = 官方判定', () => {
-    const ctx = {
-      reflect: {
-        get: (name: string) =>
-          name === 'conversation'
-            ? {
-                input: {
-                  inputTriggers: () => ({
-                    launcher: { getSnapshot: () => null },
-                  }),
-                },
-              }
-            : undefined,
-      },
-    }
-    expect(composerMenuGuardOf(ctx, undefined)('s1')).toBe(false)
-  })
-
-  it('官方面缺席 = DOM 弹层降级；两径皆不可得 = false', () => {
-    const doc: ForgeComposerMenuDocument = {
-      querySelectorAll: () => ({ length: 2 }),
-    }
-    expect(composerMenuGuardOf({}, doc)('s1')).toBe(true)
-    expect(composerMenuGuardOf({}, undefined)('s1')).toBe(false)
-  })
-})
-
 describe('createComposerDomKeySource（DOM 方向键源）', () => {
   function fakeDoc(): ForgeComposerEventTarget & {
-    dispatch(key: string, target: unknown): { prevented: boolean }
+    dispatch(key: string, target: ForgeComposerDomNode): { prevented: boolean }
   } {
     let listener: ((event: ForgeComposerDomKeyEvent) => void) | undefined
     const target: ForgeComposerEventTarget = {
@@ -135,7 +122,10 @@ describe('createComposerDomKeySource（DOM 方向键源）', () => {
       },
     }
     return Object.assign(target, {
-      dispatch(key: string, eventTarget: unknown): { prevented: boolean } {
+      dispatch(
+        key: string,
+        eventTarget: ForgeComposerDomNode,
+      ): { prevented: boolean } {
         const ev = { prevented: false }
         listener?.({
           key,
@@ -201,7 +191,7 @@ describe('isComposerEditableTarget / caretOffsetInEditor', () => {
     expect(isComposerEditableTarget(editableTarget())).toBe(true)
     expect(isComposerEditableTarget(plainTarget())).toBe(false)
     expect(isComposerEditableTarget(null)).toBe(false)
-    expect(isComposerEditableTarget({ closest: () => undefined })).toBe(false)
+    expect(isComposerEditableTarget({ closest: () => null })).toBe(false)
   })
 
   it('caretOffsetInEditor：anchor 相对编辑面 root 的前缀文本长度 + 段内偏移', () => {
