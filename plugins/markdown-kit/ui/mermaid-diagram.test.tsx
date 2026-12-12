@@ -149,7 +149,8 @@ describe('renderMermaidDiagram（渲染管线——loader 注入）', () => {
   it('erDiagram 渲染成功 → SVG 在场（验收锚）；源原样入 engine.render（零预处理零图型分支）', async () => {
     render.mockResolvedValueOnce({
       svg: '<svg data-anchor="er"></svg>',
-    } as unknown as Awaited<ReturnType<typeof render>>)
+      diagramType: 'er',
+    })
     const engine: MermaidEngine = mermaidDefault as MermaidEngine
     const out = await renderMermaidDiagram(
       async () => engine,
@@ -162,9 +163,7 @@ describe('renderMermaidDiagram（渲染管线——loader 注入）', () => {
 
   it('全图型同库：flowchart 与 erDiagram 同一引擎同一路径（无图型分支/无第二装载径）', async () => {
     render.mockClear()
-    render.mockResolvedValue({ svg: '<svg></svg>' } as unknown as Awaited<
-      ReturnType<typeof render>
-    >)
+    render.mockResolvedValue({ svg: '<svg></svg>', diagramType: 'flowchart' })
     const engine: MermaidEngine = mermaidDefault as MermaidEngine
     await renderMermaidDiagram(async () => engine, ER_SOURCE, 'id-1')
     await renderMermaidDiagram(async () => engine, FLOW_SOURCE, 'id-2')
@@ -204,9 +203,7 @@ describe('renderMermaidDiagram（渲染管线——loader 注入）', () => {
   it('形状非法（svg 非字符串/空串）→ 归一 fail + reason 注明空 svg（不注入非 SVG 面）', async () => {
     const bad: MermaidEngine = {
       initialize: () => undefined,
-      render: vi
-        .fn()
-        .mockResolvedValue({ svg: 42 } as unknown as { svg: string }),
+      render: async () => JSON.parse('{"svg":42}') as { svg: string },
     }
     await expect(
       renderMermaidDiagram(async () => bad, ER_SOURCE, 'id-5'),

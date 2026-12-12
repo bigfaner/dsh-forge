@@ -23,6 +23,14 @@ import { buildDocx, buildPdf } from './convert/fixtures.js'
 const PKG_DIR = join(import.meta.dirname, '..', '..')
 const DIST_INDEX = join(PKG_DIR, 'dist', 'host', 'index.js')
 
+interface ProbeSteps {
+  probe?: string
+  docx?: { heading?: boolean; images?: number } | string
+  'docx-invalid'?: string
+  pdf?: { pages?: number; text?: boolean } | string
+  mermaid?: boolean
+}
+
 // 按链接类型选摘除方式（bug 14599577）：目录符号链接（POSIX 探针分支）用 unlinkSync——
 // rmdirSync 对目录符号链接抛 ENOTDIR；junction（win32 探针分支）保持 rmdirSync（判例 bug f5f5c953）。
 // junction 在 lstat 下同样报 isSymbolicLink，无法运行时区分，故按创建分支的平台语义判定。
@@ -101,16 +109,10 @@ describe('dist bundle 功能等价（零 node_modules 裸目录 + 纯 node 子�
           readFileSync(join(bare, 'probe-result.json'), 'utf8'),
         ) as {
           envSnapshot?: { NODE_OPTIONS?: string | null; node?: string }
-          steps?: Record<string, unknown>
+          steps?: ProbeSteps
           error?: string
         }
-        const steps = (result.steps ?? {}) as {
-          probe?: unknown
-          docx?: { heading?: boolean; images?: number } | string
-          'docx-invalid'?: string
-          pdf?: { pages?: number; text?: boolean } | string
-          mermaid?: unknown
-        }
+        const steps: ProbeSteps = result.steps ?? {}
         expect(
           steps.probe,
           `裸目录装载（convertDocx 导出函数）[${JSON.stringify(result.envSnapshot)}]`,
@@ -119,13 +121,15 @@ describe('dist bundle 功能等价（零 node_modules 裸目录 + 纯 node 子�
           steps['docx-invalid'],
           'docx 非法输入应抛 zip 错误（mammoth 内联运行）',
         ).toMatch(/^threw: /)
-        const docx = typeof steps.docx === 'object' ? steps.docx : {}
+        const docx: { heading?: boolean; images?: number } =
+          typeof steps.docx === 'object' ? (steps.docx ?? {}) : {}
         expect(
           docx.heading,
           `docx 引擎（mammoth 内联）功能等价：${JSON.stringify(steps.docx)}`,
         ).toBe(true)
         expect(docx.images, 'docx 内嵌图片 discard 策略处理').toBeGreaterThan(0)
-        const pdf = typeof steps.pdf === 'object' ? steps.pdf : {}
+        const pdf: { pages?: number; text?: boolean } =
+          typeof steps.pdf === 'object' ? (steps.pdf ?? {}) : {}
         expect(
           pdf.pages,
           `pdf 引擎（pdfjs 内联 + fake worker 随包）页数：${JSON.stringify(steps.pdf)}`,

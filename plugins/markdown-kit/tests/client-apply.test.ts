@@ -1,70 +1,144 @@
 // client apply 接线补测（S4 / bug 6e9639cc）——client 束（安装形态）接线 fix-1 落的
 // onRenderFail 诊断缝：渲染失败 emit 可观察信号（与宿主径同缝同语义——MermaidRenderOutcome
 // 归一 reason），缺省发射 = client 束 console 豁免面（[dsh-forge/md-mermaid] 前缀）；
-// 显式注入直透（测试替身可达）。无 jsdom——最小 DOM 替身（enhancer.test 同判例）。
+// 显式注入直透（测试替身可达）。无 jsdom——最小 DOM 替身按 EnhancerElement/EnhancerDocument 官方窄面构造（enhancer.test 同判例）。
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { mdMermaidClient, mountMermaidClient } from '../ui/client.js'
-import { MD_MERMAID_MOUNT_SENTINEL } from '../ui/enhancer.js'
+import {
+  MD_MERMAID_MOUNT_SENTINEL,
+  type EnhancerDocument,
+  type EnhancerElement,
+  type EnhancerNode,
+} from '../ui/enhancer.js'
 
 // ---- 最小 DOM 替身（只覆盖 enhancer 触达面）----
 
-interface StubNode {
-  getAttribute(name: string): string | null
-  setAttribute(name: string, value: string): void
-  removeAttribute(name: string, value?: string): void
-  hasAttribute(name: string): boolean
-  querySelector(selectors: string): StubNode | null
-  readonly children: StubNode[]
-  style: { display?: string }
-  textContent: string
-}
+class StubNode implements EnhancerElement {
+  readonly children: StubNode[] = []
+  parent: StubNode | null = null
+  readonly style: { display?: string } = {}
+  innerHTML = ''
+  textContent = ''
+  private readonly attrs = new Map<string, string>()
 
-function el(
-  tag: string,
-  attrs: Record<string, string> = {},
-  text = '',
-): StubNode {
-  const children: StubNode[] = []
-  const map = new Map(Object.entries(attrs))
-  return {
-    children,
-    style: {},
-    textContent: text,
-    getAttribute: (n) => map.get(n) ?? null,
-    setAttribute: (n, v) => void map.set(n, v),
-    removeAttribute: (n) => void map.delete(n),
-    hasAttribute: (n) => map.has(n),
-    querySelector: (sel) => {
-      if (sel === 'pre')
-        return children.find((c) => c.getAttribute('data-pre') === '1') ?? null
-      if (sel === '[data-code-block-content]')
-        return (
-          children.find((c) => c.hasAttribute('data-code-block-content')) ??
-          null
-        )
-      return null
-    },
+  constructor(
+    readonly tagName: string,
+    attrs: Record<string, string> = {},
+    text = '',
+  ) {
+    for (const [k, v] of Object.entries(attrs)) this.attrs.set(k, v)
+    this.textContent = text
+  }
+
+  get parentElement(): StubNode | null {
+    return this.parent
+  }
+
+  get nextElementSibling(): StubNode | null {
+    if (!this.parent) return null
+    const sibs = this.parent.children
+    for (let i = sibs.indexOf(this) + 1; i < sibs.length; i++) {
+      const s = sibs[i]
+      if (s instanceof StubNode) return s
+    }
+    return null
+  }
+
+  get nextSibling(): EnhancerNode | null {
+    if (!this.parent) return null
+    const sibs = this.parent.children
+    return sibs[sibs.indexOf(this) + 1] ?? null
+  }
+
+  getAttribute(name: string): string | null {
+    return this.attrs.get(name) ?? null
+  }
+
+  hasAttribute(name: string): boolean {
+    return this.attrs.has(name)
+  }
+
+  setAttribute(name: string, value: string): void {
+    this.attrs.set(name, value)
+  }
+
+  removeAttribute(name: string): void {
+    this.attrs.delete(name)
+  }
+
+  appendChild(child: StubNode): StubNode {
+    child.parent = this
+    this.children.push(child)
+    return child
+  }
+
+  insertBefore(child: StubNode, ref: EnhancerNode | null): StubNode {
+    child.parent = this
+    const i = ref === null ? -1 : this.children.indexOf(ref as StubNode)
+    if (i < 0) this.children.push(child)
+    else this.children.splice(i, 0, child)
+    return child
+  }
+
+  querySelector(sel: string): StubNode | null {
+    for (const c of this.children) {
+      if (matches(c, sel)) return c
+      const d = c.querySelector(sel)
+      if (d !== null) return d
+    }
+    return null
+  }
+
+  querySelectorAll(sel: string): StubNode[] {
+    const out: StubNode[] = []
+    const walk = (el: StubNode): void => {
+      for (const c of el.children) {
+        if (matches(c, sel)) out.push(c)
+        walk(c)
+      }
+    }
+    walk(this)
+    return out
   }
 }
 
-function makeDocWithMermaidBlock(): {
-  documentElement: StubNode
-  createElement: (t: string) => StubNode
-  querySelectorAll: (s: string) => StubNode[]
-} {
-  const root = el('html')
-  const content = el('div', { 'data-code-block-content': '' })
-  const pre = el('pre', { 'data-pre': '1' }, 'flowchart TD\n    A-->B')
-  content.children.push(pre)
-  const block = el('div', { class: 'md-code-block' })
-  block.children.push(content)
-  root.children.push(block)
-  return {
-    documentElement: root,
-    createElement: (t) => el(t),
-    querySelectorAll: (s) => (s === '.md-code-block' ? [block] : []),
+function matches(el: StubNode, sel: string): boolean {
+  if (sel === 'pre') return el.tagName === 'pre'
+  if (sel.startsWith('[')) return el.hasAttribute(sel.slice(1, -1))
+  if (sel.startsWith('.')) {
+    return (el.getAttribute('class') ?? '').split(/\s+/).includes(sel.slice(1))
   }
+  return el.tagName === sel
+}
+
+class StubDoc implements EnhancerDocument {
+  readonly documentElement = new StubNode('html')
+  readonly body = this.documentElement
+
+  createElement(tagName: string): StubNode {
+    return new StubNode(tagName)
+  }
+
+  querySelectorAll(sel: string): StubNode[] {
+    return this.documentElement.querySelectorAll(sel)
+  }
+}
+
+function makeDocWithMermaidBlock(): StubDoc {
+  const doc = new StubDoc()
+  const root = doc.documentElement
+  const block = new StubNode('div', { class: 'md-code-block' })
+  const content = new StubNode('div', { 'data-code-block-content': '' })
+  const pre = new StubNode(
+    'pre',
+    { 'data-pre': '1' },
+    'flowchart TD\n    A-->B',
+  )
+  content.appendChild(pre)
+  block.appendChild(content)
+  root.appendChild(block)
+  return doc
 }
 
 // 防抖与 observer 替身（start 装配面；扫描经 face.scan 显式触发）
@@ -84,7 +158,7 @@ describe('client apply 接线 onRenderFail 诊断缝（bug 6e9639cc——安装�
   it('缺省发射：引擎装载失败 → console.error（client 束豁免面）携带 md-mermaid 前缀 + 归一 reason', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
     const face = mountMermaidClient(undefined, {
-      doc: makeDocWithMermaidBlock() as never,
+      doc: makeDocWithMermaidBlock(),
       load: failingLoad,
       schedule,
       createObserver,
@@ -93,10 +167,7 @@ describe('client apply 接线 onRenderFail 诊断缝（bug 6e9639cc——安装�
     await face.scan()
 
     expect(consoleError).toHaveBeenCalledTimes(1)
-    const [first, second] = consoleError.mock.calls[0] as unknown as [
-      string,
-      unknown,
-    ]
+    const [first, second] = consoleError.mock.calls[0] ?? []
     expect(first).toContain('[dsh-forge/md-mermaid]')
     expect(first).toContain('render fail')
     expect(String(second)).toContain('engine boom')
@@ -106,7 +177,7 @@ describe('client apply 接线 onRenderFail 诊断缝（bug 6e9639cc——安装�
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
     const onRenderFail = vi.fn()
     const face = mountMermaidClient(undefined, {
-      doc: makeDocWithMermaidBlock() as never,
+      doc: makeDocWithMermaidBlock(),
       load: failingLoad,
       schedule,
       createObserver,
@@ -124,16 +195,20 @@ describe('client apply 接线 onRenderFail 诊断缝（bug 6e9639cc——安装�
 
   it('apply() 组合面：装配不外溢 + effect 卸载缝注册 + 哨兵随 dispose 释放', () => {
     const doc = makeDocWithMermaidBlock()
-    const previousDocument = (globalThis as { document?: unknown }).document
-    ;(globalThis as { document?: unknown }).document = doc
+    const g = globalThis as { document?: EnhancerDocument }
+    const previousDocument = g.document
+    g.document = doc
     try {
-      const effectCb = vi.fn()
-      const face = mountMermaidClient({ effect: effectCb } as never, {
-        doc: doc as never,
-        load: failingLoad,
-        schedule,
-        createObserver,
-      })
+      const effectCb = vi.fn<(setup: () => void | (() => void)) => void>()
+      const face = mountMermaidClient(
+        { effect: effectCb },
+        {
+          doc,
+          load: failingLoad,
+          schedule,
+          createObserver,
+        },
+      )
 
       expect(effectCb).toHaveBeenCalledTimes(1)
       expect(
@@ -145,7 +220,7 @@ describe('client apply 接线 onRenderFail 诊断缝（bug 6e9639cc——安装�
         doc.documentElement.getAttribute(MD_MERMAID_MOUNT_SENTINEL),
       ).toBeNull()
     } finally {
-      ;(globalThis as { document?: unknown }).document = previousDocument
+      g.document = previousDocument
     }
   })
 

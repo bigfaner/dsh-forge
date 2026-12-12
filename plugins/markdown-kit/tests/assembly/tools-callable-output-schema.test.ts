@@ -22,6 +22,7 @@ import type {
   ToolRegisterFace,
 } from '../../host/faces.js'
 import { buildDocx } from '../host/convert/fixtures.js'
+import { execWithCwd } from '../host/exec-stub.js'
 
 const ROGUE = '__rogue_unknown_key__'
 
@@ -36,14 +37,24 @@ function makeRuntime(): {
     ctx() {
       return {
         tools: {
-          register: (d: Parameters<ToolRegisterFace['register']>[0]) => {
-            registeredTools.push(d as ToolDefinition)
+          register: (d) => {
+            registeredTools.push(d)
             return () => {}
           },
-        },
+        } satisfies ToolRegisterFace,
       }
     },
   }
+}
+
+function expectSchemaValid<V>(name: string, tool: ToolDefinition, value: V) {
+  expect({
+    tool: name,
+    violations: validateJsonSchemaValue(tool.output.schema, value),
+  }).toEqual({
+    tool: name,
+    violations: [],
+  })
 }
 
 describe('装配三员逐员可调用 + 返回值过各自 output.schema 官方校验（host/index.ts 注册缝）', () => {
@@ -73,60 +84,54 @@ describe('装配三员逐员可调用 + 返回值过各自 output.schema 官方�
           expect(t, name).toBeDefined()
           return t!
         }
-        // exec 桩：一次断言转到官方 execute 的第二参类型（零 as any）
-        const EXEC = {
-          agent: { session: { id: 's-1', header: { cwd: wsDir } } },
-        } as unknown as Parameters<ToolDefinition['execute']>[1]
+        // exec 桩：官方 ToolRunContext 替身（真形状子集断言，见 exec-stub）
+        const EXEC = execWithCwd(wsDir)
 
-        // 三员逐员最小入参（每员都注入未知键——不抛 = 含未知键的调用不被拒绝）
-        const calls: { name: string; args: Record<string, unknown> }[] = [
-          { name: 'validate_mermaid', args: { source: 'graph TD\n  A --> B' } },
-          { name: 'get_outline', args: { docRel: 'doc.md' } },
-          { name: 'convert_document', args: { docRel: 'samples/report.docx' } },
-        ]
-        const values: Record<string, unknown> = {}
-        for (const { name, args } of calls) {
-          const value = await toolOf(name).execute(
-            { ...args, [ROGUE]: true },
-            EXEC,
-          ) // 不抛 = 含未知键的调用不被拒绝
-          expect(value, name).toBeDefined()
-          values[name] = value
-          // 返回值过各自 output.schema 的官方校验（@deepseek-ai/dsh-tools）
-          const violations = validateJsonSchemaValue(
-            toolOf(name).output.schema as never,
-            value,
-          )
-          expect({ tool: name, violations }).toEqual({
-            tool: name,
-            violations: [],
-          })
-        }
-
-        // 返回值语义抽查（官方校验之外的值面锚——非弱断言）：
-        const mermaid = values.validate_mermaid as {
-          ok: boolean
-          format: string
-        }
+        // validate_mermaid：最小入参 + 未知键（不抛 = 含未知键的调用不被拒绝）
+        const mermaid = (await toolOf('validate_mermaid').execute(
+          { source: 'graph TD\n  A --> B', [ROGUE]: true },
+          EXEC,
+        )) as { ok: boolean; format: string }
+        expectSchemaValid(
+          'validate_mermaid',
+          toolOf('validate_mermaid'),
+          mermaid,
+        )
         expect(mermaid.ok).toBe(true)
-        const outline = values.get_outline as {
+
+        // get_outline：同上，返回值语义抽查（官方校验之外的值面锚——非弱断言）
+        const outline = (await toolOf('get_outline').execute(
+          { docRel: 'doc.md', [ROGUE]: true },
+          EXEC,
+        )) as {
           nodes: {
             title: string
             level: number
             children: { title: string }[]
           }[]
         }
+        expectSchemaValid('get_outline', toolOf('get_outline'), outline)
         expect(outline.nodes).toHaveLength(1)
         expect(outline.nodes[0]!.title).toBe('Alpha heading')
         expect(outline.nodes[0]!.children.map((c) => c.title)).toEqual([
           'Beta subheading',
         ])
-        const convert = values.convert_document as {
+
+        // convert_document：同上
+        const convert = (await toolOf('convert_document').execute(
+          { docRel: 'samples/report.docx', [ROGUE]: true },
+          EXEC,
+        )) as {
           ok: boolean
           outRel: string
           engine: string
           extractedImages: number
         }
+        expectSchemaValid(
+          'convert_document',
+          toolOf('convert_document'),
+          convert,
+        )
         expect(convert).toMatchObject({
           ok: true,
           outRel: 'samples/report.md',

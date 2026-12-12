@@ -9,9 +9,19 @@ import { auditBundledClosure } from '../../../../scripts/plugin-bundle.mjs'
 
 let root: string
 
+interface FixtureManifest {
+  name: string
+  version: string
+  main?: string
+  type?: string
+  exports?: string | Record<string, string | Record<string, string>>
+  dependencies?: Record<string, string>
+  bundledDependencies?: string[]
+}
+
 function pkgDir(
   name: string,
-  manifest: object,
+  manifest: FixtureManifest,
   files: Record<string, string> = {},
 ) {
   const dir = join(root, 'node_modules', name)
@@ -25,7 +35,7 @@ function pkgDir(
   return dir
 }
 
-const hostPkg = (bundled: string[]) => ({
+const hostPkg = (bundled: string[]): FixtureManifest => ({
   name: 'fixture-host',
   version: '0.0.0',
   dependencies: { mammoth: '1.13.0' },
@@ -46,7 +56,9 @@ describe('auditBundledClosure 内联闭包完整性', () => {
   it('bundled 根缺席 = 违规（tarball 声明内联但 node_modules 未随包）', () => {
     const violations = auditBundledClosure(root, hostPkg(['mammoth']))
     expect(
-      violations.some((v) => v.includes('mammoth') && v.includes('缺席')),
+      violations.some(
+        (v: string) => v.includes('mammoth') && v.includes('缺席'),
+      ),
     ).toBe(true)
   })
 
@@ -62,7 +74,9 @@ describe('auditBundledClosure 内联闭包完整性', () => {
     symlinkSync(real, join(root, 'node_modules', 'mammoth'), 'junction')
     const violations = auditBundledClosure(root, hostPkg(['mammoth']))
     expect(
-      violations.some((v) => v.includes('mammoth') && v.includes('链接')),
+      violations.some(
+        (v: string) => v.includes('mammoth') && v.includes('链接'),
+      ),
     ).toBe(true)
   })
 
@@ -73,7 +87,7 @@ describe('auditBundledClosure 内联闭包完整性', () => {
     })
     expect(
       violations.some(
-        (v) => v.includes('not-a-dep') && v.includes('dependencies'),
+        (v: string) => v.includes('not-a-dep') && v.includes('dependencies'),
       ),
     ).toBe(true)
   })
@@ -100,7 +114,9 @@ describe('auditBundledClosure 内联闭包完整性', () => {
       },
     )
     const violations = auditBundledClosure(root, hostPkg(['mammoth']))
-    expect(violations.some((v) => v.includes('相对引用悬空'))).toBe(true)
+    expect(violations.some((v: string) => v.includes('相对引用悬空'))).toBe(
+      true,
+    )
   })
 
   it('内联树内嵌套 node_modules 闭包同样受检（传递链全内联语义）', () => {
@@ -130,7 +146,7 @@ describe('auditBundledClosure 内联闭包完整性', () => {
     const violations = auditBundledClosure(root, hostPkg(['mammoth']))
     expect(
       violations.some(
-        (v) => v.includes('readable-stream') && v.includes('manifest'),
+        (v: string) => v.includes('readable-stream') && v.includes('manifest'),
       ),
     ).toBe(true)
   })
@@ -148,7 +164,7 @@ describe('auditBundledClosure ESM/CJS exports 解析验证', () => {
     const violations = auditBundledClosure(root, hostPkg(['mammoth']))
     expect(
       violations.some(
-        (v) => v.includes('入口解析失败') && v.includes('mammoth'),
+        (v: string) => v.includes('入口解析失败') && v.includes('mammoth'),
       ),
     ).toBe(true)
   })
@@ -165,7 +181,9 @@ describe('auditBundledClosure ESM/CJS exports 解析验证', () => {
       { 'index.js': 'export {};\n' },
     )
     const violations = auditBundledClosure(root, hostPkg(['mammoth']))
-    expect(violations.some((v) => v.includes('入口解析失败'))).toBe(true)
+    expect(violations.some((v: string) => v.includes('入口解析失败'))).toBe(
+      true,
+    )
   })
 
   it('exports string 简写 + type:module ESM 入口在场 = 通过', () => {

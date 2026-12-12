@@ -4,6 +4,7 @@
 // MutationObserver 防抖合并扫描 + 启停 API。
 // 无 jsdom——自建最小 DOM 替身（增强器对 DOM 面收敛为结构化窄接口，替身即合法实现）。
 import { describe, expect, it, vi } from 'vitest'
+import type { ParseResult } from 'mermaid'
 
 import {
   MD_MERMAID_BLOCK_FLAG,
@@ -115,11 +116,46 @@ class StubEl {
   }
 }
 
-/** 文本节点替身（nodeType 3——官方 MarkdownText 把 raw HTML 段渲为同容器文本节点） */
-class StubTextNode {
+/** 文本节点替身（nodeType 3——官方 MarkdownText 把 raw HTML 段渲为同容器文本节点；实现 EnhancerElement 窄面空实现） */
+class StubTextNode implements EnhancerElement {
   readonly nodeType = 3 as const
   parent: StubEl | null = null
+  nextSibling: StubEl | StubTextNode | null = null
+  readonly style: { display?: string } = {}
+  innerHTML = ''
   constructor(readonly textContent: string) {}
+
+  getAttribute(_name: string): string | null {
+    return null
+  }
+
+  hasAttribute(_name: string): boolean {
+    return false
+  }
+
+  setAttribute(_name: string, _value: string): void {}
+
+  removeAttribute(_name: string): void {}
+
+  querySelector(_selectors: string): StubEl | null {
+    return null
+  }
+
+  get parentElement(): StubEl | null {
+    return this.parent
+  }
+
+  get nextElementSibling(): StubEl | null {
+    return null
+  }
+
+  insertBefore(): StubEl {
+    throw new Error('text node cannot host element children')
+  }
+
+  appendChild(): StubEl {
+    throw new Error('text node cannot host element children')
+  }
 }
 
 class StubDoc {
@@ -199,10 +235,11 @@ function makeEngine(opts: { parseFail?: boolean; renderFail?: boolean } = {}): {
 } {
   let loads = 0
   let renders = 0
-  const engine = {
+  const engine: MermaidEngineLike = {
     initialize: vi.fn(),
-    parse: vi.fn(async () => {
+    parse: vi.fn(async (): Promise<ParseResult> => {
       if (opts.parseFail) throw new Error('Expecting ...')
+      return { diagramType: 'flowchart-v2', config: {} }
     }),
     render: vi.fn(
       async (_id: string, source: string): Promise<{ svg: string }> => {
@@ -517,6 +554,7 @@ describe('安全降级（官方代码块现状，无未捕获异常）', () => {
     if (parse) {
       vi.mocked(parse).mockImplementation(async () => {
         if (parseFail) throw new Error('incomplete')
+        return { diagramType: 'flowchart-v2', config: {} }
       })
     }
     const scheduler = makeScheduler()

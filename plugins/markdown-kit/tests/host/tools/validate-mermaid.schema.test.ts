@@ -29,34 +29,26 @@ describe('官方注册面契约：validate_mermaid 的定义可被 ctx.tools.reg
 
   it('output 方言形状：两成功支 oneOf（source 裁决 | doc 裁决），顶层严格、嵌套开放、无失败 DTO 支', () => {
     assertSupportedJsonSchema(tool().output.schema)
-    const schema = tool().output.schema as { oneOf: Record<string, unknown>[] }
+    const schema = tool().output.schema
     expect(Object.keys(schema)).toEqual(['oneOf'])
-    expect(schema.oneOf).toHaveLength(2)
-    expect(schema.oneOf.map((b) => b.additionalProperties)).toEqual([
-      false,
-      false,
-    ])
-    expect(Object.keys(schema.oneOf[0].properties as object).sort()).toEqual([
+    const branches = schema.oneOf ?? []
+    expect(branches).toHaveLength(2)
+    expect(branches.map((b) => b.additionalProperties)).toEqual([false, false])
+    expect(Object.keys(branches[0]?.properties ?? {}).sort()).toEqual([
       'format',
       'line',
       'message',
       'ok',
       'unsupported',
     ])
-    expect(schema.oneOf[0].required).toEqual(['ok', 'format'])
-    expect(Object.keys(schema.oneOf[1].properties as object)).toEqual([
-      'fences',
-    ])
-    expect(schema.oneOf[1].required).toEqual(['fences'])
-    const fences = (
-      schema.oneOf[1].properties as {
-        fences: { items: Record<string, unknown> }
-      }
-    ).fences
-    expect(fences.type).toBe('array')
-    expect(fences.items.type).toBe('object')
-    expect(fences.items.additionalProperties).toBe(true)
-    expect([...(fences.items.required as string[])].sort()).toEqual([
+    expect(branches[0]?.required).toEqual(['ok', 'format'])
+    expect(Object.keys(branches[1]?.properties ?? {})).toEqual(['fences'])
+    expect(branches[1]?.required).toEqual(['fences'])
+    const fences = branches[1]?.properties?.fences
+    expect(fences?.type).toBe('array')
+    expect(fences?.items?.type).toBe('object')
+    expect(fences?.items?.additionalProperties).toBe(true)
+    expect([...(fences?.items?.required ?? [])].sort()).toEqual([
       'format',
       'line',
       'ok',
@@ -64,9 +56,9 @@ describe('官方注册面契约：validate_mermaid 的定义可被 ctx.tools.reg
   })
 
   it('parameters：三属性（source / docRel / format）均不声明 enum——词表校验留在 execute 内', () => {
-    const params: unknown = tool().parameters
+    const params = tool().parameters
     assertObjectJsonSchema(params)
-    expect(Object.keys(params.properties).sort()).toEqual([
+    expect(Object.keys(params.properties ?? {}).sort()).toEqual([
       'docRel',
       'format',
       'source',

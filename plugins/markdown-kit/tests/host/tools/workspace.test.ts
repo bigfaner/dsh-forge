@@ -33,11 +33,11 @@ describe('sessionCwdOf（header.cwd 锚单源）', () => {
 
 describe('assertRelUnderRoot（路径穿越守卫单源——四面反例可红）', () => {
   /** 捕获守卫抛错（拒绝面精确断言 typed code 用） */
-  const guardErr = (root: string, rel: string): unknown => {
+  const guardErr = (root: string, rel: string): RelPathError | undefined => {
     try {
       assertRelUnderRoot(root, rel, { tool: 't', field: 'docRel' })
     } catch (e) {
-      return e
+      return isRelPathError(e) ? e : undefined
     }
     return undefined
   }
@@ -50,25 +50,25 @@ describe('assertRelUnderRoot（路径穿越守卫单源——四面反例可红�
 
   it('「..」段穿越 → ERR_IO（拒绝先于任何 IO）', () => {
     expect(guardErr(ROOT, '../escape.md')).toSatisfy(
-      (e: unknown) => isRelPathError(e) && e.code === 'ERR_IO',
+      (e) => isRelPathError(e) && e.code === 'ERR_IO',
     )
   })
 
   it('盘符绝对路径 → ERR_IO', () => {
     expect(guardErr(ROOT, 'C:\\abs\\out.md')).toSatisfy(
-      (e: unknown) => isRelPathError(e) && e.code === 'ERR_IO',
+      (e) => isRelPathError(e) && e.code === 'ERR_IO',
     )
   })
 
   it('UNC 路径 → ERR_IO', () => {
     expect(guardErr(ROOT, '\\\\server\\share\\x.md')).toSatisfy(
-      (e: unknown) => isRelPathError(e) && e.code === 'ERR_IO',
+      (e) => isRelPathError(e) && e.code === 'ERR_IO',
     )
   })
 
   it('POSIX 绝对路径 → ERR_IO', () => {
     expect(guardErr(ROOT, '/etc/passwd')).toSatisfy(
-      (e: unknown) => isRelPathError(e) && e.code === 'ERR_IO',
+      (e) => isRelPathError(e) && e.code === 'ERR_IO',
     )
   })
 
@@ -76,7 +76,7 @@ describe('assertRelUnderRoot（路径穿越守卫单源——四面反例可红�
     // resolve(ROOT, 'a/../../x') 形态在段拆分即被捕获；此处验证解析兜底面：子串前缀不匹配
     const narrow = 'Z:\\ws-sub'
     expect(guardErr(narrow, '../ws/x.md')).toSatisfy(
-      (e: unknown) => isRelPathError(e) && e.code === 'ERR_IO',
+      (e) => isRelPathError(e) && e.code === 'ERR_IO',
     )
   })
 

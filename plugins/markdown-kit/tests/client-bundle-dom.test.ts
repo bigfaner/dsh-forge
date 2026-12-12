@@ -22,21 +22,30 @@ const pkgDir = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const bundlePath = resolve(pkgDir, 'dist/client.js')
 const PLUGIN_ID = '@dsh-forge/markdown-kit'
 
+interface ClientExports {
+  apply: (ctx: never) => void
+}
+
 interface Registration {
-  id?: unknown
-  factory?: unknown
+  id?: string
+  factory?: (
+    req: (spec: string) => typeof React | typeof jsxRuntime,
+  ) => ClientExports
 }
 
 /** 按 classic <script> 语义求值产物（间接 eval = 全局作用域，非模块），捕获注册。 */
 function evalBundleAsClassicScript(): Registration[] {
   const registrations: Registration[] = []
-  const globals = globalThis as typeof globalThis & Record<string, unknown>
+  const globals = globalThis as typeof globalThis & {
+    window?: typeof globalThis
+    __ModuleLoader__?: { load: (r: Registration) => void }
+  }
   const previousLoader = globals.__ModuleLoader__
   // Node 求值环境无 window——classic <script> 语义里 window 即全局对象，别名补齐
   const previousWindow = globals.window
   globals.window = globals
   globals.__ModuleLoader__ = {
-    load: (r: Registration) => registrations.push(r),
+    load: (r) => registrations.push(r),
   }
   try {
     // eslint-disable-next-line no-eval -- 求值产物本身即测试目的（classic <script> 语义模拟）
@@ -59,17 +68,13 @@ describe('client bundle 装载契约（官方 clientBundle 配方断言）', () 
   it('工厂可物化——react 族经种子 require 解析，exports 顶层 apply（装载器正门）', () => {
     const [registration] = evalBundleAsClassicScript()
     const requested: string[] = []
-    const seedRequire = (spec: string): unknown => {
+    const seedRequire = (spec: string): typeof React | typeof jsxRuntime => {
       requested.push(spec)
       if (spec === 'react') return React
       if (spec === 'react/jsx-runtime') return jsxRuntime
       throw new Error(`种子表之外的 require: ${spec}`)
     }
-    const exports = (
-      registration!.factory as (
-        req: (s: string) => unknown,
-      ) => Record<string, unknown>
-    )(seedRequire)
+    const exports = registration!.factory!(seedRequire)
     // 外置守卫：factory 物化期任何 require 都必须落在种子表内（seedRequire 对表外
     // 规格抛错）——react 实现被内联成第二副本会使 shell 渲染树组件 hooks 读到
     // 另一副本的 dispatcher（Invalid hook call）。物化期恰好只请求 react 族种子。

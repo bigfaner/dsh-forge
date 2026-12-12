@@ -29,7 +29,7 @@
     "plugins/knowledge/tests/tools/write.test.ts": 1,
     "plugins/knowledge/ui/KnowledgeCardGrid.test.tsx": 1,
     "plugins/knowledge/ui/KnowledgeDialogMutateChain.test.tsx": 1,
-    "plugins/markdown-kit/tests/assembly/tools-callable-output-schema.test.ts": 2,
+    "plugins/markdown-kit/tests/assembly/tools-callable-output-schema.test.ts": 1,
     "plugins/markdown-kit/tests/scripts/zero-runtime-deps.test.ts": 1,
     "plugins/project/host/assembly/seams.test.ts": 1,
     "plugins/project/host/bugs/service.test.ts": 2,

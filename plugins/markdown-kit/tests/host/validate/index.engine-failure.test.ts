@@ -12,8 +12,8 @@ vi.mock('../../../host/validate/mermaid-engine.js', () => ({
 
 import { validateSource } from '../../../host/validate/index.js'
 
-/** harness lossless JSON 同口径： Own 键值不得为 undefined */
-function assertLossless(value: unknown, path: string): void {
+/** harness lossless JSON 同口径： Own 键值不得为 undefined（无约束泛型——任意裁决值可入） */
+function assertLossless<E>(value: E, path: string): void {
   if (value === null || typeof value !== 'object') return
   for (const [key, v] of Object.entries(value)) {
     expect(v, `显式 undefined 属性：${path}.${key}`).not.toBeUndefined()

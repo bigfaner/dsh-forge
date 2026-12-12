@@ -1,4 +1,4 @@
-// convertDocument 单测——引擎分派 / 图片双策略 / 穿越守卫 / typed error 全码闭环
+﻿// convertDocument 单测——引擎分派 / 图片双策略 / 穿越守卫 / typed error 全码闭环
 //（契约 convert-document.md CD-1..CD-6 单元层承载面；真实样本 = 进程内 fixture 构造器）。
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -77,7 +77,7 @@ describe('不支持变体显式拒绝（CD-4 单元面——typed code 精确相
       await expect(
         convertDocumentWorkspaceFile({ docRel }, { cwd: CWD, fs: mem.fs }),
       ).rejects.toSatisfy(
-        (e: unknown) =>
+        (e) =>
           isConvertDocumentError(e) &&
           e.code === 'ERR_UNSUPPORTED_VARIANT' &&
           message.length > 0,
@@ -116,8 +116,7 @@ describe('不支持变体显式拒绝（CD-4 单元面——typed code 精确相
         { cwd: CWD, fs: mem.fs },
       ),
     ).rejects.toSatisfy(
-      (e: unknown) =>
-        isConvertDocumentError(e) && e.code === 'ERR_UNSUPPORTED_VARIANT',
+      (e) => isConvertDocumentError(e) && e.code === 'ERR_UNSUPPORTED_VARIANT',
     )
     expect(mem.writtenPaths).toEqual([])
   })
@@ -146,9 +145,7 @@ describe('路径穿越守卫（CD-5——拒绝先于任何 IO，可红锚）', 
     const mem = createMemoryFs({ [abs('samples', 'ok.docx')]: docx })
     await expect(
       convertDocumentWorkspaceFile(input, { cwd: CWD, fs: mem.fs }),
-    ).rejects.toSatisfy(
-      (e: unknown) => isConvertDocumentError(e) && e.code === 'ERR_IO',
-    )
+    ).rejects.toSatisfy((e) => isConvertDocumentError(e) && e.code === 'ERR_IO')
     expect(mem.writtenPaths).toEqual([])
     expect(mem.mkdirPaths).toEqual([])
   })
@@ -194,8 +191,7 @@ describe('引擎失败（CD-6——损坏 docx → ERR_CONVERT_ENGINE + 零落�
         { cwd: CWD, fs: mem.fs },
       ),
     ).rejects.toSatisfy(
-      (e: unknown) =>
-        isConvertDocumentError(e) && e.code === 'ERR_CONVERT_ENGINE',
+      (e) => isConvertDocumentError(e) && e.code === 'ERR_CONVERT_ENGINE',
     )
     expect(mem.writtenPaths).toEqual([])
   })
@@ -210,7 +206,7 @@ describe('源文件不可读 → ERR_IO', () => {
         { cwd: CWD, fs: mem.fs },
       ),
     ).rejects.toSatisfy(
-      (e: unknown) =>
+      (e) =>
         isConvertDocumentError(e) &&
         e.code === 'ERR_IO' &&
         /errno ENOENT/.test(e.message),

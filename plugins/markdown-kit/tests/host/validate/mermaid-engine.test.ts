@@ -1,20 +1,24 @@
 // mermaid-engine 懒加载纪律测试（桩引擎——vi.mock 计数动态 import 与 initialize 调用）。
 // 真引擎集成测试在 ./index.test.ts（实源回归 + flowchart 矩阵）。
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { MermaidConfig } from 'mermaid'
 
 const state = vi.hoisted(() => ({
   importCount: 0,
-  initArgs: [] as Array<Record<string, unknown>>,
+  initArgs: [] as MermaidConfig[],
 }))
 
 vi.mock('mermaid', () => {
   state.importCount++
   return {
     default: {
-      initialize: (args: Record<string, unknown>) => {
+      initialize: (args: MermaidConfig) => {
         state.initArgs.push(args)
       },
-      parse: async (_src: string) => ({ diagramType: 'flowchart-v2' }),
+      parse: async (_src: string) => ({
+        diagramType: 'flowchart-v2',
+        config: {},
+      }),
     },
   }
 })

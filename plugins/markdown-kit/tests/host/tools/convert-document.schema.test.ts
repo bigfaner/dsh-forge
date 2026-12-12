@@ -26,12 +26,7 @@ describe('官方注册面契约：convert_document 的定义可被 ctx.tools.reg
 
   it('output 方言形状：单成功支、顶层严格 additionalProperties:false、无嵌套 object 节点、无失败 DTO 支', () => {
     assertSupportedJsonSchema(tool().output.schema)
-    const schema = tool().output.schema as {
-      type: string
-      additionalProperties: unknown
-      properties: Record<string, Record<string, unknown>>
-      required: string[]
-    }
+    const schema = tool().output.schema
     expect(Object.keys(schema)).toEqual([
       'type',
       'additionalProperties',
@@ -40,7 +35,7 @@ describe('官方注册面契约：convert_document 的定义可被 ctx.tools.reg
     ])
     expect(schema.type).toBe('object')
     expect(schema.additionalProperties).toBe(false)
-    expect(Object.keys(schema.properties).sort()).toEqual([
+    expect(Object.keys(schema.properties ?? {}).sort()).toEqual([
       'discardedImages',
       'engine',
       'extractedImages',
@@ -49,19 +44,20 @@ describe('官方注册面契约：convert_document 的定义可被 ctx.tools.reg
       'pages',
     ])
     expect(
-      Object.values(schema.properties).every((p) => p.type !== 'object'),
+      Object.values(schema.properties ?? {}).every((p) => p.type !== 'object'),
     ).toBe(true)
     expect(schema.required).toEqual(['ok', 'outRel', 'engine'])
   })
 
   it('parameters：四属性（docRel / outRel / images / format）均不声明 enum——词表校验留在 execute 内', () => {
-    const params: unknown = tool().parameters
+    const params = tool().parameters
     assertObjectJsonSchema(params)
-    expect(
-      Object.keys(
-        (params as { properties: Record<string, unknown> }).properties,
-      ).sort(),
-    ).toEqual(['docRel', 'format', 'images', 'outRel'])
+    expect(Object.keys(params.properties ?? {}).sort()).toEqual([
+      'docRel',
+      'format',
+      'images',
+      'outRel',
+    ])
     expect(JSON.stringify(params)).not.toContain('enum')
     expect(CONVERT_TOOL_NAME).toBe(tool().name)
   })

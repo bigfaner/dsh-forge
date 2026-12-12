@@ -33,7 +33,7 @@ const LEGAL_MIXED = {
 describe('注册表 Record<format, adapter>', () => {
   it('结构成立且本期唯一成员 mermaid', () => {
     expect(Object.keys(ENGINE_REGISTRY)).toEqual(['mermaid'])
-    expect(typeof ENGINE_REGISTRY.mermaid.parse).toBe('function')
+    expect(typeof ENGINE_REGISTRY.mermaid!.parse).toBe('function')
   })
 
   it('未知 format 显式 unsupported（不假失败）', async () => {
@@ -131,18 +131,18 @@ describe('docRel 模式（真引擎）', () => {
   it('多 fence 逐枚裁决，行号 = fence 起始行', async () => {
     const r = await validateDocFences(DOC)
     expect(r.fences).toHaveLength(3)
-    expect(r.fences[0]).toMatchObject({ line: 5, format: 'mermaid', ok: true })
-    expect(r.fences[1]).toMatchObject({
+    expect(r.fences[0]!).toMatchObject({ line: 5, format: 'mermaid', ok: true })
+    expect(r.fences[1]!).toMatchObject({
       line: 12,
       format: 'mermaid',
       ok: false,
     })
-    expect(r.fences[1].message?.length ?? 0).toBeGreaterThan(0)
+    expect(r.fences[1]!.message?.length ?? 0).toBeGreaterThan(0)
   })
 
   it('未知头词 fence 显式 unsupported', async () => {
     const r = await validateDocFences(DOC)
-    expect(r.fences[2]).toMatchObject({
+    expect(r.fences[2]!).toMatchObject({
       line: 17,
       ok: false,
       unsupported: true,
@@ -153,7 +153,7 @@ describe('docRel 模式（真引擎）', () => {
     const doc = '```mermaid\n   \n```'
     const r = await validateDocFences(doc)
     expect(r.fences).toHaveLength(1)
-    expect(r.fences[0].ok).toBe(false)
+    expect(r.fences[0]!.ok).toBe(false)
   })
 
   it('无 mermaid fence 文档返回空集', async () => {
@@ -165,8 +165,12 @@ describe('docRel 模式（真引擎）', () => {
   it('未闭合 mermaid fence 显式 invalid（bug b3b92a1c：不静默假绿）', async () => {
     const r = await validateDocFences('# t\n```mermaid\nflowchart TD\n A-->B\n')
     expect(r.fences).toHaveLength(1)
-    expect(r.fences[0]).toMatchObject({ line: 2, format: 'mermaid', ok: false })
-    expect(r.fences[0].message).toContain('未闭合')
+    expect(r.fences[0]!).toMatchObject({
+      line: 2,
+      format: 'mermaid',
+      ok: false,
+    })
+    expect(r.fences[0]!.message).toContain('未闭合')
   })
 
   it('闭合 fence 与未闭合 fence 共存：各得裁决', async () => {
@@ -174,9 +178,9 @@ describe('docRel 模式（真引擎）', () => {
       '```mermaid\nflowchart TD\n A-->B\n```\n\n后文\n\n```mermaid\nflowchart TD\n A-->B\n'
     const r = await validateDocFences(doc)
     expect(r.fences).toHaveLength(2)
-    expect(r.fences[0]).toMatchObject({ line: 1, ok: true })
-    expect(r.fences[1]).toMatchObject({ line: 8, ok: false })
-    expect(r.fences[1].message).toContain('未闭合')
+    expect(r.fences[0]!).toMatchObject({ line: 1, ok: true })
+    expect(r.fences[1]!).toMatchObject({ line: 8, ok: false })
+    expect(r.fences[1]!.message).toContain('未闭合')
   })
 })
 
