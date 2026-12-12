@@ -125,7 +125,7 @@ async function boot(): Promise<FetchRouteLike[]> {
       disposers.push(dispose)
       return undefined
     },
-  })
+  } as never)
   return routes
 }
 
@@ -263,6 +263,13 @@ describe('bug 767e7580: run-state 读口装配 + subagent/end 监听接线', () 
   }> {
     const routes: FetchRouteLike[] = []
     const endListeners: Array<(...args: unknown[]) => unknown> = []
+    const onFace = (
+      event: string,
+      listener: (...args: unknown[]) => unknown,
+    ): unknown => {
+      if (event === 'subagent/end') endListeners.push(listener)
+      return undefined
+    }
     await expertSquadPlugin({
       connection: {
         fetch: {
@@ -272,13 +279,8 @@ describe('bug 767e7580: run-state 读口装配 + subagent/end 监听接线', () 
           },
         },
       },
-      on: (
-        event: string,
-        listener: (...args: unknown[]) => unknown,
-      ): unknown => {
-        if (event === 'subagent/end') endListeners.push(listener)
-        return undefined
-      },
+      on: onFace,
+      events: { on: onFace },
       effect: (dispose: () => unknown): unknown => {
         disposers.push(dispose)
         return undefined
@@ -623,6 +625,13 @@ describe('bug 712278fe: sessions 可选服务装配期惰性取（reflect.get + 
     const routes: FetchRouteLike[] = []
     const endListeners: Array<(...args: unknown[]) => unknown> = []
     const diags: Array<{ level: string; event: string; message: string }> = []
+    const onFace = (
+      event: string,
+      listener: (...args: unknown[]) => unknown,
+    ): unknown => {
+      if (event === 'subagent/end') endListeners.push(listener)
+      return undefined
+    }
     await expertSquadPlugin({
       connection: {
         fetch: {
@@ -632,13 +641,8 @@ describe('bug 712278fe: sessions 可选服务装配期惰性取（reflect.get + 
           },
         },
       },
-      on: (
-        event: string,
-        listener: (...args: unknown[]) => unknown,
-      ): unknown => {
-        if (event === 'subagent/end') endListeners.push(listener)
-        return undefined
-      },
+      on: onFace,
+      events: { on: onFace },
       emit: (event: string, payload: unknown): unknown => {
         if (event === 'diag/log')
           diags.push(
@@ -656,14 +660,14 @@ describe('bug 712278fe: sessions 可选服务装配期惰性取（reflect.get + 
   }
 
   it('装配期读 sessions 抛错：插件仍正常装配 + warn 诊断（不中断装配）', async () => {
-    // cordis 注入守卫形态：未声明 inject 的属性读取即抛（bug 触发拓扑）。
-    const guardCtx: Record<string, unknown> = {}
-    Object.defineProperty(guardCtx, 'sessions', {
-      enumerable: false,
-      get() {
-        throw new Error('cannot get property sessions without inject')
+    // get 现查缝抛错形态（模拟宿主形状异常——bug 触发拓扑）。
+    const guardCtx = {
+      get(name: string) {
+        if (name === 'sessions')
+          throw new Error('cannot get property sessions without inject')
+        return undefined
       },
-    })
+    }
     const { routes, endListeners, diags } = await bootWithDiag(guardCtx)
     expect(
       routes.some((r) => r.path === '/api/expert-squad/run-state'),
@@ -680,7 +684,7 @@ describe('bug 712278fe: sessions 可选服务装配期惰性取（reflect.get + 
 
   it('sessions 缺席（reflect.get 恒 undefined）：装配照常 + 取码路径未接线（warn 留痕）', async () => {
     const { routes, endListeners, diags } = await bootWithDiag({
-      reflect: { get: (): undefined => undefined },
+      get: (): undefined => undefined,
     })
     expect(
       routes.some((r) => r.path === '/api/expert-squad/run-state'),
@@ -734,9 +738,7 @@ describe('bug f9410209: registry 首刷 rejected promise 逐出（下次请求�
           },
         },
       },
-      reflect: {
-        get: (name: string) => (name === 'storage' ? storage : undefined),
-      },
+      get: (name: string) => (name === 'storage' ? storage : undefined),
       effect: (dispose: () => unknown): unknown => {
         disposers.push(dispose)
         return undefined

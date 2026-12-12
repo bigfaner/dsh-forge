@@ -33,14 +33,14 @@ function makeToolsFace() {
 }
 
 /** 宿主 ctx 替身：必要依赖五项恒供（硬声明直取——缺席即崩，替身必须齐备）；
- *  reflect 只供可选服务 storage/tools（真可选——cordis 4.0.4 无可选 inject 语法，
- *  静态声明会永久 pending）。 */
+ *  可选服务 tools 经官方 get(name, false) 现查缝供给。 */
 function makeCtx(
   tools: unknown,
   subagents: Pick<SubagentRuntime, 'startActivation'> = SUBAGENTS,
 ) {
   const effects: unknown[] = []
   return {
+    // 替身 ctx（官方 Context 消费切片——运行时仅子集行为，`as never` 标注替身意图）。
     ctx: {
       connection: {
         fetch: { register: (): unknown => undefined },
@@ -55,17 +55,15 @@ function makeCtx(
         register: async () => async (): Promise<void> => undefined,
       },
       systemPrompt: { section: () => undefined },
-      reflect: {
-        get(name: string) {
-          if (name === 'tools') return tools
-          return undefined
-        },
+      get(name: string) {
+        if (name === 'tools') return tools
+        return undefined
       },
       effect(dispose: () => unknown): unknown {
         effects.push(dispose)
         return undefined
       },
-    },
+    } as never,
     effects,
   }
 }
@@ -171,9 +169,7 @@ describe(
           }
           return undefined
         },
-        reflect: {
-          get: (name: string) => (name === 'tools' ? tools : undefined),
-        },
+        get: (name: string) => (name === 'tools' ? tools : undefined),
         effect: (dispose: () => unknown): unknown => {
           effects.push(dispose as () => unknown)
           return undefined
@@ -330,9 +326,7 @@ describe(
           register: async () => () => undefined,
         },
         systemPrompt: { section: () => undefined },
-        reflect: {
-          get: (name: string) => (name === 'tools' ? tools : undefined),
-        },
+        get: (name: string) => (name === 'tools' ? tools : undefined),
         effect: (dispose: () => unknown): unknown => {
           effects.push(dispose as () => unknown)
           return undefined

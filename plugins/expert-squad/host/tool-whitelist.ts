@@ -10,21 +10,27 @@
 // 同样 fatal。故本面：① 同步（永不返回 Promise）；② 整体 try/catch 零外抛，异常仅经
 // diag 留痕；③ 服务经 agent.ctx.tools（Agent 对象本体不挂服务）；④ 逐层可选链。
 
-/** 官方 tools 服务消费切片（restrict 结构子面）。 */
+import type { ToolRestriction } from '@deepseek-ai/dsh-tools'
+
+/** 官方 tools 服务消费切片（restrict 结构子面——filter 类型单源官方 ToolRestriction）。 */
 interface ChildToolsFace {
-  restrict(filter: object): () => void
+  restrict(filter: ToolRestriction): () => void
 }
 
-/** 子 agent ctx 消费切片（tools 具名服务 + effect disposer 缝）。 */
+/** 子 agent ctx 消费切片（tools 具名服务 + effect disposer 缝；effect 返回值本面不消费）。 */
 interface ChildCtxFace {
   tools?: ChildToolsFace
-  effect?(factory: () => () => void, label?: string): unknown
+  effect?(factory: () => () => void, label?: string): void
 }
 
-/** agent/created 载荷中的 agent 切片（只读本面消费的字段）。 */
+/** agent/created 载荷中的 agent 消费切片（官方 Agent 的 session.header / ctx 结构子面）。 */
 interface CreatedAgentFace {
   session?: { header?: { agentPreset?: string } }
   ctx?: ChildCtxFace
+}
+
+export interface AgentCreatedPayload {
+  readonly agent?: CreatedAgentFace
 }
 
 /** 白名单台账读面（ExpertPresetSync.allowOf 结构子面——undefined = 非专家/未注册）。 */
@@ -58,12 +64,12 @@ function diagSafe(diag: WhitelistDiag, event: string, message: string): void {
  * @returns 处置结果（测试断言面；生产调用方忽略）
  */
 export function applyExpertToolWhitelist(
-  payload: unknown,
+  payload: AgentCreatedPayload | null | undefined,
   allowOf: AllowLookup,
   diag: WhitelistDiag,
 ): WhitelistOutcome {
   try {
-    const agent = (payload as { agent?: CreatedAgentFace } | undefined)?.agent
+    const agent = payload?.agent
     const allow = allowOf(agent?.session?.header?.agentPreset)
     if (allow === undefined || allow.length === 0) return 'not-expert'
     const childCtx = agent?.ctx

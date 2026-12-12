@@ -129,7 +129,10 @@ describe('装配 9 员经两处注册缝注册：含未知键调用成功 + 返�
   it('注册缝名集 = 八员 + delegate_expert；逐员含未知键调用不抛且 validateJsonSchemaValue 零违规', async () => {
     const registered: ExpertToolDefinition[] = []
     const registerFace: ToolRegisterFace = {
-      register: (d) => void registered.push(d),
+      register: (d) => {
+        registered.push(d)
+        return () => undefined
+      },
     }
     registerExpertTools(registerFace, {
       registry,
@@ -212,6 +215,8 @@ describe('withUnknownKeyDrop — 执行体收到的入参不含 parameters 未�
   const seen: unknown[] = []
   const wrapped = withUnknownKeyDrop({
     ...spyDef,
+    description: 'spy tool for unknown-key drop',
+    output: { schema: { type: 'object' }, render: () => [] },
     execute: async (args: unknown) => {
       seen.push(args)
       return spyDef.execute()

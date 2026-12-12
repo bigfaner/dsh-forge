@@ -88,7 +88,9 @@ export function isSubagentAssembly(
  * @returns 注销器（未注册时 no-op）——并入插件 disposer。
  */
 export function registerCommanderSection(
-  systemPrompt: { section(section: ForgePromptSection): unknown },
+  systemPrompt: {
+    section(section: ForgePromptSection): (() => void) | undefined
+  },
   expertsPresent: () => boolean,
   diag: DiagEmit,
 ): () => void {

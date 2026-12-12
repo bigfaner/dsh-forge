@@ -11,6 +11,7 @@
 
 import { describe, expect, it, vi } from 'vitest'
 import { ToolArgsError } from '@deepseek-ai/dsh-tools'
+import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import type { SubagentActivationSpec } from '@deepseek-ai/dsh-subagent'
 import {
   createExpertTools,
@@ -20,7 +21,6 @@ import {
 import {
   createDelegateExpertTool,
   ExpertRunPanelState,
-  type DelegateRunContext,
   type SubagentsStartFace,
 } from '../host/dispatch/dispatch.js'
 import type {
@@ -96,10 +96,10 @@ function makeDelegateSpy() {
     panel: new ExpertRunPanelState(),
     provider: 'spawn',
   })
-  const exec: DelegateRunContext = {
-    agent: { session: { id: 'parent-session' } } as never,
+  const exec = {
+    agent: { session: { id: 'parent-session' } },
     signal: new AbortController().signal,
-  }
+  } as ToolRunContext
   return { tool, startActivation, exec }
 }
 

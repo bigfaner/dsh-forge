@@ -20,7 +20,9 @@ const EXPERT_REASONING_LEVELS: readonly ExpertReasoning[] = [
   'high',
 ]
 
-function isExpertReasoning(v: unknown): v is ExpertReasoning {
+function isExpertReasoning(
+  v: FrontmatterValue | undefined,
+): v is ExpertReasoning {
   return (
     typeof v === 'string' &&
     (EXPERT_REASONING_LEVELS as readonly string[]).includes(v)
@@ -47,11 +49,20 @@ export interface ExpertRecord {
   reasoning?: ExpertReasoning
 }
 
+interface FrontmatterRecord extends Record<string, FrontmatterValue> {}
+type FrontmatterValue =
+  | string
+  | number
+  | boolean
+  | null
+  | readonly FrontmatterValue[]
+  | FrontmatterRecord
+
 type ExpertParseResult =
   | { ok: true; record: ExpertRecord }
   | { ok: false; reason: string }
 
-function isStringArray(v: unknown): v is string[] {
+function isStringArray(v: FrontmatterValue | undefined): v is string[] {
   return Array.isArray(v) && v.every((x) => typeof x === 'string')
 }
 
@@ -72,7 +83,7 @@ export function parseExpertFile(
   filePath: string,
   content: string,
 ): ExpertParseResult {
-  let data: Record<string, unknown>
+  let data: Record<string, FrontmatterValue>
   let personaMd: string
   try {
     const parsed = matter(content)
@@ -113,16 +124,20 @@ export function parseExpertFile(
     }
   }
 
-  if (data.skills !== undefined && !isStringArray(data.skills)) {
+  const skills = data.skills
+  if (skills !== undefined && !isStringArray(skills)) {
     return { ok: false, reason: `${filePath}: 字段 skills 非字符串数组` }
   }
-  if (data.model !== undefined && typeof data.model !== 'string') {
+  const model = data.model
+  if (model !== undefined && typeof model !== 'string') {
     return { ok: false, reason: `${filePath}: 字段 model 非字符串` }
   }
-  if (data.provider !== undefined && typeof data.provider !== 'string') {
+  const provider = data.provider
+  if (provider !== undefined && typeof provider !== 'string') {
     return { ok: false, reason: `${filePath}: 字段 provider 非字符串` }
   }
-  if (data.reasoning !== undefined && !isExpertReasoning(data.reasoning)) {
+  const reasoning = data.reasoning
+  if (reasoning !== undefined && !isExpertReasoning(reasoning)) {
     return {
       ok: false,
       reason: `${filePath}: 字段 reasoning 非法（须为 ${EXPERT_REASONING_LEVELS.join('|')}）`,
@@ -140,10 +155,10 @@ export function parseExpertFile(
       description: normalizeEscapedNewlines(description),
       personaMd: normalizeEscapedNewlines(personaMd),
       tools,
-      skills: data.skills ?? [],
-      ...(data.model !== undefined ? { model: data.model } : {}),
-      ...(data.provider !== undefined ? { provider: data.provider } : {}),
-      ...(data.reasoning !== undefined ? { reasoning: data.reasoning } : {}),
+      skills: skills ?? [],
+      ...(model !== undefined ? { model } : {}),
+      ...(provider !== undefined ? { provider } : {}),
+      ...(reasoning !== undefined ? { reasoning } : {}),
     },
   }
 }

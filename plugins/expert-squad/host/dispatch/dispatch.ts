@@ -26,6 +26,8 @@ import type {
   SubagentRunEndInfo,
   SubagentRuntime,
 } from '@deepseek-ai/dsh-subagent'
+import type { SessionStore } from '@deepseek-ai/dsh-session'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { defineTool, type InferValue } from '@deepseek-ai/dsh-tools'
 import type { ExpertsService } from '../registry.js'
 import type { DiagEmit } from '../registry.js'
@@ -65,13 +67,8 @@ export interface SubagentEventsFace {
   ): () => void
 }
 
-/** 官方会话存储读缝窄面（ctx.sessions SessionStore.get——按 childId 借子会话，读事件快照取终止码）。 */
-export interface ChildSessionStoreFace {
-  /** 按 id 借会话；未在留/非本进程 = undefined（官方 SessionStore.get 同型窄面）。 */
-  get(
-    id: string,
-  ): { snapshotEvents(from?: unknown): readonly unknown[] } | undefined
-}
+/** 官方会话存储读面（ctx.sessions SessionStore Pick——按 childId 借子会话取终止码）。 */
+export type ChildSessionStoreFace = Pick<SessionStore, 'get'>
 
 /** 委派工具的执行上下文子面（官方 ToolRunContext 消费字段子面）。 */
 export interface DelegateRunContext {
@@ -155,22 +152,18 @@ function readChildErrorCode(
 ): string | undefined {
   if (sessions === undefined) return undefined
   try {
-    const session = sessions.get(childId)
+    // childId = subagent/end 事件携带的会话 id 字符串（官方 brand 位收口——单断言）。
+    const session = sessions.get(childId as SessionId)
     if (session === undefined || typeof session.snapshotEvents !== 'function')
       return undefined
     const events = session.snapshotEvents()
     for (let i = events.length - 1; i >= 0; i--) {
-      const event = events[i] as
-        | {
-            type?: unknown
-            data?: { reason?: { kind?: unknown; error?: { code?: unknown } } }
-          }
-        | undefined
-      if (event?.type !== 'turn/end') continue
-      const reason = event.data?.reason
-      if (reason?.kind !== 'error') return undefined // 末条 turn/end 非 error = 无终止码可取
-      const code = reason.error?.code
-      return typeof code === 'string' && code.length > 0 ? code : undefined
+      const event = events[i]!
+      if (event.type !== 'turn/end') continue
+      const reason = event.data.reason
+      if (reason.kind !== 'error') return undefined // 末条 turn/end 非 error = 无终止码可取
+      const code = reason.error.code
+      return code.length > 0 ? code : undefined
     }
     return undefined
   } catch {

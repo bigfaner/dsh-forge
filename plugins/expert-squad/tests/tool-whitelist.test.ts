@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   applyExpertToolWhitelist,
   type AllowLookup,
+  type AgentCreatedPayload,
 } from '../host/tool-whitelist.js'
 
 const ALLOW: readonly string[] = ['read', 'grep', 'knowledge_search']
@@ -119,7 +120,11 @@ describe('applyExpertToolWhitelist（非专家子会话——零动作）', () =
       )?.agent?.ctx?.tools
       const restrictSpy = vi.fn(() => () => {})
       if (tools) (tools as { restrict: unknown }).restrict = restrictSpy
-      const out = applyExpertToolWhitelist(payload, lookup, diag)
+      const out = applyExpertToolWhitelist(
+        payload as AgentCreatedPayload,
+        lookup,
+        diag,
+      )
       expect(out).toBe('not-expert')
       expect(restrictSpy).not.toHaveBeenCalled()
       expect(diag).not.toHaveBeenCalled()
@@ -162,7 +167,7 @@ describe('applyExpertToolWhitelist（畸形载荷与 fail-open——崩溃判例
           tools: { restrict: () => () => {} },
           ctx: {},
         },
-      },
+      } as never,
       allowOf(),
       diag,
     )

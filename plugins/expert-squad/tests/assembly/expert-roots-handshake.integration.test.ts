@@ -58,6 +58,10 @@ async function bootSquad(bus: {
 }): Promise<{ experts: ExpertsService; effects: Array<() => unknown> }> {
   let experts: ExpertsService | undefined
   const effects: Array<() => unknown> = []
+  const onFace = bus.on as unknown as (
+    event: string,
+    listener: (...args: unknown[]) => unknown,
+  ) => unknown
   await expertSquadPlugin({
     connection: {
       fetch: {
@@ -70,10 +74,8 @@ async function bootSquad(bus: {
         return () => {}
       },
     },
-    on: bus.on as unknown as (
-      event: string,
-      listener: (...args: unknown[]) => unknown,
-    ) => unknown,
+    on: onFace,
+    events: { on: onFace },
     emit: bus.emit as unknown as (event: string, ...args: unknown[]) => unknown,
     effect: (dispose: () => unknown): unknown => {
       effects.push(dispose)

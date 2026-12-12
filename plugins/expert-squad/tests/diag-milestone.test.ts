@@ -75,8 +75,6 @@ function makeWorkspace(): string {
   return wsDir
 }
 
-type PluginCtx = Parameters<typeof expertSquadPlugin>[0]
-
 /** 装配插件（与 host 同径：connection 在场，storage/tools 缺席降级），捕获 diag/log 发射。 */
 async function boot(): Promise<{
   routes: FetchRouteLike[]
@@ -84,7 +82,7 @@ async function boot(): Promise<{
 }> {
   const routes: FetchRouteLike[] = []
   const diags: DiagPayload[] = []
-  const ctx: PluginCtx = {
+  const ctx = {
     connection: {
       fetch: {
         register: (route: FetchRouteLike): unknown => {
@@ -111,7 +109,7 @@ async function boot(): Promise<{
       pendingEffects.push(dispose)
       return undefined
     },
-  }
+  } as never
   await expertSquadPlugin(ctx)
   return { routes, diags }
 }

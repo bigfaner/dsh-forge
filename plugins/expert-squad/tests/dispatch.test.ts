@@ -11,6 +11,7 @@ import {
   assertObjectJsonSchema,
   assertSupportedJsonSchema,
 } from '@deepseek-ai/dsh-tools'
+import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import type {
   SubagentActivationSpec,
   SubagentRunEndInfo,
@@ -73,8 +74,8 @@ const baseEntry: ExpertEntry = {
 const parentAgent = { session: { id: 'parent-session' } } as never
 const signal = new AbortController().signal
 
-function makeExec(overrides?: Partial<DelegateRunContext>): DelegateRunContext {
-  return { agent: parentAgent, signal, ...overrides }
+function makeExec(overrides?: Partial<DelegateRunContext>): ToolRunContext {
+  return { agent: parentAgent, signal, ...overrides } as ToolRunContext
 }
 
 /** 捕获 startActivation 请求的 fake 正门（发布点即 resolve）。 */
@@ -551,7 +552,7 @@ describe('bug 819ea945: subagent/end error 取码透传与兜底', () => {
       },
     }
     const dispose = observeSubagentEnd(events, panel, {
-      ...(sessions !== undefined ? { sessions } : {}),
+      ...(sessions !== undefined ? { sessions: sessions as never } : {}),
       ...(diag !== undefined ? { diag: diag as never } : {}),
     })
     return { panel, listeners, dispose }

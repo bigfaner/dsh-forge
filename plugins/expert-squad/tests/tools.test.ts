@@ -26,7 +26,9 @@ import {
   registerExpertTools,
   type AgentPresetsFace,
   type ExpertToolDefinition,
+  type SkillsListFace,
 } from '../host/tools.js'
+import type { SkillViewOptions } from '@deepseek-ai/dsh-skill'
 import {
   EXCLUDED_EXPERT_TOOL_NAMES,
   EXPERT_BUILTIN_QUERY_TOOLS,
@@ -34,7 +36,7 @@ import {
 import { ExpertsRegistry } from '../host/registry.js'
 
 /** 缺省 skills 取数面（deps.skills 类型必填后的中性替身——本用例不触达该依赖位）。 */
-const ABSENT_SKILLS = () => ({ list: async () => [] })
+const ABSENT_SKILLS = () => ({ list: async () => [] }) as SkillsListFace
 /** 缺省 agentPresets 取数面（deps.agentPresets 类型必填后的中性替身——本用例不触达该依赖位）。 */
 const ABSENT_PRESETS = () =>
   ({
@@ -140,7 +142,12 @@ describe('官方注册面契约：8 员工具定义可被 ctx.tools.register 接
     const registered: ExpertToolDefinition[] = []
     expect(() =>
       registerExpertTools(
-        { register: (d) => void registered.push(d) },
+        {
+          register: (d) => {
+            registered.push(d)
+            return () => undefined
+          },
+        },
         {
           skills: ABSENT_SKILLS,
           agentPresets: ABSENT_PRESETS,
@@ -825,11 +832,11 @@ describe('list_tools / list_skills — 白名单键名取数面', () => {
   it('list_skills 在场：经 skills face list({cwd}) 求值（调用点现查）', async () => {
     const listed: { cwd: string }[] = []
     const face = {
-      list: async (opts: { cwd: string }) => {
-        listed.push(opts)
+      list: async (opts: SkillViewOptions) => {
+        if (opts.cwd !== undefined) listed.push({ cwd: opts.cwd })
         return [{ name: 'review', description: 'Review skill.' }]
       },
-    }
+    } as never
     const tools = Object.fromEntries(
       createExpertTools({
         agentPresets: ABSENT_PRESETS,
@@ -980,17 +987,22 @@ describe('list_tools / list_skills — 全模式并集视图（bug 6337a936）',
       createExpertTools({
         registry,
         userRoot: () => userRoot,
-        skills: () => ({
-          list: async (opts: { cwd: string; scope?: object }) => {
-            calls.push(opts)
-            if (opts.scope === undefined)
-              return [{ name: 'review', description: 'global review' }]
-            return [
-              { name: 'review', description: 'hr review' },
-              { name: 'roundtable', description: 'hr roundtable' },
-            ]
-          },
-        }),
+        skills: () =>
+          ({
+            list: async (opts: SkillViewOptions) => {
+              if (opts.cwd !== undefined)
+                calls.push({
+                  cwd: opts.cwd,
+                  ...(opts.scope !== undefined ? { scope: opts.scope } : {}),
+                })
+              if (opts.scope === undefined)
+                return [{ name: 'review', description: 'global review' }]
+              return [
+                { name: 'review', description: 'hr review' },
+                { name: 'roundtable', description: 'hr roundtable' },
+              ]
+            },
+          }) as never,
         agentPresets: () => presets.face,
       }).map((t) => [t.name, t]),
     )

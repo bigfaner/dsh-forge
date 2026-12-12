@@ -34,6 +34,7 @@ async function apply(
       provide: (): unknown => undefined,
       get: (name: string) => (name === 'experts' ? expertsOf() : undefined),
     },
+    get: (name: string) => (name === 'experts' ? expertsOf() : undefined),
     emit: (_event: string, ...args: unknown[]) => {
       const payload = args[0] as
         | { level?: string; message?: string }

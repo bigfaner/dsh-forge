@@ -29,8 +29,8 @@ interface ExpertWatchOptions {
   onInvalidated: Invalidate
   /** 降级 warn 发射面（装配层接 diag 面；诊断发射纪律——本模块不直落 console）。 */
   onWarn: (message: string) => void
-  /** watcher 错误 / 重挂失败上报（缺省吞掉）。 */
-  onError?: (error: unknown) => void
+  /** watcher 错误 / 重挂失败上报（缺省吞掉；载荷 = 归一后的 Error 对象）。 */
+  onError?: (error: Error) => void
   /** awaitWriteFinish 写稳定窗口（ms）；测试可调小。 */
   stabilityThresholdMs?: number
   /** awaitWriteFinish 轮询间隔（ms）。 */
@@ -134,8 +134,20 @@ export function isOffChainDirectory(
   return false
 }
 
+interface FsObservedRecord extends Record<string, FsObservedValue> {}
+export type FsObservedValue =
+  | string
+  | number
+  | boolean
+  | null
+  | undefined
+  | readonly FsObservedValue[]
+  | FsObservedRecord
+
 /** fs/observed actor 是否为首方变更工具（edit/write，语义同 skill-filesystem）。 */
-function mutationToolName(actor: unknown): 'edit' | 'write' | undefined {
+function mutationToolName(
+  actor: FsObservedValue,
+): 'edit' | 'write' | undefined {
   if (
     actor === undefined ||
     actor === null ||
@@ -144,7 +156,7 @@ function mutationToolName(actor: unknown): 'edit' | 'write' | undefined {
   ) {
     return undefined
   }
-  const value = (actor as { name: unknown }).name
+  const value = actor.name
   return value === 'edit' || value === 'write' ? value : undefined
 }
 
@@ -160,7 +172,11 @@ export interface FsObservedTarget {
  */
 export function makeFsObservedInvalidator(
   manager: Pick<ExpertWatchManager, 'observeHostMutation'>,
-): (target: FsObservedTarget, observation: unknown, actor: unknown) => void {
+): (
+  target: FsObservedTarget,
+  observation: FsObservedValue,
+  actor: FsObservedValue,
+) => void {
   return (target, _observation, actor) => {
     if (mutationToolName(actor) === undefined) return
     manager.observeHostMutation(target.displayPath)
@@ -187,7 +203,7 @@ export class ExpertWatchManager {
         try {
           await this.openWatcher(root)
         } catch (error) {
-          this.reportError(root, error)
+          this.reportError(root, errMessage(error))
         }
       }),
     )
@@ -213,12 +229,10 @@ export class ExpertWatchManager {
     await Promise.all(closing)
   }
 
-  private reportError(root: ExpertRoot, error: unknown): void {
+  private reportError(root: ExpertRoot, message: string): void {
     if (this.closing) return
     this.options.onError?.(
-      new Error(
-        `expert-squad: watcher for ${root.dir} failed: ${errMessage(error)}`,
-      ),
+      new Error(`expert-squad: watcher for ${root.dir} failed: ${message}`),
     )
   }
 
@@ -307,7 +321,7 @@ export class ExpertWatchManager {
     }
     watcher.on('error', (error) => {
       if (this.closing) return
-      this.reportError(root, error)
+      this.reportError(root, errMessage(error))
       this.queueInvalidation()
       void this.scheduleRewatch(root)
     })
@@ -342,7 +356,7 @@ export class ExpertWatchManager {
     try {
       await this.openWatcher(root)
     } catch (error) {
-      this.reportError(root, error)
+      this.reportError(root, errMessage(error))
       return
     }
     this.queueInvalidation()

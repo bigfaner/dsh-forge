@@ -303,9 +303,11 @@ export async function scanExpertRoots(
 function freezeMap<K, V>(map: Map<K, V>, what: string): ReadonlyMap<K, V> {
   const mutators = ['set', 'delete', 'clear'] as const
   for (const m of mutators) {
-    ;(map as unknown as Record<string, () => never>)[m] = () => {
-      throw new Error(`${what}快照不可变——换代请重新 scanExpertRoots`)
-    }
+    Object.defineProperty(map, m, {
+      value: () => {
+        throw new Error(`${what}快照不可变——换代请重新 scanExpertRoots`)
+      },
+    })
   }
   return Object.freeze(map)
 }

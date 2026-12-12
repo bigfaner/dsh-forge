@@ -24,8 +24,12 @@
 // 同步语义：同指纹跳过（幂等短路）；内容变更换代（dispose 旧 + register 新）；
 // 禁用/移除撤行；注册/求交失败 = diag warn 跳过该专家，不炸同步、不阻载插件。
 
-import type { PresetDefinition } from '@deepseek-ai/dsh-agent-preset-registry'
+import type {
+  AgentPresetRegistry,
+  PresetDefinition,
+} from '@deepseek-ai/dsh-agent-preset-registry'
 import { composePersonaText } from '@dsh-forge/lib-api/subagent-assemble'
+import { errMessage } from '@dsh-forge/lib-util'
 import type { ExpertEntry, ExpertsService } from './registry.js'
 import type { DiagEmit } from './registry.js'
 import { resolveToolAllow, type KnownToolsProbe } from './dispatch/compose.js'
@@ -37,10 +41,8 @@ export const EXPERT_PERSONA_ROW_NAME = '@deepseek-ai/dsh-persona' as const
 /** preset 行 disposer 面（官方 register 返回——declaring plugin owns it）。 */
 type PresetRowDisposer = () => Promise<void>
 
-/** 官方 agentPresets 注册面窄型（AgentPresetRegistry.register 结构子面）。 */
-export interface PresetRegistryFace {
-  register(definition: PresetDefinition): Promise<PresetRowDisposer>
-}
+/** 官方 agentPresets 注册面（AgentPresetRegistry.register——type-only Pick 派生，不手抄签名）。 */
+export type PresetRegistryFace = Pick<AgentPresetRegistry, 'register'>
 
 /** 专家 preset 子树的行集（纯函数——persona + 模型工具行全集；白名单不在此落）。 */
 function expertPresetRows(entry: ExpertEntry): PresetDefinition['plugins'] {
@@ -140,11 +142,11 @@ export class ExpertPresetSync {
     for (const [key, row] of this.live.entries()) {
       if (desired.has(key)) continue
       this.live.delete(key)
-      await row.dispose().catch((error: unknown) => {
+      await row.dispose().catch((error) => {
         this.deps.diag(
           'warn',
           'expert-squad-preset-dispose-fail',
-          `preset 行撤行失败（expert=${key}）: ${String((error as Error)?.message ?? error)}`,
+          `preset 行撤行失败（expert=${key}）: ${errMessage(error)}`,
         )
       })
     }

@@ -57,16 +57,16 @@ function makeWorkspace(): string {
 
 interface Wiring {
   routes: FetchRouteLike[]
-  observedHandlers: Array<(...args: unknown[]) => unknown>
+  observedHandlers: ObservedHandler[]
 }
 
-type CtxWithOn = Parameters<typeof expertSquadPlugin>[0]
+type ObservedHandler = (...args: unknown[]) => unknown
 
 /** 装配插件（与 host 同径：connection 在场，storage/tools 缺席降级），收集 fs/observed 监听。 */
 async function boot(): Promise<Wiring> {
   const routes: FetchRouteLike[] = []
-  const observedHandlers: Array<(...args: unknown[]) => unknown> = []
-  const ctx: CtxWithOn = {
+  const observedHandlers: ObservedHandler[] = []
+  const ctx = {
     connection: {
       fetch: {
         register: (route: FetchRouteLike): unknown => {
@@ -85,7 +85,7 @@ async function boot(): Promise<Wiring> {
       register: async () => async (): Promise<void> => undefined,
     },
     systemPrompt: { section: () => undefined },
-    on: (event, listener) => {
+    on: (event: string, listener: ObservedHandler) => {
       if (event === 'fs/observed') observedHandlers.push(listener)
       return () => {}
     },
@@ -93,7 +93,7 @@ async function boot(): Promise<Wiring> {
       pendingEffects.push(dispose)
       return undefined
     },
-  }
+  } as never
   await expertSquadPlugin(ctx)
   return { routes, observedHandlers }
 }

@@ -14,13 +14,13 @@
 
 import { join, resolve, sep } from 'node:path'
 import { mkdir, writeFile } from 'node:fs/promises'
-import type { Domain } from '@deepseek-ai/dsh-storage-domain'
-import type { AgentPresetRegistry } from '@deepseek-ai/dsh-agent-preset-registry'
-import type { SkillRegistry } from '@deepseek-ai/dsh-skill'
-import type { SubagentRuntime } from '@deepseek-ai/dsh-subagent'
+import type { SubagentRunEndInfo } from '@deepseek-ai/dsh-subagent'
+import type { ToolsService } from '@deepseek-ai/dsh-tools'
+import type { Context, Volatile } from '@deepseek-ai/cordis'
+import type { HostConnectionHandle } from '@deepseek-ai/dsh-client-connection'
 import type { ForgeDirs } from '@dsh-forge/lib-path'
-import type { Volatile } from '@deepseek-ai/cordis'
 import Schema from '@deepseek-ai/schemastery'
+import { errMessage } from '@dsh-forge/lib-util'
 import { parseExpertFile } from './store/frontmatter.js'
 import {
   ExpertsRegistry,
@@ -35,11 +35,10 @@ import {
 } from './registry.js'
 import {
   registerExpertSquadRoutes,
-  type ConnectionLike,
   type DelegateAssemblyState,
 } from './routes.js'
 import { ExpertSquadState, expertSquadStateDomainSpec } from './state.js'
-import { ExpertPresetSync, type PresetRegistryFace } from './preset-rows.js'
+import { ExpertPresetSync } from './preset-rows.js'
 import { applyExpertToolWhitelist } from './tool-whitelist.js'
 import {
   EXCLUDED_EXPERT_TOOL_NAMES,
@@ -51,7 +50,7 @@ import {
   serializeExpertMd,
   unionSkillsCatalog,
   unionToolsCatalog,
-  type ToolRegisterFace,
+  type ToolsSchemasReader,
 } from './tools.js'
 import {
   ExpertRunPanelState,
@@ -59,6 +58,7 @@ import {
   registerDelegateExpertTool,
   type ChildSessionStoreFace,
   type SubagentEventsFace,
+  type SubagentsStartFace,
 } from './dispatch/dispatch.js'
 import {
   INSTANCE_ID_PLUGIN_FALLBACK,
@@ -68,14 +68,12 @@ import {
   resolveUserExpertsRoot,
   type ExpertRoot,
 } from './store/scan.js'
-import {
-  registerCommanderSection,
-  type ForgePromptSection,
-} from './prompt/commander.js'
+import { registerCommanderSection } from './prompt/commander.js'
 import {
   ExpertWatchManager,
   makeFsObservedInvalidator,
   type FsObservedTarget,
+  type FsObservedValue,
 } from './store/watch.js'
 
 /** 包名（实例 ID 前缀——本包 experts/ 随包档案的实例 ID = `@dsh-forge/expert-squad#键`）。 */
@@ -95,8 +93,8 @@ export const EXPERT_SQUAD_DIR_ENTRIES = {
     description:
       '用户层专家目录（{forge.home}/experts——recruit_expert target=user 落点）',
     deps: ['forge.home'],
-    resolve: (deps: { 'forge.home': string }): string =>
-      join(deps['forge.home'], 'experts'),
+    resolve: (deps: Record<string, string>): string =>
+      join(deps['forge.home']!, 'experts'),
   },
 } as const satisfies Partial<ForgeDirs>
 
@@ -159,9 +157,10 @@ const reasoningSchema = Schema.union([
   Schema.const('high'),
 ])
 
-// 显式注解（TS2883）：Schema.dict 推断类型引用 cosmokit Dict，声明发射不可移植——
-// 以全局 Schemastery 宽型注解收口（Config 静态位消费，运行期校验不受影响）。
-const expertSquadConfig: Schemastery<any, any, any> = Schema.object({
+// 显式注解（TS2742 声明发射收口）：Schema.dict 推断类型引用 cosmokit Dict，声明发射
+// 不可移植——以官方 Schemastery 宽型注解收口（泛型位走官方默认值，Config 静态位消费，
+// 运行期校验不受影响）。
+const expertSquadConfig: Schemastery = Schema.object({
   /** 全局默认 Agent 选项（优先级链 ③ 基座；各字段可缺省 = 该层不生效） */
   defaultAgentOptions: Schema.object({
     provider: Schema.string(),
@@ -192,7 +191,6 @@ import {
   onForgeExpertListQuery,
   onForgeExpertProfileQuery,
   onForgeExpertRootDeclared,
-  type DirKeysEntryLocal,
   type DirKeysHandshakeDiagLine,
   type ExpertProfileMiss,
   type PluginEventOn,
@@ -207,64 +205,26 @@ interface ExpertSquadPluginConfig {
   comboMark?: boolean
 }
 
-/** storage 服务窄面（官方 ctx.storage.domain.open 正门——state.test 同径）。 */
-interface StorageFace {
-  readonly domain: {
-    open(
-      spec: typeof expertSquadStateDomainSpec,
-    ): Promise<Domain<typeof expertSquadStateDomainSpec>>
+/** Context 同形扩充（AGENTS 1.5）：dshHomePath 官方登记在未安装的 dsh-app-boot、
+ *  fs/observed 在未安装的 dsh-fs——以消费切片同形扩充；其余由官方包自身承担。 */
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    /** 官方 dshHomePath 服务（@deepseek-ai/dsh-home-paths 函数签名同形）。 */
+    dshHomePath?: typeof import('@deepseek-ai/dsh-home-paths').dshHomePath
+  }
+  interface Events {
+    /** fs/observed 三参事件窄面（官方 dsh-fs 事件域——observation 本插件不消费）。 */
+    'fs/observed': (
+      target: FsObservedTarget,
+      observation: FsObservedValue,
+      actor: FsObservedValue,
+    ) => void
   }
 }
 
-/** dsh tools 服务窄面（官方 ToolRuntime.register 正门——D1 注册面零改动）。 */
-interface ExpertSquadToolsFace extends ToolRegisterFace {
-  /** 官方目录视图（ToolRuntime.schemas(scope?)——无 scope 全局视图，携 preset
-   *  scope key = 该 preset 装配面视图；list_tools 全模式并集取数面，bug 6337a936）。 */
-  schemas?(
-    scope?: unknown,
-  ): readonly { readonly name: string; readonly description?: string }[]
-}
-
-/** 官方 agentPresets 服务窄面（ctx.agentPresets——@deepseek-ai/dsh-agent-preset-registry
- *  AgentPresetRegistry type-only import Pick 派生（AGENTS 1.5，同 subagents/skills
- *  先例——官方签名漂移由 tsc 兜底）：list() 枚举全部 preset（委派 presetProbe 名册面，
- *  broken 行剔除）+ acquireScope() 取每模式 scope 租约（`{key: ScopeKey} & AsyncDisposable`，
- *  用后 dispose）+ register() 程序化预注册专家 preset 行（fix-1 agentPreset 注入通道，
- *  官方 definition.d.ts：declaring plugin owns the disposer）；全模式并集枚举缝）。 */
-type ExpertSquadAgentPresetsFace = Pick<
-  AgentPresetRegistry,
-  'list' | 'acquireScope' | 'register'
->
-
-/** 宿主 ctx 窄面（结构同型——本装配缝只消费 storage/connection/tools/subagents/effect/on）。
- *  subagents = 官方具名正门（bug 5a1e1132：@deepseek-ai/dsh-subagent 经 cordis Context
- *  模块扩充声明 `subagents: SubagentRuntime` 非可选，宿主恒供 → 静态 inject + 直取；
- *  AGENTS 1.5——type-only import 保全量类型安全，不再 reflect 字符串键丢类型取法）。 */
-interface ExpertSquadCtx {
-  readonly storage?: StorageFace
-  /** 必要依赖（硬声明，inject 名单内——缺席判定/形状校验整支删，直接取成员）。 */
-  readonly connection: ConnectionLike
-  readonly tools?: ExpertSquadToolsFace
-  /** 官方 subagent 服务正门（inject: ["subagents"]——必要依赖硬声明直取）。 */
-  readonly subagents: Pick<SubagentRuntime, 'startActivation'>
-  /** 官方会话存储可选服务（AGENTS 1.6，同 storage 先例——不经 inject 名单声明，
-   *  dsh-session 缺席时插件照常装配）：装配期经 reflect.get 惰性取 + try/catch 包裹；
-   *  bug 819ea945 取码缝：按 childId 借子会话读末条 turn/end 终止码；
-   *  缺席/抛错/形状漂移 = 取码路径不接线，恒走兜底文案（warn 留痕）。 */
-  readonly sessions?: ChildSessionStoreFace
-  /** 官方 skill 目录正门（inject: ["skills"]——必要依赖硬声明直取）。 */
-  readonly skills: Pick<SkillRegistry, 'list'>
-  /** 官方 agent preset 目录正门（inject: ["agentPresets"]——必要依赖硬声明直取）。 */
-  readonly agentPresets: ExpertSquadAgentPresetsFace
-  /** 宿主事件总线（fs/observed 通道二挂点；缺席 → 通道二降级跳过，通道一照常）——lib-api PluginEventOn 类型化形状（bug ddc4c3de）。 */
-  readonly on?: PluginEventOn
-  /** 宿主事件总线 emit 面（diag/log 诊断事件域发射；缺席 → console 兜底）。 */
-  emit?(event: string, ...args: unknown[]): unknown
-  /** 官方 systemPrompt 段注册缝（forge:commander 段正门——prompt-consolidation 4.2
-   *  段归属迁入本插件；必要依赖硬声明直取）。 */
-  readonly systemPrompt: { section(section: ForgePromptSection): unknown }
-  effect(dispose: () => unknown): unknown
-}
+/** dsh tools 服务消费窄面（Pick 自官方 ToolRuntime）。全仓联合编译下 dsh-tools 按
+ *  peer 组合分裂多实例——取法走 get 的 string 键重载 + 本面注解，零跨实例类型耦合。 */
+type ExpertSquadToolsFace = Pick<ToolsService, 'register' | 'schemas'>
 
 /** 三层 root（D3/D4 + 本裁决：无 worktree 层——project 层锚项目根）：fetch 路由的
  *  workspace 参数 = 面板当前选中工作区（可为链接 worktree）；project 层经
@@ -325,45 +285,34 @@ function expertProfileOf(entry: ExpertEntry): ExpertProfile {
   }
 }
 
-/** 可选服务读取（守卫外取法：reflect.get 缺席返 undefined；异常吞为缺席）。
- *  清扫留档（用户裁决 2026-10-25，具名服务优先）：本函数现仅存 storage/tools 两个
- *  调用点，均为「官方有具名正门、结构上只能守卫外惰性取」——
- *  · storage：官方 dsh-storage 声明 `storage: Storage` 正门，但宿主组合不供本服务
- *    （可选消费），cordis 4.0.4 无 '?' 可选 inject 后缀，静态声明会使 fiber 在缺席
- *    环境永久 pending（plugin-forge faces.ts forgeSettings 先例同因）；
- *  · tools：官方 dsh-tools 声明 `tools: ToolRuntime` 正门，但本插件按可选消费
- *    （缺席 fail-soft 跳过注册），同 fiber-pending 成因。
- *  subagents / skills 不在此列：官方声明非可选、宿主恒供，均已改具名正门直取
- *  （inject 边——subagents 见 bug 5a1e1132，skills 同先例）。 */
-function readOptionalService(ctx: ExpertSquadCtx, name: string): unknown {
-  try {
-    return (ctx as { reflect?: { get(name: string): unknown } }).reflect?.get(
-      name,
-    )
-  } catch {
-    return undefined
-  }
+/** forge 事件族挂接桥：官方 ctx.on 键位收窄 keyof Events——经 EventsService.on 的
+ *  string 键重载落到同一事件总线；宿主形状缺席 = undefined。 */
+function forgeEventOn(ctx: Context): PluginEventOn | undefined {
+  const on = ctx.events?.on.bind(ctx.events)
+  return typeof on === 'function' ? on : undefined
 }
 
 /** host face（Plugin.Function apply；async——state 面（可选）就绪后路由族注册）。
- *  静态 inject：cordis 守卫要求声明注入边方可读 ctx.storage / ctx.connection
- *  （缺声明 = apply 期 `cannot get property ... without inject`——client 侧同因）。
- *  inject：connection（宿主组合恒在场）+ subagents（官方具名正门，bug 5a1e1132——
- *  非可选声明，宿主恒供）+ skills（同先例，candidates 读口）+ agentPresets（同先例，
- *  list_tools/list_skills 全模式并集枚举缝，bug 6337a936）；storage 宿主组合不供
- *  （presence 探测降级——registry FMEA：state 缺席 = 启停内存态、重启回全启用，
- *  §AD2 降级语义）。 */
+ *  静态 inject：cordis 守卫要求声明注入边方可读 ctx.connection / ctx.systemPrompt
+ *  等具名服务。inject：connection（宿主组合恒在场）+ subagents（官方具名正门，
+ *  bug 5a1e1132——非可选声明，宿主恒供）+ skills（同先例，candidates 读口）+
+ *  agentPresets（同先例，list_tools/list_skills 全模式并集枚举缝，bug 6337a936）；
+ *  storage/sessions/tools 为可降级服务（AGENTS 1.6：不在 inject 名单声明——缺席
+ *  fail-soft 降级，消费点经 ctx.get(name, false) 现查不缓存；storage 宿主组合不供
+ *  ——registry FMEA：state 缺席 = 启停内存态、重启回全启用，§AD2 降级语义）。 */
 async function expertSquadPlugin(
-  ctx: ExpertSquadCtx,
+  ctx: Context,
   config?: ExpertSquadPluginConfig,
 ): Promise<void> {
   // INV-3 安装互斥 loud-fail 守卫（bug ef3e92ea）——任何装配副作用之前首查。
   // 守卫段同步完成（M2 在场问询双向）：先挂本件应答监听（按被问名字自证在场），
   // 再经 bail 问询 forge 裁决——全程不跨 await（async apply 的守卫段整体在首个
   // await——storage.domain.open——之前）。
-  const presenceOn = (ctx as { readonly on?: PluginEventOn }).on
-  if (typeof presenceOn === 'function') {
-    answerForgePluginPresenceQueries(presenceOn.bind(ctx), 'expert-squad')
+  // 事件总线：具名事件域经官方 ctx.on 正门；forge 事件族经 forgeEventOn 桥接；缺席 = 降级留痕。
+  const presenceBridge =
+    typeof ctx.on === 'function' ? forgeEventOn(ctx) : undefined
+  if (presenceBridge !== undefined) {
+    answerForgePluginPresenceQueries(presenceBridge, 'expert-squad')
   }
   assertInstallMutex(
     ctx,
@@ -371,7 +320,7 @@ async function expertSquadPlugin(
     '@dsh-forge/expert-squad',
     forgePresenceProbeOf(ctx),
   )
-  const connection = ctx.connection
+  const connection: HostConnectionHandle = ctx.connection
 
   // 插件 Config 二字段现读面（volatile 引用 .get() 现读快照——registry 每次取用现取，
   // volatile 变更零接线即热生效；settings 服务/配置缺席 = 字段缺席，取用照常）。
@@ -402,11 +351,7 @@ async function expertSquadPlugin(
   // emit/on 面缺席或广播抛错 = 零生效零抛 + warn 留痕，不阻载。
   declareDirKeysHandshake({
     declarer: DIR_KEYS_DECLARER,
-    // 活引用宽化（条目 resolve 泛型档 → DirKeysEntryLocal 松散档——进程内活引用）
-    entries: EXPERT_SQUAD_DIR_ENTRIES as unknown as Record<
-      string,
-      DirKeysEntryLocal
-    >,
+    entries: EXPERT_SQUAD_DIR_ENTRIES,
     bus: ctx,
     diag: (line) => expertSquadDirKeysDiag(line, diag),
   })
@@ -437,7 +382,7 @@ async function expertSquadPlugin(
   }
   let registryForRef: (workspace: string) => Promise<ExpertsRegistry> = () =>
     Promise.reject(new Error('expert registry 未就绪（装配段尚未构建）'))
-  const busOn = typeof ctx.on === 'function' ? ctx.on.bind(ctx) : undefined
+  const busOn = forgeEventOn(ctx)
   if (busOn === undefined) {
     diag(
       'warn',
@@ -480,10 +425,10 @@ async function expertSquadPlugin(
   }
 
   let state: ExpertSquadState | undefined
-  // storage = 可选服务（宿主组合不供）：ctx.storage 属性读被 cordis 守卫拦截
+  // storage = 可降级服务（宿主组合不供）：ctx.storage 属性读被 cordis 守卫拦截
   // （未声明 inject 即抛），且声明 inject 会让 fiber 永久 pending（服务缺席）——
-  // 可选取法走 ctx.reflect.get（mobile-remote-approval disc-1 先例同径）。
-  const storage = readOptionalService(ctx, 'storage') as StorageFace | undefined
+  // 可选取法走 ctx.get(name, false) 每消费点现查（AGENTS 1.6，缺席返 undefined）。
+  const storage = ctx.get?.('storage', false)
   if (storage !== undefined) {
     const domain = await storage.domain.open(expertSquadStateDomainSpec)
     state = new ExpertSquadState(domain)
@@ -532,10 +477,8 @@ async function expertSquadPlugin(
   // 降级 ~/.dsh/forge/experts + warn 留痕（scan.resolveUserExpertsRoot onDegraded）。
   const dshHomePathOf = (): string | undefined => {
     try {
-      const svc: unknown = readOptionalService(ctx, 'dshHomePath')
-      if (typeof svc !== 'function') return undefined
-      const p = (svc as (segment: string) => unknown).call(svc, 'forge')
-      return typeof p === 'string' ? p : undefined
+      const svc = ctx.get?.('dshHomePath', false)
+      return typeof svc === 'function' ? svc('forge') : undefined
     } catch {
       return undefined
     }
@@ -588,12 +531,12 @@ async function expertSquadPlugin(
       hit = registry.refresh().then(() => registry)
       // Root cause: 首刷 rejected promise 永久缓存 = 五路由恒 400（毒化缓存）——
       // 失败即逐出条目，下次请求重建 registry 重试（bug f9410209）。
-      hit.catch((error: unknown) => {
+      hit.catch((error) => {
         // 诊断面（bug 44e70a5f）：首刷失败此前静默逐出，host 日志零痕迹——失败原因必须留痕。
         diag(
           'warn',
           'expert-squad-registry-refresh-fail',
-          `registry 首刷失败（workspace=${workspace}，已逐出待重试）: ${String((error as Error)?.message ?? error)}`,
+          `registry 首刷失败（workspace=${workspace}，已逐出待重试）: ${errMessage(error)}`,
         )
         if (registries.get(workspace) === hit) {
           registries.delete(workspace)
@@ -643,10 +586,9 @@ async function expertSquadPlugin(
           manager.observeHostMutation(path)
       },
     })
-    const disposeOn = ctx.on('fs/observed', (...args: unknown[]) => {
-      // fs/observed 三参事件（target, observation, actor）——窄面 on 单载荷签名下经
-      // rest 形参透传（bug ddc4c3de 类型化后参数位收窄的桥接形态）。
-      invalidate(args[0] as FsObservedTarget, args[1], args[2])
+    const disposeOn = ctx.on('fs/observed', (target, observation, actor) => {
+      // fs/observed 三参事件（target, observation, actor）——官方事件域窄面直挂。
+      invalidate(target, observation, actor)
     })
     // 通道二监听器 disposer 消费（cordis effect 契约：cb 返回值即 disposer——卸载摘除）。
     if (typeof disposeOn === 'function') ctx.effect(() => () => disposeOn())
@@ -663,25 +605,28 @@ async function expertSquadPlugin(
   // 宿主事件总线（ctx.on），disposer 经 effect 消费——fiber 卸载即退订（级联）。
   const panel = new ExpertRunPanelState()
   if (ctx.on !== undefined) {
+    // subagent/end 监听经 forgeEventOn 桥挂接（dsh-subagent 增广实例全仓联合编译下
+    // 可能漂移——监听器与事件载荷同源于本包 devDep 类型面）。
     const eventsFace: SubagentEventsFace = {
+      // 事件面缺席 = 监听未挂接（no-op 注销器——装配降级不中断）。
       on: (event, listener) =>
-        ctx.on!(
-          event,
-          listener as (...args: unknown[]) => unknown,
-        ) as () => void,
+        forgeEventOn(ctx)?.(event, (payload) =>
+          listener(payload as SubagentRunEndInfo),
+        ) ?? (() => {}),
     }
-    // bug 712278fe 取码缝（fail-soft 边界划对层）：sessions 为可选服务（AGENTS 1.6，
+    // bug 712278fe 取码缝（fail-soft 边界划对层）：sessions 为可降级服务（AGENTS 1.6，
     // 同 storage 先例——不在 inject 名单声明，dsh-session 缺席时插件照常装配）。
-    // 经 reflect.get 惰性取 + try/catch 包裹；取不到/抛错/形状不符一律按缺席处理
+    // 经 ctx.get(name, false) 每消费点现查；取不到/抛错/形状不符一律按缺席处理
     // （取码路径不接线、恒走兜底文案），warn 留痕——装配绝不因本读取中断。
     let sessions: ChildSessionStoreFace | undefined
     try {
-      const raw = readOptionalService(ctx, 'sessions')
-      if (
-        raw !== undefined &&
-        typeof (raw as ChildSessionStoreFace).get === 'function'
-      ) {
-        sessions = raw as ChildSessionStoreFace
+      // get 走 string 键重载（dsh-session 增广实例全仓联合编译下可能漂移——同上注记）。
+      const raw: ChildSessionStoreFace | undefined = ctx.get?.(
+        'sessions' as string,
+        false,
+      )
+      if (raw !== undefined && typeof raw.get === 'function') {
+        sessions = raw
       } else {
         diag(
           'warn',
@@ -816,11 +761,8 @@ async function expertSquadPlugin(
     // 分层视图，官方源码核销 dsh-skill lib/types/index.d.ts:214-224/263-266）。
     // 对应官方服务缺席 = 字段缺席（client 回退兜底）。
     candidates: async () => {
-      // bug 66b588e3：bind 宿主保 this——抽出裸调丢 this，官方 schemas 方法体
-      // this.view 抛错归一 400，client 回退兜底残缺。tools 为可降级依赖（缺席
-      // fail-soft 字段缺席）——缺席时经诊断发射面 warn 留痕。
-      const schemasRead = toolsFace?.schemas?.bind(toolsFace)
-      if (schemasRead === undefined) {
+      // tools 为可降级依赖（缺席 fail-soft 字段缺席）——缺席时经诊断发射面 warn 留痕。
+      if (toolsFace === undefined) {
         diag(
           'warn',
           'expert-squad-candidates-tools-absent',
@@ -828,13 +770,9 @@ async function expertSquadPlugin(
         )
       }
       const tools =
-        schemasRead !== undefined
+        toolsFace !== undefined
           ? (
-              await unionToolsCatalog(
-                (scope?: object) =>
-                  scope === undefined ? schemasRead() : schemasRead(scope),
-                ctx.agentPresets,
-              )
+              await unionToolsCatalog(readToolsSchemas, ctx.agentPresets)
             )?.entries
               .filter(
                 (entry) =>
@@ -860,12 +798,12 @@ async function expertSquadPlugin(
 
   // forge:commander 提示段注册（prompt-consolidation design 4.2——段归属自 task-loop
   // 迁入本插件）：ctx.systemPrompt 为必要依赖（inject 声明，宿主恒供）——直接取成员
-  // 注册（order 540）；experts 在场性每次 text 求值期经 readOptionalService 现查
-  // （惰性 + try/catch，检测结果永不缓存——AGENTS 1.6：同会话 experts 先在场后缺席 =
+  // 注册（order 540）；experts 在场性每次 text 求值期经 ctx.get 现查（strict=false
+  // 缺席返 undefined，检测结果永不缓存——AGENTS 1.6：同会话 experts 先在场后缺席 =
   // 先全文后空串）；子会话装配 = 空串。注销器经 effect 并入插件生命周期。
   const disposeCommanderSection = registerCommanderSection(
     ctx.systemPrompt,
-    () => readOptionalService(ctx, EXPERTS_SERVICE_KEY) !== undefined,
+    () => ctx.get?.(EXPERTS_SERVICE_KEY, false) !== undefined,
     diag,
   )
   ctx.effect(() => () => disposeCommanderSection())
@@ -876,16 +814,21 @@ async function expertSquadPlugin(
   // 径）。registry 取 cwd 工作区一代（dsh-forge 宿主 = 单工作区进程，tool 面同径）；
   // registerRoot 追加的 extraRoots 下次 refresh 生效。宿主形状缺席（无 reflect 层或
   // 无 provide 面）→ warn 降级（ctx.experts 正门不可用，路由/tool 面不受影响）。
-  // reflect 层直读（readOptionalService 语义是 reflect.get 取服务，不适用于层本身）。
-  const reflectLayer = (
-    ctx as { reflect?: { provide?(name: string, value: unknown): unknown } }
-  ).reflect
+  // reflect 层直读（ctx.get 取法是服务读取，不适用于层本身）。
+  const reflectLayer = ctx.reflect
 
   // tool 面接线（fix-10，AGENTS 1.3 装配缝归属插件域）：tools 面缺席 fail-soft
-  // （warn + 跳过 tool 注册，路由/服务面不受影响——client 侧 slots 缺席同径）。
-  const toolsFace = readOptionalService(ctx, 'tools') as
-    | ExpertSquadToolsFace
-    | undefined
+  // （warn + 跳过 tool 注册，路由/服务面不受影响——client 侧 slots 缺席同径）；
+  // get 走 string 键重载（同 ExpertSquadToolsFace 注记），类型由本面注解承担。
+  const toolsFace: ExpertSquadToolsFace | undefined = ctx.get?.(
+    'tools' as string,
+    false,
+  )
+  /** 官方工具目录读取面（ToolRuntime.schemas(scope?)——无 scope 全局视图、携 preset
+   *  scope key = 该 preset 装配面视图，bug 6337a936）；tools 面缺席 = 恒 undefined
+   *  （调用方按目录缺席降级）。 */
+  const readToolsSchemas: ToolsSchemasReader = (scope) =>
+    scope === undefined ? toolsFace?.schemas?.() : toolsFace?.schemas?.(scope)
 
   // cwd registry 仅在服务键 provide 或 tool 面需要时构建（懒建：watch manager 惰性
   // 挂目录的爬升开销不转嫁给纯路由消费方）。首刷失败不阻断装配（registry 逐出重试
@@ -924,7 +867,7 @@ async function expertSquadPlugin(
       get: (key) => toolRegistry!.get(key),
       list: (opts) => toolRegistry!.list(opts),
       setEnabled: (key, enabled) => toolRegistry!.setEnabled(key, enabled),
-      registerRoot: (_ctx: unknown, dir: string, pluginName?: string): void => {
+      registerRoot: (_ctx: Context, dir: string, pluginName?: string): void => {
         // 幂等去重与换代触发收口到声明登记面（pluginName + 归一化目录复合键——M2 同键）
         registerDeclaredRoot(pluginName ?? INSTANCE_ID_PLUGIN_FALLBACK, dir)
       },
@@ -963,14 +906,8 @@ async function expertSquadPlugin(
   // 必要依赖（inject 声明，宿主恒供）——直接取成员（register 失败由 preset-rows
   // reconcile 逐专家 warn 隔离，不阻载）。
   const presetSync = new ExpertPresetSync({
-    presets: ctx.agentPresets as PresetRegistryFace,
-    knownTools: createKnownToolsProbe(
-      (scope?: object) =>
-        scope === undefined
-          ? toolsFace.schemas?.()
-          : toolsFace.schemas?.(scope),
-      () => ctx.agentPresets,
-    ),
+    presets: ctx.agentPresets,
+    knownTools: createKnownToolsProbe(readToolsSchemas, () => ctx.agentPresets),
     diag,
   })
   presetSyncHook = () => {
@@ -997,7 +934,7 @@ async function expertSquadPlugin(
   //   「工具可见性边界=预设组合行进出，不靠运行期拦截」裁决同旨：包粒度（行只能整包装载）
   //   内做不到工具级区分，restrict 是该缺口的官方可见性机制。
   {
-    const disposeWhitelist = ctx.on?.('agent/created', (payload: unknown) => {
+    const disposeWhitelist = ctx.on?.('agent/created', (payload) => {
       // 同步监听器：applyExpertToolWhitelist 永不抛、永不返回 Promise（见其头注硬约束）
       applyExpertToolWhitelist(
         payload,
@@ -1014,7 +951,8 @@ async function expertSquadPlugin(
     const all = await ctx.agentPresets.list()
     return all.filter((p) => !p.broken).map((p) => p.id)
   }
-  const subagents = ctx.subagents
+  // subagents = 官方具名正门（inject 声明，宿主恒供）；get 走 string 键重载（同上注记）。
+  const subagents: SubagentsStartFace = ctx.get?.('subagents' as string, false)
   // registered 落态在注册成功之后：register 抛错时不误报 registered（fail-loud 透传）
   registerDelegateExpertTool(toolsFace, {
     registry,
@@ -1035,8 +973,7 @@ async function expertSquadPlugin(
     // .schemas(scope?)——无 scope 全局视图、携 preset scope key = 该 preset 装配面视图
     // （bug 6337a936 全模式并集）；skills = ctx.skills face 每次 execute 现取（缺席
     // fail-soft）；agentPresets = 官方具名正门（每 preset acquireScope 租约枚举缝）。
-    toolsSchemas: (scope?: object) =>
-      scope === undefined ? toolsFace.schemas?.() : toolsFace.schemas?.(scope),
+    toolsSchemas: readToolsSchemas,
     skills: () => ctx.skills,
     agentPresets: () => ctx.agentPresets,
   })

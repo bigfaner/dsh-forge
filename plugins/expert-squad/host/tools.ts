@@ -19,7 +19,9 @@ import {
   defineTool,
   type InferValue,
   type ToolDefinition,
+  type ToolsService,
 } from '@deepseek-ai/dsh-tools'
+import type { SkillRegistry } from '@deepseek-ai/dsh-skill'
 import {
   createUnionToolNamesProbe,
   unionAcrossPresets,
@@ -51,6 +53,10 @@ export interface TextContentBlock {
   readonly text: string
 }
 
+type ToolExecuteArgs = Parameters<ToolDefinition['execute']>[0]
+type ToolExecuteCtx = Parameters<ToolDefinition['execute']>[1]
+type ToolExecuteResult = ReturnType<ToolDefinition['execute']>
+
 /** 官方 register 门消费的 tool 定义子面（九员 defineTool 产物——官方 ToolDefinition
  *  消费字段子面：name/description/parameters/output 收窄为官方类型，schema 不擦
  *  unknown；execute 的 exec 参数保持可选——测试面单参直调兼容）。 */
@@ -59,13 +65,11 @@ export interface ExpertToolDefinition
     ToolDefinition,
     'name' | 'description' | 'parameters' | 'output'
   > {
-  execute(args: unknown, exec?: unknown): Promise<unknown>
+  execute(args: ToolExecuteArgs, exec?: ToolExecuteCtx): ToolExecuteResult
 }
 
-/** dsh tools 服务子面（官方 ToolRuntime.register——全局注册即用，D1）。 */
-export interface ToolRegisterFace {
-  register(definition: ExpertToolDefinition): unknown
-}
+/** dsh tools 服务注册面（官方 ToolsService.register 正门——全局注册即用，D1）。 */
+export type ToolRegisterFace = Pick<ToolsService, 'register'>
 
 // ---------------------------------------------------------------------------
 // typed error（fail-loud——非法输入一律 ExpertToolError，消息含键名/路径）
@@ -362,13 +366,7 @@ const LIST_SKILLS_OUTPUT_SCHEMA = {
 
 type ListSkillsValue = InferValue<typeof LIST_SKILLS_OUTPUT_SCHEMA>
 
-/** 技能目录读取函数子面（ctx.skills.list({cwd, scope?})——AGENTS 1.6 调用点现查不 memoize）。 */
-export interface SkillsListFace {
-  list(opts: {
-    cwd: string
-    scope?: object
-  }): Promise<readonly { name: string; description?: string }[]>
-}
+export type SkillsListFace = Pick<SkillRegistry, 'list'>
 
 // ToolsSchemasReader / AgentPresetsFace / CatalogEntry / unionAcrossPresets：
 // 工具注册面投影族单源（bug a5b12254 集中化——contracts tool-projection.ts；
@@ -440,7 +438,7 @@ export function serializeExpertMd(
   fields: ArchiveFields,
   personaMd: string,
 ): string {
-  const data: Record<string, unknown> = {
+  const data: Record<string, string | string[]> = {
     name: fields.name,
     title: fields.title,
     description: fields.description,
@@ -878,26 +876,24 @@ function readExisting(file: string): string {
 // 类型，防御读取）。包装定义在插件内（仿 knowledge host/tools/register.ts 同名先例）；
 // expert-squad 无其他 execute 包装，丢弃层即注册链最外层。
 // ---------------------------------------------------------------------------
-export function withUnknownKeyDrop<
-  D extends {
-    readonly name: string
-    readonly parameters: object
-    execute(args: unknown, exec?: unknown): Promise<unknown>
-  },
->(definition: D): D {
+export function withUnknownKeyDrop<D extends ExpertToolDefinition>(
+  definition: D,
+): D {
+  // parameters 根只消费 properties 键集（官方 ToolSchema.parameters 宽型——值位不读取）。
   const properties =
-    (definition.parameters as { properties?: Record<string, unknown> })
+    (definition.parameters as { properties?: Record<string, never> })
       .properties ?? {}
   const declared = new Set(Object.keys(properties))
   return {
     ...definition,
-    execute: async (args: unknown, exec?: unknown): Promise<unknown> => {
+    execute: async (
+      args: ToolExecuteArgs,
+      exec?: ToolExecuteCtx,
+    ): Promise<ToolExecuteResult> => {
       const filtered =
         args !== null && typeof args === 'object' && !Array.isArray(args)
           ? Object.fromEntries(
-              Object.entries(args as Record<string, unknown>).filter(([key]) =>
-                declared.has(key),
-              ),
+              Object.entries(args).filter(([key]) => declared.has(key)),
             )
           : args
       return definition.execute(filtered, exec)
