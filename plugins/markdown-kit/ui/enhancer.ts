@@ -173,6 +173,104 @@ export interface MermaidEnhancer {
   stop(): void
 }
 
+interface EnhancerEnv {
+  readonly doc: EnhancerDocument
+  readonly load: () => Promise<MermaidEngineLike>
+  readonly onRenderFail?: (info: { readonly reason: string }) => void
+}
+
+/**
+ * 增强单块：门控 → parse 确认 → render → 旁插/更新 figure + 隐藏原块 + 打标记。
+ * 返回是否发生了增强；任何失败路径返回 false（维持官方代码块现状）。
+ */
+async function enhanceMermaidBlock(
+  block: EnhancerElement,
+  env: EnhancerEnv,
+): Promise<boolean> {
+  const { doc, load, onRenderFail } = env
+  const source = extractBlockSource(block)
+  if (source === null || source.trim() === '') return false
+  // 门控先行（懒加载纪律：无关键字块零引擎装载）
+  if (!isMermaidCandidate(source)) return false
+  const hash = hashSource(source)
+  // 幂等：同节点同源已增强——不重复渲染
+  if (block.getAttribute(MD_MERMAID_BLOCK_FLAG) === hash) return false
+
+  // parse 确认（流式残源在此回退；引擎装载亦在此首次触发）
+  let engine: MermaidEngineLike
+  try {
+    engine = await load()
+  } catch (err) {
+    onRenderFail?.({
+      reason: `mermaid 引擎装载失败：${String((err as { message?: string })?.message ?? err).split('\n')[0] ?? String(err)}`,
+    })
+    return false
+  }
+  if (typeof engine.parse === 'function') {
+    try {
+      await engine.parse(source)
+    } catch {
+      return false
+    }
+  }
+  const outcome = await renderMermaidDiagram(load, source, nextMermaidId())
+  if (!outcome.ok) {
+    onRenderFail?.({ reason: outcome.reason })
+    return false
+  }
+
+  // 旁插图容器（源变化复用既有 figure 更新，不叠插）
+  const next = block.nextElementSibling
+  let figure =
+    next !== null && next.hasAttribute(MD_MERMAID_FIGURE_FLAG) ? next : null
+  if (figure === null) {
+    figure = doc.createElement('figure')
+    figure.setAttribute(MD_MERMAID_FIGURE_FLAG, hash)
+    const canvas = doc.createElement('div')
+    canvas.setAttribute('class', 'dswf-doc-mermaid-canvas')
+    figure.appendChild(canvas)
+    // 旁插锚 = nextSibling（bug f4e197a0）：nextElementSibling 会跳过 raw-HTML 文本节点
+    // 把 figure 跨插到后段元素前（视觉落入后续段）；节点级锚保证 figure 紧跟本块
+    // （null = 块即末位，insertBefore append 同义）。
+    block.parentElement?.insertBefore(figure, block.nextSibling ?? null)
+  }
+  figure.setAttribute(MD_MERMAID_FIGURE_FLAG, hash)
+  const canvas = figure.querySelector(CANVAS_SELECTOR)
+  if (canvas !== null) canvas.innerHTML = outcome.svg
+  // 隐藏原 content（不删官方节点）+ 打标记
+  block.style.display = 'none'
+  block.setAttribute(MD_MERMAID_BLOCK_FLAG, hash)
+  return true
+}
+interface MountSentinelState {
+  claimed: boolean
+}
+
+/** 双挂载哨兵持有（先到先得；已持有 = true；键被他人持有 = false → fail-soft 跳过） */
+function claimMountSentinel(
+  doc: EnhancerDocument,
+  state: MountSentinelState,
+): boolean {
+  if (state.claimed) return true
+  const anchor = doc.documentElement ?? doc.body
+  if (anchor === null) return true // 无锚环境（最小替身）退化为不设防
+  if (anchor.getAttribute(MD_MERMAID_MOUNT_SENTINEL) !== null) return false
+  anchor.setAttribute(MD_MERMAID_MOUNT_SENTINEL, '1')
+  state.claimed = true
+  return true
+}
+
+/** 双挂载哨兵释放（生命周期平衡——先到方 stop 后后到方可接管） */
+function releaseMountSentinel(
+  doc: EnhancerDocument,
+  state: MountSentinelState,
+): void {
+  if (!state.claimed) return
+  state.claimed = false
+  const anchor = doc.documentElement ?? doc.body
+  anchor?.removeAttribute(MD_MERMAID_MOUNT_SENTINEL)
+}
+
 export function createMermaidEnhancer(
   opts: Partial<MermaidEnhancerOptions> = {},
 ): MermaidEnhancer {
@@ -186,67 +284,7 @@ export function createMermaidEnhancer(
   const schedule = opts.schedule ?? defaultSchedule()
   const createObserver = opts.createObserver ?? defaultCreateObserver()
   const root = opts.root ?? doc.body ?? doc.documentElement
-  const onRenderFail = opts.onRenderFail
-
-  /**
-   * 增强单块：门控 → parse 确认 → render → 旁插/更新 figure + 隐藏原块 + 打标记。
-   * 返回是否发生了增强；任何失败路径返回 false（维持官方代码块现状）。
-   */
-  async function enhanceBlock(block: EnhancerElement): Promise<boolean> {
-    const source = extractBlockSource(block)
-    if (source === null || source.trim() === '') return false
-    // 门控先行（懒加载纪律：无关键字块零引擎装载）
-    if (!isMermaidCandidate(source)) return false
-    const hash = hashSource(source)
-    // 幂等：同节点同源已增强——不重复渲染
-    if (block.getAttribute(MD_MERMAID_BLOCK_FLAG) === hash) return false
-
-    // parse 确认（流式残源在此回退；引擎装载亦在此首次触发）
-    let engine: MermaidEngineLike
-    try {
-      engine = await load()
-    } catch (err) {
-      onRenderFail?.({
-        reason: `mermaid 引擎装载失败：${String((err as { message?: string })?.message ?? err).split('\n')[0] ?? String(err)}`,
-      })
-      return false
-    }
-    if (typeof engine.parse === 'function') {
-      try {
-        await engine.parse(source)
-      } catch {
-        return false
-      }
-    }
-    const outcome = await renderMermaidDiagram(load, source, nextMermaidId())
-    if (!outcome.ok) {
-      onRenderFail?.({ reason: outcome.reason })
-      return false
-    }
-
-    // 旁插图容器（源变化复用既有 figure 更新，不叠插）
-    const next = block.nextElementSibling
-    let figure =
-      next !== null && next.hasAttribute(MD_MERMAID_FIGURE_FLAG) ? next : null
-    if (figure === null) {
-      figure = doc.createElement('figure')
-      figure.setAttribute(MD_MERMAID_FIGURE_FLAG, hash)
-      const canvas = doc.createElement('div')
-      canvas.setAttribute('class', 'dswf-doc-mermaid-canvas')
-      figure.appendChild(canvas)
-      // 旁插锚 = nextSibling（bug f4e197a0）：nextElementSibling 会跳过 raw-HTML 文本节点
-      // 把 figure 跨插到后段元素前（视觉落入后续段）；节点级锚保证 figure 紧跟本块
-      // （null = 块即末位，insertBefore append 同义）。
-      block.parentElement?.insertBefore(figure, block.nextSibling ?? null)
-    }
-    figure.setAttribute(MD_MERMAID_FIGURE_FLAG, hash)
-    const canvas = figure.querySelector(CANVAS_SELECTOR)
-    if (canvas !== null) canvas.innerHTML = outcome.svg
-    // 隐藏原 content（不删官方节点）+ 打标记
-    block.style.display = 'none'
-    block.setAttribute(MD_MERMAID_BLOCK_FLAG, hash)
-    return true
-  }
+  const env: EnhancerEnv = { doc, load, onRenderFail: opts.onRenderFail }
 
   async function scan(): Promise<void> {
     const blocks: EnhancerElement[] = []
@@ -258,7 +296,7 @@ export function createMermaidEnhancer(
     for (const block of blocks) {
       // 安全降级：单块任何异常不外溢——维持官方代码块现状
       try {
-        await enhanceBlock(block)
+        await enhanceMermaidBlock(block, env)
       } catch {
         /* 降级为官方代码块 */
       }
@@ -267,26 +305,7 @@ export function createMermaidEnhancer(
 
   let cancelScheduled: (() => void) | null = null
   let observer: MutationObserverLike | null = null
-  let sentinelClaimed = false
-
-  /** 哨兵持有（先到先得；已持有 = true；键被他人持有 = false → fail-soft 跳过） */
-  function claimSentinel(): boolean {
-    if (sentinelClaimed) return true
-    const anchor = doc.documentElement ?? doc.body
-    if (anchor === null) return true // 无锚环境（最小替身）退化为不设防
-    if (anchor.getAttribute(MD_MERMAID_MOUNT_SENTINEL) !== null) return false
-    anchor.setAttribute(MD_MERMAID_MOUNT_SENTINEL, '1')
-    sentinelClaimed = true
-    return true
-  }
-
-  /** 哨兵释放（生命周期平衡——先到方 stop 后后到方可接管） */
-  function releaseSentinel(): void {
-    if (!sentinelClaimed) return
-    sentinelClaimed = false
-    const anchor = doc.documentElement ?? doc.body
-    anchor?.removeAttribute(MD_MERMAID_MOUNT_SENTINEL)
-  }
+  const sentinel: { claimed: boolean } = { claimed: false }
 
   function requestScan(): void {
     cancelScheduled?.()
@@ -300,7 +319,7 @@ export function createMermaidEnhancer(
     scan,
     start() {
       if (observer !== null) return
-      if (!claimSentinel()) return // 后到 fail-soft 跳过——恒单实例
+      if (!claimMountSentinel(doc, sentinel)) return // 后到 fail-soft 跳过——恒单实例
       observer = createObserver(requestScan)
       observer.observe(root, { childList: true, subtree: true })
     },
@@ -309,7 +328,7 @@ export function createMermaidEnhancer(
       observer = null
       cancelScheduled?.()
       cancelScheduled = null
-      releaseSentinel()
+      releaseMountSentinel(doc, sentinel)
     },
   }
 }

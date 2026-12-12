@@ -22,7 +22,6 @@
     "plugins/knowledge/ui/knowledgetoolbar.tsx": 1,
     "plugins/knowledge/ui/recalltab.tsx": 1,
     "plugins/knowledge/ui/use-knowledge-browse.ts": 1,
-    "plugins/markdown-kit/ui/enhancer.ts": 1,
     "plugins/project/host/assembly/host-side.ts": 1,
     "plugins/project/host/assembly/worktree-identity.ts": 1,
     "plugins/project/host/bugs/service.ts": 1,
