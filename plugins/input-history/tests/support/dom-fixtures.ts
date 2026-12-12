@@ -251,7 +251,7 @@ function sessionInputOf(
   }
 }
 
-function conversationOf(
+export function conversationOf(
   drafts: Map<string, string>,
   scopeIdByCtx: Map<AgentContext, string>,
 ): IConversation {
@@ -355,6 +355,38 @@ export function guardContext(options: GuardContextOptions = {}): ClientContext {
   return ctx
 }
 
+export function emptySessions(): ISessions {
+  return {
+    list: {
+      getSnapshot: () => ({
+        ids: [],
+        byId: {},
+        phase: 'ready',
+        projectionsBySession: {},
+      }),
+      subscribe: () => () => undefined,
+    },
+    retain: unused,
+    using: unused,
+    retainInfo: unused,
+    searchResultLimit: 20,
+    create: unused,
+    subagentAddress: () => undefined,
+    refreshProjections: unused,
+    refresh: unused,
+    search: unused,
+    fork: unused,
+    scope: () => undefined,
+    scopeOf: () => undefined,
+    sessionOf: () => undefined,
+    binding: () => undefined,
+  }
+}
+
+export interface InputHistoryWorldOptions {
+  readonly withConversation?: boolean
+}
+
 export interface InputHistoryWorld {
   readonly ctx: ClientContext
   readonly doc: FakeComposerDoc
@@ -368,7 +400,9 @@ export interface InputHistoryWorld {
   notifyList(): void
 }
 
-export function inputHistoryWorld(): InputHistoryWorld {
+export function inputHistoryWorld(
+  options: InputHistoryWorldOptions = {},
+): InputHistoryWorld {
   const ctx = new Context()
   const doc = fakeDoc()
   const drafts = new Map<string, string>()
@@ -447,7 +481,8 @@ export function inputHistoryWorld(): InputHistoryWorld {
     binding: (id) => bindings.get(String(id))?.binding,
   }
   ctx.provide('sessions', sessions)
-  ctx.provide('conversation', conversationOf(drafts, scopeIdByCtx))
+  if (options.withConversation !== false)
+    ctx.provide('conversation', conversationOf(drafts, scopeIdByCtx))
   ctx.provide('inputTriggers', {
     registerSource: () => () => undefined,
     sessionOf: (actx) =>
