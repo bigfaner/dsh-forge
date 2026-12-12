@@ -5,7 +5,5 @@
 // （./client = 自注册 CJS bundle）。readline/键位/历史源逻辑由后续任务在 client
 // face 移植（参考分支 composer-correction 判例）。
 
-export const INPUT_HISTORY_PLUGIN_NAME = 'input-history' as const
-
 /** 空载 host face（Plugin.Function）：纯 client 包，宿主侧零行为。 */
 export default function inputHistoryPlugin(): void {}

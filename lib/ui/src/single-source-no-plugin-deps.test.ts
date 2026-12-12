@@ -12,6 +12,7 @@ const singleSourceFiles = [
   'rpc-core.ts',
   'forge-globals.ts',
   'forge-remote-namespaces.ts',
+  'active-session.ts',
 ] as const
 
 const importStatementPattern =

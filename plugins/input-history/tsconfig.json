@@ -11,5 +11,8 @@
   },
   "include": ["src"],
   "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx"],
-  "references": []
+  "references": [
+    { "path": "../../lib/ui" },
+    { "path": "../../lib/util" }
+  ]
 }

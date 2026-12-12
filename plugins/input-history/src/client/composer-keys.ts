@@ -10,25 +10,21 @@
 //     一律判 false 不拦键（宁可历史失灵不可吞菜单导航）。
 // 守卫只短路转发（菜单开 = 键归官方菜单导航），不动官方 keymap 与 composer DOM。
 
+import { asRecord } from '@dsh-forge/lib-util/as-record'
+
 /** 官方候选菜单弹层 pin 选择器（dsh-client-ui-commands 核销——role=listbox 容器） */
 export const COMPOSER_MENU_POPUP_SELECTOR = '[role="listbox"]'
 
-/** 记录结构消费切片（unknown → 可索引） */
-function asRecord(value: unknown): Record<string, unknown> | undefined {
-  return typeof value === 'object' && value !== null
-    ? (value as Record<string, unknown>)
-    : undefined
-}
-
 /** 服务反射读取窄面（cordis ctx——具名服务 fail-soft 读取；异常 = undefined） */
-export function serviceGet(ctx: unknown, name: string): unknown {
-  const reflect = asRecord(asRecord(ctx)?.['reflect'])?.['get']
+export function serviceGet<T extends object>(
+  ctx: unknown,
+  name: string,
+): Readonly<T> | undefined {
+  const source = ctx as { reflect?: { get?: unknown } } | undefined
+  const reflect = asRecord(source?.reflect)?.['get']
   if (typeof reflect !== 'function') return undefined
   try {
-    return (reflect as (n: string) => unknown).call(
-      asRecord(ctx)?.['reflect'],
-      name,
-    )
+    return asRecord((reflect as (n: string) => T).call(source?.reflect, name))
   } catch {
     return undefined
   }
@@ -53,11 +49,15 @@ export function officialMenuOpenOf(
   resolver: unknown,
   sessionId: string,
 ): boolean | undefined {
-  const inputTriggers = asRecord(resolver)?.['inputTriggers']
+  const source = resolver as { inputTriggers?: unknown } | undefined
+  const inputTriggers = source?.inputTriggers
   if (typeof inputTriggers !== 'function') return undefined
   try {
     const controller = asRecord(
-      (inputTriggers as (id: string) => unknown).call(resolver, sessionId),
+      (inputTriggers as (id: string) => { launcher?: unknown }).call(
+        source,
+        sessionId,
+      ),
     )
     const launcher = controller?.['launcher'] as
       | { getSnapshot?: () => unknown }
@@ -100,7 +100,7 @@ export function composerMenuGuardOf(
 ): (sessionId: string) => boolean {
   return (sessionId: string): boolean => {
     const official = officialMenuOpenOf(
-      asRecord(serviceGet(ctx, 'conversation'))?.['input'],
+      asRecord(serviceGet<{ input?: unknown }>(ctx, 'conversation'))?.['input'],
       sessionId,
     )
     if (official !== undefined) return official
@@ -108,12 +108,20 @@ export function composerMenuGuardOf(
   }
 }
 
+/** DOM 节点窄面（光标偏移纯函数消费切片——Node 测试环境零 DOM lib） */
+export interface ForgeComposerDomNode {
+  readonly nodeType?: number
+  readonly textContent?: unknown
+  readonly parentNode?: ForgeComposerDomNode | null
+  readonly childNodes?: readonly ForgeComposerDomNode[]
+}
+
 /** composer 编辑面目标判定（纯函数）：事件 target 在带 Lexical 编辑器标记的
  * contenteditable 内（官方 ComposerContentEditable 渲染面——contenteditable="true" +
  * `__lexicalEditor` 挂载标记；结构漂移 = false 不接键） */
 export function isComposerEditableTarget(target: unknown): boolean {
   const el = target as
-    | { closest?: (selectors: string) => unknown }
+    | { closest?: (selectors: string) => ForgeComposerDomNode | null }
     | null
     | undefined
   if (typeof el?.closest !== 'function') return false
@@ -189,14 +197,6 @@ export function createComposerDomKeySource(
   }
 }
 
-/** DOM 节点窄面（光标偏移纯函数消费切片——Node 测试环境零 DOM lib） */
-export interface ForgeComposerDomNode {
-  readonly nodeType?: number
-  readonly textContent?: unknown
-  readonly parentNode?: ForgeComposerDomNode | null
-  readonly childNodes?: readonly ForgeComposerDomNode[]
-}
-
 /**
  * 光标文档偏移（纯函数）：anchor 相对编辑面 root 的前缀文本长度 + 段内偏移（collapsed
  * selection 消费）。换行计入偏移：root 级段落（块元素）间隙每处计 1（与 Lexical
@@ -258,7 +258,7 @@ export function composerCaretOf(
     const anchor = selection?.anchorNode
     if (anchor === null || anchor === undefined) return 1
     const el = anchor as {
-      parentElement?: { closest?: (s: string) => unknown }
+      parentElement?: { closest?: (s: string) => ForgeComposerDomNode | null }
     } | null
     const root = asRecord(
       el?.parentElement?.closest?.('[contenteditable="true"]'),
@@ -266,7 +266,7 @@ export function composerCaretOf(
     if (root === undefined || !('__lexicalEditor' in root)) return 1
     return (
       caretOffsetInEditor(
-        root as ForgeComposerDomNode,
+        root,
         anchor as ForgeComposerDomNode,
         selection?.anchorOffset ?? 0,
       ) ?? 1

@@ -9,6 +9,8 @@
 
 import type { HistoryEventFeed, HistorySessionEvent } from './input-history.js'
 
+export { activeSessionIdOf } from '@dsh-forge/lib-ui/active-session'
+
 /** 官方 SessionBinding 消费切片（只读 eventSource；缺席/漂移 = undefined） */
 export function historyFeedOf(binding: unknown): HistoryEventFeed | undefined {
   try {
@@ -60,35 +62,4 @@ export function historyFeedOf(binding: unknown): HistoryEventFeed | undefined {
   } catch {
     return undefined
   }
-}
-
-/** 活跃会话解析（参考分支 activeSessionIdOf 判例移植）：官方 SessionListState 无
- * current 字段——当前会话正本 = byId 行 `retainedBy.mainView > 0` 即主视图在留
- * （该会话因已被 retain，sessions.binding(id) 按「borrow an already-retained
- * binding」语义可用）。快照缺席/形状漂移/无在留行 = undefined。 */
-export function activeSessionIdOf(list: unknown): string | undefined {
-  if (typeof list !== 'object' || list === null) return undefined
-  const getSnapshot = (list as { getSnapshot?: () => unknown }).getSnapshot
-  if (typeof getSnapshot !== 'function') return undefined
-  let snapshot: unknown
-  try {
-    snapshot = getSnapshot.call(list)
-  } catch {
-    return undefined
-  }
-  const byId = (snapshot as { byId?: unknown } | null)?.byId
-  if (typeof byId !== 'object' || byId === null) return undefined
-  for (const row of Object.values(byId as Record<string, unknown>)) {
-    const id = (row as { id?: unknown } | null)?.id
-    const mainView = (row as { retainedBy?: { mainView?: unknown } } | null)
-      ?.retainedBy?.mainView
-    if (
-      typeof id === 'string' &&
-      id !== '' &&
-      typeof mainView === 'number' &&
-      mainView > 0
-    )
-      return id
-  }
-  return undefined
 }

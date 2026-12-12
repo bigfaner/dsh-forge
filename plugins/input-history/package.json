@@ -35,8 +35,12 @@
     "build": "tsc -b && node ../../scripts/plugin-bundle.mjs client"
   },
   "devDependencies": {
+    "@dsh-forge/lib-ui": "workspace:*",
+    "@dsh-forge/lib-util": "workspace:*",
     "@deepseek-ai/cordis": "4.1.0",
     "@deepseek-ai/dsh-api-session-controller": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-client-ui-conversation": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-client-ui-input-trigger": "0.2.2-rc.5",
     "@types/node": "24.19.0",
     "@types/react": "18.3.31",
     "esbuild": "0.24.2",
