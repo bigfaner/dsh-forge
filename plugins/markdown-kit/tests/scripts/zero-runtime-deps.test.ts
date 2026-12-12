@@ -1,10 +1,9 @@
-// 结构守卫（bug d00302ef 终局修——零运行时依赖防回归）：安装代闭包家族四代复发
-// （ff55faad→e020f50e→d211bc24→d00302ef）定谳 = 部分内联 whack-a-mole，唯一终态 =
+// 结构守卫（零运行时依赖防回归）：唯一终态 =
 // 声明零运行时依赖 + host 半构建期全 bundling。本守卫钉住：
 //   ① dependencies 零运行时依赖（mammoth/mermaid/pdfjs-dist 降 devDependencies 供开发期）；
-//   ② bundledDependencies 内联面退役（零依赖后传递闭包为空）；
-//   ③ bundle-host 外置表恰为 @deepseek-ai/*（官方单例外置，bug 5bc6d3c9）且三引擎全闭包内联进 dist
-//      （引擎外置即回退到 whack-a-mole 形态）。
+//   ② bundledDependencies 内联面收敛为空（零依赖后传递闭包为空）；
+//   ③ bundle-host 外置表恰为 @deepseek-ai/*（官方单例外置）且三引擎全闭包内联进 dist
+//      （引擎外置即回退到部分内联形态）。
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -18,7 +17,7 @@ const pkg = JSON.parse(readFileSync(join(PKG_DIR, 'package.json'), 'utf8')) as {
 }
 const ENGINES = ['mammoth', 'mermaid', 'pdfjs-dist']
 
-describe('零运行时依赖守卫（bug d00302ef 终局修）', () => {
+describe('零运行时依赖守卫', () => {
   it('dependencies 收敛零运行时依赖（安装代声明闭包 = 空——peer validation 零 flags 的结构前提）', () => {
     expect(
       Object.keys(pkg.dependencies ?? {}),
@@ -35,14 +34,14 @@ describe('零运行时依赖守卫（bug d00302ef 终局修）', () => {
     }
   })
 
-  it('bundledDependencies 内联面退役（零依赖后传递闭包为空——pack-bundled 打包链同步简化的结构前提）', () => {
+  it('bundledDependencies 内联面收敛为空（零依赖后传递闭包为空——pack-bundled 打包链同步简化的结构前提）', () => {
     expect(
       pkg.bundledDependencies ?? pkg.bundleDependencies,
       'bundled 内联声明残留',
     ).toBeUndefined()
   })
 
-  // bug 5bc6d3c9：@deepseek-ai/dsh-tools 官方单例外置——内联后 createRequire(import.meta.url)
+  // @deepseek-ai/dsh-tools 官方单例外置——内联后 createRequire(import.meta.url)
   // ("../package.json") 位置敏感自引用搬到 bundle 位悬空；解析路径由宿主提供（与 plugins/spec 同形态）。
   it('bundle 配置外置表恰为 @deepseek-ai/*（官方单例外置；三引擎内联闭包不变——引擎出现在外置表即回退 registry 外置形态）', () => {
     const source = readFileSync(

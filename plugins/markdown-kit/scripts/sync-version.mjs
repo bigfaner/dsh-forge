@@ -1,4 +1,4 @@
-// 版本单源回填（F3/N6——MD_MERMAID_WEB_VERSION 0.1.0 vs package.json 0.3.0 双真相源收敛）：
+// 版本单源回填（MD_MERMAID_WEB_VERSION 占位 vs package.json 双真相源收敛）：
 // ui/index.ts 源中 MD_MERMAID_WEB_VERSION 为占位字面量 '__MD_MERMAID_WEB_VERSION__'，
 // 本脚本在构建链（tsc -b 之后、bundle 之前）以 package.json version 回填 dist/ui 运行期面
 // ——版本唯一事实源 = package.json，手改占位字面量即漂移（tests/client-bundle-dom pin 守卫）。

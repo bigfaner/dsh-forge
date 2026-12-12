@@ -1,4 +1,4 @@
-// workspace 守卫单源（F-2 DRY 收口——convertDocument / getOutline / validateMermaid
+// workspace 守卫单源（convertDocument / getOutline / validateMermaid
 // 三 tool 共用的 session.cwd 锚解析 + 路径穿越守卫唯一事实源）。守卫逻辑只在本
 // 文件一处：拒绝先于任何 IO，空串/绝对路径（盘符/UNC/POSIX）、「..」段、解析后
 // 越出根一律 RelPathError（code = ERR_IO）；各 tool 壳以自家 typed error 包装转译

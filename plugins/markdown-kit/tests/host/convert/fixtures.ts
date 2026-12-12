@@ -2,7 +2,7 @@
 //   - buildDocx(): 最小合法 docx（stored zip 手拼——零压缩条目 + 手算 CRC32），
 //     含 Heading1 标题 / 正文段 / 内嵌 1x1 PNG 图片（assets/discard 策略断言面）。
 //   - buildPdf(): 最小合法 PDF（两页各一文本块，xref 偏移程序化计算）。
-//   - buildCorruptDocx(): 魔数缺席的伪 docx（CD-6 引擎失败样本）。
+//   - buildCorruptDocx(): 魔数缺席的伪 docx（引擎失败样本）。
 
 const PNG_1X1 = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',

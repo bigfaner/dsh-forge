@@ -1,5 +1,5 @@
 // pdf 引擎适配器（定位：引擎——pdfjs 系文本提取）。
-// pdfjs 选型核销清单（提案 §二——维护活跃 / ESM 兼容 / Node 无 canvas 强依赖）：
+// pdfjs 选型核销清单（维护活跃 / ESM 兼容 / Node 无 canvas 强依赖）：
 //   - 选定 pdfjs-dist 4.10.38（Mozilla 官方维护、registry ESM：legacy/build/pdf.mjs
 //     Node 直用形态）；4.x 线 engines node>=20 与宿主基线一致（5.x/6.x 起 engines
 //     node>=22.13，超宿主基线——不取）。

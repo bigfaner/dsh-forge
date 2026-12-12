@@ -6,7 +6,7 @@
 //   ② 真引擎 headless parse 逐词 × 门控判决一致性对照：verdict.ok === 引擎 parse ok
 //      （门控拒 ↔ 引擎不认，门控受 ↔ 引擎受理——受理后语法失败是引擎级判决，不属
 //      门控缺口）。
-//   ③ 未知头词反判：zenuml（12.1.0 已退役图型）显式 unsupported + flowchart 基线回归
+//   ③ 未知头词反判：zenuml（12.1.0 已无此 detector 的外部图型）显式 unsupported + flowchart 基线回归
 //      （子图/形状/连线——补齐不得伤既有判决）。
 import { describe, expect, it } from 'vitest'
 import { MERMAID_HEAD_WORDS, detectFormat } from '../../../shared/head-words.js'
@@ -189,7 +189,7 @@ describe('全表参数化：表 = 12.1.0 detector 全量重抽（无遗漏词）
     )
   })
 
-  it('表规模 ≥ 40（12.1.0 重抽基线——不得回退到旧 24 词形态）', () => {
+  it('表规模 ≥ 40（12.1.0 重抽基线）', () => {
     expect(MERMAID_HEAD_WORDS.size).toBeGreaterThanOrEqual(40)
   })
 })
@@ -240,7 +240,7 @@ describe('全表参数化：门控接受 + 零 unsupported 误报 + 引擎一致
 })
 
 describe('未知头词反判（显式 unsupported——不假失败）', () => {
-  it('zenuml：12.1.0 已退役图型——门控拒绝 + validateSource 显式 unsupported', async () => {
+  it('zenuml：mermaid@12.1.0 已无此 detector 的外部图型——门控拒绝 + validateSource 显式 unsupported', async () => {
     expect(detectFormat('zenuml\n  @A\n  A->B: hi')).toBeNull()
     const r = await validateSource('zenuml\n  @A\n  A->B: hi')
     expect(r.ok).toBe(false)

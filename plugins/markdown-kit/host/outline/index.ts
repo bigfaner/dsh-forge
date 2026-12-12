@@ -5,7 +5,7 @@
 //     随结果返回，壳层呈现为 setextUnsupportedLines；
 //   - depth 截断：level > depth 的节点裁剪，剩余节点按原序重嵌套。
 // 零 IO、零 dsh 依赖——fs 读取与 cwd 锚在壳层（tools/get-outline.ts 注入缝）。
-/** 标题层级树节点（契约 GO-1 输出面——children 恒在场，空数组 = 叶） */
+/** 标题层级树节点（输出面——children 恒在场，空数组 = 叶） */
 export interface OutlineNode {
   readonly title: string
   readonly level: 1 | 2 | 3 | 4 | 5 | 6

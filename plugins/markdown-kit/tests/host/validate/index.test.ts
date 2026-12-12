@@ -1,5 +1,5 @@
 // validate 面真引擎集成测试（mermaid 12.1.0 headless parse——Node DOM shim 适配器内生效）。
-// 实证基线：提案评审期探针（2026-10-13，全部用例经真引擎复现）。
+// 实证基线：评审期探针（2026-10-13，全部用例经真引擎复现）。
 import { describe, expect, it } from 'vitest'
 import {
   ENGINE_REGISTRY,
@@ -162,7 +162,7 @@ describe('docRel 模式（真引擎）', () => {
     ).toEqual([])
   })
 
-  it('未闭合 mermaid fence 显式 invalid（bug b3b92a1c：不静默假绿）', async () => {
+  it('未闭合 mermaid fence 显式 invalid（不静默假绿）', async () => {
     const r = await validateDocFences('# t\n```mermaid\nflowchart TD\n A-->B\n')
     expect(r.fences).toHaveLength(1)
     expect(r.fences[0]!).toMatchObject({

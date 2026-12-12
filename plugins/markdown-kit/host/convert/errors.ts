@@ -1,5 +1,5 @@
 // convertDocument typed error 单源（validateMermaid 的 ValidateMermaidError 同构——
-// code 承载、tool-error 语义；码闭集见提案 §二：INVALID_ARGS/UNSUPPORTED_VARIANT/
+// code 承载、tool-error 语义；码闭集：INVALID_ARGS/UNSUPPORTED_VARIANT/
 // CONVERT_ENGINE/IO）。分派/引擎/落盘全链唯一判别锚——壳与引擎层同引本类，
 // 禁在别处另造错误形态。
 export type ConvertToolErrorCode =

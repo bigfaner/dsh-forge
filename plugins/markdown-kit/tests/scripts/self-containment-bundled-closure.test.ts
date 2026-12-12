@@ -1,4 +1,4 @@
-// bundledDependencies 内联闭包机检（bug d211bc24 家族——pnpm reused 快径下 file: tarball
+// bundledDependencies 内联闭包机检（pnpm reused 快径下 file: tarball
 // 升级装不物化新增依赖，传递链落 .pnpm 隐藏仓越出判定集合 → 拒装；修法换层 = 物化层内联）。
 // 断言面：①内联闭包完整性（bundled 根为真实目录、树内每包 manifest 可读、相对引用闭合）
 // ②ESM/CJS exports 解析验证（每包入口经 exports/main 解析命中真实文件）。

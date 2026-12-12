@@ -1,4 +1,4 @@
-// 箭头开放化单测（1.14——用户裁决链 2026-10-13：开放燕尾 + 箭头颜色跟线条一致）。
+// 箭头开放化单测（用户裁决链 2026-10-13：开放燕尾 + 箭头颜色跟线条一致）。
 // 口径：形状模式驱动（只认五族实心三角 d 值，不认 marker id）——上游改几何 → 零命中
 // → 原样返回回归实心箭头（安全失效）。cross/o/solidTop 语义 marker 不动。
 // 生产面 marker id 经 nextMermaidId 每渲染唯一——无预览页 -open 后缀去重需求
@@ -11,7 +11,7 @@ import {
 } from './arrowheads.js'
 import { MERMAID_THEME_VARIABLES } from './theme.js'
 
-/** 五族实心 d（mermaid 12.1.0 实渲染出厂形态）→ 开放燕尾 d（walkthrough/arrow-style-review 对照表） */
+/** 五族实心 d（mermaid 12.1.0 实渲染出厂形态）→ 开放燕尾 d（形状模式对照表） */
 const SOLID_TO_OPEN: ReadonlyArray<readonly [solid: string, open: string]> = [
   ['M 0 0 L 10 5 L 0 10 z', 'M 1.5 1 L 9 5 L 1.5 9'], // flowchart pointEnd / point
   ['M -1 0 L 10 5 L 0 10 z', 'M 0.5 1 L 9 5 L 0.5 9'], // sequence arrowhead

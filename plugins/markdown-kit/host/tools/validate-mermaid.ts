@@ -5,9 +5,9 @@
 // docRel 文件读取缝（注入缺省 node:fs）与裁决值透传。typed error 统一
 // ValidateMermaidError（code 承载，plugin-forge format.ts errorCodeOf 同径——
 // code ∈ 本包错误码闭集；dsh tool 面捕获 typed 错误即 tool-error 语义）。
-// bug e6787e6e 收口：docRel 读取锚 = session.cwd（exec.agent.session.header.cwd，
+// docRel 读取锚 = session.cwd（exec.agent.session.header.cwd，
 // convert_document/get_outline 同构取数位，缺席即 ERR_IO 拒绝）+ 路径穿越守卫
-// （workspace.ts 单源 assertRelUnderRoot——F-2 DRY 收口），四面反例拒绝先于任何 IO。
+// （workspace.ts 单源 assertRelUnderRoot），四面反例拒绝先于任何 IO。
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import {
@@ -232,7 +232,7 @@ export function createValidateMermaidTool(
           return await validateSource(parsed.source, { format: parsed.format })
         }
         const docRel = parsed.docRel as string
-        // bug e6787e6e：docRel 读取锚 = session.cwd（convert_document/get_outline 同构取数位）
+        // docRel 读取锚 = session.cwd（convert_document/get_outline 同构取数位）
         const cwd = sessionCwdOf(exec)
         if (cwd === undefined || cwd.trim() === '') {
           throw new ValidateMermaidError(
@@ -259,8 +259,7 @@ export function createValidateMermaidTool(
           if (isRelPathError(e))
             throw new ValidateMermaidError('ERR_IO', e.message)
           // Root cause: 读取失败（文件缺席/权限拒绝——macOS 700 目录现场 errno 形态不定，
-          // ENOENT 不必然意味着不存在）此前与引擎错同兜底裸抛或断言「文件不存在」；
-          // 不按 errno 猜在性，统一如实报不可读并附 errno，由调用方核对路径与目录权限。
+          // ENOENT 不必然意味着不存在）：不按 errno 猜在性，统一如实报不可读并附 errno，由调用方核对路径与目录权限。
           const errno = (e as NodeJS.ErrnoException).code
           if (errno === 'ENOENT' || errno === 'EACCES' || errno === 'EPERM') {
             throw new ValidateMermaidError(

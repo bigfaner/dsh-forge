@@ -1,6 +1,6 @@
 // convert_document 分派与落盘边界单源（定位：业务——docx/pdf 机械分派 + 路径穿越
 // 守卫 + fs 缝 + 图片策略落盘）。壳（tools/convert-document.ts）只做 schema 收窄与
-// 路由，零业务逻辑；本文件承担提案 §二全部工具面语义：
+// 路由，零业务逻辑；本文件承担全部工具面语义：
 //   - 分派：format auto = 按扩展名机械分派（.docx → docx 引擎 / .pdf → pdf 引擎），
 //     不经 LLM；显式 format 覆盖扩展名。
 //   - 不支持变体：未知扩展与 .doc 老格式 → ERR_UNSUPPORTED_VARIANT（pdf 扫描件在
@@ -43,7 +43,7 @@ export interface ConvertDocumentDeps {
   readonly fs?: ConvertFsSeam
 }
 
-/** 成功摘要（schema/契约 CD-1..CD-3 锚面——可选键在壳层剔除 undefined 后返回） */
+/** 成功摘要（schema 锚面——可选键在壳层剔除 undefined 后返回） */
 export interface ConvertDocumentSummary {
   readonly ok: true
   readonly outRel: string
@@ -57,8 +57,8 @@ export interface ConvertDocumentSummary {
 }
 
 /**
- * 路径穿越守卫（拒绝先于任何 IO——CD-5 可红锚）：守卫逻辑单源在
- * workspace.ts assertRelUnderRoot（F-2 DRY 收口——三 tool 同源），此处仅
+ * 路径穿越守卫（拒绝先于任何 IO）：守卫逻辑单源在
+ * workspace.ts assertRelUnderRoot（三 tool 同源），此处仅
  * RelPathError → ConvertDocumentError(ERR_IO) 转译；合法相对路径返回 workspace
  * 根下解析绝对路径。
  */

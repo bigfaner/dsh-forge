@@ -209,7 +209,7 @@ describe('emitDiag doc-convert 前缀（成功/失败双路径零静默）', () 
   })
 })
 
-describe('lossless JSON 整值边界（可选键 undefined 剔除——判例 223ba5b3 径）', () => {
+describe('lossless JSON 整值边界（可选键 undefined 剔除）', () => {
   it('pdf 摘要零图片键 / docx assets 摘要零 pages 键（整值无 undefined 成员）', async () => {
     const pdfMem = createMemoryFs({ [abs('t.pdf')]: buildPdf(['x']) })
     const pdfTool = createConvertDocumentTool({ fs: pdfMem.fs })

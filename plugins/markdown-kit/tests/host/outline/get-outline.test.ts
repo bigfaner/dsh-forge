@@ -1,8 +1,8 @@
-// get_outline 单测（契约 get-outline.md GO-1/GO-2/GO-3 + goal 双向判决面）：
+// get_outline 单测（goal 双向判决面 + 树结构面）：
 // - 纯逻辑单源（parseMarkdownOutline）：嵌套树/行号锚/跳级/空文档/围栏零误判/
 //   setext 显式标注/depth 双向截断
 // - 壳（createGetOutlineTool）：schema 收窄 typed error 闭环 + cwd 锚 + 注入 fs 缝 +
-//   lossless JSON 整值边界（判例 223ba5b3——可选键 undefined 剔除）
+//   lossless JSON 整值边界（可选键 undefined 剔除）
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -64,7 +64,7 @@ function linesOf(
 }
 
 describe('parseMarkdownOutline（纯逻辑单源）', () => {
-  it('GO-1 大纲树 + 行号锚：节点数 6，h1 下 3 个 h2，层级关系与行号逐值精确', () => {
+  it('大纲树 + 行号锚：节点数 6，h1 下 3 个 h2，层级关系与行号逐值精确', () => {
     const r = parseMarkdownOutline(FIXTURE)
     expect(r.nodes).toHaveLength(1)
     const h1 = r.nodes[0]!
@@ -87,13 +87,13 @@ describe('parseMarkdownOutline（纯逻辑单源）', () => {
     expect(r.setextUnsupportedLines).toBeUndefined()
   })
 
-  it('GO-2 代码块内 # 零误判：line 集合精确等于真实标题行（不含 L12 及围栏内行）', () => {
+  it('代码块内 # 零误判：line 集合精确等于真实标题行（不含 L12 及围栏内行）', () => {
     expect(linesOf(parseMarkdownOutline(FIXTURE).nodes)).toEqual([
       1, 3, 5, 7, 9, 16,
     ])
   })
 
-  it('GO-3 depth 截断双向：depth 2 → [1,3,9,16]（树关系保持）；depth 1 → [1]', () => {
+  it('depth 截断双向：depth 2 → [1,3,9,16]（树关系保持）；depth 1 → [1]', () => {
     const d2 = parseMarkdownOutline(FIXTURE, { depth: 2 })
     expect(linesOf(d2.nodes)).toEqual([1, 3, 9, 16])
     expect(d2.nodes[0]!.children.map((c) => c.title)).toEqual([
@@ -149,7 +149,7 @@ describe('get_outline 壳（schema 收窄 + cwd 锚 + fs 缝 + typed error + dia
     expect(tool.parameters.properties?.depth?.type).toBe('integer')
   })
 
-  it('契约 GO-1/GO-2：fs 缝注入读取 fixture，节点 title/level/line/children 恒在场', async () => {
+  it('fs 缝注入读取 fixture，节点 title/level/line/children 恒在场', async () => {
     const mem = createMemoryFs({ [wsFile('doc.md')]: Buffer.from(FIXTURE) })
     const tool = createGetOutlineTool({ fs: mem.fs })
     const value = (await tool.execute(
@@ -157,7 +157,7 @@ describe('get_outline 壳（schema 收窄 + cwd 锚 + fs 缝 + typed error + dia
       execWithCwd(WS),
     )) as ReturnType<typeof parseMarkdownOutline>
     expect(linesOf(value.nodes)).toEqual([1, 3, 5, 7, 9, 16])
-    // lossless JSON 整值边界（判例 223ba5b3）：setext 未触发 → 键彻底剔除（非 undefined 属性残留）
+    // lossless JSON 整值边界：setext 未触发 → 键彻底剔除（非 undefined 属性残留）
     expect(Object.keys(value)).toEqual(['nodes'])
     expect(JSON.stringify(value)).not.toContain('null')
     // 叶节点 children 恒在场（空数组，非缺键）

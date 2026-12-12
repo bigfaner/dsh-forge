@@ -1,4 +1,4 @@
-// client apply 接线补测（S4 / bug 6e9639cc）——client 束（安装形态）接线 fix-1 落的
+// client apply 接线补测——client 束（安装形态）接线落得
 // onRenderFail 诊断缝：渲染失败 emit 可观察信号（与宿主径同缝同语义——MermaidRenderOutcome
 // 归一 reason），缺省发射 = client 束 console 豁免面（[dsh-forge/md-mermaid] 前缀）；
 // 显式注入直透（测试替身可达）。无 jsdom——最小 DOM 替身按 EnhancerElement/EnhancerDocument 官方窄面构造（enhancer.test 同判例）。
@@ -154,7 +154,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('client apply 接线 onRenderFail 诊断缝（bug 6e9639cc——安装形态渲染失败可观察）', () => {
+describe('client apply 接线 onRenderFail 诊断缝（安装形态渲染失败可观察）', () => {
   it('缺省发射：引擎装载失败 → console.error（client 束豁免面）携带 md-mermaid 前缀 + 归一 reason', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
     const face = mountMermaidClient(undefined, {

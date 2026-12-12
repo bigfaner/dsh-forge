@@ -1,10 +1,10 @@
-// 装配三员可调用 + 返回值过各自 output.schema 官方校验（spec tool-contract-m4-markdown-kit）：
+// 装配三员可调用 + 返回值过各自 output.schema 官方校验：
 // ① 三员（validate_mermaid / convert_document / get_outline）经 host/index.ts 的注册缝
 //    （markdown-kit 插件 apply → ctx.tools.register）逐员调用，返回值通过各自 output.schema
 //    的官方校验（@deepseek-ai/dsh-tools validateJsonSchemaValue）；
 // ② 含未知键的入参调用不被拒绝（不抛）——注册缝统一套 withUnknownKeyDrop（host/tools/register.ts）
 //    丢弃包装，丢弃层即注册链最外层。
-// 写法照 plugins/knowledge/tests/assembly/tools-callable-output-schema.test.ts（M4 判例同构）；
+// 写法照 plugins/knowledge/tests/assembly/tools-callable-output-schema.test.ts 同构先例；
 // 夹具：轻量捕获式假宿主（knowledge 同款窄面——本插件只消费 tools.register + 可选 emit），
 // 被测数据用真文件系统临时工作区（convert/get_outline 走缺省 node:fs——装配不注入替身），
 // docx 样本经进程内纯函数 buildDocx 构造（convert-document.test.ts 同源 fixtures）。

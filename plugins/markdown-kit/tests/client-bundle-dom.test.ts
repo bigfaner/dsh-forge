@@ -6,8 +6,8 @@ import * as React from 'react'
 import * as jsxRuntime from 'react/jsx-runtime'
 
 /**
- * 浏览器半装载契约守卫（官方 clientBundle 生成形状——input-history 判例镜像，
- * 提案 md-mermaid-client-bundle）：宿主把 exports["./client"] 产物按 classic
+ * 浏览器半装载契约守卫（官方 clientBundle 生成形状——input-history 判例镜像）：
+ * 宿主把 exports["./client"] 产物按 classic
  * <script> 装载，产物必须自注册——`window.__ModuleLoader__.load({ id, factory:
  * (require) => { var module = …; …cjs 体…; return module.exports; } })`；react 族
  * 经 factory 的 require（壳层冻结种子表 PLATFORM_MODULES）解析，mermaid 等其余依赖
@@ -129,7 +129,7 @@ describe('client bundle 装载契约（官方 clientBundle 配方断言）', () 
   })
 })
 
-describe('版本单源 pin（F3/N6——MD_MERMAID_WEB_VERSION 双真相源漂移守卫）', () => {
+describe('版本单源 pin（MD_MERMAID_WEB_VERSION 双真相源漂移守卫）', () => {
   const pkg = JSON.parse(
     readFileSync(resolve(pkgDir, 'package.json'), 'utf8'),
   ) as { version: string }

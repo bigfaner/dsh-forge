@@ -1,10 +1,10 @@
-// DOM 渐进增强器 —— 凡 .md-code-block DOM 即扫描增强（提案 §渲染层 + 附录 B/C）。
+// DOM 渐进增强器 —— 凡 .md-code-block DOM 即扫描增强。
 // 机制：MutationObserver（防抖合并）全 DOM 扫描 → 内容门控（首行图型关键字 + 可选
 // YAML frontmatter——复用 ../shared detectFormat 单源）→ 触发 loadMermaidEngine（./web
 // 引擎懒加载唯一径）→ parse 确认 → render 成功旁插图容器并隐藏原 content（不删官方
 // 节点）。失败 / 门控不过 / 流式残源 / 探测锚缺席 = 维持官方代码块现状（安全降级，
 // 异常不外溢）。幂等：data 标记 + 源 hash——官方重渲重建后按标记去重，同源不重复渲染。
-// infostring 渲染后不可观测（附录 B）——判据纯内容。
+// infostring 渲染后不可观测——判据纯内容。
 // 懒加载纪律：门控先行——无关键字块零引擎装载（零动态 import 触发）。
 //
 // DOM 面收敛为结构化窄接口（EnhancerElement/EnhancerDocument/MutationObserverLike）：
@@ -99,10 +99,10 @@ export interface MermaidEnhancerOptions {
   /** 观察根（缺省 doc.body ?? doc.documentElement） */
   root: EnhancerElement
   /**
-   * 渲染路径失败诊断缝（bug a1cf5d03）：引擎装载/render 失败（门控已放行）时携带归一
+   * 渲染路径失败诊断缝：引擎装载/render 失败（门控已放行）时携带归一
    * reason 回调——装配面接线诊断发射（client 束 console 豁免），不再静默零出图。
    * parse 确认失败（流式残源高频噪声面）不触发——门控拒/残源与引擎渲染失败双信号
-   * 分辨判据仍在 validateMermaid 判决面（契约 §1 O3）。
+   * 分辨判据仍在 validateMermaid 判决面。
    */
   onRenderFail?: (info: { readonly reason: string }) => void
 }
@@ -122,7 +122,7 @@ export function isMermaidCandidate(source: string): boolean {
   return detectFormat(source) === 'mermaid'
 }
 
-/** 源恢复（附录 B 探测锚：内容锚 + pre textContent；锚缺席 = null → 跳过） */
+/** 源恢复（探测锚：内容锚 + pre textContent；锚缺席 = null → 跳过） */
 function extractBlockSource(block: EnhancerElement): string | null {
   const content = block.querySelector(CONTENT_ANCHOR)
   if (content === null) return null
@@ -229,7 +229,7 @@ async function enhanceMermaidBlock(
     const canvas = doc.createElement('div')
     canvas.setAttribute('class', 'dswf-doc-mermaid-canvas')
     figure.appendChild(canvas)
-    // 旁插锚 = nextSibling（bug f4e197a0）：nextElementSibling 会跳过 raw-HTML 文本节点
+    // 旁插锚 = nextSibling：nextElementSibling 会跳过 raw-HTML 文本节点
     // 把 figure 跨插到后段元素前（视觉落入后续段）；节点级锚保证 figure 紧跟本块
     // （null = 块即末位，insertBefore append 同义）。
     block.parentElement?.insertBefore(figure, block.nextSibling ?? null)

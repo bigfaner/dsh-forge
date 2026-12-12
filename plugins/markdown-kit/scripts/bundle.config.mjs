@@ -1,9 +1,8 @@
-// @dsh-forge/markdown-kit bundle 配置 —— 原 scripts/{bundle-host,bundle-client}.mjs 收敛
-// （m2c γ·3.2；共享脚本 = 根 scripts/plugin-bundle.mjs，判据 = dist 逐字节等价）。
+// @dsh-forge/markdown-kit bundle 配置（共享脚本 = 根 scripts/plugin-bundle.mjs）。
 //
-// host：@deepseek-ai/* 官方单例外置（bug 5bc6d3c9——dsh-tools 内联后 createRequire
+// host：@deepseek-ai/* 官方单例外置（dsh-tools 内联后 createRequire
 // 位置敏感自引用悬空；官方单例解析路径由宿主提供，与 plugins/spec 同形态）；vendor 引擎
-// 零运行时依赖 + 构建期全 bundling，三引擎全闭包内联（bug d00302ef）；createRequire 兜底
+// 零运行时依赖 + 构建期全 bundling，三引擎全闭包内联；createRequire 兜底
 // banner（内联 CJS vendor 对 node 内建的运行期 require）；
 // pdfjs fake worker 第二入口随包（postBuild 钩子）+ ui 半（dist/ui）相对引用闭包达的
 // dist/host 模块保留不被裁剪（keep 闭包推导）。
@@ -203,7 +202,7 @@ export default {
       nodeBuiltins: true,
     },
   },
-  // prepack 离手门（原 scripts/self-containment.mjs CLI——说明符级证伪三件 + 构建期
+  // prepack 离手门（说明符级证伪三件 + 构建期
   // 外置声明面 + bundled 内联闭包审计合并一张违规清单）。
   selfCheck: {
     audit: {

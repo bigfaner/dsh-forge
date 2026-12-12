@@ -1,7 +1,7 @@
-// mermaid 门控头词表（单源常量 + detectFormat 探测——机制零变化，表为唯一改动点）。
+// mermaid 门控头词表（单源常量 + detectFormat 探测）。
 // 版本基：mermaid@12.1.0 包本体 detector 全量重抽（mermaid.esm.mjs 逐个 detector 正则
-// 实证，核销清单见 tests/host/validate/head-words.test.ts 参数化全表——真引擎 headless
-// parse 逐词 × 门控判决一致性对照，可红守卫）。
+// 实证；tests/host/validate/head-words.test.ts 参数化全表 = 真引擎 headless
+// parse 逐词 × 门控判决一致性对照的可红守卫）。
 //
 // 12.1.0 detector 重抽核销清单（detector 正则 → 头词，大小写归一门控侧小写比对）：
 //   c4（C4Context|C4Container|C4Component|C4Dynamic|C4Deployment）→ c4context/c4container/
@@ -17,7 +17,7 @@
 //   architecture / eventmodeling / ishikawa(-beta, i) / venn-beta / treemap /
 //   usecase-beta / wardley-beta(i) / cynefin-beta / railroad-{beta,ebnf-beta,abnf-beta,
 //   peg-beta}(i)
-// zenuml 12.1.0 已无此 detector（外部图型退役）——不入表，显式 unsupported 反判 case。
+// zenuml 在 mermaid@12.1.0 已无此 detector（外部图型）——不入表，显式 unsupported 反判 case。
 
 /** mermaid 头词表（首行图型关键字，小写比对；12.1.0 全 detector 重抽） */
 export const MERMAID_HEAD_WORDS: ReadonlySet<string> = new Set([

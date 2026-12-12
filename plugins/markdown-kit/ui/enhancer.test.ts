@@ -282,7 +282,7 @@ function makeEnhancer(
   return { enhancer, fireMutation: () => observerCbs.forEach((cb) => cb()) }
 }
 
-describe('bug f4e197a0：figure 旁插锚 = nextSibling（不得跳过文本节点跨插到后段元素前）', () => {
+describe('figure 旁插锚 = nextSibling（不得跳过文本节点跨插到后段元素前）', () => {
   it('块后跟 raw-HTML 文本节点 + 后段元素（轨迹系统提示词形态）：figure 落在块与文本节点之间', async () => {
     const doc = new StubDoc()
     const harness = makeEngine()
@@ -477,7 +477,7 @@ describe('安全降级（官方代码块现状，无未捕获异常）', () => {
     expect(block.style.display).toBeUndefined()
   })
 
-  it('render 失败 + onRenderFail 钩子：reason 归一在案（bug a1cf5d03：渲染失败不再静默零出图）；门控拒零钩子调用（双信号可分辨）', async () => {
+  it('render 失败 + onRenderFail 钩子：reason 归一在案（渲染失败不再静默零出图）；门控拒零钩子调用（双信号可分辨）', async () => {
     const doc = new StubDoc()
     const harness = makeEngine({ renderFail: true })
     const scheduler = makeScheduler()
@@ -640,7 +640,7 @@ describe('MutationObserver 防抖 + 启停', () => {
 
 // ---- 双挂载互斥（全局哨兵）----
 // 壳构建期挂载与安装 bundle 装载可能同时在场面：enhancer 全局哨兵（document 侧
-// 单例键）先到先得、后到 fail-soft 跳过——恒单实例（提案 md-mermaid-client-bundle §二）。
+// 单例键）先到先得、后到 fail-soft 跳过——恒单实例。
 
 describe('双挂载互斥哨兵（document 侧单例键）', () => {
   /** 同 doc 造两个独立增强器（模拟壳挂载面与安装 bundle 装载面） */

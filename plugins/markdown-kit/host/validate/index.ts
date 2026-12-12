@@ -55,8 +55,7 @@ function verdictToVerdictShape(
   unsupported = false,
 ): SourceVerdict {
   if (r.ok) return { ok: true, format }
-  // 可选字段缺席 = 键缺席（lossless JSON——显式 undefined 属性会被 harness 输出边界整值拒绝，
-  // bug 62211111：引擎失败报错曾被「value is not lossless JSON」吞掉）。
+  // 可选字段缺席 = 键缺席（lossless JSON——显式 undefined 属性会被 harness 输出边界整值拒绝）。
   return {
     ok: false,
     format,
@@ -159,8 +158,8 @@ export async function validateDocFences(doc: string): Promise<DocVerdict> {
       fences.push({ line, format: detected, ok: false, message: r.message })
     }
   }
-  // 未闭合 fence 探测：```mermaid 开标记未被任何成对命中消费 = 漏写闭合 ```（bug b3b92a1c——
-  // 成对正则零命中会静默返回空集假绿，此处补显式 invalid 裁决）。
+  // 未闭合 fence 探测：```mermaid 开标记未被任何成对命中消费 = 漏写闭合 ```——
+  // 成对正则零命中会静默返回空集假绿，此处补显式 invalid 裁决。
   const openRe = /```mermaid(?=\r?\n)/g
   const pairStarts = new Set<number>()
   const pairRe = new RegExp(

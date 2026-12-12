@@ -1,5 +1,5 @@
-﻿// convertDocument 单测——引擎分派 / 图片双策略 / 穿越守卫 / typed error 全码闭环
-//（契约 convert-document.md CD-1..CD-6 单元层承载面；真实样本 = 进程内 fixture 构造器）。
+// convertDocument 单测——引擎分派 / 图片双策略 / 穿越守卫 / typed error 全码闭环
+//（convert-document 契约单元层承载面；真实样本 = 进程内 fixture 构造器）。
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
@@ -19,7 +19,7 @@ const CWD = WIN ? 'C:\\ws\\demo' : '/ws/demo'
 const abs = (...parts: string[]) => resolve(CWD, ...parts)
 
 describe('引擎分派（auto 按扩展名机械分派，不经 LLM）', () => {
-  it('auto：.pdf → pdf 引擎文本提取成功（CD-3 单元面）', async () => {
+  it('auto：.pdf → pdf 引擎文本提取成功', async () => {
     const pdf = buildPdf(['Alpha block content', 'Beta block content'])
     const mem = createMemoryFs({ [abs('samples', 'text-sample.pdf')]: pdf })
     const summary = await convertDocumentWorkspaceFile(
@@ -62,7 +62,7 @@ describe('引擎分派（auto 按扩展名机械分派，不经 LLM）', () => {
   })
 })
 
-describe('不支持变体显式拒绝（CD-4 单元面——typed code 精确相等 + 零落盘对账）', () => {
+describe('不支持变体显式拒绝（typed code 精确相等 + 零落盘对账）', () => {
   it.each([
     [
       '.doc 老格式',
@@ -122,7 +122,7 @@ describe('不支持变体显式拒绝（CD-4 单元面——typed code 精确相
   })
 })
 
-describe('路径穿越守卫（CD-5——拒绝先于任何 IO，可红锚）', () => {
+describe('路径穿越守卫（拒绝先于任何 IO，可红锚）', () => {
   const docx = buildDocx()
 
   it.each([
@@ -180,7 +180,7 @@ describe('路径穿越守卫（CD-5——拒绝先于任何 IO，可红锚）', 
   })
 })
 
-describe('引擎失败（CD-6——损坏 docx → ERR_CONVERT_ENGINE + 零落盘）', () => {
+describe('引擎失败（损坏 docx → ERR_CONVERT_ENGINE + 零落盘）', () => {
   it('zip 魔数缺席伪 docx → ERR_CONVERT_ENGINE', async () => {
     const mem = createMemoryFs({
       [abs('samples/broken.docx')]: buildCorruptDocx(),
@@ -246,7 +246,7 @@ describe('typed error 全码闭环（错误码闭集精确定谳）', () => {
   })
 })
 
-describe('图片双策略（CD-1/CD-2 单元面——真实 docx 内嵌 PNG）', () => {
+describe('图片双策略（真实 docx 内嵌 PNG）', () => {
   const docx = buildDocx()
 
   it('assets（缺省）：图片抽取到输出旁 assets/ 并改写引用（非 base64 / 非 docx 内部路径）', async () => {

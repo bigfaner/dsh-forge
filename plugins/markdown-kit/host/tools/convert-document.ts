@@ -4,7 +4,7 @@
 // 零静默）。壳零业务逻辑：分派/引擎/图片策略/落盘边界全在 ./convert 单源。落盘锚 =
 // session.cwd（exec.agent.session.header.cwd，knowledge resolveProjectId(session.cwd)
 // 同构取数位——缺席即 ERR_IO 拒绝，不落盘任何相对路径猜测根）。可选返回键 undefined
-// 剔除后整值返回（lossless JSON 整值边界——判例 223ba5b3 径）。
+// 剔除后整值返回（lossless JSON 整值边界）。
 import {
   defineTool,
   type InferArgs,
@@ -33,7 +33,7 @@ import {
 } from '../convert/diag.js'
 import { sessionCwdOf } from '../workspace.js'
 
-// session.cwd 锚解析单源在 workspace.ts（F-2 DRY 收口）——此处 re-export 保持既有取数路径
+// session.cwd 锚解析单源在 workspace.ts——此处 re-export 保持既有取数路径
 export { sessionCwdOf }
 
 /** 工具名（字面量单源导出） */
@@ -76,7 +76,7 @@ const CONVERT_DOCUMENT_PARAMETERS = {
   },
 } as const satisfies ParameterSchemaSpec
 
-/** agent 面参数（parameters 推导——手写接口退役为推导别名） */
+/** agent 面参数（parameters 推导别名） */
 export type ConvertDocumentToolArgs = InferArgs<
   typeof CONVERT_DOCUMENT_PARAMETERS
 >
@@ -174,7 +174,7 @@ export interface ConvertDocumentToolDeps {
   readonly emit?: DiagEmitter
 }
 
-/** 可选键 undefined 剔除（lossless JSON 整值边界——判例 223ba5b3 同径；泛型单断言，零强转） */
+/** 可选键 undefined 剔除（lossless JSON 整值边界；泛型单断言，零强转） */
 function stripUndefined<T extends object>(value: T): T {
   return Object.fromEntries(
     Object.entries(value).filter(([, v]) => v !== undefined),

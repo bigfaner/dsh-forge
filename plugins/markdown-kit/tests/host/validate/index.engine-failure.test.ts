@@ -1,4 +1,4 @@
-// bug 62211111 伴生面：引擎失败裁决 lossless JSON 合规——显式 undefined 属性会被
+// 引擎失败裁决伴生面：lossless JSON 合规——显式 undefined 属性会被
 // harness 输出快照边界整值拒绝（「value is not lossless JSON」），真实报错被吞。
 // 桩引擎注入 {ok:false, message}（引擎装载失败形态：无 line）驱动 verdictToVerdictShape。
 import { describe, expect, it, vi } from 'vitest'
@@ -21,7 +21,7 @@ function assertLossless<E>(value: E, path: string): void {
   }
 }
 
-describe('bug 62211111：引擎失败裁决 = 键缺席式（lossless JSON——显式 undefined 整值拒绝）', () => {
+describe('引擎失败裁决 = 键缺席式（lossless JSON——显式 undefined 整值拒绝）', () => {
   it('引擎失败（无 line）裁决不含显式 undefined 属性', async () => {
     const r = await validateSource('flowchart LR\n  A --> B')
     expect(r.ok).toBe(false)

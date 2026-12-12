@@ -1,9 +1,9 @@
-// MermaidDiagram 单测 —— AC1/AC2/AC3：懒加载（动态 import mock——mermaid 模块仅经
+// MermaidDiagram 单测——懒加载（动态 import mock——mermaid 模块仅经
 // loadMermaidEngine 动态 import 装载，securityLevel='strict' 单次 initialize）、
 // 渲染管线（erDiagram 验收锚 + 全图型同库：源原样入 engine.render 零分支）、
 // 失败回退（render/import/形状非法三路归一 fail，异常不外溢）。
-// S1 裁剪：MermaidDiagram/MermaidFigure/MermaidFallbackCard 组件为死导出（产品源
-// 零消费——web-shell 结构 pin 强制），其静态呈现测试随死导出面裁剪。
+// MermaidDiagram/MermaidFigure/MermaidFallbackCard 组件为死导出（产品源
+// 零消费——web-shell 结构 pin 强制），其静态呈现测试随之裁剪。
 import { describe, expect, it, vi } from 'vitest'
 import mermaidDefault from 'mermaid'
 import { MERMAID_THEME_VARIABLES } from './theme.js'
@@ -25,7 +25,7 @@ const render = vi.mocked(mermaidDefault.render)
 const ER_SOURCE = 'erDiagram\n    PROPOSALS ||--o{ FEATURES : "proposal_id"'
 const FLOW_SOURCE = 'flowchart TD\n    A-->B'
 
-describe('loadMermaidEngine（懒加载 + strict 安全边界 + 1.8 主题化）', () => {
+describe('loadMermaidEngine（懒加载 + strict 安全边界 + 主题化）', () => {
   it('动态 import 装载 + 单次 initialize（startOnLoad=false + securityLevel=strict + theme=base + 令牌 themeVariables）；重复调用复用同 promise 不重复装载', async () => {
     initialize.mockClear()
     const first = loadMermaidEngine()
@@ -42,7 +42,7 @@ describe('loadMermaidEngine（懒加载 + strict 安全边界 + 1.8 主题化）
     })
   })
 
-  it('1.8 取值形状：transparent 背景 + 官方字体/字号 var() 令牌 + 全色彩槽位 concrete 静态镜像（khroma 派生禁 var()——「Unsupported color format」整图回退，2026-10-12 fresh 票据定性）', () => {
+  it('取值形状：transparent 背景 + 官方字体/字号 var() 令牌 + 全色彩槽位 concrete 静态镜像（khroma 派生禁 var()——「Unsupported color format」整图回退，2026-10-12 fresh 票据定性）', () => {
     expect(MERMAID_THEME_VARIABLES.background, '透明背景（图即内容）').toBe(
       'transparent',
     )
@@ -85,7 +85,7 @@ describe('loadMermaidEngine（懒加载 + strict 安全边界 + 1.8 主题化）
         `${key} 为 khroma 派生输入——必须 concrete 静态实值（var() 抛 Unsupported color format）`,
       ).toMatch(/^#[0-9a-fA-F]{3,8}$/)
     }
-    // 1.13 终版 pin（B₁ 柔蓝 + 亮蓝字）：白底浮起 + deepseek 品牌蓝描边/文字 + 灰阶边线/簇层次
+    // 终版 pin（B₁ 柔蓝 + 亮蓝字）：白底浮起 + deepseek 品牌蓝描边/文字 + 灰阶边线/簇层次
     expect(
       MERMAID_THEME_VARIABLES.primaryColor,
       '主节点底 = neutral-bluish-00 实值（白底浮起——B₁）',
@@ -172,7 +172,7 @@ describe('renderMermaidDiagram（渲染管线——loader 注入）', () => {
     expect(render).toHaveBeenNthCalledWith(2, 'id-2', FLOW_SOURCE)
   })
 
-  it('渲染失败（engine.render 抛错/非法源）→ 归一 fail + reason 承载引擎错误（bug a1cf5d03：失败不再静默）', async () => {
+  it('渲染失败（engine.render 抛错/非法源）→ 归一 fail + reason 承载引擎错误（失败不再静默）', async () => {
     render.mockRejectedValueOnce(new Error('Parse error'))
     const engine: MermaidEngine = mermaidDefault as MermaidEngine
     await expect(

@@ -7,7 +7,7 @@
 // 缺席即 ERR_IO 拒绝）+ 注入 fs 缝（缺省 node:fs）；读取失败按错误码统一口径映射
 // ERR_IO + cannot read document 语义（读盘失败 = IO 域——三 tool 同码裁定，
 // ERR_INVALID_ARGS 保留给参数形状）。可选键 undefined 剔除后整值返回
-// （lossless JSON 整值边界——判例 223ba5b3 径）。
+// （lossless JSON 整值边界）。
 import { resolve } from 'node:path'
 import {
   defineTool,
@@ -81,7 +81,7 @@ const GET_OUTLINE_PARAMETERS = {
   },
 } as const satisfies ParameterSchemaSpec
 
-/** agent 面参数（parameters 推导——手写接口退役为推导别名） */
+/** agent 面参数（parameters 推导别名） */
 export type GetOutlineToolArgs = InferArgs<typeof GET_OUTLINE_PARAMETERS>
 
 /** 方言外约束收窄（docRel 去空白非空 + depth ∈ [1, 6]——整数性归官方前置校验） */
@@ -199,7 +199,7 @@ export interface GetOutlineToolDeps {
   readonly emit?: DiagEmitter
 }
 
-/** 可选键 undefined 剔除（lossless JSON 整值边界——判例 223ba5b3 同径；泛型单断言，零强转） */
+/** 可选键 undefined 剔除（lossless JSON 整值边界；泛型单断言，零强转） */
 function stripUndefined<T extends object>(value: T): T {
   return Object.fromEntries(
     Object.entries(value).filter(([, v]) => v !== undefined),

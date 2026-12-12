@@ -1,4 +1,4 @@
-// console 豁免面机械 pin（F4）——client 束入口面（ui/client.ts）零新增直落 console：
+// console 豁免面机械 pin——client 束入口面（ui/client.ts）零新增直落 console：
 // 豁免面由 pin 守卫非注释约定（docs/conventions/diagnostic-emit-discipline.md——client
 // 束豁免只允许 [dsh-forge/md-mermaid] 前缀 console.error 诊断发射）。扫入口源面而非
 // dist/client.js——mermaid vendor 内联体自带大量 console 调用，产物级扫描恒假阳。

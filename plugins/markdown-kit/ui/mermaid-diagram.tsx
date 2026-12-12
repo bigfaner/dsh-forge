@@ -1,5 +1,4 @@
-// MermaidDiagram —— mermaid 图渲染件（定位：业务——UF-2 文档 tab mermaid 段渲染）。
-// 自 src/views/docs/mermaid-diagram.tsx 原样迁入（退役归 1.8，本件为 ./web 出口）。
+// MermaidDiagram —— mermaid 图渲染件（定位：业务——文档 tab mermaid 段渲染）。
 // 安全边界（tech-design Dependencies + Mitigations ⑦，Hard Rule）：
 //   ①懒加载——引擎唯一动态 import 径（禁同步 import；本组件零 mermaid 块不挂载 =
 //     零加载，DocsFrame 按 doc-segments 分段挂载）；
@@ -8,7 +7,7 @@
 //     失败一律归一 fail 态，不炸文档 tab）。
 // erDiagram = 验收锚，全图型同库渲染——本件零图型分支（源原样入 engine.render）。
 // 分层：装载/渲染管线 = 可测纯异步面（loader 注入）；useEffect 仅编排；
-// 内联图/回退卡 = 纯呈现（1.8 方案 A：成功态内联无头「图即内容」，回退卡形制原样保留）。
+// 内联图/回退卡 = 纯呈现（成功态内联无头「图即内容」，回退卡形制原样保留）。
 import { useEffect, useState, type ReactNode } from 'react'
 
 import type { MermaidConfig } from 'mermaid'
@@ -27,7 +26,7 @@ let enginePromise: Promise<MermaidEngine> | undefined
  * 懒加载唯一径（Hard Rule：禁同步 import mermaid——本函数的动态 import 是产品内唯一引用）。
  * 单次装载 + 单次 initialize（模块级 promise 缓存——多图共引擎）；securityLevel='strict'
  * 为安全边界字面量（禁放宽），startOnLoad=false（渲染恒经显式 render 调用）；
- * 1.8 主题化 = theme base + MERMAID_THEME_VARIABLES（单次 initialize 语义不动）。
+ * 主题化 = theme base + MERMAID_THEME_VARIABLES（单次 initialize 语义不动）。
  * 装载瞬时失败（页面存活期间 dist 重建 chunk 404 等）**不粘住**：reject 即清缓存，
  * 下次挂载重试——不清则被拒 promise 永久缓存 = 该页一切图恒回退（2026-10-13 宿主
  * renderer 页内取证定性：源/引擎/环境全绿仍整会话回退的唯一解释径）。
@@ -52,7 +51,7 @@ export function loadMermaidEngine(): Promise<MermaidEngine> {
   return enginePromise
 }
 
-/** 渲染结果（ok = SVG 在场；fail = 回退占位 + reason 归一引擎/装载错误——bug a1cf5d03 失败不再静默） */
+/** 渲染结果（ok = SVG 在场；fail = 回退占位 + reason 归一引擎/装载错误——失败不再静默） */
 export type MermaidRenderOutcome =
   | { readonly ok: true; readonly svg: string }
   | { readonly ok: false; readonly reason: string }
@@ -87,7 +86,7 @@ export async function renderMermaidDiagram(
     if (typeof svg !== 'string' || svg.length === 0) {
       return { ok: false, reason: 'mermaid 渲染失败：render 返回空 svg' }
     }
-    // 1.14 管线单点收口：SVG 后处理（箭头开放化）后再返回——React 件与 DOM 增强器两消费
+    // SVG 后处理（箭头开放化）单点收口后再返回——React 件与 DOM 增强器两消费
     // 面均经本函数，自动继承。零命中（上游改几何）原样返回——安全回归实心箭头。
     // 生产面 marker id 经 nextMermaidId 每渲染唯一，无同文档 -open 后缀去重需求（预览页双拷贝工件，注记即可）。
     return { ok: true, svg: applyOpenArrowheads(svg) }
@@ -137,7 +136,7 @@ export function MermaidFallbackCard({
 }
 
 /**
- * 内联图（纯呈现——1.8 方案 A：标题条退役，图直接落文档流「图即内容」；
+ * 内联图（纯呈现——图直接落文档流「图即内容」，无标题条；
  * SVG 注入：securityLevel='strict' 下库内 sanitize（DOMPurify）先行——strict 面唯一注径）。
  */
 export function MermaidFigure({ svg }: { readonly svg: string }): ReactNode {

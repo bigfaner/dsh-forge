@@ -1,5 +1,5 @@
-// 箭头开放化手术（1.14——用户裁决链 2026-10-13：开放燕尾 + 箭头颜色跟线条一致，
-// Chromium 计算样式程序化验证收敛——walkthrough/arrow-style-review.html/.png）。
+// 箭头开放化手术（用户裁决链 2026-10-13：开放燕尾 + 箭头颜色跟线条一致，
+// Chromium 计算样式程序化验证收敛）。
 // 形状模式驱动：只认五族实心三角 d 值（mermaid 12.1.0 出厂几何），不认 marker id——
 // 上游改几何即零命中原样返回，安全回归实心箭头（失效模式安全，不炸渲染管线）。
 // cross / o（circle）/ solidTopArrowHead 为语义/装饰 marker，不在手术清单，永不改写。
@@ -7,7 +7,7 @@
 // 1.6px 圆角线帽（内联 style 高于 SVG <style> 类规则——computed stroke 同线条值）。
 import { MERMAID_THEME_VARIABLES } from './theme.js'
 
-/** 五族实心三角 d → 开放燕尾 d（对照 walkthrough/arrow-style-review.html 手术清单） */
+/** 五族实心三角 d → 开放燕尾 d（形状模式对照清单） */
 export const OPEN_ARROWHEADS_D_PATTERNS: ReadonlyArray<
   readonly [solid: string, open: string]
 > = [

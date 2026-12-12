@@ -1,7 +1,7 @@
-// dist bundle 功能等价探针（bug d00302ef 终局修——零运行时依赖 + host 半全 bundling）：
+// dist bundle 功能等价探针（零运行时依赖 + host 半全 bundling）：
 // dist 拷入裸目录（type:module）后经纯 node 子进程动态 import——三引擎
 // （mammoth/pdfjs/mermaid）全自 dist 内联闭包解析，docx/pdf/mermaid 功能等价断言全绿。
-// @deepseek-ai/dsh-tools 官方单例外置（bug 5bc6d3c9）：探针目录内以目录连接指向真实安装包。不经 vitest 运行器装载（vite interop 对内联 CJS default 形态失真——
+// @deepseek-ai/dsh-tools 官方单例外置：探针目录内以目录连接指向真实安装包。不经 vitest 运行器装载（vite interop 对内联 CJS default 形态失真——
 // 纯 node 才是安装代装载语义）；子进程清空 NODE_OPTIONS 防运行器钩子串扰。
 import { spawnSync } from 'node:child_process'
 import {
@@ -31,8 +31,8 @@ interface ProbeSteps {
   mermaid?: boolean
 }
 
-// 按链接类型选摘除方式（bug 14599577）：目录符号链接（POSIX 探针分支）用 unlinkSync——
-// rmdirSync 对目录符号链接抛 ENOTDIR；junction（win32 探针分支）保持 rmdirSync（判例 bug f5f5c953）。
+// 按链接类型选摘除方式：目录符号链接（POSIX 探针分支）用 unlinkSync——
+// rmdirSync 对目录符号链接抛 ENOTDIR；junction（win32 探针分支）保持 rmdirSync。
 // junction 在 lstat 下同样报 isSymbolicLink，无法运行时区分，故按创建分支的平台语义判定。
 // 先摘链接再清裸目录——rmSync recursive 会穿透链接清到真实安装包，摘除方式不得改为递归穿链写法。
 export function removeProbeDirLink(linkPath: string): void {
@@ -59,7 +59,7 @@ describe('dist bundle 功能等价（零 node_modules 裸目录 + 纯 node 子�
           JSON.stringify({ type: 'module' }),
           'utf8',
         )
-        // 官方单例外置（bug 5bc6d3c9）：dist/host 对 @deepseek-ai/dsh-tools 保持 import，解析路径
+        // 官方单例外置：dist/host 对 @deepseek-ai/dsh-tools 保持 import，解析路径
         // 由宿主提供——探针以目录连接把 @deepseek-ai/dsh-tools 指向真实安装包（替代宿主解析面）。
         mkdirSync(scopedDir, { recursive: true })
         symlinkSync(
@@ -169,7 +169,7 @@ describe('dist bundle 功能等价（零 node_modules 裸目录 + 纯 node 子�
     try {
       writeFileSync(join(target, 'canary.txt'), 'payload', 'utf8')
       symlinkSync(target, join(linkPath, 'dsh-tools'), 'dir')
-      // 旧行为（rmdirSync）在此处抛 ENOTDIR——新行为摘链接后目标完好
+      // rmdirSync 直接清目录符号链接时在此处抛 ENOTDIR——摘链接后目标完好
       removeProbeDirLink(join(linkPath, 'dsh-tools'))
       expect(existsSync(join(linkPath, 'dsh-tools'))).toBe(false)
       expect(readFileSync(join(target, 'canary.txt'), 'utf8')).toBe('payload')

@@ -1,4 +1,4 @@
-// 1.4 单测 —— 插件入口自注册（注册 pin，镜像 plugin-forge-spec/plugin.test.ts 模式：
+// 插件入口自注册单测（注册 pin，镜像 plugin-forge-spec/plugin.test.ts 模式：
 // 结构化最小面替身 ToolRuntime 断言注册面）。覆盖：
 // - AC1：插件 apply 内 ctx.tools.register(validate_mermaid) 恰一注册（注册名与列序）
 // - AC2：ctx 经 faces.ts 结构化窄类型——包运行期零 @deepseek-ai 依赖（package.json 锚；dsh-tools 为
@@ -231,7 +231,7 @@ describe('AC4 入参形状校验（双模互斥）与 typed error 归一', () =>
     dispose()
   })
 
-  it('bug: docRel 读取失败（不存在/权限拒绝）→ ERR_IO「cannot read document」附 errno，不断言在性（错误码统一口径：读盘失败 = IO 域，ERR_INVALID_ARGS 保留给参数形状）', async () => {
+  it('docRel 读取失败（不存在/权限拒绝）→ ERR_IO「cannot read document」附 errno，不断言在性（错误码统一口径：读盘失败 = IO 域，ERR_INVALID_ARGS 保留给参数形状）', async () => {
     const rt = new TempRuntime()
     const dispose = mdMermaidPlugin(rt.ctx())
     const tool = rt.registeredTools[0]
@@ -253,7 +253,7 @@ describe('AC4 入参形状校验（双模互斥）与 typed error 归一', () =>
     dispose()
   })
 
-  it('bug: 权限拒绝（EACCES，macOS 700 目录现场）→ ERR_IO「cannot read document」而非 ERR_MERMAID_ENGINE', async () => {
+  it('权限拒绝（EACCES，macOS 700 目录现场）→ ERR_IO「cannot read document」而非 ERR_MERMAID_ENGINE', async () => {
     const rt = new TempRuntime()
     const dispose = mdMermaidPlugin(rt.ctx(), {
       readDocFile: () => {
@@ -280,7 +280,7 @@ describe('AC4 入参形状校验（双模互斥）与 typed error 归一', () =>
     dispose()
   })
 
-  it('bug e6787e6e: docRel 路径穿越四面拒绝（../ 段 / 盘符绝对 / UNC / POSIX 绝对）→ ERR_IO，守卫与 convert_document/get_outline 同构单源', async () => {
+  it('docRel 路径穿越四面拒绝（../ 段 / 盘符绝对 / UNC / POSIX 绝对）→ ERR_IO，守卫与 convert_document/get_outline 同构单源', async () => {
     const rt = new TempRuntime()
     let readAttempts = 0
     const dispose = mdMermaidPlugin(rt.ctx(), {
@@ -305,7 +305,7 @@ describe('AC4 入参形状校验（双模互斥）与 typed error 归一', () =>
     dispose()
   })
 
-  it('bug e6787e6e: session.cwd 缺席 → ERR_IO 拒绝（不猜测根、零读取；convert_document/get_outline 同构）', async () => {
+  it('session.cwd 缺席 → ERR_IO 拒绝（不猜测根、零读取；convert_document/get_outline 同构）', async () => {
     const rt = new TempRuntime()
     const dispose = mdMermaidPlugin(rt.ctx())
     const tool = rt.registeredTools[0]
