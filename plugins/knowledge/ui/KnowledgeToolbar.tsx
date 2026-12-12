@@ -136,28 +136,21 @@ export function selectCountLabel(
   return `已选 ${String(selectedCount)} / 共 ${String(totalCount)}`
 }
 
-/** 知识浏览工具栏（范围 Pill/切换控件 + 状态 chips + 检索输入 + 条件性清除钮 + 多选功能组） */
-export function KnowledgeToolbar({
-  keyword,
-  onKeywordChange,
-  statusFilter,
-  onStatusFilterChange,
-  multiSelectActive = false,
-  selectedCount = 0,
-  totalCount = 0,
-  onToggleMultiSelect,
-  onSelectAll,
-  onConfirmSelected,
-  onRejectSelected,
-  actionBusy = false,
+/** 范围面：非切换面 = 纯文本 Pill（原 P1 形态）；切换面 = Menu anchor（官方锚包裹 + 条件列表） */
+function ToolbarScopeFace({
+  switchable,
   projectName,
   currentProjectId,
   scopeProjects,
   onScopePick,
-}: KnowledgeToolbarProps): ReactNode {
-  const switchable = isScopeSwitchable(scopeProjects, onScopePick)
+}: {
+  readonly switchable: boolean
+  readonly projectName: string | undefined
+  readonly currentProjectId: string | undefined
+  readonly scopeProjects: readonly ScopeProjectOption[] | undefined
+  readonly onScopePick: ((projectId: string) => void) | undefined
+}): ReactNode {
   const [scopeOpen, setScopeOpen] = useState(false)
-  const [rejectConfirming, setRejectConfirming] = useState(false)
   const closeScope = useCallback((): void => {
     setScopeOpen(false)
   }, [])
@@ -168,13 +161,14 @@ export function KnowledgeToolbar({
     },
     [onScopePick],
   )
-  const actable =
-    onConfirmSelected !== undefined && onRejectSelected !== undefined
-  const actableDisabled = selectedCount === 0 || actionBusy
-
-  // 范围面：非切换面 = 纯文本 Pill（原 P1 形态）；切换面 = Menu anchor（官方锚包裹 +
-  // 条件列表——闭合期仅触发器在场，开启期列表就地定位）
-  const scopeFace = switchable ? (
+  if (!switchable) {
+    return (
+      <Tooltip label="范围（P1 = 项目级知识）" portal>
+        <Pill className="dswf-kn-scope">{scopeLabel(projectName)}</Pill>
+      </Tooltip>
+    )
+  }
+  return (
     <Menu
       open={scopeOpen}
       anchor={
@@ -205,35 +199,65 @@ export function KnowledgeToolbar({
       onClose={closeScope}
       listClassName="dswf-kn-scope-menu"
     />
-  ) : (
-    <Tooltip label="范围（P1 = 项目级知识）" portal>
-      <Pill className="dswf-kn-scope">{scopeLabel(projectName)}</Pill>
-    </Tooltip>
   )
+}
 
-  // 状态过滤面（SC-E）：回调在场 = 官方 Pill 三片（服务端 statusFilter——零客户端过滤语义）
-  const statusFace =
-    onStatusFilterChange === undefined ? null : (
-      <div className="dswf-kn-statuschips" role="group" aria-label="状态过滤">
-        {statusFilterChips().map((chip) => (
-          <Pill
-            key={chip.value}
-            active={statusChipIsActive(chip.value, statusFilter)}
-            className="dswf-kn-statuschip"
-            data-dswf-kn-statuschip={chip.value}
-            aria-pressed={statusChipIsActive(chip.value, statusFilter)}
-            onClick={() => {
-              onStatusFilterChange(chip.value)
-            }}
-          >
-            {chip.label}
-          </Pill>
-        ))}
-      </div>
-    )
+/** 状态过滤面（SC-E）：回调在场 = 官方 Pill 三片（服务端 statusFilter——零客户端过滤语义） */
+function ToolbarStatusFace({
+  statusFilter,
+  onStatusFilterChange,
+}: {
+  readonly statusFilter: EntryStatusFilter | undefined
+  readonly onStatusFilterChange:
+    | ((statusFilter: EntryStatusFilter) => void)
+    | undefined
+}): ReactNode {
+  if (onStatusFilterChange === undefined) return null
+  return (
+    <div className="dswf-kn-statuschips" role="group" aria-label="状态过滤">
+      {statusFilterChips().map((chip) => (
+        <Pill
+          key={chip.value}
+          active={statusChipIsActive(chip.value, statusFilter)}
+          className="dswf-kn-statuschip"
+          data-dswf-kn-statuschip={chip.value}
+          aria-pressed={statusChipIsActive(chip.value, statusFilter)}
+          onClick={() => {
+            onStatusFilterChange(chip.value)
+          }}
+        >
+          {chip.label}
+        </Pill>
+      ))}
+    </div>
+  )
+}
 
-  // 多选功能组（SC-F）：「多选」↔「取消」同位切换常驻右端；功能组四元素仅多选模式在场
-  const multiSelectFace = (
+/** 多选功能组（SC-F）：「多选」↔「取消」同位切换常驻右端；功能组四元素仅多选模式在场 */
+function ToolbarMultiSelectFace({
+  multiSelectActive,
+  selectedCount,
+  totalCount,
+  actable,
+  actableDisabled,
+  actionBusy,
+  onToggleMultiSelect,
+  onSelectAll,
+  onConfirmSelected,
+  onOpenRejectConfirm,
+}: {
+  readonly multiSelectActive: boolean
+  readonly selectedCount: number
+  readonly totalCount: number
+  readonly actable: boolean
+  readonly actableDisabled: boolean
+  readonly actionBusy: boolean
+  readonly onToggleMultiSelect: (() => void) | undefined
+  readonly onSelectAll: (() => void) | undefined
+  readonly onConfirmSelected: (() => void) | undefined
+  readonly onOpenRejectConfirm: () => void
+}): ReactNode {
+  return (
     <div className="dswf-kn-multiselect" data-dswf-kn-multiselect="">
       {multiSelectActive ? (
         <>
@@ -254,9 +278,7 @@ export function KnowledgeToolbar({
                 className="dswf-kn-act is-error"
                 data-dswf-kn-act-reject=""
                 disabled={actableDisabled}
-                onClick={() => {
-                  setRejectConfirming(true)
-                }}
+                onClick={onOpenRejectConfirm}
               >
                 驳回
               </Pill>
@@ -282,11 +304,86 @@ export function KnowledgeToolbar({
       </Pill>
     </div>
   )
+}
+
+/** 批量驳回确认框（官方 Modal——清单+数量；确认后才上抛） */
+function ToolbarRejectModal({
+  open,
+  selectedCount,
+  onClose,
+  onConfirmReject,
+}: {
+  readonly open: boolean
+  readonly selectedCount: number
+  readonly onClose: () => void
+  readonly onConfirmReject: () => void
+}): ReactNode {
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={`驳回 ${String(selectedCount)} 条待审核条目？`}
+      description="驳回将删除条目文件（不可逆），已确认条目不受影响。"
+      closeLabel="关闭"
+      className="dswf-kn-reject-modal"
+      footer={
+        <>
+          <Button variant="outline" onClick={onClose}>
+            取消
+          </Button>
+          <Button
+            variant="primary"
+            data-modal-autofocus=""
+            onClick={onConfirmReject}
+          >
+            确认驳回
+          </Button>
+        </>
+      }
+    >
+      <span>将驳回当前勾选的 {String(selectedCount)} 条条目并删除其文件。</span>
+    </Modal>
+  )
+}
+
+/** 知识浏览工具栏（范围 Pill/切换控件 + 状态 chips + 检索输入 + 条件性清除钮 + 多选功能组） */
+export function KnowledgeToolbar({
+  keyword,
+  onKeywordChange,
+  statusFilter,
+  onStatusFilterChange,
+  multiSelectActive = false,
+  selectedCount = 0,
+  totalCount = 0,
+  onToggleMultiSelect,
+  onSelectAll,
+  onConfirmSelected,
+  onRejectSelected,
+  actionBusy = false,
+  projectName,
+  currentProjectId,
+  scopeProjects,
+  onScopePick,
+}: KnowledgeToolbarProps): ReactNode {
+  const switchable = isScopeSwitchable(scopeProjects, onScopePick)
+  const [rejectConfirming, setRejectConfirming] = useState(false)
+  const actable =
+    onConfirmSelected !== undefined && onRejectSelected !== undefined
+  const actableDisabled = selectedCount === 0 || actionBusy
 
   return (
     <div className="dswf-kn-toolbar" data-dswf-kn-toolbar="">
-      {scopeFace}
-      {statusFace}
+      <ToolbarScopeFace
+        switchable={switchable}
+        projectName={projectName}
+        currentProjectId={currentProjectId}
+        scopeProjects={scopeProjects}
+        onScopePick={onScopePick}
+      />
+      <ToolbarStatusFace
+        statusFilter={statusFilter}
+        onStatusFilterChange={onStatusFilterChange}
+      />
       <div className="dswf-kn-searchrow">
         <Input
           icon={<IconSearchOutlineRegular size={14} />}
@@ -318,43 +415,33 @@ export function KnowledgeToolbar({
           </Tooltip>
         )}
       </div>
-      <div className="dswf-kn-toolbar-tail">{multiSelectFace}</div>
-      <Modal
+      <div className="dswf-kn-toolbar-tail">
+        <ToolbarMultiSelectFace
+          multiSelectActive={multiSelectActive}
+          selectedCount={selectedCount}
+          totalCount={totalCount}
+          actable={actable}
+          actableDisabled={actableDisabled}
+          actionBusy={actionBusy}
+          onToggleMultiSelect={onToggleMultiSelect}
+          onSelectAll={onSelectAll}
+          onConfirmSelected={onConfirmSelected}
+          onOpenRejectConfirm={() => {
+            setRejectConfirming(true)
+          }}
+        />
+      </div>
+      <ToolbarRejectModal
         open={rejectConfirming}
+        selectedCount={selectedCount}
         onClose={() => {
           setRejectConfirming(false)
         }}
-        title={`驳回 ${String(selectedCount)} 条待审核条目？`}
-        description="驳回将删除条目文件（不可逆），已确认条目不受影响。"
-        closeLabel="关闭"
-        className="dswf-kn-reject-modal"
-        footer={
-          <>
-            <Button
-              variant="outline"
-              onClick={() => {
-                setRejectConfirming(false)
-              }}
-            >
-              取消
-            </Button>
-            <Button
-              variant="primary"
-              data-modal-autofocus=""
-              onClick={() => {
-                setRejectConfirming(false)
-                onRejectSelected?.()
-              }}
-            >
-              确认驳回
-            </Button>
-          </>
-        }
-      >
-        <span>
-          将驳回当前勾选的 {String(selectedCount)} 条条目并删除其文件。
-        </span>
-      </Modal>
+        onConfirmReject={() => {
+          setRejectConfirming(false)
+          onRejectSelected?.()
+        }}
+      />
     </div>
   )
 }

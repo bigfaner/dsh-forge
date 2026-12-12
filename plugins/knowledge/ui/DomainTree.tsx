@@ -46,6 +46,176 @@ export interface DomainTreeProps {
   readonly onMoveEntry?: (entryId: number, targetDomain: string) => void
 }
 
+function rootUnconfirmedOf(
+  allRows: readonly ReturnType<typeof domainRows>[number][],
+  unconfirmedTotal: number | undefined,
+): number {
+  return (
+    unconfirmedTotal ??
+    allRows
+      .filter((row) => row.depth === 1)
+      .reduce((sum, row) => sum + row.unconfirmedCount, 0)
+  )
+}
+
+function dropEntryId(event: DragEvent<HTMLElement>): number | null {
+  const raw =
+    event.dataTransfer.getData(DRAG_ENTRY_TYPE) ||
+    event.dataTransfer.getData('text/plain')
+  const entryId = Number(raw)
+  return Number.isInteger(entryId) && entryId > 0 ? entryId : null
+}
+
+function NewDomainEditor({
+  active,
+  draft,
+  onDraftChange,
+  depthHint,
+  onSubmit,
+  onClose,
+}: {
+  readonly active: string | undefined
+  readonly draft: string
+  readonly onDraftChange: (draft: string) => void
+  readonly depthHint: boolean
+  readonly onSubmit: () => void
+  readonly onClose: () => void
+}): ReactNode {
+  return (
+    <div className="dswf-kn-dom-new" data-dswf-kn-dom-new="">
+      <input
+        className="dswf-kn-dom-new-input"
+        autoFocus
+        value={draft}
+        placeholder={
+          active === undefined || active === '' ? '新目录名' : `${active}/…`
+        }
+        aria-label="新目录名"
+        onChange={(event) => {
+          onDraftChange(event.target.value)
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') onSubmit()
+          else if (event.key === 'Escape') onClose()
+        }}
+      />
+      <div className="dswf-kn-dom-new-actions">
+        <button
+          type="button"
+          className="dswf-kn-dom-new-btn"
+          onClick={onSubmit}
+        >
+          确定
+        </button>
+        <button type="button" className="dswf-kn-dom-new-btn" onClick={onClose}>
+          取消
+        </button>
+        {depthHint && (
+          <span className="dswf-kn-dom-new-hint" role="alert">
+            域层级超过 {String(DOMAIN_MAX_DEPTH)} 层上限
+          </span>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function DomainTreeRow({
+  row,
+  active,
+  hasChildren,
+  isCollapsed,
+  droppable,
+  isDragOver,
+  showBadge,
+  unconfirmedCount,
+  onToggleCollapse,
+  onSelect,
+  onDragOver,
+  onDragLeave,
+  onDrop,
+}: {
+  readonly row: ReturnType<typeof domainRows>[number]
+  readonly active: string | undefined
+  readonly hasChildren: boolean
+  readonly isCollapsed: boolean
+  readonly droppable: boolean
+  readonly isDragOver: boolean
+  readonly showBadge: boolean
+  readonly unconfirmedCount: number
+  readonly onToggleCollapse: (domainPath: string) => void
+  readonly onSelect: (domainPath: string | undefined) => void
+  readonly onDragOver: (domainPath: string) => void
+  readonly onDragLeave: () => void
+  readonly onDrop: (
+    domainPath: string,
+    event: DragEvent<HTMLButtonElement>,
+  ) => void
+}): ReactNode {
+  const isRoot = row.domainPath === ''
+  const isActive = (isRoot ? undefined : row.domainPath) === active
+  return (
+    // D30：原生 title 退役——官方 Tooltip（portal 逃逸知识面板域轨滚动容器）
+    <Tooltip
+      key={isRoot ? '__all__' : row.domainPath}
+      label={isRoot ? '全部域' : row.domainPath}
+      portal
+    >
+      <button
+        type="button"
+        className="dswf-kn-dom-row"
+        data-dswf-domain={row.domainPath}
+        data-active={isActive || undefined}
+        data-drag-over={isDragOver || undefined}
+        data-dswf-kn-drop={droppable || undefined}
+        role="treeitem"
+        aria-selected={isActive}
+        aria-expanded={hasChildren ? !isCollapsed : undefined}
+        style={{ '--dswf-depth': String(row.depth) } as CSSProperties}
+        // 行点击 = 选中域过滤；含子域的行同时切换收合/展开（缺省展开，点击收起再点即展开）
+        onClick={() => {
+          if (hasChildren) onToggleCollapse(row.domainPath)
+          onSelect(isRoot ? undefined : row.domainPath)
+        }}
+        onDragOver={
+          droppable
+            ? (event) => {
+                event.preventDefault()
+                event.dataTransfer.dropEffect = 'move'
+                onDragOver(row.domainPath)
+              }
+            : undefined
+        }
+        onDragLeave={droppable ? onDragLeave : undefined}
+        onDrop={
+          droppable ? (event) => onDrop(row.domainPath, event) : undefined
+        }
+      >
+        {hasChildren ? (
+          // caret = 收合态指示（开关已归行点击，此处纯视觉）；叶行空占位对齐
+          <span
+            className="dswf-kn-dom-caret"
+            data-collapsed={isCollapsed || undefined}
+            aria-hidden="true"
+          >
+            ▾
+          </span>
+        ) : (
+          <span className="dswf-kn-dom-caret" aria-hidden="true" />
+        )}
+        <span className="dswf-kn-dom-label">{row.label}</span>
+        <span className="dswf-kn-dom-count">{row.entryCount}</span>
+        {showBadge && (
+          // H4：待审核徽记 = 未过滤口径（DomainNode.unconfirmedCount 直取——不随 statusFilter 抖动）
+          <Tag tone="warning" className="dswf-kn-dom-badge">
+            {isRoot ? unconfirmedCount : row.unconfirmedCount}
+          </Tag>
+        )}
+      </button>
+    </Tooltip>
+  )
+}
+
 /** 域目录树（role=tree——行级 aria-selected/aria-expanded + data-dswf-domain 锚） */
 export function DomainTree({
   nodes,
@@ -68,17 +238,8 @@ export function DomainTree({
 
   const parents = parentDomainPaths(allRows)
   const rows = visibleDomainRows(allRows, collapsed)
-  const rootUnconfirmed =
-    unconfirmedTotal ??
-    allRows
-      .filter((row) => row.depth === 1)
-      .reduce((sum, row) => sum + row.unconfirmedCount, 0)
+  const rootUnconfirmed = rootUnconfirmedOf(allRows, unconfirmedTotal)
 
-  const openEditor = (): void => {
-    setAdding(true)
-    setDraft('')
-    setDepthHint(false)
-  }
   const closeEditor = (): void => {
     setAdding(false)
     setDraft('')
@@ -101,14 +262,9 @@ export function DomainTree({
   ): void => {
     event.preventDefault()
     setHoverPath(undefined)
-    const raw =
-      event.dataTransfer.getData(DRAG_ENTRY_TYPE) ||
-      event.dataTransfer.getData('text/plain')
-    const entryId = Number(raw)
-    if (Number.isInteger(entryId) && entryId > 0)
-      onMoveEntry?.(entryId, domainPath)
+    const entryId = dropEntryId(event)
+    if (entryId !== null) onMoveEntry?.(entryId, domainPath)
   }
-
   return (
     <div
       className="dswf-kn-dom"
@@ -126,7 +282,11 @@ export function DomainTree({
               className="dswf-kn-dom-add"
               data-dswf-kn-dom-add=""
               aria-label="新建目录"
-              onClick={openEditor}
+              onClick={() => {
+                setAdding(true)
+                setDraft('')
+                setDepthHint(false)
+              }}
             >
               ＋
             </button>
@@ -134,122 +294,43 @@ export function DomainTree({
         )}
       </div>
       {adding && (
-        <div className="dswf-kn-dom-new" data-dswf-kn-dom-new="">
-          <input
-            className="dswf-kn-dom-new-input"
-            autoFocus
-            value={draft}
-            placeholder={
-              active === undefined || active === '' ? '新目录名' : `${active}/…`
-            }
-            aria-label="新目录名"
-            onChange={(event) => {
-              setDraft(event.target.value)
-              setDepthHint(false)
-            }}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') submitEditor()
-              else if (event.key === 'Escape') closeEditor()
-            }}
-          />
-          <div className="dswf-kn-dom-new-actions">
-            <button
-              type="button"
-              className="dswf-kn-dom-new-btn"
-              onClick={submitEditor}
-            >
-              确定
-            </button>
-            <button
-              type="button"
-              className="dswf-kn-dom-new-btn"
-              onClick={closeEditor}
-            >
-              取消
-            </button>
-            {depthHint && (
-              <span className="dswf-kn-dom-new-hint" role="alert">
-                域层级超过 {String(DOMAIN_MAX_DEPTH)} 层上限
-              </span>
-            )}
-          </div>
-        </div>
+        <NewDomainEditor
+          active={active}
+          draft={draft}
+          onDraftChange={(value) => {
+            setDraft(value)
+            setDepthHint(false)
+          }}
+          depthHint={depthHint}
+          onSubmit={submitEditor}
+          onClose={closeEditor}
+        />
       )}
       {rows.map((row) => {
         const isRoot = row.domainPath === ''
-        const isActive = (isRoot ? undefined : row.domainPath) === active
         const hasChildren = parents.has(row.domainPath)
         const isCollapsed = collapsed.includes(row.domainPath)
         // 落点判据：具体域行且 move 动作在场——根行/非域行零动作（H3）
         const droppable = onMoveEntry !== undefined && !isRoot
         return (
-          // D30：原生 title 退役——官方 Tooltip（portal 逃逸知识面板域轨滚动容器）
-          <Tooltip
+          <DomainTreeRow
             key={isRoot ? '__all__' : row.domainPath}
-            label={isRoot ? '全部域' : row.domainPath}
-            portal
-          >
-            <button
-              type="button"
-              className="dswf-kn-dom-row"
-              data-dswf-domain={row.domainPath}
-              data-active={isActive || undefined}
-              data-drag-over={hoverPath === row.domainPath || undefined}
-              data-dswf-kn-drop={droppable || undefined}
-              role="treeitem"
-              aria-selected={isActive}
-              aria-expanded={hasChildren ? !isCollapsed : undefined}
-              style={{ '--dswf-depth': String(row.depth) } as CSSProperties}
-              // 行点击 = 选中域过滤；含子域的行同时切换收合/展开（缺省展开，点击收起再点即展开）
-              onClick={() => {
-                if (hasChildren) {
-                  setCollapsed((prev) =>
-                    toggleDomainCollapsed(prev, row.domainPath),
-                  )
-                }
-                if (onSelect !== undefined)
-                  onSelect(isRoot ? undefined : row.domainPath)
-              }}
-              onDragOver={
-                droppable
-                  ? (event) => {
-                      event.preventDefault()
-                      event.dataTransfer.dropEffect = 'move'
-                      setHoverPath(row.domainPath)
-                    }
-                  : undefined
-              }
-              onDragLeave={
-                droppable ? () => setHoverPath(undefined) : undefined
-              }
-              onDrop={
-                droppable
-                  ? (event) => handleDrop(row.domainPath, event)
-                  : undefined
-              }
-            >
-              {hasChildren ? (
-                // caret = 收合态指示（开关已归行点击，此处纯视觉）；叶行空占位对齐
-                <span
-                  className="dswf-kn-dom-caret"
-                  data-collapsed={isCollapsed || undefined}
-                  aria-hidden="true"
-                >
-                  ▾
-                </span>
-              ) : (
-                <span className="dswf-kn-dom-caret" aria-hidden="true" />
-              )}
-              <span className="dswf-kn-dom-label">{row.label}</span>
-              <span className="dswf-kn-dom-count">{row.entryCount}</span>
-              {row.unconfirmedCount > 0 && (
-                // H4：待审核徽记 = 未过滤口径（DomainNode.unconfirmedCount 直取——不随 statusFilter 抖动）
-                <Tag tone="warning" className="dswf-kn-dom-badge">
-                  {isRoot ? rootUnconfirmed : row.unconfirmedCount}
-                </Tag>
-              )}
-            </button>
-          </Tooltip>
+            row={row}
+            active={active}
+            hasChildren={hasChildren}
+            isCollapsed={isCollapsed}
+            droppable={droppable}
+            isDragOver={hoverPath === row.domainPath}
+            showBadge={row.unconfirmedCount > 0}
+            unconfirmedCount={isRoot ? rootUnconfirmed : row.unconfirmedCount}
+            onToggleCollapse={(domainPath) => {
+              setCollapsed((prev) => toggleDomainCollapsed(prev, domainPath))
+            }}
+            onSelect={onSelect ?? (() => {})}
+            onDragOver={setHoverPath}
+            onDragLeave={() => setHoverPath(undefined)}
+            onDrop={handleDrop}
+          />
         )
       })}
     </div>

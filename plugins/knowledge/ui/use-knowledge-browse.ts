@@ -560,60 +560,145 @@ export function multiSelectActions(
   }
 }
 
-/**
- * 知识浏览装载 hook（mount / projectId / 过滤态 / 重试 / 激活翻转 五锚重装载）。
- * 判定/在途/落点/动作全部经纯函数（browseLoadPlan / pendingBrowseState /
- * applyBrowseLoad / browseActions）——effect 仅编排：refs 快照 → 装载 → 序号守卫落点。
- * 输出态经 consumedBrowseState 合成（fix-5）：过滤态消费面取 reducer 实时值——
- * 装载态内部的 filter 快照滞后于过滤派发，受控输入/空态分流不得读它。
- * 激活语义（AC3 即时累积——RecallTab AC4 同型）：隐藏期 hold（不装载不清场，数据保持），
- * 激活翻转（false→true）即全量重拉（epoch 递增 → fullKey 变更 → bundle 三路并发——
- * 热度等使用事件计数随激活刷新，卡片缓存先行不闪骨架）。
- * @param projectId - 当前项目（视图态注入——3.8 装配接线）
- * @param makeClient - RPC client 构造器（缺省 = createKnowledgeRpcClient 真身；注入 = 显式 props）
- * @param active - 视图激活态（缺省 true = 无激活机制面——单测/常挂载直载）
- */
-export function useKnowledgeBrowse(
-  projectId: string,
-  makeClient: RpcClientFactory = defaultClientFactory,
-  active = true,
-): readonly [
-  KnowledgeBrowseState,
-  KnowledgeBrowseActions,
-  KnowledgeMultiSelectActions,
-  KnowledgeTreeActions,
-] {
-  const [filter, dispatchFilter] = useReducer(browseFilterReducer, EMPTY_FILTER)
-  const [multiSelect, dispatchMulti] = useReducer(
-    multiSelectReducer,
-    EMPTY_MULTI_SELECT,
-  )
-  const [state, setState] = useState<KnowledgeBrowseState>(initialBrowseState)
-  const [notice, setNotice] = useState<string | undefined>(undefined)
-  const [nonce, setNonce] = useState(0)
-  const [activation, setActivation] = useState(0)
-  // 动作成功回执 toast（SC-J J3/J4）：官方 Toast 承载——text 模板含标题/域名实读；
-  // seq 单调递增 = 出场次序（同文本重放即新 key 新计时）
+/** 回执 toast 出场/退场 hook（SC-J J3/J4——官方 Toast onDone 归退场；seq 单调递增） */
+function useBrowseReceiptToast(): {
+  readonly receipt: KnowledgeReceiptToast | undefined
+  readonly showReceipt: (text: string) => void
+  readonly dismissReceipt: () => void
+} {
   const [receipt, setReceipt] = useState<KnowledgeReceiptToast | undefined>(
     undefined,
   )
   const receiptSeqRef = useRef(0)
-  const wasActiveRef = useRef(active)
+  const showReceipt = useCallback((text: string): void => {
+    receiptSeqRef.current += 1
+    setReceipt({ text, seq: receiptSeqRef.current })
+  }, [])
+  const dismissReceipt = useCallback((): void => {
+    setReceipt(undefined)
+  }, [])
+  return { receipt, showReceipt, dismissReceipt }
+}
+
+/** 域树动作绑定（SC-H）：move/createDomain → 树级执行 + 回执分派 → 全量重拉 */
+function treeActionsOf(
+  makeClient: RpcClientFactory,
+  projectId: string,
+  cards: readonly KnowledgeCard[],
+  showReceipt: (text: string) => void,
+  setNotice: (message: string | undefined) => void,
+  bumpNonce: () => void,
+): KnowledgeTreeActions {
+  return {
+    moveEntry: (entryId, targetDomain) => {
+      return runTreeActionWithReceipt(
+        makeClient(),
+        {
+          projectId,
+          action: 'move',
+          entryIds: [entryId],
+          targetDomain,
+        },
+        cards,
+        showReceipt,
+        setNotice,
+        bumpNonce,
+      )
+    },
+    createDomain: (domainPath) => {
+      return runTreeActionWithReceipt(
+        makeClient(),
+        {
+          projectId,
+          action: 'createDomain',
+          domain: domainPath,
+        },
+        cards,
+        showReceipt,
+        setNotice,
+        bumpNonce,
+      )
+    },
+  }
+}
+
+/** 裁决执行 + 回执分派（纯异步面）：entryAction → 通知/回执 toast → 成功 true */
+async function runBatchActionWithReceipt(
+  client: KnowledgeRpcClient,
+  projectId: string,
+  action: EntryActionVerb,
+  entryIds: readonly number[],
+  cards: readonly KnowledgeCard[],
+  showReceipt: (text: string) => void,
+  setNotice: (message: string | undefined) => void,
+): Promise<boolean> {
+  const out = await runEntryAction(client, projectId, action, entryIds)
+  if (!out.ok) {
+    setNotice(out.error.message)
+    return false
+  }
+  setNotice(entryActionNotice(out.data))
+  // J3 单条通过成功回执（标题实读——全部成功才出场；部分失败走 actionNotice 错误面）
+  if (
+    action === 'confirm' &&
+    entryIds.length === 1 &&
+    entryActionNotice(out.data) === undefined
+  ) {
+    const card = findCard(cards, entryIds[0] ?? -1)
+    showReceipt(confirmReceiptText(card?.title ?? `#${String(entryIds[0])}`))
+  }
+  return true
+}
+
+/** 树级动作执行 + 回执分派（纯异步面）：entryAction → 通知/回执 toast → 重拉 */
+async function runTreeActionWithReceipt(
+  client: KnowledgeRpcClient,
+  request: EntryActionRequest,
+  cards: readonly KnowledgeCard[],
+  showReceipt: (text: string) => void,
+  setNotice: (message: string | undefined) => void,
+  bumpNonce: () => void,
+): Promise<void> {
+  const out = await runEntryActionRequest(client, request)
+  if (!out.ok) {
+    setNotice(out.error.message)
+    return
+  }
+  setNotice(entryActionNotice(out.data))
+  // J4 拖拽落位成功回执（标题与来源/目标域实读；全部成功才出场）
+  if (request.action === 'move' && entryActionNotice(out.data) === undefined) {
+    const card = findCard(cards, request.entryIds[0] ?? -1)
+    showReceipt(
+      moveReceiptText(
+        card?.title ?? `#${String(request.entryIds[0])}`,
+        domainLabelOf(card?.domainPath ?? ''),
+        domainLabelOf(request.targetDomain),
+      ),
+    )
+  }
+  bumpNonce()
+}
+
+/**
+ * 装载编排 hook（mount / projectId / nonce / activation / filter 五锚）：refs 快照 →
+ * 装载判定 → seq 竞态守卫落点 → 勾选残影修剪 → mount 终态竞速窗口与 error 常驻等待者。
+ */
+function useBrowseLoadEffect(
+  projectId: string,
+  nonce: number,
+  activation: number,
+  filter: BrowseFilter,
+  makeClient: RpcClientFactory,
+  active: boolean,
+  setState: (
+    updater: (prev: KnowledgeBrowseState) => KnowledgeBrowseState,
+  ) => void,
+  dispatchMulti: (event: MultiSelectEvent) => void,
+): void {
   const fullKeyRef = useRef('')
   const projectRef = useRef(projectId)
   const hasBundleRef = useRef(false)
   const seqRef = useRef(0)
-
-  // projectId 变更 → 过滤复位（跨项目域语义不携带）
-  useEffect(() => {
-    dispatchFilter({ type: 'clear-filters' })
-  }, [projectId])
-
-  // 激活翻转 epoch（false→true 递增；true→false 不触发——隐藏期零装载）
-  useEffect(() => {
-    if (!wasActiveRef.current && active) setActivation((n) => n + 1)
-    wasActiveRef.current = active
-  }, [active])
 
   useEffect(() => {
     if (!active) return // 隐藏期 hold（keep-alive 数据保持，激活期重拉刷新）
@@ -673,50 +758,81 @@ export function useKnowledgeBrowse(
       alive = false
     }
   }, [projectId, nonce, activation, filter, makeClient, active])
+}
+
+/**
+ * 知识浏览装载 hook（mount / projectId / 过滤态 / 重试 / 激活翻转 五锚重装载）。
+ * 判定/在途/落点/动作全部经纯函数与编排 hook（useBrowseLoadEffect）；输出态经
+ * consumedBrowseState 合成（fix-5）：过滤态消费面取 reducer 实时值——装载态内部的
+ * filter 快照滞后于过滤派发，受控输入/空态分流不得读它。激活语义（AC3 即时累积）：
+ * 隐藏期 hold，激活翻转即全量重拉（epoch 递增 → bundle 三路并发——卡片缓存先行不闪骨架）。
+ * @param projectId - 当前项目（视图态注入——3.8 装配接线）
+ * @param makeClient - RPC client 构造器（缺省 = createKnowledgeRpcClient 真身；注入 = 显式 props）
+ * @param active - 视图激活态（缺省 true = 无激活机制面——单测/常挂载直载）
+ */
+export function useKnowledgeBrowse(
+  projectId: string,
+  makeClient: RpcClientFactory = defaultClientFactory,
+  active = true,
+): readonly [
+  KnowledgeBrowseState,
+  KnowledgeBrowseActions,
+  KnowledgeMultiSelectActions,
+  KnowledgeTreeActions,
+] {
+  const [filter, dispatchFilter] = useReducer(browseFilterReducer, EMPTY_FILTER)
+  const [multiSelect, dispatchMulti] = useReducer(
+    multiSelectReducer,
+    EMPTY_MULTI_SELECT,
+  )
+  const [state, setState] = useState<KnowledgeBrowseState>(initialBrowseState)
+  const [notice, setNotice] = useState<string | undefined>(undefined)
+  const [nonce, setNonce] = useState(0)
+  const [activation, setActivation] = useState(0)
+  const { receipt, showReceipt, dismissReceipt } = useBrowseReceiptToast()
+  const wasActiveRef = useRef(active)
+
+  // projectId 变更 → 过滤复位（跨项目域语义不携带）
+  useEffect(() => {
+    dispatchFilter({ type: 'clear-filters' })
+  }, [projectId])
+
+  // 激活翻转 epoch（false→true 递增；true→false 不触发——隐藏期零装载）
+  useEffect(() => {
+    if (!wasActiveRef.current && active) setActivation((n) => n + 1)
+    wasActiveRef.current = active
+  }, [active])
+
+  useBrowseLoadEffect(
+    projectId,
+    nonce,
+    activation,
+    filter,
+    makeClient,
+    active,
+    setState,
+    dispatchMulti,
+  )
 
   const retry = useCallback(() => {
     setNonce((n) => n + 1)
   }, [])
 
-  // 回执 toast 出场/退场（SC-J J3/J4——官方 Toast onDone 归退场；卸载不触发布局副作用）
-  const showReceipt = useCallback((text: string): void => {
-    receiptSeqRef.current += 1
-    setReceipt({ text, seq: receiptSeqRef.current })
-  }, [])
-  const dismissReceipt = useCallback((): void => {
-    setReceipt(undefined)
-  }, [])
-
   // 裁决执行面：entryAction → 回执文案分派 → 成功后按当前过滤重拉（nonce 递增走既有 seq 守卫）
   const multiActions = useMemo(() => {
-    const runAction = async (
+    const runAction = (
       action: EntryActionVerb,
       entryIds: readonly number[],
-    ): Promise<boolean> => {
-      const out = await runEntryAction(
+    ): Promise<boolean> =>
+      runBatchActionWithReceipt(
         makeClient(),
         projectId,
         action,
         entryIds,
+        state.cards,
+        showReceipt,
+        setNotice,
       )
-      if (!out.ok) {
-        setNotice(out.error.message)
-        return false
-      }
-      setNotice(entryActionNotice(out.data))
-      // J3 单条通过成功回执（标题实读——全部成功才出场；部分失败走 actionNotice 错误面）
-      if (
-        action === 'confirm' &&
-        entryIds.length === 1 &&
-        entryActionNotice(out.data) === undefined
-      ) {
-        const card = findCard(state.cards, entryIds[0] ?? -1)
-        showReceipt(
-          confirmReceiptText(card?.title ?? `#${String(entryIds[0])}`),
-        )
-      }
-      return true
-    }
     return multiSelectActions(
       dispatchMulti,
       () => {
@@ -728,50 +844,20 @@ export function useKnowledgeBrowse(
     )
   }, [makeClient, projectId, multiSelect.selected, state.cards, showReceipt])
 
-  // 域树动作（SC-H）：entryAction 树级径 move/createDomain——回执文案分派同 multiActions，
-  // 成功后全量重拉（树/徽记/卡片即时刷新——nonce 递增走既有 seq 守卫）
-  const treeActions = useMemo<KnowledgeTreeActions>(() => {
-    const runTree = async (request: EntryActionRequest): Promise<void> => {
-      const out = await runEntryActionRequest(makeClient(), request)
-      if (!out.ok) {
-        setNotice(out.error.message)
-        return
-      }
-      setNotice(entryActionNotice(out.data))
-      // J4 拖拽落位成功回执（标题与来源/目标域实读；全部成功才出场）
-      if (
-        request.action === 'move' &&
-        entryActionNotice(out.data) === undefined
-      ) {
-        const card = findCard(state.cards, request.entryIds[0] ?? -1)
-        showReceipt(
-          moveReceiptText(
-            card?.title ?? `#${String(request.entryIds[0])}`,
-            domainLabelOf(card?.domainPath ?? ''),
-            domainLabelOf(request.targetDomain),
-          ),
-        )
-      }
-      setNonce((n) => n + 1)
-    }
-    return {
-      moveEntry: (entryId, targetDomain) => {
-        return runTree({
-          projectId,
-          action: 'move',
-          entryIds: [entryId],
-          targetDomain,
-        })
-      },
-      createDomain: (domainPath) => {
-        return runTree({
-          projectId,
-          action: 'createDomain',
-          domain: domainPath,
-        })
-      },
-    }
-  }, [makeClient, projectId, state.cards, showReceipt])
+  const treeActions = useMemo<KnowledgeTreeActions>(
+    () =>
+      treeActionsOf(
+        makeClient,
+        projectId,
+        state.cards,
+        showReceipt,
+        setNotice,
+        () => {
+          setNonce((n) => n + 1)
+        },
+      ),
+    [makeClient, projectId, state.cards, showReceipt],
+  )
 
   const actions = browseActions(dispatchFilter, retry)
   // 消费态合成（fix-5）：装载态字段 + 实时过滤态（reducer 单一来源）——防滞后快照弹回键入值；

@@ -100,6 +100,100 @@ function GridSkeleton(): ReactNode {
   )
 }
 
+/** chip 可点态（SC + SC-J）：unconfirmed + 回调在场 = 可点；其余态严格只读 */
+function CardStatusChip({
+  card,
+  onEntryConfirm,
+}: {
+  readonly card: KnowledgeCard
+  readonly onEntryConfirm?: (entryId: number) => void
+}): ReactNode {
+  const statusLabel = cardStatusLabel(card.status)
+  const dotState = cardStatusDotState(card.status)
+  const chipCore = (
+    <>
+      <StateDot state={dotState} size={7} />
+      {statusLabel}
+    </>
+  )
+  return onEntryConfirm !== undefined && isEntryConfirmable(card.status) ? (
+    <Tooltip label="点击通过" portal>
+      <span
+        role="button"
+        tabIndex={0}
+        className="dswf-kn-card-status is-actionable"
+        data-dswf-kn-chip-confirm={card.entryId}
+        aria-label="点击通过"
+        onClick={(event) => {
+          event.stopPropagation()
+          onEntryConfirm(card.entryId)
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter' && event.key !== ' ') return
+          event.stopPropagation()
+          onEntryConfirm(card.entryId)
+        }}
+      >
+        {chipCore}
+      </span>
+    </Tooltip>
+  ) : (
+    <span className="dswf-kn-card-status is-readonly">{chipCore}</span>
+  )
+}
+
+/** 标题行（右端热度徽章 + 多选 checkbox——事件隔离层 stopPropagation） */
+function CardTitleRow({
+  card,
+  multiSelect,
+  selected,
+  onToggleSelect,
+}: {
+  readonly card: KnowledgeCard
+  readonly multiSelect?: boolean
+  readonly selected?: boolean
+  readonly onToggleSelect?: (entryId: number) => void
+}): ReactNode {
+  return (
+    <span className="dswf-kn-card-top">
+      <span className="dswf-kn-card-title">{card.title}</span>
+      {/* J1 热度徽章：标题行右端——官方缺件自绘火焰图标 + 数字（24px/13px/上移 5px，
+          Tooltip「热度：召回/使用计数」——悬浮口径，零 emoji/零原生 title） */}
+      <Tooltip label="热度：召回/使用计数" portal>
+        <span className="dswf-kn-card-heat" data-dswf-kn-card-heat="">
+          <IconFlameFillRegular size={13} />
+          {String(card.heat)}
+        </span>
+      </Tooltip>
+      {/* 多选 checkbox（SC-F3）：官方 Checkbox——卡片右端与标题同行；事件隔离层
+          stopPropagation（勾选不触发卡片开 dialog）；非多选模式 DOM 不在场。
+          卡片本体开 dialog 不随多选模式停用（mockup ②：本体=开详情唯一主行为，
+          多选模式下依旧可点——勾选隔离只在 checkbox 自身） */}
+      {multiSelect ? (
+        <span
+          className="dswf-kn-card-check"
+          data-dswf-kn-card-check=""
+          onClick={(event) => {
+            event.stopPropagation()
+          }}
+          onKeyDown={(event) => {
+            event.stopPropagation()
+          }}
+        >
+          <Checkbox
+            checked={selected === true}
+            onChange={() => {
+              onToggleSelect?.(card.entryId)
+            }}
+            label={card.title}
+            className="dswf-kn-check"
+          />
+        </span>
+      ) : null}
+    </span>
+  )
+}
+
 /** 单张知识卡片（frontmatter 驱动字段 + 热度徽章——data-dswf-entry = e2e/详情锚） */
 function KnowledgeCardView({
   card,
@@ -120,42 +214,6 @@ function KnowledgeCardView({
 }): ReactNode {
   // J2 创建时间标签（{时长}创建短标签 + 悬浮完整时间点——updated 为创建时点现状口径）
   const created = cardCreatedLabel(card.updated, now)
-  // chip 可点态（SC + SC-J）：unconfirmed + 回调在场 = 可点（Tooltip「点击通过」+ stopPropagation，
-  // 不触发卡片本体开 dialog）；其余态严格只读。chip 本体 = 中文状态标签 + 官方 StateDot 色点
-  // （confirmed 绿点中性填充 / unconfirmed 琥珀点 warning 描边——零英文）
-  const statusLabel = cardStatusLabel(card.status)
-  const dotState = cardStatusDotState(card.status)
-  const chipCore = (
-    <>
-      <StateDot state={dotState} size={7} />
-      {statusLabel}
-    </>
-  )
-  const chipFace =
-    onEntryConfirm !== undefined && isEntryConfirmable(card.status) ? (
-      <Tooltip label="点击通过" portal>
-        <span
-          role="button"
-          tabIndex={0}
-          className="dswf-kn-card-status is-actionable"
-          data-dswf-kn-chip-confirm={card.entryId}
-          aria-label="点击通过"
-          onClick={(event) => {
-            event.stopPropagation()
-            onEntryConfirm(card.entryId)
-          }}
-          onKeyDown={(event) => {
-            if (event.key !== 'Enter' && event.key !== ' ') return
-            event.stopPropagation()
-            onEntryConfirm(card.entryId)
-          }}
-        >
-          {chipCore}
-        </span>
-      </Tooltip>
-    ) : (
-      <span className="dswf-kn-card-status is-readonly">{chipCore}</span>
-    )
   return (
     <button
       type="button"
@@ -176,42 +234,12 @@ function KnowledgeCardView({
             }
       }
     >
-      <span className="dswf-kn-card-top">
-        <span className="dswf-kn-card-title">{card.title}</span>
-        {/* J1 热度徽章：标题行右端——官方缺件自绘火焰图标 + 数字（24px/13px/上移 5px，
-            Tooltip「热度：召回/使用计数」——悬浮口径，零 emoji/零原生 title） */}
-        <Tooltip label="热度：召回/使用计数" portal>
-          <span className="dswf-kn-card-heat" data-dswf-kn-card-heat="">
-            <IconFlameFillRegular size={13} />
-            {String(card.heat)}
-          </span>
-        </Tooltip>
-        {/* 多选 checkbox（SC-F3）：官方 Checkbox——卡片右端与标题同行；事件隔离层
-            stopPropagation（勾选不触发卡片开 dialog）；非多选模式 DOM 不在场。
-            卡片本体开 dialog 不随多选模式停用（mockup ②：本体=开详情唯一主行为，
-            多选模式下依旧可点——勾选隔离只在 checkbox 自身） */}
-        {multiSelect ? (
-          <span
-            className="dswf-kn-card-check"
-            data-dswf-kn-card-check=""
-            onClick={(event) => {
-              event.stopPropagation()
-            }}
-            onKeyDown={(event) => {
-              event.stopPropagation()
-            }}
-          >
-            <Checkbox
-              checked={selected === true}
-              onChange={() => {
-                onToggleSelect?.(card.entryId)
-              }}
-              label={card.title}
-              className="dswf-kn-check"
-            />
-          </span>
-        ) : null}
-      </span>
+      <CardTitleRow
+        card={card}
+        multiSelect={multiSelect}
+        selected={selected}
+        onToggleSelect={onToggleSelect}
+      />
       <span className="dswf-kn-card-abs">{card.summary}</span>
       <span className="dswf-kn-card-keys">
         {card.keywords.slice(0, KEYWORDS_SHOWN).map((keyword) => (
@@ -233,7 +261,7 @@ function KnowledgeCardView({
           </span>
         ) : null}
         <span className="dswf-kn-card-spacer" aria-hidden="true" />
-        {chipFace}
+        <CardStatusChip card={card} onEntryConfirm={onEntryConfirm} />
         <Tooltip label={created.full} portal>
           <span className="dswf-kn-card-time" data-dswf-kn-card-created="">
             {created.short}

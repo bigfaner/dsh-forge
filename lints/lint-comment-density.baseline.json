@@ -341,7 +341,7 @@
     "plugins/knowledge/ui/knowledgebrowse.test.tsx": 6,
     "plugins/knowledge/ui/knowledgebrowse.tsx": 40,
     "plugins/knowledge/ui/knowledgecardgrid.test.tsx": 12,
-    "plugins/knowledge/ui/knowledgecardgrid.tsx": 50,
+    "plugins/knowledge/ui/knowledgecardgrid.tsx": 49,
     "plugins/knowledge/ui/knowledgedialogmutatechain.test.tsx": 8,
     "plugins/knowledge/ui/knowledgeglyph.tsx": 9,
     "plugins/knowledge/ui/knowledgepanel.snapshot.test.tsx": 6,
