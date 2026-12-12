@@ -24,6 +24,7 @@ import {
   type ReactNode,
 } from 'react'
 import { FilterSelect } from '../panel/filter-select.js'
+import { asRecord } from '@dsh-forge/lib-util/as-record'
 import {
   modelCatalogLoaderOf,
   modelOptionsOf,
@@ -38,6 +39,7 @@ import {
   defaultOptionsDraftOf,
   defaultOptionsPatchOf,
   draftFoldOnRevision,
+  type ConfigSectionFace,
   type DefaultOptionsDraft,
 } from './default-options-logic.js'
 import type { ExpertsEntryPatch } from '../panel/detail-logic.js'
@@ -97,11 +99,14 @@ interface ConfigFormsFace {
   ): () => void
 }
 
-/** unknown → 对象窄化（缺席/非对象 = undefined）。 */
-function asRecord(value: unknown): Record<string, unknown> | undefined {
-  return typeof value === 'object' && value !== null
-    ? (value as Record<string, unknown>)
-    : undefined
+/** config 快照 experts 映射条目窄面（experts.<实例ID> 行——写缝消费面）。 */
+interface ExpertsEntryFace {
+  readonly disabled?: boolean
+  readonly skills?: readonly string[]
+}
+
+interface ExpertsSnapshotFace {
+  readonly experts?: Readonly<Record<string, ExpertsEntryFace>>
 }
 
 /** configForms 官方面取法（inject 正门——ctx.configForms；apply 前由 cordis 注入边保证
@@ -110,9 +115,9 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
 function configFormsFaceOf(ctx: {
   configForms?: unknown
 }): ConfigFormsFace | undefined {
-  const face = asRecord(ctx.configForms)
-  if (face === undefined || typeof face.get !== 'function') return undefined
-  return face as unknown as ConfigFormsFace
+  const face = ctx.configForms as ConfigFormsFace | undefined
+  if (typeof face?.get !== 'function') return undefined
+  return face
 }
 
 /**
@@ -177,7 +182,7 @@ function servedFormOf(
     }
     let status: unknown
     try {
-      status = asRecord(form?.getSnapshot())?.['status']
+      status = form?.getSnapshot()['status']
     } catch {
       status = undefined
     }
@@ -338,7 +343,10 @@ export function expertsConfigWriteOf(ctx: {
       // revision 快照重合成条目再写（重试只是收写完成的体验面，正确性仍归 Host 单点）。
       for (let left = 5; ; left -= 1) {
         const experts =
-          asRecord(asRecord(form.getSnapshot().value)?.experts) ?? {}
+          asRecord(
+            (form.getSnapshot().value as ExpertsSnapshotFace | undefined)
+              ?.experts,
+          ) ?? {}
         const prior = asRecord(experts[instanceId]) ?? {}
         // 条目合成：补丁位整组替换（缺键 = 摘除）；disabled 位——补丁 true = 禁用落位，
         // 补丁 false = 启用且位摘除（键归缺）；补丁未触碰（undefined）= 保留 prior。
@@ -457,7 +465,7 @@ export function DefaultAgentOptionsTab(props: {
   const [draft, setDraft] = useState<DefaultOptionsDraft>(() =>
     snapshot === undefined
       ? EMPTY_DRAFT
-      : defaultOptionsDraftOf(snapshot.value),
+      : defaultOptionsDraftOf(snapshot.value as ConfigSectionFace | undefined),
   )
   // 在输脏标（ref 镜像——事件闭包与 render 期收敛裁决共读单源）
   const dirtyRef = useRef(false)
@@ -470,7 +478,7 @@ export function DefaultAgentOptionsTab(props: {
     setSyncedRevision(snapshot.revision)
     const folded = draftFoldOnRevision(
       draft,
-      defaultOptionsDraftOf(snapshot.value),
+      defaultOptionsDraftOf(snapshot.value as ConfigSectionFace | undefined),
       dirtyRef.current,
     )
     setDraft(folded.draft)

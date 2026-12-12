@@ -3,7 +3,7 @@ import { pathToFileURL, fileURLToPath } from 'node:url'
 import { build, type BuildResult } from 'esbuild'
 import { describe, expect, it } from 'vitest'
 import { asRecord } from '../src/as-record.js'
-import { remoteValueOf } from '../src/remote-envelope.js'
+import { remoteValueOf, type RemoteEnvelope } from '../src/remote-envelope.js'
 
 const LIB_UTIL_DIR = fileURLToPath(new URL('..', import.meta.url))
 
@@ -75,13 +75,11 @@ describe('lib-util 浏览器安全子路径（esbuild platform: browser）', () 
     const result = await bundleBrowser('@dsh-forge/lib-util/remote-envelope')
     const bundled = await importBundle<RemoteEnvelopeModule>(result)
     const ok = { ok: true, value: 5 }
-    const failed = { ok: false, error: 'x' }
+    const failed: RemoteEnvelope<number> = { ok: false }
     expect(bundled.remoteValueOf(ok)).toBe(remoteValueOf(ok))
     expect(bundled.remoteValueOf(ok)).toBe(5)
     expect(bundled.remoteValueOf(failed)).toBe(remoteValueOf(failed))
     expect(bundled.remoteValueOf(failed)).toBeUndefined()
-    expect(bundled.remoteValueOf(42)).toBe(remoteValueOf(42))
-    expect(bundled.remoteValueOf('raw')).toBe(remoteValueOf('raw'))
     expect(bundled.remoteValueOf(null)).toBe(remoteValueOf(null))
     expect(bundled.remoteValueOf(null)).toBeUndefined()
   })

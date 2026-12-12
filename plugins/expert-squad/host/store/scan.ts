@@ -13,6 +13,7 @@ import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { canonicalizePath } from '@dsh-forge/lib-path'
+import { errMessage } from '@dsh-forge/lib-util'
 import type { dshHomePath } from '@deepseek-ai/dsh-home-paths'
 import { parseExpertFile, type ExpertRecord } from './frontmatter.js'
 
@@ -198,7 +199,7 @@ async function scanRoot(
   } catch (cause) {
     if ((cause as NodeJS.ErrnoException).code === 'ENOENT') return found
     warnings.push(
-      `专家 root 不可读，跳过该层（${root.origin}）：${root.dir}——${errorMessage(cause)}`,
+      `专家 root 不可读，跳过该层（${root.origin}）：${root.dir}——${errMessage(cause)}`,
     )
     return found
   }
@@ -210,7 +211,7 @@ async function scanRoot(
       content = await readFile(filePath, 'utf8')
     } catch (cause) {
       warnings.push(
-        `专家档案读取失败，跳过该文件：${filePath}——${errorMessage(cause)}`,
+        `专家档案读取失败，跳过该文件：${filePath}——${errMessage(cause)}`,
       )
       continue
     }
@@ -239,10 +240,6 @@ async function scanRoot(
     })
   }
   return found
-}
-
-function errorMessage(cause: unknown): string {
-  return cause instanceof Error ? cause.message : String(cause)
 }
 
 /** 来源文件 mtime → ISO 串（stat 失败 = 纪元兜底——页脚降级不阻断取用）。 */

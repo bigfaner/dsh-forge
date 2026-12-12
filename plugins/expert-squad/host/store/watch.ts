@@ -18,6 +18,7 @@ import {
 import { statSync } from 'node:fs'
 import chokidar from 'chokidar'
 import type { FSWatcher } from 'chokidar'
+import { errMessage } from '@dsh-forge/lib-util'
 import type { ExpertRoot } from './scan.js'
 
 /** 失效回调：取用方触发索引整体换代（重新扫描产出下一代快照）。 */
@@ -216,7 +217,7 @@ export class ExpertWatchManager {
     if (this.closing) return
     this.options.onError?.(
       new Error(
-        `expert-squad: watcher for ${root.dir} failed: ${errorMessage(error)}`,
+        `expert-squad: watcher for ${root.dir} failed: ${errMessage(error)}`,
       ),
     )
   }
@@ -376,8 +377,4 @@ export function waitForInvalidation(
       )
     }),
   ]).finally(() => clearTimeout(timer))
-}
-
-function errorMessage(cause: unknown): string {
-  return cause instanceof Error ? cause.message : String(cause)
 }

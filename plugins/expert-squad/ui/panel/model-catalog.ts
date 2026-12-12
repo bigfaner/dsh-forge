@@ -1,12 +1,15 @@
 // panel/model-catalog —— 「设置>模型」目录读缝（provider/model 选项值源）：
 // 惰性 ctx.reflect.get('remote.session')（'remote' 嵌套双径）→ modelCatalog() 解信封
-// → [{provider, models}]（信封解包 = 客户端本地纯函数副本 remote-envelope——语义同
-// lib-util 单源正本，client 半零 node 依赖；
-// remote 消费点族先例）。apps/web client-plugin reflectServiceGet 同径先例（惰性
-// fail-soft 取法——inputTriggers 注册面同径）；缺席/调用拒绝/信封失败 = undefined，
-// 组件面回退纯文本输入语义（FilterSelect box 显当前值），不炸 Dialog。
+// → [{provider, models}]（信封解包 = lib-util remote-envelope 单源正本——client 半
+// 零 node 依赖；remote 消费点族先例）。apps/web client-plugin reflectServiceGet 同径
+// 先例（惰性 fail-soft 取法——inputTriggers 注册面同径）；缺席/调用拒绝/信封失败 =
+// undefined，组件面回退纯文本输入语义（FilterSelect box 显当前值），不炸 Dialog。
 
-import { remoteValueOf } from './remote-envelope.js'
+import { asRecord } from '@dsh-forge/lib-util/as-record'
+import {
+  remoteValueOf,
+  type RemoteEnvelope,
+} from '@dsh-forge/lib-util/remote-envelope'
 
 /** 目录条目（官方 ModelCatalog groups 切片——bundle 自持禁跨包 import）。 */
 export interface ModelCatalogEntry {
@@ -21,11 +24,15 @@ export type ModelCatalogLoader = () => Promise<
   readonly ModelCatalogEntry[] | undefined
 >
 
-/** unknown → 对象窄化（缺席/非对象 = undefined）。 */
-function asRecord(value: unknown): Record<string, unknown> | undefined {
-  return typeof value === 'object' && value !== null
-    ? (value as Record<string, unknown>)
-    : undefined
+/** 目录 groups 行窄面（官方 ModelCatalog 结构同型镜像——id/models 只取投影面）。 */
+interface CatalogGroup {
+  readonly id?: unknown
+  readonly models?: unknown
+}
+
+/** 目录应答载荷窄面（信封 value 切片——groups 行集；垃圾行运行期窄化跳过）。 */
+interface CatalogPayload {
+  readonly groups?: readonly (CatalogGroup | string | number | boolean | null)[]
 }
 
 /**
@@ -33,9 +40,9 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
  * → `[{provider, models}]`；他形（!ok / 缺 groups / 畸形）= undefined。
  */
 export function modelCatalogOfEnvelope(
-  envelope: unknown,
+  envelope: RemoteEnvelope<CatalogPayload> | null | undefined,
 ): readonly ModelCatalogEntry[] | undefined {
-  const groups = asRecord(remoteValueOf(envelope))?.['groups']
+  const groups = remoteValueOf(envelope)?.groups
   if (!Array.isArray(groups)) return undefined
   const entries: ModelCatalogEntry[] = []
   for (const group of groups) {
@@ -55,15 +62,19 @@ export function modelCatalogOfEnvelope(
 }
 
 /** 惰性服务读取（reflect.get——缺席/异常 = undefined fail-soft；召唤缝同径）。 */
-function reflectGet(
+function reflectGet<T>(
   ctx: { reflect?: { get(name: string): unknown } },
   name: string,
-): unknown {
+): T | undefined {
   try {
-    return ctx.reflect?.get(name)
+    return ctx.reflect?.get(name) as T | undefined
   } catch {
     return undefined
   }
+}
+
+interface RemoteRootFace {
+  readonly session?: Record<string, unknown>
 }
 
 /** remote.session 官方面消费切片（'remote' 嵌套双径——plugin.ts model catalog 同径）。 */
@@ -71,8 +82,8 @@ function sessionServiceOf(ctx: {
   reflect?: { get(name: string): unknown }
 }): Record<string, unknown> | undefined {
   return (
-    asRecord(reflectGet(ctx, 'remote.session')) ??
-    asRecord(asRecord(reflectGet(ctx, 'remote'))?.['session'])
+    asRecord(reflectGet<Record<string, unknown>>(ctx, 'remote.session')) ??
+    asRecord(reflectGet<RemoteRootFace>(ctx, 'remote')?.session)
   )
 }
 
@@ -85,7 +96,7 @@ export function modelCatalogLoaderOf(ctx: {
   return () => {
     const sessionSvc = sessionServiceOf(ctx)
     const modelCatalog = sessionSvc?.['modelCatalog'] as
-      | (() => Promise<unknown>)
+      | (() => Promise<RemoteEnvelope<CatalogPayload>>)
       | undefined
     if (typeof modelCatalog !== 'function') return Promise.resolve(undefined)
     try {

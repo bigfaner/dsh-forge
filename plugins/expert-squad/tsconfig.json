@@ -10,5 +10,9 @@
   },
   "include": ["host", "shared"],
   "exclude": ["**/*.test.ts", "**/*.test.tsx"],
-  "references": [{ "path": "./tsconfig.client.json" }, { "path": "../../lib/api" }]
+  "references": [
+    { "path": "./tsconfig.client.json" },
+    { "path": "../../lib/api" },
+    { "path": "../../lib/util" }
+  ]
 }

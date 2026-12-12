@@ -4,6 +4,8 @@
 // effort，落模型缺省档——proposal 微文案 D5）。提交 = 空串位剔除；全空 = unset 整字段
 // （回退组合层，profile patch 不残留空壳条目）。
 
+import { asRecord } from '@dsh-forge/lib-util/as-record'
+
 /** reasoning 四选（D5 微文案定稿）：空 = 默认（不下发 effort）。 */
 export const REASONING_OPTIONS: readonly { value: string; label: string }[] = [
   { value: '', label: '默认' },
@@ -30,16 +32,24 @@ export const EMPTY_DRAFT: DefaultOptionsDraft = {
   reasoning: '',
 }
 
-/** unknown → 对象窄化（缺席/非对象 = undefined）。 */
-function asRecord(value: unknown): Record<string, unknown> | undefined {
-  return typeof value === 'object' && value !== null
-    ? (value as Record<string, unknown>)
-    : undefined
+interface DefaultOptionsFields {
+  readonly provider?: unknown
+  readonly model?: unknown
+  readonly reasoning?: unknown
 }
 
+/** Config 快照 section 窄面（快照 value → defaultAgentOptions 挂载位，字段值运行期校验）。 */
+export interface ConfigSectionFace {
+  readonly defaultAgentOptions?: DefaultOptionsFields
+}
+
+type SectionScalar = string | number | bigint | boolean | symbol | null
+
 /** Config 快照 section 的 defaultAgentOptions 字段 → 表单草稿（非法值归位空串）。 */
-export function defaultOptionsDraftOf(section: unknown): DefaultOptionsDraft {
-  const field = asRecord(asRecord(section)?.['defaultAgentOptions'])
+export function defaultOptionsDraftOf(
+  section: ConfigSectionFace | SectionScalar | undefined,
+): DefaultOptionsDraft {
+  const field = asRecord(asRecord(section)?.defaultAgentOptions)
   const provider = field?.['provider']
   const model = field?.['model']
   const reasoning = field?.['reasoning']

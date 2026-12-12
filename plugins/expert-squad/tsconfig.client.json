@@ -11,5 +11,6 @@
     "tsBuildInfoFile": "dist/.tsbuildinfo-client"
   },
   "include": ["ui", "shared"],
-  "exclude": ["**/*.test.ts", "**/*.test.tsx"]
+  "exclude": ["**/*.test.ts", "**/*.test.tsx"],
+  "references": [{ "path": "../../lib/util" }]
 }
