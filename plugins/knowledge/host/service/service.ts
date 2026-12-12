@@ -19,7 +19,10 @@ import { detailMethods } from './service-detail.js'
 import { actionMethods } from './service-actions.js'
 import { searchMethod } from './service-search.js'
 import { requireProject, runRebuild } from './service-resolve.js'
-import { truncateTriggerSnap } from './service-recall-log.js'
+import {
+  truncateTriggerSnap,
+  TRIGGER_SNAP_MAX_CHARS,
+} from './service-recall-log.js'
 import type { DiagEmitter } from '../storage/diag.js'
 import type {
   BackflowConfig,
@@ -89,4 +92,4 @@ export function createKnowledgeService(
 
 // 外部导出面零变化（recall-attribution.test.ts 自 service.js 取 truncateTriggerSnap——
 // 实现随 recall 方法族迁 service-recall-log.ts，此处保留原入口转发）
-export { truncateTriggerSnap }
+export { truncateTriggerSnap, TRIGGER_SNAP_MAX_CHARS }

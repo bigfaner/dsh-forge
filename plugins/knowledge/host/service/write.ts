@@ -49,7 +49,6 @@ export interface WriteGatewayDeps {
 // ── 覆写保护（knowledge-worktree-multi-checkout §3.2）：覆写已跟踪文件前查主检出
 //    工作区该文件是否有未提交改动——git status --porcelain -- <file> 探针缝。
 //    有未提交改动 → 拒绝并抛 typed 错误 ERR_KNOWLEDGE_DIRTY_WORKTREE（提示人审）；
-//    git 不可用 → 放行并记 warn（无法核验不硬拒）。
 
 /** git status 探针缝（测试注入桩；生产 = probeGitStatus 真探针） */
 export type GitStatusProbe = (filePath: string) => string
@@ -455,7 +454,6 @@ function fileTsOf(versionTs: string): string {
   return versionTs.replace(/[-:]/g, '').replace(/\./g, '')
 }
 
-/** 拒收回执构造（逐例 knowledge-write-reject info 埋点——零残留） */
 function rejectWrite(
   ctx: Pick<WriteGatewayCtx, 'emit'>,
   reason:
@@ -483,7 +481,6 @@ function rejectWrite(
   }
 }
 
-/** YAML round-trip 自证（CT-WG-04——write 与 review.updateEntry 共用单份） */
 export function yamlRoundtripOk(
   serialized: string,
   fm: Record<string, FrontmatterValue>,
@@ -499,7 +496,6 @@ export function yamlRoundtripOk(
   }
 }
 
-/** 严契约前置四拒收（① 缺字段 ② 路径 ②' 域简介 ③ 三问闸）——通过返回 undefined */
 function validateWriteContract(
   ctx: Pick<WriteGatewayCtx, 'emit'>,
   q: KnowledgeWriteQuery,
@@ -548,7 +544,6 @@ function validateWriteContract(
   return undefined
 }
 
-/** type 判定产物（④ 五句判定式；低置信 → procedure 默认 + 待定） */
 interface TypePlan {
   readonly typeFinal: KnowledgeType | undefined
   readonly typePending: boolean
@@ -628,7 +623,6 @@ function resolveVersioning(
   }
 }
 
-/** id 占用检查消歧（§2.2：撞名追加 `-2` 递增，耗尽短 hash 兜底） */
 function disambiguateId(
   ctx: Pick<WriteGatewayCtx, 'selectIdExists'>,
   base: string,
@@ -641,7 +635,6 @@ function disambiguateId(
   return `${base}-${hashFallback(base)}`
 }
 
-/** frontmatter 组装（⑧ 回写元数据；typeJudged 键缺席式由回执层承担） */
 function composeFrontmatter(
   q: KnowledgeWriteQuery,
   plan: TypePlan,
@@ -667,7 +660,6 @@ function composeFrontmatter(
   return fm
 }
 
-/** 落盘路径分配（⑨ 存在性检查防同秒撞名——毫秒粒度推进，CT-WG-09） */
 async function allocateTargetFile(
   knowledgeDir: string,
   domainDir: string,
@@ -691,6 +683,20 @@ async function allocateTargetFile(
   return { fileTs, finalVersionTs, filePath }
 }
 
+interface WriteProjectionArgs {
+  q: KnowledgeWriteQuery
+  id: string
+  plan: TypePlan
+  domainDir: string
+  wsPath: string
+  supersedes: string | undefined
+  finalVersionTs: string
+  filePath: string
+  serialized: string
+  hasDesc: boolean
+  descInput: string
+}
+
 /** 写入产物 DB 投影（⑩ 同事务：版本行 + entries 投影 + FTS 权威面 + 域简介三态） */
 function projectWrittenEntry(
   ctx: Pick<
@@ -701,19 +707,7 @@ function projectWrittenEntry(
     | 'selectDomainDesc'
     | 'upsertDomainDescription'
   >,
-  args: {
-    q: KnowledgeWriteQuery
-    id: string
-    plan: TypePlan
-    domainDir: string
-    wsPath: string
-    supersedes: string | undefined
-    finalVersionTs: string
-    filePath: string
-    serialized: string
-    hasDesc: boolean
-    descInput: string
-  },
+  args: WriteProjectionArgs,
 ): { domainDesc: 'created' | 'unchanged' | 'updated' | undefined } {
   const digest = createHash('sha256')
     .update(args.serialized, 'utf8')
@@ -797,7 +791,6 @@ function projectWrittenEntry(
         .run(args.finalVersionTs, args.id)
     }
     if (args.hasDesc) {
-      // 域简介三态（写事务纪律内 upsert——knowledge-domain-desc-write-param Q2）
       const prev =
         ctx.selectDomainDesc.get(args.wsPath, args.domainDir)?.description ??
         null
@@ -818,21 +811,19 @@ function projectWrittenEntry(
   return { domainDesc }
 }
 
-/** knowledge_write 主径（严契约 → type 判定 → 版本化 → 查重 → 落盘 → DB 投影） */
-async function writeEntry(
-  ctx: WriteGatewayCtx,
+/** ⑥⑦ 查重归并建议 + slug id 生成链 + 创建时占用检查消歧（版本化路径排除自身且不挂
+ */
+function resolveEntryIdentity(
+  ctx: Pick<WriteGatewayCtx, 'db' | 'emit' | 'selectIdExists'>,
   q: KnowledgeWriteQuery,
-  knowledgeDir: string,
-  wsPath: string,
-): Promise<KnowledgeWriteOutcome> {
-  const contract = validateWriteContract(ctx, q)
-  if (contract !== undefined) return contract
-  const plan = judgeType(ctx, q)
-  if ('outcome' in plan) return plan.outcome
-  // ⑤ 版本化前置 + ⑥ 查重归并建议（不拒收；版本化路径排除自身且不挂 candidate_of——互斥）
-  const versioning = resolveVersioning(ctx, q)
-  if ('outcome' in versioning) return versioning.outcome
-  const { reuseId, supersedes } = versioning
+  reuseId: string | undefined,
+):
+  | {
+      id: string
+      suggestions: MergeSuggestion[]
+      candidateOf: string | undefined
+    }
+  | { outcome: KnowledgeWriteOutcome } {
   const suggestions = findMergeSuggestions(ctx.db, {
     title: q.title,
     keywords: q.keywords,
@@ -842,7 +833,6 @@ async function writeEntry(
     reuseId === undefined && suggestions.length > 0
       ? suggestions[0]!.id
       : undefined
-  // ⑦ slug id 生成链 + 创建时占用检查消歧
   const id =
     reuseId ??
     disambiguateId(
@@ -854,7 +844,31 @@ async function writeEntry(
       }),
     )
   if (!isValidSlugId(id))
-    return rejectWrite(ctx, 'illegal-path', `id 生成链产物非法：${id}`)
+    return {
+      outcome: rejectWrite(ctx, 'illegal-path', `id 生成链产物非法：${id}`),
+    }
+  return { id, suggestions, candidateOf }
+}
+
+/** knowledge_write 主径（严契约 → type 判定 → 版本化 → 查重 → 落盘 → DB 投影） */
+async function writeEntry(
+  ctx: WriteGatewayCtx,
+  q: KnowledgeWriteQuery,
+  knowledgeDir: string,
+  wsPath: string,
+): Promise<KnowledgeWriteOutcome> {
+  const contract = validateWriteContract(ctx, q)
+  if (contract !== undefined) return contract
+  const plan = judgeType(ctx, q)
+  if ('outcome' in plan) return plan.outcome
+  // ⑤ 版本化前置（悬空 versionOf = 缺字段拒收面）
+  const versioning = resolveVersioning(ctx, q)
+  if ('outcome' in versioning) return versioning.outcome
+  const { reuseId, supersedes } = versioning
+  // ⑥⑦ 查重归并建议 + slug id 生成链
+  const identity = resolveEntryIdentity(ctx, q, reuseId)
+  if ('outcome' in identity) return identity.outcome
+  const { id, suggestions, candidateOf } = identity
   // ⑧ frontmatter 回写元数据 + YAML round-trip 自证（CT-WG-04）
   const fm = composeFrontmatter(q, plan, id, supersedes, candidateOf)
   const serialized = matter.stringify(q.body, fm)
@@ -941,6 +955,17 @@ async function writeEntry(
   }
 }
 
+/** 项目域归属（版本文件须在本项目知识目录下——跨项目 id 不可读） */
+function inProjectDomain(
+  authority: { file_path: string },
+  knowledgeDir: string,
+): boolean {
+  return (
+    authority.file_path.startsWith(`${knowledgeDir}\\`) ||
+    authority.file_path.startsWith(`${knowledgeDir}/`)
+  )
+}
+
 /** knowledge_read 准入三分支（CT-WG-14） */
 function readEntry(
   ctx: Pick<WriteGatewayCtx, 'selectEntry' | 'selectVersions'>,
@@ -952,14 +977,8 @@ function readEntry(
   const versions = ctx.selectVersions.all(q.id)
   const authority =
     versions.length > 0 ? versions[versions.length - 1]! : undefined
-  // 项目域归属：版本文件须在本项目知识目录下（跨项目 id 不可读）
-  if (
-    authority === undefined ||
-    (!authority.file_path.startsWith(`${knowledgeDir}\\`) &&
-      !authority.file_path.startsWith(`${knowledgeDir}/`))
-  ) {
+  if (authority === undefined || !inProjectDomain(authority, knowledgeDir))
     return denied()
-  }
   let status = row.status
   let confirmedAt: string | undefined
   let title: string | undefined
@@ -1013,7 +1032,6 @@ function denied(): KnowledgeReadOutcome {
   }
 }
 
-/** confirm CAS 前置拒收回执（merged/not-found 统一 reason 面——既有六码口径） */
 function confirmCasFailed(
   q: KnowledgeConfirmQuery,
   detail: string,
@@ -1026,7 +1044,6 @@ function confirmCasFailed(
   }
 }
 
-/** confirm 目标版本选择（versionTs 指定或最新版） */
 function pickConfirmTarget(
   q: KnowledgeConfirmQuery,
   versions: { version_ts: string; file_path: string }[],
@@ -1153,7 +1170,6 @@ async function confirmEntry(
   }
 }
 
-/** 写入门工厂（service.ts 注入 db/emit；knowledgeDir 每调用期传入——文件面无缓存快照） */
 export function createWriteGateway(deps: WriteGatewayDeps) {
   const { db, emit } = deps
   const ctx: WriteGatewayCtx = {

@@ -1,4 +1,4 @@
-// 召回流水写入（service.ts recall 方法族）：writeRecallLog 单事务原子写入（N 命中 N 行、
+// 召回流写入（service.ts recall 方法族）：writeRecallLog 单事务原子写入（N 命中 N 行、
 // 零命中单哨兵行）+ trigger_snap 单点截断 + query_json 快照键派生。
 import { withImmediateTransaction } from '../storage/concurrency.js'
 import type { RecallQuerySnapshot } from '@dsh-forge/lib-api/dto/knowledge'
@@ -9,11 +9,9 @@ import type {
   ServiceContext,
 } from './service-context.js'
 
-/** trigger_snap 单点截断上界（应用层——DB 无长度约束；超长尾部加截断标记，总长 ≤2000 含标记） */
 export const TRIGGER_SNAP_MAX_CHARS = 2000
 const TRIGGER_SNAP_MARKER = '…[trigger truncated]'
 
-/** trigger_snap 单点截断（writeRecallLog 内唯一施用点——调用方传派生原文） */
 export function truncateTriggerSnap(text: string): string {
   if (text.length <= TRIGGER_SNAP_MAX_CHARS) return text
   return (
@@ -22,7 +20,6 @@ export function truncateTriggerSnap(text: string): string {
   )
 }
 
-/** 调用参数快照（query_json 形状 = RecallQuerySnapshot；仅记在位的过滤维度） */
 export function searchSnapshot(q: SearchQuery): RecallQuerySnapshot {
   const snap: RecallQuerySnapshot = {}
   if (q.domainPrefix !== undefined) snap.domainPrefix = q.domainPrefix
@@ -31,17 +28,10 @@ export function searchSnapshot(q: SearchQuery): RecallQuerySnapshot {
   return snap
 }
 
-/** FTS keywords 列解码（空格连接受控词表 → string[]——写入面单一来源保证形状可解析） */
 export function splitKeywords(stored: string): string[] {
   return stored.split(/\s+/).filter((k) => k !== '')
 }
 
-/**
- * 一次调用的事务原子写入：N 命中 N 行；零命中 = 单哨兵行（entry_id NULL / hit_count 0 /
- * 快照 NULL）。stage④ 1.5 扩：turn_seq（会话归因派生）/ trigger_snap（单点截断 2000
- * 含尾部标记）/ score（search 命中行检索分）/ content_snap（read 全文快照不截断）——
- * 全列可空，派生失败/非命中行自然 NULL。
- */
 export function writeRecallLog(
   ctx: Pick<ServiceContext, 'db' | 'insertRecallLog'>,
   write: {

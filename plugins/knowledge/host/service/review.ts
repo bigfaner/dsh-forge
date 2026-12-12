@@ -65,7 +65,6 @@ export interface ReviewGatewayDeps {
   readonly gitStatusProbe?: GitStatusProbe
 }
 
-/** 裁决面语句集与依赖（工厂一次构造——各步零再准备） */
 interface ReviewGatewayCtx {
   readonly db: Database.Database
   readonly emit?: DiagEmitter
@@ -88,7 +87,6 @@ interface ReviewEntryRow {
   domain: string
 }
 
-/** 版本行 */
 interface ReviewVersionRow {
   version_ts: string
   file_path: string
@@ -97,7 +95,6 @@ interface ReviewVersionRow {
 /** 单条 slug id 回执集（门面按 entryId 序合并——review.ts 内以 slug id 为工作键） */
 type SlugResults = Map<string, EntryActionResult>
 
-/** IN(...) 占位符串（n>0——调用方保证非空） */
 function placeholders(n: number): string {
   return `?${',?'.repeat(n - 1)}`
 }
@@ -111,7 +108,6 @@ function failure(
   return { entryId, outcome: 'failure', code, message }
 }
 
-/** 批内 id → status 现查（行集差分回执的事实源——每批现查禁缓存） */
 function selectStatusByIds(
   db: Database.Database,
   ids: readonly string[],
@@ -125,7 +121,6 @@ function selectStatusByIds(
   return new Map(rows.map((r) => [r.id, r.status]))
 }
 
-/** 批量回执失败集 diag 汇总（warn 单点——confirm/reject 同形） */
 function emitBatchFailureDiag(
   emit: DiagEmitter | undefined,
   event: string,
@@ -345,7 +340,6 @@ function collectConfirmReceipts(
   return succeeded
 }
 
-/** confirmBatch 批量升格编排（预检 → 文件面 → 事务升格 → 行集差分回执 → diag 汇总） */
 async function confirmBatch(
   ctx: ReviewGatewayCtx,
   ids: readonly string[],
@@ -453,7 +447,6 @@ function applyRejectBatch(
   })
 }
 
-/** rejectBatch 批量驳回编排（预检 → 文件先删 → 事务删除 → 行集差分回执 → diag 汇总） */
 async function rejectBatch(
   ctx: ReviewGatewayCtx,
   ids: readonly string[],
@@ -501,7 +494,6 @@ async function rejectBatch(
 
 // ── moveEntry（文件 rename 先行 → 事务 upsert；domain 由文件落点推导） ──
 
-/** 目标域校验（≤3 层 + 域行在场——domain-depth/not-found 逐例拒收） */
 function validateMoveTarget(
   ctx: Pick<ReviewGatewayCtx, 'selectDomainRow'>,
   q: { id: string; targetDomain: string; wsPath: string },
@@ -777,7 +769,6 @@ async function updateEntry(
 
 // ── createDomain（mkdir + 域行 upsert；description NULL；≤3 层校验与 write 严契约同函数） ──
 
-/** createDomain 树级操作（校验 → mkdir → 域行 upsert（已存在域幂等，保留既有 description）） */
 async function createDomain(
   ctx: ReviewGatewayCtx,
   q: { domain: string; wsPath: string; knowledgeDir: string },

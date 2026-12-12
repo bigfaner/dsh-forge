@@ -16,7 +16,6 @@ import {
   type DiagEmitter,
 } from './diag.js'
 
-/** 注册行（knowledge_registry 表行投影——v4 由 projects 改名；projectId 可空——v3 前行/种子迁移行无值） */
 export interface RegistryRow {
   readonly wsPath: string
   readonly knowledgeDir: string
@@ -25,11 +24,6 @@ export interface RegistryRow {
   readonly updatedAt: string
 }
 
-/**
- * wsPath canonical（realpath 归一）：可达则 realpath（磁盘真值拼写——盘符大小写/
- * 8.3 短名/symlink/junction 全展开）；缺席/不可达 fail-soft 回退词法 resolve
- *（core 注册链 canonicalizeDir 同口径）。
- */
 export function canonicalWsPath(wsPath: string): string {
   try {
     return realpathSync(wsPath)
@@ -41,15 +35,12 @@ export function canonicalWsPath(wsPath: string): string {
 // ── 全局库（stage④ 1.4 SC-1；forge-dirs-unification §2.4：全局目录只随 forge 根，
 // 不再从库文件路径上推——ws_path = canonical(<forgeRoot>/knowledge/global/)） ──
 
-/** 全局库目录段（forge 根下 knowledge/global——knowledge.global 条目同口径） */
 export const KNOWLEDGE_GLOBAL_DIR_SEGMENT = 'global'
 
-/** 全局库 ws_path/knowledge_dir 派生：<forgeRoot>/knowledge/global/（canonical 化在注册时点做） */
 export function globalKnowledgeDir(forgeRoot: string): string {
   return resolve(forgeRoot, 'knowledge', KNOWLEDGE_GLOBAL_DIR_SEGMENT)
 }
 
-/** 全局行注册终态 */
 export type GlobalRegisterOutcome =
   | 'registered'
   | 'exists'
@@ -112,44 +103,147 @@ export function deleteRegistryRowCascade(
   )
 }
 
-/** 建注册表（句柄由 open.ts 唯一产出） */
+type RegistrySqlRow = {
+  ws_path: string
+  knowledge_dir: string
+  project_id: string | null
+  created_at: string
+  updated_at: string
+}
+
+const toRow = (r: RegistrySqlRow): RegistryRow => ({
+  wsPath: r.ws_path,
+  knowledgeDir: r.knowledge_dir,
+  projectId: r.project_id,
+  createdAt: r.created_at,
+  updatedAt: r.updated_at,
+})
+
+function nestedIn(a: string, b: string): boolean {
+  const na = a.replace(/[\\/]+$/, '')
+  const nb = b.replace(/[\\/]+$/, '')
+  return na.startsWith(`${nb}\\`) || na.startsWith(`${nb}/`)
+}
+
+function writableProbe(dir: string): boolean {
+  try {
+    mkdirSync(dir, { recursive: true })
+    const probe = resolve(dir, '.knowledge-global-probe')
+    writeFileSync(probe, 'probe', 'utf8')
+    unlinkSync(probe)
+    return true
+  } catch {
+    return false
+  }
+}
+
+function findWorktreeRow(
+  listAll: Database.Statement<SQLInputValue | undefined, RegistrySqlRow>,
+  cwd: string,
+): RegistryRow | undefined {
+  // 双分隔符归一比较（canonical 键 realpath 真值拼写，Windows 反斜杠/posix 正斜杠并防）
+  const norm = (p: string): string =>
+    p.replace(/[\\/]+$/, '').replace(/[\\/]+/g, '\\')
+  const key = norm(canonicalWsPath(cwd))
+  // 嵌套注册时最长 wsPath 胜出（深行更特异）
+  let best: RegistryRow | undefined
+  let bestLen = -1
+  for (const row of listAll.all()) {
+    const base = norm(row.ws_path)
+    if (base.length <= bestLen) continue
+    const under = `${base}\\.forge\\worktrees`
+    if (key === under || key.startsWith(`${under}\\`)) {
+      best = toRow(row)
+      bestLen = base.length
+    }
+  }
+  return best
+}
+
+/**
+ * 全局库装配期自启注册（SC-1——幂等，boot 时序先于服务消费——判例 5e5592dc）：
+ * · 目录不可写（mkdir/写探针失败）→ fail-soft 'unwritable' + warn 埋点，不阻断装配；
+ * · 互不嵌套校验：全局目录与任一既有项目 knowledge_dir 前缀嵌套 → 'nested-conflict'
+ *   + warn 埋点跳过（不覆盖既有注册）；
+ * · 键已存在（含手动注册变体拼写收敛）→ 'exists'（ON CONFLICT DO NOTHING 语义，
+ *   knowledge_dir 不一致时 warn 埋点）；
+ * · 否则 INSERT … ON CONFLICT(ws_path) DO NOTHING 落行 → 'registered' + info 埋点。
+ */
+function registerGlobalIfAbsent(
+  db: Database.Database,
+  listAll: Database.Statement<SQLInputValue | undefined, RegistrySqlRow>,
+  select: Database.Statement<[string], RegistrySqlRow>,
+  insertGlobalStmt: Database.Statement,
+  knowledgeDir: string,
+  emit?: DiagEmitter,
+): GlobalRegisterOutcome {
+  if (!writableProbe(knowledgeDir)) {
+    emitStorageDiag(
+      emit,
+      storageDiag(
+        'warn',
+        KNOWLEDGE_REGISTER_EVENT,
+        `全局库目录不可写，注册跳过（fail-soft 不阻载）：${knowledgeDir}`,
+      ),
+    )
+    return 'unwritable'
+  }
+  const key = canonicalWsPath(knowledgeDir)
+  // 互不嵌套校验：与任一既有注册行 knowledge_dir 前缀嵌套 → 跳过（warn 埋点可观测）
+  const existing = listAll.all()
+  if (
+    existing.some(
+      (r) => nestedIn(key, r.knowledge_dir) || nestedIn(r.knowledge_dir, key),
+    )
+  ) {
+    emitStorageDiag(
+      emit,
+      storageDiag(
+        'warn',
+        KNOWLEDGE_REGISTER_EVENT,
+        `全局库目录与既有注册行互嵌套，注册跳过：${knowledgeDir}`,
+      ),
+    )
+    return 'nested-conflict'
+  }
+  const now = new Date().toISOString()
+  const changes = withImmediateTransaction(
+    db,
+    () => insertGlobalStmt.run(key, knowledgeDir, null, now, now).changes,
+  )
+  if (changes === 0) {
+    const row = select.get(key)
+    if (row !== undefined && row.knowledge_dir !== knowledgeDir) {
+      emitStorageDiag(
+        emit,
+        storageDiag(
+          'warn',
+          KNOWLEDGE_REGISTER_EVENT,
+          `全局库注册行已存在且 knowledge_dir 不一致，保留既有行：${row.knowledge_dir}`,
+        ),
+      )
+    }
+    return 'exists'
+  }
+  emitStorageDiag(
+    emit,
+    storageDiag('info', KNOWLEDGE_REGISTER_EVENT, `全局库注册行落表：${key}`, {
+      cwd: key,
+    }),
+  )
+  return 'registered'
+}
+
 export function createKnowledgeRegistry(
   db: Database.Database,
 ): KnowledgeRegistry {
-  const select = db.prepare<
-    [string],
-    {
-      ws_path: string
-      knowledge_dir: string
-      project_id: string | null
-      created_at: string
-      updated_at: string
-    }
-  >(
+  const select = db.prepare<[string], RegistrySqlRow>(
     `SELECT ws_path, knowledge_dir, project_id, created_at, updated_at FROM knowledge_registry WHERE ws_path = ?`,
   )
-  const selectByProjectId = db.prepare<
-    [string],
-    {
-      ws_path: string
-      knowledge_dir: string
-      project_id: string | null
-      created_at: string
-      updated_at: string
-    }
-  >(
+  const selectByProjectId = db.prepare<[string], RegistrySqlRow>(
     `SELECT ws_path, knowledge_dir, project_id, created_at, updated_at FROM knowledge_registry WHERE project_id = ?`,
   )
-  const listAll = db.prepare<
-    SQLInputValue | undefined,
-    {
-      ws_path: string
-      knowledge_dir: string
-      project_id: string | null
-      created_at: string
-      updated_at: string
-    }
-  >(
+  const listAll = db.prepare<SQLInputValue | undefined, RegistrySqlRow>(
     `SELECT ws_path, knowledge_dir, project_id, created_at, updated_at FROM knowledge_registry ORDER BY ws_path`,
   )
   const upsertStmt = db.prepare(
@@ -162,61 +256,6 @@ export function createKnowledgeRegistry(
     `INSERT INTO knowledge_registry (ws_path, knowledge_dir, project_id, scope, created_at, updated_at) VALUES (?, ?, ?, 'global', ?, ?)
      ON CONFLICT(ws_path) DO NOTHING`,
   )
-
-  /** 前缀嵌套判定（双分隔符口径——collectEntryIdsUnderDir 同形）：a 严格处于 b 目录树下 */
-  function nestedIn(a: string, b: string): boolean {
-    const na = a.replace(/[\\/]+$/, '')
-    const nb = b.replace(/[\\/]+$/, '')
-    return na.startsWith(`${nb}\\`) || na.startsWith(`${nb}/`)
-  }
-
-  /** 目录可写探针：递归建 + 临时文件写删（mkdir 成功不代表可写——探针为准）；失败 = false */
-  function writableProbe(dir: string): boolean {
-    try {
-      mkdirSync(dir, { recursive: true })
-      const probe = resolve(dir, '.knowledge-global-probe')
-      writeFileSync(probe, 'probe', 'utf8')
-      unlinkSync(probe)
-      return true
-    } catch {
-      return false
-    }
-  }
-
-  const toRow = (r: {
-    ws_path: string
-    knowledge_dir: string
-    project_id: string | null
-    created_at: string
-    updated_at: string
-  }): RegistryRow => ({
-    wsPath: r.ws_path,
-    knowledgeDir: r.knowledge_dir,
-    projectId: r.project_id,
-    createdAt: r.created_at,
-    updatedAt: r.updated_at,
-  })
-
-  /** 保留段子树命中（registryQuery 第②种命中形态——`<ws_path>/.forge/worktrees` 保留段） */
-  function findWorktreeRow(cwd: string): RegistryRow | undefined {
-    // 双分隔符归一比较（canonical 键 realpath 真值拼写，Windows 反斜杠/posix 正斜杠并防）
-    const norm = (p: string): string =>
-      p.replace(/[\\/]+$/, '').replace(/[\\/]+/g, '\\')
-    const key = norm(canonicalWsPath(cwd))
-    // 嵌套注册时最长 wsPath 胜出（深行更特异）
-    let best: RegistryRow | undefined
-    let bestLen = -1
-    for (const row of listAll.all()) {
-      const base = norm(row.ws_path)
-      if (base.length <= bestLen) continue
-      const under = `${base}\\.forge\\worktrees`
-      if (key === under || key.startsWith(`${under}\\`)) {
-        best = toRow(row)
-        bestLen = base.length
-      }
-    }
-    return best
-  }
 
   return {
     upsert(wsPath, knowledgeDir, projectId) {
@@ -238,7 +277,7 @@ export function createKnowledgeRegistry(
     registryQuery(cwd) {
       const exact = select.get(canonicalWsPath(cwd))
       if (exact !== undefined) return exact.ws_path
-      return findWorktreeRow(cwd)?.wsPath
+      return findWorktreeRow(listAll, cwd)?.wsPath
     },
     remove(wsPath) {
       const key = canonicalWsPath(wsPath)
@@ -250,65 +289,14 @@ export function createKnowledgeRegistry(
       return listAll.all().map(toRow)
     },
     registerGlobalIfAbsent(knowledgeDir, emit) {
-      if (!writableProbe(knowledgeDir)) {
-        emitStorageDiag(
-          emit,
-          storageDiag(
-            'warn',
-            KNOWLEDGE_REGISTER_EVENT,
-            `全局库目录不可写，注册跳过（fail-soft 不阻载）：${knowledgeDir}`,
-          ),
-        )
-        return 'unwritable'
-      }
-      const key = canonicalWsPath(knowledgeDir)
-      // 互不嵌套校验：与任一既有注册行 knowledge_dir 前缀嵌套 → 跳过（warn 埋点可观测）
-      const existing = listAll.all()
-      if (
-        existing.some(
-          (r) =>
-            nestedIn(key, r.knowledge_dir) || nestedIn(r.knowledge_dir, key),
-        )
-      ) {
-        emitStorageDiag(
-          emit,
-          storageDiag(
-            'warn',
-            KNOWLEDGE_REGISTER_EVENT,
-            `全局库目录与既有注册行互嵌套，注册跳过：${knowledgeDir}`,
-          ),
-        )
-        return 'nested-conflict'
-      }
-      const now = new Date().toISOString()
-      const changes = withImmediateTransaction(
+      return registerGlobalIfAbsent(
         db,
-        () => insertGlobalStmt.run(key, knowledgeDir, null, now, now).changes,
-      )
-      if (changes === 0) {
-        const row = select.get(key)
-        if (row !== undefined && row.knowledge_dir !== knowledgeDir) {
-          emitStorageDiag(
-            emit,
-            storageDiag(
-              'warn',
-              KNOWLEDGE_REGISTER_EVENT,
-              `全局库注册行已存在且 knowledge_dir 不一致，保留既有行：${row.knowledge_dir}`,
-            ),
-          )
-        }
-        return 'exists'
-      }
-      emitStorageDiag(
+        listAll,
+        select,
+        insertGlobalStmt,
+        knowledgeDir,
         emit,
-        storageDiag(
-          'info',
-          KNOWLEDGE_REGISTER_EVENT,
-          `全局库注册行落表：${key}`,
-          { cwd: key },
-        ),
       )
-      return 'registered'
     },
   }
 }

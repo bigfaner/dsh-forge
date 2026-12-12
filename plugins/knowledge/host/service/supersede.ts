@@ -50,7 +50,6 @@ export interface SupersedeGatewayDeps {
   readonly gitStatusProbe?: GitStatusProbe
 }
 
-/** 归并面语句集与依赖（工厂一次构造——各步零再准备） */
 interface SupersedeGatewayCtx {
   readonly db: Database.Database
   readonly emit?: DiagEmitter
@@ -66,7 +65,6 @@ interface SupersedeGatewayCtx {
   >
 }
 
-/** entries 投影行（supersede 面消费列） */
 interface SupersedeEntryRow {
   id: string
   status: string
@@ -74,7 +72,6 @@ interface SupersedeEntryRow {
   merged_into: string | null
 }
 
-/** 版本行 */
 interface VersionRow {
   version_ts: string
   file_path: string
@@ -96,7 +93,6 @@ function readAuthority(
   }
 }
 
-/** ④ 写前 content_hash 校验（评估期快照 vs 当前文件 sha256——失配中止该项） */
 function hashMatches(raw: string, expected: string | undefined): boolean {
   if (expected === undefined) return true
   return createHash('sha256').update(raw, 'utf8').digest('hex') === expected
@@ -180,7 +176,6 @@ function supersedePrecheck(
   return { loser, read }
 }
 
-/** supersede 文件面回写：merged_into + confirmed 降 superseded（保 confirmed_at）+ 覆写守卫 */
 function rewriteLoserMergedInto(
   ctx: Pick<SupersedeGatewayCtx, 'guardOverwrite'>,
   q: KnowledgeMergeQuery,

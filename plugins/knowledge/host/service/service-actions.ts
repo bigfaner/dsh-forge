@@ -50,20 +50,14 @@ const queryJsonHintSchema = z.looseObject({
   hint: z.string().nullable().optional(),
 })
 
-/** 注册行写入（第九法）：目录缺则递归建 → upsert 注册行（幂等，projectId 落 project_id 列）；
- *  成败均发 knowledge-register 事件（SC-10）。建目录失败 = 抛（host wiring 侧 fail-soft 记账）。 */
 async function registerProjectRow(
   ctx: ServiceContext,
   input: RegisterProjectWrite,
 ): Promise<void> {
-  // 缺省派生单源（1.5 提案项 4）：config.knowledgeDir 解析缝（host/index 注入——显式
-  // 字面量 / per-project map / 缺省 {wsPath}/.knowledge）；物化在此消费点（读时 mkdir
-  // recursive——不在 apply 期预建）。
   const dir =
     input.knowledgeDir ??
     ctx.deps.resolveDefaultKnowledgeDir?.(input.wsPath) ??
     joinDirSegment(input.wsPath, '.knowledge')
-  // 跳过物化（装载期回填径）：零 mkdir、注册后零 rebuild——目录延迟至首次条目写入。
   if (input.skipMaterialize !== true) {
     try {
       mkdirSync(dir, { recursive: true })
@@ -97,11 +91,6 @@ async function registerProjectRow(
       },
     ),
   )
-  // F1（1.7 真机发现）：注册径触发入库 rebuild——绑定会话首 turn 动态段供数就位，
-  // 不依赖 listEntries 静默重建。失败 best-effort（注册行已落、留 error 埋点；
-  // 后续 listEntries 仍按既有 IndexStale 静默重建兜底）。
-  // 跳过物化径同样 rebuild（fix-2 bug 984e1fc2：目录可能预置存量条目——rebuild 对
-  // 目录缺席行按零条目容错（rebuild.ts existsSync continue），不物化仍安全收敛）。
   try {
     runRebuild(ctx, ctx.deps.rebuild, input.wsPath, {
       emit: ctx.emit,
@@ -124,13 +113,10 @@ async function registerProjectRow(
   }
 }
 
-/** knowledge_write 主径（scope='global' 经全局注册行——global 径先于调用方项目解析） */
 async function writeEntry(
   ctx: ServiceContext,
   q: KnowledgeWriteQuery,
 ): Promise<KnowledgeWriteOutcome> {
-  // stage④ 1.5 scope 参数：global 经全局注册行（scope='global'）knowledgeDir 进
-  // write 网关——网关签名零改；未注册 = fail-loud 裸错
   if (q.scope === 'global') {
     const global = ctx.selectGlobalRow.get()
     if (global === undefined) {
@@ -144,8 +130,6 @@ async function writeEntry(
   return ctx.gateways.write.write(q, knowledgeDir, wsPath)
 }
 
-/** knowledge_read 主径（verb read 召回落账——仅成功径落账；denied 不进召回/热度；
- *  content_snap 落 tool result 全文快照不截断——SC-8 展示 = 快照非实时读源文档） */
 async function readEntry(
   ctx: ServiceContext,
   q: KnowledgeReadQuery,
@@ -179,7 +163,6 @@ async function readEntry(
   return outcome
 }
 
-/** 批量执行编排：entryId→slug 解析 → gateway 集合批 → 按 entryId 序合并回执（未命中 = not-found + warn 埋点） */
 async function runEntryBatch(
   ctx: ServiceContext,
   entryIds: readonly number[],
@@ -213,7 +196,6 @@ async function runEntryBatch(
   })
 }
 
-/** 单条 entryAction 门面（rowid→slug 解析 + 失败回执 entryId 归位） */
 async function runEntryAction(
   ctx: ServiceContext,
   q: { projectId: string; entryId: number },
@@ -245,7 +227,6 @@ async function runEntryAction(
     : { ...result, entryId: q.entryId }
 }
 
-/** 域简介写径（服务方法非 tool；校验与 write 严契约同源——validateDomainPath 单函数） */
 async function setDomainDescription(
   ctx: ServiceContext,
   q: SetDomainDescriptionQuery,
@@ -285,8 +266,6 @@ async function setDomainDescription(
   )
 }
 
-/** 写时点结果事实（hint 为 tool 编排在检索收口后的产物——同 call 行 query_json
- *  快照键回填，零新列；有值才落键） */
 function annotateSearchHint(
   ctx: Pick<ServiceContext, 'db'>,
   q: { callId: string; hint: string | null },
@@ -318,7 +297,6 @@ function annotateSearchHint(
   })
 }
 
-/** 写门/注册/裁决/反馈方法族服务方法组 */
 export function actionMethods(ctx: ServiceContext): {
   registerProject: (input: RegisterProjectWrite) => Promise<void>
   write: (q: KnowledgeWriteQuery) => Promise<KnowledgeWriteOutcome>
@@ -361,7 +339,6 @@ export function actionMethods(ctx: ServiceContext): {
       await requireProject(ctx, q.projectId)
       return ctx.gateways.supersedes.reinstate(q)
     },
-    // ── knowledge-review-ui 1.4：人工裁决写面（entryAction 通道服务面——entryId→slug 门面解析） ──
     confirmBatch: async (q) => {
       await requireProject(ctx, q.projectId)
       return runEntryBatch(ctx, q.entryIds, KNOWLEDGE_CONFIRM_EVENT, (ids) =>
@@ -416,7 +393,6 @@ export function actionMethods(ctx: ServiceContext): {
         knowledgeDir,
       })
     },
-    // ── stage④ 1.5 召回反馈 + search hint 回填 ──
     recallFeedback: async (q) => ctx.gateways.feedback.apply(q),
     annotateSearchHint: (q) => annotateSearchHint(ctx, q),
   }

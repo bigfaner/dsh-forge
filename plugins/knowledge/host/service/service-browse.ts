@@ -35,7 +35,6 @@ import {
   selectRows,
 } from './service-resolve.js'
 
-/** 浏览底表行集（全域/域前缀——项目域归属过滤后交调用方） */
 function browseRows(
   ctx: Pick<
     ServiceContext,
@@ -55,7 +54,6 @@ function browseRows(
       )
 }
 
-/** 目录即域（≤3 层）——knowledgeDir 现盘目录枚举（隐藏目录跳过；每调用期实时对账） */
 function listDomainDirs(knowledgeDir: string, maxDepth: number): string[] {
   const out: string[] = []
   const walk = (rel: string[], depth: number): void => {
@@ -79,7 +77,6 @@ function listDomainDirs(knowledgeDir: string, maxDepth: number): string[] {
   return out
 }
 
-/** 卡片 updated 展示位：权威版本文件 frontmatter.updated（缺省 mtime）；不可读回退当前时间 */
 function readCardUpdated(
   ctx: Pick<ServiceContext, 'selectAuthorityFile'>,
   row: BrowseEntryRow,
@@ -113,9 +110,6 @@ const listEntries = async (
     await rebuildMissingIndex(ctx, q.projectId, wsPath)
     rows = browseRows(ctx, knowledgeDir, prefix)
   }
-  // stage④ 1.7 scopeFilter（审核入口承载——服务端执行，零客户端过滤语义铁律维持）：
-  // 'global' = 仅全局库条目（registry scope='global' 行 id 集过滤；待审核视图经此可见
-  // unconfirmed 全局条目）；'all'/'project'/缺省 = 现役行为零变化（调用方项目库）。
   let scopeBySlug: ReadonlyMap<string, 'project' | 'global'> = new Map()
   if (q.scopeFilter === 'global') {
     scopeBySlug = entryScopeIndex(ctx, knowledgeDir)
@@ -128,7 +122,6 @@ const listEntries = async (
         : ctx.browseByDomainStmt.all(prefix, `${escapeLike(prefix)}/%`)
     rows = base.filter((r) => globalIds.has(r.id))
   }
-  // statusFilter 服务端执行（1.4——零客户端过滤语义铁律维持）
   rows = applyStatusFilter(rows, q.statusFilter)
 
   const keyword = q.keyword?.trim().toLowerCase() ?? ''
@@ -155,16 +148,12 @@ const listEntries = async (
     }))
 }
 
-/** browse 节点聚合（browse 通道与 browseDomains 同底表——徽记口径 1.4：恒走未过滤
- *  listEntries 独立查询面 + 现盘目录并集；序 = depth 升序再路径升序） */
 async function browseNodes(
   ctx: ServiceContext,
   projectId: string,
 ): Promise<DomainNode[]> {
   const { knowledgeDir } = await requireProject(ctx, projectId)
   const nodes = aggregateDomainTree(await listEntries(ctx, { projectId }))
-  // 目录即域并集（H2 新目录即时在场）：knowledgeDir 现盘目录树（≤3 层，目录即域）
-  // 含零条目域/带外 mkdir 目录——条目聚合不含即补入（计数 0）
   const byPath = new Map(nodes.map((node) => [node.domainPath, node]))
   for (const domain of listDomainDirs(
     knowledgeDir,
@@ -188,8 +177,6 @@ async function browseNodes(
   return nodes.sort(byDomainTreeOrder)
 }
 
-// knowledge-browse-tool 1.1：只读导航动词（零 recall_logs 写入）——browse 同底表
-// 聚合 + KNOWLEDGE_DOMAINS 简介全路径联查；输出序 = 域路径字典序（tool 渲染同序）
 async function browseDomains(
   ctx: ServiceContext,
   q: { projectId: string },
@@ -210,19 +197,16 @@ async function browseDomains(
     .sort((a, b) => (a.domainPath < b.domainPath ? -1 : 1))
 }
 
-/** browseEntries 域内分页（status = confirmed 优先、同状态按创建序——rid 即插入序） */
 async function browseEntries(
   ctx: ServiceContext,
   q: BrowseEntriesQuery,
 ): Promise<BrowseEntryItem[]> {
   const { knowledgeDir } = await requireProject(ctx, q.projectId)
-  // 域语义与 search.domainPrefix 同构：精确域或子树前缀；项目域归属过滤（id 集对账）
   const prefix = q.domain.replace(/\/+$/, '')
   const ids = projectEntryIds(ctx, knowledgeDir)
   const rows = ctx.selectByDomain
     .all(prefix, `${escapeLike(prefix)}/%`)
     .filter((r) => ids.has(r.id))
-  // 排序：status = confirmed 优先、同状态按创建序（rid 即插入序）；created = 纯创建序
   const statusRank = (s: string): number =>
     s === 'confirmed' ? 0 : s === 'unconfirmed' ? 1 : 2
   const sorted = rows.toSorted((a, b) =>
@@ -233,9 +217,6 @@ async function browseEntries(
   const offset = Math.max(0, q.offset ?? 0)
   const limit = Math.min(Math.max(1, q.limit ?? 5), 50)
   const page = sorted.slice(offset, offset + limit)
-  // stage④ 1.5 召回写入点（verb browse）：页内条目锚（rowid/slug/title/domain）落账；
-  // domain/offset/limit/order 落 query_json 快照键（零新列）——browse 入账不计热
-  //（热度终式 read=1.0 其余 0），标记只作正样本
   writeRecallLog(ctx, {
     projectId: q.projectId,
     callId: randomUUID(),
@@ -268,7 +249,6 @@ async function browseEntries(
   }))
 }
 
-/** browse 方法族服务方法组（listEntries/browse/browseDomains/browseEntries） */
 export function browseMethods(
   ctx: ServiceContext,
 ): Pick<

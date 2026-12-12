@@ -1,5 +1,5 @@
-// 详情与召回面（service.ts detail 方法族）：readAbstract（准入三分支 + 召回落账）、
-// getEntryDetail（项目域归属 + 权威版本文件派生列解析）、heatByEntry（全局热度聚合）、
+// 详情与召回面（service.ts detail 方法族）：readAbstract（unconfirmed 拒摘要且不露
+// 存在性）、getEntryDetail（项目域归属 + 权威版本文件派生列解析）、heatByEntry、
 // sessionRecall（会话 tab 归因行集分组）。
 import { randomUUID } from 'node:crypto'
 import { readFileSync, statSync } from 'node:fs'
@@ -29,12 +29,10 @@ async function readAbstract(
   const startMs = Date.now()
   await requireProject(ctx, q.projectId)
 
-  // slug 键（与 knowledge_read 同键——全工具身份面统一）
   const row = ctx.selectEntryBySlug.get(q.id)
   if (row === undefined) {
     throw new EntryNotFoundError({ projectId: q.projectId, entryId: q.id })
   }
-  // 准入（CT-WG-14 O2 同口径）：unconfirmed 拒摘要且不露存在性（EntryNotFound 语义面）
   if (row.status === 'unconfirmed') {
     throw new EntryNotFoundError({ projectId: q.projectId, entryId: q.id })
   }
@@ -69,7 +67,6 @@ async function readAbstract(
   }
 }
 
-/** 条目详情（项目域归属 + 权威版本文件——confirmed 指针优先，缺省最新版本） */
 async function getEntryDetail(
   ctx: ServiceContext,
   q: { projectId: string; entryId: number },
@@ -83,7 +80,6 @@ async function getEntryDetail(
       entryId: q.entryId,
     })
   }
-  // 项目域归属 + 权威版本文件（confirmed 指针优先，缺省最新版本）
   const versions = ctx.selectAuthorityFile.all(row.id)
   const authority =
     versions.find((v) => v.version_ts === row.confirmed_version_id) ??
@@ -154,7 +150,6 @@ async function sessionRecall(
       .all()
       .map((r) => [r.frontmatter_id, r.heat] as const),
   )
-  // stage④ 1.7：hit scope 派生（registry 归属——每调用期现查禁缓存）
   return groupRecallRows(
     rows,
     heatByEntry,
@@ -163,7 +158,6 @@ async function sessionRecall(
   )
 }
 
-/** detail/recall 方法族服务方法组 */
 export function detailMethods(ctx: ServiceContext): {
   readAbstract: (q: ReadAbstractQuery) => Promise<EntryAbstract>
   getEntryDetail: (q: {

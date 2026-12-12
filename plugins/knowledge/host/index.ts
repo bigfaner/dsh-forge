@@ -78,6 +78,7 @@ import {
 } from './assembly/typert-remotes.js'
 import type { KnowledgeNamespace } from '@dsh-forge/lib-api/dto/knowledge'
 import type { BackflowConfig } from './service/types.js'
+import type { BrowseKnowledgeService } from './service/types.js'
 import type { KnowledgeContextFace } from './tools/index.js'
 
 import { assertInstallMutex } from '@dsh-forge/lib-util/install-mutex'
@@ -526,6 +527,485 @@ export function registerKnowledgePromptPrecompute(
   }
 }
 
+// ─────────────────── 插件装配分阶段（工厂段 < 120 行——各阶段模块级函数） ───────────────────
+
+/** 自持存储自启段产出（storage 或降级早退标记） */
+interface StorageSetup {
+  readonly storage: ReturnType<typeof startSelfHostedStorage>
+}
+
+/**
+ * dshHomePath 服务取法（forge 根消费点现查——AGENTS 1.6；缺席 catch 收口 undefined）。
+ */
+function dshHomePathProbeOf(ctx: KnowledgeContextFace): DshHomePathProbe {
+  return (): string | undefined => {
+    try {
+      const svc = ctx.get?.('dshHomePath', false)
+      if (svc === undefined) return undefined
+      const p = svc('forge')
+      return typeof p === 'string' ? p : undefined
+    } catch {
+      return undefined
+    }
+  }
+}
+
+/**
+ * 自持存储自启 + 全局库装配期自启注册段（SC-1——boot 时序先于服务消费：判例 5e5592dc）。
+ * forge 根消费点现查；dshHomePath 服务缺席 = 降级 ~/.dsh/forge + warn（经诊断发射面）；
+ * 全局注册失败 fail-soft + error 埋点，不阻载插件。
+ */
+function setupStorageAndGlobalRegistry(
+  ctx: KnowledgeContextFace,
+  config: KnowledgePluginConfig,
+  diagEmit: ((payload: DiagEventPayload) => void) | undefined,
+): StorageSetup {
+  const dshHomePathOf = dshHomePathProbeOf(ctx)
+  if (dshHomePathOf() === undefined) {
+    diagEmit?.({
+      event: 'knowledge-forge-root-fallback',
+      level: 'warn',
+      message: `dshHomePath 缺席——knowledge forge 根降级 ~/.dsh/forge（${resolveForgeRootOf(dshHomePathOf)}）`,
+      process: 'main',
+    })
+  }
+  const storage = startSelfHostedStorage({
+    dbFile: config.dbFile,
+    legacyStateDb: config.legacyStateDb,
+    emit: diagEmit,
+    dshHomePathOf,
+  })
+  if (storage === undefined) return { storage }
+  try {
+    const forgeRoot = dshHomePathOf() // 消费点现查（不缓存——AGENTS 1.6）
+    if (forgeRoot !== undefined) {
+      // 全局注册消费点规范化（forge-home-path-canonicalization，forge 根层级）——与服务腿、降级腿同径。
+      storage.registry.registerGlobalIfAbsent(
+        globalKnowledgeDir(canonicalizePath(forgeRoot)),
+        diagEmit,
+      )
+    } else {
+      diagEmit?.({
+        event: 'knowledge-register',
+        level: 'warn',
+        message:
+          'dshHomePath 缺席——全局知识库目录降级缺省 ~/.dsh/forge/knowledge/global，本装配零全局注册（不向兜底路径落盘）',
+        process: 'main',
+      })
+    }
+  } catch (cause) {
+    diagEmit?.({
+      event: 'knowledge-register',
+      level: 'error',
+      message: `全局库自启注册意外异常（fail-soft 不阻载）：${String(cause)}`,
+      process: 'main',
+      stack: cause instanceof Error ? cause.stack : undefined,
+    })
+  }
+  return { storage }
+}
+
+/** 解析器装配段产出（两级解析 + 归属归拢 + workspace 域归一步 + 缺省知识目录缝） */
+interface ResolverSetup {
+  readonly resolveProjectId: ProjectIdResolver
+  readonly resolveWsPath: WsPathResolver
+  readonly ownershipResolver: ProjectOwnershipResolver
+  readonly resolveDefaultKnowledgeDir: (projectDir: string) => string
+  readonly workspacePathOf: (workspaceId: string) => Promise<string | undefined>
+}
+
+/**
+ * 两级解析器装配（config 静态绑定表 + 注册表行回退径——服务面第一级 + scoped 提示词接线
+ * 共用）。回退径：注册表行（ws_path realpath canonical 键 → project_id）为动态事实源——
+ * 静态表优先（显式 config 注入仍是第一正径），miss 时回查注册表。
+ */
+function createServiceResolvers(
+  ctx: KnowledgeContextFace,
+  config: KnowledgePluginConfig,
+  storage: NonNullable<ReturnType<typeof startSelfHostedStorage>>,
+  diagEmit: ((payload: DiagEventPayload) => void) | undefined,
+): ResolverSetup {
+  const staticResolveProjectId = createProjectResolver(config.projects ?? [])
+  const staticResolveWsPath = createWsPathResolver(config.projects ?? [])
+  const resolveProjectId: ProjectIdResolver = (cwd) =>
+    staticResolveProjectId(cwd) ??
+    storage.registry.findByWsPath(cwd)?.projectId ??
+    undefined
+  const resolveWsPath: WsPathResolver = (projectId) =>
+    staticResolveWsPath(projectId) ??
+    storage.registry.findByProjectId(projectId)?.wsPath ??
+    undefined
+  // 归属解析三级查询（§3.1——工厂见 createProjectKeyResolver；装配期构造一次闭包）。
+  // serial 发射面取法沿 declareBuiltinExpertsRoot 同款未知→PluginEventEmit 收窄。
+  const busEmit = (ctx as { emit?: PluginEventEmit }).emit
+  const portsQueryEmit: PluginEventEmit | undefined =
+    typeof busEmit === 'function'
+      ? (busEmit as PluginEventEmit).bind(ctx)
+      : undefined
+  const ownershipResolver = createOwnershipResolver({
+    portsQueryEmit,
+    registryQuery: (queryCwd) => storage.registry.registryQuery(queryCwd),
+    emit: diagEmit,
+  })
+  // workspace 域 id 归一步（fix-10——bug bb11c53e）：官方宿主 projects 行 id = workspaceId
+  // （workspaceRegistry 投影），不在绑定表/注册行 project_id 域——经 ctx.workspaceRegistry
+  // 逐调用现查回查 workspace 行 path（AGENTS 1.6 检测永不缓存）。workspaceRegistry 为
+  // inject 硬声明，直接取成员零缺席分支；行缺席 = undefined（服务面注册行缺席统一
+  // fail-loud）；卸载竞态窗口自然抛错由调用点外层既有兜底留痕。
+  const workspacePathOf = async (
+    workspaceId: string,
+  ): Promise<string | undefined> => {
+    const registry = ctx.workspaceRegistry
+    return (await registry.get(workspaceId))?.path
+  }
+  // 项目知识目录解析缝（1.5 提案项 4）：注册/收编消费点的缺省派生改经 config 纯解析
+  // （host/knowledge-dir.ts resolveKnowledgeDir）；非法回退缺省 + warn 埋点（不静默）。
+  const resolveDefaultKnowledgeDir = (projectDir: string): string => {
+    const dir = resolveKnowledgeDir(config, projectDir)
+    if (dir !== undefined) return dir
+    diagEmit?.({
+      event: 'knowledge-dir',
+      level: 'warn',
+      message: `config.knowledgeDir 非法（回退缺省 {projectDir}/.knowledge）：projectDir=${projectDir}`,
+      process: 'main',
+    })
+    return defaultKnowledgeDirOf(projectDir)
+  }
+  return {
+    resolveProjectId,
+    resolveWsPath,
+    ownershipResolver,
+    resolveDefaultKnowledgeDir,
+    workspacePathOf,
+  }
+}
+
+/** 动态域段接线产出（结果表 + bindDeps + 提前计算监听退订器） */
+interface PromptWiring {
+  readonly promptWsPathTable: Map<string, string>
+  readonly promptBindDeps: KnowledgePromptBindDeps
+  readonly promptPrecomputeOff: (() => void) | undefined
+}
+
+/** 动态域段提前计算结果表 + 监听挂接（agent/created 预热 + agent/pre-step 每步重算——design §1.5） */
+function assemblePromptWiring(
+  ctx: KnowledgeContextFace,
+  storage: NonNullable<ReturnType<typeof startSelfHostedStorage>>,
+  ownershipResolver: ProjectOwnershipResolver,
+  resolveProjectId: ProjectIdResolver,
+  resolveWsPath: WsPathResolver,
+  diagEmit: ((payload: DiagEventPayload) => void) | undefined,
+): PromptWiring {
+  const promptWsPathTable = new Map<string, string>()
+  /** 注册库在场判定 + 顶域实时聚合（动态段每步求值供数面——两段均全局注册） */
+  const promptBindDeps: KnowledgePromptBindDeps = {
+    resolvePrecomputedWsPath: (cwd) => promptWsPathTable.get(cwd),
+    // 同步两级回落（结果表 miss 时——design §1.5）：① config 静态绑定表/注册表整串
+    // ② registryQuery 保留段子树命中父项目行（② 级同径，钩子缺席的降级正径）
+    resolveWsPathSync: (cwd) => {
+      const projectId = resolveProjectId(cwd)
+      const viaId =
+        projectId === undefined ? undefined : resolveWsPath(projectId)
+      return viaId ?? storage.registry.registryQuery(cwd)
+    },
+    isRegistered: (wsPath) =>
+      storage.registry.findByWsPath(wsPath) !== undefined,
+    topDomains: (wsPath) => domainTreeIndexOf(storage.db, wsPath),
+  }
+  // 提前计算监听挂接（随插件 fiber 注册与回收——退订器并入 disposers 收口）。
+  const promptPrecomputeBusOn = (ctx as { readonly on?: PluginEventOn }).on
+  const promptPrecomputeOff =
+    typeof promptPrecomputeBusOn === 'function'
+      ? registerKnowledgePromptPrecompute({
+          busOn: promptPrecomputeBusOn.bind(ctx),
+          resolveMainPath: ownershipResolver.resolveMainPath,
+          table: promptWsPathTable,
+          emit: diagEmit,
+        })
+      : undefined
+  if (promptPrecomputeOff === undefined) {
+    diagEmit?.({
+      event: 'knowledge-domains',
+      level: 'warn',
+      message:
+        'ctx.on 缺席——动态域段提前计算监听未挂接：首步/每步域段退回同步两级回落（降级不阻载）',
+      process: 'main',
+    })
+  }
+  return { promptWsPathTable, promptBindDeps, promptPrecomputeOff }
+}
+
+/**
+ * 项目行装载期回填（提案裁决 6——bug d927e8dc）：官方宿主 registerProject 零调用方致
+ * registry 零项目行——workspaceRegistry face 在座即枚举其注册行，按 wsPath 幂等回填。
+ * 一项目一行口径（§3.2/design §4）：官方行先经归属解析归拢到主检出，主检出行才落行
+ * （worktree 行不注册），主检出行的 project_id 写主检出的 project_key；孤儿判定喂入侧
+ * 同口径（残留 worktree 行判孤儿，注销侧对账与迁移双保险）。异步 fire-and-forget：
+ * 失败 fail-soft + knowledge-register diag，不阻载。
+ */
+function runLoadTimeBackfill(
+  ctx: KnowledgeContextFace,
+  storage: NonNullable<ReturnType<typeof startSelfHostedStorage>>,
+  service: BrowseKnowledgeService,
+  ownershipResolver: ProjectOwnershipResolver,
+  diagEmit: ((payload: DiagEventPayload) => void) | undefined,
+): void {
+  // 装载时点注册行快照（同步段取——装载之后经服务面 registerProject 落行的行不是
+  // 本轮装载期孤儿，不参与对账；对账只对齐装载时点两侧状态）
+  const registryKeysAtLoad = loadTimeRegistryKeys(storage)
+  void (async () => {
+    // workspaceRegistry 为 inject 硬声明——直接取成员零缺席分支（bug 0c2c543c 类型化窄面）。
+    const officialRows = await ctx.workspaceRegistry.list()
+    // 一项目一行口径：官方行先经归属解析归拢到主检出，主检出行才落行（worktree 自己的
+    // 行不注册）；同主检出多行归一去重。
+    const officialMainPaths: string[] = []
+    for (const row of officialRows) {
+      const mainPath = await ownershipResolver.resolveMainPath(row.path)
+      if (
+        !officialMainPaths.some(
+          (p) => canonicalWsPath(p) === canonicalWsPath(mainPath),
+        )
+      )
+        officialMainPaths.push(mainPath)
+    }
+    for (const mainPath of officialMainPaths) {
+      try {
+        if (storage.registry.findByWsPath(mainPath) !== undefined) continue
+        await service.registerProject({
+          wsPath: mainPath,
+          projectId: projectKeyOf(canonicalWsPath(mainPath)),
+          skipMaterialize: true,
+        })
+      } catch (cause) {
+        diagEmit?.({
+          event: 'knowledge-register',
+          level: 'error',
+          message: `项目行装载期回填失败（fail-soft 不阻载）：${mainPath}：${String(cause)}`,
+          process: 'main',
+          stack: cause instanceof Error ? cause.stack : undefined,
+        })
+      }
+    }
+    // 反面（同次枚举——spec §2.1）：注销孤儿注册行——官方 registry 无同路径行（两侧
+    // canonicalWsPath 归一平键差集，不做嵌套路径豁免；判定调 loader-reconcile 纯函数）。
+    // 全局库注册行（project_id 空）不清；单行抛错不阻断其余行（fail-soft）。
+    const orphans = orphanWsPaths(registryKeysAtLoad, officialMainPaths)
+    for (const orphan of orphans) {
+      await revokeOrphanRow(storage, orphan, diagEmit)
+    }
+    // fix-2（bug 984e1fc2）：回填段收尾触发一次索引全集再生——注册行新落与既有行两态都
+    // 收敛存量条目。rebuild 对目录缺席行按零条目容错；失败 fail-soft error 埋点不阻载。
+    try {
+      rebuildKnowledgeIndex(storage.db, { emit: diagEmit, silent: true })
+    } catch (cause) {
+      diagEmit?.({
+        event: 'knowledge-register',
+        level: 'error',
+        message: `装载期存量条目索引收敛失败（fail-soft 不阻载）：${String(cause)}`,
+        process: 'main',
+        stack: cause instanceof Error ? cause.stack : undefined,
+      })
+    }
+  })().catch((cause) => {
+    diagEmit?.({
+      event: 'knowledge-register',
+      level: 'error',
+      message: `项目行装载期回填枚举失败（fail-soft 不阻载）：${String(cause)}`,
+      process: 'main',
+      stack: cause instanceof Error ? cause.stack : undefined,
+    })
+  })
+}
+
+/** 装载时点注册行快照（同步段取——装载之后经服务面 registerProject 落行的行不是
+ *  本轮装载期孤儿，不参与对账；对账只对齐装载时点两侧状态）。 */
+function loadTimeRegistryKeys(
+  storage: NonNullable<ReturnType<typeof startSelfHostedStorage>>,
+): string[] {
+  return storage.registry
+    .list()
+    .filter((registryRow) => registryRow.projectId !== null)
+    .map((registryRow) => registryRow.wsPath)
+}
+
+/** 注销前探目录（spec §2.1）：路径不可达 = 跳过该行不注销 + warn 留痕——瞬时不可达时
+ *  路径归一已退化，不以此判孤儿，待下次装载对账。 */
+async function revokeOrphanRow(
+  storage: NonNullable<ReturnType<typeof startSelfHostedStorage>>,
+  orphan: string,
+  diagEmit: ((payload: DiagEventPayload) => void) | undefined,
+): Promise<void> {
+  try {
+    if (!dirReachable(orphan)) {
+      diagEmit?.({
+        event: 'knowledge-register',
+        level: 'warn',
+        message: `装载期注销跳过——注册行路径目录不可达（不判孤儿，保留该行）：${orphan}`,
+        process: 'main',
+      })
+      return
+    }
+    if (storage.registry.remove(orphan)) {
+      diagEmit?.({
+        event: 'knowledge-register',
+        level: 'info',
+        message: `装载期注销孤儿注册行（官方 registry 无同路径行）：${orphan}`,
+        process: 'main',
+      })
+    }
+  } catch (cause) {
+    diagEmit?.({
+      event: 'knowledge-register',
+      level: 'error',
+      message: `装载期孤儿注册行注销失败（fail-soft 不阻断其余行）：${orphan}：${String(cause)}`,
+      process: 'main',
+      stack: cause instanceof Error ? cause.stack : undefined,
+    })
+  }
+}
+
+/** Typert 命名空间数据源（forgeKnowledge namespace 两法供数——design 1.4）：官方
+ *  workspaceRegistry 行经归属解析归拢到主检出（一项目一行口径，与装载期回填同径），
+ *  行 → KnowledgeNamespace 投影。每次调用期现查不缓存（AGENTS 1.6）。 */
+function buildNamespaceSource(
+  ctx: KnowledgeContextFace,
+  ownershipResolver: ProjectOwnershipResolver,
+): KnowledgeNamespaceSource {
+  const namespaces: KnowledgeNamespaceSource = {
+    listNamespaces: async () => {
+      const rows = await ctx.workspaceRegistry.list()
+      const byKey = new Map<string, KnowledgeNamespace>()
+      for (const row of rows) {
+        const mainPath = await ownershipResolver.resolveMainPath(row.path)
+        const id = projectKeyOf(canonicalWsPath(mainPath))
+        if (!byKey.has(id))
+          byKey.set(id, {
+            id,
+            name: row.title,
+            workspaceDir: mainPath,
+            workspaceId: row.id,
+            kind: 'dsh-workspace',
+          })
+      }
+      return [...byKey.values()]
+    },
+    getNamespace: async (id) => {
+      const all = await namespaces.listNamespaces()
+      const hit = all.find((ns) => ns.id === id)
+      if (hit === undefined) throw new WorkspaceNamespaceNotRegisteredError(id)
+      return hit
+    },
+  }
+  return namespaces
+}
+
+/** Typert 遥控器注册（forgeKnowledge namespace——根 ctx plugin 缝；fail-soft 由
+ *  registerKnowledgeTypertRemotes 内部承接；注册三态经 diagEmit 留痕）。 */
+function registerTypertRemotes(
+  ctx: KnowledgeContextFace,
+  service: BrowseKnowledgeService,
+  namespaces: KnowledgeNamespaceSource,
+  diagEmit: ((payload: DiagEventPayload) => void) | undefined,
+): void {
+  const typertDiag = (payload: KnowledgeTypertDiag): void => {
+    diagEmit?.({
+      event: 'knowledge-typert',
+      level: payload.level,
+      message: payload.message,
+      process: 'main',
+    })
+  }
+  const pluginSource = ctx as { plugin?: TypertAssemblyCtxFace['plugin'] }
+  const rootTagged: Record<symbol, KnowledgeContextFace> = {
+    [CORDIS_ROOT]: rootCtxOf(ctx),
+  }
+  const typertFace: TypertAssemblyCtxFace = {
+    ...rootTagged,
+    ...(typeof pluginSource.plugin === 'function'
+      ? { plugin: pluginSource.plugin }
+      : {}),
+  }
+  registerKnowledgeTypertRemotes(typertFace, {
+    service: () => service,
+    namespaces: () => namespaces,
+    diag: typertDiag,
+  })
+}
+
+/** 装配收口 disposer 组装（fiber 级资源按注册序回收面——数组序即执行序）。 */
+function assembleDisposers(
+  ctx: KnowledgeContextFace,
+  storage: NonNullable<ReturnType<typeof startSelfHostedStorage>>,
+  service: BrowseKnowledgeService,
+  resolveProjectKeyAsync: ProjectIdResolverAsync,
+  promptBindDeps: KnowledgePromptBindDeps,
+  disposeDirKeys: () => void,
+  promptPrecomputeOff: (() => void) | undefined,
+  diagEmit: ((payload: DiagEventPayload) => void) | undefined,
+): () => void {
+  /** 'knowledge' 服务 provide（host servicesFace.get 消费；缺席 reflect 面 = 零供数不阻载） */
+  const provideKnowledgeService = (): (() => void) => {
+    const reflect = ctx.reflect
+    const provide = reflect?.provide
+    if (typeof provide !== 'function') return () => {}
+    try {
+      const dispose = provide.call(reflect, KNOWLEDGE_SERVICE_NAME, service)
+      return typeof dispose === 'function' ? () => dispose() : () => {}
+    } catch {
+      return () => {} // provide 抛（同名已注册等）= 零生效零抛（fail-soft）
+    }
+  }
+  const disposers = [
+    () => storage.close(),
+    provideKnowledgeService(),
+    disposeDirKeys,
+    ...(promptPrecomputeOff !== undefined ? [promptPrecomputeOff] : []),
+    // 静态段全局注册（fix-11 裁决 B 侧 Interface 3——能力性指引固定文本零会话信息，
+    // plugin load 时点注册先于一切会话装配，首轮请求即在场；bug be4bac44 判例）。
+    ctx.systemPrompt.section({
+      name: KNOWLEDGE_SECTION_NAME,
+      order: KNOWLEDGE_SECTION_ORDER,
+      text: renderKnowledgeStaticSection({
+        maxDepth: FRONTMATTER_DOMAIN_MAX_DEPTH,
+      }),
+    }),
+    // 动态域段：全局注册，text(context) 每步按 context.agent 现取会话 cwd 求值（规则段
+    // 紧前于域段，同 turn 相邻在场）。求值抛错只让本段缺席，诊断留痕不炸整轮装配。
+    ctx.systemPrompt.section({
+      name: KNOWLEDGE_DOMAINS_SECTION_NAME,
+      order: KNOWLEDGE_DOMAINS_SECTION_ORDER,
+      text: createKnowledgeDomainsText(promptBindDeps, (cause) => {
+        diagEmit?.({
+          event: 'knowledge-domains',
+          level: 'warn',
+          message: `域树段求值失败（本段缺席，不阻装配）：${String(cause)}`,
+          process: 'main',
+          stack: cause instanceof Error ? cause.stack : undefined,
+        })
+      }),
+    }),
+  ]
+  // 七员逐枚套未知键丢弃包装（tools/register.ts withUnknownKeyDrop——含未知键的
+  // 调用不拒绝，执行体入参只含 parameters.properties 已声明键；丢弃层即最外层）
+  const tools = createKnowledgeTools({
+    knowledge: service,
+    resolveProjectId: resolveProjectKeyAsync,
+    emit: diagEmit,
+  })
+  disposers.push(
+    ctx.tools.register(withUnknownKeyDrop(tools.search)),
+    ctx.tools.register(withUnknownKeyDrop(tools.browse)),
+    ctx.tools.register(withUnknownKeyDrop(tools.readAbstract)),
+    ctx.tools.register(withUnknownKeyDrop(tools.write)),
+    ctx.tools.register(withUnknownKeyDrop(tools.read)),
+    ctx.tools.register(withUnknownKeyDrop(tools.supersede)),
+    ctx.tools.register(withUnknownKeyDrop(tools.reinstate)),
+  )
+  return () => {
+    for (const dispose of disposers) dispose()
+  }
+}
+
 const knowledgePlugin: KnowledgePlugin = Object.assign(
   (
     ctx: KnowledgeContextFace,
@@ -556,414 +1036,57 @@ const knowledgePlugin: KnowledgePlugin = Object.assign(
     // 目录键声明广播（M2 dirKeys 握手事件——纯声明不依赖存储；先于自持存储装配：
     // 存储降级早退路径也必须在 unmount 撤回）
     const disposeDirKeys = declareKnowledgeRootDirKey(ctx, diagEmit)
-    // 自持存储自启 + 首启轻量种子迁移（开库失败 fail-soft 降级零注册——dbFile 显式与
-    // dshHomePath 服务双缺（裸环境）不自启，不向 ~/.dsh 静默落盘）。forge 根消费点现查
-    // （AGENTS 1.6）：dshHomePath('forge') 服务 > 降级 ~/.dsh/forge + warn（含「dshHomePath
-    // 缺席」字样，经诊断发射面——不直落 console，AGENTS §7）。
-    const dshHomePathOf: DshHomePathProbe = (): string | undefined => {
-      try {
-        const svc = ctx.get?.('dshHomePath', false)
-        if (svc === undefined) return undefined
-        const p = svc('forge')
-        return typeof p === 'string' ? p : undefined
-      } catch {
-        return undefined
-      }
-    }
-    const forgeRootDegradedWarn = (): void => {
-      diagEmit?.({
-        event: 'knowledge-forge-root-fallback',
-        level: 'warn',
-        message: `dshHomePath 缺席——knowledge forge 根降级 ~/.dsh/forge（${resolveForgeRootOf(dshHomePathOf)}）`,
-        process: 'main',
-      })
-    }
-    if (dshHomePathOf() === undefined) forgeRootDegradedWarn()
-    const storage = startSelfHostedStorage({
-      dbFile: config.dbFile,
-      legacyStateDb: config.legacyStateDb,
-      emit: diagEmit,
-      dshHomePathOf,
-    })
+    // 自持存储自启 + 首启轻量种子迁移 + 全局库装配期自启注册（开库失败 fail-soft
+    // 降级零注册——dbFile 显式与 dshHomePath 服务双缺（裸环境）不自启，不向 ~/.dsh
+    // 静默落盘）。
+    const { storage } = setupStorageAndGlobalRegistry(ctx, config, diagEmit)
     if (storage === undefined)
       return () => {
         disposeDirKeys()
       }
 
-    // SC-1 全局库装配期自启注册（幂等——boot 时序先于服务消费：判例 5e5592dc）。全局目录
-    // 只随 forge 根（{forgeRoot}/knowledge/global——不再从库文件路径上推，config.dbFile
-    // 显式时也不变）。dshHomePath 服务缺席 = 零全局注册 + warn 留痕（不向 ~/.dsh 兜底
-    // 数据域落盘——测试/替代宿主不写宿主缺省域）。失败 fail-soft + error 埋点，不阻载插件。
-    try {
-      const forgeRoot = dshHomePathOf() // 消费点现查（不缓存——AGENTS 1.6）
-      if (forgeRoot !== undefined) {
-        // 全局注册消费点规范化（forge-home-path-canonicalization，forge 根层级）——与服务腿、降级腿同径。
-        storage.registry.registerGlobalIfAbsent(
-          globalKnowledgeDir(canonicalizePath(forgeRoot)),
-          diagEmit,
-        )
-      } else {
-        diagEmit?.({
-          event: 'knowledge-register',
-          level: 'warn',
-          message:
-            'dshHomePath 缺席——全局知识库目录降级缺省 ~/.dsh/forge/knowledge/global，本装配零全局注册（不向兜底路径落盘）',
-          process: 'main',
-        })
-      }
-    } catch (cause) {
-      diagEmit?.({
-        event: 'knowledge-register',
-        level: 'error',
-        message: `全局库自启注册意外异常（fail-soft 不阻载）：${String(cause)}`,
-        process: 'main',
-        stack: cause instanceof Error ? cause.stack : undefined,
-      })
-    }
-
-    // 两级解析器（config 静态绑定表 + 注册表行回退径——服务面第一级 + scoped 提示词接线共用）。
-    // 回退径（bug：Q19 退役 host config.projects 注入后静态表恒空，工具面 cwd→projectId
-    // 永远 miss → not bound）：注册表行（ws_path realpath canonical 键 → project_id）为
-    // 动态事实源——host 注册链/boot 回填径（5e5592dc）落行后即解析可用。静态表优先（显式
-    // config 注入仍是第一正径），miss 时回查注册表。
-    const staticResolveProjectId = createProjectResolver(config.projects ?? [])
-    const staticResolveWsPath = createWsPathResolver(config.projects ?? [])
-    const resolveProjectId: ProjectIdResolver = (cwd) =>
-      staticResolveProjectId(cwd) ??
-      storage.registry.findByWsPath(cwd)?.projectId ??
-      undefined
-    const resolveWsPath: WsPathResolver = (projectId) =>
-      staticResolveWsPath(projectId) ??
-      storage.registry.findByProjectId(projectId)?.wsPath ??
-      undefined
-    // 归属解析三级查询（§3.1——工厂见 createProjectKeyResolver；装配期构造一次闭包）。
-    // serial 发射面取法沿 declareBuiltinExpertsRoot 同款未知→PluginEventEmit 收窄
-    // （ctx.emit 结构面类型化窄到 DIAG_EVENT——serial 查询事件名取法需全量事件面）。
-    const busEmit = (ctx as { emit?: PluginEventEmit }).emit
-    const portsQueryEmit: PluginEventEmit | undefined =
-      typeof busEmit === 'function'
-        ? (busEmit as PluginEventEmit).bind(ctx)
-        : undefined
-    const ownershipResolver = createOwnershipResolver({
-      portsQueryEmit,
-      registryQuery: (queryCwd) => storage.registry.registryQuery(queryCwd),
-      emit: diagEmit,
-    })
-    const resolveProjectKeyAsync = ownershipResolver.resolveKey
-    // workspace 域 id 归一步（fix-10——bug bb11c53e）：官方宿主 projects 行 id = workspaceId
-    // （workspaceRegistry 投影），不在绑定表/注册行 project_id 域——经 ctx.workspaceRegistry
-    // 逐调用现查回查 workspace 行 path（AGENTS 1.6 检测永不缓存）。workspaceRegistry 为
-    // inject 硬声明，直接取成员零缺席分支；行缺席 = undefined（服务面注册行缺席统一
-    // fail-loud）；卸载竞态窗口自然抛错由调用点外层既有兜底留痕。dsh-forge 集成宿主
-    // forge projectId 先命中前两级，本步零参与零变化。
-    const workspacePathOf = async (
-      workspaceId: string,
-    ): Promise<string | undefined> => {
-      const registry = ctx.workspaceRegistry
-      return (await registry.get(workspaceId))?.path
-    }
-    // 项目知识目录解析缝（1.5 提案项 4）：注册/收编消费点的缺省派生改经 config 纯解析
-    // （host/knowledge-dir.ts resolveKnowledgeDir）；非法回退缺省 + warn 埋点（不静默）。
-    // 目录物化仍在消费点（读时 mkdir recursive——apply 期零预建）。
-    const resolveDefaultKnowledgeDir = (projectDir: string): string => {
-      const dir = resolveKnowledgeDir(config, projectDir)
-      if (dir !== undefined) return dir
-      diagEmit?.({
-        event: 'knowledge-dir',
-        level: 'warn',
-        message: `config.knowledgeDir 非法（回退缺省 {projectDir}/.knowledge）：projectDir=${projectDir}`,
-        process: 'main',
-      })
-      return defaultKnowledgeDirOf(projectDir)
-    }
-
+    // 两级解析器（config 静态绑定表 + 注册表行回退径——服务面第一级 + scoped 提示词接线共用）
+    const resolvers = createServiceResolvers(ctx, config, storage, diagEmit)
     // A2 服务切换：八法服务面 + stage② 写门三法（自持库供数 + 两级解析第一级 config 静态绑定表）
     const service = createKnowledgeService({
       db: storage.db,
-      resolveWsPath,
-      resolveWorkspacePath: workspacePathOf,
-      resolveMainWsPath: ownershipResolver.resolveMainPath,
+      resolveWsPath: resolvers.resolveWsPath,
+      resolveWorkspacePath: resolvers.workspacePathOf,
+      resolveMainWsPath: resolvers.ownershipResolver.resolveMainPath,
       emit: diagEmit,
-      resolveDefaultKnowledgeDir,
+      resolveDefaultKnowledgeDir: resolvers.resolveDefaultKnowledgeDir,
       ...(config.backflow !== undefined ? { backflow: config.backflow } : {}),
     })
-    // 动态域段提前计算结果表（design §1.5——cwd → 主检出 wsPath）：agent/created 预热 +
-    // agent/pre-step 每步重算写入；缓存的是路径解析结果，端口在场性仍每步现查（AGENTS 1.6）。
-    const promptWsPathTable = new Map<string, string>()
-    /** 注册库在场判定 + 顶域实时聚合（动态段每步求值供数面——两段均全局注册） */
-    const promptBindDeps: KnowledgePromptBindDeps = {
-      resolvePrecomputedWsPath: (cwd) => promptWsPathTable.get(cwd),
-      // 同步两级回落（结果表 miss 时——design §1.5）：① config 静态绑定表/注册表整串
-      // ② registryQuery 保留段子树命中父项目行（② 级同径，钩子缺席的降级正径）
-      resolveWsPathSync: (cwd) => {
-        const projectId = resolveProjectId(cwd)
-        const viaId =
-          projectId === undefined ? undefined : resolveWsPath(projectId)
-        return viaId ?? storage.registry.registryQuery(cwd)
-      },
-      isRegistered: (wsPath) =>
-        storage.registry.findByWsPath(wsPath) !== undefined,
-      topDomains: (wsPath) => domainTreeIndexOf(storage.db, wsPath),
-    }
-    // 提前计算监听挂接（agent/created 预热 + agent/pre-step 每步重算——design §1.5；
-    // 随插件 fiber 注册与回收——退订器并入下方 disposers 收口）。
-    const promptPrecomputeBusOn = (ctx as { readonly on?: PluginEventOn }).on
-    const promptPrecomputeOff =
-      typeof promptPrecomputeBusOn === 'function'
-        ? registerKnowledgePromptPrecompute({
-            busOn: promptPrecomputeBusOn.bind(ctx),
-            resolveMainPath: ownershipResolver.resolveMainPath,
-            table: promptWsPathTable,
-            emit: diagEmit,
-          })
-        : undefined
-    if (promptPrecomputeOff === undefined) {
-      diagEmit?.({
-        event: 'knowledge-domains',
-        level: 'warn',
-        message:
-          'ctx.on 缺席——动态域段提前计算监听未挂接：首步/每步域段退回同步两级回落（降级不阻载）',
-        process: 'main',
-      })
-    }
-
-    // 项目行装载期回填（提案裁决 6——bug d927e8dc）：官方宿主 registerProject 零调用方致
-    // registry 零项目行——workspaceRegistry face 在座即枚举其注册行，按 wsPath 幂等回填。
-    // 一项目一行口径（knowledge-worktree-multi-checkout §3.2/design §4）：官方行先经归属
-    // 解析归拢到主检出，主检出行才落行（worktree 行不注册），主检出行的 project_id 写主
-    // 检出的 project_key（projectKeyOf(main)）；孤儿判定喂入侧同口径（残留 worktree 行判
-    // 孤儿，注销侧对账与迁移双保险）。回填在本工厂同步段内启动（SC-1 全局库注册同段——
-    // 判例 5e5592dc），枚举/落行异步 fire-and-forget：失败 fail-soft + knowledge-register
-    // diag（event 走既有缝），不阻载；face 劣形/卸载竞态窗口的枚举抛错由 async 链既有
-    // catch 收口（error 留痕）。
-    {
-      // workspaceRegistry 为 inject 硬声明——直接取成员零缺席分支（bug 0c2c543c 类型化窄面）。
-      const backfillFace = ctx.workspaceRegistry
-      // 装载时点注册行快照（同步段取——装载之后经服务面 registerProject 落行的行不是
-      // 本轮装载期孤儿，不参与对账；对账只对齐装载时点两侧状态）
-      const registryKeysAtLoad = storage.registry
-        .list()
-        .filter((registryRow) => registryRow.projectId !== null)
-        .map((registryRow) => registryRow.wsPath)
-      void (async () => {
-        const officialRows = await backfillFace.list()
-        // 一项目一行口径（knowledge-worktree-multi-checkout §3.2——design §4）：官方行先经
-        // 归属解析归拢到主检出，主检出行才落行（worktree 自己的行不注册），project_id 写
-        // 主检出的 project_key；同主检出多行归一去重。
-        const officialMainPaths: string[] = []
-        for (const row of officialRows) {
-          const mainPath = await ownershipResolver.resolveMainPath(row.path)
-          if (
-            !officialMainPaths.some(
-              (p) => canonicalWsPath(p) === canonicalWsPath(mainPath),
-            )
-          )
-            officialMainPaths.push(mainPath)
-        }
-        for (const mainPath of officialMainPaths) {
-          try {
-            if (storage.registry.findByWsPath(mainPath) !== undefined) continue
-            await service.registerProject({
-              wsPath: mainPath,
-              projectId: projectKeyOf(canonicalWsPath(mainPath)),
-              skipMaterialize: true,
-            })
-          } catch (cause) {
-            diagEmit?.({
-              event: 'knowledge-register',
-              level: 'error',
-              message: `项目行装载期回填失败（fail-soft 不阻载）：${mainPath}：${String(cause)}`,
-              process: 'main',
-              stack: cause instanceof Error ? cause.stack : undefined,
-            })
-          }
-        }
-        // 反面（同次枚举——spec §2.1）：注销孤儿注册行——官方 registry 无同路径行（两侧
-        // canonicalWsPath 归一平键差集，不做嵌套路径豁免；判定调 loader-reconcile 纯函数）。
-        // 一项目一行口径（design §4）：喂入侧 = 官方行归拢后的主检出行集——残留的
-        // worktree 注册行由此判孤儿（注销侧对账与迁移双保险）。
-        // 全局库注册行（project_id 空）不清；注销复用 registry.remove（事务内删
-        // knowledge_registry + knowledge_domains 两表，不动磁盘知识文件）；单行抛错不阻断
-        // 其余行（fail-soft，诊断复用 knowledge-register 事件）。
-        const orphans = orphanWsPaths(registryKeysAtLoad, officialMainPaths)
-        for (const orphan of orphans) {
-          try {
-            // 注销前探目录（spec §2.1）：路径不可达 = 跳过该行不注销 + warn 留痕（含路径）
-            // ——瞬时不可达时路径归一已退化，不以此判孤儿，待下次装载对账。
-            if (!dirReachable(orphan)) {
-              diagEmit?.({
-                event: 'knowledge-register',
-                level: 'warn',
-                message: `装载期注销跳过——注册行路径目录不可达（不判孤儿，保留该行）：${orphan}`,
-                process: 'main',
-              })
-              continue
-            }
-            if (storage.registry.remove(orphan)) {
-              diagEmit?.({
-                event: 'knowledge-register',
-                level: 'info',
-                message: `装载期注销孤儿注册行（官方 registry 无同路径行）：${orphan}`,
-                process: 'main',
-              })
-            }
-          } catch (cause) {
-            diagEmit?.({
-              event: 'knowledge-register',
-              level: 'error',
-              message: `装载期孤儿注册行注销失败（fail-soft 不阻断其余行）：${orphan}：${String(cause)}`,
-              process: 'main',
-              stack: cause instanceof Error ? cause.stack : undefined,
-            })
-          }
-        }
-        // fix-2（bug 984e1fc2）：回填段收尾触发一次索引全集再生（rebuildKnowledgeIndex
-        // 单源复用，不另造扫描）——注册行新落与既有行两态都收敛存量条目（主检出预置的
-        // .knowledge 条目此前永无收敛径，worktree/主检出会话 read 恒 denied）。
-        // rebuild 对目录缺席行按零条目容错；失败 fail-soft error 埋点不阻载。
-        try {
-          rebuildKnowledgeIndex(storage.db, { emit: diagEmit, silent: true })
-        } catch (cause) {
-          diagEmit?.({
-            event: 'knowledge-register',
-            level: 'error',
-            message: `装载期存量条目索引收敛失败（fail-soft 不阻载）：${String(cause)}`,
-            process: 'main',
-            stack: cause instanceof Error ? cause.stack : undefined,
-          })
-        }
-      })().catch((cause) => {
-        diagEmit?.({
-          event: 'knowledge-register',
-          level: 'error',
-          message: `项目行装载期回填枚举失败（fail-soft 不阻载）：${String(cause)}`,
-          process: 'main',
-          stack: cause instanceof Error ? cause.stack : undefined,
-        })
-      })
-    }
-
-    // Typert 命名空间数据源（forgeKnowledge namespace 两法供数——design 1.4）：官方
-    // workspaceRegistry 行经归属解析归拢到主检出（一项目一行口径，与装载期回填同径），
-    // 行 → KnowledgeNamespace 投影：id = 主检出派生键（knowledge_registry 注册行 project_id
-    // 同域——UI 以行 id 作 projectId 消费 knowledge 服务面）；workspaceId = 官方行 id；
-    // name = 行 title；workspaceDir = 主检出路径。每次调用期现查不缓存（AGENTS 1.6）。
-    // getNamespace 未命中抛 owner 码（端点零映射直透——typert-remotes failureOf 折叠）。
-    const namespaces: KnowledgeNamespaceSource = {
-      listNamespaces: async () => {
-        const rows = await ctx.workspaceRegistry.list()
-        const byKey = new Map<string, KnowledgeNamespace>()
-        for (const row of rows) {
-          const mainPath = await ownershipResolver.resolveMainPath(row.path)
-          const id = projectKeyOf(canonicalWsPath(mainPath))
-          if (!byKey.has(id))
-            byKey.set(id, {
-              id,
-              name: row.title,
-              workspaceDir: mainPath,
-              workspaceId: row.id,
-              kind: 'dsh-workspace',
-            })
-        }
-        return [...byKey.values()]
-      },
-      getNamespace: async (id) => {
-        const all = await namespaces.listNamespaces()
-        const hit = all.find((ns) => ns.id === id)
-        if (hit === undefined)
-          throw new WorkspaceNamespaceNotRegisteredError(id)
-        return hit
-      },
-    }
-    // Typert 遥控器注册（forgeKnowledge namespace——根 ctx plugin 缝，控制器 fiber 生命周期
-    // 归宿主管辖）：根 ctx face 组装照 spec/host/index.ts 判例（CORDIS 符号键 + plugin
-    // 函数切片——ctx.root 属性访问触发 cordis inject 门控，bug 2801eeeb）；注册三态经
-    // diagEmit 留痕（适配 KnowledgeTypertDiag → DIAG_EVENT，event 'knowledge-typert'）；
-    // fail-soft（注册失败不阻载）由 registerKnowledgeTypertRemotes 内部承接。
-    const typertDiag = (payload: KnowledgeTypertDiag): void => {
-      diagEmit?.({
-        event: 'knowledge-typert',
-        level: payload.level,
-        message: payload.message,
-        process: 'main',
-      })
-    }
-    const pluginSource = ctx as { plugin?: TypertAssemblyCtxFace['plugin'] }
-    const rootTagged: Record<symbol, KnowledgeContextFace> = {
-      [CORDIS_ROOT]: rootCtxOf(ctx),
-    }
-    const typertFace: TypertAssemblyCtxFace = {
-      ...rootTagged,
-      ...(typeof pluginSource.plugin === 'function'
-        ? { plugin: pluginSource.plugin }
-        : {}),
-    }
-    registerKnowledgeTypertRemotes(typertFace, {
-      service: () => service,
-      namespaces: () => namespaces,
-      diag: typertDiag,
-    })
-    const tools = createKnowledgeTools({
-      knowledge: service,
-      resolveProjectId: resolveProjectKeyAsync,
-      emit: diagEmit,
-    })
-
-    /** 'knowledge' 服务 provide（host servicesFace.get 消费；缺席 reflect 面 = 零供数不阻载） */
-    function provideKnowledgeService(): () => void {
-      const reflect = ctx.reflect
-      const provide = reflect?.provide
-      if (typeof provide !== 'function') return () => {}
-      try {
-        const dispose = provide.call(reflect, KNOWLEDGE_SERVICE_NAME, service)
-        return typeof dispose === 'function' ? () => dispose() : () => {}
-      } catch {
-        return () => {} // provide 抛（同名已注册等）= 零生效零抛（fail-soft）
-      }
-    }
-
-    const disposers = [
-      () => storage.close(),
-      provideKnowledgeService(),
+    // 动态域段提前计算结果表 + 监听挂接（agent/created 预热 + agent/pre-step 每步重算）
+    const { promptBindDeps, promptPrecomputeOff } = assemblePromptWiring(
+      ctx,
+      storage,
+      resolvers.ownershipResolver,
+      resolvers.resolveProjectId,
+      resolvers.resolveWsPath,
+      diagEmit,
+    )
+    // 项目行装载期回填（同步段内启动——SC-1 全局库注册同段；异步 fire-and-forget fail-soft）
+    runLoadTimeBackfill(
+      ctx,
+      storage,
+      service,
+      resolvers.ownershipResolver,
+      diagEmit,
+    )
+    // Typert 命名空间数据源 + 遥控器注册（根 ctx plugin 缝，控制器 fiber 归宿主管辖）
+    const namespaces = buildNamespaceSource(ctx, resolvers.ownershipResolver)
+    registerTypertRemotes(ctx, service, namespaces, diagEmit)
+    return assembleDisposers(
+      ctx,
+      storage,
+      service,
+      resolvers.ownershipResolver.resolveKey,
+      promptBindDeps,
       disposeDirKeys,
-      ...(promptPrecomputeOff !== undefined ? [promptPrecomputeOff] : []),
-      // 静态段全局注册（fix-11 裁决 B 侧 Interface 3——能力性指引固定文本零会话信息，
-      // plugin load 时点注册先于一切会话装配，首轮请求即在场；bug be4bac44 判例）。
-      ctx.systemPrompt.section({
-        name: KNOWLEDGE_SECTION_NAME,
-        order: KNOWLEDGE_SECTION_ORDER,
-        text: renderKnowledgeStaticSection({
-          maxDepth: FRONTMATTER_DOMAIN_MAX_DEPTH,
-        }),
-      }),
-      // 动态域段：全局注册，text(context) 每步按 context.agent 现取会话 cwd 求值（规则段
-      // 紧前于域段，同 turn 相邻在场）。求值抛错只让本段缺席，诊断留痕不炸整轮装配。
-      ctx.systemPrompt.section({
-        name: KNOWLEDGE_DOMAINS_SECTION_NAME,
-        order: KNOWLEDGE_DOMAINS_SECTION_ORDER,
-        text: createKnowledgeDomainsText(promptBindDeps, (cause) => {
-          diagEmit?.({
-            event: 'knowledge-domains',
-            level: 'warn',
-            message: `域树段求值失败（本段缺席，不阻装配）：${String(cause)}`,
-            process: 'main',
-            stack: cause instanceof Error ? cause.stack : undefined,
-          })
-        }),
-      }),
-      // 七员逐枚套未知键丢弃包装（tools/register.ts withUnknownKeyDrop——含未知键的
-      // 调用不拒绝，执行体入参只含 parameters.properties 已声明键；丢弃层即最外层）
-      ctx.tools.register(withUnknownKeyDrop(tools.search)),
-      ctx.tools.register(withUnknownKeyDrop(tools.browse)),
-      ctx.tools.register(withUnknownKeyDrop(tools.readAbstract)),
-      ctx.tools.register(withUnknownKeyDrop(tools.write)),
-      ctx.tools.register(withUnknownKeyDrop(tools.read)),
-      ctx.tools.register(withUnknownKeyDrop(tools.supersede)),
-      ctx.tools.register(withUnknownKeyDrop(tools.reinstate)),
-    ]
-    return () => {
-      for (const dispose of disposers) dispose()
-    }
+      promptPrecomputeOff,
+      diagEmit,
+    )
   },
   {
     inject: ['tools', 'systemPrompt', 'workspaceRegistry'] as const,

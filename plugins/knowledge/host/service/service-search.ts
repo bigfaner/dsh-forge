@@ -29,7 +29,6 @@ import {
 } from './service-resolve.js'
 import type { EntryRow, ServiceContext } from './service-context.js'
 
-/** 打分产物 → SearchHit（摘要先行 + 四档 effective_rank——CT-WG-12） */
 type HitSource = {
   rid: number
   id: string
@@ -53,11 +52,6 @@ function rankedToHits(
   }))
 }
 
-/**
- * 回流闸：0.4/0.2 档命中是否放行进召回。每对（id+档）窗内限 maxPerPair 次，
- * 冷却窗内超额 → 拒并记 warn（震荡回流——supersedes 判定需人工复核提示）；
- * 放行记 info（误判回流——回流命中即观测点）。
- */
 function backflowGate(
   ctx: Pick<ServiceContext, 'backflow' | 'emit'>,
   id: string,
@@ -100,7 +94,6 @@ function backflowGate(
   return true
 }
 
-/** 全域检索行集（SC-1 改判：search 不按调用方库收窄——全注册域 id 集并集，每调用期现查） */
 function queryRows(
   ctx: Pick<
     ServiceContext,
@@ -119,7 +112,6 @@ function queryRows(
   return base.filter((r) => ids.has(r.id))
 }
 
-/** MATCH 语法异常（空词面等）= 词面通道零候选，不硬拒 */
 function ftsBm25Map(
   ctx: Pick<ServiceContext, 'selectFtsBm25'>,
   match: string,
@@ -133,7 +125,6 @@ function ftsBm25Map(
   }
 }
 
-/** 打分面（统一加法计分 + 1.17 精度调优：keywords 直查线性加权 + 词元碎片收敛） */
 function scoreRows(
   ctx: Pick<ServiceContext, 'selectHeatByEntry'>,
   args: {
@@ -159,14 +150,12 @@ function scoreRows(
     coverageOf(r) * 2 < substringTerms.length
   const scored: { entry: EntryRow; score: number; weakFragment: boolean }[] = []
   for (const r of rows) {
-    // 准入通道（缺省通道维度恒过；keywords AND 准入分支随参数退役移除）
     if (
       text !== '' &&
       !args.textBm25.has(r.id) &&
       !textSubstringHit(r.title, r.summary, text)
     )
       continue
-    // 三因子：bm25 取整查询（keywords∧text）命中面；仅子串通道命中行缺位 → 中性分
     const bm25 = args.combinedBm25.get(r.id)
     const base = composeSearchScore({
       ...(bm25 !== undefined ? { bm25 } : {}),
@@ -184,7 +173,6 @@ function scoreRows(
   return scored
 }
 
-/** 准入面（碎片收敛 + 条件式召回排除 + 回流滞回闸——admitted 保序） */
 function admitScored(
   ctx: Pick<ServiceContext, 'backflow' | 'emit'>,
   scored: readonly { entry: EntryRow; score: number; weakFragment: boolean }[],
@@ -192,12 +180,9 @@ function admitScored(
   const admitted: { entry: HitSource; score: number }[] = []
   const hasStrong = scored.some((s) => !s.weakFragment)
   for (const { entry, score, weakFragment } of scored) {
-    // 1.17 碎片收敛：强候选在场时单碎片弱命中不进召回（兜底语义 = 全弱则保留）
     if (weakFragment && hasStrong) continue
-    // 条件式召回排除（裁决 #10）：同 id 有 confirmed 版时 unconfirmed 权威投影不进召回
     if (entry.status === 'unconfirmed' && entry.confirmed_version_id !== null)
       continue
-    // 0.4/0.2 两档 = 回流对象（滞回闸放行才进召回；分阈跨内核校准见 DEFAULT_BACKFLOW 注）
     if (entry.effective_rank <= 0.4) {
       if (!backflowGate(ctx, entry.id, entry.effective_rank, score)) continue
     }
@@ -217,18 +202,12 @@ async function search(
     q.domainPrefix === undefined
       ? undefined
       : q.domainPrefix.replace(/\/+$/, '')
-  // 零命中静默重建判定保持逐注册行计数（roundtable2 B1）：对调用方项目行单独
-  // countProjectEntries——全局库有条目不掩蔽项目库空索引信号。
   let rows = queryRows(ctx, prefix)
   if (rows.length === 0 && countProjectEntries(ctx, knowledgeDir) === 0) {
     await rebuildMissingIndex(ctx, q.projectId, wsPath)
     rows = queryRows(ctx, prefix)
   }
 
-  // ── stage③ C1：FTS5 BM25 三因子排序（裁决 #2/#10——内核切换，准入语义原样） ──
-  // 通道语义（stage④ 1.4 keywords 退役）：keywords 调用参数退役——词面统一经
-  // buildSearchFtsMatch 全列 MATCH（keywords 列仍为 BM25 匹配面元数据，query 词元
-  // 照常命中）；text = FTS 词元 AND ∪ JS 子串补充通道（internal.ts 注释）。
   const text = q.text?.trim() ?? ''
   const combined = buildSearchFtsMatch({
     keywords: q.keywords,
@@ -244,9 +223,6 @@ async function search(
     textMatch === undefined
       ? new Map<string, number>()
       : ftsBm25Map(ctx, textMatch)
-  // OR 容错准入后的中性层细分（bug db58e1c4 修复配对）：子串通道 OR 并集把单词元
-  // 弱命中行也放进无词面证据的中性分层——按词元覆盖度微升序（覆盖多者居前，1e-3
-  // 步进远小于 bm25Norm 区分度），免单 bigram 弱命中淹没整 run 强覆盖行。
   const substringTerms = text === '' ? [] : tokenizeSearchTerms(text)
   const scored = scoreRows(ctx, {
     rows,
@@ -281,7 +257,6 @@ async function search(
   return hits
 }
 
-/** search 服务方法（search 方法族入口） */
 export function searchMethod(ctx: ServiceContext) {
   return (q: SearchQuery) => search(ctx, q)
 }

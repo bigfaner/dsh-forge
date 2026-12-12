@@ -17,9 +17,6 @@ import {
 } from '../storage/diag.js'
 import type { ServiceContext } from './service-context.js'
 
-/**
- * 重建包装：storage 内部 InvalidKnowledgeDirError（无 code/data）→ 服务边界六码面（core 行为等价）
- */
 export function runRebuild(
   ctx: Pick<ServiceContext, 'db' | 'selectRegistryRow'>,
   rebuild: NonNullable<ServiceContext['deps']['rebuild']> | undefined,
@@ -46,10 +43,6 @@ export function runRebuild(
   }
 }
 
-/**
- * projectId → { wsPath, knowledgeDir }（两级解析 + workspace 域归一步，任一未命中
- * fail-loud）。文案收敛（fix-10）：裸错保留「项目不存在」语义面，不暴露内部操作词。
- */
 export async function requireProject(
   ctx: Pick<
     ServiceContext,
@@ -65,8 +58,6 @@ export async function requireProject(
     ctx.deps.resolveWsPath(projectId) ??
     ctx.selectWsPathByProjectId.get(projectId)?.ws_path
   let bound = direct
-  // 派生 key 域（fix-11 B 方案）：投影行 id = projectKeyOf(wsPath)——静态表/project_id 列
-  // 双 miss 时逐注册行反派生比对命中
   if (bound === undefined) {
     for (const r of ctx.selectRegistryWsPaths.all()) {
       if (projectKeyOf(canonicalWsPath(r.ws_path)) === projectId) {
@@ -75,8 +66,6 @@ export async function requireProject(
       }
     }
   }
-  // A 方案兜底（fix-10 保留——防御径非主径）：旧客户端直传 workspace 域 id 归一步。
-  // ④ 兜底先经归拢解析器归到主检出再查行（design §1.4）
   if (bound === undefined && ctx.deps.resolveWorkspacePath !== undefined) {
     try {
       const wsPath = await ctx.deps.resolveWorkspacePath(projectId)
@@ -97,8 +86,6 @@ export async function requireProject(
   if (row === undefined) {
     throw new Error(`项目不存在：${projectId}（未注册或已移除）`)
   }
-  // 残留 worktree 行 warn（spec §3.3——迁移后注册表里不应再有能被判为 worktree 的行；
-  // 解析时遇到不拒（目录残留行仍归主检出），但发 warn 不静默放行）
   if (MARKER_PATTERN.test(row.ws_path)) {
     emitStorageDiag(
       ctx.emit,
@@ -113,11 +100,6 @@ export async function requireProject(
   return { wsPath: row.ws_path, knowledgeDir: row.knowledge_dir }
 }
 
-/**
- * 条目 slug → scope 归属派生（stage④ 1.7——registry 全行枚举 + 版本文件前缀归属，
- * 归属判定单一事实源 = collectEntryIdsUnderDir 与 projectEntryIds 同口径；global 行入表、
- * 调用方项目行 'project' 覆盖优先；每调用期现查禁缓存）。
- */
 export function entryScopeIndex(
   ctx: Pick<ServiceContext, 'selectRegistryDirs' | 'selectVersionPaths'>,
   callerKnowledgeDir: string,
@@ -139,8 +121,6 @@ export function entryScopeIndex(
   return map
 }
 
-/** knowledgeDir → 该项目域内的条目 id 集（任一版本文件落在 knowledge_dir 下——
- *  归属判定单一事实源 internal.collectEntryIdsUnderDir，与动态段顶域聚合同口径） */
 export function projectEntryIds(
   ctx: Pick<ServiceContext, 'selectVersionPaths'>,
   knowledgeDir: string,
@@ -148,7 +128,6 @@ export function projectEntryIds(
   return collectEntryIdsUnderDir(ctx.selectVersionPaths.all(), knowledgeDir)
 }
 
-/** 项目条目数（域归属 id 集大小对账 entries 行——版本在而 entries 缺 = 0 面子） */
 export function countProjectEntries(
   ctx: Pick<ServiceContext, 'selectVersionPaths'>,
   knowledgeDir: string,
@@ -156,7 +135,6 @@ export function countProjectEntries(
   return projectEntryIds(ctx, knowledgeDir).size
 }
 
-/** 项目域行读取（全域/域前缀——JS 侧按 id 集过滤） */
 export function selectRows<R extends { id: string }>(
   ctx: Pick<ServiceContext, 'selectVersionPaths'>,
   stmt: { all(...a: (SQLInputValue | undefined)[]): R[] },
@@ -168,7 +146,6 @@ export function selectRows<R extends { id: string }>(
   return rows.filter((r) => ids.has(r.id))
 }
 
-/** 索引缺失（项目级零行）静默重建联动：失败按因降级（core rebuildMissingIndex 同语义） */
 export async function rebuildMissingIndex(
   ctx: Pick<ServiceContext, 'deps' | 'emit' | 'selectRegistryRow' | 'db'>,
   projectId: string,
@@ -185,7 +162,6 @@ export async function rebuildMissingIndex(
   }
 }
 
-/** entryId 批量 → slug id 解析（selectEntryByRowid 惯例；未命中不入 gateway 批） */
 export function resolveEntrySlugs(
   ctx: Pick<ServiceContext, 'selectEntryByRowid'>,
   entryIds: readonly number[],
