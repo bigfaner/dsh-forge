@@ -11,7 +11,7 @@ import {
   assertRelUnderRoot,
   isRelPathError,
   sessionCwdOf,
-} from '../../../host/tools/workspace.js'
+} from '../../../host/workspace.js'
 import type { ToolExecFace } from '../../../host/faces.js'
 
 const ROOT = 'Z:\\ws'

@@ -4,7 +4,7 @@
 // 越出根一律 RelPathError（code = ERR_IO）；各 tool 壳以自家 typed error 包装转译
 // （错误码口径统一：读盘/锚位失败 = IO 域，ERR_INVALID_ARGS 保留给参数形状）。
 import { isAbsolute, resolve, sep } from 'node:path'
-import type { ToolExecFace } from '../faces.js'
+import type { ToolExecFace } from './faces.js'
 
 /** session.cwd 锚解析（knowledge sessionContextOf 同构裁剪——cwd 兼容位双读） */
 export function sessionCwdOf(

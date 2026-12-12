@@ -8,7 +8,7 @@
     "rootDir": ".",
     "tsBuildInfoFile": "dist/.tsbuildinfo"
   },
-  "include": ["host", "ui"],
+  "include": ["host", "ui", "shared"],
   "exclude": ["**/*.test.ts", "**/*.test.tsx"],
   "references": []
 }

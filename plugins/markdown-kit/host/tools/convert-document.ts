@@ -31,9 +31,9 @@ import {
   emitConvertDiag,
   type DiagEmitter,
 } from '../convert/diag.js'
-import { sessionCwdOf } from './workspace.js'
+import { sessionCwdOf } from '../workspace.js'
 
-// session.cwd 锚解析单源在 tools/workspace.ts（F-2 DRY 收口）——此处 re-export 保持既有取数路径
+// session.cwd 锚解析单源在 workspace.ts（F-2 DRY 收口）——此处 re-export 保持既有取数路径
 export { sessionCwdOf }
 
 /** 工具名（字面量单源导出） */

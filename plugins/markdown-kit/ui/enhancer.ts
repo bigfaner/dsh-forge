@@ -1,6 +1,6 @@
 // DOM 渐进增强器 —— 凡 .md-code-block DOM 即扫描增强（提案 §渲染层 + 附录 B/C）。
 // 机制：MutationObserver（防抖合并）全 DOM 扫描 → 内容门控（首行图型关键字 + 可选
-// YAML frontmatter——复用 ./validate detectFormat 单源）→ 触发 loadMermaidEngine（./web
+// YAML frontmatter——复用 ../shared detectFormat 单源）→ 触发 loadMermaidEngine（./web
 // 引擎懒加载唯一径）→ parse 确认 → render 成功旁插图容器并隐藏原 content（不删官方
 // 节点）。失败 / 门控不过 / 流式残源 / 探测锚缺席 = 维持官方代码块现状（安全降级，
 // 异常不外溢）。幂等：data 标记 + 源 hash——官方重渲重建后按标记去重，同源不重复渲染。
@@ -9,7 +9,7 @@
 //
 // DOM 面收敛为结构化窄接口（EnhancerElement/EnhancerDocument/MutationObserverLike）：
 // 浏览器原生 DOM 即合法实现；测试以最小 DOM 替身驱动（仓内零 jsdom）。
-import { detectFormat } from '../host/validate/index.js'
+import { detectFormat } from '../shared/head-words.js'
 import {
   loadMermaidEngine,
   nextMermaidId,
@@ -104,7 +104,7 @@ function hashSource(source: string): string {
   return (h >>> 0).toString(16)
 }
 
-/** 内容门控：首行图型关键字（含可选 YAML frontmatter 首行）——./validate detectFormat 单源 */
+/** 内容门控：首行图型关键字（含可选 YAML frontmatter 首行）——../shared detectFormat 单源 */
 export function isMermaidCandidate(source: string): boolean {
   return detectFormat(source) === 'mermaid'
 }

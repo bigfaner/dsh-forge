@@ -12,7 +12,7 @@ import { dirname, extname, join, resolve } from 'node:path'
 import {
   assertRelUnderRoot as assertWorkspaceRelPath,
   isRelPathError,
-} from '../tools/workspace.js'
+} from '../workspace.js'
 import { ConvertDocumentError, isConvertDocumentError } from './errors.js'
 import { convertDocxToMarkdown, type ConvertImageStrategy } from './docx.js'
 import { convertPdfToMarkdown } from './pdf.js'
@@ -58,7 +58,7 @@ export interface ConvertDocumentSummary {
 
 /**
  * 路径穿越守卫（拒绝先于任何 IO——CD-5 可红锚）：守卫逻辑单源在
- * tools/workspace.ts assertRelUnderRoot（F-2 DRY 收口——三 tool 同源），此处仅
+ * workspace.ts assertRelUnderRoot（F-2 DRY 收口——三 tool 同源），此处仅
  * RelPathError → ConvertDocumentError(ERR_IO) 转译；合法相对路径返回 workspace
  * 根下解析绝对路径。
  */

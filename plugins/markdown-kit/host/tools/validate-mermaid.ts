@@ -26,7 +26,7 @@ import {
   assertRelUnderRoot,
   isRelPathError,
   sessionCwdOf,
-} from './workspace.js'
+} from '../workspace.js'
 
 /** 工具名（字面量单源导出——后续 deny 名单/技能文案引用点同源） */
 export const MERMAID_TOOL_NAME = 'validate_mermaid' as const

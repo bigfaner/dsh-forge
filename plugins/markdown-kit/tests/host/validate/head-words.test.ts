@@ -9,11 +9,8 @@
 //   ③ 未知头词反判：zenuml（12.1.0 已退役图型）显式 unsupported + flowchart 基线回归
 //      （子图/形状/连线——补齐不得伤既有判决）。
 import { describe, expect, it } from 'vitest'
-import {
-  MERMAID_HEAD_WORDS,
-  detectFormat,
-  validateSource,
-} from '../../../host/validate/index.js'
+import { MERMAID_HEAD_WORDS, detectFormat } from '../../../shared/head-words.js'
+import { validateSource } from '../../../host/validate/index.js'
 import { parseMermaidSource } from '../../../host/validate/mermaid-engine.js'
 
 /** 逐词代表样本（首行头词 = 表词的规范拼写；engineOk = 预期真引擎 parse 通过） */

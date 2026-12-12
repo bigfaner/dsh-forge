@@ -29,7 +29,7 @@ import {
   assertRelUnderRoot,
   isRelPathError,
   sessionCwdOf,
-} from './workspace.js'
+} from '../workspace.js'
 
 /** 工具名（字面量单源导出——MERMAID_TOOL_NAME 同法） */
 export const GET_MD_OUTLINE = 'get_outline' as const
