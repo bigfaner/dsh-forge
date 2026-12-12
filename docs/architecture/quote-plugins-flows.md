@@ -137,7 +137,7 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    A["bundle-client.mjs<br/>（esbuild classic script）"] --> B["plugins/*/dist/client.js"]
+    A["scripts/plugin-bundle.mjs<br/>（esbuild classic script，<br/>配置源 plugins/*/scripts/bundle.config.mjs）"] --> B["plugins/*/dist/client.js"]
     B --> C["plugin-manager 安装进官方宿主<br/>（安装源 = 打包产物目录）"]
     C --> D["官方模块系统装载 classic script<br/>（按 dsh.client 清单 + inject 装载序）"]
     D --> E["cordis 组合调用 apply"]
