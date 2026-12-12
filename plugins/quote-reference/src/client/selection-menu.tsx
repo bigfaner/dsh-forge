@@ -378,6 +378,110 @@ export interface SelectionMenuHandle {
   dispose(): void
 }
 
+interface MenuRootMount {
+  readonly container: HTMLDivElement
+  readonly root: Root
+}
+
+function createMenuRoot(doc: Document): MenuRootMount | null {
+  const container = doc.createElement('div')
+  container.setAttribute('data-quote-selection-menu-root', '')
+  // Root cause: 容器只承载官方 Menu 的内联 anchor span（portal 模式列表走
+  // createPortal 直挂 body）——静态流内空 span 生成行盒（~21.6px）把文档顶出
+  // 视口，全窗竖直滚动条（bug cf64ea39）。fixed 脱流 = 零滚动贡献；列表在
+  // body 下不受影响，锚矩形由 getAnchorRect 供给不经此容器。
+  container.style.position = 'fixed'
+  doc.body.appendChild(container)
+  try {
+    return { container, root: createRoot(container) }
+  } catch {
+    container.remove()
+    return null
+  }
+}
+
+function unmountMenuRoot(root: Root, container: HTMLDivElement): void {
+  try {
+    root.unmount()
+  } catch {
+    // best effort（root 已卸载等）
+  }
+  container.remove()
+}
+
+/** 选区快照入池 + 同径插入，返回插入是否已落。 */
+function offerAndInsert(apply: {
+  readonly doc: Document
+  readonly services: QuoteInsertServices
+  readonly source: QuoteReferenceSource
+  readonly sessionId: string
+  readonly snapshotText: string
+  readonly anchor: Node | null
+}): boolean {
+  const { doc, services, source, sessionId, snapshotText, anchor } = apply
+  const id = randomQuoteId()
+  const summary = summaryOf(snapshotText)
+  const selectionSource = resolveSelectionSource(doc, anchor)
+  const snapshot =
+    selectionSource === undefined
+      ? { id, summary, text: snapshotText }
+      : { id, summary, text: snapshotText, ...selectionSource }
+  source.offerSelection(snapshot)
+  const reference = quoteReferenceInsertOf({ id, summary })
+  try {
+    return insertReferenceAtTail(services, sessionId, reference)
+  } catch {
+    return false
+  }
+}
+
+/** 插入成功后的对应面反馈（surfaceReplacement 现身 → 全屏替身聚焦 → 主 composer face 回落 → 清选区）。 */
+function focusAfterInsert(feedback: {
+  readonly doc: Document
+  readonly services: QuoteInsertServices
+  readonly sessionId: string
+  readonly focusFullscreenInput: (() => boolean) | undefined
+  readonly surfaceReplacement: (() => void) | undefined
+}): void {
+  const { doc, services, sessionId, focusFullscreenInput, surfaceReplacement } =
+    feedback
+  // 1.45 现身反馈：插入事实已落 → 通知替身悬浮球表面化（best effort——服务缺席/
+  // 异常只降反馈面，不影响插入与聚焦）。先于聚焦：替身以球态现身时复制件输入区
+  // 未挂载，聚焦面会如实回落主 composer face。
+  if (surfaceReplacement !== undefined) {
+    try {
+      surfaceReplacement()
+    } catch {
+      // best effort（缺席/异常只降反馈面）
+    }
+  }
+  // 自动聚焦对应面：全屏替身在（hook/服务提供且聚焦成功）→ 替身输入区；否则主
+  // composer face（insertReferenceAtTail 已核 face 在场——聚焦同面，best effort 不回滚）。
+  let replacementFocused = false
+  if (focusFullscreenInput !== undefined) {
+    try {
+      replacementFocused = focusFullscreenInput() === true
+    } catch {
+      replacementFocused = false
+    }
+  }
+  if (!replacementFocused) {
+    const binding = services.sessions.binding(sessionId as SessionIdOf)
+    if (binding !== undefined) {
+      try {
+        services.conversation.input.for(binding.ctx)?.focus()
+      } catch {
+        // best effort（插入已落——还焦失败不回滚）
+      }
+    }
+  }
+  try {
+    doc.getSelection()?.removeAllRanges()
+  } catch {
+    // best effort（清选区失败不回滚插入）
+  }
+}
+
 /**
  * 选区浮出菜单装配（document mouseup → scope 过滤 → Menu 弹层 → 落 chip → 聚焦）。
  * 打开路径零 focus 调用（划选进行中不抢焦点）；菜单点击成功后聚焦对应面
@@ -400,21 +504,9 @@ export function mountSelectionMenu(
   if (roots.length === 0) {
     return { dispose() {} }
   }
-  const container = doc.createElement('div')
-  container.setAttribute('data-quote-selection-menu-root', '')
-  // Root cause: 容器只承载官方 Menu 的内联 anchor span（portal 模式列表走
-  // createPortal 直挂 body）——静态流内空 span 生成行盒（~21.6px）把文档顶出
-  // 视口，全窗竖直滚动条（bug cf64ea39）。fixed 脱流 = 零滚动贡献；列表在
-  // body 下不受影响，锚矩形由 getAnchorRect 供给不经此容器。
-  container.style.position = 'fixed'
-  doc.body.appendChild(container)
-  let root: Root | null = null
-  try {
-    root = createRoot(container)
-  } catch {
-    container.remove()
-    return { dispose() {} }
-  }
+  const mounted = createMenuRoot(doc)
+  if (mounted === null) return { dispose() {} }
+  const { container, root } = mounted
 
   let open = false
   let rect: DOMRect | null = null
@@ -424,7 +516,6 @@ export function mountSelectionMenu(
   let disposed = false
 
   function render(): void {
-    if (root === null) return
     root.render(
       createElement(SelectionMenu, {
         open,
@@ -459,59 +550,22 @@ export function mountSelectionMenu(
       close()
       return
     }
-    const id = randomQuoteId()
-    const summary = summaryOf(snapshotText)
-    // 1.32 source 语义：doc=文件相对路径 / sessionMsg=会话消息序号（结构化字段随快照入池）
-    const selectionSource = resolveSelectionSource(doc, pendingAnchor)
-    const snapshot =
-      selectionSource === undefined
-        ? { id, summary, text: snapshotText }
-        : { id, summary, text: snapshotText, ...selectionSource }
-    // 快照入池（offerSelection 同时落缓存——@ 菜单候选 + serialize 全文块单源）
-    source.offerSelection(snapshot)
-    const reference = quoteReferenceInsertOf({ id, summary })
-    let applied = false
-    try {
-      applied = insertReferenceAtTail(services, sessionId, reference)
-    } catch {
-      applied = false
-    }
+    const applied = offerAndInsert({
+      doc,
+      services,
+      source,
+      sessionId,
+      snapshotText,
+      anchor: pendingAnchor,
+    })
     if (applied) {
-      // 1.45 现身反馈：插入事实已落 → 通知替身悬浮球表面化（best effort——服务缺席/
-      // 异常只降反馈面，不影响插入与聚焦）。先于聚焦：替身以球态现身时复制件输入区
-      // 未挂载，聚焦面会如实回落主 composer face。
-      if (surfaceReplacement !== undefined) {
-        try {
-          surfaceReplacement()
-        } catch {
-          // best effort
-        }
-      }
-      // 自动聚焦对应面：全屏替身在（hook/服务提供且聚焦成功）→ 替身输入区；否则主
-      // composer face（insertReferenceAtTail 已核 face 在场——聚焦同面，best effort 不回滚）。
-      let replacementFocused = false
-      if (focusFullscreenInput !== undefined) {
-        try {
-          replacementFocused = focusFullscreenInput() === true
-        } catch {
-          replacementFocused = false
-        }
-      }
-      if (!replacementFocused) {
-        const binding = services.sessions.binding(sessionId as SessionIdOf)
-        if (binding !== undefined) {
-          try {
-            services.conversation.input.for(binding.ctx)?.focus()
-          } catch {
-            // best effort（插入已落——还焦失败不回滚）
-          }
-        }
-      }
-      try {
-        doc.getSelection()?.removeAllRanges()
-      } catch {
-        // best effort
-      }
+      focusAfterInsert({
+        doc,
+        services,
+        sessionId,
+        focusFullscreenInput,
+        surfaceReplacement,
+      })
     }
     close()
   }
@@ -547,13 +601,7 @@ export function mountSelectionMenu(
       if (disposed) return
       disposed = true
       doc.removeEventListener('mouseup', onMouseUp)
-      try {
-        root?.unmount()
-      } catch {
-        // best effort（root 已卸载等）
-      }
-      root = null
-      container.remove()
+      unmountMenuRoot(root, container)
     },
   }
 }

@@ -56,7 +56,6 @@
     "plugins/project/ui/worktree-picker/create-dialog.tsx": 2,
     "plugins/project/ui/worktree-picker/hero-workspace-picker.tsx": 1,
     "plugins/project/ui/worktree-picker/picker.tsx": 1,
-    "plugins/quote-reference/src/client/selection-menu.tsx": 1,
     "plugins/spec/host/domain/specs/goal-advance.ts": 1,
     "plugins/spec/host/domain/specs/service.ts": 1,
     "plugins/spec/host/domain/specs/tool-service.ts": 1,
