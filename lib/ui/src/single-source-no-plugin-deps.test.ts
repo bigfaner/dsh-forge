@@ -10,6 +10,7 @@ const singleSourceFiles = [
   'anchored-projects.tsx',
   'kit-types.ts',
   'rpc-core.ts',
+  'rpc-ui-state.ts',
   'forge-globals.ts',
   'forge-remote-namespaces.ts',
   'active-session.ts',

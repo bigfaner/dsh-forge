@@ -62,7 +62,6 @@ export interface SectionSlotsFace {
 
 export interface KeyedSectionFaceOptions {
   readonly logPrefix?: string
-  readonly shadowPriority?: number
   readonly injectReturnsSettled?: boolean
 }
 
@@ -99,7 +98,6 @@ export function registerKeyedSection<O extends object>(
 ): (() => void) | undefined {
   const {
     logPrefix = DEFAULT_KEYED_SECTION_LOG_PREFIX,
-    shadowPriority,
     injectReturnsSettled = false,
   } = faceOptions
   const inject = slots?.inject
@@ -128,7 +126,6 @@ export function registerKeyedSection<O extends object>(
   if (label !== undefined) options.label = label
   if (locale !== undefined) options.locale = locale
   if (priority !== undefined) options.priority = priority
-  else if (shadowPriority !== undefined) options.priority = shadowPriority
   if (face !== undefined) options.inject = face
   if (children !== undefined) options.children = children
   if (!injectReturnsSettled) {

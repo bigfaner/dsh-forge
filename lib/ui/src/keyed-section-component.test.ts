@@ -161,23 +161,31 @@ describe('默认参数 = project/knowledge 副本行为', () => {
 describe('task-loop 参数 = task-loop 副本行为', () => {
   const faceOptions = {
     logPrefix: TASK_LOOP_LOG_PREFIX,
-    shadowPriority: KEYED_SHADOW_PRIORITY,
     injectReturnsSettled: true,
   } as const
 
-  it('负优先级遮蔽生效：registration 缺 priority 时注入 KEYED_SHADOW_PRIORITY', () => {
+  it('无负优先级遮蔽：faceOptions 无 shadowPriority 选项，registration 缺 priority 时 options.priority 为 undefined', () => {
     const { face, registered } = makeSlotsFace()
     registerKeyedSection(
       face,
       { slot: 'test.slot', key: 'k', component },
       faceOptions,
     )
-    expect(registered[0]?.options.priority).toBe(KEYED_SHADOW_PRIORITY)
+    expect(registered[0]?.options.priority).toBeUndefined()
     expect(KEYED_SHADOW_PRIORITY).toBe(-10)
-    expect(registered[0]?.options.priority).toBeLessThan(0)
   })
 
-  it('显式 priority 优先于遮蔽参数（与副本逐字转发一致）', () => {
+  it('显式 priority 逐字转发（task-loop 注册项显式填 KEYED_SHADOW_PRIORITY）', () => {
+    const { face, registered } = makeSlotsFace()
+    registerKeyedSection(
+      face,
+      { slot: 'test.slot', priority: KEYED_SHADOW_PRIORITY, component },
+      faceOptions,
+    )
+    expect(registered[0]?.options.priority).toBe(-10)
+  })
+
+  it('显式 priority 逐字转发：正数同样原样透传', () => {
     const { face, registered } = makeSlotsFace()
     registerKeyedSection(
       face,
