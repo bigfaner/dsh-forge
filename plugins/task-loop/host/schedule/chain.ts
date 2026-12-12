@@ -379,11 +379,11 @@ export function forgeScheduleNoticeMessage(
 export const CHAIN_DISPATCH_WORDING = '未拆解先拆解再派发，已拆解直接派发'
 
 /**
- * 通知发送器：经 agents 注册表按链 owner 会话 id 现取 agent，以接收者绑定调用 steer
- * （与 /forge-schedule 建链接力同径）。注册表每次调用现查不缓存（AGENTS 1.6）；会话无
- * id / 注册表不在场 / agent 无 steer 面均 warn 不抛——通知失败不外溢出检查点写点。
+ * 通知发送器：经 agents 注册表按链 owner 会话 id 现取 agent，以接收者绑定调用 followup
+ * ——排入下一回合并唤醒，不 steer 当前回合（retro-done 写点落在链 owner 回合进行中，接力
+ * 不得打断任务循环的收口）。注册表每次现查不缓存（AGENTS 1.6）；缺席各态均 warn 不抛。
  */
-export function createChainNoticeSteerer(deps: {
+export function createChainNoticeSender(deps: {
   readonly agentsOf: () => AgentLookupFace | undefined
   readonly diag?: ForgeDiagEmitFace
 }): (session: unknown, message: ForgeScheduleNoticeMessage) => void {
@@ -419,18 +419,19 @@ export function createChainNoticeSteerer(deps: {
       })
       return
     }
-    const steer = (agent as { readonly steer?: unknown } | null | undefined)
-      ?.steer
-    if (typeof steer !== 'function') {
+    const followup = (
+      agent as { readonly followup?: unknown } | null | undefined
+    )?.followup
+    if (typeof followup !== 'function') {
       emitForgeDiag(deps.diag, {
         level: 'warn',
         event: 'forge-schedule',
-        message: `编排通知未发送：会话 ${sessionId} 的 agent 无 steer 面（会话已关闭/无活根）`,
+        message: `编排通知未发送：会话 ${sessionId} 的 agent 无 followup 面（会话已关闭/无活根）`,
         sessionId,
       })
       return
     }
-    steer.call(agent, message)
+    followup.call(agent, message)
   }
 }
 

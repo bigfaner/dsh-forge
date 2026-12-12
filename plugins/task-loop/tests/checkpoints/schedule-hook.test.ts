@@ -19,7 +19,7 @@ import {
   type CheckpointRow,
 } from '../../host/domain/checkpoints/service.js'
 import {
-  createChainNoticeSteerer,
+  createChainNoticeSender,
   createRetroDoneJudge,
   type ChainNoticeSink,
   type ForgeScheduleNoticeMessage,
@@ -583,7 +583,7 @@ describe('createRetroDoneJudge · 节点收口通知（写事件的同一写点�
       slugs: ['a', 'b', 'c'],
       done: [],
       notify: () => {
-        throw new Error('steer down')
+        throw new Error('followup down')
       },
     })
     await judgeNow(hh, 'a')
@@ -593,7 +593,7 @@ describe('createRetroDoneJudge · 节点收口通知（写事件的同一写点�
         (d) =>
           d.level === 'warn' &&
           String(d.message).includes('节点收口通知发送失败') &&
-          String(d.message).includes('steer down'),
+          String(d.message).includes('followup down'),
       ),
     ).toBe(true)
   })
@@ -616,8 +616,8 @@ describe('createRetroDoneJudge · 节点收口通知（写事件的同一写点�
   })
 })
 
-describe('createChainNoticeSteerer · 经 agents 注册表向链 owner 会话发消息', () => {
-  interface SteerCall {
+describe('createChainNoticeSender · 经 agents 注册表向链 owner 会话发消息', () => {
+  interface FollowupCall {
     readonly sessionId: string
     readonly message: ForgeScheduleNoticeMessage
   }
@@ -636,18 +636,18 @@ describe('createChainNoticeSteerer · 经 agents 注册表向链 owner 会话发
     }
   }
 
-  it('注册表在场：按 owner 会话 id 现取 agent 并以接收者绑定调用 steer', () => {
-    const calls: SteerCall[] = []
-    const steerer = createChainNoticeSteerer({
+  it('注册表在场：按 owner 会话 id 现取 agent 并以接收者绑定调用 followup（不走 steer）', () => {
+    const calls: FollowupCall[] = []
+    const sender = createChainNoticeSender({
       agentsOf: () => ({
         get: (id: string) => ({
-          steer: (m: ForgeScheduleNoticeMessage) => {
+          followup: (m: ForgeScheduleNoticeMessage) => {
             calls.push({ sessionId: id, message: m })
           },
         }),
       }),
     })
-    steerer({ id: 'owner-1' }, message('下一节点'))
+    sender({ id: 'owner-1' }, message('下一节点'))
     expect(calls).toHaveLength(1)
     expect(calls[0]!.sessionId).toBe('owner-1')
     expect(calls[0]!.message.content[0]!.text).toBe('下一节点')
@@ -656,29 +656,49 @@ describe('createChainNoticeSteerer · 经 agents 注册表向链 owner 会话发
   it('注册表每次调用现查不缓存（AGENTS 1.6）：换注册表后下一次发往新注册表', () => {
     const seen: string[] = []
     let registry: { get(id: string): unknown } | undefined = {
-      get: () => ({ steer: () => void seen.push('old') }),
+      get: () => ({ followup: () => void seen.push('old') }),
     }
-    const steerer = createChainNoticeSteerer({
+    const sender = createChainNoticeSender({
       agentsOf: () => (registry === undefined ? undefined : registry),
     })
-    steerer({ id: 'owner-1' }, message('一'))
-    registry = { get: () => ({ steer: () => void seen.push('new') }) }
-    steerer({ id: 'owner-1' }, message('二'))
+    sender({ id: 'owner-1' }, message('一'))
+    registry = { get: () => ({ followup: () => void seen.push('new') }) }
+    sender({ id: 'owner-1' }, message('二'))
     expect(seen).toEqual(['old', 'new'])
   })
 
-  it('降级三态均 warn 不抛：会话无 id / 注册表不在场 / agent 无 steer 面', () => {
+  it('agent 只有 steer 面无 followup 面：不 steer 当前回合，warn 留痕', () => {
+    const diag: ForgeDiagBase[] = []
+    let steered = 0
+    const sender = createChainNoticeSender({
+      agentsOf: () => ({
+        get: () => ({
+          steer: () => {
+            steered += 1
+          },
+        }),
+      }),
+      diag: (p) => diag.push(p),
+    })
+    sender({ id: 'owner-1' }, message('下一节点'))
+    expect(steered).toBe(0)
+    expect(diag).toHaveLength(1)
+    expect(diag[0]!.level).toBe('warn')
+    expect(String(diag[0]!.message)).toContain('无 followup 面')
+  })
+
+  it('降级三态均 warn 不抛：会话无 id / 注册表不在场 / agent 无 followup 面', () => {
     const diag: ForgeDiagBase[] = []
     let registry: { get(id: string): unknown } | undefined = undefined
-    const steerer = createChainNoticeSteerer({
+    const sender = createChainNoticeSender({
       agentsOf: () => registry,
       diag: (p) => diag.push(p),
     })
     const msg = message('x')
-    expect(() => steerer(undefined, msg)).not.toThrow()
-    expect(() => steerer({}, msg)).not.toThrow()
+    expect(() => sender(undefined, msg)).not.toThrow()
+    expect(() => sender({}, msg)).not.toThrow()
     registry = { get: () => ({}) }
-    expect(() => steerer({ id: 'owner-1' }, msg)).not.toThrow()
+    expect(() => sender({ id: 'owner-1' }, msg)).not.toThrow()
     expect(diag).toHaveLength(3)
     for (const d of diag) expect(d.level).toBe('warn')
   })

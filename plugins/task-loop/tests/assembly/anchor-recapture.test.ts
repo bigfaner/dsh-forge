@@ -48,8 +48,8 @@ interface Harness {
     execute(args: unknown, exec: unknown): Promise<unknown>
   }>
   readonly sections: readonly ForgePromptSection[]
-  /** 节点收口通知记录（agents 注册表桩的 agent.steer 接收面——装配级通知证据） */
-  readonly steered: ForgeScheduleNoticeMessage[]
+  /** 节点收口通知记录（agents 注册表桩的 agent.followup 接收面——装配级通知证据） */
+  readonly followedUp: ForgeScheduleNoticeMessage[]
   setState(next: ForgeScheduleState): void
 }
 
@@ -71,20 +71,20 @@ async function restartHarness(state: ForgeScheduleState): Promise<Harness> {
   }
   const registered: Harness['registered'] = []
   const sections: ForgePromptSection[] = []
-  const steered: ForgeScheduleNoticeMessage[] = []
+  const followedUp: ForgeScheduleNoticeMessage[] = []
   let current = state
   const ctx = {
     reflect: {
       provide(): void {},
       get(name: unknown): unknown {
-        // agents 注册表桩：只有 owner 会话有活根（steer 接收面）；其余键与他会话缺席
+        // agents 注册表桩：只有 owner 会话有活根（followup 接收面）；其余键与他会话缺席
         if (name !== 'agents') return undefined
         return {
           get: (id: string) =>
             id === session.id
               ? {
-                  steer: (message: ForgeScheduleNoticeMessage) => {
-                    steered.push(message)
+                  followup: (message: ForgeScheduleNoticeMessage) => {
+                    followedUp.push(message)
                   },
                 }
               : undefined,
@@ -132,7 +132,7 @@ async function restartHarness(state: ForgeScheduleState): Promise<Harness> {
     session,
     registered,
     sections,
-    steered,
+    followedUp,
     setState: (next: ForgeScheduleState) => {
       current = next
     },
@@ -251,7 +251,7 @@ describe('链 owner 会话锚重捕获（bug 88e9b0d3）', () => {
       // 锚缺席（bug 症状——重启后模块级锚回 undefined）
       expect(chainOwnerSessionOf()).toBeUndefined()
       expect(h.appends).toEqual([])
-      expect(h.steered).toEqual([])
+      expect(h.followedUp).toEqual([])
       // owner 会话下一次触碰（记 retro-done）→ 重捕获锚 + node-done + 节点收口通知
       const recordTool = h.registered.find(
         (t) => t.name === 'record_impl_checkpoint',
@@ -265,14 +265,14 @@ describe('链 owner 会话锚重捕获（bug 88e9b0d3）', () => {
         data: { action: 'node-done', chainId: 'chain-9', slug: 'alpha-node' },
       })
       // 通知经 agents 注册表（装配期现查）送达 owner 会话：接力指令在可执行的时点送达
-      expect(h.steered).toHaveLength(1)
-      expect(h.steered[0]!.source).toEqual({
+      expect(h.followedUp).toHaveLength(1)
+      expect(h.followedUp[0]!.source).toEqual({
         kind: 'forge-schedule',
         chainId: 'chain-9',
         form: 'notice',
         summary: '编排链节点已收口：alpha-node → 下一节点 next-node',
       })
-      expect(h.steered[0]!.content[0]!.text).toContain(
+      expect(h.followedUp[0]!.content[0]!.text).toContain(
         '立即对下一节点 next-node 执行 dispatch_task',
       )
     } finally {

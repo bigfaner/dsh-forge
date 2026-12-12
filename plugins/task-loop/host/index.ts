@@ -84,7 +84,7 @@ import {
 } from './schedule/projection.js'
 import {
   createChainGate,
-  createChainNoticeSteerer,
+  createChainNoticeSender,
   createRetroDoneJudge,
   createStopChain,
   type ChainGateFace,
@@ -1250,7 +1250,7 @@ const taskLoopPlugin: TaskLoopPlugin = (
   let rebuildStopChain: ReturnType<typeof createStopChain> | undefined
   // 节点收口通知发送器（bug 2b3a6009）：agents 注册表每次调用现查（tool-family 的
   // agentsRegistryOf 同形——cordis reflect.get 正门，缺席/劣形 = undefined 降级 warn）
-  const chainNoticeSteer = createChainNoticeSteerer({
+  const chainNoticeSend = createChainNoticeSender({
     agentsOf: () => {
       const viaReflect = (
         ctx as { reflect?: { get?(name: string): unknown } }
@@ -1298,7 +1298,7 @@ const taskLoopPlugin: TaskLoopPlugin = (
             sessionAnchorOf: () => chainOwnerSessionOf(),
             ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
             notify: (message) =>
-              chainNoticeSteer(chainOwnerSessionOf(), message),
+              chainNoticeSend(chainOwnerSessionOf(), message),
           })(row)
           // 消费者②：forge/retro-done 广播（独立 fail-soft——抛错 warn 降级不外溢）
           if (retroDoneEmitOf !== undefined) {
