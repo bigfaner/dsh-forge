@@ -353,32 +353,17 @@ export interface ExpertPanelAppProps {
   readonly modelCatalogLoader?: ModelCatalogLoader
 }
 
-/**
- * 面板装配壳（main keyed 'expert-squad' 占用者）：workspace 就绪 → 建控制器（即时拉 +
- * 5s 轻轮询）→ 订阅渲染；workspace 缺席（非壳载体/快照未到）= 骨架态。
- */
-export function ExpertPanelApp(props: ExpertPanelAppProps): ReactNode {
-  ensurePanelStyles()
-  const [workspaceRow, setWorkspaceRow] = useState<
-    SummonWorkspaceRow | undefined
-  >(undefined)
-  const [query, setQuery] = useState('')
-  const [status, setStatus] = useState<StatusFilter>('all')
-  const [origin, setOrigin] = useState<OriginFilter>('all')
-  const workspacePath = workspaceRow?.path
-  const [summonBusy, setSummonBusy] = useState(false)
-  const [summonNotice, setSummonNotice] = useState<string | undefined>(
-    undefined,
-  )
-  // delegate 装配状态（观测面加固）：run-state 读口一次性探针——降级时面板可见提示。
-  // 拉取失败/载荷漂移 = 容缺零提示（不干扰面板主态）。
+/** delegate 装配降级提示（run-state 读口一次性探针；拉取失败/载荷漂移 = 容缺零提示）。 */
+function useDelegateNotice(
+  probe: (() => Promise<DelegateAssemblySnapshot | undefined>) | undefined,
+): string | undefined {
   const [delegateNotice, setDelegateNotice] = useState<string | undefined>(
     undefined,
   )
   useEffect(() => {
     let alive = true
-    const probe = props.delegateProbe ?? defaultDelegateProbe
-    probe()
+    const run = probe ?? defaultDelegateProbe
+    run()
       .then((state) => {
         if (!alive) return
         if (state?.status === 'degraded') {
@@ -389,26 +374,41 @@ export function ExpertPanelApp(props: ExpertPanelAppProps): ReactNode {
     return () => {
       alive = false
     }
-  }, [props.delegateProbe])
+  }, [probe])
+  return delegateNotice
+}
 
-  // 控制器随 workspace 建立与换代（旧实例随 effect 清理 stop——轮询零泄漏）
+/** 控制器随 workspace 建立与换代（旧实例随 effect 清理 stop——轮询零泄漏）。 */
+function useListController(
+  workspacePath: string | undefined,
+  fetchList: ListFetcher | undefined,
+): ExpertListController | undefined {
   const controller = useMemo(() => {
     if (workspacePath === undefined) return undefined
     const instance = new ExpertListController(
-      props.fetchList ?? defaultListFetcher(workspacePath),
+      fetchList ?? defaultListFetcher(workspacePath),
     )
     instance.start()
     return instance
-  }, [workspacePath, props.fetchList])
+  }, [workspacePath, fetchList])
   useEffect(() => () => controller?.stop(), [controller])
+  return controller
+}
 
-  // 详情 Dialog 控制器：变更成功回写列表控制器（卡片即时同步，不待轮询）
-  const detailController = useMemo(() => {
+/** 详情 Dialog 控制器：变更成功回写列表控制器（卡片即时同步，不待轮询）；
+ *  writeExpertsConfig 写缝转发（bug 5cf9768e）直转发——生产缝不被静默丢弃。 */
+function useDetailController(
+  workspacePath: string | undefined,
+  controller: ExpertListController | undefined,
+  mutations: DetailMutations | undefined,
+  writeExpertsConfig: DetailMutations['writeExpertsConfig'],
+): ExpertDetailController | undefined {
+  return useMemo(() => {
     const base =
-      props.mutations ??
+      mutations ??
       (workspacePath === undefined
         ? undefined
-        : defaultDetailMutations(workspacePath, props.writeExpertsConfig))
+        : defaultDetailMutations(workspacePath, writeExpertsConfig))
     if (base === undefined) return undefined
     return new ExpertDetailController({
       update: async (name, draft) => {
@@ -416,8 +416,6 @@ export function ExpertPanelApp(props: ExpertPanelAppProps): ReactNode {
         controller?.patchEntry(updated)
         return updated
       },
-      // 写缝转发（bug 5cf9768e）：控制器包装转发 update/writeExpertsConfig——生产缝
-      // 被静默丢弃，Dialog 保存恒走降级支。配置半无回包档案（Promise<void>），直转发。
       ...(base.writeExpertsConfig !== undefined
         ? {
             writeExpertsConfig: (
@@ -428,7 +426,13 @@ export function ExpertPanelApp(props: ExpertPanelAppProps): ReactNode {
           }
         : {}),
     })
-  }, [props.mutations, workspacePath, controller])
+  }, [mutations, workspacePath, controller, writeExpertsConfig])
+}
+
+/** 详情 Dialog 快照订阅（控制器缺席 = undefined 快照——Dialog 不渲染）。 */
+function useDetailState(
+  detailController: ExpertDetailController | undefined,
+): ReturnType<ExpertDetailController['getSnapshot']> | undefined {
   const detailSubscribe = useCallback(
     (onChange: () => void): (() => void) =>
       detailController?.subscribe(onChange) ?? (() => undefined),
@@ -438,24 +442,32 @@ export function ExpertPanelApp(props: ExpertPanelAppProps): ReactNode {
     () => detailController?.getSnapshot() ?? undefined,
     [detailController],
   )
-  const detailState = useSyncExternalStore(
+  return useSyncExternalStore(
     detailSubscribe,
     detailGetSnapshot,
     detailGetSnapshot,
   )
+}
 
-  // 候选目录（1.78）：candidates 读口探针——Dialog 工具/技能下拉主候选源；失败/载荷
-  // 漂移 = 容缺（undefined → 兜底清单/并集语义）。取数时机 = 详情 Dialog 打开（懒取
-  // 快照）——宿主 ToolRuntime 目录为注册期渐增视图（核心工具晚于面板挂载注册），
-  // 面板挂载期一次性快照会缺新注册工具。
+/** Dialog 打开期一次性懒取：候选目录（宿主 ToolRuntime 目录为注册期渐增视图）与
+ *  「设置>模型」目录——缺席/拒绝 = undefined 容缺，不炸 Dialog。 */
+function useDialogCatalogs(
+  dialogOpen: boolean,
+  catalogProbe:
+    | (() => Promise<CandidateCatalogSnapshot | undefined>)
+    | undefined,
+  modelCatalogLoader: ModelCatalogLoader | undefined,
+): {
+  catalog: CandidateCatalogSnapshot | undefined
+  modelCatalog: readonly ModelCatalogEntry[] | undefined
+} {
   const [catalog, setCatalog] = useState<CandidateCatalogSnapshot | undefined>(
     undefined,
   )
-  const dialogOpen = detailState?.open === true
   useEffect(() => {
     if (!dialogOpen) return
     let alive = true
-    const probe = props.catalogProbe ?? defaultCatalogProbe
+    const probe = catalogProbe ?? defaultCatalogProbe
     probe()
       .then((snapshot) => {
         if (alive) setCatalog(snapshot)
@@ -464,19 +476,15 @@ export function ExpertPanelApp(props: ExpertPanelAppProps): ReactNode {
     return () => {
       alive = false
     }
-  }, [dialogOpen, props.catalogProbe])
-
-  // 「设置>模型」目录（provider/model 下拉选项源）：Dialog 打开期一次性装载（目录缺席/
-  // 调用拒绝 = undefined 容缺——Dialog 两字段仅回落继承空选项，不炸 Dialog）。
+  }, [dialogOpen, catalogProbe])
   const [modelCatalog, setModelCatalog] = useState<
     readonly ModelCatalogEntry[] | undefined
   >(undefined)
   useEffect(() => {
     if (!dialogOpen) return
     let alive = true
-    const loader = props.modelCatalogLoader
-    if (loader === undefined) return
-    loader()
+    if (modelCatalogLoader === undefined) return
+    modelCatalogLoader()
       .then((entries) => {
         if (alive) setModelCatalog(entries)
       })
@@ -484,49 +492,24 @@ export function ExpertPanelApp(props: ExpertPanelAppProps): ReactNode {
     return () => {
       alive = false
     }
-  }, [dialogOpen, props.modelCatalogLoader])
+  }, [dialogOpen, modelCatalogLoader])
+  return { catalog, modelCatalog }
+}
 
-  const onCardActivate = useCallback(
-    (key: string, origin?: string) => {
-      const entries = controller?.getSnapshot().entries ?? []
-      // 来源保持展示：shadow 展示态点卡 = 开其所在层档案（缺席回落生效层）
-      const expert =
-        (origin !== undefined
-          ? entries.find(
-              (entry) => entry.name === key && entry.origin === origin,
-            )
-          : undefined) ?? entries.find((entry) => entry.name === key)
-      if (expert !== undefined) detailController?.open(expert)
-    },
-    [controller, detailController],
+/** [召唤]：经官方缝打开猎头模式预设会话（绑定当前工作区——workspace 锚同参同源 D4）；
+ *  失败降级 = 引导条（不弹选择器、不空绑定、不炸面板）；卸载防护见 summonAlive。 */
+function useSummonFlow(
+  summon: SummonOpener | undefined,
+  workspaceRow: SummonWorkspaceRow | undefined,
+): {
+  summonBusy: boolean
+  summonNotice: string | undefined
+  onSummon: () => void
+} {
+  const [summonBusy, setSummonBusy] = useState(false)
+  const [summonNotice, setSummonNotice] = useState<string | undefined>(
+    undefined,
   )
-
-  // 差异承载面（2026-10-26 裁决 + sourcePath 身份修正）：点对比钮 → 打开详情 Dialog
-  // 并直入对比态。靶解析按 sourcePath（同 origin 多份内置注册下 origin find 会命中
-  // 生效层自身 → startCompare 后 shadows 滤空 → 自动退场成详情——缺陷根源）。
-  const onCompare = useCallback(
-    (key: string, sourceId: string) => {
-      if (detailController === undefined) return
-      const entries = controller?.getSnapshot().entries ?? []
-      const effective = entries.find(
-        (entry) => entry.name === key && entry.effective !== false,
-      )
-      const shadow = entries.find(
-        (entry) =>
-          entry.name === key &&
-          (entry.sourcePath ?? `${entry.origin}:${entry.name}`) === sourceId,
-      )
-      if (effective === undefined || shadow === undefined) return
-      detailController.open(effective)
-      detailController.startCompare(shadow)
-    },
-    [controller, detailController],
-  )
-
-  // [召唤]：经官方缝打开猎头模式预设会话（绑定当前工作区——workspace 锚同参同源 D4）。
-  // 失败降级 = 引导条（不弹选择器、不空绑定、不炸面板）；成功 = 官方 chat-view 呈现，
-  // 面板零对话面；建档联动靠既有 fs/observed + 5s 轮询（list-source 既有通道）。
-  const summon = props.summon
   // 卸载防护：召唤 promise 链在组件卸载后不得 setState（React 告警 + 泄漏面）。
   const summonAlive = useRef(false)
   useEffect(() => {
@@ -553,6 +536,92 @@ export function ExpertPanelApp(props: ExpertPanelAppProps): ReactNode {
         if (summonAlive.current) setSummonBusy(false)
       })
   }, [summon, summonBusy, workspaceRow])
+  return { summonBusy, summonNotice, onSummon }
+}
+
+/** 卡片动作回调（点卡开详情 / 点对比钮开对比态——靶解析按 sourcePath 身份）。 */
+function useCardActions(
+  controller: ExpertListController | undefined,
+  detailController: ExpertDetailController | undefined,
+): {
+  onCardActivate: (key: string, origin?: string) => void
+  onCompare: (key: string, sourceId: string) => void
+} {
+  const onCardActivate = useCallback(
+    (key: string, origin?: string) => {
+      const entries = controller?.getSnapshot().entries ?? []
+      // 来源保持展示：shadow 展示态点卡 = 开其所在层档案（缺席回落生效层）
+      const expert =
+        (origin !== undefined
+          ? entries.find(
+              (entry) => entry.name === key && entry.origin === origin,
+            )
+          : undefined) ?? entries.find((entry) => entry.name === key)
+      if (expert !== undefined) detailController?.open(expert)
+    },
+    [controller, detailController],
+  )
+  // 点对比钮 → 打开详情 Dialog 并直入对比态。靶解析按 sourcePath（同 origin 多份
+  // 内置注册下 origin find 会命中生效层自身 → startCompare 后 shadows 滤空 → 自动
+  // 退场成详情——缺陷根源）。
+  const onCompare = useCallback(
+    (key: string, sourceId: string) => {
+      if (detailController === undefined) return
+      const entries = controller?.getSnapshot().entries ?? []
+      const effective = entries.find(
+        (entry) => entry.name === key && entry.effective !== false,
+      )
+      const shadow = entries.find(
+        (entry) =>
+          entry.name === key &&
+          (entry.sourcePath ?? `${entry.origin}:${entry.name}`) === sourceId,
+      )
+      if (effective === undefined || shadow === undefined) return
+      detailController.open(effective)
+      detailController.startCompare(shadow)
+    },
+    [controller, detailController],
+  )
+  return { onCardActivate, onCompare }
+}
+
+/**
+ * 面板装配壳（main keyed 'expert-squad' 占用者）：workspace 就绪 → 建控制器（即时拉 +
+ * 5s 轻轮询）→ 订阅渲染；workspace 缺席（非壳载体/快照未到）= 骨架态。
+ */
+export function ExpertPanelApp(props: ExpertPanelAppProps): ReactNode {
+  ensurePanelStyles()
+  const [workspaceRow, setWorkspaceRow] = useState<
+    SummonWorkspaceRow | undefined
+  >(undefined)
+  const [query, setQuery] = useState('')
+  const [status, setStatus] = useState<StatusFilter>('all')
+  const [origin, setOrigin] = useState<OriginFilter>('all')
+  const workspacePath = workspaceRow?.path
+
+  const delegateNotice = useDelegateNotice(props.delegateProbe)
+  const controller = useListController(workspacePath, props.fetchList)
+  const detailController = useDetailController(
+    workspacePath,
+    controller,
+    props.mutations,
+    props.writeExpertsConfig,
+  )
+  const detailState = useDetailState(detailController)
+  const dialogOpen = detailState?.open === true
+  const { catalog, modelCatalog } = useDialogCatalogs(
+    dialogOpen,
+    props.catalogProbe,
+    props.modelCatalogLoader,
+  )
+  const { summonBusy, summonNotice, onSummon } = useSummonFlow(
+    props.summon,
+    workspaceRow,
+  )
+  const { onCardActivate, onCompare } = useCardActions(
+    controller,
+    detailController,
+  )
 
   const subscribe = useCallback(
     (onChange: () => void): (() => void) =>
@@ -567,10 +636,8 @@ export function ExpertPanelApp(props: ExpertPanelAppProps): ReactNode {
 
   const phase = state.phase.kind === 'error' ? 'error' : state.phase.kind
   const onRetry = useCallback(() => controller?.retry(), [controller])
-  // 「配置」跳转（D2）：官方缝优先——pluginNavigation.openBundle 正门 + 承载 bundle
-  // 自锚探测（solo 直达本包详情页，bundle 形态开承载包详情页——plugins.detail.section
-  // 「默认 Agent 选项」在屏）；缝缺席 = 降级既有设置壳 DOM 导航先例。
-  // 宿主未组任一缝 = 静默不动作。async 跳转闭包 fire-and-forget（探针失败兜底开本包）。
+  // 「配置」跳转（D2）：官方缝优先（pluginNavigation.openBundle + 承载 bundle 自锚探测）
+  // ——缝缺席降级 DOM 导航先例；宿主未组任一缝 = 静默不动作。
   const onOpenConfig = useCallback(() => {
     const jump = props.configJump?.()
     if (jump !== undefined) {
@@ -579,6 +646,7 @@ export function ExpertPanelApp(props: ExpertPanelAppProps): ReactNode {
     }
     openPluginConfigTab()
   }, [props.configJump])
+  const summon = props.summon
 
   return (
     <div className="dswf-expert-panel" data-dswf-expert-panel="">
@@ -757,6 +825,91 @@ function OriginMenu({
   )
 }
 
+/** 卡片头行（状态灯 + 名称 + 右侧组：对比钮 + 来源 chip 下拉切换 + 菜单展开位）。 */
+function CardHead({
+  expert,
+  allEntries,
+  projectName,
+  onCompare,
+  multi,
+  menuOpen,
+  onToggleMenu,
+  onSelectOrigin,
+}: {
+  readonly expert: ExpertView
+  /** 同键全来源条目（生效 + 被遮蔽——来源下拉选项）。 */
+  readonly allEntries: readonly ExpertView[]
+  readonly projectName?: string
+  readonly onCompare?: () => void
+  /** 多来源（对比钮 + 来源 chip 可点击下拉的呈现开关）。 */
+  readonly multi?: boolean
+  readonly menuOpen?: boolean
+  readonly onToggleMenu?: () => void
+  readonly onSelectOrigin?: (origin: string | undefined) => void
+}): ReactNode {
+  return (
+    <div className="xc-head">
+      <ExpertIcon size={16} />
+      <span className={`dot ${expert.enabled ? 'on' : 'off'}`} />
+      <b className="xc-name">{expert.name}</b>
+      {/* 右侧组贴紧统一靠右：对比钮（多来源）紧挨来源 chip（多来源 = 可点击下拉切来源展示） */}
+      <span
+        className="xc-head-right"
+        data-xc-origin-root={multi ? '' : undefined}
+      >
+        {multi && onCompare !== undefined ? (
+          <button
+            type="button"
+            className="dswf-btn dswf-btn-ghost xc-cmp-btn"
+            aria-label={`对比 ${expert.name} 其它来源`}
+            onClick={(event) => {
+              event.stopPropagation() // 卡片点击 = 开详情——对比钮不冒泡
+              onCompare()
+            }}
+          >
+            对比
+          </button>
+        ) : null}
+        <button
+          type="button"
+          className={`origin-badge origin-${expert.origin}${multi ? ' xc-origin-switch' : ''}`}
+          data-xc-origin-switch={multi ? '' : undefined}
+          aria-label={`来源 ${originBadgeLabel(expert, projectName)}`}
+          aria-expanded={multi ? menuOpen === true : undefined}
+          // 切换挂 mousedown（先于 click 捕获相位——外点收起 capture 监听在同一 click
+          // 事件派发中抢先注册的时序竞态下，mousedown 阶段监听必不在位，天然免疫）；
+          // click 仅 stopPropagation 防卡片详情误开
+          onMouseDown={(event) => {
+            if (!multi) return // 单来源 chip 纯展示
+            event.stopPropagation()
+            onToggleMenu?.()
+          }}
+          onClick={(event) => event.stopPropagation()}
+        >
+          {originBadgeLabel(expert, projectName)}
+          {multi ? (
+            <span className="xc-origin-caret" aria-hidden="true">
+              ▾
+            </span>
+          ) : null}
+        </button>
+        {/* 来源下拉（多来源：chip 原地向下展开，列全部来源，选中即卡内切换展示该来源
+            专家）。chip 靠近视口底部时菜单可能溢出视口下缘（不可见伪「无反应」，
+            判例 2026-10-31）——展开即 scrollIntoView nearest 最小滚动带入视口 */}
+        {multi && menuOpen ? (
+          <OriginMenu
+            entries={allEntries}
+            expert={expert}
+            projectName={projectName}
+            onSelectOrigin={onSelectOrigin}
+            onToggleMenu={onToggleMenu}
+          />
+        ) : null}
+      </span>
+    </div>
+  )
+}
+
 function Card({
   expert,
   allEntries,
@@ -793,65 +946,16 @@ function Card({
       tabIndex={0}
       onClick={() => onActivate?.(expert.name, expert.origin)}
     >
-      <div className="xc-head">
-        <ExpertIcon size={16} />
-        <span className={`dot ${expert.enabled ? 'on' : 'off'}`} />
-        <b className="xc-name">{expert.name}</b>
-        {/* 右侧组贴紧统一靠右：对比钮（多来源）紧挨来源 chip（多来源 = 可点击下拉切来源展示） */}
-        <span
-          className="xc-head-right"
-          data-xc-origin-root={multi ? '' : undefined}
-        >
-          {multi && onCompare !== undefined ? (
-            <button
-              type="button"
-              className="dswf-btn dswf-btn-ghost xc-cmp-btn"
-              aria-label={`对比 ${expert.name} 其它来源`}
-              onClick={(event) => {
-                event.stopPropagation() // 卡片点击 = 开详情——对比钮不冒泡
-                onCompare()
-              }}
-            >
-              对比
-            </button>
-          ) : null}
-          <button
-            type="button"
-            className={`origin-badge origin-${expert.origin}${multi ? ' xc-origin-switch' : ''}`}
-            data-xc-origin-switch={multi ? '' : undefined}
-            aria-label={`来源 ${originBadgeLabel(expert, projectName)}`}
-            aria-expanded={multi ? menuOpen === true : undefined}
-            // 切换挂 mousedown（先于 click 捕获相位——外点收起 capture 监听在同一 click
-            // 事件派发中抢先注册的时序竞态下，mousedown 阶段监听必不在位，天然免疫）；
-            // click 仅 stopPropagation 防卡片详情误开
-            onMouseDown={(event) => {
-              if (!multi) return // 单来源 chip 纯展示
-              event.stopPropagation()
-              onToggleMenu?.()
-            }}
-            onClick={(event) => event.stopPropagation()}
-          >
-            {originBadgeLabel(expert, projectName)}
-            {multi ? (
-              <span className="xc-origin-caret" aria-hidden="true">
-                ▾
-              </span>
-            ) : null}
-          </button>
-          {/* 来源下拉（多来源：chip 原地向下展开，列全部来源，选中即卡内切换展示该来源
-              专家）。chip 靠近视口底部时菜单可能溢出视口下缘（不可见伪「无反应」，
-              判例 2026-10-31）——展开即 scrollIntoView nearest 最小滚动带入视口 */}
-          {multi && menuOpen ? (
-            <OriginMenu
-              entries={allEntries}
-              expert={expert}
-              projectName={projectName}
-              onSelectOrigin={onSelectOrigin}
-              onToggleMenu={onToggleMenu}
-            />
-          ) : null}
-        </span>
-      </div>
+      <CardHead
+        expert={expert}
+        allEntries={allEntries}
+        projectName={projectName}
+        onCompare={onCompare}
+        multi={multi}
+        menuOpen={menuOpen}
+        onToggleMenu={onToggleMenu}
+        onSelectOrigin={onSelectOrigin}
+      />
       {/* 第二行：中文名称（岗位）居左 + 路由 chip 二态靠右（expert-squad-default-routing
           AC3：生效 = 模型名 chip（tooltip 展开 provider/档位）；皆缺 = 「继承父Agent」
           弱化 chip——不标来源与层级，D1 裁决） */}
@@ -993,22 +1097,26 @@ export function ExpertGroupView({
   )
 }
 
-/**
- * 卡片网格主视图（四态分流 + 头部 + 页脚；F1 组件树逐位）。
- * 空态两分支：零专家 = 建档引导；有专家但过滤清零 = 无匹配引导。
- */
-export function ExpertPanel(props: ExpertPanelProps): ReactNode {
-  const { phase, entries, query, status } = props
-  const origin = props.origin ?? 'all'
-  const filteredGroups = filterGroups(entries, query, status, origin)
-
-  let gridBody: ReactNode
-  if (phase === 'loading') {
-    gridBody = Array.from({ length: 6 }, (_, index) => (
+/** 网格主体四态分流（loading 骨架 / error / 零专家建档引导 / 无匹配引导 / 聚组网格）。 */
+function panelGridBody(
+  props: {
+    readonly phase: 'loading' | 'error' | 'ready'
+    readonly entries: readonly ExpertView[]
+    readonly errorMessage?: string
+    readonly onRetry?: () => void
+    readonly projectName?: string
+    readonly onCardActivate?: (key: string, origin?: string) => void
+    readonly onCompare?: (key: string, sourceId: string) => void
+  },
+  filteredGroups: readonly { group: ExpertGroup; hiddenShadows?: number }[],
+): ReactNode {
+  if (props.phase === 'loading') {
+    return Array.from({ length: 6 }, (_, index) => (
       <div key={index} className="dswf-skeleton-card" />
     ))
-  } else if (phase === 'error') {
-    gridBody = (
+  }
+  if (props.phase === 'error') {
+    return (
       <div className="dswf-errorbar" role="alert">
         <span>专家目录扫描失败（{props.errorMessage ?? '未知错误'}）</span>
         {props.onRetry === undefined ? null : (
@@ -1022,39 +1130,127 @@ export function ExpertPanel(props: ExpertPanelProps): ReactNode {
         )}
       </div>
     )
-  } else if (entries.length === 0) {
-    gridBody = (
+  }
+  if (props.entries.length === 0) {
+    return (
       <div className="dswf-empty">
         <b>还没有专家</b>
         在会话里对猎头说「招募一个专家」即可建档——点「寻访」打开猎头会话
       </div>
     )
-  } else if (filteredGroups.length === 0) {
-    gridBody = (
+  }
+  if (filteredGroups.length === 0) {
+    return (
       <div className="dswf-empty">
         <b>无匹配专家</b>
         换个关键词或过滤条件试试
       </div>
     )
-  } else {
-    // 同键聚组（1.60）+ 组级来源筛选（1.61 裁决②）：网格按键分组渲染；页脚计数按专家键数
-    gridBody = filteredGroups.map(({ group, hiddenShadows }) => (
-      <ExpertGroupView
-        key={group.key}
-        group={group}
-        hiddenShadows={hiddenShadows}
-        {...(props.projectName !== undefined
-          ? { projectName: props.projectName }
-          : {})}
-        {...(props.onCardActivate !== undefined
-          ? { onActivate: props.onCardActivate }
-          : {})}
-        {...(props.onCompare !== undefined
-          ? { onCompare: props.onCompare }
-          : {})}
-      />
-    ))
   }
+  // 同键聚组（1.60）+ 组级来源筛选（1.61 裁决②）：网格按键分组渲染；页脚计数按专家键数
+  return filteredGroups.map(({ group, hiddenShadows }) => (
+    <ExpertGroupView
+      key={group.key}
+      group={group}
+      hiddenShadows={hiddenShadows}
+      {...(props.projectName !== undefined
+        ? { projectName: props.projectName }
+        : {})}
+      {...(props.onCardActivate !== undefined
+        ? { onActivate: props.onCardActivate }
+        : {})}
+      {...(props.onCompare !== undefined ? { onCompare: props.onCompare } : {})}
+    />
+  ))
+}
+
+/** 面板头部（标题 + 搜索 + 状态/来源筛选 + 寻访钮 + 配置钮）。 */
+function PanelHeader(props: ExpertPanelProps, origin: OriginFilter): ReactNode {
+  return (
+    <header className="dswf-panel-header">
+      <h1 className="dswf-panel-title">专家团</h1>
+      <input
+        className="dswf-search"
+        type="text"
+        placeholder="搜索名称 / 标识 / 技能"
+        aria-label="搜索专家"
+        value={props.query}
+        onChange={(event) => props.onQueryChange(event.target.value)}
+      />
+      {/* 1.68 裁决④：筛选下拉左侧 label「状态」「来源」（id 绑定对应下拉 box）；
+          自绘 FilterSelect（官方 select 组件不在插件 classic-script 外置表——面板内
+          msel 视觉词汇统一承载，风格统一裁决 2026-10-26） */}
+      <label className="dswf-filter-label" htmlFor="dswf-status-select">
+        状态
+      </label>
+      <FilterSelect
+        id="dswf-status-select"
+        ariaLabel="状态筛选"
+        value={props.status}
+        options={STATUS_OPTIONS}
+        filtersOpen={props.filtersOpen}
+        onChange={(value) => props.onStatusChange(value as StatusFilter)}
+      />
+      <label className="dswf-filter-label" htmlFor="dswf-origin-select">
+        来源
+      </label>
+      <FilterSelect
+        id="dswf-origin-select"
+        ariaLabel="来源筛选"
+        value={origin}
+        options={originOptions(props.projectName)}
+        filtersOpen={props.filtersOpen}
+        onChange={(value) => props.onOriginChange(value as OriginFilter)}
+      />
+      {props.onSummon === undefined ? null : (
+        <button
+          type="button"
+          className="dswf-btn dswf-btn-primary dswf-summon-btn dswf-tip"
+          {...(props.summonTarget !== undefined
+            ? {
+                'data-tip': `寻访：${props.summonTarget}（打开该工作区的猎头会话）`,
+              }
+            : {
+                'data-tip':
+                  '锚定当前打开的工作区——请先在官方工作台打开目标工作区',
+              })}
+          aria-label={
+            props.summonTarget !== undefined
+              ? `寻访（打开 ${props.summonTarget} 工作区的猎头模式会话）`
+              : '寻访（锚定当前打开的工作区；未打开工作区时将提示）'
+          }
+          disabled={props.summonBusy === true}
+          onClick={props.onSummon}
+        >
+          寻访
+        </button>
+      )}
+      {/* 「配置」跳转（D2）：寻访钮右侧 → 插件管理器 @dsh-forge/expert-squad 详情页（默认 Agent 选项） */}
+      {props.onOpenConfig === undefined ? null : (
+        <button
+          type="button"
+          className="dswf-btn dswf-btn-ghost dswf-cfg-jump-btn dswf-tip"
+          data-tip="默认 Agent 选项（本插件配置）"
+          aria-label="打开插件配置"
+          onClick={props.onOpenConfig}
+        >
+          ⚙ 配置
+        </button>
+      )}
+    </header>
+  )
+}
+
+/**
+ * 卡片网格主视图（四态分流 + 头部 + 页脚；F1 组件树逐位）。
+ * 空态两分支：零专家 = 建档引导；有专家但过滤清零 = 无匹配引导。
+ */
+export function ExpertPanel(props: ExpertPanelProps): ReactNode {
+  const { phase, entries, query, status } = props
+  const origin = props.origin ?? 'all'
+  const filteredGroups = filterGroups(entries, query, status, origin)
+
+  const gridBody = panelGridBody(props, filteredGroups)
 
   const keyCount = new Set(entries.map((entry) => entry.name)).size
   // bug f4020406 ①：原「ready && 非空 ? A : A」死三元移除——两分支同值，恒 filteredGroups.length
@@ -1068,77 +1264,7 @@ export function ExpertPanel(props: ExpertPanelProps): ReactNode {
 
   return (
     <>
-      <header className="dswf-panel-header">
-        <h1 className="dswf-panel-title">专家团</h1>
-        <input
-          className="dswf-search"
-          type="text"
-          placeholder="搜索名称 / 标识 / 技能"
-          aria-label="搜索专家"
-          value={query}
-          onChange={(event) => props.onQueryChange(event.target.value)}
-        />
-        {/* 1.68 裁决④：筛选下拉左侧 label「状态」「来源」（id 绑定对应下拉 box）；
-            自绘 FilterSelect（官方 select 组件不在插件 classic-script 外置表——面板内
-            msel 视觉词汇统一承载，风格统一裁决 2026-10-26） */}
-        <label className="dswf-filter-label" htmlFor="dswf-status-select">
-          状态
-        </label>
-        <FilterSelect
-          id="dswf-status-select"
-          ariaLabel="状态筛选"
-          value={status}
-          options={STATUS_OPTIONS}
-          filtersOpen={props.filtersOpen}
-          onChange={(value) => props.onStatusChange(value as StatusFilter)}
-        />
-        <label className="dswf-filter-label" htmlFor="dswf-origin-select">
-          来源
-        </label>
-        <FilterSelect
-          id="dswf-origin-select"
-          ariaLabel="来源筛选"
-          value={origin}
-          options={originOptions(props.projectName)}
-          filtersOpen={props.filtersOpen}
-          onChange={(value) => props.onOriginChange(value as OriginFilter)}
-        />
-        {props.onSummon === undefined ? null : (
-          <button
-            type="button"
-            className="dswf-btn dswf-btn-primary dswf-summon-btn dswf-tip"
-            {...(props.summonTarget !== undefined
-              ? {
-                  'data-tip': `寻访：${props.summonTarget}（打开该工作区的猎头会话）`,
-                }
-              : {
-                  'data-tip':
-                    '锚定当前打开的工作区——请先在官方工作台打开目标工作区',
-                })}
-            aria-label={
-              props.summonTarget !== undefined
-                ? `寻访（打开 ${props.summonTarget} 工作区的猎头模式会话）`
-                : '寻访（锚定当前打开的工作区；未打开工作区时将提示）'
-            }
-            disabled={props.summonBusy === true}
-            onClick={props.onSummon}
-          >
-            寻访
-          </button>
-        )}
-        {/* 「配置」跳转（D2）：寻访钮右侧 → 插件管理器 @dsh-forge/expert-squad 详情页（默认 Agent 选项） */}
-        {props.onOpenConfig === undefined ? null : (
-          <button
-            type="button"
-            className="dswf-btn dswf-btn-ghost dswf-cfg-jump-btn dswf-tip"
-            data-tip="默认 Agent 选项（本插件配置）"
-            aria-label="打开插件配置"
-            onClick={props.onOpenConfig}
-          >
-            ⚙ 配置
-          </button>
-        )}
-      </header>
+      {PanelHeader(props, origin)}
       {props.summonNotice === undefined ? null : (
         <div
           className="dswf-summon-notice"

@@ -1,9 +1,6 @@
 {
   "comment": "超长函数计数级基线：由 lints/lint-long-function.mjs --write-baseline 生成；键 = POSIX 相对仓库根路径（win32 下大小写折叠），值 = 该文件起止行数 ≥120 的函数个数（编译器 API 口径，测试文件不在扫描面）。只减不增：超出即红，缩减后同步下调，归零即删条目。",
   "files": {
-    "plugins/expert-squad/ui/panel/detail-dialog.tsx": 2,
-    "plugins/expert-squad/ui/panel/expert-panel.tsx": 3,
-    "plugins/expert-squad/ui/settings/index.tsx": 1,
     "plugins/knowledge/host/index.ts": 1,
     "plugins/knowledge/host/service/feedback.ts": 1,
     "plugins/knowledge/host/service/review.ts": 1,

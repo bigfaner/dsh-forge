@@ -487,7 +487,10 @@ export interface ExpertToolsDeps {
 const text = (t: string): TextContentBlock => ({ type: 'text', text: t })
 
 /** 建档落点解析（target 必填——调用方须先询问用户归属层）。 */
-function recruitRootOf(deps: ExpertToolsDeps, target: 'user' | 'project'): string {
+function recruitRootOf(
+  deps: ExpertToolsDeps,
+  target: 'user' | 'project',
+): string {
   if (target === 'user') return deps.userRoot()
   const projectDir = deps.projectRoot?.() ?? null
   if (projectDir === null) {
@@ -593,10 +596,7 @@ function createUpdateTool(deps: ExpertToolsDeps): ExpertToolDefinition {
   })
 }
 
-function renameProjectDirOf(
-  deps: ExpertToolsDeps,
-  from: string,
-): string {
+function renameProjectDirOf(deps: ExpertToolsDeps, from: string): string {
   const projectDir = deps.projectRoot?.() ?? null
   if (projectDir === null) {
     throw new ExpertToolError(

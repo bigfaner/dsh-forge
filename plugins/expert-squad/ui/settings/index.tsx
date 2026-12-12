@@ -22,6 +22,7 @@ import {
   useState,
   useSyncExternalStore,
   type ComponentType,
+  type MutableRefObject,
   type ReactNode,
 } from 'react'
 import { FilterSelect } from '../panel/filter-select.js'
@@ -376,35 +377,26 @@ export function DefaultAgentOptionsSection(props: {
   )
 }
 
-/**
- * 「默认 Agent 选项」面板（原型 A 区 · DESIGN.md 令牌）：单面板无 tab 导航、无警示块；
- * 默认路由三分区行 4:4:1（Provider/Model/Reasoning）；未配置 = 占位即空态；reasoning
- * 四选下拉（FilterSelect 复用——面板 msel 视觉词汇单点）。快照换代即热刷新。
- */
-export function DefaultAgentOptionsTab(props: {
-  readonly form?: ConfigFormMirror
-  readonly modelCatalogLoader?: ModelCatalogLoader
-}): ReactNode {
-  ensurePanelStyles()
-  const form = props.form
+function useConfigFormSnapshot(form: ConfigFormMirror | undefined) {
   const getSnapshot = useRef(form?.getSnapshot.bind(form)).current
   const subscribe = useRef(
     form === undefined
       ? undefined
       : (listener: () => void) => form.subscribe(listener),
   ).current
-  const snapshot = useSyncExternalStore(
+  return useSyncExternalStore(
     subscribe ?? (() => () => undefined),
     getSnapshot ?? (() => undefined),
     getSnapshot,
   )
-  // 「设置>模型」目录（provider/model 下拉候选源——detail-dialog 编辑模式同径：挂载期
-  // 一次性装载，目录缺席/调用拒绝 = undefined 容缺，仅回落继承空选项）
+}
+
+/** 「设置>模型」目录：挂载期一次性装载，缺席/拒绝 = undefined 容缺（继承空选项）。 */
+function useModelCatalogOnce(loader: ModelCatalogLoader | undefined) {
   const [modelCatalog, setModelCatalog] = useState<
     readonly ModelCatalogEntry[] | undefined
   >(undefined)
   useEffect(() => {
-    const loader = props.modelCatalogLoader
     if (loader === undefined) return
     let alive = true
     loader()
@@ -415,8 +407,20 @@ export function DefaultAgentOptionsTab(props: {
     return () => {
       alive = false
     }
-  }, [props.modelCatalogLoader])
+  }, [loader])
+  return modelCatalog
+}
 
+/** 草稿态（draftFoldOnRevision 裁决：快照换代折叠回读不清在输值）。 */
+function useOptionsDraft(
+  snapshot:
+    | ReturnType<NonNullable<ConfigFormMirror['getSnapshot']>>
+    | undefined,
+): {
+  draft: DefaultOptionsDraft
+  draftRef: MutableRefObject<DefaultOptionsDraft>
+  edit(next: DefaultOptionsDraft): void
+} {
   const [draft, setDraft] = useState<DefaultOptionsDraft>(() =>
     snapshot === undefined
       ? EMPTY_DRAFT
@@ -439,11 +443,77 @@ export function DefaultAgentOptionsTab(props: {
     setDraft(folded.draft)
     dirtyRef.current = folded.dirty
   }
-
   const edit = (next: DefaultOptionsDraft): void => {
     dirtyRef.current = true
     setDraft(next)
   }
+  return { draft, draftRef, edit }
+}
+
+/** 默认路由三字段行 4:4:1（D5，detail-dialog 编辑模式同构）：FilterSelect 候选 =
+ *  model-catalog 目录（Provider→Model 联动 modelOptionsOf 同径；空态 = 继承父Agent
+ *  空选项，box 显当前值容缺）；样式作用域（bug 7ea71703②）——选值即提交。 */
+function DefaultRouteRow({
+  draft,
+  modelCatalog,
+  commit,
+}: {
+  readonly draft: DefaultOptionsDraft
+  readonly modelCatalog: readonly ModelCatalogEntry[] | undefined
+  readonly commit: (next: DefaultOptionsDraft) => void
+}): ReactNode {
+  const reasoningOptions: readonly { value: string; label: string }[] =
+    REASONING_OPTIONS
+  return (
+    <div className="dswf-cfg-row">
+      <div className="dswf-cfg-field dswf-cfg-f4" data-cfg-field="provider">
+        <label htmlFor="dswf-cfg-provider">Provider</label>
+        <FilterSelect
+          id="dswf-cfg-provider"
+          ariaLabel="Provider"
+          value={draft.provider}
+          options={providerOptionsOf(modelCatalog)}
+          onChange={(value) => commit({ ...draft, provider: value })}
+        />
+      </div>
+      <div className="dswf-cfg-field dswf-cfg-f4" data-cfg-field="model">
+        <label htmlFor="dswf-cfg-model">Model</label>
+        <FilterSelect
+          id="dswf-cfg-model"
+          ariaLabel="Model"
+          value={draft.model}
+          options={modelOptionsOf(modelCatalog, draft.provider)}
+          onChange={(value) => commit({ ...draft, model: value })}
+        />
+      </div>
+      <div className="dswf-cfg-field dswf-cfg-f1" data-cfg-field="reasoning">
+        <label htmlFor="dswf-cfg-reasoning">Reasoning</label>
+        <FilterSelect
+          id="dswf-cfg-reasoning"
+          ariaLabel="Reasoning 档位"
+          value={draft.reasoning}
+          options={reasoningOptions}
+          onChange={(value) => commit({ ...draft, reasoning: value })}
+        />
+      </div>
+    </div>
+  )
+}
+
+/**
+ * 「默认 Agent 选项」面板（原型 A 区 · DESIGN.md 令牌）：单面板无 tab 导航、无警示块；
+ * 默认路由三分区行 4:4:1（Provider/Model/Reasoning）；未配置 = 占位即空态；reasoning
+ * 四选下拉（FilterSelect 复用——面板 msel 视觉词汇单点）。快照换代即热刷新。
+ */
+export function DefaultAgentOptionsTab(props: {
+  readonly form?: ConfigFormMirror
+  readonly modelCatalogLoader?: ModelCatalogLoader
+}): ReactNode {
+  ensurePanelStyles()
+  const form = props.form
+  const snapshot = useConfigFormSnapshot(form)
+  const modelCatalog = useModelCatalogOnce(props.modelCatalogLoader)
+  const { draft, draftRef, edit } = useOptionsDraft(snapshot)
 
   if (form === undefined || snapshot === undefined) return null
   if (snapshot.status !== 'ready') {
@@ -498,50 +568,15 @@ export function DefaultAgentOptionsTab(props: {
     writeDraft(defaultOptionsPatchOf(next), 8)
   }
 
-  const reasoningOptions: readonly { value: string; label: string }[] =
-    REASONING_OPTIONS
-
   return (
     <div className="dswf-cfg-card" data-cfg-state="ready">
       <h2 className="dswf-cfg-panel-title">默认 Agent 选项</h2>
       <div className="dswf-cfg-seg">默认路由</div>
-      {/* 默认路由三字段行 4:4:1（D5，detail-dialog 编辑模式同构）：Provider/Model =
-          Dialog 同款 FilterSelect（候选 = model-catalog 目录，Provider→Model 联动候选
-          modelOptionsOf 同径；空态 = 继承父Agent 空选项，box 显当前值容缺不在目录的
-          既有配置值），选值即提交——无自由文本输入；样式作用域（bug 7ea71703②）：
-          cfg 行 select-box 通宽 + border-box，bundle 详情页容器下不溢出重叠。 */}
-      <div className="dswf-cfg-row">
-        <div className="dswf-cfg-field dswf-cfg-f4" data-cfg-field="provider">
-          <label htmlFor="dswf-cfg-provider">Provider</label>
-          <FilterSelect
-            id="dswf-cfg-provider"
-            ariaLabel="Provider"
-            value={draft.provider}
-            options={providerOptionsOf(modelCatalog)}
-            onChange={(value) => commit({ ...draft, provider: value })}
-          />
-        </div>
-        <div className="dswf-cfg-field dswf-cfg-f4" data-cfg-field="model">
-          <label htmlFor="dswf-cfg-model">Model</label>
-          <FilterSelect
-            id="dswf-cfg-model"
-            ariaLabel="Model"
-            value={draft.model}
-            options={modelOptionsOf(modelCatalog, draft.provider)}
-            onChange={(value) => commit({ ...draft, model: value })}
-          />
-        </div>
-        <div className="dswf-cfg-field dswf-cfg-f1" data-cfg-field="reasoning">
-          <label htmlFor="dswf-cfg-reasoning">Reasoning</label>
-          <FilterSelect
-            id="dswf-cfg-reasoning"
-            ariaLabel="Reasoning 档位"
-            value={draft.reasoning}
-            options={reasoningOptions}
-            onChange={(value) => commit({ ...draft, reasoning: value })}
-          />
-        </div>
-      </div>
+      <DefaultRouteRow
+        draft={draft}
+        modelCatalog={modelCatalog}
+        commit={commit}
+      />
       <div className="dswf-cfg-hint">
         默认路由对所有未覆写路由的专家生效；Reasoning「默认」= 不下发
         effort，落模型缺省档

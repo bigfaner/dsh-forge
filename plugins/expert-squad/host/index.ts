@@ -499,7 +499,9 @@ function createRegistryFor(
 ): {
   registryFor(workspace: string): Promise<ExpertsRegistry>
   observeHostMutation(path: string): void
-  eachPending(fn: (workspace: string, pending: Promise<ExpertsRegistry>) => void): void
+  eachPending(
+    fn: (workspace: string, pending: Promise<ExpertsRegistry>) => void,
+  ): void
 } {
   const registries = new Map<string, Promise<ExpertsRegistry>>()
   const watchManagers = new Map<string, ExpertWatchManager>()
@@ -769,8 +771,10 @@ async function expertCandidates(a: AssemblyContext): Promise<CandidatesResult> {
   }
   const tools =
     a.toolsFace !== undefined
-      ? (await unionToolsCatalog(a.readToolsSchemas, a.ctx.agentPresets))
-          ?.entries.filter(
+      ? (
+          await unionToolsCatalog(a.readToolsSchemas, a.ctx.agentPresets)
+        )?.entries
+          .filter(
             (entry) =>
               !(EXCLUDED_EXPERT_TOOL_NAMES as readonly string[]).includes(
                 entry.name,
@@ -798,8 +802,7 @@ function expertSquadRouteFace(a: AssemblyContext): ExpertSquadRoutes {
     // 聚组数据源；取用/启停面（get/setEnabled/update）零改动。
     list: async (workspace, includeDisabled) =>
       (await hub.registryFor(workspace)).listLayered({ includeDisabled }),
-    get: async (workspace, key) =>
-      (await hub.registryFor(workspace)).get(key),
+    get: async (workspace, key) => (await hub.registryFor(workspace)).get(key),
     // 启停（bug 34a284e3）：await registry.setEnabled（键不存在 fail-loud → 400）；
     // 落盘失败仅降级告警（FMEA 内存态生效），回包 = 换新档案（含新 enabled）。
     setEnabled: async (workspace, key, enabled) => {
@@ -983,7 +986,10 @@ function setupExpertTools(
   // reconcile 逐专家 warn 隔离，不阻载）。
   const presetSync = new ExpertPresetSync({
     presets: ctx.agentPresets,
-    knownTools: createKnownToolsProbe(a.readToolsSchemas, () => ctx.agentPresets),
+    knownTools: createKnownToolsProbe(
+      a.readToolsSchemas,
+      () => ctx.agentPresets,
+    ),
     diag,
   })
   a.hub.setPresetSyncHook(() => {
