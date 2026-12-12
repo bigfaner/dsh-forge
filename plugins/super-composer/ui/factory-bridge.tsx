@@ -141,44 +141,15 @@ export function installFactoryBridge(ctx: Context): (() => void) | undefined {
 export const GROW_RESERVE_PX = 100
 const GROW_RESERVE = `${GROW_RESERVE_PX}px`
 
-export function FactoryChatView(props: {
-  streaming: boolean
-  /** 发送触发增高（mini-composer 消息流增长判据；缺省 false = 初始 40vh 块） */
-  grown?: boolean
-  /** 增高上限锚（标题栏底部分隔线 calc——mini-composer 按实测标题栏高计算） */
-  grownMaxHeight?: string
-  /**
-   * fix-22（bug f959ab05）：上限数值锚（100dvh − 24px − 标题栏高 − GROW_RESERVE，
-   * mini-composer 计算）——实测内容高 ≥ 上限（历史消息多）时高度在此数值面一次钳到
-   * 上限（直达，不经 .25s 渐进中间值）；低于上限仍随内容逐块渐进（1.40 语义）。
-   */
-  maxHeightPx?: number
-  /**
-   * fix-21（bug 0cf1818b）：本视图卸载（S2 收起）回调——S2 官方 composer 副本
-   * 卸载会把 shell editor root 置 null（官方 ComposerContentEditable cleanup），
-   * 挂载层据此重绑主视图官方 composer。挂载层注入稳定引用。
-   */
-  onFactoryUnmount?: () => void
-}): React.JSX.Element {
-  const hostRef = useRef<HTMLDivElement | null>(null)
-  // 内容驱动递进：真实内容实测高（null = 未测量/无 RO 环境 → 回落上限锚）。
-  // 测量面 = 官方 embedded 消息流的内部滚动容器（[data-conversation-scroll]）的
-  // 内容盒（首子元素——消息列表本体，盒高随消息/流式增量真实增长）+ chrome
-  // （宿主盒 − scrollport 视口 = composer seat + 间距）。直接观察 occurrence 根
-  // 不可用——根 flex:1 拉伸至宿主高（自反馈环，1.38 真机判例 sc138）。
+/**
+ * 工厂 occurrence 内容高观测 hook：真实内容实测高（null = 未测量/无 RO 环境 →
+ * 调用方回落上限锚）。测量面 = 消息流内部滚动容器的内容盒 + chrome；直接观察
+ * occurrence 根不可用——根 flex:1 拉伸至宿主高（自反馈环，1.38 真机判例 sc138）。
+ */
+function useFactoryContentHeight(
+  hostRef: React.RefObject<HTMLDivElement | null>,
+): number | null {
   const [contentH, setContentH] = useState<number | null>(null)
-  const factoryUnmountRef = useRef(props.onFactoryUnmount)
-  factoryUnmountRef.current = props.onFactoryUnmount
-  useEffect(() => {
-    setFactoryTarget(hostRef.current)
-    return () => {
-      setFactoryTarget(null)
-      // fix-21（bug 0cf1818b）：官方 S2 InputBar 卸载 cleanup（shell editor root
-      // 置 null）晚于本 effect——延迟一拍到挂载层重绑缝（rebind 内 root 在场即
-      // 零干预，幂等；重试时序由挂载层有界承担）。
-      setTimeout(() => factoryUnmountRef.current?.(), 0)
-    }
-  }, [])
   useLayoutEffect(() => {
     const host = hostRef.current
     if (host == null || typeof ResizeObserver === 'undefined') return
@@ -225,6 +196,49 @@ export function FactoryChatView(props: {
       mo?.disconnect()
     }
   }, [])
+  return contentH
+}
+
+function useFactoryHostLifecycle(
+  hostRef: React.RefObject<HTMLDivElement | null>,
+  onFactoryUnmount: (() => void) | undefined,
+): void {
+  const factoryUnmountRef = useRef(onFactoryUnmount)
+  factoryUnmountRef.current = onFactoryUnmount
+  useEffect(() => {
+    setFactoryTarget(hostRef.current)
+    return () => {
+      setFactoryTarget(null)
+      // fix-21（bug 0cf1818b）：官方 S2 InputBar 卸载 cleanup（shell editor root
+      // 置 null）晚于本 effect——延迟一拍到挂载层重绑缝（rebind 内 root 在场即
+      // 零干预，幂等；重试时序由挂载层有界承担）。
+      setTimeout(() => factoryUnmountRef.current?.(), 0)
+    }
+  }, [])
+}
+
+export function FactoryChatView(props: {
+  streaming: boolean
+  /** 发送触发增高（mini-composer 消息流增长判据；缺省 false = 初始 40vh 块） */
+  grown?: boolean
+  /** 增高上限锚（标题栏底部分隔线 calc——mini-composer 按实测标题栏高计算） */
+  grownMaxHeight?: string
+  /**
+   * fix-22（bug f959ab05）：上限数值锚（100dvh − 24px − 标题栏高 − GROW_RESERVE，
+   * mini-composer 计算）——实测内容高 ≥ 上限（历史消息多）时高度在此数值面一次钳到
+   * 上限（直达，不经 .25s 渐进中间值）；低于上限仍随内容逐块渐进（1.40 语义）。
+   */
+  maxHeightPx?: number
+  /**
+   * fix-21（bug 0cf1818b）：本视图卸载（S2 收起）回调——S2 官方 composer 副本
+   * 卸载会把 shell editor root 置 null（官方 ComposerContentEditable cleanup），
+   * 挂载层据此重绑主视图官方 composer。挂载层注入稳定引用。
+   */
+  onFactoryUnmount?: () => void
+}): React.JSX.Element {
+  const hostRef = useRef<HTMLDivElement | null>(null)
+  const contentH = useFactoryContentHeight(hostRef)
+  useFactoryHostLifecycle(hostRef, props.onFactoryUnmount)
   const capHeight =
     props.grownMaxHeight !== undefined
       ? `calc(${props.grownMaxHeight} - ${GROW_RESERVE})`

@@ -129,6 +129,16 @@ interface MiniComposerView {
   preview: boolean
 }
 
+/** 视图状态补丁器（状态机收敛出口——全部转换经此落账）。 */
+type ViewPatcher = (patch: Partial<MiniComposerView>) => void
+
+/** 热区 tooltip 状态（跟随光标的应用风格浮层）。 */
+interface HotzoneTooltipState {
+  x: number
+  y: number
+  label: string
+}
+
 /** mention 菜单同壳面（官方 inputTriggers controller 模型投影——data-face 组装）。 */
 export interface MiniMentionMenu {
   readonly open: boolean
@@ -238,37 +248,16 @@ function BallGlyph(): React.JSX.Element {
   )
 }
 
-/** 一体卡替身组件（状态机本体；全部样式令牌化——--dsw-alias-* 随主题）。 */
-export function MiniComposerCard(props: MiniComposerProps): React.JSX.Element {
-  const idleMs = props.idleMs ?? DEFAULT_IDLE_MS
-  const previewMs = props.previewMs ?? DEFAULT_PREVIEW_MS
-  const [view, setView] = useState<MiniComposerView>({
-    collapsed: false,
-    expanded: false,
-    preview: false,
-  })
-  // 输入面 = 官方 InputBar/DraftEditor 复制件（SurrogateComposer 宿主）——草稿真值
-  // 在复制件 Lexical editor（本地机器快照店），官方机器草稿经数据面双向同步
-  //（surrogate-composer.tsx 同步协议）；卡片只消费投影判据（draft/chipCount/messages）。
-  const [focused, setFocused] = useState(false)
-  const [hovered, setHovered] = useState(false)
-  const [tooltip, setTooltip] = useState<{
-    x: number
-    y: number
-    label: string
-  } | null>(null)
-  const [unread, setUnread] = useState(false)
-  const seenCountRef = useRef(0)
-
-  const phase = derivePhase(props, view)
-  const expandable = isExpandable(props)
-  const expanded = phase === 's2'
-
-  // ── 1.34 S2 布局融合 + 1.38 渐进展开 ──
-  // 尺寸锚 = 标题栏底部分隔线（dscf-header 底缘，DOM 锚核销后定值——headerH 实测，
-  // happy-dom 等无布局环境回落 40px 定值）。增高上限 = 100dvh - 底部留白 - 标题栏高
-  // （再减 factory-bridge 的 GROW_RESERVE 顶缘留白——不顶格）；高度本体随内容实测
-  // 递进（factory-bridge ResizeObserver），此处只交上限锚。
+/** 标题栏实测高 + S2 增高上限锚 hook（1.34 尺寸锚——dscf-header 底缘，DOM 锚核销后
+ * 定值；happy-dom 等无布局环境回落 40px 定值。增高上限 = 100dvh - 底部留白 - 标题栏
+ * 高——再减 factory-bridge 的 GROW_RESERVE 顶缘留白，不顶格；fix-22 数值面 = 同源
+ * 数值锚，实测内容高 ≥ 上限时展开高度一次钳到上限，不经 .25s 渐进中间值）。 */
+function useHeaderHeight(phase: MiniComposerPhase): {
+  headerRef: React.MutableRefObject<HTMLDivElement | null>
+  headerH: number
+  grownMaxHeight: string
+  maxHeightPx: number | undefined
+} {
   const headerRef = useRef<HTMLDivElement | null>(null)
   const [headerH, setHeaderH] = useState(40)
   useLayoutEffect(() => {
@@ -281,73 +270,94 @@ export function MiniComposerCard(props: MiniComposerProps): React.JSX.Element {
     window.addEventListener('resize', measure)
     return () => window.removeEventListener('resize', measure)
   }, [phase])
-  const grownMaxHeight = `calc(100dvh - var(--dsw-space-6, 24px) - ${headerH}px)`
-  // fix-22（bug f959ab05）：上限数值锚（与 grownMaxHeight 同源的数值面）——实测内容
-  // 高 ≥ 上限（历史消息多）时展开高度一次钳到上限，不经 .25s 渐进中间值。
-  const maxHeightPx =
-    typeof window !== 'undefined' && Number.isFinite(window.innerHeight)
-      ? Math.max(0, window.innerHeight - 24 - headerH - GROW_RESERVE_PX)
-      : undefined
+  return {
+    headerRef,
+    headerH,
+    grownMaxHeight: `calc(100dvh - var(--dsw-space-6, 24px) - ${headerH}px)`,
+    maxHeightPx:
+      typeof window !== 'undefined' && Number.isFinite(window.innerHeight)
+        ? Math.max(0, window.innerHeight - 24 - headerH - GROW_RESERVE_PX)
+        : undefined,
+  }
+}
 
-  // 发送触发增高：S2 展开期间消息流增长（发送落账/流式回复）→ grown；收起复位，
-  // 再展开（无新消息）回初始块。热区展开既有消息流不误触发（离开展开态时同步基线）。
+/** 发送触发增高追踪：S2 展开期间消息流增长（发送落账/流式回复）→ grown；收起复位，
+ * 再展开（无新消息）回初始块。热区展开既有消息流不误触发（离开展开态时同步基线）。 */
+function useGrownTracking(args: {
+  expanded: boolean
+  messageCount: number
+  manualExpandSeq: number
+}): boolean {
+  const { expanded, messageCount, manualExpandSeq } = args
   const [grown, setGrown] = useState(false)
   const seenMessagesRef = useRef(0)
   useEffect(() => {
     if (!expanded) {
-      seenMessagesRef.current = props.messages.length
+      seenMessagesRef.current = messageCount
       setGrown(false)
       return
     }
-    if (props.messages.length > seenMessagesRef.current) setGrown(true)
-    seenMessagesRef.current = props.messages.length
-  }, [expanded, props.messages.length])
-
-  // 未读追踪（1.35 合并语义）：球态期间消息流增长（流式增量 ∨ 非流式补账）= 未读；
-  // 卡体在场即清账（seen = 当前消息数）。圆点面 = 未读 ∧ 非流式（流式期间球面由
-  // spinner 动效承担，停止后未读转圆点提示——查看（点球/展开）即消失）。
+    if (messageCount > seenMessagesRef.current) setGrown(true)
+    seenMessagesRef.current = messageCount
+  }, [expanded, messageCount])
+  // fix-22：手动展开即增高（grown 置位）——历史消息内容自然高 ≥ 上限时经
+  // maxHeightPx 数值钳制直达最大高度，不经渐进增长（1.40 渐进语义不回归）。
   useEffect(() => {
-    if (view.collapsed) {
-      if (props.messages.length > seenCountRef.current) setUnread(true)
+    if (manualExpandSeq > 0 && expanded) setGrown(true)
+  }, [manualExpandSeq, expanded])
+  return grown
+}
+
+/** 未读追踪（1.35 合并语义）：球态期间消息流增长（流式增量 ∨ 非流式补账）= 未读；
+ * 卡体在场即清账（seen = 当前消息数）。圆点面 = 未读 ∧ 非流式（流式期间球面由
+ * spinner 动效承担，停止后未读转圆点提示——查看（点球/展开）即消失）。 */
+function useUnreadTracking(collapsed: boolean, messageCount: number): boolean {
+  const [unread, setUnread] = useState(false)
+  const seenCountRef = useRef(0)
+  useEffect(() => {
+    if (collapsed) {
+      if (messageCount > seenCountRef.current) setUnread(true)
       return
     }
-    seenCountRef.current = props.messages.length
+    seenCountRef.current = messageCount
     setUnread(false)
-  }, [view.collapsed, props.messages.length])
+  }, [collapsed, messageCount])
+  return unread
+}
 
-  // 折叠态读数上报 + 收球转段上报（挂载层现身判据/豁免解除探测——1.45 语义保留）。
-  const collapsedNow = view.collapsed
+/** 折叠态读数上报 + 收球转段上报（挂载层现身判据/豁免解除探测——1.45 语义保留）。 */
+function useCollapseReporting(
+  collapsed: boolean,
+  reportCollapsed: ((collapsed: boolean) => void) | undefined,
+  onCollapseFromCard: (() => void) | undefined,
+): void {
   const wasCollapsedRef = useRef(true)
   useEffect(() => {
-    props.reportCollapsed?.(collapsedNow)
-    if (!wasCollapsedRef.current && collapsedNow) props.onCollapseFromCard?.()
-    wasCollapsedRef.current = collapsedNow
+    reportCollapsed?.(collapsed)
+    if (!wasCollapsedRef.current && collapsed) onCollapseFromCard?.()
+    wasCollapsedRef.current = collapsed
   })
+}
 
-  // 1.47 引用自动展开：expandRequest 计数变化（收起替身收到「添加到会话」插入成功
-  // 信号）→ 直接回卡片输入态（跳过球态中间步，chip 落稿可见）；计数不变不动作。
-  const expandSeq = props.expandRequest ?? 0
-
-  const setViewSafe = useCallback((patch: Partial<MiniComposerView>) => {
-    setView((prev) => ({ ...prev, ...patch }))
-  }, [])
-
+/** 空闲时序：四条件连续满足 idleMs → 预告；预告期间任一条件恢复即取消；预告满
+ * previewMs → 收球。流式钉死 = streaming 使四条件恒不满足，两条链全停。 */
+function useIdleCollapse(args: {
+  collapsed: boolean
+  preview: boolean
+  idle: boolean
+  idleMs: number
+  previewMs: number
+  setViewSafe: ViewPatcher
+}): void {
+  const { collapsed, preview, idle, idleMs, previewMs, setViewSafe } = args
   useEffect(() => {
-    if (expandSeq > 0)
-      setViewSafe({ collapsed: false, expanded: false, preview: false })
-  }, [expandSeq, setViewSafe])
-
-  // 空闲时序：四条件连续满足 idleMs → 预告；预告期间任一条件恢复即取消；
-  // 预告满 previewMs → 收球。流式钉死 = streaming 使四条件恒不满足，两条链全停。
-  const idle = isIdleEligible(props, focused, hovered)
-  useEffect(() => {
-    if (view.collapsed || view.preview || !idle) return
+    if (collapsed || preview || !idle) return
     const timer = setTimeout(() => setViewSafe({ preview: true }), idleMs)
     return () => clearTimeout(timer)
-  }, [idle, view.collapsed, view.preview, idleMs, setViewSafe])
+  }, [idle, collapsed, preview, idleMs, setViewSafe])
 
   useEffect(() => {
-    if (!view.preview) return
+    if (!preview) return
     if (!idle) {
       // 任一条件恢复即取消预告（可拦截）
       setViewSafe({ preview: false })
@@ -358,136 +368,349 @@ export function MiniComposerCard(props: MiniComposerProps): React.JSX.Element {
       previewMs,
     )
     return () => clearTimeout(timer)
-  }, [view.preview, idle, previewMs, setViewSafe])
+  }, [preview, idle, previewMs, setViewSafe])
+}
 
-  // Esc 逐层退：S2 → S1（只留标题栏 + 输入区）→ C；球态不再动作。
-  // mention 菜单开 = 菜单 Esc 优先（复制件 keymap 内官方 arbitrate 消费）——状态机不动作。
+/** Esc 逐层退：S2 → S1（只留标题栏 + 输入区）→ C；球态不再动作。mention 菜单开 =
+ * 菜单 Esc 优先（复制件 keymap 内官方 arbitrate 消费）——状态机不动作。 */
+function useEscapeCollapse(args: {
+  collapsed: boolean
+  expanded: boolean
+  mentionOpen: boolean
+  setViewSafe: ViewPatcher
+}): void {
+  const { collapsed, expanded, mentionOpen, setViewSafe } = args
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape' || view.collapsed) return
-      if (props.mention?.open === true) return
+      if (event.key !== 'Escape' || collapsed) return
+      if (mentionOpen) return
       event.preventDefault()
-      if (view.expanded) setViewSafe({ expanded: false, preview: false })
+      if (expanded) setViewSafe({ expanded: false, preview: false })
       else setViewSafe({ collapsed: true, preview: false })
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
-  }, [view.collapsed, view.expanded, props.mention, setViewSafe])
+  }, [collapsed, expanded, mentionOpen, setViewSafe])
+}
 
-  // 消息流滚动吸底由 SurrogateChatView 承接（官方 ConversationContent 复制件的
-  // scrollport `[data-conversation-scroll]`——1.28 渲染层复制件切换）。
-
-  // 标题栏热区点击（可展开判定 = 消息流非空；不可展开纯展示零动作）。
-  // fix-22（bug f959ab05）：手动展开即增高（grown 置位）——历史消息内容自然高 ≥
-  // 上限时经 maxHeightPx 数值钳制直达最大高度，不经渐进增长；流式/发送增量仍走
-  // 消息数增长判据（1.40 渐进语义不回归）。
-  const onHotzoneClick = useCallback((): void => {
-    if (!expandable) return
-    if (!view.expanded) setGrown(true)
-    setViewSafe({ expanded: !view.expanded, preview: false })
-  }, [expandable, view.expanded, setViewSafe])
-
-  const hotzoneClass =
-    'dscf-hotzone' +
-    (expandable
-      ? view.expanded
-        ? ' dscf-hotzone-collapse'
-        : ' dscf-hotzone-expand'
-      : '')
-  const tooltipLabel = view.expanded ? '收起对话' : '展开对话'
-
-  if (collapsedNow) {
-    // C 悬浮球（1.35 用户裁决）：流式中 = 官方 StateDot ongoing spinner 动效
-    // （dsh-client-ui-primitives 同源动效词汇，零自造动画）；流式停止 ∧ 未读 =
-    // 右上角官方 warning 未读圆点（官方 sidebar pendingInteraction→warning 同源
-    // 指示词汇，琥珀 user-attention 语义色）；点球——未读直达 S2，否则回 S1/S0。
-    const showUnreadDot = unread && !props.streaming
-    return (
-      <div
-        data-testid="dscf-root"
-        data-phase="ball"
-        data-dscf-rev={resolveBuildRev()}
-      >
-        <button
-          type="button"
-          data-testid="dscf-ball"
-          data-streaming={props.streaming ? 'true' : undefined}
-          data-unread={showUnreadDot ? 'true' : undefined}
-          aria-label={
-            props.streaming
-              ? '回复生成中，展开对话'
-              : unread
-                ? '有新回复，展开对话'
-                : '展开对话'
-          }
-          onClick={(): void => {
-            setViewSafe({
-              collapsed: false,
-              expanded: expandable && unread,
-              preview: false,
-            })
-          }}
-          style={{
-            position: 'fixed',
-            right: 'var(--dsw-space-6, 24px)',
-            bottom: 'var(--dsw-space-6, 24px)',
-            // 层叠修正（bug ba885f7d ③ + fix-8）：fixed 球/卡须浮出 dock pane 层叠上下文
-            //——常规 doc pane 族之上，且全屏呈现态 dock layer 升至 40（官方 sidebar-right
-            // panel [data-sidebar-right-panel=fullscreen] --dsh-dockkit-dock-layer:40），
-            // 取 50 盖过全屏内容（float 层 60 仍在其上，官方弹层不被压）。
-            zIndex: 50,
-            width: 44,
-            height: 44,
-            borderRadius: 'var(--dsw-radius-panel, 28px)',
-            border: '0.5px solid var(--dsw-alias-border-l2)',
-            background: 'var(--dsw-alias-bg-layer-1)',
-            color: 'var(--dsw-alias-label-primary)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            cursor: 'pointer',
-            boxShadow:
-              'var(--dsw-alias-shadow-menu, 0 4px 16px rgba(0,0,0,.08))',
-          }}
-        >
-          {props.streaming ? (
-            <StateDot state="ongoing" size={20} />
-          ) : (
-            <BallGlyph />
-          )}
-          {showUnreadDot ? (
-            <span
-              data-testid="dscf-ball-unread"
-              style={{
-                position: 'absolute',
-                top: 3,
-                right: 3,
-                display: 'flex',
-                padding: 1.5,
-                borderRadius: '50%',
-                background: 'var(--dsw-alias-bg-layer-1)',
-              }}
-            >
-              <StateDot state="warning" size={9} />
-            </span>
-          ) : null}
-        </button>
-      </div>
-    )
-  }
-
+/** C 悬浮球（1.35 用户裁决）：流式 = 官方 StateDot ongoing spinner（同源动效词汇）；
+ * 流式停止 ∧ 未读 = 官方 warning 圆点；点球——未读直达 S2，否则回 S1/S0。 */
+function MiniComposerBall(props: {
+  streaming: boolean
+  unread: boolean
+  expandable: boolean
+  onOpen: (openExpanded: boolean) => void
+}): React.JSX.Element {
+  const showUnreadDot = props.unread && !props.streaming
   return (
     <div
       data-testid="dscf-root"
-      data-phase={phase}
+      data-phase="ball"
       data-dscf-rev={resolveBuildRev()}
-      data-previewing={view.preview ? 'true' : 'false'}
-      onMouseOver={(): void => setHovered(true)}
-      onMouseOut={(event): void => {
-        if (event.currentTarget.contains(event.relatedTarget as Node | null))
-          return
-        setHovered(false)
+    >
+      <button
+        type="button"
+        data-testid="dscf-ball"
+        data-streaming={props.streaming ? 'true' : undefined}
+        data-unread={showUnreadDot ? 'true' : undefined}
+        aria-label={
+          props.streaming
+            ? '回复生成中，展开对话'
+            : props.unread
+              ? '有新回复，展开对话'
+              : '展开对话'
+        }
+        onClick={(): void => props.onOpen(props.expandable && props.unread)}
+        style={{
+          position: 'fixed',
+          right: 'var(--dsw-space-6, 24px)',
+          bottom: 'var(--dsw-space-6, 24px)',
+          // 层叠修正（bug ba885f7d ③ + fix-8）：fixed 球/卡须浮出 dock pane 层叠上下文
+          //——常规 doc pane 族之上，且全屏呈现态 dock layer 升至 40（官方 sidebar-right
+          // panel [data-sidebar-right-panel=fullscreen] --dsh-dockkit-dock-layer:40），
+          // 取 50 盖过全屏内容（float 层 60 仍在其上，官方弹层不被压）。
+          zIndex: 50,
+          width: 44,
+          height: 44,
+          borderRadius: 'var(--dsw-radius-panel, 28px)',
+          border: '0.5px solid var(--dsw-alias-border-l2)',
+          background: 'var(--dsw-alias-bg-layer-1)',
+          color: 'var(--dsw-alias-label-primary)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          cursor: 'pointer',
+          boxShadow: 'var(--dsw-alias-shadow-menu, 0 4px 16px rgba(0,0,0,.08))',
+        }}
+      >
+        {props.streaming ? (
+          <StateDot state="ongoing" size={20} />
+        ) : (
+          <BallGlyph />
+        )}
+        {showUnreadDot ? (
+          <span
+            data-testid="dscf-ball-unread"
+            style={{
+              position: 'absolute',
+              top: 3,
+              right: 3,
+              display: 'flex',
+              padding: 1.5,
+              borderRadius: '50%',
+              background: 'var(--dsw-alias-bg-layer-1)',
+            }}
+          >
+            <StateDot state="warning" size={9} />
+          </span>
+        ) : null}
+      </button>
+    </div>
+  )
+}
+
+/** 标题栏（「—」/ 会话 title / 中热区（承载开合 affordance + tooltip）/「⧉」）。 */
+function MiniComposerHeader(props: {
+  title: string
+  headerRef: React.MutableRefObject<HTMLDivElement | null>
+  expanded: boolean
+  expandable: boolean
+  onHotzoneClick: () => void
+  onHotzoneMove: (x: number, y: number, label: string) => void
+  onHotzoneLeave: () => void
+  onMinimize: () => void
+  onExitFullscreen: () => void
+}): React.JSX.Element {
+  const hotzoneClass =
+    'dscf-hotzone' +
+    (props.expandable
+      ? props.expanded
+        ? ' dscf-hotzone-collapse'
+        : ' dscf-hotzone-expand'
+      : '')
+  const tooltipLabel = props.expanded ? '收起对话' : '展开对话'
+  return (
+    <div
+      ref={props.headerRef}
+      data-testid="dscf-header"
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 4,
+        padding: '4px 8px',
       }}
+    >
+      <button
+        type="button"
+        data-testid="dscf-minimize"
+        aria-label="收成悬浮球"
+        onClick={props.onMinimize}
+        style={headerBtnStyle}
+      >
+        —
+      </button>
+      <span
+        data-testid="dscf-title"
+        style={{
+          flex: '0 1 auto',
+          minWidth: 0,
+          maxWidth: '40%',
+          fontSize: 13,
+          lineHeight: '20px',
+          fontWeight: 500,
+          color: 'var(--dsw-alias-label-primary)',
+          whiteSpace: 'nowrap',
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
+          userSelect: 'none',
+        }}
+      >
+        {props.title}
+      </span>
+      <div
+        data-testid="dscf-hotzone"
+        className={hotzoneClass}
+        onClick={props.onHotzoneClick}
+        onMouseMove={(event): void => {
+          if (!props.expandable) return
+          props.onHotzoneMove(event.clientX, event.clientY, tooltipLabel)
+        }}
+        onMouseLeave={props.onHotzoneLeave}
+        style={{
+          flex: 1,
+          display: 'flex',
+          justifyContent: 'center',
+          padding: '6px 0',
+          userSelect: 'none',
+        }}
+      />
+      <button
+        type="button"
+        data-testid="dscf-fullscreen"
+        aria-label="退出全屏"
+        onClick={props.onExitFullscreen}
+        style={headerBtnStyle}
+      >
+        ⧉
+      </button>
+    </div>
+  )
+}
+
+/** 热区 tooltip 浮层（应用风格——跟随光标，非原生 title）。 */
+function HotzoneTooltip(props: HotzoneTooltipState): React.JSX.Element {
+  return (
+    <div
+      data-testid="dscf-tooltip"
+      style={{
+        position: 'fixed',
+        left: props.x + 12,
+        top: props.y + 14,
+        padding: '3px 8px',
+        fontSize: 12,
+        lineHeight: '18px',
+        borderRadius: 'var(--dsw-radius-sm, 8px)',
+        border: '0.5px solid var(--dsw-alias-border-l2)',
+        background: 'var(--dsw-alias-bg-layer-1)',
+        color: 'var(--dsw-alias-label-primary)',
+        boxShadow: 'var(--dsw-alias-shadow-menu, 0 4px 16px rgba(0,0,0,.08))',
+        pointerEvents: 'none',
+        zIndex: 10,
+      }}
+    >
+      {props.label}
+    </div>
+  )
+}
+
+/** mention 同壳菜单视图（官方 controller 模型——替身零自造候选源）。 */
+function MiniMentionList(props: {
+  mention: MiniMentionMenu
+}): React.JSX.Element {
+  const mention = props.mention
+  return (
+    <div
+      data-testid="dscf-mention"
+      role="listbox"
+      style={{
+        margin: '0 16px',
+        maxHeight: '30vh',
+        overflowY: 'auto',
+        borderRadius: 'var(--dsw-radius-md, 12px)',
+        border: '0.5px solid var(--dsw-alias-border-l2)',
+        background: 'var(--dsw-alias-bg-layer-1)',
+        boxShadow: 'var(--dsw-alias-shadow-menu, 0 4px 16px rgba(0,0,0,.08))',
+      }}
+    >
+      {mention.groups.map((group) => (
+        <div key={group.source}>
+          {group.items.map((item, index) => {
+            const highlighted =
+              mention.highlight !== null &&
+              mention.highlight?.source === group.source &&
+              mention.highlight?.index === index
+            return (
+              <div
+                key={item.name}
+                role="option"
+                aria-selected={highlighted}
+                data-testid={`dscf-mention-item-${group.source}-${index}`}
+                onClick={(): void => mention.onPick(group.source, index)}
+                style={{
+                  padding: '4px 10px',
+                  fontSize: 13,
+                  lineHeight: '20px',
+                  cursor: 'pointer',
+                  background: highlighted
+                    ? 'var(--dsw-alias-bg-layer-2, rgba(0,0,0,.04))'
+                    : 'transparent',
+                  color: 'var(--dsw-alias-label-primary)',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+              >
+                {item.label ?? item.name}
+              </div>
+            )
+          })}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** S2 工厂对话区（官方 conversation.content 工厂宿主——slots 复用裁决 1.30——经
+ * shell.overlay 桥 portal 渲染，消息流/composer bar 官方子槽自供；1.28 复制件消息
+ * 渲染与 S2 复制件输入区退役。1.34 布局融合：composer 与 chat-view 同一平面，上限 =
+ * 标题栏底部分隔线锚减顶缘留白（grownMaxHeight + factory-bridge GROW_RESERVE））。 */
+function MiniComposerFactorySeat(props: {
+  card: MiniComposerProps
+  grown: boolean
+  grownMaxHeight: string
+  maxHeightPx: number | undefined
+}): React.JSX.Element {
+  return (
+    <FactoryChatView
+      streaming={props.card.streaming}
+      grown={props.grown}
+      grownMaxHeight={props.grownMaxHeight}
+      maxHeightPx={props.maxHeightPx}
+      onFactoryUnmount={props.card.onS2FactoryUnmount}
+    />
+  )
+}
+
+/** S0/S1 简易态输入区（官方 InputBar/DraftEditor 复制件宿主——fix-12 用户裁决
+ * 源码复制径：quote chip 原生原子渲染（Lexical ReferenceChipNode 装饰器 portal），
+ * 发送钮/输入形态与官方同源；官方工厂无裁剪缝——declaring-is-claiming 红线）。 */
+function MiniComposerInputSeat(props: {
+  card: MiniComposerProps
+  onComposerSubmitted: () => void
+  onFocusChange: (focused: boolean) => void
+}): React.JSX.Element {
+  const card = props.card
+  if (card.composer === undefined) return <></>
+  return (
+    <SurrogateComposer
+      face={card.composer}
+      subscribeSync={card.subscribeSync}
+      streaming={card.streaming}
+      onSubmitted={props.onComposerSubmitted}
+      onFocusChange={props.onFocusChange}
+    />
+  )
+}
+
+/** 展开卡体视图（S0/S1/S2——标题栏 + 预告条 + 工厂对话 + mention 菜单 + 输入区）。 */
+function MiniComposerCardBody(props: {
+  card: MiniComposerProps
+  phase: MiniComposerPhase
+  expanded: boolean
+  preview: boolean
+  grown: boolean
+  grownMaxHeight: string
+  maxHeightPx: number | undefined
+  headerRef: React.MutableRefObject<HTMLDivElement | null>
+  tooltip: HotzoneTooltipState | null
+  onHoverStart: () => void
+  onHoverOut: (event: React.MouseEvent<HTMLDivElement>) => void
+  onHotzoneClick: () => void
+  onHotzoneMove: (x: number, y: number, label: string) => void
+  onHotzoneLeave: () => void
+  onMinimize: () => void
+  onComposerSubmitted: () => void
+  onFocusChange: (focused: boolean) => void
+}): React.JSX.Element {
+  const card = props.card
+  return (
+    <div
+      data-testid="dscf-root"
+      data-phase={props.phase}
+      data-dscf-rev={resolveBuildRev()}
+      data-previewing={props.preview ? 'true' : 'false'}
+      onMouseOver={props.onHoverStart}
+      onMouseOut={props.onHoverOut}
       style={{
         position: 'fixed',
         left: '50%',
@@ -501,111 +724,36 @@ export function MiniComposerCard(props: MiniComposerProps): React.JSX.Element {
         color: 'var(--dsw-alias-label-primary)',
         boxShadow:
           'var(--dsw-alias-shadow-menu, 0 4px 16px rgba(0,0,0,.08)), 0 12px 32px rgba(0,0,0,.08)',
-        opacity: view.preview ? 0.3 : 1,
+        opacity: props.preview ? 0.3 : 1,
         transition: 'opacity .2s var(--ds-ease-in-out, ease)',
         display: 'flex',
         flexDirection: 'column',
         overflow: 'hidden',
       }}
     >
-      {phase !== 's0' ? (
-        <div
-          ref={headerRef}
-          data-testid="dscf-header"
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 4,
-            padding: '4px 8px',
-          }}
-        >
-          <button
-            type="button"
-            data-testid="dscf-minimize"
-            aria-label="收成悬浮球"
-            onClick={(): void =>
-              setViewSafe({ collapsed: true, preview: false })
-            }
-            style={headerBtnStyle}
-          >
-            —
-          </button>
-          <span
-            data-testid="dscf-title"
-            style={{
-              flex: '0 1 auto',
-              minWidth: 0,
-              maxWidth: '40%',
-              fontSize: 13,
-              lineHeight: '20px',
-              fontWeight: 500,
-              color: 'var(--dsw-alias-label-primary)',
-              whiteSpace: 'nowrap',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              userSelect: 'none',
-            }}
-          >
-            {props.title}
-          </span>
-          <div
-            data-testid="dscf-hotzone"
-            className={hotzoneClass}
-            onClick={onHotzoneClick}
-            onMouseMove={(event): void => {
-              if (!expandable) return
-              setTooltip({
-                x: event.clientX,
-                y: event.clientY,
-                label: tooltipLabel,
-              })
-            }}
-            onMouseLeave={(): void => setTooltip(null)}
-            style={{
-              flex: 1,
-              display: 'flex',
-              justifyContent: 'center',
-              padding: '6px 0',
-              userSelect: 'none',
-            }}
-          />
-          <button
-            type="button"
-            data-testid="dscf-fullscreen"
-            aria-label="退出全屏"
-            onClick={props.onExitFullscreen}
-            style={headerBtnStyle}
-          >
-            ⧉
-          </button>
-        </div>
+      {props.phase !== 's0' ? (
+        <MiniComposerHeader
+          title={card.title}
+          headerRef={props.headerRef}
+          expanded={props.expanded}
+          expandable={isExpandable(card)}
+          onHotzoneClick={props.onHotzoneClick}
+          onHotzoneMove={props.onHotzoneMove}
+          onHotzoneLeave={props.onHotzoneLeave}
+          onMinimize={props.onMinimize}
+          onExitFullscreen={card.onExitFullscreen}
+        />
       ) : null}
 
-      {tooltip !== null ? (
-        <div
-          data-testid="dscf-tooltip"
-          style={{
-            position: 'fixed',
-            left: tooltip.x + 12,
-            top: tooltip.y + 14,
-            padding: '3px 8px',
-            fontSize: 12,
-            lineHeight: '18px',
-            borderRadius: 'var(--dsw-radius-sm, 8px)',
-            border: '0.5px solid var(--dsw-alias-border-l2)',
-            background: 'var(--dsw-alias-bg-layer-1)',
-            color: 'var(--dsw-alias-label-primary)',
-            boxShadow:
-              'var(--dsw-alias-shadow-menu, 0 4px 16px rgba(0,0,0,.08))',
-            pointerEvents: 'none',
-            zIndex: 10,
-          }}
-        >
-          {tooltip.label}
-        </div>
+      {props.tooltip !== null ? (
+        <HotzoneTooltip
+          x={props.tooltip.x}
+          y={props.tooltip.y}
+          label={props.tooltip.label}
+        />
       ) : null}
 
-      {view.preview ? (
+      {props.preview ? (
         <div
           data-testid="dscf-preview"
           style={{
@@ -620,100 +768,147 @@ export function MiniComposerCard(props: MiniComposerProps): React.JSX.Element {
         </div>
       ) : null}
 
-      {expanded ? (
-        /* S2 对话态：官方 conversation.content 工厂（slots 复用裁决 1.30——经
-           shell.overlay 桥 portal 渲染，消息流/composer bar 官方子槽自供）；
-           1.28 复制件消息渲染与 S2 复制件输入区（SurrogateChatView + composerSeat
-           承载 SurrogateComposer）退役。S0/S1 简易态输入区仍为复制件（官方工厂
-           无裁剪缝——declaring-is-claiming 红线，见台账）。
-           1.34 布局融合：composer 与 chat-view 同一平面（工厂宿主单面承载，无
-           独立高度块），composer seat 分隔线按 DESIGN.md 令牌（styles.ts 注入）；
-           1.38 发送/流式后 chat-view 随内容渐进展开（不一步到顶），上限 = 标题栏
-           底部分隔线锚减顶缘留白（grownMaxHeight + factory-bridge GROW_RESERVE）。 */
-        <FactoryChatView
-          streaming={props.streaming}
-          grown={grown}
-          grownMaxHeight={grownMaxHeight}
-          maxHeightPx={maxHeightPx}
-          onFactoryUnmount={props.onS2FactoryUnmount}
+      {props.expanded ? (
+        <MiniComposerFactorySeat
+          card={card}
+          grown={props.grown}
+          grownMaxHeight={props.grownMaxHeight}
+          maxHeightPx={props.maxHeightPx}
         />
       ) : null}
 
-      {props.mention?.open === true ? (
-        <div
-          data-testid="dscf-mention"
-          role="listbox"
-          style={{
-            margin: '0 16px',
-            maxHeight: '30vh',
-            overflowY: 'auto',
-            borderRadius: 'var(--dsw-radius-md, 12px)',
-            border: '0.5px solid var(--dsw-alias-border-l2)',
-            background: 'var(--dsw-alias-bg-layer-1)',
-            boxShadow:
-              'var(--dsw-alias-shadow-menu, 0 4px 16px rgba(0,0,0,.08))',
-          }}
-        >
-          {props.mention.groups.map((group) => (
-            <div key={group.source}>
-              {group.items.map((item, index) => {
-                const highlighted =
-                  props.mention?.highlight !== null &&
-                  props.mention?.highlight?.source === group.source &&
-                  props.mention?.highlight?.index === index
-                return (
-                  <div
-                    key={item.name}
-                    role="option"
-                    aria-selected={highlighted}
-                    data-testid={`dscf-mention-item-${group.source}-${index}`}
-                    onClick={(): void =>
-                      props.mention?.onPick(group.source, index)
-                    }
-                    style={{
-                      padding: '4px 10px',
-                      fontSize: 13,
-                      lineHeight: '20px',
-                      cursor: 'pointer',
-                      background: highlighted
-                        ? 'var(--dsw-alias-bg-layer-2, rgba(0,0,0,.04))'
-                        : 'transparent',
-                      color: 'var(--dsw-alias-label-primary)',
-                      whiteSpace: 'nowrap',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                    }}
-                  >
-                    {item.label ?? item.name}
-                  </div>
-                )
-              })}
-            </div>
-          ))}
-        </div>
+      {card.mention?.open === true ? (
+        <MiniMentionList mention={card.mention} />
       ) : null}
 
-      {!expanded ? (
+      {!props.expanded ? (
         <div style={{ padding: '0 16px 12px' }}>
-          {/* 官方 InputBar/DraftEditor 复制件宿主（fix-12 用户裁决源码复制径）：
-              quote chip 原生原子渲染（Lexical ReferenceChipNode 装饰器 portal），发送钮/
-              输入形态与官方同源；S0/S1 简易态保留复制件径（官方工厂无裁剪缝——
-              declaring-is-claiming 红线）。S2 对话态输入区 = 工厂自带官方
-              conversation.composer.bar（1.30 slots 复用裁决）。 */}
-          {props.composer !== undefined ? (
-            <SurrogateComposer
-              face={props.composer}
-              subscribeSync={props.subscribeSync}
-              streaming={props.streaming}
-              onSubmitted={(): void =>
-                setViewSafe({ expanded: true, preview: false })
-              }
-              onFocusChange={setFocused}
-            />
-          ) : null}
+          <MiniComposerInputSeat
+            card={card}
+            onComposerSubmitted={props.onComposerSubmitted}
+            onFocusChange={props.onFocusChange}
+          />
         </div>
       ) : null}
     </div>
+  )
+}
+
+/** 一体卡替身组件（状态机本体——四态渲染子组件与交互 hooks 见下方拆分件）。 */
+export function MiniComposerCard(props: MiniComposerProps): React.JSX.Element {
+  const idleMs = props.idleMs ?? DEFAULT_IDLE_MS
+  const previewMs = props.previewMs ?? DEFAULT_PREVIEW_MS
+  const [view, setView] = useState<MiniComposerView>({
+    collapsed: false,
+    expanded: false,
+    preview: false,
+  })
+  const [focused, setFocused] = useState(false)
+  const [hovered, setHovered] = useState(false)
+  const [tooltip, setTooltip] = useState<HotzoneTooltipState | null>(null)
+
+  const phase = derivePhase(props, view)
+  const expandable = isExpandable(props)
+  const expanded = phase === 's2'
+
+  const { headerRef, grownMaxHeight, maxHeightPx } = useHeaderHeight(phase)
+
+  const [manualExpandSeq, setManualExpandSeq] = useState(0)
+  const manualExpand = useCallback((): void => {
+    setManualExpandSeq((seq) => seq + 1)
+  }, [])
+  const grown = useGrownTracking({
+    expanded,
+    messageCount: props.messages.length,
+    manualExpandSeq,
+  })
+  const unread = useUnreadTracking(view.collapsed, props.messages.length)
+  const collapsedNow = view.collapsed
+  useCollapseReporting(
+    collapsedNow,
+    props.reportCollapsed,
+    props.onCollapseFromCard,
+  )
+
+  // 1.47 引用自动展开：expandRequest 计数变化（收起替身收到「添加到会话」插入成功
+  // 信号）→ 直接回卡片输入态（跳过球态中间步，chip 落稿可见）；计数不变不动作。
+  const expandSeq = props.expandRequest ?? 0
+
+  const setViewSafe = useCallback<ViewPatcher>((patch) => {
+    setView((prev) => ({ ...prev, ...patch }))
+  }, [])
+
+  useEffect(() => {
+    if (expandSeq > 0)
+      setViewSafe({ collapsed: false, expanded: false, preview: false })
+  }, [expandSeq, setViewSafe])
+
+  const idle = isIdleEligible(props, focused, hovered)
+  useIdleCollapse({
+    collapsed: view.collapsed,
+    preview: view.preview,
+    idle,
+    idleMs,
+    previewMs,
+    setViewSafe,
+  })
+  useEscapeCollapse({
+    collapsed: view.collapsed,
+    expanded: view.expanded,
+    mentionOpen: props.mention?.open === true,
+    setViewSafe,
+  })
+
+  // 标题栏热区点击（可展开判定 = 消息流非空；不可展开纯展示零动作）。
+  const onHotzoneClick = useCallback((): void => {
+    if (!expandable) return
+    if (!view.expanded) manualExpand()
+    setViewSafe({ expanded: !view.expanded, preview: false })
+  }, [expandable, view.expanded, manualExpand, setViewSafe])
+
+  if (collapsedNow) {
+    return (
+      <MiniComposerBall
+        streaming={props.streaming}
+        unread={unread}
+        expandable={expandable}
+        onOpen={(openExpanded): void =>
+          setViewSafe({
+            collapsed: false,
+            expanded: openExpanded,
+            preview: false,
+          })
+        }
+      />
+    )
+  }
+
+  return (
+    <MiniComposerCardBody
+      card={props}
+      phase={phase}
+      expanded={expanded}
+      preview={view.preview}
+      grown={grown}
+      grownMaxHeight={grownMaxHeight}
+      maxHeightPx={maxHeightPx}
+      headerRef={headerRef}
+      tooltip={tooltip}
+      onHoverStart={(): void => setHovered(true)}
+      onHoverOut={(event): void => {
+        if (event.currentTarget.contains(event.relatedTarget as Node | null))
+          return
+        setHovered(false)
+      }}
+      onHotzoneClick={onHotzoneClick}
+      onHotzoneMove={(x, y, label): void => setTooltip({ x, y, label })}
+      onHotzoneLeave={(): void => setTooltip(null)}
+      onMinimize={(): void => setViewSafe({ collapsed: true, preview: false })}
+      onComposerSubmitted={(): void =>
+        setViewSafe({ expanded: true, preview: false })
+      }
+      onFocusChange={setFocused}
+    />
   )
 }
 

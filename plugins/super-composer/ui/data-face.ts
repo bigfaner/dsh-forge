@@ -281,6 +281,370 @@ function bindingOf(services: DataFaceServices): SessionBinding | undefined {
   }
 }
 
+/** 历史分页排水器（单飞闩锁 + 有界上界——防重入拉页）。 */
+function createHistoryDrainer(): (binding: SessionBinding) => void {
+  let inFlight = false
+  const MAX_PAGES = 20
+  return (binding) => {
+    if (inFlight) return
+    const loadOlder = binding.session.loadOlder
+    if (typeof loadOlder !== 'function') return
+    inFlight = true
+    void (async () => {
+      try {
+        for (let page = 0; page < MAX_PAGES; page++) {
+          if (binding.eventSource.getSnapshot().hasMore !== true) return
+          await loadOlder()
+        }
+      } catch {
+        // fail-soft：loadOlder 失败（快照 openState/loadingOlder 承载）只降本面
+      } finally {
+        inFlight = false
+      }
+    })()
+  }
+}
+
+/** 每会话源订阅枢纽状态（分源挂载判据 + binding 身份 + sessions.list 独立退订）。 */
+interface SubscriptionHubState {
+  inputOffs: Set<() => void>
+  stateSubAttached: boolean
+  menuSubAttached: boolean
+  eventSourceSubAttached: boolean
+  attachedBinding: SessionBinding | undefined
+  listOff: (() => void) | undefined
+}
+
+function detachSessionSubsOf(state: SubscriptionHubState): void {
+  for (const off of state.inputOffs) {
+    try {
+      off()
+    } catch {
+      // fail-soft
+    }
+  }
+  state.inputOffs.clear()
+  state.stateSubAttached = false
+  state.menuSubAttached = false
+  state.eventSourceSubAttached = false
+}
+
+/** input state store 订阅补挂（conversation 晚序 = 下一轮重试）。 */
+function attachStateSubOf(
+  services: DataFaceServices,
+  state: SubscriptionHubState,
+  listener: () => void,
+): void {
+  if (state.stateSubAttached) return
+  const store = faceOf(services)?.state
+  if (store?.subscribe === undefined) return
+  try {
+    const off = store.subscribe(listener)
+    if (typeof off === 'function') state.inputOffs.add(off)
+    state.stateSubAttached = true
+  } catch {
+    // fail-soft（下一轮重试）
+  }
+}
+
+/** mention menu store 订阅补挂（sessionOf 可因会话在留态抛，服务就绪后重试可达）。 */
+function attachMenuSubOf(
+  services: DataFaceServices,
+  state: SubscriptionHubState,
+  binding: SessionBinding,
+  listener: () => void,
+): void {
+  if (state.menuSubAttached) return
+  const triggers = services.inputTriggers
+  if (triggers === undefined) return
+  try {
+    const sessionOf = triggers.sessionOf
+    const menu =
+      typeof sessionOf === 'function' ? sessionOf(binding.ctx)?.menu : undefined
+    if (typeof menu?.subscribe !== 'function') return
+    const off = menu.subscribe(listener)
+    if (typeof off === 'function') state.inputOffs.add(off)
+    state.menuSubAttached = true
+  } catch {
+    // fail-soft（下一轮重试）
+  }
+}
+
+/** eventSource 订阅补挂（binding 面漂移 = 下一轮重试）。 */
+function attachEventSourceSubOf(
+  state: SubscriptionHubState,
+  binding: SessionBinding,
+  listener: () => void,
+): void {
+  if (state.eventSourceSubAttached) return
+  try {
+    const off = binding.eventSource.subscribe(listener)
+    if (typeof off === 'function') state.inputOffs.add(off)
+    state.eventSourceSubAttached = true
+  } catch {
+    // fail-soft（下一轮重试）
+  }
+}
+
+/** 每会话源订阅挂载（binding 身份切换摘旧重挂；返回 = 各源全部挂上）。 */
+function attachSessionSubsOf(
+  services: DataFaceServices,
+  state: SubscriptionHubState,
+  listener: () => void,
+): boolean {
+  const binding = bindingOf(services)
+  if (binding === undefined) return false
+  if (state.attachedBinding !== undefined && state.attachedBinding !== binding)
+    detachSessionSubsOf(state)
+  state.attachedBinding = binding
+  attachStateSubOf(services, state, listener)
+  attachMenuSubOf(services, state, binding, listener)
+  attachEventSourceSubOf(state, binding, listener)
+  return (
+    state.stateSubAttached &&
+    state.menuSubAttached &&
+    state.eventSourceSubAttached
+  )
+}
+
+/** sessions.list 订阅恒挂 + 每会话源补挂（会话后到——挂载时 binding 缺席也要在
+ * 会话在留后扇出重渲染并补挂每会话源订阅）。 */
+function onSourcesOf(
+  services: DataFaceServices,
+  state: SubscriptionHubState,
+  listener: () => void,
+  isDisposed: () => boolean,
+): void {
+  try {
+    const list = services.sessions?.list
+    if (typeof list?.subscribe === 'function') {
+      const off = list.subscribe(() => {
+        // 摘旧重挂不得在 sessions.list 通知循环内同步进行——循环内触发会话 scope
+        // 解析/每会话 store 订阅变更会与官方 list-change applier 交织，真机实测
+        // Maximum call stack 递归爆栈；出循环微任务执行，语义不变（list 扇出仍是
+        // 变更后必达）。
+        queueMicrotask(() => {
+          // dispose 后已排队微任务仍会重挂订阅并对已 unmount root 调 listener →
+          // render——微任务体首行 disposed 守卫（Root cause: 微任务延迟体与 dispose
+          // 无 happens-before，出循环重挂决策必须在执行时点复核存活态）。
+          if (isDisposed()) return
+          attachSessionSubsOf(services, state, listener)
+          listener()
+        })
+      })
+      // list 退订走独立生命周期（不入 inputOffs——会话切换摘旧订阅时不得摘掉 list
+      // 扇出源，且 detach 可发生在 list 通知回调内）
+      if (typeof off === 'function') state.listOff = off
+    }
+  } catch {
+    // fail-soft
+  }
+  attachSessionSubsOf(services, state, listener)
+}
+
+/** 每会话源订阅枢纽（state/menu/eventSource 分源挂载 + binding 身份切换摘旧重挂）。 */
+function createSubscriptionHub(
+  services: DataFaceServices,
+  isDisposed: () => boolean,
+): {
+  attach(listener: () => void): boolean
+  detachSessionSubs(): void
+  forgetBinding(): void
+  detachList(): void
+  onSources(listener: () => void): void
+} {
+  const state: SubscriptionHubState = {
+    inputOffs: new Set(),
+    stateSubAttached: false,
+    menuSubAttached: false,
+    eventSourceSubAttached: false,
+    attachedBinding: undefined,
+    listOff: undefined,
+  }
+  return {
+    attach: (listener) => attachSessionSubsOf(services, state, listener),
+    detachSessionSubs: () => detachSessionSubsOf(state),
+    forgetBinding: () => {
+      state.attachedBinding = undefined
+    },
+    detachList: () => {
+      try {
+        state.listOff?.()
+      } catch {
+        // fail-soft
+      }
+      state.listOff = undefined
+    },
+    onSources: (listener) => onSourcesOf(services, state, listener, isDisposed),
+  }
+}
+
+function draftProjectionOf(services: DataFaceServices): {
+  readonly draft: string
+  readonly chipCount: number
+} {
+  const state = readState(services)
+  const draft = state?.draft ?? ''
+  // chip 计数双源（复制件切换后官方 editor 不再承载替身 chips）：官方 occurrences
+  // 在场取官方；替身本地 chip 的机器侧痕迹 = 草稿内引用 token（quote-reference
+  // 序列化形状）计数——两源取大（同草稿机，不会双计同一 chip）。
+  const tokenCount = splitQuoteSegments(draft).filter(
+    (s) => s.kind === 'quote',
+  ).length
+  return {
+    draft,
+    chipCount: Math.max(state?.occurrences?.length ?? 0, tokenCount),
+  }
+}
+
+function setDraftOf(services: DataFaceServices, text: string): void {
+  try {
+    faceOf(services)?.setDraft(text)
+  } catch {
+    // fail-soft
+  }
+}
+
+function insertTextOf(
+  services: DataFaceServices,
+  text: string,
+  span: TokenSpan,
+): boolean {
+  const bail = services.bail
+  const binding = bindingOf(services)
+  if (bail === undefined || binding === undefined) return false
+  try {
+    return (
+      bail(binding.ctx, SLASH_INPUT_INSERT_TEXT_EVENT, { text, span }) === true
+    )
+  } catch {
+    return false
+  }
+}
+
+function submitOf(
+  services: DataFaceServices,
+  mode?: Parameters<SessionInput['submit']>[0],
+  source?: Parameters<SessionInput['submit']>[1],
+): void {
+  try {
+    faceOf(services)?.submit(mode, source)
+  } catch {
+    // fail-soft
+  }
+}
+
+function streamProjectionOf(
+  services: DataFaceServices,
+  drain: (binding: SessionBinding) => void,
+): {
+  readonly messages: readonly MiniComposerMessage[]
+  readonly streaming: boolean
+} {
+  const binding = bindingOf(services)
+  if (binding === undefined) return { messages: [], streaming: false }
+  let window: SessionEventWindow
+  try {
+    window = binding.eventSource.getSnapshot()
+  } catch {
+    return { messages: [], streaming: false }
+  }
+  // 窗口有界（官方 follow 开场快照截尾 maxMessages=500/turnWindow，hasMore=true =
+  // 仍有更早 durable 历史）——经 binding.session.loadOlder 官方动词按页 prepend
+  // 补齐（fire-and-forget，每页发布驱动既有订阅重渲染），对齐官方 ChatView 取数面。
+  // session 面缺席 = 静默跳过（仅投影当前窗口）。
+  if (window.hasMore === true) drain(binding)
+  return projectEventWindow(window)
+}
+
+function titleProjectionOf(services: DataFaceServices): string {
+  try {
+    return sessionTitleOf(services.sessions?.list)
+  } catch {
+    return ''
+  }
+}
+
+function mentionOf(
+  services: DataFaceServices,
+): InputTriggerController | undefined {
+  const binding = bindingOf(services)
+  const triggers = services.inputTriggers
+  if (binding === undefined || triggers === undefined) return undefined
+  try {
+    const sessionOf = triggers.sessionOf
+    if (typeof sessionOf !== 'function') return undefined
+    return sessionOf(binding.ctx)
+  } catch {
+    return undefined
+  }
+}
+
+function trackMentionOf(
+  services: DataFaceServices,
+  draft: string,
+  caret: number,
+): void {
+  const controller = mentionOf(services)
+  if (controller === undefined) return
+  const state = readState(services)
+  if (state === undefined) return
+  try {
+    controller.track(
+      draft,
+      caret,
+      { tier: trackGuardOf(state.phase) },
+      state.draftRev,
+    )
+  } catch {
+    // fail-soft
+  }
+}
+
+/** 草稿插入原生引用 chip（官方 bail slash/input-insert-reference 径——语义详见
+ * SuperComposerDataFace.insertReference 契约注释）。 */
+function insertReferenceOf(
+  services: DataFaceServices,
+  reference: ReferenceInsert,
+  span?: TokenSpan,
+): boolean {
+  const binding = bindingOf(services)
+  const face = faceOf(services)
+  const bail = services.bail
+  if (binding === undefined || face === undefined || bail === undefined)
+    return false
+  const before = readState(services)
+  if (before === undefined) return false
+  let applied: true | undefined
+  try {
+    applied = bail(binding.ctx, SLASH_INPUT_INSERT_REFERENCE_EVENT, {
+      reference,
+      span: span ?? tailSpanOf(before),
+    })
+  } catch {
+    return false
+  }
+  if (applied !== true) {
+    // 漂移症状级复核：返回值漂移但插入事实已落 = 同判成功。
+    let after: InputState | undefined
+    try {
+      after = face.state?.getSnapshot()
+    } catch {
+      return false
+    }
+    if (
+      after === undefined ||
+      !referenceApplied(before, after, reference.clipboardText)
+    )
+      return false
+  }
+  // 无还焦（fix-31）：官方 facade.insertReference 契约不含 focus（ui-conversation
+  // facade 逐条核销——纯插入动词，还焦是 pick 路径自己的事，index.ts 添加到对话径
+  // 自带 input.focus）。替身删除径经此重物化时，还焦会在键击中把 activeElement 从
+  // 替身输入面抢到官方 composer——后续 Backspace 落官方面，替身 chip 边界删除被吞。
+  return true
+}
+
 /**
  * 替身数据面组装：全部操作经活跃会话 binding.ctx 寻址的官方 SessionInput facade，
  * 全部投影读同一 state 快照店与同一 eventSource。服务缺席 / 会话未在留 / 面漂移 =
@@ -289,301 +653,40 @@ function bindingOf(services: DataFaceServices): SessionBinding | undefined {
 export function createSuperComposerDataFace(
   services: DataFaceServices,
 ): SuperComposerDataFace {
-  const inputOffs = new Set<() => void>()
+  const drain = createHistoryDrainer()
   let disposed = false
-  // 每会话源订阅分源判据（Root cause: 会话与 conversation 服务均可能晚于挂载 provide
-  // ——单标志会把「首次补挂失败」误判为已挂，受控值投影/mention 菜单永不重渲染。
-  // state/menu 依赖 conversation —— 由 syncSubscriptions 重试补挂直至各源挂上）
-  let stateSubAttached = false
-  let menuSubAttached = false
-  let eventSourceSubAttached = false
-  // 每会话订阅的 binding 身份：活跃会话变更（sessions.list 主会话切换 ∨ 同 id 会话
-  // scope 重物化铸造新 binding）时，旧会话的 state/menu/eventSource store 永不再发布
-  // 当前会话的事实——须摘旧重挂，单标志闩锁会把替身钉死在首会话的 store 上（chip 行/
-  // 草稿投影「冻结」假象；官方 DOM 绑定链本身健康，face 与可见编辑器同代纪）。
-  let attachedBinding: SessionBinding | undefined
-  // sessions.list 订阅退订（生命周期级——不在会话切换摘除面：detach 时或正处在 list
-  // 通知回调内，摘自身通知源不安全且会断掉后续会话变更扇出）
-  let listOff: (() => void) | undefined
-  // 历史分页单飞闩锁 + 有界上界（防重入拉页；20 页 = 官方 loadOlder 每页 ≥50 条的
-  // 上万条余量，超界收敛为只投影当前窗口）
-  let drainInFlight = false
-  const DRAIN_MAX_PAGES = 20
-  const drainHistory = (binding: SessionBinding): void => {
-    if (drainInFlight) return
-    const loadOlder = binding.session.loadOlder
-    if (typeof loadOlder !== 'function') return
-    drainInFlight = true
-    void (async () => {
-      try {
-        for (let page = 0; page < DRAIN_MAX_PAGES; page++) {
-          if (binding.eventSource.getSnapshot().hasMore !== true) return
-          await loadOlder()
-        }
-      } catch {
-        // fail-soft：loadOlder 失败（快照 openState/loadingOlder 承载）只降本面
-      } finally {
-        drainInFlight = false
-      }
-    })()
-  }
-
-  const detachSessionSubs = (): void => {
-    for (const off of inputOffs) {
-      try {
-        off()
-      } catch {
-        // fail-soft
-      }
-    }
-    inputOffs.clear()
-    stateSubAttached = false
-    menuSubAttached = false
-    eventSourceSubAttached = false
-  }
-
-  const attachSessionSubs = (listener: () => void): boolean => {
-    const binding = bindingOf(services)
-    if (binding === undefined) return false
-    if (attachedBinding !== undefined && attachedBinding !== binding)
-      detachSessionSubs()
-    attachedBinding = binding
-    if (!stateSubAttached) {
-      const state = faceOf(services)?.state
-      if (state?.subscribe !== undefined) {
-        try {
-          const off = state.subscribe(listener)
-          if (typeof off === 'function') inputOffs.add(off)
-          stateSubAttached = true
-        } catch {
-          // fail-soft（下一轮重试）
-        }
-      }
-    }
-    if (!menuSubAttached) {
-      const triggers = services.inputTriggers
-      if (triggers !== undefined) {
-        try {
-          const sessionOf = triggers.sessionOf
-          const menu =
-            typeof sessionOf === 'function'
-              ? sessionOf(binding.ctx)?.menu
-              : undefined
-          if (typeof menu?.subscribe === 'function') {
-            const off = menu.subscribe(listener)
-            if (typeof off === 'function') inputOffs.add(off)
-            menuSubAttached = true
-          }
-        } catch {
-          // fail-soft（下一轮重试——sessionOf 可因会话在留态抛，服务就绪后重试可达）
-        }
-      }
-    }
-    if (!eventSourceSubAttached) {
-      try {
-        const off = binding.eventSource.subscribe(listener)
-        if (typeof off === 'function') inputOffs.add(off)
-        eventSourceSubAttached = true
-      } catch {
-        // fail-soft（下一轮重试）
-      }
-    }
-    return stateSubAttached && menuSubAttached && eventSourceSubAttached
-  }
-
-  const onSources = (listener: () => void): void => {
-    // sessions.list 订阅恒挂（会话后到——挂载时 binding 缺席也要在会话在留后扇出
-    // 重渲染并补挂每会话源订阅）
-    try {
-      const list = services.sessions?.list
-      if (typeof list?.subscribe === 'function') {
-        const off = list.subscribe(() => {
-          // 摘旧重挂不得在 sessions.list 通知循环内同步进行——循环内触发会话 scope
-          // 解析/每会话 store 订阅变更会与官方 list-change applier 交织，真机实测
-          // Maximum call stack 递归爆栈；出循环微任务执行，语义不变（list 扇出仍是
-          // 变更后必达）。
-          queueMicrotask(() => {
-            // dispose 后已排队微任务仍会重挂订阅并对已 unmount root 调 listener →
-            // render——微任务体首行 disposed 守卫（Root cause: 微任务延迟体与 dispose
-            // 无 happens-before，出循环重挂决策必须在执行时点复核存活态）。
-            if (disposed) return
-            attachSessionSubs(listener)
-            listener()
-          })
-        })
-        // list 退订走独立生命周期（不入 inputOffs——会话切换摘旧订阅时不得摘掉 list
-        // 扇出源，且 detach 可发生在 list 通知回调内）
-        if (typeof off === 'function') listOff = off
-      }
-    } catch {
-      // fail-soft
-    }
-    attachSessionSubs(listener)
-  }
-
+  const hub = createSubscriptionHub(services, () => disposed)
   return {
     activeBinding: () => bindingOf(services),
-    draftProjection() {
-      const state = readState(services)
-      const draft = state?.draft ?? ''
-      // chip 计数双源（复制件切换后官方 editor 不再承载替身 chips）：官方 occurrences
-      // 在场取官方；替身本地 chip 的机器侧痕迹 = 草稿内引用 token（quote-reference
-      // 序列化形状）计数——两源取大（同草稿机，不会双计同一 chip）。
-      const tokenCount = splitQuoteSegments(draft).filter(
-        (s) => s.kind === 'quote',
-      ).length
-      return {
-        draft,
-        chipCount: Math.max(state?.occurrences?.length ?? 0, tokenCount),
-      }
-    },
-    inputState() {
-      return readState(services)
-    },
-    setDraft(text) {
-      try {
-        faceOf(services)?.setDraft(text)
-      } catch {
-        // fail-soft
-      }
-    },
-    insertReference(reference, span) {
-      const binding = bindingOf(services)
-      const face = faceOf(services)
-      const bail = services.bail
-      if (binding === undefined || face === undefined || bail === undefined)
-        return false
-      const before = readState(services)
-      if (before === undefined) return false
-      let applied: true | undefined
-      try {
-        applied = bail(binding.ctx, SLASH_INPUT_INSERT_REFERENCE_EVENT, {
-          reference,
-          span: span ?? tailSpanOf(before),
-        })
-      } catch {
-        return false
-      }
-      if (applied !== true) {
-        // 漂移症状级复核：返回值漂移但插入事实已落 = 同判成功。
-        let after: InputState | undefined
-        try {
-          after = face.state?.getSnapshot()
-        } catch {
-          return false
-        }
-        if (
-          after === undefined ||
-          !referenceApplied(before, after, reference.clipboardText)
-        )
-          return false
-      }
-      // 无还焦（fix-31）：官方 facade.insertReference 契约不含 focus（ui-conversation
-      // facade 逐条核销——纯插入动词，还焦是 pick 路径自己的事，index.ts 添加到对话径
-      // 自带 input.focus）。替身删除径经此重物化时，还焦会在键击中把 activeElement 从
-      // 替身输入面抢到官方 composer——后续 Backspace 落官方面，替身 chip 边界删除被吞。
-      return true
-    },
-    insertText(text, span) {
-      const bail = services.bail
-      const binding = bindingOf(services)
-      if (bail === undefined || binding === undefined) return false
-      try {
-        return (
-          bail(binding.ctx, SLASH_INPUT_INSERT_TEXT_EVENT, { text, span }) ===
-          true
-        )
-      } catch {
-        return false
-      }
-    },
-    submit(mode, source) {
-      try {
-        faceOf(services)?.submit(mode, source)
-      } catch {
-        // fail-soft
-      }
-    },
-    streamProjection() {
-      const binding = bindingOf(services)
-      if (binding === undefined) return { messages: [], streaming: false }
-      let window: SessionEventWindow
-      try {
-        window = binding.eventSource.getSnapshot()
-      } catch {
-        return { messages: [], streaming: false }
-      }
-      // 窗口有界（官方 follow 开场快照截尾 maxMessages=500/turnWindow，hasMore=true =
-      // 仍有更早 durable 历史）——经 binding.session.loadOlder 官方动词按页 prepend
-      // 补齐（fire-and-forget，每页发布驱动既有订阅重渲染），对齐官方 ChatView 取数面。
-      // session 面缺席 = 静默跳过（仅投影当前窗口）。
-      if (window.hasMore === true) drainHistory(binding)
-      return projectEventWindow(window)
-    },
-    titleProjection() {
-      try {
-        return sessionTitleOf(services.sessions?.list)
-      } catch {
-        return ''
-      }
-    },
-    mention() {
-      const binding = bindingOf(services)
-      const triggers = services.inputTriggers
-      if (binding === undefined || triggers === undefined) return undefined
-      try {
-        const sessionOf = triggers.sessionOf
-        if (typeof sessionOf !== 'function') return undefined
-        return sessionOf(binding.ctx)
-      } catch {
-        return undefined
-      }
-    },
-    trackMention(draft, caret) {
-      const controller =
-        services.inputTriggers === undefined ? undefined : this.mention()
-      if (controller === undefined) return
-      const state = readState(services)
-      if (state === undefined) return
-      try {
-        controller.track(
-          draft,
-          caret,
-          { tier: trackGuardOf(state.phase) },
-          state.draftRev,
-        )
-      } catch {
-        // fail-soft
-      }
-    },
+    draftProjection: () => draftProjectionOf(services),
+    inputState: () => readState(services),
+    setDraft: (text) => setDraftOf(services, text),
+    insertReference: (reference, span) =>
+      insertReferenceOf(services, reference, span),
+    insertText: (text, span) => insertTextOf(services, text, span),
+    submit: (mode, source) => submitOf(services, mode, source),
+    streamProjection: () => streamProjectionOf(services, drain),
+    titleProjection: () => titleProjectionOf(services),
+    mention: () => mentionOf(services),
+    trackMention: (draft, caret) => trackMentionOf(services, draft, caret),
     subscribe(listener) {
       if (disposed) return () => undefined
-      onSources(listener)
+      hub.onSources(listener)
       return () => {
-        detachSessionSubs()
-        attachedBinding = undefined
-        try {
-          listOff?.()
-        } catch {
-          // fail-soft
-        }
-        listOff = undefined
+        hub.detachSessionSubs()
+        hub.forgetBinding()
+        hub.detachList()
       }
     },
     syncSubscriptions(listener) {
       if (disposed) return true
-      return attachSessionSubs(listener)
+      return hub.attach(listener)
     },
     dispose() {
       disposed = true
-      detachSessionSubs()
-      attachedBinding = undefined
-      try {
-        listOff?.()
-      } catch {
-        // fail-soft
-      }
-      listOff = undefined
+      hub.detachSessionSubs()
+      hub.forgetBinding()
+      hub.detachList()
     },
   }
 }

@@ -569,6 +569,118 @@ function bindSnapshot<T>(store: ObservableSnapshot<T>): SnapshotHook<T> {
     selector(useSyncExternalStore(store.subscribe, store.getSnapshot))
 }
 
+const surrogateUseProjection: UseProjection = Object.assign(
+  <K extends keyof SessionProjectionMap & string>(
+    _key: K,
+  ): SessionProjectionMap[K] | undefined => undefined,
+  <K extends keyof SessionProjectionMap & string, S>(
+    _key: K,
+    select: (value: SessionProjectionMap[K] | undefined) => S,
+  ): S => select(undefined),
+)
+
+interface SurrogateStubStores {
+  readonly busyEnter: SnapshotStore<typeof DEFAULT_BUSY_ENTER_BEHAVIOR>
+  readonly fileUploads: SnapshotStore<
+    Readonly<Record<string, { readonly status?: string }>>
+  >
+  readonly notices: SnapshotStore<null>
+  readonly lexicon: SnapshotStore<ReadonlyMap<'/' | '@', readonly string[]>>
+  readonly menuLauncher: SnapshotStore<string | null>
+  readonly stopShortcut: SnapshotStore<readonly string[]>
+}
+
+function useSurrogateStubStores(): SurrogateStubStores {
+  const busyEnter = useMemo(
+    () => createSnapshotStore(DEFAULT_BUSY_ENTER_BEHAVIOR),
+    [],
+  )
+  const fileUploads = useMemo(
+    () =>
+      createSnapshotStore<
+        Readonly<Record<string, { readonly status?: string }>>
+      >({}),
+    [],
+  )
+  const notices = useMemo(() => createSnapshotStore<null>(null), [])
+  const lexicon = useMemo(
+    () =>
+      createSnapshotStore<ReadonlyMap<'/' | '@', readonly string[]>>(new Map()),
+    [],
+  )
+  const menuLauncher = useMemo(
+    () => createSnapshotStore<string | null>(null),
+    [],
+  )
+  const stopShortcut = useMemo(
+    () => createSnapshotStore<readonly string[]>([]),
+    [],
+  )
+  return {
+    busyEnter,
+    fileUploads,
+    notices,
+    lexicon,
+    menuLauncher,
+    stopShortcut,
+  }
+}
+
+function barPropsOf(
+  model: SurrogateComposerModel,
+  sessionStore: SnapshotStore<SessionFacts>,
+  stubs: SurrogateStubStores,
+): ComposerBarProps {
+  return {
+    useSession: bindSnapshot(sessionStore),
+    useInput: (selector) =>
+      selector(useSyncExternalStore(model.subscribeStore, model.getInputState)),
+    inputActions: model.inputActions,
+    keyboard: model.keyboard,
+    addFiles: undefined,
+    removeAttachment: undefined,
+    resolveDraftAttachments: undefined,
+    retryFileUpload: undefined,
+    // rc.5 InputBar 挂载期注册文档级 paste 路由——替身无附件域，给空路由桩
+    //（零注册零撤销，路由选举永不命中替身）。
+    registerFileIntake: () => () => undefined,
+    toggleCommandMenu: undefined,
+    stop: undefined,
+    // rc.5 retry 主钮（对失败 turn 重发）——替身无 retry 域 = undefined
+    //（InputBar 官方降级路径：primaryRetries 恒 false，不出现 Continue 形态）。
+    retry: undefined,
+    hooks: {
+      stopShortcut: stubs.stopShortcut,
+      busyEnter: stubs.busyEnter,
+      fileUploads: stubs.fileUploads,
+      notices: stubs.notices,
+      lexicon: stubs.lexicon,
+      menuLauncher: stubs.menuLauncher,
+    },
+    renderSlot: () => null,
+    // rc.5 权限读取——替身无权限域，恒 undefined（InputBar 口径：undefined = 不拒绝，
+    // Send/Stop/文件入口不因权限缺席而禁用）。
+    useAccess: () => undefined,
+    useProjection: surrogateUseProjection,
+    useBusyEnter: bindSnapshot(stubs.busyEnter),
+    useFileUploads: bindSnapshot(stubs.fileUploads),
+    useNotices: bindSnapshot(stubs.notices),
+    useLexicon: bindSnapshot(stubs.lexicon),
+    useMenuLauncher: bindSnapshot(stubs.menuLauncher),
+    useStopShortcut: bindSnapshot(stubs.stopShortcut),
+    t: surrogateTranslate,
+    sessionId: undefined,
+    variant: 'composer',
+    occurrence: 'main',
+    disabled: false,
+    blocked: undefined,
+    workspacePickerOpen: false,
+    onRequestWorkspace: undefined,
+    placeholder: undefined,
+    accessory: undefined,
+  }
+}
+
 /** 替身输入区组件：复制件 InputBar 的完整宿主（composer 胶水——唯一自建 React 面）。 */
 export function SurrogateComposer(props: {
   /** 专用数据面实例（挂载方为替身创建——单订阅者契约） */
@@ -603,89 +715,8 @@ export function SurrogateComposer(props: {
   useEffect(() => {
     sessionStore.set(model.sessionFacts())
   }, [model, sessionStore, streaming])
-  const stubNotices = useMemo(() => createSnapshotStore<null>(null), [])
-  const stubMenuLauncher = useMemo(
-    () => createSnapshotStore<string | null>(null),
-    [],
-  )
-  const stubStopShortcut = useMemo(
-    () => createSnapshotStore<readonly string[]>([]),
-    [],
-  )
-  const stubFileUploads = useMemo(
-    () =>
-      createSnapshotStore<
-        Readonly<Record<string, { readonly status?: string }>>
-      >({}),
-    [],
-  )
-  const stubLexicon = useMemo(
-    () =>
-      createSnapshotStore<ReadonlyMap<'/' | '@', readonly string[]>>(new Map()),
-    [],
-  )
-  const busyEnter = useMemo(
-    () => createSnapshotStore(DEFAULT_BUSY_ENTER_BEHAVIOR),
-    [],
-  )
-  const useProjection = useMemo((): UseProjection => {
-    const bare = <K extends keyof SessionProjectionMap & string>(
-      _key: K,
-    ): SessionProjectionMap[K] | undefined => undefined
-    const selected = <K extends keyof SessionProjectionMap & string, S>(
-      _key: K,
-      select: (value: SessionProjectionMap[K] | undefined) => S,
-    ): S => select(undefined)
-    return Object.assign(bare, selected)
-  }, [])
-  const barProps: ComposerBarProps = {
-    useSession: bindSnapshot(sessionStore),
-    useInput: (selector) =>
-      selector(useSyncExternalStore(model.subscribeStore, model.getInputState)),
-    inputActions: model.inputActions,
-    keyboard: model.keyboard,
-    addFiles: undefined,
-    removeAttachment: undefined,
-    resolveDraftAttachments: undefined,
-    retryFileUpload: undefined,
-    // rc.5 InputBar 挂载期注册文档级 paste 路由——替身无附件域，给空路由桩
-    //（零注册零撤销，路由选举永不命中替身）。
-    registerFileIntake: () => () => undefined,
-    toggleCommandMenu: undefined,
-    stop: undefined,
-    // rc.5 retry 主钮（对失败 turn 重发）——替身无 retry 域 = undefined
-    //（InputBar 官方降级路径：primaryRetries 恒 false，不出现 Continue 形态）。
-    retry: undefined,
-    hooks: {
-      stopShortcut: stubStopShortcut,
-      busyEnter,
-      fileUploads: stubFileUploads,
-      notices: stubNotices,
-      lexicon: stubLexicon,
-      menuLauncher: stubMenuLauncher,
-    },
-    renderSlot: () => null,
-    // rc.5 权限读取——替身无权限域，恒 undefined（InputBar 口径：undefined = 不拒绝，
-    // Send/Stop/文件入口不因权限缺席而禁用）。
-    useAccess: () => undefined,
-    useProjection,
-    useBusyEnter: bindSnapshot(busyEnter),
-    useFileUploads: bindSnapshot(stubFileUploads),
-    useNotices: bindSnapshot(stubNotices),
-    useLexicon: bindSnapshot(stubLexicon),
-    useMenuLauncher: bindSnapshot(stubMenuLauncher),
-    useStopShortcut: bindSnapshot(stubStopShortcut),
-    t: surrogateTranslate,
-    sessionId: undefined,
-    variant: 'composer',
-    occurrence: 'main',
-    disabled: false,
-    blocked: undefined,
-    workspacePickerOpen: false,
-    onRequestWorkspace: undefined,
-    placeholder: undefined,
-    accessory: undefined,
-  }
+  const stubs = useSurrogateStubStores()
+  const barProps = barPropsOf(model, sessionStore, stubs)
   return (
     // 作用域锚（bundle 层给复制件 CSS 加 [data-dscf-official-input] 前缀——官方类名
     // .card/.root 等过于通用，全局注入会碰撞宿主样式）

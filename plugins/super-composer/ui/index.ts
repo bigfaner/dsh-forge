@@ -29,6 +29,8 @@ import {
   createSuperComposerDataFace,
   mentionMenuOf,
   miniComposerPropsOf,
+  type DataFaceServices,
+  type SuperComposerDataFace,
 } from './data-face.js'
 import { installFactoryBridge } from './factory-bridge.js'
 import {
@@ -210,6 +212,198 @@ export function rebindMainComposerRoot(
   return false
 }
 
+/** conversation.input.for 切片（消费点现查——服务缺席/形状漂移 = undefined）。 */
+function conversationInputOf(
+  ctx: Context,
+): (actx: Context) => SessionInput | undefined {
+  return (actx) => {
+    try {
+      return ctx.get('conversation', false)?.input.for(actx) ?? undefined
+    } catch {
+      return undefined
+    }
+  }
+}
+
+/**
+ * inputTriggers 惰性切片（服务 provide 晚序可达分钟级——挂载期一次性捕获会把
+ * undefined 永久焊死在数据面上；每调用时点经 ctx.get 现查，sessionOf 内 fail-soft）。
+ */
+function inputTriggersSliceOf(
+  ctx: Context,
+): NonNullable<DataFaceServices['inputTriggers']> {
+  return {
+    sessionOf: (actx) => {
+      const service = ctx.get('inputTriggers', false)
+      if (service === undefined) return undefined
+      try {
+        return service.sessionOf(actx)
+      } catch {
+        return undefined
+      }
+    },
+  }
+}
+
+/** 草稿同步扇出聚合（face 单订阅者契约 → 多消费者分发；单监听者异常不外溢）。 */
+function createSyncFanout(): {
+  fanout(): void
+  subscribeSync(listener: () => void): () => void
+  add(listener: () => void): void
+} {
+  const listeners = new Set<() => void>()
+  const fanout = (): void => {
+    for (const listener of Array.from(listeners)) {
+      try {
+        listener()
+      } catch {
+        // 单监听者异常不外溢扇出
+      }
+    }
+  }
+  return {
+    fanout,
+    subscribeSync: (listener) => {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    add: (listener) => {
+      listeners.add(listener)
+    },
+  }
+}
+
+/**
+ * S2 卸载后 shell editor root 重绑缝（fix-21）：替身卡 S2 经工厂桥 portal 的官方
+ * InputBar 卸载时把 shell editor root 置 null（官方 ComposerContentEditable 每实例
+ * 只绑一次）→ 主视图官方 composer 空白。S2 卸载信号由卡片经 FactoryChatView unmount
+ * 回传，此处有界重试重绑（0/100/300ms——官方子树卸载 cleanup 晚于回调时点也覆盖；
+ * root 已在即零干预，幂等）。editor 经 composerFace 结构读取（SessionInputShell.editor）。
+ */
+function rootRepairOf(
+  doc: Document,
+  face: SuperComposerDataFace,
+  composerFace: (actx: Context) => SessionInput | undefined,
+): () => void {
+  const officialEditorOf = (): EditorRootFace | undefined => {
+    const binding = face.activeBinding()
+    if (binding === undefined) return undefined
+    const officialFace = composerFace(binding.ctx)
+    return (officialFace as EditorCarrier | undefined)?.editor
+  }
+  return () => {
+    for (const delay of [0, 100, 300]) {
+      setTimeout(() => {
+        try {
+          rebindMainComposerRoot(doc, officialEditorOf())
+        } catch {
+          // fail-soft（官方面漂移只降本面）
+        }
+      }, delay)
+    }
+  }
+}
+
+/** 引用现身门控制器（off = 常规门控 / card = 现身持续，直至收球；现身不豁免全屏门）：
+ *   ① 触发：插入成功（quote-reference applied=true 后回调，不重复插入）∧ 文档活动
+ *      门控内（activity 判活跃；activity 缺席 = 恒真降级）→ card + expandRequest
+ *      计数 +1（替身收起时直接回卡片输入态，chip 落稿可见）。文档活动门控
+ *      优先于现身（非文档页/非 dockkit 文档触发 = 静默不展开不现身）。
+ *   ② 已展开在场（collapsedProbe.collapsed===false）→ 不动作（用户看得见 chip
+ *      落稿，无展开必要）。
+ *   ③ 解除：「—」/Esc/idle 收球 → off（非全屏恢复门控隐藏）。
+ *   ④ 门控翻非活动（切走文档/插件页）→ 常规门控隐藏（现身不豁免文档活动门控）。 */
+interface SurfaceController {
+  /** 折叠态探测（card 上报——门控隐藏期组件不在场，视同收起） */
+  readonly collapsedProbe: { collapsed: boolean }
+  expandRequest(): number
+  surfaceOnReference(): void
+  onCollapseFromCard(): void
+}
+
+function createSurfaceController(
+  options: MountMiniComposerOptions,
+  onExpand: () => void,
+): SurfaceController {
+  let surfaceState: 'off' | 'card' = 'off'
+  let expandRequest = 0
+  const collapsedProbe = { collapsed: true }
+  const surfaceOnReference = (): void => {
+    // 现身门 = 通用合取判定（全屏呈现 ∧ 文档活动），任一感知面缺席（判据未知）=
+    // 不现身——门控只管替身可见性，不管数据落点（chip 始终落官方 composer 语义）。
+    if (!surfaceGateOk(options.tracker, options.activity)) return
+    if (surfaceState !== 'off') return
+    if (!collapsedProbe.collapsed) return
+    surfaceState = 'card'
+    expandRequest += 1
+    onExpand()
+  }
+  return {
+    collapsedProbe,
+    expandRequest: () => expandRequest,
+    surfaceOnReference,
+    onCollapseFromCard: () => {
+      surfaceState = 'off'
+      onExpand()
+    },
+  }
+}
+
+/** 替身卡渲染扇出（可见性门控两信号合取 + props 装配；render 幂等）。 */
+function createCardRenderer(args: {
+  root: ReturnType<typeof createRoot>
+  face: SuperComposerDataFace
+  options: MountMiniComposerOptions
+  subscribeSync: (listener: () => void) => () => void
+  surface: SurfaceController
+  onS2FactoryUnmount: () => void
+}): () => void {
+  const { root, face, options, subscribeSync, surface, onS2FactoryUnmount } =
+    args
+  const render = (): void => {
+    // 可见性门控（两信号合取；现身态不豁免任一门）：①文档活动（最高门控——非文档
+    // 隐藏）；②全屏呈现（fullscreenMarkers>0，AC5）——全屏内现身展开可见，退出全屏
+    // 一律隐藏，重进全屏恢复。
+    if (options.activity !== undefined && !options.activity.isActive()) {
+      surface.collapsedProbe.collapsed = true // 隐藏期视同收起（现身判据）
+      root.render(null)
+      return
+    }
+    const fullscreenOk =
+      options.tracker === undefined || options.tracker.isFullscreen()
+    // 全屏门不豁免现身态（Root cause: 现身豁免语义只扩球态现身；球态中间步退役后
+    // 直接 card 态，豁免面被扩到 card 常驻——退出全屏卡片驻留）。退出全屏一律隐藏；
+    // 重进全屏门控放行恢复可见。
+    if (!fullscreenOk) {
+      surface.collapsedProbe.collapsed = true // 隐藏期视同收起（现身判据）
+      root.render(null)
+      return
+    }
+    root.render(
+      createElement(
+        MiniComposerCard,
+        // mention 同壳面随渲染组装（menu store 订阅扇出已到 render，props.mention
+        // 组装点在此——菜单模型才进得了替身渲染）
+        miniComposerPropsOf(face, {
+          onExitFullscreen: options.exitFullscreen ?? (() => undefined),
+          mention: mentionMenuOf(face),
+          composer: face,
+          subscribeSync,
+          expandRequest: surface.expandRequest(),
+          onS2FactoryUnmount,
+          reportCollapsed: (collapsed: boolean) => {
+            surface.collapsedProbe.collapsed = collapsed
+          },
+          onCollapseFromCard: surface.onCollapseFromCard,
+        }),
+      ),
+    )
+  }
+  return render
+}
+
 /**
  * mini-composer 替身挂载（document 在场前提）：createRoot 替身容器渲染
  * MiniComposerCard——数据面 = createSuperComposerDataFace（真实服务切片：
@@ -226,33 +420,13 @@ export function mountMiniComposer(
 ): () => void {
   const container = doc.createElement('div')
   doc.body.appendChild(container)
-  // conversation.input.for 切片（quote-reference composerFaceOf 判例同构——消费点
-  // 现查，服务缺席/形状漂移 = undefined）
-  const composerFaceOf = (actx: Context): SessionInput | undefined => {
-    try {
-      return ctx.get('conversation', false)?.input.for(actx) ?? undefined
-    } catch {
-      return undefined
-    }
-  }
+  const composerFace = conversationInputOf(ctx)
   const face = createSuperComposerDataFace({
     sessions: ctx.sessions,
-    conversation: { input: { for: composerFaceOf } },
+    conversation: { input: { for: composerFace } },
     // bail 窄面（官方 Context['bail'] 缝——缺席（非 cordis ctx）= 数据面写动词空态）
     bail: typeof ctx.bail === 'function' ? ctx.bail.bind(ctx) : undefined,
-    // inputTriggers 惰性切片（服务 provide 晚序可达分钟级——挂载期一次性捕获会把
-    // undefined 永久焊死在数据面上；每调用时点经 ctx.get 现查，sessionOf 内 fail-soft）
-    inputTriggers: {
-      sessionOf: (actx) => {
-        const service = ctx.get('inputTriggers', false)
-        if (service === undefined) return undefined
-        try {
-          return service.sessionOf(actx)
-        } catch {
-          return undefined
-        }
-      },
-    },
+    inputTriggers: inputTriggersSliceOf(ctx),
   })
   const root = createRoot(container)
   // ── fix-19 草稿同步通用机制（用户架构裁决正本）──
@@ -262,48 +436,9 @@ export function mountMiniComposer(
   // 替身显不显示，永不承载草稿数据职责；替身对草稿的全部读取/回写都经同一 face
   // 投影与官方动词正门（bail insert-text / setDraft / submit）——无第二份各自为政
   // 的数据面实例（原 composerFace 独立实例退役）。
-  const syncListeners = new Set<() => void>()
-  const fanout = (): void => {
-    for (const listener of Array.from(syncListeners)) {
-      try {
-        listener()
-      } catch {
-        // 单监听者异常不外溢扇出
-      }
-    }
-  }
-  const subscribeSync = (listener: () => void): (() => void) => {
-    syncListeners.add(listener)
-    return () => {
-      syncListeners.delete(listener)
-    }
-  }
-  // fix-21：S2 官方 composer 副本卸载后 shell editor root 重绑缝。替身卡 S2 经工厂桥
-  // portal 的官方 InputBar 卸载时把 shell editor root 置 null（官方
-  // ComposerContentEditable 每实例只绑一次）→ 主视图官方 composer 空白。S2 卸载信号
-  // 由卡片经 FactoryChatView unmount 回传（onS2FactoryUnmount），此处有界重试重绑
-  //（0/100/300ms——官方子树卸载 cleanup 晚于回调时点也覆盖；root 已在即零干预，幂等）。
-  // editor 经 composerFaceOf 结构读取（SessionInputShell.editor）。
-  const officialEditorOf = (): EditorRootFace | undefined => {
-    const binding = face.activeBinding()
-    if (binding === undefined) return undefined
-    const officialFace = composerFaceOf(binding.ctx)
-    const editor = (officialFace as EditorCarrier | undefined)?.editor
-    return editor
-  }
-  const scheduleRootRepair = (): void => {
-    for (const delay of [0, 100, 300]) {
-      setTimeout(() => {
-        try {
-          rebindMainComposerRoot(doc, officialEditorOf())
-        } catch {
-          // fail-soft（官方面漂移只降本面）
-        }
-      }, delay)
-    }
-  }
-  // 全屏聚焦缝跨包组合 + 引用现身缝——cordis 具名服务注册在 render 装配之后（下方，
-  // surfaceOnReference 声明依赖 render）。
+  const sync = createSyncFanout()
+  let render: () => void = () => undefined
+  const surface = createSurfaceController(options, () => render())
   // 1.30 slots 复用裁决：conversation.content 工厂桥（官方树内 shell.overlay 入口
   // 持 renderFactorySlot，portal 进替身卡 S2 宿主锚）。slots 服务晚序 provide 判例
   // 同构（sessions/inputTriggers）——立即尝试 + syncTimer 有界补挂；服务缺席 = 降级。
@@ -314,87 +449,28 @@ export function mountMiniComposer(
     bridgeDisposers.push(dispose)
     return true
   }
-  // ── 引用自动展开（选区菜单「添加到对话」→ 替身卡片输入态）──
-  // surfaceState：off（常规门控）/ card（现身持续，直至收球；现身态不豁免全屏门）。
-  // 组合语义：
-  //   ① 触发：插入成功（quote-reference applied=true 后回调，不重复插入）∧ 文档活动
-  //      门控内（activity 判活跃；activity 缺席 = 恒真降级）→ card + expandRequest
-  //      计数 +1（替身收起时直接回卡片输入态，chip 落稿可见）。文档活动门控
-  //      优先于现身（非文档页/非 dockkit 文档触发 = 静默不展开不现身）。
-  //   ② 已展开在场（collapsedProbe.collapsed===false）→ 不动作（用户看得见 chip
-  //      落稿，无展开必要）。
-  //   ③ 解除：「—」/Esc/idle 收球 → off（非全屏恢复门控隐藏）。
-  //   ④ 门控翻非活动（切走文档/插件页）→ 常规门控隐藏（现身不豁免文档活动门控）。
-  let surfaceState: 'off' | 'card' = 'off'
-  let expandRequest = 0
-  // 折叠态探测（card 上报——门控隐藏期组件不在场，视同收起）
-  const collapsedProbe = { collapsed: true }
-  const surfaceOnReference = (): void => {
-    // 现身门 = 通用合取判定（全屏呈现 ∧ 文档活动），任一感知面缺席（判据未知）=
-    // 不现身——门控只管替身可见性，不管数据落点（chip 始终落官方 composer 语义）。
-    if (!surfaceGateOk(options.tracker, options.activity)) return
-    if (surfaceState !== 'off') return
-    if (!collapsedProbe.collapsed) return
-    surfaceState = 'card'
-    expandRequest += 1
-    render()
-  }
-  const render = (): void => {
-    // 可见性门控（两信号合取；现身态不豁免任一门）：①文档活动（最高门控——非文档
-    // 隐藏）；②全屏呈现（fullscreenMarkers>0，AC5）——全屏内现身展开可见，退出全屏
-    // 一律隐藏，重进全屏恢复。
-    if (options.activity !== undefined && !options.activity.isActive()) {
-      collapsedProbe.collapsed = true // 隐藏期视同收起（现身判据）
-      root.render(null)
-      return
-    }
-    const fullscreenOk =
-      options.tracker === undefined || options.tracker.isFullscreen()
-    // 全屏门不豁免现身态（Root cause: 现身豁免语义只扩球态现身；球态中间步退役后
-    // 直接 card 态，豁免面被扩到 card 常驻——退出全屏卡片驻留）。退出全屏一律隐藏；
-    // 重进全屏门控放行恢复可见。
-    if (!fullscreenOk) {
-      collapsedProbe.collapsed = true // 隐藏期视同收起（现身判据）
-      root.render(null)
-      return
-    }
-    root.render(
-      createElement(
-        MiniComposerCard,
-        // mention 同壳面随渲染组装（menu store 订阅扇出已到 render，props.mention
-        // 组装点在此——菜单模型才进得了替身渲染）
-        miniComposerPropsOf(face, {
-          onExitFullscreen: options.exitFullscreen ?? (() => undefined),
-          mention: mentionMenuOf(face),
-          composer: face,
-          subscribeSync,
-          expandRequest,
-          onS2FactoryUnmount: scheduleRootRepair,
-          reportCollapsed: (collapsed: boolean) => {
-            collapsedProbe.collapsed = collapsed
-          },
-          onCollapseFromCard: () => {
-            surfaceState = 'off'
-            render()
-          },
-        }),
-      ),
-    )
-  }
+  render = createCardRenderer({
+    root,
+    face,
+    options,
+    subscribeSync: sync.subscribeSync,
+    surface,
+    onS2FactoryUnmount: rootRepairOf(doc, face, composerFace),
+  })
   // 全屏聚焦缝跨包组合——cordis 具名服务注册（quote-reference 每点击时点经 ctx 读
   // `superComposer`；本包 provide 即正门装配，无全局变量/事件魔改）。引用现身缝：
   // surfaceOnReference 同服务承载——quote-reference 插入成功后触发替身悬浮球表面化
-  //（只作表面化信号，插入径语义零联动）。
+  //（只作表面化信号，插入径语义零联动）。注册在 render 装配之后（依赖 render）。
   try {
     ctx.provide('superComposer', {
       focusFullscreenInput: focusFullscreenInputOf(container),
-      surfaceOnReference,
+      surfaceOnReference: surface.surfaceOnReference,
     })
   } catch {
     // fail-soft：服务注册失败只降本面
   }
-  const off = face.subscribe(fanout)
-  syncListeners.add(render)
+  const off = face.subscribe(sync.fanout)
+  sync.add(render)
   const offFullscreen = options.tracker?.subscribe(render)
   const offActivity = options.activity?.subscribe(render)
   let torn = false
