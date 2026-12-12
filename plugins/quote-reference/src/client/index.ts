@@ -1,6 +1,6 @@
-// @dsh-forge/quote-reference —— client face（浏览器半；打包脚本 scripts/bundle-client.mjs
-// 按官方 clientBundle 配方产出 dist/client.js，经 exports["./client"] 以 classic
-// <script> 装载）。input-history 判例同构：组合 apply（{ apply } 对象）——对策
+// @dsh-forge/quote-reference —— client face（浏览器半；打包链 scripts/bundle.config.mjs 经仓级
+// scripts/plugin-bundle.mjs 按官方 clientBundle 配方产出 dist/client.js，经 exports["./client"]
+// 以 classic <script> 装载）。input-history 判例同构：组合 apply（{ apply } 对象）——对策
 // gotcha-web-boot:43 判例（client face 为 DI 库件、无 apply → 真机 cordis
 // `invalid plugin, expect function or object with an "apply" method`）。
 //

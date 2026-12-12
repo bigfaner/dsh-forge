@@ -20,7 +20,7 @@ import { QUOTE_REFERENCE_STYLE_MARKER } from '../src/client/styles.js'
 const pkgDir = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const bundlePath = resolve(pkgDir, 'dist/client.js')
 const PLUGIN_ID = '@dsh-forge/quote-reference'
-/** 声明种子表（与 scripts/bundle-client.mjs PLATFORM_MODULES 逐位对齐——全部落在
+/** 声明种子表（与 scripts/bundle.config.mjs PLATFORM_MODULES 逐位对齐——全部落在
  * 官方 dsh-client-web platform.ts 冻结种子表口径内：react 家族（组件 hooks/jsx
  * transform/react-dom 弹层）+ primitives（Menu 原样材质同模块实例）。 */
 const PLATFORM_MODULES = [
