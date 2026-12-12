@@ -1,4 +1,4 @@
-// worktree 注册行塌缩迁移（knowledge-worktree-multi-checkout §2/§3.3，与 runSeedMigration
+// worktree 注册行塌缩迁移（worktree 多检出，与 runSeedMigration
 // 并排挂在开库装配期——不走 schema 版本门，标记行入 seed_migration 同表）：
 // 备份 → 判别（事务外，git IO）→ 单一事务落库（注册行与域行删除 + recall_logs 归并改写 +
 // 主检出注册行 project_id 改写 + 标记行）。

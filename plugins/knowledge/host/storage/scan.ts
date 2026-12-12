@@ -1,5 +1,4 @@
-// 知识目录扫描（自持拷——core src/knowledge/scan.ts 同口径，零 core import：SC-2 铁律；
-// core 域随三表退役整体移除，本件为 knowledge 插件域唯一扫描正本）。
+// 知识目录扫描（本件为 knowledge 插件域唯一扫描正本——零仓内其它插件依赖）。
 // 安全口径：rel_path 规范化（'/' 分隔）+ 前缀校验（禁 `..` / 绝对路径 / 盘符 / 反斜杠 /
 // 空段）+ 符号链接不跟随；dot 文件/目录不收；只读——索引缓存不落知识目录（Hard Rule 2）。
 import { readdirSync, statSync } from 'node:fs'

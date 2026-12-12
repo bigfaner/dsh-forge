@@ -1,4 +1,4 @@
-// knowledge-worktree-multi-checkout「钉住 knowledge 源码零 git 变更调用」：
+// 「钉住 knowledge 源码零 git 变更调用」：
 // knowledge 源码（host/shared/ui 非测试 .ts）零 git 变更子进程调用（commit、checkout、
 // restore、clean、stash）——git status 只读探针（覆写保护缝）不在禁列。既有唯一 git
 // 调用点 = host/service/write.ts probeGitStatus（spawnSync git status --porcelain）。
@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest'
 
 const PKG_DIR = join(dirname(fileURLToPath(import.meta.url)), '..')
 
-// 禁列的 git 变更子命令（AC 载明五项）
+// 禁列的 git 变更子命令（五项）
 const FORBIDDEN_GIT_SUBCOMMANDS = [
   'commit',
   'checkout',

@@ -1,11 +1,11 @@
-// stage② 1.6 存量收编服务面（提案 §2.5/§2.6）：scan 只读体检 + register 幂等注册。
+// 存量收编服务面：scan 只读体检 + register 幂等注册。
 // scan = 零写入体检——违规清单（frontmatter 契约/ id 缺席或非法/域超层）与重复清单
 // （title_norm 归一重复 + 全文 content_hash 重复）逐文件指名，供存量收编前置盘点。
 // register = 注册收编正门：wsPath realpath canonical 化；知识目录落系统目录（Windows/
 // Program Files/ProgramData/$Recycle.Bin/盘符根等）拒收；知识目录自身为 reparse 点
 //（符号链接/junction）拒收——scan.ts 扫描层只拒「目录内条目」的 reparse，本面拒目录
 // 本身；通过后 upsert 注册行（幂等重入同值）+ rebuild 入库，status 缺省 unconfirmed
-//（parser/rebuild 归一面：三态外一律 unconfirmed——§2.4 纯新条目口径）。
+//（parser/rebuild 归一面：三态外一律 unconfirmed——纯新条目口径）。
 import {
   existsSync,
   lstatSync,
@@ -68,7 +68,7 @@ export function isSystemDir(dir: string): boolean {
 export interface ScanRegisterDeps {
   db: Database.Database
   emit?: DiagEmitter
-  /** 项目知识目录缺省解析缝（1.5 config.knowledgeDir——service 工厂透传；缺席 = 恒缺省 {wsPath}/.knowledge） */
+  /** 项目知识目录缺省解析缝（config.knowledgeDir——service 工厂透传；缺席 = 恒缺省 {wsPath}/.knowledge） */
   resolveDefaultKnowledgeDir?: (projectDir: string) => string
   /** worktree cwd → 主检出 wsPath 归拢缝（一项目一行口径——service 工厂透传；缺席 = 零归拢） */
   resolveMainWsPath?: (wsPath: string) => Promise<string | undefined>
@@ -82,7 +82,7 @@ interface ScanRegisterCtx {
   readonly registry: KnowledgeRegistry
 }
 
-/** 缺省派生单源（1.5 提案项 4）：config 解析缝在场走缝，缺席 = 既有缺省 join（config 引入前行为零漂移） */
+/** 缺省派生单源：config 解析缝在场走缝，缺席 = 既有缺省 join（config 引入前行为零漂移） */
 function defaultDirOfOf(
   deps: ScanRegisterDeps,
 ): (projectDir: string) => string {
@@ -179,7 +179,7 @@ async function registerKnowledge(
   ctx: ScanRegisterCtx,
   q: RegisterKnowledgeQuery,
 ): Promise<RegisterKnowledgeOutcome> {
-  // 归属模型（knowledge-worktree-multi-checkout）：注册径 wsPath 先经归拢缝归到主检出
+  // 归属模型：注册径 wsPath 先经归拢缝归到主检出
   // ——一项目一行，worktree 自己的 .knowledge/ 不注册；缺席缝 = 零归拢（行为同引入前）
   const rolledUp =
     ctx.resolveMainWsPath !== undefined

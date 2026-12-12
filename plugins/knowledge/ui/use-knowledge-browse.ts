@@ -1,4 +1,4 @@
-// 1.42 随 knowledge 族注册面自 apps/web 平移本包（装配缝归插件域，AGENTS §1.3）。
+// 装配缝归插件域（AGENTS 插件可移植性纪律）。
 // 知识浏览数据装载（定位：业务——UF-6 浏览主体的 forge:knowledge/* 消费面）。
 // 数据纪律（AC5 索引直读首显不阻塞）：
 //   - 全量装载 = listEntries（项目库无过滤底表）∥ listEntries(scopeFilter='global')（全局源）
@@ -39,7 +39,7 @@ import {
 } from './rpc.js'
 import { deriveKnowledgeDir } from '@dsh-forge/lib-path/path-key'
 
-/** 缺省工厂（client 单源 = ui/rpc.ts createKnowledgeRpcClient——Typert 遥控器真身；页内可变缺省缝已退役） */
+/** 缺省工厂（client 单源 = ui/rpc.ts createKnowledgeRpcClient——Typert 遥控器真身；显式 props 注入为唯一换面径） */
 const defaultClientFactory: RpcClientFactory = () => createKnowledgeRpcClient()
 import {
   EMPTY_FILTER,
@@ -105,11 +105,11 @@ export interface KnowledgeBrowseState {
   readonly projectName: string
   /** 知识目录绝对路径（空库引导说明位；namespaces.getNamespace 失败/缺席 = null） */
   readonly knowledgeDir: string | null
-  /** 多选模式态（SC-F——态机单一来源 = multiSelectReducer，返回面合并注入） */
+  /** 多选模式态（态机单一来源 = multiSelectReducer，返回面合并注入） */
   readonly multiSelect: MultiSelectState
   /** 最近一次裁决动作的回执提示（全成功 = undefined 静默；部分失败 = code 分派文案） */
   readonly actionNotice: string | undefined
-  /** 动作成功回执 toast（SC-J J3/J4——官方 Toast 承载；seq 键控重放，onDone 归 dismissReceipt） */
+  /** 动作成功回执 toast（官方 Toast 承载；seq 键控重放，onDone 归 dismissReceipt） */
   readonly receipt: KnowledgeReceiptToast | undefined
 }
 
@@ -135,25 +135,25 @@ export interface KnowledgeBrowseActions {
   retry(): void
 }
 
-/** 多选与裁决动作（SC-F——态机事件 + entryAction 执行 + 动作后重拉） */
+/** 多选与裁决动作（态机事件 + entryAction 执行 + 动作后重拉） */
 export interface KnowledgeMultiSelectActions {
   /** 进入多选模式（工具栏「多选」钮） */
   enterMultiSelect(): void
-  /** 退出多选模式（勾选清零零残留——SC-F2） */
+  /** 退出多选模式（勾选清零零残留） */
   exitMultiSelect(): void
   /** 勾选/取消单条（checkbox） */
   toggleEntry(entryId: number): void
-  /** 全选当前过滤结果集（SC-F4——M = 过滤结果集计数） */
+  /** 全选当前过滤结果集（M = 过滤结果集计数） */
   selectAll(): void
-  /** 批量通过勾选集（免确认框——SC-B 链）；成功后按当前过滤重拉 */
+  /** 批量通过勾选集（免确认框）；成功后按当前过滤重拉 */
   confirmSelected(): Promise<void>
-  /** 批量驳回勾选集（确认框后调用——SC-C 链）；成功后按当前过滤重拉 */
+  /** 批量驳回勾选集（确认框后调用）；成功后按当前过滤重拉 */
   rejectSelected(): Promise<void>
   /** 单条快速通过（卡片 chip 点击入口——同一通道收敛） */
   confirmEntry(entryId: number): Promise<void>
 }
 
-/** 域树动作（SC-H——entryAction 树级径 move/createDomain 执行 + 动作后重拉） */
+/** 域树动作（entryAction 树级径 move/createDomain 执行 + 动作后重拉） */
 export interface KnowledgeTreeActions {
   /** 拖拽改域（DomainTree 域行 drop 上抛——entryAction move 单条）；成功后重拉 */
   moveEntry(entryId: number, targetDomain: string): Promise<void>
@@ -347,7 +347,7 @@ export function initialBrowseState(): KnowledgeBrowseState {
 }
 
 /** 过滤重拉（纯异步面）：listEntries(域前缀 + 关键词 + 状态片) ∥ browse 域树重建——
- *  目录即域（SC-H）：树每次重拉与 knowledgeDir 现盘对账（带外新建目录即时在场）；
+ *  目录即域：树每次重拉与 knowledgeDir 现盘对账（带外新建目录即时在场）；
  *  browse 失败 fail-soft（保留旧树，卡片重拉不受牵连）。 */
 export async function runFilteredLoad(
   client: KnowledgeRpcClient,
@@ -430,7 +430,7 @@ export function applyBrowseLoad(
 }
 
 /**
- * 消费态合成（纯函数）：装载态 × 实时过滤态 → hook 输出态（fix-5）。
+ * 消费态合成（纯函数）：装载态 × 实时过滤态 → hook 输出态。
  * 过滤态单一来源 = reducer——装载态内部携带的 filter 是上一次装载转移保留的快照，
  * 过滤派发（set-keyword/select-domain/clear-filters）不经过装载转移，快照必然滞后；
  * 消费面（工具栏受控值、域树高亮、无结果 ⇄ 空库分流）若读滞后快照，键入即被弹回、
@@ -560,7 +560,7 @@ export function multiSelectActions(
   }
 }
 
-/** 回执 toast 出场/退场 hook（SC-J J3/J4——官方 Toast onDone 归退场；seq 单调递增） */
+/** 回执 toast 出场/退场 hook（官方 Toast onDone 归退场；seq 单调递增） */
 function useBrowseReceiptToast(): {
   readonly receipt: KnowledgeReceiptToast | undefined
   readonly showReceipt: (text: string) => void
@@ -580,7 +580,7 @@ function useBrowseReceiptToast(): {
   return { receipt, showReceipt, dismissReceipt }
 }
 
-/** 域树动作绑定（SC-H）：move/createDomain → 树级执行 + 回执分派 → 全量重拉 */
+/** 域树动作绑定：move/createDomain → 树级执行 + 回执分派 → 全量重拉 */
 function treeActionsOf(
   makeClient: RpcClientFactory,
   projectId: string,
@@ -722,7 +722,7 @@ function useBrowseLoadEffect(
       if (!alive || seq !== seqRef.current) return
       if (plan.isFull && out.kind === 'bundle') hasBundleRef.current = true
       setState((prev) => applyBrowseLoad(prev, out))
-      // 重拉落点勾选残影修剪：动作后删除/过滤外条目不残留（SC-F2 零残留口径）
+      // 重拉落点勾选残影修剪：动作后删除/过滤外条目不残留（零残留口径）
       if (out.kind !== 'error') {
         const aliveIds = out.cards.map((card) => card.entryId)
         dispatchMulti({ type: 'prune', aliveIds })
@@ -744,7 +744,7 @@ function useBrowseLoadEffect(
         out = await loadOnce()
         applyOut(out)
       }
-      // error 相位常驻等待者（bug 05c726ae 残留二同款）：插件热重载 reset + $mount 后
+      // error 相位常驻等待者：插件热重载 reset + $mount 后
       // 新代际落座再发布一次 mount 终态，本 effect 依赖不随代际变化——error 下常驻订阅，
       // 每次终态再发布即重取一次（纯事件驱动零轮询；ready 相位不挂等待者）。
       while (alive && seq === seqRef.current && out.kind === 'error') {
@@ -763,8 +763,8 @@ function useBrowseLoadEffect(
 /**
  * 知识浏览装载 hook（mount / projectId / 过滤态 / 重试 / 激活翻转 五锚重装载）。
  * 判定/在途/落点/动作全部经纯函数与编排 hook（useBrowseLoadEffect）；输出态经
- * consumedBrowseState 合成（fix-5）：过滤态消费面取 reducer 实时值——装载态内部的
- * filter 快照滞后于过滤派发，受控输入/空态分流不得读它。激活语义（AC3 即时累积）：
+ * consumedBrowseState 合成：过滤态消费面取 reducer 实时值——装载态内部的
+ * filter 快照滞后于过滤派发，受控输入/空态分流不得读它。激活语义（激活翻转全量重拉，即时累积）：
  * 隐藏期 hold，激活翻转即全量重拉（epoch 递增 → bundle 三路并发——卡片缓存先行不闪骨架）。
  * @param projectId - 当前项目（视图态注入——3.8 装配接线）
  * @param makeClient - RPC client 构造器（缺省 = createKnowledgeRpcClient 真身；注入 = 显式 props）
@@ -860,7 +860,7 @@ export function useKnowledgeBrowse(
   )
 
   const actions = browseActions(dispatchFilter, retry)
-  // 消费态合成（fix-5）：装载态字段 + 实时过滤态（reducer 单一来源）——防滞后快照弹回键入值；
+  // 消费态合成：装载态字段 + 实时过滤态（reducer 单一来源）——防滞后快照弹回键入值；
   // 多选态/裁决提示/回执 toast 同面合并注入（态机单一来源 = reducer/执行面）
   const consumed = consumedBrowseState(state, filter)
   const merged: KnowledgeBrowseState = {

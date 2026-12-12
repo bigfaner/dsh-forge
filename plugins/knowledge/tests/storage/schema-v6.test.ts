@@ -1,4 +1,4 @@
-// DDL v6 单测（stage③ 1.3——提案 §2.2 KNOWLEDGE_DOMAINS）：v5→v6 迁移与降级往返、
+// DDL v6 单测：v5→v6 迁移与降级往返、
 // rebuild 域对账三径（补行/简介保留/超集清除——与 entries 重建同事务）、register 首跑
 // 同径批量初始化、注销径应用层级联（registry.remove 手删 ws_path 域行）。
 import type { SQLInputValue } from 'node:sqlite'
@@ -84,7 +84,7 @@ describe('DDL v6（KNOWLEDGE_DOMAINS 迁移线）', () => {
           { v: number }
         >(`SELECT MAX(version) AS v FROM schema_meta`)
         .get(),
-    ).toEqual({ v: 7 }) // v7 起 6 为历史版本行（stage④ 1.3）
+    ).toEqual({ v: 7 }) // v7 起 6 为历史版本行
     const cols = db
       .prepare<
         SQLInputValue | undefined,

@@ -1,4 +1,4 @@
-// knowledge_write 方言契约测试（tool-contract-m4 §2——M1 判例：注册面对不合方言的
+// knowledge_write 方言契约测试（注册面对不合方言的
 // schema 静默拒收，工具静默缺席，桩注册面的单测拦不住）：
 //   ① parameters 过 assertObjectJsonSchema（三问平铺点号键入方言）；
 //   ② output.schema 过 assertSupportedJsonSchema（顶层严格 + 嵌套归并建议对象开放）。

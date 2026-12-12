@@ -1,5 +1,5 @@
-// 集成测试（knowledge-worktree-multi-checkout §3.2 / spec §5 tiers——internal-api 档）：
-// worktree 会话的读、写、索引都落主检出行（一项目一行口径）。替身口径（spec §5 禁 mkdir
+// 集成测试（worktree 多检出归属——internal-api 档）：
+// worktree 会话的读、写、索引都落主检出行（一项目一行口径）。替身口径（禁 mkdir
 // 假子树造 worktree）：「主检出行 + worktree cwd + 桩」证落径——worktree cwd 只作为会话
 // cwd 字符串（保留段拼写，磁盘不落目录），project 端口用 serial 快照桩（ownership-resolution
 // 同款）答 mainPathOf；真 git worktree 归拢分支冒烟归 plugin.test.ts 既有用例。
@@ -86,7 +86,7 @@ interface MountResult {
 
 /**
  * 装配：主检出行（注册行唯一）+ worktree cwd（保留段拼写、磁盘不落）+ project 端口桩。
- * 官方 workspaceRegistry 只报 worktree 行——装载期回填须按归拢后的主检出行落行（卡 9 ①）。
+ * 官方 workspaceRegistry 只报 worktree 行——装载期回填须按归拢后的主检出行落行。
  */
 function mount(corpus: Record<string, string>): MountResult {
   const root = mkdtempSync(join(tmpdir(), 'dsh-forge-kn-wtown-'))

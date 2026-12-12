@@ -1,4 +1,4 @@
-// 装载期对账纯函数单测（spec §3.1 新文件承诺——目录探针、集合差、归一比对各至少一例）
+// 装载期对账纯函数单测（目录探针、集合差、归一比对各至少一例）
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, sep } from 'node:path'
@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { canonicalWsPath } from './storage/registry.js'
 import { dirReachable, orphanWsPaths } from './loader-reconcile.js'
 
-describe('loader-reconcile 纯函数（装载期孤儿注册行判定——spec §2.1）', () => {
+describe('loader-reconcile 纯函数（装载期孤儿注册行判定）', () => {
   it('目录探针：在场目录可达 true，缺席路径 false', () => {
     const root = mkdtempSync(join(tmpdir(), 'dsh-forge-kn-lrc-probe-'))
     try {

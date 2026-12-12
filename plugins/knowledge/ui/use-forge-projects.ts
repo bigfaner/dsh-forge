@@ -1,7 +1,6 @@
-// 1.42 随 knowledge 族注册面自 apps/web 平移本包（装配缝归插件域，AGENTS §1.3）。
-// 项目台账加载（定位：业务——原 AC2 项目树读 forge:projects/list）。
-// knowledge-typert-data-path：projects 族随 rpc-channels 七族瘦身退役——数据源改
-// namespaces.listNamespaces（命名空间 = 知识库归属单位，spec 命名空间口径）；行名取
+// 装配缝归插件域（AGENTS 插件可移植性纪律）。
+// 项目台账加载（定位：业务——项目树读 forge:projects/list）。
+// 数据源 = namespaces.listNamespaces（命名空间 = 知识库归属单位，spec 命名空间口径）；行名取
 // `name`、行 id 取 `id`、工作区匹配比对 `workspaceId`（KnowledgeNamespace 全形）。
 // 相位机：loading（首拉/重试）→ ready | error（fail-soft：RPC 面任一失败都不炸壳，
 // 错误条相位由面板呈现）。
@@ -74,7 +73,7 @@ export function useForgeProjects(
         next = await fetchProjectsPhase(makeClient)
       }
       if (alive) setState(next)
-      // 代际重取常驻等待者（bug 05c726ae 残留二同款）：插件热重载 reset + $mount 后新代际
+      // 代际重取常驻等待者：插件热重载 reset + $mount 后新代际
       // 落座会再发布一次 mount 终态，而本 effect 依赖（nonce/refreshKey/makeClient）不随
       // 代际变化——error 相位若无等待者即滞留跨代际。error 下常驻订阅：每次终态再发布即
       // 重取，成功翻 ready，仍失败刷新 error 并继续等下一代际（纯事件驱动零轮询；ready
@@ -95,7 +94,7 @@ export function useForgeProjects(
     setState({ phase: 'loading' })
     setNonce((n) => n + 1)
   }, [])
-  // 静默重拉（fix-24 ①）：nonce 递增但保留现行相位——弹层开合等高频面刷新不闪 loading
+  // 静默重拉：nonce 递增但保留现行相位——弹层开合等高频面刷新不闪 loading
   // 骨架（应用侧行删除/归档不触发 workspace 快照锚，open 边沿重拉兜住陈旧面）
   const silentRefresh = useCallback(() => {
     setNonce((n) => n + 1)

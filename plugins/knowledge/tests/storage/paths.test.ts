@@ -1,7 +1,7 @@
-// A2 路径解析单测（forge-dirs-unification 3.4 改基座取值）：config.dbFile 显式照用；
+// 路径解析单测（改基座取值）：config.dbFile 显式照用；
 // 缺省库文件 = {forgeRoot}/db/knowledge/knowledge.db（forge 根 = dshHomePath('forge')
 // 现查 > 降级 ~/.dsh/forge + warn 含「dshHomePath 缺席」）；不再读环境变量
-// DSH_FORGE_TASKS_HOME / DSH_HOME（旧口径退役）；自启判定（双缺不自启——不向 ~/.dsh
+// DSH_FORGE_TASKS_HOME / DSH_HOME；自启判定（双缺不自启——不向 ~/.dsh
 // 静默落盘）。
 import { describe, expect, it } from 'vitest'
 import { homedir } from 'node:os'

@@ -1,5 +1,5 @@
-// 无 expert-squad 单装行为验证（M2 experts 事件化——builtin-redistribution t-ac12 承接）：
-// knowledge 只声明档案不消费 experts 服务（SC-2 零依赖红线）——
+// 无 expert-squad 单装行为验证：
+// knowledge 只声明档案不消费 experts 服务（零依赖红线）——
 //   ① inject 名单零增（不含 'experts'）；
 //   ② 单装（声明广播无接收方）：零 warn 零抛——emit 分发语义下无人接收即丢失，无收敛诊断径；
 //   ③ emit 缝缺席：fail-soft warn 一次留痕；
@@ -126,7 +126,7 @@ describe('整体装配无 expert-squad（单装常态）——行为面零变化
           p['event'] === 'knowledge-experts-register' && p['level'] === 'info',
       ),
     ).toHaveLength(1)
-    // 本体照常：工具注册非空（/api 路由族 pin 随 Typert 接线退役——运输面 pin 归
+    // 本体照常：工具注册非空（运输面 pin 归
     // typert-remotes.test.ts 装配断言）
     expect(registeredTools.length).toBeGreaterThan(0)
     dispose()

@@ -1,12 +1,12 @@
 // forgeKnowledge 遥控器取面缝（定位：装配，插件 bundle 内部面，零 shell 副本）。传输真身
 // = 官方 Typert Remote namespace `forgeKnowledge`（$mount 贡献 = generator 产出
 // ../dist/typert.remote-client.js 的 TYPERT_REMOTE）。anchor/信封/唤醒机械单源 =
-// @dsh-forge/lib-ui/rpc-core（M8b 修复版：waitersAnchorKey 唤醒闭环 + logPrefix 参数化），
+// @dsh-forge/lib-ui/rpc-core（waitersAnchorKey 唤醒闭环 + logPrefix 参数化），
 // 本件只承载 knowledge 域装配参数（页内三锚键为本包自有——knowledge rpc.ts 无跨 bundle
 // 副本共享需求，共键会把两插件的 mount 生命周期耦合）与带类型远端面消费（wire 方法签名
 // = generator 产出的 TypertRemoteNamespaceMap['forgeKnowledge'] 增广，弱类型
-// ForgeRemoteNamespaceFace 消费退役）。
-// face 安装：apply 期 installKnowledgeRemoteFace 安装解析缝（逐调用现查不缓存——AGENTS 1.6），
+// 不再消费 ForgeRemoteNamespaceFace）。
+// face 安装：apply 期 installKnowledgeRemoteFace 安装解析缝（逐调用现查不缓存——AGENTS 在场性纪律），
 // remote.forgeKnowledge 面缺席 = 通道不可用诚实降级（diag 留痕 + typed Error，不静默不炸壳）。
 import type {
   DomainNode,
@@ -122,7 +122,7 @@ export function waitForNextKnowledgeRemoteMountSettled(): Promise<void> {
 
 /**
  * 安装 remote face 解析缝（knowledgeClient.apply 子 fiber 激活回调装配期调用一次）：
- * resolver 持子 fiber ctx 逐调用现查（AGENTS 1.6 检测永不缓存）；fiber 撤销后缝读取抛错
+ * resolver 持子 fiber ctx 逐调用现查（AGENTS 在场性纪律检测永不缓存）；fiber 撤销后缝读取抛错
  * = 诚实降级 undefined。
  */
 export function installKnowledgeRemoteFace(

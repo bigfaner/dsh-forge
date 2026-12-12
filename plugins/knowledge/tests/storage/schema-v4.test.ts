@@ -77,7 +77,7 @@ describe('schema v4 迁移线（独立事务可 downgrade）', () => {
       expect(tables).toContain('knowledge_entries') // 新形（slug id 主键）
       expect(tables).toContain('knowledge_entry_versions')
       expect(tables).toContain('knowledge_synonyms')
-      expect(tables).toContain('knowledge_supersede_ledger') // v5 改名（followups #1 用户裁决 2026-11-05）
+      expect(tables).toContain('knowledge_supersede_ledger') // v5 改名（用户裁决）
       expect(tables).not.toContain('knowledge_merge_ledger') // 旧表名缺席（ALTER RENAME 零重建）
       expect(tables).toContain('knowledge_recall_logs')
       expect(tables).toContain('knowledge_fts') // FTS5 虚表

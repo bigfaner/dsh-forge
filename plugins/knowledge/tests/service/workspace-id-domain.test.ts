@@ -1,4 +1,4 @@
-// fix-10（bug bb11c53e）锚 id 域对齐单测：官方宿主 projects 行 id 属宿主 workspace 域
+// 锚 id 域对齐单测：官方宿主 projects 行 id 属宿主 workspace 域
 //（workspaceRegistry 投影 id = workspaceId），knowledge 服务 requireProject 解析链须
 // 增加「workspace 域 id → wsPath」归一步（装配缝经 ctx.workspaceRegistry 现查注入）；
 // dsh-forge 集成宿主 projects 行 id 本就是 forge projectId（静态表/注册行命中在前），

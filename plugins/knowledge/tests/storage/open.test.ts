@@ -1,5 +1,5 @@
 // A2 库初始化单测：单文件全表同库、WAL + busy_timeout PRAGMA、schema_meta 版本线
-//（v1 初始版本行 + 打开幂等 + 版本门拒开）、库目录显式权限位（判例 cd85fde5）。
+//（v1 初始版本行 + 打开幂等 + 版本门拒开）、库目录显式权限位。
 import type { SQLInputValue } from 'node:sqlite'
 import { mkdtempSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -47,7 +47,7 @@ describe('A2 open：单文件全表同库 + 并发 PRAGMA + 版本线', () => {
       expect(db.pragma('busy_timeout', { simple: true })).toBe(BUSY_TIMEOUT_MS)
       expect(schemaMetaRows(db).map((r) => r.version)).toEqual([
         1, 2, 3, 4, 5, 6, 7,
-      ]) // v3：project_id 列（fix-2）；v4：实体六表 + FTS5 + registry 改名；v5：归并台账表改名；v6：knowledge_domains 域表；v7：registry.scope + recall_logs 七新列 + ck_krl_verb 四值（stage④ 1.3）
+      ]) // v3：project_id 列；v4：实体六表 + FTS5 + registry 改名；v5：归并台账表改名；v6：knowledge_domains 域表；v7：registry.scope + recall_logs 七新列 + ck_krl_verb 四值
       const tables = db
         .prepare<SQLInputValue | undefined, { name: string }>(
           `SELECT name FROM sqlite_master WHERE type='table' ORDER BY name`,

@@ -1,5 +1,5 @@
-// 1.42 随 knowledge 族注册面自 apps/web 平移本包（装配缝归插件域，AGENTS §1.3）。
-// 知识面板行字形（定位：业务装配——官方 sidebar.panellist 槽位占用者，fix-25）。
+// 装配缝归插件域（AGENTS 插件可移植性纪律）。
+// 知识面板行字形（定位：业务装配——官方 sidebar.panellist 槽位占用者）。
 // 官方 PanelRow 行语言：行按钮/aria/激活态/tooltip 全归官方 SidebarRoot——占用者只供
 // 字形（ownerProps = { size, active }——官方 renderSlot('sidebar.panellist', {size, active},
 // {only: id}) 面包）。图标 = 官方件（IconDeliverDocRegular——原产品知识入口同款，口径对齐）。

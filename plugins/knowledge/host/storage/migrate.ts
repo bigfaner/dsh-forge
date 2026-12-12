@@ -1,11 +1,11 @@
-// 轻量种子迁移（A2，裁决 2026-11-19：存量实测定向）：旧 core state.db → 自持库。
+// 轻量种子迁移（用户裁决，存量实测定向）：旧 core state.db → 自持库。
 // · 注册行 = 唯一必迁种子（projects.knowledge_dir 全量 → 自持注册表，wsPath canonical
 //   化后逐条落行，单事务零半行）；entries 零迁（首用 rebuild 再生——rebuild.ts）；
 //   recall_logs best-effort 整体拷贝（失败跳过 + diag 记账——热度史丢失已裁可接受）。
-// · 不建冻结只读校验/逐行校验/FK 重映射/回退演练机械；旧表删除归 core 退役任务。
+// · 不建冻结只读校验/逐行校验/FK 重映射/回退演练机械。
 // · 旧库只读打开（readonly 连接——零写回由连接属性承载）；幂等：seed_migration 标记行
 //   在场即整体跳过（二次启动零迁移零事件）。
-// · 时序 = proposal §2.2：start → 注册行里程碑 → recall（best-effort）→ cutover。
+// · 时序：start → 注册行里程碑 → recall（best-effort）→ cutover。
 import type { SQLInputValue } from 'node:sqlite'
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -59,7 +59,7 @@ interface LegacyRecallRow {
 }
 
 /** 旧库只读打开（零写回——readonly 连接属性承载；句柄经 lib/db openReadonlyDatabase
- *  唯一创建口产出——better-sqlite3 构造器不落插件侧，F3 句柄归口）；开库失败 warn 记账。 */
+ *  唯一创建口产出——better-sqlite3 构造器不落插件侧，句柄归口）；开库失败 warn 记账。 */
 function openLegacyDatabase(
   source: string,
   opts: SeedMigrationOptions,
@@ -227,7 +227,7 @@ function copyRecallLogs(
 }
 
 /**
- * 种子迁移入口（startSelfHostedStorage 首启消费）：按 §2.2 时序执行；一切跳过/失败
+ * 种子迁移入口（startSelfHostedStorage 首启消费）：按既定时序执行；一切跳过/失败
  * 路径均有对应诊断事件或属 CT-2 静默常规路径（未注入/零注册行——非失败，无静默失败）。
  */
 export function runSeedMigration(

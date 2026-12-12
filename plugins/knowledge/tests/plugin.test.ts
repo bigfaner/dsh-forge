@@ -1,5 +1,5 @@
-// 插件装配单测（1.7 A2 服务切换后形态）：临时 Cordis runtime（结构化最小面假宿主）装配
-// 插件（自持库显式 config.dbFile 指临时文件），验证 inject 面（零 core——仅 dsh 官方面）
+// 插件装配单测（自有服务面形态）：临时 Cordis runtime（结构化最小面假宿主）装配
+// 插件（自持库显式 config.dbFile 指临时文件），验证 inject 面（仅 dsh 官方面）
 // 与注册/provide/disposer 全生命周期。
 // 假宿主语义锚定 Cordis：inject 声明的服务全部可提供才加载（service-availability）；
 // register/section 各返回注销器（effect disposer 同型）。
@@ -102,8 +102,8 @@ class TempRuntime {
           }
         },
       },
-      // fix-9 /api 连接 RPC 面随 Typert 接线退役——connection 通道与路由捕获替身同退
-      // fix-9：官方 workspaceRegistry 具名服务替身（inject 声明边；回填与命名空间投影源）
+      // /api 连接 RPC 面随 Typert 接线撤除——connection 通道与路由捕获替身同退
+      // 官方 workspaceRegistry 具名服务替身（inject 声明边；回填与命名空间投影源）
       workspaceRegistry: this.workspaceRegistry,
       // 诊断发射面捕获（host/index diagEmit 消费——fail-soft 留痕断言）
       emit: (_event: 'diag/log', payload: DiagEventPayload) => {
@@ -215,8 +215,8 @@ describe('AC1/AC2 装配：服务 provide + 六 tool 注册 + 提示词两段全
       'knowledge_supersede',
       'knowledge_write',
     ])
-    // 静态段全局注册（fix-11 裁决 B 侧 Interface 3 静态回归——plugin load 时点先于一切
-    // 会话装配，首轮请求即在场；bug be4bac44 判例：scoped 注册晚于首轮装配）
+    // 静态段全局注册（静态回归——plugin load 时点先于一切
+    // 会话装配，首轮请求即在场；scoped 注册晚于首轮装配会漏）
     expect(rt.sections.map((s) => s.name)).toEqual([
       'forge:knowledge',
       'forge:knowledge-domains',
@@ -356,8 +356,8 @@ describe('AC1/AC2 装配：服务 provide + 六 tool 注册 + 提示词两段全
         search?.execute({}, execWithSession({ id: 's', cwd: wsDir })),
       ).rejects.toThrow(/项目不存在/)
       // 绑定缺席：同表下其它 cwd 拒绝（归属解析收口三级查询后，未注册 cwd 经 lib-path
-      // 兜底回退 cwd 键 → 服务面 requireProject fail-loud「项目不存在」——knowledge-
-      // worktree-multi-checkout §3.1 第③级口径；工具面「not bound」口径随解析链退役）
+      // 兜底回退 cwd 键 → 服务面 requireProject fail-loud「项目不存在」——
+      // worktree 多检出归属解析第③级口径；工具面「not bound」口径随解析链撤除）
       await expect(
         search?.execute(
           {},
@@ -397,7 +397,7 @@ describe('AC1/AC2 装配：服务 provide + 六 tool 注册 + 提示词两段全
       expect(result).toBeDefined()
       expect(JSON.stringify(result)).not.toContain('not bound')
       // 注册行缺席的 cwd 仍 fail-loud 拒绝（三级查询兜底回退 cwd 键 → requireProject
-      // 「项目不存在」——§3.1 第③级口径；「not bound」口径随工具面解析链退役）
+      // 「项目不存在」——第③级口径；工具面「not bound」口径随工具面解析链撤除）
       await expect(
         search?.execute(
           {},
@@ -419,7 +419,7 @@ describe('AC1/AC2 装配：服务 provide + 六 tool 注册 + 提示词两段全
     const rt = freshRt()
     const root = mkdtempSync(join(tmpdir(), 'dsh-forge-kn-wtgit-'))
     try {
-      // 真 git worktree 形态（spec §5 禁 mkdir 假子树——先例 task-loop worktree-rollup
+      // 真 git worktree 形态（禁 mkdir 假子树——先例 task-loop worktree-rollup
       // initRepoWithWorktree）：git init + 空 commit + worktree add 保留段
       const git = (args: string[], cwd: string): string =>
         execFileSync('git', args, { cwd, encoding: 'utf8' })
@@ -449,7 +449,7 @@ describe('AC1/AC2 装配：服务 provide + 六 tool 注册 + 提示词两段全
       })
       expect(JSON.stringify(result)).not.toContain('not bound')
       // 主检出外非 worktree 路径仍 fail-loud 拒绝（三级查询兜底回退 cwd 键 →
-      // requireProject「项目不存在」——§3.1 第③级口径；「not bound」口径退役）
+      // requireProject「项目不存在」——第③级口径；「not bound」口径随解析链撤除）
       await expect(
         search?.execute(
           {},
@@ -539,7 +539,7 @@ describe('装载期项目行回填（提案裁决 6——bug d927e8dc：官方�
       const dispose = knowledgePlugin(rt.ctx(), { dbFile: rt.dbFile() })
       await settle()
       // 知识页条目加载断言：以投影行 id（projectKeyOf 同域）直查服务面（/api 运输面随
-      // Typert 接线退役——等价断言改经 provided 服务面，不经运输层）
+      // Typert 接线——等价断言改经 provided 服务面，不经运输层）
       const service = rt.provided.get(KNOWLEDGE_SERVICE_NAME)!
       await expect(
         service.listEntries({ projectId: projectKeyOf(wsDir) }),
@@ -611,7 +611,7 @@ describe('装载期项目行回填（提案裁决 6——bug d927e8dc：官方�
     dispose()
   })
 
-  // ── 装载期注销孤儿注册行（spec §2.1——同次枚举反面；internal-api 档集成判据） ──
+  // ── 装载期注销孤儿注册行（同次枚举反面；internal-api 档集成判据） ──
 
   /** 直开自持库（第二连接）做种子/断言（库 schema 由首次 boot 迁移落定） */
   const withDb = <T>(
@@ -1080,7 +1080,7 @@ describe('名形 pin（fix-19）：注册 tool 名全集匹配供应商工具名
       '官方占位 + 产品双 tool 同场',
     ).toBeGreaterThanOrEqual(3)
     for (const tool of rt.registeredTools) {
-      // 点号等违例名形 = 严格校验端点（DeepSeek）逐请求 400、会话不可用——fix-19 回归锚
+      // 点号等违例名形 = 严格校验端点（DeepSeek）逐请求 400、会话不可用——回归锚
       expect(tool.name, `tool 名形违规（端点 400 面）：${tool.name}`).toMatch(
         /^[a-zA-Z0-9_-]+$/,
       )

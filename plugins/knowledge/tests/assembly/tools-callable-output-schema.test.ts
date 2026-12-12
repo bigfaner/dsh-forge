@@ -1,10 +1,10 @@
-// 装配 7 员可调用 + 返回值过各自 output.schema 官方校验（spec tool-contract-m4-knowledge）：
+// 装配 7 员可调用 + 返回值过各自 output.schema 官方校验：
 // ① 七员经 host/index.ts 的注册缝（knowledgePlugin apply → ctx.tools.register）逐员调用，
 //    返回值通过各自 output.schema 的官方校验（@deepseek-ai/dsh-tools validateJsonSchemaValue）；
 // ② 含未知键的入参调用不被拒绝（不抛），且执行体收到的入参不含 parameters 未声明的键
 //    （服务缝捕获侧证——provided 'knowledge' 服务方法包装捕获，序列化不含 rogue 键名）；
 //    丢弃包装单源 withUnknownKeyDrop（host/tools/register.ts）套在注册链最外层。
-// 写法照 plugins/project/tests/assembly/tools-callable-output-schema.test.ts（M4 判例同构）；
+// 写法照 plugins/project/tests/assembly/tools-callable-output-schema.test.ts（判例同构）；
 // 假宿主夹具形态照 tests/plugin.test.ts 的 TempRuntime（临时 Cordis runtime + 自持库显式
 // config.dbFile 指临时文件）。
 import { mkdtempSync, mkdirSync, rmSync } from 'node:fs'
@@ -213,7 +213,7 @@ describe('装配 7 员逐员可调用 + 返回值过各自 output.schema 官方�
         const entryA = w1.id
         const entryB = w2.id
         // read_abstract 准入：unconfirmed 拒摘要（EntryNotFound 语义面）——entryA 先经服务面
-        // confirm 升 confirmed（服务方法非 tool——§2.3 裁决 1），摘要员才有合法成功支可校验。
+        // confirm 升 confirmed（服务方法非 tool），摘要员才有合法成功支可校验。
         const confirmed = await service.confirm({
           projectId: 'p-asm',
           id: entryA,

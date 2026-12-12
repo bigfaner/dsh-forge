@@ -1,7 +1,7 @@
 // 会话上下文解析单测（sessionContextOf / createProjectResolver / createWsPathResolver /
 // unboundSessionError）。口径：官方 sessionCwd 同型（header.cwd 为读取位）；sessionId
 // 缺省空串 = 无会话上下文（SearchQuery.sessionId 注释）；绑定表归一整串相等（win32
-// 大小写/斜杠不敏感）。1.7 Q19：绑定表 = 纯 config 静态注入（动态面已退役）；
+// 大小写/斜杠不敏感）。绑定表 = 纯 config 静态注入；
 // 两级解析（projectId→wsPath→注册行）第一级 = createWsPathResolver，第二级联合
 // storage/registry（canonical 键命中）在本文件末组钉两级链路。
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -85,7 +85,7 @@ describe('createProjectResolver（cwd → projectId 静态绑定表——Q19 纯
     expect(resolver('/ws/demo')).toBe(expected)
   })
 
-  // fix-30 同源口径 pin：绑定表解析与注册链共消费 @dsh-forge/lib-path——同一变体拼写
+  // 同源口径 pin：绑定表解析与注册链共消费 @dsh-forge/lib-path——同一变体拼写
   //（盘符大小写/正反斜杠/尾分隔符）注册链命中既有行 ⟺ 此处命中绑定行
   it('变体拼写矩阵与归一化同源（normalizeFsPath 键等价即命中）', () => {
     const resolver = createProjectResolver([
@@ -167,7 +167,7 @@ describe('unboundSessionError（未绑定失败口径——agent 回落检索原
   })
 })
 
-// ── stage④ 1.5 会话归因派生（roundtable2 B2——核销卷 review/session-events-verification.md） ──
+// ── 会话归因派生（核销卷 review/session-events-verification.md） ──
 import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import type {
   SessionEventDataFace,

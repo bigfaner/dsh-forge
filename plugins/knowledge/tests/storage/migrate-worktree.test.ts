@@ -1,4 +1,4 @@
-// worktree 注册行塌缩迁移集成测试（knowledge-worktree-multi-checkout §2 / 测试策略 §4）：
+// worktree 注册行塌缩迁移集成测试（测试策略 §4）：
 // 真实 sqlite（openKnowledgeDatabase 建库）+ git porcelain 桩 + config.dbFile 显式触发
 // （start.test.ts 先例，零 DSH_HOME）。迁移不依赖 project 端口——被测签名无端口参数，
 // 端口缺席与在场的判定面结构同型，本文件全程零端口注入即缺席形态。
@@ -414,7 +414,7 @@ describe('runWorktreeRowCollapseMigration（幂等零写入 / 事务 / 备份）
     const db = buildOwnershipDb(root, { main, worktree })
     // 归一 WAL 状态再取快照：迁移内 checkpoint(TRUNCATE) 会把 WAL 合回主文件——
     // 不归一时「合并前主文件」与「合并后备份」字节必异；归一后主文件字节稳定，
-    // 逐字节断言锚定的是已含全部已提交数据的完整形态（旧实现裸拷缺尾，字节相等
+    // 逐字节断言锚定的是已含全部已提交数据的完整形态（备份若缺尾，字节相等
     // 恰是缺陷证据——归因见本条注释）
     db.prepare<SQLInputValue | undefined, { busy: number }>(
       `PRAGMA wal_checkpoint(TRUNCATE)`,

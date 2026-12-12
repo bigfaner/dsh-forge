@@ -1,4 +1,4 @@
-// service/ barrel（1.7 A2 服务切换）：Interface 2 七法 + browse 第八法 + stage② 写门
+// service/ barrel：服务七法 + browse 第八法 + 写门
 // 三法（write/read/confirm）+ 自持库供数实现 + typed errors——插件 provide 'knowledge'
 // 服务面单入口。
 export { createKnowledgeService, type KnowledgeServiceDeps } from './service.js'

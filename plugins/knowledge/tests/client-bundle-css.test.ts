@@ -1,4 +1,4 @@
-// disc-1 fix：官方宿主插件 UI 裸样式修复（bug a3a9c2f1——desktop/npm 通道知识库样式错乱）。
+// 官方宿主插件 UI 裸样式修复（desktop/npm 通道知识库样式错乱）。
 //
 // 根因：esbuild 把 ui 源的 css import（knowledge.css / recall.css）解析为独立副产物
 // dist/client.css，而运行期装载面 = dist/client.js 单一入口（exports["./client"]）——
@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url'
 
 const pkgDir = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
-describe('client bundle 样式内联（bug a3a9c2f1）', () => {
+describe('client bundle 样式内联', () => {
   const distClient = resolve(pkgDir, 'dist', 'client.js')
   const distClientCss = resolve(pkgDir, 'dist', 'client.css')
 

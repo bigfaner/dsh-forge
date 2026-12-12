@@ -1,11 +1,11 @@
-// knowledge_browse tool 定义（knowledge-browse-tool 1.3 重构——定位：业务）。域内条目
+// knowledge_browse tool 定义（定位：业务）。域内条目
 // 清单模式（browseEntries 服务读法）：浏览域内文档的 title/keywords/摘要/状态（身份键
 // = slug）。排序默认 confirmed 优先、同状态按创建序（order='created' 切纯创建序）；
-// offset（默认 0）/limit（默认 5）分页。域目录树不再入工具面——动态域索引段每 turn
+// offset（默认 0）/limit（默认 5）分页。域目录树不入工具面——动态域索引段每 turn
 // 实时注入系统提示词（session-prompt 闭包求值），树查询是冗余形态。只读导航动词：
 // browse 调用落 recall_logs 账（verb='browse'，会话轮卡可归因）但入账不计热——热度终式
 // 仅 read 计分（KNOWLEDGE_HEAT_TERM），browse/search/read-abstract 均为零贡献。
-// 定义机械（AGENTS §1.10）：经官方 @deepseek-ai/dsh-tools 的 defineTool 定义——入参由
+// 定义机械（AGENTS 工具 schema 纪律）：经官方 @deepseek-ai/dsh-tools 的 defineTool 定义——入参由
 // parameters 作者方言推导（InferArgs），返回值由 output.schema（ValueSchemaSpec 方言）
 // 推导（InferValue）；成功支顶层 additionalProperties:false，嵌套条目对象开放。入参
 // 形状收窄归官方前置校验（ToolArgsError 拒，执行体不触达）；方言表达不了的约束留在
@@ -144,7 +144,7 @@ export function createBrowseTool(deps: KnowledgeToolDeps) {
       exec: ToolExecFace,
     ): Promise<BrowseToolValue> {
       checkPaginationBounds(args)
-      // 会话归因派生（stage④ 1.5——sessionContextOf 唯一派生点；browse 召回行落账归因）
+      // 会话归因派生（sessionContextOf 唯一派生点；browse 召回行落账归因）
       const session = sessionContextOf(exec, deps.emit)
       if (session.cwd === undefined) throw unboundSessionError(session)
       const projectId = await deps.resolveProjectId(session.cwd)

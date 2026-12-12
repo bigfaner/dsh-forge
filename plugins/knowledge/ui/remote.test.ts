@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// forgeKnowledge 遥控器取面缝装配回归钉（knowledge-typert-data-path——project/ui/
+// forgeKnowledge 遥控器取面缝装配回归钉（project/ui/
 // rpc.face-resolution.test.ts 同型）：用真实 cordis 复刻官方 client runtime 握手面——
 // remote 服务 + $mount 异步挂 forgeKnowledge namespace（remote.forgeKnowledge Service，
 // dsh-api-gateway client.js createNamespace 同型），走 knowledge/ui/faces.ts apply 期

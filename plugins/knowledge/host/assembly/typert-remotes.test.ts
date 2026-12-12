@@ -1,9 +1,9 @@
-// forgeKnowledge Typert Remote 单测（knowledge-typert-data-path，进程内装配——不拉起
+// forgeKnowledge Typert Remote 单测（进程内装配——不拉起
 // 官方 gateway）：① 九端点方法集快照（remoteMethods = gateway SRC 发现面端点真源）；
 // ② 每端点一次真实调用——host 返回体无 ok 键（裸值）+ serve 层单层包后 client 解得
 // 原值（双层信封不可再发，task-loop typert-remotes 同径）；③ 注册装配——根 ctx
 // reflect.props 可见 forgeKnowledge 控制器（符号键取根 + absentWhen 域服务门 +
-// 降级留痕）。命名空间数据源注窄面替身（真实现归 knowledge-worktree-multi-checkout）。
+// 降级留痕）。命名空间数据源注窄面替身（真实现归装配面注入）。
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -62,7 +62,7 @@ afterAll(() => {
   rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
 })
 
-/** 命名空间数据源窄面替身（真实现归 multi-checkout——形状按缝契约） */
+/** 命名空间数据源窄面替身（真实现归装配面——形状按缝契约） */
 function namespacesStub(): KnowledgeNamespaceSource {
   const row = {
     id: 'ns-1',

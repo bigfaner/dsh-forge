@@ -1,5 +1,5 @@
-// SC-2 机械自证（1.8 core 退役后口径钉死）：knowledge 包零 @dsh-forge/core 与零
-// expert-squad 依赖——服务类型自有（host/service/types.ts，Interface 2 随迁），信封类型
+// 机械自证：knowledge 包零 @dsh-forge/core 与零
+// expert-squad 依赖——服务类型自有（host/service/types.ts），信封类型
 // 经 contracts；expert-squad 装卸不改变 knowledge 行为。
 // 构建图三面：package.json dependencies（发版运行期面）、host/ 非测试源（import 面）、
 // tsconfig references（tsc 拓扑——设计裁定为「仅类型依赖」边，由 tests/structure pin）。

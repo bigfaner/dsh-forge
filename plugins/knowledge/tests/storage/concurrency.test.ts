@@ -1,4 +1,4 @@
-// A2 并发纪律单测（总纲 §2.10）：BEGIN IMMEDIATE 短事务（事务内可见 inTransaction、
+// 并发纪律单测：BEGIN IMMEDIATE 短事务（事务内可见 inTransaction、
 // 抛错回滚）+ rebuild 单飞（进程内 mutex——同键串行不重叠、异键并行、失败不毒化队列）。
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'

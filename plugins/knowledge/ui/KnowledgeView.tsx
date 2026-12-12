@@ -1,12 +1,12 @@
-// 1.42 随 knowledge 族注册面自 apps/web 平移本包（装配缝归插件域，AGENTS §1.3）。
-// 知识视图装配壳（定位：业务装配——UF-5 知识视图的 UF-6 浏览面挂载，3.8 自 M0 占位填入）。
+// 装配缝归插件域（AGENTS 插件可移植性纪律）。
+// 知识视图装配壳（定位：业务装配——知识视图槽承载浏览面挂载）。
 // 组合 = KnowledgeBrowse（3.6 浏览主体）+ EntryDrawer（3.7 详情抽屉）；抽屉打开态
-// （openEntryId）由 KnowledgePanel（官方 main keyed 'dswf-knowledge' 占用者，fix-25）
-// 本地持有注入（M3 桥死面清理 3b——不再经工作台桥）——本件只认 entryId 进出。
+// （openEntryId）由 KnowledgePanel（官方 main keyed 'dswf-knowledge' 占用者）
+// 本地持有注入（不再经工作台桥）——本件只认 entryId 进出。
 // 无项目锚（projectId null）= 空态不拉取（fix-bug 分流：台账 ≥2 项目 = 多项目说实话
 // 文案——跟随会话锚定路径；零/未就绪 = 引导空态原文案。P1 浏览范围 = 项目级——UF-6
 // 工具栏「范围显示 P1 项目级」）；面板互换/右栏联动机制归官方面板径
-// （layout.selectPanel + ShellHost 右栏联动，fix-25）。
+// （layout.selectPanel + ShellHost 右栏联动）。
 import { useCallback, useRef, type ReactNode } from 'react'
 import { EmptyState } from '@dsh-forge/lib-ui/components'
 import type { RpcClientFactory } from './rpc.js'
@@ -24,7 +24,7 @@ export interface KnowledgeViewProps {
   readonly scopeProjects?: readonly ScopeProjectOption[]
   /** 拾取项目（切换浏览锚——显式拾取优先，装配面持有） */
   readonly onScopePick?: (projectId: string) => void
-  /** 视图激活态（缺省 true = 直载；fix-25 面板径下官方面板选中即挂载——生产面恒缺省，测试面注入翻转验证全量重拉刷热度，AC3 即时累积） */
+  /** 视图激活态（缺省 true = 直载；面板径下官方面板选中即挂载——生产面恒缺省，测试面注入翻转验证全量重拉刷热度，即时累积） */
   readonly active?: boolean
   /** 抽屉打开条目（null = 关闭；卡片点击与召回 tab 跳转两入口共用此态） */
   readonly openEntryId: number | null
@@ -55,7 +55,7 @@ export function anchorlessCopy(projectCount: number | undefined): {
 
 /**
  * 知识视图（浏览主体 + 详情抽屉装配；挂载位 = KnowledgePanel——官方 keyed 面板非选中即卸载）。
- * data-dswf-knowledge-view = 知识视图态在场断言锚（e2e/走查——接替 M0 占位锚）。
+ * data-dswf-knowledge-view = 知识视图态在场断言锚（e2e/走查）。
  */
 export function KnowledgeView({
   projectId,
@@ -68,7 +68,7 @@ export function KnowledgeView({
   makeClient,
   now,
 }: KnowledgeViewProps): ReactNode {
-  // dialog 动作 → 浏览重拉链（bug c21a3d0c）：浏览面 retry 句柄经 bindRefetch 归本壳持有，
+  // dialog 动作 → 浏览重拉链：浏览面 retry 句柄经 bindRefetch 归本壳持有，
   // EntryDrawer 动作成功（onMutated）触发浏览列表重拉——卡片呈现新状态/新标题/零残留的唯一链
   const refetchRef = useRef<(() => void) | undefined>(undefined)
   const bindRefetch = useCallback((refetch: () => void): void => {

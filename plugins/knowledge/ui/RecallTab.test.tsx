@@ -1,5 +1,5 @@
-// 1.42 随 knowledge 族注册面自 apps/web 平移本包（装配缝归插件域，AGENTS §1.3）。
-// RecallTab 组件单测 —— UF-4 召回 tab（stage④ 1.8 轮卡改型）。断言面：
+// 装配缝归插件域（AGENTS 插件可移植性纪律）。
+// RecallTab 组件单测 —— 召回 tab（轮卡改型）。断言面：
 // 折叠两行（L1 轮次锚+触发输入摘要+命中总数+scope 徽 / L2 verb 统计+top）；展开按 call
 // 分节四 verb 分型（工具 chip 函数式文本 / hint note / 命中行 score / 零命中哨兵 / read
 // 快照拆行）；未锚兜底卡；机械字段不上卡片（无热度/slug/rank 呈现）；反馈钮锚点与撤销

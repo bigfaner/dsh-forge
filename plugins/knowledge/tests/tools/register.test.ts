@@ -1,4 +1,4 @@
-// 注册缝未知键丢弃包装单测（tool-contract-m4 §2）：含未知键的调用不拒绝，内层 execute
+// 注册缝未知键丢弃包装单测：含未知键的调用不拒绝，内层 execute
 // 收到的入参只含 parameters.properties 已声明键；非对象根原样透传（前置校验面语义不变）。
 import { describe, expect, it, vi } from 'vitest'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'

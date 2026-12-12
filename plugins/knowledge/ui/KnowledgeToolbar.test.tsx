@@ -1,4 +1,4 @@
-// 1.42 随 knowledge 族注册面自 apps/web 平移本包（装配缝归插件域，AGENTS §1.3）。
+// 装配缝归插件域（AGENTS 插件可移植性纪律）。
 // KnowledgeToolbar 单测 —— UF-6 工具栏（AC2 关键词搜索 + 范围显示 P1 项目级）。
 // Hard Rule 官方件复用断言面：输入 = 官方 Input（受控件——value 原样承载）。
 // 事件胶水（onChange/onKeyDown/onClick 转发闭包）不在静态渲染测面——语义纯函数

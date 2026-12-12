@@ -1,4 +1,4 @@
-// 1.42 随 knowledge 族注册面自 apps/web 平移本包（装配缝归插件域，AGENTS §1.3）。
+// 装配缝归插件域（AGENTS 插件可移植性纪律）。
 // 召回 tab 视图模型（定位：业务——UF-4 知识召回 tab 的纯派生层；stage④ 1.8 召回卡片
 // 重写：分组轴升级 turn 汇总——一 turn 一卡，展开态按 call 分节四 verb 分型）。
 // 数据源 = forge:knowledge/sessionRecall（RecallGroup[]，call_id 聚合——core 单表直读；
@@ -8,17 +8,16 @@
 //   - 分组键 = turn_seq；NULL 归「轮次未锚」单卡兜底；卡序 = turn_seq 降序（未锚卡殿后）。
 //   - L1 触发输入降级链（宁缺不假）：首个 call trigger_snap → 首个 query text（legacy）
 //     → null（渲染层兜底「—」）。
-//   - L2 top = 轮内首个 verb='read' 调用的条目名（采纳语义，与热度 read=1.0 口径同源）；
-//     无 read 调用 = 缺席（不退化为首个 search 命中——不发明降级形态）。
+//   - L2 top = 轮内首个 verb='read' 调用的条目名（采纳语义，与热度 read=1.0 口径同源）；//     无 read 调用 = 缺席（不退化为首个 search 命中——不发明降级形态）。
 //   - scope 徽 = 全轮命中行 scope 去重集；命中总数 = Σ hit_count。
-//   - 函数式工具 chip（节头）：全参实参展示（省略的参数不显示；keywords 已退役不出现，
+//   - 函数式工具 chip（节头）：全参实参展示（省略的参数不显示；keywords 不出现，
 //     legacy 行 keywords 「｜」拼接；search text 展示层按词元「|」拼接——query_json 快照
 //     仍是空格分隔原文本，非数据变更）。
 //   - 热度/slug（frontmatterId）/rank 为机械与管理信号，不上卡片（INV-4；数据面保留）。
 //   - read-abstract/browse 出参的 summary/keywords/status 字段未在通道 RecallGroupHit
 //     契约（S1–S12）内——卡片按宁缺不假降级呈现（字段补齐须先修订契约再进实现）。
 //   - 展开态归因区时间 = 该轮末次调用时点 LocaleDatetime（YYYY/MM/DD HH:mm:ss 本地时刻）。
-// 边界：时间标签不依赖相对时刻（卡片为历史台账——绝对时刻自含，不随刷新漂移）。
+// 边界：时间标签不依赖相对时刻（卡片为台账——绝对时刻自含，不随刷新漂移）。
 import type {
   EntryScope,
   RecallGroup,
@@ -244,7 +243,7 @@ export function recallCallHead(group: RecallGroup): string {
 
 /**
  * 归因区时刻标签（纯函数）：ISO-8601 → 本地时刻 `YYYY/MM/DD HH:mm:ss`（LocaleDatetime
- * 口径——卡片为历史台账，绝对时刻自含不随刷新漂移）；不可解析原文返回（core 写入面保证 ISO）。
+ * 口径——卡片为台账，绝对时刻自含不随刷新漂移）；不可解析原文返回（写入面保证 ISO）。
  */
 export function recallDatetimeLabel(iso: string): string {
   const date = new Date(iso)

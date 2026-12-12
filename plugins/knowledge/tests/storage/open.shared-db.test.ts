@@ -1,8 +1,8 @@
-// knowledge 写侧域内写回归（bug 34645ce2——e62f3458 同族第三处：knowledge 写面）：共库
+// knowledge 写侧域内写回归：共库
 // 形态锚表已被先开域（spec/task-loop 分域配方）落为分域形状（schema_meta 复合主键
 // (domain, version)）时，knowledge 自持 open 的写点 `INSERT INTO schema_meta (version,
 // applied_at)` 违反 domain NOT NULL 即断链，其版本门抬「全局线」的写法即同族复发源。
-// 修复处方 = fix-3 task-loop 同配方（lib/db 单源）：openKnowledgeDatabase 经 lib/db
+// 修复处方 = lib/db 单源配方：openKnowledgeDatabase 经 lib/db
 // openDatabase domain 模式——版本行/指纹行按 knowledge 域分域写，异域行零触碰；单装
 // 自持库行为零变化（既有 storage 测试全绿）。
 import type { SQLInputValue } from 'node:sqlite'
@@ -55,7 +55,7 @@ function seedSpecDomainRows(file: string): void {
   }
 }
 
-describe('knowledge 写侧域内写（bug 34645ce2）', () => {
+describe('knowledge 写侧域内写', () => {
   it('共库锚表为分域形状（spec 先开）→ openKnowledgeDatabase 开库成功：knowledge_* 表落地 + 版本行按域写，异域行不动', () => {
     const file = sharedDbFile()
     seedSpecDomainRows(file)

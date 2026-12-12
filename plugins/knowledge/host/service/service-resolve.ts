@@ -1,6 +1,6 @@
 // 服务面解析与域归属（service.ts 解析方法族）：runRebuild 包装、requireProject 两级
 // 解析、entryScopeIndex/projectEntryIds 项目域归属派生、entryId→slug 批量解析。
-// 判例 d24a4464：read/search 解析须每调用期求值，禁装配期静态快照。
+// read/search 解析须每调用期求值，禁装配期静态快照。
 import type { SQLInputValue } from 'node:sqlite'
 import { MARKER_PATTERN, projectKeyOf } from '@dsh-forge/lib-path'
 import type { EntryScope } from '@dsh-forge/lib-api/dto/knowledge'

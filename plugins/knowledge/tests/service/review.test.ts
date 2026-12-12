@@ -1,4 +1,4 @@
-// knowledge-review-ui 1.4 人工裁决写面服务面单测：
+// 人工裁决写面服务面单测：
 // confirmBatch（集合升格 + already-confirmed 幂等 + cas-failed/not-found 逐条回执）、
 // rejectBatch（三表零残留 + 热度史保留 + rejected-confirmed/precheck-failed）、
 // moveEntry（文件落点推导 + status 不变 + 深度/不存在拒收）、updateEntry（版本链前进 +

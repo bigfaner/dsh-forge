@@ -1,4 +1,4 @@
-// 1.42 随 knowledge 族注册面自 apps/web 平移本包（装配缝归插件域，AGENTS §1.3）。
+// 装配缝归插件域（AGENTS 插件可移植性纪律）。
 // 知识浏览工具栏（定位：业务——UF-6 工具栏：关键词搜索 + 状态过滤 chips + 多选功能组 + 范围显示）。
 // Hard Rule 官方件复用：输入 = 官方 Input（前导检索图标）、状态片/多选钮 = 官方 Pill、
 // 清除钮 = 官方 Button、驳回确认框 = 官方 Modal（SessionArchiveConfirmDialog 同型——清单+数量）。
@@ -8,7 +8,7 @@
 // 菜单 = 纯项目行集（无「添加项目…」入口——添加径归 hero 弹层/左栏「＋」既有入口，
 // 产品口径：知识面只做浏览范围切换）；单项目亦可开菜单（切换一致性）。
 // P1 项目级文案面不变（范围下钻域级菜单归后续里程碑，PRD UF-6 Notes）。
-// knowledge-review-ui（SC-E/SC-F）：状态 chips 接 statusFilter 服务端过滤（零客户端过滤语义）；
+// 工具栏（状态 chips/多选/域树接线）：状态 chips 接 statusFilter 服务端过滤（零客户端过滤语义）；
 // 多选功能组五钮仅多选模式在场——「多选」↔「取消」同位切换 + 已选 N/共 M + 通过/驳回/全选，
 // 同刻度胶囊实线描边（语义色：通过 accent / 驳回 error / 其余中性）；驳回必过确认框。
 import { useCallback, useState, type ReactNode } from 'react'
@@ -48,11 +48,11 @@ export interface KnowledgeToolbarProps {
   readonly statusFilter?: EntryStatusFilter
   /** 状态片变更（原样上抛——过滤语义归服务端 statusFilter） */
   readonly onStatusFilterChange?: (statusFilter: EntryStatusFilter) => void
-  /** 多选模式在场（SC-F——缺省 false = 仅「多选」切换钮形态由调用方决定） */
+  /** 多选模式在场（缺省 false = 仅「多选」切换钮形态由调用方决定） */
   readonly multiSelectActive?: boolean
   /** 已选条数（勾选集计数——「已选 N / 共 M」的 N） */
   readonly selectedCount?: number
-  /** 共 M = 当前过滤结果集计数（SC-F4 全选口径） */
+  /** 共 M = 当前过滤结果集计数（全选口径） */
   readonly totalCount?: number
   /** 多选模式切换（同位「多选」↔「取消」） */
   readonly onToggleMultiSelect?: () => void
@@ -128,7 +128,7 @@ export function statusChipIsActive(
   return statusFilter !== undefined && statusFilter === value
 }
 
-/** 多选计数文案（纯函数——SC-F4：N = 勾选集计数，M = 过滤结果集计数） */
+/** 多选计数文案（纯函数：N = 勾选集计数，M = 过滤结果集计数） */
 export function selectCountLabel(
   selectedCount: number,
   totalCount: number,
@@ -136,7 +136,7 @@ export function selectCountLabel(
   return `已选 ${String(selectedCount)} / 共 ${String(totalCount)}`
 }
 
-/** 范围面：非切换面 = 纯文本 Pill（原 P1 形态）；切换面 = Menu anchor（官方锚包裹 + 条件列表） */
+/** 范围面：非切换面 = 纯文本 Pill；切换面 = Menu anchor（官方锚包裹 + 条件列表） */
 function ToolbarScopeFace({
   switchable,
   projectName,
@@ -172,7 +172,7 @@ function ToolbarScopeFace({
     <Menu
       open={scopeOpen}
       anchor={
-        // D30：原生 title 退役——官方 Tooltip
+        // 原生 title 换官方 Tooltip
         <Tooltip label="切换项目范围" portal>
           <Pill
             className="dswf-kn-scope"
@@ -202,7 +202,7 @@ function ToolbarScopeFace({
   )
 }
 
-/** 状态过滤面（SC-E）：回调在场 = 官方 Pill 三片（服务端 statusFilter——零客户端过滤语义） */
+/** 状态过滤面：回调在场 = 官方 Pill 三片（服务端 statusFilter——零客户端过滤语义） */
 function ToolbarStatusFace({
   statusFilter,
   onStatusFilterChange,
@@ -233,7 +233,7 @@ function ToolbarStatusFace({
   )
 }
 
-/** 多选功能组（SC-F）：「多选」↔「取消」同位切换常驻右端；功能组四元素仅多选模式在场 */
+/** 多选功能组：「多选」↔「取消」同位切换常驻右端；功能组四元素仅多选模式在场 */
 function ToolbarMultiSelectFace({
   multiSelectActive,
   selectedCount,

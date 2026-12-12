@@ -1,8 +1,8 @@
-// 1.42 随 knowledge 族注册面自 apps/web 平移本包（装配缝归插件域，AGENTS §1.3）。
-// 域目录树（定位：业务——UF-6 左轨域目录树：目录即域 ≤3 层，选择 = 前缀过滤条件）。
+// 装配缝归插件域（AGENTS 插件可移植性纪律）。
+// 域目录树（定位：业务——知识面板左轨域目录树：目录即域 ≤3 层，选择 = 前缀过滤条件）。
 // Hard Rule 自绘领域组件（官方无域树行对应件）：行 = 自绘（令牌唯一 + 原型行刻度）；
 // 数据 = forge:knowledge/browse 聚合（DomainNode，节点计数含子域——与域前缀过滤同口径）。
-// knowledge-review-ui SC-H：收合/展开（caret 旋转，缺省常展开 ≤3 层）、树头「＋」新建目录
+// 域树交互：收合/展开（caret 旋转，缺省常展开 ≤3 层）、树头「＋」新建目录
 // （entryAction createDomain 上抛——>3 层客户端预检提示，服务端 domain-depth 同校验）、
 // 卡片拖拽落位（entryAction move 上抛——仅具体域行是落点，非域行 = 零动作）、
 // 待审核徽记（官方 Tag warning 数字形态——未过滤口径，不随 statusFilter 抖动）。
@@ -155,7 +155,7 @@ function DomainTreeRow({
   const isRoot = row.domainPath === ''
   const isActive = (isRoot ? undefined : row.domainPath) === active
   return (
-    // D30：原生 title 退役——官方 Tooltip（portal 逃逸知识面板域轨滚动容器）
+    // 原生 title 换官方 Tooltip（portal 逃逸知识面板域轨滚动容器）
     <Tooltip
       key={isRoot ? '__all__' : row.domainPath}
       label={isRoot ? '全部域' : row.domainPath}
@@ -275,7 +275,7 @@ export function DomainTree({
       <div className="dswf-kn-dom-head">
         <span>目录（域）</span>
         {onCreateDomain !== undefined && (
-          // D30：原生 title 退役——官方 Tooltip（树头动作钮）
+          // 原生 title 换官方 Tooltip（树头动作钮）
           <Tooltip label="新建目录" portal>
             <button
               type="button"

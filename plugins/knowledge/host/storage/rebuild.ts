@@ -1,4 +1,4 @@
-// rebuild 再生（stage② A1：文档权威对账——提案 §2.2/§2.4/§2.8）。DB 两缓存表 + FTS5
+// rebuild 再生（文档权威对账）。DB 两缓存表 + FTS5
 // 纯派生：整库单事务 DELETE → 从各注册行知识目录 md frontmatter 逐行重建等价（含
 // merged_into/redirect 再生与四档 effective_rank 派生）。作用域白名单 = knowledge_entries
 // + knowledge_entry_versions + knowledge_fts + knowledge_domains（v6 域对账：补行/保简介/
@@ -58,7 +58,7 @@ export function normalizeTitleNorm(title: string): string {
 }
 
 /**
- * effective_rank 派生优先级链（提案 §2.2，INV-D 机检同源）：
+ * effective_rank 派生优先级链（INV-D 机检同源）：
  * merged_into ≠ 空 → 0.2（redirect 沉底）＞ confirmed → 1.0 ＞ unconfirmed → 0.6
  * ＞ supersedes 语义冲突 → 0.4 ＞ superseded → 0.2。
  */
@@ -106,7 +106,7 @@ interface ParsedVersion {
 
 /**
  * 权威版本选择：confirmed 版本（多个取最新 version_ts）优先；否则最新 version_ts。
- * （entries 行只投影权威版本——提案 §2.2；其余版本落版本表 + FTS 轻量索引。）
+ * （entries 行只投影权威版本；其余版本落版本表 + FTS 轻量索引。）
  */
 function pickAuthority(versions: readonly RebuiltVersion[]): RebuiltVersion {
   const confirmed = versions.filter((v) => v.status === 'confirmed')
@@ -143,11 +143,11 @@ function parseVersionFile(
   })
   if (!outcome.ok) return undefined
   const { frontmatter: fm, meta } = outcome.entry
-  // 双轨归并降指向（1.6）：canonical 在场 = docs 正本承载权威，本条目出索引
+  // 双轨归并降指向：canonical 在场 = docs 正本承载权威，本条目出索引
   if (meta.canonical !== undefined && meta.canonical !== '') return undefined
   const id = meta.id
   if (id === undefined || id.trim() === '') return undefined // id 缺席：不入实体表（存量收编任务补发 id）
-  if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(id)) return undefined // id 字符集非法（英文+数字+连字符——§2.2）
+  if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(id)) return undefined // id 字符集非法（英文+数字+连字符）
   const versionTs = meta.versionTs ?? new Date(f.mtimeMs).toISOString() // version_ts 缺席回退 mtime
   const version: RebuiltVersion = {
     id,
@@ -179,8 +179,8 @@ interface ScanAggregate {
 
 /**
  * 逐注册行扫描 → 解析 → 版本聚合（(id, version_ts) 撞键后到者 skipped）。worktree 目录
- * 跳过（knowledge-worktree-multi-checkout §3.2——MARKER_PATTERN 判别，lib-path 单源）；
- * 目录缺席行 = 零条目（装载期回填径——bug d927e8dc：目录延迟至首次条目写入）。
+ * 跳过（worktree 多检出判别——MARKER_PATTERN，lib-path 单源）；
+ * 目录缺席行 = 零条目（装载期回填径：目录延迟至首次条目写入）。
  */
 function collectRebuiltVersions(
   db: Database.Database,
@@ -195,7 +195,7 @@ function collectRebuiltVersions(
   const liveDomains = new Map<string, Set<string>>()
   let skipped = 0
   for (const row of registryRows) {
-    // worktree 目录跳过（knowledge-worktree-multi-checkout §3.2）：worktree 自己的
+    // worktree 目录跳过：worktree 自己的
     // .knowledge/ 不注册、不索引、不读——存量迁移前的残留 worktree 行其目录内容零入索引
     if (
       MARKER_PATTERN.test(row.ws_path) ||
@@ -328,7 +328,7 @@ function buildEntryRows(
 
 /**
  * 整库事务重建（BEGIN IMMEDIATE——白名单 = 两缓存表 + FTS；业务账零波及）。
- * v6 域对账（与 entries 重建同事务——提案 §2.2 生命周期三径）：① 新域补行（description
+ * v6 域对账（与 entries 重建同事务——生命周期三径）：① 新域补行（description
  * NULL）；② 既有行一律不动（简介 upsert 保留——重建不清人工简介，含「有简介无条目」行
  * 保留）；③ 超集清除（无条目且无简介的行删）。对账面 = 注册行全集 ∪ 域表现存 ws_path
  * （注册行已删的悬空 ws_path 同径清算：无简介空行清除、有简介行保留为人工资产；正门

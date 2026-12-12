@@ -1,4 +1,4 @@
-// rpc-channels.ts 退役防回流 pin：RpcClientError / RpcClientFactory 单源 = ui/rpc.js，
+// 防回流 pin：RpcClientError / RpcClientFactory 单源 = ui/rpc.js，
 // ui-state 全码表单源 = @dsh-forge/lib-ui/rpc-ui-state；owner 码映射逐码断言，
 // invalid-request / internal 端点码不在 ErrorCode 池（断言兜底径）。
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
@@ -17,7 +17,7 @@ const UI_DIR = fileURLToPath(new URL('.', import.meta.url))
 const rpcSource = readFileSync(join(UI_DIR, 'rpc.ts'), 'utf8')
 
 describe('rpc-channels.ts 退役（源码文本防回流）', () => {
-  /** 全 ui 源码（防回流扫描面；本 pin 自身携带退役符号清单故排除） */
+  /** 全 ui 源码（防回流扫描面；本 pin 自身携带被禁符号清单故排除） */
   const uiSources = readdirSync(UI_DIR)
     .filter(
       (f) =>

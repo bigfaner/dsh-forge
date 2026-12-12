@@ -1,4 +1,4 @@
-// 真 cordis 契约测试（knowledge 目录键声明——M2 dirKeys 握手事件装载面守卫钉）：
+// 真 cordis 契约测试（knowledge 目录键声明——装载面守卫钉）：
 // 用真实 @deepseek-ai/cordis 包经 ctx.plugin 装载真实 knowledgePlugin（inject 四服务
 // 桩 + 显式 dbFile hermetic），钉三条：
 //   a) 装载完成后 forge/dir-keys-declared 广播到达（declarer = @dsh-forge/knowledge，

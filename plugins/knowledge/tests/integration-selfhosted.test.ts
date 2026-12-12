@@ -1,8 +1,8 @@
-// 集成自证（1.7 A2 服务切换后形态）—— tool 调用链穿透插件自有服务（自持库供数）
+// 集成自证（自有服务面形态）—— tool 调用链穿透插件自有服务（自持库供数）
 // 并落 recall_logs。宿主形态：临时 runtime 装配本插件（自持库 dbFile + 注册表种子 +
-// config 静态绑定表）——零 core（SC-2 结构自证由 boundaries.test 钉）；断言：
+// config 静态绑定表）——零 core 依赖（结构自证由 boundaries.test 钉）；断言：
 // search → hits → 日志行（sessionRecall 服务面读回：search 命中行 + read-abstract 行，
-// sessionId 分组）；真实链路 e2e（dogfood 模型）归 4.2。
+// sessionId 分组）；真实链路 e2e（dogfood 模型）归端到端取证。
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -62,9 +62,9 @@ async function mount(corpus: Record<string, string>) {
   const registeredTools: ToolDefinition[] = []
   const sections: KnowledgePromptSection[] = []
   const provided = new Map<string, KnowledgeService>()
-  // 键域收敛（knowledge-worktree-multi-checkout §3：键 = project_key）：工具面三级解析
-  // ② 级注册表命中返回主检出派生键——静态绑定 projectId 不再经工具链（legacyQuery 过渡
-  // 径随 findByWorktreePath 退役），夹具绑定键同取派生键域。
+  // 键域收敛（键 = project_key）：工具面三级解析
+  // ② 级注册表命中返回主检出派生键——静态绑定 projectId 不再经工具链，
+  // 夹具绑定键同取派生键域。
   const projectId = projectKeyOf(canonicalWsPath(wsDir))
   disposers.push(() => db.close())
   disposers.push(
@@ -137,7 +137,7 @@ describe('tool 调用链穿透插件自有服务并落 recall_logs（集成自�
       'API 规范',
       '认证基线',
     ])
-    // keywords 退役：query_json 快照零 keywords 键（存量快照行保留 legacy 可选键——读面兼容）
+    // 无 keywords：query_json 快照零 keywords 键（存量快照行保留 legacy 可选键——读面兼容）
     expect(searchGroups[0]?.query).toEqual({
       domainPrefix: 'backend',
       text: 'api',
@@ -235,7 +235,7 @@ describe('tool 调用链穿透插件自有服务并落 recall_logs（集成自�
           cwd: 'C:\\definitely\\not\\bound',
         }),
       ),
-    ).rejects.toThrow(/项目不存在/) // 三级查询兜底回退 cwd 键 → requireProject fail-loud（§3.1 第③级口径）
+    ).rejects.toThrow(/项目不存在/) // 三级查询兜底回退 cwd 键 → requireProject fail-loud（第③级口径）
     const groups = await service.sessionRecall({
       projectId,
       sessionId: 'sess-x',
@@ -263,7 +263,7 @@ describe('tool 调用链穿透插件自有服务并落 recall_logs（集成自�
         'necessity.stable': true,
         'necessity.non_trivial': true,
         'necessity.value': true,
-        'necessity.reason': '1.1 取证验证条目——蒸馏阶段清理',
+        'necessity.reason': '取证验证条目——蒸馏面清理',
       },
       exec,
     )) as KnowledgeWriteOutcome

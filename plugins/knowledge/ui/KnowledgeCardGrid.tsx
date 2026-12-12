@@ -1,7 +1,7 @@
-// 1.42 随 knowledge 族注册面自 apps/web 平移本包（装配缝归插件域，AGENTS §1.3）。
+// 装配缝归插件域（AGENTS 插件可移植性纪律）。
 // 知识卡片网格（定位：业务——UF-6 auto-fill 多列卡片网格 + 主体四态）。
 // 卡片字段 frontmatter 驱动（KnowledgeCard：标题/摘要/关键词/状态/时间）+ 热度徽章 =
-// card.heat 原样呈现（使用事件计数——listEntries 单表同源 join，AC3：UI 零再推导、
+// card.heat 原样呈现（使用事件计数——listEntries 单表同源 join，UI 零再推导、
 // 不另调 heat 通道）。Hard Rule 官方件复用：Tag（关键词 chip）/ EmptyState（空态）/
 // Button（清除过滤/重试）/ Checkbox（多选勾选）/ StateDot（状态色点）/ Toast（动作回执
 // 顶部横幅）——官方 dsh-client-ui-primitives 在场件核销，零自绘（热度火焰图标除外，
@@ -9,11 +9,11 @@
 // 四态（browseFaceState 推导注入）：骨架（首装/索引重建中）/ 卡片 / 过滤无结果
 // （清除过滤入口）/ 空库引导（说明知识目录位置）；错误态 = 错误条或不可用空态
 // （rpcUiState 三态映射，typed error 文案透传）。
-// knowledge-review-ui（SC-F/SC-B 单卡入口）：多选模式 checkbox 卡片右端与标题同行
+// 卡片网格（单卡入口）：多选模式 checkbox 卡片右端与标题同行
 // （仅多选模式在场、stopPropagation 不触发卡片开 dialog）；状态 chip 仅 unconfirmed 态
 // 可点（Tooltip「点击通过」——可点性与状态显示同源），confirmed/superseded 严格只读。
-// SC-H 拖拽源：卡片 draggable + dragstart 携 entryId（'text/knowledge-entry' 键，text/plain 兜底）。
-// SC-J 卡片终稿布局：①标题行右端热度徽章（官方缺件自绘 IconFlameFillRegular + 数字——
+// 拖拽源：卡片 draggable + dragstart 携 entryId（'text/knowledge-entry' 键，text/plain 兜底）。
+// 卡片终稿布局：①标题行右端热度徽章（官方缺件自绘 IconFlameFillRegular + 数字——
 // 24px/13px/上移 5px，Tooltip「热度：召回/使用计数」零 emoji）；②底行重排 = 域（左，省略）
 // · 弹性空隙 · 中文状态 chip（已确认/待审核 + 官方 StateDot 色点——零英文）· 创建时间
 // （{时长}创建 + Tooltip 完整时间点）；③点击待审核 chip = entryAction confirm + 应用顶部
@@ -74,15 +74,15 @@ export interface KnowledgeCardGridProps {
   readonly onRetry?: () => void
   /** 卡片点击（详情抽屉打开——3.7/3.8 装配；缺席 = 不可点开，行语言保持） */
   readonly onEntryOpen?: (entryId: number) => void
-  /** 多选模式在场（SC-F3——checkbox 仅多选模式淡入；非多选模式 DOM 不在场） */
+  /** 多选模式在场（checkbox 仅多选模式淡入；非多选模式 DOM 不在场） */
   readonly multiSelect?: boolean
   /** 勾选集（受控——checked 单一来源） */
   readonly selectedEntryIds?: readonly number[]
   /** 勾选/取消单条（checkbox 变更上抛） */
   readonly onToggleSelect?: (entryId: number) => void
-  /** 单条快速通过（unconfirmed chip 点击入口——SC-B 链；缺席 = chip 全体只读） */
+  /** 单条快速通过（unconfirmed chip 点击入口；缺席 = chip 全体只读） */
   readonly onEntryConfirm?: (entryId: number) => void
-  /** 动作成功回执 toast（SC-J J3/J4——官方 Toast 承载；undefined = 不呈现） */
+  /** 动作成功回执 toast（官方 Toast 承载；undefined = 不呈现） */
   readonly receipt?: KnowledgeReceiptToast
   /** 回执 toast 退场（官方 Toast fade 完成 onDone——卸载） */
   readonly onReceiptDone?: () => void
@@ -100,7 +100,7 @@ function GridSkeleton(): ReactNode {
   )
 }
 
-/** chip 可点态（SC + SC-J）：unconfirmed + 回调在场 = 可点；其余态严格只读 */
+/** chip 可点态：unconfirmed + 回调在场 = 可点；其余态严格只读 */
 function CardStatusChip({
   card,
   onEntryConfirm,
@@ -165,7 +165,7 @@ function CardTitleRow({
           {String(card.heat)}
         </span>
       </Tooltip>
-      {/* 多选 checkbox（SC-F3）：官方 Checkbox——卡片右端与标题同行；事件隔离层
+      {/* 多选 checkbox：官方 Checkbox——卡片右端与标题同行；事件隔离层
           stopPropagation（勾选不触发卡片开 dialog）；非多选模式 DOM 不在场。
           卡片本体开 dialog 不随多选模式停用（mockup ②：本体=开详情唯一主行为，
           多选模式下依旧可点——勾选隔离只在 checkbox 自身） */}

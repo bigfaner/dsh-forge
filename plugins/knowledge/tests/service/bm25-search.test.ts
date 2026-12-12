@@ -1,4 +1,4 @@
-// stage③ C1 search FTS5 三因子单测（提案 §2.1 裁决 #2/#10）：排序区分性（新归一
+// search FTS5 三因子单测：排序区分性（归一
 // bm25Norm 非平顶）/ rank 因子微调 / 热度不挤出相关新条目（位次对照断言锚行为非分值）/
 // CJK 子串补充准入通道 / 零命中空回执（服务面）。
 import {
@@ -343,7 +343,7 @@ describe('search BM25 排序（断言锚位次行为，非分值字面）', () =
     expect(hits.map((h) => h.frontmatterId)).toContain('bm25-cjk2')
   })
 
-  // bug db58e1c4（家族 4cf01aa9）根因修复 pin：子串准入通道词元 AND → OR 容错并集——
+  // 子串准入通道词元 AND → OR 容错并集根因修复 pin——
   // 任一词元命中（FTS 全列强证据 ∪ title/summary 子串）即候选，中性层按词元覆盖度
   // 细分排序保相关性；FTS AND 词面证据层维持（强证据不被弱候选挤出）。
   it('OR 容错：多词 query 含 title/summary 外词元——「部署 deploy」仍命中（AND 判定域缺口收口）', async () => {
@@ -516,7 +516,7 @@ describe('search BM25 排序（断言锚位次行为，非分值字面）', () =
     expect(hits.length).toBeGreaterThanOrEqual(1)
   })
 
-  // 1.17 db58e1c4 家族回归钉（防零命中复发）：弱碎片截断仅在强候选在场时生效——
+  // 弱碎片截断回归钉（防零命中复发）：弱碎片截断仅在强候选在场时生效——
   // 全体候选皆为弱碎片时 OR 兜底语义保留（降权不硬过滤），仍 ≥1 命中。
   it('OR 兜底不退化：全候选皆单碎片弱命中时仍 ≥1 命中（截断仅在强候选在场时生效）', async () => {
     const hits = await service.search({

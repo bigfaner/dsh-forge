@@ -1,8 +1,7 @@
-// 服务域共享纯函数与语句助手（1.7 随迁自 core shared.ts / recall-service.ts /
-// browse-service.ts 同构面——行为等价移植；差异：entries 项目键 = ws_path（自持库
-// 注册表键同源），recall_logs 保留 project_id 列承载 API 级 projectId 值）。
-// 关键异常降级：core 走 app_key_logs；自持域经 storage/diag.ts 事件面（rebuild 事件
-// 已含成败路径——SC-10），本文件不再另设关键日志表。
+// 服务域共享纯函数与语句助手（服务面与检索/召回共用的同构面——entries 项目键 =
+// ws_path（自持库注册表键同源），recall_logs 保留 project_id 列承载 API 级 projectId 值）。
+// 关键异常降级：自持域经 storage/diag.ts 事件面（rebuild 事件已含成败路径），
+// 本文件不再另设关键日志表。
 import type { SQLInputValue } from 'node:sqlite'
 import type Database from '@dsh-forge/lib-db'
 import type {
@@ -142,25 +141,24 @@ export function prepareHeatByEntry(
   )
 }
 
-// ── stage③ C1：FTS5 BM25 三因子检索（提案 §2.1，裁决 #10） ──
+// ── FTS5 BM25 三因子检索 ──
 //
-// 排序内核 = knowledge_fts（FTS5，仅元数据列 title/keywords/summary——裁决 #8 声明边界，
+// 排序内核 = knowledge_fts（FTS5，仅元数据列 title/keywords/summary——声明边界，
 // 正文不进检索面）。已知 tokenizer 边界（非缺陷）：unicode61 将 CJK 连续 run 视为单
 // token，词面子串（如「原子幂等」嵌于更长 run）无 token 命中——该类行经 JS 子串补充
 // 准入通道（仍仅 title/summary 元数据列）进排序面，以中性分计（bm25 项缺位）。
 
 /**
- * BM25 归一（裁决 #10——不复用查重面平顶 ftsRankOf：该式对命中行恒 1.0 零区分）。
- * bm25 恒 ≤0 且越负越相关 → 1/(1−bm25) 值域 (0,1]；方向修正：提案原式 1/(1−bm25)
- * 随 |bm25| 增大而减小（越相关值越低），与本核「score 降序 = 相关居前」不变量相逆
- * （实测差匹配得 1.0、强匹配得 ~0.8）——取同形反向映射 −bm25/(1−bm25) = 1 − 1/(1−bm25)：
+ * BM25 归一（不复用查重面平顶 ftsRankOf：该式对命中行恒 1.0 零区分）。
+ * bm25 恒 ≤0 且越负越相关 → 1/(1−bm25) 值域 (0,1]；方向取同形反向映射
+ * −bm25/(1−bm25) = 1 − 1/(1−bm25)：
  * 弱命中 →0、强命中 →1，单调升且保留 (0,1) 值域区分（偏差已随任务上报）。
  */
 export function bm25Norm(bm25: number): number {
   return -bm25 / (1 - bm25)
 }
 
-/** confirmed 加法加分（用户裁决 2026-12 改判——统一加法：已确认 +2 分；其余档位 0 分） */
+/** confirmed 加法加分（用户裁决——统一加法：已确认 +2 分；其余档位 0 分） */
 export function rankBonusOf(effectiveRank: number): number {
   return effectiveRank >= 1 ? 2 : 0
 }
@@ -171,7 +169,7 @@ export function heatBonusOf(heat: number): number {
 }
 
 /**
- * 融合终式（用户裁决 2026-12 改判——统一加法）：score = norm(bm25) + confirmed 加分
+ * 融合终式（用户裁决——统一加法）：score = norm(bm25) + confirmed 加分
  * （+2）+ 热度加分（降序 = 相关居前）。bm25 缺位（无词面证据：无过滤全域查询 /
  * 仅子串通道命中）→ norm 取中性 0.5（不与强弱任一端重叠，避免无证据行挤占或沉底）。
  */
@@ -204,7 +202,7 @@ export function tokenizeSearchText(text: string): string[] {
 /**
  * search 打分 MATCH（全元数据列词面）：keywords 逐词 phrase AND + text 分词 phrase AND
  * （词元须全命中——强词面证据层；多词元容错准入由子串补充通道 OR 并集承担，
- * 见 textSubstringHit——bug db58e1c4 家族 4cf01aa9：AND 仅 title/summary 判定域把
+ * 见 textSubstringHit：AND 仅 title/summary 判定域把
  * 词元散布在 keywords 列的 query 整体清零）。
  * CJK 子串补充通道另行 JS 判定（见 textSubstringHit）。
  * 全部词面缺席 → undefined（无 MATCH 面，全域中性分排序）。
@@ -248,8 +246,8 @@ export function tokenizeSearchTerms(text: string): string[] {
 
 /**
  * text 子串补充准入通道（词元 OR 容错并集——任一词元在 title 或 summary 至少一处子串
- * 命中即候选；AND 全词元判定会把词元散布在 keywords 列等其它匹配面的 query 整体清零——
- * bug db58e1c4 家族 4cf01aa9；大小写不敏感；title/summary 仅元数据列）。CJK 单 token
+ * 命中即候选；AND 全词元判定会把词元散布在 keywords 列等其它匹配面的 query 整体清零；
+ * 大小写不敏感；title/summary 仅元数据列）。CJK 单 token
  * 语义与多词 query 双侧兜底：unicode61 将 CJK 连续 run 归单 token，FTS 词元对嵌于更长
  * run 的子词不命中——本通道按 CJK 感知词元（短 run 整体 / 长 run bigram）逐词元子串判定
  * （见 tokenizeSearchTerms）。
@@ -266,10 +264,10 @@ export function textSubstringHit(
   return terms.some((term) => t.includes(term) || s.includes(term))
 }
 
-// ── stage④ 1.17：检索精度调优（keywords 直查优先 + 词元碎片收敛——排序收敛非硬判定） ──
+// ── 检索精度调优（keywords 直查优先 + 词元碎片收敛——排序收敛非硬判定） ──
 
 /**
- * keywords 列直查命中（1.17 强信号）：query 词元（tokenizeSearchTerms 口径）对条目
+ * keywords 列直查命中（强信号）：query 词元（tokenizeSearchTerms 口径）对条目
  * keywords 词条整词全等或短语包含（大小写不敏感——CJK 词条内子串即短语命中；ASCII
  * 词条含词元视同整词族命中，低风险放宽已随任务上报）。命中即排序加权位，不参与准入；
  * 加权按逐词元命中计数计（keywordDirectHitCount——匹配词元越多精确信号越强，score 越高）。
@@ -294,7 +292,7 @@ export function keywordDirectHit(
 }
 
 /**
- * 词元覆盖度（1.17 弱信号收敛度量）：命中词元数 / 总词元数——词元在 title/summary
+ * 词元覆盖度（弱信号收敛度量）：命中词元数 / 总词元数——词元在 title/summary
  * 词面或 keywords 词条任一面命中即计 1（每词元最多计 1）；零词元 → 0。
  */
 export function termCoverageOf(
@@ -316,7 +314,7 @@ export function termCoverageOf(
   )
 }
 
-// ── knowledge-review-ui 1.4：statusFilter 服务端执行（零客户端过滤语义铁律维持） ──
+// ── statusFilter 服务端执行（零客户端过滤语义铁律维持） ──
 
 /**
  * listEntries 状态片过滤（服务端执行）：undefined/'all' = 全量透传；
@@ -332,7 +330,7 @@ export function applyStatusFilter<R extends { status: string }>(
   return rows.filter((r) => r.status === statusFilter)
 }
 
-// ── 共享域路径校验（stage③ §2.2：setDomainDescription 与 write 严契约同一校验函数） ──
+// ── 共享域路径校验（setDomainDescription 与 write 严契约同一校验函数） ──
 
 /**
  * 域路径校验（拒收返回原因串，合法返回 undefined）：非空 / ≤3 层 / ≤500 字符 /
@@ -349,7 +347,7 @@ export function validateDomainPath(domain: string): string | undefined {
   return undefined
 }
 
-// ── 项目域归属单一助手（评审中：domainTreeIndexOf 与 service.projectEntryIds 双写收敛） ──
+// ── 项目域归属单一助手（domainTreeIndexOf 与 service.projectEntryIds 共用） ──
 
 /**
  * 域归属单一事实源：knowledge_dir 前缀匹配（任一版本文件落在 knowledge_dir 下即属
@@ -375,7 +373,7 @@ export function collectEntryIdsUnderDir(
 }
 
 /**
- * 全注册域 id 集并集（stage④ 1.4 全域检索改判——SC-1 单一事实源，不内联 selectRows）：
+ * 全注册域 id 集并集（单一事实源，不内联 selectRows）：
  * 版本行单次捞取（一次 O(V)）后逐注册行 knowledge_dir 前缀划分取并集——多注册行下
  * 防 N 次全捞放大。归属判定与 collectEntryIdsUnderDir 同口径（startsWith 双分隔符）。
  */
@@ -391,7 +389,7 @@ export function unionEntryIds(
   return ids
 }
 
-// ── stage③ C2：动态段域树计数（提案 §2.2 计数口径——每 turn 实时聚合，免缓存） ──
+// ── 动态段域树计数（每 turn 实时聚合，免缓存） ──
 
 /** 域树索引行（动态域索引段 text 函数消费——目录树渲染供数） */
 export interface DomainIndexRow {
@@ -406,7 +404,7 @@ export interface DomainIndexRow {
 }
 
 /**
- * 域树索引（动态段供数单源——topDomainIndexOf 顶域截取退役）：
+ * 域树索引（动态段供数单源）：
  * · 裁剪 = knowledge_entry_versions.file_path 落在该 ws_path 注册行知识目录前缀的
  *   条目 id 集（entries 全局表，registry 联裁至当前库）；
  * · status 过滤 = confirmed/unconfirmed 计入；superseded 不计；redirect
@@ -419,7 +417,7 @@ export function domainTreeIndexOf(
   db: Database.Database,
   wsPath: string,
 ): DomainIndexRow[] {
-  // 归属归拢（knowledge-worktree-multi-checkout——裁剪按主检出 knowledge_dir）：先整串
+  // 归属归拢（裁剪按主检出 knowledge_dir）：先整串
   // 命中，未命中走注册表回落查询（保留段子树取父项目行）；主检出 ws_path 键定行与简介
   const resolvedWsPath =
     createKnowledgeRegistry(db).registryQuery(wsPath) ?? wsPath
@@ -527,8 +525,8 @@ export function aggregateDomainTree(
 
 // ── sessionRecall 行分组聚合 ──
 
-/** sessionRecall 原始行（单表直读形状；verb 字面量面 = contracts RecallVerb 四值——v7 起
- *  ck_krl_verb 扩 read/browse；stage④ 1.7 扩 row_id/turn_seq/trigger_snap/score/content_snap
+/** sessionRecall 原始行（单表直读形状；verb 字面量面 = contracts RecallVerb 四值——
+ *  ck_krl_verb 扩 read/browse；扩 row_id/turn_seq/trigger_snap/score/content_snap
  *  读面——recall-record-channel.md §1 S1–S6 契约供数）。 */
 export interface RecallRow {
   row_id: number

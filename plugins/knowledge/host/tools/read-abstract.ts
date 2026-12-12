@@ -2,7 +2,7 @@
 // KnowledgeService.readAbstract 同构（Interface 3）：projectId/sessionId 由会话
 // 上下文解析，agent 面仅见 id（slug——与 knowledge_read 同键，全工具身份面统一）；
 // 返回 = EntryAbstract（摘要先行，不含正文——场景⑤口径），不自定形状（AC1）。
-// 定义机械（AGENTS §1.10）：经官方 @deepseek-ai/dsh-tools 的 defineTool 定义——入参由
+// 定义机械（AGENTS 工具 schema 纪律）：经官方 @deepseek-ai/dsh-tools 的 defineTool 定义——入参由
 // parameters 作者方言推导（InferArgs），返回值由 output.schema（ValueSchemaSpec 方言）
 // 推导（InferValue）；成功支顶层 additionalProperties:false，标量属性无嵌套对象。入参
 // 形状收窄归官方前置校验（ToolArgsError 拒，执行体不触达）；方言表达不了的约束留在
@@ -99,7 +99,7 @@ export function createReadAbstractTool(deps: KnowledgeToolDeps) {
       exec: ToolExecFace,
     ): Promise<ReadAbstractToolValue> {
       checkIdNonEmpty(args)
-      // 会话归因派生（stage④ 1.5——sessionContextOf 唯一派生点）
+      // 会话归因派生（sessionContextOf 唯一派生点）
       const session = sessionContextOf(exec, deps.emit)
       if (session.cwd === undefined) throw unboundSessionError(session)
       const projectId = await deps.resolveProjectId(session.cwd)

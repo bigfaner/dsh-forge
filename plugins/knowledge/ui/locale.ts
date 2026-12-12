@@ -1,6 +1,5 @@
-// knowledge 插件自有 locale 词典（knowledge-plugin-migration 1.4 子提交 a——词条随迁：
-// 'panel.knowledge' / 'view.recall' 两词条自 project 词典（FORGE_PROJECT_LOCALE_NS）
-// 迁入本 NS；project 词典同步退役两词条）。与壳侧 '@dsh-forge/web-client' FORGE_LOCALE_NS
+// knowledge 插件自有 locale 词典：'panel.knowledge' / 'view.recall' 两词条本包自持。
+// 与壳侧 '@dsh-forge/web-client' FORGE_LOCALE_NS
 // 及 project 'dsh-forge.project' NS 三方分立——官方 locale 服务 register 对同 ns+locale
 // 重复登记抛错，各 bundle 各持词典项各按 NS；绑定走官方 LocaleFace 同径（ui-trajectory 先例）。
 import type {
@@ -17,7 +16,7 @@ export interface LocaleServiceFace {
   bind(ns: string): Translate
 }
 
-/** knowledge 插件词典（词条随迁自 project 词典——1.42 knowledge 族两词条，字面逐字保留） */
+/** knowledge 插件词典（字面逐字保留） */
 export const FORGE_KNOWLEDGE_LOCALE_DICTS = {
   zh: {
     'panel.knowledge': '知识库',

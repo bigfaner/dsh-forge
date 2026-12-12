@@ -2,9 +2,9 @@
 // 调用链（交互二）：agent → tool.execute → 会话上下文解析（projectId/sessionId）
 // → knowledge 服务 search / readAbstract / write / read / supersedeEntry / reinstateEntry
 // → 各回执面（执行点落 recall_logs——服务面行为，插件不另记账）。
-// 七 tool 面（裁决 #1 修订 2026-11-05）：search/readAbstract/write/read + supersede/reinstate
-//（fix-评审2——merge/revert 开为 agent tool，自动执行保真；followups #1 重命名 2026-11-05）
-// + browse（knowledge-browse-tool 1.1——只读导航动词，零 recall_logs 写入）。
+// 七 tool 面：search/readAbstract/write/read + supersede/reinstate
+//（merge/revert 开为 agent tool，自动执行保真）
+// + browse（只读导航动词，零 recall_logs 写入）。
 import type { KnowledgeService } from '../service/types.js'
 import type { ProjectIdResolverAsync } from './session.js'
 import type { DiagEmitter } from '../storage/diag.js'
@@ -26,8 +26,8 @@ export interface KnowledgeToolDeps {
    */
   resolveProjectId: ProjectIdResolverAsync
   /**
-   * 诊断发射面（stage④ 1.5——会话归因派生 fail-soft warn 经此发射；缺席 =
-   * emitStorageDiag console 兜底，禁静默——bug 0520cbaf）
+   * 诊断发射面（会话归因派生 fail-soft warn 经此发射；缺席 =
+   * emitStorageDiag console 兜底，禁静默）
    */
   emit?: DiagEmitter
 }

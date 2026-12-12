@@ -1,10 +1,10 @@
-// knowledge_write tool 定义（stage② §2.3 严契约写入门）。参数 snake_case（dsh tool
+// knowledge_write tool 定义（严契约写入门）。参数 snake_case（dsh tool
 // 惯例）；必要性三问为 agent 自判必答项（stable/non_trivial/value + reason——不过不写）；
 // 五类 type 预判 + 查重归并建议随回执返回（不拒收）；version_of 显式声明同概念版本化
 //（复用 id 走 supersedes 链，与 candidate_of 互斥）。
 // 契约边界（knowledge-domain-desc-write-param）：必要性三问门只约束条目正文——
 // domain_description 不走条目门，走 setDomainDescription 同源描述校验（同现/非空一句）。
-// 定义机械（AGENTS §1.10）：经官方 @deepseek-ai/dsh-tools 的 defineTool 定义——入参由
+// 定义机械（AGENTS 工具 schema 纪律）：经官方 @deepseek-ai/dsh-tools 的 defineTool 定义——入参由
 // parameters 作者方言推导（InferArgs），返回值由 output.schema（ValueSchemaSpec 方言）
 // 推导（InferValue）；成功支顶层 additionalProperties:false，嵌套归并建议对象开放。
 // necessity.stable 等带点号参数键保持平铺字符串键（enforced JSON schema subset 无嵌套

@@ -1,4 +1,4 @@
-// 1.42 随 knowledge 族注册面自 apps/web 平移本包（装配缝归插件域，AGENTS §1.3）。
+// 装配缝归插件域（AGENTS 插件可移植性纪律）。
 // 知识浏览主体装配（定位：业务——UF-6 浏览主体：工具栏 + 左轨域目录树 + 卡片网格）。
 // 组装分工：KnowledgeBrowse（hook 装载壳——3.8 装配挂知识视图槽的唯一入口）持有
 // useKnowledgeBrowse（数据 + 过滤态机），KnowledgeBrowseBody（纯渲染——状态/动作注入，
@@ -32,14 +32,14 @@ export interface KnowledgeBrowseProps {
   readonly onScopePick?: (projectId: string) => void
   /** RPC client 构造器（缺省 preload 真身；注入 = 测试面） */
   readonly makeClient?: RpcClientFactory
-  /** 视图激活态（缺省 true；false = 隐藏期 hold，激活翻转全量重拉——AC3 即时累积，4.2 fix-1） */
+  /** 视图激活态（缺省 true；false = 隐藏期 hold，激活翻转全量重拉——即时累积） */
   readonly active?: boolean
   /** 卡片时间标签基准（缺省当次渲染时刻） */
   readonly now?: number
   /** 卡片点击 → 详情抽屉打开（3.7/3.8 装配；缺席 = 不可点开） */
   readonly onEntryOpen?: (entryId: number) => void
   /**
-   * 浏览重拉句柄绑定（bug c21a3d0c——dialog 标题栏动作成功后浏览重拉链）：
+   * 浏览重拉句柄绑定（dialog 标题栏动作成功后浏览重拉链）：
    * 装载壳挂载时把 retry 句柄交给装配面（KnowledgeView 持引用 → EntryDrawer onMutated 触发）。
    * 恒等回调（装配面 useCallback）只绑一次；缺省 = 不绑定。
    */
@@ -51,7 +51,7 @@ export interface KnowledgeBrowseBodyProps {
   readonly state: KnowledgeBrowseState
   /** 浏览动作（过滤态机事件 + 重试） */
   readonly actions: KnowledgeBrowseActions
-  /** 多选与裁决动作（SC-F——entryAction 执行 + 动作后重拉；缺席 = 多选面零动作形态） */
+  /** 多选与裁决动作（entryAction 执行 + 动作后重拉；缺席 = 多选面零动作形态） */
   readonly multiActions?: KnowledgeMultiSelectActions
   /** 当前项目 id（范围切换菜单选中行） */
   readonly currentProjectId?: string
@@ -196,7 +196,7 @@ export function KnowledgeBrowse({
     makeClient,
     active,
   )
-  // 重拉句柄绑定（bug c21a3d0c）：retry 恒定（useCallback 零依赖），经 ref 透出恒等包装——
+  // 重拉句柄绑定：retry 恒定（useCallback 零依赖），经 ref 透出恒等包装——
   // effect 仅随 bindRefetch 恒等回调跑一次
   const retryRef = useRef(actions.retry)
   retryRef.current = actions.retry

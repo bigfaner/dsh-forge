@@ -1,9 +1,8 @@
-// 归属解析三级查询单测（knowledge-worktree-multi-checkout——design §1.2/§1.3、
-// test-strategy §2 Goal 1）：被测对象 = host/index.ts 装配端 createProjectKeyResolver
+// 归属解析三级查询单测（worktree 多检出归属解析）：被测对象 = host/index.ts 装配端 createProjectKeyResolver
 // 闭包（① project 端口 mainPathOf → ② 自有注册表 registryQuery 回落 → ③ lib-path
 // resolveProjectKey 兜底）。
-// 替身口径（spec §5 禁 mkdir 假子树）：project 端口查询用 serial 快照桩（先例
-// spec/tests/prompt/index.test.ts:235——ctx 侧 emit 应答 FORGE_PROJECT_PORTS_QUERY
+// 替身口径（禁 mkdir 假子树）：project 端口查询用 serial 快照桩（先例
+// spec/tests/prompt/index.test.ts——ctx 侧 emit 应答 FORGE_PROJECT_PORTS_QUERY
 // 快照）；git 侧 spawnSync 全量替身（spy——命中径零 git 调用断言）。
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'

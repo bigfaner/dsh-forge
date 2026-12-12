@@ -2,12 +2,11 @@
 // 两步：
 //   ① exec → { sessionId, cwd, turnSeq?, triggerText? }：官方 dsh-tool-fs sessionCwd 同型
 //     （会话头承载工作区根），sessionId 缺省空串 = 无会话上下文（contracts SearchQuery 注释
-//     口径）；turnSeq/triggerText 为会话归因派生（roundtable2 B2 终裁——官方核销卷
-//     proposals/knowledge-stage4-recall-scope/review/session-events-verification.md）：
+//     口径）；turnSeq/triggerText 为会话归因派生（官方会话事件核销卷核销——session-events-verification）：
 //     sessionContextOf 唯一派生点，每调用期现派生零缓存（事件日志是活流式状态，memoize
-//     供 stale turn），fail-soft 双 NULL + warn diag（bug 0520cbaf——禁静默吞）；
+//     供 stale turn），fail-soft 双 NULL + warn diag（禁静默吞）；
 //     web/RPC 径无 session 恒双 NULL（正常降级，零 warn）。
-//   ② cwd → projectId：绑定表解析（装配期 config 静态供给）。用户裁决 Q19（2026-11-19）：
+//   ② cwd → projectId：绑定表解析（装配期 config 静态供给）。用户裁决：
 //      projectId→wsPath 映射 = 纯 config 静态注入（本文件静态表为唯一数据源，
 //     无文件读取、无运行期刷新）。
 // 两级解析（projectId→wsPath→注册行）第一级 = createWsPathResolver（同表反向）；
@@ -31,7 +30,7 @@ export interface ToolSessionContext {
   readonly sessionId: string
   /** 会话工作区根（官方 session.header.cwd）；非 agent 调用无此值 */
   readonly cwd: string | undefined
-  /** 最近 turn/start 的 turn 序（派生失败/events 缺席 = 键缺席——禁显式 undefined，bug 7db97a7c） */
+  /** 最近 turn/start 的 turn 序（派生失败/events 缺席 = 键缺席——禁显式 undefined） */
   readonly turnSeq?: number
   /** 本轮 queued message 文本（source.kind === 'user'——inject/goal 等合成上下文排除） */
   readonly triggerText?: string
@@ -49,7 +48,7 @@ export interface ProjectBinding {
 export type ProjectIdResolver = (cwd: string) => string | undefined
 
 /**
- * cwd → projectId 异步解析器（knowledge-worktree-multi-checkout §3.1——归属解析整体
+ * cwd → projectId 异步解析器（worktree 多检出归属解析——归属解析整体
  * 异步：① 级经 forge/project-ports-query serial 事件通道现取 project 端口调
  * mainPathOf(cwd)，值到不了同步缝；②③ 级 resolveProjectKey 同步兜底）。
  */
@@ -62,7 +61,7 @@ export type WsPathResolver = (projectId: string) => string | undefined
 
 /**
  * 绑定表 → cwd 解析器。语义：归一后整串相等（会话 cwd = 工作区根，非前缀匹配）；
- * 无绑定/不匹配 → undefined（调用方决定失败口径）。纯内存表（Q19：绑定表文件退役）。
+ * 无绑定/不匹配 → undefined（调用方决定失败口径）。纯内存表。
  */
 export function createProjectResolver(
   bindings: readonly ProjectBinding[],
@@ -139,7 +138,7 @@ export function deriveTurnContext(events: readonly SessionEventFace[]): {
 
 /**
  * exec → 会话上下文（无 agent / 无 session → sessionId 空串 + cwd undefined + 派生缺席）。
- * 有 session 而 events 缺席/派生抛 → 双 NULL + warn diag（fail-soft 不静默——bug 0520cbaf；
+ * 有 session 而 events 缺席/派生抛 → 双 NULL + warn diag（fail-soft 不静默；
  * 不阻断召回主链）。emit 缺席时经 emitStorageDiag console 兜底，同禁静默。
  */
 export function sessionContextOf(

@@ -1,8 +1,8 @@
-// 自持库 schema 版本线（knowledge-stage1 A2 前两弹）：schema_meta 前向迁移骨架 + v1 初始版本行。
+// 自持库 schema 版本线：schema_meta 前向迁移骨架 + v1 初始版本行。
 // 前向单向：只追加新版本 StorageMigration（不直改已发布版本）；版本门在 open.ts
 //（库内 version 超出本代码上限 = 拒开）。v1 含注册表（projects）；schema_meta 由
 // lib/db openDatabase 分域机制建立（分域锚表形状 + 旧形状升级），不入迁移语句——
-// 旧形状全局 schema_meta DDL 死语句已清（F1 配方清理）；
+// 旧形状全局 schema_meta DDL 死语句已清（配方清理）；
 // entries/recall_logs 等表由后续任务按 v2+ 追加（轻量种子迁移任务承接）。
 // 独立版本线：与 core state.db 的 MIGRATIONS 无关（零 core 依赖——SC-2 铁律）。
 import type { SQLInputValue } from 'node:sqlite'
@@ -30,15 +30,14 @@ export interface StorageMigration {
 
 /**
  * 本插件支持的自持库 schema 版本上限（版本门：库内 version 超出即拒绝打开）。
- * v7（stage④ 1.3——提案 §2.1/§2.2/§2.3 DDL 面）：minor +1 起算基线（后续 coding 任务 patch +1）。
+ * v7（当前 DDL 面）：minor +1 起算基线（后续 coding 任务 patch +1）。
  */
 export const STORAGE_SCHEMA_VERSION = 7
 
 /**
  * 分域版本线锚（R3-dba「锚域不锚表集合」）：openDatabase domain 选项值——共库形态下
  * 版本门只判读 knowledge 域版本线，spec/task-loop 等异域版本行不触发拒开；版本行/
- * 指纹行按本域分域写，异域行零触碰（bug 34645ce2 处方——全局 schema_meta 线写法退役，
- * fix-3 task-loop 同配方）；单装缺省形态同锚（自持库单域独占，语义不变）。
+ * 指纹行按本域分域写，异域行零触碰（分域锚表配方）；单装缺省形态同锚（自持库单域独占，语义不变）。
  */
 export const KNOWLEDGE_DB_SCHEMA_DOMAIN = 'knowledge'
 
@@ -111,17 +110,17 @@ export const STORAGE_MIGRATIONS: readonly StorageMigration[] = [
     ],
   },
   {
-    // v3（fix-2 一级解析动态化）：注册表增 project_id 列（API 级 projectId——运行期
+    // v3：注册表增 project_id 列（API 级 projectId——运行期
     // registerProject 落列；可空：种子迁移/预置行无该值）。服务面两级解析第一级在
     // config 静态表未命中时回查本列（动态注册项目无需重启即命中）。
     version: 3,
     statements: [`ALTER TABLE projects ADD COLUMN project_id TEXT`],
   },
   {
-    // v4（stage② A1 存储地基——提案 §2.2/§2.8/§2.9）：实体六表 + FTS5 + 注册表改名。
+    // v4：实体六表 + FTS5 + 注册表改名。
     // · projects → knowledge_registry（ALTER RENAME：行集零重建，数据完整迁移）；
-    // · 旧 knowledge_entries（v2 项目键缓存）退役 DROP——纯缓存可 rebuild 再生，语义
-    //   升级由本版新表承接（§2.9：新 KNOWLEDGE_ENTRIES 主键 = slug id，全局无项目键）；
+    // · 旧 knowledge_entries（v2 项目键缓存）DROP——纯缓存可 rebuild 再生，语义
+    //   升级由本版新表承接（新 KNOWLEDGE_ENTRIES 主键 = slug id，全局无项目键）；
     // · KNOWLEDGE_ENTRIES（三态 status CHECK + effective_rank 四档 CHECK + procedure_tag
     //   + merged_into + domain）+ KNOWLEDGE_ENTRY_VERSIONS（(id, version_ts) 版本键 +
     //   file_path 对账锚唯一）+ KNOWLEDGE_SYNONYMS（词表配置面）+
@@ -198,7 +197,7 @@ export const STORAGE_MIGRATIONS: readonly StorageMigration[] = [
     ],
   },
   {
-    // v5（knowledge-stage2-followups #1——用户裁决 2026-11-05）：归并台账表改名
+    // v5（用户裁决）：归并台账表改名
     // knowledge_merge_ledger → knowledge_supersede_ledger（ALTER RENAME——v4 存量库
     // 行集零重建，台账数据完整迁移）。downgrade = 改回旧名（数据完整保留）。
     version: 5,
@@ -210,9 +209,9 @@ export const STORAGE_MIGRATIONS: readonly StorageMigration[] = [
     ],
   },
   {
-    // v6（stage③ 1.3——提案 §2.2 KNOWLEDGE_DOMAINS 详设）：域简介表（目录元数据非条目，
+    // v6：域简介表（目录元数据非条目，
     // DB 权威——不适用「条目文件权威」铁律）。主键 = (ws_path, domain)：ws_path 关联
-    // knowledge_registry 主键（裁决 #7：project_id 可空无 UNIQUE、FK 不可建——ws_path
+    // knowledge_registry 主键（project_id 可空无 UNIQUE、FK 不可建——ws_path
     // 关联零迁移成本）；domain = 域相对路径（≤3 层，注册目录相对）；description NULL =
     // 无简介（动态段降级显示）；updated_at = 简介最后写入时点。全库零 FK——注册行注销
     // 时该 ws_path 域行由注销径应用层级联手删（registry.remove）。存量域初始化由
@@ -232,7 +231,7 @@ export const STORAGE_MIGRATIONS: readonly StorageMigration[] = [
     downgradeStatements: [`DROP TABLE knowledge_domains`],
   },
   {
-    // v7（stage④ 1.3——提案 §2.1/§2.2/§2.3 DDL 八列 + verb 枚举扩）：
+    // v7（DDL 八列 + verb 枚举扩）：
     // · knowledge_registry 增 scope TEXT NOT NULL DEFAULT 'project'（ALTER——零重建，存量行
     //   落默认值；无 DB CHECK，二值校验落应用层 + 迁移测试 pin）；
     // · recall_logs 表重建（CHECK 不可 ALTER——v2 落地的 ck_krl_verb 两值扩四值
@@ -344,8 +343,8 @@ export function downgradeKnowledgeSchema(
   db: Database.Database,
   targetVersion: number,
 ): number {
-  // 版本线读删一律锚本域（分域锚表——共库形态下异域版本行零触碰，bug 34645ce2 同配方）。
-  // 豁免标注（F2 配方归口）：lib/db 只有前向 openDatabase 分域配方（锚表建立/升级/版本行
+  // 版本线读删一律锚本域（分域锚表——共库形态下异域版本行零触碰）。
+  // 豁免标注（配方归口）：lib/db 只有前向 openDatabase 分域配方（锚表建立/升级/版本行
   // 写），无降级语义 API——此处 schema_meta / migration_digests 域锚读删是降级路径的本地
   // 唯一补偿实现，与 lib/db applyMigration 语义对称（指纹行同事务撤销）；待 lib/db 收编
   // 降级配方后改引单源口，本标注即豁免理由。

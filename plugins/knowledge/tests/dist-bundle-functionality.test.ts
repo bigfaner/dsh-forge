@@ -1,4 +1,4 @@
-// 裸目录装载探针（spec §2「裸目录装载探针」；AC：dist/host 无 node_modules 可装载、
+// 裸目录装载探针（断言：dist/host 无 node_modules 可装载、
 // 不含 @deepseek-ai/dsh-tools 内联副本）：
 // - 先自行构建（node ../../scripts/plugin-bundle.mjs host，run-once），dist/host 拷入裸目录
 //   （type:module）后经纯 node 子进程动态 import——不经 vitest 运行器装载（vite interop
@@ -6,9 +6,9 @@
 //   防运行器钩子串扰。
 // - 外置豁免面（INLINE_EXEMPT）：cordis / dsh-tools 探针目录内以目录链接指向真实安装包
 //   （替代宿主解析面）；gray-matter 为真实外部依赖（bundle external），同样补链接。
-//   dsh-tools 外置（bug 5bc6d3c9：位置敏感自引用，内联后模块加载即抛错）。
-// - 清理序（bug f5f5c953）：先非递归摘掉链接本身（Windows junction 用 rmdirSync，非 Windows
-//   用 unlinkSync——bug 14599577：对目录符号链接 rmdirSync 抛 ENOTDIR），再删临时目录；
+//   dsh-tools 外置（位置敏感自引用，内联后模块加载即抛错）。
+// - 清理序：先非递归摘掉链接本身（Windows junction 用 rmdirSync，非 Windows
+//   用 unlinkSync——对目录符号链接 rmdirSync 抛 ENOTDIR），再删临时目录；
 //   禁止在含目录链接的目录上递归删除——会穿透链接清空真实安装包。
 import { spawnSync } from 'node:child_process'
 import {
@@ -36,7 +36,7 @@ const DIST_HOST = join(PKG_DIR, 'dist', 'host')
 const EXTERNAL_PACKAGES = ['cordis', 'dsh-tools']
 const EXTERNAL_UNSCOPED = ['gray-matter']
 
-/** 先非递归摘链接本身再删目录（bug f5f5c953 / 14599577——不照抄 markdown-kit 探针） */
+/** 先非递归摘链接本身再删目录（不照抄 markdown-kit 探针） */
 function removeDirLink(link: string): void {
   if (process.platform === 'win32') rmdirSync(link)
   else unlinkSync(link)
@@ -158,7 +158,7 @@ describe('dist/host 裸目录装载（零 node_modules + 纯 node 子进程）',
           '插件 default 导出缺席（cordis 插件工厂应为函数）',
         ).toBe(true)
       } finally {
-        // 清理序（bug f5f5c953）：先非递归摘链接本身，再删临时目录——禁止对含目录链接的
+        // 清理序：先非递归摘链接本身，再删临时目录——禁止对含目录链接的
         // 目录递归删除（穿透链接清空真实安装包）
         for (const link of links) {
           if (existsSync(link)) removeDirLink(link)

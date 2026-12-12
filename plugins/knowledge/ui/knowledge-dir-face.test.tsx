@@ -1,7 +1,7 @@
-// 知识库目录只读节单测（knowledge-plugin-migration 1.5 提案项 4 UI 侧）：
+// 知识库目录只读节单测（UI 侧）：
 //   · 锚解析纯异步面：唯一非 archived 项目充锚（project detail-section 同判据）——
 //     零/多项目/拉取失败 = absent（fail-soft 不猜锚）；ready = deriveKnowledgeDir 缺省派生；
-//   · 节注册面：knowledgeGateOf 复用（1.4 双门控）+ 官方槽键逐字（project.section.knowledge-dir）
+//   · 节注册面：knowledgeGateOf 复用（双门控）+ 官方槽键逐字（project.section.knowledge-dir）
 //     + safeRegister 降级只降本节 + 缺席路径 diag 留痕不静默（AC5）。
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -113,7 +113,7 @@ describe('registerKnowledgeDirSection 注册面（gate 复用 + 官方缝 + diag
       },
     }
   }
-  /** 集成态显式关闭缝（壳缝 knowledge:false——fix-3 门控唯一 fail-closed 分支） */
+  /** 集成态显式关闭缝（壳缝 knowledge:false——门控唯一 fail-closed 分支） */
   const gateOffGlobal = { __DSH_FORGE_HOST_PLUGINS__: { knowledge: false } }
 
   it('槽键核销（AC4 只插孔纪律）：slot/key 改引 lib-ui 单源常量 + label/组件在行协议形状内', () => {

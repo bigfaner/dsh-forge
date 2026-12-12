@@ -1,5 +1,5 @@
-// 单测——forge:knowledge-domains 动态段每步求值（stage③ C2 / 提案 §2.2 裁决 #9；
-// 提前计算口径——design §1.5）：全局注册一处，text(context) 同步读按 cwd 的解析结果表
+// 单测——forge:knowledge-domains 动态段每步求值（
+// 提前计算口径）：全局注册一处，text(context) 同步读按 cwd 的解析结果表
 //（agent/created 预热 + pre-step 重算写入），miss 回落同步两级；双 miss / 未绑定 /
 // 注册库缺席 / agent 缺席空返 ''、求值抛错 fail-soft 留痕。规则段 forge:knowledge
 // 为静态全局注册（plugin.test.ts 钉），不经本文件。

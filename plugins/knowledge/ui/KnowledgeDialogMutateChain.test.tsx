@@ -1,5 +1,5 @@
-// 1.42 随 knowledge 族注册面自 apps/web 平移本包（装配缝归插件域，AGENTS §1.3）。
-// knowledge-review-ui fix-2 · dialog 标题栏动作 → entryAction 落盘 → 浏览重拉链单测
+// 装配缝归插件域（AGENTS 插件可移植性纪律）。
+// dialog 标题栏动作 → entryAction 落盘 → 浏览重拉链单测
 // （happy-dom 客户端渲染）：dialog 保存/通过/驳回确认成功后必须通知浏览列表重拉
 // （浏览网格呈现新值/新状态/零残留的唯一链）；失败回执零通知。EntryDrawer 级
 // onMutated 接线 + KnowledgeView 装配级 refetch 全链两组锚。

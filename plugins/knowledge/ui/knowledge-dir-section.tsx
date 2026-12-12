@@ -1,4 +1,4 @@
-// 知识库目录只读节·组件本体（knowledge-plugin-migration 1.5 提案项 4 UI 侧）：
+// 知识库目录只读节·组件本体（UI 侧）：
 // 向项目台插槽（project.section.knowledge-dir 官方缝——槽名/行协议单源 = @dsh-forge/lib-ui
 // keyed-section-component）呈现本项目
 // 知识库目录只读节。单向：零写面零 configForms 依赖；目录值 = deriveKnowledgeDir 缺省派生
@@ -25,7 +25,7 @@ export type KnowledgeDirAnchorPhase =
 /**
  * 锚解析（纯异步面，mount 期单拉）：namespaces.listNamespaces 恰一行充锚 → 该命名空间
  * workspaceDir 经 deriveKnowledgeDir 缺省派生知识目录（单源——use-knowledge-browse 空库
- * 引导同源）。absent 形态均 fail-soft（拉取失败 console.warn 留痕不静默——AGENTS §7）。
+ * 引导同源）。absent 形态均 fail-soft（拉取失败 console.warn 留痕不静默——AGENTS 可观测性纪律）。
  */
 export async function loadKnowledgeDirAnchor(
   makeClient: RpcClientFactory,

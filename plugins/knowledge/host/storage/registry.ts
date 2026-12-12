@@ -1,5 +1,5 @@
-// 自持注册表（A2 第二弹）：wsPath canonical（realpath 归一）为键、knowledge_dir 列。
-// 路径归一含 realpath 维（判例 c773c09f——sessionCreate cwd 仅盘符/大小写归一会漂移：
+// 自持注册表：wsPath canonical（realpath 归一）为键、knowledge_dir 列。
+// 路径归一含 realpath 维（sessionCreate cwd 仅盘符/大小写归一会漂移：
 // 注册表键必须 realpath 化，不可只走 path-key normalizeFsPath 比对口径）。
 // 写路径 = BEGIN IMMEDIATE 短事务 upsert（并发纪律见 concurrency.ts）；读路径直读。
 // config 静态注入（KnowledgePluginConfig.projects 绑定表）为另一径——本表是注册行
@@ -32,7 +32,7 @@ export function canonicalWsPath(wsPath: string): string {
   }
 }
 
-// ── 全局库（stage④ 1.4 SC-1；forge-dirs-unification §2.4：全局目录只随 forge 根，
+// ── 全局库（全局目录只随 forge 根，
 // 不再从库文件路径上推——ws_path = canonical(<forgeRoot>/knowledge/global/)） ──
 
 export const KNOWLEDGE_GLOBAL_DIR_SEGMENT = 'global'
@@ -54,23 +54,23 @@ export interface KnowledgeRegistry {
   /** 按键查行（入参同样 realpath 归一——变体拼写命中 canonical 键） */
   findByWsPath(wsPath: string): RegistryRow | undefined
   /**
-   * 归属回落查询面（knowledge-worktree-multi-checkout §3.1 第②级——project 端口未命中
+   * 归属回落查询面（worktree 多检出归属解析第②级——project 端口未命中
    * 时 resolveProjectKey 装配端的回落查询缝）：只做两种命中——cwd 与某注册行 ws_path
    * 整串相等，或 cwd 落在该行 `<ws_path>/.forge/worktrees` 保留段子树（取父项目行）；
    * 其余子目录不命中（任意子目录前缀匹配不放开）。命中返回该行 wsPath，否则 undefined。
    */
   registryQuery(cwd: string): string | undefined
-  /** 按 API 级 projectId 查行（fix-2 一级解析动态化回查面；无值/未命中 → undefined） */
+  /** 按 API 级 projectId 查行（一级解析动态化回查面；无值/未命中 → undefined） */
   findByProjectId(projectId: string): RegistryRow | undefined
   /**
-   * 注销注册行（v6 应用层级联——全库零 FK 口径下手删，提案 §2.2）：单事务删
+   * 注销注册行（应用层级联——全库零 FK 口径下手删）：单事务删
    * knowledge_registry 行 + 该 ws_path 全部 knowledge_domains 域行；返回行是否曾存在。
    */
   remove(wsPath: string): boolean
   /** 全量注册行 */
   list(): readonly RegistryRow[]
   /**
-   * 全局库装配期自启注册（SC-1——幂等，boot 时序先于服务消费——判例 5e5592dc）：
+   * 全局库装配期自启注册（幂等，boot 时序先于服务消费）：
    * · 目录不可写（mkdir/写探针失败）→ fail-soft 'unwritable' + warn 埋点，不阻断装配；
    * · 互不嵌套校验：全局目录与任一既有项目 knowledge_dir 前缀嵌套 → 'nested-conflict'
    *   + warn 埋点跳过（不覆盖既有注册）；
@@ -86,7 +86,7 @@ export interface KnowledgeRegistry {
 
 /**
  * 注册行 + 该 ws_path 全部 knowledge_domains 域行的级联删除语句体（无事务边界）。
- * 迁移与注销共用（knowledge-worktree-multi-checkout §2）——事务边界由调用方持有：
+ * 迁移与注销共用——事务边界由调用方持有：
  * remove() 单行短事务；worktree 行塌缩迁移在自己的单一事务内逐行调用。
  */
 export function deleteRegistryRowCascade(
@@ -161,7 +161,7 @@ function findWorktreeRow(
 }
 
 /**
- * 全局库装配期自启注册（SC-1——幂等，boot 时序先于服务消费——判例 5e5592dc）：
+ * 全局库装配期自启注册（幂等，boot 时序先于服务消费）：
  * · 目录不可写（mkdir/写探针失败）→ fail-soft 'unwritable' + warn 埋点，不阻断装配；
  * · 互不嵌套校验：全局目录与任一既有项目 knowledge_dir 前缀嵌套 → 'nested-conflict'
  *   + warn 埋点跳过（不覆盖既有注册）；

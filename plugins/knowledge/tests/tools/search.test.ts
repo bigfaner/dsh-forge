@@ -1,8 +1,8 @@
 // 3.4 单测 —— knowledge_search tool（agentic search 编排层：全域检索 → rerank 前
 // limit 条 → 零命中弃域重试一次 → hint 单条动作指引（retry 语义：首查可换词重试一次，
 // retry=true 仍零命中则明示不要再检索）；执行链 = 会话解析 → 编排调用）。
-// stage④ 1.4：keywords 调用参数退役——schema 键集收敛 domain_prefix/text/limit/retry。
-// 定义机械（AGENTS §1.10）：经 defineTool 定义后入参形状收窄归官方前置校验（ToolArgsError
+// 无 keywords 调用参数——schema 键集收敛 domain_prefix/text/limit/retry。
+// 定义机械（AGENTS 工具 schema 纪律）：经 defineTool 定义后入参形状收窄归官方前置校验（ToolArgsError
 // 拒、执行体未触达）；方言表达不了的约束留在执行点——limit 为正整数。
 import { describe, expect, it, vi } from 'vitest'
 import { ToolArgsError } from '@deepseek-ai/dsh-tools'

@@ -1,5 +1,5 @@
 // generate-typert 生成链契约测试：
-//   1. 脚本源取材面：shared/ 复制分支退役（镜像改指 lib/ui）+ 落空工件占位分支（骨架阶段生效路径）；
+//   1. 脚本源取材面：shared/ 复制分支撤除（镜像改指 lib/ui）+ 落空工件占位分支（骨架形态生效路径）；
 //   2. 冒烟执行一次生成脚本：五件占位工件在场且非空（测试跑批不依赖先 build）；
 //   3. package.json 契约：exports（./typert + ./remote）、files（dist/typert.* 五件）、
 //      build 链（生成步插在 tsc -b 之前）、typert 依赖与 dsh.client.external。
@@ -33,7 +33,7 @@ const PLACEHOLDER_ARTIFACTS = [
 ]
 
 describe('knowledge generate-typert 生成链', () => {
-  it('脚本源无 shared/ 复制分支（镜像退役——ui 消费单源 @dsh-forge/lib-ui）', () => {
+  it('脚本源无 shared/ 复制分支（ui 消费单源 @dsh-forge/lib-ui）', () => {
     const source = readScriptSource()
     expect(source).not.toContain("join(pkgDir, 'shared')")
     expect(source).not.toContain("'shared'")

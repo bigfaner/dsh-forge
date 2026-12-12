@@ -1,10 +1,10 @@
-// 热度终式单测（stage④ 1.3——SC-5 pin 基准，用户裁决 2026-11-20）：
+// 热度终式单测（pin 基准，用户裁决）：
 // · ① read = 1.0（最终采纳动作）；search/read-abstract/browse = 0（过程动词）；
 // · ② feedback = -1 行计 0（负反馈剔除计数贡献——条目热度只减不罚）；
 // · ③ 跨项目同 entry 两行聚合为一条 heat（热度 SQL 零 project 维度）；
 // · 双语句字面量同源断言（prepareHeatByEntry / service selectHeatByFrontmatterId 均消费
 //   internal.ts KNOWLEDGE_HEAT_TERM 单源常量——防双写漂移）；
-// · selectSessionRows project 过滤豁免回归钉（roundtable2 M2 防误改——归因行集恒收窄）。
+// · selectSessionRows project 过滤豁免回归钉（防误改——归因行集恒收窄）。
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

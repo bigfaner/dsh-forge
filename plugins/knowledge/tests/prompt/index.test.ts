@@ -1,4 +1,4 @@
-// 提示词两段单测（prompt-consolidation B3c——静态段 md 正本化 + wrapXmlBlock 包裹；
+// 提示词两段单测（静态段 md 正本化 + wrapXmlBlock 包裹；
 // 段序表 560/570；动态段目录树渲染/双限截断不变）。
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'

@@ -1,15 +1,15 @@
-// 1.42 随 knowledge 族注册面自 apps/web 平移本包（装配缝归插件域，AGENTS §1.3）。
+// 装配缝归插件域（AGENTS 插件可移植性纪律）。
 // 弹窗拖移/拖宽几何纯函数（自 views/overview/drawer 抽出——只取被用导出）：EntryDrawer
 // 消费 defaultDrawerPosition/drawerPositionFromDrag/drawerWidthFromEdgeDrag（collapse.ts）
 // 与 taskDrawerHeadDragProps/TaskDrawerDragKind（index.tsx）；任务弹窗本体与折叠会话
-// 存储等其余导出归壳侧概览域不随迁。口径锚 m3.1 纠正版原型 #m31-tm（D21 交互数学面）。
+// 存储等其余导出归壳侧概览域。口径锚原型交互数学面。
 import type { PointerEvent as ReactPointerEvent } from 'react'
 
 /** 宽度下限（px） */
 export const DRAWER_WIDTH_MIN = 320
 /** 宽度上限（px） */
 export const DRAWER_WIDTH_MAX = 760
-/** 默认宽度（px）——双击复位值（原型 M31_TM_W = 440） */
+/** 默认宽度（px）——双击复位值 */
 export const DRAWER_WIDTH_DEFAULT = 440
 /** 键盘步进（px）——← 加宽 +32 / → 收窄 -32 */
 export const DRAWER_WIDTH_STEP = 32

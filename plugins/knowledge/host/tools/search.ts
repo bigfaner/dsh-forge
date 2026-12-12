@@ -1,12 +1,12 @@
 // knowledge_search tool 定义（定位：业务——agentic search 编排层）。
-// 编排语义（stage④ 1.4 收敛）：agent 可选定域（domain_prefix）+ 自由词面（text）→
+// 编排语义（收敛形态）：agent 可选定域（domain_prefix）+ 自由词面（text）→
 // 服务端全域检索（BM25 三因子）→ rerank 取前 limit（默认 3）条 → 粗筛零命中且指定了域
-// → 自动弃域重试一次。keywords 调用参数退役（agent 无从预知条目标签词汇，实践恒空）——
+// → 自动弃域重试一次。无 keywords 调用参数（agent 无从预知条目标签词汇，实践恒空）——
 // 词面统一走 text（keywords 列仍为 BM25 匹配面元数据，query 词元照常命中）。返回 =
 // { hint, hits }（hint = 单条检索说明字符串，承载编排裁决与零命中动作指引，无则 null；
 // 命中行已带 summary——检索主流程不经 read_abstract）。retry 参数维持现役：标记换词
 // 重试调用，仍零命中时 hint 明示不要再检索。
-// 定义机械（AGENTS §1.10）：经官方 @deepseek-ai/dsh-tools 的 defineTool 定义——入参由
+// 定义机械（AGENTS 工具 schema 纪律）：经官方 @deepseek-ai/dsh-tools 的 defineTool 定义——入参由
 // parameters 作者方言推导（InferArgs），返回值由 output.schema（ValueSchemaSpec 方言）
 // 推导（InferValue）；成功支顶层 additionalProperties:false，嵌套命中行对象开放。入参
 // 形状收窄归官方前置校验（ToolArgsError 拒，执行体不触达）；方言表达不了的约束留在
@@ -22,7 +22,7 @@ import type { ToolExecFace } from './faces.js'
 import type { KnowledgeToolDeps } from './index.js'
 import { sessionContextOf, unboundSessionError } from './session.js'
 
-/** 入参 schema（作者方言——defineTool 唯一真源，入参类型由此推导；全可选，keywords 退役） */
+/** 入参 schema（作者方言——defineTool 唯一真源，入参类型由此推导；全可选，无 keywords 参数） */
 const SEARCH_PARAMETERS = {
   domain_prefix: {
     type: 'string',
@@ -177,7 +177,7 @@ export function createSearchTool(deps: KnowledgeToolDeps) {
       exec: ToolExecFace,
     ): Promise<SearchToolValue> {
       checkPositiveLimit(args)
-      // 会话归因派生（roundtable2 B2——sessionContextOf 唯一派生点，每调用期现派生零缓存；
+      // 会话归因派生（sessionContextOf 唯一派生点，每调用期现派生零缓存；
       // fail-soft 双 NULL + warn diag）
       const session = sessionContextOf(exec, deps.emit)
       if (session.cwd === undefined) throw unboundSessionError(session)

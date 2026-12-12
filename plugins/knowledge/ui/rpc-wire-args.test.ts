@@ -1,4 +1,4 @@
-// knowledge RPC client 线上调用契约锚（bug 0d4b761f——真机判例）：官方 typert client face
+// knowledge RPC client 线上调用契约锚（真机判例）：官方 typert client face
 // 按「方法描述符的业务参个数」校验实参——多传少参都在调用期抛
 // 「expected N business argument(s) plus an optional AbortSignal, got M」。
 // 既有单测经 stub face 不校验个数，漏掉了 listNamespaces 零参调用（服务端签名

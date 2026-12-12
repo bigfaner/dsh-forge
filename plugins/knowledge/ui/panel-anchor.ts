@@ -1,7 +1,7 @@
-// 1.42 随 knowledge 族注册面自 apps/web 平移本包（装配缝归插件域，AGENTS §1.3）。
+// 装配缝归插件域（AGENTS 插件可移植性纪律）。
 // 面板锚纯函数（自 workbench/panel-model 抽出——只取被用导出）：KnowledgePanel 消费
 // projectAnchorOf/pickedProjectAnchor 两纯函数；panel-model 其余导出（hero 相位/右栏
-// 联动/视图镜像等）归壳侧装配域不随迁。
+// 联动/视图镜像等）归壳侧装配域。
 import { normalizeFsPath } from '@dsh-forge/lib-path/path-key'
 
 /**
@@ -9,14 +9,13 @@ import { normalizeFsPath } from '@dsh-forge/lib-path/path-key'
  * 该 workspace 名下的项目；未匹配/无会话锚 → 唯一项目兜底（单人工作台 P1 最常见的无歧义
  * 相位）；多项目无锚 = null（浏览/召回面按「无项目锚」降级，不猜首个）。
  * 快照缺席（useWorkspaces hook 不在场）= 单项目兜底同径（非壳载体降级）。
- * fix-25 注：知识面板原恒走兜底线（root 作用域「无会话锚可读」）；fix-bug 起知识面板
+ * 知识面板锚注：知识面板经 root 标准props useSessions 读主视图会话（官方 retainedBy.mainView 口径——
  * 经 root 标准props useSessions 读主视图会话（官方 retainedBy.mainView 口径——
  * DocumentTitle 同型先例）走会话锚定分支，多项目 + 活跃会话不再恒降级（多项目无会话
  * = 保持 null 不猜首个，空态文案分流见 KnowledgeView.anchorlessCopy）。
- * fix-33 ⑨：projects 行 workspaceId 收紧为必填（contracts Project/ProjectSummary 镜像
- * ——原可选放宽无消费面，属漂移面）。
- * knowledge-typert-data-path：行源 = KnowledgeNamespace（命名空间无 archived 概念）——
- * bug 1e761ada 的归档行过滤退役（历史：归档行参与兜底计数曾致恒无锚），行集即全集；
+ * projects 行 workspaceId 必填（contracts Project/ProjectSummary 镜像——可选放宽无消费面）。
+ * 行源 = KnowledgeNamespace（命名空间无 archived 概念）——
+ * 归档行过滤口径：归档行参与兜底计数曾致恒无锚，故行集即全集；
  * 工作区匹配比对 namespace.workspaceId。
  */
 export function projectAnchorOf(input: {
@@ -33,7 +32,7 @@ export function projectAnchorOf(input: {
     readonly workspaceId: string
   }[]
   /** 工作区路径（归一键）→ 归属项目 id——host 身份裁决映射（forge:worktree/resolve 批量
-   *  通道产物，bug 52fc94db：worktree 工作区会话概览锚定接 host 裁决——e9330692 同族，
+   *  通道产物：worktree 工作区会话概览锚定接 host 裁决，
    *  概览锚定径补同款两段键）。缺席 = 既有行为零变化。 */
   readonly workspaceProject?: ReadonlyMap<string, string>
 }): string | null {
@@ -46,7 +45,7 @@ export function projectAnchorOf(input: {
         (p) => p.workspaceId === home.workspaceId,
       )
       if (byWorkspace !== undefined) return byWorkspace.id
-      // miss 段（orchestrateRootOf 同形制——e9330692 修订）：worktree 工作区不在注册表，
+      // miss 段（orchestrateRootOf 同形制）：worktree 工作区不在注册表，
       // 经 host 身份裁决映射归并回属主项目；裁决行须核销活跃（归档/未解析 → 落兜底，不锚定）。
       if (home.path !== undefined && input.workspaceProject !== undefined) {
         const resolvedId = input.workspaceProject.get(
@@ -64,7 +63,7 @@ export function projectAnchorOf(input: {
 }
 
 /**
- * 显式拾取锚推导（纯函数，fix-bug 知识范围项目切换控件）：拾取行仍在切换行集（archived
+ * 显式拾取锚推导（纯函数，知识范围项目切换控件）：拾取行仍在切换行集（archived
  * 排除——与 hero 弹层同口径）→ 拾取优先（粘性：会话/派生锚不覆盖用户显式选择）；拾取
  * 行离场（删除/归档）或未拾取 → null（回落 projectAnchorOf 派生锚）。
  */

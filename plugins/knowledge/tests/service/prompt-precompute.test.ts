@@ -1,4 +1,4 @@
-// 集成测试——动态域段提前计算（knowledge-worktree-multi-checkout design §1.5 / AC 5.1·5.2·5.3）：
+// 集成测试——动态域段提前计算：
 // agent/created（serial——会话创建时预热落表，先于首步装配已核实）+ agent/pre-step（waterfall——
 // 每步重算覆盖，监听体必须调 next()）；真实 sqlite 注册库 + project 端口替身（关系表替身可运行中
 // 改写）+ 总线替身（serial / waterfall 派发语义与官方一致）。
@@ -81,7 +81,7 @@ function busStub() {
   return { busOn, emitSerial, emitWaterfall }
 }
 
-/** 关系表替身（端口 mainPathOf 的取数源——运行中可改写，供 5.2 每步重算用例） */
+/** 关系表替身（端口 mainPathOf 的取数源——运行中可改写，供每步重算用例） */
 const relationTable = { mainOf: MAIN_A }
 
 /** project 端口替身：serial 应答 forge/project-ports-query 快照（形状 { 'forge.projects': { mainPathOf } }） */

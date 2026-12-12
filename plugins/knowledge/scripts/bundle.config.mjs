@@ -1,10 +1,10 @@
-// @dsh-forge/knowledge bundle 配置 —— 原 scripts/{bundle-host,bundle-client}.mjs 收敛
+// @dsh-forge/knowledge bundle 配置
 // （m2c γ·3.2；共享脚本 = 根 scripts/plugin-bundle.mjs，判据 = dist 逐字节等价）。
 //
 // host：@dsh-forge/lib-* 内联；官方机械（@deepseek-ai/*）内联（inline-official 位），唯
 // cordis ∪ dsh-typert-protocol ∪ dsh-tools 豁免外置（cordis peer 单例由宿主注入；
 // dsh-tools 位置敏感自引用且内联第二副本分裂官方单例语义；dsh-typert-protocol 内联副本
-// 在官方宿主上被 inject 门拦、控制器 fiber 全体 FAILED，bug d19122cc——外置 = 运行期取
+// 在官方宿主上被 inject 门拦、控制器 fiber 全体 FAILED——外置 = 运行期取
 // 宿主同源份）；better-sqlite3/gray-matter 真实外部依赖外置—— dist/host 外部
 // @deepseek-ai import 面收敛断言仅允许上述豁免（residualExtern）；装饰器降级（decorators
 // 位，ts 取材铁律见共享脚本头注释）。
@@ -88,6 +88,6 @@ export default {
     cssAssert: true,
     audit: { requireDist: true },
   },
-  // prepack 离手门（原 scripts/self-containment.mjs CLI——基础分支语义，无 tarball）。
+  // prepack 离手门（基础分支语义，无 tarball）。
   selfCheck: { audit: { requireDist: true } },
 }

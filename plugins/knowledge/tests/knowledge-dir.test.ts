@@ -1,6 +1,6 @@
-// 知识目录 config 解析与消费点物化单测（knowledge-plugin-migration 1.5 提案项 4）：
+// 知识目录 config 解析与消费点物化单测：
 //   · resolveKnowledgeDir 纯函数三态（显式 / 缺省 / 非法）+ per-project map 命中/未命中；
-//   · 消费点物化（AC2）：config 解析零 IO——apply 期不预建目录，registerProject 读时
+//   · 消费点物化：config 解析零 IO——apply 期不预建目录，registerProject 读时
 //     mkdir recursive（WYSIWYG + ACL 时序）；非法值 fail-soft 回退缺省 + warn 埋点不静默。
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'

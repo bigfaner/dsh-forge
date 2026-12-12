@@ -1,6 +1,5 @@
-// 单测 —— knowledge_read tool（defineTool 前置校验 + 描述面/参数 schema 契约锚——
-// 交叉评审 Question：tools 层单测缺口补齐）。
-// 定义机械（AGENTS §1.10）：入参形状收窄归官方前置校验（ToolArgsError 拒、执行体未触达）；
+// 单测 —— knowledge_read tool（defineTool 前置校验 + 描述面/参数 schema 契约锚）。
+// 定义机械（AGENTS 工具 schema 纪律）：入参形状收窄归官方前置校验（ToolArgsError 拒、执行体未触达）；
 // 方言表达不了的约束留在执行点——id 空/空白串拒绝保留（作者方言无 minLength）。
 import { describe, expect, it, vi } from 'vitest'
 import { ToolArgsError, type ToolDefinition } from '@deepseek-ai/dsh-tools'

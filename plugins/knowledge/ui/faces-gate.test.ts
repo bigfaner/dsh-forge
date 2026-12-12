@@ -1,11 +1,11 @@
-// knowledgeGateOf 门控单测（knowledge-plugin-migration fix-3——bug ad88e0f5 G-B 门控缝修订）：
+// knowledgeGateOf 门控单测（门控缝修订）：
 //   官方形态（新语义）：client bundle 在场 = 挂载态本体（官方装载协议 apply 期无条件注册，
 //     上游 fixture-live-client 核销）——壳缝缺席（__DSH_FORGE_HOST_PLUGINS__ 不存在）→ true；
 //   G-A dsh-forge 集成态：壳发布壳缝，knowledge:true → true（恒 true 路径不变）；
 //     knowledge:false → false（集成态显式关闭 = 唯一 fail-closed 分支——卸载态壳掌舵让位）。
 //   G-B reflect 现查分支已删除：官方宿主 client isolate 里 Node 侧服务永不可见（run3 真机
 //     事实 + 上游正本核销），reflect 分支结构性恒 false = 缝选错，非迟到问题。
-// 判据 = 契约 testing/contracts/shared-anchors-channels.md §3（fix-3 修订版）。
+// 判据 = 契约 testing/contracts/shared-anchors-channels.md §3（修订版）。
 import { describe, expect, it, vi } from 'vitest'
 import {
   knowledgeGateOf,

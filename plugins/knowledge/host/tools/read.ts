@@ -1,9 +1,9 @@
-// knowledge_read tool 定义（stage② §2.3 读全文——用户裁决 2026-11-04 增补）。
+// knowledge_read tool 定义（读全文）。
 // 三层召回链终点：search（FTS 命中）→ read-abstract（frontmatter summary 原文）→
-// knowledge_read（md 全文）。准入（用户裁决改判——search 链路对齐）：confirmed /
+// knowledge_read（md 全文）。准入（用户裁决——search 链路对齐）：confirmed /
 // unconfirmed / superseded（曾审）全可读；denied 仅承载未知 id / 文件不可读。
 // 参数面 = 条目 id（slug——agent 可见稳定标识，随 search 结果返回）。
-// 定义机械（AGENTS §1.10）：经官方 @deepseek-ai/dsh-tools 的 defineTool 定义——入参由
+// 定义机械（AGENTS 工具 schema 纪律）：经官方 @deepseek-ai/dsh-tools 的 defineTool 定义——入参由
 // parameters 作者方言推导（InferArgs），返回值由 output.schema（ValueSchemaSpec 方言）
 // 推导（InferValue）；成功支顶层 additionalProperties:false，标量属性无嵌套对象。入参
 // 形状收窄归官方前置校验（ToolArgsError 拒，执行体不触达）；方言表达不了的约束留在
@@ -93,7 +93,7 @@ export function createReadTool(deps: KnowledgeToolDeps) {
       exec: ToolExecFace,
     ): Promise<ReadToolValue> {
       checkIdNonEmpty(args)
-      // 会话归因派生（stage④ 1.5——sessionContextOf 唯一派生点）
+      // 会话归因派生（sessionContextOf 唯一派生点）
       const session = sessionContextOf(exec, deps.emit)
       if (session.cwd === undefined) throw unboundSessionError(session)
       const projectId = await deps.resolveProjectId(session.cwd)

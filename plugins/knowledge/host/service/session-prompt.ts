@@ -1,9 +1,9 @@
-// forge:knowledge-domains 段的每步求值函数（定位：业务——stage③ C2 / 提案 §2.2 裁决 #9；
-// 提前计算口径——knowledge-worktree-multi-checkout design §1.5）。
+// forge:knowledge-domains 段的每步求值函数（定位：业务；
+// 提前计算口径——worktree 多检出归属解析提前计算）。
 // 规则段 forge:knowledge 为静态全局注册（插件工厂），不经本文件。
 // 机制：动态段同样全局注册一处，text(context) 同步读按 cwd 的解析结果表（cwd → 主检出
 // wsPath——host 侧挂 agent/created 预热 + agent/pre-step 每步重算写入；缓存的是路径解析
-// 结果，端口在场性仍每步现查，AGENTS 1.6 边界）。官方时序：每步先 systemPrompt.assemble
+// 结果，端口在场性仍每步现查，AGENTS 在场性纪律边界）。官方时序：每步先 systemPrompt.assemble
 // （text() 在此同步求值）后派 agent/pre-step——钩子里算的结果供下一步读；agent/created
 // 是 serial 事件且先于首步装配，预热保证首步。段随插件 fiber 注销，结果表随插件生命周期
 // 存在，卸载即回收；会话 scope 上不留任何闭包（插件卸载后旧会话不再持有已关库的求值函数）。

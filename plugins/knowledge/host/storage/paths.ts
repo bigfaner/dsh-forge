@@ -1,11 +1,11 @@
-// 自持库路径解析（forge-dirs-unification §2.4——落点改基座取值）：forge 根由官方
-// dshHomePath 服务现查（dshHomePath('forge')，消费点现查不缓存——AGENTS 1.6）；服务
+// 自持库路径解析（落点基座取值）：forge 根由官方
+// dshHomePath 服务现查（dshHomePath('forge')，消费点现查不缓存——AGENTS 在场性纪律）；服务
 // 缺席降级 ~/.dsh/forge + onDegraded 留痕（含「dshHomePath 缺席」字样）；knowledge 的
 // 库文件与全局目录均由该 forge 根派生。
 //   · 单装缺省库文件：{forgeRoot}/db/knowledge/knowledge.db（= 基座 forge.db +
 //     knowledge/knowledge.db——库文件位置由配置决定，不设目录键）；
-//   · config.dbFile 显式照用（组合安装 patch 下发 / 测试替代宿主，裁决① 2026-11-19）。
-// 路径归一含 realpath 维（判例 c773c09f）：注册表键归一见 registry.ts canonicalWsPath——
+//   · config.dbFile 显式照用（组合安装 patch 下发 / 测试替代宿主，用户裁决）。
+// 路径归一含 realpath 维：注册表键归一见 registry.ts canonicalWsPath——
 // 本文件只做缺省派生，不做比对归一。
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -36,7 +36,7 @@ function nonEmpty(v: string | undefined): boolean {
 }
 
 /**
- * forge 根解析（§2.4 单点）：dshHomePath('forge') 服务现查 > 降级 ~/.dsh/forge
+ * forge 根解析（单点）：dshHomePath('forge') 服务现查 > 降级 ~/.dsh/forge
  * （onDegraded 输出含「dshHomePath 缺席」字样的 warn 留痕——降级不静默）。
  * 链后规范化（forge-home-path-canonicalization，forge 根层级）——两腿选出最终值后
  * canonicalizePath，链不变、不再拼 forge 段。
@@ -65,8 +65,7 @@ export function resolveKnowledgeDbFile(
 /**
  * 自启判定（双态缝——自持库为唯一供数面）：config.dbFile 显式、或 dshHomePath 服务
  * 现查在场才自启；双缺（裸测试/无宿主环境）不自启——不向 ~/.dsh 兜底路径静默落盘
- * （服务缺席但 dbFile 显式的降级 warn 由装配面 onDegraded 承担；core forgeKnowledge
- * 旧服务已随 1.8 退役）。
+ * （服务缺席但 dbFile 显式的降级 warn 由装配面 onDegraded 承担）。
  */
 export function autoStartDbFile(
   config: KnowledgeStorageConfig = {},

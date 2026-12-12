@@ -1,10 +1,11 @@
-// 1.42 随 knowledge 族注册面自 apps/web 平移本包（装配缝归插件域，AGENTS §1.3）。
-// 知识面板（定位：装配——官方 main 面板 roster 的产品全局面板，fix-25 架构重排）。
+// 装配缝归插件域（AGENTS 插件可移植性纪律）。
+// 知识面板（定位：装配——官方 main 面板 roster 的产品全局面板）。
 // UF-5 中区知识视图的降位载体：官方 `main` keyed 槽 key='dswf-knowledge' 占用者
-// （root 作用域——无会话依赖，会话缺席可达 = 原 zones 互换语义保持）；入口 = 官方
+// （root 作用域——无会话依赖，会话缺席可达 = zones 互换语义保持）；入口 = 官方
 // sidebar.panellist 行（PanelRow 官方行语言）；回会话 = 官方 openSession
 //（selectPanel(null) 同径收口）。UF-6 浏览面本体 = KnowledgeView（3.8 装配壳——
-// browse + drawer 原样挂载）；抽屉目标（openEntryId）= 本组件本地状态自持（M3 桥死面
+// browse + drawer 原样挂载）；抽屉目标（openEntryId）= 本组件本地状态自持（
+// 不经工作台桥）——抽屉开关态面板本地自持。
 // 清理：drawerEntryId 只有面板自己写、自己读，不再经工作台桥——原桥订阅/写入缝删除）。
 // 项目锚（fix-bug 多项目）：主视图会话读取（root 标准props useSessions——官方
 // retainedBy.mainView 口径，DocumentTitle 同型先例）→ projectAnchorOf 会话锚定分支
@@ -12,7 +13,7 @@
 // （不猜首个保持）——空态文案由 unanchoredProjectCount 分流说实话（不再谎称未注册）。
 // fix-bug 范围切换：显式拾取（pickedProjectAnchor）粘性优先——工具栏项目切换控件
 //（composer 同款官方 Menu）拾取后不随会话/派生锚漂移；拾取行离场（删除/归档）回落派生。
-// workbench 桥类型：单源 @dsh-forge/lib-ui/workbench-service（M3 服务键收敛）——本组件
+// workbench 桥类型：单源 @dsh-forge/lib-ui/workbench-service——本组件
 // 已不消费桥，无桥依赖。
 import { useState, type ReactNode } from 'react'
 import { KnowledgeView } from './KnowledgeView.js'
@@ -40,13 +41,13 @@ export interface ForgeKnowledgePanelProps {
   readonly useWorkspaces?: KitSelectorHook
   /** 会话账本观察钩子（主视图会话读取——多项目锚定输入；root 标准props 自动递达） */
   readonly useSessions?: KitSelectorHook
-  /** RPC client 构造器（fix-9 faces inject 注入——装配期分流选定面；缺席 = 页内缺省缝现读） */
+  /** RPC client 构造器（faces inject 注入——装配期分流选定面；缺席 = 页内缺省缝现读） */
   readonly makeClient?: RpcClientFactory
 }
 
 /**
  * 知识面板（main keyed 'dswf-knowledge' 占用者）。根锚 data-dswf-view="knowledge" =
- * e2e 中区知识视图锚（fix-25 前 .dswf-zones[data-dswf-view] 锚随面板迁移——语义不变）。
+ * e2e 中区知识视图锚（面板迁移后语义不变）。
  * 面板激活即浏览面 active（挂载 = 激活——官方 keyed 面板非选中不挂载，keep-alive
  * 语义由官方面板机制承载）。抽屉目标本地自持（组件态——卸载即消亡，再入不残留）。
  */
@@ -54,7 +55,7 @@ export function ForgeKnowledgePanel(
   props: ForgeKnowledgePanelProps,
 ): ReactNode {
   // 项目锚推导输入：workspace 归属快照 + 项目台账（useAnchoredProjects 共享 hook——与
-  // ShellHost/召回视图/hero 弹层同锚口径，fix-36 收敛）
+  // ShellHost/召回视图/hero 弹层同锚口径）
   const {
     projects: projectsState,
     workspaces,

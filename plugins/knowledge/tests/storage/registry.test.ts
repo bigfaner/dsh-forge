@@ -1,4 +1,4 @@
-// A2 自持注册表单测：wsPath canonical（realpath 归一——判例 c773c09f 第四维）为键、
+// 自持注册表单测：wsPath canonical（realpath 归一第四维）为键、
 // knowledge_dir 列；变体拼写收敛同一行（upsert 幂等不重复）；读写两径 + config 静态
 // 注入径并存（plugin 装配面已持 config.projects 静态表）。
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'

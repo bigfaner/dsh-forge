@@ -26,7 +26,7 @@ export interface ParsedEntry {
   /** 全文内容摘要 sha256 hex（变更检测） */
   digest: string
   /**
-   * stage② 版本化元数据透传（提案 §2.2：正本权威 frontmatter 字段——id/version_ts/
+   * 版本化元数据透传（正本权威 frontmatter 字段——id/version_ts/
    * supersedes/merged_into/candidate_of/slug_hint/type/procedure）。contracts 最小契约
    * 形状（KnowledgeFrontmatter）不动；本包存储面扩展消费，缺席字段缺省（存量收编前旧文件可无）。
    */
@@ -44,7 +44,7 @@ export interface KnowledgeEntryMetadata {
   type?: string
   procedure?: boolean
   /**
-   * 双轨归并降指向（1.6）：非空 = 本条目以 docs 正本为权威（纯约定 docs=治理正册），
+   * 双轨归并降指向：非空 = 本条目以 docs 正本为权威（纯约定 docs=治理正册），
    * 检索层出索引（rebuild 不入实体表），值 = docs 正本仓库相对路径。
    */
   canonical?: string

@@ -1,4 +1,4 @@
-// 1.42 随 knowledge 族注册面自 apps/web 平移本包（装配缝归插件域，AGENTS §1.3）。
+// 装配缝归插件域（AGENTS 插件可移植性纪律）。
 // KnowledgeBrowse 装配单测 —— UF-6 浏览主体组装（AC5 首显不阻塞的渲染面证据）。
 // KnowledgeBrowseBody（纯渲染）：全相位静态断言；KnowledgeBrowse（装载壳）：
 // renderToStaticMarkup 不跑 effect → 首帧 = 初始态骨架（索引直读就绪前的唯一相位，

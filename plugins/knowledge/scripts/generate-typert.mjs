@@ -12,7 +12,7 @@
 //   驱动：WorkspaceTypertGenerator.generate(['@dsh-forge/knowledge'])
 //         → writePackageArtifacts → 工件复制回真包 dist/（./typert + ./remote 导出形态）
 //
-// 骨架阶段（当前）：host 半零 @Remote 控制器、ui 半零 @typert surface——生成工件缺席
+// 骨架形态（当前）：host 半零 @Remote 控制器、ui 半零 @typert surface——生成工件缺席
 // = 记录降级不虚发（落空工件占位分支：五件占位 typert.host.js/.d.ts、
 // typert.remote-client.js/.d.ts、.d.ts.map——保证测试跑批不依赖先 build）；
 // 控制器落位后本脚本全径生效（client face 工件在 rc.2 analyzer 恒 host-only，缺席降级
@@ -47,8 +47,8 @@ const fail = (message) => {
   process.exit(1)
 }
 
-// 骨架阶段判定：host 源零 @Remote 取材——controller 取材归零时 generator 不产 remote
-// 面，工件键后置（Typert namespace 任务）。
+// 骨架形态判定：host 源零 @Remote 取材——controller 取材归零时 generator 不产 remote
+// 面，工件键后置。
 const hasRemoteSource = (dir) => {
   if (!existsSync(dir)) return false
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -201,10 +201,10 @@ function writeFileSyncStaged(rel, content) {
   writeFileSync(target, content)
 }
 
-// 骨架阶段短路：零 @Remote 取材 = 生成取材归零——工件键后置（Typert namespace 任务），
+// 骨架形态短路：零 @Remote 取材 = 生成取材归零——工件键后置，
 // staging 用毕即清、零工件零虚发。控制器落位后本分支自动让位全径生成。
 if (!remoteSurface) {
-  // 骨架阶段降级：生成工件零产出——但本批 exports 已预留 ./typert + ./remote 双键，
+  // 骨架形态降级：生成工件零产出——但本批 exports 已预留 ./typert + ./remote 双键，
   // exports 闭包完整性门（self-containment auditDist）要求声明的 dist 工件在场：
   // 落空工件（零 import 零导出），控制器落位后由全径生成覆盖。
   mkdirSync(join(pkgDir, 'dist'), { recursive: true })

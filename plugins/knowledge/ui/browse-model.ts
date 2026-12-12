@@ -1,4 +1,4 @@
-// 1.42 随 knowledge 族注册面自 apps/web 平移本包（装配缝归插件域，AGENTS §1.3）。
+// 装配缝归插件域（AGENTS 插件可移植性纪律）。
 // 知识浏览派生模型（定位：业务——UF-6 浏览主体的纯派生层：过滤态机 + 网格相位推导 +
 // 域树行投影 + 卡片时间标签）。交互语义集中于此（renderToStaticMarkup 面无法触发事件——
 // sidebar-model/browser-actions 同形制）。
@@ -106,7 +106,7 @@ export function entriesQueryOf(
   return query
 }
 
-// ───────────────── 多选模式态机（knowledge-review-ui SC-F——纯派生层） ─────────────────
+// ───────────────── 多选模式态机（纯派生层） ─────────────────
 
 /** 多选态（active = 模式在场；selected = 勾选集——保序数组，退出即清零零残留） */
 export interface MultiSelectState {
@@ -120,7 +120,7 @@ export const EMPTY_MULTI_SELECT: MultiSelectState = {
   selected: [],
 }
 
-/** 多选态事件（select-all = 当前过滤结果集全量替换——SC-F4 全选口径） */
+/** 多选态事件（select-all = 当前过滤结果集全量替换——全选口径） */
 export type MultiSelectEvent =
   | { readonly type: 'enter' }
   | { readonly type: 'exit' }
@@ -290,7 +290,7 @@ export function domainRows(
   ]
 }
 
-// ───────────────── 域树交互模型（knowledge-review-ui SC-H——纯派生层） ─────────────────
+// ───────────────── 域树交互模型（纯派生层） ─────────────────
 
 /** 域层级上限（≤3 层硬门槛——与 createDomain/move 服务端同判据；客户端预检仅提示不替代） */
 export const DOMAIN_MAX_DEPTH = 3
@@ -351,7 +351,7 @@ export function parentDomainPaths(
   return parents
 }
 
-// ───────────────── 卡片终稿布局（knowledge-review-ui SC-J——纯派生层） ─────────────────
+// ───────────────── 卡片终稿布局（纯派生层） ─────────────────
 
 /**
  * 卡片状态中文标签（J2 底行 chip——零英文）：confirmed → 已确认 / unconfirmed → 待审核；
@@ -377,7 +377,7 @@ export function domainLabelOf(domainPath: string): string {
   return domainPath === '' ? '根' : domainPath
 }
 
-/** 卡片创建时间标签（{时长}创建 + 悬浮完整时间点——SC-J J2） */
+/** 卡片创建时间标签（{时长}创建 + 悬浮完整时间点） */
 export interface CardCreatedLabel {
   /** 相对时长 +「创建」后缀（如「2 小时前创建」） */
   readonly short: string
@@ -442,7 +442,7 @@ export function moveReceiptText(
 
 /**
  * 卡片时间标签（纯函数）：frontmatter.updated（缺省 mtime 的 ISO 串）→ 官方 relativeTime
- * 桶化中文文案（zh 切换 = components/time-label 共享源，fix-36 收敛——sidebar/recall 行语言
+ * 桶化中文文案（zh 切换 = components/time-label 共享源——sidebar/recall 行语言
  * 同口径）；非法字面量原样展示（fail-soft，不炸卡片）。
  */
 export function cardTimeLabel(updated: string, now: number): string {

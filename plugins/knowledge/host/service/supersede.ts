@@ -1,22 +1,20 @@
-// stage② distill 归并执行面（提案 §2.6 裁决 #8：自动执行 + 全程可回滚；
-// 裁决 #1 修订 2026-11-05：随开 agent tool——执行仍由本面单点承载；
-// followups #1 重命名 2026-11-05：merge/revert → supersedeEntry/reinstateEntry）。
-// 归并四件套经服务面单点承载（fix 6ca979cf：台账落账无通道、hash 中止/驳回逆向
-// 无实现——此前仅 SKILL 组装、测试手工合成台账行）：
+// distill 归并执行面（自动执行 + 全程可回滚；
+// merge/revert 开为 agent tool——执行仍由本面单点承载）。
+// 归并四件套经服务面单点承载（台账落账、hash 中止/驳回逆向单点）：
 // ① loser 正本回写 merged_into（frontmatter 写径——文件为正本权威，rebuild 可再生；
-//    merged_into 字段名保留不改名——与版本链 supersedes 异名消歧，用户裁决 2026-11-05）；
+//    merged_into 字段名保留不改名——与版本链 supersedes 异名消歧，用户裁决）；
 // ② KNOWLEDGE_SUPERSEDE_LEDGER 落行 actor=agent（生产写径）；
 // ③ reinstateEntry 驳回逆向（actor=human）：loser 解除 redirect 恢复检索地位，
 //    winner 融合正文不回退；逆向不可凭空回滚（台账行缺失拒绝）；
 // ④ 写前 content_hash 校验中止（失配即中止该项，INV-F——绝不基于陈旧内容归并；
-//    逆向 hash 失配同口径 aborted/hash-mismatch——fix-评审2 Minor 对称）。
-// 跨项目校验（spec P3，fix-评审2）：v4 实体表全局无项目键——winner/loser 的版本
+//    逆向 hash 失配同口径 aborted/hash-mismatch）。
+// 跨项目校验（spec P3）：实体表全局无项目键——winner/loser 的版本
 // 文件须同落 q.projectId 的 knowledge_dir 下，否则 cas-failed/cross-project 拒。
 // CAS 与 confirm 交错防护：loser 已带 merged_into → supersede 拒（cas-failed）；
 // supersede 先到 → confirm 侧既有 merged CAS 拒（write.ts confirm 前置）。loser 权威版
 // 为 confirmed 时归并同笔降 superseded（保留 confirmed_at 曾审标记）——终态无
 // confirmed+redirect 并存（INV-D），且「已审面意外缺失」的 warn purge 口径成立（CT-DI-07）。
-// 两步写非原子（fix-评审2 Minor 点明）：正本文件写（writeFileSync）与 DB 投影/台账
+// 两步写非原子（两个独立写径需知悉）：正本文件写（writeFileSync）与 DB 投影/台账
 // 落行（withImmediateTransaction）是两个独立步——进程在两步之间崩溃时文件面已带
 // merged_into 而 entries 行/台账行滞后。失败窗口自愈路径：rebuild 以文件为正本权威
 // 再生 entries 投影（merged_into 随 frontmatter 再生）；台账行缺失侧的后果由
@@ -46,7 +44,7 @@ import type {
 export interface SupersedeGatewayDeps {
   readonly db: Database.Database
   readonly emit?: DiagEmitter
-  /** git status 探针缝（knowledge-worktree-multi-checkout §3.2 覆写保护——缺省 = 生产探针） */
+  /** git status 探针缝（覆写保护——缺省 = 生产探针） */
   readonly gitStatusProbe?: GitStatusProbe
 }
 
@@ -188,7 +186,7 @@ function rewriteLoserMergedInto(
   data.merged_into = q.winnerId
   if (wasConfirmed) data.status = 'superseded'
   const serialized = matter.stringify(parsed.content, data)
-  // 覆写保护（knowledge-worktree-multi-checkout §3.2）：merged_into 正本回写前查未提交改动
+  // 覆写保护：merged_into 正本回写前查未提交改动
   ctx.guardOverwrite(read.authority.file_path, KNOWLEDGE_SUPERSEDE_EVENT)
   writeFileSync(read.authority.file_path, serialized, 'utf8')
   return { serialized, wasConfirmed }
@@ -314,7 +312,7 @@ function reinstatePrecheck(
         cwd: read.authority.file_path,
       }),
     )
-    // fix-评审2 Minor：与 supersede 侧对称的 aborted/hash-mismatch 口径（原 rejected/not-merged）
+    // 与 supersede 侧对称的 aborted/hash-mismatch 口径
     return {
       outcome: {
         outcome: 'aborted',
@@ -346,7 +344,7 @@ function rewriteLoserReinstated(
   ) {
     restoredStatus = data.status
   }
-  // 覆写保护（knowledge-worktree-multi-checkout §3.2）：驳回逆向正本回写前查未提交改动
+  // 覆写保护：驳回逆向正本回写前查未提交改动
   ctx.guardOverwrite(read.authority.file_path, KNOWLEDGE_SUPERSEDE_EVENT)
   writeFileSync(
     read.authority.file_path,

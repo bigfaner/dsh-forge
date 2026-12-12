@@ -1,4 +1,4 @@
-// DDL v7 单测（stage④ 1.3——提案 §2.1/§2.2/§2.3 存储面）：v6→v7 迁移（registry.scope
+// DDL v7 单测（存储面）：v6→v7 迁移（registry.scope
 // ALTER + recall_logs 表重建承载 ck_krl_verb 四值枚举扩 + 七新列 + 业务行全量搬移行数
 // 等价）+ downgradeGuard 拒降门（feedback<>0 OR turn_seq IS NOT NULL fail-loud；
 // trigger_snap 不入门）+ 降级往返（v7→v6 形态恢复）+ 运行期 sqlite_version 门槛断言。

@@ -1,7 +1,7 @@
 // knowledge-browse-tool 1.3 单测 —— knowledge_browse tool：domain 必填（域内条目清单，
-// 域目录树已由动态域索引段每 turn 注入系统提示词——树查询形态退役）/ confirmed 优先默认
+// 域目录树由动态域索引段每 turn 注入系统提示词）/ confirmed 优先默认
 // 序参数透传 / offset+limit 分页 / 零命中诚实空回 / 零召回写入断言。
-// 定义机械（AGENTS §1.10）：经 defineTool 定义后入参形状收窄归官方前置校验（ToolArgsError
+// 定义机械（AGENTS 工具 schema 纪律）：经 defineTool 定义后入参形状收窄归官方前置校验（ToolArgsError
 // 拒、执行体未触达）；方言表达不了的约束留在执行点——offset 负值 / limit 越界拒绝保留。
 import { describe, expect, it, vi } from 'vitest'
 import { ToolArgsError, type ToolDefinition } from '@deepseek-ai/dsh-tools'

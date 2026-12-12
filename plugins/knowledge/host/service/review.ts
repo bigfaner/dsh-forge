@@ -1,5 +1,5 @@
-// knowledge-review-ui 1.4 人工裁决写面（提案 §2.1/§2.2——分文件惯例同 supersede/scan-register）：
-// confirmBatch/rejectBatch 批量集合操作（单事务 set-based + IN(...)，非门面循环调用——裁决 #8）、
+// 人工裁决写面（分文件惯例同 supersede/scan-register）：
+// confirmBatch/rejectBatch 批量集合操作（单事务 set-based + IN(...)，非门面循环调用）、
 // moveEntry/updateEntry 单条原语、createDomain 树级操作。
 // · confirm 批量：文件面正本升格先行（target 最新版 confirmed + 旧 confirmed 版降 superseded，
 //   同 write.ts confirm 口径）→ 单 BEGIN IMMEDIATE 事务集合 UPDATE（WHERE id IN(...) AND
@@ -61,7 +61,7 @@ const matterMetaSchema = z.looseObject({})
 export interface ReviewGatewayDeps {
   readonly db: Database.Database
   readonly emit?: DiagEmitter
-  /** git status 探针缝（knowledge-worktree-multi-checkout §3.2 覆写保护——缺省 = 生产探针） */
+  /** git status 探针缝（覆写保护——缺省 = 生产探针） */
   readonly gitStatusProbe?: GitStatusProbe
 }
 
@@ -260,7 +260,7 @@ function rewriteConfirmVersionFiles(
       } else {
         continue
       }
-      // 覆写保护（knowledge-worktree-multi-checkout §3.2）：批量升格正本回写前查未提交改动
+      // 覆写保护：批量升格正本回写前查未提交改动
       ctx.guardOverwrite(v.file_path, KNOWLEDGE_CONFIRM_EVENT)
       writeFileSync(v.file_path, matter.stringify(parsed.content, data), 'utf8')
     }
@@ -650,7 +650,7 @@ function rewriteEntryFiles(
       },
     }
   // 新版本文件落盘（同域目录）+ 旧权威降 superseded（保 confirmed_at 曾审标记）
-  // 覆写保护（knowledge-worktree-multi-checkout §3.2）：authority 降级改写前查未提交改动
+  // 覆写保护：authority 降级改写前查未提交改动
   //（守卫先于新版本文件落盘——拒绝时零落盘残留）
   ctx.guardOverwrite(authority.file_path, KNOWLEDGE_META_EDIT_EVENT)
   const fileTs = versionTs.replace(/[-:]/g, '').replace(/\./g, '')

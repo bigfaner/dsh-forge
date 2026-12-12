@@ -1,10 +1,10 @@
-// 1.42 随 knowledge 族注册面自 apps/web 平移本包（装配缝归插件域，AGENTS §1.3）。
-// 会话知识召回 tab（定位：业务——UF-4 召回 tab 数据接线；stage④ 1.8 召回卡片重写）。
+// 装配缝归插件域（AGENTS 插件可移植性纪律）。
+// 会话知识召回 tab（定位：业务——召回 tab 数据接线）。
 // 数据纪律：
 //   - 唯一数据通道 = forge:knowledge/sessionRecall（RecallGroup[]——call_id 聚合扁平列表；
 //     turn 聚合归消费面 recall-model.recallTurnsOf 纯投影——契约 S11）；投影（统计头/轮卡/
 //     函数头文本）经 recall-model 纯函数，UI 零再推导。
-//   - 唯一反馈通道 = forge:knowledge/recallFeedback（stage④ 1.7 第七通道——行级 👍/👎/撤销 +
+//   - 唯一反馈通道 = forge:knowledge/recallFeedback（行级 👍/👎/撤销 +
 //     事件级 👎 批/批撤销；UI 乐观回显，回执 failure 归一文案留面）。
 //   - 卡片结构 = ui/card-design.md 终稿：折叠两行（L1 轮次锚+触发输入摘要[Tooltip 全文]+
 //     命中总数+scope 徽+回显徽 / L2 verb 统计 chips+top=首个 read 文档）；展开按 call 分节
@@ -13,15 +13,15 @@
 //   - 交互红线：反馈动作零布局位移零收起（展开态真源 = 卡内局部状态；反馈钮 stopPropagation
 //     + 局部 map 更新）；负反馈 Modal 必附说明；再点同钮 = toggle 撤销。
 //   - 详情 = tab 内就地 dialog（官方 Modal）：read 节 = content_snap 快照全文唯一呈现位；
-//     其余命中 = entryDetail 通道按需拉取（只读裁剪）——onOpenEntry 跨视图桥缝退役。
+//     其余命中 = entryDetail 通道按需拉取（只读裁剪）——详情统一走就地 dialog。
 //   - 已知数据面降级（宁缺不假，不发明）：RecallGroupHit 契约（S1–S12）未携带 read-abstract/
 //     browse 出参 summary/keywords/status 与行级 feedback 落账态——回显为会话内乐观态，字段
 //     补齐须先修订契约再进实现；stale 命中（entryId null）行级「索引未命中」标注不可点。
 //   - 无会话/无项目锚 = 静态空态（不拉取）；ready 零事件 = 「本会话暂无召回记录」；
 //     错误 = 错误条 + 重试（fail-soft 不炸壳）。
-// 组装分工沿 3.6/3.7 形制：useSessionRecall（hook 装载）+ RecallTabBody（渲染——折叠态
+// 组装分工：useSessionRecall（hook 装载）+ RecallTabBody（渲染——折叠态
 // renderToStaticMarkup 可测）+ RecallCardView（纯渲染展开/折叠双态——全相位可测）。
-// 本件随迁 ForgeRecallView 装载壳（自 views/session/ConversationViews.tsx 最小抽出——
+// 本件含 ForgeRecallView 装载壳（自壳侧 ConversationViews 最小抽出——
 // 壳侧 ConversationViews 不迁，ForgeRecallViewProps/KitSelectorHook 依赖类型 lib-ui kit-types
 // 最小抽出；注册面 knowledge-face 三 import 之一即本件）。
 import { type ReactNode, useEffect, useRef, useState } from 'react'
@@ -58,7 +58,7 @@ import { rpcUiState, type RpcUiStateKind } from '@dsh-forge/lib-ui/rpc-ui-state'
 import { RpcClientError, type RpcClientFactory } from './rpc.js'
 import { createKnowledgeRpcClient, type KnowledgeRpcClient } from './rpc.js'
 
-/** 缺省工厂（client 单源 = ui/rpc.ts createKnowledgeRpcClient——Typert 遥控器真身；页内可变缺省缝已退役） */
+/** 缺省工厂（client 单源 = ui/rpc.ts createKnowledgeRpcClient——Typert 遥控器真身；显式 props 注入为唯一换面径） */
 const defaultClientFactory: RpcClientFactory = () => createKnowledgeRpcClient()
 import {
   recallCallHead,
@@ -130,7 +130,7 @@ export function initialRecallState(): RecallLoadState {
 
 /**
  * 装载判定（纯函数）：查询键齐备（projectId + sessionId）→ 拉取；键缺席 → idle（静态
- * 空态不拉取）。官方 only:id 激活即挂载，不可见态不存在（fix-33 ⑦）。
+ * 空态不拉取）。官方 only:id 激活即挂载，不可见态不存在。
  */
 export function recallLoadPlan(input: {
   readonly projectId: string | null
@@ -223,7 +223,7 @@ export function useSessionRecall(
   ] as const
 }
 
-// ───────────────── 反馈动作面（stage④ 1.8——第七通道消费 + 乐观回显） ─────────────────
+// ───────────────── 反馈动作面（第七通道消费 + 乐观回显） ─────────────────
 
 /** 行级反馈值（1 = 已标记 👍；-1 = 已剔除 👎） */
 export type RecallFeedbackValue = 1 | -1
@@ -1201,6 +1201,48 @@ interface RecallFeedbackFlow {
   readonly clearFeedbackError: () => void
 }
 
+function rejectRequestOf(
+  target: RecallRejectTarget,
+  projectId: string,
+  note: string,
+): RecallFeedbackRequest {
+  return target.kind === 'row'
+    ? {
+        projectId,
+        action: 'row',
+        rowId: target.rowId as number,
+        feedback: -1,
+        note,
+      }
+    : {
+        projectId,
+        action: 'batch',
+        callId: target.callId as string,
+        feedback: -1,
+        note,
+      }
+}
+
+function applyRejectOutcome(
+  current: RecallFeedbackState,
+  target: RecallRejectTarget,
+  cards: readonly ReturnType<typeof recallTurnsOf>[number][],
+): RecallFeedbackState {
+  if (target.kind === 'row') {
+    return {
+      ...current,
+      rows: { ...current.rows, [target.rowId as number]: -1 },
+    }
+  }
+  const callId = target.callId as string
+  const group = findCallGroup(cards, callId)
+  const rows =
+    group !== undefined
+      ? batchRejectRows(current.rows, group)
+      : { ...current.rows }
+  return { rows, batches: { ...current.batches, [callId]: true } }
+}
+
 /** 反馈编排 hook（乐观回显 + 负反馈 Modal 态 + 批落账——失败回滚 + 回显回滚留面） */
 function useRecallFeedbackFlow(
   projectId: string | null,
@@ -1253,43 +1295,14 @@ function useRecallFeedbackFlow(
     const note = rejectNote.trim()
     if (note === '') return
     setRejectBusy(true)
-    const req: RecallFeedbackRequest =
-      target.kind === 'row'
-        ? {
-            projectId,
-            action: 'row',
-            rowId: target.rowId as number,
-            feedback: -1,
-            note,
-          }
-        : {
-            projectId,
-            action: 'batch',
-            callId: target.callId as string,
-            feedback: -1,
-            note,
-          }
+    const req = rejectRequestOf(target, projectId, note)
     void submitRecallFeedback(makeClient(), req).then((out) => {
       setRejectBusy(false)
       if (!out.ok) {
         setFeedbackError(out.message)
         return
       }
-      setFeedback((current) => {
-        if (target.kind === 'row') {
-          return {
-            ...current,
-            rows: { ...current.rows, [target.rowId as number]: -1 },
-          }
-        }
-        const callId = target.callId as string
-        const group = findCallGroup(cards, callId)
-        const rows =
-          group !== undefined
-            ? batchRejectRows(current.rows, group)
-            : { ...current.rows }
-        return { rows, batches: { ...current.batches, [callId]: true } }
-      })
+      setFeedback((current) => applyRejectOutcome(current, target, cards))
       setRejectTarget(null)
       setRejectNote('')
     })
@@ -1307,7 +1320,9 @@ function useRecallFeedbackFlow(
       feedback: 0,
     }).then((out) => {
       if (!out.ok) {
-        setFeedback((current) => rolledBackCallFeedback(current, prevRows, group))
+        setFeedback((current) =>
+          rolledBackCallFeedback(current, prevRows, group),
+        )
         setFeedbackError(out.message)
       }
     })
@@ -1647,7 +1662,7 @@ export interface RecallTabProps {
 /**
  * 召回 tab 装载壳（hook 装配 + 渲染；挂载 = 官方 conversation.view roster only:id
  * 激活即挂载、切走即卸载——「每次选中重拉」由挂载机制承载）。详情 = tab 内就地 dialog
- * （onOpenEntry 跨视图桥缝退役——stage④ 1.8）。
+ * （详情统一走就地 dialog）。
  */
 export function RecallTab({
   projectId,
@@ -1668,7 +1683,7 @@ export function RecallTab({
   )
 }
 
-// ───────────────── ForgeRecallView（自 ConversationViews.tsx 最小随迁——注册面第三入口） ─────────────────
+// ───────────────── ForgeRecallView（装载壳——注册面第三入口） ─────────────────
 
 /** 召回视图占用者 props（标准 props + 插件 inject face 消费切片） */
 export interface ForgeRecallViewProps {
@@ -1680,14 +1695,14 @@ export interface ForgeRecallViewProps {
 
 /**
  * 召回视图（conversation.view 'dswf-recall' 占用者）。数据面 = RecallTab 原样
- * （官方 only:id 挂载即激活/切走即卸载——AC4 即时累积由挂载机制承载，fix-33 ⑦ 起
- * RecallTab 无 visible 维度）。stage④ 1.8：onOpenEntry 跨视图桥缝退役——命中/条目
+ * （官方 only:id 挂载即激活/切走即卸载——即时累积由挂载机制承载，
+ * RecallTab 无 visible 维度）。详情命中/条目
  * 详情 = tab 内就地 dialog（entryDetail 通道自取），不再经 openKnowledgeEntry 跳知识
  * 面板。data-dswf-pane="recall" 锚保持。
  */
 export function ForgeRecallView(props: ForgeRecallViewProps): ReactNode {
   // 项目锚推导输入：workspace 归属快照 + 项目台账（useAnchoredProjects 共享 hook——与
-  // ShellHost/知识面板/hero 弹层同锚口径，fix-36 收敛）
+  // ShellHost/知识面板/hero 弹层同锚口径）
   const {
     projects: projectsState,
     workspaces,

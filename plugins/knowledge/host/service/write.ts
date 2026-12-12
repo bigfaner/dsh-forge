@@ -1,10 +1,10 @@
-// stage② 写入门（提案 §2.3/§2.4）：write（严契约 + 三问闸 + 查重归并建议 + slug id
+// 写入门：write（严契约 + 三问闸 + 查重归并建议 + slug id
 // 生成链 + 版本化复用）/ read（准入三分支）/ confirm（CAS + 事务内旧版降级 + 指针前移）。
-// 正本权威 = 文件 frontmatter（§2.2）：write 产物 = `<id>-<version_ts>.md` + frontmatter
+// 正本权威 = 文件 frontmatter：write 产物 = `<id>-<version_ts>.md` + frontmatter
 // 回写元数据；DB（entries 投影 + 版本行 + FTS）同事务维护派生列。严契约三拒收
 // （路径非法 / YAML round-trip 失真 / 缺字段）逐例 knowledge-write-reject 埋点零残留
 //（INV-B）。查重三通道：title_norm 精确 + FTS5 归一分 ≥0.8 近似 + keywords Jaccard 缩围
-// ——只给归并建议不拒收；「同 id 版本化」与 candidate_of 挂起互斥（§2.3）。
+// ——只给归并建议不拒收；「同 id 版本化」与 candidate_of 挂起互斥。
 import type { SQLInputValue } from 'node:sqlite'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -42,11 +42,11 @@ import { KNOWLEDGE_TYPES } from './types.js'
 export interface WriteGatewayDeps {
   readonly db: Database.Database
   readonly emit?: DiagEmitter
-  /** git status 探针缝（knowledge-worktree-multi-checkout §3.2 覆写保护——缺省 = 生产探针） */
+  /** git status 探针缝（覆写保护——缺省 = 生产探针） */
   readonly gitStatusProbe?: GitStatusProbe
 }
 
-// ── 覆写保护（knowledge-worktree-multi-checkout §3.2）：覆写已跟踪文件前查主检出
+// ── 覆写保护：覆写已跟踪文件前查主检出
 //    工作区该文件是否有未提交改动——git status --porcelain -- <file> 探针缝。
 //    有未提交改动 → 拒绝并抛 typed 错误 ERR_KNOWLEDGE_DIRTY_WORKTREE（提示人审）；
 
@@ -138,7 +138,7 @@ export function guardOverwriteOf(deps: {
   }
 }
 
-// ── slug id 生成链（§2.2 身份层） ──
+// ── slug id 生成链（身份层） ──
 
 /** slug 规范化：小写 + 空白折叠为连字符 + 非法字符（非英文数字连字符）转连字符 + 折叠 */
 export function slugify(input: string): string {
@@ -167,7 +167,7 @@ function hashFallback(seed: string): string {
 }
 
 /**
- * slug id 生成链（§2.2：title ASCII 规范化 → slug_hint → keywords → 短 hash 兜底）。
+ * slug id 生成链：title ASCII 规范化 → slug_hint → keywords → 短 hash 兜底。
  * 每级产物过字符集校验，非法/空产物落下一级。
  */
 export function generateSlugBase(q: {
@@ -183,11 +183,10 @@ export function generateSlugBase(q: {
   return hashFallback(`${q.title}\u0000${q.keywords.join(',')}`)
 }
 
-// ── 五类 type 机器预判（五句判定式——§2.1/§2.3；1.6 v3：结构化加权） ──
+// ── 五类 type 机器预判（五句判定式——结构化加权） ──
 //
-// v1 词面命中取最高在存量 121 篇对人工定标一致率仅 32.5%（1.6 抽检驱动修订）；
-// v3 改结构化加权：五类各一路主证据（规范性密度/失败叙事链/复盘归纳/决策论证/
-// 机制陈述），词频 ×2 + 小节头结构性证据 ×2，并列按 §2.1 重要性序断序。
+// 结构化加权：五类各一路主证据（规范性密度/失败叙事链/复盘归纳/决策论证/
+// 机制陈述），词频 ×2 + 小节头结构性证据 ×2，并列按重要性序断序。
 // 判定式是入闸预判非语义终审：低置信/与 agent 申报不符 → procedure 默认 + 待定
 // 标记（升格审核面消费），存量收编最终归类以人工定标为准（台账留痕）。
 
@@ -203,7 +202,7 @@ function countMatches(pattern: RegExp, text: string): number {
   ).length
 }
 
-/** 判定式词面（每类一句——§2.1 五句主证据） */
+/** 判定式词面（每类一句——五句主证据） */
 const TYPE_SIGNALS: ReadonlyArray<readonly [KnowledgeType, readonly RegExp[]]> =
   [
     [
@@ -253,7 +252,7 @@ const NORM_SECTION = /^#{2,3}\s*(规范|约束|要求|规则|约定|做法|纪�
 const FACT_SECTION = /^#{2,3}\s*(事实|现状|环境|机制|结构|架构|行为|语义)/m
 const DECISION_SECTION = /^#{2,3}\s*(决策|选型|取舍|方案|设计)/m
 
-/** 并列断序（§2.1 重要性参考序：conventions > pitfalls > decisions > lessons > facts） */
+/** 并列断序（重要性参考序：conventions > pitfalls > decisions > lessons > facts） */
 const TYPE_PRIORITY: readonly KnowledgeType[] = [
   'conventions',
   'pitfalls',
@@ -298,7 +297,7 @@ export function predictType(text: string): TypeJudgement {
   return { type: top[0], confident: top.length === 1 }
 }
 
-// ── 查重三通道（§2.3：给归并建议不拒收） ──
+// ── 查重三通道（给归并建议不拒收） ──
 
 /** FTS5 MATCH 查询构造（title 词面 OR——引号防注入） */
 function ftsMatchOf(title: string): string | undefined {
@@ -333,7 +332,7 @@ export function jaccardOf(a: readonly string[], b: readonly string[]): number {
   return inter / (sa.size + sb.size - inter)
 }
 
-const FTS_APPROX_THRESHOLD = 0.8 // FTS5 近似 rank 阈值（§2.3 定值）
+const FTS_APPROX_THRESHOLD = 0.8 // FTS5 近似 rank 阈值
 const JACCARD_THRESHOLD = 0.6 // Jaccard 缩围阈（缩围通道——候选确认）
 
 /** 查重归并建议（三通道并集；排除 versionOf 自身——版本化不走 candidate_of） */
@@ -532,7 +531,7 @@ function validateWriteContract(
         'domain_description',
       )
   }
-  // ③ 必要性三问（agent 自判闸——不过不写，§2.3）
+  // ③ 必要性三问（agent 自判闸——不过不写）
   const n = q.necessity
   if (!n.stable || !n.nonTrivial || !n.value) {
     return {
@@ -576,7 +575,7 @@ function judgeType(
   return {
     typeFinal: declared ?? judged.type,
     typePending,
-    procedureDefault: typePending, // 低置信 → procedure 默认（§2.3）
+    procedureDefault: typePending, // 低置信 → procedure 默认
   }
 }
 
@@ -619,7 +618,7 @@ function resolveVersioning(
     }
   return {
     reuseId: q.versionOf,
-    supersedes: versions[versions.length - 1]!.version_ts, // 锚旧版本 version_ts（非文件名——§2.2）
+    supersedes: versions[versions.length - 1]!.version_ts, // 锚旧版本 version_ts（非文件名）
   }
 }
 
@@ -919,8 +918,8 @@ async function writeEntry(
   // 提示下次可携参补齐——检索按语义路由；扩参后提醒闭环闭合）
   let domainUnbound: string | undefined
   if (domainDir !== '' && !hasDesc) {
-    // 一项目一行口径简化（knowledge-worktree-multi-checkout §3.2）：域简介行以本注册行
-    // ws_path 为键（knowledgeDir 与 ws_path 同源主检出行——join 注册表的旧查询退役）
+    // 一项目一行口径：域简介行以本注册行
+    // ws_path 为键（knowledgeDir 与 ws_path 同源主检出行）
     const bound = ctx.db
       .prepare<
         [string, string],
@@ -943,7 +942,7 @@ async function writeEntry(
     id,
     versionTs: allocated.finalVersionTs,
     filePath: allocated.filePath,
-    // typeJudged 键缺席式（lossless JSON——bug 62211111 同族：显式 undefined 属性值
+    // typeJudged 键缺席式（lossless JSON：显式 undefined 属性值
     // 会被 harness 输出边界整值拒绝「value is not lossless JSON」）
     ...(plan.typeFinal !== undefined ? { typeJudged: plan.typeFinal } : {}),
     typePending: plan.typePending,
@@ -990,9 +989,9 @@ function readEntry(
     confirmedAt =
       typeof fm.confirmed_at === 'string' ? fm.confirmed_at : undefined
     title = typeof fm.title === 'string' ? fm.title : undefined
-    // 准入（用户裁决改判——search 已召回 unconfirmed，read 链路对齐放开）：
+    // 准入（用户裁决——search 已召回 unconfirmed，read 链路对齐放开）：
     // confirmed 全开 / superseded 曾审可读（confirmed_at 在场 = 曾 confirmed）
-    // / unconfirmed 可读（不再拒且不露存在性）/ merged redirect 承载可回看正文（§2.6）
+    // / unconfirmed 可读（不再拒且不露存在性）/ merged redirect 承载可回看正文
     if (
       status === 'confirmed' ||
       status === 'superseded' ||
@@ -1086,7 +1085,7 @@ function rewriteConfirmFiles(
     } else {
       continue
     }
-    // 覆写保护（knowledge-worktree-multi-checkout §3.2）：升格产物写回已跟踪文件前查未提交改动
+    // 覆写保护：升格产物写回已跟踪文件前查未提交改动
     ctx.guardOverwrite(v.file_path, KNOWLEDGE_CONFIRM_EVENT)
     writeFileSync(v.file_path, matter.stringify(parsed.content, data), 'utf8')
   }
@@ -1137,7 +1136,7 @@ async function confirmEntry(
 ): Promise<KnowledgeConfirmOutcome> {
   const row = ctx.selectEntry.get(q.id)
   if (row === undefined) return confirmCasFailed(q, `条目未命中：${q.id}`)
-  // CAS 前置：已被归并（merged_into 非空）→ 后到者失败回执（§2.4）
+  // CAS 前置：已被归并（merged_into 非空）→ 后到者失败回执
   if (row.merged_into !== null && row.merged_into !== '')
     return confirmCasFailed(
       q,

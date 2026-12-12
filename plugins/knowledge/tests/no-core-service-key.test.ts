@@ -1,4 +1,4 @@
-// 结构测试（spec plugin-core-projects-delegation-retirement §3.3）：plugins/knowledge/host
+// 结构测试：plugins/knowledge/host
 // 非测试 .ts 源码零 `forgeProjects` 服务键读取——`.get(` 调用首个实参为字符串 forgeProjects
 // （单双引号变体与可选链形态均命中；先去注释再匹配）。不算命中：插件自有 Typert namespace
 // 名 forgeProjects、点分缝 forge.projects。负例自证见末段（匹配器对正/负样例的判定）。
@@ -73,7 +73,7 @@ function stripComments(src: string): string {
 }
 
 /**
- * 服务键读取匹配（spec §3.3 断言口径）：`.get(`（含 `?.get?.(`）调用首个实参为字符串
+ * 服务键读取匹配（断言口径）：`.get(`（含 `?.get?.(`）调用首个实参为字符串
  * 字面量 forgeProjects。同名字面量不处于 get 首参位（Typert namespace 名、点分缝）不命中。
  */
 export function matchesForgeProjectsKeyGet(code: string): boolean {

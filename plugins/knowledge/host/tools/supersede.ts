@@ -1,9 +1,8 @@
-// knowledge_supersede tool 定义（fix-评审2：裁决 #1 修订 2026-11-05——merge/revert 开为
-// agent tool，自动执行保真；此前 SKILL 指示 agent 调不可达服务面通道；
-// followups #1 重命名 2026-11-05：knowledge_merge → knowledge_supersede）。
+// knowledge_supersede tool 定义（merge/revert 开为
+// agent tool，自动执行保真）。
 // 归并四件套仍由服务面 supersedeEntry 单点承载（正本回写/台账/hash 校验/CAS）；
 // 本 tool 只做会话上下文解析（同 write/read 口径）。
-// 定义机械（AGENTS §1.10）：经官方 @deepseek-ai/dsh-tools 的 defineTool 定义——入参由
+// 定义机械（AGENTS 工具 schema 纪律）：经官方 @deepseek-ai/dsh-tools 的 defineTool 定义——入参由
 // parameters 作者方言推导（InferArgs），返回值由 output.schema（ValueSchemaSpec 方言）
 // 推导（InferValue）；成功支顶层 additionalProperties:false，标量属性无嵌套对象。入参
 // 形状收窄归官方前置校验（ToolArgsError 拒，执行体不触达）；方言表达不了的约束留在

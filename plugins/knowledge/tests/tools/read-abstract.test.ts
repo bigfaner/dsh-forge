@@ -1,6 +1,6 @@
 // 3.4 单测 —— knowledge_read_abstract tool（AC1：与 readAbstract 同构；slug 键——与
 // knowledge_read 同键，全工具身份面统一；场景⑤口径：返回不含正文；会话解析 → 服务调用透传）。
-// 定义机械（AGENTS §1.10）：入参形状收窄归官方前置校验（ToolArgsError 拒、执行体未触达）；
+// 定义机械（AGENTS 工具 schema 纪律）：入参形状收窄归官方前置校验（ToolArgsError 拒、执行体未触达）；
 // 方言表达不了的约束留在执行点——id 空/空白串拒绝保留（作者方言无 minLength）。
 import { describe, expect, it, vi } from 'vitest'
 import { ToolArgsError, type ToolDefinition } from '@deepseek-ai/dsh-tools'

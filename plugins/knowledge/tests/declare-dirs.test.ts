@@ -1,7 +1,7 @@
-// forge-dirs-unification 3.4 / M2 dirKeys 握手 —— knowledge 目录键声明单测：
+// knowledge 目录键声明单测：
 // knowledge 插件装配期经 forge/dir-keys-declared 广播声明条目对象
 // （Record<目录键, ForgeDirEntry>——消费方 project/task-loop 在声明表内维护）；
-// emit/on 面缺席环境零生效零抛（AGENTS 1.6 在场性现查 fail-soft）；声明后经注册表
+// emit/on 面缺席环境零生效零抛（AGENTS 在场性纪律现查 fail-soft）；声明后经注册表
 // 解析可查（resolveForgeDirs + 注入 ForgeDirSources 事实断言——forge-dirs 基座单源）。
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -214,7 +214,7 @@ describe('装配期声明广播（M2 dirKeys 握手事件）', () => {
     const payload = declared[0]!.payload as DirKeysDeclaredPayload
     expect(payload.declarer).toBe('@dsh-forge/knowledge')
     expect(payload.entries).toEqual(KNOWLEDGE_DIR_ENTRIES)
-    // 撤回在卸载函数真实执行时广播（bug 83729990 教训承继——不在 apply 当场发出）
+    // 撤回在卸载函数真实执行时广播（不在 apply 当场发出）
     expect(events.some((e) => e.event === 'forge/dir-keys-withdrawn')).toBe(
       false,
     )

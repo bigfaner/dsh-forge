@@ -1,27 +1,27 @@
-// 1.42 随 knowledge 族注册面自 apps/web 平移本包（装配缝归插件域，AGENTS §1.3）。
-// 知识详情弹窗（定位：业务——UF-6 详情面：两列元数据表 + 摘要块 + Markdown 正文）。
+// 装配缝归插件域（AGENTS 插件可移植性纪律）。
+// 知识详情弹窗（定位：业务——详情面：两列元数据表 + 摘要块 + Markdown 正文）。
 // 承载 = 自持可拖移 dialog（用户裁决：可移动 + 宽 770 + 缘侧可拉伸调宽）——bug-dialog
 // 同先例（真 dialog 自持皮 + 拖动机械复用 drawer：taskDrawerHeadDragProps /
 // drawerPositionFromDrag / drawerWidthFromEdgeDrag；Esc 链归本件 capture 监听）。
-// 组装分工沿 3.6 形制：EntryDrawer（装载壳——hook + 几何态）持有 useEntryDetail
+// 组装分工：EntryDrawer（装载壳——hook + 几何态）持有 useEntryDetail
 // （正文按需读取），EntryDrawerBody（纯渲染——全相位 renderToStaticMarkup 可测）呈现三区。
 // Hard Rules：
-//   - 正文渲染经 MarkdownDoc 全量渲染（1.8 渲染链退役：官方渲染唯一包装入口——mermaid
-//     fence 渲染为 md-code-block 后由 DOM 增强器出图，增强器挂接归 client 插件 1.7；
+//   - 正文渲染经 MarkdownDoc 全量渲染（官方渲染唯一包装入口——mermaid
+//     fence 渲染为 md-code-block 后由 DOM 增强器出图，增强器挂接归 client 插件；
 //     variant=body + CodeToolbar labels，裸渲染器禁直用不变）；
 //   - 正文按需读取（getEntryDetail 唯一通道），不预载全库（browse/listEntries/heat 零调用）。
-// 打开参数按 entryId 设计（Implementation Notes）——3.8 召回 tab 分组行跳转复用同门。
-// AC3 关闭回浏览上下文（过滤态保持）：本件不触碰浏览过滤态（旁挂层， onClose 上抛归装配方）；
+// 打开参数按 entryId 设计（Implementation Notes）——召回 tab 分组行跳转复用同门。
+// 关闭回浏览上下文（过滤态保持）：本件不触碰浏览过滤态（旁挂层， onClose 上抛归装配方）；
 // Esc 捕获序 = 弹窗先于工具栏清空（capture——原型同序）。
 // 元数据表 = 首区（用户裁决）：域/状态/作者/更新时间四列同行 + 关键词独占整行（Tag tone=info
 // 浅蓝 tint、无 # 前缀）；行紧凑刻度（4px 内衬）。
-// knowledge-review-ui SC-G（1.8）：dialog 双模式对齐专家 detail-dialog 机制（controller
+// dialog 双模式对齐专家 detail-dialog 机制（controller
 // 同型状态机 mode/draft/errors/busy/toast/stale + escNext 链 + head-actions 右置描边钮 +
 // toast/stale 面）——查看模式现役三分区零改动；编辑模式 = 域(只读)+标题同行、关键词 chips
 // （双击编辑/＋新增/✕移除）、摘要 3 行文本域、正文随内容增长文本域；驳回弹官方 Modal
 // （SessionArchiveConfirmDialog 同型：清单+数量）正确叠层；保存走 entryAction editMeta
 // （版本链前进+指针前移服务语义——UI 只透传，域校验服务面承载）；校验错误留 dialog
-// （dswf-dlg-err 同型行）；UI 基准 = walkthrough/mockup.html + SC-G。
+// （dswf-dlg-err 同型行）；UI 基准 = walkthrough/mockup.html。
 import {
   useCallback,
   useEffect,
@@ -48,7 +48,7 @@ import {
 import { type RpcClientFactory } from './rpc.js'
 import { createKnowledgeRpcClient, type KnowledgeRpcClient } from './rpc.js'
 
-/** 缺省工厂（client 单源 = ui/rpc.ts createKnowledgeRpcClient——Typert 遥控器真身；页内可变缺省缝已退役） */
+/** 缺省工厂（client 单源 = ui/rpc.ts createKnowledgeRpcClient——Typert 遥控器真身；显式 props 注入为唯一换面径） */
 const defaultClientFactory: RpcClientFactory = () => createKnowledgeRpcClient()
 import { mapBrowseError, type BrowseErrorInfo } from './use-knowledge-browse.js'
 import { entryActionFailureText } from './browse-model.js'
@@ -82,7 +82,7 @@ export function clampKnDialogWidth(
   return Math.min(ceiling, Math.max(KN_DIALOG_WIDTH_MIN, Math.round(width)))
 }
 
-// ───────────────── SC-G：dialog 双模式（controller 同型——纯决策面先行） ─────────────────
+// ───────────────── dialog 双模式（controller 同型——纯决策面先行） ─────────────────
 
 /** dialog 模式（controller 同型：view = 现役三分区零改动；edit = 字段内联展开） */
 export type KnDialogMode = 'view' | 'edit'
@@ -473,7 +473,7 @@ function DrawerError({
   )
 }
 
-/** 详情三区（AC1：元数据表首区 + 摘要块 + Markdown 正文——用户裁决元数据置顶；G2 查看模式零改动） */
+/** 详情三区（元数据表首区 + 摘要块 + Markdown 正文——用户裁决元数据置顶；查看模式零改动） */
 function DrawerContent({
   detail,
   now,
@@ -518,7 +518,7 @@ function DrawerContent({
         aria-label="正文"
       >
         <div className="dswf-kn-drawer-seclabel">正文</div>
-        {/* 正文区 = MarkdownDoc 全量渲染（1.8 渲染链退役）；容器 dswf-kn-md-body 持官方同形
+        {/* 正文区 = MarkdownDoc 全量渲染；容器 dswf-kn-md-body 持官方同形
          * 刻度组（docs.css 单源——css$7 inset + white-space 重置），纯块级：
          * 滚动所有权归弹窗内容区（dswf-kn-dialog-body overflow-y:auto 既有面不动） */}
         <div className="dswf-kn-md-body">
@@ -559,7 +559,7 @@ export function EntryDrawerBody({
   )
 }
 
-// ───────────────── SC-G：编辑模式字段面（专家 dswf-dlg-field 同型——mockup editBody） ─────────────────
+// ───────────────── 编辑模式字段面（专家 dswf-dlg-field 同型——mockup editBody） ─────────────────
 
 /** textarea 行高刻度（专家 AutoTextarea 同款——Body 14/22 官方排版行高） */
 const KN_TEXTAREA_LINE_PX = 22
@@ -603,7 +603,7 @@ function KnAutoTextarea(props: {
   )
 }
 
-/** 关键词编辑输入宽下限（px——SC-J J5 修订口径：自适应下的最小宽） */
+/** 关键词编辑输入宽下限（px——自适应下的最小宽） */
 export const KN_KWEDIT_MIN_WIDTH_PX = 140
 
 /** 自适应宽计算（G5 纯函数）：内容宽（含 padding）上取整钳到 min 下限 */
@@ -612,7 +612,7 @@ export function knKwEditWidth(contentWidth: number): number {
 }
 
 /**
- * 自适应关键词编辑输入（bug 436cc88d 修订口径）：Chromium UA 对 input 强制
+ * 自适应关键词编辑输入：Chromium UA 对 input 强制
  * overflow: clip——overflow: visible 契约不可达，改型为宽随内容自适应：值变化
  * 即先把 width 归零再测 scrollWidth（含 padding 的内容宽），撑开至
  * max(140px, 内容宽)——机制上长词永不裁切。
@@ -668,7 +668,6 @@ export interface EntryDrawerEditBodyProps {
   readonly onChange: (patch: Partial<KnEditDraft>) => void
 }
 
-/** 关键词 chips 编辑面（双击编辑 / ✕ 移除 / ＋ 新增——chip 放大态编辑 = 本组件局部态） */
 function KnEditChips({
   keywords,
   busy,
@@ -787,7 +786,6 @@ export function EntryDrawerEditBody({
           )}
         </div>
       </div>
-      {/* 关键词 chips：双击编辑 / ✕ 移除（事件隔离）/ ＋ 新增空白 chip 放大态编辑 */}
       <KnEditChips keywords={draft.keywords} busy={busy} onChange={onChange} />
       {/* 摘要 = 3 行文本域（G3） */}
       <div className="dswf-kn-edit-field" data-dswf-kn-edit-field="summary">
@@ -821,7 +819,7 @@ export function EntryDrawerEditBody({
   )
 }
 
-// ───────────────── SC-G：标题栏描边钮组（head-actions 右置——与多选功能组同刻度） ─────────────────
+// ───────────────── 标题栏描边钮组（head-actions 右置——与多选功能组同刻度） ─────────────────
 
 export interface EntryDrawerHeadActionsProps {
   /** dialog 模式（查看态 = 编辑/通过/驳回；编辑态 = 保存） */
@@ -971,7 +969,7 @@ interface KnDialogActionDeps {
   readonly onClose: () => void
   /** 保存成功后详情重拉（版本链前进后呈现新值） */
   readonly refetch: () => void
-  /** 动作落盘成功后浏览列表重拉通知（bug c21a3d0c——卡片网格呈现新状态/新标题/零残留的唯一链） */
+  /** 动作落盘成功后浏览列表重拉通知（卡片网格呈现新状态/新标题/零残留的唯一链） */
   readonly onMutated: () => void
 }
 
@@ -995,9 +993,7 @@ interface KnDialogController {
 
 /**
  * dialog controller hook（专家 detail-source 同型：mode/draft/errors/busy/toast 状态机 +
- * busy 门防重复提交 + toast 3s 自灭；stale 由装配面派生注入 HeadActions）。
- * 保存/裁决 = entryAction 执行面（runEntryMetaEdit / runEntryVerdict）；保存成功回查看
- * 模式 + toast + 详情重拉；校验/回执错误留 dialog（errors.form）。
+ * busy 门防重复提交；stale 由装配面派生注入 HeadActions）。
  */
 function useKnDialogController(deps: KnDialogActionDeps): KnDialogController {
   const { projectId, detail, makeClient, onClose, refetch, onMutated } = deps
@@ -1017,20 +1013,19 @@ function useKnDialogController(deps: KnDialogActionDeps): KnDialogController {
     setDraft(detail === undefined ? KN_EMPTY_DRAFT : initialKnEditDraft(detail))
   }, [detail])
 
-  const startEdit = useCallback((): void => {
+  const startEdit = (): void => {
     setErrors({})
     setMode('edit')
-  }, [])
-  const cancelEdit = useCallback((): void => {
+  }
+  const cancelEdit = (): void => {
     // 未保存草稿丢弃零写盘（J3 边界⑥）——回查看即弃
     setErrors({})
     setMode('view')
-  }, [])
-  const updateDraft = useCallback((patch: Partial<KnEditDraft>): void => {
+  }
+  const updateDraft = (patch: Partial<KnEditDraft>): void => {
     setDraft((current) => ({ ...current, ...patch }))
-  }, [])
-
-  const save = useCallback((): void => {
+  }
+  const save = (): void => {
     const target = detail
     if (target === undefined || busy) return
     const localErrors = validateKnEditDraft(draft)
@@ -1053,18 +1048,9 @@ function useKnDialogController(deps: KnDialogActionDeps): KnDialogController {
         onMutated() // 浏览列表重拉（保存成功卡片呈现新标题——装配级 refetch 链）
       },
     )
-  }, [
-    detail,
-    busy,
-    draft,
-    makeClient,
-    projectId,
-    refetch,
-    onMutated,
-    showToast,
-  ])
+  }
 
-  const confirmEntry = useCallback((): void => {
+  const confirmEntry = (): void => {
     const target = detail
     if (target === undefined || busy) return
     setBusy(true)
@@ -1082,9 +1068,8 @@ function useKnDialogController(deps: KnDialogActionDeps): KnDialogController {
       onMutated() // 浏览列表重拉（chip 呈新状态——装配级 refetch 链）
       onClose() // 通过成功 → 关闭回浏览上下文
     })
-  }, [detail, busy, makeClient, projectId, onClose, onMutated, showToast])
-
-  const confirmReject = useCallback((): void => {
+  }
+  const confirmReject = (): void => {
     const target = detail
     if (target === undefined || busy) return
     setRejectConfirming(false)
@@ -1103,7 +1088,7 @@ function useKnDialogController(deps: KnDialogActionDeps): KnDialogController {
       onMutated() // 浏览列表重拉（卡片零残留——装配级 refetch 链）
       onClose() // 驳回 = 条目删除（不可逆）→ dialog 关闭
     })
-  }, [detail, busy, makeClient, projectId, onClose, onMutated, showToast])
+  }
 
   const requestReject = useCallback((): void => {
     setRejectConfirming(true)
@@ -1160,7 +1145,7 @@ function KnResizeHandle({
     }
   }
   return (
-    // D30：原生 title 退役——官方 Tooltip（portal 逃逸弹窗 transform/层叠上下文）
+    // 原生 title 换官方 Tooltip（portal 逃逸弹窗 transform/层叠上下文）
     <Tooltip label="拖动调宽 · 双击复位" portal>
       <div
         className="dswf-kn-dialog-resize"
@@ -1266,95 +1251,90 @@ function useKnDrawerGeometry(): {
   const positionRef = useRef<DrawerModalPosition | null>(null)
   const dragRef = useRef<KnDragSession | null>(null)
 
-  const applyGeometry = useCallback(
-    (next: { width: number; position: DrawerModalPosition }): void => {
-      widthRef.current = next.width
-      setWidth(next.width)
-      positionRef.current = next.position
-      setPosition(next.position)
-    },
-    [],
-  )
+  const applyGeometry = (next: {
+    width: number
+    position: DrawerModalPosition
+  }): void => {
+    widthRef.current = next.width
+    setWidth(next.width)
+    positionRef.current = next.position
+    setPosition(next.position)
+  }
 
-  const handleDragStart = useCallback(
-    (kind: TaskDrawerDragKind, clientX: number, clientY: number): void => {
-      const startWidth = widthRef.current
-      const start =
-        positionRef.current ??
-        defaultDrawerPosition(window.innerWidth, window.innerHeight, startWidth)
-      if (positionRef.current === null) {
-        positionRef.current = start
-        setPosition(start)
-      }
-      dragRef.current = {
-        kind,
-        startClientX: clientX,
-        startClientY: clientY,
-        startLeft: start.left,
-        startTop: start.top,
-        startWidth,
-      }
-    },
-    [],
-  )
-  const handleDragMove = useCallback(
-    (clientX: number, clientY: number): void => {
-      const drag = dragRef.current
-      if (drag === undefined || drag === null) return
-      if (drag.kind === 'move') {
-        const next = drawerPositionFromDrag(
-          { left: drag.startLeft, top: drag.startTop },
-          drag.startClientX,
-          drag.startClientY,
-          clientX,
-          clientY,
-          window.innerWidth,
-          window.innerHeight,
-          widthRef.current,
-        )
-        positionRef.current = next
-        setPosition(next)
-        return
-      }
-      applyGeometry(resizeGeometryFromDrag(drag, clientX))
-    },
-    [applyGeometry],
-  )
-  const handleDragEnd = useCallback((): void => {
+  const handleDragStart = (
+    kind: TaskDrawerDragKind,
+    clientX: number,
+    clientY: number,
+  ): void => {
+    const startWidth = widthRef.current
+    const start =
+      positionRef.current ??
+      defaultDrawerPosition(window.innerWidth, window.innerHeight, startWidth)
+    if (positionRef.current === null) {
+      positionRef.current = start
+      setPosition(start)
+    }
+    dragRef.current = {
+      kind,
+      startClientX: clientX,
+      startClientY: clientY,
+      startLeft: start.left,
+      startTop: start.top,
+      startWidth,
+    }
+  }
+  const handleDragMove = (clientX: number, clientY: number): void => {
+    const drag = dragRef.current
+    if (drag === undefined || drag === null) return
+    if (drag.kind === 'move') {
+      const next = drawerPositionFromDrag(
+        { left: drag.startLeft, top: drag.startTop },
+        drag.startClientX,
+        drag.startClientY,
+        clientX,
+        clientY,
+        window.innerWidth,
+        window.innerHeight,
+        widthRef.current,
+      )
+      positionRef.current = next
+      setPosition(next)
+      return
+    }
+    applyGeometry(resizeGeometryFromDrag(drag, clientX))
+  }
+  const handleDragEnd = (): void => {
     dragRef.current = null
-  }, [])
+  }
   const dragProps = taskDrawerHeadDragProps(
     handleDragStart,
     handleDragMove,
     handleDragEnd,
   )
   // 键盘步进（←/→ ±32——方向由手柄缘侧定向归 KnResizeHandle，钳制内应用）
-  const stepWidth = useCallback(
-    (delta: number): void => {
-      const start =
-        positionRef.current ??
-        defaultDrawerPosition(
-          window.innerWidth,
-          window.innerHeight,
-          widthRef.current,
-        )
-      const clamped = clampKnDialogWidth(
-        widthRef.current + delta,
+  const stepWidth = (delta: number): void => {
+    const start =
+      positionRef.current ??
+      defaultDrawerPosition(
         window.innerWidth,
+        window.innerHeight,
+        widthRef.current,
       )
-      applyGeometry({
-        width: clamped,
-        position: { left: start.left, top: start.top },
-      })
-    },
-    [applyGeometry],
-  )
-  const resetWidth = useCallback((): void => {
+    const clamped = clampKnDialogWidth(
+      widthRef.current + delta,
+      window.innerWidth,
+    )
+    applyGeometry({
+      width: clamped,
+      position: { left: start.left, top: start.top },
+    })
+  }
+  const resetWidth = (): void => {
     applyGeometry({
       width: KN_DIALOG_WIDTH_DEFAULT,
       position: positionRef.current ?? { left: 0, top: 0 },
     })
-  }, [applyGeometry])
+  }
 
   return {
     width,
@@ -1368,7 +1348,7 @@ function useKnDrawerGeometry(): {
   }
 }
 
-/** Esc 链式退场（escNext 同款：编辑 → 查看 → 关闭）——capture 阶段（弹窗先于工具栏清空） */
+/** Esc 链式退场（escNext 同款：编辑 → 查看 → 关闭）——capture 相位（弹窗先于工具栏清空） */
 function useKnEscChain(
   entryId: number | null,
   mode: KnDialogMode,
@@ -1469,11 +1449,7 @@ function KnRejectModal({
           <Button variant="outline" onClick={onCancel}>
             取消
           </Button>
-          <Button
-            variant="primary"
-            data-modal-autofocus=""
-            onClick={onConfirm}
-          >
+          <Button variant="primary" data-modal-autofocus="" onClick={onConfirm}>
             确认驳回
           </Button>
         </>

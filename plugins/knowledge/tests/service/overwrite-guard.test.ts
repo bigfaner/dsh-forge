@@ -1,4 +1,4 @@
-// 覆写保护集成测试（knowledge-worktree-multi-checkout §3.2 / test-strategy §5 AC 4.5/4.6）：
+// 覆写保护集成测试：
 // 真实 sqlite 上的三个网关（write.confirm / supersede.supersede+reinstate / review.confirmBatch
 // + updateEntry）在覆写已跟踪文件前经 git status 探针缝检查主检出未提交改动——
 // 脏 → 抛 typed 错误 ERR_KNOWLEDGE_DIRTY_WORKTREE 且零写入；git 不可用（探针抛错）

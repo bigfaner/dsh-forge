@@ -9,7 +9,7 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
   export interface RemoteErrorDetailsMap {
     /** entryId 未命中（域层 EntryNotFoundError 直透） */
     ERR_ENTRY_NOT_FOUND: object
-    /** 命名空间未命中（multi-checkout 数据源缝 owner 码直透） */
+    /** 命名空间未命中（数据源缝 owner 码直透） */
     ERR_WORKSPACE_NOT_REGISTERED: object
     /** 未分类兜底（旧信封 internal 口径沿承） */
     internal: object

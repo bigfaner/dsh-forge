@@ -1,4 +1,4 @@
-// 召回反馈应用层（stage④ 1.5——提案 §2.3 / 契约正本
+// 召回反馈应用层（契约正本
 // testing/recall-feedback-loop/contracts/feedback-channel.md §1 S2–S5）：
 // · 三值应用层校验入口：feedback ∈ {1,-1,0}（batch 仅 -1|0）；-1 必附 note（空/缺席 =
 //   逐行 failure note-required）；feedback ∈ {1,0} 时 note 须缺席或空（应用层保证

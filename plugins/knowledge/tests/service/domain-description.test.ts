@@ -1,4 +1,4 @@
-// stage③ C2 域简介写径 + 动态段计数口径单测（提案 §2.2）：setDomainDescription 校验
+// 域简介写径 + 动态段计数口径单测：setDomainDescription 校验
 // 拒例（≤3 层/≤500/字符集——与 write 严契约共用 validateDomainPath）+ 埋点成败两径 +
 // 顶域计数（file_path 前缀 registry 裁剪 + status 过滤 + 顶域 JS 截取 + 简介联查）。
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'

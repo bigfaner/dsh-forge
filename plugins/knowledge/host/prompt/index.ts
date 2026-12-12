@@ -1,7 +1,7 @@
-// forge:knowledge 系统提示词两段（prompt-consolidation design 二/4.6——段序表 560/570；
+// forge:knowledge 系统提示词两段（段序表 560/570；
 // 正文 md 化：静态段以 prompts/knowledge.md 为正本经构建期内联，<最大层级> 占位符取
 // lib/api 常量；两段标签边界改走 lib/api wrapXmlBlock 包裹函数）。
-// 两段函数化、独立注册（静态段无条件注入——fix-11 裁决 B 侧能力性指引；动态段无
+// 两段函数化、独立注册（静态段无条件注入——能力性指引；动态段无
 // 域时 text 空返 ''，空段在官方
 // 装配渲染期自然消失）：
 //   · 静态段 forge:knowledge（order 560）：wrapXmlBlock 包裹 md 正本——零工具说明
@@ -21,13 +21,13 @@ import { wrapXmlBlock } from '@dsh-forge/lib-api/tools/wrap-xml-block'
 import { KNOWLEDGE_MD } from './prompts.js'
 import type { DomainIndexRow } from '../service/internal.js'
 
-/** 静态段名（prompt-consolidation 段序表定死） */
+/** 静态段名（段序表定死） */
 export const KNOWLEDGE_SECTION_NAME = 'forge:knowledge'
 
 /** 静态段序（段序表：560——test-discipline 550 之后） */
 export const KNOWLEDGE_SECTION_ORDER = 560
 
-/** 动态域索引段名（prompt-consolidation 段序表定死） */
+/** 动态域索引段名（段序表定死） */
 export const KNOWLEDGE_DOMAINS_SECTION_NAME = 'forge:knowledge-domains'
 
 /** 动态段序（静态段紧后） */
@@ -48,8 +48,8 @@ export interface KnowledgeStaticSectionVars {
 /**
  * 静态段全文（纯胶水）：knowledge.md 整文 + <最大层级> 占位符替换 + wrapXmlBlock
  * 标签包裹（knowledge-base 标签——XML_TAGS 封闭集单源；开标签后/闭标签前各留空行，
- * 段内 markdown 不被 HTML 块吞掉内联化）。归档规则块 = 沉淀归档 rubric（圆桌裁决
- * 2026-11-05：机制不强制归档、agent 自判按本规则执行）；与动态段的协调：md 内
+ * 段内 markdown 不被 HTML 块吞掉内联化）。归档规则块 = 沉淀归档 rubric（圆桌裁决：
+ * 机制不强制归档、agent 自判按本规则执行）；与动态段的协调：md 内
  * `<knowledge-domains>` 互指（XML 标签非占位符——替换表不含此名，原样透传）。
  */
 export function renderKnowledgeStaticSection({

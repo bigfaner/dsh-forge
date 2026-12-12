@@ -1,6 +1,6 @@
-// 1.42 随 knowledge 族注册面自 apps/web 平移本包（装配缝归插件域，AGENTS §1.3）。
-// KnowledgeCardGrid 单测 —— UF-6 卡片网格 + 主体四态（AC2/AC3/AC4）。
-// AC3：卡片字段 frontmatter 驱动 + 热度徽章 = card.heat 原样（使用事件计数——UI 零再推导）。
+// 装配缝归插件域（AGENTS 插件可移植性纪律）。
+// KnowledgeCardGrid 单测 —— 卡片网格 + 主体四态。
+// 断言面：卡片字段 frontmatter 驱动 + 热度徽章 = card.heat 原样（使用事件计数——UI 零再推导）。
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -80,7 +80,7 @@ describe('KnowledgeCardGrid 卡片态', () => {
     expect(spacerAt).toBeGreaterThan(domAt)
     expect(chipAt).toBeGreaterThan(spacerAt)
     expect(timeAt).toBeGreaterThan(chipAt)
-    // 热度徽章不再在底行（标题行右端——SC-J 终稿）
+    // 热度徽章不在底行（标题行右端为终稿布局）
     const heatAt = markup.indexOf('data-dswf-kn-card-heat')
     expect(heatAt).toBeGreaterThan(-1)
     expect(heatAt).toBeLessThan(footAt)

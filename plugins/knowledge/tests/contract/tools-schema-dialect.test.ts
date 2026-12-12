@@ -1,5 +1,5 @@
-// 7 员工具定义官方注册面契约测试（spec tool-contract-m4-knowledge「方言契约测试」段——
-// M1 判例：官方 ctx.tools.register 用 @deepseek-ai/dsh-tools 的受限 JSON Schema 方言
+// 7 员工具定义官方注册面契约测试（方言契约测试段——
+// 官方 ctx.tools.register 用 @deepseek-ai/dsh-tools 的受限 JSON Schema 方言
 // 校验 parameters / output.schema，违反即抛错——注册被拒、工具静默缺席，而桩注册面的
 // 单测拦不住。写法照 plugins/project/host/tools/bug-tools.schema.test.ts 与
 // plugins/task-loop/tests/contract/tools-schema-dialect.test.ts）：官方校验器本体
@@ -7,7 +7,7 @@
 //   ① parameters 过 assertObjectJsonSchema；
 //   ② output.schema 过 assertSupportedJsonSchema；
 //   ③ 方言钉：顶层（根及其 oneOf 分支）additionalProperties:false、嵌套 object
-//     additionalProperties:true（AGENTS 1.10「顶层严格、嵌套不剥键」——行对象经变量
+//     additionalProperties:true（AGENTS 工具 schema 纪律「顶层严格、嵌套不剥键」——行对象经变量
 //     传入时 tsc 不查多余键，宿主按 false 会拒）。
 // 只做定义面校验（deps 为测试桩，schema 是各工具文件内的静态字面量，创建期不消费 deps）。
 import { describe, expect, it } from 'vitest'

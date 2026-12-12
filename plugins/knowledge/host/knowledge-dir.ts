@@ -1,10 +1,10 @@
-// 知识目录 config 解析（knowledge-plugin-migration 1.5 提案项 4 host 侧）：
+// 知识目录 config 解析（host 侧）：
 // KnowledgePluginConfig.knowledgeDir —— 字面量（全项目单目录）或 per-project map
 // （键 = 项目工作区目录 projectDir/wsPath）。resolveKnowledgeDir 纯函数零 IO 三态：
 //   · 显式：非空字面量（trim 归一）/ map 命中值 → 该值；
 //   · 缺省：config 缺席 / knowledgeDir 缺席 / map 未命中 → {projectDir}/.knowledge；
 //   · 非法：空串/空白字面量、命中值空、config 劣形（非字符串非对象）→ undefined
-//     （消费点 fail-soft 回退缺省 + warn 埋点——不静默，AGENTS §7）。
+//     （消费点 fail-soft 回退缺省 + warn 埋点——不静默，AGENTS 可观测性纪律）。
 // 物化时序（AC2）：本解析不做任何建目录 IO——消费点（registerProjectRow /
 // registerKnowledge 读时 mkdir recursive）承担 WYSIWYG + ACL 时序，不在 apply 期预建。
 import { joinDirSegment } from '@dsh-forge/lib-path'

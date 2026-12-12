@@ -1,7 +1,7 @@
-// 单测 —— knowledge_reinstate tool（fix-评审2：裁决 #1 修订；followups #1 重命名
-// 2026-11-05：knowledge_revert → knowledge_reinstate；同 supersede.test.ts 口径；
-// followups #3：补 execute 错误路径（unbound session / projectId 未绑定））。
-// 定义机械（AGENTS §1.10）：入参形状收窄归官方前置校验（ToolArgsError 拒、执行体未触达）；
+// 单测 —— knowledge_reinstate tool（merge/revert 开为 agent tool；knowledge_revert 改名
+// knowledge_reinstate；同 supersede.test.ts 口径；
+// 补 execute 错误路径（unbound session / projectId 未绑定））。
+// 定义机械（AGENTS 工具 schema 纪律）：入参形状收窄归官方前置校验（ToolArgsError 拒、执行体未触达）；
 // 方言表达不了的约束留在执行点——loser_id 空/空白串拒绝保留（作者方言无 minLength）。
 import { describe, expect, it, vi } from 'vitest'
 import { ToolArgsError, type ToolDefinition } from '@deepseek-ai/dsh-tools'

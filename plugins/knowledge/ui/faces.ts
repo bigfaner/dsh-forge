@@ -1,9 +1,9 @@
 // knowledge 族面注册面（注册归插件域单写源——project 包无本域注册行）。三面：① main keyed 'dswf-knowledge'（知识视图面板）；② sidebar.panellist 行 'dswf-knowledge'（官方 PanelRow 行——label 经本插件 NS 词典
 // thunk）；③ conversation.view 'dswf-recall'（知识召回页签——ui-trajectory 同型先例）。
-// 1.5 增第四面：④ 项目台 keyed 'project.section.knowledge-dir'「知识库目录」只读节
+// 增第四面：④ 项目台 keyed 'project.section.knowledge-dir'「知识库目录」只读节
 // （registerKnowledgeDirSection——gate 复用 + safeRegister 降级只降本节）。
 //
-// 门控语义（fix-3 修订——bug ad88e0f5）：knowledgeGateOf 官方形态 bundle 在场即挂载——
+// 门控语义：knowledgeGateOf 官方形态 bundle 在场即挂载——
 //   官方形态：client bundle 在场 = 挂载态本体（官方装载协议 apply 期无条件注册，inject =
 //       ['slots','locale']；上游 fixture-live-client 正本核销；plugin remove 即移除 bundle，
 //       卸载态无需门控感知）——壳缝缺席 → 无条件 true；
@@ -12,25 +12,25 @@
 //       壳掌舵让位 + 零登记零异常）。
 //   G-B 壳 boot 缝失效态：boot 缝整体缺席而壳发布面 __DSH_FORGE_VIEWS__ 在场（集成态
 //       形态判别）→ false——fail-closed 路径二：集成态不宽判半挂载（零登记零异常）。
-//   G-B reflect 现查分支已删除（fix-3 裁决）：官方宿主 client isolate 里 Node 侧服务经桥
-//       到达、不经 cordis reflect——ctx.reflect.get('knowledge') 结构性恒 false（run3 真机
-//       事实），缝选错非迟到问题；fix-2 迟到补偿订阅（internal/service 事件）随之裁撤——
+//   G-B reflect 现查分支已删除：官方宿主 client isolate 里 Node 侧服务经桥
+//       到达、不经 cordis reflect——ctx.reflect.get('knowledge') 结构性恒 false（真机
+//       事实），缝选错非迟到问题；迟到补偿订阅（internal/service 事件）随之裁撤——
 //       该事件在官方宿主永不携带 Node 服务，订阅即死代码。
 // 集成态显式 false = 整组知识面零登记零异常；单面注册异常 = fail-soft 降级不阻宿主
-// （CT-M1 修订：官方形态无「服务缺席」分支，fail-soft 只保留 slots/locale 劣形降级）。
+// （官方形态无「服务缺席」分支，fail-soft 只保留 slots/locale 劣形降级）。
 //
-// Typert 装配（knowledge-typert-data-path——project/ui/index.ts 同型，单命名空间收窄）：
+// Typert 装配（project/ui/index.ts 同型，单命名空间收窄）：
 // apply 期 ①官方 remote 贡献挂载（reset 终态锚 → remote.$mount(KNOWLEDGE_REMOTE_CONTRIBUTION)
 // ——$mount 前复位锚，重载双代际交错竞速窗口才成立；$mount promise 提升为 mountDone 供
 // 子 fiber 缺席分支等待）；②ctx.inject(['remote','remote.forgeKnowledge']) 子 fiber——
 // namespace 边不入主插件 inject（namespace 由本插件 $mount 自供，主插件声明 =
-// 「等待自身 apply 产物」自锁死锁，project w33 真机实证）。注册本体移入子 fiber 激活回调：
+// 「等待自身 apply 产物」自锁死锁，真机实证）。注册本体移入子 fiber 激活回调：
 // 先装解析缝（installKnowledgeRemoteFace——逐调用现查不缓存，照 project 形态缝不判缺席）；
 // 面在场 → 标记 mount 终态 + 注册现有四面（门控与 locale 词典登记顺序不变）；面缺席 →
 // 不固化永久零注册，等 mountDone 终态后重查一次：重查到场即注册；mount 终态后仍缺席
 // （$mount 失败 / namespace 真未落座）→ 标终态 + 零注册（面板不挂——诚实降级 diag 留痕）。
 //
-// 桥消费（M3 收敛终态）：知识面板已零桥消费（桥死面清理——抽屉开关态面板本地自持，
+// 桥消费（收敛终态）：知识面板已零桥消费（抽屉开关态面板本地自持，
 // 不经工作台桥），注册面不再递桥；桥类型/取面/订阅单源 = @dsh-forge/lib-ui/workbench-service。
 // bundle 自含纪律：keyed-section 单源 = @dsh-forge/lib-ui/keyed-section-component；locale / 小件均本包自含。
 import {
@@ -71,7 +71,7 @@ import {
   resetKnowledgeRemoteMountSettled,
 } from './rpc.js'
 
-/** 缺省工厂（client 单源 = ui/rpc.ts createKnowledgeRpcClient——Typert 遥控器真身；页内可变缺省缝已退役） */
+/** 缺省工厂（client 单源 = ui/rpc.ts createKnowledgeRpcClient——Typert 遥控器真身；显式 props 注入为唯一换面径） */
 const defaultClientFactory: RpcClientFactory = () => createKnowledgeRpcClient()
 
 /** 官方 main 面板 keyed 槽名（ui-layout AppFrame root——官方全局面板径） */
@@ -146,9 +146,9 @@ export function registerKnowledgeFaces(
     }
   }
 
-  // ① 知识视图面板（main keyed——运输面 factory：makeClient = fix-9 装配期选定面——
+  // ① 知识视图面板（main keyed——运输面 factory：makeClient = 装配期选定面——
   // 缺省单源 createKnowledgeRpcClient，消费面签名不动。零桥依赖：
-  // M3 桥死面清理后面板本体不消费工作台桥）
+  // 面板本体不消费工作台桥）
   face(KNOWLEDGE_PANEL_KEY, () => {
     if (
       registerKeyedSection(slots, {
@@ -196,13 +196,13 @@ export function registerKnowledgeFaces(
 }
 
 /**
- * 项目台「知识库目录」只读节注册（knowledge-plugin-migration 1.5 提案项 4——单向零写面）：
+ * 项目台「知识库目录」只读节注册（单向零写面）：
  * 官方缝 = project.section.knowledge-dir（槽名/行协议单源 = @dsh-forge/lib-ui
  * keyed-section-component）。门控复用
- * knowledgeGateOf（fix-3 官方形态 bundle 在场即挂载——集成态显式 false 与壳 boot 缝失效
+ * knowledgeGateOf（官方形态 bundle 在场即挂载——集成态显式 false 与壳 boot 缝失效
  * 形态判别为两条 fail-closed 关断分支）；
  * 降级 = registerKeyedSection 内 safeRegisterSection 单行守卫——异常只降本节，不阻宿主不阻
- * 其余三面；缺席路径（gate false / slots 劣形 / 同 cell 占用）diag 留痕不静默（AGENTS §7）。
+ * 其余三面；缺席路径（gate false / slots 劣形 / 同 cell 占用）diag 留痕不静默（AGENTS 可观测性纪律）。
  */
 export function registerKnowledgeDirSection(
   slots: SectionSlotsFace,
@@ -220,7 +220,7 @@ export function registerKnowledgeDirSection(
     slot: KEYED_SECTION_M2_KNOWLEDGE_DIR_SLOT,
     key: KNOWLEDGE_DIR_SECTION_KEY,
     label: KNOWLEDGE_DIR_SECTION_LABEL,
-    // fix-9：inject 携运输面 factory——projects.list 经装配期分流选定面送达（消费面签名不动）
+    // inject 携运输面 factory——projects.list 经装配期分流选定面送达（消费面签名不动）
     inject: () => ({ makeClient }),
     component: KnowledgeDirSection,
   })
@@ -280,7 +280,7 @@ function applyKnowledgeFaces(ctx: Context): void {
   }
   registerKnowledgeLocale(locale, ctx)
   // client 取面（单源 = createKnowledgeRpcClient——Typert forgeKnowledge 遥控器真身；
-  // 页内可变缺省缝已退役——faces inject 递达各数据消费面，显式 props 注入为唯一换面径）。
+  // 显式 props 注入为唯一换面径——faces inject 递达各数据消费面）。
   const makeClient = defaultClientFactory
   try {
     const kn = registerKnowledgeFaces(slots, locale, undefined, makeClient)
@@ -293,7 +293,7 @@ function applyKnowledgeFaces(ctx: Context): void {
       error,
     )
   }
-  // ④ 项目台知识目录只读节（1.5 提案项 4——project.section.knowledge-dir 官方缝；
+  // ④ 项目台知识目录只读节（project.section.knowledge-dir 官方缝；
   // 注册异常 = fail-soft 降级只降本节，缺席 diag 留痕不静默）
   try {
     const kd = registerKnowledgeDirSection(slots, undefined, makeClient)

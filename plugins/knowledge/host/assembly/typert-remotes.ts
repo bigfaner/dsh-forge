@@ -1,5 +1,5 @@
 // host/assembly · typert-remotes.ts —— forgeKnowledge host 半 Typert namespace
-// （knowledge-typert-data-path，形态取 spec 包精简版：plugins/spec/host/assembly/
+// （形态取 spec 包精简版：plugins/spec/host/assembly/
 // typert-remotes.ts 的类骨架与注册函数——不照搬 project 惰性 deps 族 / selfProbeOf /
 // dock-tabs 适配，也不带 spec 的注册后自探针）。
 //
@@ -16,12 +16,12 @@
 // heat 端点在 UI 侧没有直接调用（卡片热度走 KnowledgeCard.heat 内联值），端点照留。
 //
 // 发现面铁律（spec 判例同径）：gateway 只遍历根 ctx reflect.props——控制器经根 ctx
-// plugin 注册进根 ctx；根 ctx 取法走符号键 rootCtxOf（bug 2801eeeb：ctx.root 属性访问
+// plugin 注册进根 ctx；根 ctx 取法走符号键 rootCtxOf（ctx.root 属性访问
 // 触发 cordis inject 门控），不走 ctx.root 属性访问。
 //
-// 命名空间数据源缝（listNamespaces/getNamespace）由前置 spec knowledge-worktree-
-// multi-checkout 产出真实现——本文件只声明缝形状，装配面注真实现，测试注窄面替身；
-// 每次调用期现查不缓存（AGENTS 1.6）。数据源缺席属装配期问题，端点零降级码（unknown
+// 命名空间数据源缝（listNamespaces/getNamespace）为真实现注入缝——本文件只声明缝形状，
+// 装配面注真实现，测试注窄面替身；
+// 每次调用期现查不缓存（AGENTS 在场性纪律）。数据源缺席属装配期问题，端点零降级码（unknown
 // 归 internal 兜底）。getNamespace 未命中透传 ERR_WORKSPACE_NOT_REGISTERED，不新增码。
 import {
   Remote,
@@ -56,7 +56,7 @@ export type {
   KnowledgeEntryActionReceipt,
 } from '../types.js'
 
-/** 命名空间数据源缝（multi-checkout 产出；装配面注真实现，测试注窄面替身） */
+/** 命名空间数据源缝（装配面注真实现，测试注窄面替身） */
 export interface KnowledgeNamespaceSource {
   listNamespaces(): Promise<readonly KnowledgeNamespace[]>
   /** 未命中抛 owner 码（ERR_WORKSPACE_NOT_REGISTERED——端点零映射直透） */
@@ -73,13 +73,13 @@ export interface KnowledgeTypertDiag {
 
 export type KnowledgeTypertDiagEmit = (payload: KnowledgeTypertDiag) => void
 
-/** forgeKnowledge 控制器依赖缝（全惰性现查——每次调用期求值不缓存，AGENTS 1.6） */
+/** forgeKnowledge 控制器依赖缝（全惰性现查——每次调用期求值不缓存，AGENTS 在场性纪律） */
 export interface ForgeKnowledgeRemoteDeps {
   /** knowledge 域服务缝（createKnowledgeService 产物——缺席 = 注册门 degraded） */
   readonly service: () => BrowseKnowledgeService | undefined
-  /** 命名空间数据源缝（multi-checkout——缺席 = 命名空间两法 internal 兜底） */
+  /** 命名空间数据源缝（缺席 = 命名空间两法 internal 兜底） */
   readonly namespaces: () => KnowledgeNamespaceSource | undefined
-  /** 诊断缝（装配/端点兜底留痕——缺席静默不阻载；禁直落 console 新增站点） */
+  /** 诊断缝（装配/端点兜底留痕——缺席静默不阻载；禁直落 console 诊断站点） */
   readonly diag?: KnowledgeTypertDiagEmit
 }
 
@@ -99,7 +99,7 @@ export interface KnowledgeTypertRegistration {
   readonly pending: readonly string[]
 }
 
-// ── 入参校验（zod——包内部数据校验档，AGENTS 1.10：非 tool schema 非插件 Config）──
+// ── 入参校验（zod——包内部数据校验档，AGENTS 校验库分工：非 tool schema 非插件 Config）──
 
 /** 端点入参校验收口：失败 = invalid-request typed 拒绝，details 带 endpoint/field 明细 */
 function validated<S extends z.ZodType>(

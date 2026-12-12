@@ -1,7 +1,7 @@
-// 集成测试（fix-2 knowledge：存量 .knowledge 条目索引收敛——bug 984e1fc2）：
+// 集成测试（存量 .knowledge 条目索引收敛）：
 // 注册落行与装载期回填落行后，存量条目须进入 knowledge_entries（rebuildKnowledgeIndex
 // 全集再生单源），worktree/主检出会话 knowledge_read / knowledge_search 即可命中。
-// 替身口径（spec §5）：测试进程内组装真实 knowledge host（真实 sqlite 库文件 + 真实临时
+// 替身口径：测试进程内组装真实 knowledge host（真实 sqlite 库文件 + 真实临时
 // 目录知识文件），project 端口 serial 快照桩，官方 workspaceRegistry 投影供回填枚举。
 import type { SQLInputValue } from 'node:sqlite'
 import {
@@ -220,7 +220,7 @@ describe('存量条目索引收敛（fix-2——bug 984e1fc2）', () => {
 
   it('AC2 装载期回填既有注册行（不经 register / scan-register / 迁移）：宿主重启后存量条目进入 knowledge_entries 且可读，行字段不变', async () => {
     const m = mount(CORPUS)
-    // 既有注册行：此前装载期回填落下的行（entries 未入索引的形态）——直插模拟重启前状态
+    // 既有注册行：装载期回填落下的行（entries 未入索引的形态）——直插模拟重启前状态
     const db = openKnowledgeDatabase(m.dbFile)
     const now = new Date().toISOString()
     const wsPath = canonicalWsPath(m.main)

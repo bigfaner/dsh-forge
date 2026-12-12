@@ -291,7 +291,7 @@ describe('写门三法（stage② §2.3/§2.4）', () => {
     expect(out.id).toMatch(/^[a-z0-9-]+$/)
     expect(out.id).toBe('deploy-baseline')
     expect(existsSync(out.filePath)).toBe(true)
-    // read：unconfirmed 可读（用户裁决改判——search 召回链路对齐）；未知 id 仍 denied
+    // read：unconfirmed 可读（用户裁决——search 召回链路对齐）；未知 id 仍 denied
     const readOut = await service.read({ projectId, id: out.id })
     expect(readOut.outcome).toBe('read')
     if (readOut.outcome !== 'read') return
