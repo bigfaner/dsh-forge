@@ -1119,31 +1119,94 @@ export function RecallEntryDialogBody({
 /** 骨架行数（装载在途——行级骨架，沿 sidebar 骨架形制） */
 const RECALL_SKELETON_ROWS = 3
 
-export interface RecallTabBodyProps {
-  /** 装载状态（useSessionRecall 输出——全相位可构造） */
-  readonly state: RecallLoadState
-  /** 重试（错误态） */
-  readonly retry: () => void
-  /** 当前项目 id（反馈通道 + 就地详情查询范围；null = 详情不可开） */
-  readonly projectId: string | null
-  /** RPC client 构造器（缺省 preload 真身；注入 = 测试面） */
-  readonly makeClient?: RpcClientFactory
+function rowFeedbackRows(
+  rows: Readonly<Record<number, RecallFeedbackValue>>,
+  rowId: number,
+  next: 1 | -1 | 0,
+): Record<number, RecallFeedbackValue> {
+  const nextRows = { ...rows }
+  if (next === 0) delete nextRows[rowId]
+  else nextRows[rowId] = next
+  return nextRows
 }
 
-/**
- * 召回 tab 体：统计头（口径零改动）+ 轮卡列表（一 turn 一卡）+ 反馈编排（乐观回显 +
- * 负反馈说明 Modal）+ read 快照/就地详情双 dialog。展开态 = tab 体局部真源（反馈动作
- * 零收起——更新反馈 map 不触碰展开集）；反馈失败 = 错误条留面 + 回显回滚。
- */
-export function RecallTabBody({
-  state,
-  retry,
-  projectId,
-  makeClient = defaultClientFactory,
-}: RecallTabBodyProps): ReactNode {
-  const [expandedKeys, setExpandedKeys] = useState<ReadonlySet<string>>(
-    new Set(),
-  )
+function rollbackRowFeedback(
+  rows: Readonly<Record<number, RecallFeedbackValue>>,
+  rowId: number,
+  prevValue: RecallFeedbackValue | undefined,
+): Record<number, RecallFeedbackValue> {
+  const nextRows = { ...rows }
+  if (prevValue === undefined) delete nextRows[rowId]
+  else nextRows[rowId] = prevValue
+  return nextRows
+}
+
+function findCallGroup(
+  cards: readonly ReturnType<typeof recallTurnsOf>[number][],
+  callId: string,
+): RecallGroup | undefined {
+  return cards
+    .flatMap((card) => card.calls)
+    .find((call) => call.callId === callId)
+}
+
+function batchRejectRows(
+  rows: Readonly<Record<number, RecallFeedbackValue>>,
+  group: RecallGroup,
+): Record<number, RecallFeedbackValue> {
+  const nextRows = { ...rows }
+  for (const hit of group.hits) {
+    if (nextRows[hit.rowId] !== 1) nextRows[hit.rowId] = -1 // 已显式 👍 的行不覆盖（批硬语义）
+  }
+  return nextRows
+}
+
+function clearedCallFeedback(
+  state: RecallFeedbackState,
+  group: RecallGroup,
+): RecallFeedbackState {
+  const rows = { ...state.rows }
+  for (const hit of group.hits) delete rows[hit.rowId]
+  const batches = { ...state.batches }
+  delete batches[group.callId]
+  return { rows, batches }
+}
+
+function rolledBackCallFeedback(
+  current: RecallFeedbackState,
+  prevRows: Readonly<Record<number, RecallFeedbackValue>>,
+  group: RecallGroup,
+): RecallFeedbackState {
+  const rows = { ...current.rows }
+  for (const hit of group.hits) {
+    const prev = prevRows[hit.rowId]
+    if (prev !== undefined) rows[hit.rowId] = prev
+  }
+  return { rows, batches: { ...current.batches, [group.callId]: true } }
+}
+
+/** 反馈编排输出（RecallTabBody 消费形状——乐观回显态 + 意图回调） */
+interface RecallFeedbackFlow {
+  readonly feedback: RecallFeedbackState
+  readonly feedbackError: string | undefined
+  readonly rejectTarget: RecallRejectTarget | null
+  readonly rejectNote: string
+  readonly rejectBusy: boolean
+  readonly runRowFeedback: (rowId: number, next: 1 | -1 | 0) => void
+  readonly confirmReject: () => void
+  readonly runCallUndo: (group: RecallGroup) => void
+  readonly openCallReject: (group: RecallGroup) => void
+  readonly closeReject: () => void
+  readonly setRejectNote: (note: string) => void
+  readonly clearFeedbackError: () => void
+}
+
+/** 反馈编排 hook（乐观回显 + 负反馈 Modal 态 + 批落账——失败回滚 + 回显回滚留面） */
+function useRecallFeedbackFlow(
+  projectId: string | null,
+  makeClient: RpcClientFactory,
+  cards: readonly ReturnType<typeof recallTurnsOf>[number][],
+): RecallFeedbackFlow {
   const [feedback, setFeedback] = useState<RecallFeedbackState>(
     initialRecallFeedback,
   )
@@ -1155,73 +1218,18 @@ export function RecallTabBody({
   const [feedbackError, setFeedbackError] = useState<string | undefined>(
     undefined,
   )
-  const [snapshot, setSnapshot] = useState<{
-    title: string
-    domain: string
-    contentSnap: string
-  } | null>(null)
-  const [entryId, setEntryId] = useState<number | null>(null)
-  const [entryState, retryEntry] = useRecallEntryDetail(
-    projectId,
-    entryId,
-    makeClient,
-  )
 
-  if (
-    state.phase === 'idle' ||
-    (state.phase === 'ready' && state.groups.length === 0)
-  ) {
-    return (
-      <div className="dswf-recall-face" data-dswf-recall-face="empty">
-        <EmptyState title="本会话暂无召回记录" />
-      </div>
-    )
-  }
-  if (state.phase === 'loading') {
-    return (
-      <div className="dswf-recall-face" data-dswf-recall-face="loading">
-        <SkeletonRows
-          className="dswf-recall-skeleton"
-          rowClassName="dswf-recall-skeleton-row"
-          rows={RECALL_SKELETON_ROWS}
-          anchor="data-dswf-recall-skeleton"
-        />
-      </div>
-    )
-  }
-  if (state.phase === 'error' && state.error !== undefined) {
-    return (
-      <div className="dswf-recall-face" data-dswf-recall-face="error">
-        <ErrorBar
-          className="dswf-recall-error"
-          message={`召回记录加载失败：${state.error.message}`}
-          retryClassName="dswf-recall-retry"
-          anchor="data-dswf-recall-error"
-          retryAnchor="data-dswf-recall-retry"
-          onRetry={retry}
-        />
-      </div>
-    )
-  }
-
-  const stats = recallStatsOf(state.groups)
-  const cards = recallTurnsOf(state.groups)
-
-  /** 行级反馈执行（next = 0 撤销；-1 先弹说明；乐观回显 + 失败回滚） */
   const runRowFeedback = (rowId: number, next: 1 | -1 | 0): void => {
-    const prevRows = feedback.rows
-    const prevValue = prevRows[rowId]
+    const prevValue = feedback.rows[rowId]
     if (next === -1) {
       setRejectTarget({ kind: 'row', rowId, subject: '该条命中', count: 1 })
       setRejectNote('')
       return
     }
-    setFeedback((current) => {
-      const rows = { ...current.rows }
-      if (next === 0) delete rows[rowId]
-      else rows[rowId] = next
-      return { ...current, rows }
-    })
+    setFeedback((current) => ({
+      ...current,
+      rows: rowFeedbackRows(current.rows, rowId, next),
+    }))
     if (projectId === null) return
     void submitRecallFeedback(makeClient(), {
       projectId,
@@ -1230,18 +1238,15 @@ export function RecallTabBody({
       feedback: next,
     }).then((out) => {
       if (!out.ok) {
-        setFeedback((current) => {
-          const rows = { ...current.rows }
-          if (prevValue === undefined) delete rows[rowId]
-          else rows[rowId] = prevValue
-          return { ...current, rows }
-        })
+        setFeedback((current) => ({
+          ...current,
+          rows: rollbackRowFeedback(current.rows, rowId, prevValue),
+        }))
         setFeedbackError(out.message)
       }
     })
   }
 
-  /** 批👎落账（说明 Modal 确认后） */
   const confirmReject = (): void => {
     const target = rejectTarget
     if (target === null || projectId === null || rejectBusy) return
@@ -1278,15 +1283,11 @@ export function RecallTabBody({
           }
         }
         const callId = target.callId as string
-        const group = cards
-          .flatMap((card) => card.calls)
-          .find((call) => call.callId === callId)
-        const rows = { ...current.rows }
-        if (group !== undefined) {
-          for (const hit of group.hits) {
-            if (rows[hit.rowId] !== 1) rows[hit.rowId] = -1 // 已显式 👍 的行不覆盖（批硬语义）
-          }
-        }
+        const group = findCallGroup(cards, callId)
+        const rows =
+          group !== undefined
+            ? batchRejectRows(current.rows, group)
+            : { ...current.rows }
         return { rows, batches: { ...current.batches, [callId]: true } }
       })
       setRejectTarget(null)
@@ -1294,17 +1295,10 @@ export function RecallTabBody({
     })
   }
 
-  /** 批撤销（节头再点——整批置回未反馈） */
   const runCallUndo = (group: RecallGroup): void => {
     const prevRows: Readonly<Record<number, RecallFeedbackValue>> =
       feedback.rows
-    setFeedback((current) => {
-      const rows = { ...current.rows }
-      for (const hit of group.hits) delete rows[hit.rowId]
-      const batches = { ...current.batches }
-      delete batches[group.callId]
-      return { rows, batches }
-    })
+    setFeedback((current) => clearedCallFeedback(current, group))
     if (projectId === null) return
     void submitRecallFeedback(makeClient(), {
       projectId,
@@ -1313,18 +1307,259 @@ export function RecallTabBody({
       feedback: 0,
     }).then((out) => {
       if (!out.ok) {
-        setFeedback((current) => {
-          const rows = { ...current.rows }
-          for (const hit of group.hits) {
-            const prev = prevRows[hit.rowId]
-            if (prev !== undefined) rows[hit.rowId] = prev
-          }
-          return { rows, batches: { ...current.batches, [group.callId]: true } }
-        })
+        setFeedback((current) => rolledBackCallFeedback(current, prevRows, group))
         setFeedbackError(out.message)
       }
     })
   }
+
+  const openCallReject = (group: RecallGroup): void => {
+    setRejectTarget({
+      kind: 'call',
+      callId: group.callId,
+      subject: '整次召回',
+      count: group.hitCount,
+    })
+    setRejectNote('')
+  }
+  const closeReject = (): void => {
+    setRejectTarget(null)
+  }
+  const clearFeedbackError = (): void => {
+    setFeedbackError(undefined)
+  }
+
+  return {
+    feedback,
+    feedbackError,
+    rejectTarget,
+    rejectNote,
+    rejectBusy,
+    runRowFeedback,
+    confirmReject,
+    runCallUndo,
+    openCallReject,
+    closeReject,
+    setRejectNote,
+    clearFeedbackError,
+  }
+}
+
+function RecallPhaseFace({
+  state,
+  retry,
+}: {
+  readonly state: RecallLoadState
+  readonly retry: () => void
+}): ReactNode {
+  if (
+    state.phase === 'idle' ||
+    (state.phase === 'ready' && state.groups.length === 0)
+  ) {
+    return (
+      <div className="dswf-recall-face" data-dswf-recall-face="empty">
+        <EmptyState title="本会话暂无召回记录" />
+      </div>
+    )
+  }
+  if (state.phase === 'loading') {
+    return (
+      <div className="dswf-recall-face" data-dswf-recall-face="loading">
+        <SkeletonRows
+          className="dswf-recall-skeleton"
+          rowClassName="dswf-recall-skeleton-row"
+          rows={RECALL_SKELETON_ROWS}
+          anchor="data-dswf-recall-skeleton"
+        />
+      </div>
+    )
+  }
+  if (state.phase === 'error' && state.error !== undefined) {
+    return (
+      <div className="dswf-recall-face" data-dswf-recall-face="error">
+        <ErrorBar
+          className="dswf-recall-error"
+          message={`召回记录加载失败：${state.error.message}`}
+          retryClassName="dswf-recall-retry"
+          anchor="data-dswf-recall-error"
+          retryAnchor="data-dswf-recall-retry"
+          onRetry={retry}
+        />
+      </div>
+    )
+  }
+  return null
+}
+
+function RecallStatsHead({
+  stats,
+}: {
+  readonly stats: ReturnType<typeof recallStatsOf>
+}): ReactNode {
+  return (
+    <div
+      className="dswf-recall-stats"
+      data-dswf-recall-stats=""
+      data-calls={stats.calls}
+      data-covered={stats.covered}
+    >
+      <span className="dswf-recall-stat">{`召回次数 ${stats.calls}`}</span>
+      <span className="dswf-recall-statsep" aria-hidden="true">
+        ·
+      </span>
+      <span className="dswf-recall-stat">{`覆盖知识 ${stats.covered}`}</span>
+    </div>
+  )
+}
+
+/** 负反馈说明 Modal（必填 Input——确认禁用 = 说明为空；官方 Modal 从 tab 之上叠层） */
+function RecallRejectModal({
+  target,
+  busy,
+  note,
+  onNoteChange,
+  onClose,
+  onConfirm,
+}: {
+  readonly target: RecallRejectTarget | null
+  readonly busy: boolean
+  readonly note: string
+  readonly onNoteChange: (note: string) => void
+  readonly onClose: () => void
+  readonly onConfirm: () => void
+}): ReactNode {
+  return (
+    <Modal
+      open={target !== null}
+      onClose={onClose}
+      title="标记误召回"
+      closeLabel="关闭"
+      className="dswf-recall-rejectmodal"
+      footer={
+        <>
+          <Button variant="outline" onClick={onClose}>
+            取消
+          </Button>
+          <Button
+            variant="primary"
+            data-dswf-recall-reject-confirm=""
+            disabled={busy || note.trim() === ''}
+            onClick={onConfirm}
+          >
+            确认
+          </Button>
+        </>
+      }
+    >
+      <div className="dswf-recall-rejectform" data-dswf-recall-rejectform="">
+        <div className="dswf-recall-rejectsubject">
+          {target === null
+            ? ''
+            : target.kind === 'row'
+              ? '该条命中'
+              : `整次召回 ${target.count} 条`}
+        </div>
+        <Input
+          data-dswf-recall-reject-note=""
+          aria-label="误召回说明（必填）"
+          placeholder="说明误召回原因（必填）"
+          value={note}
+          onChange={(event) => {
+            onNoteChange(event.target.value)
+          }}
+          disabled={busy}
+        />
+      </div>
+    </Modal>
+  )
+}
+
+/** read 快照 dialog + 就地详情 dialog（tab 内叠加层——关闭回原展开态） */
+function RecallTabDialogs({
+  snapshot,
+  entryId,
+  entryState,
+  retryEntry,
+  onCloseSnapshot,
+  onCloseEntry,
+}: {
+  readonly snapshot: {
+    title: string
+    domain: string
+    contentSnap: string
+  } | null
+  readonly entryId: number | null
+  readonly entryState: RecallEntryState
+  readonly retryEntry: () => void
+  readonly onCloseSnapshot: () => void
+  readonly onCloseEntry: () => void
+}): ReactNode {
+  return (
+    <>
+      {snapshot !== null ? (
+        <RecallSnapshotDialog
+          title={snapshot.title}
+          domain={snapshot.domain}
+          contentSnap={snapshot.contentSnap}
+          onClose={onCloseSnapshot}
+        />
+      ) : null}
+      <Modal
+        open={entryId !== null}
+        onClose={onCloseEntry}
+        title={entryState.detail?.title ?? '知识详情'}
+        closeLabel="关闭"
+        className="dswf-recall-entrymodal"
+      >
+        {entryId !== null ? (
+          <RecallEntryDialogBody state={entryState} retry={retryEntry} />
+        ) : null}
+      </Modal>
+    </>
+  )
+}
+
+export interface RecallTabBodyProps {
+  /** 装载状态（useSessionRecall 输出——全相位可构造） */
+  readonly state: RecallLoadState
+  /** 重试（错误态） */
+  readonly retry: () => void
+  /** 当前项目 id（反馈通道 + 就地详情查询范围；null = 详情不可开） */
+  readonly projectId: string | null
+  /** RPC client 构造器（缺省 preload 真身；注入 = 测试面） */
+  readonly makeClient?: RpcClientFactory
+}
+
+/**
+ * 召回 tab 体：统计头 + 轮卡列表 + 反馈编排（乐观回显 + 负反馈说明 Modal）+
+ * read 快照/就地详情双 dialog。展开态 = tab 体局部真源（反馈动作零收起）。
+ */
+export function RecallTabBody({
+  state,
+  retry,
+  projectId,
+  makeClient = defaultClientFactory,
+}: RecallTabBodyProps): ReactNode {
+  const [expandedKeys, setExpandedKeys] = useState<ReadonlySet<string>>(
+    new Set(),
+  )
+  const [snapshot, setSnapshot] = useState<{
+    title: string
+    domain: string
+    contentSnap: string
+  } | null>(null)
+  const [entryId, setEntryId] = useState<number | null>(null)
+  const [entryState, retryEntry] = useRecallEntryDetail(
+    projectId,
+    entryId,
+    makeClient,
+  )
+  const cards = recallTurnsOf(state.groups)
+  const flow = useRecallFeedbackFlow(projectId, makeClient, cards)
+  const stats = recallStatsOf(state.groups)
+
+  const phaseFace = RecallPhaseFace({ state, retry })
+  if (phaseFace !== null) return phaseFace
 
   const toggleCard = (key: string): void => {
     setExpandedKeys((current) => {
@@ -1337,28 +1572,15 @@ export function RecallTabBody({
 
   return (
     <div className="dswf-recall-tab" data-dswf-recall-tab="">
-      <div
-        className="dswf-recall-stats"
-        data-dswf-recall-stats=""
-        data-calls={stats.calls}
-        data-covered={stats.covered}
-      >
-        <span className="dswf-recall-stat">{`召回次数 ${stats.calls}`}</span>
-        <span className="dswf-recall-statsep" aria-hidden="true">
-          ·
-        </span>
-        <span className="dswf-recall-stat">{`覆盖知识 ${stats.covered}`}</span>
-      </div>
-      {feedbackError !== undefined ? (
+      <RecallStatsHead stats={stats} />
+      {flow.feedbackError !== undefined ? (
         <ErrorBar
           className="dswf-recall-error"
-          message={`反馈提交失败：${feedbackError}`}
+          message={`反馈提交失败：${flow.feedbackError}`}
           retryClassName="dswf-recall-retry"
           anchor="data-dswf-recall-fberr"
           retryAnchor="data-dswf-recall-fberr-retry"
-          onRetry={() => {
-            setFeedbackError(undefined)
-          }}
+          onRetry={flow.clearFeedbackError}
         />
       ) : null}
       <ul className="dswf-recall-list" role="list" aria-label="本会话知识召回">
@@ -1370,20 +1592,12 @@ export function RecallTabBody({
             onToggle={() => {
               toggleCard(card.key)
             }}
-            feedback={feedback}
+            feedback={flow.feedback}
             onRowFeedback={(row, _group, next) => {
-              runRowFeedback(row.rowId, next)
+              flow.runRowFeedback(row.rowId, next)
             }}
-            onCallReject={(group) => {
-              setRejectTarget({
-                kind: 'call',
-                callId: group.callId,
-                subject: '整次召回',
-                count: group.hitCount,
-              })
-              setRejectNote('')
-            }}
-            onCallUndo={runCallUndo}
+            onCallReject={flow.openCallReject}
+            onCallUndo={flow.runCallUndo}
             onOpenSnapshot={(group) => {
               setSnapshot({
                 title: rowTitle(group.hits[0]?.title ?? null),
@@ -1397,81 +1611,26 @@ export function RecallTabBody({
           />
         ))}
       </ul>
-      {/* 负反馈说明 Modal（必填 Input——确认禁用 = 说明为空；官方 Modal 从 tab 之上叠层） */}
-      <Modal
-        open={rejectTarget !== null}
-        onClose={() => {
-          setRejectTarget(null)
+      <RecallRejectModal
+        target={flow.rejectTarget}
+        busy={flow.rejectBusy}
+        note={flow.rejectNote}
+        onNoteChange={flow.setRejectNote}
+        onClose={flow.closeReject}
+        onConfirm={flow.confirmReject}
+      />
+      <RecallTabDialogs
+        snapshot={snapshot}
+        entryId={entryId}
+        entryState={entryState}
+        retryEntry={retryEntry.retry}
+        onCloseSnapshot={() => {
+          setSnapshot(null)
         }}
-        title="标记误召回"
-        closeLabel="关闭"
-        className="dswf-recall-rejectmodal"
-        footer={
-          <>
-            <Button
-              variant="outline"
-              onClick={() => {
-                setRejectTarget(null)
-              }}
-            >
-              取消
-            </Button>
-            <Button
-              variant="primary"
-              data-dswf-recall-reject-confirm=""
-              disabled={rejectBusy || rejectNote.trim() === ''}
-              onClick={confirmReject}
-            >
-              确认
-            </Button>
-          </>
-        }
-      >
-        <div className="dswf-recall-rejectform" data-dswf-recall-rejectform="">
-          <div className="dswf-recall-rejectsubject">
-            {rejectTarget === null
-              ? ''
-              : rejectTarget.kind === 'row'
-                ? '该条命中'
-                : `整次召回 ${rejectTarget.count} 条`}
-          </div>
-          <Input
-            data-dswf-recall-reject-note=""
-            aria-label="误召回说明（必填）"
-            placeholder="说明误召回原因（必填）"
-            value={rejectNote}
-            onChange={(event) => {
-              setRejectNote(event.target.value)
-            }}
-            disabled={rejectBusy}
-          />
-        </div>
-      </Modal>
-      {/* read 快照 dialog（content_snap 全文唯一呈现位——关闭回原展开态，列表恒挂载） */}
-      {snapshot !== null ? (
-        <RecallSnapshotDialog
-          title={snapshot.title}
-          domain={snapshot.domain}
-          contentSnap={snapshot.contentSnap}
-          onClose={() => {
-            setSnapshot(null)
-          }}
-        />
-      ) : null}
-      {/* 就地详情 dialog（entryDetail 按需拉取；null = 关闭不渲染） */}
-      <Modal
-        open={entryId !== null}
-        onClose={() => {
+        onCloseEntry={() => {
           setEntryId(null)
         }}
-        title={entryState.detail?.title ?? '知识详情'}
-        closeLabel="关闭"
-        className="dswf-recall-entrymodal"
-      >
-        {entryId !== null ? (
-          <RecallEntryDialogBody state={entryState} retry={retryEntry.retry} />
-        ) : null}
-      </Modal>
+      />
     </div>
   )
 }
