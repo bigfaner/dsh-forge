@@ -55,6 +55,14 @@ type OccurrenceOf = InputState['occurrences'][number]
 
 const SESSION_ID = 's-1' as SessionIdOf
 
+function codecOf(
+  src: QuoteReferenceSource,
+): NonNullable<QuoteReferenceSource['codec']> {
+  const codec = src.codec
+  if (codec === undefined) throw new Error('codec absent')
+  return codec
+}
+
 /** 组装可划选 DOM：scope 域内段落 + 编辑域 + 域外文本。 */
 function seedDom(): void {
   document.body.innerHTML = `
@@ -465,7 +473,7 @@ describe('selection-menu 全链路（mouseup → 菜单 → 落 chip → 聚焦�
     expect(payload.reference.clipboardText).not.toContain(QUOTE_REF_PREFIX)
     // 快照入池（serialize 可取全文块）
     const ref = payload.reference.ref
-    expect(source.codec.clipboardText(ref)).toBe(
+    expect(codecOf(source).clipboardText(ref)).toBe(
       payload.reference.clipboardText,
     )
     expect(face.focusCalls).toBe(1)
@@ -647,7 +655,7 @@ describe('引用现身反馈缝（surfaceReplacement）', () => {
 
   it('插入失败（bail false 且复核无变化）= 现身信号不触发', () => {
     const face = makeFaceSpy()
-    const { services } = makeServices(face, () => false)
+    const { services } = makeServices(face, () => undefined)
     let surfaced = 0
     const handle = mount({
       services,
@@ -852,7 +860,7 @@ describe('insertReferenceAtTail（同径插入纯编排）', () => {
         )
       if (request.span.end > bound) {
         rejectedSpan = request.span
-        return false
+        return undefined
       }
       face.snapshot = inputStateOf(
         face.snapshot.draft + '〔引用：新引用〕 ',
@@ -915,7 +923,7 @@ describe('insertReferenceAtTail（同径插入纯编排）', () => {
           ),
         ],
       )
-      return false
+      return undefined
     })
     expect(
       insertReferenceAtTail(services, SESSION_ID, {
@@ -929,7 +937,7 @@ describe('insertReferenceAtTail（同径插入纯编排）', () => {
 
   it('bail 未回 true 且复核无变化 = false（调用方 fail-soft）', () => {
     const face = makeFaceSpy()
-    const { services } = makeServices(face, () => false)
+    const { services } = makeServices(face, () => undefined)
     expect(
       insertReferenceAtTail(services, SESSION_ID, {
         source: 'quote',

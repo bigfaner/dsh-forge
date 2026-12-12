@@ -22,18 +22,19 @@ import quoteReferenceClientDefault, {
 import { createQuoteReferenceSource } from '../src/client/quote-source.js'
 
 /** 本包 package.json（dsh.client 清单硬门断言源）。 */
-const pkg = JSON.parse(
-  readFileSync(
-    resolve(dirname(fileURLToPath(import.meta.url)), '../package.json'),
-    'utf8',
-  ),
-) as {
-  exports: Record<string, unknown>
+interface PkgManifest {
+  exports: { './client': string }
   dsh: {
     bundle: { patch: string }
     client: { platform: string; inject: readonly string[] }
   }
 }
+const pkg = JSON.parse(
+  readFileSync(
+    resolve(dirname(fileURLToPath(import.meta.url)), '../package.json'),
+    'utf8',
+  ),
+) as PkgManifest
 
 const unused = (): never => {
   throw new Error('test fixture: 官方面成员未被 quote-reference 消费')

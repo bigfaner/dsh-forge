@@ -1,4 +1,4 @@
-﻿import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { ClientSessionContext } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 import {
   QUOTE_REF_PREFIX,
@@ -29,6 +29,14 @@ function snapshot(overrides: Partial<QuoteSnapshot> = {}): QuoteSnapshot {
 }
 
 const ABORT = new AbortController().signal
+
+function codecOf(
+  src: ReturnType<typeof createQuoteReferenceSource>,
+): NonNullable<ReturnType<typeof createQuoteReferenceSource>['codec']> {
+  const codec = src.codec
+  if (codec === undefined) throw new Error('codec absent')
+  return codec
+}
 
 describe('ref scheme（quote:<uuid>）', () => {
   it('quoteRefOf / quoteIdOfRef 往返', () => {
@@ -109,7 +117,8 @@ describe('pick 与 codec 往返', () => {
       action: 'pick',
       span: { start: 0, end: 0, draftRev: 0 },
     })
-    if (!outcome || !('insert' in outcome)) throw new Error('expect insert')
+    if (!outcome || typeof outcome !== 'object' || !('insert' in outcome))
+      throw new Error('expect insert')
     expect(outcome.insert.ref).toBe(
       'quote:3f9c2a1e-8b14-4c6d-9a77-2e5f0b81c9d3',
     )
@@ -175,8 +184,9 @@ describe('pick 与 codec 往返', () => {
     const snap = snapshot()
     src.cacheQuoteSnapshot(snap)
     const ref = quoteRefOf(snap.id)
-    expect(src.codec.clipboardText(ref)).toBe(`〔引用：${snap.summary}〕`)
-    const serialized = await src.codec.serialize(ref, ABORT)
+    const codec = codecOf(src)
+    expect(codec.clipboardText(ref)).toBe(`〔引用：${snap.summary}〕`)
+    const serialized = await codec.serialize(ref, ABORT)
     expect(
       serialized
         .trim()
@@ -190,7 +200,7 @@ describe('pick 与 codec 往返', () => {
   it('serialize 快照优先：cacheQuoteSnapshot 后补缓存即命中（无需 pick）', async () => {
     const src = createQuoteReferenceSource()
     src.cacheQuoteSnapshot(snapshot({ id: 'late' }))
-    const serialized = await src.codec.serialize('quote:late', ABORT)
+    const serialized = await codecOf(src).serialize('quote:late', ABORT)
     expect(serialized).toContain('<quote')
   })
 })
@@ -198,7 +208,7 @@ describe('pick 与 codec 往返', () => {
 describe('快照缺失回退（永不抛错）', () => {
   it('无快照 serialize 回退最小 quote 块（摘要不可用、无 mention 行、不抛错）', async () => {
     const src = createQuoteReferenceSource()
-    const serialized = await src.codec.serialize('quote:ghost', ABORT)
+    const serialized = await codecOf(src).serialize('quote:ghost', ABORT)
     expect(serialized).toBe(
       '\n\n<quote id="quote:ghost">\n摘要不可用\n</quote>\n\n',
     )
@@ -207,21 +217,23 @@ describe('快照缺失回退（永不抛错）', () => {
 
   it('clipboardText 无快照不抛错（uuid 不入明面的兜底投影）', () => {
     const src = createQuoteReferenceSource()
-    expect(() => src.codec.clipboardText('quote:ghost')).not.toThrow()
-    expect(src.codec.clipboardText('quote:ghost')).toBe('〔引用：摘要不可用〕')
-    expect(src.codec.clipboardText('quote:ghost')).not.toContain('ghost')
+    expect(() => codecOf(src).clipboardText('quote:ghost')).not.toThrow()
+    expect(codecOf(src).clipboardText('quote:ghost')).toBe(
+      '〔引用：摘要不可用〕',
+    )
+    expect(codecOf(src).clipboardText('quote:ghost')).not.toContain('ghost')
   })
 
   it('非 quote 引用 serialize/clipboardText 安全空投影', async () => {
     const src = createQuoteReferenceSource()
-    expect(src.codec.clipboardText('file:x')).toBe('')
-    await expect(src.codec.serialize('file:x', ABORT)).resolves.toBe('')
+    expect(codecOf(src).clipboardText('file:x')).toBe('')
+    await expect(codecOf(src).serialize('file:x', ABORT)).resolves.toBe('')
   })
 
   it('serialize 对畸形输入（空串）不抛错', async () => {
     const src = createQuoteReferenceSource()
-    await expect(src.codec.serialize('', ABORT)).resolves.toBe('')
-    expect(src.codec.clipboardText('')).toBe('')
+    await expect(codecOf(src).serialize('', ABORT)).resolves.toBe('')
+    expect(codecOf(src).clipboardText('')).toBe('')
   })
 })
 
@@ -240,7 +252,7 @@ async function assembleSubmitText(
     occurrences.map(async (o) => ({
       offset: o.offset,
       length: o.length,
-      text: await src.codec.serialize(o.ref, ABORT),
+      text: await codecOf(src).serialize(o.ref, ABORT),
     })),
   )
   let out = ''
@@ -379,9 +391,8 @@ describe('共存约束②——不实现 lexicon', () => {
     const src = createQuoteReferenceSource()
     expect('lexicon' in src).toBe(false)
     expect('subscribeLexicon' in src).toBe(false)
-    const record = src as unknown as Record<string, unknown>
     expect(
-      Object.keys(record).some((key) => key.toLowerCase().includes('lexicon')),
+      Object.keys(src).some((key) => key.toLowerCase().includes('lexicon')),
     ).toBe(false)
   })
 })
