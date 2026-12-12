@@ -8,10 +8,11 @@
     "emitDeclarationOnly": true,
     "tsBuildInfoFile": "dist/.tsbuildinfo"
   },
-  "include": ["host", "shared"],
+  "include": ["host"],
   "exclude": ["**/*.test.ts", "**/*.test.tsx"],
   "references": [
     { "path": "./tsconfig.client.json" },
+    { "path": "../../lib/ui" },
     { "path": "../../lib/api" }
   ]
 }

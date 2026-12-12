@@ -32,12 +32,12 @@
 //
 // 桥消费（M3 收敛终态）：知识面板已零桥消费（桥死面清理——抽屉开关态面板本地自持，
 // 不经工作台桥），注册面不再递桥；桥类型/取面/订阅单源 = @dsh-forge/lib-ui/workbench-service。
-// bundle 自含纪律：keyed-section / locale / 小件均本包自含副本或镜像（mirrors-pin 对账）。
+// bundle 自含纪律：keyed-section 单源 = @dsh-forge/lib-ui/keyed-section-component；locale / 小件均本包自含。
 import {
   registerKeyedSection,
   KEYED_SECTION_M2_KNOWLEDGE_DIR_SLOT,
   type SectionSlotsFace,
-} from './keyed-section.js'
+} from '@dsh-forge/lib-ui/keyed-section-component'
 import {
   FORGE_KNOWLEDGE_LOCALE_DICTS,
   FORGE_KNOWLEDGE_LOCALE_NS,
@@ -189,8 +189,8 @@ export function registerKnowledgeFaces(
 
 /**
  * 项目台「知识库目录」只读节注册（knowledge-plugin-migration 1.5 提案项 4——单向零写面）：
- * 官方缝 = project.section.knowledge-dir（槽名/行协议自 plugins/project/ui keyed-section.ts
- * 正本读源核销后落座——只插孔纪律；bundle 自含副本逐字 pin = mirrors-pin）。门控复用
+ * 官方缝 = project.section.knowledge-dir（槽名/行协议单源 = @dsh-forge/lib-ui
+ * keyed-section-component）。门控复用
  * knowledgeGateOf（fix-3 官方形态 bundle 在场即挂载——集成态显式 false 与壳 boot 缝失效
  * 形态判别为两条 fail-closed 关断分支）；
  * 降级 = registerKeyedSection 内 safeRegisterSection 单行守卫——异常只降本节，不阻宿主不阻

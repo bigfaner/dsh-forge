@@ -16,16 +16,23 @@
 // 已不消费桥，无桥依赖。
 import { useState, type ReactNode } from 'react'
 import { KnowledgeView } from './KnowledgeView.js'
-import type { KitSelectorHook } from '../shared/kit-types.js'
-import { MainSessionAnchor, useAnchoredProjects } from './anchored-projects.js'
+import type { KitSelectorHook } from '@dsh-forge/lib-ui/kit-types'
+import {
+  MainSessionAnchor,
+  useAnchoredProjects,
+} from '@dsh-forge/lib-ui/anchored-projects'
+import { useForgeProjects } from './use-forge-projects.js'
 import { pickedProjectAnchor, projectAnchorOf } from './panel-anchor.js'
 import type { RpcClientFactory } from './rpc-channels.js'
 import './knowledge.css'
 
-// 4.1 锚定复用迁移注记：readMainSessionId/MainSessionAnchor 本体已迁 anchored-projects.tsx
-//（ShellHost 概览上下文锚定同源消费）；此处再导出保持既有消费面（KnowledgePanel.test）
-// 零漂移——装配域共享面单一来源。
-export { readMainSessionId, MainSessionAnchor } from './anchored-projects.js'
+// 4.1 锚定复用迁移注记：readMainSessionId/MainSessionAnchor 单源 = @dsh-forge/lib-ui
+// anchored-projects（ShellHost 概览上下文锚定同源消费）；此处再导出保持既有消费面
+//（KnowledgePanel.test）零漂移——装配域共享面单一来源。
+export {
+  readMainSessionId,
+  MainSessionAnchor,
+} from '@dsh-forge/lib-ui/anchored-projects'
 
 /** main keyed 'dswf-knowledge' 占用者 kit 窄面（root 标准props + 插件 inject） */
 export interface ForgeKnowledgePanelProps {
@@ -52,7 +59,10 @@ export function ForgeKnowledgePanel(
     projects: projectsState,
     workspaces,
     anchor: workspacesAnchor,
-  } = useAnchoredProjects(props.useWorkspaces)
+  } = useAnchoredProjects({
+    useProjects: (snapshot) => useForgeProjects(snapshot),
+    useWorkspaces: props.useWorkspaces,
+  })
   // 锚推导行投影：行 id = namespace.id、工作区匹配 = namespace.workspaceId、行名 = namespace.name
   const projects =
     projectsState.phase === 'ready'

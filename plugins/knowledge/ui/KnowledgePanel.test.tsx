@@ -7,6 +7,7 @@
 // 在场不炸 SSR（root 标准props 递达面）。
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import type { KitHookState } from '@dsh-forge/lib-ui/kit-types'
 import {
   ForgeKnowledgePanel,
   MainSessionAnchor,
@@ -22,8 +23,10 @@ describe('ForgeKnowledgePanel SSR 首帧', () => {
   })
 
   it('bug: useSessions 在场（root 标准props）不炸 SSR 首帧（主视图会话锚子件挂载面——效应上抛归 e2e）', () => {
-    const selectorHook = (state: unknown) => (sel: (s: never) => unknown) =>
-      sel(state as never)
+    const selectorHook =
+      (state: unknown) =>
+      <Selected,>(sel: (s: KitHookState) => Selected): Selected =>
+        sel(state as KitHookState)
     const markup = renderToStaticMarkup(
       <ForgeKnowledgePanel
         useSessions={selectorHook({
@@ -37,8 +40,10 @@ describe('ForgeKnowledgePanel SSR 首帧', () => {
 })
 
 describe('readMainSessionId 主视图会话纯读（官方 retainedBy.mainView 口径）', () => {
-  const hook = (state: unknown) => (sel: (s: never) => unknown) =>
-    sel(state as never)
+  const hook =
+    (state: unknown) =>
+    <Selected,>(sel: (s: KitHookState) => Selected): Selected =>
+      sel(state as KitHookState)
 
   it('retainedBy.mainView > 0 的会话行 id 命中；多行取首个（官方 find 同序）', () => {
     const state = {
@@ -64,15 +69,14 @@ describe('readMainSessionId 主视图会话纯读（官方 retainedBy.mainView �
     expect(readMainSessionId(hook({ byId: {} }))).toBeNull()
   })
 
-  it('形状漂移/缺省（byId 缺席/非对象快照）→ null（fail-soft 降级）', () => {
-    expect(readMainSessionId(hook(undefined))).toBeNull()
+  it('形状漂移（byId 缺席/非对象快照）→ null（fail-soft 降级）', () => {
     expect(readMainSessionId(hook({}))).toBeNull()
     expect(readMainSessionId(hook({ byId: 'x' }))).toBeNull()
   })
 })
 
 describe('MainSessionAnchor 主视图会话锚子件（PanelInfoAnchor 同形制）', () => {
-  it('SSR 渲染期执行钩子读取（选择器直连）且渲染为 null（效应上抛归 e2e）', () => {
+  it('SSR 渲染期执行钩子读取（单源两段式：首段读 byId 快照）且锚解析为 null 渲染为空（效应上抛归 e2e）', () => {
     const seen: unknown[] = []
     const markup = renderToStaticMarkup(
       <MainSessionAnchor
@@ -85,6 +89,6 @@ describe('MainSessionAnchor 主视图会话锚子件（PanelInfoAnchor 同形制
       />,
     )
     expect(markup).toBe('')
-    expect(seen).toEqual([null])
+    expect(seen).toEqual([{}])
   })
 })

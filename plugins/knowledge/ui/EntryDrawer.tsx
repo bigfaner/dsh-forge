@@ -40,8 +40,11 @@ import {
   Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { EntryDetail } from '@dsh-forge/lib-api/dto/knowledge'
-import { EmptyState, ErrorBar, StateChip } from './components.js'
-import { MD_PREVIEW_MARKDOWN_LABELS, MarkdownDoc } from './components-mirror.js'
+import { EmptyState, ErrorBar, StateChip } from '@dsh-forge/lib-ui/components'
+import {
+  MD_PREVIEW_MARKDOWN_LABELS,
+  MarkdownDoc,
+} from '@dsh-forge/lib-ui/components-mirror'
 import { type RpcClientFactory } from './rpc-channels.js'
 import { createKnowledgeRpcClient, type KnowledgeRpcClient } from './rpc.js'
 

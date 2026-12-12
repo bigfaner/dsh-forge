@@ -1,6 +1,6 @@
 // 知识库目录只读节·组件本体（knowledge-plugin-migration 1.5 提案项 4 UI 侧）：
-// 向项目台插槽（project.section.knowledge-dir 官方缝——槽名/行协议自 plugins/project/ui
-// keyed-section.ts 正本读源核销后落座；bundle 自含副本逐字 pin = mirrors-pin）呈现本项目
+// 向项目台插槽（project.section.knowledge-dir 官方缝——槽名/行协议单源 = @dsh-forge/lib-ui
+// keyed-section-component）呈现本项目
 // 知识库目录只读节。单向：零写面零 configForms 依赖；目录值 = deriveKnowledgeDir 缺省派生
 // 单源（@dsh-forge/lib-path path-key——use-knowledge-browse 空库引导同源，产品口径恒缺省
 // 派生；host config.knowledgeDir 显式覆盖的回读通道不在本批范围）。锚解析判据 = 唯一

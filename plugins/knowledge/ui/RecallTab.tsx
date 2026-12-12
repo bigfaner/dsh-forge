@@ -22,7 +22,7 @@
 // 组装分工沿 3.6/3.7 形制：useSessionRecall（hook 装载）+ RecallTabBody（渲染——折叠态
 // renderToStaticMarkup 可测）+ RecallCardView（纯渲染展开/折叠双态——全相位可测）。
 // 本件随迁 ForgeRecallView 装载壳（自 views/session/ConversationViews.tsx 最小抽出——
-// 壳侧 ConversationViews 不迁，ForgeRecallViewProps/KitSelectorHook 依赖类型本地/kit-types
+// 壳侧 ConversationViews 不迁，ForgeRecallViewProps/KitSelectorHook 依赖类型 lib-ui kit-types
 // 最小抽出；注册面 knowledge-face 三 import 之一即本件）。
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import type {
@@ -44,8 +44,16 @@ import {
   Tag,
   Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives'
-import { EmptyState, ErrorBar, SkeletonRows, StateChip } from './components.js'
-import { MarkdownDoc, MD_PREVIEW_MARKDOWN_LABELS } from './components-mirror.js'
+import {
+  EmptyState,
+  ErrorBar,
+  SkeletonRows,
+  StateChip,
+} from '@dsh-forge/lib-ui/components'
+import {
+  MarkdownDoc,
+  MD_PREVIEW_MARKDOWN_LABELS,
+} from '@dsh-forge/lib-ui/components-mirror'
 import {
   rpcUiState,
   RpcClientError,
@@ -64,9 +72,10 @@ import {
   recallStatsOf,
   recallTurnsOf,
 } from './recall-model.js'
-import { useAnchoredProjects } from './anchored-projects.js'
+import { useAnchoredProjects } from '@dsh-forge/lib-ui/anchored-projects'
 import { projectAnchorOf } from './panel-anchor.js'
-import type { KitSelectorHook } from '../shared/kit-types.js'
+import { useForgeProjects } from './use-forge-projects.js'
+import type { KitSelectorHook } from '@dsh-forge/lib-ui/kit-types'
 import './recall.css'
 
 /** 错误附载（message = 信封 message 原样；uiState = rpcUiState(code) 三态映射） */
@@ -1513,7 +1522,10 @@ export function ForgeRecallView(props: ForgeRecallViewProps): ReactNode {
     projects: projectsState,
     workspaces,
     anchor: workspacesAnchor,
-  } = useAnchoredProjects(props.useWorkspaces)
+  } = useAnchoredProjects({
+    useProjects: (snapshot) => useForgeProjects(snapshot),
+    useWorkspaces: props.useWorkspaces,
+  })
   const projectId = projectAnchorOf({
     sessionId: props.sessionId ?? null,
     workspaces,

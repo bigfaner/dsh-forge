@@ -16,7 +16,7 @@ import {
 import {
   KEYED_SECTION_M2_KNOWLEDGE_DIR_SLOT,
   type SectionSlotsFace,
-} from './keyed-section.js'
+} from '@dsh-forge/lib-ui/keyed-section-component'
 import { KNOWLEDGE_DIR_SECTION_KEY } from './knowledge-dir-section.js'
 import type { LocaleServiceFace } from './locale.js'
 

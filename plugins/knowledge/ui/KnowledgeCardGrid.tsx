@@ -29,8 +29,12 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { KnowledgeCard } from '@dsh-forge/lib-api/dto/knowledge'
 import type { RpcUiStateKind } from './rpc-channels.js'
-import { EmptyState, ErrorBar, SkeletonRows } from './components.js'
-import { IconFlameFillRegular } from './components-mirror.js'
+import {
+  EmptyState,
+  ErrorBar,
+  SkeletonRows,
+} from '@dsh-forge/lib-ui/components'
+import { IconFlameFillRegular } from '@dsh-forge/lib-ui/components-mirror'
 import {
   cardCreatedLabel,
   cardStatusDotState,

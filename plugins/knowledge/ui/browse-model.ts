@@ -6,7 +6,7 @@
 //   - 域过滤 = 目录路径前缀匹配（domainPrefix 原样透传 listEntries——前缀语义在 core 服务面
 //     执行，本模块零客户端过滤语义，不引入其它过滤维度）；
 //   - 关键词 = keywords 维度细分（同样服务端执行——工具栏输入原样传递）。
-import { isoTimeLabelZh } from './components-mirror.js'
+import { isoTimeLabelZh } from '@dsh-forge/lib-ui/components-mirror'
 import type {
   DomainNode,
   EntryActionFailureCode,

@@ -8,7 +8,6 @@
 //     ├─ tsconfig.base.json          paths 指本地壳 + 包源；experimentalDecorators 等（probe 同款）
 //     ├─ tsconfig.host.json          聚合 references → packages/knowledge
 //     └─ packages/knowledge/         host/ui 源物理复制（剔 *.test.ts/__snapshots__）
-//                                    + shared/ 物理复制（ui import ../shared/kit-types.js 靠它）
 //                                    + 重写 exports 指向 src/ui 的临时 manifest
 //   驱动：WorkspaceTypertGenerator.generate(['@dsh-forge/knowledge'])
 //         → writePackageArtifacts → 工件复制回真包 dist/（./typert + ./remote 导出形态）
@@ -98,10 +97,6 @@ copyTree(HOST_SRC, join(stagingPkg, 'src'))
 if (!existsSync(join(stagingPkg, 'src', 'index.ts'))) {
   fail('host 源复制后缺 src/index.ts——源树漂移')
 }
-// shared/ 物理复制（ui import ../shared/kit-types.js 与 shared/connection-rpc.ts——
-// 本复制服务 shared/ 常量件，目录缺席即跳过）。
-if (existsSync(join(pkgDir, 'shared')))
-  copyTree(join(pkgDir, 'shared'), join(stagingPkg, 'shared'))
 copyTree(UI_SRC, join(stagingPkg, 'ui'))
 if (!existsSync(join(stagingPkg, 'ui', 'index.ts'))) {
   fail('ui 源复制后缺 ui/index.ts——源树漂移')
@@ -196,11 +191,7 @@ writeFileSyncStaged(
   JSON.stringify({
     extends: '../../tsconfig.base.json',
     compilerOptions: { jsx: 'react-jsx', types: [] },
-    include: [
-      'src',
-      'ui',
-      ...(existsSync(join(pkgDir, 'shared')) ? ['shared'] : []),
-    ],
+    include: ['src', 'ui'],
   }),
 )
 
