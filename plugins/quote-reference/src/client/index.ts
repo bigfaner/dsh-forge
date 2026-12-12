@@ -18,6 +18,7 @@
 // 全缝 fail-soft：sessions/document 任一缺席只降本面，不炸 cordis 组合。
 import type { Context } from '@deepseek-ai/cordis'
 import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
+import { activeSessionIdOf } from '@dsh-forge/lib-ui/active-session'
 import { installQuoteReferenceStyles, type StyleDocument } from './styles.js'
 import { resolveSelectionScope } from './scope.js'
 import {
@@ -87,38 +88,6 @@ function readBailOf(ctx: Context): ScopedEventBail | undefined {
   ).bail
   if (typeof bail !== 'function') return undefined
   return bail.bind(ctx)
-}
-
-/**
- * 活跃会话解析（官方快照形状——retainedBy.mainView 锚，apps/web 判例同构镜像）：
- * byId 行 `retainedBy.mainView > 0` 即主视图在留（该会话已被 retain——binding 按
- * 「borrow an already-retained binding」语义可用）。快照缺席/形状漂移 = undefined。
- */
-export function activeSessionIdOf(list: unknown): string | undefined {
-  if (typeof list !== 'object' || list === null) return undefined
-  const getSnapshot = (list as { getSnapshot?: () => unknown }).getSnapshot
-  if (typeof getSnapshot !== 'function') return undefined
-  let snapshot: unknown
-  try {
-    snapshot = getSnapshot.call(list)
-  } catch {
-    return undefined
-  }
-  const byId = (snapshot as { byId?: unknown } | null)?.byId
-  if (typeof byId !== 'object' || byId === null) return undefined
-  for (const row of Object.values(byId as Record<string, unknown>)) {
-    const id = (row as { id?: unknown } | null)?.id
-    const mainView = (row as { retainedBy?: { mainView?: unknown } } | null)
-      ?.retainedBy?.mainView
-    if (
-      typeof id === 'string' &&
-      id !== '' &&
-      typeof mainView === 'number' &&
-      mainView > 0
-    )
-      return id
-  }
-  return undefined
 }
 
 /** composer 输入 face 结构同型读取（官方 SessionInput 消费切片——形状漂移 = undefined）。 */

@@ -13,6 +13,7 @@ const singleSourceFiles = [
   'forge-globals.ts',
   'forge-remote-namespaces.ts',
   'active-session.ts',
+  'composer-span.ts',
 ] as const
 
 const importStatementPattern =

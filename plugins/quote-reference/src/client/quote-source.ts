@@ -107,9 +107,6 @@ export function mentionTextOf(summary: string, _id: string): string {
   return `〔引用：${summary}〕`
 }
 
-/** 摘要缺省占位（永不抛错口径的兜底文案） */
-export const QUOTE_SUMMARY_UNAVAILABLE = 'quote:ref 摘要不可用'
-
 /** 选段快照（pick 时落缓存；serialize 快照优先） */
 export interface QuoteSnapshot {
   /** 选段锚定 uuid（ref scheme quote:<uuid>） */
