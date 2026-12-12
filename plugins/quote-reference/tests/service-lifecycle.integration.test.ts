@@ -22,7 +22,7 @@ import type {
   InputTriggerServiceContract,
 } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 import { SLASH_INPUT_INSERT_REFERENCE_EVENT } from '@dsh-forge/lib-ui/plugin-events'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import quoteReferenceClient, {
   wireQuoteReferenceServices,
 } from '../src/client/index.js'
@@ -331,5 +331,154 @@ describe('可降级服务 ctx.get 类型化取法（真实 cordis Context）', (
         span: { start: 5, end: 5, draftRev: 3 },
       },
     ])
+  })
+})
+
+describe('可降级服务三态时序（真实 cordis Context + ctx.plugin(quoteReferenceClient)）', () => {
+  const REFERENCE = quoteReferenceInsertOf({ id: 'q-1', summary: '摘要' })
+
+  function insertQuoteViaConsumptionPoint(ctx: Context): boolean {
+    return insertReferenceAtTail(
+      {
+        sessions: { binding: (sessionId) => ctx.sessions.binding(sessionId) },
+        conversation: {
+          input: {
+            for: (bindingCtx) =>
+              ctx.get('conversation', false)?.input.for(bindingCtx),
+          },
+        },
+      },
+      's-1',
+      REFERENCE,
+    )
+  }
+
+  function conversationCountingOf(counts: {
+    hits: number
+  }): IConversation & { sendSession: ConversationController['sendSession'] } {
+    return conversationFixtureOf(
+      {
+        for: () => {
+          counts.hits += 1
+          return sessionInputOf('/fix ', 3)
+        },
+        requestDraftInitialization: unused,
+      },
+      sendSessionRecording([]),
+    )
+  }
+
+  function conversationProvidingFiberOf(
+    ctx: Context,
+    counts: { hits: number },
+  ): ReturnType<Context['plugin']> {
+    return ctx.plugin({
+      apply: (fiberCtx) => {
+        fiberCtx.provide('conversation', conversationCountingOf(counts))
+      },
+    })
+  }
+
+  it('缺席走降级路径：仅 sessions 在场 = 插入动作降级返回 false 不抛，卸载 dispose 清算注册定时器', async () => {
+    vi.useFakeTimers()
+    try {
+      const ctx = new Context()
+      const received: InsertReferenceRequest[] = []
+      const actx = bindingCtxOf()
+      actx.on(SLASH_INPUT_INSERT_REFERENCE_EVENT, (request) => {
+        received.push(request)
+        return true
+      })
+      ctx.provide('sessions', sessionsWithBindingOf(new Map([['s-1', actx]])))
+      const timerBaseline = vi.getTimerCount()
+      const fiber = ctx.plugin(quoteReferenceClient)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(fiber.state).toBe(FIBER_STATE_ACTIVE)
+      const armedTimers = vi.getTimerCount()
+      expect(armedTimers).toBeGreaterThan(timerBaseline)
+      expect(insertQuoteViaConsumptionPoint(ctx)).toBe(false)
+      expect(received).toEqual([])
+      await fiber.dispose()
+      expect(vi.getTimerCount()).toBe(timerBaseline)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('迟到可达：缺席态激活先降级，运行期 provide 后消费点下次触发立即现查命中且 wrap/注册生效', async () => {
+    vi.useFakeTimers()
+    try {
+      const ctx = new Context()
+      const registered: InputTriggerSource[] = []
+      const sends: { text: string }[] = []
+      const received: InsertReferenceRequest[] = []
+      const actx = bindingCtxOf()
+      actx.on(SLASH_INPUT_INSERT_REFERENCE_EVENT, (request) => {
+        received.push(request)
+        return true
+      })
+      ctx.provide('sessions', sessionsWithBindingOf(new Map([['s-1', actx]])))
+      const fiber = ctx.plugin(quoteReferenceClient)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(fiber.state).toBe(FIBER_STATE_ACTIVE)
+      expect(insertQuoteViaConsumptionPoint(ctx)).toBe(false)
+      expect(received).toEqual([])
+      const conversation = conversationFixtureOf(
+        {
+          for: (scoped) => sessionInputOf('/fix ', scoped === actx ? 3 : 0),
+          requestDraftInitialization: unused,
+        },
+        sendSessionRecording(sends),
+      )
+      const originalSend = conversation.sendSession
+      ctx.provide('conversation', conversation)
+      ctx.provide('inputTriggers', inputTriggersFixtureOf(registered))
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect(registered.map((source) => source.name)).toEqual(['quote'])
+      expect(conversation.sendSession).not.toBe(originalSend)
+      expect(insertQuoteViaConsumptionPoint(ctx)).toBe(true)
+      expect(received).toEqual([
+        { reference: REFERENCE, span: { start: 5, end: 5, draftRev: 3 } },
+      ])
+      await fiber.dispose()
+      expect(registered).toEqual([])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('重载换新实例：卸载 A 提供者 fiber 后 provide B，消费点命中 B 且 A 计数不再增长', async () => {
+    vi.useFakeTimers()
+    try {
+      const ctx = new Context()
+      const received: InsertReferenceRequest[] = []
+      const actx = bindingCtxOf()
+      actx.on(SLASH_INPUT_INSERT_REFERENCE_EVENT, (request) => {
+        received.push(request)
+        return true
+      })
+      ctx.provide('sessions', sessionsWithBindingOf(new Map([['s-1', actx]])))
+      const fiber = ctx.plugin(quoteReferenceClient)
+      await vi.advanceTimersByTimeAsync(0)
+      const callsA = { hits: 0 }
+      const callsB = { hits: 0 }
+      const fiberA = conversationProvidingFiberOf(ctx, callsA)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(insertQuoteViaConsumptionPoint(ctx)).toBe(true)
+      expect(callsA.hits).toBe(1)
+      expect(callsB.hits).toBe(0)
+      expect(received).toHaveLength(1)
+      await fiberA.dispose()
+      const fiberB = conversationProvidingFiberOf(ctx, callsB)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(insertQuoteViaConsumptionPoint(ctx)).toBe(true)
+      expect(callsB.hits).toBe(1)
+      expect(callsA.hits).toBe(1)
+      expect(received).toHaveLength(2)
+      await fiber.dispose()
+      await fiberB.dispose()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
