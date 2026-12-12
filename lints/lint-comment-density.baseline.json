@@ -118,7 +118,7 @@
     "lib/util/tests/install-mutex.test.ts": 5,
     "plugins/expert-squad/host/dispatch/compose.ts": 52,
     "plugins/expert-squad/host/dispatch/dispatch.ts": 99,
-    "plugins/expert-squad/host/index.ts": 244,
+    "plugins/expert-squad/host/index.ts": 242,
     "plugins/expert-squad/host/preset-rows.ts": 61,
     "plugins/expert-squad/host/prompt/commander.ts": 38,
     "plugins/expert-squad/host/prompt/prompts.ts": 4,

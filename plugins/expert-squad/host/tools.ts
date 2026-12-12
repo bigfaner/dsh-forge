@@ -452,7 +452,7 @@ export function serializeExpertMd(
 }
 
 // ---------------------------------------------------------------------------
-// 5 工具（全局注册即用——D1）
+// 5 工具（全局注册即用——D1；定义体按工具拆独立工厂，createExpertTools 仅组合）
 // ---------------------------------------------------------------------------
 
 export const EXPERT_TOOLS = [
@@ -486,25 +486,21 @@ export interface ExpertToolsDeps {
 
 const text = (t: string): TextContentBlock => ({ type: 'text', text: t })
 
-/** 工厂：8 枚管理/取数 tool 定义（不注册——注册走 registerExpertTools）。 */
-export function createExpertTools(
-  deps: ExpertToolsDeps,
-): ExpertToolDefinition[] {
-  const { registry, userRoot } = deps
-
-  /** 建档落点解析（target 必填——调用方须先询问用户归属层）。 */
-  const recruitRootOf = (target: 'user' | 'project'): string => {
-    if (target === 'user') return userRoot()
-    const projectDir = deps.projectRoot?.() ?? null
-    if (projectDir === null) {
-      throw new ExpertToolError(
-        'recruit_expert: project layer unavailable (host cwd is not a project root) — ask the user and use target "user"',
-      )
-    }
-    return projectDir
+/** 建档落点解析（target 必填——调用方须先询问用户归属层）。 */
+function recruitRootOf(deps: ExpertToolsDeps, target: 'user' | 'project'): string {
+  if (target === 'user') return deps.userRoot()
+  const projectDir = deps.projectRoot?.() ?? null
+  if (projectDir === null) {
+    throw new ExpertToolError(
+      'recruit_expert: project layer unavailable (host cwd is not a project root) — ask the user and use target "user"',
+    )
   }
+  return projectDir
+}
 
-  const recruitTool = defineTool({
+function createRecruitTool(deps: ExpertToolsDeps): ExpertToolDefinition {
+  const { registry } = deps
+  return defineTool({
     name: 'recruit_expert',
     description:
       'Recruit (create) a new expert profile: writes a validated expert .md archive into the layer chosen by target (user or project). The key must be a lowercase english key and is immutable after creation; rename_expert offers a separate migration path. The persona body must not contain bare {{.',
@@ -535,7 +531,7 @@ export function createExpertTools(
           'recruit_expert: tools must contain at least 1 key',
         )
       }
-      const rootDir = recruitRootOf(p.target)
+      const rootDir = recruitRootOf(deps, p.target)
       const file = join(rootDir, `${p.name}.md`)
       if (existsSync(file)) {
         throw new ExpertToolError(
@@ -555,8 +551,11 @@ export function createExpertTools(
       return { name: p.name, path: file }
     },
   })
+}
 
-  const updateTool = defineTool({
+function createUpdateTool(deps: ExpertToolsDeps): ExpertToolDefinition {
+  const { registry, userRoot } = deps
+  return defineTool({
     name: 'update_expert',
     description:
       'Update an existing expert profile in the user experts root (only user-layer experts are writable; project-layer and plugin-layer experts are rejected). The expert key cannot be renamed after creation; content is re-validated by the same frontmatter gate (required fields, no bare {{).',
@@ -592,8 +591,24 @@ export function createExpertTools(
       return { name: p.name, path: file }
     },
   })
+}
 
-  const renameTool = defineTool({
+function renameProjectDirOf(
+  deps: ExpertToolsDeps,
+  from: string,
+): string {
+  const projectDir = deps.projectRoot?.() ?? null
+  if (projectDir === null) {
+    throw new ExpertToolError(
+      `rename_expert: expert ${from} lives in the project layer but the project root is unavailable (host cwd is not a project root) — cannot migrate; consider recreating via recruit_expert`,
+    )
+  }
+  return projectDir
+}
+
+function createRenameTool(deps: ExpertToolsDeps): ExpertToolDefinition {
+  const { registry, userRoot } = deps
+  return defineTool({
     name: 'rename_expert',
     description:
       'Rename an expert key by atomic migration within its layer (project/user layers: the old key file is removed and a new key file is born; plugin layer: shadowing migration — the new key file is written to the user layer while the read-only built-in file is left untouched). The immutable-after-creation rule is NOT relaxed — this is a separate migration path. All fields and the persona body are carried over unchanged except name.',
@@ -626,20 +641,11 @@ export function createExpertTools(
       const entry = registry
         .list({ includeDisabled: true })
         .find((e) => e.name === p.from)
-      const projectDirOf = (): string => {
-        const projectDir = deps.projectRoot?.() ?? null
-        if (projectDir === null) {
-          throw new ExpertToolError(
-            `rename_expert: expert ${p.from} lives in the project layer but the project root is unavailable (host cwd is not a project root) — cannot migrate; consider recreating via recruit_expert`,
-          )
-        }
-        return projectDir
-      }
       const rootDir =
         entry === undefined
           ? userRoot()
           : entry.origin === 'project'
-            ? projectDirOf()
+            ? renameProjectDirOf(deps, p.from)
             : userRoot()
       const oldFile =
         entry?.origin === 'plugin'
@@ -685,8 +691,11 @@ export function createExpertTools(
       return { name: p.to, path: newFile }
     },
   })
+}
 
-  const enableTool = defineTool({
+function createEnableTool(deps: ExpertToolsDeps): ExpertToolDefinition {
+  const { registry } = deps
+  return defineTool({
     name: 'enable_expert',
     description:
       'Enable a previously disabled expert (workspace-scoped). Fails loudly if the key does not exist.',
@@ -707,8 +716,11 @@ export function createExpertTools(
       return { name: p.name, enabled: true }
     },
   })
+}
 
-  const disableTool = defineTool({
+function createDisableTool(deps: ExpertToolsDeps): ExpertToolDefinition {
+  const { registry } = deps
+  return defineTool({
     name: 'disable_expert',
     description:
       'Disable an expert (workspace-scoped): hidden from default list and rejected at dispatch. Fails loudly if the key does not exist.',
@@ -728,8 +740,11 @@ export function createExpertTools(
       return { name: p.name, enabled: false }
     },
   })
+}
 
-  const listTool = defineTool({
+function createListTool(deps: ExpertToolsDeps): ExpertToolDefinition {
+  const { registry } = deps
+  return defineTool({
     name: 'list_experts',
     description:
       'List available experts with selection fields (title/description/tools) and origin; disabled experts are not included.',
@@ -757,8 +772,10 @@ export function createExpertTools(
       return { experts }
     },
   })
+}
 
-  const listToolsTool = defineTool({
+function createListToolsTool(deps: ExpertToolsDeps): ExpertToolDefinition {
+  return defineTool({
     name: 'list_tools',
     description:
       'List globally registered tools (name + description) usable as recruit/update tool whitelist keys.',
@@ -799,8 +816,10 @@ export function createExpertTools(
       }
     },
   })
+}
 
-  const listSkillsTool = defineTool({
+function createListSkillsTool(deps: ExpertToolsDeps): ExpertToolDefinition {
+  return defineTool({
     name: 'list_skills',
     description:
       'List available skills (name + description) usable as recruit/update skill tags. Returns skills:[] with a note when the skills catalog cannot be read.',
@@ -836,16 +855,21 @@ export function createExpertTools(
       }
     },
   })
+}
 
+/** 工厂：8 枚管理/取数 tool 定义（不注册——注册走 registerExpertTools）。 */
+export function createExpertTools(
+  deps: ExpertToolsDeps,
+): ExpertToolDefinition[] {
   return [
-    recruitTool,
-    updateTool,
-    renameTool,
-    enableTool,
-    disableTool,
-    listTool,
-    listToolsTool,
-    listSkillsTool,
+    createRecruitTool(deps),
+    createUpdateTool(deps),
+    createRenameTool(deps),
+    createEnableTool(deps),
+    createDisableTool(deps),
+    createListTool(deps),
+    createListToolsTool(deps),
+    createListSkillsTool(deps),
   ]
 }
 
