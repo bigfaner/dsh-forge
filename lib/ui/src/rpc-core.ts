@@ -92,6 +92,42 @@ function remoteMountSettled(
   return faceAnchorOf(faceAnchorKey) !== undefined
 }
 
+function waitersSetOf(waitersAnchorKey: string): Set<PageAnchorWake> {
+  const scope = forgePageScopeOf()
+  const existing = scope[waitersAnchorKey]
+  if (existing instanceof Set) return existing
+  const created = new Set<PageAnchorWake>()
+  scope[waitersAnchorKey] = created
+  return created
+}
+
+function wakeMountSettledWaiters(waitersAnchorKey: string | undefined): void {
+  if (waitersAnchorKey === undefined) return
+  const waiters = waitersSetOf(waitersAnchorKey)
+  for (const wake of waiters) wake()
+  waiters.clear()
+}
+
+function waitForNextMountSettledOf(
+  waitersAnchorKey: string | undefined,
+): Promise<void> {
+  if (waitersAnchorKey === undefined)
+    return Promise.reject(new Error('等待者等待需要配置 waitersAnchorKey'))
+  return new Promise((resolve) => {
+    waitersSetOf(waitersAnchorKey).add(resolve)
+  })
+}
+
+function waitForMountSettledOf(
+  mountSettledAnchorKey: string,
+  faceAnchorKey: string,
+  waitersAnchorKey: string | undefined,
+): Promise<void> {
+  if (remoteMountSettled(mountSettledAnchorKey, faceAnchorKey))
+    return Promise.resolve()
+  return waitForNextMountSettledOf(waitersAnchorKey)
+}
+
 function methodOf(
   ns: ForgeRemoteNamespaceFace | undefined,
   method: string,
@@ -110,10 +146,11 @@ type RemoteResultProjection =
 function remoteResultOf(
   raw: ForgeRemoteRaw,
   channel: string,
+  logPrefix: string,
 ): RemoteResultProjection {
   if (raw === null || typeof raw !== 'object' || !('ok' in raw)) {
     throw new Error(
-      `dsh-forge project client: forge remote 响应形状非法（channel=${channel}）——期望 RemoteResult 信封，实得 ${raw === null ? 'null' : typeof raw}`,
+      `${logPrefix}: forge remote 响应形状非法（channel=${channel}）——期望 RemoteResult 信封，实得 ${raw === null ? 'null' : typeof raw}`,
     )
   }
   const result = raw as {
@@ -143,6 +180,8 @@ function remoteResultOf(
 export interface ForgeRpcCoreConfig {
   readonly faceAnchorKey: string
   readonly mountSettledAnchorKey: string
+  readonly waitersAnchorKey?: string
+  readonly logPrefix?: string
 }
 
 export interface ForgeRpcCore {
@@ -153,6 +192,9 @@ export interface ForgeRpcCore {
   readonly forgeRemoteFaceOf: () => ForgeRemoteFace | undefined
   readonly forgeRemoteMountSettled: () => boolean
   readonly publishForgeRemoteMountSettled: () => void
+  readonly resetForgeRemoteMountSettled: () => void
+  readonly waitForForgeRemoteMountSettled: () => Promise<void>
+  readonly waitForNextForgeRemoteMountSettled: () => Promise<void>
   readonly forgeRemoteDiagOf: () => ((line: string) => void) | undefined
   readonly invokeRemote: <T>(
     namespace: keyof ForgeRemoteFace,
@@ -168,6 +210,8 @@ export interface ForgeRpcCore {
 
 export function createForgeRpcCore(config: ForgeRpcCoreConfig): ForgeRpcCore {
   const { faceAnchorKey, mountSettledAnchorKey } = config
+  const waitersAnchorKey = config.waitersAnchorKey
+  const logPrefix = config.logPrefix ?? 'dsh-forge client'
 
   let forgeRemoteResolver: (() => ForgeRemoteFace | undefined) | undefined
   let rpcDiag: ((line: string) => void) | undefined
@@ -197,7 +241,24 @@ export function createForgeRpcCore(config: ForgeRpcCoreConfig): ForgeRpcCore {
 
   function publishForgeRemoteMountSettled(): void {
     forgePageScopeOf()[mountSettledAnchorKey] = true
+    wakeMountSettledWaiters(waitersAnchorKey)
   }
+
+  function resetForgeRemoteMountSettled(): void {
+    const scope = forgePageScopeOf()
+    delete scope[mountSettledAnchorKey]
+    delete scope[faceAnchorKey]
+  }
+
+  const waitForForgeRemoteMountSettled = (): Promise<void> =>
+    waitForMountSettledOf(
+      mountSettledAnchorKey,
+      faceAnchorKey,
+      waitersAnchorKey,
+    )
+
+  const waitForNextForgeRemoteMountSettled = (): Promise<void> =>
+    waitForNextMountSettledOf(waitersAnchorKey)
 
   function forgeRemoteDiagOf(): ((line: string) => void) | undefined {
     return faceSeamOf().diag ?? rpcDiag
@@ -212,7 +273,7 @@ export function createForgeRpcCore(config: ForgeRpcCoreConfig): ForgeRpcCore {
     const ns = face === undefined ? undefined : namespaceFaceOf(face, namespace)
     const fn = methodOf(ns, method)
     if (fn === undefined) {
-      const line = `dsh-forge project client: 官方 forge remote 面缺席（${String(namespace)}.${method}）——通道不可用（诚实降级）`
+      const line = `${logPrefix}: 官方 forge remote 面缺席（${String(namespace)}.${method}）——通道不可用（诚实降级）`
       if (remoteMountSettled(mountSettledAnchorKey, faceAnchorKey)) {
         const emit = seam.diag ?? rpcDiag
         if (emit !== undefined) emit(line)
@@ -236,7 +297,7 @@ export function createForgeRpcCore(config: ForgeRpcCoreConfig): ForgeRpcCore {
     raw: ForgeRemoteRaw,
     channel: string,
   ): Promise<T> {
-    const result = remoteResultOf(raw, channel) as RpcResult<T>
+    const result = remoteResultOf(raw, channel, logPrefix) as RpcResult<T>
     if (result.ok) return result.data
     throw new RpcClientError(result.error)
   }
@@ -258,6 +319,9 @@ export function createForgeRpcCore(config: ForgeRpcCoreConfig): ForgeRpcCore {
     forgeRemoteFaceOf,
     forgeRemoteMountSettled,
     publishForgeRemoteMountSettled,
+    resetForgeRemoteMountSettled,
+    waitForForgeRemoteMountSettled,
+    waitForNextForgeRemoteMountSettled,
     forgeRemoteDiagOf,
     invokeRemote,
     streamRemote,

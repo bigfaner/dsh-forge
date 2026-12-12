@@ -11,6 +11,7 @@ import {
 
 const FACE_ANCHOR_KEY = 'test-forge-remote-face'
 const MOUNT_SETTLED_KEY = 'test-forge-remote-mount-settled'
+const WAITERS_KEY = 'test-forge-remote-mount-settled-waiters'
 
 type NamespaceStub = Record<string, (...args: never[]) => ForgeRemoteRaw>
 
@@ -50,6 +51,7 @@ function cleanAnchors(): void {
   const scope = forgePageScopeOf()
   delete scope[FACE_ANCHOR_KEY]
   delete scope[MOUNT_SETTLED_KEY]
+  delete scope[WAITERS_KEY]
 }
 
 describe('RpcClientError', () => {
@@ -108,6 +110,143 @@ describe('页内锚机制', () => {
     cleanAnchors()
     installFace(faceStub({}))
     expect(core.forgeRemoteMountSettled()).toBe(true)
+  })
+})
+
+describe('等待者唤醒闭环', () => {
+  beforeEach(cleanAnchors)
+  afterEach(cleanAnchors)
+
+  function createCoreWithWaiters(logPrefix?: string) {
+    return createForgeRpcCore({
+      faceAnchorKey: FACE_ANCHOR_KEY,
+      mountSettledAnchorKey: MOUNT_SETTLED_KEY,
+      waitersAnchorKey: WAITERS_KEY,
+      ...(logPrefix === undefined ? {} : { logPrefix }),
+    })
+  }
+
+  it('发布同步置锚、唤醒全部已挂起等待者并清空集合', async () => {
+    const core = createCoreWithWaiters()
+    const p = core.waitForNextForgeRemoteMountSettled()
+    let woken = false
+    void p.then(() => {
+      woken = true
+    })
+    expect(woken).toBe(false)
+    core.publishForgeRemoteMountSettled()
+    await Promise.resolve()
+    expect(woken).toBe(true)
+    expect(core.forgeRemoteMountSettled()).toBe(true)
+    const waiters = forgePageScopeOf()[WAITERS_KEY] as Set<() => void>
+    expect(waiters.size).toBe(0)
+  })
+
+  it('已落座时 waitForForgeRemoteMountSettled 即刻 resolve', async () => {
+    const core = createCoreWithWaiters()
+    core.publishForgeRemoteMountSettled()
+    await core.waitForForgeRemoteMountSettled()
+  })
+
+  it('未落座时 waitForForgeRemoteMountSettled 挂起至下一次发布', async () => {
+    const core = createCoreWithWaiters()
+    const p = core.waitForForgeRemoteMountSettled()
+    let woken = false
+    void p.then(() => {
+      woken = true
+    })
+    await Promise.resolve()
+    expect(woken).toBe(false)
+    core.publishForgeRemoteMountSettled()
+    await p
+    expect(woken).toBe(true)
+  })
+
+  it('重载复位后下一代发布唤醒 waitForNextForgeRemoteMountSettled 常驻等待者', async () => {
+    const core = createCoreWithWaiters()
+    core.publishForgeRemoteMountSettled()
+    core.resetForgeRemoteMountSettled()
+    expect(core.forgeRemoteMountSettled()).toBe(false)
+    expect(forgePageScopeOf()[FACE_ANCHOR_KEY]).toBeUndefined()
+    const p = core.waitForNextForgeRemoteMountSettled()
+    let woken = false
+    void p.then(() => {
+      woken = true
+    })
+    core.publishForgeRemoteMountSettled()
+    await p
+    expect(woken).toBe(true)
+    expect(core.forgeRemoteMountSettled()).toBe(true)
+  })
+
+  it('未配置 waitersAnchorKey 时发布零副作用、等待面诚实拒绝', async () => {
+    const core = createCore()
+    core.publishForgeRemoteMountSettled()
+    expect(forgePageScopeOf()[WAITERS_KEY]).toBeUndefined()
+    await expect(core.waitForNextForgeRemoteMountSettled()).rejects.toThrow(
+      'waitersAnchorKey',
+    )
+  })
+})
+
+describe('logPrefix 参数化', () => {
+  beforeEach(cleanAnchors)
+  afterEach(cleanAnchors)
+
+  it('自定义 logPrefix 出现在降级诊断文案中', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      createForgeRpcCore({
+        faceAnchorKey: FACE_ANCHOR_KEY,
+        mountSettledAnchorKey: MOUNT_SETTLED_KEY,
+        logPrefix: 'dsh-forge knowledge client',
+      }).publishForgeRemoteMountSettled()
+      const error = await rpcErrorOf(
+        createForgeRpcCore({
+          faceAnchorKey: FACE_ANCHOR_KEY,
+          mountSettledAnchorKey: MOUNT_SETTLED_KEY,
+          logPrefix: 'dsh-forge knowledge client',
+        }).invokeRemote('forgeBugs', 'list', [{}]),
+      )
+      expect(error.message).toContain('dsh-forge knowledge client:')
+      expect(error.message).not.toContain('dsh-forge project client:')
+      expect(warn).toHaveBeenCalledTimes(1)
+      expect(String(warn.mock.calls[0]?.[0])).toContain(
+        'dsh-forge knowledge client:',
+      )
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  it('缺省 logPrefix 使用中性默认 dsh-forge client', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      createCore().publishForgeRemoteMountSettled()
+      const error = await rpcErrorOf(
+        createCore().invokeRemote('forgeBugs', 'list', [{}]),
+      )
+      expect(error.message).toContain('dsh-forge client:')
+      expect(error.message).not.toContain('dsh-forge project client:')
+      expect(String(warn.mock.calls[0]?.[0])).toContain('dsh-forge client:')
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  it('响应形状非法文案同样携带 logPrefix', async () => {
+    const face = faceStub({
+      forgeBugs: { list: () => null },
+    })
+    installFace(face)
+    const error = await rpcErrorOf(
+      createForgeRpcCore({
+        faceAnchorKey: FACE_ANCHOR_KEY,
+        mountSettledAnchorKey: MOUNT_SETTLED_KEY,
+        logPrefix: 'dsh-forge task-loop client',
+      }).invokeRemote('forgeBugs', 'list', [{}]),
+    )
+    expect(error.message).toContain('dsh-forge task-loop client:')
   })
 })
 
