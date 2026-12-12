@@ -4,47 +4,62 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import * as React from 'react'
 import * as jsxRuntime from 'react/jsx-runtime'
+import type { Context } from '@deepseek-ai/cordis'
 
 /**
- * 浏览器半装载契约守卫（dsh-client-modules，官方 clientBundle 生成形状——
- * annotutor gotcha-web-boot-loaded-without-registering.md 判例移植，双面包装载
- * 范式首建基线）：宿主把 exports["./client"] 产物按 classic <script> 装载，产物
- * 必须自注册——`window.__ModuleLoader__.load({ id, factory: (require) => {
- * var module = …; …cjs 体…; return module.exports; } })`；react 等平台基线经
- * factory 的 require（壳层冻结种子表 PLATFORM_MODULES）解析，其余依赖全部内联。
- *
- * 反例判例：esbuild format:"esm" 产物带顶层 export/import.meta——classic script
- * 语法错误走 window.onerror 不触发 script error 事件，装载面只见「load 完成、
- * 工厂未注册」（loaded without registering），web boot 报「1 entry did not
- * activate」；内联 react 会造出第二副本——shell 渲染树组件 hooks 读到另一副本
- * 的 dispatcher（Invalid hook call）。
+ * 浏览器半装载契约守卫（dsh-client-modules，官方 clientBundle 生成形状）：
+ * 宿主把 exports["./client"] 产物按 classic <script> 装载，产物必须自注册——
+ * `window.__ModuleLoader__.load({ id, factory: (require) => { …cjs 体…; return
+ * module.exports; } })`；react 等平台基线经 factory 的 require（壳层冻结种子表
+ * PLATFORM_MODULES）解析，其余依赖全部内联。反例判例：esm 产物带顶层
+ * export/import.meta 走 window.onerror 报 loaded without registering；内联 react
+ * 造出第二副本使 hooks 读到另一副本的 dispatcher（Invalid hook call）。
  */
 const pkgDir = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const bundlePath = resolve(pkgDir, 'dist/client.js')
 const PLUGIN_ID = '@dsh-forge/input-history'
 
-interface Registration {
-  id?: unknown
-  factory?: unknown
+type SeedRequire = (spec: string) => typeof React | typeof jsxRuntime
+
+interface ClientBundleExports {
+  readonly default?: {
+    readonly inject?: readonly string[]
+    readonly apply?: (ctx: Context) => void
+  }
+  readonly apply?: (ctx: Context) => void
+}
+
+interface BundleRegistration {
+  readonly id?: string
+  readonly factory?: (require: SeedRequire) => ClientBundleExports
+}
+
+interface BundleLoader {
+  load(registration: BundleRegistration): void
 }
 
 /** 按 classic <script> 语义求值产物（间接 eval = 全局作用域，非模块），捕获注册。 */
-function evalBundleAsClassicScript(): Registration[] {
-  const registrations: Registration[] = []
-  const globals = globalThis as typeof globalThis & Record<string, unknown>
+function evalBundleAsClassicScript(): BundleRegistration[] {
+  const registrations: BundleRegistration[] = []
+  const globals = globalThis as typeof globalThis & {
+    __ModuleLoader__?: BundleLoader
+  }
   const previousLoader = globals.__ModuleLoader__
   // Node 求值环境无 window——classic <script> 语义里 window 即全局对象，别名补齐
   const previousWindow = globals.window
-  globals.window = globals
-  globals.__ModuleLoader__ = {
-    load: (r: Registration) => registrations.push(r),
+  const loader: BundleLoader = {
+    load: (registration: BundleRegistration) =>
+      registrations.push(registration),
   }
+  Object.assign(globals, { window: globals, __ModuleLoader__: loader })
   try {
     // eslint-disable-next-line no-eval -- 求值产物本身即测试目的（classic <script> 语义模拟）
     ;(0, eval)(readFileSync(bundlePath, 'utf8'))
   } finally {
-    globals.__ModuleLoader__ = previousLoader
-    globals.window = previousWindow
+    Object.assign(globals, {
+      window: previousWindow,
+      __ModuleLoader__: previousLoader,
+    })
   }
   return registrations
 }
@@ -60,33 +75,24 @@ describe('client bundle 装载契约（官方 clientBundle 配方四断言）', 
   it('工厂可物化——react 经种子 require 解析，返回 client face 组合 apply', () => {
     const [registration] = evalBundleAsClassicScript()
     const requested: string[] = []
-    const seedRequire = (spec: string): unknown => {
+    const seedRequire: SeedRequire = (spec: string) => {
       requested.push(spec)
       if (spec === 'react') return React
       if (spec === 'react/jsx-runtime') return jsxRuntime
       throw new Error(`种子表之外的 require: ${spec}`)
     }
-    const exports = (
-      registration!.factory as (
-        req: (s: string) => unknown,
-      ) => Record<string, unknown>
-    )(seedRequire)
+    const exports = registration!.factory!(seedRequire)
     // 外置守卫：factory 物化期任何 require 都必须落在种子表内（seedRequire 对表外
     // 规格抛错）——react 实现被内联成第二副本会使 shell 渲染树组件 hooks 读到
     // 另一副本的 dispatcher（Invalid hook call）。当前 client face 为纯逻辑接线、
     // 运行期零平台 require（见 scripts/bundle.config.mjs 平台基线外置表注释）。
     expect(Array.isArray(requested)).toBe(true)
-    const face = exports.default as {
-      inject?: string[]
-      apply?: unknown
-    }
-    expect(face).toBeTypeOf('object')
     expect(
-      face?.inject,
+      exports.default?.inject,
       'client face 缺静态 inject 声明（必需服务 sessions 装配期注入边）',
     ).toEqual(['sessions'])
     expect(
-      face?.apply,
+      exports.default?.apply,
       'client face 缺组合 apply（DI 库件 → 真机 invalid plugin）',
     ).toBeTypeOf('function')
     expect(exports.apply).toBeTypeOf('function')

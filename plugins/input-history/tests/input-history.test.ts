@@ -65,20 +65,21 @@ describe('historyEntriesOf / isSentUserMessageEvent / userMessageTextOf', () => 
     seq: number,
     texts: { text: string; kind?: string; outcome?: string }[],
   ): HistorySessionEvent {
+    const payload = {
+      target: 'next-turn',
+      start: 0,
+      ...(texts[0]?.outcome === undefined
+        ? {}
+        : { outcome: texts[0]!.outcome }),
+      inserted: texts.map((t) => ({
+        source: { kind: t.kind ?? 'user' },
+        content: [{ type: 'text', text: t.text }],
+      })),
+    }
     return {
       type: 'agent/inbox/spliced',
       seq,
-      data: {
-        target: 'next-turn',
-        start: 0,
-        ...(texts[0]?.outcome === undefined
-          ? {}
-          : { outcome: texts[0]!.outcome }),
-        inserted: texts.map((t) => ({
-          source: { kind: t.kind ?? 'user' },
-          content: [{ type: 'text', text: t.text }],
-        })),
-      },
+      data: payload,
     }
   }
 
@@ -111,15 +112,17 @@ describe('historyEntriesOf / isSentUserMessageEvent / userMessageTextOf', () => 
   })
 
   it('只收人工发送的 user/message，按 seq 发送序提取文本', () => {
-    const events = [
+    const turnStartPayload = { turn: 1, outcome: undefined }
+    const assistantPayload = { content: [{ type: 'text', text: '回复' }] }
+    const events: HistorySessionEvent[] = [
       userMessage(1, '第一条'),
-      { type: 'turn/start', seq: 2, data: { turn: 1 } },
+      { type: 'turn/start', seq: 2, data: turnStartPayload },
       userMessage(3, '第二条'),
       userMessage(4, '模型代发', 'model'),
       {
         type: 'assistant/message',
         seq: 5,
-        data: { content: [{ type: 'text', text: '回复' }] },
+        data: assistantPayload,
       },
     ]
     expect(events.filter(isSentUserMessageEvent).map((e) => e.seq)).toEqual([
