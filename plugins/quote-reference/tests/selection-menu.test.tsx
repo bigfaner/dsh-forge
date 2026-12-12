@@ -468,7 +468,7 @@ describe('selection-menu 全链路（mouseup → 菜单 → 落 chip → 聚焦�
     const payload = bails[0]!
     expect(payload.reference.ref.startsWith(QUOTE_REF_PREFIX)).toBe(true)
     expect(payload.span).toEqual({ start: 0, end: 0, draftRev: 3 })
-    // 形状改判：clipboardText = `〔引用：…〕`——uuid 不入明面
+    // 投影形状：clipboardText = `〔引用：…〕`——uuid 不入明面
     expect(payload.reference.clipboardText).toContain('〔引用：')
     expect(payload.reference.clipboardText).not.toContain(QUOTE_REF_PREFIX)
     // 快照入池（serialize 可取全文块）

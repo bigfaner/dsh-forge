@@ -35,7 +35,7 @@ export interface QuoteReferenceClientFace {
 }
 
 /**
- * super-composer 全屏替身桥（跨插件可选服务，AGENTS §1.6）：每点击时点
+ * super-composer 全屏替身桥（跨插件可选服务，AGENTS 可选服务现查纪律）：每点击时点
  * ctx.get('superComposer', false) 现查、检测不缓存——服务缺席/方法漂移只降反馈面。
  */
 export interface SuperComposerBridgeFace {
@@ -53,7 +53,7 @@ declare module '@deepseek-ai/cordis' {
 
 /**
  * sendSession 位于官方具体类 ConversationController（不在 IConversation 接口上，
- * 官方 service.d.ts 核销）——极简扩展面承担方法 wrap 类型（AGENTS §1.1 合法缝：
+ * 官方 service.d.ts 核销）——极简扩展面承担方法 wrap 类型（AGENTS 合法缝：
  * 方法 wrap），消费前以 'sendSession' in + typeof 守卫核验。
  */
 interface ConversationWithSendSession extends IConversation {

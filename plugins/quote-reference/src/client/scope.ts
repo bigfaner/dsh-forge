@@ -1,13 +1,12 @@
-// @dsh-forge/quote-reference —— 声明式使用范围（proposal §1）。
+// @dsh-forge/quote-reference —— 声明式使用范围。
 //
 // 纯模型零 DOM 依赖：组合配置解析（selection.roots / fullscreen.surface）与选区
-// 合法性过滤均为纯函数，供监听层（client face 组装）消费。语义（proposal 声明式
-// 使用范围）：
+// 合法性过滤均为纯函数，供监听层（client face 组装）消费。语义：
 //   - 未声明 = 默认全量覆盖（默认 root 清单 + rightbar fullscreen）；
 //   - 声明为空清单 = 插件静默不挂监听（零固定税）；
 //   - 可引用域 = scope 声明清单——声明外的划选域不触发。
 //
-// 过滤排除集（proposal §2 判例同构）：折叠选区、编辑域（input/textarea/
+// 过滤排除集：折叠选区、编辑域（input/textarea/
 // contenteditable）、浮层自身（输入区/控件区/标题区）。
 
 /** 组合配置声明面（cordis 组合行配置项；未声明字段走默认）。 */
@@ -35,14 +34,14 @@ export interface ResolvedQuoteScope {
 /** 默认监听域：dockkit 文档容器 + 浮窗 + 主 ChatView 消息流列容器。
  * [data-chat-flow] 出处：官方 @deepseek-ai/dsh-client-ui-chat@0.2.0-rc.2
  * lib/client.js ChatView（column div，"data-chat-flow": ""，scroll.listRef 内层）——
- * 官方 DOM/官方包均无 [data-chat-messages]（1.10 走查实测，已退役）。 */
+ * 官方 DOM/官方包均无 [data-chat-messages]。 */
 export const DEFAULT_SELECTION_ROOTS: readonly string[] = [
   '[data-dockkit-pane]',
   '[data-dockkit-float]',
   '[data-chat-flow]',
 ]
 
-/** 默认全屏呈现源：rightbar fullscreen（proposal 复用核销表）。 */
+/** 默认全屏呈现源：rightbar fullscreen。 */
 export const DEFAULT_FULLSCREEN_SURFACE = 'rightbar-fullscreen'
 
 /**

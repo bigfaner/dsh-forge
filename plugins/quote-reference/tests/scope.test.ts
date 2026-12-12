@@ -48,7 +48,7 @@ describe('resolveSelectionScope（组合配置解析）', () => {
     expect(scope.listening).toBe(true)
   })
 
-  it('bug: 默认清单对齐官方真实 DOM（[data-chat-flow] 官方核销锚在场；[data-chat-messages] 退役）', () => {
+  it('默认清单对齐官方真实 DOM（[data-chat-flow] 官方核销锚在场；[data-chat-messages] 官方包不存在）', () => {
     expect(DEFAULT_SELECTION_ROOTS).toContain('[data-chat-flow]')
     expect(DEFAULT_SELECTION_ROOTS).not.toContain('[data-chat-messages]')
   })

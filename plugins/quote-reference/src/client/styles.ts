@@ -11,7 +11,7 @@ export const QUOTE_REFERENCE_STYLE_MARKER = 'data-dsh-forge-quote-reference'
 // 卡宽度下界——含内边距），单行「添加到对话」短标签撑不满下界 → 右侧大片空白。
 // 紧凑化 = 收缩至内容+内边距（`min-width: 0` + `width: max-content`）：Menu 锚定/
 // 翻上/视口钳制均按 offsetWidth 实测读数（官方 place()），卡宽变化不破锚定；行元素
-// `.item` width:100% 随卡收缩，可点区同缩（零空白可点带）。
+// `.item` 宽度全占随卡收缩，可点区同缩（零空白可点带）。
 export const QUOTE_REFERENCE_CSS = [
   '.dshf-quote-selection-menu {',
   '  min-width: 0;',

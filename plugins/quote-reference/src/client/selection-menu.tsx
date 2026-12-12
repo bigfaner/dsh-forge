@@ -1,11 +1,11 @@
-// 选区浮出菜单缝合（super-composer 提案 §2.2 + §2.3 插入路径）：
-// document mouseup → scope 过滤（scope.ts 纯模型）→ primitives Menu 同构弹层
-//（portal 到 body + anchorPoint = 选区 DOMRect 锚点，视口下方装不下翻上）→ 单行
-//「添加到对话」→ insertReferenceAtTail 同径落 quote chip（state 快照 → tail span-CAS
-// → bail slash/input-insert-reference + 漂移症状级复核，bug 2d5434d1 判例）→
-// 自动聚焦 composer 输入区（全屏聚焦替身 / 常规聚焦主 composer——对应面）。
+// 选区浮出菜单缝合：document mouseup → scope 过滤（scope.ts 纯模型）→
+// primitives Menu 同构弹层（portal 到 body + anchorPoint = 选区 DOMRect 锚点，
+// 视口下方装不下翻上）→ 单行「添加到对话」→ insertReferenceAtTail 同径落 quote
+// chip（state 快照 → tail span-CAS → bail slash/input-insert-reference + 漂移
+// 症状级复核）→ 自动聚焦 composer 输入区（全屏聚焦替身 / 常规聚焦主 composer
+// ——对应面）。
 //
-// 复用核销（proposal 复用核销表）：官方无选区专用浮出件——弹层容器复用
+// 复用核销：官方无选区专用浮出件——弹层容器复用
 // @deepseek-ai/dsh-client-ui-primitives 的 Menu（portal + anchorPoint），不改制；
 // contextmenu 默认行为不劫持（零 contextmenu 监听）。划选进行中不抢焦点：mouseup
 // 打开菜单路径零 focus 调用，聚焦只在菜单项点击成功后发生。
@@ -48,7 +48,7 @@ export interface SelectionExtraction extends SelectionProbe {
   readonly anchor: Node | null
 }
 
-/** 编辑域排除选择器（proposal §2 判例同构：input/textarea/[contenteditable]）。 */
+/** 编辑域排除选择器（input/textarea/[contenteditable]）。 */
 const EDITABLE_SELECTOR = 'input, textarea, [contenteditable]'
 
 /** 浮层自身角色标记（浮层输入/控件/标题区——命中即排除）。 */
@@ -60,13 +60,13 @@ function closestOf(node: Node | null): Element | null {
   return candidate instanceof Element ? candidate : null
 }
 
-/** 1.32 source 语义解析产物（快照结构化来源字段）。 */
+/** source 语义解析产物（快照结构化来源字段）。 */
 export type SelectionSource =
   | { readonly sourceType: 'doc'; readonly sourcePath: string }
   | { readonly sourceType: 'sessionMsg'; readonly sourceSeq: number }
 
 /**
- * 选区落点 → source 语义解析（纯读，1.32 改判——替代 document.title 形态）：
+ * 选区落点 → source 语义解析（纯读）：
  * 文档预览域（官方 sidebar-documentpreview TextPreview，`[data-document-preview]`）
  * 取 `[data-textpreview-path]` 投影文本 = workspace 文件相对路径；chat flow 域
  *（官方 ChatView `[data-chat-flow]`）取选区所在 `[data-chat-anchor-key]` 行在 flow
@@ -99,7 +99,7 @@ export function resolveSelectionSource(
 }
 
 /**
- * 选区 client rects → 菜单锚矩形（纯函数，fix-27）：取末个非退化矩形（多行/跨元素
+ * 选区 client rects → 菜单锚矩形（纯函数）：取末个非退化矩形（多行/跨元素
  * 选区的末行位置），锚在其下一行（top = 末行 bottom，行高沿用末矩形）——菜单浮出在
  * 选中内容末尾的下一行，不遮挡选区。末矩形为零宽高空壳时回落前一非空者；全部退化
  * 或空清单 = null（调用方回落包围盒）。
@@ -129,7 +129,7 @@ export function selectionAnchorRect(rects: readonly DOMRect[]): DOMRect | null {
 /**
  * DOM Selection → 提取产物（纯读函数）。无 selection / 无 range / 折叠 = collapsed
  * 空产物；编辑域/浮层角色从选区落点元素向上 closest 判定；scopeRoot = 声明清单内
- * 首个命中选择器（声明外 = null）。锚矩形 = 选区末矩形下一行（fix-27，selectionAnchorRect
+ * 首个命中选择器（声明外 = null）。锚矩形 = 选区末矩形下一行（selectionAnchorRect
  * 纯函数）；rects 不可得/全退化时回落整体包围盒。
  */
 export function extractSelection(
@@ -169,9 +169,9 @@ export function extractSelection(
   }
   let rect: DOMRect | null = null
   try {
-    // Root cause (fix-27 bug 21b01a7e): 旧实现取 range.getBoundingClientRect() 整体
-    // 包围盒——顶边即首行顶、左缘即最左，菜单浮出在选区起始处遮住选中内容。改为
-    // clientRects 末个非空矩形的下一行（selectionAnchorRect 纯函数）。
+    // 整体包围盒顶边即首行顶、左缘即最左——菜单会浮出在选区起始处遮住选中
+    // 内容；clientRects 末个非空矩形的下一行（selectionAnchorRect 纯函数）锚在
+    // 选中内容末尾的下一行。
     rect =
       selectionAnchorRect(Array.from(range.getClientRects())) ??
       range.getBoundingClientRect()
@@ -202,7 +202,7 @@ export interface QuoteInsertServices {
   }
 }
 
-/** 官方 scoped 引用插入事件名（单源在 lib-ui plugin-events——M3 事件类型化；本包零自定义常量） */
+/** 官方 scoped 引用插入事件名（单源在 lib-ui plugin-events；本包零自定义常量） */
 import { SLASH_INPUT_INSERT_REFERENCE_EVENT } from '@dsh-forge/lib-ui/plugin-events'
 
 /** tail span-CAS 构造单源（detect 平面反推——@dsh-forge/lib-ui/composer-span）。 */
@@ -223,7 +223,7 @@ function composerSpanStateOf(state: InputState): ComposerSpanState {
 }
 
 /**
- * bail 返回值漂移症状级复核（bug 2d5434d1 判例同构）：occurrences 增长 = 已应用；
+ * bail 返回值漂移症状级复核：occurrences 增长 = 已应用；
  * 草稿尾接 clipboardText 投影 = 已应用；否则未应用。
  */
 export function referenceApplied(
@@ -268,7 +268,7 @@ export function insertReferenceAtTail(
     return false
   }
   if (applied !== true) {
-    // 症状级复核（bug 2d5434d1）：bail 返回值漂移但插入事实已落——再取一帧快照比对。
+    // 症状级复核：bail 返回值漂移但插入事实已落——再取一帧快照比对。
     let after: InputState | undefined
     try {
       after = face.state?.getSnapshot()
@@ -367,9 +367,9 @@ export interface SelectionMenuDeps {
   /** 全屏替身输入区聚焦面（super-composer 替身提供——cordis 服务惰性读取闭包；
    * true = 替身已聚焦；false/异常 = 替身不在场，回落主 composer face） */
   readonly focusFullscreenInput?: () => boolean
-  /** 引用落稿现身反馈（1.45——super-composer 替身提供：插入成功后触发替身悬浮球
-   * 表面化，用户可点球查看 chip。只作表面化信号，不参与插入——fix-15 插入径语义
-   * 联动：本回调仅在 applied=true 后触发，不重复插入） */
+  /** 引用落稿现身反馈（super-composer 替身提供：插入成功后触发替身悬浮球
+   * 表面化，用户可点球查看 chip。只作表面化信号，不参与插入——本回调仅在
+   * applied=true 后触发，不重复插入） */
   readonly surfaceReplacement?: () => void
 }
 
@@ -388,7 +388,7 @@ function createMenuRoot(doc: Document): MenuRootMount | null {
   container.setAttribute('data-quote-selection-menu-root', '')
   // Root cause: 容器只承载官方 Menu 的内联 anchor span（portal 模式列表走
   // createPortal 直挂 body）——静态流内空 span 生成行盒（~21.6px）把文档顶出
-  // 视口，全窗竖直滚动条（bug cf64ea39）。fixed 脱流 = 零滚动贡献；列表在
+  // 视口，全窗竖直滚动条。fixed 脱流 = 零滚动贡献；列表在
   // body 下不受影响，锚矩形由 getAnchorRect 供给不经此容器。
   container.style.position = 'fixed'
   doc.body.appendChild(container)
@@ -445,7 +445,7 @@ function focusAfterInsert(feedback: {
 }): void {
   const { doc, services, sessionId, focusFullscreenInput, surfaceReplacement } =
     feedback
-  // 1.45 现身反馈：插入事实已落 → 通知替身悬浮球表面化（best effort——服务缺席/
+  // 现身反馈：插入事实已落 → 通知替身悬浮球表面化（best effort——服务缺席/
   // 异常只降反馈面，不影响插入与聚焦）。先于聚焦：替身以球态现身时复制件输入区
   // 未挂载，聚焦面会如实回落主 composer face。
   if (surfaceReplacement !== undefined) {

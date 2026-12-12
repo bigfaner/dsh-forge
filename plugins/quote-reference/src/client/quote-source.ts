@@ -120,7 +120,7 @@ export function minimalQuoteBlock(id: string, summary?: string): string {
  * 消息文本块间空行归一化。逐块包裹叠加：相邻两块 = 前块尾 `\n\n` + 后块头 `\n\n` =
  * 4 换行 = 2 空行——官方 sinkSerialized 零分隔拼接、逐块 serialize 无法感知邻居，
  * 归一化只能在全文汇聚点做。落点 = quote-reference client 对 conversation 服务
- * sendSession 的方法 wrap（AGENTS §1.1 合法缝）：含 quote 块的消息把连续 ≥3 换行
+ * sendSession 的方法 wrap（AGENTS 合法缝）：含 quote 块的消息把连续 ≥3 换行
  * 收敛为恰一空行、首尾 trim；无 quote 块文本原样返回（非介入面零行为差异）。
  */
 export function normalizeQuoteMessageText(text: string): string {

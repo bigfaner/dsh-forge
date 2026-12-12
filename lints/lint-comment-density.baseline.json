@@ -768,7 +768,7 @@
     "plugins/project/ui/worktree-picker/worktree-dialogs.test.tsx": 9,
     "plugins/quote-reference/src/client/index.ts": 60,
     "plugins/quote-reference/src/client/quote-source.ts": 70,
-    "plugins/quote-reference/src/client/scope.ts": 37,
+    "plugins/quote-reference/src/client/scope.ts": 36,
     "plugins/quote-reference/src/client/selection-menu.tsx": 112,
     "plugins/quote-reference/src/client/styles.ts": 17,
     "plugins/quote-reference/src/index.ts": 6,

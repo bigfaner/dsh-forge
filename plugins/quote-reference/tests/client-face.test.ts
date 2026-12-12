@@ -104,7 +104,7 @@ function inputTriggersOf(
   return { registerSource: register, sessionOf: unused }
 }
 
-describe('组合包形态清单（proposal 硬门 ⑧）', () => {
+describe('组合包形态清单（dsh.client 清单硬门）', () => {
   it('dsh.client.platform=web（缺 platform = UI 静默缺失）', () => {
     expect(pkg.dsh.client.platform).toBe('web')
   })
@@ -179,7 +179,7 @@ describe('client face apply 骨架（真实 cordis Context）', () => {
       const originalSend = conversation.sendSession
       wireQuoteReferenceServices(ctx, createQuoteReferenceSource())
       expect(registered).toEqual(['quote'])
-      // 方法 wrap 落实：sendSession 已被替换为归一化包装（AGENTS §1.1 方法 wrap 合法缝）
+      // 方法 wrap 落实：sendSession 已被替换为归一化包装（AGENTS 方法 wrap 合法缝）
       expect(conversation.sendSession).not.toBe(originalSend)
       wireQuoteReferenceServices(ctx, createQuoteReferenceSource())
       expect(registered).toEqual(['quote'])

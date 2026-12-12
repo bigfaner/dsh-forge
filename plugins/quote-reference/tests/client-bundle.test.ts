@@ -13,7 +13,7 @@ import { QUOTE_REFERENCE_STYLE_MARKER } from '../src/client/styles.js'
  * 产物必须自注册——`window.__ModuleLoader__.load({ id, factory: (require) => {
  * var module = …; …cjs 体…; return module.exports; } })`。
  *
- * proposal 硬门 ⑨：client 半 esbuild 单文件预打包，守卫测试断言产物**非相对 import
+ * 打包硬门：client 半 esbuild 单文件预打包，守卫测试断言产物**非相对 import
  * 说明符全部落在 PLATFORM_MODULES 声明种子表内**——react 种子位（selection-menu
  * primitives Menu 组件化消费：组件 hooks 须与壳层渲染树共用同一 react dispatcher
  * 单例）；种子表之外的任何新非相对 require 漂移即测试失败，阻止「表外依赖真机

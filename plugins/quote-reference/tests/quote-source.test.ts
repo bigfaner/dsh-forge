@@ -126,7 +126,7 @@ describe('pick 与 codec 往返', () => {
     expect(outcome.insert.clipboardText).toBe('〔引用：文本引用锚定的核心是…〕')
   })
 
-  it('bug aced6f28：序列化 mention 形状避开官方 file-chip 投影碰撞（无 @ token、uuid 不入明面）', () => {
+  it('序列化 mention 形状避开官方 file-chip 投影碰撞（无 @ token、uuid 不入明面）', () => {
     const snap = snapshot()
     const mention = mentionTextOf(snap.summary, snap.id)
     // 官方 projectUserText plain-token 形状集 = /(^|\s)(\/[\w-]+|@"…"|@[^\s]+)/
@@ -139,7 +139,7 @@ describe('pick 与 codec 往返', () => {
     expect(serialized).toContain('〔引用：文本引用锚定的核心是…〕')
   })
 
-  it('bug 1.32 格式改判：serializeQuoteSnapshot 只落 quote 块（无 mention 前缀行）', () => {
+  it('serializeQuoteSnapshot 只落 quote 块（无 mention 前缀行）', () => {
     const serialized = serializeQuoteSnapshot(snapshot())
     expect(
       serialized.startsWith(`<quote id="${quoteRefOf(snapshot().id)}"`),
@@ -267,7 +267,7 @@ async function assembleSubmitText(
 
 /**
  * 完整发送链镜面 = 官方 sinkSerialized（上）+ 插件侧 sendSession 方法 wrap
- * （fix e12a37ed——AGENTS §1.1 方法 wrap 合法缝：quote-reference client 对
+ *（AGENTS 方法 wrap 合法缝：quote-reference client 对
  * conversation 服务 sendSession 包归一化）。返回值 = 落到会话的最终消息文本。
  */
 function assembleFullMessage(
@@ -280,7 +280,7 @@ function assembleFullMessage(
   )
 }
 
-describe('发送序列化拼接形态（fix-25 引用块与文本空行分隔）', () => {
+describe('发送序列化拼接形态（引用块与文本空行分隔）', () => {
   const TOKEN = '〔引用：文本引用锚定的核心是…〕'
 
   it('引用块 + 其后文本：块尾与文本之间空行分隔', async () => {
@@ -329,7 +329,7 @@ describe('发送序列化拼接形态（fix-25 引用块与文本空行分隔）
   })
 })
 
-describe('块间空行归一化（bug e12a37ed 相邻块间双空行）', () => {
+describe('块间空行归一化（相邻块间双空行收敛）', () => {
   const TOKEN = '〔引用：文本引用锚定的核心是…〕'
 
   it('三引用相邻：块间各恰一空行（无连续 ≥3 换行）、首尾零空行', async () => {
