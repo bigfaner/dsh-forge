@@ -43,9 +43,7 @@ describe.skipIf(!existsSync(UPSTREAM))(
         expect(typeof block, `官方预设无 ${row.name} 行——行常量漂移`).toBe(
           'string',
         )
-        for (const [key, value] of Object.entries(
-          (row.config as Record<string, unknown> | undefined) ?? {},
-        )) {
+        for (const [key, value] of Object.entries(row.config ?? {})) {
           expect(block).toContain(`${key}: ${JSON.stringify(value)}`)
         }
         if (Object.keys(row.config ?? {}).length === 0)

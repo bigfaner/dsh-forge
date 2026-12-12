@@ -4,7 +4,7 @@
 // createElement 直构（vitest expert-squad 项目仅匹配 *.test.ts——无 JSX 管道，panel-detail 同径）。
 
 import { describe, expect, it, vi } from 'vitest'
-import { createElement } from 'react'
+import { createElement, type ComponentType } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import {
   DefaultAgentOptionsSection,
@@ -16,6 +16,7 @@ import {
   expertsConfigWriteOf,
   type ConfigFormMirror,
 } from '../ui/settings/index.js'
+import { type ModelCatalogLoader } from '../ui/panel/model-catalog.js'
 import {
   EMPTY_DRAFT,
   REASONING_OPTIONS,
@@ -27,6 +28,8 @@ import {
   type ConfigFormsFace,
   type ConfigFormValue,
   type ExpertsConfigEntry,
+  type SlotEntryOptions,
+  type SlotsFace,
 } from '../ui/shared/client-seams.js'
 
 // ── 纯逻辑 ──────────────────────────────────────────────
@@ -135,9 +138,20 @@ function formMirrorOf(
   }
 }
 
-type RegisteredEntry = { options: Record<string, unknown>; component: unknown }
+interface SectionInject {
+  form: ConfigFormMirror | undefined
+  modelCatalogLoader?: ModelCatalogLoader
+}
 
-function slotsFake() {
+interface RegisteredEntry {
+  options: SlotEntryOptions<SectionInject>
+  component: ComponentType<SectionInject>
+}
+
+function slotsFake(): SlotsFace & {
+  registered: RegisteredEntry[]
+  injects: string[]
+} {
   const registered: RegisteredEntry[] = []
   const injects: string[] = []
   return {
@@ -145,10 +159,14 @@ function slotsFake() {
     injects,
     inject: (key: string, callback: () => (() => void) | undefined) => {
       injects.push(key)
-      return callback()
+      const dispose = callback()
+      return dispose ?? (() => undefined)
     },
-    register: (options: Record<string, unknown>, component: unknown) => {
-      registered.push({ options, component })
+    register: (options, component) => {
+      registered.push({
+        options: options as SlotEntryOptions<SectionInject>,
+        component: component as ComponentType<SectionInject>,
+      })
       return () => undefined
     },
   }
@@ -156,8 +174,8 @@ function slotsFake() {
 
 function configFormsFake(
   form: ConfigFormMirror | undefined,
-  whileServed?: unknown,
-) {
+  whileServed?: ConfigFormsFace['whileServed'],
+): ConfigFormsFace {
   return {
     ...(whileServed === undefined ? {} : { whileServed }),
     get: (entryId: string) =>
@@ -165,8 +183,8 @@ function configFormsFake(
   }
 }
 
-function ctxFake(services: Record<string, unknown>) {
-  return { ...services }
+function ctxFake(configForms: ConfigFormsFace | undefined) {
+  return configForms === undefined ? {} : { configForms }
 }
 
 // ── 注册装配（plugins.detail.section 缝） ──────────────────
@@ -176,8 +194,8 @@ describe('registerDefaultAgentOptionsSection（注册装配）', () => {
     const slots = slotsFake()
     const form = formMirrorOf(undefined)
     const disposer = registerDefaultAgentOptionsSection(
-      ctxFake({ configForms: configFormsFake(form) }) as never,
-      slots as never,
+      ctxFake(configFormsFake(form)),
+      slots,
     )
     expect(slots.injects).toEqual([DETAIL_SECTION_SLOT])
     expect(slots.registered).toHaveLength(1)
@@ -187,13 +205,9 @@ describe('registerDefaultAgentOptionsSection（注册装配）', () => {
     expect(options.key).toBeUndefined()
     expect(component).toBe(DefaultAgentOptionsSection)
     // inject 面递达本插件 namespace 的 ConfigForm
-    expect((options.inject as () => { form: ConfigFormMirror })().form).toBe(
-      form,
-    )
+    expect(options.inject!().form).toBe(form)
     // modelCatalogLoader 在场锚（目录候选源——settings>模型目录 detail-dialog 同径）
-    const injected = (
-      options.inject as () => { modelCatalogLoader?: unknown }
-    )()
+    const injected = options.inject!()
     expect(typeof injected.modelCatalogLoader).toBe('function')
     expect(typeof disposer).toBe('function')
   })
@@ -208,8 +222,8 @@ describe('registerDefaultAgentOptionsSection（注册装配）', () => {
       ) => register(new Set([SETTINGS_NAMESPACE])),
     )
     registerDefaultAgentOptionsSection(
-      ctxFake({ configForms: configFormsFake(form, whileServed) }) as never,
-      slots as never,
+      ctxFake(configFormsFake(form, whileServed)),
+      slots,
     )
     expect(whileServed).toHaveBeenCalledWith(
       expect.arrayContaining([SETTINGS_NAMESPACE]),
@@ -233,11 +247,12 @@ describe('registerDefaultAgentOptionsSection（注册装配）', () => {
         register: (served: ReadonlySet<string>) => () => void,
       ) => {
         register(new Set(['dsh-forge-expert-squad']))
+        return () => undefined
       },
     )
     const disposer = registerDefaultAgentOptionsSection(
-      ctxFake({ configForms: { whileServed, get: getByNamespace } }) as never,
-      slots as never,
+      ctxFake({ whileServed, get: getByNamespace }),
+      slots,
     )
     expect(whileServed).toHaveBeenCalledWith(
       expect.arrayContaining(['expert-squad', 'dsh-forge-expert-squad']),
@@ -245,9 +260,7 @@ describe('registerDefaultAgentOptionsSection（注册装配）', () => {
     )
     expect(slots.registered).toHaveLength(1)
     const options = slots.registered[0]!.options
-    expect((options.inject as () => { form: ConfigFormMirror })().form).toBe(
-      form,
-    )
+    expect(options.inject!().form).toBe(form)
     expect(getByNamespace).toHaveBeenCalledWith('dsh-forge-expert-squad')
     expect(typeof disposer).toBe('function')
   })
@@ -267,28 +280,18 @@ describe('registerDefaultAgentOptionsSection（注册装配）', () => {
     )
     registerDefaultAgentOptionsSection(
       ctxFake({
-        configForms: {
-          whileServed,
-          get: (ns: string) => (ns === 'expert-squad' ? form : undefined),
-        },
-      }) as never,
-      slots as never,
+        whileServed,
+        get: (ns: string) => (ns === 'expert-squad' ? form : undefined),
+      }),
+      slots,
     )
     // 初始：!gated 现查命中短名 → 官方直挂（不等待 whileServed 回调）
     expect(slots.registered).toHaveLength(1)
-    expect(
-      (
-        slots.registered[0]!.options.inject as () => { form: ConfigFormMirror }
-      )().form,
-    ).toBe(form)
+    expect(slots.registered[0]!.options.inject!().form).toBe(form)
     // 回调触发（serve 态变化）→ 撤现挂换门 → 仍官方（现查同源）
     registerRef?.(new Set(['expert-squad']))
     expect(slots.registered).toHaveLength(2)
-    expect(
-      (
-        slots.registered[1]!.options.inject as () => { form: ConfigFormMirror }
-      )().form,
-    ).toBe(form)
+    expect(slots.registered[1]!.options.inject!().form).toBe(form)
   })
 
   // bug 55c24319 同族（bundle 聚合形态真机实锚——project settings-section 四态门同款）：
@@ -305,14 +308,12 @@ describe('registerDefaultAgentOptionsSection（注册装配）', () => {
           undefined,
     )
     const disposer = registerDefaultAgentOptionsSection(
-      ctxFake({ configForms: { whileServed, get: () => undefined } }) as never,
-      slots as never,
+      ctxFake({ whileServed, get: () => undefined }),
+      slots,
     )
     expect(slots.injects).toEqual([DETAIL_SECTION_SLOT])
     expect(slots.registered).toHaveLength(1)
-    const injected = (
-      slots.registered[0]!.options.inject as () => { form: ConfigFormMirror }
-    )().form
+    const injected = slots.registered[0]!.options.inject!().form!
     expect(injected.getSnapshot().status).toBe('unavailable')
     expect(warn).toHaveBeenCalledWith(
       expect.stringContaining('configForms namespace unserved/stub'),
@@ -327,13 +328,11 @@ describe('registerDefaultAgentOptionsSection（注册装配）', () => {
     const slots = slotsFake()
     const stub = formMirrorOf(undefined, 'unavailable')
     const disposer = registerDefaultAgentOptionsSection(
-      ctxFake({ configForms: configFormsFake(stub) }) as never,
-      slots as never,
+      ctxFake(configFormsFake(stub)),
+      slots,
     )
     expect(slots.registered).toHaveLength(1)
-    const injected = (
-      slots.registered[0]!.options.inject as () => { form: ConfigFormMirror }
-    )().form
+    const injected = slots.registered[0]!.options.inject!().form!
     expect(injected.getSnapshot().status).toBe('unavailable')
     expect(injected).not.toBe(stub) // 注入降级镜像，不透传 stub
     expect(warn).toHaveBeenCalledWith(
@@ -362,30 +361,22 @@ describe('registerDefaultAgentOptionsSection（注册装配）', () => {
     )
     registerDefaultAgentOptionsSection(
       ctxFake({
-        configForms: {
-          whileServed,
-          get: (ns: string) =>
-            serving && ns === 'expert-squad' ? form : undefined,
-        },
-      }) as never,
-      slots as never,
+        whileServed,
+        get: (ns: string) =>
+          serving && ns === 'expert-squad' ? form : undefined,
+      }),
+      slots,
     )
     // 初始：unserved 挂起态降级挂载（inject 面 = unavailable 镜像）
     expect(slots.registered).toHaveLength(1)
     expect(
-      (
-        slots.registered[0]!.options.inject as () => { form: ConfigFormMirror }
-      )().form.getSnapshot().status,
+      slots.registered[0]!.options.inject!().form!.getSnapshot().status,
     ).toBe('unavailable')
     // ns 被服务：回调触发 → 换门官方正门
     serving = true
     registerRef?.(new Set(['expert-squad']))
     expect(slots.registered).toHaveLength(2)
-    expect(
-      (
-        slots.registered[1]!.options.inject as () => { form: ConfigFormMirror }
-      )().form,
-    ).toBe(form)
+    expect(slots.registered[1]!.options.inject!().form).toBe(form)
     warn.mockRestore()
   })
 
@@ -393,8 +384,8 @@ describe('registerDefaultAgentOptionsSection（注册装配）', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const slots = slotsFake()
     const disposer = registerDefaultAgentOptionsSection(
-      ctxFake({}) as never,
-      slots as never,
+      ctxFake(undefined),
+      slots,
     )
     expect(slots.injects).toEqual([])
     expect(slots.registered).toHaveLength(0)
@@ -412,27 +403,29 @@ describe('registerDefaultAgentOptionsSection（注册装配）', () => {
 
   it('slots.inject 以方法调用（接收者保真——cordis 代理 this.ctx 绑定）', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    const receivers: unknown[] = []
+    const receivers: SlotsFace[] = []
     const registered: RegisteredEntry[] = []
-    const slots = {
+    const slots: SlotsFace = {
       inject(
-        this: unknown,
+        this: SlotsFace,
         _key: string,
         callback: () => (() => void) | undefined,
       ) {
         receivers.push(this)
-        return callback()
+        const dispose = callback()
+        return dispose ?? (() => undefined)
       },
-      register(options: Record<string, unknown>, component: unknown) {
-        registered.push({ options, component })
+      register(options, component) {
+        registered.push({
+          options: options as SlotEntryOptions<SectionInject>,
+          component: component as ComponentType<SectionInject>,
+        })
         return () => undefined
       },
     }
     registerDefaultAgentOptionsSection(
-      ctxFake({
-        configForms: configFormsFake(formMirrorOf(undefined)),
-      }) as never,
-      slots as never,
+      ctxFake(configFormsFake(formMirrorOf(undefined))),
+      slots,
     )
     expect(receivers).toEqual([slots])
     warn.mockRestore()
@@ -442,15 +435,29 @@ describe('registerDefaultAgentOptionsSection（注册装配）', () => {
 // ── subject 门控（detail.section list slot 消费契约） ──────
 
 describe('DefaultAgentOptionsSection（subject 门控）', () => {
+  interface SectionSubject {
+    readonly kind?: string
+    readonly id?: string
+    readonly pkg?: {
+      readonly name?: string
+      readonly rows?: readonly {
+        readonly rowId?: string
+        readonly moduleName?: string
+        readonly enabled?: boolean
+      }[]
+    }
+    readonly row?: {
+      readonly rowId?: string
+      readonly moduleName?: string
+    }
+  }
+
   const renderSection = (
-    subject: unknown,
+    subject: SectionSubject | undefined,
     form: ConfigFormMirror | undefined = formMirrorOf(undefined),
   ): string =>
     renderToStaticMarkup(
-      createElement(DefaultAgentOptionsSection, {
-        subject: subject as { kind: string; pkg: { name: string } },
-        form,
-      }),
+      createElement(DefaultAgentOptionsSection, { subject, form }),
     )
 
   it('本包 bundle subject：渲染面板（ready 形态）', () => {
@@ -603,10 +610,14 @@ describe('draftFoldOnRevision（快照换代 × 在输编辑）', () => {
 // ── experts.<实例ID> 条目写缝装配（bug 5cf9768e：Dialog 保存写径生产注入） ──
 
 describe('expertsConfigWriteOf（experts 条目写缝生产装配）', () => {
+  type ConfigSetPayload = Parameters<ConfigFormMirror['set']>[1]
+
   const mirrorOf = (
     experts: Readonly<Record<string, ExpertsConfigEntry>>,
-    setImpl: (field: string, value: unknown) => Promise<boolean> = async () =>
-      true,
+    setImpl: (
+      field: string,
+      value: ConfigSetPayload,
+    ) => Promise<boolean> = async () => true,
   ): ConfigFormMirror => ({
     getSnapshot: () => ({
       status: 'ready',
@@ -627,7 +638,7 @@ describe('expertsConfigWriteOf（experts 条目写缝生产装配）', () => {
   })
 
   it('现读 experts 映射浅合并本条目：disabled/skills 位保留，agentOptions/tools 整组替换（补丁缺键 = 位摘除）', async () => {
-    const sets: [string, unknown][] = []
+    const sets: [string, ConfigSetPayload][] = []
     const forms = {
       get: (ns: string) =>
         ns === 'expert-squad'
@@ -658,7 +669,7 @@ describe('expertsConfigWriteOf（experts 条目写缝生产装配）', () => {
   })
 
   it('disabled 三态·false = 位摘除（启用 = 键归缺，prior 禁用位不残留）', async () => {
-    const sets: [string, unknown][] = []
+    const sets: [string, ConfigSetPayload][] = []
     const forms = {
       get: (ns: string) =>
         ns === 'expert-squad'
@@ -678,7 +689,7 @@ describe('expertsConfigWriteOf（experts 条目写缝生产装配）', () => {
   })
 
   it('disabled 三态·undefined = 补丁未触碰，保留 prior 位', async () => {
-    const sets: [string, unknown][] = []
+    const sets: [string, ConfigSetPayload][] = []
     const forms = {
       get: (ns: string) =>
         ns === 'expert-squad'
@@ -697,7 +708,7 @@ describe('expertsConfigWriteOf（experts 条目写缝生产装配）', () => {
   })
 
   it('namespace 候选序回退（dsh-forge-expert-squad）；整字段 set 写 experts 映射', async () => {
-    const sets: [string, unknown][] = []
+    const sets: [string, ConfigSetPayload][] = []
     const forms = {
       get: (ns: string) =>
         ns === 'dsh-forge-expert-squad'
@@ -738,7 +749,7 @@ describe('expertsConfigWriteOf（experts 条目写缝生产装配）', () => {
   it('bug 3711d0e3：候选 ns 恒拒 = fall-through 下一候选写成功（真机 preset 组合残留影子 ns——重试耗尽不即抛）', async () => {
     vi.useFakeTimers()
     try {
-      const sets: [string, unknown][] = []
+      const sets: [string, ConfigSetPayload][] = []
       const forms = {
         get: (ns: string) =>
           ns === 'expert-squad'
@@ -783,7 +794,7 @@ describe('expertsConfigWriteOf（experts 条目写缝生产装配）', () => {
     vi.useFakeTimers()
     try {
       let calls = 0
-      const sets: [string, unknown][] = []
+      const sets: [string, ConfigSetPayload][] = []
       let experts: Record<string, ExpertsConfigEntry> = {
         'k#1': { disabled: true },
       }
@@ -796,7 +807,7 @@ describe('expertsConfigWriteOf（experts 条目写缝生产装配）', () => {
             writable: true,
           }),
           subscribe: () => () => undefined,
-          set: async (field: string, value: unknown) => {
+          set: async (field: string, value: ConfigSetPayload) => {
             calls += 1
             if (calls === 1) return false // 首写命中热重载窗口被拒
             sets.push([field, value])

@@ -8,10 +8,21 @@
 
 import { describe, expect, it } from 'vitest'
 import { summonOpenerOf } from '../ui/index.js'
-import type { SummonWorkspaceRow } from '../ui/panel/summon-session.js'
+import type {
+  SummonPresetSelectResult,
+  SummonWorkspaceRow,
+} from '../ui/panel/summon-session.js'
 import type { ReflectService } from '../ui/shared/client-seams.js'
 
 const ROW: SummonWorkspaceRow = { workspaceId: 'ws-1', path: 'Z:/proj/demo' }
+
+interface AgentPresetsNamespace {
+  select(
+    this: AgentPresetsNamespace,
+    sessionId: string,
+    presetId: string,
+  ): Promise<SummonPresetSelectResult>
+}
 
 /** 官方服务镜像：方法体真实消费 this（与官方 openWorkspace 首行 this.ctx.layout 同形）。 */
 function officialUiWorkspaceLike() {
@@ -34,7 +45,11 @@ function officialAgentPresetsLike() {
   // reflect.get("remote") 返回 remote 命名空间本体（agentPresets 直挂其上——官方形状）。
   return {
     agentPresets: {
-      select(this: unknown, _sessionId: string, presetId: string) {
+      select(
+        this: AgentPresetsNamespace,
+        _sessionId: string,
+        presetId: string,
+      ) {
         // this 依赖形态在场（官方 select 消费 this 面同险）；本断言聚焦 receiver 保持
         if (this === undefined) throw new TypeError('select unbound')
         return Promise.resolve({ ok: true, value: presetId } as const)
@@ -73,7 +88,7 @@ describe('summonOpenerOf 装配保 receiver（bug 9d9d1bd3——this 脱绑寻�
     const presetNs = remote.agentPresets
     let receivedThisIsNamespace = false
     presetNs.select = function (
-      this: unknown,
+      this: AgentPresetsNamespace,
       _sessionId: string,
       presetId: string,
     ) {

@@ -12,7 +12,13 @@
 import { describe, expect, it, vi } from 'vitest'
 import { ToolArgsError } from '@deepseek-ai/dsh-tools'
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
-import type { SubagentActivationSpec } from '@deepseek-ai/dsh-subagent'
+import type {
+  SubagentActivation,
+  SubagentActivationSpec,
+  SubagentResult,
+} from '@deepseek-ai/dsh-subagent'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import type { ToolsSchemasReader } from '@dsh-forge/lib-api/tool-projection'
 import {
   createExpertTools,
   type ExpertToolDefinition,
@@ -28,48 +34,47 @@ import type {
   ExpertsRegistry,
   ExpertsService,
 } from '../host/registry.js'
-import type { AgentPresetsFace, SkillsListFace } from '../host/tools.js'
+import type { SkillsListFace } from '../host/tools.js'
 
 // ---------------------------------------------------------------------------
 // 夹具：依赖缝 spy（前置校验拒绝 ⇒ 内层依赖零触达）
 // ---------------------------------------------------------------------------
 
+const FAKE_RESULT: SubagentResult = {
+  output: [],
+  stopReason: 'completed',
+}
+
 /** registry 依赖缝 spy：refresh/list/setEnabled 全 vi.fn（取数返回空册——若被触达即暴露）。 */
-function makeRegistrySpy() {
-  const registry = {
-    refresh: vi.fn(async () => {}),
-    list: vi.fn(() => [] as ExpertEntry[]),
-    setEnabled: vi.fn(async () => {}),
-  }
-  return registry as unknown as ExpertsRegistry & {
-    refresh: ReturnType<typeof vi.fn>
-    list: ReturnType<typeof vi.fn>
-    setEnabled: ReturnType<typeof vi.fn>
+function makeRegistrySpy(): Pick<
+  ExpertsRegistry,
+  'refresh' | 'list' | 'setEnabled'
+> {
+  return {
+    refresh: vi.fn(async (): Promise<void> => {}),
+    list: vi.fn((): ExpertEntry[] => []),
+    setEnabled: vi.fn(async (): Promise<void> => {}),
   }
 }
 
 /** tools.ts 八员夹具（registry 全 spy；toolsSchemas/skills 同 spy——任一被触达即暴露）。 */
-function makeToolsSpy(): {
-  tools: Record<string, ExpertToolDefinition>
-  registry: ReturnType<typeof makeRegistrySpy>
-  toolsSchemas: ReturnType<typeof vi.fn>
-  skillsList: ReturnType<typeof vi.fn>
-} {
+function makeToolsSpy() {
   const registry = makeRegistrySpy()
-  const toolsSchemas = vi.fn(() => undefined)
+  const toolsSchemas = vi.fn(
+    (_scope?: Parameters<ToolsSchemasReader>[0]) => undefined,
+  )
   const skillsList = vi.fn(async () => [])
   const deps: ExpertToolsDeps = {
-    registry,
+    registry: registry as ExpertsRegistry,
     userRoot: () => 'Z:\\unused-prevalidate',
-    toolsSchemas: toolsSchemas as never,
-    skills: () => ({ list: skillsList }) as SkillsListFace,
-    agentPresets: () =>
-      ({
-        list: async () => [],
-        acquireScope: async (): Promise<never> => {
-          throw new Error('agentPresets scope not exercised in this test')
-        },
-      }) as AgentPresetsFace,
+    toolsSchemas,
+    skills: () => ({ list: skillsList }) satisfies SkillsListFace,
+    agentPresets: () => ({
+      list: async () => [],
+      acquireScope: async (): Promise<never> => {
+        throw new Error('agentPresets scope not exercised in this test')
+      },
+    }),
   }
   const tools = Object.fromEntries(
     createExpertTools(deps).map((t) => [t.name, t]),
@@ -80,14 +85,24 @@ function makeToolsSpy(): {
 /** 委派路径 fake 正门（dispatch.test.ts 同型——startActivation spy 零调用即未触达）。 */
 function makeDelegateSpy() {
   const registry: ExpertsService = {
-    get: () => undefined as never,
+    get: () => {
+      throw new Error('registry.get not exercised in this test')
+    },
     list: () => [],
     registerRoot: () => {},
     setEnabled: async () => {},
   }
   const startActivation = vi.fn(async (spec: SubagentActivationSpec) => {
     void spec
-    return { childId: 'child-1', messageId: 'msg-1' } as never
+    const messageId = 'msg-1' as NonNullable<SubagentActivation['messageId']>
+    const activation: SubagentActivation & { messageId: typeof messageId } = {
+      childId: SessionId('child-1'),
+      name: 'child-1',
+      messageId,
+      result: Promise.resolve(FAKE_RESULT),
+      dispose: async () => undefined,
+    }
+    return activation
   })
   const subagents: SubagentsStartFace = { startActivation }
   const tool = createDelegateExpertTool({

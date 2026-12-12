@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import * as React from 'react'
 import * as jsxRuntime from 'react/jsx-runtime'
+import type { ClientPluginCtx } from '../ui/shared/client-seams.js'
 
 /**
  * 浏览器半装载契约守卫（dsh-client-modules，官方 clientBundle 生成形状——
@@ -23,28 +24,48 @@ const pkgDir = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const bundlePath = resolve(pkgDir, 'dist/client.js')
 const PLUGIN_ID = '@dsh-forge/expert-squad'
 
-interface Registration {
-  id?: unknown
-  factory?: unknown
+type SeedRequire = (
+  spec: string,
+) => typeof React | typeof jsxRuntime | undefined
+
+interface ClientBundleExports {
+  readonly expertSquadClient?: {
+    readonly inject?: readonly string[]
+    readonly apply?: (ctx: ClientPluginCtx) => void
+  }
+}
+
+interface BundleRegistration {
+  readonly id?: string
+  readonly factory?: (require: SeedRequire) => ClientBundleExports
+}
+
+interface BundleLoader {
+  load(registration: BundleRegistration): void
 }
 
 /** 按 classic <script> 语义求值产物（间接 eval = 全局作用域，非模块），捕获注册。 */
-function evalBundleAsClassicScript(): Registration[] {
-  const registrations: Registration[] = []
-  const globals = globalThis as typeof globalThis & Record<string, unknown>
+function evalBundleAsClassicScript(): BundleRegistration[] {
+  const registrations: BundleRegistration[] = []
+  const globals = globalThis as typeof globalThis & {
+    __ModuleLoader__?: BundleLoader
+  }
   const previousLoader = globals.__ModuleLoader__
   // Node 求值环境无 window——classic <script> 语义里 window 即全局对象，别名补齐
   const previousWindow = globals.window
-  ;(globals as Record<string, unknown>).window = globals
-  globals.__ModuleLoader__ = {
-    load: (r: Registration) => registrations.push(r),
+  const loader: BundleLoader = {
+    load: (registration: BundleRegistration) =>
+      registrations.push(registration),
   }
+  Object.assign(globals, { window: globals, __ModuleLoader__: loader })
   try {
     // eslint-disable-next-line no-eval -- 求值产物本身即测试目的（classic <script> 语义模拟）
     ;(0, eval)(readFileSync(bundlePath, 'utf8'))
   } finally {
-    globals.__ModuleLoader__ = previousLoader
-    globals.window = previousWindow
+    Object.assign(globals, {
+      window: previousWindow,
+      __ModuleLoader__: previousLoader,
+    })
   }
   return registrations
 }
@@ -60,7 +81,7 @@ describe('client bundle 装载契约（官方 clientBundle 配方四断言）', 
   it('工厂可物化——react 经种子 require 解析，返回 client face 组合 apply', () => {
     const [registration] = evalBundleAsClassicScript()
     const requested: string[] = []
-    const seedRequire = (spec: string): unknown => {
+    const seedRequire: SeedRequire = (spec: string) => {
       requested.push(spec)
       if (spec === 'react') return React
       if (spec === 'react/jsx-runtime') return jsxRuntime
@@ -68,18 +89,14 @@ describe('client bundle 装载契约（官方 clientBundle 配方四断言）', 
       if (spec === '@deepseek-ai/dsh-client-ui-primitives') return undefined
       throw new Error(`种子表之外的 require: ${spec}`)
     }
-    const exports = (
-      registration!.factory as (
-        req: (s: string) => unknown,
-      ) => Record<string, unknown>
-    )(seedRequire)
+    const exports = registration!.factory!(seedRequire)
     // 外置守卫：factory 物化期任何 require 都必须落在种子表内（seedRequire 对表外
     // 规格抛错）——react 实现被内联成第二副本会使 shell 渲染树组件 hooks 读到
     // 另一副本的 dispatcher（Invalid hook call）。当前 client face 为纯逻辑接线
     // （slots.inject(main) 挂载缝）、运行期零平台 require（scripts/bundle.config.mjs
     // 平台基线外置表注释）。
     expect(Array.isArray(requested)).toBe(true)
-    const face = exports.expertSquadClient as { apply?: unknown }
+    const face = exports.expertSquadClient
     expect(face).toBeTypeOf('object')
     expect(
       face?.apply,

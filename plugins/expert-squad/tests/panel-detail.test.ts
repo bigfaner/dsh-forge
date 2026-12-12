@@ -1,4 +1,4 @@
-// panel 详情 Dialog 单测（ui-design F2 查看/编辑双模式）：纯逻辑面（校验/multi-select/
+﻿// panel 详情 Dialog 单测（ui-design F2 查看/编辑双模式）：纯逻辑面（校验/multi-select/
 // Markdown 分块）+ ExpertDetailController 状态机（保存/启停/取消流）+ SSR 静态标记
 // 逐位断言（查看态分段/编辑态字段/双模式切换件）+ 列表 patchEntry 卡片即时同步。
 
@@ -21,6 +21,7 @@ import {
   validateDraft,
   type ExpertDraft,
   type ExpertWireDraft,
+  type ExpertsEntryPatch,
 } from '../ui/panel/detail-logic.js'
 import {
   ExpertDetailController,
@@ -106,37 +107,42 @@ describe('detail-logic 校验（F2 保存门）', () => {
 
 describe('defaultCatalogProbe（bug c19eb719：候选条目双形状容缺）', () => {
   it('新宿主条目形状 {name, source} 与旧宿主纯字符串数组均解析（旧形态无来源标注）；非法 = 容缺', async () => {
-    const stub = (payload: unknown): void => {
+    const stub = (body: string): void => {
       vi.stubGlobal(
         'fetch',
-        vi.fn(
-          async () => new Response(JSON.stringify(payload), { status: 200 }),
-        ),
+        vi.fn(async () => new Response(body, { status: 200 })),
       )
     }
     try {
-      stub({
-        tools: [
-          { name: 'read', source: 'global' },
-          { name: 'pwsh', source: 'expedition' },
-        ],
-      })
+      stub(
+        JSON.stringify({
+          tools: [
+            { name: 'read', source: 'global' },
+            { name: 'pwsh', source: 'expedition' },
+          ],
+        }),
+      )
       expect(await defaultCatalogProbe()).toEqual({
         tools: [
           { name: 'read', source: 'global' },
           { name: 'pwsh', source: 'expedition' },
         ],
       })
-      stub({ tools: ['read', 'edit'], skills: [{ name: 'review' }] })
+      stub(
+        JSON.stringify({
+          tools: ['read', 'edit'],
+          skills: [{ name: 'review' }],
+        }),
+      )
       expect(await defaultCatalogProbe()).toEqual({
         tools: [{ name: 'read' }, { name: 'edit' }],
         skills: [{ name: 'review' }],
       })
-      stub({ tools: [42] })
+      stub(JSON.stringify({ tools: [42] }))
       expect(await defaultCatalogProbe()).toBeUndefined()
-      stub({ tools: 'junk' })
+      stub(JSON.stringify({ tools: 'junk' }))
       expect(await defaultCatalogProbe()).toBeUndefined()
-      stub('garbage')
+      stub(JSON.stringify('garbage'))
       expect(await defaultCatalogProbe()).toBeUndefined()
     } finally {
       vi.unstubAllGlobals()
@@ -337,7 +343,7 @@ describe('ExpertDetailController（F2 双模式状态机）', () => {
   })
 
   it('启停（bug 950b845c）：写 experts.<实例ID>.disabled 位（来源级）→ 专家换新 + Toast', async () => {
-    const writes: [string, unknown][] = []
+    const writes: [string, ExpertsEntryPatch][] = []
     const ctl = new ExpertDetailController({
       update: async () => entry(),
       writeExpertsConfig: async (instanceId, patch) => {
@@ -789,22 +795,22 @@ describe('experts 条目写径（1.5：Agent选项+工具写 experts，内容不
       configKeyOf(
         entry({
           instanceId: '@dsh-forge/task-loop#code-reviewer',
-        } as Partial<ExpertView> as ExpertView),
+        }),
       ),
     ).toBe('@dsh-forge/task-loop#code-reviewer')
     expect(configKeyOf(entry())).toBeUndefined()
   })
 
   it('保存（配置缝在场）：内容半 update 不带路由 + 配置半写 experts.<实例ID>；专家态补折', async () => {
-    const updates: unknown[] = []
-    const writes: [string, unknown][] = []
+    const updates: ExpertWireDraft[] = []
+    const writes: [string, ExpertsEntryPatch][] = []
     const ctl = new ExpertDetailController({
       update: async (_name, draft) => {
         updates.push(draft)
         // 回包 = 换新视图（registry.refresh 后 list 透出，恒携 instanceId）
         return entry({
           instanceId: '@dsh-forge/task-loop#code-reviewer',
-        } as Partial<ExpertView> as ExpertView)
+        })
       },
       writeExpertsConfig: async (instanceId, patch) => {
         writes.push([instanceId, patch])
@@ -813,7 +819,7 @@ describe('experts 条目写径（1.5：Agent选项+工具写 experts，内容不
     ctl.open(
       entry({
         instanceId: '@dsh-forge/task-loop#code-reviewer',
-      } as Partial<ExpertView> as ExpertView),
+      }),
     )
     ctl.startEdit()
     // 内容半脏（岗位改动）→ update 档案径照常；路由半照写配置条目
@@ -847,7 +853,7 @@ describe('experts 条目写径（1.5：Agent选项+工具写 experts，内容不
 
   it('bug 7ca12bc8：纯路由保存（内置 plugin）→ update 不被调用、来源保持内置、仅配置写', async () => {
     let updates = 0
-    const writes: [string, unknown][] = []
+    const writes: [string, ExpertsEntryPatch][] = []
     const ctl = new ExpertDetailController({
       update: async () => {
         updates += 1
@@ -888,13 +894,13 @@ describe('experts 条目写径（1.5：Agent选项+工具写 experts，内容不
   })
 
   it('保存（配置缝在场，bug 66908627）：update 回包实例 ID 漂移（内置被 user 层副本遮蔽）→ 配置写键随换新视图', async () => {
-    const writes: [string, unknown][] = []
+    const writes: [string, ExpertsEntryPatch][] = []
     const ctl = new ExpertDetailController({
       // 内置专家编辑：内容半 update 生成 user 层档案副本 + refresh → 回包实例 ID 已漂移
       update: async () =>
         entry({
           instanceId: 'layer:user#code-reviewer',
-        } as Partial<ExpertView> as ExpertView),
+        }),
       writeExpertsConfig: async (instanceId, patch) => {
         writes.push([instanceId, patch])
       },
@@ -902,7 +908,7 @@ describe('experts 条目写径（1.5：Agent选项+工具写 experts，内容不
     ctl.open(
       entry({
         instanceId: '@dsh-forge/task-loop#code-reviewer',
-      } as Partial<ExpertView> as ExpertView),
+      }),
     )
     ctl.startEdit()
     // 内容半脏（岗位改动）→ update 发生，回包实例 ID 漂移；配置写键随换新视图
@@ -925,7 +931,7 @@ describe('experts 条目写径（1.5：Agent选项+工具写 experts，内容不
   })
 
   it('保存（配置缝在场）：清空路由 → experts 条目键归缺（回退档案值），档案载荷不带路由', async () => {
-    const writes: unknown[] = []
+    const writes: ExpertsEntryPatch[] = []
     const ctl = new ExpertDetailController({
       update: async () =>
         entry({
@@ -942,7 +948,7 @@ describe('experts 条目写径（1.5：Agent选项+工具写 experts，内容不
         instanceId: 'layer:project#code-reviewer',
         provider: 'deepseek',
         model: 'reasoner',
-      } as Partial<ExpertView> as ExpertView),
+      }),
     )
     ctl.startEdit()
     ctl.setField('provider', '')
@@ -1067,8 +1073,8 @@ describe('字段归属矩阵（bug 7ca12bc8）：逐字段单独改动 × origin
 
     for (const { field, mutate, half } of CASES) {
       it(`[${field} × ${origin}] ${half}`, async () => {
-        const updates: unknown[] = []
-        const writes: [string, unknown][] = []
+        const updates: { name: string; draft: ExpertWireDraft }[] = []
+        const writes: [string, ExpertsEntryPatch][] = []
         // 内容半脏时 update 回包 = 内置升级 user 层副本（origin 翻用户）；user 层原地写
         const ctl = new ExpertDetailController({
           update: async (name, draft) => {
@@ -1107,10 +1113,9 @@ describe('字段归属矩阵（bug 7ca12bc8）：逐字段单独改动 × origin
         // ① update 是否被调用：仅内容半改动调用；纯路由改动跳过（档案零改动）
         expect(updates).toHaveLength(half === 'content' ? 1 : 0)
         if (half === 'content') {
-          const payload = (updates[0] as { draft: Record<string, unknown> })
-            .draft
+          const payload = updates[0]!.draft
           // ② update 载荷 = 内容半 + 档案现值透传；配置半不入档案载荷
-          expect(payload[field]).toBeDefined()
+          expect(payload[field as keyof ExpertWireDraft]).toBeDefined()
           expect('provider' in payload).toBe(false)
           expect('model' in payload).toBe(false)
           expect('reasoning' in payload).toBe(false)
@@ -1143,8 +1148,8 @@ describe('字段归属矩阵（bug 7ca12bc8）：逐字段单独改动 × origin
   }
 
   it('[name × *] 不可写（身份键）：寻址键恒档案名，不入任何写径载荷', async () => {
-    const updates: unknown[] = []
-    const writes: [string, unknown][] = []
+    const updates: { name: string; draft: ExpertWireDraft }[] = []
+    const writes: [string, ExpertsEntryPatch][] = []
     const ctl = new ExpertDetailController({
       update: async (name, draft) => {
         updates.push({ name, draft })
@@ -1162,7 +1167,7 @@ describe('字段归属矩阵（bug 7ca12bc8）：逐字段单独改动 × origin
     // 草稿无 name 字段（身份键不入草稿）——内容改动保存，寻址键恒原名
     ctl.setField('title', '首席评审')
     await ctl.save()
-    expect((updates[0] as { name: string }).name).toBe('code-reviewer')
+    expect(updates[0]!.name).toBe('code-reviewer')
     expect(JSON.stringify(updates[0])).toContain('"name":"code-reviewer"')
     expect(writes).toEqual([['layer:user#code-reviewer', CONFIG_BASE_PATCH]])
     expect(JSON.stringify(writes[0]?.[1])).not.toContain('"name"')
@@ -1170,7 +1175,7 @@ describe('字段归属矩阵（bug 7ca12bc8）：逐字段单独改动 × origin
 
   it('[全零差异 × *] 内容半与路由半均零改动 = 零 update + 仅配置写（原值回写）', async () => {
     let updates = 0
-    const writes: [string, unknown][] = []
+    const writes: [string, ExpertsEntryPatch][] = []
     const ctl = new ExpertDetailController({
       update: async () => {
         updates += 1
@@ -1204,9 +1209,9 @@ describe('writeExpertsConfig 生产装配缝（bug 5cf9768e）', () => {
   })
 
   it('保存分流（缝注入后不再走降级支）：update 载荷不带路由 + 写 experts.<实例ID>', async () => {
-    const writes: [string, unknown][] = []
+    const writes: [string, ExpertsEntryPatch][] = []
     const fetchMock = vi.fn(
-      async (input: unknown, _init?: { body?: unknown }) => {
+      async (input: RequestInfo | URL, _init?: RequestInit) => {
         if (String(input) === '/api/expert-squad/update') {
           return new Response(
             JSON.stringify(
@@ -1595,14 +1600,14 @@ describe('MultiSelect 开合交互（原型 mountMsel 语义：默认收起 + bo
     const doc = {
       addEventListener: (
         type: string,
-        _fn: unknown,
+        _fn: (event: { target?: EventTarget | null }) => void,
         capture: boolean,
       ): void => {
         registered.push({ type, capture })
       },
       removeEventListener: (
         type: string,
-        _fn: unknown,
+        _fn: (event: { target?: EventTarget | null }) => void,
         capture: boolean,
       ): void => {
         removed.push({ type, capture })
@@ -1633,7 +1638,8 @@ describe('MultiSelect 开合交互（原型 mountMsel 语义：默认收起 + bo
       removeEventListener: (): void => undefined,
     }
     const root = {
-      contains: (target: unknown): boolean => target === inRootTarget,
+      contains: (target: EventTarget | null): boolean =>
+        target === inRootTarget,
     }
     let open = true
     attachMselCollapse(

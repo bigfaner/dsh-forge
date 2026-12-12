@@ -376,13 +376,19 @@ describe('面板工具行配置跳转按钮', () => {
 
 // ── 配置跳转导航（官方设置壳 DOM 缝：设置触发钮 → 「内置插件」分区 → 本插件 tab）──
 describe('openPluginConfigTab 导航序列', () => {
-  function fakeDoc(nodes: Record<string, Array<Record<string, unknown>>>) {
+  interface FakeNode {
+    name: string
+    text: string
+    on?: { click?: () => void }
+  }
+
+  function fakeDoc(nodes: Record<string, FakeNode[]>) {
     const clicks: string[] = []
-    const make = (node: Record<string, unknown>) => ({
-      textContent: node.text as string,
+    const make = (node: FakeNode) => ({
+      textContent: node.text,
       click: () => {
-        clicks.push(node.name as string)
-        ;(node.on as { click?: () => void } | undefined)?.click?.()
+        clicks.push(node.name)
+        node.on?.click?.()
       },
     })
     const doc = {
@@ -400,20 +406,20 @@ describe('openPluginConfigTab 导航序列', () => {
       button: [{ name: 'nav', text: '内置插件' }],
       '[role="tab"]': [{ name: 'tab', text: '默认 Agent 选项' }],
     })
-    openPluginConfigTab(a.doc as unknown as Document, immediate)
+    openPluginConfigTab(a.doc, immediate)
     expect(a.clicks).toEqual(['trigger', 'nav', 'tab'])
 
     const b = fakeDoc({
       '[aria-label="设置"]': [{ name: 'trigger', text: '设置' }],
       button: [{ name: 'nav', text: '内置插件' }],
     })
-    openPluginConfigTab(b.doc as unknown as Document, immediate)
+    openPluginConfigTab(b.doc, immediate)
     expect(b.clicks).toEqual(['trigger', 'nav'])
   })
 
   it('设置触发钮缺席（宿主未组 settings 域）= 静默不动作', () => {
     const a = fakeDoc({})
-    openPluginConfigTab(a.doc as unknown as Document, () => undefined)
+    openPluginConfigTab(a.doc, () => undefined)
     expect(a.clicks).toEqual([])
   })
 })

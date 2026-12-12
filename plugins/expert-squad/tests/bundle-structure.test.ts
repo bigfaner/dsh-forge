@@ -16,7 +16,7 @@ const pkg = JSON.parse(
     bundle?: { patch?: string }
     client?: { platform?: string; inject?: readonly string[] }
   }
-  exports?: Record<string, unknown>
+  exports?: { './client'?: { types?: string; default?: string } }
   peerDependencies?: Record<string, string>
   dependencies?: Record<string, string>
   devDependencies?: Record<string, string>
