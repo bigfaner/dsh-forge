@@ -151,5 +151,4 @@ export type {
   MermaidToolDefinition,
   ToolRegisterFace,
   ToolExecFace,
-  ToolSessionFace,
 } from './faces.js'

@@ -364,7 +364,7 @@
     "plugins/markdown-kit/host/convert/errors.ts": 6,
     "plugins/markdown-kit/host/convert/index.ts": 28,
     "plugins/markdown-kit/host/convert/pdf.ts": 13,
-    "plugins/markdown-kit/host/faces.ts": 28,
+    "plugins/markdown-kit/host/faces.ts": 17,
     "plugins/markdown-kit/host/index.ts": 13,
     "plugins/markdown-kit/host/outline/index.ts": 27,
     "plugins/markdown-kit/host/tools/convert-document.ts": 31,

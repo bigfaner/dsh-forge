@@ -6,34 +6,24 @@
 //     输出旁 assets/ 并改写引用为相对路径（非 base64、非 docx 内部路径）；
 //   discard——同回调恒返空 src，转换后剥除空图引用（零图片落盘）。
 import * as mammothModule from 'mammoth'
+import type mammothDefault from 'mammoth'
 import { ConvertDocumentError, isConvertDocumentError } from './errors.js'
 
-/** mammoth 最小消费面（结构化窄面——真实现结构兼容，库类型漂移不外溢） */
-interface MammothImage {
-  read(): Promise<Buffer>
-  contentType?: string
-}
-
-interface MammothLike {
+// mammoth 官方类型缺 convertToMarkdown 声明（运行期存在——lib/index.js exports 实证）
+// ——消费窄面补齐该成员（入参复用库内 convertToHtml 同源类型）。
+type Mammoth = typeof mammothDefault
+interface MammothWithMarkdown extends Mammoth {
   convertToMarkdown(
-    input: { buffer: Buffer },
-    options?: {
-      /** 图片转换缝（mammoth options.convertImage——imgElement 产物） */
-      convertImage?: unknown
-    },
-  ): Promise<{ value: string; messages?: { message?: string }[] }>
-  images: {
-    imgElement(
-      convert: (image: MammothImage) => Promise<{ src: string }>,
-    ): unknown
-  }
+    input: Parameters<Mammoth['convertToHtml']>[0],
+    options?: Parameters<Mammoth['convertToHtml']>[1],
+  ): Promise<{ value: string }>
 }
 
 // CJS 互操作鲁棒形态：mammoth 为 CJS 包——esbuild bundle（esm）与 vite/ Node 直载的
 // default 形态不同（bundle 态 default=module.exports、部分加载器 default 缺名）；
 // namespace + default 兜底双态收敛，加载器差异不再外溢到消费面。
-const mammothLike = ((mammothModule as { default?: unknown }).default ??
-  mammothModule) as unknown as MammothLike
+const mammoth: MammothWithMarkdown = (mammothModule.default ??
+  mammothModule) as MammothWithMarkdown
 
 /** content-type → 图片扩展名（assets 命名面；未知类型归 .png 兜底——mammoth 侧原样字节） */
 function extOfContentType(contentType: string | undefined): string {
@@ -76,7 +66,7 @@ export async function convertDocxToMarkdown(
   options: DocxConvertOptions,
 ): Promise<DocxConvertOutcome> {
   let imagesHandled = 0
-  const imgElement = mammothLike.images.imgElement(async (image) => {
+  const imgElement = mammoth.images.imgElement(async (image) => {
     imagesHandled += 1
     if (options.images === 'discard') return { src: '' }
     const src = options.writeAsset
@@ -87,9 +77,9 @@ export async function convertDocxToMarkdown(
       : ''
     return { src }
   })
-  let result: { value: string }
+  let result: Awaited<ReturnType<typeof mammoth.convertToMarkdown>>
   try {
-    result = await mammothLike.convertToMarkdown(
+    result = await mammoth.convertToMarkdown(
       { buffer },
       { convertImage: imgElement },
     )

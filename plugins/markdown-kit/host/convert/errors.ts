@@ -20,12 +20,16 @@ export class ConvertDocumentError extends Error {
 }
 
 /** typed error 判别（结构面宽松自证——跨序列化附载后仍可识别） */
-export function isConvertDocumentError(e: unknown): e is ConvertDocumentError {
+export function isConvertDocumentError<E>(
+  e: E | ConvertDocumentError,
+): e is ConvertDocumentError {
   return (
     e instanceof ConvertDocumentError ||
     (typeof e === 'object' &&
       e !== null &&
-      (e as { name?: unknown }).name === 'ConvertDocumentError' &&
-      typeof (e as { code?: unknown }).code === 'string')
+      'name' in e &&
+      'code' in e &&
+      e.name === 'ConvertDocumentError' &&
+      typeof e.code === 'string')
   )
 }

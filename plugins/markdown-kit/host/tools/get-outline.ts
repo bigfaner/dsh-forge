@@ -49,13 +49,17 @@ export class GetOutlineError extends Error {
 }
 
 /** typed error 判别（结构面宽松自证——跨序列化附载后仍可识别） */
-export function isGetOutlineError(e: unknown): e is GetOutlineError {
+export function isGetOutlineError<E>(
+  e: E | GetOutlineError,
+): e is GetOutlineError {
   return (
     e instanceof GetOutlineError ||
     (typeof e === 'object' &&
       e !== null &&
-      (e as { name?: unknown }).name === 'GetOutlineError' &&
-      typeof (e as { code?: unknown }).code === 'string')
+      'name' in e &&
+      'code' in e &&
+      e.name === 'GetOutlineError' &&
+      typeof e.code === 'string')
   )
 }
 

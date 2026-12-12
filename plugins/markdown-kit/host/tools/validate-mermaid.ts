@@ -12,7 +12,9 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import {
   defineTool,
+  type InferArgs,
   type InferValue,
+  type ParameterSchemaSpec,
   type ValueSchemaSpec,
 } from '@deepseek-ai/dsh-tools'
 import type { MermaidToolDefinition, TextContentBlock } from '../faces.js'
@@ -49,50 +51,61 @@ export class ValidateMermaidError extends Error {
 }
 
 /** typed error 判别（结构面宽松自证——跨序列化附载后仍可识别） */
-export function isValidateMermaidError(e: unknown): e is ValidateMermaidError {
+export function isValidateMermaidError<E>(
+  e: E | ValidateMermaidError,
+): e is ValidateMermaidError {
   return (
     e instanceof ValidateMermaidError ||
     (typeof e === 'object' &&
       e !== null &&
-      (e as { name?: unknown }).name === 'ValidateMermaidError' &&
-      typeof (e as { code?: unknown }).code === 'string')
+      'name' in e &&
+      'code' in e &&
+      e.name === 'ValidateMermaidError' &&
+      typeof e.code === 'string')
   )
 }
 
 /** format 受控词表（auto = 首行头词机械探测不经 LLM） */
 const FORMAT_VOCABULARY = ['auto', 'mermaid'] as const
 
-/** agent 面参数（source/docRel 双模互斥——恰一在场） */
-export interface ValidateMermaidToolArgs {
-  readonly source?: string
-  readonly docRel?: string
-  readonly format?: (typeof FORMAT_VOCABULARY)[number]
-}
+/** 参数作者方言（defineTool 唯一真源——词表/双模互斥方言外约束留在 parseValidateMermaidArgs） */
+const VALIDATE_MERMAID_PARAMETERS = {
+  source: {
+    type: 'string',
+    description:
+      'Raw mermaid diagram text to validate (single diagram). Mutually exclusive with docRel.',
+  },
+  docRel: {
+    type: 'string',
+    description:
+      'Document path relative to the workspace root; every ```mermaid fence in it is verdicted. Mutually exclusive with source.',
+  },
+  format: {
+    type: 'string',
+    description: `Engine override; omit for auto head-word detection. One of [${FORMAT_VOCABULARY.join(', ')}].`,
+  },
+} as const satisfies ParameterSchemaSpec
 
-/** 参数防御性收窄（形状 + 双模互斥全在此一步——plugin-forge-spec args.ts 同法） */
+export type ValidateMermaidToolArgs = InferArgs<
+  typeof VALIDATE_MERMAID_PARAMETERS
+>
+
+/** 方言外约束收窄（双模互斥恰一在场 + format 词表——形状归官方前置校验） */
 export function parseValidateMermaidArgs(
-  args: unknown,
+  args: ValidateMermaidToolArgs,
 ): ValidateMermaidToolArgs {
-  if (typeof args !== 'object' || args === null) {
-    throw new ValidateMermaidError(
-      'ERR_INVALID_ARGS',
-      `${MERMAID_TOOL_NAME}: arguments must be an object`,
-    )
-  }
-  const a = args as Record<string, unknown>
-  const optionalString = (key: string): string | undefined => {
-    const v = a[key]
-    if (v === undefined || v === '') return undefined
-    if (typeof v !== 'string') {
+  const optionalString = <V>(value: V, key: string): string | undefined => {
+    if (value === undefined || value === '') return undefined
+    if (typeof value !== 'string') {
       throw new ValidateMermaidError(
         'ERR_INVALID_ARGS',
         `${MERMAID_TOOL_NAME}: ${key} must be a string`,
       )
     }
-    return v
+    return value
   }
-  const source = optionalString('source')
-  const docRel = optionalString('docRel')
+  const source = optionalString(args.source, 'source')
+  const docRel = optionalString(args.docRel, 'docRel')
   if (source !== undefined && docRel !== undefined) {
     throw new ValidateMermaidError(
       'ERR_INVALID_ARGS',
@@ -105,7 +118,7 @@ export function parseValidateMermaidArgs(
       `${MERMAID_TOOL_NAME}: provide exactly one of source (diagram text) or docRel (document relative path)`,
     )
   }
-  const format = optionalString('format')
+  const format = optionalString(args.format, 'format')
   if (
     format !== undefined &&
     !(FORMAT_VOCABULARY as readonly string[]).includes(format)
@@ -115,7 +128,7 @@ export function parseValidateMermaidArgs(
       `${MERMAID_TOOL_NAME}: format must be one of [${FORMAT_VOCABULARY.join(', ')}]`,
     )
   }
-  return { source, docRel, format: format as ValidateMermaidToolArgs['format'] }
+  return { source, docRel, format }
 }
 
 /** 裁决值 → 模型可见文本（纯投影——两态逐行） */
@@ -206,22 +219,7 @@ export function createValidateMermaidTool(
     description:
       'Validate a mermaid diagram source or every ```mermaid fence in a markdown document. Pass source with the raw diagram text (single diagram), or docRel with a document path relative to the workspace to check all fences at once (line numbers reference the fence start). Returns ok/format per verdict, or line + message for invalid sources; unknown diagram heads are reported as unsupported instead of silently failing.',
     // format 不声明 enum：词表校验留在 parseValidateMermaidArgs（ERR_INVALID_ARGS）
-    parameters: {
-      source: {
-        type: 'string',
-        description:
-          'Raw mermaid diagram text to validate (single diagram). Mutually exclusive with docRel.',
-      },
-      docRel: {
-        type: 'string',
-        description:
-          'Document path relative to the workspace root; every ```mermaid fence in it is verdicted. Mutually exclusive with source.',
-      },
-      format: {
-        type: 'string',
-        description: `Engine override; omit for auto head-word detection. One of [${FORMAT_VOCABULARY.join(', ')}].`,
-      },
-    },
+    parameters: VALIDATE_MERMAID_PARAMETERS,
     output: {
       schema: VALIDATE_MERMAID_OUTPUT_SPEC,
       render: (_args, value) => renderVerdict(value),

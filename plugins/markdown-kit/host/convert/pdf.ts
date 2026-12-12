@@ -8,34 +8,11 @@
 //   - 扫描件判据 = 全文档零可提取文本（zero-text 恒真判据）——OCR 范围外，
 //     显式 ERR_UNSUPPORTED_VARIANT 拒绝。
 import { ConvertDocumentError, isConvertDocumentError } from './errors.js'
-
-/** pdfjs 最小消费面（结构化窄面——库类型不外溢，模块面以运行期动态 import 锚定） */
-interface PdfTextItem {
-  readonly str?: string
-  readonly hasEOL?: boolean
-}
-
-interface PdfPage {
-  getTextContent(): Promise<{ items: readonly PdfTextItem[] }>
-}
-
-interface PdfDocument {
-  readonly numPages: number
-  getPage(n: number): Promise<PdfPage>
-  destroy(): Promise<void>
-}
-
-interface PdfjsModule {
-  getDocument(src: {
-    data: Uint8Array
-    useWorkerFetch: boolean
-    isEvalSupported: boolean
-    disableFontFace: boolean
-  }): { promise: Promise<PdfDocument> }
-}
+import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs'
 
 // pdfjs legacy build 入口（pdfjs-dist/legacy 固定子路径；字面量说明符动态 import
 // ——esbuild bundle 期全内联进 dist，零 registry 解析径——零运行时依赖终态）。
+// 类型面 = ./pdfjs-legacy.d.ts 的 typed ambient 声明（覆盖全部消费成员）。
 
 export interface PdfConvertOutcome {
   readonly markdown: string
@@ -46,11 +23,9 @@ export interface PdfConvertOutcome {
 export async function convertPdfToMarkdown(
   buffer: Buffer,
 ): Promise<PdfConvertOutcome> {
-  let doc: PdfDocument
+  let doc: PDFDocumentProxy
   try {
-    const pdfjs = (await import(
-      'pdfjs-dist/legacy/build/pdf.mjs'
-    )) as unknown as PdfjsModule
+    const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
     doc = await pdfjs.getDocument({
       data: new Uint8Array(buffer),
       useWorkerFetch: false,

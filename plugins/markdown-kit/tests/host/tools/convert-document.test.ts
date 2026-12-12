@@ -137,8 +137,7 @@ describe('session.cwd 锚 + 路由（壳零业务逻辑——fs 缝注入透传�
     expect(mem.files.has(abs('samples', 'text.md'))).toBe(true)
   })
 
-  it('顶层 cwd 兼容位双读（header.cwd 缺席时回退 session.cwd）', async () => {
-    expect(sessionCwdOf({ agent: { session: { cwd: CWD } } })).toBe(CWD)
+  it('cwd 单点取自 exec.agent.session.header.cwd；缺席 undefined', async () => {
     expect(sessionCwdOf({ agent: { session: { header: { cwd: CWD } } } })).toBe(
       CWD,
     )

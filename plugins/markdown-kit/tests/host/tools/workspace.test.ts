@@ -1,6 +1,6 @@
 // workspace 守卫单源单测（F-2 DRY 收口——convert_document/get_outline/validate_mermaid
 // 三 tool 共用的 session.cwd 锚解析 + 路径穿越守卫唯一事实源）：
-// - sessionCwdOf：header.cwd 正门 / 顶层 cwd 兼容位 / 缺席 undefined
+// - sessionCwdOf：header.cwd 正门 / 缺席 undefined（官方 Session 仅承载 header.cwd——无顶层兼容位）
 // - assertRelUnderRoot 四面反例（../ 段 / 盘符绝对 / UNC / POSIX 绝对）→ RelPathError ERR_IO；
 //   合法相对路径 → 根下解析绝对路径（返回值 = 读取锚，非空自证）
 // - 反例可红性：守卫逻辑只在本文件单源——弄坏单源即三 tool 同红
@@ -16,18 +16,11 @@ import type { ToolExecFace } from '../../../host/faces.js'
 
 const ROOT = 'Z:\\ws'
 
-describe('sessionCwdOf（cwd 兼容位双读单源）', () => {
+describe('sessionCwdOf（header.cwd 锚单源）', () => {
   it('header.cwd 正门取数', () => {
     const exec = {
       agent: { session: { header: { cwd: ROOT } } },
     } as ToolExecFace
-    expect(sessionCwdOf(exec)).toBe(ROOT)
-  })
-
-  it('顶层 cwd 兼容位（header 缺席）', () => {
-    const exec = {
-      agent: { session: { cwd: ROOT } },
-    } as unknown as ToolExecFace
     expect(sessionCwdOf(exec)).toBe(ROOT)
   })
 

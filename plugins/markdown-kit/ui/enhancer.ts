@@ -10,6 +10,7 @@
 // DOM 面收敛为结构化窄接口（EnhancerElement/EnhancerDocument/MutationObserverLike）：
 // 浏览器原生 DOM 即合法实现；测试以最小 DOM 替身驱动（仓内零 jsdom）。
 import { detectFormat } from '../shared/head-words.js'
+import type { ParseResult } from 'mermaid'
 import {
   loadMermaidEngine,
   nextMermaidId,
@@ -34,6 +35,10 @@ const BLOCK_SELECTOR = '.md-code-block'
 const CONTENT_ANCHOR = '[data-code-block-content]'
 const CANVAS_SELECTOR = '.dswf-doc-mermaid-canvas'
 
+export interface EnhancerNode {
+  readonly nextSibling?: EnhancerNode | null
+}
+
 /** 最小元素面（增强器实际触达的 DOM 收敛集） */
 export interface EnhancerElement {
   getAttribute(name: string): string | null
@@ -43,9 +48,12 @@ export interface EnhancerElement {
   querySelector(selectors: string): EnhancerElement | null
   readonly parentElement: EnhancerElement | null
   readonly nextElementSibling: EnhancerElement | null
-  /** 下一兄弟节点（含文本节点——官方 MarkdownText 把 raw HTML 段渲为同容器文本节点） */
-  readonly nextSibling: unknown
-  insertBefore(child: EnhancerElement, ref: unknown): EnhancerElement
+  /** 下一兄弟节点（EnhancerNode 窄面——raw HTML 段会渲为文本节点） */
+  readonly nextSibling: EnhancerNode | null
+  insertBefore(
+    child: EnhancerElement,
+    ref: EnhancerNode | null,
+  ): EnhancerElement
   appendChild(child: EnhancerElement): EnhancerElement
   readonly textContent: string
   readonly style: { display?: string }
@@ -64,11 +72,16 @@ export interface EnhancerDocument {
  * mermaid 引擎最小面（./web MermaidEngine + parse 确认可选缺席——缺席时由 render 兜底归一）。
  */
 export interface MermaidEngineLike extends MermaidEngine {
-  parse?(text: string): Promise<unknown>
+  parse?(text: string): Promise<ParseResult>
 }
 
-type MutationObserverLike = {
-  observe(target: unknown, options: unknown): void
+interface MutationObserverInit {
+  childList?: boolean
+  subtree?: boolean
+}
+
+export interface MutationObserverLike {
+  observe(target: EnhancerNode | null, options: MutationObserverInit): void
   disconnect(): void
 }
 

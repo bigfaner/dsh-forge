@@ -6,13 +6,11 @@
 import { isAbsolute, resolve, sep } from 'node:path'
 import type { ToolExecFace } from './faces.js'
 
-/** session.cwd 锚解析（knowledge sessionContextOf 同构裁剪——cwd 兼容位双读） */
+/** session.cwd 锚解析（官方 Session 仅承载 header.cwd——单点读取，缺席 undefined） */
 export function sessionCwdOf(
   exec: ToolExecFace | undefined,
 ): string | undefined {
-  const session = exec?.agent?.session
-  if (session === undefined) return undefined
-  return session.header?.cwd ?? session.cwd
+  return exec?.agent?.session?.header?.cwd
 }
 
 /** 穿越守卫 typed error（code 承载——守卫单源判别锚，tool 壳转译为自家错误型） */
@@ -27,13 +25,15 @@ export class RelPathError extends Error {
 }
 
 /** typed error 判别（结构面宽松自证——跨序列化附载后仍可识别） */
-export function isRelPathError(e: unknown): e is RelPathError {
+export function isRelPathError<E>(e: E | RelPathError): e is RelPathError {
   return (
     e instanceof RelPathError ||
     (typeof e === 'object' &&
       e !== null &&
-      (e as { name?: unknown }).name === 'RelPathError' &&
-      (e as { code?: unknown }).code === 'ERR_IO')
+      'name' in e &&
+      'code' in e &&
+      e.name === 'RelPathError' &&
+      e.code === 'ERR_IO')
   )
 }
 

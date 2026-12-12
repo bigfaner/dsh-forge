@@ -22,9 +22,9 @@ export interface MermaidClientFace {
   readonly scan: () => Promise<void>
 }
 
-/** cordis ctx 最小面（effect 卸载缝——Context extends Pick<Fiber,'effect'>） */
+/** cordis ctx 最小面（effect 卸载缝——cordis 契约 effect?(setup: () => void | (() => void)): void） */
 interface MermaidClientContextFace {
-  effect?: (execute: () => unknown) => unknown
+  effect?: (setup: () => void | (() => void)) => void
 }
 
 /** 启动 DOM 增强器（测试与诊断显式取用面；apply 的 try 体外置归由外层缝承担） */

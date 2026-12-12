@@ -11,17 +11,13 @@
 // 内联图/回退卡 = 纯呈现（1.8 方案 A：成功态内联无头「图即内容」，回退卡形制原样保留）。
 import { useEffect, useState, type ReactNode } from 'react'
 
+import type { MermaidConfig } from 'mermaid'
 import { applyOpenArrowheads } from './arrowheads.js'
 import { MERMAID_THEME_VARIABLES } from './theme.js'
 
-/** mermaid 引擎窄面（消费的最小 API——真身类型经动态 import 推断，此处收敛调用面） */
+/** mermaid 引擎窄面（消费的最小 API——initialize/render 形状与官方 mermaid 包导出同型） */
 export interface MermaidEngine {
-  initialize(config: {
-    startOnLoad?: boolean
-    securityLevel?: string
-    theme?: string
-    themeVariables?: Record<string, string>
-  }): unknown
+  initialize(config: MermaidConfig): void
   render(id: string, text: string): Promise<{ svg: string }>
 }
 
@@ -39,7 +35,7 @@ let enginePromise: Promise<MermaidEngine> | undefined
 export function loadMermaidEngine(): Promise<MermaidEngine> {
   enginePromise ??= import('mermaid').then(
     (mod) => {
-      const engine = mod.default as MermaidEngine
+      const engine: MermaidEngine = mod.default
       engine.initialize({
         startOnLoad: false,
         securityLevel: 'strict',
@@ -48,7 +44,7 @@ export function loadMermaidEngine(): Promise<MermaidEngine> {
       })
       return engine
     },
-    (err: unknown) => {
+    (err) => {
       enginePromise = undefined
       throw err
     },
@@ -62,11 +58,12 @@ export type MermaidRenderOutcome =
   | { readonly ok: false; readonly reason: string }
 
 /** 错误消息首行归一（jison/装载错误多行栈——诊断面取单行） */
-function firstLine(err: unknown): string {
-  return (
-    String((err as { message?: string })?.message ?? err).split('\n')[0] ??
-    String(err)
-  )
+function firstLine<E>(err: E): string {
+  const message =
+    typeof err === 'object' && err !== null && 'message' in err
+      ? err.message
+      : undefined
+  return String(message ?? err).split('\n')[0] ?? String(err)
 }
 
 /**
