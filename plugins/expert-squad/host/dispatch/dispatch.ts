@@ -42,16 +42,16 @@ import { createExpertComposer } from './compose.js'
 // ---------------------------------------------------------------------------
 
 /** 派发 parent（官方 SubagentStartRequest.parent——exec.agent 同型）。 */
-export type ParentAgent = SubagentActivationSpec['parent']
+type ParentAgent = SubagentActivationSpec['parent']
 
 /** 停止原因子面（end 事件载荷内字段）。 */
-export type SubagentStopReason = SubagentRunEndInfo['stopReason']
+type SubagentStopReason = SubagentRunEndInfo['stopReason']
 
 /** 官方 subagent 服务派发面（startActivation 正门——type-only Pick 自官方 SubagentRuntime 单源，不手抄签名）。 */
 export type SubagentsStartFace = Pick<SubagentRuntime, 'startActivation'>
 
 /** preset 在场探针面：返回可用 preset id 集（broken 行剔除）；undefined = 探针缺席（agentPresets 面不可用），无校验直派。 */
-export type PresetProbe = () =>
+type PresetProbe = () =>
   | readonly string[]
   | undefined
   | Promise<readonly string[] | undefined>
@@ -135,10 +135,7 @@ export class ExpertRunPanelState {
 }
 
 /** 终止指引（候选 c 兜底文案 + 候选 a 取码透传的模型/面板可见面）。 */
-export function errorTerminationGuidance(
-  childId: string,
-  errorCode?: string,
-): string {
+function errorTerminationGuidance(childId: string, errorCode?: string): string {
   return errorCode !== undefined
     ? `子会话因 ${errorCode} 终止（childId=${childId}）；建议查该子会话回合日志确认细节后经 delegate_expert 重派。`
     : `终止原因被官方折叠为 error（childId=${childId}）；建议查该子会话回合日志后重派。`
@@ -182,7 +179,7 @@ function readChildErrorCode(
 }
 
 /** observeSubagentEnd 可选依赖面（取码缝 + 诊断发射面）。 */
-export interface SubagentEndObservationDeps {
+interface SubagentEndObservationDeps {
   /** 官方会话存储读缝（ctx.sessions）——缺席 = 取码路径未接线，恒走兜底。 */
   readonly sessions?: ChildSessionStoreFace
   /** 诊断发射面——子代理异常终止 warn（AGENTS §7 不静默）。 */
@@ -254,7 +251,7 @@ const DELEGATE_OUTPUT_SCHEMA = {
   },
 } as const
 
-export type DelegateToolResult = InferValue<typeof DELEGATE_OUTPUT_SCHEMA>
+type DelegateToolResult = InferValue<typeof DELEGATE_OUTPUT_SCHEMA>
 
 /** 追问指引（B2：工具结果携带——追问经 send_message，回复回会话流；委派后指引面：
  * 异常终止的可见落点 = 面板 run-state 读口条目 errorCode/errorGuidance）。 */
@@ -264,7 +261,7 @@ export const FOLLOW_UP_GUIDANCE =
   '若子会话异常终止，expert-squad 面板 run-state 读口的对应条目会带终止原因（errorCode）与重派指引。'
 
 /** 工厂依赖面。 */
-export interface DelegateToolDeps {
+interface DelegateToolDeps {
   /** 取用 API（服务键 experts——禁用/不存在在此 fail-loud，AD1）。 */
   readonly registry: ExpertsService
   /** 官方 subagent 服务（startActivation 正门）。 */

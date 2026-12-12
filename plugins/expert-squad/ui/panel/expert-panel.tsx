@@ -55,9 +55,7 @@ import type { ModelCatalogEntry, ModelCatalogLoader } from './model-catalog.js'
 import { ensurePanelStyles } from './styles.js'
 
 /** 官方 workspace 归属快照选择钩子（root 标准props——结构窄面，缺席 = 降级）。 */
-export type WorkspacesHook = (
-  selector: (snapshot: unknown) => unknown,
-) => unknown
+type WorkspacesHook = (selector: (snapshot: unknown) => unknown) => unknown
 
 /**
  * workspace 归属行推导（formal-verifier 评审 2026-11-01 取值径改写）：主视图会话锚
@@ -66,7 +64,7 @@ export type WorkspacesHook = (
  * 引导 > 猜测）。与 apps/web panel-model projectAnchorOf 同径（跨包不可 import，
  * 语义漂移由双侧单测各自锚定）。
  */
-export function summonRowOf(
+function summonRowOf(
   sessions: unknown,
   workspaces: unknown,
 ): SummonWorkspaceRow | undefined {
@@ -94,7 +92,7 @@ function SummonAnchor({
 }
 
 /** /api/expert-squad/list 请求 URL（workspace 必填 + includeDisabled——禁用卡如实呈现）。 */
-export function listUrl(workspace: string): string {
+function listUrl(workspace: string): string {
   return `/api/expert-squad/list?workspace=${encodeURIComponent(workspace)}&includeDisabled=true`
 }
 
@@ -119,30 +117,30 @@ export function defaultListFetcher(workspace: string): ListFetcher {
 }
 
 /** delegate 装配状态（run-state 读口 delegate 字段的结构切片——registered / degraded+原因）。 */
-export interface DelegateAssemblySnapshot {
+interface DelegateAssemblySnapshot {
   readonly status: 'registered' | 'degraded'
   readonly reason?: string
 }
 
 /** /api/expert-squad/run-state 请求 URL（delegate 装配状态随应答透出）。 */
-export function runStateUrl(): string {
+function runStateUrl(): string {
   return '/api/expert-squad/run-state'
 }
 
 /** 候选目录快照（candidates 读口容缺切片——字段缺席 = 对应官方目录缺席；条目带
  *  来源标注，旧宿主纯字符串载荷解析为无来源条目——bug c19eb719 双形状容缺）。 */
-export interface CandidateEntrySnapshot {
+interface CandidateEntrySnapshot {
   readonly name: string
   readonly source?: string
 }
 
-export interface CandidateCatalogSnapshot {
+interface CandidateCatalogSnapshot {
   readonly tools?: readonly CandidateEntrySnapshot[]
   readonly skills?: readonly CandidateEntrySnapshot[]
 }
 
 /** /api/expert-squad/candidates 请求 URL（宿主 ToolRuntime/skill 目录候选读口）。 */
-export function candidatesUrl(): string {
+function candidatesUrl(): string {
   return '/api/expert-squad/candidates'
 }
 
@@ -187,9 +185,7 @@ export function defaultCatalogProbe(): Promise<
 }
 
 /** 默认 delegate 装配探针（GET run-state 读口；载荷形状漂移/缺字段 = 容缺返回 undefined——旧宿主兼容）。 */
-export function defaultDelegateProbe(): Promise<
-  DelegateAssemblySnapshot | undefined
-> {
+function defaultDelegateProbe(): Promise<DelegateAssemblySnapshot | undefined> {
   return (async () => {
     const response = await fetch(runStateUrl())
     if (!response.ok) return undefined
@@ -254,7 +250,7 @@ const REASONING_LEVEL_LABEL: Readonly<Record<string, string>> = {
 }
 
 /** 卡片路由 chip 二态（expert-squad-default-routing AC3）：生效模型名 / 继承父Agent。 */
-export type RouteChip =
+type RouteChip =
   | { readonly kind: 'model'; readonly model: string; readonly tip: string }
   | { readonly kind: 'inherit'; readonly tip: string }
 
@@ -285,7 +281,7 @@ export function routeChipOf(
 }
 
 /** 配置跳转导航的 DOM 窄面（真实 Document/Element 结构满足——单测以最小假体直测）。 */
-export interface SettingsNavDoc {
+interface SettingsNavDoc {
   querySelector(
     selectors: string,
   ): { textContent: string | null; click(): void } | null
@@ -343,7 +339,7 @@ export type SummonOpener = (
 ) => Promise<SummonOutcome>
 
 /** ExpertPanelApp 入参（官方 main keyed 槽占用者组合 props 的消费切片）。 */
-export interface ExpertPanelAppProps {
+interface ExpertPanelAppProps {
   /** workspace 归属观察钩子（root 标准props 自动递达；缺席 = 骨架降级）。 */
   readonly useWorkspaces?: WorkspacesHook
   /** 会话账本观察钩子（root 标准props 自动递达——主视图锚 `retainedBy.mainView` 源；缺席 = 单库兜底径）。 */

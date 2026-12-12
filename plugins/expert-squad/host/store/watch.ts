@@ -22,9 +22,9 @@ import { errMessage } from '@dsh-forge/lib-util'
 import type { ExpertRoot } from './scan.js'
 
 /** 失效回调：取用方触发索引整体换代（重新扫描产出下一代快照）。 */
-export type Invalidate = () => void
+type Invalidate = () => void
 
-export interface ExpertWatchOptions {
+interface ExpertWatchOptions {
   /** 失效回调（每次调用 = 触发一次整体换代；chokidar 通道已合并竞速事件）。 */
   onInvalidated: Invalidate
   /** 降级 warn 发射面（装配层接 diag 面；诊断发射纪律——本模块不直落 console）。 */
@@ -79,7 +79,7 @@ function warnOnce(
  * path 是否为 root 下深度 1 的 .md 档案（root 外 / 更深 / 非 .md → 无关）。
  * 语义同 skill-filesystem isPotentialSkillPath 的 flat .md 分支。
  */
-export function isPotentialExpertPath(rootDir: string, path: string): boolean {
+function isPotentialExpertPath(rootDir: string, path: string): boolean {
   const segments = containedSegments(rootDir, path)
   return (
     segments !== undefined &&

@@ -10,7 +10,7 @@
 
 import type { Context } from '@deepseek-ai/cordis'
 import { resolve } from 'node:path'
-import { EXPERT_BUILTIN_QUERY_TOOLS } from '../shared/constants.js'
+import { EXPERT_BUILTIN_QUERY_TOOLS } from '@dsh-forge/lib-api/expert-squad'
 import {
   INSTANCE_ID_PLUGIN_FALLBACK,
   ORIGIN_PRIORITY,
@@ -55,7 +55,7 @@ export type DiagEmit = (
 ) => void
 
 /** 取用 API 业务错基类：消息恒含专家键名（AD1 fail-loud）。 */
-export class ExpertAccessError extends Error {
+class ExpertAccessError extends Error {
   constructor(
     readonly key: string,
     message: string,
@@ -131,7 +131,7 @@ export interface ExpertsService {
   setEnabled(key: string, enabled: boolean): Promise<void>
 }
 
-export interface ExpertsRegistryOptions {
+interface ExpertsRegistryOptions {
   /** root 清单供给（函数形态：registerRoot 追加后重扫取最新）。 */
   roots: () => readonly ExpertRoot[]
   /** 启停状态（缺席 → 内存态降级，FMEA）。 */

@@ -388,13 +388,6 @@ export function createKnownToolsProbe(
   return async () => (await probe()) ?? []
 }
 
-/**
- * 候选/白名单排除集（bug c19eb719 最终口径）——定义真源已迁 @dsh-forge/lib-api
- * expert-squad.ts（语义注释随迁），本包经 shared/constants.ts 转发，此处 re-export
- * 保持既有 import ../tools.js 消费面零改动。
- */
-export { EXCLUDED_EXPERT_TOOL_NAMES } from '../shared/constants.js'
-
 /** 工具目录全模式并集（bug c19eb719 共用取数面）：list_tools 工具与 candidates 读口
  *  同源同形；全局视图缺席（tools 面缺席）= undefined（调用方按目录缺席降级）。 */
 export async function unionToolsCatalog(
@@ -432,7 +425,7 @@ export async function unionSkillsCatalog(
 // 档案序列化（写路径——写盘前经 frontmatter 校验，校验不过不落盘）
 // ---------------------------------------------------------------------------
 
-export interface ArchiveFields {
+interface ArchiveFields {
   name: string
   title: string
   description: string

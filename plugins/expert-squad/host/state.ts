@@ -18,14 +18,14 @@ import { z } from 'zod'
 export const EXPERT_STATE_DOMAIN = 'expert_squad_state' as const
 
 /** 启停状态单表名：仅存禁用记录（缺记录 = 启用）。 */
-export const EXPERT_STATE_TABLE = 'disabled' as const
+const EXPERT_STATE_TABLE = 'disabled' as const
 
 /** 一条禁用记录：expertId + canonical 工作区路径（冗余存档，便于盘点）。 */
-export const disabledRecordSchema = z.object({
+const disabledRecordSchema = z.object({
   expertId: z.string().min(1),
   workspace: z.string().min(1),
 })
-export type DisabledRecord = z.infer<typeof disabledRecordSchema>
+type DisabledRecord = z.infer<typeof disabledRecordSchema>
 
 /** 自有 domain 声明类型（显式表型注解——storage 0.2.2-rc.1 类型深化下，字面量
  *  推导式声明触发 TS2589 深实例化；显式 DomainTableSpec 注解短路推导链）。 */

@@ -334,7 +334,7 @@ export class ExpertDetailController {
     const generation = this.generation
     try {
       // 写径分流（experts 配置缝在场 = 双写不混写；缺席 = 旧装配降级走既有档案径）：
-      // 内容差异检测前置（bug 7ca12bc8，字段归属矩阵见 detail-logic CONTENT_HALF_FIELDS）：
+      // 内容差异检测前置（bug 7ca12bc8，字段归属矩阵见 detail-logic isContentDirty）：
       // · 内容半全等 → 跳过 update，仅写配置半——档案零改动，内置专家来源保持「内置」；
       // · 内容半任一不等 → update（内置升级 user 层副本、来源翻「用户」）+ 配置半照常
       //   双写同锚（e9eb4ac5 语义不变）；

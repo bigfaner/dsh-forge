@@ -11,16 +11,18 @@ import {
   DefaultAgentOptionsTab,
   DETAIL_SECTION_ID,
   DETAIL_SECTION_SLOT,
-  EMPTY_DRAFT,
   SETTINGS_NAMESPACE,
-  defaultOptionsDraftOf,
-  defaultOptionsPatchOf,
   registerDefaultAgentOptionsSection,
-  REASONING_OPTIONS,
-  draftFoldOnRevision,
   expertsConfigWriteOf,
   type ConfigFormMirror,
 } from '../ui/settings/index.js'
+import {
+  EMPTY_DRAFT,
+  REASONING_OPTIONS,
+  defaultOptionsDraftOf,
+  defaultOptionsPatchOf,
+  draftFoldOnRevision,
+} from '../ui/shared/default-options-logic.js'
 
 // ── 纯逻辑 ──────────────────────────────────────────────
 

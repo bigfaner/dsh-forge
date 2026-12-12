@@ -54,7 +54,7 @@ import {
   providerOptionsOf,
   type ModelCatalogEntry,
 } from './model-catalog.js'
-import { REASONING_OPTIONS } from '../settings/default-options-logic.js'
+import { REASONING_OPTIONS } from '../shared/default-options-logic.js'
 
 /**
  * Dialog 拖拽纯决策（头部 pointer 拖拽）：起点锚 + 起始位置 + 当前指针位 → 新位置。
@@ -78,7 +78,7 @@ export function dialogDragPos(
 }
 
 /** 头部拖拽 hooks 绑定面（位置态 + pointer 事件组；按钮点击不启动拖拽）。 */
-export interface DialogDrag {
+interface DialogDrag {
   /** undefined = 未拖拽（维持 flex 居中）；拖拽起 = 钉在当前视口位（absolute）随动。 */
   readonly pos: { left: number; top: number } | undefined
   onPointerDown(event: ReactPointerEvent<HTMLElement>): void
@@ -87,7 +87,7 @@ export interface DialogDrag {
 }
 
 /** 头部拖拽 state 机（详情 Dialog 可拖动——setPointerCapture 跟手，位移落 left/top）。 */
-export function useDialogDrag(): DialogDrag {
+function useDialogDrag(): DialogDrag {
   const [pos, setPos] = useState<{ left: number; top: number } | undefined>(
     undefined,
   )
@@ -136,7 +136,7 @@ const PERSONA_MIN_PX = TEXTAREA_LINE_PX * 12 + 2
 const PERSONA_MAX_PX = TEXTAREA_LINE_PX * 100 + 2
 
 /** 全目录技能候选面（multi-select 技能下拉 + 面板汇总注入）。 */
-export type AllSkills = readonly CandidateOption[]
+type AllSkills = readonly CandidateOption[]
 
 /** msel 菜单未测量首帧兜底样式（隐藏先测量——不落 static 位置跳位）。 */
 const MSEL_MENU_HIDDEN = { visibility: 'hidden' } as const

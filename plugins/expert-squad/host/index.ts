@@ -44,7 +44,7 @@ import { applyExpertToolWhitelist } from './tool-whitelist.js'
 import {
   EXCLUDED_EXPERT_TOOL_NAMES,
   EXPERTS_SERVICE_KEY,
-} from '../shared/constants.js'
+} from '@dsh-forge/lib-api/expert-squad'
 import {
   createKnownToolsProbe,
   registerExpertTools,
@@ -79,7 +79,7 @@ import {
 } from './store/watch.js'
 
 /** 包名（实例 ID 前缀——本包 experts/ 随包档案的实例 ID = `@dsh-forge/expert-squad#键`）。 */
-export const EXPERT_SQUAD_PACKAGE_NAME = '@dsh-forge/expert-squad' as const
+const EXPERT_SQUAD_PACKAGE_NAME = '@dsh-forge/expert-squad' as const
 
 // ---------------------------------------------------------------------------
 // 目录键声明登记（forge-dirs-unification 3.4 / M2 dirKeys 握手事件）：启动时经
@@ -200,7 +200,7 @@ import {
 import type { ExpertProfile } from '@dsh-forge/lib-api/expert-squad'
 
 /** 插件收到的 volatile 配置引用形状（与 expertSquadConfig 输出对齐；官方 Volatile 协议）。 */
-export interface ExpertSquadPluginConfig {
+interface ExpertSquadPluginConfig {
   defaultAgentOptions?: Volatile<ExpertAgentOptionsConfig>
   experts?: Volatile<Readonly<Record<string, ExpertConfigEntry>>>
   /** INV-3 组合装载标记（forge patch 成员行下发 comboMark: true——solo patch 行越装缺此键）。 */

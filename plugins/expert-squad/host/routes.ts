@@ -33,7 +33,7 @@ export const EXPERT_SQUAD_ENDPOINTS = [
   'run-state',
   'candidates',
 ] as const
-export type ExpertSquadEndpoint = (typeof EXPERT_SQUAD_ENDPOINTS)[number]
+type ExpertSquadEndpoint = (typeof EXPERT_SQUAD_ENDPOINTS)[number]
 
 /** 精确路由路径。 */
 export function expertSquadRoute(endpoint: ExpertSquadEndpoint): string {
@@ -58,13 +58,13 @@ export interface ConnectionLike {
 // ---- 载荷门（路由面 zod gate）----------------------------------------------
 
 /** GET get 查询门：key + workspace（均必填）。 */
-export const expertGetQuerySchema = z.object({
+const expertGetQuerySchema = z.object({
   key: z.string().min(1),
   workspace: workspaceParamSchema,
 })
 
 /** GET list 查询门：workspace 必填；includeDisabled 经查询串枚举承载。 */
-export const expertListQuerySchema = z.object({
+const expertListQuerySchema = z.object({
   workspace: workspaceParamSchema,
   includeDisabled: z
     .enum(['true', 'false'])
@@ -73,7 +73,7 @@ export const expertListQuerySchema = z.object({
 })
 
 /** POST enable/disable 体门：workspace + key（禁用状态 key 取值点，D4）。 */
-export const expertEnableBodySchema = z.object({
+const expertEnableBodySchema = z.object({
   workspace: workspaceParamSchema,
   key: z.string().min(1),
 })
@@ -95,20 +95,20 @@ export const expertUpdateBodySchema = z.object({
   personaMd: z.string().optional(),
 })
 
-export type ExpertUpdateInput = z.infer<typeof expertUpdateBodySchema>
+type ExpertUpdateInput = z.infer<typeof expertUpdateBodySchema>
 
 /** GET run-state 查询门：无参（面板运行状态为进程级纯 UI 数据，不带 workspace 维度）。 */
-export const runStateQuerySchema = z.object({}).passthrough()
+const runStateQuerySchema = z.object({}).passthrough()
 
 /** GET candidates 查询门：无参（候选目录为进程级宿主半读口，不带 workspace 维度）。 */
-export const candidatesQuerySchema = z.object({}).passthrough()
+const candidatesQuerySchema = z.object({}).passthrough()
 
 // ---- 候选目录读口（Dialog 工具/技能下拉候选用——目录缺席 = 字段缺席，client 兜底） ----
 
 /** 候选条目（bug c19eb719：候选面 = list_tools/list_skills 同款全模式并集条目）。
  *  source = 条目级来源："global" = 全局层，preset id = 该模式 scope 层（同名先见者
  *  保留来源）；UI 侧呈现「全局」/模式名徽标。 */
-export interface CandidateEntry {
+interface CandidateEntry {
   readonly name: string
   readonly source: string
 }
@@ -117,7 +117,7 @@ export interface CandidateEntry {
  *  口径：list_tools/list_skills 同款全模式并集（global ∪ 逐 preset scope 层，bug
  *  6337a936 / c19eb719）；tools 已过滤排除集 EXCLUDED_EXPERT_TOOL_NAMES（7 枚管理/
  *  取数工具；list_experts/delegate_expert 保留）。 */
-export interface CandidateCatalog {
+interface CandidateCatalog {
   /** 工具目录条目（unionToolsCatalog 并集投影 + 排除集过滤）。 */
   readonly tools?: readonly CandidateEntry[]
   /** 技能目录条目（unionSkillsCatalog 并集投影——SkillRegistry 同为分层视图）。 */

@@ -24,7 +24,7 @@ const T = {
 } as const
 
 /** 面板样式表（.dswf-* 自绘面前缀；双主题经 --dsw-alias 令牌自动切换）。 */
-export const PANEL_CSS = `
+const PANEL_CSS = `
 .dswf-expert-panel { display: flex; flex-direction: column; min-height: 0; height: 100%; color: var(--dsw-alias-label-primary); }
 .dswf-panel-header { display: flex; align-items: center; flex-wrap: wrap; gap: ${T.gap8}; padding: ${T.pad12} ${T.pad16}; border-bottom: 0.5px solid var(--dsw-alias-border-l2); }
 .dswf-panel-title { margin: 0; font: var(--dsw-font-l-20); font-weight: 500; }

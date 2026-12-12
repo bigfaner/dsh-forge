@@ -14,7 +14,7 @@ import type { ReasoningEffortLevel } from '@dsh-forge/lib-api/dto/forge'
  */
 export type ExpertReasoning = ReasoningEffortLevel
 
-export const EXPERT_REASONING_LEVELS: readonly ExpertReasoning[] = [
+const EXPERT_REASONING_LEVELS: readonly ExpertReasoning[] = [
   'low',
   'medium',
   'high',
@@ -47,7 +47,7 @@ export interface ExpertRecord {
   reasoning?: ExpertReasoning
 }
 
-export type ExpertParseResult =
+type ExpertParseResult =
   | { ok: true; record: ExpertRecord }
   | { ok: false; reason: string }
 

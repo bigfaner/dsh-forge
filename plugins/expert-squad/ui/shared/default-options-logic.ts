@@ -1,4 +1,5 @@
-// settings/default-options-logic —— 配置 tab「默认 Agent 选项」纯逻辑（单测直测面）：
+// ui/shared/default-options-logic —— 配置 tab「默认 Agent 选项」纯逻辑（单测直测面；
+// ui/panel 与 ui/settings 共用——目录级依赖严格单向无环）：
 // Config 快照 section（defaultAgentOptions）⇄ 表单草稿 ⇄ 写径补丁（ConfigForm set/unset）。
 // 空串 = 未配置占位语义：Provider/Model 占「继承父Agent」、Reasoning 占「默认」（= 不下发
 // effort，落模型缺省档——proposal 微文案 D5）。提交 = 空串位剔除；全空 = unset 整字段
@@ -81,7 +82,7 @@ export function defaultOptionsPatchOf(
 }
 
 /** 草稿逐字段等值（三字段皆字符串标量——浅比较即全等）。 */
-export function defaultOptionsDraftEquals(
+function defaultOptionsDraftEquals(
   a: DefaultOptionsDraft,
   b: DefaultOptionsDraft,
 ): boolean {

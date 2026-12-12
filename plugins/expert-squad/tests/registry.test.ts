@@ -8,7 +8,7 @@ import { basename, join } from 'node:path'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Context } from '@deepseek-ai/cordis'
 import { ExpertsRegistry } from '../host/registry.js'
-import { EXPERT_BUILTIN_QUERY_TOOLS } from '../shared/constants.js'
+import { EXPERT_BUILTIN_QUERY_TOOLS } from '@dsh-forge/lib-api/expert-squad'
 import type { ExpertsStateFace } from '../host/registry.js'
 import {
   resolvePluginExpertsRoot,

@@ -29,12 +29,12 @@ export interface SummonWorkspaceRow {
 }
 
 /** 官方 workspace 归属快照窄形状（items 数组；形状漂移 = undefined）。 */
-export interface SummonWorkspaceListSnapshot {
+interface SummonWorkspaceListSnapshot {
   readonly items?: readonly unknown[]
 }
 
 /** 官方会话账本快照窄形状（byId 表——retainedBy.mainView 为主视图锚公开投影）。 */
-export interface SummonSessionsSnapshot {
+interface SummonSessionsSnapshot {
   readonly byId?: Readonly<
     Record<string, { retainedBy?: { mainView?: number } } | undefined>
   >

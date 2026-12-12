@@ -35,7 +35,7 @@ import { EXPERT_TOOL_ROWS } from './tool-rows.js'
 export const EXPERT_PERSONA_ROW_NAME = '@deepseek-ai/dsh-persona' as const
 
 /** preset 行 disposer 面（官方 register 返回——declaring plugin owns it）。 */
-export type PresetRowDisposer = () => Promise<void>
+type PresetRowDisposer = () => Promise<void>
 
 /** 官方 agentPresets 注册面窄型（AgentPresetRegistry.register 结构子面）。 */
 export interface PresetRegistryFace {
@@ -43,9 +43,7 @@ export interface PresetRegistryFace {
 }
 
 /** 专家 preset 子树的行集（纯函数——persona + 模型工具行全集；白名单不在此落）。 */
-export function expertPresetRows(
-  entry: ExpertEntry,
-): PresetDefinition['plugins'] {
+function expertPresetRows(entry: ExpertEntry): PresetDefinition['plugins'] {
   return [
     {
       id: 'persona',
@@ -72,7 +70,7 @@ export function buildExpertPresetDefinition(
 }
 
 /** 同步依赖面。 */
-export interface ExpertPresetSyncDeps {
+interface ExpertPresetSyncDeps {
   /** 官方 agentPresets 注册正门（register）。 */
   readonly presets: PresetRegistryFace
   /** 白名单求交探针（全模式并集面——bug e3b045dc 同径；缺席 = 不裁剪）。 */

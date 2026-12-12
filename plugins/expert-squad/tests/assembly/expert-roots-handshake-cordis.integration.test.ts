@@ -18,7 +18,7 @@ import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 import expertSquadPlugin from '../../host/index.js'
-import { EXPERTS_SERVICE_KEY } from '../../shared/constants.js'
+import { EXPERTS_SERVICE_KEY } from '@dsh-forge/lib-api/expert-squad'
 import type { ExpertsService } from '../../host/registry.js'
 import { declareBuiltinExpertsRoot } from '../../../forge/host/index.js'
 import type {

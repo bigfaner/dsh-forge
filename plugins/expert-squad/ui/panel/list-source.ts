@@ -23,7 +23,7 @@ export interface ListFetcher {
 }
 
 /** 轻轮询周期（§6 D2 钉死 5s）。 */
-export const PANEL_POLL_MS = 5000
+const PANEL_POLL_MS = 5000
 
 /**
  * 面板列表控制器：start（即时拉取 + 周期轮询）/ stop（停轮询 + 代际失效）/ retry

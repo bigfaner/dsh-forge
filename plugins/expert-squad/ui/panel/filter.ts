@@ -109,7 +109,7 @@ export function originLabel(origin: string, projectName?: string): string {
 }
 
 /** 查询命中判定（名称/英文标识/技能包含，大小写不敏感——即时过滤语义）。 */
-export function matchesQuery(entry: ExpertView, query: string): boolean {
+function matchesQuery(entry: ExpertView, query: string): boolean {
   const q = query.trim().toLowerCase()
   if (q === '') return true
   if (entry.name.toLowerCase().includes(q)) return true
@@ -261,7 +261,7 @@ export function diffFields(
 // ---- 来源筛选 + 组级筛选（1.61 用户裁决②）----------------------------------
 
 /** 组级筛选产物：组（shadow 已按可见性裁剪）+ 被隐藏的未命中 shadow 数。 */
-export interface ExpertGroupShown {
+interface ExpertGroupShown {
   readonly group: ExpertGroup
   /** 被 来源/搜索/状态 筛选隐藏的 shadow 行数（组头「隐藏 N 条未命中」标注）。 */
   readonly hiddenShadows: number

@@ -13,7 +13,7 @@ import { MSEL_MENU_MAX_PX } from './detail-logic.js'
 /** 菜单未测量首帧兜底样式（隐藏先测量——不落 static 位置跳位；msel 同语义）。 */
 const MENU_HIDDEN = { visibility: 'hidden' } as const
 
-export interface FilterOption {
+interface FilterOption {
   readonly value: string
   readonly label: string
 }

@@ -33,9 +33,9 @@ export type AllowLookup = (
 ) => readonly string[] | undefined
 
 /** 诊断发射面（warn 留痕——AGENTS §7 不静默）。 */
-export type WhitelistDiag = (event: string, message: string) => void
+type WhitelistDiag = (event: string, message: string) => void
 
-export type WhitelistOutcome =
+type WhitelistOutcome =
   | 'not-expert' // 非专家子会话（或未注册/空名单）——零动作
   | 'applied' // 白名单已落子 agent scope
   | 'no-tools-service' // ctx.tools.restrict 缺席——fail-open（全集）+ warn

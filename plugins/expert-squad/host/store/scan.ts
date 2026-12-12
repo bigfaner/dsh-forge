@@ -26,7 +26,7 @@ export type DshHomePathProbe = () => string | undefined
 export type ExpertOrigin = 'project' | 'user' | 'plugin'
 
 /** 取用结果：档案半 + 扫描层附加的 origin、来源文件路径与更新时间。 */
-export type ScannedExpert = ExpertRecord & {
+type ScannedExpert = ExpertRecord & {
   origin: ExpertOrigin
   filePath: string
   /** 来源文件 mtime（ISO-8601；面板卡片更新时间页脚数据源）。 */
@@ -62,13 +62,13 @@ export interface ExpertRoot {
 }
 
 /** user/project 层实例 ID 保留命名空间前缀（verification V2-EX1 收口：layer: 前缀结构性无碰撞）。 */
-export const INSTANCE_ID_LAYER_USER = 'layer:user' as const
-export const INSTANCE_ID_LAYER_PROJECT = 'layer:project' as const
+const INSTANCE_ID_LAYER_USER = 'layer:user' as const
+const INSTANCE_ID_LAYER_PROJECT = 'layer:project' as const
 /** plugin 层无插件名 root 的回退前缀。 */
 export const INSTANCE_ID_PLUGIN_FALLBACK = 'plugin' as const
 
 /** 实例 ID 拼接单源（registry/测试同径；拼接恒为 `前缀#专家键`）。 */
-export function instanceIdOf(
+function instanceIdOf(
   origin: ExpertOrigin,
   pluginName: string | undefined,
   key: string,

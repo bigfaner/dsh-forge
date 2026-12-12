@@ -18,7 +18,7 @@
 // diag 可见）——软失败，不炸。
 
 /** preset 行类型（官方 PresetDefinition.plugins 元素——完整 Cordis EntryOptions）。 */
-export type ExpertPresetRow =
+type ExpertPresetRow =
   import('@deepseek-ai/dsh-agent-preset-registry').PresetDefinition['plugins'][number]
 
 const isWin32 = process.platform === 'win32'

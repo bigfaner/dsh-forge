@@ -20,7 +20,7 @@ import {
 export const EXPERT_SQUAD_PKG = '@dsh-forge/expert-squad'
 
 /** cordis ctx 窄面（ui/index.ts LazyCtx 同型——reflect.get 缺席返 undefined）。 */
-export interface NavLazyCtx {
+interface NavLazyCtx {
   reflect?: { get(name: string): unknown }
 }
 

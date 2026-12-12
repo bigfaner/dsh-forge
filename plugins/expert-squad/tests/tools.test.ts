@@ -30,7 +30,7 @@ import {
 import {
   EXCLUDED_EXPERT_TOOL_NAMES,
   EXPERT_BUILTIN_QUERY_TOOLS,
-} from '../shared/constants.js'
+} from '@dsh-forge/lib-api/expert-squad'
 import { ExpertsRegistry } from '../host/registry.js'
 
 /** 缺省 skills 取数面（deps.skills 类型必填后的中性替身——本用例不触达该依赖位）。 */

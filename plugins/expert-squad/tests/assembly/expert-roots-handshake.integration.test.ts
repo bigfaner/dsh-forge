@@ -11,7 +11,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { FetchRouteLike } from '../../host/routes.js'
 import expertSquadPlugin from '../../host/index.js'
-import { EXPERTS_SERVICE_KEY } from '../../shared/constants.js'
+import { EXPERTS_SERVICE_KEY } from '@dsh-forge/lib-api/expert-squad'
 import { declareBuiltinExpertsRoot } from '../../../forge/host/index.js'
 import {
   FORGE_EXPERT_LIST_QUERY,

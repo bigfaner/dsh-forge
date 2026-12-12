@@ -1,5 +1,5 @@
 // 跨插件契约常量快照契约测试（code-design §2.2——task-loop 对检锚）：
-// import 硬锚包内转发位 ../shared/constants（值真源 = @dsh-forge/lib-api 定义位）。
+// import 硬锚定义真源 @dsh-forge/lib-api/expert-squad。
 // 改值即红，双包同提交协定；排除集快照顺序敏感（白名单求交投影顺序即契约）。
 
 import { describe, expect, it } from 'vitest'
@@ -7,7 +7,7 @@ import {
   EXCLUDED_EXPERT_TOOL_NAMES,
   EXPERT_BUILTIN_QUERY_TOOLS,
   EXPERTS_SERVICE_KEY,
-} from '../shared/constants.js'
+} from '@dsh-forge/lib-api/expert-squad'
 
 describe('跨插件契约常量快照（task-loop 对检锚——改值即红，双包同提交协定）', () => {
   it('EXPERTS_SERVICE_KEY', () => {

@@ -11,7 +11,7 @@ import {
   type DiagEmit,
   type ExpertsConfigFace,
 } from '../host/registry.js'
-import { EXPERT_BUILTIN_QUERY_TOOLS } from '../shared/constants.js'
+import { EXPERT_BUILTIN_QUERY_TOOLS } from '@dsh-forge/lib-api/expert-squad'
 import type { ExpertRoot } from '../host/store/scan.js'
 import { parseExpertFile } from '../host/store/frontmatter.js'
 

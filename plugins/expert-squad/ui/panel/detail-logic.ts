@@ -40,23 +40,16 @@ export interface ExpertsEntryPatch {
 }
 
 /**
+ * 内容差异检测（bug 7ca12bc8 save 分流前置门）：内容半字段 draft vs 档案现值逐字段
+ * 比对（字符串 trim 归一）。全等 = false → 纯路由保存跳过 update（来源保持内置）；
+ * 任一不等 = true → update 档案径照常。
+ *
  * 字段归属矩阵（bug 7ca12bc8 规格正本）：
  * - 配置半 = {provider, model, reasoning, tools, skills}（+disabled 位）——写
  *   experts.<实例ID> 条目，永不触碰档案，不影响来源；
  * - 内容半 = {title, description, personaMd}——写档案（内置专家 update 升级 user
  *   层副本、来源翻「用户」）；
  * - 不可写：name（身份键）/ instanceId / origin / enabled（enabled 走配置半 disabled 位）。
- */
-export const CONTENT_HALF_FIELDS = [
-  'title',
-  'description',
-  'personaMd',
-] as const
-
-/**
- * 内容差异检测（bug 7ca12bc8 save 分流前置门）：内容半字段 draft vs 档案现值逐字段
- * 比对（字符串 trim 归一）。全等 = false → 纯路由保存跳过 update（来源保持内置）；
- * 任一不等 = true → update 档案径照常。
  */
 export function isContentDirty(
   draft: ExpertDraft,
@@ -130,8 +123,7 @@ export function hasBareMustache(text: string): boolean {
 }
 
 /** 成对校验提示文案（provider/model 官方语义：同给同缺，任一缺席整组省略回落父 Agent）。 */
-export const PAIR_ERROR =
-  'provider 与 model 须成对填写（或同时清空继承父Agent）'
+const PAIR_ERROR = 'provider 与 model 须成对填写（或同时清空继承父Agent）'
 
 /** 保存校验门：返回字段级错误（空对象 = 通过）。 */
 export function validateDraft(draft: ExpertDraft): {
@@ -295,7 +287,7 @@ export interface MdInline {
 }
 
 /** 块级行（标题 / 列表项 / 段落 / 围栏代码块 / GFM 管道表格）。 */
-export interface MdBlock {
+interface MdBlock {
   readonly kind: 'heading' | 'li' | 'para' | 'code' | 'table'
   readonly inline?: readonly MdInline[]
   /** code 块专有：infostring 语言 + 围栏体原文（bug b29f77e7）。 */

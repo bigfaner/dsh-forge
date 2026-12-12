@@ -41,18 +41,9 @@ import {
   draftFoldOnRevision,
   type ConfigSectionFace,
   type DefaultOptionsDraft,
-} from './default-options-logic.js'
+} from '../shared/default-options-logic.js'
 import type { ExpertsEntryPatch } from '../panel/detail-logic.js'
 import type { DetailMutations } from '../panel/detail-source.js'
-
-export {
-  EMPTY_DRAFT,
-  REASONING_OPTIONS,
-  defaultOptionsDraftOf,
-  defaultOptionsPatchOf,
-  draftFoldOnRevision,
-  type DefaultOptionsDraft,
-} from './default-options-logic.js'
 
 /** 官方插件详情页 section list 槽键（dsh-client-ui-plugin-manager client.js:3749 声明；
  * 消费点 client.js:2534 = 「包含的组件」RowsSection 之后——面板落位正解）。 */

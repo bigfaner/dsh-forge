@@ -27,7 +27,7 @@ const MAIN_SLOT = 'main'
 /** 官方 ui-sidebar panellist 槽键（左栏面板行 roster——行 id = main key 同源）。 */
 const PANEL_LIST_SLOT = 'sidebar.panellist'
 /** 本插件面板键（main keyed 登记键 = panellist 行 id 同源）。 */
-export const PANEL_KEY = 'expert-squad'
+const PANEL_KEY = 'expert-squad'
 /** 面板行排位（产品知识行 order 20 之后留序）。 */
 const PANEL_ORDER = 30
 /** 面板行 label（locale NS 接入前的字面量——与面板标题同词）。 */
