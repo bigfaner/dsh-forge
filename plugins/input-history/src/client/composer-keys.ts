@@ -1,5 +1,4 @@
-// 键位源 + mention 菜单态守卫（composer-correction 分支 src/client-plugin/
-// plugin.ts:1479-1656 判例移植内联——键位接线与守卫归插件域，共享逻辑各自内联）：
+// 键位源 + mention 菜单态守卫（键位接线与守卫归插件域）：
 //   ① 菜单开合态官方服务面：`ctx.get('inputTriggers')`（InputTriggerServiceContract，
 //     dsh-client-ui-input-trigger/client 公开导出）——`sessionOf(binding.ctx).launcher`
 //     的 ObservableSnapshot<string|null> 即菜单开合态（非 null = 触发菜单开）；

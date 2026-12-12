@@ -5,13 +5,13 @@
 // 半完整 cordis 插件：组合 apply（{ inject, apply } 对象 + default 导出）——
 // esbuild CJS namespace 会丢具名导出对象上的 inject（cordis 只在 unwrapExports
 // 还原后的插件对象上读 plugin.inject），default 导出经 unwrapExports 还原本体；
-// apply 具名导出为宿主判定面兜底（对齐 plugins/forge/ui/index.ts 判例）。
+// apply 具名导出为宿主判定面兜底。
 //
-// 接线全在本 apply 内（tech-design ②：desktop 组合在 client root ctx 以服务键
+// 接线全在本 apply 内（desktop 组合在 client root ctx 以服务键
 // `sessions` 提供 ISessions，本包静态 inject 声明装配期注入边，运行期
 // ctx.sessions.binding(id)?.eventSource 解包——非宿主 wiring 注入）：
-//   ① readline 翻阅状态机（input-history.ts 判例移植）；
-//   ② DOM 键位源 + mention 菜单态守卫（composer-keys.ts 判例移植——菜单开不抢键）；
+//   ① readline 翻阅状态机（input-history.ts）；
+//   ② DOM 键位源 + mention 菜单态守卫（composer-keys.ts——菜单开不抢键）；
 //   ③ 会话事件历史源（event-source.ts binding.eventSource 解包 + 活跃会话跟随切源）。
 // 全缝 fail-soft：conversation/inputTriggers/document 任一缺席只降本面，不炸组合。
 import type { Context } from '@deepseek-ai/cordis'
@@ -65,8 +65,8 @@ function mountDisposeOnContext(ctx: Context, mount: () => () => void): void {
     mount()
     return
   }
-  // 旧实现 wireSessions 后丢弃 dispose——插件卸载/重组时 keydown 监听、
-  // list.subscribe、feed 订阅全量泄漏；现挂 fiber effect 缝随卸载自动退订。
+  // dispose 必须挂 fiber effect 缝：wireSessions 产出的退订器若被丢弃，插件
+  // 卸载/重组时 keydown 监听、list.subscribe、feed 订阅全量泄漏；挂缝随卸载自动退订。
   effect.call(ctx, mount)
 }
 
@@ -133,7 +133,7 @@ function wireSessions(
     }
   }
   // 历史源（binding.eventSource 解包——binding 对未保留代返回 undefined = 不 attach）。
-  // Root cause（bug 2924eaf6）：初挂时新会话 eventSource 窗口为空（历史尚未装载）；
+  // 初挂时新会话 eventSource 窗口为空（历史尚未装载）；
   // UI 开会话装载历史落在换绑后的新世代 binding 上——同 session id 换新对象。只按
   // session id 判重会持有旧世代孤儿 feed 恒空，翻阅恒不拦截。故以 binding 对象同一性
   // 判重：id 不变但 binding 换代（或首挂）即重挂，读新世代窗口。

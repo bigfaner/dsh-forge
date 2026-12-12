@@ -1,4 +1,4 @@
-// input-history client 面单测（composer-correction 参考分支移植判例）：历史源
+// input-history client 面单测：历史源
 // （user/message 事件订阅 + 会话切换切源）+ readline 键位判定（空草稿/首行行首
 // ArrowUp、ArrowDown 回翻、翻到底恢复暂存草稿、多行草稿编辑中保持原生）+ 键位经
 // 窄缝绑定（preventDefault 语义）。
@@ -186,7 +186,7 @@ describe('createHistorySource', () => {
     const listener = vi.fn()
     const d2 = source.subscribe(listener)
     feed.emit(userMessage(2, '第二条'))
-    expect(listener).toHaveBeenCalledTimes(1) // 修复前：feedDisposed 不可逆 → 永不再通知
+    expect(listener).toHaveBeenCalledTimes(1) // feedDisposed 不可逆会令重订阅永不再通知（死源守卫）
     d2()
     feed.emit(userMessage(3, '第三条'))
     expect(listener).toHaveBeenCalledTimes(1)

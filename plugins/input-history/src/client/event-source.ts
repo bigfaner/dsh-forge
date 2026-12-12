@@ -1,7 +1,7 @@
-// 会话事件历史源（tech-design ② 裁定落地：binding.eventSource 解包适配内联本包——
-// 参考分支判例，获取径 = 装配期 dsh.client.inject 声明 + 运行期 ctx.sessions 具名服务，
-// 非宿主 wiring 注入）。官方 SessionBinding 契约（dsh-api-session-controller
-// service.d.ts）：session 面（SessionFace）只有行为动词 + 会话快照，无事件流；事件
+// 会话事件历史源（binding.eventSource 解包适配内联本包——获取径 = 装配期静态 inject
+// 声明 + 运行期 ctx.sessions 具名服务，非宿主 wiring 注入）。官方 SessionBinding 契约
+// （dsh-api-session-controller service.d.ts）：session 面（SessionFace）只有行为动词 +
+// 会话快照，无事件流；事件
 // feed 在 binding.eventSource（ObservableSnapshot<SessionEventWindow>）——
 // getSnapshot().entries 为官方 SessionEventLikeEntry 事件窗口、subscribe 为同步窗口
 // 发布订阅。正门 = binding(id) 同步借用 → binding.eventSource。binding 对未保留代

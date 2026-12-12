@@ -1,5 +1,4 @@
-// input-history client 面核心（composer-correction 分支 packages/plugins/composer-correction/
-// src/client/input-history.ts 判例移植内联——共享逻辑各自内联，零对参考分支构建期依赖）：
+// input-history client 面核心（共享逻辑各自内联）：
 //   历史源 = 本会话已发送用户消息文本按发送序（订阅官方 user/message 事件流；
 //   会话切换即切源）；readline 习惯键位——空草稿或光标在首行行首时 ArrowUp 翻上一条、
 //   ArrowDown 回翻、翻回起点恢复翻阅前暂存的未提交草稿；多行草稿编辑中（光标不在
@@ -132,7 +131,7 @@ export function createHistorySource(
     for (const listener of listeners) listener()
   }
   // 惰性订阅：listener 归零即释放 feed 订阅；dispose() 前再 subscribe 可重订恢复通知
-  // （Root cause: 旧实现归零即置 feedDisposed=true 不可逆——重订阅得到死源）
+  // （归零若永久置死，重订阅得到死源——释放须可逆）
   const releaseFeed = (): void => {
     if (!feedActive) return
     feedActive = false
