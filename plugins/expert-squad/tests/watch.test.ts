@@ -3,6 +3,7 @@
 // 后 5s 内下一次扫描可见新内容（§10 验收 5）。
 
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import type { FSWatcher } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it, vi } from 'vitest'
@@ -13,6 +14,10 @@ import {
   makeFsObservedInvalidator,
   waitForInvalidation,
 } from '../host/store/watch.js'
+
+function watchersOf(manager: ExpertWatchManager): Map<string, FSWatcher> {
+  return Reflect.get(manager, 'watchers') as Map<string, FSWatcher>
+}
 
 const tmpRoots: string[] = []
 
@@ -171,9 +176,7 @@ describe('生命周期与降级', () => {
       Promise.all([inFlight, late]),
       new Promise((r) => setTimeout(r, 2000)),
     ])
-    const watchers = (
-      h.manager as unknown as { watchers: Map<string, unknown> }
-    ).watchers
+    const watchers = watchersOf(h.manager)
     expect(watchers.size).toBe(0)
   })
 
@@ -217,9 +220,7 @@ describe('生命周期与降级', () => {
       const h = makeManager([{ origin: 'project', dir }])
       try {
         await h.manager.start()
-        const watchers = (
-          h.manager as unknown as { watchers: Map<string, unknown> }
-        ).watchers
+        const watchers = watchersOf(h.manager)
         expect(watchers.size).toBe(0) // 零 watcher（或仅 user/plugin 层，此处单层断言零）
         expect(h.onWarn).toHaveBeenCalledTimes(1) // 降级留痕恰好一次（禁循环重试刷屏）
         expect(h.onInvalidated).not.toHaveBeenCalled()

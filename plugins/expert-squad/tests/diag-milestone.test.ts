@@ -13,7 +13,7 @@ vi.mock('chokidar', () => ({
   default: {
     watch: () => ({
       on: () => undefined,
-      once: (event: string, listener: (error: unknown) => void) => {
+      once: (event: string, listener: (error: Error) => void) => {
         if (event === 'error')
           queueMicrotask(() => listener(new Error('watch channel down')))
         return undefined
@@ -29,6 +29,7 @@ import type {
   SubagentActivationSpec,
   SubagentRuntime,
 } from '@deepseek-ai/dsh-subagent'
+import type { Dispose, EffectCallback } from './support/index.js'
 
 /** startActivation 替身（官方 SubagentRuntime.startActivation 正门类型——派发径本测试
  *  不触达：调用即 fail-loud；返回 never 兼容官方双载签名，免手抄激活记录 branded 形）。 */
@@ -48,7 +49,7 @@ interface DiagPayload {
 }
 
 let wsDir: string | undefined
-let pendingEffects: Array<() => unknown> = []
+let pendingEffects: EffectCallback[] = []
 
 function makeWorkspace(): string {
   wsDir = mkdtempSync(join(tmpdir(), 'dsh-forge-xsq-diag-ws-'))
@@ -85,7 +86,7 @@ async function boot(): Promise<{
   const ctx = {
     connection: {
       fetch: {
-        register: (route: FetchRouteLike): unknown => {
+        register: (route: FetchRouteLike): FetchRouteLike => {
           routes.push(route)
           return route
         },
@@ -101,11 +102,11 @@ async function boot(): Promise<{
       register: async () => async (): Promise<void> => undefined,
     },
     systemPrompt: { section: () => undefined },
-    emit: (_event: string, ...args: unknown[]): unknown => {
-      diags.push(args[0] as DiagPayload)
+    emit: (_event: string, payload: DiagPayload): void => {
+      diags.push(payload)
       return undefined
     },
-    effect: (dispose: () => unknown): unknown => {
+    effect: (dispose: Dispose): void => {
       pendingEffects.push(dispose)
       return undefined
     },

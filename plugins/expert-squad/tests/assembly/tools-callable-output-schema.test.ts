@@ -37,6 +37,22 @@ import {
 
 const ROGUE = '__rogue_unknown_key__'
 
+type ExpertToolCallArgs = {
+  name?: string
+  title?: string
+  description?: string
+  tools?: string[]
+  skills?: string[]
+  target?: string
+  personaMd?: string
+  from?: string
+  to?: string
+  expert?: string
+  task?: string
+}
+
+type OfficialToolArgs = Parameters<ToolDefinition['execute']>[0]
+
 // ---------------------------------------------------------------------------
 // 夹具：临时 user root + 真 ExpertsRegistry（tools.test.ts 同款）
 // ---------------------------------------------------------------------------
@@ -159,7 +175,7 @@ describe('装配 9 员经两处注册缝注册：含未知键调用成功 + 返�
     }
 
     // 九员逐员最小入参（顺序含依赖：recruit 先行、rename 收尾），每员都注入未知键。
-    const calls: { name: string; args: Record<string, unknown> }[] = [
+    const calls: Array<{ name: string; args: ExpertToolCallArgs }> = [
       { name: 'recruit_expert', args: RECRUIT_ARGS },
       {
         name: 'update_expert',
@@ -212,12 +228,12 @@ describe('withUnknownKeyDrop — 执行体收到的入参不含 parameters 未�
     parameters: { type: 'object', properties: { a: { type: 'string' } } },
     execute: async () => ({ ok: true }),
   }
-  const seen: unknown[] = []
+  const seen: OfficialToolArgs[] = []
   const wrapped = withUnknownKeyDrop({
     ...spyDef,
     description: 'spy tool for unknown-key drop',
     output: { schema: { type: 'object' }, render: () => [] },
-    execute: async (args: unknown) => {
+    execute: async (args: OfficialToolArgs) => {
       seen.push(args)
       return spyDef.execute()
     },

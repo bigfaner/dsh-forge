@@ -150,7 +150,7 @@ describe('expert-squad fetch 路由族（官方 fetch.register 契约镜像）',
     const bareRes = await bareRoute.fetch(
       new Request('http://host/api/expert-squad/candidates'),
     )
-    const bareBody = (await bareRes.json()) as Record<string, unknown>
+    const bareBody = (await bareRes.json()) as { tools?: string[] }
     expect(bareRes.status).toBe(200)
     expect(bareBody).toEqual({})
   })
@@ -170,7 +170,9 @@ describe('expert-squad fetch 路由族（官方 fetch.register 契约镜像）',
     const res = await route.fetch(
       new Request('http://host/api/expert-squad/candidates'),
     )
-    const body = (await res.json()) as { tools?: unknown; skills?: unknown }
+    const body = (await res.json()) as {
+      tools?: Array<{ name: string; source: string }>
+    }
     expect(body.tools).toEqual([
       { name: 'read', source: 'global' },
       { name: 'edit', source: 'global' },
@@ -204,7 +206,7 @@ describe('expert-squad fetch 路由族（官方 fetch.register 契约镜像）',
     const res = await route.fetch(
       new Request('http://host/api/expert-squad/run-state'),
     )
-    const body = (await res.json()) as { delegate?: unknown }
+    const body = (await res.json()) as { delegate?: DelegateAssemblyState }
     expect(body.delegate).toEqual({ status: 'registered' })
 
     const bare = expertSquadRoutes(makeDeps())
@@ -214,7 +216,9 @@ describe('expert-squad fetch 路由族（官方 fetch.register 契约镜像）',
     const bareRes = await bareRoute.fetch(
       new Request('http://host/api/expert-squad/run-state'),
     )
-    const bareBody = (await bareRes.json()) as { delegate?: unknown }
+    const bareBody = (await bareRes.json()) as {
+      delegate?: DelegateAssemblyState
+    }
     expect('delegate' in bareBody).toBe(false)
   })
 

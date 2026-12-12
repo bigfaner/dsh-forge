@@ -25,6 +25,7 @@ import type {
   PluginEventEmit,
   PluginEventOn,
 } from '@dsh-forge/lib-api/plugin-events'
+import type { Context } from '@deepseek-ai/cordis'
 
 const FORGE_PACKAGE = '@dsh-forge/forge'
 /** forge 随包名册代表键（roster 6 键之一——键集基数由 forge 包装配序集成测试钉）。 */
@@ -73,13 +74,14 @@ async function pollUntil(
   }
 }
 
-/**
- * 真实 cordis Context + 官方注入缝假体（expert-squad inject 名单：connection/subagents/
- * skills/agentPresets/systemPrompt——只注官方服务；跨插件键一律不提供）。
- * reflect.provide 包裹捕获 experts 服务（测试侧探针面——registry 真值断言口）。
- */
+/** 组合根 Context 生命周期窄面（dispose 由 cordis 实现承载——类型上经声明合并缝补位）。 */
+type RootCtxRuntime = Context & { dispose?: () => Promise<void> }
+
+/** 真实 cordis Context + 官方注入缝假体（expert-squad inject 名单：connection/subagents/
+ *  skills/agentPresets/systemPrompt——只注官方服务；跨插件键一律不提供）。
+ *  reflect.provide 包裹捕获 experts 服务（测试侧探针面——registry 真值断言口）。 */
 async function makeRootCtx(): Promise<{
-  ctx: Record<string, any>
+  ctx: Context
   experts: () => ExpertsService
   dispose: () => Promise<void>
 }> {
@@ -89,7 +91,7 @@ async function makeRootCtx(): Promise<{
     ),
   )
   const { Context } = (await import(cordisUrl.href)) as {
-    Context: new () => Record<string, any>
+    Context: new () => Context
   }
   const rootCtx = new Context()
   rootCtx.reflect.provide('connection', { fetch: { register: () => {} } })
@@ -99,7 +101,7 @@ async function makeRootCtx(): Promise<{
   rootCtx.reflect.provide('systemPrompt', { section: () => [] })
   let experts: ExpertsService | undefined
   const originalProvide = rootCtx.reflect.provide.bind(rootCtx.reflect)
-  rootCtx.reflect.provide = (name: string, value: unknown): unknown => {
+  rootCtx.reflect.provide = (name, value) => {
     if (name === EXPERTS_SERVICE_KEY) experts = value as ExpertsService
     return originalProvide(name, value)
   }
@@ -110,7 +112,7 @@ async function makeRootCtx(): Promise<{
       return experts
     },
     dispose: async () => {
-      await rootCtx.dispose?.()
+      await (rootCtx as RootCtxRuntime).dispose?.()
     },
   }
 }
@@ -130,7 +132,8 @@ describe.each([
       // 监听函数做 as unknown as 双重强转，强转收敛到事件名/监听器两个实参位）。
       const on: PluginEventOn = (event, listener) =>
         m.ctx.on(event as never, listener as never)
-      const emit = m.ctx.emit.bind(m.ctx) as unknown as PluginEventEmit
+      const emit: PluginEventEmit = (event, payload) =>
+        m.ctx.emit(event as never, payload as never)
       const forgeHits = (): number =>
         m
           .experts()

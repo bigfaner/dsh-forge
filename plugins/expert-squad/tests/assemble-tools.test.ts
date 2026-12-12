@@ -6,10 +6,27 @@
 // 缺席径/劣形径用例随分支删除而移除（缺席即崩，无降级可断言）。
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { SubagentRuntime } from '@deepseek-ai/dsh-subagent'
+import type {
+  SubagentActivationSpec,
+  SubagentRuntime,
+} from '@deepseek-ai/dsh-subagent'
 import expertSquadPlugin from '../host/index.js'
 import { EXPERT_TOOLS } from '../host/tools.js'
 import { DELEGATE_EXPERT_TOOL_NAME } from '../host/dispatch/dispatch.js'
+import type { FetchRouteLike } from '../host/routes.js'
+import type { DelegateAssemblyState } from '../host/routes.js'
+import type { Dispose, EffectCallback } from './support/index.js'
+
+interface AssembleRouteBody {
+  tools?: Array<{ name: string; source: string }>
+  skills?: Array<{ name: string; source: string }>
+  delegate?: DelegateAssemblyState
+}
+
+interface AssembleToolsFace {
+  register(definition: { name: string }): () => void
+  schemas?(scope?: string): Array<{ name: string }>
+}
 
 /** 捕获注册调用的 tools face 替身（官方 ToolRuntime.register 结构兼容）。 */
 function makeToolsFace() {
@@ -35,15 +52,15 @@ function makeToolsFace() {
 /** 宿主 ctx 替身：必要依赖五项恒供（硬声明直取——缺席即崩，替身必须齐备）；
  *  可选服务 tools 经官方 get(name, false) 现查缝供给。 */
 function makeCtx(
-  tools: unknown,
+  tools: AssembleToolsFace | undefined,
   subagents: Pick<SubagentRuntime, 'startActivation'> = SUBAGENTS,
 ) {
-  const effects: unknown[] = []
+  const effects: EffectCallback[] = []
   return {
     // 替身 ctx（官方 Context 消费切片——运行时仅子集行为，`as never` 标注替身意图）。
     ctx: {
       connection: {
-        fetch: { register: (): unknown => undefined },
+        fetch: { register: (): void => undefined },
       },
       subagents,
       skills: { list: async () => [] },
@@ -59,7 +76,7 @@ function makeCtx(
         if (name === 'tools') return tools
         return undefined
       },
-      effect(dispose: () => unknown): unknown {
+      effect(dispose: Dispose): void {
         effects.push(dispose)
         return undefined
       },
@@ -68,15 +85,18 @@ function makeCtx(
   }
 }
 
-// 替身窄面：ExpertSquadCtx 只消费 startActivation（spec 签名自官方 SubagentRuntime
-// Pick 单源）；运行时仅子集行为——显式 `as unknown as` 标注替身子集意图。
-const SUBAGENTS = {
-  startActivation: async () => ({ childId: 'c', messageId: 'm' }),
-} as unknown as Pick<SubagentRuntime, 'startActivation'>
+// 替身窄面：官方 SubagentRuntime.startActivation Pick 单源；派发径本测试不触达
+// （调用即 fail-loud——返回 never 兼容官方双载签名）。
+const SUBAGENTS: Pick<SubagentRuntime, 'startActivation'> = {
+  startActivation: (spec: SubagentActivationSpec) => {
+    void spec
+    throw new Error('startActivation not exercised in this test')
+  },
+}
 
 // 热刷新接线后每次 boot 会注册真实 watcher（registryFor(process.cwd())）——afterEach
 // 统一 disposer 回收，避免遍历成本跨用例外溢。
-let pendingEffects: Array<() => unknown> = []
+let pendingEffects: EffectCallback[] = []
 
 afterEach(async () => {
   // cordis effect 契约：effect(cb) 的 cb() 返回值才是 disposer。
@@ -91,7 +111,7 @@ describe('fix-10: 工具面接线（apply 装配缝）', { timeout: 20_000 }, ()
   it('apply 后 tools face 恰收 6 枚工具注册：5 管理工具 + delegate_expert（D1 注册面零改动）', async () => {
     const { face, registered } = makeToolsFace()
     const { ctx, effects } = makeCtx(face)
-    pendingEffects = effects as Array<() => unknown>
+    pendingEffects = effects
     await expertSquadPlugin(ctx)
     expect([...registered].sort()).toEqual(
       [...EXPERT_TOOLS, DELEGATE_EXPERT_TOOL_NAME].sort(),
@@ -101,7 +121,7 @@ describe('fix-10: 工具面接线（apply 装配缝）', { timeout: 20_000 }, ()
   it('全量注册零排除（D1 全局语义不变；工具面全组合继承可见）', async () => {
     const { face, registered } = makeToolsFace()
     const { ctx, effects } = makeCtx(face)
-    pendingEffects = effects as Array<() => unknown>
+    pendingEffects = effects
     await expertSquadPlugin(ctx)
     expect([...registered].sort()).toEqual(
       [...EXPERT_TOOLS, DELEGATE_EXPERT_TOOL_NAME].sort(),
@@ -112,7 +132,7 @@ describe('fix-10: 工具面接线（apply 装配缝）', { timeout: 20_000 }, ()
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {
       const { ctx, effects } = makeCtx(undefined)
-      pendingEffects = effects as Array<() => unknown>
+      pendingEffects = effects
       await expect(expertSquadPlugin(ctx)).resolves.toBeUndefined()
       expect(warn).toHaveBeenCalledWith(
         expect.stringContaining('ctx.tools absent'),
@@ -129,24 +149,20 @@ describe(
   () => {
     /** 装配并取回 candidates 路由应答（必要依赖五项恒供）；
      *  call() = 再次请求 candidates（诊断面捕获窗口由调用方圈定）。 */
-    async function bootCandidates(tools: unknown): Promise<{
-      body: Record<string, unknown>
+    async function bootCandidates(
+      tools: AssembleToolsFace | undefined,
+    ): Promise<{
+      body: AssembleRouteBody
       diagPayloads: Array<{ level: string; event?: string }>
-      call(): Promise<Record<string, unknown>>
+      call(): Promise<AssembleRouteBody>
     }> {
-      const routes: Array<{
-        path: string
-        fetch(request: Request): Promise<Response>
-      }> = []
-      const effects: Array<() => unknown> = []
+      const routes: FetchRouteLike[] = []
+      const effects: Dispose[] = []
       const diagPayloads: Array<{ level: string; event?: string }> = []
       const ctx = {
         connection: {
           fetch: {
-            register: (route: {
-              path: string
-              fetch(request: Request): Promise<Response>
-            }): unknown => {
+            register: (route: FetchRouteLike): FetchRouteLike => {
               routes.push(route)
               return route
             },
@@ -162,16 +178,15 @@ describe(
           register: async () => () => undefined,
         },
         systemPrompt: { section: () => undefined },
-        emit: (event: string, payload: unknown) => {
+        emit: (event: string, payload: { level: string; event?: string }) => {
           if (event === 'diag/log') {
-            const p = payload as { level: string; event?: string }
-            diagPayloads.push({ level: p.level, event: p.event })
+            diagPayloads.push({ level: payload.level, event: payload.event })
           }
           return undefined
         },
         get: (name: string) => (name === 'tools' ? tools : undefined),
-        effect: (dispose: () => unknown): unknown => {
-          effects.push(dispose as () => unknown)
+        effect: (dispose: Dispose): void => {
+          effects.push(dispose)
           return undefined
         },
       }
@@ -185,11 +200,11 @@ describe(
       )
       if (route === undefined)
         throw new Error('candidates 读口必须在装配期注册')
-      const call = async (): Promise<Record<string, unknown>> => {
+      const call = async (): Promise<AssembleRouteBody> => {
         const res = await route.fetch(
           new Request('http://host/api/expert-squad/candidates'),
         )
-        return (await res.json()) as Record<string, unknown>
+        return (await res.json()) as AssembleRouteBody
       }
       return {
         body: await call(),
@@ -198,9 +213,8 @@ describe(
       }
     }
 
-    const TOOLS_FACE = {
+    const TOOLS_FACE: AssembleToolsFace = {
       register: () => () => undefined,
-      restrict: () => () => undefined,
       schemas: () => [{ name: 'read' }, { name: 'edit' }],
     }
     const SKILLS_FACE = {
@@ -298,19 +312,15 @@ describe(
   { timeout: 20_000 },
   () => {
     /** 装配并取回 run-state 路由应答的 delegate 字段（必要依赖五项恒供）。 */
-    async function bootDelegateState(tools: unknown): Promise<unknown> {
-      const routes: Array<{
-        path: string
-        fetch(request: Request): Promise<Response>
-      }> = []
-      const effects: Array<() => unknown> = []
+    async function bootDelegateState(
+      tools: AssembleToolsFace | undefined,
+    ): Promise<DelegateAssemblyState | undefined> {
+      const routes: FetchRouteLike[] = []
+      const effects: Dispose[] = []
       const ctx = {
         connection: {
           fetch: {
-            register: (route: {
-              path: string
-              fetch(request: Request): Promise<Response>
-            }): unknown => {
+            register: (route: FetchRouteLike): FetchRouteLike => {
               routes.push(route)
               return route
             },
@@ -327,8 +337,8 @@ describe(
         },
         systemPrompt: { section: () => undefined },
         get: (name: string) => (name === 'tools' ? tools : undefined),
-        effect: (dispose: () => unknown): unknown => {
-          effects.push(dispose as () => unknown)
+        effect: (dispose: Dispose): void => {
+          effects.push(dispose)
           return undefined
         },
       }
@@ -342,7 +352,7 @@ describe(
       const res = await route.fetch(
         new Request('http://host/api/expert-squad/run-state'),
       )
-      const body = (await res.json()) as { delegate?: unknown }
+      const body = (await res.json()) as AssembleRouteBody
       return body.delegate
     }
 

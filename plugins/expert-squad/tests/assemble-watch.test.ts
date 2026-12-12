@@ -14,6 +14,8 @@ import type {
   SubagentActivationSpec,
   SubagentRuntime,
 } from '@deepseek-ai/dsh-subagent'
+import type { FsObservedTarget, FsObservedValue } from '../host/store/watch.js'
+import type { Dispose, EffectCallback } from './support/index.js'
 
 /** startActivation 替身（官方 SubagentRuntime.startActivation 正门类型——派发径本测试
  *  不触达：调用即 fail-loud；返回 never 兼容官方双载签名，免手抄激活记录 branded 形）。 */
@@ -45,7 +47,7 @@ function expertMd(name: string, title: string): string {
 }
 
 let wsDir: string | undefined
-let pendingEffects: Array<() => unknown> = []
+let pendingEffects: EffectCallback[] = []
 
 function makeWorkspace(): string {
   wsDir = mkdtempSync(join(tmpdir(), 'dsh-forge-xsq-wiring-ws-'))
@@ -60,7 +62,11 @@ interface Wiring {
   observedHandlers: ObservedHandler[]
 }
 
-type ObservedHandler = (...args: unknown[]) => unknown
+type ObservedHandler = (
+  target: FsObservedTarget,
+  observation: FsObservedValue,
+  actor: FsObservedValue,
+) => void
 
 /** 装配插件（与 host 同径：connection 在场，storage/tools 缺席降级），收集 fs/observed 监听。 */
 async function boot(): Promise<Wiring> {
@@ -69,7 +75,7 @@ async function boot(): Promise<Wiring> {
   const ctx = {
     connection: {
       fetch: {
-        register: (route: FetchRouteLike): unknown => {
+        register: (route: FetchRouteLike): FetchRouteLike => {
           routes.push(route)
           return route
         },
@@ -89,7 +95,7 @@ async function boot(): Promise<Wiring> {
       if (event === 'fs/observed') observedHandlers.push(listener)
       return () => {}
     },
-    effect: (dispose: () => unknown): unknown => {
+    effect: (dispose: Dispose): void => {
       pendingEffects.push(dispose)
       return undefined
     },

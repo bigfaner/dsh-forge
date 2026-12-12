@@ -15,6 +15,10 @@ import {
   type ExpertOrigin,
 } from '../host/store/scan.js'
 
+function asMutable<K, V>(map: ReadonlyMap<K, V>): Map<K, V> {
+  return map as Map<K, V>
+}
+
 const tmpRoots: string[] = []
 
 afterAll(async () => {
@@ -209,7 +213,7 @@ describe('快照语义（§9：整体换代，无半代索引）', () => {
     expect(Object.isFrozen(gen2)).toBe(true)
     expect(Object.isFrozen(gen2.experts)).toBe(true)
     expect(() => {
-      ;(gen2.experts as Map<string, unknown>).delete('a')
+      asMutable(gen2.experts).delete('a')
     }).toThrow()
   })
 
@@ -219,7 +223,7 @@ describe('快照语义（§9：整体换代，无半代索引）', () => {
     await writeFile(join(l.user, 'a.md'), expertMd('a', '2'))
     const snap = await scanExpertRoots(rootsOf(l))
     expect(Object.isFrozen(snap.layers)).toBe(true)
-    const layers = snap.layers as unknown as Map<string, unknown[]>
+    const layers = asMutable(snap.layers)
     expect(() => layers.set('x', [])).toThrow()
     expect(() => layers.delete('a')).toThrow()
     expect(() => layers.clear()).toThrow()

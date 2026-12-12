@@ -6,10 +6,10 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
-import type { Context } from '@deepseek-ai/cordis'
 import { ExpertsRegistry } from '../host/registry.js'
 import { EXPERT_BUILTIN_QUERY_TOOLS } from '@dsh-forge/lib-api/expert-squad'
 import type { ExpertsStateFace } from '../host/registry.js'
+import { fakeContext } from './support/index.js'
 import {
   resolvePluginExpertsRoot,
   type ExpertRoot,
@@ -169,7 +169,7 @@ describe('registerRoot：追加内置层 root（plugin 层）', () => {
     )
 
     const reg = await makeRegistry()
-    reg.registerRoot(undefined as unknown as Context, builtin)
+    reg.registerRoot(fakeContext(), builtin)
     await reg.refresh()
 
     expect(reg.get('builtin-only').origin).toBe('plugin')

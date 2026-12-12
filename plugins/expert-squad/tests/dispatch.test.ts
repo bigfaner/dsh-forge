@@ -15,7 +15,10 @@ import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import type {
   SubagentActivationSpec,
   SubagentRunEndInfo,
+  SubagentStartRequest,
 } from '@deepseek-ai/dsh-subagent'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import { SubagentRunId } from '@deepseek-ai/dsh-subagent'
 import {
   DELEGATE_EXPERT_TOOL_NAME,
   ExpertRunPanelState,
@@ -27,52 +30,30 @@ import {
   type SubagentsStartFace,
 } from '../host/dispatch/dispatch.js'
 import { ExpertDisabledError, ExpertNotFoundError } from '../host/registry.js'
+import type { ExpertEntry } from '../host/registry.js'
 import { ExpertToolError } from '../host/tools.js'
-import type { ExpertEntry, ExpertsService } from '../host/registry.js'
 import type { ExpertToolDefinition } from '../host/tools.js'
+import { baseExpertEntry, makeService, pinDialect } from './support/index.js'
 
-// ---------------------------------------------------------------------------
-// 测试基建
-// ---------------------------------------------------------------------------
-
-function makeService(entries: ExpertEntry[]): ExpertsService {
-  const byKey = new Map(entries.map((e) => [e.name, e]))
-  const disabled = new Set(entries.filter((e) => !e.enabled).map((e) => e.name))
-  return {
-    get(key) {
-      const hit = byKey.get(key)
-      if (hit === undefined) throw new ExpertNotFoundError(key)
-      if (disabled.has(key)) throw new ExpertDisabledError(key)
-      return hit
-    },
-    list(opts) {
-      return entries.filter((e) => e.enabled || opts?.includeDisabled === true)
-    },
-    registerRoot() {},
-    async setEnabled(key, enabled) {
-      if (!byKey.has(key)) throw new ExpertNotFoundError(key)
-      if (enabled) disabled.delete(key)
-      else disabled.add(key)
-    },
-  }
-}
-
-const baseEntry: ExpertEntry = {
-  name: 'code-reviewer',
-  title: '资深评审',
-  description: 'Runs code review on diffs and files.',
-  personaMd: '## 职责\n\n评审代码。\n',
-  tools: ['read', 'grep'],
-  skills: ['review'],
-  origin: 'user',
-  enabled: true,
-  updatedAt: '2026-01-01T00:00:00.000Z',
-  sourcePath: '/fake/experts/code-reviewer.md',
-  instanceId: 'user#code-reviewer',
-}
+const baseEntry = baseExpertEntry
 
 const parentAgent = { session: { id: 'parent-session' } } as never
 const signal = new AbortController().signal
+
+type SubagentStopReason = SubagentRunEndInfo['stopReason']
+
+/** 官方 turn/end 终止信息夹具（监听体契约只消费 id/stopReason 子面）。 */
+const endInfo = (
+  id: string,
+  stopReason: SubagentStopReason,
+): SubagentRunEndInfo => ({
+  runId: SubagentRunId(`run:${id}`),
+  provider: 'spawn',
+  parentSessionId: SessionId('parent-session'),
+  id: SessionId(id),
+  local: true,
+  stopReason,
+})
 
 function makeExec(overrides?: Partial<DelegateRunContext>): ToolRunContext {
   return { agent: parentAgent, signal, ...overrides } as ToolRunContext
@@ -122,12 +103,7 @@ function makeTool(
 
 /** 官方 register 门镜像（tools.test.ts 同型——output 声明强制）。 */
 function officialGate(def: ExpertToolDefinition): void {
-  const output = def.output as unknown
-  if (
-    output === null ||
-    typeof output !== 'object' ||
-    typeof (output as { render?: unknown }).render !== 'function'
-  ) {
+  if (typeof def.output.render !== 'function') {
     throw new TypeError(
       `tool "${def.name}" must declare output { schema, render }`,
     )
@@ -173,36 +149,8 @@ describe('delegate_expert 结构镜像', () => {
 // delegate_expert；八员已由 tools.test.ts 覆盖）：parameters 过
 // assertObjectJsonSchema、output.schema 过 assertSupportedJsonSchema，并钉
 // 顶层 additionalProperties:false、嵌套 object additionalProperties:true。
+// 方言钉遍历单源 = tests/support pinDialect。
 // ---------------------------------------------------------------------------
-
-/** 方言钉遍历：顶层（根及其 oneOf 分支）additionalProperties 必须 === false；更深层 object 节点必须 === true。 */
-function pinDialect(schema: unknown, path: string, topLevel = true): void {
-  if (Array.isArray(schema)) {
-    schema.forEach((branch, i) => pinDialect(branch, `${path}[${i}]`, topLevel))
-    return
-  }
-  const node = schema as {
-    type?: string
-    additionalProperties?: unknown
-    properties?: Record<string, unknown>
-    items?: unknown
-    oneOf?: unknown[]
-  }
-  if (node.oneOf !== undefined) {
-    node.oneOf.forEach((branch, i) =>
-      pinDialect(branch, `${path}.oneOf[${i}]`, topLevel),
-    )
-    return
-  }
-  if (node.type !== 'object') return
-  expect(
-    node.additionalProperties,
-    `${path} ${topLevel ? '顶层' : '嵌套'}必须 additionalProperties:${topLevel ? 'false' : 'true'}`,
-  ).toBe(topLevel ? false : true)
-  for (const [key, child] of Object.entries(node.properties ?? {}))
-    pinDialect(child, `${path}.properties.${key}`, false)
-  if (node.items !== undefined) pinDialect(node.items, `${path}.items`, false)
-}
 
 describe('官方注册面契约：delegate_expert 工具定义可被 ctx.tools.register 接受', () => {
   it('parameters 过官方 assertObjectJsonSchema', () => {
@@ -223,7 +171,7 @@ describe('官方注册面契约：delegate_expert 工具定义可被 ctx.tools.r
 
   it('失败支钉：output.schema 只有成功支（不含失败 DTO 分支）', () => {
     const { tool } = makeTool()
-    expect((tool.output.schema as { oneOf?: unknown[] }).oneOf).toBeUndefined()
+    expect(tool.output.schema.oneOf).toBeUndefined()
   })
 
   it('判例钉：type 数组与非布尔 additionalProperties 确为官方校验器所拒（防判例失效后测试空转）', () => {
@@ -315,10 +263,10 @@ describe('delegate_expert 派发', () => {
     )
     const spec = subagents.specs[0]! as SubagentActivationSpec & {
       request?: {
-        parent?: unknown
+        parent?: SubagentStartRequest['parent']
         agentPreset?: string
-        agentOptions?: unknown
-        prompt?: unknown
+        agentOptions?: SubagentStartRequest['agentOptions']
+        prompt?: SubagentStartRequest['prompt']
       }
     }
     expect(Object.keys(spec.request!).sort()).toEqual([
@@ -452,15 +400,6 @@ describe('subagent/end 监听', () => {
       },
     }
     // 刻意非法夹具：监听体契约只消费 id/stopReason 子面——其余必填位以占位值补齐。
-    const endInfo = (id: string, stopReason: string): SubagentRunEndInfo =>
-      ({
-        runId: `run:${id}`,
-        provider: 'spawn',
-        parentSessionId: 'parent-session',
-        id,
-        local: true,
-        stopReason,
-      }) as unknown as SubagentRunEndInfo
     const dispose = observeSubagentEnd(events, panel)
     expect(listeners).toHaveLength(1)
 
@@ -504,14 +443,31 @@ describe('subagent/end 监听', () => {
 // bug 819ea945：子代理异常终止取码透传（候选 a 近路判别后落会话存储缝）+ 兜底文案
 // ---------------------------------------------------------------------------
 
-/** 官方 turn/end 事件夹具（dsh-session SessionEvent 形状——reason.error = LlmFailure）。 */
-function turnEndEvent(reason: unknown): unknown {
+/** 官方 turn/end 事件夹具形状（dsh-session SessionEvent 形状——reason.error = LlmFailure）。 */
+interface TurnEndEvent {
+  type: 'turn/end'
+  seq: number
+  time: number
+  data: {
+    turn: number
+    reason:
+      | { kind: 'completed' }
+      | { kind: 'aborted' }
+      | {
+          kind: 'error'
+          error?: { message: string; code?: string; status?: number }
+        }
+  }
+}
+
+/** 官方 turn/end 事件夹具构造。 */
+function turnEndEvent(reason: TurnEndEvent['data']['reason']): TurnEndEvent {
   return { type: 'turn/end', seq: 9, time: 0, data: { turn: 1, reason } }
 }
 
 /** 官方会话存储读缝替身：按 id 给子会话（snapshotEvents 事件快照）。 */
 function makeSessions(
-  sessions: Record<string, { events?: unknown[]; throws?: boolean }>,
+  sessions: Record<string, { events?: TurnEndEvent[]; throws?: boolean }>,
 ) {
   return {
     get(id: string) {
@@ -528,16 +484,6 @@ function makeSessions(
 }
 
 describe('bug 819ea945: subagent/end error 取码透传与兜底', () => {
-  const endInfo = (id: string, stopReason: string): SubagentRunEndInfo =>
-    ({
-      runId: `run:${id}`,
-      provider: 'spawn',
-      parentSessionId: 'parent-session',
-      id,
-      local: true,
-      stopReason,
-    }) as unknown as SubagentRunEndInfo
-
   function setup(
     sessions?: ReturnType<typeof makeSessions>,
     diag?: (level: string, event: string, message: string) => void,

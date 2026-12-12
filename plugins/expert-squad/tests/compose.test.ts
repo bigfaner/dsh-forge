@@ -12,44 +12,9 @@ import {
   type ExpertSubagentRequest,
 } from '../host/dispatch/compose.js'
 import { ExpertDisabledError, ExpertNotFoundError } from '../host/registry.js'
-import type { ExpertEntry, ExpertsService } from '../host/registry.js'
+import { baseExpertEntry, makeService } from './support/index.js'
 
-/** 内存取用服务（ExpertsService 结构最小面——compose 不依赖 registry 装配）。 */
-function makeService(entries: ExpertEntry[]): ExpertsService {
-  const byKey = new Map(entries.map((e) => [e.name, e]))
-  const disabled = new Set(entries.filter((e) => !e.enabled).map((e) => e.name))
-  return {
-    get(key) {
-      const hit = byKey.get(key)
-      if (hit === undefined) throw new ExpertNotFoundError(key)
-      if (disabled.has(key)) throw new ExpertDisabledError(key)
-      return hit
-    },
-    list(opts) {
-      return entries.filter((e) => e.enabled || opts?.includeDisabled === true)
-    },
-    registerRoot() {},
-    async setEnabled(key, enabled) {
-      if (!byKey.has(key)) throw new ExpertNotFoundError(key)
-      if (enabled) disabled.delete(key)
-      else disabled.add(key)
-    },
-  }
-}
-
-const baseEntry: ExpertEntry = {
-  name: 'code-reviewer',
-  title: '资深评审',
-  description: 'Runs code review on diffs and files.',
-  personaMd: '## 职责\n\n评审代码。\n\n## 边界\n\n不改业务逻辑。\n',
-  tools: ['read', 'grep'],
-  skills: ['review', 'tsc'],
-  origin: 'user',
-  enabled: true,
-  updatedAt: '2026-01-01T00:00:00.000Z',
-  sourcePath: '/fake/experts/code-reviewer.md',
-  instanceId: 'user#code-reviewer',
-}
+const baseEntry = baseExpertEntry
 
 describe('compose 组装内核（agentPreset 通道）', () => {
   it('agentPreset = 档案键原样（官方 Child presets 注入通道承载专家身份）', async () => {

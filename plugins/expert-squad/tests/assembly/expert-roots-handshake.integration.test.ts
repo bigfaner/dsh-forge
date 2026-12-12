@@ -9,7 +9,6 @@
 // sourcePath（forge 随包 experts/ 目录——目录登记证据），即 registry 含 (插件名, 目录)
 // 条目。storage/tools 缺席 = 既定降级路径（内存态）。
 import { afterEach, describe, expect, it } from 'vitest'
-import type { FetchRouteLike } from '../../host/routes.js'
 import expertSquadPlugin from '../../host/index.js'
 import { EXPERTS_SERVICE_KEY } from '@dsh-forge/lib-api/expert-squad'
 import { declareBuiltinExpertsRoot } from '../../../forge/host/index.js'
@@ -18,71 +17,51 @@ import {
   FORGE_EXPERT_PROFILE_QUERY,
   type ExpertListRow,
   type ExpertProfileMiss,
-  type PluginEventEmit,
-  type PluginEventOn,
 } from '@dsh-forge/lib-api/plugin-events'
 import type { ExpertProfile } from '@dsh-forge/lib-api/expert-squad'
 import type { ExpertsService } from '../../host/registry.js'
+import {
+  fakeSquadCtx,
+  makeEventBus,
+  type Dispose,
+  type EffectCallback,
+  type PluginEventEmit,
+  type PluginEventOn,
+} from '../support/index.js'
 
 const FORGE_PACKAGE = '@dsh-forge/forge'
 /** forge 随包名册代表键（roster 6 键之一——键集基数由 forge 包装配序集成测试钉）。 */
 const PROBE_KEY = 'code-master'
 
-/** fake 事件总线：emit = serial 同形（同步派发、取首个非空应答——含 Promise）；on 挂接。 */
-function makeBus(): { on: PluginEventOn; emit: PluginEventEmit } {
-  const listeners = new Map<string, Array<(payload: unknown) => unknown>>()
-  const on: PluginEventOn = (event, listener) => {
-    const list = listeners.get(event) ?? []
-    list.push(listener)
-    listeners.set(event, list)
-    return () => {
-      const at = list.indexOf(listener)
-      if (at >= 0) list.splice(at, 1)
-    }
-  }
-  const emit: PluginEventEmit = async (event, payload) => {
-    for (const listener of listeners.get(event) ?? []) {
-      const response = await listener(payload)
-      if (response !== undefined && response !== null && response !== false)
-        return response
-    }
-    return undefined
-  }
-  return { on, emit }
-}
-
 /** expert-squad 装配（storage/tools 缺席降级路径），回收 experts 服务捕获与装配 effect。 */
 async function bootSquad(bus: {
   on: PluginEventOn
   emit: PluginEventEmit
-}): Promise<{ experts: ExpertsService; effects: Array<() => unknown> }> {
+}): Promise<{ experts: ExpertsService; effects: EffectCallback[] }> {
   let experts: ExpertsService | undefined
-  const effects: Array<() => unknown> = []
-  const onFace = bus.on as unknown as (
-    event: string,
-    listener: (...args: unknown[]) => unknown,
-  ) => unknown
-  await expertSquadPlugin({
-    connection: {
-      fetch: {
-        register: (_route: FetchRouteLike): unknown => undefined,
+  const effects: Dispose[] = []
+  await expertSquadPlugin(
+    fakeSquadCtx({
+      connection: {
+        fetch: {
+          register: (_route): void => undefined,
+        },
       },
-    },
-    reflect: {
-      provide: (name: string, value: unknown): unknown => {
-        if (name === EXPERTS_SERVICE_KEY) experts = value as ExpertsService
-        return () => {}
+      reflect: {
+        provide: (name, value) => {
+          if (name === EXPERTS_SERVICE_KEY) experts = value
+          return () => {}
+        },
       },
-    },
-    on: onFace,
-    events: { on: onFace },
-    emit: bus.emit as unknown as (event: string, ...args: unknown[]) => unknown,
-    effect: (dispose: () => unknown): unknown => {
-      effects.push(dispose)
-      return undefined
-    },
-    // ExpertSquadCtx 窄面无 reflect 位——测试侧捕获 experts 服务的探针面
-  } as unknown as Parameters<typeof expertSquadPlugin>[0])
+      on: bus.on,
+      events: { on: bus.on },
+      emit: bus.emit,
+      effect: (dispose): void => {
+        effects.push(dispose)
+        return undefined
+      },
+    }),
+  )
   if (experts === undefined) throw new Error('experts 服务未 provide')
   return { experts, effects }
 }
@@ -107,7 +86,7 @@ describe.each([
   ['形态A——声明方先装载（expert-roots-request 补发收敛）', 'declarer-first'],
   ['形态B——expert-squad 先装载（声明直中监听）', 'squad-first'],
 ])('expert-roots 双向握手集成——%s', (_label, mode) => {
-  let squadEffects: Array<() => unknown> = []
+  let squadEffects: EffectCallback[] = []
 
   afterEach(async () => {
     // 先 disposer（关 watcher）再收尾（同 assemble.test 顺序纪律）
@@ -119,7 +98,7 @@ describe.each([
   })
 
   it('声明登记成功且 registry 含 (插件名, 目录) 条目；重复声明幂等', async () => {
-    const bus = makeBus()
+    const bus = makeEventBus()
     if (mode === 'declarer-first') {
       // 形态A：声明先发（expert-squad 未装即无人接收——emit 分发语义），forge 的
       // expert-roots-request 补发监听由 expert-squad 启动广播触发而收敛

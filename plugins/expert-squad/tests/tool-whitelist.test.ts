@@ -5,6 +5,7 @@
 // ④ fail-open：tools 服务缺席 / restrict 抛错 → 不落白名单（全集）+ diag warn 留痕。
 
 import { describe, expect, it, vi } from 'vitest'
+import type { ToolRestriction } from '@deepseek-ai/dsh-tools'
 import {
   applyExpertToolWhitelist,
   type AllowLookup,
@@ -26,14 +27,14 @@ function makeAgent(opts?: {
   restrictThrows?: Error
   withEffect?: boolean
 }) {
-  const restrictCalls: object[] = []
+  const restrictCalls: ToolRestriction[] = []
   const effects: Array<{ factory: () => () => void; label?: string }> = []
   let lifts = 0
   const tools =
     opts?.withTools === false
       ? undefined
       : {
-          restrict(filter: object) {
+          restrict(filter: ToolRestriction) {
             if (opts?.restrictThrows) throw opts.restrictThrows
             restrictCalls.push(filter)
             return () => {
@@ -95,7 +96,10 @@ describe('applyExpertToolWhitelist（专家子会话）', () => {
 })
 
 describe('applyExpertToolWhitelist（非专家子会话——零动作）', () => {
-  const nonExpertPayloads: Record<string, unknown> = {
+  const nonExpertPayloads: Record<
+    string,
+    AgentCreatedPayload | undefined | null
+  > = {
     'payload undefined': undefined,
     'payload null': null,
     'payload.agent 缺席': {},
@@ -115,11 +119,9 @@ describe('applyExpertToolWhitelist（非专家子会话——零动作）', () =
     (_name, payload) => {
       const diag = vi.fn()
       const lookup = vi.fn(allowOf())
-      const tools = (
-        payload as { agent?: { ctx?: { tools?: { restrict?: unknown } } } }
-      )?.agent?.ctx?.tools
+      const tools = payload?.agent?.ctx?.tools
       const restrictSpy = vi.fn(() => () => {})
-      if (tools) (tools as { restrict: unknown }).restrict = restrictSpy
+      if (tools) tools.restrict = restrictSpy
       const out = applyExpertToolWhitelist(
         payload as AgentCreatedPayload,
         lookup,
@@ -176,7 +178,10 @@ describe('applyExpertToolWhitelist（畸形载荷与 fail-open——崩溃判例
 
   it('ctx.tools.schemas 之类无关面不触达——只调 restrict', () => {
     const { agent } = makeAgent()
-    ;(agent.ctx.tools as Record<string, unknown>).schemas = () => {
+    const tools = agent.ctx.tools as typeof agent.ctx.tools & {
+      schemas?: () => never
+    }
+    tools.schemas = () => {
       throw new Error('must not be called')
     }
     const out = applyExpertToolWhitelist({ agent }, allowOf(), vi.fn())
@@ -270,9 +275,7 @@ describe('applyExpertToolWhitelist（畸形载荷与 fail-open——崩溃判例
       ),
     ]
     for (const r of returns) {
-      const isPromise =
-        r !== undefined &&
-        typeof (r as unknown as PromiseLike<unknown>).then === 'function'
+      const isPromise = typeof r === 'object' && r !== null && 'then' in r
       expect(isPromise).toBe(false)
     }
   })

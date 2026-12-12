@@ -10,6 +10,11 @@ import {
   type ForgeAssembleContext,
   type ForgePromptSection,
 } from '../../host/prompt/commander.js'
+import type { Dispose, EffectCallback } from '../support/index.js'
+
+type ExpertsPresence = {
+  get(key: string): { title: string; description: string }
+}
 
 interface Harness {
   /** 依 cordis effect 契约逐个消费注销器（cb() 返回值才是 disposer） */
@@ -19,26 +24,26 @@ interface Harness {
 
 /** 经 expertSquadPlugin 本体装配（systemPrompt 缝桩捕获注册面；reflect.get("experts") = experts 替身） */
 async function apply(
-  expertsOf: () => unknown = () => undefined,
+  expertsOf: () => ExpertsPresence | undefined = () => undefined,
   diagLines: string[] = [],
 ): Promise<Harness> {
   const sections: ForgePromptSection[] = []
-  const effects: Array<() => unknown> = []
+  const effects: EffectCallback[] = []
   await expertSquadPlugin({
     connection: {
       fetch: {
-        register: (): unknown => undefined,
+        register: (): void => undefined,
       },
     },
     reflect: {
-      provide: (): unknown => undefined,
+      provide: (): Dispose => () => undefined,
       get: (name: string) => (name === 'experts' ? expertsOf() : undefined),
     },
     get: (name: string) => (name === 'experts' ? expertsOf() : undefined),
-    emit: (_event: string, ...args: unknown[]) => {
-      const payload = args[0] as
-        | { level?: string; message?: string }
-        | undefined
+    emit: (
+      _event: string,
+      payload: { level?: string; message?: string } | undefined,
+    ) => {
       if (payload?.message !== undefined) diagLines.push(payload.message)
       return undefined
     },
@@ -48,7 +53,7 @@ async function apply(
         return () => {}
       },
     },
-    effect: (dispose: () => unknown): unknown => {
+    effect: (dispose: Dispose): void => {
       effects.push(dispose)
       return undefined
     },
@@ -57,7 +62,7 @@ async function apply(
     dispose: () => {
       for (const effect of effects) {
         const d = effect()
-        if (typeof d === 'function') (d as () => void)()
+        if (typeof d === 'function') d()
       }
     },
     sections,
@@ -180,14 +185,17 @@ describe('forge:commander 段装配注册（prompt-consolidation 4.2）', () => 
   it('注销器撤回注册（disposer 调用后段桩收到 dispose）', async () => {
     let disposed = false
     const sections: ForgePromptSection[] = []
-    const effects: Array<() => unknown> = []
+    const effects: EffectCallback[] = []
     await expertSquadPlugin({
       connection: {
         fetch: {
-          register: (): unknown => undefined,
+          register: (): void => undefined,
         },
       },
-      reflect: { provide: (): unknown => undefined, get: () => undefined },
+      reflect: {
+        provide: (): Dispose => () => undefined,
+        get: () => undefined,
+      },
       emit: () => undefined,
       systemPrompt: {
         section: (s: ForgePromptSection) => {
@@ -197,7 +205,7 @@ describe('forge:commander 段装配注册（prompt-consolidation 4.2）', () => 
           }
         },
       },
-      effect: (dispose: () => unknown): unknown => {
+      effect: (dispose: Dispose): void => {
         effects.push(dispose)
         return undefined
       },
@@ -207,7 +215,7 @@ describe('forge:commander 段装配注册（prompt-consolidation 4.2）', () => 
     )
     for (const effect of effects) {
       const d = effect()
-      if (typeof d === 'function') (d as () => void)()
+      if (typeof d === 'function') d()
     }
     expect(disposed).toBe(true)
   })

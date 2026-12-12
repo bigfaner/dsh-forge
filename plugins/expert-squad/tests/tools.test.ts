@@ -34,6 +34,10 @@ import {
   EXPERT_BUILTIN_QUERY_TOOLS,
 } from '@dsh-forge/lib-api/expert-squad'
 import { ExpertsRegistry } from '../host/registry.js'
+import { pinDialect } from './support/index.js'
+import type { PresetScopeLease } from '@dsh-forge/lib-api/tool-projection'
+
+type ScopeKey = PresetScopeLease['key']
 
 /** 缺省 skills 取数面（deps.skills 类型必填后的中性替身——本用例不触达该依赖位）。 */
 const ABSENT_SKILLS = () => ({ list: async () => [] }) as SkillsListFace
@@ -48,36 +52,8 @@ const ABSENT_PRESETS = () =>
 
 // ---------------------------------------------------------------------------
 // 官方注册面契约（dsh-tools assertObjectJsonSchema / assertSupportedJsonSchema）
+// 方言钉遍历单源 = tests/support pinDialect。
 // ---------------------------------------------------------------------------
-
-/** 方言钉遍历：顶层（根及其 oneOf 分支）additionalProperties 必须 === false；更深层 object 节点必须 === true。 */
-function pinDialect(schema: unknown, path: string, topLevel = true): void {
-  if (Array.isArray(schema)) {
-    schema.forEach((branch, i) => pinDialect(branch, `${path}[${i}]`, topLevel))
-    return
-  }
-  const node = schema as {
-    type?: string
-    additionalProperties?: unknown
-    properties?: Record<string, unknown>
-    items?: unknown
-    oneOf?: unknown[]
-  }
-  if (node.oneOf !== undefined) {
-    node.oneOf.forEach((branch, i) =>
-      pinDialect(branch, `${path}.oneOf[${i}]`, topLevel),
-    )
-    return
-  }
-  if (node.type !== 'object') return
-  expect(
-    node.additionalProperties,
-    `${path} ${topLevel ? '顶层' : '嵌套'}必须 additionalProperties:${topLevel ? 'false' : 'true'}`,
-  ).toBe(topLevel ? false : true)
-  for (const [key, child] of Object.entries(node.properties ?? {}))
-    pinDialect(child, `${path}.properties.${key}`, false)
-  if (node.items !== undefined) pinDialect(node.items, `${path}.items`, false)
-}
 
 // ---------------------------------------------------------------------------
 // 夹具：临时 user root + 真 ExpertsRegistry
@@ -191,8 +167,7 @@ describe('官方注册面契约：8 员工具定义可被 ctx.tools.register 接
       })
 
       it('失败支钉：output.schema 只有成功支（不含失败 DTO 分支）', () => {
-        const schema = tool.output.schema as { oneOf?: unknown[] }
-        expect(schema.oneOf).toBeUndefined()
+        expect(tool.output.schema.oneOf).toBeUndefined()
       })
     })
   }
@@ -868,7 +843,7 @@ describe('list_tools / list_skills — 白名单键名取数面', () => {
       }).map((t) => [t.name, t]),
     )
     const result = (await toolOf(tools, 'list_skills').execute({})) as {
-      skills: unknown[]
+      skills: Array<{ name: string }>
       note?: string
     }
     expect(result.skills).toEqual([])
@@ -883,12 +858,12 @@ describe('list_tools / list_skills — 白名单键名取数面', () => {
 
 /** agentPresets face 伪造（bug 66e1bd5d 同步官方租约形状：`{key} & AsyncDisposable`，
  *  仅 Symbol.asyncDispose、无 dispose()——记录租约 key 与 asyncDispose 释放次数）。 */
-const keyOf = (id: string): object => ({ preset: id })
+const keyOf = (id: string): ScopeKey => ({ preset: id })
 function makePresetFace(
   ids: string[],
   opts?: { releaseThrows?: (id: string) => boolean },
 ) {
-  const events: { acquired: object[]; disposed: object[] } = {
+  const events: { acquired: ScopeKey[]; disposed: ScopeKey[] } = {
     acquired: [],
     disposed: [],
   }
@@ -918,13 +893,13 @@ function makePresetFace(
 describe('list_tools / list_skills — 全模式并集视图（bug 6337a936）', () => {
   it('list_tools 并集 = 全局视图 + 逐 preset scope 视图，按 name 去重（description 取先见者），租约用后 dispose', async () => {
     const presets = makePresetFace(['hr', 'dev'])
-    const calls: (object | undefined)[] = []
+    const calls: (ScopeKey | undefined)[] = []
     const tools = Object.fromEntries(
       createExpertTools({
         skills: ABSENT_SKILLS,
         registry,
         userRoot: () => userRoot,
-        toolsSchemas: (scope?: object) => {
+        toolsSchemas: (scope?: ScopeKey) => {
           calls.push(scope)
           if (scope === undefined)
             return [{ name: 'read', description: 'global read' }]
@@ -962,7 +937,7 @@ describe('list_tools / list_skills — 全模式并集视图（bug 6337a936）',
         skills: ABSENT_SKILLS,
         registry,
         userRoot: () => userRoot,
-        toolsSchemas: (scope?: object) => {
+        toolsSchemas: (scope?: ScopeKey) => {
           if (scope !== undefined) throw new Error('boom')
           return [{ name: 'read', description: 'global read' }]
         },
@@ -982,7 +957,7 @@ describe('list_tools / list_skills — 全模式并集视图（bug 6337a936）',
 
   it('list_skills 并集 = 全局层 + 逐 preset scope 层（skills.list 携 cwd+scope），租约用后 dispose', async () => {
     const presets = makePresetFace(['hr'])
-    const calls: { cwd: string; scope?: object }[] = []
+    const calls: { cwd: string; scope?: ScopeKey }[] = []
     const tools = Object.fromEntries(
       createExpertTools({
         registry,
@@ -1052,7 +1027,7 @@ describe('list_tools / list_skills — 全模式并集视图（bug 6337a936）',
         skills: ABSENT_SKILLS,
         registry,
         userRoot: () => userRoot,
-        toolsSchemas: (scope?: object) => {
+        toolsSchemas: (scope?: ScopeKey) => {
           if (scope === undefined)
             return [{ name: 'read', description: 'global read' }]
           if (scope === presets.keys.hr)
@@ -1084,7 +1059,7 @@ describe('list_tools / list_skills — 全模式并集视图（bug 6337a936）',
         skills: ABSENT_SKILLS,
         registry,
         userRoot: () => userRoot,
-        toolsSchemas: (scope?: object) =>
+        toolsSchemas: (scope?: ScopeKey) =>
           scope === undefined
             ? [{ name: 'read' }]
             : scope === presets.keys.hr
@@ -1128,7 +1103,7 @@ describe('createKnownToolsProbe — 白名单求交探针接全模式并集（bu
   it('探针返回跨 preset 并集：global 层（仅 expert 域工具）∪ preset scope 层（read/write 等官方工具），含金丝雀 read', async () => {
     const presets = makePresetFace(['expedition'])
     const probe = createKnownToolsProbe(
-      (scope?: object) => {
+      (scope?: ScopeKey) => {
         if (scope === undefined)
           return [{ name: 'delegate_expert' }, { name: 'list_tools' }] // global 层投影（实测形态）
         return [
