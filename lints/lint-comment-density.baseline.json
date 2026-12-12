@@ -950,6 +950,8 @@
     "plugins/super-composer/tests/mini-composer-mount.test.ts": 31,
     "plugins/super-composer/tests/mini-composer.test.tsx": 24,
     "plugins/super-composer/tests/official-root-repair.test.ts": 7,
+    "plugins/super-composer/tests/service-lifecycle.integration.test.ts": 1,
+    "plugins/super-composer/tests/support/index.ts": 1,
     "plugins/super-composer/tests/surrogate-draft-sync.test.tsx": 61,
     "plugins/super-composer/ui/data-face.ts": 132,
     "plugins/super-composer/ui/document-activity.ts": 47,
@@ -1300,7 +1302,6 @@
     "plugins/task-loop/ui/schedule-chip.tsx": 25,
     "plugins/task-loop/ui/self-anchor.ts": 34,
     "plugins/task-loop/ui/tasks-hub.ts": 23,
-    "plugins/task-loop/ui/tasks-rpc.ts": 40,
-    "plugins/super-composer/tests/support/index.ts": 1
+    "plugins/task-loop/ui/tasks-rpc.ts": 40
   }
 }
