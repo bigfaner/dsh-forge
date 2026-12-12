@@ -4,7 +4,7 @@
 // 定义机械（AGENTS §1.10）：经 defineTool 定义后入参形状收窄归官方前置校验（ToolArgsError
 // 拒、执行体未触达）；方言表达不了的约束留在执行点——offset 负值 / limit 越界拒绝保留。
 import { describe, expect, it, vi } from 'vitest'
-import { ToolArgsError } from '@deepseek-ai/dsh-tools'
+import { ToolArgsError, type ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type {
   BrowseEntryItem,
   KnowledgeService,
@@ -177,16 +177,26 @@ describe('execute：会话解析 → browseEntries 透传（slug 身份键在场
 /** 文本块（ContentBlock 文本支——render 产物单文本块形态） */
 type TextBlock = { type: 'text'; text: string }
 
+const asRenderValue = <S>(
+  v: S,
+): Parameters<ToolDefinition['output']['render']>[1] =>
+  JSON.parse(JSON.stringify(v)) as Parameters<
+    ToolDefinition['output']['render']
+  >[1]
+
 describe('output.render：条目清单渲染 + 零命中诚实空回', () => {
   const tool = createBrowseTool(deps(stubService().service))
 
   it('输出行「(slug) 标题 [状态] — 摘要｜keywords: …」；keywords 空不带段', () => {
-    const blocks = tool.output.render({ domain: 'lessons' }, {
-      entries: [
-        entry(),
-        entry({ frontmatterId: 'kb-002', title: '无键条目', keywords: [] }),
-      ],
-    } as never) as TextBlock[]
+    const blocks = tool.output.render(
+      { domain: 'lessons' },
+      asRenderValue({
+        entries: [
+          entry(),
+          entry({ frontmatterId: 'kb-002', title: '无键条目', keywords: [] }),
+        ],
+      }),
+    ) as TextBlock[]
     const text = blocks[0]?.text ?? ''
     expect(text).toContain(
       '(kb-001) 安全编码规范 [confirmed] — 输入校验基线｜keywords: api, security',
@@ -201,9 +211,10 @@ describe('output.render：条目清单渲染 + 零命中诚实空回', () => {
   })
 
   it('零命中诚实空回：回显过滤条件 + 未命中明示 + 零兜底', () => {
-    const empty = tool.output.render({ domain: 'lessons', order: 'created' }, {
-      entries: [],
-    } as never) as TextBlock[]
+    const empty = tool.output.render(
+      { domain: 'lessons', order: 'created' },
+      asRenderValue({ entries: [] }),
+    ) as TextBlock[]
     const text = empty[0]?.text ?? ''
     expect(text).toContain('No entries matched')
     expect(text).toContain('domain="lessons"')

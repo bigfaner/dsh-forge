@@ -8,9 +8,21 @@
 import { describe, expect, it, afterEach, vi } from 'vitest'
 import { Context, Service } from '@deepseek-ai/cordis'
 import type { Context as CordisContext } from '@deepseek-ai/cordis'
+import { forgePageScopeOf } from '@dsh-forge/lib-ui/rpc-core'
+import type { ForgeRemoteFace } from '@dsh-forge/lib-ui/forge-remote-namespaces'
+import type { SectionSlotsFace } from '@dsh-forge/lib-ui/keyed-section-component'
 
-function asCtx(value: object): CordisContext {
+function asCtx<C>(value: C): CordisContext {
   return value as CordisContext
+}
+
+type InjectMixin = <F>(fiberCtx: F) => void
+
+type ClientCtxStub = {
+  slots?: ReturnType<typeof fakeSlots>
+  locale?: ReturnType<typeof fakeLocale>
+  get: (key: string) => { $mount: () => Promise<void> | void } | undefined
+  inject: (deps: readonly string[], mixin: InjectMixin) => void
 }
 import { act } from 'react'
 import { createElement } from 'react'
@@ -122,7 +134,9 @@ class FakeClientRemote extends Service {
 function fakeSlots(): {
   registered: string[]
   inject: (key: string, cb: () => void) => () => void
-  register: (options: unknown) => () => void
+  register: (
+    options: Parameters<NonNullable<SectionSlotsFace['register']>>[0],
+  ) => () => void
 } {
   const registered: string[] = []
   return {
@@ -158,8 +172,7 @@ function fakeLocale(): {
 
 describe('forgeKnowledge face 解析（真实 cordis 握手面回归钉）', () => {
   afterEach(() => {
-    for (const key of NAMESPACES_ANCHORS)
-      delete (globalThis as Record<string, unknown>)[key]
+    for (const key of NAMESPACES_ANCHORS) delete forgePageScopeOf()[key]
     vi.restoreAllMocks()
   })
 
@@ -175,9 +188,7 @@ describe('forgeKnowledge face 解析（真实 cordis 握手面回归钉）', () 
     await new Promise((r) => setTimeout(r, 10))
     // 终态锚已翻（子 fiber 激活 = 缝装配完成时点）
     expect(
-      (globalThis as Record<string, unknown>)[
-        FORGE_KNOWLEDGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY
-      ],
+      forgePageScopeOf()[FORGE_KNOWLEDGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY],
     ).toBe(true)
     // 取面路径走通：knowledge 七法切片 + namespaces 两法（信封拆装 → 裸值）
     const client = createKnowledgeRpcClient()
@@ -201,31 +212,32 @@ describe('forgeKnowledge face 解析（真实 cordis 握手面回归钉）', () 
     // 失败支 → RpcClientError（code 与 details 保真）
     const failure = await client.knowledge
       .entryDetail({ projectId: 'p1', entryId: 404 })
-      .catch((error: unknown) => error)
+      .then(
+        () => {
+          throw new Error('期望 typed 失败抛出，实得成功返回')
+        },
+        (error: RpcClientError) => error,
+      )
     expect(failure).toBeInstanceOf(RpcClientError)
-    expect((failure as RpcClientError).code).toBe('ERR_ENTRY_NOT_FOUND')
-    expect((failure as RpcClientError).data).toEqual({
+    expect(failure.code).toBe('ERR_ENTRY_NOT_FOUND')
+    expect(failure.data).toEqual({
       endpoint: 'entryDetail',
       field: 'entryId',
     })
   })
 
   it('mount 终态 = 缝装配时点（$mount resolve 早于 inject 激活的微任务隙——终态不早翻，bug 05c726ae 竞速钉随迁）', async () => {
-    const g = globalThis as Record<string, unknown>
+    const g = forgePageScopeOf()
     delete g[FORGE_KNOWLEDGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY]
     delete g[FORGE_KNOWLEDGE_REMOTE_FACE_ANCHOR_KEY]
     try {
-      const mixins: Array<(fiberCtx: unknown) => unknown> = []
-      const rec = {
-        get: (key: string) =>
+      const mixins: InjectMixin[] = []
+      const rec: ClientCtxStub = {
+        get: (key) =>
           key === 'remote' ? { $mount: async () => undefined } : undefined,
-        inject: (
-          deps: readonly string[],
-          mixin: (fiberCtx: unknown) => unknown,
-        ): unknown => {
+        inject: (deps, mixin) => {
           expect(deps).toEqual(['remote', 'remote.forgeKnowledge'])
           mixins.push(mixin)
-          return undefined
         },
       }
       knowledgeClient.apply(asCtx(rec))
@@ -255,7 +267,7 @@ describe('forgeKnowledge face 解析（真实 cordis 握手面回归钉）', () 
   it('$mount 未决 + 命名空间已登记而 face 延迟到 mount resolve 后才挂 → 落座后重查即注册四面（修前红：瞬时缺席被固化成永久零注册）', async () => {
     const slots = fakeSlots()
     const locale = fakeLocale()
-    const mixins: Array<(fiberCtx: unknown) => unknown> = []
+    const mixins: InjectMixin[] = []
     let resolveMount!: () => void
     const mountDone = new Promise<void>((resolve) => {
       resolveMount = resolve
@@ -265,23 +277,19 @@ describe('forgeKnowledge face 解析（真实 cordis 握手面回归钉）', () 
       browse: async () => ({ ok: true, value: [] }),
       listNamespaces: async () => ({ ok: true, value: [] }),
     }
-    const fiberCtx: Record<string, unknown> = {}
+    const fiberCtx: { remote?: ForgeRemoteFace } = {}
     Object.defineProperty(fiberCtx, 'remote', {
       configurable: true,
       get: () => (facePresent ? { forgeKnowledge: namespaceFace } : undefined),
     })
-    const rec = {
+    const rec: ClientCtxStub = {
       slots,
       locale,
-      get: (key: string) =>
+      get: (key) =>
         key === 'remote' ? { $mount: () => mountDone } : undefined,
-      inject: (
-        deps: readonly string[],
-        mixin: (fiberCtx: unknown) => unknown,
-      ): unknown => {
+      inject: (deps, mixin) => {
         expect(deps).toEqual(['remote', 'remote.forgeKnowledge'])
         mixins.push(mixin)
-        return undefined
       },
     }
     knowledgeClient.apply(asCtx(rec))
@@ -299,9 +307,7 @@ describe('forgeKnowledge face 解析（真实 cordis 握手面回归钉）', () 
     expect(slots.registered).toHaveLength(4)
     expect(locale.namespaces).toContain(FORGE_KNOWLEDGE_LOCALE_NS)
     expect(
-      (globalThis as Record<string, unknown>)[
-        FORGE_KNOWLEDGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY
-      ],
+      forgePageScopeOf()[FORGE_KNOWLEDGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY],
     ).toBe(true)
   })
 
@@ -310,18 +316,14 @@ describe('forgeKnowledge face 解析（真实 cordis 握手面回归钉）', () 
     vi.spyOn(console, 'info').mockImplementation(() => undefined)
     const slots = fakeSlots()
     const locale = fakeLocale()
-    const mixins: Array<(fiberCtx: unknown) => unknown> = []
-    const rec = {
+    const mixins: InjectMixin[] = []
+    const rec: ClientCtxStub = {
       slots,
       locale,
-      get: (key: string) =>
+      get: (key) =>
         key === 'remote' ? { $mount: async () => undefined } : undefined,
-      inject: (
-        deps: readonly string[],
-        mixin: (fiberCtx: unknown) => unknown,
-      ): unknown => {
+      inject: (deps, mixin) => {
         mixins.push(mixin)
-        return undefined
       },
     }
     knowledgeClient.apply(asCtx(rec))
@@ -336,9 +338,7 @@ describe('forgeKnowledge face 解析（真实 cordis 握手面回归钉）', () 
         .filter((line) => line.includes('remote.forgeKnowledge 面缺席')),
     ).toHaveLength(1)
     expect(
-      (globalThis as Record<string, unknown>)[
-        FORGE_KNOWLEDGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY
-      ],
+      forgePageScopeOf()[FORGE_KNOWLEDGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY],
     ).toBe(true)
   })
 
@@ -346,17 +346,13 @@ describe('forgeKnowledge face 解析（真实 cordis 握手面回归钉）', () 
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const slots = fakeSlots()
     const locale = fakeLocale()
-    const mixins: Array<(fiberCtx: unknown) => unknown> = []
-    const rec = {
+    const mixins: InjectMixin[] = []
+    const rec: ClientCtxStub = {
       slots,
       locale,
       get: () => undefined,
-      inject: (
-        deps: readonly string[],
-        mixin: (c: unknown) => unknown,
-      ): unknown => {
+      inject: (deps, mixin) => {
         mixins.push(mixin)
-        return undefined
       },
     }
     expect(knowledgeClient.apply(asCtx(rec))).toBeUndefined()
@@ -377,7 +373,7 @@ describe('forgeKnowledge face 解析（真实 cordis 握手面回归钉）', () 
   })
 
   it('面缺席的 ctx：取面缝调用期诚实降级（typed Error 抛出，不静默不炸壳）', async () => {
-    const g = globalThis as Record<string, unknown>
+    const g = forgePageScopeOf()
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     // 无缝无锚：mount 终态已翻（真缺席），调用期 typed Error + warn diag
     g[FORGE_KNOWLEDGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY] = true
@@ -393,7 +389,7 @@ describe('forgeKnowledge face 解析（真实 cordis 握手面回归钉）', () 
   })
 
   it('二次 mount 前锚复位（resetKnowledgeRemoteMountSettled）：终态 + FACE 锚清除、竞速窗口重开（面缺席诊断静默）、等待者等新代际 mark 唤醒', async () => {
-    const g = globalThis as Record<string, unknown>
+    const g = forgePageScopeOf()
     delete g[FORGE_KNOWLEDGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY]
     delete g[FORGE_KNOWLEDGE_REMOTE_FACE_ANCHOR_KEY]
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
@@ -437,7 +433,7 @@ describe('forgeKnowledge face 解析（真实 cordis 握手面回归钉）', () 
   })
 
   it('消费面首拉竞速（useForgeProjects）：mount 未落座的首拉失败保持 loading，落座后重取一次翻 ready', async () => {
-    const g = globalThis as Record<string, unknown>
+    const g = forgePageScopeOf()
     delete g[FORGE_KNOWLEDGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY]
     delete g[FORGE_KNOWLEDGE_REMOTE_FACE_ANCHOR_KEY]
     try {

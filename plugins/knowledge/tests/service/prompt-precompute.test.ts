@@ -38,7 +38,7 @@ const PROJECT_B = 'p-precomp-b'
 type PreStepListener = (
   payload: KnowledgeAssembleContext,
   next?: () => Promise<{ kind: string }>,
-) => unknown
+) => ReturnType<Parameters<PluginEventOn>[1]>
 
 /** 事件总线替身：serial（agent/created——逐监听 await，抛错即断）与 waterfall
  * （agent/pre-step——next 链式委托）两种派发语义，与官方 runtime-types 对齐 */

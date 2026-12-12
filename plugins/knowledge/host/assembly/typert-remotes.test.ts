@@ -94,19 +94,21 @@ function buildRemote(): ForgeKnowledgeRemote {
 }
 
 /** marker 端点表投影（method/mode 快照——端点真源） */
-function endpointsOf(remote: object): string[] {
+function endpointsOf(remote: ForgeKnowledgeRemote): string[] {
   return remoteMethods(remote).map(
     (m) => `${m.method}${m.mode !== undefined ? `:${m.mode}` : ''}`,
   )
 }
 
 /** typed 失败断言（官方 remoteErrorOf 结构判据——RemoteError 退化普通 Error 必红） */
-async function failureOf(
-  run: () => Promise<unknown>,
-): Promise<{ code: string; message?: string }> {
+async function failureOf<T>(run: () => Promise<T>): Promise<{
+  code: string
+  message?: string
+}> {
   try {
     await run()
-  } catch (cause) {
+  } catch (caught) {
+    const cause = caught instanceof Error ? caught : new Error(String(caught))
     const failure = remoteErrorOf(cause)
     if (failure === undefined) {
       throw new Error(
@@ -137,28 +139,24 @@ describe('九端点方法集快照（gateway SRC 端点真源）', () => {
 // ── 裸值 + 单层信封往返（双层信封不可再发——host 裸值 → serve 单层 → client 解得） ──
 
 /** 官方 gateway serve 层 ok 路径单层包（端点自返信封即双层——此处必红） */
-function serveWrap(value: unknown): { ok: true; value: unknown } {
+function serveWrap<T>(value: T): { ok: true; value: T } {
   return { ok: true, value }
 }
 
 /** client envelopeOf 投影（失败支折叠抛错） */
-function clientUnwrap(raw: unknown): unknown {
-  if (raw === null || typeof raw !== 'object' || !('ok' in raw)) {
-    throw new Error('响应形状非法（期望 Result 信封）')
-  }
-  const result = raw as {
-    ok: boolean
-    value?: unknown
-    error?: { code?: unknown }
-  }
-  if (result.ok) return result.value
-  throw new Error(`rpc failure: ${String(result.error?.code)}`)
+function clientUnwrap<T>(raw: {
+  ok: boolean
+  value?: T
+  error?: { code?: string }
+}): T {
+  if (!raw.ok) throw new Error(`rpc failure: ${String(raw.error?.code)}`)
+  return raw.value as T
 }
 
 /** host 端点返回值裸值钉 + serve 单层信封 → client 解得原值 */
-function expectBareValue(name: string, value: unknown): void {
+function expectBareValue<T>(name: string, value: T): void {
   expect(
-    value === null || typeof value !== 'object' || !('ok' in value),
+    value === null || typeof value !== 'object' || !('ok' in (value as object)),
     `端点 ${name} 不得自返 Result 信封（双层即真机形状回归根因）`,
   ).toBe(true)
   expect(clientUnwrap(serveWrap(value)), `端点 ${name} wire 往返`).toEqual(
@@ -169,7 +167,6 @@ function expectBareValue(name: string, value: unknown): void {
 describe('九端点裸值与单层信封往返（每端点一次真实调用）', () => {
   it('host 返回体无 ok 键，经 serve 单层包后 client 解得原值', async () => {
     const remote = buildRemote()
-    // 召回行供数：search 写 recall_logs（sessionRecall/recallFeedback 数据源）
     await service.search({ projectId, sessionId: 'seed', text: 'api' })
     const groups = await remote.sessionRecall({
       projectId,
@@ -178,7 +175,7 @@ describe('九端点裸值与单层信封往返（每端点一次真实调用）'
     const rowId = groups[0]?.hits[0]?.rowId
     if (rowId === undefined) throw new Error('召回行缺席（search 供数失败）')
 
-    const values: Record<string, unknown> = {
+    const values: Record<string, object | null> = {
       browse: await remote.browse({ projectId }),
       listEntries: await remote.listEntries({ projectId }),
       entryDetail: await remote.entryDetail({ projectId, entryId }),
@@ -211,11 +208,10 @@ describe('九端点裸值与单层信封往返（每端点一次真实调用）'
     ])
     for (const [name, value] of Object.entries(values))
       expectBareValue(name, value)
-    // 关键出参形状直断（heat 数组化 / 命名空间出参——服务层 Map 不上 wire）
-    const heat = values['heat'] as { entryId: number; count: number }[]
+    const heat = await remote.heat({ projectId })
     expect(Array.isArray(heat)).toBe(true)
     expect(heat.some((h) => h.entryId === entryId)).toBe(true)
-    const namespace = values['getNamespace'] as { id: string; kind: string }
+    const namespace = await remote.getNamespace({ id: 'ns-1' })
     expect(namespace).toEqual({
       id: 'ns-1',
       name: 'main',
@@ -227,7 +223,6 @@ describe('九端点裸值与单层信封往返（每端点一次真实调用）'
 
   it('失败抛 RemoteError：owner 码 ∈ ERROR_CODES 保真过 wire', async () => {
     const remote = buildRemote()
-    // entryId 未命中 → 域层 EntryNotFoundError（code=ERR_ENTRY_NOT_FOUND）→ 直透保真
     const failure = await failureOf(() =>
       remote.entryDetail({ projectId, entryId: 999_999 }),
     )
@@ -298,10 +293,12 @@ describe('出参形状（heat 数组形 / entryAction 显式联合 / 命名空�
 // ── 四码保真（端点 typed 失败 → serve 层信封折叠 → client error.code 逐字） ──
 
 describe('四码保真（remoteErrorOf 结构标记 → serve 层折叠 → wire error.code 逐字）', () => {
+  type RemoteFailure = NonNullable<ReturnType<typeof remoteErrorOf>>
+
   /** gateway serve 层失败折叠复刻：标记命中保真 code/message/details，未命中折 gateway/internal */
-  function serveFold(cause: unknown): {
+  function serveFold(cause: Error): {
     ok: false
-    error: { code: string; message: string; details: object }
+    error: { code: string; message: string; details: RemoteFailure['details'] }
   } {
     const failure = remoteErrorOf(cause)
     if (failure === undefined) {
@@ -325,53 +322,34 @@ describe('四码保真（remoteErrorOf 结构标记 → serve 层折叠 → wire
   }
 
   /** 保真链全跑：typed 结构标记钉 → serve 折叠 → client 侧解得 wire 错误码 */
-  async function wireFailureOf(
-    run: () => Promise<unknown>,
-  ): Promise<{ code: string; details: object }> {
-    let cause: unknown
+  async function wireFailureOf<T>(run: () => Promise<T>): Promise<{
+    code: string
+    details: RemoteFailure['details']
+  }> {
     try {
       await run()
     } catch (caught) {
-      cause = caught
+      const cause = caught instanceof Error ? caught : new Error(String(caught))
+      const failure = remoteErrorOf(cause)
+      if (failure === undefined) {
+        throw new Error(
+          `期望官方 isDSHRemoteError 结构标记的 RemoteError，实得：${String(cause)}（退化普通 Error 在真 gateway 上折 gateway/internal）`,
+        )
+      }
+      const envelope = serveFold(cause)
+      return { code: envelope.error.code, details: envelope.error.details }
     }
-    const failure = remoteErrorOf(cause)
-    if (failure === undefined) {
-      throw new Error(
-        `期望官方 isDSHRemoteError 结构标记的 RemoteError，实得：${String(cause)}（退化普通 Error 在真 gateway 上折 gateway/internal）`,
-      )
-    }
-    const envelope = serveFold(cause)
-    return { code: envelope.error.code, details: envelope.error.details }
+    throw new Error('期望 typed 失败抛出，实得成功返回')
   }
 
-  /** wire 劣形载荷注入面：wire 侧无类型防线，窄化 cast 让劣形原样到达端点（入参校验正是被测对象） */
+  /** wire 劣形载荷注入面：直传端点方法（wire 侧无类型防线，劣形原样到达端点——入参校验正是被测对象） */
   function wireCallOf(remote: ForgeKnowledgeRemote): {
-    entryAction(req: {
-      projectId: string
-      action?: string
-      domain?: string
-      extra?: number
-    }): Promise<unknown>
-    recallFeedback(req: {
-      projectId: string
-      action?: string
-      rowId?: number
-      feedback?: number
-    }): Promise<unknown>
+    entryAction: ForgeKnowledgeRemote['entryAction']
+    recallFeedback: ForgeKnowledgeRemote['recallFeedback']
   } {
     return {
-      entryAction: remote.entryAction.bind(remote) as (req: {
-        projectId: string
-        action?: string
-        domain?: string
-        extra?: number
-      }) => Promise<unknown>,
-      recallFeedback: remote.recallFeedback.bind(remote) as (req: {
-        projectId: string
-        action?: string
-        rowId?: number
-        feedback?: number
-      }) => Promise<unknown>,
+      entryAction: remote.entryAction.bind(remote),
+      recallFeedback: remote.recallFeedback.bind(remote),
     }
   }
 
@@ -391,7 +369,10 @@ describe('四码保真（remoteErrorOf 结构标记 → serve 层折叠 → wire
 
   it('invalid-request：entryAction 缺 action → endpoint/field 明细逐字过 wire', async () => {
     const wire = await wireFailureOf(() =>
-      wireCallOf(buildRemote()).entryAction({ projectId }),
+      wireCallOf(buildRemote()).entryAction(
+        // @ts-expect-error 反常值:wire 劣形载荷缺 action（入参校验正是被测对象）
+        { projectId },
+      ),
     )
     expect(wire.code).toBe('invalid-request')
     expect(wire.details).toEqual({ endpoint: 'entryAction', field: 'action' })
@@ -399,12 +380,10 @@ describe('四码保真（remoteErrorOf 结构标记 → serve 层折叠 → wire
 
   it('invalid-request：entryAction 越界字段（strictObject 拒绝）→ field 报越界键', async () => {
     const wire = await wireFailureOf(() =>
-      wireCallOf(buildRemote()).entryAction({
-        projectId,
-        action: 'createDomain',
-        domain: 'alpha',
-        extra: 1,
-      }),
+      wireCallOf(buildRemote()).entryAction(
+        // @ts-expect-error 反常值:wire 劣形载荷携越界键 extra（strictObject 拒绝正是被测对象）
+        { projectId, action: 'createDomain', domain: 'alpha', extra: 1 },
+      ),
     )
     expect(wire.code).toBe('invalid-request')
     expect(wire.details).toEqual({ endpoint: 'entryAction', field: 'extra' })
@@ -412,11 +391,10 @@ describe('四码保真（remoteErrorOf 结构标记 → serve 层折叠 → wire
 
   it('invalid-request：recallFeedback 行级缺 rowId → 判别联合分支校验', async () => {
     const wire = await wireFailureOf(() =>
-      wireCallOf(buildRemote()).recallFeedback({
-        projectId,
-        action: 'row',
-        feedback: 1,
-      }),
+      wireCallOf(buildRemote()).recallFeedback(
+        // @ts-expect-error 反常值:wire 劣形载荷缺 rowId（判别联合分支校验正是被测对象）
+        { projectId, action: 'row', feedback: 1 },
+      ),
     )
     expect(wire.code).toBe('invalid-request')
     expect(wire.details).toEqual({ endpoint: 'recallFeedback', field: 'rowId' })

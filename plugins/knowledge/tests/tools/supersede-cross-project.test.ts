@@ -8,7 +8,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
+import type { ToolDefinition, ToolRunContext } from '@deepseek-ai/dsh-tools'
 import { startSelfHostedStorage } from '../../host/storage/start.js'
 import { createKnowledgeService } from '../../host/service/index.js'
 import type { KnowledgeWriteQuery } from '../../host/service/index.js'
@@ -111,7 +111,12 @@ describe('knowledge_supersede tool execute 跨项目归并校验（followups #3�
       // 回执 render 呈现拒因（agent 可读，非裸错；ContentBlock 联合收敛 text 块）
       const text =
         (
-          tool.output.render({}, out as never) as {
+          tool.output.render(
+            {},
+            JSON.parse(JSON.stringify(out)) as Parameters<
+              ToolDefinition['output']['render']
+            >[1],
+          ) as {
             type: 'text'
             text: string
           }[]

@@ -221,7 +221,10 @@ describe('装配 7 员逐员可调用 + 返回值过各自 output.schema 官方�
         expect(confirmed.outcome).toBe('confirmed')
 
         // 七员逐员最小入参（每员都注入未知键——不抛 = 含未知键的调用不被拒绝）
-        const calls: { name: string; args: Record<string, unknown> }[] = [
+        const calls: {
+          name: string
+          args: Record<string, string | number | boolean | readonly string[]>
+        }[] = [
           {
             name: 'knowledge_write',
             args: { ...writeArgs, title: 'Assembly fixture third' },

@@ -7,7 +7,9 @@ import { execWithoutSession } from '../support/tool-exec.js'
 
 /** 桩定义（ToolDefinition 全形状——官方 execute 契约：args unknown / exec ToolRunContext） */
 function stubDefinition() {
-  const inner = vi.fn(async (args: unknown, _exec: unknown) => args)
+  const inner = vi.fn(
+    async (...callArgs: Parameters<ToolDefinition['execute']>) => callArgs[0],
+  )
   const definition: ToolDefinition = {
     name: 'stub_tool',
     description: 'stub',

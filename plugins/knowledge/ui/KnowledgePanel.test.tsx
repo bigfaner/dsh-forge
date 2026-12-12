@@ -24,7 +24,7 @@ describe('ForgeKnowledgePanel SSR 首帧', () => {
 
   it('bug: useSessions 在场（root 标准props）不炸 SSR 首帧（主视图会话锚子件挂载面——效应上抛归 e2e）', () => {
     const selectorHook =
-      (state: unknown) =>
+      <S,>(state: S) =>
       <Selected,>(sel: (s: KitHookState) => Selected): Selected =>
         sel(state as KitHookState)
     const markup = renderToStaticMarkup(
@@ -41,7 +41,7 @@ describe('ForgeKnowledgePanel SSR 首帧', () => {
 
 describe('readMainSessionId 主视图会话纯读（官方 retainedBy.mainView 口径）', () => {
   const hook =
-    (state: unknown) =>
+    <S,>(state: S) =>
     <Selected,>(sel: (s: KitHookState) => Selected): Selected =>
       sel(state as KitHookState)
 
@@ -77,12 +77,12 @@ describe('readMainSessionId 主视图会话纯读（官方 retainedBy.mainView �
 
 describe('MainSessionAnchor 主视图会话锚子件（PanelInfoAnchor 同形制）', () => {
   it('SSR 渲染期执行钩子读取（单源两段式：首段读 byId 快照）且锚解析为 null 渲染为空（效应上抛归 e2e）', () => {
-    const seen: unknown[] = []
+    const seen: KitHookState[] = []
     const markup = renderToStaticMarkup(
       <MainSessionAnchor
         hook={(sel) => {
-          const value = sel({ byId: {} } as never)
-          seen.push(value)
+          const value = sel({ byId: {} })
+          seen.push(value as KitHookState)
           return value
         }}
         onChange={() => {}}

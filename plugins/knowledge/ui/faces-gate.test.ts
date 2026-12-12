@@ -20,8 +20,22 @@ import {
 import { KNOWLEDGE_DIR_SECTION_KEY } from './knowledge-dir-section.js'
 import type { LocaleServiceFace } from './locale.js'
 import type { Context } from '@deepseek-ai/cordis'
+import type { KnowledgeGateGlobal } from './faces.js'
+import type { ForgeHostPluginsMap } from '@dsh-forge/lib-ui/forge-globals'
 
-function asCtx(value: object): Context {
+type ApplyCtxStub = {
+  slots: SectionSlotsFace
+  locale: LocaleServiceFace
+  get: () => undefined
+  inject: (
+    deps: readonly string[],
+    mixin: (fiberCtx: Context) => void,
+  ) => () => void
+  effect?: (setup: () => Iterable<() => void>) => void
+  on?: (event: string, listener: (name: string) => void) => () => void
+}
+
+function asCtx<C>(value: C): Context {
   return value as Context
 }
 
@@ -64,17 +78,17 @@ function makeApplyCtx(
   slots: SectionSlotsFace,
   locale: LocaleServiceFace,
 ): {
-  ctx: Record<string, unknown>
-  mixins: Array<(fiberCtx: Context) => unknown>
+  ctx: ApplyCtxStub
+  mixins: Array<(fiberCtx: Context) => void>
   deps: readonly (readonly string[])[]
 } {
-  const mixins: Array<(fiberCtx: Context) => unknown> = []
+  const mixins: Array<(fiberCtx: Context) => void> = []
   const deps: Array<readonly string[]> = []
-  const ctx: Record<string, unknown> = {
+  const ctx: ApplyCtxStub = {
     slots,
     locale,
     get: () => undefined,
-    inject: (d: readonly string[], mixin: (c: Context) => unknown) => {
+    inject: (d, mixin) => {
       deps.push(d)
       mixins.push(mixin)
       return () => {}
@@ -102,12 +116,16 @@ describe('knowledgeGateOf 门控（CT-KN-GATE fix-3 修订：官方形态 bundle
   })
 
   it('G-A 壳缝 true：__DSH_FORGE_HOST_PLUGINS__.knowledge=true → true（集成态恒 true 路径不变）', () => {
-    const g = { __DSH_FORGE_HOST_PLUGINS__: { knowledge: true } } as never
+    const g: KnowledgeGateGlobal = {
+      __DSH_FORGE_HOST_PLUGINS__: { knowledge: true },
+    }
     expect(knowledgeGateOf(g)).toBe(true)
   })
 
   it('G-A 壳缝 false：集成态显式关闭 → false（唯一 fail-closed 分支——壳掌舵让位 + 零登记）', () => {
-    const g = { __DSH_FORGE_HOST_PLUGINS__: { knowledge: false } } as never
+    const g: KnowledgeGateGlobal = {
+      __DSH_FORGE_HOST_PLUGINS__: { knowledge: false },
+    }
     expect(knowledgeGateOf(g)).toBe(false)
   })
 
@@ -119,12 +137,16 @@ describe('knowledgeGateOf 门控（CT-KN-GATE fix-3 修订：官方形态 bundle
       },
     }
     expect(knowledgeGateOf({})).toBe(true) // 官方形态不受 ctx 读数影响
-    const g = { __DSH_FORGE_HOST_PLUGINS__: { knowledge: false } } as never
+    const g: KnowledgeGateGlobal = {
+      __DSH_FORGE_HOST_PLUGINS__: { knowledge: false },
+    }
     expect(knowledgeGateOf(g)).toBe(false) // 服务在场也不翻转——壳缝 false 是集成态终裁
   })
 
   it('集成态壳缝失效兜底（bug a7f231c6 F3）：壳缝整体缺席 + 壳发布面 __DSH_FORGE_VIEWS__ 在场 → false（boot 缝失效不宽判半挂载）', () => {
-    const g = { __DSH_FORGE_VIEWS__: { ForgeShellHost: () => {} } } as never
+    const g: KnowledgeGateGlobal = {
+      __DSH_FORGE_VIEWS__: { ForgeShellHost: () => {} },
+    }
     expect(knowledgeGateOf(g)).toBe(false)
   })
 
@@ -136,7 +158,9 @@ describe('knowledgeGateOf 门控（CT-KN-GATE fix-3 修订：官方形态 bundle
 describe('registerKnowledgeFaces 编排（diag 读数 = A-KN-8 语义）', () => {
   it('门控 false（集成态壳缝 false）→ 零登记零异常（registered 恒空）', () => {
     const slots = fakeSlots()
-    const g = { __DSH_FORGE_HOST_PLUGINS__: { knowledge: false } } as never
+    const g: KnowledgeGateGlobal = {
+      __DSH_FORGE_HOST_PLUGINS__: { knowledge: false },
+    }
     const out: KnowledgeFacesDiagnostics = registerKnowledgeFaces(
       slots,
       fakeLocale(),
@@ -160,7 +184,7 @@ describe('registerKnowledgeFaces 编排（diag 读数 = A-KN-8 语义）', () =>
 
   it('集成态壳缝失效（壳发布面在场、boot 缝缺席）→ 门 false 零登记零异常（bug a7f231c6 F3 反例）', () => {
     const slots = fakeSlots()
-    const g = { __DSH_FORGE_VIEWS__: {} } as never
+    const g: KnowledgeGateGlobal = { __DSH_FORGE_VIEWS__: {} }
     const out: KnowledgeFacesDiagnostics = registerKnowledgeFaces(
       slots,
       fakeLocale(),
@@ -230,15 +254,15 @@ describe('registerKnowledgeFaces 编排（diag 读数 = A-KN-8 语义）', () =>
     } as LocaleServiceFace & { namespaces: string[] }
     const slots = fakeSlots()
     const disposers: Array<() => void> = []
-    const mixins: Array<(fiberCtx: Context) => unknown> = []
-    const ctx: Record<string, unknown> = {
+    const mixins: Array<(fiberCtx: Context) => void> = []
+    const ctx: ApplyCtxStub = {
       slots,
       locale,
-      effect: (setup: () => Iterable<() => void>) => {
+      effect: (setup) => {
         for (const dispose of setup()) disposers.push(dispose)
       },
       get: () => undefined,
-      inject: (deps: readonly string[], mixin: (c: Context) => unknown) => {
+      inject: (deps, mixin) => {
         mixins.push(mixin)
         return () => {}
       },
@@ -266,23 +290,18 @@ describe('registerKnowledgeFaces 编排（diag 读数 = A-KN-8 语义）', () =>
     const slots = fakeSlots()
     const locale = fakeLocale()
     const { ctx, mixins } = makeApplyCtx(slots, locale)
-    const prev = (globalThis as { __DSH_FORGE_HOST_PLUGINS__?: unknown })
-      .__DSH_FORGE_HOST_PLUGINS__
-    ;(
-      globalThis as { __DSH_FORGE_HOST_PLUGINS__?: unknown }
-    ).__DSH_FORGE_HOST_PLUGINS__ = { knowledge: true }
+    const prev = globalThis.__DSH_FORGE_HOST_PLUGINS__
+    globalThis.__DSH_FORGE_HOST_PLUGINS__ = { knowledge: true }
     try {
       expect(knowledgeClient.apply(asCtx(ctx))).toBeUndefined()
       mixins[0]!(fiberCtxWithFace())
       expect(slots.registered).toHaveLength(4)
     } finally {
-      if (prev === undefined)
-        delete (globalThis as { __DSH_FORGE_HOST_PLUGINS__?: unknown })
-          .__DSH_FORGE_HOST_PLUGINS__
-      else
-        (
-          globalThis as { __DSH_FORGE_HOST_PLUGINS__?: unknown }
-        ).__DSH_FORGE_HOST_PLUGINS__ = prev
+      const seam = globalThis as {
+        __DSH_FORGE_HOST_PLUGINS__?: ForgeHostPluginsMap
+      }
+      if (prev === undefined) delete seam.__DSH_FORGE_HOST_PLUGINS__
+      else seam.__DSH_FORGE_HOST_PLUGINS__ = prev
       warn.mockRestore()
     }
   })

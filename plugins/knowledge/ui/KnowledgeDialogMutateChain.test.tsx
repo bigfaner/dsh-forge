@@ -9,6 +9,7 @@ import { createRoot } from 'react-dom/client'
 import { describe, expect, it } from 'vitest'
 import type {
   EntryActionReceipt,
+  EntryActionRequest,
   EntryDetail,
   KnowledgeCard,
   RecallFeedbackOutcome,
@@ -54,7 +55,7 @@ const NODES = [
 interface Stub {
   readonly client: KnowledgeRpcClient
   listEntriesCalls(): number
-  readonly entryActions: unknown[]
+  readonly entryActions: EntryActionRequest[]
   setEntryActionReceipt(receipt: EntryActionReceipt): void
 }
 
@@ -63,7 +64,7 @@ function stubClient(): Stub {
   let receipt: EntryActionReceipt = {
     results: [{ entryId: 7, outcome: 'success' }],
   }
-  const entryActions: unknown[] = []
+  const entryActions: EntryActionRequest[] = []
   const client: KnowledgeRpcClient = {
     knowledge: {
       browse: async () => NODES,

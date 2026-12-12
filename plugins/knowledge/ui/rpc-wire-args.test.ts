@@ -5,6 +5,8 @@
 // listNamespaces(q: Record<string, never>) 要求 1 个业务参）——真机上每一次调用都被拒，
 // 面板恒无锚。本锚用「按描述符校验实参个数」的 face 复刻官方契约，逐方法钉实参形状。
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { ForgeRemoteNamespaceFace } from '@dsh-forge/lib-ui/forge-remote-namespaces'
+import { forgePageScopeOf } from '@dsh-forge/lib-ui/rpc-core'
 import {
   FORGE_KNOWLEDGE_REMOTE_FACE_ANCHOR_KEY,
   FORGE_KNOWLEDGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY,
@@ -27,13 +29,15 @@ const BUSINESS_ARGS: Readonly<Record<string, number>> = {
   getNamespace: 1,
 }
 
+type WireArg = object | string | AbortSignal
+
 /** 按官方契约校验实参个数的 face——多传少参即抛（复刻 client api 报文） */
 function strictFace(
-  calls: { method: string; args: readonly unknown[] }[],
-): Record<string, (...args: unknown[]) => unknown> {
-  const face: Record<string, (...args: unknown[]) => unknown> = {}
+  calls: { method: string; args: readonly WireArg[] }[],
+): ForgeRemoteNamespaceFace {
+  const face: Record<string, ForgeRemoteNamespaceFace[string]> = {}
   for (const [method, arity] of Object.entries(BUSINESS_ARGS)) {
-    face[method] = (...args: unknown[]) => {
+    face[method] = (...args: WireArg[]) => {
       calls.push({ method, args })
       const business = args.filter((a) => !(a instanceof AbortSignal))
       if (business.length !== arity)
@@ -43,7 +47,7 @@ function strictFace(
       return Promise.resolve({ ok: true, value: [] })
     }
   }
-  return face
+  return face as ForgeRemoteNamespaceFace
 }
 
 describe('knowledge RPC client 线上调用契约（实参个数逐方法对账服务端签名）', () => {
@@ -53,9 +57,9 @@ describe('knowledge RPC client 线上调用契约（实参个数逐方法对账�
   })
 
   it('九端点各传恰一个业务参；listNamespaces 传空对象（零参调用被官方 face 拒绝——真机判例）', async () => {
-    const g = globalThis as Record<string, unknown>
+    const scope = forgePageScopeOf()
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    const calls: { method: string; args: readonly unknown[] }[] = []
+    const calls: { method: string; args: readonly WireArg[] }[] = []
     installKnowledgeRemoteFace(
       () => ({ forgeKnowledge: strictFace(calls) }),
       () => {},
@@ -94,7 +98,7 @@ describe('knowledge RPC client 线上调用契约（实参个数逐方法对账�
       '每个端点恰传一个业务参对象',
     ).toEqual([])
     expect(warn, '全部调用成功——零降级告警').not.toHaveBeenCalled()
-    delete g[FORGE_KNOWLEDGE_REMOTE_FACE_ANCHOR_KEY]
-    delete g[FORGE_KNOWLEDGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY]
+    delete scope[FORGE_KNOWLEDGE_REMOTE_FACE_ANCHOR_KEY]
+    delete scope[FORGE_KNOWLEDGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY]
   })
 })

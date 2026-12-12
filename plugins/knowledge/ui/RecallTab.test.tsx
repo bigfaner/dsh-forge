@@ -8,6 +8,7 @@
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type {
+  RecallFeedbackOutcome,
   RecallGroup,
   RecallGroupHit,
 } from '@dsh-forge/lib-api/dto/knowledge'
@@ -423,9 +424,40 @@ describe('recallSnapshotParts（read 快照头行拆分——Modal 承载归装�
   })
 })
 
+function clientStub(
+  overrides: Partial<KnowledgeRpcClient['knowledge']>,
+): KnowledgeRpcClient {
+  const notConsumed = (): Promise<never> =>
+    Promise.reject(new Error('not consumed by this suite'))
+  return {
+    knowledge: {
+      browse: () => Promise.resolve([]),
+      listEntries: () => Promise.resolve([]),
+      entryDetail: notConsumed,
+      heat: () => Promise.resolve([]),
+      sessionRecall: () => Promise.resolve([]),
+      entryAction: notConsumed,
+      recallFeedback: notConsumed,
+      ...overrides,
+    },
+    namespaces: {
+      listNamespaces: () => Promise.resolve([]),
+      getNamespace: (id) =>
+        Promise.resolve({
+          id,
+          name: id,
+          workspaceDir: '',
+          workspaceId: '',
+          kind: 'dsh-workspace',
+        }),
+    },
+  }
+}
+
 describe('submitRecallFeedback / recallFeedbackFailureText（第七通道消费面）', () => {
-  const clientOf = (impl: () => Promise<unknown>): KnowledgeRpcClient =>
-    ({ knowledge: { recallFeedback: impl } }) as unknown as KnowledgeRpcClient
+  const clientOf = (
+    impl: () => Promise<RecallFeedbackOutcome>,
+  ): KnowledgeRpcClient => clientStub({ recallFeedback: impl })
 
   it('成功回执 ok；逐行 failure 归一失败文案；请求级拒收/异常归一 message', async () => {
     const ok = await submitRecallFeedback(
@@ -495,14 +527,12 @@ describe('recallLoadPlan / runRecallLoad / applyRecallOutcome 装载机械（改
     const clientOf = (
       out: readonly RecallGroup[] | Error,
     ): KnowledgeRpcClient =>
-      ({
-        knowledge: {
-          sessionRecall: async () => {
-            if (out instanceof Error) throw out
-            return out
-          },
+      clientStub({
+        sessionRecall: async () => {
+          if (out instanceof Error) throw out
+          return out
         },
-      }) as unknown as KnowledgeRpcClient
+      })
     const steps = await runRecallLoad(
       { projectId: 'p-1', sessionId: 's-1' },
       () => clientOf(groups),
@@ -545,9 +575,7 @@ describe('mapRecallError / fetchSessionRecall 错误归一（永不 reject）', 
     })
   })
   it('fetchSessionRecall：ok 透传 groups / error 归一', async () => {
-    const okClient = {
-      knowledge: { sessionRecall: async () => groups },
-    } as unknown as KnowledgeRpcClient
+    const okClient = clientStub({ sessionRecall: async () => groups })
     const ok = await fetchSessionRecall(okClient, {
       projectId: 'p-1',
       sessionId: 's-1',
