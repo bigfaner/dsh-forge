@@ -4,6 +4,7 @@
 import { createHash } from 'node:crypto'
 import matter from 'gray-matter'
 import type { FrontmatterValue } from '../service/internal.js'
+import { isNonEmptyString, normalizeUpdated } from '../service/internal.js'
 import {
   FRONTMATTER_DOMAIN_MAX_DEPTH,
   FRONTMATTER_STATUS_DEFAULT,
@@ -60,22 +61,6 @@ export interface ParseKnowledgeFileInput {
   domainDepth: number
   content: string
   mtime: Date
-}
-
-/** 非空字符串判定（空串/纯空白视同缺失） */
-function isNonEmptyString(v: FrontmatterValue | undefined): v is string {
-  return typeof v === 'string' && v.trim() !== ''
-}
-
-/** updated 展示位归一：非空串直传 / Date 字面量 ISO 化 / 其余取缺省（fallbackMs 毫秒） */
-function normalizeUpdated(
-  value: FrontmatterValue | undefined,
-  fallbackMs: number,
-): string {
-  if (isNonEmptyString(value)) return value
-  if (value instanceof Date && !Number.isNaN(value.getTime()))
-    return value.toISOString()
-  return new Date(fallbackMs).toISOString()
 }
 
 /** title 缺省 = 文件名去扩展名 */

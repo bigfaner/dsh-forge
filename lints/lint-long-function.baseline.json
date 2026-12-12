@@ -3,11 +3,7 @@
   "files": {
     "plugins/knowledge/host/index.ts": 1,
     "plugins/knowledge/host/service/feedback.ts": 1,
-    "plugins/knowledge/host/service/review.ts": 1,
     "plugins/knowledge/host/service/scan-register.ts": 1,
-    "plugins/knowledge/host/service/service.ts": 1,
-    "plugins/knowledge/host/service/supersede.ts": 1,
-    "plugins/knowledge/host/service/write.ts": 1,
     "plugins/knowledge/host/storage/migrate.ts": 1,
     "plugins/knowledge/host/storage/rebuild.ts": 1,
     "plugins/knowledge/host/storage/registry.ts": 1,

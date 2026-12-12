@@ -24,7 +24,7 @@ import {
   storageDiag,
   type DiagEmitter,
 } from '../storage/diag.js'
-import type { FrontmatterValue } from './internal.js'
+import { deepEqual, type FrontmatterValue } from './internal.js'
 import { validateDomainPath } from './internal.js'
 import type {
   KnowledgeConfirmOutcome,
@@ -120,6 +120,23 @@ export function guardOverwriteClean(args: {
     ),
   )
   throw new KnowledgeDirtyWorktreeError(args.filePath, output)
+}
+
+/** 覆写守卫网关形态（deps.gitStatusProbe 探针缝展开单点——write/review/supersede 共用） */
+export function guardOverwriteOf(deps: {
+  readonly emit?: DiagEmitter
+  readonly gitStatusProbe?: GitStatusProbe
+}): (filePath: string, event: string) => void {
+  return (filePath, event) => {
+    guardOverwriteClean({
+      filePath,
+      event,
+      ...(deps.emit !== undefined ? { emit: deps.emit } : {}),
+      ...(deps.gitStatusProbe !== undefined
+        ? { probe: deps.gitStatusProbe }
+        : {}),
+    })
+  }
 }
 
 // ── slug id 生成链（§2.2 身份层） ──
@@ -381,7 +398,36 @@ export function findMergeSuggestions(
   return [...out.values()]
 }
 
-// ── 写入门实现 ──
+// ── 写入门实现（语句集一次构造 + 模块级分步实现——工厂只装配） ──
+
+interface EntryProjectionRow {
+  id: string
+  status: string
+  effective_rank: number
+  confirmed_version_id: string | null
+  merged_into: string | null
+  domain: string
+}
+
+/** 写门语句集与依赖（工厂一次构造——各步零再准备） */
+interface WriteGatewayCtx {
+  readonly db: Database.Database
+  readonly emit?: DiagEmitter
+  readonly guardOverwrite: (filePath: string, event: string) => void
+  readonly selectEntry: Database.Statement<[string], EntryProjectionRow>
+  readonly selectVersions: Database.Statement<
+    [string],
+    { version_ts: string; file_path: string }
+  >
+  readonly selectIdExists: Database.Statement<[string], { c: number }>
+  readonly selectDomainDesc: Database.Statement<
+    [string, string],
+    { description: string | null }
+  >
+  readonly upsertDomainDescription: Database.Statement<
+    [string, string, string, string]
+  >
+}
 
 /** 严契约字段缺失检测（缺 title/正文/type/三问结论任一项——CT-WG-05 逐例） */
 function missingFieldOf(q: KnowledgeWriteQuery): string | undefined {
@@ -409,585 +455,741 @@ function fileTsOf(versionTs: string): string {
   return versionTs.replace(/[-:]/g, '').replace(/\./g, '')
 }
 
-/** 深比较（round-trip 等值判定——键序不敏感） */
-function deepEqual(
-  a: FrontmatterValue | undefined,
-  b: FrontmatterValue | undefined,
-): boolean {
-  if (a === b) return true
-  if (
-    typeof a !== 'object' ||
-    typeof b !== 'object' ||
-    a === null ||
-    b === null
-  )
-    return false
-  const ka = Object.keys(a)
-  const kb = Object.keys(b)
-  if (ka.length !== kb.length) return false
-  return ka.every((k) =>
-    deepEqual(
-      (a as Record<string, FrontmatterValue>)[k],
-      (b as Record<string, FrontmatterValue>)[k],
+/** 拒收回执构造（逐例 knowledge-write-reject info 埋点——零残留） */
+function rejectWrite(
+  ctx: Pick<WriteGatewayCtx, 'emit'>,
+  reason:
+    | 'illegal-path'
+    | 'roundtrip'
+    | 'missing-field'
+    | 'illegal-description',
+  detail: string,
+  field?: string,
+): KnowledgeWriteOutcome {
+  emitStorageDiag(
+    ctx.emit,
+    storageDiag(
+      'info',
+      KNOWLEDGE_WRITE_REJECT_EVENT,
+      `写入拒收（${reason}）：${detail}`,
+      {},
     ),
   )
+  return {
+    outcome: 'rejected',
+    reason,
+    ...(field !== undefined ? { field } : {}),
+    detail,
+  }
 }
 
-interface EntryProjectionRow {
-  id: string
-  status: string
-  effective_rank: number
-  confirmed_version_id: string | null
-  merged_into: string | null
-  domain: string
+/** YAML round-trip 自证（CT-WG-04——write 与 review.updateEntry 共用单份） */
+export function yamlRoundtripOk(
+  serialized: string,
+  fm: Record<string, FrontmatterValue>,
+  body: string,
+): boolean {
+  try {
+    const reparsed = matter(serialized)
+    return (
+      deepEqual(reparsed.data, fm) && reparsed.content.trim() === body.trim()
+    )
+  } catch {
+    return false
+  }
+}
+
+/** 严契约前置四拒收（① 缺字段 ② 路径 ②' 域简介 ③ 三问闸）——通过返回 undefined */
+function validateWriteContract(
+  ctx: Pick<WriteGatewayCtx, 'emit'>,
+  q: KnowledgeWriteQuery,
+): KnowledgeWriteOutcome | undefined {
+  // ① 严契约：缺字段逐例拒收（零残留——CT-WG-05）
+  const missing = missingFieldOf(q)
+  if (missing !== undefined)
+    return rejectWrite(
+      ctx,
+      'missing-field',
+      `必填缺失或类型不符：${missing}`,
+      missing,
+    )
+  // ② 严契约：路径非法（CT-WG-03）
+  if (!validDomain(q.domain))
+    return rejectWrite(ctx, 'illegal-path', `域路径非法：${String(q.domain)}`)
+  // ②' 域简介校验（与 setDomainDescription 同源口径——validateDomainPath 管路径层级/长度，
+  //    简介本体只查非空一句；契约边界：三问门只约束条目，domain_description 走描述校验）
+  const descInput = q.domainDescription
+  if (descInput !== undefined) {
+    if (q.domain === undefined || q.domain === '') {
+      return rejectWrite(
+        ctx,
+        'illegal-description',
+        'domain_description 须与非根域 domain 同现（根域无简介行）',
+        'domain_description',
+      )
+    }
+    if (descInput.trim() === '')
+      return rejectWrite(
+        ctx,
+        'illegal-description',
+        'domain_description 简介缺失（非空一句）',
+        'domain_description',
+      )
+  }
+  // ③ 必要性三问（agent 自判闸——不过不写，§2.3）
+  const n = q.necessity
+  if (!n.stable || !n.nonTrivial || !n.value) {
+    return {
+      outcome: 'not-written',
+      reason: 'necessity-failed',
+      detail: `必要性三问未通过（长期稳定=${String(n.stable)} 非常识=${String(n.nonTrivial)} 本域价值=${String(n.value)}）${n.reason !== undefined ? `：${n.reason}` : ''}`,
+    }
+  }
+  return undefined
+}
+
+/** type 判定产物（④ 五句判定式；低置信 → procedure 默认 + 待定） */
+interface TypePlan {
+  readonly typeFinal: KnowledgeType | undefined
+  readonly typePending: boolean
+  readonly procedureDefault: boolean
+}
+
+function judgeType(
+  ctx: Pick<WriteGatewayCtx, 'emit'>,
+  q: KnowledgeWriteQuery,
+): TypePlan | { outcome: KnowledgeWriteOutcome } {
+  const judged = predictType(`${q.title}\n${q.summary}\n${q.body}`)
+  const declared =
+    q.type !== undefined &&
+    (KNOWLEDGE_TYPES as readonly string[]).includes(q.type)
+      ? (q.type as KnowledgeType)
+      : undefined
+  if (q.type !== undefined && !declared)
+    return {
+      outcome: rejectWrite(
+        ctx,
+        'missing-field',
+        `type 非五类枚举（${q.type}）`,
+        'type',
+      ),
+    }
+  const typePending =
+    judged.type === undefined ||
+    !judged.confident ||
+    (declared !== undefined && judged.type !== declared)
+  return {
+    typeFinal: declared ?? judged.type,
+    typePending,
+    procedureDefault: typePending, // 低置信 → procedure 默认（§2.3）
+  }
+}
+
+/** 版本化前置解析（⑤ versionOf 悬空 = 缺字段拒收面） */
+function resolveVersioning(
+  ctx: Pick<WriteGatewayCtx, 'emit' | 'selectEntry' | 'selectVersions'>,
+  q: KnowledgeWriteQuery,
+):
+  | { reuseId?: string; supersedes?: string }
+  | { outcome: KnowledgeWriteOutcome } {
+  if (q.versionOf === undefined) return {}
+  if (!isValidSlugId(q.versionOf))
+    return {
+      outcome: rejectWrite(
+        ctx,
+        'missing-field',
+        `version_of 非法 id：${q.versionOf}`,
+        'version_of',
+      ),
+    }
+  const row = ctx.selectEntry.get(q.versionOf)
+  if (row === undefined)
+    return {
+      outcome: rejectWrite(
+        ctx,
+        'missing-field',
+        `version_of 未命中既有条目：${q.versionOf}`,
+        'version_of',
+      ),
+    }
+  const versions = ctx.selectVersions.all(q.versionOf)
+  if (versions.length === 0)
+    return {
+      outcome: rejectWrite(
+        ctx,
+        'missing-field',
+        `条目无版本行：${q.versionOf}`,
+        'version_of',
+      ),
+    }
+  return {
+    reuseId: q.versionOf,
+    supersedes: versions[versions.length - 1]!.version_ts, // 锚旧版本 version_ts（非文件名——§2.2）
+  }
+}
+
+/** id 占用检查消歧（§2.2：撞名追加 `-2` 递增，耗尽短 hash 兜底） */
+function disambiguateId(
+  ctx: Pick<WriteGatewayCtx, 'selectIdExists'>,
+  base: string,
+): string {
+  if (ctx.selectIdExists.get(base)!.c === 0) return base
+  for (let n = 2; n < 100; n += 1) {
+    const candidate = `${base}-${n}`
+    if (ctx.selectIdExists.get(candidate)!.c === 0) return candidate
+  }
+  return `${base}-${hashFallback(base)}`
+}
+
+/** frontmatter 组装（⑧ 回写元数据；typeJudged 键缺席式由回执层承担） */
+function composeFrontmatter(
+  q: KnowledgeWriteQuery,
+  plan: TypePlan,
+  id: string,
+  supersedes: string | undefined,
+  candidateOf: string | undefined,
+): Record<string, FrontmatterValue> {
+  const versionTs = new Date().toISOString()
+  const fm: Record<string, FrontmatterValue> = {
+    title: q.title,
+    summary: q.summary,
+    keywords: [...q.keywords],
+    id,
+    status: 'unconfirmed',
+    version_ts: versionTs,
+    updated: versionTs,
+  }
+  if (plan.typeFinal !== undefined) fm.type = plan.typeFinal
+  if (q.procedure === true || plan.procedureDefault) fm.procedure = true
+  if (supersedes !== undefined) fm.supersedes = supersedes
+  if (candidateOf !== undefined) fm.candidate_of = candidateOf
+  if (q.slugHint !== undefined) fm.slug_hint = q.slugHint
+  return fm
+}
+
+/** 落盘路径分配（⑨ 存在性检查防同秒撞名——毫秒粒度推进，CT-WG-09） */
+async function allocateTargetFile(
+  knowledgeDir: string,
+  domainDir: string,
+  id: string,
+  versionTs: string,
+): Promise<{ fileTs: string; finalVersionTs: string; filePath: string }> {
+  const targetDir = join(
+    knowledgeDir,
+    ...domainDir.split('/').filter((s) => s !== ''),
+  )
+  let fileTs = fileTsOf(versionTs)
+  let finalVersionTs = versionTs
+  let filePath = join(targetDir, `${id}-${fileTs}.md`)
+  for (let attempt = 0; existsSync(filePath) && attempt < 20; attempt += 1) {
+    await sleep(2) // 毫秒粒度推进（双会话同秒并发不撞名——CT-WG-09）
+    finalVersionTs = new Date().toISOString()
+    fileTs = fileTsOf(finalVersionTs)
+    filePath = join(targetDir, `${id}-${fileTs}.md`)
+  }
+  mkdirSync(targetDir, { recursive: true })
+  return { fileTs, finalVersionTs, filePath }
+}
+
+/** 写入产物 DB 投影（⑩ 同事务：版本行 + entries 投影 + FTS 权威面 + 域简介三态） */
+function projectWrittenEntry(
+  ctx: Pick<
+    WriteGatewayCtx,
+    | 'db'
+    | 'selectEntry'
+    | 'selectVersions'
+    | 'selectDomainDesc'
+    | 'upsertDomainDescription'
+  >,
+  args: {
+    q: KnowledgeWriteQuery
+    id: string
+    plan: TypePlan
+    domainDir: string
+    wsPath: string
+    supersedes: string | undefined
+    finalVersionTs: string
+    filePath: string
+    serialized: string
+    hasDesc: boolean
+    descInput: string
+  },
+): { domainDesc: 'created' | 'unchanged' | 'updated' | undefined } {
+  const digest = createHash('sha256')
+    .update(args.serialized, 'utf8')
+    .digest('hex')
+  const conflict =
+    args.supersedes !== undefined &&
+    args.supersedes !== '' &&
+    ctx.selectVersions
+      .all(args.id)
+      .every((v) => v.version_ts !== args.supersedes)
+  // 权威投影规则（rebuild pickAuthority 同口径）：confirmed 在场 → 旧权威不动（CT-WG-13：
+  // unconfirmed 新稿不污染 entries 投影）；否则新版本即权威（unconfirmed 0.6）。
+  const existing = ctx.selectEntry.get(args.id)
+  const keepOldAuthority =
+    existing !== undefined && existing.confirmed_version_id !== null
+  let domainDesc: 'created' | 'unchanged' | 'updated' | undefined
+  withImmediateTransaction(ctx.db, () => {
+    ctx.db
+      .prepare(
+        `INSERT INTO knowledge_entry_versions (id, version_ts, file_path, content_hash, recorded_at) VALUES (?, ?, ?, ?, ?)`,
+      )
+      .run(
+        args.id,
+        args.finalVersionTs,
+        args.filePath,
+        digest,
+        args.finalVersionTs,
+      )
+    const rank = deriveEffectiveRank(
+      keepOldAuthority ? 'confirmed' : 'unconfirmed',
+      undefined,
+      conflict,
+    )
+    if (existing === undefined) {
+      ctx.db
+        .prepare(
+          `INSERT INTO knowledge_entries (id, title, title_norm, type, procedure_tag, status, effective_rank, confirmed_version_id, merged_into, domain, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?)`,
+        )
+        .run(
+          args.id,
+          args.q.title,
+          normalizeTitleNorm(args.q.title),
+          args.plan.typeFinal ?? null,
+          args.q.procedure === true || args.plan.procedureDefault ? 1 : 0,
+          'unconfirmed',
+          rank,
+          args.domainDir,
+          args.finalVersionTs,
+        )
+      ctx.db
+        .prepare(
+          `INSERT INTO knowledge_fts (id, title, keywords, summary) VALUES (?, ?, ?, ?)`,
+        )
+        .run(args.id, args.q.title, args.q.keywords.join(' '), args.q.summary)
+    } else if (!keepOldAuthority) {
+      ctx.db
+        .prepare(
+          `UPDATE knowledge_entries SET title = ?, title_norm = ?, type = ?, procedure_tag = ?, status = 'unconfirmed',
+             effective_rank = ?, merged_into = NULL, domain = ?, updated_at = ? WHERE id = ?`,
+        )
+        .run(
+          args.q.title,
+          normalizeTitleNorm(args.q.title),
+          args.plan.typeFinal ?? null,
+          args.q.procedure === true || args.plan.procedureDefault ? 1 : 0,
+          rank,
+          args.domainDir,
+          args.finalVersionTs,
+          args.id,
+        )
+      ctx.db.prepare(`DELETE FROM knowledge_fts WHERE id = ?`).run(args.id)
+      ctx.db
+        .prepare(
+          `INSERT INTO knowledge_fts (id, title, keywords, summary) VALUES (?, ?, ?, ?)`,
+        )
+        .run(args.id, args.q.title, args.q.keywords.join(' '), args.q.summary)
+    } else {
+      ctx.db
+        .prepare(`UPDATE knowledge_entries SET updated_at = ? WHERE id = ?`)
+        .run(args.finalVersionTs, args.id)
+    }
+    if (args.hasDesc) {
+      // 域简介三态（写事务纪律内 upsert——knowledge-domain-desc-write-param Q2）
+      const prev =
+        ctx.selectDomainDesc.get(args.wsPath, args.domainDir)?.description ??
+        null
+      domainDesc =
+        prev === null || prev.trim() === ''
+          ? 'created'
+          : prev.trim() === args.descInput.trim()
+            ? 'unchanged'
+            : 'updated'
+      ctx.upsertDomainDescription.run(
+        args.wsPath,
+        args.domainDir,
+        args.descInput,
+        new Date().toISOString(),
+      )
+    }
+  })
+  return { domainDesc }
+}
+
+/** knowledge_write 主径（严契约 → type 判定 → 版本化 → 查重 → 落盘 → DB 投影） */
+async function writeEntry(
+  ctx: WriteGatewayCtx,
+  q: KnowledgeWriteQuery,
+  knowledgeDir: string,
+  wsPath: string,
+): Promise<KnowledgeWriteOutcome> {
+  const contract = validateWriteContract(ctx, q)
+  if (contract !== undefined) return contract
+  const plan = judgeType(ctx, q)
+  if ('outcome' in plan) return plan.outcome
+  // ⑤ 版本化前置 + ⑥ 查重归并建议（不拒收；版本化路径排除自身且不挂 candidate_of——互斥）
+  const versioning = resolveVersioning(ctx, q)
+  if ('outcome' in versioning) return versioning.outcome
+  const { reuseId, supersedes } = versioning
+  const suggestions = findMergeSuggestions(ctx.db, {
+    title: q.title,
+    keywords: q.keywords,
+    ...(reuseId !== undefined ? { excludeId: reuseId } : {}),
+  })
+  const candidateOf =
+    reuseId === undefined && suggestions.length > 0
+      ? suggestions[0]!.id
+      : undefined
+  // ⑦ slug id 生成链 + 创建时占用检查消歧
+  const id =
+    reuseId ??
+    disambiguateId(
+      ctx,
+      generateSlugBase({
+        title: q.title,
+        slugHint: q.slugHint,
+        keywords: q.keywords,
+      }),
+    )
+  if (!isValidSlugId(id))
+    return rejectWrite(ctx, 'illegal-path', `id 生成链产物非法：${id}`)
+  // ⑧ frontmatter 回写元数据 + YAML round-trip 自证（CT-WG-04）
+  const fm = composeFrontmatter(q, plan, id, supersedes, candidateOf)
+  const serialized = matter.stringify(q.body, fm)
+  if (!yamlRoundtripOk(serialized, fm, q.body))
+    return rejectWrite(ctx, 'roundtrip', `YAML round-trip 不等值：${id}`)
+  // ⑨ 落盘（`<id>-<version_ts>.md`）+ ⑩ DB 投影（同事务）
+  const descInput = q.domainDescription
+  const hasDesc = descInput !== undefined
+  const domainDir = q.domain !== undefined && q.domain !== '' ? q.domain : ''
+  const allocated = await allocateTargetFile(
+    knowledgeDir,
+    domainDir,
+    id,
+    new Date().toISOString(),
+  )
+  writeFileSync(allocated.filePath, serialized, 'utf8')
+  // 写入产物按 frontmatter 契约自证（解析失败 = 落盘内容不合格——fail-loud 撤面）
+  const selfCheck = parseKnowledgeFile({
+    relPath:
+      domainDir === ''
+        ? `${id}-${allocated.fileTs}.md`
+        : `${domainDir}/${id}-${allocated.fileTs}.md`,
+    domainPath: domainDir,
+    domainDepth: domainDir === '' ? 0 : domainDir.split('/').length,
+    content: serialized,
+    mtime: new Date(),
+  })
+  if (!selfCheck.ok) {
+    throw new Error(
+      `knowledge write: 落盘产物 frontmatter 契约自证失败（${selfCheck.reason}）：${allocated.filePath}`,
+    )
+  }
+  const { domainDesc } = projectWrittenEntry(ctx, {
+    q,
+    id,
+    plan,
+    domainDir,
+    wsPath,
+    supersedes,
+    finalVersionTs: allocated.finalVersionTs,
+    filePath: allocated.filePath,
+    serialized,
+    hasDesc,
+    ...(hasDesc ? { descInput } : { descInput: '' }),
+  })
+  // 子域简介缺失提醒（域细分 2026-11-05）：仅当本次未携带 domain_description 且非根域
+  // 写入、knowledge_domains 无该域简介行 → 回执携带 domainUnbound（renderWrite HINT
+  // 提示下次可携参补齐——检索按语义路由；扩参后提醒闭环闭合）
+  let domainUnbound: string | undefined
+  if (domainDir !== '' && !hasDesc) {
+    // 一项目一行口径简化（knowledge-worktree-multi-checkout §3.2）：域简介行以本注册行
+    // ws_path 为键（knowledgeDir 与 ws_path 同源主检出行——join 注册表的旧查询退役）
+    const bound = ctx.db
+      .prepare<
+        [string, string],
+        { c: number }
+      >(`SELECT COUNT(*) AS c FROM knowledge_domains WHERE ws_path = ? AND domain = ?`)
+      .get(wsPath, domainDir)
+    if ((bound?.c ?? 0) === 0) domainUnbound = domainDir
+  }
+  emitStorageDiag(
+    ctx.emit,
+    storageDiag(
+      'info',
+      KNOWLEDGE_WRITE_EVENT,
+      `条目写入：${id}@${allocated.finalVersionTs}${supersedes !== undefined ? `（supersedes ${supersedes}）` : ''}${candidateOf !== undefined ? `（candidate_of ${candidateOf}）` : ''}${domainDesc !== undefined ? `（domain_desc ${domainDesc}）` : ''}`,
+      { cwd: allocated.filePath },
+    ),
+  )
+  return {
+    outcome: 'written',
+    id,
+    versionTs: allocated.finalVersionTs,
+    filePath: allocated.filePath,
+    // typeJudged 键缺席式（lossless JSON——bug 62211111 同族：显式 undefined 属性值
+    // 会被 harness 输出边界整值拒绝「value is not lossless JSON」）
+    ...(plan.typeFinal !== undefined ? { typeJudged: plan.typeFinal } : {}),
+    typePending: plan.typePending,
+    mergeSuggestions: suggestions,
+    ...(candidateOf !== undefined ? { candidateOf } : {}),
+    ...(supersedes !== undefined ? { supersedes } : {}),
+    ...(domainDesc !== undefined ? { domainDesc } : {}),
+    ...(domainUnbound !== undefined ? { domainUnbound } : {}),
+  }
+}
+
+/** knowledge_read 准入三分支（CT-WG-14） */
+function readEntry(
+  ctx: Pick<WriteGatewayCtx, 'selectEntry' | 'selectVersions'>,
+  q: KnowledgeReadQuery,
+  knowledgeDir: string,
+): KnowledgeReadOutcome {
+  const row = ctx.selectEntry.get(q.id)
+  if (row === undefined) return denied()
+  const versions = ctx.selectVersions.all(q.id)
+  const authority =
+    versions.length > 0 ? versions[versions.length - 1]! : undefined
+  // 项目域归属：版本文件须在本项目知识目录下（跨项目 id 不可读）
+  if (
+    authority === undefined ||
+    (!authority.file_path.startsWith(`${knowledgeDir}\\`) &&
+      !authority.file_path.startsWith(`${knowledgeDir}/`))
+  ) {
+    return denied()
+  }
+  let status = row.status
+  let confirmedAt: string | undefined
+  let title: string | undefined
+  try {
+    const raw = readFileSync(authority.file_path, 'utf8')
+    const fm = matter(raw).data as Record<string, FrontmatterValue>
+    // frontmatter 正本权威：状态/曾审标记以文件为准
+    if (typeof fm.status === 'string') status = fm.status
+    confirmedAt =
+      typeof fm.confirmed_at === 'string' ? fm.confirmed_at : undefined
+    title = typeof fm.title === 'string' ? fm.title : undefined
+    // 准入（用户裁决改判——search 已召回 unconfirmed，read 链路对齐放开）：
+    // confirmed 全开 / superseded 曾审可读（confirmed_at 在场 = 曾 confirmed）
+    // / unconfirmed 可读（不再拒且不露存在性）/ merged redirect 承载可回看正文（§2.6）
+    if (
+      status === 'confirmed' ||
+      status === 'superseded' ||
+      status === 'unconfirmed'
+    ) {
+      if (status === 'superseded' && confirmedAt === undefined) return denied()
+      return {
+        outcome: 'read',
+        id: q.id,
+        title: title ?? q.id,
+        status,
+        versionTs: authority.version_ts,
+        body: raw,
+      }
+    }
+    if (row.merged_into !== null && row.merged_into !== '') {
+      return {
+        outcome: 'read',
+        id: q.id,
+        title: title ?? q.id,
+        status: 'superseded',
+        versionTs: authority.version_ts,
+        body: raw,
+      }
+    }
+    return denied()
+  } catch {
+    return denied() // 文件亡/不可读：不暴露存在性（无孤儿态由 rebuild 对账清理）
+  }
+}
+
+function denied(): KnowledgeReadOutcome {
+  return {
+    outcome: 'denied',
+    message:
+      'knowledge_read denied: entry not found or its source file is not readable',
+  }
+}
+
+/** confirm CAS 前置拒收回执（merged/not-found 统一 reason 面——既有六码口径） */
+function confirmCasFailed(
+  q: KnowledgeConfirmQuery,
+  detail: string,
+): KnowledgeConfirmOutcome {
+  return {
+    outcome: 'cas-failed',
+    id: q.id,
+    reason: 'merged',
+    detail,
+  }
+}
+
+/** confirm 目标版本选择（versionTs 指定或最新版） */
+function pickConfirmTarget(
+  q: KnowledgeConfirmQuery,
+  versions: { version_ts: string; file_path: string }[],
+): { version_ts: string; file_path: string } | undefined {
+  return q.versionTs !== undefined
+    ? versions.find((v) => v.version_ts === q.versionTs)
+    : versions[versions.length - 1]
+}
+
+/** confirm 文件面升格（正本权威——目标版升 confirmed + confirmed_at；其余 confirmed 版降
+ * superseded 保留 confirmed_at「曾审」标记）；文件不可读 = cas-failed 回执 */
+function rewriteConfirmFiles(
+  ctx: Pick<WriteGatewayCtx, 'emit' | 'guardOverwrite'>,
+  q: KnowledgeConfirmQuery,
+  versions: { version_ts: string; file_path: string }[],
+  target: { version_ts: string; file_path: string },
+  confirmedAt: string,
+): { demoted: string[] } | { outcome: KnowledgeConfirmOutcome } {
+  const demoted: string[] = []
+  for (const v of versions) {
+    let raw: string
+    try {
+      raw = readFileSync(v.file_path, 'utf8')
+    } catch (cause) {
+      return {
+        outcome: confirmCasFailed(
+          q,
+          `版本文件不可读：${v.file_path}（${String(cause)}）`,
+        ),
+      }
+    }
+    const parsed = matter(raw)
+    const data = { ...parsed.data } as Record<string, FrontmatterValue>
+    if (v.version_ts === target.version_ts) {
+      data.status = 'confirmed'
+      data.confirmed_at = confirmedAt
+    } else if (data.status === 'confirmed') {
+      data.status = 'superseded'
+      demoted.push(v.version_ts)
+    } else {
+      continue
+    }
+    // 覆写保护（knowledge-worktree-multi-checkout §3.2）：升格产物写回已跟踪文件前查未提交改动
+    ctx.guardOverwrite(v.file_path, KNOWLEDGE_CONFIRM_EVENT)
+    writeFileSync(v.file_path, matter.stringify(parsed.content, data), 'utf8')
+  }
+  return { demoted }
+}
+
+/** confirm DB 面（同事务：权威指针前移 + rank 派生 + FTS 权威面刷新） */
+function projectConfirm(
+  ctx: Pick<WriteGatewayCtx, 'db'>,
+  q: KnowledgeConfirmQuery,
+  target: { version_ts: string; file_path: string },
+  confirmedAt: string,
+): void {
+  const targetRaw = readFileSync(target.file_path, 'utf8')
+  const tf = matter(targetRaw).data as Record<string, FrontmatterValue>
+  const title = typeof tf.title === 'string' ? tf.title : q.id
+  withImmediateTransaction(ctx.db, () => {
+    ctx.db
+      .prepare(
+        `UPDATE knowledge_entries SET status = 'confirmed', effective_rank = 1.0, confirmed_version_id = ?,
+           title = ?, title_norm = ?, updated_at = ? WHERE id = ?`,
+      )
+      .run(
+        target.version_ts,
+        title,
+        normalizeTitleNorm(title),
+        confirmedAt,
+        q.id,
+      )
+    ctx.db.prepare(`DELETE FROM knowledge_fts WHERE id = ?`).run(q.id)
+    ctx.db
+      .prepare(
+        `INSERT INTO knowledge_fts (id, title, keywords, summary) VALUES (?, ?, ?, ?)`,
+      )
+      .run(
+        q.id,
+        title,
+        Array.isArray(tf.keywords) ? (tf.keywords as string[]).join(' ') : '',
+        typeof tf.summary === 'string' ? tf.summary : '',
+      )
+  })
+}
+
+/** confirm 升格（CAS 前置 + 事务内旧版降 superseded + 权威指针前移——CT-WG-15） */
+async function confirmEntry(
+  ctx: WriteGatewayCtx,
+  q: KnowledgeConfirmQuery,
+): Promise<KnowledgeConfirmOutcome> {
+  const row = ctx.selectEntry.get(q.id)
+  if (row === undefined) return confirmCasFailed(q, `条目未命中：${q.id}`)
+  // CAS 前置：已被归并（merged_into 非空）→ 后到者失败回执（§2.4）
+  if (row.merged_into !== null && row.merged_into !== '')
+    return confirmCasFailed(
+      q,
+      `条目已归并至 ${row.merged_into}——confirm 拒绝（CAS 前置）`,
+    )
+  const versions = ctx.selectVersions.all(q.id)
+  if (versions.length === 0) return confirmCasFailed(q, `条目无版本行：${q.id}`)
+  const target = pickConfirmTarget(q, versions)
+  if (target === undefined)
+    return confirmCasFailed(q, `目标版本未命中：${q.id}@${String(q.versionTs)}`)
+  const confirmedAt = new Date().toISOString()
+  // 文件面先行（正本权威），DB 面同事务随后
+  const rewritten = rewriteConfirmFiles(ctx, q, versions, target, confirmedAt)
+  if ('outcome' in rewritten) return rewritten.outcome
+  projectConfirm(ctx, q, target, confirmedAt)
+  emitStorageDiag(
+    ctx.emit,
+    storageDiag(
+      'info',
+      KNOWLEDGE_CONFIRM_EVENT,
+      `confirm 升格：${q.id}@${target.version_ts}${rewritten.demoted.length > 0 ? `（旧版降 superseded：${rewritten.demoted.join(', ')}）` : ''}`,
+      { cwd: target.file_path },
+    ),
+  )
+  return {
+    outcome: 'confirmed',
+    id: q.id,
+    versionTs: target.version_ts,
+    demoted: rewritten.demoted,
+  }
 }
 
 /** 写入门工厂（service.ts 注入 db/emit；knowledgeDir 每调用期传入——文件面无缓存快照） */
 export function createWriteGateway(deps: WriteGatewayDeps) {
   const { db, emit } = deps
-  const selectEntry = db.prepare<[string], EntryProjectionRow>(
-    `SELECT id, status, effective_rank, confirmed_version_id, merged_into, domain FROM knowledge_entries WHERE id = ?`,
-  )
-  const selectVersions = db.prepare<
-    [string],
-    { version_ts: string; file_path: string }
-  >(
-    `SELECT version_ts, file_path FROM knowledge_entry_versions WHERE id = ? ORDER BY version_ts`,
-  )
-  const selectIdExists = db.prepare<[string], { c: number }>(
-    `SELECT COUNT(*) AS c FROM knowledge_entries WHERE id = ?`,
-  )
-  // 域简介 upsert 面（knowledge-domain-desc-write-param：write 扩参 domain_description
-  // ——SQL 与 service.ts setDomainDescription 同源同形；状态判定先读旧行再落）
-  const selectDomainDesc = db.prepare<
-    [string, string],
-    { description: string | null }
-  >(
-    `SELECT description FROM knowledge_domains WHERE ws_path = ? AND domain = ?`,
-  )
-  const upsertDomainDescription = db.prepare<[string, string, string, string]>(
-    `INSERT INTO knowledge_domains (ws_path, domain, description, updated_at) VALUES (?, ?, ?, ?)
-     ON CONFLICT(ws_path, domain) DO UPDATE SET description = excluded.description, updated_at = excluded.updated_at`,
-  )
-
-  function reject(
-    reason:
-      | 'illegal-path'
-      | 'roundtrip'
-      | 'missing-field'
-      | 'illegal-description',
-    detail: string,
-    field?: string,
-  ): KnowledgeWriteOutcome {
-    emitStorageDiag(
-      emit,
-      storageDiag(
-        'info',
-        KNOWLEDGE_WRITE_REJECT_EVENT,
-        `写入拒收（${reason}）：${detail}`,
-        {},
-      ),
-    )
-    return {
-      outcome: 'rejected',
-      reason,
-      ...(field !== undefined ? { field } : {}),
-      detail,
-    }
+  const ctx: WriteGatewayCtx = {
+    db,
+    ...(emit !== undefined ? { emit } : {}),
+    guardOverwrite: guardOverwriteOf(deps),
+    selectEntry: db.prepare<[string], EntryProjectionRow>(
+      `SELECT id, status, effective_rank, confirmed_version_id, merged_into, domain FROM knowledge_entries WHERE id = ?`,
+    ),
+    selectVersions: db.prepare<
+      [string],
+      { version_ts: string; file_path: string }
+    >(
+      `SELECT version_ts, file_path FROM knowledge_entry_versions WHERE id = ? ORDER BY version_ts`,
+    ),
+    selectIdExists: db.prepare<[string], { c: number }>(
+      `SELECT COUNT(*) AS c FROM knowledge_entries WHERE id = ?`,
+    ),
+    // 域简介 upsert 面（knowledge-domain-desc-write-param：write 扩参 domain_description
+    // ——SQL 与 service.ts setDomainDescription 同源同形；状态判定先读旧行再落）
+    selectDomainDesc: db.prepare<
+      [string, string],
+      { description: string | null }
+    >(
+      `SELECT description FROM knowledge_domains WHERE ws_path = ? AND domain = ?`,
+    ),
+    upsertDomainDescription: db.prepare<[string, string, string, string]>(
+      `INSERT INTO knowledge_domains (ws_path, domain, description, updated_at) VALUES (?, ?, ?, ?)
+       ON CONFLICT(ws_path, domain) DO UPDATE SET description = excluded.description, updated_at = excluded.updated_at`,
+    ),
   }
-
-  /** id 占用检查消歧（§2.2：撞名追加 `-2` 递增，耗尽短 hash 兜底） */
-  function disambiguateId(base: string): string {
-    if (selectIdExists.get(base)!.c === 0) return base
-    for (let n = 2; n < 100; n += 1) {
-      const candidate = `${base}-${n}`
-      if (selectIdExists.get(candidate)!.c === 0) return candidate
-    }
-    return `${base}-${hashFallback(base)}`
+  return {
+    write: (q: KnowledgeWriteQuery, knowledgeDir: string, wsPath: string) =>
+      writeEntry(ctx, q, knowledgeDir, wsPath),
+    read: (q: KnowledgeReadQuery, knowledgeDir: string) =>
+      readEntry(ctx, q, knowledgeDir),
+    confirm: (q: KnowledgeConfirmQuery) => confirmEntry(ctx, q),
   }
-
-  async function write(
-    q: KnowledgeWriteQuery,
-    knowledgeDir: string,
-    wsPath: string,
-  ): Promise<KnowledgeWriteOutcome> {
-    // ① 严契约：缺字段逐例拒收（零残留——CT-WG-05）
-    const missing = missingFieldOf(q)
-    if (missing !== undefined)
-      return reject('missing-field', `必填缺失或类型不符：${missing}`, missing)
-    // ② 严契约：路径非法（CT-WG-03）
-    if (!validDomain(q.domain))
-      return reject('illegal-path', `域路径非法：${String(q.domain)}`)
-    // ②' 域简介校验（与 setDomainDescription 同源口径——validateDomainPath 管路径层级/长度，
-    //    简介本体只查非空一句；契约边界：三问门只约束条目，domain_description 走描述校验）
-    const descInput = q.domainDescription
-    const hasDesc = descInput !== undefined
-    if (hasDesc) {
-      if (q.domain === undefined || q.domain === '') {
-        return reject(
-          'illegal-description',
-          'domain_description 须与非根域 domain 同现（根域无简介行）',
-          'domain_description',
-        )
-      }
-      if (descInput.trim() === '')
-        return reject(
-          'illegal-description',
-          'domain_description 简介缺失（非空一句）',
-          'domain_description',
-        )
-    }
-    // ③ 必要性三问（agent 自判闸——不过不写，§2.3）
-    const n = q.necessity
-    if (!n.stable || !n.nonTrivial || !n.value) {
-      return {
-        outcome: 'not-written',
-        reason: 'necessity-failed',
-        detail: `必要性三问未通过（长期稳定=${String(n.stable)} 非常识=${String(n.nonTrivial)} 本域价值=${String(n.value)}）${n.reason !== undefined ? `：${n.reason}` : ''}`,
-      }
-    }
-    // ④ type 判定（五句判定式；低置信 → procedure 默认 + 待定）
-    const judged = predictType(`${q.title}\n${q.summary}\n${q.body}`)
-    const declared =
-      q.type !== undefined &&
-      (KNOWLEDGE_TYPES as readonly string[]).includes(q.type)
-        ? (q.type as KnowledgeType)
-        : undefined
-    if (q.type !== undefined && !declared)
-      return reject('missing-field', `type 非五类枚举（${q.type}）`, 'type')
-    const typePending =
-      judged.type === undefined ||
-      !judged.confident ||
-      (declared !== undefined && judged.type !== declared)
-    const typeFinal = declared ?? judged.type
-    const procedureDefault = typePending // 低置信 → procedure 默认（§2.3）
-    // ⑤ 版本化前置：versionOf 必须命中既有条目（悬空 = 缺字段拒收面）
-    let supersedes: string | undefined
-    let reuseId: string | undefined
-    if (q.versionOf !== undefined) {
-      if (!isValidSlugId(q.versionOf))
-        return reject(
-          'missing-field',
-          `version_of 非法 id：${q.versionOf}`,
-          'version_of',
-        )
-      const row = selectEntry.get(q.versionOf)
-      if (row === undefined)
-        return reject(
-          'missing-field',
-          `version_of 未命中既有条目：${q.versionOf}`,
-          'version_of',
-        )
-      const versions = selectVersions.all(q.versionOf)
-      if (versions.length === 0)
-        return reject(
-          'missing-field',
-          `条目无版本行：${q.versionOf}`,
-          'version_of',
-        )
-      reuseId = q.versionOf
-      supersedes = versions[versions.length - 1]!.version_ts // 锚旧版本 version_ts（非文件名——§2.2）
-    }
-    // ⑥ 查重归并建议（不拒收；版本化路径排除自身且不挂 candidate_of——互斥）
-    const suggestions = findMergeSuggestions(db, {
-      title: q.title,
-      keywords: q.keywords,
-      ...(reuseId !== undefined ? { excludeId: reuseId } : {}),
-    })
-    const candidateOf =
-      reuseId === undefined && suggestions.length > 0
-        ? suggestions[0]!.id
-        : undefined
-    // ⑦ slug id 生成链 + 创建时占用检查消歧
-    const id =
-      reuseId ??
-      disambiguateId(
-        generateSlugBase({
-          title: q.title,
-          slugHint: q.slugHint,
-          keywords: q.keywords,
-        }),
-      )
-    if (!isValidSlugId(id))
-      return reject('illegal-path', `id 生成链产物非法：${id}`)
-    // ⑧ frontmatter 回写元数据 + YAML round-trip 自证（CT-WG-04）
-    const versionTs = new Date().toISOString()
-    const fm: Record<string, FrontmatterValue> = {
-      title: q.title,
-      summary: q.summary,
-      keywords: [...q.keywords],
-      id,
-      status: 'unconfirmed',
-      version_ts: versionTs,
-      updated: versionTs,
-    }
-    if (typeFinal !== undefined) fm.type = typeFinal
-    if (q.procedure === true || procedureDefault) fm.procedure = true
-    if (supersedes !== undefined) fm.supersedes = supersedes
-    if (candidateOf !== undefined) fm.candidate_of = candidateOf
-    if (q.slugHint !== undefined) fm.slug_hint = q.slugHint
-    const serialized = matter.stringify(q.body, fm)
-    let roundtripOk = false
-    try {
-      const reparsed = matter(serialized)
-      roundtripOk =
-        deepEqual(reparsed.data, fm) &&
-        reparsed.content.trim() === q.body.trim()
-    } catch {
-      roundtripOk = false
-    }
-    if (!roundtripOk)
-      return reject('roundtrip', `YAML round-trip 不等值：${id}`)
-    // ⑨ 落盘（`<id>-<version_ts>.md`；存在性检查防同秒撞名——§2.2）
-    const domainDir = q.domain !== undefined && q.domain !== '' ? q.domain : ''
-    const targetDir = join(
-      knowledgeDir,
-      ...domainDir.split('/').filter((s) => s !== ''),
-    )
-    let fileTs = fileTsOf(versionTs)
-    let finalVersionTs = versionTs
-    let filePath = join(targetDir, `${id}-${fileTs}.md`)
-    for (let attempt = 0; existsSync(filePath) && attempt < 20; attempt += 1) {
-      await sleep(2) // 毫秒粒度推进（双会话同秒并发不撞名——CT-WG-09）
-      finalVersionTs = new Date().toISOString()
-      fileTs = fileTsOf(finalVersionTs)
-      filePath = join(targetDir, `${id}-${fileTs}.md`)
-    }
-    mkdirSync(targetDir, { recursive: true })
-    writeFileSync(filePath, serialized, 'utf8')
-    // ⑩ DB 投影（同事务：版本行 + entries 投影 + FTS 权威面）
-    const digest = createHash('sha256').update(serialized, 'utf8').digest('hex')
-    // 写入产物按 frontmatter 契约自证（解析失败 = 落盘内容不合格——fail-loud 撤面）
-    const selfCheck = parseKnowledgeFile({
-      relPath:
-        domainDir === ''
-          ? `${id}-${fileTs}.md`
-          : `${domainDir}/${id}-${fileTs}.md`,
-      domainPath: domainDir,
-      domainDepth: domainDir === '' ? 0 : domainDir.split('/').length,
-      content: serialized,
-      mtime: new Date(),
-    })
-    if (!selfCheck.ok) {
-      throw new Error(
-        `knowledge write: 落盘产物 frontmatter 契约自证失败（${selfCheck.reason}）：${filePath}`,
-      )
-    }
-    const conflict =
-      supersedes !== undefined &&
-      supersedes !== '' &&
-      selectVersions.all(id).every((v) => v.version_ts !== supersedes)
-    // 权威投影规则（rebuild pickAuthority 同口径）：confirmed 在场 → 旧权威不动（CT-WG-13：
-    // unconfirmed 新稿不污染 entries 投影）；否则新版本即权威（unconfirmed 0.6）。
-    const existing = selectEntry.get(id)
-    const keepOldAuthority =
-      existing !== undefined && existing.confirmed_version_id !== null
-    // 域简介三态（写事务纪律内 upsert——knowledge-domain-desc-write-param Q2）
-    let domainDesc: 'created' | 'unchanged' | 'updated' | undefined
-    withImmediateTransaction(db, () => {
-      db.prepare(
-        `INSERT INTO knowledge_entry_versions (id, version_ts, file_path, content_hash, recorded_at) VALUES (?, ?, ?, ?, ?)`,
-      ).run(id, finalVersionTs, filePath, digest, finalVersionTs)
-      const rank = deriveEffectiveRank(
-        keepOldAuthority ? 'confirmed' : 'unconfirmed',
-        undefined,
-        conflict,
-      )
-      if (existing === undefined) {
-        db.prepare(
-          `INSERT INTO knowledge_entries (id, title, title_norm, type, procedure_tag, status, effective_rank, confirmed_version_id, merged_into, domain, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?)`,
-        ).run(
-          id,
-          q.title,
-          normalizeTitleNorm(q.title),
-          typeFinal ?? null,
-          q.procedure === true || procedureDefault ? 1 : 0,
-          'unconfirmed',
-          rank,
-          domainDir,
-          finalVersionTs,
-        )
-        db.prepare(
-          `INSERT INTO knowledge_fts (id, title, keywords, summary) VALUES (?, ?, ?, ?)`,
-        ).run(id, q.title, q.keywords.join(' '), q.summary)
-      } else if (!keepOldAuthority) {
-        db.prepare(
-          `UPDATE knowledge_entries SET title = ?, title_norm = ?, type = ?, procedure_tag = ?, status = 'unconfirmed',
-             effective_rank = ?, merged_into = NULL, domain = ?, updated_at = ? WHERE id = ?`,
-        ).run(
-          q.title,
-          normalizeTitleNorm(q.title),
-          typeFinal ?? null,
-          q.procedure === true || procedureDefault ? 1 : 0,
-          rank,
-          domainDir,
-          finalVersionTs,
-          id,
-        )
-        db.prepare(`DELETE FROM knowledge_fts WHERE id = ?`).run(id)
-        db.prepare(
-          `INSERT INTO knowledge_fts (id, title, keywords, summary) VALUES (?, ?, ?, ?)`,
-        ).run(id, q.title, q.keywords.join(' '), q.summary)
-      } else {
-        db.prepare(
-          `UPDATE knowledge_entries SET updated_at = ? WHERE id = ?`,
-        ).run(finalVersionTs, id)
-      }
-      if (hasDesc) {
-        const prev =
-          selectDomainDesc.get(wsPath, domainDir)?.description ?? null
-        domainDesc =
-          prev === null || prev.trim() === ''
-            ? 'created'
-            : prev.trim() === descInput.trim()
-              ? 'unchanged'
-              : 'updated'
-        upsertDomainDescription.run(
-          wsPath,
-          domainDir,
-          descInput,
-          new Date().toISOString(),
-        )
-      }
-    })
-    // 子域简介缺失提醒（域细分 2026-11-05）：仅当本次未携带 domain_description 且非根域
-    // 写入、knowledge_domains 无该域简介行 → 回执携带 domainUnbound（renderWrite HINT
-    // 提示下次可携参补齐——检索按语义路由；扩参后提醒闭环闭合）
-    let domainUnbound: string | undefined
-    if (domainDir !== '' && !hasDesc) {
-      // 一项目一行口径简化（knowledge-worktree-multi-checkout §3.2）：域简介行以本注册行
-      // ws_path 为键（knowledgeDir 与 ws_path 同源主检出行——join 注册表的旧查询退役）
-      const bound = db
-        .prepare<
-          [string, string],
-          { c: number }
-        >(`SELECT COUNT(*) AS c FROM knowledge_domains WHERE ws_path = ? AND domain = ?`)
-        .get(wsPath, domainDir)
-      if ((bound?.c ?? 0) === 0) domainUnbound = domainDir
-    }
-    emitStorageDiag(
-      emit,
-      storageDiag(
-        'info',
-        KNOWLEDGE_WRITE_EVENT,
-        `条目写入：${id}@${finalVersionTs}${supersedes !== undefined ? `（supersedes ${supersedes}）` : ''}${candidateOf !== undefined ? `（candidate_of ${candidateOf}）` : ''}${domainDesc !== undefined ? `（domain_desc ${domainDesc}）` : ''}`,
-        { cwd: filePath },
-      ),
-    )
-    return {
-      outcome: 'written',
-      id,
-      versionTs: finalVersionTs,
-      filePath,
-      // typeJudged 键缺席式（lossless JSON——bug 62211111 同族：显式 undefined 属性值
-      // 会被 harness 输出边界整值拒绝「value is not lossless JSON」）
-      ...(typeFinal !== undefined ? { typeJudged: typeFinal } : {}),
-      typePending,
-      mergeSuggestions: suggestions,
-      ...(candidateOf !== undefined ? { candidateOf } : {}),
-      ...(supersedes !== undefined ? { supersedes } : {}),
-      ...(domainDesc !== undefined ? { domainDesc } : {}),
-      ...(domainUnbound !== undefined ? { domainUnbound } : {}),
-    }
-  }
-
-  /** knowledge_read（准入三分支——CT-WG-14） */
-  function read(
-    q: KnowledgeReadQuery,
-    knowledgeDir: string,
-  ): KnowledgeReadOutcome {
-    const row = selectEntry.get(q.id)
-    if (row === undefined) return denied()
-    const versions = selectVersions.all(q.id)
-    const authority =
-      versions.length > 0 ? versions[versions.length - 1]! : undefined
-    // 项目域归属：版本文件须在本项目知识目录下（跨项目 id 不可读）
-    if (
-      authority === undefined ||
-      (!authority.file_path.startsWith(`${knowledgeDir}\\`) &&
-        !authority.file_path.startsWith(`${knowledgeDir}/`))
-    ) {
-      return denied()
-    }
-    let status = row.status
-    let confirmedAt: string | undefined
-    let title: string | undefined
-    try {
-      const raw = readFileSync(authority.file_path, 'utf8')
-      const fm = matter(raw).data as Record<string, FrontmatterValue>
-      // frontmatter 正本权威：状态/曾审标记以文件为准
-      if (typeof fm.status === 'string') status = fm.status
-      confirmedAt =
-        typeof fm.confirmed_at === 'string' ? fm.confirmed_at : undefined
-      title = typeof fm.title === 'string' ? fm.title : undefined
-      // 准入（用户裁决 2026-12-XX 改判——search 已召回 unconfirmed，read 链路对齐放开）：
-      // confirmed 全开 / superseded 曾审可读（confirmed_at 在场 = 曾 confirmed）
-      // / unconfirmed 可读（不再拒且不露存在性）/ merged redirect 承载可回看正文（§2.6）
-      if (
-        status === 'confirmed' ||
-        status === 'superseded' ||
-        status === 'unconfirmed'
-      ) {
-        if (status === 'superseded' && confirmedAt === undefined)
-          return denied()
-        return {
-          outcome: 'read',
-          id: q.id,
-          title: title ?? q.id,
-          status,
-          versionTs: authority.version_ts,
-          body: raw,
-        }
-      }
-      if (row.merged_into !== null && row.merged_into !== '') {
-        return {
-          outcome: 'read',
-          id: q.id,
-          title: title ?? q.id,
-          status: 'superseded',
-          versionTs: authority.version_ts,
-          body: raw,
-        }
-      }
-      return denied()
-    } catch {
-      return denied() // 文件亡/不可读：不暴露存在性（无孤儿态由 rebuild 对账清理）
-    }
-  }
-
-  function denied(): KnowledgeReadOutcome {
-    return {
-      outcome: 'denied',
-      message:
-        'knowledge_read denied: entry not found or its source file is not readable',
-    }
-  }
-
-  /** confirm 升格（CAS 前置 + 事务内旧版降 superseded + 权威指针前移——CT-WG-15） */
-  async function confirm(
-    q: KnowledgeConfirmQuery,
-  ): Promise<KnowledgeConfirmOutcome> {
-    const row = selectEntry.get(q.id)
-    if (row === undefined) {
-      return {
-        outcome: 'cas-failed',
-        id: q.id,
-        reason: 'merged',
-        detail: `条目未命中：${q.id}`,
-      }
-    }
-    // CAS 前置：已被归并（merged_into 非空）→ 后到者失败回执（§2.4）
-    if (row.merged_into !== null && row.merged_into !== '') {
-      return {
-        outcome: 'cas-failed',
-        id: q.id,
-        reason: 'merged',
-        detail: `条目已归并至 ${row.merged_into}——confirm 拒绝（CAS 前置）`,
-      }
-    }
-    const versions = selectVersions.all(q.id)
-    if (versions.length === 0) {
-      return {
-        outcome: 'cas-failed',
-        id: q.id,
-        reason: 'merged',
-        detail: `条目无版本行：${q.id}`,
-      }
-    }
-    const target =
-      q.versionTs !== undefined
-        ? versions.find((v) => v.version_ts === q.versionTs)
-        : versions[versions.length - 1]!
-    if (target === undefined) {
-      return {
-        outcome: 'cas-failed',
-        id: q.id,
-        reason: 'merged',
-        detail: `目标版本未命中：${q.id}@${String(q.versionTs)}`,
-      }
-    }
-    const confirmedAt = new Date().toISOString()
-    const demoted: string[] = []
-    // 文件面先行（正本权威）：目标版升 confirmed + confirmed_at；其余 confirmed 版降 superseded
-    //（保留 confirmed_at——「曾审」标记，superseded 可读性判定依据）
-    for (const v of versions) {
-      let raw: string
-      try {
-        raw = readFileSync(v.file_path, 'utf8')
-      } catch (cause) {
-        return {
-          outcome: 'cas-failed',
-          id: q.id,
-          reason: 'merged',
-          detail: `版本文件不可读：${v.file_path}（${String(cause)}）`,
-        }
-      }
-      const parsed = matter(raw)
-      const data = { ...parsed.data } as Record<string, FrontmatterValue>
-      if (v.version_ts === target.version_ts) {
-        data.status = 'confirmed'
-        data.confirmed_at = confirmedAt
-      } else if (data.status === 'confirmed') {
-        data.status = 'superseded'
-        demoted.push(v.version_ts)
-      } else {
-        continue
-      }
-      // 覆写保护（knowledge-worktree-multi-checkout §3.2）：升格产物写回已跟踪文件前查未提交改动
-      guardOverwriteClean({
-        filePath: v.file_path,
-        event: KNOWLEDGE_CONFIRM_EVENT,
-        emit,
-        ...(deps.gitStatusProbe !== undefined
-          ? { probe: deps.gitStatusProbe }
-          : {}),
-      })
-      writeFileSync(v.file_path, matter.stringify(parsed.content, data), 'utf8')
-    }
-    // DB 面（同事务）：权威指针前移 + rank 派生 + FTS 权威面刷新
-    const targetRaw = readFileSync(target.file_path, 'utf8')
-    const targetParsed = matter(targetRaw)
-    const tf = targetParsed.data as Record<string, FrontmatterValue>
-    const domain = row.domain
-    withImmediateTransaction(db, () => {
-      db.prepare(
-        `UPDATE knowledge_entries SET status = 'confirmed', effective_rank = 1.0, confirmed_version_id = ?,
-           title = ?, title_norm = ?, updated_at = ? WHERE id = ?`,
-      ).run(
-        target.version_ts,
-        typeof tf.title === 'string' ? tf.title : q.id,
-        normalizeTitleNorm(typeof tf.title === 'string' ? tf.title : q.id),
-        confirmedAt,
-        q.id,
-      )
-      db.prepare(`DELETE FROM knowledge_fts WHERE id = ?`).run(q.id)
-      db.prepare(
-        `INSERT INTO knowledge_fts (id, title, keywords, summary) VALUES (?, ?, ?, ?)`,
-      ).run(
-        q.id,
-        typeof tf.title === 'string' ? tf.title : q.id,
-        Array.isArray(tf.keywords) ? (tf.keywords as string[]).join(' ') : '',
-        typeof tf.summary === 'string' ? tf.summary : '',
-      )
-      void domain
-    })
-    emitStorageDiag(
-      emit,
-      storageDiag(
-        'info',
-        KNOWLEDGE_CONFIRM_EVENT,
-        `confirm 升格：${q.id}@${target.version_ts}${demoted.length > 0 ? `（旧版降 superseded：${demoted.join(', ')}）` : ''}`,
-        { cwd: target.file_path },
-      ),
-    )
-    return {
-      outcome: 'confirmed',
-      id: q.id,
-      versionTs: target.version_ts,
-      demoted,
-    }
-  }
-
-  return { write, read, confirm }
 }

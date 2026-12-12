@@ -64,6 +64,51 @@ export function isNonEmptyString(v: FrontmatterValue | undefined): v is string {
   return typeof v === 'string' && v.trim() !== ''
 }
 
+/** round-trip 等值判定（键序不敏感深比较——write/review YAML round-trip 自证共用单份） */
+export function deepEqual(
+  a: FrontmatterValue | undefined,
+  b: FrontmatterValue | undefined,
+): boolean {
+  if (a === b) return true
+  if (
+    typeof a !== 'object' ||
+    typeof b !== 'object' ||
+    a === null ||
+    b === null
+  )
+    return false
+  const ka = Object.keys(a)
+  const kb = Object.keys(b)
+  if (ka.length !== kb.length) return false
+  return ka.every((k) =>
+    deepEqual(
+      (a as Record<string, FrontmatterValue>)[k],
+      (b as Record<string, FrontmatterValue>)[k],
+    ),
+  )
+}
+
+/** 版本行（pickAuthority 消费列） */
+export interface VersionRowLike {
+  readonly version_ts: string
+}
+
+/**
+ * 权威版本选择（confirmed 指针优先，缺省最新 version_ts——write confirm / review /
+ * supersede 三面同口径单份；rebuild.ts 的 RebuiltVersion 变体另持独立实现）。
+ */
+export function pickAuthority<T extends VersionRowLike>(
+  versions: readonly T[],
+  confirmedVersionId: string | null,
+): T {
+  const pool =
+    confirmedVersionId !== null
+      ? versions.filter((v) => v.version_ts === confirmedVersionId)
+      : []
+  const candidates = pool.length > 0 ? pool : versions
+  return candidates.reduce((a, b) => (a.version_ts >= b.version_ts ? a : b))
+}
+
 /** updated 展示位归一：非空串直传 / Date 字面量（js-yaml 产物）ISO-8601 化 / 其余取缺省（fallbackMs 毫秒） */
 export function normalizeUpdated(
   value: FrontmatterValue | undefined,
