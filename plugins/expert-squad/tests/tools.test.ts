@@ -368,7 +368,7 @@ describe('recruit_expert — 写路径经 frontmatter 校验', () => {
 })
 
 // 工具级 description 双层口径（T4：描述须与 target 参数 user/project 双层语义一致，
-// 包内断言防 plugin-forge 跨包测试依赖——圆桌 m5）
+// 包内断言防 plugin-forge 跨包测试依赖）
 describe('recruit_expert — 工具级 description 双层口径', () => {
   it('描述为 target 双层口径（layer chosen by target），不再声称恒写 user root', () => {
     const desc = toolOf(makeTools(), 'recruit_expert').description
@@ -568,7 +568,7 @@ describe('rename_expert — 同层原子迁移', () => {
     expect(existsSync(join(userRoot, 'phantom.md'))).toBe(false)
   })
 
-  // bug 0a295590：plugin 层走真遮蔽迁移——plugin 原档案为内容源、新键写 user 层、
+  // plugin 层走真遮蔽迁移——plugin 原档案为内容源、新键写 user 层、
   // 内置只读文件零触碰（对齐面板 update 来源保持裁决：plugin 层回落 user 层覆写）。
   it('plugin 层：新键落 user 层、plugin 原文件未动、刷新后新键遮蔽生效', async () => {
     const pluginDir = join(dir, 'experts-plugin')
@@ -852,12 +852,12 @@ describe('list_tools / list_skills — 白名单键名取数面', () => {
 })
 
 // ---------------------------------------------------------------------------
-// list_tools / list_skills 全模式并集（bug 6337a936）：全局视图 + 逐 preset scope
+// list_tools / list_skills 全模式并集：全局视图 + 逐 preset scope
 // 视图并集去重；agentPresets 租约 try/finally dispose；缺席/形状不符降级注明。
 // ---------------------------------------------------------------------------
 
-/** agentPresets face 伪造（bug 66e1bd5d 同步官方租约形状：`{key} & AsyncDisposable`，
- *  仅 Symbol.asyncDispose、无 dispose()——记录租约 key 与 asyncDispose 释放次数）。 */
+/** agentPresets face 伪造（同步官方租约形状：`{key} & AsyncDisposable`，
+ * 仅 Symbol.asyncDispose、无 dispose()——记录租约 key 与 asyncDispose 释放次数）。 */
 const keyOf = (id: string): ScopeKey => ({ preset: id })
 function makePresetFace(
   ids: string[],
@@ -1094,9 +1094,9 @@ describe('list_tools / list_skills — 全模式并集视图（bug 6337a936）',
 })
 
 // ---------------------------------------------------------------------------
-// createKnownToolsProbe：delegate_expert 白名单求交探针（bug e3b045dc）——
+// createKnownToolsProbe：delegate_expert 白名单求交探针（
 // 无参 schemas() 是 ScopedLayers global 单层投影（官方工具装在 preset scope 层，
-// 恰好只剩 expert 域 10 枚）→ 探针改接全模式并集面（bug 6337a936 同径）。
+// 恰好只剩 expert 域 10 枚）→ 探针改接全模式并集面（同径）。
 // ---------------------------------------------------------------------------
 
 describe('createKnownToolsProbe — 白名单求交探针接全模式并集（bug e3b045dc）', () => {

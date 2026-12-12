@@ -232,7 +232,7 @@ describe('registerDefaultAgentOptionsSection（注册装配）', () => {
     expect(slots.registered).toHaveLength(1)
   })
 
-  // bug 9577a867 回归：Host settings describe 的 ns = profile 行 id（dsh-forge-expert-squad），
+  // 回归：Host settings describe 的 ns = profile 行 id（dsh-forge-expert-squad），
   // 短名 "expert-squad" 永不被服务 → 在场门永不放行 → tab 永不挂载。候选集须覆盖行 id
   // 且 forms.get 用服务中解析出的实际 namespace（读写同源）。
   it('whileServed 候选集覆盖 Host 行 id namespace；服务中解析实际 namespace 供 forms.get', () => {
@@ -294,7 +294,7 @@ describe('registerDefaultAgentOptionsSection（注册装配）', () => {
     expect(slots.registered[1]!.options.inject!().form).toBe(form)
   })
 
-  // bug 55c24319 同族（bundle 聚合形态真机实锚——project settings-section 四态门同款）：
+  // 同族（bundle 聚合形态真机实锚——project settings-section 四态门同款）：
   // whileServed 回调不即时触发（unserved 挂起态）= 旧形态零挂载零日志静默缺席。
   it('unserved 挂起态（whileServed 回调不触发）：!gated 现查兜底降级挂载 + warn 留痕（inject 面 = unavailable 快照）', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
@@ -322,7 +322,7 @@ describe('registerDefaultAgentOptionsSection（注册装配）', () => {
     warn.mockRestore()
   })
 
-  // project fix-11 缺陷 B 同族：get(ns) 可调但返回 unavailable stub = 降级（形状在场 ≠ 可用）。
+  // project 缺陷 B 同族：get(ns) 可调但返回 unavailable stub = 降级（形状在场 ≠ 可用）。
   it('serve 表 stub（get 命中但快照 unavailable）：降级挂载 + warn 留痕', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const slots = slotsFake()
@@ -393,7 +393,7 @@ describe('registerDefaultAgentOptionsSection（注册装配）', () => {
     warn.mockRestore()
   })
 
-  // bug 9577a867 伴生面：configForms 官方正门 = inject 声明（惰性 Service 未实例化时
+  // 伴生面：configForms 官方正门 = inject 声明（惰性 Service 未实例化时
   // reflect.get 缺席——官方 settings-* 族逐包同型）。client 装配必须声明该注入边。
   it('client inject 声明含 configForms（cordis apply 前实例化保证）', async () => {
     const { expertSquadClient } = await import('../ui/index.js')
@@ -578,7 +578,7 @@ describe('DefaultAgentOptionsTab（SSR 渲染）', () => {
   })
 })
 
-// ── 快照换代草稿收敛（bug 9577a867 伴生面：连击编辑竞态） ──
+// ── 快照换代草稿收敛（伴生面：连击编辑竞态） ──
 
 describe('draftFoldOnRevision（快照换代 × 在输编辑）', () => {
   const dirtyDraft = { provider: 'p1', model: 'm-typed', reasoning: '' }
@@ -607,7 +607,7 @@ describe('draftFoldOnRevision（快照换代 × 在输编辑）', () => {
   })
 })
 
-// ── experts.<实例ID> 条目写缝装配（bug 5cf9768e：Dialog 保存写径生产注入） ──
+// ── experts.<实例ID> 条目写缝装配（Dialog 保存写径生产注入） ──
 
 describe('expertsConfigWriteOf（experts 条目写缝生产装配）', () => {
   type ConfigSetPayload = Parameters<ConfigFormMirror['set']>[1]

@@ -1,16 +1,16 @@
 // @dsh-forge/expert-squad —— host 入口（Node，cordis loader 装载面）。
 // 装配缝（本文件只做 wiring，功能面各居其模块——plugin-portability 装配缝归属插件域）：
-//   ① ctx.storage 自有 domain → ExpertSquadState（启停状态持久层，§13 D4）；
-//   ② ctx.connection.fetch 六条精确路由（list/get/update/enable/disable/run-state，
-//      §6 D4；run-state = 面板运行状态读口，bug 767e7580）；
-//   ③ ExpertsRegistry（三层 root：project=请求 workspace 向上解析 project root，
-//      无 .git 祖先时以 workspace 本身为 project root——临时工作区等非 git 目录同径
-//      可用；user/plugin 层按 scan 模块正门解析）+ 服务键 experts provide
-//      （ctx.experts 正门，bug 7b1c9ed4）；
-//   ④ tool 面（fix-10）：registerExpertTools（recruit/update/rename + enable/disable
-//      + list_experts/list_tools/list_skills）+ registerDelegateExpertTool
-//      经官方 ctx.tools.register 正门接线（D1 注册面零改动）。工具面全组合可见可用
-//      （全局单实例注册即全局继承——HR preset 无专行，守卫微件态已撤销）。
+// ① ctx.storage 自有 domain → ExpertSquadState（启停状态持久层，§13 D4）；
+// ② ctx.connection.fetch 六条精确路由（list/get/update/enable/disable/run-state，
+// §6 D4；run-state = 面板运行状态读口，；
+// ③ ExpertsRegistry（三层 root：project=请求 workspace 向上解析 project root，
+// 无 .git 祖先时以 workspace 本身为 project root——临时工作区等非 git 目录同径
+// 可用；user/plugin 层按 scan 模块正门解析）+ 服务键 experts provide
+// （ctx.experts 正门，；
+// ④ tool 面：registerExpertTools（recruit/update/rename + enable/disable
+// + list_experts/list_tools/list_skills）+ registerDelegateExpertTool
+// 经官方 ctx.tools.register 正门接线（D1 注册面零改动）。工具面全组合可见可用
+// （全局单实例注册即全局继承——HR preset 无专行，守卫微件态已撤销）。
 // expertSquadPlugin 装配段按职责拆模块私有工厂（dir-keys 声明 / 事件面 / registry 族 /
 // 路由族 / provide / tool 面）——wiring 次序保持装配语义不变：同步段事件监听先于首个
 // await，fs/observed 通道与路由注册在 storage 就绪之后。
@@ -83,7 +83,7 @@ import {
 const EXPERT_SQUAD_PACKAGE_NAME = '@dsh-forge/expert-squad' as const
 
 // ---------------------------------------------------------------------------
-// 目录键声明登记（forge-dirs-unification 3.4 / M2 dirKeys 握手事件）：启动时经
+// 目录键声明登记（forge-dirs-unification 3.4 / dirKeys 握手事件）：启动时经
 // forge/dir-keys-declared 广播声明（declarer = 本包包名），挂 forge/dir-keys-request
 // 补发监听，卸载函数真实执行时广播 forge/dir-keys-withdrawn（消费方 project/task-loop
 // 在声明表内维护）。条目形状受 satisfies Partial<ForgeDirs> 编译期受检，成员键与
@@ -106,7 +106,7 @@ export const DIR_KEYS_DECLARER = EXPERT_SQUAD_PACKAGE_NAME
 
 /**
  * 目录键声明段诊断措辞（lib 单点帮助函数诊断缝——诊断 event 名归本插件，
- * bug cbf848a4 收敛后逐条保留）。撤回广播抛错沿用既有静默隔离（卸载收口不外抛）。
+ * 收敛后逐条保留）。撤回广播抛错沿用既有静默隔离（卸载收口不外抛）。
  */
 function expertSquadDirKeysDiag(
   line: DirKeysHandshakeDiagLine,
@@ -208,8 +208,8 @@ interface ExpertSquadPluginConfig {
   comboMark?: boolean
 }
 
-/** Context 同形扩充（AGENTS 1.5）：dshHomePath 官方登记在未安装的 dsh-app-boot、
- *  fs/observed 在未安装的 dsh-fs——以消费切片同形扩充；其余由官方包自身承担。 */
+/** Context 同形扩充（AGENTS ）：dshHomePath 官方登记在未安装的 dsh-app-boot、
+ * fs/observed 在未安装的 dsh-fs——以消费切片同形扩充；其余由官方包自身承担。 */
 declare module '@deepseek-ai/cordis' {
   interface Context {
     /** 官方 dshHomePath 服务（@deepseek-ai/dsh-home-paths 函数签名同形）。 */
@@ -226,14 +226,14 @@ declare module '@deepseek-ai/cordis' {
 }
 
 /** dsh tools 服务消费窄面（Pick 自官方 ToolRuntime）。全仓联合编译下 dsh-tools 按
- *  peer 组合分裂多实例——取法走 get 的 string 键重载 + 本面注解，零跨实例类型耦合。 */
+ * peer 组合分裂多实例——取法走 get 的 string 键重载 + 本面注解，零跨实例类型耦合。 */
 type ExpertSquadToolsFace = Pick<ToolsService, 'register' | 'schemas'>
 
 /** 三层 root（D3/D4 + 本裁决：无 worktree 层——project 层锚项目根）：fetch 路由的
- *  workspace 参数 = 面板当前选中工作区（可为链接 worktree）；project 层经
- *  resolveProjectRootFor 解析回项目根（worktree 的 `.git` 文件 → 主检出），档案
- *  落主检出不随 worktree 生灭；user 层 = userRoot 现查（dshHomePath 消费点现查，
- *  AGENTS 1.6——闭包由装配传入）。 */
+ * workspace 参数 = 面板当前选中工作区（可为链接 worktree）；project 层经
+ * resolveProjectRootFor 解析回项目根（worktree 的 `.git` 文件 → 主检出），档案
+ * 落主检出不随 worktree 生灭；user 层 = userRoot 现查（dshHomePath 消费点现查，
+ * AGENTS ——闭包由装配传入）。 */
 function expertRootsFor(
   workspace: string,
   userRoot: () => string,
@@ -251,7 +251,7 @@ function expertRootsFor(
 }
 
 /**
- * cwd 兜底锚（bug a7bdf03f）：打包/无会话环境下 process.cwd() 可能解析到应用安装
+ * cwd 兜底锚：打包/无会话环境下 process.cwd() 可能解析到应用安装
  * 目录（非项目根）——直挂 project 层会让 watcher 锚定应用目录并爬升监听 Chromium
  * data（EBUSY 风暴）。cwd 形态走 resolveCwdProjectExpertsRoot 合理性校验（判据
  * 留档：.git 项目根可解析 + 排除 node_modules 特征段），非法则不产生 project 层
@@ -289,7 +289,7 @@ function expertProfileOf(entry: ExpertEntry): ExpertProfile {
 }
 
 /** forge 事件族挂接桥：官方 ctx.on 键位收窄 keyof Events——经 EventsService.on 的
- *  string 键重载落到同一事件总线；宿主形状缺席 = undefined。 */
+ * string 键重载落到同一事件总线；宿主形状缺席 = undefined。 */
 function forgeEventOn(ctx: Context): PluginEventOn | undefined {
   const on = ctx.events?.on.bind(ctx.events)
   return typeof on === 'function' ? on : undefined
@@ -300,7 +300,7 @@ function forgeEventOn(ctx: Context): PluginEventOn | undefined {
 // ---------------------------------------------------------------------------
 
 /** 诊断发射面（AGENTS §7）：官方 diag/log 事件域（订阅侧零改动）；事件总线缺席
- *  → console 兜底（诊断不静默吞掉）。 */
+ * → console 兜底（诊断不静默吞掉）。 */
 function createDiag(ctx: Context): DiagEmit {
   return (level, event, message) => {
     if (typeof ctx.emit === 'function') {
@@ -328,7 +328,7 @@ function expertsConfigFaceOf(
 }
 
 /** 共享内置层 root 登记面（声明事件 + experts.registerRoot 同一登记点）：幂等键 =
- *  插件名 + 归一化目录；registry 取用与换代触发晚绑定（监听注册先于 registry 构建）。 */
+ * 插件名 + 归一化目录；registry 取用与换代触发晚绑定（监听注册先于 registry 构建）。 */
 interface DeclaredRootRegistry {
   readonly sharedExtraRoots: ExpertRoot[]
   registerDeclaredRoot(pluginName: string, dir: string): boolean
@@ -375,12 +375,12 @@ function createDeclaredRootRegistry(): DeclaredRootRegistry {
 }
 
 /**
- * 专家档案声明事件面（M2 experts 事件化——监听注册在 apply 同步段，先于首个 await）：
+ * 专家档案声明事件面（ experts 事件化——监听注册在 apply 同步段，先于首个 await）：
  * ① onForgeExpertRootDeclared：登记声明方档案目录——幂等键 = 插件名 + resolve 归一化
- *    目录；登记后触发已建 registry 族换代（与 experts.registerRoot 服务面同语义）。
+ * 目录；登记后触发已建 registry 族换代（与 experts.registerRoot 服务面同语义）。
  * ② onForgeExpertProfileQuery / onForgeExpertListQuery：cwd registry 应答。键不存在
- *    → { miss:'not-found' }、已禁用 → { miss:'disabled' }；registry 未就绪/刷新失败
- *    = 抛错交 serial 分发兜（无应答 undefined = 池未装载口径）。
+ * → { miss:'not-found' }、已禁用 → { miss:'disabled' }；registry 未就绪/刷新失败
+ * = 抛错交 serial 分发兜（无应答 undefined = 池未装载口径）。
  */
 function registerExpertEventFaces(
   ctx: Context,
@@ -431,8 +431,8 @@ function registerExpertEventFaces(
 }
 
 /** storage 启停状态持久层（可降级服务——宿主组合不供：ctx.storage 属性读被 cordis
- *  守卫拦截且声明 inject 会让 fiber 永久 pending；可选取法 ctx.get(name, false) 每消费
- *  点现查（AGENTS 1.6）。缺席 = 启停内存态、重启回全启用，warn 留痕（registry FMEA）。 */
+ * 守卫拦截且声明 inject 会让 fiber 永久 pending；可选取法 ctx.get(name, false) 每消费
+ * 点现查（AGENTS ）。缺席 = 启停内存态、重启回全启用，warn 留痕（registry FMEA）。 */
 async function openExpertState(
   ctx: Context,
   diag: DiagEmit,
@@ -453,8 +453,8 @@ async function openExpertState(
   return state
 }
 
-/** user 层 root（dshHomePath 消费点现查——AGENTS 1.6 不缓存）；服务缺席降级
- *  ~/.dsh/forge/experts + warn 留痕（scan.resolveUserExpertsRoot onDegraded）。 */
+/** user 层 root（dshHomePath 消费点现查——AGENTS 不缓存）；服务缺席降级
+ * ~/.dsh/forge/experts + warn 留痕（scan.resolveUserExpertsRoot onDegraded）。 */
 function createUserExpertsRoot(ctx: Context, diag: DiagEmit): () => string {
   const dshHomePathOf = (): string | undefined => {
     try {
@@ -484,9 +484,9 @@ interface RegistryHub {
 }
 
 /** 每工作区 registry 构建 + watcher 生命周期（registryFor 每工作区单例：首刷失败逐出
- *  重试——Root cause: 首刷 rejected promise 永久缓存 = 五路由恒 400 毒化缓存，bug
- *  f9410209；逐出同步 dispose 摘除旧 manager，watcher 数与 workspace 一一对应有界，
- *  bug 31a989d2）。 */
+ * 重试——Root cause: 首刷 rejected promise 永久缓存 = 五路由恒 400 毒化缓存，bug
+ * ；逐出同步 dispose 摘除旧 manager，watcher 数与 workspace 一一对应有界，
+ * 。 */
 function createRegistryFor(
   ctx: Context,
   deps: {
@@ -516,7 +516,7 @@ function createRegistryFor(
         diag: deps.diag,
       })
       hit = registry.refresh().then(() => registry)
-      // 诊断面（bug 44e70a5f）：首刷失败此前静默逐出，host 日志零痕迹——失败原因必须留痕。
+      // 诊断面：首刷失败曾静默逐出、host 日志零痕迹——失败原因必须留痕。
       hit.catch((error) => {
         deps.diag(
           'warn',
@@ -525,7 +525,7 @@ function createRegistryFor(
         )
         if (registries.get(workspace) === hit) {
           registries.delete(workspace)
-          // 逐出时 start 可能在途/迟到（bug 38f87c0f）——close 拒绝不得成未处理 rejection
+          // 逐出时 start 可能在途/迟到（close 拒绝不得成未处理 rejection
           const stale = watchManagers.get(workspace)
           if (stale !== undefined) {
             watchManagers.delete(workspace)
@@ -573,7 +573,7 @@ function createRegistryHub(
 ): RegistryHub {
   const { state, expertsConfigFace, diag, declared, userExpertsRoot } = deps
   const refreshChains = new Map<string, Promise<void>>()
-  // 专家 preset 行同步钩子（fix-1 agentPreset 通道）：presetSync 建立后挂接——每代
+  // 专家 preset 行同步钩子（ agentPreset 通道）：presetSync 建立后挂接——每代
   // refresh 完成即调和（watch 通道与显式 refresh 双径同敛于本钩子）。
   let presetSyncHook: (() => void) | undefined
   /** 注册内置层清单（本包随包 + 声明事件登记面——只读硬闸判定面）。 */
@@ -593,7 +593,7 @@ function createRegistryHub(
       }
     }
   }
-  // bug a7bdf03f：workspace 锚 = 进程 cwd（兜底形态）时走 cwdExpertRoots 合理性
+  // workspace 锚 = 进程 cwd（兜底形态）时走 cwdExpertRoots 合理性
   // 校验；显式注册工作区锚照旧。registry 扫描与 watch manager 同源，roots 一致。
   const rootsFor = (workspace: string): ExpertRoot[] => {
     const base =
@@ -650,7 +650,7 @@ function createRegistryHub(
 }
 
 /** 通道二：首方（模型 edit/write）失效直呼——fs/observed 事件窄面直挂，路径按各
- *  工作区 manager 的包含判定路由；事件面缺席 = 宿主形状降级（仅 warn）。 */
+ * 工作区 manager 的包含判定路由；事件面缺席 = 宿主形状降级（仅 warn）。 */
 function registerFsObservedChannel(
   ctx: Context,
   hub: RegistryHub,
@@ -675,10 +675,10 @@ function registerFsObservedChannel(
   if (typeof disposeOn === 'function') ctx.effect(() => () => disposeOn())
 }
 
-/** 面板运行状态（bug 767e7580 接线）：subagent/end 监听唯一落点（纯 UI，不进会话
- *  流），经 run-state 读口（路由族第六条）对外取数。sessions 取码缝 fail-soft（bug
- *  712278fe：可降级服务——缺席/抛错/形状不符一律按缺席处理，取码路径不接线恒走兜底
- *  文案，warn 留痕——装配绝不因本读取中断）。 */
+/** 面板运行状态（接线）：subagent/end 监听唯一落点（纯 UI，不进会话
+ * 流），经 run-state 读口（路由族第六条）对外取数。sessions 取码缝 fail-soft（bug
+ * ：可降级服务——缺席/抛错/形状不符一律按缺席处理，取码路径不接线恒走兜底
+ * 文案，warn 留痕——装配绝不因本读取中断）。 */
 function registerPanelRunState(
   ctx: Context,
   diag: DiagEmit,
@@ -755,11 +755,11 @@ type CandidatesResult = Awaited<
   ReturnType<NonNullable<ExpertSquadRoutes['candidates']>>
 >
 
-/** 候选目录读口（bug c19eb719：Dialog 工具/技能候选 = list_tools/list_skills 同款
- *  全模式并集条目 {name, source}——共用取数面 unionToolsCatalog/unionSkillsCatalog，
- *  不另立平行取数点）：tools 并集过滤排除集 EXCLUDED_EXPERT_TOOL_NAMES（7 枚管理/
- *  取数工具；list_experts/delegate_expert 保留）；skills 同径并集。对应官方服务缺席
- *  = 字段缺席（client 回退兜底）。 */
+/** 候选目录读口（Dialog 工具/技能候选 = list_tools/list_skills 同款
+ * 全模式并集条目 {name, source}——共用取数面 unionToolsCatalog/unionSkillsCatalog，
+ * 不另立平行取数点）：tools 并集过滤排除集 EXCLUDED_EXPERT_TOOL_NAMES（7 枚管理/
+ * 取数工具；list_experts/delegate_expert 保留）；skills 同径并集。对应官方服务缺席
+ * = 字段缺席（client 回退兜底）。 */
 async function expertCandidates(a: AssemblyContext): Promise<CandidatesResult> {
   // tools 为可降级依赖（缺席 fail-soft 字段缺席）——缺席时经诊断发射面 warn 留痕。
   if (a.toolsFace === undefined) {
@@ -798,18 +798,18 @@ async function expertCandidates(a: AssemblyContext): Promise<CandidatesResult> {
 function expertSquadRouteFace(a: AssemblyContext): ExpertSquadRoutes {
   const { diag, hub, panel } = a
   return {
-    // 面板 list（1.60 用户裁决）：展示层全层条目（origin + effective 位）——
+    // 面板 list（用户裁决）：展示层全层条目（origin + effective 位）——
     // 聚组数据源；取用/启停面（get/setEnabled/update）零改动。
     list: async (workspace, includeDisabled) =>
       (await hub.registryFor(workspace)).listLayered({ includeDisabled }),
     get: async (workspace, key) => (await hub.registryFor(workspace)).get(key),
-    // 启停（bug 34a284e3）：await registry.setEnabled（键不存在 fail-loud → 400）；
+    // 启停：await registry.setEnabled（键不存在 fail-loud → 400）；
     // 落盘失败仅降级告警（FMEA 内存态生效），回包 = 换新档案（含新 enabled）。
     setEnabled: async (workspace, key, enabled) => {
       const registry = await hub.registryFor(workspace)
       try {
         await registry.setEnabled(key, enabled)
-        // 成功里程碑 info 埋点（AGENTS §7——落盘成功此前仅失败 warn，成功径不可见）
+        // 成功里程碑 info 埋点（AGENTS §7——成功径留痕，失败径另有 warn）
         diag(
           'info',
           'expert-squad-setenabled',
@@ -831,13 +831,13 @@ function expertSquadRouteFace(a: AssemblyContext): ExpertSquadRoutes {
       if (fresh === undefined) throw new Error(`expert not found: ${key}`)
       return fresh
     },
-    // 档案编辑写面（bug 4ed8549f 装配；来源保持裁决 2026-10-31 见 update 内注记）：
+    // 档案编辑写面（装配；来源保持裁决见 update 内注记）：
     // 写路径与 recruit/update_expert tool 同源：serializeExpertMd → parseExpertFile
     // 全量门（必填/裸 {{/name 不可改——文件名即建档键），不过不落盘；
     // 写后 refresh 一代换新，回包 = 换新 ExpertEntry。
     update: async (input) => {
       const registry = await hub.registryFor(input.workspace)
-      // 来源保持（用户裁决 2026-10-31）：面板编辑只写回生效档案所在层——
+      // 来源保持（用户裁决）：面板编辑只写回生效档案所在层——
       // · project/user 层 → 原地写（不换层、不新建档案文件）；
       // · plugin 层（随包只读）→ 回落 user 层覆写内置（键不变，遮蔽语义——仍非新建专家）。
       // 新专家的唯一创建面 = 召唤链 recruit_expert（恒写 user 层）。
@@ -850,7 +850,7 @@ function expertSquadRouteFace(a: AssemblyContext): ExpertSquadRoutes {
         effectiveOrigin === 'project'
           ? join(resolveProjectRootFor(input.workspace), '.dsh', 'experts')
           : a.userExpertsRoot()
-      // 只读硬闸（AGENTS 1.2 语义收口）：目标目录解析后落进任一注册内置层（本包随包
+      // 只读硬闸（AGENTS 语义收口）：目标目录解析后落进任一注册内置层（本包随包
       // experts/ 或第三方 registerRoot 目录）→ fail-loud 拒写。origin 判定即便漂移，
       // 内置层也不可被写——只读由结构保证而非约定。
       hub.assertNotBuiltinRoot(expertsDir)
@@ -883,7 +883,7 @@ function expertSquadRouteFace(a: AssemblyContext): ExpertSquadRoutes {
         throw new Error(`expert not found after update: ${input.name}`)
       return fresh
     },
-    // 面板读口（bug 767e7580）：subagent/end 换代后的当前快照（纯 UI 数据）。
+    // 面板读口：subagent/end 换代后的当前快照（纯 UI 数据）。
     runState: () => panel.list(),
     // delegate 装配状态读口：读口应答随 delegate 字段透出（观测面-only）。
     delegateState: () => a.delegateState(),
@@ -893,8 +893,8 @@ function expertSquadRouteFace(a: AssemblyContext): ExpertSquadRoutes {
 }
 
 /** cwd registry 懒建（仅服务键 provide 或 tool 面需要时构建——watch manager 惰性挂
- *  目录的爬升开销不转嫁给纯路由消费方）。首刷失败不阻断装配（registry 逐出重试属读
- *  路径，f9410209 同因）——降级为未刷新实例（provide 不缺席；get/list 前经读路径换代）。 */
+ * 目录的爬升开销不转嫁给纯路由消费方）。首刷失败不阻断装配（registry 逐出重试属读
+ * 路径， 同因）——降级为未刷新实例（provide 不缺席；get/list 前经读路径换代）。 */
 async function resolveCwdToolRegistry(
   a: AssemblyContext,
 ): Promise<ExpertsRegistry | undefined> {
@@ -918,11 +918,11 @@ async function resolveCwdToolRegistry(
   }
 }
 
-/** 服务键 experts provide（bug 7b1c9ed4）：官方 provide 机械（cordis reflect.ts
- *  `provide(name, value)`——经 fiber.effect 注册，服务生命周期归属插件 fiber、卸载
- *  级联注销）。registry 取 cwd 工作区一代（dsh-forge 宿主 = 单工作区进程，tool 面
- *  同径）。宿主形状缺席（无 reflect 层或无 provide 面）→ warn 降级（ctx.experts
- *  正门不可用，路由/tool 面不受影响）。 */
+/** 服务键 experts provide：官方 provide 机械（cordis reflect.ts
+ * `provide(name, value)`——经 fiber.effect 注册，服务生命周期归属插件 fiber、卸载
+ * 级联注销）。registry 取 cwd 工作区一代（dsh-forge 宿主 = 单工作区进程，tool 面
+ * 同径）。宿主形状缺席（无 reflect 层或无 provide 面）→ warn 降级（ctx.experts
+ * 正门不可用，路由/tool 面不受影响）。 */
 function provideExpertsService(
   a: AssemblyContext,
   toolRegistry: ExpertsRegistry | undefined,
@@ -943,7 +943,7 @@ function provideExpertsService(
       list: (opts) => toolRegistry!.list(opts),
       setEnabled: (key, enabled) => toolRegistry!.setEnabled(key, enabled),
       registerRoot: (_ctx: Context, dir: string, pluginName?: string): void => {
-        // 幂等去重与换代触发收口到声明登记面（pluginName + 归一化目录复合键——M2 同键）
+        // 幂等去重与换代触发收口到声明登记面（pluginName + 归一化目录复合键—— 同键）
         a.declared.registerDeclaredRoot(
           pluginName ?? INSTANCE_ID_PLUGIN_FALLBACK,
           dir,
@@ -952,7 +952,7 @@ function provideExpertsService(
     }
     reflectLayer.provide(EXPERTS_SERVICE_KEY, expertsService)
   }
-  // expert-roots-request 启动广播（M2 声明方先装顺序的收敛径）：ctx.emit 缺席 = 广播
+  // expert-roots-request 启动广播（ 声明方先装顺序的收敛径）：ctx.emit 缺席 = 广播
   // 未发 warn 留痕，不阻载。
   if (typeof a.ctx.emit !== 'function') {
     a.diag(
@@ -966,8 +966,8 @@ function provideExpertsService(
 }
 
 /** tool 面接线尾段（preset 行同步器 + 子会话白名单 + 委派/管理工具注册）。
- *  registered 落态在 registerDelegateExpertTool 成功之后回调（register 抛错时不误报
- *  registered——fail-loud 透传）。 */
+ * registered 落态在 registerDelegateExpertTool 成功之后回调（register 抛错时不误报
+ * registered——fail-loud 透传）。 */
 function setupExpertTools(
   a: AssemblyContext,
   deps: {
@@ -978,7 +978,7 @@ function setupExpertTools(
 ): void {
   const { ctx, diag } = a
   const registry = deps.toolRegistry
-  // 专家 preset 行同步器（fix-1 agentPreset 注入通道——官方正本核销：dsh-subagent
+  // 专家 preset 行同步器（ agentPreset 注入通道——官方正本核销：dsh-subagent
   // Child presets 段 + agent-preset-registry README/register 正门）：装载期批量预注册
   // （每位启用专家：dsh-persona persona 段 + 模型工具行全集）+ recruit/update/rename/
   // 启停增删同步（presetSyncHook 挂 refresh 完成回调与显式同步点）。agentPresets 为
@@ -1000,21 +1000,21 @@ function setupExpertTools(
   a.hub.runPresetSyncHook()
 
   // 专家子会话工具白名单（agent/created 通道——2026-11-25 真机定谳）：
-  //   preset scope 内 restrict 掩不到同层工具行（own 层豁免——dsh-tools view()），故白名单
-  //   不在 preset 内落；子 agent scope 的父链指向专家 preset scope，preset 层工具对其为
-  //   inherited → 可掩（真机：挂行不落 restrict = 80 个工具，落后 = 3 个）。本处对每个新建
-  //   agent 判别「是否专家子会话」（header.agentPreset ∈ 台账），是则把台账 allow（reconcile
-  //   已求交）落到该 agent 自己的 scope，随其生命周期回收。
-  //   判据只认台账键：主会话 / task worker / 官方 subagent 的 agentPreset 是 Forge/
-  //   headhunter 等非专家键 → 不在台账 → 零动作（非介入面零行为差异）。
-  //   硬约束（2026-11-25 宿主崩溃判例）：agent/created 由官方 announce() 串行 await，监听器
-  //   抛错 = agent 创建事务回滚 = 宿主 fatal；返回 rejected Promise 走 unhandled rejection
-  //   同样 fatal。故本段：① 全同步（不返回 Promise）；② 整体 try/catch 零外抛，异常仅
-  //   diag warn 留痕；③ 服务经 agent.ctx.tools（Agent 对象本体不挂服务——误用即 undefined）；
-  //   ④ 逐层可选链 + 存在性现查。
-  //   这是创建期的可见性声明（工具从模型可见面消失），非调用期拦截——与 2026-11-05
-  //   「工具可见性边界=预设组合行进出，不靠运行期拦截」裁决同旨：包粒度（行只能整包装载）
-  //   内做不到工具级区分，restrict 是该缺口的官方可见性机制。
+  // preset scope 内 restrict 掩不到同层工具行（own 层豁免——dsh-tools view()），故白名单
+  // 不在 preset 内落；子 agent scope 的父链指向专家 preset scope，preset 层工具对其为
+  // inherited → 可掩（真机：挂行不落 restrict = 80 个工具，落后 = 3 个）。本处对每个新建
+  // agent 判别「是否专家子会话」（header.agentPreset ∈ 台账），是则把台账 allow（reconcile
+  // 已求交）落到该 agent 自己的 scope，随其生命周期回收。
+  // 判据只认台账键：主会话 / task worker / 官方 subagent 的 agentPreset 是 Forge/
+  // headhunter 等非专家键 → 不在台账 → 零动作（非介入面零行为差异）。
+  // 硬约束（2026-11-25 宿主崩溃判例）：agent/created 由官方 announce() 串行 await，监听器
+  // 抛错 = agent 创建事务回滚 = 宿主 fatal；返回 rejected Promise 走 unhandled rejection
+  // 同样 fatal。故本段：① 全同步（不返回 Promise）；② 整体 try/catch 零外抛，异常仅
+  // diag warn 留痕；③ 服务经 agent.ctx.tools（Agent 对象本体不挂服务——误用即 undefined）；
+  // ④ 逐层可选链 + 存在性现查。
+  // 这是创建期的可见性声明（工具从模型可见面消失），非调用期拦截——与 2026-11-05
+  // 「工具可见性边界=预设组合行进出，不靠运行期拦截」裁决同旨：包粒度（行只能整包装载）
+  // 内做不到工具级区分，restrict 是该缺口的官方可见性机制。
   {
     const disposeWhitelist = ctx.on?.('agent/created', (payload) => {
       // 同步监听器：applyExpertToolWhitelist 永不抛、永不返回 Promise（见其头注硬约束）
@@ -1027,7 +1027,7 @@ function setupExpertTools(
     if (typeof disposeWhitelist === 'function')
       ctx.effect(() => () => disposeWhitelist())
   }
-  // 委派 preset 在场探针（可用 preset id 名册，每派发现调禁 memoize——AGENTS 1.6；
+  // 委派 preset 在场探针（可用 preset id 名册，每派发现调禁 memoize——AGENTS ；
   // broken 行剔除）。list 失败 = 委派径既有异常兜底留痕，不加分支。
   const presetProbe = async (): Promise<readonly string[]> => {
     const all = await ctx.agentPresets.list()
@@ -1058,9 +1058,9 @@ function setupExpertTools(
   })
 }
 
-/** INV-3 安装互斥 loud-fail 守卫（bug ef3e92ea）——任何装配副作用之前首查。守卫段同步
- *  完成（M2 在场问询双向）：先挂本件应答监听（按被问名字自证在场），再经 bail 问询
- *  forge 裁决——全程不跨 await（async apply 的守卫段整体在首个 await 之前）。 */
+/** INV-3 安装互斥 loud-fail 守卫（任何装配副作用之前首查。守卫段同步
+ * 完成（ 在场问询双向）：先挂本件应答监听（按被问名字自证在场），再经 bail 问询
+ * forge 裁决——全程不跨 await（async apply 的守卫段整体在首个 await 之前）。 */
 function guardInstallMutex(
   ctx: Context,
   config: ExpertSquadPluginConfig | undefined,
@@ -1079,10 +1079,10 @@ function guardInstallMutex(
 }
 
 /** forge:commander 提示段注册（prompt-consolidation design 4.2——段归属自 task-loop
- *  迁入本插件）：ctx.systemPrompt 为必要依赖（inject 声明，宿主恒供）——直接取成员
- *  注册（order 540）；experts 在场性每次 text 求值期经 ctx.get 现查（strict=false
- *  缺席返 undefined，检测结果永不缓存——AGENTS 1.6：同会话 experts 先在场后缺席 =
- *  先全文后空串）；子会话装配 = 空串。注销器经 effect 并入插件生命周期。 */
+ * 迁入本插件）：ctx.systemPrompt 为必要依赖（inject 声明，宿主恒供）——直接取成员
+ * 注册（order 540）；experts 在场性每次 text 求值期经 ctx.get 现查（strict=false
+ * 缺席返 undefined，检测结果永不缓存——AGENTS ：同会话 experts 先在场后缺席 =
+ * 先全文后空串）；子会话装配 = 空串。注销器经 effect 并入插件生命周期。 */
 function registerCommanderSectionFace(ctx: Context, diag: DiagEmit): void {
   const disposeCommanderSection = registerCommanderSection(
     ctx.systemPrompt,
@@ -1093,13 +1093,13 @@ function registerCommanderSectionFace(ctx: Context, diag: DiagEmit): void {
 }
 
 /** host face（Plugin.Function apply；async——state 面（可选）就绪后路由族注册）。
- *  静态 inject：cordis 守卫要求声明注入边方可读 ctx.connection / ctx.systemPrompt
- *  等具名服务。inject：connection（宿主组合恒在场）+ subagents（官方具名正门，
- *  bug 5a1e1132——非可选声明，宿主恒供）+ skills（同先例，candidates 读口）+
- *  agentPresets（同先例，list_tools/list_skills 全模式并集枚举缝，bug 6337a936）；
- *  storage/sessions/tools 为可降级服务（AGENTS 1.6：不在 inject 名单声明——缺席
- *  fail-soft 降级，消费点经 ctx.get(name, false) 现查不缓存；storage 宿主组合不供
- *  ——registry FMEA：state 缺席 = 启停内存态、重启回全启用，§AD2 降级语义）。 */
+ * 静态 inject：cordis 守卫要求声明注入边方可读 ctx.connection / ctx.systemPrompt
+ * 等具名服务。inject：connection（宿主组合恒在场）+ subagents（官方具名正门，
+ * ——非可选声明，宿主恒供）+ skills（同先例，candidates 读口）+
+ * agentPresets（同先例，list_tools/list_skills 全模式并集枚举缝，；
+ * storage/sessions/tools 为可降级服务（AGENTS ：不在 inject 名单声明——缺席
+ * fail-soft 降级，消费点经 ctx.get(name, false) 现查不缓存；storage 宿主组合不供
+ * ——registry FMEA：state 缺席 = 启停内存态、重启回全启用，§AD2 降级语义）。 */
 async function expertSquadPlugin(
   ctx: Context,
   config?: ExpertSquadPluginConfig,
@@ -1109,10 +1109,10 @@ async function expertSquadPlugin(
   const connection: HostConnectionHandle = ctx.connection
 
   const expertsConfigFace = expertsConfigFaceOf(config)
-  // 目录键声明广播（forge-dirs-unification 3.4 / M2 dirKeys 握手事件——lib 单点帮助
-  // 函数 declareDirKeysHandshake 组装，bug cbf848a4 收敛）：声明段同步——广播与请求
+  // 目录键声明广播（forge-dirs-unification 3.4 / dirKeys 握手事件——lib 单点帮助
+  // 函数 declareDirKeysHandshake 组装，收敛）：声明段同步——广播与请求
   // 补发监听都在守卫放行后的同步段，先于首个 await；卸载收口由帮助函数内部经
-  // ctx.effect 登记（bug 83729990 教训承继：撤回广播只在卸载函数真实执行时发出）。
+  // ctx.effect 登记（教训承继：撤回广播只在卸载函数真实执行时发出）。
   declareDirKeysHandshake({
     declarer: DIR_KEYS_DECLARER,
     entries: EXPERT_SQUAD_DIR_ENTRIES,
@@ -1120,7 +1120,7 @@ async function expertSquadPlugin(
     diag: (line) => expertSquadDirKeysDiag(line, diag),
   })
 
-  // 专家档案声明事件面（M2 experts 事件化——监听注册在本同步段，先于首个 await）；
+  // 专家档案声明事件面（ experts 事件化——监听注册在本同步段，先于首个 await）；
   // registry 取用与换代触发晚绑定到装配段产物（registry 族在 await 后构建；查询/
   // 声明事件只在 apply 完成后到达，晚绑定不构成时序缺口）。
   const declared = createDeclaredRootRegistry()
@@ -1128,7 +1128,7 @@ async function expertSquadPlugin(
 
   const state = await openExpertState(ctx, diag)
   // 每工作区一 registry（首用刷新一代快照；启停态经 state 落盘——registry 内存缓存
-  // 同步读）。热刷新双通道（bug 09356510 装配接线）：通道一 = 每工作区 ExpertWatchManager
+  // 同步读）。热刷新双通道（装配接线）：通道一 = 每工作区 ExpertWatchManager
   // （chokidar 深度 1，真 FS 增量）；通道二 = ctx.on("fs/observed") 首方失效（官方
   // skill-filesystem 同缝）。失效回调经串行链 refresh 整体换代——同代内竞速事件合并
   // （watch 层 microtask）+ 重扫互斥（promise 链）。
@@ -1147,7 +1147,7 @@ async function expertSquadPlugin(
   registerFsObservedChannel(ctx, hub, diag)
 
   const panel = registerPanelRunState(ctx, diag)
-  // tool 面接线（fix-10，AGENTS 1.3 装配缝归属插件域）：tools 面缺席 fail-soft
+  // tool 面接线（，AGENTS 装配缝归属插件域）：tools 面缺席 fail-soft
   // （warn + 跳过 tool 注册，路由/服务面不受影响——client 侧 slots 缺席同径）；
   // get 走 string 键重载（同 ExpertSquadToolsFace 注记），类型由本面注解承担。
   const toolsFace: ExpertSquadToolsFace | undefined = ctx.get?.(
@@ -1155,13 +1155,13 @@ async function expertSquadPlugin(
     false,
   )
   /** 官方工具目录读取面（ToolRuntime.schemas(scope?)——无 scope 全局视图、携 preset
-   *  scope key = 该 preset 装配面视图，bug 6337a936）；tools 面缺席 = 恒 undefined
-   *  （调用方按目录缺席降级）。 */
+   * scope key = 该 preset 装配面视图，；tools 面缺席 = 恒 undefined
+   * （调用方按目录缺席降级）。 */
   const readToolsSchemas: ToolsSchemasReader = (scope) =>
     scope === undefined ? toolsFace?.schemas?.() : toolsFace?.schemas?.(scope)
   // delegate 装配状态（观测面加固）：apply 尾部委派工具注册/降级结果——经 run-state
   // 读口透出（面板降级可见），装配降级不再依赖主进程 stdout 可观测。初始 = tools-absent
-  // （tool 面缺席即委派不可用的缺省降级形态），装配尾部按实况改写。
+  // （tool 面缺席即委派不可用的缺省降级形态），装配尾部按实况覆写。
   let delegateAssembly: DelegateAssemblyState = {
     status: 'degraded',
     reason: 'tools-absent',
@@ -1201,7 +1201,7 @@ async function expertSquadPlugin(
   // tool 面共享 registry：apply 期无会话工作区锚（preset mount 一次、多 agent 共享），
   // 以进程 cwd 兜底（dsh-forge 宿主 = 单工作区进程，即注册工作区）；D4 tool 侧
   // 「调用 agent scope cwd」取值点需 tools.ts 面改造（execute 携 exec），超出接线
-  // 边界——多工作区宿主为残余风险（fix-10 resume 留痕）。
+  // 边界——多工作区宿主为残余风险（ resume 留痕）。
   setupExpertTools(assembly, {
     toolsFace,
     readToolsSchemas,

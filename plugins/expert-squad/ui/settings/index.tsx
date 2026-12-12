@@ -1,7 +1,7 @@
 // settings —— 配置页「默认 Agent 选项」（官方 list slot `plugins.detail.section` 注册面，
 // 插件详情页单入口）。核销：dsh-client-ui-plugin-manager lib/client.js——槽声明
-// client.js:3749-3752（`plugins.detail.section` kind: list/scope: root），消费
-// client.js:2534（PackageDetail「包含的组件」RowsSection 之后 renderSlot(
+// client.js（`plugins.detail.section` kind: list/scope: root），消费
+// client.js（PackageDetail「包含的组件」RowsSection 之后 renderSlot(
 // "plugins.detail.section", { subject })——面板落在「包含的组件」下方）；组件按
 // subject 自锚门控（本包 bundle 详情页 ∨ pkg.rows 声明了本包 moduleName 行的承载
 // bundle 详情页——bundle 聚合安装形态，聚合包名零感知），其余 subject render null；
@@ -12,7 +12,7 @@
 // import）——describe/revision/stale 拒写/schema 校验归官方，写落活动 profile 的
 // cordis.patch.yml（id 定向条目），volatile 通知 → 快照换代 → 面板热刷新（无重启生效）。
 // 降级：configForms 缺席（宿主未组 settings 域）= 不注册本面板（console.warn 留痕）；
-// namespace unserved/stub（含 whileServed 回调不即时触发的挂起态——bug 55c24319 同族，
+// namespace unserved/stub（含 whileServed 回调不即时触发的挂起态——同族，
 // project settings-section 同款四态门）= 降级挂载 unavailable 快照（面板渲染「配置服务
 // 不可用」提示行，warn 留痕——不造假持久化，见 unavailableFormMirror 注记）；
 // serve 表命中 = 官方正门（快照 unavailable = 面板降级提示）。
@@ -59,8 +59,8 @@ export type {
   ConfigFormsFace,
 } from '../shared/client-seams.js'
 
-/** 官方插件详情页 section list 槽键（dsh-client-ui-plugin-manager client.js:3749 声明；
- * 消费点 client.js:2534 = 「包含的组件」RowsSection 之后——面板落位正解）。 */
+/** 官方插件详情页 section list 槽键（dsh-client-ui-plugin-manager client.js 声明；
+ * 消费点 client.js = 「包含的组件」RowsSection 之后——面板落位正解）。 */
 export const DETAIL_SECTION_SLOT = 'plugins.detail.section'
 /** 本插件 section 登记 id（list slot 判同键；e2e/排障锚）。 */
 export const DETAIL_SECTION_ID = 'expert-squad-default-agent-options'
@@ -69,7 +69,7 @@ export const EXPERT_SQUAD_PKG = '@dsh-forge/expert-squad'
 /** 本插件 settings namespace 短名（候选一——dev bundle 组合行 id 恰为短名）。 */
 export const SETTINGS_NAMESPACE = 'expert-squad'
 /**
- * namespace 候选集（bug 9577a867）：官方 Host settings describe 的 ns = profile 行 id
+ * namespace 候选集：官方 Host settings describe 的 ns = profile 行 id
  * （dsh-settings describe `ns: entry.options.id`），聚合模板生成行 id = `dsh-forge-expert-squad`
  *，而本包 cordis.patch.yml insert id = `expert-squad`——候选双覆盖，实际 namespace 在注册时点从 served 集
  * 解析（读写同源）。
@@ -82,7 +82,7 @@ const NAMESPACE_CANDIDATES: readonly string[] = [
 const FIELD = 'defaultAgentOptions'
 
 /** configForms 官方面取法（inject 正门——ctx.configForms；apply 前由 cordis 注入边保证
- * 实例化。bug 9577a867：reflect.get 在 apply 期取到的是未实例化的缺席——官方 settings-*
+ * 实例化。reflect.get 在 apply 期取到的是未实例化的缺席——官方 settings-*
  * 族全数声明 inject: ["configForms"] 后用类型化 ctx.configForms 消费，同缝收口）。 */
 function configFormsFaceOf(ctx: {
   configForms?: ConfigFormsFace
@@ -132,9 +132,9 @@ function unavailableFormMirror(): ConfigFormMirror {
 }
 
 /**
- * serve 表可用性现查（bug 55c24319 同族——project fix-11 缺陷 B 先判：configForms
+ * serve 表可用性现查（同族先判：configForms
  * 在场 ≠ namespace 被服务；get(ns) 可调但返回 unserved stub/不可用快照形态逐候选
- * 现查，AGENTS 1.6 不缓存）。loading = 服务中（面板自身快照换代热刷新收敛）——仅
+ * 现查，AGENTS 纪律——不缓存）。loading = 服务中（面板自身快照换代热刷新收敛）——仅
  * unavailable/stub/抛错/缺席判 unserved。
  */
 function servedFormOf(
@@ -162,14 +162,14 @@ function servedFormOf(
  * 注册「默认 Agent 选项」面板（plugins.detail.section list slot；返回联合释放器）。
  * id = DETAIL_SECTION_ID（list slot 判同键）；渲染组件 DefaultAgentOptionsSection 按
  * subject 门控（本包 bundle 详情页 ∨ 承载 bundle 详情页，他页 render null）。
- * 四态门（bug 55c24319 同族——project settings-section 先判配方）：
- *   ① configForms/slots 缺席 = 不注册（warn 留痕）；
- *   ② serve 表命中可用 = 官方正门（namespace 候选现查解析——读写同源）；
- *   ③ configForms 在场但 namespace unserved/stub = 降级挂载（unavailable 快照——面板
- *      渲染「配置服务不可用」提示行；warn 留痕 §7——bundle 聚合形态真机实锚：旧形态
- *      whileServed 回调不触发 = 静默零挂载，排障无从下手）；
- *   ④ whileServed 回调不即时触发（unserved 挂起态）= !gated 现查择门兜底；serve 态
- *      变化时回调先撤现挂再换门（零双挂）。
+ * 四态门（同族——project settings-section 先判配方）：
+ * ① configForms/slots 缺席 = 不注册（warn 留痕）；
+ * ② serve 表命中可用 = 官方正门（namespace 候选现查解析——读写同源）；
+ * ③ configForms 在场但 namespace unserved/stub = 降级挂载（unavailable 快照——面板
+ * 渲染「配置服务不可用」提示行；warn 留痕 §7——bundle 聚合形态真机实锚：
+ * whileServed 回调不触发 = 静默零挂载，排障无从下手）；
+ * ④ whileServed 回调不即时触发（unserved 挂起态）= !gated 现查择门兜底；serve 态
+ * 变化时回调先撤现挂再换门（零双挂）。
  */
 export function registerDefaultAgentOptionsSection(
   ctx: {
@@ -194,7 +194,7 @@ export function registerDefaultAgentOptionsSection(
   let namespace: string = SETTINGS_NAMESPACE
   // 降级旗标（inject 面渲染时点现读——降级 = 注入 unavailable 镜像，官方 = 注入真 form）
   let degraded = false
-  // bug 9577a867 伴生面：slots 面是 cordis 代理原型方法（this.ctx 绑调用接收者）——
+  // 伴生面：slots 面是 cordis 代理原型方法（this.ctx 绑调用接收者）——
   // 禁解构裸调，必须 slots.inject(...) 方法调用（解构 = this.ctx undefined 实测崩溃）。
   const mount = (): (() => void) | undefined =>
     slots.inject!(DETAIL_SECTION_SLOT, () =>
@@ -244,7 +244,7 @@ export function registerDefaultAgentOptionsSection(
           mounted = undefined
         }
       })
-      // bug 55c24319 同族（bundle 聚合形态真机实锚——project settings-section 同款兜底）：
+      // 同族（bundle 聚合形态真机实锚——project settings-section 同款兜底）：
       // whileServed 回调不即时触发 = unserved 挂起态，挂载机会零——消费点现查择门。
       if (!gated) mounted = choose()
       return () => {
@@ -261,11 +261,11 @@ export function registerDefaultAgentOptionsSection(
 }
 
 /**
- * experts.<实例ID> 条目写缝装配（bug 5cf9768e——detail-source DetailMutations.writeExpertsConfig
+ * experts.<实例ID> 条目写缝装配（detail-source DetailMutations.writeExpertsConfig
  * 的生产注入面，settings 服务 revisioned 正门）：现读快照 experts 映射 → 浅合并本条目
- * （disabled 位按补丁三态落位/摘除/保留；agentOptions/tools 整组替换——条目补丁缺键 = 位摘除，
+ * （disabled 位按补丁三态落位/摘除/保留；agentOptions/tools 整组覆盖——条目补丁缺键 = 位摘除，
  * 「逐项清空 = 键归缺 = 回退档案值」）→ 整字段 set（写落活动 profile cordis.patch.yml
- * id 定向条目）。namespace 候选序与 tab 注册同源（bug 9577a867）；写未被接受/快照
+ * id 定向条目）。namespace 候选序与 tab 注册同源（；写未被接受/快照
  * 不可达 = fail-loud 抛错（保存面 Toast 透出，不静默丢路由覆写）。
  * 返回 undefined = configForms 缺席（宿主未组 settings 域——旧装配降级，保存走档案径）。
  */
@@ -278,10 +278,10 @@ export function expertsConfigWriteOf(ctx: {
     instanceId: string,
     entry: ExpertsEntryPatch,
   ): Promise<void> => {
-    // bug 3711d0e3：候选 ns 耗尽重试 = fall-through 下一候选（不即抛）——候选序
+    // 候选 ns 耗尽重试 = fall-through 下一候选（不即抛）——候选序
     // 指向的 ns 可能「describe 在场但写恒不可落盘」（真机 preset 组合残留：ns 行仅存
     // 于 preset 组合块、不落 top-level 组成行，官方组合机械对无 target 的 patch 行
-    // 直接丢弃 → configEditor.edit 核销恒拒，dsh-config-editor index.js:122）。只有
+    // 直接丢弃 → configEditor.edit 核销恒拒，dsh-config-editor index.js）。只有
     // 全部候选耗尽才 fail-loud（保存面 Toast 透出，不静默丢路由覆写）。
     let lastError: Error | undefined
     for (const ns of NAMESPACE_CANDIDATES) {
@@ -295,17 +295,17 @@ export function expertsConfigWriteOf(ctx: {
       ) {
         continue
       }
-      // 官方拒写背压重试（bug 908dc82e 同族——DefaultAgentOptionsTab writeDraft 先例）：
+      // 官方拒写背压重试（同族——DefaultAgentOptionsTab writeDraft 先例）：
       // 连续写经 Host configEditor reconcile/entry fiber 热重载窗口会被拒（"no longer
       // active" 族——启停连点/保存连写即命中），固定 2s 间隔 × 5 次重试，每次携 fresh
       // revision 快照重合成条目再写（重试只是收写完成的体验面，正确性仍归 Host 单点）。
       for (let left = 5; ; left -= 1) {
         const experts = form.getSnapshot().value?.experts ?? {}
         const prior: ExpertsConfigEntry = experts[instanceId] ?? {}
-        // 条目合成：补丁位整组替换（缺键 = 摘除）；disabled 位——补丁 true = 禁用落位，
+        // 条目合成：补丁位整组覆盖（缺键 = 摘除）；disabled 位——补丁 true = 禁用落位，
         // 补丁 false = 启用且位摘除（键归缺）；补丁未触碰（undefined）= 保留 prior。
         // skills：save 补丁缺键 = prior 保留（补丁未触碰位，如启停 {disabled} 补丁）；
-        // 补丁在场（字段归属矩阵配置半）= 整组替换，清空 = 键归缺 = 回退档案值。
+        // 补丁在场（字段归属矩阵配置半）= 整组覆盖，清空 = 键归缺 = 回退档案值。
         const merged: ExpertsConfigEntry = {}
         if (entry.disabled === true) merged.disabled = true
         else if (entry.disabled === false) {
@@ -340,7 +340,7 @@ export function expertsConfigWriteOf(ctx: {
 
 /**
  * detail.section 缝消费组件（list slot 渲染入口）：subject 门控——本包 bundle 详情页
- * 「包含的组件」下方渲染面板（bug 83fe1393：item 详情页表单归 plugins.item page 缝单源，
+ * 「包含的组件」下方渲染面板（item 详情页表单归 plugins.item page 缝单源，
  * item subject 不再渲染——双缝同页重复收口）；扩：承载 bundle 详情页（bundle 聚合安装
  * 形态——subject.pkg.rows 声明了本包 moduleName 行即出面板，判定键只有本包名，聚合包
  * 零感知）；其余 subject（row/item 他者/缺席）render null；
@@ -364,7 +364,7 @@ export function DefaultAgentOptionsSection(props: {
   if (pkg === undefined) return null
   // 门控（自锚双腿）：① 本包自己的 bundle 详情页（solo 安装形态）；
   // ② 承载 bundle 详情页——pkg.rows（官方 PluginPackageRef 契约：该 bundle 声明的行集）
-  //    含 moduleName = 本包名的行（bundle 聚合安装形态；rowId = 行 id、moduleName = 行名模块）。
+  // 含 moduleName = 本包名的行（bundle 聚合安装形态；rowId = 行 id、moduleName = 行名模块）。
   const declaresSelf =
     Array.isArray(pkg.rows) &&
     pkg.rows.some((row) => asRecord(row)?.['moduleName'] === EXPERT_SQUAD_PKG)
@@ -450,9 +450,9 @@ function useOptionsDraft(
   return { draft, draftRef, edit }
 }
 
-/** 默认路由三字段行 4:4:1（D5，detail-dialog 编辑模式同构）：FilterSelect 候选 =
- *  model-catalog 目录（Provider→Model 联动 modelOptionsOf 同径；空态 = 继承父Agent
- *  空选项，box 显当前值容缺）；样式作用域（bug 7ea71703②）——选值即提交。 */
+/** 默认路由三字段行 4比4比1（D5，detail-dialog 编辑模式同构）：FilterSelect 候选 =
+ * model-catalog 目录（Provider→Model 联动 modelOptionsOf 同径；空态 = 继承父Agent
+ * 空选项，box 显当前值容缺）；样式作用域（②）——选值即提交。 */
 function DefaultRouteRow({
   draft,
   modelCatalog,
@@ -502,7 +502,7 @@ function DefaultRouteRow({
 
 /**
  * 「默认 Agent 选项」面板（原型 A 区 · DESIGN.md 令牌）：单面板无 tab 导航、无警示块；
- * 默认路由三分区行 4:4:1（Provider/Model/Reasoning）；未配置 = 占位即空态；reasoning
+ * 默认路由三分区行 4比4比1（Provider/Model/Reasoning）；未配置 = 占位即空态；reasoning
  * 四选下拉（FilterSelect 复用——面板 msel 视觉词汇单点）。快照换代即热刷新。
  */
 export function DefaultAgentOptionsTab(props: {
@@ -529,9 +529,9 @@ export function DefaultAgentOptionsTab(props: {
     )
   }
 
-  // 写径（bug 9577a867 伴生面）：blur 即时提交整组草稿（写 commit 传入的 next 本体——
+  // 写径（伴生面）：blur 即时提交整组草稿（写 commit 传入的 next 本体——
   // draftRef 经 setState 异步更新，读它会滞后一次提交）+ 拒绝重试（官方 set 返回 false
-  // = Host 拒绝且已做一次 recover 读）。重试窗口放宽（bug 908dc82e 链伴生）：连续三连写
+  // = Host 拒绝且已做一次 recover 读）。重试窗口放宽（链伴生）：连续三连写
   // 时 Host configEditor.edit 逐写 reconcile + entry fiber 热重载，重载窗口内的写被拒
   //（"Configuration plugin is no longer active" 族）——固定 2s 间隔 × 8 次（~16s）背压
   // 重试携 fresh revision 再写最新草稿；官方语义 = 客户端 re-read + re-apply（正确性

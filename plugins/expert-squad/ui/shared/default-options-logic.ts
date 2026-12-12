@@ -95,7 +95,7 @@ function defaultOptionsDraftEquals(
 }
 
 /**
- * 快照换代时的草稿收敛裁决（bug 9577a867 伴生面——连击编辑竞态）：快照换代可能只是
+ * 快照换代时的草稿收敛裁决（伴生面——连击编辑竞态）：快照换代可能只是
  * 本面板自己上一次写折叠回读（revision bump 早于下一次 blur 提交）——无脑采纳会把用户
  * 在输字段抹掉（实测：provider blur 提交折叠 → 重同步抹掉已输入的 model → model blur
  * 提交旧草稿 → patch 缺 model）。裁决：未脏（无在输编辑）→ 采纳快照；脏且快照投影与

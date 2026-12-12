@@ -71,7 +71,7 @@ function containsBareMustache(s: string): boolean {
   return s.includes('{{')
 }
 
-// Root cause (bug b29f77e7): 模型/脚本写入档案时常把换行写成字面 `\n` 转义序列——
+// Root cause (: 模型/脚本写入档案时常把换行写成字面 `\n` 转义序列——
 // 解析层归一为真实换行，视图渲染/编辑 textarea/persona 注入三面同源生效（编辑保存
 // 后归一结果固化落盘）。无字面 \n 的档案零变化。
 function normalizeEscapedNewlines(s: string): string {

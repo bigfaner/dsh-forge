@@ -8,7 +8,7 @@
 // （openBundle 对缺席包只回落插件列表——官方 index.ts 注记），须先经
 // remote.pluginManager.listBundles() 找「声明了本包 moduleName 行」的承载 bundle 开它
 // （判定键只有本包名——装进任何聚合 bundle 自动生效）。探针缺席/失败 = 兜底仍开
-// openBundle(本包名)（与旧行为一致，不比现状差）。
+// openBundle(本包名)（与既有行为一致）。
 
 import { asRecord } from '@dsh-forge/lib-util/as-record'
 import { remoteValueOf } from '@dsh-forge/lib-util/remote-envelope'
@@ -46,7 +46,7 @@ export function pluginConfigJumpOf(
 }
 
 /**
- * 承载 bundle 包名自锚探测（点击时点现查，§1.6 在场性纪律——不缓存）：
+ * 承载 bundle 包名自锚探测（点击时点现查，§ 在场性纪律——不缓存）：
  * listBundles 应答中找「本包自己是安装卡 ∨ rows 声明了本包 moduleName 行」的 bundle。
  * 返回 undefined = solo 形态（直接开本包）或探针缺席/失败（兜底开本包）。
  */

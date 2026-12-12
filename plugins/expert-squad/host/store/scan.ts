@@ -19,7 +19,7 @@ import { parseExpertFile, type ExpertRecord } from './frontmatter.js'
 
 /** 官方 dshHomePath 函数类型（type-only import——官方包类型依赖，运行期经服务现查） */
 export type DshHomePathService = typeof dshHomePath
-/** 防御读取缝：dshHomePath('forge') 每消费点现查（AGENTS 1.6 不缓存），缺席/抛 = undefined */
+/** 防御读取缝：dshHomePath('forge') 每消费点现查（AGENTS 不缓存），缺席/抛 = undefined */
 export type DshHomePathProbe = () => string | undefined
 
 /** 三层来源（优先级 project > user > plugin，AD3）。 */
@@ -44,7 +44,7 @@ type ScannedExpert = ExpertRecord & {
 export interface ExpertSnapshot {
   experts: ReadonlyMap<string, ScannedExpert>
   /**
-   * 同键全层条目（展示层聚组数据源，1.60 用户裁决：同名专家 UI 全层可见）：
+   * 同键全层条目（展示层聚组数据源， 用户裁决：同名专家 UI 全层可见）：
    * key → 该键在各层命中的 ScannedExpert 列表，低→高优先级序（plugin→user→project）。
    * 仅透出扫描中间态；生效遮蔽语义仍由 experts 单点承担，本表零裁决权。
    */
@@ -108,7 +108,7 @@ function existsAnyKind(p: string): boolean {
  * worktree 感知项目根解析（本裁决：专家分层无 worktree 层——project 层锚项目根）：
  * · `<ws>/.git` 为目录 → ws 本身即项目根（主检出/普通目录）；
  * · 为文件（链接 worktree——内容 `gitdir: <main>/.git/worktrees/<name>`）→ 解析回
- *   主检出根（专家档案落主检出，不随 worktree 生灭）；
+ * 主检出根（专家档案落主检出，不随 worktree 生灭）；
  * · 无 `.git` → ws 本身（非 git 目录形态容忍——临时目录等照常直挂）。
  */
 export function resolveProjectRootFor(workspace: string): string {
@@ -132,7 +132,7 @@ export function resolveProjectRootFor(workspace: string): string {
 }
 
 /**
- * cwd 兜底锚合理性（bug a7bdf03f）：打包/无会话环境下 process.cwd() 可能解析到
+ * cwd 兜底锚合理性：打包/无会话环境下 process.cwd() 可能解析到
  * 应用安装目录（如 D:\software\dsh-forge）——以它直挂 project 层会让 watcher 锚定
  * 应用目录并爬升监听 Chromium data（EBUSY 风暴）。判据（留档）：
  * 1. cwd 向上须能解析到含 `.git` 的项目根（非项目根形态 → null）；
@@ -152,7 +152,7 @@ export function resolveCwdProjectExpertsRoot(cwd: string): string | null {
  * user 层 experts 目录（forge-dirs-unification 3.4）：`{forgeRoot}/experts/`（forge 根
  * = dshHomePath('forge') 服务现查 > env DSH_HOME/forge > 降级 `~/.dsh/forge/experts/`，
  * 服务缺席时经 onDegraded 留含「dshHomePath 缺席」字样的 warn）。env 参数注入以便测试；
- * probe 每消费点现查不缓存（AGENTS 1.6）。链后规范化（forge-home-path-canonicalization，
+ * probe 每消费点现查不缓存（AGENTS ）。链后规范化（forge-home-path-canonicalization，
  * forge 根层级）——各腿选出最终值后 canonicalizePath，不再拼 forge 段。
  */
 export function resolveUserExpertsRoot(
@@ -298,7 +298,7 @@ export async function scanExpertRoots(
 
 /**
  * 冻结快照 Map（experts/layers 同等冻结强度）：覆写三个 mutator 后冻结——
- * Object.freeze 不拦截 Map 内部槽，仅冻结时键集仍可被 set/delete/clear 改写。
+ * Object.freeze 不拦截 Map 内部槽，仅冻结时键集仍可被 set/delete/clear 覆写。
  */
 function freezeMap<K, V>(map: Map<K, V>, what: string): ReadonlyMap<K, V> {
   const mutators = ['set', 'delete', 'clear'] as const

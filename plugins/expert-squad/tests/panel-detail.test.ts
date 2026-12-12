@@ -1,4 +1,4 @@
-﻿// panel 详情 Dialog 单测（ui-design F2 查看/编辑双模式）：纯逻辑面（校验/multi-select/
+// panel 详情 Dialog 单测（ui-design 查看/编辑双模式）：纯逻辑面（校验/multi-select/
 // Markdown 分块）+ ExpertDetailController 状态机（保存/启停/取消流）+ SSR 静态标记
 // 逐位断言（查看态分段/编辑态字段/双模式切换件）+ 列表 patchEntry 卡片即时同步。
 
@@ -247,7 +247,7 @@ describe('personaBlocks（查看态 Markdown 分块）', () => {
     ])
   })
 
-  // bug b29f77e7：``` 围栏 → code 块（lang + 原文 source）；围栏体不做行内解析。
+  // ``` 围栏 → code 块（lang + 原文 source）；围栏体不做行内解析。
   it('bug b29f77e7: 围栏代码块分块（lang 透传 + 源原样；未闭合围栏兜底到末尾）', () => {
     const blocks = personaBlocks(
       '前文\n```mermaid\nflowchart LR\n  A-->B\n```\n后文',
@@ -537,7 +537,7 @@ describe('ExpertDetailController（F2 双模式状态机）', () => {
   })
 })
 
-// ---- provider/model 成对编辑（expert-squad-forge-2 1.10）---------------------
+// ---- provider/model 成对编辑（expert-squad-forge-2 ）---------------------
 
 describe('provider/model 成对编辑（1.10）', () => {
   it('校验：只填其一 → 成对错误落对应字段；都填/都空 → 通过', () => {
@@ -734,7 +734,7 @@ describe('provider/model 成对编辑（1.10）', () => {
   })
 })
 
-// ---- 详情 Dialog 双写写径（expert-squad-default-routing 1.5）------------------
+// ---- 详情 Dialog 双写写径（expert-squad-default-routing ）------------------
 
 describe('experts 条目写径（1.5：Agent选项+工具写 experts，内容不混写）', () => {
   it('expertsEntryOf：provider/model 成对才落组；reasoning 非「默认」才落位；tools/skills 非空才落键（字段归属矩阵配置半）', () => {
@@ -1007,7 +1007,7 @@ describe('experts 条目写径（1.5：Agent选项+工具写 experts，内容不
   })
 })
 
-// ---- 字段归属矩阵（bug 7ca12bc8）：9 字段 × origin 全组合 --------------------
+// ---- 字段归属矩阵：9 字段 × origin 全组合 --------------------
 //
 // 配置半 = {provider, model, reasoning, tools, skills}（+disabled 位）→ experts.<实例ID>
 // 条目，永不触碰档案、不影响来源；内容半 = {title, description, personaMd} → 档案
@@ -1137,7 +1137,7 @@ describe('字段归属矩阵（bug 7ca12bc8）：逐字段单独改动 × origin
                 ? { tools: ['read', 'edit'], skills: ['review', 'tsc', 'vue'] }
                 : CONFIG_BASE_PATCH
         expect(writes).toEqual([[expectedKey, expectedPatch]])
-        // ③ 来源：纯路由保存保持原 origin（bug 7ca12bc8 收口）；内容半 × 内置 = 翻「用户」
+        // ③ 来源：纯路由保存保持原 origin（收口）；内容半 × 内置 = 翻「用户」
         expect(ctl.getSnapshot().expert.origin).toBe(
           half === 'content' && origin === 'plugin' ? 'user' : origin,
         )
@@ -1197,7 +1197,7 @@ describe('字段归属矩阵（bug 7ca12bc8）：逐字段单独改动 × origin
   })
 })
 
-// ---- writeExpertsConfig 生产装配缝（bug 5cf9768e）----------------------------
+// ---- writeExpertsConfig 生产装配缝（----------------------------
 
 describe('writeExpertsConfig 生产装配缝（bug 5cf9768e）', () => {
   it('defaultDetailMutations：写缝注入后在位并转发；缺席 = 降级形态（缝键不出现）', () => {
@@ -1255,7 +1255,7 @@ describe('writeExpertsConfig 生产装配缝（bug 5cf9768e）', () => {
   })
 })
 
-// ---- SSR 静态渲染（F2 组件树逐位） -----------------------------------------
+// ---- SSR 静态渲染（ 组件树逐位） -----------------------------------------
 
 function renderDialog(
   overrides: {
@@ -1325,9 +1325,9 @@ describe('ExpertDetailDialog 查看态（F2 分段）', () => {
     expect(tableHtml).toContain('<th><span>run-tests 语义</span></th>')
     expect(tableHtml).toContain('<code>pnpm build:vite</code>')
     expect(tableHtml).toContain('<strong>全量</strong>')
-    expect(tableHtml).toContain('技能') // 1.69 裁决：详情 Dialog「技能标签」→「技能」
+    expect(tableHtml).toContain('技能') // 裁决：详情 Dialog「技能标签」→「技能」
     expect(html).toContain('工具（子会话强制生效）')
-    expect(html).toContain('技能') // 1.69 裁决：详情 Dialog「技能标签」→「技能」
+    expect(html).toContain('技能') // 裁决：详情 Dialog「技能标签」→「技能」
     expect(html).toContain('class="chip tool"')
     // 派发路由：头部右上角 chip 组（缺省 = 「model : 继承父Agent」弱化 chip；body 无段）
     expect(html).toContain('data-dswf-dlg-route=""')
@@ -1346,7 +1346,7 @@ describe('ExpertDetailDialog 查看态（F2 分段）', () => {
     expect(paired).toContain('<span class="chip">reasoner</span>')
   })
 
-  // bug b29f77e7：人设围栏 → 官方 .md-code-block 结构（data-code-block-content 锚 +
+  // 人设围栏 → 官方 .md-code-block 结构（data-code-block-content 锚 +
   // pre>code 源）——md-mermaid 全局 DOM 增强器（壳 apply 期启动、观察 body 子树）
   // 按此结构出图（mermaid fence → 旁插 figure + 隐藏原块）；非 mermaid 围栏 = 普通代码块。
   it('bug b29f77e7: 人设围栏渲染为官方 .md-code-block 结构（增强器出图契约面）', () => {
@@ -1562,7 +1562,7 @@ describe('MultiSelect 开合交互（原型 mountMsel 语义：默认收起 + bo
   })
 
   it('bug 207b7579：极小视口判向兜底——双侧均负或上方无正可用空间时不翻 above（0 高菜单不落 above 展开态）', () => {
-    // above(-5) > below(-15) 且双侧均负：旧行为翻 above 渲染 0 高展开菜单；兜底 below
+    // above(-5) > below(-15) 且双侧均负：不翻 above（0 高展开菜单），兜底 below
     const bothNegative = mselMenuPlacement(
       { top: -5, bottom: 115, left: 120, width: 600 },
       100,
@@ -1653,7 +1653,7 @@ describe('MultiSelect 开合交互（原型 mountMsel 语义：默认收起 + bo
     // Dialog 内点击（如头部名称、底部钮）：target 在 msel root 外 → 收起
     captured!({ target: outsideTarget })
     expect(open).toBe(false)
-    // msel 内部点击（勾选行/新增输入）：保持展开（收起态内部点击不误开——box 才开合）
+    // msel 内部点击（勾选行/添加输入）：保持展开（收起态内部点击不误开——box 才开合）
     open = true
     captured!({ target: inRootTarget })
     expect(open).toBe(true)

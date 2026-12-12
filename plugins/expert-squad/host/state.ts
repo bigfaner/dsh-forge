@@ -28,7 +28,7 @@ const disabledRecordSchema = z.object({
 type DisabledRecord = z.infer<typeof disabledRecordSchema>
 
 /** 自有 domain 声明类型（显式表型注解——storage 0.2.2-rc.1 类型深化下，字面量
- *  推导式声明触发 TS2589 深实例化；显式 DomainTableSpec 注解短路推导链）。 */
+ * 推导式声明触发 TS2589 深实例化；显式 DomainTableSpec 注解短路推导链）。 */
 interface ExpertSquadStateDomainSpec extends DomainSpec {
   readonly name: typeof EXPERT_STATE_DOMAIN
   readonly version: 1
@@ -82,7 +82,7 @@ export class ExpertSquadState {
     if (!hit) {
       hit = canonicalWorkspacePath(workspacePath)
       // Root cause: rejected promise 永久缓存 = 毒化缓存（路径就绪后仍恒败）——
-      // 失败即逐出条目，下次请求重新解析（bug f9410209）。
+      // 失败即逐出条目，下次请求重新解析（。
       hit.catch(() => {
         if (this.canonical.get(workspacePath) === hit)
           this.canonical.delete(workspacePath)
@@ -96,7 +96,7 @@ export class ExpertSquadState {
   async isDisabled(workspacePath: string, expertId: string): Promise<boolean> {
     // Root cause: 读路径容缺——workspace 路径无法 canonical 化（不存在/已删 worktree）
     // 时禁用记录必然不存在（写入侧 setEnabled 同径 fail-loud），按启用降级返回；
-    // 否则 registry.refresh 整体拒绝，专家目录 list 恒 400（bug 44e70a5f）。
+    // 否则 registry.refresh 整体拒绝，专家目录 list 恒 400（。
     let canonical: string
     try {
       canonical = await this.canon(workspacePath)

@@ -1,4 +1,4 @@
-// preset-rows —— 专家档案 → agentPreset 行（fix-1 官方正本核销通道）：
+// preset-rows —— 专家档案 → agentPreset 行（ 官方正本核销通道）：
 // persona/工具行的注入通道 = agentPreset（dsh-subagent Child presets 段——in-process spawn
 // 接受独立 agentPreset；preset 承载 = tools + prompt sections 声明式组合，
 // agent-preset-registry README）。程序化注册正门 = AgentPresetRegistry.register(PresetDefinition)
@@ -9,18 +9,18 @@
 // 行构造（buildExpertPresetDefinition）：
 // - id = 档案键原样（与委派请求 request.agentPreset 双端锚——用户裁定 2026-11-24 移除 expert- 前缀）；
 // - persona = @deepseek-ai/dsh-persona 行 config.prefix 承载人设全文合成（身份头 +
-//   人设原文，与旧 SubagentStartRequest.persona 语义逐字等价——preset 挂载时
-//   shadow 部署 persona，dsh-persona README）；
+// 人设原文，与旧 SubagentStartRequest.persona 语义逐字等价——preset 挂载时
+// shadow 部署 persona，dsh-persona README）；
 // - 模型工具行 = tool-rows.ts 行常量全集（供给半——子树声明的行才进子会话工具面）。
 //
 // 白名单落点（agent/created 通道，2026-11-25 真机定谳）：
-//   白名单不在 preset 内落。preset scope 内 restrict 掩不到同层工具行（own 层豁免——
-//   dsh-tools view()）；改由 host/index.ts 的 agent/created 监听器把 allow 落到
-//   **子 agent scope**——preset 层工具对其为 inherited，可掩（真机 80 → 3）。
-//   allow 在此（reconcile——async 上下文）求交后存台账 allowOf(key)，监听器只查表
-//   （同步——监听器抛错 = agent 创建回滚 = 宿主 fatal，2026-11-25 崩溃判例）。
-//   求交基准 = 全模式并集探针（createUnionToolNamesProbe——global ∪ 各 preset standing
-//   scope，与子会话创建时序无关；agent/created 时点的子 scope 瞬时视图不稳定）。
+// 白名单不在 preset 内落。preset scope 内 restrict 掩不到同层工具行（own 层豁免——
+// dsh-tools view()）；改由 host/index.ts 的 agent/created 监听器把 allow 落到
+// **子 agent scope**——preset 层工具对其为 inherited，可掩。
+// allow 在此（reconcile——async 上下文）求交后存台账 allowOf(key)，监听器只查表
+// （同步——监听器抛错 = agent 创建回滚 = 宿主 fatal，2026-11-25 崩溃判例）。
+// 求交基准 = 全模式并集探针（createUnionToolNamesProbe——global ∪ 各 preset standing
+// scope，与子会话创建时序无关；agent/created 时点的子 scope 瞬时视图不稳定）。
 // 同步语义：同指纹跳过（幂等短路）；内容变更换代（dispose 旧 + register 新）；
 // 禁用/移除撤行；注册/求交失败 = diag warn 跳过该专家，不炸同步、不阻载插件。
 
@@ -75,7 +75,7 @@ export function buildExpertPresetDefinition(
 interface ExpertPresetSyncDeps {
   /** 官方 agentPresets 注册正门（register）。 */
   readonly presets: PresetRegistryFace
-  /** 白名单求交探针（全模式并集面——bug e3b045dc 同径；缺席 = 不裁剪）。 */
+  /** 白名单求交探针（全模式并集面——同径；缺席 = 不裁剪）。 */
   readonly knownTools?: KnownToolsProbe
   /** 诊断发射面（注册失败/空白名单 warn——AGENTS §7 不静默）。 */
   readonly diag: DiagEmit

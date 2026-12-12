@@ -1,4 +1,4 @@
-// 1.61 UI 裁决补充：Dialog 来源置顶 + 列表来源筛选 + 两两对比（TDD RED 先行）。
+// UI 裁决补充：Dialog 来源置顶 + 列表来源筛选 + 两两对比（TDD RED 先行）。
 // 覆盖六项裁决：①来源徽标条 ②来源筛选 AND 叠加 ③Dialog 两两对比 ④项目具名
 // ⑤聚组展开对比两两口径（生效卡 vs 点选行，来源 chips 单选，禁三列）⑥对比宽体+差异默认。
 
@@ -362,7 +362,7 @@ describe('ExpertDetailDialog 两两对比视图（③⑥）', () => {
     })
     expect(html).toContain('dswf-dlg wide')
     expect(html).toContain('dswf-cmp-pick-list')
-    // bug f4020406 收敛：Dialog 只留 pick-list——chips（聚组展开语汇）不在 Dialog
+    // 收敛：Dialog 只留 pick-list——chips（聚组展开语汇）不在 Dialog
     expect(html).not.toContain('data-cmp-chip')
     // 单选候选 = 两枚被遮蔽来源行（身份 = entryIdOf）；无三列并排（仅 生效 vs target 两数据列）
     expect(html).toContain('data-cmp-target="user:code-reviewer"')
@@ -405,7 +405,7 @@ describe('ExpertDetailDialog 两两对比视图（③⑥）', () => {
     const html = renderDialog(compareCtl(staleShadow), {
       sameKeyEntries: [staleShadow, reloaded],
     })
-    // bug 207b7579③：断言钉 cmp-eff 列内容段（自表头格起截取）——旧断言可被 pick-list
+    // ③：断言钉 cmp-eff 列内容段（自表头格起截取）——旧断言可被 pick-list
     // 行单独满足（幻影通过）；左列生效格必须读换新值「项目评审v2」
     const effCol = html.slice(Math.max(0, html.indexOf('<th class="cmp-eff">')))
     expect(effCol).toContain('>项目评审v2</td>') // 左列 title 行读换新值
@@ -509,9 +509,9 @@ describe('ExpertDetailDialog 两两对比视图（③⑥）', () => {
   })
 })
 
-// ---- ⑤ 聚组差异入口（内联对比退役——Dialog 对比态承载） -------------------------
+// ---- ⑤ 聚组差异入口（内联对比已移除——Dialog 对比态承载） -------------------------
 
-describe('ExpertGroupView 差异入口（⑤——内联对比退役）', () => {
+describe('ExpertGroupView 差异入口（⑤——无内联对比）', () => {
   function renderGroup(
     onCompare?: (key: string, origin: string) => void,
   ): string {
@@ -529,7 +529,7 @@ describe('ExpertGroupView 差异入口（⑤——内联对比退役）', () => 
     expect(html).not.toContain('dswf-xcompare')
     expect(html).not.toContain('data-cmp-chip')
     expect(html).not.toContain('展开对比')
-    // 摘要行退役：对比入口 = 卡内对比钮（点击面 = 请求打开 Dialog 对比）
+    // 摘要行已移除：对比入口 = 卡内对比钮（点击面 = 请求打开 Dialog 对比）
     expect(html).not.toContain('dswf-xshadow')
     expect(html).toContain('aria-label="对比 code-reviewer 其它来源"')
   })

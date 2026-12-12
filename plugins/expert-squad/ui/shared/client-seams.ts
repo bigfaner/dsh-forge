@@ -5,8 +5,8 @@ import type { RemoteEnvelope } from '@dsh-forge/lib-util/remote-envelope'
 import type { CatalogPayload } from '../panel/model-catalog.js'
 
 /** reflect.get 消费切片映射：'uiWorkspace'→openWorkspace、'remote.agentPresets'→select、
- *  'remote.session'→modelCatalog、'pluginNavigation'→openBundle（命中体直挂顶层）、'remote'→agentPresets/session/pluginManager、'remote.pluginManager'→listBundles；
- *  成员全可选，调用侧取用成员 + 运行期守卫收窄。 */
+ * 'remote.session'→modelCatalog、'pluginNavigation'→openBundle（命中体直挂顶层）、'remote'→agentPresets/session/pluginManager、'remote.pluginManager'→listBundles；
+ * 成员全可选，调用侧取用成员 + 运行期守卫收窄。 */
 export interface ReflectService {
   openWorkspace?: SummonPlatform['openWorkspace']
   select?: SummonPlatform['selectPreset']

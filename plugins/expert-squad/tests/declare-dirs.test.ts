@@ -1,4 +1,4 @@
-// forge-dirs-unification 3.4 / M2 dirKeys 握手 —— expert-squad 目录键声明单测：
+// forge-dirs-unification 3.4 / dirKeys 握手 —— expert-squad 目录键声明单测：
 // 插件键 expert_squad.experts 经 forge/dir-keys-declared 广播登记（host/index.ts——
 // 消费方在声明表内维护）；条目形状 satisfies Partial<ForgeDirs> 编译期受检，成员键与
 // host/forge-dirs.d.ts 声明合并逐一相同；注册表解析以注入事实断言

@@ -1,9 +1,9 @@
 // 遮蔽语义回归 + 跨插件同键稳定定序（ORDER_RULE）：
 // ① user 层同名四键（architecture-reviewer / code-master / code-reviewer /
-//   tech-writer）继续遮蔽内置层——多插件内置新格局（两个 plugin root 同键 + 本包
-//   随包内置）下，user 层取用语义零变化（origin=user、实例 ID `layer:user#键`）；
+// tech-writer）继续遮蔽内置层——多插件内置新格局（两个 plugin root 同键 + 本包
+// 随包内置）下，user 层取用语义零变化（origin=user、实例 ID `layer:user#键`）；
 // ② 跨插件内置层同键冲突按插件名稳定字典序取后者（与 root 注册/装配序无关），
-//   快照锚定胜出条目（code-reviewer = 现成冲突样例：task-loop 内置 + 本包内置）。
+// 快照锚定胜出条目（code-reviewer = 现成冲突样例：task-loop 内置 + 本包内置）。
 
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'

@@ -1,10 +1,10 @@
-// panel/detail-source —— 详情 Dialog 状态机（ui-design F2 查看/编辑双模式）：框架
+// panel/detail-source —— 详情 Dialog 状态机（ui-design 查看/编辑双模式）：框架
 // 无关控制器（subscribe/getSnapshot 形状与 useSyncExternalStore 对接，list-source
 // 同范式）。保存 = 校验门 → 双写分流（experts 配置缝在场：内容字段走 update 档案径 +
 // Agent选项/工具写 experts.<实例ID> 条目——settings 服务 revisioned 正门，不混写；
 // 缺席 = 旧装配降级走既有档案径）→ 专家换新回查看态 + Toast 热刷新；启停 =
-// experts.<实例ID>.disabled 位写（bug 950b845c：来源级，settings revisioned 缝——旧
-// per-workspace 启停径退役）；校验失败字段级报错不落盘。
+// experts.<实例ID>.disabled 位写（来源级，settings revisioned 缝——旧
+// per-workspace 启停径已移除）；校验失败字段级报错不落盘。
 
 import { entryIdOf, type ExpertView } from './filter.js'
 import {
@@ -21,11 +21,11 @@ import {
   type ExpertWireDraft,
 } from './detail-logic.js'
 
-/** 三模式（1.61 裁决③：查看/编辑/两两对比——对比只读，退出回查看态）。 */
+/** 三模式（ 裁决③：查看/编辑/两两对比——对比只读，退出回查看态）。 */
 export type DetailMode = 'view' | 'edit' | 'compare'
 
 /**
- * Esc 键纯决策（bug f4020406 ⑤：对比态 Esc 先退对比回查看态，再按才关 Dialog；
+ * Esc 键纯决策（⑤：对比态 Esc 先退对比回查看态，再按才关 Dialog；
  * 查看/编辑态 Esc 关 Dialog）。
  */
 export function escNext(mode: DetailMode): 'exitCompare' | 'close' {
@@ -52,7 +52,7 @@ export interface DetailState {
   /** Toast 文案（热刷新生效 / 启停结果 / 错误透出）。 */
   readonly toast: string | undefined
   /**
-   * 两两对比对象（compare 态消费）。Root cause（bug f4020406）：曾存整条 ExpertView
+   * 两两对比对象（compare 态消费）。Root cause：曾存整条 ExpertView
    * 快照——轮询换新后快照陈旧、对比表读旧值。改存 origin（稳定判别键），渲染时由
    * Dialog 从同键最新条目重解析（sameKeyEntries），对比表随轮询自动换新。
    */
@@ -66,9 +66,9 @@ export interface DetailMutations {
   /**
    * experts.<实例ID> 条目写（settings 服务 revisioned 正门——装配侧经官方 configForms
    * 现读 experts 映射、浅合并本条目后整字段 set；disabled/skills 位保留，agentOptions
-   * 与 tools 整组替换）。可选缝：缺席 = 旧装配降级，保存走既有档案径（wireDraft）。
-   * bug 950b845c：启停亦归此缝（experts.<实例ID>.disabled 位）——旧 per-workspace
-   * enable/disable 启停径从 Dialog 面退役（setEnabled 工作区径不再被 Dialog 消费）。
+   * 与 tools 整组覆盖）。可选缝：缺席 = 既有装配降级，保存走既有档案径（wireDraft）。
+   * 启停亦归此缝（experts.<实例ID>.disabled 位）——旧 per-workspace
+   * enable/disable 启停径从 Dialog 面移除（setEnabled 工作区径不再被 Dialog 消费）。
    */
   writeExpertsConfig?(
     instanceId: string,
@@ -130,10 +130,10 @@ export class ExpertDetailController {
   private state: DetailState | undefined
   private readonly listeners = new Set<() => void>()
   // 代际计数（list-source.ts 同法先例）：open/close 各换代一次，save/toggleEnabled
-  // 在途回包按发出时代号比对——过期回包不落态（bug e234f626：A 回包覆盖 B state、
+  // 在途回包按发出时代号比对——过期回包不落态（A 回包覆盖 B state、
   // 关闭态回包破坏 IDLE 单例契约——busy 只防同代并发，不作废在途）。
   private generation = 0
-  // 失靶守卫旗（bug 13f807c4）：stale 由 Dialog 渲染期派生（sameKeyEntries 是否含打开
+  // 失靶守卫旗：stale 由 Dialog 渲染期派生（sameKeyEntries 是否含打开
   // 条目——控制器不持装配数据），经 setStale 通知回落；save/toggleEnabled 据此短路——
   // UI disabled 只是渲染面，控制器层短路面防入口绕过（update 为 upsert，放行即复活已删条目）。
   private stale = false
@@ -144,7 +144,7 @@ export class ExpertDetailController {
 
   getSnapshot(): DetailState {
     // 关闭态返回引用稳定单例（useSyncExternalStore 快照契约：每次调用同引用——
-    // 新对象字面量会被判为快照变化 → 无限重渲染 React #185，面板恒骨架，fix-4）
+    // 新对象字面量会被判为快照变化 → 无限重渲染 React #185，面板恒骨架，）
     return this.state ?? IDLE_SNAPSHOT
   }
 
@@ -172,7 +172,7 @@ export class ExpertDetailController {
   }
 
   /**
-   * 失靶守卫旗回落（bug 13f807c4）：Dialog 渲染期派生 stale 后调用。不改快照对象
+   * 失靶守卫旗回落：Dialog 渲染期派生 stale 后调用。不改快照对象
    * （stale 不入 DetailState——快照由装配 props 派生，入快照即双写漂移），故不 emit；
    * 等值短路保证渲染期重复调用无副作用。
    */
@@ -206,8 +206,8 @@ export class ExpertDetailController {
     this.emit()
   }
 
-  /** 进入两两对比态（1.61 裁决③：仅查看态可入；只存靶条目身份 entryIdOf（sourcePath）
-   *  ——同 origin 多份内置注册下 origin 不足以定位；渲染时重解析最新条目）。 */
+  /** 进入两两对比态（ 裁决③：仅查看态可入；只存靶条目身份 entryIdOf（sourcePath）
+   * ——同 origin 多份内置注册下 origin 不足以定位；渲染时重解析最新条目）。 */
   startCompare(target: ExpertView): void {
     if (this.state === undefined || this.state.mode !== 'view') return
     this.state = {
@@ -283,7 +283,7 @@ export class ExpertDetailController {
     this.emit()
   }
 
-  /** 技能新增（multi-select allowAdd 面）。 */
+  /** 技能添加（multi-select allowAdd 面）。 */
   appendSkill(value: string): void {
     if (this.state === undefined) return
     this.state = {
@@ -310,7 +310,7 @@ export class ExpertDetailController {
   /** 保存：校验门 → update 路由 → 回查看态 + Toast 热刷新；失败不落盘。 */
   async save(): Promise<void> {
     const current = this.state
-    // bug 13f807c4：stale（条目已被删）短路——update 为 upsert，放行即复活已删条目
+    // stale（条目已被删）短路——update 为 upsert，放行即复活已删条目
     if (
       current === undefined ||
       current.busy ||
@@ -334,12 +334,12 @@ export class ExpertDetailController {
     const generation = this.generation
     try {
       // 写径分流（experts 配置缝在场 = 双写不混写；缺席 = 旧装配降级走既有档案径）：
-      // 内容差异检测前置（bug 7ca12bc8，字段归属矩阵见 detail-logic isContentDirty）：
+      // 内容差异检测前置（字段归属矩阵见 detail-logic isContentDirty）：
       // · 内容半全等 → 跳过 update，仅写配置半——档案零改动，内置专家来源保持「内置」；
       // · 内容半任一不等 → update（内置升级 user 层副本、来源翻「用户」）+ 配置半照常
-      //   双写同锚（e9eb4ac5 语义不变）；
+      // 双写同锚（语义不变）；
       // · 配置半（provider/model/reasoning/tools/skills）：写 experts.<实例ID> 条目
-      //   （settings 服务 revisioned；逐项清空 = 键归缺 = 回退档案值）。
+      // （settings 服务 revisioned；逐项清空 = 键归缺 = 回退档案值）。
       const writeConfig = this.mutations.writeExpertsConfig
       let updated: ExpertView
       if (writeConfig === undefined) {
@@ -357,7 +357,7 @@ export class ExpertDetailController {
               archiveContentWireOf(current.draft, current.expert),
             )
           : current.expert
-        // 配置写锚（bug 66908627 双写同锚）：内容半写径发生时随 update 回包换新视图
+        // 配置写锚（双写同锚）：内容半写径发生时随 update 回包换新视图
         // （内置被 user 层副本遮蔽后生效实例 ID 已漂移）；纯路由 = 现视图（无漂移）。
         await this.writeConfigOrThrow(anchor, current.draft)
         // 所见即所得补折（list 轮询前的即时呈现）：锚视图档案半未含 experts 折叠——
@@ -412,13 +412,13 @@ export class ExpertDetailController {
   }
 
   /**
-   * 启停切换（bug 950b845c：写 experts.<实例ID>.disabled 位——settings 服务 revisioned
+   * 启停切换（写 experts.<实例ID>.disabled 位——settings 服务 revisioned
    * 缝，来源级对所有工作区生效；旧 per-workspace enable/disable 径不再被 Dialog 消费）。
    * 即时生效换新专家 + Toast；配置缝缺席/实例 ID 缺席 = fail-loud Toast 不落位。
    */
   async toggleEnabled(): Promise<void> {
     const current = this.state
-    if (current === undefined || current.busy || this.stale) return // stale 短路（bug 13f807c4，同 save）
+    if (current === undefined || current.busy || this.stale) return // stale 短路（同 save）
     const write = this.mutations.writeExpertsConfig
     const key = configKeyOf(current.expert)
     if (write === undefined || key === undefined) {

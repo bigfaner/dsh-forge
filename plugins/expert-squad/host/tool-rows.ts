@@ -14,9 +14,8 @@
 // web-app 预设现行写法（packages/bundle/web-app/presets/standard.patch.yml——上游事实转录，
 // 非 forge 引用：expert-squad 不依赖 forge，单装形态同样成立）。
 //
-// 维护：官方新增工具包且档案需要时加一行。漏行的后果是该工具不可用（N0 求交时被剔除，
+// 维护：官方添加工具包且档案需要时加一行。漏行的后果是该工具不可用（N0 求交时被剔除，
 // diag 可见）——软失败，不炸。
-
 /** preset 行类型（官方 PresetDefinition.plugins 元素——完整 Cordis EntryOptions）。 */
 type ExpertPresetRow =
   import('@deepseek-ai/dsh-agent-preset-registry').PresetDefinition['plugins'][number]

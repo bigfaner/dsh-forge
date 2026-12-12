@@ -1,4 +1,4 @@
-// panel/expert-icon —— 专家个体图标（提案 expert-squad-forge-2 §2.2-9 用户裁决方案 D）：
+// panel/expert-icon —— 专家个体图标（用户裁决方案 D）：
 // 官方 IconUserOutlineRegular + 官方 IconSparkleRegular 品牌蓝角标的双官方件组合
 // （零自绘、零内联 SVG——DESIGN.md 图标纪律）。行内 16px 档 Sparkle 缩 8px 悬右肩；
 // <14px 场景角标缩至不可辨即降级纯 User glyph。User 沿 currentColor 主题自适应，

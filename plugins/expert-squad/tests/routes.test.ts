@@ -238,7 +238,7 @@ describe('expert-squad fetch 路由族（官方 fetch.register 契约镜像）',
       effective: boolean
     }[]
     expect(body[0]?.name).toBe('code-reviewer')
-    // 1.60 聚组载荷：origin + effective 位原样透出（分组形由 client 聚组消费）
+    // 聚组载荷：origin + effective 位原样透出（分组形由 client 聚组消费）
     expect(body[0]?.origin).toBe('project')
     expect(body[0]?.effective).toBe(true)
   })

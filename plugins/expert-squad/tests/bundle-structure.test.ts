@@ -88,7 +88,7 @@ describe('bundle 声明结构镜像（cordis Loader / plugin-manager 识别面�
     expect(settingsSrc).not.toContain('"plugins.item"')
   })
 
-  // bug 6a46cc75 守卫：官方 dsh-plugin-manager 安装 = profile 裸跑 pnpm add，无
+  // 守卫：官方 dsh-plugin-manager 安装 = profile 裸跑 pnpm add，无
   // workspace 协议处理——dependencies 必须全 registry 可解析，workspace:* 即堵死
   // 独立安装形态（ERR_PNPM_WORKSPACE_PKG_NOT_FOUND）。
   it('dependencies 零 workspace/file 协议（独立安装自含声明面——@dsh-forge/* 只允许 devDependencies）', () => {
@@ -106,7 +106,6 @@ describe('bundle 声明结构镜像（cordis Loader / plugin-manager 识别面�
       '@dsh-forge/lib-api',
     )
   })
-
   // 产物面断言（dist 构建后在场才跑——CI/本地 build 后恒在场）。
   it('host bundle 产物自含：@dsh-forge/* 值依赖内联，官方机械与外部依赖外置', () => {
     const distEntry = resolve(pkgDir, 'dist', 'host', 'index.js')

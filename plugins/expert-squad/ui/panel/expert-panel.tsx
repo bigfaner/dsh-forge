@@ -1,4 +1,4 @@
-// panel/expert-panel —— 专家卡片网格主视图（ui-design F1 已批原型的产品实现）：
+// panel/expert-panel —— 专家卡片网格主视图（ui-design 已批原型的产品实现）：
 // 四态（骨架 loading / 空（零专家建档引导 & 无匹配）/ 错误 ErrorBar 重试 / 数据）、
 // 头部（「专家团」标识 + 左置搜索即时过滤与状态筛选 select + 右置寻访入口——用户裁决
 // 2026-10-25：状态筛选与寻访钮空间分离，筛选改 select 三态）、卡片字段集（状态灯/名称/
@@ -8,7 +8,7 @@
 // 骨架态（中间态不落空态分支——DESIGN.md 稳定性裁决）。
 // [召唤] = 经官方缝打开/切换猎头模式预设官方会话（summon-session——零面板内对话面；
 // 失败降级 = 头部引导条，不炸面板）。建档联动依赖既有 fs/observed + 5s 轮询通道
-//（1.4/1.22）——零新增旁路。
+// ——零添加旁路。
 import {
   useCallback,
   useEffect,
@@ -95,7 +95,7 @@ export function defaultListFetcher(workspace: string): ListFetcher {
     fetchList: async () => {
       const response = await fetch(listUrl(workspace))
       if (!response.ok) {
-        // 诊断面（bug 44e70a5f）：400 响应体即路由侧真实错误文本，丢弃 = 面板只见
+        // 诊断面：400 响应体即路由侧真实错误文本，丢弃 = 面板只见
         // 「HTTP 400」不知成因——原样并入错误消息。
         const detail = await response.text().catch(() => '')
         throw new Error(
@@ -124,7 +124,7 @@ function runStateUrl(): string {
 }
 
 /** 候选目录快照（candidates 读口容缺切片——字段缺席 = 对应官方目录缺席；条目带
- *  来源标注，旧宿主纯字符串载荷解析为无来源条目——bug c19eb719 双形状容缺）。 */
+ * 来源标注，旧宿主纯字符串载荷解析为无来源条目——双形状容缺）。 */
 interface CandidateEntrySnapshot {
   readonly name: string
   readonly source?: string
@@ -141,8 +141,8 @@ function candidatesUrl(): string {
 }
 
 /** 默认候选目录探针（GET candidates 读口；失败/载荷漂移 = 容缺 undefined——旧宿主兼容。
- *  bug c19eb719 双形状：条目对象 {name, source}（新宿主）与纯字符串数组（旧宿主，
- *  来源缺席）均经 zod schema 解析；字段含非法项 = 该字段拒收容缺）。 */
+ * 双形状：条目对象 {name, source}（新宿主）与纯字符串数组（旧宿主，
+ * 来源缺席）均经 zod schema 解析；字段含非法项 = 该字段拒收容缺）。 */
 export function defaultCatalogProbe(): Promise<
   CandidateCatalogSnapshot | undefined
 > {
@@ -176,8 +176,8 @@ function defaultDelegateProbe(): Promise<DelegateAssemblySnapshot | undefined> {
 }
 
 /** 详情变更 fetch 路由前缀（routes.ts 精确路由族；client 侧零服务端代码引入）。
- *  bug 950b845c：enable/disable 路由不再被 Dialog 消费（启停写 experts.<实例ID>.disabled
- *  位——settings revisioned 缝），旧 per-workspace 启停径从 Dialog 面退役。 */
+ * enable/disable 路由不再被 Dialog 消费（启停写 experts.<实例ID>.disabled
+ * 位——settings revisioned 缝），旧 per-workspace 启停径从 Dialog 面移除。 */
 const DETAIL_UPDATE_URL = '/api/expert-squad/update'
 
 /** POST update 请求体（workspace 显式传参 + wireDraftOf 归一档案字段）。 */
@@ -204,10 +204,10 @@ async function postJson(
 
 /**
  * 默认详情变更缝（POST update；返回换新后的档案）。
- * writeExpertsConfig（可选，bug 5cf9768e 生产注入面）：experts.<实例ID> 条目写——
+ * writeExpertsConfig（可选，生产注入面）：experts.<实例ID> 条目写——
  * 装配侧经官方 configForms revisioned 写径（settings/index expertsConfigWriteOf），
  * 缺席 = 旧装配降级（保存走既有档案径，detail-source save 分流；启停 = Toast 透出
- * 写径不可用，bug 950b845c——旧 per-workspace 启停径不复活）。
+ * 写径不可用，——旧 per-workspace 启停径不复活）。
  */
 export function defaultDetailMutations(
   workspace: string,
@@ -331,7 +331,7 @@ export interface ExpertPanelAppProps {
   /** 详情变更缝（测试/装配注入；缺省 = update POST fetch）。 */
   readonly mutations?: DetailMutations
   /**
-   * experts.<实例ID> 条目写缝（bug 5cf9768e 生产注入面——装配壳经官方 configForms
+   * experts.<实例ID> 条目写缝（生产注入面——装配壳经官方 configForms
    * revisioned 写径递达；缺席 = 旧装配降级，保存走既有档案径）。
    */
   readonly writeExpertsConfig?: DetailMutations['writeExpertsConfig']
@@ -349,7 +349,7 @@ export interface ExpertPanelAppProps {
   /** 候选目录探针（测试注入；缺省 = GET candidates 读口 fetch）。 */
   readonly catalogProbe?: () => Promise<CandidateCatalogSnapshot | undefined>
   /** 「设置>模型」目录装载器（provider/model 下拉选项源——remote.session.modelCatalog 惰性
-   *  反射；缺席 = Dialog 两字段仅回落继承空选项）。 */
+   * 反射；缺席 = Dialog 两字段仅回落继承空选项）。 */
   readonly modelCatalogLoader?: ModelCatalogLoader
 }
 
@@ -396,7 +396,7 @@ function useListController(
 }
 
 /** 详情 Dialog 控制器：变更成功回写列表控制器（卡片即时同步，不待轮询）；
- *  writeExpertsConfig 写缝转发（bug 5cf9768e）直转发——生产缝不被静默丢弃。 */
+ * writeExpertsConfig 写缝转发（直转发——生产缝不被静默丢弃。 */
 function useDetailController(
   workspacePath: string | undefined,
   controller: ExpertListController | undefined,
@@ -450,7 +450,7 @@ function useDetailState(
 }
 
 /** Dialog 打开期一次性懒取：候选目录（宿主 ToolRuntime 目录为注册期渐增视图）与
- *  「设置>模型」目录——缺席/拒绝 = undefined 容缺，不炸 Dialog。 */
+ * 「设置>模型」目录——缺席/拒绝 = undefined 容缺，不炸 Dialog。 */
 function useDialogCatalogs(
   dialogOpen: boolean,
   catalogProbe:
@@ -497,7 +497,7 @@ function useDialogCatalogs(
 }
 
 /** [召唤]：经官方缝打开猎头模式预设会话（绑定当前工作区——workspace 锚同参同源 D4）；
- *  失败降级 = 引导条（不弹选择器、不空绑定、不炸面板）；卸载防护见 summonAlive。 */
+ * 失败降级 = 引导条（不弹选择器、不空绑定、不炸面板）；卸载防护见 summonAlive。 */
 function useSummonFlow(
   summon: SummonOpener | undefined,
   workspaceRow: SummonWorkspaceRow | undefined,
@@ -716,7 +716,7 @@ export interface ExpertPanelProps {
   readonly errorMessage?: string
   readonly query: string
   readonly status: StatusFilter
-  /** 来源筛选（1.61 裁决②：与搜索、状态 AND 叠加；缺省 all——1.60 调用面零改动）。 */
+  /** 来源筛选（ 裁决②：与搜索、状态 AND 叠加；缺省 all—— 调用面零改动）。 */
   readonly origin?: OriginFilter
   readonly onQueryChange: (query: string) => void
   readonly onStatusChange: (status: StatusFilter) => void
@@ -766,7 +766,7 @@ function originOptions(
 
 /**
  * 来源下拉菜单（chip 原地向下展开）：不做上下翻转——chip 靠近视口底部时菜单可能
- * 溢出视口下缘（判例 2026-10-31：不可见伪「无反应」），以 scrollIntoView nearest
+ * 溢出视口下缘（判例：不可见伪「无反应」），以 scrollIntoView nearest
  * 最小滚动把菜单带进视口（完全可见时零滚动，不打扰布局）。
  */
 function OriginMenu({
@@ -877,7 +877,7 @@ function CardHead({
           aria-label={`来源 ${originBadgeLabel(expert, projectName)}`}
           aria-expanded={multi ? menuOpen === true : undefined}
           // 切换挂 mousedown（先于 click 捕获相位——外点收起 capture 监听在同一 click
-          // 事件派发中抢先注册的时序竞态下，mousedown 阶段监听必不在位，天然免疫）；
+          // 事件派发中抢先注册的时序竞态下，mousedown 期监听必不在位，天然免疫）；
           // click 仅 stopPropagation 防卡片详情误开
           onMouseDown={(event) => {
             if (!multi) return // 单来源 chip 纯展示
@@ -894,8 +894,8 @@ function CardHead({
           ) : null}
         </button>
         {/* 来源下拉（多来源：chip 原地向下展开，列全部来源，选中即卡内切换展示该来源
-            专家）。chip 靠近视口底部时菜单可能溢出视口下缘（不可见伪「无反应」，
-            判例 2026-10-31）——展开即 scrollIntoView nearest 最小滚动带入视口 */}
+ 专家）。chip 靠近视口底部时菜单可能溢出视口下缘（不可见伪「无反应」，
+ 判例）——展开即 scrollIntoView nearest 最小滚动带入视口 */}
         {multi && menuOpen ? (
           <OriginMenu
             entries={allEntries}
@@ -957,8 +957,8 @@ function Card({
         onSelectOrigin={onSelectOrigin}
       />
       {/* 第二行：中文名称（岗位）居左 + 路由 chip 二态靠右（expert-squad-default-routing
-          AC3：生效 = 模型名 chip（tooltip 展开 provider/档位）；皆缺 = 「继承父Agent」
-          弱化 chip——不标来源与层级，D1 裁决） */}
+ AC3：生效 = 模型名 chip（tooltip 展开 provider/档位）；皆缺 = 「继承父Agent」
+ 弱化 chip——不标来源与层级，D1 裁决） */}
       <div className="xc-title-row">
         <div className="xc-title">{expert.title}</div>
         <span
@@ -998,7 +998,7 @@ function Card({
 }
 
 /**
- * 聚组容器（1.60 用户裁决；差异承载面 2026-10-26 + 来源切换裁决 2026-10-31）：组头
+ * 聚组容器（用户裁决；差异承载面 + 来源切换裁决）：组头
  * （键 + 来源数 + 隐藏数）→ 单卡承载（多来源 = 卡头「对比」钮紧挨来源 chip，来源 chip
  * 点击向下扩展全来源菜单，选中即卡内切换展示该来源专家——不再渲染被遮蔽摘要行）。
  */
@@ -1019,7 +1019,7 @@ export function ExpertGroupView({
   // 来源切换展示态（undefined = 生效层；身份键 = sourcePath）；被遮蔽条目只读展示
   const [selectedId, setSelectedId] = useState<string | undefined>(undefined)
   const [menuOpen, setMenuOpen] = useState(false)
-  // 切换去抖（250ms）：用户环境存在点击事件双发（判例 2026-10-31——单事件翻转被第二组
+  // 切换去抖（250ms）：用户环境存在点击事件双发（判例——单事件翻转被第二组
   // mousedown 立即抵消，菜单「展开即收」表现为无反应）；窗口期内重复切换忽略
   const lastToggleRef = useRef(0)
   const toggleMenu = (): void => {
@@ -1028,7 +1028,7 @@ export function ExpertGroupView({
     lastToggleRef.current = now
     setMenuOpen((open) => !open)
   }
-  // 外点收起（capture 阶段——msel 同径）；菜单/开关内部点击不收起（capture 先于
+  // 外点收起（capture 期——msel 同径）；菜单/开关内部点击不收起（capture 先于
   // React root 委托，若不豁免会在 option onClick 前重渲染摘除节点、点击丢失）
   useEffect(() => {
     if (!menuOpen) return
@@ -1065,7 +1065,7 @@ export function ExpertGroupView({
     >
       <header className="xg-head">
         <b className="xg-name">{group.key}</b>
-        {/* bug f4020406 ⑦：计数注记——来源筛选/搜索命中不足 N 时差额行被隐藏，计数恒为全层条数 */}
+        {/* ⑦：计数注记——来源筛选/搜索命中不足 N 时差额行被隐藏，计数恒为全层条数 */}
         <span
           className="xg-cnt dswf-tip"
           data-tip="计数含被搜索/筛选隐藏的来源行"
@@ -1147,7 +1147,7 @@ function panelGridBody(
       </div>
     )
   }
-  // 同键聚组（1.60）+ 组级来源筛选（1.61 裁决②）：网格按键分组渲染；页脚计数按专家键数
+  // 同键聚组+ 组级来源筛选（ 裁决②）：网格按键分组渲染；页脚计数按专家键数
   return filteredGroups.map(({ group, hiddenShadows }) => (
     <ExpertGroupView
       key={group.key}
@@ -1177,9 +1177,9 @@ function PanelHeader(props: ExpertPanelProps, origin: OriginFilter): ReactNode {
         value={props.query}
         onChange={(event) => props.onQueryChange(event.target.value)}
       />
-      {/* 1.68 裁决④：筛选下拉左侧 label「状态」「来源」（id 绑定对应下拉 box）；
-          自绘 FilterSelect（官方 select 组件不在插件 classic-script 外置表——面板内
-          msel 视觉词汇统一承载，风格统一裁决 2026-10-26） */}
+      {/* 裁决④：筛选下拉左侧 label「状态」「来源」（id 绑定对应下拉 box）；
+ 自绘 FilterSelect（官方 select 组件不在插件 classic-script 外置表——面板内
+ msel 视觉词汇统一承载，风格统一裁决） */}
       <label className="dswf-filter-label" htmlFor="dswf-status-select">
         状态
       </label>
@@ -1242,7 +1242,7 @@ function PanelHeader(props: ExpertPanelProps, origin: OriginFilter): ReactNode {
 }
 
 /**
- * 卡片网格主视图（四态分流 + 头部 + 页脚；F1 组件树逐位）。
+ * 卡片网格主视图（四态分流 + 头部 + 页脚； 组件树逐位）。
  * 空态两分支：零专家 = 建档引导；有专家但过滤清零 = 无匹配引导。
  */
 export function ExpertPanel(props: ExpertPanelProps): ReactNode {
@@ -1253,7 +1253,7 @@ export function ExpertPanel(props: ExpertPanelProps): ReactNode {
   const gridBody = panelGridBody(props, filteredGroups)
 
   const keyCount = new Set(entries.map((entry) => entry.name)).size
-  // bug f4020406 ①：原「ready && 非空 ? A : A」死三元移除——两分支同值，恒 filteredGroups.length
+  // ①：原「ready && 非空 ? A : A」死三元移除——两分支同值，恒 filteredGroups.length
   const shownCount = filteredGroups.length
   const countText =
     phase === 'loading'

@@ -1,4 +1,4 @@
-// delegate_expert 通道一委派工具测试（fix-1 agentPreset 通道重设计）：
+// delegate_expert 通道一委派工具测试（ agentPreset 通道重设计）：
 // 结构镜像对照官方 dsh-tools register 门；行为面——组装内核 → startActivation
 // 正门（request.agentPreset = 档案键原样，delivery = parent，parent/signal 透传，
 // 接受点即结算返回 childId）、禁用/不存在 fail-loud、subagent/end 监听仅驱动面板。
@@ -440,7 +440,7 @@ describe('subagent/end 监听', () => {
 })
 
 // ---------------------------------------------------------------------------
-// bug 819ea945：子代理异常终止取码透传（候选 a 近路判别后落会话存储缝）+ 兜底文案
+// 子代理异常终止取码透传（候选 a 近路判别后落会话存储缝）+ 兜底文案
 // ---------------------------------------------------------------------------
 
 /** 官方 turn/end 事件夹具形状（dsh-session SessionEvent 形状——reason.error = LlmFailure）。 */

@@ -1,4 +1,4 @@
-// fix-10 工具面接线结构断言（bug cac32a53：registerExpertTools / registerDelegateExpertTool
+// 工具面接线结构断言（registerExpertTools / registerDelegateExpertTool
 // 未接入 apply 装配缝）：apply 装配后 tools face 应恰收到 6 枚工具注册
 // （5 管理 + delegate_expert，D1 注册面零改动）；工具面全组合继承可见（HR preset 无
 // 组合专行——denyTools 守卫微件已撤销）；candidates 径 tools（可降级）缺席 warn 留痕。
@@ -50,7 +50,7 @@ function makeToolsFace() {
 }
 
 /** 宿主 ctx 替身：必要依赖五项恒供（硬声明直取——缺席即崩，替身必须齐备）；
- *  可选服务 tools 经官方 get(name, false) 现查缝供给。 */
+ * 可选服务 tools 经官方 get(name, false) 现查缝供给。 */
 function makeCtx(
   tools: AssembleToolsFace | undefined,
   subagents: Pick<SubagentRuntime, 'startActivation'> = SUBAGENTS,
@@ -148,7 +148,7 @@ describe(
   { timeout: 20_000 },
   () => {
     /** 装配并取回 candidates 路由应答（必要依赖五项恒供）；
-     *  call() = 再次请求 candidates（诊断面捕获窗口由调用方圈定）。 */
+     * call() = 再次请求 candidates（诊断面捕获窗口由调用方圈定）。 */
     async function bootCandidates(
       tools: AssembleToolsFace | undefined,
     ): Promise<{

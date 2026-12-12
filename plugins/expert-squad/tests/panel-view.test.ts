@@ -1,4 +1,4 @@
-// panel 视图静态渲染单测（ui-design F1 四态 + 卡片字段集 + 页脚）：SSR 静态标记
+// panel 视图静态渲染单测（ui-design 四态 + 卡片字段集 + 页脚）：SSR 静态标记
 // 逐位断言——骨架/空（零专家 & 无匹配）/错误/数据四态、卡片字段（状态灯/名称/标识
 // chip/岗位/人设三行截断/技能与白名单 chips/更新时间页脚）、面板页脚计数、禁用卡降级。
 
@@ -139,11 +139,11 @@ describe('ExpertPanel 头部交互面', () => {
       filtersOpen: true,
     })
     expect(html).toContain('value="rev"')
-    // 自绘下拉（native select 退役——官方 select 组件不在插件 classic-script 外置表，
+    // 自绘下拉（官方 select 组件不在插件 classic-script 外置表，
     // 面板内已批准 msel 视觉词汇统一承载）
     expect(html).not.toContain('<select')
     expect(html).toContain('aria-label="状态筛选"')
-    expect(html).toContain('>状态</label>') // 1.68 裁决④：筛选下拉左侧 label
+    expect(html).toContain('>状态</label>') // 裁决④：筛选下拉左侧 label
     expect(html).toContain('>来源</label>')
     expect(html).toContain('data-select="dswf-status-select"')
     // box 显当前值 + 菜单三态选项、选中态 aria-selected
@@ -238,7 +238,7 @@ describe('ExpertPanel 同键聚组展示（1.60 用户裁决）', () => {
     )
   }
 
-  // 差异承载面裁决（2026-10-26）：聚组内联对比退役——差异一律由详情 Dialog 对比态
+  // 差异承载面裁决：聚组内联对比已移除——差异一律由详情 Dialog 对比态
   // 呈现（点被遮蔽行 = 请求打开 Dialog 对比，onCompare(key, origin) 出面）。
   it('组头：键名 + 来源数（内联对比钮退役）；卡片无「生效」标、来源角标在场', () => {
     const html = renderGroup()
@@ -246,7 +246,7 @@ describe('ExpertPanel 同键聚组展示（1.60 用户裁决）', () => {
     expect(html).toContain('data-expert-key="code-reviewer"')
     expect(html).toContain('2 个来源')
     expect(html).not.toContain('展开对比')
-    expect(html).not.toContain('eff-badge') // 1.68 裁决③：卡片「生效」徽标移除
+    expect(html).not.toContain('eff-badge') // 裁决③：卡片「生效」徽标移除
     expect(html).toContain('origin-project')
     // 来源 chip 为可点按钮（multi），不再是被遮蔽摘要行的静态 span
     expect(html).toContain('xc-origin-switch')
@@ -254,15 +254,15 @@ describe('ExpertPanel 同键聚组展示（1.60 用户裁决）', () => {
 
   it('被遮蔽摘要行退役：多来源 = 卡内对比钮（点开 Dialog 内切版本）；卡片名后无同名 chip', () => {
     const html = renderGroup(() => undefined)
-    // 摘要行退役：无 xshadow 行、无只读标记
+    // 摘要行已移除：无 xshadow 行、无只读标记
     expect(html).not.toContain('dswf-xshadow')
     expect(html).not.toContain('被遮蔽 · 只读')
     // 卡内对比钮（aria-label 锚；点击 = onCompare(key, 首个被遮蔽 origin)——由 Dialog pick-list 切换）
     expect(html).toContain('aria-label="对比 code-reviewer 其它来源"')
-    // 内联对比退役：聚组零对比表/零来源切换 chips
+    // 内联对比已移除：聚组零对比表/零来源切换 chips
     expect(html).not.toContain('dswf-xcompare')
     expect(html).not.toContain('data-cmp-chip')
-    // 同名 chip 退役：卡头不再重复渲染专家键名 chip
+    // 同名 chip 已移除：卡头不再重复渲染专家键名 chip
     expect(html).not.toContain('<span class="chip tool">code-reviewer</span>')
   })
 
@@ -338,7 +338,7 @@ describe('卡片路由 chip 渲染（SSR 静态锚）', () => {
     expect(html).toContain('chip tool dswf-tip')
     expect(html).toContain('deepseek-reasoner')
     expect(html).toContain('deepseek-official · reasoning 高')
-    expect(html).not.toContain('deepseek-official · deepseek-reasoner') // 旧「provider · model」双段形态退役
+    expect(html).not.toContain('deepseek-official · deepseek-reasoner') // 「provider · model」双段形态已移除
   })
 
   it('继承态 chip：dswf-chip-muted 弱化 + tooltip 文案，呈「继承父Agent」', () => {

@@ -1,5 +1,5 @@
 // store/watch 单元测试（tech-design §5 / §10.1）：chokidar 深度 1 监听 + fs/observed
-// 双通道失效（语义同 skill-filesystem），变更后索引整体换代——新增/修改/删除 .md
+// 双通道失效（语义同 skill-filesystem），变更后索引整体换代——添加/修改/删除 .md
 // 后 5s 内下一次扫描可见新内容（§10 验收 5）。
 
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
@@ -213,7 +213,7 @@ describe('生命周期与降级', () => {
     await h.manager.dispose()
   })
 
-  // bug a7bdf03f：锚点爬升无上界——缺失 root 的锚爬至盘根/应用安装目录，监听
+  // 锚点爬升无上界——缺失 root 的锚爬至盘根/应用安装目录，监听
   // Chromium data 恒锁文件（Preferences*.tmp / Network\Cookies）→ EBUSY 风暴。
   describe('bug a7bdf03f：锚点爬升上界与排除集', () => {
     async function startExpectAbandoned(dir: string) {

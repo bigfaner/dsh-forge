@@ -1,5 +1,5 @@
-// diag-milestone-coverage 补钉：成功里程碑 info 埋点（expert-squad-setenabled——落盘成功
-// 此前仅失败 warn，成功径不可见）与 onError 定级（index.ts:309——watch 通道异常 →
+// diag-milestone-coverage 补钉：成功里程碑 info 埋点（expert-squad-setenabled——成功径
+// 留痕，失败径另有 warn）与 onError 定级（index.ts——watch 通道异常 →
 // level=error，方案 8：错误径不降 warn）。
 // chokidar 以假 watcher 替身（ready 前即 error）——装配缝 onError 全径确定性驱动。
 
@@ -32,7 +32,7 @@ import type {
 import type { Dispose, EffectCallback } from './support/index.js'
 
 /** startActivation 替身（官方 SubagentRuntime.startActivation 正门类型——派发径本测试
- *  不触达：调用即 fail-loud；返回 never 兼容官方双载签名，免手抄激活记录 branded 形）。 */
+ * 不触达：调用即 fail-loud；返回 never 兼容官方双载签名，免手抄激活记录 branded 形）。 */
 const SUBAGENTS: Pick<SubagentRuntime, 'startActivation'> = {
   startActivation: (spec: SubagentActivationSpec) => {
     void spec

@@ -1,5 +1,5 @@
-// 任务 1.2 测试 —— 专家档案 frontmatter 解析与注册期校验（tech-design §8 数据模型）。
-// bug b29f77e7（字面 \n 归一）：模型/脚本写入的档案可能把换行写成字面 `\n` 转义符——
+// 专家档案 frontmatter 解析与注册期校验（tech-design §8 数据模型）。
+// （字面 \n 归一）：模型/脚本写入的档案可能把换行写成字面 `\n` 转义符——
 // 解析层归一为真实换行（视图/编辑/persona 注入三面同源生效），编辑保存后即固化。
 import { describe, expect, it } from 'vitest'
 import {
@@ -26,7 +26,7 @@ const GOOD = [
 ].join('\n')
 
 describe('正向：frontmatter + 正文人设 → ExpertRecord', () => {
-  // bug b29f77e7：字面 \n 转义序列归一为真实换行——description 与 personaMd 同源归一，
+  // 字面 \n 转义序列归一为真实换行——description 与 personaMd 同源归一，
   // 序列中的字面 \n（含 \n\n 段间形态）全部转真实换行；无字面 \n 的档案零变化。
   it('bug b29f77e7: 字面 \\n 归一为真实换行（description + personaMd 同源）', () => {
     const md = [

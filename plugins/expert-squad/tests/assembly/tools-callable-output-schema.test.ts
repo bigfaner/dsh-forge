@@ -1,10 +1,10 @@
-// 装配 9 员可调用 + 返回值过各自 output.schema 官方校验（spec tool-contract-m5-expert-squad）：
+// 装配 9 员可调用 + 返回值过各自 output.schema 官方校验：
 // ① 九员经两处注册缝（registerExpertTools 八员 / registerDelegateExpertTool 一员）注册，
-//    含未知键的入参调用不被拒绝（不抛），返回值通过各自 output.schema 的官方校验
-//    （@deepseek-ai/dsh-tools validateJsonSchemaValue）；
+// 含未知键的入参调用不被拒绝（不抛），返回值通过各自 output.schema 的官方校验
+// （@deepseek-ai/dsh-tools validateJsonSchemaValue）；
 // ② 执行体收到的入参不含 parameters 未声明的键——丢弃包装 withUnknownKeyDrop
-//    （host/tools.ts 单源）内层 execute 捕获侧证（未知键移除、已声明键保留、非对象根透传）。
-// 写法照 plugins/knowledge/tests/assembly/tools-callable-output-schema.test.ts（M4 判例同构）；
+// （host/tools.ts 单源）内层 execute 捕获侧证（未知键移除、已声明键保留、非对象根透传）。
+// 写法照 plugins/knowledge/tests/assembly/tools-callable-output-schema.test.ts（ 判例同构）；
 // 夹具形态照 tests/tools.test.ts（真 ExpertsRegistry + 临时 userRoot）与 tests/dispatch.test.ts
 // （fake ExpertsService + fake startActivation 正门）。exec 桩经一次断言转到官方 execute 的
 // 第二参类型（Parameters<ToolDefinition["execute"]>[1]），不用 as any。

@@ -1,4 +1,4 @@
-// 装配缝热刷新测试（bug 09356510：host 装配缺 watcher/fs-observed 接线——档案索引
+// 装配缝热刷新测试（host 装配缺 watcher/fs-observed 接线——档案索引
 // 永不换代）。装配层真 FS + 真 chokidar 取证：boot 插件默认导出（与 host 同径）后，
 // project 层直写 .md 必须在预算内经 list 换代可见；fs/observed 失效处理器必须在装配
 // 期注册（官方 skill-filesystem 同缝：ctx.on("fs/observed", …)）。
@@ -18,7 +18,7 @@ import type { FsObservedTarget, FsObservedValue } from '../host/store/watch.js'
 import type { Dispose, EffectCallback } from './support/index.js'
 
 /** startActivation 替身（官方 SubagentRuntime.startActivation 正门类型——派发径本测试
- *  不触达：调用即 fail-loud；返回 never 兼容官方双载签名，免手抄激活记录 branded 形）。 */
+ * 不触达：调用即 fail-loud；返回 never 兼容官方双载签名，免手抄激活记录 branded 形）。 */
 const SUBAGENTS: Pick<SubagentRuntime, 'startActivation'> = {
   startActivation: (spec: SubagentActivationSpec) => {
     void spec

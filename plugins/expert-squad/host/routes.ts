@@ -1,26 +1,24 @@
 // routes.ts —— 面板 fetch 路由族（tech-design §6 面板数据通道 / §13 D4）：
 // ctx.connection.fetch.register 精确 /api/expert-squad/* 路由（session-log-export /
-// annotutor 先例；官方契约 ConnectionFetchRoute：dsh-client-connection rpc.d.ts:111-129
+// annotutor 先例；官方契约 ConnectionFetchRoute：dsh-client-connection rpc.d.ts
 // —— path/methods(GET|HEAD|POST)/requestBody/fetch，由既有 /api 桥分发，不触 webServer）。
 // 路由面 zod 门：入参（查询串/JSON 体）与应答双 schema——非法载荷在任何 handler 逻辑
 // 运行前以 400 文本应答（annotutor 先例）；handler 产物不过应答 schema 同样 400（畸形
 // 不静默透传）。workspace 参数（D4 钉死）：client 请求显式携带（来源 WorkspaceView.path），
 // 经 zod 门校验后原样下传 deps（canonical 化与禁用状态 key 由 state 层承担）——
 // 杜绝进程级 cwd 串域。
-
 import { workspaceParamSchema } from './state.js'
 import type { ExpertEntry, LayeredExpertEntry } from './registry.js'
 import type { ExpertRunPanelEntry } from './dispatch/dispatch.js'
 import { z } from 'zod'
-
 /** API 基前缀（精确路由：一个 endpoint 一条路由）。 */
 export const EXPERT_SQUAD_API_BASE = '/api/expert-squad'
 
 /**
  * endpoint 名（api-contract §2.1 面板路由 + §7 候选读口：GET list|get|run-state|candidates + POST update|enable|disable）。
  *
- * [演练定位注记（bug 950b845c，sc2-worker-face.spec ③ 废弃注记先例）]：enable/disable
- * HTTP 启停面的 UI 消费已零——Dialog 启停改写 experts.<实例ID>.disabled 配置位（settings
+ * [演练定位注记（sc2-worker-face.spec ③ 废弃注记先例）]：enable/disable
+ * HTTP 启停面的 UI 消费已零——Dialog 启停覆写 experts.<实例ID>.disabled 配置位（settings
  * revisioned 缝，ui settings/index.tsx expertsConfigWriteOf）。本对面保留为 e2e
  * 演练径的现役消费通道（panel-detail spec step-1 前置 / panel-grid spec step-4 注入）；
  * enable/disable_expert 工具径 = registry.setEnabled 直连，不经本 HTTP 面。
@@ -104,18 +102,18 @@ const runStateQuerySchema = z.object({}).passthrough()
 /** GET candidates 查询门：无参（候选目录为进程级宿主半读口，不带 workspace 维度）。 */
 const candidatesQuerySchema = z.object({}).passthrough()
 
-/** 候选条目（bug c19eb719：候选面 = list_tools/list_skills 同款全模式并集条目）。
- *  source = 条目级来源："global" = 全局层，preset id = 该模式 scope 层（同名先见者
- *  保留来源）；UI 侧呈现「全局」/模式名徽标。 */
+/** 候选条目（候选面 = list_tools/list_skills 同款全模式并集条目）。
+ * source = 条目级来源："global" = 全局层，preset id = 该模式 scope 层（同名先见者
+ * 保留来源）；UI 侧呈现「全局」/模式名徽标。 */
 interface CandidateEntry {
   readonly name: string
   readonly source: string
 }
 
 /** 候选目录应答（tools/skills 字段缺席 = 对应官方目录缺席——client 侧回退兜底语义）。
- *  口径：list_tools/list_skills 同款全模式并集（global ∪ 逐 preset scope 层，bug
- *  6337a936 / c19eb719）；tools 已过滤排除集 EXCLUDED_EXPERT_TOOL_NAMES（7 枚管理/
- *  取数工具；list_experts/delegate_expert 保留）。 */
+ * 口径：list_tools/list_skills 同款全模式并集（global ∪ 逐 preset scope 层，bug
+ * / ）；tools 已过滤排除集 EXCLUDED_EXPERT_TOOL_NAMES（7 枚管理/
+ * 取数工具；list_experts/delegate_expert 保留）。 */
 interface CandidateCatalog {
   /** 工具目录条目（unionToolsCatalog 并集投影 + 排除集过滤）。 */
   readonly tools?: readonly CandidateEntry[]
@@ -124,9 +122,9 @@ interface CandidateCatalog {
 }
 
 /** delegate_expert 装配状态（apply 尾部装配结果——run-state 读口暴露，装配降级
- *  不再依赖主进程 stdout 可观测）。status：registered = 委派工具已注册；
- *  degraded = 未注册，reason 携降级原因（subagents-absent / shape-mismatch /
- *  tools-absent）。 */
+ * 不再依赖主进程 stdout 可观测）。status：registered = 委派工具已注册；
+ * degraded = 未注册，reason 携降级原因（subagents-absent / shape-mismatch /
+ * tools-absent）。 */
 export type DelegateAssemblyState =
   | { readonly status: 'registered' }
   | { readonly status: 'degraded'; readonly reason: string }
@@ -198,7 +196,7 @@ const candidateCatalogResponseSchema = z.object({
 /** 路由依赖面（装配层由 registry/state 组合供给；本层只消费该结构）。 */
 export interface ExpertRoutesDeps {
   /**
-   * 面板列表（1.60 用户裁决：同键全层条目——每条携 origin + effective 位，展示层
+   * 面板列表（用户裁决：同键全层条目——每条携 origin + effective 位，展示层
    * 聚组数据源；排序由 registry 承担。取用面 get/setEnabled 零改动）。
    */
   list(
@@ -286,9 +284,9 @@ export function expertSquadRoutes(deps: ExpertRoutesDeps): FetchRouteLike[] {
       expertEntryOnlyResponseSchema,
       (body) => deps.update(body),
     ),
-    // [演练定位注记（bug 950b845c）]：UI 启停写径已退役（experts.<实例ID>.disabled 配置位
+    // [演练定位注记]：UI 启停写径已移除（experts.<实例ID>.disabled 配置位
     // ——settings 缝，见 EXPERT_SQUAD_ENDPOINTS 注记）；本对面保留为 e2e 演练消费通道。
-    // 启停回包 = 换新档案（bug 34a284e3 契约收敛：client defaultDetailMutations 消费
+    // 启停回包 = 换新档案（契约收敛：client defaultDetailMutations 消费
     // updated.enabled 切状态灯——{ok:true} 即渲染断链；与 update 路由同型）。
     post(
       'enable',

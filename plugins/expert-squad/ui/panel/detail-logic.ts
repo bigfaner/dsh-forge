@@ -1,10 +1,10 @@
-// panel/detail-logic —— 详情 Dialog 纯逻辑面（ui-design F2）：草稿构造、保存校验门
+// panel/detail-logic —— 详情 Dialog 纯逻辑面（ui-design ）：草稿构造、保存校验门
 // （空岗位字段级报错 / 人设裸 {{ 拒绝）、multi-select 增删逻辑、技能候选汇总、人设
 // Markdown 分块（标题/加粗/行内代码/列表——原型近似渲染语义）。零副作用零 DOM。
 
 import type { ExpertView } from './filter.js'
 
-/** 编辑草稿（F2 编辑态字段集；name 英文标识不可改——键正本不入草稿）。 */
+/** 编辑草稿（ 编辑态字段集；name 英文标识不可改——键正本不入草稿）。 */
 export interface ExpertDraft {
   readonly title: string
   readonly description: string
@@ -22,11 +22,11 @@ export interface ExpertDraft {
 /**
  * experts.<实例ID> 条目写径补丁（experts 配置映射单条目的覆写面——保存 = Agent 选项
  * 与工具写条目，内容字段不混写）。agentOptions.provider/model 整组同给同缺（消费链
- * 成对语义）；reasoning 独立位；tools 整组替换（清空 = 键归缺 = 回退档案值）。
+ * 成对语义）；reasoning 独立位；tools 整组覆盖（清空 = 键归缺 = 回退档案值）。
  */
 export interface ExpertsEntryPatch {
   /**
-   * 来源级禁用位（bug 950b845c：Dialog 启停写径——true = 禁用，false = 启用且位摘除
+   * 来源级禁用位（Dialog 启停写径——true = 禁用，false = 启用且位摘除
    * 「键归缺」；undefined = 本补丁不触碰该位，装配侧保留 prior）。对所有工作区生效。
    */
   readonly disabled?: boolean
@@ -40,15 +40,15 @@ export interface ExpertsEntryPatch {
 }
 
 /**
- * 内容差异检测（bug 7ca12bc8 save 分流前置门）：内容半字段 draft vs 档案现值逐字段
+ * 内容差异检测（save 分流前置门）：内容半字段 draft vs 档案现值逐字段
  * 比对（字符串 trim 归一）。全等 = false → 纯路由保存跳过 update（来源保持内置）；
  * 任一不等 = true → update 档案径照常。
  *
- * 字段归属矩阵（bug 7ca12bc8 规格正本）：
+ * 字段归属矩阵（规格正本）：
  * - 配置半 = {provider, model, reasoning, tools, skills}（+disabled 位）——写
- *   experts.<实例ID> 条目，永不触碰档案，不影响来源；
+ * experts.<实例ID> 条目，永不触碰档案，不影响来源；
  * - 内容半 = {title, description, personaMd}——写档案（内置专家 update 升级 user
- *   层副本、来源翻「用户」）；
+ * 层副本、来源翻「用户」）；
  * - 不可写：name（身份键）/ instanceId / origin / enabled（enabled 走配置半 disabled 位）。
  */
 export function isContentDirty(
@@ -71,11 +71,11 @@ export type ExpertWireDraft = Omit<
   readonly model?: string
 }
 
-/** 简介字数上限（ui-design F2：≈ 3 行 × 46 全角字 = 120，与 update 路由 zod 门同值）。 */
+/** 简介字数上限（ui-design ：≈ 3 行 × 46 全角字 = 120，与 update 路由 zod 门同值）。 */
 export const DESCRIPTION_MAX = 120
 
 /**
- * 工具白名单候选兜底清单（1.78：主源 = 宿主 ToolRuntime 目录透出（candidates 读口
+ * 工具白名单候选兜底清单：主源 = 宿主 ToolRuntime 目录透出（candidates 读口
  * tools 字段，含插件追加工具）；本清单降级为目录缺席时的兜底——旧宿主/官方目录面
  * 缺席场景维持可用）。
  */
@@ -89,7 +89,7 @@ export const TOOL_CANDIDATES: readonly string[] = [
 ]
 
 /**
- * multi-select 候选选项（bug c19eb719）：左名称 + 右来源标注。source = 候选读口条目级
+ * multi-select 候选选项：左名称 + 右来源标注。source = 候选读口条目级
  * 来源（"global" / preset id）；缺席 = 旧宿主纯字符串载荷或兜底清单——不显示徽标。
  */
 export interface CandidateOption {
@@ -162,7 +162,7 @@ export function wireDraft(draft: ExpertDraft): ExpertWireDraft {
 
 /**
  * 草稿 → 档案内容载荷（experts 写缝在场时的 update 路由载荷）：内容半 = {title,
- * description, personaMd}；tools/skills 属配置半（字段归属矩阵，bug 7ca12bc8）——
+ * description, personaMd}；tools/skills 属配置半（字段归属矩阵，——
  * 永不触碰档案，透传档案现值（zod 门 min(1) 满足 + 档案不被覆写——覆写语义归
  * experts 条目）；provider/model/reasoning 不进档案载荷（路由归 experts 条目）。
  */
@@ -211,7 +211,7 @@ export function toggleInList(
     : [...list, value]
 }
 
-/** 技能新增（去空去重）。 */
+/** 技能添加（去空去重）。 */
 export function addSkill(
   list: readonly string[],
   value: string,
@@ -237,7 +237,7 @@ export function unionSkills(entries: readonly ExpertView[]): readonly string[] {
 }
 
 /**
- * 工具候选裁定（1.78 / bug c19eb719）：目录字段在场 = 全模式并集条目透出（含来源
+ * 工具候选裁定（ / ：目录字段在场 = 全模式并集条目透出（含来源
  * 标注，保序去重）；缺席 = 兜底清单（TOOL_CANDIDATES——旧宿主/目录缺席场景，无来源）。
  */
 export function toolCandidatesOf(
@@ -257,7 +257,7 @@ export function toolCandidatesOf(
 }
 
 /**
- * 技能候选裁定（1.78 / bug c19eb719）：目录字段在场 = 官方技能目录条目为主源（含
+ * 技能候选裁定（ / ：目录字段在场 = 官方技能目录条目为主源（含
  * 来源标注）∪ 既有档案技能（已保存的历史技能值保持下拉可选，不为零的向后兼容加法，
  * 无来源标注）；缺席 = 并集语义回退（unionSkills——目录缺席注记）。
  */
@@ -290,7 +290,7 @@ export interface MdInline {
 interface MdBlock {
   readonly kind: 'heading' | 'li' | 'para' | 'code' | 'table'
   readonly inline?: readonly MdInline[]
-  /** code 块专有：infostring 语言 + 围栏体原文（bug b29f77e7）。 */
+  /** code 块专有：infostring 语言 + 围栏体原文（。 */
   readonly lang?: string
   readonly source?: string
   /** table 块专有：表头单元格与数据行（单元格均经行内解析）。 */
@@ -335,10 +335,10 @@ function isTableSeparator(line: string): boolean {
 }
 
 /** 人设 Markdown → 块级行序列（标题/列表符剥离 + 行内解析 + 围栏代码块 + GFM 管道
- *  表格；空行丢弃）。围栏（```lang … ```）体原样成 code 块、不做行内解析；未闭合
- *  围栏兜底到文末（bug b29f77e7——查看态围栏按官方 .md-code-block 结构渲染，mermaid
- *  fence 由 md-mermaid 全局 DOM 增强器出图）。表格 = 首行 `|…|` + 次行分隔行，表体
- *  吞并后续连续管道行。 */
+ * 表格；空行丢弃）。围栏（```lang … ```）体原样成 code 块、不做行内解析；未闭合
+ * 围栏兜底到文末（查看态围栏按官方 .md-code-block 结构渲染，mermaid
+ * fence 由 md-mermaid 全局 DOM 增强器出图）。表格 = 首行 `|…|` + 次行分隔行，表体
+ * 吞并后续连续管道行。 */
 export function personaBlocks(personaMd: string): readonly MdBlock[] {
   const blocks: MdBlock[] = []
   let fence: { lang: string; lines: string[] } | undefined

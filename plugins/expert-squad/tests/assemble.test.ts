@@ -1,8 +1,8 @@
 // 装配缝测试（host 入口 expertSquadPlugin——routes 依赖面供给接线）：
-// ① bug 4ed8549f：update 通道真装配——fail-loud 占位（"expert update channel not
-//    assembled yet"）必须替换为真实写面（project 层 <workspace>/.dsh/experts/<key>.md
-//    写盘 + 回包换新档案）；② bug 34a284e3：enable/disable 回包 = 换新档案
-//    （client defaultDetailMutations 契约消费 updated.enabled，{ok:true} 即渲染断链）。
+// ① update 通道真装配——fail-loud 占位（"expert update channel not
+// assembled yet"）必须落为真实写面（project 层 <workspace>/.dsh/experts/<key>.md
+// 写盘 + 回包换新档案）；② enable/disable 回包 = 换新档案
+// （client defaultDetailMutations 契约消费 updated.enabled，{ok:true} 即渲染断链）。
 
 import {
   mkdirSync,
@@ -42,7 +42,7 @@ interface EntryReply {
 }
 
 /** startActivation 替身（官方 SubagentRuntime.startActivation 正门类型——派发径本测试
- *  不触达：调用即 fail-loud；返回 never 兼容官方双载签名，免手抄激活记录 branded 形）。 */
+ * 不触达：调用即 fail-loud；返回 never 兼容官方双载签名，免手抄激活记录 branded 形）。 */
 const SUBAGENTS: Pick<SubagentRuntime, 'startActivation'> = {
   startActivation: (spec: SubagentActivationSpec) => {
     void spec
@@ -52,7 +52,7 @@ const SUBAGENTS: Pick<SubagentRuntime, 'startActivation'> = {
 
 const KEY = 'test-reviewer'
 
-// bug 31a989d2 观测探针：包裹 ExpertWatchManager 记录实例化与 dispose（透明包装，
+// 观测探针：包裹 ExpertWatchManager 记录实例化与 dispose（透明包装，
 // 行为零差异——只多记存活面）。vi.hoisted 供 mock 工厂与用例共享。
 const watchProbe = vi.hoisted(() => ({
   instances: [] as Array<{ isDisposed: () => boolean }>,
@@ -553,7 +553,7 @@ describe('来源保持（用户裁决 2026-10-31）：编辑不换层、不新�
           'user',
         )
         expect(entry.title).toBe('用户层复核岗')
-        // 原地写回：user 根文件换新；project 层零新增落盘（不换层不新建）
+        // 原地写回：user 根文件换新；project 层零落盘（不换层不新建）
         expect(
           readFileSync(join(userRoot, `${USER_KEY}.md`), 'utf8'),
         ).toContain('用户层复核岗')

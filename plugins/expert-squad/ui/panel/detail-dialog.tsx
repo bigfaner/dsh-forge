@@ -1,9 +1,9 @@
-// panel/detail-dialog —— 详情 Dialog（ui-design F2 查看/编辑双模式产品实现）：
+// panel/detail-dialog —— 详情 Dialog（ui-design 查看/编辑双模式产品实现）：
 // 头部（状态灯 + 名称 + 英文标识 chip + 启停/编辑/保存 + ✕——启停钮查看态在场、编辑态
 // 隐藏）、查看态分段（岗位·启停 meta
 // → 简介 → 人设 Markdown 渲染 → 工具白名单 chips → 技能 chips）、编辑态字段集（岗位
-// Input / 简介 textarea 2→6 行 120 字上限 / 人设 textarea 12→100 行自适应 / multi-select
-// ×2——工具上技能下、技能可新增；provider/model = FilterSelect 单选（选项值 =「设置>模型」
+// Input / 简介 textarea 6 行 120 字上限 / 人设 textarea 100 行自适应 / multi-select
+// ×2——工具上技能下、技能可添加；provider/model = FilterSelect 单选（选项值 =「设置>模型」
 // 目录，model-catalog 惰性装载；model 选项随所选 provider 联动）；下拉菜单 position:fixed
 // 视口锚定（可溢出 Dialog 视觉范围，不被 body overflow 裁切）。
 // Dialog 可拖动（头部 pointer 拖拽——位移落 absolute left/top，不用 transform：transformed
@@ -259,7 +259,7 @@ function PersonaMd({ source }: { readonly source: string }): ReactNode {
         </div>,
       )
     } else if (block.kind === 'code') {
-      // bug b29f77e7：官方 MarkdownDoc 代码块结构镜像（.md-code-block +
+      // 官方 MarkdownDoc 代码块结构镜像（.md-code-block +
       // data-code-block-content 锚 + pre>code）——md-mermaid 全局 DOM 增强器
       // （壳 apply 期启动、观察 body 子树）按内容判据扫此结构出 mermaid 图
       // （渲染成功旁插 figure 并隐藏原块；失败/非 mermaid 维持代码块现状）。
@@ -290,7 +290,7 @@ function PersonaMd({ source }: { readonly source: string }): ReactNode {
 
 /**
  * multi-select 开合纯决策（原型 mountMsel 语义）：box 点击开合、点击 wrap 外部收起、
- * 内部点击（勾选行/新增输入）保持展开。
+ * 内部点击（勾选行/添加输入）保持展开。
  */
 export function mselNextOpen(
   open: boolean,
@@ -302,10 +302,10 @@ export function mselNextOpen(
 }
 
 /**
- * document 外点收起监听装配（捕获阶段）。
+ * document 外点收起监听装配（捕获期）。
  * Root cause: Dialog 的 React 合成 stopPropagation 在 React root 委托处停掉原生
  * click，冒泡期挂 document 的监听收不到 Dialog 内任何点击——外点收起对 Dialog 内
- * 点击恒失效。捕获阶段先于 root 委托触发，Dialog 内非 msel 点击照常视为「外部」。
+ * 点击恒失效。捕获期先于 root 委托触发，Dialog 内非 msel 点击照常视为「外部」。
  */
 interface MselClickEvent {
   readonly target?: EventTarget | null
@@ -340,8 +340,8 @@ export function attachMselCollapse(
 }
 
 /**
- * 裁定留档（AGENTS §1.2 复用优先）：官方 @deepseek-ai/dsh-client-ui-primitives Menu
- * portal 模式已读（Menu.module.css:37 fixed portal、index.js:3870 先测量、3971-4005
+ * 裁定留档（AGENTS § 复用优先）：官方 @deepseek-ai/dsh-client-ui-primitives Menu
+ * portal 模式已读（Menu.module.css fixed portal、index.js 先测量、3971-4005
  * 等值短路、4444-4455 锚定跟随）——与本项目 msel placement 同语义，git-worktree 插件
  * 亦有直接消费先例。仍维持自绘 msel 面：①对齐已批原型 .dswf-msel-* 形态（官方 Menu
  * 视觉/结构词汇不同，迁移即偏离已批原型）；②整体迁移官方 Menu 是组件级更大改动，
@@ -378,7 +378,7 @@ export function mselMenuPlacement(
     maxHeight: Math.min(maxMenuPx, Math.max(0, Math.max(below, above) - 4)),
   }
   if (below < maxMenuPx && above > below && above - 4 > 0) {
-    // bug 207b7579：maxHeight 已按 Math.max(0,…) 兜底，判向不得再读原始负值——
+    // maxHeight 已按 Math.max(0,…) 兜底，判向不得再读原始负值——
     // 上方无正可用空间（above-4 ≤ 0）时不翻 above（0 高菜单不落 above 展开态），兜底 below
     return {
       side: 'above',
@@ -403,7 +403,7 @@ export function mselMenuStyleEqual(
 }
 
 /** msel 菜单 fixed 定位跟随：paint 前首次测量定位 + scroll/resize 跟随 + 等值短路
- *  （坐标不变不 setState）——官方 Menu 同语义；未测量首帧渲染面 visibility:hidden 兜底。 */
+ * （坐标不变不 setState）——官方 Menu 同语义；未测量首帧渲染面 visibility:hidden 兜底。 */
 function useMselMenuPlacement(
   open: boolean,
   boxRef: RefObject<HTMLDivElement | null>,
@@ -435,8 +435,8 @@ function useMselMenuPlacement(
   return menuStyle
 }
 
-/** 候选并集（bug c19eb719：候选为条目对象——左名称 + 右来源标注；已选但不在候选
- *  清单的值（旧档案历史值）追加为无来源条目，保序去重）。 */
+/** 候选并集（候选为条目对象——左名称 + 右来源标注；已选但不在候选
+ * 清单的值（旧档案历史值）追加为无来源条目，保序去重）。 */
 function mselOptionsOf(
   candidates: readonly CandidateOption[],
   selected: readonly string[],
@@ -450,7 +450,7 @@ function mselOptionsOf(
 }
 
 /**
- * multi-select：box 显已选 chips + 下拉勾选菜单（allowAdd 技能可新增）。
+ * multi-select：box 显已选 chips + 下拉勾选菜单（allowAdd 技能可添加）。
  * 对齐已批原型：菜单默认收起（条件渲染），box 点击开合，document 外点收起。
  * Root cause: 产品实现曾恒渲染菜单（无 open 态），偏离原型 mountMsel 交互。
  * 菜单 position:fixed 视口锚定（mselMenuPlacement 坐标 + scroll/resize 跟随）——
@@ -472,7 +472,7 @@ function MultiSelect(props: {
   const rootRef = useRef<HTMLDivElement | null>(null)
   useEffect(() => {
     if (!open) return
-    // 捕获阶段挂载（attachMselCollapse 注记——冒泡期监听被 Dialog 合成 stopPropagation 截停）
+    // 捕获期挂载（attachMselCollapse 注记——冒泡期监听被 Dialog 合成 stopPropagation 截停）
     return attachMselCollapse(document, () => rootRef.current, setOpen)
   }, [open])
   const menuStyle = useMselMenuPlacement(open, boxRef)
@@ -545,10 +545,10 @@ function MultiSelect(props: {
 }
 
 /**
- * 来源行（1.67 裁决：降位弱化版——去「生效」徽标：生效序判定依赖当前项目语境，
+ * 来源行（ 裁决：降位弱化版——去「生效」徽标：生效序判定依赖当前项目语境，
  * Dialog 无法判定用户在哪个项目；来源行移入头部标识行（名称+slug）下一行，次级色弱化；
  * 内置/user 来源尾缀 ? 图标，hover tooltip 解释来源语义——dswf-tip 深色气泡
- * （DESIGN Tooltip 令牌——原生 title 退役，风格统一裁决 2026-10-26），project 来源无 ?。
+ * （DESIGN Tooltip 令牌——原生 title 已弃用，风格统一裁决），project 来源无 ?。
  */
 const ORIGIN_HELP: Readonly<Record<string, string>> = {
   plugin: '来源插件贡献的专家档案（随插件分发）',
@@ -609,14 +609,14 @@ function CompareBody({
   controller,
 }: {
   readonly state: DetailState
-  /** 对比左列生效条（bug e1d74589：同自 sameKeyEntries 按 effective 位重解析——与右列同代际）。 */
+  /** 对比左列生效条（同自 sameKeyEntries 按 effective 位重解析——与右列同代际）。 */
   readonly effective?: ExpertView
   readonly shadows: readonly ExpertView[]
   readonly projectName?: string
   readonly controller: ExpertDetailController
 }): ReactNode {
   const { showAll, toggle } = useDiffOnly()
-  // Root cause（bug f4020406 ⑥）：state 只存对比靶身份（compareTargetOrigin =
+  // Root cause（⑥）：state 只存对比靶身份（compareTargetOrigin =
   // entryIdOf——sourcePath），渲染时从同键最新条目重解析——轮询换新后对比表随
   // sameKeyEntries 自动换新，不读陈旧快照。
   const target =
@@ -657,7 +657,7 @@ function CompareBody({
         ))}
       </div>
       {effective === undefined ? (
-        // bug 207b7579①：生效位缺失（sameKeyEntries 非空但无 effective 位）——左列失靶
+        // ①：生效位缺失（sameKeyEntries 非空但无 effective 位）——左列失靶
         // 空态，不回落 open 期陈旧快照（幻影 diff 根源地）
         <div className="dswf-cmp-empty" data-dswf-cmp-stale="effective">
           生效档案已不在，请重选
@@ -700,8 +700,8 @@ function useDetailEscClose(controller: ExpertDetailController): void {
   }, [controller])
 }
 
-/** 渲染期派生对比/失靶态（bug 13f807c4 / bug e1d74589 / bug 207b7579①②——判定与
- *  短路语义见原注记；setStale 渲染期调用幂等无副作用）。 */
+/** 渲染期派生对比/失靶态（/ / ①②——判定与
+ * 短路语义见原注记；setStale 渲染期调用幂等无副作用）。 */
 function useDetailDerived(
   props: {
     readonly sameKeyEntries?: readonly ExpertView[]
@@ -714,17 +714,17 @@ function useDetailDerived(
   readonly stale: boolean
 } {
   // 被遮蔽同名卡（对比对象源）：同键条目中非当前呈现的只读层；身份判别 = entryIdOf
-  // （sourcePath）。容忍语义（bug 13f807c4①）：在场条目缺 effective 位（旧载荷）≠ 被删。
+  // （sourcePath）。容忍语义（①）：在场条目缺 effective 位（旧载荷）≠ 被删。
   const shadows = (props.sameKeyEntries ?? []).filter(
     (peer) => entryIdOf(peer) !== entryIdOf(expert) && peer.effective !== true,
   )
-  // bug e1d74589 / bug 207b7579①：对比左列生效条同自 sameKeyEntries 按 effective 位
+  // / ①：对比左列生效条同自 sameKeyEntries 按 effective 位
   // 重解析（state.expert 是 open 期快照，代际错位出幻影 diff）；生效位缺失不回落快照。
-  // bug 207b7579②：主体失靶守卫——sameKeyEntries 在场且不含打开条目 = 专家已被删。
+  // ②：主体失靶守卫——sameKeyEntries 在场且不含打开条目 = 专家已被删。
   const compareEffective = props.sameKeyEntries?.find(
     (entry) => entry.effective === true,
   )
-  // 空数组判已删依赖两条不变量（bug 13f807c4②）：sameKeyEntries 渲染期派生（非缓存态），
+  // 空数组判已删依赖两条不变量（②）：sameKeyEntries 渲染期派生（非缓存态），
   // list-source 拉取失败静默保持既有快照——空数组只可能来自服务端真返回空。
   const stale =
     props.sameKeyEntries !== undefined &&
@@ -734,13 +734,13 @@ function useDetailDerived(
   return { shadows, compareEffective, stale }
 }
 
-/** Agent 选项行（Provider/Model/Reasoning 同行 4:4:1——D5 表单行布局，配置 tab 同构）：
- *  provider/model 成对编辑（官方 AgentOptions 同给同缺；只填其一保存时成对校验拦截）；
- *  reasoning 四选（默认/低/中/高——「默认」= 不下发 effort）；写径 = experts.<实例ID>
- *  条目（settings 服务 revisioned，detail-source save 分流），内容字段不混写。
- *  选项值 =「设置>模型」目录（remote.session.modelCatalog——m3.1 D25 同源口径；
- *  目录缺席/值不在目录 = box 显当前值，继承父Agent 空选项恒在场）。分区插在人设与
- *  工具之间（proposal UI 面 D 区）。 */
+/** Agent 选项行（Provider/Model/Reasoning 同行 4比4比1——D5 表单行布局，配置 tab 同构）：
+ * provider/model 成对编辑（官方 AgentOptions 同给同缺；只填其一保存时成对校验拦截）；
+ * reasoning 四选（默认/低/中/高——「默认」= 不下发 effort）；写径 = experts.<实例ID>
+ * 条目（settings 服务 revisioned，detail-source save 分流），内容字段不混写。
+ * 选项值 =「设置>模型」目录（remote.session.modelCatalog 同源口径；
+ * 目录缺席/值不在目录 = box 显当前值，继承父Agent 空选项恒在场）。分区插在人设与
+ * 工具之间（UI 面 D 区）。 */
 function ProviderModelRow({
   state,
   controller,
@@ -888,7 +888,7 @@ function ViewBody({ expert }: { readonly expert: ExpertView }): ReactNode {
   return (
     <>
       {/* body 首行：岗位 meta 居左 + 派发路由 chips 靠右（详情态专属；成对在场 =
-          provider·model 双 chip，缺省 = 「继承父Agent」弱化 chip） */}
+ provider·model 双 chip，缺省 = 「继承父Agent」弱化 chip） */}
       <div className="dswf-dlg-lead">
         <div className="dswf-dlg-meta">
           {expert.title} · {expert.enabled ? '启用中' : '已禁用'}
@@ -989,7 +989,7 @@ function DialogHead({
             <button
               type="button"
               className="dswf-btn dswf-btn-primary"
-              // bug 13f807c4：stale（条目已被删）禁用保存——update 为 upsert，
+              // stale（条目已被删）禁用保存——update 为 upsert，
               // 放行即复活已删条目；控制器层另有短路面防入口绕过
               disabled={state.busy || stale}
               onClick={() => void controller.save()}
@@ -1049,16 +1049,16 @@ function DialogHead({
   )
 }
 
-/** 详情 Dialog 呈递件（控制器驱动；F2 组件树逐位）。 */
+/** 详情 Dialog 呈递件（控制器驱动； 组件树逐位）。 */
 export function ExpertDetailDialog(props: {
   readonly controller: ExpertDetailController
-  /** 工具白名单候选（1.78 / bug c19eb719：list_tools 同款全模式并集条目含来源标注；
-   *  缺席 = 内置兜底清单）。 */
+  /** 工具白名单候选（ / list_tools 同款全模式并集条目含来源标注；
+   * 缺席 = 内置兜底清单）。 */
   readonly toolCandidates?: readonly CandidateOption[]
   readonly allSkills: AllSkills
   /** multi-select 初始展开态（SSR 测试/调试面；默认收起 = 原型语义）。 */
   readonly mselDefaultOpen?: boolean
-  /** 同键全层条目（1.61 裁决①③：来源置顶条 + 两两对比对象源；缺席 = 旧装配降级无来源条）。 */
+  /** 同键全层条目（ 裁决①③：来源置顶条 + 两两对比对象源；缺席 = 旧装配降级无来源条）。 */
   readonly sameKeyEntries?: readonly ExpertView[]
   /** 项目具名（④：workspace 路径 basename——来源角标/提示具名「项目 · <名>」）。 */
   readonly projectName?: string
@@ -1082,7 +1082,7 @@ export function ExpertDetailDialog(props: {
   useDetailEscClose(props.controller)
 
   const body = stale ? (
-    // bug 207b7579②：打开条目已被删——查看态失靶提示，不渲染陈旧快照主体
+    // ②：打开条目已被删——查看态失靶提示，不渲染陈旧快照主体
     <div className="dswf-cmp-empty" data-dswf-stale="">
       该专家已不存在
     </div>

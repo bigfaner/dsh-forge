@@ -1,6 +1,6 @@
-// panel/filter —— 卡片网格纯逻辑面（ui-design F1）：搜索即时过滤（名称/英文标识/
+// panel/filter —— 卡片网格纯逻辑面（ui-design ）：搜索即时过滤（名称/英文标识/
 // 技能）、状态过滤（全部/启用/禁用）、页脚计数文案、人设摘要 Markdown 剥离、更新
-// 时间标签、同键全层聚组（1.60 用户裁决：组容器 + 生效卡 + 被遮蔽折叠行 + 差异
+// 时间标签、同键全层聚组（用户裁决：组容器 + 生效卡 + 被遮蔽折叠行 + 差异
 // 对比标记）。零副作用零 DOM——视图层（expert-panel.tsx）与单测共同消费的唯一决策面。
 
 /** 面板卡片数据视图（/api/expert-squad/list 载荷的消费切片；updatedAt/effective 容缺——旧宿主载荷漂移容忍）。 */
@@ -24,7 +24,7 @@ export interface ExpertView {
   readonly origin: string
   readonly enabled: boolean
   readonly updatedAt?: string
-  /** 生效位（1.60）：true/缺席 = 遮蔽胜出层；false = 被遮蔽层（只读展示）。 */
+  /** 生效位：true/缺席 = 遮蔽胜出层；false = 被遮蔽层（只读展示）。 */
   readonly effective?: boolean
   /** 来源文件绝对路径（条目身份键——同键同 origin 可有多份内置注册）。 */
   readonly sourcePath?: string
@@ -84,10 +84,10 @@ export function originBadgeLabel(
   return originLabel(entry.origin, projectName)
 }
 
-/** 状态过滤枚举（F1：全部/启用/禁用）。 */
+/** 状态过滤枚举：全部/启用/禁用。 */
 export type StatusFilter = 'all' | 'enabled' | 'disabled'
 
-/** 来源过滤枚举（1.61 裁决②：全部来源/项目/用户/内置——与搜索、状态 AND 叠加）。 */
+/** 来源过滤枚举（ 裁决②：全部来源/项目/用户/内置——与搜索、状态 AND 叠加）。 */
 export type OriginFilter = 'all' | 'project' | 'user' | 'plugin'
 
 /** workspace 归属路径 → 项目具名（末段 basename，正反斜杠均容——①④ 徽标/筛选具名源）。 */
@@ -102,7 +102,7 @@ export function projectNameOf(
   return base === undefined || base === '' ? undefined : base
 }
 
-/** 来源角标文案（origin → 角标文本；project 携项目名具名「项目 · <名>」——1.61 裁决④；未知原值透传）。 */
+/** 来源角标文案（origin → 角标文本；project 携项目名具名「项目 · <名>」—— 裁决④；未知原值透传）。 */
 export function originLabel(origin: string, projectName?: string): string {
   if (origin === 'project')
     return projectName === undefined ? '项目' : `项目 · ${projectName}`
@@ -125,7 +125,7 @@ function matchesStatus(entry: ExpertView, status: StatusFilter): boolean {
   return status === 'enabled' ? entry.enabled : !entry.enabled
 }
 
-/** 来源过滤判定（all 恒真——1.61 裁决②）。 */
+/** 来源过滤判定（all 恒真—— 裁决②）。 */
 export function matchesOrigin(
   entry: ExpertView,
   origin: OriginFilter,
@@ -135,7 +135,7 @@ export function matchesOrigin(
 
 /**
  * 搜索 × 状态 × 来源叠加过滤（AND 语义；纯函数——输入不可变消费）。
- * origin 为可选参（缺省 all——1.61 前调用面零改动）。
+ * origin 为可选参（缺省 all—— 前调用面零改动）。
  */
 export function filterExperts(
   entries: readonly ExpertView[],
@@ -151,7 +151,7 @@ export function filterExperts(
   )
 }
 
-/** 面板页脚计数文案（原型 F1 逐位：`N 位专家 · 显示 M`；零专家短文案）。 */
+/** 面板页脚计数文案（原型 逐位：`N 位专家 · 显示 M`；零专家短文案）。 */
 export function footerText(total: number, shown: number): string {
   return total === 0 ? '0 位专家' : `${total} 位专家 · 显示 ${shown}`
 }
@@ -181,7 +181,7 @@ export function updatedLabel(
   return /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : undefined
 }
 
-// ---- 同键全层聚组（1.60 用户裁决 2026-10-26）--------------------------------
+// ---- 同键全层聚组（用户裁决）--------------------------------
 
 /** 聚组视图：同键一组——生效卡（首张）+ 被遮蔽卡列表（只读折叠行）。 */
 export interface ExpertGroup {
@@ -261,7 +261,7 @@ export function diffFields(
   ).map(({ field }) => field)
 }
 
-// ---- 来源筛选 + 组级筛选（1.61 用户裁决②）----------------------------------
+// ---- 来源筛选 + 组级筛选（用户裁决②）----------------------------------
 
 /** 组级筛选产物：组（shadow 已按可见性裁剪）+ 被隐藏的未命中 shadow 数。 */
 interface ExpertGroupShown {
@@ -271,10 +271,10 @@ interface ExpertGroupShown {
 }
 
 /**
- * 组级筛选（1.61 裁决②）：搜索 × 状态 × 来源 AND 叠加。
+ * 组级筛选（ 裁决②）：搜索 × 状态 × 来源 AND 叠加。
  * - 组呈现条件：生效卡命中 或 任一 shadow 命中（命中来源的组呈现）；
  * - 组内未命中的 shadow 行隐藏，hiddenShadows 计数供组头标注；
- * - 生效卡恒为组内对比基座，组呈现即在组内保留（用户裁决 2026-10-26 两两口径）。
+ * - 生效卡恒为组内对比基座，组呈现即在组内保留（用户裁决两两口径）。
  */
 export function filterGroups(
   entries: readonly ExpertView[],

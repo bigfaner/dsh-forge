@@ -1,14 +1,14 @@
-// expert-roots 双向握手真 cordis 贯通（plugin-interaction-contract-m2 任务 14——
-// test-strategy §2 事件 2/3 补齐）：既有 expert-roots-handshake.integration.test.ts
+// expert-roots 双向握手真 cordis 贯通（test-strategy 事件面补齐）：
+// 既有 expert-roots-handshake.integration.test.ts
 // 走 fake 事件总线；本套件在同一真实 cordis Context 上贯通——expert-squad 真插件
 // 经 rootCtx.plugin 装载，forge 声明方走真实 apply 路径同款入口 declareBuiltinExpertsRoot
 // （forge/host/index.ts 装配期同款调用），emit/on 全部经官方 Context 事件分发。
-//   ① 事件 forge/expert-root-declared：expert-squad 先装（顺序 B）→ 声明直中监听；
-//   ② 事件 forge/expert-roots-request：声明方先装（顺序 A）→ 声明发射无接收方丢失 →
-//      expert-squad 启动广播 request → 声明方补发监听真实应答（请求→补发链路唯一路径）；
-//   ③ 断言 registry 含 (插件名, 目录) 条目：instanceId = `@dsh-forge/forge#键`
-//      （插件名登记证据）+ sourcePath 落 forge 随包 experts/ 目录（目录登记证据）；
-//      重复声明幂等（同对 (名,目录) 仍恰一份）。
+// ① 事件 forge/expert-root-declared：expert-squad 先装（顺序 B）→ 声明直中监听；
+// ② 事件 forge/expert-roots-request：声明方先装（顺序 A）→ 声明发射无接收方丢失 →
+// expert-squad 启动广播 request → 声明方补发监听真实应答（请求→补发链路唯一路径）；
+// ③ 断言 registry 含 (插件名, 目录) 条目：instanceId = `@dsh-forge/forge#键`
+// （插件名登记证据）+ sourcePath 落 forge 随包 experts/ 目录（目录登记证据）；
+// 重复声明幂等（同对 (名,目录) 仍恰一份）。
 // forge 真插件整装不进本 ctx：expert-squad 的 INV-3 安装互斥守卫与 forge 互斥
 // （mutex-presence.integration.test.ts 顺序矩阵同因）——声明方以装配期同款入口入座。
 // storage/tools 缺席 = 既定降级路径（内存态）；DSH_HOME 钉空 tmp（user 层专家目录隔离）。
@@ -78,8 +78,8 @@ async function pollUntil(
 type RootCtxRuntime = Context & { dispose?: () => Promise<void> }
 
 /** 真实 cordis Context + 官方注入缝假体（expert-squad inject 名单：connection/subagents/
- *  skills/agentPresets/systemPrompt——只注官方服务；跨插件键一律不提供）。
- *  reflect.provide 包裹捕获 experts 服务（测试侧探针面——registry 真值断言口）。 */
+ * skills/agentPresets/systemPrompt——只注官方服务；跨插件键一律不提供）。
+ * reflect.provide 包裹捕获 experts 服务（测试侧探针面——registry 真值断言口）。 */
 async function makeRootCtx(): Promise<{
   ctx: Context
   experts: () => ExpertsService
@@ -128,7 +128,7 @@ describe.each([
     const m = await makeRootCtx()
     try {
       // 真 cordis ctx.on 是 K extends keyof Events 泛型方法，窄面 PluginEventOn 接受
-      // 全 string 事件名——泛型约束不匹配，经 never 转接桥接（bug ddc4c3de：不再对
+      // 全 string 事件名——泛型约束不匹配，经 never 转接桥接（不再对
       // 监听函数做 as unknown as 双重强转，强转收敛到事件名/监听器两个实参位）。
       const on: PluginEventOn = (event, listener) =>
         m.ctx.on(event as never, listener as never)

@@ -2,8 +2,8 @@
 // clientBundle 配方产出 dist/client.js，经 exports["./client"] 以 classic <script>
 // 装载）。组合 cordis 插件形态（对策 annotator gotcha-web-boot 判例——无 apply →
 // 真机 `invalid plugin`）。装配缝（官方 ui-slots 正门，dsh-forge client-plugin 同径）：
-//   ① main keyed 'expert-squad' 占用者 = 专家卡片网格面板（panel/，ui-design F1）；
-//   ② sidebar.panellist 行（id = main key 同源）= 左栏面板入口（字形 + label）。
+// ① main keyed 'expert-squad' 占用者 = 专家卡片网格面板（panel/，ui-design）；
+// ② sidebar.panellist 行（id = main key 同源）= 左栏面板入口（字形 + label）。
 // 返回值铁律：apply 必须返回 undefined（cordis 组合把返回值当 effect 消费）。
 import type { ComponentType } from 'react'
 import {
@@ -41,7 +41,7 @@ const PANEL_ORDER = 30
 const PANEL_LABEL = '专家团'
 
 /**
- * [召唤] 官方会话缝装配（调用期惰性解析——服务缺席/形状漂移 = 阶段化失败降级引导，
+ * [召唤] 官方会话缝装配（调用期惰性解析——服务缺席/形状漂移 = 分步化失败降级引导，
  * 不炸面板）。返回编排闭包（openSummonSession 纯编排面 + ctx 解析适配）。
  */
 
@@ -57,9 +57,9 @@ function uiWorkspaceOf(
     const service = ctx.reflect?.get('uiWorkspace')
     const open = service?.openWorkspace
     if (typeof open !== 'function') return undefined
-    // Root cause（bug 9d9d1bd3）：官方方法以 this 消费服务面（首行 this.ctx.layout）——
+    // Root cause：官方方法以 this 消费服务面（首行 this.ctx.layout）——
     // 裸引用剥离后经 platform 字面量调用即 this 脱绑（召唤必败 TypeError）。包装保持
-    // 方法调用形态。语境注记：open-session.ts:377 先例 = face 内经
+    // 方法调用形态。语境注记：open-session.ts 先例 = face 内经
     // services.uiWorkspace.openWorkspace(...) 成员访问调用保 receiver；此处 open 经裸引用
     // 自 platform 字面量调用，故以 .call 显式保 receiver——同一机制（this 不脱绑）两处落地。
     return (workspaceId, beforeOpen) =>
@@ -119,7 +119,7 @@ function registerExpertPanel(ctx: ClientPluginCtx, slots: SlotsFace): void {
     )
     return
   }
-  // experts 条目写缝（bug 5cf9768e）：Dialog 保存的配置半写径——官方 configForms
+  // experts 条目写缝（Dialog 保存的配置半写径——官方 configForms
   // revisioned 正门（settings/index expertsConfigWriteOf）；缺席 = undefined（props
   // 缺席 → 旧装配降级，保存走档案径）。
   const writeExpertsConfig = expertsConfigWriteOf(ctx)
@@ -157,7 +157,7 @@ function registerExpertPanel(ctx: ClientPluginCtx, slots: SlotsFace): void {
 
 /**
  * [召唤] 官方会话缝编排闭包（openSummonSession 纯编排面 + ctx 解析适配——服务缺席/
- * 形状漂移 = 阶段化失败降级引导，不炸面板）。
+ * 形状漂移 = 分步化失败降级引导，不炸面板）。
  */
 export function summonOpenerOf(ctx: ClientPluginCtx): SummonOpener {
   return (workspace) => {
@@ -199,7 +199,7 @@ export const expertSquadClient = {
     // 异常只降本行，不炸面板装配）。
     registerDefaultAgentOptionsSection(ctx, slots)
     // 插件页呈现单源 = bundle 形态已安装卡片（package.json dsh.bundle 声明——plugin-manager
-    // bundleManifest 收行；官方组 plugins.item 条目注册已随 bundle 恢复裁决退役）。
+    // bundleManifest 收行；官方组 plugins.item 条目注册已随 bundle 装载恢复裁决移除）。
   },
 }
 

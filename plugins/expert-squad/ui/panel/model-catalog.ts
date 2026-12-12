@@ -1,6 +1,6 @@
 // 惰性 ctx.reflect.get('remote.session')（'remote' 嵌套双径）→ modelCatalog() 解信封
 // → [{provider, models}]（信封解包 = lib-util remote-envelope 单源正本；groups 行集
-// 经 zod/mini schema 校验后取型——外部无类型入口 schema 收窄纪律）。apps/web
+// 经 zod/mini schema 校验后取型——外部无类型入口 schema 收窄纪律）。client-plugin
 // client-plugin reflectServiceGet 同径先例（惰性 fail-soft 取法——inputTriggers 注册面
 // 同径）；缺席/调用拒绝/信封失败 = undefined，组件面回退纯文本输入语义（FilterSelect
 // box 显当前值），不炸 Dialog。

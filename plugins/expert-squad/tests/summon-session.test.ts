@@ -1,7 +1,7 @@
-// summon-session 单测（fix-9 返工：[唤唤] = 经官方缝打开/切换猎头模式预设官方会话）：
-// workspace 锚取值径（同参同源 D4）+ openSummonSession 编排逐阶段（锚缺席降级引导 /
+// summon-session 单测（[唤唤] = 经官方缝打开/切换猎头模式预设官方会话）：
+// workspace 锚取值径（同参同源 D4）+ openSummonSession 编排逐步（锚缺席降级引导 /
 // openWorkspace 失败 / beforeOpen 被取代 / 猎头预设被拒引导 / 成功），mock 平台窄面。
-// 降级条阶段化文案口径（fix-14）：create/preset 阶段呈现用户可读人话文案，原始错误
+// 降级条分步文案口径：create/preset 步呈现用户可读人话文案，原始错误
 // 细节降级到 console.error 留痕，不直出 error.message 原文。
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -67,7 +67,7 @@ describe('summonWorkspaceOf（单库兜底取值径——仅无锚时消费）',
 })
 
 describe('summonWorkspaceRowOf（主视图会话锚取值径——formal-verifier 评审 2026-11-01 判据）', () => {
-  // 多行快照：行序刻意「首行非锚」——固化现 bug（旧实现取 items 首行）不再复发
+  // 多行快照：行序刻意「首行非锚」——防取 items 首行的回归形态复发
   const WORKSPACES = {
     items: [
       { workspaceId: 'ws-b', path: 'Z:/proj/b', sessionIds: ['s-b'] },

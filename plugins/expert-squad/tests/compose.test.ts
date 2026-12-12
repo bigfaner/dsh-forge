@@ -1,4 +1,4 @@
-// 组装内核单元测试（fix-1 agentPreset 通道重设计）：
+// 组装内核单元测试（ agentPreset 通道重设计）：
 // compose(key, task) 产出 startActivation 请求组装半——agentPreset = 档案键原样
 // （用户裁定 2026-11-24 移除 expert- 前缀；persona/白名单承载面迁入 preset 行，
 // 见 preset-rows.test.ts）、model → agentOptions、task → prompt text 块；
@@ -85,7 +85,7 @@ describe('compose 组装内核（agentPreset 通道）', () => {
 })
 
 // ---------------------------------------------------------------------------
-// 白名单平台求交（bug 3cb118cf / e3b045dc / c19eb719 家族——语义原位保留，
+// 白名单平台求交（/ / 家族——语义原位保留，
 // 消费方 = preset 行构造期 ExpertPresetSync）
 // ---------------------------------------------------------------------------
 

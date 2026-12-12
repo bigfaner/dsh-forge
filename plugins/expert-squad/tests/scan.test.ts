@@ -137,7 +137,7 @@ describe('root 解析（D3 三层物理位置）', () => {
     expect(dir).toContain('expert-squad')
   })
 
-  // bug a7bdf03f：打包/无会话环境 process.cwd() 兜底解析到应用安装目录（非项目根）。
+  // 打包/无会话环境 process.cwd() 兜底解析到应用安装目录（非项目根）。
   describe('resolveCwdProjectExpertsRoot：cwd 兜底锚合理性（bug a7bdf03f）', () => {
     it('cwd 为应用安装目录形态（无 .git 祖先）→ null（project 层缺席）', async () => {
       const appDir = join(await makeSandbox(), 'app-install')
@@ -209,7 +209,7 @@ describe('快照语义（§9：整体换代，无半代索引）', () => {
     expect([...gen2.experts.keys()].sort()).toEqual(['a', 'b', 'c'])
     // 上代快照不受换代影响（取用方持有引用读到的仍是上代完整索引）
     expect(gen1.experts.size).toBe(1)
-    // 快照冻结：取用方不可改写索引
+    // 快照冻结：取用方不可覆写索引
     expect(Object.isFrozen(gen2)).toBe(true)
     expect(Object.isFrozen(gen2.experts)).toBe(true)
     expect(() => {

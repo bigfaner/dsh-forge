@@ -1,16 +1,16 @@
-// panel/summon-session —— [召唤] 官方会话缝（返工 fix-9 裁决：复用既有官方 chat-view，
+// panel/summon-session —— [召唤] 官方会话缝（裁决：复用既有官方 chat-view，
 // 移除面板内自建消息 Modal）。[召唤] = 经官方缝打开/切换到猎头模式预设会话（PRD US14：
 // 对猎头会话说需求 → 猎头调管理工具建档 → 面板经既有 fs/observed + 5s 轮询通道热
-// 刷新联动——零新增旁路）。缝先例 = openSessionWithPreset 编排（open-session 面同构）：
+// 刷新联动——零添加旁路）。缝先例 = openSessionWithPreset 编排（open-session 面同构）：
 // uiWorkspace.openWorkspace（reuse-or-create blank，beforeOpen 同步回传会话 id）→
 // remote.agentPresets.select（blank 会话首回合前重绑；猎头预设 id 对齐部署侧
-// preset-headhunter config.id = 'headhunter'——原 HR · 专家管理 2026-11-01 改名）。
+// preset-headhunter config.id = 'headhunter'）。
 //
-// 绑定语义（裁决③ + formal-verifier 评审 2026-11-01）：召唤会话绑定「主视图会话锚及其
+// 绑定语义（裁决③ + formal-verifier 评审判据）：召唤会话绑定「主视图会话锚及其
 // 归属 workspace 行」——官方选中态真源 = 会话账本 `retainedBy.mainView`（UiWorkspaceService
 // selection 的公开投影，官方 DocumentTitle / startSession currentWorkspaceId 同径），
 // workspace 由会话归属派生（`items.find(ws => ws.sessionIds.includes(sessionId))`）。
-// 主视图锚缺席（hero clearMain 语境）= 降级引导，不落任何派生启发式（判例 2026-10-24：
+// 主视图锚缺席（hero clearMain 语境）= 降级引导，不落任何派生启发式（判例：
 // 引导文案 > 猜测）；无锚且清单仅一个带 path 行 = 单库兜底。
 //
 // bundle 自含纪律：零运行时 import——上游服务面以结构同型窄接口承载（open-session.ts
@@ -128,7 +128,7 @@ export interface SummonPlatform {
   ): Promise<SummonPresetSelectResult>
 }
 
-/** 召唤结果（阶段化失败——调用面降级引导呈现；失败不含半途撤销）。 */
+/** 召唤结果（分步化失败——调用面降级引导呈现；失败不含半途撤销）。 */
 export type SummonOutcome =
   | {
       readonly ok: true
@@ -141,7 +141,7 @@ export type SummonOutcome =
       readonly message: string
     }
 
-/** 猎头预设缺席/被拒的阶段化降级引导（人话文案——裁决④；拒绝细节 console 留痕不直出）。 */
+/** 猎头预设缺席/被拒的分步化降级引导（人话文案——裁决④；拒绝细节 console 留痕不直出）。 */
 function presetRefusalMessage(
   result: SummonPresetSelectResult & { ok: false },
 ): string {
@@ -157,7 +157,7 @@ function presetRefusalMessage(
  * [召唤] 编排（openSessionWithPreset 同构最小面——预填/自动发送不随本缝：US14 由用户
  * 在官方会话内对猎头说需求，零面板内对话面）。步序：workspace 锚守卫 → openWorkspace
  * （beforeOpen 回传会话 id；被后续导航取代 = 官方语义，按创建失败口径上报）→
- * agentPresets.select('headhunter')（被拒 = 降级引导文案）。会话打开失败 fail-soft：返回阶段化
+ * agentPresets.select('headhunter')（被拒 = 降级引导文案）。会话打开失败 fail-soft：返回分步化
  * 失败，调用面引导呈现，面板不炸。
  */
 export async function openSummonSession(
@@ -167,7 +167,7 @@ export async function openSummonSession(
   const { workspaceId } = workspace
   if (typeof workspaceId !== 'string' || workspaceId === '') {
     // 诊断面（summon-anchor）：主视图锚缺席或归属不明——引导文案面 + console 留痕
-    // （client 束 console 豁免先例，summon-session.ts:65 同径）。
+    // （client 束 console 豁免先例，summon-session.ts 同径）。
     console.warn(
       '[dsh-forge/expert-squad] summon anchor absent/unresolved——降级引导（stage:workspace）',
     )
@@ -183,8 +183,8 @@ export async function openSummonSession(
       sessionId = id
     })
   } catch (error) {
-    // Root cause（fix-14）：降级条直出原始错误文本（TypeError 原文）对用户不可读——
-    // 阶段化人话文案呈现，原始错误细节 console.error 留痕。
+    // Root cause：降级条直出原始错误文本（TypeError 原文）对用户不可读——
+    // 分步化人话文案呈现，原始错误细节 console.error 留痕。
     console.error(
       '[dsh-forge/expert-squad] summon openWorkspace failed:',
       error,

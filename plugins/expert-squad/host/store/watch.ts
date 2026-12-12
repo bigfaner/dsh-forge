@@ -42,11 +42,11 @@ interface ExpertWatchOptions {
 const WATCH_EVENT = ['add', 'change', 'unlink'] as const
 type WatchEvent = (typeof WATCH_EVENT)[number] | 'addDir' | 'unlinkDir'
 
-/** bug a7bdf03f：锚点爬升上界——缺失 root 向上找存在祖先最多爬的层数（防无界爬升）。 */
+/** 锚点爬升上界——缺失 root 向上找存在祖先最多爬的层数（防无界爬升）。 */
 export const MAX_ANCHOR_CLIMB = 16
 
 /**
- * bug a7bdf03f：锚点爬升排除集（路径段小写比对）——爬升锚命中应用安装/数据特征
+ * 锚点爬升排除集（路径段小写比对）——爬升锚命中应用安装/数据特征
  * 目录即放弃监听：这些目录内的恒锁文件（如 Chromium data 的 Preferences*.tmp /
  * Network\Cookies）会引发 EBUSY 风暴；且「用户项目 experts 目录」不可能以它们为
  * 合法祖先。盘根由 dirname 自反判定单独排除。
@@ -63,7 +63,7 @@ function isUnsafeAnchor(path: string): boolean {
     .some((segment) => UNSAFE_ANCHOR_SEGMENTS.has(segment.toLowerCase()))
 }
 
-/** 同一锚点降级只 warn 一次（禁循环重试刷屏——EBUSY 风暴教训，bug a7bdf03f）。 */
+/** 同一锚点降级只 warn 一次（禁循环重试刷屏——EBUSY 风暴教训，。 */
 const degradedAnchors = new Set<string>()
 function warnOnce(
   key: string,
@@ -111,7 +111,7 @@ function containedSegments(
 }
 
 /**
- * 锚点爬升下的链外子树剪枝（bug 4d539d97）：root 缺失使锚爬至更上层目录时，
+ * 锚点爬升下的链外子树剪枝：root 缺失使锚爬至更上层目录时，
  * chokidar 会以深度预算监听锚下全部子树——链外兄弟子树（如仓内
  * userdata.dev 的 Chromium profile，含恒锁的 Preferences*.tmp）
  * 被 fs.watch 触达即 EBUSY。只放行「root 链上的目录前缀」与 root 自身子树，
@@ -237,13 +237,13 @@ export class ExpertWatchManager {
   }
 
   private async openWatcher(root: ExpertRoot): Promise<void> {
-    // Root cause: 逐出竞速（bug 38f87c0f）——dispose 后迟到的 start/scheduleRewatch
+    // Root cause: 逐出竞速（dispose 后迟到的 start/scheduleRewatch
     // 仍会开出新 watcher 且无人再持有关闭权（持久句柄泄漏、逐出无界）。入口
     // closing 短路（对齐 scheduleRewatch 先例）。
     if (this.closing) return
     // root 不存在是正常形态（静默空）：chokidar 对缺失路径不触发 ready，改挂最近
     // 存在祖先为 anchor，深度 = 层数差 + 1（skill-filesystem anchor 模式同型）。
-    // bug a7bdf03f：爬升加常量上界 + 排除集——锚爬至盘根/应用安装数据特征目录
+    // 爬升加常量上界 + 排除集——锚爬至盘根/应用安装数据特征目录
     // （Chromium data 恒锁文件 → EBUSY 风暴）即放弃本层监听并降级留痕一次；
     // project root 后建场景由 fs/observed 通道与下次取用重扫兜底（取舍留档）。
     const rootDir = resolve(root.dir)
@@ -288,7 +288,7 @@ export class ExpertWatchManager {
       depth,
       atomic: true,
       // 锚点爬升可能落在超大目录（如仓根）——剪枝对 flat .md 语义永不相干的路径：
-      // 常驻依赖目录（node_modules/.git）与 root 链以外的子树（bug 4d539d97：链外
+      // 常驻依赖目录（node_modules/.git）与 root 链以外的子树（链外
       // 恒锁文件如 Chromium profile 的 Preferences*.tmp 会引发 EBUSY watch 风暴）。
       ignored: (path: string, stats?: { isDirectory(): boolean }) =>
         stats?.isDirectory() === true &&

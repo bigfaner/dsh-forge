@@ -1,5 +1,5 @@
 // 管理 tool 面（tech-design §7 tool 面 / D1 全局注册）：5 管理 + list 取用，
-// 动词+名词命名。八员全部经官方 defineTool 定义（AGENTS §1.10——入参作者方言 /
+// 动词+名词命名。八员全部经官方 defineTool 定义（AGENTS §——入参作者方言 /
 // 输出 ValueSchemaSpec 方言，入参类型 InferArgs、返回类型 InferValue）；
 // 每工具声明 output { schema, render }（官方 dsh-tools register 门强制，
 // annotutor tools.ts 先例）。
@@ -36,7 +36,7 @@ import {
   type ExpertReasoning,
 } from './store/frontmatter.js'
 
-// 工具注册面投影/求交族单源（bug a5b12254 集中化——contracts tool-projection.ts）。
+// 工具注册面投影/求交族单源（集中化——contracts tool-projection.ts）。
 export type {
   AgentPresetsFace,
   CatalogEntry,
@@ -58,8 +58,8 @@ type ToolExecuteCtx = Parameters<ToolDefinition['execute']>[1]
 type ToolExecuteResult = ReturnType<ToolDefinition['execute']>
 
 /** 官方 register 门消费的 tool 定义子面（九员 defineTool 产物——官方 ToolDefinition
- *  消费字段子面：name/description/parameters/output 收窄为官方类型，schema 不擦
- *  unknown；execute 的 exec 参数保持可选——测试面单参直调兼容）。 */
+ * 消费字段子面：name/description/parameters/output 收窄为官方类型，schema 不擦
+ * unknown；execute 的 exec 参数保持可选——测试面单参直调兼容）。 */
 export interface ExpertToolDefinition
   extends Pick<
     ToolDefinition,
@@ -87,11 +87,11 @@ export class ExpertToolError extends Error {
 // ---------------------------------------------------------------------------
 
 /** 英文键正则（专家档案键的唯一正本——建档后不可改，文件名同键）。
- *  作者方言字符串无 pattern，方言外校验在执行点用 .test() 前置（写盘前）。 */
+ * 作者方言字符串无 pattern，方言外校验在执行点用 .test() 前置（写盘前）。 */
 const EXPERT_KEY = /^[a-z][a-z0-9-]*$/
 
 // ---------------------------------------------------------------------------
-// recruit_expert（defineTool 迁移样板批——AGENTS §1.10）：入参作者方言、入参类型
+// recruit_expert（defineTool 迁移样板批——AGENTS §）：入参作者方言、入参类型
 // InferArgs；输出 ValueSchemaSpec 方言（成功支顶层严格）、返回类型 InferValue。
 // 方言外约束（正则 / 非空串 / 数组 minItems）在执行点校验（fail-loud ExpertToolError）。
 // ---------------------------------------------------------------------------
@@ -166,7 +166,7 @@ const RECRUIT_OUTPUT_SCHEMA = {
 } as const
 
 /** update 入参 schema（作者方言——defineTool 唯一真源，入参类型由此推导）。
- *  update_expert 与 recruit 同形但无 target——编辑恒写回原层（来源保持），不换层。 */
+ * update_expert 与 recruit 同形但无 target——编辑恒写回原层（来源保持），不换层。 */
 const UPDATE_PARAMETERS = {
   name: {
     type: 'string',
@@ -222,8 +222,8 @@ const UPDATE_OUTPUT_SCHEMA = {
 } as const
 
 /** rename 入参 schema（作者方言）。
- *  rename_expert（同层原子迁移）：from/to 的 EXPERT_KEY 正则闸在执行点前置（写盘前）；
- *  撞名/旧键缺席在处理器内 fail-loud。 */
+ * rename_expert（同层原子迁移）：from/to 的 EXPERT_KEY 正则闸在执行点前置（写盘前）；
+ * 撞名/旧键缺席在处理器内 fail-loud。 */
 const RENAME_PARAMETERS = {
   from: {
     type: 'string',
@@ -285,7 +285,7 @@ const DISABLE_OUTPUT_SCHEMA = {
 } as const
 
 // ---------------------------------------------------------------------------
-// list 三员（取数面）——defineTool 迁移（AGENTS §1.10）：无入参（parameters 空
+// list 三员（取数面）——defineTool 迁移（AGENTS §）：无入参（parameters 空
 // 映射）；输出 ValueSchemaSpec 方言（成功支顶层严格、行对象嵌套开放 additionalProperties:
 // true）；返回类型 InferValue。list_experts 返回体恒不含禁用专家（用户裁决：禁用项对
 // 取用面不可见）。list_tools / list_skills（猎头核销 recruit/update 白名单键名的取数面）：
@@ -318,7 +318,7 @@ const LIST_EXPERTS_OUTPUT_SCHEMA = {
 
 type ListExpertsValue = InferValue<typeof LIST_EXPERTS_OUTPUT_SCHEMA>
 
-/** list_tools 输出 schema（行对象嵌套开放；source = 条目级来源，bug c19eb719 增量字段）。 */
+/** list_tools 输出 schema（行对象嵌套开放；source = 条目级来源，增量字段）。 */
 const LIST_TOOLS_OUTPUT_SCHEMA = {
   type: 'object',
   additionalProperties: false,
@@ -369,15 +369,15 @@ type ListSkillsValue = InferValue<typeof LIST_SKILLS_OUTPUT_SCHEMA>
 export type SkillsListFace = Pick<SkillRegistry, 'list'>
 
 // ToolsSchemasReader / AgentPresetsFace / CatalogEntry / unionAcrossPresets：
-// 工具注册面投影族单源（bug a5b12254 集中化——contracts tool-projection.ts；
+// 工具注册面投影族单源（集中化——contracts tool-projection.ts；
 // 此处仅保留包域富面消费壳）。
 
-/** 白名单求交探针工厂（bug e3b045dc；薄壳——bug a5b12254 集中化）：无参 schemas()
- *  是 ScopedLayers global 单层投影——官方模型工具装在 preset scope 层，恰好只剩本插件
- *  expert 域工具 → 档案白名单求交空集炸委派。探针接全模式并集面（contracts
- *  createUnionToolNamesProbe）：global 视图先入 ∪ 逐 preset acquireScope 租约内 scope
- *  视图。消费点现查禁 memoize（AGENTS 1.6）；agentPresets/schemas 缺席 fail-soft 降级
- *  （global 层名或空数组——compose 侧空集 = 不裁剪）。 */
+/** 白名单求交探针工厂（；薄壳——集中化）：无参 schemas()
+ * 是 ScopedLayers global 单层投影——官方模型工具装在 preset scope 层，恰好只剩本插件
+ * expert 域工具 → 档案白名单求交空集炸委派。探针接全模式并集面（contracts
+ * createUnionToolNamesProbe）：global 视图先入 ∪ 逐 preset acquireScope 租约内 scope
+ * 视图。消费点现查禁 memoize（AGENTS ）；agentPresets/schemas 缺席 fail-soft 降级
+ * （global 层名或空数组——compose 侧空集 = 不裁剪）。 */
 export function createKnownToolsProbe(
   toolsSchemas: ToolsSchemasReader,
   agentPresets: () => AgentPresetsFace | undefined,
@@ -386,8 +386,8 @@ export function createKnownToolsProbe(
   return async () => (await probe()) ?? []
 }
 
-/** 工具目录全模式并集（bug c19eb719 共用取数面）：list_tools 工具与 candidates 读口
- *  同源同形；全局视图缺席（tools 面缺席）= undefined（调用方按目录缺席降级）。 */
+/** 工具目录全模式并集（共用取数面）：list_tools 工具与 candidates 读口
+ * 同源同形；全局视图缺席（tools 面缺席）= undefined（调用方按目录缺席降级）。 */
 export async function unionToolsCatalog(
   read: ToolsSchemasReader,
   agentPresets: AgentPresetsFace | undefined,
@@ -402,8 +402,8 @@ export async function unionToolsCatalog(
 }
 
 /** 技能目录全模式并集（同 unionToolsCatalog——SkillRegistry 同为 global+preset 分层，
- *  官方源码核销 dsh-skill lib/types/index.d.ts:214-224/263-266）；全局层读取失败
- *  = undefined（调用方按目录缺席降级）。 */
+ * 官方源码核销 dsh-skill lib/types/index.d.ts/263-266）；全局层读取失败
+ * = undefined（调用方按目录缺席降级）。 */
 export async function unionSkillsCatalog(
   face: SkillsListFace,
   agentPresets: AgentPresetsFace | undefined,
@@ -472,15 +472,15 @@ export interface ExpertToolsDeps {
   /** 可写 user 层专家目录（recruit/update 落盘点；返回绝对路径）。 */
   readonly userRoot: () => string
   /** 可写 project 层 experts 目录（recruit target="project" 落盘点；
-   *  返回 null = 宿主 cwd 非项目根（打包形态）——project 目标不可用。 */
+   * 返回 null = 宿主 cwd 非项目根（打包形态）——project 目标不可用。 */
   readonly projectRoot?: () => string | null
   /** 工具目录读取函数（ToolRuntime.schemas() 全局视图；缺席 fail-soft）。 */
   readonly toolsSchemas?: ToolsSchemasReader
   /** 技能目录读取函数（每次 execute 现查返回 skills face——跨插件服务不 memoize；
-   *  必要依赖硬声明，缺席判定/形状校验整支删）。 */
+   * 必要依赖硬声明，缺席判定/形状校验整支删）。 */
   readonly skills: () => SkillsListFace
   /** 官方 agentPresets 服务取数面（每次 execute 现查——全模式并集枚举缝；
-   *  必要依赖硬声明，缺席判定整支删）。 */
+   * 必要依赖硬声明，缺席判定整支删）。 */
   readonly agentPresets: () => AgentPresetsFace
 }
 
@@ -636,8 +636,8 @@ function createRenameTool(deps: ExpertToolsDeps): ExpertToolDefinition {
       // 迁移语义按 origin 分层（与面板 update 来源保持裁决同则）：
       // - project → projectRoot 落点（缺席报错），user → userRoot：删旧迁新（同层原子迁移）；
       // - plugin → 真遮蔽迁移：以 plugin 层原档案（registry 定位的 sourcePath，非 userRoot
-      //   拼接）为内容源，新键写 user 层——内置只读文件零触碰、无删除动作，刷新后新键
-      //   遮蔽 plugin 旧键（bug 0a295590）。
+      // 拼接）为内容源，新键写 user 层——内置只读文件零触碰、无删除动作，刷新后新键
+      // 遮蔽 plugin 旧键（。
       const entry = registry
         .list({ includeDisabled: true })
         .find((e) => e.name === p.from)
@@ -802,7 +802,7 @@ function createListToolsTool(deps: ExpertToolsDeps): ExpertToolDefinition {
       if (read === undefined) {
         return { tools: [], note: 'tools catalog absent' }
       }
-      // 全模式并集（bug 6337a936；共用取数面 unionToolsCatalog——candidates 读口同源，bug c19eb719）
+      // 全模式并集（；共用取数面 unionToolsCatalog——candidates 读口同源，
       const union = await unionToolsCatalog(read, deps.agentPresets())
       if (union === undefined) {
         return { tools: [], note: 'tools catalog absent' }
@@ -842,8 +842,8 @@ function createListSkillsTool(deps: ExpertToolsDeps): ExpertToolDefinition {
       },
     },
     async execute(): Promise<ListSkillsValue> {
-      const face = deps.skills() // 调用点现查（AGENTS 1.6——检测结果不 memoize）
-      // 全模式并集（bug 6337a936；共用取数面 unionSkillsCatalog——candidates 读口同源，bug c19eb719）
+      const face = deps.skills() // 调用点现查（AGENTS ——检测结果不 memoize）
+      // 全模式并集（；共用取数面 unionSkillsCatalog——candidates 读口同源，
       const union = await unionSkillsCatalog(face, deps.agentPresets())
       if (union === undefined) {
         return { skills: [], note: 'skills service unavailable' }
@@ -892,7 +892,7 @@ function readExisting(file: string): string {
 }
 
 // ---------------------------------------------------------------------------
-// 注册缝未知键丢弃包装（tool-contract-m5 §2——九员注册入口共用）：按工具自身
+// 注册缝未知键丢弃包装（九员注册入口共用）：按工具自身
 // parameters.properties 已声明的属性名过滤入参对象根，未声明键移除后传内层；含未知键的
 // 调用不拒绝（入参根放开，spec 已裁决）。非对象根（含数组）原样透传（前置校验面语义
 // 不变——ToolArgsError 仍由 defineTool 官方前置校验抛）。判据对九员成立：全部经
@@ -926,7 +926,7 @@ export function withUnknownKeyDrop<D extends ExpertToolDefinition>(
 }
 
 /** 注册 8 枚管理/取数 tool（官方 register 正门——插件宿主半 apply 内全局调用，D1）。
- *  注册缝套未知键丢弃包装（withUnknownKeyDrop——丢弃层即注册链最外层）。 */
+ * 注册缝套未知键丢弃包装（withUnknownKeyDrop——丢弃层即注册链最外层）。 */
 export function registerExpertTools(
   registryFace: ToolRegisterFace,
   deps: ExpertToolsDeps,

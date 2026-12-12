@@ -107,7 +107,7 @@ export type ExpertEntry = ExpertRecord & {
 }
 
 /**
- * 展示层全层条目（1.60 用户裁决：同名专家 UI 全层聚组展示）：ExpertEntry +
+ * 展示层全层条目（用户裁决：同名专家 UI 全层聚组展示）：ExpertEntry +
  * effective 位——true = 该键遮蔽胜出层（取用即它）；false = 被遮蔽层（只读展示）。
  * 仅面板 list 路由消费；取用语义（get/compose/启停）零改动。
  */
@@ -125,7 +125,7 @@ export interface ExpertsService {
   registerRoot(ctx: Context, dir: string, pluginName?: string): void
   /**
    * 启停切换（工作区隔离由 state 层承担，AD2）；对不存在键 fail-loud。
-   * bug 950b845c：Dialog 面已退役此径（启停写 experts.<实例ID>.disabled 位——来源级，
+   * Dialog 面已不消费此径（启停写 experts.<实例ID>.disabled 位——来源级，
    * settings revisioned 缝）；现役消费方 = enable_expert/disable_expert 工具。
    */
   setEnabled(key: string, enabled: boolean): Promise<void>
@@ -261,7 +261,7 @@ export class ExpertsRegistry implements ExpertsService {
   }
 
   /**
-   * 展示层全层列表（1.60 用户裁决）：同键返回全部层条目（effective 位标记遮蔽
+   * 展示层全层列表（用户裁决）：同键返回全部层条目（effective 位标记遮蔽
    * 胜出层），供面板聚组对比。语义：
    * - 生效条目沿用 list 启停可见性（禁用默认不可见，includeDisabled 显式开启才含）；
    * - 被遮蔽条目恒在场（展示层全量；只读——无任何取用/操作语义附丽）；
@@ -311,7 +311,7 @@ export class ExpertsRegistry implements ExpertsService {
 
   /**
    * registerRoot(ctx, dir, pluginName?)：ctx 为调用方上下文（§7 签名正本，本层不消费）。
-   * 幂等键 = pluginName + resolve 归一化目录（M2 experts 事件化）：同一声明方对同一目录
+   * 幂等键 = pluginName + resolve 归一化目录（ experts 事件化）：同一声明方对同一目录
    * 的重复登记短路；两个插件声明同一目录各登记一条（spec 裁决明文接受）。
    */
   registerRoot(_ctx: Context, dir: string, pluginName?: string): void {
@@ -373,7 +373,7 @@ function orderScanRoots(roots: readonly ExpertRoot[]): ExpertRoot[] {
 }
 
 /**
- * 档案工具清单并入内置查询集（用户裁决 2026-12-06，查询类工具所有专家一律自带）：
+ * 档案工具清单并入内置查询集（用户裁决，查询类工具所有专家一律自带）：
  * 保持档案原序，档案未写的内置项按内置集定义序追加，去重。清单正本 = lib-api
  * EXPERT_BUILTIN_QUERY_TOOLS；档案非空校验在此之前已做。
  */
@@ -389,12 +389,12 @@ function withExpertBuiltinQueryTools(tools: readonly string[]): string[] {
  * ScannedExpert → ExpertEntry（附加 enabled + instanceId；sourcePath 透传为条目身份键），
  * 并叠加 experts 配置条目（proposal D7 / verification V1·V5 收口）：
  * - tools/skills：条目在场即换源，缺席回落档案（过滤语义换源；管线必备并集保底由
- *   消费侧承担——plugin-forge deriveWorkerToolFilter 单源）；
+ * 消费侧承担——plugin-forge deriveWorkerToolFilter 单源）；
  * - provider/model：优先级链折叠——① experts 条目 agentOptions（整组同给同缺；仅配
- *   model/provider 时该位并入基座，V1-EX1）> ② 档案 provider+model 成对 > ③
- *   defaultAgentOptions（基座）；
+ * model/provider 时该位并入基座，V1-EX1）> ② 档案 provider+model 成对 > ③
+ * defaultAgentOptions（基座）；
  * - reasoning：① 条目 reasoning > ② 档案 frontmatter > ③ defaultAgentOptions.reasoning
- *   > 缺省不下发。
+ * > 缺省不下发。
  */
 function buildEntry(
   scanned: ExpertSnapshot['experts'] extends ReadonlyMap<string, infer V>
@@ -404,7 +404,7 @@ function buildEntry(
   cfgEntry?: ExpertConfigEntry,
   defaults?: ExpertAgentOptionsConfig,
 ): ExpertEntry {
-  // 基座 = ② 档案成对（整组语义，a599db30），不成对回落 ③ defaultAgentOptions；
+  // 基座 = ② 档案成对（整组语义，），不成对回落 ③ defaultAgentOptions；
   // 档案单边位（不成对）保留为末位回退（既有裸透传行为——无配置时零变化）。
   const profilePaired =
     scanned.provider !== undefined && scanned.model !== undefined
@@ -423,7 +423,7 @@ function buildEntry(
     title: scanned.title,
     description: scanned.description,
     personaMd: scanned.personaMd,
-    // 所见即所得（用户裁决 2026-12-06）：查询类工具所有专家一律自带——登记时并入，不分档案层；
+    // 所见即所得（用户裁决）：查询类工具所有专家一律自带——登记时并入，不分档案层；
     // 展示面（list_experts）与派发面（白名单求交）读同一份并集，档案不再逐份手写这些名。
     tools: withExpertBuiltinQueryTools(cfgEntry?.tools ?? scanned.tools),
     skills: cfgEntry?.skills ?? scanned.skills,

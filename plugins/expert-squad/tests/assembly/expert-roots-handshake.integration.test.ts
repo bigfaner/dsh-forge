@@ -1,8 +1,8 @@
-// 双向握手集成（M2 experts 事件化——spec AC）：
-//   ① 声明方（forge 真模块）先装载与 expert-squad 先装载两种顺序下档案都登记成功；
-//   ② 同一声明方对同一目录的重复声明只登记一次（幂等）；
-//   ③ expert-profile-query / expert-list-query 应答面：键存在回档案、键不存在
-//      { miss:'not-found' }、清单回键与标题清单。
+// 双向握手集成（ experts 事件化——spec AC）：
+// ① 声明方（forge 真模块）先装载与 expert-squad 先装载两种顺序下档案都登记成功；
+// ② 同一声明方对同一目录的重复声明只登记一次（幂等）；
+// ③ expert-profile-query / expert-list-query 应答面：键存在回档案、键不存在
+// { miss:'not-found' }、清单回键与标题清单。
 // 机械：forge 声明方真模块 + expert-squad 真装配（expertSquadPlugin）在同一 fake 事件
 // 总线上对接（emit = serial 同形——同步派发、取首个非空应答；on 挂接）。登记真值断言
 // = experts 服务 list 的 instanceId（`@dsh-forge/forge#键`——插件名登记证据）+

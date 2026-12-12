@@ -1,5 +1,5 @@
 // forge:commander 段契约（prompt-consolidation design 4.2 自 task-loop 迁入——注册面同体、
-// 行为零变化，正文换 prompts/commander.md 构建期内联正本；experts 条件锚按 AGENTS 1.6
+// 行为零变化，正文换 prompts/commander.md 构建期内联正本；experts 条件锚按 AGENTS
 // 可选消费配方续用）。
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'

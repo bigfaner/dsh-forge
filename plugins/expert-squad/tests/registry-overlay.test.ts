@@ -1,4 +1,4 @@
-// 配置模型与服务取用面单测（proposal expert-squad-default-routing 1.1 / verification V1/V2/V5 收口）：
+// 配置模型与服务取用面单测（verification V1/V2/V5 收口）：
 // 实例 ID 生成与透出（layer: 前缀 / 插件名前缀）、experts 配置叠加（agentOptions 整组
 // 同给同缺、tools/skills 换源、reasoning 三级链）、disabled 禁用判定、悬空键诊断日志。
 
@@ -260,7 +260,7 @@ describe('experts 配置叠加：get() 返回前生效', () => {
       },
     })
     const entry = reg.get('code-reviewer')
-    // 生效名单 = 条目 tools ∪ 内置查询集（用户裁决 2026-12-06——查询类工具所有专家自带）
+    // 生效名单 = 条目 tools ∪ 内置查询集（用户裁决——查询类工具所有专家自带）
     expect(entry.tools).toEqual(['read', 'grep', ...EXPERT_BUILTIN_QUERY_TOOLS])
     expect(entry.skills).toEqual(['review'])
   })

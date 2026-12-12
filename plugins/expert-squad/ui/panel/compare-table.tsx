@@ -1,6 +1,6 @@
-// panel/compare-table —— 两两对比表（1.61 裁决③⑥；差异承载面裁决 2026-10-26）：
+// panel/compare-table —— 两两对比表（裁决③⑥；差异承载面裁决）：
 // 生效卡 vs 单一对比对象的字段对齐表（差异格 warn 高亮），唯一消费面 = 详情 Dialog
-// 对比态（聚组内联对比退役——点被遮蔽行直开 Dialog 对比）。
+// 对比态（点被遮蔽行直开 Dialog 对比）。
 // 去外边框（Dialog body 已有容器框架）；差异格高亮增强（warn 底 + 主标签色）。
 
 import { useState, type ReactNode } from 'react'
@@ -69,7 +69,7 @@ export function PairCompareTable({
                 <span className="eff-badge">生效</span>
               </th>
               <th className="cmp-tgt">
-                {/* bug f4020406 ③：右列表头补传 projectName——project 被遮蔽时与左列具名一致 */}
+                {/* ③：右列表头补传 projectName——project 被遮蔽时与左列具名一致 */}
                 <span className={`origin-badge origin-${shadow.origin}`}>
                   {originLabel(shadow.origin, projectName)}
                 </span>

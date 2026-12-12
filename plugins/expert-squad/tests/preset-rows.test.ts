@@ -1,15 +1,15 @@
-// preset-rows —— 专家档案 → agentPreset 行（官方正本核销 2026-11 fix-1；2026-11-25 白名单
+// preset-rows —— 专家档案 → agentPreset 行（官方正本核销 2026-11 ；2026-11-25 白名单
 // 落点迁 agent/created）：persona/工具行的注入通道 = agentPreset（subagent Child presets：
 // in-process spawn 接受独立 agentPreset；preset 承载 = tools + prompt sections 声明式组合，
 // agent-preset-registry README）。程序化注册正门 = AgentPresetRegistry.register(PresetDefinition)
 // （definition.d.ts——declaring plugin owns the disposer）。本面钉住：
-//   ① preset 行构造：id = 档案键原样（用户裁定 2026-11-24 移除 expert- 前缀）；persona =
-//      dsh-persona 行 prefix（人设全文合成）；其后为模型工具行全集（tool-rows.ts 常量）——
-//      白名单不在 preset 内落（preset scope 内 restrict 掩不到同层工具行）。
-//   ② 装载期批量预注册 + 增删同步（ExpertPresetSync）：同指纹跳过、内容变更换代
-//      （dispose 旧 + register 新）、撤销/禁用撤行、注册失败 diag warn 不炸同步。
-//   ③ 白名单台账：reconcile 期求交存 LiveRow.allow，allowOf(key) 供 agent/created 监听器
-//      同步读（监听器内不可 await——rejection 致宿主 fatal）。
+// ① preset 行构造：id = 档案键原样（用户裁定移除 expert- 前缀）；persona =
+// dsh-persona 行 prefix（人设全文合成）；其后为模型工具行全集（tool-rows.ts 常量）——
+// 白名单不在 preset 内落（preset scope 内 restrict 掩不到同层工具行）。
+// ② 装载期批量预注册 + 增删同步（ExpertPresetSync）：同指纹跳过、内容变更换代
+// （dispose 旧 + register 新）、撤销/禁用撤行、注册失败 diag warn 不炸同步。
+// ③ 白名单台账：reconcile 期求交存 LiveRow.allow，allowOf(key) 供 agent/created 监听器
+// 同步读（监听器内不可 await——rejection 致宿主 fatal）。
 
 import { describe, expect, it, vi } from 'vitest'
 import type { PresetDefinition } from '@deepseek-ai/dsh-agent-preset-registry'
@@ -144,11 +144,9 @@ describe('buildExpertPresetDefinition', () => {
     }
   })
 })
-
 // ---------------------------------------------------------------------------
 // ExpertPresetSync：装载期批量预注册 + 增删同步
 // ---------------------------------------------------------------------------
-
 describe('ExpertPresetSync.syncFrom', () => {
   it('装载期批量预注册：每位启用专家一行（register 按档案键幂等位）', async () => {
     const { sync, presets } = makeSync()
@@ -162,7 +160,6 @@ describe('ExpertPresetSync.syncFrom', () => {
       'merge-planner',
     ])
   })
-
   it('同指纹再同步零重注册（幂等短路）', async () => {
     const { sync, presets } = makeSync()
     const registry = makeService([baseEntry])
@@ -170,10 +167,9 @@ describe('ExpertPresetSync.syncFrom', () => {
     await sync.syncFrom(registry)
     expect(presets.registered).toHaveLength(1)
   })
-
   it('档案内容变更 = 换代：dispose 旧行 + register 新行', async () => {
     const { sync, presets } = makeSync()
-    const entry = { ...baseEntry } // 拷贝——防 title 改写污染共享 baseEntry
+    const entry = { ...baseEntry } // 拷贝——防 title 覆写污染共享 baseEntry
     const registry = makeService([entry])
     await sync.syncFrom(registry)
     entry.title = '首席评审'
@@ -182,7 +178,6 @@ describe('ExpertPresetSync.syncFrom', () => {
     expect(presets.registered).toHaveLength(2)
     expect(presets.registered[1]!.name).toBe('首席评审')
   })
-
   it('仅工具声明变更也换代（allow 进指纹——否则加 pwsh 不生效）', async () => {
     const { sync, presets } = makeSync({
       knownTools: () => ['read', 'grep', 'pwsh'],
@@ -197,7 +192,6 @@ describe('ExpertPresetSync.syncFrom', () => {
     expect(presets.disposed).toEqual(['code-reviewer'])
     expect(sync.allowOf('code-reviewer')).toEqual(['read', 'grep', 'pwsh'])
   })
-
   it('禁用/移除专家 = 撤行（dispose；不阻载同步）', async () => {
     const { sync, presets } = makeSync()
     const entries = [baseEntry]
@@ -208,7 +202,6 @@ describe('ExpertPresetSync.syncFrom', () => {
     expect(presets.disposed).toEqual(['code-reviewer'])
     expect(presets.registered).toHaveLength(1)
   })
-
   it('注册失败 = diag warn + 不炸同步（后续专家照常注册、不阻载；失败者不进台账）', async () => {
     diag.mockClear()
     const { sync, presets } = makeSync()
@@ -226,7 +219,6 @@ describe('ExpertPresetSync.syncFrom', () => {
     expect(presets.registered.map((d) => d.id)).toContain('merge-planner')
     expect(sync.allowOf('code-reviewer')).toBeUndefined()
   })
-
   it('白名单求交：可信探针剔除未知名；解析空集 = warn 跳过不注册', async () => {
     diag.mockClear()
     const { sync, presets } = makeSync({ knownTools: () => ['read'] })
@@ -244,7 +236,6 @@ describe('ExpertPresetSync.syncFrom', () => {
       expect.stringContaining('no-tools'),
     )
   })
-
   it('allowOf：非专家键 / 未注册 / undefined 入参 → undefined（监听器据此零动作）', async () => {
     const { sync } = makeSync()
     await sync.syncFrom(makeService([baseEntry]))
@@ -253,7 +244,6 @@ describe('ExpertPresetSync.syncFrom', () => {
     expect(sync.allowOf(undefined)).toBeUndefined()
     expect(sync.allowOf('code-reviewer')).toEqual(['read', 'grep'])
   })
-
   it('disposeAll 撤全部行并清台账（插件卸载级联）', async () => {
     const { sync, presets } = makeSync()
     await sync.syncFrom(makeService([baseEntry]))

@@ -1,8 +1,8 @@
-// dispatch/dispatch —— 通道一委派工具 delegate_expert（fix-1 agentPreset 通道重
+// dispatch/dispatch —— 通道一委派工具 delegate_expert（ agentPreset 通道重
 // 设计）：组装内核（compose.ts）→ 官方 ctx.subagents.startActivation 正门
 // （dsh-subagent 0.2.2-rc.1——startContinuable/ContinuableStartSpec 已移除，
 // SubagentStartRequest.persona/toolFilter 字段同步移除）。专家 persona 与工具
-// 白名单的注入通道 = request.agentPreset（官方正本核销：subagent README:63-65
+// 白名单的注入通道 = request.agentPreset（官方正本核销：subagent README
 // Child presets 段——in-process spawn 接受独立 agentPreset，无选择继承父组合；
 // preset 承载 = tools + prompt sections 声明式组合，agent-preset-registry README；
 // preset 行由 host/preset-rows.ts 装载期批量预注册 + 增删同步）。
@@ -113,7 +113,7 @@ export class ExpertRunPanelState {
     // 候选 b 接入点（本卡不实现）：stopReason === 'error' 且 errorCode 为限流类时，
     // 可经 startActivation 正门受限重派（30/60/120 秒退避、至多 2 次、重派去重）。
     // 前提 = 并发预算联动先落地（AGENTS §4 并行上限 3 无共享计数），否则限流尖峰下
-    // 重派是负优化——见 .forge/probes/819ea945-*/modeling-report.md §3/§4。
+    // 重派是负优化——见 .forge/probes/-*/modeling-report.md §3/§4。
     this.runs.set(childId, {
       ...hit,
       stopReason,
@@ -263,8 +263,8 @@ interface DelegateToolDeps {
   readonly panel: ExpertRunPanelState
   /** 派发 provider 名（in-process 才支持 agentPreset——派发面由装配钉死）。 */
   readonly provider: string
-  /** preset 在场探针（可用 preset id 名册，每派发现调禁 memoize——AGENTS 1.6）；
-   *  缺席 = 无校验直派（agentPreset 恒携带，官方启动时对未知 id fail-loud）。 */
+  /** preset 在场探针（可用 preset id 名册，每派发现调禁 memoize——AGENTS ）；
+   * 缺席 = 无校验直派（agentPreset 恒携带，官方启动时对未知 id fail-loud）。 */
   readonly presetProbe?: PresetProbe
   /** 诊断发射面（preset 缺席降级 warn——AGENTS §7 不静默）；缺席 = 降级仅结果面明示。 */
   readonly diag?: DiagEmit
@@ -376,7 +376,7 @@ export function createDelegateExpertTool(
 }
 
 /** 注册 delegate_expert（官方 tools.register 正门——插件宿主半 apply 内全局调用，D1）。
- *  注册缝套未知键丢弃包装（withUnknownKeyDrop——丢弃层即注册链最外层）。 */
+ * 注册缝套未知键丢弃包装（withUnknownKeyDrop——丢弃层即注册链最外层）。 */
 export function registerDelegateExpertTool(
   registryFace: ToolRegisterFace,
   deps: DelegateToolDeps,

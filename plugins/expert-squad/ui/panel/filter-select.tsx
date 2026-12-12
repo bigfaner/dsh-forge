@@ -1,4 +1,4 @@
-// panel/filter-select —— 头部筛选单选下拉（native <select> 退役——官方 select 组件不在
+// panel/filter-select —— 头部筛选单选下拉（官方 select 组件不在
 // 插件 classic-script 外置表，面板内已批准的 msel 视觉词汇统一承载：box + caret + fixed
 // 视口锚定菜单 + 外点收起）。交互纯决策复用 detail-dialog 既有导出（attachMselCollapse /
 // mselMenuPlacement / mselMenuStyleEqual——单点正本零复制）。

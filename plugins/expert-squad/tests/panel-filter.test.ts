@@ -1,4 +1,4 @@
-// panel/filter 纯逻辑单测（ui-design F1）：搜索即时过滤（名称/英文标识/技能）、
+// panel/filter 纯逻辑单测（ui-design ）：搜索即时过滤（名称/英文标识/技能）、
 // 状态过滤（全部/启用/禁用）、页脚计数文案、人设摘要降级为纯文本、更新时间标签。
 
 import { describe, expect, it } from 'vitest'

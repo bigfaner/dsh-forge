@@ -1,4 +1,4 @@
-// panel 样式令牌守门（fix-14）：错误态令牌必须用官方正名 --dsw-alias-state-error-primary
+// panel 样式令牌守门：错误态令牌必须用官方正名 --dsw-alias-state-error-primary
 //（全仓 126 处正名先例），禁用不存在的 --dsw-alias-state-danger-primary——var() 无效
 // 回落继承色，错误态文本双主题呈灰而非 Error 红。
 

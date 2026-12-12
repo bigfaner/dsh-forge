@@ -8,10 +8,10 @@
 import type { DiagEmit } from '../registry.js'
 import { COMMANDER_MD } from './prompts.js'
 
-/** 段名（expert-squad-forge-2 提案：forge:commander） */
+/** 段名（forge:commander） */
 export const FORGE_COMMANDER_SECTION_NAME = 'forge:commander'
 
-/** 段序（prompt-consolidation 段序表：540——expert-squad 归属位） */
+/** 段序（540——expert-squad 归属位） */
 export const FORGE_COMMANDER_SECTION_ORDER = 540
 
 /** 官方 AssembleContext 运行期子面（结构收窄——header.origin === 'subagent' 识别子会话装配） */
@@ -39,7 +39,7 @@ export function renderCommanderSection(): string {
 }
 
 /**
- * forge:commander 段 text 回调体（experts 条件锚按 AGENTS 1.6 可选消费配方：
+ * forge:commander 段 text 回调体（experts 条件锚按 AGENTS 可选消费配方：
  * expertsServicePresent 为每次 text 求值期现查缝——检测结果永不缓存；子会话装配判据
  * isSubagentAssembly 同源；空串 = 官方 dsh-system-prompt 对空串 section 整体过滤）。
  */
@@ -53,7 +53,7 @@ export function commanderSectionText(
 }
 
 /**
- * experts 在场性翻转沿观察（只观察不改写现查结果——在场性仍每次求值期现查，留存的
+ * experts 在场性翻转沿观察（只观察不覆写现查结果——在场性仍每次求值期现查，留存的
  * 仅上一次的布尔值用于识别翻转）：在场 → 缺席 时调 onDropped（异常卸载信号留痕）；
  * 缺席 → 在场 与 初次求值不通知。
  */
@@ -71,8 +71,8 @@ export function watchExpertsPresence(
 }
 
 /**
- * 子会话装配单点判据（prompt-scoping-and-desc-trim/1.2 同源判据——随段归属迁入本插件；
- * 各插件保留本插件内单点副本，插件间不互相 import 判据——AGENTS 1.3 无插件间依赖）。
+ * 子会话装配单点判据（prompt-scoping-and-desc-trim/ 同源判据——随段归属迁入本插件；
+ * 各插件保留本插件内单点副本，插件间不互相 import 判据——AGENTS 无插件间依赖）。
  */
 export function isSubagentAssembly(
   context: ForgeAssembleContext | undefined,
@@ -83,7 +83,7 @@ export function isSubagentAssembly(
 /**
  * forge:commander 段注册（经官方 ctx.systemPrompt.section 正门，order = 段序表 540）：
  * text 每次求值期经 commanderSectionText 求值——experts 在场性经 expertsPresent 缝现查
- * （惰性 + try/catch，检测结果永不缓存——AGENTS 1.6：同会话 experts 先在场后缺席 =
+ * （惰性 + try/catch，检测结果永不缓存——AGENTS ：同会话 experts 先在场后缺席 =
  * 先全文后空串）；子会话装配 = 空串。注册抛错 = 零注册 fail-soft + warn 留痕不阻载。
  * @returns 注销器（未注册时 no-op）——并入插件 disposer。
  */

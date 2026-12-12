@@ -1,11 +1,11 @@
-// 真 cordis 契约测试（M2 dirKeys 握手——bug 83729990 修复后的事件化钉）：
+// 真 cordis 契约测试（ dirKeys 握手——修复后的事件化钉）：
 // 用真实 @deepseek-ai/cordis 包经 ctx.plugin 装载真实 expertSquadPlugin（生产 loader
 // 同型：inject 五服务硬声明 + async apply + Config schema），钉三条：
-//   a) 装载完成后 forge/dir-keys-declared 广播到达（declarer = @dsh-forge/expert-squad，
-//      entries = 登记对象本体——条目形状 Record<目录键, ForgeDirEntry> 受检）；
-//   b) forge/dir-keys-request 请求 → 补发监听幂等重发声明（消费方后装顺序收敛径）；
-//   c) fiber 卸载函数真实执行时广播 forge/dir-keys-withdrawn（撤回只在卸载时发出——
-//      bug 83729990 教训承继：绝不在 apply 当场发出），卸载后补发监听级联摘除。
+// a) 装载完成后 forge/dir-keys-declared 广播到达（declarer = @dsh-forge/expert-squad，
+// entries = 登记对象本体——条目形状 Record<目录键, ForgeDirEntry> 受检）；
+// b) forge/dir-keys-request 请求 → 补发监听幂等重发声明（消费方后装顺序收敛径）；
+// c) fiber 卸载函数真实执行时广播 forge/dir-keys-withdrawn（撤回只在卸载时发出——
+// 教训承继：绝不在 apply 当场发出），卸载后补发监听级联摘除。
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   Context,
@@ -91,7 +91,7 @@ describe('真装载 + dirKeys 握手事件（bug 83729990 修复后的事件化�
         'forge.home': 'X:\\home',
       }),
     ).toBe('X:\\home\\experts')
-    // 撤回不在 apply 当场发出（bug 83729990 教训承继）
+    // 撤回不在 apply 当场发出（教训承继）
     expect(events.some((e) => e.kind === 'withdrawn')).toBe(false)
     // 请求 → 补发（消费方后装顺序的收敛径——补发为再次 declared）
     events.length = 0
