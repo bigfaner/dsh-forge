@@ -1,8 +1,10 @@
 // 键位源 + mention 菜单态守卫（键位接线与守卫归插件域）：
 //   ① 菜单开合态官方服务面：`ctx.get('inputTriggers')`（InputTriggerServiceContract，
-//     dsh-client-ui-input-trigger/client 公开导出）——`sessionOf(binding.ctx).launcher`
-//     的 ObservableSnapshot<string|null> 即菜单开合态（非 null = 触发菜单开）；
-//     sessionOf 在无 retained scope 时抛错、服务缺席 = undefined，均回落 DOM 降级。
+//     dsh-client-ui-input-trigger/client 公开导出）——`sessionOf(binding.ctx)` 的
+//     `menu.getSnapshot().open` 承载触发式菜单（键入 / @ 走 track 路径）真开合态，
+//     `launcher.getSnapshot()` 仅承载程序化 toggleSource 打开的菜单（typed 菜单
+//     每次都清空 launcher）；两者任一开 = 菜单开。sessionOf 在无 retained scope
+//     时抛错、服务缺席 = undefined，均回落 DOM 降级。
 //   ② DOM 降级面（dsh-client-ui-commands）：候选菜单弹层 = role="listbox" 容器 +
 //     role="option" 行——pin 选择器 + option 结构要求即漂移守卫：读不到/结构不认识
 //     一律判 false 不拦键（宁可历史失灵不可吞菜单导航）。
@@ -28,9 +30,10 @@ export interface ForgeComposerSelection {
 
 /**
  * 官方服务面菜单开合判定（守卫第一优先）：每次消费点现查 `inputTriggers` 服务，
- * 经会话绑定上下文寻址 `sessionOf(actx).launcher.getSnapshot()`——非 null = 触发
- * 菜单开（slash/mention 共用弹层壳）；null = 关。服务缺席 / 会话绑定缺席 /
- * sessionOf 抛错（无 retained scope）= DOM 降级面接管。
+ * 经会话绑定上下文寻址 `sessionOf(actx)`，以 `menu.getSnapshot().open`（typed
+ * 触发菜单真开合态）OR `launcher.getSnapshot() !== null`（程序化 toggleSource
+ * 菜单）判开；服务在场的关态继续回落 DOM 兜底，不因 launcher 为 null 短路挡死。
+ * 服务缺席 / 会话绑定缺席 / sessionOf 抛错（无 retained scope）= DOM 降级面接管。
  */
 export function composerMenuGuardOf(
   ctx: Context,
@@ -42,10 +45,13 @@ export function composerMenuGuardOf(
         sessionId as SessionBinding['sessionId'],
       )
       if (binding === undefined) return domMenuPopupOpen(doc)
-      const launcher = ctx
-        .get('inputTriggers', false)
-        ?.sessionOf(binding.ctx).launcher
-      if (launcher !== undefined) return launcher.getSnapshot() !== null
+      const session = ctx.get('inputTriggers', false)?.sessionOf(binding.ctx)
+      if (
+        session !== undefined &&
+        (session.menu.getSnapshot().open ||
+          session.launcher.getSnapshot() !== null)
+      )
+        return true
     } catch {
       // sessionOf 无 retained scope 抛错 / sessions 服务缺席——回落 DOM 判定
     }

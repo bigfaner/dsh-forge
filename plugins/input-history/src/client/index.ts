@@ -157,6 +157,9 @@ function wireSessions(
         if (actx === undefined) return undefined
         return ctx.get('conversation', false)?.input.for(actx)
       }
+      // conversation 缺席（inputOf = undefined）= 降级语义：草稿读空、按行首门
+      // 翻阅（service-lifecycle 集成测试显式断言该形态）——不在此拦截吞键，否则
+      // 降级面历史翻阅整体失灵；setDraft 失败仅冻结翻阅态，同属已断言降级面。
       const draftTextOfActive = (): string => {
         try {
           return inputOf()?.state.getSnapshot().draft ?? ''

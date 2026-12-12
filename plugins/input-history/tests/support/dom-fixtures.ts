@@ -20,6 +20,7 @@ import type {
   InputTriggerController,
   InputTriggerServiceContract,
 } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
+import type { MenuState } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 import type {
   ForgeComposerDomKeyEvent,
   ForgeComposerDomNode,
@@ -278,20 +279,40 @@ export function conversationOf(
   }
 }
 
-interface InputTriggersFixture {
-  registerSource: InputTriggerServiceContract['registerSource']
-  sessionOf(actx: ClientContext): {
-    readonly launcher: InputTriggerController['launcher']
-  }
+interface TriggerSessionFixture {
+  readonly menu: { getSnapshot(): MenuState }
+  readonly launcher: InputTriggerController['launcher']
 }
 
-function triggerControllerOf(
-  id: string,
-  launcherSnapshot: (id: string) => string | null,
-): { readonly launcher: InputTriggerController['launcher'] } {
+interface InputTriggersFixture {
+  registerSource: InputTriggerServiceContract['registerSource']
+  sessionOf(actx: ClientContext): TriggerSessionFixture
+}
+
+export const closedMenuState: MenuState = {
+  open: false,
+  hit: null,
+  generation: 0,
+  groups: [],
+  highlight: null,
+}
+
+export const openMenuState: MenuState = {
+  open: true,
+  hit: null,
+  generation: 1,
+  groups: [],
+  highlight: null,
+}
+
+function triggerSessionOf(
+  launcherSnapshot: string | null,
+  menuState: MenuState,
+): TriggerSessionFixture {
   return {
+    menu: { getSnapshot: () => menuState },
     launcher: {
-      getSnapshot: () => launcherSnapshot(id),
+      getSnapshot: () => launcherSnapshot,
       subscribe: () => () => undefined,
       update: unused,
       set: unused,
@@ -299,8 +320,19 @@ function triggerControllerOf(
   }
 }
 
+export function menuTriggersFixtureOf(
+  menuState: () => MenuState,
+  launcherSnapshot: () => string | null,
+): InputTriggersFixture {
+  return {
+    registerSource: () => () => undefined,
+    sessionOf: () => triggerSessionOf(launcherSnapshot(), menuState()),
+  }
+}
+
 export interface GuardContextOptions {
   readonly launcherSnapshot?: string | null
+  readonly menuOpen?: boolean
   readonly sessionOfThrows?: boolean
 }
 
@@ -346,8 +378,11 @@ export function guardContext(options: GuardContextOptions = {}): ClientContext {
             throw new Error('slash.sessionOf requires a retained Session scope')
           }
         : (actx) =>
-            triggerControllerOf(scopeIdByCtx.get(actx) ?? '', (id) =>
-              id === 's1' ? (options.launcherSnapshot ?? null) : null,
+            triggerSessionOf(
+              scopeIdByCtx.get(actx) === 's1'
+                ? (options.launcherSnapshot ?? null)
+                : null,
+              (options.menuOpen ?? false) ? openMenuState : closedMenuState,
             ),
   }
   ctx.provide('sessions', sessions)
@@ -488,8 +523,11 @@ export function inputHistoryWorld(
     ctx.provide('inputTriggers', {
       registerSource: () => () => undefined,
       sessionOf: (actx) =>
-        triggerControllerOf(scopeIdByCtx.get(actx) ?? '', (id) =>
-          id === 'menu-open' ? 'command' : null,
+        triggerSessionOf(
+          scopeIdByCtx.get(actx) === 'menu-open' ? 'command' : null,
+          scopeIdByCtx.get(actx) === 'menu-open'
+            ? openMenuState
+            : closedMenuState,
         ),
     } satisfies InputTriggersFixture)
 

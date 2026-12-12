@@ -37,6 +37,44 @@ describe('composerMenuGuardOf（官方服务面菜单开合判定）', () => {
     ).toBe(false)
   })
 
+  it('typed 触发菜单形态：menu.open=true 且 launcher=null = 菜单开，按键不转发不吞键', () => {
+    const doc = fakeDoc()
+    const handler = vi.fn()
+    const guard = composerMenuGuardOf(
+      guardContext({ launcherSnapshot: null, menuOpen: true }),
+      doc,
+    )
+    expect(guard('s1')).toBe(true)
+    const dispose = createComposerDomKeySource(doc, () => guard('s1'), handler)
+    const event = doc.dispatch('ArrowUp', editableTarget())
+    expect(handler).not.toHaveBeenCalled()
+    expect(event.prevented).toBe(false)
+    dispose!()
+  })
+
+  it('menu 与 launcher 皆关但 DOM 弹层在场 = 回落 DOM 判定（不短路挡死兜底）', () => {
+    expect(
+      composerMenuGuardOf(
+        guardContext({ launcherSnapshot: null, menuOpen: false }),
+        docWithOptions(1),
+      )('s1'),
+    ).toBe(true)
+  })
+
+  it('真关态：menu.open=false、launcher=null 且无 DOM 弹层 = false（允许历史翻阅）', () => {
+    const doc = fakeDoc()
+    const handler = vi.fn()
+    const guard = composerMenuGuardOf(
+      guardContext({ launcherSnapshot: null, menuOpen: false }),
+      doc,
+    )
+    expect(guard('s1')).toBe(false)
+    const dispose = createComposerDomKeySource(doc, () => guard('s1'), handler)
+    doc.dispatch('ArrowUp', editableTarget())
+    expect(handler).toHaveBeenCalledTimes(1)
+    dispose!()
+  })
+
   it('inputTriggers 服务缺席 = DOM 弹层降级；两径皆不可得 = false', () => {
     expect(composerMenuGuardOf(emptyContext(), docWithOptions(2))('s1')).toBe(
       true,

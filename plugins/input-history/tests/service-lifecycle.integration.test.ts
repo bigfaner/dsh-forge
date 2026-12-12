@@ -9,14 +9,18 @@ import type {
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { InputTriggerController } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 import type { InputTriggerServiceContract } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
+import type { MenuState } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 import inputHistoryClient, {
   wireInputHistoryClient,
 } from '../src/client/index.js'
 import {
+  closedMenuState,
   conversationOf,
   editableTarget,
   emptySessions,
   inputHistoryWorld,
+  menuTriggersFixtureOf,
+  openMenuState,
   setComposerDocument,
 } from './support/dom-fixtures.js'
 import type { FakeComposerDoc } from './support/dom-fixtures.js'
@@ -31,22 +35,16 @@ interface MenuOpenStub {
 interface MenuTriggerFixture {
   registerSource: InputTriggerServiceContract['registerSource']
   sessionOf(actx: ClientContext): {
+    readonly menu: { getSnapshot(): MenuState }
     readonly launcher: InputTriggerController['launcher']
   }
 }
 
 function menuTriggerFixtureOf(menu: MenuOpenStub): MenuTriggerFixture {
-  return {
-    registerSource: () => () => undefined,
-    sessionOf: (_actx: ClientContext) => ({
-      launcher: {
-        getSnapshot: () => (menu.open ? 'command' : null),
-        subscribe: () => () => undefined,
-        update: () => undefined,
-        set: () => undefined,
-      },
-    }),
-  }
+  return menuTriggersFixtureOf(
+    () => (menu.open ? openMenuState : closedMenuState),
+    () => (menu.open ? 'command' : null),
+  )
 }
 
 interface CallCounter {
@@ -148,6 +146,69 @@ describe('inputHistoryClient 静态 inject 装配（真实 cordis Context）', (
       false,
     )
     expect(world.drafts.size).toBe(0)
+    face.dispose()
+  })
+
+  it('typed 触发菜单（menu.open=true 且 launcher=null）：方向键不转发、草稿不清空', () => {
+    const world = inputHistoryWorld({ withTriggers: false })
+    world.setBinding('s1', [{ seq: 1, text: 'kept' }])
+    world.setRetained('s1', 1)
+    world.notifyList()
+    world.ctx.provide(
+      'inputTriggers',
+      menuTriggersFixtureOf(
+        () => openMenuState,
+        () => null,
+      ),
+    )
+    const face = wireInputHistoryClient(world.ctx)
+    expect(face.history?.attachedSession()).toBe('s1')
+    expect(world.doc.dispatch('ArrowUp', editableTarget()).prevented).toBe(
+      false,
+    )
+    expect(world.drafts.size).toBe(0)
+    face.dispose()
+  })
+
+  it('menu 与 launcher 皆关但 DOM 弹层在场：回落 DOM 判定放行（launcher=null 不短路绕过兜底）', () => {
+    const world = inputHistoryWorld({ withTriggers: false })
+    world.setBinding('s1', [{ seq: 1, text: 'kept' }])
+    world.setRetained('s1', 1)
+    world.notifyList()
+    world.ctx.provide(
+      'inputTriggers',
+      menuTriggersFixtureOf(
+        () => closedMenuState,
+        () => null,
+      ),
+    )
+    setComposerDocument(popupComposerDoc(world.doc, 1))
+    const face = wireInputHistoryClient(world.ctx)
+    expect(world.doc.dispatch('ArrowUp', editableTarget()).prevented).toBe(
+      false,
+    )
+    expect(world.doc.dispatch('ArrowDown', editableTarget()).prevented).toBe(
+      false,
+    )
+    expect(world.drafts.size).toBe(0)
+    face.dispose()
+  })
+
+  it('真关态（menu 关 + launcher null + 无 DOM 弹层）：方向键正常翻阅历史', () => {
+    const world = inputHistoryWorld({ withTriggers: false })
+    world.setBinding('s1', [{ seq: 1, text: 'only' }])
+    world.setRetained('s1', 1)
+    world.notifyList()
+    world.ctx.provide(
+      'inputTriggers',
+      menuTriggersFixtureOf(
+        () => closedMenuState,
+        () => null,
+      ),
+    )
+    const face = wireInputHistoryClient(world.ctx)
+    expect(world.doc.dispatch('ArrowUp', editableTarget()).prevented).toBe(true)
+    expect(world.drafts.get('s1')).toBe('only')
     face.dispose()
   })
 
