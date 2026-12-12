@@ -28,7 +28,7 @@ import {
   Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { KnowledgeCard } from '@dsh-forge/lib-api/dto/knowledge'
-import type { RpcUiStateKind } from './rpc-channels.js'
+import type { RpcUiStateKind } from '@dsh-forge/lib-ui/rpc-ui-state'
 import {
   EmptyState,
   ErrorBar,

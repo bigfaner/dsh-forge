@@ -51,11 +51,14 @@ import {
   KNOWLEDGE_DIR_SECTION_KEY,
   KNOWLEDGE_DIR_SECTION_LABEL,
 } from './knowledge-dir-section.js'
-import { type RpcClientFactory } from './rpc-channels.js'
-import { createKnowledgeRpcClient } from './rpc.js'
-import { KNOWLEDGE_REMOTE_CONTRIBUTION } from './remote.js'
+import { type RpcClientFactory, createKnowledgeRpcClient } from './rpc.js'
+import { TYPERT_REMOTE as KNOWLEDGE_REMOTE_CONTRIBUTION } from '../dist/typert.remote-client.js'
+import type {
+  ForgeViewsMap,
+  ForgeHostPluginsMap,
+} from '@dsh-forge/lib-ui/forge-globals'
 import {
-  forgeKnowledgeFaceOf,
+  knowledgeRemoteFaceOf,
   installKnowledgeRemoteFace,
   markKnowledgeRemoteMountSettled,
   resetKnowledgeRemoteMountSettled,
@@ -79,15 +82,13 @@ export const RECALL_VIEW_ORDER = 20
 /** panellist 行登记序 */
 export const KNOWLEDGE_PANEL_ROW_ORDER = 20
 
-/** 宿主插件位门页内缝（壳 bootShell 发布；官方宿主整体缺席） */
-interface HostPluginsSeam {
-  readonly knowledge?: boolean
-}
+/** 宿主插件位门页内缝类型（全局声明单源 = @dsh-forge/lib-ui/forge-globals） */
+type HostPluginsSeam = ForgeHostPluginsMap
 
 /** 门控读入的全局面（boot 缝 + 壳发布面两页内缝——纯读不缓存） */
 export interface KnowledgeGateGlobal {
   readonly __DSH_FORGE_HOST_PLUGINS__?: HostPluginsSeam
-  readonly __DSH_FORGE_VIEWS__?: unknown
+  readonly __DSH_FORGE_VIEWS__?: ForgeViewsMap
 }
 
 /**
@@ -98,7 +99,7 @@ export interface KnowledgeGateGlobal {
  * bundle 在场即挂载态本体。纯读页内缝、无缓存、无 ctx 依赖。
  */
 export function knowledgeGateOf(
-  globalObject: KnowledgeGateGlobal = globalThis as never,
+  globalObject: KnowledgeGateGlobal = globalThis,
 ): boolean {
   const seam = globalObject.__DSH_FORGE_HOST_PLUGINS__
   if (seam !== undefined) return seam.knowledge !== false
@@ -119,7 +120,7 @@ export interface KnowledgeFacesDiagnostics {
 export function registerKnowledgeFaces(
   slots: SectionSlotsFace,
   locale: LocaleServiceFace,
-  globalObject: KnowledgeGateGlobal = globalThis as never,
+  globalObject: KnowledgeGateGlobal = globalThis,
   makeClient: RpcClientFactory = defaultClientFactory,
 ): KnowledgeFacesDiagnostics {
   const registered: string[] = []
@@ -198,7 +199,7 @@ export function registerKnowledgeFaces(
  */
 export function registerKnowledgeDirSection(
   slots: SectionSlotsFace,
-  globalObject: KnowledgeGateGlobal = globalThis as never,
+  globalObject: KnowledgeGateGlobal = globalThis,
   makeClient: RpcClientFactory = defaultClientFactory,
 ): { registered: boolean; knowledgeEnabled: boolean } {
   const knowledgeEnabled = knowledgeGateOf(globalObject)
@@ -382,10 +383,10 @@ export const knowledgeClient = {
           // 此后缝读取 throw = 诚实降级 undefined）。照 project 形态：激活回调不做同步
           // 缺席判定——面是否就绪只在装配缝后现查。
           installKnowledgeRemoteFace(
-            () => forgeKnowledgeFaceOf(fiberCtx),
+            () => knowledgeRemoteFaceOf(fiberCtx),
             (line) => console.warn(line),
           )
-          const face = forgeKnowledgeFaceOf(fiberCtx)
+          const face = knowledgeRemoteFaceOf(fiberCtx)
           if (face !== undefined) {
             // mount 终态 = 缝装配 + 面在场确认（非 $mount resolve——缝装配在其后的 inject
             // 子 fiber 激活，二者间微任务隙内终态早翻会让消费方「落座后重取一次」落空）。
@@ -397,7 +398,7 @@ export const knowledgeClient = {
           // promise 未 resolve 前命名空间服务可能已登记而面未挂）——等 mount 终态后重查
           // 一次，重查到场即注册；终态后仍缺席才诚实零注册（判据「面缺席时面板不挂」不变）。
           void mountDone.then(() => {
-            if (forgeKnowledgeFaceOf(fiberCtx) !== undefined) {
+            if (knowledgeRemoteFaceOf(fiberCtx) !== undefined) {
               markKnowledgeRemoteMountSettled()
               applyKnowledgeFaces(rec)
             } else {

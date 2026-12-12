@@ -8,7 +8,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { deriveKnowledgeDir } from '@dsh-forge/lib-path/path-key'
 import { createKnowledgeRpcClient } from './rpc.js'
-import { type RpcClientFactory } from './rpc-channels.js'
+import { type RpcClientFactory } from './rpc.js'
 
 /** 节 keyed 占用键（官方 SlotCore keyed 槽判同键；e2e/排障锚——单源 = @dsh-forge/lib-ui keyed-sections）。 */
 export { KNOWLEDGE_DIR_SECTION_KEY } from '@dsh-forge/lib-ui/keyed-sections'

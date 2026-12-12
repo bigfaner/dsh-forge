@@ -15,7 +15,7 @@ import { knowledgeClient } from './faces.js'
 import { FORGE_KNOWLEDGE_LOCALE_NS } from './locale.js'
 import { useForgeProjects } from './use-forge-projects.js'
 import type { KnowledgeRpcClient } from './rpc.js'
-import type { RpcClientFactory } from './rpc-channels.js'
+import type { RpcClientFactory } from './rpc.js'
 import {
   createKnowledgeRpcClient,
   FORGE_KNOWLEDGE_REMOTE_FACE_ANCHOR_KEY,

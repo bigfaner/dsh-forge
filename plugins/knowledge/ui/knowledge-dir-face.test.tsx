@@ -17,7 +17,7 @@ import {
 } from '@dsh-forge/lib-ui/keyed-section-component'
 import { KNOWLEDGE_DIR_SECTION_KEY as LIB_UI_KNOWLEDGE_DIR_KEY } from '@dsh-forge/lib-ui/keyed-sections'
 import type { KnowledgeNamespace } from './rpc.js'
-import type { RpcClientFactory } from './rpc-channels.js'
+import type { RpcClientFactory } from './rpc.js'
 
 function namespace(id: string, workspaceDir: string): KnowledgeNamespace {
   return {

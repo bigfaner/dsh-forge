@@ -9,7 +9,7 @@
 // （layout.selectPanel + ShellHost 右栏联动，fix-25）。
 import { useCallback, useRef, type ReactNode } from 'react'
 import { EmptyState } from '@dsh-forge/lib-ui/components'
-import type { RpcClientFactory } from './rpc-channels.js'
+import type { RpcClientFactory } from './rpc.js'
 import { EntryDrawer } from './EntryDrawer.js'
 import { KnowledgeBrowse } from './KnowledgeBrowse.js'
 import type { ScopeProjectOption } from './KnowledgeToolbar.js'

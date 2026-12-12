@@ -18,7 +18,7 @@ import {
   waitForNextKnowledgeRemoteMountSettled,
   type KnowledgeNamespace,
 } from './rpc.js'
-import type { RpcClientFactory } from './rpc-channels.js'
+import type { RpcClientFactory } from './rpc.js'
 
 /** 项目台账相位 */
 export type ProjectsPhase =

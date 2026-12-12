@@ -54,12 +54,8 @@ import {
   MarkdownDoc,
   MD_PREVIEW_MARKDOWN_LABELS,
 } from '@dsh-forge/lib-ui/components-mirror'
-import {
-  rpcUiState,
-  RpcClientError,
-  type RpcClientFactory,
-  type RpcUiStateKind,
-} from './rpc-channels.js'
+import { rpcUiState, type RpcUiStateKind } from '@dsh-forge/lib-ui/rpc-ui-state'
+import { RpcClientError, type RpcClientFactory } from './rpc.js'
 import { createKnowledgeRpcClient, type KnowledgeRpcClient } from './rpc.js'
 
 /** 缺省工厂（client 单源 = ui/rpc.ts createKnowledgeRpcClient——Typert 遥控器真身；页内可变缺省缝已退役） */

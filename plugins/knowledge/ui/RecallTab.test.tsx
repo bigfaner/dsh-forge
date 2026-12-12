@@ -11,7 +11,7 @@ import type {
   RecallGroup,
   RecallGroupHit,
 } from '@dsh-forge/lib-api/dto/knowledge'
-import { RpcClientError } from './rpc-channels.js'
+import { RpcClientError } from './rpc.js'
 import {
   applyRecallOutcome,
   fetchSessionRecall,

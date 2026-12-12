@@ -57,7 +57,7 @@ describe('knowledge RPC client 线上调用契约（实参个数逐方法对账�
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const calls: { method: string; args: readonly unknown[] }[] = []
     installKnowledgeRemoteFace(
-      () => strictFace(calls),
+      () => ({ forgeKnowledge: strictFace(calls) }),
       () => {},
     )
     markKnowledgeRemoteMountSettled()

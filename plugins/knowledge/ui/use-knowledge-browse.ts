@@ -28,12 +28,8 @@ import type {
   EntryActionRequest,
   KnowledgeCard,
 } from '@dsh-forge/lib-api/dto/knowledge'
-import {
-  rpcUiState,
-  RpcClientError,
-  type RpcClientFactory,
-  type RpcUiStateKind,
-} from './rpc-channels.js'
+import { rpcUiState, type RpcUiStateKind } from '@dsh-forge/lib-ui/rpc-ui-state'
+import { RpcClientError, type RpcClientFactory } from './rpc.js'
 import {
   createKnowledgeRpcClient,
   knowledgeRemoteMountSettled,

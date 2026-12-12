@@ -23,7 +23,7 @@ import {
 } from '@dsh-forge/lib-ui/anchored-projects'
 import { useForgeProjects } from './use-forge-projects.js'
 import { pickedProjectAnchor, projectAnchorOf } from './panel-anchor.js'
-import type { RpcClientFactory } from './rpc-channels.js'
+import type { RpcClientFactory } from './rpc.js'
 import './knowledge.css'
 
 // 4.1 锚定复用迁移注记：readMainSessionId/MainSessionAnchor 单源 = @dsh-forge/lib-ui
