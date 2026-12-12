@@ -12,6 +12,8 @@ import {
   declareBuiltinExpertsRoot,
   KNOWLEDGE_PACKAGE_NAME,
 } from '../host/index.js'
+import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
+import { expertBusContext } from './support/faces.js'
 
 const expertsDir = fileURLToPath(new URL('../experts/', import.meta.url))
 
@@ -37,21 +39,20 @@ function makeBus(opts?: { brokenEmit?: boolean }): {
   const declarations: Declaration[] = []
   const requestTriggers: Array<() => void> = []
   const events: DiagEvent[] = []
-  const ctx = {
-    emit: (event: string, payload: unknown) => {
+  const ctx = expertBusContext({
+    emit: (event, payload) => {
       if (opts?.brokenEmit === true) throw new Error('boom')
       if (event === FORGE_EXPERT_ROOT_DECLARED)
         declarations.push(payload as Declaration)
     },
-    on: (event: string, listener: (payload: unknown) => unknown) => {
+    on: (event, listener) => {
       if (event === FORGE_EXPERT_ROOTS_REQUEST)
         requestTriggers.push(() => listener({}))
       return () => {}
     },
-  }
+  })
   return {
-    // KnowledgeContextFace 全字段夹具缺 tools/systemPrompt——声明面零消费，测试侧窄面收窄
-    ctx: ctx as unknown as Parameters<typeof declareBuiltinExpertsRoot>[0],
+    ctx,
     declarations,
     requestTriggers,
     events,
@@ -61,8 +62,8 @@ function makeBus(opts?: { brokenEmit?: boolean }): {
 /** 诊断收集器（diagEmit 参数——生产装配 = ctx.emit 包装，同总线不同通道）。 */
 const collectDiag =
   (events: DiagEvent[]) =>
-  (payload: unknown): void => {
-    events.push(payload as DiagEvent)
+  (payload: DiagEventPayload): void => {
+    events.push(payload)
   }
 
 describe('declareBuiltinExpertsRoot（expert-root-declared 声明广播）', () => {
@@ -85,8 +86,8 @@ describe('declareBuiltinExpertsRoot（expert-root-declared 声明广播）', () 
   it('ctx.emit 缺席：fail-soft warn 零声明', () => {
     const events: DiagEvent[] = []
     expect(() =>
-      declareBuiltinExpertsRoot({} as never, (payload) =>
-        events.push(payload as DiagEvent),
+      declareBuiltinExpertsRoot(expertBusContext({}), (payload) =>
+        events.push(payload),
       ),
     ).not.toThrow()
     expect(

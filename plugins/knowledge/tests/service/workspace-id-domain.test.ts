@@ -101,7 +101,7 @@ describe('requireProject 解析链 workspace 域 id 归一步（fix-10）', () =
     const service = officialHostService()
     const err = await service
       .listEntries({ projectId: 'no-such-project' })
-      .catch((e: unknown) => e)
+      .catch((e: Error) => e)
     expect(err).toBeInstanceOf(Error)
     const message = (err as Error).message
     expect(message).toMatch(/项目不存在/)

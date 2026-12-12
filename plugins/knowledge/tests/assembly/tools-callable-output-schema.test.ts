@@ -16,11 +16,29 @@ import {
   validateJsonSchemaValue,
   type ToolDefinition,
 } from '@deepseek-ai/dsh-tools'
-import type { BrowseKnowledgeService } from '../../host/service/index.js'
+import type {
+  BrowseKnowledgeService,
+  KnowledgeService,
+} from '../../host/service/index.js'
 import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
-import type { KnowledgeContextFace } from '../../host/tools/index.js'
+import type {
+  KnowledgeContextFace,
+  KnowledgePromptSection,
+} from '../../host/tools/index.js'
+import { execWithSession } from '../support/tool-exec.js'
 
 const ROGUE = '__rogue_unknown_key__'
+
+type ServiceMethodQuery = Parameters<
+  KnowledgeService[
+    | 'write'
+    | 'read'
+    | 'readAbstract'
+    | 'browseEntries'
+    | 'search'
+    | 'supersedeEntry'
+    | 'reinstateEntry']
+>[0]
 
 // 自持存储自启的宿主环境锚摘除（hermetic——plugin.test.ts 同款）：本文件全部装配走显式
 // config.dbFile——开发机 shell 携带 DSH_HOME/DSH_FORGE_TASKS_HOME 时避免缺省锚落盘真数据域。
@@ -40,13 +58,13 @@ afterAll(() => {
 /** 轻量捕获式假宿主（plugin.test.ts TempRuntime 的窄面——本测试只消费 tools 注册 + provide + disposer） */
 function makeRuntime(): {
   registeredTools: ToolDefinition[]
-  provided: Map<string, unknown>
-  ctx(): unknown
+  provided: Map<string, KnowledgeService>
+  ctx(): KnowledgeContextFace
   dbFile(): string
   cleanup(): void
 } {
   const registeredTools: ToolDefinition[] = []
-  const provided = new Map<string, unknown>()
+  const provided = new Map<string, KnowledgeService>()
   let dir: string | undefined
   return {
     registeredTools,
@@ -60,17 +78,15 @@ function makeRuntime(): {
           },
         },
         systemPrompt: {
-          section: (_s: unknown) => () => {},
+          section: (_s: KnowledgePromptSection) => () => {},
         },
         reflect: {
-          get: () => undefined,
-          provide: (name: string, service: unknown) => {
+          provide: (name: string, service: KnowledgeService) => {
             provided.set(name, service)
             return () => provided.delete(name)
           },
         },
-        connection: { fetch: { register: () => () => {} } },
-        workspaceRegistry: { list: async () => [], get: async () => undefined },
+        workspaceRegistry: { list: () => [], get: () => undefined },
         emit: (_event: 'diag/log', _payload: DiagEventPayload) => {},
       }
     },
@@ -97,7 +113,7 @@ describe('装配 7 员逐员可调用 + 返回值过各自 output.schema 官方�
     try {
       const wsDir = join(root, 'ws')
       mkdirSync(wsDir, { recursive: true })
-      const dispose = knowledgePlugin(rt.ctx() as KnowledgeContextFace, {
+      const dispose = knowledgePlugin(rt.ctx(), {
         dbFile: rt.dbFile(),
         projects: [{ wsPath: wsDir, projectId: 'p-asm' }],
       })
@@ -122,32 +138,49 @@ describe('装配 7 员逐员可调用 + 返回值过各自 output.schema 官方�
           KNOWLEDGE_SERVICE_NAME,
         ) as BrowseKnowledgeService
         expect(service).toBeDefined()
-        const seen: unknown[] = []
-        const methodTable = service as unknown as Record<
-          string,
-          (q: unknown) => Promise<unknown>
-        >
-        for (const method of [
-          'write',
-          'read',
-          'readAbstract',
-          'browseEntries',
-          'search',
-          'supersedeEntry',
-          'reinstateEntry',
-        ]) {
-          const original = methodTable[method]!
-          methodTable[method] = async (q: unknown) => {
-            seen.push(q)
-            return original.call(service, q)
-          }
+        const seen: ServiceMethodQuery[] = []
+        const record = (q: ServiceMethodQuery): void => {
+          seen.push(q)
+        }
+        const writeBound = service.write.bind(service)
+        service.write = async (q) => {
+          record(q)
+          return writeBound(q)
+        }
+        const readBound = service.read.bind(service)
+        service.read = async (q) => {
+          record(q)
+          return readBound(q)
+        }
+        const readAbstractBound = service.readAbstract.bind(service)
+        service.readAbstract = async (q) => {
+          record(q)
+          return readAbstractBound(q)
+        }
+        const browseBound = service.browseEntries.bind(service)
+        service.browseEntries = async (q) => {
+          record(q)
+          return browseBound(q)
+        }
+        const searchBound = service.search.bind(service)
+        service.search = async (q) => {
+          record(q)
+          return searchBound(q)
+        }
+        const supersedeBound = service.supersedeEntry.bind(service)
+        service.supersedeEntry = async (q) => {
+          record(q)
+          return supersedeBound(q)
+        }
+        const reinstateBound = service.reinstateEntry.bind(service)
+        service.reinstateEntry = async (q) => {
+          record(q)
+          return reinstateBound(q)
         }
         // 注册行落自持注册表（服务面写径——绑定解析后项目须在场，未注册 = fail-loud）
         await service.registerProject({ wsPath: wsDir, projectId: 'p-asm' })
 
-        const EXEC = {
-          agent: { session: { id: 's-1', header: { cwd: wsDir } } },
-        } as unknown as Parameters<ToolDefinition['execute']>[1]
+        const EXEC = execWithSession({ id: 's-1', cwd: wsDir })
 
         // 写两员真实条目（读/摘要/浏览/检索/归并/逆向全部以真实条目供数——零命中假阳被排除）。
         // knowledge_write 先行：必要性三问全 true 过门，written 回执携带 slug id 供后续员消费。
@@ -218,7 +251,7 @@ describe('装配 7 员逐员可调用 + 返回值过各自 output.schema 官方�
           expect(value, name).toBeDefined()
           // 返回值过各自 output.schema 的官方校验（@deepseek-ai/dsh-tools）
           const violations = validateJsonSchemaValue(
-            toolOf(name).output.schema as never,
+            toolOf(name).output.schema,
             value,
           )
           expect({ tool: name, violations }).toEqual({

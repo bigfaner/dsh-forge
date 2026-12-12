@@ -3,10 +3,25 @@
 // 定义机械（AGENTS §1.10）：入参形状收窄归官方前置校验（ToolArgsError 拒、执行体未触达）；
 // 方言表达不了的约束留在执行点——id 空/空白串拒绝保留（作者方言无 minLength）。
 import { describe, expect, it, vi } from 'vitest'
-import { ToolArgsError, type ToolRunContext } from '@deepseek-ai/dsh-tools'
+import { ToolArgsError, type ToolDefinition } from '@deepseek-ai/dsh-tools'
 
 /** render 返回面（ContentBlock 联合收敛 text 块——同 browse.test 口径） */
 type TextBlock = { type: 'text'; text: string }
+
+function firstText(
+  blocks: ReturnType<ToolDefinition['output']['render']>,
+): TextBlock {
+  const first = blocks[0]
+  if (first === undefined || first.type !== 'text')
+    throw new Error('expected text render block')
+  return first
+}
+
+type RenderValue = Parameters<ToolDefinition['output']['render']>[1]
+
+const asJsonValue = (v: EntryAbstract): RenderValue =>
+  JSON.parse(JSON.stringify(v)) as RenderValue
+
 import type {
   EntryAbstract,
   KnowledgeService,
@@ -14,6 +29,7 @@ import type {
 } from '../../host/service/types.js'
 import { createReadAbstractTool } from '../../host/tools/read-abstract.js'
 import { createProjectResolver } from '../../host/tools/session.js'
+import { execWithSession, execWithoutSession } from '../support/tool-exec.js'
 
 const abstract: EntryAbstract = {
   entryId: 7,
@@ -27,12 +43,12 @@ const abstract: EntryAbstract = {
 
 function stubService() {
   const calls: ReadAbstractQuery[] = []
-  const readAbstract = vi.fn(async (q: ReadAbstractQuery) => {
+  const readAbstract: KnowledgeService['readAbstract'] = vi.fn(async (q) => {
     calls.push(q)
     return abstract
   })
   return {
-    service: { readAbstract } as unknown as KnowledgeService,
+    service: { readAbstract } as KnowledgeService,
     calls,
   }
 }
@@ -43,18 +59,15 @@ const deps = (service: KnowledgeService) => ({
     createProjectResolver([{ wsPath: 'C:\\ws\\demo', projectId: 'p-1' }])(cwd),
 })
 
-/** exec 夹具：会话 sess-1 @ C:\ws\demo（官方 exec 面结构兼容——测试桩只带会话身份） */
-const asExec = (e: unknown): ToolRunContext => e as ToolRunContext
-const exec = asExec({
-  agent: { session: { id: 'sess-1', header: { cwd: 'C:\\ws\\demo' } } },
-})
+/** exec 夹具：会话 sess-1 @ C:\ws\demo（官方 ToolRunContext 替身——support 同型） */
+const exec = execWithSession({ id: 'sess-1', cwd: 'C:\\ws\\demo' })
 
 describe('AC1 参数 schema 与 ReadAbstractQuery 同构（仅 id，必填）', () => {
   const tool = createReadAbstractTool(deps(stubService().service))
 
   it('tool 名 = knowledge_read_abstract；参数键集 = id（string，required）', () => {
     expect(tool.name).toBe('knowledge_read_abstract')
-    const params = tool.parameters as unknown as {
+    const params = tool.parameters as {
       properties: Record<string, { type?: string }>
       required?: string[]
     }
@@ -73,13 +86,9 @@ describe('defineTool 前置校验：已声明键形状违规 ToolArgsError、执
   it('非对象根 / id 缺失 / id 非串均 ToolArgsError 拒，服务零调用', async () => {
     const { service, calls } = stubService()
     const tool = createReadAbstractTool(deps(service))
-    await expect(tool.execute('x' as never, exec)).rejects.toThrow(
-      ToolArgsError,
-    )
-    await expect(tool.execute({} as never, exec)).rejects.toThrow(ToolArgsError)
-    await expect(tool.execute({ id: 7 } as never, exec)).rejects.toThrow(
-      ToolArgsError,
-    )
+    await expect(tool.execute('x', exec)).rejects.toThrow(ToolArgsError)
+    await expect(tool.execute({}, exec)).rejects.toThrow(ToolArgsError)
+    await expect(tool.execute({ id: 7 }, exec)).rejects.toThrow(ToolArgsError)
     expect(calls).toEqual([])
   })
 })
@@ -114,15 +123,13 @@ describe('execute：会话上下文解析 → 服务调用 → DTO 透传', () =
   it('会话无 cwd / cwd 未绑定项目 → 抛可读错误（不静默）', async () => {
     const { service } = stubService()
     const tool = createReadAbstractTool(deps(service))
-    await expect(tool.execute({ id: 'kb-001' }, asExec({}))).rejects.toThrow(
-      /no session workspace/,
-    )
+    await expect(
+      tool.execute({ id: 'kb-001' }, execWithoutSession()),
+    ).rejects.toThrow(/no session workspace/)
     await expect(
       tool.execute(
         { id: 'kb-001' },
-        asExec({
-          agent: { session: { id: 's', header: { cwd: 'C:\\elsewhere' } } },
-        }),
+        execWithSession({ id: 's', cwd: 'C:\\elsewhere' }),
       ),
     ).rejects.toThrow(/not bound/)
   })
@@ -132,11 +139,9 @@ describe('output.render（摘要块 + 元数据，正文永不出现）', () => 
   it('标题带 slug、域/keywords/status 齐备', () => {
     const { service } = stubService()
     const tool = createReadAbstractTool(deps(service))
-    const blocks = tool.output.render(
-      { id: 'kb-001' },
-      abstract as never,
-    ) as TextBlock[]
-    const text = blocks[0]?.text ?? ''
+    const text = firstText(
+      tool.output.render({ id: 'kb-001' }, asJsonValue(abstract)),
+    ).text
     expect(text).toContain('# 安全编码规范 (kb-001)')
     expect(text).toContain('- domain: 后端')
     expect(text).toContain('- keywords: security, backend')

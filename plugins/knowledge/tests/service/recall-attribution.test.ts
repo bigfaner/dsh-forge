@@ -33,13 +33,30 @@ let knowledgeDir: string
 let db: import('@dsh-forge/lib-db').Database
 let apiEntryId: number
 
-const rowsOf = (where = ''): Record<string, unknown>[] =>
-  db.prepare(`SELECT * FROM knowledge_recall_logs ${where}`).all() as Record<
-    string,
-    unknown
-  >[]
+type RecallLogRow = RecallRow & {
+  feedback: number
+  feedback_note: string | null
+  feedback_at: string | null
+}
 
-/** RecallFeedbackOutcome 判别联合收窄（results 变体提取——rejected-request 变体即非预期） */
+type RecallQuerySnap = {
+  text?: string
+  hint?: string
+  domain?: string
+  offset?: number
+  limit?: number
+  order?: string
+  ext?: { n: number }
+}
+
+const rowsOf = (where = ''): RecallLogRow[] =>
+  db
+    .prepare<
+      never,
+      RecallLogRow
+    >(`SELECT * FROM knowledge_recall_logs ${where}`)
+    .all()
+
 const resultsOf = (
   o: RecallFeedbackOutcome,
 ): readonly RecallFeedbackResult[] => {
@@ -142,17 +159,13 @@ describe('search 写入点扩展（turn_seq/trigger_snap/score + callId + hint �
     const rows = rowsOf(`WHERE call_id = 'call-hint-1'`)
     expect(rows.length).toBeGreaterThan(0)
     for (const row of rows) {
-      const snap = JSON.parse(String(row['query_json'])) as Record<
-        string,
-        unknown
-      >
+      const snap = JSON.parse(String(row['query_json'])) as RecallQuerySnap
       expect(snap['hint']).toContain('zero hits')
     }
     service.annotateSearchHint({ callId: 'call-hint-1', hint: null })
     for (const row of rowsOf(`WHERE call_id = 'call-hint-1'`)) {
       expect(
-        'hint' in
-          (JSON.parse(String(row['query_json'])) as Record<string, unknown>),
+        'hint' in (JSON.parse(String(row['query_json'])) as RecallQuerySnap),
       ).toBe(false)
     }
   })
@@ -175,7 +188,7 @@ describe('search 写入点扩展（turn_seq/trigger_snap/score + callId + hint �
           'query_json'
         ],
       ),
-    )
+    ) as RecallQuerySnap
     expect(kept).toEqual({ text: 'api', ext: { n: 1 }, hint: 'reworded' })
     const rows = rowsOf(`WHERE call_id = 'call-hint-2'`)
     expect(rows.some((r) => r['query_json'] === '{broken')).toBe(true)
@@ -265,10 +278,7 @@ describe('read / read-abstract / browse 召回写入点（verb 四值）', () =>
       turn_seq: 3,
       trigger_snap: '浏览 backend',
     })
-    const snap = JSON.parse(String(row['query_json'])) as Record<
-      string,
-      unknown
-    >
+    const snap = JSON.parse(String(row['query_json'])) as RecallQuerySnap
     expect(snap).toMatchObject({
       domain: 'backend',
       offset: 0,
@@ -283,7 +293,6 @@ describe('read / read-abstract / browse 召回写入点（verb 四值）', () =>
 })
 
 describe('recallFeedback（feedback.ts 三值应用层）', () => {
-  /** 造一轮 search 召回（3 confirmed 命中行不存在——fixture 只有 1 条目；用行级直插补齐） */
   function seedCallRows(callId: string): number[] {
     const insert = db.prepare(
       `INSERT INTO knowledge_recall_logs (project_id, call_id, session_id, verb, entry_id, frontmatter_id, title_snap, domain_snap, query_json, hit_count, created_at)
@@ -441,7 +450,6 @@ describe('recallFeedback（feedback.ts 三值应用层）', () => {
       feedback_note: '整批误召回',
     })
     expect(rowsOf(`WHERE id = ${ids[2]}`)[0]).toMatchObject({ feedback: -1 })
-    // 批撤销：行级 👍 不受牵连
     const revoke = await service.recallFeedback({
       projectId,
       action: 'batch',
@@ -460,28 +468,22 @@ describe('recallFeedback（feedback.ts 三值应用层）', () => {
   it('请求级拒收：batch 携 👍 / feedback 越界 / action 非法（零写入）', async () => {
     const before = rowsOf().length
     expect(
-      await service.recallFeedback({
-        projectId,
-        action: 'batch',
-        callId: 'x',
-        feedback: 1 as never,
-      }),
+      await service.recallFeedback(
+        // @ts-expect-error 反常值:batch 携 👍（请求级拒收路径，越界值不合法）
+        { projectId, action: 'batch', callId: 'x', feedback: 1 },
+      ),
     ).toMatchObject({ outcome: 'rejected-request', code: 'invalid-request' })
     expect(
-      await service.recallFeedback({
-        projectId,
-        action: 'row',
-        rowId: 1,
-        feedback: 2 as never,
-      }),
+      await service.recallFeedback(
+        // @ts-expect-error 反常值:feedback=2 越界（请求级拒收路径）
+        { projectId, action: 'row', rowId: 1, feedback: 2 },
+      ),
     ).toMatchObject({ outcome: 'rejected-request', code: 'invalid-request' })
     expect(
-      await service.recallFeedback({
-        projectId,
-        action: 'nope' as never,
-        rowId: 1,
-        feedback: 1,
-      }),
+      await service.recallFeedback(
+        // @ts-expect-error 反常值:action='nope' 非法（请求级拒收路径）
+        { projectId, action: 'nope', rowId: 1, feedback: 1 },
+      ),
     ).toMatchObject({ outcome: 'rejected-request', code: 'invalid-request' })
     expect(rowsOf().length).toBe(before)
   })

@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import { openKnowledgeDatabase } from '../../host/storage/open.js'
 import {
   canonicalWsPath,
@@ -186,7 +187,7 @@ describe('registerGlobalIfAbsent（SC-1 全局库装配期自启注册——幂�
     const root = tmpRoot()
     const globalDir = join(root, 'knowledge-global')
     const db = openKnowledgeDatabase(join(root, 'knowledge.db'))
-    const diag: unknown[] = []
+    const diag: DiagEventPayload[] = []
     try {
       const reg = createKnowledgeRegistry(db)
       expect(reg.registerGlobalIfAbsent(globalDir, (p) => diag.push(p))).toBe(
@@ -195,9 +196,7 @@ describe('registerGlobalIfAbsent（SC-1 全局库装配期自启注册——幂�
       const row = reg.findByWsPath(globalDir)
       expect(row?.knowledgeDir).toBe(globalDir)
       expect(row?.projectId).toBeNull()
-      expect(diag.some((d) => (d as { level: string }).level === 'info')).toBe(
-        true,
-      )
+      expect(diag.some((d) => d.level === 'info')).toBe(true)
       // 幂等：注册行不重复；手动改写 knowledge_dir 后再注册不覆盖（DO NOTHING 语义）
       reg.upsert(globalDir, join(root, 'manual-override'))
       expect(reg.registerGlobalIfAbsent(globalDir)).toBe('exists')
@@ -213,7 +212,7 @@ describe('registerGlobalIfAbsent（SC-1 全局库装配期自启注册——幂�
   it('互不嵌套校验：与既有项目行 knowledge_dir 任一方向嵌套 → nested-conflict + warn 跳过', () => {
     const root = tmpRoot()
     const db = openKnowledgeDatabase(join(root, 'knowledge.db'))
-    const diag: unknown[] = []
+    const diag: DiagEventPayload[] = []
     try {
       const reg = createKnowledgeRegistry(db)
       // 项目行 = 全局目录的父目录（全局嵌于项目库树下）
@@ -225,9 +224,7 @@ describe('registerGlobalIfAbsent（SC-1 全局库装配期自启注册——幂�
           diag.push(p),
         ),
       ).toBe('nested-conflict')
-      expect(diag.some((d) => (d as { level: string }).level === 'warn')).toBe(
-        true,
-      )
+      expect(diag.some((d) => d.level === 'warn')).toBe(true)
       // 反向：全局目录为项目库父目录同样拒
       const globalParent = join(root, 'data-root')
       mkdirSync(join(globalParent, 'proj', '.knowledge'), { recursive: true })
@@ -247,7 +244,7 @@ describe('registerGlobalIfAbsent（SC-1 全局库装配期自启注册——幂�
     const parentFile = join(root, 'parent-file')
     writeFileSync(parentFile, '占位', 'utf8')
     const db = openKnowledgeDatabase(join(root, 'knowledge.db'))
-    const diag: unknown[] = []
+    const diag: DiagEventPayload[] = []
     try {
       const reg = createKnowledgeRegistry(db)
       expect(
@@ -255,9 +252,7 @@ describe('registerGlobalIfAbsent（SC-1 全局库装配期自启注册——幂�
           diag.push(p),
         ),
       ).toBe('unwritable')
-      expect(diag.some((d) => (d as { level: string }).level === 'warn')).toBe(
-        true,
-      )
+      expect(diag.some((d) => d.level === 'warn')).toBe(true)
       expect(reg.list()).toHaveLength(0)
     } finally {
       db.close()

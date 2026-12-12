@@ -4,13 +4,14 @@
 // 定义机械（AGENTS §1.10）：经 defineTool 定义后入参形状收窄归官方前置校验（ToolArgsError
 // 拒、执行体未触达）；方言表达不了的约束留在执行点——offset 负值 / limit 越界拒绝保留。
 import { describe, expect, it, vi } from 'vitest'
-import { ToolArgsError, type ToolRunContext } from '@deepseek-ai/dsh-tools'
+import { ToolArgsError } from '@deepseek-ai/dsh-tools'
 import type {
   BrowseEntryItem,
   KnowledgeService,
 } from '../../host/service/types.js'
 import { createBrowseTool } from '../../host/tools/browse.js'
 import { createProjectResolver } from '../../host/tools/session.js'
+import { execWithSession, execWithoutSession } from '../support/tool-exec.js'
 
 /** 条目夹具（BrowseEntryItem 六字段——身份键 slug） */
 function entry(over: Partial<BrowseEntryItem> = {}): BrowseEntryItem {
@@ -34,21 +35,21 @@ function stubService(items: BrowseEntryItem[] = [entry()]) {
     limit?: number
     order?: string
   }[] = []
-  const browseEntries = vi.fn(
-    async (q: { projectId: string; domain: string }) => {
-      calls.push(q)
-      return items
-    },
-  )
+  const browseEntries: KnowledgeService['browseEntries'] = vi.fn(async (q) => {
+    calls.push(q)
+    return items
+  })
+  const search: KnowledgeService['search'] = () => {
+    throw new Error('recall verb must not be invoked by knowledge_browse')
+  }
+  const readAbstract: KnowledgeService['readAbstract'] = () => {
+    throw new Error('recall verb must not be invoked by knowledge_browse')
+  }
   const service = {
     browseEntries,
-    search: () => {
-      throw new Error('recall verb must not be invoked by knowledge_browse')
-    },
-    readAbstract: () => {
-      throw new Error('recall verb must not be invoked by knowledge_browse')
-    },
-  } as unknown as KnowledgeService
+    search,
+    readAbstract,
+  } as KnowledgeService
   return { service, calls, browseEntries }
 }
 
@@ -59,18 +60,15 @@ const deps = (service: KnowledgeService) => ({
     createProjectResolver([{ wsPath: 'C:\\ws\\demo', projectId: 'p-1' }])(cwd),
 })
 
-/** exec 夹具：会话 sess-1 @ C:\ws\demo（官方 exec 面结构兼容——测试桩只带会话身份） */
-const asExec = (e: unknown): ToolRunContext => e as ToolRunContext
-const exec = asExec({
-  agent: { session: { id: 'sess-1', header: { cwd: 'C:\\ws\\demo' } } },
-})
+/** exec 夹具：会话 sess-1 @ C:\ws\demo（官方 ToolRunContext 替身——support 同型） */
+const exec = execWithSession({ id: 'sess-1', cwd: 'C:\\ws\\demo' })
 
 describe('参数 schema（作者方言编译产物）', () => {
   const tool = createBrowseTool(deps(stubService().service))
 
   it('tool 名 = knowledge_browse；参数键集 = domain/limit/offset/order；domain 必填', () => {
     expect(tool.name).toBe('knowledge_browse')
-    const params = tool.parameters as unknown as {
+    const params = tool.parameters as {
       properties: Record<string, { type?: string }>
       required?: string[]
     }
@@ -101,15 +99,13 @@ describe('defineTool 前置校验：已声明键形状违规 ToolArgsError、执
   it('非对象根 / domain 缺失 / domain 非串 / order 非法均 ToolArgsError 拒，browseEntries 零调用', async () => {
     const { service, calls } = stubService()
     const tool = createBrowseTool(deps(service))
-    await expect(tool.execute('x' as never, exec)).rejects.toThrow(
-      ToolArgsError,
-    )
-    await expect(tool.execute({} as never, exec)).rejects.toThrow(ToolArgsError)
-    await expect(tool.execute({ domain: 3 } as never, exec)).rejects.toThrow(
+    await expect(tool.execute('x', exec)).rejects.toThrow(ToolArgsError)
+    await expect(tool.execute({}, exec)).rejects.toThrow(ToolArgsError)
+    await expect(tool.execute({ domain: 3 }, exec)).rejects.toThrow(
       ToolArgsError,
     )
     await expect(
-      tool.execute({ domain: 'lessons', order: 'relevance' } as never, exec),
+      tool.execute({ domain: 'lessons', order: 'relevance' }, exec),
     ).rejects.toThrow(ToolArgsError)
     expect(calls).toEqual([])
   })
@@ -167,14 +163,12 @@ describe('execute：会话解析 → browseEntries 透传（slug 身份键在场
     const { service } = stubService()
     const tool = createBrowseTool(deps(service))
     await expect(
-      tool.execute({ domain: 'lessons' }, asExec({})),
+      tool.execute({ domain: 'lessons' }, execWithoutSession()),
     ).rejects.toThrow(/no session workspace/)
     await expect(
       tool.execute(
         { domain: 'lessons' },
-        asExec({
-          agent: { session: { id: 's', header: { cwd: 'C:\\elsewhere' } } },
-        }),
+        execWithSession({ id: 's', cwd: 'C:\\elsewhere' }),
       ),
     ).rejects.toThrow(/not bound/)
   })

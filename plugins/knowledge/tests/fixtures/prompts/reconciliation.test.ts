@@ -49,7 +49,9 @@ describe('全量对账（prompt-consolidation f4）：md 正本 / 内联常量 /
   })
 
   it('对账2：每个 md 常量与文件逐字相同（LF 归一，经 md-inline 同构读取器取常量）；常量集与 md 清单一一对应', () => {
-    const constants = promptsModule as unknown as Record<string, unknown>
+    const constants: Record<string, string | undefined> = Object.fromEntries(
+      Object.entries(promptsModule),
+    )
     const covered = new Set<string>()
     for (const file of EXPECTED_MD) {
       const name =

@@ -30,8 +30,14 @@ let wsDir: string
 let knowledgeDir: string
 const diag: DiagEventPayload[] = []
 
-const fmOf = (file: string): Record<string, unknown> =>
-  matter(readFileSync(file, 'utf8')).data as Record<string, unknown>
+type EntryFrontmatter = {
+  status: string
+  confirmed_at: Date | string
+  supersedes?: string
+}
+
+const fmOf = (file: string): EntryFrontmatter =>
+  matter(readFileSync(file, 'utf8')).data as EntryFrontmatter
 
 const entryFile = (id: string): string | undefined => {
   const row = db

@@ -14,6 +14,8 @@ import { describe, expect, it } from 'vitest'
 import {
   assertObjectJsonSchema,
   assertSupportedJsonSchema,
+  type JsonSchemaNode,
+  type ToolDefinition,
 } from '@deepseek-ai/dsh-tools'
 import type { KnowledgeToolDeps } from '../../host/tools/index.js'
 import { createProjectResolver } from '../../host/tools/session.js'
@@ -33,10 +35,7 @@ const stubDeps: KnowledgeToolDeps = {
 }
 
 /** 7 员工厂 + 注册名（host/index.ts createKnowledgeTools 同一清单） */
-const factories: readonly {
-  name: string
-  make: () => { name: string; parameters: unknown; output: { schema: unknown } }
-}[] = [
+const factories: readonly { name: string; make: () => ToolDefinition }[] = [
   { name: 'knowledge_browse', make: () => createBrowseTool(stubDeps) },
   { name: 'knowledge_read', make: () => createReadTool(stubDeps) },
   {
@@ -50,18 +49,16 @@ const factories: readonly {
 ]
 
 /** 方言钉遍历：顶层（根及其 oneOf 分支）additionalProperties 必须 === false；更深层 object 节点必须 === true。 */
-function pinDialect(schema: unknown, path: string, topLevel = true): void {
+function pinDialect(
+  schema: JsonSchemaNode,
+  path: string,
+  topLevel = true,
+): void {
   if (Array.isArray(schema)) {
     schema.forEach((branch, i) => pinDialect(branch, `${path}[${i}]`, topLevel))
     return
   }
-  const node = schema as {
-    type?: string
-    additionalProperties?: unknown
-    properties?: Record<string, unknown>
-    items?: unknown
-    oneOf?: unknown[]
-  }
+  const node = schema
   if (node.oneOf !== undefined) {
     node.oneOf.forEach((branch, i) =>
       pinDialect(branch, `${path}.oneOf[${i}]`, topLevel),
@@ -92,19 +89,17 @@ describe('官方注册面契约：knowledge 7 员工具定义可被 ctx.tools.re
       })
 
       it('parameters 过官方 assertObjectJsonSchema', () => {
-        expect(() =>
-          assertObjectJsonSchema(tool.parameters as never),
-        ).not.toThrow()
+        expect(() => assertObjectJsonSchema(tool.parameters)).not.toThrow()
       })
 
       it('output.schema 过官方 assertSupportedJsonSchema', () => {
         expect(() =>
-          assertSupportedJsonSchema(tool.output.schema as never),
+          assertSupportedJsonSchema(tool.output.schema),
         ).not.toThrow()
       })
 
       it('方言钉：顶层 additionalProperties:false、嵌套 object additionalProperties:true', () => {
-        assertSupportedJsonSchema(tool.output.schema as never)
+        assertSupportedJsonSchema(tool.output.schema)
         pinDialect(tool.output.schema, '$')
       })
     })

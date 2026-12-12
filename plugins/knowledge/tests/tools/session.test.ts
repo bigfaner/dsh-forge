@@ -311,7 +311,7 @@ describe('sessionContextOf 归因派生集成（fail-soft 双 NULL + warn diag�
         },
       },
     }
-    const ctx = sessionContextOf(exec as unknown as ToolExecFace, emit)
+    const ctx = sessionContextOf(exec as ToolExecFace, emit)
     expect(ctx.sessionId).toBe('s1b')
     expect(ctx.turnSeq).toBe(7)
     expect(ctx.triggerText).toContain('热读口径')

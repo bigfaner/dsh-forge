@@ -9,10 +9,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { FORGE_EXPERT_ROOT_DECLARED } from '@dsh-forge/lib-api/plugin-events'
+import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
+import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import knowledgePlugin, {
   KNOWLEDGE_PACKAGE_NAME,
   declareBuiltinExpertsRoot,
 } from '../host/index.js'
+import { expertBusContext } from './support/faces.js'
 
 // 自持存储自启的宿主环境锚摘除（hermetic——同 plugin.test.ts）
 const prevEnv = {
@@ -54,17 +57,15 @@ describe('SC-2 零依赖红线：knowledge 只声明档案不消费 experts 服�
   it('单装（广播无接收方）：声明照发零 warn 零抛——emit 分发语义下丢失不收敛', () => {
     const events: DiagEvent[] = []
     const declarations: Array<{ pluginName: string; dir: string }> = []
-    const ctx = {
-      emit: (event: string, payload: unknown) => {
+    const ctx = expertBusContext({
+      emit: (event, payload) => {
         if (event === FORGE_EXPERT_ROOT_DECLARED)
           declarations.push(payload as { pluginName: string; dir: string })
       },
       on: () => () => {},
-    } as never
+    })
     expect(() =>
-      declareBuiltinExpertsRoot(ctx, (payload) =>
-        events.push(payload as DiagEvent),
-      ),
+      declareBuiltinExpertsRoot(ctx, (payload) => events.push(payload)),
     ).not.toThrow()
     // 声明照发（expert-squad 后装时经 expert-roots-request 补发收敛——集成测试承担）
     expect(declarations).toHaveLength(1)
@@ -76,8 +77,8 @@ describe('SC-2 零依赖红线：knowledge 只声明档案不消费 experts 服�
   it('emit 缝缺席（undefined）：fail-soft warn 一次留痕零抛', () => {
     const events: DiagEvent[] = []
     expect(() =>
-      declareBuiltinExpertsRoot({} as never, (payload) =>
-        events.push(payload as DiagEvent),
+      declareBuiltinExpertsRoot(expertBusContext({}), (payload) =>
+        events.push(payload),
       ),
     ).not.toThrow()
     expect(events).toHaveLength(1)
@@ -92,26 +93,24 @@ describe('整体装配无 expert-squad（单装常态）——行为面零变化
   it('插件照常装配：零 experts 诊断 + 工具注册照常 + 卸载收口正常', () => {
     const tempRoot = mkdtempSync(join(tmpdir(), 'dsh-forge-kn-noexp-'))
     tempRoots.push(tempRoot)
-    const diag: Record<string, unknown>[] = []
-    const registeredTools: Array<{ name: string }> = []
-    const ctx = {
-      tools: {
-        register: (d: { name: string }) => {
-          registeredTools.push(d)
-          return () => {}
+    const diag: DiagEventPayload[] = []
+    const registeredTools: ToolDefinition[] = []
+    const ctx = expertBusContext(
+      {
+        emit: (_event, payload) => {
+          diag.push(payload as DiagEventPayload)
+        },
+        on: () => () => {},
+      },
+      {
+        tools: {
+          register: (d) => (registeredTools.push(d), () => {}),
+        },
+        reflect: {
+          provide: () => () => {},
         },
       },
-      systemPrompt: { section: () => () => {} },
-      on: () => () => {},
-      reflect: {
-        get: () => undefined, // expert-squad 缺席（零 experts 消费面——本名仅诊断）
-        provide: () => () => {},
-      },
-      workspaceRegistry: { list: async () => [], get: async () => undefined },
-      emit: (_event: string, payload: Record<string, unknown>) => {
-        diag.push(payload)
-      },
-    } as never
+    )
     const dispose = knowledgePlugin(ctx, {
       dbFile: join(tempRoot, 'knowledge.db'),
     })

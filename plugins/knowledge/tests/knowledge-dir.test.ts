@@ -16,10 +16,11 @@ import type {
   KnowledgeContextFace,
 } from '../host/tools/index.js'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
-import type { BrowseKnowledgeService } from '../host/service/index.js'
+import type {
+  BrowseKnowledgeService,
+  KnowledgeService,
+} from '../host/service/index.js'
 import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
-
-// ───────────────── resolveKnowledgeDir 纯函数三态 ─────────────────
 
 describe('resolveKnowledgeDir 三态（AC1）', () => {
   it('缺省态：config 缺席 / knowledgeDir 缺席 / map 未命中 → {projectDir}/.knowledge（分隔符随 projectDir 风格）', () => {
@@ -62,10 +63,12 @@ describe('resolveKnowledgeDir 三态（AC1）', () => {
       resolveKnowledgeDir({ knowledgeDir: { 'Z:\\p': '' } }, 'Z:\\p'),
     ).toBeUndefined()
     expect(
-      resolveKnowledgeDir({ knowledgeDir: 42 as unknown as string }, 'Z:\\p'),
+      // @ts-expect-error 反常值:config 劣形（原语 42）→ undefined（消费点 fail-soft 回退）
+      resolveKnowledgeDir({ knowledgeDir: 42 }, 'Z:\\p'),
     ).toBeUndefined()
     expect(
-      resolveKnowledgeDir({ knowledgeDir: null as unknown as string }, 'Z:\\p'),
+      // @ts-expect-error 反常值:config 劣形（null）→ undefined（消费点 fail-soft 回退）
+      resolveKnowledgeDir({ knowledgeDir: null }, 'Z:\\p'),
     ).toBeUndefined()
   })
 
@@ -76,27 +79,25 @@ describe('resolveKnowledgeDir 三态（AC1）', () => {
   })
 })
 
-// ───────────────── 消费点物化（AC2）：apply 期零预建，读时 mkdir recursive ─────────────────
-
 /** 假宿主 ctx（plugin.test.ts TempRuntime 窄化——emit 捕获 diag 埋点） */
 function makeRt(): {
   dbFile: () => string
   ctx: () => KnowledgeContextFace
-  provided: Map<string, unknown>
+  provided: Map<string, KnowledgeService>
   diagEvents: DiagEventPayload[]
   cleanup: () => void
 } {
   let dir: string | undefined
-  const provided = new Map<string, unknown>()
+  const provided = new Map<string, KnowledgeService>()
   const diagEvents: DiagEventPayload[] = []
   const ctx = (): KnowledgeContextFace => ({
     tools: { register: (_d: ToolDefinition) => () => {} },
     systemPrompt: { section: (_s: KnowledgePromptSection) => () => {} },
-    emit: (_event: string, payload: unknown) => {
-      diagEvents.push(payload as DiagEventPayload)
+    emit: (_event: 'diag/log', payload: DiagEventPayload) => {
+      diagEvents.push(payload)
     },
     reflect: {
-      provide: (name: string, service: unknown) => {
+      provide: (name: string, service: KnowledgeService) => {
         provided.set(name, service)
         return () => provided.delete(name)
       },
@@ -144,10 +145,11 @@ describe('消费点物化（AC2——config 解析零 IO，读时 mkdir recursiv
       // apply 期零预建（WYSIWYG + ACL 时序——不在装配期落盘）
       expect(existsSync(configuredDir)).toBe(false)
       expect(existsSync(join(wsDir, '.knowledge'))).toBe(false)
-      const service = rt.provided.get(
-        KNOWLEDGE_SERVICE_NAME,
-      ) as BrowseKnowledgeService
-      await service.registerProject({ wsPath: wsDir, projectId: 'p-dir' })
+      const service = rt.provided.get(KNOWLEDGE_SERVICE_NAME)!
+      await (service as BrowseKnowledgeService).registerProject({
+        wsPath: wsDir,
+        projectId: 'p-dir',
+      })
       // 消费点读时物化（mkdir recursive）
       expect(existsSync(configuredDir)).toBe(true)
       expect(existsSync(join(wsDir, '.knowledge'))).toBe(false) // 缺省目录不被预建
@@ -170,10 +172,11 @@ describe('消费点物化（AC2——config 解析零 IO，读时 mkdir recursiv
       const wsDir = join(root, 'ws')
       mkdirSync(wsDir, { recursive: true })
       const dispose = knowledgePlugin(rt.ctx(), { dbFile: rt.dbFile() })
-      const service = rt.provided.get(
-        KNOWLEDGE_SERVICE_NAME,
-      ) as BrowseKnowledgeService
-      await service.registerProject({ wsPath: wsDir, projectId: 'p-def' })
+      const service = rt.provided.get(KNOWLEDGE_SERVICE_NAME)!
+      await (service as BrowseKnowledgeService).registerProject({
+        wsPath: wsDir,
+        projectId: 'p-def',
+      })
       expect(existsSync(join(wsDir, '.knowledge'))).toBe(true)
       dispose()
     } finally {
@@ -197,10 +200,11 @@ describe('消费点物化（AC2——config 解析零 IO，读时 mkdir recursiv
         dbFile: rt.dbFile(),
         knowledgeDir: '   ',
       })
-      const service = rt.provided.get(
-        KNOWLEDGE_SERVICE_NAME,
-      ) as BrowseKnowledgeService
-      await service.registerProject({ wsPath: wsDir, projectId: 'p-bad' })
+      const service = rt.provided.get(KNOWLEDGE_SERVICE_NAME)!
+      await (service as BrowseKnowledgeService).registerProject({
+        wsPath: wsDir,
+        projectId: 'p-bad',
+      })
       expect(existsSync(join(wsDir, '.knowledge'))).toBe(true)
       const warn = rt.diagEvents.find(
         (e) => e.event === 'knowledge-dir' && e.level === 'warn',

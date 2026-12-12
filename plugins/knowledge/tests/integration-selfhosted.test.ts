@@ -17,7 +17,11 @@ import { projectKeyOf } from '@dsh-forge/lib-path'
 import type { KnowledgePromptSection } from '../host/tools/index.js'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { EntryAbstract, SearchHit } from '../host/service/index.js'
-import type { BrowseKnowledgeService } from '../host/service/index.js'
+import type {
+  KnowledgeService,
+  KnowledgeWriteOutcome,
+} from '../host/service/index.js'
+import { execWithSession } from './support/tool-exec.js'
 
 // ── 测试环境 ──
 
@@ -57,7 +61,7 @@ async function mount(corpus: Record<string, string>) {
   //    provide 捕获 'knowledge' 服务——host 桥面世消费面同构）
   const registeredTools: ToolDefinition[] = []
   const sections: KnowledgePromptSection[] = []
-  const provided = new Map<string, unknown>()
+  const provided = new Map<string, KnowledgeService>()
   // 键域收敛（knowledge-worktree-multi-checkout §3：键 = project_key）：工具面三级解析
   // ② 级注册表命中返回主检出派生键——静态绑定 projectId 不再经工具链（legacyQuery 过渡
   // 径随 findByWorktreePath 退役），夹具绑定键同取派生键域。
@@ -69,7 +73,7 @@ async function mount(corpus: Record<string, string>) {
         tools: { register: (d) => (registeredTools.push(d), () => undefined) },
         systemPrompt: { section: (s) => (sections.push(s), () => undefined) },
         reflect: {
-          provide: (name: string, value: unknown) => (
+          provide: (name: string, value: KnowledgeService) => (
             provided.set(name, value),
             () => provided.delete(name)
           ),
@@ -82,7 +86,7 @@ async function mount(corpus: Record<string, string>) {
       },
     ),
   )
-  const service = provided.get('knowledge') as BrowseKnowledgeService
+  const service = provided.get('knowledge')!
 
   return {
     service,
@@ -93,9 +97,7 @@ async function mount(corpus: Record<string, string>) {
     sessionId: 'sess-int-1',
     wsDir,
     knowledgeDir,
-    exec: {
-      agent: { session: { id: 'sess-int-1', header: { cwd: wsDir } } },
-    } as unknown as Parameters<ToolDefinition['execute']>[1],
+    exec: execWithSession({ id: 'sess-int-1', cwd: wsDir }),
   }
 }
 
@@ -226,14 +228,13 @@ describe('tool 调用链穿透插件自有服务并落 recall_logs（集成自�
     const search = tools.find((t) => t.name === 'knowledge_search')
     if (search === undefined) throw new Error('knowledge_search 未注册')
     await expect(
-      search.execute({}, {
-        agent: {
-          session: {
-            id: 'sess-x',
-            header: { cwd: 'C:\\definitely\\not\\bound' },
-          },
-        },
-      } as unknown as Parameters<ToolDefinition['execute']>[1]),
+      search.execute(
+        {},
+        execWithSession({
+          id: 'sess-x',
+          cwd: 'C:\\definitely\\not\\bound',
+        }),
+      ),
     ).rejects.toThrow(/项目不存在/) // 三级查询兜底回退 cwd 键 → requireProject fail-loud（§3.1 第③级口径）
     const groups = await service.sessionRecall({
       projectId,
@@ -265,7 +266,7 @@ describe('tool 调用链穿透插件自有服务并落 recall_logs（集成自�
         'necessity.reason': '1.1 取证验证条目——蒸馏阶段清理',
       },
       exec,
-    )) as Record<string, unknown>
+    )) as KnowledgeWriteOutcome
     expect(outcome.outcome).toBe('written')
     // harness lossless JSON 同口径：Own 键值不得为 undefined
     for (const [k, v] of Object.entries(outcome))

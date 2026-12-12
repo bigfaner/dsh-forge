@@ -14,9 +14,17 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   Context,
   type Context as CordisContext,
+  type Fiber,
   type Plugin,
 } from '@deepseek-ai/cordis'
-import knowledgePlugin, { KNOWLEDGE_DIR_ENTRIES } from '../host/index.js'
+import type {
+  DirKeysDeclaredPayload,
+  DirKeysWithdrawnPayload,
+} from '@dsh-forge/lib-api/plugin-events'
+import knowledgePlugin, {
+  KNOWLEDGE_DIR_ENTRIES,
+  type KnowledgePluginConfig,
+} from '../host/index.js'
 
 // 自持存储锚摘除（hermetic——declare-dirs.test.ts 同口径）：装配走显式 dbFile。
 const prevEnv = {
@@ -32,41 +40,59 @@ function tempDbFile(): string {
   return join(dir, 'knowledge.db')
 }
 
-type KnPlugin = Plugin.Function<{ dbFile?: string }>
-const knPlugin = knowledgePlugin as unknown as KnPlugin
+type KnPluginConfig = KnowledgePluginConfig & { name?: string }
+const knPlugin = knowledgePlugin as Plugin.Function<KnPluginConfig>
 
-/** 消费方替身插件（测试侧组合根——记录三类握手事件） */
-const events: { kind: string; payload?: unknown }[] = []
-const recorderPlugin = ((c2: CordisContext) => {
-  c2.on('forge/dir-keys-declared', (payload: unknown) => {
-    events.push({ kind: 'declared', payload })
+interface RecordedEvent {
+  readonly kind: 'declared' | 'withdrawn'
+  readonly payload: DirKeysDeclaredPayload | DirKeysWithdrawnPayload
+}
+
+/** 消费方替身插件（测试侧组合根——记录两类握手事件） */
+const events: RecordedEvent[] = []
+const recorderPlugin: Plugin.Function<{ name?: string }> = (
+  c2: CordisContext,
+) => {
+  c2.on('forge/dir-keys-declared', (payload) => {
+    events.push({
+      kind: 'declared',
+      payload: payload as RecordedEvent['payload'],
+    })
   })
-  c2.on('forge/dir-keys-withdrawn', (payload: unknown) => {
-    events.push({ kind: 'withdrawn', payload })
+  c2.on('forge/dir-keys-withdrawn', (payload) => {
+    events.push({
+      kind: 'withdrawn',
+      payload: payload as RecordedEvent['payload'],
+    })
   })
-}) as unknown as Plugin.Function
+}
 
 let ctx: CordisContext
-let fiber: unknown
+let fiber: (Fiber & PromiseLike<Fiber>) | undefined
 
 beforeAll(async () => {
   ctx = new Context()
-  // inject 四服务桩（tools/systemPrompt/connection/workspaceRegistry——最小形状）
+  // inject 服务桩（tools/systemPrompt/connection/workspaceRegistry——最小形状）
   ctx.provide('tools', { register: () => () => {} })
   ctx.provide('systemPrompt', { section: () => () => {} })
   ctx.provide('connection', { fetch: { register: () => {} } })
   ctx.provide('workspaceRegistry', {})
-  await ctx.plugin(recorderPlugin, { name: 'dir-keys-recorder' } as never)
+  await ctx.plugin(recorderPlugin, { name: 'dir-keys-recorder' })
   fiber = ctx.plugin(knPlugin, {
     name: 'knowledge',
     dbFile: tempDbFile(),
-  } as never)
+  })
   await fiber
 })
 
+type ContextRuntime = CordisContext & {
+  shutdown?: () => Promise<void>
+  destroy?: () => void
+}
+
 afterAll(async () => {
-  await (ctx as unknown as { shutdown?: () => Promise<void> }).shutdown?.()
-  ;(ctx as unknown as { destroy?: () => void }).destroy?.()
+  await (ctx as ContextRuntime).shutdown?.()
+  ;(ctx as ContextRuntime).destroy?.()
   for (const [k, v] of Object.entries(prevEnv)) {
     if (v === undefined) delete process.env[k]
     else process.env[k] = v
@@ -89,9 +115,8 @@ describe('真装载 + dirKeys 握手事件（knowledge 登记把守）', () => {
   it('装载广播 declared：declarer + 登记对象本体，键集受检（两键齐备）', () => {
     const declared = events.filter((e) => e.kind === 'declared')
     expect(declared.length).toBe(1)
-    const payload = declared[0]!.payload as {
-      declarer: string
-      entries: Record<string, unknown>
+    const payload = declared[0]!.payload as DirKeysDeclaredPayload & {
+      entries: typeof KNOWLEDGE_DIR_ENTRIES
     }
     expect(payload.declarer).toBe('@dsh-forge/knowledge')
     expect(payload.entries).toBe(KNOWLEDGE_DIR_ENTRIES) // 同一登记对象本体
@@ -106,18 +131,14 @@ describe('真装载 + dirKeys 握手事件（knowledge 登记把守）', () => {
     ctx.emit('forge/dir-keys-request', {})
     const redelivered = events.filter((e) => e.kind === 'declared')
     expect(redelivered.length).toBe(1)
-    expect((redelivered[0]!.payload as { declarer: string }).declarer).toBe(
-      '@dsh-forge/knowledge',
-    )
+    expect(redelivered[0]!.payload.declarer).toBe('@dsh-forge/knowledge')
   })
 
   it('fiber 卸载函数真实执行时广播 withdrawn', async () => {
     events.length = 0
-    await (fiber as { dispose(): unknown }).dispose()
+    await fiber?.dispose()
     const withdrawn = events.filter((e) => e.kind === 'withdrawn')
     expect(withdrawn.length).toBe(1)
-    expect((withdrawn[0]!.payload as { declarer: string }).declarer).toBe(
-      '@dsh-forge/knowledge',
-    )
+    expect(withdrawn[0]!.payload.declarer).toBe('@dsh-forge/knowledge')
   })
 })

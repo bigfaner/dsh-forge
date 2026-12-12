@@ -9,12 +9,22 @@ import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import knowledgePlugin, { KNOWLEDGE_DIR_ENTRIES } from '../host/index.js'
 import {
+  FORGE_DIR_KEYS_DECLARED,
+  FORGE_DIR_KEYS_REQUEST,
+  type DirKeysDeclaredPayload,
+  type DirKeysEntryLocal,
+  type DirKeysWithdrawnPayload,
+  type PluginEventEmit,
+  type PluginEventOn,
+} from '@dsh-forge/lib-api/plugin-events'
+import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
+import {
   FORGE_BASE_DIR_ENTRIES,
   resolveForgeDirs,
   type ForgeDirSources,
   type ForgeDirs,
 } from '@dsh-forge/lib-path'
-import type { KnowledgePromptSection } from '../host/tools/index.js'
+import { expertBusContext } from './support/faces.js'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 
 // 自持存储锚摘除（hermetic——plugin.test.ts 同口径）：装配走显式 dbFile。
@@ -40,41 +50,42 @@ function tempDbFile(): string {
   return join(dir, 'knowledge.db')
 }
 
-/** 假宿主 ctx 骨架（plugin.test.ts TempRuntime 同型——tool/段注册捕获 + 事件记录面）：
+/** 假宿主 ctx 骨架（expertBusContext 同型——tool/段注册捕获 + 事件记录面）：
  * emit 记录广播事件；on 记录监听并暴露触发面（测试直接注入载荷断言监听体）。 */
 interface CtxOverrides {
   readonly emitAbsent?: boolean
   readonly onAbsent?: boolean
 }
 
+type RecordedPayload =
+  | DiagEventPayload
+  | DirKeysDeclaredPayload
+  | DirKeysWithdrawnPayload
+
 interface RecordedEvent {
   readonly event: string
-  readonly payload: unknown
+  readonly payload: RecordedPayload
 }
 
+type BusHandler = Parameters<PluginEventOn>[1]
+
 function makeCtx(overrides: CtxOverrides = {}): {
-  ctx: Record<string, unknown>
+  ctx: ReturnType<typeof expertBusContext>
   events: RecordedEvent[]
-  handlers: Map<string, ((payload: unknown) => unknown)[]>
+  handlers: Map<string, BusHandler[]>
   emitRequest(): void
 } {
   const events: RecordedEvent[] = []
-  const handlers = new Map<string, ((payload: unknown) => unknown)[]>()
-  const ctx: Record<string, unknown> = {
-    tools: { register: (_d: ToolDefinition) => () => {} },
-    systemPrompt: { section: (_s: KnowledgePromptSection) => () => {} },
-  }
+  const handlers = new Map<string, BusHandler[]>()
+  const bus: { emit?: PluginEventEmit; on?: PluginEventOn } = {}
   if (overrides.emitAbsent !== true) {
-    ctx.emit = (event: string, payload: unknown): unknown => {
-      events.push({ event, payload })
+    bus.emit = (event, payload) => {
+      events.push({ event, payload: payload as RecordedPayload })
       return undefined
     }
   }
   if (overrides.onAbsent !== true) {
-    ctx.on = (
-      event: string,
-      handler: (payload: unknown) => unknown,
-    ): unknown => {
+    bus.on = (event, handler): (() => void) => {
       const list = handlers.get(event) ?? []
       list.push(handler)
       handlers.set(event, list)
@@ -82,11 +93,11 @@ function makeCtx(overrides: CtxOverrides = {}): {
     }
   }
   return {
-    ctx,
+    ctx: expertBusContext(bus),
     events,
     handlers,
     emitRequest: (): void => {
-      for (const h of handlers.get('forge/dir-keys-request') ?? []) h({})
+      for (const h of handlers.get(FORGE_DIR_KEYS_REQUEST) ?? []) h({})
     },
   }
 }
@@ -116,15 +127,15 @@ function resolveDeclaredEntries(
 /** 装配广播的声明载荷（declared 事件捕获——装配声明对象为唯一被测输入） */
 function declaredEntriesOf(
   events: readonly RecordedEvent[],
-): Record<string, unknown> {
-  const declared = events.find((e) => e.event === 'forge/dir-keys-declared')
+): Record<string, DirKeysEntryLocal> {
+  const declared = events.find((e) => e.event === FORGE_DIR_KEYS_DECLARED)
   expect(declared, '装配完成后声明广播应已发出').toBeDefined()
-  return (declared!.payload as { entries: Record<string, unknown> }).entries
+  return (declared!.payload as DirKeysDeclaredPayload).entries
 }
 
 /** 经装配广播的声明载荷注册表解析——装配声明对象为唯一被测输入 */
 function resolvePulledEntries(
-  pulled: unknown,
+  pulled: Record<string, DirKeysEntryLocal>,
   sources: ForgeDirSources = SOURCES,
 ): Record<string, string> {
   return resolveForgeDirs(
@@ -171,12 +182,10 @@ describe('knowledge 目录键声明形状（satisfies Partial<ForgeDirs> 编译�
   it('全局目录只随 forge 根，不随库文件路径（换 dbFile 装配两实例，声明解析的 global 不变）', () => {
     const globalOf = (dbFile: string): Record<string, string> => {
       const { ctx, events, handlers } = makeCtx()
-      const dispose = knowledgePlugin(ctx as never, { dbFile })
+      const dispose = knowledgePlugin(ctx, { dbFile })
       const pulled = declaredEntriesOf(events)
       // global 的依赖面 pin：只依赖 forge.home——改回从库文件路径上推（deps 变化）即红
-      expect((pulled as Partial<ForgeDirs>)['knowledge.global']?.deps).toEqual([
-        'forge.home',
-      ])
+      expect(pulled['knowledge.global']?.deps).toEqual(['forge.home'])
       const resolved = resolvePulledEntries(pulled)
       handlers.clear()
       dispose()
@@ -199,13 +208,10 @@ describe('knowledge 目录键声明形状（satisfies Partial<ForgeDirs> 编译�
 describe('装配期声明广播（M2 dirKeys 握手事件）', () => {
   it('启动广播 declared：declarer = @dsh-forge/knowledge，条目对象 = KNOWLEDGE_DIR_ENTRIES', () => {
     const { ctx, events, handlers } = makeCtx()
-    const dispose = knowledgePlugin(ctx as never, { dbFile: tempDbFile() })
-    const declared = events.filter((e) => e.event === 'forge/dir-keys-declared')
+    const dispose = knowledgePlugin(ctx, { dbFile: tempDbFile() })
+    const declared = events.filter((e) => e.event === FORGE_DIR_KEYS_DECLARED)
     expect(declared.length).toBe(1)
-    const payload = declared[0]!.payload as {
-      declarer: string
-      entries: Record<string, unknown>
-    }
+    const payload = declared[0]!.payload as DirKeysDeclaredPayload
     expect(payload.declarer).toBe('@dsh-forge/knowledge')
     expect(payload.entries).toEqual(KNOWLEDGE_DIR_ENTRIES)
     // 撤回在卸载函数真实执行时广播（bug 83729990 教训承继——不在 apply 当场发出）
@@ -217,7 +223,7 @@ describe('装配期声明广播（M2 dirKeys 握手事件）', () => {
       (e) => e.event === 'forge/dir-keys-withdrawn',
     )
     expect(withdrawn.length).toBe(1)
-    expect((withdrawn[0]!.payload as { declarer: string }).declarer).toBe(
+    expect((withdrawn[0]!.payload as DirKeysWithdrawnPayload).declarer).toBe(
       '@dsh-forge/knowledge',
     )
     handlers.clear()
@@ -225,14 +231,14 @@ describe('装配期声明广播（M2 dirKeys 握手事件）', () => {
 
   it('请求 → 补发：dir-keys-request 监听幂等重发声明（消费方后装顺序收敛径）', () => {
     const { ctx, events, emitRequest } = makeCtx()
-    const dispose = knowledgePlugin(ctx as never, { dbFile: tempDbFile() })
+    const dispose = knowledgePlugin(ctx, { dbFile: tempDbFile() })
     events.length = 0
     emitRequest()
     const redelivered = events.filter(
-      (e) => e.event === 'forge/dir-keys-declared',
+      (e) => e.event === FORGE_DIR_KEYS_DECLARED,
     )
     expect(redelivered.length).toBe(1)
-    expect((redelivered[0]!.payload as { declarer: string }).declarer).toBe(
+    expect((redelivered[0]!.payload as DirKeysDeclaredPayload).declarer).toBe(
       '@dsh-forge/knowledge',
     )
     dispose()
@@ -240,11 +246,8 @@ describe('装配期声明广播（M2 dirKeys 握手事件）', () => {
 
   it('集成断言：装配广播的声明对象（pulled）经注册表解析后三键全可见（resolved 消费 pulled——非静态常量）', () => {
     const { ctx, events, handlers } = makeCtx()
-    const dispose = knowledgePlugin(ctx as never, { dbFile: tempDbFile() })
-    const pulled = declaredEntriesOf(events) as Record<
-      string,
-      { description: string }
-    >
+    const dispose = knowledgePlugin(ctx, { dbFile: tempDbFile() })
+    const pulled = declaredEntriesOf(events)
     const resolved = resolvePulledEntries(pulled, {
       ...SOURCES,
       dshHome: '',
@@ -265,14 +268,16 @@ describe('装配期声明广播（M2 dirKeys 握手事件）', () => {
     for (const overrides of cases) {
       const { ctx } = makeCtx(overrides)
       const registered: string[] = []
-      ctx.tools = {
-        register: (d: ToolDefinition) => {
-          registered.push(d.name)
-          return () => {}
+      Object.assign(ctx, {
+        tools: {
+          register: (d: ToolDefinition) => {
+            registered.push(d.name)
+            return () => {}
+          },
         },
-      }
+      })
       expect(() => {
-        const dispose = knowledgePlugin(ctx as never, { dbFile: tempDbFile() })
+        const dispose = knowledgePlugin(ctx, { dbFile: tempDbFile() })
         dispose()
       }).not.toThrow()
       expect(registered.sort()).toEqual([

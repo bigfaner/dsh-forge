@@ -26,7 +26,6 @@
     "plugins/knowledge/tests/storage/start.test.ts": 3,
     "plugins/knowledge/tests/tools/search.test.ts": 1,
     "plugins/knowledge/tests/tools/session.test.ts": 1,
-    "plugins/knowledge/tests/tools/write.test.ts": 1,
     "plugins/knowledge/ui/KnowledgeCardGrid.test.tsx": 1,
     "plugins/knowledge/ui/KnowledgeDialogMutateChain.test.tsx": 1,
     "plugins/markdown-kit/tests/assembly/tools-callable-output-schema.test.ts": 1,

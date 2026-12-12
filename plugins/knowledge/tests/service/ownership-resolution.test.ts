@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { FORGE_PROJECT_PORTS_QUERY } from '@dsh-forge/lib-api/plugin-events'
 import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
+import type { PluginEventEmit } from '@dsh-forge/lib-api/plugin-events'
 import { canonicalizePath, projectKeyOf } from '@dsh-forge/lib-path'
 import { createProjectKeyResolver } from '../../host/index.js'
 
@@ -21,17 +22,23 @@ vi.mock('node:child_process', () => ({ spawnSync: spawnSyncMock }))
 const MAIN_WS = 'C:\\ws\\main'
 const WORKTREE_CWD = 'C:\\ws\\main\\.forge\\worktrees\\wt-a'
 
+type PortsSnapshotStub = {
+  readonly 'forge.projects'?: {
+    mainPathOf(cwd: string): string | undefined
+  }
+}
+
 /** project 端口查询替身（serial 快照桩——mainPathOf 可缺席；缺席 = 缺席降级形态） */
 function portsStub(mainPathOf?: (cwd: string) => string | undefined): {
-  emit: (event: string, payload: unknown) => Promise<unknown>
+  emit: PluginEventEmit
   calls: string[]
 } {
   const calls: string[] = []
   return {
     calls,
-    emit: (event: string) => {
+    emit: (event) => {
       if (event !== FORGE_PROJECT_PORTS_QUERY) return Promise.resolve(undefined)
-      const snapshot: Record<string, unknown> = mainPathOf
+      const snapshot: PortsSnapshotStub = mainPathOf
         ? {
             'forge.projects': {
               mainPathOf: (cwd: string): string | undefined => {

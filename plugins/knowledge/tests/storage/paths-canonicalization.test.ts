@@ -16,8 +16,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import knowledgePlugin from '../../host/index.js'
-import type { KnowledgeContextFace } from '../../host/tools/index.js'
+import type {
+  KnowledgeContextFace,
+  KnowledgePromptSection,
+} from '../../host/tools/faces.js'
+import type { KnowledgeService } from '../../host/service/index.js'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
+import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import { openKnowledgeDatabase } from '../../host/storage/index.js'
 import {
   resolveForgeRootOf,
@@ -139,18 +144,19 @@ describe('装配期全局注册消费点（index.ts，forge 根层级）', () =>
       join(j.target, 'forge', 'knowledge', 'global'),
     )
     const tools: ToolDefinition[] = []
-    const ctx = {
-      tools: { register: (d: ToolDefinition) => (tools.push(d), () => {}) },
-      systemPrompt: { section: (_s: unknown) => () => {} },
+    const ctx: KnowledgeContextFace = {
+      tools: { register: (d) => (tools.push(d), () => {}) },
+      systemPrompt: { section: (_s: KnowledgePromptSection) => () => {} },
       reflect: {
-        provide: (_name: string, _service: unknown) => () => {},
+        provide: (_name: string, _service: KnowledgeService) => () => {},
       },
       get: (name: string) =>
         name === 'dshHomePath'
           ? (segment: string) => join(j.entry, segment)
           : undefined,
-      emit: (_event: unknown, _payload: unknown) => {},
-    } as unknown as KnowledgeContextFace
+      emit: (_event: 'diag/log', _payload: DiagEventPayload) => {},
+      workspaceRegistry: { list: () => [], get: () => undefined },
+    }
     const dispose = knowledgePlugin(ctx, { dbFile })
     try {
       expect(globalRowDir(dbFile)).toBe(

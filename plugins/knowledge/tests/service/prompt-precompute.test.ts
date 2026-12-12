@@ -7,7 +7,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { FORGE_PROJECT_PORTS_QUERY } from '@dsh-forge/lib-api/plugin-events'
-import type { PluginEventEmit } from '@dsh-forge/lib-api/plugin-events'
+import type {
+  PluginEventEmit,
+  PluginEventOn,
+} from '@dsh-forge/lib-api/plugin-events'
 import { canonicalizePath } from '@dsh-forge/lib-path'
 import {
   createOwnershipResolver,
@@ -32,31 +35,36 @@ const WT = `${MAIN_A}/.forge/worktrees/wt-a`
 const PROJECT_A = 'p-precomp-a'
 const PROJECT_B = 'p-precomp-b'
 
+type PreStepListener = (
+  payload: KnowledgeAssembleContext,
+  next?: () => Promise<{ kind: string }>,
+) => unknown
+
 /** 事件总线替身：serial（agent/created——逐监听 await，抛错即断）与 waterfall
  * （agent/pre-step——next 链式委托）两种派发语义，与官方 runtime-types 对齐 */
 function busStub() {
-  const listeners = new Map<
-    string,
-    Array<(payload: unknown, next?: unknown) => unknown>
-  >()
-  const busOn = (event: string, handler: (payload: unknown) => unknown) => {
+  const listeners = new Map<string, PreStepListener[]>()
+  const busOn: PluginEventOn = (event, handler) => {
     const list = listeners.get(event) ?? []
-    list.push(handler as (payload: unknown, next?: unknown) => unknown)
+    list.push(handler)
     listeners.set(event, list)
     return () => {
       const current = listeners.get(event) ?? []
       listeners.set(
         event,
-        current.filter((h) => h !== (handler as unknown)),
+        current.filter((h) => h !== handler),
       )
     }
   }
-  const emitSerial = async (event: string, payload: unknown) => {
+  const emitSerial = async (
+    event: string,
+    payload: KnowledgeAssembleContext,
+  ) => {
     for (const listener of listeners.get(event) ?? []) await listener(payload)
   }
   const emitWaterfall = async (
     event: string,
-    payload: unknown,
+    payload: KnowledgeAssembleContext,
   ): Promise<{ kind: string; baseNextCalled: boolean }> => {
     let baseNextCalled = false
     let next: () => Promise<{ kind: string }> = async () => {

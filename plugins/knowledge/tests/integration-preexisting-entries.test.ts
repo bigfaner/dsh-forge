@@ -20,12 +20,18 @@ import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import knowledgePlugin, { KNOWLEDGE_SERVICE_NAME } from '../host/index.js'
 import type { KnowledgePromptSection } from '../host/tools/index.js'
-import type { BrowseKnowledgeService } from '../host/service/index.js'
+import type {
+  BrowseKnowledgeService,
+  KnowledgeService,
+} from '../host/service/index.js'
 import {
   createKnowledgeRegistry,
   openKnowledgeDatabase,
 } from '../host/storage/index.js'
 import { canonicalWsPath } from '../host/storage/registry.js'
+import type { KnowledgeContextFace } from '../host/tools/index.js'
+import type { PluginEventEmit } from '@dsh-forge/lib-api/plugin-events'
+import { execWithSession } from './support/tool-exec.js'
 
 const prevEnv = {
   DSH_HOME: process.env.DSH_HOME,
@@ -94,51 +100,47 @@ function mount(corpus: Record<string, string>): MountResult {
 
   const registeredTools: ToolDefinition[] = []
   const sections: KnowledgePromptSection[] = []
-  const provided = new Map<string, unknown>()
+  const provided = new Map<string, KnowledgeService>()
   const diag: DiagEventPayload[] = []
-  const dispose = knowledgePlugin(
-    {
-      tools: {
-        register: (d: ToolDefinition) => (
-          registeredTools.push(d),
-          () => undefined
-        ),
-      },
-      systemPrompt: {
-        section: (s: KnowledgePromptSection) => (
-          sections.push(s),
-          () => undefined
-        ),
-      },
-      reflect: {
-        get: () => undefined,
-        provide: (name: string, value: unknown) => (
-          provided.set(name, value),
-          () => provided.delete(name)
-        ),
-      },
-      connection: { fetch: { register: () => undefined } },
-      workspaceRegistry: {
-        list: async () => [{ id: 'ws-1', path: main, title: 'Main' }],
-        get: async (id: string) =>
-          id === 'ws-1' ? { id: 'ws-1', path: main, title: 'Main' } : undefined,
-      },
-      emit: (event: string, payload: unknown) => {
-        if (event === FORGE_PROJECT_PORTS_QUERY) {
-          // project 端口 serial 快照桩：本用例主检出自答主检出（无 worktree 分支）
-          return Promise.resolve({
-            'forge.projects': {
-              mainPathOf: (cwd: string): string | undefined =>
-                cwd === main ? canonicalWsPath(main) : undefined,
-            },
-          })
-        }
-        diag.push(payload as DiagEventPayload)
-        return undefined
-      },
-    } as unknown as Parameters<typeof knowledgePlugin>[0],
-    { dbFile },
-  )
+  const ctx: KnowledgeContextFace = {
+    tools: {
+      register: (d: ToolDefinition) => (
+        registeredTools.push(d),
+        () => undefined
+      ),
+    },
+    systemPrompt: {
+      section: (s: KnowledgePromptSection) => (
+        sections.push(s),
+        () => undefined
+      ),
+    },
+    reflect: {
+      provide: (name: string, value: KnowledgeService) => (
+        provided.set(name, value),
+        () => provided.delete(name)
+      ),
+    },
+    workspaceRegistry: {
+      list: () => [{ id: 'ws-1', path: main, title: 'Main' }],
+      get: (id: string) =>
+        id === 'ws-1' ? { id: 'ws-1', path: main, title: 'Main' } : undefined,
+    },
+    emit: (event: string, payload: Parameters<PluginEventEmit>[1]) => {
+      if (event === FORGE_PROJECT_PORTS_QUERY) {
+        // project 端口 serial 快照桩：本用例主检出自答主检出（无 worktree 分支）
+        return Promise.resolve({
+          'forge.projects': {
+            mainPathOf: (cwd: string): string | undefined =>
+              cwd === main ? canonicalWsPath(main) : undefined,
+          },
+        })
+      }
+      diag.push(payload as DiagEventPayload)
+      return undefined
+    },
+  }
+  const dispose = knowledgePlugin(ctx, { dbFile })
   disposers.push(dispose)
   const service = provided.get(KNOWLEDGE_SERVICE_NAME) as BrowseKnowledgeService
   return {
@@ -154,9 +156,7 @@ function mount(corpus: Record<string, string>): MountResult {
 }
 
 const toolExecOf = (cwd: string): Parameters<ToolDefinition['execute']>[1] =>
-  ({
-    agent: { session: { id: 'sess-main', header: { cwd } } },
-  }) as unknown as Parameters<ToolDefinition['execute']>[1]
+  execWithSession({ id: 'sess-main', cwd })
 
 const CORPUS = {
   'lessons/preexist.md':

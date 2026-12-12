@@ -297,8 +297,8 @@ describe('写门三法（stage② §2.3/§2.4）', () => {
     if (readOut.outcome !== 'read') return
     expect(readOut.status).toBe('unconfirmed')
     expect(readOut.body).toContain('部署正文')
-    const unknown = await service.read({ projectId, id: 'no-such-id' })
-    expect(unknown.outcome).toBe('denied')
+    const denied = await service.read({ projectId, id: 'no-such-id' })
+    expect(denied.outcome).toBe('denied')
   })
 
   it('write：frontmatter 白名单闭集——关键字段（id 等）必写 + 零冗余字段（源头杜绝身份缺失/字段蔓延）', async () => {
@@ -313,10 +313,16 @@ describe('写门三法（stage② §2.3/§2.4）', () => {
     })
     if (out.outcome !== 'written')
       throw new Error(`unexpected outcome: ${out.outcome}`)
-    const fm = matter(readFileSync(out.filePath, 'utf8')).data as Record<
-      string,
-      unknown
-    >
+    const fm = matter(readFileSync(out.filePath, 'utf8')).data as {
+      id: string
+      title: string
+      summary: string
+      keywords: string[]
+      status: string
+      version_ts: string
+      updated: string
+      procedure?: string
+    }
     // 关键字段必写（身份键 id 恒在场——rebuild 拒收无 id 文件的源头保证）
     for (const key of [
       'id',
@@ -326,7 +332,7 @@ describe('写门三法（stage② §2.3/§2.4）', () => {
       'status',
       'version_ts',
       'updated',
-    ]) {
+    ] as const) {
       expect(fm[key], `missing key: ${key}`).toBeDefined()
     }
     // 白名单闭集：无额外/冗余字段（conventions 类 procedureDefault → procedure 条件键在场；
@@ -834,10 +840,7 @@ describe('stage④ 1.7 供数面：listEntries scopeFilter + sessionRecall 扩�
     expect(g.triggerSnap).toBe('触发输入原文')
     expect(g.contentSnap).toBeNull()
     for (const key of ['turnSeq', 'triggerSnap', 'contentSnap'] as const) {
-      expect(
-        (g as unknown as Record<string, unknown>)[key],
-        `${key} 恒在场`,
-      ).not.toBeUndefined()
+      expect(g[key], `${key} 恒在场`).not.toBeUndefined()
     }
     expect(g.hits.length).toBeGreaterThan(0)
     for (const hit of g.hits) {
@@ -846,7 +849,7 @@ describe('stage④ 1.7 供数面：listEntries scopeFilter + sessionRecall 扩�
       expect(['project', 'global']).toContain(hit.scope)
       expect(hit.scope).toBe('project') // 单项目库语料——命中行 scope 恒 project
     }
-    const serialized = JSON.parse(JSON.stringify(g)) as Record<string, unknown>
-    expect(serialized).toEqual(g as unknown as Record<string, unknown>) // lossless JSON 往返零 undefined
+    const serialized = JSON.parse(JSON.stringify(g)) as typeof g
+    expect(serialized).toEqual(g) // lossless JSON 往返零 undefined
   })
 })

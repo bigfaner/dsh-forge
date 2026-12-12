@@ -3,27 +3,44 @@
 // 定义机械（AGENTS §1.10）：入参形状收窄归官方前置校验（ToolArgsError 拒、执行体未触达）；
 // 方言表达不了的约束留在执行点——id 空/空白串拒绝保留（作者方言无 minLength）。
 import { describe, expect, it, vi } from 'vitest'
-import { ToolArgsError, type ToolRunContext } from '@deepseek-ai/dsh-tools'
+import { ToolArgsError, type ToolDefinition } from '@deepseek-ai/dsh-tools'
 
 /** render 返回面（ContentBlock 联合收敛 text 块——同 browse.test 口径） */
 type TextBlock = { type: 'text'; text: string }
+
+function firstText(
+  blocks: ReturnType<ToolDefinition['output']['render']>,
+): TextBlock {
+  const first = blocks[0]
+  if (first === undefined || first.type !== 'text')
+    throw new Error('expected text render block')
+  return first
+}
+
+type RenderValue = Parameters<ToolDefinition['output']['render']>[1]
+
+const asJsonValue = (v: KnowledgeReadOutcome): RenderValue =>
+  JSON.parse(JSON.stringify(v)) as RenderValue
+
 import type {
   KnowledgeReadOutcome,
+  KnowledgeReadQuery,
   KnowledgeService,
 } from '../../host/service/types.js'
 import { createReadTool } from '../../host/tools/read.js'
 import { createProjectResolver } from '../../host/tools/session.js'
+import { execWithSession } from '../support/tool-exec.js'
 
 /** 服务桩：记录收到的 query，回预设回执 */
 function stubService(
   outcome: KnowledgeReadOutcome = { outcome: 'denied', message: 'denied' },
 ) {
-  const calls: unknown[] = []
-  const read = vi.fn(async (q: unknown) => {
+  const calls: KnowledgeReadQuery[] = []
+  const read: KnowledgeService['read'] = vi.fn(async (q) => {
     calls.push(q)
     return outcome
   })
-  return { service: { read } as unknown as KnowledgeService, calls }
+  return { service: { read } as KnowledgeService, calls }
 }
 
 const deps = (service: KnowledgeService) => ({
@@ -32,18 +49,15 @@ const deps = (service: KnowledgeService) => ({
     createProjectResolver([{ wsPath: 'C:\\ws\\demo', projectId: 'p-1' }])(cwd),
 })
 
-/** exec 夹具：会话 sess-1 @ C:\ws\demo（官方 exec 面结构兼容——测试桩只带会话身份） */
-const asExec = (e: unknown): ToolRunContext => e as ToolRunContext
-const exec = asExec({
-  agent: { session: { id: 'sess-1', header: { cwd: 'C:\\ws\\demo' } } },
-})
+/** exec 夹具：会话 sess-1 @ C:\ws\demo（官方 ToolRunContext 替身——support 同型） */
+const exec = execWithSession({ id: 'sess-1', cwd: 'C:\\ws\\demo' })
 
 describe('描述面：tool 定义与参数 schema 契约锚', () => {
   const tool = createReadTool(deps(stubService().service))
 
   it('tool 名 = knowledge_read；唯一参数 id 必填', () => {
     expect(tool.name).toBe('knowledge_read')
-    const params = tool.parameters as unknown as {
+    const params = tool.parameters as {
       properties: Record<string, { type?: string }>
       required?: string[]
     }
@@ -68,13 +82,9 @@ describe('defineTool 前置校验：已声明键形状违规 ToolArgsError、执
   it('非对象根 / id 缺席 / id 非串均 ToolArgsError 拒，服务零调用', async () => {
     const { service, calls } = stubService()
     const tool = createReadTool(deps(service))
-    await expect(tool.execute('x' as never, exec)).rejects.toThrow(
-      ToolArgsError,
-    )
-    await expect(tool.execute({} as never, exec)).rejects.toThrow(ToolArgsError)
-    await expect(tool.execute({ id: 7 } as never, exec)).rejects.toThrow(
-      ToolArgsError,
-    )
+    await expect(tool.execute('x', exec)).rejects.toThrow(ToolArgsError)
+    await expect(tool.execute({}, exec)).rejects.toThrow(ToolArgsError)
+    await expect(tool.execute({ id: 7 }, exec)).rejects.toThrow(ToolArgsError)
     expect(calls).toEqual([])
   })
 })
@@ -111,12 +121,12 @@ describe('execute：会话上下文解析 → 服务调用 → 透传', () => {
     ])
     expect(out).toEqual(full)
     // render 面：read 全文渲染携带 title/id/status 锚
-    const text = tool.output.render(
-      { id: 'kb-001' },
-      full as never,
-    ) as TextBlock[]
-    expect(text[0]?.text).toContain('# 安全编码规范 (kb-001, confirmed,')
-    expect(text[0]?.text).toContain('# 全文')
+    expect(
+      firstText(tool.output.render({ id: 'kb-001' }, asJsonValue(full))).text,
+    ).toContain('# 安全编码规范 (kb-001, confirmed,')
+    expect(
+      firstText(tool.output.render({ id: 'kb-001' }, asJsonValue(full))).text,
+    ).toContain('# 全文')
   })
 
   it('denied 回执渲染 = 通用拒读文案（不露存在性）', () => {
@@ -126,10 +136,8 @@ describe('execute：会话上下文解析 → 服务调用 → 透传', () => {
       message:
         'knowledge_read denied: entry not found or its source file is not readable',
     }
-    const text = tool.output.render(
-      { id: 'kb-001' },
-      denied as never,
-    ) as TextBlock[]
-    expect(text[0]?.text).toBe(denied.message)
+    expect(
+      firstText(tool.output.render({ id: 'kb-001' }, asJsonValue(denied))).text,
+    ).toBe(denied.message)
   })
 })

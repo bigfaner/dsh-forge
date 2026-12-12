@@ -39,12 +39,13 @@ afterAll(() => {
   rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
 })
 
-const hitRowsOf = (callId: string): Record<string, unknown>[] =>
+const hitRowsOf = (callId: string): { entry_id: string }[] =>
   db
-    .prepare(
-      `SELECT entry_id FROM knowledge_recall_logs WHERE call_id = ? AND entry_id IS NOT NULL`,
-    )
-    .all(callId) as Record<string, unknown>[]
+    .prepare<
+      [string],
+      { entry_id: string }
+    >(`SELECT entry_id FROM knowledge_recall_logs WHERE call_id = ? AND entry_id IS NOT NULL`)
+    .all(callId)
 
 describe('search 服务面 limit 截断与召回落账同源（1.18）', () => {
   it('q.limit=3：admitted 19 条只返回 3 条、只落 3 行（落账 hits ≤ limit）', async () => {

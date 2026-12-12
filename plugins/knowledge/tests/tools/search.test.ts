@@ -5,7 +5,7 @@
 // 定义机械（AGENTS §1.10）：经 defineTool 定义后入参形状收窄归官方前置校验（ToolArgsError
 // 拒、执行体未触达）；方言表达不了的约束留在执行点——limit 为正整数。
 import { describe, expect, it, vi } from 'vitest'
-import { ToolArgsError, type ToolRunContext } from '@deepseek-ai/dsh-tools'
+import { ToolArgsError } from '@deepseek-ai/dsh-tools'
 import type {
   KnowledgeService,
   SearchHit,
@@ -14,6 +14,7 @@ import type {
 import { createSearchTool } from '../../host/tools/search.js'
 import { createProjectResolver } from '../../host/tools/session.js'
 import type { SearchToolValue } from '../../host/tools/search.js'
+import { execWithSession, execWithoutSession } from '../support/tool-exec.js'
 
 /** 命中夹具（SearchHit 七字段——摘要先行 + 四档 rank） */
 function hit(over: Partial<SearchHit> = {}): SearchHit {
@@ -32,13 +33,13 @@ function hit(over: Partial<SearchHit> = {}): SearchHit {
 /** 服务桩：按调用序回放预设命中批（脚本队列，越界回空）；hint 回填面记账 */
 function stubService(script: SearchHit[][] = [[hit()]]) {
   const calls: SearchQuery[] = []
-  const search = vi.fn(async (q: SearchQuery) => {
+  const search: KnowledgeService['search'] = vi.fn(async (q) => {
     calls.push(q)
     return script[Math.min(calls.length - 1, script.length - 1)] ?? []
   })
-  const annotateSearchHint = vi.fn()
+  const annotateSearchHint: KnowledgeService['annotateSearchHint'] = vi.fn()
   return {
-    service: { search, annotateSearchHint } as unknown as KnowledgeService,
+    service: { search, annotateSearchHint } as KnowledgeService,
     calls,
     annotateSearchHint,
   }
@@ -51,18 +52,15 @@ const deps = (service: KnowledgeService) => ({
     createProjectResolver([{ wsPath: 'C:\\ws\\demo', projectId: 'p-1' }])(cwd),
 })
 
-/** exec 夹具：会话 sess-1 @ C:\ws\demo（官方 exec 面结构兼容——测试桩只带会话身份） */
-const asExec = (e: unknown): ToolRunContext => e as ToolRunContext
-const exec = asExec({
-  agent: { session: { id: 'sess-1', header: { cwd: 'C:\\ws\\demo' } } },
-})
+/** exec 夹具：会话 sess-1 @ C:\ws\demo（官方 ToolRunContext 替身——support 同型） */
+const exec = execWithSession({ id: 'sess-1', cwd: 'C:\\ws\\demo' })
 
 describe('AC1 参数 schema 键集（domain_prefix/text/limit/retry，全可选——keywords 退役）', () => {
   const tool = createSearchTool(deps(stubService().service))
 
   it('tool 名 = knowledge_search；参数键集与类型映射；keywords 键不在集（退役断言）', () => {
     expect(tool.name).toBe('knowledge_search')
-    const params = tool.parameters as unknown as {
+    const params = tool.parameters as {
       properties: Record<string, { type?: string }>
       required?: string[]
     }
@@ -95,16 +93,12 @@ describe('defineTool 前置校验：已声明键形状违规 ToolArgsError、执
   it('非对象根 / text 非串 / retry 非布尔 / limit 非整数均 ToolArgsError 拒，search 零调用', async () => {
     const { service, calls } = stubService()
     const tool = createSearchTool(deps(service))
-    await expect(tool.execute('x' as never, exec)).rejects.toThrow(
+    await expect(tool.execute('x', exec)).rejects.toThrow(ToolArgsError)
+    await expect(tool.execute({ text: 3 }, exec)).rejects.toThrow(ToolArgsError)
+    await expect(tool.execute({ retry: 'yes' }, exec)).rejects.toThrow(
       ToolArgsError,
     )
-    await expect(tool.execute({ text: 3 } as never, exec)).rejects.toThrow(
-      ToolArgsError,
-    )
-    await expect(tool.execute({ retry: 'yes' } as never, exec)).rejects.toThrow(
-      ToolArgsError,
-    )
-    await expect(tool.execute({ limit: 1.5 } as never, exec)).rejects.toThrow(
+    await expect(tool.execute({ limit: 1.5 }, exec)).rejects.toThrow(
       ToolArgsError,
     )
     expect(calls).toEqual([])
@@ -114,7 +108,7 @@ describe('defineTool 前置校验：已声明键形状违规 ToolArgsError、执
     const { service, calls } = stubService([[hit()]])
     const tool = createSearchTool(deps(service))
     await expect(
-      tool.execute({ keywords: ['api'] } as never, exec),
+      tool.execute({ keywords: ['api'] }, exec),
     ).resolves.toBeDefined()
     expect(calls).toHaveLength(1)
     expect(calls[0]).not.toHaveProperty('keywords')
@@ -234,16 +228,11 @@ describe('execute：全域检索 → rerank 精选（agentic 编排）', () => {
   it('会话无 cwd / cwd 未绑定项目 → 抛可读错误（不静默空命中）', async () => {
     const { service } = stubService()
     const tool = createSearchTool(deps(service))
-    await expect(tool.execute({}, asExec({}))).rejects.toThrow(
+    await expect(tool.execute({}, execWithoutSession())).rejects.toThrow(
       /no session workspace/,
     )
     await expect(
-      tool.execute(
-        {},
-        asExec({
-          agent: { session: { id: 's', header: { cwd: 'C:\\elsewhere' } } },
-        }),
-      ),
+      tool.execute({}, execWithSession({ id: 's', cwd: 'C:\\elsewhere' })),
     ).rejects.toThrow(/not bound/)
   })
 })
