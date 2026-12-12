@@ -81,12 +81,12 @@ export interface RecallErrorInfo {
 }
 
 /** 错误归一（纯函数）：RpcClientError → code 三态映射；其余（传输/构造期）→ 错误条 */
-export function mapRecallError(error: unknown): RecallErrorInfo {
+export function mapRecallError(error: Error): RecallErrorInfo {
   if (error instanceof RpcClientError) {
     return { message: error.message, uiState: rpcUiState(error.code) }
   }
   return {
-    message: error instanceof Error ? error.message : String(error),
+    message: error.message,
     uiState: 'error-bar',
   }
 }
@@ -104,7 +104,12 @@ export async function fetchSessionRecall(
   try {
     return { ok: true, groups: await client.knowledge.sessionRecall(q) }
   } catch (error) {
-    return { ok: false, error: mapRecallError(error) }
+    return {
+      ok: false,
+      error: mapRecallError(
+        error instanceof Error ? error : new Error(String(error)),
+      ),
+    }
   }
 }
 
@@ -278,7 +283,12 @@ export async function submitRecallFeedback(
     }
     return { ok: false, message: outcome.message }
   } catch (error) {
-    return { ok: false, message: mapRecallError(error).message }
+    return {
+      ok: false,
+      message: mapRecallError(
+        error instanceof Error ? error : new Error(String(error)),
+      ).message,
+    }
   }
 }
 
@@ -313,7 +323,12 @@ export async function fetchRecallEntryDetail(
       detail: await client.knowledge.entryDetail({ projectId, entryId }),
     }
   } catch (error) {
-    return { ok: false, error: mapRecallError(error) }
+    return {
+      ok: false,
+      error: mapRecallError(
+        error instanceof Error ? error : new Error(String(error)),
+      ),
+    }
   }
 }
 

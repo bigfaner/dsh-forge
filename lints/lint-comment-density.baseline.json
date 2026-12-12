@@ -344,7 +344,7 @@
     "plugins/knowledge/ui/knowledgetoolbar.tsx": 44,
     "plugins/knowledge/ui/knowledgeview.test.tsx": 6,
     "plugins/knowledge/ui/knowledgeview.tsx": 25,
-    "plugins/knowledge/ui/locale.ts": 10,
+    "plugins/knowledge/ui/locale.ts": 8,
     "plugins/knowledge/ui/panel-anchor.ts": 29,
     "plugins/knowledge/ui/recall-model.ts": 71,
     "plugins/knowledge/ui/recalltab.test.tsx": 9,

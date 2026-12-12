@@ -13,8 +13,8 @@ export function withUnknownKeyDrop(definition: ToolDefinition): ToolDefinition {
   const properties = definition.parameters['properties']
   const declared = new Set(
     properties !== null &&
-      typeof properties === 'object' &&
-      !Array.isArray(properties)
+    typeof properties === 'object' &&
+    !Array.isArray(properties)
       ? Object.keys(properties)
       : [],
   )

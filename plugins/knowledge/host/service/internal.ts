@@ -34,9 +34,7 @@ export type FrontmatterValue =
 export interface FrontmatterDict extends Record<string, FrontmatterValue> {}
 
 /** 非空字符串判定（空串/纯空白视同缺失） */
-export function isNonEmptyString(
-  v: FrontmatterValue | undefined,
-): v is string {
+export function isNonEmptyString(v: FrontmatterValue | undefined): v is string {
   return typeof v === 'string' && v.trim() !== ''
 }
 

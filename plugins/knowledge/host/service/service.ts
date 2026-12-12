@@ -1197,7 +1197,10 @@ export function createKnowledgeService(
         const { data, content } = matter(
           readFileSync(authority.file_path, 'utf8'),
         )
-        parsed = { data: data as Record<string, FrontmatterValue>, body: content.trim() }
+        parsed = {
+          data: data as Record<string, FrontmatterValue>,
+          body: content.trim(),
+        }
       } catch (cause) {
         throw new EntryNotFoundError(
           {

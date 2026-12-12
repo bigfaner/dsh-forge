@@ -195,7 +195,12 @@ export async function runEntryMetaEdit(
     }
     return { ok: true }
   } catch (error) {
-    return { ok: false, message: mapBrowseError(error).message }
+    return {
+      ok: false,
+      message: mapBrowseError(
+        error instanceof Error ? error : new Error(String(error)),
+      ).message,
+    }
   }
 }
 
@@ -225,7 +230,12 @@ export async function runEntryVerdict(
     }
     return { ok: true }
   } catch (error) {
-    return { ok: false, message: mapBrowseError(error).message }
+    return {
+      ok: false,
+      message: mapBrowseError(
+        error instanceof Error ? error : new Error(String(error)),
+      ).message,
+    }
   }
 }
 
@@ -330,7 +340,12 @@ export async function fetchEntryDetail(
       detail: await client.knowledge.entryDetail({ projectId, entryId }),
     }
   } catch (error) {
-    return { ok: false, error: mapBrowseError(error) }
+    return {
+      ok: false,
+      error: mapBrowseError(
+        error instanceof Error ? error : new Error(String(error)),
+      ),
+    }
   }
 }
 

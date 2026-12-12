@@ -8,6 +8,10 @@
 import { describe, expect, it, afterEach, vi } from 'vitest'
 import { Context, Service } from '@deepseek-ai/cordis'
 import type { Context as CordisContext } from '@deepseek-ai/cordis'
+
+function asCtx(value: object): CordisContext {
+  return value as CordisContext
+}
 import { act } from 'react'
 import { createElement } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -167,7 +171,7 @@ describe('forgeKnowledge face 解析（真实 cordis 握手面回归钉）', () 
     // ── knowledgeClient.apply 期同一装配路径（真实 cordis：apply 内 readReflect('remote')
     //    取 FakeClientRemote、$mount 贡献、ctx.inject(['remote','remote.forgeKnowledge'])
     //    子 fiber 停驻至 namespace 服务落座后激活）──
-    knowledgeClient.apply(ctx as unknown as Record<string, unknown>)
+    knowledgeClient.apply(ctx)
     await new Promise((r) => setTimeout(r, 10))
     // 终态锚已翻（子 fiber 激活 = 缝装配完成时点）
     expect(
@@ -213,10 +217,8 @@ describe('forgeKnowledge face 解析（真实 cordis 握手面回归钉）', () 
     try {
       const mixins: Array<(fiberCtx: unknown) => unknown> = []
       const rec = {
-        reflect: {
-          get: (key: string) =>
-            key === 'remote' ? { $mount: async () => undefined } : undefined,
-        },
+        get: (key: string) =>
+          key === 'remote' ? { $mount: async () => undefined } : undefined,
         inject: (
           deps: readonly string[],
           mixin: (fiberCtx: unknown) => unknown,
@@ -226,7 +228,7 @@ describe('forgeKnowledge face 解析（真实 cordis 握手面回归钉）', () 
           return undefined
         },
       }
-      knowledgeClient.apply(rec)
+      knowledgeClient.apply(asCtx(rec))
       await Promise.resolve()
       await Promise.resolve()
       // $mount 已 resolve（mounted 日志时点）而 inject 子 fiber 未激活：终态锚必须未翻——
@@ -271,10 +273,8 @@ describe('forgeKnowledge face 解析（真实 cordis 握手面回归钉）', () 
     const rec = {
       slots,
       locale,
-      reflect: {
-        get: (key: string) =>
-          key === 'remote' ? { $mount: () => mountDone } : undefined,
-      },
+      get: (key: string) =>
+        key === 'remote' ? { $mount: () => mountDone } : undefined,
       inject: (
         deps: readonly string[],
         mixin: (fiberCtx: unknown) => unknown,
@@ -284,7 +284,7 @@ describe('forgeKnowledge face 解析（真实 cordis 握手面回归钉）', () 
         return undefined
       },
     }
-    knowledgeClient.apply(rec)
+    knowledgeClient.apply(asCtx(rec))
     // 子 fiber 激活：命名空间服务已登记（inject 已激活）但 face 未挂——瞬时缺席不判零注册
     mixins[0]!(fiberCtx)
     await Promise.resolve()
@@ -314,10 +314,8 @@ describe('forgeKnowledge face 解析（真实 cordis 握手面回归钉）', () 
     const rec = {
       slots,
       locale,
-      reflect: {
-        get: (key: string) =>
-          key === 'remote' ? { $mount: async () => undefined } : undefined,
-      },
+      get: (key: string) =>
+        key === 'remote' ? { $mount: async () => undefined } : undefined,
       inject: (
         deps: readonly string[],
         mixin: (fiberCtx: unknown) => unknown,
@@ -326,7 +324,7 @@ describe('forgeKnowledge face 解析（真实 cordis 握手面回归钉）', () 
         return undefined
       },
     }
-    knowledgeClient.apply(rec)
+    knowledgeClient.apply(asCtx(rec))
     mixins[0]!({})
     await Promise.resolve()
     await Promise.resolve()
@@ -352,7 +350,7 @@ describe('forgeKnowledge face 解析（真实 cordis 握手面回归钉）', () 
     const rec = {
       slots,
       locale,
-      reflect: { get: () => undefined },
+      get: () => undefined,
       inject: (
         deps: readonly string[],
         mixin: (c: unknown) => unknown,
@@ -361,7 +359,7 @@ describe('forgeKnowledge face 解析（真实 cordis 握手面回归钉）', () 
         return undefined
       },
     }
-    expect(knowledgeClient.apply(rec)).toBeUndefined()
+    expect(knowledgeClient.apply(asCtx(rec))).toBeUndefined()
     expect(warn.mock.calls.map((c) => String(c[0]))).toContainEqual(
       expect.stringContaining('ctx.remote.$mount absent'),
     )

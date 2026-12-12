@@ -53,10 +53,17 @@ import {
 } from './knowledge-dir-section.js'
 import { type RpcClientFactory, createKnowledgeRpcClient } from './rpc.js'
 import { TYPERT_REMOTE as KNOWLEDGE_REMOTE_CONTRIBUTION } from '../dist/typert.remote-client.js'
+import type { Context, Disposable } from '@deepseek-ai/cordis'
 import type {
   ForgeViewsMap,
   ForgeHostPluginsMap,
 } from '@dsh-forge/lib-ui/forge-globals'
+
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    slots?: SectionSlotsFace
+  }
+}
 import {
   knowledgeRemoteFaceOf,
   installKnowledgeRemoteFace,
@@ -233,16 +240,18 @@ export function registerKnowledgeDirSection(
  */
 function registerKnowledgeLocale(
   locale: LocaleServiceFace,
-  ctx: Record<string, unknown>,
+  ctx: Context,
 ): void {
   if (typeof locale.register !== 'function') return
   try {
-    const register = (): void => {
-      locale.register(FORGE_KNOWLEDGE_LOCALE_NS, FORGE_KNOWLEDGE_LOCALE_DICTS)
+    const register = (): Iterable<Disposable<void>> => {
+      const disposers: Disposable<void>[] = []
+      for (const [id, dict] of Object.entries(FORGE_KNOWLEDGE_LOCALE_DICTS)) {
+        disposers.push(locale.register(FORGE_KNOWLEDGE_LOCALE_NS, id, dict))
+      }
+      return disposers
     }
-    const effect = ctx['effect'] as
-      | ((setup: () => unknown) => unknown)
-      | undefined
+    const effect = ctx.effect
     if (typeof effect === 'function') effect.call(ctx, register)
     else register()
   } catch (error) {
@@ -254,10 +263,9 @@ function registerKnowledgeLocale(
 }
 
 /** faces 注册本体（子 fiber 激活回调 face 在场路径：词典登记 + 三面 + 项目台知识目录节） */
-function applyKnowledgeFaces(ctx: unknown): void {
-  const rec = ctx as Record<string, unknown> | undefined
-  const slots = rec?.['slots'] as SectionSlotsFace | undefined
-  const locale = rec?.['locale'] as LocaleServiceFace | undefined
+function applyKnowledgeFaces(ctx: Context): void {
+  const slots = ctx.slots
+  const locale = ctx.locale
   if (slots === undefined || typeof slots.inject !== 'function') {
     console.warn(
       '[dsh-forge/knowledge] ctx.slots.inject absent; knowledge faces not mounted',
@@ -270,7 +278,7 @@ function applyKnowledgeFaces(ctx: unknown): void {
     )
     return
   }
-  registerKnowledgeLocale(locale, rec ?? {})
+  registerKnowledgeLocale(locale, ctx)
   // client 取面（单源 = createKnowledgeRpcClient——Typert forgeKnowledge 遥控器真身；
   // 页内可变缺省缝已退役——faces inject 递达各数据消费面，显式 props 注入为唯一换面径）。
   const makeClient = defaultClientFactory
@@ -311,7 +319,7 @@ function applyKnowledgeFaces(ctx: unknown): void {
  */
 export const knowledgeClient = {
   inject: ['slots', 'locale', 'remote'] as string[],
-  apply(ctx: unknown): void {
+  apply(ctx: Context): void {
     // 门控 fail-closed 在前（集成态壳缝 false → 零登记零异常零 mount，diag info 留痕；
     // 官方形态壳缝缺席 → 无条件装配——bundle 在场即挂载态本体）
     if (!knowledgeGateOf()) {
@@ -320,25 +328,10 @@ export const knowledgeClient = {
       )
       return
     }
-    const rec = ctx as Record<string, unknown> | undefined
     try {
-      const reflect = rec?.['reflect'] as
-        | { get?: (key: string) => unknown }
-        | undefined
-      const readReflect = (key: string): unknown => {
-        try {
-          return typeof reflect?.get === 'function'
-            ? reflect.get(key)
-            : undefined
-        } catch {
-          return undefined
-        }
-      }
       // ① 官方 Typert remote 贡献挂载：ctx.remote 缺席宿主（宿主形状漂移）= 不挂载——
       //    RPC 调用期诚实降级（diag 留痕 + typed Error），不炸组合。
-      const remote = readReflect('remote') as
-        | { $mount?: (contribution: unknown) => Promise<unknown> }
-        | undefined
+      const remote = ctx.get?.('remote', false)
       let mountDone: Promise<void> = Promise.resolve()
       if (remote !== undefined && typeof remote.$mount === 'function') {
         // 重载会重跑 $mount：先复位上一代终态锚，落座前的面缺席才算竞速窗口
@@ -351,7 +344,7 @@ export const knowledgeClient = {
               '[dsh-forge/knowledge] forge knowledge remote contribution mounted',
             )
           },
-          (error: unknown) => {
+          (error) => {
             console.warn(
               '[dsh-forge/knowledge] forge knowledge remote contribution mount failed——RPC 调用期诚实降级',
               error,
@@ -367,18 +360,8 @@ export const knowledgeClient = {
       //    $mount 提供 namespace 服务后激活，激活回调内现查面——面缺席 = 零注册（面板不挂）；
       //    面在场 = 装配取面缝（缝持子 fiber ctx 逐调用现查；fiber 随主插件卸载级联拆卸，
       //    此后缝读取 throw = 诚实降级 undefined）+ 标记终态 + 注册现有四面。
-      const injectFn = (
-        rec as
-          | {
-              inject?: (
-                deps: readonly string[],
-                mixin: (c: unknown) => unknown,
-              ) => unknown
-            }
-          | undefined
-      )?.['inject']
-      if (typeof injectFn === 'function') {
-        injectFn.call(rec, ['remote', 'remote.forgeKnowledge'], (fiberCtx) => {
+      if (typeof ctx.inject === 'function') {
+        ctx.inject(['remote', 'remote.forgeKnowledge'], (fiberCtx) => {
           // 解析缝装配（缝持子 fiber ctx 逐调用现查不缓存；fiber 随主插件卸载级联拆卸，
           // 此后缝读取 throw = 诚实降级 undefined）。照 project 形态：激活回调不做同步
           // 缺席判定——面是否就绪只在装配缝后现查。
@@ -391,7 +374,7 @@ export const knowledgeClient = {
             // mount 终态 = 缝装配 + 面在场确认（非 $mount resolve——缝装配在其后的 inject
             // 子 fiber 激活，二者间微任务隙内终态早翻会让消费方「落座后重取一次」落空）。
             markKnowledgeRemoteMountSettled()
-            applyKnowledgeFaces(rec)
+            applyKnowledgeFaces(ctx)
             return undefined
           }
           // 面缺席 ≠ 永久零注册：$mount 子 fiber 激活与 face 挂载间有装配时序隙（$mount
@@ -400,7 +383,7 @@ export const knowledgeClient = {
           void mountDone.then(() => {
             if (knowledgeRemoteFaceOf(fiberCtx) !== undefined) {
               markKnowledgeRemoteMountSettled()
-              applyKnowledgeFaces(rec)
+              applyKnowledgeFaces(ctx)
             } else {
               markKnowledgeRemoteMountSettled()
               console.warn(

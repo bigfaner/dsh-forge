@@ -27,9 +27,25 @@ import { createForgeRpcCore, RpcClientError } from '@dsh-forge/lib-ui/rpc-core'
 import type { ForgeRemoteFace } from '@dsh-forge/lib-ui/forge-remote-namespaces'
 import type {
   RemoteResult,
+  TypertClientRemote,
   TypertRemoteNamespaceMap,
 } from '@deepseek-ai/dsh-typert-protocol'
+import type { Context } from '@deepseek-ai/cordis'
 import type {} from '../dist/typert.remote-client.js'
+
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    remote: TypertClientRemote
+  }
+}
+
+type KnowledgeRemoteFaceView = {
+  [K in keyof TypertClientRemote]: K extends 'forgeKnowledge'
+    ? {
+        [M in keyof TypertRemoteNamespaceMap['forgeKnowledge']]: TypertRemoteNamespaceMap['forgeKnowledge'][M]
+      }
+    : TypertClientRemote[K]
+}
 
 export { RpcClientError }
 
@@ -122,13 +138,11 @@ export function installKnowledgeRemoteFace(
  * 现查承担，本件不再持有命名空间解析副本。
  */
 export function knowledgeRemoteFaceOf(
-  fiberCtx: unknown,
+  fiberCtx: Context,
 ): ForgeRemoteFace | undefined {
   try {
-    const face = (fiberCtx as { remote?: unknown })['remote']
-    if (face === undefined || face === null || typeof face !== 'object')
-      return undefined
-    return face as ForgeRemoteFace
+    const face = fiberCtx.remote
+    return face === undefined ? undefined : (face as KnowledgeRemoteFaceView)
   } catch {
     return undefined
   }

@@ -6,11 +6,13 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { dshHomePath } from '@deepseek-ai/dsh-home-paths'
 import type { ToolsService } from '@deepseek-ai/dsh-tools'
-import type { PromptSection, SystemPrompt } from '@deepseek-ai/dsh-system-prompt'
+import type {
+  PromptSection,
+  SystemPrompt,
+} from '@deepseek-ai/dsh-system-prompt'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
-import type { Workspace, WorkspaceRegistry } from '@deepseek-ai/dsh-workspace'
+import type { Workspace } from '@deepseek-ai/dsh-workspace'
 import type { KnowledgeService } from '../service/index.js'
-import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {

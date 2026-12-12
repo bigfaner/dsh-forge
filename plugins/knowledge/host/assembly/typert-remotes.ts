@@ -88,7 +88,7 @@ export interface TypertAssemblyCtxFace {
   plugin?(options: {
     name: string
     apply: (scope: Context) => void
-  }): Fiber & PromiseLike<Fiber> | void
+  }): (Fiber & PromiseLike<Fiber>) | void
 }
 
 /** 注册结果（可观测面——registered = 根 ctx 装上的 namespace；degraded = 降级清单；
@@ -224,10 +224,7 @@ function failureOf(
     throw cause
   }
   const carrier = cause as KnowledgeErrorCarrier
-  if (
-    typeof carrier.code === 'string' &&
-    isKnowledgeOwnerCode(carrier.code)
-  ) {
+  if (typeof carrier.code === 'string' && isKnowledgeOwnerCode(carrier.code)) {
     throw new RemoteError(
       carrier.code,
       cause.message,
@@ -236,7 +233,9 @@ function failureOf(
         : {},
     )
   }
-  const message = messageOf(cause instanceof Error ? cause : new Error(String(cause)))
+  const message = messageOf(
+    cause instanceof Error ? cause : new Error(String(cause)),
+  )
   diag?.({
     level: 'error',
     message: `[knowledge-typert] 端点 ${endpoint} 未知异常归 internal：${message}`,
@@ -245,7 +244,8 @@ function failureOf(
   throw new RemoteError('internal', message, {})
 }
 
-interface KnowledgeErrorCarrier {  readonly code?: string
+interface KnowledgeErrorCarrier {
+  readonly code?: string
   readonly data?: KnowledgeErrorData | null
 }
 
@@ -296,7 +296,11 @@ export class ForgeKnowledgeRemote extends TypertRemoteService {
     try {
       return await this.requireService().browse({ projectId: input.projectId })
     } catch (cause) {
-      failureOf(cause instanceof Error ? cause : new Error(String(cause)), 'browse', this.diagOf)
+      failureOf(
+        cause instanceof Error ? cause : new Error(String(cause)),
+        'browse',
+        this.diagOf,
+      )
     }
   }
 
@@ -311,7 +315,11 @@ export class ForgeKnowledgeRemote extends TypertRemoteService {
     try {
       return await this.requireService().listEntries(input)
     } catch (cause) {
-      failureOf(cause instanceof Error ? cause : new Error(String(cause)), 'listEntries', this.diagOf)
+      failureOf(
+        cause instanceof Error ? cause : new Error(String(cause)),
+        'listEntries',
+        this.diagOf,
+      )
     }
   }
 
@@ -326,7 +334,11 @@ export class ForgeKnowledgeRemote extends TypertRemoteService {
     try {
       return await this.requireService().getEntryDetail(input)
     } catch (cause) {
-      failureOf(cause instanceof Error ? cause : new Error(String(cause)), 'entryDetail', this.diagOf)
+      failureOf(
+        cause instanceof Error ? cause : new Error(String(cause)),
+        'entryDetail',
+        this.diagOf,
+      )
     }
   }
 
@@ -344,7 +356,11 @@ export class ForgeKnowledgeRemote extends TypertRemoteService {
       )
       return [...heatByEntry].map(([entryId, count]) => ({ entryId, count }))
     } catch (cause) {
-      failureOf(cause instanceof Error ? cause : new Error(String(cause)), 'heat', this.diagOf)
+      failureOf(
+        cause instanceof Error ? cause : new Error(String(cause)),
+        'heat',
+        this.diagOf,
+      )
     }
   }
 
@@ -359,7 +375,11 @@ export class ForgeKnowledgeRemote extends TypertRemoteService {
     try {
       return await this.requireService().sessionRecall(input)
     } catch (cause) {
-      failureOf(cause instanceof Error ? cause : new Error(String(cause)), 'sessionRecall', this.diagOf)
+      failureOf(
+        cause instanceof Error ? cause : new Error(String(cause)),
+        'sessionRecall',
+        this.diagOf,
+      )
     }
   }
 
@@ -422,7 +442,11 @@ export class ForgeKnowledgeRemote extends TypertRemoteService {
           })
       }
     } catch (cause) {
-      failureOf(cause instanceof Error ? cause : new Error(String(cause)), 'entryAction', this.diagOf)
+      failureOf(
+        cause instanceof Error ? cause : new Error(String(cause)),
+        'entryAction',
+        this.diagOf,
+      )
     }
   }
 
@@ -437,7 +461,11 @@ export class ForgeKnowledgeRemote extends TypertRemoteService {
     try {
       return await this.requireService().recallFeedback(input)
     } catch (cause) {
-      failureOf(cause instanceof Error ? cause : new Error(String(cause)), 'recallFeedback', this.diagOf)
+      failureOf(
+        cause instanceof Error ? cause : new Error(String(cause)),
+        'recallFeedback',
+        this.diagOf,
+      )
     }
   }
 
@@ -452,7 +480,11 @@ export class ForgeKnowledgeRemote extends TypertRemoteService {
     try {
       return await this.requireNamespaces().listNamespaces()
     } catch (cause) {
-      failureOf(cause instanceof Error ? cause : new Error(String(cause)), 'listNamespaces', this.diagOf)
+      failureOf(
+        cause instanceof Error ? cause : new Error(String(cause)),
+        'listNamespaces',
+        this.diagOf,
+      )
     }
   }
 
@@ -467,7 +499,11 @@ export class ForgeKnowledgeRemote extends TypertRemoteService {
     try {
       return await this.requireNamespaces().getNamespace(input.id)
     } catch (cause) {
-      failureOf(cause instanceof Error ? cause : new Error(String(cause)), 'getNamespace', this.diagOf)
+      failureOf(
+        cause instanceof Error ? cause : new Error(String(cause)),
+        'getNamespace',
+        this.diagOf,
+      )
     }
   }
 }

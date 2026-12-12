@@ -89,7 +89,6 @@ import {
   forgePresenceProbeOf,
   onForgeExpertRootsRequest,
   queryForgeProjectPorts,
-  type DirKeysEntryLocal,
   type DirKeysHandshakeDiagLine,
   type PluginEventEmit,
   type PluginEventOn,
@@ -284,10 +283,10 @@ export function declareBuiltinExpertsRoot(
   }
   const declare = (phase: string): void => {
     try {
-      emitForgeExpertRootDeclared(
-        busEmit.bind(ctx),
-        { pluginName: KNOWLEDGE_PACKAGE_NAME, dir },
-      )
+      emitForgeExpertRootDeclared(busEmit.bind(ctx), {
+        pluginName: KNOWLEDGE_PACKAGE_NAME,
+        dir,
+      })
       emit?.({
         event: 'knowledge-experts-register',
         level: 'info',
@@ -476,7 +475,9 @@ export function registerKnowledgePromptPrecompute(
       ...(cause instanceof Error ? { stack: cause.stack } : {}),
     })
   }
-  const precompute = async (payload: KnowledgeAssembleContext): Promise<void> => {
+  const precompute = async (
+    payload: KnowledgeAssembleContext,
+  ): Promise<void> => {
     const cwd = cwdOfAgentPayload(payload)
     if (cwd === undefined) return
     try {
@@ -518,7 +519,8 @@ export function registerKnowledgePromptPrecompute(
       undefined,
       cause instanceof Error ? cause : new Error(String(cause)),
     )
-  }  return () => {
+  }
+  return () => {
     offCreated?.()
     offPreStep?.()
   }

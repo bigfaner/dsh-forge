@@ -68,7 +68,6 @@ function fakeCtx(): {
     tools: { register: (definition) => (tools.push(definition), () => {}) },
     systemPrompt: { section: (s) => (sections.push(s), () => {}) },
     reflect: {
-      get: () => undefined,
       provide: (name: string, service: unknown) => (
         provides.set(name, service),
         () => {}
@@ -78,7 +77,7 @@ function fakeCtx(): {
       busEvents.push({ event, payload })
       if (event === DIAG_EVENT) diag.push(payload as DiagEventPayload)
     }) as KnowledgeContextFace['emit'],
-    workspaceRegistry: { list: async () => [], get: async () => undefined },
+    workspaceRegistry: { list: () => [], get: () => undefined },
   }
   return { ctx, tools, sections, provides, diag, busEvents }
 }

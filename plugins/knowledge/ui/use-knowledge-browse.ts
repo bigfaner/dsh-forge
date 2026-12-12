@@ -162,12 +162,12 @@ export interface KnowledgeTreeActions {
 }
 
 /** 错误归一（纯函数）：RpcClientError → code 三态映射；其余（传输/构造期）→ 错误条 */
-export function mapBrowseError(error: unknown): BrowseErrorInfo {
+export function mapBrowseError(error: Error): BrowseErrorInfo {
   if (error instanceof RpcClientError) {
     return { message: error.message, uiState: rpcUiState(error.code) }
   }
   return {
-    message: error instanceof Error ? error.message : String(error),
+    message: error.message,
     uiState: 'error-bar',
   }
 }
@@ -248,7 +248,12 @@ export async function loadBrowseBundle(
       data: { cards: merged, nodes, total: merged.length, ...meta },
     }
   } catch (error) {
-    return { ok: false, error: mapBrowseError(error) }
+    return {
+      ok: false,
+      error: mapBrowseError(
+        error instanceof Error ? error : new Error(String(error)),
+      ),
+    }
   }
 }
 
@@ -266,7 +271,12 @@ export async function fetchFilteredCards(
     ])
     return { ok: true, data: mergeScopedCards(project, global) }
   } catch (error) {
-    return { ok: false, error: mapBrowseError(error) }
+    return {
+      ok: false,
+      error: mapBrowseError(
+        error instanceof Error ? error : new Error(String(error)),
+      ),
+    }
   }
 }
 
@@ -469,7 +479,12 @@ export async function runEntryActionRequest(
   try {
     return { ok: true, data: await client.knowledge.entryAction(request) }
   } catch (error) {
-    return { ok: false, error: mapBrowseError(error) }
+    return {
+      ok: false,
+      error: mapBrowseError(
+        error instanceof Error ? error : new Error(String(error)),
+      ),
+    }
   }
 }
 

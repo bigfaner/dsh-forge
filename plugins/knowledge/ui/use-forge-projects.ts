@@ -19,6 +19,7 @@ import {
   type KnowledgeNamespace,
 } from './rpc.js'
 import type { RpcClientFactory } from './rpc.js'
+import type { LedgerWorkspacesSnapshot } from '@dsh-forge/lib-ui/kit-types'
 
 /** 项目台账相位 */
 export type ProjectsPhase =
@@ -55,7 +56,7 @@ export async function fetchProjectsPhase(
  * @param makeClient - RPC client 构造器（缺省 = createKnowledgeRpcClient 真身；注入 = 显式 props）
  */
 export function useForgeProjects(
-  refreshKey: unknown,
+  refreshKey: LedgerWorkspacesSnapshot | null | undefined,
   makeClient: RpcClientFactory = createKnowledgeRpcClient,
 ): readonly [ProjectsPhase, () => void, () => void] {
   const [state, setState] = useState<ProjectsPhase>({ phase: 'loading' })
