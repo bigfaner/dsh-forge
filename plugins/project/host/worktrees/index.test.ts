@@ -13,7 +13,7 @@ import gitWorktreePlugin, {
   resolveExtensionPoints,
 } from './index.js'
 
-/** ctx 桩：官方 provide 面（ctx.mixin——fix-4 具名服务正道）记录 + reflect.get 可编程 */
+/** ctx 桩：官方 provide 面（ctx.mixin）记录 + ctx.get 可编程（官方 Context.get 混入面同形） */
 function ctxStub(
   opts: {
     injected?: unknown
@@ -24,12 +24,10 @@ function ctxStub(
   const provided: { name: string; value: unknown }[] = []
   const diagLines: string[] = []
   const ctx: Record<string, unknown> = {
-    reflect: {
-      get: (name: string) => {
-        if (name !== GIT_WORKTREE_IDENTITY_SERVICE) return undefined
-        if (opts.injected === 'throw') throw new Error('boom')
-        return opts.injected
-      },
+    get: (name: string) => {
+      if (name !== GIT_WORKTREE_IDENTITY_SERVICE) return undefined
+      if (opts.injected === 'throw') throw new Error('boom')
+      return opts.injected
     },
   }
   if (!opts.omitProvide) {
@@ -128,8 +126,9 @@ describe('插件激活（git 在场性门 + 能力服务 provide）', () => {
     await expect(
       svc.getExtensionPoints().resolveProject('Z:/any'),
     ).resolves.toBeNull()
-    ;(ctx as { reflect: { get: (n: string) => unknown } }).reflect.get =
-      () => ({ resolveProject: mergeImpl })
+    ;(ctx as { get: (n: string) => unknown }).get = () => ({
+      resolveProject: mergeImpl,
+    })
     await expect(
       svc.getExtensionPoints().resolveProject('Z:/repo'),
     ).resolves.toEqual({

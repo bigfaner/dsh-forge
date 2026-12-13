@@ -15,7 +15,10 @@ import type {
   ProjectsServicePort,
   WorktreeServicePort,
 } from '@dsh-forge/lib-api/ports'
-import { WorkspaceId, type WorkspaceRegistry } from '@deepseek-ai/dsh-workspace'
+import type { Context } from '@deepseek-ai/cordis'
+import type { dshHomePath } from '@deepseek-ai/dsh-home-paths'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import { WorkspaceId } from '@deepseek-ai/dsh-workspace'
 import type { OfficialRegistryFace } from './projects/registry-adapter.js'
 import { createRegistryAdapter } from './projects/registry-adapter.js'
 import {
@@ -51,6 +54,7 @@ import worktreePlugin, {
   GIT_WORKTREE_SERVICE,
   closeAllWorktreeListWatchers,
   type GitWorktreeServiceFace,
+  type SessionPersistenceFace,
   type WorkspaceRegistryFace,
 } from './worktrees/index.js'
 import {
@@ -110,31 +114,32 @@ import {
   onForgeDirKeysWithdrawn,
   onForgeProjectPortsQuery,
   type DirKeysEntryLocal,
+  type PluginEventEmit,
   type PluginEventOn,
   type ProjectPortsSnapshot,
 } from '@dsh-forge/lib-api/plugin-events'
 import { installProjectPromptSections } from './prompt/index.js'
 import { createDirKeysTable, type DirKeysTable } from './dirs/dir-keys-table.js'
 
-/** cordis 插件装载形态（loader 只认 default 导出函数）。 */
+/** cordis 插件装载形态（loader 只认 default 导出函数）。ctx = 官方 Context + Typert 窄面交集 */
 interface ProjectPlugin {
-  (ctx: unknown, config?: ProjectHostConfig): () => void
+  (ctx: Context & TypertAssemblyCtxFace, config?: ProjectHostConfig): () => void
   inject: readonly string[]
 }
 
-/** 插件 ctx 窄面：workspaceRegistry 按官方类型消费（@deepseek-ai/dsh-workspace Context
- * 登记正源——inject 声明后 cordis 门内可达）。RegistryFace = 官方 registry 向域端口的
- * 双投影交集（projects 域 OfficialRegistryFace + worktrees 域 WorkspaceRegistryFace）。 */
-type RegistryFace = OfficialRegistryFace & WorkspaceRegistryFace
-/** cordis ctx 反射窄面（官方反射缝——dshHomePath / gitWorktree 能力 / dirKeys 声明拉取
- *  的防御读取位；五缝 provide/inject 面已随 M2 查询事件退役，不再经反射注册或消费） */
-interface CtxReflectFace {
-  readonly reflect?: {
-    readonly get?: (name: string) => unknown
+/** 官方 dshHomePath 服务类型（type-only——官方登记在 dsh-app-boot，expert-squad 同型扩充先例） */
+type DshHomePathService = typeof dshHomePath
+
+/** Context 同形扩充：dshHomePath 官方登记在未安装的 dsh-app-boot——消费切片同型扩充 */
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    dshHomePath?: DshHomePathService
   }
 }
-type ProjectPluginCtx = CtxReflectFace &
-  TypertAssemblyCtxFace & { readonly workspaceRegistry: WorkspaceRegistry }
+
+/** 插件 ctx 面 = 官方 Context + Typert 装配窄面交集（服务键按官方 Context 登记类型消费） */
+type ProjectPluginCtx = Context & TypertAssemblyCtxFace
+type RegistryFace = OfficialRegistryFace & WorkspaceRegistryFace
 
 /** bugs 常驻 provider 依赖缝（归属键派生 + git cwd——装配期由宿主/组合器注入） */
 export interface BugsResidentDeps {
@@ -185,18 +190,15 @@ export interface ProjectHostConfig {
 }
 
 const projectPlugin: ProjectPlugin = (
-  ctx: unknown,
+  ctx: Context & TypertAssemblyCtxFace,
   config: ProjectHostConfig = {},
 ): (() => void) => {
   // INV-3 安装互斥 loud-fail 守卫（bug ef3e92ea）——任何装配副作用之前首查。
   // 守卫段同步完成（M2 在场问询双向）：先挂本件应答监听（按被问名字自证在场），
   // 再经 bail 问询 forge 裁决——全程不跨 await。
-  const presenceOn = (ctx as { on?: unknown }).on
-  if (typeof presenceOn === 'function') {
-    answerForgePluginPresenceQueries(
-      (presenceOn as PluginEventOn).bind(ctx),
-      'project',
-    )
+  const presenceOn = (ctx as { readonly on?: PluginEventOn }).on
+  if (presenceOn !== undefined) {
+    answerForgePluginPresenceQueries(presenceOn.bind(ctx), 'project')
   }
   assertInstallMutex(
     ctx,
@@ -204,7 +206,7 @@ const projectPlugin: ProjectPlugin = (
     '@dsh-forge/project',
     forgePresenceProbeOf(ctx),
   )
-  const face = ctx as ProjectPluginCtx
+  const face = ctx
   // 诊断兜底按级分流（clean-code-review P1-5——对齐 worktrees/index.ts consoleDiagFallback 正典，
   // bug 7ba48c55 判例：error → console.error、其余 → console.warn；禁直落 console 单行兜底）
   const diag: SeamDiag = config.diag ?? consoleDiagFallback
@@ -212,17 +214,14 @@ const projectPlugin: ProjectPlugin = (
   // 诊断 emit 桥接（ctx.emit 在场即 typed emit，缺席 emitDiagOrFallback console 兜底）——
   // forge 根降级 warn、Typert 遥控器与 forge-paths 双工具（声明拉取缝降级 warn）共消费。
   // 插件域进程位恒 main——errors.ts 既有先例同径。
-  const faceEmit = (face as { emit?: unknown }).emit
+  // 诊断 emit 桥接（emit 在场即 typed emit，缺席 emitDiagOrFallback console 兜底）——
+  // forge 根降级 warn、Typert 遥控器与 forge-paths 双工具共消费；进程位恒 main。
+  const emitFace = (face as { readonly emit?: PluginEventEmit }).emit
   const diagEmit =
-    typeof faceEmit === 'function'
+    emitFace !== undefined && typeof emitFace === 'function'
       ? (payload: Omit<DiagEventPayload, 'process'>): void =>
           emitDiagOrFallback(
-            (p) =>
-              (faceEmit as (e: string, p: unknown) => unknown).call(
-                face,
-                DIAG_EVENT,
-                { ...p, process: 'main' },
-              ),
+            (p) => void emitFace(DIAG_EVENT, { ...p, process: 'main' }),
             payload,
           )
       : undefined
@@ -238,14 +237,12 @@ const projectPlugin: ProjectPlugin = (
   const worktreeCacheDebugDiag = worktreeCacheDiagOf('debug')
   const worktreeCacheInfoDiag = worktreeCacheDiagOf('info')
   // forge 根解析（§2.4 单点）：patch 下发 config.forgeHome > tasksHome dirname > 运行期
-  // 现查官方 dshHomePath 服务（防御读取，AGENTS 1.6）> 降级 ~/.dsh/forge + warn（含
+  // 现查官方 dshHomePath 服务（ctx.get typed 现查，缺席 = 降级 ~/.dsh/forge + warn——含
   // 「dshHomePath 缺席」字样，经诊断发射面——不直落 console）。
   const dshHomePathOf = (): string | undefined => {
     try {
-      const svc: unknown = face.reflect?.get?.('dshHomePath')
-      if (typeof svc !== 'function') return undefined
-      const p = (svc as (segment: string) => unknown).call(svc, 'forge')
-      return typeof p === 'string' ? p : undefined
+      const svc = ctx.get?.('dshHomePath')
+      return typeof svc === 'function' ? svc('forge') : undefined
     } catch {
       return undefined
     }
@@ -306,25 +303,23 @@ const projectPlugin: ProjectPlugin = (
 
   // registry 缺省 = ctx.workspaceRegistry 具名服务取法——必要依赖直取（inject 声明后
   // cordis 门内可达，缺席不可达；劣形即崩）。官方原语（list/get 同步、WorkspaceId 品牌
-  // id）→ 域端口 RegistryFace 投影（Promise 形状；string 入参经官方品牌工厂恒等过桥）。
+  // id）→ 域端口 RegistryFace 投影（string 入参经官方品牌工厂恒等过桥）。
   const defaultRegistry = (): RegistryFace => {
     const registry = face.workspaceRegistry
     return {
-      list: () => Promise.resolve(registry.list()),
-      get: (id) => Promise.resolve(registry.get(WorkspaceId(id))),
+      list: () => registry.list(),
+      get: (id) => registry.get(WorkspaceId(id)),
       create: (path, title) => registry.create(path, title),
-      delete: async (id) => {
-        await registry.delete(WorkspaceId(id))
-      },
+      delete: (id) => registry.delete(WorkspaceId(id)),
       resolveByPath: (path) => registry.resolveByPath(path),
     }
   }
 
-  // gitWorktree 能力服务惰性取法（git 在场性异步探测后由 worktreePlugin provide——
-  // 注入缝 reflect 防御读取，worktrees/index.ts 同配方）。
+  // gitWorktree 能力服务惰性取法（git 在场性异步探测后由 worktreePlugin provide——官方
+  // ctx.get typed 现查；缺席/劣形 = undefined fail-soft）。
   const readGitWorktreeCapability = (): GitWorktreeServiceFace | undefined => {
     try {
-      const raw: unknown = face.reflect?.get?.(GIT_WORKTREE_SERVICE)
+      const raw = ctx.get?.(GIT_WORKTREE_SERVICE)
       return isGitWorktreeServiceFace(raw) ? raw : undefined
     } catch {
       return undefined
@@ -353,7 +348,7 @@ const projectPlugin: ProjectPlugin = (
   const disposeWorkspaceFollow =
     domainDb !== undefined
       ? attachWorkspaceFollow(
-          face as unknown as Parameters<typeof attachWorkspaceFollow>[0],
+          face as Parameters<typeof attachWorkspaceFollow>[0],
           {
             projects: domainDb.repos.projects,
             workspaces: domainDb.repos.workspaces,
@@ -397,7 +392,7 @@ const projectPlugin: ProjectPlugin = (
   // 不依赖 domainDb；订阅登记失败 fail-soft 不阻载（warn 留痕）。域逻辑归
   // workspace-stream-diag.ts，此处只装配。
   const disposeWorkspaceStreamDiag = attachWorkspaceStreamDiag(
-    face as unknown as Parameters<typeof attachWorkspaceStreamDiag>[0],
+    face as Parameters<typeof attachWorkspaceStreamDiag>[0],
     {
       onDiag: (payload) => {
         diag(`[project-workspace-stream] ${payload.message}`, payload.level)
@@ -431,7 +426,9 @@ const projectPlugin: ProjectPlugin = (
     const main = domainDb?.repos.workspaces.getMain(projectId)?.wsPath
     if (typeof main === 'string' && main !== '') return main
     try {
-      const entry = await (config.registry ?? defaultRegistry())?.get(projectId)
+      const entry = await (config.registry ?? defaultRegistry())?.get(
+        WorkspaceId(projectId),
+      )
       return typeof entry?.path === 'string' && entry.path !== ''
         ? entry.path
         : null
@@ -659,24 +656,18 @@ function mountDirKeysConsumers(
   onChanged: () => void,
 ): void {
   try {
-    const on = (face as { on?: unknown }).on
-    const emit = (face as { emit?: unknown }).emit
-    const emitFace =
-      typeof emit === 'function'
-        ? (emit as (event: string, payload: unknown) => unknown).bind(face)
+    const onFace = (face as { readonly on?: PluginEventOn }).on
+    const emitFace = (face as { readonly emit?: PluginEventEmit }).emit
+    const emitBound =
+      emitFace !== undefined && typeof emitFace === 'function'
+        ? emitFace.bind(face)
         : undefined
-    if (typeof on !== 'function') {
+    if (onFace === undefined) {
       diag(
         '[project] ctx.on 缺席——dirKeys 声明表监听零挂接（目录声明零收敛，降级不阻载）',
         'warn',
       )
       return
-    }
-    const onFace: PluginEventOn = (event, handler) => {
-      const off = (
-        on as (this: unknown, event: string, handler: unknown) => unknown
-      ).call(face, event, handler)
-      return typeof off === 'function' ? () => void off() : () => {}
     }
     onForgeDirKeysDeclared(onFace, (payload) => {
       // 形状校验单源（lib/path dirKeyEntryShapeError——malformed/forge.* 保留名跳过 + warn）
@@ -700,7 +691,7 @@ function mountDirKeysConsumers(
       table.withdraw(payload.declarer)
       onChanged()
     })
-    if (emitFace !== undefined) emitForgeDirKeysRequest(emitFace, {})
+    if (emitBound !== undefined) emitForgeDirKeysRequest(emitBound, {})
     else {
       diag(
         '[project] ctx.emit 缺席——dir-keys-request 广播未发出（既有声明零补收，降级不阻载）',
@@ -726,19 +717,13 @@ function mountPortsQueryListener(
   diag: SeamDiag,
 ): () => void {
   try {
-    const on = (face as { on?: unknown }).on
-    if (typeof on !== 'function') {
+    const onFace = (face as { readonly on?: PluginEventOn }).on
+    if (onFace === undefined) {
       diag(
         '[project-seams] ctx.on 缺席——project-ports-query 应答面零挂接（消费方查询无应答降级）',
         'warn',
       )
       return () => {}
-    }
-    const onFace: PluginEventOn = (event, handler) => {
-      const off = (
-        on as (this: unknown, event: string, handler: unknown) => unknown
-      ).call(face, event, handler)
-      return typeof off === 'function' ? () => void off() : () => {}
     }
     return onForgeProjectPortsQuery(onFace, () => portsOf())
   } catch (cause) {
@@ -814,47 +799,33 @@ function createWorktreeCascadeFace(deps: {
  * undefined（域侧保守视为非空闲）。persistence 缺席 = 探针面 undefined。
  */
 function createSessionIdleProbe(
-  rootService: (name: string) => unknown,
+  rootService: (name: string) => SessionPersistenceFace | undefined,
 ): () => SessionIdleProbeFace | undefined {
   return () => {
-    let persistence: unknown
+    let persistence: SessionPersistenceFace | undefined
     try {
       persistence = rootService('sessionPersistence')
     } catch {
       return undefined
     }
-    const face = persistence as { open?: unknown } | null | undefined
-    if (typeof face?.open !== 'function') return undefined
+    if (persistence === undefined) return undefined
     return {
       hasEvents: async (sessionId) => {
         // 读缝 = open(id,'read') 事件切片（stat().eventCount 经实机核销不可作空判据——
         // header-only 工件亦报 1，把头行计入；0.58.6/0.58.7 实证）。方法形式调用保
         // this 接收者（0.58.9 实证：拆离调用触发后端 undefined 'ensureRootEncoding'）。
-        const handle = (await (
-          face as { open: (id: string, mode: string) => Promise<unknown> }
-        ).open(sessionId, 'read')) as
-          | {
-              read?: (
-                offset?: number,
-                length?: number,
-              ) => Promise<{ events?: readonly { type?: unknown }[] }>
-              close?: () => Promise<void>
-            }
-          | undefined
+        const handle = await persistence.open(SessionId(sessionId), 'read')
         try {
-          const page = await handle?.read?.(0, 50)
-          const events = page?.events
-          if (!Array.isArray(events)) return undefined
+          const page = await handle.read(0, 50)
+          const events = page.events
           // 非空闲判据（主会话裁决字面口径）= 已有用户/助手消息（surface message 事件）。
           // 官方自动建会话即追加 permission/preset 等预设事件（0.58.12 实机定谳）——
           // 零事件 ≠ 空会话，只认 user/message / assistant/message。
-          const hasMessage = events.some((e) => {
-            const t = (e as { type?: unknown } | undefined)?.type
-            return t === 'user/message' || t === 'assistant/message'
-          })
-          return hasMessage
+          return events.some(
+            (e) => e.type === 'user/message' || e.type === 'assistant/message',
+          )
         } finally {
-          await handle?.close?.()
+          await handle.close()
         }
       },
     }
@@ -885,9 +856,13 @@ function createWorktreePathResolver(): () => WorktreePathResolverFace {
 }
 
 /** sessionPersistence root 锚定取法（符号键根 ?? face 双探针；缺席/异常 = undefined fail-soft——bug bf4f3851：ctx.root 属性取法触发 cordis 1.1.0 inject 门控） */
-function rootServiceOf(face: ProjectPluginCtx): (name: string) => unknown {
-  const typertRootFace = rootCtxOf(face) as { get?: (name: string) => unknown }
-  return (name: string): unknown => {
+function rootServiceOf(
+  face: ProjectPluginCtx,
+): (name: string) => SessionPersistenceFace | undefined {
+  const typertRootFace = rootCtxOf(face) as {
+    get?: (name: string) => SessionPersistenceFace | undefined
+  }
+  return (name: string): SessionPersistenceFace | undefined => {
     try {
       const value = typertRootFace.get?.(name)
       return value === undefined || value === null ? undefined : value
@@ -928,9 +903,7 @@ function provideWorktreeIdentity(
     createDiagGitIdentityPort((line) => diag(line)),
     diag,
   )
-  const provide = (
-    face as { provide?: (name: string, value?: unknown) => unknown }
-  ).provide
+  const provide = face.provide
   if (typeof provide !== 'function') return identityProduct
   try {
     provide.call(face, GIT_WORKTREE_IDENTITY_SERVICE, identityProduct)

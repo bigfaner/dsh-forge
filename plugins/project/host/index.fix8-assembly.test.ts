@@ -61,6 +61,9 @@ function gateCtx(services: Record<string, unknown>): {
           provided.set(name, value)
         }
       }
+      if (prop === 'get') {
+        return (name: string) => provided.get(name)
+      }
       if (prop === 'reflect') {
         return {
           provide: (name: string, value?: unknown) => {

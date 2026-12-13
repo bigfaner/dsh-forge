@@ -105,10 +105,13 @@ function wiringCtx(): {
       },
       get: (name: string) => provided.get(name),
     },
-    // 官方 provide 面（ctx mixin accessor——worktreePlugin/gitWorktree 能力服务与 identity
-    // 自注入共消费；测试态与 reflect 缝共存储，get 取原始服务值/工厂函数）
+    // 官方 provide 面 + ctx.get 混入面（gitWorktree 能力/identity 自注入共消费，与 reflect 缝共存储）
     provide(name: string, value?: unknown) {
       provided.set(name, value as () => unknown)
+    },
+    // 官方 ctx.get 混入面（typed 服务现查——dshHomePath/gitWorktree 能力取法同形）
+    get(name: string) {
+      return provided.get(name)
     },
     on: (event: string, listener: (payload: unknown) => unknown) => {
       if (event === FORGE_PROJECT_PORTS_QUERY) queryListeners.push(listener)
