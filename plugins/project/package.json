@@ -80,7 +80,13 @@
     "react-qr-code": "2.2.0",
     "typescript": "6.0.3",
     "@deepseek-ai/dsh-client-ui-context-menu": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-client-ui-workspace": "0.2.2-rc.5"
+    "@deepseek-ai/dsh-client-ui-workspace": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-workspace": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-system-prompt": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-api-session-controller": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-client-ui-sidebar-right": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-client-ui-conversation": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-client-ui-input-trigger": "0.2.2-rc.5"
   },
   "dependencies": {
     "zod": "4.6.6"
