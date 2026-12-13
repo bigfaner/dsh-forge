@@ -15,8 +15,6 @@
 // - 身份：git config user.name 缺席回退 user.email 双缺席 '(unknown)'（reporter NOT NULL）；
 // - fixed 证据反查：commit_hash 锚 porcelain 匹配（解析单源 = lib/path parseWorktreePorcelain）→ 回退 branch --contains → 双败照落。
 import { randomUUID } from 'node:crypto'
-import { execFile as execFileCallback } from 'node:child_process'
-import { parseWorktreePorcelain } from '@dsh-forge/lib-path/project-root'
 import type {
   BugCard,
   BugCommitFile,
@@ -30,191 +28,70 @@ import type {
   RegisterBugResult,
   ResolveBugInput,
 } from '@dsh-forge/lib-api/dto/bugs'
-import { BUG_CLOSE_KINDS } from '@dsh-forge/lib-api/dto/bugs'
 import type {
   BugErrorTypeAggregate,
   BugRecurrenceCandidate,
 } from '@dsh-forge/lib-api/dto/forge'
 import { BUG_STATUS_LABELS } from '@dsh-forge/lib-api/labels'
 import { emitDiagOrFallback, type DiagEventPayload } from '@dsh-forge/lib-diag'
-import type {
-  BugsRepo,
-  BugResolvePatch,
-  BugUpdatePatch,
-  BugRevisionRow,
-} from '../db/repositories/bugs.js'
+import type { BugsRepo, BugRevisionRow } from '../db/repositories/bugs.js'
 import type { BugRow } from '../db/row-types.js'
 import type { BugRevision, UpdateBugInput } from '@dsh-forge/lib-api/dto/bugs'
 import {
   BugAlreadyResolvedError,
-  BugCloseKindRequiredError,
-  BugCoverageDeclarationRequiredError,
-  BugDuplicateOfInvalidError,
   BugNotFoundError,
   BugProjectKeyRequiredError,
-  BugRecurrenceCycleError,
   BugRecurrenceDanglingError,
   BugRecurrenceInvalidError,
   BugSummaryTooLongError,
-  CommitHashRequiredError,
   ReasonRequiredError,
 } from './errors.js'
 import {
   buildBugChainContext,
-  detectRecurrenceCycle,
   findRecurrenceCandidatesOf,
-  parseBugCoverageDeclaration,
   parseBugRef,
   projectBug,
 } from './recurrence.js'
+import {
+  COMMIT_HASH_RE,
+  GIT_IDENTITY_FALLBACK,
+  defaultExecFile,
+  resolveGitIdentity,
+  runGit,
+  type GitExecFile,
+} from './git-lookup.js'
+import { BUG_SUMMARY_MAX_CHARS } from './revision-section.js'
+import {
+  assertNoRecurrenceCycle,
+  buildUpdatePatch,
+  resolveClosedOutcome,
+  resolveFixedOutcome,
+  resolveUnresolvedOutcome,
+  type BugVerbCtx,
+} from './resolve-verbs.js'
 
-// ── git 解析径（只读封闭子命令集；core 同刻度承袭）──
+// ── git 解析径（叶子件单源——导出签名不变，本体归 git-lookup.ts）──
 
-/** git 只读子命令封闭集（本域用 config/worktree/branch/show——均只读语义） */
-export const GIT_BUG_SUBCOMMANDS = [
-  'config',
-  'worktree',
-  'branch',
-  'show',
-] as const
-
-/** 只读查找超时（git-lookup 同刻度 2s） */
-export const GIT_BUG_TIMEOUT_MS = 2000
-
-/** commit hash 形校验（7-40 位十六进制——RPC 读面入参防脏） */
-const COMMIT_HASH_RE = /^[0-9a-fA-F]{7,40}$/
+export {
+  GIT_BUG_SUBCOMMANDS,
+  GIT_BUG_TIMEOUT_MS,
+  GIT_IDENTITY_FALLBACK,
+  resolveFixEvidence,
+  resolveGitIdentity,
+} from './git-lookup.js'
+export type { FixEvidence, GitExecFile } from './git-lookup.js'
+export {
+  appendRevisionSection,
+  BUG_SUMMARY_MAX_CHARS,
+} from './revision-section.js'
 
 /** diff 载荷上限（200KB——超大 diff 截断防护，UI 侧滚动呈现） */
 export const BUG_DIFF_MAX_CHARS = 200_000
 
-/** 双缺席身份占位（reporter/fixer NOT NULL——git 可选依赖 fail-soft 落值） */
-export const GIT_IDENTITY_FALLBACK = '(unknown)'
-
-/** execFile 注入面（恒 (command, args 数组, options, callback) 四参） */
-export type GitExecFile = (
-  command: string,
-  args: readonly string[],
-  options: { cwd: string; timeout: number },
-  callback: (
-    error: (Error & { code?: string | number | null }) | null,
-    stdout: string,
-    stderr: string,
-  ) => void,
-) => void
-
-/** 生产 execFile（[...args] 拷贝入参——数组参字面锚；windowsHide：宿主主进程无控制台，裸启 git 即弹窗） */
-const defaultExecFile: GitExecFile = (command, args, options, callback) => {
-  execFileCallback(
-    command,
-    [...args],
-    { ...options, windowsHide: true },
-    callback,
-  )
-}
-
-/** git 单子命令运行（恒数组参零 shell 拼接；ENOENT/失败/超时同路 → null——可选依赖） */
-function runGit(
-  execFile: GitExecFile,
-  cwd: string,
-  args: readonly string[],
-): Promise<string | null> {
-  return new Promise((resolve) => {
-    try {
-      execFile(
-        'git',
-        args,
-        { cwd, timeout: GIT_BUG_TIMEOUT_MS },
-        (error, stdout) => {
-          resolve(error !== null || stdout === '' ? null : stdout)
-        },
-      )
-    } catch {
-      resolve(null) // 注入面同步异常同路回退
-    }
-  })
-}
-
-/**
- * 身份解析（git config user.name，缺席回退 user.email，双缺席 '(unknown)'）。
- * 输出 trim 后取首行——config 值即单行。
- */
-export async function resolveGitIdentity(
-  execFile: GitExecFile,
-  cwd: string,
-): Promise<string> {
-  for (const key of ['user.name', 'user.email']) {
-    const out = await runGit(execFile, cwd, ['config', key])
-    const line = out?.split('\n')[0]?.trim()
-    if (line !== undefined && line !== '') return line
-  }
-  return GIT_IDENTITY_FALLBACK
-}
-
-/** fixed 证据（hash 锚定反查产物） */
-export interface FixEvidence {
-  readonly worktree?: string
-  readonly branch?: string
-}
-
-/**
- * fixed 证据反查（commit_hash 锚）：
- * ① `git worktree list --porcelain` 空行分块，HEAD==hash（大小写不敏感 trim 比较）命中 →
- *    worktree + branch 短名；
- * ② 未命中 → `git branch --contains <hash>` 首非空行剥前缀 → branch、worktree 置空；
- * ③ 双径全败（git 缺席/hash 未知）→ 证据双缺（不拒写——fixed 行照落）。
- */
-export async function resolveFixEvidence(
-  execFile: GitExecFile,
-  q: { readonly cwd: string; readonly commitHash: string },
-): Promise<FixEvidence> {
-  const hash = q.commitHash.trim().toLowerCase()
-  const porcelain = await runGit(execFile, q.cwd, [
-    'worktree',
-    'list',
-    '--porcelain',
-  ])
-  if (porcelain !== null) {
-    for (const entry of parseWorktreePorcelain(porcelain)) {
-      if (entry.head.toLowerCase() === hash) {
-        return {
-          worktree: entry.path,
-          ...(entry.branch !== undefined &&
-          entry.branch.startsWith('refs/heads/')
-            ? { branch: entry.branch.slice('refs/heads/'.length) }
-            : {}),
-        }
-      }
-    }
-  }
-  // 回退：branch --contains（worktree 置空——提交后分支又推进的既定语义）
-  const contains = await runGit(execFile, q.cwd, ['branch', '--contains', hash])
-  const line = contains?.split('\n').find((l) => l.trim() !== '')
-  const branchName = line?.replace(/^\*\s*/, '').trim()
-  return branchName !== undefined && branchName !== ''
-    ? { branch: branchName }
-    : {}
-}
-
 // ── 服务面 ──
-
-/** summary 字数上限（字 = Unicode 码点——全角汉字一字一计） */
-export const BUG_SUMMARY_MAX_CHARS = 50
 
 /** errorType 参考集合限量（词表收敛供 LLM 参考——高频优先；零机械归类） */
 export const ERROR_TYPE_SUGGESTIONS_LIMIT = 20
-
-/**
- * 追加段渲染（actual/suspected 修正口径——追加一段、带时间戳分隔、原文本保留）：
- * `—— <ISO 时刻> 修正追加 ——` 头行 + 新文本段。
- */
-export function appendRevisionSection(
-  before: string | null,
-  addition: string,
-  at: string,
-): string {
-  const head = before === null || before.trim() === '' ? '' : `${before}\n\n`
-  return `${head}—— ${at} 修正追加 ——\n${addition}`
-}
 
 /** BugRevisionRow → BugRevision 投影（sessionId NULL = 键缺席——lossless JSON 合规） */
 function toRevision(r: BugRevisionRow): BugRevision {
@@ -352,6 +229,13 @@ export function createBugsService(deps: BugsServiceDeps) {
     if (row === undefined) throw new BugNotFoundError({ projectId, bugId })
     return { key, row }
   }
+  // 动词步骤协作面（拆分步骤显式传参缝——deps/locate/emit 一次性装配）
+  const verbCtx: BugVerbCtx = {
+    deps,
+    execFile,
+    locate,
+    emit,
+  }
   return {
     /** 登记 → open 行 + errorType 参考集合（summary ≤50 字；I5 归属键派生失败拒写；
      * recurrence_of 弱引用格式校验 + 事务外悬空预检拒写；reporter 经 git 解析——写前 await） */
@@ -423,192 +307,13 @@ export function createBugsService(deps: BugsServiceDeps) {
       }
     },
 
-    /** 终态回填（open→fixed｜unresolved 单向；fixed 走 hash 锚定证据反查；并发窗口由
-     * repo.resolveIfOpen 单语句守卫收口——非 open 零行更新即拒） */
+    /** 终态回填（open→fixed｜unresolved｜closed 单向；outcome 三径步骤归 resolve-verbs.ts） */
     async resolveBug(input: ResolveBugInput): Promise<BugCard> {
-      if (input.outcome === 'unresolved') {
-        const reason = (input.unresolvedReason ?? '').trim()
-        if (reason === '') throw new ReasonRequiredError({ verb: 'resolveBug' })
-        const { row } = await locate(input.projectId, input.bugId)
-        if (row.bugStatus !== 'open') {
-          throw new BugAlreadyResolvedError({
-            projectId: input.projectId,
-            bugId: input.bugId,
-            current: row.bugStatus,
-          })
-        }
-        const patch: BugResolvePatch = {
-          bugStatus: 'unresolved',
-          unresolvedReason: reason,
-          updatedAt: new Date().toISOString(),
-        }
-        if (!deps.bugs.resolveIfOpen(input.bugId, patch)) {
-          // 并发窗口收口：零行更新 = 他方已终态——按库内现值拒绝
-          throw new BugAlreadyResolvedError({
-            projectId: input.projectId,
-            bugId: input.bugId,
-            current: deps.bugs.get(input.bugId)?.bugStatus ?? 'open',
-          })
-        }
-        deps.notify?.(input.projectId)
-        return projectBug(deps.bugs.get(input.bugId)!)
-      }
-      if (input.outcome === 'closed') {
-        // closed 终态（非代码缺陷｜不修｜重复——修正面 v2）：close_reason 必填（服务层校验，
-        // 同 unresolved_reason 先例）；close_kind 词表校验；duplicate 另必带 duplicate_of
-        //（存在、非 closed、非自指——目标后续 closed 不级联）；不要求 commit_hash；
-        // close 动作写一条 bug_revisions（bug_status: open → closed，note = close_reason）。
-        const closeReason = (input.closeReason ?? '').trim()
-        if (closeReason === '')
-          throw new ReasonRequiredError({ verb: 'resolveBug' })
-        const closeKind = input.closeKind
-        if (
-          closeKind === undefined ||
-          !(BUG_CLOSE_KINDS as readonly string[]).includes(closeKind)
-        ) {
-          throw new BugCloseKindRequiredError(
-            closeKind !== undefined ? { closeKind } : {},
-          )
-        }
-        const { key, row } = await locate(input.projectId, input.bugId)
-        if (row.bugStatus !== 'open') {
-          throw new BugAlreadyResolvedError({
-            projectId: input.projectId,
-            bugId: input.bugId,
-            current: row.bugStatus,
-          })
-        }
-        let duplicateOf: string | undefined
-        if (closeKind === 'duplicate') {
-          const raw = (input.duplicateOf ?? '').trim()
-          if (raw === '')
-            throw new BugDuplicateOfInvalidError({
-              duplicateOf: '',
-              reason: 'missing',
-            })
-          if (raw === input.bugId)
-            throw new BugDuplicateOfInvalidError({
-              duplicateOf: raw,
-              reason: 'self',
-            })
-          const target = deps.bugs.get(raw)
-          if (target === undefined || target.projectKey !== key) {
-            throw new BugDuplicateOfInvalidError({
-              duplicateOf: raw,
-              reason: 'dangling',
-            })
-          }
-          if (target.bugStatus === 'closed') {
-            throw new BugDuplicateOfInvalidError({
-              duplicateOf: raw,
-              reason: 'target-closed',
-            })
-          }
-          duplicateOf = raw
-        }
-        const now = new Date().toISOString()
-        const patch: BugResolvePatch = {
-          bugStatus: 'closed',
-          closeKind,
-          closeReason,
-          ...(duplicateOf !== undefined ? { duplicateOf } : {}),
-          updatedAt: now,
-        }
-        // 主行写与留痕写同事务（留痕写失败一并回滚主行——三径事务口径统一，update_bug 环检测径同款机械）
-        deps.bugs.runInTransaction(() => {
-          if (!deps.bugs.resolveIfOpen(input.bugId, patch)) {
-            // 并发窗口收口：零行更新 = 他方已终态——按库内现值拒绝
-            throw new BugAlreadyResolvedError({
-              projectId: input.projectId,
-              bugId: input.bugId,
-              current: deps.bugs.get(input.bugId)?.bugStatus ?? 'open',
-            })
-          }
-          deps.bugs.insertRevision({
-            bugId: input.bugId,
-            revisedAt: now,
-            revisionSeq: deps.bugs.listRevisions(input.bugId).length + 1,
-            fieldsChangedJson: JSON.stringify({
-              bugStatus: { before: 'open', after: 'closed' },
-              closeKind: { before: null, after: closeKind },
-              closeReason: { before: null, after: closeReason },
-              ...(duplicateOf !== undefined
-                ? { duplicateOf: { before: null, after: duplicateOf } }
-                : {}),
-            }),
-            note: closeReason,
-          })
-        })
-        deps.notify?.(input.projectId)
-        return projectBug(deps.bugs.get(input.bugId)!)
-      }
-      const commitHash = (input.commitHash ?? '').trim()
-      if (commitHash === '')
-        throw new CommitHashRequiredError({ bugId: input.bugId })
-      const { row } = await locate(input.projectId, input.bugId)
-      if (row.bugStatus !== 'open') {
-        throw new BugAlreadyResolvedError({
-          projectId: input.projectId,
-          bugId: input.bugId,
-          current: row.bugStatus,
-        })
-      }
-      // T4 覆盖声明闸门：复发家族（recurrence_of 在场）fixed 必携协议两段——presence + 锚
-      // 字符串登记（零文件 IO；锚有效性预检归 tool 旁挂侧）。校验先于证据反查与写——缺席
-      // 拒写零副作用。
-      if (row.recurrenceOf !== null) {
-        const parsed = parseBugCoverageDeclaration(input.fixApproach)
-        const missing: ('declaration' | 'anchor')[] = []
-        if (parsed.declaration === undefined) missing.push('declaration')
-        if (parsed.anchor === undefined) missing.push('anchor')
-        if (missing.length > 0) {
-          throw new BugCoverageDeclarationRequiredError({
-            bugId: input.bugId,
-            missing,
-          })
-        }
-      }
-      // 证据反查在写前（git 解析径 async——零事务内 IO）
-      const evidence = await resolveFixEvidence(execFile, {
-        cwd: deps.resolveMainPath(input.projectId),
-        commitHash,
-      })
-      if (Object.keys(evidence).length === 0) {
-        emit(
-          'bug-git-evidence',
-          `fixed 证据反查双径全败（worktree porcelain + branch --contains）——fixed 行照落、证据双缺：bugId=${input.bugId} commitHash=${commitHash}`,
-        )
-      }
-      const fixer = await resolveGitIdentity(
-        execFile,
-        deps.resolveMainPath(input.projectId),
-      )
-      if (fixer === GIT_IDENTITY_FALLBACK) {
-        emit(
-          'bug-git-identity',
-          `git 身份双缺席（config user.name/user.email 皆不可用）——fixer 落占位 ${GIT_IDENTITY_FALLBACK}：bugId=${input.bugId}`,
-        )
-      }
-      const patch: BugResolvePatch = {
-        bugStatus: 'fixed',
-        commitHash,
-        worktree: evidence.worktree,
-        branch: evidence.branch,
-        fixApproach: input.fixApproach?.trim() || undefined,
-        fixer,
-        fixSessionId: input.fixSessionId,
-        updatedAt: new Date().toISOString(),
-      }
-      if (!deps.bugs.resolveIfOpen(input.bugId, patch)) {
-        // 并发窗口收口：零行更新 = 他方已终态——按库内现值拒绝
-        throw new BugAlreadyResolvedError({
-          projectId: input.projectId,
-          bugId: input.bugId,
-          current: deps.bugs.get(input.bugId)?.bugStatus ?? 'open',
-        })
-      }
-      deps.notify?.(input.projectId)
-      return projectBug(deps.bugs.get(input.bugId)!)
+      if (input.outcome === 'unresolved')
+        return resolveUnresolvedOutcome(verbCtx, input)
+      if (input.outcome === 'closed')
+        return resolveClosedOutcome(verbCtx, input)
+      return resolveFixedOutcome(verbCtx, input)
     },
 
     /**
@@ -635,7 +340,6 @@ export function createBugsService(deps: BugsServiceDeps) {
         })
       }
       const now = new Date().toISOString()
-      const patch: BugUpdatePatch = { updatedAt: now }
       const changed: Record<
         string,
         { before: string | null; after: string | null }
@@ -647,74 +351,14 @@ export function createBugsService(deps: BugsServiceDeps) {
       ): void => {
         changed[field] = { before, after }
       }
-      // 整段替换字段（summary/bug_desc/trigger_desc/expected——「定义」类）
-      if (input.summary !== undefined) {
-        const v = input.summary.trim()
-        if (Array.from(v).length > BUG_SUMMARY_MAX_CHARS) {
-          throw new BugSummaryTooLongError({
-            summary: input.summary,
-            max: BUG_SUMMARY_MAX_CHARS,
-          })
-        }
-        patch.summary = v
-        record('summary', row.summary, v)
-      }
-      for (const [field, before, value] of [
-        ['bugDesc', row.bugDesc, input.bugDesc],
-        ['triggerDesc', row.triggerDesc, input.triggerDesc],
-        ['expected', row.expected, input.expected],
-      ] as const) {
-        if (value === undefined) continue
-        patch[field] = value
-        record(field, before, value)
-      }
-      // 追加字段（actual/suspected——「观察」类；空白 suspected = 置空）
-      if (input.actual !== undefined) {
-        const after = appendRevisionSection(row.actual, input.actual, now)
-        patch.actual = after
-        record('actual', row.actual, after)
-      }
-      if (input.suspected !== undefined) {
-        const v = input.suspected.trim()
-        if (v === '') {
-          if (row.suspected !== null) {
-            patch.suspected = null
-            record('suspected', row.suspected, null)
-          }
-        } else {
-          const after = appendRevisionSection(row.suspected, v, now)
-          patch.suspected = after
-          record('suspected', row.suspected, after)
-        }
-      }
-      if (input.errorType !== undefined) {
-        const v = input.errorType.trim()
-        const after = v === '' ? null : v
-        if (after !== row.errorType) {
-          patch.errorType = after
-          record('errorType', row.errorType, after)
-        }
-      }
-      // recurrence_of：置空（摘链）或改向（格式 + 悬空校验先于写——与登记径同款弱引用口径）
-      let cycleTarget: string | undefined
-      if (input.recurrenceOf !== undefined) {
-        const raw = input.recurrenceOf
-        if (raw === null || raw.trim() === '') {
-          if (row.recurrenceOf !== null) {
-            patch.recurrenceOf = null
-            record('recurrenceOf', row.recurrenceOf, null)
-          }
-        } else {
-          const ref = parseBugRef(raw)
-          if (ref === null)
-            throw new BugRecurrenceInvalidError({ recurrenceOf: raw })
-          if (!deps.bugs.exists(ref))
-            throw new BugRecurrenceDanglingError({ recurrenceOf: ref })
-          cycleTarget = ref // 环检测与写入同事务收口（写前预检读面与写入面并发隔离）
-          patch.recurrenceOf = ref
-          record('recurrenceOf', row.recurrenceOf, ref)
-        }
-      }
+      // patch 构建步骤归 resolve-verbs.ts（整段替换/追加/摘链改向全字段口径）
+      const { patch, cycleTarget } = buildUpdatePatch(
+        deps,
+        row,
+        input,
+        now,
+        record,
+      )
       const commit = (): void => {
         // 并发窗口收口：零行更新 = 他方已终态——按库内现值拒绝（留痕仅在成功写后落行）
         if (!deps.bugs.updateIfOpen(input.bugId, patch)) {
@@ -735,22 +379,9 @@ export function createBugsService(deps: BugsServiceDeps) {
         })
       }
       if (cycleTarget !== undefined) {
-        // 环检测与写入同事务（recurrence_of 是关系字段——预检读面与写入面可被并发写打破；
-        // db.transaction 既有机械，projects/workspaces repo 先例）。检测带 visited 集与深度
-        // 上限——不依赖库中无环的回溯（recurrenceChainsOf 有环即死循环，不复用）。
+        // 环检测与写入同事务（环检测步骤归 resolve-verbs.ts——检测带 visited 集与深度上限）
         deps.bugs.runInTransaction(() => {
-          if (
-            detectRecurrenceCycle(
-              deps.bugs.listByProject(key),
-              input.bugId,
-              cycleTarget!,
-            )
-          ) {
-            throw new BugRecurrenceCycleError({
-              bugId: input.bugId,
-              recurrenceOf: cycleTarget!,
-            })
-          }
+          assertNoRecurrenceCycle(deps, key, input.bugId, cycleTarget)
           commit()
         })
       } else {
