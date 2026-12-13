@@ -155,9 +155,7 @@ describe('回合终止后，槽内残留的挂起意图被丢弃', () => {
     }))
     expect(source.pending.get(session)).toBeUndefined()
     expect(
-      session
-        .snapshotEvents()
-        .filter((e) => e.type === FORGE_SPEC_EVENT_TYPE),
+      session.snapshotEvents().filter((e) => e.type === FORGE_SPEC_EVENT_TYPE),
     ).toEqual([])
   })
 })

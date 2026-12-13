@@ -75,7 +75,10 @@ describe('判据一：无开启回合 → 立即写入，applies = now', () => {
 
   it('无锚进入：事件载荷 slug 为 null 仍立即写入（无锚 stage 恒 null）', () => {
     const { deps, sink } = assemble(null)
-    const result = recordSpecIntent(deps, sessionOf(), { active: true, slug: null })
+    const result = recordSpecIntent(deps, sessionOf(), {
+      active: true,
+      slug: null,
+    })
     expect(result.applies).toBe('now')
     expect(sink.appended).toEqual([{ active: true, slug: null, stage: null }])
   })

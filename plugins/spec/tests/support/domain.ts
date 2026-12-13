@@ -77,8 +77,14 @@ export async function createGoalVerbHarness(
   opts: { readonly acSettlements?: AcSettlementsFace } = {},
 ): Promise<GoalVerbHarness> {
   const base = await createSpecDomainHarness(goalAcs)
-  base.db.repos.specs.updateStatus(base.specId, 'in_progress', '2026-01-01T00:00:00.000Z')
-  const goalIds = base.db.repos.specs.listGoalsBySpec(base.specId).map((g) => g.id)
+  base.db.repos.specs.updateStatus(
+    base.specId,
+    'in_progress',
+    '2026-01-01T00:00:00.000Z',
+  )
+  const goalIds = base.db.repos.specs
+    .listGoalsBySpec(base.specId)
+    .map((g) => g.id)
   const diags: GoalVerbDiagPayload[] = []
   let face: AcSettlementsFace | undefined = opts.acSettlements
   let clock = 0

@@ -24,13 +24,17 @@ import {
 } from '../../host/collab/projection.js'
 
 /** forge/spec 事件构造（载荷 = 完整变更后状态）。 */
-const forgeSpecEvent = (data: ForgeSpecEventSlice['data']): ForgeSpecEventSlice => ({
+const forgeSpecEvent = (
+  data: ForgeSpecEventSlice['data'],
+): ForgeSpecEventSlice => ({
   type: FORGE_SPEC_EVENT_TYPE,
   data,
 })
 
 /** 交接事件构造（载荷 { slug }——task-loop 写入）。 */
-const handoffEvent = (data: ForgeSpecEventSlice['data']): ForgeSpecEventSlice => ({
+const handoffEvent = (
+  data: ForgeSpecEventSlice['data'],
+): ForgeSpecEventSlice => ({
   type: SPEC_HANDOFF_EVENT_TYPE,
   data,
 })

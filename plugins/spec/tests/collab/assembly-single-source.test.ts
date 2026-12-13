@@ -176,7 +176,6 @@ describe('插件装配单源：提示词段与工具共享同一状态源（6.2 
 
   it('全装配后投影视图带阶段名：按锚 slug 现查 spec 表取中文阶段名；无锚 / 查不到为 null', async () => {
     const t = assemblyStub()
-    const session = createExecSession('spec-assembly-single-source')
     const dispose = specPlugin(t.ctx, {
       home: join(tmpdir(), 'spec-assembly-single-source'),
       dbFile: ':memory:',
