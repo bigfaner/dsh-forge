@@ -1,21 +1,12 @@
 // UF-3 组装·添加项目流程（定位：业务——2.10：两段状态机 + 模态外壳 + 确认执行 + 反馈）。
-// 结构三分（同 2.8/2.9 形制）：
-//   1. AddProjectFlowView —— 纯渲染面：按 FlowState 相位内嵌 DirectoryBrowser（段一/重选）与
-//      RegisterForm（段二；repick 相位同位元素 hidden 保挂载——AC5 浏览器⇄表单返回保留已填
-//      状态，selection.path 变更经 relinkExternal 联动）+ 执行态（官方 TextShimmer 活性指示，
-//      零交互路径）+ 成功/失败反馈（官方 Tag 徽章 + typed code 文案）。
-//   2. AddProjectFlow —— 模态壳：官方 Modal（Esc/✕/遮罩 → requestClose 三分守卫：取消点窗口
-//      内关闭 / 失败 dismiss / 执行中 ignore——AC2 不可中断）；「确认」→ flow-actions.confirm
-//      （form 相位一次性放行，registerProject 一次执行）；成功自动关闭 + onRegistered 通知
-//      （2.12 hero 消退锚）；打开缝 = flow-open（项目树「＋」/ hero CTA 两入口跨单元直达）。
-//   3. 数据源注入 —— register / dirSource / registeredPathsSource / nativePicker 缺省 =
-//   preload RPC 真身 / __DSH_DIRECTORY_PICKER__ 桥探测，注入 = 测试桩（DirSource 形制）。
-//   fix-14：桥在场（Electron 桌面 preload）→ 段一/重选渲染 NativePickPanel（系统 OS 目录
-//   对话框主路径——官方 native 优先哲学）；桥缺席（非 Electron 载体/单测/e2e 回退口径）→
-//   内嵌 DirectoryBrowser 回退面（官方 -browse 双面同型，形态零变化）。
-//   fix-16：入口直达——桥在场冷启（项目树「＋」/ hero CTA 经 openAddProjectFlow 缝 →
-//   actions.open）直开系统 OS 目录对话框（模态不出场），选中收场 reveal 开表单相位模态、
-//   取消干净退出零模态残留；桥缺席现行打开形态零变化（reveal 即开、browser 相位起步）。
+// 结构三分：AddProjectFlowView 纯渲染面（相位内嵌 DirectoryBrowser 段一/重选与 RegisterForm
+// 段二——repick 同位元素 hidden 保挂载，selection.path 变更经 relinkExternal 联动 + 执行态 +
+// 成功/失败反馈）、AddProjectFlow 模态壳（官方 Modal requestClose 三分守卫 + confirm 执行链 +
+// 成功自动关闭 + onRegistered 通知，打开缝 = flow-open）、数据源注入面（缺省 preload RPC
+// 真身 / __DSH_DIRECTORY_PICKER__ 桥探测，注入 = 测试桩）。
+// fix-14：桥在场（Electron 桌面 preload）→ 段一/重选渲染 NativePickPanel（系统 OS 目录
+// 对话框主路径——官方 native 优先哲学）；桥缺席 → 内嵌 DirectoryBrowser 回退面。
+// fix-16：入口直达——桥在场冷启（项目树「＋」/ hero CTA）直开系统 OS 目录对话框。
 import {
   useCallback,
   useEffect,
@@ -366,16 +357,31 @@ export interface AddProjectFlowProps {
  * openAddProjectFlow 直达；unmount 撤销）。Esc/✕/遮罩 → requestClose（三分守卫：
  * 取消点 cancel / 失败 dismiss / 执行中 ignore——AC2 不可交互中断）。
  */
-export function AddProjectFlow({
+/** 模态壳运行时钩子——状态/ref 桥/装配 memo 集中（行为零变化） */
+function useAddProjectFlowRuntime({
   register,
   dirSource,
   registeredPathsSource,
   nativePicker,
-  successAutoCloseMs = DEFAULT_SUCCESS_AUTOCLOSE_MS,
-  onRegistered,
-  openRegisteredWorkspace,
   onClose,
-}: AddProjectFlowProps): ReactNode {
+}: Pick<
+  AddProjectFlowProps,
+  | 'register'
+  | 'dirSource'
+  | 'registeredPathsSource'
+  | 'nativePicker'
+  | 'onClose'
+>): {
+  readonly open: boolean
+  readonly setOpen: (open: boolean) => void
+  readonly flow: FlowState
+  readonly registeredPaths: ReadonlySet<string>
+  readonly effectiveDirSource: DirSource
+  readonly effectiveNativePick: NativePickSource | null
+  readonly actions: ReturnType<typeof flowActions>
+  readonly finish: () => void
+  readonly openFlow: () => void
+} {
   const [open, setOpen] = useState(false)
   const [flow, setFlow] = useState<FlowState>(initialFlowState)
   const [registeredPaths, setRegisteredPaths] =
@@ -384,16 +390,6 @@ export function AddProjectFlow({
   // 最新态 ref 桥（actions 读 render 后最新值——browser-actions 同形制）
   const flowRef = useRef(flow)
   flowRef.current = flow
-  // 回调 ref 桥（finish/onRegistered/onClose 稳定引用，不随每渲染重建 actions）
-  const onRegisteredRef = useRef(onRegistered)
-  onRegisteredRef.current = onRegistered
-  const onCloseRef = useRef(onClose)
-  onCloseRef.current = onClose
-  // 会话开户面 ref 桥 + 一次性守卫（bug 84acf85c：成功相位恰一调用——strict 重挂/终态
-  // 重入不重复开户；面缺席 = 不开户零行为差异）
-  const openRegisteredWorkspaceRef = useRef(openRegisteredWorkspace)
-  openRegisteredWorkspaceRef.current = openRegisteredWorkspace
-  const openedWorkspaceRef = useRef<string | undefined>(undefined)
   // 已注册集合 ref 桥（原生选取 resolve 期读最新集——挂接预演标记判据）
   const registeredPathsRef = useRef(registeredPaths)
   registeredPathsRef.current = registeredPaths
@@ -417,13 +413,15 @@ export function AddProjectFlow({
     [nativePicker],
   )
 
-  const finish = useCallback(() => {
-    setOpen(false)
-    onCloseRef.current?.()
-  }, [])
   // 模态开面（fix-16 冷启直达收场通知——选中/失败开模态、取消不开；幂等 setOpen(true)）
   const reveal = useCallback(() => {
     setOpen(true)
+  }, [])
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
+  const finish = useCallback(() => {
+    setOpen(false)
+    onCloseRef.current?.()
   }, [])
 
   const actions = useMemo(
@@ -454,6 +452,61 @@ export function AddProjectFlow({
     actions.open()
     void loadRegisteredPaths(effectiveRegisteredSource).then(setRegisteredPaths) // fail-soft
   }, [actions, effectiveRegisteredSource])
+
+  return {
+    open,
+    setOpen,
+    flow,
+    registeredPaths,
+    effectiveDirSource,
+    effectiveNativePick,
+    actions,
+    finish,
+    openFlow,
+  }
+}
+
+/**
+ * 添加项目流程本体（模态壳——模态覆盖中区；宿主 = 2.12 工作台装配）。
+ * 打开缝：mount 期发布 __DSH_FORGE_ADD_PROJECT_FLOW__（项目树「＋」/ hero CTA 经
+ * openAddProjectFlow 直达；unmount 撤销）。Esc/✕/遮罩 → requestClose（三分守卫：
+ * 取消点 cancel / 失败 dismiss / 执行中 ignore——AC2 不可交互中断）。
+ */
+export function AddProjectFlow({
+  register,
+  dirSource,
+  registeredPathsSource,
+  nativePicker,
+  successAutoCloseMs = DEFAULT_SUCCESS_AUTOCLOSE_MS,
+  onRegistered,
+  openRegisteredWorkspace,
+  onClose,
+}: AddProjectFlowProps): ReactNode {
+  const {
+    open,
+    flow,
+    registeredPaths,
+    effectiveDirSource,
+    effectiveNativePick,
+    actions,
+    finish,
+    openFlow,
+  } = useAddProjectFlowRuntime({
+    register,
+    dirSource,
+    registeredPathsSource,
+    nativePicker,
+    onClose,
+  })
+
+  // 回调 ref 桥（onRegistered 稳定引用）
+  const onRegisteredRef = useRef(onRegistered)
+  onRegisteredRef.current = onRegistered
+  // 会话开户面 ref 桥 + 一次性守卫（bug 84acf85c：成功相位恰一调用——strict 重挂/终态
+  // 重入不重复开户；面缺席 = 不开户零行为差异）
+  const openRegisteredWorkspaceRef = useRef(openRegisteredWorkspace)
+  openRegisteredWorkspaceRef.current = openRegisteredWorkspace
+  const openedWorkspaceRef = useRef<string | undefined>(undefined)
 
   // 打开缝发布（mount 发布 / unmount 撤销——flow-open 单测覆盖时序面）
   useEffect(() => {

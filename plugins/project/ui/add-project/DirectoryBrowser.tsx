@@ -119,6 +119,78 @@ export interface DirectoryBrowserViewProps {
   readonly onRetry?: () => void
 }
 
+function BreadcrumbBar({
+  nav,
+  parentPath,
+  onJump,
+  onUp,
+}: {
+  readonly nav: BrowserState
+  readonly parentPath: string | null
+  readonly onJump?: (dirPath: string) => void
+  readonly onUp?: () => void
+}): ReactNode {
+  const crumbs = nav.cwd === null ? [] : crumbSegments(nav.cwd)
+  return (
+    <div className="dswf-fb-bar">
+      {/* D30：原生 title 退役——官方 Tooltip（禁用态锚定 = dswf-tipwrap 包裹 span） */}
+      <Tooltip label="上一级" portal>
+        <span className="dswf-tipwrap">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="dswf-fb-up"
+            aria-label="上一级"
+            disabled={parentPath === null}
+            onClick={onUp}
+          >
+            <IconChevronUpOutlineRegular size={16} />
+          </Button>
+        </span>
+      </Tooltip>
+      <Tooltip label={nav.cwd ?? ''} disabled={nav.cwd === null} portal>
+        <nav className="dswf-fb-crumb" aria-label="目录位置">
+          {crumbs.map((segment, index) => {
+            const current = index === crumbs.length - 1
+            return (
+              <span className="dswf-fb-crumb-slot" key={segment.path}>
+                {index > 0 ? (
+                  <span className="dswf-fb-crumb-sep" aria-hidden="true">
+                    ›
+                  </span>
+                ) : null}
+                {current ? (
+                  <span
+                    className="dswf-fb-crumb-seg dswf-fb-crumb-current"
+                    aria-current="page"
+                  >
+                    {segment.name}
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    className="dswf-fb-crumb-seg"
+                    data-dswf-jump={segment.path}
+                    onClick={
+                      onJump === undefined
+                        ? undefined
+                        : () => {
+                            onJump(segment.path)
+                          }
+                    }
+                  >
+                    {segment.name}
+                  </button>
+                )}
+              </span>
+            )
+          })}
+        </nav>
+      </Tooltip>
+    </div>
+  )
+}
+
 export function DirectoryBrowserView({
   nav,
   phase,
@@ -132,7 +204,6 @@ export function DirectoryBrowserView({
   onConfirm,
   onRetry,
 }: DirectoryBrowserViewProps): ReactNode {
-  const crumbs = nav.cwd === null ? [] : crumbSegments(nav.cwd)
   const parentPath = phase.phase === 'ready' ? phase.listing.parentPath : null
   const confirmable = canConfirm(nav)
 
@@ -143,62 +214,12 @@ export function DirectoryBrowserView({
 
   return (
     <div className="dswf-fb" data-dswf-fb="browser">
-      <div className="dswf-fb-bar">
-        {/* D30：原生 title 退役——官方 Tooltip（禁用态锚定 = dswf-tipwrap 包裹 span） */}
-        <Tooltip label="上一级" portal>
-          <span className="dswf-tipwrap">
-            <Button
-              variant="ghost"
-              size="sm"
-              className="dswf-fb-up"
-              aria-label="上一级"
-              disabled={parentPath === null}
-              onClick={onUp}
-            >
-              <IconChevronUpOutlineRegular size={16} />
-            </Button>
-          </span>
-        </Tooltip>
-        <Tooltip label={nav.cwd ?? ''} disabled={nav.cwd === null} portal>
-          <nav className="dswf-fb-crumb" aria-label="目录位置">
-            {crumbs.map((segment, index) => {
-              const current = index === crumbs.length - 1
-              return (
-                <span className="dswf-fb-crumb-slot" key={segment.path}>
-                  {index > 0 ? (
-                    <span className="dswf-fb-crumb-sep" aria-hidden="true">
-                      ›
-                    </span>
-                  ) : null}
-                  {current ? (
-                    <span
-                      className="dswf-fb-crumb-seg dswf-fb-crumb-current"
-                      aria-current="page"
-                    >
-                      {segment.name}
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      className="dswf-fb-crumb-seg"
-                      data-dswf-jump={segment.path}
-                      onClick={
-                        onJump === undefined
-                          ? undefined
-                          : () => {
-                              onJump(segment.path)
-                            }
-                      }
-                    >
-                      {segment.name}
-                    </button>
-                  )}
-                </span>
-              )
-            })}
-          </nav>
-        </Tooltip>
-      </div>
+      <BreadcrumbBar
+        nav={nav}
+        parentPath={parentPath}
+        onJump={onJump}
+        onUp={onUp}
+      />
 
       {phase.phase === 'error' ? (
         <ErrorBar

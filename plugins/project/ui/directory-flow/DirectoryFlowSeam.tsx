@@ -125,57 +125,17 @@ export interface NativeChannels {
  */
 export type NativeChannelsSource = () => NativeChannels | undefined
 
-/**
- * headless 占缝组件：关闭态 `return null`；open 上升沿开一轮 Modal 会话（armed ref
- * 防重触发——busy 期间官方保持 open=true，重渲染不重入）；下降沿关会话并放弃在途等待。
- * 相位转移面复用 flowActions 既有状态机（pick/back/nativePick/cancel 语义零重写）；
- * confirm 执行链被缝组件替换为「onPicked → attachAfterOfficialLand」（注入 register
- * 源不可达——五字段表单零改动语义，注册时点后移全部收在缝组件）。
- */
-export function DirectoryFlowSeam({
-  open,
-  busy,
-  onPicked,
-  onCancel,
-  onError,
-  t,
-  deps,
-  dirSource,
-  registeredPathsSource,
-  nativePicker,
-  channels,
-  initialFlow,
-}: DirectoryFlowSeamProps): ReactNode | null {
-  // 最新 props ref（attach/settle 回调读最新 owner handler——官方 flow outcome ref 同形）
-  const latest = useRef({ onPicked, onCancel, onError, busy, deps })
-  latest.current = { onPicked, onCancel, onError, busy, deps }
-  // 上升沿 armed（官方 flow.ts armed 同形：busy 重渲染不重入，下降沿复位）
-  const armed = useRef(false)
-  const [session, setSession] = useState(false)
-  // 直达编排在途标记（fix-16——上升沿直达 native-pick 时置位；取消收场转译 onCancel）
-  const directPickRef = useRef(false)
-  // 流程态镜像单源（ref 先行 + useState 渲染投影）：runNativePick 的在途收场与迟到守卫
-  // 读相位不依赖 React 提交时点——picker/dirSource 的 Promise 续体可先于 commit 到达，
-  // 纯渲染态 ref 会恒读到旧相位、选取收场被迟到守卫误判丢弃（B6c 失败静默的直接漏点）。
+// 流程态镜像单源钩子（ref 先行 + setState 渲染投影——Promise 续体可先于 commit 到达，纯渲染态 ref 恒读旧相位）
+function useTrackedFlow(initialFlow?: FlowState): {
+  readonly flow: FlowState
+  readonly flowRef: { current: FlowState }
+  readonly setFlowTracked: (
+    update: FlowState | ((prev: FlowState) => FlowState),
+  ) => void
+} {
   const flowRef = useRef<FlowState>(initialFlow ?? initialFlowState())
   const [flow, setFlow] = useState<FlowState>(flowRef.current)
-  const [registeredPaths, setRegisteredPaths] =
-    useState<ReadonlySet<string>>(EMPTY_REGISTERED)
-  const registeredPathsRef = useRef(registeredPaths)
-  registeredPathsRef.current = registeredPaths
-  // 等待期放弃守卫（关闭 ≡ 取消——B6a 零半注册）；abandonCb = attach 注册的下降沿
-  // 退订回调（bug ef048e81——放弃时点同步退订，不推迟到下一次快照事件）。
-  const abandonedRef = useRef(false)
-  const abandonCbRef = useRef<(() => void) | null>(null)
-  const abandonWait = useCallback((): void => {
-    abandonedRef.current = true
-    abandonCbRef.current?.()
-    abandonCbRef.current = null
-  }, [])
-  // 选取失败上报守卫（B6c 恰一次——每次选取在途起步复位，同轮失败只报一次）
-  const pickFailureReportedRef = useRef(false)
-
-  // 镜像推进写（ref 即时 + setState 投影——flowActions 与本组件全部流程态写走此唯一入口）
+  // 镜像推进写（ref 即时 + setState 投影——flowActions 与缝组件全部流程态写走此唯一入口）
   const setFlowTracked = useCallback(
     (update: FlowState | ((prev: FlowState) => FlowState)): void => {
       const next =
@@ -185,23 +145,47 @@ export function DirectoryFlowSeam({
     },
     [],
   )
+  return { flow, flowRef, setFlowTracked }
+}
 
-  const effectiveRegisteredSource = useMemo<RegisteredPathsSource>(
-    () => registeredPathsSource ?? rpcRegisteredPathsSource(),
-    [registeredPathsSource],
-  )
-  const effectiveDirSource = useMemo<DirSource>(
-    () => dirSource ?? rpcDirSource(),
-    [dirSource],
-  )
-  const effectiveNativePick = useMemo<NativePickSource | null>(
-    () => resolveNativePickSource(nativePicker),
-    [nativePicker],
-  )
-  // 通道组合（owner 门控 + 通道优先级，spec Goal 2）：调用期现查（AGENTS 1.6 检测永不缓存
-  // ——channels 现查器每次消费点重读；桥探测按 props memo 复用包装）。优先级：桥 →
-  // uiWorkspace.pickDirectory → 均不可用 null = Modal 浏览径；未授权（fail-closed）或通道
-  // 服务缺席（现查器 undefined）→ null（browse 形态，native pick 面零出场）。
+// 等待期放弃守卫钩子（B6a 零半注册；abandonCb = attach 下降沿退订回调，ef048e81）
+function useAbandonGuard(): {
+  readonly abandonedRef: { current: boolean }
+  readonly abandonCbRef: { current: (() => void) | null }
+  readonly abandonWait: () => void
+} {
+  const abandonedRef = useRef(false)
+  const abandonCbRef = useRef<(() => void) | null>(null)
+  const abandonWait = useCallback((): void => {
+    abandonedRef.current = true
+    abandonCbRef.current?.()
+    abandonCbRef.current = null
+  }, [])
+  return { abandonedRef, abandonCbRef, abandonWait }
+}
+
+/** 已注册路径集合钩子（段一/重选行级标记判据 + ref 桥——原生选取 resolve 期读最新集） */
+function useRegisteredPaths(): {
+  readonly registeredPaths: ReadonlySet<string>
+  readonly setRegisteredPaths: (paths: ReadonlySet<string>) => void
+  readonly registeredPathsRef: { current: ReadonlySet<string> }
+} {
+  const [registeredPaths, setRegisteredPaths] =
+    useState<ReadonlySet<string>>(EMPTY_REGISTERED)
+  const registeredPathsRef = useRef(registeredPaths)
+  registeredPathsRef.current = registeredPaths
+  return { registeredPaths, setRegisteredPaths, registeredPathsRef }
+}
+
+// 原生通道组合钩子（owner 门控 + 调用期现查；优先级 桥 → uiWorkspace.pickDirectory → browse 回退）
+function usePickChannel(
+  effectiveNativePick: NativePickSource | null,
+  channels?: NativeChannelsSource,
+): {
+  readonly pickSourceOf: () => NativePickSource | null
+  readonly pickRef: { current: () => NativePickSource | null }
+  readonly pickSource: NativePickSource | null
+} {
   const channelsLatest = useRef(channels)
   channelsLatest.current = channels
   const pickSourceOf = useCallback((): NativePickSource | null => {
@@ -220,9 +204,28 @@ export function DirectoryFlowSeam({
   pickRef.current = pickSourceOf
   // 渲染投影（nativePickEnabled 判据——view 面 native pick 按钮随通道实况出场）
   const pickSource = pickSourceOf()
+  return { pickSourceOf, pickRef, pickSource }
+}
 
-  // 相位转移面（flowActions 既有状态机——注册源不可达：confirm 执行链由缝组件替换）
-  const actions = useMemo(
+/** 缝组件动作面钩子（flowActions 相位转移——结构拆分抽出；注册源不可达：执行链由缝组件替换） */
+function useSeamActions({
+  flowRef,
+  setFlowTracked,
+  effectiveDirSource,
+  registeredPathsRef,
+  pickRef,
+  setSession,
+}: {
+  readonly flowRef: { current: FlowState }
+  readonly setFlowTracked: (
+    update: FlowState | ((prev: FlowState) => FlowState),
+  ) => void
+  readonly effectiveDirSource: DirSource
+  readonly registeredPathsRef: { current: ReadonlySet<string> }
+  readonly pickRef: { current: () => NativePickSource | null }
+  readonly setSession: (session: boolean) => void
+}): ReturnType<typeof flowActions> {
+  return useMemo(
     () =>
       flowActions({
         register: async () => {
@@ -236,7 +239,7 @@ export function DirectoryFlowSeam({
           setSession(false)
         },
         // fix-16 直达收场通知：选中/失败收场开 Modal（取消不开——干净退出零模态残留，取消
-        // 面由下方直达取消收场 effect 转译 onCancel）。幂等 no-op 语义保留。
+        // 面由直达取消收场 effect 转译 onCancel）。幂等 no-op 语义保留。
         reveal: () => {
           setSession(true)
         },
@@ -254,13 +257,40 @@ export function DirectoryFlowSeam({
       }),
     [effectiveDirSource, setFlowTracked],
   )
+}
 
-  // 上升沿触发一次 / 下降沿收会话（官方 NativeDirectoryFlow effect 同形——armed ref +
-  // 下降沿复位重武装）。下降沿 = 官方 owner 撤回（采纳失败 setFlowOpen(false) / 落地成功
-  // caller 关 flow）：在途等待放弃（零注册）、本地 Modal 同步关闭、残态复位。
-  // 上升沿路由（spec Goal 2 直达编排）：授权且原生通道在场 → flowActions.open() 直达
-  // native-pick 在途（Modal 不挂载，选中/失败收场 reveal 开 Modal）；未授权/通道缺席 →
-  // browse 形态 Modal 即挂载（现行形态零变化）。
+// 上升沿/下降沿守卫钩子（官方 NativeDirectoryFlow effect 同形——armed ref；上升沿直达路由、下降沿放弃等待 + 残态复位）
+function useSeamOpenEdge({
+  open,
+  armed,
+  directPickRef,
+  abandonedRef,
+  pickFailureReportedRef,
+  abandonWait,
+  setSession,
+  setFlowTracked,
+  initialFlow,
+  effectiveRegisteredSource,
+  setRegisteredPaths,
+  pickSourceOf,
+  actions,
+}: {
+  readonly open: boolean
+  readonly armed: { current: boolean }
+  readonly directPickRef: { current: boolean }
+  readonly abandonedRef: { current: boolean }
+  readonly pickFailureReportedRef: { current: boolean }
+  readonly abandonWait: () => void
+  readonly setSession: (session: boolean) => void
+  readonly setFlowTracked: (
+    update: FlowState | ((prev: FlowState) => FlowState),
+  ) => void
+  readonly initialFlow: FlowState | undefined
+  readonly effectiveRegisteredSource: RegisteredPathsSource
+  readonly setRegisteredPaths: (paths: ReadonlySet<string>) => void
+  readonly pickSourceOf: () => NativePickSource | null
+  readonly actions: ReturnType<typeof flowActions>
+}): void {
   useEffect(() => {
     if (!open) {
       armed.current = false
@@ -291,10 +321,20 @@ export function DirectoryFlowSeam({
     actions,
     pickSourceOf,
   ])
+}
 
-  // 直达取消收场：native-pick 在途被用户取消（回落 browser 相位零副作用）且 Modal 从未
-  // 出场 → ≡ onCancel()（干净退出零写入，spec Goal 2「取消 ≡ onCancel」）；owner 撤回 open
-  // 后下降沿复位残态。选中/失败收场经 reveal 已开 Modal（session=true）——不在此列。
+// 直达取消收场钩子（在途取消且 Modal 未出场 → ≡ onCancel——spec Goal 2「取消 ≡ onCancel」）
+function useDirectPickCancel({
+  directPickRef,
+  flow,
+  session,
+  onCancel,
+}: {
+  readonly directPickRef: { current: boolean }
+  readonly flow: FlowState
+  readonly session: boolean
+  readonly onCancel: () => void
+}): void {
   useEffect(() => {
     if (!directPickRef.current) return
     if (flow.phase === 'native-pick') return // 在途
@@ -304,14 +344,23 @@ export function DirectoryFlowSeam({
     }
     if (flow.phase === 'browser' && flow.nativePickError === null) {
       directPickRef.current = false
-      latest.current.onCancel()
+      onCancel()
     }
   }, [flow, session])
+}
 
-  // 选取失败上报（B6c）：flowActions runNativePick catch 把失败文案落 nativePickError
-  // （回落起源相位零副作用）——缝组件在此观测面把失败转译给 owner：onError(message) 恰一次
-  // + Modal 自关（官方以同一错误 Modal 呈现，本缝不另弹）。每次选取在途（native-pick 相位）
-  // 复位守卫——repick 重选再失败仍各报一次。
+// 选取失败上报钩子（B6c 恰一次 + Modal 自关——native-pick 相位复位守卫，repick 再失败各报一次）
+function usePickFailureReport({
+  flow,
+  pickFailureReportedRef,
+  setSession,
+  onError,
+}: {
+  readonly flow: FlowState
+  readonly pickFailureReportedRef: { current: boolean }
+  readonly setSession: (session: boolean) => void
+  readonly onError: (message: string) => void
+}): void {
   useEffect(() => {
     if (flow.phase === 'native-pick') {
       pickFailureReportedRef.current = false
@@ -323,10 +372,15 @@ export function DirectoryFlowSeam({
       `[directory-flow] 选取失败——onError 转交 owner 并自关 Modal：${flow.nativePickError}`,
     )
     setSession(false)
-    latest.current.onError(flow.nativePickError)
+    onError(flow.nativePickError)
   }, [flow])
+}
 
-  // 注册成功 → 成功反馈 + 自动关闭（AddProjectFlow AC3 同径；owner 落地成功亦会撤回 open）
+// 注册成功自动关闭钩子（AddProjectFlow AC3 同径）
+function useSuccessAutoclose(
+  flow: FlowState,
+  setSession: (s: boolean) => void,
+): void {
   useEffect(() => {
     if (flow.phase !== 'success') return
     const timer = setTimeout(() => setSession(false), SUCCESS_AUTOCLOSE_MS)
@@ -334,52 +388,141 @@ export function DirectoryFlowSeam({
       clearTimeout(timer)
     }
   }, [flow])
+}
 
-  // 关闭 ≡ 取消（B6a）：非 busy 关闭 = 放弃等待 + onCancel()；busy=true ignore（官方
-  // DirectoryBrowser busy pin 同语义——in-flight adoption pins the flow，避免看似取消而
-  // createWorkspace 落地）。
-  const handleClose = (): void => {
-    if (latest.current.busy) return
-    abandonWait()
-    setSession(false)
-    latest.current.onCancel()
-  }
-
-  // 表单提交（校验通过——RegisterForm 五字段校验零改动复用）：① onPicked 回呼官方
-  // （createWorkspace 收尾，owner busy=true → 提交禁用 + busy pin）；② attach 等官方落地
-  // 后 projects.register 归并挂接；busy 期间表单相位不前移（不卸载不重排——B7 透传面）。
-  const handleSubmit = (input: RegisterProjectInput): void => {
-    if (latest.current.busy || flowRef.current.phase !== 'form') return
-    abandonedRef.current = false
-    abandonCbRef.current = null
-    latest.current.onPicked(input.workspaceDir)
-    void (async () => {
-      // 落地 → executing 相位（ExecutingPanel）→ register → 成功/失败反馈相位；
-      // 放弃（关闭/撤回）→ 零相位转移零注册（B6a 零半注册）。
-      try {
-        const result = await attachAfterOfficialLand(
-          latest.current.deps,
-          input,
-          {
-            abandoned: () => abandonedRef.current,
-            onAbandon: (abandon) => {
-              abandonCbRef.current = abandon
-            },
+// 提交执行链（① onPicked 回呼官方 createWorkspace；② attach 等官方落地后 register 归并；放弃 → 零注册）
+function runSeamRegister(
+  input: RegisterProjectInput,
+  ctx: {
+    readonly latest: { current: SeamLatest }
+    readonly abandonedRef: { current: boolean }
+    readonly abandonCbRef: { current: (() => void) | null }
+    readonly flowRef: { current: FlowState }
+    readonly setFlowTracked: (
+      update: FlowState | ((prev: FlowState) => FlowState),
+    ) => void
+  },
+): void {
+  if (ctx.latest.current.busy || ctx.flowRef.current.phase !== 'form') return
+  ctx.abandonedRef.current = false
+  ctx.abandonCbRef.current = null
+  ctx.latest.current.onPicked(input.workspaceDir)
+  void (async () => {
+    try {
+      const result = await attachAfterOfficialLand(
+        ctx.latest.current.deps,
+        input,
+        {
+          abandoned: () => ctx.abandonedRef.current,
+          onAbandon: (abandon) => {
+            ctx.abandonCbRef.current = abandon
           },
-        )
-        if (abandonedRef.current || result === null) return
-        const next = beginExecute(flowRef.current, input)
-        if (next === null) return // 一次性守卫（会话已被取消/复位）
-        setFlowTracked(finishExecute(next, result))
-      } catch (error) {
-        const next = beginExecute(flowRef.current, input)
-        if (next === null || abandonedRef.current) return
-        setFlowTracked(failExecute(next, toFlowFailure(error)))
-      }
-    })()
-  }
+        },
+      )
+      if (ctx.abandonedRef.current || result === null) return
+      const next = beginExecute(ctx.flowRef.current, input)
+      if (next === null) return // 一次性守卫（会话已被取消/复位）
+      ctx.setFlowTracked(finishExecute(next, result))
+    } catch (error) {
+      const next = beginExecute(ctx.flowRef.current, input)
+      if (next === null || ctx.abandonedRef.current) return
+      ctx.setFlowTracked(failExecute(next, toFlowFailure(error)))
+    }
+  })()
+}
 
-  if (!session) return null
+/** 缝组件最新 props ref 形状（runSeamRegister 上下文——官方 flow outcome ref 同形） */
+interface SeamLatest {
+  readonly onPicked: (path: string) => void
+  readonly onCancel: () => void
+  readonly onError: (message: string) => void
+  readonly busy: boolean
+  readonly deps: AttachDeps
+}
+
+/** 缝数据源装配钩子（缺省 RPC 真身——结构拆分抽出，行为零变化） */
+function useSeamSources({
+  dirSource,
+  registeredPathsSource,
+  nativePicker,
+}: Pick<
+  DirectoryFlowSeamProps,
+  'dirSource' | 'registeredPathsSource' | 'nativePicker'
+>): {
+  readonly effectiveRegisteredSource: RegisteredPathsSource
+  readonly effectiveDirSource: DirSource
+  readonly effectiveNativePick: NativePickSource | null
+} {
+  const effectiveRegisteredSource = useMemo<RegisteredPathsSource>(
+    () => registeredPathsSource ?? rpcRegisteredPathsSource(),
+    [registeredPathsSource],
+  )
+  const effectiveDirSource = useMemo<DirSource>(
+    () => dirSource ?? rpcDirSource(),
+    [dirSource],
+  )
+  const effectiveNativePick = useMemo<NativePickSource | null>(
+    () => resolveNativePickSource(nativePicker),
+    [nativePicker],
+  )
+  return { effectiveRegisteredSource, effectiveDirSource, effectiveNativePick }
+}
+
+/** 收场转译钩子：直达取消 ≡ onCancel + 选取失败上报（B6c）+ 成功自动关闭（AC3） */
+function useSeamOutcome({
+  directPickRef,
+  flow,
+  session,
+  latest,
+  pickFailureReportedRef,
+  setSession,
+}: {
+  readonly directPickRef: { current: boolean }
+  readonly flow: FlowState
+  readonly session: boolean
+  readonly latest: { current: SeamLatest }
+  readonly pickFailureReportedRef: { current: boolean }
+  readonly setSession: (session: boolean) => void
+}): void {
+  useDirectPickCancel({
+    directPickRef,
+    flow,
+    session,
+    onCancel: () => latest.current.onCancel(),
+  })
+  usePickFailureReport({
+    flow,
+    pickFailureReportedRef,
+    setSession,
+    onError: (m) => latest.current.onError(m),
+  })
+  useSuccessAutoclose(flow, setSession)
+}
+
+/** 缝 Modal 壳（结构拆分抽出——Modal chrome + AddProjectFlowView 装配 + busy 等待指示） */
+function SeamModal({
+  session,
+  busy,
+  flow,
+  registeredPaths,
+  effectiveDirSource,
+  pickSource,
+  actions,
+  handleSubmit,
+  handleClose,
+  t,
+}: {
+  readonly session: boolean
+  readonly busy: boolean
+  readonly flow: FlowState
+  readonly registeredPaths: ReadonlySet<string>
+  readonly effectiveDirSource: DirSource
+  readonly pickSource: NativePickSource | null
+  readonly actions: ReturnType<typeof flowActions>
+  readonly handleSubmit: (input: RegisterProjectInput) => void
+  readonly handleClose: () => void
+  readonly t: Translate
+}): ReactNode {
   return (
     <Modal
       open={session}
@@ -410,5 +553,121 @@ export function DirectoryFlowSeam({
         </p>
       ) : null}
     </Modal>
+  )
+}
+
+/**
+ * headless 占缝组件：关闭态 `return null`；open 上升沿开一轮 Modal 会话（armed ref
+ * 防重触发——busy 期间官方保持 open=true，重渲染不重入）；下降沿关会话并放弃在途等待。
+ * 相位转移面复用 flowActions 既有状态机（pick/back/nativePick/cancel 语义零重写）；
+ * confirm 执行链被缝组件替换为「onPicked → attachAfterOfficialLand」（注入 register
+ * 源不可达——五字段表单零改动语义，注册时点后移全部收在缝组件）。
+ */
+export function DirectoryFlowSeam({
+  open,
+  busy,
+  onPicked,
+  onCancel,
+  onError,
+  t,
+  deps,
+  dirSource,
+  registeredPathsSource,
+  nativePicker,
+  channels,
+  initialFlow,
+}: DirectoryFlowSeamProps): ReactNode | null {
+  // 最新 props ref（attach/settle 回调读最新 owner handler——官方 flow outcome ref 同形）
+  const latest = useRef<SeamLatest>({ onPicked, onCancel, onError, busy, deps })
+  latest.current = { onPicked, onCancel, onError, busy, deps }
+  // 上升沿 armed（官方 flow.ts armed 同形：busy 重渲染不重入，下降沿复位）
+  const armed = useRef(false)
+  const [session, setSession] = useState(false)
+  // 直达编排在途标记（fix-16——上升沿直达 native-pick 时置位；取消收场转译 onCancel）
+  const directPickRef = useRef(false)
+  const { flow, flowRef, setFlowTracked } = useTrackedFlow(initialFlow)
+  const { registeredPaths, setRegisteredPaths, registeredPathsRef } =
+    useRegisteredPaths()
+  const { abandonedRef, abandonCbRef, abandonWait } = useAbandonGuard()
+  const pickFailureReportedRef = useRef(false)
+
+  const { effectiveRegisteredSource, effectiveDirSource, effectiveNativePick } =
+    useSeamSources({ dirSource, registeredPathsSource, nativePicker })
+  const { pickSourceOf, pickRef, pickSource } = usePickChannel(
+    effectiveNativePick,
+    channels,
+  )
+
+  // 相位转移面（flowActions 既有状态机——注册源不可达：confirm 执行链由缝组件替换）
+  const actions = useSeamActions({
+    flowRef,
+    setFlowTracked,
+    effectiveDirSource,
+    registeredPathsRef,
+    pickRef,
+    setSession,
+  })
+
+  // 上升沿触发一次 / 下降沿收会话 + 直达路由（useSeamOpenEdge 钩子——注释见该钩子）
+  useSeamOpenEdge({
+    open,
+    armed,
+    directPickRef,
+    abandonedRef,
+    pickFailureReportedRef,
+    abandonWait,
+    setSession,
+    setFlowTracked,
+    initialFlow,
+    effectiveRegisteredSource,
+    setRegisteredPaths,
+    pickSourceOf,
+    actions,
+  })
+
+  useSeamOutcome({
+    directPickRef,
+    flow,
+    session,
+    latest,
+    pickFailureReportedRef,
+    setSession,
+  })
+
+  // 关闭 ≡ 取消（B6a）：非 busy 关闭 = 放弃等待 + onCancel()；busy=true ignore（官方
+  // DirectoryBrowser busy pin 同语义——in-flight adoption pins the flow，避免看似取消而
+  // createWorkspace 落地）。
+  const handleClose = (): void => {
+    if (latest.current.busy) return
+    abandonWait()
+    setSession(false)
+    latest.current.onCancel()
+  }
+
+  // 表单提交（校验通过——RegisterForm 五字段校验零改动复用；执行链 = runSeamRegister）
+  const handleSubmit = (input: RegisterProjectInput): void => {
+    runSeamRegister(input, {
+      latest,
+      abandonedRef,
+      abandonCbRef,
+      flowRef,
+      setFlowTracked,
+    })
+  }
+
+  if (!session) return null
+  return (
+    <SeamModal
+      session={session}
+      busy={busy}
+      flow={flow}
+      registeredPaths={registeredPaths}
+      effectiveDirSource={effectiveDirSource}
+      pickSource={pickSource}
+      actions={actions}
+      handleSubmit={handleSubmit}
+      handleClose={handleClose}
+      t={t}
+    />
   )
 }

@@ -180,6 +180,193 @@ export function FormRow({
   )
 }
 
+/** 「浏览…」钮（目标参数化——D30：原生 title 退役，官方 Tooltip + 禁用态锚定） */
+function browseBtn(
+  browseBusy: boolean,
+  onBrowse: ((target: BrowseTarget) => void) | undefined,
+): (target: Exclude<BrowseTarget, 'workspace'>) => ReactNode {
+  return (target) => (
+    <Tooltip label="经文件浏览器选择目录" portal>
+      <span className="dswf-tipwrap">
+        <Button
+          variant="ghost"
+          size="sm"
+          className="dswf-rf-sidebtn"
+          disabled={browseBusy}
+          onClick={
+            onBrowse === undefined
+              ? undefined
+              : () => {
+                  onBrowse(target)
+                }
+          }
+        >
+          浏览…
+        </Button>
+      </span>
+    </Tooltip>
+  )
+}
+
+/** 工作区目录行（结构拆分抽出——只读回填 + 重新选择 + 已注册挂接提示；行为零变化） */
+function WorkspaceRow({
+  values,
+  workspaceRegistered,
+  browseBusy,
+  onRepick,
+}: {
+  readonly values: FormValues
+  readonly workspaceRegistered: boolean
+  readonly browseBusy: boolean
+  readonly onRepick?: () => void
+}): ReactNode {
+  return (
+    <FormRow
+      id="dswf-rf-ws"
+      label="工作区目录（文件浏览器选定）"
+      labelRow
+      chip={
+        workspaceRegistered ? (
+          <StateChip status="已注册" className="dswf-rf-wsreg" />
+        ) : undefined
+      }
+      input={
+        <Tooltip label={values.workspaceDir} portal>
+          <input
+            id="dswf-rf-ws"
+            className="dswf-rf-input"
+            data-dswf-rf-ws
+            type="text"
+            value={values.workspaceDir}
+            readOnly
+          />
+        </Tooltip>
+      }
+      side={
+        <Tooltip
+          label="重开文件浏览器换选工作区（未手改字段随新工作区重构）"
+          portal
+        >
+          <span className="dswf-tipwrap">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="dswf-rf-sidebtn"
+              disabled={browseBusy}
+              onClick={onRepick}
+            >
+              重新选择
+            </Button>
+          </span>
+        </Tooltip>
+      }
+      hint={
+        workspaceRegistered ? (
+          <p className="dswf-rf-hint" data-dswf-rf-registered>
+            该目录已注册——「确认」将幂等返回既有项目（挂接既有工作区，不重复登记）。
+          </p>
+        ) : undefined
+      }
+    />
+  )
+}
+
+/** forge 目录行（结构拆分抽出——仓内外 chip + 浏览改选；行为零变化） */
+function ForgeDirRow({
+  values,
+  forgeDirExternal,
+  issue,
+  browseBusy,
+  editHandler,
+  onBrowse,
+}: {
+  readonly values: FormValues
+  readonly forgeDirExternal: boolean
+  readonly issue?: FormIssue
+  readonly browseBusy: boolean
+  readonly editHandler?: (
+    field: EditableField,
+  ) => (event: { readonly target: { readonly value: string } }) => void
+  readonly onBrowse?: (target: BrowseTarget) => void
+}): ReactNode {
+  return (
+    <FormRow
+      id="dswf-rf-forge"
+      label="文档位置 · forge 目录"
+      labelRow
+      chip={
+        values.forgeDir.trim() !== '' ? (
+          <StateChip
+            status={forgeDirExternal ? '仓外' : '仓内'}
+            className="dswf-rf-relation"
+          />
+        ) : undefined
+      }
+      input={
+        <input
+          id="dswf-rf-forge"
+          className="dswf-rf-input"
+          data-dswf-rf-forge
+          type="text"
+          value={values.forgeDir}
+          onChange={editHandler?.('forgeDir')}
+        />
+      }
+      side={browseBtn(browseBusy, onBrowse)('forgeDir')}
+      hint={
+        <p className="dswf-rf-hint">
+          默认 =
+          &lt;工作区&gt;/.forge；可直接输入或浏览改选（仓外需授权；应用侧只读引用）；目录不存在时将自动创建
+        </p>
+      }
+      issue={issue ? <FieldIssue issue={issue} /> : undefined}
+    />
+  )
+}
+
+/** worktree 目录行（结构拆分抽出——浏览改选；行为零变化） */
+function WorktreeDirRow({
+  values,
+  issue,
+  browseBusy,
+  editHandler,
+  onBrowse,
+}: {
+  readonly values: FormValues
+  readonly issue?: FormIssue
+  readonly browseBusy: boolean
+  readonly editHandler?: (
+    field: EditableField,
+  ) => (event: { readonly target: { readonly value: string } }) => void
+  readonly onBrowse?: (target: BrowseTarget) => void
+}): ReactNode {
+  return (
+    <FormRow
+      id="dswf-rf-wt"
+      label="worktree 目录"
+      input={
+        <input
+          id="dswf-rf-wt"
+          className="dswf-rf-input"
+          data-dswf-rf-wt
+          type="text"
+          placeholder=".forge/worktrees/"
+          value={values.worktreeDir}
+          onChange={editHandler?.('worktreeDir')}
+        />
+      }
+      side={browseBtn(browseBusy, onBrowse)('worktreeDir')}
+      hint={
+        <p className="dswf-rf-hint">
+          默认 =
+          &lt;工作区&gt;/.forge/worktrees/；留空即用默认（注册时解析为绝对路径）；可直接输入或浏览改选
+        </p>
+      }
+      issue={issue ? <FieldIssue issue={issue} /> : undefined}
+    />
+  )
+}
+
 /** 注册表单纯渲染面（数据进/回调出；仓内外 chip = StateChip，无 radio 控件；行骨架 = FormRow，fix-36 <100 行） */
 export function RegisterFormView({
   values,
@@ -207,76 +394,13 @@ export function RegisterFormView({
           (event: { readonly target: { readonly value: string } }) => {
             onEdit(field, event.target.value)
           }
-  const browseBtn = (target: Exclude<BrowseTarget, 'workspace'>): ReactNode => (
-    // D30：原生 title 退役——官方 Tooltip（禁用态锚定 = dswf-tipwrap 包裹 span）
-    <Tooltip label="经文件浏览器选择目录" portal>
-      <span className="dswf-tipwrap">
-        <Button
-          variant="ghost"
-          size="sm"
-          className="dswf-rf-sidebtn"
-          disabled={browseBusy}
-          onClick={
-            onBrowse === undefined
-              ? undefined
-              : () => {
-                  onBrowse(target)
-                }
-          }
-        >
-          浏览…
-        </Button>
-      </span>
-    </Tooltip>
-  )
   return (
     <div className="dswf-rf" data-dswf-rf="form">
-      <FormRow
-        id="dswf-rf-ws"
-        label="工作区目录（文件浏览器选定）"
-        labelRow
-        chip={
-          workspaceRegistered ? (
-            <StateChip status="已注册" className="dswf-rf-wsreg" />
-          ) : undefined
-        }
-        input={
-          <Tooltip label={values.workspaceDir} portal>
-            <input
-              id="dswf-rf-ws"
-              className="dswf-rf-input"
-              data-dswf-rf-ws
-              type="text"
-              value={values.workspaceDir}
-              readOnly
-            />
-          </Tooltip>
-        }
-        side={
-          <Tooltip
-            label="重开文件浏览器换选工作区（未手改字段随新工作区重构）"
-            portal
-          >
-            <span className="dswf-tipwrap">
-              <Button
-                variant="ghost"
-                size="sm"
-                className="dswf-rf-sidebtn"
-                disabled={browseBusy}
-                onClick={onRepick}
-              >
-                重新选择
-              </Button>
-            </span>
-          </Tooltip>
-        }
-        hint={
-          workspaceRegistered ? (
-            <p className="dswf-rf-hint" data-dswf-rf-registered>
-              该目录已注册——「确认」将幂等返回既有项目（挂接既有工作区，不重复登记）。
-            </p>
-          ) : undefined
-        }
+      <WorkspaceRow
+        values={values}
+        workspaceRegistered={workspaceRegistered}
+        browseBusy={browseBusy}
+        onRepick={onRepick}
       />
       <FormRow
         id="dswf-rf-name"
@@ -293,59 +417,20 @@ export function RegisterFormView({
         }
         issue={nameIssue ? <FieldIssue issue={nameIssue} /> : undefined}
       />
-      <FormRow
-        id="dswf-rf-forge"
-        label="文档位置 · forge 目录"
-        labelRow
-        chip={
-          values.forgeDir.trim() !== '' ? (
-            <StateChip
-              status={forgeDirExternal ? '仓外' : '仓内'}
-              className="dswf-rf-relation"
-            />
-          ) : undefined
-        }
-        input={
-          <input
-            id="dswf-rf-forge"
-            className="dswf-rf-input"
-            data-dswf-rf-forge
-            type="text"
-            value={values.forgeDir}
-            onChange={editHandler?.('forgeDir')}
-          />
-        }
-        side={browseBtn('forgeDir')}
-        hint={
-          <p className="dswf-rf-hint">
-            默认 =
-            &lt;工作区&gt;/.forge；可直接输入或浏览改选（仓外需授权；应用侧只读引用）；目录不存在时将自动创建
-          </p>
-        }
-        issue={forgeIssue ? <FieldIssue issue={forgeIssue} /> : undefined}
+      <ForgeDirRow
+        values={values}
+        forgeDirExternal={forgeDirExternal}
+        issue={forgeIssue}
+        browseBusy={browseBusy}
+        editHandler={editHandler}
+        onBrowse={onBrowse}
       />
-      <FormRow
-        id="dswf-rf-wt"
-        label="worktree 目录"
-        input={
-          <input
-            id="dswf-rf-wt"
-            className="dswf-rf-input"
-            data-dswf-rf-wt
-            type="text"
-            placeholder=".forge/worktrees/"
-            value={values.worktreeDir}
-            onChange={editHandler?.('worktreeDir')}
-          />
-        }
-        side={browseBtn('worktreeDir')}
-        hint={
-          <p className="dswf-rf-hint">
-            默认 =
-            &lt;工作区&gt;/.forge/worktrees/；留空即用默认（注册时解析为绝对路径）；可直接输入或浏览改选
-          </p>
-        }
-        issue={worktreeIssue ? <FieldIssue issue={worktreeIssue} /> : undefined}
+      <WorktreeDirRow
+        values={values}
+        issue={worktreeIssue}
+        browseBusy={browseBusy}
+        editHandler={editHandler}
+        onBrowse={onBrowse}
       />
       {nativePickError === null ? null : (
         <p className="dswf-rf-issue" role="alert" data-dswf-rf-np-error>
@@ -428,14 +513,81 @@ export interface RegisterFormProps {
   readonly onSubmit?: (input: RegisterProjectInput) => void
 }
 
+/** 浏览改选相位面板（装配壳——结构拆分抽出；起始目录与参数化提示收在此件） */
+function BrowseRepickPanel({
+  target,
+  values,
+  source,
+  registeredPaths,
+  onConfirm,
+  onCancel,
+}: {
+  readonly target: BrowseTarget
+  readonly values: FormValues
+  readonly source?: DirSource
+  readonly registeredPaths: ReadonlySet<string>
+  readonly onConfirm: (picked: BrowserSelection) => void
+  readonly onCancel?: () => void
+}): ReactNode {
+  const startDir = browseStartDirOf(target, values)
+  return (
+    <BrowsePanel target={target} onBack={onCancel}>
+      <DirectoryBrowser
+        source={source}
+        startDir={startDir}
+        registeredPaths={
+          target === 'workspace' ? registeredPaths : EMPTY_REGISTERED
+        }
+        confirmLabel="选择此文件夹"
+        hint={BROWSE_HINTS[target]}
+        onConfirm={onConfirm}
+      />
+    </BrowsePanel>
+  )
+}
+
+// 派生行预检钩子（4.3：RPC 单源下发，workspaceDir + 改选 nonce 驱动；序号守卫防快速换选串台）
+function useDerivedTaskStorePhase({
+  deriveSource,
+  workspaceDir,
+  nonce,
+}: {
+  readonly deriveSource?: DeriveSource
+  readonly workspaceDir: string
+  readonly nonce: number
+}): DerivedTaskStorePhase {
+  const [phase, setPhase] = useState<DerivedTaskStorePhase>({
+    state: 'loading',
+  })
+  const deriveSeqRef = useRef(0)
+  const effectiveDeriveSource = useMemo<DeriveSource>(
+    () => deriveSource ?? rpcDeriveSource(),
+    [deriveSource],
+  )
+  useEffect(() => {
+    const seq = ++deriveSeqRef.current
+    let alive = true
+    setPhase({ state: 'loading' })
+    void fetchDerivePhase(effectiveDeriveSource, workspaceDir).then((next) => {
+      if (!alive || seq !== deriveSeqRef.current) return
+      setPhase(next)
+    })
+    return () => {
+      alive = false
+    }
+  }, [workspaceDir, nonce, effectiveDeriveSource])
+  return phase
+}
+
 /**
- * 注册表单本体（值 + touched + 浏览相位 + 派生行相位状态壳）。换选工作区两条路径同径
+ * 注册表单本体（值 + touched + 浏览相位状态壳）。换选工作区两条路径同径
  * 联动：内「重新选择」（浏览面板/原生直选确认）与外部 selection.path 变更（2.10 返回
  * 上一步重选）均走 relinkWorkspace——未手改字段随新工作区重构、手改或浏览选定过的
  * 保留（AC4）。fix-14：桥在场 = 三改选 target 直选系统 OS 目录对话框
  * （nativeBrowseAction——BrowsePanel 不出场）；桥缺席 = BrowsePanel 内嵌浏览器回退面
- * （形态零变化）。4.3：派生行相位 = derive-source fetchDerivePhase（目录选定即预检，
- * workspaceDir 驱动；换选复检通过即恢复 ready 确认态——序号守卫防快速换选串台）。
+ * （形态零变化）。4.3：派生行相位 = derive-source fetchDerivePhase（useDerivedTaskStorePhase
+ * 钩子，目录选定即预检，workspaceDir 驱动；换选复检通过即恢复 ready 确认态——序号守卫
+ * 防快速换选串台）。
  */
 export function RegisterForm({
   selection,
@@ -450,13 +602,13 @@ export function RegisterForm({
   const [browsing, setBrowsing] = useState<BrowseTarget | null>(null)
   const [nativeBusy, setNativeBusy] = useState(false)
   const [nativeError, setNativeError] = useState<string | null>(null)
-  const [taskStorePhase, setTaskStorePhase] = useState<DerivedTaskStorePhase>({
-    state: 'loading',
-  })
-  const deriveSeqRef = useRef(0)
-  // 派生复检 nonce（AC3）：工作区改选（applyPick workspace）即递增——同路径重选（手工
-  // 处置孤儿目录后的指引重试径）也触发复检；值变更面由 workspaceDir 依赖覆盖。
+  // 派生复检 nonce（AC3）：工作区改选即递增——同路径重选（指引重试径）也触发复检。
   const [deriveNonce, setDeriveNonce] = useState(0)
+  const taskStorePhase = useDerivedTaskStorePhase({
+    deriveSource,
+    workspaceDir: form.values.workspaceDir,
+    nonce: deriveNonce,
+  })
 
   // 转移逻辑 = form-actions 注入 setState 面（联动/浏览相位语义见该模块单测）
   const actions = useMemo(() => formActions({ setForm, setBrowsing }), [])
@@ -496,106 +648,63 @@ export function RegisterForm({
     actions.relinkExternal(selection.path)
   }, [actions, selection.path])
 
-  // 派生行预检（4.3 Integration #1）：目录选定即预检（表单预检位纯读）——workspaceDir
-  // 变更/工作区改选 nonce 驱动：在途骨架 → RPC 单源下发（ready / 疑似移动拒绝留场 /
-  // error 兜底）；重选目录复检通过即恢复 ready（AC3）。序号守卫（useSessionTaskPills
-  // 同形制）：快速换选时旧响应作废，防串台。预检在途/兜底错误不阻断确认——注册闭包
-  // 复检恒权威（Interface 5）。
-  const effectiveDeriveSource = useMemo<DeriveSource>(
-    () => deriveSource ?? rpcDeriveSource(),
-    [deriveSource],
-  )
-  useEffect(() => {
-    const seq = ++deriveSeqRef.current
-    let alive = true
-    setTaskStorePhase({ state: 'loading' })
-    void fetchDerivePhase(effectiveDeriveSource, form.values.workspaceDir).then(
-      (phase) => {
-        if (!alive || seq !== deriveSeqRef.current) return
-        setTaskStorePhase(phase)
-      },
-    )
-    return () => {
-      alive = false
-    }
-  }, [form.values.workspaceDir, deriveNonce, effectiveDeriveSource])
-
   const issues = validateFormValues(form.values)
+
+  const viewProps = {
+    values: form.values,
+    issues,
+    taskStorePhase,
+    forgeDirExternal: isForgeDirExternal(
+      form.values.workspaceDir,
+      form.values.forgeDir,
+    ),
+    workspaceRegistered: registeredPaths.has(form.values.workspaceDir),
+    commitDisabled,
+    onEdit: actions.edit,
+    onSubmit:
+      issues.length > 0
+        ? undefined
+        : () => {
+            onSubmit?.(toRegisterInput(form.values))
+          },
+  }
 
   if (nativeBrowse !== null) {
     return (
       <RegisterFormView
-        values={form.values}
-        issues={issues}
-        taskStorePhase={taskStorePhase}
-        forgeDirExternal={isForgeDirExternal(
-          form.values.workspaceDir,
-          form.values.forgeDir,
-        )}
-        workspaceRegistered={registeredPaths.has(form.values.workspaceDir)}
+        {...viewProps}
         browseBusy={nativeBusy}
         nativePickError={nativeError}
-        commitDisabled={commitDisabled}
-        onEdit={actions.edit}
         onRepick={() => {
           nativeBrowse('workspace', browseStartDirOf('workspace', form.values))
         }}
         onBrowse={(target) => {
           nativeBrowse(target, browseStartDirOf(target, form.values))
         }}
-        onSubmit={
-          issues.length > 0
-            ? undefined
-            : () => {
-                onSubmit?.(toRegisterInput(form.values))
-              }
-        }
       />
     )
   }
 
   if (browsing !== null) {
-    // 起始目录 = browseStartDirOf（两目录 = 值父目录平级改选；workspace = 自身；空/无父 = 浏览器缺省主目录）
-    const startDir = browseStartDirOf(browsing, form.values)
     return (
-      <BrowsePanel target={browsing} onBack={actions.cancelBrowse}>
-        <DirectoryBrowser
-          source={effectiveSource}
-          startDir={startDir}
-          registeredPaths={
-            browsing === 'workspace' ? registeredPaths : EMPTY_REGISTERED
-          }
-          confirmLabel="选择此文件夹"
-          hint={BROWSE_HINTS[browsing]}
-          onConfirm={(picked) => {
-            applyPickWithRecheck(browsing, picked.path)
-          }}
-        />
-      </BrowsePanel>
+      <BrowseRepickPanel
+        target={browsing}
+        values={form.values}
+        source={effectiveSource}
+        registeredPaths={registeredPaths}
+        onConfirm={(picked) => {
+          applyPickWithRecheck(browsing, picked.path)
+        }}
+        onCancel={actions.cancelBrowse}
+      />
     )
   }
 
   return (
     <RegisterFormView
-      values={form.values}
-      issues={issues}
-      taskStorePhase={taskStorePhase}
-      forgeDirExternal={isForgeDirExternal(
-        form.values.workspaceDir,
-        form.values.forgeDir,
-      )}
-      workspaceRegistered={registeredPaths.has(form.values.workspaceDir)}
-      commitDisabled={commitDisabled}
-      onEdit={actions.edit}
+      {...viewProps}
       onRepick={actions.repick}
       onBrowse={actions.browse}
-      onSubmit={
-        issues.length > 0
-          ? undefined
-          : () => {
-              onSubmit?.(toRegisterInput(form.values))
-            }
-      }
     />
   )
 }
