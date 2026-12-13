@@ -12,21 +12,27 @@
 // 定义体（roadmap-prompt-and-review-hint 1.3）在 forge-spec-definition.test.ts，不在本测面。
 import { describe, expect, it } from 'vitest'
 import type { Session } from '@deepseek-ai/dsh-session'
+import type { FileBlock } from '@deepseek-ai/dsh-llm'
 import type { CommandInvocation } from '@deepseek-ai/dsh-commands'
 import {
-  FORGE_SPEC_EVENT_TYPE,
   PendingSpecIntents,
   type ForgeSpecEventSink,
   type SpecIntentDeps,
 } from '../../host/collab/pending.js'
-import type { ForgeSpecState } from '../../host/collab/projection.js'
+import {
+  FORGE_SPEC_EVENT_TYPE,
+  type ForgeSpecState,
+} from '../../host/collab/projection.js'
 import type { SpecAskFace } from '../../host/faces.js'
 import {
   createForgeSpecHandler,
   FORGE_SPEC_COMMAND_NAME,
   type ForgeSpecSteerAgentFace,
 } from '../../host/commands/forge-spec.js'
-import { createExecSession } from '../support/index.js'
+import {
+  createExecSession,
+  turnBoundaryFace,
+} from '../support/index.js'
 
 type SteerMessage = Parameters<ForgeSpecSteerAgentFace['steer']>[0]
 
@@ -49,9 +55,18 @@ class TimelineSink implements ForgeSpecEventSink {
   }
 }
 
-/** 替身回合边界：openTurnStartSeq 非 null 即「有开启的回合」。 */
-const fakeAgents = (openTurnStartSeq: number | null) => ({
-  turnBoundaryOf: () => ({ openTurnStartSeq }),
+/** 替身回合边界：openTurnStartSeq 非 null 即「有开启的回合」（官方 SessionSeq 铸造） */
+const fakeAgents = (openTurnStartSeq: number | null) =>
+  turnBoundaryFace(openTurnStartSeq)
+
+/** 接口级替身文件块（官方 FileBlock 形——handler 只透传进 steer 内容，零字段消费） */
+const fileBlock = (name: string): FileBlock => ({
+  type: 'file',
+  attachment: {
+    attachmentId: `att-${name}`,
+    name,
+    bytes: 1,
+  } as FileBlock['attachment'],
 })
 
 /** 替身 agent：官方 Session + steer（steer 时把消息打上时间线）。 */
@@ -168,7 +183,7 @@ describe(`${FORGE_SPEC_COMMAND_NAME}：非 exit 尾随文本与附件`, () => {
 
   it('附件排入消息内容且位于文本块之前（官方 /plan 同序）', () => {
     const { calls, handler } = assemble(null)
-    const attachment = { type: 'document', name: 'spec.md' }
+    const attachment = fileBlock('spec.md')
     invoke(handler, fakeAgent(calls), '看这份', [attachment])
     const messages = steerMessages(calls)
     expect(messages).toHaveLength(1)
@@ -180,10 +195,11 @@ describe(`${FORGE_SPEC_COMMAND_NAME}：非 exit 尾随文本与附件`, () => {
 
   it('无尾随文本但有附件：仍排入消息（附件单独送入）', () => {
     const { calls, handler } = assemble(null)
-    invoke(handler, fakeAgent(calls), '', [{ type: 'file' }])
+    const attachment = fileBlock('solo.md')
+    invoke(handler, fakeAgent(calls), '', [attachment])
     const messages = steerMessages(calls)
     expect(messages).toHaveLength(1)
-    expect(messages[0]!.content).toEqual([{ type: 'file' }])
+    expect(messages[0]!.content).toEqual([attachment])
   })
 })
 
@@ -223,7 +239,9 @@ describe(`${FORGE_SPEC_COMMAND_NAME} exit：退出分支`, () => {
 
   it('exit 带附件：返回 error，零事件、零排入、零提问', () => {
     const { calls, handler, askCalls } = assemble(null)
-    const result = invoke(handler, fakeAgent(calls), 'exit', [{ type: 'file' }])
+    const result = invoke(handler, fakeAgent(calls), 'exit', [
+      fileBlock('exit.md'),
+    ])
     expect(result.kind).toBe('error')
     expect(calls).toEqual([])
     expect(askCalls[0]!.count).toBe(0)

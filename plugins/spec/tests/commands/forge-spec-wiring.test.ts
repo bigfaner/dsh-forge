@@ -21,11 +21,13 @@ import {
   initForgeSpecState,
   type ForgeSpecState,
 } from '../../host/collab/projection.js'
-import type { SpecAssembleContext } from '../../host/faces.js'
+import type { SpecAssembleContext, SpecHostContext } from '../../host/faces.js'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import {
   createExecSession,
+  createServiceLifecycleContext,
   toolExecFace,
+  turnBoundaryFace,
   type SpecHostCtxStub,
 } from '../support/index.js'
 import type { CommandsRegistryStub } from '../support/index.js'
@@ -58,7 +60,7 @@ function foldedStateOf(session: Session): ForgeSpecState {
  * 不含 commands 键（commands 服务真缺席——inject 永不激活该依赖）。
  */
 function assemblyStub(): {
-  ctx: SpecHostCtxStub
+  ctx: SpecHostContext
   sections: CapturedSection[]
   registered: ToolDefinition[]
   diag: string[]
@@ -68,7 +70,7 @@ function assemblyStub(): {
   const registered: ToolDefinition[] = []
   const diag: string[] = []
   const injectDeps: string[][] = []
-  const ctx: SpecHostCtxStub = {
+  const ctx: SpecHostContext = {
     systemPrompt: {
       section: (section: CapturedSection) => {
         sections.push(section)
@@ -86,23 +88,30 @@ function assemblyStub(): {
           if (at >= 0) registered.splice(at, 1)
         }
       },
+      get: () => undefined,
     },
-    agents: { turnBoundaryOf: () => ({ openTurnStartSeq: null }) },
+    agents: turnBoundaryFace(),
+    workspaceRegistry: { list: () => [], get: () => undefined },
     sessionProjections: {
       register: async () => ({ stateOf: foldedStateOf }),
     },
-    reflect: { provide: () => () => {}, get: () => undefined },
+    reflect: createServiceLifecycleContext().reflect,
     emit: () => {},
-    inject: (deps: readonly string[], cb: (scope: SpecHostCtxStub) => void) => {
-      injectDeps.push([...deps])
-      cb({}) // commands 服务缺席——scope 恒无 commands 键
+    // cordis 运行期 inject 缝替身：回调 scope = 真实子 Context（commands 服务缺席 = 永不 provide）
+    inject: (deps, callback) => {
+      injectDeps.push(
+        Array.isArray(deps) ? [...deps] : Object.keys(deps),
+      )
+      const scope = createServiceLifecycleContext()
+      callback(scope)
+      return scope.plugin(() => {})
     },
   }
   return { ctx, sections, registered, diag, injectDeps }
 }
 
 /** commands 缝整体缺席（非 cordis 宿主形态——ctx 无 inject 方法）的替身 ctx */
-function ctxWithoutInject(): SpecHostCtxStub {
+function ctxWithoutInject(): SpecHostContext {
   const t = assemblyStub()
   const { inject: _inject, ...rest } = t.ctx
   return rest
@@ -113,16 +122,12 @@ function ctxWithoutInject(): SpecHostCtxStub {
  * 脱钩调用（拆下 register 再调）即 TypeError（真宿主上该异常被 inject fiber 静默吞掉）。
  */
 function stubCommandsPresent(): {
-  ctx: SpecHostCtxStub
+  ctx: SpecHostContext
   registered: { name: string }[]
   disposed: number
 } {
   const registered: { name: string }[] = []
-  const state = {
-    registered,
-    disposed: 0,
-    ctx: {} as SpecHostCtxStub,
-  }
+  let disposedCount = 0
   const layers = {
     effect: (_ctx: SpecHostCtxStub, action: () => () => void) => action(),
   }
@@ -135,18 +140,22 @@ function stubCommandsPresent(): {
       }
       registered.push(definition)
       return () => {
-        state.disposed += 1
+        disposedCount += 1
       }
     },
     layers,
   }
   const t = assemblyStub()
-  state.ctx = {
+  const ctx: SpecHostContext = {
     ...t.ctx,
-    inject: (_deps: readonly string[], cb: (scope: SpecHostCtxStub) => void) =>
-      cb({ commands }),
+    inject: (_deps, callback) => {
+      const scope = createServiceLifecycleContext()
+      scope.reflect.provide('commands', commands)
+      callback(scope)
+      return scope.plugin(() => {})
+    },
   }
-  return state
+  return { ctx, registered, get disposed() { return disposedCount } }
 }
 
 function findSection(

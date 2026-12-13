@@ -7,6 +7,7 @@
 // 替身注入形态 = ctx.remote / ctx.get 官方取法复刻（ui/index.ts 类型化直读——
 // reflect 绕行读取已退役）。
 import { afterEach, describe, expect, it } from 'vitest'
+import type { TypertDisposer } from '@deepseek-ai/dsh-typert-protocol'
 import {
   FORGE_SPECS_MOUNT_SETTLED_ANCHOR_KEY,
   FORGE_SPECS_REMOTE_CONTRIBUTION,
@@ -23,15 +24,18 @@ function ctxWithRemote(mountImpl: () => Promise<void>): {
   const calls: Array<typeof FORGE_SPECS_REMOTE_CONTRIBUTION> = []
   const keys: string[] = []
   const remote = {
-    $mount: (contribution: typeof FORGE_SPECS_REMOTE_CONTRIBUTION) => {
+    $mount: async (
+      contribution: typeof FORGE_SPECS_REMOTE_CONTRIBUTION,
+    ): Promise<TypertDisposer> => {
       calls.push(contribution)
-      return mountImpl()
+      await mountImpl()
+      return async () => {}
     },
   }
   return {
     ctx: {
       remote,
-      get: (key) => {
+      get: (key: string) => {
         keys.push(String(key))
         return undefined
       },

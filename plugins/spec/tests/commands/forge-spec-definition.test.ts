@@ -10,7 +10,7 @@
 // 单测用 registry 替身捕获定义后做结构断言，不经真实宿主。
 import { describe, expect, it } from 'vitest'
 import { SessionId } from '@deepseek-ai/dsh-session'
-import type { CommandDefinition } from '@deepseek-ai/dsh-commands'
+import { CommandId, type CommandDefinition } from '@deepseek-ai/dsh-commands'
 import {
   PendingSpecIntents,
   type ForgeSpecEventSink,
@@ -23,10 +23,13 @@ import {
   type ForgeSpecCommandResult,
   type ForgeSpecSteerAgentFace,
 } from '../../host/commands/forge-spec.js'
-import { createExecSession } from '../support/index.js'
+import {
+  createExecSession,
+  execAgentOf,
+  turnBoundaryFace,
+} from '../support/index.js'
 
 type DefinitionHandler = NonNullable<CommandDefinition['handler']>
-type DefinitionAgent = Parameters<DefinitionHandler>[0]['agent']
 
 /** 官方指令名校验（@deepseek-ai/dsh-commands lib/index.js:78 COMMAND_NAME 同源字面量）。 */
 const OFFICIAL_COMMAND_NAME = /^[a-z][a-z0-9_-]*$/u
@@ -39,7 +42,7 @@ class NullSink implements ForgeSpecEventSink {
 /** 最小 intent deps：单槽挂起 + 恒无开启回合 + 替身 sink。 */
 const fakeIntentDeps = (): SpecIntentDeps => ({
   sink: new NullSink(),
-  agentsOf: () => ({ turnBoundaryOf: () => ({ openTurnStartSeq: null }) }),
+  agentsOf: () => turnBoundaryFace(),
   pending: new PendingSpecIntents(),
 })
 
@@ -75,12 +78,12 @@ describe(`${FORGE_SPEC_COMMAND_NAME} 定义体`, () => {
   it('definitionId 在场（经 brandString 铸造的字符串）', () => {
     const { definition } = captureWithRegistry({ intent: fakeIntentDeps() })
     expect(typeof definition.definitionId).toBe('string')
-    expect(definition.definitionId.length).toBeGreaterThan(0)
+    expect(definition.definitionId?.length).toBeGreaterThan(0)
   })
 
   it('input.attachments 为 true（官方 /plan input 同型——附件显式声明）', () => {
     const { definition } = captureWithRegistry({ intent: fakeIntentDeps() })
-    expect(definition.input.attachments).toBe(true)
+    expect(definition.input?.attachments).toBe(true)
   })
 
   it('description 为「采访需求，达成共识，形成 Spec」', () => {
@@ -90,7 +93,7 @@ describe(`${FORGE_SPEC_COMMAND_NAME} 定义体`, () => {
 
   it('input.hint 为主案文案（含「步步追问」「达成共识」「exit 退出」）', () => {
     const { definition } = captureWithRegistry({ intent: fakeIntentDeps() })
-    expect(definition.input.hint).toBe(
+    expect(definition.input?.hint).toBe(
       '输入你的想法，或直接回车，我会步步追问，直至达成共识、形成 Spec；输入 exit 退出',
     )
   })
@@ -99,17 +102,21 @@ describe(`${FORGE_SPEC_COMMAND_NAME} 定义体`, () => {
     const steered: Array<Parameters<ForgeSpecSteerAgentFace['steer']>[0]> = []
     const deps = fakeIntentDeps()
     const { definition } = captureWithRegistry({ intent: deps })
-    const agent: DefinitionAgent = {
+    // steer 能力按官方 Agent.steer 签名窄面构造（handler 只消费 steer/id/session 切片）
+    const steerable = {
       id: definitionAgentId,
       session: definitionSession,
-      steer(message) {
+      steer(message: Parameters<ForgeSpecSteerAgentFace['steer']>[0]) {
         steered.push(message)
       },
-    } as DefinitionAgent
+    }
+    const agent = execAgentOf({ agent: steerable })
     const result = definition.handler({
       agent,
       rawInput: '',
       attachments: [],
+      commandId: CommandId('forge-spec-definition-call'),
+      signal: new AbortController().signal,
     }) as ForgeSpecCommandResult
     expect(result.kind).toBe('success')
     expect(result.text.length).toBeGreaterThan(0)
@@ -118,14 +125,15 @@ describe(`${FORGE_SPEC_COMMAND_NAME} 定义体`, () => {
 
   it('handler 返回结构为 { kind, text }（官方 command result 消费切片）', () => {
     const { definition } = captureWithRegistry({ intent: fakeIntentDeps() })
+    const agent = execAgentOf({
+      agent: { id: definitionAgentId, session: definitionSession },
+    })
     const result = definition.handler({
-      agent: {
-        id: definitionAgentId,
-        session: definitionSession,
-        steer() {},
-      } as DefinitionAgent,
+      agent,
       rawInput: '',
       attachments: [],
+      commandId: CommandId('forge-spec-definition-call'),
+      signal: new AbortController().signal,
     }) as ForgeSpecCommandResult
     expect(Object.keys(result).sort()).toEqual(['kind', 'text'])
   })

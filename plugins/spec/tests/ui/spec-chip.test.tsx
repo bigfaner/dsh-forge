@@ -18,6 +18,7 @@ import type { ReactNode } from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { specClient } from '../../ui/index.js'
 import {
   SPEC_CHIP_FAILURE_FEEDBACK_MS,
@@ -28,25 +29,66 @@ import {
 } from '../../ui/spec-chip.js'
 import type { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { SlotCore } from '@deepseek-ai/dsh-client-ui-slots'
-import type { TypertRemoteNamespaceMap } from '@deepseek-ai/dsh-typert-protocol'
+import type {
+  TypertDisposer,
+  TypertRemoteNamespaceMap,
+} from '@deepseek-ai/dsh-typert-protocol'
 
 type CommandsRemote = TypertRemoteNamespaceMap['commands']
 type CommandsExecuteResult = Awaited<ReturnType<CommandsRemote['execute']>>
+
+/** 官方 slots.inject 回调效果形（单注销器或注销器可迭组合） */
+type SlotEffect = (() => void) | Iterable<() => void>
 
 // ---------------------------------------------------------------------------
 // 替身装配面：slots stub（记录 inject 键与 register 调用）+ 官方取法 stub
 //（ctx.remote 直读 / ctx.get 现查 remote.commands——ui/index.ts 类型化直读形态）。
 // ---------------------------------------------------------------------------
 
+/** 注册项消费面（name/id/inject 窄面——SlotCore.register 选项泛型实例化的结构投影） */
+interface CapturedOptions {
+  readonly name?: string
+  readonly id?: string
+  readonly inject?: (sessionId: string) => {
+    readonly onExit: () => Promise<CommandsExecuteResult | undefined>
+  }
+}
+
 interface ChipSlotRegistration {
-  readonly options: {
-    readonly name: string
-    readonly id: string
-    readonly inject: (sessionId: string) => {
-      readonly onExit: () => Promise<CommandsExecuteResult | undefined>
+  readonly options: CapturedOptions
+  readonly component: Parameters<SlotCore['register']>[1]
+}
+
+/** 注册项选项逐字段守卫提取（泛型实例化的 inject 返回 `object`——消费面窄化在提取点完成） */
+function capturedOptionsOf(
+  options: Parameters<SlotCore['register']>[0],
+): CapturedOptions {
+  const face: {
+    name?: string
+    id?: string
+    inject?: CapturedOptions['inject']
+  } = {}
+  if (typeof options.name === 'string') face.name = options.name
+  if ('id' in options && typeof options.id === 'string') face.id = options.id
+  if ('inject' in options && typeof options.inject === 'function') {
+    // 泛型实例化把 inject 形参位折叠为零参——按消费面实参形恢复（runtime 真 inject 带 sessionId）
+    const inject = options.inject as (sessionId: string) => object
+    face.inject = (sessionId: string) => {
+      const injected = inject(sessionId)
+      if (
+        typeof injected !== 'object' ||
+        injected === null ||
+        !('onExit' in injected) ||
+        typeof injected.onExit !== 'function'
+      ) {
+        throw new Error('expected injected face with onExit')
+      }
+      return injected as {
+        readonly onExit: () => Promise<CommandsExecuteResult | undefined>
+      }
     }
   }
-  readonly component: typeof SpecChip
+  return face
 }
 
 interface ChipExecuteCall {
@@ -73,20 +115,25 @@ function ctxStub(opts: {
   const registrations: ChipSlotRegistration[] = []
   const executeCalls: ChipExecuteCall[] = []
   const getKeys: string[] = []
-  const slots: Pick<SlotRegistry, 'inject' | 'register'> = {
-    inject: (key, register) => {
+  const slots = {
+    inject: (key: string, register: () => SlotEffect): (() => void) => {
       slotsInjectKeys.push(String(key))
-      return register()
+      const effect = register()
+      return () => {
+        if (typeof effect === 'function') effect()
+        else for (const dispose of effect) dispose()
+      }
     },
-    register: ((
-      options: ChipSlotRegistration['options'],
-      component: ChipSlotRegistration['component'],
-    ) => {
-      registrations.push({ options, component })
+    register: (...args: Parameters<SlotCore['register']>) => {
+      const [options, component] = args
+      if (options === undefined)
+        throw new Error('expected slot registration options')
+      registrations.push({ options: capturedOptionsOf(options), component })
       return () => undefined
-    }) as SlotCore['register'],
-  }
+    },
+  } as Pick<SlotRegistry, 'inject' | 'register'>
   const remoteCommands: CommandsRemote = {
+    list: async () => ({ ok: true as const, value: [] }),
     execute: (...call: Parameters<CommandsRemote['execute']>) => {
       const [sessionId, line, attachments] = call
       executeCalls.push({
@@ -99,11 +146,16 @@ function ctxStub(opts: {
       )(String(sessionId), line, attachments)
     },
   }
-  const remote = { $mount: () => Promise.resolve() }
+  const remote = {
+    $mount: async (): Promise<TypertDisposer> => {
+      await Promise.resolve()
+      return async () => {}
+    },
+  }
   const ctx: Parameters<typeof specClient.apply>[0] = {
     ...(opts.withSlots === false ? {} : { slots }),
     remote,
-    get: (key) => {
+    get: (key: string) => {
       getKeys.push(String(key))
       if (key === 'remote.commands') return remoteCommands
       return undefined
@@ -136,8 +188,10 @@ describe('specClient 装配（conversation.input.left 注册）', () => {
       throw new Error('expected exactly one slot registration')
     expect(registration.options['name']).toBe('conversation.input.left')
     // list 槽注册项必须带 id（SlotCore.register list 分支：缺 id 即抛）。
-    expect(typeof registration.options['id']).toBe('string')
-    expect(registration.options['id'].length).toBeGreaterThan(0)
+    if (registration.options.id === undefined)
+      throw new Error('expected list-slot registration with id')
+    expect(typeof registration.options.id).toBe('string')
+    expect(registration.options.id.length).toBeGreaterThan(0)
     // 注册进插槽的就是导出的 SpecChip 本体（同一引用）。
     expect(registration.component).toBe(SpecChip)
     expect(warn).not.toHaveBeenCalled()
@@ -149,8 +203,9 @@ describe('specClient 装配（conversation.input.left 注册）', () => {
     const firstRegistration = registrations.at(0)
     if (firstRegistration === undefined)
       throw new Error('expected slot registration captured')
+    if (firstRegistration.options.inject === undefined)
+      throw new Error('expected list-slot registration with inject closure')
     const inject = firstRegistration.options.inject
-    expect(typeof inject).toBe('function')
     await inject('session-1').onExit()
     expect(executeCalls).toEqual([
       { sessionId: 'session-1', line: '/forge-spec exit', attachments: [] },
@@ -393,13 +448,16 @@ describe('SpecChip 失败反馈（远端执行失败 → Tooltip label 临时切
 
   it('Result 信封 ok=false → 失败态在场；成功（ok=true）→ 零失败态', async () => {
     const failHost = await hostWithExit(() =>
-      Promise.resolve({ ok: false, error: { message: 'x' } }),
+      Promise.resolve({
+        ok: false as const,
+        error: new RemoteError('gateway/internal', 'x', {}),
+      }),
     )
     await clickExit(failHost)
     expect(failHost.querySelector('[data-dswf-spchip-failed]')).not.toBeNull()
 
     const okHost = await hostWithExit(() =>
-      Promise.resolve({ ok: true, value: {} }),
+      Promise.resolve({ ok: true as const, value: undefined }),
     )
     await clickExit(okHost)
     expect(okHost.querySelector('[data-dswf-spchip-failed]')).toBeNull()

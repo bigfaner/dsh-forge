@@ -171,7 +171,7 @@ describe('跨段约束（prompt-consolidation f5）：十段主会话渲染零�
   })
 
   it('AC4：forge:spec 渲染结果零未登记尖括号（detectResidualPlaceholder 扫描——残留即失败）', () => {
-    expect(detectResidualPlaceholder(sections['forge:spec'])).toBeUndefined()
+    expect(detectResidualPlaceholder(sections['forge:spec']!)).toBeUndefined()
   })
 
   it('AC2：十段渲染结果不含「AGENTS.md」字样', () => {

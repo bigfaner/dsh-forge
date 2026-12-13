@@ -6,6 +6,7 @@ import {
   createForgeSpecsService,
   type ForgeSpecsService,
 } from '../../host/domain/specs/service.js'
+import type { SpecStatus } from '../../host/db/row-types.js'
 
 const CWD = 'Z:\\project\\demo'
 
@@ -21,7 +22,7 @@ function specRow(
   overrides: Partial<{
     id: string
     slug: string
-    specStatus: string
+    specStatus: SpecStatus
     createdAt: string
   }> = {},
 ) {

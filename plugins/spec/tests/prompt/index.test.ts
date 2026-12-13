@@ -40,6 +40,7 @@ import type {
   DirAnchorFact,
   DirFactsPort,
   ProjectResolutionPort,
+  ProjectsServicePort,
 } from '@dsh-forge/lib-api/ports'
 import type {
   ProjectService,
@@ -52,7 +53,9 @@ import {
   type SessionHeader,
 } from '@deepseek-ai/dsh-session/types'
 import { SessionId } from '@deepseek-ai/dsh-session'
+import type { Session } from '@deepseek-ai/dsh-session'
 import { createExecSession } from '../support/exec.js'
+import { createServiceLifecycleContext } from '../support/ctx.js'
 
 // ─────────────────────────── 合成会话/装配上下文 ───────────────────────────
 
@@ -182,7 +185,9 @@ describe('specPipelineSectionText——子会话装配整段空串 + presetBindi
     const hitByEvent = {
       agent: {
         id: 's2',
-        session: sessionOf({ agentPreset: 'other' }, [selected('forge')]),
+        session: sessionOf({ agentPreset: 'other' }, [
+          selected('forge'),
+        ]) as Session,
       },
     }
     const missNoPreset = { agent: { id: 's3' } }
@@ -195,7 +200,9 @@ describe('specPipelineSectionText——子会话装配整段空串 + presetBindi
     const missStaleHeader = {
       agent: {
         id: 's5',
-        session: sessionOf({ agentPreset: 'other' }, [selected('not-forge')]),
+        session: sessionOf({ agentPreset: 'other' }, [
+          selected('not-forge'),
+        ]) as Session,
       },
     }
     expect(specPipelineSectionText(hitMain, bound)).toBe(
@@ -277,8 +284,8 @@ describe('sessionAgentPresetOf——事件回放投影（出生头为基 + agent
       sessionAgentPresetOf(
         sessionOf(undefined, [
           {
-            // @ts-expect-error 防御用例：非 string 型 agentPreset 载荷应编译拒绝（运行期按防御读取回落出生头）
             type: 'agent-preset/selected',
+            // @ts-expect-error 防御用例：非 string 型 agentPreset 载荷应编译拒绝（运行期按防御读取回落出生头）
             data: { agentPreset: 42 },
           },
         ]),
@@ -339,37 +346,42 @@ describe('resolveSpecsDirOf——会话 cwd → 归属 → 锚 → spec.dir 解�
     faces: ProjectPortsSnapshot,
     calls: { cwd?: string[]; projectId?: string[] } = {},
     opts: { noAnswer?: boolean } = {},
-  ): { serial: SpecHostContext['serial'] } {
+  ): SpecHostContext {
+    const resolution = faces['forge.projectResolution']
+    const dirFacts = faces['forge.dirFacts']
+    const wrappedResolution =
+      resolution !== undefined && typeof resolution.resolveProject === 'function'
+        ? {
+            'forge.projectResolution': {
+              getWorktreeDir: resolution.getWorktreeDir,
+              resolveProject: (cwd: string) => {
+                calls.cwd?.push(cwd)
+                return resolution.resolveProject(cwd)
+              },
+            },
+          }
+        : {}
+    const wrappedDirFacts =
+      dirFacts !== undefined && typeof dirFacts.listAnchors === 'function'
+        ? {
+            'forge.dirFacts': {
+              ...dirFacts,
+              listAnchors: (projectId: string) => {
+                calls.projectId?.push(projectId)
+                return dirFacts.listAnchors(projectId)
+              },
+            },
+          }
+        : {}
     return {
+      ...seamCtxBaseWithoutSerial(),
       serial: (event: string) => {
         if (event !== FORGE_PROJECT_PORTS_QUERY || opts.noAnswer === true)
           return Promise.resolve(undefined)
-        const snapshot: ProjectPortsSnapshot = { ...faces }
-        const resolution = faces['forge.projectResolution']
-        if (
-          resolution !== undefined &&
-          typeof resolution.resolveProject === 'function'
-        ) {
-          snapshot['forge.projectResolution'] = {
-            getWorktreeDir: resolution.getWorktreeDir,
-            resolveProject: (cwd: string) => {
-              calls.cwd?.push(cwd)
-              return resolution.resolveProject(cwd)
-            },
-          }
-        }
-        const dirFacts = faces['forge.dirFacts']
-        if (
-          dirFacts !== undefined &&
-          typeof dirFacts.listAnchors === 'function'
-        ) {
-          snapshot['forge.dirFacts'] = {
-            ...dirFacts,
-            listAnchors: (projectId: string) => {
-              calls.projectId?.push(projectId)
-              return dirFacts.listAnchors(projectId)
-            },
-          }
+        const snapshot: ProjectPortsSnapshot = {
+          ...faces,
+          ...wrappedResolution,
+          ...wrappedDirFacts,
         }
         return Promise.resolve(snapshot)
       },
@@ -379,7 +391,7 @@ describe('resolveSpecsDirOf——会话 cwd → 归属 → 锚 → spec.dir 解�
     rows: ProjectService['listProjects'] extends () => Promise<infer R>
       ? Awaited<R>
       : never,
-  ): ProjectService => ({
+  ): ProjectsServicePort => ({
     registerProject: async () => ({
       projectId: 'stub',
       workspaceId: 'stub-ws',
@@ -401,6 +413,7 @@ describe('resolveSpecsDirOf——会话 cwd → 归属 → 锚 → spec.dir 解�
     reconcileAtStartup: async () => ({ repaired: [], orphans: [] }),
     findProjectIdByWorkspace: async () => null,
     deleteProject: async () => false,
+    mainPathOf: () => undefined,
   })
 
   it('git 归属：resolveProject → 锚清单 probes_dir → 工作区根 → spec.dir（{slug} 占位解析）→ specs 基目录', async () => {
@@ -573,10 +586,7 @@ function seamCtxBaseWithoutSerial(): SpecHostContext {
       }),
       get: () => undefined,
     },
-    reflect: {
-      provide: () => () => Promise.resolve(),
-      get: () => undefined,
-    },
+    reflect: createServiceLifecycleContext().reflect,
   }
 }
 
@@ -627,9 +637,11 @@ describe('registerSpecPromptSections——forge:pipeline 单段注册（doc-styl
     const text = section.text
     if (typeof text !== 'function')
       throw new Error('expected text callback registered')
-    expect(text({ agent: { id: 's1' } })).toBe('')
+    // 官方 section.text 形参为官方 AssembleContext——host 装配实际按 SpecAssembleContext 消费面投喂
+    const textFn = text as (context: SpecAssembleContext) => string
+    expect(textFn({ agent: { id: 's1' } })).toBe('')
     expect(
-      text({
+      textFn({
         agent: {
           id: 's2',
           session: createExecSession('s2', { agentPreset: 'forge' }),
@@ -815,9 +827,11 @@ describe('system-prompt/assemble 监听——只服务 forge:spec-state 的 spec
       const stageText = stageSection.text
       if (typeof stageText !== 'function')
         throw new Error('expected spec-state text callback')
+      // 官方 section.text 形参为官方 AssembleContext——host 装配实际按 SpecAssembleContext 消费面投喂
+      const stageTextFn = stageText as (context: SpecAssembleContext) => string
       const stage = {
         name: SPEC_STATE_SECTION_NAME,
-        text: stageText(context),
+        text: stageTextFn(context),
       }
       // 装配段行持原对象引用——waterfall 改写体按引用就地重渲染
       const assembly: PromptPresentation = {
@@ -933,7 +947,12 @@ describe('7.3 子会话装配路径段名清单不含 forge:spec / forge:spec-st
     stub.sections
       .filter((s) => {
         const text = s.text
-        return (typeof text === 'function' ? text(context) : text) !== ''
+        // 官方 section.text 形参为官方 AssembleContext——host 装配实际按 SpecAssembleContext 消费面投喂
+        const textFn =
+          typeof text === 'function'
+            ? (text as (context: SpecAssembleContext) => string)
+            : undefined
+        return (textFn !== undefined ? textFn(context) : text) !== ''
       })
       .map((s) => s.name)
 

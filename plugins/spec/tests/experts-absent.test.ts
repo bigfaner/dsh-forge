@@ -14,6 +14,12 @@ import {
   createForgeSpecsService,
   type ForgeSpecsService,
 } from '../host/domain/specs/service.js'
+import type { SpecHostContext } from '../host/faces.js'
+import type { DiagLevel } from '@dsh-forge/lib-diag'
+import {
+  createServiceLifecycleContext,
+  turnBoundaryFace,
+} from './support/index.js'
 
 const CWD = 'Z:\\project\\demo'
 
@@ -29,8 +35,8 @@ function serviceOf(
   })
 }
 
-type ForgeGuard = Parameters<
-  NonNullable<Parameters<typeof createForgeSpecsService>[0]['transitionGuards']>
+type ForgeGuard = NonNullable<
+  Parameters<typeof createForgeSpecsService>[0]['transitionGuards']
 >[number]
 
 function codeOf(fn: () => void): string {
@@ -136,7 +142,9 @@ describe('M4 门挂缝退化形态（无 expert-squad = transitionGuards 零注�
     try {
       const calls: string[] = []
       const svc = serviceOf(domain, [
-        ({ fromStatus, toStatus }) => calls.push(`${fromStatus}->${toStatus}`),
+        ({ fromStatus, toStatus }) => {
+          calls.push(`${fromStatus}->${toStatus}`)
+        },
       ])
       seed(svc)
       svc.transitionSpec({
@@ -159,11 +167,15 @@ describe('装配面 expert-squad 缺席（experts 服务缺席 = 单装常态）
       const provided: Array<{ name: string }> = []
       const registered: string[] = []
       const lines: Array<{ line: string; level?: string }> = []
-      const ctx = {
-        reflect: {
-          provide: (name: string) => provided.push({ name }),
-          get: () => undefined, // expert-squad 缺席（无任何可选服务）
-        },
+      // reflect 真反射面 + provide 记录装饰（零 provide 断言可红）
+      const reflect = createServiceLifecycleContext().reflect
+      const realProvide = reflect.provide.bind(reflect)
+      reflect.provide = (name: string) => {
+        provided.push({ name })
+        return realProvide(name)
+      }
+      const ctx: SpecHostContext = {
+        reflect,
         emit: () => {},
         tools: {
           register: (definition: { name: string }) => {
@@ -173,20 +185,23 @@ describe('装配面 expert-squad 缺席（experts 服务缺席 = 单装常态）
               if (at >= 0) registered.splice(at, 1)
             }
           },
+          get: () => undefined,
         },
         // 必要依赖替身面（tools/systemPrompt/sessionProjections 硬声明直取——装配期即消费）
         systemPrompt: { section: () => () => {} },
+        workspaceRegistry: { list: () => [], get: () => undefined },
         sessionProjections: {
           register: async () => ({
             stateOf: () => ({ active: false, slug: null }),
           }),
         },
+        agents: turnBoundaryFace(),
       }
       const dispose = specPlugin(ctx, {
         home: join(tempRoot, 'home'),
         dbFile: ':memory:',
         resolveWsPath: (projectKey: string) => join(tempRoot, 'ws', projectKey),
-        diag: (line: string, level?: 'info' | 'warn' | 'error') =>
+        diag: (line: string, level?: DiagLevel) =>
           lines.push({ line, level }),
       })
       try {

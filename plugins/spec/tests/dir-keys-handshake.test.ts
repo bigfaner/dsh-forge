@@ -11,6 +11,8 @@ import type {
 import specPlugin from '../host/index.js'
 import { SPEC_DIR_ENTRIES } from '../host/forge-dir-entries.js'
 import type { SpecHostContext } from '../host/faces.js'
+import type { DiagLevel } from '@dsh-forge/lib-diag'
+import { createServiceLifecycleContext } from './support/index.js'
 
 /** 握手事件记录（declared / withdrawn 两事件联合——payload 按事件词表取型） */
 type RecordedEvent =
@@ -51,10 +53,7 @@ function makeCtx(): {
       }),
       get: () => undefined,
     },
-    reflect: {
-      provide: () => () => Promise.resolve(),
-      get: () => undefined,
-    },
+    reflect: createServiceLifecycleContext().reflect,
     emit: (event, payload) => {
       if (event === 'forge/dir-keys-declared')
         events.push({
@@ -101,7 +100,7 @@ describe('spec 目录键握手调用点行为（cbf848a4 特征钉）', () => {
     const { ctx, events, lines, emitRequest } = makeCtx()
     const dispose = specPlugin(ctx, {
       dbFile: ':memory:',
-      diag: (line: string, level?: 'info' | 'warn' | 'error') =>
+      diag: (line: string, level?: DiagLevel) =>
         lines.push({ line, level }),
     })
     // ① 启动广播：declarer = @dsh-forge/spec，条目对象 = SPEC_DIR_ENTRIES

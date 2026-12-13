@@ -65,8 +65,9 @@ function scanLiterals(source: string): string[] {
   const re = /(["'`])((?:\\.|(?!\1)[^\\\n])*)\1/g
   let m: RegExpExecArray | null
   while ((m = re.exec(code))) {
-    if (m[2].length < 8) continue
-    literals.push(m[2].replace(/\\n/g, '\n').replace(/\\(['"`\\])/g, '$1'))
+    const body = m[2]
+    if (body === undefined || body.length < 8) continue
+    literals.push(body.replace(/\\n/g, '\n').replace(/\\(['"`\\])/g, '$1'))
   }
   return literals
 }
