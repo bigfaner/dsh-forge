@@ -179,9 +179,7 @@ describe('transitionMilestone（边沿一 尾开工 + 边沿三 roadmap 待验�
     const orig = h.domain.repos.transitions.appendTransition.bind(
       h.domain.repos.transitions,
     )
-    ;(
-      h.domain.repos.transitions as unknown as { appendTransition: () => void }
-    ).appendTransition = () => {
+    h.domain.repos.transitions.appendTransition = () => {
       throw new Error('sabotage')
     }
     try {
@@ -194,9 +192,7 @@ describe('transitionMilestone（边沿一 尾开工 + 边沿三 roadmap 待验�
     } catch (e) {
       expect((e as Error).message).toBe('sabotage')
     }
-    ;(
-      h.domain.repos.transitions as unknown as { appendTransition: () => void }
-    ).appendTransition = orig
+    h.domain.repos.transitions.appendTransition = orig
     expect(h.statusOf(m1.id)).toBe('awaiting_acceptance')
     expect(h.statusOf(m2.id)).toBe('pending')
     expect(
@@ -270,9 +266,7 @@ describe('moveMilestone（C1 重排重判）', () => {
     const orig = h.domain.repos.milestones.updateStatus.bind(
       h.domain.repos.milestones,
     )
-    ;(
-      h.domain.repos.milestones as unknown as { updateStatus: () => void }
-    ).updateStatus = () => {
+    h.domain.repos.milestones.updateStatus = () => {
       throw new Error('sabotage')
     }
     try {
@@ -285,9 +279,7 @@ describe('moveMilestone（C1 重排重判）', () => {
     } catch (e) {
       expect((e as Error).message).toBe('sabotage')
     }
-    ;(
-      h.domain.repos.milestones as unknown as { updateStatus: () => void }
-    ).updateStatus = orig
+    h.domain.repos.milestones.updateStatus = orig
     // reassignSeq 与开工两写同事务回滚：seq 原序零残留、状态零变化
     const ordered = h.domain.repos.milestones.listByRoadmap(rm)
     expect(ordered.map((m) => [m.id, m.seq])).toEqual([

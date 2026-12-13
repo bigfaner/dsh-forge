@@ -15,6 +15,7 @@ import {
 import { isSpecError } from '../../host/domain/specs/errors.js'
 import { SPEC_STATUSES } from '../../host/db/row-types.js'
 import type { SpecRow, SpecStatus } from '../../host/db/row-types.js'
+import { specErrorCodeOf } from '../support/index.js'
 
 const CWD = 'Z:\\project\\demo'
 
@@ -36,14 +37,7 @@ function harness() {
   return { domain, service, seed }
 }
 
-function codeOf(fn: () => unknown): string {
-  try {
-    fn()
-  } catch (e) {
-    return (e as { code?: string }).code ?? `unexpected:${String(e)}`
-  }
-  throw new Error('expected SpecError')
-}
+const codeOf = specErrorCodeOf
 
 const transitionsOf = (domain: SpecDomainDb) =>
   (

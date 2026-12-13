@@ -11,6 +11,8 @@ import {
 import type { GoalStatus, SpecStatus } from '../../host/db/row-types.js'
 import { SPEC_STATUSES } from '../../host/db/row-types.js'
 import type { SpecDomainDb } from '../../host/db/connection.js'
+import type { GoalVerbDeps } from '../../host/domain/specs/goal-advance.js'
+import type { GoalVerbDiagPayload } from '../support/index.js'
 
 describe('SPEC_STATUSES 声明序（状态序单源锁定）', () => {
   it('discarded 在词表内且排在 completed 之后', () => {
@@ -98,7 +100,7 @@ describe('specStats（diag 桩 payload 逐字段断言）', () => {
     { id: 's1', specStatus: 'in_progress' },
     { id: 's2', specStatus: 'discarded' },
   ]
-  const depsStub = {
+  const depsStub: GoalVerbDeps = {
     db: {} as SpecDomainDb['db'],
     repos: {
       specs: {
@@ -112,30 +114,29 @@ describe('specStats（diag 桩 payload 逐字段断言）', () => {
             : [{ goalStatus: 'completed' as GoalStatus }],
         listAcsByGoal: () => [{ criterion: '判据' }],
       },
-    },
-  } as unknown as ConstructorParameters<typeof specStats>[0]
+    } as SpecDomainDb['repos'],
+  }
 
   it('onDiag 桩逐字段：event/level/projectId/message 全口径字段', async () => {
-    const diag: unknown[] = []
+    const diag: GoalVerbDiagPayload[] = []
     const out = await specStats(
       { ...depsStub, onDiag: (p) => diag.push(p) },
       { projectKey: 'demo' },
     )
     expect(diag).toHaveLength(1)
-    const line = diag[0] as Record<string, unknown>
+    const line = diag[0]!
     expect(line['event']).toBe('spec-milestone')
     expect(line['level']).toBe('info')
     expect(line['projectId']).toBe('demo')
-    const message = line['message'] as string
-    expect(message).toContain('project=demo')
-    expect(message).toContain('specs=2')
-    expect(message).toContain('discarded=1')
-    expect(message).toContain('goals=3')
-    expect(message).toContain('acs=3')
-    expect(message).toContain(
+    expect(line['message']).toContain('project=demo')
+    expect(line['message']).toContain('specs=2')
+    expect(line['message']).toContain('discarded=1')
+    expect(line['message']).toContain('goals=3')
+    expect(line['message']).toContain('acs=3')
+    expect(line['message']).toContain(
       'goalStatus={pending:1, in_progress:1, auto_reviewing:0, awaiting_confirmation:0, completed:1}',
     )
-    expect(message).toContain(
+    expect(line['message']).toContain(
       'projection={met:0, unmet:0, unmatched:0, no-task-data:3}',
     )
     // 双承载：返回值与 diag payload 同口径

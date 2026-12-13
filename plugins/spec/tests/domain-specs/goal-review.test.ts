@@ -2,11 +2,11 @@
 // reviewGoal 驱动状态机（auto_reviewing 档校验 / passed→awaiting_confirmation /
 // failed→in_progress 同事务三写）/ reviewObjective 不驱动（只落报告行）。
 import { describe, expect, it } from 'vitest'
+import { projectKeyOf as deriveProjectKey } from '@dsh-forge/lib-path'
 import { openSpecDb, type SpecDomainDb } from '../../host/db/connection.js'
 import { SpecRepo } from '../../host/db/repositories/spec-repo.js'
 import type { SpecRow } from '../../host/db/row-types.js'
 import { createForgeSpecsService } from '../../host/domain/specs/service.js'
-import { projectKeyOf as deriveProjectKey } from '@dsh-forge/lib-path'
 import {
   advanceGoalsIfDue,
   type GoalVerbDeps,
@@ -15,65 +15,29 @@ import {
   reviewGoal,
   reviewObjective,
 } from '../../host/domain/specs/goal-review.js'
-import type { AcSettlementsFace } from '../../host/tools/projection.js'
+import {
+  allMetAcSettlementsFace,
+  createGoalVerbHarness,
+  specErrorCodeOf,
+} from '../support/index.js'
 
 const CWD = 'Z:\\project\\demo'
 const PK = deriveProjectKey(CWD)
 const BASE = '2026-01-01T00:00:00.000Z'
-// 台账排序锚 = created_at（同 ms 随机 id 逆序会翻乱读写序——单调时钟决定性排序）
-let clock = 0
 
-function codeOf(fn: () => unknown): string {
-  try {
-    fn()
-  } catch (e) {
-    return (e as { code?: string }).code ?? `unexpected:${String(e)}`
-  }
-  throw new Error('expected SpecError')
-}
+const codeOf = specErrorCodeOf
 
 async function harness(): Promise<{
   domain: SpecDomainDb
   deps: GoalVerbDeps
   goalId: string
 }> {
-  const domain = openSpecDb('.', { file: ':memory:' })
-  createForgeSpecsService({
-    db: domain.db,
-    repos: domain.repos,
-    writeSpecDoc: () => {},
-  }).createSpec({
-    cwd: CWD,
-    slug: 'demo-spec',
-    title: '演示规格',
-    goals: [{ title: '目标一', acs: ['判据 A'] }],
-    docRelPath: '.forge/specs/demo-spec/spec.md',
+  const h = await createGoalVerbHarness([['判据 A']], {
+    acSettlements: allMetAcSettlementsFace,
   })
-  const metFace: AcSettlementsFace = {
-    async matchAcSettlements(_pk, criteria) {
-      return {
-        matches: criteria.map((criterion) => ({ criterion, met: true })),
-        unmatched: [],
-      }
-    },
-  }
-  const deps: GoalVerbDeps = {
-    db: domain.db,
-    repos: domain.repos,
-    now: () => new Date(Date.now() + ++clock).toISOString(),
-    acSettlementsOf: () => metFace,
-  }
-  // spec 状态门（bug 41632974）：开工只在 spec in_progress 放行——以 repo 现值写径直接置态
-  domain.repos.specs.updateStatus(
-    domain.repos.specs.getBySlug(PK, 'demo-spec')!.id,
-    'in_progress',
-    BASE,
-  )
-  await advanceGoalsIfDue(deps, { projectKey: PK, specSlug: 'demo-spec' }) // start
-  await advanceGoalsIfDue(deps, { projectKey: PK, specSlug: 'demo-spec' }) // advance → auto_reviewing
-  const specId = domain.repos.specs.getBySlug(PK, 'demo-spec')!.id
-  const goalId = domain.repos.specs.listGoalsBySpec(specId)[0]!.id
-  return { domain, deps, goalId }
+  await advanceGoalsIfDue(h.deps, { projectKey: PK, specSlug: h.specSlug }) // start
+  await advanceGoalsIfDue(h.deps, { projectKey: PK, specSlug: h.specSlug }) // advance → auto_reviewing
+  return { domain: h.domain, deps: h.deps, goalId: h.goalIds[0]! }
 }
 
 describe('reviewGoal（驱动状态机）', () => {
@@ -336,7 +300,8 @@ describe('reviewObjective（不驱动状态机——只落报告行）', () => {
         codeOf(() =>
           reviewObjective(deps, {
             projectKey: PK,
-            entityKind: 'goal' as never,
+            // @ts-expect-error 负例注入：'goal' 非 ReviewObjectiveKind——守卫应拒
+            entityKind: 'goal',
             entityId: 'x',
             verdict: 'passed',
             content: 'x',

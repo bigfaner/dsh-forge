@@ -19,7 +19,11 @@ import { openSpecDb, type SpecDomainDb } from '../../host/db/connection.js'
 import { SPEC_STATUSES } from '../../host/db/row-types.js'
 import { PendingSpecIntents } from '../../host/collab/pending.js'
 import { createEnterSpecTool } from '../../host/tools/enter-spec.js'
-import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
+import {
+  FORGE_SPEC_EVENT_TYPE,
+  type ForgeSpecState,
+} from '../../host/collab/projection.js'
+import { execOf, sessionOf } from '../support/index.js'
 import type { DocsRepoFace } from '../../host/db/repositories/docs-repo.js'
 import type { DiagEventPayload } from '@dsh-forge/lib-diag'
 import {
@@ -105,9 +109,9 @@ function countOf(domain: SpecDomainDb, table: string): number {
   ).n
 }
 
-async function codeOf(fn: () => Promise<unknown>): Promise<{
+async function codeOf<T>(fn: () => Promise<T>): Promise<{
   code: string
-  data: Record<string, unknown>
+  data: SpecError['data']
 }> {
   try {
     await fn()
@@ -281,11 +285,9 @@ describe('deleteSpecByKey 任务卡守卫三分支 fail-closed（internal-api，
   })
 
   it('service-absent（劣形）：face 在场但查询回 undefined → reason=service-absent', async () => {
-    // 劣形替身构造：实值 undefined 经合法收窄断言承载（契约面仍声明为卡清单 Promise）
-    const malformedResult: readonly unknown[] | undefined = undefined
+    // 劣形替身构造：守卫缝契约允许 undefined 应答（劣形即降级形态，face 类型原生承载）
     const face: ForgeTasksContainerCardsFace = {
-      listTasks: () =>
-        Promise.resolve(malformedResult) as Promise<readonly unknown[]>,
+      listTasks: () => Promise.resolve(undefined),
     }
     const h = harness(() => face)
     try {
@@ -856,9 +858,12 @@ describe('deleteSpecByKey 删除后三查询面不可达（任务 33，function�
 
       // enter_spec 的存在性/锚定缝接真服务读面（生产装配同一 read 单源），
       // 意图写入缝在测试侧组合根以替身组装。
-      const appended: { type: string; data: unknown }[] = []
+      const appended: {
+        type: typeof FORGE_SPEC_EVENT_TYPE
+        data: ForgeSpecState
+      }[] = []
       const pending = new PendingSpecIntents()
-      const session: object = {}
+      const session = sessionOf()
       const tool = createEnterSpecTool({
         loggedOf: () => ({ active: false, slug: null }),
         intent: {
@@ -872,9 +877,10 @@ describe('deleteSpecByKey 删除后三查询面不可达（任务 33，function�
           h.service.getSpec({ cwd: CWD, slug })?.spec.specStatus,
         queryAnchor: (slug) => h.service.getSpecAnchor({ cwd: CWD, slug }),
       })
-      const out = (await tool.execute({ slug: SLUG }, {
-        agent: { session: session as never },
-      } as ToolRunContext)) as { ok: boolean; code: string }
+      const out = (await tool.execute({ slug: SLUG }, execOf(CWD))) as {
+        ok: boolean
+        code: string
+      }
 
       // callToolFace 把 typed SpecError 收敛为失败 DTO（enter-spec.test.ts 先例）
       expect(out.ok).toBe(false)

@@ -1,11 +1,11 @@
 // goal-finalize 测试（plugin-spec-roadmaps 1.5，code-design §4 模块Ⓓ）——
 // 合法边表逐格（合法边 + 非法枚举）/ note 必填 / human-only actor 守卫 / 单事务两写。
 import { describe, expect, it } from 'vitest'
+import { projectKeyOf as deriveProjectKey } from '@dsh-forge/lib-path'
 import { openSpecDb, type SpecDomainDb } from '../../host/db/connection.js'
 import { SpecRepo } from '../../host/db/repositories/spec-repo.js'
 import type { SpecRow } from '../../host/db/row-types.js'
 import { createForgeSpecsService } from '../../host/domain/specs/service.js'
-import { projectKeyOf as deriveProjectKey } from '@dsh-forge/lib-path'
 import {
   advanceGoalsIfDue,
   type GoalVerbDeps,
@@ -16,63 +16,30 @@ import {
 } from '../../host/domain/specs/goal-finalize.js'
 import { reviewGoal } from '../../host/domain/specs/goal-review.js'
 import type { AcSettlementsFace } from '../../host/tools/projection.js'
+import {
+  allMetAcSettlementsFace,
+  createGoalVerbHarness,
+  specErrorCodeOf,
+} from '../support/index.js'
 
 const CWD = 'Z:\\project\\demo'
 const PK = deriveProjectKey(CWD)
 // 台账排序锚 = created_at（同 ms 随机 id 逆序会翻乱读写序——单调时钟决定性排序）
 let clock = 0
 
-function codeOf(fn: () => unknown): string {
-  try {
-    fn()
-  } catch (e) {
-    return (e as { code?: string }).code ?? `unexpected:${String(e)}`
-  }
-  throw new Error('expected SpecError')
-}
+const codeOf = specErrorCodeOf
 
 async function harness(): Promise<{
   domain: SpecDomainDb
   deps: GoalVerbDeps
   goalId: string
 }> {
-  const domain = openSpecDb('.', { file: ':memory:' })
-  createForgeSpecsService({
-    db: domain.db,
-    repos: domain.repos,
-    writeSpecDoc: () => {},
-  }).createSpec({
-    cwd: CWD,
-    slug: 'demo-spec',
-    title: '演示规格',
-    goals: [{ title: '目标一', acs: ['判据 A'] }],
-    docRelPath: '.forge/specs/demo-spec/spec.md',
+  const h = await createGoalVerbHarness([['判据 A']], {
+    acSettlements: allMetAcSettlementsFace,
   })
-  const metFace: AcSettlementsFace = {
-    async matchAcSettlements(_pk, criteria) {
-      return {
-        matches: criteria.map((criterion) => ({ criterion, met: true })),
-        unmatched: [],
-      }
-    },
-  }
-  const deps: GoalVerbDeps = {
-    db: domain.db,
-    repos: domain.repos,
-    now: () => new Date(Date.now() + ++clock).toISOString(),
-    acSettlementsOf: () => metFace,
-  }
-  // spec 状态门（bug 41632974）：开工只在 spec in_progress 放行——以 repo 现值写径直接置态
-  domain.repos.specs.updateStatus(
-    domain.repos.specs.getBySlug(PK, 'demo-spec')!.id,
-    'in_progress',
-    '2026-01-01T00:00:00.000Z',
-  )
-  await advanceGoalsIfDue(deps, { projectKey: PK, specSlug: 'demo-spec' }) // start
-  await advanceGoalsIfDue(deps, { projectKey: PK, specSlug: 'demo-spec' }) // advance → auto_reviewing
-  const specId = domain.repos.specs.getBySlug(PK, 'demo-spec')!.id
-  const goalId = domain.repos.specs.listGoalsBySpec(specId)[0]!.id
-  return { domain, deps, goalId }
+  await advanceGoalsIfDue(h.deps, { projectKey: PK, specSlug: h.specSlug }) // start
+  await advanceGoalsIfDue(h.deps, { projectKey: PK, specSlug: h.specSlug }) // advance → auto_reviewing
+  return { domain: h.domain, deps: h.deps, goalId: h.goalIds[0]! }
 }
 
 /** 推进到 awaiting_confirmation（复核 passed——Ⓓ 前置档态）。 */
@@ -213,9 +180,12 @@ describe('finalizeGoal（human-only 终审）', () => {
   })
 
   it('actor 非法通道拒（human-only 守卫单点 assertHumanActor）', () => {
-    expect(codeOf(() => assertHumanActor('agent' as never))).toBe(
-      'ERR_SPEC_ACTOR_INVALID',
-    )
+    expect(
+      codeOf(() =>
+        // @ts-expect-error 负例注入：'agent' 非 TransitionActor 字面量——守卫应拒
+        assertHumanActor('agent'),
+      ),
+    ).toBe('ERR_SPEC_ACTOR_INVALID')
   })
 
   it('goal 不存在 / 不属该 spec → ERR_SPEC_GOAL_NOT_FOUND', async () => {

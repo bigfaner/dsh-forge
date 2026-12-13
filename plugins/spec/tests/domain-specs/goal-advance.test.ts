@@ -3,8 +3,6 @@
 // 集成（内存 sqlite）：start/推进幂等/回退/驳回重触发/零 AC 不触发/no-task-data 不触发/
 // 竞窗自愈回退六例 + Spec 链式收口 + emitDiag 桩逐字段断言。
 import { describe, expect, it } from 'vitest'
-import { openSpecDb, type SpecDomainDb } from '../../host/db/connection.js'
-import { createForgeSpecsService } from '../../host/domain/specs/service.js'
 import { projectKeyOf as deriveProjectKey } from '@dsh-forge/lib-path'
 import {
   advanceGoalsIfDue,
@@ -19,15 +17,19 @@ import {
   goalMachine,
   type GoalStatus,
 } from '../../host/domain/status-machines.js'
-import type {
-  AcProjectionRow,
-  AcSettlementsFace,
-} from '../../host/tools/projection.js'
+import type { AcProjectionRow } from '../../host/tools/projection.js'
+import type { SpecDomainDb } from '../../host/db/connection.js'
 import type { SpecStatus } from '../../host/db/row-types.js'
+import {
+  allMetAcSettlementsFace,
+  allUnmetAcSettlementsFace,
+  createGoalVerbHarness,
+  type GoalVerbHarness,
+} from '../support/index.js'
 
 const CWD = 'Z:\\project\\demo'
 const BASE = '2026-01-01T00:00:00.000Z'
-let seq = 0
+const PK = deriveProjectKey(CWD)
 
 // ── decideAdvance 纯函数（零替身直喂值对象）──
 
@@ -139,82 +141,16 @@ describe('decideAdvance 六分支×现值矩阵逐格契约（code-design §3 �
   })
 })
 
-// ── advanceGoalsIfDue 集成（内存 sqlite + createSpecService 同径组合）──
-
-interface Harness {
-  domain: SpecDomainDb
-  deps: GoalVerbDeps
-  specSlug: string
-  goalIds: string[]
-  diags: Array<Record<string, unknown>>
-  seam: (face: AcSettlementsFace | undefined) => void
-}
+// ── advanceGoalsIfDue 集成（内存 sqlite + createForgeSpecsService 同径组合）──
 
 async function harness(
   goalAcs: string[][] = [['判据 A'], ['判据 B']],
-): Promise<Harness> {
-  const domain = openSpecDb('.', { file: ':memory:' })
-  const service = createForgeSpecsService({
-    db: domain.db,
-    repos: domain.repos,
-    writeSpecDoc: () => {},
-  })
-  await service.createSpec({
-    cwd: CWD,
-    slug: 'demo-spec',
-    title: '演示规格',
-    goals: goalAcs.map((acs, i) => ({ title: `目标${i + 1}`, acs })),
-    docRelPath: '.forge/specs/demo-spec/spec.md',
-  })
-  const spec = domain.repos.specs.getBySlug(deriveKey(), 'demo-spec')!
-  // spec 状态门（bug 41632974）：Goal 自动开工只在 spec in_progress 时放行——生产径由建卡
-  // 触发 approved → in_progress 机械边；本 harness 以 repo 现值写径直接置态（状态门用例自行改写）。
-  domain.repos.specs.updateStatus(spec.id, 'in_progress', BASE)
-  const goalIds = domain.repos.specs.listGoalsBySpec(spec.id).map((g) => g.id)
-  const diags: Array<Record<string, unknown>> = []
-  let face: AcSettlementsFace | undefined
-  return {
-    domain,
-    specSlug: 'demo-spec',
-    goalIds,
-    diags,
-    seam: (f) => {
-      face = f
-    },
-    deps: {
-      db: domain.db,
-      repos: domain.repos,
-      now: () => new Date(Date.now() + ++seq).toISOString(),
-      onDiag: (payload) => diags.push({ ...payload }),
-      acSettlementsOf: () => face,
-    },
-  }
+): Promise<GoalVerbHarness> {
+  return createGoalVerbHarness(goalAcs)
 }
 
-function deriveKey(): string {
-  return deriveProjectKey(CWD)
-}
-
-const metFace: AcSettlementsFace = {
-  async matchAcSettlements(_projectKey, criteria) {
-    return {
-      matches: criteria.map((criterion) => ({ criterion, met: true })),
-      unmatched: [],
-    }
-  },
-}
-const unmetFace: AcSettlementsFace = {
-  async matchAcSettlements(_projectKey, criteria) {
-    return {
-      matches: criteria.map((criterion) => ({
-        criterion,
-        met: false,
-        unmatched: true,
-      })),
-      unmatched: criteria,
-    }
-  },
-}
+const metFace = allMetAcSettlementsFace
+const unmetFace = allUnmetAcSettlementsFace
 
 function ledgerCount(domain: SpecDomainDb): number {
   return (
@@ -235,9 +171,9 @@ describe('advanceGoalsIfDue 集成（验收六例 + 链式收口 + diag 桩）',
   it("① start：pending ∧ 投影出现活动信号 → in_progress（台账 from='pending'）", async () => {
     const h = await harness()
     try {
-      h.seam(metFace)
+      h.setAcSettlements(metFace)
       const applied = await advanceGoalsIfDue(h.deps, {
-        projectKey: deriveKey(),
+        projectKey: PK,
         specSlug: h.specSlug,
       })
       expect(applied.map((a) => [a.decision, a.to])).toEqual([
@@ -263,18 +199,18 @@ describe('advanceGoalsIfDue 集成（验收六例 + 链式收口 + diag 桩）',
   it('② 推进幂等：重复调用第二次零新行零出参', async () => {
     const h = await harness()
     try {
-      h.seam(metFace)
+      h.setAcSettlements(metFace)
       await advanceGoalsIfDue(h.deps, {
-        projectKey: deriveKey(),
+        projectKey: PK,
         specSlug: h.specSlug,
       }) // start
       await advanceGoalsIfDue(h.deps, {
-        projectKey: deriveKey(),
+        projectKey: PK,
         specSlug: h.specSlug,
       }) // advance
       const before = ledgerCount(h.domain)
       const second = await advanceGoalsIfDue(h.deps, {
-        projectKey: deriveKey(),
+        projectKey: PK,
         specSlug: h.specSlug,
       })
       expect(second).toEqual([])
@@ -288,18 +224,18 @@ describe('advanceGoalsIfDue 集成（验收六例 + 链式收口 + diag 桩）',
   it('③ 回退：auto_reviewing ∧ unmet → in_progress（台账留痕）', async () => {
     const h = await harness()
     try {
-      h.seam(metFace)
+      h.setAcSettlements(metFace)
       await advanceGoalsIfDue(h.deps, {
-        projectKey: deriveKey(),
+        projectKey: PK,
         specSlug: h.specSlug,
       })
       await advanceGoalsIfDue(h.deps, {
-        projectKey: deriveKey(),
+        projectKey: PK,
         specSlug: h.specSlug,
       })
-      h.seam(unmetFace)
+      h.setAcSettlements(unmetFace)
       const applied = await advanceGoalsIfDue(h.deps, {
-        projectKey: deriveKey(),
+        projectKey: PK,
         specSlug: h.specSlug,
       })
       expect(
@@ -314,17 +250,17 @@ describe('advanceGoalsIfDue 集成（验收六例 + 链式收口 + diag 桩）',
   it('④ 驳回重触发：finalize rejected → in_progress → 全 met 再推进 auto_reviewing', async () => {
     const h = await harness([['判据 A']])
     try {
-      h.seam(metFace)
+      h.setAcSettlements(metFace)
       await advanceGoalsIfDue(h.deps, {
-        projectKey: deriveKey(),
+        projectKey: PK,
         specSlug: h.specSlug,
       })
       await advanceGoalsIfDue(h.deps, {
-        projectKey: deriveKey(),
+        projectKey: PK,
         specSlug: h.specSlug,
       })
       finalizeGoal(h.deps, {
-        projectKey: deriveKey(),
+        projectKey: PK,
         specSlug: h.specSlug,
         goalId: h.goalIds[0]!,
         decision: 'rejected',
@@ -333,7 +269,7 @@ describe('advanceGoalsIfDue 集成（验收六例 + 链式收口 + diag 桩）',
       })
       expect(goalStatus(h.domain, h.goalIds[0]!)).toBe('in_progress')
       const applied = await advanceGoalsIfDue(h.deps, {
-        projectKey: deriveKey(),
+        projectKey: PK,
         specSlug: h.specSlug,
       })
       expect(applied.map((a) => a.decision)).toEqual(['advance'])
@@ -346,9 +282,9 @@ describe('advanceGoalsIfDue 集成（验收六例 + 链式收口 + diag 桩）',
   it('⑤ 零 AC 不触发：零 AC goal 恒 hold（零流转行）', async () => {
     const h = await harness([[]])
     try {
-      h.seam(metFace)
+      h.setAcSettlements(metFace)
       const applied = await advanceGoalsIfDue(h.deps, {
-        projectKey: deriveKey(),
+        projectKey: PK,
         specSlug: h.specSlug,
       })
       expect(applied).toEqual([])
@@ -361,9 +297,9 @@ describe('advanceGoalsIfDue 集成（验收六例 + 链式收口 + diag 桩）',
   it('⑥ no-task-data 不触发：投影缝缺席 → 全 AC 无据 hold（零流转行）', async () => {
     const h = await harness()
     try {
-      h.seam(undefined)
+      h.setAcSettlements(undefined)
       const applied = await advanceGoalsIfDue(h.deps, {
-        projectKey: deriveKey(),
+        projectKey: PK,
         specSlug: h.specSlug,
       })
       expect(applied).toEqual([])
@@ -376,9 +312,9 @@ describe('advanceGoalsIfDue 集成（验收六例 + 链式收口 + diag 桩）',
   it("⑦ C4 竞窗机械自愈：Goal 驳回悬窗——revert 尾追加 spec 回拉（awaiting_acceptance → in_progress，note='auto: goal reverted'）", async () => {
     const h = await harness([['判据 A'], ['判据 B']])
     try {
-      const pk = deriveKey()
+      const pk = PK
       const spec = h.domain.repos.specs.getBySlug(pk, h.specSlug)!
-      h.seam(metFace)
+      h.setAcSettlements(metFace)
       await advanceGoalsIfDue(h.deps, { projectKey: pk, specSlug: h.specSlug })
       await advanceGoalsIfDue(h.deps, { projectKey: pk, specSlug: h.specSlug })
       // Goal1 复核 passed → human-only 终审确认；Goal2 回退悬窗 + spec 竞窗置 awaiting_acceptance
@@ -400,7 +336,7 @@ describe('advanceGoalsIfDue 集成（验收六例 + 链式收口 + diag 桩）',
       })
       h.domain.repos.specs.updateStatus(spec.id, 'awaiting_acceptance', BASE)
       // 自愈触发：Goal2 投影回退信号 → goal revert + spec 同事务机械回拉
-      h.seam(unmetFace)
+      h.setAcSettlements(unmetFace)
       const applied = await advanceGoalsIfDue(h.deps, {
         projectKey: pk,
         specSlug: h.specSlug,
@@ -429,11 +365,11 @@ describe('advanceGoalsIfDue 集成（验收六例 + 链式收口 + diag 桩）',
   it('⑧ Spec 链式收口：Goals 全 completed 边沿 + spec in_progress → 同事务 awaiting_acceptance 两写', async () => {
     const h = await harness([['判据 A'], ['判据 B']])
     try {
-      const pk = deriveKey()
+      const pk = PK
       const spec = h.domain.repos.specs.getBySlug(pk, h.specSlug)!
       // Spec 机械段写点属后续任务范围——测试以 repo 现值写径直接置 in_progress
       h.domain.repos.specs.updateStatus(spec.id, 'in_progress', BASE)
-      h.seam(metFace)
+      h.setAcSettlements(metFace)
       await advanceGoalsIfDue(h.deps, { projectKey: pk, specSlug: h.specSlug })
       await advanceGoalsIfDue(h.deps, { projectKey: pk, specSlug: h.specSlug })
       // 第一例：复核 passed → human-only 终审确认——边沿未齐，spec 停 in_progress
@@ -491,8 +427,8 @@ describe('advanceGoalsIfDue 集成（验收六例 + 链式收口 + diag 桩）',
   it('emitDiag 桩逐字段断言：spec-goal-advanced / spec-goal-reverted（event/message/projectId/sessionId）', async () => {
     const h = await harness([['判据 A']])
     try {
-      const pk = deriveKey()
-      h.seam(metFace)
+      const pk = PK
+      h.setAcSettlements(metFace)
       await advanceGoalsIfDue(h.deps, {
         projectKey: pk,
         specSlug: h.specSlug,
@@ -503,7 +439,7 @@ describe('advanceGoalsIfDue 集成（验收六例 + 链式收口 + diag 桩）',
         specSlug: h.specSlug,
         sessionId: 's-1',
       })
-      h.seam(unmetFace)
+      h.setAcSettlements(unmetFace)
       await advanceGoalsIfDue(h.deps, {
         projectKey: pk,
         specSlug: h.specSlug,
@@ -516,11 +452,11 @@ describe('advanceGoalsIfDue 集成（验收六例 + 链式收口 + diag 桩）',
       for (const d of [...advanced, ...reverted]) {
         expect(d.level).toBe('info')
         expect(typeof d.message).toBe('string')
-        expect((d.message as string).length).toBeGreaterThan(0)
+        expect(d.message.length).toBeGreaterThan(0)
         expect(d.projectId).toBe(pk)
         expect(d.sessionId).toBe('s-1')
       }
-      expect(reverted[0]!.message as string).toContain('回退')
+      expect(reverted[0]!.message).toContain('回退')
     } finally {
       h.domain.db.close()
     }
@@ -529,10 +465,10 @@ describe('advanceGoalsIfDue 集成（验收六例 + 链式收口 + diag 桩）',
   it('spec 不存在 → ERR_SPEC_NOT_FOUND', async () => {
     const h = await harness()
     try {
-      h.seam(metFace)
+      h.setAcSettlements(metFace)
       await expect(
         advanceGoalsIfDue(h.deps, {
-          projectKey: deriveKey(),
+          projectKey: PK,
           specSlug: 'ghost',
         }),
       ).rejects.toMatchObject({ code: 'ERR_SPEC_NOT_FOUND' })
@@ -551,11 +487,11 @@ describe('spec 状态门：Goal 自动开工仅在 spec in_progress 时放行（
     it(`spec 为 ${status}：pending Goal 有活动信号也不开工（零流转行）`, async () => {
       const h = await harness([['判据 A']])
       try {
-        const pk = deriveKey()
+        const pk = PK
         const spec = h.domain.repos.specs.getBySlug(pk, h.specSlug)!
         if (spec.specStatus !== status)
           h.domain.repos.specs.updateStatus(spec.id, status, BASE)
-        h.seam(metFace)
+        h.setAcSettlements(metFace)
         const applied = await advanceGoalsIfDue(h.deps, {
           projectKey: pk,
           specSlug: h.specSlug,
@@ -571,10 +507,10 @@ describe('spec 状态门：Goal 自动开工仅在 spec in_progress 时放行（
   it('spec in_progress：同一个 pending Goal 放行开工', async () => {
     const h = await harness([['判据 A']])
     try {
-      const pk = deriveKey()
+      const pk = PK
       const spec = h.domain.repos.specs.getBySlug(pk, h.specSlug)!
       h.domain.repos.specs.updateStatus(spec.id, 'in_progress', BASE)
-      h.seam(metFace)
+      h.setAcSettlements(metFace)
       const applied = await advanceGoalsIfDue(h.deps, {
         projectKey: pk,
         specSlug: h.specSlug,
@@ -637,9 +573,9 @@ describe('spec 状态门（INV-21）：advanceGoalsIfDue 集成（E17a/E17b）',
   it('E17a：spec=draft（恢复后）、Goal=in_progress 全 met → hold 零写', async () => {
     const h = await harness()
     try {
-      const pk = deriveKey()
+      const pk = PK
       const spec = h.domain.repos.specs.getBySlug(pk, h.specSlug)!
-      h.seam(metFace)
+      h.setAcSettlements(metFace)
       await advanceGoalsIfDue(h.deps, { projectKey: pk, specSlug: h.specSlug }) // start
       h.domain.repos.specs.updateStatus(spec.id, 'draft', BASE)
       const applied = await advanceGoalsIfDue(h.deps, {
@@ -656,9 +592,9 @@ describe('spec 状态门（INV-21）：advanceGoalsIfDue 集成（E17a/E17b）',
   it('E17b：spec=awaiting_acceptance、Goal=in_progress 全 met → hold（只放行 revert，验收态零机械推进）', async () => {
     const h = await harness()
     try {
-      const pk = deriveKey()
+      const pk = PK
       const spec = h.domain.repos.specs.getBySlug(pk, h.specSlug)!
-      h.seam(metFace)
+      h.setAcSettlements(metFace)
       await advanceGoalsIfDue(h.deps, { projectKey: pk, specSlug: h.specSlug }) // start
       h.domain.repos.specs.updateStatus(spec.id, 'awaiting_acceptance', BASE)
       const applied = await advanceGoalsIfDue(h.deps, {
@@ -706,7 +642,7 @@ describe('discarded 自动推进零写入 + 事务内判定重读现值（spec-d
   it('AC：spec=discarded 时自动推进对任何 Goal 零写入（零 UPDATE、零台账行）', async () => {
     const h = await harness([['判据 A'], ['判据 B']])
     try {
-      const pk = deriveKey()
+      const pk = PK
       const before = rowSnapshot(h.domain, h.goalIds)
       const ledgerBefore = ledgerCount(h.domain)
       const variantRepos: GoalVerbDeps['repos'] = {
@@ -716,7 +652,7 @@ describe('discarded 自动推进零写入 + 事务内判定重读现值（spec-d
           specStatus: 'discarded',
         })),
       }
-      h.seam(metFace)
+      h.setAcSettlements(metFace)
       const applied = await advanceGoalsIfDue(
         { ...h.deps, repos: variantRepos },
         { projectKey: pk, specSlug: h.specSlug },
@@ -732,7 +668,7 @@ describe('discarded 自动推进零写入 + 事务内判定重读现值（spec-d
   it('AC：事务内判定用重读后的 spec 现值——预筛后、事务内前 spec 被流转 → 零状态门外写入', async () => {
     const h = await harness([['判据 A'], ['判据 B']])
     try {
-      const pk = deriveKey()
+      const pk = PK
       // 第 1 次读（预筛，事务外）= in_progress 快照；第 2 次读（事务内重读）= discarded 现值
       let reads = 0
       const variantRepos: GoalVerbDeps['repos'] = {
@@ -742,7 +678,7 @@ describe('discarded 自动推进零写入 + 事务内判定重读现值（spec-d
           return reads === 2 ? { ...row, specStatus: 'discarded' } : row
         }),
       }
-      h.seam(metFace)
+      h.setAcSettlements(metFace)
       const applied = await advanceGoalsIfDue(
         { ...h.deps, repos: variantRepos },
         { projectKey: pk, specSlug: h.specSlug },
@@ -760,7 +696,7 @@ describe('discarded 自动推进零写入 + 事务内判定重读现值（spec-d
   it('事务内重读不到（spec 已被并发删除）→ 零写返回', async () => {
     const h = await harness([['判据 A']])
     try {
-      const pk = deriveKey()
+      const pk = PK
       let reads = 0
       const variantRepos: GoalVerbDeps['repos'] = {
         ...h.domain.repos,
@@ -769,7 +705,7 @@ describe('discarded 自动推进零写入 + 事务内判定重读现值（spec-d
           return reads === 2 ? undefined : row
         }),
       }
-      h.seam(metFace)
+      h.setAcSettlements(metFace)
       const applied = await advanceGoalsIfDue(
         { ...h.deps, repos: variantRepos },
         { projectKey: pk, specSlug: h.specSlug },
@@ -786,9 +722,9 @@ describe('discarded 自动推进零写入 + 事务内判定重读现值（spec-d
   it('防替身偏置：真 repos（无变档 stub）预筛与事务内同值 in_progress → 推进照常', async () => {
     const h = await harness([['判据 A']])
     try {
-      h.seam(metFace)
+      h.setAcSettlements(metFace)
       const applied = await advanceGoalsIfDue(h.deps, {
-        projectKey: deriveKey(),
+        projectKey: PK,
         specSlug: h.specSlug,
       })
       expect(applied.map((a) => a.decision)).toEqual(['start'])

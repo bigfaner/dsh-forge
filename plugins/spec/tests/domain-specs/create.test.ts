@@ -69,7 +69,7 @@ function harness() {
   }
 }
 
-function codeOf(fn: () => unknown): string {
+function codeOf<T>(fn: () => T): string {
   try {
     fn()
   } catch (e) {
