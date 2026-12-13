@@ -10,12 +10,12 @@
 // input.hint 用法提示、input.attachments 显式为 true（否则带附件的提交在进入 handler
 // 前就被注册表判错，「exit 带附件」分支永远走不到）。
 // 指令自身的回执在界面直接显示，不进模型上下文；尾随文本是用户消息，不属于回执。
-import { CommandDefinitionId } from '@deepseek-ai/dsh-commands/brand'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type {
   CommandDefinition,
   CommandInvocation,
 } from '@deepseek-ai/dsh-commands'
+import { CommandDefinitionId } from '@deepseek-ai/dsh-commands'
 import {
   createUserMessage,
   type FileBlock,
