@@ -4,15 +4,17 @@
 // createNamespace 同型），走 ui/index.ts apply 期同一解析缝安装路径，钉住 face 解析。
 import { describe, expect, it, afterEach } from 'vitest'
 import { Context, Service } from '@deepseek-ai/cordis'
+import type { ClientRemote } from '@deepseek-ai/dsh-api-remotes/client'
+import type { ConfigForms } from '@deepseek-ai/dsh-client-ui-settings/client'
+import { forgePageScopeOf } from '@dsh-forge/lib-ui/rpc-core'
 import {
   createForgeRpcClient,
   FORGE_REMOTE_FACE_ANCHOR_KEY,
   FORGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY,
+  forgeFaceOf,
   installForgeRemoteFace,
-  type ForgeRemoteFace,
 } from './rpc.js'
 import { apply } from './index.js'
-import type { Context as CordisContext } from '@deepseek-ai/cordis'
 
 const NAMESPACES = [
   'forgeProjects',
@@ -26,14 +28,13 @@ class FakeClientRemote extends Service {
   constructor(ctx: Context) {
     super(ctx, 'remote')
   }
-
   async $mount(): Promise<() => Promise<void>> {
     await new Promise((r) => setTimeout(r, 0))
     for (const ns of NAMESPACES) {
       this.ctx.plugin({
         name: `remote.${ns}`,
-        apply: (scope: CordisContext) => {
-          const svc = new Service(scope, `remote.${ns}`)
+        apply: (scope: Context) => {
+          const svc = new NamedService(scope, `remote.${ns}`)
           // 官方 RemoteNamespaceService.installDirect 同型：方法 = getter 函数属性
           Object.defineProperty(svc, 'list', {
             configurable: true,
@@ -59,61 +60,52 @@ class FakeClientRemote extends Service {
   }
 }
 
-describe('forge remote face 解析（真实 cordis 握手面回归钉）', () => {
-  afterEach(() => {
-    delete (globalThis as Record<string, unknown>)[FORGE_REMOTE_FACE_ANCHOR_KEY]
-  })
+class NamedService extends Service {
+  constructor(ctx: Context, name: string) {
+    super(ctx, name)
+  }
+}
 
+const pageScope = forgePageScopeOf()
+
+afterEach(() => {
+  delete pageScope[FORGE_REMOTE_FACE_ANCHOR_KEY]
+})
+
+function hostGet(name: 'remote'): Pick<ClientRemote, '$mount'> | undefined
+function hostGet(name: 'configForms'): Pick<ConfigForms, 'get'> | undefined
+function hostGet(
+  name: string,
+):
+  | Pick<ClientRemote, '$mount'>
+  | Pick<ConfigForms, 'get'>
+  | undefined {
+  if (name === 'remote')
+    return { $mount: async () => async (): Promise<void> => undefined }
+  return undefined
+}
+
+describe('forge remote face 解析（真实 cordis 握手面回归钉）', () => {
   it('remote 服务 + $mount 异步挂 namespace → inject 子 fiber 激活解析缝 → list 走通', async () => {
     const ctx = new Context()
     // 宿主侧同型：namespace 控制器 Service（host 半真身——本测试只钉 client 解析缝，
     // 用 FakeClientRemote 直挂投影模拟 gateway 遥控面）
     new FakeClientRemote(ctx)
     // ── ui/index.ts apply 期同一安装路径（逐字镜像）──
-    const rec = ctx as unknown as Record<string, unknown>
-    const reflect = rec['reflect'] as { get?: (key: string) => unknown }
-    const readReflect = (key: string): unknown => reflect.get(key)
-    const remote = readReflect('remote') as {
-      $mount?: (c: unknown) => Promise<unknown>
-    }
+    const remote = ctx.reflect.get('remote') as
+      | Pick<ClientRemote, '$mount'>
+      | undefined
     expect(typeof remote?.$mount).toBe('function')
     const mountP = Promise.resolve(
-      (remote as { $mount: (c: unknown) => Promise<unknown> }).$mount({}),
+      remote!.$mount({ package: 'test', descriptors: [] }),
     )
-    const injectFn = rec['inject'] as (
-      deps: readonly string[],
-      mixin: (c: unknown) => unknown,
-    ) => unknown
     // 真机时序同型：inject 先开（$mount 未完成），namespace 服务后到——钉握手时序
     let installed = false
-    injectFn.call(
-      rec,
+    ctx.inject(
       ['remote', ...NAMESPACES.map((ns) => `remote.${ns}`)],
-      (fiberCtx: unknown) => {
+      (fiberCtx) => {
         installForgeRemoteFace(
-          () => {
-            try {
-              const face = (fiberCtx as { remote?: unknown })['remote']
-              if (
-                face === undefined ||
-                face === null ||
-                typeof face !== 'object'
-              )
-                return undefined
-              for (const ns of NAMESPACES) {
-                const value = (face as unknown as Record<string, unknown>)[ns]
-                if (
-                  value === undefined ||
-                  value === null ||
-                  typeof value !== 'object'
-                )
-                  return undefined
-              }
-              return face as ForgeRemoteFace
-            } catch {
-              return undefined
-            }
-          },
+          () => forgeFaceOf(fiberCtx),
           () => {},
         )
         installed = true
@@ -129,34 +121,31 @@ describe('forge remote face 解析（真实 cordis 握手面回归钉）', () =>
   })
 
   it('mount 终态 = 缝装配时点（$mount resolve 早于 inject 激活的微任务隙——终态不早翻，bug 05c726ae 残留竞速钉）', async () => {
-    const g = globalThis as Record<string, unknown>
-    delete g[FORGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY]
-    delete g[FORGE_REMOTE_FACE_ANCHOR_KEY]
+    delete pageScope[FORGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY]
+    delete pageScope[FORGE_REMOTE_FACE_ANCHOR_KEY]
     try {
-      const mixins: ((fiberCtx: unknown) => unknown)[] = []
-      const rec = {
-        get: (name: string) =>
-          name === 'remote' ? { $mount: async () => undefined } : undefined,
-        reflect: {
-          get: (key: string) =>
-            key === 'remote' ? { $mount: async () => undefined } : undefined,
-        },
-        inject: (deps: readonly string[], mixin: (c: unknown) => unknown) => {
+      const mixins: ((fiberCtx: Context) => void)[] = []
+      const fakeCtx = Object.assign(new Context(), {
+        get: hostGet,
+        inject(
+          deps: readonly string[],
+          mixin: (fiberCtx: Context) => void,
+        ): undefined {
           mixins.push(mixin)
           return undefined
         },
-      }
-      apply(rec)
+      })
+      apply(fakeCtx)
       await Promise.resolve()
       await Promise.resolve()
       // $mount 已 resolve（mounted 日志时点）而 inject 子 fiber 未激活：终态锚必须未翻——
       // 早翻会让消费方「落座后重取一次」在解析缝装配前落空（侧栏首拉被钉 error 相位）
-      expect(g[FORGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY]).toBeUndefined()
-      mixins[0]!({}) // inject 激活：缝装配 + 终态标记同点发布
-      expect(g[FORGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY]).toBe(true)
+      expect(pageScope[FORGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY]).toBeUndefined()
+      mixins[0]!(new Context()) // inject 激活：缝装配 + 终态标记同点发布
+      expect(pageScope[FORGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY]).toBe(true)
     } finally {
-      delete g[FORGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY]
-      delete g[FORGE_REMOTE_FACE_ANCHOR_KEY]
+      delete pageScope[FORGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY]
+      delete pageScope[FORGE_REMOTE_FACE_ANCHOR_KEY]
     }
   })
 })

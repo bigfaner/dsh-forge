@@ -4,6 +4,28 @@
 // 组件本体形状 pin（BugPreview/chip/seal overlay）归各自组件测试树；此树承担注册面。
 // @vitest-environment happy-dom（页内全局缝 window 锚——publishBugChipRestorer 消费 window）
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { Context } from '@deepseek-ai/cordis'
+import type { ComponentType } from 'react'
+import type { IconProps } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
+import type {
+  IWorkspaces,
+  WorkspaceSnapshot,
+  WorkspaceView,
+  WorkspaceId,
+} from '@deepseek-ai/dsh-api-workspace-controller/client'
+import type {
+  ISidebarRight,
+  SidebarRightTabDefinition,
+} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
+import type {
+  KeyedSectionComponent,
+  KeyedSectionRegisterOptions,
+  SectionSlotsFace,
+} from '@dsh-forge/lib-ui/keyed-section-component'
+import type { BugCard, ListBugsQuery } from '@dsh-forge/lib-api/dto/bugs'
+import type { ProjectSummary } from '@dsh-forge/lib-api/dto/project'
 import {
   BUG_CHIP_RESTORE_ENTRY_ID,
   BUG_TAB_KIND,
@@ -18,13 +40,14 @@ import {
   bugSourceCacheOf,
   buildBugReferenceSource,
   bugProjectsFromRows,
+  type BugProjectRowInput,
   bugProjectIdOf,
   registerOfficialSeamFaces,
   revokeOfficialSeamGlobals,
   FORGE_BUG_SOURCE_NAME,
   FORGE_BUG_SOURCE_ORDER,
+  type BugSourceWithOpenReference,
 } from './official-seams.js'
-import type { Context } from '@deepseek-ai/cordis'
 import {
   ForgeBugPreview,
   DSWF_BUG_ADDRESS_PREFIX,
@@ -35,26 +58,31 @@ import { ForgeSessionWorktreeChip } from './session-badge/chip.js'
 import { ForgeWorktreeSealOverlay } from './session-badge/seal-notice.js'
 import { ForgeBugChipRestoreOverlay } from './bug-refs/ChipRestoreOverlay.js'
 import type { ForgeRpcClient } from './rpc.js'
+import { rpcClientStub } from '../tests/support/rpc-face-stubs.js'
 
 // ── fake 官方面 ──
 
 interface RegisterRow {
   key: string
-  options: Record<string, unknown>
-  component: unknown
+  options: KeyedSectionRegisterOptions
+  component: KeyedSectionComponent
 }
 
-function fakeSlots() {
+function fakeSlots(): {
+  injected: string[]
+  rows: RegisterRow[]
+  slots: SectionSlotsFace
+} {
   const injected: string[] = []
   const rows: RegisterRow[] = []
-  const slots = {
-    inject: (key: string, cb: () => (() => void) | undefined) => {
+  const slots: SectionSlotsFace = {
+    inject: (key, cb) => {
       injected.push(key)
       const dispose = cb()
       return () => dispose?.()
     },
-    register: (options: Record<string, unknown>, component: unknown) => {
-      rows.push({ key: options['name'] as string, options, component })
+    register: (options, component) => {
+      rows.push({ key: options.name, options, component })
       return () => {}
     },
   }
@@ -62,74 +90,132 @@ function fakeSlots() {
 }
 
 interface TabsState {
-  calls: Array<Record<string, unknown>>
+  calls: SidebarRightTabDefinition[]
   disposed: string[]
+}
+
+interface SeamServiceFakes {
+  sidebarRightTabs: {
+    register(definition: SidebarRightTabDefinition): () => void
+  }
+  sidebarRight: Pick<ISidebarRight, 'openResource'>
+  workspaces: Pick<IWorkspaces, 'list'>
+  sessions: Pick<ISessions, 'binding'>
+  inputTriggers: {
+    registerSource(src: BugSourceWithOpenReference): () => void
+  }
 }
 
 function fakeCtx(options?: {
   tabs?: TabsState
-  inputTriggers?: unknown
-  projects?: unknown
-  bugs?: unknown
-}) {
+  inputTriggers?: SeamServiceFakes['inputTriggers']
+}): Context & { registered: BugSourceWithOpenReference[]; tabs: TabsState } {
   const tabs: TabsState = options?.tabs ?? { calls: [], disposed: [] }
-  const registered: unknown[] = []
-  const svc = {
-    registerSource: (src: unknown) => {
-      registered.push(src)
-      return () => {
-        tabs.disposed.push('input-triggers')
-      }
+  const registered: BugSourceWithOpenReference[] = []
+  const inputTriggers: SeamServiceFakes['inputTriggers'] =
+    options?.inputTriggers ?? {
+      registerSource: (src) => {
+        registered.push(src)
+        return () => {
+          tabs.disposed.push('input-triggers')
+        }
+      },
+    }
+  const fakes: SeamServiceFakes = {
+    sidebarRightTabs: {
+      register: (definition) => {
+        tabs.calls.push(definition)
+        return () => {
+          tabs.disposed.push(definition.id)
+        }
+      },
     },
+    sidebarRight: { openResource: vi.fn() },
+    workspaces: workspaceSourceOf([{ w: 'w1', sessions: ['s1'] }]),
+    sessions: { binding: () => undefined },
+    inputTriggers,
   }
-  const ctx: Context & { registered: unknown[]; tabs: TabsState } = {
-    get(name: string): unknown {
-      if (name === 'sidebarRightTabs') {
-        return {
-          register: (def: Record<string, unknown>) => {
-            tabs.calls.push(def)
-            return () => {
-              tabs.disposed.push(def['id'] as string)
-            }
-          },
-        }
-      }
-      if (name === 'sidebarRight') return { openResource: vi.fn() }
-      if (name === 'workspaces')
-        return {
-          list: {
-            getSnapshot: () => ({
-              items: [{ workspaceId: 'w1', sessionIds: ['s1'] }],
-            }),
-          },
-        }
-      if (name === 'sessions') return { binding: () => undefined }
-      if (name === 'inputTriggers')
-        return options?.inputTriggers === undefined
-          ? svc
-          : options.inputTriggers
-      return undefined
-    },
-    effect: (factory: () => (() => void) | undefined) => {
+  function fakeGet(
+    name: keyof SeamServiceFakes,
+  ): SeamServiceFakes[keyof SeamServiceFakes] | undefined
+  function fakeGet(name: string): undefined
+  function fakeGet(
+    name: string,
+  ): SeamServiceFakes[keyof SeamServiceFakes] | undefined {
+    return fakes[name as keyof SeamServiceFakes]
+  }
+  const ctx = Object.assign(new Context(), {
+    get: fakeGet,
+    effect(factory: () => (() => void) | undefined): undefined {
       factory()
       return undefined
     },
     registered,
     tabs,
-  }
+  })
   return ctx
 }
 
-/** 页内 dshForge 传输替身 */
+function workspaceViewOf(row: {
+  w: string
+  sessions: string[]
+}): WorkspaceView {
+  return {
+    workspaceId: row.w as WorkspaceId,
+    path: `/ws/${row.w}`,
+    title: row.w,
+    sessionIds: row.sessions.map((s) => s as SessionId),
+    createdAt: '2026-10-14T00:00:00.000Z',
+    updatedAt: '2026-10-14T00:00:00.000Z',
+  }
+}
+
+function workspaceSourceOf(
+  rows: Array<{ w: string; sessions: string[] }>,
+): Pick<IWorkspaces, 'list'> {
+  return {
+    list: {
+      getSnapshot: () => workspaceSnapshotOf(rows),
+      subscribe: () => () => {},
+    },
+  }
+}
+
+function workspaceSnapshotOf(
+  rows: Array<{ w: string; sessions: string[] }>,
+): WorkspaceSnapshot {
+  return {
+    items: rows.map(workspaceViewOf),
+    archivedSessionIds: [],
+    pinnedSessionIds: [],
+    state: 'idle',
+    phase: 'ready',
+    error: null,
+  }
+}
+
+/** 页内 dshForge 传输替身（legacy 通道——现状装配不走此缝，保留摘除面 pin） */
+interface DshForgeBridge {
+  invoke(channel: string, payload?: ListBugsQuery): Promise<ForgeInvokeEnvelope>
+}
+
+type ForgeInvokeEnvelope =
+  | { ok: true; data: readonly (BugCard | ProjectSummary)[] }
+  | { ok: false; error: { code: string; message: string } }
+
 function stubTransport(
-  routes: Record<string, (payload?: unknown) => unknown>,
+  routes: Record<
+    string,
+    (payload: ListBugsQuery | undefined) => ForgeInvokeEnvelope
+  >,
 ): {
-  calls: Array<{ channel: string; payload?: unknown }>
+  calls: Array<{ channel: string; payload?: ListBugsQuery }>
   unstub: () => void
 } {
-  const calls: Array<{ channel: string; payload?: unknown }> = []
-  ;(globalThis as { dshForge?: unknown }).dshForge = {
-    invoke: (channel: string, payload?: unknown) => {
+  const calls: Array<{ channel: string; payload?: ListBugsQuery }> = []
+  const dshForge = globalThis as { dshForge?: DshForgeBridge }
+  dshForge.dshForge = {
+    invoke: (channel, payload) => {
       calls.push({ channel, payload })
       const route = routes[channel]
       return Promise.resolve(
@@ -142,36 +228,49 @@ function stubTransport(
   return {
     calls,
     unstub: () => {
-      delete (globalThis as { dshForge?: unknown }).dshForge
+      delete dshForge.dshForge
     },
   }
 }
 
 /** Typert face 替身（1.32 复测——makeRpc 接线；bugs.list 载荷捕获） */
 function rpcFactoryFake(routes: {
-  projects?: unknown
-  bugs?: (q: unknown) => unknown
-}): { factory: () => ForgeRpcClient; calls: unknown[] } {
-  const calls: unknown[] = []
-  const factory = () =>
-    ({
-      projects: { list: async () => routes.projects },
+  projects?: ProjectSummary[]
+  bugs?: (q: ListBugsQuery) => BugCard[] | Promise<BugCard[]>
+}): { factory: () => ForgeRpcClient; calls: ListBugsQuery[] } {
+  const calls: ListBugsQuery[] = []
+  const factory = (): ForgeRpcClient =>
+    rpcClientStub({
+      projects: { list: async () => routes.projects ?? [] },
       bugs: {
-        list: async (q: unknown) => {
+        list: async (q) => {
           calls.push(q)
-          return (routes.bugs ?? (() => []))(q)
+          const route = routes.bugs
+          return route === undefined ? [] : await route(q)
         },
       },
-    }) as unknown as ForgeRpcClient
+    })
   return { factory, calls }
 }
 
-const FIXTURE_PROJECTS = [
-  { id: 'p1', workspaceId: 'w1' },
-  { id: 'p2', workspaceId: 'w2' },
+const FIXTURE_PROJECTS: ProjectSummary[] = [
+  {
+    id: 'p1',
+    workspaceId: 'w1',
+    name: 'p1',
+    wsPath: '/ws/p1',
+    archived: false,
+  },
+  {
+    id: 'p2',
+    workspaceId: 'w2',
+    name: 'p2',
+    wsPath: '/ws/p2',
+    archived: false,
+  },
 ]
 const FIXTURE_NOW = '2026-10-14T00:00:00.000Z'
-const FIXTURE_BUGS = [
+const FIXTURE_BUGS: BugCard[] = [
   {
     bugId: 'b-2',
     summary: '已修一条',
@@ -205,7 +304,7 @@ async function flush(): Promise<void> {
 }
 
 afterEach(() => {
-  delete (globalThis as { dshForge?: unknown }).dshForge
+  delete (globalThis as { dshForge?: DshForgeBridge }).dshForge
   revokeOfficialSeamGlobals()
 })
 
@@ -250,16 +349,14 @@ describe('registerOfficialSeamFaces（fix-13 迁移面——五面注册行）',
     registerOfficialSeamFaces(ctx, slots.slots)
     expect(ctx.tabs.calls).toHaveLength(1)
     const bugType = ctx.tabs.calls[0]!
-    expect(bugType['id']).toBe(BUG_TAB_KIND)
-    expect(bugType['kind']).toBe(BUG_TAB_KIND)
-    expect(bugType['multiple']).toBe(true)
-    expect(bugType['patterns']).toEqual([`dsh-resource://dswf-bug/**`])
-    const canOpen = bugType['canOpen'] as (address: string) => boolean
-    expect(canOpen(bugAddressOf('p1', 'b-42'))).toBe(true)
-    expect(canOpen('dsh-resource://dswf-doc/p1/a.md')).toBe(false)
-    const title = bugType['title'] as (address: string) => string
-    expect(title(bugAddressOf('p1', 'b-42'))).toBe('Bug b-42')
-    expect(title('dsh-resource://dswf-bug/')).toBe('Bug 台账')
+    expect(bugType.id).toBe(BUG_TAB_KIND)
+    expect(bugType.kind).toBe(BUG_TAB_KIND)
+    expect(bugType.multiple).toBe(true)
+    expect(bugType.patterns).toEqual([`dsh-resource://dswf-bug/**`])
+    expect(bugType.canOpen!(bugAddressOf('p1', 'b-42'))).toBe(true)
+    expect(bugType.canOpen!('dsh-resource://dswf-doc/p1/a.md')).toBe(false)
+    expect(bugType.title!(bugAddressOf('p1', 'b-42'))).toBe('Bug b-42')
+    expect(bugType.title!('dsh-resource://dswf-bug/')).toBe('Bug 台账')
     // 字面量同源 pin（注册面常量 ↔ BugPreview.tsx 正本——bundle 自含不经 import）
     expect(BUG_TAB_KIND).toBe(DSWF_BUG_TAB_KIND)
     expect(bugAddressOf('p1', 'b-42')).toBe(
@@ -278,25 +375,29 @@ describe('registerOfficialSeamFaces（fix-13 迁移面——五面注册行）',
     const slots = fakeSlots()
     const ctx = fakeCtx()
     const transport = stubTransport({
-      'forge:projects/list': () => ({ ok: true, data: FIXTURE_PROJECTS }),
-      'forge:bugs/list': () => ({ ok: true, data: FIXTURE_BUGS }),
+      'forge:projects/list': () => ({ ok: true, data: [] }),
+      'forge:bugs/list': () => ({ ok: true, data: [] }),
     })
     registerOfficialSeamFaces(ctx, slots.slots)
     expect(ctx.registered).toHaveLength(1)
-    const source = ctx.registered[0] as Record<string, unknown>
-    expect(source['trigger']).toBe('@')
-    expect(source['name']).toBe(FORGE_BUG_SOURCE_NAME)
-    expect(source['order']).toBe(FORGE_BUG_SOURCE_ORDER)
-    expect(source['order']).toBe(30)
-    expect(typeof source['candidates']).toBe('function')
-    expect(typeof source['header']).toBe('function')
-    expect(typeof source['onPick']).toBe('function')
-    expect(typeof source['openReference']).toBe('function')
-    expect(source['lexicon']).toBeUndefined()
-    expect(source['subscribeLexicon']).toBeUndefined()
+    const source = ctx.registered[0]!
+    const raw = source as BugSourceWithOpenReference & {
+      readonly lexicon?: never
+      readonly subscribeLexicon?: never
+    }
+    expect(source.trigger).toBe('@')
+    expect(source.name).toBe(FORGE_BUG_SOURCE_NAME)
+    expect(source.order).toBe(FORGE_BUG_SOURCE_ORDER)
+    expect(source.order).toBe(30)
+    expect(typeof source.candidates).toBe('function')
+    expect(typeof source.header).toBe('function')
+    expect(typeof source.onPick).toBe('function')
+    expect(typeof source.openReference).toBe('function')
+    expect(raw.lexicon).toBeUndefined()
+    expect(raw.subscribeLexicon).toBeUndefined()
     // 页内全局缝：chip 重建闭包 + source 快照缓存（壳侧 1.4 快速路径跨 bundle 消费）
     expect(
-      typeof (globalThis as { __DSH_FORGE_BUG_CHIP_RESTORE__?: unknown })
+      typeof (globalThis as { __DSH_FORGE_BUG_CHIP_RESTORE__?: never })
         .__DSH_FORGE_BUG_CHIP_RESTORE__,
     ).toBe('function')
     expect(bugSourceCacheOf()?.cacheBugSnapshot).toBeTypeOf('function')
@@ -320,8 +421,16 @@ describe('registerOfficialSeamFaces（fix-13 迁移面——五面注册行）',
     })
     expect(() => registerOfficialSeamFaces(ctxB, b.slots)).not.toThrow()
     const missing = fakeSlots()
-    const ctxMissing = fakeCtx()
-    ;(ctxMissing as { get: (n: string) => unknown }).get = () => undefined
+    const ctxMissing = Object.assign(new Context(), {
+      get(name: string): undefined {
+        void name
+        return undefined
+      },
+      effect(factory: () => (() => void) | undefined): undefined {
+        factory()
+        return undefined
+      },
+    })
     const seams = registerOfficialSeamFaces(ctxMissing, missing.slots)
     expect(seams.registered).not.toContain(FORGE_BUG_SOURCE_NAME)
     expect(seams.registered).not.toContain(BUG_TAB_KIND)
@@ -335,7 +444,7 @@ describe('registerOfficialSeamFaces（fix-13 迁移面——五面注册行）',
     revokeOfficialSeamGlobals()
     expect(bugSourceCacheOf()).toBeUndefined()
     expect(
-      (globalThis as { __DSH_FORGE_BUG_CHIP_RESTORE__?: unknown })
+      (globalThis as { __DSH_FORGE_BUG_CHIP_RESTORE__?: never })
         .__DSH_FORGE_BUG_CHIP_RESTORE__,
     ).toBeUndefined()
   })
@@ -345,18 +454,15 @@ describe('registerOfficialSeamFaces（fix-13 迁移面——五面注册行）',
 
 describe('buildBugReferenceSource 接线面（composer-bug-reference 1.2/1.3）', () => {
   function wiringSource(
-    routes: { projects?: unknown; bugs?: (q: unknown) => unknown },
-    overrides?: { bugIcon?: unknown },
+    routes: {
+      projects?: ProjectSummary[]
+      bugs?: (q: ListBugsQuery) => BugCard[] | Promise<BugCard[]>
+    },
+    overrides?: { bugIcon?: ComponentType<IconProps> },
   ) {
     const rpc = rpcFactoryFake(routes)
     const source = buildBugReferenceSource({
-      workspaces: {
-        list: {
-          getSnapshot: () => ({
-            items: [{ workspaceId: 'w1', sessionIds: ['s1'] }],
-          }),
-        },
-      },
+      workspaces: workspaceSourceOf([{ w: 'w1', sessions: ['s1'] }]),
       sidebarRight: { openResource: vi.fn() },
       makeRpc: rpc.factory,
       ...overrides,
@@ -369,9 +475,7 @@ describe('buildBugReferenceSource 接线面（composer-bug-reference 1.2/1.3）'
     const { source, rpc } = wiringSource({
       projects: FIXTURE_PROJECTS,
       bugs: (q) =>
-        (FIXTURE_BUGS as { summary: string }[]).filter((b) =>
-          b.summary.includes((q as { search?: string }).search ?? ''),
-        ),
+        FIXTURE_BUGS.filter((b) => b.summary.includes(q.search ?? '')),
     })
     await flush()
     const rows = await source.candidates(
@@ -392,19 +496,17 @@ describe('buildBugReferenceSource 接线面（composer-bug-reference 1.2/1.3）'
     const { source } = wiringSource({
       projects: FIXTURE_PROJECTS,
       bugs: (q) => {
-        const status = (q as { status?: string[] }).status
+        const status = q.status
         return status === undefined
           ? FIXTURE_BUGS
-          : (FIXTURE_BUGS as { bugStatus: string }[]).filter((b) =>
-              status.includes(b.bugStatus),
-            )
+          : FIXTURE_BUGS.filter((b) => status.includes(b.bugStatus))
       },
     })
     await flush()
     const crumbs = source.header!(
       { sessionId: 's1' },
       { query: '', drilled: false },
-    )
+    )!
     expect(crumbs.map((c) => c.label)).toEqual([
       '全部',
       'open',
@@ -450,7 +552,7 @@ describe('buildBugReferenceSource 接线面（composer-bug-reference 1.2/1.3）'
     )
     expect(quoted).toEqual([])
     const noTransport = buildBugReferenceSource({
-      workspaces: { list: { getSnapshot: () => ({ items: [] }) } },
+      workspaces: workspaceSourceOf([]),
       sidebarRight: { openResource: vi.fn() },
       makeRpc: () => undefined,
     })
@@ -463,7 +565,7 @@ describe('buildBugReferenceSource 接线面（composer-bug-reference 1.2/1.3）'
 
   it('bug 图标件：deps.bugIcon 递达 → 候选行 icon；缺席 → 行零 icon 键', async () => {
     const withGlyph = wiringSource(
-      { projects: [{ id: 'p1', workspaceId: 'w1' }], bugs: () => FIXTURE_BUGS },
+      { projects: [FIXTURE_PROJECTS[0]!], bugs: () => FIXTURE_BUGS },
       { bugIcon: ForgeBugGlyph },
     )
     await flush()
@@ -473,16 +575,17 @@ describe('buildBugReferenceSource 接线面（composer-bug-reference 1.2/1.3）'
     )
     expect(rows).toHaveLength(2)
     expect(
-      rows.every((r) => (r as { icon?: unknown }).icon === ForgeBugGlyph),
+      rows.every(
+        (r) =>
+          (
+            r as (typeof rows)[number] & {
+              readonly icon?: ComponentType<IconProps>
+            }
+          ).icon === ForgeBugGlyph,
+      ),
     ).toBe(true)
     const noGlyph = buildBugReferenceSource({
-      workspaces: {
-        list: {
-          getSnapshot: () => ({
-            items: [{ workspaceId: 'w1', sessionIds: ['s1'] }],
-          }),
-        },
-      },
+      workspaces: workspaceSourceOf([{ w: 'w1', sessions: ['s1'] }]),
       sidebarRight: { openResource: vi.fn() },
       makeRpc: rpcFactoryFake({ projects: [], bugs: () => [] }).factory,
     })
@@ -496,7 +599,7 @@ describe('buildBugReferenceSource 接线面（composer-bug-reference 1.2/1.3）'
 
   it('warm：scope 出生预热——projects.list 先落缓存随后 bugs.list 预取（锚定项目口径）', async () => {
     const { source, rpc } = wiringSource({
-      projects: [{ id: 'p9', workspaceId: 'w9' }],
+      projects: [{ ...FIXTURE_PROJECTS[0]!, id: 'p9', workspaceId: 'w9' }],
       bugs: () => [],
     })
     source.warm({ sessionId: 's9' })
@@ -511,17 +614,11 @@ describe('buildBugReferenceSource 接线面（composer-bug-reference 1.2/1.3）'
   it('openReference（1.3）：bug ref → sidebarRight.openResource 开台账 pane → true；非 bug 引用 → false；官方面抛错 → false', async () => {
     const openResource = vi.fn()
     const { factory } = rpcFactoryFake({
-      projects: [{ id: 'p1', workspaceId: 'w1' }],
+      projects: [FIXTURE_PROJECTS[0]!],
       bugs: () => FIXTURE_BUGS,
     })
     const source = buildBugReferenceSource({
-      workspaces: {
-        list: {
-          getSnapshot: () => ({
-            items: [{ workspaceId: 'w1', sessionIds: ['s1'] }],
-          }),
-        },
-      },
+      workspaces: workspaceSourceOf([{ w: 'w1', sessions: ['s1'] }]),
       sidebarRight: { openResource },
       makeRpc: factory,
     })
@@ -548,14 +645,13 @@ describe('buildBugReferenceSource 接线面（composer-bug-reference 1.2/1.3）'
   })
 
   it('纯函数 pin：bugProjectsFromRows 行集正规化 + bugProjectIdOf 锚定/唯一兜底', () => {
-    expect(
-      bugProjectsFromRows([
-        { id: 'p1', workspaceId: 'w1' },
-        { id: 'x' },
-        null,
-        'junk',
-      ]),
-    ).toEqual([{ id: 'p1', workspaceId: 'w1' }])
+    const rows: readonly BugProjectRowInput[] = [
+      { id: 'p1', workspaceId: 'w1' },
+      { id: 'x' },
+      null,
+      'junk',
+    ]
+    expect(bugProjectsFromRows(rows)).toEqual([{ id: 'p1', workspaceId: 'w1' }])
     expect(bugProjectsFromRows('junk')).toEqual([])
     const projects = [
       { id: 'p1', workspaceId: 'w1' },
@@ -564,12 +660,12 @@ describe('buildBugReferenceSource 接线面（composer-bug-reference 1.2/1.3）'
     expect(
       bugProjectIdOf(
         's1',
-        { items: [{ workspaceId: 'w2', sessionIds: ['s1'] }] },
+        workspaceSnapshotOf([{ w: 'w2', sessions: ['s1'] }]),
         projects,
       ),
     ).toBe('p2')
     expect(
-      bugProjectIdOf('s-none', { items: [] }, [
+      bugProjectIdOf('s-none', workspaceSnapshotOf([]), [
         { id: 'p1', workspaceId: 'w1' },
       ]),
     ).toBe('p1')

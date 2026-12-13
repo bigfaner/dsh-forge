@@ -5,36 +5,65 @@
 // 修复后归一取法复用 namespaceFaceOf 三形态回退（Map → namespaces 对象 → 顶层属性），
 // 官方 web 舞台顶层形态（回归钉）与 electron dev Map 形态两界同源解析。
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type {
+  ForgeNamespace,
+  ForgeRemoteFace,
+  ForgeRemoteNamespaceFace,
+} from '@dsh-forge/lib-ui/forge-remote-namespaces'
 import {
   createForgeRpcClient,
   forgeFaceOf,
   installForgeRemoteFace,
   namespaceFaceOf,
-  type ForgeRemoteFace,
 } from './rpc.js'
+import {
+  echoNamespaceFaceStub,
+  forgeFaceStub,
+  gatewayHolderStub,
+  namespaceFaceStub,
+  namespacesMapStub,
+  namespacesObjectStub,
+  type NamespaceMethodTable,
+} from '../tests/support/rpc-face-stubs.js'
 
-const HARD_NS = [
+const HARD_NS: readonly ForgeNamespace[] = [
   'forgeProjects',
   'forgeFs',
   'forgeBugs',
   'forgeWorktree',
-] as const
+]
 
-/** 顶层属性形态（官方 web 舞台形态）——硬族对象直挂 remote */
-function topLevelFace(): Record<string, unknown> {
-  const face: Record<string, unknown> = {}
-  for (const ns of HARD_NS)
-    face[ns] = { probe: () => ({ ok: true, value: ns }) }
-  return face
+const probeMethods = (): NamespaceMethodTable => ({
+  probe: () => ({ ok: true, value: 'probe' }),
+})
+
+function hardFaces(
+  overrides: Partial<Record<ForgeNamespace, ForgeRemoteNamespaceFace>> = {},
+): Partial<Record<ForgeNamespace, ForgeRemoteNamespaceFace>> {
+  const faces = Object.fromEntries(
+    HARD_NS.map((ns) => [ns, namespaceFaceStub(probeMethods())]),
+  ) as Partial<Record<ForgeNamespace, ForgeRemoteNamespaceFace>>
+  return { ...faces, ...overrides }
+}
+
+/** 顶层属性形态（官方 web 舞台形态）——硬族对象直挂 remote，零 namespaces 容器键 */
+function topLevelFace(
+  overrides: Partial<Record<ForgeNamespace, ForgeRemoteNamespaceFace>> = {},
+): ForgeRemoteFace {
+  return forgeFaceStub(hardFaces(overrides))
 }
 
 /** 官方 gateway rc.2 ClientRemoteService 同构替身（electron dev 断点形态）：
  * namespaces Map 挂 entry {service}，顶层无硬族属性 */
-function gatewayMapFace(): Record<string, unknown> {
-  const namespaces = new Map<string, { service: Record<string, unknown> }>()
-  for (const ns of HARD_NS)
-    namespaces.set(ns, { service: { probe: () => ({ ok: true, value: ns }) } })
-  return { namespaces }
+function gatewayMapFace(
+  optional: Partial<Record<ForgeNamespace, ForgeRemoteNamespaceFace>> = {},
+): ForgeRemoteFace {
+  const entries = new Map(
+    Object.entries({ ...hardFaces(), ...optional }).map(
+      ([ns, service]) => [ns as ForgeNamespace, { service }] as const,
+    ),
+  )
+  return gatewayHolderStub(namespacesMapStub(entries))
 }
 
 describe('forgeFaceOf 形状归一（bug 145b3d3b）', () => {
@@ -42,7 +71,7 @@ describe('forgeFaceOf 形状归一（bug 145b3d3b）', () => {
     const face = forgeFaceOf({ remote: gatewayMapFace() })
     expect(face).toBeTypeOf('object')
     for (const ns of HARD_NS) {
-      const service = namespaceFaceOf(face as ForgeRemoteFace, ns)
+      const service = namespaceFaceOf(face!, ns)
       expect(typeof service?.probe).toBe('function')
     }
   })
@@ -50,42 +79,54 @@ describe('forgeFaceOf 形状归一（bug 145b3d3b）', () => {
   it('顶层属性形态（官方 web 舞台）→ face 解析成功（回归钉）', () => {
     const face = forgeFaceOf({ remote: topLevelFace() })
     expect(face).toBeTypeOf('object')
-    expect(typeof (face as Record<string, unknown>).forgeProjects).toBe(
-      'object',
+    expect(typeof namespaceFaceOf(face!, 'forgeProjects')?.probe).toBe(
+      'function',
     )
   })
 
   it('namespaces 普通对象形态（非 Map holder）→ face 解析成功', () => {
-    const holder: Record<string, unknown> = { namespaces: {} }
+    const namespaces = namespacesObjectStub(topLevelFace())
+    const face = forgeFaceOf({ remote: gatewayHolderStub(namespaces) })
+    expect(face).toBeTypeOf('object')
     for (const ns of HARD_NS)
-      (holder.namespaces as Record<string, unknown>)[ns] = { probe: () => null }
-    expect(forgeFaceOf({ remote: holder })).toBeTypeOf('object')
+      expect(typeof namespaceFaceOf(face!, ns)?.probe).toBe('function')
   })
 
   it('缺一族（Map 形态）→ undefined 诚实降级', () => {
-    const namespaces = new Map<string, { service: Record<string, unknown> }>()
-    for (const ns of HARD_NS)
-      if (ns !== 'forgeBugs') namespaces.set(ns, { service: {} })
-    expect(forgeFaceOf({ remote: { namespaces } })).toBeUndefined()
+    const incomplete = Object.fromEntries(
+      HARD_NS.filter((ns) => ns !== 'forgeBugs').map((ns) => [
+        ns,
+        namespaceFaceStub({}),
+      ]),
+    ) as Partial<Record<ForgeNamespace, ForgeRemoteNamespaceFace>>
+    const entries = new Map(
+      Object.entries(incomplete).map(
+        ([ns, service]) => [ns as ForgeNamespace, { service }] as const,
+      ),
+    )
+    expect(
+      forgeFaceOf({ remote: gatewayHolderStub(namespacesMapStub(entries)) }),
+    ).toBeUndefined()
   })
 
   it('缺一族（顶层形态）→ undefined（旧行为不变）', () => {
     const face = topLevelFace()
-    delete face.forgeBugs
-    expect(forgeFaceOf({ remote: face })).toBeUndefined()
+    const partial = forgeFaceStub({
+      forgeProjects: namespaceFaceOf(face, 'forgeProjects'),
+      forgeFs: namespaceFaceOf(face, 'forgeFs'),
+      forgeWorktree: namespaceFaceOf(face, 'forgeWorktree'),
+    })
+    expect(forgeFaceOf({ remote: partial })).toBeUndefined()
   })
 
   it('forgeFeatures 缺席不门控 face（bug 05c726ae 回归钉——feature 域退役 namespace 永不 provide，四硬族在场即归一成立）', () => {
     // Map 形态：四硬族在场、forgeFeatures（已退役族）缺席 → face defined
     const face = forgeFaceOf({ remote: gatewayMapFace() })
     expect(face).toBeTypeOf('object')
-    expect(
-      typeof namespaceFaceOf(face as ForgeRemoteFace, 'forgeProjects')?.probe,
-    ).toBe('function')
-    // 顶层形态：宿主残留 forgeFeatures 键不参与归一（退役族零消费）
-    const remote = topLevelFace()
-    remote.forgeFeatures = { list: () => ({ ok: true, value: [] }) }
-    expect(forgeFaceOf({ remote })).toBeTypeOf('object')
+    expect(typeof namespaceFaceOf(face!, 'forgeProjects')?.probe).toBe(
+      'function',
+    )
+    expect(forgeFaceOf({ remote: topLevelFace() })).toBeTypeOf('object')
   })
 
   it('fiberCtx.remote 缺席/劣形 → undefined', () => {
@@ -97,42 +138,44 @@ describe('forgeFaceOf 形状归一（bug 145b3d3b）', () => {
   it('可选族缺席不阻断硬族门控（Map 形态，硬族在场 + 可选族全缺）→ face defined、归一面不含可选族', () => {
     const face = forgeFaceOf({ remote: gatewayMapFace() })
     expect(face).toBeTypeOf('object')
-    expect(
-      (face as unknown as Record<string, unknown>).forgeDirs,
-    ).toBeUndefined()
-    expect(
-      (face as unknown as Record<string, unknown>).forgeSpecs,
-    ).toBeUndefined()
+    expect(face!.forgeDirs).toBeUndefined()
+    expect(face!.forgeSpecs).toBeUndefined()
   })
 
   it('可选族在场（Map 形态）→ 并入归一面且硬族不受影响', () => {
-    const remote = gatewayMapFace()
-    const namespaces = remote.namespaces as Map<
-      string,
-      { service: Record<string, unknown> }
-    >
-    namespaces.set('forgeDirs', {
-      service: { facts: () => ({ ok: true, value: [] }) },
+    const face = forgeFaceOf({
+      remote: gatewayMapFace({
+        forgeDirs: namespaceFaceStub({
+          facts: () => ({ ok: true, value: [] }),
+        }),
+        forgeSpecs: namespaceFaceStub({
+          list: () => ({ ok: true, value: [{ slug: 'a' }] }),
+        }),
+      }),
     })
-    namespaces.set('forgeSpecs', {
-      service: { list: () => ({ ok: true, value: [] }) },
-    })
-    const face = forgeFaceOf({ remote }) as ForgeRemoteFace
-    expect(typeof namespaceFaceOf(face, 'forgeDirs')?.facts).toBe('function')
-    expect(typeof namespaceFaceOf(face, 'forgeSpecs')?.list).toBe('function')
-    expect(typeof namespaceFaceOf(face, 'forgeProjects')?.probe).toBe(
+    expect(face).toBeTypeOf('object')
+    expect(typeof namespaceFaceOf(face!, 'forgeDirs')?.facts).toBe('function')
+    expect(typeof namespaceFaceOf(face!, 'forgeSpecs')?.list).toBe('function')
+    expect(typeof namespaceFaceOf(face!, 'forgeProjects')?.probe).toBe(
       'function',
     )
   })
+
   it('可选族顶层属性形态（官方 web 舞台可选族语境——评审 E②回归钉）→ 并入归一面且 namespaceFaceOf 可达', () => {
-    const remote = topLevelFace()
-    remote.forgeDirs = { facts: () => ({ ok: true, value: [{ dir: 'docs' }] }) }
-    remote.forgeSpecs = { list: () => ({ ok: true, value: [{ slug: 'a' }] }) }
-    const face = forgeFaceOf({ remote }) as ForgeRemoteFace
+    const face = forgeFaceOf({
+      remote: topLevelFace({
+        forgeDirs: namespaceFaceStub({
+          facts: () => ({ ok: true, value: [{ dir: 'docs' }] }),
+        }),
+        forgeSpecs: namespaceFaceStub({
+          list: () => ({ ok: true, value: [{ slug: 'a' }] }),
+        }),
+      }),
+    })
     expect(face).toBeTypeOf('object')
-    expect(typeof namespaceFaceOf(face, 'forgeDirs')?.facts).toBe('function')
-    expect(typeof namespaceFaceOf(face, 'forgeSpecs')?.list).toBe('function')
-    expect(typeof namespaceFaceOf(face, 'forgeProjects')?.probe).toBe(
+    expect(typeof namespaceFaceOf(face!, 'forgeDirs')?.facts).toBe('function')
+    expect(typeof namespaceFaceOf(face!, 'forgeSpecs')?.list).toBe('function')
+    expect(typeof namespaceFaceOf(face!, 'forgeProjects')?.probe).toBe(
       'function',
     )
   })
@@ -146,31 +189,17 @@ describe('生产装配形状全链回归（forgeFaceOf → installForgeRemoteFac
 
   /** 官方 gateway 真机装配替身：Map 形 namespaces + 仅硬族在场（forgeSpecs/forgeDirs 缺席形态）；
    *  service 方法 = Proxy 万能应答（任意方法名 → RemoteResult ok 信封） */
-  function productionFiberCtx(): Record<string, unknown> {
-    const namespaces = new Map<string, { service: Record<string, unknown> }>()
-    for (const ns of HARD_NS) {
-      namespaces.set(ns, {
-        service: new Proxy(
-          {},
-          {
-            get: (_t, method) =>
-              typeof method === 'string'
-                ? (...args: readonly unknown[]) => ({
-                    ok: true,
-                    value: { ns, method, args },
-                  })
-                : undefined,
-          },
-        ),
-      })
-    }
-    return { remote: { namespaces } }
+  function productionFiberCtx(): ForgeRemoteFace {
+    const entries = new Map(
+      HARD_NS.map(
+        (ns) => [ns, { service: echoNamespaceFaceStub(ns) }] as const,
+      ),
+    )
+    return gatewayHolderStub(namespacesMapStub(entries))
   }
 
-  function installProductionResolver(fiberCtx: Record<string, unknown>): void {
-    installForgeRemoteFace(
-      () => forgeFaceOf(fiberCtx) as ForgeRemoteFace | undefined,
-    )
+  function installProductionResolver(fiberCtx: ForgeRemoteFace): void {
+    installForgeRemoteFace(() => forgeFaceOf({ remote: fiberCtx }))
   }
 
   it('硬族健全 + forgeSpecs 缺席 = face 归一成功、硬族调用不受阻、specs 通道 typed 缺席', async () => {
@@ -190,16 +219,16 @@ describe('生产装配形状全链回归（forgeFaceOf → installForgeRemoteFac
   })
 
   it('forgeSpecs/forgeDirs 在场 = 两通道可达', async () => {
-    const fiberCtx = productionFiberCtx()
-    const namespaces = (fiberCtx.remote as Record<string, unknown>)
-      .namespaces as Map<string, { service: Record<string, unknown> }>
-    namespaces.set('forgeDirs', {
-      service: { facts: () => ({ ok: true, value: [{ dir: 'docs' }] }) },
-    })
-    namespaces.set('forgeSpecs', {
-      service: { list: () => ({ ok: true, value: [{ slug: 'a' }] }) },
-    })
-    installProductionResolver(fiberCtx)
+    installProductionResolver(
+      topLevelFace({
+        forgeDirs: namespaceFaceStub({
+          facts: () => ({ ok: true, value: [{ dir: 'docs' }] }),
+        }),
+        forgeSpecs: namespaceFaceStub({
+          list: () => ({ ok: true, value: [{ slug: 'a' }] }),
+        }),
+      }),
+    )
     const client = createForgeRpcClient()
     await expect(client.dirs.facts('p')).resolves.toEqual([{ dir: 'docs' }])
     await expect(client.specs.list({ projectId: 'p' })).resolves.toEqual([

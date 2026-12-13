@@ -5,55 +5,44 @@
 // open-workspace-face-install/worktree-switch-gate-install 双注先例同型），缺本地缝的
 // 副本回退读锚。本文件以独立模块实例模拟壳侧副本：仅写锚、零本地 install。
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { forgePageScopeOf } from '@dsh-forge/lib-ui/rpc-core'
+import type { ForgeNamespace } from '@dsh-forge/lib-ui/forge-remote-namespaces'
 import {
   createForgeRpcClient,
   FORGE_REMOTE_FACE_ANCHOR_KEY,
   type ForgeRemoteFace,
 } from './rpc.js'
+import {
+  forgeFaceStub,
+  gatewayHolderStub,
+  namespaceFaceStub,
+  namespacesMapStub,
+  namespacesObjectStub,
+  stubFaceFromTable,
+} from '../tests/support/rpc-face-stubs.js'
 
-const NAMESPACES = [
+const NAMESPACES: readonly ForgeNamespace[] = [
   'forgeProjects',
   'forgeFs',
   'forgeBugs',
   'forgeWorktree',
-] as const
+]
 
-/** namespace 代理（方法 = `ns.method` 表驱动——getter 函数属性同型） */
-function makeNamespace(
-  ns: string,
-  table: Record<string, (args: unknown[]) => unknown>,
-): Record<string, unknown> {
-  return new Proxy(
-    {},
-    {
-      get(_t, method: string) {
-        const key = `${ns}.${method}`
-        if (table[key] === undefined) return undefined
-        return (...args: unknown[]) => table[key](args)
-      },
-    },
-  )
-}
-
-function stubFace(
-  table: Record<string, (args: unknown[]) => unknown>,
-): ForgeRemoteFace {
-  const make = (ns: string): Record<string, unknown> => makeNamespace(ns, table)
-  return Object.fromEntries(
-    NAMESPACES.map((ns) => [ns, make(ns)]),
-  ) as unknown as ForgeRemoteFace
-}
+const pageScope = forgePageScopeOf()
 
 afterEach(() => {
-  delete (globalThis as Record<string, unknown>)[FORGE_REMOTE_FACE_ANCHOR_KEY]
+  delete pageScope[FORGE_REMOTE_FACE_ANCHOR_KEY]
 })
 
 describe('forge remote face 页内锚（跨 bundle 副本回退读锚）', () => {
   it('壳侧副本形态：本地零 install、仅页内锚在场 → projects.list 走锚回数据', async () => {
     const list = vi.fn(async () => ({ ok: true, value: [{ id: 'p1' }] }))
-    ;(globalThis as Record<string, unknown>)[FORGE_REMOTE_FACE_ANCHOR_KEY] = {
+    pageScope[FORGE_REMOTE_FACE_ANCHOR_KEY] = {
       resolver: () =>
-        stubFace({ 'forgeProjects.list': (args) => list(...args) }),
+        stubFaceFromTable(
+          { 'forgeProjects.list': (...args) => list(...(args as [])) },
+          NAMESPACES,
+        ),
       diag: () => {},
     }
     const rows = await createForgeRpcClient().projects.list()
@@ -63,18 +52,18 @@ describe('forge remote face 页内锚（跨 bundle 副本回退读锚）', () =>
 
   it('官方 face 形状（namespaces Map<string,{service}>）→ projects.list 走锚回数据（bug bead3e88 回归钉）', async () => {
     const list = vi.fn(async () => ({ ok: true, value: [{ id: 'p1' }] }))
-    const namespaces = new Map(
+    const entries = new Map(
       NAMESPACES.map((ns) => [
         ns,
         {
-          service: makeNamespace(ns, {
-            'forgeProjects.list': (args) => list(...args),
+          service: namespaceFaceStub({
+            list: (...args) => list(...(args as [])),
           }),
         },
       ]),
     )
-    ;(globalThis as Record<string, unknown>)[FORGE_REMOTE_FACE_ANCHOR_KEY] = {
-      resolver: () => ({ namespaces }) as unknown as ForgeRemoteFace,
+    pageScope[FORGE_REMOTE_FACE_ANCHOR_KEY] = {
+      resolver: () => gatewayHolderStub(namespacesMapStub(entries)),
       diag: () => {},
     }
     const rows = await createForgeRpcClient().projects.list()
@@ -84,14 +73,15 @@ describe('forge remote face 页内锚（跨 bundle 副本回退读锚）', () =>
 
   it('namespaces 纯对象形状（Map 缺席回退）→ projects.list 走锚回数据', async () => {
     const list = vi.fn(async () => ({ ok: true, value: [{ id: 'p2' }] }))
-    const namespaces = Object.fromEntries(
-      NAMESPACES.map((ns) => [
-        ns,
-        makeNamespace(ns, { 'forgeProjects.list': (args) => list(...args) }),
-      ]),
+    const namespaces = namespacesObjectStub(
+      forgeFaceStub({
+        forgeProjects: namespaceFaceStub({
+          list: (...args) => list(...(args as [])),
+        }),
+      }),
     )
-    ;(globalThis as Record<string, unknown>)[FORGE_REMOTE_FACE_ANCHOR_KEY] = {
-      resolver: () => ({ namespaces }) as unknown as ForgeRemoteFace,
+    pageScope[FORGE_REMOTE_FACE_ANCHOR_KEY] = {
+      resolver: () => gatewayHolderStub(namespaces),
       diag: () => {},
     }
     const rows = await createForgeRpcClient().projects.list()
@@ -100,8 +90,8 @@ describe('forge remote face 页内锚（跨 bundle 副本回退读锚）', () =>
 
   it('锚缺席降级也走锚 diag（壳副本自身 console 无前缀污染——诊断单门）', async () => {
     const diag = vi.fn()
-    ;(globalThis as Record<string, unknown>)[FORGE_REMOTE_FACE_ANCHOR_KEY] = {
-      resolver: () => undefined,
+    pageScope[FORGE_REMOTE_FACE_ANCHOR_KEY] = {
+      resolver: (): ForgeRemoteFace | undefined => undefined,
       diag,
     }
     await expect(createForgeRpcClient().projects.list()).rejects.toThrow(

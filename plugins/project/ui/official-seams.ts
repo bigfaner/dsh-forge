@@ -3,7 +3,6 @@
 // @ 补全 Bug source / chip 重建缝页内全局——注册归属本插件域（插件可移植性：装配缝
 // 归插件，宿主只做 wiring），随本插件 client bundle apply 期自注册——产品壳
 // （apps/host 集成形态，本 bundle 同样装载）与官方 dsh web 一致呈现。
-//
 // 服务面取法（M11 官方服务取法改造——镜像退役）：官方服务一律 type-only import 官方包取
 // 真实类型（Context/ISessions/IWorkspaces/ISidebarRight/SidebarRightTabRegistry/
 // InputTriggerServiceContract），必需服务走静态 inject、可降级服务 ctx.get 现查 +
@@ -40,6 +39,7 @@ import {
   type BugReferenceSource,
 } from './bug-refs/bug-source.js'
 import { sessionsOf } from './open-session.js'
+import { asRecord } from '@dsh-forge/lib-util/as-record'
 import { ForgeSessionWorktreeChip } from './session-badge/chip.js'
 import { ForgeWorktreeSealOverlay } from './session-badge/seal-notice.js'
 import { createForgeRpcClient, type ForgeRpcClient } from './rpc.js'
@@ -100,14 +100,23 @@ interface ProjectRowMirror {
   readonly workspaceId: string
 }
 
+/** projects.list 行入参（锚行形状 + 形状漂移行原语——漂移行/原语值剔除不记） */
+export type BugProjectRowInput =
+  | { readonly id?: string; readonly workspaceId?: string }
+  | string
+  | null
+  | undefined
+
 /** projects.list 行集正规化（形状漂移行剔除——非对象/缺键不记） */
-export function bugProjectsFromRows(rows: unknown): ProjectRowMirror[] {
+export function bugProjectsFromRows(
+  rows: readonly BugProjectRowInput[] | BugProjectRowInput,
+): ProjectRowMirror[] {
   if (!Array.isArray(rows)) return []
   const out: ProjectRowMirror[] = []
   for (const row of rows) {
     const record = asRecord(row)
-    const id = record?.['id']
-    const workspaceId = record?.['workspaceId']
+    const id = record?.id
+    const workspaceId = record?.workspaceId
     if (
       typeof id === 'string' &&
       id !== '' &&
@@ -119,12 +128,6 @@ export function bugProjectsFromRows(rows: unknown): ProjectRowMirror[] {
   }
   return out
 }
-
-/** unknown → 对象窄化（缺席/非对象 = undefined——外部行集窄读面） */
-const asRecord = (value: unknown): Record<string, unknown> | undefined =>
-  typeof value === 'object' && value !== null
-    ? (value as Record<string, unknown>)
-    : undefined
 
 /**
  * 会话 → 项目锚（workspaces 快照成员归属 → 名下项目；未匹配 → 唯一项目兜底；多项目
@@ -364,6 +367,11 @@ interface BugSourceCacheGlobal {
 /** 缝键（BugChipRestorer 页内全局见 ChipRestoreOverlay.tsx；source 缓存缝同族） */
 const BUG_SOURCE_CACHE_KEY = '__DSH_FORGE_BUG_SOURCE__'
 
+/** 页内缝全局句柄（source 缓存锚——写/读/摘除三径同源 typed 键位） */
+const seamGlobals = globalThis as {
+  __DSH_FORGE_BUG_SOURCE__?: BugSourceCacheGlobal
+}
+
 // ── 注册面本体 ──
 
 /** 缝面注册诊断（registered = 实际落座的缝面；e2e/排障锚——boot 一行汇总） */
@@ -499,8 +507,7 @@ export function registerOfficialSeamFaces(
     // @ 菜单零候选，bug tab 开面走本缝路由；e2e/CDP 取证同径）。source 缺席（登记被拒）
     // = 零发布（fail-soft：消费侧 bugSourceCacheOf undefined 不炸）。
     if (source !== undefined) {
-      ;(globalThis as Record<string, unknown>)[BUG_SOURCE_CACHE_KEY] =
-        source satisfies BugSourceCacheGlobal
+      seamGlobals[BUG_SOURCE_CACHE_KEY] = source satisfies BugSourceCacheGlobal
     }
   })
 
@@ -509,15 +516,14 @@ export function registerOfficialSeamFaces(
 
 /** Bug source 缓存缝读取（壳侧 1.4 快速路径消费——本 bundle 未装载/已卸载 = undefined fail-soft） */
 export function bugSourceCacheOf(): BugSourceCacheGlobal | undefined {
-  const face = (globalThis as Record<string, unknown>)[BUG_SOURCE_CACHE_KEY]
-  return asRecord(face) !== undefined &&
-    typeof (face as BugSourceCacheGlobal).cacheBugSnapshot === 'function'
-    ? (face as BugSourceCacheGlobal)
+  const face = seamGlobals[BUG_SOURCE_CACHE_KEY]
+  return face !== undefined && typeof face.cacheBugSnapshot === 'function'
+    ? face
     : undefined
 }
 
 /** 缝面摘除（apply catch/卸载补撤销——页内全局零死闭包残留） */
 export function revokeOfficialSeamGlobals(): void {
   publishBugChipRestorer(undefined)
-  delete (globalThis as Record<string, unknown>)[BUG_SOURCE_CACHE_KEY]
+  delete seamGlobals[BUG_SOURCE_CACHE_KEY]
 }

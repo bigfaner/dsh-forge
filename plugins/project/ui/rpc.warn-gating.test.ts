@@ -3,6 +3,7 @@
 // （FORGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY 在场 / face 解析缝锚在场）的真缺席保持诚实
 // diag/warn（AGENTS §7 可观测性——mount 后静默缺席不可接受）。
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { forgePageScopeOf } from '@dsh-forge/lib-ui/rpc-core'
 import {
   createForgeRpcClient,
   FORGE_REMOTE_FACE_ANCHOR_KEY,
@@ -10,11 +11,11 @@ import {
   markForgeRemoteMountSettled,
 } from './rpc.js'
 
+const pageScope = forgePageScopeOf()
+
 afterEach(() => {
-  delete (globalThis as Record<string, unknown>)[FORGE_REMOTE_FACE_ANCHOR_KEY]
-  delete (globalThis as Record<string, unknown>)[
-    FORGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY
-  ]
+  delete pageScope[FORGE_REMOTE_FACE_ANCHOR_KEY]
+  delete pageScope[FORGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY]
   vi.restoreAllMocks()
 })
 
@@ -41,7 +42,7 @@ describe('消费面 warn 门控（mount 终态锚）', () => {
 
   it('face 解析缝锚在场（installForgeRemoteFace 已装配）= 视同 mount 终态 → diag 诚实留痕', async () => {
     const diag = vi.fn()
-    ;(globalThis as Record<string, unknown>)[FORGE_REMOTE_FACE_ANCHOR_KEY] = {
+    pageScope[FORGE_REMOTE_FACE_ANCHOR_KEY] = {
       resolver: () => undefined,
       diag,
     }
