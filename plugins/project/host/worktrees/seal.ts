@@ -6,6 +6,7 @@ import type {
   WorktreeSealRequest,
   WorktreeSealResult,
 } from '@dsh-forge/lib-api/dto/worktree'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import { readAheadBehind, type WorktreeListDiag } from './git-read-cache.js'
 import { evaluateSeal, normalizePathForCompare } from './seal-guard.js'
 import { readLatestWorktreeBind } from './session-attach.js'
@@ -35,8 +36,15 @@ export function createSealChannel(
   // 漂移态记忆（边沿源：每会话上一 seal 的漂移态；触发/消除跳变才 emit——埋点与推送各一条）
   const driftMemo = new Map<string, boolean>()
   const readFactory = {
-    openRead: async (sessionId: string) =>
-      deps.sessionPersistence?.open(sessionId, 'read') as never,
+    openRead: async (sessionId: string) => {
+      const handle = await deps.sessionPersistence?.open(
+        SessionId(sessionId),
+        'read',
+      )
+      if (handle === undefined)
+        throw new Error('sessionPersistence 缺席——留痕读面不可用')
+      return handle
+    },
   }
   // 清单缓存诊断缝（分级最小面）：命中 debug（debugDiag 缺席 = no-op 零发射）、失效与监听
   // 退回 info（经 warn 缝带级别——bug 5a9568c8）——生产路径零 console 直落。
@@ -98,7 +106,7 @@ export function createSealChannel(
         : await readAheadBehind(resolution.projectRoot, cwd, branch, {
             ttlMs: ctx.aheadBehindTtlMs,
             diag: cacheDiag,
-          }).catch((cause: unknown) => {
+          }).catch((cause: Error) => {
             deps.debugDiag?.(
               `[git-worktree] seal aheadBehind 探测失败（不落缓存，下次重新探测）：cwd=${cwd}：${String(cause)}`,
             )

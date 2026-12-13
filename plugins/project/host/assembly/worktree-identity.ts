@@ -11,7 +11,7 @@
 //      （装配期 + 每次 resolveProject 顺带刷新）；未命中退默认 `<root>/.forge/worktrees`。
 // 注入缝：函数值扩展点不可经 YAML config 承载——cordis ctx 服务面唯一跨插件缝。
 // 装配方 = assembly/host-side.ts（runProfile 后 ctx.reflect.provide('forgeWorktreeIdentity', …)）；
-// 插件侧惰性 reflect.get 消费（激活早于 provide 不受阻），缺席 = 插件退默认实现
+// 插件侧惰性 ctx.get 消费（激活早于 provide 不受阻），缺席 = 插件退默认实现
 //（独立 worktree 模式）。结构化类型本地声明——零反向依赖。
 // identity 依赖 @dsh-forge/lib-git（git 归并锚——M1 阶段 C 自 core 迁入公共库）+
 // @dsh-forge/lib-path project-root（主检出根归拢单源——2026-11-24 用户裁决：porcelain 现查
@@ -97,11 +97,9 @@ export interface WorktreeProjectResolution {
   readonly projectName?: string
 }
 
-/** 两扩展点覆写集（形状 = GitWorktreeExtensionPointOverrides 同形） */
-export interface WorktreeIdentityOverrides {
-  resolveProject(cwd: string): Promise<WorktreeProjectResolution | null>
-  getWorktreeDir(projectRoot: string): string
-}
+/** 两扩展点覆写集（形状单源 = worktrees 域 extension-points——本域产出附加 projectName） */
+export type { WorktreeIdentityOverrides } from '../worktrees/extension-points.js'
+import type { WorktreeIdentityOverrides } from '../worktrees/extension-points.js'
 
 export interface WorktreeIdentityAssembly extends WorktreeIdentityOverrides {
   /** worktree_dir 列快照刷新（装配期一次 + resolveProject 顺带；返回刷新成败） */

@@ -10,6 +10,7 @@
 // 归属：assembly 装配面（域间零横向 import 机检①——bugs 服务只认 resolveProjectKey 缝）。
 import type { DiagEventPayload } from '@dsh-forge/lib-diag'
 import { canonicalizePath, projectKeyOf } from '@dsh-forge/lib-path'
+import { WorkspaceId } from '@deepseek-ai/dsh-workspace'
 import type { DomainDb } from '../db/connection.js'
 import type { OfficialRegistryFace } from '../projects/registry-adapter.js'
 
@@ -40,7 +41,7 @@ async function resolveWsPath(
 ): Promise<{ wsPath: string; title?: string; workspaceId?: string } | null> {
   // ② registry 官方锚（projectId 即 workspaceId 形态）
   try {
-    const entry = await deps.registry?.get(projectId)
+    const entry = await deps.registry?.get(WorkspaceId(projectId))
     if (
       entry !== undefined &&
       typeof entry.path === 'string' &&

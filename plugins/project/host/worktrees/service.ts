@@ -11,6 +11,10 @@
 // 整句 type import 被 tsc 完全消隐，「零 dsh-forge 依赖」在产物面成立。
 import { mkdirSync, readdirSync, existsSync } from 'node:fs'
 import { realpath } from 'node:fs/promises'
+import { SessionId, type Session } from '@deepseek-ai/dsh-session'
+import type { SessionController } from '@deepseek-ai/dsh-api-session-controller'
+import type { SessionPersistence } from '@deepseek-ai/dsh-session-persistence'
+import type { Workspace, WorkspaceRegistry } from '@deepseek-ai/dsh-workspace'
 import type {
   WorktreeAheadBehindRequest,
   WorktreeAheadBehindResult,
@@ -47,7 +51,6 @@ import {
 import type { GitWorktreeExtensionPoints } from './extension-points.js'
 import { consoleDiagFallback, type DiagLevel } from './diag-fallback.js'
 import { normalizePathForCompare } from './seal-guard.js'
-import type { WorktreeBindAppendTarget } from './session-attach.js'
 import {
   defaultEnsureDirAcl,
   defaultPathPresent,
@@ -96,22 +99,17 @@ export interface WorktreeRowsFace {
   deleteByWsPath(wsPath: string): void
 }
 
-/** 官方 SessionPersistence.open 消费切片（结构化窄面——零官方包 import；读侧 = 留痕反查/头读取） */
-export interface SessionPersistenceFace {
-  open(id: string, access: 'read' | 'write'): Promise<unknown>
-}
+/** 官方 SessionPersistence 消费切片（Pick 投影——留痕反查/头读取；入参以 SessionId() 过桥） */
+export type SessionPersistenceFace = Pick<SessionPersistence, 'open'>
 
-/** 官方活会话消费切片（binding 留痕 append 面——Session.append 进程内直调的唯一入口；
- *  header = 官方只读头（session/created 触发径的 cwd 读取面）） */
-export interface LiveSessionFace extends WorktreeBindAppendTarget {
-  readonly header?: { readonly cwd?: string }
-}
+/** 官方活会话消费切片（Session Pick 投影——append 进程内直调 + header 只读头） */
+export type LiveSessionFace = Pick<Session, 'append' | 'header'>
 
-/** 官方 SessionController 消费切片（prompt/updateQueue = 发送链拦截面） */
-export interface SessionControllerFace {
-  prompt(request: unknown, signal?: AbortSignal): Promise<unknown>
-  updateQueue?(request: unknown): Promise<unknown>
-}
+/** 官方 SessionController 消费切片（Pick 投影——prompt/updateQueue 发送链拦截面） */
+export type SessionControllerFace = Pick<
+  SessionController,
+  'prompt' | 'updateQueue'
+>
 
 /** 桥服务方法白名单（run.ts createBridgeProxy 方法全集锚——RPC 边界动态调用） */
 export const WORKTREE_RPC_METHODS = [
@@ -158,31 +156,20 @@ export interface WorktreeRpcServiceWithSendGuardSeal
   sealForSendGuard(request: WorktreeSealRequest): Promise<WorktreeSealResult>
 }
 
-/** 官方 workspaceRegistry 消费窄面（结构化本地声明——@deepseek-ai/dsh-workspace Workspace/Registry 同形） */
-export interface WorkspaceEntityFace {
-  /** 官方 Workspace.id（durable）——WorktreeEntryDto.workspaceId 携带源（chip 双发） */
-  readonly id: string
-  /** 官方 workspace record 挂账集（durable）——attachedSessionsOf 计数单源（推导制读面） */
-  readonly sessionIds: readonly string[]
-  attachSession(sessionId: string): Promise<void>
-  /** 官方 Workspace.setTitle（durable 改名）——存量树工作区 title 回写缝；替身可缺席 */
-  setTitle?(title: string): Promise<void>
-}
+/** 官方 Workspace 消费切片（Pick 投影——id/sessionIds/attachSession/setTitle 消费面） */
+export type WorkspaceEntityFace = Pick<
+  Workspace,
+  'id' | 'sessionIds' | 'attachSession' | 'setTitle'
+>
 
-export interface WorkspaceRegistryFace {
-  /** find-or-create：realpath 归一比对，同规范路径已存在即复用不改 title（官方 registry 面） */
-  create(path: string, title?: string): Promise<WorkspaceEntityFace>
-  /** 按规范路径只读解析（项目命名继承源 + 存量 title 对齐读面）；缺席 = 旧替身/降级面 */
-  resolveByPath?(path: string): Promise<
-    | {
-        readonly id: string
-        readonly title: string
-        readonly sessionIds: readonly string[]
-        setTitle?(title: string): Promise<void>
-      }
-    | undefined
-  >
-}
+/**
+ * 官方 workspaceRegistry 消费切片（WorkspaceRegistry Pick 投影——create find-or-create
+ * realpath 归一同路径复用不改 title + resolveByPath 只读解析；缺席 = 旧替身/降级面）。
+ */
+export type WorkspaceRegistryFace = Pick<
+  WorkspaceRegistry,
+  'create' | 'resolveByPath'
+>
 
 const noGit: WorktreeListResult = { isGit: false, entries: [] }
 
@@ -441,7 +428,7 @@ export function createWorktreeRpcService(
     if (cached !== undefined) return cached
     const pending = ext()
       .resolveProject(path)
-      .catch((cause: unknown) => {
+      .catch((cause: Error) => {
         // 补点：解析失败按非 git 降级 = 假非 git 判定——留痕不静默
         warn(
           `[git-worktree] worktree-resolve-degraded：resolveProject 探测失败（fail-soft 按非 git 降级）：${path}：${String(cause)}`,
@@ -469,24 +456,19 @@ export function createWorktreeRpcService(
     if (memo !== undefined) return memo
     let header: { cwd?: string; parentSession?: string } = {}
     try {
-      const handle = (await deps.sessionPersistence?.open(
-        sessionId,
+      const handle = await deps.sessionPersistence?.open(
+        SessionId(sessionId),
         'read',
-      )) as
-        | {
-            header?: { cwd?: string; parentSession?: string }
-            close?: () => Promise<void>
-          }
-        | undefined
-      const cwd = handle?.header?.cwd
-      const parentSession = handle?.header?.parentSession
+      )
+      const cwd = handle?.header.cwd
+      const parentSession = handle?.header.parentSession
       header = {
         ...(typeof cwd === 'string' ? { cwd } : {}),
         ...(typeof parentSession === 'string' && parentSession !== ''
           ? { parentSession }
           : {}),
       }
-      await handle?.close?.()
+      await handle?.close()
     } catch (cause) {
       // 补点（diag-milestone-coverage）：头切片读失败 = cwd/parentSession 零注入——留痕前台
       // 触发与 seal 判定对该会话降级，非零影响 → warn 不静默（缓存空切片，单会话单条）。
@@ -586,7 +568,7 @@ export function createWorktreeRpcService(
         await (
           deps.ensureDirAcl ??
           ((p: string) => defaultEnsureDirAcl(p, undefined, deps.debugDiag))
-        )(path).catch((cause: unknown) => {
+        )(path).catch((cause: Error) => {
           warn(
             `[git-worktree] 预铸目录 ACL 补权失败（fail-soft——沙箱拒绝时走 diagnose 技能）：${String(cause)}`,
           )
@@ -771,7 +753,7 @@ export function createWorktreeRpcService(
         request.projectRoot,
         request.path,
         entry.branch,
-      ).catch((cause: unknown) => {
+      ).catch((cause: Error) => {
         // 补点：探测失败归 null 与无 upstream 同形——warn + degraded 显式化
         probeFailed = true
         warn(
@@ -786,7 +768,7 @@ export function createWorktreeRpcService(
       let branchesDegraded = false
       let defaultDegraded = false
       const [branches, fallback] = await Promise.all([
-        listBranchesImpl(request.projectRoot).catch((cause: unknown) => {
+        listBranchesImpl(request.projectRoot).catch((cause: Error) => {
           // 补点：假空集显式化——warn + degraded 标记
           branchesDegraded = true
           warn(
@@ -794,7 +776,7 @@ export function createWorktreeRpcService(
           )
           return [] as string[]
         }),
-        defaultBranchImpl(request.projectRoot).catch((cause: unknown) => {
+        defaultBranchImpl(request.projectRoot).catch((cause: Error) => {
           // 补点：假 main 显式化——warn + degraded 标记
           defaultDegraded = true
           warn(
@@ -821,7 +803,7 @@ export function createWorktreeRpcService(
       let statusDegraded = false
       let aheadDegraded = false
       const [status, entries, attachedSessions] = await Promise.all([
-        worktreeStatusImpl(request.path).catch((cause: unknown) => {
+        worktreeStatusImpl(request.path).catch((cause: Error) => {
           // 补点：假 0 显式化——warn + degraded 标记
           statusDegraded = true
           warn(
@@ -829,7 +811,7 @@ export function createWorktreeRpcService(
           )
           return { dirtyCount: 0 }
         }),
-        listRows(request.projectRoot).catch((cause: unknown) => {
+        listRows(request.projectRoot).catch((cause: Error) => {
           aheadDegraded = true
           warn(
             `[git-worktree] worktree-checks-degraded：worktree 清单读取失败（fail-soft 归空集）：${request.projectRoot}：${String(cause)}`,
@@ -850,7 +832,7 @@ export function createWorktreeRpcService(
           request.projectRoot,
           request.path,
           entry.branch,
-        ).catch((cause: unknown) => {
+        ).catch((cause: Error) => {
           // 补点：ahead 探测失败假 0 显式化
           aheadDegraded = true
           warn(
