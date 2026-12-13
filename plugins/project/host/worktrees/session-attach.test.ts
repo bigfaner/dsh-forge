@@ -8,13 +8,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { Context } from '@deepseek-ai/cordis'
+import { Context, type Plugin } from '@deepseek-ai/cordis'
 import * as jsonlPersistenceModule from '@deepseek-ai/dsh-session-persistence-jsonl'
-// 0.2.2-rc.1 起该包不再提供 default 导出——插件本体改为具名导出（name + apply）。
-const JsonlSessionPersistence = {
-  name: jsonlPersistenceModule.name,
-  apply: jsonlPersistenceModule.apply,
-}
 import {
   KNOWN_SESSION_EVENT_TYPES,
   SessionStore,
@@ -30,6 +25,7 @@ import {
   latestWorktreeBindEvent,
   readLatestWorktreeBind,
   registerWorktreeBindVocabulary,
+  type WorktreeBindData,
 } from './session-attach.js'
 
 let root: string
@@ -48,12 +44,15 @@ let store: SessionStore
 beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), 'git-worktree-bind-'))
   ctx = new Context()
-  await ctx.plugin(JsonlSessionPersistence as never, {
+  const jsonlPlugin: Plugin = {
+    name: jsonlPersistenceModule.name,
+    apply: jsonlPersistenceModule.apply,
+  }
+  await ctx.plugin(jsonlPlugin, {
     root,
     compression: 'none',
   })
-  persistence = (ctx as unknown as { sessionPersistence: typeof persistence })
-    .sessionPersistence
+  persistence = ctx.sessionPersistence
   store = new SessionStore(ctx)
   registerWorktreeBindVocabulary()
 })
@@ -131,7 +130,10 @@ describe('词表运行期注册（ignorable 分类的官方机制——#35 先�
   })
 
   it('appendWorktreeBind 调用即注册（未预注册的干净构建也安全）', () => {
-    const calls: Array<{ type: string; data: unknown }> = []
+    const calls: Array<{
+      type: typeof WORKTREE_BIND_EVENT_TYPE
+      data: WorktreeBindData
+    }> = []
     appendWorktreeBind(
       { append: (type, data) => void calls.push({ type, data }) },
       { worktreeName: 'wt-vocab', branch: 'feat/v' },
@@ -229,15 +231,18 @@ describe('读尾部留痕事件（branch 漂移警示数据源）', () => {
   })
 
   it('v3→v4 迁移兼容：plugin: 前缀形态的留痕事件读回可识别（迁移把未知事件 type 加 plugin: 前缀）', () => {
-    const migrated = [
-      {
-        type: `plugin:${WORKTREE_BIND_EVENT_TYPE}`,
-        seq: 0,
-        time: Date.now(),
-        data: { worktreeName: 'wt-m', branch: 'feat/m' },
-        ignorable: true,
-      },
-    ] as unknown as readonly SessionEvent[]
+    // 迁移后旧行 = 官方 SessionEventMap 外的历史日志载荷（JSON 往返取值，运行期逐字段校验）
+    const migrated = JSON.parse(
+      JSON.stringify([
+        {
+          type: `plugin:${WORKTREE_BIND_EVENT_TYPE}`,
+          seq: 0,
+          time: Date.now(),
+          data: { worktreeName: 'wt-m', branch: 'feat/m' },
+          ignorable: true,
+        },
+      ]),
+    ) as readonly SessionEvent[]
     expect(latestWorktreeBindEvent(migrated)).toEqual({
       seq: 0,
       worktreeName: 'wt-m',
@@ -261,14 +266,15 @@ describe('读尾部留痕事件（branch 漂移警示数据源）', () => {
   })
 
   it('载荷形状残缺（非字符串字段）不识别——他形不猜', () => {
-    const malformed = [
-      {
-        type: WORKTREE_BIND_EVENT_TYPE,
-        seq: 0,
-        time: Date.now(),
-        data: { worktreeName: 1, branch: 'b' },
-      },
-    ] as unknown as readonly SessionEvent[]
+    const malformed = JSON.parse(
+      JSON.stringify([
+        {
+          type: WORKTREE_BIND_EVENT_TYPE,
+          seq: 0,
+          data: { worktreeName: 1, branch: 'b' },
+        },
+      ]),
+    ) as readonly SessionEvent[]
     expect(latestWorktreeBindEvent(malformed)).toBeNull()
   })
 })

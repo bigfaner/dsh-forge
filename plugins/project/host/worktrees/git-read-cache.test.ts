@@ -535,7 +535,7 @@ describe('文件监听注册表', () => {
       recursive: boolean
       closed: boolean
       change(filename?: string): void
-      error(cause: unknown): void
+      error(cause: Error): void
     }[]
   } {
     const targets: { path: string; recursive: boolean }[] = []
@@ -544,7 +544,7 @@ describe('文件监听注册表', () => {
       recursive: boolean
       closed: boolean
       change(filename?: string): void
-      error(cause: unknown): void
+      error(cause: Error): void
     }[] = []
     const watch: PathWatcher = (path, recursive, onChange, onError) => {
       targets.push({ path, recursive })

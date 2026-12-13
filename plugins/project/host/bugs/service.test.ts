@@ -1241,7 +1241,7 @@ describe('findRecurrenceCandidates：归属列过滤 + 全史视野 + 最长祖�
     ): { container_slug: string | null; source_task_id: string | null } =>
       fx.domain.db
         .prepare<
-          unknown[],
+          [],
           { container_slug: string | null; source_task_id: string | null }
         >(`SELECT container_slug, source_task_id FROM ${fx.domain.tables.bugs} WHERE id = ?`)
         .get(id) as {
@@ -2152,7 +2152,7 @@ describe('resolveBug closed：close_kind/close_reason 校验 + duplicate_of 约�
     expect(fx.domain.repos.bugs.get(dup.bugId)?.duplicateOf).toBe(target.bugId)
     const changed = JSON.parse(
       fx.domain.repos.bugs.listRevisions(dup.bugId)[0]!.fieldsChangedJson,
-    ) as Record<string, unknown>
+    ) as { duplicateOf?: { before: string | null; after: string | null } }
     expect(changed.duplicateOf).toEqual({ before: null, after: target.bugId })
     // 目标后续 closed：指向目标的新 duplicate close 被拒（目标非 closed 约束）
     await s.resolveBug({
@@ -2252,7 +2252,7 @@ describe('resolveBug closed：close_kind/close_reason 校验 + duplicate_of 约�
     const s = fx.service
     const bug = await registerOpen(fx)
     // 人为使 bug_revisions 写入失败（实例方法覆写抛错——留痕写径故障注入）
-    const repo = fx.domain.repos.bugs as unknown as Record<string, unknown>
+    const repo = fx.domain.repos.bugs
     const original = repo.insertRevision
     repo.insertRevision = () => {
       throw new Error('revisions write failure')
@@ -2287,7 +2287,7 @@ describe('resolveBug closed：close_kind/close_reason 校验 + duplicate_of 约�
     const fx = makeFixture()
     const s = fx.service
     const bug = await registerOpen(fx, { suspected: 'auth.ts:88' })
-    const repo = fx.domain.repos.bugs as unknown as Record<string, unknown>
+    const repo = fx.domain.repos.bugs
     const original = repo.insertRevision
     repo.insertRevision = () => {
       throw new Error('revisions write failure')

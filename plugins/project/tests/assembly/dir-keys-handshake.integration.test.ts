@@ -25,6 +25,7 @@ import expertSquadPlugin, {
   DIR_KEYS_DECLARER,
   EXPERT_SQUAD_DIR_ENTRIES,
 } from '../../../expert-squad/host/index.js'
+import type { Context as CordisContext } from '@deepseek-ai/cordis'
 
 // worker spawn 替身（模块级 mock——进程外装配面；防 task-loop 全插件装配拉真 spawn）
 vi.mock('../../../task-loop/host/spawn/in-process-driver.js', () => ({
@@ -79,9 +80,20 @@ function initGitWs(label: string): string {
   return ws
 }
 
-type ToolDef = {
+interface ToolDef {
   readonly name: string
-  execute: (a: unknown, e: unknown) => Promise<unknown>
+  execute(
+    args: Record<string, never>,
+    env: { agent: { session: { id: string; header?: { cwd?: string } } } },
+  ): Promise<ForgeDirsOutput>
+}
+
+interface ForgeDirsOutput {
+  readonly paths: readonly { readonly dirKey: string }[]
+}
+
+interface FiberDispose {
+  dispose(): Promise<void> | void
 }
 
 /** 声明方清单（键 = 观察断言的目录键全集——四声明方 + 基座 + project 内置） */
@@ -100,7 +112,7 @@ async function mount(order: 'declarers-first' | 'consumer-first'): Promise<{
   ws: string
   forgeDirs: ToolDef
   dispose: () => Promise<void>
-  specFiber: { dispose(): unknown }
+  specFiber: FiberDispose
   remountSpec: () => Promise<void>
 }> {
   const ws = initGitWs(order)
@@ -138,7 +150,7 @@ async function mount(order: 'declarers-first' | 'consumer-first'): Promise<{
     resolve('./plugins/spec/node_modules/@deepseek-ai/cordis/lib/index.js'),
   )
   const { Context } = (await import(cordisUrl)) as {
-    Context: new () => Record<string, any>
+    Context: new () => CordisContext
   }
   const rootCtx = new Context()
   const registered: ToolDef[] = []
@@ -168,7 +180,7 @@ async function mount(order: 'declarers-first' | 'consumer-first'): Promise<{
   rootCtx.reflect.provide('agentPresets', {})
   rootCtx.reflect.provide('commands', {
     layers: {},
-    register(this: { layers?: unknown }) {
+    register(this: { layers?: Record<string, never> }) {
       if (this.layers === undefined) throw new TypeError('receiver lost')
       return () => {}
     },
@@ -177,33 +189,30 @@ async function mount(order: 'declarers-first' | 'consumer-first'): Promise<{
     home: join(specHome, 'home'),
     dbFile: join(specHome, 'spec.db'),
   }
-  const specFiberUnknown = rootCtx.plugin(specPlugin as never, specConfig)
-  const loopFiber = rootCtx.plugin(taskLoopPlugin as never, {
+  const specFiberUnknown = rootCtx.plugin(specPlugin, specConfig)
+  const loopFiber = rootCtx.plugin(taskLoopPlugin, {
     home: loopHome,
     dbFile: ':memory:',
   })
-  const knFiber = rootCtx.plugin(knowledgePlugin as never, {
+  const knFiber = rootCtx.plugin(knowledgePlugin, {
     dbFile: join(knHome, 'knowledge.db'),
   })
-  const esFiber = rootCtx.plugin(
-    expertSquadPlugin as never,
-    {
-      name: 'expert-squad',
-    } as never,
-  )
+  const esFiber = rootCtx.plugin(expertSquadPlugin, {
+    name: 'expert-squad',
+  })
   const declarerFibers = [specFiberUnknown, loopFiber, knFiber, esFiber]
   const projectConfig = { home, forgeHome: join(home, 'forge') }
   const projectFiber =
     order === 'declarers-first'
       ? null
-      : (rootCtx.plugin(projectPlugin as never, projectConfig) as never)
+      : rootCtx.plugin(projectPlugin, projectConfig)
   await Promise.all([
     ...declarerFibers,
     ...(projectFiber ? [projectFiber] : []),
   ])
   const consumerFiber =
     order === 'declarers-first'
-      ? (rootCtx.plugin(projectPlugin as never, projectConfig) as never)
+      ? rootCtx.plugin(projectPlugin, projectConfig)
       : projectFiber
   if (order === 'declarers-first') await consumerFiber
   await new Promise((r) => setTimeout(r, 0))
@@ -216,9 +225,9 @@ async function mount(order: 'declarers-first' | 'consumer-first'): Promise<{
     dispose: async () => {
       await rootCtx.dispose?.()
     },
-    specFiber: specFiberUnknown as { dispose(): unknown },
+    specFiber: specFiberUnknown as FiberDispose,
     remountSpec: async () => {
-      const fiber = rootCtx.plugin(specPlugin as never, specConfig)
+      const fiber = rootCtx.plugin(specPlugin, specConfig)
       await fiber
       await new Promise((r) => setTimeout(r, 0))
     },
@@ -227,10 +236,10 @@ async function mount(order: 'declarers-first' | 'consumer-first'): Promise<{
 
 /** forge_dirs 全量清单（真实 execute——projectId 直配种入 main 行） */
 async function listDirs(forgeDirs: ToolDef, ws: string): Promise<string[]> {
-  const value = (await forgeDirs.execute(
+  const value = await forgeDirs.execute(
     {},
     { agent: { session: { id: 's-1', header: { cwd: ws } } } },
-  )) as { paths: { dirKey: string }[] }
+  )
   return value.paths.map((p) => p.dirKey)
 }
 

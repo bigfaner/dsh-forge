@@ -13,8 +13,11 @@ import { join } from 'node:path'
 import { FORGE_DIR_SEGMENT } from '@dsh-forge/lib-api/forge-dir-segments'
 import type { ForgeDirDeclaration } from '@dsh-forge/lib-path'
 import { workspacePartitionsOf, type DirKeysPullDiagFace } from './anchors.js'
+export type { DirCommandFollowupMessage, DirCommandInvocation } from './init.js'
 import {
   declaredDeclarationsOf,
+  type DirCommandFollowupMessage,
+  type DirCommandFollowupTarget,
   type DirCommandInvocation,
   type DirCommandResult,
   type ForgeDirsCommandDeps,
@@ -208,9 +211,15 @@ export function formatAuditPayload(diff: DirAuditDiff): string {
 /** handler 依赖（followup 目标解析三段 + 声明缝——/run-dag-tasks 同径装配） */
 export interface ForgeDirAuditDeps extends ForgeDirsCommandDeps {
   /** agentsRegistry 活根解析（缺席 = 退回 ctx.parent fallback） */
-  readonly resolveAgent?: (ownerSessionId: string) => unknown
+  readonly resolveAgent?:
+    | ((ownerSessionId: string) => DirCommandFollowupTarget | undefined)
+    | undefined
   /** 未进入会话激活面（host sessionController.resolveAgent——缺席 = 跳过激活步） */
-  readonly enterAgent?: (ownerSessionId: string) => Promise<unknown>
+  readonly enterAgent?:
+    | ((
+        ownerSessionId: string,
+      ) => Promise<DirCommandFollowupTarget | undefined>)
+    | undefined
   /** 诊断发射缝（装配期注入闭包——提交 fail-soft 告警；缺席 = 零发射，不直落 console） */
   readonly diag?: (payload: {
     readonly level: 'warn'
@@ -219,11 +228,13 @@ export interface ForgeDirAuditDeps extends ForgeDirsCommandDeps {
     readonly sessionId?: string
   }) => void
   /** 指令行消息构造缝（装配期注入——缺席 = 纯 user 消息兜底形态） */
-  readonly commandMessage?: (text: string) => unknown
+  readonly commandMessage?:
+    | ((text: string) => DirCommandFollowupMessage)
+    | undefined
 }
 
 /** 指令行消息兜底形态（纯 user 消息——装配缝缺席时的最小承载） */
-function defaultCommandMessage(text: string): unknown {
+function defaultCommandMessage(text: string): DirCommandFollowupMessage {
   return { role: 'user', content: [{ type: 'text', text }] }
 }
 
@@ -255,7 +266,7 @@ export function createForgeDirAuditHandler(
 
     // ② 差异载荷提交会话 agent 恰一个分析回合（followup 同径——先激活再提交，绑定调用）
     const sessionId = agent.session.id
-    let target: unknown = agent
+    let target: DirCommandFollowupTarget | undefined = agent
     try {
       const activated =
         deps.enterAgent !== undefined
@@ -274,10 +285,7 @@ export function createForgeDirAuditHandler(
         sessionId,
       })
     }
-    const followup = (
-      target as { followup?: (message: unknown) => void } | undefined
-    )?.followup
-    if (typeof followup !== 'function') {
+    if (target?.followup === undefined) {
       return {
         kind: 'error',
         text: `目录审计发现差异但 followup 面缺席，分析回合未提交。缺失分区 ${diff.missingPartitions.length}、越位目录 ${diff.misplacedDirs.length}、游离散件 ${diff.strayFiles.length}——请在该会话发送任意消息后重试 /${FORGE_DIR_AUDIT_NAME}`,
@@ -287,7 +295,7 @@ export function createForgeDirAuditHandler(
       // 接收者绑定调用（bug 25ecb14d / run-dag-tasks 1.21 同源定罪：先取方法再裸调把类
       // 方法从接收者上剥离，内件 `this` = undefined 即抛 `undefined.send`）——恒以
       // `target.followup(message)` 形态提交，与 commitDispatchLine 同形。
-      ;(target as { followup: (message: unknown) => void }).followup(
+      target.followup(
         (deps.commandMessage ?? defaultCommandMessage)(
           formatAuditPayload(diff),
         ),

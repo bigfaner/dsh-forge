@@ -29,6 +29,7 @@ import type {
   WorktreeListRequest,
   WorktreeSealRequest,
 } from '@dsh-forge/lib-api/dto/worktree'
+import type { SessionHandle } from '@deepseek-ai/dsh-session-persistence'
 import { SessionSealedError } from './seal-guard.js'
 import {
   createWorktreeRpcService,
@@ -74,8 +75,17 @@ const fakeExt = {
   }),
 }
 
+/** 留痕事件行夹具形状（官方 SessionEvent 结构子集——type 侧含测试私有的 attach 行） */
+interface FixtureEventRow {
+  readonly type: string
+  readonly seq: number
+  readonly data:
+    | { worktreePath: string; branch: string }
+    | { worktreeName: string; branch: string }
+}
+
 /** 挂靠事件构造（跨 describe 共享——留痕/孤儿测试区共用） */
-const attachEvent = (path: string) => [
+const attachEvent = (path: string): readonly FixtureEventRow[] => [
   {
     type: 'forge/worktree-attach',
     seq: 0,
@@ -89,42 +99,42 @@ const WT_A = 'C:/repo/.forge/worktrees/wt-a'
  *  （sessionId → SessionHeader 消费切片：cwd + parentSession 选填）；opts.countOpens = open
  *  调用计数器（G7② 性能钉：非 git 判读零日志读）。 */
 function fakePersistence(
-  events: Record<string, readonly unknown[]>,
+  events: Record<string, readonly FixtureEventRow[]>,
   headers: Record<
     string,
     { cwd: string; agentPreset?: string; parentSession?: string }
   > = {},
   countOpens?: { value: number },
 ) {
-  const appended: Array<{ id: string; events: readonly unknown[] }> = []
+  const appended: Array<{ id: string; events: readonly FixtureEventRow[] }> = []
   const closedFor: Record<string, boolean> = {}
-  const makeHandle = (id: string, access: 'read' | 'write') => ({
-    header: headers[id],
-    read: async () => ({ events: events[id] ?? [] }),
-    append: async (batch: readonly unknown[]) => {
-      if (access !== 'write') throw new Error('read-only handle')
-      appended.push({ id, events: batch })
-    },
-    flush: async () => {},
-    close: async () => {
-      closedFor[`${id}:${access}`] = true
-    },
-  })
-  const persistence = {
-    open: (async (id: string, access: 'read' | 'write') => {
+  const makeHandle = (id: string, access: 'read' | 'write') =>
+    ({
+      header: headers[id],
+      read: async () => ({ events: events[id] ?? [] }),
+      append: async (batch: readonly FixtureEventRow[]) => {
+        if (access !== 'write') throw new Error('read-only handle')
+        appended.push({ id, events: batch })
+      },
+      flush: async () => {},
+      close: async () => {
+        closedFor[`${id}:${access}`] = true
+      },
+    }) as SessionHandle
+  const persistence: SessionPersistenceFace = {
+    open: async (id, access) => {
       if (countOpens !== undefined) countOpens.value += 1
-      return makeHandle(id, access)
-    }) as SessionPersistenceFace['open'],
-    // 官方 SessionPersistence.list 返回 SessionPersistenceSnapshot[]（header.id）
-    list: (async () =>
-      Object.keys(events).map((id) => ({ header: { id } }))) as never,
-  } as unknown as SessionPersistenceFace
+      return makeHandle(String(id), access)
+    },
+  }
   return { persistence, appended, closedFor, events }
 }
 
 function fakeController() {
-  const prompts: Array<unknown> = []
-  const promptSignals: Array<unknown> = []
+  type PromptRequest = Parameters<SessionControllerFace['prompt']>[0]
+  type PromptSource = Parameters<SessionControllerFace['prompt']>[1]
+  const prompts: PromptRequest[] = []
+  const promptSignals: PromptSource[] = []
   const controller: SessionControllerFace = {
     prompt: async (request, signal) => {
       prompts.push(request)
@@ -609,9 +619,14 @@ describe('forge/worktree-bind 留痕（session/created 监听 append + 惰性补
   /** 留痕装配桩：session/created 处理器捕获 + 活会话表驱动（append 面 = Session.append 切片） */
   function bindRig(input: {
     headers?: Record<string, { cwd: string }>
-    append?: (type: string, data: unknown) => void
+    append?: (
+      type: Parameters<LiveSessionFace['append']>[0],
+      data: Parameters<LiveSessionFace['append']>[1],
+    ) => void
   }) {
-    const appended: Array<{ type: string; data: unknown }> = []
+    type AppendCallType = Parameters<LiveSessionFace['append']>[0] | '__diag__'
+    type AppendCallData = Parameters<LiveSessionFace['append']>[1] | string
+    const appended: Array<{ type: AppendCallType; data: AppendCallData }> = []
     const live = new Map<string, LiveSessionFace | undefined>()
     let createdHandler: ((sessionId: string) => void) | undefined
     const service = createWorktreeRpcService({
@@ -1873,7 +1888,7 @@ describe('清单监听生产接线与诊断缝', () => {
   it('监听退回：warn 缝收到 info 行、退回后绕缓存每次直读、全程零 console 直落', async () => {
     const consoleSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {
-      const errors: Array<(cause: unknown) => void> = []
+      const errors: Array<(cause: Error) => void> = []
       const warns: string[] = []
       const debugs: string[] = []
       const service = createWorktreeRpcService({

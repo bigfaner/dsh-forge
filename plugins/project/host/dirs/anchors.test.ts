@@ -18,10 +18,31 @@ import {
   mergeDeclarations,
   resolveDeclaredDirs,
   workspacePartitionsOf,
+  type DirKeyDeclaredValue,
+  type DirKeyEntryRecord,
   type DirKeysPullDiagFace,
   type ReflectDeclarePullFace,
 } from './anchors.js'
 import { PROJECT_DIR_ENTRIES, PROJECT_DIR_KEYS } from './project-entries.js'
+
+const entryFixture = (value: {
+  description: string
+  deps: readonly string[]
+  params?: readonly ('slug' | 'localId')[]
+  resolve: (
+    deps: Record<string, string>,
+    params: Record<string, string>,
+  ) => string
+}): ForgeDirDeclaration['entries'][keyof ForgeDirs] =>
+  value as ForgeDirDeclaration['entries'][keyof ForgeDirs]
+
+const malformedEntry = (
+  description: string,
+  resolve: number,
+): DirKeyEntryRecord =>
+  JSON.parse(
+    JSON.stringify({ description, deps: ['workspaceRoot'], resolve }),
+  ) as DirKeyEntryRecord
 
 const WS = 'Z:\\ws\\proj'
 const SOURCES: ForgeDirSources = {
@@ -58,7 +79,7 @@ function diagSpy(): {
   return Object.assign(face, {
     calls,
     messages: (): readonly string[] => calls.map((c) => c.message),
-  }) as never
+  })
 }
 
 describe('内置声明（lib/path 基座 + project 条目）', () => {
@@ -112,11 +133,11 @@ describe('内置声明（lib/path 基座 + project 条目）', () => {
     const orphan: ForgeDirDeclaration = {
       source: 'dirKeys.orphan',
       entries: {
-        'orphan.key': {
+        'orphan.key': entryFixture({
           description: 'x',
-          deps: ['forge.home', 'missing.dep'] as never,
+          deps: ['forge.home', 'missing.dep'],
           resolve: () => 'x',
-        },
+        }),
       },
     }
     expect(() =>
@@ -128,7 +149,11 @@ describe('内置声明（lib/path 基座 + project 条目）', () => {
     ): ForgeDirDeclaration => ({
       source: name,
       entries: {
-        [name]: { description: 'x', deps: deps as never, resolve: () => 'x' },
+        [name]: entryFixture({
+          description: 'x',
+          deps: deps,
+          resolve: () => 'x',
+        }),
       },
     })
     expect(() =>
@@ -158,8 +183,8 @@ describe('内置声明（lib/path 基座 + project 条目）', () => {
 
 describe('dirKeys.* 反向拉取缝（collectDeclaredDirKeys——消费点现查）', () => {
   const reflectOf = (
-    props: Record<string, unknown>,
-    get?: (name: string) => unknown,
+    props: Record<string, DirKeyDeclaredValue>,
+    get?: (name: string) => DirKeyDeclaredValue,
   ): ReflectDeclarePullFace => ({
     props,
     get: get ?? ((name: string) => props[name]),
@@ -195,7 +220,7 @@ describe('dirKeys.* 反向拉取缝（collectDeclaredDirKeys——消费点现�
         'dirKeys.knowledge': {
           'forge.custom': knowledgeRootEntry, // 保留名
           nodot: knowledgeRootEntry, // 无前缀
-          'bad.resolve': { ...knowledgeRootEntry, resolve: 42 }, // resolve 非函数
+          'bad.resolve': malformedEntry(knowledgeRootEntry.description, 42),
           'knowledge.global': {
             description: '全局知识库目录',
             deps: ['forge.home'],
@@ -280,11 +305,11 @@ describe('工作区分区派生（workspacePartitionsOf——init/audit 键表�
     const broken: ForgeDirDeclaration = {
       source: 'dirKeys.broken',
       entries: {
-        'broken.key': {
+        'broken.key': entryFixture({
           description: 'x',
-          deps: ['missing.dep'] as never,
+          deps: ['missing.dep'],
           resolve: () => 'x',
-        },
+        }),
       },
     }
     const onDiag = diagSpy()

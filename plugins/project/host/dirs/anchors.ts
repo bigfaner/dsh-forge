@@ -55,12 +55,20 @@ export const FORGE_DIRS_BASE_DECLARATION: ForgeDirDeclaration = {
  */
 export const DECLARED_DIR_KEYS_PREFIX = 'dirKeys.'
 
+export type DirKeyEntryRecord = Record<
+  string,
+  ForgeDirEntry<readonly never[], readonly never[]>
+>
+
+export type DirKeyDeclaredValue = // dirKeys.* 取值全集（运行期未定形——取值侧 typeof 分流）
+  DirKeyEntryRecord | string | number | boolean | null | undefined
+
 /** cordis reflect 面消费子面（反向拉取缝——props 枚举约定名 + get 取值） */
 export interface ReflectDeclarePullFace {
   /** 已声明服务名表（ReflectService.props——根级单例，含全部已声明属性名） */
-  readonly props?: Readonly<Record<string, unknown>>
+  readonly props?: Readonly<Record<string, DirKeyDeclaredValue>>
   /** 按名取服务值（未隔离名解析至根 scope 实现） */
-  get(name: string): unknown
+  get(name: string): DirKeyDeclaredValue
 }
 
 /**
@@ -105,7 +113,7 @@ export function collectDeclaredDirKeys(
   for (const name of Object.keys(props)) {
     if (!name.startsWith(DECLARED_DIR_KEYS_PREFIX)) continue
     conventionNames += 1
-    let value: unknown
+    let value: DirKeyDeclaredValue
     try {
       value = reflect?.get(name)
     } catch (error) {
@@ -124,13 +132,8 @@ export function collectDeclaredDirKeys(
       })
       continue
     }
-    const entries: Record<
-      string,
-      ForgeDirEntry<readonly never[], readonly never[]>
-    > = {}
-    for (const [key, entry] of Object.entries(
-      value as Record<string, unknown>,
-    )) {
+    const entries: DirKeyEntryRecord = {}
+    for (const [key, entry] of Object.entries(value)) {
       const shapeError = dirKeyEntryShapeError(key, entry)
       if (shapeError !== undefined) {
         onDiag?.({
@@ -140,7 +143,7 @@ export function collectDeclaredDirKeys(
         })
         continue
       }
-      entries[key] = entry as ForgeDirEntry<readonly never[], readonly never[]>
+      entries[key] = entry
     }
     if (Object.keys(entries).length > 0)
       collected.push({ source: name, entries })
@@ -179,9 +182,8 @@ export function declaredEntryOf(
   key: string,
 ): ForgeDirEntry<readonly never[], readonly never[]> | undefined {
   for (const declaration of declarations) {
-    const entry = (declaration.entries as Record<string, unknown>)[key]
-    if (entry !== undefined)
-      return entry as ForgeDirEntry<readonly never[], readonly never[]>
+    const entry = (declaration.entries as DirKeyEntryRecord)[key]
+    if (entry !== undefined) return entry
   }
   return undefined
 }

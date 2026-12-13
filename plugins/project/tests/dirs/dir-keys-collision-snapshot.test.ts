@@ -12,6 +12,8 @@ import {
   declaredEntryOf,
   mergeDeclarations,
   resolveDeclaredDirs,
+  type DirKeyDeclaredValue,
+  type DirKeyEntryRecord,
   type ReflectDeclarePullFace,
 } from '../../host/dirs/anchors.js'
 import { createDirKeysTable } from '../../host/dirs/dir-keys-table.js'
@@ -32,8 +34,14 @@ function okEntry(label: string): {
   }
 }
 
+const entriesOf = (
+  entries: Record<string, ReturnType<typeof okEntry>>,
+): DirKeyEntryRecord => entries as DirKeyEntryRecord
+
 /** 约定名集合 → 宿主 reflect 面替身（props 枚举 + get 取值——拉取缝消费形） */
-function reflectOf(props: Record<string, unknown>): ReflectDeclarePullFace {
+function reflectOf(
+  props: Record<string, DirKeyDeclaredValue>,
+): ReflectDeclarePullFace {
   return {
     props,
     get: (name: string) => props[name],
@@ -48,8 +56,11 @@ describe('dirKeys 撞名行为快照（改前对照物——M2 批 0）', () => 
     const entryB = okEntry('beta')
     const pulled = collectDeclaredDirKeys(
       reflectOf({
-        'dirKeys.alpha': { 'alpha.dir': entryA, 'shared.key': entryA },
-        'dirKeys.beta': { 'shared.key': entryB },
+        'dirKeys.alpha': entriesOf({
+          'alpha.dir': entryA,
+          'shared.key': entryA,
+        }),
+        'dirKeys.beta': entriesOf({ 'shared.key': entryB }),
       }),
     )
     // 合并产物 = 两条声明原样收集（各自 source 与条目对象不变）
@@ -57,12 +68,8 @@ describe('dirKeys 撞名行为快照（改前对照物——M2 批 0）', () => 
       'dirKeys.alpha',
       'dirKeys.beta',
     ])
-    expect((pulled[0]!.entries as Record<string, unknown>)['shared.key']).toBe(
-      entryA,
-    )
-    expect((pulled[1]!.entries as Record<string, unknown>)['shared.key']).toBe(
-      entryB,
-    )
+    expect((pulled[0]!.entries as DirKeyEntryRecord)['shared.key']).toBe(entryA)
+    expect((pulled[1]!.entries as DirKeyEntryRecord)['shared.key']).toBe(entryB)
     // 解析期撞名 = 报错点名两个声明方（拒绝取先到者——bug 32532117）
     let message = ''
     try {
@@ -80,21 +87,21 @@ describe('dirKeys 撞名行为快照（改前对照物——M2 批 0）', () => 
     const second = okEntry('v2')
     // 第一次枚举 = 旧值
     const pulledFirst = collectDeclaredDirKeys(
-      reflectOf({ 'dirKeys.alpha': { 'alpha.dir': first } }),
+      reflectOf({ 'dirKeys.alpha': entriesOf({ 'alpha.dir': first }) }),
     )
-    expect(
-      (pulledFirst[0]!.entries as Record<string, unknown>)['alpha.dir'],
-    ).toBe(first)
+    expect((pulledFirst[0]!.entries as DirKeyEntryRecord)['alpha.dir']).toBe(
+      first,
+    )
     // 同方重声明（reflect.provide 同名覆盖）后再枚举 = 新值，零残留
     const pulledSecond = collectDeclaredDirKeys(
-      reflectOf({ 'dirKeys.alpha': { 'alpha.dir': second } }),
+      reflectOf({ 'dirKeys.alpha': entriesOf({ 'alpha.dir': second }) }),
     )
     expect(pulledSecond.map((d) => d.source)).toEqual(['dirKeys.alpha'])
+    expect((pulledSecond[0]!.entries as DirKeyEntryRecord)['alpha.dir']).toBe(
+      second,
+    )
     expect(
-      (pulledSecond[0]!.entries as Record<string, unknown>)['alpha.dir'],
-    ).toBe(second)
-    expect(
-      (pulledSecond[0]!.entries as Record<string, unknown>)['alpha.dir'],
+      (pulledSecond[0]!.entries as DirKeyEntryRecord)['alpha.dir'],
     ).not.toBe(first)
   })
 
@@ -103,8 +110,8 @@ describe('dirKeys 撞名行为快照（改前对照物——M2 批 0）', () => 
     const entryB = okEntry('beta')
     const pulled = collectDeclaredDirKeys(
       reflectOf({
-        'dirKeys.alpha': { 'alpha.dir': entryA },
-        'dirKeys.beta': { 'beta.dir': entryB },
+        'dirKeys.alpha': entriesOf({ 'alpha.dir': entryA }),
+        'dirKeys.beta': entriesOf({ 'beta.dir': entryB }),
       }),
     )
     const merged = mergeDeclarations(pulled)
@@ -127,7 +134,9 @@ describe('dirKeys 撞名行为快照（改前对照物——M2 批 0）', () => 
 describe('dirKeys 声明表（M2 §5.1——键 = 声明方名，事件接线归任务 13）', () => {
   it('事件接管前快照 = 注入的默认声明源（本任务默认接现有枚举结果——行为保持）', () => {
     const pulled = collectDeclaredDirKeys(
-      reflectOf({ 'dirKeys.alpha': { 'alpha.dir': okEntry('alpha') } }),
+      reflectOf({
+        'dirKeys.alpha': entriesOf({ 'alpha.dir': okEntry('alpha') }),
+      }),
     )
     const table = createDirKeysTable({ declarations: () => pulled })
     expect(table.snapshot()).toEqual(pulled)
@@ -143,7 +152,7 @@ describe('dirKeys 声明表（M2 §5.1——键 = 声明方名，事件接线归
     const rows = table.snapshot()
     expect(rows.map((d) => d.source)).toEqual(['dirKeys.alpha', 'dirKeys.beta'])
     expect(
-      (rows[0]!.entries as Record<string, unknown>)['alpha.dir']!.description,
+      (rows[0]!.entries as DirKeyEntryRecord)['alpha.dir']!.description,
     ).toContain('v2')
     // 撤回删行；无此行 = 幂等 no-op
     table.withdraw('dirKeys.alpha')
@@ -153,7 +162,9 @@ describe('dirKeys 声明表（M2 §5.1——键 = 声明方名，事件接线归
 
   it('首条事件落地即接管：枚举默认源不再参与（撞名两方各行原样收集——不取先到者）', () => {
     const fallback = collectDeclaredDirKeys(
-      reflectOf({ 'dirKeys.fallback': { 'fallback.dir': okEntry('f') } }),
+      reflectOf({
+        'dirKeys.fallback': entriesOf({ 'fallback.dir': okEntry('f') }),
+      }),
     )
     const table = createDirKeysTable({ declarations: () => fallback })
     table.declare('dirKeys.alpha', { 'shared.key': okEntry('alpha') })

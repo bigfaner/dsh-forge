@@ -16,10 +16,22 @@ import {
   type ReflectDeclarePullFace,
 } from './anchors.js'
 
+export interface DirCommandFollowupMessage {
+  readonly role: string
+  readonly content: readonly {
+    readonly type: string
+    readonly text?: string
+  }[]
+}
+
+export interface DirCommandFollowupTarget {
+  followup?(message: DirCommandFollowupMessage): void
+}
+
 /** 指令调用入参（官方 CommandInvocation 消费子面——结构窄面：敲指令会话身份 + 指令名后原文） */
 export interface DirCommandInvocation {
-  /** 敲指令会话（官方 Agent 结构子面：session.header.cwd = 工作区根正读位） */
-  readonly agent: {
+  /** 敲指令会话（官方 Agent 结构子面：session.header.cwd = 工作区根正读位；followup 分析回合提交位） */
+  readonly agent: DirCommandFollowupTarget & {
     readonly session: {
       readonly id: string
       readonly header?: { readonly cwd?: string }

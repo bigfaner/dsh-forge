@@ -123,7 +123,7 @@ export function readWorktreeList(
         listCache.set(key, { entries, fetchedAt: now() })
       return entries
     },
-    (cause: unknown) => {
+    (cause: Error) => {
       if (inFlight.get(key) === request) inFlight.delete(key) // 失败不写缓存——下次读取重新执行
       throw cause
     },
@@ -191,7 +191,7 @@ export type PathWatcher = (
   path: string,
   recursive: boolean,
   onChange: (filename: string | undefined) => void,
-  onError: (cause: unknown) => void,
+  onError: (cause: Error) => void,
 ) => PathWatchHandle
 
 /** 路径存在性探测（注入缝——worktrees/ 等缺席即跳过，不挂必错目标） */
@@ -225,7 +225,7 @@ const defaultResolveCommonDir: GitCommonDirResolver = (projectRoot) => {
   const key = normalizePathForCompare(projectRoot)
   let pending = commonDirMemo.get(key)
   if (pending === undefined) {
-    pending = commonDirAnchor(projectRoot).catch((cause: unknown) => {
+    pending = commonDirAnchor(projectRoot).catch((cause: Error) => {
       commonDirMemo.delete(key)
       throw cause
     })
@@ -332,12 +332,12 @@ async function setupWatcher(
             if (target.accept(filename))
               invalidateWorktreeList(projectRoot, { diag })
           },
-          (cause: unknown) => retireWatcher(key, projectRoot, diag, cause),
+          (cause: Error) => retireWatcher(key, projectRoot, diag, cause),
         ),
       )
     }
   } catch (cause) {
-    retireWatcher(key, projectRoot, diag, cause)
+    retireWatcher(key, projectRoot, diag, cause as Error)
   }
 }
 
@@ -350,7 +350,7 @@ function retireWatcher(
   key: string,
   projectRoot: string,
   diag: WorktreeListDiag,
-  cause: unknown,
+  cause: Error,
 ): void {
   const entry = watchRegistry.get(key)
   if (entry === undefined) return // 已退回或已关闭——迟到 error 事件静默
@@ -477,7 +477,7 @@ export function readAheadBehind(
       }
       return counts
     },
-    (cause: unknown) => {
+    (cause: Error) => {
       if (aheadBehindInFlight.get(compositeKey) === request)
         aheadBehindInFlight.delete(compositeKey) // 失败不写缓存——下次读取重新探测
       throw cause

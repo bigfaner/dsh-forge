@@ -84,7 +84,7 @@ export function isLegacyWindowDb(file: string): boolean {
   try {
     const tables = new Set(
       db
-        .prepare<unknown[], { name: string }>(
+        .prepare<[], { name: string }>(
           `SELECT name FROM sqlite_master WHERE type='table'`,
         )
         .all()
@@ -101,7 +101,7 @@ export function isLegacyWindowDb(file: string): boolean {
     if (!columns.includes('domain')) return true
     const row = db
       .prepare<
-        unknown[],
+        [],
         { v: number | null }
       >(`SELECT MAX(version) AS v FROM schema_meta WHERE domain = ?`)
       .get(PROJECT_DB_SCHEMA_DOMAIN)

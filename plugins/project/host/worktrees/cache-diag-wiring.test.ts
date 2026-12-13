@@ -11,9 +11,18 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { assembleProjectHostSide } from '../assembly/host-side.js'
 import { PROJECT_SEAM_KEYS } from '../assembly/seams.js'
 import type { ProjectPortsSnapshot } from '@dsh-forge/lib-api/plugin-events'
-import { FORGE_PROJECT_PORTS_QUERY } from '@dsh-forge/lib-api/plugin-events'
+import {
+  FORGE_PROJECT_PORTS_QUERY,
+  type PluginEventOn,
+} from '@dsh-forge/lib-api/plugin-events'
+import { type DiagEventPayload } from '@dsh-forge/lib-diag'
 import { createDefaultExtensionPoints } from './extension-points.js'
 import projectPlugin from '../index.js'
+import type { ProjectAssemblyCtx } from '../../tests/support/assembly-ctx.js'
+import type { GitWorktreeServiceFace } from './index.js'
+import type { WorktreeIdentityAssembly } from '../assembly/worktree-identity.js'
+
+type QueryHandler = Parameters<PluginEventOn>[1]
 
 const run = promisify(execFile)
 
@@ -64,24 +73,39 @@ afterAll(() => {
   }
 })
 
+interface WiringEvent {
+  event: string
+  level?: string
+  message?: string
+}
+
+type WiringProvided = WorktreeIdentityAssembly | GitWorktreeServiceFace
+
 /** typed emit 收集器 + reflect 缝 + workspaceRegistry 具名服务的装配态 ctx；
  *  on 捕获 project-ports-query 查询监听（M2 五缝消费面）。 */
 function wiringCtx(): {
-  ctx: Record<string, unknown>
+  ctx: ProjectAssemblyCtx
   portsOf: () => ProjectPortsSnapshot
-  events: Array<Record<string, unknown>>
+  events: WiringEvent[]
 } {
-  const events: Array<Record<string, unknown>> = []
-  const provided = new Map<string, () => unknown>()
-  const queryListeners: ((payload: unknown) => unknown)[] = []
+  const events: WiringEvent[] = []
+  const provided = new Map<string, WiringProvided>()
+  const queryListeners: QueryHandler[] = []
   const registry = new Map<
     string,
     { id: string; path: string; title: string }
   >()
   let seq = 0
-  const ctx: Record<string, unknown> = {
-    emit: (event: string, payload: unknown) => {
-      events.push({ event, ...(payload as Record<string, unknown>) })
+  const provide = (name: string, value?: WiringProvided): void => {
+    if (value !== undefined) provided.set(name, value)
+  }
+  const on: PluginEventOn = (event, handler) => {
+    if (event === FORGE_PROJECT_PORTS_QUERY) queryListeners.push(handler)
+    return () => undefined
+  }
+  const ctx: ProjectAssemblyCtx = Object.assign({} as ProjectAssemblyCtx, {
+    emit: (event: string, payload: DiagEventPayload) => {
+      events.push({ event, ...payload })
     },
     workspaceRegistry: {
       list: async () => [...registry.values()],
@@ -100,24 +124,15 @@ function wiringCtx(): {
         [...registry.values()].find((w) => w.path === path),
     },
     reflect: {
-      provide: (name: string, value?: unknown) => {
-        provided.set(name, value as () => unknown)
-      },
+      provide,
       get: (name: string) => provided.get(name),
     },
     // 官方 provide 面 + ctx.get 混入面（gitWorktree 能力/identity 自注入共消费，与 reflect 缝共存储）
-    provide(name: string, value?: unknown) {
-      provided.set(name, value as () => unknown)
-    },
+    provide,
     // 官方 ctx.get 混入面（typed 服务现查——dshHomePath/gitWorktree 能力取法同形）
-    get(name: string) {
-      return provided.get(name)
-    },
-    on: (event: string, listener: (payload: unknown) => unknown) => {
-      if (event === FORGE_PROJECT_PORTS_QUERY) queryListeners.push(listener)
-      return () => undefined
-    },
-  }
+    get: (name: string) => provided.get(name),
+    on,
+  })
   return {
     ctx,
     events,
@@ -130,13 +145,11 @@ function wiringCtx(): {
   }
 }
 
-const waitCapability = async (ctx: unknown): Promise<unknown> => {
+const waitCapability = async (ctx: ProjectAssemblyCtx): Promise<void> => {
   const deadline = Date.now() + 15_000
   for (;;) {
-    const cap = (
-      ctx as { reflect?: { get?(name: string): unknown } }
-    ).reflect?.get?.('gitWorktree')
-    if (cap !== undefined) return cap
+    const cap = ctx.reflect.get('gitWorktree')
+    if (cap !== undefined) return
     if (Date.now() > deadline)
       throw new Error(
         'gitWorktree 能力服务 15s 未 provide（git 在场性探测未收口）',
@@ -157,7 +170,7 @@ describe('缓存诊断接类型化发射面（bug 5a9568c8——生产装配入�
       .spyOn(console, 'info')
       .mockImplementation(() => undefined)
     const { ctx, events, portsOf } = wiringCtx()
-    const dispose = projectPlugin(ctx as never, {})
+    const dispose = projectPlugin(ctx, {})
     try {
       await waitCapability(ctx)
       const projects = portsOf()[PROJECT_SEAM_KEYS.projects]!
@@ -169,9 +182,7 @@ describe('缓存诊断接类型化发射面（bug 5a9568c8——生产装配入�
       const worktrees = portsOf()[PROJECT_SEAM_KEYS.worktrees]!
       // 命中：首读填充（fs.watch 挂接初期的失效事件在此窗口沉降），其后读取命中 → debug 级 typed 事件
       await worktrees.list({ projectRoot: REPO })
-      const debugHit = await (async (): Promise<
-        Record<string, unknown> | undefined
-      > => {
+      const debugHit = await (async (): Promise<WiringEvent | undefined> => {
         const deadline = Date.now() + 5_000
         for (;;) {
           const hit = events.find(

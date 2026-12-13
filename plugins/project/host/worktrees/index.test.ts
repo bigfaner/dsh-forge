@@ -3,41 +3,60 @@
 // 默认 runner 打真 PATH——CI/本机无 git 时该节自动跳过语义见用例内 guard）。
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
+import type { Context } from '@deepseek-ai/cordis'
 import gitWorktreePlugin, {
   checkGitPresence,
-  createDefaultExtensionPoints,
   defaultGetWorktreeDir,
   defaultResolveProject,
   GIT_WORKTREE_IDENTITY_SERVICE,
   GIT_WORKTREE_SERVICE,
   resolveExtensionPoints,
+  type GitWorktreeCapability,
+  type WorktreeIdentityOverrides,
 } from './index.js'
 
-/** ctx 桩：官方 provide 面（ctx.mixin）记录 + ctx.get 可编程（官方 Context.get 混入面同形） */
+/** ctx 桩：官方 provide 面记录 + ctx.get 可编程（官方 Context 结构 Proxy——omitProvide = 非 cordis 嵌入态） */
 function ctxStub(
   opts: {
-    injected?: unknown
+    injected?: WorktreeIdentityOverrides | null | number | 'throw'
     provideFail?: boolean
     omitProvide?: boolean
   } = {},
 ) {
-  const provided: { name: string; value: unknown }[] = []
+  const provided: { name: string; value: GitWorktreeCapability }[] = []
   const diagLines: string[] = []
-  const ctx: Record<string, unknown> = {
-    get: (name: string) => {
-      if (name !== GIT_WORKTREE_IDENTITY_SERVICE) return undefined
-      if (opts.injected === 'throw') throw new Error('boom')
-      return opts.injected
+  const injectedRef: {
+    value: WorktreeIdentityOverrides | null | number | 'throw' | undefined
+  } = { value: opts.injected }
+  const target = {} as Context
+  const ctx = new Proxy(target, {
+    get(t, prop) {
+      if (prop === 'get') {
+        return (name: string) => {
+          if (name !== GIT_WORKTREE_IDENTITY_SERVICE) return undefined
+          const injected = injectedRef.value
+          if (injected === 'throw') throw new Error('boom')
+          return injected
+        }
+      }
+      if (prop === 'provide' && opts.omitProvide !== true) {
+        return (name: string, value: GitWorktreeCapability) => {
+          if (opts.provideFail) throw new Error('provide boom')
+          provided.push({ name, value })
+          return () => provided.pop()
+        }
+      }
+      return Reflect.get(t, prop)
+    },
+  })
+  return {
+    ctx,
+    provided,
+    diagLines,
+    setInjected: (value: WorktreeIdentityOverrides | null): void => {
+      injectedRef.value = value
     },
   }
-  if (!opts.omitProvide) {
-    ctx['provide'] = (name: string, value: unknown) => {
-      if (opts.provideFail) throw new Error('provide boom')
-      provided.push({ name, value })
-      return () => provided.pop()
-    }
-  }
-  return { ctx: ctx as never, provided, diagLines }
 }
 
 const mergeImpl = async (cwd: string) => ({
@@ -115,20 +134,16 @@ describe('resolveExtensionPoints（注入缝解析）', () => {
 
 describe('插件激活（git 在场性门 + 能力服务 provide）', () => {
   it('git 在场（stub）→ 经官方 provide 面 provide gitWorktree 具名能力服务；getExtensionPoints 惰性取到晚注入的集成层实现', async () => {
-    const { ctx, provided } = ctxStub()
+    const { ctx, provided, setInjected } = ctxStub()
     const dispose = gitWorktreePlugin(ctx, { checkGit: async () => true })
     await vi.waitFor(() => expect(provided).toHaveLength(1))
     expect(provided[0]!.name).toBe(GIT_WORKTREE_SERVICE)
     // 激活时注入缝还空（host 装配方晚于 runProfile provide）——调用期先取先得
-    const svc = provided[0]!.value as {
-      getExtensionPoints: () => ReturnType<typeof createDefaultExtensionPoints>
-    }
+    const svc = provided[0]!.value
     await expect(
       svc.getExtensionPoints().resolveProject('Z:/any'),
     ).resolves.toBeNull()
-    ;(ctx as { get: (n: string) => unknown }).get = () => ({
-      resolveProject: mergeImpl,
-    })
+    setInjected({ resolveProject: mergeImpl })
     await expect(
       svc.getExtensionPoints().resolveProject('Z:/repo'),
     ).resolves.toEqual({

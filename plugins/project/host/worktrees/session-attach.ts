@@ -40,7 +40,7 @@ export interface WorktreeBindEvent extends WorktreeBindData {
 
 /** 官方活会话 append 消费窄面（Session 结构化切片——Session.append 进程内直调） */
 export interface WorktreeBindAppendTarget {
-  append(type: typeof WORKTREE_BIND_EVENT_TYPE, data: WorktreeBindData): unknown
+  append(type: typeof WORKTREE_BIND_EVENT_TYPE, data: WorktreeBindData): void
 }
 
 /** 会话读句柄工厂（host 装配层注入：`sessionPersistence.open(id, 'read')`） */
@@ -89,7 +89,7 @@ export function isWorktreeBindEventType(type: string): boolean {
 
 /**
  * 读尾部留痕事件（branch 漂移警示数据源）：从全会话事件中取最近一条 forge/worktree-bind。
- * 会话恢复路径对未知 + ignorable 事件安全跳过（不入 surface），事件随日志保留，重读即得。
+ * 会话恢复路径对未知 + ignorable 事件安全跳过；data 运行期逐字段校验「他形不猜」。
  */
 export function latestWorktreeBindEvent(
   events: readonly SessionEvent[],

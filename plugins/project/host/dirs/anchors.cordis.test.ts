@@ -39,8 +39,8 @@ beforeAll(() => {
 })
 
 afterAll(async () => {
-  await (ctx as unknown as { shutdown?: () => Promise<void> }).shutdown?.()
-  ;(ctx as unknown as { destroy?: () => void }).destroy?.()
+  await (ctx as { shutdown?: () => Promise<void> }).shutdown?.()
+  ;(ctx as { destroy?: () => void }).destroy?.()
 })
 
 describe('a) 跨 scope 反向拉取可达性（拉取缝主缝钉）', () => {
@@ -64,7 +64,7 @@ describe('a) 跨 scope 反向拉取可达性（拉取缝主缝钉）', () => {
           }) as NamedPlugin,
           { name: 'isolation-scope-plugin' },
         )
-      }) as unknown as NamedPlugin,
+      }) as NamedPlugin,
       { name: 'session-runtime' },
     )
     expect(isolatedReflect).toBeDefined()
@@ -96,7 +96,7 @@ describe('b) 对照：推式缝跨 scope 不可达（bug 04d445f4 机制钉）',
           }) as NamedPlugin,
           { name: 'isolation-scope-plugin-y' },
         )
-      }) as unknown as NamedPlugin,
+      }) as NamedPlugin,
       { name: 'session-runtime-y' },
     )
     expect(fired).toEqual([]) // 隔离 provide 被滤——推式注册/事件跨 scope 不可达

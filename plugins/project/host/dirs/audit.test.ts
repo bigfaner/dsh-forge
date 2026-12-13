@@ -20,6 +20,7 @@ import {
   createForgeDirAuditHandler,
   FORGE_DIR_AUDIT_NAME,
   scanDirTree,
+  type DirCommandFollowupMessage,
   type DirCommandInvocation,
 } from './audit.js'
 
@@ -48,23 +49,23 @@ afterEach(() => {
 /** 敲指令会话桩（header.cwd = 工作区根——forge-dir-init.test invocationOf 同形） */
 function invocationOf(
   root: string,
-  followup?: (message: unknown) => void,
-  agentOverride?: unknown,
+  followup?: (message: DirCommandFollowupMessage) => void,
+  agentOverride?: DirCommandInvocation['agent'],
 ): DirCommandInvocation {
   if (agentOverride !== undefined) {
     // 保留原型链（类方法 followup 在 prototype——脱原型展开即丢方法，非本测试靶）
-    const agent: Record<string, unknown> = Object.assign(
+    const agent = Object.assign(
       Object.create(Object.getPrototypeOf(agentOverride)),
       agentOverride,
       { session: { id: 's-main', header: { cwd: root } } },
-    )
-    return { agent: agent as never, rawInput: '' }
+    ) as DirCommandInvocation['agent']
+    return { agent, rawInput: '' }
   }
   return {
     agent: {
       session: { id: 's-main', header: { cwd: root } },
       ...(followup !== undefined ? { followup } : {}),
-    } as never,
+    },
     rawInput: '',
   }
 }
@@ -178,7 +179,7 @@ describe('forge-dir-audit handler（followup 同径——只建议不执行）',
     makePartitions(root)
     rmSync(join(root, '.forge', 'tmp'), { recursive: true, force: true })
     writeFileSync(join(root, '.forge', 'loose.txt'), 'x')
-    const followups: unknown[] = []
+    const followups: DirCommandFollowupMessage[] = []
     const handler = createForgeDirAuditHandler()
     const out = (await handler(
       invocationOf(root, (message) => followups.push(message)),
@@ -195,14 +196,14 @@ describe('forge-dir-audit handler（followup 同径——只建议不执行）',
     const root = workspaceOf('bound-this')
     makePartitions(root)
     writeFileSync(join(root, 'debug.log'), 'x')
-    const followups: unknown[] = []
+    const followups: DirCommandFollowupMessage[] = []
     // 真机形态模拟（run-dag-tasks 1.21 定罪同源）：followup 是依赖 this 内件的方法——
     // 「先取方法再裸调」剥离接收者即抛 `Cannot read properties of undefined (reading 'send')`
     class AgentStub {
-      send = (message: unknown): void => {
+      send = (message: DirCommandFollowupMessage): void => {
         followups.push(message)
       }
-      followup(message: unknown): void {
+      followup(message: DirCommandFollowupMessage): void {
         this.send(message)
       }
     }
@@ -219,7 +220,7 @@ describe('forge-dir-audit handler（followup 同径——只建议不执行）',
     makePartitions(root)
     writeFileSync(join(root, 'debug.log'), 'x')
     const before = treeSnapshot(root)
-    const followups: unknown[] = []
+    const followups: DirCommandFollowupMessage[] = []
     const handler = createForgeDirAuditHandler()
     await handler(invocationOf(root, (message) => followups.push(message)))
     expect(treeSnapshot(root)).toEqual(before)
@@ -229,7 +230,7 @@ describe('forge-dir-audit handler（followup 同径——只建议不执行）',
   it('零差异：不提交分析回合（零 followup），回执明示零差异', async () => {
     const root = workspaceOf('nodiff')
     makePartitions(root)
-    const followups: unknown[] = []
+    const followups: DirCommandFollowupMessage[] = []
     const handler = createForgeDirAuditHandler()
     const out = (await handler(
       invocationOf(root, (message) => followups.push(message)),
@@ -251,7 +252,7 @@ describe('forge-dir-audit handler（followup 同径——只建议不执行）',
   it('会话工作区根缺席：error 回执（fail-soft 不炸）', async () => {
     const handler = createForgeDirAuditHandler()
     const out = await handler({
-      agent: { session: { id: 's-x' } } as never,
+      agent: { session: { id: 's-x' } },
       rawInput: '',
     })
     expect(out.kind).toBe('error')

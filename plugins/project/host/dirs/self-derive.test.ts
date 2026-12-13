@@ -61,13 +61,11 @@ describe('createSelfDeriveOf（单装态派生动词插件自链兜底）', () =
     const orphan =
       dirName.slice(0, -8) + (dirName.endsWith('0') ? '11111111' : '00000000')
     mkdirSync(join(root, orphan))
-    const err: unknown = await createSelfDeriveOf({ tasksHome: root })(
-      real,
-    ).catch((e) => e)
-    expect((err as { code?: string }).code).toBe('ERR_SUSPECTED_MOVE')
-    expect(
-      (err as { data?: { existingDir?: string } }).data?.existingDir,
-    ).toContain(orphan)
+    const err = (await createSelfDeriveOf({ tasksHome: root })(real).catch(
+      (e) => e,
+    )) as { code?: string; data?: { existingDir?: string } }
+    expect(err.code).toBe('ERR_SUSPECTED_MOVE')
+    expect(err.data?.existingDir).toContain(orphan)
     await expect(
       createSelfDeriveOf({ tasksHome: root, registeredWsPaths: () => [] })(
         real,
