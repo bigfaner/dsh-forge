@@ -1,13 +1,10 @@
 {
   "comment": "超长函数计数级基线：由 lints/lint-long-function.mjs --write-baseline 生成；键 = POSIX 相对仓库根路径（win32 下大小写折叠），值 = 该文件起止行数 ≥120 的函数个数（编译器 API 口径，测试文件不在扫描面）。只减不增：超出即红，缩减后同步下调，归零即删条目。",
   "files": {
-    "plugins/project/host/assembly/host-side.ts": 1,
-    "plugins/project/host/assembly/worktree-identity.ts": 1,
     "plugins/project/host/bugs/service.ts": 1,
     "plugins/project/host/db/migrations.ts": 1,
     "plugins/project/host/projects/register.ts": 1,
     "plugins/project/host/prompt/index.ts": 2,
-    "plugins/project/host/tools/bug-tools.ts": 1,
     "plugins/project/host/worktrees/seal.ts": 1,
     "plugins/project/host/worktrees/service.ts": 1,
     "plugins/project/ui/add-project/addprojectflow.tsx": 1,
