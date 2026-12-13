@@ -14,10 +14,6 @@
     "lib": ["ES2023", "DOM", "DOM.Iterable"]
   },
   "include": ["host", "ui", "tests"],
-  "exclude": [
-    "tests/assembly/project-ports-query.integration.test.ts",
-    "tests/prompt/ten-section-constraints.test.ts"
-  ],
   "files": [
     "../task-loop/host/forge-dir-entries.ts",
     "../task-loop/host/forge-dirs.d.ts",
