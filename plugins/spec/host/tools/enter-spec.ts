@@ -105,6 +105,39 @@ export interface EnterSpecDeps {
   readonly queryAnchor: SpecAnchorQuery
 }
 
+// 三项比对（spec-stage-in-collab-event）：active、slug、stage 皆同才算无变化；
+// 挂起意图 stage 落盘时点现查，日志折叠态用落盘快照与现查值比——锚同而阶段已流转 = 仍写意图。
+function anchorChangeDecision(
+  deps: EnterSpecDeps,
+  session: Session,
+  current: ForgeSpecState,
+  logged: ForgeSpecState,
+  target: ForgeSpecState,
+): boolean {
+  const currentStage =
+    deps.intent.pending.get(session) !== undefined
+      ? stageOfNow(deps.intent, current.slug)
+      : (logged.stage ?? null)
+  return !(
+    current.active === target.active &&
+    current.slug === target.slug &&
+    currentStage === stageOfNow(deps.intent, target.slug)
+  )
+}
+
+/** sections 求值（同样不复检失效：有锚时状态段恒非空——锚查不到 = 仅「已失效」一行），只列非空段名 */
+function evaluateSections(
+  target: ForgeSpecState,
+  anchor: ReturnType<EnterSpecDeps['queryAnchor']>,
+): readonly string[] {
+  return [
+    renderSpecCollabSection(target) === '' ? undefined : SPEC_SECTION_NAME,
+    renderSpecStageSection(target, anchor) === ''
+      ? undefined
+      : SPEC_STATE_SECTION_NAME,
+  ].filter((s): s is string => s !== undefined)
+}
+
 /** tool 定义工厂（enter_spec——进入/切换协作状态锚） */
 export function createEnterSpecTool(deps: EnterSpecDeps): ToolDefinition {
   return defineTool({
@@ -182,42 +215,28 @@ export function createEnterSpecTool(deps: EnterSpecDeps): ToolDefinition {
             )
           }
         }
-        // 三项比对（spec-stage-in-collab-event）：active、slug、stage 皆同才算无变化。
-        // stage 比对维度：挂起意图不带 stage（落盘时点现查），日志折叠态用其落盘快照
-        // 与目标锚的现查值比——锚相同而阶段已流转 = changed:true，仍写意图让投影重算。
-        const currentStage =
-          deps.intent.pending.get(session) !== undefined
-            ? stageOfNow(deps.intent, current.slug)
-            : (logged.stage ?? null)
-        const changed = !(
-          current.active === target.active &&
-          current.slug === target.slug &&
-          currentStage === stageOfNow(deps.intent, target.slug)
+        const changed = anchorChangeDecision(
+          deps,
+          session,
+          current,
+          logged,
+          target,
         )
         let applies: SpecApplies = 'now'
         if (changed) {
           applies = recordSpecIntent(deps.intent, session, target).applies
         }
-        // sections 求值同样不复检失效：有锚时状态段恒非空（锚查不到 = 仅「已失效」一行），只列非空段名
         const anchor =
           target.slug !== null
             ? deps.queryAnchor(target.slug, sessionContextOf(exec).cwd)
             : undefined
-        const sections = [
-          renderSpecCollabSection(target) === ''
-            ? undefined
-            : SPEC_SECTION_NAME,
-          renderSpecStageSection(target, anchor) === ''
-            ? undefined
-            : SPEC_STATE_SECTION_NAME,
-        ].filter((s): s is string => s !== undefined)
         return {
           ok: true as const,
           active: true as const,
           slug: target.slug,
           changed,
           applies,
-          sections,
+          sections: evaluateSections(target, anchor),
         }
       })) as EnterSpecValue
     },

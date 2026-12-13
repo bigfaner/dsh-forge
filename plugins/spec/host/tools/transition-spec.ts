@@ -1,4 +1,4 @@
-﻿// transition_spec tool（plugin-spec 1.4 → 1.8 入参纪律收口 → roadmap-prompt-and-review-hint
+// transition_spec tool（plugin-spec 1.4 → 1.8 入参纪律收口 → roadmap-prompt-and-review-hint
 // §二 流转确认——状态流转薄封装：七态 specMachine 单向链（含 discarded）；边表守卫与台账两写单一事实源 =
 // forgeSpecs 服务层 transitionSpec。actor 零入参——调用径判定；completed human-only 纪律由
 // 工具 description 显式声明 + 服务层守卫。
@@ -13,6 +13,8 @@
 // 批准两处，模板与取值映射单源在 collab/stage-questions.ts）。取消 = exec.concludeTurn()
 // 结束回合交还用户，不流转（与 exit_spec 及官方 exit_plan_mode 同码）。协作缝（collab）
 // 缺席 = 未接线/降级形态，行为与修订前完全一致：直通流转、零提问、输出零 next 键。
+// 问询应答单源 = ask-answer.ts（selectedLabelsOf/customTextOf/requireAskFace/
+// concludeTurnIfPossible/unansweredNotice 与 exit_spec 共用一份，不得自造第二份）。
 import {
   callToolFace,
   formatFailure,
@@ -64,6 +66,13 @@ import type { SpecAskFace } from '../faces.js'
 import { requireSessionCwd } from './faces.js'
 import { specSnapshotLines } from './create-spec.js'
 import { specStage, transitionHeadline } from './status-labels.js'
+import {
+  concludeTurnIfPossible,
+  customTextOf,
+  requireAskFace,
+  selectedLabelsOf,
+  unansweredNotice,
+} from './ask-answer.js'
 
 const TOOL = 'transition_spec'
 
@@ -78,6 +87,10 @@ const CONFIRM_QUESTION_ID = 'forge-transition-spec-confirm'
 
 /** 同意流转选项 label（selected 命中键） */
 const CONFIRM_AGREE_LABEL = '同意流转'
+
+/** 取消收束缺席时的 warn 留痕文本（AGENTS §7——降级不静默） */
+const CANCEL_TURN_WARN =
+  '[spec] transition_spec 取消判别命中但 exec.concludeTurn 缺席——回合未收束，确认面板已取消（零流转）'
 
 /** 合法边描述（specMachine 边表单源展开——targets/edges → 人读 'from→to' 列 + 边元数据标注） */
 const SPEC_TRANSITION_EDGES_DESC = SPEC_STATUSES.flatMap((from) => {
@@ -193,49 +206,114 @@ export interface TransitionSpecCollabDeps {
   readonly diag?: (line: string, level?: DiagLevel) => void
 }
 
-// 取消判别：协作状态模块单点导出（collab/pending isAskCancelled——与 exit_spec 共用一份）
+// 流转确认结果：agreed = 同意（授权流转 + 自动锚定）；cancelled = 关闭面板；unanswered = 跳过/只打字。后两支零流转。
+type TransitionConfirmOutcome =
+  | { readonly kind: 'cancelled' }
+  | { readonly kind: 'unanswered'; readonly notice: string }
+  | { readonly kind: 'agreed' }
 
-/** 应答回读：answers 内本问询条目的 selected（单选收束，与 exit_spec 同径） */
-function selectedLabelsOf(
-  answer: AskUserQuestionAnswer | undefined,
-  id: string,
-): readonly string[] {
-  const item = answer?.answers.find((entry) => entry.id === id)
-  return item?.selected ?? []
-}
-
-/** 自由输入回读：answers 内本问询条目的 custom（只打字未点选时的用户原话；无 = undefined） */
-function customTextOf(
-  answer: AskUserQuestionAnswer | undefined,
-  id: string,
-): string | undefined {
-  const item = answer?.answers.find((entry) => entry.id === id)
-  return item?.custom !== undefined && item.custom !== ''
-    ? item.custom
-    : undefined
-}
-
-/** 流转确认未决的回执：跳过 = 请用户点选；只打字 = 原话回传（用户未点选，流转未定）。 */
-function confirmUnansweredNotice(text: string | undefined): string {
-  if (text === undefined) {
-    return '用户未在流转确认弹框中作答（已跳过），流转未定，spec 未流转；请用户点选一项后再下令流转。'
-  }
-  return `用户未在流转确认弹框中点选，只输入了文字：「${text}」，流转未定，spec 未流转。`
-}
-
-/** 取消收束（官方 exit_plan_mode concludeTurn 面）：缺席时 warn 留痕不静默（AGENTS §7） */
-function concludeTurnIfPossible(
+// 第一次提问：流转确认（user_granted 豁免由调用方承担）——askOf 现查收束 → ask → 取消/未决/拒绝。
+async function askTransitionConfirmation(
+  collabDeps: TransitionSpecCollabDeps,
   exec: ToolRunContext,
-  diag: ((line: string, level?: DiagLevel) => void) | undefined,
-): void {
-  if (typeof exec.concludeTurn === 'function') {
-    exec.concludeTurn()
-  } else {
-    diag?.(
-      '[spec] transition_spec 取消判别命中但 exec.concludeTurn 缺席——回合未收束，确认面板已取消（零流转）',
-      'warn',
+  before: SpecRow,
+  to: SpecStatus,
+): Promise<TransitionConfirmOutcome> {
+  const ask = requireAskFace(collabDeps.askOf, '流转')
+  let answer: AskUserQuestionAnswer | undefined
+  try {
+    answer = await ask.ask({
+      questions: [
+        {
+          id: CONFIRM_QUESTION_ID,
+          header: 'spec 流转确认',
+          question: `确认将 spec「${before.title}」从 ${before.specStatus} 流转到 ${to}？`,
+          options: [
+            {
+              label: CONFIRM_AGREE_LABEL,
+              description: '流转到目标状态。',
+            },
+            { label: '留在当前状态', description: '不流转。' },
+          ],
+        },
+      ],
+      agent: exec.agent,
+    })
+  } catch (cause) {
+    // 用户取消（关闭面板）= concludeTurn 结束回合交还用户，不流转（官方 exit_plan_mode 同型）
+    if (isAskCancelled(cause as AskFailureCause)) {
+      concludeTurnIfPossible(exec, collabDeps.diag, CANCEL_TURN_WARN)
+      return { kind: 'cancelled' }
+    }
+    throw new Error(
+      `${ERR_CONFIRM_UNAVAILABLE}: 确认通道故障——${cause instanceof Error ? cause.message : String(cause)}`,
     )
   }
+  // 未决（跳过 / 只打字——未点选任何选项）≠ 拒绝：零流转、原话回传。
+  // 「跳过」收束回合交还用户；「只打字」不收束——原话要经工具返回交给模型
+  // （与阶段问询未作答同一口径）。
+  const selected = selectedLabelsOf(answer, CONFIRM_QUESTION_ID)
+  if (selected.length === 0) {
+    const text = customTextOf(answer, CONFIRM_QUESTION_ID)
+    if (text === undefined)
+      concludeTurnIfPossible(exec, collabDeps.diag, CANCEL_TURN_WARN)
+    return {
+      kind: 'unanswered',
+      notice: unansweredNotice(text, {
+        dialog: '流转确认弹框',
+        pending: '流转未定',
+        retry: '点选一项后再下令流转',
+      }),
+    }
+  }
+  if (!selected.includes(CONFIRM_AGREE_LABEL)) {
+    throw new Error(
+      `${ERR_DECLINED}: 用户未同意 spec 流转（${before.specStatus} → ${to}）。`,
+    )
+  }
+  return { kind: 'agreed' }
+}
+
+// 阶段问询结果：cancelled/unanswered 零流转（notice 回执）；next = 阶段决定（无边题 = null）。
+type StageAskOutcome =
+  | { readonly kind: 'cancelled' | 'unanswered'; readonly notice: string }
+  | { readonly kind: 'next'; readonly next: StageNext | null }
+
+// 第二次提问：阶段问题（取消 = 收束回合；未作答 = 跳过收束、只打字原话回传）。
+async function runStageQuestion(
+  collabDeps: TransitionSpecCollabDeps,
+  exec: ToolRunContext,
+  cwd: string,
+  before: SpecRow,
+  to: SpecStatus,
+): Promise<StageAskOutcome> {
+  let outcome: StageQuestionOutcome<StageNext> | null
+  try {
+    outcome = await askStageQuestion(collabDeps, exec, cwd, before, to)
+  } catch (cause) {
+    if (isAskCancelled(cause as AskFailureCause)) {
+      concludeTurnIfPossible(exec, collabDeps.diag, CANCEL_TURN_WARN)
+      return {
+        kind: 'cancelled',
+        notice: '阶段问询已取消，spec 未流转；用户再次下令后重试。',
+      }
+    }
+    throw cause
+  }
+  if (isStageUnanswered(outcome)) {
+    // 「跳过」无原话可回传：收束回合交还用户；「只打字」不收束——原话要经工具返回交给模型
+    if (outcome.unanswered.text === undefined)
+      concludeTurnIfPossible(exec, collabDeps.diag, CANCEL_TURN_WARN)
+    return {
+      kind: 'unanswered',
+      notice: unansweredNotice(outcome.unanswered.text, {
+        dialog: '弹框',
+        pending: '阶段决定未定',
+        retry: '在弹框中单选一项后再下令流转',
+      }),
+    }
+  }
+  return { kind: 'next', next: outcome }
 }
 
 /**
@@ -278,8 +356,48 @@ function anchorAfterTransition(
   }
 }
 
-/** tool 定义工厂（状态流转薄封装；协作态确认分支 + 阶段问题；流转后尾部触发 Goal 推进） */
-export function createTransitionSpecTool(deps: {
+// 推导类型的 spec 位是开放行对象——回执按快照行读（已知键具名视图）
+function renderTransitionLines(value: TransitionSpecValue) {
+  const v = value as {
+    spec: {
+      slug: string
+      title: string
+      specStatus: string
+      tiers: string[]
+    }
+    next?: StageNext | null
+    notice?: string
+    from_status?: string
+    unreached_target?: string
+  }
+  const lines = specSnapshotLines(v.spec)
+  if (v.notice !== undefined) {
+    const target = v.unreached_target ?? v.spec.specStatus
+    return [
+      ...formatOk(
+        `Spec ${v.spec.slug} 未流转：停在「${specStage(v.spec.specStatus)}」，未到「${specStage(target)}」`,
+        [v.notice, ...lines],
+      ),
+    ]
+  }
+  if (v.next !== undefined && v.next !== null)
+    lines.push(...stageDecisionLines(v.next))
+  return [
+    ...formatOk(
+      transitionHeadline(
+        'Spec',
+        v.spec.slug,
+        SPEC_STAGE_LABELS,
+        v.from_status,
+        v.spec.specStatus,
+      ),
+      lines,
+    ),
+  ]
+}
+
+// transition_spec 依赖切片（工厂入参具名化——尾部写入段复用同一类型）
+export interface TransitionSpecToolDeps {
   readonly specs: ForgeSpecsService
   /** Goal 推进写动词（tool-service 组合根；spec 进入 in_progress 时放行 pending Goal 开工） */
   readonly advanceGoals?: (i: {
@@ -289,52 +407,60 @@ export function createTransitionSpecTool(deps: {
   }) => Promise<AdvanceGoalsResult>
   /** 协作缝（装配透传——缺席 = 非协作态直通） */
   readonly collab?: TransitionSpecCollabDeps
-}): ToolDefinition {
+}
+
+async function writeTransition(
+  deps: TransitionSpecToolDeps,
+  i: {
+    readonly exec: ToolRunContext
+    readonly session: Session
+    readonly cwd: string
+    readonly slug: string
+    readonly to: SpecStatus
+    readonly note?: string
+    readonly fromStatus?: string
+    readonly anchorAuthorized: boolean
+    readonly collabDeps?: TransitionSpecCollabDeps
+  },
+): Promise<{ spec: SpecRow; from_status?: string }> {
+  const spec = deps.specs.transitionSpec({
+    cwd: i.cwd,
+    slug: i.slug,
+    to: i.to,
+    ...(i.note !== undefined ? { note: i.note } : {}),
+    actor: 'plugin-tool',
+  })
+  const transitioned: { spec: SpecRow; from_status?: string } = {
+    spec,
+    ...(i.fromStatus !== undefined ? { from_status: i.fromStatus } : {}),
+  }
+  if (deps.advanceGoals !== undefined) {
+    const sessionId = i.exec.agent?.session?.id
+    await deps.advanceGoals({
+      cwd: i.cwd,
+      slug: i.slug,
+      ...(sessionId !== undefined ? { sessionId } : {}),
+    })
+  }
+  if (i.anchorAuthorized && i.collabDeps !== undefined) {
+    anchorAfterTransition(i.collabDeps, i.session, i.slug)
+  }
+  return transitioned
+}
+
+/** tool 定义工厂（状态流转薄封装；协作态确认分支 + 阶段问题；流转后尾部触发 Goal 推进） */
+export function createTransitionSpecTool(
+  deps: TransitionSpecToolDeps,
+): ToolDefinition {
   return defineTool({
     name: TOOL,
     description: `Transition a spec along its state machine (legal edges: ${SPEC_TRANSITION_EDGES_DESC}). completed is human-only — call it only on an explicit user decision. The awaiting_approval → draft edge is also human-only — take it only on an explicit user instruction (it still requires a note). return (awaiting_acceptance → in_progress), discard (any non-terminal status → discarded), and restore (discarded → draft) require a note. approved→in_progress is an internal mechanical edge with no tool. The transition is written atomically with its ledger entry; the actor is fixed to the conversation tool channel. While the session is in the forge spec collaboration state the tool first asks the user for confirmation (unless user_granted is declared) and then a stage question for review-approval transitions; the instruction is returned as next. On a successful transition the session is automatically anchored to this spec (a forge/spec intent { active: true, slug } is written via the same turn-boundary intent path as enter_spec) — but only when user_granted is true or the user agreed in the confirmation dialog.`,
     parameters: TRANSITION_SPEC_PARAMETERS,
     output: {
       schema: TRANSITION_SPEC_OUTPUT_SPEC,
-      render(args, value) {
+      render(_args, value) {
         if (isForgeToolFailure(value)) return [...formatFailure(value)]
-        // 推导类型的 spec 位是开放行对象——回执按快照行读（已知键具名视图）
-        const v = value as {
-          spec: {
-            slug: string
-            title: string
-            specStatus: string
-            tiers: string[]
-          }
-          next?: StageNext | null
-          notice?: string
-          from_status?: string
-          unreached_target?: string
-        }
-        const lines = specSnapshotLines(v.spec)
-        if (v.notice !== undefined) {
-          const target = v.unreached_target ?? v.spec.specStatus
-          return [
-            ...formatOk(
-              `Spec ${v.spec.slug} 未流转：停在「${specStage(v.spec.specStatus)}」，未到「${specStage(target)}」`,
-              [v.notice, ...lines],
-            ),
-          ]
-        }
-        if (v.next !== undefined && v.next !== null)
-          lines.push(...stageDecisionLines(v.next))
-        return [
-          ...formatOk(
-            transitionHeadline(
-              'Spec',
-              v.spec.slug,
-              SPEC_STAGE_LABELS,
-              v.from_status,
-              v.spec.specStatus,
-            ),
-            lines,
-          ),
-        ]
+        return renderTransitionLines(value)
       },
     },
     async execute(args, exec): Promise<TransitionSpecValue> {
@@ -344,7 +470,7 @@ export function createTransitionSpecTool(deps: {
         const note = args.note
         const userGranted = args.user_granted
         // 自动锚定授权（bug fe72ceb9）：user_granted 声明 = 明确授权；问询弹框确认同意
-        // 的路径在下方确认分支命中时置真（等同 user_granted）。
+        // 的路径在确认分支命中时置真（等同 user_granted）。
         let anchorAuthorized = userGranted === true
         // 会话缺席分支（照 exit_spec：ERR_SPEC_SESSION_ABSENT 单点复用）——协作与否都先拦：
         // 协作态提问需要会话承载，非协作态 cwd 归属路由同样依赖会话上下文。
@@ -380,114 +506,54 @@ export function createTransitionSpecTool(deps: {
           collabState?.active &&
           before !== undefined
         ) {
-          // ─ 第一次提问：流转确认（user_granted 声明式豁免——用户已在消息中明确要求）──
           if (userGranted !== true) {
-            const ask = requireAskFace(collabDeps)
-            let answer: AskUserQuestionAnswer | undefined
-            try {
-              answer = await ask.ask({
-                questions: [
-                  {
-                    id: CONFIRM_QUESTION_ID,
-                    header: 'spec 流转确认',
-                    question: `确认将 spec「${before.title}」从 ${before.specStatus} 流转到 ${to}？`,
-                    options: [
-                      {
-                        label: CONFIRM_AGREE_LABEL,
-                        description: '流转到目标状态。',
-                      },
-                      { label: '留在当前状态', description: '不流转。' },
-                    ],
-                  },
-                ],
-                agent: exec.agent,
-              })
-            } catch (cause) {
-              // 用户取消（关闭面板）= concludeTurn 结束回合交还用户，不流转（官方 exit_plan_mode 同型）
-              if (isAskCancelled(cause as AskFailureCause)) {
-                concludeTurnIfPossible(exec, collabDeps.diag)
-                return { spec: before, next: null }
-              }
-              throw new Error(
-                `${ERR_CONFIRM_UNAVAILABLE}: 确认通道故障——${cause instanceof Error ? cause.message : String(cause)}`,
-              )
-            }
-            // 未决（跳过 / 只打字——未点选任何选项）≠ 拒绝：零流转、原话回传。
-            // 「跳过」收束回合交还用户；「只打字」不收束——原话要经工具返回交给模型
-            // （与下方阶段问询未作答同一口径）。
-            const selected = selectedLabelsOf(answer, CONFIRM_QUESTION_ID)
-            if (selected.length === 0) {
-              const text = customTextOf(answer, CONFIRM_QUESTION_ID)
-              if (text === undefined)
-                concludeTurnIfPossible(exec, collabDeps.diag)
+            const confirmed = await askTransitionConfirmation(
+              collabDeps,
+              exec,
+              before,
+              to,
+            )
+            if (confirmed.kind === 'cancelled')
+              return { spec: before, next: null }
+            if (confirmed.kind === 'unanswered') {
               return {
                 spec: before,
                 next: null,
-                notice: confirmUnansweredNotice(text),
+                notice: confirmed.notice,
                 unreached_target: to,
               }
-            }
-            if (!selected.includes(CONFIRM_AGREE_LABEL)) {
-              throw new Error(
-                `${ERR_DECLINED}: 用户未同意 spec 流转（${before.specStatus} → ${to}）。`,
-              )
             }
             anchorAuthorized = true // 弹框确认同意 = 等同 user_granted
           }
-          // ── 第二次提问：阶段问题（声明与否都出现——授权的只是流转，下一阶段做不做是另一件事）──
-          // 取消 = 收束回合、不流转；未作答（应答归属表）= 不流转，原话经 notice 回传
-          let outcome: StageQuestionOutcome<StageNext> | null
-          try {
-            outcome = await askStageQuestion(collabDeps, exec, cwd, before, to)
-          } catch (cause) {
-            if (isAskCancelled(cause as AskFailureCause)) {
-              concludeTurnIfPossible(exec, collabDeps.diag)
-              return {
-                spec: before,
-                next: null,
-                notice: '阶段问询已取消，spec 未流转；用户再次下令后重试。',
-                unreached_target: to,
-              }
-            }
-            throw cause
-          }
-          if (isStageUnanswered(outcome)) {
-            // 「跳过」无原话可回传：收束回合交还用户；「只打字」不收束——原话要经工具返回交给模型
-            if (outcome.unanswered.text === undefined)
-              concludeTurnIfPossible(exec, collabDeps.diag)
+          const stage = await runStageQuestion(
+            collabDeps,
+            exec,
+            cwd,
+            before,
+            to,
+          )
+          if (stage.kind !== 'next') {
             return {
               spec: before,
               next: null,
-              notice: unansweredNotice(outcome),
+              notice: stage.notice,
               unreached_target: to,
             }
           }
-          next = outcome
+          next = stage.next
         }
 
-        const spec = deps.specs.transitionSpec({
+        const transitioned = await writeTransition(deps, {
+          exec,
+          session,
           cwd,
           slug,
           to,
           ...(note !== undefined ? { note } : {}),
-          actor: 'plugin-tool',
+          anchorAuthorized,
+          ...(collabDeps !== undefined ? { collabDeps } : {}),
+          ...(before !== undefined ? { fromStatus: before.specStatus } : {}),
         })
-        // 流转前状态随返回值顶层 from_status 传递——标题「从 A 流转到 B」渲染期读
-        const transitioned = {
-          spec,
-          ...(before !== undefined ? { from_status: before.specStatus } : {}),
-        }
-        if (deps.advanceGoals !== undefined) {
-          const sessionId = exec.agent?.session?.id
-          await deps.advanceGoals({
-            cwd,
-            slug,
-            ...(sessionId !== undefined ? { sessionId } : {}),
-          })
-        }
-        if (anchorAuthorized && collabDeps !== undefined) {
-          anchorAfterTransition(collabDeps, session, slug)
-        }
         // 非协作态输出零 next 键；协作态恒输出 next（无边题 = null）
         return collabState?.active ? { ...transitioned, next } : transitioned
       })) as TransitionSpecValue
@@ -539,31 +605,6 @@ function stageDecisionLines(next: StageNext): string[] {
   return lines
 }
 
-/** 提问通道现查收束（askOf 缺席/现查抛错 = fail-loud ERR_SPEC_CONFIRM_UNAVAILABLE） */
-function requireAskFace(collabDeps: TransitionSpecCollabDeps): SpecAskFace {
-  let ask: SpecAskFace | undefined
-  try {
-    ask = collabDeps.askOf()
-  } catch {
-    ask = undefined // 现查抛错视同缺席
-  }
-  if (ask === undefined) {
-    throw new Error(
-      `${ERR_CONFIRM_UNAVAILABLE}: 确认通道不可用——请用户在消息中明确下令流转后重试（届时可声明 user_granted）。`,
-    )
-  }
-  return ask
-}
-
-/** 阶段问询未作答的回执：跳过 = 请用户点选；只打字 = 原话回传（用户未点选，决定未定）。 */
-function unansweredNotice(outcome: StageUnanswered): string {
-  const { text } = outcome.unanswered
-  if (text === undefined) {
-    return '用户未在弹框中作答（已跳过），阶段决定未定，spec 未流转；请用户在弹框中单选一项后再下令流转。'
-  }
-  return `用户未在弹框中点选，只输入了文字：「${text}」，阶段决定未定，spec 未流转。`
-}
-
 /** 阶段问题（边表驱动——送审/批准两处带题，其余流转 next 为 null；模板与映射单源在 stage-questions） */
 async function askStageQuestion(
   collabDeps: TransitionSpecCollabDeps,
@@ -578,7 +619,7 @@ async function askStageQuestion(
   ) {
     return null
   }
-  const ask = requireAskFace(collabDeps)
+  const ask = requireAskFace(collabDeps.askOf, '流转')
   const stageDeps = {
     ask,
     specTitleOf: (slug: string) =>

@@ -1,10 +1,11 @@
-﻿// exit_spec tool（spec-review-and-design 5.1）——退出 Spec 状态的用户显式出口：
+// exit_spec tool（spec-review-and-design 5.1）——退出 Spec 状态的用户显式出口：
 // 只有可选入参 user_granted（声明式豁免——用户已在消息中明确要求退出时跳过确认弹框，
 // 与官方 dsh-plan-mode exit_plan_mode 同型）。「是否处于 Spec 状态」一律经 effectiveState
 // 叠加读判定（挂起意图优先，否则投影折叠态——与装配提示词段同一读法，不得自造第二份）。
 // 未声明时经调用时点现查的最小 ask 供给缝（askOf——SpecAskFace 每次执行现取，AGENTS 1.6
 // 检测永不缓存）发起确认；askOf 缺席 / 现查抛错 = fail-loud 拒绝（ERR_SPEC_CONFIRM_UNAVAILABLE——官方
 // 「通道缺席即抛错」同型）。退出写入经 recordSpecIntent（挂起/立即写入时点单源）。
+// 问询应答单源 = ask-answer.ts（与 transition_spec 共用一份，不得自造第二份）。
 // 定义机械（AGENTS §1.10）：经官方 @deepseek-ai/dsh-tools 的 defineTool 定义——入参由
 // parameters 作者方言推导，返回值由 output.schema 推导；成功支顶层 additionalProperties:false。
 import {
@@ -33,6 +34,12 @@ import type { SpecAskFace } from '../faces.js'
 import type { DiagLevel } from '@dsh-forge/lib-diag'
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import { withFailureVariantSpec } from '@dsh-forge/lib-api/tools/tool-failure-spec'
+import {
+  concludeTurnIfPossible,
+  customTextOf,
+  requireAskFace,
+  selectedLabelsOf,
+} from './ask-answer.js'
 
 const TOOL = 'exit_spec'
 
@@ -46,6 +53,9 @@ const AGREE_LABEL = '退出 Spec 状态'
 const ERR_NOT_ACTIVE = 'ERR_SPEC_EXIT_NOT_ACTIVE'
 const ERR_DECLINED = 'ERR_SPEC_EXIT_DECLINED'
 const ERR_CONFIRM_UNAVAILABLE = 'ERR_SPEC_CONFIRM_UNAVAILABLE'
+
+const CANCEL_TURN_WARN =
+  '[spec] exit_spec 取消判别命中但 exec.concludeTurn 缺席——回合未收束，确认面板已取消（零事件写入）'
 
 /** 输出 schema（作者方言——defineTool 唯一真源；顶层严格） */
 const EXIT_SPEC_OUTPUT_SCHEMA = withFailureVariantSpec({
@@ -80,37 +90,68 @@ type ExitSpecValue = InferValue<typeof EXIT_SPEC_OUTPUT_SCHEMA>
 
 /** 取消判别：Spec 状态模块单点导出（collab/pending isAskCancelled——与 transition_spec 共用一份） */
 
-/** 确认应答回读（answers 内本问询条目的 selected——单选收束） */
-function selectedLabelsOf(
-  answer: AskUserQuestionAnswer | undefined,
-): readonly string[] {
-  const item = answer?.answers.find((entry) => entry.id === CONFIRM_QUESTION_ID)
-  return item?.selected ?? []
-}
+// 退出确认结果：granted = 写入；cancelled = 关闭面板（回合收束）；unanswered = 跳过/只打字（原话回传）。三支外零事件写入。
+type ExitConfirmOutcome =
+  | { readonly kind: 'cancelled' }
+  | { readonly kind: 'unanswered'; readonly notice?: string }
+  | { readonly kind: 'granted' }
 
-/** 自由输入回读：answers 内本问询条目的 custom（只打字未点选时的用户原话；无 = undefined） */
-function customTextOf(
-  answer: AskUserQuestionAnswer | undefined,
-): string | undefined {
-  const custom = answer?.answers.find(
-    (entry) => entry.id === CONFIRM_QUESTION_ID,
-  )?.custom
-  return custom !== undefined && custom !== '' ? custom : undefined
-}
-
-/** 取消/跳过收束（官方 exit_plan_mode concludeTurn 面）：缺席时 warn 留痕不静默（AGENTS §7） */
-function concludeTurnOrWarn(
+// 确认问询管线：askOf 现查收束（requireAskFace fail-loud）→ ask → 取消/未决/拒绝三分支。
+async function confirmExit(
+  deps: ExitSpecDeps,
   exec: ToolRunContext,
-  diag: ((line: string, level?: DiagLevel) => void) | undefined,
-): void {
-  if (typeof exec.concludeTurn === 'function') {
-    exec.concludeTurn()
-  } else {
-    diag?.(
-      `[spec] exit_spec 取消判别命中但 exec.concludeTurn 缺席——回合未收束，确认面板已取消（零事件写入）`,
-      'warn',
+): Promise<ExitConfirmOutcome> {
+  const ask = requireAskFace(deps.askOf, '退出 Spec 状态')
+  let answer: AskUserQuestionAnswer | undefined
+  try {
+    answer = await ask.ask({
+      questions: [
+        {
+          id: CONFIRM_QUESTION_ID,
+          header: '退出 Spec 状态',
+          question: '确认退出 Spec 状态？退出后回到常驻提示词。',
+          options: [
+            {
+              label: AGREE_LABEL,
+              description: '写入退出事件，回到常驻提示词。',
+            },
+            {
+              label: '继续协作',
+              description: '保持 Spec 状态，不写入任何事件。',
+            },
+          ],
+        },
+      ],
+      agent: exec.agent,
+    })
+  } catch (cause) {
+    // 用户取消（关闭面板）= exec.concludeTurn() 结束回合交还用户，不写入事件（官方 exit_plan_mode 同型）
+    if (isAskCancelled(cause as AskFailureCause)) {
+      concludeTurnIfPossible(exec, deps.diag, CANCEL_TURN_WARN)
+      return { kind: 'cancelled' }
+    }
+    throw new Error(
+      `${ERR_CONFIRM_UNAVAILABLE}: 确认通道故障——${cause instanceof Error ? cause.message : String(cause)}`,
     )
   }
+  // 未决（跳过 / 只打字——未点选任何选项）≠ 拒绝：Spec 状态不变、原话回传。
+  // 「跳过」收束回合交还用户；「只打字」不收束——原话要经工具返回交给模型。
+  const labels = selectedLabelsOf(answer, CONFIRM_QUESTION_ID)
+  if (labels.length === 0) {
+    const text = customTextOf(answer, CONFIRM_QUESTION_ID)
+    if (text === undefined)
+      concludeTurnIfPossible(exec, deps.diag, CANCEL_TURN_WARN)
+    return {
+      kind: 'unanswered',
+      ...(text !== undefined ? { notice: text } : {}),
+    }
+  }
+  if (!labels.includes(AGREE_LABEL)) {
+    const feedback = customTextOf(answer, CONFIRM_QUESTION_ID)
+    const note = feedback !== undefined ? `；反馈：${feedback}` : ''
+    throw new Error(`${ERR_DECLINED}: 用户未同意退出 Spec 状态${note}。`)
+  }
+  return { kind: 'granted' }
 }
 
 /** exit_spec 依赖切片（装配方注入——投影读缝 + 写入时点单源 + 可选提问通道） */
@@ -195,65 +236,17 @@ export function createExitSpecTool(deps: ExitSpecDeps): ToolDefinition {
           )
         }
         if (userGranted !== true) {
-          let ask: SpecAskFace | undefined
-          try {
-            ask = deps.askOf?.()
-          } catch {
-            ask = undefined // 通道现查抛错视同缺席（fail-soft，走 ERR_SPEC_CONFIRM_UNAVAILABLE）
-          }
-          if (ask === undefined) {
-            throw new Error(
-              `${ERR_CONFIRM_UNAVAILABLE}: 确认通道不可用——请用户在消息中明确下令退出 Spec 状态后重试（届时可声明 user_granted）。`,
-            )
-          }
-          let answer: AskUserQuestionAnswer | undefined
-          try {
-            answer = await ask.ask({
-              questions: [
-                {
-                  id: CONFIRM_QUESTION_ID,
-                  header: '退出 Spec 状态',
-                  question: '确认退出 Spec 状态？退出后回到常驻提示词。',
-                  options: [
-                    {
-                      label: AGREE_LABEL,
-                      description: '写入退出事件，回到常驻提示词。',
-                    },
-                    {
-                      label: '继续协作',
-                      description: '保持 Spec 状态，不写入任何事件。',
-                    },
-                  ],
-                },
-              ],
-              agent: exec.agent,
-            })
-          } catch (cause) {
-            // 用户取消（关闭面板）= exec.concludeTurn() 结束回合交还用户，不写入事件（官方 exit_plan_mode 同型）
-            if (isAskCancelled(cause as AskFailureCause)) {
-              concludeTurnOrWarn(exec, deps.diag)
-              return { ok: true, active: true, exited: false }
+          const confirmed = await confirmExit(deps, exec)
+          if (confirmed.kind !== 'granted') {
+            return {
+              ok: true,
+              active: true,
+              exited: false,
+              ...(confirmed.kind === 'unanswered' &&
+              confirmed.notice !== undefined
+                ? { notice: confirmed.notice }
+                : {}),
             }
-            throw new Error(
-              `${ERR_CONFIRM_UNAVAILABLE}: 确认通道故障——${cause instanceof Error ? cause.message : String(cause)}`,
-            )
-          }
-          // 未决（跳过 / 只打字——未点选任何选项）≠ 拒绝：Spec 状态不变、原话回传。
-          // 「跳过」收束回合交还用户；「只打字」不收束——原话要经工具返回交给模型。
-          const labels = selectedLabelsOf(answer)
-          if (labels.length === 0) {
-            const text = customTextOf(answer)
-            if (text === undefined) concludeTurnOrWarn(exec, deps.diag)
-            return text === undefined
-              ? { ok: true, active: true, exited: false }
-              : { ok: true, active: true, exited: false, notice: text }
-          }
-          if (!labels.includes(AGREE_LABEL)) {
-            const feedback = customTextOf(answer)
-            const note = feedback !== undefined ? `；反馈：${feedback}` : ''
-            throw new Error(
-              `${ERR_DECLINED}: 用户未同意退出 Spec 状态${note}。`,
-            )
           }
         }
         // 退出写入单点：active=false 载荷构造收敛在 Spec 状态模块 recordSpecExit（5.5 结构约束）

@@ -37,8 +37,6 @@
     "plugins/spec/host/domain/specs/goal-advance.ts": 1,
     "plugins/spec/host/domain/specs/service.ts": 1,
     "plugins/spec/host/domain/specs/tool-service.ts": 1,
-    "plugins/spec/host/tools/exit-spec.ts": 1,
-    "plugins/spec/host/tools/transition-spec.ts": 1,
     "plugins/task-loop/host/assembly/default-assembly.ts": 2,
     "plugins/task-loop/host/assembly/tool-family.ts": 1,
     "plugins/task-loop/host/commands/forge-schedule.ts": 1,
