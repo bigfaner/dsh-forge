@@ -5,7 +5,6 @@
 // leaf 模块：零域编排（编排归 service.ts），单向出边仅 worktree-ops。
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { listWorktrees } from './worktree-ops.js'
 
 /** unborn HEAD 分支名缺省探测（git symbolic-ref --short HEAD——真机 git execFile；失败 null）。
  *  callback 形态 execFile（bug 779422b0）：desktop windows-hide-console shim 破坏
@@ -107,18 +106,6 @@ export { defaultEnsureDirAcl }
 
 /** 重路由目标活性探测（bug 4a30b193 缝——缺省 = existsSync 盘上事实；测试注入桩） */
 export const defaultPathPresent = (path: string): boolean => existsSync(path)
-
-/**
- * 清单 present 缺省实现（R5 现查单源缺省面）——直读 worktree-ops.listWorktrees 实时现查。
- * 清单缓存读面收归 service 单点（readList）：leaf 不落缓存决策，present 现查语义由消费方
- * （service 的 listPresent / listPresentFresh 读面）决定。
- */
-export const defaultListPresent = (
-  projectRoot: string,
-): Promise<readonly string[]> =>
-  listWorktrees(projectRoot).then((entries) =>
-    entries.map((entry) => entry.path),
-  )
 
 /** worktree 展示名（路径尾段——bind/seal/healing 三域共源） */
 export const worktreeNameOf = (path: string): string =>

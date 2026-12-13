@@ -2,13 +2,9 @@
 // 经 `git --version` 探测 PATH 中的 git；检测动作与判定解耦——命令执行器经工厂注入，
 // 单测以 fake runner 覆盖（真机取证见 git-presence.test.ts 真机探测用例）。
 import { execFile } from 'node:child_process'
+import type { GitCommandResult } from './git-anchor.js'
 
-/** 单条 git 命令的执行结果（子面：只暴露判定所需字段） */
-export interface GitCommandResult {
-  readonly code: number
-  readonly stdout: string
-  readonly stderr: string
-}
+export type { GitCommandResult }
 
 /**
  * git 命令执行器（注入缝）：签名语义 = 执行 `git --version`。

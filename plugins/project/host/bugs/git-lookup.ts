@@ -3,14 +3,6 @@
 import { execFile as execFileCallback } from 'node:child_process'
 import { parseWorktreePorcelain } from '@dsh-forge/lib-path/project-root'
 
-/** git 只读子命令封闭集（本域用 config/worktree/branch/show——均只读语义） */
-export const GIT_BUG_SUBCOMMANDS = [
-  'config',
-  'worktree',
-  'branch',
-  'show',
-] as const
-
 /** 只读查找超时（git-lookup 同刻度 2s） */
 export const GIT_BUG_TIMEOUT_MS = 2000
 

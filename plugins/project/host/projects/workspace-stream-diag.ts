@@ -10,18 +10,9 @@
 import { emitDiagOrFallback } from '@dsh-forge/lib-diag'
 import type { DiagEventPayload } from '@dsh-forge/lib-diag'
 import { putSessionIdsOf } from './workspace-follow.js'
+import type { DomainChangedEvent } from './workspace-follow.js'
 
 type DiagPayload = Omit<DiagEventPayload, 'process'>
-
-/** 官方 `domain/changed` 载荷消费切片（workspace-follow.ts 同形本地声明——升版漂移面）。 */
-export interface DomainChangedEvent {
-  readonly domain: string
-  /** 官方口径：`''` = 全局单例写（workspaceIds 顺序 / 归档集 / 置顶集）。 */
-  readonly table: string
-  readonly key: string
-  readonly operation: 'put' | 'deleted'
-  readonly value?: unknown
-}
 
 /** 注册表读缝（attachWorkspaceFollow 的 registry 闭包同形子集——惰性现查，禁 memoize）。 */
 export interface WorkspaceStreamDiagRegistry {

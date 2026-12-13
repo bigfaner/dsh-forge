@@ -73,7 +73,6 @@ import {
 // ── git 解析径（叶子件单源——导出签名不变，本体归 git-lookup.ts）──
 
 export {
-  GIT_BUG_SUBCOMMANDS,
   GIT_BUG_TIMEOUT_MS,
   GIT_IDENTITY_FALLBACK,
   resolveFixEvidence,

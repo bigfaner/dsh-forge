@@ -12,7 +12,6 @@ import {
   type ForgeRemoteFace,
 } from './rpc.js'
 import { apply } from './index.js'
-import { ForgeProjectsRemote } from '../host/assembly/typert-remotes.js'
 import type { Context as CordisContext } from '@deepseek-ai/cordis'
 
 const NAMESPACES = [
@@ -67,14 +66,8 @@ describe('forge remote face 解析（真实 cordis 握手面回归钉）', () =>
 
   it('remote 服务 + $mount 异步挂 namespace → inject 子 fiber 激活解析缝 → list 走通', async () => {
     const ctx = new Context()
-    const projectsPort = {
-      listProjects: async () => [{ id: 'p1' }],
-      registerProject: async () => ({}),
-    }
     // 宿主侧同型：namespace 控制器 Service（host 半真身——本测试只钉 client 解析缝，
     // 用 FakeClientRemote 直挂投影模拟 gateway 遥控面）
-    void ForgeProjectsRemote
-    void projectsPort
     new FakeClientRemote(ctx)
     // ── ui/index.ts apply 期同一安装路径（逐字镜像）──
     const rec = ctx as unknown as Record<string, unknown>
