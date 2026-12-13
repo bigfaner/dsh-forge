@@ -80,6 +80,7 @@ const TEST_TYPE_PROJECTS = [
   'plugins/expert-squad/tsconfig.test.json',
   'plugins/forge/tsconfig.test.json',
   'plugins/task-loop/tsconfig.test.json',
+  'plugins/spec/tsconfig.tests.json',
   'tests/tsconfig.json',
 ]
 

@@ -11,11 +11,11 @@
       }
     },
     "lints/lint-all.mjs": {
-      "sha256": "46382ecf7dbf726eed86971983d5122d8a79d6b72f3af0ed487cfc48d9b164c5",
+      "sha256": "0f081eb03295e47c6c965d33023b7290043a0f05de1e4ce7a37f9dfc467e5799",
       "approved": {
-        "question": "lints/lint-all.mjs 磁盘内容与哈希基线不符（本任务未改动该文件，磁盘 = HEAD 提交内容；系先前「lint-selftest 并发互踩机械互斥」链锁落地（步骤清单含 comment-density / type-escape / long-function / selftest，全程持锁）提交后基线哈希未同步刷新），是否批准刷新其哈希基线？",
-        "answer": "批准——2026-12-09 用户批准新增注释密度 lint 与类型逃逸 lint、2026-12-10 批准新增超长函数 lint（步骤清单加入三条新 lint 与 selftest 属其接入面），并沿用 2026-12-09 对链锁改动的既有批准（「现在修（推荐）」：lint-all 全程持锁并向子步骤传 LINT_CHAIN_LOCK_HELD=1）；本次仅刷新哈希登记使基线与已批准并已提交的内容一致，无新的语义改动。",
-        "date": "2026-12-11"
+        "question": "是否批准修改受保护文件 lints/lint-all.mjs，把 spec 的独立测试面类型检查接入质量门？",
+        "answer": "用户在 ask_user_question 中选择「批准新增一行（推荐）」：在 TEST_TYPE_PROJECTS 中新增 plugins/spec/tsconfig.tests.json，批准复述与新哈希记入 lint-baseline.json（2026-12-13）",
+        "date": "2026-12-13"
       }
     },
     "lints/lint-baseline.mjs": {
