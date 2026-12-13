@@ -26,6 +26,7 @@ import {
   type SpecAssembly,
 } from '../../host/assembly/default-assembly.js'
 import type { SessionStub, SpecPluginFiber } from '../support/index.js'
+import { sessionHeader } from '../support/assembly.js'
 
 const dirs: string[] = []
 const fibers: SpecPluginFiber[] = []
@@ -96,7 +97,13 @@ async function mountSpec(): Promise<{
     diag: (line: string) => diagLines.push(line),
   }
   const specServices = assembleSpecServices(config)!
-  const fiber: SpecPluginFiber = await root.plugin(specPlugin, config)
+  const fiber: SpecPluginFiber = await root.plugin(
+    specPlugin as (
+      ctx: Context,
+      config: Parameters<typeof specPlugin>[1],
+    ) => () => void,
+    config,
+  )
   fibers.push(fiber)
   await tick()
   root.on(FORGE_SPEC_TRANSITIONED, (payload) => {
@@ -173,7 +180,7 @@ describe('forge/loop-started 监听缝（真实 Context——三步：开工 →
     m.sessions.set('s-1', {
       session: {
         id: 's-1',
-        header: { origin: 'user' },
+        header: sessionHeader('s-1'),
         append: (type, data) => appends.push([type, data]),
       },
     })
@@ -211,7 +218,7 @@ describe('forge/loop-started 监听缝（真实 Context——三步：开工 →
     m.sessions.set('s-1', {
       session: {
         id: 's-1',
-        header: { origin: 'user' },
+        header: sessionHeader('s-1'),
         append: (type, data) => appends.push([type, data]),
       },
     })
@@ -241,7 +248,7 @@ describe('forge/loop-started 监听缝（真实 Context——三步：开工 →
     m.sessions.set('s-9', {
       session: {
         id: 's-9',
-        header: { origin: 'subagent' },
+        header: sessionHeader('s-9', 'subagent'),
         append: (type, data) => appends.push([type, data]),
       },
     })
@@ -263,7 +270,7 @@ describe('告知事件丢失收敛与监听体容错（真实 Context）', () =>
     m.sessions.set('s-1', {
       session: {
         id: 's-1',
-        header: { origin: 'user' },
+        header: sessionHeader('s-1'),
         append: () => {},
       },
     })
@@ -283,10 +290,12 @@ describe('告知事件丢失收敛与监听体容错（真实 Context）', () =>
     expect(statusOf(m, 'delta')).toBe('in_progress')
     expect(goalStatusOf(m, 'delta')).toBe('pending')
     // 收敛半：提供方（task-loop 查询监听）上场——下一次任务事件按任务数据对齐
-    m.root.on(FORGE_TASK_SETTLEMENTS_QUERY, () => ({
-      matches: [{ criterion: '判据 A', met: true }],
-      unmatched: [],
-    }))
+    m.root.on(FORGE_TASK_SETTLEMENTS_QUERY, () =>
+      Promise.resolve({
+        matches: [{ criterion: '判据 A', met: true }],
+        unmatched: [],
+      }),
+    )
     m.root.emit(FORGE_TASK_SETTLED, {
       projectKey: m.projectKey,
       containerSlug: 'delta',
@@ -316,7 +325,7 @@ describe('告知事件丢失收敛与监听体容错（真实 Context）', () =>
     m.sessions.set('s-2', {
       session: {
         id: 's-2',
-        header: { origin: 'user' },
+        header: sessionHeader('s-2'),
         append: (type, data) => appends.push([type, data]),
       },
     })
@@ -342,7 +351,7 @@ describe('forge 告知事件退订收口（真实 Context——临时拆掉挂�
     m.sessions.set('s-1', {
       session: {
         id: 's-1',
-        header: { origin: 'user' },
+        header: sessionHeader('s-1'),
         append: () => {},
       },
     })

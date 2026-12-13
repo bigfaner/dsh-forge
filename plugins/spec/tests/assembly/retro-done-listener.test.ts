@@ -13,6 +13,7 @@ import {
 } from '../../host/assembly/default-assembly.js'
 import { makeRetroDoneAutoConfirmHandler } from '../../host/index.js'
 import type { RetroDonePayload } from '@dsh-forge/lib-api/plugin-events'
+import { createSpecHostCtxStub } from '../support/index.js'
 import { SpecError } from '../../host/domain/specs/errors.js'
 import type { AutoConfirmedGoal } from '../../host/domain/specs/goal-auto-confirm.js'
 import type { GoalVerbDeps } from '../../host/domain/specs/goal-advance.js'
@@ -39,7 +40,10 @@ interface DiagLine {
 }
 
 /** 真实 spec 域装配（文件库——与生产同 config；只作 deps 组装的真实底座，确认动词由注入缝替换） */
-function mountServices(): { services: SpecAssembly; diag: DiagLine[] } {
+function mountServices(): {
+  services: SpecAssembly
+  diag: DiagLine[]
+} {
   const home = mkdtempSync(join(tmpdir(), 'retro-done-listener-home-'))
   dirs.push(home)
   const diag: DiagLine[] = []
@@ -47,7 +51,6 @@ function mountServices(): { services: SpecAssembly; diag: DiagLine[] } {
     home: join(home, 'home'),
     dbFile: join(home, 'spec.db'),
     resolveWsPath: (projectKey: string) => join(home, 'ws', projectKey),
-    diag: (line: string, level?: string) => diag.push({ line, level }),
   })!
   return { services, diag }
 }
@@ -63,6 +66,11 @@ type ConfirmStub = (
   input: { projectKey: string; specSlug: string },
 ) => AutoConfirmedGoal[]
 
+/** 监听体宿主 ctx 替身（SpecHostContext 消费面全量构造——handlers 注册留痕不外溢） */
+function retroDoneCtx() {
+  return createSpecHostCtxStub().ctx
+}
+
 describe('makeRetroDoneAutoConfirmHandler（监听体 fail-soft 单元锚）', () => {
   it('确认依赖抛错：监听体调用不抛出、错误级诊断恰一条', () => {
     const { services, diag } = mountServices()
@@ -70,7 +78,7 @@ describe('makeRetroDoneAutoConfirmHandler（监听体 fail-soft 单元锚）', (
       throw new Error('db 故障桩')
     }
     const handlerInjected = makeRetroDoneAutoConfirmHandler(
-      {},
+      retroDoneCtx(),
       services,
       (line, level) => diag.push({ line, level }),
       boom,
@@ -88,7 +96,7 @@ describe('makeRetroDoneAutoConfirmHandler（监听体 fail-soft 单元锚）', (
       throw new SpecError('ERR_SPEC_NOT_FOUND', '容器不是 spec', {})
     }
     const handler = makeRetroDoneAutoConfirmHandler(
-      {},
+      retroDoneCtx(),
       services,
       (line, level) => diag.push({ line, level }),
       notFound,
@@ -107,7 +115,7 @@ describe('makeRetroDoneAutoConfirmHandler（监听体 fail-soft 单元锚）', (
       )
     }
     const handler = makeRetroDoneAutoConfirmHandler(
-      {},
+      retroDoneCtx(),
       services,
       (line, level) => diag.push({ line, level }),
       frozen,
@@ -126,7 +134,7 @@ describe('makeRetroDoneAutoConfirmHandler（监听体 fail-soft 单元锚）', (
       return []
     }
     const handler = makeRetroDoneAutoConfirmHandler(
-      {},
+      retroDoneCtx(),
       services,
       (line, level) => diag.push({ line, level }),
       record,
@@ -139,7 +147,7 @@ describe('makeRetroDoneAutoConfirmHandler（监听体 fail-soft 单元锚）', (
   it('spec 不存在（缺省动词）：静默返回零写零诊断——不外抛不留痕', () => {
     const { services, diag } = mountServices()
     const handler = makeRetroDoneAutoConfirmHandler(
-      {},
+      retroDoneCtx(),
       services,
       (line, level) => diag.push({ line, level }),
     )

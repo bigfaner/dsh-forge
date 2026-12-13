@@ -11,6 +11,9 @@ import type { SpecHostContext } from '../../host/faces.js'
 
 export type SpecHostCtxStub = Partial<SpecHostContext>
 
+/** 官方 cordis serial 消费面（Pick<Context,'serial'>——泛型事件键，返回 Promisify） */
+type SpecSerialFace = NonNullable<SpecHostContext['serial']>
+
 export function turnBoundaryFace(
   openTurnStartSeq: number | null = null,
 ): SpecHostContext['agents'] {
@@ -32,7 +35,7 @@ export type ProvidedServiceValue = SpecHostContext[keyof SpecHostContext]
 export type PluginEventHandler = Parameters<PluginEventOn>[1]
 
 export interface SpecHostCtxStubCaptures {
-  readonly ctx: SpecHostCtxStub
+  readonly ctx: SpecHostContext
   readonly provided: Array<{
     readonly name: string
     readonly value: ProvidedServiceValue
@@ -47,9 +50,9 @@ export interface SpecHostCtxStubCaptures {
 
 export function createSpecHostCtxStub(
   opts: {
-    tools?: boolean
     settlements?: boolean
     on?: boolean
+    emit?: PluginEventEmit
   } = {},
 ): SpecHostCtxStubCaptures {
   const provided: SpecHostCtxStubCaptures['provided'] = []
@@ -77,25 +80,25 @@ export function createSpecHostCtxStub(
     provided.push({ name, value })
     return realProvide(name, value)
   }
-  const ctx: SpecHostCtxStub = {
+  // ctx.serial 消费面：官方 serial 语义（异步派发、取首个非空应答）——监听表同步现查后
+  // 以 Promise 承载应答（真实 cordis serial 返回 Promisify，消费方 await 后取值）。
+  const serialFace: SpecSerialFace = (name, ...args) =>
+    Promise.resolve(emitSerial(String(name), args[0]))
+  const ctx: SpecHostContext = {
     reflect,
-    emit: () => {},
-    ...(opts.tools === false
-      ? {}
-      : {
-          tools: {
-            register: (definition: { readonly name: string }) => {
-              registered.push(definition.name)
-              const dispose = () => {
-                const at = registered.indexOf(definition.name)
-                if (at >= 0) registered.splice(at, 1)
-              }
-              disposeFns.push(dispose)
-              return dispose
-            },
-            get: () => undefined,
-          },
-        }),
+    emit: opts.emit ?? (() => {}),
+    tools: {
+      register: (definition: { readonly name: string }) => {
+        registered.push(definition.name)
+        const dispose = () => {
+          const at = registered.indexOf(definition.name)
+          if (at >= 0) registered.splice(at, 1)
+        }
+        disposeFns.push(dispose)
+        return dispose
+      },
+      get: () => undefined,
+    },
     agents: turnBoundaryFace(),
     workspaceRegistry: { list: () => [], get: () => undefined },
     systemPrompt: { section: () => () => {} },
@@ -117,7 +120,7 @@ export function createSpecHostCtxStub(
             }
           },
         }),
-    serial: emitSerial,
+    serial: serialFace,
   }
   return { ctx, provided, registered, listeners, emitSerial }
 }

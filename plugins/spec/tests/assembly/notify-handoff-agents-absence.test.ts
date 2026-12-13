@@ -17,6 +17,7 @@ import {
   assembleSpecServices,
   type SpecAssembly,
 } from '../../host/assembly/default-assembly.js'
+import type { SpecHostContext } from '../../host/faces.js'
 import type { SpecHostCtxStub } from '../support/index.js'
 
 function mount(
@@ -41,8 +42,11 @@ function mount(
       return () => {}
     },
   }
-  const dispose = registerForgeEventListeners(ctx, services, (line: string) =>
-    lines.push(line),
+  // agents 缺席替身按卸载竞态窗口形态直投消费面（本测面锚即「缺 agents 自然抛错」）
+  const dispose = registerForgeEventListeners(
+    ctx as SpecHostContext,
+    services,
+    (line: string) => lines.push(line),
   )
   dispose?.()
   return { services, handlers }
@@ -85,7 +89,7 @@ describe('告知事件交接写点 agents 直取（缺 agents 即抛 + 监听体
     try {
       const ctx: SpecHostCtxStub = { emit: () => {} } // 无 agents
       expect(() =>
-        writeSpecHandoffEvent(ctx, 's-1', 'handoff-absent', () => {}),
+        writeSpecHandoffEvent(ctx as SpecHostContext, 's-1', 'handoff-absent', () => {}),
       ).toThrow()
     } finally {
       services.dispose()

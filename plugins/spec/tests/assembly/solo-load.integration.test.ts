@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import specPlugin from '../../host/index.js'
+import type { Context } from '@deepseek-ai/cordis'
 import { loadCordisContext } from '../support/index.js'
 
 const tempRoots: string[] = []
@@ -52,10 +53,16 @@ describe('solo 装载：没装 project 时 spec 能加载（AC 2.3）', () => {
     rootCtx.reflect.provide('sessionProjections', { register: () => undefined })
     rootCtx.reflect.provide('agents', {})
     // 激活（await fiber——装载抛错即本用例红；五缝/专家键缺席 = 降级不阻载）
-    await rootCtx.plugin(specPlugin, specConfig)
+    const fiber = await rootCtx.plugin(
+      specPlugin as (
+        ctx: Context,
+        config: Parameters<typeof specPlugin>[1],
+      ) => () => void,
+      specConfig,
+    )
     await new Promise((r) => setTimeout(r, 0))
     // 激活成功判据：工具族注册在场（单装工具族注册正门 tools.register 被调用）
     expect(registered.length).toBeGreaterThan(0)
-    await rootCtx.dispose?.()
+    await fiber.dispose()
   })
 })

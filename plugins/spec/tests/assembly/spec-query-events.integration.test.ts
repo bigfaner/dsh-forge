@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { projectKeyOf } from '@dsh-forge/lib-path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Context } from '@deepseek-ai/cordis'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import specPlugin from '../../host/index.js'
 import {
@@ -22,11 +23,11 @@ import taskLoopPlugin from '../../../task-loop/host/index.js'
 import type { assembleTaskLoopToolFamily } from '../../../task-loop/host/assembly/tool-family.js'
 import type { createForgeScheduleDefinition } from '../../../task-loop/host/commands/forge-schedule.js'
 import {
-  CommandsRegistryStub,
   execOf,
   loadCordisContext,
   TempDirs,
 } from '../support/index.js'
+import type { CommandsRegistryStub } from '../support/index.js'
 
 type ToolFamilyDeps = Parameters<typeof assembleTaskLoopToolFamily>[0]
 type ScheduleCommandDeps = Parameters<typeof createForgeScheduleDefinition>[0]
@@ -154,7 +155,13 @@ async function mountBoth(): Promise<{
       return () => {}
     },
   })
-  const fiberSpec = rootCtx.plugin(specPlugin, specConfig)
+  const fiberSpec = rootCtx.plugin(
+    specPlugin as (
+      ctx: Context,
+      config: Parameters<typeof specPlugin>[1],
+    ) => () => void,
+    specConfig,
+  )
   const fiberLoop = rootCtx.plugin(taskLoopPlugin, {
     home: loopHome,
     dbFile: ':memory:',
@@ -164,6 +171,8 @@ async function mountBoth(): Promise<{
   const deps = scheduleDepsCapture.deps
   if (deps?.specQuestions === undefined)
     throw new Error('specQuestions 未注入——/forge-schedule 问询装配缺失')
+  if (familyCapture.services === undefined)
+    throw new Error('task-loop services 未捕获——tool-family 装配缺失')
   return {
     root,
     specs: specServices.specs,
@@ -171,7 +180,8 @@ async function mountBoth(): Promise<{
     services: familyCapture.services,
     questions: deps.specQuestions,
     dispose: async () => {
-      await rootCtx.dispose?.()
+      await fiberSpec.dispose()
+      await fiberLoop.dispose()
       specServices.dispose()
     },
   }
@@ -289,6 +299,8 @@ describe('forge/spec-list-query / forge/spec-anchor-query 贯通（真实 cordis
         cwd: m.root,
         slug: 'wiring-pin',
       })
+      if (anchor === undefined)
+        throw new Error('expected spec anchor snapshot')
       // 断言发射方取到的返回值 = spec 域 getSpecAnchor 真实快照
       expect(anchor.specStatus).toBe('approved')
       expect(anchor.enteredAt).toBeTruthy()

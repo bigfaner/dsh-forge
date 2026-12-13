@@ -19,6 +19,7 @@ import { projectKeyOf as deriveProjectKey } from '@dsh-forge/lib-path'
 import {
   FORGE_SPEC_TRANSITIONED,
   SPEC_TIERS_QUERY_EVENT,
+  type PluginEventEmit,
   type SpecTransitionedPayload,
 } from '@dsh-forge/lib-api/plugin-events'
 import { createSpecHostCtxStub } from '../support/index.js'
@@ -134,12 +135,14 @@ describe('forge/spec-tiers-query 监听（delivery-tiers-unification——add_ta
       const lines: string[] = []
       const emitted: Array<{
         event: string
-        payload: SpecTransitionedPayload
+        payload: Parameters<PluginEventEmit>[1]
       }> = []
-      const t = createSpecHostCtxStub({ on: false })
-      t.ctx['emit'] = (event: string, payload: SpecTransitionedPayload) => {
-        emitted.push({ event, payload })
-      }
+      const t = createSpecHostCtxStub({
+        on: false,
+        emit: (event, payload) => {
+          emitted.push({ event, payload })
+        },
+      })
       const seedConfig = {
         home: join(tempRoot, 'home'),
         dbFile: join(tempRoot, 'spec.db'),

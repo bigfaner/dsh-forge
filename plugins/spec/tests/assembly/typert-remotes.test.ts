@@ -6,6 +6,7 @@
 import { afterAll, describe, expect, it, vi } from 'vitest'
 import { remoteErrorOf, remoteMethods } from '@deepseek-ai/dsh-typert-protocol'
 import { Context } from '@deepseek-ai/cordis'
+import { WorkspaceId, type Workspace } from '@deepseek-ai/dsh-workspace'
 import { FORGE_PROJECT_PORTS_QUERY } from '@dsh-forge/lib-api/plugin-events'
 import {
   existsSync,
@@ -39,11 +40,18 @@ import {
   projectKeyOf as deriveProjectKey,
   resolveProjectKey,
 } from '@dsh-forge/lib-path'
-import { createForgeToolServices } from '../../host/domain/specs/tool-service.js'
+import { createForgeToolServices, type ForgeToolServices } from '../../host/domain/specs/tool-service.js'
 import type { ForgeTasksContainerCardsFace } from '../../host/assembly/task-cards-face.js'
+import { stubSpecsService, stubTaskCard } from '../support/index.js'
 
 type FollowFrameOf<T> = T extends AsyncIterable<infer F> ? F : never
 type FollowFrame = FollowFrameOf<ReturnType<ForgeSpecsRemote['follow']>>
+
+/** lazy() 就绪依赖面（tools/uiTools 种子恒注入——非可选窄面供调用点直取） */
+type ReadyDeps = ForgeSpecRemoteDeps & {
+  tools: () => ForgeToolServices
+  uiTools: () => ForgeToolServices
+}
 
 interface ProjectsPortFace {
   getProject(id: string): Promise<{ wsPath: string } | null>
@@ -172,7 +180,7 @@ describe('registerSpecTypertRemotes（根 ctx plugin 注册三态可观测）', 
   it('注册态：specs 服务在场 → plugin 挂根 ctx（registered=[forgeSpecs]，name 带 spec- 前缀）', () => {
     const { face, mounted } = captureFace()
     const result = registerSpecTypertRemotes(face, {
-      specs: () => ({}),
+      specs: () => stubSpecsService(),
     })
     expect(result.registered).toEqual(['forgeSpecs'])
     expect(result.degraded).toEqual([])
@@ -202,7 +210,7 @@ describe('registerSpecTypertRemotes（根 ctx plugin 注册三态可观测）', 
     } as TypertAssemblyCtxFace
     const face = { [Symbol.for('cordis.root')]: rootFace }
     const result = registerSpecTypertRemotes(face as TypertAssemblyCtxFace, {
-      specs: () => ({}),
+      specs: () => stubSpecsService(),
     })
     expect(result.registered).toEqual(['forgeSpecs'])
     expect(mounted.map((m) => m.name)).toEqual(['spec-typert-forgeSpecs'])
@@ -240,7 +248,7 @@ describe('registerSpecTypertRemotes（根 ctx plugin 注册三态可观测）', 
       },
     } as TypertAssemblyCtxFace
     const result = registerSpecTypertRemotes(face, {
-      specs: () => ({}),
+      specs: () => stubSpecsService(),
     })
     expect(result.registered).toEqual(['forgeSpecs'])
     expect(pluginCalls).toEqual(['spec-typert-forgeSpecs'])
@@ -253,7 +261,7 @@ describe('registerSpecTypertRemotes（根 ctx plugin 注册三态可观测）', 
     selfProbe.mockResolvedValueOnce(undefined)
     const cap = captureFace()
     registerSpecTypertRemotes(cap.face, {
-      specs: () => ({}),
+      specs: () => stubSpecsService(),
       selfProbe,
       diag,
     })
@@ -267,7 +275,7 @@ describe('registerSpecTypertRemotes（根 ctx plugin 注册三态可观测）', 
     selfProbe2.mockRejectedValueOnce(new Error('typertGateway 服务缺席'))
     const diag2 = vi.fn()
     registerSpecTypertRemotes(captureFace().face, {
-      specs: () => ({}),
+      specs: () => stubSpecsService(),
       selfProbe: selfProbe2,
       diag: diag2,
     })
@@ -294,7 +302,7 @@ let tempRoot: string
 let services: SpecAssembly
 
 const lazy = (() => {
-  let ready: { cwd: string; deps: ForgeSpecRemoteDeps } | undefined
+  let ready: { cwd: string; deps: ReadyDeps } | undefined
   return () => {
     if (ready === undefined) {
       tempRoot = mkdtempSync(join(tmpdir(), 'spec-typert-'))
@@ -851,7 +859,7 @@ describe('forgeSpecs 端点族契约快照（M3 六端点——真服务 + 假 i
         }),
       () => r.deleteSpec({ projectId: 'unknown', slug: 'alpha' }),
     ]) {
-      const failure = await failureOf(call)
+      const failure = await failureOf(async () => call())
       expect(failure.code).toBe('ERR_SPEC_IDENTITY_UNRESOLVED')
     }
   })
@@ -914,7 +922,7 @@ describe('族缺席降级（specs 服务缝 typed unavailable）', () => {
           action: 'finalize',
         }),
     ]) {
-      const failure = await failureOf(call)
+      const failure = await failureOf(async () => call())
       expect(failure.code).toBe('ERR_SPEC_UNAVAILABLE')
     }
   })
@@ -930,12 +938,28 @@ describe('族缺席降级（specs 服务缝 typed unavailable）', () => {
 })
 
 describe('forgeProjectsIdentityOf（identity 双源缝：forge.projects 点分缝正源 + workspaceRegistry 回落——bug ac27ab1a / recurrence b990aa94）', () => {
+  /** 官方 Workspace 行替身（identity 消费位只读 path——实体方法位零写桩） */
+  const wsRow = (path: string): Workspace => ({
+    id: WorkspaceId(path),
+    path,
+    title: path,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    sessionIds: [],
+    setTitle: async () => {},
+    attachSession: async () => {},
+    insertSessionBefore: async () => {},
+    detachSession: async () => {},
+    status: async () => 'ok',
+  })
+
   /** 官方 workspaceRegistry 消费窄面替身（get 官方同步窄面——可注入命中/缺席/抛错三态） */
   function registryFace(
-    rows: Record<string, { path: string }> = {},
+    rows: Record<string, Workspace> = {},
     opts: { throwOnGet?: boolean } = {},
   ): {
-    get: (id: string) => { path: string } | undefined
+    get: (id: string) => Workspace | undefined
+    list: () => Workspace[]
     getCalls: () => number
   } {
     let calls = 0
@@ -945,6 +969,7 @@ describe('forgeProjectsIdentityOf（identity 双源缝：forge.projects 点分�
         if (opts.throwOnGet === true) throw new Error('registry boom')
         return rows[id]
       },
+      list: () => [...Object.values(rows)],
       getCalls: () => calls,
     }
   }
@@ -991,7 +1016,7 @@ describe('forgeProjectsIdentityOf（identity 双源缝：forge.projects 点分�
 
   it('缝正源命中 → wsPath + deriveProjectKey 派生（factory 调用产 face；registry 同 id 在座也不消费——projectId 是 forge 签发 ID ≠ workspaceId）', async () => {
     const seam = forgeProjectsSeam({ f940767b: { wsPath: 'Z:\\ws\\forge' } })
-    const reg = registryFace({ f940767b: { path: 'Z:\\ws\\wrong' } })
+    const reg = registryFace({ f940767b: wsRow('Z:\\ws\\wrong') })
     const { face, diag } = identityOf(ctxWithSeam(seam.face, reg))
     expect(await face('f940767b')).toEqual({
       wsPath: 'Z:\\ws\\forge',
@@ -1038,7 +1063,7 @@ describe('forgeProjectsIdentityOf（identity 双源缝：forge.projects 点分�
   })
 
   it('缝缺席 → 回落 workspaceRegistry（纯官方 workspaceId 语境——registry.get(id).path 命中）', async () => {
-    const reg = registryFace({ 'ws-1': { path: 'Z:\\ws\\official' } })
+    const reg = registryFace({ 'ws-1': wsRow('Z:\\ws\\official') })
     const ctx = ctxWithSeam(undefined, reg)
     const { face, diag } = identityOf(ctx)
     expect(await face('ws-1')).toEqual({
@@ -1051,7 +1076,7 @@ describe('forgeProjectsIdentityOf（identity 双源缝：forge.projects 点分�
 
   it('缝 getProject miss → 回落 workspaceRegistry（行空不截断回落）', async () => {
     const seam = forgeProjectsSeam({})
-    const reg = registryFace({ 'ws-1': { path: 'Z:\\ws\\official' } })
+    const reg = registryFace({ 'ws-1': wsRow('Z:\\ws\\official') })
     const { face } = identityOf(ctxWithSeam(seam.face, reg))
     expect(await face('ws-1')).toEqual({
       wsPath: 'Z:\\ws\\official',
@@ -1065,7 +1090,7 @@ describe('forgeProjectsIdentityOf（identity 双源缝：forge.projects 点分�
         throw new Error('seam boom')
       },
     })
-    const reg = registryFace({ 'ws-1': { path: 'Z:\\ws\\official' } })
+    const reg = registryFace({ 'ws-1': wsRow('Z:\\ws\\official') })
     const { face } = identityOf(ctxWithSeam(factory, reg))
     expect(await face('ws-1')).toEqual({
       wsPath: 'Z:\\ws\\official',
@@ -1096,7 +1121,7 @@ describe('forgeProjectsIdentityOf（identity 双源缝：forge.projects 点分�
 
   it('每调用现查零缓存（AGENTS 1.6——同 id 两次调用缝 factory 与 registry 各现查两次）', async () => {
     const seam = forgeProjectsSeam({})
-    const reg = registryFace({ 'ws-1': { path: 'Z:\\ws\\official' } })
+    const reg = registryFace({ 'ws-1': wsRow('Z:\\ws\\official') })
     const { face } = identityOf(ctxWithSeam(seam.face, reg))
     await face('ws-1')
     await face('ws-1')
@@ -1157,7 +1182,7 @@ describe('M4a 目标域五端点契约快照（真服务 + 工具面动词复用
       title: 'Roadmap Two',
       acEntries: [{ criterion: 'RM2 AC' }],
     })
-    if (!Array.isArray(created)) {
+    if ('slug' in created) {
       expect(created.slug).toBe('rm-2')
       expect(normalizeIds([created])).toMatchSnapshot()
     }
@@ -1167,7 +1192,9 @@ describe('M4a 目标域五端点契约快照（真服务 + 工具面动词复用
       slug: 'rm-2',
       title: 'Roadmap Two Renamed',
     })
-    expect(!Array.isArray(updated) && updated.title).toBe('Roadmap Two Renamed')
+    expect(!('assignments' in updated) && updated.title).toBe(
+      'Roadmap Two Renamed',
+    )
   })
 
   it('roadmapMutate moveMilestone：全量新序透传——形状契约快照', async () => {
@@ -1298,7 +1325,7 @@ describe('M4a 目标域五端点契约快照（真服务 + 工具面动词复用
 })
 
 /** 快照归一（id/时间戳/actor 审计面——形状 pin 与易变值解耦） */
-function normalize<T>(value: readonly T[]): ReturnType<typeof JSON.parse> {
+function normalize<T>(value: T): ReturnType<typeof JSON.parse> {
   return JSON.parse(
     JSON.stringify(value, (key, v) =>
       key === 'id' ||
@@ -1314,7 +1341,7 @@ function normalize<T>(value: readonly T[]): ReturnType<typeof JSON.parse> {
 }
 
 /** M4a 五端点快照归一（在 normalize 基础上追加 UUID 锚族——goalId/entityId/挂链 id 族） */
-function normalizeIds<T>(value: readonly T[]): ReturnType<typeof JSON.parse> {
+function normalizeIds<T>(value: T): ReturnType<typeof JSON.parse> {
   return JSON.parse(
     JSON.stringify(value, (key, v) => {
       if (
@@ -1629,7 +1656,7 @@ describe('detail/query/transition 键族兼容读（审计 M4——列表有卡�
     const { cwd } = lazy()
     const wt = join(cwd, '.forge', 'worktrees', 'wt')
     const r = markerFamilyRemote(() => ({
-      listTasks: () => Promise.resolve([{ id: 't1' }]),
+      listTasks: () => Promise.resolve([stubTaskCard('t1')]),
     }))
 
     const failure = await failureOf(() =>
@@ -1847,7 +1874,10 @@ describe('生产形状双层不可再发（host 裸值 → serve 单层 → clie
     const failure = await failureOf(() =>
       remote().detail({ projectId: 'proj-1', slug: 'missing' }),
     )
-    const wire = {
+    const wire: {
+      ok: false
+      error: { code: string; message: string; details: Record<string, never> }
+    } = {
       ok: false,
       error: {
         code: failure.code,

@@ -9,9 +9,11 @@ import { mkdtempSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { Context } from '@deepseek-ai/cordis'
 import { queryForgeProjectPorts } from '@dsh-forge/lib-api/plugin-events'
 import specPlugin from '../../host/index.js'
 import { resolveSpecsDirOf } from '../../host/prompt/index.js'
+import type { SpecHostContext } from '../../host/faces.js'
 import projectPlugin from '../../../project/host/index.js'
 import { TempDirs, initGitRoot, loadCordisContext } from '../support/index.js'
 
@@ -88,9 +90,15 @@ describe('project-ports-query 贯通（spec 消费侧——真实插件同 ctx�
     })
     rootCtx.reflect.provide('sessionProjections', { register: () => undefined })
     rootCtx.reflect.provide('agents', {})
-    await Promise.all([
+    const [projectFiber, specFiber] = await Promise.all([
       rootCtx.plugin(projectPlugin, {}),
-      rootCtx.plugin(specPlugin, specConfig),
+      rootCtx.plugin(
+        specPlugin as (
+          ctx: Context,
+          config: Parameters<typeof specPlugin>[1],
+        ) => () => void,
+        specConfig,
+      ),
     ])
     await new Promise((r) => setTimeout(r, 0))
     // ① 端口快照经真实 serial 到达（project onForgeProjectPortsQuery 应答）
@@ -109,13 +117,17 @@ describe('project-ports-query 贯通（spec 消费侧——真实插件同 ctx�
     expect(registeredRow.projectId).toBeTruthy()
     // ③ spec 真实消费点（提示段目录锚点现查）：归属 → 锚清单 → specs 基目录
     const lines: string[] = []
-    const specsDir = await resolveSpecsDirOf(rootCtx, ws, (line) =>
-      lines.push(line),
+    const specsDir = await resolveSpecsDirOf(
+      rootCtx as SpecHostContext,
+      ws,
+      (line) => lines.push(line),
     )
     expect(
       specsDir,
       `resolveSpecsDirOf 未解析——诊断：\n${lines.join('\n')}`,
     ).toBe(join(ws, '.forge', 'specs'))
-    await rootCtx.dispose?.()
+    // 收口：卸载两插件 fiber（原根 ctx dispose 语义——unload 全部已装插件）
+    await projectFiber.dispose()
+    await specFiber.dispose()
   })
 })

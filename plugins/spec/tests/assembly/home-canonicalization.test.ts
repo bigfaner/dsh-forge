@@ -53,6 +53,7 @@ describe('resolveSpecHome 链后规范化（dsh home 层级）', () => {
       expect(j.entry).not.toBe(j.target)
       process.env.DSH_HOME = j.entry
       const home = resolveSpecHome({})
+      if (home === undefined) throw new Error('expected resolved home')
       expect(home).toBe(realpathSync.native(j.target))
       // dsh home 层级的值只拼一次 forge 段——拼名与真实路径落点逐字相等
       expect(specDbFileName(home)).toBe(

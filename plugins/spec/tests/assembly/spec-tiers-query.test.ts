@@ -8,6 +8,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import type { Context } from '@deepseek-ai/cordis'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import specPlugin from '../../host/index.js'
 import {
@@ -70,7 +71,13 @@ async function mountBoth(): Promise<{
   // 「缺席可加载」回归——test-strategy §0）；两键消费均已改查询事件 / reflect 防御读取。
   rootCtx.reflect.provide('sessionProjections', { register: () => undefined })
   rootCtx.reflect.provide('agents', {})
-  const fiberSpec = rootCtx.plugin(specPlugin, specConfig)
+  const fiberSpec = rootCtx.plugin(
+    specPlugin as (
+      ctx: Context,
+      config: Parameters<typeof specPlugin>[1],
+    ) => () => void,
+    specConfig,
+  )
   const fiberLoop = rootCtx.plugin(taskLoopPlugin, {
     home: loopHome,
     dbFile: ':memory:',
@@ -82,7 +89,8 @@ async function mountBoth(): Promise<{
     specs: specServices.specs,
     byName: new Map(registered.map((t) => [t.name, t])),
     dispose: async () => {
-      await rootCtx.dispose?.()
+      await fiberSpec.dispose()
+      await fiberLoop.dispose()
     },
   }
 }
