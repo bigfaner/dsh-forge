@@ -1,4 +1,4 @@
-﻿// spec 插件装配面（plugin-spec 1.8 提示段 + 1.4 域服务/工具族 cordis 注册）。
+// spec 插件装配面（plugin-spec 1.8 提示段 + 1.4 域服务/工具族 cordis 注册）。
 // A1 自含形态：提示段注册恒在（段注册无条件、text 运行期按装配求值——同构
 // forge:doc-style 三先例）；presetBinding 注入判据由段 text 回调现求值承担
 // （核销报告 research/official-verification.md §3）。包本体零预设知识——
@@ -983,8 +983,8 @@ function createSpecIntentDeps(
  * 缓存，不在装配期捕获）；现查抛错/缺席 = 消费侧既有 fail-soft 兜底为无开启回合（意图立即写入）。
  * 会话日志写入缝：官方 session.append——会话由调用时点显式传递（recordSpecIntent 的
  * sink 切片以会话为首参；工具面取 exec.agent.session，pre-step 监听体取入参 agent.session）。
- * 提问通道现查缝：execute 调用时点现取 ctx.reflect.get('userQuestions').ask（官方 exit_plan_mode
- * 同径；AGENTS 1.6 检测永不缓存，缺席按确认通道不可用拒绝）。
+ * 提问通道现查缝：execute 调用时点现取 ctx.get('userQuestions').ask（官方 Context 服务
+ * 登记类型化现查；AGENTS 1.6 检测永不缓存，缺席按确认通道不可用拒绝）。
  * pre-step 挂接缝：ctx.on('agent/pre-step', createSpecPreStepListener(intent))（官方 plan 模式
  * 同径——next() 返回接受且未中止后写入挂起；观察点同时承担回合终止丢弃）；事件总线缺席 =
  * 挂接零生效 + warn 留痕（装配不失败）。
@@ -1398,8 +1398,8 @@ function registerPipelineDirsRender(
 // provide 与事件混入为宿主根面）。sessionProjections = 协作状态投影注册正门 + agents =
 // 回合边界读缝（spec-review-and-design 6.2——五项必要依赖在座即直取劣形即崩；投影注册
 // 失败 = 工具调用期 ERR_SPEC_STATE_UNAVAILABLE 拒绝）。forge.projects 为跨插件服务键（M2 起
-// inject 名单只含官方服务——plugin-interaction-contract）；identity 正源消费经点分键
-// reflect.get 防御读取（bug ac27ab1a 合法径，不在 inject 门管辖，缺席 fail-soft 降级）。
+// inject 名单只含官方服务——plugin-interaction-contract）；identity 正源消费经
+// forge/project-ports-query 查询事件现取（不在 inject 门管辖，缺席 fail-soft 降级）。
 specCordisPlugin.inject = [
   'tools',
   'systemPrompt',
