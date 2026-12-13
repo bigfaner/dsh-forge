@@ -76,10 +76,7 @@ function hostGet(name: 'remote'): Pick<ClientRemote, '$mount'> | undefined
 function hostGet(name: 'configForms'): Pick<ConfigForms, 'get'> | undefined
 function hostGet(
   name: string,
-):
-  | Pick<ClientRemote, '$mount'>
-  | Pick<ConfigForms, 'get'>
-  | undefined {
+): Pick<ClientRemote, '$mount'> | Pick<ConfigForms, 'get'> | undefined {
   if (name === 'remote')
     return { $mount: async () => async (): Promise<void> => undefined }
   return undefined
