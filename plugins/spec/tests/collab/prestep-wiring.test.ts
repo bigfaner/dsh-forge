@@ -16,9 +16,10 @@ import {
 import { FORGE_SPEC_EVENT_TYPE } from '../../host/collab/projection.js'
 import {
   createExecSession,
+  turnBoundaryFace,
   type PluginEventHandler,
-  type SpecHostCtxStub,
 } from '../support/index.js'
+import type { SpecHostContext } from '../../host/faces.js'
 
 /** 官方总线挂接面消费切片（PluginEventHandler = Parameters<PluginEventOn>[1]）。 */
 type PreStepListener = (
@@ -42,17 +43,23 @@ class FakeEventBus {
 const assembleCtx = (
   openTurnStartSeq: number | null,
 ): {
-  ctx: SpecHostCtxStub
+  ctx: SpecHostContext
   events: FakeEventBus
   source: CollabStateSource
   diag: string[]
 } => {
   const events = new FakeEventBus()
-  const ctx: SpecHostCtxStub = {
+  const ctx: SpecHostContext = {
     tools: {
       register: () => () => {},
+      get: () => undefined,
     },
-    agents: { turnBoundaryOf: () => ({ openTurnStartSeq }) },
+    systemPrompt: { section: () => () => {} },
+    workspaceRegistry: { list: () => [], get: () => undefined },
+    agents: turnBoundaryFace(openTurnStartSeq),
+    sessionProjections: {
+      register: async () => ({ stateOf: () => ({ active: false, slug: null }) }),
+    },
     on: (event: string, listener: PluginEventHandler) =>
       events.on(event, listener),
   }
@@ -66,7 +73,7 @@ const assembleCtx = (
 }
 
 const register = (
-  ctx: SpecHostCtxStub,
+  ctx: SpecHostContext,
   source: CollabStateSource,
   diag: string[],
 ): ReturnType<typeof registerCollabTools> =>
@@ -106,9 +113,9 @@ describe('装配后监听体已挂到 ctx.on（事件名与回调在场）', () 
 describe('挂接点缺席（ctx.on 不可用）', () => {
   it('装配不失败、工具照常注册，经诊断面留 warn', () => {
     const { ctx, source, diag } = assembleCtx(1)
-    const ctxNoBus: SpecHostCtxStub = {
-      tools: ctx.tools,
-      agents: ctx.agents,
+    const ctxNoBus: SpecHostContext = {
+      ...ctx,
+      on: undefined,
     }
     const result = register(ctxNoBus, source, diag)
     expect(result.tools.length).toBe(2)

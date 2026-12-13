@@ -8,6 +8,7 @@
 // 替身 ctx 与延迟就绪面仅在测试进程内组合根替换（AGENTS 测试边界）。
 import { describe, expect, it } from 'vitest'
 import { SessionId } from '@deepseek-ai/dsh-session'
+import type { Events } from '@deepseek-ai/cordis'
 import {
   registerCollabTools,
   type CollabStateSource,
@@ -16,10 +17,7 @@ import { PendingSpecIntents } from '../../host/collab/pending.js'
 import { FORGE_SPEC_EVENT_TYPE, type ForgeSpecState } from '../../host/collab/projection.js'
 import { taskCardsFaceOf } from '../../host/assembly/task-cards-face.js'
 import type { SpecAskFace, SpecHostContext } from '../../host/faces.js'
-import type {
-  PluginEventEmit,
-  TaskCardsQueryInput,
-} from '@dsh-forge/lib-api/plugin-events'
+import type { TaskCardsQueryInput } from '@dsh-forge/lib-api/plugin-events'
 import {
   createExecSession,
   findToolByName,
@@ -156,17 +154,22 @@ describe('任务卡守卫缝：forge/task-cards-query 现发闭包（AGENTS 1.6 
     events: string[]
   } {
     const events: string[] = []
-    const serial = (
-      event: string,
-      payload: Parameters<PluginEventEmit>[1],
-    ): ReturnType<PluginEventEmit> => {
-      events.push(event)
-      const input = payload as TaskCardsQueryInput | undefined
-      return respond({
-        projectKey: input?.projectKey ?? '',
-        slug: input?.slug ?? '',
-      })
-    }
+    type SerialReturn<K extends keyof Events> = Promise<
+      ReturnType<Events[K]> extends Promise<infer S> ? S : ReturnType<Events[K]>
+    >
+    const serial = (<K extends keyof Events>(
+      event: K,
+      ...args: Parameters<Events[K]>
+    ): SerialReturn<K> => {
+      events.push(String(event))
+      const input = args[0] as TaskCardsQueryInput | undefined
+      return Promise.resolve(
+        respond({
+          projectKey: input?.projectKey ?? '',
+          slug: input?.slug ?? '',
+        }),
+      ) as SerialReturn<K>
+    }) as SpecHostContext['serial']
     return { serial, events }
   }
 

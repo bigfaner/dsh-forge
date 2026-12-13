@@ -14,6 +14,7 @@ import type { ForgeSpecState } from '../../host/collab/projection.js'
 import { PendingSpecIntents } from '../../host/collab/pending.js'
 import type { SpecStatus } from '../../host/domain/status-machines.js'
 import { specTiersDescription } from '../../host/domain/specs/service.js'
+import { sessionOf, sectionTextOf } from '../support/index.js'
 
 const INACTIVE: ForgeSpecState = { active: false, slug: null }
 const ACTIVE_NO_ANCHOR: ForgeSpecState = { active: true, slug: null }
@@ -62,9 +63,9 @@ describe('renderSpecCollabSection（纯渲染：生效状态 → 协作总纲段
         [bodyOf(renderSpecCollabSection(state)), label] as const,
     )
     const [first, ...rest] = bodies
-    expect(first[0]).not.toBe('')
+    expect(first?.[0]).not.toBe('')
     for (const [body, label] of rest) {
-      expect(body, label).toBe(first[0])
+      expect(body, label).toBe(first?.[0])
     }
   })
 
@@ -163,7 +164,7 @@ describe('makeSpecCollabSection（text(context) 求值体——经 effectiveStat
     pending?: ForgeSpecState
   }) {
     const pending = new PendingSpecIntents()
-    const session = { header: {} }
+    const session = sessionOf()
     if (overrides?.pending !== undefined)
       pending.set(session, overrides.pending)
     const section = makeSpecCollabSection({
@@ -172,7 +173,7 @@ describe('makeSpecCollabSection（text(context) 求值体——经 effectiveStat
       querySpec: () => 'draft',
       queryAnchor: () => undefined,
     })
-    const text = section.text({ agent: { id: 's1', session } })
+    const text = sectionTextOf(section, { agent: { id: 's1', session } })
     return { text, section }
   }
 

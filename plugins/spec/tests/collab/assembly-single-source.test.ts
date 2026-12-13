@@ -14,6 +14,7 @@ import { describe, expect, it } from 'vitest'
 import { SessionId, type Session } from '@deepseek-ai/dsh-session'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import specPlugin from '../../host/index.js'
+import type { SpecHostContext } from '../../host/faces.js'
 import {
   SPEC_SECTION_NAME,
   SPEC_STATE_SECTION_NAME,
@@ -28,8 +29,8 @@ import type { SpecAssembleContext } from '../../host/faces.js'
 import {
   createExecSession,
   toolExecFace,
+  turnBoundaryFace,
   type CapturedSection,
-  type SpecHostCtxStub,
 } from '../support/index.js'
 
 /** 微任务排空（投影 register 异步收口） */
@@ -52,7 +53,7 @@ function assemblyStub() {
   const sections: CapturedSection[] = []
   const registered: ToolDefinition[] = []
   const capturedDefinitions: ForgeSpecProjectionDefinition[] = []
-  const ctx: SpecHostCtxStub = {
+  const ctx: SpecHostContext = {
     systemPrompt: {
       section: (section: CapturedSection) => {
         sections.push(section)
@@ -70,15 +71,16 @@ function assemblyStub() {
           if (at >= 0) registered.splice(at, 1)
         }
       },
+      get: () => undefined,
     },
-    agents: { turnBoundaryOf: () => ({ openTurnStartSeq: null }) },
+    workspaceRegistry: { list: () => [], get: () => undefined },
+    agents: turnBoundaryFace(),
     sessionProjections: {
       register: async (definition: ForgeSpecProjectionDefinition) => {
         capturedDefinitions.push(definition)
         return { stateOf: foldedStateOf }
       },
     },
-    reflect: { provide: () => () => {}, get: () => undefined },
     emit: () => {},
   }
   return { ctx, sections, registered, capturedDefinitions }

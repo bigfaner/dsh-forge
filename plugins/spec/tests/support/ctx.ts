@@ -72,7 +72,6 @@ export function createSpecHostCtxStub(
     }
     return undefined
   }
-  // reflect 服务取真实 cordis Context 实例，provide 覆写为记录面（捕获 provided 供断言）
   const reflect = createServiceLifecycleContext().reflect
   const realProvide = reflect.provide.bind(reflect)
   reflect.provide = (name: string, value: ProvidedServiceValue) => {

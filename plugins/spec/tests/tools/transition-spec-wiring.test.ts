@@ -55,7 +55,6 @@ function makeSession(cwd: string): Session {
   return createExecSession(cwd, { cwd })
 }
 
-/** 会话日志的 forge/spec 事件读值（官方 snapshotEvents 消费切片，按 ForgeSpecState 窄读） */
 function forgeSpecEventsOf(session: Session): ForgeSpecState[] {
   return session
     .snapshotEvents()

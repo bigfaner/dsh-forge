@@ -63,7 +63,7 @@ describe('挂起槽构造点唯一（结构 pin）', () => {
         ),
     )
     expect(defining.length).toBe(1)
-    expect(defining[0].replace(/\\/g, '/')).toContain('collab/pending.ts')
+    expect(defining[0]?.replace(/\\/g, '/')).toContain('collab/pending.ts')
     // 两工具不再各自定义，改为 import
     for (const tool of ['enter-spec.ts', 'exit-spec.ts']) {
       const source = readFileSync(join(HOST_DIR, 'tools', tool), 'utf8')

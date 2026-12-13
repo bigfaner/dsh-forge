@@ -21,7 +21,7 @@ import {
 } from '../../host/domain/status-machines.js'
 import type { SpecAnchorSnapshot } from '../../host/domain/specs/service.js'
 import type { SpecAssembleContext } from '../../host/faces.js'
-import { createExecSession } from '../support/index.js'
+import { createExecSession, sectionTextOf } from '../support/index.js'
 
 /** LF 归一读文件（md-inline 构建期内联同构口径），相对插件根。 */
 const HERE = join(import.meta.dirname, '..', '..')
@@ -537,7 +537,7 @@ describe('renderStageSectionInto（waterfall 重渲染——按已 await 的目�
         sections: [
           {
             name: SPEC_STATE_SECTION_NAME,
-            text: makeSpecStageSection(deps).text(context),
+            text: sectionTextOf(makeSpecStageSection(deps), context),
           },
         ],
       }
@@ -574,12 +574,15 @@ describe('renderStageSectionInto（waterfall 重渲染——按已 await 的目�
         sections: [
           {
             name: SPEC_STATE_SECTION_NAME,
-            text: makeSpecStageSection(deps).text(context),
+            text: sectionTextOf(makeSpecStageSection(deps), context),
           },
         ],
       }
       renderStageSectionInto(assembly, deps, context, SPECS_DIR)
-      return assembly.sections[0]!.text.split('\n').find((l) =>
+      const materialized = assembly.sections[0]?.text
+      if (typeof materialized !== 'string')
+        throw new Error('stage section text not materialized')
+      return materialized.split('\n').find((l) =>
         l.startsWith('- 用例图'),
       )!
     }
@@ -627,7 +630,7 @@ describe('makeSpecStageSection（text(context) 求值体——经 effectiveState
       },
       specsDirOf: overrides?.specsDirOf,
     })
-    const text = section.text({ agent: { id: 's1', session } })
+    const text = sectionTextOf(section, { agent: { id: 's1', session } })
     return { text, section, queried }
   }
 
@@ -677,7 +680,7 @@ describe('makeSpecStageSection（text(context) 求值体——经 effectiveState
     const session = createExecSession('spec-sections-stage-anchor', {
       cwd: 'Z:\\project\\demo',
     })
-    const [head] = section.text({ agent: { id: 's1', session } }).split('\n')
+    const [head] = sectionTextOf(section, { agent: { id: 's1', session } }).split('\n')
     expect(head).toBe('【Spec 状态】当前锚 spec-review；')
     expect(queried).toEqual([['spec-review', 'Z:\\project\\demo']])
   })
@@ -853,7 +856,7 @@ describe('makeSpecStageSection 求值体：交接标记现查 spec 表决定告�
       querySpec: (slug) => specTable[slug],
       queryAnchor: () => anchorOf('draft'),
     })
-    return section.text(ctx)
+    return sectionTextOf(section, ctx)
   }
 
   it('标记中有待验收的 → 注入告知，只列待验收的、按 slug 升序（标记序 alpha 在后也升序）', () => {
@@ -905,7 +908,7 @@ describe('makeSpecStageSection 求值体：交接标记现查 spec 表决定告�
       querySpec: (slug) => specTable[slug],
       queryAnchor: () => anchorOf('draft'),
     })
-    expect(section.text(context)).toBe(
+    expect(sectionTextOf(section, context)).toBe(
       renderPendingAcceptanceNotice(['order-export']),
     )
   })
@@ -951,7 +954,7 @@ describe('makeSpecStageSection 求值体：交接标记现查 spec 表决定告�
       sections: [
         {
           name: SPEC_STATE_SECTION_NAME,
-          text: makeSpecStageSection(deps).text(sub),
+          text: sectionTextOf(makeSpecStageSection(deps), sub),
         },
       ],
     }

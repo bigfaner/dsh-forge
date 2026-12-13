@@ -145,7 +145,9 @@ describe('折叠语义：幂等与重放一致性', () => {
       forgeSpecEvent({ active: true, slug: 'spec-b' }),
     ]
     const whole = replay(events)
-    const chunked = applyForgeSpecEvent(replay(events.slice(0, 2)), events[2])
+    const tail = events[2]
+    if (tail === undefined) throw new Error('events[2] missing')
+    const chunked = applyForgeSpecEvent(replay(events.slice(0, 2)), tail)
     expect(chunked).toEqual(whole)
     expect(whole).toEqual({ active: true, slug: 'spec-b', stage: null })
   })

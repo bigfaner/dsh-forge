@@ -108,18 +108,23 @@ describe('纯折叠 applyForgeSpecEvent', () => {
     const state = initForgeSpecState()
     const next = applyForgeSpecEvent(state, {
       type: 'session/renamed',
-      data: { title: 'x' },
+      data: undefined,
     })
     expect(next).toBe(state)
   })
 
   it('载荷畸形（缺字段/错型/多字段/非对象）不抛，原样返回同引用', () => {
     const state = initForgeSpecState()
+    const malformedJson: readonly string[] = [
+      '{"active":"yes","slug":null}',
+      '{"active":true}',
+      '{"active":true,"slug":null,"stage":"草稿"}',
+      '"oops"',
+    ]
     const malformed: ForgeSpecEventSlice['data'][] = [
-      { active: 'yes', slug: null },
-      { active: true },
-      { active: true, slug: null, stage: '草稿' },
-      'oops',
+      ...malformedJson.map(
+        (raw) => JSON.parse(raw) as ForgeSpecEventSlice['data'],
+      ),
       undefined,
     ]
     const entered = applyForgeSpecEvent(state, enter('spec-a'))
@@ -223,7 +228,7 @@ describe('旧日志全量重放（事件不含 stage）', () => {
     // 非本域事件同引用门不回退
     const idle = applyForgeSpecEvent(state, {
       type: 'session/renamed',
-      data: { title: 'x' },
+      data: undefined,
     })
     expect(idle).toBe(state)
   })

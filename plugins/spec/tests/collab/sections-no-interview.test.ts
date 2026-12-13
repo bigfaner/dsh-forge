@@ -18,7 +18,11 @@ import {
 import type { SpecStatus } from '../../host/domain/status-machines.js'
 import type { SpecAnchorSnapshot } from '../../host/domain/specs/service.js'
 import { registerSpecPromptSections } from '../../host/index.js'
-import { sessionOf, type CapturedSection } from '../support/index.js'
+import {
+  sectionTextOf,
+  sessionOf,
+  type CapturedSection,
+} from '../support/index.js'
 
 const ACTIVE_NO_ANCHOR: ForgeSpecState = { active: true, slug: null }
 const ACTIVE_ANCHOR: ForgeSpecState = { active: true, slug: 'spec-review' }
@@ -76,10 +80,10 @@ describe('forge:spec-state 段不含采访步骤（3.7 负向断言）', () => {
     })
     expect(typeof section.text).toBe('function')
     // 非协作态（投影初始态、零挂起）→ 空串
-    expect(section.text({ agent: { id: 's1' } })).toBe('')
+    expect(sectionTextOf(section, { agent: { id: 's1' } })).toBe('')
     // 挂起中的无锚进入 → 注入起步规则，仍零采访措辞
     pending.set(session, ACTIVE_NO_ANCHOR)
-    const text = section.text({ agent: { id: 's1', session } })
+    const text = sectionTextOf(section, { agent: { id: 's1', session } })
     expect(text).toContain('当前未关联 spec')
     for (const token of INTERVIEW_TOKENS) {
       expect(text, `求值体命中采访措辞「${token}」`).not.toContain(token)

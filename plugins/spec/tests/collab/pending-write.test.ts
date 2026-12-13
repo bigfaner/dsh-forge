@@ -25,7 +25,7 @@ import {
   type ForgeSpecState,
 } from '../../host/collab/projection.js'
 import type { Session } from '@deepseek-ai/dsh-session'
-import { sessionOf } from '../support/index.js'
+import { sessionOf, turnBoundaryFace } from '../support/index.js'
 
 /** 替身日志：按序收集事件载荷，事后断言写入时点与内容。 */
 class FakeSink implements ForgeSpecEventSink {
@@ -41,9 +41,8 @@ class FakeSink implements ForgeSpecEventSink {
 }
 
 /** 替身回合边界：openTurnStartSeq 非 null 即「有开启的回合」。 */
-const fakeAgents = (openTurnStartSeq: number | null) => ({
-  turnBoundaryOf: () => ({ openTurnStartSeq }),
-})
+const fakeAgents = (openTurnStartSeq: number | null) =>
+  turnBoundaryFace(openTurnStartSeq)
 
 /** 测试组合根：替身日志 + 替身回合边界 + 单槽挂起 + stageOf 替身（缺省恒 null）。 */
 const assemble = (
@@ -285,7 +284,7 @@ describe('落盘现查阶段（spec-stage-in-collab-event：stage 为落盘时�
       { active: true, slug: 'spec-a', stage: null },
     ])
     // 缝缺席 + 日志 stage 同为 null → 三项全同，不写
-    const sessionB = {}
+    const sessionB = sessionOf()
     recordSpecIntent(deps, sessionB, enterWithSlug('spec-a'))
     const flushDepsB: SpecIntentDeps = {
       sink: deps.sink,
@@ -415,12 +414,12 @@ describe('落盘现查阶段（spec-stage-in-collab-event：stage 为落盘时�
   it('now 路径：无开启回合立即写入，事件 stage 为调用时点现查值', () => {
     const { deps, sink, setStage } = assembleWithMutableStage(null)
     setStage('草稿')
-    recordSpecIntent(deps, {}, enterWithSlug('spec-a'))
+    recordSpecIntent(deps, sessionOf(), enterWithSlug('spec-a'))
     expect(sink.appended).toEqual([
       { active: true, slug: 'spec-a', stage: '草稿' },
     ])
     setStage('待评审')
-    recordSpecIntent(deps, {}, enterWithSlug('spec-a'))
+    recordSpecIntent(deps, sessionOf(), enterWithSlug('spec-a'))
     expect(sink.appended[1]).toEqual({
       active: true,
       slug: 'spec-a',

@@ -85,12 +85,16 @@ function fakeAsk(
         id: q.id,
         question: q.question,
         multiSelect: q.multiSelect,
-        options: q.options,
+        options: q.options ?? [],
       })
       const canned = byId[q.id]
       return {
         answers: [
-          { id: q.id, selected: canned?.selected, custom: canned?.custom },
+          {
+            id: q.id,
+            selected: canned?.selected ?? [],
+            custom: canned?.custom,
+          },
         ],
       }
     },
@@ -510,7 +514,12 @@ describe('next 指令对象（action 封闭枚举 + 固定 hint）', () => {
   })
 
   it('每个 action 一句固定中文 hint：六句互不相同，各自以句号收尾且不含另一句', () => {
-    const hints = STAGE_ACTIONS.map((action) => stageHintOf(action))
+    type StageActionAlias = Parameters<typeof stageHintOf>[0]
+    const isStageAction = (value: string): value is StageActionAlias =>
+      STAGE_ACTIONS.includes(value)
+    const hints = STAGE_ACTIONS.filter(isStageAction).map((action) =>
+      stageHintOf(action),
+    )
     expect(new Set(hints).size).toBe(6)
     for (const hint of hints)
       expect(hint).toMatch(/^[\u4e00-\u9fff“”；，、 a-z]+[。]$/u)

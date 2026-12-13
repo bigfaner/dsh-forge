@@ -7,18 +7,17 @@
 // （工具文件由 4.1 与 5.1 交付）；替身日志与替身回合边界仅在测试组合根注入。
 import { describe, expect, it } from 'vitest'
 import {
-  FORGE_SPEC_EVENT_TYPE,
   PendingSpecIntents,
   createSpecPreStepListener,
   discardPendingSpecIntent,
   recordSpecIntent,
   type ForgeSpecEventSink,
-  type ForgeSpecState,
   type SpecIntentDeps,
 } from '../../host/collab/pending.js'
+import { FORGE_SPEC_EVENT_TYPE, type ForgeSpecState } from '../../host/collab/projection.js'
 
 import type { Session } from '@deepseek-ai/dsh-session'
-import { sessionOf } from '../support/index.js'
+import { sessionOf, turnBoundaryFace } from '../support/index.js'
 
 /** 替身日志：按序收集事件载荷，事后断言写入时点与内容。 */
 class FakeSink implements ForgeSpecEventSink {
@@ -34,9 +33,8 @@ class FakeSink implements ForgeSpecEventSink {
 }
 
 /** 替身回合边界：openTurnStartSeq 非 null 即「有开启的回合」。 */
-const fakeAgents = (openTurnStartSeq: number | null) => ({
-  turnBoundaryOf: () => ({ openTurnStartSeq }),
-})
+const fakeAgents = (openTurnStartSeq: number | null) =>
+  turnBoundaryFace(openTurnStartSeq)
 
 /** 测试组合根：替身日志 + 替身回合边界 + 单槽挂起。 */
 const assemble = (

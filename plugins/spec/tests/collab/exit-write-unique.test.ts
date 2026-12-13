@@ -8,15 +8,17 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import {
-  FORGE_SPEC_EVENT_TYPE,
   PendingSpecIntents,
   recordSpecExit,
   type ForgeSpecEventSink,
   type SpecIntentDeps,
 } from '../../host/collab/pending.js'
-import type { ForgeSpecState } from '../../host/collab/projection.js'
+import {
+  FORGE_SPEC_EVENT_TYPE,
+  type ForgeSpecState,
+} from '../../host/collab/projection.js'
 import type { Session } from '@deepseek-ai/dsh-session'
-import { sessionOf } from '../support/index.js'
+import { sessionOf, turnBoundaryFace } from '../support/index.js'
 import { createExitSpecTool } from '../../host/tools/exit-spec.js'
 
 /** host/collab 目录源文件清单（结构 pin 扫描面 = 单目录，不做仓库级扫描）。 */
@@ -42,12 +44,12 @@ describe('结构 pin：active=false 写入调用点唯一', () => {
         ),
     )
     expect(hits).toHaveLength(1)
-    expect(hits[0].file).toBe('pending.ts')
+    expect(hits[0]?.file).toBe('pending.ts')
     // 该调用落在 recordSpecExit 函数体内（函数声明在调用行之前）
     const text = collabSources.find((s) => s.file === 'pending.ts')!.text
     const fnAt = text.indexOf('export function recordSpecExit')
     expect(fnAt).toBeGreaterThan(-1)
-    expect(text.indexOf(hits[0].lineText, fnAt)).toBeGreaterThan(-1)
+    expect(text.indexOf(hits[0]?.lineText ?? '', fnAt)).toBeGreaterThan(-1)
   })
 
   it('工具面 exit-spec.ts 不自拼退出载荷：无 active=false 事件写入调用，退出经 recordSpecExit', () => {
@@ -112,7 +114,7 @@ const assemble = (
   return {
     deps: {
       sink,
-      agentsOf: () => ({ turnBoundaryOf: () => ({ openTurnStartSeq }) }),
+      agentsOf: () => turnBoundaryFace(openTurnStartSeq),
       pending: new PendingSpecIntents(),
     },
     sink,
