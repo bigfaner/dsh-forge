@@ -14,7 +14,10 @@ import {
   type ForgeSpecEventSink,
   type SpecIntentDeps,
 } from '../../host/collab/pending.js'
-import { FORGE_SPEC_EVENT_TYPE, type ForgeSpecState } from '../../host/collab/projection.js'
+import {
+  FORGE_SPEC_EVENT_TYPE,
+  type ForgeSpecState,
+} from '../../host/collab/projection.js'
 
 import type { Session } from '@deepseek-ai/dsh-session'
 import { sessionOf, turnBoundaryFace } from '../support/index.js'

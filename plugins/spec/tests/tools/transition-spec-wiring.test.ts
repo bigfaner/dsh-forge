@@ -195,8 +195,7 @@ describe('transition_spec 装配接线（协作状态读缝 + 提问通道缝）
       // 自动锚定装配接线（bug fe72ceb9）：确认同意的流转成功后，collabSeams.intent
       // 经 recordSpecIntent 把 forge/spec 意图写进会话日志（未接线形态 = 零事件，本断言红）
       const anchorEvents = forgeSpecEventsOf(session).filter(
-        (entry) =>
-          entry.active === true && entry.slug === 'wiring-probe',
+        (entry) => entry.active === true && entry.slug === 'wiring-probe',
       )
       expect(anchorEvents).toHaveLength(1)
     } finally {

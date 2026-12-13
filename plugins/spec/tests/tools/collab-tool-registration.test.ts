@@ -139,9 +139,7 @@ describe('投影服务未就绪：调用即 ERR_SPEC_STATE_UNAVAILABLE 拒绝（
     }
     expect(out).toMatchObject({ ok: true, active: true, applies: 'now' })
     // sink 会话绑定写入冒烟：事件落会话日志，载荷为完整变更后状态
-    expect(t.appended()).toEqual([
-      { active: true, slug: null, stage: null },
-    ])
+    expect(t.appended()).toEqual([{ active: true, slug: null, stage: null }])
   })
 })
 

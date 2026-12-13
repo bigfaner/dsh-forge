@@ -14,7 +14,10 @@ import {
   type CollabStateSource,
 } from '../../host/index.js'
 import { PendingSpecIntents } from '../../host/collab/pending.js'
-import { FORGE_SPEC_EVENT_TYPE, type ForgeSpecState } from '../../host/collab/projection.js'
+import {
+  FORGE_SPEC_EVENT_TYPE,
+  type ForgeSpecState,
+} from '../../host/collab/projection.js'
 import { taskCardsFaceOf } from '../../host/assembly/task-cards-face.js'
 import type { SpecAskFace, SpecHostContext } from '../../host/faces.js'
 import type { TaskCardsQueryInput } from '@dsh-forge/lib-api/plugin-events'
@@ -28,10 +31,7 @@ import {
 const ACTIVE: ForgeSpecState = { active: true, slug: 'late-service' }
 const AGREE_LABEL = '退出 Spec 状态'
 
-type LateServiceFace =
-  | SpecAskFace
-  | SpecHostContext['agents']
-
+type LateServiceFace = SpecAskFace | SpecHostContext['agents']
 
 /** 延迟就绪替身 ctx：装配时 userQuestions / agents 双缺席，provideLateServices 后补上。 */
 function makeLateAssembly() {

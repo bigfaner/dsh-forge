@@ -11,7 +11,6 @@ import type { SpecHostContext } from '../../host/faces.js'
 
 export type SpecHostCtxStub = Partial<SpecHostContext>
 
-/** 官方回合边界投影替身（TurnBoundaryProjection 全字段；seq 传数值或 null）。 */
 export function turnBoundaryFace(
   openTurnStartSeq: number | null = null,
 ): SpecHostContext['agents'] {
@@ -101,7 +100,9 @@ export function createSpecHostCtxStub(
     workspaceRegistry: { list: () => [], get: () => undefined },
     systemPrompt: { section: () => () => {} },
     sessionProjections: {
-      register: async () => ({ stateOf: () => ({ active: false, slug: null }) }),
+      register: async () => ({
+        stateOf: () => ({ active: false, slug: null }),
+      }),
     },
     ...(opts.on === false
       ? {}

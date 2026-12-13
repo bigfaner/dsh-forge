@@ -582,9 +582,7 @@ describe('renderStageSectionInto（waterfall 重渲染——按已 await 的目�
       const materialized = assembly.sections[0]?.text
       if (typeof materialized !== 'string')
         throw new Error('stage section text not materialized')
-      return materialized.split('\n').find((l) =>
-        l.startsWith('- 用例图'),
-      )!
+      return materialized.split('\n').find((l) => l.startsWith('- 用例图'))!
     }
     expect(draftLineOf().endsWith('；图写入前先过 validate_mermaid')).toBe(true)
     present = false
@@ -680,7 +678,9 @@ describe('makeSpecStageSection（text(context) 求值体——经 effectiveState
     const session = createExecSession('spec-sections-stage-anchor', {
       cwd: 'Z:\\project\\demo',
     })
-    const [head] = sectionTextOf(section, { agent: { id: 's1', session } }).split('\n')
+    const [head] = sectionTextOf(section, {
+      agent: { id: 's1', session },
+    }).split('\n')
     expect(head).toBe('【Spec 状态】当前锚 spec-review；')
     expect(queried).toEqual([['spec-review', 'Z:\\project\\demo']])
   })

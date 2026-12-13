@@ -189,9 +189,7 @@ export function makeTransitionSpecFixture(
     loggedOf:
       opts.loggedOf ?? (() => opts.logged ?? { active: true, slug: 'probe' }),
     askOf:
-      opts.askOmit === true
-        ? () => undefined
-        : (): SpecAskFace => ask.face,
+      opts.askOmit === true ? () => undefined : (): SpecAskFace => ask.face,
     ...(opts.specInfoOf !== undefined ? { specInfoOf: opts.specInfoOf } : {}),
     ...(opts.intent !== undefined
       ? { intent: { ...opts.intent, pending } }

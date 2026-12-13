@@ -1,13 +1,16 @@
 import type { ToolSchema } from '@deepseek-ai/dsh-llm'
 import type { JsonSchemaNode, ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
-import type { SpecAssembleContext, SpecPromptSection } from '../../host/faces.js'
+import type {
+  SpecAssembleContext,
+  SpecPromptSection,
+} from '../../host/faces.js'
 
-export function jsonValueOf(value: unknown): JsonValue {
+export function jsonValueOf<T>(value: T): JsonValue {
   return JSON.parse(JSON.stringify(value)) as JsonValue
 }
 
-export function toolOutputText(tool: ToolDefinition, value: unknown): string {
+export function toolOutputText<T>(tool: ToolDefinition, value: T): string {
   const [block] = tool.output.render({}, jsonValueOf(value))
   return block?.type === 'text' ? block.text : ''
 }

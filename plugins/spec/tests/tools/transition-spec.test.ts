@@ -1084,9 +1084,7 @@ describe('transition_spec 经 defineTool 定义（AGENTS §1.10）', () => {
     expect(tool.parameters.type).toBe('object')
     expect('additionalProperties' in tool.parameters).toBe(false)
     expect(() => assertObjectJsonSchema(tool.parameters)).not.toThrow()
-    expect(() =>
-      assertSupportedJsonSchema(tool.output.schema),
-    ).not.toThrow()
+    expect(() => assertSupportedJsonSchema(tool.output.schema)).not.toThrow()
   })
 
   it('违规入参经 defineTool 前置校验先拒（ToolArgsError），执行体不触达', async () => {

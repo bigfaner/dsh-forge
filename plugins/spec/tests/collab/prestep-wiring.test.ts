@@ -58,7 +58,9 @@ const assembleCtx = (
     workspaceRegistry: { list: () => [], get: () => undefined },
     agents: turnBoundaryFace(openTurnStartSeq),
     sessionProjections: {
-      register: async () => ({ stateOf: () => ({ active: false, slug: null }) }),
+      register: async () => ({
+        stateOf: () => ({ active: false, slug: null }),
+      }),
     },
     on: (event: string, listener: PluginEventHandler) =>
       events.on(event, listener),
