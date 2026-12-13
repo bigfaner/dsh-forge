@@ -12,9 +12,10 @@ const pkg = JSON.parse(
   name: string
   version: string
   scripts?: Record<string, string>
-  exports?: Record<string, unknown>
+  exports?: Record<string, { types?: string; default?: string }>
   dependencies?: Record<string, string>
   devDependencies?: Record<string, string>
+  peerDependencies?: Record<string, string>
   dsh?: { bundle?: { patch?: string }; client?: { platform?: string } }
 }
 
@@ -142,19 +143,10 @@ describe('包 manifest（plugin-spec 1.2 验收面）', () => {
   })
 
   it('peer 依赖精确 pin（无范围符号）', () => {
-    const peers = pkg as unknown as {
-      peerDependencies?: Record<string, string>
-    }
-    void peers
-    const manifest = JSON.parse(
-      readFileSync(resolve(pkgDir, 'package.json'), 'utf8'),
-    ) as {
-      peerDependencies?: Record<string, string>
-    }
-    expect(Object.keys(manifest.peerDependencies ?? {})).toContain(
+    expect(Object.keys(pkg.peerDependencies ?? {})).toContain(
       '@deepseek-ai/cordis',
     )
-    for (const range of Object.values(manifest.peerDependencies ?? {})) {
+    for (const range of Object.values(pkg.peerDependencies ?? {})) {
       expect(range).toMatch(/^[0-9]/)
       expect(range).not.toMatch(/[~^><*]/)
     }

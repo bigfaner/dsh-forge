@@ -32,10 +32,21 @@ afterEach(() => {
 
 const NOW = '2026-01-01T00:00:00.000Z'
 
-function insertSpec(
-  domain: SpecDomainDb,
-  patch: Record<string, unknown> = {},
-): void {
+type SpecRowPatch = Partial<{
+  id: string
+  slug: string
+  spec_status: string
+  tiers_json: string
+  project_key: string | null
+}>
+
+type GoalRowPatch = Partial<{
+  id: string
+  spec_id: string
+  sort_key: number
+}>
+
+function insertSpec(domain: SpecDomainDb, patch: SpecRowPatch = {}): void {
   const row = {
     id: 'sp-1',
     slug: 'demo',
@@ -55,10 +66,7 @@ function insertSpec(
     .run(row)
 }
 
-function insertGoal(
-  domain: SpecDomainDb,
-  patch: Record<string, unknown> = {},
-): void {
+function insertGoal(domain: SpecDomainDb, patch: GoalRowPatch = {}): void {
   const row = {
     id: 'g-1',
     spec_id: 'sp-1',

@@ -9,6 +9,7 @@ import {
   FORGE_EXPERT_ROOTS_REQUEST,
 } from '@dsh-forge/lib-api/plugin-events'
 import { declareBuiltinExpertsRoot, SPEC_PACKAGE_NAME } from '../host/index.js'
+import type { SpecHostContext } from '../host/faces.js'
 
 const expertsDir = fileURLToPath(new URL('../experts/', import.meta.url))
 
@@ -24,7 +25,7 @@ interface DiagLine {
 
 /** fake 事件总线：emit 只承载契约事件（诊断走 diag 参数——生产两通道同总线）。 */
 function makeBus(opts?: { brokenEmit?: boolean }): {
-  ctx: unknown
+  ctx: Pick<SpecHostContext, 'on' | 'emit'>
   declarations: Declaration[]
   requestTriggers: Array<() => void>
   lines: DiagLine[]
@@ -32,13 +33,13 @@ function makeBus(opts?: { brokenEmit?: boolean }): {
   const declarations: Declaration[] = []
   const requestTriggers: Array<() => void> = []
   const lines: DiagLine[] = []
-  const ctx = {
-    emit: (event: string, payload: unknown) => {
+  const ctx: Pick<SpecHostContext, 'on' | 'emit'> = {
+    emit: (event, payload) => {
       if (opts?.brokenEmit === true) throw new Error('boom')
       if (event === FORGE_EXPERT_ROOT_DECLARED)
         declarations.push(payload as Declaration)
     },
-    on: (event: string, listener: (payload: unknown) => unknown) => {
+    on: (event, listener) => {
       if (event === FORGE_EXPERT_ROOTS_REQUEST)
         requestTriggers.push(() => listener({}))
       return () => {}

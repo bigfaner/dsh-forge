@@ -39,6 +39,18 @@ function writeDoc(forgeDir: string, rel: string, content: string): void {
   writeFileSync(abs, content, 'utf-8')
 }
 
+async function rejectedDocInvalid<T>(
+  p: Promise<T>,
+): Promise<DocPathInvalidError> {
+  try {
+    await p
+  } catch (cause) {
+    if (cause instanceof DocPathInvalidError) return cause
+    throw new Error(`expected DocPathInvalidError, got ${String(cause)}`)
+  }
+  throw new Error('expected promise rejection with DocPathInvalidError')
+}
+
 describe('双锚路径守卫', () => {
   it('新树主锚命中：.forge/specs/ 下文档可读（content + canonicalPath + title 水化）', async () => {
     const f = fixture()
@@ -76,32 +88,30 @@ describe('双锚路径守卫', () => {
   it('越界拒绝：锚外路径（forge_dir 顶层文件不落任一锚）→ ERR_DOC_PATH_INVALID', async () => {
     const f = fixture()
     writeFileSync(join(f.forgeDir, 'loose.md'), 'x', 'utf-8')
-    const err = await f
-      .read({ projectId: 'p-1', docRel: 'loose.md' })
-      .catch((e: unknown) => e)
-    expect(err).toBeInstanceOf(DocPathInvalidError)
-    expect((err as DocPathInvalidError).code).toBe('ERR_DOC_PATH_INVALID')
-    expect((err as DocPathInvalidError).data.docRel).toBe('loose.md')
+    const err = await rejectedDocInvalid(
+      f.read({ projectId: 'p-1', docRel: 'loose.md' }),
+    )
+    expect(err.code).toBe('ERR_DOC_PATH_INVALID')
+    expect(err.data.docRel).toBe('loose.md')
   })
 
   it('越界拒绝：`..` 逃逸 forge_dir（data 带 docRel/forgeDir）', async () => {
     const f = fixture()
     writeFileSync(join(f.wsDir, 'outside.md'), '仓外文件', 'utf-8')
-    const err = await f
-      .read({ projectId: 'p-1', docRel: '../outside.md' })
-      .catch((e: unknown) => e)
-    expect(err).toBeInstanceOf(DocPathInvalidError)
-    expect((err as DocPathInvalidError).data.docRel).toBe('../outside.md')
-    expect((err as DocPathInvalidError).data.forgeDir).toBe(f.forgeDir)
+    const err = await rejectedDocInvalid(
+      f.read({ projectId: 'p-1', docRel: '../outside.md' }),
+    )
+    expect(err.data.docRel).toBe('../outside.md')
+    expect(err.data.forgeDir).toBe(f.forgeDir)
   })
 
   it('越界拒绝：绝对路径 docRel（无视锚基准）', async () => {
     const f = fixture()
     const abs = join(f.wsDir, 'outside.md')
     writeFileSync(abs, 'x', 'utf-8')
-    const err = await f
-      .read({ projectId: 'p-1', docRel: abs })
-      .catch((e: unknown) => e)
+    const err = await rejectedDocInvalid(
+      f.read({ projectId: 'p-1', docRel: abs }),
+    )
     expect(err).toBeInstanceOf(DocPathInvalidError)
   })
 
@@ -111,13 +121,13 @@ describe('双锚路径守卫', () => {
     mkdirSync(sibling, { recursive: true })
     writeFileSync(join(sibling, 'evil.md'), 'x', 'utf-8')
     const rel = `../${join('.forge-x', 'evil.md').replaceAll('\\', '/')}`
-    const err = await f
-      .read({ projectId: 'p-1', docRel: rel })
-      .catch((e: unknown) => e)
+    const err = await rejectedDocInvalid(
+      f.read({ projectId: 'p-1', docRel: rel }),
+    )
     expect(err).toBeInstanceOf(DocPathInvalidError)
-    const self = await f
-      .read({ projectId: 'p-1', docRel: '.' })
-      .catch((e: unknown) => e)
+    const self = await rejectedDocInvalid(
+      f.read({ projectId: 'p-1', docRel: '.' }),
+    )
     expect(self).toBeInstanceOf(DocPathInvalidError)
   })
 

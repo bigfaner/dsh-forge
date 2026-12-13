@@ -14,7 +14,7 @@ describe('client 入口 cordis 插件形状', () => {
   it('default 导出插件对象带 apply 方法', () => {
     expect(specClient).toBeTypeOf('object')
     expect(specClient).not.toBeNull()
-    expect(typeof (specClient as { apply?: unknown }).apply).toBe('function')
+    expect(typeof specClient.apply).toBe('function')
   })
 
   it('apply 返回 undefined（cordis 组合把返回值当 effect 消费）', () => {
@@ -23,7 +23,7 @@ describe('client 入口 cordis 插件形状', () => {
   })
 
   it('消费服务须声明 inject 边（缺声明 = apply 期 `cannot get property … without inject`）', () => {
-    const inject = (specClient as { inject?: unknown }).inject
+    const inject = specClient.inject
     expect(Array.isArray(inject)).toBe(true)
   })
 })

@@ -33,7 +33,7 @@ type ForgeGuard = Parameters<
   NonNullable<Parameters<typeof createForgeSpecsService>[0]['transitionGuards']>
 >[number]
 
-function codeOf(fn: () => unknown): string {
+function codeOf(fn: () => void): string {
   try {
     fn()
   } catch (e) {
@@ -219,8 +219,7 @@ describe('装配面 expert-squad 缺席（experts 服务缺席 = 单装常态）
   })
 
   it("inject 名单不含 'experts'（spec 只注册档案不消费 experts 服务——M4 门 guard 预留位单装零依赖）", () => {
-    const inject = (specPlugin as unknown as { inject: readonly string[] })
-      .inject
+    const inject = specPlugin.inject
     expect(inject).not.toContain('experts')
   })
 })

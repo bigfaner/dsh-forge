@@ -4,8 +4,8 @@
 // 六目录 + git 归属、doc-style 注入 ADR 目录、spec-state 注入 specsBase + validate_mermaid
 // 在场、knowledge-domains 给有条目的域行、task-loop 取 S4 全部完成且评审组专家在场）。
 // 三条守卫：①渲染结果零占位符词表残留；②零「AGENTS.md」字样；③每条迁移锚句恰现一次。
-// 裁决锚句与 project 金样（plugins/project/tests/fixtures/prompts/tenets-main.expect.md）
-// 同句对账——tenets 有意改版时金样先行，本测试随金样同句，不另写第二份字面（防漂移）。
+// 裁决锚句与 project 金样（plugins/project/tests/fixtures/prompts/tenets-main.expect.md）同句对账
+// ——tenets 有意改版时金样先行，本测试随金样同句，不另写第二份字面（防漂移）。
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
@@ -45,7 +45,6 @@ const ANCHORS = (
   }
 ).anchors
 
-// 金样读取（用户裁决锚句正本随金样，不在本测试再写一份字面）
 const GOLD_TENETS_MAIN = readFileSync(
   fileURLToPath(
     new URL(
@@ -84,16 +83,16 @@ const DOMAIN_ROWS: readonly DomainIndexRow[] = [
 
 /** S4 全部完成登记行（settleLoopRecord 写点同形；评审组专家在场） */
 function finishedAllRecord(): LoopRecord {
-  const record = {
+  return {
+    id: 'loop-1',
     source: { slug: 'cross-section-demo' },
+    ownerSessionId: 'sess-a1',
     projectId: 'proj-1',
     takeoverSessions: new Set<string>(),
-    id: 'loop-1',
-    ownerSessionId: 'sess-a1',
-    loopEnd: 'finished-all',
     progress: { completed: 8, pending: 0, blocked: 0 },
-  } as unknown as LoopRecord
-  return record
+    // @ts-expect-error 终态标记 loopEnd 为登记运行期字段（awaitingEndOf 投影消费），LoopRecord 类型面未收录
+    loopEnd: 'finished-all',
+  }
 }
 
 const ANCHOR_SNAPSHOT = {

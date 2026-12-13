@@ -26,22 +26,22 @@ const DOMAINS: Array<{
 }> = [
   {
     name: 'goal',
-    states: GOAL_STATES as unknown as AnyStates,
+    states: GOAL_STATES,
     machine: goalMachine,
   },
   {
     name: 'spec',
-    states: SPEC_STATES as unknown as AnyStates,
+    states: SPEC_STATES,
     machine: specMachine,
   },
   {
     name: 'milestone',
-    states: MILESTONE_STATES as unknown as AnyStates,
+    states: MILESTONE_STATES,
     machine: milestoneMachine,
   },
   {
     name: 'roadmap',
-    states: ROADMAP_STATES as unknown as AnyStates,
+    states: ROADMAP_STATES,
     machine: roadmapMachine,
   },
 ]

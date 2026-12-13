@@ -59,7 +59,7 @@ describe('spec 共库分域版本线（bug 34645ce2）', () => {
     try {
       // 五表在场（域前缀分表——与异域互不越界）
       const tables = domain.db
-        .prepare<unknown[], { name: string }>(
+        .prepare<undefined, { name: string }>(
           `SELECT name FROM sqlite_master WHERE type='table' ORDER BY name`,
         )
         .all()
@@ -68,7 +68,7 @@ describe('spec 共库分域版本线（bug 34645ce2）', () => {
       // 本域版本行入线；knowledge 异域行原样保留（锚域不锚全局表集合）
       const rows = domain.db
         .prepare<
-          unknown[],
+          undefined,
           { domain: string; version: number }
         >(`SELECT domain, version FROM schema_meta ORDER BY domain, version`)
         .all()
@@ -88,7 +88,7 @@ describe('spec 共库分域版本线（bug 34645ce2）', () => {
     const again = openSpecDb('.', { file })
     const rows = again.db
       .prepare<
-        unknown[],
+        [string],
         { domain: string; version: number }
       >(`SELECT domain, version FROM schema_meta WHERE domain = ?`)
       .all(SPEC_DB_SCHEMA_DOMAIN)
@@ -107,7 +107,7 @@ describe('spec 共库分域版本线（bug 34645ce2）', () => {
     try {
       const rows = domain.db
         .prepare<
-          unknown[],
+          undefined,
           { version: number }
         >(`SELECT version FROM schema_meta ORDER BY version`)
         .all()

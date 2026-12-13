@@ -24,32 +24,76 @@ import {
   sessionCwdOf,
   specPipelineSectionText,
 } from '../../host/prompt/index.js'
+import type {
+  SpecAssembleContext,
+  SpecHostContext,
+  SpecPromptSection,
+  SpecSessionEventFace,
+  SpecSessionFace,
+} from '../../host/faces.js'
 import { XML_TAGS } from '@dsh-forge/lib-api/xml-tags'
-import { FORGE_PROJECT_PORTS_QUERY } from '@dsh-forge/lib-api/plugin-events'
+import {
+  FORGE_PROJECT_PORTS_QUERY,
+  type ProjectPortsSnapshot,
+} from '@dsh-forge/lib-api/plugin-events'
+import type {
+  DirAnchorFact,
+  DirFactsPort,
+  ProjectResolutionPort,
+} from '@dsh-forge/lib-api/ports'
+import type {
+  ProjectService,
+  ProjectSummary,
+} from '@dsh-forge/lib-api/dto/project'
+import type { PromptPresentation } from '@deepseek-ai/dsh-system-prompt'
+import type { PluginEventOn } from '@dsh-forge/lib-api/plugin-events'
+import {
+  SESSION_FORMAT_VERSION,
+  type SessionHeader,
+} from '@deepseek-ai/dsh-session/types'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import { createExecSession } from '../support/exec.js'
 
 // ─────────────────────────── 合成会话/装配上下文 ───────────────────────────
 
-/** 事件面（官方 SessionEvent 消费切片） */
-const selected = (agentPreset: string) => ({
+/** 事件面（官方 SessionEvent 消费切片——词汇表外事件按 SpecSessionEventFace 消费） */
+const selected = (agentPreset: string): SpecSessionEventFace => ({
   type: 'agent-preset/selected',
   data: { agentPreset },
 })
-const unrelated = { type: 'session/renamed', data: { title: 'x' } }
+const unrelated: SpecSessionEventFace = {
+  type: 'session/renamed',
+  data: undefined,
+}
 
-/** 合成会话（出生头 + 可选事件日志——官方 Session 子面） */
-function sessionOf(
-  header?: { origin?: string; agentPreset?: string },
-  events?: readonly unknown[],
-) {
+function headerOf(patch: Partial<SessionHeader> = {}): SessionHeader {
   return {
-    header,
-    ...(events !== undefined ? { snapshotEvents: () => events } : {}),
+    version: SESSION_FORMAT_VERSION,
+    id: SessionId('prompt-session'),
+    createdAt: 0,
+    isSeeded: false,
+    ...patch,
   }
 }
 
-const MAIN = { agent: { id: 'main-s' } }
-const SUB = {
-  agent: { id: 'child-s', session: sessionOf({ origin: 'subagent' }) },
+function sessionOf(
+  header?: Partial<SessionHeader>,
+  events?: readonly SpecSessionEventFace[],
+  snapshotEvents?: () => never,
+): SpecSessionFace {
+  return {
+    ...(header !== undefined ? { header: headerOf(header) } : {}),
+    ...(events !== undefined ? { snapshotEvents: () => events } : {}),
+    ...(snapshotEvents !== undefined ? { snapshotEvents } : {}),
+  }
+}
+
+const MAIN: SpecAssembleContext = { agent: { id: 'main-s' } }
+const SUB: SpecAssembleContext = {
+  agent: {
+    id: 'child-s',
+    session: createExecSession('child-s', { origin: 'subagent' }),
+  },
 }
 
 /** LF 归一读文件（md-inline 构建期内联同构口径）；去尾换行（文件惯例 vs 渲染产物） */
@@ -122,7 +166,7 @@ describe('specPipelineSectionText——子会话装配整段空串 + presetBindi
     expect(specPipelineSectionText(undefined, vars)).toBe(
       renderPipelineSection(),
     )
-    expect(specPipelineSectionText({ agent: {} } as never, vars)).toBe(
+    expect(specPipelineSectionText({ agent: {} }, vars)).toBe(
       renderPipelineSection(),
     )
   })
@@ -130,7 +174,10 @@ describe('specPipelineSectionText——子会话装配整段空串 + presetBindi
   it('presetBinding=forge + 会话预设命中（事件投影）：主会话注入；未命中（无预设/他预设）：空串过滤', () => {
     const bound = { presetBinding: 'forge' }
     const hitMain = {
-      agent: { id: 's1', session: sessionOf({ agentPreset: 'forge' }) },
+      agent: {
+        id: 's1',
+        session: createExecSession('s1', { agentPreset: 'forge' }),
+      },
     }
     const hitByEvent = {
       agent: {
@@ -140,7 +187,10 @@ describe('specPipelineSectionText——子会话装配整段空串 + presetBindi
     }
     const missNoPreset = { agent: { id: 's3' } }
     const missOther = {
-      agent: { id: 's4', session: sessionOf({ agentPreset: 'other' }) },
+      agent: {
+        id: 's4',
+        session: createExecSession('s4', { agentPreset: 'other' }),
+      },
     }
     const missStaleHeader = {
       agent: {
@@ -164,11 +214,17 @@ describe('specPipelineSectionText——子会话装配整段空串 + presetBindi
     const subHit = {
       agent: {
         id: 'c1',
-        session: sessionOf({ origin: 'subagent', agentPreset: 'forge' }),
+        session: createExecSession('c1', {
+          origin: 'subagent',
+          agentPreset: 'forge',
+        }),
       },
     }
     const subMiss = {
-      agent: { id: 'c2', session: sessionOf({ origin: 'subagent' }) },
+      agent: {
+        id: 'c2',
+        session: createExecSession('c2', { origin: 'subagent' }),
+      },
     }
     expect(specPipelineSectionText(subHit, bound)).toBe('')
     expect(specPipelineSectionText(subMiss, bound)).toBe('')
@@ -178,7 +234,7 @@ describe('specPipelineSectionText——子会话装配整段空串 + presetBindi
     expect(isSubagentAssembly(SUB)).toBe(true)
     expect(isSubagentAssembly(MAIN)).toBe(false)
     expect(isSubagentAssembly(undefined)).toBe(false)
-    expect(isSubagentAssembly({ agent: {} } as never)).toBe(false)
+    expect(isSubagentAssembly({ agent: {} })).toBe(false)
   })
 })
 
@@ -211,17 +267,20 @@ describe('sessionAgentPresetOf——事件回放投影（出生头为基 + agent
     expect(sessionAgentPresetOf(undefined)).toBeUndefined()
     expect(sessionAgentPresetOf({})).toBeUndefined()
     expect(
-      sessionAgentPresetOf({
-        header: { agentPreset: 'forge' },
-        snapshotEvents: () => {
+      sessionAgentPresetOf(
+        sessionOf({ agentPreset: 'forge' }, undefined, () => {
           throw new Error('boom')
-        },
-      }),
+        }),
+      ),
     ).toBe('forge')
     expect(
       sessionAgentPresetOf(
         sessionOf(undefined, [
-          { type: 'agent-preset/selected', data: { agentPreset: 42 } },
+          {
+            // @ts-expect-error 防御用例：非 string 型 agentPreset 载荷应编译拒绝（运行期按防御读取回落出生头）
+            type: 'agent-preset/selected',
+            data: { agentPreset: 42 },
+          },
         ]),
       ),
     ).toBeUndefined()
@@ -230,61 +289,119 @@ describe('sessionAgentPresetOf——事件回放投影（出生头为基 + agent
 
 // ─────────────────────────── specsDir 单值现查（design 4.4 收窄） ───────────────────────────
 
+const dirAnchor = (dirKey: string, dir: string): DirAnchorFact => ({
+  dirKey,
+  dir,
+  description: '',
+})
+
+const anchors = [
+  dirAnchor('project.probes_dir', 'Z:\\proj\\.forge\\probes'),
+  dirAnchor('project.spikes_dir', 'Z:\\proj\\.forge\\spikes'),
+  dirAnchor('project.tmp_dir', 'Z:\\proj\\.forge\\tmp'),
+]
+
+const gitResolution: ProjectResolutionPort = {
+  resolveProject: async () => ({
+    projectId: 'p-main',
+    projectRoot: 'Z:\\proj',
+    isGit: true,
+  }),
+  getWorktreeDir: () => 'Z:\\proj\\.forge\\worktrees',
+}
+
+const nullResolution: ProjectResolutionPort = {
+  resolveProject: async () => null,
+  getWorktreeDir: () => 'Z:\\proj\\.forge\\worktrees',
+}
+
+const resolutionPort = (
+  resolved: ProjectResolutionPort,
+): ProjectPortsSnapshot => ({
+  'forge.projectResolution': resolved,
+})
+
+/** dirFacts 端口替身（消费面只走 listAnchors） */
+function dirFactsPortOf(
+  anchors: readonly DirAnchorFact[],
+  listAnchors?: DirFactsPort['listAnchors'],
+): DirFactsPort {
+  return {
+    listAnchors: listAnchors ?? (async () => anchors),
+    resolveDestination: async () => '',
+    audit: () => ({ missingPartitions: [], misplacedDirs: [], strayFiles: [] }),
+  }
+}
+
 describe('resolveSpecsDirOf——会话 cwd → 归属 → 锚 → spec.dir 解析（每次调用现求值）', () => {
-  /** project 端口查询替身（M2——ctx.serial 应答 forge/project-ports-query 快照；
-   *  faces 键 = 端口键，与降级矩阵四行的缝名一致） */
+  /** project 端口查询替身（M2——faces 键 = 端口键，经 serial 应答 forge/project-ports-query 快照） */
   function seamCtx(
-    faces: Record<string, unknown>,
+    faces: ProjectPortsSnapshot,
     calls: { cwd?: string[]; projectId?: string[] } = {},
     opts: { noAnswer?: boolean } = {},
-  ) {
+  ): { serial: SpecHostContext['serial'] } {
     return {
       serial: (event: string) => {
         if (event !== FORGE_PROJECT_PORTS_QUERY || opts.noAnswer === true)
           return Promise.resolve(undefined)
-        const snapshot: Record<string, unknown> = {}
-        for (const [name, face] of Object.entries(faces)) {
-          if (
-            name === 'forge.projectResolution' &&
-            typeof (face as { resolveProject?: unknown })?.resolveProject ===
-              'function'
-          ) {
-            snapshot[name] = {
-              resolveProject: (cwd: string) => {
-                calls.cwd?.push(cwd)
-                return (
-                  face as { resolveProject: (cwd: string) => unknown }
-                ).resolveProject(cwd)
-              },
-            }
-            continue
+        const snapshot: ProjectPortsSnapshot = { ...faces }
+        const resolution = faces['forge.projectResolution']
+        if (
+          resolution !== undefined &&
+          typeof resolution.resolveProject === 'function'
+        ) {
+          snapshot['forge.projectResolution'] = {
+            getWorktreeDir: resolution.getWorktreeDir,
+            resolveProject: (cwd: string) => {
+              calls.cwd?.push(cwd)
+              return resolution.resolveProject(cwd)
+            },
           }
-          if (
-            name === 'forge.dirFacts' &&
-            typeof (face as { listAnchors?: unknown })?.listAnchors ===
-              'function'
-          ) {
-            snapshot[name] = {
-              listAnchors: (projectId: string) => {
-                calls.projectId?.push(projectId)
-                return (
-                  face as { listAnchors: (id: string) => unknown }
-                ).listAnchors(projectId)
-              },
-            }
-            continue
+        }
+        const dirFacts = faces['forge.dirFacts']
+        if (
+          dirFacts !== undefined &&
+          typeof dirFacts.listAnchors === 'function'
+        ) {
+          snapshot['forge.dirFacts'] = {
+            ...dirFacts,
+            listAnchors: (projectId: string) => {
+              calls.projectId?.push(projectId)
+              return dirFacts.listAnchors(projectId)
+            },
           }
-          snapshot[name] = face
         }
         return Promise.resolve(snapshot)
       },
     }
   }
-  const anchors = [
-    { dirKey: 'project.probes_dir', dir: 'Z:\\proj\\.forge\\probes' },
-    { dirKey: 'project.spikes_dir', dir: 'Z:\\proj\\.forge\\spikes' },
-    { dirKey: 'project.tmp_dir', dir: 'Z:\\proj\\.forge\\tmp' },
-  ]
+  const projectsPort = (
+    rows: ProjectService['listProjects'] extends () => Promise<infer R>
+      ? Awaited<R>
+      : never,
+  ): ProjectService => ({
+    registerProject: async () => ({
+      projectId: 'stub',
+      workspaceId: 'stub-ws',
+      attachedToExisting: false,
+    }),
+    listProjects: async () => rows,
+    getProject: async () => null,
+    updateProject: async () => ({
+      id: 'stub',
+      workspaceId: 'stub-ws',
+      wsPath: 'Z:\\stub',
+      name: 'stub',
+      forgeDir: 'Z:\\stub\\.forge',
+      forgeDirExternal: false,
+      archived: false,
+      createdAt: '',
+      updatedAt: '',
+    }),
+    reconcileAtStartup: async () => ({ repaired: [], orphans: [] }),
+    findProjectIdByWorkspace: async () => null,
+    deleteProject: async () => false,
+  })
 
   it('git 归属：resolveProject → 锚清单 probes_dir → 工作区根 → spec.dir（{slug} 占位解析）→ specs 基目录', async () => {
     const calls: { cwd?: string[]; projectId?: string[] } = {
@@ -293,10 +410,8 @@ describe('resolveSpecsDirOf——会话 cwd → 归属 → 锚 → spec.dir 解�
     }
     const ctx = seamCtx(
       {
-        'forge.projectResolution': {
-          resolveProject: async () => ({ projectId: 'p-main', isGit: true }),
-        },
-        'forge.dirFacts': { listAnchors: async () => anchors },
+        ...resolutionPort(gitResolution),
+        'forge.dirFacts': dirFactsPortOf(anchors),
       },
       calls,
     )
@@ -311,14 +426,24 @@ describe('resolveSpecsDirOf——会话 cwd → 归属 → 锚 → spec.dir 解�
     const calls: { projectId?: string[] } = { projectId: [] }
     const ctx = seamCtx(
       {
-        'forge.projectResolution': { resolveProject: async () => null },
-        'forge.projects': {
-          listProjects: async () => [
-            { id: 'p-other', wsPath: 'Z:\\other' },
-            { id: 'p-plain', wsPath: 'z:/plain' },
-          ],
-        },
-        'forge.dirFacts': { listAnchors: async () => anchors },
+        ...resolutionPort(nullResolution),
+        'forge.projects': projectsPort([
+          {
+            id: 'p-other',
+            workspaceId: 'w-other',
+            name: 'other',
+            wsPath: 'Z:\\other',
+            archived: false,
+          },
+          {
+            id: 'p-plain',
+            workspaceId: 'w-plain',
+            name: 'plain',
+            wsPath: 'z:/plain',
+            archived: false,
+          },
+        ]),
+        'forge.dirFacts': dirFactsPortOf(anchors),
       },
       calls,
     )
@@ -331,14 +456,14 @@ describe('resolveSpecsDirOf——会话 cwd → 归属 → 锚 → spec.dir 解�
   it('降级径：无 cwd / 查询无应答（project 缺席）/ 缝缺席 / 未归属 / 锚键缺席 / 端口抛错 = undefined + diag 留痕', async () => {
     const lines: string[] = []
     const diag = (l: string) => lines.push(l)
-    const ok = {
-      'forge.projectResolution': { resolveProject: async () => null },
-      'forge.dirFacts': { listAnchors: async () => anchors },
+    const ok: ProjectPortsSnapshot = {
+      ...resolutionPort(nullResolution),
+      'forge.dirFacts': dirFactsPortOf(anchors),
     }
     expect(
       await resolveSpecsDirOf(seamCtx(ok), undefined, diag),
     ).toBeUndefined()
-    // 降级矩阵提示段行：project 整体缺席（查询无应答）→ 段文本退相对根记法（undefined）
+    // 降级矩阵提示段行：project 整体缺席（查询无应答）→ 段文本退相对根记法
     // + 恰一条 warn 文案含「缝缺席」
     expect(
       await resolveSpecsDirOf(
@@ -357,7 +482,7 @@ describe('resolveSpecsDirOf——会话 cwd → 归属 → 锚 → spec.dir 解�
     ).toBeUndefined()
     expect(
       await resolveSpecsDirOf(
-        seamCtx({ 'forge.projectResolution': ok['forge.projectResolution'] }),
+        seamCtx({ ...resolutionPort(nullResolution) }),
         'Z:\\x',
         diag,
       ),
@@ -368,25 +493,25 @@ describe('resolveSpecsDirOf——会话 cwd → 归属 → 锚 → spec.dir 解�
     // 端口产出劣形（listAnchors 非函数）= 端口缺席
     expect(
       await resolveSpecsDirOf(
-        seamCtx({ ...ok, 'forge.dirFacts': { listAnchors: 42 } }),
+        seamCtx({
+          ...resolutionPort(nullResolution),
+          // @ts-expect-error 防御用例：listAnchors 劣形（非函数）应编译拒绝——运行期按端口缺席降级
+          'forge.dirFacts': { listAnchors: 42 },
+        }),
         'Z:\\x',
         diag,
       ),
     ).toBeUndefined()
     // 查询通道缺席（非 cordis 宿主——serial 不在场）= 查询无应答同径
     expect(
-      await resolveSpecsDirOf({ reflect: {} }, 'Z:\\x', diag),
+      await resolveSpecsDirOf(seamCtxBaseWithoutSerial(), 'Z:\\x', diag),
     ).toBeUndefined()
     // 归属已定但锚键缺失 = undefined
     const partial = seamCtx({
-      'forge.projectResolution': {
-        resolveProject: async () => ({ projectId: 'p-main', isGit: true }),
-      },
-      'forge.dirFacts': {
-        listAnchors: async () => [
-          { dirKey: 'project.spikes_dir', dir: 'Z:\\proj\\.forge\\spikes' },
-        ],
-      },
+      ...resolutionPort(gitResolution),
+      'forge.dirFacts': dirFactsPortOf([
+        dirAnchor('project.spikes_dir', 'Z:\\proj\\.forge\\spikes'),
+      ]),
     })
     expect(await resolveSpecsDirOf(partial, 'Z:\\proj', diag)).toBeUndefined()
     expect(lines.length, lines.join('\n')).toBeGreaterThan(0)
@@ -399,15 +524,10 @@ describe('resolveSpecsDirOf——会话 cwd → 归属 → 锚 → spec.dir 解�
   it('对照（project 在场）：同路径零「缝缺席」诊断（防降级常态化假绿）', async () => {
     const lines: string[] = []
     const diag = (l: string) => lines.push(l)
-    const ctx = seamCtx(
-      {
-        'forge.projectResolution': {
-          resolveProject: async () => ({ projectId: 'p-main', isGit: true }),
-        },
-        'forge.dirFacts': { listAnchors: async () => anchors },
-      },
-      {},
-    )
+    const ctx = seamCtx({
+      ...resolutionPort(gitResolution),
+      'forge.dirFacts': dirFactsPortOf(anchors),
+    })
     expect(await resolveSpecsDirOf(ctx, 'Z:\\proj\\wt', diag)).toBe(
       'Z:\\proj\\.forge\\specs',
     )
@@ -416,29 +536,60 @@ describe('resolveSpecsDirOf——会话 cwd → 归属 → 锚 → spec.dir 解�
 
   it('sessionCwdOf：header.cwd 字符串在场才给值', () => {
     expect(
-      sessionCwdOf({ agent: { session: { header: { cwd: 'Z:\\w' } } } }),
+      sessionCwdOf({
+        agent: {
+          session: createExecSession('cwd-s', { cwd: 'Z:\\w' }),
+        },
+      }),
     ).toBe('Z:\\w')
     expect(
-      sessionCwdOf({ agent: { session: { header: { cwd: '' } } } }),
+      // @ts-expect-error 空串 cwd 劣形用例——官方 Session 拒绝非绝对路径 cwd，按消费面替身构造
+      sessionCwdOf({ agent: { session: sessionOf({ cwd: '' }) } }),
     ).toBeUndefined()
     expect(
+      // @ts-expect-error 防御用例：cwd 劣形（非 string）应编译拒绝——运行期按缺席回落
       sessionCwdOf({ agent: { session: { header: { cwd: 7 } } } }),
     ).toBeUndefined()
     expect(sessionCwdOf(undefined)).toBeUndefined()
   })
 })
 
+function seamCtxBaseWithoutSerial(): SpecHostContext {
+  return {
+    tools: { register: () => () => {}, get: () => undefined },
+    systemPrompt: { section: () => () => {} },
+    workspaceRegistry: { list: () => [], get: () => undefined },
+    sessionProjections: {
+      register: async () => ({
+        stateOf: () => ({ active: false, slug: null }),
+      }),
+    },
+    agents: {
+      turnBoundaryOf: () => ({
+        openTurnStartSeq: null,
+        lastStepStartSeq: null,
+        lastStepBoundary: null,
+        lastTurn: 0,
+      }),
+      get: () => undefined,
+    },
+    reflect: {
+      provide: () => () => Promise.resolve(),
+      get: () => undefined,
+    },
+  }
+}
+
 // ─────────────────────────── 注册胶水（提示段注册恒在） ───────────────────────────
 
-/** systemPrompt 注册面桩 */
 function stubSystemPrompt() {
-  const sections: { name: string; order: number; text: unknown }[] = []
+  const sections: SpecPromptSection[] = []
   const variables: { name: string }[] = []
   return {
     sections,
     variables,
     face: {
-      section(section: { name: string; order: number; text: unknown }) {
+      section(section: SpecPromptSection) {
         sections.push(section)
         return () => {
           const i = sections.indexOf(section)
@@ -473,11 +624,16 @@ describe('registerSpecPromptSections——forge:pipeline 单段注册（doc-styl
     const section = stub.sections.find((s) => s.name === 'forge:pipeline')
     if (section === undefined)
       throw new Error('expected forge:pipeline section registered')
-    const text = section.text as (context: unknown) => string
+    const text = section.text
+    if (typeof text !== 'function')
+      throw new Error('expected text callback registered')
     expect(text({ agent: { id: 's1' } })).toBe('')
     expect(
       text({
-        agent: { id: 's2', session: sessionOf({ agentPreset: 'forge' }) },
+        agent: {
+          id: 's2',
+          session: createExecSession('s2', { agentPreset: 'forge' }),
+        },
       }),
     ).toBe(renderPipelineSection())
     dispose()
@@ -486,30 +642,48 @@ describe('registerSpecPromptSections——forge:pipeline 单段注册（doc-styl
 
 // ─────────────────────────── 官方 system-prompt/assemble waterfall 监听 ───────────────────────────
 
+type AssembleListener = (
+  assembly: PromptPresentation,
+  context?: SpecAssembleContext,
+  next?: () => Promise<PromptPresentation>,
+) => Promise<PromptPresentation>
+
+const presentationOf = (
+  sections: ReadonlyArray<{ name: string; text: string }>,
+): PromptPresentation => ({
+  sections: sections.map((s) => ({ ...s })),
+  contexts: [],
+  variables: {},
+})
+
 describe('system-prompt/assemble 监听——只服务 forge:spec-state 的 specsDir 单值', () => {
-  /** cordis ctx 桩：systemPrompt + 事件总线 + project 端口查询面（M2——faces 键 = 端口键，
-   *  经 serial 应答 forge/project-ports-query 快照） */
-  function hostStub(faces: Record<string, unknown> = {}) {
-    const listeners: ((
-      assembly: unknown,
-      context: unknown,
-      next: () => Promise<unknown>,
-    ) => Promise<unknown>)[] = []
+  function hostStub(
+    faces: ProjectPortsSnapshot = {},
+    overrides: {
+      sectionSink?: (section: SpecPromptSection) => void
+      state?: { active: boolean; slug: string | null }
+    } = {},
+  ) {
+    const listeners: AssembleListener[] = []
     const lines: string[] = []
-    const ctx = {
+    const state = overrides.state
+    const ctx: SpecHostContext = {
+      ...seamCtxBaseWithoutSerial(),
       systemPrompt: {
-        section: () => () => {},
+        section: (section: SpecPromptSection) => {
+          overrides.sectionSink?.(section)
+          return () => {}
+        },
       },
-      // 必要依赖替身面（tools/sessionProjections 硬声明直取——装配期即消费）
-      tools: { register: () => () => {}, get: () => undefined },
-      sessionProjections: {
-        register: async () => ({
-          stateOf: () => ({ active: false, slug: null }),
-        }),
-      },
-      reflect: {
-        provide: () => () => {},
-      },
+      ...(state !== undefined
+        ? {
+            sessionProjections: {
+              register: async () => ({
+                stateOf: () => state,
+              }),
+            },
+          }
+        : {}),
       serial: (event: string) =>
         Promise.resolve(
           event === FORGE_PROJECT_PORTS_QUERY ? { ...faces } : undefined,
@@ -517,15 +691,12 @@ describe('system-prompt/assemble 监听——只服务 forge:spec-state 的 spec
       emit: () => {},
       on: (
         event: string,
-        listener: (
-          assembly: unknown,
-          context: unknown,
-          next: () => Promise<unknown>,
-        ) => Promise<unknown>,
-      ) => {
-        if (event === 'system-prompt/assemble') listeners.push(listener)
+        listener: Parameters<PluginEventOn>[1],
+      ): (() => void) => {
+        if (event === 'system-prompt/assemble')
+          listeners.push(listener as AssembleListener)
         return () => {
-          const at = listeners.indexOf(listener)
+          const at = listeners.indexOf(listener as AssembleListener)
           if (at >= 0) listeners.splice(at, 1)
         }
       },
@@ -535,14 +706,10 @@ describe('system-prompt/assemble 监听——只服务 forge:spec-state 的 spec
 
   it('监听在场：forge:pipeline 段文本零重渲染（text 回调即终态）；下游结果权威保留；卸载退订', async () => {
     const t = hostStub({
-      'forge.projectResolution': {
-        resolveProject: async () => ({ projectId: 'p-main', isGit: true }),
-      },
-      'forge.dirFacts': {
-        listAnchors: async () => [
-          { dirKey: 'project.probes_dir', dir: 'Z:\\proj\\.forge\\probes' },
-        ],
-      },
+      ...resolutionPort(gitResolution),
+      'forge.dirFacts': dirFactsPortOf([
+        dirAnchor('project.probes_dir', 'Z:\\proj\\.forge\\probes'),
+      ]),
     })
     const dispose = specPlugin(t.ctx, {
       comboMark: true,
@@ -552,24 +719,24 @@ describe('system-prompt/assemble 监听——只服务 forge:spec-state 的 spec
     })
     try {
       expect(t.listeners).toHaveLength(1)
-      const assembly = {
-        sections: [
-          { name: FORGE_PIPELINE_SECTION_NAME, text: renderPipelineSection() },
-        ],
-      }
+      const assembly = presentationOf([
+        { name: FORGE_PIPELINE_SECTION_NAME, text: renderPipelineSection() },
+      ])
       const downstream = { marker: true }
       const listener = t.listeners.at(0)
       if (listener === undefined)
         throw new Error('expected system-prompt/assemble listener registered')
       const result = await listener(
         assembly,
-        { agent: { session: { header: { cwd: 'Z:\\proj' } } } },
+        {
+          agent: {
+            session: createExecSession('waterfall-s', { cwd: 'Z:\\proj' }),
+          },
+        },
         async () => ({ ...assembly, ...downstream }),
       )
       expect(result).toMatchObject(downstream)
-      const resultSections = (result as { sections: { text: string }[] })
-        .sections
-      const resultSection = resultSections.at(0)
+      const resultSection = result.sections.at(0)
       if (resultSection === undefined)
         throw new Error('expected pipeline section in waterfall result')
       expect(resultSection.text).toBe(renderPipelineSection())
@@ -591,11 +758,9 @@ describe('system-prompt/assemble 监听——只服务 forge:spec-state 的 spec
       diag: (l: string) => t.lines.push(l),
     })
     try {
-      const assembly = {
-        sections: [
-          { name: FORGE_PIPELINE_SECTION_NAME, text: renderPipelineSection() },
-        ],
-      }
+      const assembly = presentationOf([
+        { name: FORGE_PIPELINE_SECTION_NAME, text: renderPipelineSection() },
+      ])
       const unresolvedListener = t.listeners.at(0)
       if (unresolvedListener === undefined)
         throw new Error('expected system-prompt/assemble listener registered')
@@ -604,9 +769,7 @@ describe('system-prompt/assemble 监听——只服务 forge:spec-state 的 spec
         { agent: { id: 's' } },
         async () => assembly,
       )
-      const unresolvedSection = (
-        result as { sections: { text: string }[] }
-      ).sections.at(0)
+      const unresolvedSection = result.sections.at(0)
       if (unresolvedSection === undefined)
         throw new Error('expected pipeline section in waterfall result')
       expect(unresolvedSection.text).toBe(renderPipelineSection())
@@ -621,18 +784,14 @@ describe('system-prompt/assemble 监听——只服务 forge:spec-state 的 spec
    * 协作态经 sessionProjections 桩给入（有锚 demo-spec）；句柄 await 后就绪，故装配后先让出一拍。
    */
   const stageTextAfterWaterfall = async (
-    faces: Record<string, unknown>,
+    faces: ProjectPortsSnapshot,
     state: { active: boolean; slug: string | null },
   ): Promise<{ text: string; lines: string[] }> => {
-    const t = hostStub(faces)
-    const sections: { name: string; text: unknown }[] = []
-    t.ctx.systemPrompt.section = (section: { name: string; text: unknown }) => {
-      sections.push(section)
-      return () => {}
-    }
-    ;(t.ctx as Record<string, unknown>).sessionProjections = {
-      register: async () => ({ stateOf: () => state }),
-    }
+    const sections: SpecPromptSection[] = []
+    const t = hostStub(faces, {
+      sectionSink: (section) => sections.push(section),
+      state,
+    })
     const dispose = specPlugin(t.ctx, {
       comboMark: true,
       dbFile: ':memory:',
@@ -641,8 +800,11 @@ describe('system-prompt/assemble 监听——只服务 forge:spec-state 的 spec
     })
     try {
       await new Promise((resolve) => setTimeout(resolve, 0))
-      const context = {
-        agent: { id: 's', session: { header: { cwd: 'Z:\\proj' } } },
+      const context: SpecAssembleContext = {
+        agent: {
+          id: 's',
+          session: createExecSession('stage-s', { cwd: 'Z:\\proj' }),
+        },
       }
       // 官方装配先同步求值各段 text——生产同步回调不注入基目录，成文位置行缺席
       const stageSection = sections.find(
@@ -650,15 +812,21 @@ describe('system-prompt/assemble 监听——只服务 forge:spec-state 的 spec
       )
       if (stageSection === undefined)
         throw new Error('expected spec-state section registered')
+      const stageText = stageSection.text
+      if (typeof stageText !== 'function')
+        throw new Error('expected spec-state text callback')
       const stage = {
         name: SPEC_STATE_SECTION_NAME,
-        text: (stageSection.text as (c: unknown) => string)(context),
+        text: stageText(context),
       }
-      const assembly = {
+      // 装配段行持原对象引用——waterfall 改写体按引用就地重渲染
+      const assembly: PromptPresentation = {
         sections: [
           { name: FORGE_PIPELINE_SECTION_NAME, text: renderPipelineSection() },
           stage,
         ],
+        contexts: [],
+        variables: {},
       }
       const stageListener = t.listeners.at(0)
       if (stageListener === undefined)
@@ -669,25 +837,18 @@ describe('system-prompt/assemble 监听——只服务 forge:spec-state 的 spec
       dispose()
     }
   }
-  const anchors = (forgeDir: string) => ({
-    'forge.dirFacts': {
-      listAnchors: async () => [
-        { dirKey: 'project.probes_dir', dir: `${forgeDir}\\probes` },
-        { dirKey: 'project.spikes_dir', dir: `${forgeDir}\\spikes` },
-        { dirKey: 'project.tmp_dir', dir: `${forgeDir}\\tmp` },
-      ],
-    },
+  const anchors = (forgeDir: string): ProjectPortsSnapshot => ({
+    'forge.dirFacts': dirFactsPortOf([
+      dirAnchor('project.probes_dir', `${forgeDir}\\probes`),
+      dirAnchor('project.spikes_dir', `${forgeDir}\\spikes`),
+      dirAnchor('project.tmp_dir', `${forgeDir}\\tmp`),
+    ]),
   })
-  const resolution = {
-    'forge.projectResolution': {
-      resolveProject: async () => ({ projectId: 'p-main', isGit: true }),
-    },
-  }
   const noAnchor = { active: true, slug: null }
 
   it('spec-stage-handoff 15：状态段成文位置为目录查询同源的绝对路径，仅 <slug> 一处占位', async () => {
     const { text } = await stageTextAfterWaterfall(
-      { ...resolution, ...anchors('Z:\\proj\\.forge') },
+      { ...resolutionPort(gitResolution), ...anchors('Z:\\proj\\.forge') },
       { active: true, slug: null },
     )
     expect(text).toContain(
@@ -722,11 +883,11 @@ describe('system-prompt/assemble 监听——只服务 forge:spec-state 的 spec
 
   it('目录查询两次返回不同基目录：两次装配各含对应值（现查不缓存）', async () => {
     const first = await stageTextAfterWaterfall(
-      { ...resolution, ...anchors('Z:\\a\\.forge') },
+      { ...resolutionPort(gitResolution), ...anchors('Z:\\a\\.forge') },
       { active: true, slug: null },
     )
     const second = await stageTextAfterWaterfall(
-      { ...resolution, ...anchors('Z:\\b\\.forge') },
+      { ...resolutionPort(gitResolution), ...anchors('Z:\\b\\.forge') },
       { active: true, slug: null },
     )
     expect(first.text).toContain(
@@ -767,15 +928,13 @@ describe('7.3 子会话装配路径段名清单不含 forge:spec / forge:spec-st
   }
   const assemblyNames = (
     stub: ReturnType<typeof stubSystemPrompt>,
-    context: unknown,
-  ) =>
+    context: SpecAssembleContext,
+  ): readonly string[] =>
     stub.sections
-      .filter(
-        (s) =>
-          (typeof s.text === 'function'
-            ? (s.text as (c: unknown) => string)(context)
-            : (s.text as string)) !== '',
-      )
+      .filter((s) => {
+        const text = s.text
+        return (typeof text === 'function' ? text(context) : text) !== ''
+      })
       .map((s) => s.name)
 
   it('主会话（协作态）：两段在场', () => {

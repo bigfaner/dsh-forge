@@ -11,18 +11,19 @@ import {
   FORGE_SPECS_MOUNT_SETTLED_ANCHOR_KEY,
   FORGE_SPECS_REMOTE_CONTRIBUTION,
   specClient,
+  type SpecClientContext,
 } from '../../ui/index.js'
 
 /** cordis ctx 替身（ctx.remote 直读 + ctx.get 现查——记录取键，现查键 pin 断言源） */
-function ctxWithRemote(mountImpl: () => Promise<unknown>): {
-  ctx: Record<string, unknown>
-  calls: unknown[]
+function ctxWithRemote(mountImpl: () => Promise<void>): {
+  ctx: SpecClientContext
+  calls: Array<typeof FORGE_SPECS_REMOTE_CONTRIBUTION>
   keys: string[]
 } {
-  const calls: unknown[] = []
+  const calls: Array<typeof FORGE_SPECS_REMOTE_CONTRIBUTION> = []
   const keys: string[] = []
   const remote = {
-    $mount: (contribution: unknown) => {
+    $mount: (contribution: typeof FORGE_SPECS_REMOTE_CONTRIBUTION) => {
       calls.push(contribution)
       return mountImpl()
     },
@@ -30,8 +31,8 @@ function ctxWithRemote(mountImpl: () => Promise<unknown>): {
   return {
     ctx: {
       remote,
-      get: (key: string) => {
-        keys.push(key)
+      get: (key) => {
+        keys.push(String(key))
         return undefined
       },
     },
@@ -41,9 +42,7 @@ function ctxWithRemote(mountImpl: () => Promise<unknown>): {
 }
 
 function resetAnchor(): void {
-  delete (globalThis as Record<string, unknown>)[
-    FORGE_SPECS_MOUNT_SETTLED_ANCHOR_KEY
-  ]
+  delete globalThis.__dshForgeSpecRemoteMountSettled
 }
 
 afterEach(resetAnchor)
@@ -51,11 +50,8 @@ afterEach(resetAnchor)
 describe('specClient remote.$mount 装载契约（forgeSpecs client 半贡献）', () => {
   it('$mount 贡献 = generator 产 forgeSpecs 投影（package = @dsh-forge/spec + forgeSpecs/* descriptor 族含 list）', () => {
     expect(FORGE_SPECS_REMOTE_CONTRIBUTION).toBeTypeOf('object')
-    const info = FORGE_SPECS_REMOTE_CONTRIBUTION as {
-      spec?: { package?: string; methods?: Record<string, unknown> }
-    }
-    expect(info.spec?.package).toBe('@dsh-forge/spec')
-    const methods = Object.keys(info.spec?.methods ?? {})
+    expect(FORGE_SPECS_REMOTE_CONTRIBUTION.package).toBe('@dsh-forge/spec')
+    const methods = Object.keys(FORGE_SPECS_REMOTE_CONTRIBUTION.methods)
     expect(methods.some((k) => k.startsWith('forgeSpecs/'))).toBe(true)
     expect(methods).toContain('forgeSpecs/list')
   })
@@ -72,31 +68,19 @@ describe('specClient remote.$mount 装载契约（forgeSpecs client 半贡献）
     specClient.apply(ctx)
     await Promise.resolve()
     await Promise.resolve()
-    expect(
-      (globalThis as Record<string, unknown>)[
-        FORGE_SPECS_MOUNT_SETTLED_ANCHOR_KEY
-      ],
-    ).toBe(true)
+    expect(globalThis.__dshForgeSpecRemoteMountSettled).toBe(true)
   })
 
   it('apply：mount 失败分支 → 终态锚仍发布（诚实降级不悬挂）', async () => {
     const { ctx } = ctxWithRemote(() => Promise.reject(new Error('mount boom')))
     specClient.apply(ctx)
     await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(
-      (globalThis as Record<string, unknown>)[
-        FORGE_SPECS_MOUNT_SETTLED_ANCHOR_KEY
-      ],
-    ).toBe(true)
+    expect(globalThis.__dshForgeSpecRemoteMountSettled).toBe(true)
   })
 
   it('apply：remote 面缺席宿主 → 终态锚发布 + 装配不中断（fail-soft）', () => {
     expect(() => specClient.apply({})).not.toThrow()
-    expect(
-      (globalThis as Record<string, unknown>)[
-        FORGE_SPECS_MOUNT_SETTLED_ANCHOR_KEY
-      ],
-    ).toBe(true)
+    expect(globalThis.__dshForgeSpecRemoteMountSettled).toBe(true)
   })
 
   it('inject 声明含 remote 边（$mount 挂载面——缺席宿主由 apply 内 fail-soft 承担）', () => {

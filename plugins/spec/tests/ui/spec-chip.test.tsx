@@ -7,7 +7,10 @@
 // （happy-dom、createRoot + act 点击夹具、renderToStaticMarkup 静态断言）。
 // @vitest-environment happy-dom
 // act 环境旗标（react act 警告消音——渲染基座同径声明）。
-;(globalThis as Record<string, unknown>)['IS_REACT_ACT_ENVIRONMENT'] = true
+declare global {
+  var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
+}
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -23,72 +26,85 @@ import {
   specChipTooltipText,
   type ForgeSpecView,
 } from '../../ui/spec-chip.js'
+import type { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
+import type { SlotCore } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TypertRemoteNamespaceMap } from '@deepseek-ai/dsh-typert-protocol'
+
+type CommandsRemote = TypertRemoteNamespaceMap['commands']
+type CommandsExecuteResult = Awaited<ReturnType<CommandsRemote['execute']>>
 
 // ---------------------------------------------------------------------------
 // 替身装配面：slots stub（记录 inject 键与 register 调用）+ 官方取法 stub
 //（ctx.remote 直读 / ctx.get 现查 remote.commands——ui/index.ts 类型化直读形态）。
 // ---------------------------------------------------------------------------
 
-interface SlotRegistration {
-  readonly options: Record<string, unknown>
-  readonly component: unknown
+interface ChipSlotRegistration {
+  readonly options: {
+    readonly name: string
+    readonly id: string
+    readonly inject: (sessionId: string) => {
+      readonly onExit: () => Promise<CommandsExecuteResult | undefined>
+    }
+  }
+  readonly component: typeof SpecChip
+}
+
+interface ChipExecuteCall {
+  readonly sessionId: string
+  readonly line: string
+  readonly attachments: Parameters<CommandsRemote['execute']>[2]
 }
 
 function ctxStub(opts: {
   execute?: (
     sessionId: string,
     line: string,
-    attachments: readonly never[],
-  ) => Promise<unknown>
+    attachments: Parameters<CommandsRemote['execute']>[2],
+  ) => Promise<CommandsExecuteResult>
+  withSlots?: boolean
 }): {
-  ctx: Record<string, unknown>
+  ctx: Parameters<typeof specClient.apply>[0]
   slotsInjectKeys: string[]
-  registrations: SlotRegistration[]
-  executeCalls: Array<{
-    sessionId: string
-    line: string
-    attachments: readonly unknown[]
-  }>
+  registrations: ChipSlotRegistration[]
+  executeCalls: ChipExecuteCall[]
   getKeys: string[]
 } {
   const slotsInjectKeys: string[] = []
-  const registrations: SlotRegistration[] = []
-  const executeCalls: Array<{
-    sessionId: string
-    line: string
-    attachments: readonly unknown[]
-  }> = []
+  const registrations: ChipSlotRegistration[] = []
+  const executeCalls: ChipExecuteCall[] = []
   const getKeys: string[] = []
-  const slots = {
-    inject: (key: string, register: () => unknown) => {
-      slotsInjectKeys.push(key)
+  const slots: Pick<SlotRegistry, 'inject' | 'register'> = {
+    inject: (key, register) => {
+      slotsInjectKeys.push(String(key))
       return register()
     },
-    register: (options: Record<string, unknown>, component: unknown) => {
+    register: ((
+      options: ChipSlotRegistration['options'],
+      component: ChipSlotRegistration['component'],
+    ) => {
       registrations.push({ options, component })
       return () => undefined
-    },
+    }) as SlotCore['register'],
   }
-  const remoteCommands = {
-    execute: (
-      sessionId: string,
-      line: string,
-      attachments: readonly never[],
-    ) => {
-      executeCalls.push({ sessionId, line, attachments })
-      return (opts.execute ?? (() => Promise.resolve({ ok: true, value: {} })))(
-        sessionId,
+  const remoteCommands: CommandsRemote = {
+    execute: (...call: Parameters<CommandsRemote['execute']>) => {
+      const [sessionId, line, attachments] = call
+      executeCalls.push({
+        sessionId: String(sessionId),
         line,
         attachments,
-      )
+      })
+      return (
+        opts.execute ?? (() => Promise.resolve({ ok: true, value: undefined }))
+      )(String(sessionId), line, attachments)
     },
   }
   const remote = { $mount: () => Promise.resolve() }
-  const ctx: Record<string, unknown> = {
-    slots,
+  const ctx: Parameters<typeof specClient.apply>[0] = {
+    ...(opts.withSlots === false ? {} : { slots }),
     remote,
-    get: (key: string) => {
-      getKeys.push(key)
+    get: (key) => {
+      getKeys.push(String(key))
       if (key === 'remote.commands') return remoteCommands
       return undefined
     },
@@ -121,7 +137,7 @@ describe('specClient 装配（conversation.input.left 注册）', () => {
     expect(registration.options['name']).toBe('conversation.input.left')
     // list 槽注册项必须带 id（SlotCore.register list 分支：缺 id 即抛）。
     expect(typeof registration.options['id']).toBe('string')
-    expect((registration.options['id'] as string).length).toBeGreaterThan(0)
+    expect(registration.options['id'].length).toBeGreaterThan(0)
     // 注册进插槽的就是导出的 SpecChip 本体（同一引用）。
     expect(registration.component).toBe(SpecChip)
     expect(warn).not.toHaveBeenCalled()
@@ -133,9 +149,7 @@ describe('specClient 装配（conversation.input.left 注册）', () => {
     const firstRegistration = registrations.at(0)
     if (firstRegistration === undefined)
       throw new Error('expected slot registration captured')
-    const inject = firstRegistration.options['inject'] as (
-      sessionId: string,
-    ) => { onExit: () => Promise<unknown> }
+    const inject = firstRegistration.options.inject
     expect(typeof inject).toBe('function')
     await inject('session-1').onExit()
     expect(executeCalls).toEqual([
@@ -145,8 +159,7 @@ describe('specClient 装配（conversation.input.left 注册）', () => {
 
   it('slots 面缺席宿主 → 装配不中断（fail-soft 降级留痕）', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const { ctx } = ctxStub({})
-    delete ctx['slots']
+    const { ctx } = ctxStub({ withSlots: false })
     expect(() => specClient.apply(ctx)).not.toThrow()
     expect(warn).toHaveBeenCalled()
   })
@@ -344,7 +357,7 @@ describe('SpecChip 失败反馈（远端执行失败 → Tooltip label 临时切
   })
 
   const hostWithExit = async (
-    onExit: () => Promise<unknown>,
+    onExit: () => Promise<CommandsExecuteResult | undefined>,
   ): Promise<HTMLElement> => {
     const host = document.createElement('div')
     document.body.appendChild(host)
