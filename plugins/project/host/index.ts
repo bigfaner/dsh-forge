@@ -15,6 +15,7 @@ import type {
   ProjectsServicePort,
   WorktreeServicePort,
 } from '@dsh-forge/lib-api/ports'
+import { WorkspaceId, type WorkspaceRegistry } from '@deepseek-ai/dsh-workspace'
 import type { OfficialRegistryFace } from './projects/registry-adapter.js'
 import { createRegistryAdapter } from './projects/registry-adapter.js'
 import {
@@ -121,9 +122,9 @@ interface ProjectPlugin {
   inject: readonly string[]
 }
 
-/** 插件 ctx 窄面：workspaceRegistry 具名服务（inject 声明后 cordis 门内可达——type-safe）。
- * face = 官方 workspaceRegistry 的双投影交集（projects 域 OfficialRegistryFace +
- * worktrees 域 WorkspaceRegistryFace——同一官方实体，结构化窄面各自成立）。 */
+/** 插件 ctx 窄面：workspaceRegistry 按官方类型消费（@deepseek-ai/dsh-workspace Context
+ * 登记正源——inject 声明后 cordis 门内可达）。RegistryFace = 官方 registry 向域端口的
+ * 双投影交集（projects 域 OfficialRegistryFace + worktrees 域 WorkspaceRegistryFace）。 */
 type RegistryFace = OfficialRegistryFace & WorkspaceRegistryFace
 /** cordis ctx 反射窄面（官方反射缝——dshHomePath / gitWorktree 能力 / dirKeys 声明拉取
  *  的防御读取位；五缝 provide/inject 面已随 M2 查询事件退役，不再经反射注册或消费） */
@@ -133,14 +134,7 @@ interface CtxReflectFace {
   }
 }
 type ProjectPluginCtx = CtxReflectFace &
-  TypertAssemblyCtxFace & { readonly workspaceRegistry: RegistryFace }
-
-declare module '@deepseek-ai/cordis' {
-  interface Context {
-    /** 官方 workspaceRegistry（dsh-workspace provide——本插件 inject 声明消费） */
-    workspaceRegistry: RegistryFace
-  }
-}
+  TypertAssemblyCtxFace & { readonly workspaceRegistry: WorkspaceRegistry }
 
 /** bugs 常驻 provider 依赖缝（归属键派生 + git cwd——装配期由宿主/组合器注入） */
 export interface BugsResidentDeps {
@@ -311,8 +305,20 @@ const projectPlugin: ProjectPlugin = (
   }
 
   // registry 缺省 = ctx.workspaceRegistry 具名服务取法——必要依赖直取（inject 声明后
-  // cordis 门内可达，缺席不可达；劣形即崩）。
-  const defaultRegistry = (): RegistryFace => face.workspaceRegistry
+  // cordis 门内可达，缺席不可达；劣形即崩）。官方原语（list/get 同步、WorkspaceId 品牌
+  // id）→ 域端口 RegistryFace 投影（Promise 形状；string 入参经官方品牌工厂恒等过桥）。
+  const defaultRegistry = (): RegistryFace => {
+    const registry = face.workspaceRegistry
+    return {
+      list: () => Promise.resolve(registry.list()),
+      get: (id) => Promise.resolve(registry.get(WorkspaceId(id))),
+      create: (path, title) => registry.create(path, title),
+      delete: async (id) => {
+        await registry.delete(WorkspaceId(id))
+      },
+      resolveByPath: (path) => registry.resolveByPath(path),
+    }
+  }
 
   // gitWorktree 能力服务惰性取法（git 在场性异步探测后由 worktreePlugin provide——
   // 注入缝 reflect 防御读取，worktrees/index.ts 同配方）。
