@@ -12,6 +12,7 @@ import {
   milestoneMachine,
   roadmapMachine,
   specMachine,
+  type SpecStatus,
 } from '../../host/domain/status-machines.js'
 
 type AnyStates = {
@@ -60,12 +61,12 @@ describe('四域状态机边表逐格契约（全 |states|² 组合）', () => {
         for (const to of Object.keys(states.states)) {
           it(`${from} -> ${to}`, () => {
             const check = machine.canTransition(from, to)
-            if (states.states[from].targets.includes(to)) {
+            if (states.states[from]!.targets.includes(to)) {
               expect(check).toMatchObject({ ok: true })
             } else {
               // 非法格：普通源态 ILLEGAL_EDGE；终态源（targets 空，§1 TransitionCheck 语义）TERMINAL_SOURCE。
               const expected =
-                states.states[from].targets.length === 0
+                states.states[from]!.targets.length === 0
                   ? 'TERMINAL_SOURCE'
                   : 'ILLEGAL_EDGE'
               expect(check).toMatchObject({ ok: false, reason: expected })
@@ -129,7 +130,7 @@ describe('边元数据契约（humanOnly / noteRequired）', () => {
 
   it('spec：discarded 仅一条出边 draft，其余目标全部非法', () => {
     expect(SPEC_STATES.states.discarded.targets).toEqual(['draft'])
-    for (const to of Object.keys(SPEC_STATES.states)) {
+    for (const to of Object.keys(SPEC_STATES.states) as SpecStatus[]) {
       if (to === 'draft') continue
       expect(specMachine.canTransition('discarded', to)).toMatchObject({
         ok: false,

@@ -8,7 +8,7 @@ import {
   assertMilestoneLinkable,
   type MilestoneLinkQuery,
 } from '../../host/domain/specs/milestone-link.js'
-import { isSpecError, SpecError } from '../../host/domain/specs/errors.js'
+import { SpecError } from '../../host/domain/specs/errors.js'
 import {
   createForgeSpecsService,
   type ForgeSpecsService,
@@ -67,7 +67,7 @@ function codeOf<T>(fn: () => T): string {
   try {
     fn()
   } catch (e) {
-    expect(isSpecError(e)).toBe(true)
+    expect(e).toBeInstanceOf(SpecError)
     return (e as SpecError).code
   }
   throw new Error('expected SpecError')

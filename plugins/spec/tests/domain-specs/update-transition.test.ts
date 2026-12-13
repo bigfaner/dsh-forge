@@ -12,7 +12,7 @@ import {
   assertSpecWritable,
   SPEC_FROZEN_STATUSES,
 } from '../../host/domain/specs/guards.js'
-import { isSpecError } from '../../host/domain/specs/errors.js'
+import { SpecError } from '../../host/domain/specs/errors.js'
 import { SPEC_STATUSES } from '../../host/db/row-types.js'
 import type { SpecRow, SpecStatus } from '../../host/db/row-types.js'
 import { specErrorCodeOf } from '../support/index.js'
@@ -363,7 +363,7 @@ describe('必含 Goal 守卫（replaceGoals）', () => {
 })
 
 describe('完成态边界（裁定：不可 reverse / 冻结快照 / 投影不受影响）', () => {
-  function seedCompleted(h: { service: ForgeSpecsService }): void {
+  function seedCompleted(h: ReturnType<typeof harness>): void {
     h.seed()
     h.service.transitionSpec({
       cwd: CWD,
@@ -493,9 +493,12 @@ describe('assertSpecWritable 冻结守卫', () => {
         assertSpecWritable(rowOf(status))
         expect.unreachable(`${status} 应被拒`)
       } catch (e) {
-        expect(isSpecError(e)).toBe(true)
-        expect(e.code).toBe('ERR_SPEC_ARCHIVED_FROZEN')
-        expect(e.data).toMatchObject({ slug: 'demo-spec', status })
+        expect(e).toBeInstanceOf(SpecError)
+        expect((e as SpecError).code).toBe('ERR_SPEC_ARCHIVED_FROZEN')
+        expect((e as SpecError).data).toMatchObject({
+          slug: 'demo-spec',
+          status,
+        })
       }
     }
   })
@@ -801,7 +804,7 @@ describe('transitionSpec 状态机边表', () => {
         const goalsSnapshot = h.domain.repos.specs
           .listGoalsBySpec(specId)
           .map((g) => [g.id, g.goalStatus] as const)
-        const acsSnapshot = acsOf().map((a) => [a.id, a.title] as const)
+        const acsSnapshot = acsOf().map((a) => [a.id, a.criterion] as const)
 
         // 废弃（in_progress 入边）→ 恢复，两族边全走服务路径
         discardViaService(h, 'multi-goal', '暂缓')
@@ -822,7 +825,7 @@ describe('transitionSpec 状态机边表', () => {
             .map((g) => [g.id, g.goalStatus] as const),
         ).toEqual(goalsSnapshot)
         // AC 行零变化
-        expect(acsOf().map((a) => [a.id, a.title] as const)).toEqual(
+        expect(acsOf().map((a) => [a.id, a.criterion] as const)).toEqual(
           acsSnapshot,
         )
         // 台账两行：废弃行 + 恢复行，from/to/note/actor 全留痕

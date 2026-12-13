@@ -11,7 +11,7 @@ import {
   type MilestoneVerbDeps,
 } from '../../host/domain/specs/milestone-service.js'
 import { createRoadmap } from '../../host/domain/specs/roadmap-service.js'
-import { isSpecError } from '../../host/domain/specs/errors.js'
+import { SpecError } from '../../host/domain/specs/errors.js'
 
 const BASE = '2026-01-01T00:00:00.000Z'
 let n = 0
@@ -60,8 +60,11 @@ describe('milestone CRUD（milestone-service 面）', () => {
       })
       throw new Error('should throw')
     } catch (e) {
-      expect(isSpecError(e) && e.code).toBe('ERR_SPEC_AC_ADDRESS_UNKNOWN')
-      expect(isSpecError(e) && e.data.missingIds).toEqual(['ghost'])
+      expect(e).toBeInstanceOf(SpecError)
+      expect((e as SpecError).code).toBe('ERR_SPEC_AC_ADDRESS_UNKNOWN')
+      expect(
+        (e as SpecError<'ERR_SPEC_AC_ADDRESS_UNKNOWN'>).data.missingIds,
+      ).toEqual(['ghost'])
     }
     expect(h.domain.repos.milestones.listByRoadmap(h.roadmap.id)).toHaveLength(
       0,
@@ -88,7 +91,8 @@ describe('milestone CRUD（milestone-service 面）', () => {
       })
       throw new Error('should throw')
     } catch (e) {
-      expect(isSpecError(e) && e.code).toBe('ERR_SPEC_AC_ADDRESS_UNKNOWN')
+      expect(e).toBeInstanceOf(SpecError)
+      expect((e as SpecError).code).toBe('ERR_SPEC_AC_ADDRESS_UNKNOWN')
     }
     // 拒绝路径零落列
     expect(h.domain.repos.milestones.findById(m.id)?.title).toBe('改题')

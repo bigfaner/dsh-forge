@@ -8,7 +8,13 @@ import {
   specStats,
   summarizeSpecs,
 } from '../../host/domain/specs/spec-stats.js'
-import type { GoalStatus, SpecStatus } from '../../host/db/row-types.js'
+import type {
+  AcRow,
+  GoalRow,
+  GoalStatus,
+  SpecRow,
+  SpecStatus,
+} from '../../host/db/row-types.js'
 import { SPEC_STATUSES } from '../../host/db/row-types.js'
 import type { SpecDomainDb } from '../../host/db/connection.js'
 import type { GoalVerbDeps } from '../../host/domain/specs/goal-advance.js'
@@ -96,25 +102,55 @@ describe('summarizeSpecs（纯函数——计数/分布分支）', () => {
 })
 
 describe('specStats（diag 桩 payload 逐字段断言）', () => {
-  const specs: { id: string; specStatus: SpecStatus }[] = [
-    { id: 's1', specStatus: 'in_progress' },
-    { id: 's2', specStatus: 'discarded' },
-  ]
+  const BASE = '2026-01-01T00:00:00.000Z'
+  const specRow = (id: string, specStatus: SpecStatus): SpecRow => ({
+    id,
+    slug: id,
+    title: id,
+    specStatus,
+    tiers: [],
+    projectKey: 'demo',
+    createdAt: BASE,
+    updatedAt: BASE,
+  })
+  const goalRow = (goalStatus: GoalStatus): GoalRow => ({
+    id: 'g',
+    specId: 's1',
+    sortKey: 0,
+    title: 'g',
+    brief: null,
+    goalStatus,
+    createdAt: BASE,
+    updatedAt: BASE,
+  })
+  const acRow = (): AcRow => ({
+    id: 'a',
+    goalId: 'g',
+    sortKey: 0,
+    criterion: '判据',
+    createdAt: BASE,
+    updatedAt: BASE,
+  })
   const depsStub: GoalVerbDeps = {
     db: {} as SpecDomainDb['db'],
     repos: {
       specs: {
-        list: () => specs,
+        list: (projectKey: string, statusFilter?: readonly SpecStatus[]) => [
+          specRow('s1', 'in_progress'),
+          specRow('s2', 'discarded'),
+        ],
         listGoalsBySpec: (specId: string) =>
           specId === 's1'
-            ? [
-                { goalStatus: 'in_progress' as GoalStatus },
-                { goalStatus: 'pending' as GoalStatus },
-              ]
-            : [{ goalStatus: 'completed' as GoalStatus }],
-        listAcsByGoal: () => [{ criterion: '判据' }],
-      },
-    } as SpecDomainDb['repos'],
+            ? [goalRow('in_progress'), goalRow('pending')]
+            : [goalRow('completed')],
+        listAcsByGoal: (goalId: string) => [acRow()],
+      } as SpecDomainDb['repos']['specs'],
+      transitions: {} as SpecDomainDb['repos']['transitions'],
+      docs: {} as SpecDomainDb['repos']['docs'],
+      roadmaps: {} as SpecDomainDb['repos']['roadmaps'],
+      milestones: {} as SpecDomainDb['repos']['milestones'],
+      reviews: {} as SpecDomainDb['repos']['reviews'],
+    },
   }
 
   it('onDiag 桩逐字段：event/level/projectId/message 全口径字段', async () => {

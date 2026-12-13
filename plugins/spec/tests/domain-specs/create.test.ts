@@ -6,8 +6,8 @@ import { openSpecDb, type SpecDomainDb } from '../../host/db/connection.js'
 import {
   createForgeSpecsService,
   SpecError,
-  isSpecError,
 } from '../../host/domain/specs/service.js'
+import type { CreateSpecInput } from '../../host/domain/specs/spec-write.js'
 
 const CWD = 'Z:\\project\\demo'
 
@@ -73,7 +73,7 @@ function codeOf<T>(fn: () => T): string {
   try {
     fn()
   } catch (e) {
-    expect(isSpecError(e)).toBe(true)
+    expect(e).toBeInstanceOf(SpecError)
     return (e as SpecError).code
   }
   throw new Error('expected SpecError')
@@ -109,7 +109,7 @@ describe('createSpec 成功径', () => {
   it('tiers 缺省 = []（未声明档位缺席态）', () => {
     const h = harness()
     try {
-      const input = h.validInput()
+      const input: CreateSpecInput = h.validInput()
       delete input.tiers
       const row = h.service.createSpec(input)
       expect(row.tiers).toEqual([])

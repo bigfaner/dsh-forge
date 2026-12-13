@@ -23,13 +23,13 @@ import {
   FORGE_SPEC_EVENT_TYPE,
   type ForgeSpecState,
 } from '../../host/collab/projection.js'
-import { execOf, sessionOf } from '../support/index.js'
+import { execOf, sessionOf, turnBoundaryFace } from '../support/index.js'
 import type { DocsRepoFace } from '../../host/db/repositories/docs-repo.js'
 import type { DiagEventPayload } from '@dsh-forge/lib-diag'
+import type { TaskCard } from '@dsh-forge/lib-api/dto/forge'
 import {
   createForgeSpecsService,
   type ForgeSpecsService,
-  isSpecError,
   SpecError,
 } from '../../host/domain/specs/service.js'
 import type { ForgeTasksContainerCardsFace } from '../../host/assembly/task-cards-face.js'
@@ -45,6 +45,18 @@ const DOC = '.forge/specs/demo-spec/spec.md'
 function emptyCardsFace(): ForgeTasksContainerCardsFace {
   return { listTasks: () => Promise.resolve([]) }
 }
+
+/** 接口级替身卡片（守卫只判非空——零字段消费，形随 lib-api TaskCard 行）。 */
+const stubCard = (taskId: string): TaskCard => ({
+  taskId,
+  slug: SLUG,
+  localId: taskId,
+  title: taskId,
+  taskType: 'chore',
+  taskStatus: 'in_progress',
+  prerequisites: [],
+  sessionCount: 0,
+})
 
 /** 文件移除缝缺省桩（no-op——在场形态；缺席形态由用例自行组装服务构造）。 */
 const noopRemoveSpecDoc = (): void => {}
@@ -116,7 +128,7 @@ async function codeOf<T>(fn: () => Promise<T>): Promise<{
   try {
     await fn()
   } catch (e) {
-    expect(isSpecError(e)).toBe(true)
+    expect(e).toBeInstanceOf(SpecError)
     const err = e as SpecError
     return { code: err.code, data: err.data }
   }
@@ -223,7 +235,7 @@ describe('deleteSpecByKey 任务卡守卫三分支 fail-closed（internal-api，
   it('cards-present：容器下存在任务卡（任意状态形态非空即拒）→ ERR_SPEC_TASK_CARDS_PRESENT reason=cards-present，零删除 + warn 诊断', async () => {
     // 卡片形对守卫不透明——非空即拒，不按状态字段区分（跨插件零字段消费）
     const face: ForgeTasksContainerCardsFace = {
-      listTasks: () => Promise.resolve([{ id: 't1', status: 'in_progress' }]),
+      listTasks: () => Promise.resolve([stubCard('t1')]),
     }
     const h = harness(() => face)
     try {
@@ -252,7 +264,7 @@ describe('deleteSpecByKey 任务卡守卫三分支 fail-closed（internal-api，
         // 诊断 projectId = 守卫查询键（主根键取法——架构 §7.2）
         projectId: MAIN_ROOT_KEY,
       })
-      expect(h.diagPayloads[0].message).toContain('cards-present')
+      expect(h.diagPayloads[0]!.message).toContain('cards-present')
     } finally {
       h.domain.db.close()
     }
@@ -363,7 +375,7 @@ describe('deleteSpecByKey 任务卡守卫三分支 fail-closed（internal-api，
 
   it('每次拒绝调用期现查：缝由在场变缺席，同一装配两次删除分别按 cards-present / service-absent 拒（AGENTS 1.6 不缓存）', async () => {
     let face: ForgeTasksContainerCardsFace | undefined = {
-      listTasks: () => Promise.resolve([{ id: 't1' }]),
+      listTasks: () => Promise.resolve([stubCard('t1')]),
     }
     const h = harness(() => face)
     try {
@@ -449,7 +461,7 @@ describe('deleteSpecByKey 事务原子性（任务 27，架构 §6.2 / INV-10）
       expect(spec?.specStatus).toBe('draft')
       const goals = domain.repos.specs.listGoalsBySpec(spec!.id)
       expect(goals).toHaveLength(1)
-      expect(domain.repos.specs.listAcsByGoal(goals[0].id)).toHaveLength(1)
+      expect(domain.repos.specs.listAcsByGoal(goals[0]!.id)).toHaveLength(1)
     } finally {
       domain.db.close()
     }
@@ -509,7 +521,7 @@ describe('deleteSpecByKey 主根键取法与两处重查（任务 31，架构 §
 
   it('主根键下存在任务卡 → 拒绝（worktree 检出下发起删除同拒，internal-api）', async () => {
     const h = harness(() => ({
-      listTasks: () => Promise.resolve([{ id: 't1' }]),
+      listTasks: () => Promise.resolve([stubCard('t1')]),
     }))
     try {
       h.seed()
@@ -536,7 +548,7 @@ describe('deleteSpecByKey 主根键取法与两处重查（任务 31，架构 §
     const h = harness(() => ({
       listTasks: () => {
         calls += 1
-        return Promise.resolve(calls === 1 ? [] : [{ id: 'late-card' }])
+        return Promise.resolve(calls === 1 ? [] : [stubCard('late-card')])
       },
     }))
     try {
@@ -720,7 +732,7 @@ describe('deleteSpecByKey 提交后盘上文档移除（任务 32，架构 §6.4
       level: 'warn',
       projectId: PROJECT_KEY,
     })
-    expect(h.diagPayloads[0].message).toContain(DOC)
+    expect(h.diagPayloads[0]!.message).toContain(DOC)
   })
 
   it('文档移除失败：spec 行已删不回滚 + error 级 spec-doc-remove-failed 诊断携 slug/relPath/原因，不中断（function）', async () => {
@@ -746,9 +758,9 @@ describe('deleteSpecByKey 提交后盘上文档移除（任务 32，架构 §6.4
       level: 'error',
       projectId: PROJECT_KEY,
     })
-    expect(h.diagPayloads[0].message).toContain(SLUG)
-    expect(h.diagPayloads[0].message).toContain(DOC)
-    expect(h.diagPayloads[0].message).toContain('disk full')
+    expect(h.diagPayloads[0]!.message).toContain(SLUG)
+    expect(h.diagPayloads[0]!.message).toContain(DOC)
+    expect(h.diagPayloads[0]!.message).toContain('disk full')
     expect(h.diagPayloads[1]).toMatchObject({
       event: 'spec-deleted',
       level: 'info',
@@ -796,8 +808,8 @@ describe('deleteSpecByKey 提交后盘上文档移除（任务 32，架构 §6.4
         level: 'error',
         projectId: PROJECT_KEY,
       })
-      expect(diagPayloads[0].message).toContain('removeSpecDoc')
-      expect(diagPayloads[0].message).toContain(DOC)
+      expect(diagPayloads[0]!.message).toContain('removeSpecDoc')
+      expect(diagPayloads[0]!.message).toContain(DOC)
     } finally {
       domain.db.close()
     }
@@ -868,9 +880,7 @@ describe('deleteSpecByKey 删除后三查询面不可达（任务 33，function�
         loggedOf: () => ({ active: false, slug: null }),
         intent: {
           sink: { append: (_s, type, data) => appended.push({ type, data }) },
-          agentsOf: () => ({
-            turnBoundaryOf: () => ({ openTurnStartSeq: null }),
-          }),
+          agentsOf: () => turnBoundaryFace(),
           pending,
         },
         querySpec: (slug) =>

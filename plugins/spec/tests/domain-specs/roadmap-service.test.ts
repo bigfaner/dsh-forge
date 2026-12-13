@@ -18,7 +18,7 @@ import {
   createMilestone,
   type MilestoneVerbDeps,
 } from '../../host/domain/specs/milestone-service.js'
-import { isSpecError } from '../../host/domain/specs/errors.js'
+import { SpecError } from '../../host/domain/specs/errors.js'
 
 const BASE = '2026-01-01T00:00:00.000Z'
 let n = 0
@@ -98,7 +98,8 @@ describe('roadmap CRUD', () => {
       createRoadmap(h.deps, { projectKey: 'demo', slug: rm.slug, title: 'dup' })
       throw new Error('should throw')
     } catch (e) {
-      expect(isSpecError(e) && e.code).toBe('ERR_SPEC_DUPLICATE_SLUG')
+      expect(e).toBeInstanceOf(SpecError)
+      expect((e as SpecError).code).toBe('ERR_SPEC_DUPLICATE_SLUG')
     }
   })
 
@@ -134,7 +135,8 @@ describe('roadmap CRUD', () => {
       })
       throw new Error('should throw')
     } catch (e) {
-      expect(isSpecError(e) && e.code).toBe('ERR_SPEC_AC_INVALID')
+      expect(e).toBeInstanceOf(SpecError)
+      expect((e as SpecError).code).toBe('ERR_SPEC_AC_INVALID')
     }
   })
 })
@@ -151,7 +153,8 @@ describe('transitionRoadmap（状态机驱动 + noteRequired 守卫）', () => {
       })
       throw new Error('should throw')
     } catch (e) {
-      expect(isSpecError(e) && e.code).toBe('ERR_SPEC_ILLEGAL_TRANSITION')
+      expect(e).toBeInstanceOf(SpecError)
+      expect((e as SpecError).code).toBe('ERR_SPEC_ILLEGAL_TRANSITION')
     }
     transitionRoadmap(h.deps, {
       roadmapId: rm.id,
@@ -160,7 +163,7 @@ describe('transitionRoadmap（状态机驱动 + noteRequired 守卫）', () => {
     })
     const ledger = h.domain.repos.transitions.listByEntity('roadmap', rm.id)
     expect(ledger).toHaveLength(1)
-    expect([ledger[0].fromStatus, ledger[0].toStatus]).toEqual([
+    expect([ledger[0]!.fromStatus, ledger[0]!.toStatus]).toEqual([
       'pending',
       'in_progress',
     ])
@@ -172,7 +175,8 @@ describe('transitionRoadmap（状态机驱动 + noteRequired 守卫）', () => {
       })
       throw new Error('should throw')
     } catch (e) {
-      expect(isSpecError(e) && e.code).toBe('ERR_SPEC_ILLEGAL_TRANSITION')
+      expect(e).toBeInstanceOf(SpecError)
+      expect((e as SpecError).code).toBe('ERR_SPEC_ILLEGAL_TRANSITION')
     }
   })
 
@@ -197,7 +201,8 @@ describe('transitionRoadmap（状态机驱动 + noteRequired 守卫）', () => {
       })
       throw new Error('should throw')
     } catch (e) {
-      expect(isSpecError(e) && e.code).toBe('ERR_SPEC_REJECT_NOTE_REQUIRED')
+      expect(e).toBeInstanceOf(SpecError)
+      expect((e as SpecError).code).toBe('ERR_SPEC_REJECT_NOTE_REQUIRED')
     }
   })
 })
@@ -213,7 +218,8 @@ describe('confirmRoadmapAchieved（聚合派生前置守卫）', () => {
       confirmRoadmapAchieved(h.deps, { roadmapId: rm.id, actor: 'ui' })
       throw new Error('should throw')
     } catch (e) {
-      expect(isSpecError(e) && e.code).toBe('ERR_SPEC_CONFIRM_NOT_ACHIEVED')
+      expect(e).toBeInstanceOf(SpecError)
+      expect((e as SpecError).code).toBe('ERR_SPEC_CONFIRM_NOT_ACHIEVED')
     }
     // 推到 awaiting_acceptance（首个 milestone 创建边沿已开工）但派生未达成：聚合守卫拒
     transitionRoadmap(h.deps, {
@@ -225,7 +231,8 @@ describe('confirmRoadmapAchieved（聚合派生前置守卫）', () => {
       confirmRoadmapAchieved(h.deps, { roadmapId: rm.id, actor: 'ui' })
       throw new Error('should throw')
     } catch (e) {
-      expect(isSpecError(e) && e.code).toBe('ERR_SPEC_CONFIRM_NOT_ACHIEVED')
+      expect(e).toBeInstanceOf(SpecError)
+      expect((e as SpecError).code).toBe('ERR_SPEC_CONFIRM_NOT_ACHIEVED')
     }
   })
 
@@ -247,7 +254,7 @@ describe('confirmRoadmapAchieved（聚合派生前置守卫）', () => {
     })
     expect(confirmed.roadmapStatus).toBe('completed')
     const ledger = h.domain.repos.transitions.listByEntity('roadmap', rm.id)
-    const last = ledger[ledger.length - 1]
+    const last = ledger[ledger.length - 1]!
     expect([last.fromStatus, last.toStatus, last.actor, last.note]).toEqual([
       'awaiting_acceptance',
       'completed',

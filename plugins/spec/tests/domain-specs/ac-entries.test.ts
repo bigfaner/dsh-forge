@@ -5,7 +5,7 @@ import {
   assertAddressesKnown,
   parseAcEntries,
 } from '../../host/domain/specs/ac-entries.js'
-import { isSpecError } from '../../host/domain/specs/errors.js'
+import { SpecError } from '../../host/domain/specs/errors.js'
 
 describe('parseAcEntries（结构校验单点——entities.md §2 五规则）', () => {
   it('数组形 + 逐项 criterion 非空 + 服务层补 id（缺省 id 生成、uuid 面）', () => {
@@ -20,10 +20,12 @@ describe('parseAcEntries（结构校验单点——entities.md §2 五规则）'
 
   it('① 顶层数组拒：非数组 → ERR_SPEC_AC_INVALID', () => {
     try {
+      // @ts-expect-error 反向断言：非数组入参（顶层数组结构校验负例）
       parseAcEntries('not-array')
       throw new Error('should throw')
     } catch (e) {
-      expect(isSpecError(e) && e.code).toBe('ERR_SPEC_AC_INVALID')
+      expect(e).toBeInstanceOf(SpecError)
+      expect((e as SpecError).code).toBe('ERR_SPEC_AC_INVALID')
     }
   })
 
@@ -33,7 +35,8 @@ describe('parseAcEntries（结构校验单点——entities.md §2 五规则）'
       parseAcEntries(['str'])
       throw new Error('should throw')
     } catch (e) {
-      expect(isSpecError(e) && e.code).toBe('ERR_SPEC_AC_INVALID')
+      expect(e).toBeInstanceOf(SpecError)
+      expect((e as SpecError).code).toBe('ERR_SPEC_AC_INVALID')
     }
   })
 
@@ -49,7 +52,8 @@ describe('parseAcEntries（结构校验单点——entities.md §2 五规则）'
         parseAcEntries(raw)
         throw new Error('should throw')
       } catch (e) {
-        expect(isSpecError(e) && e.code).toBe('ERR_SPEC_AC_INVALID')
+        expect(e).toBeInstanceOf(SpecError)
+        expect((e as SpecError).code).toBe('ERR_SPEC_AC_INVALID')
       }
     }
   })
@@ -60,7 +64,8 @@ describe('parseAcEntries（结构校验单点——entities.md §2 五规则）'
         parseAcEntries(raw)
         throw new Error('should throw')
       } catch (e) {
-        expect(isSpecError(e) && e.code).toBe('ERR_SPEC_AC_INVALID')
+        expect(e).toBeInstanceOf(SpecError)
+        expect((e as SpecError).code).toBe('ERR_SPEC_AC_INVALID')
       }
     }
   })
@@ -75,7 +80,8 @@ describe('parseAcEntries（结构校验单点——entities.md §2 五规则）'
       parseAcEntries([{ id: 'm', criterion: 'x', address: 'r1' }])
       throw new Error('should throw')
     } catch (e) {
-      expect(isSpecError(e) && e.code).toBe('ERR_SPEC_AC_INVALID')
+      expect(e).toBeInstanceOf(SpecError)
+      expect((e as SpecError).code).toBe('ERR_SPEC_AC_INVALID')
     }
     try {
       parseAcEntries([{ id: 'm', criterion: 'x', address: '' }], {
@@ -83,7 +89,8 @@ describe('parseAcEntries（结构校验单点——entities.md §2 五规则）'
       })
       throw new Error('should throw')
     } catch (e) {
-      expect(isSpecError(e) && e.code).toBe('ERR_SPEC_AC_INVALID')
+      expect(e).toBeInstanceOf(SpecError)
+      expect((e as SpecError).code).toBe('ERR_SPEC_AC_INVALID')
     }
   })
 })
@@ -94,8 +101,11 @@ describe('assertAddressesKnown（⑤ 事务内指向存在——缺失 id 清单
       assertAddressesKnown(['r1'], [{ id: 'm', criterion: 'x', address: 'r2' }])
       throw new Error('should throw')
     } catch (e) {
-      expect(isSpecError(e) && e.code).toBe('ERR_SPEC_AC_ADDRESS_UNKNOWN')
-      expect(isSpecError(e) && e.data.missingIds).toEqual(['r2'])
+      expect(e).toBeInstanceOf(SpecError)
+      expect((e as SpecError).code).toBe('ERR_SPEC_AC_ADDRESS_UNKNOWN')
+      expect(
+        (e as SpecError<'ERR_SPEC_AC_ADDRESS_UNKNOWN'>).data.missingIds,
+      ).toEqual(['r2'])
     }
   })
 
