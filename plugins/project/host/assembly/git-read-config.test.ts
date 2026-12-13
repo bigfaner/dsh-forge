@@ -99,6 +99,14 @@ describe('aheadBehindTtlMs 配置水源透传（两条装配路径）', () => {
       get: () => undefined,
       reflect: { provide: () => {} },
       on: () => () => {},
+      workspaceRegistry: {
+        create: () => {
+          throw new Error('workspaceRegistry 未在本用例消费')
+        },
+        resolveByPath: async () => {
+          throw new Error('workspaceRegistry 未在本用例消费')
+        },
+      },
       gitWorktree: {
         getExtensionPoints: () => ({
           resolveProject: async (cwd: string) =>

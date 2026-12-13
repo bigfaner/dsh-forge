@@ -5,10 +5,9 @@
 // no-op 降级（在场地假 → 五员注册 + unmount 全撤回 + 单员异常隔离）。
 // 替身纪律：替身落 DomainDb repos 端口缝（测试侧组合根构造——零生产口）。
 import { describe, expect, it, vi } from 'vitest'
-import type { BugsServicePort } from '@dsh-forge/lib-api/ports'
-import type { DomainDb } from '../db/connection.js'
 import { projectKeyOf } from '@dsh-forge/lib-path'
-import { createBugTools } from './bug-tools.js'
+import { createBugTools, type BugToolsServiceFace } from './bug-tools.js'
+import type { BugProjectIdDbFace } from './register.js'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import {
   createBugProjectIdResolver,
@@ -16,11 +15,10 @@ import {
   withUnknownKeyDrop,
 } from './register.js'
 
-/** 最小 DomainDb 替身（只塑 resolver 消费的四方法——其余零实现） */
 function fakeDb(input: {
   byKey?: Record<string, { id: string }>
   mains?: Record<string, string>
-}): DomainDb {
+}): BugProjectIdDbFace {
   return {
     repos: {
       projects: {
@@ -37,12 +35,25 @@ function fakeDb(input: {
         },
       },
     },
-  } as unknown as DomainDb
+  }
 }
 
 /** porcelain 桩：git worktree list --porcelain 输出形状（主检出行恒先列） */
 const PORCELAIN_WS_FIRST =
   'worktree X:/ws\n\nworktree X:/ws/.forge/worktrees/wt\n'
+
+function serviceFace(
+  overrides: Partial<BugToolsServiceFace>,
+): BugToolsServiceFace {
+  return {
+    registerBug: vi.fn(),
+    resolveBug: vi.fn(),
+    updateBug: vi.fn(),
+    getBug: vi.fn(),
+    listBugs: vi.fn(),
+    ...overrides,
+  }
+}
 
 describe('createBugProjectIdResolver（两腿解析——零 core 退路）', () => {
   it('腿①：projectKeyOf 派生键 getByKey 命中即返回', async () => {
@@ -143,7 +154,7 @@ describe('worktree cwd record_bug 全链（审计 M6）', () => {
     })
     const tools = Object.fromEntries(
       createBugTools({
-        bugs: () => ({ registerBug }) as unknown as never,
+        bugs: () => serviceFace({ registerBug }),
         resolveProjectId: createBugProjectIdResolver({
           db,
           gitPorcelain: () => PORCELAIN_WS_FIRST,
@@ -174,8 +185,10 @@ describe('worktree cwd record_bug 全链（审计 M6）', () => {
 describe('withUnknownKeyDrop（注册缝未知键丢弃——bug 五员与 forge-paths 双员两处注册入口共用的单源包装）', () => {
   const ROGUE = '__rogue_unknown_key__'
 
-  function spyTool(): { seen: unknown[]; wrapped: ToolDefinition } {
-    const seen: unknown[] = []
+  type SpyArgs = { bug_id?: string } | string | readonly string[]
+
+  function spyTool(): { seen: SpyArgs[]; wrapped: ToolDefinition } {
+    const seen: SpyArgs[] = []
     const inner: ToolDefinition = {
       name: 'spy_tool',
       description: 'spy',
@@ -186,7 +199,7 @@ describe('withUnknownKeyDrop（注册缝未知键丢弃——bug 五员与 forge
       },
       output: { schema: {}, render: () => [] },
       execute: async (args) => {
-        seen.push(args)
+        seen.push(args as SpyArgs)
         return {}
       },
     }
@@ -210,26 +223,18 @@ describe('withUnknownKeyDrop（注册缝未知键丢弃——bug 五员与 forge
 
   it('bug 五员经 registerBugTools 注册后逐员含未知键调用不被拒绝', async () => {
     const card = { bugId: 'b-1', bugStatus: 'open', summary: 's' }
-    const service = {
+    const service = serviceFace({
       registerBug: async () => ({ card, errorTypeSuggestions: [] }),
       resolveBug: async () => card,
       updateBug: async () => card,
       getBug: async () => ({ card }),
       listBugs: async () => [card],
-    } as unknown as BugsServicePort
-    const registered: {
-      name: string
-      execute: (args: unknown, exec: unknown) => Promise<unknown>
-    }[] = []
+    })
+    const registered: ToolDefinition[] = []
     const ctx = {
       tools: {
-        register: (d: unknown) => {
-          registered.push(
-            d as {
-              name: string
-              execute: (args: unknown, exec: unknown) => Promise<unknown>
-            },
-          )
+        register: (d: ToolDefinition) => {
+          registered.push(d)
           return () => {}
         },
       },
@@ -243,7 +248,7 @@ describe('withUnknownKeyDrop（注册缝未知键丢弃——bug 五员与 forge
       () => {},
     )
     const exec = { agent: { session: { id: 's1', header: { cwd: 'X:\\ws' } } } }
-    const MIN_ARGS: Record<string, Record<string, unknown>> = {
+    const MIN_ARGS: Record<string, Record<string, string>> = {
       record_bug: {
         summary: 's',
         bug_desc: 'd',

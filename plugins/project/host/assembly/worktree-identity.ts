@@ -112,6 +112,131 @@ export type ForgeProjectsIdentityFace = Pick<
   'listProjects' | 'getProject'
 >
 
+/** worktree_dir 列快照（normalizeFsPath(ws_path) → worktree_dir；刷新失败退 null 留旧快照） */
+async function refreshDirSnapshot(
+  projects: ForgeProjectsIdentityFace,
+  log: (message: string) => void,
+): Promise<Map<string, string> | null> {
+  try {
+    const rows = await projects.listProjects()
+    const next = new Map<string, string>()
+    for (const row of rows) {
+      // worktree_dir 列在 Project（getProject 读面）——Summary 不携带，逐行补读（行数 = 项目数，量级小）
+      const full: Project | null = await projects
+        .getProject(row.id)
+        .catch(() => null)
+      if (full?.worktreeDir !== undefined && full.worktreeDir !== '') {
+        next.set(normalizeFsPath(full.wsPath), full.worktreeDir)
+      }
+    }
+    return next
+  } catch (cause) {
+    log(
+      `[git-worktree] worktree_dir 快照刷新失败（提供者退默认目录）：${String(cause)}`,
+    )
+    return null
+  }
+}
+
+/**
+ * git 域归属核验（bug bc81f4b8/57b494f5——非 git 注册项目被祖先仓锚误判为 git 项目的
+ * 收口面）：git rev-parse 向上行走，非 git 目录落任一祖先 git 仓库内即得非空锚——锚
+ * 命中不等于该目录受本仓库治理。判据（两条任一成立 = 该行 ws_path 是真 git 工作树）：
+ *   ① 主树判据（createWorktreeIdentity 归并谓词同款）：锚（realpath git-common-dir）坐落在行 ws_path 内；
+ *   ② 附属 worktree 根（lib-path project-root 单源——2026-11-24 用户裁决三插件共享）：
+ *      行 ws_path 在本仓 worktree 清单内（git worktree list --porcelain 现查解析，
+ *      porcelainRun 缝注入——单测注桩，生产 = lib spawn 真探针）。
+ * 两者皆不成立（祖先仓清单不含该行）= 非 git 目录误判 → 拒绝归属（能力位 false）。
+ * git 缺席/探针失败/空清单 = fail-soft false（lib reason 错误面——不静默，log 留痕）。
+ */
+async function isGenuineGitRoot(
+  rowPath: string,
+  anchorKey: string,
+  porcelainRun: GitPorcelainRunner,
+  log: (message: string) => void,
+): Promise<boolean> {
+  if (anchorKey.startsWith(`${normalizeFsPath(rowPath)}/`)) return true
+  const probe = resolveMainCheckoutRoot(rowPath, porcelainRun)
+  if (probe.entries === undefined) {
+    log(
+      `[git-worktree] worktree 清单探针 fail-soft（判非本仓成员）：${rowPath}：${probe.reason ?? 'unknown'}`,
+    )
+    return false
+  }
+  const rowKey = normalizeFsPath(rowPath)
+  return probe.entries.some((entry) => normalizeFsPath(entry.path) === rowKey)
+}
+
+/**
+ * 同锚行仲裁扫描（createWorktreeIdentity 归并主循环——行序裁决）：
+ *   - 精确命中（cwd 即注册根）短路取胜；
+ *   - 非 git 注册根独占其子树（bug bc81f4b8/57b494f5）：cwd 落在非 git 注册根内（含精确
+ *     命中）→ 归属即 null——祖先仓锚不越权把该子树判回 git 项目（防 seal 误封存拒发 /
+ *     list 误注入祖先仓清单）。核验只对包含 cwd 的行做（其余行与本 cwd 归属无关）。
+ *   - 锚命中行经主树行必胜仲裁（INV-U 统一选主谓词的 host 正本——bug 0c677db2 收口）：
+ *     锚 = realpath(git-common-dir) 恒坐落在主树内，「锚目录在该行 ws_path 之下」即主行；
+ *     同锚多行时 worktree 行按 created_at 序可排在主行之前（树行根/title 会劫持归属）。
+ *     wrap 面以祖先前缀判镜像同构此谓词——契约锚定测试 master-arbitration.test.ts，
+ *     判据书面化正本 docs/conventions/official-face-contract-anchors.md（成立域限定 M1）。
+ * 返回：命中行；null = 非 git 注册根独占（短路拒绝）；undefined = 行集无归属。
+ */
+async function pickAnchorRow(
+  rows: readonly ProjectSummary[],
+  cwdKey: string,
+  anchorKey: string,
+  git: GitAnchorFace,
+  porcelainRun: GitPorcelainRunner,
+  log: (message: string) => void,
+): Promise<ProjectSummary | null | undefined> {
+  let hit: ProjectSummary | undefined
+  for (const row of rows) {
+    if (row.archived) continue // 归档行不参与归属（同锚存量双行按 created_at 序，归档行在前会劫持解析）
+    const rowKey = normalizeFsPath(row.wsPath)
+    if (
+      (cwdKey === rowKey || cwdKey.startsWith(`${rowKey}/`)) &&
+      !(await isGenuineGitRoot(row.wsPath, anchorKey, porcelainRun, log))
+    ) {
+      return null
+    }
+    // 精确命中（cwd 即注册根）短路——退路 = 同锚首行（存量双行归 core 注册链仲裁归档，读面不重判）。
+    if (rowKey === cwdKey) {
+      hit = row
+      break
+    }
+    const rowAnchor = await git.commonDirAnchor(row.wsPath)
+    if (rowAnchor !== null && normalizeFsPath(rowAnchor) === anchorKey) {
+      // git 域归属核验同门（非 git 注册根不参与归属——防误判路径自同锚退路复入）
+      if (!(await isGenuineGitRoot(row.wsPath, anchorKey, porcelainRun, log)))
+        continue
+      // 主树行必胜仲裁（INV-U——判据正本见上方注释）
+      if (anchorKey.startsWith(`${normalizeFsPath(row.wsPath)}/`)) {
+        hit = row
+        break
+      }
+      hit ??= row
+    }
+  }
+  return hit
+}
+
+/** 无同锚活跃行 fail-loud 留痕（bug 779422b0 第二轮诊断——进程级去重不刷屏，含行集概要） */
+function logMissRowDiag(
+  rows: readonly ProjectSummary[],
+  cwd: string,
+  anchorKey: string,
+  missWarned: Set<string>,
+  log: (message: string) => void,
+): void {
+  if (missWarned.has(cwd)) return
+  missWarned.add(cwd)
+  const rowsBrief = rows
+    .map((r) => `${normalizeFsPath(r.wsPath)}${r.archived ? '(archived)' : ''}`)
+    .join(' | ')
+  log(
+    `[git-worktree] identity：无同锚活跃行——归属恒 null：cwd=${cwd} anchor=${anchorKey} rows(${rows.length})=${rowsBrief || '<空集>'}`,
+  )
+}
+
 /**
  * 集成层扩展点实现（归并 resolveProject + worktree_dir 提供者）。
  * git 探针默认 lib-git createGitIdentityPort（真机 git CLI）；单测可注入桩。
@@ -122,57 +247,13 @@ export function createWorktreeIdentity(
   log: (message: string) => void = console.warn,
   porcelainRun: GitPorcelainRunner = spawnGitWorktreePorcelain,
 ): WorktreeIdentityAssembly {
-  // worktree_dir 列快照（normalizeFsPath(ws_path) → worktree_dir；同步提供者的取数缓存）
   let dirSnapshot = new Map<string, string>()
 
   const refresh = async (): Promise<boolean> => {
-    try {
-      const rows = await projects.listProjects()
-      const next = new Map<string, string>()
-      for (const row of rows) {
-        // worktree_dir 列在 Project（getProject 读面）——Summary 不携带，逐行补读（行数 = 项目数，量级小）
-        const full: Project | null = await projects
-          .getProject(row.id)
-          .catch(() => null)
-        if (full?.worktreeDir !== undefined && full.worktreeDir !== '') {
-          next.set(normalizeFsPath(full.wsPath), full.worktreeDir)
-        }
-      }
-      dirSnapshot = next
-      return true
-    } catch (cause) {
-      log(
-        `[git-worktree] worktree_dir 快照刷新失败（提供者退默认目录）：${String(cause)}`,
-      )
-      return false
-    }
-  }
-
-  /**
-   * git 域归属核验（bug bc81f4b8/57b494f5——非 git 注册项目被祖先仓锚误判为 git 项目的
-   * 收口面）：git rev-parse 向上行走，非 git 目录落任一祖先 git 仓库内即得非空锚——锚
-   * 命中不等于该目录受本仓库治理。判据（两条任一成立 = 该行 ws_path 是真 git 工作树）：
-   *   ① 主树判据（本函数下方同款）：锚（realpath git-common-dir）坐落在行 ws_path 内；
-   *   ② 附属 worktree 根（lib-path project-root 单源——2026-11-24 用户裁决三插件共享）：
-   *      行 ws_path 在本仓 worktree 清单内（git worktree list --porcelain 现查解析，
-   *      porcelainRun 缝注入——单测注桩，生产 = lib spawn 真探针）。
-   * 两者皆不成立（祖先仓清单不含该行）= 非 git 目录误判 → 拒绝归属（能力位 false）。
-   * git 缺席/探针失败/空清单 = fail-soft false（lib reason 错误面——不静默，log 留痕）。
-   */
-  const isGenuineGitRoot = async (
-    rowPath: string,
-    anchorKey: string,
-  ): Promise<boolean> => {
-    if (anchorKey.startsWith(`${normalizeFsPath(rowPath)}/`)) return true
-    const probe = resolveMainCheckoutRoot(rowPath, porcelainRun)
-    if (probe.entries === undefined) {
-      log(
-        `[git-worktree] worktree 清单探针 fail-soft（判非本仓成员）：${rowPath}：${probe.reason ?? 'unknown'}`,
-      )
-      return false
-    }
-    const rowKey = normalizeFsPath(rowPath)
-    return probe.entries.some((entry) => normalizeFsPath(entry.path) === rowKey)
+    const next = await refreshDirSnapshot(projects, log)
+    if (next === null) return false
+    dirSnapshot = next
+    return true
   }
 
   /** 诊断去重锚（进程级一次——bug 779422b0 第二轮诊断面） */
@@ -199,63 +280,19 @@ export function createWorktreeIdentity(
       const rows: readonly ProjectSummary[] = await projects
         .listProjects()
         .catch(() => [])
-      let hit: ProjectSummary | undefined
-      const cwdKey = normalizeFsPath(cwd)
-      for (const row of rows) {
-        if (row.archived) continue // 归档行不参与归属（同锚存量双行按 created_at 序，归档行在前会劫持解析）
-        const rowKey = normalizeFsPath(row.wsPath)
-        // 非 git 注册根独占其子树（bug bc81f4b8/57b494f5）：cwd 落在非 git 注册根内（含精确
-        // 命中）→ 归属即 null——祖先仓锚不越权把该子树判回 git 项目（防 seal 误封存拒发 /
-        // list 误注入祖先仓清单）。核验只对包含 cwd 的行做（其余行与本 cwd 归属无关）。
-        if (
-          (cwdKey === rowKey || cwdKey.startsWith(`${rowKey}/`)) &&
-          !(await isGenuineGitRoot(row.wsPath, anchorKey))
-        ) {
-          return null
-        }
-        // 精确命中（cwd 即注册根）短路——退路 = 同锚首行（存量双行归 core 注册链仲裁归档，
-        // 读面不重判）。
-        if (rowKey === cwdKey) {
-          hit = row
-          break
-        }
-        const rowAnchor = await git.commonDirAnchor(row.wsPath)
-        if (rowAnchor !== null && normalizeFsPath(rowAnchor) === anchorKey) {
-          // git 域归属核验同门（非 git 注册根不参与归属——防误判路径自同锚退路复入）
-          if (!(await isGenuineGitRoot(row.wsPath, anchorKey))) continue
-          // 主树行必胜仲裁（INV-U 统一选主谓词的 host 正本——bug 0c677db2 收口）：锚 =
-          // realpath(git-common-dir) 恒坐落在主树内（<主树>/.git）——「锚目录在该行
-          // ws_path 之下」即主行。同锚多行时 worktree 行按 created_at 序可排在主行之前
-          // （main-old→redesign→main 演进残留）——树行根/title 会劫持项目归属。
-          // wrap 面（apps/web start-session-wrap selectMasterRow）以祖先前缀判镜像同构
-          // 此谓词（零 git 探针），同锚集合两半边裁决恒一致——契约锚定测试
-          // master-arbitration.test.ts；判据书面化正本：
-          // docs/conventions/official-face-contract-anchors.md。成立域限定（M1）：镜像
-          // 同构的前提是「worktree 全在主树子树内」——worktree_dir 逐项目可配
-          // （getWorktreeDir），外置布局下主树路径未必是 worktree 行的祖先前缀，
-          // wrap 祖先前缀判与 host 锚判可分叉。
-          if (anchorKey.startsWith(`${normalizeFsPath(row.wsPath)}/`)) {
-            hit = row
-            break
-          }
-          hit ??= row
-        }
-      }
+      const hit = await pickAnchorRow(
+        rows,
+        normalizeFsPath(cwd),
+        anchorKey,
+        git,
+        porcelainRun,
+        log,
+      )
+      if (hit === null) return null // 非 git 注册根独占其子树 → 归并失效
       if (hit === undefined) {
         // bug 779422b0 第二轮诊断：无同锚活跃行（listProjects 空集/行集不含 cwd 归属）是
         // 另一静默出口——fail-loud 留痕一次（含行集概要，进程级去重不刷屏）。
-        if (!missWarned.has(cwd)) {
-          missWarned.add(cwd)
-          const rowsBrief = rows
-            .map(
-              (r) =>
-                `${normalizeFsPath(r.wsPath)}${r.archived ? '(archived)' : ''}`,
-            )
-            .join(' | ')
-          log(
-            `[git-worktree] identity：无同锚活跃行——归属恒 null：cwd=${cwd} anchor=${anchorKey} rows(${rows.length})=${rowsBrief || '<空集>'}`,
-          )
-        }
+        logMissRowDiag(rows, cwd, anchorKey, missWarned, log)
         return null // 无同锚活跃行 → 归并失效（未注册仓库）
       }
       await refresh().catch(() => false) // 顺带刷新目录快照（同步提供者取数缓存——随归并自愈）

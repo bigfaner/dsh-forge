@@ -6,6 +6,7 @@ import { openProjectsDomainDb } from './projects-port.js'
 import {
   createWorktreeRpcService,
   type GitWorktreeServiceFace,
+  type SessionPersistenceFace,
   type WorkspaceRegistryFace,
   type WorktreeRowsFace,
 } from '../worktrees/index.js'
@@ -22,7 +23,7 @@ export interface WorktreesPortDeps {
   /** 官方 workspaceRegistry face（宿主注入 config.registry 优先，缺省具名服务取法） */
   readonly workspaceRegistry: WorktreesRegistryFace
   /** sessionPersistence root 锚定取法（逐调用现查不缓存——AGENTS 1.6；缺席 = undefined） */
-  readonly rootService: (name: string) => unknown
+  readonly rootService: (name: string) => SessionPersistenceFace | undefined
   readonly onDiag: SeamDiag
   readonly aheadBehindTtlMs?: number | undefined
   /** 清单缓存命中 debug 发射面（bug 5a9568c8——host/index.ts 基于 diagEmit 构造下发） */
@@ -38,23 +39,16 @@ export interface WorktreesPortDeps {
  * 属性访问可能拒绝/缺席；逐调用现查 Proxy 转发，缺席 = seal fail-soft 退独立模式）。
  */
 function lazySessionPersistenceOf(
-  rootService: (name: string) => unknown,
-): Parameters<typeof createWorktreeRpcService>[0]['sessionPersistence'] {
-  return new Proxy(
-    {},
-    {
-      get: (_target, prop) => {
-        const svc = rootService('sessionPersistence') as
-          | Record<string | symbol, unknown>
-          | undefined
-        if (svc === undefined) return undefined
-        const value = svc[prop]
-        return typeof value === 'function'
-          ? (value as (...args: unknown[]) => unknown).bind(svc)
-          : value
-      },
+  rootService: (name: string) => SessionPersistenceFace | undefined,
+): SessionPersistenceFace {
+  return new Proxy({} as SessionPersistenceFace, {
+    get: (_target, prop) => {
+      const svc = rootService('sessionPersistence')
+      if (svc === undefined) return undefined
+      const value = svc[prop as keyof SessionPersistenceFace]
+      return typeof value === 'function' ? value.bind(svc) : value
     },
-  ) as Parameters<typeof createWorktreeRpcService>[0]['sessionPersistence']
+  })
 }
 
 /**
@@ -103,12 +97,12 @@ export function createWorktreesResident(
 
 /** gitWorktree 能力服务防御读取（注册值形状校验——非函数面 = undefined fail-soft） */
 export function isGitWorktreeServiceFace(
-  raw: unknown,
+  raw: GitWorktreeServiceFace | undefined,
 ): raw is GitWorktreeServiceFace {
   return (
+    raw !== undefined &&
     raw !== null &&
-    typeof raw === 'object' &&
-    typeof (raw as GitWorktreeServiceFace).getExtensionPoints === 'function'
+    typeof raw.getExtensionPoints === 'function'
   )
 }
 

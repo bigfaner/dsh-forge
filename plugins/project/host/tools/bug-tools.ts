@@ -33,18 +33,27 @@ import {
   requireProjectId,
   sessionContextOf,
 } from './session.js'
+import {
+  BUG_CARD_PROPERTIES,
+  BUG_CARD_PROPERTIES as BUG_CARD_ITEM_PROPERTIES,
+} from './bug-card-properties.js'
 
 const BUG_SORTS = ['active', 'created'] as const
+
+export type BugToolsServiceFace = Pick<
+  BugsServicePort,
+  'registerBug' | 'resolveBug' | 'updateBug' | 'getBug' | 'listBugs'
+>
 
 /** 工具面依赖缝：forge.bugs 服务惰性现查（AGENTS 1.6——调用期求值不缓存；装配降级态
  *  可返 undefined——执行点 typed 拒自解释）+ cwd → projectId */
 export interface BugToolsDeps {
-  readonly bugs: () => BugsServicePort | undefined
+  readonly bugs: () => BugToolsServiceFace | undefined
   readonly resolveProjectId: BugProjectIdResolver
 }
 
 /** 服务缝现查（降级态 = 明确拒——不静默） */
-function bugsOf(deps: BugToolsDeps): BugsServicePort {
+function bugsOf(deps: BugToolsDeps): BugToolsServiceFace {
   const bugs = deps.bugs()
   if (bugs === undefined)
     throw new Error(
@@ -74,141 +83,17 @@ function kvOf(
     .map(([k, v]) => `- ${k}: ${v}`)
 }
 
-// ── bug 卡片方言版 schema（bug-tools.ts 内单源——25 键镜像 BugCard 本体；嵌套 object
-//    节点显式 additionalProperties:true（顶层严格、嵌套不剥键），required 随键标注。
-//    properties 以零参函数承载——同一 output.schema 内两处引用（card 与 chain.entries）
-//    不触守门 lint 的 identifier 循环引用判据，类型仍按 const 字面量推导） ──
-
-function bugCardProperties() {
-  return {
-    bugId: {
-      type: 'string',
-      required: true,
-      description: 'uuid proxy key (resolveBug 回填引用锚).',
-    },
-    summary: {
-      type: 'string',
-      required: true,
-      description: 'One-line summary (max 50 chars).',
-    },
-    bugDesc: {
-      type: 'string',
-      required: true,
-      description: 'Bug: full description of the defect.',
-    },
-    triggerDesc: {
-      type: 'string',
-      required: true,
-      description: 'Trigger: reproduction steps / input.',
-    },
-    expected: {
-      type: 'string',
-      required: true,
-      description: 'Expected: correct behavior.',
-    },
-    actual: {
-      type: 'string',
-      required: true,
-      description: 'Actual: observed behavior.',
-    },
-    suspected: {
-      type: 'string',
-      description:
-        'Suspected location (file:line) — repair lead for open records.',
-    },
-    errorType: {
-      type: 'string',
-      description: 'Free-form error type label (stats dimension).',
-    },
-    bugStatus: {
-      type: 'string',
-      required: true,
-      description: "'open' | 'fixed' | 'unresolved' | 'closed'.",
-    },
-    commitHash: {
-      type: 'string',
-      description: 'fixed evidence (atomic commit hash anchor).',
-    },
-    worktree: {
-      type: 'string',
-      description: 'fixed evidence (hash-anchored reverse lookup).',
-    },
-    branch: {
-      type: 'string',
-      description: 'fixed evidence (hash-anchored reverse lookup).',
-    },
-    unresolvedReason: {
-      type: 'string',
-      description: 'unresolved backfill cause (HARD-GATE stop).',
-    },
-    fixApproach: {
-      type: 'string',
-      description:
-        'Adopted fix approach summary (fixed backfill — ledger review surface).',
-    },
-    sourceTaskId: {
-      type: 'string',
-      description:
-        'coding-fix delegating source task (absent on standalone paths).',
-    },
-    reportSessionId: {
-      type: 'string',
-      description: 'Registering (executing) session.',
-    },
-    fixSessionId: {
-      type: 'string',
-      description: 'Fixing session (written on fixed backfill).',
-    },
-    reporter: {
-      type: 'string',
-      required: true,
-      description:
-        'Server-resolved git identity (user.name, fallback user.email).',
-    },
-    recurrenceOf: {
-      type: 'string',
-      description:
-        'Recurrence-chain predecessor bug_id (absent on chain roots).',
-    },
-    closeKind: {
-      type: 'string',
-      description:
-        "closed close kind: 'not-a-bug' | 'duplicate' | 'wont-fix' (absent on non-closed rows).",
-    },
-    closeReason: {
-      type: 'string',
-      description:
-        'closed close reason (required at close; absent on non-closed rows).',
-    },
-    duplicateOf: {
-      type: 'string',
-      description:
-        'duplicate-close target bug_id (closed(duplicate) only; absent otherwise).',
-    },
-    fixer: {
-      type: 'string',
-      description: 'Server-resolved fixer git identity (fixed backfill).',
-    },
-    createdAt: {
-      type: 'string',
-      required: true,
-      description: 'Registration time (ISO-8601).',
-    },
-    updatedAt: {
-      type: 'string',
-      required: true,
-      description:
-        'Backfill time (ISO-8601; equals createdAt until backfilled).',
-    },
-  } as const
-}
+// ── bug 卡片方言版 schema（properties 单源 = ./bug-card-properties.ts——25 键镜像 BugCard 本体；
+//    嵌套 object 节点显式 additionalProperties:true（顶层严格、嵌套不剥键），required 随键标注。
+//    card 与 chain.entries/list cards 经双别名 import 取两个本地名——不触守门 lint 的 identifier
+//    循环引用判据（单源独立成文件因函数内联字面量形态 ≥120 行触超长函数门），类型按 const 字面量推导）──
 
 /** bug 卡片节点（属性位——required: true 随节点标注；不可作数组 items 用——items 位不容 required） */
 const BUG_CARD_SCHEMA = {
   type: 'object',
   additionalProperties: true,
   required: true,
-  properties: bugCardProperties(),
+  properties: BUG_CARD_PROPERTIES,
   description:
     'Full BugCard (single-table row projection; absent keys = NULL columns).',
 } as const
@@ -637,7 +522,7 @@ const GET_BUG_OUTPUT_SCHEMA = {
           items: {
             type: 'object',
             additionalProperties: true,
-            properties: bugCardProperties(),
+            properties: BUG_CARD_ITEM_PROPERTIES,
             description:
               'Chain entries in chronological order (chain root first).',
           },
@@ -824,7 +709,7 @@ const LIST_BUGS_OUTPUT_SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: true,
-        properties: bugCardProperties(),
+        properties: BUG_CARD_ITEM_PROPERTIES,
         description: 'Matching bug card.',
       },
       description:

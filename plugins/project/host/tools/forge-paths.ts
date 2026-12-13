@@ -415,20 +415,18 @@ export function createForgeResolvePathTool(
 
 // ── 官方 tools 缝注册（装配期同名守卫——先在者胜；未知键丢弃包装逐员套用） ──
 
+interface ToolsSeamFace {
+  register?(definition: ToolDefinition): () => void
+  get?(name: string): ToolDefinition | undefined
+}
+
 /** 官方 tools 缝防御读取（register + get 两子面——get 承担同名守卫现查；inject 门由 index.ts "tools" 声明承担） */
-function toolsFaceOf(
-  ctx: unknown,
-):
-  | { register?(definition: unknown): () => void; get?(name: string): unknown }
-  | undefined {
+function toolsFaceOf(ctx: {
+  readonly tools?: ToolsSeamFace | undefined
+}): ToolsSeamFace | undefined {
   try {
-    const face = (ctx as { tools: unknown }).tools
-    return face !== null && typeof face === 'object'
-      ? (face as {
-          register?(d: unknown): () => void
-          get?(name: string): unknown
-        })
-      : undefined
+    const face = ctx.tools
+    return face !== null && typeof face === 'object' ? face : undefined
   } catch {
     return undefined
   }
@@ -454,7 +452,7 @@ function destinationsSignatureOf(face: ForgePathsToolFace): string {
  *  同名守卫：逐工具现查 tools 面已存同名定义（tools.get）——先在者胜，本插件跳过并
  *  diag warn（不缓存——每次装配注册期现求值，跨插件服务在场性消费点现查口径）。 */
 export function registerForgePathsTools(
-  ctx: unknown,
+  ctx: { readonly tools?: ToolsSeamFace | undefined },
   deps: {
     readonly face: ForgePathsToolFace
     readonly resolveProjectId: BugProjectIdResolver
@@ -495,7 +493,7 @@ export function registerForgePathsTools(
     for (const definition of definitions) {
       if (!owned.has(definition.name)) {
         // 同名守卫现查（先在者胜——官方宿主可能已有同名注册，跳过不覆盖）
-        let existing: unknown
+        let existing: ToolDefinition | undefined
         try {
           existing = toolsFace?.get?.(definition.name)
         } catch {

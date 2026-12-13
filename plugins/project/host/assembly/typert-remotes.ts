@@ -74,8 +74,15 @@ import type { WorktreeRpcService } from '../worktrees/rpc-service.js'
 /** 封存 follow 流重估间隔 ms（外部事实源——git/盘面无事件源，轮询收敛为快照推送） */
 export const SEAL_FOLLOW_INTERVAL_MS = 3_000
 
-/** 提案派生/目录域服务惰性取法缝（core 域服务注根 ctx——缺席 = typed unavailable 诚实拒绝） */
-export type LazyDomainService = () => unknown
+type DeriveTaskStoreDirFace = (
+  workspaceDir: string,
+) => Promise<DeriveTaskStoreDirResult>
+
+type WorkspaceRootFace = (projectId: string) => Promise<string | null>
+
+export type LazyDomainService = () => DeriveTaskStoreDirFace | undefined
+
+type LazyWorkspaceRootService = () => WorkspaceRootFace | undefined
 
 /** 五族控制器依赖缝（工厂惰性——缺族 = 该 namespace 不注册，不空挂） */
 export interface ForgeTypertDeps {
@@ -85,7 +92,7 @@ export interface ForgeTypertDeps {
   /** 单装态自 derivation 兜底（self-derive 缝——派生行唯一实现；tasksHome 双缺 = typed unavailable） */
   readonly selfDerive?: LazyDomainService
   /** workspaceRoot 解析缝（projectId → 工作区根——fix-1 插件自装配：官方宿主工作区面，零 core face），缺席 typed unavailable */
-  readonly dirsWorkspaceRoot?: LazyDomainService
+  readonly dirsWorkspaceRoot?: LazyWorkspaceRootService
   /** DirFactsPort 缝（注册表解析——project.docs_dir / project.tmp_dir / project.worktrees_dir 等无参键行事实源），缺席 typed unavailable */
   readonly dirFacts?: () => DirFactsPort | undefined
   /** followSeal 重估间隔 ms（缺省 SEAL_FOLLOW_INTERVAL_MS——单测注入收敛节拍） */
@@ -103,7 +110,7 @@ export interface ForgeTypertDeps {
    * invoke 直探（serve 层认领自证——装配序要求注册先于 gateway 首个 /api 探测，F3
    * srcClaims 记忆化规避锚）。缺席 = 跳过（非 cordis gateway 宿主/测试面）。
    */
-  readonly selfProbe?: (namespace: string, method: string) => Promise<unknown>
+  readonly selfProbe?: (namespace: string, method: string) => Promise<void>
 }
 
 /** 注册结果（可观测面——registered = 根 ctx 装上的 namespace；degraded = 缺族未装清单；
@@ -128,7 +135,7 @@ function unavailable(method: string, family: string): Error {
 }
 
 /** 未知抛错归一（gateway SRC 对任意抛错折叠 RemoteFailure——本面保 message 可读） */
-function messageOf(cause: unknown): string {
+function messageOf<T>(cause: T): string {
   return cause instanceof Error ? cause.message : String(cause)
 }
 
@@ -187,9 +194,7 @@ export class ForgeProjectsRemote extends TypertRemoteService {
   ): Promise<DeriveTaskStoreDirResult> {
     signal?.throwIfAborted()
     try {
-      const fallback = this.selfDerive() as
-        | ((workspaceDir: string) => Promise<DeriveTaskStoreDirResult>)
-        | undefined
+      const fallback = this.selfDerive()
       if (fallback === undefined)
         throw unavailable('deriveTaskStoreDir', 'projects')
       return await fallback(workspaceDir)
@@ -310,7 +315,7 @@ export class ForgeFsRemote extends TypertRemoteService {
 //    键清单，展示/隐藏规则归界面层））──
 
 export class ForgeDirsRemote extends TypertRemoteService {
-  private readonly wsRoot: LazyDomainService
+  private readonly wsRoot: LazyWorkspaceRootService
   private readonly dirFacts: () => DirFactsPort | undefined
 
   constructor(ctx: Context, deps: ForgeTypertDeps) {
@@ -321,7 +326,7 @@ export class ForgeDirsRemote extends TypertRemoteService {
 
   /** projectId → 工作区根（fail-soft——解析面缺席/抛错/空值 = null 行，UI 呈「—」不阻断） */
   private async workspaceRootOf(projectId: string): Promise<string | null> {
-    const face = this.wsRoot() as ((id: string) => Promise<unknown>) | undefined
+    const face = this.wsRoot()
     if (typeof face !== 'function') return null
     try {
       const value = await face(projectId)
@@ -546,13 +551,16 @@ function sealFollowDelay(
 
 /** 插件 ctx 窄面（根 ctx 取法走符号键 rootCtxOf——bug bf4f3851：ctx.root 属性访问触发 cordis 1.1.0 inject 门控；非 ctx 形入参退自身） */
 export interface TypertAssemblyCtxFace {
-  plugin?(options: { name: string; apply: (scope: Context) => void }): unknown
+  plugin?(plugin: {
+    name: string
+    apply: (scope: Context) => void
+  }): ReturnType<Context['plugin']>
   /** cordis inject 生命周期缝（官方机械——deps 在场激活 cb、后到补激活、撤回随 fiber 退） */
   inject?(
     deps: readonly string[],
-    cb: (scope: Record<string, unknown>) => void,
-  ): unknown
-  get?(name: string): unknown
+    cb: (scope: Context) => void,
+  ): ReturnType<Context['inject']>
+  get?<T>(name: string): T | undefined
 }
 
 /** 控制器注册表（namespace → 工厂——缺族不注册，不空挂；injectKey = cordis inject
@@ -563,7 +571,7 @@ const CONTROLLERS: readonly {
   readonly namespace: string
   readonly injectKey?: string
   readonly absentWhen?: (deps: ForgeTypertDeps) => boolean
-  readonly mount: (scope: Context, deps: ForgeTypertDeps) => unknown
+  readonly mount: (scope: Context, deps: ForgeTypertDeps) => void
 }[] = [
   {
     namespace: 'forgeProjects',
@@ -598,7 +606,7 @@ export function registerForgeTypertRemotes(
   deps: ForgeTypertDeps,
 ): ForgeTypertRegistration {
   const diag = deps.diag
-  const host = (rootCtxOf(ctx) ?? ctx) as TypertAssemblyCtxFace
+  const host = rootCtxOf(ctx) ?? ctx
   const registered: string[] = []
   const degraded: string[] = []
   const pending: string[] = []
@@ -618,7 +626,7 @@ export function registerForgeTypertRemotes(
       degraded.push(controller.namespace)
       inject.call(host, [controller.injectKey], (scope) => {
         try {
-          if (scope[controller.injectKey!] === undefined) return
+          if (scope.reflect.get(controller.injectKey!) === undefined) return
           host.plugin!({
             name: `project-typert-${controller.namespace}`,
             apply: (pluginScope: Context) => {
@@ -671,13 +679,23 @@ export function registerForgeTypertRemotes(
           diag?.(
             '[project-typert] 注册后自探针 ok：forgeProjects/list（serve 层认领在场）',
           ),
-        (cause: unknown) =>
+        (cause) =>
           diag?.(
             `[project-typert] 注册后自探针失败：forgeProjects/list——${messageOf(cause)}`,
           ),
       )
   }
   return { registered, degraded, pending }
+}
+
+// 官方 typertGateway invoke 消费窄面（gateway 2.x invokePrepared 入参形状——args 无损 JSON 参数表）
+interface TypertGatewayFace {
+  invoke(request: {
+    readonly namespace: string
+    readonly method: string
+    readonly args: Record<string, never>
+    readonly peer: Peer
+  }): Promise<void>
 }
 
 /**
@@ -692,15 +710,13 @@ export function selfProbeOf(
 ): NonNullable<ForgeTypertDeps['selfProbe']> {
   const root = rootCtxOf(face) as TypertAssemblyCtxFace & Context
   return async (namespace, method) => {
-    let gateway: unknown
+    let gateway: TypertGatewayFace | undefined
     try {
-      gateway = root.get?.('typertGateway')
+      gateway = root.get?.<TypertGatewayFace>('typertGateway')
     } catch {
       gateway = undefined
     }
-    const invoke = (
-      gateway as { invoke?: (request: unknown) => Promise<unknown> } | undefined
-    )?.invoke
+    const invoke = gateway?.invoke
     if (invoke === undefined) {
       throw new Error('typertGateway 服务缺席——serve 层认领不可达')
     }

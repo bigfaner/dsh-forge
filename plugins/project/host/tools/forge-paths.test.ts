@@ -302,7 +302,7 @@ describe('forge_resolve_path（带参条目解析——枚举/参数/校验由�
       const value = (await tool.execute({ dest, ...args }, EXEC)) as {
         ok: true
         dest: string
-        params: object
+        params: Record<string, string>
         dir: string
       }
       // 返回元信息：dest + 该目的地声明所需参数（多余实参不回显）+ dir
@@ -312,7 +312,7 @@ describe('forge_resolve_path（带参条目解析——枚举/参数/校验由�
     const extra = (await tool.execute(
       { dest: 'spec.dir', slug: 'demo', localId: 'unused' },
       EXEC,
-    )) as { params: object }
+    )) as { params: Record<string, string> }
     expect(extra.params).toEqual({ slug: 'demo' })
     // 渲染文本：dest / params / dir 三行
     const text = tool.output
@@ -627,7 +627,7 @@ describe('目录键声明变化跟随（refresh——dest 枚举按当次声明�
   }
 
   it('晚装载的声明方：refresh 后 dest 枚举包含新键；清单未变则不重注册；卸载后 refresh 无效', () => {
-    const props: Record<string, unknown> = {}
+    const props: Record<string, ForgeDirDeclaration['entries']> = {}
     const reflect: ReflectDeclarePullFace = {
       props,
       get: (name) => props[name],
@@ -664,7 +664,7 @@ describe('目录键声明变化跟随（refresh——dest 枚举按当次声明�
   })
 
   it('同名守卫对自有定义放行：外来同名 forge_dirs 恒让位，自有 forge_resolve_path 照常重注册', () => {
-    const props: Record<string, unknown> = {}
+    const props: Record<string, ForgeDirDeclaration['entries']> = {}
     const face: ForgePathsToolFace = {
       anchorsOf: async () => SOURCES,
       declarations: () =>

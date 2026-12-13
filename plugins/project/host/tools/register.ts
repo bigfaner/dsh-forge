@@ -8,21 +8,38 @@ import {
   type GitPorcelainRunner,
 } from '@dsh-forge/lib-path/project-root'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
-import type { BugsServicePort } from '@dsh-forge/lib-api/ports'
-import type { DomainDb } from '../db/connection.js'
-import { createBugTools, type BugToolsDeps } from './bug-tools.js'
+import {
+  createBugTools,
+  type BugToolsDeps,
+  type BugToolsServiceFace,
+} from './bug-tools.js'
 import type { BugProjectIdResolver } from './session.js'
+
+export interface BugProjectIdDbFace {
+  readonly repos: {
+    readonly projects: {
+      getByKey(key: string): { readonly id: string } | undefined
+      list(): readonly { readonly id: string }[]
+    }
+    readonly workspaces: {
+      getMain(projectId: string): { readonly wsPath: string } | undefined
+    }
+  }
+}
+
+export interface ToolsSeamFace {
+  register?(definition: ToolDefinition): () => void
+  get?(name: string): ToolDefinition | undefined
+}
 
 /** 官方 tools 缝防御读取（cordis inject 门：属性访问未被 inject 声明即抛——try/catch
  *  fail-soft 归 undefined；inject 名单由 index.ts 显式声明 "tools" 承担门内可达） */
-function toolsFaceOf(
-  ctx: unknown,
-): { register?(definition: unknown): () => void } | undefined {
+function toolsFaceOf(ctx: {
+  readonly tools?: ToolsSeamFace | undefined
+}): ToolsSeamFace | undefined {
   try {
-    const face = (ctx as { tools: unknown }).tools
-    return face !== null && typeof face === 'object'
-      ? (face as { register?(d: unknown): () => void })
-      : undefined
+    const face = ctx.tools
+    return face !== null && typeof face === 'object' ? face : undefined
   } catch {
     return undefined
   }
@@ -37,7 +54,7 @@ function toolsFaceOf(
  * 全链 miss = undefined（工具面 typed ERR_WORKSPACE_NOT_REGISTERED 自解释拒）。
  */
 export function createBugProjectIdResolver(deps: {
-  readonly db: DomainDb | undefined
+  readonly db: BugProjectIdDbFace | undefined
   readonly gitPorcelain?: GitPorcelainRunner
   readonly diag?: (line: string, level?: 'info' | 'warn' | 'error') => void
 }): BugProjectIdResolver {
@@ -65,8 +82,7 @@ export function createBugProjectIdResolver(deps: {
       if (byKey !== undefined) return byKey.id
       for (const p of db.repos.projects.list()) {
         const main = db.repos.workspaces.getMain(p.id)?.wsPath
-        if (typeof main === 'string' && normalizeFsPath(main) === norm)
-          return p.id
+        if (main !== undefined && normalizeFsPath(main) === norm) return p.id
       }
     }
     return undefined
@@ -80,30 +96,26 @@ export function createBugProjectIdResolver(deps: {
  * 透传（前置校验面语义不变——ToolArgsError 仍由工具层抛）。判据对七员成立：七员均经
  * defineTool 定义，parameters 根同形，各按自身已声明属性名过滤。
  */
-export function withUnknownKeyDrop<
-  D extends {
-    readonly name: string
-    readonly description: string
-    readonly parameters: object
-    readonly output: unknown
-    execute(args: unknown, exec: never): Promise<unknown>
-  },
->(definition: D): D {
+export function withUnknownKeyDrop<D extends ToolDefinition>(definition: D): D {
   // defineTool 产物 parameters 根为 type:object + properties——已声明属性名从其键集读出
   //（官方面 parameters 为宽 Record，防御读取）
-  const properties =
-    (definition.parameters as { properties?: Record<string, unknown> })
-      .properties ?? {}
-  const declared = new Set(Object.keys(properties))
+  const rawProperties = definition.parameters.properties
+  const declared = new Set(
+    Object.keys(
+      rawProperties !== null &&
+        typeof rawProperties === 'object' &&
+        !Array.isArray(rawProperties)
+        ? rawProperties
+        : {},
+    ),
+  )
   return {
     ...definition,
-    execute: async (args: unknown, exec: never): Promise<unknown> => {
+    execute: async (args, exec) => {
       const filtered =
         args !== null && typeof args === 'object' && !Array.isArray(args)
           ? Object.fromEntries(
-              Object.entries(args as Record<string, unknown>).filter(([key]) =>
-                declared.has(key),
-              ),
+              Object.entries(args).filter(([key]) => declared.has(key)),
             )
           : args
       return definition.execute(filtered, exec)
@@ -116,10 +128,10 @@ export function withUnknownKeyDrop<
  * 返回 disposer（零注册降级 = no-op disposer——调用方零分支）。
  */
 export function registerBugTools(
-  ctx: unknown,
+  ctx: { readonly tools?: ToolsSeamFace | undefined },
   deps: {
-    readonly db: DomainDb | undefined
-    readonly bugs: () => BugsServicePort | undefined
+    readonly db: BugProjectIdDbFace | undefined
+    readonly bugs: () => BugToolsServiceFace | undefined
   },
   diag: (line: string, level?: 'info' | 'warn' | 'error') => void,
 ): { dispose: () => void } {

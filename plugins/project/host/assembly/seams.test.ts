@@ -27,18 +27,11 @@ function portOf<K extends keyof ProjectPortsSnapshot>(
 describe('provider 可替换性（每缝 fake 注入 → ports() 行为随 fake 变化、消费者零改动）', () => {
   it('forge.projects：fake 注入后 listProjects 返回 fake 数据（消费者 fallback 工厂零改动）', async () => {
     const fake: ProjectsServicePort = {
-      registerProject: async () => {
-        throw new Error('unused')
-      },
+      ...stubProjectsService(),
       listProjects: async () => [
         { id: 'fake-1', name: 'FAKE', wsPath: 'Z:/fake' },
       ],
-      getProject: async () => null,
-      updateProject: async () => {
-        throw new Error('unused')
-      },
-      reconcileAtStartup: async () => ({ repaired: [], orphans: [] }),
-    } as unknown as ProjectsServicePort
+    }
     const projects = portOf({ projects: () => fake }, 'forge.projects')
     await expect(projects!.listProjects()).resolves.toHaveLength(1)
     expect((await projects!.listProjects())[0]?.name).toBe('FAKE')
@@ -119,13 +112,7 @@ describe('provider 可替换性（每缝 fake 注入 → ports() 行为随 fake 
       },
       'forge.dirFacts',
     )
-    await expect(
-      (
-        dirFacts as unknown as {
-          listAnchors(projectId: string): Promise<readonly { dirKey: string }[]>
-        }
-      ).listAnchors('p'),
-    ).resolves.toHaveLength(1)
+    await expect(dirFacts!.listAnchors('p')).resolves.toHaveLength(1)
   })
 })
 
@@ -140,7 +127,7 @@ describe('常驻工厂缺席 / 劣形 → 退兜底（查询应答该键 = 兜�
   })
 
   it('常驻工厂产出 undefined / 非对象 → 退兜底', async () => {
-    for (const factory of [(): undefined => undefined, () => 42 as unknown]) {
+    for (const factory of [(): undefined => undefined, (): number => 42]) {
       const worktrees = portOf(
         { worktrees: factory as () => WorktreeServicePort },
         'forge.worktrees',
@@ -209,7 +196,7 @@ describe('覆写位（装配期择优）', () => {
     expect(
       portOf(
         {
-          overrides: { worktrees: 42 as unknown as WorktreeServicePort },
+          overrides: { worktrees: 42 as WorktreeServicePort },
         },
         'forge.worktrees',
       )!.getWorktreeDir('Z:/p'),
@@ -219,14 +206,11 @@ describe('覆写位（装配期择优）', () => {
   it('ports() 每次现调 provider 工厂（检测永不缓存——AGENTS 1.6）', () => {
     let seq = 0
     const { ports } = resolveProjectSeamProviders({
-      projects: () => ({ listProjects: async () => [seq++] }) as never,
+      projects: () =>
+        ({ listProjects: async () => [seq++] }) as ProjectsServicePort,
     })
-    const first = ports()[PROJECT_SEAM_KEYS.projects] as unknown as {
-      listProjects(): Promise<readonly unknown[]>
-    }
-    const second = ports()[PROJECT_SEAM_KEYS.projects] as unknown as {
-      listProjects(): Promise<readonly unknown[]>
-    }
+    const first = ports()[PROJECT_SEAM_KEYS.projects]
+    const second = ports()[PROJECT_SEAM_KEYS.projects]
     expect(first).not.toBe(second)
   })
 })

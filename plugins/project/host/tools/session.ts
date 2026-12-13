@@ -2,9 +2,19 @@
 // 同型窄化平移：本插件只消费 sessionId + cwd 两键，零绑定表机制——cwd → projectId
 // 归一走装配面注入 resolver，归一化口径（normalizeFsPath）在装配面单源承担）。
 
+interface AgentSessionShape {
+  readonly session?:
+    | {
+        readonly id?: string | undefined
+        readonly header?: { readonly cwd?: string | undefined } | undefined
+        readonly cwd?: string | undefined
+      }
+    | undefined
+}
+
 /** tool 执行上下文（官方 ToolRunContext 结构兼容子面——只消费 agent.session） */
 export interface BugToolExecFace {
-  readonly agent?: unknown
+  readonly agent?: AgentSessionShape | undefined
 }
 
 /** 会话上下文（tool 执行点可解析的全部会话身份——record/resolve 两写径落 session 键） */
@@ -43,13 +53,7 @@ export class WorkspaceNotRegisteredError extends Error {
 
 /** exec → 会话上下文（官方读取位 header.cwd；顶层 cwd 为结构兼容位——task-loop 同径） */
 export function sessionContextOf(exec: BugToolExecFace): BugToolSessionContext {
-  const session = (
-    exec.agent as
-      | {
-          session?: { id?: unknown; header?: { cwd?: unknown }; cwd?: unknown }
-        }
-      | undefined
-  )?.session
+  const session = exec.agent?.session
   if (session === undefined) return { sessionId: '', cwd: undefined }
   const cwd =
     typeof session.header?.cwd === 'string'

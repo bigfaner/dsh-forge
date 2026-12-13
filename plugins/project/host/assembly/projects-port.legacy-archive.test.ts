@@ -106,7 +106,7 @@ describe('openProjectsDomainDb legacy 归档重建缝（bug 897ad81a）', () => 
     // 新库重建：本域版本线 2 在座（ migrations 已应用）
     const v = domain.db
       .prepare<
-        unknown[],
+        [string],
         { v: number | null }
       >('SELECT MAX(version) AS v FROM schema_meta WHERE domain = ?')
       .get('project')

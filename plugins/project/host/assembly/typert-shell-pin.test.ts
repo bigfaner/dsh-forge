@@ -28,7 +28,7 @@ const npmSrc = [
 const npmManifest = JSON.parse(
   readFileSync(join(pkgRoot, 'package.json'), 'utf8'),
 ) as {
-  exports?: Record<string, unknown>
+  exports?: Record<string, string | Record<string, string>>
 }
 
 /** 双面在场的关键符号（name → kind 词）：分析壳声明面与 npm 公开导出面各出现一次。 */

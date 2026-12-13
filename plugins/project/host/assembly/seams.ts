@@ -30,6 +30,8 @@ export { PROJECT_SEAM_KEYS } from '@dsh-forge/lib-api/plugin-contracts'
 /** 缝契约键类型（ProjectPortsSnapshot 五键——lib 契约单源派生，不另立第二份名单） */
 export type ProjectSeamKey = keyof ProjectPortsSnapshot
 
+type ProjectSeamPort = NonNullable<ProjectPortsSnapshot[ProjectSeamKey]>
+
 /** 诊断缝（行形态 + 可选级别——级别缺席 = warn；缺省出口 consoleDiagFallback 按级分流） */
 export type SeamDiag = (line: string, level?: DiagLevel) => void
 
@@ -161,17 +163,16 @@ function missingDirFacts(): DirFactsPort {
 /* ------------------------------------------------------------------ */
 
 /** 覆写形状校验（注册值非对象/缺法 → 整缝覆写位作废） */
-function usableOverride<T extends object>(raw: unknown): T | undefined {
+function usableOverride<T extends object>(raw: T | undefined): T | undefined {
   if (raw === undefined || raw === null || typeof raw !== 'object')
     return undefined
-  const keys = Object.keys(raw as object)
-  return keys.length > 0 ? (raw as T) : undefined
+  return Object.keys(raw).length > 0 ? raw : undefined
 }
 
 /** 单缝择优：覆写（形状合格）→ 常驻（工厂惰性）→ 兜底。返回 provider 工厂。 */
-function resolveProvider<T extends object>(
+function resolveProvider<T extends ProjectSeamPort>(
   key: ProjectSeamKey,
-  override: unknown,
+  override: OverrideProvider<T> | undefined,
   resident: ResidentFactory<T> | undefined,
   fallback: () => T,
   onDiag: SeamDiag | undefined,
@@ -215,7 +216,7 @@ export function resolveProjectSeamProviders(deps: ProjectSeamDeps): {
   const overrides = deps.overrides ?? {}
   const plan: readonly {
     readonly key: ProjectSeamKey
-    readonly factory: () => unknown
+    readonly factory: () => ProjectSeamPort
   }[] = [
     {
       key: 'forge.projects',
@@ -270,7 +271,7 @@ export function resolveProjectSeamProviders(deps: ProjectSeamDeps): {
   ]
   return {
     ports: (): ProjectPortsSnapshot => {
-      const snapshot: Record<string, unknown> = {}
+      const snapshot: ProjectPortsSnapshot = {}
       for (const { key, factory } of plan) {
         try {
           const instance = factory()
@@ -284,14 +285,22 @@ export function resolveProjectSeamProviders(deps: ProjectSeamDeps): {
             )
             continue
           }
-          snapshot[key] = instance
+          putSeam(snapshot, key, instance)
         } catch (cause) {
           deps.onDiag?.(
             `[project-seams] ${key} provider 产出抛错——端口快照该缝降级：${String(cause)}`,
           )
         }
       }
-      return snapshot as ProjectPortsSnapshot
+      return snapshot
     },
   }
+}
+
+function putSeam<K extends ProjectSeamKey>(
+  snapshot: ProjectPortsSnapshot,
+  key: K,
+  instance: ProjectPortsSnapshot[K],
+): void {
+  snapshot[key] = instance
 }

@@ -5,23 +5,24 @@
 import { describe, expect, it, vi } from 'vitest'
 import { normalizeFsPath } from '@dsh-forge/lib-path'
 import { ToolArgsError, type ToolDefinition } from '@deepseek-ai/dsh-tools'
-import { createBugTools } from './bug-tools.js'
+import { createBugTools, type BugToolsServiceFace } from './bug-tools.js'
 import { WorkspaceNotRegisteredError, type BugToolExecFace } from './session.js'
-import type {
-  BugCard,
-  BugsServicePort,
-  RegisterBugResult,
-} from '@dsh-forge/lib-api'
+import type { BugCard, RegisterBugResult } from '@dsh-forge/lib-api'
 
-/** 注册面 tool 定义（官方 ToolDefinition 类型子面：name/description/parameters/output
- * 原样取官方面——defineTool 产物直接赋值、零强转；execute 的 exec 收窄为本插件
- * BugToolExecFace 结构子面，官方 ToolRunContext 结构兼容，方法参数双变可赋）。 */
+/** 注册面 tool 定义（官方 ToolDefinition 类型子面——defineTool 产物直接赋值、零强转；
+ * execute 的 exec 收窄为本插件 BugToolExecFace 结构子面（官方 ToolRunContext 结构兼容），
+ * args/返回值位取官方 execute 签名——经索引访问引用不落字面，方法参数双变可赋）。 */
+type BugToolArgs = Parameters<ToolDefinition['execute']>[0]
+
 type BugToolFace = Pick<
   ToolDefinition,
   'name' | 'description' | 'parameters' | 'output'
 > & {
-  execute(args: unknown, exec: BugToolExecFace): Promise<unknown>
+  execute(args: BugToolArgs, exec: BugToolExecFace): Promise<BugToolValue>
 }
+
+type BugToolValue =
+  ReturnType<ToolDefinition['execute']> extends Promise<infer V> ? V : never
 
 const cardOf = (bugId: string, over: Partial<BugCard> = {}): BugCard => ({
   bugId,
@@ -37,8 +38,8 @@ const cardOf = (bugId: string, over: Partial<BugCard> = {}): BugCard => ({
   ...over,
 })
 
-/** BugsServicePort 桩（只实现五工具消费面） */
-function bugsStub(): BugsServicePort & {
+/** bugs 服务替身（BugToolsServiceFace 五工具消费面全量构造——vi.fn 调用面外露供断言） */
+function bugsStub(): BugToolsServiceFace & {
   registerBug: ReturnType<typeof vi.fn>
   resolveBug: ReturnType<typeof vi.fn>
   updateBug: ReturnType<typeof vi.fn>
@@ -62,13 +63,7 @@ function bugsStub(): BugsServicePort & {
   )
   const getBug = vi.fn().mockResolvedValue({ card: cardOf('b1') })
   const listBugs = vi.fn().mockResolvedValue([cardOf('b1'), cardOf('b2')])
-  return {
-    registerBug,
-    resolveBug,
-    updateBug,
-    getBug,
-    listBugs,
-  } as unknown as ReturnType<typeof bugsStub>
+  return { registerBug, resolveBug, updateBug, getBug, listBugs }
 }
 
 /** 装配 + 会话桩（cwd = Z:\proj ↔ projectId = p1） */
@@ -453,7 +448,9 @@ describe('get_bug / list_bugs', () => {
           type: string
           additionalProperties?: boolean
           items?: { type: string; additionalProperties?: boolean }
-          properties?: Record<string, unknown>
+          properties?: {
+            entries?: { items?: { additionalProperties?: boolean } }
+          }
         }
       >
     }
@@ -467,9 +464,7 @@ describe('get_bug / list_bugs', () => {
     expect(revisions.items?.additionalProperties).toBe(true)
     const chain = schema.properties.chain
     expect(chain.additionalProperties).toBe(true)
-    const entries = (chain.properties?.entries ?? {}) as {
-      items?: { additionalProperties?: boolean }
-    }
+    const entries = chain.properties?.entries
     expect(entries.items?.additionalProperties).toBe(true)
   })
 
@@ -540,7 +535,7 @@ describe('get_bug / list_bugs', () => {
         limit: 5,
       },
       exec(),
-    )) as { cards: unknown[] }
+    )) as { cards: BugCard[] }
     expect(Array.isArray(r)).toBe(false)
     expect(r.cards).toHaveLength(2)
     expect(stub.listBugs).toHaveBeenCalledWith(

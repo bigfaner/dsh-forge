@@ -30,19 +30,25 @@ const tools = Object.fromEntries(
   ),
 )
 
+interface SchemaDialectNode {
+  readonly type?: string
+  readonly additionalProperties?: boolean
+  readonly properties?: Record<string, SchemaDialectNode>
+  readonly items?: SchemaDialectNode
+  readonly oneOf?: readonly SchemaDialectNode[]
+}
+
 /** 方言钉遍历：顶层（根及其 oneOf 分支）additionalProperties 必须 === false；更深层 object 节点必须 === true。 */
-function pinDialect(schema: unknown, path: string, topLevel = true): void {
+function pinDialect(
+  schema: SchemaDialectNode | readonly SchemaDialectNode[],
+  path: string,
+  topLevel = true,
+): void {
   if (Array.isArray(schema)) {
     schema.forEach((branch, i) => pinDialect(branch, `${path}[${i}]`, topLevel))
     return
   }
-  const node = schema as {
-    type?: string
-    additionalProperties?: unknown
-    properties?: Record<string, unknown>
-    items?: unknown
-    oneOf?: unknown[]
-  }
+  const node = schema
   if (node.oneOf !== undefined) {
     node.oneOf.forEach((branch, i) =>
       pinDialect(branch, `${path}.oneOf[${i}]`, topLevel),

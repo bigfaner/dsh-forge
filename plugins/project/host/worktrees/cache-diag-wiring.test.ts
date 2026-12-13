@@ -250,6 +250,14 @@ describe('缓存诊断接类型化发射面（bug 5a9568c8——生产装配入�
       reflect: { provide: () => undefined },
       on: () => () => {},
       emit: () => {},
+      workspaceRegistry: {
+        create: () => {
+          throw new Error('workspaceRegistry 未在本用例消费')
+        },
+        resolveByPath: async () => {
+          throw new Error('workspaceRegistry 未在本用例消费')
+        },
+      },
     }
     const deps = {
       diag: () => {},

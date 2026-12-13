@@ -14,7 +14,9 @@ import {
   createWorktreeIdentity,
   type ForgeProjectsIdentityFace,
 } from './worktree-identity.js'
-import { assembleProjectHostSide } from './host-side.js'
+import { assembleProjectHostSide, type HostSideCtxFace } from './host-side.js'
+import type { WorkspaceRegistryFace } from '../worktrees/index.js'
+import type { WorktreeIdentityOverrides } from './worktree-identity.js'
 
 const run = promisify(execFile)
 
@@ -284,11 +286,23 @@ describe('1.17 批二 host-side 装配段（child.ts 513-670 平移面）', () =
     bindDiag: () => {},
     bindDriftDiag: () => {},
   })
+  const registryStub: WorkspaceRegistryFace = {
+    create: () => {
+      throw new Error('workspaceRegistry 未在本组用例消费')
+    },
+    resolveByPath: async () => {
+      throw new Error('workspaceRegistry 未在本组用例消费')
+    },
+  }
 
   it('core 键缺席形态（零读取）→ 拦截零装配面 fail-soft 不抛；桥服务壳恒在场同 host-assembly 契约', () => {
     const diagLines: string[] = []
     const assembled = assembleProjectHostSide(
-      { get: () => undefined },
+      {
+        get: () => undefined,
+        on: () => () => {},
+        workspaceRegistry: registryStub,
+      },
       { ...noDeps(), diag: (l) => diagLines.push(l) },
     )
     expect(typeof assembled.service).toBe('object') // 服务壳恒装配（能力解析门内恒独立模式面）
@@ -297,18 +311,23 @@ describe('1.17 批二 host-side 装配段（child.ts 513-670 平移面）', () =
   })
 
   it('AC11：forgeProjects 服务键在场 → 装配段零 identity 注入（identity 单源 = 插件自注入，core 数据不进缝）', () => {
-    const provided: Record<string, unknown> = {}
-    const ctx = {
-      get: (name: string) =>
-        name === 'forgeProjects'
-          ? stubProjects([{ id: 'p-main', wsPath: REPO }])
-          : undefined,
+    const provided: Record<string, WorktreeIdentityOverrides | undefined> = {}
+    const ctx: HostSideCtxFace & {
       reflect: {
-        provide: (name: string, value?: unknown) => {
+        provide(
+          name: string,
+          value?: WorktreeIdentityOverrides | undefined,
+        ): void
+      }
+    } = {
+      get: () => undefined,
+      on: () => () => {},
+      workspaceRegistry: registryStub,
+      reflect: {
+        provide: (name, value) => {
           provided[name] = value
         },
       },
-      on: () => () => {},
     }
     const assembled = assembleProjectHostSide(ctx, noDeps())
     expect(provided['forgeWorktreeIdentity']).toBeUndefined()
