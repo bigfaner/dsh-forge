@@ -1,7 +1,8 @@
-// spec tool 入参解析共享面（plugin-spec 1.4——goals 全集取型口；结构校验经 zod schema
+﻿// spec tool 入参解析共享面（plugin-spec 1.4——goals 全集取型口；结构校验经 zod schema
 // 单点完成（AGENTS §1.10：zod 只用于包内部数据），违规归一抛 ToolArgsError 转失败面）。
 import { ToolArgsError } from '@dsh-forge/lib-api/tools/args'
 import { z } from 'zod'
+import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 
 /** Goal 输入形状（域 GoalInput 同形——tools 层入参经 schema 校验收窄后组装） */
 interface ParsedGoalInput {
@@ -22,7 +23,7 @@ const goalEntrySchema = z.object({
  * 服务层校验门只管语义，形状防御在执行点自证）。空串 brief 视为缺省（与
  * 可选字符串原语同口径）。
  */
-export function parseGoals(raw: unknown, tool: string): ParsedGoalInput[] {
+export function parseGoals(raw: JsonValue, tool: string): ParsedGoalInput[] {
   const parsed = z.array(goalEntrySchema).min(1).safeParse(raw)
   if (!parsed.success) {
     throw new ToolArgsError(

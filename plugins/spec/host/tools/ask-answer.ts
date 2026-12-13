@@ -1,23 +1,9 @@
-import { z } from 'zod'
-import type { DiagLevel } from '@dsh-forge/lib-diag'
+﻿import type { DiagLevel } from '@dsh-forge/lib-diag'
+import type { AskUserQuestionAnswer } from '@deepseek-ai/dsh-user-questions'
 import type { SpecAskFace } from '../faces.js'
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 
 const ERR_CONFIRM_UNAVAILABLE = 'ERR_SPEC_CONFIRM_UNAVAILABLE'
-
-const askAnswerSchema = z.object({
-  answers: z
-    .array(
-      z.object({
-        id: z.string(),
-        selected: z.array(z.string()).optional(),
-        custom: z.string().optional(),
-      }),
-    )
-    .optional(),
-})
-
-type AskAnswer = z.infer<typeof askAnswerSchema>
 
 export function requireAskFace(
   askOf: (() => SpecAskFace | undefined) | undefined,
@@ -37,19 +23,22 @@ export function requireAskFace(
   return ask
 }
 
-function entryOf(answer: AskAnswer | undefined, id: string) {
-  return answer?.answers?.find((entry) => entry.id === id)
+function entryOf(
+  answer: AskUserQuestionAnswer | undefined,
+  id: string,
+): AskUserQuestionAnswer['answers'][number] | undefined {
+  return answer?.answers.find((entry) => entry.id === id)
 }
 
 export function selectedLabelsOf(
-  answer: AskAnswer | undefined,
+  answer: AskUserQuestionAnswer | undefined,
   id: string,
 ): readonly string[] {
   return entryOf(answer, id)?.selected ?? []
 }
 
 export function customTextOf(
-  answer: AskAnswer | undefined,
+  answer: AskUserQuestionAnswer | undefined,
   id: string,
 ): string | undefined {
   const custom = entryOf(answer, id)?.custom
@@ -61,9 +50,8 @@ export function concludeTurnIfPossible(
   diag: ((line: string, level?: DiagLevel) => void) | undefined,
   warnText: string,
 ): void {
-  const conclude = (exec as { concludeTurn?: () => void }).concludeTurn
-  if (typeof conclude === 'function') {
-    conclude.call(exec)
+  if (typeof exec.concludeTurn === 'function') {
+    exec.concludeTurn()
   } else {
     diag?.(warnText, 'warn')
   }

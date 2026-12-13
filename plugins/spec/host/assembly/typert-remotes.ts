@@ -1,4 +1,4 @@
-// host/assembly · typert-remotes.ts —— forgeSpecs host 半 Typert namespace（plugin-spec 1.5，
+﻿// host/assembly · typert-remotes.ts —— forgeSpecs host 半 Typert namespace（plugin-spec 1.5，
 // code-design §6；形态逐位对齐 plugins/project/host/assembly/typert-remotes.ts 实况正本）。
 //
 // 官方 Typert Remote namespace = 官方 UI 数据第一等通道：TypertRemoteService 子类 +
@@ -31,8 +31,12 @@ import type {
   RemoteErrorCode,
   RemoteErrorDetailsMap,
 } from '@deepseek-ai/dsh-typert-protocol'
+import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import type { Context } from '@deepseek-ai/cordis'
-import { rootCtxOf } from '@dsh-forge/lib-util'
+import { WorkspaceId } from '@deepseek-ai/dsh-workspace'
+import type { SpecHostContext } from '../faces.js'
+import { serialEmitOf } from '../serial-emit.js'
+import { rootCtxOf, CORDIS_ROOT } from '@dsh-forge/lib-util'
 import {
   ProjectKeyDerivationError,
   canonicalizePath,
@@ -77,10 +81,7 @@ import {
 } from '@dsh-forge/lib-path/project-root'
 // M2 五缝退役（plugin-interaction-contract-m2）：forge.projects/forge.worktrees 服务键读取
 // 退役，改经 forge/project-ports-query 查询事件现取端口快照（serial 异步——await 后再判定）。
-import {
-  queryForgeProjectPorts,
-  type PluginEventEmit,
-} from '@dsh-forge/lib-api/plugin-events'
+import { queryForgeProjectPorts } from '@dsh-forge/lib-api/plugin-events'
 import type { Envelope } from '@dsh-forge/lib-util/result'
 
 /** 封存 follow 流重估间隔 ms（盘面/db 无跨进程事件源，轮询收敛为快照推送） */
@@ -105,30 +106,16 @@ export interface ForgeWorktreesFamilyFace {
   }): Promise<{ readonly entries: readonly { readonly path: string }[] }>
 }
 /**
- * cordis serial 发射面现查（M2 查询缝——ctx.serial 防御读取绑定接收者；缺席/劣形/抛错 =
- * undefined，查询降级由消费方承担）。每次调用期求值不缓存（AGENTS 1.6）。
- */
-function serialEmitOf(ctx: unknown): PluginEventEmit | undefined {
-  try {
-    const serial = (ctx as { serial?: unknown }).serial
-    if (typeof serial === 'function') return serial.bind(ctx) as PluginEventEmit
-  } catch {
-    // inject 门拒（名单未声明环境）= 缺席
-  }
-  return undefined
-}
-
-/**
  * forge.worktrees 键族缝组合根取法（f5 键族同径——list/follow 快照族 worktree 身份清单
  * 源单源）：M2 起经 forge/project-ports-query 查询事件现取端口快照（serial 异步——await
  * 后再判定），快照取 'forge.worktrees' 端口的 list 清单窄面 entries[].path。现查永不缓存
- * （AGENTS 1.6）；三级劣形收窄：查询无应答/抛错（劣形①）→ 端口键缺席或非对象（劣形②）→
- * face.list 非函数（劣形③），均 undefined——remote 面回退单键降级承担。留痕（评审 E①）：
- * 本取法与 plugins/task-loop 同型复制、未收敛跨插件单源——收敛需新建共享包（超出本任务
- * 影响范围）；形状漂移由两侧组合根 pin（worktrees-face-pin）对锁。
+ * （AGENTS 1.6）；查询无应答/抛错（劣形①）→ 端口键缺席（劣形②），均 undefined——remote
+ * 面回退单键降级承担。留痕（评审 E①）：本取法与 plugins/task-loop 同型复制、未收敛跨插件
+ * 单源——收敛需新建共享包（超出本任务影响范围）；形状漂移由两侧组合根 pin（worktrees-face-pin）
+ * 对锁。
  */
 export function lazyWorktreesFace(
-  ctx: unknown,
+  ctx: SpecHostContext,
 ): () => Promise<ForgeWorktreesFamilyFace | undefined> {
   return async () => {
     try {
@@ -136,10 +123,8 @@ export function lazyWorktreesFace(
       if (emit === undefined) return undefined
       const ports = await queryForgeProjectPorts(emit)
       const face = ports?.['forge.worktrees']
-      if (face === null || typeof face !== 'object') return undefined
-      const candidate = face as { list?: unknown }
-      return typeof candidate.list === 'function'
-        ? (candidate as ForgeWorktreesFamilyFace)
+      return face !== undefined && typeof face.list === 'function'
+        ? (face as ForgeWorktreesFamilyFace)
         : undefined
     } catch {
       return undefined
@@ -178,7 +163,7 @@ export interface ForgeSpecRemoteDeps {
   /** 诊断缝（装配/降级留痕——缺席静默不阻载） */
   readonly diag?: (line: string) => void
   /** 注册后自探针缝（project 同径——缺席 = 跳过） */
-  readonly selfProbe?: (namespace: string, method: string) => Promise<unknown>
+  readonly selfProbe?: (namespace: string, method: string) => Promise<void>
 }
 
 /** 注册结果（可观测面——registered = 根 ctx 装上的 namespace；degraded = 降级清单；
@@ -216,23 +201,16 @@ function typedFailure<C extends FailureCode>(
 }
 
 /** 未知抛错归一（typed 失败——RemoteError 直透非再包；域 SpecError code 直透，码族同
- *  remote-error-codes.d.ts 增量；其余归一 FAILED_CODE） */
-function failureOf(cause: unknown): never {
-  if (
-    typeof cause === 'object' &&
-    cause !== null &&
-    (cause as { isDSHRemoteError?: boolean }).isDSHRemoteError === true
-  ) {
-    throw cause
-  }
+ *  remote-error-codes.d.ts 增量；其余归一 FAILED_CODE。调用点 catch 捕获值按 Error 收窄
+ *  传入——非 Error 抛出物无 message/code 判别面）。 */
+function failureOf(cause: Error): never {
+  // 官方 RemoteError 结构判别（跨 module/realm 副本同判——不 instanceof）
+  const remote = remoteErrorOf(cause)
+  if (remote !== undefined) throw remote
   if (isSpecError(cause)) typedFailure(cause.code, cause.message, cause.data)
   if (cause instanceof ProjectKeyDerivationError)
     typedFailure(cause.code, cause.message, {})
-  typedFailure(
-    FAILED_CODE,
-    cause instanceof Error ? cause.message : String(cause),
-    {},
-  )
+  typedFailure(FAILED_CODE, cause.message, {})
 }
 
 /** 入参封闭枚举/必填违例（typed code——wire 面显式失败非魔法值） */
@@ -663,7 +641,7 @@ export class ForgeSpecsRemote extends TypertRemoteService {
     } catch (cause) {
       // 族缺席 → unavailable；其余（身份缝抛错等）→ failureOf 归一
       if (this.specsOf() === undefined) this.unavailableFailure('list')
-      failureOf(cause)
+      failureOf(cause as Error)
     }
   }
 
@@ -707,7 +685,7 @@ export class ForgeSpecsRemote extends TypertRemoteService {
         transitions: chain.transitions,
       }
     } catch (cause) {
-      failureOf(cause)
+      failureOf(cause as Error)
     }
   }
 
@@ -764,7 +742,7 @@ export class ForgeSpecsRemote extends TypertRemoteService {
         ...(acProjection !== undefined ? { acProjection } : {}),
       }
     } catch (cause) {
-      failureOf(cause)
+      failureOf(cause as Error)
     }
   }
 
@@ -795,7 +773,7 @@ export class ForgeSpecsRemote extends TypertRemoteService {
         })),
       )
     } catch (cause) {
-      failureOf(cause)
+      failureOf(cause as Error)
     }
   }
 
@@ -834,7 +812,7 @@ export class ForgeSpecsRemote extends TypertRemoteService {
       })
       return row
     } catch (cause) {
-      failureOf(cause)
+      failureOf(cause as Error)
     }
   }
 
@@ -872,7 +850,7 @@ export class ForgeSpecsRemote extends TypertRemoteService {
       return { docRelPaths }
     } catch (cause) {
       if (this.specsOf() === undefined) this.unavailableFailure('deleteSpec')
-      failureOf(cause)
+      failureOf(cause as Error)
     }
   }
 
@@ -892,7 +870,7 @@ export class ForgeSpecsRemote extends TypertRemoteService {
       return tools.listRoadmaps({ cwd: ws.wsPath })
     } catch (cause) {
       if (this.toolsOf() === undefined) this.unavailableFailure('roadmaps')
-      failureOf(cause)
+      failureOf(cause as Error)
     }
   }
 
@@ -929,7 +907,7 @@ export class ForgeSpecsRemote extends TypertRemoteService {
       }
     } catch (cause) {
       if (this.toolsOf() === undefined) this.unavailableFailure('roadmapDetail')
-      failureOf(cause)
+      failureOf(cause as Error)
     }
   }
 
@@ -1042,7 +1020,7 @@ export class ForgeSpecsRemote extends TypertRemoteService {
       })
     } catch (cause) {
       if (this.toolsOf() === undefined) this.unavailableFailure('roadmapMutate')
-      failureOf(cause)
+      failureOf(cause as Error)
     }
   }
 
@@ -1114,7 +1092,7 @@ export class ForgeSpecsRemote extends TypertRemoteService {
       return { spec, goals: entries, transitions }
     } catch (cause) {
       if (this.reposOf() === undefined) this.unavailableFailure('goalBoard')
-      failureOf(cause)
+      failureOf(cause as Error)
     }
   }
 
@@ -1158,7 +1136,7 @@ export class ForgeSpecsRemote extends TypertRemoteService {
     } catch (cause) {
       if (this.uiToolsOf() === undefined)
         this.unavailableFailure('goalReviewMutate')
-      failureOf(cause)
+      failureOf(cause as Error)
     }
   }
 
@@ -1249,28 +1227,25 @@ interface ForgeProjectsIdentityFace {
   getProject(projectId: string): Promise<{ readonly wsPath: string } | null>
 }
 
-/** 官方 workspaceRegistry 消费窄面（@deepseek-ai/dsh-workspace Workspace 同形子集——get 返回行 path 即 canonical 检出根） */
-export interface OfficialWorkspaceRegistryFace {
-  get(id: string): Promise<{ readonly path: string } | undefined>
-}
+/** identity 双源缝 ctx 类型化窄面（官方 WorkspaceRegistry 官方 Pick 投影——get 行 path
+ *  即 canonical 检出根；键以官方 WorkspaceId 构造器铸造——forge.projects 签发的 projectId
+ *  对 workspaceRegistry 恒 miss，回落语义逐字保留）。 */
+export type ForgeProjectsIdentityCtxFace = Pick<
+  SpecHostContext,
+  'workspaceRegistry' | 'serial'
+>
 
-/** identity 双源缝 ctx 类型化窄面（bug 0c2c543c——workspaceRegistry 必要依赖直取，替代单 as 强转） */
-export interface ForgeProjectsIdentityCtxFace {
-  readonly workspaceRegistry: OfficialWorkspaceRegistryFace
-}
-
-/** project 端口 face 现查（forge/project-ports-query 查询事件现取快照 + 形状校验——
- *  查询无应答/端口劣形/抛错 = undefined；serial 异步——await 后再判定） */
+/** project 端口 face 现查（forge/project-ports-query 查询事件现取快照——查询无应答/
+ *  端口缺席/抛错 = undefined；serial 异步——await 后再判定） */
 async function forgeProjectsPortFaceOf(
-  ctx: unknown,
+  ctx: ForgeProjectsIdentityCtxFace,
 ): Promise<ForgeProjectsIdentityFace | undefined> {
   try {
     const emit = serialEmitOf(ctx)
     if (emit === undefined) return undefined
     const ports = await queryForgeProjectPorts(emit)
     const face = ports?.['forge.projects']
-    if (face === null || typeof face !== 'object') return undefined
-    return typeof (face as { getProject?: unknown }).getProject === 'function'
+    return face !== undefined && typeof face.getProject === 'function'
       ? (face as ForgeProjectsIdentityFace)
       : undefined
   } catch {
@@ -1309,9 +1284,10 @@ export function forgeProjectsIdentityOf(
     } catch {
       // 回落承担——不在此分流诊断（双缺统一留痕）
     }
-    // ② 回落 workspaceRegistry（官方 workspaceId 语境——必要依赖直取，bug 0c2c543c 类型化窄面）
+    // ② 回落 workspaceRegistry（官方 workspaceId 语境——必要依赖直取；get 同步行读，
+    // projectId 以官方 WorkspaceId 构造器铸造——对 registry 恒 miss 属回落预期）
     const registry = ctx.workspaceRegistry
-    const ws = await registry.get(projectId)
+    const ws = registry.get(WorkspaceId(projectId))
     const path =
       typeof ws?.path === 'string' && ws.path !== '' ? ws.path : undefined
     if (path !== undefined) {
@@ -1331,7 +1307,8 @@ export function forgeProjectsIdentityOf(
 
 /** 插件 ctx 窄面（根 ctx 取法走符号键 rootCtxOf——bug 2801eeeb 同族复发：ctx.root 属性访问触发 cordis 1.1.0 inject 门控；非 ctx 形入参退自身） */
 export interface TypertAssemblyCtxFace {
-  plugin?(options: { name: string; apply: (scope: Context) => void }): unknown
+  [CORDIS_ROOT]?: SpecHostContext
+  plugin?(options: { name: string; apply: (scope: Context) => void }): void
 }
 
 /** 控制器注册表（单族——注册门 = absentWhen 探针调用期求值（specs 域服务惰性现查缝，
@@ -1341,7 +1318,7 @@ export interface TypertAssemblyCtxFace {
 const CONTROLLER: {
   readonly namespace: string
   readonly absentWhen: (deps: ForgeSpecRemoteDeps) => boolean
-  readonly mount: (scope: Context, deps: ForgeSpecRemoteDeps) => unknown
+  readonly mount: (scope: Context, deps: ForgeSpecRemoteDeps) => void
 } = {
   namespace: 'forgeSpecs',
   absentWhen: (d) => d.specs?.() === undefined,
@@ -1384,7 +1361,7 @@ export function registerSpecTypertRemotes(
       })
       registered.push(namespace)
     } catch (cause) {
-      const line = `[spec-typert] ${namespace} 注册抛错——本族降级（fail-soft 不阻载）：${messageOf(cause)}`
+      const line = `[spec-typert] ${namespace} 注册抛错——本族降级（fail-soft 不阻载）：${messageOf(cause as Error)}`
       diag?.(line)
       degraded.push(namespace)
     }
@@ -1402,16 +1379,16 @@ export function registerSpecTypertRemotes(
           diag?.(
             '[spec-typert] 注册后自探针 ok：forgeSpecs/list（serve 层认领在场）',
           ),
-        (cause: unknown) =>
+        (cause: Error) =>
           diag?.(
-            `[spec-typert] 注册后自探针失败：forgeSpecs/list——${messageOf(cause)}`,
+            `[spec-typert] 注册后自探针失败：forgeSpecs/list——${messageOf(cause as Error)}`,
           ),
       )
   }
   return { registered, degraded, pending }
 }
 
-/** 未知抛错归一（诊断行保 message 可读） */
-function messageOf(cause: unknown): string {
-  return cause instanceof Error ? cause.message : String(cause)
+/** 未知抛错归一（诊断行保 message 可读——诊断行仅承载 Error 形态抛出物） */
+function messageOf(cause: Error): string {
+  return cause.message
 }

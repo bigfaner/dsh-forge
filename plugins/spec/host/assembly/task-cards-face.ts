@@ -14,18 +14,20 @@
 
 import {
   queryForgeTaskCards,
-  type PluginEventEmit,
   type TaskCardsQueryInput,
 } from '@dsh-forge/lib-api/plugin-events'
+import type { TaskCard } from '@dsh-forge/lib-api/dto/forge'
+import { serialEmitOf } from '../serial-emit.js'
+import type { SpecHostContext } from '../faces.js'
 
 /** task-loop 容器任务卡查询窄面（forge/task-cards-query 应答的消费切片）。
- *  卡片形对 spec 域不透明（unknown[]——守卫只判非空，零字段消费）；undefined =
+ *  卡片形对 spec 域不透明（lib-api TaskCard 行——守卫只判非空，零字段消费）；undefined =
  *  查询面缺席/无应答/劣形（守卫按 service-absent fail-closed）。 */
 export interface ForgeTasksContainerCardsFace {
   listTasks(query: {
     readonly projectKey: string
     readonly slug: string
-  }): Promise<readonly unknown[] | undefined>
+  }): Promise<readonly TaskCard[] | undefined>
 }
 
 /**
@@ -33,19 +35,12 @@ export interface ForgeTasksContainerCardsFace {
  * ctx.serial 缺席（非 cordis 宿主）与无应答同口径 undefined 降级，不抛错不外泄。
  */
 export function taskCardsFaceOf(
-  ctx: unknown,
+  ctx: Pick<SpecHostContext, 'serial'>,
 ): () => ForgeTasksContainerCardsFace {
   return () => ({
     listTasks: (query) => {
-      const emit: PluginEventEmit = (event, payload) => {
-        const serial = (ctx as { serial?: unknown }).serial
-        if (typeof serial !== 'function') return undefined
-        return (serial as (e: string, p: unknown) => unknown).call(
-          ctx,
-          event,
-          payload,
-        )
-      }
+      const emit = serialEmitOf(ctx)
+      if (emit === undefined) return Promise.resolve(undefined)
       const input: TaskCardsQueryInput = {
         projectKey: query.projectKey,
         slug: query.slug,

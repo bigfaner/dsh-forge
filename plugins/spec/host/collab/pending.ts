@@ -1,17 +1,12 @@
 // 挂起意图的写入时点（spec-review-and-design「挂起」条 + 复用核销·回合边界）：
-// 与官方 plan 模式同构——无开启回合时立即写事件（applies = now）；
-// 有开启回合时只记挂起意图（applies = next-step），经 agent/pre-step 在
-// next() 返回接受且未中止后写入。回合边界取官方 agents 服务的
-// turnBoundaryOf(session).openTurnStartSeq（官方 dsh-plan-mode lib/index.js 同径）。
-//
-// 接口优先：本模块不直连官方服务，两处外部依赖以最小切片接口注入——
-//   - AgentsTurnBoundaryFace：官方 agents 消费切片（仅回合边界查询）；
-//   - ForgeSpecEventSink：会话日志写入切片（仅 append）。
-// 正式装配由 host/index.ts 后续任务把真实 agents 服务与会话接进来；
-// 单测替身仅在测试侧组合根替换这两个切片。
+// 与官方 plan 模式同构——无开启回合时立即写事件（applies = now）；有开启回合时只记
+// 挂起意图（applies = next-step），经 agent/pre-step 在 next() 返回接受且未中止后写入。
+// 回合边界取官方 agents 服务 turnBoundaryOf(session).openTurnStartSeq（官方 dsh-plan-mode
+// 同径）。接口优先：两处外部依赖以最小切片注入（AgentsTurnBoundaryFace / ForgeSpecEventSink），
+// 替身仅在测试侧组合根替换；本模块即 enter_spec / exit_spec 的写入时点等价入口。
 // 挂起意图为单槽 WeakMap，只在内存；后到的意图覆盖先前的。
-// 本模块即 enter_spec / exit_spec 的写入时点等价入口（工具文件由 4.1 交付，
-// 经本入口落事件）。
+import type { AgentRegistry } from '@deepseek-ai/dsh-agent'
+import type { Session } from '@deepseek-ai/dsh-session'
 import {
   FORGE_SPEC_EVENT_TYPE,
   handoffsOf,
@@ -20,10 +15,8 @@ import {
 } from './projection.js'
 import { hasOpenTurn } from './turn-open.js'
 
-/** 官方 agents 回合边界消费切片（官方 agents 服务：turnBoundaryOf → { openTurnStartSeq }）。 */
-export interface AgentsTurnBoundaryFace {
-  turnBoundaryOf(session: object): { readonly openTurnStartSeq: number | null }
-}
+/** 官方 agents 回合边界消费切片（官方 AgentRegistry.turnBoundaryOf 官方 Pick 投影）。 */
+export type AgentsTurnBoundaryFace = Pick<AgentRegistry, 'turnBoundaryOf'>
 
 /**
  * 会话日志写入消费切片：官方 session.append 的最小能力面。
@@ -32,7 +25,7 @@ export interface AgentsTurnBoundaryFace {
  */
 export interface ForgeSpecEventSink {
   append(
-    session: object,
+    session: Session,
     type: typeof FORGE_SPEC_EVENT_TYPE,
     data: ForgeSpecState,
   ): void
@@ -51,18 +44,23 @@ export const ERR_SPEC_STATE_UNAVAILABLE = 'ERR_SPEC_STATE_UNAVAILABLE'
 export const ERR_SPEC_SESSION_ABSENT = 'ERR_SPEC_SESSION_ABSENT'
 
 /**
+ * 官方问询失败消费面（官方 UserQuestionError 的 code 判别位消费切片——官方类不可
+ * instanceof 替身，替身经 Error + code 同形注入）。
+ */
+export type AskFailureCause = Error & { readonly code?: string }
+
+/**
  * 取消判别单点（roadmap-prompt-and-review-hint §二——协作状态模块唯一导出，
  * exit_spec 与 transition_spec 共用同一份，不得各写一份）：
  * 官方判别面（dsh-plan-mode exit_plan_mode:339 同径）：唯一取消码 = UserQuestionError
  * 的 code === "ASK_CANCELLED"（结构最小面按 code 属性判别，不绑官方类）。中止
  * （ASK_ABORTED——回合中止 / provider teardown）按官方 keep its own failure：不吞、上抛。
  */
-export function isAskCancelled(cause: unknown): boolean {
-  const code = (cause as { code?: unknown } | undefined)?.code
+export function isAskCancelled(cause: AskFailureCause): boolean {
+  const code = cause.code
   if (typeof code === 'string' && /ASK_CANCELLED/i.test(code)) return true
   // 旧径兜底：错误文本命中取消码（历史替身形态——无 code 属性的 Error）
-  const text =
-    cause instanceof Error ? `${cause.name} ${cause.message}` : String(cause)
+  const text = `${cause.name} ${cause.message}`
   return /ASK_CANCELLED/i.test(text)
 }
 
@@ -91,25 +89,25 @@ interface PendingIntent {
  * 写入后不再生效——由 flushPendingSpecIntent 比对现值判定）。
  */
 export class PendingSpecIntents {
-  private readonly intents = new WeakMap<object, PendingIntent>()
+  private readonly intents = new WeakMap<Session, PendingIntent>()
 
   set(
-    session: object,
+    session: Session,
     state: ForgeSpecState,
     handoffBaseline: number | undefined = undefined,
   ): void {
     this.intents.set(session, { state, handoffBaseline })
   }
 
-  get(session: object): ForgeSpecState | undefined {
+  get(session: Session): ForgeSpecState | undefined {
     return this.intents.get(session)?.state
   }
 
-  handoffBaselineOf(session: object): number | undefined {
+  handoffBaselineOf(session: Session): number | undefined {
     return this.intents.get(session)?.handoffBaseline
   }
 
-  delete(session: object): void {
+  delete(session: Session): void {
     this.intents.delete(session)
   }
 }
@@ -129,7 +127,7 @@ export interface SpecIntentDeps {
    * 会话日志折叠态读缝（flush 落盘前「不重复写」比对用——官方 plan 模式 onBoundary
    * 落盘前比对 loggedActive 同径）。缺席 / 现读抛错（投影未就绪）= 无法比对，按需追加。
    */
-  readonly loggedOf?: (session: object) => ForgeSpecState
+  readonly loggedOf?: (session: Session) => ForgeSpecState
   /**
    * 阶段查询缝（projection.ts 的 SpecStageLookup 复用——spec-stage-in-collab-event）：
    * 落盘时点现查锚 slug 的阶段，写入事件与「不重复写」比对都用现查值。
@@ -144,7 +142,7 @@ export interface SpecIntentDeps {
  */
 function turnBoundaryNow(
   deps: SpecIntentDeps,
-  session: object,
+  session: Session,
 ): { readonly openTurnStartSeq: number | null } {
   try {
     const face = deps.agentsOf?.()
@@ -180,7 +178,7 @@ export function stageOfNow(
  */
 export function recordSpecIntent(
   deps: SpecIntentDeps,
-  session: object,
+  session: Session,
   state: ForgeSpecState,
 ): { applies: SpecApplies } {
   const intent: ForgeSpecState = { active: state.active, slug: state.slug }
@@ -202,7 +200,7 @@ export function recordSpecIntent(
  */
 function handoffCountNow(
   deps: SpecIntentDeps,
-  session: object,
+  session: Session,
 ): number | undefined {
   try {
     const logged = deps.loggedOf?.(session)
@@ -234,7 +232,7 @@ function supersededByHandoff(
  */
 export function recordSpecExit(
   deps: SpecIntentDeps,
-  session: object,
+  session: Session,
 ): { applies: SpecApplies } {
   return recordSpecIntent(deps, session, { active: false, slug: null })
 }
@@ -250,7 +248,7 @@ export function recordSpecExit(
  */
 export function flushPendingSpecIntent(
   deps: SpecIntentDeps,
-  session: object,
+  session: Session,
 ): void {
   const pending = deps.pending.get(session)
   if (pending === undefined) return
@@ -284,7 +282,7 @@ export function flushPendingSpecIntent(
  */
 export function discardPendingSpecIntent(
   deps: SpecIntentDeps,
-  session: object,
+  session: Session,
 ): void {
   deps.pending.delete(session)
 }
@@ -297,7 +295,7 @@ export function discardPendingSpecIntent(
 export function createSpecPreStepListener(
   deps: SpecIntentDeps,
 ): (
-  input: { agent: { session: object }; signal: AbortSignal },
+  input: { agent: { session: Session }; signal: AbortSignal },
   next: () => Promise<{ kind: string }>,
 ) => Promise<{ kind: string }> {
   return async ({ agent, signal }, next) => {

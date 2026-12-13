@@ -1,4 +1,4 @@
-// ac-entries（plugin-spec-roadmaps 1.7，code-design §1 模块ⓐ / entities.md §2）——ac_json
+﻿// ac-entries（plugin-spec-roadmaps 1.7，code-design §1 模块ⓐ / entities.md §2）——ac_json
 // 条目结构校验单点：DDL 只保 json_valid 良构，结构归本函数（零 db import 纯逻辑）。
 // 五规则（entities.md §2）：① 顶层数组；② 逐项对象；③ id 非空字符串且数组内唯一（缺席
 // 时服务层生成——generateId 缝注入）；④ criterion 非空字符串；⑤ address（milestone 侧）
@@ -21,21 +21,22 @@ interface ParseAcEntriesOpts {
  * 违反任一规则 → ERR_SPEC_AC_INVALID（typed Error，禁 message 判据）。
  */
 export function parseAcEntries(
-  raw: unknown,
+  raw: readonly AcEntry[] | readonly JsonValue[] | undefined,
   opts: ParseAcEntriesOpts = {},
 ): AcEntry[] {
   if (!Array.isArray(raw)) {
     throw new SpecError('ERR_SPEC_AC_INVALID', 'ac_json 必须为数组', {
-      raw: raw as JsonValue,
+      raw,
     })
   }
   const generateId = opts.generateId ?? (() => crypto.randomUUID())
   const seenIds = new Set<string>()
-  return raw.map((item) => {
+  const rows: readonly (AcEntry | JsonValue)[] = raw
+  return rows.map((item) => {
     if (item === null || typeof item !== 'object' || Array.isArray(item)) {
       throw new SpecError('ERR_SPEC_AC_INVALID', 'AC 条目必须为对象', { item })
     }
-    const rec = item as Record<string, unknown>
+    const rec = item
     const id = rec.id === undefined ? generateId() : rec.id
     if (typeof id !== 'string' || !id.trim()) {
       throw new SpecError(

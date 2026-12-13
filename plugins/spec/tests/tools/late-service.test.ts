@@ -36,7 +36,7 @@ function makeLateAssembly() {
         return () => {}
       },
     },
-    reflect: { get: (name: string) => namedServices.get(name) },
+    get: (name: string) => namedServices.get(name),
   }
   const collab: CollabStateSource = {
     pending: new PendingSpecIntents(),

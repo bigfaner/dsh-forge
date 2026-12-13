@@ -38,6 +38,7 @@ import {
   type SpecStatusQuery,
 } from '../collab/sections.js'
 import { withFailureVariantSpec } from '@dsh-forge/lib-api/tools/tool-failure-spec'
+import type { Session } from '@deepseek-ai/dsh-session'
 import { sessionContextOf } from './faces.js'
 
 const TOOL = 'enter_spec'
@@ -95,7 +96,7 @@ type EnterSpecValue = InferValue<typeof ENTER_SPEC_OUTPUT_SPEC>
 /** enter_spec 依赖切片（装配方注入——投影读缝 + 写入时点单源 + spec 现查缝） */
 export interface EnterSpecDeps {
   /** 会话日志折叠态读缝（投影句柄 stateOf——与装配同一读法） */
-  readonly loggedOf: (session: object) => ForgeSpecState
+  readonly loggedOf: (session: Session) => ForgeSpecState
   /** 挂起/立即写入时点单源（sink + agents 回合边界 + 单槽 pending） */
   readonly intent: SpecIntentDeps
   /** spec 表现查缝（调用时点存在性校验；查不到返回 undefined） */

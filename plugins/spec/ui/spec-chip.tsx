@@ -1,4 +1,4 @@
-// SpecChip —— conversation.input.left 列表槽状态钮（forge-spec-command-ui）。
+﻿// SpecChip —— conversation.input.left 列表槽状态钮（forge-spec-command-ui）。
 // 与官方「计划」钮（@deepseek-ai/dsh-client-ui-plan PlanChip）同型：读会话
 // forgeSpec 投影的 wire 客户端视图（useProjection 为渲染器标准 kit prop），仅
 // 随协作状态 active 渲染、不读交接标记；结构 = 单一胶囊面，内含标签 `Spec`（纯展示，
@@ -28,7 +28,6 @@ export interface ForgeSpecView {
   readonly stage?: string | null
 }
 
-/** 退出指令回执数据面（ok 判读位——成功载荷与失败明细本组件零消费）。 */
 export interface SpecChipExitOutcome {
   readonly ok: boolean
 }

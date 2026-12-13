@@ -72,7 +72,7 @@ export class SpecRepo {
   getBySlug(projectKey: string, slug: string): SpecRow | undefined {
     const row = this.db
       .prepare<
-        unknown[],
+        [string],
         SpecRowDb
       >(`SELECT * FROM ${this.t.specs} WHERE project_key = ? AND slug = ?`)
       .get(projectKey, slug)
@@ -87,22 +87,21 @@ export class SpecRepo {
         ? [...statusFilter]
         : undefined
     if (statuses === undefined) {
-      return (
-        this.db
-          .prepare<
-            unknown[],
-            SpecRowDb
-          >(`SELECT * FROM ${this.t.specs} WHERE project_key = ? ORDER BY created_at, id`)
-          .all(projectKey) as SpecRowDb[]
-      ).map(toSpec)
+      return this.db
+        .prepare<
+          [string],
+          SpecRowDb
+        >(`SELECT * FROM ${this.t.specs} WHERE project_key = ? ORDER BY created_at, id`)
+        .all(projectKey)
+        .map(toSpec)
     }
     const placeholders = statuses.map(() => '?').join(', ')
     const rows = this.db
       .prepare<
-        unknown[],
+        [string],
         SpecRowDb
       >(`SELECT * FROM ${this.t.specs} WHERE project_key = ? AND spec_status IN (${placeholders}) ORDER BY created_at, id`)
-      .all(projectKey, ...statuses) as SpecRowDb[]
+      .all(projectKey, ...statuses)
     return rows.map(toSpec)
   }
 
@@ -111,7 +110,7 @@ export class SpecRepo {
   getById(id: string): SpecRow | undefined {
     const row = this.db
       .prepare<
-        unknown[],
+        [string],
         SpecRowDb
       >(`SELECT * FROM ${this.t.specs} WHERE id = ?`)
       .get(id)
@@ -194,7 +193,7 @@ export class SpecRepo {
   listGoalsBySpec(specId: string): GoalRow[] {
     const rows = this.db
       .prepare<
-        unknown[],
+        [string],
         {
           id: string
           spec_id: string
@@ -254,7 +253,7 @@ export class SpecRepo {
   listAcsByGoal(goalId: string): AcRow[] {
     const rows = this.db
       .prepare<
-        unknown[],
+        [string],
         {
           id: string
           goal_id: string
@@ -296,7 +295,7 @@ export class SpecRepo {
   findMilestoneId(specId: string): string | null {
     const row = this.db
       .prepare<
-        unknown[],
+        [string],
         { milestone_id: string | null }
       >(`SELECT milestone_id FROM ${this.t.specs} WHERE id = ?`)
       .get(specId)
@@ -310,7 +309,7 @@ export class SpecRepo {
     milestoneId: string,
   ): Array<{ id: string; slug: string; specStatus: SpecStatus }> {
     const rows = this.db
-      .prepare<unknown[], { id: string; slug: string; spec_status: string }>(
+      .prepare<[string], { id: string; slug: string; spec_status: string }>(
         `SELECT id, slug, spec_status FROM ${this.t.specs}
          WHERE milestone_id = ? AND milestone_id IS NOT NULL ORDER BY created_at, id`,
       )

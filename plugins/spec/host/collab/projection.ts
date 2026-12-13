@@ -1,4 +1,4 @@
-// 协作状态投影（spec-review-and-design「复用核销·会话投影」）：
+﻿// 协作状态投影（spec-review-and-design「复用核销·会话投影」）：
 // 官方 @deepseek-ai/dsh-session-projection 的 sessionProjections 服务为投影正门，
 // 官方 plan 模式 planProjectionDefinition 为形态先例——本模块只产出该定义：
 // 键 forgeSpec、stateVersion 3、summary: false（不进 Session summary）。
@@ -108,7 +108,7 @@ const forgeSpecViewSchema = z
 /** 官方 SessionEvent 消费切片（type + data，官方 plan 模式折叠同径）。 */
 export interface ForgeSpecEventSlice {
   readonly type: string
-  readonly data: unknown
+  readonly data: SessionEvent['data'] | undefined
 }
 
 /**
@@ -137,7 +137,7 @@ export function handoffsOf(state: ForgeSpecState): readonly string[] {
 /** forge/spec 事件：覆盖 active、slug、stage，交接标记集合原样带过去。 */
 function applyCollabEvent(
   state: ForgeSpecState,
-  data: unknown,
+  data: SessionEvent['data'] | undefined,
 ): ForgeSpecState {
   const payload = forgeSpecPayloadSchema.safeParse(data)
   if (!payload.success) return state
@@ -149,7 +149,7 @@ function applyCollabEvent(
 /** 交接事件：slug 并入集合（去重），active 置 false，锚不变。 */
 function applyHandoffEvent(
   state: ForgeSpecState,
-  data: unknown,
+  data: SessionEvent['data'] | undefined,
 ): ForgeSpecState {
   const payload = specHandoffPayloadSchema.safeParse(data)
   if (!payload.success) return state
@@ -221,14 +221,20 @@ export function createForgeSpecProjectionDefinition(stageOf?: SpecStageLookup) {
 export const forgeSpecProjectionDefinition =
   createForgeSpecProjectionDefinition()
 
+export type ForgeSpecProjectionDefinition = ReturnType<
+  typeof createForgeSpecProjectionDefinition
+>
+
 /** 官方 sessionProjections 消费切片：register(definition) → Promise-like 句柄。 */
 export interface SessionProjectionsFace {
-  register(definition: unknown): PromiseLike<ForgeSpecProjectionHandle>
+  register(
+    definition: ForgeSpecProjectionDefinition,
+  ): PromiseLike<ForgeSpecProjectionHandle>
 }
 
 /** 注册句柄消费切片：await 后按会话读投影状态（官方 handle.stateOf）。 */
 export interface ForgeSpecProjectionHandle {
-  stateOf(session: unknown): ForgeSpecState
+  stateOf(session: Session | undefined): ForgeSpecState
 }
 
 /**
@@ -249,6 +255,7 @@ export async function registerForgeSpecProjection(
 
 // ① merge-extensible：键合并进官方 SessionEventMap——宿主 append 调用点与客户端事件窄读
 // 即得类型。仅类型面（import type 随编译擦除，运行期零 import）。
+import type { Session, SessionEvent } from '@deepseek-ai/dsh-session'
 import type { SessionEventMap } from '@deepseek-ai/dsh-session/types'
 
 declare module '@deepseek-ai/dsh-session/types' {

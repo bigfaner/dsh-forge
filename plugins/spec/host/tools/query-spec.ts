@@ -13,6 +13,7 @@ import {
 } from '@deepseek-ai/dsh-tools'
 import { withFailureVariantSpec } from '@dsh-forge/lib-api/tools/tool-failure-spec'
 import type { ForgeToolServices } from '../domain/specs/tool-service.js'
+import type { TransitionRow } from '../db/row-types.js'
 import { requireSessionCwd } from './faces.js'
 import { bracketedSpec } from './status-labels.js'
 
@@ -49,7 +50,7 @@ interface QuerySpecResult {
   readonly spec: { readonly slug: string; readonly specStatus: string }
   readonly goalCount: number
   readonly goals?: readonly QuerySpecGoalEntry[]
-  readonly transitions?: readonly { readonly [key: string]: string }[]
+  readonly transitions?: readonly TransitionRow[]
   readonly doc?: { readonly relPath: string }
 }
 

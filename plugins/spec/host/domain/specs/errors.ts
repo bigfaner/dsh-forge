@@ -1,6 +1,7 @@
-// 域错误单源（plugin-spec 1.3，code-design §1②）——typed Error 码制（ERR_SPEC_*），
+﻿// 域错误单源（plugin-spec 1.3，code-design §1②）——typed Error 码制（ERR_SPEC_*），
 // 禁 message 字符串判据；SpecErrorDataMap = 逐码 details 载荷单一事实源（d.ts 逐码引用）。
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
+import type { AcEntry } from '../../db/row-types.js'
 
 export type SpecErrorCode =
   | 'ERR_SPEC_GOALS_EMPTY'
@@ -120,7 +121,10 @@ export interface SpecErrorDataMap {
     readonly anchor?: { readonly before?: string; readonly after?: string }
     readonly anchorId?: string
   }
-  ERR_SPEC_AC_INVALID: { readonly raw?: JsonValue; readonly item?: JsonValue }
+  ERR_SPEC_AC_INVALID: {
+    readonly raw?: readonly AcEntry[] | readonly JsonValue[]
+    readonly item?: AcEntry | JsonValue
+  }
   ERR_SPEC_AC_ADDRESS_UNKNOWN: { readonly missingIds?: readonly string[] }
   ERR_SPEC_CONFIRM_NOT_ACHIEVED: {
     readonly roadmapId?: string
@@ -147,6 +151,6 @@ export class SpecError<C extends SpecErrorCode = SpecErrorCode> extends Error {
   }
 }
 
-export function isSpecError(e: unknown): e is SpecError {
+export function isSpecError(e: Error): e is SpecError {
   return e instanceof SpecError
 }

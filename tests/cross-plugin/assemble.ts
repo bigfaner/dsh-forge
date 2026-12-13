@@ -96,6 +96,11 @@ type CtxFace = {
     p: unknown,
     config?: unknown,
   ) => Promise<unknown> & { dispose(): unknown }
+  /** cordis serial 发射面（官方 Context 混入——跨插件查询事件发射缝；泛型档宽松形） */
+  serial: <K extends string, A extends unknown[]>(
+    name: K,
+    ...args: A
+  ) => Promise<unknown>
   dispose?: () => Promise<void>
 }
 

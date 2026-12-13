@@ -1,4 +1,4 @@
-// spec 插件装配面（plugin-spec 1.8 提示段 + 1.4 域服务/工具族 cordis 注册）。
+﻿// spec 插件装配面（plugin-spec 1.8 提示段 + 1.4 域服务/工具族 cordis 注册）。
 // A1 自含形态：提示段注册恒在（段注册无条件、text 运行期按装配求值——同构
 // forge:doc-style 三先例）；presetBinding 注入判据由段 text 回调现求值承担
 // （核销报告 research/official-verification.md §3）。包本体零预设知识——
@@ -29,10 +29,9 @@ import {
   forgeProjectsIdentityOf,
   lazyWorktreesFace,
   registerSpecTypertRemotes,
-  type OfficialWorkspaceRegistryFace,
   type TypertAssemblyCtxFace,
 } from './assembly/typert-remotes.js'
-import { CORDIS_ROOT } from '@dsh-forge/lib-util'
+import { CORDIS_ROOT, rootCtxOf } from '@dsh-forge/lib-util'
 import {
   answerForgePluginPresenceQueries,
   declareDirKeysHandshake,
@@ -48,7 +47,6 @@ import {
   onSpecTiersQuery,
   type LoopStartedPayload,
   type RetroDonePayload,
-  type DirKeysEntryLocal,
   type DirKeysHandshakeDiagLine,
   type PluginEventEmit,
   type PluginEventOn,
@@ -71,7 +69,7 @@ import {
 import type { TransitionActor } from './db/row-types.js'
 import { SPEC_DIR_ENTRIES } from './forge-dir-entries.js'
 import { createForgeToolServices } from './domain/specs/tool-service.js'
-import type { SpecAssembleContext, SpecContextFace } from './faces.js'
+import type { SpecAssembleContext } from './faces.js'
 import {
   FORGE_PIPELINE_SECTION_NAME,
   FORGE_PIPELINE_SECTION_ORDER,
@@ -90,7 +88,6 @@ import {
   ERR_SPEC_STATE_UNAVAILABLE,
   PendingSpecIntents,
   createSpecPreStepListener,
-  type AgentsTurnBoundaryFace,
   type SpecIntentDeps,
 } from './collab/pending.js'
 import {
@@ -100,14 +97,19 @@ import {
   SPEC_STAGE_LABELS,
   type ForgeSpecProjectionHandle,
   type ForgeSpecState,
-  type SessionProjectionsFace,
   type SpecStageLookup,
 } from './collab/projection.js'
 import { createForgeSpecDefinition } from './commands/forge-spec.js'
 import { createEnterSpecTool } from './tools/enter-spec.js'
 import { createExitSpecTool } from './tools/exit-spec.js'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
-import type { SpecAskFace } from './faces.js'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import type { Session } from '@deepseek-ai/dsh-session'
+import type {
+  AssembleContext,
+  PromptPresentation,
+} from '@deepseek-ai/dsh-system-prompt'
+import type { SpecAskFace, SpecHostContext } from './faces.js'
 import type { SpecAnchorSnapshot } from './domain/specs/service.js'
 import type { SpecStatus } from './db/row-types.js'
 
@@ -133,41 +135,8 @@ interface SpecHostConfig extends SpecAssemblyConfig, SpecPluginConfig {
 
 /** cordis 插件装载形态（loader 只认 default 导出函数）。 */
 interface SpecCordisPlugin {
-  (ctx: SpecTypertAssemblyCtxFace, config?: SpecHostConfig): () => void
+  (ctx: SpecHostContext, config?: SpecHostConfig): () => void
   inject: readonly string[]
-}
-
-/** 插件 ctx 结构化消费面（真 Context 结构兼容——provide 具名服务 + 可选 emit/防御 get） */
-interface SpecPluginCtx {
-  /** 服务注册官方面（cordis reflect.provide——Service 基类同径） */
-  readonly reflect?: {
-    provide?(name: string, value?: unknown): unknown
-    get?(name: string): unknown
-  }
-  /** cordis 事件混入（diag/log 事件域诊断埋点；缺席 = console 兜底） */
-  readonly emit?: (event: string, payload: Record<string, unknown>) => void
-  /** 官方 dsh tools 注册缝（单装工具族注册正门——inject 名单显式声明的必要依赖，直取） */
-  readonly tools: {
-    register(definition: unknown): () => void
-    /** 按注册名取 tool 定义（官方 get(name, scope?)——未注册 = undefined；在场性现查用） */
-    get(name: string): unknown
-  }
-  /** 宿主事件总线订阅面（M1 事件监听挂点；缺席 = 监听通道降级跳过）——lib-api PluginEventOn 类型化形状（bug ddc4c3de） */
-  readonly on?: PluginEventOn | undefined
-  /** 宿主 effect 面（补偿监听 disposer 消费——cordis effect 契约，卸载级联摘除） */
-  readonly effect?: ((dispose: () => unknown) => unknown) | undefined
-}
-
-/**
- * Typert 装配链 ctx 类型化窄面（bug 0c2c543c——workspaceRegistry 必要依赖直取，
- * forgeProjectsIdentityOf 经 ForgeProjectsIdentityCtxFace 消费零强转；plugin/on 缝
- * 保位供既有防御读取；真 Context 结构兼容）。
- */
-interface SpecTypertAssemblyCtxFace extends SpecPluginCtx {
-  /** typert 遥控器注册缝（根 ctx plugin 注册——TypertAssemblyCtxFace plugin 同形） */
-  readonly plugin?: unknown
-  /** 官方 workspaceRegistry（identity 回落源——inject 硬声明，直取零强转） */
-  readonly workspaceRegistry: OfficialWorkspaceRegistryFace
 }
 
 /**
@@ -177,7 +146,7 @@ interface SpecTypertAssemblyCtxFace extends SpecPluginCtx {
  * 返回注销器——插件卸载级联摘除）。
  */
 export function registerSpecPromptSections(
-  ctx: Pick<SpecContextFace, 'systemPrompt'>,
+  ctx: Pick<SpecHostContext, 'systemPrompt'>,
   config: SpecPluginConfig = {},
   collabDeps?: SpecCollabSectionDeps,
 ): () => void {
@@ -220,7 +189,7 @@ function querySpecStatusBridge(
   try {
     const row = services.db.db
       .prepare<
-        unknown[],
+        [string],
         { spec_status: string }
       >(`SELECT spec_status FROM ${services.db.tables.specs} WHERE slug = ? ORDER BY updated_at DESC LIMIT 1`)
       .get(slug)
@@ -271,8 +240,6 @@ function specDirKeysDiag(
   line: DirKeysHandshakeDiagLine,
   diag: (line: string, level?: DiagLevel) => void,
 ): void {
-  const causeMessage = (cause: unknown): string =>
-    cause instanceof Error ? cause.message : String(cause)
   switch (line.kind) {
     case 'declared':
       diag(
@@ -288,7 +255,7 @@ function specDirKeysDiag(
       break
     case 'declare-fail':
       diag(
-        `[spec] 目录键声明广播失败（spec.dir / spec.dossier_dir 零生效零抛）：${causeMessage(line.cause)}`,
+        `[spec] 目录键声明广播失败（spec.dir / spec.dossier_dir 零生效零抛）：${line.cause instanceof Error ? line.cause.message : String(line.cause)}`,
         'warn',
       )
       break
@@ -300,7 +267,7 @@ function specDirKeysDiag(
       break
     case 'withdraw-fail':
       diag(
-        `[spec] 目录键撤回广播失败（消费方表内残留，重载收敛）：${causeMessage(line.cause)}`,
+        `[spec] 目录键撤回广播失败（消费方表内残留，重载收敛）：${line.cause instanceof Error ? line.cause.message : String(line.cause)}`,
         'warn',
       )
       break
@@ -318,13 +285,12 @@ function specDirKeysDiag(
  * 级联登记，撤回幂等一次）。
  */
 function declareSpecDirKeys(
-  ctx: unknown,
+  ctx: SpecHostContext,
   diag: (line: string, level?: DiagLevel) => void,
 ): () => void {
   return declareDirKeysHandshake({
     declarer: SPEC_PACKAGE_NAME,
-    // 活引用宽化（条目 resolve 泛型档 → DirKeysEntryLocal 松散档——进程内活引用）
-    entries: SPEC_DIR_ENTRIES as unknown as Record<string, DirKeysEntryLocal>,
+    entries: SPEC_DIR_ENTRIES,
     bus: ctx,
     diag: (line) => specDirKeysDiag(line, diag),
   })
@@ -340,8 +306,8 @@ const MERMAID_VALIDATE_TOOL_NAME = 'validate_mermaid'
  * validate_mermaid 工具在场性现查（官方 tools 面按名取用——每次调用期重求值零缓存，
  * AGENTS 1.6；必要依赖 tools 直取，未注册 = undefined）。
  */
-function mermaidToolPresentOf(ctx: unknown): boolean {
-  const tools = (ctx as SpecPluginCtx).tools
+function mermaidToolPresentOf(ctx: SpecHostContext): boolean {
+  const tools = ctx.tools
   return tools.get.call(tools, MERMAID_VALIDATE_TOOL_NAME) !== undefined
 }
 
@@ -350,7 +316,7 @@ function mermaidToolPresentOf(ctx: unknown): boolean {
  * 可观测 registered/degraded/pending；fail-soft 不阻载，诊断留痕分级分流）。
  */
 function registerSpecTypertFromCordis(
-  ctx: SpecTypertAssemblyCtxFace,
+  ctx: SpecHostContext,
   services: SpecAssembly,
   diag: (line: string, level?: DiagLevel) => void,
 ): void {
@@ -367,16 +333,13 @@ function registerSpecTypertFromCordis(
     })
   try {
     // 根 ctx 取法走符号键（bug 2801eeeb 同族复发——source.root 属性访问触发 cordis 1.1.0
-    // inject 门控；face 携符号键指向树根，typert-remotes 侧 rootCtxOf 同键消费）。
-    // 符号键无公开类型——经 unknown 快照承载既有 Record 强转（存量口径，bug 0c2c543c
-    // 只收必要依赖读取面）。
-    const rawCtx: unknown = ctx
-    const source = ctx as { plugin?: unknown }
-    const rootValue = (rawCtx as Record<PropertyKey, unknown>)[CORDIS_ROOT]
+    // inject 门控；lib rootCtxOf 全局符号键取法承担——face 携符号键指向树根，typert-remotes
+    // 侧 rootCtxOf 同键消费）。
+    const rootValue = rootCtxOf(ctx)
     const face: TypertAssemblyCtxFace = {
-      ...(rootValue !== undefined ? { [CORDIS_ROOT]: rootValue } : {}),
-      ...(typeof source.plugin === 'function'
-        ? { plugin: source.plugin as TypertAssemblyCtxFace['plugin'] }
+      [CORDIS_ROOT]: rootValue,
+      ...(typeof ctx.plugin === 'function'
+        ? { plugin: ctx.plugin as TypertAssemblyCtxFace['plugin'] }
         : {}),
     }
     const result = registerSpecTypertRemotes(face, {
@@ -411,12 +374,12 @@ function registerSpecTypertFromCordis(
  * （劣形即崩——官方服务漂移在装配期抛 TypeError）。
  */
 export function registerSpecToolFamily(
-  ctx: unknown,
+  ctx: SpecHostContext,
   services: SpecAssembly,
   diag: (line: string, level?: DiagLevel) => void,
   collab?: CollabStateSource,
 ): { dispose: () => void } {
-  const toolsFace = (ctx as SpecPluginCtx).tools
+  const toolsFace = ctx.tools
   const register = toolsFace.register.bind(toolsFace)
   const family = assembleSpecToolFamily({
     services,
@@ -484,11 +447,6 @@ export function registerSpecToolFamily(
   }
 }
 
-/** 官方 commands 缝消费子面（dsh-commands CommandRuntime.register——零上游 import，结构兼容） */
-interface SpecCommandsRegisterFace {
-  register(definition: unknown): () => void
-}
-
 /**
  * /forge-spec 指令注册挂接（roadmap-prompt-and-review-hint 1.4——运行期挂接照 task-loop
  * 的 /stop-dag-tasks 先例）：经 cordis 运行期 inject(['commands'], …) 生命周期缝挂接——
@@ -499,20 +457,13 @@ interface SpecCommandsRegisterFace {
  * 构建（挂起槽单例）。ctx.inject 缝整体缺席（非 cordis 宿主）= 同样降级零注册不阻载。
  */
 function registerForgeSpecCommand(
-  ctx: unknown,
+  ctx: SpecHostContext,
   collab: CollabStateSource,
   diag: (line: string, level?: DiagLevel) => void,
   stageOf?: SpecStageLookup,
 ): () => void {
   let disposeCommand: (() => void) | undefined
-  const inject = (
-    ctx as {
-      inject?: (
-        deps: readonly string[],
-        cb: (scope: { readonly commands?: SpecCommandsRegisterFace }) => void,
-      ) => unknown
-    }
-  ).inject
+  const inject = ctx.inject
   if (typeof inject !== 'function') {
     diag(
       '[spec] ctx.inject 缝缺席（非 cordis 宿主）——/forge-spec 指令零注册（降级不阻载）',
@@ -520,7 +471,7 @@ function registerForgeSpecCommand(
     )
     return () => {}
   }
-  inject.call(ctx, ['commands'], (scope) => {
+  inject(['commands'], (scope) => {
     const commands = scope.commands
     if (commands === undefined || typeof commands.register !== 'function') {
       diag(
@@ -580,12 +531,12 @@ function specStateUnavailableError(cause: string): Error {
  */
 export interface CollabStateSource {
   readonly pending: PendingSpecIntents
-  readonly stateOf: (session: object) => ForgeSpecState
-  readonly loggedOf: (session: object) => ForgeSpecState
+  readonly stateOf: (session: Session | undefined) => ForgeSpecState
+  readonly loggedOf: (session: Session) => ForgeSpecState
 }
 
 export function assembleCollabStateSource(
-  ctx: unknown,
+  ctx: SpecHostContext,
   diag: (line: string, level?: DiagLevel) => void,
   stageOf?: SpecStageLookup,
 ): CollabStateSource {
@@ -593,15 +544,13 @@ export function assembleCollabStateSource(
   let projection: ForgeSpecProjectionHandle | undefined
   let unavailableCause = '投影句柄尚未就绪'
   // sessionProjections 必要依赖直取（劣形即崩）；注册失败经 promise catch 留痕
-  const sessionProjections = (
-    ctx as { sessionProjections: SessionProjectionsFace }
-  ).sessionProjections
+  const sessionProjections = ctx.sessionProjections
   registerForgeSpecProjection(sessionProjections, stageOf)
     .then((handle) => {
       projection = handle
     })
-    .catch((cause: unknown) => {
-      unavailableCause = `投影注册失败：${cause instanceof Error ? cause.message : String(cause)}`
+    .catch((cause: Error) => {
+      unavailableCause = `投影注册失败：${cause.message}`
       diag(
         `[spec] forgeSpec 投影注册失败——enter_spec/exit_spec 将以 ERR_SPEC_STATE_UNAVAILABLE 拒绝：${unavailableCause}`,
         'error',
@@ -628,16 +577,15 @@ export function assembleCollabStateSource(
 }
 
 /**
- * userQuestions 提问通道缝防御读取（官方 exit_plan_mode 同径——ctx.reflect.get('userQuestions')，
- * 点分键合法径；ask 方法在场才注入，缺席 = exit_spec 走 ERR_SPEC_CONFIRM_UNAVAILABLE 分支）。
+ * userQuestions 提问通道现查缝（官方 exit_plan_mode 同径——cordis ctx.get('userQuestions')
+ * 类型化现查，官方 Context 服务登记；ask 方法在场才注入，缺席 = exit_spec 走
+ * ERR_SPEC_CONFIRM_UNAVAILABLE 分支）。
  */
-function userQuestionsFaceOf(ctx: unknown): SpecAskFace | undefined {
+function userQuestionsFaceOf(ctx: SpecHostContext): SpecAskFace | undefined {
   try {
-    const face = (ctx as SpecPluginCtx).reflect?.get?.('userQuestions') as
-      | { ask?: unknown }
-      | undefined
-    if (face !== undefined && face !== null && typeof face.ask === 'function') {
-      return face as unknown as SpecAskFace
+    const face = ctx.get?.('userQuestions')
+    if (face !== undefined && typeof face.ask === 'function') {
+      return face
     }
     return undefined
   } catch {
@@ -652,11 +600,11 @@ function userQuestionsFaceOf(ctx: unknown): SpecAskFace | undefined {
  * @returns 退订器（并入 unmount 收口）；挂接零生效时 undefined。
  */
 function registerSpecPreStepListener(
-  ctx: unknown,
+  ctx: SpecHostContext,
   intent: SpecIntentDeps,
   diag: (line: string, level?: DiagLevel) => void,
 ): (() => void) | undefined {
-  const on = (ctx as SpecPluginCtx).on
+  const on = ctx.on
   if (typeof on !== 'function') {
     diag(
       '[spec] ctx.on 缺席——agent/pre-step 挂接缺失：回合内挂起的意图不在边界写入、回合终止不丢弃（降级不阻载）',
@@ -665,10 +613,17 @@ function registerSpecPreStepListener(
     return undefined
   }
   try {
-    const listener = createSpecPreStepListener(intent) as (
-      ...args: unknown[]
-    ) => unknown
-    const off = on.call(ctx, 'agent/pre-step', listener)
+    const listener = createSpecPreStepListener(intent)
+    const off = on.call(
+      ctx,
+      'agent/pre-step',
+      // 官方 pre-step 派发实参 (input, next)——总线挂接面单载荷形经可选尾参逐位收窄
+      (payload, next?: Parameters<typeof listener>[1]) =>
+        listener(
+          payload as Parameters<typeof listener>[0],
+          next as Parameters<typeof listener>[1],
+        ),
+    )
     diag(
       '[spec] agent/pre-step 监听挂接完成（被接受边界写入挂起意图 + 回合终止丢弃残留）',
       'info',
@@ -693,11 +648,11 @@ function registerSpecPreStepListener(
  * @returns 注销器（并入 unmount 收口）；挂接零生效时 undefined。
  */
 function registerSpecTiersQueryListener(
-  ctx: unknown,
+  ctx: SpecHostContext,
   services: SpecAssembly,
   diag: (line: string, level?: DiagLevel) => void,
 ): (() => void) | undefined {
-  const on = (ctx as SpecPluginCtx).on
+  const on = ctx.on
   if (typeof on !== 'function') {
     diag(
       '[spec] ctx.on 缺席——forge/spec-tiers-query 监听挂接缺失：add_tasks 子集门按无人应答降级不拦（降级不阻载）',
@@ -708,10 +663,8 @@ function registerSpecTiersQueryListener(
   try {
     const dispose = onSpecTiersQuery(
       (event, handler) => {
-        const off = on.call(
-          ctx,
-          event,
-          handler as (...args: unknown[]) => unknown,
+        const off = on.call(ctx, event, (payload) =>
+          handler(payload as Parameters<typeof handler>[0]),
         )
         return typeof off === 'function' ? () => void off() : () => {}
       },
@@ -744,7 +697,7 @@ function registerSpecTiersQueryListener(
  * acSettlementsOf 走 forge/task-settlements-query 发射闭包现查，AGENTS 1.6）。
  */
 function forgeGoalVerbDepsOf(
-  ctx: unknown,
+  ctx: SpecHostContext,
   services: SpecAssembly,
   diag: (line: string, level?: DiagLevel) => void,
 ): GoalVerbDeps {
@@ -766,30 +719,19 @@ function forgeGoalVerbDepsOf(
  * 成员访问自然抛错，由告知事件监听体既有 catch 兜底留痕；导出供测试面断言抛错）。
  */
 export function writeSpecHandoffEvent(
-  ctx: unknown,
+  ctx: SpecHostContext,
   sessionId: string,
   slug: string,
   diag: (line: string, level?: DiagLevel) => void,
 ): void {
-  const agents = (ctx as { agents: { get(id: string): unknown } }).agents
-  const agent = agents.get(sessionId)
-  const session = (
-    agent as
-      | {
-          session?: {
-            header?: { origin?: unknown }
-            append?: (type: string, data: unknown) => unknown
-          }
-        }
-      | null
-      | undefined
-  )?.session
+  // agents 必要依赖直取（劣形即崩——卸载竞态窗口读到 undefined 时成员访问自然抛错，
+  // 由告知事件监听体既有 catch 兜底留痕；导出供测试面断言抛错）。
+  const agent = ctx.agents.get(SessionId(sessionId))
+  const session = agent?.session
   if (session === undefined) return
   if (session.header?.origin === 'subagent') return // 子代理会话不写交接
-  const append = session.append
-  if (typeof append !== 'function') return
   try {
-    append.call(session, SPEC_HANDOFF_EVENT_TYPE, {
+    session.append(SPEC_HANDOFF_EVENT_TYPE, {
       slug,
     } satisfies SpecHandoffEventPayload)
   } catch (cause) {
@@ -809,7 +751,7 @@ export function writeSpecHandoffEvent(
  * 改 null 零写不回拉，保证第 ③ 步 advanceGoalsIfDue 走通）留警告诊断，spec 状态不变。
  */
 function makeForgeNotifyHandler(
-  ctx: unknown,
+  ctx: SpecHostContext,
   services: SpecAssembly,
   diag: (line: string, level?: DiagLevel) => void,
 ): (payload: LoopStartedPayload | TaskSettledPayload) => Promise<void> {
@@ -838,7 +780,12 @@ function makeForgeNotifyHandler(
         ...(sessionId !== undefined ? { sessionId } : {}),
       })
     } catch (cause) {
-      if (isSpecError(cause) && cause.code === 'ERR_SPEC_NOT_FOUND') return
+      if (
+        cause instanceof Error &&
+        isSpecError(cause) &&
+        cause.code === 'ERR_SPEC_NOT_FOUND'
+      )
+        return
       diag(
         `[spec] forge 告知事件监听体异常（不向发射方抛，留痕）：${cause instanceof Error ? cause.message : String(cause)}`,
         'warn',
@@ -856,7 +803,7 @@ function makeForgeNotifyHandler(
  * confirm 确认依赖参数注入缝（缺省 = 事件确认动词；单元测试注入抛错桩——替身只落测试目录）。
  */
 export function makeRetroDoneAutoConfirmHandler(
-  ctx: unknown,
+  ctx: SpecHostContext,
   services: SpecAssembly,
   diag: (line: string, level?: DiagLevel) => void,
   confirm: (
@@ -872,7 +819,12 @@ export function makeRetroDoneAutoConfirmHandler(
         specSlug: payload.containerSlug,
       })
     } catch (cause) {
-      if (isSpecError(cause) && cause.code === 'ERR_SPEC_NOT_FOUND') return
+      if (
+        cause instanceof Error &&
+        isSpecError(cause) &&
+        cause.code === 'ERR_SPEC_NOT_FOUND'
+      )
+        return
       diag(
         `[spec] forge/retro-done 监听体异常（不向发射方抛，留痕）：${cause instanceof Error ? cause.message : String(cause)}`,
         'error',
@@ -888,19 +840,16 @@ export function makeRetroDoneAutoConfirmHandler(
  * 覆盖全部六处域写点而零改域函数；装饰发生在任何消费 repos 之前（同一对象引用共享）。
  */
 function decorateSpecTransitionedEmitter(
-  ctx: unknown,
+  ctx: SpecHostContext,
   services: SpecAssembly,
 ): void {
   const repo = services.db.repos.specs
   const inner = repo.updateStatus.bind(repo)
-  const rawEmit = (ctx as { emit?: unknown }).emit
+  // ctx.emit 可选（cordis 事件混入）——缺席时流转发射零生效（诚实降级）
+  const rawEmit = ctx.emit
   const emit: PluginEventEmit = (event, payload) =>
     typeof rawEmit === 'function'
-      ? (rawEmit as (e: string, p: unknown) => unknown).call(
-          ctx,
-          event,
-          payload,
-        )
+      ? rawEmit.call(ctx, event, payload)
       : undefined
   repo.updateStatus = (id: string, to: SpecStatus, updatedAt: string) => {
     const before = repo.getById(id)
@@ -928,13 +877,13 @@ function decorateSpecTransitionedEmitter(
  * @returns 注销器（并入 unmount 收口）；挂接零生效时 undefined。
  */
 export function registerForgeEventListeners(
-  ctx: unknown,
+  ctx: SpecHostContext,
   services: SpecAssembly,
   diag: (line: string, level?: DiagLevel) => void,
 ): (() => void) | undefined {
   // 流转发射装饰无条件安装（先于 on 缺席分支——任何形态下 updateStatus 写径都发事件）
   decorateSpecTransitionedEmitter(ctx, services)
-  const on = (ctx as SpecPluginCtx).on
+  const on = ctx.on
   if (typeof on !== 'function') {
     diag(
       '[spec] ctx.on 缺席——forge 告知事件监听挂接缺失：循环启动与结算不再触发 spec 开工/推进（降级不阻载，收敛条件见 spec 丢失处理表）',
@@ -944,11 +893,7 @@ export function registerForgeEventListeners(
   }
   try {
     const onFace: PluginEventOn = (event, handler) => {
-      const off = on.call(
-        ctx,
-        event,
-        handler as (...args: unknown[]) => unknown,
-      )
+      const off = on.call(ctx, event, handler)
       return typeof off === 'function' ? () => void off() : () => {}
     }
     const handle = makeForgeNotifyHandler(ctx, services, diag)
@@ -1005,7 +950,7 @@ export function registerForgeEventListeners(
  * 单例、回合边界现查缝与 sink 切片同构，全插件零第二份构建体）。
  */
 function createSpecIntentDeps(
-  ctx: unknown,
+  ctx: SpecHostContext,
   source: CollabStateSource,
   stageOf?: SpecStageLookup,
 ): SpecIntentDeps {
@@ -1014,15 +959,12 @@ function createSpecIntentDeps(
     // 会话由调用方（工具面 / 监听体入参 / 指令 invocation.agent.session）各自传递，无装配侧绑定态。
     sink: {
       append: (session, type, data) => {
-        ;(session as { append(type: string, data: unknown): void }).append(
-          type,
-          data,
-        )
+        session.append(type, data)
       },
     },
     // agents 必要依赖直取（调用期现查零缓存——AGENTS 1.6；缺席/抛错由消费侧
     // turnBoundaryNow 的既有 fail-soft 兜底为无开启回合）
-    agentsOf: () => (ctx as { agents: AgentsTurnBoundaryFace }).agents,
+    agentsOf: () => ctx.agents,
     pending: source.pending,
     loggedOf: source.loggedOf,
     // 阶段查询缝（spec-stage-in-collab-event）：落盘时点现查锚 slug 的阶段——
@@ -1049,12 +991,12 @@ function createSpecIntentDeps(
  * @returns 注册的两工具定义（测试面）与注销器（unmount 全撤回，含 pre-step 退订）。
  */
 export function registerCollabTools(
-  ctx: unknown,
+  ctx: SpecHostContext,
   services: SpecAssembly | undefined,
   diag: (line: string, level?: DiagLevel) => void,
   collab?: CollabStateSource,
 ): { dispose: () => void; tools: readonly ToolDefinition[] } {
-  const toolsFace = (ctx as SpecPluginCtx).tools
+  const toolsFace = ctx.tools
   const register = toolsFace.register.bind(toolsFace)
 
   // 协作状态单源：装配传入共享句柄槽（全插件单例）；独立调用（既有单测）就地自建。
@@ -1177,10 +1119,10 @@ export const SPEC_PACKAGE_NAME = '@dsh-forge/spec' as const
  * 摘除（cordis ctx.on 登记面）。
  */
 export function declareBuiltinExpertsRoot(
-  ctx: unknown,
+  ctx: Pick<SpecHostContext, 'on' | 'emit'>,
   diag: (line: string, level?: DiagLevel) => void,
 ): void {
-  const on = (ctx as SpecPluginCtx).on
+  const on = ctx.on
   const dir = bundledExpertsRoot()
   if (dir === undefined) {
     diag(
@@ -1189,7 +1131,7 @@ export function declareBuiltinExpertsRoot(
     )
     return
   }
-  const busEmit = (ctx as { emit?: unknown }).emit
+  const busEmit = ctx.emit
   if (typeof busEmit !== 'function') {
     diag(
       '[spec] ctx.emit 缺席——随包专家档案声明广播未发出（fail-soft 不阻载）',
@@ -1200,7 +1142,7 @@ export function declareBuiltinExpertsRoot(
   const declare = (phase: string): void => {
     try {
       emitForgeExpertRootDeclared(
-        (busEmit as (event: string, payload: unknown) => unknown).bind(ctx),
+        (event, payload) => busEmit.call(ctx, event, payload),
         { pluginName: SPEC_PACKAGE_NAME, dir },
       )
       diag(
@@ -1227,13 +1169,13 @@ export function declareBuiltinExpertsRoot(
 }
 
 const specCordisPlugin: SpecCordisPlugin = (
-  ctx: SpecTypertAssemblyCtxFace,
+  ctx: SpecHostContext,
   config: SpecHostConfig = {},
 ): (() => void) => {
   // INV-3 安装互斥 loud-fail 守卫（bug ef3e92ea）——任何装配副作用之前首查。
   // 守卫段同步完成（M2 在场问询双向）：先挂本件应答监听（按被问名字自证在场），
   // 再经 bail 问询 forge 裁决——全程不跨 await。
-  const presenceOn = (ctx as { readonly on?: PluginEventOn }).on
+  const presenceOn = ctx.on
   if (typeof presenceOn === 'function') {
     answerForgePluginPresenceQueries(presenceOn.bind(ctx), 'spec')
   }
@@ -1326,15 +1268,13 @@ const specCordisPlugin: SpecCordisPlugin = (
  * 只服务 spec-state 的 specsDir 单值，forge:pipeline 段 text 回调即终态零重渲染）。
  */
 function registerSpecPromptSectionsFromCordis(
-  ctx: unknown,
+  ctx: SpecHostContext,
   config: SpecPluginConfig,
   diag: (line: string, level?: DiagLevel) => void,
   collab: CollabStateSource,
   services?: SpecAssembly,
 ): () => void {
-  const systemPrompt = (
-    ctx as { systemPrompt: SpecContextFace['systemPrompt'] }
-  ).systemPrompt
+  const systemPrompt = ctx.systemPrompt
   const collabDeps: SpecCollabSectionDeps = {
     pending: collab.pending,
     stateOf: collab.stateOf,
@@ -1365,25 +1305,24 @@ function registerSpecPromptSectionsFromCordis(
  * 原样（成文位置行省略）+ warn 留痕（下游结果照常返回）。
  */
 async function renderPipelineDirsFromWaterfall(
-  ctx: unknown,
-  assembly: unknown,
-  context: unknown,
-  next: () => Promise<unknown>,
+  ctx: SpecHostContext,
+  assembly: PromptPresentation,
+  context: SpecAssembleContext | undefined,
+  next: () => Promise<PromptPresentation>,
   diag: (line: string, level?: DiagLevel) => void,
   collabDeps: SpecCollabSectionDeps,
-): Promise<unknown> {
+): Promise<PromptPresentation> {
   const result = await next()
   try {
-    const assembleContext = context as SpecAssembleContext | undefined
     const specsDir = await resolveSpecsDirOf(
       ctx,
-      sessionCwdOf(assembleContext),
+      sessionCwdOf(context),
       (line) => diag(line, 'warn'),
     )
     renderStageSectionInto(
       assembly as SpecStageAssemblyFace,
       collabDeps,
-      assembleContext,
+      context,
       specsDir,
     )
   } catch (cause) {
@@ -1397,11 +1336,11 @@ async function renderPipelineDirsFromWaterfall(
 
 /** spec-state 成文位置目录预渲染（官方 system-prompt/assemble waterfall 监听；返回退订器） */
 function registerPipelineDirsRender(
-  ctx: unknown,
+  ctx: SpecHostContext,
   diag: (line: string, level?: DiagLevel) => void,
   collabDeps: SpecCollabSectionDeps,
 ): () => void {
-  const on = (ctx as SpecPluginCtx).on
+  const on = ctx.on
   if (typeof on !== 'function') {
     diag(
       '[spec] 事件总线缺席——spec-state 成文位置目录零预渲染（状态段不出成文位置行，降级不阻载）',
@@ -1409,14 +1348,14 @@ function registerPipelineDirsRender(
     )
     return () => {}
   }
-  // 事件总线回调位按 (...args) 声明——官方 waterfall 实参 (assembly, context, next) 结构兼容
-  const listener = (...args: unknown[]): Promise<unknown> => {
-    const [assembly, context, next] = args as [
-      unknown,
-      unknown,
-      () => Promise<unknown>,
-    ]
-    return renderPipelineDirsFromWaterfall(
+  // 官方 waterfall 实参 (assembly, context, next)——'system-prompt/assemble' 官方
+  // Events 登记承担实参形状；总线挂接面（PluginEventOn 单载荷形）经实参逐位收窄。
+  const listener = (
+    assembly: PromptPresentation,
+    context: AssembleContext,
+    next: () => Promise<PromptPresentation>,
+  ): Promise<PromptPresentation> =>
+    renderPipelineDirsFromWaterfall(
       ctx,
       assembly,
       context,
@@ -1424,9 +1363,22 @@ function registerPipelineDirsRender(
       diag,
       collabDeps,
     )
-  }
   try {
-    const off = on.call(ctx, 'system-prompt/assemble', listener)
+    const off = on.call(
+      ctx,
+      'system-prompt/assemble',
+      // 官方 waterfall 派发实参 (assembly, context, next)——总线挂接面单载荷形经可选尾参逐位收窄
+      (
+        assembly,
+        context?: AssembleContext,
+        next?: () => Promise<PromptPresentation>,
+      ) =>
+        listener(
+          assembly as PromptPresentation,
+          context as AssembleContext,
+          next as () => Promise<PromptPresentation>,
+        ),
+    )
     return () => {
       if (typeof off === 'function') off()
     }

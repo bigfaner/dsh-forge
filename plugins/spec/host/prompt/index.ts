@@ -1,4 +1,4 @@
-// forge:pipeline 系统提示段（prompt-consolidation sp1a 收窄后的终态）：
+﻿// forge:pipeline 系统提示段（prompt-consolidation sp1a 收窄后的终态）：
 // 只剩主会话版 Spec 总纲——固定正文 = prompts/pipeline.md（构建期内联，md 为唯一正本），
 // 渲染仅做 XML 标签包裹（lib/api wrapXmlBlock）与运行期判据：presetBinding 注入判据
 // （缺省 = 无条件注入；有绑定 = 会话预设投影命中才注入，未命中空串过滤）+ 子会话装配
@@ -15,11 +15,12 @@ import { dirname } from 'node:path'
 import { normalizeFsPath } from '@dsh-forge/lib-path'
 import {
   queryForgeProjectPorts,
-  type PluginEventEmit,
   type ProjectPortsSnapshot,
 } from '@dsh-forge/lib-api/plugin-events'
 import { XML_TAGS } from '@dsh-forge/lib-api/xml-tags'
 import { wrapXmlBlock } from '@dsh-forge/lib-api/tools/wrap-xml-block'
+import { serialEmitOf } from '../serial-emit.js'
+import type { SpecHostContext } from '../faces.js'
 import type {
   SpecAssembleContext,
   SpecSessionEventFace,
@@ -55,19 +56,33 @@ export function sessionAgentPresetOf(
   if (typeof session?.snapshotEvents === 'function') {
     let events: readonly SpecSessionEventFace[]
     try {
-      events = session.snapshotEvents()
+      events = presetEventsOf(session)
     } catch {
       events = []
     }
     for (let i = events.length - 1; i >= 0; i--) {
       const event = events[i]
       if (event?.type !== 'agent-preset/selected') continue
-      const preset = (event.data as { agentPreset?: unknown } | undefined)
-        ?.agentPreset
-      return typeof preset === 'string' ? preset : undefined
+      const data = event.data
+      const preset =
+        typeof data === 'object' &&
+        data !== null &&
+        'agentPreset' in data &&
+        typeof data.agentPreset === 'string'
+          ? data.agentPreset
+          : undefined
+      return preset
     }
   }
   return session?.header?.agentPreset
+}
+
+/** 官方 Session 事件快照 → 预设选择事件消费面（type 判别位以运行期 string 消费——
+ * 'agent-preset/selected' 未收录于官方 SessionEventMap 词汇表，防御读取子面）。 */
+function presetEventsOf(
+  session: SpecSessionFace,
+): readonly SpecSessionEventFace[] {
+  return (session.snapshotEvents?.() ?? []) as readonly SpecSessionEventFace[]
 }
 
 /**
@@ -118,7 +133,7 @@ export function specPipelineSectionText(
  * 端口缺席/锚缺席 = undefined（成文位置行整行省略）；降级一律经 diag 留痕。
  */
 export async function resolveSpecsDirOf(
-  ctx: unknown,
+  ctx: SpecHostContext,
   cwd: string | undefined,
   diag?: (line: string) => void,
 ): Promise<string | undefined> {
@@ -129,53 +144,31 @@ export async function resolveSpecsDirOf(
   if (cwd === undefined) return fail('会话无工作区（session.header.cwd 缺席）')
   const ports = await portsOf(ctx)
   if (ports === undefined) return fail('project 端口查询无应答（缝缺席）')
-  const resolution = portFaceOf(
-    ports,
-    'forge.projectResolution',
-    'resolveProject',
-  )
+  const resolution = ports['forge.projectResolution']
   if (resolution === undefined) return fail('forge.projectResolution 缝缺席')
   try {
-    const resolved = await (
-      resolution.resolveProject as (
-        cwd: string,
-      ) => Promise<{ projectId?: unknown; isGit?: unknown } | null>
-    )(cwd)
+    const resolved = await resolution.resolveProject(cwd)
     // 归属解析（git 主树/worktree 归拢主项目）；非 git 工作区恒 null——退 forge.projects
     // 清单按工作区路径直配（forge_dirs 工具路由「db 行路径直配」腿同口径）
-    const byGit =
-      typeof resolved?.projectId === 'string' && resolved.isGit === true
-    const listed = byGit
-      ? undefined
-      : portFaceOf(ports, 'forge.projects', 'listProjects')
-    const rows =
-      listed === undefined
-        ? []
-        : await (
-            listed.listProjects as unknown as () => Promise<
-              readonly { id?: unknown; wsPath?: unknown }[]
-            >
-          ).call(listed)
+    const byGit = resolved?.isGit === true
+    const listed = byGit ? undefined : ports['forge.projects']
+    const rows = listed === undefined ? [] : await listed.listProjects()
     const direct = rows.find(
       (row) =>
         typeof row.wsPath === 'string' &&
         normalizeFsPath(row.wsPath) === normalizeFsPath(cwd),
     )
     const projectId = byGit
-      ? (resolved.projectId as string)
+      ? resolved?.projectId
       : typeof direct?.id === 'string'
         ? direct.id
         : undefined
     if (projectId === undefined) return fail(`工作区未归属项目（cwd=${cwd}）`)
-    const dirFacts = portFaceOf(ports, 'forge.dirFacts', 'listAnchors')
+    const dirFacts = ports['forge.dirFacts']
     if (dirFacts === undefined) {
       return fail('forge.dirFacts 缝缺席')
     }
-    const anchors = await (
-      dirFacts.listAnchors as (
-        projectId: string,
-      ) => Promise<readonly { dirKey: string; dir: string }[]>
-    )(projectId)
+    const anchors = await dirFacts.listAnchors(projectId)
     const probesDir = anchors.find(
       (anchor) => anchor.dirKey === 'project.probes_dir',
     )?.dir
@@ -195,20 +188,9 @@ export async function resolveSpecsDirOf(
   }
 }
 
-/** cordis serial 发射面现查（M2 查询缝——ctx.serial 防御读取绑定接收者；缺席/抛错 = undefined） */
-function serialEmitOf(ctx: unknown): PluginEventEmit | undefined {
-  try {
-    const serial = (ctx as { serial?: unknown }).serial
-    if (typeof serial === 'function') return serial.bind(ctx) as PluginEventEmit
-  } catch {
-    // inject 门拒（名单未声明环境）= 缺席
-  }
-  return undefined
-}
-
 /** project 端口快照现查（forge/project-ports-query serial——查询无应答/抛错 = undefined） */
 async function portsOf(
-  ctx: unknown,
+  ctx: SpecHostContext,
 ): Promise<ProjectPortsSnapshot | undefined> {
   try {
     const emit = serialEmitOf(ctx)
@@ -219,27 +201,10 @@ async function portsOf(
   }
 }
 
-/** 端口快照结构读取（端口键取 face + 方法在场校验——键缺席/劣形/非对象 = undefined） */
-function portFaceOf(
-  ports: ProjectPortsSnapshot,
-  seamKey: 'forge.projectResolution' | 'forge.projects' | 'forge.dirFacts',
-  method: string,
-): Record<string, unknown> | undefined {
-  try {
-    const face: unknown = ports[seamKey]
-    if (face === null || typeof face !== 'object') return undefined
-    if (typeof (face as Record<string, unknown>)[method] !== 'function')
-      return undefined
-    return face as Record<string, unknown>
-  } catch {
-    return undefined
-  }
-}
-
 /** 会话工作区根（官方 session.header.cwd——与 forge_dirs 工具路由同读取位；缺席 = undefined） */
 export function sessionCwdOf(
   context: SpecAssembleContext | undefined,
 ): string | undefined {
-  const cwd: unknown = context?.agent?.session?.header?.cwd
+  const cwd = context?.agent?.session?.header?.cwd
   return typeof cwd === 'string' && cwd !== '' ? cwd : undefined
 }

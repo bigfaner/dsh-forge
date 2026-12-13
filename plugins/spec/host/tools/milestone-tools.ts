@@ -16,6 +16,7 @@ import {
 import { withFailureVariantSpec } from '@dsh-forge/lib-api/tools/tool-failure-spec'
 import { ToolArgsError } from '@dsh-forge/lib-api/tools/args'
 import type { ObjectiveStatus } from '../db/row-types.js'
+import type { ObjectiveWrite } from '../domain/specs/objective-lifecycle.js'
 import {
   MILESTONE_STATES,
   OBJECTIVE_STATUSES,
@@ -350,7 +351,7 @@ export function createTransitionMilestoneTool(
         const v = value as {
           milestone: MilestoneView
           from_status: string
-          edgeWrites?: Array<{ [key: string]: string | number }>
+          edgeWrites?: ObjectiveWrite[]
         }
         return [
           ...formatOk(

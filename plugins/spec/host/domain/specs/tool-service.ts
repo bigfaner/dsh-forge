@@ -16,7 +16,9 @@ import type {
   SpecRow,
   SpecStatus,
   TransitionActor,
+  TransitionRow,
 } from '../../db/row-types.js'
+import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import { SPEC_STATUSES } from '../../db/row-types.js'
 import {
   projectAcsStates,
@@ -145,6 +147,17 @@ function requireSpec(
   return spec
 }
 
+/** querySpec goals 行开放面（wire 输出 schema additionalProperties:true 对应的行形状）。 */
+export interface QuerySpecGoalRow {
+  goalId: string
+  goalSeq: number
+  title: string
+  brief?: string
+  goalStatus: GoalRow['goalStatus']
+  acs?: Array<{ criterion: string; state: string }>
+  latestReview?: { verdict: string; gapNote?: string; createdAt: string }
+}
+
 export interface ForgeToolServices {
   // ── Roadmap 族 ──
   createRoadmap(i: {
@@ -152,14 +165,14 @@ export interface ForgeToolServices {
     slug: string
     title: string
     brief?: string
-    acEntries?: readonly unknown[]
+    acEntries?: readonly JsonValue[]
   }): RoadmapRow
   updateRoadmap(i: {
     cwd: string
     slug: string
     title?: string
     brief?: string
-    acEntries?: readonly unknown[]
+    acEntries?: readonly JsonValue[]
   }): RoadmapRow
   transitionRoadmap(i: {
     cwd: string
@@ -179,7 +192,7 @@ export interface ForgeToolServices {
     roadmapSlug: string
     title: string
     brief?: string
-    acEntries?: readonly unknown[]
+    acEntries?: readonly JsonValue[]
   }): MilestoneRow
   updateMilestone(i: {
     cwd: string
@@ -187,7 +200,7 @@ export interface ForgeToolServices {
     milestoneId: string
     title?: string
     brief?: string
-    acEntries?: readonly unknown[]
+    acEntries?: readonly JsonValue[]
   }): MilestoneRow
   moveMilestone(i: {
     cwd: string
@@ -267,8 +280,8 @@ export interface ForgeToolServices {
   }): Promise<{
     spec: SpecRow
     goalCount: number
-    goals?: Array<Record<string, unknown>>
-    transitions?: Array<Record<string, unknown>>
+    goals?: QuerySpecGoalRow[]
+    transitions?: TransitionRow[]
     doc?: { relPath: string }
   }>
   /** M3 六动词薄透传（createSpec/updateSpec 挂链扩展随服务层签名） */
@@ -312,7 +325,7 @@ export function createForgeToolServices(deps: ToolVerbDeps): ForgeToolServices {
     }).key
 
   function parseAc(
-    raw: readonly unknown[] | undefined,
+    raw: readonly JsonValue[] | undefined,
     allowAddress: boolean,
   ): AcEntry[] | undefined {
     if (raw === undefined) return undefined
@@ -658,14 +671,13 @@ export function createForgeToolServices(deps: ToolVerbDeps): ForgeToolServices {
 
       // 读动词零写点（bug 41632974）：querySpec 不携带 Goal 推进——推进只由写侧触发点
       // （transition_spec 尾部 / update_spec 族尾部 / task-loop 建卡与结算径）承担。
-      // Goals 现值直读（查询零写点——出参即库内现值）
+      // Goals 现值直读（查询零写点——出参即库内现值）；投影现算（include=acProjection
+      // 时一次 matchAcSettlements 全 spec 共享；缝缺席/抛错 = 全 AC no-task-data 降级
+      // ——diag 留痕不静默，与 M3 querySpec 判型同径）
       const goalsNow = deps.repos.specs.listGoalsBySpec(chain.spec.id)
       const acsByGoal = new Map(
         goalsNow.map((g) => [g.id, deps.repos.specs.listAcsByGoal(g.id)]),
       )
-
-      // 投影现算（include=acProjection 时一次 matchAcSettlements 全 spec 共享；缝缺席/
-      // 抛错 = 全 AC no-task-data 降级——diag 留痕不静默，与 M3 querySpec 判型同径）
       let projectionByCriterion:
         | Map<string, { state: string; unmatched?: true }>
         | undefined
@@ -684,8 +696,7 @@ export function createForgeToolServices(deps: ToolVerbDeps): ForgeToolServices {
             aggregate = await face.matchAcSettlements(projectKey, criteria, [
               chain.spec.slug,
             ])
-            // M1 事件化：face 恒在场，降级信号 = 聚合 undefined（serial 事件无应答——
-            // 提供方缺席/监听方抛错降级，queryForgeTaskSettlements 统一口径）
+            // M1 事件化：face 恒在场，降级信号 = 聚合 undefined（serial 无应答——提供方缺席/监听方抛错降级，统一口径）
             if (aggregate === undefined) degradedBy = 'absent'
           }
         } catch {
@@ -728,7 +739,7 @@ export function createForgeToolServices(deps: ToolVerbDeps): ForgeToolServices {
 
       const goals = goalsNow.map((goal) => {
         const acs = acsByGoal.get(goal.id) ?? []
-        const entry: Record<string, unknown> = {
+        const entry: QuerySpecGoalRow = {
           goalId: goal.id,
           goalSeq: goal.sortKey,
           title: goal.title,
@@ -736,7 +747,7 @@ export function createForgeToolServices(deps: ToolVerbDeps): ForgeToolServices {
           goalStatus: goal.goalStatus,
         }
         if (wantProjection) {
-          entry['acs'] = acs.map((ac) => ({
+          entry.acs = acs.map((ac) => ({
             criterion: ac.criterion,
             state:
               projectionByCriterion?.get(ac.criterion)?.state ?? 'no-task-data',
@@ -745,7 +756,7 @@ export function createForgeToolServices(deps: ToolVerbDeps): ForgeToolServices {
         if (wantReviews) {
           const latest = deps.repos.reviews.latestByEntity('goal', goal.id)
           if (latest !== undefined) {
-            entry['latestReview'] = {
+            entry.latestReview = {
               verdict: latest.verdict,
               ...(latest.gapNote !== null ? { gapNote: latest.gapNote } : {}),
               createdAt: latest.createdAt,
@@ -764,9 +775,7 @@ export function createForgeToolServices(deps: ToolVerbDeps): ForgeToolServices {
           ? {
               transitions: deps.repos.transitions
                 .listBySpec(chain.spec.id)
-                .slice(-TRANSITION_TAIL) as unknown as Array<
-                Record<string, unknown>
-              >,
+                .slice(-TRANSITION_TAIL),
             }
           : {}),
         ...(doc !== undefined ? { doc: { relPath: doc.relPath } } : {}),

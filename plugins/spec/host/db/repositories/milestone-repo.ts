@@ -1,4 +1,4 @@
-// milestone-repo（plugin-spec-roadmaps 1.4，code-design §6）——spec_milestones DAO 单源：
+﻿// milestone-repo（plugin-spec-roadmaps 1.4，code-design §6）——spec_milestones DAO 单源：
 // insertMilestone（seq 链内 max+1 赋序 + roadmap 终态守卫——settlement-repo nextSeq 同径）/
 // updateFields / reassignSeq（重排两步法：全量临时负值区 → 目标值，避开 uq_spec_milestones_order，
 // 调用方事务闭包内两步同事务）/ listByRoadmap（uq 前缀 seq 序）/ findById。
@@ -46,7 +46,7 @@ export class MilestoneRepo {
   insertMilestone(row: MilestoneInsert): MilestoneRow {
     const roadmap = this.db
       .prepare<
-        unknown[],
+        [string],
         { roadmap_status: string }
       >(`SELECT roadmap_status FROM ${this.t.roadmaps} WHERE id = ?`)
       .get(row.roadmapId)
@@ -68,7 +68,7 @@ export class MilestoneRepo {
     }
     const seqRow = this.db
       .prepare<
-        unknown[],
+        [string],
         { n: number }
       >(`SELECT COALESCE(MAX(seq), 0) + 1 AS n FROM ${this.t.milestones} WHERE roadmap_id = ?`)
       .get(row.roadmapId)
@@ -140,7 +140,7 @@ export class MilestoneRepo {
   listByRoadmap(roadmapId: string): MilestoneRow[] {
     const rows = this.db
       .prepare<
-        unknown[],
+        [string],
         MilestoneRowDb
       >(`SELECT * FROM ${this.t.milestones} WHERE roadmap_id = ? ORDER BY seq`)
       .all(roadmapId)
@@ -150,7 +150,7 @@ export class MilestoneRepo {
   findById(id: string): MilestoneRow | undefined {
     const row = this.db
       .prepare<
-        unknown[],
+        [string],
         MilestoneRowDb
       >(`SELECT * FROM ${this.t.milestones} WHERE id = ?`)
       .get(id)

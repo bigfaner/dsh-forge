@@ -12,7 +12,9 @@
 // 未作答是正常结果而非异常：ask 函数返回「next | 未作答」判别联合，由工具面决定不流转
 // 与原话回传。取消判别不落本模块（官方 ASK_CANCELLED → exec.concludeTurn() 收束回合，
 // 与 exit_spec 同码，归 transition_spec 工具面）；ask 抛错原样上抛。
+import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { InferValue } from '@deepseek-ai/dsh-tools'
+import type { AskUserQuestionAnswer } from '@deepseek-ai/dsh-user-questions'
 import type { SpecAskFace, SpecAskQuestion } from '../faces.js'
 
 /** 题干占位（程序内 spec 查询填入——不接受工具入参）。 */
@@ -340,7 +342,7 @@ interface StageQuestionDeps {
 
 interface StageAskContext {
   readonly slug: string
-  readonly agent?: unknown
+  readonly agent?: Agent
   readonly signal?: AbortSignal
 }
 
@@ -359,7 +361,7 @@ export interface StageUnanswered {
 export type StageQuestionOutcome<T> = T | StageUnanswered
 
 export function isStageUnanswered<T>(
-  outcome: StageQuestionOutcome<T> | unknown,
+  outcome: StageQuestionOutcome<T>,
 ): outcome is StageUnanswered {
   return (
     typeof outcome === 'object' && outcome !== null && 'unanswered' in outcome
@@ -380,22 +382,13 @@ type AnswerShape =
       readonly text: string
     }
 
-/** 应答回读：本问询条目 → 应答形态（selected 非字符串项与空 custom 一律视同无）。 */
-function answerShapeOf(answer: unknown, id: string): AnswerShape {
-  const item = (
-    answer as
-      | {
-          answers?: readonly {
-            id?: unknown
-            selected?: unknown
-            custom?: unknown
-          }[]
-        }
-      | undefined
-  )?.answers?.find((entry) => entry?.id === id)
-  const labels: readonly string[] = Array.isArray(item?.selected)
-    ? item.selected.filter((s): s is string => typeof s === 'string')
-    : []
+/** 应答回读：本问询条目 → 应答形态（空 custom 视同无）。 */
+function answerShapeOf(
+  answer: AskUserQuestionAnswer | undefined,
+  id: string,
+): AnswerShape {
+  const item = answer?.answers.find((entry) => entry.id === id)
+  const labels: readonly string[] = item?.selected ?? []
   const text =
     typeof item?.custom === 'string' && item.custom !== ''
       ? item.custom
@@ -419,7 +412,7 @@ interface MultiChoice {
  * 只有文字 = 未作答（带回原话）；勾选加文字官方弹框不会产出，出现即 fail-loud。
  */
 function settleSingleChoice(
-  answer: unknown,
+  answer: AskUserQuestionAnswer | undefined,
   id: string,
 ): { readonly choice: string } | StageUnanswered {
   const shape = answerShapeOf(answer, id)
@@ -446,7 +439,7 @@ function settleSingleChoice(
 
 /** 多选题收束：跳过 = 未作答；其余按勾选 + 原话带回（归属由调用方按题型映射）。 */
 function settleMultiChoice(
-  answer: unknown,
+  answer: AskUserQuestionAnswer | undefined,
   id: string,
 ): MultiChoice | StageUnanswered {
   const shape = answerShapeOf(answer, id)

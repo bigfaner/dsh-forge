@@ -1,4 +1,4 @@
-// transitions-repo（plugin-spec 1.3 → v2 统一台账，plugin-spec-roadmaps 1.4）——
+﻿// transitions-repo（plugin-spec 1.3 → v2 统一台账，plugin-spec-roadmaps 1.4）——
 // spec_transitions append-only 台账 DAO：唯一写径 appendTransition（四级统一——
 // entity_kind/entity_id）+ listByEntity（idx_spec_trans_entity 前缀序）+ collectByGroup
 // （分组归集：调用方父链解析出 (kind,id) 集 → 逐 kind 索引序出 → 应用层归并）。
@@ -57,7 +57,7 @@ export class TransitionsRepo {
   ): EntityTransitionRow[] {
     const rows = this.db
       .prepare<
-        unknown[],
+        [string],
         TransitionRowDb
       >(`SELECT * FROM ${this.t.transitions} WHERE entity_kind = ? AND entity_id = ? ORDER BY created_at, id`)
       .all(entityKind, entityId)
@@ -79,7 +79,7 @@ export class TransitionsRepo {
     entries: ReadonlyArray<{ entityKind: EntityKind; entityId: string }>,
   ): Map<string, EntityTransitionRow[]> {
     const grouped = new Map<string, EntityTransitionRow[]>()
-    const stmt = this.db.prepare<unknown[], TransitionRowDb>(
+    const stmt = this.db.prepare<[string], TransitionRowDb>(
       `SELECT * FROM ${this.t.transitions} WHERE entity_kind = ? AND entity_id = ? ORDER BY created_at, id`,
     )
     for (const e of entries) {

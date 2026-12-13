@@ -30,6 +30,7 @@ import {
   SPEC_STATE_UNLINKED_MD,
 } from '../prompt/prompts.js'
 import type { SpecAssembleContext, SpecPromptSection } from '../faces.js'
+import type { Session } from '@deepseek-ai/dsh-session'
 import {
   SPEC_STAGE_LABELS,
   handoffsOf,
@@ -140,7 +141,7 @@ export interface SpecCollabSectionDeps {
   /** 单槽挂起意图存储（挂起意图优先读法的内存侧）。 */
   readonly pending: PendingSpecIntents
   /** 投影折叠态读取缝（await 后的就绪句柄 stateOf 同签名）。 */
-  readonly stateOf: (session: object) => ForgeSpecState
+  readonly stateOf: (session: Session | undefined) => ForgeSpecState
   /** spec 表查询缝（每步现查零缓存——待验收告知按交接标记逐个取当前状态）。 */
   readonly querySpec: SpecStatusQuery
   /** 状态段头查询缝（每步现查零缓存——状态段按锚取状态 / 挂链 / 进入时间）。 */
@@ -498,8 +499,8 @@ function specStageSectionText(
   // 7.3 常驻段瘦身：子会话装配路径段名清单不含协作两段——text 恒空串，
   // 官方 system-prompt 对空串 section 整体过滤（判据单点 isSubagentAssembly）。
   if (isSubagentAssembly(context)) return ''
-  const session = context?.agent?.session as object | undefined
-  const logged = deps.stateOf(session ?? {})
+  const session = context?.agent?.session
+  const logged = deps.stateOf(session)
   const pending = session !== undefined ? deps.pending.get(session) : undefined
   const state = effectiveState(pending ?? null, logged)
   // 会话 cwd 供 spec 归属键派生（与 forge_dirs 工具路由同一读取位 session.header.cwd）
@@ -575,8 +576,8 @@ export function makeSpecCollabSection(
       // 7.3 常驻段瘦身：子会话装配路径段名清单不含协作两段——text 恒空串，
       // 官方 system-prompt 对空串 section 整体过滤（判据单点 isSubagentAssembly）。
       if (isSubagentAssembly(context)) return ''
-      const session = context?.agent?.session as object | undefined
-      const logged = deps.stateOf(session ?? {})
+      const session = context?.agent?.session
+      const logged = deps.stateOf(session)
       const pending =
         session !== undefined ? deps.pending.get(session) : undefined
       const state = effectiveState(pending ?? null, logged)

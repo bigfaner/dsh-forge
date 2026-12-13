@@ -18,6 +18,7 @@ import {
   normalizeTiers,
 } from '@dsh-forge/lib-api/delivery-tiers'
 import type { SpecStatus as ApiSpecStatus } from '@dsh-forge/lib-api/plugin-events'
+import type { TaskCard } from '@dsh-forge/lib-api/dto/forge'
 import type { DocsRepoFace } from '../../db/repositories/docs-repo.js'
 import type { MilestoneRepo } from '../../db/repositories/milestone-repo.js'
 import type { RoadmapRepo } from '../../db/repositories/roadmap-repo.js'
@@ -420,7 +421,7 @@ export function createForgeSpecsService(deps: SpecVerbDeps): ForgeSpecsService {
     if (face === undefined) {
       rejectTaskCards(projectKey, slug, 'service-absent')
     }
-    let cards: readonly unknown[] | undefined
+    let cards: readonly TaskCard[] | undefined
     try {
       cards = await face.listTasks({ projectKey, slug })
     } catch (cause) {

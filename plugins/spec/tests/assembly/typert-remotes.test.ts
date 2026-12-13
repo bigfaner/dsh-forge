@@ -925,17 +925,17 @@ describe('族缺席降级（specs 服务缝 typed unavailable）', () => {
 })
 
 describe('forgeProjectsIdentityOf（identity 双源缝：forge.projects 点分缝正源 + workspaceRegistry 回落——bug ac27ab1a / recurrence b990aa94）', () => {
-  /** 官方 workspaceRegistry 消费窄面替身（get 窄面——可注入命中/缺席/抛错三态） */
+  /** 官方 workspaceRegistry 消费窄面替身（get 官方同步窄面——可注入命中/缺席/抛错三态） */
   function registryFace(
     rows: Record<string, { path: string }> = {},
     opts: { throwOnGet?: boolean } = {},
   ): {
-    get: (id: string) => Promise<{ path: string } | undefined>
+    get: (id: string) => { path: string } | undefined
     getCalls: () => number
   } {
     let calls = 0
     return {
-      get: async (id: string) => {
+      get: (id: string) => {
         calls += 1
         if (opts.throwOnGet === true) throw new Error('registry boom')
         return rows[id]

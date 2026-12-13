@@ -63,7 +63,7 @@ function foldedStateOf(session: object): ForgeSpecState {
   )
 }
 
-/** 测试侧组合根：cordis ctx 桩（reflect.get 供给 userQuestions 提问通道替身） */
+/** 测试侧组合根：cordis ctx 桩（ctx.get 现查供给 userQuestions 提问通道替身） */
 function assemblyStub(askFace: unknown) {
   const registered: ToolDefinition[] = []
   const ctx: Record<string, unknown> = {
@@ -83,10 +83,8 @@ function assemblyStub(askFace: unknown) {
     sessionProjections: {
       register: async () => ({ stateOf: foldedStateOf }),
     },
-    reflect: {
-      provide: () => () => {},
-      get: (name: string) => (name === 'userQuestions' ? askFace : undefined),
-    },
+    reflect: { provide: () => () => {} },
+    get: (name: string) => (name === 'userQuestions' ? askFace : undefined),
     emit: () => {},
   }
   return { ctx, registered }

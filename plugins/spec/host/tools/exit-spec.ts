@@ -1,4 +1,4 @@
-// exit_spec tool（spec-review-and-design 5.1）——退出 Spec 状态的用户显式出口：
+﻿// exit_spec tool（spec-review-and-design 5.1）——退出 Spec 状态的用户显式出口：
 // 只有可选入参 user_granted（声明式豁免——用户已在消息中明确要求退出时跳过确认弹框，
 // 与官方 dsh-plan-mode exit_plan_mode 同型）。「是否处于 Spec 状态」一律经 effectiveState
 // 叠加读判定（挂起意图优先，否则投影折叠态——与装配提示词段同一读法，不得自造第二份）。
@@ -22,10 +22,13 @@ import { effectiveState } from '../collab/effective-state.js'
 import {
   ERR_SPEC_SESSION_ABSENT,
   isAskCancelled,
+  type AskFailureCause,
   recordSpecExit,
   type SpecIntentDeps,
 } from '../collab/pending.js'
 import type { ForgeSpecState } from '../collab/projection.js'
+import type { Session } from '@deepseek-ai/dsh-session'
+import type { AskUserQuestionAnswer } from '@deepseek-ai/dsh-user-questions'
 import type { SpecAskFace } from '../faces.js'
 import type { DiagLevel } from '@dsh-forge/lib-diag'
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
@@ -78,25 +81,21 @@ type ExitSpecValue = InferValue<typeof EXIT_SPEC_OUTPUT_SCHEMA>
 /** 取消判别：Spec 状态模块单点导出（collab/pending isAskCancelled——与 transition_spec 共用一份） */
 
 /** 确认应答回读（answers 内本问询条目的 selected——单选收束） */
-function selectedLabelsOf(answer: unknown): readonly string[] {
-  const item = (
-    answer as
-      | { answers?: readonly { id?: unknown; selected?: unknown }[] }
-      | undefined
-  )?.answers?.find((entry) => entry?.id === CONFIRM_QUESTION_ID)
-  return Array.isArray(item?.selected)
-    ? item.selected.filter((s): s is string => typeof s === 'string')
-    : []
+function selectedLabelsOf(
+  answer: AskUserQuestionAnswer | undefined,
+): readonly string[] {
+  const item = answer?.answers.find((entry) => entry.id === CONFIRM_QUESTION_ID)
+  return item?.selected ?? []
 }
 
 /** 自由输入回读：answers 内本问询条目的 custom（只打字未点选时的用户原话；无 = undefined） */
-function customTextOf(answer: unknown): string | undefined {
-  const custom = (
-    answer as
-      | { answers?: readonly { id?: unknown; custom?: unknown }[] }
-      | undefined
-  )?.answers?.find((entry) => entry?.id === CONFIRM_QUESTION_ID)?.custom
-  return typeof custom === 'string' && custom !== '' ? custom : undefined
+function customTextOf(
+  answer: AskUserQuestionAnswer | undefined,
+): string | undefined {
+  const custom = answer?.answers.find(
+    (entry) => entry.id === CONFIRM_QUESTION_ID,
+  )?.custom
+  return custom !== undefined && custom !== '' ? custom : undefined
 }
 
 /** 取消/跳过收束（官方 exit_plan_mode concludeTurn 面）：缺席时 warn 留痕不静默（AGENTS §7） */
@@ -104,11 +103,9 @@ function concludeTurnOrWarn(
   exec: ToolRunContext,
   diag: ((line: string, level?: DiagLevel) => void) | undefined,
 ): void {
-  const conclude = (exec as { concludeTurn?: () => void }).concludeTurn
-  if (typeof conclude === 'function') {
-    conclude.call(exec)
+  if (typeof exec.concludeTurn === 'function') {
+    exec.concludeTurn()
   } else {
-    // 官方 exit_plan_mode concludeTurn 面——缺席时不静默吞：经诊断面 warn 留痕（AGENTS §7 fail-soft 必留痕）
     diag?.(
       `[spec] exit_spec 取消判别命中但 exec.concludeTurn 缺席——回合未收束，确认面板已取消（零事件写入）`,
       'warn',
@@ -119,7 +116,7 @@ function concludeTurnOrWarn(
 /** exit_spec 依赖切片（装配方注入——投影读缝 + 写入时点单源 + 可选提问通道） */
 export interface ExitSpecDeps {
   /** 会话日志折叠态读缝（投影句柄 stateOf——与装配同一读法） */
-  readonly loggedOf: (session: object) => ForgeSpecState
+  readonly loggedOf: (session: Session) => ForgeSpecState
   /** 挂起/立即写入时点单源（sink + agents 回合边界 + 单槽 pending） */
   readonly intent: SpecIntentDeps
   /**
@@ -209,7 +206,7 @@ export function createExitSpecTool(deps: ExitSpecDeps): ToolDefinition {
               `${ERR_CONFIRM_UNAVAILABLE}: 确认通道不可用——请用户在消息中明确下令退出 Spec 状态后重试（届时可声明 user_granted）。`,
             )
           }
-          let answer: unknown
+          let answer: AskUserQuestionAnswer | undefined
           try {
             answer = await ask.ask({
               questions: [
@@ -233,7 +230,7 @@ export function createExitSpecTool(deps: ExitSpecDeps): ToolDefinition {
             })
           } catch (cause) {
             // 用户取消（关闭面板）= exec.concludeTurn() 结束回合交还用户，不写入事件（官方 exit_plan_mode 同型）
-            if (isAskCancelled(cause)) {
+            if (isAskCancelled(cause as AskFailureCause)) {
               concludeTurnOrWarn(exec, deps.diag)
               return { ok: true, active: true, exited: false }
             }

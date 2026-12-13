@@ -1,4 +1,4 @@
-// host/assembly · tool-family.ts —— 单装工具族装配（plugin-spec 1.4 → 1.8）：
+﻿// host/assembly · tool-family.ts —— 单装工具族装配（plugin-spec 1.4 → 1.8）：
 // 22 动词 tool 定义组装 + AC 投影现查缝绑定 + 1.8 工具组合根接线。定位 = 装配缝合零域
 // 逻辑：M3 六动词消费 forgeSpecs 服务（域逻辑单一事实源）；1.8 十六动词消费 tool-service
 // 组合根（cwd 派生 + 寻径单源——roadmapSlug + milestoneId / specSlug + goalSeq）；投影缝
@@ -7,9 +7,10 @@
 import { needsDesignStage } from '@dsh-forge/lib-api/delivery-tiers'
 import {
   queryForgeTaskSettlements,
-  type PluginEventEmit,
   type TaskSettlementsQueryInput,
 } from '@dsh-forge/lib-api/plugin-events'
+import { serialEmitOf } from '../serial-emit.js'
+import type { SpecHostContext } from '../faces.js'
 import type { DiagLevel } from '@dsh-forge/lib-diag'
 import type { PendingSpecIntents, SpecIntentDeps } from '../collab/pending.js'
 import type { ForgeSpecState } from '../collab/projection.js'
@@ -18,12 +19,13 @@ import type { SpecAssembly } from './default-assembly.js'
 import type { AcSettlementsFace } from '../tools/projection.js'
 import { createForgeToolServices } from '../domain/specs/tool-service.js'
 import { createSpecTools, type SpecToolDeps } from '../tools/index.js'
+import type { Session } from '@deepseek-ai/dsh-session'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 
 /** transition_spec 协作缝供给（协作状态单源两半 + 提问通道现查缝——装配入参透传） */
 interface TransitionCollabSeams {
   readonly pending: PendingSpecIntents
-  readonly loggedOf: (session: object) => ForgeSpecState
+  readonly loggedOf: (session: Session) => ForgeSpecState
   readonly askOf: () => SpecAskFace | undefined
   /**
    * 挂起/立即写入时点单源（bug fe72ceb9——transition_spec / finalize_goal /
@@ -35,7 +37,7 @@ interface TransitionCollabSeams {
 /** 装配入参（域服务装配产物 + 插件 ctx 结构化消费面 + 诊断线 + transition_spec 协作缝） */
 export interface ToolFamilyAssemblyInput {
   readonly services: SpecAssembly
-  readonly ctx: unknown
+  readonly ctx: SpecHostContext
   readonly diag: (line: string, level?: DiagLevel) => void
   /** transition_spec 协作缝（缺席 = 未接线——工具面非协作态直通） */
   readonly collabSeams?: TransitionCollabSeams
@@ -47,17 +49,13 @@ export interface ToolFamilyAssemblyInput {
  * 缝恒返回 face（缺席降级由 queryForgeTaskSettlements 内部承担——无应答 = undefined 聚合 →
  * no-task-data，design §3.4）；ctx.serial 缺席（非 cordis 宿主）= 同口径 undefined 降级。
  */
-export function acSettlementsFaceOf(ctx: unknown): () => AcSettlementsFace {
+export function acSettlementsFaceOf(
+  ctx: SpecHostContext,
+): () => AcSettlementsFace {
   return () => {
-    const emit: PluginEventEmit = (event, payload) => {
-      const serial = (ctx as { serial?: unknown }).serial
-      if (typeof serial !== 'function') return undefined
-      return (serial as (e: string, p: unknown) => unknown).call(
-        ctx,
-        event,
-        payload,
-      )
-    }
+    const emit = serialEmitOf(ctx)
+    if (emit === undefined)
+      return { matchAcSettlements: () => Promise.resolve(undefined) }
     return {
       matchAcSettlements: (projectKey, criteria, containerSlugs) => {
         const input: TaskSettlementsQueryInput = {

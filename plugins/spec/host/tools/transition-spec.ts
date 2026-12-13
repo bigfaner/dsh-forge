@@ -1,4 +1,4 @@
-// transition_spec tool（plugin-spec 1.4 → 1.8 入参纪律收口 → roadmap-prompt-and-review-hint
+﻿// transition_spec tool（plugin-spec 1.4 → 1.8 入参纪律收口 → roadmap-prompt-and-review-hint
 // §二 流转确认——状态流转薄封装：七态 specMachine 单向链（含 discarded）；边表守卫与台账两写单一事实源 =
 // forgeSpecs 服务层 transitionSpec。actor 零入参——调用径判定；completed human-only 纪律由
 // 工具 description 显式声明 + 服务层守卫。
@@ -38,6 +38,7 @@ import { effectiveState, type CollabState } from '../collab/effective-state.js'
 import {
   ERR_SPEC_SESSION_ABSENT,
   isAskCancelled,
+  type AskFailureCause,
   recordSpecIntent,
   stageOfNow,
   type PendingSpecIntents,
@@ -56,12 +57,17 @@ import {
   type StageQuestionOutcome,
   type StageUnanswered,
 } from '../collab/stage-questions.js'
+import type { Session } from '@deepseek-ai/dsh-session'
+import type { AskUserQuestionAnswer } from '@deepseek-ai/dsh-user-questions'
+import type { advanceGoalsIfDue } from '../domain/specs/goal-advance.js'
 import type { SpecAskFace } from '../faces.js'
 import { requireSessionCwd } from './faces.js'
 import { specSnapshotLines } from './create-spec.js'
 import { specStage, transitionHeadline } from './status-labels.js'
 
 const TOOL = 'transition_spec'
+
+type AdvanceGoalsResult = Awaited<ReturnType<typeof advanceGoalsIfDue>>
 
 /** 失败码（ERR_SPEC_CONFIRM_UNAVAILABLE 与 exit_spec 同码单值；DECLINED 为本工具新增） */
 const ERR_DECLINED = 'ERR_SPEC_TRANSITION_DECLINED'
@@ -168,7 +174,7 @@ export interface TransitionSpecCollabDeps {
   /** 单槽挂起意图（协作状态单源一半——叠加读的 pending 侧） */
   readonly pending: PendingSpecIntents
   /** 会话日志折叠态读缝（协作状态单源另一半——投影句柄 stateOf） */
-  readonly loggedOf: (session: object) => ForgeSpecState
+  readonly loggedOf: (session: Session) => ForgeSpecState
   /** userQuestions.ask 现查供给缝（AGENTS 1.6 检测永不缓存——每次 execute 调用时点现取） */
   readonly askOf: () => SpecAskFace | undefined
   /**
@@ -190,25 +196,21 @@ export interface TransitionSpecCollabDeps {
 // 取消判别：协作状态模块单点导出（collab/pending isAskCancelled——与 exit_spec 共用一份）
 
 /** 应答回读：answers 内本问询条目的 selected（单选收束，与 exit_spec 同径） */
-function selectedLabelsOf(answer: unknown, id: string): readonly string[] {
-  const item = (
-    answer as
-      | { answers?: readonly { id?: unknown; selected?: unknown }[] }
-      | undefined
-  )?.answers?.find((entry) => entry?.id === id)
-  return Array.isArray(item?.selected)
-    ? item.selected.filter((s): s is string => typeof s === 'string')
-    : []
+function selectedLabelsOf(
+  answer: AskUserQuestionAnswer | undefined,
+  id: string,
+): readonly string[] {
+  const item = answer?.answers.find((entry) => entry.id === id)
+  return item?.selected ?? []
 }
 
 /** 自由输入回读：answers 内本问询条目的 custom（只打字未点选时的用户原话；无 = undefined） */
-function customTextOf(answer: unknown, id: string): string | undefined {
-  const item = (
-    answer as
-      | { answers?: readonly { id?: unknown; custom?: unknown }[] }
-      | undefined
-  )?.answers?.find((entry) => entry?.id === id)
-  return typeof item?.custom === 'string' && item.custom !== ''
+function customTextOf(
+  answer: AskUserQuestionAnswer | undefined,
+  id: string,
+): string | undefined {
+  const item = answer?.answers.find((entry) => entry.id === id)
+  return item?.custom !== undefined && item.custom !== ''
     ? item.custom
     : undefined
 }
@@ -226,9 +228,8 @@ function concludeTurnIfPossible(
   exec: ToolRunContext,
   diag: ((line: string, level?: DiagLevel) => void) | undefined,
 ): void {
-  const conclude = (exec as { concludeTurn?: () => void }).concludeTurn
-  if (typeof conclude === 'function') {
-    conclude.call(exec)
+  if (typeof exec.concludeTurn === 'function') {
+    exec.concludeTurn()
   } else {
     diag?.(
       '[spec] transition_spec 取消判别命中但 exec.concludeTurn 缺席——回合未收束，确认面板已取消（零流转）',
@@ -245,7 +246,7 @@ function concludeTurnIfPossible(
  */
 function anchorAfterTransition(
   collabDeps: TransitionSpecCollabDeps,
-  session: object,
+  session: Session,
   slug: string,
 ): void {
   const intent = collabDeps.intent
@@ -285,7 +286,7 @@ export function createTransitionSpecTool(deps: {
     cwd: string
     slug: string
     sessionId?: string
-  }) => Promise<unknown>
+  }) => Promise<AdvanceGoalsResult>
   /** 协作缝（装配透传——缺席 = 非协作态直通） */
   readonly collab?: TransitionSpecCollabDeps
 }): ToolDefinition {
@@ -382,7 +383,7 @@ export function createTransitionSpecTool(deps: {
           // ─ 第一次提问：流转确认（user_granted 声明式豁免——用户已在消息中明确要求）──
           if (userGranted !== true) {
             const ask = requireAskFace(collabDeps)
-            let answer: unknown
+            let answer: AskUserQuestionAnswer | undefined
             try {
               answer = await ask.ask({
                 questions: [
@@ -403,7 +404,7 @@ export function createTransitionSpecTool(deps: {
               })
             } catch (cause) {
               // 用户取消（关闭面板）= concludeTurn 结束回合交还用户，不流转（官方 exit_plan_mode 同型）
-              if (isAskCancelled(cause)) {
+              if (isAskCancelled(cause as AskFailureCause)) {
                 concludeTurnIfPossible(exec, collabDeps.diag)
                 return { spec: before, next: null }
               }
@@ -439,7 +440,7 @@ export function createTransitionSpecTool(deps: {
           try {
             outcome = await askStageQuestion(collabDeps, exec, cwd, before, to)
           } catch (cause) {
-            if (isAskCancelled(cause)) {
+            if (isAskCancelled(cause as AskFailureCause)) {
               concludeTurnIfPossible(exec, collabDeps.diag)
               return {
                 spec: before,
@@ -501,19 +502,19 @@ export function createTransitionSpecTool(deps: {
  */
 function stageDecisionLines(next: StageNext): string[] {
   const lines = ['用户已在问询弹框中做出决定：', `- 指令：${next.hint}`]
-  // 嵌套行对象开放（additionalProperties:true）——方面数组按运行期形状读取
+  // 嵌套行对象开放（additionalProperties:true）——review 行按推导类型 + 'dimensions' in 收窄读取
   const extra = next.extra
   const review =
     extra !== undefined && 'review' in extra ? extra.review : undefined
   const rawDimensions =
-    typeof review === 'object' && review !== null && 'dimensions' in review
+    typeof review === 'object' &&
+    review !== null &&
+    'dimensions' in review &&
+    Array.isArray(review.dimensions)
       ? review.dimensions
       : undefined
-  const dimensions: readonly unknown[] = Array.isArray(rawDimensions)
-    ? rawDimensions
-    : []
-  const labels = REVIEW_DIMENSIONS.filter((entry) =>
-    dimensions.includes(entry.value),
+  const labels = REVIEW_DIMENSIONS.filter(
+    (entry) => rawDimensions?.includes(entry.value) === true,
   ).map((entry) => entry.label)
   switch (next.action) {
     case 'dispatch-review-focused':
