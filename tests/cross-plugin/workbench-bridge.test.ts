@@ -21,6 +21,7 @@ import { registerOverviewDockFace } from '../../plugins/project/ui/overview-dock
 import { registerDockTabsFace } from '../../plugins/task-loop/ui/dock-tabs-face.js'
 import type { LocaleServiceFace } from '../../plugins/task-loop/ui/locale.js'
 import type { SectionSlotsFace } from '../../plugins/task-loop/ui/keyed-section.js'
+import type { SectionSlotsFace as ProjectSectionSlotsFace } from '../../lib/ui/src/keyed-section-component.js'
 import { SIDEBAR_RIGHT_PANE_TAB_SLOT } from '../../plugins/task-loop/ui/official-seams.js'
 
 // cordis 取自 plugins/spec 自带依赖（assemble.ts 同径——仓根无 @deepseek-ai/cordis 直依赖）
@@ -59,6 +60,17 @@ function capturingSlots(): SectionSlotsFace & {
       return () => {}
     },
   } as never
+}
+
+/** project 侧 slots 假体（lib-ui 单源签名——registerOverviewDockFace 消费面） */
+function projectSlots(): ProjectSectionSlotsFace {
+  return {
+    inject: (_key, cb) => {
+      cb()
+      return () => {}
+    },
+    register: (_options, _component) => () => {},
+  }
 }
 
 /** 消费方 ctx 窄面：forgeWorkbench 服务键 get 直通真 cordis Context（服务键注册表真身），
@@ -102,7 +114,7 @@ describe('forgeWorkbench 服务键贯通（真实 cordis Context——project �
     const ctx = await newCtx()
     try {
       // 提供方真实动作：project ui 装配面整面注册（桥登记在其装配序内真实发生）
-      registerOverviewDockFace(ctx as never, capturingSlots())
+      registerOverviewDockFace(ctx as never, projectSlots())
       const provided = ctx.get('forgeWorkbench')
       expect(provided, 'project 真桥未登记到 forgeWorkbench 服务键').not.toBe(
         undefined,
