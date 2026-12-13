@@ -14,7 +14,12 @@ const doc = readFileSync(join(SKILLS_DIR, 'grilling', 'SKILL.md'), 'utf8')
 const tool = createCreateSpecTool({
   specs: {} as Parameters<typeof createCreateSpecTool>[0]['specs'],
 })
-const REQUIRED_PARAMS = tool.parameters.required ?? []
+const REQUIRED_PARAMS =
+  (tool.parameters as { required?: readonly string[] }).required ?? []
+/** 编译后参数 schema 的消费视图（官方 ToolDefinition.parameters 为宽 Record——逐键具名取型） */
+const paramsProperties = tool.parameters as {
+  properties: Record<string, { description?: string }>
+}
 
 describe('grilling SKILL.md 快照契约', () => {
   it('skill id = 目录名 grilling（官方 skill 面目录约定：frontmatter name 与目录名一致）', () => {
@@ -53,7 +58,7 @@ describe('grilling SKILL.md 快照契约', () => {
     const { SPEC_TIERS } = await import(
       '../../plugins/spec/host/domain/specs/service.js'
     )
-    const tiers = tool.parameters.properties['tiers']!
+    const tiers = paramsProperties.properties['tiers']!
     for (const tier of SPEC_TIERS) {
       expect(tiers.description).toContain(tier)
     }
@@ -78,9 +83,10 @@ describe('grilling SKILL.md 快照契约', () => {
     const { renderSpecCollabSection } = await import(
       '../../plugins/spec/host/collab/sections.js'
     )
-    const create = tool.parameters.properties['tiers']!
+    const create = paramsProperties.properties['tiers']!
     const update = createUpdateSpecTool({ verbs: {} as never })
-    const updateTiers = update.parameters.properties['tiers']!
+    const updateTiers = (update.parameters as typeof paramsProperties)
+      .properties['tiers']!
     expect(renderSpecCollabSection({ active: true, slug: null })).toContain(
       specTiersDescription(),
     )

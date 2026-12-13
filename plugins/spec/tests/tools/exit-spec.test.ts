@@ -12,7 +12,7 @@ import {
   type TransitionSpecCollabDeps,
 } from '../../host/tools/transition-spec.js'
 import type { SpecRow, SpecStatus } from '../../host/db/row-types.js'
-import type { SpecToolExecFace } from '../../host/tools/faces.js'
+import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import type { ForgeSpecState } from '../../host/collab/projection.js'
 import { PendingSpecIntents } from '../../host/collab/pending.js'
 import type { SpecAskFace, SpecAskQuestion } from '../../host/faces.js'
@@ -84,12 +84,12 @@ export function makeExitSpecFixture(
   }
   const tool = createExitSpecTool(deps)
   // exec.concludeTurn 最小面（官方 ToolRunContext 消费切片——5.3 取消分支结束回合）
-  const exec: SpecToolExecFace = {
+  const exec: ToolRunContext = {
     agent: { session: session as never },
     concludeTurn: () => {
       concludeTurnCalls.push(1)
     },
-  } as unknown as SpecToolExecFace
+  } as unknown as ToolRunContext
   return {
     session,
     tool,
@@ -512,7 +512,7 @@ export function makeTransitionSpecFixture(
     ...(opts.withConcludeTurn === false
       ? {}
       : { concludeTurn: () => concludeTurnCalls.push(1) }),
-  } as unknown as SpecToolExecFace
+  } as unknown as ToolRunContext
   return {
     session,
     tool,

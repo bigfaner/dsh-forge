@@ -106,7 +106,7 @@ import {
 import { createForgeSpecDefinition } from './commands/forge-spec.js'
 import { createEnterSpecTool } from './tools/enter-spec.js'
 import { createExitSpecTool } from './tools/exit-spec.js'
-import type { SpecToolDefinition } from './tools/faces.js'
+import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { SpecAskFace } from './faces.js'
 import type { SpecAnchorSnapshot } from './domain/specs/service.js'
 import type { SpecStatus } from './db/row-types.js'
@@ -1053,7 +1053,7 @@ export function registerCollabTools(
   services: SpecAssembly | undefined,
   diag: (line: string, level?: DiagLevel) => void,
   collab?: CollabStateSource,
-): { dispose: () => void; tools: readonly SpecToolDefinition[] } {
+): { dispose: () => void; tools: readonly ToolDefinition[] } {
   const toolsFace = (ctx as SpecPluginCtx).tools
   const register = toolsFace.register.bind(toolsFace)
 
@@ -1071,7 +1071,7 @@ export function registerCollabTools(
   // 返回退订器并入 disposer 链（unmount 级联摘除）。
   const preStepDispose = registerSpecPreStepListener(ctx, intent, diag)
 
-  const tools: readonly SpecToolDefinition[] = [
+  const tools: readonly ToolDefinition[] = [
     createEnterSpecTool({
       loggedOf,
       intent,
@@ -1097,7 +1097,7 @@ export function registerCollabTools(
       },
     }),
   ]
-  const registered: SpecToolDefinition[] = []
+  const registered: ToolDefinition[] = []
   const disposers: (() => void)[] = []
   if (preStepDispose !== undefined) disposers.push(preStepDispose)
   for (const definition of tools) {
@@ -1137,7 +1137,6 @@ export function registerCollabTools(
 // 类型出口（装配面锚——宿主/测试消费：六动词定义组与注册名单单源）
 export { createSpecTools, FORGE_SPEC_TOOL_NAMES } from './tools/index.js'
 export type { SpecTools, SpecToolDeps } from './tools/index.js'
-export type { SpecToolDefinition } from './tools/faces.js'
 export {
   assembleSpecServices,
   createSpecDocWriter,

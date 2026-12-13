@@ -22,7 +22,7 @@ import {
   type SpecToolDeps,
   type SpecTools,
 } from '../../host/tools/index.js'
-import type { SpecToolExecFace } from '../../host/tools/faces.js'
+import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import type {
   AcMatchRow,
   AcSettlementsFace,
@@ -117,7 +117,7 @@ function harness() {
   }
 }
 
-const execOf = (): SpecToolExecFace => ({
+const execOf = (): ToolRunContext => ({
   agent: { session: { id: 's1', header: { cwd: CWD } } },
 })
 

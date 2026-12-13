@@ -9,7 +9,7 @@ import {
   createEnterSpecTool,
   type EnterSpecDeps,
 } from '../../host/tools/enter-spec.js'
-import type { SpecToolExecFace } from '../../host/tools/faces.js'
+import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import type { ForgeSpecState } from '../../host/collab/projection.js'
 import { PendingSpecIntents } from '../../host/collab/pending.js'
 import {
@@ -69,7 +69,7 @@ function makeEnterSpecFixture(
   const tool = createEnterSpecTool(deps)
   const exec = {
     agent: { session: session as never },
-  } as unknown as SpecToolExecFace
+  } as unknown as ToolRunContext
   return {
     session,
     tool,

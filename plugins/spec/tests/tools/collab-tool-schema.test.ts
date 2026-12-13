@@ -21,15 +21,15 @@ import {
   createExitSpecTool,
   type ExitSpecDeps,
 } from '../../host/tools/exit-spec.js'
-import { type SpecToolDefinition } from '../../host/tools/faces.js'
+
 import { PendingSpecIntents } from '../../host/collab/pending.js'
-import type { SpecToolExecFace } from '../../host/tools/faces.js'
+import type { ToolRunContext } from '../../host/tools/faces.js'
 import type { ForgeSpecState } from '../../host/collab/projection.js'
 
 const IDLE: ForgeSpecState = { active: false, slug: null }
 
 /** 最小依赖夹具（schema 契约测试不触达行为——依赖仅须形状在场，执行体不被走到） */
-function makeEnterTool(): SpecToolDefinition {
+function makeEnterTool(): ToolDefinition {
   const deps: EnterSpecDeps = {
     loggedOf: () => IDLE,
     intent: {
@@ -43,7 +43,7 @@ function makeEnterTool(): SpecToolDefinition {
   return createEnterSpecTool(deps)
 }
 
-function makeExitTool(): SpecToolDefinition {
+function makeExitTool(): ToolDefinition {
   const deps: ExitSpecDeps = {
     loggedOf: () => IDLE,
     intent: {
@@ -56,7 +56,7 @@ function makeExitTool(): SpecToolDefinition {
   return createExitSpecTool(deps)
 }
 
-const EXEC = { agent: { session: {} } } as unknown as SpecToolExecFace
+const EXEC = { agent: { session: {} } } as unknown as ToolRunContext
 
 /** 收集 schema 树内的全部 object 节点（含根） */
 function objectNodesOf(node: JsonSchemaNode): JsonSchemaNode[] {

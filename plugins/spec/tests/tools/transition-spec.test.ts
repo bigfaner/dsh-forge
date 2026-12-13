@@ -16,7 +16,7 @@ import {
   type SpecIntentDeps,
 } from '../../host/collab/pending.js'
 import type { SpecAskFace, SpecAskQuestion } from '../../host/faces.js'
-import type { SpecToolExecFace } from '../../host/tools/faces.js'
+import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import {
   AskCancelledStub,
   REVIEW_AUTO_ANSWER,
@@ -79,7 +79,7 @@ function inactiveCollabDeps(ask: SpecAskFace) {
   }
 }
 
-function makeExec(): SpecToolExecFace {
+function makeExec(): ToolRunContext {
   return { agent: { session: { header: { cwd: CWD } } } }
 }
 
@@ -146,10 +146,7 @@ describe('transition_spec 非协作路径零差异', () => {
     })
 
     const cause = await tool
-      .execute(
-        { slug: 'probe', to: 'awaiting_approval' },
-        {} as SpecToolExecFace,
-      )
+      .execute({ slug: 'probe', to: 'awaiting_approval' }, {} as ToolRunContext)
       .catch((e: unknown) => e)
 
     expect(cause).toBeInstanceOf(Error)
@@ -894,7 +891,7 @@ function makeTierStageFixture(
   const tool = createTransitionSpecTool({ specs: specs as never, collab })
   const exec = {
     agent: { session: { header: { cwd: CWD } } },
-  } as unknown as SpecToolExecFace
+  } as unknown as ToolRunContext
   return {
     tool,
     askCalls,
@@ -1134,7 +1131,7 @@ function makeStageCancelFixture(opts: {
   const exec = {
     agent: { session: { header: { cwd: CWD } } },
     concludeTurn: () => concludeTurnCalls.push(1),
-  } as unknown as SpecToolExecFace
+  } as unknown as ToolRunContext
   return {
     tool,
     specs,
@@ -1300,7 +1297,7 @@ describe('transition_spec 经 defineTool 定义（AGENTS §1.10）', () => {
     })
 
     const cause = await tool
-      .execute({ slug: 123, to: 'approved' }, {} as SpecToolExecFace)
+      .execute({ slug: 123, to: 'approved' }, {} as ToolRunContext)
       .catch((e: unknown) => e)
 
     expect(cause).toBeInstanceOf(Error)
@@ -1725,7 +1722,7 @@ function makeAnchorFixture(opts: { logged?: ForgeSpecState } = {}) {
   const tool = createTransitionSpecTool({ specs: specs as never, collab })
   const exec = {
     agent: { session },
-  } as unknown as SpecToolExecFace
+  } as unknown as ToolRunContext
   return {
     session,
     pending,

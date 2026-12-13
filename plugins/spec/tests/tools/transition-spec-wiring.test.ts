@@ -16,10 +16,7 @@ import {
   initForgeSpecState,
   type ForgeSpecState,
 } from '../../host/collab/projection.js'
-import type {
-  SpecToolDefinition,
-  SpecToolExecFace,
-} from '../../host/tools/faces.js'
+import type { ToolDefinition, ToolRunContext } from '@deepseek-ai/dsh-tools'
 
 /** 微任务排空（投影 register 异步收口） */
 const flush = (): Promise<void> =>
@@ -68,13 +65,13 @@ function foldedStateOf(session: object): ForgeSpecState {
 
 /** 测试侧组合根：cordis ctx 桩（reflect.get 供给 userQuestions 提问通道替身） */
 function assemblyStub(askFace: unknown) {
-  const registered: SpecToolDefinition[] = []
+  const registered: ToolDefinition[] = []
   const ctx: Record<string, unknown> = {
     systemPrompt: {
       section: () => () => {},
     },
     tools: {
-      register: (definition: SpecToolDefinition) => {
+      register: (definition: ToolDefinition) => {
         registered.push(definition)
         return () => {
           const at = registered.indexOf(definition)
@@ -96,9 +93,9 @@ function assemblyStub(askFace: unknown) {
 }
 
 function findTool(
-  tools: readonly SpecToolDefinition[],
+  tools: readonly ToolDefinition[],
   name: string,
-): SpecToolDefinition {
+): ToolDefinition {
   const tool = tools.find((t) => t.name === name)
   if (tool === undefined) throw new Error(`tool not registered: ${name}`)
   return tool
@@ -145,7 +142,7 @@ describe('transition_spec 装配接线（协作状态读缝 + 提问通道缝）
     const t = assemblyStub(ask.face)
     const cwd = join(tmpdir(), 'spec-transition-wiring-project')
     const session = makeSession(cwd)
-    const exec = { agent: { session } } as unknown as SpecToolExecFace
+    const exec = { agent: { session } } as unknown as ToolRunContext
     const dispose = specPlugin(t.ctx, {
       home: join(tmpdir(), 'spec-transition-wiring'),
       dbFile: ':memory:',
@@ -206,7 +203,7 @@ describe('transition_spec 装配接线（协作状态读缝 + 提问通道缝）
     const t = assemblyStub(ask.face)
     const cwd = join(tmpdir(), 'spec-transition-wiring-project3')
     const session = makeSession(cwd)
-    const exec = { agent: { session } } as unknown as SpecToolExecFace
+    const exec = { agent: { session } } as unknown as ToolRunContext
     const dispose = specPlugin(t.ctx, {
       home: join(tmpdir(), 'spec-transition-wiring'),
       dbFile: ':memory:',
@@ -265,7 +262,7 @@ describe('transition_spec 装配接线（协作状态读缝 + 提问通道缝）
     const t = assemblyStub(ask.face)
     const cwd = join(tmpdir(), 'spec-transition-wiring-project2')
     const session = makeSession(cwd)
-    const exec = { agent: { session } } as unknown as SpecToolExecFace
+    const exec = { agent: { session } } as unknown as ToolRunContext
     const dispose = specPlugin(t.ctx, {
       home: join(tmpdir(), 'spec-transition-wiring'),
       dbFile: ':memory:',

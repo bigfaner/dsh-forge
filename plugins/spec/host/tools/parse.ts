@@ -1,54 +1,39 @@
-// spec tool 入参解析共享面（plugin-spec 1.4——goals 全集/tiers 词表防御收窄；
-// 原语单源 lib/api tools/args，本文件只做 spec 域形状组装）。
-import {
-  requiredString,
-  optionalString,
-  ToolArgsError,
-} from '@dsh-forge/lib-api/tools/args'
+// spec tool 入参解析共享面（plugin-spec 1.4——goals 全集取型口；结构校验经 zod schema
+// 单点完成（AGENTS §1.10：zod 只用于包内部数据），违规归一抛 ToolArgsError 转失败面）。
+import { ToolArgsError } from '@dsh-forge/lib-api/tools/args'
+import { z } from 'zod'
 
-/** Goal 输入形状（域 GoalInput 同形——tools 层零 import 域类型的入参镜像禁令不含此面：
- *  tools → domain 单向依赖合法，但入参经防御收窄后组装，域类型由服务层签名承接） */
+/** Goal 输入形状（域 GoalInput 同形——tools 层入参经 schema 校验收窄后组装） */
 export interface ParsedGoalInput {
   title: string
   brief?: string
   acs: string[]
 }
 
+const goalEntrySchema = z.object({
+  title: z.string().min(1),
+  brief: z.string().optional(),
+  acs: z.array(z.string().min(1)).min(1),
+})
+
 /**
  * goals 全集解析（createSpec / replaceSpecGoals 共用）：数组根 + 逐 goal
  * {title 必填, brief 可选, acs 非空字符串数组必填}；形状非法即抛（fail-loud——
- * 服务层校验门只管语义，形状防御在执行点自证）。
+ * 服务层校验门只管语义，形状防御在执行点自证）。空串 brief 视为缺省（与
+ * 可选字符串原语同口径）。
  */
-export function parseGoals(
-  args: Record<string, unknown>,
-  tool: string,
-): ParsedGoalInput[] {
-  const raw = args['goals']
-  if (!Array.isArray(raw) || raw.length === 0) {
+export function parseGoals(raw: unknown, tool: string): ParsedGoalInput[] {
+  const parsed = z.array(goalEntrySchema).min(1).safeParse(raw)
+  if (!parsed.success) {
     throw new ToolArgsError(
       `${tool}: goals must be a non-empty array of {title, acs[]}`,
     )
   }
-  return raw.map((entry, i) => {
-    if (typeof entry !== 'object' || entry === null) {
-      throw new ToolArgsError(`${tool}: goals[${i}] must be an object`)
-    }
-    const g = entry as Record<string, unknown>
-    const title = requiredString(g, 'title', tool)
-    const acsRaw = g['acs']
-    if (
-      !Array.isArray(acsRaw) ||
-      acsRaw.some((c) => typeof c !== 'string' || c === '')
-    ) {
-      throw new ToolArgsError(
-        `${tool}: goals[${i}].acs must be an array of non-empty strings`,
-      )
-    }
-    const brief = optionalString(g, 'brief', tool)
-    return {
-      title,
-      ...(brief !== undefined ? { brief } : {}),
-      acs: acsRaw as string[],
-    }
-  })
+  return parsed.data.map((entry) => ({
+    title: entry.title,
+    ...(entry.brief !== undefined && entry.brief !== ''
+      ? { brief: entry.brief }
+      : {}),
+    acs: entry.acs,
+  }))
 }

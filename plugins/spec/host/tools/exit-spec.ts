@@ -7,17 +7,17 @@
 // 「通道缺席即抛错」同型）。退出写入经 recordSpecIntent（挂起/立即写入时点单源）。
 // 定义机械（AGENTS §1.10）：经官方 @deepseek-ai/dsh-tools 的 defineTool 定义——入参由
 // parameters 作者方言推导，返回值由 output.schema 推导；成功支顶层 additionalProperties:false。
-import { defineTool, type InferValue } from '@deepseek-ai/dsh-tools'
+import {
+  defineTool,
+  type InferValue,
+  type ToolDefinition,
+} from '@deepseek-ai/dsh-tools'
 import {
   callToolFace,
   formatFailure,
   formatOk,
   isForgeToolFailure,
 } from '@dsh-forge/lib-api/tools/format'
-import {
-  optionalBoolean,
-  requireArgsObject,
-} from '@dsh-forge/lib-api/tools/args'
 import { effectiveState } from '../collab/effective-state.js'
 import {
   ERR_SPEC_SESSION_ABSENT,
@@ -28,8 +28,8 @@ import {
 import type { ForgeSpecState } from '../collab/projection.js'
 import type { SpecAskFace } from '../faces.js'
 import type { DiagLevel } from '@dsh-forge/lib-diag'
+import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import { withFailureVariantSpec } from '@dsh-forge/lib-api/tools/tool-failure-spec'
-import { type SpecToolDefinition, type SpecToolExecFace } from './faces.js'
 
 const TOOL = 'exit_spec'
 
@@ -101,7 +101,7 @@ function customTextOf(answer: unknown): string | undefined {
 
 /** 取消/跳过收束（官方 exit_plan_mode concludeTurn 面）：缺席时 warn 留痕不静默（AGENTS §7） */
 function concludeTurnOrWarn(
-  exec: SpecToolExecFace,
+  exec: ToolRunContext,
   diag: ((line: string, level?: DiagLevel) => void) | undefined,
 ): void {
   const conclude = (exec as { concludeTurn?: () => void }).concludeTurn
@@ -132,9 +132,7 @@ export interface ExitSpecDeps {
 }
 
 /** tool 定义工厂（exit_spec——仅 Spec 状态下使用的显式退出出口） */
-export function createExitSpecTool(deps: ExitSpecDeps): SpecToolDefinition {
-  // 官方 ToolDefinition 的 parameters 字段类型为宽 Record（结构子面）——收窄投影回本插件的
-  // SpecToolDefinition 消费面（编译产物运行期已过 assertObjectJsonSchema，见 schema 契约测试）。
+export function createExitSpecTool(deps: ExitSpecDeps): ToolDefinition {
   return defineTool({
     name: TOOL,
     description:
@@ -175,13 +173,9 @@ export function createExitSpecTool(deps: ExitSpecDeps): SpecToolDefinition {
             ]
       },
     },
-    async execute(
-      args: unknown,
-      exec: SpecToolExecFace,
-    ): Promise<ExitSpecValue> {
+    async execute(args, exec): Promise<ExitSpecValue> {
       return (await callToolFace(async () => {
-        const a = requireArgsObject(args, TOOL)
-        const userGranted = optionalBoolean(a, 'user_granted', TOOL)
+        const userGranted = args.user_granted
         const session = exec.agent?.session
         if (session === undefined) {
           throw new Error(
@@ -270,5 +264,5 @@ export function createExitSpecTool(deps: ExitSpecDeps): SpecToolDefinition {
         return { ok: true, active: false, exited: true }
       })) as ExitSpecValue
     },
-  }) as unknown as SpecToolDefinition
+  })
 }

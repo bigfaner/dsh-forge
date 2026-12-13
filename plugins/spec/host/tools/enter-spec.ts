@@ -7,17 +7,17 @@
 // 2.x 的 recordSpecIntent（挂起/立即写入时点单源——回合进行中挂起，无回合立即落日志）。
 // 定义机械（AGENTS §1.10）：经官方 @deepseek-ai/dsh-tools 的 defineTool 定义——入参由
 // parameters 作者方言推导，返回值由 output.schema 推导；成功支顶层 additionalProperties:false。
-import { defineTool, type InferValue } from '@deepseek-ai/dsh-tools'
+import {
+  defineTool,
+  type InferValue,
+  type ToolDefinition,
+} from '@deepseek-ai/dsh-tools'
 import {
   callToolFace,
   formatFailure,
   formatOk,
   isForgeToolFailure,
 } from '@dsh-forge/lib-api/tools/format'
-import {
-  optionalString,
-  requireArgsObject,
-} from '@dsh-forge/lib-api/tools/args'
 import { SpecError } from '../domain/specs/errors.js'
 import { effectiveState } from '../collab/effective-state.js'
 import {
@@ -38,11 +38,7 @@ import {
   type SpecStatusQuery,
 } from '../collab/sections.js'
 import { withFailureVariantSpec } from '@dsh-forge/lib-api/tools/tool-failure-spec'
-import {
-  sessionContextOf,
-  type SpecToolDefinition,
-  type SpecToolExecFace,
-} from './faces.js'
+import { sessionContextOf } from './faces.js'
 
 const TOOL = 'enter_spec'
 
@@ -109,9 +105,7 @@ export interface EnterSpecDeps {
 }
 
 /** tool 定义工厂（enter_spec——进入/切换协作状态锚） */
-export function createEnterSpecTool(deps: EnterSpecDeps): SpecToolDefinition {
-  // 官方 ToolDefinition 的 parameters 字段类型为宽 Record（结构子面）——收窄投影回本插件的
-  // SpecToolDefinition 消费面（编译产物运行期已过 assertObjectJsonSchema，见 schema 契约测试）。
+export function createEnterSpecTool(deps: EnterSpecDeps): ToolDefinition {
   return defineTool({
     name: TOOL,
     description:
@@ -150,13 +144,9 @@ export function createEnterSpecTool(deps: EnterSpecDeps): SpecToolDefinition {
         ]
       },
     },
-    async execute(
-      args: unknown,
-      exec: SpecToolExecFace,
-    ): Promise<EnterSpecValue> {
+    async execute(args, exec): Promise<EnterSpecValue> {
       return (await callToolFace(async () => {
-        const a = requireArgsObject(args, TOOL)
-        const slug = optionalString(a, 'slug', TOOL)
+        const slug = args.slug
         const session = exec.agent?.session
         if (session === undefined) {
           throw new Error(
@@ -230,5 +220,5 @@ export function createEnterSpecTool(deps: EnterSpecDeps): SpecToolDefinition {
         }
       })) as EnterSpecValue
     },
-  }) as unknown as SpecToolDefinition
+  })
 }

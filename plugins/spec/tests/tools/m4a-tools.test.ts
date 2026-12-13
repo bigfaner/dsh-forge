@@ -19,7 +19,7 @@ import {
   FORGE_SPEC_TOOL_NAMES,
   type SpecTools,
 } from '../../host/tools/index.js'
-import type { SpecToolExecFace } from '../../host/tools/faces.js'
+import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import type {
   AcMatchRow,
   AcSettlementsFace,
@@ -32,7 +32,7 @@ import {
 const CWD = 'Z:\\project\\demo'
 
 type DiagLine = Omit<DiagEventPayload, 'process'>
-const execOf = (): SpecToolExecFace => ({
+const execOf = (): ToolRunContext => ({
   agent: { session: { id: 's1', header: { cwd: CWD } } },
 })
 
@@ -131,7 +131,7 @@ describe('AC-2 入参纪律（工具面零 projectKey / 零 actor——22 员全
     try {
       const result = (await h.tools.createRoadmap.execute(
         { slug: 'r1', title: 't' },
-        {} as SpecToolExecFace,
+        {} as ToolRunContext,
       )) as ForgeToolFailure
       expect(isForgeToolFailure(result)).toBe(true)
       expect(result.code).toBe('ERR_PROJECT_KEY_DERIVATION')

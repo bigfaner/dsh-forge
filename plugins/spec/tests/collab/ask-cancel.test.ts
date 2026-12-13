@@ -15,7 +15,7 @@ import {
 import { createTransitionSpecTool } from '../../host/tools/transition-spec.js'
 import type { SpecRow, SpecStatus } from '../../host/db/row-types.js'
 import type { SpecAskFace } from '../../host/faces.js'
-import type { SpecToolExecFace } from '../../host/tools/faces.js'
+import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 
 const CWD = 'Z:\\probe\\project'
 
@@ -106,7 +106,7 @@ function assemble(opts: { askOf?: () => SpecAskFace | undefined } = {}) {
   })
   const exec = {
     agent: { session: { header: { cwd: CWD } } },
-  } as unknown as SpecToolExecFace // 会话对象身份仅作 pending WeakMap 键
+  } as unknown as ToolRunContext // 会话对象身份仅作 pending WeakMap 键
   return {
     run: () =>
       tool.execute(

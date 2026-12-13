@@ -16,7 +16,7 @@ import {
   createExitSpecTool,
   type ExitSpecDeps,
 } from '../../host/tools/exit-spec.js'
-import type { SpecToolExecFace } from '../../host/tools/faces.js'
+import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import type { ForgeSpecState } from '../../host/collab/projection.js'
 import {
   isAskCancelled,
@@ -73,7 +73,7 @@ function assemble(
     ...(opts.withConcludeTurn === false
       ? {}
       : { concludeTurn: () => concludeTurnCalls.push(1) }),
-  } as unknown as SpecToolExecFace
+  } as unknown as ToolRunContext
   return {
     tool,
     exec,

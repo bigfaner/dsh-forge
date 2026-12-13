@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { DiagLevel } from '@dsh-forge/lib-diag'
 import type { SpecAskFace } from '../faces.js'
-import type { SpecToolExecFace } from './faces.js'
+import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 
 const ERR_CONFIRM_UNAVAILABLE = 'ERR_SPEC_CONFIRM_UNAVAILABLE'
 
@@ -57,7 +57,7 @@ export function customTextOf(
 }
 
 export function concludeTurnIfPossible(
-  exec: SpecToolExecFace,
+  exec: ToolRunContext,
   diag: ((line: string, level?: DiagLevel) => void) | undefined,
   warnText: string,
 ): void {

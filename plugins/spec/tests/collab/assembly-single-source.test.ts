@@ -22,10 +22,7 @@ import {
   initForgeSpecState,
   type ForgeSpecState,
 } from '../../host/collab/projection.js'
-import type {
-  SpecToolDefinition,
-  SpecToolExecFace,
-} from '../../host/tools/faces.js'
+import type { ToolDefinition, ToolRunContext } from '@deepseek-ai/dsh-tools'
 
 /** 微任务排空（投影 register 异步收口） */
 const flush = (): Promise<void> =>
@@ -64,7 +61,7 @@ function foldedStateOf(session: object): ForgeSpecState {
 /** 测试侧组合根：cordis ctx 桩（tools/systemPrompt/agents/sessionProjections 四缝） */
 function assemblyStub() {
   const sections: CapturedSection[] = []
-  const registered: SpecToolDefinition[] = []
+  const registered: ToolDefinition[] = []
   const capturedDefinitions: ProjectionDefinition[] = []
   const ctx: Record<string, unknown> = {
     systemPrompt: {
@@ -77,7 +74,7 @@ function assemblyStub() {
       },
     },
     tools: {
-      register: (definition: SpecToolDefinition) => {
+      register: (definition: ToolDefinition) => {
         registered.push(definition)
         return () => {
           const at = registered.indexOf(definition)
@@ -114,9 +111,9 @@ function findSection(
 }
 
 function findTool(
-  tools: readonly SpecToolDefinition[],
+  tools: readonly ToolDefinition[],
   name: string,
-): SpecToolDefinition {
+): ToolDefinition {
   const tool = tools.find((t) => t.name === name)
   if (tool === undefined) throw new Error(`tool not registered: ${name}`)
   return tool
@@ -165,7 +162,7 @@ describe('插件装配单源：提示词段与工具共享同一状态源（6.2 
       const enter = findTool(t.registered, 'enter_spec')
       const exit = findTool(t.registered, 'exit_spec')
       const context = { agent: { session } }
-      const exec = { agent: { session } } as unknown as SpecToolExecFace
+      const exec = { agent: { session } } as unknown as ToolRunContext
 
       // 初始：非协作态 → 两段恒空
       expect(collab.text(context)).toBe('')
@@ -231,7 +228,7 @@ describe('插件装配单源：提示词段与工具共享同一状态源（6.2 
         },
         {
           agent: { session: { ...session, header: { cwd: workDir } } },
-        } as unknown as SpecToolExecFace,
+        } as unknown as ToolRunContext,
       )) as { spec?: { specStatus: string }; code?: string }
       if (created.code !== undefined)
         throw new Error(`create_spec failed: ${JSON.stringify(created)}`)

@@ -18,7 +18,7 @@ import type { SpecAssembly } from './default-assembly.js'
 import type { AcSettlementsFace } from '../tools/projection.js'
 import { createForgeToolServices } from '../domain/specs/tool-service.js'
 import { createSpecTools, type SpecToolDeps } from '../tools/index.js'
-import type { SpecToolDefinition } from '../tools/faces.js'
+import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 
 /** transition_spec 协作缝供给（协作状态单源两半 + 提问通道现查缝——装配入参透传） */
 export interface TransitionCollabSeams {
@@ -78,7 +78,7 @@ export function acSettlementsFaceOf(ctx: unknown): () => AcSettlementsFace {
  * ERR_PROJECT_KEY_DERIVATION typed 拒绝自解释）。
  */
 export function assembleSpecToolFamily(input: ToolFamilyAssemblyInput): {
-  readonly tools: readonly SpecToolDefinition[]
+  readonly tools: readonly ToolDefinition[]
 } {
   const verbs = createForgeToolServices({
     db: input.services.db.db,

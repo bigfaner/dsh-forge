@@ -5,7 +5,7 @@
 // 定义机械（AGENTS §1.10）：经官方 @deepseek-ai/dsh-tools 的 defineTool 定义——入参由
 // parameters 作者方言推导并前置校验，返回值由 output.schema 推导；成功支顶层
 // additionalProperties:false，嵌套开放。next 的形态（extra 按 action 分型、note 在 extra 之外）
-// 单源在 collab/stage-questions 的 STAGE_NEXT_SPEC。
+// 单源在 collab/stage-questions 的 STAGE_NEXT_SPEC（两族分支具名引用——schema 节点内联可跟随）。
 //
 // 协作态分支（本文件装配接线）：会话处于协作状态（effectiveState 叠加读单源——挂起意图
 // 优先，否则投影折叠态，不得自造第二份读法）时，先经提问通道发起流转确认（user_granted
@@ -19,14 +19,13 @@ import {
   formatOk,
   isForgeToolFailure,
 } from '@dsh-forge/lib-api/tools/format'
-import { defineTool, type InferValue } from '@deepseek-ai/dsh-tools'
 import {
-  optionalBoolean,
-  optionalString,
-  requireArgsObject,
-  requiredEnum,
-  requiredString,
-} from '@dsh-forge/lib-api/tools/args'
+  defineTool,
+  type InferValue,
+  type ToolDefinition,
+  type ToolRunContext,
+} from '@deepseek-ai/dsh-tools'
+import { withFailureVariantSpec } from '@dsh-forge/lib-api/tools/tool-failure-spec'
 import type { DiagLevel } from '@dsh-forge/lib-diag'
 import {
   SPEC_STATUSES,
@@ -47,22 +46,18 @@ import {
 import type { ForgeSpecState } from '../collab/projection.js'
 import { SPEC_STAGE_LABELS } from '../collab/projection.js'
 import {
+  DESIGN_NEXT_SPEC,
+  REVIEW_NEXT_SPEC,
   askDesignStageQuestion,
   askReviewStageQuestions,
   isStageUnanswered,
   REVIEW_DIMENSIONS,
-  STAGE_NEXT_SPEC,
   type StageNext,
   type StageQuestionOutcome,
   type StageUnanswered,
 } from '../collab/stage-questions.js'
 import type { SpecAskFace } from '../faces.js'
-import { withFailureVariantSpec } from '@dsh-forge/lib-api/tools/tool-failure-spec'
-import {
-  requireSessionCwd,
-  type SpecToolDefinition,
-  type SpecToolExecFace,
-} from './faces.js'
+import { requireSessionCwd } from './faces.js'
 import { specSnapshotLines } from './create-spec.js'
 import { specStage, transitionHeadline } from './status-labels.js'
 
@@ -104,6 +99,7 @@ const TRANSITION_SPEC_PARAMETERS = {
   to: {
     type: 'string',
     required: true,
+    enum: SPEC_STATUSES,
     description: `Target status: ${SPEC_STATUSES.join(' | ')}. Legal edges: ${SPEC_TRANSITION_EDGES_DESC}.`,
   },
   note: {
@@ -145,9 +141,10 @@ const TRANSITION_SPEC_OUTPUT_SPEC = withFailureVariantSpec({
         'The target status that was NOT reached (present together with notice).',
     },
     next: {
-      // 扁平三支：评审族 | 设计族 | null（两族形态单源在 STAGE_NEXT_SPEC）
+      // 扁平三支：评审族 | 设计族 | null（两族形态单源在 STAGE_NEXT_SPEC——两族分支具名引用）
       oneOf: [
-        ...STAGE_NEXT_SPEC.oneOf,
+        REVIEW_NEXT_SPEC,
+        DESIGN_NEXT_SPEC,
         {
           type: 'null',
           description:
@@ -226,7 +223,7 @@ function confirmUnansweredNotice(text: string | undefined): string {
 
 /** 取消收束（官方 exit_plan_mode concludeTurn 面）：缺席时 warn 留痕不静默（AGENTS §7） */
 function concludeTurnIfPossible(
-  exec: SpecToolExecFace,
+  exec: ToolRunContext,
   diag: ((line: string, level?: DiagLevel) => void) | undefined,
 ): void {
   const conclude = (exec as { concludeTurn?: () => void }).concludeTurn
@@ -291,9 +288,7 @@ export function createTransitionSpecTool(deps: {
   }) => Promise<unknown>
   /** 协作缝（装配透传——缺席 = 非协作态直通） */
   readonly collab?: TransitionSpecCollabDeps
-}): SpecToolDefinition {
-  // 官方 ToolDefinition 的 parameters 字段类型为宽 Record（结构子面）——收窄投影回本插件的
-  // SpecToolDefinition 消费面（编译产物运行期已过 assertObjectJsonSchema，见 schema 契约测试）。
+}): ToolDefinition {
   return defineTool({
     name: TOOL,
     description: `Transition a spec along its state machine (legal edges: ${SPEC_TRANSITION_EDGES_DESC}). completed is human-only — call it only on an explicit user decision. The awaiting_approval → draft edge is also human-only — take it only on an explicit user instruction (it still requires a note). return (awaiting_acceptance → in_progress), discard (any non-terminal status → discarded), and restore (discarded → draft) require a note. approved→in_progress is an internal mechanical edge with no tool. The transition is written atomically with its ledger entry; the actor is fixed to the conversation tool channel. While the session is in the forge spec collaboration state the tool first asks the user for confirmation (unless user_granted is declared) and then a stage question for review-approval transitions; the instruction is returned as next. On a successful transition the session is automatically anchored to this spec (a forge/spec intent { active: true, slug } is written via the same turn-boundary intent path as enter_spec) — but only when user_granted is true or the user agreed in the confirmation dialog.`,
@@ -302,9 +297,14 @@ export function createTransitionSpecTool(deps: {
       schema: TRANSITION_SPEC_OUTPUT_SPEC,
       render(args, value) {
         if (isForgeToolFailure(value)) return [...formatFailure(value)]
-        // 推导类型的 spec 位是开放行对象（Record<string, JsonValue>）——回执按快照行读
-        const v = value as unknown as {
-          spec: SpecRow
+        // 推导类型的 spec 位是开放行对象——回执按快照行读（已知键具名视图）
+        const v = value as {
+          spec: {
+            slug: string
+            title: string
+            specStatus: string
+            tiers: string[]
+          }
           next?: StageNext | null
           notice?: string
           from_status?: string
@@ -336,16 +336,12 @@ export function createTransitionSpecTool(deps: {
         ]
       },
     },
-    async execute(
-      args: unknown,
-      exec: SpecToolExecFace,
-    ): Promise<TransitionSpecValue> {
+    async execute(args, exec): Promise<TransitionSpecValue> {
       return (await callToolFace(async () => {
-        const a = requireArgsObject(args, TOOL)
-        const slug = requiredString(a, 'slug', TOOL)
-        const to = requiredEnum<SpecStatus>(a, 'to', SPEC_STATUSES, TOOL)
-        const note = optionalString(a, 'note', TOOL)
-        const userGranted = optionalBoolean(a, 'user_granted', TOOL)
+        const slug = args.slug
+        const to = args.to
+        const note = args.note
+        const userGranted = args.user_granted
         // 自动锚定授权（bug fe72ceb9）：user_granted 声明 = 明确授权；问询弹框确认同意
         // 的路径在下方确认分支命中时置真（等同 user_granted）。
         let anchorAuthorized = userGranted === true
@@ -495,7 +491,7 @@ export function createTransitionSpecTool(deps: {
         return collabState?.active ? { ...transitioned, next } : transitioned
       })) as TransitionSpecValue
     },
-  }) as unknown as SpecToolDefinition
+  })
 }
 
 /**
@@ -570,7 +566,7 @@ function unansweredNotice(outcome: StageUnanswered): string {
 /** 阶段问题（边表驱动——送审/批准两处带题，其余流转 next 为 null；模板与映射单源在 stage-questions） */
 async function askStageQuestion(
   collabDeps: TransitionSpecCollabDeps,
-  exec: SpecToolExecFace,
+  exec: ToolRunContext,
   cwd: string,
   before: SpecRow,
   to: SpecStatus,

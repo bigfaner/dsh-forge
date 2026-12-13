@@ -20,10 +20,7 @@ import {
   initForgeSpecState,
   type ForgeSpecState,
 } from '../../host/collab/projection.js'
-import type {
-  SpecToolDefinition,
-  SpecToolExecFace,
-} from '../../host/tools/faces.js'
+import type { ToolDefinition, ToolRunContext } from '@deepseek-ai/dsh-tools'
 
 /** 微任务排空（投影 register 异步收口） */
 const flush = (): Promise<void> =>
@@ -65,12 +62,12 @@ function foldedStateOf(session: object): ForgeSpecState {
 function assemblyStub(): {
   ctx: Record<string, unknown>
   sections: CapturedSection[]
-  registered: SpecToolDefinition[]
+  registered: ToolDefinition[]
   diag: string[]
   injectDeps: string[][]
 } {
   const sections: CapturedSection[] = []
-  const registered: SpecToolDefinition[] = []
+  const registered: ToolDefinition[] = []
   const diag: string[] = []
   const injectDeps: string[][] = []
   const ctx: Record<string, unknown> = {
@@ -84,7 +81,7 @@ function assemblyStub(): {
       },
     },
     tools: {
-      register: (definition: SpecToolDefinition) => {
+      register: (definition: ToolDefinition) => {
         registered.push(definition)
         return () => {
           const at = registered.indexOf(definition)
@@ -169,9 +166,9 @@ function findSection(
 }
 
 function findTool(
-  tools: readonly SpecToolDefinition[],
+  tools: readonly ToolDefinition[],
   name: string,
-): SpecToolDefinition {
+): ToolDefinition {
   const tool = tools.find((t) => t.name === name)
   if (tool === undefined) throw new Error(`tool not registered: ${name}`)
   return tool
@@ -217,7 +214,7 @@ describe('/forge-spec 注册挂接：commands 服务缺席（inject scope 无 co
       const stage = findSection(t.sections, SPEC_STATE_SECTION_NAME)
       const enter = findTool(t.registered, 'enter_spec')
       const context = { agent: { session } }
-      const exec = { agent: { session } } as unknown as SpecToolExecFace
+      const exec = { agent: { session } } as unknown as ToolRunContext
       // 非协作态：两段恒空
       expect(collab.text(context)).toBe('')
       expect(stage.text(context)).toBe('')

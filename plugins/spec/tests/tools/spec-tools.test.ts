@@ -26,7 +26,7 @@ import {
   createSpecTools,
   FORGE_SPEC_TOOL_NAMES,
 } from '../../host/tools/index.js'
-import type { SpecToolExecFace } from '../../host/tools/faces.js'
+import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import type {
   AcMatchRow,
   AcSettlementsFace,
@@ -40,7 +40,7 @@ const emptyCardsFace: ForgeTasksContainerCardsFace = {
   listTasks: () => Promise.resolve([]),
 }
 
-function execOf(): SpecToolExecFace {
+function execOf(): ToolRunContext {
   return { agent: { session: { id: 's1', header: { cwd: CWD } } } }
 }
 
@@ -583,13 +583,13 @@ describe('query_spec / list_specs（查询族薄封装 + include 封闭枚举）
         execOf(),
       )) as { specs: unknown[] }
       expect(none.specs).toHaveLength(0)
-      const bad = (await h.tools.listSpecs.execute(
-        { status_filter: 'bogus' },
-        execOf(),
-      )) as ForgeToolFailure
-      expect(isForgeToolFailure(bad)).toBe(true)
-      expect(bad.code).toBe('ERR_TOOL_ARGS_INVALID')
-      expect(bad.message).toContain('status_filter')
+      try {
+        await h.tools.listSpecs.execute({ status_filter: 'bogus' }, execOf())
+        expect.unreachable('bogus status_filter 必须被前置校验拒绝')
+      } catch (cause) {
+        expect((cause as Error).name).toBe('ToolArgsError')
+        expect((cause as Error).message).toContain('status_filter')
+      }
     } finally {
       h.close()
     }

@@ -41,7 +41,7 @@ import {
   createSpecStatsTool,
   type GoalAnchorDeps,
 } from './goal-tools.js'
-import type { SpecToolDefinition } from './faces.js'
+import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 
 /** 22 tool 共享执行期依赖（装配面注入——M3 forgeSpecs 服务 + 1.8 组合根 + AC 投影现查缝） */
 export interface SpecToolDeps {
@@ -68,34 +68,34 @@ export interface SpecToolDeps {
   readonly goalAnchor?: GoalAnchorDeps
 }
 
-/** tool 定义组（键序 = FORGE_SPEC_TOOL_NAMES 列序——注册序单源） */
+/** 22 tool 定义组（键序 = FORGE_SPEC_TOOL_NAMES 列序——注册序单源） */
 export interface SpecTools {
   // M3 六动词（createSpec/updateSpec 挂链扩展、transitionSpec 去 actor、querySpec include 化）
-  readonly createSpec: SpecToolDefinition
-  readonly updateSpec: SpecToolDefinition
-  readonly replaceSpecGoals: SpecToolDefinition
-  readonly transitionSpec: SpecToolDefinition
-  readonly querySpec: SpecToolDefinition
-  readonly listSpecs: SpecToolDefinition
+  readonly createSpec: ToolDefinition
+  readonly updateSpec: ToolDefinition
+  readonly replaceSpecGoals: ToolDefinition
+  readonly transitionSpec: ToolDefinition
+  readonly querySpec: ToolDefinition
+  readonly listSpecs: ToolDefinition
   // Roadmap 族
-  readonly createRoadmap: SpecToolDefinition
-  readonly updateRoadmap: SpecToolDefinition
-  readonly transitionRoadmap: SpecToolDefinition
-  readonly queryRoadmap: SpecToolDefinition
-  readonly listRoadmaps: SpecToolDefinition
+  readonly createRoadmap: ToolDefinition
+  readonly updateRoadmap: ToolDefinition
+  readonly transitionRoadmap: ToolDefinition
+  readonly queryRoadmap: ToolDefinition
+  readonly listRoadmaps: ToolDefinition
   // Milestone 族
-  readonly createMilestone: SpecToolDefinition
-  readonly updateMilestone: SpecToolDefinition
-  readonly moveMilestone: SpecToolDefinition
-  readonly transitionMilestone: SpecToolDefinition
-  readonly queryMilestone: SpecToolDefinition
-  readonly listMilestones: SpecToolDefinition
+  readonly createMilestone: ToolDefinition
+  readonly updateMilestone: ToolDefinition
+  readonly moveMilestone: ToolDefinition
+  readonly transitionMilestone: ToolDefinition
+  readonly queryMilestone: ToolDefinition
+  readonly listMilestones: ToolDefinition
   // Spec 生命周期增量 / Goal 终审 / 复核 / 诊断
-  readonly acceptSpec: SpecToolDefinition
-  readonly finalizeGoal: SpecToolDefinition
-  readonly reviewGoal: SpecToolDefinition
-  readonly reviewObjective: SpecToolDefinition
-  readonly specStats: SpecToolDefinition
+  readonly acceptSpec: ToolDefinition
+  readonly finalizeGoal: ToolDefinition
+  readonly reviewGoal: ToolDefinition
+  readonly reviewObjective: ToolDefinition
+  readonly specStats: ToolDefinition
 }
 
 /**

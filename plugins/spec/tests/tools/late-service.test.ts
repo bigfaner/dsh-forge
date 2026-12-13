@@ -13,7 +13,7 @@ import {
 } from '../../host/index.js'
 import { PendingSpecIntents } from '../../host/collab/pending.js'
 import type { ForgeSpecState } from '../../host/collab/projection.js'
-import type { SpecToolExecFace } from '../../host/tools/faces.js'
+import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import { taskCardsFaceOf } from '../../host/assembly/task-cards-face.js'
 
 const ACTIVE: ForgeSpecState = { active: true, slug: 'late-service' }
@@ -43,7 +43,7 @@ function makeLateAssembly() {
     stateOf: () => ACTIVE,
     loggedOf: () => ACTIVE,
   }
-  const exec = { agent: { session } } as unknown as SpecToolExecFace
+  const exec = { agent: { session } } as unknown as ToolRunContext
   return {
     ctx,
     namedServices,
@@ -75,12 +75,12 @@ function findTool(
   tools: readonly { name: string }[],
   name: string,
 ): {
-  execute: (args: unknown, exec: SpecToolExecFace) => Promise<unknown>
+  execute: (args: unknown, exec: ToolRunContext) => Promise<unknown>
 } {
   const definition = tools.find((tool) => tool.name === name)
   if (definition === undefined) throw new Error(`tool not registered: ${name}`)
   return definition as {
-    execute: (args: unknown, exec: SpecToolExecFace) => Promise<unknown>
+    execute: (args: unknown, exec: ToolRunContext) => Promise<unknown>
   }
 }
 

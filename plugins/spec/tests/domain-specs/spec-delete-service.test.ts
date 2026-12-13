@@ -19,7 +19,7 @@ import { openSpecDb, type SpecDomainDb } from '../../host/db/connection.js'
 import { SPEC_STATUSES } from '../../host/db/row-types.js'
 import { PendingSpecIntents } from '../../host/collab/pending.js'
 import { createEnterSpecTool } from '../../host/tools/enter-spec.js'
-import type { SpecToolExecFace } from '../../host/tools/faces.js'
+import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import type { DocsRepoFace } from '../../host/db/repositories/docs-repo.js'
 import type { DiagEventPayload } from '@dsh-forge/lib-diag'
 import {
@@ -874,7 +874,7 @@ describe('deleteSpecByKey 删除后三查询面不可达（任务 33，function�
       })
       const out = (await tool.execute({ slug: SLUG }, {
         agent: { session: session as never },
-      } as SpecToolExecFace)) as { ok: boolean; code: string }
+      } as ToolRunContext)) as { ok: boolean; code: string }
 
       // callToolFace 把 typed SpecError 收敛为失败 DTO（enter-spec.test.ts 先例）
       expect(out.ok).toBe(false)

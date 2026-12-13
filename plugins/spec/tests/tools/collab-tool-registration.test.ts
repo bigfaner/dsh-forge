@@ -13,7 +13,7 @@ import type {
   ForgeSpecProjectionHandle,
   ForgeSpecState,
 } from '../../host/collab/projection.js'
-import type { SpecToolExecFace } from '../../host/tools/faces.js'
+import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 
 const ACTIVE_ANCHORED: ForgeSpecState = { active: true, slug: 'demo-spec' }
 const IDLE: ForgeSpecState = { active: false, slug: null }
@@ -61,7 +61,7 @@ function ctxStub(
       return { stateOf: () => opts.state ?? IDLE }
     },
   }
-  const exec = { agent: { session } } as unknown as SpecToolExecFace
+  const exec = { agent: { session } } as unknown as ToolRunContext
   return {
     ctx,
     registered,
@@ -77,13 +77,13 @@ function findTool(
   name: string,
 ): {
   name: string
-  execute: (args: unknown, exec: SpecToolExecFace) => Promise<unknown>
+  execute: (args: unknown, exec: ToolRunContext) => Promise<unknown>
 } {
   const definition = tools.find((tool) => tool.name === name)
   if (definition === undefined) throw new Error(`tool not registered: ${name}`)
   return definition as {
     name: string
-    execute: (args: unknown, exec: SpecToolExecFace) => Promise<unknown>
+    execute: (args: unknown, exec: ToolRunContext) => Promise<unknown>
   }
 }
 

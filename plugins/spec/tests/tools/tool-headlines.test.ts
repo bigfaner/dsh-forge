@@ -7,7 +7,7 @@ import { openSpecDb } from '../../host/db/connection.js'
 import { createForgeSpecsService } from '../../host/domain/specs/service.js'
 import { createForgeToolServices } from '../../host/domain/specs/tool-service.js'
 import { createSpecTools } from '../../host/tools/index.js'
-import type { SpecToolExecFace } from '../../host/tools/faces.js'
+import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import {
   createEnterSpecTool,
   type EnterSpecDeps,
@@ -15,7 +15,7 @@ import {
 import { createExitSpecTool } from '../../host/tools/exit-spec.js'
 
 const CWD = 'Z:\\project\\demo'
-const execOf = (): SpecToolExecFace => ({
+const execOf = (): ToolRunContext => ({
   agent: { session: { id: 's1', header: { cwd: CWD } } },
 })
 
@@ -33,7 +33,7 @@ function harness() {
   })
   const tools = createSpecTools({ specs, verbs })
   const run = async (
-    tool: { execute: (a: unknown, e: SpecToolExecFace) => Promise<unknown> },
+    tool: { execute: (a: unknown, e: ToolRunContext) => Promise<unknown> },
     args: unknown,
   ) => {
     return render(tool as never, args, await tool.execute(args, execOf()))
@@ -335,7 +335,7 @@ describe('真机形态：渲染前返回值被结构化克隆（bug 93873154）'
   // 真机上执行与渲染之间返回值跨边界被复制——流转前状态与未达目标必须随值传递
   const runCloned = async (
     h: ReturnType<typeof harness>,
-    tool: { execute: (a: unknown, e: SpecToolExecFace) => Promise<unknown> },
+    tool: { execute: (a: unknown, e: ToolRunContext) => Promise<unknown> },
     args: unknown,
   ) => {
     const value = structuredClone(await tool.execute(args, execOf()))

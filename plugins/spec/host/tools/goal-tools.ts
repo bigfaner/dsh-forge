@@ -8,25 +8,19 @@ import {
   formatFailure,
   formatOk,
   isForgeToolFailure,
-  withFailureVariant,
 } from '@dsh-forge/lib-api/tools/format'
 import {
-  optionalString,
-  requireArgsObject,
-  requiredEnum,
-  requiredString,
-  ToolArgsError,
-} from '@dsh-forge/lib-api/tools/args'
+  defineTool,
+  type InferValue,
+  type ToolDefinition,
+  type ToolRunContext,
+} from '@deepseek-ai/dsh-tools'
+import { withFailureVariantSpec } from '@dsh-forge/lib-api/tools/tool-failure-spec'
+import { ToolArgsError } from '@dsh-forge/lib-api/tools/args'
 import type { DiagLevel } from '@dsh-forge/lib-diag'
-import type { ReviewRow } from '../db/row-types.js'
 import type { ForgeToolServices } from '../domain/specs/tool-service.js'
 import { recordSpecIntent, type SpecIntentDeps } from '../collab/pending.js'
-import {
-  requireSessionCwd,
-  type SpecToolDefinition,
-  type SpecToolExecFace,
-} from './faces.js'
-import { optionalStringField, requiredPositiveInteger } from './parse-fields.js'
+import { requireSessionCwd } from './faces.js'
 import {
   bracketedSpec,
   goalStage,
@@ -35,7 +29,7 @@ import {
 
 // ── finalize_goal / review_goal 流转成功后的自动锚定（bug fe72ceb9）──
 
-/** Goal 族流转工具的自动锚定缝（缺席 = 不锚定，行为与修订前一致） */
+/** Goal 族流转工具的自动锚定缝（缺席 = 不锚定） */
 export interface GoalAnchorDeps {
   /** 挂起/立即写入时点单源（sink + agents 回合边界 + 单槽 pending——与 enter_spec 同径） */
   readonly intent?: SpecIntentDeps
@@ -51,7 +45,7 @@ export interface GoalAnchorDeps {
  */
 function anchorAfterSuccess(
   deps: GoalAnchorDeps | undefined,
-  exec: SpecToolExecFace,
+  exec: ToolRunContext,
   slug: string,
   tool: string,
 ): void {
@@ -70,299 +64,318 @@ function anchorAfterSuccess(
 }
 
 // ── accept_spec（human-only）──
+const ACCEPT_SPEC_OUTPUT_SPEC = withFailureVariantSpec({
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    spec: {
+      type: 'object',
+      additionalProperties: true,
+      required: true,
+      description: 'Spec snapshot row after the acceptance.',
+    },
+  },
+} as const)
 
-export function createAcceptSpecTool(
-  verbs: ForgeToolServices,
-): SpecToolDefinition {
+export function createAcceptSpecTool(verbs: ForgeToolServices): ToolDefinition {
   const TOOL = 'accept_spec'
-  return {
+  return defineTool({
     name: TOOL,
     description:
       "Human-only spec acceptance: decision='completed' confirms (awaiting_acceptance → completed), decision='return' sends back (→ in_progress; note REQUIRED). Call only on an explicit user decision — the machine never completes a spec on its own; approved→in_progress is an internal mechanical edge with no tool. Chain edge: when the linked milestone's specs are all completed it moves to awaiting_acceptance atomically.",
     parameters: {
-      type: 'object',
-      properties: {
-        slug: { type: 'string', description: 'Spec slug.' },
-        decision: { type: 'string', description: 'completed | return.' },
-        note: {
-          type: 'string',
-          description: 'Required for return (acceptance rejection reason).',
-        },
+      slug: { type: 'string', required: true, description: 'Spec slug.' },
+      decision: {
+        type: 'string',
+        enum: ['completed', 'return'],
+        required: true,
+        description: 'completed | return.',
       },
-      required: ['slug', 'decision'],
+      note: {
+        type: 'string',
+        description: 'Required for return (acceptance rejection reason).',
+      },
     },
     output: {
-      schema: withFailureVariant({
-        type: 'object',
-        additionalProperties: false,
-        properties: {
-          spec: {
-            type: 'object',
-            description: 'Spec snapshot row after the acceptance.',
-          },
-        },
-        required: ['spec'],
-      }),
-      render(_a, value) {
-        if (isForgeToolFailure(value)) return formatFailure(value)
-        const v = value as { spec: { slug: string; specStatus: string } }
+      schema: ACCEPT_SPEC_OUTPUT_SPEC,
+      render(_args, value) {
+        if (isForgeToolFailure(value)) return [...formatFailure(value)]
+        const v = value as {
+          spec: { slug: string; specStatus: string }
+        }
         // 标题按结果状态分流：accept_spec 是人工验收动作（通过 / 退回），不是一个动作一种标题
         const accepted = v.spec.specStatus === 'completed'
-        return formatOk(
-          `Spec ${accepted ? '验收通过' : '已退回'}：${v.spec.slug}${bracketedSpec(v.spec.specStatus)}`,
-          [
-            `- slug: ${v.spec.slug}`,
-            `- status: ${v.spec.specStatus}`,
-            `- decision: ${accepted ? 'completed' : 'return'}`,
-          ],
-        )
+        return [
+          ...formatOk(
+            `Spec ${accepted ? '验收通过' : '已退回'}：${v.spec.slug}${bracketedSpec(v.spec.specStatus)}`,
+            [
+              `- slug: ${v.spec.slug}`,
+              `- status: ${v.spec.specStatus}`,
+              `- decision: ${accepted ? 'completed' : 'return'}`,
+            ],
+          ),
+        ]
       },
     },
-    async execute(args: unknown, exec: SpecToolExecFace) {
-      return callToolFace(async () => {
-        const a = requireArgsObject(args, TOOL)
+    async execute(args, exec) {
+      return (await callToolFace(async () => {
         const result = verbs.acceptSpec({
           cwd: requireSessionCwd(exec),
-          slug: requiredString(a, 'slug', TOOL),
-          decision: requiredEnum<'completed' | 'return'>(
-            a,
-            'decision',
-            ['completed', 'return'],
-            TOOL,
-          ),
-          ...(optionalString(a, 'note', TOOL) !== undefined
-            ? { note: optionalString(a, 'note', TOOL)! }
-            : {}),
+          slug: args.slug,
+          decision: args.decision,
+          ...(args.note !== undefined ? { note: args.note } : {}),
         })
         return { spec: result.spec }
-      })
+      })) as InferValue<typeof ACCEPT_SPEC_OUTPUT_SPEC>
     },
-  }
+  })
 }
 
 // ── finalize_goal（rejected 人工专属；completed 可经容器 retro-done 自动确认）──
 
+const FINALIZE_GOAL_OUTPUT_SPEC = withFailureVariantSpec({
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    goal: {
+      type: 'object',
+      additionalProperties: true,
+      required: true,
+      description:
+        'Goal row after the finalization (goalId/goalSeq/goalStatus).',
+    },
+  },
+} as const)
+
 export function createFinalizeGoalTool(
   verbs: ForgeToolServices,
   anchor?: GoalAnchorDeps,
-): SpecToolDefinition {
+): ToolDefinition {
   const TOOL = 'finalize_goal'
-  return {
+  return defineTool({
     name: TOOL,
     description:
       "Goal finalization: decision='completed' confirms achievement (awaiting_confirmation → completed); decision='rejected' sends back (→ in_progress; note REQUIRED) — rejected is human-only: call it only on an explicit user decision. A goal in awaiting_confirmation is confirmed automatically once its container's retro is done (retro-done checkpoint), so completed no longer requires a human call. Chain edge: when all goals of the spec are completed the spec moves to awaiting_acceptance atomically. On a successful finalization the session is also anchored to this spec (forge/spec intent { active: true, slug } written via the same turn-boundary intent path as enter_spec), refreshing the Spec Chip.",
     parameters: {
-      type: 'object',
-      properties: {
-        slug: { type: 'string', description: 'Spec slug.' },
-        goal_seq: {
-          type: 'number',
-          description:
-            'Goal seq (1-based presentation order — stable, goals are never reordered).',
-        },
-        decision: { type: 'string', description: 'completed | rejected.' },
-        note: { type: 'string', description: 'Required for rejected.' },
+      slug: { type: 'string', required: true, description: 'Spec slug.' },
+      goal_seq: {
+        type: 'integer',
+        required: true,
+        description:
+          'Goal seq (1-based presentation order — stable, goals are never reordered).',
       },
-      required: ['slug', 'goal_seq', 'decision'],
+      decision: {
+        type: 'string',
+        enum: ['completed', 'rejected'],
+        required: true,
+        description: 'completed | rejected.',
+      },
+      note: { type: 'string', description: 'Required for rejected.' },
     },
     output: {
-      schema: withFailureVariant({
-        type: 'object',
-        additionalProperties: false,
-        properties: {
-          goal: {
-            type: 'object',
-            description:
-              'Goal row after the finalization (goalId/goalSeq/goalStatus).',
-          },
-        },
-        required: ['goal'],
-      }),
-      render(_a, value) {
-        if (isForgeToolFailure(value)) return formatFailure(value)
+      schema: FINALIZE_GOAL_OUTPUT_SPEC,
+      render(_args, value) {
+        if (isForgeToolFailure(value)) return [...formatFailure(value)]
         const v = value as {
           goal: { goalSeq: number; title: string; goalStatus: string }
         }
         // 标题按结果状态分流（确认达成 / 退回）——回执首行即结论，状态词不再含糊
         const confirmed = v.goal.goalStatus === 'completed'
-        return formatOk(
-          `Goal ${confirmed ? '已确认达成' : '已退回'}：#${String(v.goal.goalSeq)} ${v.goal.title}［${goalStage(v.goal.goalStatus)}］`,
-          [`- status: ${v.goal.goalStatus}`],
-        )
+        return [
+          ...formatOk(
+            `Goal ${confirmed ? '已确认达成' : '已退回'}：#${String(v.goal.goalSeq)} ${v.goal.title}［${goalStage(v.goal.goalStatus)}］`,
+            [`- status: ${v.goal.goalStatus}`],
+          ),
+        ]
       },
     },
-    async execute(args: unknown, exec: SpecToolExecFace) {
-      return callToolFace(async () => {
-        const a = requireArgsObject(args, TOOL)
-        const slug = requiredString(a, 'slug', TOOL)
+    async execute(args, exec) {
+      return (await callToolFace(async () => {
         const result = verbs.finalizeGoal({
           cwd: requireSessionCwd(exec),
-          slug,
-          goalSeq: requiredPositiveInteger(a, 'goal_seq'),
-          decision: requiredEnum<'completed' | 'rejected'>(
-            a,
-            'decision',
-            ['completed', 'rejected'],
-            TOOL,
-          ),
-          ...(optionalString(a, 'note', TOOL) !== undefined
-            ? { note: optionalString(a, 'note', TOOL)! }
-            : {}),
+          slug: args.slug,
+          goalSeq: args.goal_seq,
+          decision: args.decision,
+          ...(args.note !== undefined ? { note: args.note } : {}),
         })
         // 流转成功后自动锚定（bug fe72ceb9）：human-only 确认即用户授权，写入锚点意图
-        anchorAfterSuccess(anchor, exec, slug, TOOL)
+        anchorAfterSuccess(anchor, exec, args.slug, TOOL)
         return { goal: result.goal }
-      })
+      })) as InferValue<typeof FINALIZE_GOAL_OUTPUT_SPEC>
     },
-  }
+  })
 }
 
 // ── review_goal（复核 agent）──
 
+const REVIEW_GOAL_OUTPUT_SPEC = withFailureVariantSpec({
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    review: {
+      type: 'object',
+      additionalProperties: true,
+      required: true,
+      description: 'Review report row (append-only).',
+    },
+    goal: {
+      type: 'object',
+      additionalProperties: true,
+      required: true,
+      description: 'Goal row after the review-driven transition.',
+    },
+  },
+} as const)
+
 export function createReviewGoalTool(
   verbs: ForgeToolServices,
   anchor?: GoalAnchorDeps,
-): SpecToolDefinition {
+): ToolDefinition {
   const TOOL = 'review_goal'
-  return {
+  return defineTool({
     name: TOOL,
     description:
       "Submit a Goal review report and drive the state machine (writer = review agent; humans never fill this): verdict='passed' advances auto_reviewing → awaiting_confirmation; verdict='failed' reverts to in_progress (gap_note REQUIRED — one-line gap localization). Precondition: the goal must be in auto_reviewing. On a successful review submission the session is also anchored to this spec (forge/spec intent { active: true, slug } written via the same turn-boundary intent path as enter_spec), refreshing the Spec Chip.",
     parameters: {
-      type: 'object',
-      properties: {
-        slug: { type: 'string', description: 'Spec slug.' },
-        goal_seq: {
-          type: 'number',
-          description: 'Goal seq (1-based presentation order).',
-        },
-        verdict: { type: 'string', description: 'passed | failed.' },
-        content: {
-          type: 'string',
-          description:
-            'Review report body (AC-projection comparison, append-only).',
-        },
-        gap_note: { type: 'string', description: 'Required when failed.' },
+      slug: { type: 'string', required: true, description: 'Spec slug.' },
+      goal_seq: {
+        type: 'integer',
+        required: true,
+        description: 'Goal seq (1-based presentation order).',
       },
-      required: ['slug', 'goal_seq', 'verdict', 'content'],
+      verdict: {
+        type: 'string',
+        enum: ['passed', 'failed'],
+        required: true,
+        description: 'passed | failed.',
+      },
+      content: {
+        type: 'string',
+        required: true,
+        description:
+          'Review report body (AC-projection comparison, append-only).',
+      },
+      gap_note: { type: 'string', description: 'Required when failed.' },
     },
     output: {
-      schema: withFailureVariant({
-        type: 'object',
-        additionalProperties: false,
-        properties: {
-          review: {
-            type: 'object',
-            description: 'Review report row (append-only).',
-          },
-          goal: {
-            type: 'object',
-            description: 'Goal row after the review-driven transition.',
-          },
-        },
-        required: ['review', 'goal'],
-      }),
-      render(_a, value) {
-        if (isForgeToolFailure(value)) return formatFailure(value)
+      schema: REVIEW_GOAL_OUTPUT_SPEC,
+      render(_args, value) {
+        if (isForgeToolFailure(value)) return [...formatFailure(value)]
         const v = value as {
-          review: ReviewRow
+          review: { verdict: string }
           goal: { goalSeq: number; title: string; goalStatus: string }
         }
-        return formatOk(
-          `Goal 已复核：#${String(v.goal.goalSeq)} ${v.goal.title}，结论=${v.review.verdict}，现为「${goalStage(v.goal.goalStatus)}」`,
-          [`- verdict: ${v.review.verdict}`, `- status: ${v.goal.goalStatus}`],
-        )
+        return [
+          ...formatOk(
+            `Goal 已复核：#${String(v.goal.goalSeq)} ${v.goal.title}，结论=${v.review.verdict}，现为「${goalStage(v.goal.goalStatus)}」`,
+            [
+              `- verdict: ${v.review.verdict}`,
+              `- status: ${v.goal.goalStatus}`,
+            ],
+          ),
+        ]
       },
     },
-    async execute(args: unknown, exec: SpecToolExecFace) {
-      return callToolFace(async () => {
-        const a = requireArgsObject(args, TOOL)
-        const slug = requiredString(a, 'slug', TOOL)
+    async execute(args, exec) {
+      return (await callToolFace(async () => {
         const result = verbs.reviewGoal({
           cwd: requireSessionCwd(exec),
-          slug,
-          goalSeq: requiredPositiveInteger(a, 'goal_seq'),
-          verdict: requiredEnum<'passed' | 'failed'>(
-            a,
-            'verdict',
-            ['passed', 'failed'],
-            TOOL,
-          ),
-          content: requiredString(a, 'content', TOOL),
-          gapNote: optionalStringField(a, 'gap_note'),
+          slug: args.slug,
+          goalSeq: args.goal_seq,
+          verdict: args.verdict,
+          content: args.content,
+          gapNote: args.gap_note,
         })
         // 流转成功后自动锚定（bug fe72ceb9）：复核提交成功即写入锚点意图（刷新 Spec Chip）
-        anchorAfterSuccess(anchor, exec, slug, TOOL)
+        anchorAfterSuccess(anchor, exec, args.slug, TOOL)
         return { review: result.review, goal: result.goal }
-      })
+      })) as InferValue<typeof REVIEW_GOAL_OUTPUT_SPEC>
     },
-  }
+  })
 }
 
 // ── review_objective（验收预检 agent）──
 
+const REVIEW_OBJECTIVE_OUTPUT_SPEC = withFailureVariantSpec({
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    review: {
+      type: 'object',
+      additionalProperties: true,
+      required: true,
+      description: 'Review report row (append-only).',
+    },
+  },
+} as const)
+
 export function createReviewObjectiveTool(
   verbs: ForgeToolServices,
-): SpecToolDefinition {
+): ToolDefinition {
   const TOOL = 'review_objective'
-  return {
+  return defineTool({
     name: TOOL,
     description:
       'Submit a Milestone/Roadmap pre-acceptance review report (writer = pre-check agent). The report is stored for the human acceptance reference — passed does NOT change status; the human completes the state via transition_milestone / transition_roadmap (human-only edges). No status precondition.',
     parameters: {
-      type: 'object',
-      properties: {
-        target_kind: { type: 'string', description: 'milestone | roadmap.' },
-        roadmap_slug: { type: 'string', description: 'Parent roadmap slug.' },
-        milestone_id: {
-          type: 'string',
-          description:
-            'Milestone id (required for the milestone target kind; omitted for roadmap).',
-        },
-        verdict: { type: 'string', description: 'passed | failed.' },
-        content: { type: 'string', description: 'Review report body.' },
-        gap_note: { type: 'string', description: 'Required when failed.' },
+      target_kind: {
+        type: 'string',
+        enum: ['milestone', 'roadmap'],
+        required: true,
+        description: 'milestone | roadmap.',
       },
-      required: ['target_kind', 'roadmap_slug', 'verdict', 'content'],
+      roadmap_slug: {
+        type: 'string',
+        required: true,
+        description: 'Parent roadmap slug.',
+      },
+      milestone_id: {
+        type: 'string',
+        description:
+          'Milestone id (required for the milestone target kind; omitted for roadmap).',
+      },
+      verdict: {
+        type: 'string',
+        enum: ['passed', 'failed'],
+        required: true,
+        description: 'passed | failed.',
+      },
+      content: {
+        type: 'string',
+        required: true,
+        description: 'Review report body.',
+      },
+      gap_note: { type: 'string', description: 'Required when failed.' },
     },
     output: {
-      schema: withFailureVariant({
-        type: 'object',
-        additionalProperties: false,
-        properties: {
+      schema: REVIEW_OBJECTIVE_OUTPUT_SPEC,
+      render(_args, value) {
+        if (isForgeToolFailure(value)) return [...formatFailure(value)]
+        const v = value as {
           review: {
-            type: 'object',
-            description: 'Review report row (append-only).',
-          },
-        },
-        required: ['review'],
-      }),
-      render(_a, value) {
-        if (isForgeToolFailure(value)) return formatFailure(value)
-        const v = value as { review: ReviewRow }
-        return formatOk(
-          `评审报告已记录：${REVIEW_ENTITY_LABELS[v.review.entityKind]}，结论=${v.review.verdict}`,
-          [
-            `- verdict: ${v.review.verdict}`,
-            ...(v.review.gapNote !== null
-              ? [`- gap: ${v.review.gapNote}`]
-              : []),
-          ],
-        )
+            verdict: string
+            entityKind: string
+            gapNote: string | null
+          }
+        }
+        return [
+          ...formatOk(
+            `评审报告已记录：${REVIEW_ENTITY_LABELS[v.review.entityKind as keyof typeof REVIEW_ENTITY_LABELS]}，结论=${v.review.verdict}`,
+            [
+              `- verdict: ${v.review.verdict}`,
+              ...(v.review.gapNote !== null
+                ? [`- gap: ${v.review.gapNote}`]
+                : []),
+            ],
+          ),
+        ]
       },
     },
-    async execute(args: unknown, exec: SpecToolExecFace) {
-      return callToolFace(async () => {
-        const a = requireArgsObject(args, TOOL)
-        const targetKind = requiredEnum<'milestone' | 'roadmap'>(
-          a,
-          'target_kind',
-          ['milestone', 'roadmap'],
-          TOOL,
-        )
+    async execute(args, exec) {
+      return (await callToolFace(async () => {
         if (
-          targetKind === 'milestone' &&
-          optionalStringField(a, 'milestone_id') === undefined
+          args.target_kind === 'milestone' &&
+          args.milestone_id === undefined
         ) {
           throw new ToolArgsError(
             `${TOOL}: milestone_id is required when target_kind = milestone`,
@@ -371,75 +384,79 @@ export function createReviewObjectiveTool(
         return {
           review: verbs.reviewObjective({
             cwd: requireSessionCwd(exec),
-            targetKind,
-            roadmapSlug: requiredString(a, 'roadmap_slug', TOOL),
-            milestoneId: optionalStringField(a, 'milestone_id'),
-            verdict: requiredEnum<'passed' | 'failed'>(
-              a,
-              'verdict',
-              ['passed', 'failed'],
-              TOOL,
-            ),
-            content: requiredString(a, 'content', TOOL),
-            gapNote: optionalStringField(a, 'gap_note'),
+            targetKind: args.target_kind,
+            roadmapSlug: args.roadmap_slug,
+            milestoneId: args.milestone_id,
+            verdict: args.verdict,
+            content: args.content,
+            gapNote: args.gap_note,
           }),
         }
-      })
+      })) as InferValue<typeof REVIEW_OBJECTIVE_OUTPUT_SPEC>
     },
-  }
+  })
 }
 
 // ── spec_stats（诊断）──
 
-export function createSpecStatsTool(
-  verbs: ForgeToolServices,
-): SpecToolDefinition {
+const SPEC_STATS_OUTPUT_SPEC = withFailureVariantSpec({
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    // Root cause: 9a663d8e 给 payload 加 projectKey 时未回写本白名单——宿主 additionalProperties:false 校验整体拒绝
+    projectKey: {
+      type: 'string',
+      required: true,
+      description:
+        'Project key the stats were computed for (derived from session cwd).',
+    },
+    specCount: {
+      type: 'number',
+      required: true,
+      description: 'Spec count.',
+    },
+    discardedCount: {
+      type: 'number',
+      required: true,
+      description: 'Discarded spec count (included in specCount).',
+    },
+    goalCount: {
+      type: 'number',
+      required: true,
+      description: 'Goal count.',
+    },
+    acCount: {
+      type: 'number',
+      required: true,
+      description: 'AC count.',
+    },
+    goalStatusCounts: {
+      type: 'object',
+      additionalProperties: true,
+      required: true,
+      description: 'Goal status → count.',
+    },
+    projectionStateCounts: {
+      type: 'object',
+      additionalProperties: true,
+      required: true,
+      description:
+        'AC projection state → count (met/unmet/unmatched/no-task-data).',
+    },
+  },
+} as const)
+
+export function createSpecStatsTool(verbs: ForgeToolServices): ToolDefinition {
   const TOOL = 'spec_stats'
-  return {
+  return defineTool({
     name: TOOL,
     description:
       'Spec domain milestone diagnostics: spec/goal/AC counts, goal status distribution and live AC projection distribution (no-task-data when the task-loop service is absent). Diagnoses via diag too — no new storage.',
-    parameters: { type: 'object', properties: {} },
+    parameters: {},
     output: {
-      schema: withFailureVariant({
-        type: 'object',
-        additionalProperties: false,
-        properties: {
-          // Root cause: 9a663d8e 给 payload 加 projectKey 时未回写本白名单——宿主 additionalProperties:false 校验整体拒绝
-          projectKey: {
-            type: 'string',
-            description:
-              'Project key the stats were computed for (derived from session cwd).',
-          },
-          specCount: { type: 'number', description: 'Spec count.' },
-          discardedCount: {
-            type: 'number',
-            description: 'Discarded spec count (included in specCount).',
-          },
-          goalCount: { type: 'number', description: 'Goal count.' },
-          acCount: { type: 'number', description: 'AC count.' },
-          goalStatusCounts: {
-            type: 'object',
-            description: 'Goal status → count.',
-          },
-          projectionStateCounts: {
-            type: 'object',
-            description:
-              'AC projection state → count (met/unmet/unmatched/no-task-data).',
-          },
-        },
-        required: [
-          'projectKey',
-          'specCount',
-          'discardedCount',
-          'goalCount',
-          'acCount',
-          'goalStatusCounts',
-          'projectionStateCounts',
-        ],
-      }),
-      render(_a, value) {
-        if (isForgeToolFailure(value)) return formatFailure(value)
+      schema: SPEC_STATS_OUTPUT_SPEC,
+      render(_args, value) {
+        if (isForgeToolFailure(value)) return [...formatFailure(value)]
         const v = value as {
           specCount: number
           discardedCount: number
@@ -448,24 +465,25 @@ export function createSpecStatsTool(
           goalStatusCounts: Record<string, number>
           projectionStateCounts: Record<string, number>
         }
-        return formatOk(
-          `Spec 统计：${String(v.specCount)} 个 Spec（其中废弃 ${String(v.discardedCount)}） / ${String(v.goalCount)} 个 Goal / ${String(v.acCount)} 条 AC`,
-          [
-            `- goals: ${Object.entries(v.goalStatusCounts)
-              .map(([k, n]) => `${k}:${String(n)}`)
-              .join(', ')}`,
-            `- projection: ${Object.entries(v.projectionStateCounts)
-              .map(([k, n]) => `${k}:${String(n)}`)
-              .join(', ')}`,
-          ],
-        )
+        return [
+          ...formatOk(
+            `Spec 统计：${String(v.specCount)} 个 Spec（其中废弃 ${String(v.discardedCount)}） / ${String(v.goalCount)} 个 Goal / ${String(v.acCount)} 条 AC`,
+            [
+              `- goals: ${Object.entries(v.goalStatusCounts)
+                .map(([k, n]) => `${k}:${String(n)}`)
+                .join(', ')}`,
+              `- projection: ${Object.entries(v.projectionStateCounts)
+                .map(([k, n]) => `${k}:${String(n)}`)
+                .join(', ')}`,
+            ],
+          ),
+        ]
       },
     },
-    async execute(args: unknown, exec: SpecToolExecFace) {
-      return callToolFace(async () => {
-        requireArgsObject(args, TOOL)
+    async execute(_args, exec) {
+      return (await callToolFace(async () => {
         return verbs.specStats({ cwd: requireSessionCwd(exec) })
-      })
+      })) as InferValue<typeof SPEC_STATS_OUTPUT_SPEC>
     },
-  }
+  })
 }
