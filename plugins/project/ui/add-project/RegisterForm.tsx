@@ -23,7 +23,7 @@ import {
   type ReactNode,
 } from 'react'
 import { Button, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
-import { StateChip } from '../components.js'
+import { StateChip } from '@dsh-forge/lib-ui/components'
 import type { RegisterProjectInput } from '@dsh-forge/lib-api/dto/project'
 import type { BrowserSelection } from './browser-model.js'
 import {

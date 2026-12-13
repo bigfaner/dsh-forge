@@ -40,7 +40,7 @@ import type { TaskStatus } from '@dsh-forge/lib-api/labels'
 import { sessionFileAddress } from '@deepseek-ai/dsh-util-workspace-path'
 import { DSWF_OVERVIEW_TAB_KEY } from '@dsh-forge/lib-ui'
 import { KNOWLEDGE_DIR_SECTION_KEY } from '@dsh-forge/lib-ui/keyed-sections'
-import { EmptyState, ErrorBar } from '../components.js'
+import { EmptyState, ErrorBar } from '@dsh-forge/lib-ui/components'
 import type { RpcClientFactory } from './rpc-channels.js'
 import {
   preloadDirFactsClientFactory,

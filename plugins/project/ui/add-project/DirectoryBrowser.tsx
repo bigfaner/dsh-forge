@@ -15,7 +15,7 @@ import {
   IconFolderCloseRegular,
   Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives'
-import { ErrorBar, SkeletonRows, StateChip } from '../components.js'
+import { ErrorBar, SkeletonRows, StateChip } from '@dsh-forge/lib-ui/components'
 import { browserActions } from './browser-actions.js'
 import {
   canConfirm,

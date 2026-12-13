@@ -597,7 +597,6 @@
     "plugins/project/ui/bug-refs/chiprestoreoverlay.tsx": 12,
     "plugins/project/ui/bug-refs/dock-tab-mirrors.ts": 11,
     "plugins/project/ui/bug-refs/reference-mirrors.ts": 8,
-    "plugins/project/ui/components.tsx": 50,
     "plugins/project/ui/conversation-views-face.test.ts": 3,
     "plugins/project/ui/conversation-views-face.ts": 13,
     "plugins/project/ui/detail-section/detail-section.test.tsx": 12,

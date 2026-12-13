@@ -179,8 +179,8 @@ export * from './remote-status.js'
 //    worktree 切换闸标记行 ③；progress 回放录取面留本包──
 export * from './conversation-views-face.js'
 
-// ── 领域无关小件承载副本（apps/web src/components 同源镜像——迁移面渲染依赖）──
-export * from './components.js'
+// ── 领域无关小件（lib/ui 单源）──
+export * from '@dsh-forge/lib-ui/components'
 
 // ── dock tab 族（1.13 迁移退役：overview/doc 两键注册面随六组件迁批迁 @dsh-forge/task-loop
 //    （ui/dock-tabs-face.ts——组件族本体留本包：TaskDrawer/文档数据面壳侧仍消费；
