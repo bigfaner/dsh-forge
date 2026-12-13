@@ -15,11 +15,13 @@ import {
   markForgeRemoteMountSettled,
   type WorktreeFacesRpc,
 } from '../rpc.js'
+import type { ForgePageAnchorScope } from '@dsh-forge/lib-ui/rpc-core'
 import type { WorktreeSealResult } from '@dsh-forge/lib-api/dto/worktree'
 import {
   ForgeWorktreeSealOverlay,
   isContributionUnloadAbort,
 } from './seal-notice.js'
+import { facesRpcFake } from '../worktree-picker/picker-rpc-fake.test.js'
 
 const baseline: WorktreeSealResult = {
   isGit: true,
@@ -32,16 +34,15 @@ const baseline: WorktreeSealResult = {
 const abortByName = Object.assign(new Error('aborted'), { name: 'AbortError' })
 const abortByMessage = new Error('signal is aborted without reason')
 
-function abortRpc(cause: unknown, afterFrame: boolean): () => WorktreeFacesRpc {
-  return () =>
-    ({
-      worktree: {
-        followSeal: async function* (): AsyncIterable<WorktreeSealResult> {
-          if (afterFrame) yield baseline
-          throw cause
-        },
+function abortRpc(cause: Error, afterFrame: boolean): () => WorktreeFacesRpc {
+  return facesRpcFake({
+    worktree: {
+      followSeal: async function* (): AsyncIterable<WorktreeSealResult> {
+        if (afterFrame) yield baseline
+        throw cause
       },
-    }) as unknown as WorktreeFacesRpc
+    },
+  })
 }
 
 async function renderOverlay(
@@ -97,26 +98,25 @@ describe('useWorktreeSeal followSeal abort 分类（静默终态不告警）', (
 /** 时序替身：首次 followSeal = 面缺席 throw（mount 前竞速窗口）；其后 = 正常 baseline 流 */
 function faceAbsentThenOkRpc(): () => WorktreeFacesRpc {
   let calls = 0
-  return () =>
-    ({
-      worktree: {
-        followSeal: () => {
-          calls++
-          if (calls === 1)
-            throw new Error(
-              '官方 forge remote 面缺席（forgeWorktree.followSeal）——通道不可用（诚实降级）',
-            )
-          return (async function* (): AsyncIterable<WorktreeSealResult> {
-            yield baseline
-          })()
-        },
+  return facesRpcFake({
+    worktree: {
+      followSeal: () => {
+        calls++
+        if (calls === 1)
+          throw new Error(
+            '官方 forge remote 面缺席（forgeWorktree.followSeal）——通道不可用（诚实降级）',
+          )
+        return (async function* (): AsyncIterable<WorktreeSealResult> {
+          yield baseline
+        })()
       },
-    }) as unknown as WorktreeFacesRpc
+    },
+  })
 }
 
 /** 页内 mount 锚清理（用例隔离——锚/waiters 是 globalThis 页内单例） */
 function resetMountAnchors(): void {
-  const scope = globalThis as Record<string, unknown>
+  const scope = globalThis as ForgePageAnchorScope
   delete scope[FORGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY]
   delete scope[FORGE_REMOTE_FACE_ANCHOR_KEY]
   delete scope[FORGE_REMOTE_MOUNT_WAITERS_KEY]

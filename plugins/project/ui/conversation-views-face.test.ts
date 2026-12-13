@@ -2,6 +2,8 @@
 // ② 事件折叠组三段已迁 @dsh-forge/task-loop（task-loop tests/ui 同批锚）；本面只余
 // worktree 切换闸虚线标记行 ③：registered 恒含 dswf-worktree-switch，slots 劣形降级不注册。
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Context } from '@deepseek-ai/cordis'
+import type { SectionSlotsFace } from '@dsh-forge/lib-ui/keyed-section-component'
 import {
   WORKTREE_SWITCH_ENTRY_ID,
   registerConversationToolFaces,
@@ -9,22 +11,21 @@ import {
 } from './conversation-views-face.js'
 
 function fakeSlots() {
-  const slots = {
-    inject: (key: string, cb: () => (() => void) | undefined) => {
+  const slots: SectionSlotsFace = {
+    inject: (_key, cb) => {
       const dispose = cb()
       return () => dispose?.()
     },
-    register:
-      (_options: Record<string, unknown>, _component: unknown) => () => {},
+    register: () => () => {},
   }
   return { slots }
 }
 
 function register(
-  ctx: unknown,
-  slots: unknown,
+  ctx: Context,
+  slots: Partial<SectionSlotsFace>,
 ): ConversationToolFacesDiagnostics {
-  return registerConversationToolFaces(ctx as never, slots as never)
+  return registerConversationToolFaces(ctx, slots as SectionSlotsFace)
 }
 
 afterEach(() => vi.restoreAllMocks())

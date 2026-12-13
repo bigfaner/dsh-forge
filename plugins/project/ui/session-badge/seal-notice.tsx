@@ -243,9 +243,13 @@ const sealError: WorktreeSealPhase = {
  * （无 reason）→ 在途消费面收 `AbortError` / `signal is aborted without reason`。
  * 该族失败 = 贡献卸载静默终态（非通道故障），不进失败路径告警。
  */
-export function isContributionUnloadAbort(cause: unknown): boolean {
-  const name = (cause as { name?: unknown } | null | undefined)?.name
-  if (name === 'AbortError') return true
+export type UnloadAbortCause =
+  | { readonly name?: string | undefined }
+  | null
+  | undefined
+
+export function isContributionUnloadAbort(cause: UnloadAbortCause): boolean {
+  if (cause?.name === 'AbortError') return true
   const message = cause instanceof Error ? cause.message : String(cause)
   return message.includes('signal is aborted without reason')
 }
@@ -320,7 +324,7 @@ export function useWorktreeSeal(
           // 贡献卸载 abort 分类（isContributionUnloadAbort——非通道故障）：静默终态不告警。
           // 已投影 = 保投影标 live:false（同流自然终止刻度）；首帧前 = 挂起不消（卸载竞速
           // 不落 error 相位不落 warn/error）。
-          if (isContributionUnloadAbort(cause)) {
+          if (isContributionUnloadAbort(cause as UnloadAbortCause)) {
             if (alive && seen)
               setPhase((prev) =>
                 prev.state === 'ready' ? { ...prev, live: false } : prev,

@@ -10,6 +10,7 @@
 // 1.38 正典化口径），官方宿主/壳宿主双态同一通路。
 import { useCallback, useEffect, useState } from 'react'
 import type { ProjectSummary } from '@dsh-forge/lib-api/dto/project'
+import type { LedgerWorkspacesSnapshot } from './types.js'
 import {
   createForgeRpcClient,
   forgeRemoteMountSettled,
@@ -50,7 +51,7 @@ export async function fetchProjectsPhase(
  * @param makeClient - RPC client 构造器（缺省 = Typert 真身；注入 = 测试面）
  */
 export function useForgeProjects(
-  refreshKey: unknown,
+  refreshKey: LedgerWorkspacesSnapshot | null,
   makeClient: RpcClientFactory = createForgeRpcClient,
 ): readonly [ProjectsPhase, () => void, () => void] {
   const [state, setState] = useState<ProjectsPhase>({ phase: 'loading' })

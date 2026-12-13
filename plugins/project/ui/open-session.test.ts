@@ -5,14 +5,17 @@
 // 跳转姊妹出口）+ 适配层胶水（binding 等待 + conversation.input.for 会话寻址）。
 import { describe, expect, it, vi } from 'vitest'
 import { tailSpanOf } from '@dsh-forge/lib-ui/composer-span'
+import type { ComposerSpanOccurrence } from '@dsh-forge/lib-ui/composer-span'
+import type { SessionInput } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import {
   createOpenSessionOrchestrator,
   insertReferenceAtTail,
   openSessionPlatformFrom,
-  type ComposerInputFace,
   type OpenSessionPlatform,
+  type OpenSessionServices,
   type PresetSelectResult,
   type ReferenceInsertServices,
+  type ScopedEventBail,
 } from './open-session.js'
 
 /** mock 平台：记录调用序（步骤名 + 实参），可编程各步行为 */
@@ -227,8 +230,8 @@ describe('平台适配层 openSessionPlatformFrom（真实服务切片 → 窄�
     const draftWrites: string[] = []
     const submitted: boolean[] = []
     const focused: boolean[] = []
-    const face: ComposerInputFace = {
-      setDraft: (text) => {
+    const face = {
+      setDraft: (text: string) => {
         draftWrites.push(text)
       },
       submit: () => {
@@ -239,51 +242,46 @@ describe('平台适配层 openSessionPlatformFrom（真实服务切片 → 窄�
       },
     }
     const openSessionCalls: string[] = []
-    return {
-      services: {
-        uiWorkspace: {
-          openWorkspace: (
-            workspaceId: string,
-            beforeOpen?: (id: string) => void,
-          ) => {
-            beforeOpen?.('s-1')
-            return Promise.resolve()
-          },
-          openSession: (id: string) => {
-            openSessionCalls.push(id)
-          },
+    const services: OpenSessionServices = {
+      uiWorkspace: {
+        openWorkspace: (
+          workspaceId: string,
+          beforeOpen?: (id: string) => void,
+        ) => {
+          beforeOpen?.('s-1')
+          return Promise.resolve()
         },
-        agentPresets: {
-          select: vi.fn(() =>
-            Promise.resolve({
-              ok: true,
-              value: 'expedition',
-            } as PresetSelectResult),
-          ),
+        openSession: (id: string) => {
+          openSessionCalls.push(id)
         },
-        sessions: {
-          binding: (id: string) =>
-            bindingReady && id === 's-1'
-              ? { ctx: { tag: 'actx-s-1' } }
-              : undefined,
-        },
-        conversation: {
-          input: {
-            for: (actx: unknown) => {
-              if ((actx as { tag?: string }).tag !== 'actx-s-1')
-                throw new Error(
-                  'conversation.input.for requires a retained Session scope',
-                )
-              return face
-            },
+      },
+      agentPresets: {
+        select: vi.fn(() =>
+          Promise.resolve({
+            ok: true,
+            value: 'expedition',
+          } as PresetSelectResult),
+        ),
+      },
+      sessions: {
+        binding: (id: string) =>
+          bindingReady && id === 's-1'
+            ? { ctx: { tag: 'actx-s-1' } }
+            : undefined,
+      },
+      conversation: {
+        input: {
+          for: (actx) => {
+            if ((actx as { tag?: string }).tag !== 'actx-s-1')
+              throw new Error(
+                'conversation.input.for requires a retained Session scope',
+              )
+            return face
           },
         },
       },
-      draftWrites,
-      submitted,
-      focused,
-      openSessionCalls,
     }
+    return { services, draftWrites, submitted, focused, openSessionCalls }
   }
 
   it('setDraft：binding 即时在场 → conversation.input.for(binding.ctx).setDraft 路由', async () => {
@@ -392,9 +390,9 @@ describe('insertReferenceAtTail（官方 scoped 事件径——span-CAS 插入 +
     faceStates?: {
       draft: string
       draftRev: number
-      occurrences?: readonly unknown[]
+      occurrences?: readonly ComposerSpanOccurrence[]
     }[]
-    bailResult?: unknown
+    bailResult?: true | undefined
     bailThrows?: boolean
     forThrows?: boolean
   }) {
@@ -413,14 +411,13 @@ describe('insertReferenceAtTail（官方 scoped 事件径——span-CAS 插入 +
           }
         : {}),
     }
-    const actx = { tag: 'actx' }
-    const bail = vi.fn((..._args: unknown[]) => {
+    const bail = vi.fn((..._args: Parameters<ScopedEventBail>) => {
       if (options?.bailThrows === true) throw new Error('bail boom')
       return options !== undefined && 'bailResult' in options
         ? options.bailResult
         : true
     })
-    ;(actx as Record<string, unknown>)['bail'] = bail
+    const actx = { tag: 'actx', bail }
     const services: ReferenceInsertServices = {
       sessions: {
         binding: (sessionId) =>
@@ -430,9 +427,9 @@ describe('insertReferenceAtTail（官方 scoped 事件径——span-CAS 插入 +
       },
       conversation: {
         input: {
-          for: (_actx: unknown) => {
+          for: () => {
             if (options?.forThrows === true) throw new Error('for boom')
-            return face as unknown as ComposerInputFace
+            return face
           },
         },
       },
@@ -562,7 +559,13 @@ describe('waitForWorkspacePresent + 平台 openWorkspace 在场门（官方基�
       uiWorkspace: { openWorkspace: open, openSession: () => {} },
       agentPresets: { select: async () => ({ ok: true as const, value: 'x' }) },
       sessions: { binding: () => undefined },
-      conversation: { input: { for: () => undefined as never } },
+      conversation: {
+        input: {
+          for: (): SessionInput => {
+            throw new Error('conversation.input.for 不可达（binding 恒缺席）')
+          },
+        },
+      },
       workspaces: { list },
     })
     await platform.openWorkspace('ws-1')
@@ -586,7 +589,13 @@ describe('waitForWorkspacePresent + 平台 openWorkspace 在场门（官方基�
           select: async () => ({ ok: true as const, value: 'x' }),
         },
         sessions: { binding: () => undefined },
-        conversation: { input: { for: () => undefined as never } },
+        conversation: {
+          input: {
+            for: (): SessionInput => {
+              throw new Error('conversation.input.for 不可达（binding 恒缺席）')
+            },
+          },
+        },
         workspaces: { list: list.store },
       },
       { pollMs: 10, timeoutMs: 2000 },
@@ -605,7 +614,13 @@ describe('waitForWorkspacePresent + 平台 openWorkspace 在场门（官方基�
           select: async () => ({ ok: true as const, value: 'x' }),
         },
         sessions: { binding: () => undefined },
-        conversation: { input: { for: () => undefined as never } },
+        conversation: {
+          input: {
+            for: (): SessionInput => {
+              throw new Error('conversation.input.for 不可达（binding 恒缺席）')
+            },
+          },
+        },
         workspaces: { list: list.store },
       },
       { pollMs: 10, timeoutMs: 60 },
@@ -620,7 +635,13 @@ describe('waitForWorkspacePresent + 平台 openWorkspace 在场门（官方基�
       uiWorkspace: { openWorkspace: open, openSession: () => {} },
       agentPresets: { select: async () => ({ ok: true as const, value: 'x' }) },
       sessions: { binding: () => undefined },
-      conversation: { input: { for: () => undefined as never } },
+      conversation: {
+        input: {
+          for: (): SessionInput => {
+            throw new Error('conversation.input.for 不可达（binding 恒缺席）')
+          },
+        },
+      },
       workspaces: { list: { tag: 'no-getSnapshot' } },
     })
     await platform.openWorkspace('ws-1')

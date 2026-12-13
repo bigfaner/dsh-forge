@@ -245,10 +245,6 @@ export interface OpenSessionOrchestrator {
   openExistingSession(sessionId: string): void
 }
 
-function failureMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
 function refusalOf(result: PresetSelectResult & { ok: false }): string {
   const details = result.error.details
   const reason =
@@ -278,7 +274,11 @@ export function createOpenSessionOrchestrator(
           sessionId = id
         })
       } catch (error) {
-        return { ok: false, stage: 'create', message: failureMessage(error) }
+        return {
+          ok: false,
+          stage: 'create',
+          message: error instanceof Error ? error.message : String(error),
+        }
       }
       if (sessionId === undefined) {
         // beforeOpen 被跳过 = 导航被后续动作取代（上游语义）——按创建失败口径上报

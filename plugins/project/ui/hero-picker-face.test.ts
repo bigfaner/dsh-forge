@@ -3,11 +3,17 @@
 // workspaces/uiWorkspace 缺席 = 不注册（官方 WorkspacePicker 保持）；sessions 缺席 =
 // 注册仍落座（草稿迁移零迁移 fail-soft）。
 import { describe, expect, it, vi } from 'vitest'
+import type { Context } from '@deepseek-ai/cordis'
+import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
+import type {
+  IWorkspaces,
+  WorkspaceView,
+} from '@deepseek-ai/dsh-api-workspace-controller/client'
+import type { UiWorkspace } from '@deepseek-ai/dsh-client-ui-workspace/client'
 import {
   HERO_SHADOW_PRIORITY,
   HERO_WORKSPACE_SLOT,
   registerHeroPickerFace,
-  type HeroPickerFaceCtx,
 } from './hero-picker-face.js'
 import type {
   KeyedSectionComponent,
@@ -17,8 +23,34 @@ import type {
 import type { SnapshotSource } from './workspaces-snapshot/types.js'
 
 interface HeroPickerInjected {
-  workspaces: { getSnapshot: () => unknown }
+  workspaces: Pick<NonNullable<IWorkspaces['list']>, 'getSnapshot'>
   openWorkspace: (id: string) => Promise<void>
+}
+
+interface HeroPickerServiceStubs {
+  sessions?: { readonly binding: ISessions['binding'] } | undefined
+  workspaces?:
+    | {
+        readonly list?:
+          | Partial<
+              Pick<
+                NonNullable<IWorkspaces['list']>,
+                'getSnapshot' | 'subscribe'
+              >
+            >
+          | undefined
+      }
+    | undefined
+  uiWorkspace?:
+    | {
+        readonly openWorkspace?: UiWorkspace['openWorkspace'] | undefined
+        readonly mainReference?:
+          | { readonly sessionId?: string | undefined }
+          | undefined
+        readonly openSession?: (() => void) | undefined
+        readonly startSession?: (() => void) | undefined
+      }
+    | undefined
 }
 
 /** 官方 slots 服务替身（声明缝 cb 收集 + register 记账——plugin.test fake 同型） */
@@ -47,16 +79,14 @@ function fakeSlots(): {
 }
 
 const snapshotSource = (
-  items: readonly unknown[],
-): SnapshotSource<{ items: readonly unknown[] }> => ({
+  items: readonly WorkspaceView[],
+): SnapshotSource<{ items: readonly WorkspaceView[] }> => ({
   getSnapshot: () => ({ items }),
   subscribe: () => () => {},
 })
 
-const baseCtx = (
-  overrides?: Partial<Record<string, unknown>>,
-): HeroPickerFaceCtx => {
-  const services: Record<string, unknown> = {
+const baseCtx = (overrides?: HeroPickerServiceStubs): Context => {
+  const services: HeroPickerServiceStubs = {
     sessions: { binding: () => undefined },
     workspaces: {
       list: snapshotSource([{ workspaceId: 'w-1', path: 'C:/ws/p1' }]),
@@ -70,9 +100,9 @@ const baseCtx = (
     ...overrides,
   }
   return {
-    get: (name) => services[name],
+    get: (name) => services[name as keyof HeroPickerServiceStubs],
     reflect: { get: () => undefined },
-  }
+  } as Context
 }
 
 describe('registerHeroPickerFace（conversation.hero.workspace 顶替注册——1.7 B 类顶替②）', () => {

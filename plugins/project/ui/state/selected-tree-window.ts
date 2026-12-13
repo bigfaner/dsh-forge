@@ -12,6 +12,10 @@
 
 const KEY = '__dshForgeSelectedTree'
 
+interface SelectedTreeWindowAnchor {
+  [KEY]?: string | undefined
+}
+
 export function setSelectedTreeDisplay(path: string | undefined): void {
-  ;(globalThis as unknown as Record<string, unknown>)[KEY] = path
+  ;(globalThis as typeof globalThis & SelectedTreeWindowAnchor)[KEY] = path
 }

@@ -4,14 +4,27 @@ import { describe, expect, it, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { HERO_PANEL_KEY, registerHeroPanelFace } from './hero-panel-face.js'
 import { ForgeHeroPanel } from './hero/HeroPanel.js'
+import type {
+  KeyedSectionComponent,
+  KeyedSectionRegisterOptions,
+  SectionSlotsFace,
+} from '@dsh-forge/lib-ui/keyed-section-component'
 
 /** 注册捕获 slots 替身（keyed-section register 面） */
-function captureSlots() {
-  const calls: Array<{ options: Record<string, unknown>; component: unknown }> =
-    []
-  const slots = {
-    inject: (_key: string, cb: () => (() => void) | undefined) => cb(),
-    register: (options: Record<string, unknown>, component: unknown) => {
+function captureSlots(): {
+  slots: SectionSlotsFace
+  calls: Array<{
+    options: KeyedSectionRegisterOptions
+    component: KeyedSectionComponent
+  }>
+} {
+  const calls: Array<{
+    options: KeyedSectionRegisterOptions
+    component: KeyedSectionComponent
+  }> = []
+  const slots: SectionSlotsFace = {
+    inject: (_key, cb) => cb(),
+    register: (options, component) => {
       calls.push({ options, component })
       return () => {}
     },
@@ -29,15 +42,15 @@ describe('registerHeroPanelFace（main keyed dswf-hero 登记）', () => {
   })
 
   it('注册面 throw → fail-soft 返回 false（单面降级不炸装配）', () => {
-    const slots = {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const brokenSlots: SectionSlotsFace = {
       inject: () => undefined,
       register: () => {
         throw new Error('slots broken')
       },
     }
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {
-      expect(registerHeroPanelFace(slots as never)).toBe(false)
+      expect(registerHeroPanelFace(brokenSlots)).toBe(false)
     } finally {
       warn.mockRestore()
     }

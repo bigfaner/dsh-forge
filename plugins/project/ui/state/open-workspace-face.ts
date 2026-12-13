@@ -13,7 +13,13 @@ const KEY = '__dshForgeOpenWorkspace'
 /** 官方 openWorkspace 窄面（workspaceId 显式传参——官方内部 session.create 原生 blank 复用） */
 export type OpenWorkspaceFace = (workspaceId: string) => void | Promise<void>
 
+interface OpenWorkspaceWindowAnchor {
+  [KEY]?: OpenWorkspaceFace | undefined
+}
+
 export function openWorkspaceFace(): OpenWorkspaceFace | undefined {
-  const face = (globalThis as unknown as Record<string, unknown>)[KEY]
-  return typeof face === 'function' ? (face as OpenWorkspaceFace) : undefined
+  const face = (globalThis as typeof globalThis & OpenWorkspaceWindowAnchor)[
+    KEY
+  ]
+  return typeof face === 'function' ? face : undefined
 }

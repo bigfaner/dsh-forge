@@ -13,30 +13,32 @@ import {
   markForgeRemoteMountSettled,
   type WorktreeFacesRpc,
 } from '../rpc.js'
+import type { ForgePageAnchorScope } from '@dsh-forge/lib-ui/rpc-core'
 import type {
   WorktreeAheadBehindResult,
   WorktreeSealResult,
 } from '@dsh-forge/lib-api/dto/worktree'
 import { ForgeSessionWorktreeChip } from './chip.js'
 import { ForgeWorktreeSealOverlay } from './seal-notice.js'
+import { facesRpcFake } from '../worktree-picker/picker-rpc-fake.test.js'
 
-/** rpc 替身：seal 相位直接给漂移判定（非封存 live 态） */
+/** rpc 替身：seal 相位直接给漂移判定（非封存 live 态）；followSeal 显式缺席 = unary 快照径 */
 function driftRpc(): () => WorktreeFacesRpc {
-  return () =>
-    ({
-      worktree: {
-        seal: async () => ({
-          isGit: true,
-          sealed: false,
-          binding: {
-            branch: 'feat-b',
-            worktreePath: 'C:/repo/.forge/worktrees/wt-a',
-          },
-          worktreeName: 'wt-a',
-          branchDrift: { bindBranch: 'main', branch: 'feat-b' },
-        }),
-      },
-    }) as unknown as WorktreeFacesRpc
+  return facesRpcFake({
+    worktree: {
+      followSeal: undefined,
+      seal: async () => ({
+        isGit: true,
+        sealed: false,
+        binding: {
+          branch: 'feat-b',
+          worktreePath: 'C:/repo/.forge/worktrees/wt-a',
+        },
+        worktreeName: 'wt-a',
+        branchDrift: { bindBranch: 'main', branch: 'feat-b' },
+      }),
+    },
+  })
 }
 
 // ── 评审 L 粘滞降级收口（chip info/aheadBehind——首拉面缺席 → mount 落座后重取一次）──
@@ -52,28 +54,27 @@ const liveFrame = {
 /** 时序替身：followSeal/seal 正常；aheadBehind 首次 = 面缺席 throw（mount 前竞速窗口） */
 function aheadBehindAbsentThenOkRpc(): () => WorktreeFacesRpc {
   let calls = 0
-  return () =>
-    ({
-      worktree: {
-        followSeal: async function* (): AsyncIterable<WorktreeSealResult> {
-          yield liveFrame
-        },
-        seal: async () => liveFrame,
-        aheadBehind: async () => {
-          calls++
-          if (calls === 1)
-            throw new Error('官方 forge remote 面缺席——通道不可用（诚实降级）')
-          return {
-            counts: { ahead: 2, behind: 1 },
-          } as WorktreeAheadBehindResult
-        },
+  return facesRpcFake({
+    worktree: {
+      followSeal: async function* (): AsyncIterable<WorktreeSealResult> {
+        yield liveFrame
       },
-    }) as unknown as WorktreeFacesRpc
+      seal: async () => liveFrame,
+      aheadBehind: async () => {
+        calls++
+        if (calls === 1)
+          throw new Error('官方 forge remote 面缺席——通道不可用（诚实降级）')
+        return {
+          counts: { ahead: 2, behind: 1 },
+        } as WorktreeAheadBehindResult
+      },
+    },
+  })
 }
 
 /** 页内 mount 锚清理（用例隔离——锚/waiters 是 globalThis 页内单例） */
 function resetMountAnchors(): void {
-  const scope = globalThis as Record<string, unknown>
+  const scope = globalThis as ForgePageAnchorScope
   delete scope[FORGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY]
   delete scope[FORGE_REMOTE_FACE_ANCHOR_KEY]
   delete scope[FORGE_REMOTE_MOUNT_WAITERS_KEY]

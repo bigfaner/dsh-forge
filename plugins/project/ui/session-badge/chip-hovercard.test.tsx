@@ -20,7 +20,7 @@ describe('SessionWorktreeChip × 官方 HoverCard（信息卡 portal 到 body）
   beforeEach(() => {
     vi.useFakeTimers()
     // 桌面悬停能力位（HoverCard 入口守卫——pointerType mouse 时须 any-hover: hover）
-    window.matchMedia = ((query: string) => ({
+    window.matchMedia = (query: string): MediaQueryList => ({
       matches: true,
       media: query,
       onchange: null,
@@ -29,7 +29,7 @@ describe('SessionWorktreeChip × 官方 HoverCard（信息卡 portal 到 body）
       addListener: () => {},
       removeListener: () => {},
       dispatchEvent: () => false,
-    })) as unknown as typeof window.matchMedia
+    })
     host = document.createElement('div')
     // 官方头容器形态锚：裁剪容器（jsdom 无布局，裁剪本身由「卡片不在其子树内」证伪）
     host.setAttribute('data-header-actions', '')

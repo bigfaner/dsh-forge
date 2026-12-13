@@ -127,7 +127,7 @@ function officialOpenWorkspaceFaceOf(options: {
               if (draft === '') return
               nextShell.setDraft.call(nextShell, draft)
               fromShell.setDraft.call(fromShell, '')
-            } catch (cause: unknown) {
+            } catch (cause) {
               warn(
                 `[dsh-forge/project] worktree 切换草稿迁移失败（fail-soft——不阻切换）：${String(cause)}`,
               )
@@ -140,7 +140,7 @@ function officialOpenWorkspaceFaceOf(options: {
     )
     return options
       .open(workspaceId as WorkspaceId, beforeOpen)
-      .catch((cause: unknown): void => {
+      .catch((cause) => {
         warn(
           `[dsh-forge/project] openWorkspace 失败（fail-soft）：${String(cause)}`,
         )
