@@ -25,8 +25,8 @@ import {
 } from '../../ui/spec-chip.js'
 
 // ---------------------------------------------------------------------------
-// 替身装配面：slots stub（记录 inject 键与 register 调用）+ reflect stub
-//（remote / remote.commands——ui/index.ts 生产归一口 = reflect 单径）。
+// 替身装配面：slots stub（记录 inject 键与 register 调用）+ 官方取法 stub
+//（ctx.remote 直读 / ctx.get 现查 remote.commands——ui/index.ts 类型化直读形态）。
 // ---------------------------------------------------------------------------
 
 interface SlotRegistration {
@@ -49,7 +49,7 @@ function ctxStub(opts: {
     line: string
     attachments: readonly unknown[]
   }>
-  reflectKeys: string[]
+  getKeys: string[]
 } {
   const slotsInjectKeys: string[] = []
   const registrations: SlotRegistration[] = []
@@ -58,7 +58,7 @@ function ctxStub(opts: {
     line: string
     attachments: readonly unknown[]
   }> = []
-  const reflectKeys: string[] = []
+  const getKeys: string[] = []
   const slots = {
     inject: (key: string, register: () => unknown) => {
       slotsInjectKeys.push(key)
@@ -87,17 +87,13 @@ function ctxStub(opts: {
   const ctx: Record<string, unknown> = {
     slots,
     remote,
-    'remote.commands': remoteCommands,
-    reflect: {
-      get: (key: string) => {
-        reflectKeys.push(key)
-        if (key === 'remote') return remote
-        if (key === 'remote.commands') return remoteCommands
-        return undefined
-      },
+    get: (key: string) => {
+      getKeys.push(key)
+      if (key === 'remote.commands') return remoteCommands
+      return undefined
     },
   }
-  return { ctx, slotsInjectKeys, registrations, executeCalls, reflectKeys }
+  return { ctx, slotsInjectKeys, registrations, executeCalls, getKeys }
 }
 
 // ---------------------------------------------------------------------------

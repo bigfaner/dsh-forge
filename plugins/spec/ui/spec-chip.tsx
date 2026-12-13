@@ -28,11 +28,16 @@ export interface ForgeSpecView {
   readonly stage?: string | null
 }
 
+/** 退出指令回执数据面（ok 判读位——成功载荷与失败明细本组件零消费）。 */
+export interface SpecChipExitOutcome {
+  readonly ok: boolean
+}
+
 interface SpecChipProps {
   /** 渲染器标准 kit prop——读会话 forgeSpec 投影客户端视图（缺席 = 协作未激活）。 */
   readonly useProjection?: (key: string) => ForgeSpecView | undefined
-  /** 删除图标点击——注册面注入：经 ctx.remote.commands.execute 执行 /forge-spec exit。 */
-  readonly onExit?: () => Promise<unknown>
+  /** 删除图标点击——注册面注入：经 ctx.get('remote.commands') 执行 /forge-spec exit。 */
+  readonly onExit?: () => Promise<SpecChipExitOutcome | undefined>
 }
 
 /** 常规悬停文案（纯函数——有锚携 slug 与阶段中文名；无锚如实称「未锚定」，不对 spec 阶段作任何宣称）。 */
@@ -54,14 +59,9 @@ export function specChipExitFailureText(): string {
 /** 失败反馈节流窗（毫秒）——窗后 Tooltip label 复位常规文案。 */
 export const SPEC_CHIP_FAILURE_FEEDBACK_MS = 4000
 
-/** 远端执行结果失败判读：reject 或 Result 信封 ok=false 均算失败。 */
-function exitFailed(outcome: unknown): boolean {
-  return (
-    outcome !== null &&
-    typeof outcome === 'object' &&
-    'ok' in outcome &&
-    (outcome as { ok: unknown }).ok === false
-  )
+/** 远端执行结果失败判读：reject 或回执 ok=false 均算失败（reject 走 rejection 分支不进入本判读）。 */
+function exitFailed(outcome: SpecChipExitOutcome | undefined): boolean {
+  return outcome !== undefined && outcome.ok === false
 }
 
 export function SpecChip({ useProjection, onExit }: SpecChipProps) {

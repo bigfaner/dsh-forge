@@ -16,6 +16,7 @@ import {
   type TransitionMilestoneInput,
   type MoveMilestoneInput,
   type MoveMilestoneResult,
+  type CreateMilestoneInput,
   type ObjectiveWrite,
 } from './objective-lifecycle.js'
 
@@ -25,6 +26,7 @@ export type {
   MoveMilestoneResult,
   ObjectiveWrite,
   TransitionMilestoneInput,
+  CreateMilestoneInput,
 }
 
 /** Milestone 服务域动词依赖（RoadmapVerbDeps 同形注入——装配面/测试同径组合）。 */
@@ -36,14 +38,6 @@ export interface MilestoneVerbDeps {
   >
   generateId?: () => string
   now?: () => string
-}
-
-export interface CreateMilestoneInput {
-  readonly roadmapId: string
-  readonly title: string
-  readonly brief?: string
-  /** 模块级 AC 清单（address 柔性指回 roadmap AC 条目 id——指向存在性事务前重读校验） */
-  readonly acEntries?: AcEntry[]
 }
 
 interface UpdateMilestoneInput {

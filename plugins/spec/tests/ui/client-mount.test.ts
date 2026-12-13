@@ -4,20 +4,18 @@
 // 正典配方锚 = plugins/project/ui/remote.ts + task-loop tests/ui/client-mount.test.ts：
 // $mount 挂 contribution（generator 产 TYPERT_REMOTE 投影，替身贴官方 remote.$mount
 // 形状）→ mount settle 终态锚发布（成功/失败/缺席三分支各一次）→ 缺席 fail-soft。
-// 替身注入形态 = reflect.get 复刻生产归一口（ui/index.ts remote 取法 reflect 单径——
-// 回退径删除，评审 H-P3）。
+// 替身注入形态 = ctx.remote / ctx.get 官方取法复刻（ui/index.ts 类型化直读——
+// reflect 绕行读取已退役）。
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   FORGE_SPECS_MOUNT_SETTLED_ANCHOR_KEY,
   FORGE_SPECS_REMOTE_CONTRIBUTION,
-} from '../../ui/remote.js'
-import { specClient } from '../../ui/index.js'
+  specClient,
+} from '../../ui/index.js'
 
-/** cordis ctx 替身（reflect.get 注入 remote——记录取键，归一口 pin 断言源） */
-function ctxWithRemote(
-  mountImpl: (contribution: unknown) => Promise<unknown>,
-): {
-  ctx: { reflect: { get: (key: string) => unknown } }
+/** cordis ctx 替身（ctx.remote 直读 + ctx.get 现查——记录取键，现查键 pin 断言源） */
+function ctxWithRemote(mountImpl: () => Promise<unknown>): {
+  ctx: Record<string, unknown>
   calls: unknown[]
   keys: string[]
 } {
@@ -26,16 +24,15 @@ function ctxWithRemote(
   const remote = {
     $mount: (contribution: unknown) => {
       calls.push(contribution)
-      return mountImpl(contribution)
+      return mountImpl()
     },
   }
   return {
     ctx: {
-      reflect: {
-        get: (key: string) => {
-          keys.push(key)
-          return key === 'remote' ? remote : undefined
-        },
+      remote,
+      get: (key: string) => {
+        keys.push(key)
+        return undefined
       },
     },
     calls,
@@ -63,10 +60,9 @@ describe('specClient remote.$mount 装载契约（forgeSpecs client 半贡献）
     expect(methods).toContain('forgeSpecs/list')
   })
 
-  it('apply：remote 经 reflect.get 取法（单径归一口）→ 挂载 forgeSpecs 贡献（$mount 调用参数 = 生成投影本体）', () => {
-    const { ctx, calls, keys } = ctxWithRemote(() => Promise.resolve())
+  it('apply：remote 经 ctx.remote 直读 → 挂载 forgeSpecs 贡献（$mount 调用参数 = 生成投影本体）', () => {
+    const { ctx, calls } = ctxWithRemote(() => Promise.resolve())
     specClient.apply(ctx)
-    expect(keys).toEqual(['remote'])
     expect(calls.length).toBe(1)
     expect(calls[0]).toBe(FORGE_SPECS_REMOTE_CONTRIBUTION)
   })
@@ -94,7 +90,7 @@ describe('specClient remote.$mount 装载契约（forgeSpecs client 半贡献）
     ).toBe(true)
   })
 
-  it('apply：reflect 面缺席宿主 → 终态锚发布 + 装配不中断（fail-soft）', () => {
+  it('apply：remote 面缺席宿主 → 终态锚发布 + 装配不中断（fail-soft）', () => {
     expect(() => specClient.apply({})).not.toThrow()
     expect(
       (globalThis as Record<string, unknown>)[
