@@ -10,58 +10,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { PROJECT_SEAM_KEYS } from './assembly/seams.js'
-import type { ProjectPortsSnapshot } from '@dsh-forge/lib-api/plugin-events'
-import { FORGE_PROJECT_PORTS_QUERY } from '@dsh-forge/lib-api/plugin-events'
+import type { OfficialRegistryFace } from './projects/registry-adapter.js'
 import projectPlugin from './index.js'
+import { createAssemblyCtx } from '../tests/support/assembly-ctx.js'
 
-/** cordis inject 门守卫代理 ctx（index.fix8-assembly.test.ts 同构——reflect 面直通；
+/** cordis inject 门守卫代理 ctx 装配（共享夹具 createAssemblyCtx gateInject 形制——
  *  on 捕获 project-ports-query 查询监听，M2 五缝消费面） */
-function gateCtx(services: Record<string, unknown>): {
-  ctx: Record<string, unknown>
-  portsOf: () => ProjectPortsSnapshot
-} {
-  const provided = new Map<string, unknown>()
-  const queryListeners: ((payload: unknown) => unknown)[] = []
-  const target: Record<string, unknown> = { ...services, reflect: undefined }
-  const ctx: Record<string, unknown> = new Proxy(target, {
-    get(t, prop, receiver) {
-      if (prop === 'provide') {
-        return (name: string, value?: unknown) => {
-          provided.set(name, value)
-        }
-      }
-      if (prop === 'reflect') {
-        return {
-          provide: (name: string, value?: unknown) => {
-            provided.set(name, value)
-          },
-          get: (name: string) => provided.get(name),
-        }
-      }
-      if (prop === 'on') {
-        return (event: string, listener: (payload: unknown) => unknown) => {
-          if (event === FORGE_PROJECT_PORTS_QUERY) queryListeners.push(listener)
-          return () => undefined
-        }
-      }
-      if (
-        typeof prop === 'string' &&
-        !(projectPlugin.inject as readonly string[]).includes(prop)
-      ) {
-        return undefined
-      }
-      return Reflect.get(t, prop, receiver)
-    },
-  })
-  return {
-    ctx,
-    portsOf: () => {
-      const handler = queryListeners.at(-1)
-      if (handler === undefined)
-        throw new Error('project-ports-query 监听未挂接')
-      return handler({}) as ProjectPortsSnapshot
-    },
-  }
+function gateCtx(services: { workspaceRegistry?: OfficialRegistryFace }) {
+  return createAssemblyCtx({ ...services, gateInject: true })
 }
 
 /** 真 git 仓 fixture（unborn HEAD 不可用——首提交） */
@@ -113,7 +69,7 @@ describe('be41552e forge.projectResolution 缝常驻工厂（装配级接线）'
           resolveByPath: async () => undefined,
         },
       })
-      const dispose = projectPlugin(ctx as never, {})
+      const dispose = projectPlugin(ctx, {})
       try {
         const projects = portsOf()[PROJECT_SEAM_KEYS.projects]!
         const registered = await projects.registerProject({

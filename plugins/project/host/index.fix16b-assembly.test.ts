@@ -8,43 +8,17 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import type { OfficialRegistryFace } from './projects/registry-adapter.js'
 import { PROJECT_SEAM_KEYS } from './assembly/seams.js'
-import type { ProjectPortsSnapshot } from '@dsh-forge/lib-api/plugin-events'
-import { FORGE_PROJECT_PORTS_QUERY } from '@dsh-forge/lib-api/plugin-events'
 import { openDomainDb } from './db/connection.js'
 import projectPlugin from './index.js'
-
-/** fake registry（同形 OfficialRegistryFace——Map 承载，fix8 同款） */
-function fakeRegistry(): OfficialRegistryFace {
-  const registry = new Map<
-    string,
-    { id: string; path: string; title: string }
-  >()
-  let seq = 0
-  return {
-    list: async () => [...registry.values()],
-    get: async (id: string) => registry.get(id),
-    create: async (path: string, title?: string) => {
-      const found = [...registry.values()].find((w) => w.path === path)
-      if (found !== undefined) return found
-      const w = { id: `ws-${++seq}`, path, title: title ?? path }
-      registry.set(w.id, w)
-      return w
-    },
-    delete: async (id: string) => {
-      registry.delete(id)
-    },
-    resolveByPath: async (path: string) =>
-      [...registry.values()].find((w) => w.path === path),
-  }
-}
+import {
+  createAssemblyCtx,
+  fakeRegistry,
+  type CoreProjectsFace,
+} from '../tests/support/assembly-ctx.js'
 
 /** core forgeProjects 投毒桩（core 键在场形状 + 任何消费即留痕——零消费判据面） */
-function poisonedCoreProjects(): {
-  calls: string[]
-  face: Record<string, () => Promise<never>>
-} {
+function poisonedCoreProjects(): { calls: string[]; face: CoreProjectsFace } {
   const calls: string[] = []
   const poison =
     (verb: string): (() => Promise<never>) =>
@@ -63,47 +37,7 @@ function poisonedCoreProjects(): {
       updateProject: poison('updateProject'),
       deleteProject: poison('deleteProject'),
       findProjectIdByWorkspace: poison('findProjectIdByWorkspace'),
-    },
-  }
-}
-
-/** 集成态 ctx：core forgeProjects 经 reflect.get 可读（core 键在场形状）；workspaceRegistry
- *  走 inject 声明属性访问；顶层 provide 面在场（identity 服务 provide 缝消费）；on 捕获
- *  project-ports-query 查询监听（M2 五缝消费面）。 */
-function integratedCtx(services: {
-  forgeProjects?: unknown
-  workspaceRegistry?: OfficialRegistryFace
-}): {
-  ctx: Record<string, unknown>
-  portsOf: () => ProjectPortsSnapshot
-} {
-  const provided = new Map<string, unknown>()
-  const queryListeners: ((payload: unknown) => unknown)[] = []
-  const provide = (name: string, value?: unknown): unknown => {
-    provided.set(name, value)
-    return value
-  }
-  const ctx: Record<string, unknown> = {
-    workspaceRegistry: services.workspaceRegistry,
-    provide,
-    reflect: {
-      provide,
-      get: (name: string) =>
-        name === 'forgeProjects' ? services.forgeProjects : provided.get(name),
-    },
-    on: (event: string, listener: (payload: unknown) => unknown) => {
-      if (event === FORGE_PROJECT_PORTS_QUERY) queryListeners.push(listener)
-      return () => undefined
-    },
-  }
-  return {
-    ctx,
-    portsOf: () => {
-      const handler = queryListeners.at(-1)
-      if (handler === undefined)
-        throw new Error('project-ports-query 监听未挂接')
-      return handler({}) as ProjectPortsSnapshot
-    },
+    } as CoreProjectsFace,
   }
 }
 
@@ -154,20 +88,19 @@ describe('core forgeProjects 键在场：host 半数据源单源自有库（去 
   }> {
     process.env.DSH_HOME = home
     const core = poisonedCoreProjects()
-    const { ctx, portsOf } = integratedCtx({
-      forgeProjects: core.face,
+    const { ctx, portsOf, providedIdentity } = createAssemblyCtx({
+      coreProjects: core.face,
       workspaceRegistry: fakeRegistry(),
+      topProvide: true,
     })
-    const dispose = projectPlugin(ctx as never, {})
+    const dispose = projectPlugin(ctx, {})
     const projects = portsOf()[PROJECT_SEAM_KEYS.projects]!
     const result = await projects.registerProject({
       workspaceDir: repo,
       name: 'repo',
       forgeDir: join(repo, '.forge', 'docs'),
     })
-    const identity = ctx.reflect?.get?.('forgeWorktreeIdentity') as
-      | ResolveFace
-      | undefined
+    const identity: ResolveFace | undefined = providedIdentity()
     return {
       coreCalls: core.calls,
       projects,

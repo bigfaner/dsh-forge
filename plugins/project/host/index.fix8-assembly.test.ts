@@ -14,90 +14,12 @@ import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { openDomainDb } from './db/connection.js'
 import { PROJECT_SEAM_KEYS } from './assembly/seams.js'
-import type { OfficialRegistryFace } from './projects/registry-adapter.js'
-import type { ProjectPortsSnapshot } from '@dsh-forge/lib-api/plugin-events'
-import { FORGE_PROJECT_PORTS_QUERY } from '@dsh-forge/lib-api/plugin-events'
+import type { WorktreeListResult } from '@dsh-forge/lib-api/dto/worktree'
 import projectPlugin from './index.js'
-
-/** fake registry（同形 OfficialRegistryFace——Map 承载） */
-function fakeRegistry(): OfficialRegistryFace {
-  const registry = new Map<
-    string,
-    { id: string; path: string; title: string }
-  >()
-  let seq = 0
-  return {
-    list: async () => [...registry.values()],
-    get: async (id: string) => registry.get(id),
-    create: async (path: string, title?: string) => {
-      const found = [...registry.values()].find((w) => w.path === path)
-      if (found !== undefined) return found
-      const w = { id: `ws-${++seq}`, path, title: title ?? path }
-      registry.set(w.id, w)
-      return w
-    },
-    delete: async (id: string) => {
-      registry.delete(id)
-    },
-    resolveByPath: async (path: string) =>
-      [...registry.values()].find((w) => w.path === path),
-  }
-}
-
-/** cordis inject 门守卫代理 ctx：插件 inject 声明之外的具名服务属性访问恒 undefined
- *  （复现 009 实证形态——服务真身在场但 inject=[] 门拒）；reflect 面直通（dshHomePath /
- *  gitWorktree 能力防御读取）；on 捕获 project-ports-query 查询监听（M2 五缝消费面）。 */
-function gateCtx(services: Record<string, unknown>): {
-  ctx: Record<string, unknown>
-  portsOf: () => ProjectPortsSnapshot
-} {
-  const provided = new Map<string, unknown>()
-  const queryListeners: ((payload: unknown) => unknown)[] = []
-  const target: Record<string, unknown> = { ...services, reflect: undefined }
-  const ctx: Record<string, unknown> = new Proxy(target, {
-    get(t, prop, receiver) {
-      if (prop === 'provide') {
-        return (name: string, value?: unknown) => {
-          provided.set(name, value)
-        }
-      }
-      if (prop === 'get') {
-        return (name: string) => provided.get(name)
-      }
-      if (prop === 'reflect') {
-        return {
-          provide: (name: string, value?: unknown) => {
-            provided.set(name, value)
-          },
-          get: (name: string) => provided.get(name),
-        }
-      }
-      if (prop === 'on') {
-        return (event: string, listener: (payload: unknown) => unknown) => {
-          if (event === FORGE_PROJECT_PORTS_QUERY) queryListeners.push(listener)
-          return () => undefined
-        }
-      }
-      // inject 门：仅插件 inject 声明过的服务名放行（cordis get handler 同判据）
-      if (
-        typeof prop === 'string' &&
-        !(projectPlugin.inject as readonly string[]).includes(prop)
-      ) {
-        return undefined
-      }
-      return Reflect.get(t, prop, receiver)
-    },
-  })
-  return {
-    ctx,
-    portsOf: () => {
-      const handler = queryListeners.at(-1)
-      if (handler === undefined)
-        throw new Error('project-ports-query 监听未挂接')
-      return handler({}) as ProjectPortsSnapshot
-    },
-  }
-}
+import {
+  createAssemblyCtx,
+  fakeRegistry,
+} from '../tests/support/assembly-ctx.js'
 
 const sleep = (ms: number): Promise<void> =>
   new Promise((r) => setTimeout(r, ms))
@@ -138,8 +60,11 @@ describe('fix-8 ① registry 具名服务注入（cordis inject 门下 register 
 
   it('inject 门 ctx 下 registerProject 全链成功（projects 行 + main 关系行落库、projectKey 产生）', async () => {
     process.env.DSH_HOME = home
-    const { ctx, portsOf } = gateCtx({ workspaceRegistry: fakeRegistry() })
-    const dispose = projectPlugin(ctx as never, {})
+    const { ctx, portsOf } = createAssemblyCtx({
+      workspaceRegistry: fakeRegistry(),
+      gateInject: true,
+    })
+    const dispose = projectPlugin(ctx, {})
     try {
       const projects = portsOf()[PROJECT_SEAM_KEYS.projects]!
       const result = await projects.registerProject({
@@ -173,8 +98,11 @@ describe('fix-8 ② worktrees 常驻工厂进独立装配 + Port 补 create/dele
     dispose: () => void
   }> {
     process.env.DSH_HOME = gitHome
-    const { ctx, portsOf } = gateCtx({ workspaceRegistry: fakeRegistry() })
-    const dispose = projectPlugin(ctx as never, {})
+    const { ctx, portsOf } = createAssemblyCtx({
+      workspaceRegistry: fakeRegistry(),
+      gateInject: true,
+    })
+    const dispose = projectPlugin(ctx, {})
     const projects = portsOf()[PROJECT_SEAM_KEYS.projects]!
     await projects.registerProject({
       workspaceDir: repo,
@@ -201,7 +129,7 @@ describe('fix-8 ② worktrees 常驻工厂进独立装配 + Port 补 create/dele
       const { portsOf, dispose } = await setupRegistered()
       try {
         const worktrees = portsOf()[PROJECT_SEAM_KEYS.worktrees]!
-        let last: unknown
+        let last: WorktreeListResult | undefined
         const norm = (p: string): string => p.replaceAll('\\', '/')
         for (let i = 0; i < 50; i++) {
           const r = await worktrees.list({ projectRoot: repo })
@@ -234,23 +162,10 @@ describe('fix-8 ② worktrees 常驻工厂进独立装配 + Port 补 create/dele
           if (r.isGit) break
           await sleep(200)
         }
-        expect(typeof (worktrees as { create?: unknown }).create).toBe(
-          'function',
-        )
-        expect(typeof (worktrees as { delete?: unknown }).delete).toBe(
-          'function',
-        )
+        expect(typeof worktrees.create).toBe('function')
+        expect(typeof worktrees.delete).toBe('function')
         const wtPath = join(gitHome, 'repo-wt-fix8')
-        const created = await (
-          worktrees as {
-            create(request: {
-              projectRoot: string
-              branch: string
-              base: string
-              path: string
-            }): Promise<{ entry: { path: string } }>
-          }
-        ).create({
+        const created = await worktrees.create({
           projectRoot: repo,
           branch: 'fix8-wt',
           base: 'main',
@@ -262,14 +177,10 @@ describe('fix-8 ② worktrees 常驻工厂进独立装配 + Port 补 create/dele
         expect(afterCreate.entries.map((e) => norm2(e.path))).toContain(
           norm2(wtPath),
         )
-        const removed = await (
-          worktrees as {
-            delete(request: {
-              projectRoot: string
-              path: string
-            }): Promise<{ removed: boolean }>
-          }
-        ).delete({ projectRoot: repo, path: wtPath })
+        const removed = await worktrees.delete({
+          projectRoot: repo,
+          path: wtPath,
+        })
         expect(removed.removed).toBe(true)
       } finally {
         dispose()

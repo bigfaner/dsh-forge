@@ -11,61 +11,11 @@ import { afterAll, describe, expect, it } from 'vitest'
 import Database from '@dsh-forge/lib-db'
 import { openDomainDb } from './db/connection.js'
 import { PROJECT_SEAM_KEYS } from './assembly/seams.js'
-import type { ProjectPortsSnapshot } from '@dsh-forge/lib-api/plugin-events'
-import { FORGE_PROJECT_PORTS_QUERY } from '@dsh-forge/lib-api/plugin-events'
 import projectPlugin from './index.js'
-
-/** 独立装配态 ctx（同 index.default-assembly.test.ts 形制——reflect 面 + workspaceRegistry
- *  具名服务；on 捕获 project-ports-query 查询监听（M2 五缝消费面）。 */
-function standaloneCtx(): {
-  ctx: Record<string, unknown>
-  portsOf: () => ProjectPortsSnapshot
-} {
-  const registry = new Map<
-    string,
-    { id: string; path: string; title: string }
-  >()
-  let seq = 0
-  const provided = new Map<string, () => unknown>()
-  const queryListeners: ((payload: unknown) => unknown)[] = []
-  const ctx: Record<string, unknown> = {
-    workspaceRegistry: {
-      list: async () => [...registry.values()],
-      get: async (id: string) => registry.get(id),
-      create: async (path: string, title?: string) => {
-        const found = [...registry.values()].find((w) => w.path === path)
-        if (found !== undefined) return found
-        const w = { id: `ws-${++seq}`, path, title: title ?? path }
-        registry.set(w.id, w)
-        return w
-      },
-      delete: async (id: string) => {
-        registry.delete(id)
-      },
-      resolveByPath: async (path: string) =>
-        [...registry.values()].find((w) => w.path === path),
-    },
-    reflect: {
-      provide: (name: string, value?: unknown) => {
-        provided.set(name, value as () => unknown)
-      },
-      get: (name: string) => provided.get(name),
-    },
-    on: (event: string, listener: (payload: unknown) => unknown) => {
-      if (event === FORGE_PROJECT_PORTS_QUERY) queryListeners.push(listener)
-      return () => undefined
-    },
-  }
-  return {
-    ctx,
-    portsOf: () => {
-      const handler = queryListeners.at(-1)
-      if (handler === undefined)
-        throw new Error('project-ports-query 监听未挂接')
-      return handler({}) as ProjectPortsSnapshot
-    },
-  }
-}
+import {
+  createAssemblyCtx,
+  fakeRegistry,
+} from '../tests/support/assembly-ctx.js'
 
 let dir: string | undefined
 afterAll(() => {
@@ -115,8 +65,10 @@ describe('共库集成形态装配（patch 下发 home + dbFile——bug ad14e90
     const home = mkdtempSync(join(tmpdir(), 'project-combo-home-'))
     const sharedDb = comboDbFile()
     seedForeignDomainRows(sharedDb)
-    const { ctx, portsOf } = standaloneCtx()
-    const dispose = projectPlugin(ctx as never, { home, dbFile: sharedDb })
+    const { ctx, portsOf } = createAssemblyCtx({
+      workspaceRegistry: fakeRegistry(),
+    })
+    const dispose = projectPlugin(ctx, { home, dbFile: sharedDb })
     try {
       const projects = portsOf()[PROJECT_SEAM_KEYS.projects]!
       const result = await projects.registerProject({
@@ -130,7 +82,7 @@ describe('共库集成形态装配（patch 下发 home + dbFile——bug ad14e90
       expect(db.repos.projects.get(result.projectId)?.title).toBe('combo-ws')
       const domainRows = db.db
         .prepare<
-          unknown[],
+          never[],
           { domain: string; version: number }
         >(`SELECT domain, version FROM schema_meta WHERE domain != '' ORDER BY domain`)
         .all()
