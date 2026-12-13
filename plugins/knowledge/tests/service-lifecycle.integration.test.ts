@@ -59,7 +59,7 @@ const hostFibers: (Fiber & PromiseLike<Fiber>)[] = []
 
 afterAll(async () => {
   for (const fiber of hostFibers) {
-    await fiber.dispose().catch(() => undefined)
+    await Promise.resolve(fiber.dispose()).catch(() => undefined)
   }
   for (const [key, value] of Object.entries(prevEnv)) {
     if (value === undefined) delete process.env[key]
@@ -131,7 +131,11 @@ class FakeNamespaceService extends Service {
 class FakeClientRemote extends Service {
   readonly mounted: TypertRemoteContribution[] = []
 
-  constructor(ctx: Context) {
+  constructor(
+    ctx: Context,
+    private readonly genId = 'default',
+    private readonly mountLog: string[] = [],
+  ) {
     super(ctx, 'remote')
   }
 
@@ -139,6 +143,7 @@ class FakeClientRemote extends Service {
     contribution: TypertRemoteContribution,
   ): Promise<TypertDisposer> {
     this.mounted.push(contribution)
+    this.mountLog.push(this.genId)
     await new Promise((resolve) => setTimeout(resolve, 0))
     this.ctx.plugin({
       name: 'remote.forgeKnowledge',
@@ -196,6 +201,15 @@ function resetKnowledgeAnchors(): void {
   delete scope[FORGE_KNOWLEDGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY]
 }
 
+function silenceConsole(): void {
+  vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+  vi.spyOn(console, 'info').mockImplementation(() => undefined)
+}
+
+function tick(ms = 20): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
 afterEach(() => {
   resetKnowledgeAnchors()
   vi.restoreAllMocks()
@@ -215,7 +229,7 @@ describe('knowledge 服务生命周期（真实 cordis Context 集成）', () =>
     const ctx = new Context()
     const fiber = ctx.plugin(knowledgePlugin, { dbFile: tempDbFile() })
     hostFibers.push(fiber)
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await tick()
     expect(ctx.get(KNOWLEDGE_SERVICE_NAME, false)).toBeUndefined()
     expect(rec.registeredTools).toEqual([])
     expect(rec.sections).toEqual([])
@@ -276,8 +290,7 @@ describe('knowledge 服务生命周期（真实 cordis Context 集成）', () =>
   })
 
   it('client 侧可降级服务（remote/slots/locale）类型化读取并在消费点生效：$mount 贡献 + 四面注册 + 词典登记', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    vi.spyOn(console, 'info').mockImplementation(() => undefined)
+    silenceConsole()
     resetKnowledgeAnchors()
     const ctx = new Context()
     const slots = fakeSlots()
@@ -287,7 +300,7 @@ describe('knowledge 服务生命周期（真实 cordis Context 集成）', () =>
     const remote = new FakeClientRemote(ctx)
     const fiber = ctx.plugin(knowledgeClient)
     await fiber
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await tick()
     const remoteRead = ctx.get('remote', false)
     expect(typeof remoteRead?.$mount).toBe('function')
     expect(remote.mounted).toEqual([TYPERT_REMOTE])
@@ -309,12 +322,124 @@ describe('knowledge 服务生命周期（真实 cordis Context 集成）', () =>
     resetKnowledgeAnchors()
     const ctx = new Context()
     knowledgeClient.apply(ctx)
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await tick()
     expect(ctx.get('remote', false)).toBeUndefined()
     expect(ctx.get('slots', false)).toBeUndefined()
     const warnLines = warnSpy.mock.calls.map((call) => String(call[0]))
     expect(
       warnLines.some((line) => line.includes('ctx.remote.$mount absent')),
     ).toBe(true)
+  })
+
+  it('三态·缺席走降级路径：可降级服务缺席激活不抛错，消费点走降级路径且诚实诊断留痕', async () => {
+    const warnSpy = vi
+      .spyOn(console, 'warn')
+      .mockImplementation(() => undefined)
+    vi.spyOn(console, 'info').mockImplementation(() => undefined)
+    resetKnowledgeAnchors()
+    const ctx = new Context()
+    const slots = fakeSlots()
+    const locale = fakeLocale()
+    ctx.provide('slots', slots)
+    ctx.provide('locale', locale)
+    expect(() => knowledgeClient.apply(ctx)).not.toThrow()
+    await tick()
+    expect(ctx.get('remote', false)).toBeUndefined()
+    expect(slots.registered).toEqual([])
+    expect(locale.entries).toEqual([])
+    const warnLines = warnSpy.mock.calls.map((call) => String(call[0]))
+    expect(
+      warnLines.some((line) => line.includes('ctx.remote.$mount absent')),
+    ).toBe(true)
+    expect(
+      warnLines.some((line) => line.includes('remote.forgeKnowledge')),
+    ).toBe(false)
+  })
+
+  it('三态·服务迟到后消费点可取到：缺席激活消费一次后运行期提供服务，消费点立即经 ctx.get(..., false) 取到迟到实例', async () => {
+    silenceConsole()
+    resetKnowledgeAnchors()
+    const ctx = new Context()
+    const slots = fakeSlots()
+    const locale = fakeLocale()
+    ctx.provide('slots', slots)
+    ctx.provide('locale', locale)
+    knowledgeClient.apply(ctx)
+    await tick()
+    expect(ctx.get('remote', false)).toBeUndefined()
+    expect(slots.registered).toEqual([])
+    expect(locale.entries).toEqual([])
+    const mountLog: string[] = []
+    const lateRemote = new FakeClientRemote(ctx, 'late', mountLog)
+    await lateRemote.$mount(TYPERT_REMOTE)
+    await tick()
+    const lateRead = ctx.get('remote', false)
+    expect(typeof lateRead?.$mount).toBe('function')
+    expect(lateRemote.mounted).toEqual([TYPERT_REMOTE])
+    expect(slots.registered).toHaveLength(4)
+    expect(slots.registered).toContain(`${MAIN_SLOT}:${KNOWLEDGE_PANEL_KEY}`)
+    expect(locale.entries).toEqual([
+      `${FORGE_KNOWLEDGE_LOCALE_NS}:zh`,
+      `${FORGE_KNOWLEDGE_LOCALE_NS}:en`,
+    ])
+  })
+
+  it('三态·服务重载后消费点取到新实例：A 卸载后消费点无陈旧引用，重装配命中 B 且 A 不再被调用', async () => {
+    silenceConsole()
+    resetKnowledgeAnchors()
+    const ctx = new Context()
+    const slots = fakeSlots()
+    const locale = fakeLocale()
+    ctx.provide('slots', slots)
+    ctx.provide('locale', locale)
+    const mountLog: string[] = []
+    let remoteA!: FakeClientRemote
+    const fiberA = ctx.plugin({
+      name: 'remote-provider-a',
+      apply: (scope: Context) => {
+        remoteA = new FakeClientRemote(scope, 'A', mountLog)
+      },
+    })
+    hostFibers.push(fiberA)
+    await fiberA
+    const fiberGenA = ctx.plugin(knowledgeClient)
+    hostFibers.push(fiberGenA)
+    await fiberGenA
+    await tick()
+    expect(mountLog).toEqual(['A'])
+    expect(remoteA.mounted).toEqual([TYPERT_REMOTE])
+    expect(typeof ctx.get('remote', false)?.$mount).toBe('function')
+    expect(slots.registered).toHaveLength(4)
+    expect(locale.entries).toHaveLength(2)
+
+    await fiberGenA.dispose()
+    await fiberA.dispose()
+    await tick()
+    expect(ctx.get('remote', false)).toBeUndefined()
+
+    let remoteB!: FakeClientRemote
+    const fiberB = ctx.plugin({
+      name: 'remote-provider-b',
+      apply: (scope: Context) => {
+        remoteB = new FakeClientRemote(scope, 'B', mountLog)
+      },
+    })
+    hostFibers.push(fiberB)
+    await fiberB
+    const fiberGenB = ctx.plugin(knowledgeClient)
+    hostFibers.push(fiberGenB)
+    await fiberGenB
+    await tick()
+    expect(mountLog).toEqual(['A', 'B'])
+    expect(remoteB.mounted).toEqual([TYPERT_REMOTE])
+    expect(remoteA.mounted).toEqual([TYPERT_REMOTE])
+    expect(typeof ctx.get('remote', false)?.$mount).toBe('function')
+    expect(slots.registered).toHaveLength(8)
+    expect(locale.entries).toHaveLength(4)
+    expect(
+      slots.registered.filter(
+        (name) => name === `${MAIN_SLOT}:${KNOWLEDGE_PANEL_KEY}`,
+      ),
+    ).toHaveLength(2)
   })
 })
