@@ -20,6 +20,7 @@ import {
   type SpecTools,
 } from '../../host/tools/index.js'
 import type { ToolRunContext, JsonSchemaNode } from '@deepseek-ai/dsh-tools'
+import { execOf as supportExecOf } from '../support/index.js'
 import type {
   AcMatchRow,
   AcSettlementsFace,
@@ -32,9 +33,7 @@ import {
 const CWD = 'Z:\\project\\demo'
 
 type DiagLine = Omit<DiagEventPayload, 'process'>
-const execOf = (): ToolRunContext => ({
-  agent: { session: { id: 's1', header: { cwd: CWD } } },
-})
+const execOf = (): ToolRunContext => supportExecOf(CWD)
 
 /** 组合根 harness（seam 注入组合根；diag 收集缝——诊断面断言用） */
 function harness() {

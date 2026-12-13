@@ -8,50 +8,62 @@
 // 替身 ctx 与延迟就绪面仅在测试进程内组合根替换（AGENTS 测试边界）。
 import { describe, expect, it } from 'vitest'
 import { SessionId } from '@deepseek-ai/dsh-session'
-import type { Session } from '@deepseek-ai/dsh-session'
 import {
   registerCollabTools,
   type CollabStateSource,
 } from '../../host/index.js'
 import { PendingSpecIntents } from '../../host/collab/pending.js'
-import type { ForgeSpecState } from '../../host/collab/projection.js'
+import { FORGE_SPEC_EVENT_TYPE, type ForgeSpecState } from '../../host/collab/projection.js'
 import { taskCardsFaceOf } from '../../host/assembly/task-cards-face.js'
-import type { SpecAskFace } from '../../host/faces.js'
-import { findToolByName, toolExecFace } from '../support/index.js'
+import type { SpecAskFace, SpecHostContext } from '../../host/faces.js'
+import type {
+  PluginEventEmit,
+  TaskCardsQueryInput,
+} from '@dsh-forge/lib-api/plugin-events'
+import {
+  createExecSession,
+  findToolByName,
+  toolExecFace,
+  turnBoundaryFace,
+} from '../support/index.js'
 
 const ACTIVE: ForgeSpecState = { active: true, slug: 'late-service' }
 const AGREE_LABEL = '退出 Spec 状态'
 
 type LateServiceFace =
   | SpecAskFace
-  | { turnBoundaryOf: () => { readonly openTurnStartSeq: number | null } }
+  | SpecHostContext['agents']
 
-interface LateAssemblyCtx {
-  tools: { register(definition: { readonly name: string }): () => void }
-  get(name: string): LateServiceFace | undefined
-  agents?: {
-    turnBoundaryOf: () => { readonly openTurnStartSeq: number | null }
-  }
-}
 
 /** 延迟就绪替身 ctx：装配时 userQuestions / agents 双缺席，provideLateServices 后补上。 */
 function makeLateAssembly() {
   const namedServices = new Map<string, LateServiceFace>()
   const registered: string[] = []
-  const appended: { type: string; data: ForgeSpecState }[] = []
+  const session = createExecSession('late-service')
+  const appended = (): ForgeSpecState[] =>
+    session
+      .snapshotEvents()
+      .filter((event) => event.type === FORGE_SPEC_EVENT_TYPE)
+      .map((event) => event.data as ForgeSpecState)
   let askCalls = 0
-  const session = {
-    append: (type: string, data: ForgeSpecState) =>
-      appended.push({ type, data }),
-  }
-  const ctx: LateAssemblyCtx = {
+  let agents = turnBoundaryFace()
+  const ctx: SpecHostContext = {
     tools: {
       register: (definition) => {
         registered.push(definition.name)
         return () => {}
       },
+      get: () => undefined,
     },
-    get: (name) => namedServices.get(name),
+    systemPrompt: { section: () => () => {} },
+    workspaceRegistry: { list: () => [], get: () => undefined },
+    get agents() {
+      return agents
+    },
+    sessionProjections: {
+      register: async () => ({ stateOf: () => ACTIVE }),
+    },
+    get: (name: string) => namedServices.get(name),
   }
   const collab: CollabStateSource = {
     pending: new PendingSpecIntents(),
@@ -59,7 +71,7 @@ function makeLateAssembly() {
     loggedOf: () => ACTIVE,
   }
   const exec = toolExecFace({
-    agent: { id: SessionId('late-svc-agent'), session: session as Session },
+    agent: { id: SessionId('late-svc-agent'), session },
   })
   return {
     ctx,
@@ -83,7 +95,7 @@ function makeLateAssembly() {
           })
         },
       })
-      ctx.agents = { turnBoundaryOf: () => ({ openTurnStartSeq: 1 }) }
+      agents = turnBoundaryFace(1)
     },
   }
 }
@@ -99,7 +111,7 @@ describe('装配后才就绪的服务面，调用时点仍能取到（AGENTS 1.6
       /ERR_SPEC_CONFIRM_UNAVAILABLE/,
     )
     expect(t.askCalls()).toBe(0)
-    expect(t.appended).toHaveLength(0)
+    expect(t.appended()).toHaveLength(0)
     // 服务晚于装配就绪：同一工具定义、同一 ctx，调用时点现查取到 ask
     t.provideLateServices()
     const out = (await exit.execute({}, t.exec)) as {
@@ -109,7 +121,7 @@ describe('装配后才就绪的服务面，调用时点仍能取到（AGENTS 1.6
     expect(out).toMatchObject({ ok: true, exited: true })
     expect(t.askCalls()).toBe(1)
     // agents 同样就绪（开启回合）→ 退出挂起入槽、零事件落日志
-    expect(t.appended).toHaveLength(0)
+    expect(t.appended()).toHaveLength(0)
     expect(t.pending.get(t.session)).toEqual({ active: false, slug: null })
     reg.dispose()
   })
@@ -121,12 +133,12 @@ describe('装配后才就绪的服务面，调用时点仍能取到（AGENTS 1.6
     // 装配期 agents 缺席：现查降级为无开启回合 → 意图立即写入
     const before = (await enter.execute({}, t.exec)) as { applies: string }
     expect(before.applies).toBe('now')
-    expect(t.appended).toHaveLength(1)
+    expect(t.appended()).toHaveLength(1)
     // 服务晚于装配就绪：再次写入时点现查得开启回合 → 意图挂起、零事件落日志
     t.provideLateServices()
     const after = (await enter.execute({}, t.exec)) as { applies: string }
     expect(after.applies).toBe('next-step')
-    expect(t.appended).toHaveLength(1) // 未新增事件
+    expect(t.appended()).toHaveLength(1) // 未新增事件
     expect(t.pending.get(t.session)).toEqual({ active: true, slug: null })
     reg.dispose()
   })
@@ -140,23 +152,22 @@ describe('任务卡守卫缝：forge/task-cards-query 现发闭包（AGENTS 1.6 
   }) => readonly { readonly localId: string }[] | string | undefined
 
   function makeSerial(respond: SerialResponder): {
-    serial: (
-      event: string,
-      payload: { projectKey?: string; slug?: string },
-    ) => ReturnType<SerialResponder>
+    serial: SpecHostContext['serial']
     events: string[]
   } {
     const events: string[] = []
-    return {
-      events,
-      serial: (event, payload) => {
-        events.push(event)
-        return respond({
-          projectKey: payload.projectKey ?? '',
-          slug: payload.slug ?? '',
-        })
-      },
+    const serial = (
+      event: string,
+      payload: Parameters<PluginEventEmit>[1],
+    ): ReturnType<PluginEventEmit> => {
+      events.push(event)
+      const input = payload as TaskCardsQueryInput | undefined
+      return respond({
+        projectKey: input?.projectKey ?? '',
+        slug: input?.slug ?? '',
+      })
     }
+    return { serial, events }
   }
 
   it('ctx.serial 缺席（非 cordis 宿主）→ listTasks 归 undefined（service-absent 同口径，不抛）', async () => {

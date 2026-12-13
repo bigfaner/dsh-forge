@@ -16,11 +16,10 @@ import {
   createExitSpecTool,
   type ExitSpecDeps,
 } from '../../host/tools/exit-spec.js'
+import { execOf as supportExecOf, jsonValueOf } from '../support/index.js'
 
 const CWD = 'Z:\\project\\demo'
-const execOf = (): ToolRunContext => ({
-  agent: { session: { id: 's1', header: { cwd: CWD } } },
-})
+const execOf = (): ToolRunContext => supportExecOf(CWD)
 
 type RenderArgs = Parameters<ToolDefinition['output']['render']>[0]
 type RenderValue = Parameters<ToolDefinition['output']['render']>[1]
@@ -43,7 +42,7 @@ function harness() {
     tool: ToolDefinition,
     args: Parameters<ToolDefinition['execute']>[0],
   ) => {
-    return render(tool, args, await tool.execute(args, execOf()))
+    return render(tool, args, jsonValueOf(await tool.execute(args, execOf())))
   }
   const render = (tool: ToolDefinition, args: RenderArgs, value: RenderValue) =>
     (tool.output.render(args, value) as readonly { text?: string }[])
@@ -341,7 +340,9 @@ describe('真机形态：渲染前返回值被结构化克隆（bug 93873154）'
     tool: ToolDefinition,
     args: Parameters<ToolDefinition['execute']>[0],
   ) => {
-    const value = structuredClone(await tool.execute(args, execOf()))
+    const value = jsonValueOf(
+      structuredClone(await tool.execute(args, execOf())),
+    )
     return h.render(tool, args, value).split('\n')[0]
   }
 

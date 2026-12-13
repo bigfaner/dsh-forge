@@ -23,6 +23,7 @@ import {
   type SpecTools,
 } from '../../host/tools/index.js'
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
+import { execOf as supportExecOf } from '../support/index.js'
 import type {
   AcMatchRow,
   AcSettlementsFace,
@@ -117,9 +118,7 @@ function harness() {
   }
 }
 
-const execOf = (): ToolRunContext => ({
-  agent: { session: { id: 's1', header: { cwd: CWD } } },
-})
+const execOf = (): ToolRunContext => supportExecOf(CWD)
 
 const GOALS = [
   { title: '目标一', acs: ['判据 A', '判据 B'] },

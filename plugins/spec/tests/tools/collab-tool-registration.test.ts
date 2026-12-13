@@ -9,12 +9,18 @@
 // 替身仅在测试进程内组合根替换（AGENTS 测试边界）。
 import { describe, expect, it } from 'vitest'
 import { SessionId } from '@deepseek-ai/dsh-session'
-import type { Session } from '@deepseek-ai/dsh-session'
 import specPlugin, { registerCollabTools } from '../../host/index.js'
-import { findToolByName, toolExecFace } from '../support/index.js'
-import type {
-  ForgeSpecProjectionHandle,
-  ForgeSpecState,
+import type { SpecHostContext } from '../../host/faces.js'
+import {
+  createExecSession,
+  findToolByName,
+  toolExecFace,
+  turnBoundaryFace,
+} from '../support/index.js'
+import {
+  FORGE_SPEC_EVENT_TYPE,
+  type ForgeSpecProjectionHandle,
+  type ForgeSpecState,
 } from '../../host/collab/projection.js'
 
 const ACTIVE_ANCHORED: ForgeSpecState = { active: true, slug: 'demo-spec' }
@@ -33,13 +39,14 @@ function ctxStub(
   } = {},
 ) {
   const registered: string[] = []
-  const appended: { type: string; data: ForgeSpecState }[] = []
-  const session = {
-    append: (type: string, data: ForgeSpecState) =>
-      appended.push({ type, data }),
-  }
+  const session = createExecSession('collab-reg')
+  const appended = (): ForgeSpecState[] =>
+    session
+      .snapshotEvents()
+      .filter((event) => event.type === FORGE_SPEC_EVENT_TYPE)
+      .map((event) => event.data as ForgeSpecState)
   let resolveRegister: ((handle: ForgeSpecProjectionHandle) => void) | undefined
-  const ctx = {
+  const ctx: SpecHostContext = {
     tools: {
       register: (definition: { name: string }) => {
         registered.push(definition.name)
@@ -48,9 +55,11 @@ function ctxStub(
           if (at >= 0) registered.splice(at, 1)
         }
       },
+      get: () => undefined,
     },
-    agents: { turnBoundaryOf: () => ({ openTurnStartSeq: null }) },
-    reflect: { get: () => undefined },
+    systemPrompt: { section: () => () => {} },
+    workspaceRegistry: { list: () => [], get: () => undefined },
+    agents: turnBoundaryFace(),
     sessionProjections: {
       register: async (): Promise<ForgeSpecProjectionHandle> => {
         if (opts.registerThrows === true) throw new Error('register boom')
@@ -64,7 +73,7 @@ function ctxStub(
     },
   }
   const exec = toolExecFace({
-    agent: { id: SessionId('collab-reg-agent'), session: session as Session },
+    agent: { id: SessionId('collab-reg-agent'), session },
   })
   return {
     ctx,
@@ -130,8 +139,8 @@ describe('投影服务未就绪：调用即 ERR_SPEC_STATE_UNAVAILABLE 拒绝（
     }
     expect(out).toMatchObject({ ok: true, active: true, applies: 'now' })
     // sink 会话绑定写入冒烟：事件落会话日志，载荷为完整变更后状态
-    expect(t.appended).toEqual([
-      { type: 'forge/spec', data: { active: true, slug: null, stage: null } },
+    expect(t.appended()).toEqual([
+      { active: true, slug: null, stage: null },
     ])
   })
 })

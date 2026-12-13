@@ -29,6 +29,8 @@ import {
   makeTransitionSpecFixture,
   makeTransitionSpecsStub,
   transitionRowOf,
+  toolOutputText,
+  toolParametersNode,
   type TransitionRunArgs,
   type TransitionSpecOutcome,
 } from '../support/index.js'
@@ -75,12 +77,12 @@ describe('transition_spec 非协作路径零差异', () => {
       { slug: 'probe', to: 'awaiting_approval' },
       execOf(CWD),
     )) as TransitionSpecOutcome
-    const [block] = tool.output.render({}, result)
+    const text = toolOutputText(tool, result)
 
-    expect(block?.text).toContain(
+    expect(text).toContain(
       'Spec probe：从「草稿（draft）」流转到「待评审（awaiting_approval）」',
     )
-    expect(block?.text).not.toContain('next')
+    expect(text).not.toContain('next')
   })
 
   it('成功输出的键集合恰为 spec + from_status（零 next 键）', async () => {
@@ -409,14 +411,14 @@ describe('transition_spec 流转确认（表驱动）', () => {
     expect(f.askCalls).toHaveLength(2)
     const confirm = f.askCalls[0]
     // 断言落在 ask 调用入参上：问询正文写明「从 <起点> 流转到 <目标>」
-    expect(confirm.questions[0]?.question).toContain(
+    expect(confirm?.questions[0]?.question).toContain(
       '从 draft 流转到 awaiting_approval',
     )
-    expect(confirm.questions[0]?.options.map((o) => o.label)).toContain(
+    expect(confirm?.questions[0]?.options?.map((o) => o.label)).toContain(
       TRANSITION_AGREE_LABEL,
     )
     // 提问通道经 exec.agent 携带（活根定向——官方 ask 契约）
-    expect(confirm.agent).toBeDefined()
+    expect(confirm?.agent).toBeDefined()
   })
 
   it('AC3 取消路径回读不变行：输出为流转前快照（next: null）且零流转副作用', async () => {
@@ -498,11 +500,11 @@ describe('transition_spec 阶段问询未作答（bug 14031719 + spec-stage-hand
     expect(result.notice).toContain('单选')
     expect(f.specs.calls).toEqual([])
     expect(f.concludeTurnCalls).toHaveLength(1)
-    const [block] = f.tool.output.render({}, result)
-    expect(block?.text).toContain(
+    const text = toolOutputText(f.tool, result)
+    expect(text).toContain(
       'Spec probe 未流转：停在「草稿（draft）」，未到「待评审（awaiting_approval）」',
     )
-    expect(block?.text).not.toContain('流转到')
+    expect(text).not.toContain('流转到')
   })
 
   it('awaiting_approval→approved 阶段问询被跳过：同样不流转不报错', async () => {
@@ -545,9 +547,9 @@ describe('transition_spec 阶段问询未作答（bug 14031719 + spec-stage-hand
     })
 
     expect(result.notice).toContain(USER_TEXT)
-    const [block] = f.tool.output.render({}, result)
-    expect(block?.text).toContain('未流转')
-    expect(block?.text).toContain(USER_TEXT)
+    const text = toolOutputText(f.tool, result)
+    expect(text).toContain('未流转')
+    expect(text).toContain(USER_TEXT)
   })
 
   it('单选题只有文字（批准）：spec 不流转，原话进 notice', async () => {
@@ -581,7 +583,7 @@ describe('transition_spec 阶段问询未作答（bug 14031719 + spec-stage-hand
 
 /** 多选题（重点评审哪些方面）应答：第一问选「我来指定」+ 第二问按形状作答 */
 function reviewWithDimensionsAnswer(dimensionsAnswer: {
-  selected?: string[]
+  selected: string[]
   custom?: string
 }): readonly AskUserQuestionAnswer[] {
   return [
@@ -691,7 +693,7 @@ describe('transition_spec 送审作答 → next.action 映射（表驱动，三�
           answers: [
             {
               id: REVIEW_DISPATCH_QUESTION_ID,
-              selected: row.selected,
+              selected: [...row.selected],
               ...(row.custom !== undefined ? { custom: row.custom } : {}),
             },
           ],
@@ -702,7 +704,7 @@ describe('transition_spec 送审作答 → next.action 映射（表驱动，三�
           answers: [
             {
               id: REVIEW_DIMENSIONS_QUESTION_ID,
-              selected: row.followUp.selected,
+              selected: [...row.followUp.selected],
             },
           ],
         })
@@ -713,7 +715,10 @@ describe('transition_spec 送审作答 → next.action 映射（表驱动，三�
         to: 'awaiting_approval',
       })
 
-      const next = result.next as { action: string; hint: string }
+      const next = result.next as {
+        action: Parameters<typeof stageHintOf>[0]
+        hint: string
+      }
       expect(next).toMatchObject(row.expected)
       expect(next.hint).toBe(stageHintOf(next.action))
       expect(f.specs.calls).toEqual([
@@ -765,7 +770,7 @@ describe('transition_spec 批准作答 → next.action 映射（表驱动，三�
             answers: [
               {
                 id: DESIGN_PROCEED_QUESTION_ID,
-                selected: row.selected,
+                selected: [...row.selected],
                 ...(row.custom !== undefined ? { custom: row.custom } : {}),
               },
             ],
@@ -774,7 +779,10 @@ describe('transition_spec 批准作答 → next.action 映射（表驱动，三�
       })
       const result = await f.run({ slug: 'probe', to: 'approved' })
 
-      const next = result.next as { action: string; hint: string }
+      const next = result.next as {
+        action: Parameters<typeof stageHintOf>[0]
+        hint: string
+      }
       expect(next).toMatchObject(row.expected)
       expect(next.hint).toBe(stageHintOf(next.action))
       if (row.expected.action === 'no-design')
@@ -807,7 +815,7 @@ function designStageAnswers(
       answers: [
         {
           id: DESIGN_PROCEED_QUESTION_ID,
-          selected: firstSelected,
+          selected: [...firstSelected],
           ...(custom !== undefined ? { custom } : {}),
         },
       ],
@@ -824,7 +832,7 @@ describe('transition_spec 批准阶段问题的 tier 无关性（文案恒定，
     })
     const result = await f.run({ slug: 'probe', to: 'approved' })
 
-    expect(f.askCalls[1]?.questions[0]?.options.map((o) => o.label)).toEqual([
+    expect(f.askCalls[1]?.questions[0]?.options?.map((o) => o.label)).toEqual([
       DESIGN_PROCEED_OPTIONS.AUTO,
       DESIGN_PROCEED_OPTIONS.DOC_ONLY,
       DESIGN_PROCEED_OPTIONS.DECLINE,
@@ -843,7 +851,7 @@ describe('transition_spec 批准阶段问题的 tier 无关性（文案恒定，
     })
     const result = await f.run({ slug: 'probe', to: 'approved' })
 
-    expect(f.askCalls[1]?.questions[0]?.options.map((o) => o.label)).toEqual([
+    expect(f.askCalls[1]?.questions[0]?.options?.map((o) => o.label)).toEqual([
       DESIGN_PROCEED_OPTIONS.AUTO,
       DESIGN_PROCEED_OPTIONS.DOC_ONLY,
       DESIGN_PROCEED_OPTIONS.DECLINE,
@@ -1046,32 +1054,27 @@ import {
   type StageNext,
 } from '../../host/collab/stage-questions.js'
 
-/** 成功支 schema 形状（官方 JsonSchemaNode 子形状——断言面按字段窄读）。 */
-interface SuccessBranchSpec {
-  readonly additionalProperties: boolean
-  readonly properties: Record<string, JsonSchemaNode>
-}
-
+/** 成功支 schema 形状按官方 JsonSchemaNode 字段窄读（optional 链 + expect 钉位）。 */
 /** 成功支里的 next 两族（按序：评审族、设计族）。 */
 function nextFamiliesOf(
   tool: ReturnType<typeof createTransitionSpecTool>,
 ): readonly [JsonSchemaNode, JsonSchemaNode] {
-  const schema = tool.output.schema as {
-    oneOf: readonly [SuccessBranchSpec, JsonSchemaNode]
-  }
-  const success = schema.oneOf[0]
-  expect(success.additionalProperties).toBe(false)
-  expect(Object.keys(success.properties).sort()).toEqual([
+  const schema = tool.output.schema
+  const success = schema.oneOf?.[0]
+  expect(success?.additionalProperties).toBe(false)
+  expect(Object.keys(success?.properties ?? {}).sort()).toEqual([
     'from_status',
     'next',
     'notice',
     'spec',
     'unreached_target',
   ])
-  const next = success.properties.next as {
-    oneOf: readonly [JsonSchemaNode, JsonSchemaNode, JsonSchemaNode]
-  }
-  return [next.oneOf[0], next.oneOf[1]]
+  const nextBranches = success?.properties?.next?.oneOf ?? []
+  const review = nextBranches[0]
+  const design = nextBranches[1]
+  if (review === undefined || design === undefined)
+    throw new Error('next oneOf 两族缺席')
+  return [review, design]
 }
 describe('transition_spec 经 defineTool 定义（AGENTS §1.10）', () => {
   it('入参根为官方编译形态，输出 schema 过官方方言校验器', () => {
@@ -1082,7 +1085,7 @@ describe('transition_spec 经 defineTool 定义（AGENTS §1.10）', () => {
     expect('additionalProperties' in tool.parameters).toBe(false)
     expect(() => assertObjectJsonSchema(tool.parameters)).not.toThrow()
     expect(() =>
-      assertSupportedJsonSchema(tool.output.schema as JsonSchemaNode),
+      assertSupportedJsonSchema(tool.output.schema),
     ).not.toThrow()
   })
 
@@ -1111,9 +1114,11 @@ describe('transition_spec 经 defineTool 定义（AGENTS §1.10）', () => {
     const [review, design] = nextFamiliesOf(tool)
     for (const family of [review, design]) {
       expect(family.additionalProperties).toBe(true)
-      expect(family.properties.extra.type).toBe('object')
+      expect(family.properties?.extra?.type).toBe('object')
       // extra 内层（review / design）同为开放 object 节点
-      for (const inner of Object.values(family.properties.extra.properties)) {
+      for (const inner of Object.values(
+        family.properties?.extra?.properties ?? {},
+      )) {
         expect(inner.type).toBe('object')
         expect(inner.additionalProperties).toBe(true)
       }
@@ -1127,31 +1132,24 @@ describe('transition_spec 的 next：extra 按 action 族分型（oneOf），not
       specs: makeTransitionSpecsStub('draft').specs as ForgeSpecsService,
     })
     const [review, design] = nextFamiliesOf(tool)
-    const schema = tool.output.schema as {
-      oneOf: readonly [
-        { properties: Record<string, JsonSchemaNode> },
-        JsonSchemaNode,
-      ]
-    }
-    const next = schema.oneOf[0].properties.next as {
-      oneOf: readonly JsonSchemaNode[]
-    }
+    const schema = tool.output.schema
+    const next = schema.oneOf?.[0]?.properties?.next
 
-    expect(next.oneOf).toHaveLength(3) // 评审族 | 设计族 | null
-    expect([...(review.properties.action.enum ?? [])].sort()).toEqual([
+    expect(next?.oneOf).toHaveLength(3) // 评审族 | 设计族 | null
+    expect([...(review.properties?.action?.enum ?? [])].sort()).toEqual([
       'dispatch-review-auto',
       'dispatch-review-focused',
       'no-review',
     ])
-    expect([...design.properties.action.enum].sort()).toEqual([
+    expect([...(design.properties?.action?.enum ?? [])].sort()).toEqual([
       'design-auto',
       'design-doc-only',
       'no-design',
     ])
     expect(
       [
-        ...(review.properties.action.enum ?? []),
-        ...(design.properties.action.enum ?? []),
+        ...(review.properties?.action?.enum ?? []),
+        ...(design.properties?.action?.enum ?? []),
       ].sort(),
     ).toEqual([...STAGE_ACTIONS].sort())
   })
@@ -1162,24 +1160,24 @@ describe('transition_spec 的 next：extra 按 action 族分型（oneOf），not
     })
     const [review, design] = nextFamiliesOf(tool)
 
-    expect(Object.keys(review.properties.extra.properties ?? {})).toEqual([
+    expect(Object.keys(review.properties?.extra?.properties ?? {})).toEqual([
       'review',
     ])
     const dimensions =
-      review.properties.extra.properties?.review?.properties?.dimensions
+      review.properties?.extra?.properties?.review?.properties?.dimensions
     expect(dimensions?.type).toBe('array') // 枚举落在数组元素上
     expect([...(dimensions?.items?.enum ?? [])].sort()).toEqual(
       REVIEW_DIMENSIONS.map((entry) => entry.value).sort(),
     )
-    expect(Object.keys(design.properties.extra.properties ?? {})).toEqual([
+    expect(Object.keys(design.properties?.extra?.properties ?? {})).toEqual([
       'design',
     ])
     expect(
-      design.properties.extra.properties?.design?.properties?.scope?.type,
+      design.properties?.extra?.properties?.design?.properties?.scope?.type,
     ).toBe('string')
     expect([
-      ...(design.properties.extra.properties?.design?.properties?.scope?.enum ??
-        []),
+      ...(design.properties?.extra?.properties?.design?.properties?.scope
+        ?.enum ?? []),
     ]).toEqual(['auto', 'doc-only'])
   })
 
@@ -1188,16 +1186,16 @@ describe('transition_spec 的 next：extra 按 action 族分型（oneOf），not
       specs: makeTransitionSpecsStub('draft').specs as ForgeSpecsService,
     })
     for (const family of nextFamiliesOf(tool)) {
-      expect(Object.keys(family.properties).sort()).toEqual([
+      expect(Object.keys(family.properties ?? {}).sort()).toEqual([
         'action',
         'extra',
         'hint',
         'note',
       ])
-      expect(family.properties.note.type).toBe('string')
-      expect('note' in (family.properties.extra.properties ?? {})).toBe(false)
+      expect(family.properties?.note?.type).toBe('string')
+      expect('note' in (family.properties?.extra?.properties ?? {})).toBe(false)
       for (const inner of Object.values(
-        family.properties.extra.properties ?? {},
+        family.properties?.extra?.properties ?? {},
       )) {
         expect('note' in (inner.properties ?? {})).toBe(false)
       }
@@ -1233,7 +1231,7 @@ describe('transition_spec 的 next：extra 按 action 族分型（oneOf），not
     const wrongFamily: StageNext = {
       action: 'design-auto',
       hint: '做设计',
-      extra: { review: { dimensions: ['testability'] } },
+      extra: { review: { dimensions: ['testability'] as const } },
     }
 
     expect(wrongFamily.action).toBe('design-auto')
@@ -1248,7 +1246,7 @@ describe('transition_spec 的 next：extra 按 action 族分型（oneOf），not
     const tool = createTransitionSpecTool({
       specs: makeTransitionSpecsStub('draft').specs as ForgeSpecsService,
     })
-    const schema = tool.output.schema as JsonSchemaNode
+    const schema = tool.output.schema
     const hint = stageHintOf('dispatch-review-focused')
     const valid: readonly TransitionSpecOutcome[] = [
       {
@@ -1309,7 +1307,7 @@ describe('transition_spec 回执文本明示用户的弹框决定（bug 6996ce2e
   const textOf = (
     f: ReturnType<typeof makeTransitionSpecFixture>,
     args: TransitionRunArgs,
-  ) => f.run(args).then((r) => f.tool.output.render({}, r)[0]?.text ?? '')
+  ) => f.run(args).then((r) => toolOutputText(f.tool, r))
 
   it('送审勾选方面：首行明示弹框决定，列用户勾选的方面（中文文案）与备注，无 JSON', async () => {
     const f = makeTransitionSpecFixture({
@@ -1558,7 +1556,7 @@ describe('transition_spec 废弃（discarded）工具面（spec-discard-and-dele
       specs: makeTransitionSpecsStub('draft').specs as ForgeSpecsService,
       collab: inactiveCollabDeps(ask.face),
     })
-    const toDesc = tool.parameters.properties.to?.description ?? ''
+    const toDesc = toolParametersNode(tool).properties?.to?.description ?? ''
 
     expect(toDesc).toContain('discarded')
     expect(toDesc).toContain('draft→discarded')
@@ -1578,13 +1576,14 @@ describe('transition_spec 废弃（discarded）工具面（spec-discard-and-dele
     })
 
     // 边表派生的合法边列表保留该边与备注必填标注（状态机边表不改）
-    const toDesc = tool.parameters.properties.to?.description ?? ''
+    const toDesc = toolParametersNode(tool).properties?.to?.description ?? ''
     expect(toDesc).toContain('awaiting_approval→draft (note required)')
     // 工具描述：该边标注为仅响应用户显式指令
     expect(tool.description).toContain(
       'The awaiting_approval → draft edge is also human-only — take it only on an explicit user instruction',
     )
-    const noteDesc = tool.parameters.properties.note?.description ?? ''
+    const noteDesc =
+      toolParametersNode(tool).properties?.note?.description ?? ''
     expect(noteDesc).toContain(
       'awaiting_approval → draft edge (explicit user instruction only)',
     )
@@ -1646,9 +1645,9 @@ describe('transition_spec 废弃（discarded）工具面（spec-discard-and-dele
       { slug: 'probe', to: 'discarded' },
       execOf(CWD),
     )) as { spec: SpecRow }
-    const [block] = tool.output.render({}, result)
+    const text = toolOutputText(tool, result)
 
-    expect(block?.text).toContain(
+    expect(text).toContain(
       'Spec probe：从「草稿（draft）」流转到「已废弃（discarded）」',
     )
   })

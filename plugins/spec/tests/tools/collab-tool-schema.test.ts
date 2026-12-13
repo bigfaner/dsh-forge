@@ -14,6 +14,7 @@ import {
   assertSupportedJsonSchema,
   type JsonSchemaNode,
 } from '@deepseek-ai/dsh-tools'
+import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import {
   createEnterSpecTool,
   type EnterSpecDeps,
@@ -24,7 +25,7 @@ import {
 } from '../../host/tools/exit-spec.js'
 
 import { PendingSpecIntents } from '../../host/collab/pending.js'
-import { sessionOf, toolExecFace } from '../support/index.js'
+import { sessionOf, toolExecFace, turnBoundaryFace } from '../support/index.js'
 import type { ForgeSpecState } from '../../host/collab/projection.js'
 
 const IDLE: ForgeSpecState = { active: false, slug: null }
@@ -35,7 +36,7 @@ function makeEnterTool(): ToolDefinition {
     loggedOf: () => IDLE,
     intent: {
       sink: { append: () => {} },
-      agentsOf: () => ({ turnBoundaryOf: () => ({ openTurnStartSeq: null }) }),
+      agentsOf: () => turnBoundaryFace(),
       pending: new PendingSpecIntents(),
     },
     querySpec: () => undefined,
@@ -49,7 +50,7 @@ function makeExitTool(): ToolDefinition {
     loggedOf: () => IDLE,
     intent: {
       sink: { append: () => {} },
-      agentsOf: () => ({ turnBoundaryOf: () => ({ openTurnStartSeq: null }) }),
+      agentsOf: () => turnBoundaryFace(),
       pending: new PendingSpecIntents(),
     },
     // ask 缺席（通道分支不经——入参校验先拒）

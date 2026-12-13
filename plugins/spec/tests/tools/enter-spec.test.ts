@@ -17,7 +17,13 @@ import {
   SPEC_STATE_SECTION_NAME,
 } from '../../host/collab/sections.js'
 import type { SpecAnchorSnapshot } from '../../host/domain/specs/service.js'
-import { sessionOf, toolExecFace } from '../support/index.js'
+import type { SpecStatus } from '../../host/db/row-types.js'
+import {
+  sessionOf,
+  toolExecFace,
+  toolParametersNode,
+  turnBoundaryFace,
+} from '../support/index.js'
 
 const ACTIVE_ANCHORED: ForgeSpecState = { active: true, slug: 'demo-spec' }
 const IDLE: ForgeSpecState = { active: false, slug: null }
@@ -38,9 +44,12 @@ function makeEnterSpecFixture(
     logged?: ForgeSpecState
     openTurn?: boolean
     /** querySpec 替身；缺省 = demo-spec → "draft"（存在）。 */
-    querySpec?: (slug: string) => string | undefined
+    querySpec?: (slug: string) => SpecStatus | undefined
     /** queryAnchor 替身；缺省 = 调用时点校验查得到的 slug 即查得到（状态取 querySpec 同值）。 */
-    queryAnchor?: (slug: string) => SpecAnchorSnapshot | undefined
+    queryAnchor?: (
+      slug: string,
+      cwd: string | undefined,
+    ) => SpecAnchorSnapshot | undefined
     /** stageOf 替身；缺省 = 恒 null（查不到）。 */
     stageOf?: (slug: string) => string | null
   } = {},
@@ -55,18 +64,14 @@ function makeEnterSpecFixture(
     loggedOf: () => opts.logged ?? IDLE,
     intent: {
       sink: { append: (_session, type, data) => appended.push({ type, data }) },
-      agentsOf: () => ({
-        turnBoundaryOf: () => ({
-          openTurnStartSeq: opts.openTurn === true ? 1 : null,
-        }),
-      }),
+      agentsOf: () => turnBoundaryFace(opts.openTurn === true ? 1 : null),
       pending,
       stageOf: opts.stageOf ?? (() => null),
     },
     querySpec,
     queryAnchor:
       opts.queryAnchor ??
-      ((slug) => {
+      ((slug, _cwd) => {
         const status = querySpec(slug)
         return status === undefined
           ? undefined
@@ -95,7 +100,9 @@ function makeEnterSpecFixture(
 describe('enter_spec 入参面', () => {
   it('只有可选入参 slug（无 required）', () => {
     const f = makeEnterSpecFixture()
-    expect(Object.keys(f.tool.parameters.properties)).toEqual(['slug'])
+    expect(Object.keys(toolParametersNode(f.tool).properties ?? {})).toEqual([
+      'slug',
+    ])
     expect(f.tool.parameters.required).toBeUndefined()
     expect(f.tool.name).toBe('enter_spec')
   })

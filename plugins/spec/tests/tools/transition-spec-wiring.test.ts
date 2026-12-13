@@ -23,7 +23,12 @@ import {
   type ForgeSpecState,
 } from '../../host/collab/projection.js'
 import { FORGE_SPEC_EVENT_TYPE } from '../../host/collab/projection.js'
-import { toolExecFace } from '../support/index.js'
+import {
+  createExecSession,
+  toolExecFace,
+  toolParametersNode,
+  turnBoundaryFace,
+} from '../support/index.js'
 
 /** 微任务排空（投影 register 异步收口） */
 const flush = (): Promise<void> =>
@@ -45,25 +50,22 @@ function makeAskFace() {
   return { face, asked, answerQueue }
 }
 
-/** 会话桩：append 即事件日志（官方 session.append 同语义切片）；cwd 指向临时目录 */
+/** 会话桩：真实官方 Session（append 即事件日志）；cwd 指向临时目录 */
 function makeSession(cwd: string): Session {
-  const log: { type: string; data: ForgeSpecState }[] = []
-  const session = {
-    header: { cwd },
-    append(type: string, data: ForgeSpecState) {
-      log.push({ type, data })
-    },
-    log,
-  }
-  return session as Session
+  return createExecSession(cwd, { cwd })
+}
+
+/** 会话日志的 forge/spec 事件读值（官方 snapshotEvents 消费切片，按 ForgeSpecState 窄读） */
+function forgeSpecEventsOf(session: Session): ForgeSpecState[] {
+  return session
+    .snapshotEvents()
+    .filter((event) => event.type === FORGE_SPEC_EVENT_TYPE)
+    .map((event) => event.data as ForgeSpecState)
 }
 
 /** 投影句柄桩：stateOf = 按该会话日志折叠 forge/spec 事件（官方投影同语义） */
 function foldedStateOf(session: Session | undefined): ForgeSpecState {
-  const events = (
-    session as { log?: { type: string; data: ForgeSpecState }[] | undefined }
-  ).log
-  return (events ?? []).reduce(
+  return (session?.snapshotEvents() ?? []).reduce(
     (state, event) => applyForgeSpecEvent(state, event),
     initForgeSpecState(),
   )
@@ -72,7 +74,7 @@ function foldedStateOf(session: Session | undefined): ForgeSpecState {
 /** 测试侧组合根：cordis ctx 桩（ctx.get 现查供给 userQuestions 提问通道替身） */
 function assemblyStub(askFace: ReturnType<typeof makeAskFace>['face']) {
   const registered: ToolDefinition[] = []
-  const ctx = {
+  const ctx: SpecHostContext = {
     systemPrompt: {
       section: () => () => {},
     },
@@ -84,16 +86,17 @@ function assemblyStub(askFace: ReturnType<typeof makeAskFace>['face']) {
           if (at >= 0) registered.splice(at, 1)
         }
       },
+      get: () => undefined,
     },
-    agents: { turnBoundaryOf: () => ({ openTurnStartSeq: null }) },
+    workspaceRegistry: { list: () => [], get: () => undefined },
+    agents: turnBoundaryFace(),
     sessionProjections: {
       register: async () => ({ stateOf: foldedStateOf }),
     },
-    reflect: { provide: () => () => {} },
     get: (name: string) => (name === 'userQuestions' ? askFace : undefined),
     emit: () => {},
   }
-  return { ctx: ctx as SpecHostContext, registered }
+  return { ctx, registered }
 }
 
 function findTool(
@@ -133,12 +136,9 @@ describe('transition_spec 装配接线（协作状态读缝 + 提问通道缝）
     })
     try {
       const transition = findTool(t.registered, 'transition_spec')
-      expect(Object.keys(transition.parameters.properties).sort()).toEqual([
-        'note',
-        'slug',
-        'to',
-        'user_granted',
-      ])
+      expect(
+        Object.keys(toolParametersNode(transition).properties ?? {}).sort(),
+      ).toEqual(['note', 'slug', 'to', 'user_granted'])
       expect(transition.parameters.required).toEqual(['slug', 'to'])
     } finally {
       dispose()
@@ -195,11 +195,9 @@ describe('transition_spec 装配接线（协作状态读缝 + 提问通道缝）
       expect(typeof result.next?.hint).toBe('string')
       // 自动锚定装配接线（bug fe72ceb9）：确认同意的流转成功后，collabSeams.intent
       // 经 recordSpecIntent 把 forge/spec 意图写进会话日志（未接线形态 = 零事件，本断言红）
-      const anchorEvents = session.log.filter(
+      const anchorEvents = forgeSpecEventsOf(session).filter(
         (entry) =>
-          entry.type === FORGE_SPEC_EVENT_TYPE &&
-          entry.data.active === true &&
-          entry.data.slug === 'wiring-probe',
+          entry.active === true && entry.slug === 'wiring-probe',
       )
       expect(anchorEvents).toHaveLength(1)
     } finally {
@@ -237,14 +235,12 @@ describe('transition_spec 装配接线（协作状态读缝 + 提问通道缝）
       // 进入协作状态并锚到该 spec：锚点事件带落盘时点阶段快照（draft = 草稿）
       await enter.execute({ slug: 'stage-dedupe-probe' }, exec)
       const anchorEvents = () =>
-        session.log.filter(
+        forgeSpecEventsOf(session).filter(
           (entry) =>
-            entry.type === FORGE_SPEC_EVENT_TYPE &&
-            entry.data.active === true &&
-            entry.data.slug === 'stage-dedupe-probe',
+            entry.active === true && entry.slug === 'stage-dedupe-probe',
         )
       expect(anchorEvents()).toHaveLength(1)
-      expect(anchorEvents()[0].data.stage).toBe('草稿')
+      expect(anchorEvents()[0]?.stage).toBe('草稿')
 
       // 送审流转（user_granted 声明豁免流转确认）：spec 进入 awaiting_approval，
       // 已锚同 slug 但阶段快照（草稿）≠ 现查（待评审）→ 不去重，写第二条锚点意图
@@ -258,7 +254,7 @@ describe('transition_spec 装配接线（协作状态读缝 + 提问通道缝）
       )) as { spec: { specStatus: string } }
       expect(result.spec.specStatus).toBe('awaiting_approval')
       expect(anchorEvents()).toHaveLength(2)
-      expect(anchorEvents()[1].data.stage).toBe('待评审')
+      expect(anchorEvents()[1]?.stage).toBe('待评审')
     } finally {
       dispose()
     }

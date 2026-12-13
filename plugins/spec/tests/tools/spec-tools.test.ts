@@ -31,7 +31,7 @@ import type {
   AcMatchRow,
   AcSettlementsFace,
 } from '../../host/tools/projection.js'
-import { execOf } from '../support/index.js'
+import { execOf, jsonValueOf } from '../support/index.js'
 
 const CWD = 'Z:\\project\\demo'
 const PROJECT_KEY = deriveDirName(CWD)
@@ -395,7 +395,7 @@ describe('awaiting_approval 原地修订（送审后可直接改 + 回执重新�
       const updatedText = renderOf(
         h.tools.updateSpec,
         { slug: 'demo-spec' },
-        updatedValue,
+        jsonValueOf(updatedValue),
       )
       expect(updatedText).toContain('修订后重新派评审')
       expect(updatedText).toContain('重新派 spec-reviewer 调 review_goal')
@@ -406,7 +406,7 @@ describe('awaiting_approval 原地修订（送审后可直接改 + 回执重新�
       const replacedText = renderOf(
         h.tools.replaceSpecGoals,
         { slug: 'demo-spec' },
-        replacedValue,
+        jsonValueOf(replacedValue),
       )
       expect(replacedText).toContain('修订后重新派评审')
       // 非 awaiting_approval（draft 态新建即改）不附提示
@@ -419,7 +419,11 @@ describe('awaiting_approval 原地修订（送审后可直接改 + 回执重新�
         execOf(CWD),
       )
       expect(
-        renderOf(h.tools.updateSpec, { slug: 'demo-spec' }, draftValue),
+        renderOf(
+          h.tools.updateSpec,
+          { slug: 'demo-spec' },
+          jsonValueOf(draftValue),
+        ),
       ).not.toContain('重新派评审')
     } finally {
       h.close()

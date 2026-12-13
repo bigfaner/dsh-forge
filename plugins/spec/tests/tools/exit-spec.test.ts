@@ -15,7 +15,7 @@ import {
   type AskFailureCause,
 } from '../../host/collab/pending.js'
 import type { SpecAskFace } from '../../host/faces.js'
-import { sessionOf, toolExecFace, type AskCall } from '../support/index.js'
+import { sessionOf, toolExecFace, toolOutputText, toolParametersNode, turnBoundaryFace, type AskCall } from '../support/index.js'
 
 const ACTIVE: ForgeSpecState = { active: true, slug: 'demo-spec' }
 const IDLE: ForgeSpecState = { active: false, slug: null }
@@ -52,11 +52,7 @@ function makeExitSpecFixture(
     loggedOf: () => opts.logged ?? IDLE,
     intent: {
       sink: { append: (_session, type, data) => appended.push({ type, data }) },
-      agentsOf: () => ({
-        turnBoundaryOf: () => ({
-          openTurnStartSeq: opts.openTurn === true ? 1 : null,
-        }),
-      }),
+      agentsOf: () => turnBoundaryFace(opts.openTurn === true ? 1 : null),
       pending,
     },
     ...(opts.askOmit === true
@@ -74,7 +70,7 @@ function makeExitSpecFixture(
                     answers: [
                       {
                         id: request.questions[0]?.id ?? '',
-                        selected: opts.askSelected ?? [AGREE_LABEL],
+                        selected: [...(opts.askSelected ?? [AGREE_LABEL])],
                         custom: opts.askCustom,
                       },
                     ],
@@ -205,7 +201,9 @@ const CONFIRM_CASES: ConfirmRow[] = [
 describe('exit_spec（5.1 确认分支——表驱动）', () => {
   it('入参面：只有可选 user_granted 一个参数（无 required）', () => {
     const f = makeExitSpecFixture()
-    expect(Object.keys(f.tool.parameters.properties)).toEqual(['user_granted'])
+    expect(Object.keys(toolParametersNode(f.tool).properties ?? {})).toEqual([
+      'user_granted',
+    ])
     expect(f.tool.parameters.required).toBeUndefined()
     expect(f.tool.name).toBe('exit_spec')
   })
@@ -269,10 +267,7 @@ describe('exit_spec（5.1 确认分支——表驱动）', () => {
         askCustom: USER_TEXT,
       })
       const result = await f.run({})
-      const text = f.tool.output
-        .render({}, result)
-        .map((b) => b?.text ?? '')
-        .join('\n')
+      const text = toolOutputText(f.tool, result)
       expect(text).not.toContain('用户未同意退出')
       expect(text).not.toContain('未同意')
       expect(text).toContain(USER_TEXT)
@@ -324,13 +319,13 @@ describe('exit_spec（5.1 确认分支——表驱动）', () => {
     const f = makeExitSpecFixture({ logged: ACTIVE })
     await f.run({})
     expect(f.askCalls).toHaveLength(1)
-    const qs = f.askCalls[0].questions
+    const qs = f.askCalls[0]?.questions ?? []
     expect(qs).toHaveLength(1)
     // 断言落在 ask 调用入参上：问询正文写明「退出 Spec 状态」
-    expect(qs[0].question).toContain('退出 Spec 状态')
-    expect(qs[0].options.map((o) => o.label)).toContain(AGREE_LABEL)
+    expect(qs[0]?.question).toContain('退出 Spec 状态')
+    expect(qs[0]?.options?.map((o) => o.label)).toContain(AGREE_LABEL)
     // 提问通道经 exec.agent 携带（活根定向——官方 ask 契约）
-    expect(f.askCalls[0].agent).toBeDefined()
+    expect(f.askCalls[0]?.agent).toBeDefined()
   })
 })
 

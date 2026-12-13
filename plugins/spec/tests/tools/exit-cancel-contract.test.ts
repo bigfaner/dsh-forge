@@ -24,7 +24,7 @@ import {
   type AskFailureCause,
 } from '../../host/collab/pending.js'
 import type { SpecAskFace } from '../../host/faces.js'
-import { sessionOf, toolExecFace } from '../support/index.js'
+import { sessionOf, toolExecFace, turnBoundaryFace } from '../support/index.js'
 
 const ACTIVE: ForgeSpecState = { active: true, slug: 'demo-spec' }
 
@@ -68,7 +68,7 @@ function assemble(
     loggedOf: () => ACTIVE,
     intent: {
       sink: { append: (_session, type, data) => appended.push({ type, data }) },
-      agentsOf: () => ({ turnBoundaryOf: () => ({ openTurnStartSeq: null }) }),
+      agentsOf: () => turnBoundaryFace(),
       pending: new PendingSpecIntents(),
     },
     askOf: () =>
