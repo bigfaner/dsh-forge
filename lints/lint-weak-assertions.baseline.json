@@ -50,7 +50,6 @@
     "plugins/project/ui/hero-picker-face.test.ts": 1,
     "plugins/project/ui/official-seams.test.ts": 4,
     "plugins/project/ui/overview-dock-face.test.ts": 3,
-    "plugins/project/ui/remote-status.test.ts": 1,
     "plugins/project/ui/remote.generated-pin.test.ts": 1,
     "plugins/project/ui/settings-section/settings-section.test.tsx": 6,
     "plugins/project/ui/workspace-menu-face.test.ts": 1,

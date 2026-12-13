@@ -88,7 +88,6 @@
     "plugins/project/ui/overview-dock-face.test.ts": 35,
     "plugins/project/ui/project-tree/project-tree.test.ts": 2,
     "plugins/project/ui/project-tree/use-project-tree.ts": 1,
-    "plugins/project/ui/remote-status.test.ts": 1,
     "plugins/project/ui/rpc.face-anchor.test.ts": 15,
     "plugins/project/ui/rpc.face-resolution.test.ts": 21,
     "plugins/project/ui/rpc.forge-face.test.ts": 19,

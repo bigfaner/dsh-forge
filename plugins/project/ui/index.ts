@@ -169,11 +169,6 @@ export * from './bug-refs/dock-tab-mirrors.js'
 // 切片——壳侧 rpc 发布面零参与）──
 export * from './rpc.js'
 
-// ── 手机远程状态模型（1.40 自壳侧迁入）：底行入口注册面已退役（用户裁决 2026-11-22——
-// 官方宿主底行已有同形手机入口，产品行 'dswf-remote' 不再注册；组件族随整改批删除，
-// remote-status 纯模型保留；host 侧 forge:remote/* 缝零改动）──
-export * from './remote-status.js'
-
 // ── 对话面注册面（1.13 迁移退役：dispatchTask 工具行 + 事件折叠组三段迁 @dsh-forge/task-loop
 //    （ui/conversation-views-face.ts + ui/event-node/ + ui/dispatch-tool-row/）；本包只余
 //    worktree 切换闸标记行 ③；progress 回放录取面留本包──
