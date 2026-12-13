@@ -16,6 +16,8 @@ import { createElement, type ReactNode } from 'react'
 import {
   attachAfterOfficialLand,
   type AttachDeps,
+  type DirectoryFlowWorkspaceRow,
+  type DirectoryFlowWorkspaceSnapshot,
   type WorkspaceSourceLike,
 } from './attach.js'
 import {
@@ -23,7 +25,13 @@ import {
   DIRECTORY_FLOW_SLOT,
   registerDirectoryFlowFace,
   type DirectoryFlowFaceCtx,
+  type DirectoryFlowOwnerProps,
 } from '../directory-flow-face.js'
+import type {
+  KeyedSectionComponent,
+  KeyedSectionRegisterOptions,
+  SectionSlotsFace,
+} from '@dsh-forge/lib-ui/keyed-section-component'
 import {
   DirectoryFlowSeam,
   type DirectoryFlowSeamProps,
@@ -46,16 +54,16 @@ const tFake = ((key: string) => COPY[key] ?? key) as DirectoryFlowSeamProps['t']
 
 /** 内存快照源（官方 workspaces.list observable 同形——subscribe 等待不轮询） */
 function sourceFake(
-  items: readonly { path?: unknown }[] = [],
-  phase: unknown = 'pending',
+  items: readonly DirectoryFlowWorkspaceRow[] = [],
+  phase: string = 'pending',
 ) {
   const listeners = new Set<() => void>()
-  let snapshot: { phase: unknown; items: readonly { path?: unknown }[] } = {
+  let snapshot: DirectoryFlowWorkspaceSnapshot = {
     phase,
     items,
   }
   const source: WorkspaceSourceLike & {
-    land(items: readonly { path?: unknown }[]): void
+    land(items: readonly DirectoryFlowWorkspaceRow[]): void
     listenerCount(): number
   } = {
     getSnapshot: () => snapshot,
@@ -81,7 +89,7 @@ function rpcFake(
   calls: RpcCalls,
   result?: Partial<RegisterResult>,
 ): AttachDeps['makeClient'] {
-  return (() => ({
+  return () => ({
     projects: {
       register: async (input: RegisterProjectInput) => {
         calls.register.push(input)
@@ -93,7 +101,7 @@ function rpcFake(
         }
       },
     },
-  })) as unknown as AttachDeps['makeClient']
+  })
 }
 
 function depsFake(
@@ -168,17 +176,25 @@ afterEach(() => {
 describe('registerDirectoryFlowFace（sidebar.workspaces.directoryFlow 影子占用）', () => {
   function captureSlots() {
     const store: Array<{
-      options: Record<string, unknown>
-      component: unknown
+      options: KeyedSectionRegisterOptions
+      component: KeyedSectionComponent
     }> = []
-    const slots = {
+    const slots: SectionSlotsFace & {
+      register(
+        options: KeyedSectionRegisterOptions,
+        component: KeyedSectionComponent,
+      ): () => void
+      entries(hole: string): Array<{
+        options: KeyedSectionRegisterOptions
+        component: KeyedSectionComponent
+      }>
+    } = {
       inject: (_key: string, cb: () => (() => void) | undefined) => cb(),
-      register: (options: Record<string, unknown>, component: unknown) => {
+      register: (options, component) => {
         store.push({ options, component })
         return () => {}
       },
-      entries: (hole: string) =>
-        store.filter((e) => e.options['name'] === hole),
+      entries: (hole: string) => store.filter((e) => e.options.name === hole),
     }
     return { slots, store }
   }
@@ -204,9 +220,7 @@ describe('registerDirectoryFlowFace（sidebar.workspaces.directoryFlow 影子占
     expect(store[0]!.options['priority']).toBe(DIRECTORY_FLOW_SHADOW_PRIORITY)
     expect(store[0]!.options['priority']).toBe(-100)
     expect(store[0]!.component).toBe(DirectoryFlowSeam)
-    const entries = (
-      slots as typeof slots & { entries(hole: string): typeof store }
-    ).entries(DIRECTORY_FLOW_SLOT)
+    const entries = slots.entries(DIRECTORY_FLOW_SLOT)
     expect(entries).toHaveLength(1)
     expect(entries[0]!.component).toBe(DirectoryFlowSeam)
   })
@@ -260,11 +274,16 @@ describe('registerDirectoryFlowFace（sidebar.workspaces.directoryFlow 影子占
 
 describe('registerDirectoryFlowFace 授权门控（官方 whenAccess 订阅形同径）', () => {
   type AccessEffect = () => () => void
-  function captureInject(services: Record<string, unknown>) {
-    let injected: Record<string, unknown> | undefined
+  type InjectServices = {
+    readonly remoteAccess?: {
+      readonly whenAccess?: (action: string, callback: () => () => void) => void
+    }
+  }
+  function captureInject(services: InjectServices) {
+    let injected: DirectoryFlowOwnerProps | undefined
     const slots = {
       inject: (_key: string, cb: () => (() => void) | undefined) => cb(),
-      register: (options: { inject?: () => Record<string, unknown> }) => {
+      register: (options: { inject?: () => DirectoryFlowOwnerProps }) => {
         injected = options.inject?.()
         return () => {}
       },
@@ -275,7 +294,7 @@ describe('registerDirectoryFlowFace 授权门控（官方 whenAccess 订阅形�
           ? { list: sourceFake() }
           : name === 'locale'
             ? { bind: () => tFake }
-            : services[name],
+            : services[name as keyof InjectServices],
     }
     registerDirectoryFlowFace(ctx, slots)
     return injected as { channels: () => { authorized: boolean } }

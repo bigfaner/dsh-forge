@@ -179,9 +179,12 @@ export function modalClassName(phase: FlowPhase): string {
 }
 
 /** typed error 归一：RpcClientError → code + compensated 判定；其余 → code null 原样文案 */
-export function toFlowFailure(error: unknown): FlowFailure {
+export function toFlowFailure(error: Error | string): FlowFailure {
   if (error instanceof RpcClientError) {
-    const data = error.data as { compensated?: unknown } | null | undefined
+    const data = error.data as
+      | { compensated?: { workspaceId?: string; reason?: string } }
+      | null
+      | undefined
     return {
       code: error.code,
       message: error.message,

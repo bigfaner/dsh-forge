@@ -174,7 +174,12 @@ export function flowActions(deps: FlowActionsDeps): FlowActions {
           const result = await deps.register(input)
           deps.setState((prev) => finishExecute(prev, result))
         } catch (error) {
-          deps.setState((prev) => failExecute(prev, toFlowFailure(error)))
+          deps.setState((prev) =>
+            failExecute(
+              prev,
+              toFlowFailure(error instanceof Error ? error : String(error)),
+            ),
+          )
         }
       })()
     },

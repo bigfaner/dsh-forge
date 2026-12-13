@@ -39,11 +39,11 @@ const CANONICAL = 'C:/proj'
 function makeClientFake(
   register: ReturnType<typeof vi.fn>,
 ): AttachDeps['makeClient'] {
-  return (() => ({
+  return () => ({
     projects: {
       register: register,
     },
-  })) as unknown as AttachDeps['makeClient']
+  })
 }
 
 /** 表单相位初始流（浏览器选定 canonical 直达段二——段一选取面归 AddProjectFlow 既有单测） */
@@ -252,10 +252,10 @@ const LISTING: DirListing = { path: CANONICAL, entries: [] }
 function deferred<T>(): {
   promise: Promise<T>
   resolve(value: T): void
-  reject(error: unknown): void
+  reject(error: Error): void
 } {
   let resolve!: (value: T) => void
-  let reject!: (error: unknown) => void
+  let reject!: (error: Error) => void
   const promise = new Promise<T>((res, rej) => {
     resolve = res
     reject = rej

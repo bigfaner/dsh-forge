@@ -14,7 +14,7 @@ import type { DirSource, ListingPhase } from './dir-source.js'
 function deferredSource() {
   const pending: Array<{
     resolve: (listing: DirListing) => void
-    reject: (cause: unknown) => void
+    reject: (cause: Error) => void
   }> = []
   const calls: Array<string | undefined> = []
   const source: DirSource = (dirPath) => {
@@ -28,7 +28,7 @@ function deferredSource() {
     calls,
     resolveNext: (listing: DirListing) =>
       void pending.shift()?.resolve(listing),
-    rejectNext: (cause: unknown) => void pending.shift()?.reject(cause),
+    rejectNext: (cause: Error) => void pending.shift()?.reject(cause),
   }
 }
 

@@ -5,24 +5,23 @@
 // 等待期无超时（spec OQ-2 裁决：随官方快照——官方错误路径自处理）；关闭 Modal（owner
 // open 下降沿 / 非 busy onClose）= 取消放弃 → guard.abandoned() 置位后注册不再发生，
 // 无半注册残留（spec AC「注册取消/失败不回呼 onPicked」）。
-// RPC 工厂复用既有正典（flow-actions.ts rpcRegisterSource 同径）——makeClient 注入 =
-// 测试缝（替身只落测试树）。官方快照形状 = WorkspaceSnapshot 消费切片窄结构类型
+// RPC 工厂复用既有正典（flow-actions.ts rpcRegisterSource 同径）——makeClient 注入 = 测试缝（替身只落测试树）。官方快照形状 = WorkspaceSnapshot 消费切片窄结构类型
 // （@deepseek-ai/dsh-client-ui-workspace src/client/contract/slots.ts 邻接模型镜像纪律
 // ——禁 import dsh 运行期包，workspaces-snapshot/types.ts 同款）。
 import type {
   RegisterProjectInput,
   RegisterResult,
 } from '@dsh-forge/lib-api/dto/project'
-import type { RpcClientFactory } from '../rpc.js'
+import type { ForgeRpcClient } from '../rpc.js'
 
 /** 官方 workspace 行消费切片（canonical path 归并键——LedgerWorkspaceRow.path 同源）。 */
 export interface DirectoryFlowWorkspaceRow {
-  readonly path?: unknown
+  readonly path?: string
 }
 
 /** 官方 workspaces 快照消费切片（WorkspaceSnapshot 窄镜像：phase + items.path）。 */
 export interface DirectoryFlowWorkspaceSnapshot {
-  readonly phase?: unknown
+  readonly phase?: string
   readonly items?: readonly DirectoryFlowWorkspaceRow[]
 }
 
@@ -36,8 +35,10 @@ export interface WorkspaceSourceLike {
 export interface AttachDeps {
   /** 官方快照 observable 工厂——生产 = ctx.workspaces.list 插件闭包；测试注入内存 fake。 */
   readonly workspacesSource: () => WorkspaceSourceLike | undefined
-  /** RPC 工厂——生产 = createForgeRpcClient（ui/rpc.ts 正典）；测试注入计数桩。 */
-  readonly makeClient: RpcClientFactory
+  /** RPC 工厂缝——attach 仅消费 projects.register（窄切片；生产 = createForgeRpcClient 全量满足） */
+  readonly makeClient: () => {
+    readonly projects: Pick<ForgeRpcClient['projects'], 'register'>
+  }
   /**
    * host canonical 化通道（bug 9d2905a4——官方 createWorkspace 经 fs.realpath canonical 化，
    * 输入拼写 junction/subst/大小写不同则原样比对永不满足）：生产 = forgeFs.canonicalize

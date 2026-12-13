@@ -601,7 +601,7 @@
     "plugins/project/ui/detail-section/detail-section.test.tsx": 12,
     "plugins/project/ui/detail-section/index.tsx": 43,
     "plugins/project/ui/directory-flow-face.ts": 33,
-    "plugins/project/ui/directory-flow/attach.ts": 39,
+    "plugins/project/ui/directory-flow/attach.ts": 38,
     "plugins/project/ui/directory-flow/directory-flow-failures.test.tsx": 30,
     "plugins/project/ui/directory-flow/directory-flow-seam.test.tsx": 30,
     "plugins/project/ui/directory-flow/directoryflowseam.test.tsx": 30,

@@ -35,7 +35,7 @@ export const DIRECTORY_FLOW_SLOT = 'sidebar.workspaces.directoryFlow'
 /** 影子优先级（single 槽 lowest renders；官方 picker 占用者缺省 0 → -100 = 产品缝替换） */
 export const DIRECTORY_FLOW_SHADOW_PRIORITY = -100
 
-interface DirectoryFlowOwnerProps {
+export interface DirectoryFlowOwnerProps {
   t: Translate
   deps: AttachDeps
   channels: NativeChannelsSource

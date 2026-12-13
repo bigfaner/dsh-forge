@@ -29,13 +29,14 @@ export function rpcDeriveSource(): DeriveSource {
 }
 
 /**
- * SuspectedMoveData 形状守卫（RpcClientError.data = unknown）：existingDir/derivedDir/
+ * SuspectedMoveData 形状守卫（RpcClientError.data 运行期附载）：existingDir/derivedDir/
  * guidance 三串在场才认领；畸形载荷回落 error 兜底（指引文案单源 core，本层零捏造）。
  */
 function suspectedMoveDataOf(error: RpcClientError): SuspectedMoveData | null {
-  const data: unknown = error.data
+  const { data } = error
   if (data === null || typeof data !== 'object') return null
-  const { existingDir, derivedDir, guidance } = data as Record<string, unknown>
+  const { existingDir, derivedDir, guidance } =
+    data as Partial<SuspectedMoveData>
   if (
     typeof existingDir !== 'string' ||
     typeof derivedDir !== 'string' ||

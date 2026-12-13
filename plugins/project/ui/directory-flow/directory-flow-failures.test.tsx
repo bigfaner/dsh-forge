@@ -15,7 +15,12 @@ import { createRoot, type Root } from 'react-dom/client'
 import { act } from 'react'
 import { createElement, type ReactNode } from 'react'
 import type { DirListing } from '@dsh-forge/lib-api/dto/fs'
-import type { AttachDeps, WorkspaceSourceLike } from './attach.js'
+import type {
+  AttachDeps,
+  DirectoryFlowWorkspaceRow,
+  DirectoryFlowWorkspaceSnapshot,
+  WorkspaceSourceLike,
+} from './attach.js'
 import {
   DirectoryFlowSeam,
   type DirectoryFlowSeamProps,
@@ -38,16 +43,16 @@ const tFake = ((key: string) => COPY[key] ?? key) as DirectoryFlowSeamProps['t']
 
 /** 内存快照源（官方 workspaces.list observable 同形——subscribe 等待不轮询） */
 function sourceFake(
-  items: readonly { path?: unknown }[] = [],
-  phase: unknown = 'pending',
+  items: readonly DirectoryFlowWorkspaceRow[] = [],
+  phase: string = 'pending',
 ) {
   const listeners = new Set<() => void>()
-  let snapshot: { phase: unknown; items: readonly { path?: unknown }[] } = {
+  let snapshot: DirectoryFlowWorkspaceSnapshot = {
     phase,
     items,
   }
   const source: WorkspaceSourceLike & {
-    land(items: readonly { path?: unknown }[]): void
+    land(items: readonly DirectoryFlowWorkspaceRow[]): void
     listenerCount(): number
   } = {
     getSnapshot: () => snapshot,
@@ -70,7 +75,7 @@ interface RpcCalls {
   register: RegisterProjectInput[]
 }
 function rpcFake(calls: RpcCalls): AttachDeps['makeClient'] {
-  return (() => ({
+  return () => ({
     projects: {
       register: async (input: RegisterProjectInput) => {
         calls.register.push(input)
@@ -81,7 +86,7 @@ function rpcFake(calls: RpcCalls): AttachDeps['makeClient'] {
         } satisfies RegisterResult
       },
     },
-  })) as unknown as AttachDeps['makeClient']
+  })
 }
 
 function depsFake(source: WorkspaceSourceLike, calls: RpcCalls): AttachDeps {

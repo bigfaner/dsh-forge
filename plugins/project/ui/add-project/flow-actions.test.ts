@@ -42,7 +42,7 @@ interface RegisterStub {
   readonly source: RegisterSource
   /** 手动放行挂起的 register promise（可控时序） */
   readonly resolve: (result: RegisterResult) => void
-  readonly reject: (error: unknown) => void
+  readonly reject: (error: Error) => void
   readonly calls: readonly RegisterProjectInput[]
 }
 
@@ -50,7 +50,7 @@ function registerStub(): RegisterStub {
   const calls: RegisterProjectInput[] = []
   let release: {
     resolve(r: RegisterResult): void
-    reject(e: unknown): void
+    reject(e: Error): void
   } | null = null
   const source: RegisterSource = (input) => {
     calls.push(input)

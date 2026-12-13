@@ -426,7 +426,12 @@ function runSeamRegister(
     } catch (error) {
       const next = beginExecute(ctx.flowRef.current, input)
       if (next === null || ctx.abandonedRef.current) return
-      ctx.setFlowTracked(failExecute(next, toFlowFailure(error)))
+      ctx.setFlowTracked(
+        failExecute(
+          next,
+          toFlowFailure(error instanceof Error ? error : String(error)),
+        ),
+      )
     }
   })()
 }

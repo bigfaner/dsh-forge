@@ -3,7 +3,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DirListing } from '@dsh-forge/lib-api/dto/fs'
 import { fetchDirListing, rpcDirSource } from './dir-source.js'
-import { installForgeRemoteFace, type ForgeRemoteFace } from '../rpc.js'
+import {
+  installForgeRemoteFace,
+  type ForgeRemoteNamespaceFace,
+} from '../rpc.js'
 
 const listing: DirListing = {
   path: 'Z:\\project',
@@ -47,26 +50,25 @@ describe('fetchDirListing 相位映射（纯异步面——永不 reject）', ()
 })
 
 describe('rpcDirSource 缺省真身（官方 forgeFs.listDir Typert remote 面——1.38）', () => {
-  /** 六族面替身（只装 forgeFs.listDir 记录缝） */
-  function installFace(listDir: (args: unknown[]) => unknown): void {
-    const ns = new Proxy(
+  /** 六族面替身（只装 forgeFs.listDir 记录缝——args 数组单参转发） */
+  function installFace(
+    listDir: (args: never[]) => Promise<{ ok: true; value: DirListing }>,
+  ): void {
+    const ns: ForgeRemoteNamespaceFace = new Proxy(
       {},
       {
         get(_t, method: string) {
           if (method !== 'listDir') return undefined
-          return (...args: unknown[]) => listDir(args)
+          return (...positional: never[]) => listDir(positional)
         },
       },
     )
-    installForgeRemoteFace(
-      () =>
-        ({
-          forgeProjects: {},
-          forgeBugs: {},
-          forgeWorktree: {},
-          forgeFs: ns,
-        }) as unknown as ForgeRemoteFace,
-    )
+    installForgeRemoteFace(() => ({
+      forgeProjects: {},
+      forgeBugs: {},
+      forgeWorktree: {},
+      forgeFs: ns,
+    }))
   }
 
   afterEach(() => {

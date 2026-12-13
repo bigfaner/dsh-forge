@@ -13,17 +13,24 @@ export interface DshDirectoryPickerBridge {
   pick(defaultPath?: string): Promise<string | null>
 }
 
-/** globalThis 的桥切片（结构同型镜像——host preload-api.ts 形状权威） */
-interface GlobalWithPicker {
-  readonly __DSH_DIRECTORY_PICKER__?: { readonly pick?: unknown }
+/** globalThis 的桥切片（探测入参——暴露面允许畸形：桥位可为非对象值，探测面运行期收敛） */
+type GlobalWithPicker = {
+  readonly __DSH_DIRECTORY_PICKER__?:
+    | { readonly pick?: DshDirectoryPickerBridge['pick'] | string | null }
+    | string
+    | null
 }
 
 /**
  * 桥探测：pick 为函数才算在场（防御畸形暴露面——缺席/非对象/缺 pick 一律回退浏览器）。
- * 入参 unknown（缺省 globalThis）——transport.ts 同款 globalThis 切片转型口径。
+ * 入参 = globalThis 或其切片（缺省 globalThis）——transport.ts 同款 globalThis 切片口径。
  */
 export function directoryPickerBridgeOf(
-  globalLike: unknown = globalThis,
+  globalLike:
+    | GlobalWithPicker
+    | typeof globalThis
+    | null
+    | undefined = globalThis,
 ): DshDirectoryPickerBridge | undefined {
   const picker = (globalLike as GlobalWithPicker | null | undefined)
     ?.__DSH_DIRECTORY_PICKER__

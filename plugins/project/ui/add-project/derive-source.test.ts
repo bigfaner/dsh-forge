@@ -9,7 +9,7 @@ import type { SuspectedMoveData } from '@dsh-forge/lib-api/errors'
 import {
   installForgeRemoteFace,
   RpcClientError,
-  type ForgeRemoteFace,
+  type ForgeRemoteNamespaceFace,
 } from '../rpc.js'
 import { fetchDerivePhase, rpcDeriveSource } from './derive-source.js'
 
@@ -102,24 +102,21 @@ describe('rpcDeriveSource 缺省真身（官方 forgeProjects.deriveTaskStoreDir
 
   it('经 forgeProjects.deriveTaskStoreDir 发 workspaceDir 位置参；RemoteResult → typed 返回', async () => {
     const derive = vi.fn(() => Promise.resolve({ ok: true, value: DERIVED }))
-    const ns = new Proxy(
+    const ns: ForgeRemoteNamespaceFace = new Proxy(
       {},
       {
         get(_t, method: string) {
           if (method !== 'deriveTaskStoreDir') return undefined
-          return (...args: unknown[]) => derive(...(args as []))
+          return (...args: never[]) => derive(...(args as []))
         },
       },
     )
-    installForgeRemoteFace(
-      () =>
-        ({
-          forgeFs: {},
-          forgeBugs: {},
-          forgeWorktree: {},
-          forgeProjects: ns,
-        }) as unknown as ForgeRemoteFace,
-    )
+    installForgeRemoteFace(() => ({
+      forgeFs: {},
+      forgeBugs: {},
+      forgeWorktree: {},
+      forgeProjects: ns,
+    }))
     const result = await rpcDeriveSource()('Z:\\project\\dsh')
     expect(result).toBe(DERIVED)
     expect(derive).toHaveBeenCalledExactlyOnceWith('Z:\\project\\dsh')

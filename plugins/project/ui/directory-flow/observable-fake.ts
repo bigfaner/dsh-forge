@@ -12,7 +12,7 @@ import type {
 
 /** 官方 WorkspaceSnapshot 消费形状 fake 快照（attach 判据消费 phase + items.path 全字段在场）。 */
 export interface FakeWorkspaceSnapshot extends DirectoryFlowWorkspaceSnapshot {
-  readonly state?: unknown
+  readonly state?: string
 }
 
 /** emit 控制器（夹具驱动面——快照发射 + 订阅计数断言）。 */

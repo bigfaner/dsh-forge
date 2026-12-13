@@ -6,39 +6,41 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   FORGE_REMOTE_FACE_ANCHOR_KEY,
   installForgeRemoteFace,
-  type ForgeRemoteFace,
+  type ForgeRemoteNamespaceFace,
 } from '../rpc.js'
 import { rpcRegisteredPathsSource } from './AddProjectFlow.js'
 import { rpcDeriveSource } from './derive-source.js'
 import { rpcDirSource } from './dir-source.js'
 import { rpcRegisterSource } from './flow-actions.js'
 
+type RemoteResultStub = Promise<{ ok: true }>
+
 /** 官方 ctx.remote face 替身（按 ns.method 表回 RemoteResult 信封——rpc.typert.test 同族） */
 function stubRemoteFace(
-  table: Record<string, (args: unknown[]) => unknown>,
+  table: Record<string, (args: never[]) => RemoteResultStub>,
 ): ForgeRemoteFace {
-  const make = (ns: string): Record<string, unknown> =>
+  const make = (ns: string): ForgeRemoteNamespaceFace =>
     new Proxy(
       {},
       {
         get(_t, method: string) {
           const fn = table[`${ns}.${method}`]
           if (fn === undefined) return undefined
-          return (...args: unknown[]) => fn(args)
+          return (...positional: never[]) => fn(positional)
         },
       },
     )
   return {
-    forgeProjects: make('forgeProjects') as ForgeRemoteFace['forgeProjects'],
-    forgeFs: make('forgeFs') as ForgeRemoteFace['forgeFs'],
-    forgeBugs: make('forgeBugs') as ForgeRemoteFace['forgeBugs'],
-    forgeWorktree: make('forgeWorktree') as ForgeRemoteFace['forgeWorktree'],
+    forgeProjects: make('forgeProjects'),
+    forgeFs: make('forgeFs'),
+    forgeBugs: make('forgeBugs'),
+    forgeWorktree: make('forgeWorktree'),
   }
 }
 
 /** 前置断言：window.dshForge 缺席（本组数据通路不得依赖 preload 通道） */
 function expectDshForgeAbsent(): void {
-  const w = (globalThis as { window?: { dshForge?: unknown } }).window
+  const w = (globalThis as { window?: { dshForge?: never } }).window
   expect(
     w === undefined || w.dshForge === undefined,
     'window.dshForge 必须缺席（无 preload 环境）',
@@ -48,7 +50,9 @@ function expectDshForgeAbsent(): void {
 
 afterEach(() => {
   installForgeRemoteFace(() => undefined)
-  delete (globalThis as Record<string, unknown>)[FORGE_REMOTE_FACE_ANCHOR_KEY]
+  delete (globalThis as Partial<Record<string, never>>)[
+    FORGE_REMOTE_FACE_ANCHOR_KEY
+  ]
 })
 
 describe('添加项目向导全链路（无 window.dshForge 环境——Typert 切片单通路）', () => {
@@ -71,14 +75,13 @@ describe('添加项目向导全链路（无 window.dshForge 环境——Typert �
       ok: true,
       value: { id: 'p-9', attachedToExisting: false },
     }))
-    installForgeRemoteFace(
-      () =>
-        stubRemoteFace({
-          'forgeProjects.list': (args) => list(...args),
-          'forgeProjects.deriveTaskStoreDir': (args) => derive(...args),
-          'forgeProjects.register': (args) => register(...args),
-          'forgeFs.listDir': (args) => listDir(...args),
-        }) as ForgeRemoteFace,
+    installForgeRemoteFace(() =>
+      stubRemoteFace({
+        'forgeProjects.list': (args) => list(...args),
+        'forgeProjects.deriveTaskStoreDir': (args) => derive(...args),
+        'forgeProjects.register': (args) => register(...args),
+        'forgeFs.listDir': (args) => listDir(...args),
+      }),
     )
 
     const registered = await rpcRegisteredPathsSource()()
@@ -94,9 +97,10 @@ describe('添加项目向导全链路（无 window.dshForge 环境——Typert �
     expect(listDir).toHaveBeenCalledWith('Z:\\demo')
 
     const result = await rpcRegisterSource()({
+      workspaceDir: 'Z:\\demo',
       name: 'demo',
-      path: 'Z:\\demo',
-    } as never)
+      forgeDir: 'Z:\\demo\\.forge',
+    })
     expect(result).toEqual({ id: 'p-9', attachedToExisting: false })
     expect(register).toHaveBeenCalledTimes(1)
   })
