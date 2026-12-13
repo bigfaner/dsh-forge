@@ -413,7 +413,7 @@ export function createListRoadmapsTool(
 }
 
 /** roadmap 快照键值行（写动词共用投影）。 */
-export function roadmapLines(roadmap: {
+function roadmapLines(roadmap: {
   slug: string
   title: string
   roadmapStatus: string

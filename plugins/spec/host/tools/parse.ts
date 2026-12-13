@@ -4,7 +4,7 @@ import { ToolArgsError } from '@dsh-forge/lib-api/tools/args'
 import { z } from 'zod'
 
 /** Goal 输入形状（域 GoalInput 同形——tools 层入参经 schema 校验收窄后组装） */
-export interface ParsedGoalInput {
+interface ParsedGoalInput {
   title: string
   brief?: string
   acs: string[]

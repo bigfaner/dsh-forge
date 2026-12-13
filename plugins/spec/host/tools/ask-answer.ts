@@ -5,7 +5,7 @@ import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 
 const ERR_CONFIRM_UNAVAILABLE = 'ERR_SPEC_CONFIRM_UNAVAILABLE'
 
-export const askAnswerSchema = z.object({
+const askAnswerSchema = z.object({
   answers: z
     .array(
       z.object({
@@ -17,7 +17,7 @@ export const askAnswerSchema = z.object({
     .optional(),
 })
 
-export type AskAnswer = z.infer<typeof askAnswerSchema>
+type AskAnswer = z.infer<typeof askAnswerSchema>
 
 export function requireAskFace(
   askOf: (() => SpecAskFace | undefined) | undefined,

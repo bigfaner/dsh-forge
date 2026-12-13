@@ -43,7 +43,7 @@ import { isSubagentAssembly, sessionCwdOf } from '../prompt/index.js'
 export const SPEC_SECTION_NAME = 'forge:spec'
 
 /** forge:spec 段序（段序表 prompt-consolidation：knowledge-domains 570 之后）。 */
-export const SPEC_SECTION_ORDER = 580
+const SPEC_SECTION_ORDER = 580
 
 /** spec 表查询缝：按锚 slug 现查该 spec 的状态——查不到返回 undefined。 */
 export type SpecStatusQuery = (slug: string) => SpecStatus | undefined
@@ -158,13 +158,13 @@ export interface SpecCollabSectionDeps {
 export const SPEC_STATE_SECTION_NAME = 'forge:spec-state'
 
 /** forge:spec-state 段序（段序表 prompt-consolidation：forge:spec 580 之后）。 */
-export const SPEC_STATE_SECTION_ORDER = 590
+const SPEC_STATE_SECTION_ORDER = 590
 
 /**
  * 成文位置行原料：Spec 文档基目录（目录查询同源的绝对路径）。
  * undefined = 目录查询不可用——不出成文位置行，不退回相对路径（兜底归装配方）。
  */
-export type SpecsDir = string | undefined
+type SpecsDir = string | undefined
 
 /** 路径分隔符随基目录拼写：Windows 反斜杠 / posix 斜杠。 */
 function pathSepOf(specsDir: string): string {
@@ -490,7 +490,7 @@ export function makeSpecStageSection(
  * forge:spec-state 段文本现算（求值体本体）：状态、状态头原料与成文位置基目录均现查零缓存。
  * specsDir 由调用方给入——同步 text 回调经注入缝取，waterfall 重渲染经已 await 的目录事实取。
  */
-export function specStageSectionText(
+function specStageSectionText(
   deps: SpecCollabSectionDeps,
   context: SpecAssembleContext | undefined,
   specsDir: SpecsDir,

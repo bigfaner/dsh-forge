@@ -112,7 +112,7 @@ export function createSpecDocWriter(
  * 抛错 → 服务层 error 留痕（诚实降级不静默）。rmSync force —— 登记行在而文件缺失时
  * 幂等通过（无文件可删不算失败）。
  */
-export function createSpecDocRemover(
+function createSpecDocRemover(
   resolveWsPath: ((projectKey: string) => string | undefined) | undefined,
 ): (relPath: string, projectKey: string) => void {
   return (relPath, projectKey) => {

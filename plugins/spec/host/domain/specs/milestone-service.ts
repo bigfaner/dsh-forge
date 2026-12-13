@@ -6,11 +6,7 @@
 // 互斥锚/锚点守卫/两步原子性/链式边沿零重复实现。
 import { withTransaction } from '@dsh-forge/lib-db'
 import type { SpecDomainDb } from '../../db/connection.js'
-import type {
-  AcEntry,
-  MilestoneRow,
-  TransitionActor,
-} from '../../db/row-types.js'
+import type { AcEntry, MilestoneRow } from '../../db/row-types.js'
 import { assertAddressesKnown, parseAcEntries } from './ac-entries.js'
 import { SpecError } from './errors.js'
 import {
@@ -50,18 +46,12 @@ export interface CreateMilestoneInput {
   readonly acEntries?: AcEntry[]
 }
 
-export interface UpdateMilestoneInput {
+interface UpdateMilestoneInput {
   readonly milestoneId: string
   readonly title?: string
   readonly brief?: string
   /** 全量替换 ac_json（结构 + address 指向校验同门）；undefined = 不动 */
   readonly acEntries?: AcEntry[]
-}
-
-export interface ConfirmMilestoneAchievedInput {
-  readonly milestoneId: string
-  readonly note?: string
-  readonly actor: TransitionActor
 }
 
 function requireRoadmap(deps: MilestoneVerbDeps, roadmapId: string) {

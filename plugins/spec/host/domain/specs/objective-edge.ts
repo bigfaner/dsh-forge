@@ -17,7 +17,7 @@ export type ObjectiveEdgeTrigger =
   | { family: 'spec-self-heal'; goalsAllCompleted: boolean }
 
 /** 边沿决策值域（advance = 施加边沿两写；hold = 无变化）。 */
-export type ObjectiveEdgeDecision = 'advance' | 'hold'
+type ObjectiveEdgeDecision = 'advance' | 'hold'
 
 /**
  * 判定纯函数（五族平铺 if-return——判定一眼可枚举）：

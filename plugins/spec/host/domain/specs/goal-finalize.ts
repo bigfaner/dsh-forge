@@ -16,7 +16,7 @@ import { locateGoal, type GoalVerbDeps } from './goal-advance.js'
 import { assertSpecWritable } from './guards.js'
 
 /** 终审决策值域（确认达成 / 驳回退回——note 区分径）。 */
-export type GoalFinalizeDecision = 'completed' | 'rejected'
+type GoalFinalizeDecision = 'completed' | 'rejected'
 
 /** human-only 守卫单点（Ⓓ/⒞-2 消费同函数——actor 值域 = 用户动作通道两值）。 */
 export function assertHumanActor(actor: TransitionActor): void {
@@ -27,7 +27,7 @@ export function assertHumanActor(actor: TransitionActor): void {
   }
 }
 
-export interface FinalizeGoalInput {
+interface FinalizeGoalInput {
   readonly projectKey: string
   readonly specSlug: string
   readonly goalId: string
@@ -37,7 +37,7 @@ export interface FinalizeGoalInput {
   readonly actor: TransitionActor
 }
 
-export interface FinalizedGoal {
+interface FinalizedGoal {
   readonly goalId: string
   readonly from: string
   readonly to: string
@@ -120,7 +120,7 @@ export function finalizeGoal(
 }
 
 /** 链式收口入参（链写行 actor 随调用方径——人工径 = input.actor，事件径 = 'plugin-tool'）。 */
-export interface ChainCloseInput {
+interface ChainCloseInput {
   readonly projectKey: string
   readonly specSlug: string
   readonly actor: TransitionActor

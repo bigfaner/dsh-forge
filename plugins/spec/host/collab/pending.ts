@@ -70,7 +70,7 @@ export function isAskCancelled(cause: unknown): boolean {
  * 纯判定：官方约定「是否有开启的回合」以回合边界的 openTurnStartSeq 非空为准
  * （回合终止后的 post-turn 检查点期间状态仍为 open——官方 plan 模式同一折叠口径）。
  */
-export function resolveApplies(boundary: {
+function resolveApplies(boundary: {
   readonly openTurnStartSeq: number | null
 }): SpecApplies {
   return hasOpenTurn(boundary) ? 'next-step' : 'now'

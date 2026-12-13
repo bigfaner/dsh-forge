@@ -23,16 +23,16 @@ import type { SpecAskFace } from '../faces.js'
 export const FORGE_SPEC_COMMAND_NAME = 'forge-spec'
 
 /** definitionId 铸造值（官方 /plan 以宿主包名为源——definitionId: brandString(...) 同型）。 */
-export const FORGE_SPEC_DEFINITION_ID = '@dsh-forge/spec'
+const FORGE_SPEC_DEFINITION_ID = '@dsh-forge/spec'
 
 /** 官方 attachment 内容块消费切片（/plan input.attachments 直排进消息 content，本层零解释）。 */
-export type ForgeSpecAttachment = unknown
+type ForgeSpecAttachment = unknown
 
 /**
  * dsh agent 的 steer 结构化最小面（官方 Agent.steer 消费切片——零上游 import，
  * spec host/faces.ts 同纪律）：真实现结构兼容，运行期由宿主装配注入。
  */
-export interface ForgeSpecSteerAgentFace {
+interface ForgeSpecSteerAgentFace {
   /** 指令 handler 所在会话（recordSpecIntent 的会话显式入参）。 */
   readonly session: object
   /** 把用户消息排入会话（官方 steer——排队不阻断，回执即时返回）。 */
@@ -40,7 +40,7 @@ export interface ForgeSpecSteerAgentFace {
 }
 
 /** 官方 command invocation 消费切片（/plan handler 入参形状——rawInput + attachments）。 */
-export interface ForgeSpecCommandInvocation {
+interface ForgeSpecCommandInvocation {
   readonly agent: ForgeSpecSteerAgentFace
   readonly rawInput: string
   readonly attachments: readonly ForgeSpecAttachment[]
@@ -138,7 +138,7 @@ export function createForgeSpecHandler(
 }
 
 /** 官方 CommandDefinition 消费切片（dsh-commands——registry.register 捕获面，结构兼容）。 */
-export interface ForgeSpecCommandDefinition {
+interface ForgeSpecCommandDefinition {
   /** definitionId（brandString 铸造——官方 /plan 同型）。 */
   readonly definitionId: string
   readonly name: typeof FORGE_SPEC_COMMAND_NAME

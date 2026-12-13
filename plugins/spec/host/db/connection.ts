@@ -38,7 +38,7 @@ export const SPEC_MIGRATION_CHAIN = [
   ...SPEC_MIGRATIONS_V3,
 ]
 
-export interface SpecDbOpts {
+interface SpecDbOpts {
   /** 库文件覆盖（':memory:' 供域逻辑测试；缺省 = {home}/forge/db/spec/spec.db） */
   file?: string
 }

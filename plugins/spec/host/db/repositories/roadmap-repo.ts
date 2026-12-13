@@ -3,10 +3,10 @@
 // 含验收确认——调用方事务闭包内与统一台账两写）/ getBySlug（uq 点查）/ listByProject
 // （idx_spec_roadmaps_listing 索引序）。排序锚纪律：ORDER BY created_at 决定性锚。
 import type Database from '@dsh-forge/lib-db'
-import type { SQLInputValue } from 'node:sqlite'
 import type { SpecDbTables } from '../migrations/version-1.js'
 import type { AcEntry, ObjectiveStatus, RoadmapRow } from '../row-types.js'
 import { parseAcEntriesJson } from './row-json.js'
+import { updateFieldsById } from './update-fields.js'
 
 interface RoadmapRowDb {
   id: string
@@ -63,30 +63,13 @@ export class RoadmapRepo {
       )
   }
 
-  /** 字段级修订（title/brief/ac_json——状态流转走 updateStatus 单径）。 */
+  /** 字段级修订（title/brief/ac_json——状态流转走 updateStatus 单径；SET 组装单源见 update-fields）。 */
   updateRoadmapFields(
     id: string,
     patch: { title?: string; brief?: string | null; acJson?: AcEntry[] },
     updatedAt: string,
   ): void {
-    const sets: string[] = ['updated_at = ?']
-    const args: SQLInputValue[] = [updatedAt]
-    if (patch.title !== undefined) {
-      sets.push('title = ?')
-      args.push(patch.title)
-    }
-    if (patch.brief !== undefined) {
-      sets.push('brief = ?')
-      args.push(patch.brief)
-    }
-    if (patch.acJson !== undefined) {
-      sets.push('ac_json = ?')
-      args.push(JSON.stringify(patch.acJson))
-    }
-    args.push(id)
-    this.db
-      .prepare(`UPDATE ${this.t.roadmaps} SET ${sets.join(', ')} WHERE id = ?`)
-      .run(...args)
+    updateFieldsById(this.db, this.t.roadmaps, id, patch, updatedAt)
   }
 
   /** roadmap_status 现值改写——唯一合法写径 = 推进/确认动词两写事务闭包内调用。 */

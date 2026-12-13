@@ -6,7 +6,7 @@ import { ProjectKeyDerivationError } from '@dsh-forge/lib-path'
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 
 /** 会话上下文（tool 执行点可解析的会话身份——spec 只消费 cwd 归属键路由） */
-export interface SpecToolSessionContext {
+interface SpecToolSessionContext {
   /** 会话工作区根（官方 session.header.cwd）；非 agent 调用 = undefined */
   readonly cwd: string | undefined
 }

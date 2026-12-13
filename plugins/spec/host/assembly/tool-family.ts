@@ -21,7 +21,7 @@ import { createSpecTools, type SpecToolDeps } from '../tools/index.js'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 
 /** transition_spec 协作缝供给（协作状态单源两半 + 提问通道现查缝——装配入参透传） */
-export interface TransitionCollabSeams {
+interface TransitionCollabSeams {
   readonly pending: PendingSpecIntents
   readonly loggedOf: (session: object) => ForgeSpecState
   readonly askOf: () => SpecAskFace | undefined

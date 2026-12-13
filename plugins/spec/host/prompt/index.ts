@@ -35,7 +35,7 @@ export const FORGE_PIPELINE_SECTION_NAME = 'forge:pipeline'
 export const FORGE_PIPELINE_SECTION_ORDER = 530
 
 /** 段渲染入参（presetBinding 绑定值——不透明字符串，缺省 = 无条件注入） */
-export interface SpecPipelineSectionVars {
+interface SpecPipelineSectionVars {
   /**
    * presetBinding 绑定值（M5 forge 组合器经 spec 行 config 约定缝下发的预设 id——
    * 不透明字符串）：缺省/undefined = 无条件注入；有值 = 会话预设投影命中才注入。

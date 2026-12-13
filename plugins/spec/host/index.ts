@@ -118,7 +118,7 @@ export { DocPathInvalidError, type DocPathInvalidData } from './docs/errors.js'
 import { assertInstallMutex } from '@dsh-forge/lib-util/install-mutex'
 
 /** spec 插件装配入参（spec 行 config；presetBinding 缺省 = 无条件注入） */
-export interface SpecPluginConfig {
+interface SpecPluginConfig {
   /** forge 组合器（M5）经 config 约定缝下发的预设绑定值；缺省 = 无条件注入 */
   readonly presetBinding?: string
   /** INV-3 组合装载标记（forge patch 成员行下发 comboMark: true——solo patch 行越装缺此键） */
@@ -126,7 +126,7 @@ export interface SpecPluginConfig {
 }
 
 /** host 装配 config（全部可选——缺省面 = DSH_HOME + 缺省 db 落点；同 task-loop 形态）。 */
-export interface SpecHostConfig extends SpecAssemblyConfig, SpecPluginConfig {
+interface SpecHostConfig extends SpecAssemblyConfig, SpecPluginConfig {
   /** 诊断缝（缺省 console 按级分流兜底——lib-diag consoleDiagFallback 单面）。 */
   readonly diag?: (line: string, level?: DiagLevel) => void
 }

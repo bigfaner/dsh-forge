@@ -3,11 +3,11 @@
 // updateFields / reassignSeq（重排两步法：全量临时负值区 → 目标值，避开 uq_spec_milestones_order，
 // 调用方事务闭包内两步同事务）/ listByRoadmap（uq 前缀 seq 序）/ findById。
 import type Database from '@dsh-forge/lib-db'
-import type { SQLInputValue } from 'node:sqlite'
 import { SpecError } from '../../domain/specs/errors.js'
 import type { SpecDbTables } from '../migrations/version-1.js'
 import type { AcEntry, MilestoneInsert, MilestoneRow } from '../row-types.js'
 import { parseAcEntriesJson } from './row-json.js'
+import { updateFieldsById } from './update-fields.js'
 
 interface MilestoneRowDb {
   id: string
@@ -93,32 +93,13 @@ export class MilestoneRepo {
     return { ...row, seq }
   }
 
-  /** 字段级修订（title/brief/ac_json——状态流转走统一台账两写径）。 */
+  /** 字段级修订（title/brief/ac_json——状态流转走统一台账两写径；SET 组装单源见 update-fields）。 */
   updateFields(
     id: string,
     patch: { title?: string; brief?: string | null; acJson?: AcEntry[] },
     updatedAt: string,
   ): void {
-    const sets: string[] = ['updated_at = ?']
-    const args: SQLInputValue[] = [updatedAt]
-    if (patch.title !== undefined) {
-      sets.push('title = ?')
-      args.push(patch.title)
-    }
-    if (patch.brief !== undefined) {
-      sets.push('brief = ?')
-      args.push(patch.brief)
-    }
-    if (patch.acJson !== undefined) {
-      sets.push('ac_json = ?')
-      args.push(JSON.stringify(patch.acJson))
-    }
-    args.push(id)
-    this.db
-      .prepare(
-        `UPDATE ${this.t.milestones} SET ${sets.join(', ')} WHERE id = ?`,
-      )
-      .run(...args)
+    updateFieldsById(this.db, this.t.milestones, id, patch, updatedAt)
   }
 
   /** seq 重排两步法（moveMilestone 服务层展开排列后调用；调用方事务闭包内）：

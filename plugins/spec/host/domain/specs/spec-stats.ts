@@ -26,7 +26,7 @@ export interface SpecStatsPayload {
 }
 
 /** summarizeSpecs 输入值对象（行计数 + 分布原始行——零 IO，纯值）。 */
-export interface SpecStatsInput {
+interface SpecStatsInput {
   readonly projectKey: string
   readonly specCount: number
   readonly discardedCount: number
@@ -43,7 +43,7 @@ const PROJECTION_STATES: readonly AcProjectionState[] = [
 ]
 
 /** 投影态分布纯归并（行清单 → 四态计数——reduce 单层平铺）。 */
-export function countProjectionStates(
+function countProjectionStates(
   rows: ReadonlyArray<{ state: AcProjectionState }>,
 ): Record<AcProjectionState, number> {
   const counts = Object.fromEntries(
@@ -54,7 +54,7 @@ export function countProjectionStates(
 }
 
 /** Goal 状态分布纯归并（行清单 → 六态计数——键集由状态机单源枚举）。 */
-export function countGoalStatuses(
+function countGoalStatuses(
   rows: ReadonlyArray<{ goalStatus: GoalStatus }>,
 ): Record<GoalStatus, number> {
   const counts = Object.fromEntries(

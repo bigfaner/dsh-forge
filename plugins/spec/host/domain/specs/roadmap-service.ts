@@ -38,7 +38,7 @@ export interface RoadmapVerbDeps {
   onDiag?: (payload: RoadmapDiagPayload) => void
 }
 
-export interface CreateRoadmapInput {
+interface CreateRoadmapInput {
   readonly projectKey: string
   readonly slug: string
   readonly title: string
@@ -47,7 +47,7 @@ export interface CreateRoadmapInput {
   readonly acEntries?: AcEntry[]
 }
 
-export interface UpdateRoadmapInput {
+interface UpdateRoadmapInput {
   readonly projectKey: string
   readonly slug: string
   readonly title?: string
@@ -56,14 +56,14 @@ export interface UpdateRoadmapInput {
   readonly acEntries?: AcEntry[]
 }
 
-export interface TransitionRoadmapInput {
+interface TransitionRoadmapInput {
   readonly roadmapId: string
   readonly to: ObjectiveStatus
   readonly note?: string
   readonly actor: TransitionActor
 }
 
-export interface ConfirmRoadmapAchievedInput {
+interface ConfirmRoadmapAchievedInput {
   readonly roadmapId: string
   readonly note?: string
   readonly actor: TransitionActor

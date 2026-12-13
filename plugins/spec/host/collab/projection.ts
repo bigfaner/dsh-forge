@@ -45,7 +45,7 @@ export interface ForgeSpecState {
 }
 
 /** forge/spec 事件载荷：完整变更后协作状态（stage 可缺省——旧写入方形状）。 */
-export interface ForgeSpecEventPayload {
+interface ForgeSpecEventPayload {
   readonly active: boolean
   readonly slug: string | null
   readonly stage?: string | null
@@ -77,7 +77,7 @@ const specHandoffPayloadSchema = z
   .strict()
 
 /** 投影状态 schema（官方持久化缓存校验用）：载荷字段 + 可选交接标记集合。 */
-export const forgeSpecStateSchema = z
+const forgeSpecStateSchema = z
   .object({
     active: z.boolean(),
     slug: z.string().nullable(),
@@ -97,7 +97,7 @@ export interface ForgeSpecView {
 }
 
 /** 客户端视图 schema。 */
-export const forgeSpecViewSchema = z
+const forgeSpecViewSchema = z
   .object({
     active: z.boolean(),
     slug: z.string().nullable(),

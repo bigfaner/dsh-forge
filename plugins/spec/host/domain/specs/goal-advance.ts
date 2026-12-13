@@ -30,7 +30,7 @@ import {
 type GoalDiagPayload = Omit<DiagEventPayload, 'process'>
 
 /** 推进决策值域（判定表出参——四值封闭）。 */
-export type AdvanceDecision = 'start' | 'advance' | 'revert' | 'hold'
+type AdvanceDecision = 'start' | 'advance' | 'revert' | 'hold'
 
 /**
  * Goal 级 AC 投影聚面（decideAdvance 判定输入值对象——由逐 AC 投影行聚合，零 IO）：
@@ -165,14 +165,14 @@ export interface GoalVerbDeps {
 }
 
 /** 单 goal 推进结果（出参——提交后才产生，事务失败零出参）。 */
-export interface AdvancedGoal {
+interface AdvancedGoal {
   readonly goalId: string
   readonly from: GoalStatus
   readonly to: GoalStatus
   readonly decision: Exclude<AdvanceDecision, 'hold'>
 }
 
-export interface AdvanceGoalsInput {
+interface AdvanceGoalsInput {
   readonly projectKey: string
   readonly specSlug: string
   /** 诊断 sessionId 级可得字段（调用会话在场即携带） */

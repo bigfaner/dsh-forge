@@ -5,7 +5,7 @@ import { SPEC_STAGE_LABELS } from '../collab/projection.js'
 import type { EntityKind, ObjectiveStatus } from '../db/row-types.js'
 
 /** Goal 五态的中文状态名 */
-export const GOAL_STATUS_LABELS: Readonly<Record<string, string>> = {
+const GOAL_STATUS_LABELS: Readonly<Record<string, string>> = {
   pending: '待开始',
   in_progress: '进行中',
   auto_reviewing: '自动复核中',
@@ -32,7 +32,7 @@ export const REVIEW_ENTITY_LABELS: Readonly<Record<EntityKind, string>> = {
 }
 
 /** 「中文（英文）」；表外状态值原样回传 */
-export function stageLabel(
+function stageLabel(
   labels: Readonly<Record<string, string>>,
   status: string,
 ): string {
@@ -41,7 +41,7 @@ export function stageLabel(
 }
 
 /** ［中文（英文）］——标题里紧跟标识的状态 */
-export function bracketedStage(
+function bracketedStage(
   labels: Readonly<Record<string, string>>,
   status: string,
 ): string {
@@ -54,8 +54,6 @@ export const bracketedSpec = (status: string): string =>
   bracketedStage(SPEC_STAGE_LABELS, status)
 export const goalStage = (status: string): string =>
   stageLabel(GOAL_STATUS_LABELS, status)
-export const objectiveStage = (status: string): string =>
-  stageLabel(OBJECTIVE_STATUS_LABELS, status)
 export const bracketedObjective = (status: string): string =>
   bracketedStage(OBJECTIVE_STATUS_LABELS, status)
 

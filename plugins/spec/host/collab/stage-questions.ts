@@ -52,22 +52,22 @@ export const REVIEW_DISPATCH_OPTIONS = {
   DECLINE: '不派评审，等我自己审阅',
 } as const
 /** 题面实际呈现的选项（顺序即题面顺序）。 */
-export const REVIEW_DISPATCH_CHOICE_LABELS: readonly string[] = [
+const REVIEW_DISPATCH_CHOICE_LABELS: readonly string[] = [
   REVIEW_DISPATCH_OPTIONS.AUTO,
   REVIEW_DISPATCH_OPTIONS.SPECIFY,
   REVIEW_DISPATCH_OPTIONS.DECLINE,
 ]
-export type ReviewDispatchOption =
+type ReviewDispatchOption =
   (typeof REVIEW_DISPATCH_OPTIONS)[keyof typeof REVIEW_DISPATCH_OPTIONS]
 
 /** 重点评审方面的取值枚举（恰四项；next 的 schema 也从这里取值）。 */
-export const REVIEW_DIMENSION_VALUES = [
+const REVIEW_DIMENSION_VALUES = [
   'architecture-and-design',
   'self-consistency',
   'testability',
   'size-and-split',
 ] as const
-export type ReviewDimension = (typeof REVIEW_DIMENSION_VALUES)[number]
+type ReviewDimension = (typeof REVIEW_DIMENSION_VALUES)[number]
 
 /** 重点评审方面：题面文案 → next 取值枚举（多选映射的单一事实源，取值须在取值枚举内）。 */
 export const REVIEW_DIMENSIONS = [
@@ -87,11 +87,11 @@ export const DESIGN_PROCEED_OPTIONS = {
     '做设计，只出设计文档（只写 design.md，不做线框图、原型和接口手册）',
   DECLINE: '不做设计',
 } as const
-export type DesignProceedOption =
+type DesignProceedOption =
   (typeof DESIGN_PROCEED_OPTIONS)[keyof typeof DESIGN_PROCEED_OPTIONS]
 
 /** 批准问题面实际呈现的选项（顺序即题面顺序；文案恒定，不随 spec 的 tier 变化）。 */
-export const DESIGN_PROCEED_CHOICE_LABELS: readonly string[] = [
+const DESIGN_PROCEED_CHOICE_LABELS: readonly string[] = [
   DESIGN_PROCEED_OPTIONS.AUTO,
   DESIGN_PROCEED_OPTIONS.DOC_ONLY,
   DESIGN_PROCEED_OPTIONS.DECLINE,
@@ -123,7 +123,7 @@ export const STAGE_ACTIONS: readonly string[] = [
   ...REVIEW_ACTIONS,
   ...DESIGN_ACTIONS,
 ]
-export type StageAction =
+type StageAction =
   | (typeof REVIEW_ACTIONS)[number]
   | (typeof DESIGN_ACTIONS)[number]
 
@@ -250,9 +250,9 @@ export const STAGE_NEXT_SPEC = {
 } as const
 
 /** 评审族的 next 指令对象。 */
-export type ReviewStageNext = InferValue<typeof REVIEW_NEXT_SPEC>
+type ReviewStageNext = InferValue<typeof REVIEW_NEXT_SPEC>
 /** 设计族的 next 指令对象。 */
-export type DesignStageNext = InferValue<typeof DESIGN_NEXT_SPEC>
+type DesignStageNext = InferValue<typeof DESIGN_NEXT_SPEC>
 /** next 的指令对象：两族的判别联合（判别键 action）。 */
 export type StageNext = ReviewStageNext | DesignStageNext
 
@@ -331,7 +331,7 @@ export function designNextFromChoice(option: string): DesignStageNext {
 // ────────────────────────── ask 执行缝 ──────────────────────────
 
 /** 阶段问题依赖切片（生产装配接官方问询服务与 spec 表；测试传替身）。 */
-export interface StageQuestionDeps {
+interface StageQuestionDeps {
   /** 官方 userQuestions.ask 消费切片（与 exit_spec 确认同缝）。 */
   readonly ask: SpecAskFace
   /** 程序内 spec 标题查询缝：按锚 slug 现查标题——查不到回退锚 slug。 */

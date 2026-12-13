@@ -94,8 +94,6 @@ export interface RoadmapRow {
   updatedAt: string
 }
 
-export type MilestoneStatus = ObjectiveStatus
-
 /** insertMilestone 入参（seq 服务端链内 max+1 赋序——出参 MilestoneRow 携实落 seq）。 */
 export type MilestoneInsert = Omit<MilestoneRow, 'seq'>
 

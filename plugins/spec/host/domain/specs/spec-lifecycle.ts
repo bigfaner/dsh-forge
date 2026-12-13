@@ -22,7 +22,7 @@ import { decideObjectiveEdge } from './objective-edge.js'
 
 type SpecDiagPayload = Omit<DiagEventPayload, 'process'>
 
-export interface AcceptSpecInput {
+interface AcceptSpecInput {
   readonly projectKey: string
   readonly specSlug: string
   readonly decision: 'completed' | 'return'
@@ -32,13 +32,13 @@ export interface AcceptSpecInput {
   readonly sessionId?: string
 }
 
-export interface StartSpecInput {
+interface StartSpecInput {
   readonly projectKey: string
   readonly specSlug: string
   readonly sessionId?: string
 }
 
-export interface SpecLifecycleResult {
+interface SpecLifecycleResult {
   readonly specId: string
   readonly from: SpecStatus
   readonly to: SpecStatus

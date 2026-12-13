@@ -10,7 +10,7 @@ import type { ForgeDirs } from '@dsh-forge/lib-path'
 import type {} from './forge-dirs.js'
 
 /** 目录键声明方标识（dir-keys-declared 载荷 declarer 实参——本包包名） */
-export const SPEC_DIR_DECLARER = '@dsh-forge/spec'
+const SPEC_DIR_DECLARER = '@dsh-forge/spec'
 
 export const SPEC_DIR_ENTRIES = {
   'spec.dir': {

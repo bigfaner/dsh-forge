@@ -17,7 +17,7 @@ export interface SpecAssembleContext {
 }
 
 /** 会话头（官方 SessionHeader 消费切片：origin = 子会话出生标记；agentPreset = 出生预设） */
-export interface SpecSessionHeaderFace {
+interface SpecSessionHeaderFace {
   readonly origin?: string
   /** 会话出生头携带的 agent 预设 id——出生快照，预设切换后过期（投影以事件回放为准） */
   readonly agentPreset?: string
@@ -45,12 +45,12 @@ export interface SpecPromptSection {
 }
 
 /** dsh systemPrompt 服务子面（官方 SystemPrompt.section） */
-export interface SpecSystemPromptFace {
+interface SpecSystemPromptFace {
   section(section: SpecPromptSection): () => void
 }
 
 /** 问询选项（官方 AskUserQuestionOption 消费子面） */
-export interface SpecAskOption {
+interface SpecAskOption {
   readonly label: string
   readonly description?: string
 }

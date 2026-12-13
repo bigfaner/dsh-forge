@@ -28,7 +28,7 @@ export interface ForgeSpecView {
   readonly stage?: string | null
 }
 
-export interface SpecChipProps {
+interface SpecChipProps {
   /** 渲染器标准 kit prop——读会话 forgeSpec 投影客户端视图（缺席 = 协作未激活）。 */
   readonly useProjection?: (key: string) => ForgeSpecView | undefined
   /** 删除图标点击——注册面注入：经 ctx.remote.commands.execute 执行 /forge-spec exit。 */

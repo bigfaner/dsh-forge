@@ -22,7 +22,7 @@ const IDLE: ForgeSpecState = { active: false, slug: null }
 const AGREE_LABEL = '退出 Spec 状态'
 
 /** 表驱动夹具（5.1–5.4 共用单源）：替身 sink/agents/pending/ask 全在测试进程内组装 */
-export function makeExitSpecFixture(
+function makeExitSpecFixture(
   opts: {
     logged?: ForgeSpecState
     openTurn?: boolean

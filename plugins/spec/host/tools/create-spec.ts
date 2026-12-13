@@ -60,7 +60,7 @@ const CREATE_SPEC_PARAMETERS = {
   },
 } as const
 
-export const CREATE_SPEC_OUTPUT_SCHEMA = withFailureVariantSpec({
+const CREATE_SPEC_OUTPUT_SCHEMA = withFailureVariantSpec({
   type: 'object',
   additionalProperties: false,
   properties: {

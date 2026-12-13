@@ -549,7 +549,7 @@ export function createListMilestonesTool(
 }
 
 /** milestone 快照键值行（写动词共用投影——id/seq 恒携带）。 */
-export function milestoneLines(milestone: {
+function milestoneLines(milestone: {
   id: string
   seq: number
   title: string

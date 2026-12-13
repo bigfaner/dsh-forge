@@ -12,7 +12,7 @@ import { SpecError } from './errors.js'
 import { locateGoal, type GoalVerbDeps } from './goal-advance.js'
 import { assertSpecWritable } from './guards.js'
 
-export interface ReviewGoalInput {
+interface ReviewGoalInput {
   readonly projectKey: string
   readonly specSlug: string
   readonly goalId: string
@@ -24,14 +24,14 @@ export interface ReviewGoalInput {
   readonly actor: TransitionActor
 }
 
-export interface ReviewedGoal {
+interface ReviewedGoal {
   readonly review: ReviewRow
   readonly goalId: string
   readonly from: string
   readonly to: string
 }
 
-export interface ReviewObjectiveInput {
+interface ReviewObjectiveInput {
   readonly projectKey: string
   readonly entityKind: 'milestone' | 'roadmap'
   readonly entityId: string
