@@ -732,7 +732,7 @@
     "plugins/project/ui/rpc.face-anchor.test.ts": 7,
     "plugins/project/ui/rpc.face-resolution.test.ts": 12,
     "plugins/project/ui/rpc.forge-face.test.ts": 15,
-    "plugins/project/ui/rpc.ts": 155,
+    "plugins/project/ui/rpc.ts": 147,
     "plugins/project/ui/rpc.typert.test.ts": 3,
     "plugins/project/ui/rpc.warn-gating.test.ts": 4,
     "plugins/project/ui/session-actions.ts": 69,

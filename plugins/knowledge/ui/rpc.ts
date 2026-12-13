@@ -24,22 +24,19 @@ import { createForgeRpcCore, RpcClientError } from '@dsh-forge/lib-ui/rpc-core'
 import type { ForgeRemoteFace } from '@dsh-forge/lib-ui/forge-remote-namespaces'
 import type {
   RemoteResult,
-  TypertClientRemote,
   TypertRemoteNamespaceMap,
 } from '@deepseek-ai/dsh-typert-protocol'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '../dist/typert.remote-client.js'
 
-// ctx.remote 声明合并（官方单源）：官方 dsh-api-remotes/client 的 `remote: ClientRemote`
-// augmentation 已经由 dsh-client-locale → dsh-client-ui-settings 类型链拉入本程序，本包
-// 零重复声明（避免 TS2717 同键双声明冲突）。
+// ctx.remote 声明合并（官方单源）：`remote: ClientRemote` augmentation 已由类型链拉入本程
+// 序，本包零重复声明（避免 TS2717 冲突）；视图只叠加本包 namespace——键集随任一插件 dist
+// 生成物增广增长，全键映射会把无索引签名的官方接口带进视图击穿归一面形状（域外键不透传）。
 
 type KnowledgeRemoteFaceView = {
-  [K in keyof TypertClientRemote]: K extends 'forgeKnowledge'
-    ? {
-        [M in keyof TypertRemoteNamespaceMap['forgeKnowledge']]: TypertRemoteNamespaceMap['forgeKnowledge'][M]
-      }
-    : TypertClientRemote[K]
+  forgeKnowledge?: {
+    [M in keyof TypertRemoteNamespaceMap['forgeKnowledge']]: TypertRemoteNamespaceMap['forgeKnowledge'][M]
+  }
 }
 
 export { RpcClientError }

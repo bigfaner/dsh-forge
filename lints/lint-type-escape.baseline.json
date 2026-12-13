@@ -91,7 +91,6 @@
     "plugins/project/ui/rpc.face-anchor.test.ts": 15,
     "plugins/project/ui/rpc.face-resolution.test.ts": 21,
     "plugins/project/ui/rpc.forge-face.test.ts": 19,
-    "plugins/project/ui/rpc.ts": 28,
     "plugins/project/ui/rpc.typert.test.ts": 10,
     "plugins/project/ui/rpc.warn-gating.test.ts": 3,
     "plugins/project/ui/session-badge/chip-hovercard.test.tsx": 1,
