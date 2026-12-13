@@ -67,7 +67,6 @@
     "plugins/project/ui/dock-tabs/rpc-channels.ts": 7,
     "plugins/project/ui/dock-tabs/typert-transport.test.ts": 8,
     "plugins/project/ui/dock-tabs/typert-transport.ts": 6,
-    "plugins/project/ui/index.ts": 1,
     "plugins/project/ui/locale/face.ts": 3,
     "plugins/project/ui/locale/fake-client-context.ts": 8,
     "plugins/project/ui/locale/zh-cn.test.ts": 5,
