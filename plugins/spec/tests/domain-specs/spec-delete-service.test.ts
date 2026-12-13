@@ -409,8 +409,7 @@ describe('deleteSpecByKey 任务卡守卫三分支 fail-closed（internal-api，
 
 describe('deleteSpecByKey 事务原子性（任务 27，架构 §6.2 / INV-10）', () => {
   it('docs 面注入失败 → 整个删除事务回滚：spec 主行与 goals/acs/docs 子行原样在（internal-api）', async () => {
-    // 替身只拦删除链首步（deleteBySpec）抛错——被测对象是 deleteSpecByKey
-    // 生产路径的 withTransaction 事务体，测试零事务组装；删除路径不触达其余方法。
+    // 替身只拦删除链首步（deleteBySpec）抛错——被测对象是 deleteSpecByKey 生产路径的 withTransaction 事务体，测试零事务组装；删除路径不触达其余方法。
     const failingDocs: DocsRepoFace = {
       upsert: () => {},
       getBySpec: () => undefined,

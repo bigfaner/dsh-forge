@@ -342,8 +342,7 @@ const lazy = (() => {
       })
       // 悬空态：登记在库后移除文档文件（db 行在文件缺失——只读降级语义）
       rmSync(join(ws, '.forge', 'specs', 'beta', 'spec.md'))
-      // 清单序锚（状态序 + updatedAt 降序）：钉定 updated_at 使 beta（新）在 alpha（旧）前，
-      // 与种子写入的真实时钟解耦
+      // 清单序锚（状态序 + updatedAt 降序）：钉定 updated_at 使 beta（新）在 alpha（旧）前，与种子写入的真实时钟解耦
       const pinUpdatedAt = services.db.db.prepare(
         `UPDATE spec_specs SET updated_at = ? WHERE slug = ?`,
       )
@@ -512,8 +511,7 @@ describe('forgeSpecs 端点族契约快照（M3 六端点——真服务 + 假 i
         })
       seed('alive')
       seed('gone')
-      // v3 迁移落库前 DDL CHECK 拒收 discarded 行——测试侧组合根注入种子 repo（见 helper 注释），
-      // 服务以替身 repo 重建：'gone' 现值 discarded 触达默认过滤判定面，其余行为同真服务。
+      // v3 迁移落库前 DDL CHECK 拒收 discarded 行——测试侧组合根注入种子 repo（见 helper 注释），服务以替身 repo 重建：'gone' 现值 discarded 触达默认过滤判定面，其余行为同真服务。
       const stubSvc = createForgeSpecsService({
         db: own.db.db,
         repos: {
@@ -972,7 +970,7 @@ describe('forgeProjectsIdentityOf（identity 双源缝：forge.projects 点分�
         if (opts.throwOnGet === true) throw new Error('registry boom')
         return rows[id]
       },
-      list: () => [...Object.values(rows)],
+      list: () => Object.values(rows),
       getCalls: () => calls,
     }
   }

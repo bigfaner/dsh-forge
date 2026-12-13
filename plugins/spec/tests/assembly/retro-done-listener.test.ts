@@ -1,7 +1,6 @@
 // forge/retro-done 监听体工厂单元锚（goal-auto-confirm-on-retro-done 2.7）：
 // 经 makeRetroDoneAutoConfirmHandler 注入缝注入抛错确认依赖桩，断言监听体调用不抛出、
-// 错误级诊断恰一条（沿用 forge-event-listeners.test.ts 的容错断言口径）；另覆盖
-// ERR_SPEC_NOT_FOUND 静默档与 spec 不存在（缺省动词返回空）零诊断。
+// 错误级诊断恰一条（沿用 forge-event-listeners.test.ts 的容错断言口径）；另覆盖 ERR_SPEC_NOT_FOUND 静默档与 spec 不存在（缺省动词返回空）零诊断。
 // seed 径：被装服务同 config 文件库直连域装配（同 forge-event-listeners.test.ts 配方）。
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'

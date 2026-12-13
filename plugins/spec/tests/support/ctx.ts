@@ -11,8 +11,7 @@ import type { SpecHostContext } from '../../host/faces.js'
 
 export type SpecHostCtxStub = Partial<SpecHostContext>
 
-/** 官方 cordis serial 消费面（Pick<Context,'serial'>——泛型事件键，返回 Promisify） */
-type SpecSerialFace = NonNullable<SpecHostContext['serial']>
+type SpecSerialFace = NonNullable<SpecHostContext['serial']> // 官方 cordis serial 消费面（Pick<Context,'serial'>——泛型事件键，返回 Promisify）
 
 export function turnBoundaryFace(
   openTurnStartSeq: number | null = null,
@@ -80,10 +79,8 @@ export function createSpecHostCtxStub(
     provided.push({ name, value })
     return realProvide(name, value)
   }
-  // ctx.serial 消费面：官方 serial 语义（异步派发、取首个非空应答）——监听表同步现查后
-  // 以 Promise 承载应答（真实 cordis serial 返回 Promisify，消费方 await 后取值）。
   const serialFace: SpecSerialFace = (name, ...args) =>
-    Promise.resolve(emitSerial(String(name), args[0]))
+    Promise.resolve(emitSerial(String(name), args[0])) // ctx.serial：官方 serial 语义——异步派发、取首个非空应答，消费方 await 后取值。
   const ctx: SpecHostContext = {
     reflect,
     emit: opts.emit ?? (() => {}),

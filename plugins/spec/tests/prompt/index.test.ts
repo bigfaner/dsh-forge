@@ -1,7 +1,6 @@
 // 单测 —— plugins/spec/host/prompt（prompt-consolidation sp1a 收窄后的终态）。
 // 覆盖：段名/段序 pin、pipeline 段渲染逐字等于期望文件（md 正本 + wrapXmlBlock 包裹）、
-// 子会话装配整段空串、presetBinding 注入判据两态（缺省无条件 / forge 绑定会话预设命中
-// 才注入、未命中空串过滤——核销报告 research/official-verification.md §3：每次组装现求值
+// 子会话装配整段空串、presetBinding 注入判据两态（缺省无条件 / forge 绑定会话预设命中才注入、未命中空串过滤——核销报告 research/official-verification.md §3：每次组装现求值
 // + 事件回放投影不读裸出生头）、specsDir 单值现查、注册胶水、A1 自含形态禁词机检。
 import { readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -42,10 +41,7 @@ import type {
   ProjectResolutionPort,
   ProjectsServicePort,
 } from '@dsh-forge/lib-api/ports'
-import type {
-  ProjectService,
-  ProjectSummary,
-} from '@dsh-forge/lib-api/dto/project'
+import type { ProjectService } from '@dsh-forge/lib-api/dto/project'
 import type { PromptPresentation } from '@deepseek-ai/dsh-system-prompt'
 import type { PluginEventOn } from '@dsh-forge/lib-api/plugin-events'
 import {
@@ -477,8 +473,7 @@ describe('resolveSpecsDirOf——会话 cwd → 归属 → 锚 → spec.dir 解�
     expect(
       await resolveSpecsDirOf(seamCtx(ok), undefined, diag),
     ).toBeUndefined()
-    // 降级矩阵提示段行：project 整体缺席（查询无应答）→ 段文本退相对根记法
-    // + 恰一条 warn 文案含「缝缺席」
+    // 降级矩阵提示段行：project 整体缺席（查询无应答）→ 段文本退相对根记法 + 恰一条 warn 文案含「缝缺席」
     expect(
       await resolveSpecsDirOf(
         seamCtx(ok, {}, { noAnswer: true }),
@@ -925,8 +920,7 @@ describe('system-prompt/assemble 监听——只服务 forge:spec-state 的 spec
 // ─────────────────────────── 7.3 常驻段瘦身：子会话装配不含协作两段 ───────────────────────────
 
 describe('7.3 子会话装配路径段名清单不含 forge:spec / forge:spec-state', () => {
-  // 断言装配路径的段名清单（官方 system-prompt 对空串 section 整体过滤——段 text 空 = 不入清单），
-  // 不做 token 扫描；协作态判据用既有子会话上下文 SUB（isSubagentAssembly 同径）。
+  // 断言装配路径的段名清单（官方 system-prompt 对空串 section 整体过滤——段 text 空 = 不入清单），不做 token 扫描；协作态判据用既有子会话上下文 SUB（isSubagentAssembly 同径）。
   function registerCollab() {
     const stub = stubSystemPrompt()
     const dispose = registerSpecPromptSections(

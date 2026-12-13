@@ -40,10 +40,8 @@ type CommandsExecuteResult = Awaited<ReturnType<CommandsRemote['execute']>>
 /** 官方 slots.inject 回调效果形（单注销器或注销器可迭组合） */
 type SlotEffect = (() => void) | Iterable<() => void>
 
-// ---------------------------------------------------------------------------
 // 替身装配面：slots stub（记录 inject 键与 register 调用）+ 官方取法 stub
 //（ctx.remote 直读 / ctx.get 现查 remote.commands——ui/index.ts 类型化直读形态）。
-// ---------------------------------------------------------------------------
 
 /** 注册项消费面（name/id/inject 窄面——SlotCore.register 选项泛型实例化的结构投影） */
 interface CapturedOptions {
@@ -164,9 +162,7 @@ function ctxStub(opts: {
   return { ctx, slotsInjectKeys, registrations, executeCalls, getKeys }
 }
 
-// ---------------------------------------------------------------------------
 // 装配面：注入名单 + 插槽注册（red-when-unwired）
-// ---------------------------------------------------------------------------
 
 describe('specClient 装配（conversation.input.left 注册）', () => {
   afterEach(() => {

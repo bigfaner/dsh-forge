@@ -5,9 +5,7 @@
 //      「记下进入」与「消息排入」共用一条调用时间线（同一个 calls 数组），才能断言
 //      先后；只分别断言两件事发生过，顺序不可红。
 // exit 分支（roadmap-prompt-and-review-hint 1.2）：
-//   4. 输入恰为 exit：经 recordSpecExit 写入退出事件，不弹确认——夹具真实接入提问通道
-//      替身（askOf 供给缝返回计数替身），断言提问调用次数为零（若 handler 未接通道，
-//      「零提问」永远成立，测不到退化）；
+//   4. 输入恰为 exit：经 recordSpecExit 写入退出事件，不弹确认——夹具真实接入提问通道替身（askOf 供给缝返回计数替身），断言提问调用次数为零（若 handler 未接通道，「零提问」永远成立，测不到退化）；
 //   5. exit 带附件：返回 error（与官方 /plan off 带附件同型），零事件、零排入。
 // 定义体（roadmap-prompt-and-review-hint 1.3）在 forge-spec-definition.test.ts，不在本测面。
 import { describe, expect, it } from 'vitest'

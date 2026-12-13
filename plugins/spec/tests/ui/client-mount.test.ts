@@ -9,7 +9,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { TypertDisposer } from '@deepseek-ai/dsh-typert-protocol'
 import {
-  FORGE_SPECS_MOUNT_SETTLED_ANCHOR_KEY,
   FORGE_SPECS_REMOTE_CONTRIBUTION,
   specClient,
   type SpecClientContext,

@@ -890,7 +890,7 @@
     "plugins/spec/tests/collab/turn-open.test.ts": 3,
     "plugins/spec/tests/commands/forge-spec-definition.test.ts": 14,
     "plugins/spec/tests/commands/forge-spec-wiring.test.ts": 22,
-    "plugins/spec/tests/commands/forge-spec.test.ts": 25,
+    "plugins/spec/tests/commands/forge-spec.test.ts": 24,
     "plugins/spec/tests/db/connection.shared-db.test.ts": 13,
     "plugins/spec/tests/db/migrations-v2.test.ts": 13,
     "plugins/spec/tests/db/migrations-v3.test.ts": 17,

@@ -1,6 +1,5 @@
 // 告知事件交接写点 agents 直取（plugin-dependency-declaration-cleanup——调用期读取点
-// 不加可选链、不包 try/catch）：替身 ctx 缺 agents 时，写点成员访问自然抛错，由告知
-// 事件监听体的既有 catch 兜底、经诊断面留一条日志（不新增分支、不新增诊断）。
+// 不加可选链、不包 try/catch）：替身 ctx 缺 agents 时写点成员访问自然抛错，由告知事件监听体的既有 catch 兜底、经诊断面留一条日志（不新增分支、不新增诊断）。
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

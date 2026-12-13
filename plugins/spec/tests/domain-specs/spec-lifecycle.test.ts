@@ -1,6 +1,5 @@
 // spec-lifecycle 测试（plugin-spec-roadmaps 1.6，code-design §3b 模块⒞-2 + §3c 边沿二）——
-// 集成（内存 sqlite）：startSpecImpl 机械段一两写/幂等/非法现值拒 + acceptSpec human-only
-// 两支（completed/return note 必填）+ 边沿二链入（acceptSpec 尾推 milestone 待验收）。
+// 集成（内存 sqlite）：startSpecImpl 机械段一两写/幂等/非法现值拒 + acceptSpec human-only 两支（completed/return note 必填）+ 边沿二链入（acceptSpec 尾推 milestone 待验收）。
 import { describe, expect, it } from 'vitest'
 import { openSpecDb, type SpecDomainDb } from '../../host/db/connection.js'
 import { createForgeSpecsService } from '../../host/domain/specs/service.js'

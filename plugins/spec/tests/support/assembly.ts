@@ -28,7 +28,6 @@ export interface SessionStub {
   append(type: string, data: SessionEventData): void
 }
 
-/** 会话头替身构造（官方 SessionHeader 形——顶层会话省 origin；子代理会话显式传 'subagent'） */
 export function sessionHeader(
   id: string,
   origin?: 'subagent',
@@ -87,14 +86,12 @@ export async function loadCordisContext(): Promise<Context> {
   return new mod.Context()
 }
 
-/** ForgeSpecsService 真实域服务替身（:memory: 域装配——注册三态测试只作「服务在场」标记消费） */
 export function stubSpecsService(): ForgeSpecsService {
   const services = assembleSpecServices({ dbFile: ':memory:' })
   if (services === undefined) throw new Error('expected spec services assembly')
   return services.specs
 }
 
-/** 接口级替身任务卡（守卫只判非空——零字段消费，形随 lib-api TaskCard 行） */
 export function stubTaskCard(taskId: string): TaskCard {
   return {
     taskId,

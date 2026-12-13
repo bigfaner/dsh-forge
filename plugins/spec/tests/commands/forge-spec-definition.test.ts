@@ -5,8 +5,7 @@
 //      handler 前就被注册表判错，「exit 带附件」分支永远走不到；
 //   ③ 指令名 forge-spec 符合官方校验（@deepseek-ai/dsh-commands COMMAND_NAME：
 //      /^[a-z][a-z0-9_-]*$/u，首字符须为小写字母）。
-// 负断言配正向断言：/forge-spec 自身返回回执文本（kind + text），且不排入用户消息
-// （裸调用零 steer）——与「不进模型上下文」互为表里。
+// 负断言配正向断言：/forge-spec 自身返回回执文本（kind + text），且不排入用户消息（裸调用零 steer）——与「不进模型上下文」互为表里。
 // 单测用 registry 替身捕获定义后做结构断言，不经真实宿主。
 import { describe, expect, it } from 'vitest'
 import { SessionId } from '@deepseek-ai/dsh-session'
@@ -28,8 +27,6 @@ import {
   execAgentOf,
   turnBoundaryFace,
 } from '../support/index.js'
-
-type DefinitionHandler = NonNullable<CommandDefinition['handler']>
 
 /** 官方指令名校验（@deepseek-ai/dsh-commands lib/index.js:78 COMMAND_NAME 同源字面量）。 */
 const OFFICIAL_COMMAND_NAME = /^[a-z][a-z0-9_-]*$/u

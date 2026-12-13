@@ -3,8 +3,7 @@
 // 走 spec 真实消费点 resolveSpecsDirOf（提示段目录锚点现查发射）→ project
 // onForgeProjectPortsQuery 应答真实端口快照 → 端口方法返回真实 project 域数据：
 // resolution.resolveProject 归属 + dirFacts.listAnchors 锚清单 → specs 基目录解析成值。
-// M1 夹具差异：forge.projects / experts 假体行不再 provide（五缝缺席可加载由
-// solo-load.integration.test.ts 承担）。
+// M1 夹具差异：forge.projects / experts 假体行不再 provide（五缝缺席可加载由 solo-load.integration.test.ts 承担）。
 import { mkdtempSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

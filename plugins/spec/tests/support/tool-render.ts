@@ -25,7 +25,6 @@ export function sectionTextOf(
 ): string {
   const text = section.text
   if (typeof text !== 'function') return text
-  // 官方 section.text 形参为官方 AssembleContext——host 装配实际按 SpecAssembleContext 消费面投喂
-  const textFn = text as (context?: SpecAssembleContext) => string
+  const textFn = text as (context?: SpecAssembleContext) => string // 官方 section.text 形参为官方 AssembleContext——host 装配实际按 SpecAssembleContext 消费面投喂
   return textFn(context)
 }

@@ -135,7 +135,7 @@ describe('specStats（diag 桩 payload 逐字段断言）', () => {
     db: {} as SpecDomainDb['db'],
     repos: {
       specs: {
-        list: (projectKey: string, statusFilter?: readonly SpecStatus[]) => [
+        list: (_projectKey: string, _statusFilter?: readonly SpecStatus[]) => [
           specRow('s1', 'in_progress'),
           specRow('s2', 'discarded'),
         ],
@@ -143,7 +143,7 @@ describe('specStats（diag 桩 payload 逐字段断言）', () => {
           specId === 's1'
             ? [goalRow('in_progress'), goalRow('pending')]
             : [goalRow('completed')],
-        listAcsByGoal: (goalId: string) => [acRow()],
+        listAcsByGoal: (_goalId: string) => [acRow()],
       } as SpecDomainDb['repos']['specs'],
       transitions: {} as SpecDomainDb['repos']['transitions'],
       docs: {} as SpecDomainDb['repos']['docs'],

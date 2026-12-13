@@ -5,8 +5,7 @@
 //   AC2 工具注册清单仍含 enter_spec 与 exit_spec；
 //   AC3 协作状态下（enter_spec 真实写入进入事件）forge:spec / forge:spec-state
 //       两段渲染非空。
-// 参考 prestep-wiring.test.ts 的替身 ctx 与 late-service.test.ts 的延迟就绪替身；
-// 替身仅在测试进程内组合根替换（AGENTS 测试边界）。
+// 参考 prestep-wiring.test.ts 的替身 ctx 与 late-service.test.ts 的延迟就绪替身；替身仅在测试进程内组合根替换（AGENTS 测试边界）。
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'

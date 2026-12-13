@@ -63,7 +63,6 @@ export function execOf(cwd: string): ToolRunContext {
   })
 }
 
-/** 官方 Agent 消费面替身构造（ToolRunContext.agent 消费切片——官方形参按非可选 Agent 消费） */
 export function execAgentOf(input: {
   readonly agent: ToolExecAgentFace
   readonly signal?: AbortSignal
