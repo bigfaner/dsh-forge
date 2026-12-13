@@ -1,6 +1,9 @@
 // 工具执行面夹具：官方 Session/Agent/ToolRunContext 真类型构造与注册工具提取。
 import { Session, SessionId } from '@deepseek-ai/dsh-session'
-import type { SessionHeader } from '@deepseek-ai/dsh-session/types'
+import {
+  SESSION_FORMAT_VERSION,
+  type SessionHeader,
+} from '@deepseek-ai/dsh-session/types'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { ToolCallId } from '@deepseek-ai/dsh-llm'
 import type {
@@ -15,9 +18,15 @@ export type RegisteredToolByName = Map<string, ToolDefinition>
 
 export function createExecSession(
   id: string,
-  header?: Omit<SessionHeader, 'id'>,
+  header?: Omit<SessionHeader, 'id' | 'version' | 'createdAt' | 'isSeeded'>,
 ): Session {
-  return Session.create(SessionId(id), [], { id: SessionId(id), ...header })
+  return Session.create(SessionId(id), [], {
+    version: SESSION_FORMAT_VERSION,
+    id: SessionId(id),
+    createdAt: Date.now(),
+    isSeeded: false,
+    ...header,
+  })
 }
 
 export function toolExecFace(input: {

@@ -11,6 +11,8 @@
 //   5. exit 带附件：返回 error（与官方 /plan off 带附件同型），零事件、零排入。
 // 定义体（roadmap-prompt-and-review-hint 1.3）在 forge-spec-definition.test.ts，不在本测面。
 import { describe, expect, it } from 'vitest'
+import type { Session } from '@deepseek-ai/dsh-session'
+import type { CommandInvocation } from '@deepseek-ai/dsh-commands'
 import {
   FORGE_SPEC_EVENT_TYPE,
   PendingSpecIntents,
@@ -22,19 +24,23 @@ import type { SpecAskFace } from '../../host/faces.js'
 import {
   createForgeSpecHandler,
   FORGE_SPEC_COMMAND_NAME,
+  type ForgeSpecSteerAgentFace,
 } from '../../host/commands/forge-spec.js'
+import { createExecSession } from '../support/index.js'
+
+type SteerMessage = Parameters<ForgeSpecSteerAgentFace['steer']>[0]
 
 /** 共用时间线条目：记下进入（事件写入或挂起）与消息排入按发生顺序逐条推入同一数组。 */
 type TimelineEntry =
   | { readonly kind: 'intent' }
   | { readonly kind: 'event'; readonly data: ForgeSpecState }
-  | { readonly kind: 'steer'; readonly message: unknown }
+  | { readonly kind: 'steer'; readonly message: SteerMessage }
 
 /** 替身日志：append 时把事件打上时间线。 */
 class TimelineSink implements ForgeSpecEventSink {
   constructor(private readonly calls: TimelineEntry[]) {}
   append(
-    _session: object,
+    _session: Session,
     type: typeof FORGE_SPEC_EVENT_TYPE,
     data: ForgeSpecState,
   ): void {
@@ -48,19 +54,19 @@ const fakeAgents = (openTurnStartSeq: number | null) => ({
   turnBoundaryOf: () => ({ openTurnStartSeq }),
 })
 
-/** 替身 agent：session + steer（steer 时把消息打上时间线）。 */
+/** 替身 agent：官方 Session + steer（steer 时把消息打上时间线）。 */
 const fakeAgent = (calls: TimelineEntry[]) => ({
-  session: {},
-  steer(message: unknown): void {
+  session: createExecSession('forge-spec-agent'),
+  steer(message: SteerMessage): void {
     calls.push({ kind: 'steer', message })
   },
 })
 
 /** 计数提问替身：每次 ask 调用计数（真实接进 askOf 供给缝，供「零提问」断言）。 */
 const fakeAsk = (callsAsk: { count: number }[]): SpecAskFace => ({
-  ask(): Promise<unknown> {
+  ask(): ReturnType<SpecAskFace['ask']> {
     callsAsk[0]!.count += 1
-    return Promise.resolve({})
+    return Promise.resolve({}) as ReturnType<SpecAskFace['ask']>
   },
 })
 
@@ -70,7 +76,7 @@ const assemble = (openTurnStartSeq: number | null) => {
   const askCalls = [{ count: 0 }]
   const pending = new PendingSpecIntents()
   const originalSet = pending.set.bind(pending)
-  pending.set = (session: object, state: ForgeSpecState): void => {
+  pending.set = (session: Session, state: ForgeSpecState): void => {
     calls.push({ kind: 'intent' })
     originalSet(session, state)
   }
@@ -93,18 +99,13 @@ const invoke = (
   handler: Handler,
   agent: Agent,
   rawInput: string,
-  attachments: readonly unknown[] = [],
-) => handler({ agent, rawInput, attachments })
+  attachments: CommandInvocation['attachments'] = [],
+) => handler({ agent, rawInput, attachments } as CommandInvocation)
 
 const steerMessages = (calls: TimelineEntry[]) =>
   calls
     .filter(
-      (
-        c,
-      ): c is {
-        kind: 'steer'
-        message: { role: string; content: unknown[]; source: { kind: string } }
-      } => c.kind === 'steer',
+      (c): c is Extract<TimelineEntry, { kind: 'steer' }> => c.kind === 'steer',
     )
     .map((c) => c.message)
 

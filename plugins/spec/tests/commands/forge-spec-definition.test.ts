@@ -9,6 +9,8 @@
 // （裸调用零 steer）——与「不进模型上下文」互为表里。
 // 单测用 registry 替身捕获定义后做结构断言，不经真实宿主。
 import { describe, expect, it } from 'vitest'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import type { CommandDefinition } from '@deepseek-ai/dsh-commands'
 import {
   PendingSpecIntents,
   type ForgeSpecEventSink,
@@ -17,11 +19,14 @@ import {
 import {
   createForgeSpecDefinition,
   FORGE_SPEC_COMMAND_NAME,
+  type ForgeSpecCommandDeps,
+  type ForgeSpecCommandResult,
+  type ForgeSpecSteerAgentFace,
 } from '../../host/commands/forge-spec.js'
-import type {
-  ForgeSpecCommandDeps,
-  ForgeSpecCommandResult,
-} from '../../host/commands/forge-spec.js'
+import { createExecSession } from '../support/index.js'
+
+type DefinitionHandler = NonNullable<CommandDefinition['handler']>
+type DefinitionAgent = Parameters<DefinitionHandler>[0]['agent']
 
 /** 官方指令名校验（@deepseek-ai/dsh-commands lib/index.js:78 COMMAND_NAME 同源字面量）。 */
 const OFFICIAL_COMMAND_NAME = /^[a-z][a-z0-9_-]*$/u
@@ -38,11 +43,14 @@ const fakeIntentDeps = (): SpecIntentDeps => ({
   pending: new PendingSpecIntents(),
 })
 
+const definitionSession = createExecSession('forge-spec-definition')
+const definitionAgentId = SessionId('forge-spec-definition-agent')
+
 /** registry 替身：register 捕获定义，不真注册。 */
 const captureWithRegistry = (deps: ForgeSpecCommandDeps) => {
-  const captured: unknown[] = []
+  const captured: CommandDefinition[] = []
   const registry = {
-    register(definition: unknown): () => void {
+    register(definition: CommandDefinition): () => void {
       captured.push(definition)
       return () => {}
     },
@@ -60,56 +68,49 @@ describe(`${FORGE_SPEC_COMMAND_NAME} 定义体`, () => {
 
   it('指令名 forge-spec 符合官方 COMMAND_NAME 校验（/^[a-z][a-z0-9_-]*$/u）', () => {
     const { definition } = captureWithRegistry({ intent: fakeIntentDeps() })
-    const def = definition as { name: string }
-    expect(def.name).toBe('forge-spec')
-    expect(def.name).toMatch(OFFICIAL_COMMAND_NAME)
+    expect(definition.name).toBe('forge-spec')
+    expect(definition.name).toMatch(OFFICIAL_COMMAND_NAME)
   })
 
   it('definitionId 在场（经 brandString 铸造的字符串）', () => {
     const { definition } = captureWithRegistry({ intent: fakeIntentDeps() })
-    const def = definition as { definitionId?: unknown }
-    expect(typeof def.definitionId).toBe('string')
-    expect((def.definitionId as string).length).toBeGreaterThan(0)
+    expect(typeof definition.definitionId).toBe('string')
+    expect(definition.definitionId.length).toBeGreaterThan(0)
   })
 
   it('input.attachments 为 true（官方 /plan input 同型——附件显式声明）', () => {
     const { definition } = captureWithRegistry({ intent: fakeIntentDeps() })
-    const def = definition as { input: { hint: unknown; attachments: unknown } }
-    expect(def.input.attachments).toBe(true)
+    expect(definition.input.attachments).toBe(true)
   })
 
   it('description 为「采访需求，达成共识，形成 Spec」', () => {
     const { definition } = captureWithRegistry({ intent: fakeIntentDeps() })
-    const def = definition as { description: string }
-    expect(def.description).toBe('采访需求，达成共识，形成 Spec')
+    expect(definition.description).toBe('采访需求，达成共识，形成 Spec')
   })
 
   it('input.hint 为主案文案（含「步步追问」「达成共识」「exit 退出」）', () => {
     const { definition } = captureWithRegistry({ intent: fakeIntentDeps() })
-    const def = definition as { input: { hint: string } }
-    expect(def.input.hint).toBe(
+    expect(definition.input.hint).toBe(
       '输入你的想法，或直接回车，我会步步追问，直至达成共识、形成 Spec；输入 exit 退出',
     )
   })
 
   it('裸 /forge-spec：返回回执文本（kind=success 且 text 非空），不排入用户消息', () => {
-    const steered: unknown[] = []
+    const steered: Array<Parameters<ForgeSpecSteerAgentFace['steer']>[0]> = []
     const deps = fakeIntentDeps()
     const { definition } = captureWithRegistry({ intent: deps })
-    const { handler } = definition as {
-      handler: (inv: {
-        agent: object
-        rawInput: string
-        attachments: readonly unknown[]
-      }) => ForgeSpecCommandResult
-    }
-    const agent = {
-      session: {},
-      steer(message: unknown): void {
+    const agent: DefinitionAgent = {
+      id: definitionAgentId,
+      session: definitionSession,
+      steer(message) {
         steered.push(message)
       },
-    }
-    const result = handler({ agent, rawInput: '', attachments: [] })
+    } as DefinitionAgent
+    const result = definition.handler({
+      agent,
+      rawInput: '',
+      attachments: [],
+    }) as ForgeSpecCommandResult
     expect(result.kind).toBe('success')
     expect(result.text.length).toBeGreaterThan(0)
     expect(steered).toEqual([])
@@ -117,18 +118,15 @@ describe(`${FORGE_SPEC_COMMAND_NAME} 定义体`, () => {
 
   it('handler 返回结构为 { kind, text }（官方 command result 消费切片）', () => {
     const { definition } = captureWithRegistry({ intent: fakeIntentDeps() })
-    const { handler } = definition as {
-      handler: (inv: {
-        agent: object
-        rawInput: string
-        attachments: readonly unknown[]
-      }) => ForgeSpecCommandResult
-    }
-    const result = handler({
-      agent: { session: {}, steer() {} },
+    const result = definition.handler({
+      agent: {
+        id: definitionAgentId,
+        session: definitionSession,
+        steer() {},
+      } as DefinitionAgent,
       rawInput: '',
       attachments: [],
-    })
+    }) as ForgeSpecCommandResult
     expect(Object.keys(result).sort()).toEqual(['kind', 'text'])
   })
 })

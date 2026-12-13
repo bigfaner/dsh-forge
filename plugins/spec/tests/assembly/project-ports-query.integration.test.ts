@@ -5,16 +5,15 @@
 // resolution.resolveProject 归属 + dirFacts.listAnchors 锚清单 → specs 基目录解析成值。
 // M1 夹具差异：forge.projects / experts 假体行不再 provide（五缝缺席可加载由
 // solo-load.integration.test.ts 承担）。
-import { execFileSync, type SpawnSyncReturns } from 'node:child_process'
-import { mkdtempSync, mkdirSync, rmSync } from 'node:fs'
+import { mkdtempSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { queryForgeProjectPorts } from '@dsh-forge/lib-api/plugin-events'
 import specPlugin from '../../host/index.js'
 import { resolveSpecsDirOf } from '../../host/prompt/index.js'
 import projectPlugin from '../../../project/host/index.js'
+import { TempDirs, initGitRoot, loadCordisContext } from '../support/index.js'
 
 // worker spawn 替身（模块级 mock——进程外装配面；本文件无循环启动用例，防真 spawn）
 vi.mock('../../../task-loop/host/spawn/in-process-driver.js', () => ({
@@ -28,59 +27,30 @@ vi.mock('../../../task-loop/host/spawn/in-process-driver.js', () => ({
   }),
 }))
 
-const tempRoots: string[] = []
+const tempDirs = new TempDirs()
 let dshHome: string | undefined
 
 afterEach(() => {
-  for (const root of tempRoots.splice(0)) {
-    try {
-      rmSync(root, {
-        recursive: true,
-        force: true,
-        maxRetries: 3,
-        retryDelay: 200,
-      })
-    } catch {
-      // tmp 目录清理 best-effort（Windows 句柄延迟释放 EPERM 不炸测试）
-    }
-  }
+  tempDirs.disposeAll()
   if (dshHome !== undefined) {
     process.env.DSH_HOME = dshHome
     dshHome = undefined
   }
 })
 
-function initGitRoot(prefix: string): string {
-  const root = mkdtempSync(join(tmpdir(), prefix))
-  tempRoots.push(root)
-  const git = (args: string[], cwd: string): SpawnSyncReturns<string> =>
-    execFileSync('git', args, { cwd, encoding: 'utf8' }) as never
-  git(['init', '-b', 'main'], root)
-  git(['config', 'user.email', 't@t'], root)
-  git(['config', 'user.name', 't'], root)
-  git(['commit', '--allow-empty', '-m', 'init'], root)
-  return root
-}
-
 describe('project-ports-query 贯通（spec 消费侧——真实插件同 ctx）', () => {
   it('spec 真实消费点经查询事件取端口快照，端口方法返回真实 project 域数据 → specs 基目录解析成值', async () => {
-    const ws = initGitRoot('spec-ports-e2e-')
+    const ws = initGitRoot(tempDirs, 'spec-ports-e2e-')
     mkdirSync(join(ws, '.forge'), { recursive: true })
     const home = mkdtempSync(join(tmpdir(), 'spec-ports-home-'))
-    tempRoots.push(home)
+    tempDirs.add(home)
     dshHome = process.env.DSH_HOME
     process.env.DSH_HOME = join(home, 'dsh-home')
     const specConfig = {
       home: join(home, 'home'),
       dbFile: ':memory:',
     }
-    const cordisUrl = pathToFileURL(
-      resolve('./plugins/spec/node_modules/@deepseek-ai/cordis/lib/index.js'),
-    )
-    const { Context } = (await import(cordisUrl)) as {
-      Context: new () => Record<string, any>
-    }
-    const rootCtx = new Context()
+    const rootCtx = await loadCordisContext()
     const registered: { name: string }[] = []
     // 宿主注入缝假体只注官方服务（跨插件键一律不提供——project 端口经查询事件应答）
     rootCtx.reflect.provide('tools', {
@@ -119,14 +89,12 @@ describe('project-ports-query 贯通（spec 消费侧——真实插件同 ctx�
     rootCtx.reflect.provide('sessionProjections', { register: () => undefined })
     rootCtx.reflect.provide('agents', {})
     await Promise.all([
-      rootCtx.plugin(projectPlugin as never, {}),
-      rootCtx.plugin(specPlugin as never, specConfig),
+      rootCtx.plugin(projectPlugin, {}),
+      rootCtx.plugin(specPlugin, specConfig),
     ])
     await new Promise((r) => setTimeout(r, 0))
     // ① 端口快照经真实 serial 到达（project onForgeProjectPortsQuery 应答）
-    const ports = await queryForgeProjectPorts(
-      rootCtx.serial.bind(rootCtx) as never,
-    )
+    const ports = await queryForgeProjectPorts(rootCtx.serial.bind(rootCtx))
     expect(ports).toBeDefined()
     expect(ports!['forge.projects']).toBeDefined()
     expect(ports!['forge.projectResolution']).toBeDefined()

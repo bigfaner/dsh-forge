@@ -18,82 +18,10 @@ import { FORGE_SPEC_TOOL_NAMES } from '../../host/tools/index.js'
 import { projectKeyOf as deriveProjectKey } from '@dsh-forge/lib-path'
 import {
   FORGE_SPEC_TRANSITIONED,
-  FORGE_TASK_SETTLEMENTS_QUERY,
   SPEC_TIERS_QUERY_EVENT,
   type SpecTransitionedPayload,
 } from '@dsh-forge/lib-api/plugin-events'
-
-/** cordis ctx 桩（provide/register 记录面 + reflect.get 防御读取面 + on/emit/serial 事件面——
- *  serial 语义：逐监听方取首个非 undefined 应答；M1 事件化后 AC 投影替身 = 事件监听替身，
- *  opts.settlements 控制是否模拟 task-loop 在场应答 forge/task-settlements-query） */
-function ctxStub(
-  opts: {
-    tools?: boolean
-    settlements?: boolean
-    on?: boolean
-  } = {},
-) {
-  const provided: Array<{ name: string; value: unknown }> = []
-  const registered: string[] = []
-  const disposeFns: Array<() => void> = []
-  const listeners = new Map<string, Array<(payload: unknown) => unknown>>()
-  const ctx: Record<string, unknown> = {
-    reflect: {
-      provide: (name: string, value: unknown) => provided.push({ name, value }),
-      get: (_name: string) => undefined,
-    },
-    emit: (event: string, payload: Record<string, unknown>) => {
-      void event
-      void payload
-    },
-  }
-  if (opts.settlements !== false) {
-    // 事件监听替身：模拟 task-loop 侧 forge/task-settlements-query 提供方（空聚合应答）
-    listeners.set(FORGE_TASK_SETTLEMENTS_QUERY, [
-      () => Promise.resolve({ matches: [], unmatched: [] }),
-    ])
-  }
-  if (opts.tools !== false) {
-    ctx['tools'] = {
-      register: (definition: { name: string }) => {
-        registered.push(definition.name)
-        const dispose = () => {
-          const at = registered.indexOf(definition.name)
-          if (at >= 0) registered.splice(at, 1)
-        }
-        disposeFns.push(dispose)
-        return dispose
-      },
-    }
-  }
-  // systemPrompt / sessionProjections 必要依赖替身面（硬声明直取——装配期即消费）
-  ctx['systemPrompt'] = { section: () => () => {} }
-  ctx['sessionProjections'] = {
-    register: async () => ({ stateOf: () => ({ active: false, slug: null }) }),
-  }
-  if (opts.on !== false) {
-    ctx['on'] = (event: string, handler: (payload: unknown) => unknown) => {
-      const list = listeners.get(event) ?? []
-      list.push(handler)
-      listeners.set(event, list)
-      return () => {
-        const at = list.indexOf(handler)
-        if (at >= 0) list.splice(at, 1)
-      }
-    }
-  }
-  /** serial 语义发射：逐个调用监听方，返回首个非 undefined 应答（无监听方 = undefined）；
-   *  同时作为 ctx.serial（spec 生产缝经 ctx.serial 现发取数——同面同语义） */
-  const emitSerial = (event: string, payload: unknown): unknown => {
-    for (const handler of listeners.get(event) ?? []) {
-      const response = handler(payload)
-      if (response !== undefined) return response
-    }
-    return undefined
-  }
-  ctx['serial'] = emitSerial
-  return { ctx, provided, registered, listeners, emitSerial }
-}
+import { createSpecHostCtxStub } from '../support/index.js'
 
 function config(tempRoot: string) {
   return {
@@ -108,7 +36,7 @@ describe('default plugin（cordis 装配入口——三态可观测）', () => {
   it('注册态：六动词注册（unmount 全撤回）', () => {
     const tempRoot = mkdtempSync(join(tmpdir(), 'spec-asm-'))
     try {
-      const t = ctxStub()
+      const t = createSpecHostCtxStub()
       const c = config(tempRoot)
       const dispose = specPlugin(t.ctx, c)
       // 目录键声明改广播制（M2 任务 13——emit declared + request 补发监听）：
@@ -128,8 +56,7 @@ describe('default plugin（cordis 装配入口——三态可观测）', () => {
   })
 
   it('inject 名单显式含 tools + systemPrompt + workspaceRegistry（cordis inject 门判据——bug fefd5149 缝①；workspaceRegistry = identity 回落源）；不含跨插件服务键 forge.projects（M2——inject 名单只含官方服务）', () => {
-    const inject = (specPlugin as unknown as { inject: readonly string[] })
-      .inject
+    const inject = specPlugin.inject
     expect(inject).toContain('tools')
     expect(inject).toContain('systemPrompt')
     expect(inject).toContain('workspaceRegistry')
@@ -142,7 +69,7 @@ describe('forge/spec-tiers-query 监听（delivery-tiers-unification——add_ta
    *  seed 径 = 同 config 文件库直连域装配（forgeSpecs 服务面收窄后 provide 只剩在场标记——
    *  plugin-interaction-contract M1；文件形才能与被装插件同库）。 */
   function mountWithSpec(tempRoot: string, lines: string[]) {
-    const t = ctxStub()
+    const t = createSpecHostCtxStub()
     const seedConfig = {
       home: join(tempRoot, 'home'),
       dbFile: join(tempRoot, 'spec.db'),
@@ -205,9 +132,12 @@ describe('forge/spec-tiers-query 监听（delivery-tiers-unification——add_ta
     const tempRoot = mkdtempSync(join(tmpdir(), 'spec-trans-deco-'))
     try {
       const lines: string[] = []
-      const emitted: Array<{ event: string; payload: unknown }> = []
-      const t = ctxStub({ on: false })
-      t.ctx['emit'] = (event: string, payload: unknown) => {
+      const emitted: Array<{
+        event: string
+        payload: SpecTransitionedPayload
+      }> = []
+      const t = createSpecHostCtxStub({ on: false })
+      t.ctx['emit'] = (event: string, payload: SpecTransitionedPayload) => {
         emitted.push({ event, payload })
       }
       const seedConfig = {
@@ -287,7 +217,7 @@ describe('forge/spec-tiers-query 监听（delivery-tiers-unification——add_ta
     const tempRoot = mkdtempSync(join(tmpdir(), 'spec-tiersq-'))
     try {
       const lines: string[] = []
-      const t = ctxStub({ on: false })
+      const t = createSpecHostCtxStub({ on: false })
       const dispose = specPlugin(t.ctx, {
         ...config(tempRoot),
         diag: (l: string) => lines.push(l),
@@ -382,7 +312,7 @@ describe('装配件（default-assembly / tool-family）', () => {
       if (services === undefined)
         throw new Error('expected spec services assembly')
       try {
-        const t = ctxStub()
+        const t = createSpecHostCtxStub()
         const family = registerSpecToolFamily(t.ctx, services, () => {})
         expect(t.registered).toEqual([...FORGE_SPEC_TOOL_NAMES])
         family.dispose()

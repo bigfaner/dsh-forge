@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
+import type { SessionEvent } from '@deepseek-ai/dsh-session/types'
 import {
   FORGE_LOOP_STARTED,
   FORGE_SPEC_TRANSITIONED,
@@ -24,9 +25,10 @@ import {
   assembleSpecServices,
   type SpecAssembly,
 } from '../../host/assembly/default-assembly.js'
+import type { SessionStub, SpecPluginFiber } from '../support/index.js'
 
 const dirs: string[] = []
-const fibers: Array<{ dispose: () => Promise<void> }> = []
+const fibers: SpecPluginFiber[] = []
 afterEach(() => {
   for (const dir of dirs.splice(0)) {
     try {
@@ -56,18 +58,13 @@ function initGitRoot(prefix: string): string {
   return root
 }
 
-/** 会话替身（agents 注册表 seed 形——append 记录面 + origin 头） */
-interface FakeSession {
-  id: string
-  header: { origin?: string }
-  append: (type: string, data: unknown) => void
-}
+type SessionAppendTuple = [type: string, data: SessionEvent['data'] | undefined]
 
 /** 真实 cordis Context 上装 spec 插件（inject 名单六服务全 provide + agents 会话注册表） */
 async function mountSpec(): Promise<{
   projectRoot: string
   projectKey: string
-  sessions: Map<string, { session: FakeSession }>
+  sessions: Map<string, { session: SessionStub }>
   specServices: SpecAssembly
   transitioned: SpecTransitionedPayload[]
   diagLines: string[]
@@ -76,7 +73,7 @@ async function mountSpec(): Promise<{
   const projectRoot = initGitRoot('spec-forge-events-')
   const home = mkdtempSync(join(tmpdir(), 'spec-forge-events-home-'))
   dirs.push(home)
-  const sessions = new Map<string, FakeSession>()
+  const sessions = new Map<string, { session: SessionStub }>()
   const transitioned: SpecTransitionedPayload[] = []
   const diagLines: string[] = []
   const root = new Context()
@@ -99,9 +96,7 @@ async function mountSpec(): Promise<{
     diag: (line: string) => diagLines.push(line),
   }
   const specServices = assembleSpecServices(config)!
-  const fiber = (await root.plugin(specPlugin, config)) as unknown as {
-    dispose: () => Promise<void>
-  }
+  const fiber: SpecPluginFiber = await root.plugin(specPlugin, config)
   fibers.push(fiber)
   await tick()
   root.on(FORGE_SPEC_TRANSITIONED, (payload) => {
@@ -174,7 +169,7 @@ describe('forge/loop-started 监听缝（真实 Context——三步：开工 →
   it('approved spec：开工 in_progress + 台账一行 + 会话写 forge/spec-handoff + 流转发 forge/spec-transitioned（拆掉监听挂接或发射装饰本组锚即红）', async () => {
     const m = await mountSpec()
     seedSpec(m.specServices, m.projectRoot, 'alpha')
-    const appends: Array<[string, unknown]> = []
+    const appends: SessionAppendTuple[] = []
     m.sessions.set('s-1', {
       session: {
         id: 's-1',
@@ -212,7 +207,7 @@ describe('forge/loop-started 监听缝（真实 Context——三步：开工 →
   it('幂等：已开工的 spec 再收 forge/loop-started = 零写零交接零流转事件', async () => {
     const m = await mountSpec()
     seedSpec(m.specServices, m.projectRoot, 'beta')
-    const appends: Array<[string, unknown]> = []
+    const appends: SessionAppendTuple[] = []
     m.sessions.set('s-1', {
       session: {
         id: 's-1',
@@ -242,7 +237,7 @@ describe('forge/loop-started 监听缝（真实 Context——三步：开工 →
   it('会话 origin 为 subagent：开工照常但不写交接事件', async () => {
     const m = await mountSpec()
     seedSpec(m.specServices, m.projectRoot, 'gamma')
-    const appends: Array<[string, unknown]> = []
+    const appends: SessionAppendTuple[] = []
     m.sessions.set('s-9', {
       session: {
         id: 's-9',
@@ -317,7 +312,7 @@ describe('告知事件丢失收敛与监听体容错（真实 Context）', () =>
   it('草稿 spec 容器任务被认领（AC-7）：拒绝流转留警告诊断——spec 状态不变、零交接、认领径不炸', async () => {
     const m = await mountSpec()
     seedSpec(m.specServices, m.projectRoot, 'epsilon', 'draft')
-    const appends: Array<[string, unknown]> = []
+    const appends: SessionAppendTuple[] = []
     m.sessions.set('s-2', {
       session: {
         id: 's-2',

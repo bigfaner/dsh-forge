@@ -4,10 +4,10 @@
 // M1 夹具差异（test-strategy §2.1）：forge.projects / experts 假体行不再 provide。
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import specPlugin from '../../host/index.js'
+import { loadCordisContext } from '../support/index.js'
 
 const tempRoots: string[] = []
 afterEach(() => {
@@ -35,13 +35,7 @@ describe('solo 装载：没装 project 时 spec 能加载（AC 2.3）', () => {
       home: join(home, 'home'),
       dbFile: ':memory:',
     }
-    const cordisUrl = pathToFileURL(
-      resolve('./plugins/spec/node_modules/@deepseek-ai/cordis/lib/index.js'),
-    )
-    const { Context } = (await import(cordisUrl)) as {
-      Context: new () => Record<string, any>
-    }
-    const rootCtx = new Context()
+    const rootCtx = await loadCordisContext()
     const registered: ToolDef[] = []
     // 宿主注入缝假体只注官方服务（test-strategy §0 清单）——跨插件键一律不提供
     rootCtx.reflect.provide('tools', {
@@ -58,7 +52,7 @@ describe('solo 装载：没装 project 时 spec 能加载（AC 2.3）', () => {
     rootCtx.reflect.provide('sessionProjections', { register: () => undefined })
     rootCtx.reflect.provide('agents', {})
     // 激活（await fiber——装载抛错即本用例红；五缝/专家键缺席 = 降级不阻载）
-    await rootCtx.plugin(specPlugin as never, specConfig)
+    await rootCtx.plugin(specPlugin, specConfig)
     await new Promise((r) => setTimeout(r, 0))
     // 激活成功判据：工具族注册在场（单装工具族注册正门 tools.register 被调用）
     expect(registered.length).toBeGreaterThan(0)

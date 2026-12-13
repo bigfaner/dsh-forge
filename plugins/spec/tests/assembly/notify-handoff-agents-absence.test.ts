@@ -5,7 +5,10 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { FORGE_LOOP_STARTED } from '@dsh-forge/lib-api/plugin-events'
+import {
+  FORGE_LOOP_STARTED,
+  type PluginEventOn,
+} from '@dsh-forge/lib-api/plugin-events'
 import {
   registerForgeEventListeners,
   writeSpecHandoffEvent,
@@ -14,13 +17,14 @@ import {
   assembleSpecServices,
   type SpecAssembly,
 } from '../../host/assembly/default-assembly.js'
+import type { SpecHostCtxStub } from '../support/index.js'
 
 function mount(
   tempRoot: string,
   lines: string[],
 ): {
   services: SpecAssembly
-  handlers: Array<(payload: unknown) => unknown>
+  handlers: Array<Parameters<PluginEventOn>[1]>
 } {
   const services = assembleSpecServices({
     home: join(tempRoot, 'home'),
@@ -28,11 +32,11 @@ function mount(
     resolveWsPath: (projectKey: string) => join(tempRoot, 'ws', projectKey),
   })
   if (services === undefined) throw new Error('expected spec services assembly')
-  const handlers: Array<(payload: unknown) => unknown> = []
+  const handlers: Array<Parameters<PluginEventOn>[1]> = []
   // 替身 ctx：on/emit 在场、agents 缺席（必要依赖卸载竞态窗口替身形态）
-  const ctx: Record<string, unknown> = {
+  const ctx: SpecHostCtxStub = {
     emit: () => {},
-    on: (event: string, handler: (payload: unknown) => unknown) => {
+    on: (event: string, handler: Parameters<PluginEventOn>[1]) => {
       if (event === FORGE_LOOP_STARTED) handlers.push(handler)
       return () => {}
     },
@@ -79,7 +83,7 @@ describe('告知事件交接写点 agents 直取（缺 agents 即抛 + 监听体
     if (services === undefined)
       throw new Error('expected spec services assembly')
     try {
-      const ctx: Record<string, unknown> = { emit: () => {} } // 无 agents
+      const ctx: SpecHostCtxStub = { emit: () => {} } // 无 agents
       expect(() =>
         writeSpecHandoffEvent(ctx, 's-1', 'handoff-absent', () => {}),
       ).toThrow()

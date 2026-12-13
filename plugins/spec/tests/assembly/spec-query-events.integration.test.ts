@@ -7,18 +7,29 @@
 //    approved 清单（监听方 = spec 侧 onForgeSpecListQuery 提供方）；
 // ③ forge/spec-anchor-query：同一问询闭包发射 → spec 提供方应答锚快照。
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { join } from 'node:path'
 import { projectKeyOf } from '@dsh-forge/lib-path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import specPlugin from '../../host/index.js'
 import {
   assembleSpecServices,
   type SpecAssembly,
 } from '../../host/assembly/default-assembly.js'
 import taskLoopPlugin from '../../../task-loop/host/index.js'
+import type { assembleTaskLoopToolFamily } from '../../../task-loop/host/assembly/tool-family.js'
+import type { createForgeScheduleDefinition } from '../../../task-loop/host/commands/forge-schedule.js'
+import {
+  CommandsRegistryStub,
+  execOf,
+  loadCordisContext,
+  TempDirs,
+} from '../support/index.js'
+
+type ToolFamilyDeps = Parameters<typeof assembleTaskLoopToolFamily>[0]
+type ScheduleCommandDeps = Parameters<typeof createForgeScheduleDefinition>[0]
 
 // worker spawn 替身（模块级 mock——进程外装配面；本文件无循环启动用例，防全插件装配拉真 spawn）
 vi.mock('../../../task-loop/host/spawn/in-process-driver.js', () => ({
@@ -34,7 +45,7 @@ vi.mock('../../../task-loop/host/spawn/in-process-driver.js', () => ({
 
 // tool-family 装配捕获（取 task-loop services——结算行种库用；同 spec-start-wiring.test.ts mock）
 const familyCapture = vi.hoisted(() => ({
-  services: undefined as unknown,
+  services: undefined as ToolFamilyDeps['services'] | undefined,
 }))
 vi.mock(
   '../../../task-loop/host/assembly/tool-family.js',
@@ -45,9 +56,7 @@ vi.mock(
       >()
     return {
       ...mod,
-      assembleTaskLoopToolFamily: (
-        deps: Parameters<typeof mod.assembleTaskLoopToolFamily>[0],
-      ) => {
+      assembleTaskLoopToolFamily: (deps: ToolFamilyDeps) => {
         familyCapture.services = deps.services
         return mod.assembleTaskLoopToolFamily(deps)
       },
@@ -57,7 +66,7 @@ vi.mock(
 
 // /forge-schedule 定义工厂捕获（取 specQuestions 问询闭包——spec-list/anchor 两查询的发射缝）
 const scheduleDepsCapture = vi.hoisted(() => ({
-  deps: undefined as unknown,
+  deps: undefined as ScheduleCommandDeps | undefined,
 }))
 vi.mock(
   '../../../task-loop/host/commands/forge-schedule.js',
@@ -68,35 +77,22 @@ vi.mock(
       >()
     return {
       ...mod,
-      createForgeScheduleDefinition: (deps: unknown) => {
+      createForgeScheduleDefinition: (deps: ScheduleCommandDeps) => {
         scheduleDepsCapture.deps = deps
-        return mod.createForgeScheduleDefinition(
-          deps as Parameters<typeof mod.createForgeScheduleDefinition>[0],
-        )
+        return mod.createForgeScheduleDefinition(deps)
       },
     }
   },
 )
 
-const tempRoots: string[] = []
+const tempDirs = new TempDirs()
 afterEach(() => {
-  for (const root of tempRoots.splice(0)) {
-    try {
-      rmSync(root, {
-        recursive: true,
-        force: true,
-        maxRetries: 3,
-        retryDelay: 200,
-      })
-    } catch {
-      // tmp 目录清理 best-effort（Windows 句柄延迟释放 EPERM 不炸测试）
-    }
-  }
+  tempDirs.disposeAll()
 })
 
-function initGitRoot(): string {
+function initTempGitRoot(): string {
   const root = mkdtempSync(join(tmpdir(), 'spec-query-e2e-'))
-  tempRoots.push(root)
+  tempDirs.add(root)
   const git = (args: string[], cwd: string) =>
     execFileSync('git', args, { cwd, encoding: 'utf8' })
   git(['init', '-b', 'main'], root)
@@ -106,29 +102,20 @@ function initGitRoot(): string {
   return root
 }
 
-type ToolDef = {
-  readonly name: string
-  execute: (a: unknown, e: unknown) => Promise<unknown>
-}
-
 /** 真实 cordis Context 组合装配：两真实插件装同一 root（探针 world() 配方） */
 async function mountBoth(): Promise<{
   root: string
   specs: SpecAssembly['specs']
-  byName: Map<string, ToolDef>
-  services: {
-    db: { db: { prepare: (s: string) => { run: (...v: unknown[]) => void } } }
-  }
-  questions: {
-    querySpecList: (i: unknown) => Promise<unknown>
-    querySpecAnchor: (i: unknown) => Promise<unknown>
-  }
+  byName: Map<string, ToolDefinition>
+  services: ToolFamilyDeps['services']
+  questions: NonNullable<ScheduleCommandDeps['specQuestions']>
   dispose: () => Promise<void>
 }> {
-  const root = initGitRoot()
+  const root = initTempGitRoot()
   const specHome = mkdtempSync(join(tmpdir(), 'spec-query-spec-home-'))
   const loopHome = mkdtempSync(join(tmpdir(), 'spec-query-loop-home-'))
-  tempRoots.push(specHome, loopHome)
+  tempDirs.add(specHome)
+  tempDirs.add(loopHome)
   const specConfig = {
     home: join(specHome, 'home'),
     dbFile: join(specHome, 'spec.db'), // 文件形——直连域装配 seed 与被装插件同库
@@ -137,17 +124,11 @@ async function mountBoth(): Promise<{
   const specServices = assembleSpecServices(specConfig)
   if (specServices === undefined)
     throw new Error('expected spec services assembly')
-  const cordisUrl = pathToFileURL(
-    resolve('./plugins/spec/node_modules/@deepseek-ai/cordis/lib/index.js'),
-  )
-  const { Context } = (await import(cordisUrl)) as {
-    Context: new () => Record<string, any>
-  }
-  const rootCtx = new Context()
-  const registered: ToolDef[] = []
+  const rootCtx = await loadCordisContext()
+  const registered: ToolDefinition[] = []
   // 宿主注入缝假体（两插件 inject 名单覆盖；事件面/反射面 = cordis 本体真实现）
   rootCtx.reflect.provide('tools', {
-    register: (definition: ToolDef) => {
+    register: (definition: ToolDefinition) => {
       registered.push(definition)
       return () => {
         const at = registered.indexOf(definition)
@@ -168,43 +149,32 @@ async function mountBoth(): Promise<{
   rootCtx.reflect.provide('agents', {})
   rootCtx.reflect.provide('commands', {
     layers: {},
-    register(this: { layers?: unknown }) {
+    register(this: CommandsRegistryStub) {
       if (this.layers === undefined) throw new TypeError('receiver lost')
       return () => {}
     },
   })
-  const fiberSpec = rootCtx.plugin(specPlugin as never, specConfig)
-  const fiberLoop = rootCtx.plugin(taskLoopPlugin as never, {
+  const fiberSpec = rootCtx.plugin(specPlugin, specConfig)
+  const fiberLoop = rootCtx.plugin(taskLoopPlugin, {
     home: loopHome,
     dbFile: ':memory:',
   })
   await Promise.all([fiberSpec, fiberLoop])
   await new Promise((r) => setTimeout(r, 0))
-  const deps = scheduleDepsCapture.deps as {
-    specQuestions?: {
-      querySpecList: (i: unknown) => Promise<unknown>
-      querySpecAnchor: (i: unknown) => Promise<unknown>
-    }
-  }
-  if (deps.specQuestions === undefined)
+  const deps = scheduleDepsCapture.deps
+  if (deps?.specQuestions === undefined)
     throw new Error('specQuestions 未注入——/forge-schedule 问询装配缺失')
   return {
     root,
     specs: specServices.specs,
     byName: new Map(registered.map((t) => [t.name, t])),
-    services: familyCapture.services as {
-      db: { db: { prepare: (s: string) => { run: (...v: unknown[]) => void } } }
-    },
+    services: familyCapture.services,
     questions: deps.specQuestions,
     dispose: async () => {
       await rootCtx.dispose?.()
       specServices.dispose()
     },
   }
-}
-
-function execOf(cwd: string): unknown {
-  return { agent: { session: { id: 's1', header: { cwd } } } }
 }
 
 /** 建 approved spec（draft → awaiting_approval → approved 全合法边），Goal AC = 判据 A */
@@ -231,9 +201,7 @@ function seedApprovedSpec(
 
 /** 种 in_progress 任务（真实 :memory: 域库直插——任务定义判据 = 判据 A） */
 function seedInProgressTask(
-  services: {
-    db: { db: { prepare: (s: string) => { run: (...v: unknown[]) => void } } }
-  },
+  services: ToolFamilyDeps['services'],
   projectKey: string,
   localId: string,
 ): void {
@@ -302,10 +270,10 @@ describe('forge/spec-list-query / forge/spec-anchor-query 贯通（真实 cordis
     try {
       seedApprovedSpec(m.specs, m.root, 'wiring-pin')
       // 发射方真实动作：/forge-schedule 问询闭包（task-loop host/index.ts 注入的发射缝）
-      const rows = (await m.questions.querySpecList({
+      const rows = await m.questions.querySpecList({
         cwd: m.root,
         statusFilter: ['approved'],
-      })) as ReadonlyArray<{ slug: string; status: string }>
+      })
       // 断言发射方取到的返回值 = spec 提供方应答的真实清单（监听方 = spec 侧提供方监听）
       expect(rows).toEqual([{ slug: 'wiring-pin', status: 'approved' }])
     } finally {
@@ -317,10 +285,10 @@ describe('forge/spec-list-query / forge/spec-anchor-query 贯通（真实 cordis
     const m = await mountBoth()
     try {
       seedApprovedSpec(m.specs, m.root, 'wiring-pin')
-      const anchor = (await m.questions.querySpecAnchor({
+      const anchor = await m.questions.querySpecAnchor({
         cwd: m.root,
         slug: 'wiring-pin',
-      })) as { specStatus: string; enteredAt: string; milestone: unknown }
+      })
       // 断言发射方取到的返回值 = spec 域 getSpecAnchor 真实快照
       expect(anchor.specStatus).toBe('approved')
       expect(anchor.enteredAt).toBeTruthy()

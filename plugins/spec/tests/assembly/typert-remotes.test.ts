@@ -42,13 +42,21 @@ import {
 import { createForgeToolServices } from '../../host/domain/specs/tool-service.js'
 import type { ForgeTasksContainerCardsFace } from '../../host/assembly/task-cards-face.js'
 
+type FollowFrameOf<T> = T extends AsyncIterable<infer F> ? F : never
+type FollowFrame = FollowFrameOf<ReturnType<ForgeSpecsRemote['follow']>>
+
+interface ProjectsPortFace {
+  getProject(id: string): Promise<{ wsPath: string } | null>
+}
+type ProjectsPortSeam = ProjectsPortFace | (() => ProjectsPortFace)
+
 /** 接口级替身：恒回空卡清单的任务卡守卫缝（无任务容器放行形态——域删除测试同径） */
 function emptyCardsFace(): ForgeTasksContainerCardsFace {
   return { listTasks: () => Promise.resolve([]) }
 }
 
 /** marker 端点表投影（method/exportName/mode 快照——gateway SRC 端点真源） */
-function endpointsOf(service: object): string[] {
+function endpointsOf(service: ForgeSpecsRemote): string[] {
   return remoteMethods(service).map(
     (m) =>
       `${m.method}${m.exportName !== undefined ? `>${m.exportName}` : ''}${m.mode !== undefined ? `:${m.mode}` : ''}`,
@@ -60,8 +68,8 @@ function endpointsOf(service: object): string[] {
  * 与 gateway rpcFailure 折叠判据同源）。typedFailure 退化为普通 Error 带 code 属性时在此必红
  * （真机 gateway 只对标记命中折叠 code，其余折 gateway/internal——结构标记不可再失守）。
  */
-async function failureOf(
-  run: () => Promise<unknown>,
+async function failureOf<T>(
+  run: () => Promise<T>,
 ): Promise<{ code: string; message?: string }> {
   try {
     await run()
@@ -79,7 +87,7 @@ async function failureOf(
 
 function fakeCtx(): Context {
   // 真实 cordis ctx（TypertRemoteService 构造期 super(ctx, key) 走 reflect.provide）
-  return new Context() as unknown as Context
+  return new Context()
 }
 
 /**
@@ -164,7 +172,7 @@ describe('registerSpecTypertRemotes（根 ctx plugin 注册三态可观测）', 
   it('注册态：specs 服务在场 → plugin 挂根 ctx（registered=[forgeSpecs]，name 带 spec- 前缀）', () => {
     const { face, mounted } = captureFace()
     const result = registerSpecTypertRemotes(face, {
-      specs: () => ({}) as never,
+      specs: () => ({}),
     })
     expect(result.registered).toEqual(['forgeSpecs'])
     expect(result.degraded).toEqual([])
@@ -194,7 +202,7 @@ describe('registerSpecTypertRemotes（根 ctx plugin 注册三态可观测）', 
     } as TypertAssemblyCtxFace
     const face = { [Symbol.for('cordis.root')]: rootFace }
     const result = registerSpecTypertRemotes(face as TypertAssemblyCtxFace, {
-      specs: () => ({}) as never,
+      specs: () => ({}),
     })
     expect(result.registered).toEqual(['forgeSpecs'])
     expect(mounted.map((m) => m.name)).toEqual(['spec-typert-forgeSpecs'])
@@ -221,7 +229,7 @@ describe('registerSpecTypertRemotes（根 ctx plugin 注册三态可观测）', 
 
   it('域服务就绪 → host.plugin 注册一次，apply 回调可触发（控制器 mount 落 scope）', () => {
     const pluginCalls: string[] = []
-    const appliedScopes: unknown[] = []
+    const appliedScopes: Context[] = []
     const face = {
       plugin(options: { name: string; apply: (scope: Context) => void }) {
         pluginCalls.push(options.name)
@@ -232,7 +240,7 @@ describe('registerSpecTypertRemotes（根 ctx plugin 注册三态可观测）', 
       },
     } as TypertAssemblyCtxFace
     const result = registerSpecTypertRemotes(face, {
-      specs: () => ({}) as never,
+      specs: () => ({}),
     })
     expect(result.registered).toEqual(['forgeSpecs'])
     expect(pluginCalls).toEqual(['spec-typert-forgeSpecs'])
@@ -241,11 +249,11 @@ describe('registerSpecTypertRemotes（根 ctx plugin 注册三态可观测）', 
 
   it('注册后自探针：selfProbe 在场 + registered → 直探 forgeSpecs/list 一次（ok/失败各落诊断）', async () => {
     const diag = vi.fn()
-    const selfProbe = vi.fn<(ns: string, method: string) => Promise<unknown>>()
+    const selfProbe = vi.fn<(ns: string, method: string) => Promise<void>>()
     selfProbe.mockResolvedValueOnce(undefined)
     const cap = captureFace()
     registerSpecTypertRemotes(cap.face, {
-      specs: () => ({}) as never,
+      specs: () => ({}),
       selfProbe,
       diag,
     })
@@ -255,11 +263,11 @@ describe('registerSpecTypertRemotes（根 ctx plugin 注册三态可观测）', 
         expect.stringContaining('注册后自探针 ok'),
       )
     })
-    const selfProbe2 = vi.fn<(ns: string, method: string) => Promise<unknown>>()
+    const selfProbe2 = vi.fn<(ns: string, method: string) => Promise<void>>()
     selfProbe2.mockRejectedValueOnce(new Error('typertGateway 服务缺席'))
     const diag2 = vi.fn()
     registerSpecTypertRemotes(captureFace().face, {
-      specs: () => ({}) as never,
+      specs: () => ({}),
       selfProbe: selfProbe2,
       diag: diag2,
     })
@@ -271,7 +279,7 @@ describe('registerSpecTypertRemotes（根 ctx plugin 注册三态可观测）', 
   })
 
   it('自探针缺席缝 / forgeSpecs 降级 → 不触发直探（零调用）', async () => {
-    const selfProbe = vi.fn<(ns: string, method: string) => Promise<unknown>>()
+    const selfProbe = vi.fn<(ns: string, method: string) => Promise<void>>()
     // 降级腿：specs 域服务缺席（absentWhen 命中）→ degraded，零直探
     registerSpecTypertRemotes(captureFace().face, { selfProbe })
     await new Promise((resolve) => setTimeout(resolve, 0))
@@ -812,7 +820,7 @@ describe('forgeSpecs 端点族契约快照（M3 六端点——真服务 + 假 i
 
   it('follow：首帧 seq=1 全量快照（cards + stats）+ abort 出循环', async () => {
     const controller = new AbortController()
-    const frames: unknown[] = []
+    const frames: FollowFrame[] = []
     for await (const frame of remote().follow(
       { projectId: 'proj-1' },
       controller.signal,
@@ -821,10 +829,7 @@ describe('forgeSpecs 端点族契约快照（M3 六端点——真服务 + 假 i
       controller.abort()
     }
     expect(frames).toHaveLength(1)
-    const first = frames[0] as {
-      seq: number
-      snapshot: { cards: unknown[]; stats: { total: number } }
-    }
+    const first = frames[0]!
     expect(first.seq).toBe(1)
     expect(first.snapshot.stats.total).toBe(2)
     expect(first.snapshot.cards).toHaveLength(2)
@@ -947,7 +952,7 @@ describe('forgeProjectsIdentityOf（identity 双源缝：forge.projects 点分�
   /** forge.projects 端口替身（M2——project-ports 查询应答快照 'forge.projects' 端口，
    *  getProject 行真值） */
   function forgeProjectsSeam(rows: Record<string, { wsPath: string }>): {
-    face: unknown
+    face: ProjectsPortSeam
     calls: () => number
   } {
     let calls = 0
@@ -961,16 +966,12 @@ describe('forgeProjectsIdentityOf（identity 双源缝：forge.projects 点分�
   }
 
   function ctxWithSeam(
-    face: unknown,
+    face: ProjectsPortSeam | undefined,
     registry?: ForgeProjectsIdentityCtxFace['workspaceRegistry'],
-  ): ForgeProjectsIdentityCtxFace & {
-    serial: (event: string, payload: unknown) => Promise<unknown>
-  } {
+  ): ForgeProjectsIdentityCtxFace {
     // workspaceRegistry 为 inject 硬声明——ctx 恒携带（缺席语义由 registry.get 抛错/空
     // 返回承载，ctx 形不再表达缺省）
-    const ctx: ForgeProjectsIdentityCtxFace & {
-      serial: (event: string, payload: unknown) => Promise<unknown>
-    } = {
+    const ctx: ForgeProjectsIdentityCtxFace = {
       serial: (event: string) =>
         event === FORGE_PROJECT_PORTS_QUERY
           ? Promise.resolve(
@@ -1297,7 +1298,7 @@ describe('M4a 目标域五端点契约快照（真服务 + 工具面动词复用
 })
 
 /** 快照归一（id/时间戳/actor 审计面——形状 pin 与易变值解耦） */
-function normalize<T>(value: readonly T[]): unknown[] {
+function normalize<T>(value: readonly T[]): ReturnType<typeof JSON.parse> {
   return JSON.parse(
     JSON.stringify(value, (key, v) =>
       key === 'id' ||
@@ -1313,7 +1314,7 @@ function normalize<T>(value: readonly T[]): unknown[] {
 }
 
 /** M4a 五端点快照归一（在 normalize 基础上追加 UUID 锚族——goalId/entityId/挂链 id 族） */
-function normalizeIds<T>(value: readonly T[]): unknown[] {
+function normalizeIds<T>(value: readonly T[]): ReturnType<typeof JSON.parse> {
   return JSON.parse(
     JSON.stringify(value, (key, v) => {
       if (
@@ -1399,7 +1400,7 @@ describe('键族聚合（2026-11-24 方案 A——spec 快照族多键合并）'
     const svc = lazy().deps.specs!()
     if (svc === undefined) throw new Error('specs 服务缺席')
     const controller = new AbortController()
-    const frames: unknown[] = []
+    const frames: FollowFrame[] = []
     for await (const frame of familyRemote().follow(
       { projectId: 'proj-1' },
       controller.signal,
@@ -1408,8 +1409,7 @@ describe('键族聚合（2026-11-24 方案 A——spec 快照族多键合并）'
       controller.abort()
     }
     expect(frames).toHaveLength(1)
-    const snapshot = (frames[0] as { snapshot: { cards: { slug: string }[] } })
-      .snapshot
+    const snapshot = frames[0]!.snapshot
     expect(snapshot.cards.map((c) => c.slug)).toContain('wt-spec')
     expect(snapshot.cards).toHaveLength(3)
     void svc
@@ -1749,29 +1749,28 @@ describe('AC 投影键同步（审计 M5——结算查归拢主根键，进度�
 // ── 生产形状回归钉（真机双层信封根因——双层不可再发，全部一元端点扩面）──
 
 describe('生产形状双层不可再发（host 裸值 → serve 单层 → client 解得——十个一元端点全钉）', () => {
+  type RemoteResultEnvelope<T> =
+    | { ok: true; value: T }
+    | { ok: false; error?: { code?: string; message?: string } }
+
   /** 官方 gateway serve 层 ok 路径单层包（rpcFailure/ok 单层——index.js 实况复刻） */
-  function serveWrap(value: unknown): { ok: true; value: unknown } {
+  function serveWrap<T>(value: T): RemoteResultEnvelope<T> {
     return { ok: true, value }
   }
 
   /** client remoteResultOf + invokeEnvelope 投影（plugins/project ui/rpc.ts 失败分支同形） */
-  function clientUnwrap(raw: unknown): unknown {
+  function clientUnwrap<T>(raw: RemoteResultEnvelope<T>): T {
     if (raw === null || typeof raw !== 'object' || !('ok' in raw)) {
       throw new Error(
         `响应形状非法——期望 RemoteResult 信封，实得 ${raw === null ? 'null' : typeof raw}`,
       )
     }
-    const result = raw as {
-      ok: boolean
-      value?: unknown
-      error?: { code?: unknown; message?: unknown; details?: unknown }
-    }
-    if (result.ok) return result.value
-    throw new Error(`rpc failure: ${String(result.error?.code)}`)
+    if (raw.ok) return raw.value
+    throw new Error(`rpc failure: ${String(raw.error?.code)}`)
   }
 
   /** host 端点返回值裸值钉（任一端点改回自返 Result 信封此处必红——双层不可再发） */
-  function expectBareValue(name: string, value: unknown): void {
+  function expectBareValue<T>(name: string, value: T): void {
     expect(
       value === null || typeof value !== 'object' || !('ok' in value),
       `端点 ${name} 不得自返 Result 信封（双层即真机形状回归根因）`,
@@ -1784,7 +1783,7 @@ describe('生产形状双层不可再发（host 裸值 → serve 单层 → clie
 
   it('十个一元端点 host 裸值逐点钉（每端点一次真实调用，非单点 list 抽样）', async () => {
     const r = remote()
-    const values: Record<string, unknown> = {
+    const values = {
       list: await r.list({ projectId: 'proj-1' }),
       detail: await r.detail({ projectId: 'proj-1', slug: 'alpha' }),
       query: await r.query({ projectId: 'proj-1', slug: 'alpha' }),

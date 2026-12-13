@@ -4,51 +4,31 @@
 // add_tasks 真实发射 forge/spec-tiers-query（发射点 = host/tools/add-tasks.ts 子集门），spec
 // 插件监听应答换算后的 tiers——档位在 spec tiers 内建卡成功、越界档位 ERR_TIERS_OUTSIDE_SPEC
 // 拒写即证明 tiers 经事件真实取到。拆掉接线（spec 监听 or task-loop emit 缝任一）该用例即红。
-import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
-import { resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import specPlugin from '../../host/index.js'
 import {
   assembleSpecServices,
   type SpecAssembly,
 } from '../../host/assembly/default-assembly.js'
 import taskLoopPlugin from '../../../task-loop/host/index.js'
+import {
+  TempDirs,
+  execOf,
+  initGitRoot,
+  loadCordisContext,
+} from '../support/index.js'
 
-const tempRoots: string[] = []
+const tempDirs = new TempDirs()
 afterEach(() => {
-  for (const root of tempRoots.splice(0)) {
-    try {
-      rmSync(root, {
-        recursive: true,
-        force: true,
-        maxRetries: 3,
-        retryDelay: 200,
-      })
-    } catch {
-      // tmp 目录清理 best-effort（Windows 句柄延迟释放 EPERM 不炸测试）
-    }
-  }
+  tempDirs.disposeAll()
 })
 
-function initGitRoot(): string {
-  const root = mkdtempSync(join(tmpdir(), 'spec-tiers-e2e-'))
-  tempRoots.push(root)
-  const git = (args: string[], cwd: string) =>
-    execFileSync('git', args, { cwd, encoding: 'utf8' })
-  git(['init', '-b', 'main'], root)
-  git(['config', 'user.email', 't@t'], root)
-  git(['config', 'user.name', 't'], root)
-  git(['commit', '--allow-empty', '-m', 'init'], root)
-  return root
-}
-
-type ToolDef = {
-  readonly name: string
-  execute: (a: unknown, e: unknown) => Promise<unknown>
+function initTempGitRoot(): string {
+  return initGitRoot(tempDirs, 'spec-tiers-e2e-')
 }
 
 /** 真实 cordis Context 组合装配（探针 world() 配方）：两真实插件装同一 root，
@@ -56,13 +36,14 @@ type ToolDef = {
 async function mountBoth(): Promise<{
   root: string
   specs: SpecAssembly['specs']
-  byName: Map<string, ToolDef>
+  byName: Map<string, ToolDefinition>
   dispose: () => Promise<void>
 }> {
-  const root = initGitRoot()
+  const root = initTempGitRoot()
   const specHome = mkdtempSync(join(tmpdir(), 'spec-tiers-spec-home-'))
   const loopHome = mkdtempSync(join(tmpdir(), 'spec-tiers-loop-home-'))
-  tempRoots.push(specHome, loopHome)
+  tempDirs.add(specHome)
+  tempDirs.add(loopHome)
   const specConfig = {
     home: join(specHome, 'home'),
     dbFile: join(specHome, 'spec.db'), // 文件形——直连域装配 seed 与被装插件同库
@@ -71,20 +52,11 @@ async function mountBoth(): Promise<{
   const specServices = assembleSpecServices(specConfig)
   if (specServices === undefined)
     throw new Error('expected spec services assembly')
-  tempRoots.push({
-    dispose: () => specServices.dispose(),
-  } as unknown as string)
-  const cordisUrl = pathToFileURL(
-    resolve('./plugins/spec/node_modules/@deepseek-ai/cordis/lib/index.js'),
-  )
-  const { Context } = (await import(cordisUrl)) as {
-    Context: new () => Record<string, any>
-  }
-  const rootCtx = new Context()
-  const registered: ToolDef[] = []
+  const rootCtx = await loadCordisContext()
+  const registered: ToolDefinition[] = []
   // 宿主注入缝假体（两插件 inject 名单覆盖；事件面/反射面 = cordis 本体真实现）
   rootCtx.reflect.provide('tools', {
-    register: (definition: ToolDef) => {
+    register: (definition: ToolDefinition) => {
       registered.push(definition)
       return () => {
         const at = registered.indexOf(definition)
@@ -98,8 +70,8 @@ async function mountBoth(): Promise<{
   // 「缺席可加载」回归——test-strategy §0）；两键消费均已改查询事件 / reflect 防御读取。
   rootCtx.reflect.provide('sessionProjections', { register: () => undefined })
   rootCtx.reflect.provide('agents', {})
-  const fiberSpec = rootCtx.plugin(specPlugin as never, specConfig)
-  const fiberLoop = rootCtx.plugin(taskLoopPlugin as never, {
+  const fiberSpec = rootCtx.plugin(specPlugin, specConfig)
+  const fiberLoop = rootCtx.plugin(taskLoopPlugin, {
     home: loopHome,
     dbFile: ':memory:',
   })
@@ -113,10 +85,6 @@ async function mountBoth(): Promise<{
       await rootCtx.dispose?.()
     },
   }
-}
-
-function execOf(cwd: string): unknown {
-  return { agent: { session: { id: 's1', header: { cwd } } } }
 }
 
 /** 建 approved spec（draft → awaiting_approval → approved 全合法边），tiers 种存量旧值 */

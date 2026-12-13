@@ -10,6 +10,7 @@
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import type { Session } from '@deepseek-ai/dsh-session'
 import specPlugin from '../../host/index.js'
 import {
   SPEC_SECTION_NAME,
@@ -20,7 +21,17 @@ import {
   initForgeSpecState,
   type ForgeSpecState,
 } from '../../host/collab/projection.js'
-import type { ToolDefinition, ToolRunContext } from '@deepseek-ai/dsh-tools'
+import type { SpecAssembleContext } from '../../host/faces.js'
+import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
+import {
+  createExecSession,
+  toolExecFace,
+  type SpecHostCtxStub,
+} from '../support/index.js'
+import type { CommandsRegistryStub } from '../support/index.js'
+import { SessionId } from '@deepseek-ai/dsh-session'
+
+const wiringAgentId = SessionId('forge-spec-wiring-agent')
 
 /** 微任务排空（投影 register 异步收口） */
 const flush = (): Promise<void> =>
@@ -29,30 +40,17 @@ const flush = (): Promise<void> =>
 interface CapturedSection {
   readonly name: string
   readonly order: number
-  text(context: unknown): string
-}
-
-/** 会话桩：append 即事件日志（官方 session.append 同语义切片）；投影句柄按日志折叠 */
-function makeSession(): {
-  log: { type: string; data: unknown }[]
-  append(type: string, data: unknown): void
-} {
-  const log: { type: string; data: unknown }[] = []
-  return {
-    log,
-    append(type, data) {
-      log.push({ type, data })
-    },
-  }
+  text(context: SpecAssembleContext): string
 }
 
 /** 投影句柄桩：stateOf = 按该会话日志折叠 forge/spec 事件（官方投影同语义） */
-function foldedStateOf(session: object): ForgeSpecState {
-  const log = (session as { log?: { type: string; data: unknown }[] }).log ?? []
-  return log.reduce(
-    (state, event) => applyForgeSpecEvent(state, event),
-    initForgeSpecState(),
-  )
+function foldedStateOf(session: Session): ForgeSpecState {
+  return session
+    .snapshotEvents()
+    .reduce(
+      (state, event) => applyForgeSpecEvent(state, event),
+      initForgeSpecState(),
+    )
 }
 
 /**
@@ -60,7 +58,7 @@ function foldedStateOf(session: object): ForgeSpecState {
  * 不含 commands 键（commands 服务真缺席——inject 永不激活该依赖）。
  */
 function assemblyStub(): {
-  ctx: Record<string, unknown>
+  ctx: SpecHostCtxStub
   sections: CapturedSection[]
   registered: ToolDefinition[]
   diag: string[]
@@ -70,7 +68,7 @@ function assemblyStub(): {
   const registered: ToolDefinition[] = []
   const diag: string[] = []
   const injectDeps: string[][] = []
-  const ctx: Record<string, unknown> = {
+  const ctx: SpecHostCtxStub = {
     systemPrompt: {
       section: (section: CapturedSection) => {
         sections.push(section)
@@ -95,10 +93,7 @@ function assemblyStub(): {
     },
     reflect: { provide: () => () => {}, get: () => undefined },
     emit: () => {},
-    inject: (
-      deps: readonly string[],
-      cb: (scope: Record<string, unknown>) => unknown,
-    ) => {
+    inject: (deps: readonly string[], cb: (scope: SpecHostCtxStub) => void) => {
       injectDeps.push([...deps])
       cb({}) // commands 服务缺席——scope 恒无 commands 键
     },
@@ -107,7 +102,7 @@ function assemblyStub(): {
 }
 
 /** commands 缝整体缺席（非 cordis 宿主形态——ctx 无 inject 方法）的替身 ctx */
-function ctxWithoutInject(): Record<string, unknown> {
+function ctxWithoutInject(): SpecHostCtxStub {
   const t = assemblyStub()
   const { inject: _inject, ...rest } = t.ctx
   return rest
@@ -118,21 +113,22 @@ function ctxWithoutInject(): Record<string, unknown> {
  * 脱钩调用（拆下 register 再调）即 TypeError（真宿主上该异常被 inject fiber 静默吞掉）。
  */
 function stubCommandsPresent(): {
-  ctx: Record<string, unknown>
+  ctx: SpecHostCtxStub
   registered: { name: string }[]
   disposed: number
 } {
   const registered: { name: string }[] = []
-  const state = { registered, disposed: 0, ctx: {} as Record<string, unknown> }
-  const layers = {
-    effect: (_ctx: unknown, action: () => () => void) => action(),
+  const state = {
+    registered,
+    disposed: 0,
+    ctx: {} as SpecHostCtxStub,
   }
-  const commands = {
-    register(this: unknown, definition: { name: string }) {
-      if (
-        this !== commands ||
-        (this as { layers?: unknown }).layers !== layers
-      ) {
+  const layers = {
+    effect: (_ctx: SpecHostCtxStub, action: () => () => void) => action(),
+  }
+  const commands: CommandsRegistryStub = {
+    register(this: CommandsRegistryStub, definition: { name: string }) {
+      if (this !== commands || this.layers !== layers) {
         throw new TypeError(
           "Cannot read properties of undefined (reading 'layers')",
         )
@@ -147,10 +143,8 @@ function stubCommandsPresent(): {
   const t = assemblyStub()
   state.ctx = {
     ...t.ctx,
-    inject: (
-      _deps: readonly string[],
-      cb: (scope: Record<string, unknown>) => unknown,
-    ) => cb({ commands }),
+    inject: (_deps: readonly string[], cb: (scope: SpecHostCtxStub) => void) =>
+      cb({ commands }),
   }
   return state
 }
@@ -206,15 +200,17 @@ describe('/forge-spec 注册挂接：commands 服务缺席（inject scope 无 co
 
   it('AC3：协作状态下两段渲染非空（enter_spec 真实写入进入事件）', async () => {
     const t = assemblyStub()
-    const session = makeSession()
+    const session = createExecSession('forge-spec-wiring')
     const dispose = specPlugin(t.ctx, { ...CONFIG, diag: () => {} })
     try {
       await flush()
       const collab = findSection(t.sections, SPEC_SECTION_NAME)
       const stage = findSection(t.sections, SPEC_STATE_SECTION_NAME)
       const enter = findTool(t.registered, 'enter_spec')
-      const context = { agent: { session } }
-      const exec = { agent: { session } } as unknown as ToolRunContext
+      const context: SpecAssembleContext = { agent: { session } }
+      const exec = toolExecFace({
+        agent: { id: wiringAgentId, session },
+      })
       // 非协作态：两段恒空
       expect(collab.text(context)).toBe('')
       expect(stage.text(context)).toBe('')
