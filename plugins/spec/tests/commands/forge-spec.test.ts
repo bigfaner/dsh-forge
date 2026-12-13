@@ -29,10 +29,7 @@ import {
   FORGE_SPEC_COMMAND_NAME,
   type ForgeSpecSteerAgentFace,
 } from '../../host/commands/forge-spec.js'
-import {
-  createExecSession,
-  turnBoundaryFace,
-} from '../support/index.js'
+import { createExecSession, turnBoundaryFace } from '../support/index.js'
 
 type SteerMessage = Parameters<ForgeSpecSteerAgentFace['steer']>[0]
 

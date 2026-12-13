@@ -100,8 +100,7 @@ describe('spec 目录键握手调用点行为（cbf848a4 特征钉）', () => {
     const { ctx, events, lines, emitRequest } = makeCtx()
     const dispose = specPlugin(ctx, {
       dbFile: ':memory:',
-      diag: (line: string, level?: DiagLevel) =>
-        lines.push({ line, level }),
+      diag: (line: string, level?: DiagLevel) => lines.push({ line, level }),
     })
     // ① 启动广播：declarer = @dsh-forge/spec，条目对象 = SPEC_DIR_ENTRIES
     const declared = declaredOf(events)

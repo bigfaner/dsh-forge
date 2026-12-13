@@ -89,7 +89,12 @@ describe('告知事件交接写点 agents 直取（缺 agents 即抛 + 监听体
     try {
       const ctx: SpecHostCtxStub = { emit: () => {} } // 无 agents
       expect(() =>
-        writeSpecHandoffEvent(ctx as SpecHostContext, 's-1', 'handoff-absent', () => {}),
+        writeSpecHandoffEvent(
+          ctx as SpecHostContext,
+          's-1',
+          'handoff-absent',
+          () => {},
+        ),
       ).toThrow()
     } finally {
       services.dispose()

@@ -201,8 +201,7 @@ describe('装配面 expert-squad 缺席（experts 服务缺席 = 单装常态）
         home: join(tempRoot, 'home'),
         dbFile: ':memory:',
         resolveWsPath: (projectKey: string) => join(tempRoot, 'ws', projectKey),
-        diag: (line: string, level?: DiagLevel) =>
-          lines.push({ line, level }),
+        diag: (line: string, level?: DiagLevel) => lines.push({ line, level }),
       })
       try {
         // 声明广播制（M2 任务 9）：无「experts 服务缺席」径——声明事件无人接收即丢失

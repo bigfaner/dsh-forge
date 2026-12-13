@@ -83,9 +83,7 @@ export async function loadCordisContext(): Promise<Context> {
   const cordisUrl = pathToFileURL(
     resolve('./plugins/spec/node_modules/@deepseek-ai/cordis/lib/index.js'),
   )
-  const mod: typeof import('@deepseek-ai/cordis') = await import(
-    cordisUrl.href
-  )
+  const mod: typeof import('@deepseek-ai/cordis') = await import(cordisUrl.href)
   return new mod.Context()
 }
 

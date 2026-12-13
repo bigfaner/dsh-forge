@@ -350,7 +350,8 @@ describe('resolveSpecsDirOf——会话 cwd → 归属 → 锚 → spec.dir 解�
     const resolution = faces['forge.projectResolution']
     const dirFacts = faces['forge.dirFacts']
     const wrappedResolution =
-      resolution !== undefined && typeof resolution.resolveProject === 'function'
+      resolution !== undefined &&
+      typeof resolution.resolveProject === 'function'
         ? {
             'forge.projectResolution': {
               getWorktreeDir: resolution.getWorktreeDir,

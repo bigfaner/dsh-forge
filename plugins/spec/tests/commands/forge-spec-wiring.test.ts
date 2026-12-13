@@ -99,9 +99,7 @@ function assemblyStub(): {
     emit: () => {},
     // cordis 运行期 inject 缝替身：回调 scope = 真实子 Context（commands 服务缺席 = 永不 provide）
     inject: (deps, callback) => {
-      injectDeps.push(
-        Array.isArray(deps) ? [...deps] : Object.keys(deps),
-      )
+      injectDeps.push(Array.isArray(deps) ? [...deps] : Object.keys(deps))
       const scope = createServiceLifecycleContext()
       callback(scope)
       return scope.plugin(() => {})
@@ -155,7 +153,13 @@ function stubCommandsPresent(): {
       return scope.plugin(() => {})
     },
   }
-  return { ctx, registered, get disposed() { return disposedCount } }
+  return {
+    ctx,
+    registered,
+    get disposed() {
+      return disposedCount
+    },
+  }
 }
 
 function findSection(

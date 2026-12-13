@@ -22,11 +22,7 @@ import {
 import taskLoopPlugin from '../../../task-loop/host/index.js'
 import type { assembleTaskLoopToolFamily } from '../../../task-loop/host/assembly/tool-family.js'
 import type { createForgeScheduleDefinition } from '../../../task-loop/host/commands/forge-schedule.js'
-import {
-  execOf,
-  loadCordisContext,
-  TempDirs,
-} from '../support/index.js'
+import { execOf, loadCordisContext, TempDirs } from '../support/index.js'
 import type { CommandsRegistryStub } from '../support/index.js'
 
 type ToolFamilyDeps = Parameters<typeof assembleTaskLoopToolFamily>[0]
@@ -299,8 +295,7 @@ describe('forge/spec-list-query / forge/spec-anchor-query 贯通（真实 cordis
         cwd: m.root,
         slug: 'wiring-pin',
       })
-      if (anchor === undefined)
-        throw new Error('expected spec anchor snapshot')
+      if (anchor === undefined) throw new Error('expected spec anchor snapshot')
       // 断言发射方取到的返回值 = spec 域 getSpecAnchor 真实快照
       expect(anchor.specStatus).toBe('approved')
       expect(anchor.enteredAt).toBeTruthy()

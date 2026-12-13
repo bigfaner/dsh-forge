@@ -40,7 +40,10 @@ import {
   projectKeyOf as deriveProjectKey,
   resolveProjectKey,
 } from '@dsh-forge/lib-path'
-import { createForgeToolServices, type ForgeToolServices } from '../../host/domain/specs/tool-service.js'
+import {
+  createForgeToolServices,
+  type ForgeToolServices,
+} from '../../host/domain/specs/tool-service.js'
 import type { ForgeTasksContainerCardsFace } from '../../host/assembly/task-cards-face.js'
 import { stubSpecsService, stubTaskCard } from '../support/index.js'
 
