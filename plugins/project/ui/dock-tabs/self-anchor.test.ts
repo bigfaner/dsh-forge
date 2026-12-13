@@ -8,15 +8,33 @@
 import { describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import type { ForgePageAnchorScope } from '@dsh-forge/lib-ui/rpc-core'
 import { resolveSelfAnchor, type SelfAnchorServices } from './self-anchor.js'
 
+interface SessionRowFixture {
+  readonly id: string
+  readonly retainedBy: { readonly mainView?: number }
+}
+
+interface WorkspaceRowFixture {
+  readonly workspaceId?: string
+  readonly sessionIds?: readonly string[]
+  readonly path?: string
+}
+
 /** sessions.list 夹具（官方账本快照源——getSnapshot 形态；activeSessionIdOf 消费面） */
-function sessionsStoreOf(byId: Record<string, unknown>): unknown {
+function sessionsStoreOf(byId: Record<string, SessionRowFixture>): {
+  getSnapshot: () => { byId: Record<string, SessionRowFixture> }
+} {
   return { getSnapshot: () => ({ byId }) }
 }
 
-/** workspaces.list 夹具（官方归属快照源——items 行集形态） */
-function workspacesStoreOf(items: readonly unknown[]): unknown {
+/** workspaces.list 夹具（官方归属快照源——items 行集形态；string = 形状漂移用例） */
+function workspacesStoreOf(items: readonly WorkspaceRowFixture[] | string): {
+  getSnapshot: () => {
+    items: readonly WorkspaceRowFixture[] | string
+  }
+} {
   return { getSnapshot: () => ({ items }) }
 }
 
@@ -35,12 +53,20 @@ function resolverOf(
 
 /** 无传输环境（window.dshForge 缺席 + makeClient 抛错替身——门② 环境断言锚） */
 function withoutTransport(): void {
-  delete (globalThis as { dshForge?: unknown }).dshForge
+  delete (globalThis as ForgePageAnchorScope).dshForge
 }
 
 function servicesOf(
-  sessions: unknown,
-  workspaces: unknown,
+  sessions: {
+    readonly getSnapshot: () => {
+      readonly byId: Record<string, SessionRowFixture>
+    }
+  },
+  workspaces: {
+    readonly getSnapshot: () => {
+      readonly items: readonly WorkspaceRowFixture[] | string
+    }
+  },
 ): SelfAnchorServices {
   return {
     sessions: { list: sessions } as SelfAnchorServices['sessions'],

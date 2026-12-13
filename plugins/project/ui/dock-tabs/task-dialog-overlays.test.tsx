@@ -30,15 +30,14 @@ afterEach(async () => {
 
 /** 详情替身 client（tasks.detail 命中即回——弹窗/对话框装载数据源） */
 function detailClient(): RpcClientFactory {
-  return () =>
-    ({
-      tasks: {
-        detail: () =>
-          Promise.resolve(
-            detailFixture({ allowedTransitions: ['blocked', 'skipped'] }),
-          ),
-      },
-    }) as never
+  return (() => ({
+    tasks: {
+      detail: () =>
+        Promise.resolve(
+          detailFixture({ allowedTransitions: ['blocked', 'skipped'] }),
+        ),
+    },
+  })) as RpcClientFactory
 }
 
 async function mount(

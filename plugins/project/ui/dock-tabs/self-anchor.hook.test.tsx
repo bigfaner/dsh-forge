@@ -6,7 +6,17 @@ import { createRoot } from 'react-dom/client'
 import { describe, expect, it } from 'vitest'
 import { useActiveSessionId, type SelfAnchorServices } from './self-anchor.js'
 
-function servicesOfSession(store: unknown): SelfAnchorServices {
+interface SessionRowFixture {
+  readonly id: string
+  readonly retainedBy: { readonly mainView?: number }
+}
+
+function servicesOfSession(store: {
+  readonly getSnapshot: () => {
+    readonly byId: Record<string, SessionRowFixture>
+  }
+  readonly subscribe?: (listener: () => void) => (() => void) | undefined
+}): SelfAnchorServices {
   return {
     sessions: { list: store } as SelfAnchorServices['sessions'],
     workspaces: { list: {} } as SelfAnchorServices['workspaces'],
@@ -15,7 +25,7 @@ function servicesOfSession(store: unknown): SelfAnchorServices {
 
 describe('useActiveSessionId', () => {
   it('services 缺席 = undefined；在留行命中 = 该会话 id；快照变更即重算', async () => {
-    let byId: Record<string, unknown> = {
+    let byId: Record<string, SessionRowFixture> = {
       s1: { id: 's1', retainedBy: { mainView: 1 } },
     }
     let notify: (() => void) | undefined

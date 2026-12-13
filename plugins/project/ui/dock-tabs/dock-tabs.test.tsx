@@ -16,11 +16,11 @@ import { createElement, type ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { sessionFileAddress } from '@deepseek-ai/dsh-util-workspace-path'
 import type { RpcClientFactory } from './rpc-channels.js'
-import {
-  FORGE_REMOTE_FACE_ANCHOR_KEY,
-  forgeRemoteFaceOf,
-  installForgeRemoteFace,
-} from '../rpc.js'
+import type {
+  ForgePageAnchorScope,
+  ForgeRemoteNamespaceFace,
+} from '@dsh-forge/lib-ui/rpc-core'
+import { FORGE_REMOTE_FACE_ANCHOR_KEY, installForgeRemoteFace } from '../rpc.js'
 import type { DirFactsClientFactory } from './overview/dir-rows.js'
 import { detailFixture } from './overview/drawer/detail-model.test.js'
 import { TransitionDialog } from './overview/drawer/transition-dialog.js'
@@ -51,7 +51,7 @@ import {
 } from './bridge-mirror.js'
 
 /** 假 RPC client 构造器（装载在途——SSR 无 effect，恒骨架相位） */
-const pendingClient = vi.fn() as unknown as RpcClientFactory
+const pendingClient: RpcClientFactory = vi.fn()
 
 const NOOP = (): void => {}
 
@@ -108,13 +108,14 @@ describe('文档 tab legacy 地址编解码（自宿主壳兼容面——官方�
 describe('官方渠道文档开出（2.8 openResource + 2.13 数据路 forgeDirs.facts——官方 sessionFileAddress）', () => {
   const forgeDirFixture = 'Z:/proj/.forge'
   /** forgeDirs facts 消费切片替身（DirFactsClientFactory 同型——数据路注入 = 测试面） */
-  const makeDirFactsOf = (forgeDir: string | null): DirFactsClientFactory =>
-    (() => ({
+  const makeDirFactsOf =
+    (forgeDir: string | null): DirFactsClientFactory =>
+    () => ({
       facts: async () =>
         forgeDir === null
           ? []
           : [{ dirKey: 'forgeDir', dir: forgeDir, description: '' }],
-    })) as unknown as DirFactsClientFactory
+    })
   const makeSidebarRight = (): {
     readonly mirror: DockSidebarRightMirror
     readonly openResource: ReturnType<typeof vi.fn>
@@ -157,26 +158,28 @@ describe('官方渠道文档开出（2.8 openResource + 2.13 数据路 forgeDirs
   })
 
   it('生产默认值路径（2.13 零替身）：官方 gateway 面形状 forgeDirs.facts 为唯一数据源装配 → openResource 官方地址', async () => {
-    // 官方 gateway 真机装配形态（rpc.forge-face.test 同构）：namespaces Map + forgeDirs.service.facts
-    const namespaces = new Map([
-      [
-        'forgeDirs',
-        {
-          service: {
-            facts: () =>
-              Promise.resolve({
-                ok: true,
-                value: [
-                  { dirKey: 'forgeDir', dir: forgeDirFixture, description: '' },
-                ],
-              }),
-          },
-        },
-      ],
-    ])
-    installForgeRemoteFace(
-      () => ({ namespaces }) as unknown as ReturnType<typeof forgeRemoteFaceOf>,
-    )
+    // 官方 gateway 真机装配形态（rpc.forge-face.test 同构）：namespaces 容器（Map 形态以 callable get 同型替身）+ forgeDirs.service.facts
+    const namespaces: ForgeRemoteNamespaceFace = {
+      get: (ns: string) =>
+        ns === 'forgeDirs'
+          ? {
+              service: {
+                facts: () =>
+                  Promise.resolve({
+                    ok: true,
+                    value: [
+                      {
+                        dirKey: 'forgeDir',
+                        dir: forgeDirFixture,
+                        description: '',
+                      },
+                    ],
+                  }),
+              },
+            }
+          : undefined,
+    }
+    installForgeRemoteFace(() => ({ namespaces }))
     try {
       const { mirror, openResource } = makeSidebarRight()
       // 第三/第四参零注入——走缺省 forgeDirs Typert 真身（修前 = preloadRpcClientFactory，
@@ -195,20 +198,18 @@ describe('官方渠道文档开出（2.8 openResource + 2.13 数据路 forgeDirs
         ),
       )
     } finally {
-      delete (globalThis as Record<string, unknown>)[
-        FORGE_REMOTE_FACE_ANCHOR_KEY
-      ]
+      delete (globalThis as ForgePageAnchorScope)[FORGE_REMOTE_FACE_ANCHOR_KEY]
     }
   })
 
   it('数据路失败 → 可见错误不吞（2.13）：onError 文案含「文档开出失败」+ 失败原因；openResource 零调用', async () => {
     const { mirror, openResource } = makeSidebarRight()
     const onError = vi.fn()
-    const open = dockDocOpener(mirror, 'p1', onError, (() => ({
+    const open = dockDocOpener(mirror, 'p1', onError, () => ({
       facts: async () => {
         throw new Error('forgeDirs 通道不可达')
       },
-    })) as unknown as DirFactsClientFactory)
+    }))
     open!('a.md')
     await Promise.resolve()
     await Promise.resolve()
@@ -334,14 +335,20 @@ describe('结构钉（2.8 AC②）：project ui 源码零 DSWF_DOC_TAB_KIND 注�
   })
 })
 
+type RenderSlotCall = [
+  string,
+  Record<never, never> | undefined,
+  { readonly entryKey?: string } | undefined,
+]
+
 describe('ForgeOverviewSectionHost 项目台插槽节宿主（fix-7 knowledge-dir：keyed 子槽消费）', () => {
   const renderSlotFixture = (
     render: (key: string) => ReactNode,
   ): {
     readonly renderSlot: OverviewSectionSlots
-    readonly calls: unknown[]
+    readonly calls: RenderSlotCall[]
   } => {
-    const calls: unknown[] = []
+    const calls: RenderSlotCall[] = []
     const renderSlot: OverviewSectionSlots = (key, owner, opts) => {
       calls.push([key, owner, opts])
       return render(key)

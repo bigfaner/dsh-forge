@@ -96,18 +96,19 @@ export async function resolveSelfAnchor(
   }
 }
 
+interface ListSubscribeFace {
+  readonly subscribe?: (listener: () => void) => (() => void) | undefined
+}
+
 /** store 订阅缝（缺席/抛错 = undefined——快照源漂移期退挂载期单次解析） */
 function subscribeStore(
-  store: { readonly subscribe?: unknown } | undefined,
+  store: ListSubscribeFace | undefined,
   listener: () => void,
 ): (() => void) | undefined {
   const subscribe = store?.subscribe
-  if (typeof subscribe !== 'function') return undefined
+  if (subscribe === undefined) return undefined
   try {
-    return (subscribe as (l: () => void) => () => void).call(
-      store,
-      listener,
-    ) as (() => void) | undefined
+    return subscribe.call(store, listener)
   } catch {
     return undefined
   }

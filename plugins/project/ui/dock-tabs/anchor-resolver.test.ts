@@ -4,29 +4,34 @@
 //   ——非 git 注册项目主工作区，git 中心链恒 unattached 的补位径）；
 // ③ 双径皆未命中 = undefined（不误归组）。
 import { describe, expect, it } from 'vitest'
+import type { ProjectSummary } from '@dsh-forge/lib-api/dto/project'
 import {
   anchorProjectResolver,
   type ForgeRpcClient,
 } from './anchor-resolver.js'
+import { clientRpcFake } from '../worktree-picker/picker-rpc-fake.test.js'
 
-/** rpc 桩（worktree.resolve / projects.list 可注入） */
+/** rpc 桩（worktree.resolve / projects.list 可注入——clientRpcFake typed 底座） */
 function rpcStub(opts: {
   resolved?: Array<{ projectId?: string; path?: string }>
   resolveThrows?: Error
-  projects?: Array<{ id: string; wsPath: string; archived: boolean }>
-}): ForgeRpcClient {
-  return {
+  projects?: Array<{
+    id: string
+    workspaceId: string
+    name: string
+    wsPath: string
+    archived: boolean
+  }>
+}): () => ForgeRpcClient {
+  return clientRpcFake({
     worktree: {
-      resolve: async (q: { paths: readonly string[] }) => {
+      resolve: async () => {
         if (opts.resolveThrows !== undefined) throw opts.resolveThrows
-        void q
         return { resolved: opts.resolved ?? [] }
       },
     },
-    projects: {
-      list: async () => opts.projects ?? [],
-    },
-  } as unknown as ForgeRpcClient
+    projectsList: async () => (opts.projects ?? []) as ProjectSummary[],
+  })
 }
 
 const GIT_WS = 'C:\\proj\\repo'
@@ -36,27 +41,24 @@ describe('anchorProjectResolver（环3 归属裁决——git 径 + ledger 径）
   it('git 径命中即短路（树会话归属——零 ledger 调用）', async () => {
     let listed = false
     const resolve = anchorProjectResolver(
-      () =>
-        ({
-          worktree: {
-            resolve: async () => ({
-              resolved: [{ projectId: 'p-git', path: GIT_WS }],
-            }),
-          },
-          projects: {
-            list: async () => {
-              listed = true
-              return []
-            },
-          },
-        }) as unknown as ForgeRpcClient,
+      clientRpcFake({
+        worktree: {
+          resolve: async () => ({
+            resolved: [{ projectId: 'p-git', path: GIT_WS }],
+          }),
+        },
+        projectsList: async () => {
+          listed = true
+          return []
+        },
+      }),
     )
     await expect(resolve(GIT_WS)).resolves.toBe('p-git')
     expect(listed, '命中短路——ledger 不调').toBe(false)
   })
 
   it('git 径零行（非 git 注册项目）→ ledger wsPath canonical 匹配补位', async () => {
-    const resolve = anchorProjectResolver(() =>
+    const resolve = anchorProjectResolver(
       rpcStub({
         resolved: [],
         projects: [
@@ -69,7 +71,7 @@ describe('anchorProjectResolver（环3 归属裁决——git 径 + ledger 径）
   })
 
   it('canonical 匹配：斜杠向/尾分隔符/大小写差异归一（Windows 路径双形态）', async () => {
-    const resolve = anchorProjectResolver(() =>
+    const resolve = anchorProjectResolver(
       rpcStub({
         resolved: [],
         projects: [
@@ -85,7 +87,7 @@ describe('anchorProjectResolver（环3 归属裁决——git 径 + ledger 径）
   })
 
   it('resolve 抛错 → ledger 径兜底（fail-soft 不上抛）', async () => {
-    const resolve = anchorProjectResolver(() =>
+    const resolve = anchorProjectResolver(
       rpcStub({
         resolveThrows: new Error('boom'),
         projects: [{ id: 'p-fb', wsPath: PLAIN_WS, archived: false }],
@@ -95,7 +97,7 @@ describe('anchorProjectResolver（环3 归属裁决——git 径 + ledger 径）
   })
 
   it('双径皆未命中 = undefined（不误归组）', async () => {
-    const resolve = anchorProjectResolver(() =>
+    const resolve = anchorProjectResolver(
       rpcStub({ resolved: [], projects: [] }),
     )
     await expect(resolve(PLAIN_WS)).resolves.toBeUndefined()

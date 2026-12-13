@@ -164,7 +164,7 @@ export function dockDocOpener(
       sidebarRight.openResource(
         forgeDocFileAddress(sessionId, forgeDir, docRel),
       )
-    })().catch((error: unknown) => {
+    })().catch((error) => {
       const reason = error instanceof Error ? error.message : String(error)
       console.warn(
         `[dsh-forge/project] 文档开出失败（projectId=${projectId}）`,
@@ -493,10 +493,10 @@ export const OVERVIEW_SECTIONS_CHILDREN: Record<
   [KEYED_SECTION_M2_KNOWLEDGE_DIR_SLOT]: { kind: 'keyed', scope: 'root' },
 }
 
-/** 官方 renderSlot 消费窄面（PropsRenderSlots 非 chain 键签名——结构同型镜像）。 */
+/** 官方 renderSlot 消费窄面（PropsRenderSlots 非 chain 键签名——结构同型镜像；owner share 零字段读） */
 export type OverviewSectionSlots = (
   key: string,
-  owner?: Record<string, unknown>,
+  owner?: Record<never, never>,
   opts?: { readonly entryKey?: string },
 ) => ReactNode
 

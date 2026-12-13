@@ -4,6 +4,7 @@
 // taskDetail 挂接双源卡 → 执行会话 + 库侧权威父，fail-soft）。
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionTaskLinkCard } from '@dsh-forge/lib-api/dto/forge'
+import type { ForgeRpcClient } from './rpc-channels.js'
 import {
   fetchWorkerSession,
   parentSessionOf,
@@ -87,7 +88,10 @@ describe('fetchWorkerSession 纯异步面（taskDetail 挂接面 → worker + �
       },
     }
     await expect(
-      fetchWorkerSession(client as never, { projectId: 'p-1', taskId: 't-1' }),
+      fetchWorkerSession(client as ForgeRpcClient, {
+        projectId: 'p-1',
+        taskId: 't-1',
+      }),
     ).resolves.toEqual({
       worker: 'w-1',
       parent: 'd-1',
@@ -102,7 +106,10 @@ describe('fetchWorkerSession 纯异步面（taskDetail 挂接面 → worker + �
       },
     }
     await expect(
-      fetchWorkerSession(client as never, { projectId: 'p-1', taskId: 't-x' }),
+      fetchWorkerSession(client as ForgeRpcClient, {
+        projectId: 'p-1',
+        taskId: 't-x',
+      }),
     ).resolves.toEqual({
       worker: null,
       parent: undefined,
