@@ -1,0 +1,57 @@
+// 工具执行面夹具：官方 Session/Agent/ToolRunContext 真类型构造与注册工具提取。
+import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import type { SessionHeader } from '@deepseek-ai/dsh-session/types'
+import type { Agent } from '@deepseek-ai/dsh-agent'
+import type { ToolCallId } from '@deepseek-ai/dsh-llm'
+import type {
+  ToolDefinition,
+  ToolExecutionToken,
+  ToolRunContext,
+} from '@deepseek-ai/dsh-tools'
+
+export type ToolExecAgentFace = Pick<Agent, 'id' | 'session'>
+
+export type RegisteredToolByName = Map<string, ToolDefinition>
+
+export function createExecSession(
+  id: string,
+  header?: Omit<SessionHeader, 'id'>,
+): Session {
+  return Session.create(SessionId(id), [], { id: SessionId(id), ...header })
+}
+
+export function toolExecFace(input: {
+  readonly agent: ToolExecAgentFace
+  readonly signal?: AbortSignal
+}): ToolRunContext {
+  const callId = 'support-exec-call' as ToolCallId
+  return {
+    callId,
+    rootCallId: callId,
+    name: 'support-exec',
+    arguments: {},
+    token: Symbol('support-exec-token') as ToolExecutionToken,
+    signal: input.signal ?? new AbortController().signal,
+    agent: input.agent as Agent,
+    deferContext: () => {},
+    concludeTurn: () => {},
+  }
+}
+
+export function execOf(cwd: string): ToolRunContext {
+  return toolExecFace({
+    agent: {
+      id: SessionId('support-agent'),
+      session: createExecSession('s1', { cwd }),
+    },
+  })
+}
+
+export function findToolByName(
+  tools: readonly ToolDefinition[],
+  name: string,
+): ToolDefinition {
+  const tool = tools.find((t) => t.name === name)
+  if (tool === undefined) throw new Error(`tool not registered: ${name}`)
+  return tool
+}
