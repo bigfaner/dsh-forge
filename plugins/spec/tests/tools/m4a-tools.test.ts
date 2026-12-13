@@ -19,7 +19,7 @@ import {
   FORGE_SPEC_TOOL_NAMES,
   type SpecTools,
 } from '../../host/tools/index.js'
-import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
+import type { ToolRunContext, JsonSchemaNode } from '@deepseek-ai/dsh-tools'
 import type {
   AcMatchRow,
   AcSettlementsFace,
@@ -111,9 +111,7 @@ describe('AC-2 入参纪律（工具面零 projectKey / 零 actor——22 员全
       expect(definitions).toHaveLength(22)
       expect(definitions.map((d) => d.name)).toEqual([...FORGE_SPEC_TOOL_NAMES])
       for (const def of definitions) {
-        const keys = Object.keys(
-          (def.parameters.properties ?? {}) as Record<string, unknown>,
-        )
+        const keys = Object.keys(def.parameters.properties ?? {})
         expect(
           keys.filter(
             (k) => k === 'projectKey' || k === 'project_key' || k === 'actor',
@@ -260,8 +258,12 @@ describe('Roadmap/Milestone 族（薄封装 Happy 面 + 互斥锚 + include 封�
         execOf(),
       )) as {
         roadmap: { slug: string }
-        milestones: unknown[]
-        achievement?: unknown
+        milestones: readonly { id: string; seq: number }[]
+        achievement?: {
+          completed: boolean
+          perMilestone: readonly { milestoneId: string }[]
+          warns: readonly string[]
+        }
       }
       expect(basic.roadmap.slug).toBe('rm')
       expect(basic.milestones).toHaveLength(1)
@@ -272,8 +274,8 @@ describe('Roadmap/Milestone 族（薄封装 Happy 面 + 互斥锚 + include 封�
       )) as {
         achievement: {
           completed: boolean
-          perMilestone: unknown[]
-          warns: unknown[]
+          perMilestone: readonly { milestoneId: string }[]
+          warns: readonly string[]
         }
       }
       expect(expanded.achievement.completed).toBe(false)
@@ -300,7 +302,12 @@ describe('Roadmap/Milestone 族（薄封装 Happy 面 + 互斥锚 + include 封�
           ac_json: [{ criterion: '模块 AC', address: 'ghost' }],
         },
         execOf(),
-      )) as { milestone: { id: string; acJson: unknown[] } }
+      )) as {
+        milestone: {
+          id: string
+          acJson: { criterion: string; address?: string }[]
+        }
+      }
       void m
       const res = (await h.tools.queryMilestone.execute(
         {
@@ -352,7 +359,7 @@ describe('Roadmap/Milestone 族（薄封装 Happy 面 + 互斥锚 + include 封�
           to: 'in_progress',
         },
         execOf(),
-      )) as { milestone: { milestoneStatus: string }; edgeWrites: unknown[] }
+      )) as { milestone: { milestoneStatus: string } }
       expect(trans.milestone.milestoneStatus).toBe('in_progress')
       // roadmap 尚 in_progress → awaiting_acceptance→completed human-only 边不可直达（跳级拒）
       const illegal = (await h.tools.transitionRoadmap.execute(
@@ -839,13 +846,17 @@ describe('spec_stats（诊断——零新落库面）', () => {
   it('bug cba70b03：返回值键集与成功支 schema 白名单双向相等（additionalProperties:false 下多一键即宿主 oneOf 校验整体拒绝）', async () => {
     const h = harness()
     try {
-      const value = (await h.tools.specStats.execute({}, execOf())) as Record<
-        string,
-        unknown
-      >
+      const value = (await h.tools.specStats.execute({}, execOf())) as {
+        projectKey: string
+        specCount: number
+        goalCount: number
+        acCount: number
+        goalStatusCounts: Record<string, number>
+        projectionStateCounts: Record<string, number>
+      }
       const success = (
         h.tools.specStats.output.schema as {
-          oneOf: [{ properties: Record<string, unknown> }]
+          oneOf: [{ properties: Record<string, JsonSchemaNode> }]
         }
       ).oneOf[0]
       const allowed = Object.keys(success.properties)

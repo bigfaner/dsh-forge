@@ -12,19 +12,28 @@
 // 官方形状以结构替身复刻（字面量锚定官方源码行），不引官方运行时包——插件零官方
 // 运行时依赖边界（AGENTS 1.3）不受测试影响。
 import { describe, expect, it } from 'vitest'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import {
   createExitSpecTool,
   type ExitSpecDeps,
 } from '../../host/tools/exit-spec.js'
-import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import type { ForgeSpecState } from '../../host/collab/projection.js'
 import {
   isAskCancelled,
   PendingSpecIntents,
+  type AskFailureCause,
 } from '../../host/collab/pending.js'
 import type { SpecAskFace } from '../../host/faces.js'
+import { sessionOf, toolExecFace } from '../support/index.js'
 
 const ACTIVE: ForgeSpecState = { active: true, slug: 'demo-spec' }
+
+interface ExitSpecOutcome {
+  readonly ok: boolean
+  readonly active: boolean
+  readonly exited: boolean
+  readonly notice?: string
+}
 
 /**
  * 官方 UserQuestionError 结构替身（锚定 @deepseek-ai/dsh-user-questions lib/index.js:430-437：
@@ -46,11 +55,12 @@ const OFFICIAL_ABORT_CODE = 'ASK_ABORTED'
 
 /** 组合根：协作态投影 + ask 按 opts.rejects 拒绝 + diag 收集缝 + 可去 concludeTurn 的 exec */
 function assemble(
-  opts: { rejects: unknown; withConcludeTurn?: boolean } = {
-    rejects: undefined,
-  },
+  opts: {
+    rejects?: AskFailureCause
+    withConcludeTurn?: boolean
+  } = {},
 ) {
-  const session: object = {}
+  const session = sessionOf()
   const appended: { type: string; data: ForgeSpecState }[] = []
   const concludeTurnCalls: number[] = []
   const diagCalls: { line: string; level?: string }[] = []
@@ -68,19 +78,21 @@ function assemble(
     diag: (line, level) => diagCalls.push({ line, level }),
   }
   const tool = createExitSpecTool(deps)
-  const exec = {
-    agent: { session: session as never },
-    ...(opts.withConcludeTurn === false
-      ? {}
-      : { concludeTurn: () => concludeTurnCalls.push(1) }),
-  } as unknown as ToolRunContext
+  const exec = toolExecFace({
+    agent: { id: SessionId('exit-cancel-agent'), session },
+  })
+  if (opts.withConcludeTurn !== false)
+    exec.concludeTurn = () => {
+      concludeTurnCalls.push(1)
+    }
+  else delete (exec as { concludeTurn?: () => void }).concludeTurn
   return {
     tool,
     exec,
     appended,
     concludeTurnCalls,
     diagCalls,
-    run: () => tool.execute({}, exec) as Promise<unknown>,
+    run: () => tool.execute({}, exec) as Promise<ExitSpecOutcome>,
   }
 }
 

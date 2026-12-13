@@ -5,6 +5,9 @@
 // 单元级：specs 服务与协作缝全部以进程内替身注入，替身仅在测试侧组合根装配。
 import { describe, expect, it } from 'vitest'
 import { needsDesignStage } from '@dsh-forge/lib-api/delivery-tiers'
+import type { JsonSchemaNode } from '@deepseek-ai/dsh-tools'
+import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
+import type { AskUserQuestionAnswer } from '@deepseek-ai/dsh-user-questions'
 import { createTransitionSpecTool } from '../../host/tools/transition-spec.js'
 import type { SpecRow, SpecStatus } from '../../host/db/row-types.js'
 import {
@@ -13,106 +16,65 @@ import {
 } from '../../host/collab/projection.js'
 import {
   PendingSpecIntents,
-  type SpecIntentDeps,
+  type AskFailureCause,
 } from '../../host/collab/pending.js'
-import type { SpecAskFace, SpecAskQuestion } from '../../host/faces.js'
-import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
+import type { ForgeSpecsService } from '../../host/domain/specs/service.js'
+import type { SpecAskFace } from '../../host/faces.js'
 import {
   AskCancelledStub,
   REVIEW_AUTO_ANSWER,
   TRANSITION_AGREE_LABEL,
+  execOf,
+  makeAskQueueFace,
   makeTransitionSpecFixture,
-} from './exit-spec.test.js'
+  makeTransitionSpecsStub,
+  transitionRowOf,
+  type TransitionRunArgs,
+  type TransitionSpecOutcome,
+} from '../support/index.js'
 
 const CWD = 'Z:\\probe\\project'
 
-/** 目标行替身（draft 流转到 awaiting_approval 的两端各一行） */
-function rowOf(status: SpecStatus): SpecRow {
-  return {
-    id: 'row-1',
-    slug: 'probe',
-    title: '探针',
-    specStatus: status,
-    tiers: [],
-    projectKey: 'pk',
-    createdAt: '2026-01-01T00:00:00Z',
-    updatedAt: '2026-01-01T00:00:00Z',
-  }
-}
-
-/** specs 服务替身：getSpec 返回 draft 行，transitionSpec 落到目标状态并记录调用 */
-function makeSpecsService(to: SpecStatus) {
-  const calls: { slug: string; to: SpecStatus }[] = []
-  return {
-    calls,
-    getSpec() {
-      return { spec: rowOf('draft') }
-    },
-    transitionSpec(i: { slug: string; to: SpecStatus }) {
-      calls.push({ slug: i.slug, to: i.to })
-      return rowOf(to)
-    },
-  }
-}
-
-/** 提问通道替身：只记录提问次数——非协作路径断言「零提问」的靶 */
-function makeAskFace() {
-  const asked: unknown[] = []
-  const face: SpecAskFace = {
-    ask: async (request: unknown) => {
-      asked.push(request)
-      throw new Error('非协作路径不应发起提问')
-    },
-  }
-  return { face, asked }
-}
-
 /** 协作缝替身：投影折叠态恒为非协作（pending 单槽空 + loggedOf 返回初始态） */
 function inactiveCollabDeps(ask: SpecAskFace) {
-  const pending: PendingSpecIntents = {
-    get: () => undefined,
-  } as unknown as PendingSpecIntents
   return {
-    pending,
+    pending: new PendingSpecIntents(),
     loggedOf: () => initForgeSpecState(),
     askOf: () => ask,
   }
 }
 
-function makeExec(): ToolRunContext {
-  return { agent: { session: { header: { cwd: CWD } } } }
-}
-
 describe('transition_spec 非协作路径零差异', () => {
   it('未处于协作状态且未声明 user_granted：不发起任何提问，流转成功', async () => {
-    const ask = makeAskFace()
-    const specs = makeSpecsService('awaiting_approval')
+    const ask = makeAskQueueFace()
+    const specs = makeTransitionSpecsStub('draft')
     const tool = createTransitionSpecTool({
-      specs: specs as never,
+      specs: specs.specs as ForgeSpecsService,
       collab: inactiveCollabDeps(ask.face),
     })
 
     const result = (await tool.execute(
       { slug: 'probe', to: 'awaiting_approval' },
-      makeExec(),
-    )) as { spec: SpecRow }
+      execOf(CWD),
+    )) as TransitionSpecOutcome
 
-    expect(ask.asked.length).toBe(0)
+    expect(ask.calls.length).toBe(0)
     expect(specs.calls).toEqual([{ slug: 'probe', to: 'awaiting_approval' }])
     expect(result.spec.specStatus).toBe('awaiting_approval')
   })
 
   it('回执文本钉住字面量「Spec <slug>：从「A」流转到「B」」，且不出现 next', async () => {
-    const ask = makeAskFace()
+    const ask = makeAskQueueFace()
+    const specs = makeTransitionSpecsStub('draft')
     const tool = createTransitionSpecTool({
-      specs: makeSpecsService('awaiting_approval') as never,
+      specs: specs.specs as ForgeSpecsService,
       collab: inactiveCollabDeps(ask.face),
     })
 
     const result = (await tool.execute(
       { slug: 'probe', to: 'awaiting_approval' },
-      makeExec(),
-    )) as { spec: SpecRow }
+      execOf(CWD),
+    )) as TransitionSpecOutcome
     const [block] = tool.output.render({}, result)
 
     expect(block?.text).toContain(
@@ -122,36 +84,37 @@ describe('transition_spec 非协作路径零差异', () => {
   })
 
   it('成功输出的键集合恰为 spec + from_status（零 next 键）', async () => {
-    const ask = makeAskFace()
+    const ask = makeAskQueueFace()
+    const specs = makeTransitionSpecsStub('draft')
     const tool = createTransitionSpecTool({
-      specs: makeSpecsService('approved') as never,
+      specs: specs.specs as ForgeSpecsService,
       collab: inactiveCollabDeps(ask.face),
     })
 
     const result = (await tool.execute(
       { slug: 'probe', to: 'approved' },
-      makeExec(),
-    )) as Record<string, unknown>
+      execOf(CWD),
+    )) as TransitionSpecOutcome
 
     expect(Object.keys(result).sort()).toEqual(['from_status', 'spec'])
     expect(result.from_status).toBe('draft') // 流转前状态取自 getSpec 快照行
   })
 
   it('会话上下文缺席：拒绝，码为 ERR_SPEC_SESSION_ABSENT', async () => {
-    const ask = makeAskFace()
-    const specs = makeSpecsService('awaiting_approval')
+    const ask = makeAskQueueFace()
+    const specs = makeTransitionSpecsStub('draft')
     const tool = createTransitionSpecTool({
-      specs: specs as never,
+      specs: specs.specs as ForgeSpecsService,
       collab: inactiveCollabDeps(ask.face),
     })
 
     const cause = await tool
       .execute({ slug: 'probe', to: 'awaiting_approval' }, {} as ToolRunContext)
-      .catch((e: unknown) => e)
+      .catch((e) => e)
 
     expect(cause).toBeInstanceOf(Error)
     expect((cause as Error).message).toContain('ERR_SPEC_SESSION_ABSENT')
-    expect(ask.asked.length).toBe(0)
+    expect(ask.calls.length).toBe(0)
     expect(specs.calls).toEqual([]) // 拒绝前置——零流转副作用
   })
 })
@@ -173,17 +136,6 @@ import {
   REVIEW_DISPATCH_QUESTION_TEMPLATE,
   stageHintOf,
 } from '../../host/collab/stage-questions.js'
-import type { TransitionSpecCollabDeps } from '../../host/tools/transition-spec.js'
-
-/** 送审阶段问题自动应答（范围 auto——确认同意后第二次提问的回放项；文案为现行题面第一项） */
-const REVIEW_AUTO_ANSWER = {
-  answers: [
-    {
-      id: REVIEW_DISPATCH_QUESTION_ID,
-      selected: [REVIEW_DISPATCH_OPTIONS.AUTO],
-    },
-  ],
-}
 
 /** 批准阶段问题自动应答（范围 auto——确认同意后第二次提问的回放项） */
 const DESIGN_AUTO_ANSWER = {
@@ -218,10 +170,10 @@ describe('transition_spec 阶段问题的发起条件', () => {
         REVIEW_AUTO_ANSWER,
       ],
     })
-    const result = (await f.run({
+    const result = await f.run({
       slug: 'probe',
       to: 'awaiting_approval',
-    })) as { next: unknown }
+    })
 
     expect(f.askCalls).toHaveLength(2) // 第一次流转确认 + 第二次阶段问题
     // 题干常量区分：第二次提问 = 送审阶段问题（是否派专家评审）
@@ -251,9 +203,7 @@ describe('transition_spec 阶段问题的发起条件', () => {
         DESIGN_AUTO_ANSWER,
       ],
     })
-    const result = (await f.run({ slug: 'probe', to: 'approved' })) as {
-      next: unknown
-    }
+    const result = await f.run({ slug: 'probe', to: 'approved' })
 
     expect(f.askCalls).toHaveLength(2)
     // 题干常量区分：第二次提问 = 批准阶段问题（是否做设计）
@@ -273,11 +223,11 @@ describe('transition_spec 阶段问题的发起条件', () => {
       from: 'awaiting_approval',
       answers: [DESIGN_AUTO_ANSWER],
     })
-    const result = (await f.run({
+    const result = await f.run({
       slug: 'probe',
       to: 'approved',
       user_granted: true,
-    })) as { next: unknown }
+    })
 
     expect(f.askCalls).toHaveLength(1) // 仅阶段问题，无流转确认
     expect(f.askCalls[0]?.questions[0]?.id).toBe(DESIGN_PROCEED_QUESTION_ID)
@@ -302,10 +252,10 @@ describe('transition_spec 阶段问题的发起条件', () => {
 /** 确认分支表驱动行 */
 interface ConfirmRow {
   name: string
-  args: Record<string, unknown>
+  args: TransitionRunArgs
   /** ask 预置应答队列（缺省 = 确认同意 + 送审 auto） */
-  answers?: readonly unknown[]
-  askRejects?: unknown
+  answers?: readonly AskUserQuestionAnswer[]
+  askRejects?: AskFailureCause
   withConcludeTurn?: boolean
   expectAsk: number
   /** 期望拒绝的错误码（设置 = 该行断言 rejects.toThrow） */
@@ -406,10 +356,10 @@ describe('transition_spec 流转确认（表驱动）', () => {
     const expectNotTransitioned = async (
       f: ReturnType<typeof makeTransitionSpecFixture>,
     ) => {
-      const result = (await f.run({
+      const result = await f.run({
         slug: 'probe',
         to: 'awaiting_approval',
-      })) as StageOutcome
+      })
       expect(f.askCalls).toHaveLength(1)
       expect(f.specs.calls).toEqual([])
       expect(result.spec.specStatus).toBe('draft')
@@ -471,10 +421,10 @@ describe('transition_spec 流转确认（表驱动）', () => {
 
   it('AC3 取消路径回读不变行：输出为流转前快照（next: null）且零流转副作用', async () => {
     const f = makeTransitionSpecFixture({ askRejects: new AskCancelledStub() })
-    const result = (await f.run({
+    const result = await f.run({
       slug: 'probe',
       to: 'awaiting_approval',
-    })) as { spec: SpecRow; next: unknown }
+    })
     expect(result.next).toBeNull()
     expect(result.spec.specStatus).toBe('draft') // 流转前快照，未落目标状态
     expect(f.specs.calls).toEqual([])
@@ -523,13 +473,6 @@ const REVIEW_MAPPING_ROWS: readonly {
   },
 ]
 
-/** 阶段问询结果读取面：流转前快照行 + next + notice。 */
-interface StageOutcome {
-  spec: SpecRow
-  next: unknown
-  notice?: string
-}
-
 describe('transition_spec 阶段问询未作答（bug 14031719 + spec-stage-handoff 应答归属表）', () => {
   const UNANSWERED = {
     answers: [{ id: REVIEW_DISPATCH_QUESTION_ID, selected: [] }],
@@ -545,11 +488,11 @@ describe('transition_spec 阶段问询未作答（bug 14031719 + spec-stage-hand
       from: 'draft',
       answers: [UNANSWERED],
     })
-    const result = (await f.run({
+    const result = await f.run({
       slug: 'probe',
       to: 'awaiting_approval',
       user_granted: true,
-    })) as StageOutcome
+    })
     expect(result.next).toBeNull()
     expect(result.spec.specStatus).toBe('draft')
     expect(result.notice).toContain('单选')
@@ -570,10 +513,10 @@ describe('transition_spec 阶段问询未作答（bug 14031719 + spec-stage-hand
         { answers: [{ id: DESIGN_PROCEED_QUESTION_ID, selected: [] }] },
       ],
     })
-    const result = (await f.run({
+    const result = await f.run({
       slug: 'probe',
       to: 'approved',
-    })) as StageOutcome
+    })
     expect(result.next).toBeNull()
     expect(f.specs.calls).toEqual([])
     expect(f.concludeTurnCalls).toHaveLength(1)
@@ -581,11 +524,11 @@ describe('transition_spec 阶段问询未作答（bug 14031719 + spec-stage-hand
 
   it('单选题只有文字（送审）：spec 不流转，不追问第二题', async () => {
     const f = makeTransitionSpecFixture({ from: 'draft', answers: [TEXT_ONLY] })
-    const result = (await f.run({
+    const result = await f.run({
       slug: 'probe',
       to: 'awaiting_approval',
       user_granted: true,
-    })) as StageOutcome
+    })
 
     expect(f.specs.calls).toEqual([])
     expect(result.spec.specStatus).toBe('draft')
@@ -595,11 +538,11 @@ describe('transition_spec 阶段问询未作答（bug 14031719 + spec-stage-hand
 
   it('单选题只有文字（送审）：用户原话回传在工具返回的 notice 中，回执文本含原话', async () => {
     const f = makeTransitionSpecFixture({ from: 'draft', answers: [TEXT_ONLY] })
-    const result = (await f.run({
+    const result = await f.run({
       slug: 'probe',
       to: 'awaiting_approval',
       user_granted: true,
-    })) as StageOutcome
+    })
 
     expect(result.notice).toContain(USER_TEXT)
     const [block] = f.tool.output.render({}, result)
@@ -619,10 +562,10 @@ describe('transition_spec 阶段问询未作答（bug 14031719 + spec-stage-hand
         },
       ],
     })
-    const result = (await f.run({
+    const result = await f.run({
       slug: 'probe',
       to: 'approved',
-    })) as StageOutcome
+    })
 
     expect(f.specs.calls).toEqual([])
     expect(result.next).toBeNull()
@@ -640,7 +583,7 @@ describe('transition_spec 阶段问询未作答（bug 14031719 + spec-stage-hand
 function reviewWithDimensionsAnswer(dimensionsAnswer: {
   selected?: string[]
   custom?: string
-}): readonly unknown[] {
+}): readonly AskUserQuestionAnswer[] {
   return [
     CONFIRM_AGREED,
     {
@@ -661,10 +604,10 @@ describe('transition_spec 多选阶段问询的应答归属', () => {
       from: 'draft',
       answers: reviewWithDimensionsAnswer({ selected: [], custom: USER_TEXT }),
     })
-    const result = (await f.run({
+    const result = await f.run({
       slug: 'probe',
       to: 'awaiting_approval',
-    })) as StageOutcome
+    })
 
     expect(f.specs.calls).toEqual([{ slug: 'probe', to: 'awaiting_approval' }])
     expect(result.spec.specStatus).toBe('awaiting_approval')
@@ -675,17 +618,17 @@ describe('transition_spec 多选阶段问询的应答归属', () => {
       from: 'draft',
       answers: reviewWithDimensionsAnswer({ selected: [], custom: USER_TEXT }),
     })
-    const result = (await f.run({
+    const result = await f.run({
       slug: 'probe',
       to: 'awaiting_approval',
-    })) as StageOutcome
+    })
 
     expect(result.next).toEqual({
       action: 'dispatch-review-focused',
       hint: stageHintOf('dispatch-review-focused'),
       note: USER_TEXT,
     })
-    expect(Object.keys(result.next as object).sort()).toEqual([
+    expect(Object.keys(result.next ?? {}).sort()).toEqual([
       'action',
       'hint',
       'note',
@@ -700,10 +643,10 @@ describe('transition_spec 多选阶段问询的应答归属', () => {
         custom: USER_TEXT,
       }),
     })
-    const result = (await f.run({
+    const result = await f.run({
       slug: 'probe',
       to: 'awaiting_approval',
-    })) as StageOutcome
+    })
 
     const dimensions = ['architecture-and-design', 'testability']
     expect(result.next).toEqual({
@@ -720,10 +663,10 @@ describe('transition_spec 多选阶段问询的应答归属', () => {
       from: 'draft',
       answers: reviewWithDimensionsAnswer({ selected: [] }),
     })
-    const result = (await f.run({
+    const result = await f.run({
       slug: 'probe',
       to: 'awaiting_approval',
-    })) as StageOutcome
+    })
 
     expect(f.specs.calls).toEqual([])
     expect(result.spec.specStatus).toBe('draft')
@@ -735,7 +678,7 @@ describe('transition_spec 多选阶段问询的应答归属', () => {
 describe('transition_spec 送审作答 → next.action 映射（表驱动，三行）', () => {
   for (const row of REVIEW_MAPPING_ROWS) {
     it(row.name, async () => {
-      const answers: unknown[] = [
+      const answers: AskUserQuestionAnswer[] = [
         {
           answers: [
             {
@@ -765,10 +708,10 @@ describe('transition_spec 送审作答 → next.action 映射（表驱动，三�
         })
       }
       const f = makeTransitionSpecFixture({ from: 'draft', answers })
-      const result = (await f.run({
+      const result = await f.run({
         slug: 'probe',
         to: 'awaiting_approval',
-      })) as { next: unknown }
+      })
 
       const next = result.next as { action: string; hint: string }
       expect(next).toMatchObject(row.expected)
@@ -829,9 +772,7 @@ describe('transition_spec 批准作答 → next.action 映射（表驱动，三�
           },
         ],
       })
-      const result = (await f.run({ slug: 'probe', to: 'approved' })) as {
-        next: unknown
-      }
+      const result = await f.run({ slug: 'probe', to: 'approved' })
 
       const next = result.next as { action: string; hint: string }
       expect(next).toMatchObject(row.expected)
@@ -846,63 +787,13 @@ describe('transition_spec 批准作答 → next.action 映射（表驱动，三�
 })
 
 // ── tier 文案变体（3.2）：推荐项文案由 specInfoOf 的 tierNeedsDesignStage（lib needsDesignStage
-// 语义：tiers 含 ui / public-api / internal-api 任一）决定，取值映射不变 ──
-
-/**
- * tier 变体局部夹具：与共享夹具 makeTransitionSpecFixture 同构，但支持注入 specInfoOf
- * （共享夹具不含该缝，且不在本任务改动范围内——替身仅在测试侧组合根装配）。
- */
-function makeTierStageFixture(
-  opts: {
-    specInfo?: { title: string; tierNeedsDesignStage: boolean }
-    answers?: readonly unknown[]
-  } = {},
-) {
-  const askCalls: { questions: readonly SpecAskQuestion[] }[] = []
-  const answerQueue = [...(opts.answers ?? [])]
-  const calls: { slug: string; to: SpecStatus }[] = []
-  const collab: TransitionSpecCollabDeps = {
-    pending: { get: () => undefined } as unknown as PendingSpecIntents,
-    loggedOf: () => ({ active: true, slug: 'probe' }),
-    askOf: () =>
-      ({
-        ask: async (request: { questions: readonly SpecAskQuestion[] }) => {
-          askCalls.push({ questions: request.questions })
-          const answer = answerQueue.shift()
-          if (answer === undefined)
-            throw new Error(
-              `ask 桩无预置应答（第 ${String(askCalls.length)} 次提问）`,
-            )
-          return answer
-        },
-      }) satisfies SpecAskFace,
-    ...(opts.specInfo !== undefined ? { specInfoOf: () => opts.specInfo } : {}),
-  }
-  const specs = {
-    calls,
-    getSpec() {
-      return { spec: rowOf('awaiting_approval') }
-    },
-    transitionSpec(i: { slug: string; to: SpecStatus }) {
-      calls.push({ slug: i.slug, to: i.to })
-      return rowOf(i.to)
-    },
-  }
-  const tool = createTransitionSpecTool({ specs: specs as never, collab })
-  const exec = {
-    agent: { session: { header: { cwd: CWD } } },
-  } as unknown as ToolRunContext
-  return {
-    tool,
-    askCalls,
-    run: (args: unknown) => tool.execute(args, exec) as Promise<unknown>,
-  }
-}
+// 语义：tiers 含 ui / public-api / internal-api 任一）决定，取值映射不变（specInfoOf 缝由
+// 共享夹具 makeTransitionSpecFixture 注入）──
 
 function designStageAnswers(
   firstSelected: readonly string[],
   custom?: string,
-): readonly unknown[] {
+): readonly AskUserQuestionAnswer[] {
   return [
     {
       answers: [
@@ -926,13 +817,12 @@ function designStageAnswers(
 
 describe('transition_spec 批准阶段问题的 tier 无关性（文案恒定，取值映射不随 tier 变化）', () => {
   it('tierNeedsDesignStage 为真（含 ui / public-api / internal-api 任一）：推荐项文案为固定第一项，取值 proceed=true scope=auto', async () => {
-    const f = makeTierStageFixture({
-      specInfo: { title: '探针', tierNeedsDesignStage: true },
+    const f = makeTransitionSpecFixture({
+      from: 'awaiting_approval',
+      specInfoOf: () => ({ title: '探针', tierNeedsDesignStage: true }),
       answers: designStageAnswers([DESIGN_PROCEED_OPTIONS.AUTO]),
     })
-    const result = (await f.run({ slug: 'probe', to: 'approved' })) as {
-      next: unknown
-    }
+    const result = await f.run({ slug: 'probe', to: 'approved' })
 
     expect(f.askCalls[1]?.questions[0]?.options.map((o) => o.label)).toEqual([
       DESIGN_PROCEED_OPTIONS.AUTO,
@@ -946,13 +836,12 @@ describe('transition_spec 批准阶段问题的 tier 无关性（文案恒定，
   })
 
   it('tierNeedsDesignStage 为假：题面与取值同上', async () => {
-    const f = makeTierStageFixture({
-      specInfo: { title: '探针', tierNeedsDesignStage: false },
+    const f = makeTransitionSpecFixture({
+      from: 'awaiting_approval',
+      specInfoOf: () => ({ title: '探针', tierNeedsDesignStage: false }),
       answers: designStageAnswers([DESIGN_PROCEED_OPTIONS.AUTO]),
     })
-    const result = (await f.run({ slug: 'probe', to: 'approved' })) as {
-      next: unknown
-    }
+    const result = await f.run({ slug: 'probe', to: 'approved' })
 
     expect(f.askCalls[1]?.questions[0]?.options.map((o) => o.label)).toEqual([
       DESIGN_PROCEED_OPTIONS.AUTO,
@@ -966,12 +855,11 @@ describe('transition_spec 批准阶段问题的 tier 无关性（文案恒定，
   })
 
   it('specInfoOf 缺席：题面与取值同上，题干标题回退锚 slug', async () => {
-    const f = makeTierStageFixture({
+    const f = makeTransitionSpecFixture({
+      from: 'awaiting_approval',
       answers: designStageAnswers([DESIGN_PROCEED_OPTIONS.AUTO]),
     })
-    const result = (await f.run({ slug: 'probe', to: 'approved' })) as {
-      next: unknown
-    }
+    const result = await f.run({ slug: 'probe', to: 'approved' })
 
     expect(f.askCalls[1]?.questions[0]?.question).toBe(
       fillSpecTitle(DESIGN_PROCEED_QUESTION_TEMPLATE, 'probe'),
@@ -992,16 +880,15 @@ describe('transition_spec 批准阶段的档位分叉（needsDesignStage 换算�
 
   for (const tier of DESIGN_TIERS) {
     it(`tiers 含 ${tier}：分叉成立，设计阶段问询触发（确认后第二问为批准问）`, async () => {
-      const f = makeTierStageFixture({
-        specInfo: {
+      const f = makeTransitionSpecFixture({
+        from: 'awaiting_approval',
+        specInfoOf: () => ({
           title: '探针',
           tierNeedsDesignStage: needsDesignStage([tier]),
-        },
+        }),
         answers: designStageAnswers([DESIGN_PROCEED_OPTIONS.AUTO]),
       })
-      const result = (await f.run({ slug: 'probe', to: 'approved' })) as {
-        next: unknown
-      }
+      const result = await f.run({ slug: 'probe', to: 'approved' })
 
       expect(needsDesignStage([tier])).toBe(true)
       expect(f.askCalls).toHaveLength(2) // 流转确认 + 设计阶段问询
@@ -1061,10 +948,7 @@ describe('transition_spec 驳回与退回流转不发起阶段问题', () => {
           },
         ],
       })
-      const result = (await f.run({ slug: 'probe', to: row.to })) as {
-        spec: SpecRow
-        next: unknown
-      }
+      const result = await f.run({ slug: 'probe', to: row.to })
 
       expect(f.askCalls).toHaveLength(1) // 仅流转确认，零阶段问题
       expect(f.specs.calls).toEqual([{ slug: 'probe', to: row.to }])
@@ -1074,11 +958,11 @@ describe('transition_spec 驳回与退回流转不发起阶段问题', () => {
 
     it(`${row.name}：声明 user_granted 零提问，next 仍为 null`, async () => {
       const f = makeTransitionSpecFixture({ from: row.from })
-      const result = (await f.run({
+      const result = await f.run({
         slug: 'probe',
         to: row.to,
         user_granted: true,
-      })) as { next: unknown }
+      })
 
       expect(f.askCalls).toHaveLength(0)
       expect(f.specs.calls).toEqual([{ slug: 'probe', to: row.to }])
@@ -1087,63 +971,9 @@ describe('transition_spec 驳回与退回流转不发起阶段问题', () => {
   }
 })
 
-/**
- * 第二次提问取消的局部夹具：与共享夹具同构，但取消按提问序号命中（第 rejectAt 次 ask
- * 抛 AskCancelledStub，之前的次序按 answers 队列回放）——共享夹具的 askRejects 是全量
- * 拒绝，命中不了「第二次才取消」的时序；替身仅在测试侧组合根装配。
- */
-function makeStageCancelFixture(opts: {
-  from: SpecStatus
-  rejectAt: number
-  answers?: readonly unknown[]
-}) {
-  const askCalls: { questions: readonly SpecAskQuestion[] }[] = []
-  const concludeTurnCalls: number[] = []
-  const answerQueue = [...(opts.answers ?? [])]
-  const collab: TransitionSpecCollabDeps = {
-    pending: { get: () => undefined } as unknown as PendingSpecIntents,
-    loggedOf: () => ({ active: true, slug: 'probe' }),
-    askOf: () =>
-      ({
-        ask: async (request: { questions: readonly SpecAskQuestion[] }) => {
-          askCalls.push({ questions: request.questions })
-          if (askCalls.length === opts.rejectAt) throw new AskCancelledStub()
-          const answer = answerQueue.shift()
-          if (answer === undefined)
-            throw new Error(
-              `ask 桩无预置应答（第 ${String(askCalls.length)} 次提问）`,
-            )
-          return answer
-        },
-      }) satisfies SpecAskFace,
-  }
-  const specs = {
-    calls: [] as { slug: string; to: SpecStatus }[],
-    getSpec() {
-      return { spec: rowOf(opts.from) }
-    },
-    transitionSpec(i: { slug: string; to: SpecStatus }) {
-      specs.calls.push({ slug: i.slug, to: i.to })
-      return rowOf(i.to)
-    },
-  }
-  const tool = createTransitionSpecTool({ specs: specs as never, collab })
-  const exec = {
-    agent: { session: { header: { cwd: CWD } } },
-    concludeTurn: () => concludeTurnCalls.push(1),
-  } as unknown as ToolRunContext
-  return {
-    tool,
-    specs,
-    askCalls,
-    concludeTurnCalls,
-    run: (args: unknown) => tool.execute(args, exec) as Promise<unknown>,
-  }
-}
-
 describe('transition_spec 阶段问题被取消：结束回合并交还用户，不流转', () => {
   it('第二次提问（送审阶段问题）取消：与第一次取消同处理——concludeTurn 收束、零流转、next 为 null', async () => {
-    const f = makeStageCancelFixture({
+    const f = makeTransitionSpecFixture({
       from: 'draft',
       rejectAt: 2,
       answers: [
@@ -1157,10 +987,10 @@ describe('transition_spec 阶段问题被取消：结束回合并交还用户，
         },
       ],
     })
-    const result = (await f.run({
+    const result = await f.run({
       slug: 'probe',
       to: 'awaiting_approval',
-    })) as { spec: SpecRow; next: unknown }
+    })
 
     expect(f.askCalls).toHaveLength(2) // 确认成功 + 阶段问题取消
     expect(f.concludeTurnCalls).toHaveLength(1)
@@ -1170,7 +1000,7 @@ describe('transition_spec 阶段问题被取消：结束回合并交还用户，
   })
 
   it('第二次提问（批准阶段问题）取消：concludeTurn 收束、零流转', async () => {
-    const f = makeStageCancelFixture({
+    const f = makeTransitionSpecFixture({
       from: 'awaiting_approval',
       rejectAt: 2,
       answers: [
@@ -1184,9 +1014,7 @@ describe('transition_spec 阶段问题被取消：结束回合并交还用户，
         },
       ],
     })
-    const result = (await f.run({ slug: 'probe', to: 'approved' })) as {
-      next: unknown
-    }
+    const result = await f.run({ slug: 'probe', to: 'approved' })
 
     expect(f.concludeTurnCalls).toHaveLength(1)
     expect(f.specs.calls).toEqual([])
@@ -1207,7 +1035,6 @@ import {
   assertSupportedJsonSchema,
   validateJsonSchemaValue,
   type InferValue,
-  type JsonSchemaNode,
 } from '@deepseek-ai/dsh-tools'
 import {
   REVIEW_DIMENSIONS,
@@ -1219,45 +1046,18 @@ import {
   type StageNext,
 } from '../../host/collab/stage-questions.js'
 
-/** next 的一族（评审族 / 设计族）：action 枚举 + 固定形状的 extra + 与 extra 并列的 note。 */
-interface NextFamily {
+/** 成功支 schema 形状（官方 JsonSchemaNode 子形状——断言面按字段窄读）。 */
+interface SuccessBranchSpec {
   readonly additionalProperties: boolean
-  readonly properties: {
-    readonly action: { readonly enum: readonly string[] }
-    readonly extra: {
-      readonly type: string
-      readonly properties: Record<
-        string,
-        {
-          readonly type: string
-          readonly additionalProperties: boolean
-          readonly properties: Record<
-            string,
-            {
-              readonly type: string
-              readonly enum?: readonly string[]
-              readonly items?: { readonly enum?: readonly string[] }
-            }
-          >
-        }
-      >
-    }
-    readonly note: { readonly type: string }
-  }
+  readonly properties: Record<string, JsonSchemaNode>
 }
 
 /** 成功支里的 next 两族（按序：评审族、设计族）。 */
 function nextFamiliesOf(
   tool: ReturnType<typeof createTransitionSpecTool>,
-): readonly [NextFamily, NextFamily] {
+): readonly [JsonSchemaNode, JsonSchemaNode] {
   const schema = tool.output.schema as {
-    oneOf: readonly [
-      {
-        readonly additionalProperties: boolean
-        readonly properties: Record<string, unknown>
-      },
-      unknown,
-    ]
+    oneOf: readonly [SuccessBranchSpec, JsonSchemaNode]
   }
   const success = schema.oneOf[0]
   expect(success.additionalProperties).toBe(false)
@@ -1268,17 +1068,15 @@ function nextFamiliesOf(
     'spec',
     'unreached_target',
   ])
-  const [review, design] = (
-    success.properties.next as {
-      oneOf: readonly [NextFamily, NextFamily, { readonly type: string }]
-    }
-  ).oneOf
-  return [review, design]
+  const next = success.properties.next as {
+    oneOf: readonly [JsonSchemaNode, JsonSchemaNode, JsonSchemaNode]
+  }
+  return [next.oneOf[0], next.oneOf[1]]
 }
 describe('transition_spec 经 defineTool 定义（AGENTS §1.10）', () => {
   it('入参根为官方编译形态，输出 schema 过官方方言校验器', () => {
     const tool = createTransitionSpecTool({
-      specs: makeSpecsService('draft') as never,
+      specs: makeTransitionSpecsStub('draft').specs as ForgeSpecsService,
     })
     expect(tool.parameters.type).toBe('object')
     expect('additionalProperties' in tool.parameters).toBe(false)
@@ -1289,16 +1087,16 @@ describe('transition_spec 经 defineTool 定义（AGENTS §1.10）', () => {
   })
 
   it('违规入参经 defineTool 前置校验先拒（ToolArgsError），执行体不触达', async () => {
-    const ask = makeAskFace()
-    const specs = makeSpecsService('approved')
+    const ask = makeAskQueueFace()
+    const specs = makeTransitionSpecsStub('approved')
     const tool = createTransitionSpecTool({
-      specs: specs as never,
+      specs: specs.specs as ForgeSpecsService,
       collab: inactiveCollabDeps(ask.face),
     })
 
     const cause = await tool
       .execute({ slug: 123, to: 'approved' }, {} as ToolRunContext)
-      .catch((e: unknown) => e)
+      .catch((e) => e)
 
     expect(cause).toBeInstanceOf(Error)
     expect((cause as Error).name).toBe('ToolArgsError')
@@ -1307,7 +1105,7 @@ describe('transition_spec 经 defineTool 定义（AGENTS §1.10）', () => {
 
   it('成功支顶层不开放多余键，嵌套 object 节点一律开放', () => {
     const tool = createTransitionSpecTool({
-      specs: makeSpecsService('draft') as never,
+      specs: makeTransitionSpecsStub('draft').specs as ForgeSpecsService,
     })
     // 嵌套 object 节点（next 两族 + extra + 其内层）必须 additionalProperties: true
     const [review, design] = nextFamiliesOf(tool)
@@ -1326,18 +1124,21 @@ describe('transition_spec 经 defineTool 定义（AGENTS §1.10）', () => {
 describe('transition_spec 的 next：extra 按 action 族分型（oneOf），note 在 extra 之外', () => {
   it('next 为「评审族 | 设计族 | null」三支，两族的 action 枚举互斥且合起来恰为六个封闭值', () => {
     const tool = createTransitionSpecTool({
-      specs: makeSpecsService('draft') as never,
+      specs: makeTransitionSpecsStub('draft').specs as ForgeSpecsService,
     })
     const [review, design] = nextFamiliesOf(tool)
     const schema = tool.output.schema as {
       oneOf: readonly [
-        { properties: { next: { oneOf: readonly unknown[] } } },
-        unknown,
+        { properties: Record<string, JsonSchemaNode> },
+        JsonSchemaNode,
       ]
     }
+    const next = schema.oneOf[0].properties.next as {
+      oneOf: readonly JsonSchemaNode[]
+    }
 
-    expect(schema.oneOf[0].properties.next.oneOf).toHaveLength(3) // 评审族 | 设计族 | null
-    expect([...review.properties.action.enum].sort()).toEqual([
+    expect(next.oneOf).toHaveLength(3) // 评审族 | 设计族 | null
+    expect([...(review.properties.action.enum ?? [])].sort()).toEqual([
       'dispatch-review-auto',
       'dispatch-review-focused',
       'no-review',
@@ -1349,38 +1150,42 @@ describe('transition_spec 的 next：extra 按 action 族分型（oneOf），not
     ])
     expect(
       [
-        ...review.properties.action.enum,
-        ...design.properties.action.enum,
+        ...(review.properties.action.enum ?? []),
+        ...(design.properties.action.enum ?? []),
       ].sort(),
     ).toEqual([...STAGE_ACTIONS].sort())
   })
 
   it('评审族的 extra 带 review.dimensions（取值为四个固定方面），设计族的 extra 带 design.scope', () => {
     const tool = createTransitionSpecTool({
-      specs: makeSpecsService('draft') as never,
+      specs: makeTransitionSpecsStub('draft').specs as ForgeSpecsService,
     })
     const [review, design] = nextFamiliesOf(tool)
 
-    expect(Object.keys(review.properties.extra.properties)).toEqual(['review'])
+    expect(Object.keys(review.properties.extra.properties ?? {})).toEqual([
+      'review',
+    ])
     const dimensions =
-      review.properties.extra.properties.review?.properties.dimensions
+      review.properties.extra.properties?.review?.properties?.dimensions
     expect(dimensions?.type).toBe('array') // 枚举落在数组元素上
     expect([...(dimensions?.items?.enum ?? [])].sort()).toEqual(
       REVIEW_DIMENSIONS.map((entry) => entry.value).sort(),
     )
-    expect(Object.keys(design.properties.extra.properties)).toEqual(['design'])
+    expect(Object.keys(design.properties.extra.properties ?? {})).toEqual([
+      'design',
+    ])
     expect(
-      design.properties.extra.properties.design?.properties.scope?.type,
+      design.properties.extra.properties?.design?.properties?.scope?.type,
     ).toBe('string')
     expect([
-      ...(design.properties.extra.properties.design?.properties.scope?.enum ??
+      ...(design.properties.extra.properties?.design?.properties?.scope?.enum ??
         []),
     ]).toEqual(['auto', 'doc-only'])
   })
 
   it('note 与 extra 并列声明在 next 层，extra 内没有 note', () => {
     const tool = createTransitionSpecTool({
-      specs: makeSpecsService('draft') as never,
+      specs: makeTransitionSpecsStub('draft').specs as ForgeSpecsService,
     })
     for (const family of nextFamiliesOf(tool)) {
       expect(Object.keys(family.properties).sort()).toEqual([
@@ -1390,9 +1195,11 @@ describe('transition_spec 的 next：extra 按 action 族分型（oneOf），not
         'note',
       ])
       expect(family.properties.note.type).toBe('string')
-      expect('note' in family.properties.extra.properties).toBe(false)
-      for (const inner of Object.values(family.properties.extra.properties)) {
-        expect('note' in inner.properties).toBe(false)
+      expect('note' in (family.properties.extra.properties ?? {})).toBe(false)
+      for (const inner of Object.values(
+        family.properties.extra.properties ?? {},
+      )) {
+        expect('note' in (inner.properties ?? {})).toBe(false)
       }
     }
   })
@@ -1439,13 +1246,13 @@ describe('transition_spec 的 next：extra 按 action 族分型（oneOf），not
 
   it('构造出的 next 与工具真实返回值过官方校验器零违规；家族错配的 extra 被拒', async () => {
     const tool = createTransitionSpecTool({
-      specs: makeSpecsService('draft') as never,
+      specs: makeTransitionSpecsStub('draft').specs as ForgeSpecsService,
     })
     const schema = tool.output.schema as JsonSchemaNode
     const hint = stageHintOf('dispatch-review-focused')
-    const valid: readonly unknown[] = [
+    const valid: readonly TransitionSpecOutcome[] = [
       {
-        spec: { slug: 'probe' },
+        spec: transitionRowOf('draft'),
         next: {
           action: 'design-auto',
           hint,
@@ -1453,15 +1260,15 @@ describe('transition_spec 的 next：extra 按 action 族分型（oneOf），not
           note: '原话',
         },
       },
-      { spec: { slug: 'probe' }, next: null },
-      { spec: { slug: 'probe' }, next: null, notice: '未流转' },
-      { spec: { slug: 'probe' } },
+      { spec: transitionRowOf('draft'), next: null },
+      { spec: transitionRowOf('draft'), next: null, notice: '未流转' },
+      { spec: transitionRowOf('draft') },
       {
-        spec: { slug: 'probe' },
+        spec: transitionRowOf('draft'),
         next: reviewNextFromDimensionLabels(['架构与设计']),
       },
       {
-        spec: { slug: 'probe' },
+        spec: transitionRowOf('draft'),
         next: reviewNextFromChoice('不派评审，等我自己审阅'),
       },
     ]
@@ -1501,7 +1308,7 @@ describe('transition_spec 回执文本明示用户的弹框决定（bug 6996ce2e
   const DECISION_HEAD = '用户已在问询弹框中做出决定：'
   const textOf = (
     f: ReturnType<typeof makeTransitionSpecFixture>,
-    args: Record<string, unknown>,
+    args: TransitionRunArgs,
   ) => f.run(args).then((r) => f.tool.output.render({}, r)[0]?.text ?? '')
 
   it('送审勾选方面：首行明示弹框决定，列用户勾选的方面（中文文案）与备注，无 JSON', async () => {
@@ -1688,47 +1495,20 @@ describe('transition_spec 回执文本明示用户的弹框决定（bug 6996ce2e
 
 /** 自动锚定夹具：intent 写入缝替身（sink 收集 append 载荷；agentsOf 缺席 = 立即落日志）。 */
 function makeAnchorFixture(opts: { logged?: ForgeSpecState } = {}) {
-  const session: object = { header: { cwd: CWD } }
   const appended: ForgeSpecState[] = []
-  const pending = new PendingSpecIntents()
-  const intent: SpecIntentDeps = {
-    sink: {
-      append: (_session, _type, data) => {
-        appended.push(data)
+  const f = makeTransitionSpecFixture({
+    logged: opts.logged ?? initForgeSpecState(),
+    from: 'awaiting_approval',
+    answers: [CONFIRM_AGREED, REVIEW_AUTO_ANSWER],
+    intent: {
+      sink: {
+        append: (_session, _type, data) => {
+          appended.push(data)
+        },
       },
     },
-    pending,
-  }
-  const askCalls: { questions: readonly SpecAskQuestion[] }[] = []
-  const answerQueue: unknown[] = [CONFIRM_AGREED, REVIEW_AUTO_ANSWER]
-  const collab: TransitionSpecCollabDeps = {
-    pending,
-    intent,
-    loggedOf: () => opts.logged ?? initForgeSpecState(),
-    askOf: () =>
-      ({
-        ask: async (request: { questions: readonly SpecAskQuestion[] }) => {
-          askCalls.push({ questions: request.questions })
-          const answer = answerQueue.shift()
-          if (answer === undefined)
-            throw new Error(
-              `ask 桩无预置应答（第 ${String(askCalls.length)} 次提问）`,
-            )
-          return answer
-        },
-      }) satisfies SpecAskFace,
-  }
-  const specs = makeSpecsService('awaiting_approval')
-  const tool = createTransitionSpecTool({ specs: specs as never, collab })
-  const exec = {
-    agent: { session },
-  } as unknown as ToolRunContext
-  return {
-    session,
-    pending,
-    appended,
-    run: (args: unknown) => tool.execute(args, exec) as Promise<unknown>,
-  }
+  })
+  return { ...f, appended }
 }
 
 describe('transition_spec 成功流转后的自动锚定（bug fe72ceb9）', () => {
@@ -1773,9 +1553,9 @@ describe('transition_spec 废弃（discarded）工具面（spec-discard-and-dele
   const DECLINE_LABEL = '留在当前状态'
 
   it('to 枚举含 discarded：合法边描述写明废弃与恢复两类边', () => {
-    const ask = makeAskFace()
+    const ask = makeAskQueueFace()
     const tool = createTransitionSpecTool({
-      specs: makeSpecsService('draft') as never,
+      specs: makeTransitionSpecsStub('draft').specs as ForgeSpecsService,
       collab: inactiveCollabDeps(ask.face),
     })
     const toDesc = tool.parameters.properties.to?.description ?? ''
@@ -1791,9 +1571,9 @@ describe('transition_spec 废弃（discarded）工具面（spec-discard-and-dele
   })
 
   it('驳回边（awaiting_approval → draft）标注为仅响应用户显式指令，无「评审发现问题即驳回」表述', () => {
-    const ask = makeAskFace()
+    const ask = makeAskQueueFace()
     const tool = createTransitionSpecTool({
-      specs: makeSpecsService('draft') as never,
+      specs: makeTransitionSpecsStub('draft').specs as ForgeSpecsService,
       collab: inactiveCollabDeps(ask.face),
     })
 
@@ -1857,14 +1637,14 @@ describe('transition_spec 废弃（discarded）工具面（spec-discard-and-dele
   })
 
   it('流转结果文案：discarded 显示「已废弃（discarded）」', async () => {
-    const ask = makeAskFace()
+    const ask = makeAskQueueFace()
     const tool = createTransitionSpecTool({
-      specs: makeSpecsService('discarded') as never,
+      specs: makeTransitionSpecsStub('draft').specs as ForgeSpecsService,
       collab: inactiveCollabDeps(ask.face),
     })
     const result = (await tool.execute(
       { slug: 'probe', to: 'discarded' },
-      makeExec(),
+      execOf(CWD),
     )) as { spec: SpecRow }
     const [block] = tool.output.render({}, result)
 
@@ -1895,11 +1675,11 @@ describe('transition_spec 废弃（discarded）工具面（spec-discard-and-dele
       from: 'draft',
       askRejects: new AskCancelledStub(),
     })
-    const result = (await f.run({
+    const result = await f.run({
       slug: 'probe',
       to: 'discarded',
       note: '不再推进',
-    })) as { spec: SpecRow; next: unknown }
+    })
 
     expect(f.askCalls).toHaveLength(1)
     expect(f.concludeTurnCalls).toHaveLength(1)
@@ -1913,11 +1693,11 @@ describe('transition_spec 废弃（discarded）工具面（spec-discard-and-dele
       from: 'discarded',
       askRejects: new AskCancelledStub(),
     })
-    const result = (await f.run({
+    const result = await f.run({
       slug: 'probe',
       to: 'draft',
       note: '重新推进',
-    })) as { spec: SpecRow; next: unknown }
+    })
 
     expect(f.askCalls).toHaveLength(1)
     expect(f.concludeTurnCalls).toHaveLength(1)

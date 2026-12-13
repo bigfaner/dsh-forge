@@ -5,11 +5,11 @@
 // 「不重复写」= changed:false + applies:"now" 零事件、回合开启 = 挂起意图入槽。
 // 替身仅在测试进程内组合根替换（AGENTS 测试边界）。
 import { describe, expect, it } from 'vitest'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import {
   createEnterSpecTool,
   type EnterSpecDeps,
 } from '../../host/tools/enter-spec.js'
-import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import type { ForgeSpecState } from '../../host/collab/projection.js'
 import { PendingSpecIntents } from '../../host/collab/pending.js'
 import {
@@ -17,9 +17,20 @@ import {
   SPEC_STATE_SECTION_NAME,
 } from '../../host/collab/sections.js'
 import type { SpecAnchorSnapshot } from '../../host/domain/specs/service.js'
+import { sessionOf, toolExecFace } from '../support/index.js'
 
 const ACTIVE_ANCHORED: ForgeSpecState = { active: true, slug: 'demo-spec' }
 const IDLE: ForgeSpecState = { active: false, slug: null }
+
+interface EnterSpecOutcome {
+  readonly ok: boolean
+  readonly active: boolean
+  readonly slug: string | null
+  readonly changed: boolean
+  readonly applies: string
+  readonly sections: readonly string[]
+  readonly code?: string
+}
 
 /** 夹具（各用例共用单源）：替身 sink/agents/pending/loggedOf/querySpec/queryAnchor 全在测试进程内组装 */
 function makeEnterSpecFixture(
@@ -34,7 +45,7 @@ function makeEnterSpecFixture(
     stageOf?: (slug: string) => string | null
   } = {},
 ) {
-  const session: object = {}
+  const session = sessionOf()
   const appended: { type: string; data: ForgeSpecState }[] = []
   const pending = new PendingSpecIntents()
   const querySpec =
@@ -67,16 +78,17 @@ function makeEnterSpecFixture(
       }),
   }
   const tool = createEnterSpecTool(deps)
-  const exec = {
-    agent: { session: session as never },
-  } as unknown as ToolRunContext
+  const exec = toolExecFace({
+    agent: { id: SessionId('enter-probe-agent'), session },
+  })
   return {
     session,
     tool,
     exec,
     pending,
     appended,
-    run: (args: unknown) => tool.execute(args, exec) as Promise<unknown>,
+    run: (args: { slug?: string }) =>
+      tool.execute(args, exec) as Promise<EnterSpecOutcome>,
   }
 }
 

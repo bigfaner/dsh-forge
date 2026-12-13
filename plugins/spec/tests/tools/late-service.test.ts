@@ -7,43 +7,60 @@
 //      得开启回合，意图挂起（applies = next-step，零事件落日志）。
 // 替身 ctx 与延迟就绪面仅在测试进程内组合根替换（AGENTS 测试边界）。
 import { describe, expect, it } from 'vitest'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import type { Session } from '@deepseek-ai/dsh-session'
 import {
   registerCollabTools,
   type CollabStateSource,
 } from '../../host/index.js'
 import { PendingSpecIntents } from '../../host/collab/pending.js'
 import type { ForgeSpecState } from '../../host/collab/projection.js'
-import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import { taskCardsFaceOf } from '../../host/assembly/task-cards-face.js'
+import type { SpecAskFace } from '../../host/faces.js'
+import { findToolByName, toolExecFace } from '../support/index.js'
 
 const ACTIVE: ForgeSpecState = { active: true, slug: 'late-service' }
 const AGREE_LABEL = '退出 Spec 状态'
 
+type LateServiceFace =
+  | SpecAskFace
+  | { turnBoundaryOf: () => { readonly openTurnStartSeq: number | null } }
+
+interface LateAssemblyCtx {
+  tools: { register(definition: { readonly name: string }): () => void }
+  get(name: string): LateServiceFace | undefined
+  agents?: {
+    turnBoundaryOf: () => { readonly openTurnStartSeq: number | null }
+  }
+}
+
 /** 延迟就绪替身 ctx：装配时 userQuestions / agents 双缺席，provideLateServices 后补上。 */
 function makeLateAssembly() {
-  const namedServices = new Map<string, unknown>()
+  const namedServices = new Map<string, LateServiceFace>()
   const registered: string[] = []
   const appended: { type: string; data: ForgeSpecState }[] = []
   let askCalls = 0
-  const session: object = {
+  const session = {
     append: (type: string, data: ForgeSpecState) =>
       appended.push({ type, data }),
   }
-  const ctx: Record<string, unknown> = {
+  const ctx: LateAssemblyCtx = {
     tools: {
-      register: (definition: { name: string }) => {
+      register: (definition) => {
         registered.push(definition.name)
         return () => {}
       },
     },
-    get: (name: string) => namedServices.get(name),
+    get: (name) => namedServices.get(name),
   }
   const collab: CollabStateSource = {
     pending: new PendingSpecIntents(),
     stateOf: () => ACTIVE,
     loggedOf: () => ACTIVE,
   }
-  const exec = { agent: { session } } as unknown as ToolRunContext
+  const exec = toolExecFace({
+    agent: { id: SessionId('late-svc-agent'), session: session as Session },
+  })
   return {
     ctx,
     namedServices,
@@ -66,21 +83,8 @@ function makeLateAssembly() {
           })
         },
       })
-      ctx['agents'] = { turnBoundaryOf: () => ({ openTurnStartSeq: 1 }) }
+      ctx.agents = { turnBoundaryOf: () => ({ openTurnStartSeq: 1 }) }
     },
-  }
-}
-
-function findTool(
-  tools: readonly { name: string }[],
-  name: string,
-): {
-  execute: (args: unknown, exec: ToolRunContext) => Promise<unknown>
-} {
-  const definition = tools.find((tool) => tool.name === name)
-  if (definition === undefined) throw new Error(`tool not registered: ${name}`)
-  return definition as {
-    execute: (args: unknown, exec: ToolRunContext) => Promise<unknown>
   }
 }
 
@@ -89,7 +93,7 @@ describe('装配后才就绪的服务面，调用时点仍能取到（AGENTS 1.6
     const t = makeLateAssembly()
     const reg = registerCollabTools(t.ctx, undefined, () => {}, t.collab)
     expect(t.registered).toEqual(['enter_spec', 'exit_spec'])
-    const exit = findTool(reg.tools, 'exit_spec')
+    const exit = findToolByName(reg.tools, 'exit_spec')
     // 装配期服务缺席：现查得 undefined → 确认通道不可用拒绝（fail-loud 拒在调用期）
     await expect(exit.execute({}, t.exec)).rejects.toThrow(
       /ERR_SPEC_CONFIRM_UNAVAILABLE/,
@@ -113,7 +117,7 @@ describe('装配后才就绪的服务面，调用时点仍能取到（AGENTS 1.6
   it('回合边界：装配期缺席立即写入；服务就绪后同一写入经现查挂起（零事件落日志）', async () => {
     const t = makeLateAssembly()
     const reg = registerCollabTools(t.ctx, undefined, () => {}, t.collab)
-    const enter = findTool(reg.tools, 'enter_spec')
+    const enter = findToolByName(reg.tools, 'enter_spec')
     // 装配期 agents 缺席：现查降级为无开启回合 → 意图立即写入
     const before = (await enter.execute({}, t.exec)) as { applies: string }
     expect(before.applies).toBe('now')
@@ -130,18 +134,27 @@ describe('装配后才就绪的服务面，调用时点仍能取到（AGENTS 1.6
 
 describe('任务卡守卫缝：forge/task-cards-query 现发闭包（AGENTS 1.6 现发不缓存）', () => {
   /** serial 假面（测试侧组合根——记录接线事件名与入参，按脚本回值） */
-  function makeSerial(
-    respond: (input: { projectKey: string; slug: string }) => unknown,
-  ): {
-    serial: (event: string, payload: unknown) => unknown
+  type SerialResponder = (input: {
+    projectKey: string
+    slug: string
+  }) => readonly { readonly localId: string }[] | string | undefined
+
+  function makeSerial(respond: SerialResponder): {
+    serial: (
+      event: string,
+      payload: { projectKey?: string; slug?: string },
+    ) => ReturnType<SerialResponder>
     events: string[]
   } {
     const events: string[] = []
     return {
       events,
-      serial: (event: string, payload: unknown) => {
+      serial: (event, payload) => {
         events.push(event)
-        return respond(payload as { projectKey: string; slug: string })
+        return respond({
+          projectKey: payload.projectKey ?? '',
+          slug: payload.slug ?? '',
+        })
       },
     }
   }

@@ -8,12 +8,14 @@
 // ④ inject 名单显式含 sessionProjections 与 agents（cordis inject 门判据）。
 // 替身仅在测试进程内组合根替换（AGENTS 测试边界）。
 import { describe, expect, it } from 'vitest'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import type { Session } from '@deepseek-ai/dsh-session'
 import specPlugin, { registerCollabTools } from '../../host/index.js'
+import { findToolByName, toolExecFace } from '../support/index.js'
 import type {
   ForgeSpecProjectionHandle,
   ForgeSpecState,
 } from '../../host/collab/projection.js'
-import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 
 const ACTIVE_ANCHORED: ForgeSpecState = { active: true, slug: 'demo-spec' }
 const IDLE: ForgeSpecState = { active: false, slug: null }
@@ -32,12 +34,12 @@ function ctxStub(
 ) {
   const registered: string[] = []
   const appended: { type: string; data: ForgeSpecState }[] = []
-  const session: Record<string, unknown> = {
+  const session = {
     append: (type: string, data: ForgeSpecState) =>
       appended.push({ type, data }),
   }
   let resolveRegister: ((handle: ForgeSpecProjectionHandle) => void) | undefined
-  const ctx: Record<string, unknown> = {
+  const ctx = {
     tools: {
       register: (definition: { name: string }) => {
         registered.push(definition.name)
@@ -49,19 +51,21 @@ function ctxStub(
     },
     agents: { turnBoundaryOf: () => ({ openTurnStartSeq: null }) },
     reflect: { get: () => undefined },
-  }
-  ctx['sessionProjections'] = {
-    register: async (): Promise<ForgeSpecProjectionHandle> => {
-      if (opts.registerThrows === true) throw new Error('register boom')
-      if (opts.pendingRegister === true) {
-        return await new Promise<ForgeSpecProjectionHandle>((resolve) => {
-          resolveRegister = resolve
-        })
-      }
-      return { stateOf: () => opts.state ?? IDLE }
+    sessionProjections: {
+      register: async (): Promise<ForgeSpecProjectionHandle> => {
+        if (opts.registerThrows === true) throw new Error('register boom')
+        if (opts.pendingRegister === true) {
+          return await new Promise<ForgeSpecProjectionHandle>((resolve) => {
+            resolveRegister = resolve
+          })
+        }
+        return { stateOf: () => opts.state ?? IDLE }
+      },
     },
   }
-  const exec = { agent: { session } } as unknown as ToolRunContext
+  const exec = toolExecFace({
+    agent: { id: SessionId('collab-reg-agent'), session: session as Session },
+  })
   return {
     ctx,
     registered,
@@ -69,21 +73,6 @@ function ctxStub(
     session,
     exec,
     resolveRegister: () => resolveRegister,
-  }
-}
-
-function findTool(
-  tools: readonly { name: string }[],
-  name: string,
-): {
-  name: string
-  execute: (args: unknown, exec: ToolRunContext) => Promise<unknown>
-} {
-  const definition = tools.find((tool) => tool.name === name)
-  if (definition === undefined) throw new Error(`tool not registered: ${name}`)
-  return definition as {
-    name: string
-    execute: (args: unknown, exec: ToolRunContext) => Promise<unknown>
   }
 }
 
@@ -114,7 +103,7 @@ describe('投影服务未就绪：调用即 ERR_SPEC_STATE_UNAVAILABLE 拒绝（
       lines.push(line),
     )
     await flush()
-    const enter = findTool(reg.tools, 'enter_spec')
+    const enter = findToolByName(reg.tools, 'enter_spec')
     await expect(enter.execute({}, t.exec)).rejects.toThrow(
       /ERR_SPEC_STATE_UNAVAILABLE/,
     )
@@ -124,7 +113,7 @@ describe('投影服务未就绪：调用即 ERR_SPEC_STATE_UNAVAILABLE 拒绝（
   it('句柄尚未就绪（register 未 resolve）：调用即拒绝；就绪后同一装配恢复可用', async () => {
     const t = ctxStub({ pendingRegister: true })
     const reg = registerCollabTools(t.ctx, undefined, () => {})
-    const enter = findTool(reg.tools, 'enter_spec')
+    const enter = findToolByName(reg.tools, 'enter_spec')
     await flush()
     await expect(enter.execute({}, t.exec)).rejects.toThrow(
       /ERR_SPEC_STATE_UNAVAILABLE/,
@@ -149,8 +138,7 @@ describe('投影服务未就绪：调用即 ERR_SPEC_STATE_UNAVAILABLE 拒绝（
 
 describe('inject 名单（cordis inject 门判据）', () => {
   it('名单显式含 sessionProjections 与 agents', () => {
-    const inject = (specPlugin as unknown as { inject: readonly string[] })
-      .inject
+    const inject: readonly string[] = specPlugin.inject
     expect(inject).toContain('sessionProjections')
     expect(inject).toContain('agents')
   })

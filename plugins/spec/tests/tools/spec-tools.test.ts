@@ -26,11 +26,12 @@ import {
   createSpecTools,
   FORGE_SPEC_TOOL_NAMES,
 } from '../../host/tools/index.js'
-import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
+import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type {
   AcMatchRow,
   AcSettlementsFace,
 } from '../../host/tools/projection.js'
+import { execOf } from '../support/index.js'
 
 const CWD = 'Z:\\project\\demo'
 const PROJECT_KEY = deriveDirName(CWD)
@@ -38,10 +39,6 @@ const PROJECT_KEY = deriveDirName(CWD)
 /** 删除守卫缝缺省替身：恒回空卡清单（无任务容器放行形态——任务 33 删除面用例消费）。 */
 const emptyCardsFace: ForgeTasksContainerCardsFace = {
   listTasks: () => Promise.resolve([]),
-}
-
-function execOf(): ToolRunContext {
-  return { agent: { session: { id: 's1', header: { cwd: CWD } } } }
 }
 
 /**
@@ -189,7 +186,7 @@ const validGoals = [
 async function createDemo(h: ReturnType<typeof harness>): Promise<void> {
   const result = (await h.tools.createSpec.execute(
     { slug: 'demo-spec', title: '演示规格', tiers: ['ui'], goals: validGoals },
-    execOf(),
+    execOf(CWD),
   )) as { spec: { slug: string } }
   expect(result.spec.slug).toBe('demo-spec')
 }
@@ -200,7 +197,7 @@ describe('create_spec（AC1——单动词全集落库 + 文档写 specs/slug/sp
     try {
       const result = (await h.tools.createSpec.execute(
         { slug: 'demo-spec', title: '演示规格', goals: validGoals },
-        execOf(),
+        execOf(CWD),
       )) as { spec: { specStatus: string }; docPath: string }
       expect(result.spec.specStatus).toBe('draft')
       expect(result.docPath).toBe(specDocRelPath('demo-spec'))
@@ -221,7 +218,7 @@ describe('create_spec（AC1——单动词全集落库 + 文档写 specs/slug/sp
           goals: validGoals,
           doc_path: '.forge/specs/custom.md',
         },
-        execOf(),
+        execOf(CWD),
       )) as { docPath: string }
       expect(result.docPath).toBe('.forge/specs/custom.md')
     } finally {
@@ -234,7 +231,7 @@ describe('create_spec（AC1——单动词全集落库 + 文档写 specs/slug/sp
     try {
       const result = (await h.tools.createSpec.execute(
         { slug: 'demo-spec', title: 't', goals: validGoals },
-        execOf(),
+        execOf(CWD),
       )) as ForgeToolFailure
       expect(isForgeToolFailure(result)).toBe(true)
       expect(result.ok).toBe(false)
@@ -267,32 +264,32 @@ describe('update_spec / replace_spec_goals / transition_spec（调整族 + 状�
       await createDemo(h)
       const updated = (await h.tools.updateSpec.execute(
         { slug: 'demo-spec', title: '新题' },
-        execOf(),
+        execOf(CWD),
       )) as { spec: { title: string } }
       expect(updated.spec.title).toBe('新题')
       await h.tools.transitionSpec.execute(
         { slug: 'demo-spec', to: 'awaiting_approval' },
-        execOf(),
+        execOf(CWD),
       )
       await h.tools.transitionSpec.execute(
         { slug: 'demo-spec', to: 'approved' },
-        execOf(),
+        execOf(CWD),
       )
       await h.tools.transitionSpec.execute(
         { slug: 'demo-spec', to: 'in_progress' },
-        execOf(),
+        execOf(CWD),
       )
       await h.tools.transitionSpec.execute(
         { slug: 'demo-spec', to: 'awaiting_acceptance' },
-        execOf(),
+        execOf(CWD),
       )
       await h.tools.transitionSpec.execute(
         { slug: 'demo-spec', to: 'completed' },
-        execOf(),
+        execOf(CWD),
       )
       const frozen = (await h.tools.updateSpec.execute(
         { slug: 'demo-spec', title: '再改' },
-        execOf(),
+        execOf(CWD),
       )) as ForgeToolFailure
       expect(isForgeToolFailure(frozen)).toBe(true)
       expect(frozen.code).toBe('ERR_SPEC_ARCHIVED_FROZEN')
@@ -307,12 +304,12 @@ describe('update_spec / replace_spec_goals / transition_spec（调整族 + 状�
       await createDemo(h)
       const replaced = (await h.tools.replaceSpecGoals.execute(
         { slug: 'demo-spec', goals: [{ title: '唯一目标', acs: ['判据 X'] }] },
-        execOf(),
+        execOf(CWD),
       )) as { spec: { slug: string } }
       expect(replaced.spec.slug).toBe('demo-spec')
       const empty = (await h.tools.replaceSpecGoals.execute(
         { slug: 'demo-spec', goals: [] },
-        execOf(),
+        execOf(CWD),
       )) as ForgeToolFailure
       expect(isForgeToolFailure(empty)).toBe(true)
       expect(empty.code).toBe('ERR_TOOL_ARGS_INVALID')
@@ -328,17 +325,17 @@ describe('update_spec / replace_spec_goals / transition_spec（调整族 + 状�
       await createDemo(h)
       await h.tools.transitionSpec.execute(
         { slug: 'demo-spec', to: 'awaiting_approval' },
-        execOf(),
+        execOf(CWD),
       )
       const noNote = (await h.tools.transitionSpec.execute(
         { slug: 'demo-spec', to: 'draft' },
-        execOf(),
+        execOf(CWD),
       )) as ForgeToolFailure
       expect(isForgeToolFailure(noNote)).toBe(true)
       expect(noNote.code).toBe('ERR_SPEC_REJECT_NOTE_REQUIRED')
       const rejected = (await h.tools.transitionSpec.execute(
         { slug: 'demo-spec', to: 'draft', note: '理由' },
-        execOf(),
+        execOf(CWD),
       )) as { spec: { specStatus: string } }
       expect(rejected.spec.specStatus).toBe('draft')
     } finally {
@@ -350,9 +347,9 @@ describe('update_spec / replace_spec_goals / transition_spec（调整族 + 状�
 describe('awaiting_approval 原地修订（送审后可直接改 + 回执重新派评审提示）', () => {
   /** 执行成功后按同一值渲染（回执提示随 render 落文案——纯函数面直接断言）。 */
   function renderOf(
-    tool: { output: { render: (a: unknown, v: unknown) => unknown } },
-    args: unknown,
-    value: unknown,
+    tool: ToolDefinition,
+    args: Parameters<ToolDefinition['output']['render']>[0],
+    value: Parameters<ToolDefinition['output']['render']>[1],
   ): string {
     return (tool.output.render(args, value) as readonly { text?: string }[])
       .map((b) => b?.text ?? '')
@@ -365,17 +362,17 @@ describe('awaiting_approval 原地修订（送审后可直接改 + 回执重新�
       await createDemo(h)
       await h.tools.transitionSpec.execute(
         { slug: 'demo-spec', to: 'awaiting_approval' },
-        execOf(),
+        execOf(CWD),
       )
       const updated = (await h.tools.updateSpec.execute(
         { slug: 'demo-spec', title: '送审后改题' },
-        execOf(),
+        execOf(CWD),
       )) as { spec: { title: string; specStatus: string } }
       expect(updated.spec.title).toBe('送审后改题')
       expect(updated.spec.specStatus).toBe('awaiting_approval')
       const replaced = (await h.tools.replaceSpecGoals.execute(
         { slug: 'demo-spec', goals: [{ title: '修订目标', acs: ['判据 R'] }] },
-        execOf(),
+        execOf(CWD),
       )) as { spec: { slug: string } }
       expect(replaced.spec.slug).toBe('demo-spec')
     } finally {
@@ -389,11 +386,11 @@ describe('awaiting_approval 原地修订（送审后可直接改 + 回执重新�
       await createDemo(h)
       await h.tools.transitionSpec.execute(
         { slug: 'demo-spec', to: 'awaiting_approval' },
-        execOf(),
+        execOf(CWD),
       )
       const updatedValue = await h.tools.updateSpec.execute(
         { slug: 'demo-spec', title: '送审后改题' },
-        execOf(),
+        execOf(CWD),
       )
       const updatedText = renderOf(
         h.tools.updateSpec,
@@ -404,7 +401,7 @@ describe('awaiting_approval 原地修订（送审后可直接改 + 回执重新�
       expect(updatedText).toContain('重新派 spec-reviewer 调 review_goal')
       const replacedValue = await h.tools.replaceSpecGoals.execute(
         { slug: 'demo-spec', goals: [{ title: '修订目标', acs: ['判据 R'] }] },
-        execOf(),
+        execOf(CWD),
       )
       const replacedText = renderOf(
         h.tools.replaceSpecGoals,
@@ -415,11 +412,11 @@ describe('awaiting_approval 原地修订（送审后可直接改 + 回执重新�
       // 非 awaiting_approval（draft 态新建即改）不附提示
       await h.tools.transitionSpec.execute(
         { slug: 'demo-spec', to: 'draft', note: '显式驳回指令' },
-        execOf(),
+        execOf(CWD),
       )
       const draftValue = await h.tools.updateSpec.execute(
         { slug: 'demo-spec', title: '草稿改题' },
-        execOf(),
+        execOf(CWD),
       )
       expect(
         renderOf(h.tools.updateSpec, { slug: 'demo-spec' }, draftValue),
@@ -442,18 +439,18 @@ describe('awaiting_approval 原地修订（送审后可直接改 + 回执重新�
       ] as const) {
         await completed.tools.transitionSpec.execute(
           { slug: 'demo-spec', to },
-          execOf(),
+          execOf(CWD),
         )
       }
       const frozenUpdate = (await completed.tools.updateSpec.execute(
         { slug: 'demo-spec', title: '再改' },
-        execOf(),
+        execOf(CWD),
       )) as ForgeToolFailure
       expect(isForgeToolFailure(frozenUpdate)).toBe(true)
       expect(frozenUpdate.code).toBe('ERR_SPEC_ARCHIVED_FROZEN')
       const frozenReplace = (await completed.tools.replaceSpecGoals.execute(
         { slug: 'demo-spec', goals: [{ title: '再改', acs: ['判据 R'] }] },
-        execOf(),
+        execOf(CWD),
       )) as ForgeToolFailure
       expect(isForgeToolFailure(frozenReplace)).toBe(true)
       expect(frozenReplace.code).toBe('ERR_SPEC_ARCHIVED_FROZEN')
@@ -465,17 +462,17 @@ describe('awaiting_approval 原地修订（送审后可直接改 + 回执重新�
       await createDemo(discarded)
       await discarded.tools.transitionSpec.execute(
         { slug: 'demo-spec', to: 'discarded', note: '用户显式放弃' },
-        execOf(),
+        execOf(CWD),
       )
       const frozenUpdate = (await discarded.tools.updateSpec.execute(
         { slug: 'demo-spec', title: '再改' },
-        execOf(),
+        execOf(CWD),
       )) as ForgeToolFailure
       expect(isForgeToolFailure(frozenUpdate)).toBe(true)
       expect(frozenUpdate.code).toBe('ERR_SPEC_ARCHIVED_FROZEN')
       const frozenReplace = (await discarded.tools.replaceSpecGoals.execute(
         { slug: 'demo-spec', goals: [{ title: '再改', acs: ['判据 R'] }] },
-        execOf(),
+        execOf(CWD),
       )) as ForgeToolFailure
       expect(isForgeToolFailure(frozenReplace)).toBe(true)
       expect(frozenReplace.code).toBe('ERR_SPEC_ARCHIVED_FROZEN')
@@ -492,12 +489,16 @@ describe('query_spec / list_specs（查询族薄封装 + include 封闭枚举）
       await createDemo(h)
       const basic = (await h.tools.querySpec.execute(
         { slug: 'demo-spec' },
-        execOf(),
+        execOf(CWD),
       )) as {
         spec: { slug: string }
         goalCount: number
-        goals?: unknown[]
-        transitions?: unknown[]
+        goals?: readonly {
+          title: string
+          goalSeq: number
+          goalStatus: string
+        }[]
+        transitions?: readonly { to: SpecStatus }[]
       }
       expect(basic.spec.slug).toBe('demo-spec')
       expect(basic.goalCount).toBe(2)
@@ -505,10 +506,10 @@ describe('query_spec / list_specs（查询族薄封装 + include 封闭枚举）
       expect(basic.transitions).toBeUndefined()
       const expanded = (await h.tools.querySpec.execute(
         { slug: 'demo-spec', include: ['goals', 'transitions'] },
-        execOf(),
+        execOf(CWD),
       )) as {
         goals: { title: string; goalSeq: number; goalStatus: string }[]
-        transitions: unknown[]
+        transitions: readonly { to: SpecStatus }[]
       }
       expect(expanded.goals.map((g) => g.title)).toEqual(['目标一', '目标二'])
       expect(expanded.goals.map((g) => g.goalSeq)).toEqual([1, 2])
@@ -516,7 +517,7 @@ describe('query_spec / list_specs（查询族薄封装 + include 封闭枚举）
       expect(expanded.transitions).toHaveLength(0)
       const missing = (await h.tools.querySpec.execute(
         { slug: 'nope' },
-        execOf(),
+        execOf(CWD),
       )) as ForgeToolFailure
       expect(isForgeToolFailure(missing)).toBe(true)
       expect(missing.code).toBe('ERR_SPEC_NOT_FOUND')
@@ -541,7 +542,7 @@ describe('query_spec / list_specs（查询族薄封装 + include 封闭枚举）
       ])
       const result = (await withSeam.querySpec.execute(
         { slug: 'demo-spec', include: ['acProjection'] },
-        execOf(),
+        execOf(CWD),
       )) as { goals: { acs: { criterion: string; state: string }[] }[] }
       const flat = result.goals.flatMap((g) => g.acs)
       expect(flat.map((p) => p.state)).toEqual(['met', 'unmet', 'unmet'])
@@ -550,7 +551,7 @@ describe('query_spec / list_specs（查询族薄封装 + include 封闭枚举）
       // 缺席缝降级（default 工具组零 acSettlementsOf）
       const degraded = (await h.tools.querySpec.execute(
         { slug: 'demo-spec', include: ['acProjection'] },
-        execOf(),
+        execOf(CWD),
       )) as { goals: { acs: { state: string }[] }[] }
       expect(degraded.goals.flatMap((g) => g.acs).map((p) => p.state)).toEqual([
         'no-task-data',
@@ -559,12 +560,12 @@ describe('query_spec / list_specs（查询族薄封装 + include 封闭枚举）
       ])
 
       // 封闭枚举：未知值 typed Error 拒（AC-3）
-      const unknown = (await h.tools.querySpec.execute(
+      const bogus = (await h.tools.querySpec.execute(
         { slug: 'demo-spec', include: ['bogus'] },
-        execOf(),
+        execOf(CWD),
       )) as ForgeToolFailure
-      expect(isForgeToolFailure(unknown)).toBe(true)
-      expect(unknown.code).toBe('ERR_SPEC_INCLUDE_UNKNOWN')
+      expect(isForgeToolFailure(bogus)).toBe(true)
+      expect(bogus.code).toBe('ERR_SPEC_INCLUDE_UNKNOWN')
     } finally {
       h.close()
     }
@@ -574,17 +575,17 @@ describe('query_spec / list_specs（查询族薄封装 + include 封闭枚举）
     const h = harness()
     try {
       await createDemo(h)
-      const all = (await h.tools.listSpecs.execute({}, execOf())) as {
+      const all = (await h.tools.listSpecs.execute({}, execOf(CWD))) as {
         specs: { slug: string }[]
       }
       expect(all.specs.map((s) => s.slug)).toEqual(['demo-spec'])
       const none = (await h.tools.listSpecs.execute(
         { status_filter: 'approved' },
-        execOf(),
-      )) as { specs: unknown[] }
+        execOf(CWD),
+      )) as { specs: readonly { slug: string }[] }
       expect(none.specs).toHaveLength(0)
       try {
-        await h.tools.listSpecs.execute({ status_filter: 'bogus' }, execOf())
+        await h.tools.listSpecs.execute({ status_filter: 'bogus' }, execOf(CWD))
         expect.unreachable('bogus status_filter 必须被前置校验拒绝')
       } catch (cause) {
         expect((cause as Error).name).toBe('ToolArgsError')
@@ -602,17 +603,17 @@ describe('query_spec / list_specs（查询族薄封装 + include 封闭枚举）
       // 并存场景：默认视图只余未废弃的 draft——混合视图下 discarded 被剔除而非整表清空
       const second = (await h.tools.createSpec.execute(
         { slug: 'other-spec', title: '另一规格', goals: validGoals },
-        execOf(),
+        execOf(CWD),
       )) as { spec: { slug: string } }
       expect(second.spec.slug).toBe('other-spec')
-      const all = (await h.tools.listSpecs.execute({}, execOf())) as {
+      const all = (await h.tools.listSpecs.execute({}, execOf(CWD))) as {
         specs: { slug: string; specStatus: string }[]
       }
       // 默认视图：只含未废弃 spec，discarded 不出现
       expect(all.specs.map((s) => s.slug)).toEqual(['other-spec'])
       const discarded = (await h.tools.listSpecs.execute(
         { status_filter: 'discarded' },
-        execOf(),
+        execOf(CWD),
       )) as { specs: { slug: string; specStatus: string }[] }
       // 显式筛选：只返回废弃 spec
       expect(discarded.specs.map((s) => s.slug)).toEqual(['demo-spec'])
@@ -637,21 +638,21 @@ describe('删除后三查询面不可达（任务 33，function）', () => {
       })
 
       // list_specs 默认视图：已删 slug 不出现
-      const listed = (await h.tools.listSpecs.execute({}, execOf())) as {
+      const listed = (await h.tools.listSpecs.execute({}, execOf(CWD))) as {
         specs: { slug: string }[]
       }
       expect(listed.specs.map((s) => s.slug)).not.toContain('demo-spec')
       // 最宽可达视图（status_filter=discarded）也不返回——零残留，不是被默认过滤掩盖
       const widest = (await h.tools.listSpecs.execute(
         { status_filter: 'discarded' },
-        execOf(),
-      )) as { specs: unknown[] }
+        execOf(CWD),
+      )) as { specs: readonly { slug: string }[] }
       expect(widest.specs).toEqual([])
 
       // query_spec：已删 slug → 失败 DTO ERR_SPEC_NOT_FOUND
       const queried = (await h.tools.querySpec.execute(
         { slug: 'demo-spec' },
-        execOf(),
+        execOf(CWD),
       )) as ForgeToolFailure
       expect(isForgeToolFailure(queried)).toBe(true)
       expect(queried.code).toBe('ERR_SPEC_NOT_FOUND')

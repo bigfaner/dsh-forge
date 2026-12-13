@@ -3,23 +3,31 @@
 // 协作态 + 未声明 = 经提问通道发起确认（问询文案写明「退出 Spec 状态」；同意 → 写入或
 // 挂起；拒绝 → ERR_SPEC_EXIT_DECLINED）。替身仅在测试进程内组合根替换（AGENTS 测试边界）。
 import { describe, expect, it } from 'vitest'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import type { JsonSchemaNode } from '@deepseek-ai/dsh-tools'
 import {
   createExitSpecTool,
   type ExitSpecDeps,
 } from '../../host/tools/exit-spec.js'
-import {
-  createTransitionSpecTool,
-  type TransitionSpecCollabDeps,
-} from '../../host/tools/transition-spec.js'
-import type { SpecRow, SpecStatus } from '../../host/db/row-types.js'
-import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import type { ForgeSpecState } from '../../host/collab/projection.js'
-import { PendingSpecIntents } from '../../host/collab/pending.js'
-import type { SpecAskFace, SpecAskQuestion } from '../../host/faces.js'
+import {
+  PendingSpecIntents,
+  type AskFailureCause,
+} from '../../host/collab/pending.js'
+import type { SpecAskFace } from '../../host/faces.js'
+import { sessionOf, toolExecFace, type AskCall } from '../support/index.js'
 
 const ACTIVE: ForgeSpecState = { active: true, slug: 'demo-spec' }
 const IDLE: ForgeSpecState = { active: false, slug: null }
 const AGREE_LABEL = '退出 Spec 状态'
+
+/** exit_spec 成功支取值面（回执渲染前的值形状）。 */
+interface ExitSpecOutcome {
+  readonly ok: boolean
+  readonly active: boolean
+  readonly exited: boolean
+  readonly notice?: string
+}
 
 /** 表驱动夹具（5.1–5.4 共用单源）：替身 sink/agents/pending/ask 全在测试进程内组装 */
 function makeExitSpecFixture(
@@ -30,15 +38,14 @@ function makeExitSpecFixture(
     askSelected?: readonly string[]
     /** ask 替身应答的自由输入（用户只打字未点选的形状） */
     askCustom?: string
-    askRejects?: unknown
+    askRejects?: AskFailureCause
     /** true = 装配方未注入提问通道（deps.askOf 缺席——5.3 通道缺席分支） */
     askOmit?: boolean
   } = {},
 ) {
-  const session: object = {}
+  const session = sessionOf()
   const appended: { type: string; data: ForgeSpecState }[] = []
-  const askCalls: { questions: readonly SpecAskQuestion[]; agent?: unknown }[] =
-    []
+  const askCalls: AskCall[] = []
   const concludeTurnCalls: number[] = []
   const pending = new PendingSpecIntents()
   const deps: ExitSpecDeps = {
@@ -66,7 +73,7 @@ function makeExitSpecFixture(
                   return Promise.resolve({
                     answers: [
                       {
-                        id: request.questions[0]?.id,
+                        id: request.questions[0]?.id ?? '',
                         selected: opts.askSelected ?? [AGREE_LABEL],
                         custom: opts.askCustom,
                       },
@@ -84,12 +91,12 @@ function makeExitSpecFixture(
   }
   const tool = createExitSpecTool(deps)
   // exec.concludeTurn 最小面（官方 ToolRunContext 消费切片——5.3 取消分支结束回合）
-  const exec: ToolRunContext = {
-    agent: { session: session as never },
-    concludeTurn: () => {
-      concludeTurnCalls.push(1)
-    },
-  } as unknown as ToolRunContext
+  const exec = toolExecFace({
+    agent: { id: SessionId('exit-probe-agent'), session },
+  })
+  exec.concludeTurn = () => {
+    concludeTurnCalls.push(1)
+  }
   return {
     session,
     tool,
@@ -98,14 +105,15 @@ function makeExitSpecFixture(
     appended,
     askCalls,
     concludeTurnCalls,
-    run: (args: unknown) => tool.execute(args, exec) as Promise<unknown>,
+    run: (args: { user_granted?: boolean }) =>
+      tool.execute(args, exec) as Promise<ExitSpecOutcome>,
   }
 }
 
 /** 确认分支表驱动（5.1 确认行 + 5.2 同意/拒绝行共用一表） */
 interface ConfirmRow {
   name: string
-  args: Record<string, unknown>
+  args: { user_granted?: boolean }
   logged: ForgeSpecState
   /** ask 替身应答（selected）；缺省 = 同意退出 */
   askSelected?: readonly string[]
@@ -117,7 +125,7 @@ interface ConfirmRow {
   expectPending?: boolean
   /** 期望拒绝的错误码（设置 = 该行断言 rejects.toThrow） */
   error?: string
-  result?: Record<string, unknown>
+  result?: ExitSpecOutcome
 }
 const CONFIRM_CASES: ConfirmRow[] = [
   {
@@ -204,12 +212,11 @@ describe('exit_spec（5.1 确认分支——表驱动）', () => {
 
   it('输出 schema：成功支顶层 additionalProperties:false，required = [ok, active, exited]', () => {
     const f = makeExitSpecFixture()
-    const success = (
-      f.tool.output.schema as { oneOf: [Record<string, unknown>] }
-    ).oneOf[0]
+    const success = (f.tool.output.schema as { oneOf: [JsonSchemaNode] })
+      .oneOf[0]
     expect(success.additionalProperties).toBe(false)
     expect(success.required).toEqual(['ok', 'active', 'exited'])
-    expect(Object.keys(success.properties as object)).toEqual([
+    expect(Object.keys(success.properties ?? {})).toEqual([
       'ok',
       'active',
       'exited',
@@ -244,7 +251,7 @@ describe('exit_spec（5.1 确认分支——表驱动）', () => {
         askSelected: [],
         askCustom: USER_TEXT,
       })
-      const result = (await f.run({})) as Record<string, unknown>
+      const result = await f.run({})
       expect(result).toEqual({
         ok: true,
         active: true,
@@ -297,7 +304,7 @@ describe('exit_spec（5.1 确认分支——表驱动）', () => {
         expect(f.pending.get(f.session)?.active).toBeUndefined()
         return
       }
-      const result = (await f.run(row.args)) as Record<string, unknown>
+      const result = await f.run(row.args)
       expect(result).toEqual(row.result)
       expect(f.askCalls).toHaveLength(row.expectAsk)
       expect(f.appended).toHaveLength(row.expectEvent ? 1 : 0)
@@ -398,130 +405,3 @@ describe('exit_spec（5.4 未激活与重复退出）', () => {
     expect(f.pending.get(f.session)?.active).toBeUndefined()
   })
 })
-
-// ─────────────────────────────────────────────────────────────────────────────
-// transition_spec 确认分支共用夹具（roadmap-prompt-and-review-hint §二——并入本文件的
-// 表驱动确认机械，不另写一份）：specs 服务与协作缝全替身，ask 按预置应答队列回放，
-// exec.concludeTurn 计数；替身仅在测试侧组合根装配（AGENTS 测试边界）。
-// ─────────────────────────────────────────────────────────────────────────────
-
-/** 官方取消错误形态的结构替身（UserQuestionError：code 承载 ASK_CANCELLED，同 exit-cancel-contract 契约面） */
-export class AskCancelledStub extends Error {
-  readonly code = 'ASK_CANCELLED'
-  constructor() {
-    super('ask cancelled by user')
-    this.name = 'UserQuestionError'
-  }
-}
-
-/** 流转确认同意选项 label（transition-spec 工具面常量的测试侧锚） */
-export const TRANSITION_AGREE_LABEL = '同意流转'
-
-/** 送审阶段问题自动应答（维度 auto——确认同意后第二次提问的回放项） */
-export const REVIEW_AUTO_ANSWER = {
-  answers: [
-    {
-      id: 'forge-spec-review-dispatch',
-      selected: ['派评审，维度按 spec 内容自动确定（推荐）'],
-    },
-  ],
-}
-
-/** specs 服务替身：getSpec 恒返回 opts.from 状态行，transitionSpec 落到目标状态并记录调用 */
-function makeTransitionSpecsStub(from: SpecStatus) {
-  const calls: { slug: string; to: SpecStatus }[] = []
-  const rowOf = (status: SpecStatus): SpecRow => ({
-    id: 'row-1',
-    slug: 'probe',
-    title: '探针',
-    specStatus: status,
-    tiers: [],
-    projectKey: 'pk',
-    createdAt: '2026-01-01T00:00:00Z',
-    updatedAt: '2026-01-01T00:00:00Z',
-  })
-  return {
-    calls,
-    rowOf,
-    getSpec() {
-      return { spec: rowOf(from) }
-    },
-    transitionSpec(i: { slug: string; to: SpecStatus }) {
-      calls.push({ slug: i.slug, to: i.to })
-      return rowOf(i.to)
-    },
-  }
-}
-
-/**
- * transition_spec 确认分支夹具（表驱动单源——供 transition-spec.test.ts 的确认表使用）：
- * 协作态投影由 opts.logged 给定（缺省 ACTIVE）；ask 应答经 opts.answers 队列回放；
- * opts.askOmit = 提问通道缺席；opts.withConcludeTurn:false = exec 去掉 concludeTurn 面
- * （诊断 warn 分支的靶）。
- */
-export function makeTransitionSpecFixture(
-  opts: {
-    logged?: ForgeSpecState
-    from?: SpecStatus
-    answers?: readonly unknown[]
-    askRejects?: unknown
-    askOmit?: boolean
-    withConcludeTurn?: boolean
-  } = {},
-) {
-  const session: object = { header: { cwd: 'Z:\\probe\\project' } }
-  const askCalls: { questions: readonly SpecAskQuestion[]; agent?: unknown }[] =
-    []
-  const concludeTurnCalls: number[] = []
-  const diagCalls: { line: string; level?: string }[] = []
-  const answerQueue = [...(opts.answers ?? [])]
-  const specs = makeTransitionSpecsStub(opts.from ?? 'draft')
-  const pending = new PendingSpecIntents()
-  const collab: TransitionSpecCollabDeps = {
-    pending,
-    loggedOf: () => opts.logged ?? ACTIVE,
-    ...(opts.askOmit === true
-      ? {}
-      : {
-          askOf: () =>
-            ({
-              ask: (request: {
-                questions: readonly SpecAskQuestion[]
-                agent?: unknown
-              }) => {
-                askCalls.push({
-                  questions: request.questions,
-                  agent: request.agent,
-                })
-                const answer = answerQueue.shift()
-                if (opts.askRejects !== undefined)
-                  return Promise.reject(opts.askRejects)
-                if (answer === undefined)
-                  throw new Error(
-                    `ask 桩无预置应答（第 ${String(askCalls.length)} 次提问）`,
-                  )
-                return Promise.resolve(answer)
-              },
-            }) satisfies SpecAskFace,
-        }),
-    diag: (line, level) => diagCalls.push({ line, level }),
-  }
-  const tool = createTransitionSpecTool({ specs: specs as never, collab })
-  const exec = {
-    agent: { session },
-    ...(opts.withConcludeTurn === false
-      ? {}
-      : { concludeTurn: () => concludeTurnCalls.push(1) }),
-  } as unknown as ToolRunContext
-  return {
-    session,
-    tool,
-    exec,
-    pending,
-    specs,
-    askCalls,
-    concludeTurnCalls,
-    diagCalls,
-    run: (args: unknown) => tool.execute(args, exec) as Promise<unknown>,
-  }
-}

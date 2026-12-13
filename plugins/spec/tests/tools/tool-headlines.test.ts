@@ -7,17 +7,24 @@ import { openSpecDb } from '../../host/db/connection.js'
 import { createForgeSpecsService } from '../../host/domain/specs/service.js'
 import { createForgeToolServices } from '../../host/domain/specs/tool-service.js'
 import { createSpecTools } from '../../host/tools/index.js'
-import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
+import type { ToolDefinition, ToolRunContext } from '@deepseek-ai/dsh-tools'
 import {
   createEnterSpecTool,
   type EnterSpecDeps,
 } from '../../host/tools/enter-spec.js'
-import { createExitSpecTool } from '../../host/tools/exit-spec.js'
+import {
+  createExitSpecTool,
+  type ExitSpecDeps,
+} from '../../host/tools/exit-spec.js'
 
 const CWD = 'Z:\\project\\demo'
 const execOf = (): ToolRunContext => ({
   agent: { session: { id: 's1', header: { cwd: CWD } } },
 })
+
+type RenderArgs = Parameters<ToolDefinition['output']['render']>[0]
+type RenderValue = Parameters<ToolDefinition['output']['render']>[1]
+type RenderResult = ReturnType<ToolDefinition['output']['render']>
 
 function harness() {
   const domain = openSpecDb('.', { file: ':memory:' })
@@ -33,16 +40,12 @@ function harness() {
   })
   const tools = createSpecTools({ specs, verbs })
   const run = async (
-    tool: { execute: (a: unknown, e: ToolRunContext) => Promise<unknown> },
-    args: unknown,
+    tool: ToolDefinition,
+    args: Parameters<ToolDefinition['execute']>[0],
   ) => {
-    return render(tool as never, args, await tool.execute(args, execOf()))
+    return render(tool, args, await tool.execute(args, execOf()))
   }
-  const render = (
-    tool: { output: { render: (a: unknown, v: unknown) => unknown } },
-    args: unknown,
-    value: unknown,
-  ) =>
+  const render = (tool: ToolDefinition, args: RenderArgs, value: RenderValue) =>
     (tool.output.render(args, value) as readonly { text?: string }[])
       .map((b) => b?.text ?? '')
       .join('\n')
@@ -335,8 +338,8 @@ describe('真机形态：渲染前返回值被结构化克隆（bug 93873154）'
   // 真机上执行与渲染之间返回值跨边界被复制——流转前状态与未达目标必须随值传递
   const runCloned = async (
     h: ReturnType<typeof harness>,
-    tool: { execute: (a: unknown, e: ToolRunContext) => Promise<unknown> },
-    args: unknown,
+    tool: ToolDefinition,
+    args: Parameters<ToolDefinition['execute']>[0],
   ) => {
     const value = structuredClone(await tool.execute(args, execOf()))
     return h.render(tool, args, value).split('\n')[0]
@@ -631,7 +634,7 @@ describe('Roadmap / Milestone 族标题', () => {
 
 describe('协作状态标题', () => {
   const deps = {} as EnterSpecDeps
-  const text = (r: unknown) =>
+  const text = (r: RenderResult) =>
     (r as readonly { text?: string }[]).map((b) => b?.text ?? '').join('\n')
 
   it('enter_spec：有锚 / 无锚', () => {
@@ -660,8 +663,9 @@ describe('协作状态标题', () => {
   })
 
   it('exit_spec 三处', () => {
-    const tool = createExitSpecTool({} as never)
-    const out = (v: unknown) => text(tool.output.render({}, v)).split('\n')[0]
+    const tool = createExitSpecTool({} as ExitSpecDeps)
+    const out = (v: RenderValue) =>
+      text(tool.output.render({}, v)).split('\n')[0]
     expect(out({ ok: true, active: false, exited: true })).toBe(
       '✓ 已退出 Spec 状态',
     )

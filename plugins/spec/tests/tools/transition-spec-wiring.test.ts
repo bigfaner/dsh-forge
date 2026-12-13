@@ -10,13 +10,20 @@
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import type { Session } from '@deepseek-ai/dsh-session'
+import type { Agent } from '@deepseek-ai/dsh-agent'
+import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
+import type { AskUserQuestionAnswer } from '@deepseek-ai/dsh-user-questions'
 import specPlugin from '../../host/index.js'
+import type { SpecHostContext } from '../../host/faces.js'
 import {
   applyForgeSpecEvent,
   initForgeSpecState,
   type ForgeSpecState,
 } from '../../host/collab/projection.js'
-import type { ToolDefinition, ToolRunContext } from '@deepseek-ai/dsh-tools'
+import { FORGE_SPEC_EVENT_TYPE } from '../../host/collab/projection.js'
+import { toolExecFace } from '../support/index.js'
 
 /** 微任务排空（投影 register 异步收口） */
 const flush = (): Promise<void> =>
@@ -24,10 +31,10 @@ const flush = (): Promise<void> =>
 
 /** 提问通道桩：记录每次 ask 的题目，按预置应答队列回放（官方 userQuestions.ask 同语义切片） */
 function makeAskFace() {
-  const asked: unknown[] = []
-  const answerQueue: unknown[] = []
+  const asked: AskUserQuestionRequest[] = []
+  const answerQueue: AskUserQuestionAnswer[] = []
   const face = {
-    ask: async (request: unknown) => {
+    ask: async (request: AskUserQuestionRequest) => {
       asked.push(request)
       const answer = answerQueue.shift()
       if (answer === undefined)
@@ -39,34 +46,33 @@ function makeAskFace() {
 }
 
 /** 会话桩：append 即事件日志（官方 session.append 同语义切片）；cwd 指向临时目录 */
-function makeSession(cwd: string): {
-  log: { type: string; data: unknown }[]
-  append(type: string, data: unknown): void
-  header: { cwd: string }
-} {
-  const log: { type: string; data: unknown }[] = []
-  return {
-    log,
-    append(type, data) {
+function makeSession(cwd: string): Session {
+  const log: { type: string; data: ForgeSpecState }[] = []
+  const session = {
+    header: { cwd },
+    append(type: string, data: ForgeSpecState) {
       log.push({ type, data })
     },
-    header: { cwd },
+    log,
   }
+  return session as Session
 }
 
 /** 投影句柄桩：stateOf = 按该会话日志折叠 forge/spec 事件（官方投影同语义） */
-function foldedStateOf(session: object): ForgeSpecState {
-  const log = (session as { log?: { type: string; data: unknown }[] }).log ?? []
-  return log.reduce(
+function foldedStateOf(session: Session | undefined): ForgeSpecState {
+  const events = (
+    session as { log?: { type: string; data: ForgeSpecState }[] | undefined }
+  ).log
+  return (events ?? []).reduce(
     (state, event) => applyForgeSpecEvent(state, event),
     initForgeSpecState(),
   )
 }
 
 /** 测试侧组合根：cordis ctx 桩（ctx.get 现查供给 userQuestions 提问通道替身） */
-function assemblyStub(askFace: unknown) {
+function assemblyStub(askFace: ReturnType<typeof makeAskFace>['face']) {
   const registered: ToolDefinition[] = []
-  const ctx: Record<string, unknown> = {
+  const ctx = {
     systemPrompt: {
       section: () => () => {},
     },
@@ -87,7 +93,7 @@ function assemblyStub(askFace: unknown) {
     get: (name: string) => (name === 'userQuestions' ? askFace : undefined),
     emit: () => {},
   }
-  return { ctx, registered }
+  return { ctx: ctx as SpecHostContext, registered }
 }
 
 function findTool(
@@ -97,6 +103,11 @@ function findTool(
   const tool = tools.find((t) => t.name === name)
   if (tool === undefined) throw new Error(`tool not registered: ${name}`)
   return tool
+}
+
+interface AskUserQuestionRequest {
+  readonly questions: readonly { readonly id: string }[]
+  readonly agent?: Agent
 }
 
 const CONFIRM_AGREE_ANSWER = {
@@ -140,7 +151,9 @@ describe('transition_spec 装配接线（协作状态读缝 + 提问通道缝）
     const t = assemblyStub(ask.face)
     const cwd = join(tmpdir(), 'spec-transition-wiring-project')
     const session = makeSession(cwd)
-    const exec = { agent: { session } } as unknown as ToolRunContext
+    const exec = toolExecFace({
+      agent: { id: SessionId('wiring-probe-agent'), session },
+    })
     const dispose = specPlugin(t.ctx, {
       home: join(tmpdir(), 'spec-transition-wiring'),
       dbFile: ':memory:',
@@ -184,10 +197,9 @@ describe('transition_spec 装配接线（协作状态读缝 + 提问通道缝）
       // 经 recordSpecIntent 把 forge/spec 意图写进会话日志（未接线形态 = 零事件，本断言红）
       const anchorEvents = session.log.filter(
         (entry) =>
-          entry.type === 'forge/spec' &&
-          (entry.data as { active?: boolean; slug?: string | null }).active ===
-            true &&
-          (entry.data as { slug?: string | null }).slug === 'wiring-probe',
+          entry.type === FORGE_SPEC_EVENT_TYPE &&
+          entry.data.active === true &&
+          entry.data.slug === 'wiring-probe',
       )
       expect(anchorEvents).toHaveLength(1)
     } finally {
@@ -201,7 +213,9 @@ describe('transition_spec 装配接线（协作状态读缝 + 提问通道缝）
     const t = assemblyStub(ask.face)
     const cwd = join(tmpdir(), 'spec-transition-wiring-project3')
     const session = makeSession(cwd)
-    const exec = { agent: { session } } as unknown as ToolRunContext
+    const exec = toolExecFace({
+      agent: { id: SessionId('stage-dedupe-agent'), session },
+    })
     const dispose = specPlugin(t.ctx, {
       home: join(tmpdir(), 'spec-transition-wiring'),
       dbFile: ':memory:',
@@ -225,15 +239,12 @@ describe('transition_spec 装配接线（协作状态读缝 + 提问通道缝）
       const anchorEvents = () =>
         session.log.filter(
           (entry) =>
-            entry.type === 'forge/spec' &&
-            (entry.data as { active?: boolean }).active === true &&
-            (entry.data as { slug?: string | null }).slug ===
-              'stage-dedupe-probe',
+            entry.type === FORGE_SPEC_EVENT_TYPE &&
+            entry.data.active === true &&
+            entry.data.slug === 'stage-dedupe-probe',
         )
       expect(anchorEvents()).toHaveLength(1)
-      expect((anchorEvents()[0].data as { stage?: string | null }).stage).toBe(
-        '草稿',
-      )
+      expect(anchorEvents()[0].data.stage).toBe('草稿')
 
       // 送审流转（user_granted 声明豁免流转确认）：spec 进入 awaiting_approval，
       // 已锚同 slug 但阶段快照（草稿）≠ 现查（待评审）→ 不去重，写第二条锚点意图
@@ -247,9 +258,7 @@ describe('transition_spec 装配接线（协作状态读缝 + 提问通道缝）
       )) as { spec: { specStatus: string } }
       expect(result.spec.specStatus).toBe('awaiting_approval')
       expect(anchorEvents()).toHaveLength(2)
-      expect((anchorEvents()[1].data as { stage?: string | null }).stage).toBe(
-        '待评审',
-      )
+      expect(anchorEvents()[1].data.stage).toBe('待评审')
     } finally {
       dispose()
     }
@@ -260,7 +269,9 @@ describe('transition_spec 装配接线（协作状态读缝 + 提问通道缝）
     const t = assemblyStub(ask.face)
     const cwd = join(tmpdir(), 'spec-transition-wiring-project2')
     const session = makeSession(cwd)
-    const exec = { agent: { session } } as unknown as ToolRunContext
+    const exec = toolExecFace({
+      agent: { id: SessionId('plain-probe-agent'), session },
+    })
     const dispose = specPlugin(t.ctx, {
       home: join(tmpdir(), 'spec-transition-wiring'),
       dbFile: ':memory:',
@@ -282,12 +293,10 @@ describe('transition_spec 装配接线（协作状态读缝 + 提问通道缝）
       const result = (await transition.execute(
         { slug: 'plain-probe', to: 'awaiting_approval' },
         exec,
-      )) as Record<string, unknown>
+      )) as { spec: { specStatus: string } }
       expect(ask.asked.length).toBe(0)
       expect('next' in result).toBe(false)
-      expect((result.spec as { specStatus: string }).specStatus).toBe(
-        'awaiting_approval',
-      )
+      expect(result.spec.specStatus).toBe('awaiting_approval')
     } finally {
       dispose()
     }

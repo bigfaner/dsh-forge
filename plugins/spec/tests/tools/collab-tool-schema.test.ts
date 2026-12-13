@@ -8,6 +8,7 @@
 //   ⑤ 失败 spec 已单源收敛至 lib-api/tools/tool-failure-spec（本地副本已删，无需漂移钉子）。
 // 替身仅在测试进程内组合根替换（AGENTS 测试边界）。
 import { describe, expect, it } from 'vitest'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import {
   assertObjectJsonSchema,
   assertSupportedJsonSchema,
@@ -23,7 +24,7 @@ import {
 } from '../../host/tools/exit-spec.js'
 
 import { PendingSpecIntents } from '../../host/collab/pending.js'
-import type { ToolRunContext } from '../../host/tools/faces.js'
+import { sessionOf, toolExecFace } from '../support/index.js'
 import type { ForgeSpecState } from '../../host/collab/projection.js'
 
 const IDLE: ForgeSpecState = { active: false, slug: null }
@@ -56,21 +57,22 @@ function makeExitTool(): ToolDefinition {
   return createExitSpecTool(deps)
 }
 
-const EXEC = { agent: { session: {} } } as unknown as ToolRunContext
+const EXEC = toolExecFace({
+  agent: { id: SessionId('schema-probe-agent'), session: sessionOf() },
+})
 
 /** 收集 schema 树内的全部 object 节点（含根） */
 function objectNodesOf(node: JsonSchemaNode): JsonSchemaNode[] {
   const found: JsonSchemaNode[] = []
-  const walk = (n: unknown): void => {
-    if (typeof n !== 'object' || n === null) return
-    const rec = n as Record<string, unknown>
-    if (rec.type === 'object') found.push(n as JsonSchemaNode)
-    if (Array.isArray(rec.oneOf)) for (const b of rec.oneOf) walk(b)
-    if (Array.isArray(rec.oneOf)) return
-    if (typeof rec.properties === 'object' && rec.properties !== null) {
-      for (const p of Object.values(rec.properties)) walk(p)
+  const walk = (n: JsonSchemaNode): void => {
+    if (n.type === 'object') found.push(n)
+    if (n.oneOf !== undefined) {
+      for (const branch of n.oneOf) walk(branch)
+      return
     }
-    if (typeof rec.items === 'object') walk(rec.items)
+    if (n.properties !== undefined)
+      for (const p of Object.values(n.properties)) walk(p)
+    if (n.items !== undefined) walk(n.items)
   }
   walk(node)
   return found
@@ -89,9 +91,7 @@ describe('enter_spec / exit_spec 经 defineTool 定义（6.1 AC1）', () => {
       expect('additionalProperties' in tool.parameters).toBe(false)
       // 编译产物过官方方言校验器（registry 同一道门）
       expect(() => assertObjectJsonSchema(tool.parameters)).not.toThrow()
-      expect(() =>
-        assertSupportedJsonSchema(tool.output.schema as JsonSchemaNode),
-      ).not.toThrow()
+      expect(() => assertSupportedJsonSchema(tool.output.schema)).not.toThrow()
     },
   )
 
@@ -101,14 +101,14 @@ describe('enter_spec / exit_spec 经 defineTool 定义（6.1 AC1）', () => {
   ])(
     '%s：违规入参经 defineTool 前置校验 ToolArgsError 先拒（不经执行体）',
     async (_name, tool, badArgs) => {
-      let cause: unknown
+      let cause: Error | undefined
       try {
         await tool.execute(badArgs, EXEC)
       } catch (e) {
-        cause = e
+        cause = e instanceof Error ? e : undefined
       }
       expect(cause).toBeInstanceOf(Error)
-      expect((cause as Error).name).toBe('ToolArgsError')
+      expect(cause?.name).toBe('ToolArgsError')
     },
   )
 })
@@ -128,7 +128,7 @@ describe('enter_spec / exit_spec 输出 schema 严格顶层 + 开放嵌套（6.1
         expect(branch.additionalProperties).toBe(false)
       }
       // 嵌套行对象开放：根（两支顶层）之外的 object 节点必须 additionalProperties: true
-      const nested = objectNodesOf(tool.output.schema as JsonSchemaNode).filter(
+      const nested = objectNodesOf(tool.output.schema).filter(
         (n) => schema.oneOf.includes(n) === false,
       )
       for (const n of nested) expect(n.additionalProperties).toBe(true)
