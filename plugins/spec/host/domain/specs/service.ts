@@ -43,7 +43,7 @@ import {
 } from './goal-advance.js'
 
 export { isSpecError, SpecError }
-export type { SpecErrorCode, SpecErrorData } from './errors.js'
+export type { SpecErrorCode, SpecErrorDataMap } from './errors.js'
 
 /** Spec 清单排序（工具面与 UI 卡片清单同口径）：先按状态序（SPEC_STATUSES 声明序），
  *  同状态按 updatedAt 降序（最近更新在前），再以 slug 定序保稳定。 */
@@ -94,7 +94,7 @@ export interface GoalInput {
   acs: string[]
 }
 
-export interface CreateSpecInput {
+interface CreateSpecInput {
   cwd: string
   slug: string
   title: string
@@ -107,7 +107,7 @@ export interface CreateSpecInput {
   milestoneId?: string
 }
 
-export interface UpdateSpecInput {
+interface UpdateSpecInput {
   cwd: string
   slug: string
   title?: string
@@ -117,7 +117,7 @@ export interface UpdateSpecInput {
   milestoneId?: string | null
 }
 
-export interface TransitionSpecInput {
+interface TransitionSpecInput {
   cwd: string
   slug: string
   to: SpecStatus
@@ -262,7 +262,7 @@ export interface ForgeSpecsService {
 /** tiers 校验 + 归一（应用层单点——DDL CHECK 无法对 JSON 数组成员做封闭集判定）：
  *  值域接受六值或可换算的存量旧值（lib LEGACY_TIER_MAP），词表外拒写；
  *  输出统一经 normalizeTiers 归一（读侧换算与写侧归一共享同一函数）。 */
-export function assertTiersValid(tiers: string[] | undefined): string[] {
+function assertTiersValid(tiers: string[] | undefined): string[] {
   const value = tiers ?? []
   if (!Array.isArray(value)) {
     throw new SpecError('ERR_SPEC_TIERS_INVALID', 'tiers 必须为数组', {

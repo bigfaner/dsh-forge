@@ -85,7 +85,7 @@ describe('makeRetroDoneAutoConfirmHandler（监听体 fail-soft 单元锚）', (
   it('ERR_SPEC_NOT_FOUND（容器不是 spec）：静默跳过——零诊断留痕、发射方不炸', () => {
     const { services, diag } = mountServices()
     const notFound: ConfirmStub = () => {
-      throw new SpecError('ERR_SPEC_NOT_FOUND', '容器不是 spec')
+      throw new SpecError('ERR_SPEC_NOT_FOUND', '容器不是 spec', {})
     }
     const handler = makeRetroDoneAutoConfirmHandler(
       {},
@@ -103,6 +103,7 @@ describe('makeRetroDoneAutoConfirmHandler（监听体 fail-soft 单元锚）', (
       throw new SpecError(
         'ERR_SPEC_ARCHIVED_FROZEN',
         '冻结态（discarded）写面拒绝：demo-spec',
+        { slug: 'demo-spec', status: 'discarded' },
       )
     }
     const handler = makeRetroDoneAutoConfirmHandler(

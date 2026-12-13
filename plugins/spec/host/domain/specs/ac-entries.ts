@@ -5,10 +5,11 @@
 // 存在时为非空字符串、指向存在性由 assertAddressesKnown 断言（调用方事务内重读父行后
 // 调用——防 TOCTOU）。roadmap 侧条目无 address（承载指向单源存 milestone 侧）——
 // allowAddress 缺省 false，带 address 即结构非法。
+import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import type { AcEntry } from '../../db/row-types.js'
 import { SpecError } from './errors.js'
 
-export interface ParseAcEntriesOpts {
+interface ParseAcEntriesOpts {
   /** milestone 侧 true：条目可携 address 指回 roadmap AC id；roadmap 侧缺省 false */
   readonly allowAddress?: boolean
   /** 缺席 id 的生成缝（服务层 id 单源——测试注入确定性生成器） */
@@ -24,7 +25,9 @@ export function parseAcEntries(
   opts: ParseAcEntriesOpts = {},
 ): AcEntry[] {
   if (!Array.isArray(raw)) {
-    throw new SpecError('ERR_SPEC_AC_INVALID', 'ac_json 必须为数组', { raw })
+    throw new SpecError('ERR_SPEC_AC_INVALID', 'ac_json 必须为数组', {
+      raw: raw as JsonValue,
+    })
   }
   const generateId = opts.generateId ?? (() => crypto.randomUUID())
   const seenIds = new Set<string>()

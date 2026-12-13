@@ -27,7 +27,10 @@ import {
   RemoteError,
   TypertRemoteService,
 } from '@deepseek-ai/dsh-typert-protocol'
-import type { RemoteErrorCode } from '@deepseek-ai/dsh-typert-protocol'
+import type {
+  RemoteErrorCode,
+  RemoteErrorDetailsMap,
+} from '@deepseek-ai/dsh-typert-protocol'
 import type { Context } from '@deepseek-ai/cordis'
 import { rootCtxOf } from '@dsh-forge/lib-util'
 import {
@@ -84,13 +87,13 @@ import type { Envelope } from '@dsh-forge/lib-util/result'
 export const SPEC_FOLLOW_INTERVAL_MS = 3_000
 
 /** 身份解析窄面：projectId → 检出根 + 归属键（forge.projects 缝——未解析 = null） */
-export interface SpecIdentityResolution {
+interface SpecIdentityResolution {
   readonly projectKey: string
   readonly wsPath: string
 }
 
 /** projectId 身份缝（惰性现查——装配面注 forgeProjectsIdentityOf 真实现，测试注桩） */
-export type SpecIdentityFace = (
+type SpecIdentityFace = (
   projectId: string,
 ) => Promise<SpecIdentityResolution | null>
 
@@ -180,7 +183,7 @@ export interface ForgeSpecRemoteDeps {
 
 /** 注册结果（可观测面——registered = 根 ctx 装上的 namespace；degraded = 降级清单；
  *  pending = 保留的观测位（inject 生命周期绑退役后恒空——absentWhen 即为同步就绪判定）） */
-export interface SpecTypertRegistration {
+interface SpecTypertRegistration {
   readonly registered: readonly string[]
   readonly degraded: readonly string[]
   readonly pending: readonly string[]
@@ -204,8 +207,12 @@ const INVALID_INPUT_CODE = 'ERR_SPEC_REMOTE_INVALID_INPUT'
 /** typed 失败抛出（信封去 Result 化——gateway rpcFailure 对 RemoteError 保真折叠 code/message/details，
  *  client remoteResultOf failure 分支承接） */
 type FailureCode = RemoteErrorCode
-function typedFailure(code: FailureCode, message: string): never {
-  throw new RemoteError(code, message, {})
+function typedFailure<C extends FailureCode>(
+  code: C,
+  message: string,
+  details: RemoteErrorDetailsMap[C],
+): never {
+  throw new RemoteError(code, message, details)
 }
 
 /** 未知抛错归一（typed 失败——RemoteError 直透非再包；域 SpecError code 直透，码族同
@@ -218,12 +225,13 @@ function failureOf(cause: unknown): never {
   ) {
     throw cause
   }
-  if (isSpecError(cause)) typedFailure(cause.code, cause.message)
+  if (isSpecError(cause)) typedFailure(cause.code, cause.message, cause.data)
   if (cause instanceof ProjectKeyDerivationError)
-    typedFailure(cause.code, cause.message)
+    typedFailure(cause.code, cause.message, {})
   typedFailure(
     FAILED_CODE,
     cause instanceof Error ? cause.message : String(cause),
+    {},
   )
 }
 
@@ -442,7 +450,7 @@ export class ForgeSpecsRemote extends TypertRemoteService {
 
   /** 族缺席 typed unavailable（信封去 Result 化——调用期抛 RemoteError，gateway 保真折叠） */
   private unavailableFailure(method: string): never {
-    typedFailure(UNAVAILABLE_CODE, unavailableMessage(method, 'specs'))
+    typedFailure(UNAVAILABLE_CODE, unavailableMessage(method, 'specs'), {})
   }
 
   /** 身份解析（未解析/缝抛错 = null——分层降级判定基点） */
@@ -673,9 +681,12 @@ export class ForgeSpecsRemote extends TypertRemoteService {
         typedFailure(
           IDENTITY_UNRESOLVED_CODE,
           `projectId 未解析：${q.projectId}`,
+          { projectId: q.projectId },
         )
       if (located.kind === 'missing')
-        typedFailure(NOT_FOUND_CODE, `spec 不存在：${q.slug}`)
+        typedFailure(NOT_FOUND_CODE, `spec 不存在：${q.slug}`, {
+          slug: q.slug,
+        })
       const { ws, chain } = located
       const card = this.cardOf(this.specs(), ws.wsPath, chain)
       const doc =
@@ -717,9 +728,12 @@ export class ForgeSpecsRemote extends TypertRemoteService {
         typedFailure(
           IDENTITY_UNRESOLVED_CODE,
           `projectId 未解析：${input.projectId}`,
+          { projectId: input.projectId },
         )
       if (located.kind === 'missing')
-        typedFailure(NOT_FOUND_CODE, `spec 不存在：${input.slug}`)
+        typedFailure(NOT_FOUND_CODE, `spec 不存在：${input.slug}`, {
+          slug: input.slug,
+        })
       const { chain, mainKey } = located
       const include = input.include ?? {}
       const hydratedGoals = chain.goals.map(({ goal, acs }) => ({
@@ -767,9 +781,12 @@ export class ForgeSpecsRemote extends TypertRemoteService {
         typedFailure(
           IDENTITY_UNRESOLVED_CODE,
           `projectId 未解析：${q.projectId}`,
+          { projectId: q.projectId },
         )
       if (located.kind === 'missing')
-        typedFailure(NOT_FOUND_CODE, `spec 不存在：${q.slug}`)
+        typedFailure(NOT_FOUND_CODE, `spec 不存在：${q.slug}`, {
+          slug: q.slug,
+        })
       return await this.projectOf(
         located.mainKey,
         located.chain.goals.map(({ goal, acs }) => ({
@@ -802,9 +819,12 @@ export class ForgeSpecsRemote extends TypertRemoteService {
         typedFailure(
           IDENTITY_UNRESOLVED_CODE,
           `projectId 未解析：${input.projectId}`,
+          { projectId: input.projectId },
         )
       if (located.kind === 'missing')
-        typedFailure(NOT_FOUND_CODE, `spec 不存在：${input.slug}`)
+        typedFailure(NOT_FOUND_CODE, `spec 不存在：${input.slug}`, {
+          slug: input.slug,
+        })
       const row = svc.transitionSpecByKey({
         projectKey: located.ws.projectKey,
         slug: input.slug,
@@ -837,9 +857,12 @@ export class ForgeSpecsRemote extends TypertRemoteService {
         typedFailure(
           IDENTITY_UNRESOLVED_CODE,
           `projectId 未解析：${input.projectId}`,
+          { projectId: input.projectId },
         )
       if (located.kind === 'missing')
-        typedFailure(NOT_FOUND_CODE, `spec 不存在：${input.slug}`)
+        typedFailure(NOT_FOUND_CODE, `spec 不存在：${input.slug}`, {
+          slug: input.slug,
+        })
       const { docRelPaths } = await svc.deleteSpecByKey({
         projectKey: located.ws.projectKey,
         slug: input.slug,
@@ -887,6 +910,7 @@ export class ForgeSpecsRemote extends TypertRemoteService {
         typedFailure(
           IDENTITY_UNRESOLVED_CODE,
           `projectId 未解析：${q.projectId}`,
+          { projectId: q.projectId },
         )
       const detail = tools.queryRoadmap({
         cwd: ws.wsPath,
@@ -943,6 +967,7 @@ export class ForgeSpecsRemote extends TypertRemoteService {
         typedFailure(
           IDENTITY_UNRESOLVED_CODE,
           `projectId 未解析：${input.projectId}`,
+          { projectId: input.projectId },
         )
       if (
         input.action !== 'create' &&
@@ -1039,10 +1064,13 @@ export class ForgeSpecsRemote extends TypertRemoteService {
         typedFailure(
           IDENTITY_UNRESOLVED_CODE,
           `projectId 未解析：${q.projectId}`,
+          { projectId: q.projectId },
         )
       const spec = repos.specs.getBySlug(ws.projectKey, q.specSlug)
       if (spec === undefined) {
-        typedFailure(NOT_FOUND_CODE, `spec 不存在：${q.specSlug}`)
+        typedFailure(NOT_FOUND_CODE, `spec 不存在：${q.specSlug}`, {
+          slug: q.specSlug,
+        })
       }
       const goals = repos.specs.listGoalsBySpec(spec.id)
       const entries: GoalBoardEntryDto[] = goals.map((goal) => {
@@ -1114,6 +1142,7 @@ export class ForgeSpecsRemote extends TypertRemoteService {
         typedFailure(
           IDENTITY_UNRESOLVED_CODE,
           `projectId 未解析：${input.projectId}`,
+          { projectId: input.projectId },
         )
       if (input.action !== 'finalize' && input.action !== 'reject') {
         throw invalidInput(`未知 action：${String(input.action)}`)
@@ -1145,7 +1174,7 @@ export class ForgeSpecsRemote extends TypertRemoteService {
   ): AsyncIterable<Envelope<SpecBoardDto>> {
     const svc = this.specsOf() === undefined ? undefined : this.specsOf()
     if (svc === undefined)
-      typedFailure(UNAVAILABLE_CODE, unavailableMessage('follow', 'specs'))
+      typedFailure(UNAVAILABLE_CODE, unavailableMessage('follow', 'specs'), {})
     let seq = 0
     let last = ''
     let first = true

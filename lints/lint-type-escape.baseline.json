@@ -188,7 +188,7 @@
     "plugins/spec/host/db/repositories/spec-repo.ts": 8,
     "plugins/spec/host/db/repositories/transitions-repo.ts": 2,
     "plugins/spec/host/domain/specs/ac-entries.ts": 2,
-    "plugins/spec/host/domain/specs/errors.ts": 4,
+    "plugins/spec/host/domain/specs/errors.ts": 1,
     "plugins/spec/host/domain/specs/service.ts": 1,
     "plugins/spec/host/domain/specs/tool-service.ts": 10,
     "plugins/spec/host/faces.ts": 5,
