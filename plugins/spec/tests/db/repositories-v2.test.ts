@@ -1,4 +1,4 @@
-// repo 层 v2 四表读写面集成测试（plugin-spec-roadmaps 1.4，code-design §6）——
+// repo 层 v2 四表读写面集成测试——
 // 内存 sqlite + v2 迁移后 schema：roadmap/milestone/transitions/reviews 全读写面 +
 // spec-repo specsByMilestone 聚合派生读面。排序锚纪律断言：乱序插入 → 索引序出；
 // append-only 双触发器 UPDATE/DELETE ABORT 断言。

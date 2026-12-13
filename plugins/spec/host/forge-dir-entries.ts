@@ -1,8 +1,8 @@
-﻿// spec 插件目录键登记条目（目录键就近归属使用它的插件——forge-dirs-unification §2.2/§2.5）：
+// spec 插件目录键登记条目（目录键就近归属使用它的插件）：
 // spec.* 两键 = 规格目录 + 其下的任务卷宗目录（task-loop 结算回收钩子经注册表取同一路径）。
 // 键与 host/forge-dirs.d.ts 声明合并逐一相同（satisfies Partial<ForgeDirs> 编译期受检）；
 // description 与 forge_dirs 输出同源；resolve 纯函数零 IO，deps 由注册表先解析。
-// 装配期经 forge/dir-keys-declared 广播登记（M2 dirKeys 握手事件——host/index.ts
+// 装配期经 forge/dir-keys-declared 广播登记（dirKeys 握手事件——host/index.ts
 // declareSpecDirKeys）；消费方（project/task-loop）在声明表内维护，未装载 = 两键缺席。
 import { join } from 'node:path'
 import type { ForgeDirs } from '@dsh-forge/lib-path'

@@ -1,4 +1,4 @@
-// 包骨架结构冒烟（plugin-spec 1.2）——本文件同时在位证明 vitest.config.ts projects
+// 包骨架结构冒烟——本文件同时在位证明 vitest.config.ts projects
 // 的 'spec' 池注册生效（include plugins/spec/tests/**——本测试入批即注册可观测）。
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
@@ -131,7 +131,7 @@ describe('包 manifest（plugin-spec 1.2 验收面）', () => {
     expect(insertBlock, 'patch 缺单行 insert {id, name} 结构').not.toBeNull()
     expect(insertBlock?.[1]).toBe('spec')
     expect(insertBlock?.[2]).toBe('@dsh-forge/spec')
-    // 单装 skills 挂载行（bug fefd5149 缝③）：按 row id 覆写 skill-filesystem——
+    // 单装 skills 挂载行：按 row id 覆写 skill-filesystem——
     // customSkillDirs 指向包内 skills/ 的 !!js 安装后绝对路径表达式（官方 dsh-web-app
     // 预设底稿同款先例；research/official-verification.md §2 挂载唯一机械核销）。
     expect(

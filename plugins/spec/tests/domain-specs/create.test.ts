@@ -1,4 +1,4 @@
-// createSpec 域逻辑单测（plugin-spec 1.3，TDD 域逻辑先行）——
+// createSpec 域逻辑单测（TDD 域逻辑先行）——
 // 校验门四分支（纯 deps 桩，零 fs）+ 单事务原子性（文件写缝抛错 → 四表零行）。
 import { describe, expect, it } from 'vitest'
 import { deriveDirName, ProjectKeyDerivationError } from '@dsh-forge/lib-path'
@@ -271,7 +271,7 @@ describe('createSpec 校验门（事务外拒收，零落库）', () => {
   })
 })
 
-// ── createSpec 挂链扩展（plugin-spec-roadmaps 1.13，code-design §2）──
+// ── createSpec 挂链扩展（同一守卫单源）──
 
 describe('createSpec 挂链（milestoneId 可选列）', () => {
   it('挂链成功：milestone_id 落列 + 回读一致', () => {

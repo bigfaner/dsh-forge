@@ -1,4 +1,4 @@
-// updateSpec 守卫族 + transitionSpec 状态机域逻辑单测（plugin-spec 1.3）——
+// updateSpec 守卫族 + transitionSpec 状态机域逻辑单测——
 // 必含 Goal 守卫 / 完成态冻结 / 边表逐格（含 completed 不可 reverse）/ 驳回与退回留痕 /
 // completed human-only / 台账 append-only / 两写原子性（非法流转零变化）。
 import { describe, expect, it } from 'vitest'
@@ -209,7 +209,7 @@ describe('updateSpec 字段改写', () => {
   })
 })
 
-// ── updateSpec 改挂链（plugin-spec-roadmaps 1.13，code-design §2 扩展挂点：同一守卫单源）──
+// ── updateSpec 改挂链（扩展挂点：同一守卫单源）──
 
 describe('updateSpec 改挂链', () => {
   function seedMilestone(
@@ -468,7 +468,7 @@ describe('完成态边界（裁定：不可 reverse / 冻结快照 / 投影不�
   })
 })
 
-// ── discarded 冻结（spec-discard-and-delete §3.1：冻结集合 {completed, discarded}，错误码沿用）──
+// ── discarded 冻结（冻结集合 {completed, discarded}，错误码沿用）──
 // 服务级 discarded 全链用例须待 v3 迁移（任务 5）落库放行 discarded 写入后补——
 // 当前 DDL CHECK 拒收 discarded 行，先以守卫纯函数单测覆盖判定面。
 
@@ -643,7 +643,7 @@ describe('transitionSpec 状态机边表', () => {
 
     /**
      * 种废弃前置态：v3 迁移（CHECK 扩 discarded）落地前，库级 CHECK 尚拒 discarded 值——
-     * 测试进程内临时放行 CHECK 直种前置态（test-strategy §2.6 SQL 直种配方同源），
+     * 测试进程内临时放行 CHECK 直种前置态（SQL 直种配方同源），
      * 服务面守卫路径不受影响（守卫在落库前判定）。
      */
     function seedDiscarded(h: ReturnType<typeof harness>) {
@@ -688,7 +688,7 @@ describe('transitionSpec 状态机边表', () => {
 
     /**
      * 成功废弃：v3 迁移（CHECK 扩 discarded）落地前，UPDATE 落库会被 CHECK 拒收——
-     * 测试进程内临时放行 CHECK 让服务全路径走通（test-strategy §2.6 SQL 直种配方同源；
+     * 测试进程内临时放行 CHECK 让服务全路径走通（SQL 直种配方同源；
      * 守卫与台账写入均在服务路径内判定，放行只影响最终 UPDATE 值域）。
      */
     function discardViaService(
@@ -1041,7 +1041,7 @@ describe('transitionSpec 状态机边表', () => {
   })
 })
 
-// ── 批准边沿链式收口（spec-discard-and-delete §11.A / INV-19、INV-20）──
+// ── 批准边沿链式收口（INV-19、INV-20）──
 // Goals 全 completed 的 spec 被批准时，批准事务内机械两跳 approved → in_progress →
 // awaiting_acceptance（两次 updateStatus + 两条台账行，与批准两写同事务）——
 // 无任务容器没有 loop-started 回调，恢复径的收口只能挂批准边沿。

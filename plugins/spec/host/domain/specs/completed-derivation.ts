@@ -1,4 +1,4 @@
-// completed-derivation（plugin-spec-roadmaps 1.7，code-design §1 模块ⓐ）——聚合派生
+// completed-derivation——聚合派生
 // 纯函数（零 db import，输入输出皆值对象）：
 //   · deriveMilestoneAchieved——单列判定（挂链 specs 全 completed → true；零挂链/任何
 //     非 completed → false）。

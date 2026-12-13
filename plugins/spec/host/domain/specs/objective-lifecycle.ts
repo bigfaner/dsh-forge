@@ -1,6 +1,6 @@
-// objective-lifecycle（plugin-spec-roadmaps 1.6，code-design §3c 模块⒞-3）——Objective
+// objective-lifecycle——Objective
 // 机械边沿推进的写点动词族（milestone/roadmap 四态状态机自动段）：边沿判定链入既有写点
-// 动词事务尾，全链原子收口零轮询（不建独立推进动词——§3c 事务归属总结）。
+// 动词事务尾，全链原子收口零轮询（不建独立推进动词——事务归属收口）。
 //   · createMilestone：seq 服务端赋序（首位 seq=1 创建即 in_progress 并写台账行——不变量
 //     I7/C2 收口）+ C5 roadmap 终态守卫（repo 单点）+ roadmap 开工边沿（首个 milestone）。
 //   · transitionMilestone：human 验收确认两写（现值守卫 milestoneMachine）+ 边沿一

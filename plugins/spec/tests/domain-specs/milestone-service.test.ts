@@ -1,4 +1,4 @@
-// milestone-service 集成测试（plugin-spec-roadmaps 1.7，code-design §1 模块ⓐ）——CRUD
+// milestone-service 集成测试——CRUD
 // （create 挂链 ac address 指向校验 / update / getMilestone 父 slug+seq 寻径 / list）；
 // moveMilestone 互斥/锚点/原子性见 objective-lifecycle.test.ts（1.6 写点单源回归面）。
 import { describe, expect, it } from 'vitest'

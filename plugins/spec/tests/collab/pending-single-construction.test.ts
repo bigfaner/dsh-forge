@@ -1,4 +1,4 @@
-// 结构 pin —— 挂起槽构造点唯一与会话缺席码单点（spec-review-and-design disc-7 收口）：
+// 结构 pin —— 挂起槽构造点唯一与会话缺席码单点：
 //   ① 非测试代码中 `new PendingSpecIntents(` 的出现次数恰为 1（host/index.ts 装配单源）；
 //   ② ERR_SPEC_SESSION_ABSENT 字面量只在 collab/pending.ts 定义一次，两工具改为 import；
 //   ③ registerSpecPromptSections 不自建回落——未传协作依赖时协作两段零注册，

@@ -1,8 +1,6 @@
-// plugin-spec 1.10 docs 读域收编测试 —— plugins/spec/host/docs（原 core small-domains/docs
-// 等价基准迁移 + 双锚分支扩展）：路径守卫（双锚 startsWith——新树 specs 主锚 / 旧树 docs
+// docs 读域测试 —— plugins/spec/host/docs（双锚分支）：路径守卫（双锚 startsWith——新树 specs 主锚 / 旧树 docs
 // 只读兼容锚 / 越界 ERR_DOC_PATH_INVALID，威胁 ①）+ 悬空态（dangling 只读降级，不崩溃
-// 不删行）+ title 水化语义保持 + summary 摘要耦合解除（恒缺省）。纯 fs 夹具（零 db——
-// feature_documents 依赖已退役）。
+// 不删行）+ title 水化语义保持 + summary 摘要耦合解除（恒缺省）。纯 fs 夹具（零 db）。
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'

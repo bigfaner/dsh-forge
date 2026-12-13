@@ -1,10 +1,10 @@
-// 单测 —— 挂起意图写入时点（spec-review-and-design 2.1）：
+// 单测 —— 挂起意图写入时点：
 // 三条判据以等价入口 recordSpecIntent 覆盖（enter_spec 工具文件由 4.1 交付）——
 //   1. 无开启回合：立即写入事件，applies = now；
 //   2. 有开启回合：不写事件、记挂起意图，applies = next-step；
 //   3. pre-step 被接受：挂起意图写入为事件。
 // 替身日志（收集 append 调用）与替身回合边界仅在测试组合根注入。
-// 落盘现查（spec-stage-in-collab-event）：事件 stage 为写入时点经 stageOf 现查的
+// 落盘现查：事件 stage 为写入时点经 stageOf 现查的
 // 快照，比对扩为 active/slug/stage 三项（交接失效判定在前）。
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
@@ -430,7 +430,7 @@ describe('落盘现查阶段（spec-stage-in-collab-event：stage 为落盘时�
 
 describe('结构 pin：六个写入点接入阶段查询缝（exit-write-unique.test.ts 同型——读源码断言）', () => {
   /** 五个写入点经 recordSpecIntent / recordSpecExit 唯一写入入口间接接入；
-   *  装配点 host/index.ts 直接引用 stageOf 缝（spec-stage-in-collab-event）。 */
+   *  装配点 host/index.ts 直接引用 stageOf 缝。 */
   const here = dirname(fileURLToPath(import.meta.url))
   const seamSources = [
     'host/tools/enter-spec.ts',

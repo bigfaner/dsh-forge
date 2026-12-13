@@ -1,5 +1,5 @@
-// host/assembly · default-assembly.ts —— spec 单装缺省装配（plugin-spec 1.4）：
-//   ① db 缺省路径：{home}/forge/db/spec/spec.db（openSpecDb/specDbFileName 单源——1.3）；
+// host/assembly · default-assembly.ts —— spec 单装缺省装配：
+//   ① db 缺省路径：{home}/forge/db/spec/spec.db（openSpecDb/specDbFileName 单源）；
 //   ② forgeSpecs 域服务常驻构建：writeSpecDoc 文件写缝注真实现（tmp+rename 原子写，
 //      落 resolveWsPath(projectKey) 检出根——失败上抛 → 服务层事务回滚零半态）；
 //      removeSpecDoc 文件移除缝注真实现（fs.rm——删除提交后移除，失败由服务层诊断留痕）；
@@ -34,7 +34,7 @@ export interface SpecAssemblyConfig {
   /** git porcelain 探针缝（缺省写缝主根归拢 lib 单源消费——测试注桩；缺省 = lib 真探针） */
   readonly gitPorcelain?: import('@dsh-forge/lib-path/project-root').GitPorcelainRunner
   /**
-   * 任务卡守卫现查缝（spec-discard-and-delete §7.1——index.ts 装配位注入
+   * 任务卡守卫现查缝（index.ts 装配位注入
    * taskCardsFaceOf(ctx)；listTasks 回 undefined = 删除守卫按 service-absent
    * fail-closed）。
    */
@@ -52,7 +52,7 @@ export interface SpecAssembly {
 }
 
 /**
- * 检出根回退解析器（写缝/移除缝共用单源——bug fefd5149 缝② + M3 写侧归拢双锚）：
+ * 检出根回退解析器（写缝/移除缝共用单源）：
  * 按调用会话 cwd 归拢解析——cwd 落 worktree 检出（marker 触发）时归属键已归拢主根键，
  * 文档落盘同步解析主检出根；非 worktree cwd 主根缺席 = 直写 cwd。键不匹配（跨项目
  * cwd）= undefined 拒绝不猜；空 cwd = undefined（键径调用无 cwd 锚，如删除移除段）。
@@ -106,9 +106,9 @@ export function createSpecDocWriter(
 }
 
 /**
- * Spec 文档文件移除缝真实现（写缝 createSpecDocWriter 的对称位，spec-discard-and-delete
- * §6.4）：relPath 相对项目检出根解析后 fs.rm。抛普通 Error 而非 SpecError——移除发生在
- * 删除事务提交之后（不可回滚面），失败由服务层经诊断留痕（§6.5）；检出根解析缺席同样
+ * Spec 文档文件移除缝真实现（写缝 createSpecDocWriter 的对称位）：
+ * relPath 相对项目检出根解析后 fs.rm。抛普通 Error 而非 SpecError——移除发生在
+ * 删除事务提交之后（不可回滚面），失败由服务层经诊断留痕；检出根解析缺席同样
  * 抛错 → 服务层 error 留痕（诚实降级不静默）。rmSync force —— 登记行在而文件缺失时
  * 幂等通过（无文件可删不算失败）。
  */
@@ -175,16 +175,16 @@ export function assembleSpecServices(
         }
       : {}),
     writeSpecDoc: (relPath, content, projectKey, cwd) => {
-      // 检出根解析缝（bug fefd5149 缝② + M3 写侧归拢双锚）：config.resolveWsPath 显式
+      // 检出根解析缝：config.resolveWsPath 显式
       // 注入优先（组合器/测试缝）；缺席 = 缺省缝按调用 cwd 归拢解析（cwdWsResolver 单源）。
       const write = createSpecDocWriter(
         config.resolveWsPath ?? cwdWsResolver(cwd, config.gitPorcelain),
       )
       return write(relPath, content, projectKey)
     },
-    // 文件移除缝真实现（spec-discard-and-delete §6.4——写缝对称位）：检出根解析同写缝
+    // 文件移除缝真实现（写缝对称位）：检出根解析同写缝
     // 单源（config.resolveWsPath 优先 / cwd 回退）；移除失败抛错 → 服务层 error 级诊断
-    // 留痕不回滚（spec 行已删，§6.5 不可回滚面）。
+    // 留痕不回滚（spec 行已删，不可回滚面）。
     removeSpecDoc: (relPath, projectKey, cwd) =>
       createSpecDocRemover(
         config.resolveWsPath ?? cwdWsResolver(cwd, config.gitPorcelain),

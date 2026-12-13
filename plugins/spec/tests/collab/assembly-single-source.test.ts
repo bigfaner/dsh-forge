@@ -1,4 +1,4 @@
-// 装配级单源测试（spec-review-and-design 6.2 修复——提示词段与工具共享同一状态源）：
+// 装配级单源测试（提示词段与工具共享同一状态源）：
 // 经插件装配函数（specCordisPlugin，host/index.ts default 导出）组装后——
 //   ① 全插件只注册一次 forgeSpec 投影、只建一个 PendingSpecIntents（单源单例）；
 //   ② enter_spec 写入进入后，forge:spec 与 forge:spec-state 两段 text 渲染非空；

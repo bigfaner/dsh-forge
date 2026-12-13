@@ -1,4 +1,4 @@
-// 单测 —— prompts/spec-collab.md 判别流程图节点引用完整性（fix-of delivery-tiers-unification/2.2）。
+// 单测 —— prompts/spec-collab.md 判别流程图节点引用完整性。
 // 背景：第三问节点曾改名 T3 而两条边仍写 Q3——mermaid 语法校验拦不住（未声明节点被隐式建出、
 // 图能渲染但判别链断），本测试机械拦截此类悬空边。
 // 校验对象 = md 原文的 mermaid 块（与 tests/fixtures/prompts/spec-collab.expect.md 同文，

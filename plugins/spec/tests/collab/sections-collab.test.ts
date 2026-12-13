@@ -1,4 +1,4 @@
-// 单测 —— plugins/spec/host/collab/sections.ts（forge:spec 协作总纲段渲染，prompt-sections 第六节）。
+// 单测 —— plugins/spec/host/collab/sections.ts（forge:spec 协作总纲段渲染）。
 // 断言一律落在渲染函数返回值上；空串判据（非协作态为空串）天然可红。
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'

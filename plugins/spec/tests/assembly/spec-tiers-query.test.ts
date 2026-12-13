@@ -1,4 +1,4 @@
-// 贯通测试（delivery-tiers-unification 3.2 AC-2）：spec 插件 + task-loop 插件装在同一真实
+// 贯通测试（spec 插件 + task-loop 插件装在同一真实
 // cordis Context 上（公共装配配方 = plugins/task-loop/tests/assembly/spec-start-wiring.test.ts
 // + 探针 .forge/probes/cordis-sibling-plugin-event-reach/probe.mjs world()），由 task-loop 的
 // add_tasks 真实发射 forge/spec-tiers-query（发射点 = host/tools/add-tasks.ts 子集门），spec
@@ -67,8 +67,8 @@ async function mountBoth(): Promise<{
   })
   rootCtx.reflect.provide('systemPrompt', { section: () => [] })
   rootCtx.reflect.provide('workspaceRegistry', {})
-  // M2 五缝/专家键退役：forge.projects 与 experts 假体行删除（残余 provide 会掩盖
-  // 「缺席可加载」回归——test-strategy §0）；两键消费均已改查询事件 / reflect 防御读取。
+  // forge.projects 与 experts 假体行删除（残余 provide 会掩盖
+  // 「缺席可加载」回归）；两键消费均已改查询事件 / reflect 防御读取。
   rootCtx.reflect.provide('sessionProjections', { register: () => undefined })
   rootCtx.reflect.provide('agents', {})
   const fiberSpec = rootCtx.plugin(

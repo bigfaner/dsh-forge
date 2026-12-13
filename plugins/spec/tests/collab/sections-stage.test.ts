@@ -1,4 +1,4 @@
-// 单测 —— plugins/spec/host/collab/sections.ts（forge:spec-state 段渲染，spec-stage-handoff 6.1、6.2；
+// 单测 —— plugins/spec/host/collab/sections.ts（forge:spec-state 段渲染；
 // prompt-consolidation sp2a：未关联/起草/待评审三形态正文正本 prompts/*.md，期望文件 fixtures/prompts/；
 // sp2b：已批准/实现中/待验收三形态同上；sp2c：已完成与待验收告知同上，告知 <slug> 行由渲染函数逐行生成。
 // 断言一律落在渲染函数返回值上；成文位置的基目录由注入的目录查询缝供给（undefined = 不出成文位置行）。
@@ -28,7 +28,7 @@ const HERE = join(import.meta.dirname, '..', '..')
 const readLf = (rel: string): string =>
   readFileSync(join(HERE, rel), 'utf8').replace(/\r\n?/g, '\n').trimEnd()
 
-/** 告知正文（prompt-sections 第五节逐字）。 */
+/** 告知正文（逐字）。 */
 const PENDING_ACCEPTANCE_BODY =
   '请告知用户。用户明确验收通过后，对相应 spec 调 transition_spec 到 completed；退回须附理由。用户没有指令前不做任何流转；告知过而用户未回应时，不重复催促'
 
@@ -715,7 +715,7 @@ describe('makeSpecStageSection（text(context) 求值体——经 effectiveState
   })
 })
 
-// ─────────────────────────── 待验收告知（spec-stage-handoff prompt-sections 第五节） ───────────────────────────
+// ─────────────────────────── 待验收告知 ───────────────────────────
 
 describe('renderPendingAcceptanceNotice（纯渲染：待验收 slug 清单 → 告知文本）', () => {
   it('清单为空 → 空串', () => {

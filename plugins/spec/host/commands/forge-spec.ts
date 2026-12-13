@@ -1,12 +1,12 @@
-﻿// commands · /forge-spec 指令 handler 主体（非 exit 分支，roadmap-prompt-and-review-hint 1.1）：
-// 官方 /plan handler 同型（@deepseek-ai/dsh-plan-mode lib/index.js:223-230）——先切换再 steer。
+// commands · /forge-spec 指令 handler 主体（非 exit 分支）：
+// 官方 /plan handler 同型（@deepseek-ai/dsh-plan-mode）——先切换再 steer。
 // 输入不是 exit 时：先经 collab/pending.ts 的 recordSpecIntent 记下进入（不带锚；无回合
 // 立即写事件，回合中挂起单槽），再把尾随文本与附件作为用户消息经 agent.steer 排入会话；
-// 排入消息的那一步，装配读挂起意图，协作段已非空。exit 分支（roadmap-prompt-and-review-hint 1.2）：
+// 排入消息的那一步，装配读挂起意图，协作段已非空。exit 分支：
 // 输入恰为 exit 时经 recordSpecExit 写入退出事件，不弹确认（提问通道缝在场也零调用——
 // 指令是用户亲手开关，与官方 /plan off 同型不确认）；exit 带附件返回 error（官方 /plan off
-// 带附件同型）。定义体（roadmap-prompt-and-review-hint 1.3）：createForgeSpecDefinition
-// 照官方 /plan 定义体（lib/index.js:188-196）——definitionId 经官方 CommandDefinitionId(...) 铸造、
+// 带附件同型）。定义体：createForgeSpecDefinition
+// 照官方 /plan 定义体——definitionId 经官方 CommandDefinitionId(...) 铸造、
 // input.hint 用法提示、input.attachments 显式为 true（否则带附件的提交在进入 handler
 // 前就被注册表判错，「exit 带附件」分支永远走不到）。
 // 指令自身的回执在界面直接显示，不进模型上下文；尾随文本是用户消息，不属于回执。
@@ -136,7 +136,7 @@ export function createForgeSpecHandler(
 }
 
 /**
- * /forge-spec 指令定义体（官方 /plan lib/index.js:188-196 同型——官方 CommandDefinition 正面）：
+ * /forge-spec 指令定义体（官方 /plan 定义体同型——官方 CommandDefinition 正面）：
  * definitionId 经官方 CommandDefinitionId 铸造；input.attachments 必须显式为 true——否则带附件的
  * 提交在进入 handler 之前就被注册表判错，「exit 带附件报错」分支永远走不到；
  * input.hint 同 /plan 的 "[off|message]" 形态给出用法提示。handler 复用既有

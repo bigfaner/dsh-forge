@@ -1,4 +1,4 @@
-// objective-edge 判定表契约测试（plugin-spec-roadmaps 1.6，code-design §3c）——
+// objective-edge 判定表契约测试——
 // 五族 × 现值矩阵逐格断言（判定表本体锁定）+ 决策 ∈ 对应状态机合法边。
 import { describe, expect, it } from 'vitest'
 import {

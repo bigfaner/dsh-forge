@@ -1,6 +1,6 @@
 // 四域边表逐格契约测试（status-machine.md §5——边表即测试矩阵）：
 // 每域全 |states|² 组合逐格断言（合法 ok:true / 非法 ILLEGAL_EDGE）；
-// GOAL/SPEC_STATES 值域 ↔ entities.md §3 CHECK 枚举清单快照对读（DDL 扩值即契约红）。
+// GOAL/SPEC_STATES 值域 ↔ DDL CHECK 枚举清单快照对读（DDL 扩值即契约红）。
 import { describe, expect, it } from 'vitest'
 import type { TransitionCheck } from '@dsh-forge/lib-status-machine'
 import {

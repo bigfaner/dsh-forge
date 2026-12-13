@@ -1,10 +1,10 @@
-// goal-review（plugin-spec-roadmaps 1.5，code-design §4 模块Ⓓ）——自动复核动词族：
+// goal-review——自动复核动词族：
 //   · reviewGoal：Goal 档复核——goal 现值须 auto_reviewing；passed → 同事务推进
 //     awaiting_confirmation；failed → 同事务回退 in_progress（note = gapNote 摘要）。
 //     报告 INSERT 与状态两写同一事务（三写原子——failed 悬挂态窗口零容忍）。
 //   · reviewObjective：milestone/roadmap 档复核——只落报告行，不驱动状态机
 //     （Objective 机械边沿推进链入既有写点动词事务尾，属后续任务范围）。
-// 写入者 = 复核 agent（经 tool 径调用）；人类零填写（entities.md §5 裁决）。
+// 写入者 = 复核 agent（经 tool 径调用）；人类零填写。
 import { withTransaction } from '@dsh-forge/lib-db'
 import type { ReviewRow, TransitionActor } from '../../db/row-types.js'
 import { goalMachine } from '../status-machines.js'

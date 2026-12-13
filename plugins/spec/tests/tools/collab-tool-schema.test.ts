@@ -1,4 +1,4 @@
-// defineTool 契约钉子（spec-review-and-design 6.1；AGENTS §1.10）——
+// defineTool 契约钉子（AGENTS §1.10）——
 // enter_spec / exit_spec 两工具的机械面契约：
 //   ① 经官方 @deepseek-ai/dsh-tools 的 defineTool 定义（编译产物证据：execute 前置
 //      参数校验——违规入参经 ToolArgsError 先拒，不经执行体防御收窄）；

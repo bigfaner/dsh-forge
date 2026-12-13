@@ -1,4 +1,4 @@
-// objective-lifecycle 集成测试（plugin-spec-roadmaps 1.6，code-design §3c 模块⒞-3）——
+// objective-lifecycle 集成测试——
 // 链式收口：createMilestone 首位即开工 + roadmap 开工 + I7 台账行 / transitionMilestone
 // 尾推后继开工 + roadmap 待验收 / moveMilestone 重排重判 / C5 roadmap 终态守卫 /
 // 两写原子性（链中断全回滚）。

@@ -1,6 +1,6 @@
-// assertMilestoneLinkable 判定三分支单测（plugin-spec-roadmaps 1.13，code-design §2 测试锚）
+// assertMilestoneLinkable 判定三分支单测（挂链守卫测试锚）
 // ——deps 桩查询面（零 db）：缺席拒 / 跨 project 拒 / 可挂链通过。
-// 另：废弃自动摘链域逻辑单测（spec-discard-and-delete 任务 7——INV-8 / INV-9），
+// 另：废弃自动摘链域逻辑单测（INV-8 / INV-9），
 // 真库（:memory:）+ updateFields 挂链写计数探针（探针装配在测试侧组合根——正式装配路径零改动）。
 import { describe, expect, it } from 'vitest'
 import { deriveDirName } from '@dsh-forge/lib-path'
@@ -115,7 +115,7 @@ const CWD = 'Z:\\project\\demo'
 const PROJECT_KEY = deriveDirName(CWD)
 
 /**
- * 废弃前置态直种配方（test-strategy §2.6 同源）：v3 迁移（CHECK 扩 discarded）落地前，
+ * 废弃前置态直种配方（同源）：v3 迁移（CHECK 扩 discarded）落地前，
  * 库级 CHECK 拒收 discarded 值——测试进程内临时放行 CHECK 让服务全路径走通；
  * 摘链写与台账 append 均在服务事务内执行，放行只影响最终 UPDATE 值域。
  */

@@ -1,4 +1,4 @@
-// spec.db migrations v3 测试（spec-discard-and-delete，TDD 域逻辑先行）——
+// spec.db migrations v3 测试（TDD 域逻辑先行）——
 // design/architecture.md §2 七步配方对读：七态 CHECK 放行/拒收、v2 库升级搬行守恒与
 // 状态值逐行不变、spec_goals.goal_status 回搬保真、discarded 可写 + 枚举外被拒、
 // transitions/reviews 行数与触发器原样、迁移原子性（中断零半态）。

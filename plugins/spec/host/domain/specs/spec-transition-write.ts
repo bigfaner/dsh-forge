@@ -88,7 +88,7 @@ export function transitionSpecByKey(
     if (unlinking) {
       repos.specs.updateFields(spec.id, { milestoneId: null }, ts)
     }
-    // 批准边沿链式收口（spec-discard-and-delete §11.A / INV-19、INV-20）：Goals 全 completed 的
+    // 批准边沿链式收口（INV-19、INV-20）：Goals 全 completed 的
     // spec 被批准时同事务机械两跳 approved → in_progress → awaiting_acceptance（判定单源 goalsAllCompleted）。
     if (input.to === 'approved') {
       const statuses = repos.specs

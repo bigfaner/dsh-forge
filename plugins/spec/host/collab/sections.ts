@@ -1,4 +1,4 @@
-// forge:spec 提示段渲染（spec-stage-handoff prompt-sections 第一至五节）：
+// forge:spec 提示段渲染（五节结构）：
 // 协作总纲（forge:spec）——处于协作状态时非空、否则空串；正文是不含阶段参数的常量文本，只有段首行
 // 随有无锚变化（无锚「当前无锚」/ 有锚「当前锚 <slug>」）；状态信息一律不进本段。
 // 状态段（forge:spec-state）——待验收告知（有则前置，与协作状态无关）+ 状态段头 + 阶段规则；
@@ -60,7 +60,7 @@ export type SpecAnchorQuery = (
 ) => SpecAnchorSnapshot | undefined
 
 /**
- * 状态段头渲染纯函数（prompt-sections 第二节）：三行依次为当前锚、挂链、中文阶段名与进入时间。
+ * 状态段头渲染纯函数：三行依次为当前锚、挂链、中文阶段名与进入时间。
  * 锚查不到 → 只有「已失效」一行。文本由模板字符串现拼，不注册系统提示词变量。
  */
 export function renderSpecStatusHeader(
@@ -86,7 +86,7 @@ export function renderSpecStatusHeader(
   ].join('\n')
 }
 
-/** 进入时间按宿主本地时区呈现为「YYYY-MM-DD HH:mm」（prompt-sections 示例形态）；不可解析则原样呈现库内值。 */
+/** 进入时间按宿主本地时区呈现为「YYYY-MM-DD HH:mm」；不可解析则原样呈现库内值。 */
 function formatEnteredAt(iso: string): string {
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return iso
@@ -220,7 +220,7 @@ function designDirPathOf(specsDir: string, slug: string): string {
   return `${specDirPathOf(specsDir, slug)}design${pathSepOf(specsDir)}`
 }
 
-// ────────────────────────── 「接下来可做」（prompt-sections 第二节、第三节） ──────────────────────────
+// ────────────────────────── 「接下来可做」 ──────────────────────────
 
 /** 状态机边表的全部出边键「from>to」——由 SPEC_STATES 推导，边表增边即编译失败。 */
 type SpecEdgeKey = {
@@ -283,7 +283,7 @@ const STAGE_LOCAL_ITEMS: Partial<
 const AWAIT_USER_ORDER = '等用户下令。'
 
 /**
- * 「接下来可做」行（prompt-sections 第二节）：按状态机边表列出当前状态全部出边对应的
+ * 「接下来可做」行：按状态机边表列出当前状态全部出边对应的
  * 事项，以「等用户下令。」收尾；无出边 = 无后续动作。状态不在边表内 = 不出这一行。
  */
 function renderNextActions(specStatus: SpecStatus): string {
@@ -303,7 +303,7 @@ function renderNextActions(specStatus: SpecStatus): string {
 /**
  * forge:spec-state 段渲染纯函数 = 待验收告知（有则前置）+ 状态段头 + 当前阶段规则 + 「接下来可做」。
  * 非协作态 → 只可能有待验收告知，否则空串；无锚（起步）→ 起步状态段；有锚 → 先出状态段头
- * （锚查不到 = 仅「已失效」一行、不接规则），再接阶段规则与「接下来可做」（prompt-sections 第三节）。
+ * （锚查不到 = 仅「已失效」一行、不接规则），再接阶段规则与「接下来可做」。
  */
 export function renderSpecStageSection(
   state: ForgeSpecState,
@@ -342,7 +342,7 @@ function renderCollabStageSection(
   return body === '' ? header : `${header}\n${body}`
 }
 
-// ────────────────────────── 待验收告知（prompt-sections 第五节） ──────────────────────────
+// ────────────────────────── 待验收告知 ──────────────────────────
 
 /**
  * 待验收告知纯函数（prompt-consolidation：正文正本 prompts/spec-state-pending-notice.md——
@@ -374,7 +374,7 @@ function pendingAcceptanceOf(
 }
 
 /**
- * 阶段规则 + 「接下来可做」（纯规则部分，不含段头）——prompt-sections 第三节逐阶段：
+ * 阶段规则 + 「接下来可做」（纯规则部分，不含段头）——逐阶段：
  * draft 成文规则 / awaiting_approval 评审规则（弹框或消息中要求派评审时执行）/ approved 设计与
  * 拆解规则 / in_progress 指向任务循环 / awaiting_acceptance 验收规则 / completed 冻结规则。
  * 状态不在边表内 → 空串（只出段头）。

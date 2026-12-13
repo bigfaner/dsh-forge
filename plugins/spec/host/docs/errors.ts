@@ -1,5 +1,5 @@
-// forge 工作区文档读域错误面（plugin-spec 1.10 docs 域收编——core small-domains/errors.ts
-// DocPathInvalidError 同义本地化：插件包零 core 运行期依赖，错误形状/错误码/文案逐字保持）。
+// forge 工作区文档读域错误面（DocPathInvalidError
+// 同义本地化：插件包零 core 运行期依赖，错误形状/错误码/文案逐字保持）。
 
 /** ERR_DOC_PATH_INVALID 附载（read 路径守卫拒绝面——威胁 ①） */
 export interface DocPathInvalidData {

@@ -1,4 +1,4 @@
-// 挂起判定纯函数（spec-review-and-design 任务 2.4）：
+// 挂起判定纯函数：
 //  - 结构 pin：turn-open.ts 的 import 面不含 cordis（读模块源码断言）；
 //  - 纯函数：对相同输入恒给出相同输出（同一输入重复求值深度相等）。
 import { readFileSync } from 'node:fs'

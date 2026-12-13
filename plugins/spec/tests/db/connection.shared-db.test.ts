@@ -1,7 +1,7 @@
-// 共库分域版本线回归（bug 34645ce2——e62f3458 同族第三处：spec 读侧）：共库 forge.db 被
+// 共库分域版本线回归（同族第三处：spec 读侧）：共库 forge.db 被
 // knowledge 自持版本门抬升全局 schema_meta 线（旧形状全局行 v1..v7）时，openSpecDb 无
 // domain 读法、以全局 MAX(version)=7 对自身上限 1 判读即拒开（hl-smoke.err.log 次boot
-// 拒开实锚）。修复处方 = fix-3 task-loop 同配方（R3-dba「锚域不锚表集合」）：openSpecDb
+// 拒开实锚）。修复处方 = task-loop 同配方（「锚域不锚表集合」）：openSpecDb
 // 传 domain 锚，版本门只判读 spec 域版本线，异域高版本行不触发拒开；单装缺省路径零变化。
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -51,7 +51,7 @@ function seedKnowledgeGlobalLine(file: string): void {
   }
 }
 
-describe('spec 共库分域版本线（bug 34645ce2）', () => {
+describe('spec 共库分域版本线', () => {
   it('共库预置异域高版本行（v7 > 上限）→ openSpecDb 开库成功：spec_* 八表落地 + 本域版本行入线，异域行不动', () => {
     const file = sharedDbFile()
     seedKnowledgeGlobalLine(file)

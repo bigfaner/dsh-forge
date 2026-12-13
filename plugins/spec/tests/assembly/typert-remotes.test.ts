@@ -1,4 +1,4 @@
-// typert-remotes 单测（plugin-spec 1.5——forgeSpecs host 半 Typert namespace）：
+// typert-remotes 单测（forgeSpecs host 半 Typert namespace）：
 // ① marker 端点表 pin（remoteMethods 快照 = gateway SRC 发现面的端点真源）；
 // ② 根 ctx plugin 注册三态可观测（registered/degraded/pending + absentWhen 就绪门）；
 // ③ typed unavailable 降级分层（族缺席 / projectId 未解析——快照族空集、detail·write 族
@@ -132,7 +132,7 @@ class DiscardedSeededSpecsRepo extends SpecRepo {
   }
 }
 
-/** 根 ctx plugin 捕获替身（plugin 挂载记录——注册门 = absentWhen，inject 缝已退役） */
+/** 根 ctx plugin 捕获替身（plugin 挂载记录——注册门 = absentWhen） */
 function captureFace(): {
   face: TypertAssemblyCtxFace
   mounted: { name: string; scope: Context }[]
@@ -299,7 +299,7 @@ describe('registerSpecTypertRemotes（根 ctx plugin 注册三态可观测）', 
 })
 
 // ── 端到端契约快照（真 in-memory db 服务 → host 半 DTO 单点水化）──
-// fixture 提升模块级（M3 六端点 + M4a 五端点两共用——同一 db 种子面）
+// fixture 提升模块级（六端点 + 五端点两共用——同一 db 种子面）
 
 let tempRoot: string
 let services: SpecAssembly
@@ -348,7 +348,7 @@ const lazy = (() => {
       )
       pinUpdatedAt.run('2026-01-01T00:00:00.000Z', 'alpha')
       pinUpdatedAt.run('2026-01-02T00:00:00.000Z', 'beta')
-      // M4a 目标域种子（1.9 五端点族取材）：roadmap + milestone + goal 复核报告
+      // 目标域种子（五端点族取材）：roadmap + milestone + goal 复核报告
       const makeVerbs = (actor?: 'plugin-tool' | 'ui') =>
         createForgeToolServices({
           db: services.db.db,
@@ -410,7 +410,7 @@ afterAll(() => {
   services?.dispose()
 })
 
-/** M3 六端点共用 remote 构造（fixture 模块级后全 describe 共用） */
+/** 六端点共用 remote 构造（fixture 模块级后全 describe 共用） */
 function remote(): ForgeSpecsRemote {
   return new ForgeSpecsRemote(fakeCtx(), lazy().deps)
 }
@@ -975,7 +975,7 @@ describe('forgeProjectsIdentityOf（identity 双源缝：forge.projects 点分�
     }
   }
 
-  /** forge.projects 端口替身（M2——project-ports 查询应答快照 'forge.projects' 端口，
+  /** forge.projects 端口替身（project-ports 查询应答快照 'forge.projects' 端口，
    *  getProject 行真值） */
   function forgeProjectsSeam(rows: Record<string, { wsPath: string }>): {
     face: ProjectsPortSeam
@@ -1131,7 +1131,7 @@ describe('forgeProjectsIdentityOf（identity 双源缝：forge.projects 点分�
   })
 })
 
-// ── M4a 目标域五端点契约快照（1.9——roadmaps/roadmapDetail/roadmapMutate/goalBoard/goalReviewMutate）──
+// ── 目标域五端点契约快照（roadmaps/roadmapDetail/roadmapMutate/goalBoard/goalReviewMutate）──
 
 describe('M4a 目标域五端点契约快照（真服务 + 工具面动词复用）', () => {
   function remote(): ForgeSpecsRemote {
@@ -1341,7 +1341,7 @@ function normalize<T>(value: T): ReturnType<typeof JSON.parse> {
   )
 }
 
-/** M4a 五端点快照归一（在 normalize 基础上追加 UUID 锚族——goalId/entityId/挂链 id 族） */
+/** 五端点快照归一（在 normalize 基础上追加 UUID 锚族——goalId/entityId/挂链 id 族） */
 function normalizeIds<T>(value: T): ReturnType<typeof JSON.parse> {
   return JSON.parse(
     JSON.stringify(value, (key, v) => {
@@ -1533,7 +1533,7 @@ describe('键族聚合（2026-11-24 方案 A——spec 快照族多键合并）'
   })
 })
 
-// ── M4 单键面键族兼容读 + M5 AC 投影键同步（overview-dockkit-alignment/1.8 / 2.1）──
+// ── 单键面键族兼容读 + AC 投影键同步──
 
 describe('detail/query/transition 键族兼容读（审计 M4——列表有卡点开不 404）', () => {
   /**

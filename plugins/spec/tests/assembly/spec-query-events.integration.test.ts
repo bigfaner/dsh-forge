@@ -1,4 +1,4 @@
-// forge 查询事件贯通（plugin-interaction-contract M1 批 2——test-strategy §1 AC14 查询侧）：
+// forge 查询事件贯通（查询侧）：
 // 真实 cordis Context 上装 spec + task-loop 两真实插件（配方 = 本目录 spec-tiers-query.test.ts
 // 先例 + 探针 world()），发射方做真实动作、断言发射方取到的返回值：
 // ① forge/task-settlements-query：spec 投影真实动作（query_spec include=acProjection）发射 →
@@ -135,8 +135,8 @@ async function mountBoth(): Promise<{
   })
   rootCtx.reflect.provide('systemPrompt', { section: () => [] })
   rootCtx.reflect.provide('workspaceRegistry', {})
-  // M2 五缝/专家键退役（plugin-interaction-contract-m2）：forge.projects 与 experts 假体行
-  // 删除（残余 provide 会掩盖「缺席可加载」回归——test-strategy §0）；两键消费均改查询
+  // forge.projects 与 experts 假体行
+  // 删除（残余 provide 会掩盖「缺席可加载」回归）；两键消费均改查询
   // 事件 / reflect 防御读取，缺席 = 降级不阻载。
   rootCtx.reflect.provide('sessionProjections', {
     register: async () => ({

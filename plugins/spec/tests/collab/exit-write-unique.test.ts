@@ -1,4 +1,4 @@
-// 单测 —— exit_spec 退出写入唯一性（spec-review-and-design 5.5）：
+// 单测 —— exit_spec 退出写入唯一性：
 //   1. 结构 pin：host/collab 下写入 active=false 事件的调用点唯一，位于退出写入函数 recordSpecExit；
 //      工具面（tools/exit-spec.ts）不自拼退出载荷，只经 recordSpecExit 落事件。
 //   2. 描述契约：exit_spec 描述写明仅协作状态下使用。

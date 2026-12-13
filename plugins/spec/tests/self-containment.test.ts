@@ -1,4 +1,4 @@
-// 离手门测试（plugin-spec 1.2——dist 零 @dsh-forge/* import + exports 闭包完整性）：
+// 离手门测试（dist 零 @dsh-forge/* import + exports 闭包完整性）：
 // 复用根 scripts/plugin-bundle.mjs 的 auditDist 单源（bundle 脚本末尾自跑同一实现）。
 // dist 缺席（纯 src 测试树）时 requireDist:false 跳过产物面；build 后恒审计。
 import { existsSync } from 'node:fs'

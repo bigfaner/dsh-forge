@@ -1,4 +1,4 @@
-// spec 插件 ForgeDirs 声明合并（forge-dirs-unification §2.5）：两个插件键追加进
+// spec 插件 ForgeDirs 声明合并：两个插件键追加进
 // @dsh-forge/lib-path 的 ForgeDirs 接口——成员键与 host/forge-dir-entries.ts 登记条目
 // 逐一相同；写错键名/依赖在本包编译期即报错。插件之间不互相 import——本追加只对加载到
 // 它的编译单元可见（plugins/knowledge/host/forge-dirs.d.ts 同款先例）。

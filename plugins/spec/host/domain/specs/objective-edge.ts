@@ -1,4 +1,4 @@
-// objective-edge（plugin-spec-roadmaps 1.6，code-design §3c 模块⒞-3）——Objective 机械
+// objective-edge——Objective 机械
 // 边沿判定纯函数（与 decideAdvance 同族：零 db，值对象输入，平铺 if-return）。
 // 五族：milestone 开工（前序全 completed）/ milestone 待验收（挂链 specs 全 completed）/
 // roadmap 开工（首个 milestone 创建）/ roadmap 待验收（全 milestones completed）/

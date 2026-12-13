@@ -1,4 +1,4 @@
-// spec-repo（plugin-spec 1.3）——specs/goals/acs 三表 DAO 单源（行级唯一 SQL 落点）。
+// spec-repo——specs/goals/acs 三表 DAO 单源（行级唯一 SQL 落点）。
 // 排序锚纪律：读面 ORDER BY created_at/sort_key 索引序，禁 ORDER BY id 单锚。
 import type Database from '@dsh-forge/lib-db'
 import type { SQLInputValue } from 'node:sqlite'
@@ -47,8 +47,8 @@ export class SpecRepo {
     private readonly t: SpecDbTables,
   ) {}
 
-  /** insertSpecAggregate（code-design §6 形态）——milestone_id 可选列零破坏
-   *  （plugin-spec-roadmaps 1.13：undefined/null = 未挂链 NULL）。 */
+  /** insertSpecAggregate——milestone_id 可选列零破坏
+   *  （undefined/null = 未挂链 NULL）。 */
   insert(row: SpecRow): void {
     this.db
       .prepare(
@@ -105,7 +105,7 @@ export class SpecRepo {
     return rows.map(toSpec)
   }
 
-  /** 只读按 id 取行（plugin-interaction-contract M1——forge/spec-transitioned 发射包装
+  /** 只读按 id 取行（forge/spec-transitioned 发射包装
    *  取写前现值用；零事务语义介入，读法与 getBySlug 同径单行 SELECT）。 */
   getById(id: string): SpecRow | undefined {
     const row = this.db
@@ -290,7 +290,7 @@ export class SpecRepo {
     return { spec, goals }
   }
 
-  /** 挂链 milestone 读单源（plugin-spec-roadmaps 1.6 边沿二链入——acceptSpec 事务内重读
+  /** 挂链 milestone 读单源（边沿二链入——acceptSpec 事务内重读
    *  milestone_id；NULL 未挂链）。 */
   findMilestoneId(specId: string): string | null {
     const row = this.db
@@ -302,7 +302,7 @@ export class SpecRepo {
     return row?.milestone_id ?? null
   }
 
-  /** 聚合派生读面（plugin-spec-roadmaps 1.4，code-design §6）——milestone_id 等值圈行
+  /** 聚合派生读面——milestone_id 等值圈行
    *  （idx_spec_specs_milestone partial 索引前缀 + spec_status 过滤列；NULL 未挂链行
    *  拒之索引外）：deriveMilestoneAchieved 输入单源（只出判定列，零全行搬运）。 */
   specsByMilestone(

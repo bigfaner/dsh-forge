@@ -1,4 +1,4 @@
-// 1.8 工具面集成测试（plugin-spec-roadmaps 1.8，TDD）——22 动词注册 + 入参纪律 +
+// 工具面集成测试（TDD）——22 动词注册 + 入参纪律 +
 // roadmap/milestone 族 Happy 面 + human-only 链路 + spec_stats：
 //   · AC-2 入参纪律：全部工具 schema 零 projectKey / 零 actor；寻径 = roadmap_slug +
 //     milestone_id / slug + goal_seq；
@@ -479,7 +479,7 @@ describe('Spec 生命周期增量 + human-only 链路（accept_spec / review / f
         { slug: 's1', to: 'in_progress' },
         execOf(),
       )
-      // update_spec 尾部触发：全 met → advance（auto_reviewing）——query_spec 零写点（bug 41632974）
+      // update_spec 尾部触发：全 met → advance（auto_reviewing）——query_spec 零写点
       await tools.updateSpec.execute(
         { slug: 's1', title: '推进载体' },
         execOf(),
@@ -683,7 +683,7 @@ describe('Spec 生命周期增量 + human-only 链路（accept_spec / review / f
         },
         execOf(),
       )
-      // 写侧触发点推进到 auto_reviewing（query_spec 零写点——bug 41632974）
+      // 写侧触发点推进到 auto_reviewing（query_spec 零写点）
       await tools.transitionSpec.execute(
         { slug: 's1', to: 'awaiting_approval' },
         execOf(),
@@ -868,7 +868,7 @@ describe('spec_stats（诊断——零新落库面）', () => {
 })
 
 // ─────────────────────────────────────────────────────────────────────────────
-// finalize_goal / review_goal 流转成功后的自动锚定（bug fe72ceb9）：工具成功即经
+// finalize_goal / review_goal 流转成功后的自动锚定：工具成功即经
 // recordSpecIntent（enter_spec 同径——回合边界意图写入单源）写 forge/spec 意图
 // { active: true, slug }，不做同态去重（已锚同 slug 也写——投影对每条事件重算刷新
 // Spec Chip 阶段名）；goalAnchor 缺席 = 不锚定。

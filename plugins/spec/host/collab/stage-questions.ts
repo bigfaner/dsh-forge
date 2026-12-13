@@ -1,4 +1,4 @@
-// 阶段问题模板与取值映射（roadmap-prompt-and-review-hint §二/§三 + spec-stage-handoff 方案一）：
+// 阶段问题模板与取值映射（送审 + 批准两处阶段问题的模板与映射单源）：
 // transition_spec 流转确认同意后的第二次提问——送审（draft → awaiting_approval）与
 // 批准（awaiting_approval → approved）两处阶段问题。问题的结构、选项的取值、取值到
 // next 的映射固定在程序里（本模块单点），不做成插件配置；agent 不能在工具调用时

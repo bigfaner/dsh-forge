@@ -1,6 +1,6 @@
-﻿// ac-entries（plugin-spec-roadmaps 1.7，code-design §1 模块ⓐ / entities.md §2）——ac_json
+// ac-entries——ac_json
 // 条目结构校验单点：DDL 只保 json_valid 良构，结构归本函数（零 db import 纯逻辑）。
-// 五规则（entities.md §2）：① 顶层数组；② 逐项对象；③ id 非空字符串且数组内唯一（缺席
+// 五规则：① 顶层数组；② 逐项对象；③ id 非空字符串且数组内唯一（缺席
 // 时服务层生成——generateId 缝注入）；④ criterion 非空字符串；⑤ address（milestone 侧）
 // 存在时为非空字符串、指向存在性由 assertAddressesKnown 断言（调用方事务内重读父行后
 // 调用——防 TOCTOU）。roadmap 侧条目无 address（承载指向单源存 milestone 侧）——

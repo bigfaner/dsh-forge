@@ -1,4 +1,4 @@
-// roadmap-service 集成测试（plugin-spec-roadmaps 1.7，code-design §1 模块ⓐ）——CRUD +
+// roadmap-service 集成测试——CRUD +
 // transitionRoadmap 守卫 + confirmRoadmapAchieved 前置守卫 + queryRoadmapAchievement
 // 聚合派生五分支（内存 sqlite，测试侧 deps 同径组合）。
 import { describe, expect, it } from 'vitest'

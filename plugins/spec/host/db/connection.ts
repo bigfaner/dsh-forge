@@ -1,4 +1,4 @@
-// spec.db 域装配（plugin-spec 1.3，code-design §4）——基于 lib/db openDatabase
+// spec.db 域装配——基于 lib/db openDatabase
 // （WAL / busy_timeout / foreign_keys 三参数逐连接，I4 断言不达即 fail-closed 拒开）；
 // 单装落点 {DSH_HOME}/forge/db/spec/spec.db；归属键谓词 DAO 单点注入
 //（三 repo 在此装配，调用方零裸 SQL）。
@@ -72,7 +72,7 @@ export function openSpecDb(home: string, opts: SpecDbOpts = {}): SpecDomainDb {
     migrations: SPEC_MIGRATION_CHAIN,
     schemaVersion: SPEC_DB_SCHEMA_VERSION,
     // 分域版本线锚（R3-dba）：版本门只判读 spec 域版本线——共库形态下 knowledge/task-loop
-    // 先行迁移抬升的异域版本行不触发拒开（bug 34645ce2 处方；单装形态语义不变）。
+    // 先行迁移抬升的异域版本行不触发拒开（单装形态语义不变）。
     domain: SPEC_DB_SCHEMA_DOMAIN,
   })
   const tables = specTableNames()

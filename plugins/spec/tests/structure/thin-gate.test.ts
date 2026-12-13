@@ -1,4 +1,4 @@
-// 薄封装门机检（plugin-spec 1.4，code-design §7 机检锚）：
+// 薄封装门机检：
 // plugins/spec/host/tools/*.ts 禁 import db/repositories 与 @dsh-forge/lib-db（工具层
 // 零 SQL 零域逻辑）；db.prepare 全包仅出现在 db/ 层（域逻辑单源守卫）。
 import { readdirSync, readFileSync } from 'node:fs'

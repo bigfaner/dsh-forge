@@ -1,4 +1,4 @@
-// 装配级单测 —— /forge-spec 指令注册挂接（roadmap-prompt-and-review-hint 1.4）：
+// 装配级单测 —— /forge-spec 指令注册挂接：
 // specCordisPlugin（host/index.ts default 导出）经 cordis 运行期 inject(['commands'], …)
 // 挂接——commands 服务缺席（inject 回调 scope 无 commands 键）时：
 //   AC1 插件装配不抛错；

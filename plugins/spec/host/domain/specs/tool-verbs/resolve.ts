@@ -14,7 +14,7 @@ import type { ToolVerbDeps } from '../tool-service.js'
 
 export const TOOL_ACTOR: TransitionActor = 'plugin-tool'
 
-/** include 封闭枚举校验单点（tools.md §一·五——未知值 typed Error 拒）。 */
+/** include 封闭枚举校验单点（未知值 typed Error 拒）。 */
 export function assertInclude(
   raw: string[] | undefined,
   allowed: readonly string[],

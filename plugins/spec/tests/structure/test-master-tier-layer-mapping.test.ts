@@ -1,4 +1,4 @@
-// test-master 专家档案档位↔测试层对应 pin（delivery-tiers-unification 2.3）：
+// test-master 专家档案档位↔测试层对应 pin：
 // 档案写明测试层与档位的对应关系（ui/public-api→e2e，internal-api→集成，
 // function→单元，chore/docs→质量门与逐条判据）；frontmatter + 正文形态可解析。
 import { readFileSync } from 'node:fs'

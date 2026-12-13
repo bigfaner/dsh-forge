@@ -69,7 +69,7 @@ export interface GoalVerbHarness {
 }
 
 /**
- * Goal 动词域组合根：demo spec 直接置 in_progress（状态门 bug 41632974 的放行档——
+ * Goal 动词域组合根：demo spec 直接置 in_progress（状态门放行档——
  * 非 in_progress 用例以 repo 现值写径自行改写）、单调时钟、diag 桩与 AC 投影缝。
  */
 export async function createGoalVerbHarness(

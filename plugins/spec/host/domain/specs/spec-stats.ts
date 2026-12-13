@@ -1,7 +1,7 @@
-// spec-stats（plugin-spec-roadmaps 1.8/1.11，code-design §5 模块Ⓔ）——spec 域里程诊断动词：
+// spec-stats——spec 域里程诊断动词：
 // 统计口径函数化（summarizeSpecs 纯函数聚合，零 IO 零 db import），一次动词聚合全量诊断，
 // emitDiag info 双承载（payload 同形返回工具面）。零新落库面（entities 裁决 + 机检锚——
-// 本文件零 INSERT/UPDATE，读 repo 单源）；投影态现算复用 M3 模块③映射单源（projectAcsStates），
+// 本文件零 INSERT/UPDATE，读 repo 单源）；投影态现算复用模块③映射单源（projectAcsStates），
 // task-loop 缝缺席/抛错 = 全 AC no-task-data 降级（与 querySpec 同判型，留痕不静默）。
 import { emitDiagOrFallback } from '@dsh-forge/lib-diag'
 import type { GoalStatus } from '../../db/row-types.js'
@@ -13,11 +13,11 @@ import {
 } from '../../tools/projection.js'
 import type { GoalVerbDeps } from './goal-advance.js'
 
-/** specStats payload（tools.md §一·五——封闭字段，Typert/UI/agent 共用同一 DTO）。 */
+/** specStats payload（封闭字段，Typert/UI/agent 共用同一 DTO）。 */
 export interface SpecStatsPayload {
   readonly projectKey: string
   readonly specCount: number
-  /** 废弃态 spec 计数（specCount 维持全量口径含 discarded——spec-discard-and-delete §5） */
+  /** 废弃态 spec 计数（specCount 维持全量口径含 discarded） */
   readonly discardedCount: number
   readonly goalCount: number
   readonly acCount: number
@@ -65,7 +65,7 @@ function countGoalStatuses(
 }
 
 /**
- * 统计口径纯函数（code-design §5——输入输出皆值对象，纯 reduce 累加零 IO）：
+ * 统计口径纯函数（输入输出皆值对象，纯 reduce 累加零 IO）：
  * 计数与双分布一次聚合出封闭 payload。
  */
 export function summarizeSpecs(input: SpecStatsInput): SpecStatsPayload {

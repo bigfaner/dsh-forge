@@ -1,9 +1,9 @@
-﻿// transitions-repo（plugin-spec 1.3 → v2 统一台账，plugin-spec-roadmaps 1.4）——
+// transitions-repo（v2 统一台账）——
 // spec_transitions append-only 台账 DAO：唯一写径 appendTransition（四级统一——
 // entity_kind/entity_id）+ listByEntity（idx_spec_trans_entity 前缀序）+ collectByGroup
 // （分组归集：调用方父链解析出 (kind,id) 集 → 逐 kind 索引序出 → 应用层归并）。
 // v1 spec 径（append/listBySpec，TransitionRow.specId 形态）保留为统一台账薄委托——
-// M3 现役消费面零改。台账 UPDATE/DELETE 由双触发器 ABORT 兜底（entities.md §4）。
+// 现役消费面零改。台账 UPDATE/DELETE 由双触发器 ABORT 兜底。
 import type Database from '@dsh-forge/lib-db'
 import type { SpecDbTables } from '../migrations/version-1.js'
 import type {
@@ -100,7 +100,7 @@ export class TransitionsRepo {
     return grouped
   }
 
-  // ── v1 spec 径（薄委托——M3 现役消费面零改）──
+  // ── v1 spec 径（薄委托）──
 
   append(row: TransitionRow): void {
     this.appendTransition({

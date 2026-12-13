@@ -1,4 +1,4 @@
-// ac-entries 单测（plugin-spec-roadmaps 1.7，code-design §1 模块ⓐ）——parseAcEntries 结构分支（零 db 纯函数直喂）+ assertAddressesKnown 缺失 id 拒绝。
+// ac-entries 单测——parseAcEntries 结构分支（零 db 纯函数直喂）+ assertAddressesKnown 缺失 id 拒绝。
 import { describe, expect, it } from 'vitest'
 import {
   assertAddressesKnown,

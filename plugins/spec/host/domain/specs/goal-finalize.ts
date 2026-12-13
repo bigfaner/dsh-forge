@@ -1,4 +1,4 @@
-// goal-finalize（plugin-spec-roadmaps 1.5，code-design §4 模块Ⓓ）——Goal 终审动词
+// goal-finalize——Goal 终审动词
 // （human-only）：终审确认（awaiting_confirmation → completed）与人工驳回
 //（awaiting_confirmation → in_progress，note 必填）。
 // human-only 守卫单点 = assertHumanActor（终审动词仅经对话 tool 径 / UI 径两合法入口——
@@ -127,7 +127,7 @@ interface ChainCloseInput {
 }
 
 /**
- * Spec 级链式收口（code-design §3 第 6 步机械段二）：Goals 全 completed ∧ spec 现值
+ * Spec 级链式收口（机械段二）：Goals 全 completed ∧ spec 现值
  * in_progress → 同事务追加 spec awaiting_acceptance 两写；spec 现值 approved 先补写
  * 机械段一（actor 固定 'plugin-tool'，存量自愈口径不变）；其余现值
  * （draft/awaiting_approval/completed）不误写。
@@ -148,7 +148,7 @@ export function chainCloseSpecIfAllGoalsComplete(
     .map((g) => g.goalStatus)
   const specNow = repos.specs.getBySlug(input.projectKey, input.specSlug)
   if (!statuses.every((s) => s === 'completed') || specNow === undefined) return
-  // 存量自愈（bug ec682458——机械段一 approved→in_progress 触发点漏接期卡死的存量
+  // 存量自愈（机械段一 approved→in_progress 触发点漏接期卡死的存量
   // spec）：现值 approved 时同事务先补写机械段一（actor=plugin-tool），再链入机械段
   // 二 awaiting_acceptance 两写——每步均为状态机合法边、不跳边，台账两行有序留痕；
   // 现值已 in_progress 走原径，其余现值（draft/awaiting_approval/completed）不误写。

@@ -1,4 +1,4 @@
-// create_spec tool（plugin-spec 1.4——域动词薄封装：域逻辑单一事实源 = forgeSpecs 服务层
+// create_spec tool（域动词薄封装：域逻辑单一事实源 = forgeSpecs 服务层
 // createSpec 单事务原子落库；本文件只做 doc_path 缺省派生（lib/api forge-paths 单源）+
 // 双友好返回面投影。定义机械（AGENTS §1.10）：官方 defineTool，嵌套开放。
 import { specDocRelPath } from '@dsh-forge/lib-api/tools/forge-paths'

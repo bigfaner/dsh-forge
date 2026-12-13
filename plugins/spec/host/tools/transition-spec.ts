@@ -1,5 +1,4 @@
-// transition_spec tool（plugin-spec 1.4 → 1.8 入参纪律收口 → roadmap-prompt-and-review-hint
-// §二 流转确认——状态流转薄封装：七态 specMachine 单向链（含 discarded）；边表守卫与台账两写单一事实源 =
+// transition_spec tool（状态流转薄封装：七态 specMachine 单向链（含 discarded）；边表守卫与台账两写单一事实源 =
 // forgeSpecs 服务层 transitionSpec。actor 零入参——调用径判定；completed human-only 纪律由
 // 工具 description 显式声明 + 服务层守卫。
 // 定义机械（AGENTS §1.10）：经官方 @deepseek-ai/dsh-tools 的 defineTool 定义——入参由
@@ -316,7 +315,7 @@ async function runStageQuestion(
 }
 
 /**
- * 流转成功后的自动锚定（bug fe72ceb9）：user_granted 或弹框确认同意的流转成功后，
+ * 流转成功后的自动锚定：user_granted 或弹框确认同意的流转成功后，
  * 经 recordSpecIntent（enter_spec 同径——回合进行中挂起、无回合立即落日志，单写者
  * 铁律：不在工具面自拼事件直写）把会话锚到该 spec。已锚到同一 slug = 不重复写；
  * 写入失败不回滚已成功的流转——经诊断缝 warn 留痕（AGENTS §7）。
@@ -332,7 +331,7 @@ function anchorAfterTransition(
     const pendingIntent = collabDeps.pending.get(session)
     const logged = collabDeps.loggedOf(session)
     const current = effectiveState(pendingIntent ?? null, logged)
-    // 阶段比对维度（spec-stage-in-collab-event）：挂起意图不带 stage（落盘时点现查，
+    // 阶段比对维度：挂起意图不带 stage（落盘时点现查，
     // 比对由 flush 的三项判定承担），日志折叠态用其落盘快照与现查值比——锚相同而
     // 阶段已流转 = 仍写锚点意图，投影视图据此重算。
     const currentStage =
@@ -468,7 +467,7 @@ export function createTransitionSpecTool(
         const to = args.to
         const note = args.note
         const userGranted = args.user_granted
-        // 自动锚定授权（bug fe72ceb9）：user_granted 声明 = 明确授权；问询弹框确认同意
+        // 自动锚定授权：user_granted 声明 = 明确授权；问询弹框确认同意
         // 的路径在确认分支命中时置真（等同 user_granted）。
         let anchorAuthorized = userGranted === true
         // 会话缺席分支（照 exit_spec：ERR_SPEC_SESSION_ABSENT 单点复用）——协作与否都先拦：
@@ -561,7 +560,7 @@ export function createTransitionSpecTool(
 }
 
 /**
- * 阶段决定的回执行（bug 6996ce2e）：模型不感知弹框提问过程，全靠工具返回识别用户决定——
+ * 阶段决定的回执行：模型不感知弹框提问过程，全靠工具返回识别用户决定——
  * 首行明示决定来自用户在问询弹框中的选择，随后给 hint 原文与按动作展开的可读要点
  * （方面/范围取中文文案；note 为用户原话），不附 JSON 序列化文本。
  */

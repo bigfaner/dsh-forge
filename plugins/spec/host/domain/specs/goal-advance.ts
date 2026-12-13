@@ -1,4 +1,4 @@
-// goal-advance（plugin-spec-roadmaps 1.5，code-design §3 模块Ⓒ）——Goal 终审状态机
+// goal-advance——Goal 终审状态机
 // 自动推进/回退写点，判定与写点分离：decideAdvance = 纯函数判定表（零 db）；advanceGoalsIfDue =
 // 写点动词三段编排（预筛 → 单事务两写+链式收口/自愈 → 提交后诊断留痕）。
 // 幂等性 = 现值读锚自带：goal_status 已流转且投影无回退 → decideAdvance 恒 hold；
@@ -30,7 +30,7 @@ type GoalDiagPayload = Omit<DiagEventPayload, 'process'>
 type AdvanceDecision = 'start' | 'advance' | 'revert' | 'hold'
 
 // Goal 级 AC 投影聚面（decideAdvance 判定输入值对象——由逐 AC 投影行聚合，零 IO；
-// 任一行 no-task-data 即整 goal 无据不判——code-design §3 分支 6「任一投影」口径）。
+// 任一行 no-task-data 即整 goal 无据不判——「任一投影」口径）。
 export interface GoalAcProjection {
   /** AC 条目数（零 AC = 结构性无判据，hold） */
   readonly acCount: number
@@ -61,11 +61,11 @@ export function projectGoalAcs(
 }
 
 /**
- * 判定纯函数（六分支全平铺——code-design §3 判定表直译，判定一眼可枚举）：
+ * 判定纯函数（六分支全平铺——判定表直译，判定一眼可枚举）：
  * ① completed 终态 → hold（人类写入域，机械永不触碰）；② 零 AC ∧ 非 completed → hold；
  * ③ 任一投影 no-task-data → hold（无据不判）；
  * ④ pending ∧ 活动信号 ∧ spec in_progress → start（开工 in_progress，台账 from='pending'）；
- *    spec 非 in_progress → hold（状态门，bug 41632974：未开工的 spec 下 Goal 不自动开工）；
+ *    spec 非 in_progress → hold（状态门：未开工的 spec 下 Goal 不自动开工）；
  * ⑤ in_progress ∧ 全 met ∧ spec in_progress → advance（推进 auto_reviewing）；其余 → hold（INV-21 状态门）；
  * ⑥ auto_reviewing|awaiting_confirmation ∧ 存在 unmet/unmatched ∧ spec ∈ {in_progress, awaiting_acceptance} →
  *    revert（回退 in_progress）——awaiting_acceptance 放行是 C4 自愈的前提唯一例外，不得一刀切成「非 in_progress 即 hold」；

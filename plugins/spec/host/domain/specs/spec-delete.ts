@@ -56,7 +56,7 @@ function rejectTaskCards(
   )
 }
 
-// 任务卡守卫（spec-discard-and-delete §7.3——三分支 fail-closed）：① face undefined → service-absent；② 抛错 → query-failed；③ 非空 → cards-present。
+// 任务卡守卫（三分支 fail-closed）：① face undefined → service-absent；② 抛错 → query-failed；③ 非空 → cards-present。
 export async function assertNoContainerTaskCards(
   deps: SpecDeleteDeps,
   projectKey: string,
@@ -84,7 +84,7 @@ export async function assertNoContainerTaskCards(
   }
 }
 
-// 提交后盘上文档移除（spec-discard-and-delete §6.4 / INV-12 / INV-22b）：事务提交后、spec 行已删——
+// 提交后盘上文档移除（INV-12 / INV-22b）：事务提交后、spec 行已删——
 // 只做文件移除与诊断留痕，零 DB 写、不抛错、不回滚。① 缝缺席 error 跳过；② 路径被新 spec 占用 warn 跳过；③ 抛错 error 留痕不中断。
 export function removeDocsAfterCommit(
   deps: SpecDeleteDeps,

@@ -1,4 +1,4 @@
-// spec 六动词 tool 单测（plugin-spec 1.4，TDD）——薄封装面：
+// spec 六动词 tool 单测（TDD）——薄封装面：
 // create_spec 两分支（成功落库 + 文件写失败回滚零半态——AC 必红两径）+ doc_path 缺省
 // 派生（lib/api forge-paths 单源）+ update 族/transition/query/list 六动词 Happy 面 +
 // typed 失败面（format 单源失败 DTO）+ AC 投影三态与缺席降级。

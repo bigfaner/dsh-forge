@@ -1,4 +1,4 @@
-// exit_spec tool（spec-review-and-design 5.1）——退出 Spec 状态的用户显式出口：
+// exit_spec tool——退出 Spec 状态的用户显式出口：
 // 只有可选入参 user_granted（声明式豁免——用户已在消息中明确要求退出时跳过确认弹框，
 // 与官方 dsh-plan-mode exit_plan_mode 同型）。「是否处于 Spec 状态」一律经 effectiveState
 // 叠加读判定（挂起意图优先，否则投影折叠态——与装配提示词段同一读法，不得自造第二份）。

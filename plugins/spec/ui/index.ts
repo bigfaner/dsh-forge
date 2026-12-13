@@ -123,7 +123,7 @@ const specClient = {
   },
 }
 
-/** /forge-spec exit → M2 退出路径；commands 服务 execute 调用时点现查（AGENTS 在场性纪律）。 */
+/** /forge-spec exit 退出路径；commands 服务 execute 调用时点现查（AGENTS 在场性纪律）。 */
 function executeForgeSpecExit(
   readCommands: () => SpecCommandsRemote | undefined,
   sessionId: string,

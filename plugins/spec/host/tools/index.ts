@@ -1,9 +1,9 @@
-// spec 22 动词 tool 定义组（plugin-spec 1.4 → plugin-spec-roadmaps 1.8——tools.md 总表
-// 逐行：roadmap 5 + milestone 6 + spec 生命周期 6 + goal 1 + 复核 2 + 诊断 1 + M3 沿用
+// spec 22 动词 tool 定义组（总表
+// 逐行：roadmap 5 + milestone 6 + spec 生命周期 6 + goal 1 + 复核 2 + 诊断 1 + 沿用
 // replace_spec_goals = 22）。薄封装门锚：本目录全部文件只做入参防御收窄 + 服务面转发 +
 // 双友好返回面投影；禁 import db/repositories 与 @dsh-forge/lib-db——机检
 // tests/structure/thin-gate.test.ts 锁定；域逻辑单一事实源 = tool-service 组合根
-//（cwd 派生 + 寻径适配）与 forgeSpecs 服务（M3 六动词透传）。
+//（cwd 派生 + 寻径适配）与 forgeSpecs 服务（六动词透传）。
 import type { ForgeSpecsService } from '../domain/specs/service.js'
 import type { ForgeToolServices } from '../domain/specs/tool-service.js'
 import type { DiagEventPayload } from '@dsh-forge/lib-diag'
@@ -43,11 +43,11 @@ import {
 } from './goal-tools.js'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 
-/** 22 tool 共享执行期依赖（装配面注入——M3 forgeSpecs 服务 + 1.8 组合根 + AC 投影现查缝） */
+/** 22 tool 共享执行期依赖（装配面注入——forgeSpecs 服务 + 组合根 + AC 投影现查缝） */
 export interface SpecToolDeps {
-  /** forgeSpecs 具名服务面（M3 六动词——域逻辑唯一事实源，cordis provide 产物同实例） */
+  /** forgeSpecs 具名服务面（六动词——域逻辑唯一事实源，cordis provide 产物同实例） */
   readonly specs: ForgeSpecsService
-  /** 1.8 工具组合根（roadmap/milestone/goal/review/stats 动词——cwd 派生 + 寻径单源） */
+  /** 工具组合根（roadmap/milestone/goal/review/stats 动词——cwd 派生 + 寻径单源） */
   readonly verbs: ForgeToolServices
   /** AC 投影现查缝（task-loop forgeTasks.matchAcSettlements 窄面；缺席 = no-task-data 降级） */
   readonly acSettlementsOf?: () =>
@@ -56,13 +56,13 @@ export interface SpecToolDeps {
   /** 诊断发射缝（AC 投影缺席降级 / unmatched 非空埋点——query_spec 消费） */
   readonly onDiag?: (payload: Omit<DiagEventPayload, 'process'>) => void
   /**
-   * transition_spec 协作缝（roadmap-prompt-and-review-hint §二装配层——不经
+   * transition_spec 协作缝（装配层——不经
    * registerCollabTools，沿本链透传：S1 effectiveState 单源的 pending + loggedOf 与
    * askOf 提问通道现查缝；缺席 = 非协作态直通，行为与修订前一致）。
    */
   readonly transitionCollab?: TransitionSpecCollabDeps
   /**
-   * finalize_goal / review_goal 流转成功后的自动锚定缝（bug fe72ceb9——缺席 = 不锚定，
+   * finalize_goal / review_goal 流转成功后的自动锚定缝（缺席 = 不锚定，
    * 行为与修订前一致）。
    */
   readonly goalAnchor?: GoalAnchorDeps
@@ -70,7 +70,7 @@ export interface SpecToolDeps {
 
 /** 22 tool 定义组（键序 = FORGE_SPEC_TOOL_NAMES 列序——注册序单源） */
 export interface SpecTools {
-  // M3 六动词（createSpec/updateSpec 挂链扩展、transitionSpec 去 actor、querySpec include 化）
+  // 六动词（createSpec/updateSpec 挂链扩展、transitionSpec 去 actor、querySpec include 化）
   readonly createSpec: ToolDefinition
   readonly updateSpec: ToolDefinition
   readonly replaceSpecGoals: ToolDefinition
@@ -114,7 +114,7 @@ export interface SpecTools {
  * spec_stats
  * ```
  */
-/** 注册面全集（22 动词——tools.md 总表逐行；注册名沿 M3 下划线命名基线一致性优先） */
+/** 注册面全集（22 动词——总表逐行；注册名沿下划线命名基线一致性优先） */
 export const FORGE_SPEC_TOOL_NAMES = [
   'create_spec',
   'update_spec',

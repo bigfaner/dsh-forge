@@ -1,4 +1,4 @@
-// 仓储删除级联集成测试（spec-discard-and-delete 任务 26，架构 §6.2/§6.3）——
+// 仓储删除级联集成测试（架构 §6.2/§6.3）——
 // 真库（v3 迁移链）按删除序 docs → acs → goals → specs 断言行级结果：
 // specs/goals/acs/docs 行全删，transitions/reviews（append-only 表）行原样保留。
 import { mkdtempSync, rmSync } from 'node:fs'

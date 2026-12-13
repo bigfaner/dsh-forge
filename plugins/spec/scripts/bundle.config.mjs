@@ -1,9 +1,9 @@
-// @dsh-forge/spec bundle 配置 —— 原 scripts/{bundle-host,bundle-client}.mjs 收敛
+// @dsh-forge/spec bundle 配置 —— host/client 双束收敛单点
 // （m2c γ·3.2；共享脚本 = 根 scripts/plugin-bundle.mjs，判据 = dist 逐字节等价）。
 //
 // host：@dsh-forge/lib-* 内联；官方机械 @deepseek-ai/* 外置；装饰器降级（decorators 位，
 // ts 取材铁律见共享脚本头注释）。
-// client：css 内联（css-inline 位）+ apply 形状守卫（bug cdd5b0f8 判例）；
+// client：css 内联（css-inline 位）+ apply 形状守卫；
 // css 断言按 ui 半有无 css 源让位（骨架期零 css 源）。
 import { readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -73,6 +73,6 @@ export default {
     cssAssert: 'if-ui-css',
     audit: { requireDist: true },
   },
-  // prepack 离手门（原 scripts/self-containment.mjs CLI——基础分支 + --tarball 一站式审计）。
+  // prepack 离手门（基础分支 + --tarball 一站式审计）。
   selfCheck: { audit: { requireDist: true }, tarball: true },
 }

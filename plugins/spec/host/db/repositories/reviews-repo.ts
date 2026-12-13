@@ -1,4 +1,4 @@
-﻿// reviews-repo（plugin-spec-roadmaps 1.4，code-design §6）——spec_reviews 统一复核表 DAO：
+// reviews-repo——spec_reviews 统一复核表 DAO：
 // appendReview（四级统一——entity_kind/entity_id）唯一写径（INSERT；append-only 双触发器
 // UPDATE/DELETE ABORT 兜底，repo 零改删路径）+ latestByEntity（idx_spec_reviews_entity
 // 前缀 + created_at 尾列逆序取首）。

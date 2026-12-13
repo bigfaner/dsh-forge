@@ -1,8 +1,8 @@
-// spec-stats 单测（plugin-spec-roadmaps 1.11，code-design §5 测试锚）——
+// spec-stats 单测（测试锚）——
 //   · summarizeSpecs 纯函数计数/分布分支（零替身，直喂值对象）；
 //   · specStats 诊断动词 diag 桩 payload 逐字段断言（onDiag 注入桩，替身位置 =
 //     SpecVerbDeps.onDiag；投影缝缺席 = 全 AC no-task-data 降级）；
-//   · SPEC_STATUSES 声明序锁定：discarded 排在 completed 之后（spec-discard-and-delete）。
+//   · SPEC_STATUSES 声明序锁定：discarded 排在 completed 之后。
 import { describe, expect, it } from 'vitest'
 import {
   specStats,

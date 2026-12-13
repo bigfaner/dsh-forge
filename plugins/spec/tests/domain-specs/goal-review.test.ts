@@ -1,4 +1,4 @@
-// goal-review 测试（plugin-spec-roadmaps 1.5，code-design §4 模块Ⓓ）——
+// goal-review 测试——
 // reviewGoal 驱动状态机（auto_reviewing 档校验 / passed→awaiting_confirmation /
 // failed→in_progress 同事务三写）/ reviewObjective 不驱动（只落报告行）。
 import { describe, expect, it } from 'vitest'

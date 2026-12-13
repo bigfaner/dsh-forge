@@ -1,15 +1,15 @@
-// spec.db v2（plugin-spec-roadmaps 1.3）——entities.md（v2 正本）§1–§7 单源直落：
+// spec.db v2（v2 正本）——四新表 + 统一台账单源直落：
 // ①spec_roadmaps ②spec_milestones ③spec_specs 重建（六态 CHECK + milestone_id，搬行+守恒校验）
 // ④idx_spec_specs_milestone（partial）⑤spec_transitions 重建为四级统一台账（v1 行迁入 entity_kind='spec'）
 // ⑥ALTER spec_goals ADD goal_status（五态 DEFAULT 'pending'）⑦spec_reviews（统一复核表）。
-// 重建步纪律（entities.md §6）：单事务内「新表 → 搬行 → 行数守恒校验 → DROP 旧 → 换名 → 索引/触发器重建」，
+// 重建步纪律：单事务内「新表 → 搬行 → 行数守恒校验 → DROP 旧 → 换名 → 索引/触发器重建」，
 // 任一步失败整体回滚零半态（lib/db applyMigration 单事务 + defer_foreign_keys 承担 FK 暂态悬空）。
 // 守恒校验门实现 = 守护行（CASE 计数不等即落 CHECK 越界值 → 语句级 ABORT → 整体回滚），
 // 校验通过即删守护行——校验与搬行同事务，零残留。
-// FK 重建配方（repo 正本：packages/core migrations.lineage.test.ts「表重建数据迁移配方」）——
+// FK 重建配方（lib/db 表重建数据迁移配方正本）——
 // defer_foreign_keys 只把校验延迟到 COMMIT、不豁免暂态违例计数：spec_goals/acs/docs/transitions
 // 四子表均 REFERENCES spec_specs(id)，故先撤入零 FK 暂存表、随父表一并 DROP、按 v1 原形复建后回搬；
-// spec_transitions 旧表先经暂存表再落统一台账新形（entities.md §6 ⑤ 的搬行源 = 暂存表）。
+// spec_transitions 旧表先经暂存表再落统一台账新形（搬行源 = 暂存表）。
 // 值域映射（用户裁决 2026-11-18）：spec_specs 搬行 spec_status 逐行 CASE 映射
 // draft→draft / under-review→awaiting_approval / accepted→approved / archived→completed
 // （completed 为 human-only 终态不机械授予，accepted 保守落 approved）——v1 存量非 draft 行
@@ -175,8 +175,8 @@ SELECT spec_id, rel_path, created_at, updated_at FROM spec_docs_v1_tmp`,
       `DROP TABLE spec_docs_v1_tmp`,
       // ── ④ idx_spec_specs_milestone（partial——NULL 未挂链行拒之索引外）──
       `CREATE INDEX idx_spec_specs_milestone ON spec_specs(milestone_id, spec_status) WHERE milestone_id IS NOT NULL`,
-      // ── ⑤ spec_transitions 重建为统一台账（§4 形态：entity_kind 四值 + from/to 零 CHECK；
-      //      搬行源 = v1 暂存表，entity_kind='spec'——entities.md §3 迁入形态）──
+      // ── ⑤ spec_transitions 重建为统一台账（统一台账形态：entity_kind 四值 + from/to 零 CHECK；
+      //      搬行源 = v1 暂存表，entity_kind='spec'）──
       `CREATE TABLE spec_transitions_new (
     id           TEXT PRIMARY KEY,                    -- 纯 UUID
     entity_kind  TEXT NOT NULL

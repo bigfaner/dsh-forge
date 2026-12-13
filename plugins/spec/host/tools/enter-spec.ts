@@ -105,7 +105,7 @@ export interface EnterSpecDeps {
   readonly queryAnchor: SpecAnchorQuery
 }
 
-// 三项比对（spec-stage-in-collab-event）：active、slug、stage 皆同才算无变化；
+// 三项比对：active、slug、stage 皆同才算无变化；
 // 挂起意图 stage 落盘时点现查，日志折叠态用落盘快照与现查值比——锚同而阶段已流转 = 仍写意图。
 function anchorChangeDecision(
   deps: EnterSpecDeps,

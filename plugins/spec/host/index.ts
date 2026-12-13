@@ -1,4 +1,4 @@
-// spec 插件装配面（plugin-spec 1.8 提示段 + 1.4 域服务/工具族 cordis 注册）。
+// spec 插件装配面（提示段 + 域服务/工具族 cordis 注册）。
 // A1 自含形态：提示段注册恒在（段注册无条件、text 运行期按装配求值——同构
 // forge:doc-style 三先例）；presetBinding 注入判据由段 text 回调现求值承担
 // （核销报告 research/official-verification.md §3）。包本体零预设知识——
@@ -6,7 +6,7 @@
 // 1.4 起 host/index.ts 兼作 cordis 装配入口（loader 只认 default 导出函数，
 // 组合层 cordis.patch.yml 单行 insert 挂载）：
 //   ① 单装缺省装配：assembleSpecServices（db 缺省路径 / forgeSpecs 服务常驻 / 文档写缝
-//      与文档移除缝真实现 / 任务卡守卫缝透传——spec-discard-and-delete §6.4/§7.1，
+//      与文档移除缝真实现 / 任务卡守卫缝透传，
 //      assembly/default-assembly.ts 单源）；
 //   ② 具名服务 provide：forgeSpecs（cordis reflect.provide 官方面——域逻辑唯一事实源）；
 //   ③ 单装工具族注册：六动词经官方 ctx.tools.register 正门逐枚注册（unmount 全撤回；
@@ -113,7 +113,7 @@ import type { SpecAskFace, SpecHostContext } from './faces.js'
 import type { SpecAnchorSnapshot } from './domain/specs/service.js'
 import type { SpecStatus } from './db/row-types.js'
 
-// docs 读域（plugin-spec 1.10 收编——forgeDocs 双锚兼容读域出口；装配层 consume）
+// docs 读域（forgeDocs 双锚兼容读域出口；装配层 consume）
 export { createDocsService, type DocsServiceDeps } from './docs/index.js'
 export { DocPathInvalidError, type DocPathInvalidData } from './docs/errors.js'
 
@@ -121,7 +121,7 @@ import { assertInstallMutex } from '@dsh-forge/lib-util/install-mutex'
 
 /** spec 插件装配入参（spec 行 config；presetBinding 缺省 = 无条件注入） */
 interface SpecPluginConfig {
-  /** forge 组合器（M5）经 config 约定缝下发的预设绑定值；缺省 = 无条件注入 */
+  /** forge 组合器经 config 约定缝下发的预设绑定值；缺省 = 无条件注入 */
   readonly presetBinding?: string
   /** INV-3 组合装载标记（forge patch 成员行下发 comboMark: true——solo patch 行越装缺此键） */
   readonly comboMark?: boolean
@@ -142,7 +142,7 @@ interface SpecCordisPlugin {
 /**
  * 注册 spec 提示词面（forge:pipeline 单段——prompt-consolidation sp1a 撤 doc-style 注册，
  * 该段归 project 插件；collabDeps 提供时另注册 forge:spec / forge:spec-state 两新段——
- * spec-review-and-design 3.1/3.3，text(context) 函数形态经 effectiveState 叠加读求值；
+ * text(context) 函数形态经 effectiveState 叠加读求值；
  * 返回注销器——插件卸载级联摘除）。
  */
 export function registerSpecPromptSections(
@@ -200,7 +200,7 @@ function querySpecStatusBridge(
 }
 
 /**
- * 锚 slug → 状态段头原料现查桥（spec-stage-handoff 12；调用期现查零缓存）：
+ * 锚 slug → 状态段头原料现查桥（调用期现查零缓存）：
  * 经域服务 getSpecAnchor 取状态 / 挂链 / 进入时间，spec 归属键由会话 cwd 派生
  * （与工具面 cwd 路由同一来源——不另造取法）。cwd 缺席 / services 缺失（整体降级）/
  * 查询抛错 = undefined（段面按「锚已失效」一行渲染，不阻载）。
@@ -233,8 +233,7 @@ function specStageLookup(services: SpecAssembly | undefined): SpecStageLookup {
 }
 
 /**
- * spec 目录键声明段诊断措辞（lib 单点帮助函数诊断缝——[spec] 前缀与文案归本插件，
- * bug cbf848a4 收敛后逐条保留）。
+ * spec 目录键声明段诊断措辞（lib 单点帮助函数诊断缝——[spec] 前缀与文案归本插件）。
  */
 function specDirKeysDiag(
   line: DirKeysHandshakeDiagLine,
@@ -275,8 +274,8 @@ function specDirKeysDiag(
 }
 
 /**
- * spec 目录键声明广播（M2 dirKeys 握手事件——lib 单点帮助函数 declareDirKeysHandshake
- * 组装，bug cbf848a4 收敛）：启动广播 declared + request 补发监听 + 卸载撤回收口单点
+ * spec 目录键声明广播（dirKeys 握手事件——lib 单点帮助函数 declareDirKeysHandshake
+ * 组装）：启动广播 declared + request 补发监听 + 卸载撤回收口单点
  * （双向握手事件正门承担一切装载序漂移）。声明段同在守卫放行后的同步段（不跨 await
  * ——两序收敛的机械保证）。全程 fail-soft：emit/on 面缺席或广播抛错 = warn 留痕零声明，
  * 不阻载本插件；请求监听随本插件 fiber 卸载级联摘除。
@@ -312,7 +311,7 @@ function mermaidToolPresentOf(ctx: SpecHostContext): boolean {
 }
 
 /**
- * Typert 遥控器装配缝（plugin-spec 1.5——forgeSpecs host 半根 ctx plugin 注册，三态
+ * Typert 遥控器装配缝（forgeSpecs host 半根 ctx plugin 注册，三态
  * 可观测 registered/degraded/pending；fail-soft 不阻载，诊断留痕分级分流）。
  */
 function registerSpecTypertFromCordis(
@@ -332,7 +331,7 @@ function registerSpecTypertFromCordis(
         diag(`[${payload.event}] ${payload.message}`, payload.level),
     })
   try {
-    // 根 ctx 取法走符号键（bug 2801eeeb 同族复发——source.root 属性访问触发 cordis 1.1.0
+    // 根 ctx 取法走符号键（source.root 属性访问触发 cordis 1.1.0
     // inject 门控；lib rootCtxOf 全局符号键取法承担——face 携符号键指向树根，typert-remotes
     // 侧 rootCtxOf 同键消费）。
     const rootValue = rootCtxOf(ctx)
@@ -344,7 +343,7 @@ function registerSpecTypertFromCordis(
     }
     const result = registerSpecTypertRemotes(face, {
       specs: () => services.specs,
-      // M4a 五端点族缝（1.9）：工具面动词双实例——tool 径（actor 缺省 plugin-tool）+
+      // 五端点族缝：工具面动词双实例——tool 径（actor 缺省 plugin-tool）+
       // UI 径（actor='ui'，human-only 写边审计锚）；goalBoard 台账/复核现读走 repo 缝。
       tools: () => makeTypertVerbs(undefined),
       uiTools: () => makeTypertVerbs('ui'),
@@ -385,7 +384,7 @@ export function registerSpecToolFamily(
     services,
     ctx,
     diag,
-    // transition_spec 协作缝（roadmap-prompt-and-review-hint §二装配层）：协作状态单源
+    // transition_spec 协作缝（装配层）：协作状态单源
     // 两半 + 提问通道现查缝（AGENTS 1.6 检测永不缓存——userQuestions 引用不在装配期捕获，
     // execute 调用时点经 userQuestionsFaceOf 现取；现查抛错按缺席降级 + warn 留痕）。
     // 协作单源缺席 = 独立调用（既有单测）形态——工具面非协作态直通。
@@ -394,7 +393,7 @@ export function registerSpecToolFamily(
           collabSeams: {
             pending: collab.pending,
             loggedOf: collab.loggedOf,
-            // 自动锚定写入缝（bug fe72ceb9）：transition_spec / finalize_goal /
+            // 自动锚定写入缝：transition_spec / finalize_goal /
             // review_goal 流转成功后经 recordSpecIntent 写 forge/spec 意图——与
             // enter_spec / exit_spec 共享同一 SpecIntentDeps 构建（单写者铁律）。
             intent: createSpecIntentDeps(
@@ -448,7 +447,7 @@ export function registerSpecToolFamily(
 }
 
 /**
- * /forge-spec 指令注册挂接（roadmap-prompt-and-review-hint 1.4——运行期挂接照 task-loop
+ * /forge-spec 指令注册挂接（运行期挂接照 task-loop
  * 的 /stop-dag-tasks 先例）：经 cordis 运行期 inject(['commands'], …) 生命周期缝挂接——
  * commands 服务在场即同步注册、后到补注册、撤回随 fiber 退；注册 disposer 并入插件
  * disposer。服务真缺席（inject 永不激活）= 指令零注册 + warn 留痕（诚实降级，不阻载）。
@@ -640,7 +639,7 @@ function registerSpecPreStepListener(
 }
 
 /**
- * forge/spec-tiers-query 监听挂接缝（delivery-tiers-unification——design §3「forge/spec-tiers-query
+ * forge/spec-tiers-query 监听挂接缝（「forge/spec-tiers-query
  * 监听」）：经 lib/api plugin-events 的 onSpecTiersQuery 类型化挂接（插件源码零事件名字面量）。
  * handler 按 projectKey+slug 现查 specs 服务（getSpecByKey 不归拢纯键读通道——worktree 成员键可达），
  * 返回归一后的 tiers；slug 不是 spec / 查不到 = `{ tiers: [] }`（调用方判空——子集门不拦）。
@@ -711,7 +710,7 @@ function forgeGoalVerbDepsOf(
 }
 
 /**
- * forge/spec-handoff 交接事件写点（M1——写入方由 task-loop 迁 spec 侧，方案段裁决：
+ * forge/spec-handoff 交接事件写点（写入方由 task-loop 迁 spec 侧，方案段裁决：
  * 写点在装配层监听体内，不放同步的域函数）。经 spec 已注入的 agents 注册表按会话 id 取
  * 会话对象（task-loop progress/adaptSessionProgressAppend 同径：会话无 append 面
  * = 跳过）；会话头 origin 为 subagent 时不写；append 抛错留警告不重试（fail-soft）。
@@ -795,7 +794,7 @@ function makeForgeNotifyHandler(
 }
 
 /**
- * forge/retro-done 事件确认监听体工厂（goal-auto-confirm-on-retro-done design §3——与
+ * forge/retro-done 事件确认监听体工厂（与
  * makeForgeNotifyHandler 同构）：同一入参三元组，同一 forgeGoalVerbDepsOf 现查组装
  * （AGENTS 1.6 每次事件现建零绑定态）；监听体 fail-soft——ERR_SPEC_NOT_FOUND（容器不是
  * spec / spec 缺席）静默跳过，其它异常 error 级留痕、状态不变、不向发射方抛（cordis emit
@@ -834,7 +833,7 @@ export function makeRetroDoneAutoConfirmHandler(
 }
 
 /**
- * forge/spec-transitioned 流转事实发射（M1——design §3.3）：装配层对唯一合法写径
+ * forge/spec-transitioned 流转事实发射（装配层对唯一合法写径
  * SpecRepo.updateStatus 做一次性包装——写前经 getById 取现值，实际发生状态变更（写前
  * 现值 ≠ 目标态）即经 ctx.emit 发射类型化事件（载荷 projectKey/specSlug/from/to）。
  * 覆盖全部六处域写点而零改域函数；装饰发生在任何消费 repos 之前（同一对象引用共享）。
@@ -866,14 +865,14 @@ function decorateSpecTransitionedEmitter(
 }
 
 /**
- * forge 告知事件监听挂接缝（plugin-interaction-contract M1——design §3.1）：两个告知事件
+ * forge 告知事件监听挂接缝：两个告知事件
  * 经 lib/api plugin-events 类型化挂接（插件源码零事件名字面量）挂到插件自身 ctx，同一
  * 处理函数三步；退订器并入 unmount 收口链（与 forge/spec-tiers-query 监听同链同型）。
  * 同缝并列挂 forge/spec-list-query / forge/spec-anchor-query 两个 serial 查询提供方
- * 监听（§3.2——fix-4 起经 lib 类型化挂接函数，与告知事件 onForge* 同形）。
+ * 监听（经 lib 类型化挂接函数，与告知事件 onForge* 同形）。
  * ctx.on 缝缺席 / 挂接抛错 = warn 留痕不挂接（装配不失败，降级不阻载）；流转发射
  * 装饰（decorateSpecTransitionedEmitter）无条件安装——发射只依赖 ctx.emit，ctx.on
- * 缺席不阻装饰（M1 复核修正：原先装在 on 在场分支内，缺席时流转事件静默丢失）。
+ * 缺席不阻装饰（缺席分支也须装——只在 on 在场分支内安装时，缺席时流转事件静默丢失）。
  * @returns 注销器（并入 unmount 收口）；挂接零生效时 undefined。
  */
 export function registerForgeEventListeners(
@@ -903,7 +902,7 @@ export function registerForgeEventListeners(
     // 监听体 fail-soft：ERR_SPEC_NOT_FOUND 静默，其它异常 error 级留痕不向发射方抛）
     const handleRetroDone = makeRetroDoneAutoConfirmHandler(ctx, services, diag)
     const disposeRetroDone = onForgeRetroDone(onFace, handleRetroDone)
-    // 两个 serial 查询提供方监听（plugin-interaction-contract M1——fix-4 改经 lib 类型化
+    // 两个 serial 查询提供方监听（经 lib 类型化
     // 挂接函数，与告知事件 onForge* 同形）：与告知事件同点同退订链；载荷字段、排序与过滤
     // 口径 = 域服务既有实现（cwd → projectKey 归拢由域服务 keyOf 单点承担，监听体零派生）；
     // 监听体不吞错——typed 拒绝按 serial 语义抛给发射方，由 lib 查询函数捕获降级。
@@ -967,14 +966,14 @@ function createSpecIntentDeps(
     agentsOf: () => ctx.agents,
     pending: source.pending,
     loggedOf: source.loggedOf,
-    // 阶段查询缝（spec-stage-in-collab-event）：落盘时点现查锚 slug 的阶段——
+    // 阶段查询缝：落盘时点现查锚 slug 的阶段——
     // 与投影视图同一条 specStageLookup 构建（services 缺席 = 查不到，写 null）
     stageOf,
   }
 }
 
 /**
- * 协作状态两工具装配缝（spec-review-and-design 6.2——工具表「常驻注册」）：
+ * 协作状态两工具装配缝（工具表「常驻注册」）：
  * enter_spec / exit_spec 不按协作状态动态放行——激活与未激活两种投影下注册清单恒含两员。
  * 投影读缝：sessionProjections.register(forgeSpec) 句柄（Promise-like——await 后取 stateOf）；
  * 句柄就绪前 / 注册失败 = 投影服务未就绪，两工具 execute 调用期
@@ -1109,7 +1108,7 @@ function bundledExpertsRoot(
 export const SPEC_PACKAGE_NAME = '@dsh-forge/spec' as const
 
 /**
- * 随包内置专家档案声明广播（M2 experts 事件化——声明方不再调用 experts.registerRoot）：
+ * 随包内置专家档案声明广播（experts 事件化——声明方不再调用 experts.registerRoot）：
  * 解析随包 experts/ 目录后经 forge/expert-root-declared 广播（pluginName = 本包包名），
  * 登记与去重归 expert-squad 侧（其 apply 同步段挂 expert-root-declared 监听——两序均
  * 收敛）。同时挂 forge/expert-roots-request 监听：expert-squad 后装时启动广播请求，
@@ -1172,8 +1171,8 @@ const specCordisPlugin: SpecCordisPlugin = (
   ctx: SpecHostContext,
   config: SpecHostConfig = {},
 ): (() => void) => {
-  // INV-3 安装互斥 loud-fail 守卫（bug ef3e92ea）——任何装配副作用之前首查。
-  // 守卫段同步完成（M2 在场问询双向）：先挂本件应答监听（按被问名字自证在场），
+  // INV-3 安装互斥 loud-fail 守卫——任何装配副作用之前首查。
+  // 守卫段同步完成（在场问询双向）：先挂本件应答监听（按被问名字自证在场），
   // 再经 bail 问询 forge 裁决——全程不跨 await。
   const presenceOn = ctx.on
   if (typeof presenceOn === 'function') {
@@ -1183,11 +1182,11 @@ const specCordisPlugin: SpecCordisPlugin = (
   // 读侧词汇注册：forge/spec 与 forge/spec-handoff 登入官方会话事件词汇表（幂等）
   registerSpecEventVocabulary()
   const diag = config.diag ?? consoleDiagFallback
-  // 随包内置专家档案声明广播（M2 experts 事件化——fail-soft 不阻载）
+  // 随包内置专家档案声明广播（fail-soft 不阻载）
   declareBuiltinExpertsRoot(ctx, diag)
   // 单装缺省装配（home 缺席/db 打开失败 = 整体降级零 provide）——先装配，两新段的
   // spec 状态现查桥消费 services.db（缺席 = 桥恒 undefined，两段按查不到/空渲染）。
-  // taskCardsOf：任务卡守卫现查缝（spec-discard-and-delete §7.1——真 ctx 闭包每次
+  // taskCardsOf：任务卡守卫现查缝（真 ctx 闭包每次
   // listTasks 调用期现发 forge/task-cards-query 查询事件，AGENTS 1.6 现发不缓存；
   // 与 acSettlementsOf 同位注入）。
   const services = assembleSpecServices(
@@ -1202,7 +1201,7 @@ const specCordisPlugin: SpecCordisPlugin = (
     diag,
     specStageLookup(services),
   )
-  // /forge-spec 指令注册挂接（1.4——经 cordis inject(['commands'], …)；缺席降级不阻载，
+  // /forge-spec 指令注册挂接（经 cordis inject(['commands'], …)；缺席降级不阻载，
   // 恒挂接不依赖 services——指令 handler 的挂起槽与回合边界均不读 db）
   const disposeForgeSpecCommand = registerForgeSpecCommand(
     ctx,
@@ -1233,7 +1232,7 @@ const specCordisPlugin: SpecCordisPlugin = (
       collabState,
     ).dispose
     registerSpecTypertFromCordis(ctx, services, diag)
-    // 协作状态两工具常驻注册（spec-review-and-design 6.2——不按协作状态放行；
+    // 协作状态两工具常驻注册（不按协作状态放行；
     // 投影未就绪拒在调用期 ERR_SPEC_STATE_UNAVAILABLE）
     disposeCollabTools = registerCollabTools(
       ctx,
@@ -1241,9 +1240,9 @@ const specCordisPlugin: SpecCordisPlugin = (
       diag,
       collabState,
     ).dispose
-    // forge/spec-tiers-query 监听（delivery-tiers-unification——add_tasks 子集门应答面）
+    // forge/spec-tiers-query 监听（add_tasks 子集门应答面）
     disposeTiersQuery = registerSpecTiersQueryListener(ctx, services, diag)
-    // forge 告知事件监听（plugin-interaction-contract M1——开工/交接/推进三步 +
+    // forge 告知事件监听（开工/交接/推进三步 +
     // spec-transitioned 流转发射装饰）
     disposeForgeEvents = registerForgeEventListeners(ctx, services, diag)
   }
@@ -1391,14 +1390,14 @@ function registerPipelineDirsRender(
   }
 }
 
-// inject 名单：tools = 单装工具族注册缝 + systemPrompt = 提示段注册缝（bug fefd5149 缝①，
-// 同缝先例 plugins/knowledge/host/index.ts:341）+ workspaceRegistry = identity 回落源具名
-// 服务取法门（bug b990aa94——纯官方 workspaceId 语境承担）。
+// inject 名单：tools = 单装工具族注册缝 + systemPrompt = 提示段注册缝 +
+// workspaceRegistry = identity 回落源具名
+// 服务取法门（纯官方 workspaceId 语境承担）。
 // reflect/emit 经防御读取消费（try/catch fail-soft），不入名单（task-loop 同型——具名服务
 // provide 与事件混入为宿主根面）。sessionProjections = 协作状态投影注册正门 + agents =
-// 回合边界读缝（spec-review-and-design 6.2——五项必要依赖在座即直取劣形即崩；投影注册
-// 失败 = 工具调用期 ERR_SPEC_STATE_UNAVAILABLE 拒绝）。forge.projects 为跨插件服务键（M2 起
-// inject 名单只含官方服务——plugin-interaction-contract）；identity 正源消费经
+// 回合边界读缝（五项必要依赖在座即直取劣形即崩；投影注册
+// 失败 = 工具调用期 ERR_SPEC_STATE_UNAVAILABLE 拒绝）。forge.projects 为跨插件服务键（
+// inject 名单只含官方服务）；identity 正源消费经
 // forge/project-ports-query 查询事件现取（不在 inject 门管辖，缺席 fail-soft 降级）。
 specCordisPlugin.inject = [
   'tools',

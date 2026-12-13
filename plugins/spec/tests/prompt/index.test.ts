@@ -337,7 +337,7 @@ function dirFactsPortOf(
 }
 
 describe('resolveSpecsDirOf——会话 cwd → 归属 → 锚 → spec.dir 解析（每次调用现求值）', () => {
-  /** project 端口查询替身（M2——faces 键 = 端口键，经 serial 应答 forge/project-ports-query 快照） */
+  /** project 端口查询替身（faces 键 = 端口键，经 serial 应答 forge/project-ports-query 快照） */
   function seamCtx(
     faces: ProjectPortsSnapshot,
     calls: { cwd?: string[]; projectId?: string[] } = {},

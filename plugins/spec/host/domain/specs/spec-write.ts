@@ -28,7 +28,7 @@ export interface CreateSpecInput {
   /** Spec 文档登记路径（相对项目根，随参显式——.forge/specs/{slug}/spec.md 惯例） */
   docRelPath: string
   docContent?: string
-  /** 挂链 milestone（plugin-spec-roadmaps 1.13：缺席 = 未挂链；可挂链性经 assertMilestoneLinkable 守卫） */
+  /** 挂链 milestone（缺席 = 未挂链；可挂链性经 assertMilestoneLinkable 守卫） */
   milestoneId?: string
 }
 
@@ -38,7 +38,7 @@ export interface UpdateSpecInput {
   title?: string
   tiers?: string[]
   docRelPath?: string
-  /** 改挂链（plugin-spec-roadmaps 1.13）：改指 = 新 milestoneId（同守卫）；null = 摘链；undefined = 不动挂链 */
+  /** 改挂链：改指 = 新 milestoneId（同守卫）；null = 摘链；undefined = 不动挂链 */
   milestoneId?: string | null
 }
 
@@ -129,7 +129,7 @@ export function createSpecRow(
       { docRelPath: input.docRelPath },
     )
   }
-  // 挂链守卫（plugin-spec-roadmaps 1.13 校验门追加一门）：缺席 → MILESTONE_UNKNOWN；跨 project → PROJECT_MISMATCH
+  // 挂链守卫（校验门追加一门）：缺席 → MILESTONE_UNKNOWN；跨 project → PROJECT_MISMATCH
   if (input.milestoneId !== undefined) {
     assertMilestoneLinkable(repos, projectKey, input.milestoneId)
   }
@@ -244,8 +244,8 @@ export async function deleteSpecRows(
   const spec = locate(repos, projectKey, slug)
   assertSpecDeletable(spec)
   await assertNoContainerTaskCards(deleteDeps, mainRootKey, slug)
-  // 提交前任务卡复查（任务 31——同守卫再查一次）：置于 BEGIN 之前而非事务体内——withTransaction
-  // 同步窗口禁 await（bug 46f106c5）；复查后新卡入容器的残余窗口按 formal-verifier 建议明示接受。
+  // 提交前任务卡复查（同守卫再查一次）：置于 BEGIN 之前而非事务体内——withTransaction
+  // 同步窗口禁 await；复查后新卡入容器的残余窗口为已知可接受形态。
   await assertNoContainerTaskCards(deleteDeps, mainRootKey, slug)
   const { docRelPaths } = withTransaction(deps.db, () => {
     // 事务内重查守卫（竞窗①，架构 §6.1 第 4 条）：现值仍在开放集才继续，否则同码抛错整体回滚。

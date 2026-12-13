@@ -1,4 +1,4 @@
-// 「是否存在进行中回合」的纯判定（spec-review-and-design「挂起」条 + 复用核销·回合边界）：
+// 「是否存在进行中回合」的纯判定（挂起条 + 复用核销·回合边界）：
 // 输入为回合边界查询的原始结果（官方 agents 服务 turnBoundaryOf(session) 的返回值，
 // 官方 dsh-plan-mode lib/index.js hasOpenTurn 同径——turnBoundary 投影的
 // openTurnStartSeq 非空即有开启回合），输出布尔。不依赖 cordis、不触达任何外部

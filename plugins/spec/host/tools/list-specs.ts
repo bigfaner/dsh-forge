@@ -1,4 +1,4 @@
-// list_specs tool（plugin-spec 1.4——查询族薄封装：清单序归服务层；本文件只做
+// list_specs tool（查询族薄封装：清单序归服务层；本文件只做
 // status_filter 词表收窄（parameters enum 前置校验）+ 双友好返回面投影。
 import {
   callToolFace,

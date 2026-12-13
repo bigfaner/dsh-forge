@@ -1,8 +1,7 @@
-// host/assembly · task-cards-face.ts —— 跨插件任务卡守卫窄面（spec-discard-and-delete §7.1）：
+// host/assembly · task-cards-face.ts —— 跨插件任务卡守卫窄面：
 // 删除前的 fail-closed 守卫读 task-loop 的容器任务卡。零 task-loop import——取数经
-// forge/task-cards-query serial 查询事件（plugin-interaction-contract：forgeTasks 具名
-// 服务键已在 M2 退役——域服务本体保留在 services.tasks、不再 provide，具名服务取法恒
-// 缺席）；依赖倒置边界 = SpecVerbDeps.taskCardsOf（装配期注入本闭包，服务域零
+// forge/task-cards-query serial 查询事件（域服务本体保留在 services.tasks、不再 provide，
+// 具名服务取法恒缺席）；依赖倒置边界 = SpecVerbDeps.taskCardsOf（装配期注入本闭包，服务域零
 // reflect.get、零 task-loop 类型）。
 // 现发不缓存（AGENTS 1.6 检测永不缓存）：每次 listTasks 调用期现发查询——ctx.serial
 // 缺席、无应答、应答劣形三种都归 undefined → 守卫的 service-absent 分支语义不变

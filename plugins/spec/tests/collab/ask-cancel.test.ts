@@ -1,4 +1,4 @@
-// 取消判别单点与提问通道缺席拒绝（roadmap-prompt-and-review-hint §二 收口卡）：
+// 取消判别单点与提问通道缺席拒绝（收口卡）：
 //   ① 取消判别 isAskCancelled 由协作状态模块（collab/pending）单点导出，exit_spec 与
 //      transition_spec 共用同一份——源码级守卫：两工具文件不得再各自定义本地副本；
 //   ② transition_spec 在协作状态、未声明 user_granted 且提问通道不可用（askOf 缺席 /
@@ -28,7 +28,7 @@ class UserQuestionErrorStub extends Error {
   }
 }
 
-// ── ① 单点判别（官方取消错误形态契约，dsh-plan-mode exit_plan_mode:339 同径）──
+// ── ① 单点判别（官方取消错误形态契约，dsh-plan-mode exit_plan_mode 同径）──
 
 describe('isAskCancelled 单点判别（collab/pending 导出）', () => {
   it('官方取消形态（code=ASK_CANCELLED）判别为取消', () => {

@@ -1,4 +1,4 @@
-// completed-derivation 单测（plugin-spec-roadmaps 1.7，code-design §1 模块ⓐ）——聚合派生
+// completed-derivation 单测——聚合派生
 // 纯函数五分支：部分 / 全 completed / 混合 / 未挂链 / 零承载 warn。
 import { describe, expect, it } from 'vitest'
 import {

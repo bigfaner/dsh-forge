@@ -1,5 +1,5 @@
-// 单测 —— /forge-spec 指令定义体（roadmap-prompt-and-review-hint 1.3）：
-// 官方 /plan 定义体同型（@deepseek-ai/dsh-plan-mode lib/index.js:188-196）：
+// 单测 —— /forge-spec 指令定义体：
+// 官方 /plan 定义体同型（@deepseek-ai/dsh-plan-mode）：
 //   ① definitionId 经 brandString(...) 铸造；
 //   ② input = { hint, attachments: true }——附件显式声明，否则带附件的提交在进入
 //      handler 前就被注册表判错，「exit 带附件」分支永远走不到；
@@ -28,7 +28,7 @@ import {
   turnBoundaryFace,
 } from '../support/index.js'
 
-/** 官方指令名校验（@deepseek-ai/dsh-commands lib/index.js:78 COMMAND_NAME 同源字面量）。 */
+/** 官方指令名校验（@deepseek-ai/dsh-commands COMMAND_NAME 同源字面量）。 */
 const OFFICIAL_COMMAND_NAME = /^[a-z][a-z0-9_-]*$/u
 
 /** 替身事件 sink（定义体测试只看结构，事件写入走既有 forge-spec.test.ts 测面）。 */

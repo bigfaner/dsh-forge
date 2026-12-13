@@ -1,7 +1,7 @@
-// spec 目录键握手调用点行为特征钉（bug cbf848a4 声明段收敛重构前的行为基线——
+// spec 目录键握手调用点行为特征钉（声明段收敛后的行为基线——
 // 重构为 lib 单点帮助函数后逐位不变）：① 启动广播 declared（declarer + 条目对象）；
 // ② dir-keys-request 请求 → 补发监听重发声明（消费方后装收敛径）；③ 撤回只在卸载
-// 函数真实执行时广播（bug 83729990 教训承继）；④ [spec] 诊断前缀保留。
+// 函数真实执行时广播；④ [spec] 诊断前缀保留。
 import { describe, expect, it } from 'vitest'
 import type {
   DirKeysDeclaredPayload,
@@ -111,7 +111,7 @@ describe('spec 目录键握手调用点行为（cbf848a4 特征钉）', () => {
     const payload = declaredPayload.payload
     expect(payload.declarer).toBe('@dsh-forge/spec')
     expect(payload.entries).toEqual(SPEC_DIR_ENTRIES)
-    // 撤回不在 apply 当场发出（bug 83729990 教训承继）
+    // 撤回不在 apply 当场发出（卸载函数执行时才广播）
     expect(events.some((e) => e.event === 'forge/dir-keys-withdrawn')).toBe(
       false,
     )

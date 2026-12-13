@@ -1,4 +1,4 @@
-// 终审/复核/诊断族 tools（plugin-spec-roadmaps 1.8，tools.md §一 Spec 生命周期增量 +
+// 终审/复核/诊断族 tools（Spec 生命周期增量 +
 // Goal 族 + 复核族 + 诊断族）——薄封装：域逻辑单一事实源 = tool-service 组合根
 // （spec-lifecycle/goal-finalize/goal-review/spec-stats 动词零域重复）。
 // 入参纪律：寻径 = slug + goal_seq（goal 不重排 seq 稳定）；零 projectKey / 零 actor
@@ -27,7 +27,7 @@ import {
   REVIEW_ENTITY_LABELS,
 } from './status-labels.js'
 
-// ── finalize_goal / review_goal 流转成功后的自动锚定（bug fe72ceb9）──
+// ── finalize_goal / review_goal 流转成功后的自动锚定 ──
 
 /** Goal 族流转工具的自动锚定缝（缺席 = 不锚定） */
 export interface GoalAnchorDeps {
@@ -198,7 +198,7 @@ export function createFinalizeGoalTool(
           decision: args.decision,
           ...(args.note !== undefined ? { note: args.note } : {}),
         })
-        // 流转成功后自动锚定（bug fe72ceb9）：human-only 确认即用户授权，写入锚点意图
+        // 流转成功后自动锚定：human-only 确认即用户授权，写入锚点意图
         anchorAfterSuccess(anchor, exec, args.slug, TOOL)
         return { goal: result.goal }
       })) as InferValue<typeof FINALIZE_GOAL_OUTPUT_SPEC>
@@ -286,7 +286,7 @@ export function createReviewGoalTool(
           content: args.content,
           gapNote: args.gap_note,
         })
-        // 流转成功后自动锚定（bug fe72ceb9）：复核提交成功即写入锚点意图（刷新 Spec Chip）
+        // 流转成功后自动锚定：复核提交成功即写入锚点意图（刷新 Spec Chip）
         anchorAfterSuccess(anchor, exec, args.slug, TOOL)
         return { review: result.review, goal: result.goal }
       })) as InferValue<typeof REVIEW_GOAL_OUTPUT_SPEC>
@@ -403,7 +403,7 @@ const SPEC_STATS_OUTPUT_SPEC = withFailureVariantSpec({
   type: 'object',
   additionalProperties: false,
   properties: {
-    // Root cause: 9a663d8e 给 payload 加 projectKey 时未回写本白名单——宿主 additionalProperties:false 校验整体拒绝
+    // projectKey 须与执行期 payload 白名单同步——宿主 additionalProperties:false 校验整体拒绝
     projectKey: {
       type: 'string',
       required: true,

@@ -1,13 +1,13 @@
 // 四域状态机实例常量（status-machine.md §3/§7）——边表即唯一真源：
 // *_STATES 常量既装机又被契约测试遍历（tests/domain/status-machines.spec.ts），
-// DDL CHECK 枚举对读锚 = entities.md §3（goal 五态 / spec 六态快照锁定）。
+// DDL CHECK 枚举对读锚（goal 五态 / spec 六态快照锁定）。
 import { defineStateMachine } from '@dsh-forge/lib-status-machine'
 import type {
   StateMachine,
   StateMachineConfig,
 } from '@dsh-forge/lib-status-machine'
 
-/** Goal 终审状态机值域（五态——entities.md §3 ck_spec_goals_status CHECK 快照）。 */
+/** Goal 终审状态机值域（五态——ck_spec_goals_status CHECK 快照）。 */
 export type GoalStatus =
   | 'pending'
   | 'in_progress'
@@ -15,7 +15,7 @@ export type GoalStatus =
   | 'awaiting_confirmation'
   | 'completed'
 
-/** Spec 状态机值域（七态——entities.md §3 ck_spec_specs_status CHECK 快照）。 */
+/** Spec 状态机值域（七态——ck_spec_specs_status CHECK 快照）。 */
 export type SpecStatus =
   | 'draft'
   | 'awaiting_approval'

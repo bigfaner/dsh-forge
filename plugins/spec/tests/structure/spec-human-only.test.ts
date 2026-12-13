@@ -1,4 +1,4 @@
-// human-only 机检锚（plugin-spec-roadmaps 1.6，code-design §3b）——
+// human-only 机检锚——
 // spec_status 的 UPDATE 全包仅 db/repositories/spec-repo.ts（行级 SQL 单源）；
 // spec completed 写入调用面仅 domain/specs/spec-lifecycle.ts（acceptSpec human-only
 // 单点——机械段一/链式收口/边沿写点的 spec_status 写入值域不含 completed 字面量）。
@@ -40,10 +40,10 @@ describe('human-only 机检（spec_status completed 写点单文件）', () => {
       )
       .map((f) => f.replace(/\\/g, '/').split('/').slice(-2).join('/'))
       .sort()
-    // objective 验收确认动词（code-design §1 confirm*Achieved）为各自实体 kind 的
+    // objective 验收确认动词（confirm*Achieved）为各自实体 kind 的
     // human-only completed 写点单源——roadmap 侧与 spec 侧（spec-lifecycle）分域对偶，
-    // spec_status 锚不变。（milestone 侧写点 confirmMilestoneAchieved 已随 M2-α 死面退役删除——
-    // spec §3.2 零消费导出；completed 写点面随之收敛。）
+    // spec_status 锚不变。（milestone 侧写点 confirmMilestoneAchieved 已删除——
+    // 零消费导出；completed 写点面随之收敛。）
     expect(callers).toEqual([
       'specs/roadmap-service.ts',
       'specs/spec-lifecycle.ts',

@@ -1,4 +1,4 @@
-﻿// 域错误单源（plugin-spec 1.3，code-design §1②）——typed Error 码制（ERR_SPEC_*），
+// 域错误单源——typed Error 码制（ERR_SPEC_*），
 // 禁 message 字符串判据；SpecErrorDataMap = 逐码 details 载荷单一事实源（d.ts 逐码引用）。
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import type { AcEntry } from '../../db/row-types.js'

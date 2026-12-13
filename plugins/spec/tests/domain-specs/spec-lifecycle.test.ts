@@ -1,4 +1,4 @@
-// spec-lifecycle 测试（plugin-spec-roadmaps 1.6，code-design §3b 模块⒞-2 + §3c 边沿二）——
+// spec-lifecycle 测试（六态 + 边沿二）——
 // 集成（内存 sqlite）：startSpecImpl 机械段一两写/幂等/非法现值拒 + acceptSpec human-only 两支（completed/return note 必填）+ 边沿二链入（acceptSpec 尾推 milestone 待验收）。
 import { describe, expect, it } from 'vitest'
 import { openSpecDb, type SpecDomainDb } from '../../host/db/connection.js'
@@ -216,7 +216,7 @@ describe('startSpecImpl（机械段一 approved → in_progress）', () => {
 describe('discarded 废弃与恢复（spec-discard-and-delete 任务 6：恢复不触碰 Goal）', () => {
   /**
    * 成功废弃走服务路径：v3 迁移（CHECK 扩 discarded）落地前 UPDATE 会被库级 CHECK 拒收，
-   * 测试进程内临时放行（test-strategy §2.6 SQL 直种配方同源）——守卫与台账写入不受影响。
+   * 测试进程内临时放行（SQL 直种配方同源）——守卫与台账写入不受影响。
    */
   function discardViaService(
     h: ReturnType<typeof harness>,

@@ -1,4 +1,4 @@
-// client 束形状守卫（bug cdd5b0f8 判例——占位产物无 apply → 宿主 materialize 后
+// client 束形状守卫（占位产物无 apply → 宿主 materialize 后
 // `invalid plugin … received object` 装载失败）：client 入口必须为 cordis 插件形状
 // （default 导出插件对象 + apply 方法返回 undefined），对齐其余 @dsh-forge 插件
 // client 束形态（expert-squad/task-loop/input-history 同型判例）。

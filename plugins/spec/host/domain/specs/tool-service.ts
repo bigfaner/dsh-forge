@@ -1,9 +1,9 @@
-// tool-service（plugin-spec-roadmaps 1.8，tools.md 入参纪律）——工具面组合根：
+// tool-service（入参纪律）——工具面组合根：
 // 归属键 = project-key.ts specProjectKeyOf 单源（worktree cwd 归拢主根键）；actor 由调用径
 // 判定（对话 tool 径 = plugin-tool——agent 从不手填，防伪装人类径缝）；milestone 寻径 =
 // roadmapSlug + milestoneId（id = UUID 稳定锚，调序/改名不变；seq 不作寻址入参）；goal
 // 寻径 = specSlug + goalSeq（goal 不重排 seq 稳定）。域逻辑零重复——全部薄委托
-// 1.5/1.6/1.7 service 动词与 M3 forgeSpecs 服务；本文件只做动词族装配收口
+// service 动词与 forgeSpecs 服务；本文件只做动词族装配收口
 // （tool-verbs/* 显式 deps 参模块函数），include 封闭枚举校验单点在 tool-verbs/resolve。
 import type { DiagEventPayload } from '@dsh-forge/lib-diag'
 import type { GitPorcelainRunner } from '@dsh-forge/lib-path/project-root'
@@ -47,15 +47,15 @@ import { specVerbs } from './tool-verbs/spec-verbs.js'
 export interface ToolVerbDeps {
   db: SpecDomainDb['db']
   repos: SpecDomainDb['repos']
-  /** M3 forgeSpecs 服务（域逻辑单一事实源——createSpec/updateSpec/replaceGoals/transitionSpec/listSpecs 薄透传） */
+  /** forgeSpecs 服务（域逻辑单一事实源——createSpec/updateSpec/replaceGoals/transitionSpec/listSpecs 薄透传） */
   specs: ForgeSpecsService
   generateId?: () => string
   now?: () => string
   onDiag?: (payload: Omit<DiagEventPayload, 'process'>) => void
   /** AC 投影现查缝（task-loop matchAcSettlements 窄面；缺席 = no-task-data 降级） */
   acSettlementsOf?: () => AcSettlementsFace | undefined
-  /** 动作者通道覆写（plugin-spec-roadmaps 1.9——Typert UI 径组装第二实例注入 'ui'；
-   *  缺席 = 对话 tool 径缺省 'plugin-tool'，1.8 语义零变化） */
+  /** 动作者通道覆写（Typert UI 径组装第二实例注入 'ui'；
+   *  缺席 = 对话 tool 径缺省 'plugin-tool'） */
   actor?: TransitionActor
   /** git porcelain 探针缝（归属键主根归拢 lib 单源消费——测试注桩；缺省 = lib 真探针） */
   gitPorcelain?: GitPorcelainRunner
@@ -187,18 +187,18 @@ export interface ForgeToolServices {
     transitions?: TransitionRow[]
     doc?: { relPath: string }
   }>
-  /** M3 六动词薄透传（createSpec/updateSpec 挂链扩展随服务层签名） */
+  /** 六动词薄透传（createSpec/updateSpec 挂链扩展随服务层签名） */
   specs: ForgeSpecsService
-  /** Goal 推进写动词（写侧触发点单源：transition_spec 尾部——M1 服务面收窄后 forgeSpecs
+  /** Goal 推进写动词（写侧触发点单源：transition_spec 尾部——服务面收窄后 forgeSpecs
    *  服务键面不再叠加本写动词，task-loop 建卡/结算径改经 forge/loop-started、
    *  forge/task-settled 事件由 spec 装配层监听体推进）。推进失败 emitDiag warn、返回 []。
-   *  读动词零写点（bug 41632974）。 */
+   *  读动词零写点。 */
   advanceGoals(i: {
     cwd: string
     slug: string
     sessionId?: string
   }): Promise<Awaited<ReturnType<typeof advanceGoalsIfDue>>>
-  /** updateSpec 族（1.17 触发点收口——code-design §模块⒞「触发点收敛服务域两处」：
+  /** updateSpec 族（触发点收口——「触发点收敛服务域两处」：
    *  写动词提交后尾部触发 Goal 推进（advanceGoals 单源）；
    *  推进失败 emitDiag warn 留痕、写动词返回照常，零补偿） */
   updateSpec(i: {

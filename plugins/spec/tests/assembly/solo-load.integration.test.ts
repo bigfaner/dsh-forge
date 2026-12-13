@@ -1,7 +1,7 @@
-// solo 装载贯通（plugin-interaction-contract-m2 AC 2.3 spec 侧——test-strategy §1 2.3）：
+// solo 装载贯通（spec 侧——缺席可加载）：
 // 真实 cordis Context 只装 spec 本插件，不提供任何 project 五缝键、不装 project——
 // await 装载不抛错、插件激活成功（工具注册 + 常驻 provide 在场）。
-// M1 夹具差异（test-strategy §2.1）：forge.projects / experts 假体行不再 provide。
+// 夹具差异：forge.projects / experts 假体行不再 provide。
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -38,7 +38,7 @@ describe('solo 装载：没装 project 时 spec 能加载（AC 2.3）', () => {
     }
     const rootCtx = await loadCordisContext()
     const registered: ToolDef[] = []
-    // 宿主注入缝假体只注官方服务（test-strategy §0 清单）——跨插件键一律不提供
+    // 宿主注入缝假体只注官方服务——跨插件键一律不提供
     rootCtx.reflect.provide('tools', {
       register: (definition: ToolDef) => {
         registered.push(definition)

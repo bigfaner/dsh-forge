@@ -211,7 +211,7 @@ function writeFileSyncStaged(rel, content) {
 // staging 用毕即清、零工件零虚发。控制器落位后本分支自动让位全径生成。
 if (!remoteSurface) {
   // 骨架阶段降级：生成工件零产出——但本批 exports 已预留 ./typert + ./remote 双键
-  // （plugin-spec 1.2），exports 闭包完整性门（self-containment auditDist）要求声明
+  // exports 闭包完整性门（self-containment auditDist）要求声明
   // 的 dist 工件在场：落空工件（零 import 零导出），控制器落位后由全径生成覆盖。
   mkdirSync(join(pkgDir, 'dist'), { recursive: true })
   const PLACEHOLDER_ARTIFACTS = [

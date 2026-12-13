@@ -1,6 +1,6 @@
 // 详情查询动词族（tool-service 拆分——querySpec：include 门控 + 投影装配）。
-// 读动词零写点（bug 41632974）：查询不得有写副作用——Goals 现值直读；投影现算单源
-// ac-projection.ts（缝缺席/抛错 = 全 AC no-task-data 降级，diag 留痕不静默，与 M3 判型同径）。
+// 读动词零写点：查询不得有写副作用——Goals 现值直读；投影现算单源
+// ac-projection.ts（缝缺席/抛错 = 全 AC no-task-data 降级，diag 留痕不静默）。
 import type { GoalRow } from '../../../db/row-types.js'
 import { projectAcsStates } from '../../../tools/projection.js'
 import { matchAcSettlementsOnce } from '../ac-projection.js'
@@ -9,7 +9,7 @@ import { SpecError } from '../errors.js'
 import type { ForgeToolServices, ToolVerbDeps } from '../tool-service.js'
 import { assertInclude } from './resolve.js'
 
-/** spec 台账尾帧条数（tools.md §一·五「最近 N 条流转行」）。 */
+/** spec 台账尾帧条数（「最近 N 条流转行」）。 */
 export const TRANSITION_TAIL = 20
 
 /** querySpec goals 行开放面（wire 输出 schema additionalProperties:true 对应的行形状）。 */

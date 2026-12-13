@@ -1,4 +1,4 @@
-﻿// roadmap-repo（plugin-spec-roadmaps 1.4，code-design §6）——spec_roadmaps DAO 单源
+// roadmap-repo——spec_roadmaps DAO 单源
 // （行级唯一 SQL 落点）：insertRoadmap / updateRoadmapFields / updateStatus（状态流转唯一径，
 // 含验收确认——调用方事务闭包内与统一台账两写）/ getBySlug（uq 点查）/ listByProject
 // （idx_spec_roadmaps_listing 索引序）。排序锚纪律：ORDER BY created_at 决定性锚。

@@ -1,6 +1,6 @@
-// 随包内置专家档案声明广播（M2 experts 事件化——spec 零 experts 服务依赖）：
+// 随包内置专家档案声明广播（experts 事件化——spec 零 experts 服务依赖）：
 // 启动声明（真实随包 experts/ 目录 + 本包包名）/ emit 面缺席 fail-soft / 广播抛错
-// fail-soft / expert-roots-request 补发监听 / 迟到补偿退役 pin。
+// fail-soft / expert-roots-request 补发监听 / 迟到补偿缺失 pin。
 import { describe, expect, it } from 'vitest'
 import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'

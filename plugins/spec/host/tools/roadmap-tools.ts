@@ -1,4 +1,4 @@
-// roadmap 族 tools（plugin-spec-roadmaps 1.8，tools.md §一 Roadmap 族逐行）——薄封装：
+// roadmap 族 tools（Roadmap 族逐行）——薄封装：
 // 域逻辑单一事实源 = tool-service 组合根（roadmap-service 动词零域重复）。入参纪律：
 // 零 projectKey（cwd 派生）/ 零 actor（对话 tool 径 = plugin-tool 注入）。
 import {

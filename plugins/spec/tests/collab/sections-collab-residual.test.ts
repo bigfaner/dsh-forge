@@ -1,4 +1,4 @@
-// 单测 —— specCollabBody 残留占位符诊断（delivery-tiers-unification 2.2）：
+// 单测 —— specCollabBody 残留占位符诊断：
 // 占位符替换后接入 detectResidualPlaceholder，未登记尖括号命中 → warn 诊断
 // spec-collab-placeholder-residual 留痕、正文原样渲染不阻载（缝缺席 console 兜底）。
 // 经 vi.mock 注入含残留占位符的正本触发残留路径（生产正文零残留，脏文本只存在于测试进程）。

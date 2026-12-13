@@ -1,7 +1,7 @@
 // SpecChip 装配与组件单测（forge-spec-command-ui 3——conversation.input.left 列表槽
 // 状态钮）。三处替身全在测试侧注入：插槽注册面（slots stub）、投影读面
 // （useProjection stub）、远端指令执行面（remote.commands stub）。
-// 装配层断言注册进插槽的就是导出的 SpecChip 本体（bug 2fcb19b7 判例：注册面测试
+// 装配层断言注册进插槽的就是导出的 SpecChip 本体（注册面测试
 // red-when-unwired——接线遗漏时测试必红，不留「注册了占位组件」的静默分叉）。
 // 渲染基座平移 plugins/project/ui/dock-tabs/overview/spec-tab.test.tsx 写法
 // （happy-dom、createRoot + act 点击夹具、renderToStaticMarkup 静态断言）。

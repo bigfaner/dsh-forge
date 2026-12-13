@@ -1,11 +1,11 @@
-// specClient remote.$mount 装载契约门测（面缺席真根因修口——spec 插件 client 半此前
+// specClient remote.$mount 装载契约门测（面缺席根因口径——spec 插件 client 半若
 // 零 $mount 贡献：host 半 forgeSpecsController 在场，但 client 半 namespace 永不物化，
 // 官方宿主概览 Spec 列表恒报 forgeSpecs.list 面缺席）。
-// 正典配方锚 = plugins/project/ui/remote.ts + task-loop tests/ui/client-mount.test.ts：
+// 配方锚 = plugins/project/ui/remote.ts + task-loop tests/ui/client-mount.test.ts：
 // $mount 挂 contribution（generator 产 TYPERT_REMOTE 投影，替身贴官方 remote.$mount
 // 形状）→ mount settle 终态锚发布（成功/失败/缺席三分支各一次）→ 缺席 fail-soft。
-// 替身注入形态 = ctx.remote / ctx.get 官方取法复刻（ui/index.ts 类型化直读——
-// reflect 绕行读取已退役）。
+// 替身注入形态 = ctx.remote / ctx.get 官方取法复刻（ui/index.ts 类型化直读，
+// 非 reflect 绕行读取）。
 import { afterEach, describe, expect, it } from 'vitest'
 import type { TypertDisposer } from '@deepseek-ai/dsh-typert-protocol'
 import {

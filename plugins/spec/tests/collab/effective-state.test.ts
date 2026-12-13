@@ -1,4 +1,4 @@
-// effective-state 测试（spec-review-and-design 2.3）——单元：叠加读纯函数
+// effective-state 测试——单元：叠加读纯函数
 //（挂起意图优先 / 否则投影）+ 段求值适配器（挂起进入两段按已进入求值 /
 // 挂起退出两段空串）+ 挂起意图不写入会话日志（纯度：零副作用、零入参突变）。
 import { describe, expect, it, vi } from 'vitest'

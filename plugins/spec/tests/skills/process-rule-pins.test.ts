@@ -40,7 +40,7 @@ describe('architect 档案规则 pin', () => {
   it('跨 Spec 规则冲突核对在职责内，且生效工具清单含查 Spec 的两件工具', () => {
     expect(doc).toContain('跨 Spec 规则冲突核对')
     expect(doc).toContain('只提冲突，不代裁决')
-    // 生效工具清单 = 档案 tools 行 ∪ lib 内置查询集（9574b330：查询类工具登记时并回生效
+    // 生效工具清单 = 档案 tools 行 ∪ lib 内置查询集（查询类工具登记时并回生效
     // 名单，档案不再逐份手写）——常量从 lib-api 导入，不在本测试字面重列。
     const toolsLine = doc.match(/^tools:\s*\[(.*)\]$/m)?.[1] ?? ''
     const profileTools = toolsLine

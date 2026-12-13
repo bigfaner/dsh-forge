@@ -1,4 +1,4 @@
-// query_spec tool（plugin-spec 1.4 → 1.8 include 化重接线，tools.md §一·五）——详情查询
+// query_spec tool（include 化重接线）——详情查询
 // 统一形态：include?: string[] 数组参数，值域封闭枚举（未知值由 tool-service assertInclude
 // typed 拒）。域逻辑单一事实源 = tool-service 组合根 querySpec；本文件只做双友好返回面投影。
 import {

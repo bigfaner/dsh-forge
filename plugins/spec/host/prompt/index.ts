@@ -1,4 +1,4 @@
-﻿// forge:pipeline 系统提示段（prompt-consolidation sp1a 收窄后的终态）：
+// forge:pipeline 系统提示段（prompt-consolidation sp1a 收窄后的终态）：
 // 只剩主会话版 Spec 总纲——固定正文 = prompts/pipeline.md（构建期内联，md 为唯一正本），
 // 渲染仅做 XML 标签包裹（lib/api wrapXmlBlock）与运行期判据：presetBinding 注入判据
 // （缺省 = 无条件注入；有绑定 = 会话预设投影命中才注入，未命中空串过滤）+ 子会话装配
@@ -38,7 +38,7 @@ export const FORGE_PIPELINE_SECTION_ORDER = 530
 /** 段渲染入参（presetBinding 绑定值——不透明字符串，缺省 = 无条件注入） */
 interface SpecPipelineSectionVars {
   /**
-   * presetBinding 绑定值（M5 forge 组合器经 spec 行 config 约定缝下发的预设 id——
+   * presetBinding 绑定值（forge 组合器经 spec 行 config 约定缝下发的预设 id——
    * 不透明字符串）：缺省/undefined = 无条件注入；有值 = 会话预设投影命中才注入。
    */
   readonly presetBinding?: string
@@ -86,7 +86,7 @@ function presetEventsOf(
 }
 
 /**
- * 子会话装配单点判据（prompt-scoping-and-desc-trim/1.2 同径）：官方 SessionHeader.origin
+ * 子会话装配单点判据（官方 SessionHeader.origin
  * === 'subagent'；缺席/异常形状 = false（主会话）。协作两段（collab/sections.ts）与本段
  * 空串裁剪共用本单点。
  */
@@ -125,7 +125,7 @@ export function specPipelineSectionText(
 
 /**
  * 会话 cwd → spec 基目录单值现查（project 端口快照 forge.projectResolution + forge.projects +
- * forge.dirFacts 三端口结构消费——M2 五缝退役：经 forge/project-ports-query 查询事件现取
+ * forge.dirFacts 三端口结构消费：经 forge/project-ports-query 查询事件现取
  * 端口快照（serial 异步——await 后再判定），每次装配现查零缓存 AGENTS 1.6）：cwd → 项目归属
  * （worktree 归拢主项目）→ 锚清单取 project.probes_dir → 工作区根 → SPEC_DIR_ENTRIES['spec.dir']
  * 解析（slug 占位写法）→ 去占位段 = specs 基目录。目录输出与 forge_dirs 工具同一注册表解析，

@@ -1,4 +1,4 @@
-// deleteSpecByKey 服务动词测试（spec-discard-and-delete 任务 28/29/32，架构 §6.1/§6.4/§6.5/§7）——
+// deleteSpecByKey 服务动词测试（架构 §6.1/§6.4/§6.5/§7）——
 // 状态守卫（draft / discarded 放行，其余态 ERR_SPEC_DELETE_NOT_ALLOWED）+ 任务卡守卫
 // 三分支 fail-closed（ERR_SPEC_TASK_CARDS_PRESENT，data.reason 区分——接口级替身注入
 // taskCardsOf，不在测试进程内组装真实 task-loop）+ 单事务删除（行级级联 docs → acs →

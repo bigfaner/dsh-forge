@@ -1,4 +1,4 @@
-﻿// spec tool 入参解析共享面（plugin-spec 1.4——goals 全集取型口；结构校验经 zod schema
+// spec tool 入参解析共享面（goals 全集取型口；结构校验经 zod schema
 // 单点完成（AGENTS §1.10：zod 只用于包内部数据），违规归一抛 ToolArgsError 转失败面）。
 import { ToolArgsError } from '@dsh-forge/lib-api/tools/args'
 import { z } from 'zod'

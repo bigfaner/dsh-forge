@@ -1,4 +1,4 @@
-// milestone 族 tools（plugin-spec-roadmaps 1.8，tools.md §一 Milestone 族逐行）——薄封装：
+// milestone 族 tools（Milestone 族逐行）——薄封装：
 // 域逻辑单一事实源 = tool-service 组合根（milestone-service/objective-lifecycle 动词零域
 // 重复）。入参纪律：寻径 = roadmap_slug + milestone_id（id = UUID 稳定锚）；move 互斥锚
 // before/after 二选一；零 projectKey / 零 actor。

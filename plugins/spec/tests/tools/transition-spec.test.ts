@@ -1,4 +1,4 @@
-// transition_spec 非协作路径零差异钉（roadmap-prompt-and-review-hint §二 五、范围）：
+// transition_spec 非协作路径零差异钉（流转确认范围）：
 // 会话不处于协作状态且未声明 user_granted 时——不发起任何提问、流转成功、回执文本钉住
 // 字面量「Spec <slug>：从「A」流转到「B」」、成功输出的键集合恰为 spec（零 next 键）。
 // 另钉会话上下文缺席分支：拒绝，码为 ERR_SPEC_SESSION_ABSENT（照 exit_spec，单点复用）。
@@ -122,7 +122,7 @@ describe('transition_spec 非协作路径零差异', () => {
 })
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 阶段问题的发起条件（roadmap-prompt-and-review-hint §二）：先流转确认、后阶段问题，
+// 阶段问题的发起条件：先流转确认、后阶段问题，
 // 两次先后独立；声明 user_granted 只跳过第一次。断言提问调用次数与内容——由题干常量
 // （stage-questions 单点导出）区分是哪一次提问。
 // ─────────────────────────────────────────────────────────────────────────────
@@ -245,7 +245,7 @@ describe('transition_spec 阶段问题的发起条件', () => {
 })
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 流转确认分支（roadmap-prompt-and-review-hint §二——并入 exit-spec.test.ts 的表驱动
+// 流转确认分支（并入 exit-spec.test.ts 的表驱动
 // 确认夹具）：协作态且未声明 user_granted 时发起流转确认（文案写明起点→目标，断言落在
 // ask 调用入参上）；拒绝 = ERR_SPEC_TRANSITION_DECLINED；取消 = concludeTurn 结束回合
 // 交还用户、不流转（concludeTurn 缺席时经诊断缝 warn 留痕）。
@@ -435,7 +435,7 @@ describe('transition_spec 流转确认（表驱动）', () => {
 })
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 阶段问题作答 → next 的映射（roadmap-prompt-and-review-hint §二 题表——3.2）：
+// 阶段问题作答 → next 的映射（题表）：
 // 经 2.5 常量模块取值（stage-questions 单点映射），在 transition_spec 工具面上表驱动钉住
 // 送审四行 → next.review 与批准四行 → next.design；另钉 tier 文案变体——spec 的 tierNeedsDesignStage
 // 为假（tiers 不含 ui / public-api / internal-api 任一）时，批准推荐项文案为「做设计，只出设计正文」。
@@ -879,7 +879,7 @@ describe('transition_spec 批准阶段问题的 tier 无关性（文案恒定，
   })
 })
 
-// ── 设计阶段档位分叉（交付档位统一 §3）：tierNeedsDesignStage = lib needsDesignStage(tiers)，
+// ── 设计阶段档位分叉：tierNeedsDesignStage = lib needsDesignStage(tiers)，
 // tiers 含 ui / public-api / internal-api 任一即成立；分叉归一后判定（存量旧值经 needsDesignStage
 // 内部 normalizeTiers 换算）。设计阶段问询在分叉成立时触发。──
 
@@ -1031,7 +1031,7 @@ describe('transition_spec 阶段问题被取消：结束回合并交还用户，
 })
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 定义机械与 next 的形态（AGENTS §1.10 + spec-stage-handoff 方案二）：工具经 defineTool
+// 定义机械与 next 的形态（AGENTS §1.10）：工具经 defineTool
 // 定义；成功支顶层严格、嵌套开放；next 的参数位 extra 按 action 族分型（评审类带
 // review.dimensions、设计类带 design.scope，用 oneOf 表达），用户原话 note 位于 extra
 // 之外；schema 过官方方言校验器，并由同一 schema 派生 StageNext 类型（编译期钉：
@@ -1295,7 +1295,7 @@ describe('transition_spec 的 next：extra 按 action 族分型（oneOf），not
 })
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 回执文本（bug 6996ce2e）：模型不感知弹框提问过程，全靠工具返回识别用户决定——
+// 回执文本：模型不感知弹框提问过程，全靠工具返回识别用户决定——
 // 有 next 时首行明示「用户已在问询弹框中做出决定」，给 hint 原文与按动作展开的要点，
 // 不附 JSON 序列化文本。
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1483,7 +1483,7 @@ describe('transition_spec 回执文本明示用户的弹框决定（bug 6996ce2e
 })
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 成功流转后的自动锚定（bug fe72ceb9 修复面 2）：user_granted=true 或问询弹框确认同意
+// 成功流转后的自动锚定：user_granted=true 或问询弹框确认同意
 // 的流转成功后，会话经 recordSpecIntent（回合边界意图写入单源，与 enter_spec 同径）锚到
 // 该 spec（forge/spec 意图 { active: true, slug }）；未授权且未经弹框同意 = 不锚定；
 // 已锚到同一 slug = 不重复写。
@@ -1539,7 +1539,7 @@ describe('transition_spec 成功流转后的自动锚定（bug fe72ceb9）', () 
 })
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 废弃（discarded）工具面（spec-discard-and-delete）：to 枚举随值域扩展自动含 discarded；
+// 废弃（discarded）工具面：to 枚举随值域扩展自动含 discarded；
 // human-only 软门 = 确认弹框 + user_granted 声明（服务层不加硬门）；流转结果文案
 // 「已废弃（discarded）」（标签单源 SPEC_STAGE_LABELS）。
 // ─────────────────────────────────────────────────────────────────────────────

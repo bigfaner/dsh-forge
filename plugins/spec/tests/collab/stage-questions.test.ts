@@ -1,4 +1,4 @@
-// 阶段问题模板与取值映射契约（roadmap-prompt-and-review-hint §二/§三 + spec-stage-handoff 方案一）。
+// 阶段问题模板与取值映射契约（送审 + 批准两处阶段问题的模板与映射单源）。
 // 三段组合：题干常量 typeof string；执行后 ask 调用入参的题干 = fillSpecTitle(常量, 夹具
 // 标题)；夹具 specTitleOf 替身返回固定标题，题干含该标题。取值映射逐选项表驱动核对。
 // 题型与选项：送审单选三选项 → 选第二项追加多选（multiSelect: true）恰含四个固定方面；

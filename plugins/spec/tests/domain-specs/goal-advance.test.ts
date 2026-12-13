@@ -1,4 +1,4 @@
-// goal-advance 测试（plugin-spec-roadmaps 1.5，code-design §3）——
+// goal-advance 测试——
 // 单测：decideAdvance 六分支×现值矩阵逐格契约（判定表本体锁定 + 决策∈goalMachine 合法边）；
 // 集成（内存 sqlite）：start/推进幂等/回退/驳回重触发/零 AC 不触发/no-task-data 不触发/
 // 竞窗自愈回退六例 + Spec 链式收口 + emitDiag 桩逐字段断言。
@@ -478,7 +478,7 @@ describe('advanceGoalsIfDue 集成（验收六例 + 链式收口 + diag 桩）',
   })
 })
 
-// ── spec 状态门（bug 41632974）：未开工的 spec 下 Goal 不自动开工 ──
+// ── spec 状态门：未开工的 spec 下 Goal 不自动开工 ──
 
 describe('spec 状态门：Goal 自动开工仅在 spec in_progress 时放行（bug 41632974）', () => {
   const NOT_STARTED: SpecStatus[] = ['draft', 'awaiting_approval', 'approved']
@@ -609,11 +609,11 @@ describe('spec 状态门（INV-21）：advanceGoalsIfDue 集成（E17a/E17b）',
   })
 })
 
-// ── discarded 全冻结 + 事务内重读现值（spec-discard-and-delete：INV-5 / architecture §11.B）──
+// ── discarded 全冻结 + 事务内重读现值（INV-5）──
 
 describe('discarded 自动推进零写入 + 事务内判定重读现值（spec-discard-and-delete）', () => {
   // 说明：v3 迁移（CHECK 含 discarded）属链上并行任务、本 worktree 尚未落库——
-  // discarded 现值经测试侧组合根在读缝变档（返回行对象现值改写）构造，语义等价 §2.7 的
+  // discarded 现值经测试侧组合根在读缝变档（返回行对象现值改写）构造，语义等价于
   // 调用序变档替身；DB 行零直写，断言只看零写入本身。
   type SpecRepoView = SpecDomainDb['repos']['specs']
 

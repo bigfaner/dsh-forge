@@ -1,8 +1,8 @@
-// milestone-service（plugin-spec-roadmaps 1.7，code-design §1 模块ⓐ）——Milestone 服务域
+// milestone-service——Milestone 服务域
 // CRUD + 寻径：createMilestone（ac address 指向校验 → objective-lifecycle 写点单源委托）、
 // updateMilestone（同门结构校验）、getMilestone（父 roadmap slug + seq 寻径）、
 // listMilestones（uq 前缀 seq 序）。
-// moveMilestone / transitionMilestone = objective-lifecycle（1.6 写点单源）薄重导出——
+// moveMilestone / transitionMilestone = objective-lifecycle 薄重导出——
 // 互斥锚/锚点守卫/两步原子性/链式边沿零重复实现。
 import { withTransaction } from '@dsh-forge/lib-db'
 import type { SpecDomainDb } from '../../db/connection.js'
@@ -103,7 +103,7 @@ export function createMilestone(
     input.roadmapId,
     input.acEntries,
   )
-  // 写点单源委托（1.6 objective-lifecycle：seq 赋序 + 边沿链式收口零重复）
+  // 写点单源委托（objective-lifecycle：seq 赋序 + 边沿链式收口零重复）
   return createMilestoneWrite(deps, {
     roadmapId: input.roadmapId,
     title: input.title,
@@ -137,7 +137,7 @@ export function updateMilestone(
   })
 }
 
-/** 寻径 = 父 roadmap slug + seq（entities.md §2——milestone 无 slug，seq 重排后位置漂移可接受）。 */
+/** 寻径 = 父 roadmap slug + seq（milestone 无 slug，seq 重排后位置漂移可接受）。 */
 export function getMilestone(
   deps: MilestoneVerbDeps,
   q: { projectKey: string; roadmapSlug: string; seq: number },

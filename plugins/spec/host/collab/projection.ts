@@ -1,8 +1,8 @@
-﻿// 协作状态投影（spec-review-and-design「复用核销·会话投影」）：
+// 协作状态投影（复用核销·会话投影）：
 // 官方 @deepseek-ai/dsh-session-projection 的 sessionProjections 服务为投影正门，
 // 官方 plan 模式 planProjectionDefinition 为形态先例——本模块只产出该定义：
 // 键 forgeSpec、stateVersion 3、summary: false（不进 Session summary）。
-// 折叠接收两类会话事件（spec-stage-handoff §四）：
+// 折叠接收两类会话事件：
 //   - forge/spec（本插件写入）：载荷为完整变更后协作状态 { active, slug, stage }，
 //     stage 为落盘时点快照（可缺省——旧日志写入方不写该键，折叠落 null），只覆盖
 //     active、slug、stage，交接标记集合不变；
@@ -112,13 +112,13 @@ export interface ForgeSpecEventSlice {
 }
 
 /**
- * 阶段查询缝：按 slug 同步现查 spec 表取中文阶段名（spec-stage-handoff §四——
+ * 阶段查询缝：按 slug 同步现查 spec 表取中文阶段名（
  * 投影折叠与视图均为同步纯函数、无读缝，阶段只能在视图闭包里经本缝现查）。
  * 无锚 / 查不到 / 缝缺席 = null。
  */
 export type SpecStageLookup = (slug: string) => string | null
 
-/** Spec 七态的中文阶段名（prompt-sections §六阶段标题同源——状态钮与视图共用）。 */
+/** Spec 七态的中文阶段名（提示段阶段标题同源——状态钮与视图共用）。 */
 export const SPEC_STAGE_LABELS: Readonly<Record<SpecStatus, string>> = {
   draft: '草稿',
   awaiting_approval: '待评审',

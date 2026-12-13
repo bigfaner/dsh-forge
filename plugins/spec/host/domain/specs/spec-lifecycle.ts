@@ -1,10 +1,10 @@
-// spec-lifecycle（plugin-spec-roadmaps 1.6，code-design §3b 模块⒞-2）——Spec 六态
+// spec-lifecycle——Spec 六态
 // 生命周期机械段一 + human-only 完成确认/验收退回：
-//   · startSpecImpl = 机械段一（approved → in_progress）——触发点 = M1 首次派发的
+//   · startSpecImpl = 机械段一（approved → in_progress）——触发点 = 首次派发的
 //     forge/loop-started 派发缝回调；单事务两写，幂等（现值已 in_progress → 零写返回 null）。
 //   · acceptSpec = human-only 段——completed（验收确认）/ return（验收退回，note 必填）；
 //     completed 写点全包仅本文件（human-only 机检锚 tests/structure/spec-human-only.test.ts）。
-// 边沿二链入（§3c）：acceptSpec completed 事务尾判挂链 milestone（现值 in_progress ∧
+// 边沿二链入：acceptSpec completed 事务尾判挂链 milestone（现值 in_progress ∧
 // 挂链 specs 全 completed）→ 同事务追加 milestone awaiting_acceptance 两写（判定经
 // decideObjectiveEdge 单源）。
 // 合法边判定真源 = specMachine 边表；actor 守卫单点 = assertHumanActor（goal-finalize 同源）。
@@ -64,8 +64,8 @@ function locateSpec(deps: GoalVerbDeps, projectKey: string, slug: string) {
 /**
  * 机械段一：approved → in_progress（派发缝回调单事务两写）。
  * 幂等：现值已 in_progress → 返回 null 零写；awaiting_acceptance → null 零写不回拉
- *（spec-discard-and-delete §11.A 收紧）；其余非法现值 → typed 拒绝。
- * 开工事务尾链式收口兜底（§11.A）：Goals 全 completed 时补 awaiting_acceptance 两写。
+ *（收紧）；其余非法现值 → typed 拒绝。
+ * 开工事务尾链式收口兜底：Goals 全 completed 时补 awaiting_acceptance 两写。
  */
 export function startSpecImpl(
   deps: GoalVerbDeps,
@@ -76,7 +76,7 @@ export function startSpecImpl(
   const generateId = deps.generateId ?? (() => crypto.randomUUID())
   const spec = locateSpec(deps, input.projectKey, input.specSlug)
   if (spec.specStatus === 'in_progress') return null
-  // §11.A 收紧：awaiting_acceptance 现值 → null 零写、不回拉 spec 状态——唯一调用点
+  // 兜底收紧：awaiting_acceptance 现值 → null 零写、不回拉 spec 状态——唯一调用点
   // makeForgeNotifyHandler 三步同一 try，typed 拒绝会跳过第 ③ 步 advanceGoalsIfDue
   //（C4 自愈与链式收口都依赖它走通）。
   if (spec.specStatus === 'awaiting_acceptance') return null
@@ -102,7 +102,7 @@ export function startSpecImpl(
       actor: 'plugin-tool',
       createdAt: ts,
     })
-    // §11.A 兜底：常规路径（approved 确有任务派发）开工后同事务链式收口——Goals 全
+    // 兜底：常规路径（approved 确有任务派发）开工后同事务链式收口——Goals 全
     // completed 时补 awaiting_acceptance 两写（批准边沿链写漏期/竞窗的自愈兜底，
     // 判定与写点单源复用 chainCloseSpecIfAllGoalsComplete）。
     chainCloseSpecIfAllGoalsComplete(deps, {
@@ -169,7 +169,7 @@ export function acceptSpec(
       actor: input.actor,
       createdAt: ts,
     })
-    // 边沿二（code-design §3c）：completed 写点 = 挂链 milestone「挂链 specs 全 completed」
+    // 边沿二：completed 写点 = 挂链 milestone「挂链 specs 全 completed」
     // 边沿的制造者——事务内重读判定（N2）：milestone 现值 in_progress ∧ 全挂链 specs
     // completed → 同事务追加 milestone awaiting_acceptance 两写。
     if (input.decision === 'completed') {

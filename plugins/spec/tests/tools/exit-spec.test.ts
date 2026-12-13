@@ -1,4 +1,4 @@
-// exit_spec tool 单测（spec-review-and-design 5.1–5.3）——确认分支表驱动夹具（5.1–5.4 共用）：
+// exit_spec tool 单测——确认分支表驱动夹具（共用）：
 // 入参面（只有可选 user_granted）、协作态 + 声明 user_granted = 零弹框直接退出、
 // 协作态 + 未声明 = 经提问通道发起确认（问询文案写明「退出 Spec 状态」；同意 → 写入或
 // 挂起；拒绝 → ERR_SPEC_EXIT_DECLINED）。替身仅在测试进程内组合根替换（AGENTS 测试边界）。

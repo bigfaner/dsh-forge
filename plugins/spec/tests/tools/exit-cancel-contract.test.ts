@@ -1,6 +1,6 @@
-// exit_spec 取消判别契约测试（spec-review-and-design 5.3 收口——钉住官方取消错误形态）：
-// 官方机械正源 = @deepseek-ai/dsh-plan-mode src/index.ts:339（exit_plan_mode execute 的
-// 取消分支）与 @deepseek-ai/dsh-user-questions lib/index.js:430-437（UserQuestionError
+// exit_spec 取消判别契约测试（钉住官方取消错误形态）：
+// 官方机械正源 = @deepseek-ai/dsh-plan-mode（exit_plan_mode execute 的
+// 取消分支）与 @deepseek-ai/dsh-user-questions（UserQuestionError
 // 类形状）。本测试把官方实际错误形态钉进断言面：
 //   ① 官方取消错误 = Error 子类，name 固定 "UserQuestionError"、code 属性固定
 //      "ASK_CANCELLED"（用户关闭确认面板；message 为官方原文首词级不锁）；
@@ -36,7 +36,7 @@ interface ExitSpecOutcome {
 }
 
 /**
- * 官方 UserQuestionError 结构替身（锚定 @deepseek-ai/dsh-user-questions lib/index.js:430-437：
+ * 官方 UserQuestionError 结构替身（锚定 @deepseek-ai/dsh-user-questions：
  * extends Error、name = "UserQuestionError"、code 属性承载官方码）。
  */
 class UserQuestionErrorStub extends Error {
@@ -48,9 +48,9 @@ class UserQuestionErrorStub extends Error {
   }
 }
 
-/** 官方取消码字面量（锚定 @deepseek-ai/dsh-plan-mode src/index.ts:339 判别值） */
+/** 官方取消码字面量（锚定 @deepseek-ai/dsh-plan-mode exit_plan_mode 判别值） */
 const OFFICIAL_CANCEL_CODE = 'ASK_CANCELLED'
-/** 官方中止码字面量（锚定 @deepseek-ai/dsh-user-questions lib/index.js:437） */
+/** 官方中止码字面量（锚定 @deepseek-ai/dsh-user-questions） */
 const OFFICIAL_ABORT_CODE = 'ASK_ABORTED'
 
 /** 组合根：协作态投影 + ask 按 opts.rejects 拒绝 + diag 收集缝 + 可去 concludeTurn 的 exec */

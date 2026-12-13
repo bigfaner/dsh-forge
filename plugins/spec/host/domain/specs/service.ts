@@ -1,4 +1,4 @@
-// forgeSpecs 服务域（plugin-spec 1.3，code-design §1/§2）——域逻辑唯一事实源：
+// forgeSpecs 服务域——域逻辑唯一事实源：
 // createSpec 单事务原子落库（校验门 → withTransaction 四表 INSERT + 文档写缝）、
 // updateSpec 守卫族（必含 Goal / 归档冻结 / rel_path 跨 spec 重复）、transitionSpec
 // 状态机两写（现值 UPDATE + 台账 append 同事务）。
@@ -81,13 +81,13 @@ export function compareSpecListing(
   return a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0
 }
 
-/** tiers 交付档位词表单源再导出（正本 = @dsh-forge/lib-api/delivery-tiers 六值；本地四值词表退役） */
+/** tiers 交付档位词表单源再导出（正本 = @dsh-forge/lib-api/delivery-tiers 六值） */
 export const SPEC_TIERS = DELIVERY_TIERS
 
 /**
  * tiers 六档含义的程序生成文本（每档一行：`  - ui：交付物是…；交付做法是…；验证方式是…。`）。
  * 含义单源 = lib 的 DELIVERY_TIER_MEANINGS——协作总纲占位符 <交付档位说明> 的注入值与
- * 工具描述共用本函数，档位说明文本不手抄（delivery-tiers-unification 2.2）。
+ * 工具描述共用本函数，档位说明文本不手抄。
  */
 export function specTiersDescription(): string {
   return DELIVERY_TIERS.map((tier) => {
@@ -121,26 +121,26 @@ export interface SpecVerbDeps {
     transitions: TransitionsRepo
     /** docs 能力面（依赖倒置收窄——测试组合根注桩，真实现 DocsRepo 结构化实现零分支） */
     docs: DocsRepoFace
-    /** 挂链守卫查询面（plugin-spec-roadmaps 1.13——assertMilestoneLinkable 单源消费） */
+    /** 挂链守卫查询面（assertMilestoneLinkable 单源消费） */
     milestones: MilestoneRepo
     roadmaps: RoadmapRepo
   }
-  /** 文件写缝（code-design 替身位置①）：装配面注入真实现（tmp+rename），测试注入桩。
-   *  第三参 projectKey = 归属键（plugin-spec 1.4：装配面真实现按键解析项目检出根落盘）；
-   *  第四参 cwd = 本次调用会话检出根（缺省装配缝的键守卫回退锚——bug fefd5149 缝②）。 */
+  /** 文件写缝（替身注入位）：装配面注入真实现（tmp+rename），测试注入桩。
+   *  第三参 projectKey = 归属键（装配面真实现按键解析项目检出根落盘）；
+   *  第四参 cwd = 本次调用会话检出根（缺省装配缝的键守卫回退锚）。 */
   writeSpecDoc: (
     relPath: string,
     content: string,
     projectKey: string,
     cwd: string,
   ) => void
-  /** 文件移除缝（写缝 writeSpecDoc 的对称位，spec-discard-and-delete §6.4）：
+  /** 文件移除缝（写缝 writeSpecDoc 的对称位）：
    *  装配面注真实现（按 projectKey 解析检出根 + fs.rm），测试注桩。缺席 = 跳过移除
    *  并按 error 级诊断留痕（诚实降级）；移除抛错不回滚（spec 行已删），error 留痕。 */
   removeSpecDoc?: (relPath: string, projectKey: string, cwd: string) => void
   generateId?: () => string
   now?: () => string
-  /** M4 专家门挂缝（guards.ts seam 单源） */
+  /** 专家门挂缝（guards.ts seam 单源） */
   transitionGuards?: SpecTransitionGuard[]
   /** git porcelain 探针缝（写侧主根归拢 lib 单源消费——测试注桩；缺省 = lib 真探针） */
   gitPorcelain?: GitPorcelainRunner
@@ -150,7 +150,7 @@ export interface SpecVerbDeps {
    *  缺席 console 兜底；process 进程位由装配桥接层补齐） */
   onDiag?: (payload: Omit<DiagEventPayload, 'process'>) => void
   /**
-   * 任务卡守卫现查缝（spec-discard-and-delete §7.1——装配期注入 taskCardsFaceOf(ctx)
+   * 任务卡守卫现查缝（装配期注入 taskCardsFaceOf(ctx)
    * 闭包，取数经 forge/task-cards-query 查询事件，服务域零 reflect.get、零 task-loop
    * import；每个消费点调用期现发零缓存，AGENTS 1.6）。face.listTasks 回 undefined =
    * 守卫按 service-absent fail-closed。
@@ -159,7 +159,7 @@ export interface SpecVerbDeps {
 }
 
 /**
- * 状态段查询切片（spec-stage-handoff 12）：按锚现查的状态头原料——当前状态、挂链、进入时间。
+ * 状态段查询切片：按锚现查的状态头原料——当前状态、挂链、进入时间。
  */
 export interface SpecAnchorSnapshot {
   readonly specStatus: SpecStatus
@@ -328,9 +328,9 @@ export function createForgeSpecsService(deps: SpecVerbDeps): ForgeSpecsService {
       return deleteSpecRows(writeDeps, deleteDeps, input)
     },
 
-    // startSpec 已随 M1 服务面收窄移除——开工触发改由 forge/loop-started 事件（装配层监听体调 startSpecImpl）。
+    // startSpec 已移除——开工触发改由 forge/loop-started 事件（装配层监听体调 startSpecImpl）。
 
-    // 默认过滤单点（spec-discard-and-delete INV-15/16）：statusFilter 缺省或空 = 全部
+    // 默认过滤单点（INV-15/16）：statusFilter 缺省或空 = 全部
     // 状态去掉 discarded；工具、GUI list 端点与 follow 卡片清单三处经此同源。签名不变、
     // 不设第二开关——显式传 ['discarded'] 即可达废弃视图。
     listSpecs({ cwd, statusFilter }) {

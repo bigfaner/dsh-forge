@@ -1,4 +1,4 @@
-// spec 插件工具返回标题行中文化（spec-stage-handoff 23）：全部 formatOk 标题逐条钉住
+// spec 插件工具返回标题行中文化：全部 formatOk 标题逐条钉住
 // 中文句式——状态以「中文（英文）」呈现、标题不再出现方括号包裹的裸状态；正文条目语言不变。
 // 纯标题用例直接以值调 render（渲染为纯函数）；流转类「从 A 到 B」经真实服务走一遍
 // （流转前状态随返回值 from_status 传递，渲染期只读）。
@@ -189,7 +189,7 @@ describe('Spec 族标题', () => {
       ).toBe(
         '✓ Spec demo-spec：从「待评审（awaiting_approval）」退回到「草稿（draft）」',
       )
-      // 废弃（spec-discard-and-delete）：draft → discarded 与恢复 discarded → draft
+      // 废弃：draft → discarded 与恢复 discarded → draft
       expect(
         (
           await h.run(h.tools.transitionSpec, {

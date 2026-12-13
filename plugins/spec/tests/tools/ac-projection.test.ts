@@ -1,9 +1,9 @@
-// AC 派生投影集成测试（plugin-spec 1.7 → 1.8 include 化重接线，TDD）——querySpec
+// AC 派生投影集成测试（include 化重接线，TDD）——querySpec
 // include=["acProjection"] 消费面（task-loop 服务消费三铁律）：
 //   ① 在场三态契约：met / unmet / unmatched（进程内注入 matchAcSettlements 桩；
 //      抄写漂移 = 判据文本不命中 → 归 unmet 并入 unmatched；部分核销 = met=false → unmet）；
 //   ② 缺席降级「无任务数据」不报错 + emitDiag（event 前缀 spec-ac-projection——AGENTS §7）；
-//   ③ unmatched 非空 emitDiag warn（漂移信号 → M4 复核触发）；
+//   ③ unmatched 非空 emitDiag warn（漂移信号 → 复核触发）；
 //   ④ 消费点现查永不缓存（AGENTS 1.6）：重复查询每次现查 + 无缓存零第二写点（重复查询
 //      不落库）+ 无 memoize（两次查询间桩态翻转 → 投影跟随）。
 import { describe, expect, it } from 'vitest'
@@ -234,7 +234,7 @@ describe('AC 投影在场三态契约（进程内注入桩——met / unmet / un
     const h = harness()
     try {
       await createDemo(h.tools)
-      // 桩模拟跨容器假阳性旧行为：无视限域一律 met —— 投影结果仍应按限域桩判定为 met
+      // 桩模拟跨容器假阳性：无视限域一律 met —— 投影结果仍应按限域桩判定为 met
       // （本用例钉桩的是入参限域：containerSlugs 必须等于本 spec slug）
       const { tools, calls } = stubTools(h, (criteria) =>
         criteria.map((c) => ({ criterion: c, met: true })),

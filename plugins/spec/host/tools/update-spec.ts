@@ -1,4 +1,4 @@
-// update_spec / replace_spec_goals tools（plugin-spec 1.4——updateSpec 族薄封装：
+// update_spec / replace_spec_goals tools（updateSpec 族薄封装：
 // 字段改写 + Goal/AC 全集批量增改，域逻辑单一事实源 = forgeSpecs 服务层守卫族；
 // 本文件只做双友好返回面投影。定义机械（AGENTS §1.10）：官方 defineTool。
 import {
@@ -85,7 +85,7 @@ const REPLACE_GOALS_OUTPUT_SPEC = withFailureVariantSpec({
 type UpdateSpecValue = InferValue<typeof UPDATE_SPEC_OUTPUT_SPEC>
 type ReplaceGoalsValue = InferValue<typeof REPLACE_GOALS_OUTPUT_SPEC>
 
-// 送审后原地修订（spec-stage-in-collab-event Goal 3）：待评审态改成功即提示重新派评审，不经状态流转
+// 送审后原地修订（Goal 3）：待评审态改成功即提示重新派评审，不经状态流转
 const RE_REVIEW_HINT =
   '修订后重新派评审：重新派 spec-reviewer 调 review_goal（复核行只追加、读最新文档），不经状态流转'
 

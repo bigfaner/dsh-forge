@@ -1,4 +1,4 @@
-// 工具返回标题行的中文状态名单源（spec-stage-handoff 23）：标题里的状态一律写成
+// 工具返回标题行的中文状态名单源：标题里的状态一律写成
 // 「中文（英文）」，不再出现方括号包裹的裸状态。Spec 七态复用 collab/projection 的
 // SPEC_STAGE_LABELS（状态钮/提示词段/工具标题同一份）；Goal 五态与 Objective 四态在此建表。
 import { SPEC_STAGE_LABELS } from '../collab/projection.js'

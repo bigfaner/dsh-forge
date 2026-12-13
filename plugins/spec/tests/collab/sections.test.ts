@@ -1,5 +1,5 @@
-// 单测 —— 状态段头（spec-stage-handoff 12）：查询切片 getSpecAnchor + 渲染纯函数 renderSpecStatusHeader。
-// 断言落在服务返回值与渲染函数返回值上；示例形态取 prompt-sections 6.2、6.9、6.10。
+// 单测 —— 状态段头：查询切片 getSpecAnchor + 渲染纯函数 renderSpecStatusHeader。
+// 断言落在服务返回值与渲染函数返回值上。
 import { describe, expect, it } from 'vitest'
 import { projectKeyOf } from '@dsh-forge/lib-path'
 import { openSpecDb } from '../../host/db/connection.js'

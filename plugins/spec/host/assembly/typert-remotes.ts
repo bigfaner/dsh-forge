@@ -1,12 +1,12 @@
-﻿// host/assembly · typert-remotes.ts —— forgeSpecs host 半 Typert namespace（plugin-spec 1.5，
-// code-design §6；形态逐位对齐 plugins/project/host/assembly/typert-remotes.ts 实况正本）。
+// host/assembly · typert-remotes.ts —— forgeSpecs host 半 Typert namespace（
+// 形态逐位对齐 plugins/project/host/assembly/typert-remotes.ts 实况正本）。
 //
 // 官方 Typert Remote namespace = 官方 UI 数据第一等通道：TypertRemoteService 子类 +
 // @Remote 方法装饰器（namespace forgeSpecs / serviceKey forgeSpecsController——既有宿主
 // 服务键命名同型），gateway SRC 发现路径从函数签名解析参数面、codec 全 src-json，
 // 端点 = `forgeSpecs/<method>`；`signal` 尾参 = cancellation。
 //
-// DTO 单点收口（M5 UI 数据面——禁 client 拼装）：host 半聚合水化，只读消费 forgeSpecs
+// DTO 单点收口（UI 数据面——禁 client 拼装）：host 半聚合水化，只读消费 forgeSpecs
 // 域服务（域逻辑唯一事实源）+ AC 投影现查缝（AGENTS 1.6 每次调用期求值禁缓存）。
 // 信封纪律（2026-11-24 真机双层信封根因修口）：@Remote 端点成功返裸值，官方 gateway
 // serve 层单层包传输信封；typed 失败/身份未解析/unavailable 抛 typed RemoteError（code
@@ -79,8 +79,8 @@ import {
   spawnGitWorktreePorcelain,
   type GitPorcelainRunner,
 } from '@dsh-forge/lib-path/project-root'
-// M2 五缝退役（plugin-interaction-contract-m2）：forge.projects/forge.worktrees 服务键读取
-// 退役，改经 forge/project-ports-query 查询事件现取端口快照（serial 异步——await 后再判定）。
+// forge.projects/forge.worktrees 服务键读取已移除，
+// 改经 forge/project-ports-query 查询事件现取端口快照（serial 异步——await 后再判定）。
 import { queryForgeProjectPorts } from '@dsh-forge/lib-api/plugin-events'
 import type { Envelope } from '@dsh-forge/lib-util/result'
 
@@ -107,7 +107,7 @@ export interface ForgeWorktreesFamilyFace {
 }
 /**
  * forge.worktrees 键族缝组合根取法（f5 键族同径——list/follow 快照族 worktree 身份清单
- * 源单源）：M2 起经 forge/project-ports-query 查询事件现取端口快照（serial 异步——await
+ * 源单源）：经 forge/project-ports-query 查询事件现取端口快照（serial 异步——await
  * 后再判定），快照取 'forge.worktrees' 端口的 list 清单窄面 entries[].path。现查永不缓存
  * （AGENTS 1.6）；查询无应答/抛错（劣形①）→ 端口键缺席（劣形②），均 undefined——remote
  * 面回退单键降级承担。留痕（评审 E①）：本取法与 plugins/task-loop 同型复制、未收敛跨插件
@@ -137,7 +137,7 @@ export interface ForgeSpecRemoteDeps {
   /** forgeSpecs 域服务缝（域逻辑唯一事实源只读消费——缺席宿主全族 typed unavailable） */
   readonly specs?: () => ForgeSpecsService | undefined
   /** 工具面动词缝（1.8 ForgeToolServices——roadmap/milestone/goal 族读面与 CRUD 复用；
-   *  缺席 = M4a 五端点族 typed unavailable，M3 六端点零感知） */
+   *  缺席 = 目标域五端点族 typed unavailable，六端点零感知） */
   readonly tools?: () => ForgeToolServices | undefined
   /** UI 径动词缝（同 ForgeToolServices——actor='ui' 组装第二实例；human-only 写边
    *  （roadmapMutate confirm / goalReviewMutate）专用，缺席 = 写族 typed unavailable） */
@@ -150,7 +150,7 @@ export interface ForgeSpecRemoteDeps {
   readonly identity?: SpecIdentityFace
   /**
    * forge.worktrees 注册面缝（f5 键族同径——list 快照族聚合清单源；缺席/抛错 = 回退单键）。
-   * M2 起：装配面注 queryForgeProjectPorts 查询闭包（serial 异步——消费点 await 后再判定）；
+   * 装配面注 queryForgeProjectPorts 查询闭包（serial 异步——消费点 await 后再判定）；
    * 同步闭包仍兼容（union 档——测试桩同步面）。
    */
   readonly worktrees?:
@@ -167,7 +167,7 @@ export interface ForgeSpecRemoteDeps {
 }
 
 /** 注册结果（可观测面——registered = 根 ctx 装上的 namespace；degraded = 降级清单；
- *  pending = 保留的观测位（inject 生命周期绑退役后恒空——absentWhen 即为同步就绪判定）） */
+ *  pending = 保留的观测位（inject 生命周期绑已删除——absentWhen 即为同步就绪判定）） */
 interface SpecTypertRegistration {
   readonly registered: readonly string[]
   readonly degraded: readonly string[]
@@ -220,7 +220,7 @@ function invalidInput(message: string): SpecError {
 
 // ── host 半 DTO（单点水化——禁 client 拼装）──
 
-/** Spec 卡片（M5 UI 三视图清单行） */
+/** Spec 卡片（UI 三视图清单行） */
 export interface SpecCardDto {
   readonly slug: string
   readonly title: string
@@ -302,8 +302,8 @@ export interface SpecBoardDto {
 /** transition 写面透传快照（SpecRow 形态直投） */
 export type SpecSnapshot = SpecRow
 
-// ── M4a 目标域 DTO（plugin-spec-roadmaps 1.9，code-design §6 端点族表）——
-//    零拼装纪律：行级/动词出参直投（tools.md §一·五 camelCase 行基线），仅
+// ── 目标域 DTO（roadmap/milestone/goal 端点族表）——
+//    零拼装纪律：行级/动词出参直投（camelCase 行基线），仅
 //    goalBoard 徽标面（status-machine isTerminal/availableTransitions 数据化）为
 //    本端点族新增节——host 半单点水化，UI 零拼装。
 
@@ -351,7 +351,7 @@ export interface GoalBoardDto {
 /** Goal 终审写面快照（GoalRow 直投——零拼装；审计史由台账行承载） */
 export type GoalSnapshot = GoalRow
 
-/** roadmapMutate 封闭动作值域（code-design §6——create/update/moveMilestone/confirm） */
+/** roadmapMutate 封闭动作值域（create/update/moveMilestone/confirm） */
 export type RoadmapMutateAction =
   | 'create'
   | 'update'
@@ -399,7 +399,7 @@ export class ForgeSpecsRemote extends TypertRemoteService {
     return svc
   }
 
-  /** 工具面动词窄取（M4a 族缺席 = typed unavailable 同径） */
+  /** 工具面动词窄取（目标域族缺席 = typed unavailable 同径） */
   private requireTools(method: string): ForgeToolServices {
     const tools = this.toolsOf()
     if (tools === undefined) {
@@ -525,7 +525,7 @@ export class ForgeSpecsRemote extends TypertRemoteService {
     }
     try {
       const result = await worktrees.list({ projectRoot: root.wsPath })
-      // worktree 键先规范化再派生（bug 24954442 读侧——与写行键 3467e146 口径同源）
+      // worktree 键先规范化再派生（读侧——与写行键口径同源）
       const family = [
         root,
         ...result.entries.map((entry) => ({
@@ -565,7 +565,7 @@ export class ForgeSpecsRemote extends TypertRemoteService {
   }
 
   /**
-   * 单 spec 键族寻径（M4 收口——detail/query/projection/transition 单键面改键族兼容读）：
+   * 单 spec 键族寻径（detail/query/projection/transition 单键面改键族兼容读）：
    * 沿 resolveIdentityFamily 以 family[i].projectKey 经不归拢纯键通道（getSpecByKey）
    * 逐键直查 repo，首见命中即返回——族成员查询键不被 svc keyOf 主根归拢自我中和
    * （评审 H-P1：存量 worktree 键行经族内 worktree 键兼容读可达）；族全键未命中 =
@@ -724,7 +724,7 @@ export class ForgeSpecsRemote extends TypertRemoteService {
       }))
       let acProjection: readonly AcProjectionRow[] | undefined
       if (include.projection !== false) {
-        // M5 投影键同步：task-loop 结算行自写侧归拢起恒落主根键——投影按键族主根键查
+        // 投影键同步：task-loop 结算行自写侧归拢起恒落主根键——投影按键族主根键查
         // 结算（存量 worktree 键 spec 行亦命中，进度不再恒 0）
         acProjection = (
           await this.projectOf(mainKey, hydratedGoals)
@@ -746,7 +746,7 @@ export class ForgeSpecsRemote extends TypertRemoteService {
     }
   }
 
-  /** AC 投影聚合端点（模块③投影流水复用；键族兼容读 + M5 投影键同步——结算查主根键） */
+  /** AC 投影聚合端点（模块③投影流水复用；键族兼容读 + 投影键同步——结算查主根键） */
   @Remote
   async projection(
     q: { readonly projectId: string; readonly slug: string },
@@ -854,7 +854,7 @@ export class ForgeSpecsRemote extends TypertRemoteService {
     }
   }
 
-  // ── M4a 目标域五端点（plugin-spec-roadmaps 1.9——写面透传 actor='ui'，零改 M3 六端点）──
+  // ── 目标域五端点（写面透传 actor='ui'，零改六端点）──
 
   /** roadmap 清单（listing 索引序——身份未解析 = 空集诚实降级，清单族同 list 判型） */
   @Remote
@@ -1214,9 +1214,9 @@ function specFollowDelay(
 }
 
 // ── 身份缝真实现（identity 双源：project 端口正源 + workspaceRegistry 回落——
-//    bug ac27ab1a / recurrence b990aa94：projectId 是 forge 签发 ID（register 返回
+//    projectId 是 forge 签发 ID（register 返回
 //    projectId ≠ workspaceId），workspaceRegistry 以 workspaceId 为键、对 projectId 恒
-//    miss——正源 = 签发方 forge.projects 端口（M2 五缝退役：经 forge/project-ports-query
+//    miss——正源 = 签发方 forge.projects 端口（经 forge/project-ports-query
 //    查询事件现取端口快照，serial 异步——await 后再判定；task-loop host/index.ts
 //    lazyProjectsFace 先例同径），registry 降回落覆盖纯官方 workspaceId 语境。
 //    双源均现查零缓存——AGENTS 1.6）──
@@ -1256,7 +1256,7 @@ async function forgeProjectsPortFaceOf(
 /**
  * identity 双源缝（每次调用现查零缓存——AGENTS 1.6）：
  * ① 正源：forge.projects 端口（签发 projectId 的生态正源——forge/project-ports-query
- *    查询事件现取快照（M2 五缝退役），getProject 窄面 wsPath 直取）；
+ *    查询事件现取快照），getProject 窄面 wsPath 直取）；
  * ② 回落：ctx.workspaceRegistry.get(projectId).path（纯官方 workspaceId 语境——
  *    窄面 get 以 string 收口，零强转）。workspaceRegistry 为必要依赖直取
  *    （不包 try/catch、无形状校验——劣形即崩，由消费侧 resolveIdentity 既有 catch 兜底）。
@@ -1277,7 +1277,7 @@ export function forgeProjectsIdentityOf(
             ? project.wsPath
             : undefined
         if (wsPath !== undefined) {
-          // 键先规范化再派生（bug 3467e146——与 resolveProjectKey 消费点同口径）
+          // 键先规范化再派生（与 resolveProjectKey 消费点同口径）
           return { wsPath, projectKey: projectKeyOf(canonicalizePath(wsPath)) }
         }
       }
@@ -1305,7 +1305,7 @@ export function forgeProjectsIdentityOf(
 
 // ── 装配（根 ctx plugin 注册——gateway SRC 发现面 = 根 ctx reflect.props）──
 
-/** 插件 ctx 窄面（根 ctx 取法走符号键 rootCtxOf——bug 2801eeeb 同族复发：ctx.root 属性访问触发 cordis 1.1.0 inject 门控；非 ctx 形入参退自身） */
+/** 插件 ctx 窄面（根 ctx 取法走符号键 rootCtxOf——ctx.root 属性访问触发 cordis 1.1.0 inject 门控；非 ctx 形入参退自身） */
 export interface TypertAssemblyCtxFace {
   [CORDIS_ROOT]?: SpecHostContext
   plugin?(options: { name: string; apply: (scope: Context) => void }): void
@@ -1313,7 +1313,7 @@ export interface TypertAssemblyCtxFace {
 
 /** 控制器注册表（单族——注册门 = absentWhen 探针调用期求值（specs 域服务惰性现查缝，
  *  AGENTS 1.6）：域服务在 apply 同步段装配完毕，就绪即同步注册；缺席不注册不空挂。
- *  bug 253b8265 的 injectKey 生命周期绑已退役——服务 provide 时点晚于注册时点导致恒
+ *  injectKey 生命周期绑已删除——服务 provide 时点晚于注册时点导致恒
  *  404 的 pending 态随门删除一并消除；task-loop typert-remotes 同型。 */
 const CONTROLLER: {
   readonly namespace: string

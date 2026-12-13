@@ -1,10 +1,10 @@
-// forge 告知事件监听 + spec-transitioned 发射装配锚（plugin-interaction-contract M1 2.2——
+// forge 告知事件监听 + spec-transitioned 发射装配锚（
 // 真实 cordis Context，硬要求）：两个告知事件（forge/loop-started、forge/task-settled）同一
 // 处理函数三步（开工 → 写 forge/spec-handoff → 推进）、forge/spec-transitioned 流转发射、
 // 丢失收敛与监听体容错。每个缝在真实 Context 上走完整分发链——临时拆掉挂接本组锚即红
-//（假 ctx 会把注入语义遮住，bug ef93a72c 判例）。配方借用 plugins/task-loop/tests/assembly/
+//（假 ctx 会把注入语义遮住）。配方借用 plugins/task-loop/tests/assembly/
 // forge-event-seams.test.ts（探针 world() 同源）。
-// seed 径：被装插件同 config 文件库直连域装配（test-strategy §2.3 备选——:memory: 禁用）。
+// seed 径：被装插件同 config 文件库直连域装配（备选——:memory: 禁用）。
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'

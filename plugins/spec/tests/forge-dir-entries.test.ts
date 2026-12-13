@@ -1,6 +1,6 @@
-// spec 目录键登记条目单测（forge-dirs-unification §2.2/§2.5——目录键就近归属使用它的插件）：
+// spec 目录键登记条目单测（目录键就近归属使用它的插件）：
 // spec.dir / spec.dossier_dir 经注册表解析的绝对路径 pin；卷宗目录与 task-loop 结算回收
-// 钩子同形派生逐字相同（bug 14e3a500 先例——specs 替代 proposals）；两键须带 spec 命名空间
+// 钩子同形派生逐字相同（specs 替代 proposals）；两键须带 spec 命名空间
 // （forge.* 保留名规则不触）；登记序 pin。
 import { describe, expect, it } from 'vitest'
 import { join } from 'node:path'

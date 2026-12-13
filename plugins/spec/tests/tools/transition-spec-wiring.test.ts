@@ -1,4 +1,4 @@
-// 装配级接线测试（roadmap-prompt-and-review-hint §二 装配层卡）：transition_spec 不经
+// 装配级接线测试（装配层卡）：transition_spec 不经
 // registerCollabTools，其协作状态读缝（S1 effectiveState 的 pending + loggedOf）与提问
 // 通道缝（askOf）必须沿 createSpecTools → SpecToolDeps → assembleSpecToolFamily →
 // registerSpecToolFamily 两层透传。本文件两断言面在未接线形态下必红：
@@ -192,7 +192,7 @@ describe('transition_spec 装配接线（协作状态读缝 + 提问通道缝）
       expect(result.spec.specStatus).toBe('awaiting_approval')
       expect(result.next?.action).toBe('dispatch-review-auto')
       expect(typeof result.next?.hint).toBe('string')
-      // 自动锚定装配接线（bug fe72ceb9）：确认同意的流转成功后，collabSeams.intent
+      // 自动锚定装配接线：确认同意的流转成功后，collabSeams.intent
       // 经 recordSpecIntent 把 forge/spec 意图写进会话日志（未接线形态 = 零事件，本断言红）
       const anchorEvents = forgeSpecEventsOf(session).filter(
         (entry) => entry.active === true && entry.slug === 'wiring-probe',

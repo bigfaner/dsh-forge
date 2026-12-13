@@ -1,6 +1,6 @@
-// createSpec / updateSpec 挂链守卫单源（plugin-spec-roadmaps 1.13，code-design §2）——
+// createSpec / updateSpec 挂链守卫单源——
 // 纯查询 + 断言小函数（零 db import，查询面经 deps 注入）：milestone 缺席拒 /
-// 跨 project 拒（milestone → roadmap.project_key 对照 spec 归属键，entities.md §3 单点）；
+// 跨 project 拒（milestone → roadmap.project_key 对照 spec 归属键，单点）；
 // ac_json 存在性不校验（spec 承载 = milestone_id 归属 + 内容对照，提案裁决）。
 import type { MilestoneRow, RoadmapRow } from '../../db/row-types.js'
 import { SpecError } from './errors.js'

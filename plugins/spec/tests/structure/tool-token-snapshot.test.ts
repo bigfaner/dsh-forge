@@ -1,8 +1,8 @@
-// 工具 schema ↔ 注册动词 token 快照对读（plugin-spec-roadmaps 1.8，AC-4 机检门）
+// 工具 schema ↔ 注册动词 token 快照对读（AC-4 机检门）
 // ——FORGE_SPEC_TOOL_NAMES（注册序单源）与 host/tools/index.ts「注册动词 token 快照」
 // 段双向集合相等：注册面每个动词 token 必须在快照段在场（快照零漏记），快照段每个
 // snake_case token 必须是注册动词（快照零幽灵/零 stale）。
-// 快照段宿主随 grilling 瘦身（spec-review-and-design/8.2）从 skills/grilling/SKILL.md
+// 快照段宿主随 grilling 瘦身从 skills/grilling/SKILL.md
 // 迁至本文件旁注释——grilling 只负责采访与成文单 Spec，工具面快照回归注册序单源所在。
 // 薄封装门（thin-gate）与域单源门（db.prepare 层级）全量适用——见同目录 thin-gate.test.ts，本文件不重复。
 import { readFileSync } from 'node:fs'

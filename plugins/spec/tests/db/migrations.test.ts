@@ -1,4 +1,4 @@
-// spec.db migrations v1 负样例（plugin-spec 1.3，TDD 域逻辑先行）——
+// spec.db migrations v1 负样例（TDD 域逻辑先行）——
 // lineage + 约束负样例（数据库级不变量，非应用层）：归属键 NOT NULL 无 default /
 // FK 传导 / 业务唯一 / 排序唯一 / CHECK 枚举 / append-only 双触发器。
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'

@@ -1,4 +1,4 @@
-// human-only 机检锚（plugin-spec-roadmaps 1.5，code-design §7 机检①）：
+// human-only 机检锚（机检①）：
 // goal_status 的 UPDATE 全包仅 db/repositories/spec-repo.ts（行级 SQL 单源）；
 // completed 写入调用面仅 domain/specs/goal-finalize.ts（终审 human-only 单点）与
 // domain/specs/goal-auto-confirm.ts（事件确认动词，note 'auto-confirm:retro-done'）——

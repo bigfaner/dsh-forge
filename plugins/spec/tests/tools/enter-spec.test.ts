@@ -1,4 +1,4 @@
-// enter_spec tool 单测（spec-review-and-design 工具表）——入参面（只有可选 slug）、
+// enter_spec tool 单测——入参面（只有可选 slug）、
 // 无 slug = 零校验直接进入无锚协作态（成文前无 slug 是正常路径，不是错误）、
 // 带 slug 且查不到 = ERR_SPEC_NOT_FOUND 拒绝（校验只在调用时点）、
 // 写入路径不复检 slug 的负向断言（调用后 spec 失效，写入仍成功）、

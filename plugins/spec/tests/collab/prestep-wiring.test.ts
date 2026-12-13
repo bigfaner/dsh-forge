@@ -1,4 +1,4 @@
-// 单测 —— pre-step 监听的装配挂接（spec-review-and-design「挂起」条）：
+// 单测 —— pre-step 监听的装配挂接（挂起意图条）：
 // registerCollabTools 须把 createSpecPreStepListener 的产物挂到 ctx.on('agent/pre-step')——
 // 挂起意图在被接受的边界写入、回合终止残留被丢弃；事件总线缺席时经诊断面留 warn、
 // 装配不失败。注入替身 ctx（事件总线 / 工具缝 / 回合边界）与替身协作状态单源，

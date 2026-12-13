@@ -1,13 +1,13 @@
-// 单测 —— /forge-spec 指令 handler 主体（非 exit 分支，roadmap-prompt-and-review-hint 1.1）：
+// 单测 —— /forge-spec 指令 handler 主体（非 exit 分支）：
 //   1. 无尾随文本：进入协作状态且不带锚（事件 { active: true, slug: null }）；
 //   2. 带非 exit 尾随文本：尾随文本与附件作为用户消息排入会话（agent.steer）；
 //   3. 时序：先记下进入（无回合时已写入事件，回合中已挂起），再排入消息——
 //      「记下进入」与「消息排入」共用一条调用时间线（同一个 calls 数组），才能断言
 //      先后；只分别断言两件事发生过，顺序不可红。
-// exit 分支（roadmap-prompt-and-review-hint 1.2）：
+// exit 分支：
 //   4. 输入恰为 exit：经 recordSpecExit 写入退出事件，不弹确认——夹具真实接入提问通道替身（askOf 供给缝返回计数替身），断言提问调用次数为零（若 handler 未接通道，「零提问」永远成立，测不到退化）；
 //   5. exit 带附件：返回 error（与官方 /plan off 带附件同型），零事件、零排入。
-// 定义体（roadmap-prompt-and-review-hint 1.3）在 forge-spec-definition.test.ts，不在本测面。
+// 定义体在 forge-spec-definition.test.ts，不在本测面。
 import { describe, expect, it } from 'vitest'
 import type { Session } from '@deepseek-ai/dsh-session'
 import type { FileBlock } from '@deepseek-ai/dsh-llm'

@@ -1,4 +1,4 @@
-// 写侧归拢单测（overview-dockkit-alignment/1.8，审计 M3/M5——spec 写读全链归拢）：
+// 写侧归拢单测（spec 写读全链归拢）：
 // ① createSpec worktree cwd → 行键归拢主根键 + 文档写缝收主根键/主检出根双锚；
 // ② detail 读面（getSpec）worktree cwd 归拢后命中主根键行（列表有卡点开不 404 的域侧基座）；
 // ③ AC 投影查询键（tool-service querySpec matchAcSettlements）按归拢主根键查结算；
@@ -206,7 +206,7 @@ describe('缺省装配写缝（键 → 主检出根解析——spec.md 落主检
         expect(
           existsSync(join(wt, '.forge', 'specs', 'root-visible', 'spec.md')),
         ).toBe(false)
-        // 非 worktree cwd：直写 cwd（旧行为不回归）
+        // 非 worktree cwd：直写 cwd
         const plain = join(tempRoot, 'plain')
         mkdirSync(plain, { recursive: true })
         services.specs.createSpec({

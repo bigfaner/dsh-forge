@@ -1,4 +1,4 @@
-// 挂起意图的写入时点（spec-review-and-design「挂起」条 + 复用核销·回合边界）：
+// 挂起意图的写入时点（挂起条 + 复用核销·回合边界）：
 // 与官方 plan 模式同构——无开启回合时立即写事件（applies = now）；有开启回合时只记
 // 挂起意图（applies = next-step），经 agent/pre-step 在 next() 返回接受且未中止后写入。
 // 回合边界取官方 agents 服务 turnBoundaryOf(session).openTurnStartSeq（官方 dsh-plan-mode
@@ -36,7 +36,7 @@ export type SpecApplies = 'now' | 'next-step'
 
 /**
  * 失败码共享常量（唯一字面量点——enter-spec / exit-spec / host/index 三处消费面
- * 均从此 import，不再各自重复定义；spec-review-and-design 工具表行）。
+ * 均从此 import，不再各自重复定义）。
  */
 export const ERR_SPEC_STATE_UNAVAILABLE = 'ERR_SPEC_STATE_UNAVAILABLE'
 
@@ -50,9 +50,9 @@ export const ERR_SPEC_SESSION_ABSENT = 'ERR_SPEC_SESSION_ABSENT'
 export type AskFailureCause = Error & { readonly code?: string }
 
 /**
- * 取消判别单点（roadmap-prompt-and-review-hint §二——协作状态模块唯一导出，
+ * 取消判别单点（协作状态模块唯一导出，
  * exit_spec 与 transition_spec 共用同一份，不得各写一份）：
- * 官方判别面（dsh-plan-mode exit_plan_mode:339 同径）：唯一取消码 = UserQuestionError
+ * 官方判别面（dsh-plan-mode exit_plan_mode 同径）：唯一取消码 = UserQuestionError
  * 的 code === "ASK_CANCELLED"（结构最小面按 code 属性判别，不绑官方类）。中止
  * （ASK_ABORTED——回合中止 / provider teardown）按官方 keep its own failure：不吞、上抛。
  */
@@ -85,7 +85,7 @@ interface PendingIntent {
 
 /**
  * 单槽挂起意图：只在内存，键为会话对象，后到的覆盖先前的。
- * 每条意图携带交接基准（spec-stage-handoff §四：交接事件写入前挂起的进入意图，
+ * 每条意图携带交接基准（交接事件写入前挂起的进入意图，
  * 写入后不再生效——由 flushPendingSpecIntent 比对现值判定）。
  */
 export class PendingSpecIntents {
@@ -129,7 +129,7 @@ export interface SpecIntentDeps {
    */
   readonly loggedOf?: (session: Session) => ForgeSpecState
   /**
-   * 阶段查询缝（projection.ts 的 SpecStageLookup 复用——spec-stage-in-collab-event）：
+   * 阶段查询缝（projection.ts 的 SpecStageLookup 复用）：
    * 落盘时点现查锚 slug 的阶段，写入事件与「不重复写」比对都用现查值。
    * 缝缺席 / 现查抛错 / 查不到都按 null 处理，不拒写。
    */
@@ -154,7 +154,7 @@ function turnBoundaryNow(
 }
 
 /**
- * 落盘时点现查阶段（spec-stage-in-collab-event——stage 进事件与三项比对，值为
+ * 落盘时点现查阶段（stage 进事件与三项比对，值为
  * 写入时点经 stageOf 现查的快照）：无锚恒 null；缝缺席 / 现查抛错 / 查不到都按
  * null 处理，不拒写。导出单点——工具面的去重比对（enter_spec changed / transition_spec
  * 锚定去重）复用同一实现，不自造第二份现查逻辑。
@@ -227,7 +227,7 @@ function supersededByHandoff(
 }
 
 /**
- * exit_spec 的退出写入函数：写入 active=false 事件的唯一调用点（spec-review-and-design 5.5
+ * exit_spec 的退出写入函数：写入 active=false 事件的唯一调用点
  * 结构约束——退出事件的状态构造收敛在本协作状态模块，工具面不得自拼载荷）。
  */
 export function recordSpecExit(
@@ -240,9 +240,9 @@ export function recordSpecExit(
 /**
  * pre-step 边界写入：挂起意图落为事件并清槽（官方 plan 模式 onBoundary 同径）：
  *   ① 落盘前与日志现状比对——active、slug、stage 三项皆同则不追加事件
- *      （spec-stage-in-collab-event：stage 比对项为落盘时点现查值；loggedOf 缺席 /
+ *      （stage 比对项为落盘时点现查值；loggedOf 缺席 /
  *      现读抛错 = 无法比对，按需追加 fail-soft）；挂起之后写过交接事件的进入意图
- *      同样丢弃（spec-stage-handoff §四——交接失效判定在前，同态判定在后）；
+ *      同样丢弃（交接失效判定在前，同态判定在后）；
  *   ② append 成功后才清槽——失败写入留待下一个被接受的 pre-step 重试（官方同序）。
  * 无挂起为空操作。
  */

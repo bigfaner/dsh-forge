@@ -1,5 +1,5 @@
-// spec.db migrations v2 测试（plugin-spec-roadmaps 1.3，TDD 域逻辑先行）——
-// entities.md §1–§7 对读：四新表逐列/CHECK 值域/统一台账迁入/v1 数据行零损/迁移原子性（中断零半态）。
+// spec.db migrations v2 测试（TDD 域逻辑先行）——
+// 四新表逐列/CHECK 值域/统一台账迁入/v1 数据行零损/迁移原子性（中断零半态）。
 // v1 库模拟 = lib/db openDatabase 仅挂 v1 序列（SPEC_MIGRATIONS，版本门 1）→ 插存量行 →
 // 换 openSpecDb（完整 v1+v2 链）重开触发 v2 迁移——与真实升级路径同径。
 import { mkdtempSync, rmSync } from 'node:fs'

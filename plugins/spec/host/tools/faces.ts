@@ -1,4 +1,4 @@
-// spec host tools 结构化最小面（plugin-spec 1.4 → M10 官方取法收口：工具定义与执行
+// spec host tools 结构化最小面（官方取法收口：工具定义与执行
 // 上下文一律消费官方 @deepseek-ai/dsh-tools 类型（ToolRunContext/ToolDefinition——AGENTS
 // §1.12 官方服务按官方类型消费），本文件仅保留会话 cwd 归属路由两个助手。
 // SpecToolSessionContext 是会话归属键路由的插件内契约（非官方镜像），保留。

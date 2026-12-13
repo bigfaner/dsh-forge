@@ -1,4 +1,4 @@
-// 零新落库面机检（plugin-spec-roadmaps 1.11，code-design §7 机检② / AC-2）——
+// 零新落库面机检（机检② / AC-2）——
 // v2 后全库无 stats 类写径 grep 门：spec-stats 诊断文件零 SQL 写 token，
 // repository 层零 stats 命名写面（统计口径 = 查询期现算，唯一落库面 = v2 既有表族）。
 import { readdirSync, readFileSync, statSync } from 'node:fs'

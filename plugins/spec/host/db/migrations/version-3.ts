@@ -1,4 +1,4 @@
-// spec.db v3（spec-discard-and-delete）——重建 spec_specs 的 ck_spec_specs_status CHECK
+// spec.db v3——重建 spec_specs 的 ck_spec_specs_status CHECK
 // 使值域含 'discarded'（七态：六态 + discarded，discarded 排 completed 之后）。
 // SQLite 不能 ALTER CHECK，复用 v2 配方（version-2.ts 文件头纪律）：
 // 单事务内「新表 → 搬行 → 行数守恒校验 → DROP 旧 → 换名 → 子表回搬 → 索引重建」，

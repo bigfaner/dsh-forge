@@ -1,4 +1,4 @@
-// goal-finalize 测试（plugin-spec-roadmaps 1.5，code-design §4 模块Ⓓ）——
+// goal-finalize 测试——
 // 合法边表逐格（合法边 + 非法枚举）/ note 必填 / human-only actor 守卫 / 单事务两写。
 import { describe, expect, it } from 'vitest'
 import { projectKeyOf as deriveProjectKey } from '@dsh-forge/lib-path'
@@ -260,7 +260,7 @@ describe('finalizeGoal（human-only 终审）', () => {
   })
 })
 
-// 存量自愈（bug ec682458——approved 段一漏接的存量卡死收口）：spec 现值 approved ∧
+// 存量自愈（approved 段一漏接的存量卡死收口）：spec 现值 approved ∧
 // Goals 全 completed 时，最后一个 finalizeGoal completed 同事务先补写机械段一
 //（approved → in_progress，actor=plugin-tool）再链入机械段二（→ awaiting_acceptance），
 // 台账两行有序留痕，每步均为状态机合法边、不跳边。
@@ -299,8 +299,8 @@ describe('finalizeGoal 存量自愈（spec approved ∧ Goals 全 completed）',
       now: () => new Date(Date.now() + ++clock).toISOString(),
       acSettlementsOf: () => metFace,
     }
-    // 存量不一致形态：spec 停在 approved，Goals 却已复核到 awaiting_confirmation（历史数据——
-    // 本缺陷即其成因之一，bug 41632974）。推进动词现有 spec 状态门不再产出该形态，故以 repo
+    // 存量不一致形态：spec 停在 approved，Goals 却已复核到 awaiting_confirmation（历史数据）。
+    // 推进动词现有 spec 状态门不再产出该形态，故以 repo
     // 现值写径直接置态，专测 finalize 尾部的存量自愈收口。
     const svc = createForgeSpecsService({
       db: domain.db,

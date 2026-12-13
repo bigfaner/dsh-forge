@@ -1,4 +1,4 @@
-// 单测 —— 折叠语义钉住（spec-review-and-design 1.2）：
+// 单测 —— 折叠语义钉住：
 // 进入事件 → active=true 且 slug 为入参值；退出事件 → active=false；
 // 状态只取决于最后一条 forge/spec 事件——按事件序列重放的结果
 // 与逐事件写入的结果一致；重复相同载荷幂等。

@@ -1,4 +1,4 @@
-// 单装装配 + cordis 注册三态可观测单测（plugin-spec 1.4）——
+// 单装装配 + cordis 注册三态可观测单测——
 // default plugin：forgeSpecs provide + 六动词 ctx.tools.register + 诊断留痕
 //（完成/注销两径）+ unmount 全撤回；tools/systemPrompt/sessionProjections 为必要依赖
 //直取（缺席 = 装配期抛错，无降级分支）。
@@ -40,10 +40,10 @@ describe('default plugin（cordis 装配入口——三态可观测）', () => {
       const t = createSpecHostCtxStub()
       const c = config(tempRoot)
       const dispose = specPlugin(t.ctx, c)
-      // 目录键声明改广播制（M2 任务 13——emit declared + request 补发监听）：
-      // 域服务 forgeSpecs provide 已退役（M2 任务 8），零 provide
+      // 目录键声明为广播制（emit declared + request 补发监听）：
+      // 域服务 forgeSpecs 不再 provide，零 provide
       expect(t.provided).toEqual([])
-      // 协作状态两工具常驻注册（spec-review-and-design 6.2——不按协作状态动态放行）
+      // 协作状态两工具常驻注册（不按协作状态动态放行）
       expect(t.registered).toEqual([
         ...FORGE_SPEC_TOOL_NAMES,
         'enter_spec',
@@ -68,7 +68,7 @@ describe('default plugin（cordis 装配入口——三态可观测）', () => {
 describe('forge/spec-tiers-query 监听（delivery-tiers-unification——add_tasks 子集门应答面）', () => {
   /** 挂插件 + 种一个存量旧值 spec（读侧换算断言经同一次发射覆盖）。
    *  seed 径 = 同 config 文件库直连域装配（forgeSpecs 服务面收窄后 provide 只剩在场标记——
-   *  plugin-interaction-contract M1；文件形才能与被装插件同库）。 */
+   *  文件形才能与被装插件同库）。 */
   function mountWithSpec(tempRoot: string, lines: string[]) {
     const t = createSpecHostCtxStub()
     const seedConfig = {
@@ -151,7 +151,7 @@ describe('forge/spec-tiers-query 监听（delivery-tiers-unification——add_ta
       const specServices = assembleSpecServices(seedConfig)
       if (specServices === undefined)
         throw new Error('expected spec services assembly')
-      // 直挂监听挂接缝（被装插件同函数——M1 复核：装饰先于 on 缺席分支无条件安装）
+      // 直挂监听挂接缝（被装插件同函数——装饰先于 on 缺席分支无条件安装）
       const dispose = registerForgeEventListeners(
         t.ctx,
         specServices,

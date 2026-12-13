@@ -1,4 +1,4 @@
-// 单测 —— plugins/spec/host/collab/sections.ts 负向断言（spec-review-and-design 3.7）：
+// 单测 —— plugins/spec/host/collab/sections.ts 负向断言：
 // forge:spec-state 段在无锚（起步）与 awaiting_approval / approved 三态下都不含有
 // 采访步骤——采访归 grilling 技能。断言一律落在渲染函数返回值与 text(context) 求值体上：
 // grilling 采访步骤的特征措辞（Need Gate、分轮访谈等）零出现。
@@ -38,7 +38,7 @@ const INTERVIEW_TOKENS = [
   '每轮只问',
 ] as const
 // 「Q1」采访题号词已从禁词表移除——协作总纲判别流程图正本图节点 id 即 Q1/Q5/Q2/Q3，
-// 字面「Q1」不再能区分采访措辞与图节点（fix-of delivery-tiers-unification/disc-2）。
+// 字面「Q1」不再能区分采访措辞与图节点。
 
 /** 状态段头原料夹具（挂链 Spec）——有锚三态共用。 */
 const anchorOf = (specStatus: SpecStatus): SpecAnchorSnapshot => ({

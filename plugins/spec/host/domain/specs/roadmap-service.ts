@@ -1,4 +1,4 @@
-// roadmap-service（plugin-spec-roadmaps 1.7，code-design §1 模块ⓐ）——Roadmap 服务域
+// roadmap-service——Roadmap 服务域
 // 写读单源：CRUD 动词（create/update/getBySlug/list）+ transitionRoadmap（roadmapMachine
 // 边表驱动 + noteRequired 守卫）+ confirmRoadmapAchieved（human-only 验收确认——前置守卫 =
 // 现值 awaiting_acceptance 且聚合派生达成）+ queryRoadmapAchievement（读面装配——聚合派生
@@ -69,7 +69,7 @@ interface ConfirmRoadmapAchievedInput {
   readonly actor: TransitionActor
 }
 
-/** queryRoadmapAchievement 出参 DTO（M5 看板数据面——perMilestone 下钻结构）。 */
+/** queryRoadmapAchievement 出参 DTO（看板数据面——perMilestone 下钻结构）。 */
 export interface RoadmapAchievementDto {
   readonly roadmap: RoadmapRow
   readonly completed: boolean

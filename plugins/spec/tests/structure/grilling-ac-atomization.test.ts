@@ -1,4 +1,4 @@
-// grilling AC 原子化结构 pin（ac-projection-alignment-and-review t16，spec §2.6 机检门）：
+// grilling AC 原子化结构 pin（机检门）：
 // Step 4 只写怎么写——章节与成文门槛指向 Spec 状态段成文规则（契约单源在 draft 阶段规则）；
 // 写法段三处在位——原子化写法、「能否只达成一半」一致性自检项、
 // 复合判据与拆分后原子判据对照示例。skill 注册面在位由 tool-token-snapshot.test.ts 承担。

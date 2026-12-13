@@ -1,5 +1,5 @@
 // Spec 增量与 Goal 推进动词族（tool-service 拆分）：写动词提交后幂等边沿推进（advanceGoals
-// 写动词单源），推进失败 emitDiag warn 留痕、写动词返回照常（零补偿）；读动词零写点（bug 41632974）。
+// 写动词单源），推进失败 emitDiag warn 留痕、写动词返回照常（零补偿）；读动词零写点。
 import { advanceGoalsIfDue, type GoalVerbDeps } from '../goal-advance.js'
 import { specProjectKeyOf } from '../project-key.js'
 import type { ForgeToolServices, ToolVerbDeps } from '../tool-service.js'

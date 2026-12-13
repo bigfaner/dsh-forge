@@ -1,4 +1,4 @@
-// 跨插件 import 禁面机检（plugin-spec 1.18——doc-style 单源下沉 lib/api 后收口）：
+// 跨插件 import 禁面机检（doc-style 单源下沉 lib/api 后收口）：
 // plugins/spec 源码树零跨插件 import @dsh-forge/<plugin>/*——插件间共享契约一律经
 // @dsh-forge/lib-api（含 lib-* 族）子路径消费；命中即红。
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
