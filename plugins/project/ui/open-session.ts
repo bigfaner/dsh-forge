@@ -54,20 +54,13 @@ export interface ComposerInputFace {
     getSnapshot(): {
       readonly draft: string
       readonly draftRev: number
-      readonly occurrences?: readonly unknown[]
+      readonly occurrences?: readonly ComposerSpanOccurrence[]
     }
     subscribe?(listener: () => void): () => void
   }
 }
 
 // ─────────────────────────── Bug 快速路径（composer-bug-reference 1.4） ───────────────────────────
-
-/** TokenSpan 结构同型镜像（镜像上游 draft-editor TokenSpan——span-CAS 三元组） */
-export interface TokenSpanMirror {
-  readonly start: number
-  readonly end: number
-  readonly draftRev: number
-}
 
 /** ReferenceInsert 结构同型镜像（镜像上游 draft-editor ReferenceInsert 消费切片） */
 export interface ReferenceInsertMirror {
@@ -91,22 +84,18 @@ export interface ReferenceInsertServices {
   readonly bail: ScopedEventBail
 }
 
+import {
+  tailSpanOf,
+  type ComposerSpanOccurrence,
+} from '@dsh-forge/lib-ui/composer-span'
+
 /** 官方 scoped 引用插入事件名（单源在 lib-ui plugin-events——M3 事件类型化；本包零自定义常量） */
 import { SLASH_INPUT_INSERT_REFERENCE_EVENT } from '@dsh-forge/lib-ui/plugin-events'
 
-/**
- * span-CAS 构造（纯函数——1.4 缝口径）：草稿末尾 + 当前 InputState.draftRev。
- */
-export function tailSpanOf(state: {
-  readonly draft: string
-  readonly draftRev: number
-}): TokenSpanMirror {
-  return {
-    start: state.draft.length,
-    end: state.draft.length,
-    draftRev: state.draftRev,
-  }
-}
+/** span-CAS 构造单源转出口（lib-ui composer-span——M5 落位，本包本地复本删除） */
+export { tailSpanOf }
+
+// occurrences chip 长度剔除随单源语义对齐；本包原 TokenSpanMirror（零消费）随删。
 
 /**
  * 活跃会话草稿末尾插入原子引用（纯编排——官方 scoped 事件径，不直捅 editor 内部 API）：
@@ -118,8 +107,14 @@ export function tailSpanOf(state: {
  * 面缺席或抛错 / state 窄面缺席 / bail 未获 true 且复核无变化 = false（调用方 fail-soft 兜底）。
  */
 export function referenceApplied(
-  before: { readonly draft: string; readonly occurrences?: readonly unknown[] },
-  after: { readonly draft: string; readonly occurrences?: readonly unknown[] },
+  before: {
+    readonly draft: string
+    readonly occurrences?: readonly ComposerSpanOccurrence[]
+  },
+  after: {
+    readonly draft: string
+    readonly occurrences?: readonly ComposerSpanOccurrence[]
+  },
   clipboardText: string,
 ): boolean {
   if (
@@ -161,7 +156,7 @@ export function insertReferenceAtTail(
       | {
           readonly draft: string
           readonly draftRev: number
-          readonly occurrences?: readonly unknown[]
+          readonly occurrences?: readonly ComposerSpanOccurrence[]
         }
       | undefined
     try {

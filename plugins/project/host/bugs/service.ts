@@ -13,9 +13,10 @@
 // 写动词闭包尾部 notify（装配注入——子 tab 刷新依赖；缺席 = 零通知降级）。
 // git 解析径（execFile 注入 + 恒数组参 + 2s 超时 + 失败同路 fail-soft）：
 // - 身份：git config user.name 缺席回退 user.email 双缺席 '(unknown)'（reporter NOT NULL）；
-// - fixed 证据反查：commit_hash 锚 porcelain 匹配 → 回退 branch --contains → 双败照落。
+// - fixed 证据反查：commit_hash 锚 porcelain 匹配（解析单源 = lib/path parseWorktreePorcelain）→ 回退 branch --contains → 双败照落。
 import { randomUUID } from 'node:crypto'
 import { execFile as execFileCallback } from 'node:child_process'
+import { parseWorktreePorcelain } from '@dsh-forge/lib-path/project-root'
 import type {
   BugCard,
   BugCommitFile,
@@ -173,30 +174,17 @@ export async function resolveFixEvidence(
     '--porcelain',
   ])
   if (porcelain !== null) {
-    let worktree: string | undefined
-    let head: string | undefined
-    let branch: string | undefined
-    const flush = (): FixEvidence | null => {
-      if (head !== undefined && head.toLowerCase() === hash) {
-        return { worktree, ...(branch !== undefined ? { branch } : {}) }
-      }
-      return null
-    }
-    for (const line of porcelain.split('\n')) {
-      if (line.startsWith('worktree '))
-        worktree = line.slice('worktree '.length).trim()
-      else if (line.startsWith('HEAD '))
-        head = line.slice('HEAD '.length).trim()
-      else if (line.startsWith('branch refs/heads/'))
-        branch = line.slice('branch refs/heads/'.length).trim()
-      else if (line.trim() === '') {
-        const hit = flush()
-        if (hit !== null) return hit
-        worktree = head = branch = undefined
+    for (const entry of parseWorktreePorcelain(porcelain)) {
+      if (entry.head.toLowerCase() === hash) {
+        return {
+          worktree: entry.path,
+          ...(entry.branch !== undefined &&
+          entry.branch.startsWith('refs/heads/')
+            ? { branch: entry.branch.slice('refs/heads/'.length) }
+            : {}),
+        }
       }
     }
-    const hit = flush() // 末块无尾空行
-    if (hit !== null) return hit
   }
   // 回退：branch --contains（worktree 置空——提交后分支又推进的既定语义）
   const contains = await runGit(execFile, q.cwd, ['branch', '--contains', hash])

@@ -4,11 +4,11 @@
 // 分支面（mode 缺席不切换 / autosend 缺席不发送——预填不自动发送 Hard Rule / 阶段化失败 /
 // 跳转姊妹出口）+ 适配层胶水（binding 等待 + conversation.input.for 会话寻址）。
 import { describe, expect, it, vi } from 'vitest'
+import { tailSpanOf } from '@dsh-forge/lib-ui/composer-span'
 import {
   createOpenSessionOrchestrator,
   insertReferenceAtTail,
   openSessionPlatformFrom,
-  tailSpanOf,
   type ComposerInputFace,
   type OpenSessionPlatform,
   type PresetSelectResult,
@@ -350,7 +350,7 @@ describe('平台适配层 openSessionPlatformFrom（真实服务切片 → 窄�
 
 // ─────────────────── Bug 快速路径（composer-bug-reference 1.4） ───────────────────
 
-describe('tailSpanOf（span-CAS 构造——草稿末尾 + draftRev）', () => {
+describe('tailSpanOf（span-CAS 构造——lib/ui composer-span 单源：草稿末尾 + draftRev）', () => {
   it('span = 草稿末尾（start=end=length）+ 当前 draftRev', () => {
     expect(tailSpanOf({ draft: 'hello', draftRev: 7 })).toEqual({
       start: 5,
@@ -362,6 +362,18 @@ describe('tailSpanOf（span-CAS 构造——草稿末尾 + draftRev）', () => {
       end: 0,
       draftRev: 0,
     })
+  })
+  it('occurrences chip 长度剔除（单源语义——chip 内字符不占草稿位）', () => {
+    expect(
+      tailSpanOf({
+        draft: 'abcdef',
+        draftRev: 3,
+        occurrences: [{ length: 4 }, { length: 3 }],
+      }),
+    ).toEqual({ start: 1, end: 1, draftRev: 3 })
+    expect(
+      tailSpanOf({ draft: 'abc', draftRev: 1, occurrences: [{ ref: 'x' }] }),
+    ).toEqual({ start: 3, end: 3, draftRev: 1 })
   })
 })
 

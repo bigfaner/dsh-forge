@@ -14,6 +14,7 @@
 // 命名空间绑定不构成跨包消费；插件缺席降级由消费点现查 + whileServed 撤注承担，AGENTS 1.6）。
 // bundle 自含纪律：零上游 import（configForms 面结构同型镜像，见 ./worktree-prefs.js）。
 import { useSyncExternalStore, type ReactNode } from 'react'
+import { asRecord } from '@dsh-forge/lib-util/as-record'
 import {
   registerKeyedSection,
   type SectionSlotsFace,
@@ -88,11 +89,32 @@ const NAMESPACE_CANDIDATES: readonly string[] = [
   `dsh-forge-${SETTINGS_NAMESPACE}`,
 ]
 
-/** unknown → 对象窄化（缺席/非对象 = undefined）。 */
-function asRecord(value: unknown): Record<string, unknown> | undefined {
-  return typeof value === 'object' && value !== null
-    ? (value as Record<string, unknown>)
-    : undefined
+/** configForms 面形状校验探针（get 必选承载键读取面——劣形探针逐键现查） */
+interface ConfigFormsProbeFace {
+  get(namespace: string): ConfigFormMirror | undefined
+  whileServed?(
+    namespaces: readonly string[],
+    register: (served: ReadonlySet<string>) => () => void,
+  ): () => void
+}
+
+interface ReflectProbeFace {
+  get?(name: string, strict?: boolean): ConfigFormsProbeFace | undefined
+}
+
+function probeFaceOf<F extends object>(value: unknown): value is F {
+  return (
+    typeof value === 'object' && value !== null && asRecord(value) !== undefined
+  )
+}
+
+interface ConfigSectionCtx {
+  configForms?: unknown
+  reflect?: unknown
+  effect?(
+    factory: () => (() => void) | undefined,
+    name?: string,
+  ): (() => void) | undefined
 }
 
 /**
@@ -102,7 +124,7 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
  * 惰性 Service 未实例化（bug 9577a867 同族形态）= 形状校验不过 → 降级不注册；
  * 检测结果不 memoize——AGENTS 1.6 消费点现查）。
  */
-function configFormsFaceOf(ctx: unknown): ConfigFormsFace | undefined {
+function configFormsFaceOf(ctx: ConfigSectionCtx): ConfigFormsFace | undefined {
   const rec = asRecord(ctx)
   let probe: unknown
   try {
@@ -110,20 +132,23 @@ function configFormsFaceOf(ctx: unknown): ConfigFormsFace | undefined {
   } catch {
     probe = undefined
   }
-  if (asRecord(probe)?.['get'] === undefined) {
-    const reflect = asRecord(rec?.['reflect'])
-    const get = reflect?.['get']
-    if (typeof get === 'function') {
-      try {
-        probe = get.call(reflect, 'configForms')
-      } catch {
-        probe = undefined
-      }
+  if (
+    !probeFaceOf<ConfigFormsProbeFace>(probe) ||
+    typeof probe.get !== 'function'
+  ) {
+    const reflect: unknown = rec?.['reflect']
+    try {
+      probe = probeFaceOf<ReflectProbeFace>(reflect)
+        ? reflect.get?.('configForms')
+        : undefined
+    } catch {
+      probe = undefined
     }
   }
-  const face = asRecord(probe)
-  if (face === undefined || typeof face.get !== 'function') return undefined
-  return face as unknown as ConfigFormsFace
+  return probeFaceOf<ConfigFormsProbeFace>(probe) &&
+    typeof probe.get === 'function'
+    ? probe
+    : undefined
 }
 
 /**
@@ -170,13 +195,7 @@ function resolveForm(forms: ConfigFormsFace): ConfigFormMirror | undefined {
  * 与在场形态对齐；warn 留痕不静默，AGENTS §7 可观测性）。
  */
 export function registerSettingsSection(
-  ctx: {
-    configForms?: unknown
-    effect?(
-      factory: () => (() => void) | undefined,
-      name?: string,
-    ): (() => void) | undefined
-  },
+  ctx: ConfigSectionCtx,
   slots: SectionSlotsFace,
 ): (() => void) | undefined {
   const forms = configFormsFaceOf(ctx)

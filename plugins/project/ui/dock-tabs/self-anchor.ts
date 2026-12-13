@@ -7,10 +7,10 @@
 // 集成态壳侧 knowledge-anchor 裁决仍为正门，本缝仅在桥锚缺席时补位（回归零变化）。
 // 形状漂移/解析缝故障 = null fail-soft 不炸壳（AGENTS 1.6 现查不缓存）。
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import {
-  activeSessionIdOf,
-  type ForgeSessionsService,
-  type ForgeWorkspacesService,
+import { activeSessionIdOf } from '@dsh-forge/lib-ui/active-session'
+import type {
+  ForgeSessionsService,
+  ForgeWorkspacesService,
 } from '../session-actions.js'
 import { isWorkspacesSnapshot } from '../anchored-projects.js'
 import type { LedgerWorkspacesSnapshot } from '../workspaces-snapshot/types.js'

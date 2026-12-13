@@ -3,6 +3,8 @@
 // （fix-13 A4——dock tab 族注册面消费；壳侧消费面改经包窄子路径 client-ui/session-actions）。
 // reflectServiceGet / buildOpenSessionOrchestrator / bugReferenceServicesOf / buildBugQuickAdder
 // 的 ctx 入参自 ForgeClientCtx 收窄为本地最小 ctx 镜像 SessionActionsCtx（reflect.get 一面）。
+import { activeSessionIdOf } from '@dsh-forge/lib-ui/active-session'
+import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
 import { bugReferenceInsertOf } from './bug-refs/bug-source.js'
 import { FORGE_BUG_SOURCE_NAME } from './official-seams.js'
 import {
@@ -21,8 +23,11 @@ import {
 
 /** dsh 会话服务窄面（ISessions 消费切片：账本快照源——Session Controller client 无 open 面） */
 export interface ForgeSessionsService {
-  /** 会话账本快照源（实时读——零缓存零副本的源本体） */
-  readonly list: unknown
+  /**
+   * 会话账本快照源（实时读——零缓存零副本的源本体；官方 ISessions.list 类型单源，
+   * 活跃会话判读经 lib-ui activeSessionIdOf 消费）。
+   */
+  readonly list: ISessions['list']
   /**
    * 全量重拉会话列表基线（官方 SessionsService.refresh——refreshList 同径）。D6 修复面：
    * in-process worker 子会话的 added 广播未达客户端时账本缺行 → ⟞/执行会话 pill 判读不到
@@ -283,39 +288,11 @@ export function makeSessionTitleResolver(
 }
 
 /**
- * 活跃会话解析（纯函数——1.4 Bug 快速路径「有活跃会话」判读；bug 15faa6f0 修正）：
- * 官方 SessionListState 无 current 字段（view selection 在 Controller 之外）——当前会话
- * 正本 = ui-session publishMain 同径：byId 行 `retainedBy.mainView > 0` 即主视图在留
- * （该会话因已被 retain，sessions.binding(id) 按「borrow an already-retained binding」
- * 语义可用）。快照缺席/形状漂移/无在留行 = undefined（调用方走无活跃会话兜底：开新会话预填）。
+ * 活跃会话解析单源（lib-ui/active-session——M4 落位，本包本地复本删除；`retainedBy.mainView
+ * > 0` 即主视图在留，官方 ui-session publishMain 同径判读）。本包消费点直接经单源取用；
+ * 历史判读口径（快照缺席/形状漂移/无在留行 = undefined）由单源自守。
  */
-// Root cause: 实现者虚构了快照 current 字段（官方类型无此成员），活跃判读恒 undefined。
-export function activeSessionIdOf(list: unknown): string | undefined {
-  if (typeof list !== 'object' || list === null) return undefined
-  const getSnapshot = (list as { getSnapshot?: () => unknown }).getSnapshot
-  if (typeof getSnapshot !== 'function') return undefined
-  let snapshot: unknown
-  try {
-    snapshot = getSnapshot.call(list)
-  } catch {
-    return undefined
-  }
-  const byId = (snapshot as { byId?: unknown } | null)?.byId
-  if (typeof byId !== 'object' || byId === null) return undefined
-  for (const row of Object.values(byId as Record<string, unknown>)) {
-    const id = (row as { id?: unknown } | null)?.id
-    const mainView = (row as { retainedBy?: { mainView?: unknown } } | null)
-      ?.retainedBy?.mainView
-    if (
-      typeof id === 'string' &&
-      id !== '' &&
-      typeof mainView === 'number' &&
-      mainView > 0
-    )
-      return id
-  }
-  return undefined
-}
+
 /**
  * 打开会话（判读式统一径——D6 修复面）：显式父（库侧权威——任务挂接双源卡的 link 派发
  * 会话 = worker 的 durable 父）仅在账本缺行时直接 SubagentAddress 形态打开（进行中

@@ -5,17 +5,26 @@
 // defaultAgentOptions 同型）；true = 位落位，false = 键归缺（回退默认不抑制——配置面无死位）；
 // 拒写背压重试（fresh revision 快照重合成——bug 908dc82e 同族刻度），全耗尽 = false 不静默丢写。
 // bundle 自含纪律：结构同型镜像 dsh-client-ui-settings config-form 消费切片，零上游 import。
+import { asRecord } from '@dsh-forge/lib-util/as-record'
+
+/** 偏好组值（JSON 标量或嵌套对象——显式类型化收口，禁 unknown 系逃逸） */
+type PrefsValue = boolean | number | string | object | undefined
+
+export interface WorktreePrefsGroup {
+  crossBranchRiskDismissed?: boolean
+  [key: string]: PrefsValue
+}
 
 /** 官方 ConfigForm 消费切片（结构同型镜像——只承载本节用到的面：快照/订阅/定向字段写）。 */
 export interface ConfigFormMirror {
   getSnapshot(): {
     status: 'loading' | 'ready' | 'unavailable'
-    value: unknown
+    value: Record<string, PrefsValue> | undefined
     revision: number | undefined
     writable: boolean
   }
   subscribe(listener: () => void): () => void
-  set(field: string, value: unknown): Promise<boolean>
+  set(field: string, value: PrefsValue): Promise<boolean>
   unset(field: string): Promise<boolean>
 }
 
@@ -50,19 +59,14 @@ export const LOCAL_PREFS_STORAGE_KEY = '@dsh-forge/project:worktree-prefs'
 /** 缺省存储（renderer localStorage——Node/非浏览器环境 = undefined，快照退 unavailable）。 */
 function defaultStorage(): PrefsStorage | undefined {
   try {
-    return typeof localStorage === 'undefined'
-      ? undefined
-      : (localStorage as unknown as PrefsStorage)
+    return typeof localStorage === 'undefined' ? undefined : localStorage
   } catch {
     return undefined
   }
 }
 
-/** unknown → 对象窄化（缺席/非对象 = undefined）。 */
-function asRecord(value: unknown): Record<string, unknown> | undefined {
-  return typeof value === 'object' && value !== null
-    ? (value as Record<string, unknown>)
-    : undefined
+function isWorktreeGroup(value: PrefsValue): value is WorktreePrefsGroup {
+  return asRecord(value) !== undefined
 }
 
 /**
@@ -92,12 +96,12 @@ function buildMirror(
   const notify = (): void => {
     for (const listener of Array.from(listeners)) listener()
   }
-  const read = (): unknown => {
+  const read = (): Record<string, PrefsValue> | undefined => {
     const storage = storageOf()
     if (storage === undefined) return undefined
     try {
       const raw = storage.getItem(LOCAL_PREFS_STORAGE_KEY)
-      return raw === null ? undefined : (JSON.parse(raw) as unknown)
+      return raw === null ? undefined : JSON.parse(raw)
     } catch {
       return undefined // 劣形落盘值 = 视同空配置（fail-soft 不炸读径）
     }
@@ -119,7 +123,7 @@ function buildMirror(
     }
     return snapshot
   }
-  const write = (next: Record<string, unknown>): void => {
+  const write = (next: Record<string, PrefsValue>): void => {
     const storage = storageOf()
     if (storage === undefined) return
     try {
@@ -142,7 +146,7 @@ function buildMirror(
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
-    set: async (field: string, value: unknown) => {
+    set: async (field: string, value: PrefsValue) => {
       if (storageOf() === undefined) return false
       const merged = { ...asRecord(read()) }
       merged[field] = value
@@ -160,9 +164,11 @@ function buildMirror(
 }
 
 /** 「不再提示」位读取（劣形退默认 false——非严格 true 一律不抑制）。 */
-export function dismissedOf(configValue: unknown): boolean {
-  const worktree = asRecord(asRecord(configValue)?.[WORKTREE_FIELD])
-  return worktree?.[DISMISSED_KEY] === true
+export function dismissedOf(
+  configValue: Record<string, PrefsValue> | undefined,
+): boolean {
+  const worktree = asRecord(configValue)?.[WORKTREE_FIELD]
+  return isWorktreeGroup(worktree) && worktree[DISMISSED_KEY] === true
 }
 
 /**
@@ -170,10 +176,12 @@ export function dismissedOf(configValue: unknown): boolean {
  * prior 组内其余键逐字保留（零共享写点——只动本位）。
  */
 export function worktreePatchOf(
-  prior: unknown,
+  prior: PrefsValue,
   dismissed: boolean,
-): Record<string, unknown> {
-  const merged: Record<string, unknown> = { ...asRecord(prior) }
+): Record<string, PrefsValue> {
+  const merged: Record<string, PrefsValue> = isWorktreeGroup(prior)
+    ? { ...prior }
+    : {}
   if (dismissed) merged[DISMISSED_KEY] = true
   else delete merged[DISMISSED_KEY]
   return merged
