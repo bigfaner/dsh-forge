@@ -1,10 +1,6 @@
 // goal-advance（plugin-spec-roadmaps 1.5，code-design §3 模块Ⓒ）——Goal 终审状态机
-// 自动推进/回退写点：判定与写点分离。
-//   · decideAdvance = 纯函数判定表（零 db，六分支平铺 if-return：start/advance/revert/hold×3）；
-//   · advanceGoalsIfDue = 写点动词（投影事务外预筛 → 单事务内重读现值幂等边沿检测 →
-//     逐 goal 两写 → Spec 级链式收口（Goals 全 completed ∧ spec in_progress → 同事务
-//     awaiting_acceptance 两写）→ C4 竞窗机械自愈（revert 尾追加：spec awaiting_acceptance
-//     ∧ Goals 非全 completed → 同事务 spec 回拉 in_progress））。
+// 自动推进/回退写点，判定与写点分离：decideAdvance = 纯函数判定表（零 db）；advanceGoalsIfDue =
+// 写点动词三段编排（预筛 → 单事务两写+链式收口/自愈 → 提交后诊断留痕）。
 // 幂等性 = 现值读锚自带：goal_status 已流转且投影无回退 → decideAdvance 恒 hold；
 // 事务外读仅做预筛，判定真源在事务内重读（并发双入由 sqlite 单写者 + 事务串行化兜底）。
 // 失败语义（复审 C1）：推进事务失败 → emitDiag warn 留痕、动词返回 []——查询主体照常，
@@ -19,6 +15,7 @@ import type {
   TransitionActor,
 } from '../../db/row-types.js'
 import { goalMachine, type GoalStatus } from '../status-machines.js'
+import { matchAcSettlementsOnce } from './ac-projection.js'
 import { SpecError } from './errors.js'
 import {
   projectAcsStates,
@@ -32,10 +29,8 @@ type GoalDiagPayload = Omit<DiagEventPayload, 'process'>
 /** 推进决策值域（判定表出参——四值封闭）。 */
 type AdvanceDecision = 'start' | 'advance' | 'revert' | 'hold'
 
-/**
- * Goal 级 AC 投影聚面（decideAdvance 判定输入值对象——由逐 AC 投影行聚合，零 IO）：
- * 任一行 no-task-data 即整 goal 无据不判（code-design §3 分支 6「任一投影」口径）。
- */
+// Goal 级 AC 投影聚面（decideAdvance 判定输入值对象——由逐 AC 投影行聚合，零 IO；
+// 任一行 no-task-data 即整 goal 无据不判——code-design §3 分支 6「任一投影」口径）。
 export interface GoalAcProjection {
   /** AC 条目数（零 AC = 结构性无判据，hold） */
   readonly acCount: number
@@ -67,18 +62,14 @@ export function projectGoalAcs(
 
 /**
  * 判定纯函数（六分支全平铺——code-design §3 判定表直译，判定一眼可枚举）：
- *   ① completed 终态 → hold（人类写入域，机械永不触碰）
- *   ② 零 AC ∧ 非 completed → hold（零 AC 不触发）
- *   ③ 任一投影 no-task-data → hold（无据不判）
- *   ④ pending ∧ 活动信号 ∧ spec in_progress → start（开工 in_progress，台账 from='pending'）
- *      spec 非 in_progress → hold（状态门，bug 41632974：未开工的 spec 下 Goal 不自动开工）
- *   ⑤ in_progress ∧ 全 met ∧ spec in_progress → advance（推进 auto_reviewing）
- *      spec 非 in_progress → hold（INV-21 状态门：draft/approved/awaiting_acceptance 下零机械推进）
- *   ⑥ auto_reviewing | awaiting_confirmation ∧ 存在 unmet/unmatched ∧
- *      spec ∈ {in_progress, awaiting_acceptance} → revert（回退 in_progress）
- *      spec 其余状态 → hold（INV-21：回退放行集封闭为开工态 ∪ 验收态——awaiting_acceptance
- *      下放行是 C4 自愈的前提，唯一例外，不得一刀切成「非 in_progress 即 hold」）
- *   ⑦ 其余组合 → hold
+ * ① completed 终态 → hold（人类写入域，机械永不触碰）；② 零 AC ∧ 非 completed → hold；
+ * ③ 任一投影 no-task-data → hold（无据不判）；
+ * ④ pending ∧ 活动信号 ∧ spec in_progress → start（开工 in_progress，台账 from='pending'）；
+ *    spec 非 in_progress → hold（状态门，bug 41632974：未开工的 spec 下 Goal 不自动开工）；
+ * ⑤ in_progress ∧ 全 met ∧ spec in_progress → advance（推进 auto_reviewing）；其余 → hold（INV-21 状态门）；
+ * ⑥ auto_reviewing|awaiting_confirmation ∧ 存在 unmet/unmatched ∧ spec ∈ {in_progress, awaiting_acceptance} →
+ *    revert（回退 in_progress）——awaiting_acceptance 放行是 C4 自愈的前提唯一例外，不得一刀切成「非 in_progress 即 hold」；
+ * ⑦ 其余组合 → hold。
  */
 export function decideAdvance(
   current: GoalStatus,
@@ -183,54 +174,43 @@ interface AdvanceGoalsInput {
 const DIAG_EVENT_ADVANCED = 'spec-goal-advanced'
 const DIAG_EVENT_REVERTED = 'spec-goal-reverted'
 
-/**
- * 写点动词：读 spec/goals 现值 → 投影现算（事务外预筛，同一次调用共享一次 settlements
- * 现查）→ 单事务内重读现值逐 goal 判定 + 两写 → Spec 链式收口 / C4 竞窗自愈 → 提交后
- * emitDiag + 返回推进清单。spec 不存在 = typed 拒绝（调用方 querySpec 先行定位）。
- */
-export async function advanceGoalsIfDue(
+/** 单 goal 推进候选（预筛出参——goal 行 + 其 Goal 级投影聚面）。 */
+interface AdvanceCandidate {
+  readonly goal: GoalRow
+  readonly projection: GoalAcProjection
+}
+
+/** Spec 级链式收口/自愈写结果（提交后诊断留痕输入——kind 区分 chain/self-heal 事件语义）。 */
+interface SpecChainWrite {
+  readonly from: SpecRow['specStatus']
+  readonly to: SpecRow['specStatus']
+  readonly note: string | null
+  readonly kind: 'chain' | 'self-heal'
+}
+
+// ①② 投影现算 + ③ 预筛（事务外——全 goal 共享一次 matchAcSettlements 现查，
+// 降级判定单源 ac-projection.ts）。hold 过滤只是预筛，判定真源在事务内重读现值终判。
+async function prefilterCandidates(
   deps: GoalVerbDeps,
   input: AdvanceGoalsInput,
-): Promise<AdvancedGoal[]> {
-  const { db, repos } = deps
-  const generateId = deps.generateId ?? (() => crypto.randomUUID())
-  const now = deps.now ?? (() => new Date().toISOString())
-  const spec = repos.specs.getBySlug(input.projectKey, input.specSlug)
-  if (spec === undefined) {
-    throw new SpecError(
-      'ERR_SPEC_NOT_FOUND',
-      `spec 不存在：${input.specSlug}`,
-      { slug: input.specSlug },
-    )
-  }
-
-  // ①② 投影现算（事务外预筛——全 goal 共享一次 matchAcSettlements 现查；缝缺席/抛错 = 全 AC 无据降级）
-  const goals = repos.specs.listGoalsBySpec(spec.id)
+  spec: SpecRow,
+): Promise<AdvanceCandidate[]> {
+  const goals = deps.repos.specs.listGoalsBySpec(spec.id)
   const allCriteria = goals.flatMap((g) =>
-    repos.specs.listAcsByGoal(g.id).map((a) => a.criterion),
+    deps.repos.specs.listAcsByGoal(g.id).map((a) => a.criterion),
   )
-  let aggregate:
-    | Awaited<ReturnType<AcSettlementsFace['matchAcSettlements']>>
-    | undefined
-  try {
-    const face = deps.acSettlementsOf?.()
-    aggregate =
-      face === undefined
-        ? undefined
-        : await face.matchAcSettlements(input.projectKey, allCriteria, [
-            input.specSlug,
-          ])
-  } catch {
-    aggregate = undefined
-  }
+  const { aggregate } = await matchAcSettlementsOnce(
+    deps.acSettlementsOf?.(),
+    input.projectKey,
+    allCriteria,
+    [input.specSlug],
+  )
   const projectionByCriterion = new Map(
     projectAcsStates(allCriteria, aggregate).map((row) => [row.criterion, row]),
   )
-
-  // ③ 预筛（hold 过滤——事务内仍按重读现值终判）
-  const candidates = goals
+  return goals
     .map((goal) => {
-      const rows = repos.specs
+      const rows = deps.repos.specs
         .listAcsByGoal(goal.id)
         .map((a) => projectionByCriterion.get(a.criterion))
         .filter((r): r is AcProjectionRow => r !== undefined)
@@ -240,115 +220,112 @@ export async function advanceGoalsIfDue(
       ({ goal, projection }) =>
         decideAdvance(goal.goalStatus, projection, spec.specStatus) !== 'hold',
     )
-  if (candidates.length === 0) return []
+}
 
-  // ④⑤ 单事务两写（事务内重读现值——幂等边沿检测真源）
-  let applied: AdvancedGoal[] = []
-  let specWrite:
-    | {
-        from: SpecRow['specStatus']
-        to: SpecRow['specStatus']
-        note: string | null
-        kind: 'chain' | 'self-heal'
-      }
-    | undefined
-  try {
-    ;({ applied, specWrite } = withTransaction(db, () => {
-      const ts = now()
-      // 事务内重读 spec 现值（INV-5，architecture §11.B）：判定真源 = 重读值，
-      // 关闭「预筛后、事务执行前 spec 被并发流转」窗口；重读不到 = 零写返回。
-      const specNow = repos.specs.getBySlug(input.projectKey, input.specSlug)
-      if (specNow === undefined) {
-        return { applied: [], specWrite: undefined }
-      }
-      const fresh = new Map(
-        repos.specs.listGoalsBySpec(spec.id).map((g) => [g.id, g.goalStatus]),
-      )
-      const writes: AdvancedGoal[] = []
-      for (const { goal, projection } of candidates) {
-        const current = fresh.get(goal.id)
-        if (current === undefined) continue
-        const decision = decideAdvance(current, projection, specNow.specStatus)
-        if (decision === 'hold') continue
-        const to = targetOf(decision)
-        // 合法边兜底查（判定表与边表同源锁定——非法即 hold 不写）
-        if (!goalMachine.canTransition(current, to).ok) continue
-        repos.specs.updateGoalStatus(goal.id, to, ts)
-        repos.transitions.appendTransition({
-          id: generateId(),
-          entityKind: 'goal',
-          entityId: goal.id,
-          fromStatus: current,
-          toStatus: to,
-          note: null,
-          actor: 'plugin-tool',
-          createdAt: ts,
-        })
-        fresh.set(goal.id, to)
-        writes.push({ goalId: goal.id, from: current, to, decision })
-      }
-
-      // Spec 级链式收口（机械段二）/ C4 竞窗机械自愈（revert 尾追加）——同事务原子，
-      // 两写形态与批准边沿链写共用 writeSpecHop，判定共用 goalsAllCompleted 单源
-      const anyReverted = writes.some((w) => w.decision === 'revert')
-      const allCompleted = goalsAllCompleted([...fresh.values()])
-      const hopCtx: SpecHopContext = {
-        repos,
-        generateId,
-        ts,
+/**
+ * ④⑤ 单事务两写（事务内重读现值——幂等边沿检测真源，INV-5，architecture §11.B）+
+ * Spec 级链式收口（机械段二）/ C4 竞窗机械自愈（revert 尾追加）——同事务原子，
+ * 两写形态与批准边沿链写共用 writeSpecHop，判定共用 goalsAllCompleted 单源。
+ * 调用方捕获事务失败（复审 C1 语义：emitDiag warn 留痕 + 返回 []，零补偿）。
+ */
+function applyAdvances(
+  deps: GoalVerbDeps,
+  input: AdvanceGoalsInput,
+  spec: SpecRow,
+  candidates: readonly AdvanceCandidate[],
+): { applied: AdvancedGoal[]; specWrite?: SpecChainWrite } {
+  const { repos } = deps
+  const generateId = deps.generateId ?? (() => crypto.randomUUID())
+  const now = deps.now ?? (() => new Date().toISOString())
+  let specWrite: SpecChainWrite | undefined
+  const applied = withTransaction(deps.db, () => {
+    const ts = now()
+    // 事务内重读 spec 现值（INV-5，architecture §11.B）：判定真源 = 重读值，
+    // 关闭「预筛后、事务执行前 spec 被并发流转」窗口；重读不到 = 零写返回。
+    const specNow = repos.specs.getBySlug(input.projectKey, input.specSlug)
+    if (specNow === undefined) {
+      return []
+    }
+    const fresh = new Map(
+      repos.specs.listGoalsBySpec(spec.id).map((g) => [g.id, g.goalStatus]),
+    )
+    const writes: AdvancedGoal[] = []
+    for (const { goal, projection } of candidates) {
+      const current = fresh.get(goal.id)
+      if (current === undefined) continue
+      const decision = decideAdvance(current, projection, specNow.specStatus)
+      if (decision === 'hold') continue
+      const to = targetOf(decision)
+      // 合法边兜底查（判定表与边表同源锁定——非法即 hold 不写）
+      if (!goalMachine.canTransition(current, to).ok) continue
+      repos.specs.updateGoalStatus(goal.id, to, ts)
+      repos.transitions.appendTransition({
+        id: generateId(),
+        entityKind: 'goal',
+        entityId: goal.id,
+        fromStatus: current,
+        toStatus: to,
+        note: null,
         actor: 'plugin-tool',
-      }
-      if (allCompleted && specNow.specStatus === 'in_progress') {
-        writeSpecHop(
-          hopCtx,
-          specNow.id,
-          specNow.specStatus,
-          'awaiting_acceptance',
-          null,
-        )
-        specWrite = {
-          from: specNow.specStatus,
-          to: 'awaiting_acceptance',
-          note: null,
-          kind: 'chain',
-        }
-      } else if (
-        anyReverted &&
-        !allCompleted &&
-        specNow.specStatus === 'awaiting_acceptance'
-      ) {
-        writeSpecHop(
-          hopCtx,
-          specNow.id,
-          specNow.specStatus,
-          'in_progress',
-          'auto: goal reverted',
-        )
-        specWrite = {
-          from: specNow.specStatus,
-          to: 'in_progress',
-          note: 'auto: goal reverted',
-          kind: 'self-heal',
-        }
-      }
-      return { applied: writes, specWrite }
-    }))
-  } catch (cause) {
-    // 失败语义（复审 C1）：查询主体照常——推进失败 emitDiag warn 留痕，幂等边沿下次重触发
-    const message = cause instanceof Error ? cause.message : String(cause)
-    emitDiagOrFallback(deps.onDiag, {
-      event: DIAG_EVENT_ADVANCED,
-      level: 'warn',
-      message: `Goal 推进事务失败（幂等边沿——下次触发自然重试，零补偿）：spec=${input.specSlug} ${message}`,
-      projectId: input.projectKey,
-      ...(input.sessionId !== undefined ? { sessionId: input.sessionId } : {}),
-    })
-    return []
-  }
+        createdAt: ts,
+      })
+      fresh.set(goal.id, to)
+      writes.push({ goalId: goal.id, from: current, to, decision })
+    }
 
-  if (applied.length === 0) return []
+    const anyReverted = writes.some((w) => w.decision === 'revert')
+    const allCompleted = goalsAllCompleted([...fresh.values()])
+    const hopCtx: SpecHopContext = {
+      repos,
+      generateId,
+      ts,
+      actor: 'plugin-tool',
+    }
+    if (allCompleted && specNow.specStatus === 'in_progress') {
+      writeSpecHop(
+        hopCtx,
+        specNow.id,
+        specNow.specStatus,
+        'awaiting_acceptance',
+        null,
+      )
+      specWrite = {
+        from: specNow.specStatus,
+        to: 'awaiting_acceptance',
+        note: null,
+        kind: 'chain',
+      }
+    } else if (
+      anyReverted &&
+      !allCompleted &&
+      specNow.specStatus === 'awaiting_acceptance'
+    ) {
+      writeSpecHop(
+        hopCtx,
+        specNow.id,
+        specNow.specStatus,
+        'in_progress',
+        'auto: goal reverted',
+      )
+      specWrite = {
+        from: specNow.specStatus,
+        to: 'in_progress',
+        note: 'auto: goal reverted',
+        kind: 'self-heal',
+      }
+    }
+    return writes
+  })
+  return { applied, specWrite }
+}
 
-  // ⑥ 提交后 emitDiag（推进/回退分事件留痕）
+/** ⑥ 提交后 emitDiag（推进/回退分事件留痕——提交后才产生，事务失败零出参零留痕）。 */
+function reportAdvances(
+  deps: GoalVerbDeps,
+  input: AdvanceGoalsInput,
+  applied: readonly AdvancedGoal[],
+  specWrite: SpecChainWrite | undefined,
+): void {
   for (const w of applied) {
     const reverted = w.decision === 'revert'
     emitDiagOrFallback(deps.onDiag, {
@@ -374,6 +351,49 @@ export async function advanceGoalsIfDue(
       ...(input.sessionId !== undefined ? { sessionId: input.sessionId } : {}),
     })
   }
+}
+
+/**
+ * 写点动词三段编排：读 spec/goals 现值 → 投影现算预筛（prefilterCandidates）→
+ * 单事务内重读现值逐 goal 判定 + 两写 + 链式收口/自愈（applyAdvances）→ 提交后
+ * emitDiag（reportAdvances）+ 返回推进清单。spec 不存在 = typed 拒绝（调用方
+ * querySpec 先行定位）。失败语义（复审 C1）：推进事务失败 → emitDiag warn 留痕、
+ * 动词返回 []——查询主体照常，幂等边沿下次触发自然重试，零补偿机制。
+ */
+export async function advanceGoalsIfDue(
+  deps: GoalVerbDeps,
+  input: AdvanceGoalsInput,
+): Promise<AdvancedGoal[]> {
+  const spec = deps.repos.specs.getBySlug(input.projectKey, input.specSlug)
+  if (spec === undefined) {
+    throw new SpecError(
+      'ERR_SPEC_NOT_FOUND',
+      `spec 不存在：${input.specSlug}`,
+      { slug: input.specSlug },
+    )
+  }
+  const candidates = await prefilterCandidates(deps, input, spec)
+  if (candidates.length === 0) return []
+
+  let applied: AdvancedGoal[] = []
+  let specWrite: SpecChainWrite | undefined
+  try {
+    ;({ applied, specWrite } = applyAdvances(deps, input, spec, candidates))
+  } catch (cause) {
+    // 失败语义（复审 C1）：查询主体照常——推进失败 emitDiag warn 留痕，幂等边沿下次重触发
+    const message = cause instanceof Error ? cause.message : String(cause)
+    emitDiagOrFallback(deps.onDiag, {
+      event: DIAG_EVENT_ADVANCED,
+      level: 'warn',
+      message: `Goal 推进事务失败（幂等边沿——下次触发自然重试，零补偿）：spec=${input.specSlug} ${message}`,
+      projectId: input.projectKey,
+      ...(input.sessionId !== undefined ? { sessionId: input.sessionId } : {}),
+    })
+    return []
+  }
+
+  if (applied.length === 0) return []
+  reportAdvances(deps, input, applied, specWrite)
   return applied
 }
 

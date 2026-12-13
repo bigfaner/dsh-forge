@@ -84,8 +84,12 @@ describe('human-only 机检（spec_status completed 写点单文件）', () => {
       join(hostDir, 'domain/specs/service.ts'),
       'utf8',
     )
+    const specWrite = readFileSync(
+      join(hostDir, 'domain/specs/spec-write.ts'),
+      'utf8',
+    )
     expect(service.includes('guardNotCompleted')).toBe(false)
-    expect(service.includes('assertSpecWritable')).toBe(true)
+    expect(specWrite.includes('assertSpecWritable')).toBe(true)
   })
 
   it('废弃路径零任务卡写：废弃调用链（transitionByKey / transition-spec 工具）零任务卡写点（spec-discard-and-delete）', () => {

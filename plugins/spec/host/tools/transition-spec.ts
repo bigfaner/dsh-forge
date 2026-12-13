@@ -57,7 +57,6 @@ import {
   REVIEW_DIMENSIONS,
   type StageNext,
   type StageQuestionOutcome,
-  type StageUnanswered,
 } from '../collab/stage-questions.js'
 import type { Session } from '@deepseek-ai/dsh-session'
 import type { AskUserQuestionAnswer } from '@deepseek-ai/dsh-user-questions'
