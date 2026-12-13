@@ -5,7 +5,6 @@
     "plugins/project/host/assembly/worktree-identity.ts": 1,
     "plugins/project/host/bugs/service.ts": 1,
     "plugins/project/host/db/migrations.ts": 1,
-    "plugins/project/host/index.ts": 1,
     "plugins/project/host/projects/register.ts": 1,
     "plugins/project/host/prompt/index.ts": 2,
     "plugins/project/host/tools/bug-tools.ts": 1,

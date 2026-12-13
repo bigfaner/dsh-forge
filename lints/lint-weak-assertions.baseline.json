@@ -34,7 +34,6 @@
     "plugins/project/host/bugs/service.test.ts": 2,
     "plugins/project/host/db/repositories.test.ts": 2,
     "plugins/project/host/dirs/anchors.cordis.test.ts": 1,
-    "plugins/project/host/index.be41552e-assembly.test.ts": 1,
     "plugins/project/host/index.default-assembly.test.ts": 4,
     "plugins/project/host/index.fix16b-assembly.test.ts": 3,
     "plugins/project/host/index.fix8-assembly.test.ts": 2,
@@ -127,6 +126,7 @@
     "tests/project/project-panel-hero-select/project-panel-hero-select.spec.ts": 2,
     "tests/structure/experts-face-alignment.test.ts": 1,
     "tests/structure/knowledge-plugin-migration.test.ts": 6,
-    "tests/structure/plugin-home-paths.test.ts": 1
+    "tests/structure/plugin-home-paths.test.ts": 1,
+    "plugins/project/host/index.project-resolution-assembly.test.ts": 1
   }
 }
