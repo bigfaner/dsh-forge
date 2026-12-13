@@ -69,7 +69,7 @@ import { readdir } from 'node:fs/promises'
 import type { Dirent } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, resolve } from 'node:path'
-import type { WorktreeRpcService } from '../worktrees/rpc-service.js'
+import type { WorktreeRpcService } from '../worktrees/service.js'
 
 /** 封存 follow 流重估间隔 ms（外部事实源——git/盘面无事件源，轮询收敛为快照推送） */
 export const SEAL_FOLLOW_INTERVAL_MS = 3_000

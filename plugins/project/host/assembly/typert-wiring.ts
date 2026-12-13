@@ -3,7 +3,7 @@
 import type { WorktreeServicePort } from '@dsh-forge/lib-api/ports'
 import type { DiagEventPayload } from '@dsh-forge/lib-diag'
 import { createSelfDeriveOf } from '../dirs/self-derive.js'
-import type { WorktreeRpcService } from '../worktrees/rpc-service.js'
+import type { WorktreeRpcService } from '../worktrees/service.js'
 import {
   registerForgeTypertRemotes,
   selfProbeOf,

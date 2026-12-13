@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import type { InvocationDescriptor } from '@deepseek-ai/dsh-typert-protocol'
-import { FORGE_REMOTE_CONTRIBUTION } from './remote.js'
+import { TYPERT_REMOTE as FORGE_REMOTE_CONTRIBUTION } from '../dist/typert.remote-client.js'
 
 const pkgRoot = fileURLToPath(new URL('..', import.meta.url))
 const pkg = JSON.parse(readFileSync(`${pkgRoot}package.json`, 'utf8')) as {

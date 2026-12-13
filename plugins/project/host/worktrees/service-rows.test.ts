@@ -19,7 +19,7 @@ import {
   createWorktreeRpcService,
   type WorktreeRowsFace,
   type WorkspaceRegistryFace,
-} from './rpc-service.js'
+} from './service.js'
 
 /** 真实 sqlite 库文件域库（tmp 落盘——非 :memory:，任务口径）。 */
 function fileDb(dir: string): DomainDb {

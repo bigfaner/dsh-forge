@@ -196,7 +196,7 @@ import {
 } from './official-seams.js'
 import { registerOverviewDockFace } from './overview-dock-face.js'
 import type { Context } from '@deepseek-ai/cordis'
-import { FORGE_REMOTE_CONTRIBUTION } from './remote.js'
+import { TYPERT_REMOTE as FORGE_REMOTE_CONTRIBUTION } from '../dist/typert.remote-client.js'
 import {
   FORGE_REMOTE_NAMESPACES,
   forgeFaceOf,

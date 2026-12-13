@@ -87,10 +87,8 @@ export type { ProjectResolutionPort } from '@dsh-forge/lib-api/ports'
 // forge:worktree/* 域本体（worktree-domain-migration 1.1——自 host ipc/worktree-rpc 核迁）
 export {
   createWorktreeRpcService,
-  defaultEnsureDirAcl,
   invalidateResolveCaches,
   WORKTREE_RPC_METHODS,
-  type AclRunner,
   type GitWorktreeServiceFace,
   type LiveSessionFace,
   type SessionControllerFace,
@@ -99,7 +97,8 @@ export {
   type WorkspaceRegistryFace,
   type WorktreeRowsFace,
   type WorktreeRpcService,
-} from './rpc-service.js'
+} from './service.js'
+export { defaultEnsureDirAcl, type AclRunner } from './git-client.js'
 export { interceptSessionSends } from './send-guard.js'
 // git worktree 读面缓存（按归一化项目根分键，TTL 惰性过期）——只出实际消费面：
 // service.ts / seal.ts 的读取消费、host/index.ts 的卸载出口、监听挂接入口与诊断类型。

@@ -14,7 +14,7 @@ import {
   type SessionPersistenceFace,
   type WorktreeRpcServiceWithSendGuardSeal,
   type WorkspaceRegistryFace,
-} from './rpc-service.js'
+} from './service.js'
 import { interceptSessionSends } from './send-guard.js'
 
 /**

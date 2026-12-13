@@ -20,7 +20,7 @@ import {
 import { attachWorkspaceStreamDiag } from '../projects/workspace-stream-diag.js'
 import { type SessionPersistenceFace } from '../worktrees/index.js'
 import { deleteWorktree } from '../worktrees/worktree-ops.js'
-import { invalidateResolveCaches } from '../worktrees/rpc-service.js'
+import { invalidateResolveCaches } from '../worktrees/service.js'
 import {
   rootServiceOf,
   type ProjectPluginCtx,

@@ -4,7 +4,7 @@
 // / send-guard.ts warn 参数兜底。
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import gitWorktreePlugin from './index.js'
-import { createWorktreeRpcService } from './rpc-service.js'
+import { createWorktreeRpcService } from './service.js'
 import { interceptSessionSends } from './send-guard.js'
 
 afterEach(() => {

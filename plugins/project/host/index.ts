@@ -303,6 +303,6 @@ export {
   WORKTREE_RPC_METHODS,
   invalidateResolveCaches,
   type WorktreeRpcService,
-} from './worktrees/rpc-service.js'
+} from './worktrees/service.js'
 
 export default projectPlugin

@@ -10,7 +10,7 @@ import {
   type WorkspaceRegistryFace,
   type WorktreeRowsFace,
 } from '../worktrees/index.js'
-import type { WorktreeRpcService } from '../worktrees/rpc-service.js'
+import type { WorktreeRpcService } from '../worktrees/service.js'
 import { WORKTREE_DIR_RELATIVE } from '../worktrees/service.js'
 import type { SeamDiag } from './seams.js'
 

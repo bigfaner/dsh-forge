@@ -33,12 +33,12 @@ import type { SessionHandle } from '@deepseek-ai/dsh-session-persistence'
 import { SessionSealedError } from './seal-guard.js'
 import {
   createWorktreeRpcService,
-  defaultEnsureDirAcl,
   invalidateResolveCaches,
   type LiveSessionFace,
   type SessionControllerFace,
   type SessionPersistenceFace,
-} from './rpc-service.js'
+} from './service.js'
+import { defaultEnsureDirAcl } from './git-client.js'
 import { interceptSessionSends } from './send-guard.js'
 import {
   closeAllWorktreeListWatchers,

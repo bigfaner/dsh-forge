@@ -27,7 +27,7 @@ import type {
   ProjectPatch,
   RegisterProjectInput,
 } from '@dsh-forge/lib-api/dto/project'
-import type { WorktreeRpcService } from '../worktrees/rpc-service.js'
+import type { WorktreeRpcService } from '../worktrees/service.js'
 import {
   ForgeBugsRemote,
   ForgeDirsRemote,
