@@ -337,7 +337,7 @@ export function sortBaseBranchOptions(
 export function pendingAheadBehindPaths(
   open: boolean,
   rows: readonly WorktreeRow[],
-  cache: ReadonlyMap<string, unknown>,
+  cache: ReadonlyMap<string, AheadBehind>,
 ): readonly string[] {
   if (!open) return []
   return rows

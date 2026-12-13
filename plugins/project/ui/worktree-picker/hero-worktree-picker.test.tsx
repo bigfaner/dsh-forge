@@ -19,8 +19,10 @@ import {
   FORGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY,
   FORGE_REMOTE_MOUNT_WAITERS_KEY,
   markForgeRemoteMountSettled,
+  type ForgeRemoteFace,
   type ForgeRpcClient,
 } from '../rpc.js'
+import { clientRpcFake } from './picker-rpc-fake.test.js'
 import { openAddProjectFlow } from '../add-project/flow-open.js'
 import type { ProjectSummary } from '@dsh-forge/lib-api/dto/project'
 
@@ -181,28 +183,33 @@ const project: ProjectSummary = {
 /** 时序替身：forgeProjects/list 首次 = 面缺席 throw（mount 前竞速窗口）；其后 = 单行 */
 function listAbsentThenOkRpc(): () => ForgeRpcClient {
   let calls = 0
-  return () =>
-    ({
-      projects: {
-        list: async () => {
-          calls++
-          if (calls === 1)
-            throw new Error(
-              '官方 forge remote 面缺席（forgeProjects.list）——通道不可用（诚实降级）',
-            )
-          return [project]
-        },
-      },
-      worktree: { list: async () => ({ worktrees: [] }) },
-    }) as unknown as ForgeRpcClient
+  return clientRpcFake({
+    projectsList: async () => {
+      calls++
+      if (calls === 1)
+        throw new Error(
+          '官方 forge remote 面缺席（forgeProjects.list）——通道不可用（诚实降级）',
+        )
+      return [project]
+    },
+  })
 }
 
 /** 页内 mount 锚清理（用例隔离——锚/waiters 是 globalThis 页内单例） */
 function resetMountAnchors(): void {
-  const scope = globalThis as Record<string, unknown>
+  const scope = globalThis as typeof globalThis & ForgeMountAnchors
   delete scope[FORGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY]
   delete scope[FORGE_REMOTE_FACE_ANCHOR_KEY]
   delete scope[FORGE_REMOTE_MOUNT_WAITERS_KEY]
+}
+
+interface ForgeMountAnchors {
+  [FORGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY]?: boolean
+  [FORGE_REMOTE_FACE_ANCHOR_KEY]?: {
+    readonly resolver: () => ForgeRemoteFace | undefined
+    readonly diag?: (line: string) => void
+  }
+  [FORGE_REMOTE_MOUNT_WAITERS_KEY]?: Set<() => void>
 }
 
 describe('ForgeHeroWorkspacePicker mount 等待重取（评审 L 粘滞降级收口——修前必红）', () => {
@@ -267,19 +274,16 @@ describe('ForgeHeroWorkspacePicker mount 等待重取（评审 L 粘滞降级收
     // closed 渲染（open=false）：:134-136 开弹层静默重拉 effect 不触发，落座后 list 二调
     // 即落座重取 effect（:141-150）触发的 silentRefresh——两条路径由此可区分。
     let calls = 0
-    const makeRpc = (() => ({
-      projects: {
-        list: async () => {
-          calls++
-          if (calls === 1)
-            throw new Error(
-              '官方 forge remote 面缺席（forgeProjects.list）——通道不可用（诚实降级）',
-            )
-          return [project]
-        },
+    const makeRpc = clientRpcFake({
+      projectsList: async () => {
+        calls++
+        if (calls === 1)
+          throw new Error(
+            '官方 forge remote 面缺席（forgeProjects.list）——通道不可用（诚实降级）',
+          )
+        return [project]
       },
-      worktree: { list: async () => ({ worktrees: [] }) },
-    })) as unknown as () => ForgeRpcClient
+    })
 
     const host = document.createElement('div')
     document.body.appendChild(host)

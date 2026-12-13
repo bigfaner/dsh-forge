@@ -8,6 +8,11 @@
 //   - 空集 + 账面已定 → 「添加」为唯一入口（官方 addIsTheOnlyEntry 语义对齐）。
 import type { ProjectSummary } from '@dsh-forge/lib-api/dto/project'
 
+export interface WorkspaceSnapshotRow {
+  readonly workspaceId?: string
+  readonly path?: string | number | boolean | null
+}
+
 /** 弹层项目行（id = workspaceId——owner 契约 selectedId/onPick 零变化走官方链；wsPath = 树 ws 判据源） */
 export interface HeroPickerRow {
   readonly id: string
@@ -69,13 +74,12 @@ function normRootPath(value: string): string {
  * 回落首项目兜底）；undefined = id 不在快照（判据数据缺席，调用方走各自现状分支）。
  */
 function workspaceRowPathOf(
-  items: readonly unknown[],
+  items: readonly WorkspaceSnapshotRow[],
   selectedId: string,
 ): string | null | undefined {
   for (const row of items) {
-    if (typeof row !== 'object' || row === null) continue
-    if ((row as { workspaceId?: unknown }).workspaceId !== selectedId) continue
-    const path = (row as { path?: unknown }).path
+    if (row.workspaceId !== selectedId) continue
+    const path = row.path
     return typeof path === 'string' && path !== '' ? path : null
   }
   return undefined
@@ -93,7 +97,7 @@ function workspaceRowPathOf(
 export function heroDefaultPickId(
   rows: readonly HeroPickerRow[],
   selectedId: string | undefined,
-  workspaceRows?: readonly unknown[],
+  workspaceRows?: readonly WorkspaceSnapshotRow[],
 ): string | undefined {
   if (selectedProjectOf(rows, selectedId) !== undefined) return undefined
   if (selectedId !== undefined && workspaceRows !== undefined) {
@@ -119,15 +123,12 @@ export function heroDefaultPickId(
  * （未注册/已删工作区）= 永不盲拾取，fail-soft 回「选择工作区」现状（拾取闩口径不变）。
  */
 export function heroDefaultPickReady(
-  items: readonly { readonly workspaceId?: unknown }[] | null | undefined,
+  items: readonly WorkspaceSnapshotRow[] | null | undefined,
   defaultPickId: string | undefined,
 ): string | undefined {
   if (defaultPickId === undefined) return undefined
   if (items === null || items === undefined) return undefined
-  const present = items.some(
-    (row) =>
-      typeof row?.workspaceId === 'string' && row.workspaceId === defaultPickId,
-  )
+  const present = items.some((row) => row.workspaceId === defaultPickId)
   return present ? defaultPickId : undefined
 }
 
@@ -163,7 +164,7 @@ export function selectedProjectRootStrictOf(
 export function selectedProjectRootOf(
   projects: readonly ProjectSummary[],
   selectedId: string | undefined,
-  workspaceRows?: readonly unknown[],
+  workspaceRows?: readonly WorkspaceSnapshotRow[],
 ): string | null {
   const strict = selectedProjectRootStrictOf(projects, selectedId)
   if (strict !== null) return strict

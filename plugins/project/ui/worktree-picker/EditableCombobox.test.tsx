@@ -3,14 +3,17 @@
 // 纯函数面直测（无 jsdom——仓内惯例同 apps/web AddProjectFlow.test 头注口径）。
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { EditableCombobox } from './EditableCombobox.js'
+import {
+  EditableCombobox,
+  type EditableComboboxProps,
+} from './EditableCombobox.js'
 
 const OPTIONS = [
   { id: 'wt-a', label: 'wt-a' },
   { id: 'wt-b', label: 'wt-b' },
 ]
 
-const render = (over: Record<string, unknown> = {}): string =>
+const render = (over: Partial<EditableComboboxProps> = {}): string =>
   renderToStaticMarkup(
     <EditableCombobox
       value="wt-a"

@@ -10,6 +10,7 @@ import {
   anchorDefaultWorktreePath,
   createFollowup,
 } from './picker.js'
+import { facesRpcFake } from './picker-rpc-fake.test.js'
 import { ForgeSessionWorktreeChip } from '../session-badge/chip.js'
 import { ForgeWorktreeSealOverlay } from '../session-badge/seal-notice.js'
 import {
@@ -17,11 +18,11 @@ import {
   isWorktreeSwitchPending,
 } from '../state/worktree-switch-gate.js'
 
-/** rpc 替身（worktree 面按用例给值；其余族不被触达） */
+/** rpc 替身（worktree 面按用例给值；其余族 typed 未触达桩——facesRpcFake 底座） */
 function fakeRpc(
   worktree: Partial<WorktreeFacesRpc['worktree']>,
 ): () => WorktreeFacesRpc {
-  return () => ({ worktree }) as unknown as WorktreeFacesRpc
+  return facesRpcFake({ worktree })
 }
 
 describe('零注入路径（SSR 同步判读——能力位条件渲染）', () => {

@@ -55,6 +55,9 @@ import {
   heroPickerPlan,
   selectedProjectOf,
   selectedProjectRootOf,
+  type HeroPickerPlan,
+  type HeroPickerRow,
+  type WorkspaceSnapshotRow,
 } from './hero-picker-model.js'
 
 /** 「添加项目…」行 id（菜单内保留字——项目行 id 恒为 dsh workspace uuid，无碰撞面） */
@@ -82,6 +85,97 @@ export interface ForgeHeroWorkspacePickerProps {
   readonly openWorkspace?: OpenWorkspaceFace
   /** RPC 构造器（测试替身注入；缺省 Typert 真身） */
   readonly makeRpc?: RpcClientFactory
+}
+
+/**
+ * bug 2ba146d8 默认拾取（hero 默认选中第一个活跃项目）：选中态缺席/未命中行集 → 经官方
+ * owner onPick 链拾取首行。per 候选 id 一次性尝试闩（防重试循环）；bug d353536f 在场门：
+ * 官方 workspaces 快照含目标 id 才放行（基线未就位盲拾取 = connectWorkspace 查空快照抛
+ * unknown workspace）；bug 9eb9d6cb：selectedId 合法指向树 workspace（永不命中项目行）时零拾取。
+ */
+function useDefaultPick(
+  rows: readonly HeroPickerRow[],
+  selectedId: string | undefined,
+  workspaceRows: readonly WorkspaceSnapshotRow[] | undefined,
+  onPick: (workspaceId: string) => void,
+): void {
+  const defaultPickId = heroDefaultPickId(rows, selectedId, workspaceRows)
+  const defaultPick = heroDefaultPickReady(workspaceRows, defaultPickId)
+  const attemptedDefaultRef = useRef<ReadonlySet<string>>(new Set())
+  useEffect(() => {
+    if (defaultPick === undefined) return
+    if (attemptedDefaultRef.current.has(defaultPick)) return
+    attemptedDefaultRef.current = new Set(attemptedDefaultRef.current).add(
+      defaultPick,
+    )
+    onPick(defaultPick)
+  }, [defaultPick, onPick])
+}
+
+/**
+ * bug d353536f 同因面：官方基线未就位时点选同样盲打官方链（connectWorkspace 查空快照
+ * 必抛 unknown workspace）——目标不在官方快照 = 挂起待基线，就位后由效应补拾取
+ * （与默认拾取同门同源 heroDefaultPickReady；真不在场 = 挂起不消，不盲打官方链）。
+ */
+function usePendingPick(
+  workspaceRows: readonly WorkspaceSnapshotRow[] | undefined,
+  onPick: (workspaceId: string) => void,
+): (pendingId: string | undefined) => void {
+  const [pendingPickId, setPendingPickId] = useState<string | undefined>(
+    undefined,
+  )
+  const pendingReadyPick = heroDefaultPickReady(workspaceRows, pendingPickId)
+  useEffect(() => {
+    if (pendingReadyPick === undefined) return
+    setPendingPickId(undefined)
+    onPick(pendingReadyPick)
+  }, [pendingReadyPick, onPick])
+  return setPendingPickId
+}
+
+function useAddProjectEntry(
+  onClose: () => void,
+  open: boolean,
+  addOnly: boolean,
+): () => void {
+  // 「添加项目…」打开（官方 openDirectoryFlow 同形：先 onClose 归还 owner 态，再开产品流）
+  const openAdd = useCallback(() => {
+    onClose()
+    openAddProjectFlow()
+  }, [onClose])
+  // 空集直达（官方 addIsTheOnlyEntry 效应同构：open 且唯一入口 → 直接开产品注册流，弹层不呈现）
+  useEffect(() => {
+    if (open && addOnly) openAdd()
+  }, [open, addOnly, openAdd])
+  return openAdd
+}
+
+/** 弹层行集（项目行 + 「添加项目…」行——pinAdd 时添加行入 footer） */
+function pickerItemsWithAddEntry(plan: HeroPickerPlan): {
+  readonly items: readonly {
+    readonly id: string
+    readonly label: string
+    readonly icon: ReactNode
+  }[]
+  readonly addEntry: {
+    readonly id: string
+    readonly label: string
+    readonly icon: ReactNode
+  }
+} {
+  const addEntry = {
+    id: ADD_PROJECT,
+    label: ADD_LABEL,
+    icon: <IconPlusOutlineRegular size={16} />,
+  }
+  const items = plan.pinAdd
+    ? plan.rows.map((row) => ({
+        id: row.id,
+        label: row.name,
+        icon: <IconFolderCloseRegular size={16} />,
+      }))
+    : [addEntry]
+  return { items, addEntry }
 }
 
 /**
@@ -131,42 +225,8 @@ export function ForgeHeroWorkspacePicker({
   )
   const selectedRow = selectedProjectOf(plan.rows, selectedId)
 
-  // bug 2ba146d8 默认拾取（hero 默认选中第一个活跃项目）：选中态缺席/未命中行集（归档
-  // 会话回 hero、冷启、绑定已归档项目）→ 经官方 owner onPick 链拾取首行（与用户点选同行
-  // 同语义——selectWorkspace 零改契约）。行集未定（loading）不拾取；per 候选 id 一次性
-  // 尝试闩（pick 被官方拒时 pending 回滚、selectedId 不变——闩防重试循环，fail-soft 回
-  // 「选择工作区」现状）。bug d353536f 在场门：官方 workspaces 快照含目标 id 才放行——
-  // 基线未就位盲拾取 = 官方 connectWorkspace 查空快照抛 unknown workspace；快照就位经
-  // 锚重渲染补拾取（heroDefaultPickReady 纯函数单源）。
-  // bug 9eb9d6cb：默认拾取判据带官方 workspace 行——selectedId 指向树 workspace（A2 合法
-  // 选中，永不命中项目行）时零拾取，防 1~3s 锚刷新后 onPick(主项目) 弹回 hero。
-  const defaultPickId = heroDefaultPickId(
-    plan.rows,
-    selectedId,
-    workspacesSnap?.items,
-  )
-  const defaultPick = heroDefaultPickReady(workspacesSnap?.items, defaultPickId)
-  const attemptedDefaultRef = useRef<ReadonlySet<string>>(new Set())
-  useEffect(() => {
-    if (defaultPick === undefined) return
-    if (attemptedDefaultRef.current.has(defaultPick)) return
-    attemptedDefaultRef.current = new Set(attemptedDefaultRef.current).add(
-      defaultPick,
-    )
-    onPick(defaultPick)
-  }, [defaultPick, onPick])
-
-  // 「添加项目…」打开（官方 openDirectoryFlow 同形：先 onClose 归还 owner 态，再开产品流）
-  const openAdd = useCallback(() => {
-    onClose()
-    openAddProjectFlow()
-  }, [onClose])
-
-  // 空集直达（官方 addIsTheOnlyEntry 效应同构：open 且唯一入口 → 直接开产品注册流，弹层不呈现）
-  const addOnly = plan.addIsTheOnlyEntry
-  useEffect(() => {
-    if (open && addOnly) openAdd()
-  }, [open, addOnly, openAdd])
+  useDefaultPick(plan.rows, selectedId, workspacesSnap?.items, onPick)
+  const openAdd = useAddProjectEntry(onClose, open, plan.addIsTheOnlyEntry)
 
   // 开弹层即静默重拉（应用侧行删除/归档不触发 workspace 快照锚——open 边沿兜住陈旧行集；
   // 静默 = 保留现行相位不闪骨架）
@@ -193,24 +253,9 @@ export function ForgeHeroWorkspacePicker({
   const selectedProjectRoot = selectedProjectRootOf(
     projects,
     selectedId,
-    workspacesSnap?.items as readonly unknown[] | undefined,
-  )
-
-  // bug d353536f 同因面：官方基线未就位时点选同样盲打官方链（connectWorkspace 查空快照
-  // 必抛 unknown workspace）——目标不在官方快照 = 挂起待基线，就位后由效应补拾取
-  // （与默认拾取同门同源 heroDefaultPickReady；真不在场 = 挂起不消，不盲打官方链）。
-  const [pendingPickId, setPendingPickId] = useState<string | undefined>(
-    undefined,
-  )
-  const pendingReadyPick = heroDefaultPickReady(
     workspacesSnap?.items,
-    pendingPickId,
   )
-  useEffect(() => {
-    if (pendingReadyPick === undefined) return
-    setPendingPickId(undefined)
-    onPick(pendingReadyPick)
-  }, [pendingReadyPick, onPick])
+  const setPendingPickId = usePendingPick(workspacesSnap?.items, onPick)
 
   const onSelect = useCallback(
     (id: string) => {
@@ -224,21 +269,10 @@ export function ForgeHeroWorkspacePicker({
       }
       onPick(id)
     },
-    [openAdd, onPick, workspacesSnap],
+    [openAdd, onPick, workspacesSnap, setPendingPickId],
   )
 
-  const addEntry = {
-    id: ADD_PROJECT,
-    label: ADD_LABEL,
-    icon: <IconPlusOutlineRegular size={16} />,
-  }
-  const items = plan.pinAdd
-    ? plan.rows.map((row) => ({
-        id: row.id,
-        label: row.name,
-        icon: <IconFolderCloseRegular size={16} />,
-      }))
-    : [addEntry]
+  const { items, addEntry } = pickerItemsWithAddEntry(plan)
 
   return (
     <>

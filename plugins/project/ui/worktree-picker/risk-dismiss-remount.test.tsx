@@ -11,12 +11,17 @@ import { act } from 'react'
 import type { WorktreeFacesRpc } from '../rpc.js'
 import {
   installWorktreePrefsFace,
-  type ConfigFormMirror,
+  type PrefsSectionValue,
+  type WorktreePrefsForm,
 } from '../settings-section/index.js'
 import { ForgeHeroWorktreeMount } from './picker.js'
+import {
+  facesRpcFake,
+  installOpenWorkspaceFace,
+  clearOpenWorkspaceFace,
+} from './picker-rpc-fake.test.js'
 import { riskDismissedMemoryOf, riskDismissedMemorySync } from './model.js'
 
-const OPEN_KEY = '__dshForgeOpenWorkspace'
 const MAIN = 'C:/repo'
 const WT_A = 'C:/repo/.forge/worktrees/wt-a'
 const WT_B = 'C:/repo/.forge/worktrees/wt-b'
@@ -29,6 +34,8 @@ const ROWS = [
     workspaceId: 'ws-main',
     isMain: true,
     present: true,
+    detached: false,
+    bare: false,
   },
   {
     path: WT_A,
@@ -37,6 +44,8 @@ const ROWS = [
     workspaceId: 'ws-a',
     isMain: false,
     present: true,
+    detached: false,
+    bare: false,
   },
   {
     path: WT_B,
@@ -45,14 +54,19 @@ const ROWS = [
     workspaceId: 'ws-b',
     isMain: false,
     present: true,
+    detached: false,
+    bare: false,
   },
 ]
 
-/** configForms mirror 替身（官方 ConfigFormMirror 同型——worktree.crossBranchRiskDismissed 位） */
+/** configForms mirror 替身（WorktreePrefsForm 同型——worktree.crossBranchRiskDismissed 位写透 pin） */
 function configFormsMirror(
-  setCalls: unknown[],
-  readValue: unknown,
-): ConfigFormMirror {
+  setCalls: {
+    readonly field: string
+    readonly next: PrefsSectionValue[string]
+  }[],
+  readValue: PrefsSectionValue,
+): WorktreePrefsForm {
   let value = readValue
   const listeners = new Set<() => void>()
   return {
@@ -66,9 +80,9 @@ function configFormsMirror(
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
-    set: async (field: string, next: unknown) => {
+    set: async (field: string, next: PrefsSectionValue[string]) => {
       setCalls.push({ field, next })
-      value = { ...(value as Record<string, unknown>), [field]: next }
+      value = { ...value, [field]: next }
       for (const listener of listeners) listener()
       return true
     },
@@ -78,40 +92,39 @@ function configFormsMirror(
 
 /** rpc 替身：configForms face 恒 ready（写透 = mirror.set——竞态窗语义由重挂时点读承担） */
 function dismissRpc(
-  setCalls: unknown[],
-  readValue: unknown = {},
+  setCalls: {
+    readonly field: string
+    readonly next: PrefsSectionValue[string]
+  }[],
+  readValue: PrefsSectionValue = {},
 ): () => WorktreeFacesRpc {
   const mirror = configFormsMirror(setCalls, readValue)
   installWorktreePrefsFace(() => ({
     get: (ns: string) => (ns === 'project' ? mirror : undefined),
   }))
-  return () =>
-    ({
-      projects: { list: async () => [] },
-      worktree: {
-        list: async () => ({
-          isGit: true,
-          worktreeDir: 'C:/repo/.forge/worktrees',
-          entries: ROWS,
-        }),
-        selected: async () => ({}),
-        select: async () => ({}),
-        branches: async () => ({ defaultBranch: 'main', branches: ['main'] }),
-        ensureWorkspace: async () => ({ workspaceId: 'ws-x' }),
-        aheadBehind: async () => ({}),
-      },
-    }) as unknown as WorktreeFacesRpc
+  return facesRpcFake({
+    worktree: {
+      list: async () => ({
+        isGit: true,
+        worktreeDir: 'C:/repo/.forge/worktrees',
+        entries: ROWS,
+      }),
+      selected: async () => ({}),
+      select: async () => ({ ok: true }),
+      branches: async () => ({ defaultBranch: 'main', branches: ['main'] }),
+      ensureWorkspace: async () => ({ workspaceId: 'ws-x' }),
+      aheadBehind: async () => ({ counts: null }),
+    },
+  })
 }
 
 async function mountHero(
   rpc: () => WorktreeFacesRpc,
   opened: string[],
 ): Promise<{ host: HTMLElement; root: ReturnType<typeof createRoot> }> {
-  ;(globalThis as unknown as Record<string, unknown>)[OPEN_KEY] = (
-    workspaceId: string,
-  ): void => {
+  installOpenWorkspaceFace((workspaceId: string): void => {
     opened.push(workspaceId)
-  }
+  })
   const host = document.createElement('div')
   document.body.appendChild(host)
   const root = createRoot(host)
@@ -177,13 +190,16 @@ async function checkDismissAndConfirm(): Promise<void> {
 describe('bug e2a10cd4：「不再提示」跨重挂保持（重挂后换跨分支目标零重弹）', () => {
   afterEach(() => {
     document.body.replaceChildren()
-    delete (globalThis as unknown as Record<string, unknown>)[OPEN_KEY]
+    clearOpenWorkspaceFace()
     riskDismissedMemorySync(false) // 用例隔离：模块级记忆回基线
     installWorktreePrefsFace(() => undefined)
   })
 
   it('确认「不再提示」后重挂（configForms 写透竞态窗）→ 点选另一跨分支行零弹框、直通选中', async () => {
-    const setCalls: unknown[] = []
+    const setCalls: {
+      readonly field: string
+      readonly next: PrefsSectionValue[string]
+    }[] = []
     const openedFirst: string[] = []
     const first = await mountHero(dismissRpc(setCalls), openedFirst)
     // ① 点选 wt-a（feat/a ≠ main）→ 确认框；勾「不再提示」确认 → 闩锁 + openWorkspace

@@ -25,6 +25,7 @@ import {
   isDeleteBlocked,
   isWorktreeNameFollowing,
   sortBaseBranchOptions,
+  type CreateConflict,
 } from './model.js'
 
 const FORM: CreateWorktreeFormValue = initialCreateForm('main', [
@@ -34,13 +35,13 @@ const FORM: CreateWorktreeFormValue = initialCreateForm('main', [
 
 const renderFields = (
   over: Partial<CreateWorktreeFormValue> = {},
-  conflicts: readonly string[] = [],
+  conflicts: readonly CreateConflict[] = [],
 ): string =>
   renderToStaticMarkup(
     <CreateWorktreeFields
       value={{ ...FORM, ...over }}
       branches={['main', 'feat/a', 'release/1.0']}
-      conflicts={conflicts as never}
+      conflicts={conflicts}
       worktreeDir="Z:/proj/.forge/worktrees"
       onChange={() => {}}
     />,

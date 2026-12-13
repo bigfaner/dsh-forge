@@ -19,9 +19,12 @@ import { act } from 'react'
 import { isWorktreeSwitchPending } from '../state/worktree-switch-gate.js'
 import type { WorktreeFacesRpc } from '../rpc.js'
 import { ForgeHeroWorktreeMount } from './picker.js'
-
-const OPEN_KEY = '__dshForgeOpenWorkspace'
-const ANCHOR_KEY = '__dshForgeSelectedTree'
+import {
+  facesRpcFake,
+  installOpenWorkspaceFace,
+  clearOpenWorkspaceFace,
+  selectedTreeAnchor,
+} from './picker-rpc-fake.test.js'
 
 const ROOT = 'C:/repo'
 const MAIN = 'C:/repo'
@@ -34,6 +37,8 @@ interface ListEntry {
   readonly workspaceId?: string
   readonly isMain: boolean
   readonly present: boolean
+  readonly detached: boolean
+  readonly bare: boolean
 }
 
 /** 行集工厂（同支行——零风险确认直通） */
@@ -47,6 +52,8 @@ function rowsOf(opts: {
     worktreeName: 'wt-same',
     isMain: false,
     present: opts.wtPresent ?? true,
+    detached: false,
+    bare: false,
     ...(opts.wtWorkspaceId !== undefined
       ? { workspaceId: opts.wtWorkspaceId }
       : {}),
@@ -59,6 +66,8 @@ function rowsOf(opts: {
       workspaceId: 'ws-main',
       isMain: true,
       present: true,
+      detached: false,
+      bare: false,
     },
     wt,
   ]
@@ -78,41 +87,30 @@ function makeRpcFactory(
   listEntriesRef: { current: ListEntry[] },
   opts: { readonly ensureId?: string; readonly probe?: Probe } = {},
 ): () => WorktreeFacesRpc {
-  return () =>
-    ({
-      projects: { list: async () => [] },
-      settings: { get: async () => ({}), set: async () => undefined },
-      worktree: {
-        list: async () => ({
-          isGit: true,
-          worktreeDir: 'C:/repo/.forge/worktrees',
-          entries: listEntriesRef.current,
-        }),
-        selected: async () => ({}),
-        select: async (payload: SelectCall) => {
-          opts.probe?.selectCalls.push(payload)
-          return {}
-        },
-        branches: async () => ({ defaultBranch: 'main', branches: ['main'] }),
-        ensureWorkspace: async (payload: {
-          projectRoot: string
-          path: string
-        }) => {
-          void payload
-          return { workspaceId: opts.ensureId ?? '' }
-        },
-        aheadBehind: async () => ({}),
+  return facesRpcFake({
+    worktree: {
+      list: async () => ({
+        isGit: true,
+        worktreeDir: 'C:/repo/.forge/worktrees',
+        entries: listEntriesRef.current,
+      }),
+      selected: async () => ({}),
+      select: async (payload) => {
+        opts.probe?.selectCalls.push(payload)
+        return { ok: true }
       },
-    }) as unknown as WorktreeFacesRpc
+      branches: async () => ({ defaultBranch: 'main', branches: ['main'] }),
+      ensureWorkspace: async () => ({ workspaceId: opts.ensureId ?? '' }),
+      aheadBehind: async () => ({ counts: null }),
+    },
+  })
 }
 
 function openFaceOf(): string[] {
   const opened: string[] = []
-  ;(globalThis as unknown as Record<string, unknown>)[OPEN_KEY] = (
-    workspaceId: string,
-  ): void => {
+  installOpenWorkspaceFace((workspaceId: string): void => {
     opened.push(workspaceId)
-  }
+  })
   return opened
 }
 
@@ -171,8 +169,8 @@ async function clickRow(): Promise<void> {
   })
 }
 
-function anchorOf(): unknown {
-  return (globalThis as unknown as Record<string, unknown>)[ANCHOR_KEY]
+function anchorOf(): string | undefined {
+  return selectedTreeAnchor()
 }
 
 // ───────────────── ① 点选切换（选中态 + openWorkspace 调用）─────────────────
@@ -180,7 +178,7 @@ function anchorOf(): unknown {
 describe('链① 点选切换', () => {
   afterEach(() => {
     document.body.replaceChildren()
-    delete (globalThis as unknown as Record<string, unknown>)[OPEN_KEY]
+    clearOpenWorkspaceFace()
   })
 
   it('点选同支行 → 选中态落定（锚回填 + chip 回填）且 openWorkspace 以行 workspaceId 调用', async () => {
@@ -204,21 +202,19 @@ describe('链① 点选切换', () => {
 describe('链② 切换闸（bug 267dcac1 composer 禁输窗口）', () => {
   afterEach(() => {
     document.body.replaceChildren()
-    delete (globalThis as unknown as Record<string, unknown>)[OPEN_KEY]
+    clearOpenWorkspaceFace()
   })
 
   it('点选 → openWorkspace 未敛棋期间闸 pending；敛棋后闸归零', async () => {
     const ref = { current: rowsOf({ wtWorkspaceId: 'ws-wt' }) }
     const opened: string[] = []
     let release: (() => void) | undefined
-    ;(globalThis as unknown as Record<string, unknown>)[OPEN_KEY] = (
-      workspaceId: string,
-    ): Promise<void> => {
+    installOpenWorkspaceFace((workspaceId: string): Promise<void> => {
       opened.push(workspaceId)
       return new Promise<void>((resolve) => {
         release = resolve
       })
-    }
+    })
     expect(isWorktreeSwitchPending(), '空闲态闸不置位').toBe(false)
     await mount(makeRpcFactory(ref))
     await clickRow()
@@ -243,7 +239,7 @@ describe('链② 切换闸（bug 267dcac1 composer 禁输窗口）', () => {
 describe('链③ 懒物化（bug 9d2b7e6a——行 workspaceId 缺席）', () => {
   afterEach(() => {
     document.body.replaceChildren()
-    delete (globalThis as unknown as Record<string, unknown>)[OPEN_KEY]
+    clearOpenWorkspaceFace()
   })
 
   it('点选无 workspaceId 的行 → ensureWorkspace({projectRoot,path}) find-or-create 后以 ensured id 开', async () => {
@@ -264,7 +260,7 @@ describe('链③ 懒物化（bug 9d2b7e6a——行 workspaceId 缺席）', () =>
 describe('链④ 陈旧自愈（bug 4a30b193 UI 面）', () => {
   afterEach(() => {
     document.body.replaceChildren()
-    delete (globalThis as unknown as Record<string, unknown>)[OPEN_KEY]
+    clearOpenWorkspaceFace()
   })
 
   it('选中行盘上消失（present=false）→ 选中清回主行（openWorkspace 主行 + select 推送）+ notice 呈现', async () => {

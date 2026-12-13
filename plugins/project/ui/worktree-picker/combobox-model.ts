@@ -63,16 +63,18 @@ export function commitOption(
   return options[index]?.id ?? null
 }
 
+/** 失焦相关目标切片（DOM EventTarget 鸭型——closest 命中判据；非元素输入 = 关） */
+export type MenuBlurTarget =
+  | { readonly closest?: (selector: string) => MenuBlurTarget | null }
+  | string
+  | null
+
 /**
  * 失焦守卫：blur 相关目标落在浮层内（role=menu 子树取焦——浮层行点击先取焦后触发
  * onSelect）= 不关；外部取焦或无目标（点击非取焦区/窗口失焦）= 关。
- * relatedTarget 为跨环境 unknown——按「有 closest 方法且命中」鸭型判定，Node 侧可测。
  */
-export function isMenuFocusTarget(target: unknown): boolean {
-  if (target === null || typeof target !== 'object') return false
-  const candidate = target as { closest?: (selector: string) => unknown }
-  return (
-    typeof candidate.closest === 'function' &&
-    candidate.closest('[role="menu"]') !== null
-  )
+export function isMenuFocusTarget(target: MenuBlurTarget): boolean {
+  if (typeof target !== 'object' || target === null) return false
+  if (typeof target.closest !== 'function') return false
+  return target.closest('[role="menu"]') !== null
 }

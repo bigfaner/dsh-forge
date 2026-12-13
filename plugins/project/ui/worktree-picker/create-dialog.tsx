@@ -208,6 +208,291 @@ function ConflictWarning({
   )
 }
 
+function slugOptionLabel(candidate: SlugCandidate): ReactNode {
+  return (
+    <span
+      style={{
+        ...mono,
+        fontSize: 13,
+        display: 'flex',
+        alignItems: 'baseline',
+        gap: 6,
+      }}
+    >
+      <span>{candidate.slug}</span>
+      {candidate.done ? <span style={fieldOpt}>　已完成</span> : null}
+      {/* 分组标签（2.18）：右侧小一号弱化色——fontSize 12 + label-tertiary
+          （hero-workspace-picker/delete-dialog 次级灰字同令牌先例，零 opacity 裸值） */}
+      {candidate.group !== undefined ? (
+        <span
+          data-dswt-slug-group={candidate.group}
+          style={{
+            marginLeft: 'auto',
+            fontSize: 12,
+            color: 'var(--dsw-alias-label-tertiary)',
+          }}
+        >
+          {candidate.group}
+        </span>
+      ) : null}
+    </span>
+  )
+}
+
+function renderBaseBranchField(deps: {
+  readonly form: CreateWorktreeFormValue
+  readonly baseItems: readonly BranchComboboxSlotOption[]
+  readonly baseQuery: string | null
+  readonly setBaseQuery: (query: string | null) => void
+  readonly onChange: (value: CreateWorktreeFormValue) => void
+}): ReactNode {
+  const { form, baseItems, baseQuery, setBaseQuery, onChange } = deps
+  return (
+    <div data-dswt-field-base="" style={{ marginBottom: 14 }}>
+      <div style={fieldLabel}>
+        基准分支 <span style={fieldOpt}>（新分支的起点）</span>
+      </div>
+      {/* 与分支行同款可输入过滤组合框：未键入前候选全量（预填默认值不当过滤词），
+         键入即子串过滤；↑↓ 选择 / Enter 回填 / Esc·失焦·外点关闭 */}
+      <EditableCombobox
+        value={form.baseBranch}
+        selectOnFocus
+        inputData={{ 'data-dswt-base-input': '' }}
+        inputStyle={inputStyle}
+        inputWrapClassName="dswt-field-control"
+        listClassName="dswt-base-branch-menu"
+        options={baseItems}
+        onFilter={(query) =>
+          baseQuery === null
+            ? baseItems
+            : defaultFilterOptions(baseItems, query)
+        }
+        onChange={(value) => {
+          setBaseQuery(
+            baseItems.some((item) => item.id === value) ? null : value,
+          )
+          onChange({ ...form, baseBranch: value })
+        }}
+      />
+    </div>
+  )
+}
+
+function renderBranchField(deps: {
+  readonly form: CreateWorktreeFormValue
+  readonly slugItems: readonly BranchComboboxSlotOption[]
+  readonly filterItems: (query: string) => readonly BranchComboboxSlotOption[]
+  readonly changeBranch: (branch: string) => void
+  readonly conflicts: readonly CreateConflict[]
+  readonly onChange: (value: CreateWorktreeFormValue) => void
+  readonly BranchCombobox?: BranchComboboxSlot
+}): ReactNode {
+  const {
+    form,
+    slugItems,
+    filterItems,
+    changeBranch,
+    conflicts,
+    onChange,
+    BranchCombobox,
+  } = deps
+  return (
+    <div data-dswt-field-branch="" style={{ marginBottom: 14 }}>
+      <div style={fieldLabel}>分支</div>
+      {BranchCombobox !== undefined ? (
+        // 合并形态：单一可输入过滤组合框（↑↓ 选择 / Enter 回填 / Esc·失焦·外点关闭）
+        <div style={fieldStretch}>
+          <BranchCombobox
+            value={form.branch}
+            onChange={changeBranch}
+            options={slugItems}
+            onFilter={filterItems}
+            placeholder="feat/my-branch"
+          />
+        </div>
+      ) : (
+        // 分离实现（缺省保留）：输入行 = Input（手写）+ 触发器（候选清单）——官方 Menu 锚定
+        <div style={fieldStretch}>
+          <Menu
+            open={form.branchOpen}
+            anchor={
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  width: '100%',
+                }}
+              >
+                <div style={{ flex: 1 }}>
+                  <Input
+                    data-dswt-branch-input=""
+                    value={form.branch}
+                    onChange={(event: React.ChangeEvent<HTMLInputElement>) => {
+                      changeBranch(event.currentTarget.value)
+                    }}
+                    style={inputStyle}
+                    placeholder="feat/my-branch"
+                  />
+                </div>
+                <button
+                  type="button"
+                  data-dswt-branch-trigger=""
+                  aria-label="slug 候选"
+                  onClick={() => {
+                    onChange({ ...form, branchOpen: !form.branchOpen })
+                  }}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    width: 34,
+                    height: 34,
+                    flexShrink: 0,
+                    border: '0.5px solid var(--dsw-alias-border-l2)',
+                    borderRadius: 8,
+                    background: 'var(--dsw-alias-bg-layer-1)',
+                    color: 'var(--dsw-alias-label-tertiary)',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <IconChevronDownOutlineRegular size={14} />
+                </button>
+              </div>
+            }
+            items={filterItems(form.branch)}
+            onSelect={(id) => {
+              changeBranch(id)
+              onChange({ ...form, branchOpen: false })
+            }}
+            onClose={() => {
+              onChange({ ...form, branchOpen: false })
+            }}
+            listClassName="dswt-branch-slug-menu"
+          />
+        </div>
+      )}
+      {conflicts.includes('branch-exists') && (
+        <ConflictWarning kind="branch" name={form.branch.trim()} />
+      )}
+    </div>
+  )
+}
+
+function renderWorktreeField(deps: {
+  readonly form: CreateWorktreeFormValue
+  readonly worktreeName: string
+  readonly previewPath: string
+  readonly pathDirectory: string
+  readonly pathName: string
+  readonly conflicts: readonly CreateConflict[]
+  readonly onChange: (value: CreateWorktreeFormValue) => void
+}): ReactNode {
+  const {
+    form,
+    worktreeName,
+    previewPath,
+    pathDirectory,
+    pathName,
+    conflicts,
+    onChange,
+  } = deps
+  return (
+    <div data-dswt-field-worktree="">
+      <div style={fieldLabel}>
+        worktree <span style={fieldOpt}>（默认与分支同名，可改）</span>
+      </div>
+      <div style={fieldStretch}>
+        <Input
+          data-dswt-worktree-input=""
+          value={worktreeName}
+          onChange={(event: React.ChangeEvent<HTMLInputElement>) => {
+            onChange({
+              ...form,
+              worktreeName: event.currentTarget.value,
+              worktreeTouched: true,
+            })
+          }}
+          style={inputStyle}
+        />
+      </div>
+      {/* 路径呈现对齐官方 PathLabel 规格：目录段弱化/尾段主色、单行 overflow 裁剪、
+          flex-end 保尾段（文件名）可见——无左缘 mask 渐隐段（1.21 可见段全对比）；
+          悬浮全文 = 官方 Tooltip（portal 逃逸弹窗裁剪/层叠，形态/令牌/时序与系统一致；
+          PathLabel 内建原生 title 灰盒随本面退役——1.21 用户裁决）。
+          「将创建于」与入口锚 flexShrink:0，路径标签吃剩余宽（官方路径风格） */}
+      <div
+        data-dswt-path-preview=""
+        style={{
+          display: 'flex',
+          alignItems: 'baseline',
+          gap: 4,
+          fontSize: 12,
+          marginTop: 6,
+          whiteSpace: 'nowrap',
+        }}
+      >
+        <span style={{ flexShrink: 0 }}>将创建于</span>
+        <Tooltip label={previewPath} portal side="top">
+          <span
+            data-dswt-path-value=""
+            style={{
+              display: 'flex',
+              justifyContent: 'flex-end',
+              minWidth: 0,
+              overflow: 'hidden',
+              whiteSpace: 'nowrap',
+              flex: '0 1 auto',
+            }}
+          >
+            <span style={{ flex: 'none', marginRight: 'auto' }}>
+              <span style={{ color: 'var(--dsw-alias-label-tertiary)' }}>
+                {pathDirectory}
+              </span>
+              <span style={{ color: 'var(--dsw-alias-label-primary)' }}>
+                {pathName}
+              </span>
+            </span>
+          </span>
+        </Tooltip>
+        {form.customPathOpen ? null : (
+          <a
+            href="#custom-path"
+            data-dswt-custom-path=""
+            onClick={(event) => {
+              event.preventDefault()
+              onChange({ ...form, customPathOpen: true })
+            }}
+            style={{
+              flexShrink: 0,
+              color: 'var(--dsw-alias-state-business-primary)',
+              cursor: 'pointer',
+            }}
+          >
+            自定义路径…
+          </a>
+        )}
+      </div>
+      {form.customPathOpen && (
+        <div style={{ ...fieldStretch, marginTop: 6 }}>
+          <Input
+            data-dswt-custom-path-input=""
+            value={form.customPath}
+            onChange={(event: React.ChangeEvent<HTMLInputElement>) => {
+              onChange({ ...form, customPath: event.currentTarget.value })
+            }}
+            placeholder="自定义 worktree 路径"
+            style={inputStyle}
+          />
+        </div>
+      )}
+      {conflicts.includes('worktree-exists') && (
+        <ConflictWarning kind="worktree" name={worktreeName.trim()} />
+      )}
+    </div>
+  )
+}
+
 /** 三字段表单体（官方 Input/Menu 形态——弹窗 body 内容，Modal 外提单测面） */
 export function CreateWorktreeFields({
   value: form,
@@ -261,34 +546,7 @@ export function CreateWorktreeFields({
     () =>
       slugCandidates.map((candidate) => ({
         id: candidate.slug,
-        label: (
-          <span
-            style={{
-              ...mono,
-              fontSize: 13,
-              display: 'flex',
-              alignItems: 'baseline',
-              gap: 6,
-            }}
-          >
-            <span>{candidate.slug}</span>
-            {candidate.done ? <span style={fieldOpt}>　已完成</span> : null}
-            {/* 分组标签（2.18）：右侧小一号弱化色——fontSize 12 + label-tertiary
-                （hero-workspace-picker/delete-dialog 次级灰字同令牌先例，零 opacity 裸值） */}
-            {candidate.group !== undefined ? (
-              <span
-                data-dswt-slug-group={candidate.group}
-                style={{
-                  marginLeft: 'auto',
-                  fontSize: 12,
-                  color: 'var(--dsw-alias-label-tertiary)',
-                }}
-              >
-                {candidate.group}
-              </span>
-            ) : null}
-          </span>
-        ),
+        label: slugOptionLabel(candidate),
       })),
     [slugCandidates],
   )
@@ -306,208 +564,31 @@ export function CreateWorktreeFields({
   )
   return (
     <>
-      <div data-dswt-field-base="" style={{ marginBottom: 14 }}>
-        <div style={fieldLabel}>
-          基准分支 <span style={fieldOpt}>（新分支的起点）</span>
-        </div>
-        {/* 与分支行同款可输入过滤组合框：未键入前候选全量（预填默认值不当过滤词），
-           键入即子串过滤；↑↓ 选择 / Enter 回填 / Esc·失焦·外点关闭 */}
-        <EditableCombobox
-          value={form.baseBranch}
-          selectOnFocus
-          inputData={{ 'data-dswt-base-input': '' }}
-          inputStyle={inputStyle}
-          inputWrapClassName="dswt-field-control"
-          listClassName="dswt-base-branch-menu"
-          options={baseItems}
-          onFilter={(query) =>
-            baseQuery === null
-              ? baseItems
-              : defaultFilterOptions(baseItems, query)
-          }
-          onChange={(value) => {
-            setBaseQuery(
-              baseItems.some((item) => item.id === value) ? null : value,
-            )
-            onChange({ ...form, baseBranch: value })
-          }}
-        />
-      </div>
-
-      <div data-dswt-field-branch="" style={{ marginBottom: 14 }}>
-        <div style={fieldLabel}>分支</div>
-        {BranchCombobox !== undefined ? (
-          // 合并形态：单一可输入过滤组合框（↑↓ 选择 / Enter 回填 / Esc·失焦·外点关闭）
-          <div style={fieldStretch}>
-            <BranchCombobox
-              value={form.branch}
-              onChange={changeBranch}
-              options={slugItems}
-              onFilter={filterItems}
-              placeholder="feat/my-branch"
-            />
-          </div>
-        ) : (
-          // 分离实现（缺省保留）：输入行 = Input（手写）+ 触发器（候选清单）——官方 Menu 锚定
-          <div style={fieldStretch}>
-            <Menu
-              open={form.branchOpen}
-              anchor={
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    width: '100%',
-                  }}
-                >
-                  <div style={{ flex: 1 }}>
-                    <Input
-                      data-dswt-branch-input=""
-                      value={form.branch}
-                      onChange={(
-                        event: React.ChangeEvent<HTMLInputElement>,
-                      ) => {
-                        changeBranch(event.currentTarget.value)
-                      }}
-                      style={inputStyle}
-                      placeholder="feat/my-branch"
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    data-dswt-branch-trigger=""
-                    aria-label="slug 候选"
-                    onClick={() => {
-                      onChange({ ...form, branchOpen: !form.branchOpen })
-                    }}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      width: 34,
-                      height: 34,
-                      flexShrink: 0,
-                      border: '0.5px solid var(--dsw-alias-border-l2)',
-                      borderRadius: 8,
-                      background: 'var(--dsw-alias-bg-layer-1)',
-                      color: 'var(--dsw-alias-label-tertiary)',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    <IconChevronDownOutlineRegular size={14} />
-                  </button>
-                </div>
-              }
-              items={filterItems(form.branch)}
-              onSelect={(id) => {
-                changeBranch(id)
-                onChange({ ...form, branchOpen: false })
-              }}
-              onClose={() => {
-                onChange({ ...form, branchOpen: false })
-              }}
-              listClassName="dswt-branch-slug-menu"
-            />
-          </div>
-        )}
-        {conflicts.includes('branch-exists') && (
-          <ConflictWarning kind="branch" name={form.branch.trim()} />
-        )}
-      </div>
-
-      <div data-dswt-field-worktree="">
-        <div style={fieldLabel}>
-          worktree <span style={fieldOpt}>（默认与分支同名，可改）</span>
-        </div>
-        <div style={fieldStretch}>
-          <Input
-            data-dswt-worktree-input=""
-            value={worktreeName}
-            onChange={(event: React.ChangeEvent<HTMLInputElement>) => {
-              onChange({
-                ...form,
-                worktreeName: event.currentTarget.value,
-                worktreeTouched: true,
-              })
-            }}
-            style={inputStyle}
-          />
-        </div>
-        {/* 路径呈现对齐官方 PathLabel 规格：目录段弱化/尾段主色、单行 overflow 裁剪、
-            flex-end 保尾段（文件名）可见——无左缘 mask 渐隐段（1.21 可见段全对比）；
-            悬浮全文 = 官方 Tooltip（portal 逃逸弹窗裁剪/层叠，形态/令牌/时序与系统一致；
-            PathLabel 内建原生 title 灰盒随本面退役——1.21 用户裁决）。
-            「将创建于」与入口锚 flexShrink:0，路径标签吃剩余宽（官方路径风格） */}
-        <div
-          data-dswt-path-preview=""
-          style={{
-            display: 'flex',
-            alignItems: 'baseline',
-            gap: 4,
-            fontSize: 12,
-            marginTop: 6,
-            whiteSpace: 'nowrap',
-          }}
-        >
-          <span style={{ flexShrink: 0 }}>将创建于</span>
-          <Tooltip label={previewPath} portal side="top">
-            <span
-              data-dswt-path-value=""
-              style={{
-                display: 'flex',
-                justifyContent: 'flex-end',
-                minWidth: 0,
-                overflow: 'hidden',
-                whiteSpace: 'nowrap',
-                flex: '0 1 auto',
-              }}
-            >
-              <span style={{ flex: 'none', marginRight: 'auto' }}>
-                <span style={{ color: 'var(--dsw-alias-label-tertiary)' }}>
-                  {pathDirectory}
-                </span>
-                <span style={{ color: 'var(--dsw-alias-label-primary)' }}>
-                  {pathName}
-                </span>
-              </span>
-            </span>
-          </Tooltip>
-          {form.customPathOpen ? null : (
-            <a
-              href="#custom-path"
-              data-dswt-custom-path=""
-              onClick={(event) => {
-                event.preventDefault()
-                onChange({ ...form, customPathOpen: true })
-              }}
-              style={{
-                flexShrink: 0,
-                color: 'var(--dsw-alias-state-business-primary)',
-                cursor: 'pointer',
-              }}
-            >
-              自定义路径…
-            </a>
-          )}
-        </div>
-        {form.customPathOpen && (
-          <div style={{ ...fieldStretch, marginTop: 6 }}>
-            <Input
-              data-dswt-custom-path-input=""
-              value={form.customPath}
-              onChange={(event: React.ChangeEvent<HTMLInputElement>) => {
-                onChange({ ...form, customPath: event.currentTarget.value })
-              }}
-              placeholder="自定义 worktree 路径"
-              style={inputStyle}
-            />
-          </div>
-        )}
-        {conflicts.includes('worktree-exists') && (
-          <ConflictWarning kind="worktree" name={worktreeName.trim()} />
-        )}
-      </div>
+      {renderBaseBranchField({
+        form,
+        baseItems,
+        baseQuery,
+        setBaseQuery,
+        onChange,
+      })}
+      {renderBranchField({
+        form,
+        slugItems,
+        filterItems,
+        changeBranch,
+        conflicts,
+        onChange,
+        BranchCombobox,
+      })}
+      {renderWorktreeField({
+        form,
+        worktreeName,
+        previewPath,
+        pathDirectory,
+        pathName,
+        conflicts,
+        onChange,
+      })}
     </>
   )
 }
@@ -535,6 +616,86 @@ export interface CreateWorktreeDialogProps {
   readonly BranchCombobox?: BranchComboboxSlot
 }
 
+function useCreateFormState(
+  open: boolean,
+  defaultBranch: string | undefined,
+  branches: readonly string[],
+  mainBranch: string | null | undefined,
+): readonly [
+  CreateWorktreeFormValue,
+  (value: CreateWorktreeFormValue) => void,
+] {
+  const [form, setForm] = useState<CreateWorktreeFormValue>(() =>
+    initialCreateForm(defaultBranch, branches, mainBranch),
+  )
+  // 打开即重置（默认值取当下快照）；defaults 异步到达（branches RPC 晚于 open）不清空用户输入——
+  // 重置与默认值更新分两个 effect：后者仅在用户未输入时回填基准分支（1.19 e2e 实证输入中竞态）
+  useEffect(() => {
+    if (open) setForm(initialCreateForm(defaultBranch, branches, mainBranch))
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 重置只在 open 跳变沿；defaults 到达走下方守卫 effect
+  }, [open])
+  useEffect(() => {
+    if (!open) return
+    setForm((prev) => {
+      if (prev.branch !== '' || prev.worktreeTouched) return prev // 用户已输入——不清空
+      const fresh = initialCreateForm(defaultBranch, branches, mainBranch)
+      return prev.baseBranch === fresh.baseBranch
+        ? prev
+        : { ...prev, baseBranch: fresh.baseBranch }
+    })
+  }, [open, defaultBranch, branches, mainBranch])
+  return [form, setForm] as const
+}
+
+function createDialogFooter(deps: {
+  readonly onClose: () => void
+  readonly submitting: boolean
+  readonly ready: boolean
+  readonly baseBranch: string
+  readonly mainBranch: string | null
+  readonly openRisk: () => void
+  readonly proceed: () => void
+}): ReactNode {
+  const {
+    onClose,
+    submitting,
+    ready,
+    baseBranch,
+    mainBranch,
+    openRisk,
+    proceed,
+  } = deps
+  return (
+    <>
+      <Button variant="outline" onClick={onClose}>
+        取消
+      </Button>
+      <Button
+        variant="primary"
+        data-dswt-create-submit=""
+        disabled={!ready || submitting}
+        onClick={() => {
+          if (submitting) return
+          if (isCrossBranchRisk(baseBranch, mainBranch)) {
+            openRisk()
+            return
+          }
+          proceed()
+        }}
+      >
+        {submitting ? (
+          <>
+            <StateDot state="ongoing" size={14} />
+            创建中…
+          </>
+        ) : (
+          '创建'
+        )}
+      </Button>
+    </>
+  )
+}
+
 /**
  * 新建 worktree 弹窗（官方 Modal；contentClassName = .dswt-create-dialog 走查锚）。
  * 「创建」钮门 = isCreateReady（分支名 + worktree 名齐备）∧ 零同名冲突（进 git 前拦截）。
@@ -553,27 +714,14 @@ export function CreateWorktreeDialog({
   onCreate,
   BranchCombobox,
 }: CreateWorktreeDialogProps): ReactNode {
-  const [form, setForm] = useState<CreateWorktreeFormValue>(() =>
-    initialCreateForm(defaultBranch, branches, mainBranch),
+  const [form, setForm] = useCreateFormState(
+    open,
+    defaultBranch,
+    branches,
+    mainBranch,
   )
   // 1.19 基准分支跨分支风险确认（确认才进 git，取消不创建）
   const [riskOpen, setRiskOpen] = useState(false)
-  // 打开即重置（默认值取当下快照）；defaults 异步到达（branches RPC 晚于 open）不清空用户输入——
-  // 重置与默认值更新分两个 effect：后者仅在用户未输入时回填基准分支（1.19 e2e 实证输入中竞态）
-  useEffect(() => {
-    if (open) setForm(initialCreateForm(defaultBranch, branches, mainBranch))
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- 重置只在 open 跳变沿；defaults 到达走下方守卫 effect
-  }, [open])
-  useEffect(() => {
-    if (!open) return
-    setForm((prev) => {
-      if (prev.branch !== '' || prev.worktreeTouched) return prev // 用户已输入——不清空
-      const fresh = initialCreateForm(defaultBranch, branches, mainBranch)
-      return prev.baseBranch === fresh.baseBranch
-        ? prev
-        : { ...prev, baseBranch: fresh.baseBranch }
-    })
-  }, [open, defaultBranch, branches, mainBranch])
   const worktreeName = deriveFormWorktreeName(form)
   const conflicts = useMemo(
     () =>
@@ -608,35 +756,17 @@ export function CreateWorktreeDialog({
       // 挂载面 session.css）——容纳路径说明行，三输入等宽基准同步放宽
       className="dswt-create-modal"
       contentClassName="dswt-create-dialog"
-      footer={
-        <>
-          <Button variant="outline" onClick={onClose}>
-            取消
-          </Button>
-          <Button
-            variant="primary"
-            data-dswt-create-submit=""
-            disabled={!ready || submitting}
-            onClick={() => {
-              if (submitting) return
-              if (isCrossBranchRisk(form.baseBranch, mainBranch)) {
-                setRiskOpen(true)
-                return
-              }
-              proceed()
-            }}
-          >
-            {submitting ? (
-              <>
-                <StateDot state="ongoing" size={14} />
-                创建中…
-              </>
-            ) : (
-              '创建'
-            )}
-          </Button>
-        </>
-      }
+      footer={createDialogFooter({
+        onClose,
+        submitting,
+        ready,
+        baseBranch: form.baseBranch,
+        mainBranch,
+        openRisk: () => {
+          setRiskOpen(true)
+        },
+        proceed,
+      })}
     >
       <CreateWorktreeFields
         value={form}
