@@ -10,16 +10,22 @@
 // 相位安全：bail 由官方相位守卫（claimed/submitting 拒）+ span-CAS 把关；拒绝即停——
 // 同帧不重试（投影未变则无新通知，无复发环）。
 //
-// bundle 自含纪律（client-plugin 同族）：上游服务面以结构同型镜像窄接口承载（open-session
-// 同径）；本文件零上游 import。
+// 服务面取法（M11 官方服务取法改造——镜像退役）：官方类型 type-only import，零本地镜像。
+import type {
+  InputState,
+  InsertReferenceRequest,
+  TokenSpan,
+} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { pendingBugChipRestores } from './bug-source.js'
 import {
   SLASH_INPUT_INSERT_REFERENCE_EVENT,
   type ComposerInputFace,
-  type ReferenceInsertMirror,
   type ReferenceInsertServices,
-  type TokenSpanMirror,
 } from './reference-mirrors.js'
+
+/** 官方品牌 id 边界转换（官方 SessionId 为 compile-time brand——运行期零变化） */
+const sessionIdOf = (id: string): SessionId => id as SessionId
 
 /** 重建用 source 名（= FORGE_BUG_SOURCE_NAME 字面；此处字面承载避免反向依赖 plugin.ts） */
 const RESTORE_SOURCE_NAME = 'dswf-bug'
@@ -28,17 +34,16 @@ const RESTORE_SOURCE_NAME = 'dswf-bug'
 const MAX_REBUILDS_PER_PASS = 8
 
 /**
- * 解析会话输入面（binding 缺席 / for 抛错 / state 窄面缺席 = undefined）。
+ * 解析会话输入面（binding 缺席 / for 抛错 = undefined）。
  */
 function faceOf(
   services: ReferenceInsertServices,
   sessionId: string,
 ): ComposerInputFace | undefined {
-  const binding = services.sessions.binding(sessionId)
+  const binding = services.sessions.binding(sessionIdOf(sessionId))
   if (binding === undefined) return undefined
   try {
-    const face = services.conversation.input.for(binding.ctx)
-    return face?.state === undefined ? undefined : face
+    return services.conversation.input.for(binding.ctx)
   } catch {
     return undefined
   }
@@ -50,8 +55,8 @@ function faceOf(
  * 草稿任意位置，明文草稿天然以投影结尾。occurrences 窄面缺席 = 判未落（停，不重试）。
  */
 function restoreApplied(
-  before: { readonly occurrences?: readonly unknown[] },
-  after: { readonly occurrences?: readonly unknown[] } | undefined,
+  before: InputState,
+  after: InputState | undefined,
 ): boolean {
   if (after === undefined) return false
   if (before.occurrences === undefined || after.occurrences === undefined)
@@ -72,9 +77,7 @@ function rebuildPass(
   if (face === undefined) return false
   let appliedAny = false
   for (let i = 0; i < MAX_REBUILDS_PER_PASS; i += 1) {
-    let before:
-      | ReturnType<NonNullable<ComposerInputFace['state']>['getSnapshot']>
-      | undefined
+    let before: InputState | undefined
     try {
       before = face.state?.getSnapshot()
     } catch {
@@ -84,28 +87,29 @@ function rebuildPass(
     const pending = pendingBugChipRestores(before)
     const first = pending[0]
     if (first === undefined) return appliedAny
-    const reference: ReferenceInsertMirror = {
+    const reference: InsertReferenceRequest['reference'] = {
       source: RESTORE_SOURCE_NAME,
       ref: `bug:${first.bugId}`,
       label: first.label,
       clipboardText: first.clipboardText,
     }
-    const span: TokenSpanMirror = {
+    const span: TokenSpan = {
       start: first.start,
       end: first.end,
       draftRev: before.draftRev,
     }
-    let applied: unknown
+    let applied: true | undefined
     try {
-      applied = services.bail(
-        services.sessions.binding(sessionId)?.ctx,
-        SLASH_INPUT_INSERT_REFERENCE_EVENT,
-        { reference, span },
-      )
+      const binding = services.sessions.binding(sessionIdOf(sessionId))
+      if (binding === undefined) return appliedAny
+      applied = services.bail(binding.ctx, SLASH_INPUT_INSERT_REFERENCE_EVENT, {
+        reference,
+        span,
+      })
     } catch {
       return appliedAny
     }
-    let after: { readonly occurrences?: readonly unknown[] } | undefined
+    let after: InputState | undefined
     try {
       after = face.state?.getSnapshot()
     } catch {
@@ -120,7 +124,7 @@ function rebuildPass(
 }
 
 /**
- * 会话作用域 chip 重建缝：挂载即单轮重建 + （state.subscribe 在场）订阅通知驱动重建。
+ * 会话作用域 chip 重建缝：挂载即单轮重建 + 订阅通知驱动重建。
  * 返回解绑 disposer（订阅缺席 = no-op disposer——一次性重建已完成）。
  * 零聚焦：重建是后台还原本体，不得抢键盘焦点（open-session 快速路径的 focus 语义不同径）。
  *

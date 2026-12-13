@@ -6,82 +6,54 @@
 // 清单禁扩；预填不自动发送 = Hard Rule，autosend 缺省恒关）。
 //
 // OQ#1 实施期核实结论（2026-10-08，上游 0.2.0-rc.2 源码核实——两条缝俱在，兜底不启用）：
-//   - 会话编排 = `uiWorkspace.openWorkspace(workspaceId, beforeOpen)`（UiWorkspaceService）：
-//     内部 connectWorkspace = reuse-or-create blank（官方 startSession 同径）+ replaceMain
-//     同步 retain(mainView) 并呈现；beforeOpen 同步回传 sessionId——零「新会话 id 不可得」缝。
-//   - 预设选择 = `ctx.remote.agentPresets.select(sessionId, presetId)`（TypertRemoteNamespace
-//     agentPresets/select——官方 AgentPresetSeat 同一面；blank 会话首回合前重绑，失败带原因）。
+//   - 会话编排 = `uiWorkspace.openWorkspace(workspaceId, beforeOpen)`：内部 connectWorkspace
+//     = reuse-or-create blank + replaceMain 同步 retain(mainView) 并呈现；beforeOpen 同步
+//     回传 sessionId——零「新会话 id 不可得」缝。
+//   - 预设选择 = `ctx.remote.agentPresets.select(sessionId, presetId)`（blank 会话首回合前
+//     重绑，失败带原因）。
 //   - composer draft 缝 = `conversation.input.for(actx).setDraft(text)`（SessionInput——
-//     "Replace the whole draft (persisted-draft seed and programmatic writes)"——官方
-//     persisted-draft 种子同径；shell 拥有 Lexical editor，composer 未挂载亦可写）；
-//     自动发送 = 同 facade `submit()`（Enter/发送钮同径——含 / 前缀 slash 仲裁与默认 sink）。
-//   - 「按会话 id 打开既有会话」跳转缝（姊妹出口，4.4 派发跳转消费）= `uiWorkspace.openSession`
-//     （fix-11 起生产在用——非缺口）。
+//     shell 拥有 Lexical editor，composer 未挂载亦可写）；自动发送 = 同 facade `submit()`。
+//   - 「按会话 id 打开既有会话」跳转缝 = `uiWorkspace.openSession`（fix-11 起生产在用）。
 // 兜底裁决（设计预留）：draft 缝缺席时 = 聚焦 + 引导粘贴；跳转缝缺席时 = toast 提示手动切换
 // ——两缝核实俱在，兜底路径保留为韧性回退（focusComposer）而非产品形态。
 //
-// bundle 自含纪律（client-plugin 经典 script 形状）：本文件零运行时 import——上游服务面以
-// 结构同型镜像窄接口承载（plugin.ts 先例）；`'expedition' | 'blitz'` 词汇镜像 contracts MODES。
-/** 模式词汇（镜像 contracts MODES——双预设 id：expedition/blitz） */
-export type OpenSessionMode = 'expedition' | 'blitz'
+// 服务面取法（M11 官方服务取法改造——镜像退役）：官方服务一律 type-only import 官方包取
+// 真实类型（ISessions/IWorkspaces/UiWorkspace/ClientRemote/SessionInput），零本地镜像。
+import type { Context } from '@deepseek-ai/cordis'
+import type {
+  ISessions,
+  SessionBinding,
+  SessionTarget,
+} from '@deepseek-ai/dsh-api-session-controller/client'
+import type {
+  IWorkspaces,
+  WorkspaceView,
+} from '@deepseek-ai/dsh-api-workspace-controller/client'
+import type {
+  InsertReferenceRequest,
+  SessionInput,
+  SessionInputResolver,
+} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { UiWorkspace } from '@deepseek-ai/dsh-client-ui-workspace/client'
+import type { ClientRemote } from '@deepseek-ai/dsh-api-remotes/client'
+// Type-only：拉官方 agentPresets 远端 namespace 的 TypertRemoteNamespaceMap 声明合并
+// 进本程序（ctx.remote.agentPresets 类型面——零运行时边）。
+import type {} from '@deepseek-ai/dsh-agent-preset-registry/remote'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
 
-/** agentPresets/select 远端结果（镜像上游 RemoteResult<string> 判别联合消费面） */
-export type PresetSelectResult =
-  | { readonly ok: true; readonly value: string }
-  | {
-      readonly ok: false
-      readonly error: {
-        readonly message: string
-        readonly details?: { readonly reason?: string }
-      }
-    }
+/** 官方品牌 id 边界转换（SessionId/WorkspaceId/SessionTarget 为 compile-time brand——运行期零变化） */
+const sessionIdOf = (id: string): SessionId => id as SessionId
+const workspaceIdOf = (id: string): WorkspaceId => id as WorkspaceId
+const sessionTargetOf = (id: string): SessionTarget => id as SessionTarget
 
-/** composer 输入 facade 窄面（镜像上游 SessionInput——draft 缝 + 提交 + 聚焦） */
-export interface ComposerInputFace {
-  /** 整体替换草稿（官方 persisted-draft 种子同径——OQ#1 核实的预填缝） */
-  setDraft(text: string): void
-  /** 进入提交（adjudication / claim 事务 / 默认 sink 内聚——Enter/发送钮同径） */
-  submit(): void
-  /** 键盘焦点归还 composer（兜底形态：聚焦 + 引导粘贴） */
-  focus(): void
-  /**
-   * 输入状态快照源（官方 InputState 消费切片——draft/draftRev；1.4 快速路径 span-CAS
-   * 构造单源；occurrences = 症状级防御复核面——bug 2d5434d1 bail 返回值漂移检测）。
-   * subscribe 在场 = 快照店变更通知（bug 4b34e5d8 重建缝订阅驱动；缺席 = 只做一次性重建）。
-   * 窄面缺席（上游面漂移/旧面）= undefined——引用插入判不可用。
-   */
-  readonly state?: {
-    getSnapshot(): {
-      readonly draft: string
-      readonly draftRev: number
-      readonly occurrences?: readonly ComposerSpanOccurrence[]
-    }
-    subscribe?(listener: () => void): () => void
-  }
-}
-
-// ─────────────────────────── Bug 快速路径（composer-bug-reference 1.4） ───────────────────────────
-
-/** ReferenceInsert 结构同型镜像（镜像上游 draft-editor ReferenceInsert 消费切片） */
-export interface ReferenceInsertMirror {
-  readonly source: string
-  readonly ref: string
-  readonly label: string
-  readonly clipboardText: string
-}
-
-/** scoped 事件 bail 窄面（cordis ctx.bail——actx 作主语；官方 input-trigger execute 同径） */
-export type ScopedEventBail = (
-  actx: unknown,
-  name: string,
-  payload: unknown,
-) => unknown
-
-/** 引用插入依赖（会话寻址 + 输入面 + scoped 事件发射——测试注入面） */
-export interface ReferenceInsertServices {
-  readonly sessions: OpenSessionSessions
-  readonly conversation: OpenSessionConversation
-  readonly bail: ScopedEventBail
+/**
+ * sessions 官方服务现查（客户端 ISessions 面）：宿主 dsh-session 的 SessionStore
+ * augmentation 与客户端声明在混装程序（跨域测试面）并存，具名键取法在该程序内归
+ * SessionStore——客户端取法显式走字符串键重载（可降级服务，缺席 = undefined）。
+ */
+export function sessionsOf(ctx: Context): ISessions | undefined {
+  return ctx.get('sessions' as string) as ISessions | undefined
 }
 
 import {
@@ -89,22 +61,65 @@ import {
   type ComposerSpanOccurrence,
 } from '@dsh-forge/lib-ui/composer-span'
 
-/** 官方 scoped 引用插入事件名（单源在 lib-ui plugin-events——M3 事件类型化；本包零自定义常量） */
-import { SLASH_INPUT_INSERT_REFERENCE_EVENT } from '@dsh-forge/lib-ui/plugin-events'
-
-/** span-CAS 构造单源转出口（lib-ui composer-span——M5 落位，本包本地复本删除） */
+// span-CAS 构造单源转出口（lib-ui composer-span——M5 落位，本包本地复本删除）
 export { tailSpanOf }
 
-// occurrences chip 长度剔除随单源语义对齐；本包原 TokenSpanMirror（零消费）随删。
+/** 模式词汇（镜像 contracts MODES——双预设 id：expedition/blitz） */
+export type OpenSessionMode = 'expedition' | 'blitz'
+
+/** agentPresets/select 远端结果（官方 remote 方法返回值单源——规避跨安装副本类分叉） */
+export type PresetSelectResult = Awaited<
+  ReturnType<ClientRemote['agentPresets']['select']>
+>
+
+/**
+ * 缺席 select 的拒绝结果（官方 RemoteError 实例按结构合成——RemoteError 无私有成员，
+ * 跨安装副本同形可赋值）。
+ */
+export function absentPresetSelectFailure(
+  message: string,
+): PresetSelectResult & { readonly ok: false } {
+  const error = Object.assign(new Error(message), {
+    code: 'gateway/internal' as const,
+    details: {},
+    isDSHRemoteError: true as const,
+  })
+  return { ok: false as const, error }
+}
+
+/** scoped 引用插入请求（官方 InsertReferenceRequest——事件载荷单源） */
+export type ReferenceInsertRequest = InsertReferenceRequest
+
+/**
+ * scoped 事件发射窄面（官方 Context.bail 消费切片——事件经官方 cordis Events 声明
+ * 合并登记，事件名与载荷类型零本地窄面）。
+ */
+export type ScopedEventBail = (
+  actx: Context,
+  name: typeof SLASH_INPUT_INSERT_REFERENCE_EVENT,
+  payload: InsertReferenceRequest,
+) => true | undefined
+
+/** 引用插入依赖（会话寻址 + 输入面 + scoped 事件发射——测试注入面） */
+export interface ReferenceInsertServices {
+  readonly sessions: Pick<ISessions, 'binding'>
+  readonly conversation: {
+    readonly input: Pick<SessionInputResolver, 'for'>
+  }
+  readonly bail: ScopedEventBail
+}
+
+/** 官方 scoped 引用插入事件名（单源在 lib-ui plugin-events；本包零自定义常量） */
+import { SLASH_INPUT_INSERT_REFERENCE_EVENT } from '@dsh-forge/lib-ui/plugin-events'
 
 /**
  * 活跃会话草稿末尾插入原子引用（纯编排——官方 scoped 事件径，不直捅 editor 内部 API）：
  * binding 解析会话作用域 actx → input.for(actx) 取 state 快照 → tail span-CAS →
  * actx.bail('slash/input-insert-reference', {reference, span})。bail 返回 true（编辑器
- * 已应用）= 聚焦归还 composer 并返回 true；bail 未回 true 时症状级复核（bug 2d5434d1：
- * 插入事实已落但返回值漂移——再取一帧快照，occurrences 增长或草稿尾接 clipboardText
- * 投影 = 已应用，同判 true，切断「插了 chip 又开新会话」双效链）。binding 缺席 /
- * 面缺席或抛错 / state 窄面缺席 / bail 未获 true 且复核无变化 = false（调用方 fail-soft 兜底）。
+ * 已应用）= 聚焦归还 composer 并返回 true；bail 未回 true 时症状级复核：再取一帧快照，
+ * occurrences 增长或草稿尾接 clipboardText 投影 = 已应用，同判 true，切断「插了 chip
+ * 又开新会话」双效链。binding 缺席 / 面缺席或抛错 / bail 未获 true 且复核无变化 =
+ * false（调用方 fail-soft 兜底）。
  */
 export function referenceApplied(
   before: {
@@ -129,19 +144,20 @@ export function referenceApplied(
 export function insertReferenceAtTail(
   services: ReferenceInsertServices,
   sessionId: string,
-  reference: ReferenceInsertMirror,
+  reference: InsertReferenceRequest['reference'],
 ): boolean {
-  const binding = services.sessions.binding(sessionId)
+  const binding = services.sessions.binding(sessionIdOf(sessionId))
   if (binding === undefined) return false
-  let face: ComposerInputFace | undefined
+  let face: SessionInput | undefined
   try {
     face = services.conversation.input.for(binding.ctx)
   } catch {
     return false
   }
+  // state 窄面缺席（上游面漂移）= undefined——引用插入判不可用
   const state = face?.state?.getSnapshot()
   if (face === undefined || state === undefined) return false
-  let applied: unknown
+  let applied: true | undefined
   try {
     applied = services.bail(binding.ctx, SLASH_INPUT_INSERT_REFERENCE_EVENT, {
       reference,
@@ -151,14 +167,8 @@ export function insertReferenceAtTail(
     return false
   }
   if (applied !== true) {
-    // 症状级复核（bug 2d5434d1）：bail 返回值漂移但插入事实已落——再取一帧快照比对。
-    let after:
-      | {
-          readonly draft: string
-          readonly draftRev: number
-          readonly occurrences?: readonly ComposerSpanOccurrence[]
-        }
-      | undefined
+    // 症状级复核：bail 返回值漂移但插入事实已落——再取一帧快照比对。
+    let after: ReturnType<SessionInput['state']['getSnapshot']> | undefined
     try {
       after = face.state?.getSnapshot()
     } catch {
@@ -240,7 +250,14 @@ function failureMessage(error: unknown): string {
 }
 
 function refusalOf(result: PresetSelectResult & { ok: false }): string {
-  const reason = result.error.details?.reason
+  const details = result.error.details
+  const reason =
+    typeof details === 'object' &&
+    details !== null &&
+    'reason' in details &&
+    typeof details.reason === 'string'
+      ? details.reason
+      : undefined
   return reason !== undefined && reason !== '' ? reason : result.error.message
 }
 
@@ -315,43 +332,16 @@ export function createOpenSessionOrchestrator(
 
 // ─────────────────────────── 平台适配层（真实服务 → 窄面） ───────────────────────────
 
-/** uiWorkspace 窄面（镜像上游 UiWorkspace 两法） */
-export interface OpenSessionUiWorkspace {
-  openWorkspace(
-    workspaceId: string,
-    beforeOpen?: (sessionId: string) => void,
-  ): Promise<void>
-  openSession(sessionId: string): void
-}
-
-/** remote.agentPresets 窄面（镜像 TypertRemoteNamespace$agentPresets 的 select） */
-export interface OpenSessionAgentPresets {
-  select(sessionId: string, presetId: string): Promise<PresetSelectResult>
-}
-
-/** 会话绑定窄面（镜像上游 SessionBinding 消费切片——会话作用域 ctx 递达物） */
-export interface OpenSessionBinding {
-  readonly ctx: unknown
-}
-
-/** sessions 服务窄面（镜像 ISessions.binding——借用既保留会话代际的绑定） */
-export interface OpenSessionSessions {
-  binding(sessionId: string): OpenSessionBinding | undefined
-}
-
-/** conversation 服务窄面（镜像 IConversation.input——SessionInputResolver 消费切片） */
-export interface OpenSessionConversation {
-  readonly input: { for(actx: unknown): ComposerInputFace }
-}
-
-/** 适配层组装输入（plugin.ts ctx.inject 作用域递达的真实服务切片） */
+/** 适配层组装输入（ctx 作用域递达的真实官方服务切片——官方类型单源） */
 export interface OpenSessionServices {
-  readonly uiWorkspace: OpenSessionUiWorkspace
-  readonly agentPresets: OpenSessionAgentPresets
-  readonly sessions: OpenSessionSessions
-  readonly conversation: OpenSessionConversation
-  /** 官方 workspaces.list 快照店（bug d353536f 在场门数据源；缺席 = 不可核验即放行） */
-  readonly workspaces?: { readonly list: unknown }
+  readonly uiWorkspace: Pick<UiWorkspace, 'openWorkspace' | 'openSession'>
+  readonly agentPresets: Pick<ClientRemote['agentPresets'], 'select'>
+  readonly sessions: Pick<ISessions, 'binding'>
+  readonly conversation: {
+    readonly input: Pick<SessionInputResolver, 'for'>
+  }
+  /** 官方 workspaces.list 快照店（基线在场门数据源；缺席 = 不可核验即放行） */
+  readonly workspaces?: Pick<IWorkspaces, 'list'>
 }
 
 /** 等待参数（缺省 50ms 轮询 / 2s 上限——测试可注入快参） */
@@ -367,37 +357,28 @@ function wait(ms: number): Promise<void> {
 }
 
 /**
- * 官方 workspaces.list 快照 items 窄读（bug d353536f）：store 面 `getSnapshot() → items`
- * 结构同型镜像；面缺席/形状漂移/读取异常 = undefined（不可核验）。
+ * 官方 workspaces.list 快照 items 窄读（基线在场门数据源）；面缺席/读取异常 = undefined
+ * （不可核验）。shape 单源 = IWorkspaces['list'] 快照的 items 行集。
  */
 function workspaceSnapshotItemsOf(
-  list: unknown,
-): readonly { readonly workspaceId?: unknown }[] | undefined {
-  const store = list as { getSnapshot?: () => unknown } | null | undefined
-  if (
-    store === null ||
-    store === undefined ||
-    typeof store.getSnapshot !== 'function'
-  )
-    return undefined
+  list: IWorkspaces['list'],
+): readonly WorkspaceView[] | undefined {
   try {
-    const snap = store.getSnapshot() as { items?: unknown } | null | undefined
-    if (snap === null || snap === undefined || !Array.isArray(snap.items))
-      return undefined
-    return snap.items as readonly { readonly workspaceId?: unknown }[]
+    const snap = list.getSnapshot()
+    return Array.isArray(snap.items) ? snap.items : undefined
   } catch {
     return undefined
   }
 }
 
 /**
- * 有界等待目标工作区进入官方基线（bug d353536f 同因面单源）：官方 connectWorkspace 只查
+ * 有界等待目标工作区进入官方基线（基线在场门单源）：官方 connectWorkspace 只查
  * 客户端本地快照，基线流未就位时盲委派必抛 unknown workspace。快照面缺席（形状漂移/旧
  * 环境）= 不可核验即放行（fail-open 官方原流，零新等待）；上限到点仍缺席 = 放行委派
  * （真不在场由官方 createFailed 口径呈现，错误面保真）。返回值 = 是否核验到在场。
  */
 export async function waitForWorkspacePresent(
-  list: unknown,
+  list: IWorkspaces['list'],
   workspaceId: string,
   options?: OpenSessionWaitOptions,
 ): Promise<boolean> {
@@ -425,7 +406,7 @@ export async function waitForWorkspacePresent(
  * 真实服务 → 平台窄面适配层。setDraft/submitDraft/focusComposer 经 `conversation.input.for
  * (binding.ctx)` 会话寻址（SessionInputResolver）；openSession 同步 retain(mainView) 在
  * replaceMain 内完成，但会话作用域物化为异步 fiber——binding 缺席时轮询等待（上限内重试）。
- * openWorkspace 先过官方基线在场门（waitForWorkspacePresent——bug d353536f 同因面收口）。
+ * openWorkspace 先过官方基线在场门（waitForWorkspacePresent）。
  */
 export function openSessionPlatformFrom(
   services: OpenSessionServices,
@@ -435,18 +416,16 @@ export function openSessionPlatformFrom(
   const timeoutMs = options?.timeoutMs ?? 2000
   async function bindingWithin(
     sessionId: string,
-  ): Promise<OpenSessionBinding | undefined> {
+  ): Promise<SessionBinding | undefined> {
     const deadline = Date.now() + timeoutMs
     for (;;) {
-      const binding = services.sessions.binding(sessionId)
+      const binding = services.sessions.binding(sessionIdOf(sessionId))
       if (binding !== undefined) return binding
       if (Date.now() >= deadline) return undefined
       await wait(pollMs)
     }
   }
-  async function faceOf(
-    sessionId: string,
-  ): Promise<ComposerInputFace | undefined> {
+  async function faceOf(sessionId: string): Promise<SessionInput | undefined> {
     const binding = await bindingWithin(sessionId)
     if (binding === undefined) return undefined
     try {
@@ -460,13 +439,16 @@ export function openSessionPlatformFrom(
       const list = services.workspaces?.list
       if (list !== undefined)
         await waitForWorkspacePresent(list, workspaceId, { pollMs, timeoutMs })
-      return services.uiWorkspace.openWorkspace(workspaceId, beforeOpen)
+      return services.uiWorkspace.openWorkspace(
+        workspaceIdOf(workspaceId),
+        beforeOpen,
+      )
     },
     openSession: (sessionId) => {
-      services.uiWorkspace.openSession(sessionId)
+      services.uiWorkspace.openSession(sessionTargetOf(sessionId))
     },
     selectPreset: (sessionId, presetId) =>
-      services.agentPresets.select(sessionId, presetId),
+      services.agentPresets.select(sessionIdOf(sessionId), presetId),
     setDraft: async (sessionId, text) => {
       const face = await faceOf(sessionId)
       if (face === undefined) return false
@@ -478,7 +460,7 @@ export function openSessionPlatformFrom(
       }
     },
     submitDraft: (sessionId) => {
-      const binding = services.sessions.binding(sessionId)
+      const binding = services.sessions.binding(sessionIdOf(sessionId))
       if (binding === undefined) return false
       try {
         services.conversation.input.for(binding.ctx).submit()
@@ -488,7 +470,7 @@ export function openSessionPlatformFrom(
       }
     },
     focusComposer: (sessionId) => {
-      const binding = services.sessions.binding(sessionId)
+      const binding = services.sessions.binding(sessionIdOf(sessionId))
       if (binding === undefined) return
       try {
         services.conversation.input.for(binding.ctx).focus()

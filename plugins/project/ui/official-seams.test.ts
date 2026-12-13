@@ -23,8 +23,8 @@ import {
   revokeOfficialSeamGlobals,
   FORGE_BUG_SOURCE_NAME,
   FORGE_BUG_SOURCE_ORDER,
-  type OfficialSeamCtx,
 } from './official-seams.js'
+import type { Context } from '@deepseek-ai/cordis'
 import {
   ForgeBugPreview,
   DSWF_BUG_ADDRESS_PREFIX,
@@ -82,7 +82,7 @@ function fakeCtx(options?: {
       }
     },
   }
-  const ctx: OfficialSeamCtx & { registered: unknown[]; tabs: TabsState } = {
+  const ctx: Context & { registered: unknown[]; tabs: TabsState } = {
     get(name: string): unknown {
       if (name === 'sidebarRightTabs') {
         return {
@@ -104,19 +104,15 @@ function fakeCtx(options?: {
           },
         }
       if (name === 'sessions') return { binding: () => undefined }
+      if (name === 'inputTriggers')
+        return options?.inputTriggers === undefined
+          ? svc
+          : options.inputTriggers
       return undefined
     },
     effect: (factory: () => (() => void) | undefined) => {
       factory()
       return undefined
-    },
-    reflect: {
-      get: (name: string) =>
-        name === 'inputTriggers'
-          ? options?.inputTriggers === undefined
-            ? svc
-            : options.inputTriggers
-          : undefined,
     },
     registered,
     tabs,
@@ -278,7 +274,7 @@ describe('registerOfficialSeamFaces（fix-13 迁移面——五面注册行）',
     expect(body!.component).toBe(ForgeBugPreview)
   })
 
-  it('⑤ @ Bug source：reflect.get(inputTriggers) 恰挂一 source——trigger @ / name dswf-bug / order 30 / 方法面在位 / lexicon 缺席；页内全局缝双发布（chip 重建 + source 缓存）', () => {
+  it('⑤ @ Bug source：ctx.get(inputTriggers) 恰挂一 source——trigger @ / name dswf-bug / order 30 / 方法面在位 / lexicon 缺席；页内全局缝双发布（chip 重建 + source 缓存）', () => {
     const slots = fakeSlots()
     const ctx = fakeCtx()
     const transport = stubTransport({

@@ -67,7 +67,6 @@ export {
   HERO_WORKSPACE_SLOT,
   HERO_SHADOW_PRIORITY,
   registerHeroPickerFace,
-  type HeroPickerFaceCtx,
   type HeroPickerFaceDiagnostics,
 } from './hero-picker-face.js'
 export {
@@ -196,6 +195,7 @@ import {
   revokeOfficialSeamGlobals,
 } from './official-seams.js'
 import { registerOverviewDockFace } from './overview-dock-face.js'
+import type { Context } from '@deepseek-ai/cordis'
 import { FORGE_REMOTE_CONTRIBUTION } from './remote.js'
 import {
   FORGE_REMOTE_NAMESPACES,
@@ -204,10 +204,7 @@ import {
   markForgeRemoteMountSettled,
   resetForgeRemoteMountSettled,
 } from './rpc.js'
-import {
-  installWorktreePrefsFace,
-  type ConfigFormsFace,
-} from './settings-section/index.js'
+import { installWorktreePrefsFace } from './settings-section/index.js'
 import { registerSettingsSection } from './settings-section/index.js'
 import { registerWorktreeDetailSection } from './detail-section/index.js'
 import { registerConversationToolFaces } from './conversation-views-face.js'
@@ -216,6 +213,7 @@ import { registerDirectoryFlowFace } from './directory-flow-face.js'
 import { registerHeroPanelFace } from './hero-panel-face.js'
 import { registerLocaleFace } from './locale/face.js'
 import { registerWorkspaceMenuFace } from './workspace-menu-face.js'
+import type { SectionSlotsFace } from './keyed-section.js'
 
 // ── keyed section 扩展点 + 配置节双缝（1.16：tab keyed 占用者模式泛化 + settings 节
 // bundle.config/detail.section 双缝——configForms revisioned 写径；详见各模块头注）──
@@ -275,30 +273,15 @@ export const projectClient = {
     'remote',
     'locale',
     'uiConversation',
-  ] as string[],
-  apply(ctx: unknown): void {
-    const rec = ctx as Record<string, unknown> | undefined
+  ],
+  apply(ctx: Context): void {
     // 1.38 正典化装配：①官方 Typert remote 贡献挂载（$mount——六族 forge:* descriptor
     // 表进调用方 fiber，namespace 服务随 fiber 撤销级联拆卸）；②forge remote 六族面 +
     // configForms 偏好面解析缝安装（逐调用现查不缓存——AGENTS 1.6 检测永不缓存）。
     // ctx.remote 缺席宿主（宿主形状漂移）= 两面均 undefined——RPC 调用期诚实降级（diag
     // 留痕 + typed Error），不炸组合。
     try {
-      const reflect = rec?.['reflect'] as
-        | { get?: (key: string) => unknown }
-        | undefined
-      const readReflect = (key: string): unknown => {
-        try {
-          return typeof reflect?.get === 'function'
-            ? reflect.get(key)
-            : undefined
-        } catch {
-          return undefined
-        }
-      }
-      const remote = readReflect('remote') as
-        | { $mount?: (contribution: unknown) => Promise<unknown> }
-        | undefined
+      const remote = ctx.get('remote')
       if (remote !== undefined && typeof remote.$mount === 'function') {
         // 重载会重跑 $mount：先复位上一代终态锚，落座前的面缺席才算竞速窗口
         resetForgeRemoteMountSettled()
@@ -331,55 +314,38 @@ export const projectClient = {
       // 开 ctx.inject(['remote', 'remote.forgeX', ...]) 子 fiber——子 fiber 停驻至 $mount
       // 提供 namespace 服务后激活，激活回调内安装解析缝（缝持子 fiber ctx 逐调用现查；
       // fiber 随主插件卸载级联拆卸，此后缝读取 throw = 诚实降级 undefined）。
-      const injectFn = (
-        rec as
-          | {
-              inject?: (
-                deps: readonly string[],
-                mixin: (c: unknown) => unknown,
-              ) => unknown
-            }
-          | undefined
-      )?.['inject']
-      if (typeof injectFn === 'function') {
-        injectFn.call(
-          rec,
-          [
-            'remote',
-            ...FORGE_REMOTE_NAMESPACES.map((ns) => `remote.${ns}`),
-            'remote.forgeDirs',
-          ],
-          (fiberCtx: unknown) => {
-            installForgeRemoteFace(
-              () => forgeFaceOf(fiberCtx),
-              (line) => console.warn(line),
-            )
-            // mount 终态 = 解析缝装配完成（非 $mount resolve——缝装配在其后的 inject 子 fiber
-            // 激活，二者间微任务隙内终态早翻会让消费方「落座后重取一次」落空：侧栏首拉被钉
-            // error 相位需手动重试）。锚在场 = 终态（remoteMountSettled 锚回退判定同口径）。
-            markForgeRemoteMountSettled()
-            return undefined
-          },
-        )
-      } else {
-        markForgeRemoteMountSettled()
-        console.warn(
-          '[dsh-forge/project] ctx.inject absent——forge remote face fiber 不开（诚实降级）',
-        )
-      }
-      // 偏好面（AC③——crossBranchRiskDismissed 归 configForms 自有 namespace，弃 forge:settings）
-      installWorktreePrefsFace(
-        () => readReflect('configForms') as ConfigFormsFace | undefined,
+      ctx.inject(
+        [
+          'remote',
+          ...FORGE_REMOTE_NAMESPACES.map((ns) => `remote.${ns}`),
+          'remote.forgeDirs',
+        ],
+        (fiberCtx) => {
+          installForgeRemoteFace(
+            () => forgeFaceOf(fiberCtx),
+            (line) => console.warn(line),
+          )
+          // mount 终态 = 解析缝装配完成（非 $mount resolve——缝装配在其后的 inject 子 fiber
+          // 激活，二者间微任务隙内终态早翻会让消费方「落座后重取一次」落空：侧栏首拉被钉
+          // error 相位需手动重试）。锚在场 = 终态（remoteMountSettled 锚回退判定同口径）。
+          markForgeRemoteMountSettled()
+          return undefined
+        },
       )
+      // 偏好面（AC③——crossBranchRiskDismissed 归 configForms 自有 namespace，弃 forge:settings）
+      installWorktreePrefsFace(() => {
+        const forms = ctx.get('configForms')
+        return forms !== undefined && typeof forms.get === 'function'
+          ? forms
+          : undefined
+      })
     } catch (error) {
       console.warn(
         '[dsh-forge/project] forge remote/prefs face install failed——调用期诚实降级',
         error,
       )
     }
-    const slots = rec?.['slots'] as
-      | Parameters<typeof registerSettingsSection>[1]
-      | undefined
+    const slots = ctx.get('slots') as SectionSlotsFace | undefined
     if (slots === undefined || typeof slots.inject !== 'function') {
       // 官方 slots 面缺席（宿主形状漂移）——fail-soft：UI 静默缺失优于 boot 崩溃。
       console.warn(
@@ -388,7 +354,7 @@ export const projectClient = {
       return
     }
     // 配置节双缝注册面异常只降本节（registerSettingsSection 内部逐缝降级），不炸装配。
-    registerSettingsSection(rec ?? {}, slots)
+    registerSettingsSection(ctx, slots)
     // worktree 管理面（1.32 复测·Typert 正典化）：slots 缺席 = 不注册 fail-soft
     // （registerKeyedSection 内收口），注册面异常只降本面，不炸装配；数据面劣形在组件
     // 消费期 fail-soft 退无面板（ProjectWorktreesSection 内收口）。
@@ -402,7 +368,7 @@ export const projectClient = {
     }
     // 官方缝五面自注册（逐面 fail-soft——单面异常只降本面；页内全局缝随摘除面收口）。
     try {
-      const seams = registerOfficialSeamFaces(rec as never, slots)
+      const seams = registerOfficialSeamFaces(ctx, slots)
       console.info(
         `[dsh-forge/project] official seam faces registered=[${seams.registered.join(', ')}]`,
       )
@@ -417,7 +383,7 @@ export const projectClient = {
     // uiConversation = 静态 inject 边保证（bug 2dde7c9e 候选 A），缺席宿主 entry 级挂起
     // fail-loud（reconcile failures 可见）；属性劣形 = 事件组 fail-soft 跳过，工具行不受影响）。
     try {
-      const toolFaces = registerConversationToolFaces(rec as never, slots)
+      const toolFaces = registerConversationToolFaces(ctx, slots)
       console.info(
         `[dsh-forge/project] conversation tool faces registered=[${toolFaces.registered.join(', ')}]`,
       )
@@ -446,7 +412,7 @@ export const projectClient = {
     // 并渲染概览主体，task-loop 双形态遮蔽兜底；doc 键 + bug tab 两段仍归
     // official-seams.ts ④/task-loop dock-tabs-face，注册归属不变）。
     try {
-      const overviewDock = registerOverviewDockFace(rec as never, slots)
+      const overviewDock = registerOverviewDockFace(ctx, slots)
       console.info(
         `[dsh-forge/project] overview dock faces registered=[${overviewDock.registered.join(', ')}]`,
       )
@@ -463,7 +429,7 @@ export const projectClient = {
     // Typert + 官方 workspaces 快照；workspaces/uiWorkspace 服务经 ctx.get 现查，缺席 =
     // 不注册官方保持）。
     try {
-      const hero = registerHeroPickerFace(rec as never, slots)
+      const hero = registerHeroPickerFace(ctx, slots)
       console.info(
         `[dsh-forge/project] hero picker face registered=[${hero.registered.join(', ')}]`,
       )
@@ -478,7 +444,7 @@ export const projectClient = {
     // Modal 承载 AddProjectFlow，「+」/Cmd+O/菜单 Add 项激活；workspaces/locale 服务经
     // ctx.get 现查，缺席 = 不注册官方保持）。
     try {
-      const directoryFlow = registerDirectoryFlowFace(rec as never, slots)
+      const directoryFlow = registerDirectoryFlowFace(ctx, slots)
       console.info(
         `[dsh-forge/project] directory flow face registered=[${directoryFlow.registered.join(', ')}]`,
       )
@@ -490,10 +456,10 @@ export const projectClient = {
     }
     // locale translate wrap 正门（sidebar-official-followups Goal 1——zh-CN addLanguage/
     // register 注册已退役，只装 translate wrap：zh 激活改写覆盖表键；inject 'locale' 边
-    // 已声明（:248），disposer 经 ctx.effect 随 fiber 级联拆卸；零 setLocale——语言切换
+    // 已声明，disposer 经 ctx.effect 随 fiber 级联拆卸；零 setLocale——语言切换
     // 由用户手动完成，插件零偏好写入）。
     try {
-      const localeFaces = registerLocaleFace(rec ?? {})
+      const localeFaces = registerLocaleFace(ctx)
       console.info(
         `[dsh-forge/project] locale face registered=[${localeFaces.registered.join(', ')}]`,
       )
@@ -506,7 +472,7 @@ export const projectClient = {
     // 官方项目行菜单（spec project-officialization-closing §2.2——「打开项目概览」挂
     // 官方 workspace 菜单 target/order 200；点击动作缝归后继卡 2.2 注入）。
     try {
-      const workspaceMenu = registerWorkspaceMenuFace(rec as never)
+      const workspaceMenu = registerWorkspaceMenuFace(ctx)
       console.info(
         `[dsh-forge/project] workspace menu face registered=${workspaceMenu.registered.length > 0}`,
       )

@@ -14,7 +14,8 @@
 // 命名空间绑定不构成跨包消费；插件缺席降级由消费点现查 + whileServed 撤注承担，AGENTS 1.6）。
 // bundle 自含纪律：零上游 import（configForms 面结构同型镜像，见 ./worktree-prefs.js）。
 import { useSyncExternalStore, type ReactNode } from 'react'
-import { asRecord } from '@dsh-forge/lib-util/as-record'
+import type { Context } from '@deepseek-ai/cordis'
+import type { ConfigForms } from '@deepseek-ai/dsh-client-ui-settings/client'
 import {
   registerKeyedSection,
   type SectionSlotsFace,
@@ -24,8 +25,8 @@ import {
   dismissedOf,
   dismissedWriteOf,
   localFormMirror,
-  type ConfigFormMirror,
-  type ConfigFormsFace,
+  type PrefsSectionValue,
+  type WorktreePrefsForm,
 } from './worktree-prefs.js'
 
 export {
@@ -35,18 +36,18 @@ export {
   dismissedWriteOf,
   localFormMirror,
   worktreePatchOf,
-  type ConfigFormMirror,
-  type ConfigFormsFace,
+  type PrefsSectionValue,
+  type WorktreePrefsForm,
 } from './worktree-prefs.js'
 
 // ── 偏好面解析缝（1.38 AC③——worktree-picker「不再提示」改 configForms 消费的取法门）：
 // apply 期安装 ctx.configForms 解析缝（逐调用现查不缓存——AGENTS 1.6），picker 经
 // worktreePrefsFaceOf 现查本插件 ConfigForm（namespace 候选序同双缝读写源）。
-let prefsResolver: (() => ConfigFormsFace | undefined) | undefined
+let prefsResolver: (() => ConfigForms | undefined) | undefined
 
 /** 安装 configForms 解析缝（apply 期一次——resolver 逐调用现查） */
 export function installWorktreePrefsFace(
-  resolver: () => ConfigFormsFace | undefined,
+  resolver: () => ConfigForms | undefined,
 ): void {
   prefsResolver = resolver
 }
@@ -56,12 +57,12 @@ export function installWorktreePrefsFace(
  * 间复用同一 store，快照身份稳定），状态单源 = localStorage 落盘值；storage 在调用时点
  * 现取——renderer 与测试环境各自成立）。
  */
-function localPrefsForm(): ConfigFormMirror {
+function localPrefsForm(): WorktreePrefsForm {
   return localFormMirror()
 }
 
 /** 本插件 ConfigForm 现查（namespace 候选序 resolveForm 同源；缺席 = 插件自有承载面兜底）。 */
-export function worktreePrefsFaceOf(): ConfigFormMirror | undefined {
+export function worktreePrefsFaceOf(): WorktreePrefsForm | undefined {
   const forms = prefsResolver?.()
   const served = forms === undefined ? undefined : resolveForm(forms)
   return served ?? localPrefsForm()
@@ -89,65 +90,11 @@ const NAMESPACE_CANDIDATES: readonly string[] = [
   `dsh-forge-${SETTINGS_NAMESPACE}`,
 ]
 
-/** configForms 面形状校验探针（get 必选承载键读取面——劣形探针逐键现查） */
-interface ConfigFormsProbeFace {
-  get(namespace: string): ConfigFormMirror | undefined
-  whileServed?(
-    namespaces: readonly string[],
-    register: (served: ReadonlySet<string>) => () => void,
-  ): () => void
-}
-
-interface ReflectProbeFace {
-  get?(name: string, strict?: boolean): ConfigFormsProbeFace | undefined
-}
-
-function probeFaceOf<F extends object>(value: unknown): value is F {
-  return (
-    typeof value === 'object' && value !== null && asRecord(value) !== undefined
-  )
-}
-
-interface ConfigSectionCtx {
-  configForms?: unknown
-  reflect?: unknown
-  effect?(
-    factory: () => (() => void) | undefined,
-    name?: string,
-  ): (() => void) | undefined
-}
-
-/**
- * configForms 官方面取法（消费点现查 fail-soft——零 inject 边：cordis 注入边不声明
- * configForms，直取 ctx.configForms 未声明时抛错 → 兜底 reflect.get（局部成因 = 本包
- * 零 inject 边设计，AGENTS 1.6 先例同族）+ 面形状校验（get 函数在场）归一为 undefined；
- * 惰性 Service 未实例化（bug 9577a867 同族形态）= 形状校验不过 → 降级不注册；
- * 检测结果不 memoize——AGENTS 1.6 消费点现查）。
- */
-function configFormsFaceOf(ctx: ConfigSectionCtx): ConfigFormsFace | undefined {
-  const rec = asRecord(ctx)
-  let probe: unknown
-  try {
-    probe = rec?.['configForms']
-  } catch {
-    probe = undefined
-  }
-  if (
-    !probeFaceOf<ConfigFormsProbeFace>(probe) ||
-    typeof probe.get !== 'function'
-  ) {
-    const reflect: unknown = rec?.['reflect']
-    try {
-      probe = probeFaceOf<ReflectProbeFace>(reflect)
-        ? reflect.get?.('configForms')
-        : undefined
-    } catch {
-      probe = undefined
-    }
-  }
-  return probeFaceOf<ConfigFormsProbeFace>(probe) &&
-    typeof probe.get === 'function'
-    ? probe
+/** configForms 面在场校验（get 必选承载键读取面——劣形 = undefined，现查不缓存） */
+function configFormsFaceOf(ctx: Context): ConfigForms | undefined {
+  const forms = ctx.get('configForms')
+  return forms !== undefined && typeof forms.get === 'function'
+    ? forms
     : undefined
 }
 
@@ -158,25 +105,21 @@ function configFormsFaceOf(ctx: ConfigSectionCtx): ConfigFormsFace | undefined {
  * 不缓存）：快照 ready + writable 才判可用；stub/不可用（unavailable/loading）/抛错
  * = undefined（降级判定归调用方，warn 留痕在 mountFallback 单点）。
  */
-function usableSnapshotOf(form: ConfigFormMirror): boolean {
+function usableSnapshotOf(form: WorktreePrefsForm): boolean {
   try {
-    const snapshot = asRecord(form.getSnapshot())
-    return (
-      snapshot !== undefined &&
-      snapshot['status'] === 'ready' &&
-      snapshot['writable'] === true
-    )
+    const snapshot = form.getSnapshot()
+    return snapshot.status === 'ready' && snapshot.writable === true
   } catch {
     return false
   }
 }
 
 /** 候选序现查首个可用 ConfigForm（namespace 未被服务/stub = undefined——节降级不悬空）。 */
-function resolveForm(forms: ConfigFormsFace): ConfigFormMirror | undefined {
+function resolveForm(forms: ConfigForms): WorktreePrefsForm | undefined {
   for (const ns of NAMESPACE_CANDIDATES) {
-    let form: ConfigFormMirror | undefined
+    let form: WorktreePrefsForm | undefined
     try {
-      form = forms.get(ns)
+      form = forms.get<PrefsSectionValue>(ns)
     } catch {
       form = undefined
     }
@@ -195,7 +138,7 @@ function resolveForm(forms: ConfigFormsFace): ConfigFormMirror | undefined {
  * 与在场形态对齐；warn 留痕不静默，AGENTS §7 可观测性）。
  */
 export function registerSettingsSection(
-  ctx: ConfigSectionCtx,
+  ctx: Context,
   slots: SectionSlotsFace,
 ): (() => void) | undefined {
   const forms = configFormsFaceOf(ctx)
@@ -220,7 +163,7 @@ export function registerSettingsSection(
     // 官方 settings-* 族同型：whileServed 经 ctx.effect 挂调用者 fiber（卸载级联）。
     // 四态门（bug 55c24319 + fix-11 缺陷 B）：serve 命中且可用 = 官方正门；unserved/
     // stub（可用性现查不过，含中间态）= 降级。
-    const watch = (): (() => void) | undefined => {
+    const watch = (): (() => void) => {
       let mounted: (() => void) | undefined
       let gated = false // whileServed 回调已触发旗标（触发后挂载机会由回调独占）
       const disposer = forms.whileServed!(NAMESPACE_CANDIDATES, (_served) => {
@@ -262,7 +205,7 @@ export function registerSettingsSection(
 
 /** 双缝挂载单源（form 注入缝——在场/降级两形态共消费）。 */
 function mountSections(
-  sectionFace: () => { form?: ConfigFormMirror },
+  sectionFace: () => { form?: WorktreePrefsForm },
   slots: SectionSlotsFace,
 ): (() => void) | undefined {
   const keyed = registerKeyedSection(slots, {
@@ -291,7 +234,7 @@ function mountSections(
  * 快照 loading/unavailable = 降级一行提示。
  */
 export function WorktreePrefsSection(props: {
-  readonly form?: ConfigFormMirror
+  readonly form?: WorktreePrefsForm
 }): ReactNode {
   const form = props.form
   const getSnapshot = form?.getSnapshot.bind(form)
@@ -362,7 +305,7 @@ export function WorktreePrefsSection(props: {
 /** bundle.config keyed 缝消费组件（keyed 键已限定本包——owner share 直透传渲染）。 */
 export function ProjectBundleConfigSection(props: {
   readonly view?: unknown
-  readonly form?: ConfigFormMirror
+  readonly form?: WorktreePrefsForm
 }): ReactNode {
   return <WorktreePrefsSection form={props.form} />
 }
@@ -374,7 +317,7 @@ export function ProjectBundleConfigSection(props: {
  */
 export function ProjectDetailSection(props: {
   readonly subject?: { kind?: unknown; pkg?: { name?: unknown } }
-  readonly form?: ConfigFormMirror
+  readonly form?: WorktreePrefsForm
 }): ReactNode {
   const subject = props.subject
   if (

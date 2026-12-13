@@ -2,12 +2,9 @@
 // = 官方 Typert Remote namespace `forgeKnowledge`（$mount 贡献 = generator 产出
 // ../dist/typert.remote-client.js 的 TYPERT_REMOTE）。anchor/信封/唤醒机械单源 =
 // @dsh-forge/lib-ui/rpc-core（waitersAnchorKey 唤醒闭环 + logPrefix 参数化），
-// 本件只承载 knowledge 域装配参数（页内三锚键为本包自有——knowledge rpc.ts 无跨 bundle
-// 副本共享需求，共键会把两插件的 mount 生命周期耦合）与带类型远端面消费（wire 方法签名
-// = generator 产出的 TypertRemoteNamespaceMap['forgeKnowledge'] 增广，弱类型
-// 不再消费 ForgeRemoteNamespaceFace）。
-// face 安装：apply 期 installKnowledgeRemoteFace 安装解析缝（逐调用现查不缓存——AGENTS 在场性纪律），
-// remote.forgeKnowledge 面缺席 = 通道不可用诚实降级（diag 留痕 + typed Error，不静默不炸壳）。
+// 本件只承载 knowledge 域装配参数（页内三锚键为本包自有）与带类型远端面消费。
+// face 安装：apply 期 installKnowledgeRemoteFace 安装解析缝（逐调用现查不缓存），
+// remote.forgeKnowledge 面缺席 = 通道不可用诚实降级（diag 留痕 + typed Error）。
 import type {
   DomainNode,
   EntryActionReceipt,
@@ -33,11 +30,9 @@ import type {
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '../dist/typert.remote-client.js'
 
-declare module '@deepseek-ai/cordis' {
-  interface Context {
-    remote: TypertClientRemote
-  }
-}
+// ctx.remote 声明合并（官方单源）：官方 dsh-api-remotes/client 的 `remote: ClientRemote`
+// augmentation 已经由 dsh-client-locale → dsh-client-ui-settings 类型链拉入本程序，本包
+// 零重复声明（避免 TS2717 同键双声明冲突）。
 
 type KnowledgeRemoteFaceView = {
   [K in keyof TypertClientRemote]: K extends 'forgeKnowledge'

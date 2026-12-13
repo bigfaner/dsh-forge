@@ -142,6 +142,8 @@ describe('forge remote face 解析（真实 cordis 握手面回归钉）', () =>
     try {
       const mixins: ((fiberCtx: unknown) => unknown)[] = []
       const rec = {
+        get: (name: string) =>
+          name === 'remote' ? { $mount: async () => undefined } : undefined,
         reflect: {
           get: (key: string) =>
             key === 'remote' ? { $mount: async () => undefined } : undefined,

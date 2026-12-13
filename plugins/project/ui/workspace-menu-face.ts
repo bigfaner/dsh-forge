@@ -5,27 +5,26 @@
 // dock-tabs/anchor-resolver 的 path→projectId 解析，命中且该路径等于命中项目主路径
 // （projects.list 行 wsPath canonical 相等）才返回一项；worktree 成员行与非 forge 行
 // 空数组。resolve 允许返回 Promise（context-menu src/client/types.ts:101）。
-// 文字经 wrap translate 缝解析（locale/face.ts translate wrap——不注册语言包，键即文案
-// 覆盖表外键透传原样）；图标经 ctx.slots.inject('contextMenu.icon') 以自有 key
-// dswf.workspace.overview 注册官方 primitives IconGaugeOutlineRegular（官方同型
-// workspace src/client/index.ts:317-324）。纯本地动作零远端权限门控（resolve 对
-// ctx.remoteAccess 零访问——官方两项均带 source 门控，本项不做）。点击动作（卡 2.2）：
-// 经 ctx.sidebarRight.openTab(kind, { params }) 打开右栏概览 tab（官方 ISidebarRight
-// openTab/isExpanded/toggleExpanded/mounted——sidebar-right lib/types/client/service.d.ts
-// :168/:183/:185/:148 形态核销，官方包 0.2.2-rc.5）；右栏休眠（isExpanded false）时
+// 文字经 wrap translate 缝解析（locale/face.ts translate wrap——键即文案覆盖表外键
+// 透传原样）；图标经 ctx.slots.inject('contextMenu.icon') 注册官方 primitives 图标
+// （官方 workspace 同型）。纯本地动作零远端权限门控。点击动作（卡 2.2）：
+// 经 ctx.sidebarRight.openTab(kind, { params }) 打开右栏概览 tab；右栏休眠时
 // toggleExpanded 展开，展开面缺席或抛错不阻断打开并留诊断；再经工作台桥
-// setOverviewContext 锚定到被点项目（lib-ui 写助手现取现写——M3 订阅收敛，不持有桥；
-// forgeWorkbench 服务键桥——overview-dock-face 装配期 provide，本菜单面不进 inject 声明）。
-// 锚定交还：屏上会话切换（ctx.sidebarRight.mounted 订阅——官方「The on-screen Session;
-// moves only when the on-screen Session changes」语义）后把桥锚清回初始上下文，概览
+// setOverviewContext 锚定到被点项目（lib-ui 写助手现取现写——不持有桥；
+// forgeWorkbench 服务键桥——overview-dock-face 装配期 provide）。
+// 锚定交还：屏上会话切换（ctx.sidebarRight.mounted 订阅）后把桥锚清回初始上下文，概览
 // 改为跟随会话。onOpenProjectOverview 注入缝保留（deps 显式动作优先）。
-// ctx.contextMenus 缺席（get 现查 undefined）= 不注册不抛错（diag 经 emitDiag 发射）；slots 缺席只降图标面；
-// 本文件零 console 直落（诊断一律 emitDiagOrFallback 面）。
-import type {
-  MenuAction,
-  MenuContribution,
-} from '@deepseek-ai/dsh-client-ui-context-menu/client'
+// ctx.contextMenus 缺席（get 现查 undefined）= 不注册不抛错（diag 经 emitDiag 发射）；
+// slots 缺席只降图标面；本文件零 console 直落（诊断一律 emitDiagOrFallback 面）。
+// 服务面取法（M11 官方服务取法改造——镜像退役）：官方类型 type-only import，零本地镜像。
+import type { Context } from '@deepseek-ai/cordis'
+import type { MenuAction } from '@deepseek-ai/dsh-client-ui-context-menu/client'
+// Type-only：拉官方 sidebar-right / workspace / locale / context-menu 插件的 Context
+// 声明合并进本程序。
+import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
+import type {} from '@deepseek-ai/dsh-client-locale/client'
+import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import { emitDiagOrFallback } from '@dsh-forge/lib-diag'
 import { IconGaugeOutlineRegular } from './icons.js'
 import { anchorProjectResolver } from './dock-tabs/anchor-resolver.js'
@@ -51,51 +50,21 @@ export const MENU_ORDER_WORKSPACE_OVERVIEW = 200
 /** 菜单项文字（键即文案——wrap translate 覆盖表外键透传原样，零语言包注册） */
 export const WORKSPACE_OVERVIEW_LABEL = '打开项目概览'
 
+/**
+ * 概览页型 params 声明合并（官方 SidebarRightTabParamsMap merge-extensible——本插件
+ * 声明的页型 dswf-overview 的 navigation.params 形状，workspace-menu openTab 取法）。
+ */
+declare module '@deepseek-ai/dsh-client-ui-sidebar-right/client' {
+  interface SidebarRightTabParamsMap {
+    'dswf-overview': { readonly projectId?: string }
+  }
+}
+
 /** 官方 workspace 菜单目标形状（workspace src/client/contract/slots.ts:60-65 同型窄面） */
 export interface WorkspaceMenuTarget {
   readonly workspaceId: string
   readonly path: string
   readonly displayTitle: string
-}
-
-/**
- * 官方右栏导航服务消费切片（ISidebarRight 结构同型窄面——客户端 bundle 纯度；
- * openTab 二参形态 service.d.ts:168、isExpanded :183、toggleExpanded :185、
- * mounted :148「on-screen Session 快照」）。
- */
-export interface WorkspaceSidebarRightFace {
-  readonly openTab: (
-    kind: string,
-    options?: { readonly params?: unknown },
-  ) => void
-  readonly isExpanded?: () => boolean
-  readonly toggleExpanded?: () => void
-  readonly mounted?: {
-    readonly subscribe: (listener: () => void) => () => void
-  }
-}
-
-/** 官方 contextMenus 消费切片（结构同型窄接口——客户端 bundle 纯度） */
-export interface WorkspaceMenuFaceCtx {
-  /** cordis 服务现查缝（可选服务不进 inject 名单——兄弟 fiber 拓扑下属性面取不到，仅 get 可达） */
-  readonly get?: (name: string) => unknown
-  readonly effect?: (factory: () => unknown, name?: string) => unknown
-  readonly contextMenus?: {
-    readonly register: (contribution: MenuContribution<'workspace'>) => unknown
-  }
-  readonly sidebarRight?: WorkspaceSidebarRightFace
-  readonly slots?: {
-    readonly inject: (
-      name: string,
-      factory: () => Generator<unknown>,
-    ) => unknown
-    readonly register: (
-      options: { readonly name: string; readonly key: string },
-      component: unknown,
-    ) => unknown
-  }
-  readonly locale?: { readonly bind: (ns: string) => (key: string) => string }
-  readonly emit?: (event: string, payload: unknown) => unknown
 }
 
 /** 主项目行判别解析缝：目标行 path → 命中的 forge 主项目行（未命中 = undefined） */
@@ -123,6 +92,9 @@ export interface WorkspaceMenuFaceResult {
 function canonicalPathOf(path: string): string {
   return path.replaceAll('/', '\\').replace(/\\+$/, '').toLowerCase()
 }
+
+/** 官方 effect 工厂的无资源缺省撤销器（Disposable —— () => void） */
+const noopDisposer = (): void => undefined
 
 /**
  * 缺省主项目行判别（spec §2.2「路径到项目的解析复用 anchor-resolver」）：
@@ -153,38 +125,20 @@ export function projectRowResolverOf(
  * contextMenus 缺席 fail-soft 降级。
  */
 export function registerWorkspaceMenuFace(
-  ctx: WorkspaceMenuFaceCtx,
+  ctx: Context,
   deps: WorkspaceMenuFaceDeps = {},
 ): WorkspaceMenuFaceResult {
   // bug ef93a72c 修复：contextMenus 经 ctx.get 现查（每调用现查不缓存——AGENTS 1.6）；
   // 可选服务不进 inject 名单，兄弟 fiber 拓扑下属性直取取不到（真机形态 = undefined）
-  const contextMenus = (
-    typeof ctx?.get === 'function' ? ctx.get('contextMenus') : undefined
-  ) as WorkspaceMenuFaceCtx['contextMenus'] | undefined
-  if (
-    contextMenus === undefined ||
-    typeof contextMenus.register !== 'function'
-  ) {
-    emitDiagOrFallback(
-      typeof ctx?.emit === 'function'
-        ? (payload) =>
-            ctx.emit!('diag/log', { ...payload, process: 'renderer' })
-        : undefined,
-      {
-        event: 'workspace-menu-face',
-        level: 'warn',
-        message: 'ctx.contextMenus absent——workspace 菜单不注册（诚实降级）',
-      },
-    )
-    return { registered: [] }
-  }
-  const slots = ctx.slots
-  const slotsValid =
-    slots !== undefined &&
-    typeof slots.inject === 'function' &&
-    typeof slots.register === 'function'
-  const effect = typeof ctx.effect === 'function' ? ctx.effect : undefined
-  const emit = typeof ctx.emit === 'function' ? ctx.emit : undefined
+  // 诊断发射面（'diag/log' 事件域的 Events 类型化扩充归宿主侧唯一 augmentation 点——
+  // 本包程序不可见，发射面按消费切片断言；官方 cordis emit 语义不变）
+  const emit =
+    typeof ctx.emit === 'function'
+      ? (ctx.emit as (
+          event: string,
+          payload: Record<string, unknown>,
+        ) => unknown)
+      : undefined
   const onDiag = (message: string): void => {
     emitDiagOrFallback(
       emit !== undefined
@@ -194,6 +148,19 @@ export function registerWorkspaceMenuFace(
       { event: 'workspace-menu-face', level: 'warn', message },
     )
   }
+  const contextMenus = ctx.get('contextMenus')
+  if (
+    contextMenus === undefined ||
+    typeof contextMenus.register !== 'function'
+  ) {
+    onDiag('ctx.contextMenus absent——workspace 菜单不注册（诚实降级）')
+    return { registered: [] }
+  }
+  const slots = ctx.get('slots')
+  const slotsValid =
+    slots !== undefined &&
+    typeof slots.inject === 'function' &&
+    typeof slots.register === 'function'
   if (slots === undefined || !slotsValid) {
     onDiag(
       'ctx.slots 劣形——contextMenu.icon 图标槽不注册（诚实降级，菜单文字面保持）',
@@ -202,8 +169,8 @@ export function registerWorkspaceMenuFace(
   const registerIconSlot = (): void => {
     if (!slotsValid) return
     // 官方同型（workspace src/client/index.ts:317-324）：keyed 图标槽 generator 逐项 yield
-    ctx.slots!.inject('contextMenu.icon', function* () {
-      yield ctx.slots!.register(
+    slots.inject('contextMenu.icon', function* () {
+      yield slots.register(
         { name: 'contextMenu.icon', key: WORKSPACE_OVERVIEW_ICON_KEY },
         IconGaugeOutlineRegular,
       )
@@ -211,10 +178,9 @@ export function registerWorkspaceMenuFace(
   }
   // 工作台桥锚写面（lib-ui 写助手现取现写——M3 订阅收敛：菜单面不持有桥引用；
   // forgeWorkbench 服务键 get 缺席 = 写入丢弃，经注入 diag 缝留恰一条 warn 诊断）。
-  const workbenchCtxFace = (): WorkbenchCtxFace | undefined =>
-    typeof ctx?.get !== 'function'
-      ? undefined
-      : { get: (name) => ctx.get!(name) as ForgeWorkbenchBridge | undefined }
+  const workbenchCtxFace = (): WorkbenchCtxFace | undefined => ({
+    get: (name) => ctx.get(name) as ForgeWorkbenchBridge | undefined,
+  })
   const workbenchDiag: WorkbenchDiag = (entry): void => {
     emitDiagOrFallback(
       emit !== undefined
@@ -247,7 +213,7 @@ export function registerWorkspaceMenuFace(
     readonly projectId: string
     readonly path: string
   }): void => {
-    const sidebarRight = ctx.sidebarRight
+    const sidebarRight = ctx.get('sidebarRight')
     if (
       sidebarRight === undefined ||
       typeof sidebarRight.openTab !== 'function'
@@ -296,9 +262,12 @@ export function registerWorkspaceMenuFace(
     try {
       const row = await resolveRow(target.path)
       if (row === undefined) return []
+      // 动态 ns 取词（bind 非字面 ns 走官方无键级 bind 重载——本项文案键不在官方
+      // workspace LocaleNamespaceMap 键级联合内，wrap 覆盖表外键透传原样）
+      const workspaceNs: string = 'workspace'
       const label =
         ctx.locale !== undefined
-          ? ctx.locale.bind('workspace')(WORKSPACE_OVERVIEW_LABEL)
+          ? ctx.locale.bind(workspaceNs)(WORKSPACE_OVERVIEW_LABEL)
           : WORKSPACE_OVERVIEW_LABEL
       return [
         {
@@ -315,7 +284,7 @@ export function registerWorkspaceMenuFace(
       return []
     }
   }
-  const install = (): void => {
+  const install = (): (() => void) => {
     registerIconSlot()
     contextMenus.register({
       id: WORKSPACE_OVERVIEW_MENU_ID,
@@ -323,16 +292,13 @@ export function registerWorkspaceMenuFace(
       order: MENU_ORDER_WORKSPACE_OVERVIEW,
       resolve,
     })
+    return noopDisposer
   }
-  if (effect !== undefined) {
-    effect(install, 'project: workspace overview menu action')
-  } else {
-    install()
-  }
+  ctx.effect(install, 'project: workspace overview menu action')
   // 锚定交还（spec §2.2）：屏上会话切换（官方 mounted 快照变更）后把桥锚清回初始
   // 上下文——概览改回跟随会话（菜单点击锚定 = 点击后的一次性覆盖，非持久接管）。
   // 桥现查（缺席 = 交还 no-op——无锚可清）；订阅撤销随 ctx.effect 级联拆卸。
-  const mounted = ctx.sidebarRight?.mounted
+  const mounted = ctx.get('sidebarRight')?.mounted
   if (mounted !== undefined && typeof mounted.subscribe === 'function') {
     const unsubscribe = mounted.subscribe(() => {
       try {
@@ -341,12 +307,10 @@ export function registerWorkspaceMenuFace(
         onDiag(`概览锚交还失败——fail-soft：${String(error)}`)
       }
     })
-    if (effect !== undefined) {
-      effect(
-        () => unsubscribe,
-        'project: workspace menu overview anchor restore',
-      )
-    }
+    ctx.effect(
+      () => unsubscribe,
+      'project: workspace menu overview anchor restore',
+    )
   }
   return { registered: ['workspace-overview-menu'] }
 }

@@ -1,10 +1,8 @@
 // workspace-menu-face 注册面单测（spec project-officialization-closing §2.2 / 卡 2.1+2.2）——
 // 注册入参（target workspace / order 200 介于官方重命名 100 与删除 300 之间）、
 // 主项目行判别（anchor-resolver 解析缝 + 主路径相等）、图标槽（contextMenu.icon 自有 key）、
-// wrap translate 文字解析、远端权限零访问、ctx.contextMenus 缺席降级；
-// 2.2 点击动作：openTab 打开概览 tab / 休眠补判展开（缺席或抛错不阻断打开）/ 工作台桥
-// setOverviewContext 锚定被点项目 / mounted 订阅锚定交还 / 缺席路径诊断经 emitDiag /
-// 源码零 console 直落（结构测试）。
+// wrap translate 文字解析、远端权限零访问、ctx.contextMenus 缺席降级；点击动作 / 缺席
+// 路径诊断经 emitDiag / 源码零 console 直落（结构测试）。
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { Context } from '@deepseek-ai/cordis'
@@ -17,8 +15,6 @@ import {
   WORKSPACE_OVERVIEW_LABEL,
   WORKSPACE_OVERVIEW_MENU_ID,
   registerWorkspaceMenuFace,
-  type WorkspaceMenuFaceCtx,
-  type WorkspaceSidebarRightFace,
 } from './workspace-menu-face.js'
 
 /** 官方 workspace 目标形状（workspace src/client/contract/slots.ts:60-65 同型） */
@@ -46,10 +42,11 @@ function fakeCtx(options?: {
   locale?: unknown
   slots?: unknown
   emit?: unknown
-  /** forgeWorkbench 服务键桥替身（ctx.get 现查递达——缺席 = 取面 undefined 降级） */
+  sidebarRight?: SidebarRightFake
+  /** forgeWorkbench 服务键桥替身（ctx.get 现查——缺席 = 取面 undefined 降级） */
   forgeWorkbench?: unknown
 }): {
-  ctx: WorkspaceMenuFaceCtx
+  ctx: Context
   contributions: RegisteredContribution[]
   iconRegisters: Array<{ options: Record<string, unknown>; component: unknown }>
   translateCalls: Array<{ ns: string; key: string }>
@@ -105,13 +102,16 @@ function fakeCtx(options?: {
     get: (name: string) =>
       name === 'contextMenus'
         ? contextMenus
-        : name === FORGE_WORKBENCH_SERVICE
-          ? options?.forgeWorkbench
-          : undefined,
-    slots,
+        : name === 'slots'
+          ? slots
+          : name === 'sidebarRight'
+            ? options?.sidebarRight
+            : name === FORGE_WORKBENCH_SERVICE
+              ? options?.forgeWorkbench
+              : undefined,
     locale,
     ...(options?.emit !== undefined ? { emit: options.emit } : {}),
-  } as unknown as WorkspaceMenuFaceCtx
+  } as unknown as Context
   return { ctx, contributions, iconRegisters, translateCalls, effectFactories }
 }
 
@@ -341,7 +341,14 @@ describe('registerWorkspaceMenuFace（官方项目行菜单——spec §2.2 / �
 
 // ── 点击动作（卡 2.2——openTab / 休眠补判展开 / 工作台桥锚定 / mounted 交还）──
 
-/** 工作台桥替身经 ctx.get 服务键递达 + sidebarRight 替身 */
+interface SidebarRightFake {
+  openTab: ReturnType<typeof vi.fn>
+  isExpanded?: () => boolean
+  toggleExpanded?: () => void
+  mounted?: { subscribe: (listener: () => void) => () => void }
+}
+
+/** 工作台桥替身经 ctx.get 服务键递达 + sidebarRight 替身（点击 fixture） */
 function clickFixture(options?: {
   readonly isExpanded?: () => boolean
   readonly toggleExpanded?: () => void
@@ -351,18 +358,19 @@ function clickFixture(options?: {
   readonly omitBridge?: boolean
   readonly emit?: unknown
 }): {
-  ctx: WorkspaceMenuFaceCtx
+  ctx: Context
   contributions: RegisteredContribution[]
   openTab: ReturnType<typeof vi.fn>
   toggle: ReturnType<typeof vi.fn>
   setOverviewContext: ReturnType<typeof vi.fn>
   subscribe: ReturnType<typeof vi.fn>
+  sidebarRight: SidebarRightFake
 } {
   const bridgeSetOverviewContext = vi.fn()
   const openTab = vi.fn()
   const toggle = options?.toggleExpanded ?? vi.fn()
   const subscribe = vi.fn(() => () => {})
-  const sidebarRight: WorkspaceSidebarRightFace = {
+  const sidebarRight: SidebarRightFake = {
     openTab,
     isExpanded: options?.isExpanded ?? (() => true),
     ...(options?.omitToggleExpanded === true ? {} : { toggleExpanded: toggle }),
@@ -370,14 +378,13 @@ function clickFixture(options?: {
   }
   const { ctx, contributions } = fakeCtx(
     options?.omitBridge === true
-      ? { emit: options?.emit }
+      ? { emit: options?.emit, sidebarRight }
       : {
           emit: options?.emit,
+          sidebarRight,
           forgeWorkbench: { setOverviewContext: bridgeSetOverviewContext },
         },
   )
-  ;(ctx as { sidebarRight?: WorkspaceSidebarRightFace }).sidebarRight =
-    sidebarRight
   return {
     ctx,
     contributions,
@@ -385,6 +392,7 @@ function clickFixture(options?: {
     toggle,
     setOverviewContext: bridgeSetOverviewContext,
     subscribe,
+    sidebarRight,
   }
 }
 
@@ -471,7 +479,7 @@ describe('点击动作（卡 2.2）', () => {
   it('[AC-降级③] isExpanded 缺席 → 展开补判跳过（诊断留痕）且打开照常', async () => {
     const emit = vi.fn()
     const f = clickFixture({ emit })
-    delete (f.ctx.sidebarRight as { isExpanded?: unknown }).isExpanded
+    delete f.sidebarRight['isExpanded']
     await clickFirst(f)
     expect(f.openTab).toHaveBeenCalledTimes(1)
     expect(f.toggle).not.toHaveBeenCalled()
@@ -561,10 +569,7 @@ describe('装配锚（真实 cordis Context——bug ef93a72c）', () => {
           apply(scope) {
             try {
               resolve(
-                registerWorkspaceMenuFace(
-                  scope as unknown as WorkspaceMenuFaceCtx,
-                  deps,
-                ),
+                registerWorkspaceMenuFace(scope as unknown as Context, deps),
               )
             } catch (error) {
               reject(error)
@@ -600,7 +605,7 @@ describe('装配锚（真实 cordis Context——bug ef93a72c）', () => {
             try {
               resolve(
                 registerWorkspaceMenuFace(
-                  scope as unknown as WorkspaceMenuFaceCtx,
+                  scope as unknown as Context,
                   mainRowDeps(),
                 ),
               )

@@ -4,11 +4,28 @@
 // 归插件，宿主只做 wiring），随本插件 client bundle apply 期自注册——产品壳
 // （apps/host 集成形态，本 bundle 同样装载）与官方 dsh web 一致呈现。
 //
-// bundle 自含纪律：官方面（slots/sidebarRightTabs/sidebarRight/inputTriggers/workspaces/
-// sessions/conversation）以结构同型镜像承载（keyed-section 先例）；RPC 通道常量出自
-// @dsh-forge/lib-api（本 bundle esbuild 内联——自含审计口径：产物零裸 import）。
+// 服务面取法（M11 官方服务取法改造——镜像退役）：官方服务一律 type-only import 官方包取
+// 真实类型（Context/ISessions/IWorkspaces/ISidebarRight/SidebarRightTabRegistry/
+// InputTriggerServiceContract），必需服务走静态 inject、可降级服务 ctx.get 现查 +
+// 消费点在场检查；零本地镜像零 reflect.get。RPC 通道常量出自 @dsh-forge/lib-api
+// （本 bundle esbuild 内联——自含审计口径：产物零裸 import）。
 // 注册条件门控：list 槽行（scope session）由槽 runtime 在会话视图内声明递达 sessionId——
 // 本面只做登记，门控语义归官方槽 runtime（与壳侧登记行同形）。
+import type { Context } from '@deepseek-ai/cordis'
+import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
+import type {
+  IWorkspaces,
+  WorkspaceSnapshot,
+} from '@deepseek-ai/dsh-api-workspace-controller/client'
+import type {
+  ISidebarRight,
+  SidebarRightTabDefinition,
+} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
+// Type-only：拉官方 inputTriggers 插件的 Context 声明合并进本程序——零运行时边。
+import type {} from '@deepseek-ai/dsh-client-ui-input-trigger/client'
+import type { ComponentType } from 'react'
+import type { IconProps } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { SessionInput } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { ForgeBugPreview } from './bug-refs/BugPreview.js'
 import { ForgeBugGlyph } from './bug-refs/BugGlyph.js'
 import {
@@ -22,6 +39,7 @@ import {
   createBugReferenceSource,
   type BugReferenceSource,
 } from './bug-refs/bug-source.js'
+import { sessionsOf } from './open-session.js'
 import { ForgeSessionWorktreeChip } from './session-badge/chip.js'
 import { ForgeWorktreeSealOverlay } from './session-badge/seal-notice.js'
 import { createForgeRpcClient, type ForgeRpcClient } from './rpc.js'
@@ -71,61 +89,9 @@ export function bugIdOfAddress(address: string): string | undefined {
   return bugId === '' ? undefined : bugId
 }
 
-// ── 官方服务窄面（结构同型镜像——bundle 自含零上游 import） ──
+// ── 项目锚行形状（forge RPC projects.list 行集——非官方服务面） ──
 
-/** 官方 workspaces 服务消费切片（会话 → 项目锚数据源） */
-interface WorkspacesServiceMirror {
-  readonly list: unknown
-}
-
-/** 官方右栏导航服务消费切片（Bug chip 点击 → openResource 开台账 pane） */
-interface SidebarRightMirror {
-  openResource(address: string, options?: { readonly kind?: string }): void
-}
-
-/** 官方右栏 tab 类型注册表消费切片（两段注册第一段） */
-interface SidebarRightTabsMirror {
-  register(definition: {
-    readonly id: string
-    readonly kind: string
-    readonly multiple?: boolean
-    readonly patterns?: readonly string[]
-    readonly canOpen?: (address: string) => boolean
-    readonly title: (address: string) => string
-  }): () => void
-}
-
-/** apply ctx 窄面（cordis Context 消费切片——get 解析注入服务 + reflect 反射读） */
-export interface OfficialSeamCtx {
-  get(
-    name: 'sidebarRight' | 'sidebarRightTabs' | 'workspaces' | 'sessions',
-  ): unknown
-  /** cordis 事件效果缝（inputTriggers 撤销器归级联——官方 ui-reference 同径） */
-  effect?(factory: () => (() => void) | undefined, name?: string): unknown
-  /** cordis reflect 只读反射（未 inject 服务的官方面；缺席 = undefined fail-soft） */
-  reflect?: { get(name: string, strict?: boolean): unknown }
-}
-
-/** unknown → 对象窄化（缺席/非对象 = undefined） */
-const asRecord = (value: unknown): Record<string, unknown> | undefined =>
-  typeof value === 'object' && value !== null
-    ? (value as Record<string, unknown>)
-    : undefined
-
-/** reflect 只读反射（缺席/异常 = undefined——fail-soft） */
-function reflectGet(
-  ctx: OfficialSeamCtx,
-  name: string,
-  strict = true,
-): unknown {
-  try {
-    return ctx.reflect?.get(name, strict)
-  } catch {
-    return undefined
-  }
-}
-
-/** 项目锚行窄形状（contracts ProjectSummary 消费切片：id + 必填 workspaceId） */
+/** 项目锚行形状（contracts ProjectSummary 消费切片：id + 必填 workspaceId） */
 interface ProjectRowMirror {
   readonly id: string
   readonly workspaceId: string
@@ -151,23 +117,26 @@ export function bugProjectsFromRows(rows: unknown): ProjectRowMirror[] {
   return out
 }
 
+/** unknown → 对象窄化（缺席/非对象 = undefined——外部行集窄读面） */
+const asRecord = (value: unknown): Record<string, unknown> | undefined =>
+  typeof value === 'object' && value !== null
+    ? (value as Record<string, unknown>)
+    : undefined
+
 /**
  * 会话 → 项目锚（workspaces 快照成员归属 → 名下项目；未匹配 → 唯一项目兜底；多项目
- * 无锚 = undefined 不猜首个）。workspaces 快照缺席/异常 = 无锚同径。
+ * 无锚 = undefined 不猜首个）。workspaces 快照异常 = 无锚同径。
  */
 export function bugProjectIdOf(
   sessionId: string,
-  workspacesSnapshot: unknown,
+  workspacesSnapshot: WorkspaceSnapshot | undefined,
   projects: readonly ProjectRowMirror[],
 ): string | undefined {
-  const items = asRecord(workspacesSnapshot)?.['items']
-  if (sessionId !== '' && Array.isArray(items)) {
+  const items = workspacesSnapshot?.items
+  if (sessionId !== '' && items !== undefined) {
     for (const item of items) {
-      const ws = asRecord(item)
-      const workspaceId = ws?.['workspaceId']
-      const sessionIds = ws?.['sessionIds']
-      if (typeof workspaceId !== 'string' || !Array.isArray(sessionIds))
-        continue
+      const { workspaceId, sessionIds } = item
+      if (!Array.isArray(sessionIds)) continue
       if (!sessionIds.includes(sessionId)) continue
       const match = projects.find(
         (project) => project.workspaceId === workspaceId,
@@ -181,13 +150,13 @@ export function bugProjectIdOf(
 
 /** Bug source 接线依赖（注入面——测试替身/生产缺省两径） */
 export interface BugSourceWiringDeps {
-  readonly workspaces: WorkspacesServiceMirror
+  readonly workspaces: Pick<IWorkspaces, 'list'>
   /** forge RPC 工厂（Typert face——缺省 createForgeRpcClient，缺席 = 各调用点 reject fail-soft） */
   readonly makeRpc?: () => ForgeRpcClient | undefined
-  /** 候选行图标件（ForgeBugGlyph 本体——IconProps 组件；缺席 = 行零 icon 键） */
-  readonly bugIcon?: unknown
+  /** 候选行图标件（ForgeBugGlyph 本体——官方候选 icon 组件；缺席 = 行零 icon 键） */
+  readonly bugIcon?: ComponentType<IconProps>
   /** 官方右栏服务（chip 点击 openReference 路由——缺席 = 引用点击返回 false 不拦截官方手势） */
-  readonly sidebarRight?: SidebarRightMirror
+  readonly sidebarRight?: Pick<ISidebarRight, 'openResource'>
 }
 
 /** Bug source + warm 面（官方 InputTriggerSource warm 槽——scope 出生预热，fire-and-forget） */
@@ -222,14 +191,9 @@ export function buildBugReferenceSource(
   }
   let projects: readonly ProjectRowMirror[] = []
 
-  const workspaceSnapshot = (): unknown => {
+  const workspaceSnapshot = (): WorkspaceSnapshot | undefined => {
     try {
-      const list = deps.workspaces.list as
-        | { getSnapshot?: () => unknown }
-        | undefined
-      return typeof list?.getSnapshot === 'function'
-        ? list.getSnapshot()
-        : undefined
+      return deps.workspaces.list.getSnapshot()
     } catch {
       return undefined
     }
@@ -318,17 +282,16 @@ export function buildBugReferenceSource(
 
 /**
  * Bug 引用 source 登记行（apply 编排）：官方 `ctx.inputTriggers.registerSource` 挂 T1
- * Bug source——服务取法 = reflect.get 惰性 fail-soft（缺席/异常 = 不注册、不报错、不炸）；
- * duplicate throw（官方守卫）= 吞掉不炸。撤销面 = ctx.effect 级联（effect 面缺席 = 跳过
- * ——登记本身仍成立）。
+ * Bug source——服务取法 = ctx.get 惰性 fail-soft（缺席/异常 = 不注册、不报错、不炸）；
+ * duplicate throw（官方守卫）= 吞掉不炸。撤销面 = ctx.effect 级联。
  */
 export function registerBugReferenceSource(
-  ctx: OfficialSeamCtx,
-  workspaces: WorkspacesServiceMirror,
-  sidebarRight: SidebarRightMirror,
+  ctx: Context,
+  workspaces: Pick<IWorkspaces, 'list'>,
+  sidebarRight: Pick<ISidebarRight, 'openResource'>,
 ): BugSourceWithOpenReference | undefined {
-  const inputTriggers = asRecord(reflectGet(ctx, 'inputTriggers'))
-  const registerSource = inputTriggers?.['registerSource']
+  const inputTriggers = ctx.get('inputTriggers')
+  const registerSource = inputTriggers?.registerSource
   if (typeof registerSource !== 'function') return undefined
   const source = buildBugReferenceSource({
     workspaces,
@@ -336,14 +299,9 @@ export function registerBugReferenceSource(
     bugIcon: ForgeBugGlyph,
   })
   try {
-    const dispose = (registerSource as (src: unknown) => unknown).call(
-      inputTriggers,
-      source,
-    )
-    ctx.effect?.call?.(
-      ctx as object,
-      () =>
-        typeof dispose === 'function' ? (dispose as () => void) : undefined,
+    const dispose = registerSource.call(inputTriggers, source)
+    ctx.effect(
+      () => (typeof dispose === 'function' ? dispose : noopDisposer),
       'dswf-bug: input trigger source',
     )
     // 登记期预热：projects 缓存先行（锚定会话场景仍以 scope 出生 warm 为准）
@@ -355,25 +313,16 @@ export function registerBugReferenceSource(
   return source
 }
 
+/** 官方 effect 工厂的无资源缺省撤销器（Disposable —— () => void） */
+const noopDisposer = (): void => undefined
+
 // ── chip 重建缝（bug 4b34e5d8）——引用插入服务切片 + 页内全局发布 ──
 
-/** 会话绑定窄面（sessions.binding 消费切片） */
-interface SessionsBindingMirror {
-  binding(sessionId: string): { readonly ctx: unknown } | undefined
-}
-
-/** composer 输入 facade 窄面（conversation.input.for 消费切片——结构同型镜像） */
-interface ComposerInputMirror {
-  setDraft(text: string): void
-  submit(): void
-  focus(): void
-}
-
-/** chip 重建缝服务切片组装（sessions.binding + conversation.input.for + bail——自壳侧
- * bugReferenceServicesOf 迁入，调用期惰性解析 conversation 未 inject 服务） */
+/** chip 重建缝服务切片组装（sessions.binding + conversation.input.for + bail——
+ * 调用期惰性解析 conversation 未 inject 服务） */
 function referenceServicesOf(
-  ctx: OfficialSeamCtx,
-  sessions: SessionsBindingMirror,
+  ctx: Context,
+  sessions: Pick<ISessions, 'binding'>,
 ): Parameters<typeof watchBugChipRestore>[0] {
   return {
     sessions: {
@@ -381,27 +330,19 @@ function referenceServicesOf(
     },
     conversation: {
       input: {
-        for: (actx: unknown): ComposerInputMirror => {
-          const resolved = (
-            asRecord(reflectGet(ctx, 'conversation'))?.['input'] as
-              | { for?: (actx: unknown) => unknown }
-              | undefined
-          )?.['for']?.(actx)
-          if (resolved === undefined || resolved === null) {
+        for: (actx: Context): SessionInput => {
+          const resolved = ctx.get('conversation')?.input.for(actx)
+          if (resolved === undefined) {
             throw new Error('conversation.input.for 缺席（会话输入缝未就绪）')
           }
-          return resolved as ComposerInputMirror
+          return resolved
         },
       },
     },
-    // scoped 事件发射（cordis bail——actx 作主语；缺席 = undefined 返回 → 判未应用走兜底）
+    // scoped 事件发射（官方 cordis bail——actx 作主语；缺席 = undefined 返回 → 判未应用走兜底）
     bail: (actx, name, payload) =>
-      (
-        actx as {
-          bail?: (subject: unknown, name: string, payload: unknown) => unknown
-        }
-      ).bail?.(actx, name, payload),
-  } as Parameters<typeof watchBugChipRestore>[0]
+      typeof actx.bail === 'function' ? actx.bail(name, payload) : undefined,
+  }
 }
 
 /** Bug source 页内缝（壳侧 1.4 快速路径跨 bundle 消费 cacheBugSnapshot；openReference
@@ -427,6 +368,22 @@ export interface OfficialSeamDiagnostics {
   readonly registered: string[]
 }
 
+/** Bug 台账 tab 页型登记定义（官方 SidebarRightTabDefinition——kind/title 两段） */
+function bugTabDefinition(): SidebarRightTabDefinition {
+  return {
+    id: BUG_TAB_KIND,
+    kind: BUG_TAB_KIND,
+    multiple: true,
+    patterns: [`${BUG_ADDRESS_PREFIX}**`],
+    canOpen: (address: string): boolean =>
+      address.startsWith(BUG_ADDRESS_PREFIX),
+    title: (address: string): string => {
+      const bugId = bugIdOfAddress(address)
+      return bugId === undefined ? 'Bug 台账' : `Bug ${bugId}`
+    },
+  }
+}
+
 /**
  * 官方缝注册面（fix-13 迁移面——apply 期自注册五面）：
  *   ① `conversation.session.header.actions` list 行 'dswf-worktree-chip'（会话头只读
@@ -440,7 +397,7 @@ export interface OfficialSeamDiagnostics {
  * registerKeyedSection（官方 SlotRegistry.inject——随调用者 fiber 卸载级联）。
  */
 export function registerOfficialSeamFaces(
-  ctx: OfficialSeamCtx,
+  ctx: Context,
   slots: SectionSlotsFace,
 ): OfficialSeamDiagnostics {
   const registered: string[] = []
@@ -469,7 +426,7 @@ export function registerOfficialSeamFaces(
       throw new Error('slots face unavailable')
   })
 
-  // ② 封存提示 overlay 行（list 槽官方校验必带 id——bug 判例 2026-10-16）
+  // ② 封存提示 overlay 行（list 槽官方校验必带 id）
   face(SEAL_NOTICE_ENTRY_ID, () => {
     if (
       registerKeyedSection(slots, {
@@ -495,33 +452,19 @@ export function registerOfficialSeamFaces(
 
   // ④ Bug 台账 tab 两段（类型定义 + keyed body——「adding a type is a registration」官方口径）
   face(BUG_TAB_KIND, () => {
-    const tabs = ctx.get('sidebarRightTabs') as
-      | SidebarRightTabsMirror
-      | undefined
+    const tabs = ctx.get('sidebarRightTabs')
     if (tabs === undefined || typeof tabs.register !== 'function') {
       throw new Error('ctx.sidebarRightTabs.register absent')
     }
-    const disposeType = tabs.register({
-      id: BUG_TAB_KIND,
-      kind: BUG_TAB_KIND,
-      multiple: true,
-      patterns: [`${BUG_ADDRESS_PREFIX}**`],
-      canOpen: (address: string): boolean =>
-        address.startsWith(BUG_ADDRESS_PREFIX),
-      title: (address: string): string => {
-        const bugId = bugIdOfAddress(address)
-        return bugId === undefined ? 'Bug 台账' : `Bug ${bugId}`
-      },
-    })
+    const disposeType = tabs.register(bugTabDefinition())
     const body = registerKeyedSection(slots, {
       slot: SIDEBAR_RIGHT_PANE_TAB_SLOT,
       key: BUG_TAB_KIND,
       component: ForgeBugPreview,
     })
-    // 撤销器归 ctx.effect 级联（effect 面缺席 = 直挂登记，随 slots.inject 声明缝回收 body）
-    ctx.effect?.call?.(
-      ctx as object,
-      () => (typeof disposeType === 'function' ? disposeType : undefined),
+    // 撤销器归 ctx.effect 级联
+    ctx.effect(
+      () => (typeof disposeType === 'function' ? disposeType : noopDisposer),
       'dswf-bug: dock tab type',
     )
     if (body === undefined) throw new Error('slots face unavailable')
@@ -529,13 +472,9 @@ export function registerOfficialSeamFaces(
 
   // ⑤ @ 补全 Bug source + chip 重建缝页内全局发布
   face(FORGE_BUG_SOURCE_NAME, () => {
-    const workspaces = ctx.get('workspaces') as
-      | WorkspacesServiceMirror
-      | undefined
-    const sidebarRight = ctx.get('sidebarRight') as
-      | SidebarRightMirror
-      | undefined
-    const sessions = ctx.get('sessions') as SessionsBindingMirror | undefined
+    const workspaces = ctx.get('workspaces')
+    const sidebarRight = ctx.get('sidebarRight')
+    const sessions = sessionsOf(ctx)
     if (
       workspaces === undefined ||
       sidebarRight === undefined ||

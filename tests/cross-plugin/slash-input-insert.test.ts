@@ -43,7 +43,7 @@ const cordisUrl = pathToFileURL(
 
 type Ctx = {
   on(name: string, listener: (payload: unknown) => unknown): unknown
-  bail(name: string, payload: unknown): unknown
+  bail(name: string, payload: unknown): true | undefined
   dispose?(): Promise<void>
 }
 
@@ -61,31 +61,55 @@ const REFERENCE = {
   clipboardText: '@[摘要](bug:b-1)',
 }
 
-/** project open-session 发射面组装：会话 binding / 输入 face 为官方面镜像替身，
- *  bail 走真实 cordis ctx.bail（跨插件事件通道真身）。 */
+/** project open-session 发射面组装：会话 binding / 输入 face 为官方类型替身（消费切片
+ *  铸造），bail 走真实 cordis ctx.bail（跨插件事件通道真身）。 */
+type ProjectSessionInput = ReturnType<
+  ProjectInsertServices['conversation']['input']['for']
+>
+type ProjectSessionBinding = NonNullable<
+  ReturnType<ProjectInsertServices['sessions']['binding']>
+>
+
 function projectServices(ctx: Ctx): ProjectInsertServices {
-  const actx = { tag: 'actx' }
+  const face: ProjectSessionInput = {
+    setDraft: () => {},
+    submit: () => {},
+    focus: () => {},
+    insertQuote: () => false,
+    addAttachments: () => false,
+    removeAttachment: () => false,
+    pruneAttachments: () => {},
+    notify: () => {},
+    beginCommand: () => true,
+    insertReference: () => false,
+    state: {
+      getSnapshot: () => ({
+        draft: '/fix-bug ',
+        draftRev: 3,
+        phase: 'plain',
+        attachmentIds: [],
+        occurrences: [],
+        queue: [],
+      }),
+      subscribe: () => () => {},
+      update: () => undefined,
+      set: () => undefined,
+    },
+  }
   return {
     sessions: {
-      binding: (sessionId) => (sessionId === 's-1' ? { ctx: actx } : undefined),
+      binding: (sessionId) => {
+        if (sessionId !== 's-1') return undefined
+        // 消费切片替身（消费点只读 binding.ctx）：交集断言经由 { ctx } 成员可比
+        return { ctx: ctx } as ProjectSessionBinding & { ctx: Ctx }
+      },
     },
     conversation: {
       input: {
-        for: () => ({
-          setDraft: () => {},
-          submit: () => {},
-          focus: () => {},
-          state: {
-            getSnapshot: () => ({
-              draft: '/fix-bug ',
-              draftRev: 3,
-              phase: 'plain',
-            }),
-          },
-        }),
+        for: () => face,
       },
     },
-    bail: (_subject, name, payload) => ctx.bail(name, payload),
+    bail: (_actx, name, payload) => ctx.bail(name, payload),
   }
 }
 

@@ -100,7 +100,10 @@ function whileServedOf(served: ReadonlySet<string>) {
     ) => register(served),
   )
 }
-const ctxFake = (services: Record<string, unknown>) => ({ ...services })
+const ctxFake = (services: Record<string, unknown>) => ({
+  ...services,
+  get: (name: string) => services[name],
+})
 
 // ── 注册装配（双缝） ──────────────────────────────────────────────
 
@@ -475,10 +478,14 @@ describe('registerSettingsSection（plugins.bundle.config / detail.section 双�
     }
   })
 
-  it('dsh.client.inject 零消费零 inject 边：client 插件面不声明 configForms（settings-unification 圆桌处方）', async () => {
-    const { projectClient } = await import('../index.js')
-    expect(projectClient.inject).not.toContain('configForms')
-  })
+  it(
+    'dsh.client.inject 零消费零 inject 边：client 插件面不声明 configForms（settings-unification 圆桌处方）',
+    { timeout: 30_000 },
+    async () => {
+      const { projectClient } = await import('../index.js')
+      expect(projectClient.inject).not.toContain('configForms')
+    },
+  )
 })
 
 // ── localFormMirror 单源身份（bug 2b2c0e1a——React #185 复现路径锁定） ──

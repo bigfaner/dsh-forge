@@ -9,16 +9,13 @@
 //     ForgeOverviewSectionHost 经 renderSlot 消费 roster）。
 // 类型注册冲突裁决：官方 registry 同 id 二次注册抛错——task-loop 单装形态会先注册同
 // id 页型（其后到 project 时即让位）。先到撞车 = 本面 fail-soft 记挫后经**撞车同表**的
-// 官方失效通知缝补判落座：SidebarRightTabRegistry.subscribe（ui-sidebar-right
-// lib/client.js:8836-8841——register enter :8711 / dispose leave :8715 均经 refresh() →
-// notifySubscribers :8842-8850 同步通知；类型面 types/client/tab-registry.d.ts:215）。
-// task-loop 集成切换 dispose 页型 → 同表同步通知 → 重试落座，通知与撞车源同表零代理
-// 零时序赌；未落座前通知每次重试（撞车未清重挫不自灭），落座即退订，全走官方
-// subscribe + register 正缝，零轮询零缓存。（r4 前版曾代理 slots 槽变更通知——间接缝
-// 与单发烧毁，真机实证补判未生效，bug c375d7c3。）
+// 官方失效通知缝补判落座（ui-sidebar-right subscribe 同步通知缝）；task-loop 集成切换
+// dispose 页型 → 同表同步通知 → 重试落座，通知与撞车源同表零代理零时序赌；未落座前通知
+// 每次重试（撞车未清重挫不自灭），落座即退订，零轮询零缓存。
 // 数据通道：组件族缺省真身自洽（overviewRpcClientFactory 本地 forgeBugs 读缝 +
 // Typert 回落；锚自解析 = anchorProjectResolver 模块单例——桥缺席宿主水化门）。
 // 逐面 try/catch fail-soft（单面异常只降本面，console.warn 留痕不炸装配）。
+// 服务面取法（M11 官方服务取法改造——镜像退役）：官方类型 type-only import，零本地镜像。
 import {
   Fragment,
   createElement,
@@ -26,17 +23,22 @@ import {
   type ReactNode,
 } from 'react'
 import { PRIORITY_PROJECT_OVERVIEW_OWNER } from '@dsh-forge/lib-ui'
+import type { Context } from '@deepseek-ai/cordis'
+// Type-only：拉官方 sessions/workspaces/uiWorkspace/sidebarRight 插件的 Context 声明
+// 合并进本程序。
+import type {} from '@deepseek-ai/dsh-api-session-controller/client'
+import type {} from '@deepseek-ai/dsh-api-workspace-controller/client'
+import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
+import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import {
   DSWF_OVERVIEW_TAB_KIND,
   ForgeOverviewSectionHost,
+  type ForgeOverviewSectionHostProps,
   OVERVIEW_SECTIONS_CHILDREN,
   TaskDialogOverlays,
 } from './dock-tabs/dock-tabs.js'
 import { anchorProjectResolver } from './dock-tabs/anchor-resolver.js'
-import {
-  useSelfAnchor,
-  type SelfAnchorServices,
-} from './dock-tabs/self-anchor.js'
+import { useSelfAnchor } from './dock-tabs/self-anchor.js'
 import type { ForgeOverviewContext } from '@dsh-forge/lib-ui/workbench-service'
 import {
   provideWorkbenchBridge,
@@ -49,45 +51,25 @@ import { registerKeyedSection, type SectionSlotsFace } from './keyed-section.js'
 import {
   buildBugQuickAdder,
   buildOpenSessionOrchestrator,
+  sessionsOf,
   type BugQuickAddFn,
-  type ForgeSessionsService,
-  type ForgeUiWorkspaceService,
-  type ForgeWorkspacesService,
 } from './session-actions.js'
 import {
   SIDEBAR_RIGHT_PANE_TAB_SLOT,
   bugSourceCacheOf,
-  type OfficialSeamCtx,
 } from './official-seams.js'
 
 /** 概览页型标题（guide 入口卡与 tab chip 同词——壳侧退役词条同源字面） */
 const OVERVIEW_TAB_TITLE = '项目概览'
 const OVERVIEW_GUIDE_DESC = '项目与任务总览'
 
-/** 官方右栏 tab 类型注册表窄面（ui-sidebar-right SidebarRightTabRegistry 消费切片） */
-interface SidebarRightTabsMirror {
-  register(definition: {
-    readonly id: string
-    readonly kind: string
-    readonly title: (address: string) => string
-    readonly guide?: readonly {
-      readonly id: string
-      readonly order: number
-      readonly title: () => string
-      readonly description?: () => string
-    }[]
-  }): () => void
-}
-
-/** 官方 tab 注册表失效订阅窄面（SidebarRightTabRegistry.subscribe——同步失效回调） */
-type SidebarRightTabsSubscribeFace = SidebarRightTabsMirror & {
-  subscribe?(listener: () => void): (() => void) | undefined
-}
-
 /** 注册面诊断（registered = 实际落座面——e2e/排障锚） */
 export interface OverviewDockFaceDiagnostics {
   readonly registered: string[]
 }
+
+/** 官方 effect 工厂的无资源缺省撤销器（Disposable —— () => void） */
+const noopDisposer = (): void => undefined
 
 /**
  * 概览 dock tab 族注册（裁决 1——project 恒 priority 0 拥有并渲染概览主体）：页型类型
@@ -95,7 +77,7 @@ export interface OverviewDockFaceDiagnostics {
  * 撞车同表失效订阅补判落座；body 撞车（同 key 同 priority）不吞——越权哨兵直抛外溢。
  */
 export function registerOverviewDockFace(
-  ctx: OfficialSeamCtx,
+  ctx: Context,
   slots: SectionSlotsFace,
 ): OverviewDockFaceDiagnostics {
   const registered: string[] = []
@@ -110,7 +92,7 @@ export function registerOverviewDockFace(
       )
     }
   }
-  const tabs = ctx.get('sidebarRightTabs') as SidebarRightTabsMirror | undefined
+  const tabs = ctx.get('sidebarRightTabs')
 
   // face 级共享桥（M3 服务键形态）：装配期经 lib-ui provideWorkbenchBridge 带身份判别
   // 登记（现查命中存活实例 = 复用不重登；否则创建并在 forgeWorkbench 键下登记——登记
@@ -124,19 +106,17 @@ export function registerOverviewDockFace(
   // provide 抛错竞速上抛）降级本地桥继续装配，不在页型已登记后中途弃装，不留半注册
   // 状态（否则 task-loop 撞 already registered 级联降级）。
   const workbenchProvideFace = ((): WorkbenchProvideFace | undefined => {
-    const reflect = ctx.reflect as unknown as
-      | { provide?: (name: string, value: unknown) => unknown }
-      | undefined
-    const provide = reflect?.provide
-    if (typeof provide !== 'function') return undefined
-    const rawGet = ctx.get as unknown as (name: string) => unknown
+    if (typeof ctx.reflect.provide !== 'function') return undefined
+    const provide = ctx.reflect.provide.bind(ctx.reflect)
+    const rawGet = ctx.get.bind(ctx) as (
+      name: string,
+    ) => ForgeWorkbenchBridge | undefined
     return {
-      get: (name) => rawGet(name) as ForgeWorkbenchBridge | undefined,
+      get: (name) => rawGet(name),
       // 方法调用形态（bug 61051a4f）：官方 provide 内读 this.ctx——以 reflect 接收者
       // 调用，不抽裸引用（裸调 this 得 undefined → TypeError）。
       reflect: {
-        provide: (name, value) =>
-          provide.call(reflect, name, value) as () => void,
+        provide: (name, value) => provide(name, value),
       },
     }
   })()
@@ -157,11 +137,7 @@ export function registerOverviewDockFace(
       workbenchBridge = registration.bridge
       // 复用（登记前已命中同一存活桥）= 不自登记形态；登记缝竞速采纳他桥亦如实判复用
       selfProvided = existingBridge !== registration.bridge
-      ctx.effect?.call?.(
-        ctx as object,
-        () => registration.dispose,
-        'forgeWorkbench: 桥登记',
-      )
+      ctx.effect(() => registration.dispose, 'forgeWorkbench: 桥登记')
     } else {
       workbenchBridge = createWorkbenchBridge()
       selfProvided = true
@@ -238,7 +214,7 @@ export function registerOverviewDockFace(
       }
       if (tryRegisterType())
         registered.push(`${DSWF_OVERVIEW_TAB_KIND}: dock tab type`)
-      const registry = tabs as SidebarRightTabsSubscribeFace
+      const registry = tabs
       if (
         disposeType === undefined &&
         typeof registry.subscribe === 'function'
@@ -254,17 +230,15 @@ export function registerOverviewDockFace(
             unsubscribe?.()
           }
         })
-        ctx.effect?.call?.(
-          ctx as object,
+        ctx.effect(
           () => () => {
             unsubscribe?.()
           },
           'dswf-overview: 页型补判订阅',
         )
       }
-      ctx.effect?.call?.(
-        ctx as object,
-        () => (typeof disposeType === 'function' ? disposeType : undefined),
+      ctx.effect(
+        () => (typeof disposeType === 'function' ? disposeType : noopDisposer),
         `${DSWF_OVERVIEW_TAB_KIND}: dock tab type`,
       )
     }
@@ -284,93 +258,65 @@ export function registerOverviewDockFace(
   // 转移对话框呈现面，overview 锚回退与 OverviewTabWithBridge 同判据：桥锚 null →
   // selfAnchor 补位）。复用他实例桥形态 = 直接用 ForgeOverviewSectionHost（弹窗挂载
   // 归提供方常驻树）。
-  const BodyHost: (props: Record<string, unknown>) => ReactNode = selfProvided
-    ? (props: Record<string, unknown>): ReactNode => {
-        const snapshot = useSyncExternalStore(
-          bridgeSubscribe,
-          bridgeSnapshot,
-          bridgeSnapshot,
-        )
-        const self = useSelfAnchor(
-          props['selfAnchor'] as SelfAnchorServices | undefined,
-          SELF_ANCHOR_PROJECT_RESOLVER,
-        )
-        const overview: ForgeOverviewContext =
-          snapshot.overview.projectId === null && self !== null
-            ? {
-                projectId: self.projectId,
-                workspaceId: self.workspaceId,
-                sessionCount: self.sessionCount,
-              }
-            : snapshot.overview
-        return createElement(
-          Fragment,
-          undefined,
-          createElement(ForgeOverviewSectionHost, props as never),
-          createElement(TaskDialogOverlays, {
-            bridge: workbenchBridge,
-            overview,
-            ...(props['sidebarRight'] !== undefined
-              ? { sidebarRight: props['sidebarRight'] }
-              : {}),
-            ...(props['onOpenSession'] !== undefined
-              ? { onOpenSession: props['onOpenSession'] }
-              : {}),
-            ...(props['openSession'] !== undefined
-              ? { openSession: props['openSession'] }
-              : {}),
-            ...(props['makeClient'] !== undefined
-              ? { makeClient: props['makeClient'] }
-              : {}),
-          } as never),
-        )
-      }
-    : (ForgeOverviewSectionHost as unknown as (
-        props: Record<string, unknown>,
-      ) => ReactNode)
+  const BodyHost: (props: ForgeOverviewSectionHostProps) => ReactNode =
+    selfProvided
+      ? (props: ForgeOverviewSectionHostProps): ReactNode => {
+          const snapshot = useSyncExternalStore(
+            bridgeSubscribe,
+            bridgeSnapshot,
+            bridgeSnapshot,
+          )
+          const self = useSelfAnchor(
+            props.selfAnchor,
+            SELF_ANCHOR_PROJECT_RESOLVER,
+          )
+          const overview: ForgeOverviewContext =
+            snapshot.overview.projectId === null && self !== null
+              ? {
+                  projectId: self.projectId,
+                  workspaceId: self.workspaceId,
+                  sessionCount: self.sessionCount,
+                }
+              : snapshot.overview
+          return createElement(
+            Fragment,
+            undefined,
+            createElement(ForgeOverviewSectionHost, props),
+            createElement(TaskDialogOverlays, {
+              bridge: workbenchBridge,
+              overview,
+              ...(props.sidebarRight !== undefined
+                ? { sidebarRight: props.sidebarRight }
+                : {}),
+              ...(props.onOpenSession !== undefined
+                ? { onOpenSession: props.onOpenSession }
+                : {}),
+              ...(props.openSession !== undefined
+                ? { openSession: props.openSession }
+                : {}),
+              ...(props.makeClient !== undefined
+                ? { makeClient: props.makeClient }
+                : {}),
+            }),
+          )
+        }
+      : ForgeOverviewSectionHost
 
   face(`${SIDEBAR_RIGHT_PANE_TAB_SLOT}:${DSWF_OVERVIEW_TAB_KIND}`, () => {
-    const sessions = ctx.get('sessions') as ForgeSessionsService | undefined
-    const workspaces = ctx.get('workspaces') as
-      | ForgeWorkspacesService
-      | undefined
+    const sessions = sessionsOf(ctx)
+    const workspaces = ctx.get('workspaces')
     if (sessions === undefined || workspaces === undefined) {
       console.warn(
         '[dsh-forge/project] sessions/workspaces absent at slot seating——概览自解析缝不开（无锚空态保持）',
       )
     }
-    // 官方右栏导航服务缝（2.8 文档开出改走官方 documentpreview 渠道——ctx.sidebarRight
-    // 具名服务窄面：openResource + 在屏会话快照；缺席 = 文档行非交互 fail-soft 降级）
-    const sidebarRightRaw = ctx.get('sidebarRight') as
-      | { openResource?: unknown; mounted?: { getSnapshot?: () => unknown } }
-      | undefined
+    // 官方右栏导航服务缝（ctx.sidebarRight 具名服务：openResource + 在屏会话快照；
+    // 缺席 = 文档行非交互 fail-soft 降级）
+    const sidebarRightRaw = ctx.get('sidebarRight')
     const sidebarRight =
       sidebarRightRaw !== undefined &&
       typeof sidebarRightRaw.openResource === 'function'
-        ? {
-            openResource: (
-              address: string,
-              options?: { readonly kind?: string },
-            ): void => {
-              ;(
-                sidebarRightRaw.openResource as (
-                  a: string,
-                  o?: { readonly kind?: string },
-                ) => void
-              )(address, options)
-            },
-            ...(sidebarRightRaw.mounted !== undefined &&
-            typeof sidebarRightRaw.mounted.getSnapshot === 'function'
-              ? {
-                  mounted: {
-                    getSnapshot: (): string | undefined => {
-                      const id = sidebarRightRaw.mounted!.getSnapshot!()
-                      return typeof id === 'string' ? id : undefined
-                    },
-                  },
-                }
-              : {}),
-          }
+        ? sidebarRightRaw
         : undefined
     if (sidebarRight === undefined) {
       console.warn(
@@ -378,19 +324,10 @@ export function registerOverviewDockFace(
       )
     }
     const inject = (): Record<string, unknown> => {
-      // Bug 行「添加到会话」快速路径（composer-bug-reference 1.4）：uiWorkspace 不在 inject
-      // 边——reflect.get 只读反射现查（cordis 属性读取未 inject 服务即抛；缺席/异常 =
-      // undefined，AGENTS 1.6 调用期现查）。sessions 缺席 = 按钮不呈现（行语言零变化），
-      // 快照落缓存缝缺席 = 不落（bugSourceCacheOf 现查）。
-      const uiWorkspace = ((): ForgeUiWorkspaceService | undefined => {
-        try {
-          return ctx.reflect?.get('uiWorkspace') as
-            | ForgeUiWorkspaceService
-            | undefined
-        } catch {
-          return undefined
-        }
-      })()
+      // Bug 行「添加到会话」快速路径（composer-bug-reference 1.4）：uiWorkspace 不在
+      // inject 边——ctx.get 只读现查；sessions 缺席 = 按钮不呈现，快照落缓存缝缺席 =
+      // 不落（bugSourceCacheOf 现查）。
+      const uiWorkspace = ctx.get('uiWorkspace')
       let addBugToSession: BugQuickAddFn | undefined
       let openSession:
         | ReturnType<typeof buildOpenSessionOrchestrator>
@@ -445,11 +382,7 @@ export function registerOverviewDockFace(
       component: BodyHost,
     })
     if (dispose === undefined) throw new Error('slots face unavailable')
-    ctx.effect?.call?.(
-      ctx as object,
-      () => dispose,
-      `${DSWF_OVERVIEW_TAB_KIND}: dock tab body`,
-    )
+    ctx.effect(() => dispose, `${DSWF_OVERVIEW_TAB_KIND}: dock tab body`)
   })
 
   return { registered }

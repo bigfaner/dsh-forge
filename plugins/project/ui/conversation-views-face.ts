@@ -3,6 +3,7 @@
 // @dsh-forge/task-loop（ui/conversation-views-face.ts），本面只余 ③ worktree 切换闸标记
 // （project 域承接——bug 267dcac1 纯视觉命中锚）。
 // bundle 自含纪律：官方 uiConversation 服务 = 结构同型镜像消费切片（official-seams 同型）。
+import type { Context } from '@deepseek-ai/cordis'
 import { ForgeWorktreeSwitchMarker } from './worktree-picker/picker.js'
 import { registerKeyedSection, type SectionSlotsFace } from './keyed-section.js'
 
@@ -22,7 +23,7 @@ export interface ConversationToolFacesDiagnostics {
  * 逐面 try/catch fail-soft（单面异常只降本面，console.warn 留痕不炸装配）。
  */
 export function registerConversationToolFaces(
-  ctx: unknown,
+  ctx: Context,
   slots: SectionSlotsFace,
 ): ConversationToolFacesDiagnostics {
   void ctx

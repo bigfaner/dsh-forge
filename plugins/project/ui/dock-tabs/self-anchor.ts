@@ -8,10 +8,8 @@
 // 形状漂移/解析缝故障 = null fail-soft 不炸壳（AGENTS 1.6 现查不缓存）。
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { activeSessionIdOf } from '@dsh-forge/lib-ui/active-session'
-import type {
-  ForgeSessionsService,
-  ForgeWorkspacesService,
-} from '../session-actions.js'
+import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { IWorkspaces } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import { isWorkspacesSnapshot } from '../anchored-projects.js'
 import type { LedgerWorkspacesSnapshot } from '../workspaces-snapshot/types.js'
 
@@ -26,8 +24,8 @@ export type AnchorProjectResolver = (
 
 /** 自解析服务缝（dock-tabs-face inject 递达——ctx.get 现查产物，缺席 = 缝不装） */
 export interface SelfAnchorServices {
-  readonly sessions: ForgeSessionsService
-  readonly workspaces: ForgeWorkspacesService
+  readonly sessions: Pick<ISessions, 'list'>
+  readonly workspaces: Pick<IWorkspaces, 'list'>
 }
 
 /** 自解析锚上下文（ForgeOverviewContext 同形——桥锚 null 时整束补位） */
@@ -37,17 +35,15 @@ export interface SelfAnchorContext {
   readonly sessionCount?: number
 }
 
-/** workspaces.list → 归属快照（getSnapshot store 形态优先，直挂 items 快照形态回退；漂移 = null） */
-function workspacesSnapshotOf(list: unknown): LedgerWorkspacesSnapshot | null {
-  if (typeof list !== 'object' || list === null) return null
-  const store = list as { getSnapshot?: unknown }
-  let snapshot: unknown = list
-  if (typeof store.getSnapshot === 'function') {
-    try {
-      snapshot = (store.getSnapshot as () => unknown).call(list)
-    } catch {
-      return null
-    }
+/** workspaces.list → 归属快照（官方快照形状校验上收——漂移 = null） */
+function workspacesSnapshotOf(
+  list: IWorkspaces['list'],
+): LedgerWorkspacesSnapshot | null {
+  let snapshot: ReturnType<IWorkspaces['list']['getSnapshot']>
+  try {
+    snapshot = list.getSnapshot()
+  } catch {
+    return null
   }
   return isWorkspacesSnapshot(snapshot) ? snapshot : null
 }
@@ -102,10 +98,10 @@ export async function resolveSelfAnchor(
 
 /** store 订阅缝（缺席/抛错 = undefined——快照源漂移期退挂载期单次解析） */
 function subscribeStore(
-  store: unknown,
+  store: { readonly subscribe?: unknown } | undefined,
   listener: () => void,
 ): (() => void) | undefined {
-  const subscribe = (store as { subscribe?: unknown } | null)?.subscribe
+  const subscribe = store?.subscribe
   if (typeof subscribe !== 'function') return undefined
   try {
     return (subscribe as (l: () => void) => () => void).call(

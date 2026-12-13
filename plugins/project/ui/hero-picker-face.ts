@@ -11,44 +11,43 @@
 // conversation.hero.workspace.directoryFlow 声明仍由官方登记行供养[本行零 children
 // ——重声明即 throw，fix-23 runtime 实证]，项目添加径走产品 UF-3 注册流不经该子洞）。
 //
-// hero 区呈现「项目 + worktree 双 select」（upgrade 装配——组件本体 =
-// ui/worktree-picker/hero-workspace-picker.tsx + ForgeHeroWorktreeMount）：项目 select
-// 弹层列 forge 项目（owner onPick = 官方 selectWorkspace 链零改契约）；worktree select
-// 点选链 = ensureWorkspace → openWorkspace（ForgeHeroWorktreeMount 既有装配）。链路
-// 复刻官方契约：会话绑定/openWorkspace 在 owner 侧不在 WorkspacePicker 内（audit §3）
-// ——onPick 经 share 递达的官方链原样；worktree 链的 openWorkspace 官方面经本注册面
-// inject 递达（官方宿主可达——窗口锚 `__dshForgeOpenWorkspace` 仅壳宿主安装，回退源），
-// 语义复刻壳侧安装器（open-workspace-face-install.ts 结构同型镜像）：基线在场门
-// （bug d353536f / bd7d7977 同因面）+ beforeOpen 草稿迁移（官方 selectWorkspace 同语义）
-// + fail-soft catch。
+// hero 区呈现「项目 + worktree 双 select」：项目 select 弹层列 forge 项目（owner onPick
+// = 官方 selectWorkspace 链零改契约）；worktree select 点选链 = ensureWorkspace →
+// openWorkspace。链路复刻官方契约（audit §3）：onPick 经 share 递达的官方链原样；
+// worktree 链的 openWorkspace 官方面经本注册面 inject 递达，语义复刻壳侧安装器：基线
+// 在场门（bug d353536f / bd7d7977 同因面）+ beforeOpen 草稿迁移 + fail-soft catch。
 //
 // 无选中态/空项目态 fail-soft：selectedId 未命中行集 = 零高亮 + 默认拾取门（不盲拾）；
-// 零项目 = 「添加」唯一入口直达产品注册流（addIsTheOnlyEntry）。
-//
-// 时序纪律（同 sidebar-face）：插件 apply 期官方 sessions/workspaces/uiWorkspace 尚未
-// 入座——服务读取全部收敛进 slots.inject 声明缝 cb 内现查（AGENTS 1.6 检测永不缓存），
-// apply 期零读取；cb 内缺席 = 不注册（官方 WorkspacePicker 保持）。
+// 零项目 = 「添加」唯一入口直达产品注册流。
+// 时序纪律：apply 期官方服务尚未入座——现查收敛进 slots.inject 声明缝 cb 内（AGENTS 1.6
+// 永不缓存）；cb 内缺席 = 不注册（官方保持）。
+// 服务面取法（M11 官方服务取法改造——镜像退役）：官方类型 type-only import，零本地镜像。
+import type { Context } from '@deepseek-ai/cordis'
+import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { IWorkspaces } from '@deepseek-ai/dsh-api-workspace-controller/client'
+import type { UiWorkspace } from '@deepseek-ai/dsh-client-ui-workspace/client'
+import type { SessionInput } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
 import { ForgeHeroWorkspacePicker } from './worktree-picker/hero-workspace-picker.js'
 import { registerKeyedSection, type SectionSlotsFace } from './keyed-section.js'
 import {
   waitForWorkspacePresent,
   type OpenSessionWaitOptions,
 } from './open-session.js'
-import type {
-  LedgerWorkspacesSnapshot,
-  SnapshotSource,
-} from './workspaces-snapshot/types.js'
 
 /** 洞名：官方新会话 hero 工作区选择/切换控件（single/root——audit §5 单源字面量） */
 export const HERO_WORKSPACE_SLOT = 'conversation.hero.workspace'
 /** 影子优先级（single 槽 lowest renders；官方占用者缺省 0 → -100 = 产品控件替换占用者） */
 export const HERO_SHADOW_PRIORITY = -100
 
-/** apply ctx 窄面（官方服务现查消费切片——sidebar-face SidebarFaceCtx 同型） */
-export interface HeroPickerFaceCtx {
-  get(name: 'sessions' | 'workspaces' | 'uiWorkspace'): unknown
-  /** reflect 只读反射（conversation.input.for 草稿 shell 解析缝——缺席/异常 = undefined） */
-  reflect?: { get(name: string, strict?: boolean): unknown }
+/**
+ * 官方 UiWorkspace 私有 mainReference 运行期读取探针（0.2.2-rc.5 navigation.d.ts
+ * private 字段——官方 ui-session publishMain 同径判读；官方接口未导出该字段，消费点
+ * 在场检查 fail-soft——非结构同型镜像，私有成员访问锚）。
+ */
+interface UiWorkspaceMainReferenceProbe {
+  readonly mainReference?: { readonly sessionId?: string }
 }
 
 /** 注册面诊断（registered = 实际落座面；e2e/排障锚——sidebar-face 同型） */
@@ -57,71 +56,31 @@ export interface HeroPickerFaceDiagnostics {
 }
 
 /** 官方 openWorkspace 窄面承诺（beforeOpen：草稿迁移窗钩子——官方 replaceMain 换主前回调） */
-type OfficialOpenWorkspace = (
-  workspaceId: string,
-  beforeOpen?: (nextSessionId: string) => void,
-) => Promise<void>
-
-/** 会话输入 shell 窄面（conversation.input.for 产物——草读写） */
-interface DraftShellFace {
-  readonly snapshot: {
-    readonly draft: string
-    readonly attachmentIds?: readonly unknown[]
-  }
-  setDraft(text: string): void
-}
+type OfficialOpenWorkspace = UiWorkspace['openWorkspace']
 
 /**
  * 会话 shell 形状适配（壳侧 open-workspace-face-install.ts resolveDraftShellFace 结构
  * 同型镜像）：sessions.binding 借已 retain 绑定 → conversation.input.for 取官方 shell →
- * 收敛为 DraftShellFace。bug 4b89d984：setDraft 必须 .call(record, text) 保 receiver。
- * 未 retain/面缺席/形状漂移 = undefined fail-soft 零迁移。
+ * 收敛为 SessionInput。bug 4b89d984：setDraft 必须 .call(face, text) 保 receiver。
+ * 未 retain/面缺席 = undefined fail-soft 零迁移。
  */
 function resolveDraftShellFace(
-  ctx: HeroPickerFaceCtx,
-  sessions: unknown,
+  ctx: Context,
+  sessions: ISessions,
   sessionId: string,
-): DraftShellFace | undefined {
-  const binding = (
-    sessions as { binding?: (id: string) => unknown } | undefined
-  )?.binding?.(sessionId)
-  const actx = (binding as Record<string, unknown> | undefined)?.['ctx']
-  if (actx === undefined) return undefined
-  const input = ((): { for?: (actx: unknown) => unknown } | undefined => {
-    try {
-      return (
-        ctx.reflect?.get('conversation', false) as
-          | { input?: unknown }
-          | undefined
-      )?.input as { for?: (actx: unknown) => unknown } | undefined
-    } catch {
-      return undefined
-    }
-  })()
-  const shell = input?.for?.(actx)
-  const record = shell as Record<string, unknown> | undefined
-  if (record === undefined || record === null) return undefined
-  const snapshot = record['snapshot'] as
-    | { draft?: unknown; attachmentIds?: unknown }
-    | undefined
-  const setDraft = record['setDraft']
-  const attachmentIds = snapshot?.['attachmentIds']
-  if (
-    snapshot === undefined ||
-    typeof snapshot['draft'] !== 'string' ||
-    typeof setDraft !== 'function' ||
-    (attachmentIds !== undefined && !Array.isArray(attachmentIds))
-  ) {
+): SessionInput | undefined {
+  const binding = sessions.binding(sessionId as SessionId)
+  if (binding === undefined) return undefined
+  const actx = binding.ctx
+  // 非严格读（strict = false）：提供方 fiber apply 期 state=1 亦可见——草稿迁移窗钩子
+  // 时点官方 conversation 可能尚在 apply。
+  const conversation = ctx.get('conversation', false)
+  const input = conversation?.input
+  if (input === undefined) return undefined
+  try {
+    return input.for(actx)
+  } catch {
     return undefined
-  }
-  return {
-    snapshot: {
-      draft: snapshot['draft'],
-      attachmentIds: Array.isArray(attachmentIds) ? attachmentIds : undefined,
-    },
-    setDraft: (text: string): void => {
-      ;(setDraft as (this: unknown, text: string) => void).call(record, text)
-    },
   }
 }
 
@@ -136,9 +95,9 @@ function resolveDraftShellFace(
  */
 function officialOpenWorkspaceFaceOf(options: {
   readonly open: OfficialOpenWorkspace
-  readonly workspacesList: SnapshotSource<LedgerWorkspacesSnapshot>
+  readonly workspacesList: IWorkspaces['list']
   readonly mainSessionIdOf: () => string | undefined
-  readonly resolveShell: (sessionId: string) => DraftShellFace | undefined
+  readonly resolveShell: (sessionId: string) => SessionInput | undefined
   readonly wait?: OpenSessionWaitOptions
 }): (workspaceId: string) => Promise<void> {
   const warn = (message: string): void => console.warn(message)
@@ -153,12 +112,13 @@ function officialOpenWorkspaceFaceOf(options: {
               const fromShell = options.resolveShell(from)
               const nextShell = options.resolveShell(nextSessionId)
               if (fromShell === undefined || nextShell === undefined) return
-              const attachments = fromShell.snapshot.attachmentIds
+              const fromState = fromShell.state.getSnapshot()
+              const attachments = fromState.attachmentIds
               if (attachments !== undefined && attachments.length > 0) return
-              const draft = fromShell.snapshot.draft
+              const draft = fromState.draft
               if (draft === '') return
-              nextShell.setDraft(draft)
-              fromShell.setDraft('')
+              nextShell.setDraft.call(nextShell, draft)
+              fromShell.setDraft.call(fromShell, '')
             } catch (cause: unknown) {
               warn(
                 `[dsh-forge/project] worktree 切换草稿迁移失败（fail-soft——不阻切换）：${String(cause)}`,
@@ -171,7 +131,7 @@ function officialOpenWorkspaceFaceOf(options: {
       options.wait,
     )
     return options
-      .open(workspaceId, beforeOpen)
+      .open(workspaceId as WorkspaceId, beforeOpen)
       .catch((cause: unknown): void => {
         warn(
           `[dsh-forge/project] openWorkspace 失败（fail-soft）：${String(cause)}`,
@@ -188,7 +148,7 @@ function officialOpenWorkspaceFaceOf(options: {
  * openWorkspace 官方面）。返回值 = 声明缝诊断（随插件 fiber 级联撤销）。
  */
 export function registerHeroPickerFace(
-  ctx: HeroPickerFaceCtx,
+  ctx: Context,
   slots: SectionSlotsFace,
 ): HeroPickerFaceDiagnostics {
   const registered: string[] = []
@@ -199,20 +159,17 @@ export function registerHeroPickerFace(
   }
   slots.inject(HERO_WORKSPACE_SLOT, () => {
     // 声明缝 cb（槽声明在场/入座时点——官方服务已入座）：现查不缓存（AGENTS 1.6）。
-    const workspaces = ctx.get('workspaces') as
-      | { list?: SnapshotSource<LedgerWorkspacesSnapshot> }
-      | undefined
+    const workspaces = ctx.get('workspaces')
     const uiWorkspace = ctx.get('uiWorkspace') as
-      | ({ openWorkspace?: OfficialOpenWorkspace } & {
-          mainReference?: { sessionId?: unknown }
-        })
+      | (UiWorkspace & UiWorkspaceMainReferenceProbe)
       | undefined
-    const sessions = ctx.get('sessions') as unknown
+    const sessions = ctx.get('sessions')
     if (
       workspaces === undefined ||
+      uiWorkspace === undefined ||
+      typeof uiWorkspace.openWorkspace !== 'function' ||
       typeof workspaces.list?.getSnapshot !== 'function' ||
-      typeof workspaces.list?.subscribe !== 'function' ||
-      typeof uiWorkspace?.openWorkspace !== 'function'
+      typeof workspaces.list?.subscribe !== 'function'
     ) {
       console.warn(
         '[dsh-forge/project] workspaces/uiWorkspace absent at slot seating——conversation.hero.workspace 不注册（官方 WorkspacePicker 保持）',
@@ -220,9 +177,7 @@ export function registerHeroPickerFace(
       return undefined
     }
     const list = workspaces.list
-    const open = uiWorkspace.openWorkspace.bind(
-      uiWorkspace,
-    ) as OfficialOpenWorkspace
+    const open = uiWorkspace.openWorkspace.bind(uiWorkspace)
     const openWorkspace = officialOpenWorkspaceFaceOf({
       open,
       workspacesList: list,
@@ -231,7 +186,9 @@ export function registerHeroPickerFace(
         return typeof sessionId === 'string' ? sessionId : undefined
       },
       resolveShell: (sessionId: string) =>
-        resolveDraftShellFace(ctx, sessions, sessionId),
+        sessions === undefined
+          ? undefined
+          : resolveDraftShellFace(ctx, sessions, sessionId),
     })
     const dispose = registerKeyedSection(slots, {
       slot: HERO_WORKSPACE_SLOT,
