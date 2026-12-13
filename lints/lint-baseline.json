@@ -51,11 +51,11 @@
       }
     },
     "lints/lint-selftest.mjs": {
-      "sha256": "7aa1c00b371f8ba274f48d80268c201554497a737b2bd921559fcc5b834b8592",
+      "sha256": "31c6ac2f5a9566e727e19b503ed3c68bdb828e3154e4289d52a4ce3cb2174e98",
       "approved": {
-        "question": "是否批准为 code-clean-m2b-pre-hardening 修改 4 个受保护文件：lints/lint-comment-density.mjs、lints/lint-type-escape.mjs、lints/lint-long-function.mjs、lints/lint-selftest.mjs？",
-        "answer": "批准修改上述 4 个受保护 lint 文件（推荐）",
-        "date": "2026-12-11"
+        "question": "是否批准修改受保护文件 lints/lint-selftest.mjs（兼容 lint-tool-schema.baseline.json 缩空已删终态）并同步 lints/lint-baseline.json？",
+        "answer": "批准修改 lints/lint-selftest.mjs 并同步哈希基线（推荐）",
+        "date": "2026-12-13"
       }
     },
     "lints/lint-shell-spawn.mjs": {

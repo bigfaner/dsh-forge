@@ -1018,10 +1018,11 @@ try {
       '[selftest] ok 显式传入不存在的基线路径 → tool-schema-lint 报错非零退出',
     )
   }
-  // 缺省路径缺席 → 容忍（缩空即删终态）：临时挪走真实基线，lint 不得报「基线路径不存在」而须正常跑完
+  // 缺省路径缺席 → 容忍（缩空即删终态）：若真实基线尚在则临时挪走，基线已删时直接运行，lint 不得报「基线路径不存在」而须正常跑完
   const baselineAbs = join(ROOT, 'lints', 'lint-tool-schema.baseline.json')
   const stashAbs = baselineAbs + '.selftest-stash'
-  renameSync(baselineAbs, stashAbs)
+  const hadBaseline = existsSync(baselineAbs)
+  if (hadBaseline) renameSync(baselineAbs, stashAbs)
   try {
     const defBase = runNode('lints/lint-tool-schema.mjs')
     const defOut = `${defBase.stdout ?? ''}${defBase.stderr ?? ''}`
@@ -1038,7 +1039,7 @@ try {
       )
     }
   } finally {
-    renameSync(stashAbs, baselineAbs)
+    if (hadBaseline) renameSync(stashAbs, baselineAbs)
   }
   // —— 计数级基线面（bug d295721c）：基线为「文件 → 违规条数」，基线内文件新增违规须逐条报出 ——
   // 负样例：基线内文件记录条数低于实际（少记 1 处）→ 多出的违规须报出并指明该条，非零退出
