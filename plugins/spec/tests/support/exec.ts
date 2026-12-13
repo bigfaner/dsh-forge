@@ -11,10 +11,17 @@ import type {
   ToolExecutionToken,
   ToolRunContext,
 } from '@deepseek-ai/dsh-tools'
+import type { SpecAssembleContext } from '../../host/faces.js'
 
 export type ToolExecAgentFace = Pick<Agent, 'id' | 'session'>
 
 export type RegisteredToolByName = Map<string, ToolDefinition>
+
+export interface CapturedSection {
+  readonly name: string
+  readonly order: number
+  text(context: SpecAssembleContext): string
+}
 
 export function createExecSession(
   id: string,
@@ -54,6 +61,10 @@ export function execOf(cwd: string): ToolRunContext {
       session: createExecSession('s1', { cwd }),
     },
   })
+}
+
+export function sessionOf(): Session {
+  return createExecSession('support-anon')
 }
 
 export function findToolByName(

@@ -277,7 +277,7 @@ describe('应答归属表：单选题', () => {
     const cause = await askReviewStageQuestions(
       { ask: t.ask, specTitleOf },
       ctx,
-    ).catch((e: unknown) => e)
+    ).catch((e: Error) => e)
 
     expect(cause).toBeInstanceOf(Error)
     expect((cause as Error).message).toContain('勾选')
@@ -296,7 +296,7 @@ describe('应答归属表：单选题', () => {
     const cause = await askReviewStageQuestions(
       { ask: t.ask, specTitleOf },
       ctx,
-    ).catch((e: unknown) => e)
+    ).catch((e: Error) => e)
 
     expect((cause as Error).message).toContain('应答非单选')
     expect(isStageUnanswered(cause)).toBe(false)
@@ -398,7 +398,7 @@ describe('应答归属表：多选题（重点评审哪些方面）', () => {
     const cause = await askReviewStageQuestions(
       { ask: t.ask, specTitleOf },
       ctx,
-    ).catch((e: unknown) => e)
+    ).catch((e: Error) => e)
 
     expect((cause as Error).message).toContain('未知的评审方面文案')
     expect(isStageUnanswered(cause)).toBe(false)

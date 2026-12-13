@@ -12,6 +12,7 @@ import { PendingSpecIntents } from '../../host/collab/pending.js'
 import { initForgeSpecState } from '../../host/collab/projection.js'
 import { SPEC_SECTION_NAME } from '../../host/collab/sections.js'
 import { FORGE_PIPELINE_SECTION_NAME } from '../../host/prompt/index.js'
+import { sessionOf, type CapturedSection } from '../support/index.js'
 
 const HOST_DIR = fileURLToPath(new URL('../../host/', import.meta.url))
 
@@ -76,9 +77,9 @@ describe('挂起槽构造点唯一（结构 pin）', () => {
 
 describe('registerSpecPromptSections 不自建挂起槽', () => {
   function stubFace() {
-    const sections: { name: string; order: number; text: unknown }[] = []
+    const sections: CapturedSection[] = []
     const face = {
-      section(section: { name: string; order: number; text: unknown }) {
+      section(section: CapturedSection) {
         sections.push(section)
         return () => {
           const i = sections.indexOf(section)
@@ -102,7 +103,7 @@ describe('registerSpecPromptSections 不自建挂起槽', () => {
   it('传入协作依赖：协作两段在场，且挂起意图写入即时改变叠加读（同一实例）', () => {
     const stub = stubFace()
     const pending = new PendingSpecIntents()
-    const session = { header: {} }
+    const session = sessionOf()
     const dispose = registerSpecPromptSections(
       { systemPrompt: stub.face },
       {},
@@ -114,7 +115,7 @@ describe('registerSpecPromptSections 不自建挂起槽', () => {
       },
     )
     const collab = stub.sections.find((s) => s.name === SPEC_SECTION_NAME)!
-    const text = collab.text as (context: unknown) => string
+    const text = collab.text
     expect(text({ agent: { id: 's1' } })).toBe('')
     // 与工具写入同一实例：挂起进入即非空（叠加读——挂起意图优先）
     pending.set(session, { active: true, slug: null })

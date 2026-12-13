@@ -20,6 +20,8 @@ import {
   type SpecStatus,
 } from '../../host/domain/status-machines.js'
 import type { SpecAnchorSnapshot } from '../../host/domain/specs/service.js'
+import type { SpecAssembleContext } from '../../host/faces.js'
+import { createExecSession } from '../support/index.js'
 
 /** LF 归一读文件（md-inline 构建期内联同构口径），相对插件根。 */
 const HERE = join(import.meta.dirname, '..', '..')
@@ -520,7 +522,12 @@ describe('renderStageSectionInto（waterfall 重渲染——按已 await 的目�
     queryAnchor: () => anchorOf('draft'),
   })
   const context = {
-    agent: { id: 's1', session: { header: { cwd: 'Z:\\project\\demo' } } },
+    agent: {
+      id: 's1',
+      session: createExecSession('spec-sections-stage', {
+        cwd: 'Z:\\project\\demo',
+      }),
+    },
   }
 
   it('目录查询两次返回不同基目录：两次渲染各含对应值（现查不缓存）', () => {
@@ -604,7 +611,9 @@ describe('makeSpecStageSection（text(context) 求值体——经 effectiveState
     specsDirOf?: (cwd: string | undefined) => string | undefined
   }) {
     const pending = new PendingSpecIntents()
-    const session = { header: { cwd: 'Z:\\project\\demo' } }
+    const session = createExecSession('spec-sections-stage-build', {
+      cwd: 'Z:\\project\\demo',
+    })
     if (overrides?.pending !== undefined)
       pending.set(session, overrides.pending)
     const queried: Array<[string, string | undefined]> = []
@@ -665,7 +674,9 @@ describe('makeSpecStageSection（text(context) 求值体——经 effectiveState
         return fakeAnchorTable(slug)
       },
     })
-    const session = { header: { cwd: 'Z:\\project\\demo' } }
+    const session = createExecSession('spec-sections-stage-anchor', {
+      cwd: 'Z:\\project\\demo',
+    })
     const [head] = section.text({ agent: { id: 's1', session } }).split('\n')
     expect(head).toBe('【Spec 状态】当前锚 spec-review；')
     expect(queried).toEqual([['spec-review', 'Z:\\project\\demo']])
@@ -821,8 +832,10 @@ describe('待验收告知与状态段的组合（四象限：激活/未激活 ×
 })
 
 describe('makeSpecStageSection 求值体：交接标记现查 spec 表决定告知', () => {
-  const session = { header: { cwd: 'Z:\\project\\demo' } }
-  const context = { agent: { id: 's1', session } }
+  const session = createExecSession('spec-sections-stage-handoff', {
+    cwd: 'Z:\\project\\demo',
+  })
+  const context: SpecAssembleContext = { agent: { id: 's1', session } }
   /** spec 表替身：order-export 待验收、alpha 待验收、spec-review 草稿、gone 查不到。 */
   const specTable: Record<string, SpecStatus> = {
     'order-export': 'awaiting_acceptance',
@@ -830,14 +843,17 @@ describe('makeSpecStageSection 求值体：交接标记现查 spec 表决定告�
     'spec-review': 'draft',
   }
 
-  function stageText(logged: ForgeSpecState, ctx: unknown = context): string {
+  function stageText(
+    logged: ForgeSpecState,
+    ctx: SpecAssembleContext = context,
+  ): string {
     const section = makeSpecStageSection({
       pending: new PendingSpecIntents(),
       stateOf: () => logged,
       querySpec: (slug) => specTable[slug],
       queryAnchor: () => anchorOf('draft'),
     })
-    return section.text(ctx as never)
+    return section.text(ctx)
   }
 
   it('标记中有待验收的 → 注入告知，只列待验收的、按 slug 升序（标记序 alpha 在后也升序）', () => {
@@ -889,7 +905,7 @@ describe('makeSpecStageSection 求值体：交接标记现查 spec 表决定告�
       querySpec: (slug) => specTable[slug],
       queryAnchor: () => anchorOf('draft'),
     })
-    expect(section.text(context as never)).toBe(
+    expect(section.text(context)).toBe(
       renderPendingAcceptanceNotice(['order-export']),
     )
   })
@@ -907,8 +923,13 @@ describe('makeSpecStageSection 求值体：交接标记现查 spec 表决定告�
   })
 
   it('子会话装配：有待验收也恒为空串；waterfall 重渲染不恢复', () => {
-    const sub = {
-      agent: { id: 'child-s', session: { header: { origin: 'subagent' } } },
+    const sub: SpecAssembleContext = {
+      agent: {
+        id: 'child-s',
+        session: createExecSession('spec-sections-stage-sub', {
+          origin: 'subagent',
+        }),
+      },
     }
     expect(
       stageText(
@@ -930,11 +951,11 @@ describe('makeSpecStageSection 求值体：交接标记现查 spec 表决定告�
       sections: [
         {
           name: SPEC_STATE_SECTION_NAME,
-          text: makeSpecStageSection(deps).text(sub as never),
+          text: makeSpecStageSection(deps).text(sub),
         },
       ],
     }
-    renderStageSectionInto(assembly, deps, sub as never, SPECS_DIR)
+    renderStageSectionInto(assembly, deps, sub, SPECS_DIR)
     expect(assembly.sections[0]!.text).toBe('')
   })
 })

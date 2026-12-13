@@ -18,17 +18,19 @@ import {
   registerSpecEventVocabulary,
   SPEC_STAGE_LABELS,
   type ForgeSpecEventSlice,
+  type ForgeSpecProjectionDefinition,
   type ForgeSpecState,
+  type SessionProjectionsFace,
 } from '../../host/collab/projection.js'
 
 /** forge/spec 事件构造（载荷 = 完整变更后状态）。 */
-const forgeSpecEvent = (data: unknown): ForgeSpecEventSlice => ({
+const forgeSpecEvent = (data: ForgeSpecEventSlice['data']): ForgeSpecEventSlice => ({
   type: FORGE_SPEC_EVENT_TYPE,
   data,
 })
 
 /** 交接事件构造（载荷 { slug }——task-loop 写入）。 */
-const handoffEvent = (data: unknown): ForgeSpecEventSlice => ({
+const handoffEvent = (data: ForgeSpecEventSlice['data']): ForgeSpecEventSlice => ({
   type: SPEC_HANDOFF_EVENT_TYPE,
   data,
 })
@@ -109,7 +111,7 @@ describe('纯折叠 applyForgeSpecEvent', () => {
 
   it('载荷畸形（缺字段/错型/多字段/非对象）不抛，原样返回同引用', () => {
     const state = initForgeSpecState()
-    const malformed: unknown[] = [
+    const malformed: ForgeSpecEventSlice['data'][] = [
       { active: 'yes', slug: null },
       { active: true },
       { active: true, slug: null, stage: '草稿' },
@@ -435,20 +437,20 @@ describe('视图 stage 现查：stage 快照只作重算触发器，不作 Chip 
 
 describe('注册缝 registerForgeSpecProjection', () => {
   it('透传定义对象；await 后返回就绪 stateOf 句柄', async () => {
-    const captured: unknown[] = []
-    const face = {
-      register(definition: unknown) {
+    const captured: ForgeSpecProjectionDefinition[] = []
+    const face: SessionProjectionsFace = {
+      register(definition: ForgeSpecProjectionDefinition) {
         captured.push(definition)
         return Promise.resolve({ stateOf: () => initForgeSpecState() })
       },
     }
     const handle = await registerForgeSpecProjection(face)
     expect(captured).toHaveLength(1)
-    const definition = captured[0] as typeof forgeSpecProjectionDefinition
+    const definition = captured[0]!
     expect(definition.key).toBe(FORGE_SPEC_PROJECTION_KEY)
     expect(definition.stateVersion).toBe(FORGE_SPEC_STATE_VERSION)
     expect(definition.apply).toBe(applyForgeSpecEvent)
-    expect(handle.stateOf({})).toEqual({
+    expect(handle.stateOf(undefined)).toEqual({
       active: false,
       slug: null,
       stage: null,
@@ -459,9 +461,9 @@ describe('注册缝 registerForgeSpecProjection', () => {
     let registered:
       | ReturnType<typeof createForgeSpecProjectionDefinition>
       | undefined
-    const face = {
-      register(definition: unknown) {
-        registered = definition as typeof registered
+    const face: SessionProjectionsFace = {
+      register(definition: ForgeSpecProjectionDefinition) {
+        registered = definition
         return Promise.resolve({ stateOf: () => initForgeSpecState() })
       },
     }

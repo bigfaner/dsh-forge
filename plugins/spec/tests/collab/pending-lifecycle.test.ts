@@ -17,11 +17,14 @@ import {
   type SpecIntentDeps,
 } from '../../host/collab/pending.js'
 
+import type { Session } from '@deepseek-ai/dsh-session'
+import { sessionOf } from '../support/index.js'
+
 /** 替身日志：按序收集事件载荷，事后断言写入时点与内容。 */
 class FakeSink implements ForgeSpecEventSink {
   readonly appended: ForgeSpecState[] = []
   append(
-    _session: object,
+    _session: Session,
     type: typeof FORGE_SPEC_EVENT_TYPE,
     data: ForgeSpecState,
   ): void {
@@ -56,7 +59,7 @@ const exitCollab = (): ForgeSpecState => ({ active: false, slug: null })
 /** 跑一轮 pre-step：signal 携带中止状态，next 决定被接受与否。 */
 const runPreStep = (
   deps: SpecIntentDeps,
-  session: object,
+  session: Session,
   signal: AbortSignal,
   next: () => Promise<{ kind: string }>,
 ): Promise<{ kind: string }> =>
@@ -65,7 +68,7 @@ const runPreStep = (
 describe('判据一：pre-step 被拒绝或中止但回合继续 → 挂起不写入，保留到下一个被接受的 pre-step', () => {
   it('被拒绝的 pre-step 不写入，随后被接受的 pre-step 补写挂起', async () => {
     const { deps, sink } = assemble(3)
-    const session = {}
+    const session = sessionOf()
     recordSpecIntent(deps, session, enterWithSlug('spec-a'))
     await runPreStep(deps, session, new AbortController().signal, async () => ({
       kind: 'reject',
@@ -81,7 +84,7 @@ describe('判据一：pre-step 被拒绝或中止但回合继续 → 挂起不�
 
   it('中止的 pre-step 不写入，回合继续时挂起原样保留', async () => {
     const { deps, sink } = assemble(3)
-    const session = {}
+    const session = sessionOf()
     recordSpecIntent(deps, session, enterWithSlug('spec-a'))
     const controller = new AbortController()
     controller.abort()
@@ -96,7 +99,7 @@ describe('判据一：pre-step 被拒绝或中止但回合继续 → 挂起不�
 describe('判据二：回合终止 → 尚未写入的挂起被丢弃，状态以日志为准', () => {
   it('丢弃后槽清空，后续被接受的 pre-step 零写入', () => {
     const { deps } = assemble(3)
-    const session = {}
+    const session = sessionOf()
     recordSpecIntent(deps, session, enterWithSlug('spec-a'))
     discardPendingSpecIntent(deps, session)
     expect(deps.pending.get(session)).toBeUndefined()
@@ -104,7 +107,7 @@ describe('判据二：回合终止 → 尚未写入的挂起被丢弃，状态�
 
   it('边界已闭合的观察点丢弃残留挂起：pre-step 监听体入口清槽、零写入', async () => {
     const { deps, sink } = assemble(3)
-    const session = {}
+    const session = sessionOf()
     recordSpecIntent(deps, session, enterWithSlug('spec-a'))
     // 回合终止后边界闭合（openTurnStartSeq = null），监听体观察点丢弃残留
     const closedTurn: SpecIntentDeps = {
@@ -124,7 +127,7 @@ describe('判据二：回合终止 → 尚未写入的挂起被丢弃，状态�
 describe('判据三：同一边界上先后挂起进入与退出 → 单槽覆盖，只有最后一个写入为事件', () => {
   it('先挂起进入、再挂起退出，被接受的 pre-step 只写退出事件', async () => {
     const { deps, sink } = assemble(3)
-    const session = {}
+    const session = sessionOf()
     recordSpecIntent(deps, session, enterWithSlug('spec-a'))
     recordSpecIntent(deps, session, exitCollab())
     expect(deps.pending.get(session)).toEqual(exitCollab())
@@ -136,7 +139,7 @@ describe('判据三：同一边界上先后挂起进入与退出 → 单槽覆�
 
   it('先挂起退出、再挂起进入，被接受的 pre-step 只写进入事件', async () => {
     const { deps, sink } = assemble(3)
-    const session = {}
+    const session = sessionOf()
     recordSpecIntent(deps, session, exitCollab())
     recordSpecIntent(deps, session, enterWithSlug('spec-b'))
     await runPreStep(deps, session, new AbortController().signal, async () => ({
@@ -147,7 +150,7 @@ describe('判据三：同一边界上先后挂起进入与退出 → 单槽覆�
 
   it('拒绝边界之后发生覆盖：拒绝保留的是最新意图，接受时只写它', async () => {
     const { deps, sink } = assemble(3)
-    const session = {}
+    const session = sessionOf()
     recordSpecIntent(deps, session, enterWithSlug('spec-a'))
     await runPreStep(deps, session, new AbortController().signal, async () => ({
       kind: 'reject',
@@ -194,7 +197,7 @@ describe('判据四：挂起之后写过交接事件 → 挂起的进入意图�
 
   it('进入意图挂起后写了交接事件：被接受的 pre-step 丢弃意图，零写入', async () => {
     const { deps, sink, log } = assembleWithLog(3)
-    const session = {}
+    const session = sessionOf()
     recordSpecIntent(deps, session, enterWithSlug('spec-b'))
     handoffWritten(log)
     await runPreStep(deps, session, new AbortController().signal, async () => ({
@@ -206,7 +209,7 @@ describe('判据四：挂起之后写过交接事件 → 挂起的进入意图�
 
   it('交接事件在意图挂起之前：意图照常生效', async () => {
     const { deps, sink, log } = assembleWithLog(3)
-    const session = {}
+    const session = sessionOf()
     handoffWritten(log)
     recordSpecIntent(deps, session, enterWithSlug('spec-b'))
     await runPreStep(deps, session, new AbortController().signal, async () => ({
@@ -217,7 +220,7 @@ describe('判据四：挂起之后写过交接事件 → 挂起的进入意图�
 
   it('挂起时读不到日志（无基准）：不做交接失效判定，按需追加', async () => {
     const { deps, sink } = assemble(3)
-    const session = {}
+    const session = sessionOf()
     recordSpecIntent(deps, session, enterWithSlug('spec-b'))
     const withLog: SpecIntentDeps = {
       ...deps,

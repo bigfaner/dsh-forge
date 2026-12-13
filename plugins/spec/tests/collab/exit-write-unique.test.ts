@@ -15,6 +15,8 @@ import {
   type SpecIntentDeps,
 } from '../../host/collab/pending.js'
 import type { ForgeSpecState } from '../../host/collab/projection.js'
+import type { Session } from '@deepseek-ai/dsh-session'
+import { sessionOf } from '../support/index.js'
 import { createExitSpecTool } from '../../host/tools/exit-spec.js'
 
 /** host/collab 目录源文件清单（结构 pin 扫描面 = 单目录，不做仓库级扫描）。 */
@@ -74,14 +76,14 @@ describe('描述契约：exit_spec 描述写明仅协作状态下使用', () => 
 describe('行为：recordSpecExit 落 active=false 退出状态', () => {
   it('无开启回合：立即写入 active=false 事件，applies = now', () => {
     const { deps, sink } = assemble(null)
-    const result = recordSpecExit(deps, {})
+    const result = recordSpecExit(deps, sessionOf())
     expect(result.applies).toBe('now')
     expect(sink.appended).toEqual([{ active: false, slug: null, stage: null }])
   })
 
   it('有开启回合：记挂起 active=false 意图，applies = next-step，零日志写入', () => {
     const { deps, sink } = assemble(3)
-    const session = {}
+    const session = sessionOf()
     const result = recordSpecExit(deps, session)
     expect(result.applies).toBe('next-step')
     expect(sink.appended).toEqual([])
@@ -94,7 +96,7 @@ describe('行为：recordSpecExit 落 active=false 退出状态', () => {
 class FakeSink implements ForgeSpecEventSink {
   readonly appended: ForgeSpecState[] = []
   append(
-    _session: object,
+    _session: Session,
     type: typeof FORGE_SPEC_EVENT_TYPE,
     data: ForgeSpecState,
   ): void {

@@ -4,7 +4,7 @@
 //   ② transition_spec 在协作状态、未声明 user_granted 且提问通道不可用（askOf 缺席 /
 //      现查抛错）时拒绝，码为 ERR_SPEC_CONFIRM_UNAVAILABLE，回执提示请用户明确下令，
 //      零流转零提问副作用。
-// 单元级：specs 服务与协作缝全部以进程内替身注入，替身仅在测试侧组合根装配。
+// 单元级：specs 服务为内存库真实实现，协作缝替身仅在测试侧组合根装配。
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -13,11 +13,10 @@ import {
   PendingSpecIntents,
 } from '../../host/collab/pending.js'
 import { createTransitionSpecTool } from '../../host/tools/transition-spec.js'
-import type { SpecRow, SpecStatus } from '../../host/db/row-types.js'
 import type { SpecAskFace } from '../../host/faces.js'
-import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
+import { createSpecDomainHarness, execOf } from '../support/index.js'
 
-const CWD = 'Z:\\probe\\project'
+const CWD = 'Z:\\project\\demo'
 
 /** 官方 UserQuestionError 结构替身（同 exit-cancel-contract——name + code 承载官方码） */
 class UserQuestionErrorStub extends Error {
@@ -72,68 +71,50 @@ describe('isAskCancelled 单点判别（collab/pending 导出）', () => {
 
 // ── ② transition_spec 提问通道缺席拒绝 ──
 
-/** 目标行替身（draft 端一行） */
-function rowOf(status: SpecStatus): SpecRow {
-  return {
-    id: 'row-1',
-    slug: 'probe',
-    title: '探针',
-    specStatus: status,
-    tiers: [],
-    projectKey: 'pk',
-    createdAt: '2026-01-01T00:00:00Z',
-    updatedAt: '2026-01-01T00:00:00Z',
-  }
-}
-
-/** 组合根：协作态投影（pending 空 + loggedOf active）+ askOf 按 opts 装配 + specs 替身 */
-function assemble(opts: { askOf?: () => SpecAskFace | undefined } = {}) {
-  const calls: { slug: string; to: SpecStatus }[] = []
-  const specs = {
-    getSpec: () => ({ spec: rowOf('draft') }),
-    transitionSpec(i: { slug: string; to: SpecStatus }) {
-      calls.push({ slug: i.slug, to: i.to })
-      return rowOf(i.to)
-    },
-  }
+/** 组合根：真实 specs 服务（内存库演示 spec）+ askOf 按 opts 装配 + 协作态投影替身 */
+async function assemble(opts: { askOf?: () => SpecAskFace | undefined } = {}) {
+  const h = await createSpecDomainHarness()
   const tool = createTransitionSpecTool({
-    specs: specs as never,
+    specs: h.service,
     collab: {
       pending: new PendingSpecIntents(),
-      loggedOf: () => ({ active: true, slug: 'demo' }),
+      loggedOf: () => ({ active: true, slug: h.specSlug }),
       askOf: opts.askOf ?? (() => undefined),
     },
   })
-  const exec = {
-    agent: { session: { header: { cwd: CWD } } },
-  } as unknown as ToolRunContext // 会话对象身份仅作 pending WeakMap 键
+  const exec = execOf(CWD)
   return {
     run: () =>
-      tool.execute(
-        { slug: 'probe', to: 'awaiting_approval' },
-        exec,
-      ) as Promise<unknown>,
-    calls,
+      tool.execute({ slug: h.specSlug, to: 'awaiting_approval' }, exec),
+    specStatus: () =>
+      h.service.getSpec({ cwd: CWD, slug: h.specSlug })?.spec.specStatus,
+    dispose: h.dispose,
   }
 }
 
 describe('transition_spec 协作态 + 未声明 + 提问通道不可用', () => {
   it('askOf 缺席（返回 undefined）：拒绝且码为 ERR_SPEC_CONFIRM_UNAVAILABLE，回执提示请用户明确下令，零流转', async () => {
-    const t = assemble()
-    const cause = await t.run().catch((e: unknown) => e)
-    expect(cause).toBeInstanceOf(Error)
-    expect((cause as Error).message).toContain('ERR_SPEC_CONFIRM_UNAVAILABLE')
-    expect((cause as Error).message).toContain('明确下令')
-    expect(t.calls).toEqual([])
+    const t = await assemble()
+    try {
+      await expect(t.run()).rejects.toThrow(/ERR_SPEC_CONFIRM_UNAVAILABLE/)
+      await expect(t.run()).rejects.toThrow(/明确下令/)
+      expect(t.specStatus()).toBe('draft')
+    } finally {
+      t.dispose()
+    }
   })
 
   it('askOf 现查抛错：视同缺席，同码拒绝', async () => {
-    const t = assemble({
+    const t = await assemble({
       askOf: () => {
         throw new Error('service gone')
       },
     })
-    await expect(t.run()).rejects.toThrow(/ERR_SPEC_CONFIRM_UNAVAILABLE/)
-    expect(t.calls).toEqual([])
+    try {
+      await expect(t.run()).rejects.toThrow(/ERR_SPEC_CONFIRM_UNAVAILABLE/)
+      expect(t.specStatus()).toBe('draft')
+    } finally {
+      t.dispose()
+    }
   })
 })

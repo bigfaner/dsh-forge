@@ -18,6 +18,7 @@ import {
 import type { SpecStatus } from '../../host/domain/status-machines.js'
 import type { SpecAnchorSnapshot } from '../../host/domain/specs/service.js'
 import { registerSpecPromptSections } from '../../host/index.js'
+import { sessionOf, type CapturedSection } from '../support/index.js'
 
 const ACTIVE_NO_ANCHOR: ForgeSpecState = { active: true, slug: null }
 const ACTIVE_ANCHOR: ForgeSpecState = { active: true, slug: 'spec-review' }
@@ -64,7 +65,7 @@ describe('forge:spec-state 段不含采访步骤（3.7 负向断言）', () => {
 
   it('text(context) 求值体：非协作态零注入；协作态注入零采访措辞（经 effectiveState 叠加读）', () => {
     const pending = new PendingSpecIntents()
-    const session = { header: {} }
+    const session = sessionOf()
     const section = makeSpecStageSection({
       pending,
       stateOf: () => initForgeSpecState(),
@@ -94,9 +95,9 @@ describe('forge:spec-state 段不含采访步骤（3.7 负向断言）', () => {
   })
 
   it('注册形态：collab + stage 两新段经 systemPrompt.section 注册（text 函数形态），disposer 全撤', () => {
-    const sections: { name: string; order: number; text: unknown }[] = []
+    const sections: CapturedSection[] = []
     const face = {
-      section(section: { name: string; order: number; text: unknown }) {
+      section(section: CapturedSection) {
         sections.push(section)
         return () => {
           const i = sections.indexOf(section)

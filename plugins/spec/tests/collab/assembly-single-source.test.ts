@@ -11,6 +11,8 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { SessionId, type Session } from '@deepseek-ai/dsh-session'
+import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import specPlugin from '../../host/index.js'
 import {
   SPEC_SECTION_NAME,
@@ -18,40 +20,27 @@ import {
 } from '../../host/collab/sections.js'
 import {
   applyForgeSpecEvent,
-  createForgeSpecProjectionDefinition,
   initForgeSpecState,
+  type ForgeSpecProjectionDefinition,
   type ForgeSpecState,
 } from '../../host/collab/projection.js'
-import type { ToolDefinition, ToolRunContext } from '@deepseek-ai/dsh-tools'
+import type { SpecAssembleContext } from '../../host/faces.js'
+import {
+  createExecSession,
+  toolExecFace,
+  type CapturedSection,
+  type SpecHostCtxStub,
+} from '../support/index.js'
 
 /** 微任务排空（投影 register 异步收口） */
 const flush = (): Promise<void> =>
   new Promise((resolve) => setImmediate(resolve))
 
-/** 提示段 / 工具定义捕获面 */
-interface CapturedSection {
-  readonly name: string
-  readonly order: number
-  text(context: unknown): string
-}
-
-/** 会话桩：append 即事件日志（官方 session.append 同语义切片）；投影句柄按日志折叠 */
-function makeSession(): {
-  log: { type: string; data: unknown }[]
-  append(type: string, data: unknown): void
-} {
-  const log: { type: string; data: unknown }[] = []
-  return {
-    log,
-    append(type, data) {
-      log.push({ type, data })
-    },
-  }
-}
+const agentId = SessionId('spec-assembly-single-source')
 
 /** 投影句柄桩：stateOf = 按该会话日志折叠 forge/spec 事件（官方投影同语义） */
-function foldedStateOf(session: object): ForgeSpecState {
-  const log = (session as { log?: { type: string; data: unknown }[] }).log ?? []
+function foldedStateOf(session: Session | undefined): ForgeSpecState {
+  const log = session?.snapshotEvents() ?? []
   return log.reduce(
     (state, event) => applyForgeSpecEvent(state, event),
     initForgeSpecState(),
@@ -62,8 +51,8 @@ function foldedStateOf(session: object): ForgeSpecState {
 function assemblyStub() {
   const sections: CapturedSection[] = []
   const registered: ToolDefinition[] = []
-  const capturedDefinitions: ProjectionDefinition[] = []
-  const ctx: Record<string, unknown> = {
+  const capturedDefinitions: ForgeSpecProjectionDefinition[] = []
+  const ctx: SpecHostCtxStub = {
     systemPrompt: {
       section: (section: CapturedSection) => {
         sections.push(section)
@@ -84,8 +73,8 @@ function assemblyStub() {
     },
     agents: { turnBoundaryOf: () => ({ openTurnStartSeq: null }) },
     sessionProjections: {
-      register: async (definition: unknown) => {
-        capturedDefinitions.push(definition as ProjectionDefinition)
+      register: async (definition: ForgeSpecProjectionDefinition) => {
+        capturedDefinitions.push(definition)
         return { stateOf: foldedStateOf }
       },
     },
@@ -94,11 +83,6 @@ function assemblyStub() {
   }
   return { ctx, sections, registered, capturedDefinitions }
 }
-
-/** 投影定义消费切片（断言客户端视图闭包） */
-type ProjectionDefinition = ReturnType<
-  typeof createForgeSpecProjectionDefinition
->
 
 function findSection(
   sections: readonly CapturedSection[],
@@ -122,7 +106,7 @@ function findTool(
 describe('插件装配单源：提示词段与工具共享同一状态源（6.2 修复）', () => {
   it('投影注册一次 + 挂起槽单例：两段与工具共享同一组引用（结构断言）', () => {
     const t = assemblyStub()
-    const session = makeSession()
+    const session = createExecSession('spec-assembly-single-source')
     const dispose = specPlugin(t.ctx, {
       home: join(tmpdir(), 'spec-assembly-single-source'),
       dbFile: ':memory:',
@@ -149,7 +133,7 @@ describe('插件装配单源：提示词段与工具共享同一状态源（6.2 
 
   it('装配函数组装后：enter_spec 写入进入 → 两段非空；exit_spec 写入退出 → 两段空串', async () => {
     const t = assemblyStub()
-    const session = makeSession()
+    const session = createExecSession('spec-assembly-single-source')
     const dispose = specPlugin(t.ctx, {
       home: join(tmpdir(), 'spec-assembly-single-source'),
       dbFile: ':memory:',
@@ -161,8 +145,8 @@ describe('插件装配单源：提示词段与工具共享同一状态源（6.2 
       const stage = findSection(t.sections, SPEC_STATE_SECTION_NAME)
       const enter = findTool(t.registered, 'enter_spec')
       const exit = findTool(t.registered, 'exit_spec')
-      const context = { agent: { session } }
-      const exec = { agent: { session } } as unknown as ToolRunContext
+      const context: SpecAssembleContext = { agent: { session } }
+      const exec = toolExecFace({ agent: { id: agentId, session } })
 
       // 初始：非协作态 → 两段恒空
       expect(collab.text(context)).toBe('')
@@ -192,7 +176,7 @@ describe('插件装配单源：提示词段与工具共享同一状态源（6.2 
 
   it('全装配后投影视图带阶段名：按锚 slug 现查 spec 表取中文阶段名；无锚 / 查不到为 null', async () => {
     const t = assemblyStub()
-    const session = makeSession()
+    const session = createExecSession('spec-assembly-single-source')
     const dispose = specPlugin(t.ctx, {
       home: join(tmpdir(), 'spec-assembly-single-source'),
       dbFile: ':memory:',
@@ -220,15 +204,21 @@ describe('插件装配单源：提示词段与工具共享同一状态源（6.2 
       // 经已注册的 create_spec 工具落一条 spec（draft），再以该 slug 落锚
       const create = findTool(t.registered, 'create_spec')
       const workDir = mkdtempSync(join(tmpdir(), 'spec-stage-wiring-'))
+      const createExec = toolExecFace({
+        agent: {
+          id: agentId,
+          session: createExecSession('spec-assembly-single-source-create', {
+            cwd: workDir,
+          }),
+        },
+      })
       const created = (await create.execute(
         {
           slug: 'wiring-spec',
           title: '接线',
           goals: [{ title: 'g', acs: ['c'] }],
         },
-        {
-          agent: { session: { ...session, header: { cwd: workDir } } },
-        } as unknown as ToolRunContext,
+        createExec,
       )) as { spec?: { specStatus: string }; code?: string }
       if (created.code !== undefined)
         throw new Error(`create_spec failed: ${JSON.stringify(created)}`)

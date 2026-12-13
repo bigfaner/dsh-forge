@@ -4,6 +4,7 @@
 // 装配不失败。注入替身 ctx（事件总线 / 工具缝 / 回合边界）与替身协作状态单源，
 // 替身仅在测试组合根装配。
 import { describe, expect, it } from 'vitest'
+import type { Session } from '@deepseek-ai/dsh-session'
 import {
   PendingSpecIntents,
   type SpecIntentDeps,
@@ -12,16 +13,24 @@ import {
   registerCollabTools,
   type CollabStateSource,
 } from '../../host/index.js'
-import type { ForgeSpecState } from '../../host/collab/projection.js'
+import { FORGE_SPEC_EVENT_TYPE } from '../../host/collab/projection.js'
+import {
+  createExecSession,
+  type PluginEventHandler,
+  type SpecHostCtxStub,
+} from '../support/index.js'
+
+/** 官方总线挂接面消费切片（PluginEventHandler = Parameters<PluginEventOn>[1]）。 */
+type PreStepListener = (
+  input: { agent: { session: Session }; signal: AbortSignal },
+  next: () => Promise<{ kind: string }>,
+) => Promise<{ kind: string }>
 
 /** 替身事件总线：收集 (event, listener) 挂接，退订器可查。 */
 class FakeEventBus {
-  readonly hooked: {
-    event: string
-    listener: (...args: unknown[]) => unknown
-  }[] = []
+  readonly hooked: { event: string; listener: PluginEventHandler }[] = []
   readonly offCalled: string[] = []
-  on(event: string, listener: (...args: unknown[]) => unknown): () => void {
+  on(event: string, listener: PluginEventHandler): () => void {
     this.hooked.push({ event, listener })
     return () => {
       this.offCalled.push(event)
@@ -29,30 +38,22 @@ class FakeEventBus {
   }
 }
 
-/** 替身会话：收集 session.append 调用（sink 切片的真实消费面）。 */
-class FakeSession {
-  readonly appended: { type: string; data: ForgeSpecState }[] = []
-  append(type: string, data: ForgeSpecState): void {
-    this.appended.push({ type, data })
-  }
-}
-
 /** 测试组合根：替身 ctx（事件总线 + 工具缝 + 回合边界）+ 替身协作状态单源。 */
 const assembleCtx = (
   openTurnStartSeq: number | null,
 ): {
-  ctx: Record<string, unknown>
+  ctx: SpecHostCtxStub
   events: FakeEventBus
   source: CollabStateSource
   diag: string[]
 } => {
   const events = new FakeEventBus()
-  const ctx: Record<string, unknown> = {
+  const ctx: SpecHostCtxStub = {
     tools: {
-      register: (_definition: unknown) => () => {},
+      register: () => () => {},
     },
     agents: { turnBoundaryOf: () => ({ openTurnStartSeq }) },
-    on: (event: string, listener: (...args: unknown[]) => unknown) =>
+    on: (event: string, listener: PluginEventHandler) =>
       events.on(event, listener),
   }
   const diag: string[] = []
@@ -65,30 +66,29 @@ const assembleCtx = (
 }
 
 const register = (
-  ctx: Record<string, unknown>,
+  ctx: SpecHostCtxStub,
   source: CollabStateSource,
   diag: string[],
 ): ReturnType<typeof registerCollabTools> =>
   registerCollabTools(ctx, undefined, (line) => diag.push(line), source)
 
-/** 取已挂接的 agent/pre-step 监听体。 */
-const hookedListener = (
-  events: FakeEventBus,
-): ((...args: unknown[]) => unknown) | undefined =>
-  events.hooked.find((h) => h.event === 'agent/pre-step')?.listener
+/** 取已挂接的 agent/pre-step 监听体（总线单载荷面 → pre-step 实参面收窄）。 */
+const hookedListener = (events: FakeEventBus): PreStepListener => {
+  const listener = events.hooked.find(
+    (h) => h.event === 'agent/pre-step',
+  )?.listener
+  if (listener === undefined)
+    throw new Error('agent/pre-step listener not hooked')
+  return listener as PreStepListener
+}
 
 /** pre-step 监听体的最小入参形态（官方 waterfall 同构）。 */
 const runListener = (
-  listener: ((...args: unknown[]) => unknown) | undefined,
-  session: object,
+  listener: PreStepListener,
+  session: Session,
   next: () => Promise<{ kind: string }>,
 ): Promise<{ kind: string }> =>
-  (
-    listener as (
-      input: { agent: { session: object }; signal: AbortSignal },
-      next: typeof next,
-    ) => Promise<{ kind: string }>
-  )({ agent: { session }, signal: new AbortController().signal }, next)
+  listener({ agent: { session }, signal: new AbortController().signal }, next)
 
 describe('装配后监听体已挂到 ctx.on（事件名与回调在场）', () => {
   it('agent/pre-step 事件挂接在场，回调为函数；dispose 退订', () => {
@@ -106,7 +106,7 @@ describe('装配后监听体已挂到 ctx.on（事件名与回调在场）', () 
 describe('挂接点缺席（ctx.on 不可用）', () => {
   it('装配不失败、工具照常注册，经诊断面留 warn', () => {
     const { ctx, source, diag } = assembleCtx(1)
-    const ctxNoBus: Record<string, unknown> = {
+    const ctxNoBus: SpecHostCtxStub = {
       tools: ctx.tools,
       agents: ctx.agents,
     }
@@ -120,7 +120,7 @@ describe('回合进行中挂起的意图，在被接受的 pre-step 后写入为
   it('监听体 next() 返回接受后，挂起落为会话日志事件且槽清空', async () => {
     const { ctx, events, source } = assembleCtx(1)
     register(ctx, source, [])
-    const session = new FakeSession()
+    const session = createExecSession('spec-prestep-wiring')
     const intents: SpecIntentDeps['pending'] = source.pending
     intents.set(session, { active: true, slug: 'spec-a' })
     const decision = await runListener(
@@ -129,9 +129,14 @@ describe('回合进行中挂起的意图，在被接受的 pre-step 后写入为
       async () => ({ kind: 'accept' }),
     )
     expect(decision.kind).toBe('accept')
-    expect(session.appended).toEqual([
+    expect(
+      session
+        .snapshotEvents()
+        .filter((e) => e.type === FORGE_SPEC_EVENT_TYPE)
+        .map((e) => ({ type: e.type, data: e.data })),
+    ).toEqual([
       {
-        type: 'forge/spec',
+        type: FORGE_SPEC_EVENT_TYPE,
         data: { active: true, slug: 'spec-a', stage: null },
       },
     ])
@@ -143,12 +148,16 @@ describe('回合终止后，槽内残留的挂起意图被丢弃', () => {
   it('边界已闭合（无开启回合）的观察点丢弃残留：清槽、零写入', async () => {
     const { ctx, events, source } = assembleCtx(null)
     register(ctx, source, [])
-    const session = new FakeSession()
+    const session = createExecSession('spec-prestep-wiring-closed')
     source.pending.set(session, { active: true, slug: 'spec-a' })
     await runListener(hookedListener(events), session, async () => ({
       kind: 'accept',
     }))
     expect(source.pending.get(session)).toBeUndefined()
-    expect(session.appended).toEqual([])
+    expect(
+      session
+        .snapshotEvents()
+        .filter((e) => e.type === FORGE_SPEC_EVENT_TYPE),
+    ).toEqual([])
   })
 })
