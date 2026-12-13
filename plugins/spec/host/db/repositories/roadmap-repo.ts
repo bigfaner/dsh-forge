@@ -6,6 +6,7 @@ import type Database from '@dsh-forge/lib-db'
 import type { SQLInputValue } from 'node:sqlite'
 import type { SpecDbTables } from '../migrations/version-1.js'
 import type { AcEntry, ObjectiveStatus, RoadmapRow } from '../row-types.js'
+import { parseAcEntriesJson } from './row-json.js'
 
 interface RoadmapRowDb {
   id: string
@@ -26,7 +27,10 @@ function toRoadmap(row: RoadmapRowDb): RoadmapRow {
     slug: row.slug,
     title: row.title,
     brief: row.brief,
-    acJson: JSON.parse(row.ac_json) as AcEntry[],
+    acJson: parseAcEntriesJson(
+      row.ac_json,
+      `roadmaps(id=${row.id}, slug=${row.slug})`,
+    ),
     roadmapStatus: row.roadmap_status as ObjectiveStatus,
     createdAt: row.created_at,
     updatedAt: row.updated_at,

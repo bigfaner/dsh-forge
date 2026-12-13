@@ -10,6 +10,7 @@ import type {
   SpecRow,
   SpecStatus,
 } from '../row-types.js'
+import { parseTiersJson } from './row-json.js'
 
 interface SpecRowDb {
   id: string
@@ -29,7 +30,10 @@ function toSpec(row: SpecRowDb): SpecRow {
     slug: row.slug,
     title: row.title,
     specStatus: row.spec_status as SpecStatus,
-    tiers: JSON.parse(row.tiers_json) as string[],
+    tiers: parseTiersJson(
+      row.tiers_json,
+      `specs(id=${row.id}, slug=${row.slug})`,
+    ),
     projectKey: row.project_key,
     milestoneId: row.milestone_id,
     createdAt: row.created_at,

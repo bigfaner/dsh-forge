@@ -7,6 +7,7 @@ import type { SQLInputValue } from 'node:sqlite'
 import { SpecError } from '../../domain/specs/errors.js'
 import type { SpecDbTables } from '../migrations/version-1.js'
 import type { AcEntry, MilestoneInsert, MilestoneRow } from '../row-types.js'
+import { parseAcEntriesJson } from './row-json.js'
 
 interface MilestoneRowDb {
   id: string
@@ -27,7 +28,7 @@ function toMilestone(row: MilestoneRowDb): MilestoneRow {
     seq: row.seq,
     title: row.title,
     brief: row.brief,
-    acJson: JSON.parse(row.ac_json) as AcEntry[],
+    acJson: parseAcEntriesJson(row.ac_json, `milestones(id=${row.id})`),
     milestoneStatus: row.milestone_status as MilestoneRow['milestoneStatus'],
     createdAt: row.created_at,
     updatedAt: row.updated_at,
