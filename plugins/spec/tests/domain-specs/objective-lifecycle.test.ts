@@ -11,7 +11,7 @@ import {
   transitionMilestone,
   type ObjectiveVerbDeps,
 } from '../../host/domain/specs/objective-lifecycle.js'
-import { isSpecError } from '../../host/domain/specs/errors.js'
+import { SpecError } from '../../host/domain/specs/errors.js'
 
 const BASE = '2026-01-01T00:00:00.000Z'
 let n = 0
@@ -57,12 +57,12 @@ describe('createMilestone（C2 首位开工 + I7 台账 + roadmap 开工 + C5 �
     const mLedger = h.domain.repos.transitions.listByEntity('milestone', m1.id)
     expect(mLedger).toHaveLength(1)
     expect([
-      mLedger[0].fromStatus,
-      mLedger[0].toStatus,
-      mLedger[0].actor,
+      mLedger[0]!.fromStatus,
+      mLedger[0]!.toStatus,
+      mLedger[0]!.actor,
     ]).toEqual(['pending', 'in_progress', 'plugin-tool'])
     const rLedger = h.domain.repos.transitions.listByEntity('roadmap', rm)
-    expect([rLedger[0].fromStatus, rLedger[0].toStatus]).toEqual([
+    expect([rLedger[0]!.fromStatus, rLedger[0]!.toStatus]).toEqual([
       'pending',
       'in_progress',
     ])
@@ -90,7 +90,8 @@ describe('createMilestone（C2 首位开工 + I7 台账 + roadmap 开工 + C5 �
       createMilestone(h.deps, { roadmapId: rm, title: 'm1' })
       throw new Error('should throw')
     } catch (e) {
-      expect(isSpecError(e) && e.code).toBe('ERR_SPEC_ROADMAP_TERMINAL')
+      expect(e).toBeInstanceOf(SpecError)
+      expect((e as SpecError).code).toBe('ERR_SPEC_ROADMAP_TERMINAL')
     }
     expect(h.domain.repos.milestones.listByRoadmap(rm)).toHaveLength(0)
   })
@@ -113,7 +114,7 @@ describe('transitionMilestone（边沿一 尾开工 + 边沿三 roadmap 待验�
     // 边沿一：m2 前序全 completed → 同事务开工
     expect(h.statusOf(m2.id)).toBe('in_progress')
     const m2Ledger = h.domain.repos.transitions.listByEntity('milestone', m2.id)
-    expect([m2Ledger[0].fromStatus, m2Ledger[0].toStatus]).toEqual([
+    expect([m2Ledger[0]!.fromStatus, m2Ledger[0]!.toStatus]).toEqual([
       'pending',
       'in_progress',
     ])
@@ -132,7 +133,7 @@ describe('transitionMilestone（边沿一 尾开工 + 边沿三 roadmap 待验�
       'awaiting_acceptance',
     )
     const rLedger = h.domain.repos.transitions.listByEntity('roadmap', rm)
-    const last = rLedger[rLedger.length - 1]
+    const last = rLedger[rLedger.length - 1]!
     expect([last.fromStatus, last.toStatus]).toEqual([
       'in_progress',
       'awaiting_acceptance',
@@ -151,7 +152,8 @@ describe('transitionMilestone（边沿一 尾开工 + 边沿三 roadmap 待验�
       })
       throw new Error('should throw')
     } catch (e) {
-      expect(isSpecError(e) && e.code).toBe('ERR_SPEC_ILLEGAL_TRANSITION')
+      expect(e).toBeInstanceOf(SpecError)
+      expect((e as SpecError).code).toBe('ERR_SPEC_ILLEGAL_TRANSITION')
     }
     h.domain.repos.milestones.updateStatus(m1.id, 'awaiting_acceptance', BASE)
     try {
@@ -162,7 +164,8 @@ describe('transitionMilestone（边沿一 尾开工 + 边沿三 roadmap 待验�
       })
       throw new Error('should throw')
     } catch (e) {
-      expect(isSpecError(e) && e.code).toBe('ERR_SPEC_REJECT_NOTE_REQUIRED')
+      expect(e).toBeInstanceOf(SpecError)
+      expect((e as SpecError).code).toBe('ERR_SPEC_REJECT_NOTE_REQUIRED')
     }
   })
 
@@ -236,7 +239,7 @@ describe('moveMilestone（C1 重排重判）', () => {
     expect(h.statusOf(m3.id)).toBe('in_progress')
     expect(h.statusOf(m2.id)).toBe('pending')
     const m3Ledger = h.domain.repos.transitions.listByEntity('milestone', m3.id)
-    const last = m3Ledger[m3Ledger.length - 1]
+    const last = m3Ledger[m3Ledger.length - 1]!
     expect([last.fromStatus, last.toStatus]).toEqual(['pending', 'in_progress'])
   })
 
@@ -253,7 +256,8 @@ describe('moveMilestone（C1 重排重判）', () => {
         moveMilestone(h.deps, { roadmapId: rm, milestoneId: m1.id, anchor })
         throw new Error('should throw')
       } catch (e) {
-        expect(isSpecError(e) && e.code).toBe('ERR_SPEC_MOVE_ANCHOR_INVALID')
+        expect(e).toBeInstanceOf(SpecError)
+        expect((e as SpecError).code).toBe('ERR_SPEC_MOVE_ANCHOR_INVALID')
       }
     }
   })

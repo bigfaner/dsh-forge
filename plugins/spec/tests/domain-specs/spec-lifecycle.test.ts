@@ -8,7 +8,7 @@ import {
   acceptSpec,
   startSpecImpl,
 } from '../../host/domain/specs/spec-lifecycle.js'
-import { isSpecError } from '../../host/domain/specs/errors.js'
+import { SpecError } from '../../host/domain/specs/errors.js'
 import type { GoalVerbDeps } from '../../host/domain/specs/goal-advance.js'
 
 const CWD = 'Z:\\project\\demo'
@@ -77,7 +77,7 @@ describe('startSpecImpl（机械段一 approved → in_progress）', () => {
     const after = h.domain.repos.specs.getBySlug(spec.projectKey, spec.slug)
     expect(after?.specStatus).toBe('in_progress')
     const ledger = h.domain.repos.transitions.listByEntity('spec', spec.id)
-    const last = ledger[ledger.length - 1]
+    const last = ledger[ledger.length - 1]!
     expect([last.fromStatus, last.toStatus, last.actor]).toEqual([
       'approved',
       'in_progress',
@@ -126,13 +126,15 @@ describe('startSpecImpl（机械段一 approved → in_progress）', () => {
       })
       throw new Error('should throw')
     } catch (e) {
-      expect(isSpecError(e) && e.code).toBe('ERR_SPEC_ILLEGAL_TRANSITION')
+      expect(e).toBeInstanceOf(SpecError)
+      expect((e as SpecError).code).toBe('ERR_SPEC_ILLEGAL_TRANSITION')
     }
     try {
       startSpecImpl(h.deps, { projectKey: spec.projectKey, specSlug: 'nope' })
       throw new Error('should throw')
     } catch (e) {
-      expect(isSpecError(e) && e.code).toBe('ERR_SPEC_NOT_FOUND')
+      expect(e).toBeInstanceOf(SpecError)
+      expect((e as SpecError).code).toBe('ERR_SPEC_NOT_FOUND')
     }
   })
 
@@ -247,13 +249,14 @@ describe('discarded 废弃与恢复（spec-discard-and-delete 任务 6：恢复�
       })
       throw new Error('should throw')
     } catch (e) {
-      expect(isSpecError(e) && e.code).toBe('ERR_SPEC_ILLEGAL_TRANSITION')
+      expect(e).toBeInstanceOf(SpecError)
+      expect((e as SpecError).code).toBe('ERR_SPEC_ILLEGAL_TRANSITION')
     }
     expect(
       h.domain.repos.specs.getBySlug(spec.projectKey, spec.slug)?.specStatus,
     ).toBe('discarded')
     const ledger = h.domain.repos.transitions.listByEntity('spec', spec.id)
-    const last = ledger[ledger.length - 1]
+    const last = ledger[ledger.length - 1]!
     expect([last.fromStatus, last.toStatus]).toEqual(['draft', 'discarded'])
   })
 
@@ -315,7 +318,7 @@ describe('discarded 废弃与恢复（spec-discard-and-delete 任务 6：恢复�
     ).toEqual(before)
     // 台账尾行 = 恢复行（from/to/note/actor 留痕）
     const ledger = h.domain.repos.transitions.listByEntity('spec', spec.id)
-    const last = ledger[ledger.length - 1]
+    const last = ledger[ledger.length - 1]!
     expect([last.fromStatus, last.toStatus, last.note, last.actor]).toEqual([
       'discarded',
       'draft',
@@ -330,7 +333,8 @@ describe('discarded 废弃与恢复（spec-discard-and-delete 任务 6：恢复�
       })
       throw new Error('should throw')
     } catch (e) {
-      expect(isSpecError(e) && e.code).toBe('ERR_SPEC_ILLEGAL_TRANSITION')
+      expect(e).toBeInstanceOf(SpecError)
+      expect((e as SpecError).code).toBe('ERR_SPEC_ILLEGAL_TRANSITION')
     }
   })
 })
@@ -344,11 +348,13 @@ describe('acceptSpec（human-only completed / return）+ 边沿二链入', () =>
         projectKey: spec.projectKey,
         specSlug: spec.slug,
         decision: 'completed',
-        actor: 'agent' as never,
+        // @ts-expect-error 反向断言：'agent' 非合法 actor 通道（human-only 守卫负例）
+        actor: 'agent',
       })
       throw new Error('should throw')
     } catch (e) {
-      expect(isSpecError(e) && e.code).toBe('ERR_SPEC_ACTOR_INVALID')
+      expect(e).toBeInstanceOf(SpecError)
+      expect((e as SpecError).code).toBe('ERR_SPEC_ACTOR_INVALID')
     }
   })
 
@@ -364,7 +370,8 @@ describe('acceptSpec（human-only completed / return）+ 边沿二链入', () =>
       })
       throw new Error('should throw')
     } catch (e) {
-      expect(isSpecError(e) && e.code).toBe('ERR_SPEC_ILLEGAL_TRANSITION')
+      expect(e).toBeInstanceOf(SpecError)
+      expect((e as SpecError).code).toBe('ERR_SPEC_ILLEGAL_TRANSITION')
     }
   })
 
@@ -381,7 +388,8 @@ describe('acceptSpec（human-only completed / return）+ 边沿二链入', () =>
       })
       throw new Error('should throw')
     } catch (e) {
-      expect(isSpecError(e) && e.code).toBe('ERR_SPEC_REJECT_NOTE_REQUIRED')
+      expect(e).toBeInstanceOf(SpecError)
+      expect((e as SpecError).code).toBe('ERR_SPEC_REJECT_NOTE_REQUIRED')
     }
     const result = acceptSpec(h.deps, {
       projectKey: spec.projectKey,
@@ -392,7 +400,7 @@ describe('acceptSpec（human-only completed / return）+ 边沿二链入', () =>
     })
     expect(result.to).toBe('in_progress')
     const ledger = h.domain.repos.transitions.listByEntity('spec', spec.id)
-    const last = ledger[ledger.length - 1]
+    const last = ledger[ledger.length - 1]!
     expect([last.fromStatus, last.toStatus, last.note]).toEqual([
       'awaiting_acceptance',
       'in_progress',
@@ -479,7 +487,7 @@ describe('acceptSpec（human-only completed / return）+ 边沿二链入', () =>
       'awaiting_acceptance',
     )
     const mLedger = h.domain.repos.transitions.listByEntity('milestone', 'ms-1')
-    const last = mLedger[mLedger.length - 1]
+    const last = mLedger[mLedger.length - 1]!
     expect([last.fromStatus, last.toStatus, last.actor]).toEqual([
       'in_progress',
       'awaiting_acceptance',

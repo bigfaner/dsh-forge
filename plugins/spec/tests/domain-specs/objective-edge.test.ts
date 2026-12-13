@@ -11,7 +11,7 @@ import {
   specMachine,
 } from '../../host/domain/status-machines.js'
 
-const TRIGGERS: Record<string, ObjectiveEdgeTrigger> = {
+const TRIGGERS = {
   msStart: { family: 'milestone-start', predecessorsAllCompleted: true },
   msStartBlocked: {
     family: 'milestone-start',
@@ -27,7 +27,7 @@ const TRIGGERS: Record<string, ObjectiveEdgeTrigger> = {
   rmAcceptBlocked: { family: 'roadmap-accept', milestonesAllCompleted: false },
   selfHeal: { family: 'spec-self-heal', goalsAllCompleted: false },
   selfHealCalm: { family: 'spec-self-heal', goalsAllCompleted: true },
-}
+} satisfies Record<string, ObjectiveEdgeTrigger>
 
 describe('decideObjectiveEdge 五族×现值矩阵逐格契约（code-design §3c 判定表）', () => {
   it('边沿一 milestone-start：pending ∧ 前序全 completed → advance；其余全 hold', () => {

@@ -33,7 +33,7 @@ const PK = deriveProjectKey(CWD)
 
 // ── decideAdvance 纯函数（零替身直喂值对象）──
 
-const PROJ: Record<string, GoalAcProjection> = {
+const PROJ = {
   zeroAc: {
     acCount: 0,
     anyNoTaskData: false,
@@ -69,7 +69,7 @@ const PROJ: Record<string, GoalAcProjection> = {
     allMet: false,
     anyUnmetOrUnmatched: false,
   },
-}
+} satisfies Record<string, GoalAcProjection>
 
 describe('decideAdvance 六分支×现值矩阵逐格契约（code-design §3 判定表）', () => {
   const matrix: Array<[GoalStatus, GoalAcProjection, string]> = [
@@ -634,7 +634,7 @@ describe('discarded 自动推进零写入 + 事务内判定重读现值（spec-d
 
   function rowSnapshot(
     domain: SpecDomainDb,
-    goalIds: string[],
+    goalIds: readonly string[],
   ): Array<[string, string]> {
     return goalIds.map((id) => [id, goalStatus(domain, id)])
   }
