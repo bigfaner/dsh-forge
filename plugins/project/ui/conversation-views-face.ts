@@ -5,7 +5,10 @@
 // bundle 自含纪律：官方 uiConversation 服务 = 结构同型镜像消费切片（official-seams 同型）。
 import type { Context } from '@deepseek-ai/cordis'
 import { ForgeWorktreeSwitchMarker } from './worktree-picker/picker.js'
-import { registerKeyedSection, type SectionSlotsFace } from './keyed-section.js'
+import {
+  registerKeyedSection,
+  type SectionSlotsFace,
+} from '@dsh-forge/lib-ui/keyed-section-component'
 
 /** 官方 composer 区 overlay 缝名（InputBar overlayAnchor——input 元素上方官方缝） */
 export const CONVERSATION_INPUT_OVERLAY_SLOT = 'conversation.input.overlay'

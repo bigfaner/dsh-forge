@@ -34,6 +34,7 @@ import {
   DSWF_OVERVIEW_TAB_KIND,
   ForgeOverviewSectionHost,
   type ForgeOverviewSectionHostProps,
+  type ForgeOverviewTabProps,
   OVERVIEW_SECTIONS_CHILDREN,
   TaskDialogOverlays,
 } from './dock-tabs/dock-tabs.js'
@@ -47,7 +48,10 @@ import {
   type WorkbenchProvideFace,
 } from '@dsh-forge/lib-ui/workbench-service'
 import { createWorkbenchBridge } from './dock-tabs/bridge-mirror.js'
-import { registerKeyedSection, type SectionSlotsFace } from './keyed-section.js'
+import {
+  registerKeyedSection,
+  type SectionSlotsFace,
+} from '@dsh-forge/lib-ui/keyed-section-component'
 import {
   buildBugQuickAdder,
   buildOpenSessionOrchestrator,
@@ -323,7 +327,7 @@ export function registerOverviewDockFace(
         '[dsh-forge/project] ctx.sidebarRight.openResource absent——文档开出缝不开（文档行非交互降级）',
       )
     }
-    const inject = (): Record<string, unknown> => {
+    const inject = (): ForgeOverviewTabProps => {
       // Bug 行「添加到会话」快速路径（composer-bug-reference 1.4）：uiWorkspace 不在
       // inject 边——ctx.get 只读现查；sessions 缺席 = 按钮不呈现，快照落缓存缝缺席 =
       // 不落（bugSourceCacheOf 现查）。

@@ -30,7 +30,10 @@ import type { SessionInput } from '@deepseek-ai/dsh-client-ui-conversation/clien
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
 import { ForgeHeroWorkspacePicker } from './worktree-picker/hero-workspace-picker.js'
-import { registerKeyedSection, type SectionSlotsFace } from './keyed-section.js'
+import {
+  registerKeyedSection,
+  type SectionSlotsFace,
+} from '@dsh-forge/lib-ui/keyed-section-component'
 import {
   waitForWorkspacePresent,
   type OpenSessionWaitOptions,
@@ -40,6 +43,11 @@ import {
 export const HERO_WORKSPACE_SLOT = 'conversation.hero.workspace'
 /** 影子优先级（single 槽 lowest renders；官方占用者缺省 0 → -100 = 产品控件替换占用者） */
 export const HERO_SHADOW_PRIORITY = -100
+
+interface HeroPickerOwnerProps {
+  workspaces: NonNullable<IWorkspaces['list']>
+  openWorkspace: OfficialOpenWorkspace
+}
 
 /**
  * 官方 UiWorkspace 私有 mainReference 运行期读取探针（0.2.2-rc.5 navigation.d.ts
@@ -193,7 +201,7 @@ export function registerHeroPickerFace(
     const dispose = registerKeyedSection(slots, {
       slot: HERO_WORKSPACE_SLOT,
       priority: HERO_SHADOW_PRIORITY,
-      inject: (): Record<string, unknown> => ({
+      inject: (): HeroPickerOwnerProps => ({
         workspaces: list,
         openWorkspace,
       }),

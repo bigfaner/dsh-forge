@@ -17,7 +17,10 @@ import type {} from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { Translate } from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import { createForgeRpcClient, type RpcClientFactory } from './rpc.js'
-import { registerKeyedSection, type SectionSlotsFace } from './keyed-section.js'
+import {
+  registerKeyedSection,
+  type SectionSlotsFace,
+} from '@dsh-forge/lib-ui/keyed-section-component'
 import {
   DirectoryFlowSeam,
   type NativeChannelsSource,
@@ -31,6 +34,12 @@ import type {
 export const DIRECTORY_FLOW_SLOT = 'sidebar.workspaces.directoryFlow'
 /** 影子优先级（single 槽 lowest renders；官方 picker 占用者缺省 0 → -100 = 产品缝替换） */
 export const DIRECTORY_FLOW_SHADOW_PRIORITY = -100
+
+interface DirectoryFlowOwnerProps {
+  t: Translate
+  deps: AttachDeps
+  channels: NativeChannelsSource
+}
 
 /** 注册面诊断（registered = 实际落座面；e2e/排障锚——hero-picker-face 同型） */
 export interface DirectoryFlowFaceDiagnostics {
@@ -123,7 +132,7 @@ export function registerDirectoryFlowFace(
     const dispose = registerKeyedSection(slots, {
       slot: DIRECTORY_FLOW_SLOT,
       priority: DIRECTORY_FLOW_SHADOW_PRIORITY,
-      inject: (): Record<string, unknown> => ({ t, deps, channels }),
+      inject: (): DirectoryFlowOwnerProps => ({ t, deps, channels }),
       component: DirectoryFlowSeam,
     })
     if (dispose !== undefined) registered.push(DIRECTORY_FLOW_SLOT)

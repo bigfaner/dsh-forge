@@ -7,7 +7,7 @@ import {
   registerKeyedSection,
   type SectionSlotsFace,
   type SlotEntryProjection,
-} from './keyed-section.js'
+} from '@dsh-forge/lib-ui/keyed-section-component'
 import { SIDEBAR_RIGHT_PANE_TAB_SLOT } from './official-seams.js'
 
 const OVERVIEW_KEY = 'dswf-overview'
@@ -421,7 +421,7 @@ describe('registerOverviewDockFace（裁决 1——project 概览拥有者两段
       registerKeyedSection(undefined, {
         slot: SIDEBAR_RIGHT_PANE_TAB_SLOT,
         key: OVERVIEW_KEY,
-        component: 'x',
+        component: () => null,
       }),
     ).toBeUndefined()
   })

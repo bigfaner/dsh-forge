@@ -39,7 +39,10 @@ import {
 import type { TaskStatus } from '@dsh-forge/lib-api/labels'
 import { sessionFileAddress } from '@deepseek-ai/dsh-util-workspace-path'
 import { DSWF_OVERVIEW_TAB_KEY } from '@dsh-forge/lib-ui'
-import { KNOWLEDGE_DIR_SECTION_KEY } from '@dsh-forge/lib-ui/keyed-sections'
+import {
+  KEYED_SECTION_M2_KNOWLEDGE_DIR_SLOT,
+  KNOWLEDGE_DIR_SECTION_KEY,
+} from '@dsh-forge/lib-ui/keyed-sections'
 import { EmptyState, ErrorBar } from '@dsh-forge/lib-ui/components'
 import type { RpcClientFactory } from './rpc-channels.js'
 import {
@@ -47,7 +50,6 @@ import {
   type DirFactsClientFactory,
 } from './overview/dir-rows.js'
 import { anchorProjectResolver } from './anchor-resolver.js'
-import { KEYED_SECTION_M2_KNOWLEDGE_DIR_SLOT } from '../keyed-section.js'
 import './docs/docs.css'
 
 // 概览锚归属解析缝（模块级单例——引用稳定，useSelfAnchor effect deps 不逐帧重挂）

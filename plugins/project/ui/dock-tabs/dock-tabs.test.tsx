@@ -43,7 +43,7 @@ import {
   type TransitionTarget,
 } from './dock-tabs.js'
 import { DSWF_OVERVIEW_TAB_KEY } from '@dsh-forge/lib-ui'
-import { KEYED_SECTION_M2_KNOWLEDGE_DIR_SLOT } from '../keyed-section.js'
+import { KEYED_SECTION_M2_KNOWLEDGE_DIR_SLOT } from '@dsh-forge/lib-ui/keyed-sections'
 import type { ForgeWorkbenchBridge } from '@dsh-forge/lib-ui/workbench-service'
 import {
   createWorkbenchBridge,

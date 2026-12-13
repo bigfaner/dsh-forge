@@ -714,8 +714,6 @@
     "plugins/project/ui/hero/heropanel.tsx": 13,
     "plugins/project/ui/icons.ts": 3,
     "plugins/project/ui/index.ts": 123,
-    "plugins/project/ui/keyed-section.test.ts": 5,
-    "plugins/project/ui/keyed-section.ts": 46,
     "plugins/project/ui/knowledge-retirement.pin.test.ts": 10,
     "plugins/project/ui/locale/face.ts": 32,
     "plugins/project/ui/locale/fake-client-context.ts": 27,

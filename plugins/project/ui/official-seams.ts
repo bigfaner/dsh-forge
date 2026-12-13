@@ -43,7 +43,10 @@ import { sessionsOf } from './open-session.js'
 import { ForgeSessionWorktreeChip } from './session-badge/chip.js'
 import { ForgeWorktreeSealOverlay } from './session-badge/seal-notice.js'
 import { createForgeRpcClient, type ForgeRpcClient } from './rpc.js'
-import { registerKeyedSection, type SectionSlotsFace } from './keyed-section.js'
+import {
+  registerKeyedSection,
+  type SectionSlotsFace,
+} from '@dsh-forge/lib-ui/keyed-section-component'
 import { SIDEBAR_RIGHT_PANE_TAB_SLOT } from '@dsh-forge/lib-ui'
 
 // 槽名单源（裁决 5）：sidebar.right.pane.tab 键出自 @dsh-forge/lib-ui（esbuild 内联，

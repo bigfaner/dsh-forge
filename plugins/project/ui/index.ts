@@ -213,11 +213,11 @@ import { registerDirectoryFlowFace } from './directory-flow-face.js'
 import { registerHeroPanelFace } from './hero-panel-face.js'
 import { registerLocaleFace } from './locale/face.js'
 import { registerWorkspaceMenuFace } from './workspace-menu-face.js'
-import type { SectionSlotsFace } from './keyed-section.js'
+import type { SectionSlotsFace } from '@dsh-forge/lib-ui/keyed-section-component'
 
 // ── keyed section 扩展点 + 配置节双缝（1.16：tab keyed 占用者模式泛化 + settings 节
 // bundle.config/detail.section 双缝——configForms revisioned 写径；详见各模块头注）──
-export * from './keyed-section.js'
+export * from '@dsh-forge/lib-ui/keyed-section-component'
 export * from './settings-section/index.js'
 export * from './settings-section/worktree-prefs.js'
 

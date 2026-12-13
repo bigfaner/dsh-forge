@@ -19,7 +19,7 @@ import type { ConfigForms } from '@deepseek-ai/dsh-client-ui-settings/client'
 import {
   registerKeyedSection,
   type SectionSlotsFace,
-} from '../keyed-section.js'
+} from '@dsh-forge/lib-ui/keyed-section-component'
 import {
   DISMISSED_KEY,
   dismissedOf,

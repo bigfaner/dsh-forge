@@ -8,7 +8,10 @@
 // （无壳官方宿主 selectPanel('dswf-hero') 切离会话面 → 官方右栏控制器 require session
 // surface 拒 → 右栏全面不可达；空态引导由会话面内 hero picker「添加项目…」/侧栏 CTA 承载）。
 import { ForgeHeroPanel } from './hero/HeroPanel.js'
-import { registerKeyedSection, type SectionSlotsFace } from './keyed-section.js'
+import {
+  registerKeyedSection,
+  type SectionSlotsFace,
+} from '@dsh-forge/lib-ui/keyed-section-component'
 
 /** 产品 hero 面板 key（= main keyed 登记键；壳 panel-model HERO_PANEL_KEY 同源字面量） */
 export const HERO_PANEL_KEY = 'dswf-hero'

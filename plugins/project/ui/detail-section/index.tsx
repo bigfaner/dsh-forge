@@ -24,7 +24,7 @@ import { DETAIL_SECTION_SLOT, PROJECT_PKG } from '../settings-section/index.js'
 import {
   registerKeyedSection,
   type SectionSlotsFace,
-} from '../keyed-section.js'
+} from '@dsh-forge/lib-ui/keyed-section-component'
 import {
   CreateWorktreeDialog,
   type CreateWorktreeRequest,

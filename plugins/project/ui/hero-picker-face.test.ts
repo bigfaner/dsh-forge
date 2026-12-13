@@ -9,24 +9,36 @@ import {
   registerHeroPickerFace,
   type HeroPickerFaceCtx,
 } from './hero-picker-face.js'
-import type { SectionSlotsFace } from './keyed-section.js'
+import type {
+  KeyedSectionComponent,
+  KeyedSectionRegisterOptions,
+  SectionSlotsFace,
+} from '@dsh-forge/lib-ui/keyed-section-component'
 import type { SnapshotSource } from './workspaces-snapshot/types.js'
+
+interface HeroPickerInjected {
+  workspaces: { getSnapshot: () => unknown }
+  openWorkspace: (id: string) => Promise<void>
+}
 
 /** 官方 slots 服务替身（声明缝 cb 收集 + register 记账——plugin.test fake 同型） */
 function fakeSlots(): {
   slots: SectionSlotsFace
-  registers: Array<{ options: Record<string, unknown>; component: unknown }>
+  registers: Array<{
+    options: KeyedSectionRegisterOptions
+    component: KeyedSectionComponent
+  }>
 } {
   const registers: Array<{
-    options: Record<string, unknown>
-    component: unknown
+    options: KeyedSectionRegisterOptions
+    component: KeyedSectionComponent
   }> = []
   const slots: SectionSlotsFace = {
     inject: (key: string, callback: () => (() => void) | undefined) => {
       const dispose = callback()
       return dispose ?? (() => {})
     },
-    register: (options: Record<string, unknown>, component: unknown) => {
+    register: (options, component) => {
       registers.push({ options, component })
       return () => {}
     },
@@ -76,12 +88,9 @@ describe('registerHeroPickerFace（conversation.hero.workspace 顶替注册—�
     expect(row.options.children).toBeUndefined() // 官方登记行 children 持续供养 directoryFlow 子洞
     expect(row.options.id).toBeUndefined()
     expect(row.options.key).toBeUndefined()
-    const inject = row.options.inject as () => Record<string, unknown>
-    const face = inject()
-    expect(
-      typeof (face.workspaces as SnapshotSource<unknown>).getSnapshot,
-    ).toBe('function')
-    expect(typeof face.openWorkspace).toBe('function')
+    const face = row.options.inject?.() as HeroPickerInjected | undefined
+    expect(typeof face?.workspaces.getSnapshot).toBe('function')
+    expect(typeof face?.openWorkspace).toBe('function')
     expect(row.component).toBeDefined()
   })
 
@@ -136,9 +145,8 @@ describe('registerHeroPickerFace（conversation.hero.workspace 顶替注册—�
       }),
       slots,
     )
-    const open = (
-      registers[0]!.options.inject as () => Record<string, unknown>
-    )().openWorkspace as (id: string) => Promise<void>
+    const open = (registers[0]!.options.inject as () => HeroPickerInjected)()
+      .openWorkspace
     await open('w-1')
     expect(
       openSpy,
@@ -160,9 +168,8 @@ describe('registerHeroPickerFace（conversation.hero.workspace 顶替注册—�
       }),
       slots,
     )
-    const open = (
-      registers[0]!.options.inject as () => Record<string, unknown>
-    )().openWorkspace as (id: string) => Promise<void>
+    const open = (registers[0]!.options.inject as () => HeroPickerInjected)()
+      .openWorkspace
     await open('w-absent')
     expect(
       openSpy,
