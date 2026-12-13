@@ -1,0 +1,27 @@
+{
+  "extends": "./tsconfig.host.json",
+  "compilerOptions": {
+    "composite": false,
+    "noEmit": true,
+    "declaration": false,
+    "declarationMap": false,
+    "emitDeclarationOnly": false,
+    "sourceMap": false,
+    "incremental": false,
+    "rootDir": "../..",
+    "tsBuildInfoFile": "",
+    "jsx": "react-jsx",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"]
+  },
+  "include": ["host", "ui", "tests"],
+  "exclude": [],
+  "files": [
+    "../task-loop/host/forge-dir-entries.ts",
+    "../task-loop/host/forge-dirs.d.ts",
+    "../task-loop/host/remote-error-codes.d.ts",
+    "../task-loop/host/assembly/typert-remotes.ts",
+    "../project/host/forge-dirs.d.ts",
+    "../expert-squad/host/forge-dirs.d.ts",
+    "../knowledge/host/remote-error-codes.d.ts"
+  ]
+}
