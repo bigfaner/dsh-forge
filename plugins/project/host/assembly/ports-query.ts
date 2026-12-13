@@ -67,17 +67,15 @@ export function mountSeamPorts(
  */
 export function mountBugTools(
   face: ProjectPluginCtx,
-  deps: {
-    readonly domainDb: ProjectsDomainDb | undefined
-    readonly bugsProvider: ProjectSeamDeps['bugs']
-    readonly diag: SeamDiag
-  },
+  domainDb: ProjectsDomainDb | undefined,
+  bugsProvider: ProjectSeamDeps['bugs'],
+  diag: SeamDiag,
 ): (() => void) | undefined {
-  return deps.domainDb !== undefined && typeof deps.bugsProvider === 'function'
+  return domainDb !== undefined && typeof bugsProvider === 'function'
     ? registerBugTools(
         face,
-        { db: deps.domainDb, bugs: deps.bugsProvider },
-        (line, level) => deps.diag(line, level),
+        { db: domainDb, bugs: bugsProvider },
+        (line, level) => diag(line, level),
       ).dispose
     : undefined
 }

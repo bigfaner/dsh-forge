@@ -135,34 +135,32 @@ const projectPlugin: ProjectPlugin = (
     '@dsh-forge/project',
     forgePresenceProbeOf(ctx),
   )
-  const face = ctx
   // 诊断兜底按级分流（bug 7ba48c55 判例：error → console.error、其余 → console.warn）。
   const diag: SeamDiag = config.diag ?? consoleDiagFallback
   // 装配前段单点：诊断 emit 桥接 + 清单缓存诊断面 + 声明拉取降级诊断 + forge 根解析。
-  const bootstrap = createAssemblyBootstrap(face, config, diag)
+  const bootstrap = createAssemblyBootstrap(ctx, config, diag)
 
   // dirKeys 声明表装配（M2 dirKeys 握手——declared/withdrawn 事件维护 + refresh 钩子缝）
-  const dirKeys = createDirKeysWiring(face, diag, bootstrap.declareDiag)
+  const dirKeys = createDirKeysWiring(ctx, diag, bootstrap.declareDiag)
   // project.db 打开（装配期一次；I4 拒开/文件异常 = fail-soft 退兜底——domain-db.ts 单点）
   const domainDb = openDomainDbOrFallback(config, diag)
   // ctx 服务取法面（registry 官方原语投影 / workspace 主检出路径解析——faces 单点）
-  const defaultRegistry = createDefaultRegistryFace(face)
+  const defaultRegistry = createDefaultRegistryFace(ctx)
   const wsPathOf = createWorkspacePathOf({
     domainDb,
     registryOf: () => config.registry ?? defaultRegistry,
   })
   // identity 扩展点装配（读自身 project.db 关系表；db 缺席 = 零装配零 provide 退独立模式）。
   const identityResolution = provideWorktreeIdentity(
-    face,
+    ctx,
     domainDb,
     config,
     defaultRegistry,
     diag,
   )
-
   // workspace 域事件跟随与全量诊断留痕（workspace-glue.ts 单点——域逻辑归 projects/*）。
   const { disposeWorkspaceFollow, disposeWorkspaceStreamDiag } =
-    attachWorkspaceFollowers(face, {
+    attachWorkspaceFollowers(ctx, {
       domainDb,
       diag,
       diagEmit: bootstrap.diagEmit,
@@ -171,10 +169,10 @@ const projectPlugin: ProjectPlugin = (
 
   // worktrees 常驻工厂（worktrees-port.ts 组装面；关系表写缝 = 归属正源，db 缺席 = 零行降级）。
   const worktreesResident = createWorktreesResident({
-    gitWorktree: () => readGitWorktreeCapability(face),
+    gitWorktree: () => readGitWorktreeCapability(ctx),
     workspaceRegistry:
       (config.registry as WorktreesRegistryFace | undefined) ?? defaultRegistry,
-    rootService: rootServiceOf(face),
+    rootService: rootServiceOf(ctx),
     onDiag: diag,
     aheadBehindTtlMs: config.aheadBehindTtlMs,
     debugDiag: bootstrap.worktreeCacheDebugDiag,
@@ -198,14 +196,10 @@ const projectPlugin: ProjectPlugin = (
     declareDiag: bootstrap.declareDiag,
     registryOf: () => config.registry ?? defaultRegistry,
   })
-  const { portsOf, disposePortsQuery } = mountSeamPorts(face, seamDeps, diag)
-  const disposeBugTools = mountBugTools(face, {
-    domainDb,
-    bugsProvider: seamDeps.bugs,
-    diag,
-  })
+  const { portsOf, disposePortsQuery } = mountSeamPorts(ctx, seamDeps, diag)
+  const disposeBugTools = mountBugTools(ctx, domainDb, seamDeps.bugs, diag)
   // Typert 遥控器注册（官方 UI 数据第一等通道——typert-wiring.ts 单点，fail-soft 不阻载）。
-  mountTypertRemotes(face, {
+  mountTypertRemotes(ctx, {
     config,
     forgeHome: bootstrap.forgeHome,
     domainDb,
@@ -216,7 +210,7 @@ const projectPlugin: ProjectPlugin = (
     diagEmit: bootstrap.diagEmit,
   })
   // 工具面与组合装载（forge_dirs 双工具 + worktree 域插件 + 提示段——surface-tools.ts 单点）
-  const surface = mountSurfaceTools(face, {
+  const surface = mountSurfaceTools(ctx, {
     config,
     domainDb,
     anchorsOf,
