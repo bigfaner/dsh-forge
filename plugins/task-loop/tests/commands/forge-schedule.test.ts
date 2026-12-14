@@ -3,8 +3,14 @@
 // 回执顺序 + agent.steer 排消息）、stop 分支（读缝读编排态 → 未结束写 stopped 事件
 // reason=schedule-stopped-by-command；已写过不重复写；无活跃编排回执说明；投影缝
 // 缺席 error；零循环停止面触达）、空输入占位回执。
-// 替身只落测试目录：session append spy + steer spy + 投影句柄桩。
+// 替身只落测试目录：session append spy + steer spy + 投影句柄桩（共享工厂见 ./support.js）。
 import { describe, expect, it } from 'vitest'
+import type { UserMessage } from '@deepseek-ai/dsh-llm'
+import type { AskUserQuestionRequest } from '@deepseek-ai/dsh-user-questions'
+import type {
+  ForgeScheduleEventPayload,
+  ForgeScheduleStoppedEventPayload,
+} from '@dsh-forge/lib-api/dto/forge'
 import {
   FORGE_SCHEDULE_COMMAND_NAME,
   FORGE_SCHEDULE_DESCRIPTION,
@@ -21,60 +27,38 @@ import {
   createForgeScheduleHandler,
   type ForgeScheduleDeps,
 } from '../../host/commands/forge-schedule.js'
+import type { ForgeDiagBase } from '../../host/faces.js'
 import {
   initForgeScheduleState,
   applyForgeScheduleEvent,
   type ForgeScheduleProjectionHandle,
   type ForgeScheduleState,
 } from '../../host/schedule/projection.js'
-import type { MultiSelectAskFace } from '../../host/schedule/questions.js'
+import type {
+  MultiSelectAskFace,
+  ScheduleQuestionsDeps,
+} from '../../host/schedule/questions.js'
+import {
+  agentFace,
+  ClassAgent,
+  cwdSessionFace,
+  diagOf,
+  invocationOf,
+  scriptedAskFace,
+  sessionFace,
+  textBlocksOf,
+  type SessionAppendRecord,
+} from './support.js'
 
 // ─────────────────────────── fake 面 ───────────────────────────
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-/** 会话鸭子面（HandoffSessionFace + id/origin）：append 记录调用 */
-function sessionFace(appends: { type: string; data: unknown }[]): {
-  id: string
-  header: { origin?: string }
-  append: (type: string, data: unknown) => unknown
-} {
+function depsOf(diagWarns: ForgeDiagBase[] = []): ForgeScheduleDeps {
   return {
-    id: 'sess-1',
-    header: {},
-    append: (type, data) => {
-      appends.push({ type, data })
-      return undefined
-    },
+    diag: diagOf(diagWarns),
   }
-}
-
-/** agent 鸭子面：session + steer spy */
-function agentFace(session: unknown, steered: unknown[]): unknown {
-  return { session, steer: (message: unknown) => void steered.push(message) }
-}
-
-/**
- * 类方法形态的 agent：steer 内部经 this 取收件箱——与官方 Agent 同形态。方法一旦被摘下接收者
- * 裸调，this 为 undefined 即抛（真机判例 bug 2584ba1d：undefined.send）。
- */
-class ClassAgent {
-  readonly session: unknown
-  readonly inbox: { send(message: unknown): void }
-  constructor(session: unknown, steered: unknown[]) {
-    this.session = session
-    this.inbox = { send: (message: unknown) => void steered.push(message) }
-  }
-  steer(message: unknown): void {
-    this.inbox.send(message)
-  }
-}
-
-function depsOf(diagWarns: unknown[] = []): ForgeScheduleDeps {
-  return {
-    diag: (payload: unknown) => void diagWarns.push(payload),
-  } as ForgeScheduleDeps
 }
 
 /** 投影句柄桩：stateOf 返回受控编排状态 */
@@ -85,18 +69,15 @@ function handleOf(state: ForgeScheduleState): ForgeScheduleProjectionHandle {
 /** 带投影读缝的 deps（建链径在拒绝门后放行所需——编排状态受控） */
 function chainDepsOf(
   state: ForgeScheduleState = initForgeScheduleState(),
-  diagWarns: unknown[] = [],
+  diagWarns: ForgeDiagBase[] = [],
   extra: Partial<ForgeScheduleDeps> = {},
 ): ForgeScheduleDeps {
   return {
-    diag: (payload: unknown) => void diagWarns.push(payload),
+    diag: diagOf(diagWarns),
     chainOf: () => handleOf(state),
     ...extra,
-  } as ForgeScheduleDeps
+  }
 }
-
-const invocationOf = (agent: unknown, rawInput = '') =>
-  ({ agent, rawInput }) as import('../../host/faces.js').ForgeCommandInvocation
 
 describe('/forge-schedule 指令定义文本', () => {
   it('定义 pin：名称/描述/输入提示含建链与 stop 示例', () => {
@@ -116,8 +97,8 @@ describe('/forge-schedule 指令定义文本', () => {
 
 describe('/forge-schedule 建链主径', () => {
   it('给定 spec 顺序：写 created 事件（chainId UUID + slugs 存储序）、回执列出顺序、steer 排一条消息', async () => {
-    const appends: { type: string; data: unknown }[] = []
-    const steered: unknown[] = []
+    const appends: SessionAppendRecord[] = []
+    const steered: UserMessage[] = []
     const handler = createForgeScheduleHandler(chainDepsOf())
     const result = await handler(
       invocationOf(
@@ -147,15 +128,8 @@ describe('/forge-schedule 建链主径', () => {
     expect(text.indexOf('beta')).toBeLessThan(text.indexOf('gamma'))
     // steer 排一条会话消息：首句 = 立即启动链头的直接指令，其后说明后续节点按通知推进
     expect(steered).toHaveLength(1)
-    const message = steered[0] as {
-      role?: string
-      content?: { type?: string; text?: string }[]
-    }
-    expect(message.role).toBe('user')
-    const textBlocks = (message.content ?? [])
-      .filter((block) => block.type === 'text')
-      .map((block) => block.text ?? '')
-      .join('\n')
+    expect(steered[0]!.role).toBe('user')
+    const textBlocks = textBlocksOf(steered[0]!).join('\n')
     expect(textBlocks).toContain('alpha')
     const firstSentence = textBlocks.split('\n')[0] ?? ''
     expect(firstSentence).toContain(
@@ -169,8 +143,8 @@ describe('/forge-schedule 建链主径', () => {
   })
 
   it('bug 2584ba1d：steer 为类方法（内部经 this 取收件箱）时建链仍成功——方法不得脱离接收者裸调', async () => {
-    const appends: { type: string; data: unknown }[] = []
-    const steered: unknown[] = []
+    const appends: SessionAppendRecord[] = []
+    const steered: UserMessage[] = []
     const handler = createForgeScheduleHandler(chainDepsOf())
     const agent = new ClassAgent(sessionFace(appends), steered)
     const result = await handler(invocationOf(agent, 'alpha'))
@@ -180,8 +154,8 @@ describe('/forge-schedule 建链主径', () => {
   })
 
   it('逗号分隔输入同样按序建链', async () => {
-    const appends: { type: string; data: unknown }[] = []
-    const steered: unknown[] = []
+    const appends: SessionAppendRecord[] = []
+    const steered: UserMessage[] = []
     const handler = createForgeScheduleHandler(chainDepsOf())
     await handler(
       invocationOf(agentFace(sessionFace(appends), steered), 'alpha，beta'),
@@ -191,8 +165,8 @@ describe('/forge-schedule 建链主径', () => {
   })
 
   it('显式输入 split 后为空（`，`）：error 回执、零事件零 steer（B2——不建空链）', async () => {
-    const appends: { type: string; data: unknown }[] = []
-    const steered: unknown[] = []
+    const appends: SessionAppendRecord[] = []
+    const steered: UserMessage[] = []
     const handler = createForgeScheduleHandler(chainDepsOf())
     const result = await handler(
       invocationOf(agentFace(sessionFace(appends), steered), '，'),
@@ -204,8 +178,8 @@ describe('/forge-schedule 建链主径', () => {
   })
 
   it('纯分隔符输入（空格+逗号混合）：error 回执、零事件零 steer（B2）', async () => {
-    const appends: { type: string; data: unknown }[] = []
-    const steered: unknown[] = []
+    const appends: SessionAppendRecord[] = []
+    const steered: UserMessage[] = []
     const handler = createForgeScheduleHandler(chainDepsOf())
     const result = await handler(
       invocationOf(agentFace(sessionFace(appends), steered), ' , ， '),
@@ -216,8 +190,8 @@ describe('/forge-schedule 建链主径', () => {
   })
 
   it('会话缺席 = error 回执、零事件零 steer', async () => {
-    const appends: { type: string; data: unknown }[] = []
-    const steered: unknown[] = []
+    const appends: SessionAppendRecord[] = []
+    const steered: UserMessage[] = []
     const handler = createForgeScheduleHandler(chainDepsOf())
     const result = await handler(
       invocationOf(agentFace(undefined, steered), 'alpha'),
@@ -228,7 +202,7 @@ describe('/forge-schedule 建链主径', () => {
   })
 
   it('steer 面缺席 = error 回执、事件不写（handler 不半途建链）', async () => {
-    const appends: { type: string; data: unknown }[] = []
+    const appends: SessionAppendRecord[] = []
     const handler = createForgeScheduleHandler(chainDepsOf())
     const result = await handler(
       invocationOf({ session: sessionFace(appends) }, 'alpha'),
@@ -240,9 +214,9 @@ describe('/forge-schedule 建链主径', () => {
 
 describe('/forge-schedule 建链拒绝门（forge-schedule-command/7——零副作用）', () => {
   it('投影注册缝缺席：error 回执 + warn 诊断、零事件零 steer（承重用例 8）', async () => {
-    const appends: { type: string; data: unknown }[] = []
-    const steered: unknown[] = []
-    const diagWarns: unknown[] = []
+    const appends: SessionAppendRecord[] = []
+    const steered: UserMessage[] = []
+    const diagWarns: ForgeDiagBase[] = []
     const handler = createForgeScheduleHandler(depsOf(diagWarns))
     const result = await handler(
       invocationOf(agentFace(sessionFace(appends), steered), 'alpha'),
@@ -252,17 +226,15 @@ describe('/forge-schedule 建链拒绝门（forge-schedule-command/7——零副
     expect(appends).toHaveLength(0)
     expect(steered).toHaveLength(0)
     // 诊断随用例附带断言（AC——投影缝缺席的诊断）
-    const warn = diagWarns.find(
-      (p) => (p as { event?: string }).event === 'forge-schedule',
-    ) as { level?: string; message?: string } | undefined
+    const warn = diagWarns.find((p) => p.event === 'forge-schedule')
     expect(warn).toBeDefined()
     expect(warn?.level).toBe('warn')
     expect(warn?.message ?? '').toContain('投影注册缝缺席')
   })
 
   it('本会话有任务循环在跑：建链被拒、回执说明等循环结束、零事件零 steer', async () => {
-    const appends: { type: string; data: unknown }[] = []
-    const steered: unknown[] = []
+    const appends: SessionAppendRecord[] = []
+    const steered: UserMessage[] = []
     const handler = createForgeScheduleHandler(
       chainDepsOf(initForgeScheduleState(), [], {
         activeLoopOf: (ownerSessionId: string) =>
@@ -281,11 +253,14 @@ describe('/forge-schedule 建链拒绝门（forge-schedule-command/7——零副
   })
 
   it('循环在跑（问询径同样被拒——空输入不发起问询）', async () => {
-    const appends: { type: string; data: unknown }[] = []
-    const asks: unknown[] = []
+    const appends: SessionAppendRecord[] = []
+    const asks: AskUserQuestionRequest[] = []
     const handler = createForgeScheduleHandler(
       chainDepsOf(initForgeScheduleState(), [], {
-        ask: { ask: async (request: unknown) => void asks.push(request) },
+        ask: {
+          ask: async (request: AskUserQuestionRequest) =>
+            void asks.push(request),
+        },
         activeLoopOf: () => ({ slug: 'busy' }),
       }),
     )
@@ -299,8 +274,8 @@ describe('/forge-schedule 建链拒绝门（forge-schedule-command/7——零副
   })
 
   it('已有未结束编排：建链被拒、回执说明先停止当前编排、零事件零 steer', async () => {
-    const appends: { type: string; data: unknown }[] = []
-    const steered: unknown[] = []
+    const appends: SessionAppendRecord[] = []
+    const steered: UserMessage[] = []
     const handler = createForgeScheduleHandler(
       chainDepsOf({
         chainId: 'chain-9',
@@ -323,8 +298,8 @@ describe('/forge-schedule 建链拒绝门（forge-schedule-command/7——零副
   })
 
   it('编排已停止（open=false）：拒绝门放行、建链照常', async () => {
-    const appends: { type: string; data: unknown }[] = []
-    const steered: unknown[] = []
+    const appends: SessionAppendRecord[] = []
+    const steered: UserMessage[] = []
     const handler = createForgeScheduleHandler(
       chainDepsOf({
         chainId: 'chain-9',
@@ -342,8 +317,8 @@ describe('/forge-schedule 建链拒绝门（forge-schedule-command/7——零副
   })
 
   it('残态链（open ∧ done 覆盖 slugs）建链放行：先补写旧链 stopped 再写新链 created（AC 三.14）', async () => {
-    const appends: { type: string; data: unknown }[] = []
-    const steered: unknown[] = []
+    const appends: SessionAppendRecord[] = []
+    const steered: UserMessage[] = []
     const handler = createForgeScheduleHandler(
       chainDepsOf({
         chainId: 'chain-old',
@@ -381,7 +356,7 @@ describe('/forge-schedule 建链拒绝门（forge-schedule-command/7——零副
   })
 
   it('空输入问询径建链：steer 消息首句为立即启动链头的直接指令、后续按节点通知推进', async () => {
-    const steered: unknown[] = []
+    const steered: UserMessage[] = []
     const handler = createForgeScheduleHandler(
       chainDepsOf(initForgeScheduleState(), [], {
         ask: {
@@ -405,19 +380,13 @@ describe('/forge-schedule 建链拒绝门（forge-schedule-command/7——零副
     )
     const session = {
       id: 'sess-1',
-      header: { cwd: 'Z:/any' },
+      header: { origin: undefined, cwd: 'Z:/any' },
       append: () => undefined,
     }
     const result = await handler(invocationOf(agentFace(session, steered), ''))
     expect(result.kind).toBe('success')
     expect(steered).toHaveLength(1)
-    const message = steered[0] as {
-      content?: { type?: string; text?: string }[]
-    }
-    const textBlocks = (message.content ?? [])
-      .filter((block) => block.type === 'text')
-      .map((block) => block.text ?? '')
-      .join('\n')
+    const textBlocks = textBlocksOf(steered[0]!).join('\n')
     const firstSentence = textBlocks.split('\n')[0] ?? ''
     expect(firstSentence).toContain(
       '立即对链头 beta 执行 dispatch_task 启动任务循环',
@@ -428,7 +397,7 @@ describe('/forge-schedule 建链拒绝门（forge-schedule-command/7——零副
   })
 
   it('残态链问询径建链同样放行并补写 stopped（空输入建链同口径）', async () => {
-    const appends: { type: string; data: unknown }[] = []
+    const appends: SessionAppendRecord[] = []
     const handler = createForgeScheduleHandler(
       chainDepsOf(
         { chainId: 'chain-old', slugs: ['alpha'], done: ['alpha'], open: true },
@@ -456,8 +425,8 @@ describe('/forge-schedule 建链拒绝门（forge-schedule-command/7——零副
     )
     const session = {
       id: 'sess-1',
-      header: { cwd: 'Z:/any' },
-      append: (type: string, data: unknown) =>
+      header: { origin: undefined, cwd: 'Z:/any' },
+      append: (type: string, data: ForgeScheduleEventPayload) =>
         void appends.push({ type, data }),
     }
     const result = await handler(invocationOf(agentFace(session, []), ''))
@@ -469,12 +438,12 @@ describe('/forge-schedule 建链拒绝门（forge-schedule-command/7——零副
   })
 
   it('残态补写 stopped 失败：新链 created 照常写入（AC 三.15——补写失败不阻断建链）', async () => {
-    const appends: { type: string; data: unknown }[] = []
-    const steered: unknown[] = []
+    const appends: SessionAppendRecord[] = []
+    const steered: UserMessage[] = []
     const session = {
       id: 'sess-1',
       header: {},
-      append: (type: string, data: unknown) => {
+      append: (type: string, data: ForgeScheduleEventPayload) => {
         if ((data as { action: string }).action === 'stopped')
           throw new Error('append stopped failed')
         appends.push({ type, data })
@@ -503,30 +472,24 @@ describe('/forge-schedule 建链拒绝门（forge-schedule-command/7——零副
 })
 
 describe('/forge-schedule stop 分支（forge-schedule-command/4）', () => {
-  /** 投影句柄桩：stateOf 返回受控编排状态 */
-  function handleOf(state: ForgeScheduleState): {
-    stateOf(session: unknown): ForgeScheduleState
-  } {
-    return { stateOf: () => state }
-  }
   /** 带投影读缝的 deps（编排状态受控；withAnchor = 注入链 owner 会话锚读缝） */
   function stopDepsOf(
     state: ForgeScheduleState,
-    diagWarns: unknown[] = [],
+    diagWarns: ForgeDiagBase[] = [],
     opts: { readonly withAnchor?: boolean } = {},
   ): ForgeScheduleDeps {
     return {
-      diag: (payload: unknown) => void diagWarns.push(payload),
+      diag: diagOf(diagWarns),
       chainOf: () => handleOf(state),
       ...(opts.withAnchor === true
         ? { sessionAnchorOf: () => ({ id: 'owner-sess' }) }
         : {}),
-    } as ForgeScheduleDeps
+    }
   }
 
   it('链未结束：写 action=stopped 事件（reason=schedule-stopped-by-command）、回执确认、零 steer', async () => {
-    const appends: { type: string; data: unknown }[] = []
-    const steered: unknown[] = []
+    const appends: SessionAppendRecord[] = []
+    const steered: UserMessage[] = []
     const handler = createForgeScheduleHandler(
       stopDepsOf({
         chainId: 'chain-1',
@@ -542,12 +505,7 @@ describe('/forge-schedule stop 分支（forge-schedule-command/4）', () => {
     expect(appends).toHaveLength(1)
     const event = appends[0]!
     expect(event.type).toBe('forge/schedule')
-    const payload = event.data as {
-      action: string
-      chainId: string
-      slugs: readonly string[]
-      reason: string
-    }
+    const payload = event.data as ForgeScheduleStoppedEventPayload
     expect(payload.action).toBe('stopped')
     expect(payload.chainId).toBe('chain-1')
     expect(payload.slugs).toEqual(['alpha', 'beta'])
@@ -560,8 +518,8 @@ describe('/forge-schedule stop 分支（forge-schedule-command/4）', () => {
   })
 
   it('已写过 stopped（open=false）：不重复写入、回执说明没有可停止的编排', async () => {
-    const appends: { type: string; data: unknown }[] = []
-    const steered: unknown[] = []
+    const appends: SessionAppendRecord[] = []
+    const steered: UserMessage[] = []
     const handler = createForgeScheduleHandler(
       stopDepsOf({
         chainId: 'chain-1',
@@ -580,7 +538,7 @@ describe('/forge-schedule stop 分支（forge-schedule-command/4）', () => {
   })
 
   it('投影状态无活跃编排（open=false）：回执说明没有可停止的编排、零事件', async () => {
-    const appends: { type: string; data: unknown }[] = []
+    const appends: SessionAppendRecord[] = []
     const handler = createForgeScheduleHandler(
       stopDepsOf({ chainId: null, slugs: [], done: [], open: false }),
     )
@@ -593,7 +551,7 @@ describe('/forge-schedule stop 分支（forge-schedule-command/4）', () => {
   })
 
   it('投影缝缺席（chainOf 未注入/句柄未就绪）：error 回执、零事件写入', async () => {
-    const appends: { type: string; data: unknown }[] = []
+    const appends: SessionAppendRecord[] = []
     const handler = createForgeScheduleHandler(depsOf())
     const result = await handler(
       invocationOf(agentFace(sessionFace(appends), []), 'stop'),
@@ -603,7 +561,7 @@ describe('/forge-schedule stop 分支（forge-schedule-command/4）', () => {
   })
 
   it('会话锚与调用会话双缺席：回执说明没有可停止的编排、零事件', async () => {
-    const appends: { type: string; data: unknown }[] = []
+    const appends: SessionAppendRecord[] = []
     const deps = stopDepsOf({
       chainId: 'chain-1',
       slugs: ['alpha'],
@@ -618,10 +576,10 @@ describe('/forge-schedule stop 分支（forge-schedule-command/4）', () => {
   })
 
   it('投影读取抛错：error 回执 + warn 诊断、零事件（fail-soft 不外溢）', async () => {
-    const appends: { type: string; data: unknown }[] = []
-    const diagWarns: unknown[] = []
+    const appends: SessionAppendRecord[] = []
+    const diagWarns: ForgeDiagBase[] = []
     const handler = createForgeScheduleHandler({
-      diag: (payload: unknown) => void diagWarns.push(payload),
+      diag: diagOf(diagWarns),
       chainOf: () => ({
         stateOf: () => {
           throw new Error('boom')
@@ -633,15 +591,11 @@ describe('/forge-schedule stop 分支（forge-schedule-command/4）', () => {
     )
     expect(result.kind).toBe('error')
     expect(appends).toHaveLength(0)
-    expect(
-      diagWarns.some(
-        (p) => (p as { event?: string }).event === 'forge-schedule',
-      ),
-    ).toBe(true)
+    expect(diagWarns.some((p) => p.event === 'forge-schedule')).toBe(true)
   })
 
   it('stop 不触达任务循环停止面：deps 未给任何 driver/stop 面，写入路径只经 session.append（承重用例 11）', async () => {
-    const appends: { type: string; data: unknown }[] = []
+    const appends: SessionAppendRecord[] = []
     const handler = createForgeScheduleHandler(
       stopDepsOf({
         chainId: 'chain-1',
@@ -657,11 +611,11 @@ describe('/forge-schedule stop 分支（forge-schedule-command/4）', () => {
   })
 
   it('调用会话缺席、兜底锚读出 open 链：经兜底锚写入 action=stopped 事件、回执与投影状态一致（承重——bug 2c86f531 兜底锚径）', async () => {
-    const anchorAppends: { type: string; data: unknown }[] = []
+    const anchorAppends: SessionAppendRecord[] = []
     const anchor = {
       id: 'owner-sess',
       header: {},
-      append: (type: string, data: unknown) => {
+      append: (type: string, data: ForgeScheduleEventPayload) => {
         anchorAppends.push({ type, data })
         return undefined
       },
@@ -683,12 +637,7 @@ describe('/forge-schedule stop 分支（forge-schedule-command/4）', () => {
     expect(anchorAppends).toHaveLength(1)
     const event = anchorAppends[0]!
     expect(event.type).toBe('forge/schedule')
-    const payload = event.data as {
-      action: string
-      chainId: string
-      slugs: readonly string[]
-      reason: string
-    }
+    const payload = event.data as ForgeScheduleStoppedEventPayload
     expect(payload.action).toBe('stopped')
     expect(payload.chainId).toBe('chain-9')
     expect(payload.slugs).toEqual(['alpha', 'beta'])
@@ -700,8 +649,8 @@ describe('/forge-schedule stop 分支（forge-schedule-command/4）', () => {
 
 describe('/forge-schedule 占位分支', () => {
   it('提问通道缺席 = error 回执、零事件零 steer（AC——报错不静默）', async () => {
-    const appends: { type: string; data: unknown }[] = []
-    const steered: unknown[] = []
+    const appends: SessionAppendRecord[] = []
+    const steered: UserMessage[] = []
     const handler = createForgeScheduleHandler(chainDepsOf())
     const result = await handler(
       invocationOf(agentFace(sessionFace(appends), steered), '  '),
@@ -713,8 +662,8 @@ describe('/forge-schedule 占位分支', () => {
   })
 
   it('提问通道在场、取数缝缺席 = 占位回执（行为零变化降级）、零事件零 steer', async () => {
-    const appends: { type: string; data: unknown }[] = []
-    const steered: unknown[] = []
+    const appends: SessionAppendRecord[] = []
+    const steered: UserMessage[] = []
     const handler = createForgeScheduleHandler({
       diag: () => {},
       ask: { ask: async () => undefined },
@@ -744,22 +693,7 @@ describe('/forge-schedule remove 分支（多选问询移除）', () => {
   }
 
   /** ask face 桩：记录请求、按脚本回传 selected label 数组 */
-  function removeAskFace(
-    script: { selected?: readonly string[]; throwWith?: unknown } = {},
-  ) {
-    const requests: unknown[] = []
-    return {
-      requests,
-      ask: async (request: unknown) => {
-        requests.push(request)
-        if (script.throwWith !== undefined) throw script.throwWith
-        const questions = (request as { questions: { id: string }[] }).questions
-        return {
-          answers: [{ id: questions[0]?.id, selected: script.selected ?? [] }],
-        }
-      },
-    }
-  }
+  const removeAskFace = scriptedAskFace
 
   /** 依序返回状态的投影句柄桩（复检径——第一次读问询前、第二次读问询后） */
   function sequenceHandleOf(
@@ -778,8 +712,8 @@ describe('/forge-schedule remove 分支（多选问询移除）', () => {
   }
 
   it('多选移除：问询项只含链内待执行节点、按编排顺序；复检通过写 updated（剩余保持原序、chainId 不变）、回执列移除与顺序、零 steer', async () => {
-    const appends: { type: string; data: unknown }[] = []
-    const steered: unknown[] = []
+    const appends: SessionAppendRecord[] = []
+    const steered: UserMessage[] = []
     const ask = removeAskFace({ selected: ['c', 'b'] })
     const handler = createForgeScheduleHandler(removeDepsOf(openState, ask))
     const result = await handler(
@@ -797,7 +731,7 @@ describe('/forge-schedule remove 分支（多选问询移除）', () => {
     expect(payload.action).toBe('updated')
     expect(payload.chainId).toBe('chain-r')
     expect(payload.slugs).toEqual(['a'])
-    expect((payload as Record<string, unknown>).done).toBeUndefined()
+    expect((payload as { done?: readonly string[] }).done).toBeUndefined()
     const text = result.text ?? ''
     expect(text).toContain('移除：b、c')
     expect(text).toContain('1. a')
@@ -805,7 +739,7 @@ describe('/forge-schedule remove 分支（多选问询移除）', () => {
   })
 
   it('尾随文本忽略：`remove beta` 仍走问询；问询项 id/multiSelect/编排顺序选项逐项断言（AC 二.2/3/4）', async () => {
-    const appends: { type: string; data: unknown }[] = []
+    const appends: SessionAppendRecord[] = []
     const ask = removeAskFace({ selected: [] })
     const handler = createForgeScheduleHandler(removeDepsOf(openState, ask))
     await handler(
@@ -828,7 +762,7 @@ describe('/forge-schedule remove 分支（多选问询移除）', () => {
   })
 
   it('投影读缝缺席（chainOf 未注入）：error 回执、不问询、零事件（门序①——design host.md §7）', async () => {
-    const appends: { type: string; data: unknown }[] = []
+    const appends: SessionAppendRecord[] = []
     const ask = removeAskFace({})
     const handler = createForgeScheduleHandler(
       chainDepsOf(openState, [], { chainOf: undefined, ask }),
@@ -843,7 +777,7 @@ describe('/forge-schedule remove 分支（多选问询移除）', () => {
   })
 
   it('没有未结束编排（open=false）：无可移除编排回执、不问询、零事件（AC 二.6）', async () => {
-    const appends: { type: string; data: unknown }[] = []
+    const appends: SessionAppendRecord[] = []
     const ask = removeAskFace({})
     const handler = createForgeScheduleHandler(
       removeDepsOf(
@@ -861,7 +795,7 @@ describe('/forge-schedule remove 分支（多选问询移除）', () => {
   })
 
   it('节点已全部收口（残态 done 覆盖 slugs）：无可移除节点回执、不问询、零事件（门序——AC 二.5 前格）', async () => {
-    const appends: { type: string; data: unknown }[] = []
+    const appends: SessionAppendRecord[] = []
     const ask = removeAskFace({})
     const handler = createForgeScheduleHandler(
       removeDepsOf(
@@ -879,7 +813,7 @@ describe('/forge-schedule remove 分支（多选问询移除）', () => {
   })
 
   it('候选为空（仅剩链头）：无可移除节点回执、不问询、零事件（AC 二.5）', async () => {
-    const appends: { type: string; data: unknown }[] = []
+    const appends: SessionAppendRecord[] = []
     const ask = removeAskFace({})
     const handler = createForgeScheduleHandler(
       removeDepsOf(
@@ -897,7 +831,7 @@ describe('/forge-schedule remove 分支（多选问询移除）', () => {
   })
 
   it('提问通道缺席：error 回执、零事件（AC 二.7）', async () => {
-    const appends: { type: string; data: unknown }[] = []
+    const appends: SessionAppendRecord[] = []
     const handler = createForgeScheduleHandler(chainDepsOf(openState))
     const result = await handler(
       invocationOf(agentFace(sessionFace(appends), []), 'remove'),
@@ -908,7 +842,7 @@ describe('/forge-schedule remove 分支（多选问询移除）', () => {
   })
 
   it('未选（空应答）：未移除回执、零事件（AC 二.8）', async () => {
-    const appends: { type: string; data: unknown }[] = []
+    const appends: SessionAppendRecord[] = []
     const ask = removeAskFace({ selected: [] })
     const handler = createForgeScheduleHandler(removeDepsOf(openState, ask))
     const result = await handler(
@@ -920,7 +854,7 @@ describe('/forge-schedule remove 分支（多选问询移除）', () => {
   })
 
   it('取消：已取消回执、零事件', async () => {
-    const appends: { type: string; data: unknown }[] = []
+    const appends: SessionAppendRecord[] = []
     const ask = removeAskFace({ throwWith: new Error('ASK_ABORTED') })
     const handler = createForgeScheduleHandler(removeDepsOf(openState, ask))
     const result = await handler(
@@ -932,7 +866,7 @@ describe('/forge-schedule remove 分支（多选问询移除）', () => {
   })
 
   it('复检 chainId 已变（问询期间换链）：整体拒绝、一个不移除、零事件（AC 二.9）', async () => {
-    const appends: { type: string; data: unknown }[] = []
+    const appends: SessionAppendRecord[] = []
     const ask = removeAskFace({ selected: ['b'] })
     const handler = createForgeScheduleHandler(
       removeDepsOf(openState, ask, {
@@ -952,7 +886,7 @@ describe('/forge-schedule remove 分支（多选问询移除）', () => {
   })
 
   it('复检所选节点已成链头：整体拒绝、零事件（AC 二.9）', async () => {
-    const appends: { type: string; data: unknown }[] = []
+    const appends: SessionAppendRecord[] = []
     const ask = removeAskFace({ selected: ['b'] })
     const handler = createForgeScheduleHandler(
       removeDepsOf(openState, ask, {
@@ -977,10 +911,10 @@ describe('/forge-schedule remove 分支（多选问询移除）', () => {
   })
 
   it('投影读取抛错：error 回执 + warn 诊断、零事件（fail-soft 不外溢）', async () => {
-    const appends: { type: string; data: unknown }[] = []
-    const diagWarns: unknown[] = []
+    const appends: SessionAppendRecord[] = []
+    const diagWarns: ForgeDiagBase[] = []
     const handler = createForgeScheduleHandler({
-      diag: (payload: unknown) => void diagWarns.push(payload),
+      diag: diagOf(diagWarns),
       chainOf: () => ({
         stateOf: () => {
           throw new Error('boom')
@@ -992,15 +926,11 @@ describe('/forge-schedule remove 分支（多选问询移除）', () => {
     )
     expect(result.kind).toBe('error')
     expect(appends).toHaveLength(0)
-    expect(
-      diagWarns.some(
-        (p) => (p as { event?: string }).event === 'forge-schedule',
-      ),
-    ).toBe(true)
+    expect(diagWarns.some((p) => p.event === 'forge-schedule')).toBe(true)
   })
 
   it('复检所选节点已不在链内（同链移除径）：整体拒绝、零事件（AC 二.9）', async () => {
-    const appends: { type: string; data: unknown }[] = []
+    const appends: SessionAppendRecord[] = []
     const ask = removeAskFace({ selected: ['b'] })
     const handler = createForgeScheduleHandler(
       removeDepsOf(openState, ask, {
@@ -1020,7 +950,7 @@ describe('/forge-schedule remove 分支（多选问询移除）', () => {
   })
 
   it('复检编排已结束（问询期间链被 stop）：整体拒绝、零事件（AC 二.9）', async () => {
-    const appends: { type: string; data: unknown }[] = []
+    const appends: SessionAppendRecord[] = []
     const ask = removeAskFace({ selected: ['b'] })
     const handler = createForgeScheduleHandler(
       removeDepsOf(openState, ask, {
@@ -1045,7 +975,7 @@ describe('/forge-schedule remove 分支（多选问询移除）', () => {
   })
 
   it('链不结束时 remove 不触达任务循环任何停止面：写入路径只经 session.append（AC 二.13——deps 无停止依赖，类型面即边界）', async () => {
-    const appends: { type: string; data: unknown }[] = []
+    const appends: SessionAppendRecord[] = []
     const ask = removeAskFace({ selected: ['b'] })
     const handler = createForgeScheduleHandler(removeDepsOf(openState, ask))
     await handler(invocationOf(agentFace(sessionFace(appends), []), 'remove'))
@@ -1067,10 +997,10 @@ describe('/forge-schedule add 的链态门', () => {
 
   /** ask face 桩（记录请求——门命中时 requests 必须为空） */
   function addAskFace() {
-    const requests: unknown[] = []
+    const requests: AskUserQuestionRequest[] = []
     return {
       requests,
-      ask: async (request: unknown) => {
+      ask: async (request: AskUserQuestionRequest) => {
         requests.push(request)
         return { answers: [] }
       },
@@ -1081,20 +1011,11 @@ describe('/forge-schedule add 的链态门', () => {
     state: ForgeScheduleState,
     ask: MultiSelectAskFace | undefined,
   ): ForgeScheduleDeps {
-    return chainDepsOf(state, [], { ask }) as ForgeScheduleDeps
-  }
-
-  function cwdSessionFace(appends: { type: string; data: unknown }[]): unknown {
-    return {
-      id: 'sess-1',
-      header: { cwd: 'Z:\\ws' },
-      append: (type: string, data: unknown) =>
-        void appends.push({ type, data }),
-    }
+    return chainDepsOf(state, [], { ask })
   }
 
   it('没有未结束的编排：回执说明没有可追加的编排，不问询、零事件（AC 一.6）', async () => {
-    const appends: { type: string; data: unknown }[] = []
+    const appends: SessionAppendRecord[] = []
     const ask = addAskFace()
     const stopped: ForgeScheduleState = { ...openState, open: false }
     const handler = createForgeScheduleHandler(addDepsOf(stopped, ask))
@@ -1108,7 +1029,7 @@ describe('/forge-schedule add 的链态门', () => {
   })
 
   it('节点已全部收口（残态）：回执说明没有可追加的编排，不问询、零事件（AC 一.7）', async () => {
-    const appends: { type: string; data: unknown }[] = []
+    const appends: SessionAppendRecord[] = []
     const ask = addAskFace()
     const allDone: ForgeScheduleState = { ...openState, done: ['a', 'b', 'c'] }
     const handler = createForgeScheduleHandler(addDepsOf(allDone, ask))
@@ -1122,7 +1043,7 @@ describe('/forge-schedule add 的链态门', () => {
   })
 
   it('提问通道缺席：error 回执，不问询、零事件（AC 一.8）', async () => {
-    const appends: { type: string; data: unknown }[] = []
+    const appends: SessionAppendRecord[] = []
     const handler = createForgeScheduleHandler(addDepsOf(openState, undefined))
     const result = await handler(
       invocationOf(agentFace(cwdSessionFace(appends), []), 'add'),
@@ -1133,7 +1054,7 @@ describe('/forge-schedule add 的链态门', () => {
   })
 
   it('门序：链未 open 时提问通道缺席不抢判定——回执说明没有可追加的编排而非报错', async () => {
-    const appends: { type: string; data: unknown }[] = []
+    const appends: SessionAppendRecord[] = []
     const stopped: ForgeScheduleState = { ...openState, open: false }
     const handler = createForgeScheduleHandler(addDepsOf(stopped, undefined))
     const result = await handler(
@@ -1157,42 +1078,27 @@ describe('/forge-schedule add 分支（多选问询追加 + 写前复检）', ()
   }
 
   /** ask face 桩（同 remove 形态——记录请求、按脚本回传 selected） */
-  function addAskFace(
-    script: { selected?: readonly string[]; throwWith?: unknown } = {},
-  ) {
-    const requests: unknown[] = []
-    return {
-      requests,
-      ask: async (request: unknown) => {
-        requests.push(request)
-        if (script.throwWith !== undefined) throw script.throwWith
-        const questions = (request as { questions: { id: string }[] }).questions
-        return {
-          answers: [{ id: questions[0]?.id, selected: script.selected ?? [] }],
-        }
-      },
-    }
-  }
+  const addAskFace = scriptedAskFace
 
   /** specQuestions 取数缝桩（spec 查询事件闭包 + 检查点计数桩——retroDoneSlugs 内的 spec 视为已记行） */
   function addQuestionsOf(
     specs: readonly string[],
     retroDoneSlugs: readonly string[] = [],
-  ) {
+  ): ScheduleQuestionsDeps {
     return {
       querySpecList: async () =>
         specs.map((slug) => ({ slug, status: 'approved' as const })),
       querySpecAnchor: async () => ({
-        specStatus: 'approved' as const,
+        specStatus: 'approved',
         milestone: null,
         enteredAt: '2026-01-01T00:00:00.000Z',
       }),
       checkpoints: {
-        listCheckpoints: async (q: { slug: string }) =>
+        listCheckpoints: async (q) =>
           retroDoneSlugs.includes(q.slug) ? [{ mark: 'retro-done' }] : [],
       },
       resolveProjectKey: () => 'project-key',
-    } as never
+    }
   }
 
   function addDepsOf(
@@ -1207,18 +1113,8 @@ describe('/forge-schedule add 分支（多选问询追加 + 写前复检）', ()
     })
   }
 
-  /** 带 cwd 的会话鸭子面（add 径需解析检出根查 spec 清单） */
-  function cwdSessionFace(appends: { type: string; data: unknown }[]): unknown {
-    return {
-      id: 'sess-1',
-      header: { cwd: 'Z:\\ws' },
-      append: (type: string, data: unknown) =>
-        void appends.push({ type, data }),
-    }
-  }
-
   it('一律多选问询、尾随文本忽略：`add` 与 `add 尾随` 都走同一次多选问询（AC 一.2）', async () => {
-    const appends: { type: string; data: unknown }[] = []
+    const appends: SessionAppendRecord[] = []
     const ask = addAskFace({ selected: ['x'] })
     const handler = createForgeScheduleHandler(addDepsOf(openState, ask))
     await handler(invocationOf(agentFace(cwdSessionFace(appends), []), 'add'))
@@ -1234,7 +1130,7 @@ describe('/forge-schedule add 分支（多选问询追加 + 写前复检）', ()
   })
 
   it('候选过滤：已批准 ∧ 未记 retro-done ∧ 不在链内；排列同建链（AC 一.3/4）', async () => {
-    const appends: { type: string; data: unknown }[] = []
+    const appends: SessionAppendRecord[] = []
     const ask = addAskFace({ selected: [] })
     const deps = addDepsOf(openState, ask, {
       specQuestions: addQuestionsOf(['a', 'done-spec', 'fresh'], ['done-spec']),
@@ -1248,7 +1144,7 @@ describe('/forge-schedule add 分支（多选问询追加 + 写前复检）', ()
   })
 
   it('候选空（全部候选都在链内）= 回执提示、不发起问询、零事件（AC 一.5）', async () => {
-    const appends: { type: string; data: unknown }[] = []
+    const appends: SessionAppendRecord[] = []
     const ask = addAskFace({})
     const deps = addDepsOf(openState, ask, {
       specQuestions: addQuestionsOf(['a', 'b']),
@@ -1280,8 +1176,8 @@ describe('/forge-schedule add 分支（多选问询追加 + 写前复检）', ()
   }
 
   it('复检通过：写 updated 事件（chainId 不变、slugs=追加前⊕选中）、回执列追加项与完整顺序、零 steer（AC 一.11/12/13/15）', async () => {
-    const appends: { type: string; data: unknown }[] = []
-    const steered: unknown[] = []
+    const appends: SessionAppendRecord[] = []
+    const steered: UserMessage[] = []
     const ask = addAskFace({ selected: ['x'] })
     const { handle, stateOfCalls } = sequenceHandleOf([openState, openState])
     const handler = createForgeScheduleHandler(
@@ -1309,7 +1205,7 @@ describe('/forge-schedule add 分支（多选问询追加 + 写前复检）', ()
     expect(payload.action).toBe('updated')
     expect(payload.chainId).toBe('chain-r')
     expect(payload.slugs).toEqual(['a', 'b', 'c', 'x'])
-    expect((payload as Record<string, unknown>).done).toBeUndefined()
+    expect((payload as { done?: readonly string[] }).done).toBeUndefined()
     // 回执列出追加项与追加后的完整编排顺序
     const text = result.text ?? ''
     expect(text).toContain('追加：x')
@@ -1320,7 +1216,7 @@ describe('/forge-schedule add 分支（多选问询追加 + 写前复检）', ()
   })
 
   it('未选择任何选项：未追加回执、不写事件（AC 一.9）', async () => {
-    const appends: { type: string; data: unknown }[] = []
+    const appends: SessionAppendRecord[] = []
     const ask = addAskFace({ selected: [] })
     const { handle, stateOfCalls } = sequenceHandleOf([openState])
     const handler = createForgeScheduleHandler(
@@ -1341,7 +1237,7 @@ describe('/forge-schedule add 分支（多选问询追加 + 写前复检）', ()
   })
 
   it('复检 chainId 已变（问询期间换链）：拒绝回执说明编排已变化、零事件（AC 一.10）', async () => {
-    const appends: { type: string; data: unknown }[] = []
+    const appends: SessionAppendRecord[] = []
     const ask = addAskFace({ selected: ['x'] })
     const { handle } = sequenceHandleOf([
       openState,
@@ -1363,7 +1259,7 @@ describe('/forge-schedule add 分支（多选问询追加 + 写前复检）', ()
   })
 
   it('复检编排已结束（问询期间链被 stop）：拒绝回执、零事件（AC 一.10）', async () => {
-    const appends: { type: string; data: unknown }[] = []
+    const appends: SessionAppendRecord[] = []
     const ask = addAskFace({ selected: ['x'] })
     const { handle } = sequenceHandleOf([
       openState,
@@ -1385,7 +1281,7 @@ describe('/forge-schedule add 分支（多选问询追加 + 写前复检）', ()
   })
 
   it('复检节点已全部收口（问询期间残态闭合）：拒绝回执、零事件（AC 一.10）', async () => {
-    const appends: { type: string; data: unknown }[] = []
+    const appends: SessionAppendRecord[] = []
     const ask = addAskFace({ selected: ['x'] })
     const { handle } = sequenceHandleOf([
       openState,
@@ -1407,11 +1303,11 @@ describe('/forge-schedule add 分支（多选问询追加 + 写前复检）', ()
   })
 
   it('复检投影读取抛错：error 回执 + warn 诊断、零事件（fail-soft 不外溢）', async () => {
-    const appends: { type: string; data: unknown }[] = []
-    const diagWarns: unknown[] = []
+    const appends: SessionAppendRecord[] = []
+    const diagWarns: ForgeDiagBase[] = []
     let calls = 0
     const handler = createForgeScheduleHandler({
-      diag: (payload: unknown) => void diagWarns.push(payload),
+      diag: diagOf(diagWarns),
       ask: addAskFace({ selected: ['x'] }),
       specQuestions: addQuestionsOf(['x']),
       chainOf: () => ({
@@ -1427,15 +1323,11 @@ describe('/forge-schedule add 分支（多选问询追加 + 写前复检）', ()
     )
     expect(result.kind).toBe('error')
     expect(appends).toHaveLength(0)
-    expect(
-      diagWarns.some(
-        (p) => (p as { event?: string }).event === 'forge-schedule',
-      ),
-    ).toBe(true)
+    expect(diagWarns.some((p) => p.event === 'forge-schedule')).toBe(true)
   })
 
   it('本会话有任务循环在跑：add 照常追加（AC 一.14——本分支无 activeLoopOf 门）', async () => {
-    const appends: { type: string; data: unknown }[] = []
+    const appends: SessionAppendRecord[] = []
     const ask = addAskFace({ selected: ['x'] })
     const handler = createForgeScheduleHandler(
       chainDepsOf(openState, [], {
@@ -1453,7 +1345,7 @@ describe('/forge-schedule add 分支（多选问询追加 + 写前复检）', ()
   })
 
   it('提问通道缺席 = error 回执、不发起问询、零事件', async () => {
-    const appends: { type: string; data: unknown }[] = []
+    const appends: SessionAppendRecord[] = []
     const handler = createForgeScheduleHandler(
       chainDepsOf(openState, [], { specQuestions: addQuestionsOf(['x']) }),
     )
@@ -1466,7 +1358,7 @@ describe('/forge-schedule add 分支（多选问询追加 + 写前复检）', ()
   })
 
   it('投影读缝缺席 = error 回执、零事件', async () => {
-    const appends: { type: string; data: unknown }[] = []
+    const appends: SessionAppendRecord[] = []
     const handler = createForgeScheduleHandler({
       diag: () => undefined,
     } as ForgeScheduleDeps)
@@ -1507,20 +1399,15 @@ describe('/forge-schedule 残态（node-done 写成功、紧随的 stopped 写�
     return state
   }
 
-  const cwdSessionFace = (
-    appends: { type: string; data: unknown }[],
-  ): unknown => ({
-    id: 'sess-1',
-    header: { cwd: 'Z:\\ws' },
-    append: (type: string, data: unknown) => void appends.push({ type, data }),
-  })
-
   it('add 被拒：无可追加编排回执、不问询、零事件（AC 一.7 残态径·三面收口）', async () => {
-    const appends: { type: string; data: unknown }[] = []
-    const asks: unknown[] = []
+    const appends: SessionAppendRecord[] = []
+    const asks: AskUserQuestionRequest[] = []
     const handler = createForgeScheduleHandler(
       chainDepsOf(residualStateOf(['a', 'b', 'c']), [], {
-        ask: { ask: async (request: unknown) => void asks.push(request) },
+        ask: {
+          ask: async (request: AskUserQuestionRequest) =>
+            void asks.push(request),
+        },
       }),
     )
     const result = await handler(
@@ -1533,11 +1420,14 @@ describe('/forge-schedule 残态（node-done 写成功、紧随的 stopped 写�
   })
 
   it('remove 被拒：无可移除节点回执、不问询、零事件（AC 二.5 残态径·三面收口）', async () => {
-    const appends: { type: string; data: unknown }[] = []
-    const asks: unknown[] = []
+    const appends: SessionAppendRecord[] = []
+    const asks: AskUserQuestionRequest[] = []
     const handler = createForgeScheduleHandler(
       chainDepsOf(residualStateOf(['a', 'b']), [], {
-        ask: { ask: async (request: unknown) => void asks.push(request) },
+        ask: {
+          ask: async (request: AskUserQuestionRequest) =>
+            void asks.push(request),
+        },
       }),
     )
     const result = await handler(

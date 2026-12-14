@@ -13,7 +13,8 @@ import { CommandId } from '@deepseek-ai/dsh-commands'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { UserMessage } from '@deepseek-ai/dsh-llm'
 import type { ForgeCommandInvocation } from '../../host/faces.js'
-import type { LoopDriver } from '../../host/loop/driver-face.js'
+import type { LoopDriver, LoopStartInput } from '../../host/loop/driver-face.js'
+import type { EscalationAskFace } from '../../host/loop/escalation-ask.js'
 import type { TaskCard } from '../../host/domain/tasks/types.js'
 import type { TaskStatus } from '@dsh-forge/lib-api/labels'
 
@@ -46,13 +47,18 @@ function fakeDriver(
     start: async () => ({ ok: true, loopId: 'loop-new' }),
     stop: async () => ({ ok: true, stopped: true, hadInFlight: false }),
     stopLoop: async () => ({ ok: true, stopped: true, hadInFlight: false }),
-    pause: async () => ({ ok: true, paused: true, taskKey: 't' }),
+    pause: async () => ({
+      ok: true,
+      paused: true,
+      taskKey: 't',
+      taskStatus: 'suspended' as const,
+    }),
     activeOf: () => undefined,
     activeAll: () => [],
     resume: () => ({ ok: true, loopId: 'loop-new' }),
     dispose: () => {},
     ...overrides,
-  } as unknown as LoopDriver
+  }
 }
 
 // 官方 CommandInvocation 替身（commandId/attachments/signal 为官方必填位）
@@ -67,12 +73,16 @@ const invocationOf = (rawInput = ''): ForgeCommandInvocation => ({
   signal: new AbortController().signal,
 })
 
-function depsOf(cards: readonly TaskCard[], driver: LoopDriver, ask?: unknown) {
+function depsOf(
+  cards: readonly TaskCard[],
+  driver: LoopDriver,
+  ask?: EscalationAskFace,
+) {
   return {
     driver,
     tasks: { listTasks: async () => cards },
     resolveProjectKey: () => 'pk',
-    ...(ask !== undefined ? { ask: ask as never } : {}),
+    ...(ask !== undefined ? { ask } : {}),
   }
 }
 
@@ -155,7 +165,7 @@ describe('/run-dag-tasks handler', () => {
   })
 
   it('带参直通精确命中 → driver.start（slug 单轨）', async () => {
-    const starts: unknown[] = []
+    const starts: LoopStartInput[] = []
     const handler = createRunDagTasksHandler(
       depsOf(
         [cardOf('alpha', 'pending')],

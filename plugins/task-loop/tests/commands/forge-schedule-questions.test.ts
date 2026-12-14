@@ -3,8 +3,10 @@
 // 排列纯函数 = roadmap 标题字典序 → milestone seq 升序 → 无 roadmap 归属排后，组内稳定；
 // 多选收束 = 选中序无关，created slugs 跟随分组排列；通道缺席/取消/未选分支。
 // 替身只落测试目录：spec 查询事件闭包桩（M1——forge/spec-list-query /
-// forge/spec-anchor-query 发射闭包形态）+ ask face 桩。
+// forge/spec-anchor-query 发射闭包形态）+ ask face 桩（共享工厂见 ./support.js）。
 import { beforeEach, describe, expect, it } from 'vitest'
+import type { UserMessage } from '@deepseek-ai/dsh-llm'
+import type { SpecAnchorSnapshot } from '@dsh-forge/lib-api/plugin-events'
 import {
   REMOVE_SELECTION_QUESTION_ID,
   SPEC_SELECTION_QUESTION_ID,
@@ -17,18 +19,29 @@ import {
   removableSlugsOf,
   orderSpecOptions,
   type ForgeSpecOption,
+  type MultiSelectAskFace,
   type ScheduleQuestionsDeps,
   type ScheduleContainerTasksFace,
 } from '../../host/schedule/questions.js'
 import {
   createForgeScheduleHandler,
   loopRunningRejectionText,
+  type ForgeScheduleDeps,
 } from '../../host/commands/forge-schedule.js'
 import { createCheckpointsService } from '../../host/domain/checkpoints/service.js'
 import {
   createTasksHarness,
   type TasksHarness,
 } from '../domain-tasks/harness.js'
+import {
+  agentFace,
+  ClassAgent,
+  invocationOf,
+  scriptedAskFace,
+  sessionFace,
+  type SessionAppendRecord,
+  type StubAgentFace,
+} from './support.js'
 
 // ─────────────────────────── fake 面 ───────────────────────────
 
@@ -40,11 +53,8 @@ beforeEach(() => {
 /** spec 查询事件闭包桩（M1 事件化——清单按 statusFilter 真过滤（状态集合）+ 锚快照按查询入参应答；undefined = 无应答降级） */
 function specQueriesOf(
   specs: readonly { slug: string; status?: 'approved' | 'in_progress' }[],
-  anchors: Record<
-    string,
-    { milestone: { seq: number; roadmapTitle: string } | null } | undefined
-  > = {},
-) {
+  anchors: Record<string, SpecAnchorSnapshot | undefined> = {},
+): Pick<ScheduleQuestionsDeps, 'querySpecList' | 'querySpecAnchor'> {
   return {
     querySpecList: async (input: {
       cwd: string
@@ -63,7 +73,11 @@ function specQueriesOf(
     querySpecAnchor: async (input: { cwd: string; slug: string }) =>
       // 无登记锚 = 未挂链（快照 milestone null——serial 分发中监听方返回 undefined 会被
       // 跳过判为无应答，spec 侧提供方恒回快照形态；undefined 只留给无应答降级桩）
-      anchors[input.slug] ?? { milestone: null },
+      anchors[input.slug] ?? {
+        specStatus: 'approved',
+        milestone: null,
+        enteredAt: '2026-01-01T00:00:00.000Z',
+      },
   }
 }
 
@@ -78,10 +92,7 @@ const SPEC_QUERIES_ABSENT: Pick<
 /** 真实检查点域库（:memory:）的 questions deps */
 function depsOf(
   specs: readonly { slug: string; status?: 'approved' | 'in_progress' }[],
-  anchors: Record<
-    string,
-    { milestone: { seq: number; roadmapTitle: string } | null } | undefined
-  > = {},
+  anchors: Record<string, SpecAnchorSnapshot | undefined> = {},
   queries?: Pick<ScheduleQuestionsDeps, 'querySpecList' | 'querySpecAnchor'>,
   containerTasks?: ScheduleContainerTasksFace,
 ): ScheduleQuestionsDeps & { projectKey: string } {
@@ -94,7 +105,7 @@ function depsOf(
     checkpoints,
     resolveProjectKey: () => h.projectKey,
     ...(containerTasks !== undefined ? { containerTasks } : {}),
-  } as unknown as ScheduleQuestionsDeps & { projectKey: string }
+  }
 }
 
 const appendRetroDone = async (slug: string): Promise<void> => {
@@ -115,17 +126,27 @@ const appendRetroDone = async (slug: string): Promise<void> => {
 
 const anchor = (roadmapTitle: string | null, seq: number | null) =>
   roadmapTitle === null || seq === null
-    ? { milestone: null }
-    : { milestone: { roadmapTitle, seq } }
+    ? {
+        specStatus: 'approved' as const,
+        milestone: null,
+        enteredAt: '2026-01-01T00:00:00.000Z',
+      }
+    : {
+        specStatus: 'approved' as const,
+        milestone: { title: '', roadmapTitle, seq },
+        enteredAt: '2026-01-01T00:00:00.000Z',
+      }
 
 // ─────────────────── 任务读面布尔桩（questions 任务缝——替身只落测试目录） ───────────────────
 
 /** 任务读面布尔桩：记录查询入参；按 slug 脚本回可续跑真值（缺脚本 slug = false） */
 function tasksFaceOf(
   resumableBySlug: Record<string, boolean> = {},
-  script: { throwWith?: unknown } = {},
-): ScheduleContainerTasksFace & { queries: unknown[] } {
-  const queries: unknown[] = []
+  script: { throwWith?: Error } = {},
+): ScheduleContainerTasksFace & {
+  queries: { projectKey: string; slug: string }[]
+} {
+  const queries: { projectKey: string; slug: string }[] = []
   return {
     queries,
     hasResumable: async (q) => {
@@ -282,9 +303,12 @@ describe('任务读面缝与缺席守卫（AC 一.14）', () => {
   it('handler 建链问询：实现中 spec + 读面缺席 = error 回执、零事件', async () => {
     const deps = depsOf([{ slug: 'wip', status: 'in_progress' }])
     const ask = askFace({})
-    const appends: { type: string; data: unknown }[] = []
+    const appends: SessionAppendRecord[] = []
     const handler = createForgeScheduleHandler(handlerDeps(deps, ask))
-    const result = await invoke(handler, agentFace(sessionFace(appends), []))
+    const result = await invoke(
+      handler,
+      agentFace(sessionFace(appends, 'Z:\\ws'), []),
+    )
     expect(result.kind).toBe('error')
     expect(appends).toHaveLength(0)
     expect(ask.requests).toHaveLength(0)
@@ -292,27 +316,7 @@ describe('任务读面缝与缺席守卫（AC 一.14）', () => {
 })
 
 /** ask face 桩：记录请求、按脚本回传 selected label 数组 */
-function askFace(
-  script: { selected?: readonly string[]; throwWith?: unknown } = {},
-) {
-  const requests: unknown[] = []
-  return {
-    requests,
-    ask: async (request: unknown) => {
-      requests.push(request)
-      if (script.throwWith !== undefined) throw script.throwWith
-      const selected = script.selected ?? []
-      return {
-        answers: [
-          {
-            id: (request as { questions: { id: string }[] }).questions[0]?.id,
-            selected,
-          },
-        ],
-      }
-    },
-  }
-}
+const askFace = scriptedAskFace
 
 // ─────────────────────────── 排列纯函数 ───────────────────────────
 
@@ -430,10 +434,10 @@ describe('candidateSpecOptions 过滤', () => {
   })
 
   it('checkpoints 缺席 = unavailable（降级不静默）', async () => {
-    const deps = {
+    const deps: ScheduleQuestionsDeps & { projectKey: string } = {
       ...depsOf([{ slug: 'a' }]),
       checkpoints: undefined,
-    } as unknown as ScheduleQuestionsDeps & { projectKey: string }
+    }
     const outcome = await candidateSpecOptions(deps, 'Z:\\ws')
     expect(outcome.kind).toBe('unavailable')
   })
@@ -525,52 +529,24 @@ describe('askSpecSelection 多选收束', () => {
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-function handlerDeps(questions: ScheduleQuestionsDeps, askFaceValue: unknown) {
+function handlerDeps(
+  questions: ScheduleQuestionsDeps,
+  askFaceValue: MultiSelectAskFace,
+): ForgeScheduleDeps {
   // 投影读缝桩（建链拒绝门放行所需——空日志初始态；forge-schedule-command/7 门后建链）
   return {
     specQuestions: questions,
     ask: askFaceValue,
     chainOf: () => ({
-      stateOf: () => ({ chainId: null, slugs: [], open: false }),
+      stateOf: () => ({ chainId: null, slugs: [], done: [], open: false }),
     }),
-  } as never
-}
-
-function agentFace(session: unknown, steered: unknown[]): unknown {
-  return { session, steer: (message: unknown) => void steered.push(message) }
-}
-
-/**
- * 类方法形态的 agent：steer 内部经 this 取收件箱——与官方 Agent 同形态。方法一旦被摘下接收者
- * 裸调，this 为 undefined 即抛（真机判例 bug 2584ba1d：undefined.send）。
- */
-class ClassAgent {
-  readonly session: unknown
-  readonly inbox: { send(message: unknown): void }
-  constructor(session: unknown, steered: unknown[]) {
-    this.session = session
-    this.inbox = { send: (message: unknown) => void steered.push(message) }
-  }
-  steer(message: unknown): void {
-    this.inbox.send(message)
   }
 }
 
-function sessionFace(appends: { type: string; data: unknown }[]): unknown {
-  return {
-    id: 'sess-1',
-    header: { cwd: 'Z:\\ws' },
-    append: (type: string, data: unknown) => void appends.push({ type, data }),
-  }
-}
-
-/** 类型化调用助手（鸭子面桩 → ForgeCommandInvocation 收窄——替身只落测试目录） */
+/** 类型化调用助手（替身 agent → 官方 ForgeCommandInvocation——共享工厂单点收束） */
 type ScheduleHandler = ReturnType<typeof createForgeScheduleHandler>
-function invoke(handler: ScheduleHandler, agent: unknown, rawInput = '') {
-  return handler({
-    agent,
-    rawInput,
-  } as unknown as Parameters<ScheduleHandler>[0])
+function invoke(handler: ScheduleHandler, agent: StubAgentFace, rawInput = '') {
+  return handler(invocationOf(agent, rawInput))
 }
 
 describe('/forge-schedule 空输入 → 多选问询建链', () => {
@@ -582,12 +558,12 @@ describe('/forge-schedule 空输入 → 多选问询建链', () => {
       done: anchor('r1', 0),
     })
     const ask = askFace({ selected: ['b', 'a'] })
-    const appends: { type: string; data: unknown }[] = []
-    const steered: unknown[] = []
+    const appends: SessionAppendRecord[] = []
+    const steered: UserMessage[] = []
     const handler = createForgeScheduleHandler(handlerDeps(deps, ask))
     const result = await invoke(
       handler,
-      agentFace(sessionFace(appends), steered),
+      agentFace(sessionFace(appends, 'Z:\\ws'), steered),
     )
     expect(result.kind).toBe('success')
     expect(appends).toHaveLength(1)
@@ -607,21 +583,21 @@ describe('/forge-schedule 空输入 → 多选问询建链', () => {
   it('AC 一.13：本会话有任务循环在跑时建链仍被拒（拒绝回执 + 零事件、零问询、零 steer）', async () => {
     const deps = depsOf([{ slug: 'wip' }])
     const ask = askFace({ selected: ['wip'] })
-    const appends: { type: string; data: unknown }[] = []
-    const steered: unknown[] = []
+    const appends: SessionAppendRecord[] = []
+    const steered: UserMessage[] = []
     // activeLoopOf 现查本会话（sess-1）→ 回容器 slug；其它会话回 undefined（隔离不误拒）
     const handler = createForgeScheduleHandler({
       specQuestions: deps,
       ask,
       chainOf: () => ({
-        stateOf: () => ({ chainId: null, slugs: [], open: false }),
+        stateOf: () => ({ chainId: null, slugs: [], done: [], open: false }),
       }),
       activeLoopOf: (sessionId: string) =>
         sessionId === 'sess-1' ? { slug: 'wip' } : undefined,
-    } as never)
+    })
     const result = await invoke(
       handler,
-      agentFace(sessionFace(appends), steered),
+      agentFace(sessionFace(appends, 'Z:\\ws'), steered),
     )
     expect(result.kind).toBe('error')
     expect(result.text).toBe(loopRunningRejectionText('wip'))
@@ -633,10 +609,10 @@ describe('/forge-schedule 空输入 → 多选问询建链', () => {
   it('bug 2584ba1d：steer 为类方法（内部经 this 取收件箱）时问询建链仍成功', async () => {
     const deps = depsOf([{ slug: 'a' }])
     const ask = askFace({ selected: ['a'] })
-    const appends: { type: string; data: unknown }[] = []
-    const steered: unknown[] = []
+    const appends: SessionAppendRecord[] = []
+    const steered: UserMessage[] = []
     const handler = createForgeScheduleHandler(handlerDeps(deps, ask))
-    const agent = new ClassAgent(sessionFace(appends), steered)
+    const agent = new ClassAgent(sessionFace(appends, 'Z:\\ws'), steered)
     const result = await invoke(handler, agent)
     expect(result.kind).toBe('success')
     expect(appends).toHaveLength(1)
@@ -646,12 +622,12 @@ describe('/forge-schedule 空输入 → 多选问询建链', () => {
   it('未选 = 回执未编排（非「没有可编排的 spec」）、零事件零 steer', async () => {
     const deps = depsOf([{ slug: 'a' }])
     const ask = askFace({ selected: [] })
-    const appends: { type: string; data: unknown }[] = []
-    const steered: unknown[] = []
+    const appends: SessionAppendRecord[] = []
+    const steered: UserMessage[] = []
     const handler = createForgeScheduleHandler(handlerDeps(deps, ask))
     const result = await invoke(
       handler,
-      agentFace(sessionFace(appends), steered),
+      agentFace(sessionFace(appends, 'Z:\\ws'), steered),
     )
     expect(result.kind).toBe('success')
     const text = result.text ?? ''
@@ -665,9 +641,12 @@ describe('/forge-schedule 空输入 → 多选问询建链', () => {
   it('候选空 = 回执提示（没有可编排的 spec）、不发起问询、零事件', async () => {
     const deps = depsOf([])
     const ask = askFace({})
-    const appends: { type: string; data: unknown }[] = []
+    const appends: SessionAppendRecord[] = []
     const handler = createForgeScheduleHandler(handlerDeps(deps, ask))
-    const result = await invoke(handler, agentFace(sessionFace(appends), []))
+    const result = await invoke(
+      handler,
+      agentFace(sessionFace(appends, 'Z:\\ws'), []),
+    )
     expect(result.kind).toBe('success')
     expect(result.text).toContain('没有可编排的 spec')
     expect(ask.requests).toHaveLength(0)
@@ -677,21 +656,27 @@ describe('/forge-schedule 空输入 → 多选问询建链', () => {
   it('spec 清单查询无应答 = error 回执（报错不静默）、零事件', async () => {
     const deps = depsOf([], {}, SPEC_QUERIES_ABSENT)
     const ask = askFace({})
-    const appends: { type: string; data: unknown }[] = []
+    const appends: SessionAppendRecord[] = []
     const handler = createForgeScheduleHandler(handlerDeps(deps, ask))
-    const result = await invoke(handler, agentFace(sessionFace(appends), []))
+    const result = await invoke(
+      handler,
+      agentFace(sessionFace(appends, 'Z:\\ws'), []),
+    )
     expect(result.kind).toBe('error')
     expect(appends).toHaveLength(0)
   })
 
   it('提问通道缺席（ask 缺席）= error 回执、不发起问询、零事件（AC——报错不静默）', async () => {
-    const appends: { type: string; data: unknown }[] = []
+    const appends: SessionAppendRecord[] = []
     const handler = createForgeScheduleHandler({
       chainOf: () => ({
-        stateOf: () => ({ chainId: null, slugs: [], open: false }),
+        stateOf: () => ({ chainId: null, slugs: [], done: [], open: false }),
       }),
-    } as never)
-    const result = await invoke(handler, agentFace(sessionFace(appends), []))
+    })
+    const result = await invoke(
+      handler,
+      agentFace(sessionFace(appends, 'Z:\\ws'), []),
+    )
     expect(result.kind).toBe('error')
     expect(result.text).toContain('提问通道缺席')
     expect(appends).toHaveLength(0)
@@ -701,9 +686,9 @@ describe('/forge-schedule 空输入 → 多选问询建链', () => {
     const handler = createForgeScheduleHandler({
       ask: { ask: async () => undefined },
       chainOf: () => ({
-        stateOf: () => ({ chainId: null, slugs: [], open: false }),
+        stateOf: () => ({ chainId: null, slugs: [], done: [], open: false }),
       }),
-    } as never)
+    })
     const result = await invoke(handler, agentFace(sessionFace([]), []))
     expect(result.kind).toBe('success')
     expect(result.text).toContain('尚未启用')
