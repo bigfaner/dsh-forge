@@ -12,6 +12,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import type { JsonSchemaNode } from '@deepseek-ai/dsh-tools'
 import {
   assertObjectJsonSchema,
   assertSupportedJsonSchema,
@@ -127,18 +128,27 @@ const factories: readonly {
 ]
 
 /** 方言钉遍历：顶层（根及其 oneOf 分支）additionalProperties 必须 === false；更深层 object 节点必须 === true。 */
-function pinDialect(schema: unknown, path: string, topLevel = true): void {
-  if (Array.isArray(schema)) {
-    schema.forEach((branch, i) => pinDialect(branch, `${path}[${i}]`, topLevel))
+function pinDialect(
+  schema: JsonSchemaNode | readonly JsonSchemaNode[],
+  path: string,
+  topLevel = true,
+): void {
+  if (isNodeOf(schema)) {
+    pinNodeDialect(schema, path, topLevel)
     return
   }
-  const node = schema as {
-    type?: string
-    additionalProperties?: unknown
-    properties?: Record<string, unknown>
-    items?: unknown
-    oneOf?: unknown[]
-  }
+  schema.forEach((branch, i) => pinDialect(branch, `${path}[${i}]`, topLevel))
+}
+
+const isNodeOf = (
+  schema: JsonSchemaNode | readonly JsonSchemaNode[],
+): schema is JsonSchemaNode => !Array.isArray(schema)
+
+function pinNodeDialect(
+  node: JsonSchemaNode,
+  path: string,
+  topLevel: boolean,
+): void {
   if (node.oneOf !== undefined) {
     node.oneOf.forEach((branch, i) =>
       pinDialect(branch, `${path}.oneOf[${i}]`, topLevel),

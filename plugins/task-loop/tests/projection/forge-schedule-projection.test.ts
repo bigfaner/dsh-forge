@@ -19,7 +19,9 @@ import {
   type ForgeScheduleState,
 } from '../../host/schedule/projection.js'
 import { FORGE_SCHEDULE_EVENT_TYPE } from '@dsh-forge/lib-api/dto/forge'
+import type { Session, SessionEvent } from '@deepseek-ai/dsh-session'
 import type { ForgeDiagBase } from '../../host/faces.js'
+import type { HandoffSessionFace } from '../../host/progress/index.js'
 
 /** 本域事件构造（载荷契约取自 lib-api——按 action 判别联合）。 */
 const scheduleEvent = (
@@ -411,9 +413,9 @@ describe('读回：链头与未结束推导（链头由 done 推导——第二�
 describe('写入面：appendForgeScheduleEvent（appendSpecHandoffEvent 先例逐条同构）', () => {
   /** 会话 face 替身（append spy）。 */
   const sessionOf = (
-    append?: (type: string, data: unknown) => unknown,
+    append?: (type: string, data: SessionEvent['data']) => void,
     origin?: string,
-  ) => ({
+  ): HandoffSessionFace => ({
     id: 'owner-1',
     header: origin === undefined ? {} : { origin },
     ...(append === undefined ? {} : { append }),
@@ -427,7 +429,7 @@ describe('写入面：appendForgeScheduleEvent（appendSpecHandoffEvent 先例�
   }
 
   it('会话在场：append 以 forge/schedule 类型写入载荷', () => {
-    const calls: Array<{ type: string; data: unknown }> = []
+    const calls: Array<{ type: string; data: SessionEvent['data'] }> = []
     appendForgeScheduleEvent(
       sessionOf((type, data) => calls.push({ type, data })),
       payload,
@@ -494,7 +496,9 @@ function createMiniRegistry() {
     },
     register(definition: MiniProjectionDefinition) {
       return {
-        stateOf(_session: unknown): ForgeScheduleState {
+        stateOf(
+          _session: HandoffSessionFace | Session | undefined,
+        ): ForgeScheduleState {
           if (cache !== null && cache.stateVersion === definition.stateVersion)
             return cache.state
           let state = definition.init()
@@ -548,8 +552,17 @@ const randomSlugsOf = (rand: Rand): string[] =>
     pickOf(rand, SLUG_ALPHABET),
   )
 
+type EventDataJson =
+  | string
+  | number
+  | boolean
+  | null
+  | undefined
+  | readonly EventDataJson[]
+  | { readonly [K in string]: EventDataJson }
+
 /** 畸形载荷候选：缺字段 / 空 slugs / 多字段（strict）/ 非法 action / 缺 action / 非对象。 */
-const malformedPayloadsOf = (rand: Rand): readonly unknown[] => {
+const malformedPayloadsOf = (rand: Rand): readonly EventDataJson[] => {
   const chainId = pickOf(rand, CHAIN_IDS)
   return [
     { action: 'created', chainId }, // 缺 slugs
@@ -621,7 +634,7 @@ const registryReplayOf = (
   for (const event of events) registry.appendToLog(event)
   return registry
     .register(createForgeScheduleProjectionDefinition())
-    .stateOf({})
+    .stateOf(undefined)
 }
 
 describe('重放等价性质测试（AC 三.12：重放逐字段等于逐事件折叠）', () => {
@@ -751,7 +764,7 @@ describe('重放等价性质测试（AC 三.12：重放逐字段等于逐事件�
       open: true,
     })
     const handle = registry.register(createForgeScheduleProjectionDefinition())
-    expect(handle.stateOf({})).toEqual(foldReferenceOf(events))
+    expect(handle.stateOf(undefined)).toEqual(foldReferenceOf(events))
   })
 
   it('同版本缓存命中：缓存值原样返回，registry 未重折（重折计数零增量）', () => {
@@ -759,9 +772,9 @@ describe('重放等价性质测试（AC 三.12：重放逐字段等于逐事件�
     const registry = createMiniRegistry()
     for (const event of events) registry.appendToLog(event)
     const handle = registry.register(createForgeScheduleProjectionDefinition())
-    const first = handle.stateOf({})
+    const first = handle.stateOf(undefined)
     expect(registry.folds).toBe(events.length) // 首读全量重折
-    const second = handle.stateOf({})
+    const second = handle.stateOf(undefined)
     expect(second).toBe(first)
     expect(registry.folds).toBe(events.length) // 命中径零重折
   })
@@ -777,7 +790,7 @@ describe('重放等价性质测试（AC 三.12：重放逐字段等于逐事件�
     }
     registry.seedFreshCache(seeded)
     const handle = registry.register(createForgeScheduleProjectionDefinition())
-    expect(handle.stateOf({})).toBe(seeded)
+    expect(handle.stateOf(undefined)).toBe(seeded)
     expect(registry.folds).toBe(0)
   })
 })

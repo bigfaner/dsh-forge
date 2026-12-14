@@ -31,6 +31,7 @@ import type { HostEventPayload, HostEventResult } from '../../host/faces.js'
 import {
   applyForgeScheduleEvent,
   initForgeScheduleState,
+  type ForgeScheduleEventData,
   type ForgeScheduleState,
 } from '../../host/schedule/projection.js'
 import type { ToolFamilyAssembly } from '../../host/assembly/tool-family.js'
@@ -140,7 +141,7 @@ type Mounted = {
   /** 编排投影折叠面（realScheduleProjection=true 才在场——fold 用真实折叠定义收敛状态） */
   schedule?: {
     state: () => ForgeScheduleState
-    fold: (type: string, data: HostEventPayload) => void
+    fold: (type: string, data: ForgeScheduleEventData) => void
   }
   /** 诊断收集（collectDiag=true 才在场——AC 无错误级诊断断言面） */
   diagLines?: DiagLineRec[]
@@ -172,7 +173,7 @@ async function mountPlugins(
       ? {
           state: (): ForgeScheduleState =>
             scheduleHolder.state ?? initForgeScheduleState(),
-          fold: (type: string, data: HostEventPayload): void => {
+          fold: (type: string, data: ForgeScheduleEventData): void => {
             scheduleHolder.state = applyForgeScheduleEvent(
               scheduleHolder.state ?? initForgeScheduleState(),
               { type, data },
@@ -710,7 +711,7 @@ describe('forge/retro-done 缺省接线贯通（真实 cordis Context——不�
         id: 's-owner',
         header: { origin: 'main' },
         append: (type: string, data: HostEventPayload) => {
-          scheduleOf(m).fold(type, data)
+          scheduleOf(m).fold(type, data as ForgeScheduleEventData)
         },
       }
       captureChainOwnerSession(ownerSession)

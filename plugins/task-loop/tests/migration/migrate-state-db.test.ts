@@ -26,29 +26,32 @@ const repoRoot = resolve(pkgDir, '..', '..')
 const SCRIPT_PATH = join(repoRoot, 'scripts', 'migrate-state-db.mjs')
 const FIXTURES_DIR = join(pkgDir, 'tests', 'db', 'fixtures')
 
-const mod = (await import(pathToFileURL(SCRIPT_PATH).href)) as Record<
-  string,
-  any
->
+const mod = await import(pathToFileURL(SCRIPT_PATH).href)
 const RUN = Object.keys(mod).find((k) => k.startsWith('runTask'))
 const STATEMENTS_KEY = Object.keys(mod).find((k) => /STATEMENTS/.test(k))
 const COLUMN_MAP_KEY = Object.keys(mod).find((k) => /COLUMN_MAP/.test(k))
 if (!RUN || !STATEMENTS_KEY || !COLUMN_MAP_KEY) {
   throw new Error(`script exports missing: ${Object.keys(mod).join(',')}`)
 }
+
+interface ColumnMapDoc {
+  task_tasks: { retired: Record<string, string> }
+  task_records: { retired: Record<string, string> }
+  task_checkpoints: { backfilled: Record<string, string> }
+  notMigrated: Record<string, string>
+}
+
 const runMigration = mod[RUN] as (
-  args: unknown,
+  args: { home: string; workspacesFrom: string },
   map: Map<string, string>,
   nowIso: string,
 ) => Promise<MigrateSummary>
 const v1Statements = mod[STATEMENTS_KEY] as string[]
-const columnMap = mod[COLUMN_MAP_KEY] as Record<string, any>
+const columnMap = mod[COLUMN_MAP_KEY] as ColumnMapDoc
 
 // 1.40：better-sqlite3 CJS require 退役——lib-db ESM default import（node:sqlite 适配层）。
 
-interface LegacyRow {
-  [k: string]: SQLInputValue
-}
+type LegacyRow = Record<string, SQLInputValue>
 interface Fixture {
   category: string
   description: string
@@ -182,8 +185,7 @@ function openTarget(s: Scenario) {
   const db = new Database(s.target)
   return {
     db,
-    q: (sql: string, ...args: SQLInputValue[]) =>
-      db.prepare(sql).all(...args) as Array<Record<string, unknown>>,
+    q: (sql: string, ...args: SQLInputValue[]) => db.prepare(sql).all(...args),
     close: () => db.close(),
   }
 }

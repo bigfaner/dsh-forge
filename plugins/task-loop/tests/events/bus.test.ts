@@ -10,8 +10,16 @@ import {
 } from '../../host/events/bus.js'
 
 /** 合法事件基线（no-ready-task 最小载荷）；overrides 覆盖单字段构造非法变体
- *  （守卫单测面 = 运行期任意输入，故整对象单点 cast——基线本身恒合法） */
-function ev(overrides: Record<string, unknown> = {}): ForgePluginEvent {
+ *  （守卫单测面 = 运行期任意输入；值域 = 五字段各自的劣形变体——整对象单点 cast） */
+function ev(
+  overrides: {
+    readonly ts?: number | string
+    readonly sessionId?: string | number
+    readonly slug?: string | number
+    readonly type?: string
+    readonly payload?: ForgePluginEvent['payload'] | null
+  } = {},
+): ForgePluginEvent {
   return {
     ts: 1_760_000_000_000,
     sessionId: 'sess-1',

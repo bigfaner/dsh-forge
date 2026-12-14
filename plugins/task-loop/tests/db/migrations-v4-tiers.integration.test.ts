@@ -50,7 +50,7 @@ describe('v4 档位列改名迁移（delivery-tiers-unification——真实 sqli
       const db = domain.db
       const rows = db
         .prepare<
-          unknown[],
+          [],
           { id: string; tiers: string | null }
         >(`SELECT id, tiers FROM task_tasks ORDER BY id`)
         .all()
@@ -72,7 +72,7 @@ describe('v4 档位列改名迁移（delivery-tiers-unification——真实 sqli
       ]
       for (const row of db
         .prepare<
-          unknown[],
+          [],
           { tiers: string | null }
         >(`SELECT tiers FROM task_tasks WHERE tiers IS NOT NULL`)
         .all()) {
@@ -103,7 +103,7 @@ describe('v4 档位列改名迁移（delivery-tiers-unification——真实 sqli
     try {
       const row = domain.db
         .prepare<
-          unknown[],
+          [],
           { evidence_json: string }
         >(`SELECT evidence_json FROM task_settlements WHERE id = 's-1'`)
         .get()
@@ -127,7 +127,7 @@ describe('v4 档位列改名迁移（delivery-tiers-unification——真实 sqli
     try {
       const row = domain.db
         .prepare<
-          unknown[],
+          [],
           { tiers: string | null }
         >(`SELECT tiers FROM task_tasks WHERE id = 't-1'`)
         .get()

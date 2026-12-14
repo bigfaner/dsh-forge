@@ -9,14 +9,37 @@ import { describe, expect, it } from 'vitest'
 import { BUSY_TIMEOUT_MS } from '@dsh-forge/lib-db'
 import { domainDbFileName, openDomainDb } from '../../host/db/connection.js'
 import { ProjectKeyDerivationError } from '@dsh-forge/lib-path'
+import type { SQLInputValue } from 'node:sqlite'
 
 const NOW = '2026-11-10T00:00:00.000Z'
 
+interface TaskInsertRow {
+  readonly id: string
+  readonly slug: string
+  readonly localId: string
+  readonly title: string
+  readonly taskType: string
+  readonly taskStatus: string
+  readonly brief: string | null
+  readonly acJson: string | null
+  readonly priority: string | null
+  readonly scopeJson: string | null
+  readonly contextJson: string | null
+  readonly tiers: string | null
+  readonly fixOfTaskId: string | null
+  readonly complexity: string | null
+  readonly projectKey: string
+  readonly createdAt: string
+  readonly updatedAt: string
+}
+
 function insertTask(
   domain: ReturnType<typeof openDomainDb>,
-  overrides: Record<string, unknown> = {},
+  overrides: Partial<Omit<TaskInsertRow, 'projectKey'>> & {
+    readonly projectKey?: string | null // projectKey 显式放宽 null——NOT NULL 拒写路径的负样本入参
+  } = {},
 ): void {
-  const row = {
+  const row: Record<string, SQLInputValue | undefined> = {
     id: 't-1',
     slug: 'alpha',
     localId: '1.1',

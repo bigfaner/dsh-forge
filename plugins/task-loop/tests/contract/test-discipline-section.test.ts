@@ -9,6 +9,7 @@ import {
   registerTestDisciplineSection,
   renderTestDisciplineSection,
   testDisciplineSectionText,
+  type ForgePromptSection,
 } from '../../host/prompt/test-discipline.js'
 import { TEST_DISCIPLINE_MD } from '../../host/prompt/prompts.js'
 
@@ -47,7 +48,11 @@ describe('forge:test-discipline 段（prompt-consolidation 契约 pin）', () =>
   })
 
   it('注册：section 收到 name/order/text；text 求值 = 全文；dispose 透传；fail-soft 不阻载', () => {
-    const seen: { name?: string; order?: number; text?: unknown }[] = []
+    const seen: {
+      name?: string
+      order?: number
+      text?: ForgePromptSection['text']
+    }[] = []
     const dispose = registerTestDisciplineSection(
       {
         section: (s) => {

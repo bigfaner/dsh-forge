@@ -114,25 +114,25 @@ function keyPositionMentions(text: string, name: string): number {
   return n
 }
 
+interface ToolParamNode {
+  readonly description?: string
+  readonly properties?: Readonly<Record<string, ToolParamNode>>
+  readonly items?: ToolParamNode
+}
+
 /** 收集工具的 description 与全部参数说明文本（fix_of 子树除外——block_source 的合法参数说明位） */
 function toolTexts(
-  tool: { description: string; parameters: unknown },
+  tool: { description: string; parameters: ToolParamNode },
   opts?: { excludeFixOf?: boolean },
 ): string[] {
   const texts: string[] = [tool.description]
-  const walk = (node: unknown): void => {
-    if (typeof node !== 'object' || node === null) return
-    const n = node as Record<string, unknown>
-    if (typeof n.description === 'string') texts.push(n.description)
-    if (typeof n.properties === 'object' && n.properties !== null) {
-      for (const [key, child] of Object.entries(
-        n.properties as Record<string, unknown>,
-      )) {
-        if (opts?.excludeFixOf && key === 'fix_of') continue // fix_of 子树 = block_source 合法说明位
-        walk(child)
-      }
+  const walk = (node: ToolParamNode): void => {
+    if (typeof node.description === 'string') texts.push(node.description)
+    for (const [key, child] of Object.entries(node.properties ?? {})) {
+      if (opts?.excludeFixOf && key === 'fix_of') continue // fix_of 子树 = block_source 合法说明位
+      walk(child)
     }
-    if (typeof n.items === 'object' && n.items !== null) walk(n.items)
+    if (node.items !== undefined) walk(node.items)
   }
   walk(tool.parameters)
   return texts
@@ -150,13 +150,10 @@ describe('四工具 description 与参数说明不含退役参数名键位写法
       expect(keyPositionMentions(stripped, 'block_source')).toBe(0)
     }
     // fix_of 子树内 block_source 以参数说明在场（合法性锚）
-    const fixOf = (
-      (tool.parameters as Record<string, any>).properties.tasks.items as Record<
-        string,
-        any
-      >
-    ).properties.fix_of
-    expect(Object.keys(fixOf.properties)).toContain('block_source')
+    const compiled = tool.parameters as ToolParamNode
+    const fixOf =
+      compiled.properties?.tasks?.items?.properties?.fix_of ?? undefined
+    expect(Object.keys(fixOf?.properties ?? {})).toContain('block_source')
     for (const name of RETIRED_BY_TOOL.add_tasks!) {
       for (const text of toolTexts(tool, { excludeFixOf: true })) {
         if (EXEMPT.has(name)) continue

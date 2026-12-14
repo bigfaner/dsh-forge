@@ -76,15 +76,12 @@ describe('版本线锚', () => {
     const domain = openDomainDb('.', { file: ':memory:' })
     try {
       const row = domain.db
-        .prepare<
-          unknown[],
-          { v: number }
-        >(`SELECT MAX(version) AS v FROM schema_meta`)
+        .prepare<[], { v: number }>(`SELECT MAX(version) AS v FROM schema_meta`)
         .get()
       expect(row?.v).toBe(4)
       const applied = domain.db
         .prepare<
-          unknown[],
+          [],
           { version: number }
         >(`SELECT version FROM schema_meta ORDER BY version`)
         .all()
@@ -103,7 +100,7 @@ describe('版本线锚', () => {
     try {
       const rows = d2.db
         .prepare<
-          unknown[],
+          [],
           { version: number }
         >(`SELECT version FROM schema_meta ORDER BY version`)
         .all()
@@ -205,8 +202,19 @@ describe('v2 表结构终态锚（v4 改名后终态）', () => {
     try {
       const row = d2.db
         .prepare<
-          unknown[],
-          Record<string, unknown>
+          [],
+          {
+            id: string
+            slug: string
+            local_id: string
+            title: string
+            task_type: string
+            task_status: string
+            brief: string
+            priority: string
+            complexity: string
+            tiers: string | null
+          }
         >(`SELECT * FROM task_tasks WHERE id = 't-legacy'`)
         .get()
       expect(row).toMatchObject({
@@ -249,7 +257,7 @@ describe('v2 表结构终态锚（v4 改名后终态）', () => {
     try {
       const rows = d2.db
         .prepare<
-          unknown[],
+          [],
           { id: string; fix_of_task_id: string | null }
         >(`SELECT id, fix_of_task_id FROM task_tasks ORDER BY id`)
         .all()

@@ -38,6 +38,7 @@ import type {
   MultiSelectAskFace,
   ScheduleQuestionsDeps,
 } from '../../host/schedule/questions.js'
+import type { CheckpointRow } from '../../host/domain/checkpoints/service.js'
 import {
   agentFace,
   ClassAgent,
@@ -1095,7 +1096,9 @@ describe('/forge-schedule add 分支（多选问询追加 + 写前复检）', ()
       }),
       checkpoints: {
         listCheckpoints: async (q) =>
-          retroDoneSlugs.includes(q.slug) ? [{ mark: 'retro-done' }] : [],
+          retroDoneSlugs.includes(q.slug)
+            ? ([{ mark: 'retro-done' }] as CheckpointRow[])
+            : [],
       },
       resolveProjectKey: () => 'project-key',
     }

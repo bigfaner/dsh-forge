@@ -8,6 +8,17 @@ import { describe, expect, it } from 'vitest'
 import taskLoopPlugin from '../host/index.js'
 import { apply as clientApply, taskLoopClient } from '../ui/index.js'
 import * as contractConstants from '../shared/contract-constants.js'
+import type { OnResolveOptions, OnResolveResult } from 'esbuild'
+
+interface OnResolveBuild {
+  onResolve(
+    options: OnResolveOptions,
+    callback: (args: {
+      path: string
+      importer: string
+    }) => OnResolveResult | null | undefined,
+  ): void
+}
 
 const pkgDir = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const HOST_DIST_ENTRY = resolve(pkgDir, 'dist', 'host', 'index.js')
@@ -22,7 +33,7 @@ const pkg = JSON.parse(
     bundle?: { patch?: string }
     client?: { platform?: string; inject?: readonly string[] }
   }
-  exports?: Record<string, unknown>
+  exports?: Record<string, string | Record<string, string>>
   peerDependencies?: Record<string, string>
   dependencies?: Record<string, string>
   devDependencies?: Record<string, string>
@@ -281,18 +292,17 @@ describe('门禁序铁律四条（bug eed9583b 假绿家族判例——脚本面
       ).href
     )
     const [inlineOfficial] = cordisExempt({ pkgDir, exempt }) as [
-      {
-        setup: (build: {
-          onResolve: (opts: unknown, cb: unknown) => void
-        }) => void
-      },
+      { setup: (build: OnResolveBuild) => void },
     ]
     let onResolve:
-      | ((args: { path: string; importer: string }) => unknown)
+      | ((args: {
+          path: string
+          importer: string
+        }) => OnResolveResult | null | undefined)
       | undefined
     inlineOfficial.setup({
       onResolve: (_opts, cb) => {
-        onResolve = cb as typeof onResolve
+        onResolve = cb
       },
     })
     expect(onResolve).toBeTypeOf('function')
@@ -315,7 +325,7 @@ describe('门禁序铁律四条（bug eed9583b 假绿家族判例——脚本面
     const inlined = onResolve({
       path: '@deepseek-ai/dsh-subagent-in-process-driver',
       importer: '',
-    }) as { path?: string }
+    })
     expect(typeof inlined?.path).toBe('string')
   })
 })
@@ -345,7 +355,8 @@ describe('装载面形态（cordis Loader / 官方 client-modules 消费契约�
   it('forgeTasks/forgeCheckpoints 服务键已删除（M2 任务 8——在场判据改在场问询事件，域服务本体保留）', () => {
     // shared 契约常量与 host provide 一并退役——负断言钉住不得回潮
     expect(
-      (contractConstants as Record<string, unknown>).FORGE_TASKS_SERVICE_KEY,
+      (contractConstants as Record<string, string | undefined>)
+        .FORGE_TASKS_SERVICE_KEY,
     ).toBeUndefined()
   })
 

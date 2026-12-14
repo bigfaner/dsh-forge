@@ -9,7 +9,11 @@ import { describe, expect, it } from 'vitest'
 import { FORGE_EXPERT_ROOT_DECLARED } from '@dsh-forge/lib-api/plugin-events'
 import { declareBuiltinExpertsRoot } from '../host/index.js'
 import { FORGE_PACKAGE_NAME, resolveWorkerProfile } from '../host/faces.js'
-import type { ForgeDiagEmitFace } from '../host/faces.js'
+import type {
+  ForgeDiagEmitFace,
+  HostEventPayload,
+  HostEventResult,
+} from '../host/faces.js'
 
 const expertsDir = fileURLToPath(new URL('../experts/', import.meta.url))
 
@@ -46,9 +50,10 @@ describe('单装降级门：plugin 层 root 直读（registerRoot 缺席时直�
     const declarations: { dir: string; pluginName: string }[] = []
     declareBuiltinExpertsRoot(
       {
-        emit: (event: string, payload: unknown) => {
+        emit: (event: string, payload: HostEventPayload): HostEventResult => {
           if (event === FORGE_EXPERT_ROOT_DECLARED)
             declarations.push(payload as { dir: string; pluginName: string })
+          return undefined
         },
         on: () => () => {},
       },

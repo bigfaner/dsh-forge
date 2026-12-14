@@ -85,7 +85,7 @@ describe('全量对账（prompt-consolidation f4）：md 正本 / 内联常量 /
   })
 
   it('对账2：每个 md 常量与文件逐字相同（LF 归一，经 md-inline 同构读取器取常量）；常量集与 md 清单一一对应', () => {
-    const constants = promptsModule as unknown as Record<string, unknown>
+    const constants = promptsModule as Record<string, string>
     const covered = new Set<string>()
     for (const file of EXPECTED_MD) {
       const name =
@@ -155,8 +155,16 @@ const GSS_COUNTS_3_2 = {
   incidentDir: 'C:\\rt\\d\\3.2\\_incident\\',
 }
 
-/** 共用入口夹具登记行（与 injection.test.ts 对账夹具同形——takeoverSessions 必填集合字段） */
-function gssRecordOf(overrides: Record<string, unknown>): LoopRecord {
+type GssOverrideValue =
+  | string
+  | number
+  | boolean
+  | null
+  | readonly GssOverrideValue[]
+  | { readonly [K in string]: GssOverrideValue }
+
+/** 共用入口夹具登记行（与 injection.test.ts 对账夹具同形——overrides 为渲染读数鸭子形状） */
+function gssRecordOf(overrides: Record<string, GssOverrideValue>): LoopRecord {
   return {
     source: { slug: GSS_SLUG },
     projectId: 'proj-1',

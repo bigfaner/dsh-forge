@@ -22,6 +22,8 @@ import {
 } from '../../host/notify/templates.js'
 import { localDateTimeLine } from '../../host/notify/skeleton.js'
 import type { ForgeDiagBase } from '../../host/faces.js'
+import type { ForgeLoopNarrationMeta } from '../../host/forge-loop-source.js'
+import type { IncidentInput } from '../../host/notify/incident-log.js'
 
 let home: string | undefined
 
@@ -37,7 +39,7 @@ type RecordedCall = {
   sessionId: string
   text: string
   wakeup?: boolean
-  loop?: unknown
+  loop?: ForgeLoopNarrationMeta
   headline?: string
 }
 
@@ -166,16 +168,28 @@ describe('S4 · 异常径发射机械防线（reason 全文只落盘）', () => 
   const REASON =
     'pnpm 安装失败——完整原因全文\n依赖树冲突明细第二行\n处置历史重试两次'
 
-  function incidentSpy(
-    path: string | undefined,
-  ): IncidentStore & { inputs: unknown[] } {
-    const inputs: unknown[] = []
+  function incidentSpy(path: string | undefined): IncidentStore & {
+    inputs: Array<{
+      readonly projectId?: string
+      readonly sourceSlug: string
+      readonly taskKey: string
+      readonly eventType: string
+      readonly error?: string
+    }>
+  } {
+    const inputs: Array<{
+      readonly projectId?: string
+      readonly sourceSlug: string
+      readonly taskKey: string
+      readonly eventType: string
+      readonly error?: string
+    }> = []
     return {
       inputs,
-      record: vi.fn((input: Parameters<IncidentStore['record']>[0]) => {
+      record: <P>(input: IncidentInput<P>) => {
         inputs.push(input)
         return path
-      }),
+      },
     }
   }
 

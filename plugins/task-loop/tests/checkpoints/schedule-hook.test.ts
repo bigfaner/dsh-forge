@@ -30,6 +30,8 @@ import {
   initForgeScheduleState,
 } from '../../host/schedule/projection.js'
 import type { ForgeScheduleState } from '../../host/schedule/projection.js'
+import type { SessionEvent } from '@deepseek-ai/dsh-session'
+import type { ForgeScheduleEventPayload } from '@dsh-forge/lib-api/dto/forge'
 import { assembleTaskLoopServices } from '../../host/assembly/default-assembly.js'
 import {
   createTasksHarness,
@@ -146,7 +148,7 @@ describe('appendCheckpoint · retro-done 写点通报', () => {
       chainOf: () => {
         throw new Error('seam boom')
       },
-      sessionAnchorOf: () => ({}),
+      sessionAnchorOf: () => ({ id: 'sess-anchor' }),
     })
     const svc = makeService({
       onCheckpointAppended: (row) =>
@@ -213,8 +215,8 @@ interface JudgeHarness {
   judge: (row: { slug: string; projectKey: string }) => void
   diag: ForgeDiagBase[]
   setHandle: (state: ForgeScheduleState | undefined) => void
-  /** 会话 append 记录（type + data——编排事件写入面） */
-  appends: { type: string; data: { action: string; [k: string]: unknown } }[]
+  /** 会话 append 记录（type + data——编排事件写入面，data 判别联合按 action 断言） */
+  appends: { type: string; data: ForgeScheduleEventPayload }[]
   /** 节点收口通知记录（通知缝缺省接记录器；opts.notify === null = 缝缺席） */
   notices: ForgeScheduleNoticeMessage[]
 }
@@ -241,8 +243,9 @@ function makeJudge(
         ? undefined
         : { stateOf: () => state as ForgeScheduleState },
     sessionAnchorOf: () => ({
-      append: (type: string, data: { action: string }) => {
-        appends.push({ type, data })
+      id: 'sess-anchor',
+      append: (type: string, data: SessionEvent['data']) => {
+        appends.push({ type, data: data as ForgeScheduleEventPayload })
       },
     }),
     diag: (p) => diag.push(p),
@@ -285,8 +288,8 @@ describe('createRetroDoneJudge · 链内即写 node-done（不看是否链头）
     const depsWithProbe = {
       chainOf: () => ({ stateOf: () => stateOf(['a', 'b', 'c']) }),
       sessionAnchorOf: () => ({
-        append: (type: string, data: { action: string }) =>
-          hh.appends.push({ type, data }),
+        append: (type: string, data: SessionEvent['data']) =>
+          hh.appends.push({ type, data: data as ForgeScheduleEventPayload }),
       }),
       checkpointsOf: () => ({
         listCheckpoints: async () => {
@@ -391,12 +394,13 @@ describe('createRetroDoneJudge · 链内即写 node-done（不看是否链头）
     const deps: RetroDoneJudgeDeps = {
       chainOf: () => ({ stateOf: () => stateWithDone(['a', 'b', 'c'], []) }),
       sessionAnchorOf: () => ({
-        append: (type: string, data: { action: string }) => {
+        id: 'sess-anchor',
+        append: (type: string, data: SessionEvent['data']) => {
           if (failFirst) {
             failFirst = false
             throw new Error('append boom')
           }
-          appends.push({ type, data })
+          appends.push({ type, data: data as ForgeScheduleEventPayload })
         },
       }),
       diag: (p) => diag.push(p),
@@ -424,10 +428,11 @@ describe('createRetroDoneJudge · 链内即写 node-done（不看是否链头）
         stateOf: () => stateWithDone(['a', 'b', 'c'], ['a', 'b']),
       }),
       sessionAnchorOf: () => ({
-        append: (type: string, data: { action: string }) => {
-          if (data.action === 'stopped')
+        id: 'sess-anchor',
+        append: (type: string, data: SessionEvent['data']) => {
+          if ('action' in data && data.action === 'stopped')
             throw new Error('append stopped failed')
-          appends.push({ type, data })
+          appends.push({ type, data: data as ForgeScheduleEventPayload })
         },
       }),
       diag: (p) => diag.push(p),
@@ -713,7 +718,7 @@ describe('createChainNoticeSender · 经 agents 注册表向链 owner 会话发�
     })
     const msg = message('x')
     expect(() => sender(undefined, msg)).not.toThrow()
-    expect(() => sender({}, msg)).not.toThrow()
+    expect(() => sender({ id: '' }, msg)).not.toThrow()
     registry = { get: () => ({}) as Agent }
     expect(() => sender({ id: 'owner-1' }, msg)).not.toThrow()
     expect(diag).toHaveLength(3)

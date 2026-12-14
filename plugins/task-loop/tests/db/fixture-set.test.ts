@@ -19,11 +19,13 @@ const EXPECTED_CATEGORIES = [
   'submit-generation-gap',
 ] as const
 
+type FixtureCellValue = string | number | boolean | null
+
 interface Fixture {
   category: string
   description: string
   expectation: string
-  oldDb: Record<string, Array<Record<string, unknown>>>
+  oldDb: Record<string, Array<Record<string, FixtureCellValue>>>
 }
 
 function loadFixture(name: string): Fixture {

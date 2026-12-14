@@ -24,6 +24,7 @@ import { agentStubOf } from '../support/assembly-ctx.js'
 import { resetLoopInjectionLog } from '../../host/loop/injection.js'
 import {
   initForgeScheduleState,
+  type ForgeScheduleProjectionDefinition,
   type ForgeScheduleState,
 } from '../../host/schedule/projection.js'
 import type { ForgeScheduleNoticeMessage } from '../../host/schedule/chain.js'
@@ -114,7 +115,7 @@ async function restartHarness(state: ForgeScheduleState): Promise<Harness> {
       },
     },
     sessionProjections: {
-      register: async (_definition: ProjectionSession) => ({
+      register: async (_definition: ForgeScheduleProjectionDefinition) => ({
         stateOf: (s: ProjectionSession): ForgeScheduleState =>
           s === session ? current : initForgeScheduleState(),
       }),

@@ -15,6 +15,7 @@ import {
   isForgeProgressData,
   registerProgressEventVocabulary,
   type SubmitSettleDisplayInput,
+  type SubmitSettleRegistryRecord,
 } from '../../host/progress/index.js'
 import type { AgentLookupFace } from '../../host/faces.js'
 
@@ -30,7 +31,7 @@ const DATA = {
 } as const
 
 function agentWithAppend(
-  append: (type: string, data: unknown) => unknown,
+  append: (type: string, data: ForgeProgressEventData) => void,
 ): AgentLookupFace {
   return { get: () => ({ session: { append } }) as Agent }
 }
@@ -214,7 +215,7 @@ describe('createSubmitSettleDisplay（越径结算显示同步——submitTask �
   const flush = (): Promise<void> =>
     new Promise((resolve) => setTimeout(resolve, 0))
   function harness(overrides?: {
-    activeSource?: unknown
+    activeSource?: SubmitSettleRegistryRecord
     records?: readonly { verb: string; sessionId?: string }[]
     queryThrows?: boolean
   }) {
@@ -274,7 +275,7 @@ describe('createSubmitSettleDisplay（越径结算显示同步——submitTask �
     expect(isForgeProgressData(h.appended[0]!.event)).toBe(true)
   })
   it('门①：任务源有活循环 = 零补发（驱动器自有结算事件——防双发）', async () => {
-    const h = harness({ activeSource: { id: 'loop-1' } })
+    const h = harness({ activeSource: { source: { slug: 'feat-x' } } })
     await h.display(h.input)
     await flush()
     expect(h.appended).toHaveLength(0)

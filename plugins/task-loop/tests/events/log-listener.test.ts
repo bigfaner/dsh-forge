@@ -171,7 +171,7 @@ describe('createForgeLogListener / attachForgeLogListener（唯一写者 + 挂�
     expect(text.endsWith('\n')).toBe(true)
     const lines = text.split('\n').filter((l) => l !== '')
     expect(lines).toHaveLength(2)
-    const first = JSON.parse(lines[0] ?? '') as Record<string, unknown>
+    const first = JSON.parse(lines[0] ?? '') as { slug: string }
     expect(Object.keys(first)).toEqual([
       'ts',
       'sessionId',
@@ -631,7 +631,7 @@ describe('triage 台账行（triage-decided / triage-outcome——logs/{slug}.js
     ])
     // 行 JSON 符合 contracts 契约：信封键序恒 ts/sessionId/slug/type/payload；slug = 归属判定产物（taskKey 前缀）
     for (const line of lines) {
-      const parsed = JSON.parse(line) as Record<string, unknown>
+      const parsed = JSON.parse(line) as { slug: string }
       expect(Object.keys(parsed)).toEqual([
         'ts',
         'sessionId',

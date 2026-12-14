@@ -60,7 +60,7 @@ describe('task-loop 共库分域版本线（bug e62f3458）', () => {
     try {
       // 六表在场（域前缀分表——与异域互不越界）
       const tables = domain.db
-        .prepare<unknown[], { name: string }>(
+        .prepare<[], { name: string }>(
           `SELECT name FROM sqlite_master WHERE type='table' ORDER BY name`,
         )
         .all()
@@ -69,7 +69,7 @@ describe('task-loop 共库分域版本线（bug e62f3458）', () => {
       // 本域版本行入线，异域行原样保留（锚域不锚全局表集合）
       const rows = domain.db
         .prepare<
-          unknown[],
+          [],
           { domain: string; version: number }
         >(`SELECT domain, version FROM schema_meta ORDER BY domain, version`)
         .all()
@@ -89,7 +89,7 @@ describe('task-loop 共库分域版本线（bug e62f3458）', () => {
     const again = openDomainDb('.', { file })
     const rows = again.db
       .prepare<
-        unknown[],
+        [],
         { domain: string; version: number }
       >(`SELECT domain, version FROM schema_meta WHERE domain != '' ORDER BY version`)
       .all()
@@ -109,7 +109,7 @@ describe('task-loop 共库分域版本线（bug e62f3458）', () => {
     try {
       const rows = domain.db
         .prepare<
-          unknown[],
+          [],
           { version: number }
         >(`SELECT version FROM schema_meta ORDER BY version`)
         .all()

@@ -172,7 +172,7 @@ function harnessDeps(
 }
 
 const INPUT = (slug: string) => ({
-  session: {},
+  session: { id: 's-1' },
   sessionId: 's-1',
   projectKey: 'pk',
   slug,
