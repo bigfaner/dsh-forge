@@ -17,6 +17,7 @@ import { createLoopRegistry } from '../../host/loop/registry.js'
 import type { LoopRecord } from '../../host/loop/registry.js'
 import type { LoopEscalation } from '../../host/loop/driver-face.js'
 import type { TaskSnapshot } from '../../host/domain/tasks/types.js'
+import type { AwaitingEndView } from '../../host/loop/injection.js'
 import {
   detectResidualPlaceholder,
   renderInjection,
@@ -93,9 +94,10 @@ function inFlightOf(): NonNullable<LoopRecord['inFlight']> {
   }
 }
 
-/** 建活登记行（takeoverSessions 必填——registry 同形；结构契约测试只读投影） */
+/** 建活登记行（loopEnd/halt = awaitingEndOf 读影同形——生产经 markLoopEnd/haltLoop 写点写入） */
 function recordOf(
-  overrides: Partial<LoopRecord> & { id: string; ownerSessionId: string },
+  overrides: Partial<LoopRecord> &
+    AwaitingEndView & { id: string; ownerSessionId: string },
 ): LoopRecord {
   return {
     source: { slug: SLUG },
@@ -217,7 +219,7 @@ function allInjectedTexts(): readonly {
           id: 'loop-1',
           ownerSessionId: 'sess-a1',
           loopEnd: 'timeout',
-        } as unknown as LoopRecord),
+        }),
         'awaiting',
         extrasFull,
       ),
@@ -230,7 +232,7 @@ function allInjectedTexts(): readonly {
           ownerSessionId: 'sess-a1',
           loopEnd: 'halted',
           halt: { failures: 3, error: 'spawn failed: exit 1' },
-        } as unknown as LoopRecord),
+        }),
         'awaiting',
       ),
     },
@@ -242,7 +244,7 @@ function allInjectedTexts(): readonly {
           ownerSessionId: 'sess-a1',
           loopEnd: 'finished-all',
           runtimeDir: RUNTIME_DIR,
-        } as unknown as LoopRecord),
+        }),
         'awaiting',
       ),
     },
@@ -493,7 +495,7 @@ function renderS4Awaiting(
       ownerSessionId: 'sess-s4',
       loopEnd: 'finished-all',
       runtimeDir: RUNTIME_DIR,
-    } as unknown as LoopRecord),
+    }),
     'awaiting',
     experts === undefined ? {} : { experts },
   )

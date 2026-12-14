@@ -10,6 +10,7 @@ import type {
   ForgeSettingsService,
 } from '@dsh-forge/lib-api/dto/forge'
 import type { TasksService } from '../../host/domain/tasks/service.js'
+import type { DispatchSpawnedResult } from '../../host/dispatch-core/index.js'
 import type { QueryTaskResult } from '../../host/domain/tasks/query.js'
 import type {
   TaskRecordEntry,
@@ -94,6 +95,24 @@ function queryOf(): QueryTaskResult {
 
 const TRIAGE_PARENT_AGENT = agentStubOf({ id: 'owner-root' })
 
+function blockedSettlement(): DispatchSpawnedResult {
+  return {
+    kind: 'spawned',
+    outcome: 'blocked',
+    taskRef: { slug: 'feat-x', localId: '3.2' },
+    title: '装配桩',
+    type: 'coding-fix',
+    digest: 'digestabc123',
+    pool: {
+      pending: 2,
+      inProgress: 0,
+      blocked: 1,
+      unmetPending: 1,
+      gatedPending: 0,
+    },
+  }
+}
+
 function triageInput(over: Partial<LoopTriageInput> = {}): LoopTriageInput {
   return {
     projectId: 'p-1',
@@ -103,7 +122,7 @@ function triageInput(over: Partial<LoopTriageInput> = {}): LoopTriageInput {
     signal: new AbortController().signal,
     task: snapshot(),
     reason: 'pnpm 安装失败，编译环境缺失',
-    settlement: { kind: 'spawned', outcome: 'blocked' },
+    settlement: blockedSettlement(),
     ...over,
   }
 }
@@ -111,21 +130,24 @@ function triageInput(over: Partial<LoopTriageInput> = {}): LoopTriageInput {
 interface Built {
   hookDeps: TriageHookDeps
   requests: SpawnWorkerRequest[]
-  tasksCalls: { stats: unknown[]; query: unknown[] }
+  tasksCalls: {
+    stats: Parameters<TasksService['taskStats']>[0][]
+    query: Parameters<TasksService['queryTask']>[0][]
+  }
   disposeCount(): number
   resolve(output: string): void
-  reject(cause: unknown): void
+  reject(cause: Error): void
 }
 
 function build(over: Partial<TriageHookDeps> = {}): Built {
   const requests: SpawnWorkerRequest[] = []
-  const tasksCalls: { stats: unknown[]; query: unknown[] } = {
+  const tasksCalls: Built['tasksCalls'] = {
     stats: [],
     query: [],
   }
   let disposed = 0
   let settle!: (r: { stopReason: string; output: string }) => void
-  let fail!: (cause: unknown) => void
+  let fail!: (cause: Error) => void
   const result = new Promise<{ stopReason: string; output: string }>(
     (res, rej) => {
       settle = res
@@ -139,16 +161,16 @@ function build(over: Partial<TriageHookDeps> = {}): Built {
       disposed += 1
     },
   }
-  const tasks = {
-    taskStats: async (input: unknown) => {
+  const tasks: Pick<TasksService, 'taskStats' | 'queryTask'> = {
+    taskStats: async (input) => {
       tasksCalls.stats.push(input)
       return statsOf()
     },
-    queryTask: async (input: unknown) => {
+    queryTask: async (input) => {
       tasksCalls.query.push(input)
       return queryOf()
     },
-  } as unknown as TasksService
+  }
   const hookDeps: TriageHookDeps = {
     tasks,
     spawn: async (req) => {
@@ -387,7 +409,7 @@ describe('persona 档案合成（专家取用缝——缺档 fail-loud 同 worke
     const built = build({
       settings: {
         get: async () => ({ experts: { mapping: { triage: 'my-triage' } } }),
-      } as unknown as Pick<ForgeSettingsService, 'get'>,
+      } as Pick<ForgeSettingsService, 'get'>,
       resolveExpertProfile: async (key) => {
         seenKeys.push(key ?? '<missing>')
         return PROFILE
@@ -730,7 +752,7 @@ describe('两信号注入（blocked 归类 + recurrence 候选列表——<signa
           ...queryOf(),
           records: recordsWithClassification,
         }),
-      } as unknown as TasksService,
+      },
       findRecurrenceCandidates: async () => [
         {
           bugId: 'bug-b1',

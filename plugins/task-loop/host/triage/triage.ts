@@ -181,8 +181,7 @@ function classificationOf(
   return undefined
 }
 
-/** 台账 recurrence 链信号现查（只读 face——缺席 = info 留痕降级；读故障 = warn 留痕降级，
- *  两径均信号退化 fail-soft，不阻处置主链——loop-recurrence-hardening §2.2.1） */
+/** 台账 recurrence 链信号现查（缺席/读故障 = 信号退化 fail-soft——loop-recurrence-hardening §2.2.1）。 */
 async function recurrenceSignalOf(
   deps: TriageHookDeps,
   input: LoopTriageInput,

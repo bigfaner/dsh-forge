@@ -68,7 +68,6 @@ function recordLine(entry: TaskRecordEntry): string {
   return `- [${entry.verb}] → ${to}${flat === '' ? '' : ` — ${flat}`}`
 }
 
-/** 只读台账工具面指引（静态节——何时查/查什么/结论指针化/聚合判据 SOP） */
 const LEDGER_TOOLS_LINES = [
   '<ledger-tools>',
   '你可使用三个只读台账工具辅助研判（仅此三工具；缺陷写面与任务写面对你结构性不可达）：',
@@ -86,7 +85,6 @@ const LEDGER_TOOLS_LINES = [
   '</ledger-tools>',
 ]
 
-/** 两信号节（blocked 归类 + 台账 recurrence 链——结构化事实；任一缺席 = 该信号行省略） */
 function signalLines(signals: TriageSignals): readonly string[] {
   return [
     '<signals>',
@@ -111,7 +109,6 @@ function signalLines(signals: TriageSignals): readonly string[] {
   ]
 }
 
-/** 决策规则（封闭四动作枚举 + 防盲试条款——静态节） */
 const DECISION_RULES_LINES = [
   '决策规则（四选一，封闭枚举，无第五种）：',
   '1. "add-fix" —— 阻塞可由一个修复任务解决（依赖安装、脚本修正、配置修补、测试修复等）。提供：',
@@ -142,7 +139,6 @@ const DECISION_RULES_LINES = [
   '不要用 add-fix 盲试——盲试的单点修复是家族复发链的成因本身。',
 ]
 
-/** 输出契约（严格——唯一一行 JSON，封闭四动作样例） */
 const OUTPUT_CONTRACT_LINES = [
   '输出契约（严格）：分析结束后，输出唯一一行 JSON（不带代码围栏、其后不得有任何文字）：',
   '{"action":"add-fix","title":"...","taskDesc":"...","acceptanceCriteria":["判据 1","判据 2"],"note":"..."}',

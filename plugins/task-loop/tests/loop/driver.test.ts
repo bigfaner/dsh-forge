@@ -17,6 +17,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BugCard } from '@dsh-forge/lib-api/dto/bugs'
 import type {
+  BugRecurrenceCandidate,
   ForgePluginEvent,
   TriageDecidedPayload,
   TriageOutcomePayload,
@@ -28,7 +29,11 @@ import type {
   ClaimTaskInput,
   ClaimTaskResult,
 } from '../../host/domain/tasks/claim.js'
-import type { ListTasksQuery, TaskStats } from '../../host/domain/tasks/list.js'
+import type {
+  ListTasksQuery,
+  TaskStats,
+  TaskStatsQuery,
+} from '../../host/domain/tasks/list.js'
 import type { QueryTaskResult } from '../../host/domain/tasks/query.js'
 import type { TasksService } from '../../host/domain/tasks/service.js'
 import type {
@@ -60,6 +65,7 @@ import type {
   LoopDriver,
   LoopDriverDeps,
   LoopEscalation,
+  LoopTerminalEnd,
   LoopTriageDecision,
   LoopTriageDecisionResult,
   LoopTriageHook,
@@ -70,6 +76,7 @@ import {
   GUIDANCE_BLOCK_HEADER,
   createNarrator,
 } from '../../host/notify/index.js'
+import type { LoopStopResult } from '../../host/loop/index.js'
 import type {
   IncidentStore,
   NarrationChannel,
@@ -98,6 +105,10 @@ import type {
   SpawnWorkerRequest,
 } from '../../host/dispatch-core/index.js'
 import type { CommitLandingVerifier } from '../../host/dispatch-core/index.js'
+import type { WaveSnapshot } from '../../host/dispatch-core/settle.js'
+import type { NarratorLoopRecordFace } from '../../host/notify/narrator.js'
+import type { ReconcileInterruptedInput } from '../../host/domain/tasks/reconcile.js'
+import type { IncidentInput } from '../../host/notify/index.js'
 
 // ─────────────────────────── 夹具 ───────────────────────────
 
@@ -105,12 +116,30 @@ const OWNER = 'owner-session-1'
 const PROJECT = 'p-1'
 const SOURCE = { slug: 'feat-x' } as const
 
+interface RecordedIncident {
+  readonly projectId?: string
+  readonly sourceSlug: string
+  readonly taskKey: string
+  readonly eventType: string
+  readonly error?: string
+}
+
+function recordedIncidentOf<P>(input: IncidentInput<P>): RecordedIncident {
+  return {
+    projectId: input.projectId,
+    sourceSlug: input.sourceSlug,
+    taskKey: input.taskKey,
+    eventType: input.eventType,
+    error: input.error,
+  }
+}
+
 /**
  * narrator 指引读缝替身（task-loop-status-off-system-prompt 2.5——与生产 tool-family 装配
  * 同形：绑共用渲染入口 renderLoopGuidance，发送时点按登记与相位现查，不按登记册反查）。
  */
 function testGuidanceOf(
-  record: object,
+  record: NarratorLoopRecordFace,
   phase: 'suspended' | 'awaiting',
 ): string {
   return renderLoopGuidance(record as LoopRecord, phase)
@@ -197,6 +226,8 @@ function parkedSpawn(_n: number): Promise<SpawnWorkerHandle> {
     dispose: async () => {},
   })
 }
+
+const parkedSpawnWorker: SpawnWorker = (_request) => parkedSpawn(1)
 
 function claimed(
   localId = '2.5',
@@ -309,14 +340,14 @@ function trackedSpawn(): {
 function tasksHarness(options?: { addTaskFailures?: number }) {
   let addFails = options?.addTaskFailures ?? 0
   const claimInputs: ClaimTaskInput[] = []
-  const statsInputs: unknown[] = []
+  const statsInputs: TaskStatsQuery[] = []
   const listInputs: ListTasksQuery[] = []
   const addTaskInputs: AddTaskInput[] = []
   const transitions: TransitionTaskInput[] = []
   let claimQueue: Array<ClaimTaskResult | Error> = [claimed()]
   let statsQueue: TaskStats[] = [statsOf({ pending: 1 })]
   let queryQueue: QueryTaskResult[] = [queryOf('completed')]
-  const reconcileInputs: unknown[] = []
+  const reconcileInputs: ReconcileInterruptedInput[] = []
   let reconcileQueue: Array<{
     reconciled: Array<{ slug: string; localId: string }>
   }> = [{ reconciled: [] }]
@@ -335,115 +366,119 @@ function tasksHarness(options?: { addTaskFailures?: number }) {
   const manualSuspended = new Set<string>()
   const shift = <T>(queue: T[]): T =>
     queue.length > 1 ? (queue.shift() as T) : (queue[0] as T)
-  const tasks = {
-    claimTask: async (input: ClaimTaskInput) => {
-      claimInputs.push(input)
-      // 状态推进模拟：adopt 领取将任务移出 interrupted 集（真实 claimTask 置 in_progress）
-      if (input.adopt !== undefined) {
-        lists.interrupted = lists.interrupted.filter(
-          (c) =>
-            !(
-              c.slug === input.adopt?.slug && c.localId === input.adopt?.localId
-            ),
-        )
-      }
-      // FAIL-2 径②：claim 阶段 fail-loud（队列首项为 Error 时抛出——档案缺失等 claim 链异常）
-      if (claimQueue[0] instanceof Error) throw claimQueue.shift()
-      return shift(claimQueue)
+  const tasks: TasksService = Object.assign(
+    Object.create(null) as TasksService,
+    {
+      claimTask: async (input: ClaimTaskInput) => {
+        claimInputs.push(input)
+        // 状态推进模拟：adopt 领取将任务移出 interrupted 集（真实 claimTask 置 in_progress）
+        if (input.adopt !== undefined) {
+          lists.interrupted = lists.interrupted.filter(
+            (c) =>
+              !(
+                c.slug === input.adopt?.slug &&
+                c.localId === input.adopt?.localId
+              ),
+          )
+        }
+        // FAIL-2 径②：claim 阶段 fail-loud（队列首项为 Error 时抛出——档案缺失等 claim 链异常）
+        if (claimQueue[0] instanceof Error) throw claimQueue.shift()
+        return shift(claimQueue)
+      },
+      taskStats: async (input: TaskStatsQuery) => {
+        statsInputs.push(input)
+        return shift(statsQueue)
+      },
+      listTasks: async (q: ListTasksQuery) => {
+        listInputs.push(q)
+        const bucket = q.statusFilter?.[0]
+        if (bucket === 'interrupted') return lists.interrupted
+        if (bucket === 'in_progress') return lists.in_progress
+        if (bucket === 'blocked') return lists.blocked
+        if (bucket === 'suspended') {
+          return q.latestClaimLoopSourced === true
+            ? lists.suspended.filter((c) => !manualSuspended.has(c.localId))
+            : lists.suspended
+        }
+        return lists.created
+      },
+      // 链清单读面桩（bug a587123e 收口后 driver 消费 core readUnsettledChain 动词）：
+      // created 桶同判据投影（fix-/disc- 排除 + 非终态——类型维度随阶段门退役，
+      // task-loop-expert-carried-tasks Goal #3）——T5 夹具语义镜像
+      readUnsettledChain: async () => ({
+        unsettled: lists.created
+          .filter(
+            (c) =>
+              !c.localId.startsWith('fix-') && !c.localId.startsWith('disc-'),
+          )
+          .filter(
+            (c) => c.taskStatus !== 'completed' && c.taskStatus !== 'skipped',
+          )
+          .map((c) => ({
+            slug: c.slug,
+            localId: c.localId,
+            taskStatus: c.taskStatus,
+          })),
+      }),
+      queryTask: async () => {
+        const q = shift(queryQueue)
+        // 结算行读缝数据源镜像（v1 列面——settlements.lastByTask 消费）：query 快照 records
+        // 的末条 submit 行投影 LastSettlementView（与生产 settlement-repo listByTask 末条同源语义）
+        if (q !== undefined && q.task !== undefined)
+          seenQueries.set(q.task.taskId, q)
+        return q
+      },
+      // 1.16 批量结算读面桩（wave 快照数据源——completed created 桶投影，commit/债计数零值）
+      taskSettlements: async () =>
+        lists.created
+          .filter((c) => c.taskStatus === 'completed')
+          .map((c) => ({
+            slug: c.slug,
+            localId: c.localId,
+            taskType: c.taskType,
+            fixDerived: c.sourceTask !== undefined,
+            commitHashes: ['abc1234'], // 同 queryOf('completed') 结算记录 commit——快照口径数据源同值
+            evidenceDebtCount: 0,
+          })),
+      addTask: async (input: AddTaskInput) => {
+        if (addFails > 0) {
+          addFails -= 1
+          throw new Error('add task failed')
+        }
+        addTaskInputs.push(input)
+        // 真实语义镜像：派生任务入池（pending）——在场判定（hasOpen 同构）可观察，防重派误判
+        lists.created.push({
+          taskId: 'fix-uuid',
+          slug: input.slug,
+          localId: 'fix-2',
+          title: input.title,
+          taskType: input.type ?? 'coding-fix',
+          taskStatus: 'pending',
+          prerequisites: [],
+          sessionCount: 0,
+          containerSlug: input.slug,
+        })
+        return {
+          taskId: 'fix-uuid',
+          slug: input.slug,
+          localId: 'fix-2',
+          reused: false,
+        }
+      },
+      transitionTask: async (input: TransitionTaskInput) => {
+        transitions.push(input)
+        return snapshot({ taskStatus: input.toStatus })
+      },
+      submitTask: async () => {
+        throw new Error('loop must never submit (workers settle themselves)')
+      },
+      reconcileInterrupted: async (input: ReconcileInterruptedInput) => {
+        // bug 6d98a275 启动对账记录（原桩抛错——「只归装配」假设已被 scoped 径推翻）
+        reconcileInputs.push(input)
+        return shift(reconcileQueue)
+      },
     },
-    taskStats: async (input: unknown) => {
-      statsInputs.push(input)
-      return shift(statsQueue)
-    },
-    listTasks: async (q: ListTasksQuery) => {
-      listInputs.push(q)
-      const bucket = q.statusFilter?.[0]
-      if (bucket === 'interrupted') return lists.interrupted
-      if (bucket === 'in_progress') return lists.in_progress
-      if (bucket === 'blocked') return lists.blocked
-      if (bucket === 'suspended') {
-        return q.latestClaimLoopSourced === true
-          ? lists.suspended.filter((c) => !manualSuspended.has(c.localId))
-          : lists.suspended
-      }
-      return lists.created
-    },
-    // 链清单读面桩（bug a587123e 收口后 driver 消费 core readUnsettledChain 动词）：
-    // created 桶同判据投影（fix-/disc- 排除 + 非终态——类型维度随阶段门退役，
-    // task-loop-expert-carried-tasks Goal #3）——T5 夹具语义镜像
-    readUnsettledChain: async () => ({
-      unsettled: lists.created
-        .filter(
-          (c) =>
-            !c.localId.startsWith('fix-') && !c.localId.startsWith('disc-'),
-        )
-        .filter(
-          (c) => c.taskStatus !== 'completed' && c.taskStatus !== 'skipped',
-        )
-        .map((c) => ({
-          slug: c.slug,
-          localId: c.localId,
-          taskStatus: c.taskStatus,
-        })),
-    }),
-    queryTask: async () => {
-      const q = shift(queryQueue)
-      // 结算行读缝数据源镜像（v1 列面——settlements.lastByTask 消费）：query 快照 records
-      // 的末条 submit 行投影 LastSettlementView（与生产 settlement-repo listByTask 末条同源语义）
-      if (q !== undefined && q.task !== undefined)
-        seenQueries.set(q.task.taskId, q)
-      return q
-    },
-    // 1.16 批量结算读面桩（wave 快照数据源——completed created 桶投影，commit/债计数零值）
-    taskSettlements: async () =>
-      lists.created
-        .filter((c) => c.taskStatus === 'completed')
-        .map((c) => ({
-          slug: c.slug,
-          localId: c.localId,
-          taskType: c.taskType,
-          fixDerived: c.sourceTask !== undefined,
-          commitHashes: ['abc1234'], // 同 queryOf('completed') 结算记录 commit——快照口径数据源同值
-          evidenceDebtCount: 0,
-        })),
-    addTask: async (input: AddTaskInput) => {
-      if (addFails > 0) {
-        addFails -= 1
-        throw new Error('add task failed')
-      }
-      addTaskInputs.push(input)
-      // 真实语义镜像：派生任务入池（pending）——在场判定（hasOpen 同构）可观察，防重派误判
-      lists.created.push({
-        taskId: 'fix-uuid',
-        slug: input.slug,
-        localId: 'fix-2',
-        title: input.title,
-        taskType: input.type ?? 'coding-fix',
-        taskStatus: 'pending',
-        prerequisites: [],
-        sessionCount: 0,
-        containerSlug: input.slug,
-      })
-      return {
-        taskId: 'fix-uuid',
-        slug: input.slug,
-        localId: 'fix-2',
-        reused: false,
-      }
-    },
-    transitionTask: async (input: TransitionTaskInput) => {
-      transitions.push(input)
-      return snapshot({ taskStatus: input.toStatus })
-    },
-    submitTask: async () => {
-      throw new Error('loop must never submit (workers settle themselves)')
-    },
-    reconcileInterrupted: async (input: unknown) => {
-      // bug 6d98a275 启动对账记录（原桩抛错——「只归装配」假设已被 scoped 径推翻）
-      reconcileInputs.push(input)
-      return shift(reconcileQueue)
-    },
-  } as unknown as TasksService
+  )
   // 结算行读缝桩（v1 列面适配——settleWorkerRun 的 submit 载荷源 = settlements.lastByTask；
   // 数据从 query 快照 records 投影，与生产 settlement-repo 末条投影同构）
   const seenQueries = new Map<string, QueryTaskResult>()
@@ -570,7 +605,7 @@ interface Built {
     containerSlug: string
     mark: string
     baseCommitHash: string
-    snapshots: unknown
+    snapshots: WaveSnapshot
     appended: boolean
   }>
   /** AC 1.9 守卫读面：appendCheckpoint 调用录制（retro-done 行直写路径观察） */
@@ -579,7 +614,7 @@ interface Built {
     containerSlug: string
     mark: string
     baseCommitHash: string
-    snapshots: unknown
+    snapshots: WaveSnapshot
   }>
   /** 登记表（终态转等待处理用例——双册读数断言消费） */
   registry: ReturnType<typeof createLoopRegistry>
@@ -659,7 +694,9 @@ function build(
         readonly localId: string
         readonly sourceTaskId: string | undefined
       },
-    ) => Promise<unknown[]> | unknown[]
+    ) =>
+      | Promise<readonly BugRecurrenceCandidate[]>
+      | readonly BugRecurrenceCandidate[]
     /** T3「待建模」解除判据：卷宗建模报告在场桩 */
     modelingReportPresent?: (input: {
       readonly projectId: string
@@ -722,7 +759,7 @@ function build(
     containerSlug: string
     mark: string
     baseCommitHash: string
-    snapshots: unknown
+    snapshots: WaveSnapshot
     appended: boolean
   }> = []
   const cpAppends: Array<{
@@ -730,20 +767,20 @@ function build(
     containerSlug: string
     mark: string
     baseCommitHash: string
-    snapshots: unknown
+    snapshots: WaveSnapshot
   }> = []
   const cpRows = [...(options.checkpointRows ?? [])]
   let ensureFails = options.ensureFailures ?? 0
   const checkpoints =
     options.checkpointRows === undefined
       ? undefined
-      : ({
+      : Object.assign(Object.create(null) as LoopCheckpointsFace, {
           ensureCheckpoint: async (input: {
             projectKey: string
             containerSlug: string
             mark: string
             baseCommitHash: string
-            snapshots: unknown
+            snapshots: WaveSnapshot
           }) => {
             if (ensureFails > 0) {
               ensureFails -= 1
@@ -770,7 +807,7 @@ function build(
             containerSlug: string
             mark: string
             baseCommitHash: string
-            snapshots: unknown
+            snapshots: WaveSnapshot
           }) => {
             cpAppends.push({ ...input })
             return {}
@@ -779,7 +816,7 @@ function build(
             cpRows.filter(
               (r) => q.marks === undefined || q.marks.includes(r.mark),
             ),
-        } as unknown as LoopCheckpointsFace | undefined)
+        })
   // 1.17 进度事件录制（'forge/progress' append 形状——形状/序断言消费）
   const progressCalls: ForgeProgressEventData[] = []
   const registry = createLoopRegistry()
@@ -957,6 +994,7 @@ async function untilSuspended(
 
 describe('runRound 全链（领取→领取通知→spawn→结算→结果通知→判定→续派）', () => {
   it('两轮流转 + settled 收口：claim 携带 loopSourced/主会话 id/source；叙述四连（①④⑥⑯）；事件三连+no-ready-task；串行 maxLive=1', async () => {
+    const parentStub = agentStubOf({ id: 'parent' })
     const built = build({
       claim: [claimed(), NO_TASK],
       stats: [
@@ -970,7 +1008,7 @@ describe('runRound 全链（领取→领取通知→spawn→结算→结果通�
     const start = await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: agentStubOf({ id: 'parent' }),
+      parent: parentStub,
     })
     expect(start).toEqual({ ok: true, loopId: expect.any(String) })
     await untilSettled(built.driver)
@@ -997,7 +1035,7 @@ describe('runRound 全链（领取→领取通知→spawn→结算→结果通�
     expect(built.spawn.requests[0]).toMatchObject({
       prompt: 'PERSONA + <task-context>',
       label: 'feat-x/2.5 · Implement the thing',
-      parent: agentStubOf({ id: 'parent' }),
+      parent: parentStub,
     })
     // 消息面单径（loop-message-consolidation）：①④⑥ notice 退出——仅 ⑯ 结算单点（settle·wakeup=true）
     expect(built.calls.map((c) => c.method)).toEqual(['settle'])
@@ -2373,7 +2411,7 @@ describe('blocked 结算分支（图 C）', () => {
   })
 
   it('FAIL-2 径②（兜底）：claim fail-loud 且任务身份不可得 → incident 落盘 + 挂起问询（不异常终局）', async () => {
-    const incidents: Array<{ eventType: string; error: string }> = []
+    const incidents: Array<{ eventType: string; error?: string }> = []
     const built = build({
       claim: [
         new Error('claim exploded without task identity'),
@@ -2386,11 +2424,11 @@ describe('blocked 结算分支（图 C）', () => {
       ],
       query: [queryOf('completed')],
       incidents: {
-        record: (input: { eventType: string; error: string }) => {
+        record: <P>(input: IncidentInput<P>) => {
           incidents.push({ eventType: input.eventType, error: input.error })
           return undefined
         },
-      } as unknown as IncidentStore,
+      } as IncidentStore,
     })
     await built.driver.start({
       source: SOURCE,
@@ -2401,7 +2439,8 @@ describe('blocked 结算分支（图 C）', () => {
     expect(
       incidents.some(
         (i) =>
-          i.eventType === 'claim-failed' && i.error.includes('claim exploded'),
+          i.eventType === 'claim-failed' &&
+          (i.error ?? '').includes('claim exploded'),
       ),
     ).toBe(true)
     expect(suspended.escalation).toMatchObject({
@@ -3045,7 +3084,7 @@ describe('装配接线收口（SC4 端到端——真实 createTriageHook 注册
   })
 
   it('blocked 族落盘委派携带 projectId（解析缝载体——事件仓按项目解析容器目录）', async () => {
-    const incidentInputs: unknown[] = []
+    const incidentInputs: RecordedIncident[] = []
     const built = build({
       claim: [claimed('2.5'), NO_TASK],
       stats: [
@@ -3057,8 +3096,8 @@ describe('装配接线收口（SC4 端到端——真实 createTriageHook 注册
       ],
       query: [queryOf('blocked')],
       incidents: {
-        record: (input) => {
-          incidentInputs.push(input)
+        record: <P>(input: IncidentInput<P>) => {
+          incidentInputs.push(recordedIncidentOf(input))
           return 'D:\\forge-tasks\\logs\\feat-x\\2.5\\001-blocked'
         },
       },
@@ -3562,11 +3601,22 @@ describe('回合终止原因路由（d5c4a1fa + f7843d54 候选 c 挂起径）',
 // ─────────────────────────── 静默挂起径补录（⑱-㉑——唤醒 + forge/progress suspend 事件） ───────────────────────────
 
 describe('静默挂起径补录（⑱-㉑——send(nextStep, true) 唤醒 + forge/progress suspend 事件）', () => {
+  interface RecordedIncident {
+    readonly projectId?: string
+    readonly sourceSlug: string
+    readonly taskKey: string
+    readonly eventType: string
+    readonly error?: string
+  }
+
   /** incident 仓记录桩（落盘委派观察——路径注入供唤醒消息指向断言） */
-  function incidentStub(inputs: unknown[], path: string): IncidentStore {
+  function incidentStub(
+    inputs: RecordedIncident[],
+    path: string,
+  ): IncidentStore {
     return {
-      record: (input) => {
-        inputs.push(input)
+      record: <P>(input: IncidentInput<P>) => {
+        inputs.push(recordedIncidentOf(input))
         return path
       },
     }
@@ -3600,7 +3650,7 @@ describe('静默挂起径补录（⑱-㉑——send(nextStep, true) 唤醒 + for
   }
 
   it('⑱ spawn-rate-limited：唤醒 + progress suspend（suspend/spawn-rate-limited）+ incident 落盘', async () => {
-    const incidentInputs: unknown[] = []
+    const incidentInputs: RecordedIncident[] = []
     const built = build({
       claim: [claimed()],
       stats: [
@@ -3646,7 +3696,7 @@ describe('静默挂起径补录（⑱-㉑——send(nextStep, true) 唤醒 + for
   })
 
   it('⑲ worker-rate-limited：唤醒 + progress suspend（suspend/worker-rate-limited）+ incident 落盘', async () => {
-    const incidentInputs: unknown[] = []
+    const incidentInputs: RecordedIncident[] = []
     const built = build({
       claim: [claimed()],
       stats: [
@@ -3695,7 +3745,7 @@ describe('静默挂起径补录（⑱-㉑——send(nextStep, true) 唤醒 + for
   })
 
   it('⑳ worker-abort-over-limit：唤醒 + progress suspend（suspend/abort-over-limit）+ incident 落盘', async () => {
-    const incidentInputs: unknown[] = []
+    const incidentInputs: RecordedIncident[] = []
     const built = build({
       claim: [claimed(), claimed(), claimed(), claimed()],
       stats: [
@@ -3747,7 +3797,7 @@ describe('静默挂起径补录（⑱-㉑——send(nextStep, true) 唤醒 + for
   })
 
   it('㉑ settle-landing-rejected：唤醒 + progress suspend（suspend/landing-rejected）+ incident 落盘', async () => {
-    const incidentInputs: unknown[] = []
+    const incidentInputs: RecordedIncident[] = []
     const badLanding: CommitLandingVerifier = async () => ({
       ok: false,
       branch: 'feat-x',
@@ -4197,7 +4247,7 @@ describe('循环生命周期（⑧——供 S2 指令层调用）', () => {
   })
 
   it('停止竞态（领取进度读窗被叫停）：stop 面接管真化——循环醒来让渡，零 spawn 零续领', async () => {
-    let stopPromise: Promise<unknown> | undefined
+    let stopPromise: Promise<LoopStopResult> | undefined
     const h = tasksHarness()
     h.setClaim([claimed()])
     h.setQuery([queryOf('in_progress')])
@@ -4215,8 +4265,10 @@ describe('循环生命周期（⑧——供 S2 指令层调用）', () => {
     // 竞态注入点改缝（loop-message-consolidation——claim 通知退出后）：领取进度事件的 stats
     // 读窗内敲 stop（此时 in-flight 已登记、spawn 未发生——原 claim 通知 await 窗同语义）
     const rawStats = h.tasks.taskStats.bind(h.tasks)
-    ;(h.tasks as { taskStats: unknown }).taskStats = async (input: unknown) => {
-      const result = await rawStats(input as Parameters<typeof rawStats>[0])
+    ;(h.tasks as { taskStats: typeof rawStats }).taskStats = async (
+      input: TaskStatsQuery,
+    ) => {
+      const result = await rawStats(input)
       if (stopPromise === undefined && h.statsInputs.length >= 2)
         stopPromise = driver.stop({ ownerSessionId: OWNER })
       return result
@@ -5406,13 +5458,13 @@ describe('改进 6 triage 错误处理信息闭环（回灌/分流/缓存重放/
       claim: [claimed('2.5'), claimed('2.5')],
       stats: BASE_STATS,
       query: [queryOfBlocked()],
-      // 升级前缓存的无 AC 决策：缓存绕过决策解析直达 addTask——acceptanceCriteria 字段缺席
+      // 升级前缓存的无 AC 决策：缓存绕过决策解析直达 addTask（故意承载违反解析契约的陈旧形态）
       triage: async () =>
-        ({
+        Object.assign(Object.create(null) as LoopTriageDecisionResult, {
           action: 'add-fix',
           title: 'Fix: flaky selector',
           note: '修选择器等待',
-        }) as unknown as LoopTriageDecisionResult,
+        }),
     })
     blockedScript(built)
     built.h.tasks.addTask = async (input: AddTaskInput) => {
@@ -5804,7 +5856,7 @@ function driverWithRegistry(
   const driver = createLoopDriver({
     projectId: PROJECT,
     tasks: h.tasks,
-    spawn: parkedSpawn as unknown as SpawnWorker,
+    spawn: parkedSpawnWorker,
     narrator,
     registry,
     delays: { backoffBaseMs: 1, patiencePauseMs: 1 },
@@ -6722,13 +6774,13 @@ describe('异常挂起径唤醒去重与处置入口（bug 33728995 ①②）', 
   }
 
   it('同实例同事件重复挂起恰一张唤醒卡（实例级去重）；唤醒消息含处置入口行（挂起径凭 slug dispatchTask 认领）', async () => {
-    const incidentInputs: unknown[] = []
+    const incidentInputs: RecordedIncident[] = []
     const built = build({
       claim: [claimed(), claimed(), claimed(), claimed(), claimed(), claimed()],
       stats: Array.from({ length: 8 }, () => statsOf({ in_progress: 1 })),
       incidents: {
-        record: (input) => {
-          incidentInputs.push(input)
+        record: <P>(input: IncidentInput<P>) => {
+          incidentInputs.push(recordedIncidentOf(input))
           return 'D:\\forge-tasks\\logs\\feat-x\\2.5\\001-abort-over-limit'
         },
       },
@@ -7407,7 +7459,12 @@ describe('T3 同缝拦截（claim 被拒 → 转 escalation 分支）', () => {
 
 describe('异常停链接线（forge-schedule-command §6——onLoopAbnormalEnd 注入消费）', () => {
   it('超时结束（最大轮次封顶）：通报 { slug, reason: timeout, ownerSessionId, projectId }', async () => {
-    const abnormal: unknown[] = []
+    const abnormal: Array<{
+      slug: string
+      reason: 'timeout' | 'halted' | 'loop-stopped-by-user'
+      ownerSessionId: string
+      projectId: string
+    }> = []
     const built = build({
       claim: [claimed('2.5'), claimed('2.6'), claimed('2.7')],
       stats: [
@@ -7435,7 +7492,12 @@ describe('异常停链接线（forge-schedule-command §6——onLoopAbnormalEnd
   })
 
   it('连续派发失败结束（spawn 连败 ×3 halted）：通报 reason: halted', async () => {
-    const abnormal: unknown[] = []
+    const abnormal: Array<{
+      slug: string
+      reason: 'timeout' | 'halted' | 'loop-stopped-by-user'
+      ownerSessionId: string
+      projectId: string
+    }> = []
     const built = build({
       claim: [claimed(), claimed(), claimed()],
       stats: [
@@ -7467,7 +7529,12 @@ describe('异常停链接线（forge-schedule-command §6——onLoopAbnormalEnd
   })
 
   it('用户停止（stop 统一结束处理径）：通报 reason: loop-stopped-by-user', async () => {
-    const abnormal: unknown[] = []
+    const abnormal: Array<{
+      slug: string
+      reason: 'timeout' | 'halted' | 'loop-stopped-by-user'
+      ownerSessionId: string
+      projectId: string
+    }> = []
     const built = build({
       claim: [claimed()],
       query: [queryOf('in_progress')],
@@ -7495,7 +7562,12 @@ describe('异常停链接线（forge-schedule-command §6——onLoopAbnormalEnd
   })
 
   it('正常跑完（finished-all）与挂起不接线：零通报（承重用例——编排结束推导，不写 stopped）', async () => {
-    const abnormal: unknown[] = []
+    const abnormal: Array<{
+      slug: string
+      reason: 'timeout' | 'halted' | 'loop-stopped-by-user'
+      ownerSessionId: string
+      projectId: string
+    }> = []
     const finished = build({
       claim: [claimed(), NO_TASK],
       stats: [
@@ -7957,7 +8029,7 @@ describe('唤醒时注入必须在场（2.12）', () => {
   function probeOfRegistry() {
     const snaps: Array<{
       suspended: LoopRecord['suspended']
-      loopEnd: unknown
+      loopEnd: LoopTerminalEnd | undefined
     }> = []
     let reg: ReturnType<typeof createLoopRegistry> | undefined
     return {
@@ -7966,7 +8038,7 @@ describe('唤醒时注入必须在场（2.12）', () => {
         const record = reg!.bySlug(SOURCE.slug)!
         snaps.push({
           suspended: record.suspended,
-          loopEnd: (record as { loopEnd?: unknown }).loopEnd,
+          loopEnd: (record as { loopEnd?: LoopTerminalEnd }).loopEnd,
         })
       },
       attach: (registry: ReturnType<typeof createLoopRegistry>): void => {

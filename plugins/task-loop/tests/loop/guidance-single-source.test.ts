@@ -17,9 +17,14 @@ import { createTaskStatsTool } from '../../host/tools/task-stats.js'
 import {
   createLoopRegistry,
   type LoopAwaitingRegistry,
+  type LoopBlockedTaskInfo,
   type LoopRecord,
+  type LoopRebuildProjection,
 } from '../../host/loop/registry.js'
-import type { StateSectionExtras } from '../../host/loop/injection.js'
+import type {
+  AwaitingEndView,
+  StateSectionExtras,
+} from '../../host/loop/injection.js'
 import {
   renderLoopGuidance,
   type LoopGuidancePhase,
@@ -112,7 +117,21 @@ const TASK_KEY = `${SLUG}/2.3`
 const REASON =
   '验收标准要求「全部测试通过」，但任务范围内 3 个既有用例与改动冲突，属规划缺口。'
 
-function recordOf(overrides: Partial<LoopRecord>): LoopRecord {
+type FixtureRecordOverrides = Omit<
+  Partial<LoopRecord>,
+  'blockedInfo' | 'rebuild'
+> & {
+  blockedInfo?: readonly (
+    | LoopBlockedTaskInfo
+    | { readonly taskKey: string; readonly reason: string }
+  )[]
+  rebuild?: Omit<LoopRebuildProjection, 'lastLoopState'> & {
+    lastLoopState: { verb: string; scenario: string; status: string }
+  }
+  specDoc?: string
+} & AwaitingEndView
+
+function recordOf(overrides: FixtureRecordOverrides): LoopRecord {
   return {
     source: { slug: SLUG },
     projectId: 'proj-1',
@@ -209,14 +228,14 @@ function s3Fixture(): GuidanceFixture {
         ...SIX_ITEMS,
       },
       { taskKey: `${SLUG}/3.3`, reason: '依赖 3.2 的接口形状。' },
-    ] as unknown as LoopRecord['blockedInfo'],
+    ],
   })
   return { record, phase: 'suspended' }
 }
 
 /** 等待处理终态读数（settleLoopRecord / haltLoop 写点同形——测试侧构造） */
-function awaitingRecordOf(overrides: Record<string, unknown>): LoopRecord {
-  return recordOf({ id: 'loop-awaiting', ...overrides } as Partial<LoopRecord>)
+function awaitingRecordOf(overrides: FixtureRecordOverrides): LoopRecord {
+  return recordOf({ id: 'loop-awaiting', ...overrides })
 }
 
 const RUNTIME_DIR =
@@ -348,12 +367,17 @@ async function dispatchGuidanceOf(
     start: async () => ({ ok: true, loopId: 'loop-new' }),
     stop: async () => ({ ok: true, stopped: true, hadInFlight: false }),
     stopLoop: async () => ({ ok: true, stopped: true, hadInFlight: false }),
-    pause: async () => ({ ok: true, paused: true, taskKey: 't' }),
+    pause: async () => ({
+      ok: true,
+      paused: true,
+      taskKey: 't',
+      taskStatus: 'suspended',
+    }),
     activeOf: () => undefined,
     activeAll: () => [],
     resume: () => ({ ok: true, loopId: 'loop-1' }),
     dispose: () => {},
-  } as unknown as LoopDriver
+  }
   const tool = createDispatchTaskTool({
     verbDeps: {} as never,
     resolveProjectKey: () => 'pk',
@@ -461,9 +485,9 @@ async function dispatchAwaitingGuidanceOf(
   registry: LoopAwaitingRegistry,
   variant: 'claim' | 'touch',
 ): Promise<string> {
-  const driver = {
+  const driver: LoopDriver = Object.assign(Object.create(null) as LoopDriver, {
     start: async () => ({ ok: true, loopId: 'loop-new' }),
-  } as unknown as LoopDriver
+  })
   const tool = createDispatchTaskTool({
     verbDeps: {} as never,
     resolveProjectKey: () => 'pk',

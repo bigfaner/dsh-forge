@@ -441,8 +441,11 @@ describe('issueAttributionCard 生成侧标记（loop-phase-gate §2.9——CE-6
             },
           }),
     }
-    // 桩只持被测窄面（addTask/markE2eAttribution）——结构断言 cast 到服务全脸
-    return { tasks: tasks as unknown as TasksService, calls }
+    // 桩只持被测窄面（addTask/markE2eAttribution）——替身窄面直落真实服务类型
+    return {
+      tasks: Object.assign(Object.create(null) as TasksService, tasks),
+      calls,
+    }
   }
 
   it('产卡后 tasks 行标记 = 1：addTask 返回体回填 localId 后置 UPDATE（生成侧单点写）', async () => {
@@ -497,7 +500,7 @@ describe('loadPersistedBaseline 豁免补点 debug emit（diag-milestone-coverag
   it('head 键不匹配（正常 miss 径，非异常）→ undefined 零 emit', () => {
     const cachePath = join(dir, 'ok.json')
     writeFileSync(cachePath, JSON.stringify({ head: 'head-9', redCases: [] }))
-    const diags: unknown[] = []
+    const diags: Array<{ level: string; event: string; message: string }> = []
     expect(
       loadPersistedBaseline(cachePath, 'head-1', (p) => diags.push(p)),
     ).toBeUndefined()

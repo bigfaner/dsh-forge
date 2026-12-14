@@ -300,7 +300,6 @@ function adviceBlock(
   ]
 }
 
-/** blocked/disposition-over-limit 问询材料（detail = 任务源 + 任务 + 阻塞原因全文 + 历史 + 建议） */
 function blockedAskMaterial(
   escalation: Extract<
     LoopEscalation,
@@ -328,7 +327,6 @@ function blockedAskMaterial(
   }
 }
 
-/** fix-chain-over-limit 问询材料（修复链深度行随 depth 在场追加） */
 function fixChainOverLimitMaterial(
   escalation: Extract<LoopEscalation, { kind: 'fix-chain-over-limit' }>,
 ): EscalationAskMaterial {
@@ -352,7 +350,6 @@ function fixChainOverLimitMaterial(
   }
 }
 
-/** worker-no-settlement 问询材料（处置口径三行 + worker 输出摘录） */
 function noSettlementMaterial(
   escalation: Extract<LoopEscalation, { kind: 'worker-no-settlement' }>,
 ): EscalationAskMaterial {
@@ -377,7 +374,6 @@ function noSettlementMaterial(
   }
 }
 
-/** phase-gate 问询材料（持有原因全文 + 链上滞留卡清单） */
 function phaseGateMaterial(
   escalation: Extract<LoopEscalation, { kind: 'phase-gate' }>,
 ): EscalationAskMaterial {
@@ -399,7 +395,6 @@ function phaseGateMaterial(
   }
 }
 
-/** unclaimed-bugs 问询材料（未承接 bug 清单 + 判定原文） */
 function unclaimedBugsMaterial(
   escalation: Extract<LoopEscalation, { kind: 'unclaimed-bugs' }>,
 ): EscalationAskMaterial {

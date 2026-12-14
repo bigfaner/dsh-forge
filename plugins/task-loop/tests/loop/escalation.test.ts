@@ -4,6 +4,7 @@
 // 裁决/取消/投递失败三路回执经 notifyReceipt 送达主会话——人已答必须有回响。
 import { describe, expect, it } from 'vitest'
 import type { Agent } from '@deepseek-ai/dsh-agent'
+import type { AskUserQuestionAnswer } from '@deepseek-ai/dsh-user-questions'
 import type { TaskSnapshot } from '../../host/domain/tasks/types.js'
 import {
   askMultiOptions,
@@ -41,9 +42,9 @@ interface Built {
   ask: EscalationAskFace
   escalations: LoopEscalation[]
   questions: EscalationAskQuestion[]
-  agents: unknown[]
+  agents: (Agent | undefined)[]
   resolveAgent: ((sessionId: string) => Agent | undefined) | undefined
-  failWith(cause: unknown): void
+  failWith(cause: Error): void
 }
 
 function build(
@@ -51,8 +52,8 @@ function build(
   resolveAgent?: (sessionId: string) => Agent | undefined,
 ): Built {
   const questions: EscalationAskQuestion[] = []
-  const agents: unknown[] = []
-  let cause: unknown
+  const agents: (Agent | undefined)[] = []
+  let cause: Error | undefined
   const ask: EscalationAskFace = {
     ask: async (request) => {
       if (cause !== undefined) throw cause
@@ -89,7 +90,7 @@ const MULTI_QUESTION = {
 
 describe('askMultiOptions（多选收束——假设 3 核销后落地）', () => {
   it('multiSelect: true 透传官方问询项多选标记', async () => {
-    const seen: unknown[] = []
+    const seen: EscalationAskQuestion[] = []
     const ask: EscalationAskFace = {
       ask: async (request) => {
         seen.push(...request.questions)
@@ -101,7 +102,7 @@ describe('askMultiOptions（多选收束——假设 3 核销后落地）', () =
   })
 
   it('未置 multiSelect 的问询不携带该键（单选语义零差异）', async () => {
-    const seen: unknown[] = []
+    const seen: EscalationAskQuestion[] = []
     const ask: EscalationAskFace = {
       ask: async (request) => {
         seen.push(...request.questions)
@@ -109,7 +110,7 @@ describe('askMultiOptions（多选收束——假设 3 核销后落地）', () =
       },
     }
     await askMultiOptions(ask, MULTI_QUESTION)
-    expect('multiSelect' in (seen[0] as Record<string, unknown>)).toBe(false)
+    expect('multiSelect' in (seen[0] as EscalationAskQuestion)).toBe(false)
   })
 
   it('应答回传全量选中标签（非首个）', async () => {
@@ -163,7 +164,7 @@ describe('askMultiOptions（多选收束——假设 3 核销后落地）', () =
   })
 
   it('signal 与 agent 透传官方 ask 请求面', async () => {
-    const seen: { agent: unknown; signal: unknown }[] = []
+    const seen: { agent?: Agent; signal?: AbortSignal }[] = []
     const agent = { id: 'root-1' } as Agent
     const controller = new AbortController()
     const ask: EscalationAskFace = {
@@ -415,14 +416,14 @@ describe('裁决回执（闭环断环修复——人已答必须有回响）', (
       wakeup?: boolean
       headline?: string
     }[]
-    failWith(cause: unknown): void
+    failWith(cause: Error): void
     escalate(): Promise<void>
   }
 
   /** 回执形态桩：ask 脚本化应答/故障 + notifyReceipt 捕获 */
   function receiptOf(
     escalation: LoopEscalation,
-    answer: unknown,
+    answer: AskUserQuestionAnswer | undefined,
   ): ReceiptBuilt {
     const receipts: {
       sessionId: string
@@ -430,16 +431,16 @@ describe('裁决回执（闭环断环修复——人已答必须有回响）', (
       wakeup?: boolean
       headline?: string
     }[] = []
-    let cause: unknown
+    let cause: Error | undefined
     const ask: EscalationAskFace = {
       ask: async () => {
         if (cause !== undefined) throw cause
-        return answer
+        return answer as AskUserQuestionAnswer
       },
     }
     return {
       receipts,
-      failWith: (c: unknown) => {
+      failWith: (c: Error) => {
         cause = c
       },
       escalate: () =>

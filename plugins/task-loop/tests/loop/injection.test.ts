@@ -6,7 +6,10 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createLoopRegistry } from '../../host/loop/registry.js'
-import type { LoopRecord } from '../../host/loop/registry.js'
+import type {
+  LoopRecord,
+  LoopRebuildProjection,
+} from '../../host/loop/registry.js'
 import type { LoopEscalation } from '../../host/loop/driver-face.js'
 import type { TaskSnapshot } from '../../host/domain/tasks/types.js'
 import { FORGE_PROGRESS_SCENARIOS } from '../../host/progress/index.js'
@@ -19,6 +22,7 @@ import {
   renderStateSection,
   resetLoopInjectionLog,
   type BlockedTaskExtras,
+  type AwaitingEndView,
   type LoopInjectionStatusLog,
   type StateSectionExtras,
 } from '../../host/loop/injection.js'
@@ -36,13 +40,13 @@ const HERE = join(import.meta.dirname, '..', '..')
 const readLf = (rel: string): string =>
   readFileSync(join(HERE, rel), 'utf8').replace(/\r\n?/g, '\n')
 
-/** 建活登记行（takeoverSessions 为必填集合字段——registry 同形；loopEnd 运行期序列化键） */
+/** 建活登记行（loopEnd/halt = awaitingEndOf 读影同形——生产经 markLoopEnd/haltLoop 写点写入） */
 function recordOf(
-  overrides: Partial<LoopRecord> & {
-    id: string
-    ownerSessionId: string
-    loopEnd?: string
-  },
+  overrides: Partial<LoopRecord> &
+    AwaitingEndView & {
+      id: string
+      ownerSessionId: string
+    },
 ): LoopRecord {
   return {
     source: { slug: 'dispatch-loop-hardening' },
@@ -880,7 +884,7 @@ describe('renderStateSection · S5 等待超时（awaiting + loopEnd=timeout）'
   it('S5 全量：渲染结果逐字等于期望文件（fixtures/prompts/loop-timeout.expect.md）；内联常量 === md 正本', () => {
     const record = timeoutRecord()
     ;(record as { loopEnd?: string }).loopEnd = 'timeout'
-    ;(record as { loopEnd?: string; rebuild?: unknown }).rebuild = {
+    record.rebuild = {
       lastLoopState: {
         verb: 'timeout',
         scenario: 'loop/timeout',
@@ -1068,7 +1072,13 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
       specDoc: SPEC_DOC,
       runtimeDir: RUNTIME_DIR,
     })
-    ;(record as { rebuild?: unknown }).rebuild = {
+    ;(
+      record as {
+        rebuild?: Omit<LoopRebuildProjection, 'lastLoopState'> & {
+          lastLoopState: { verb: string; scenario: string; status: string }
+        }
+      }
+    ).rebuild = {
       lastLoopState: {
         verb: 'finished-all',
         scenario: 'loop/finish-all',
@@ -1458,7 +1468,7 @@ describe('renderStateSection · S6 连续派发失败（awaiting + loopEnd=halte
       error:
         'ENOSPC: no space left on device\n    at spawn (node:child_process)',
     })
-    ;(record as { rebuild?: unknown }).rebuild = {
+    ;(record as { rebuild?: LoopRebuildProjection }).rebuild = {
       lastLoopState: { verb: 'halt', scenario: 'loop/halt', status: 'failed' },
       ts: 0,
       leftoverSuspended: [
@@ -1594,12 +1604,9 @@ describe('loopStateTitleWord · 场景码 → 循环状态词单源', () => {
 
 describe('P3 挂起模板退役（2.2——挂起工具响应径改走共用渲染入口 renderLoopGuidance）', () => {
   it('renderP3 / payloadOf 符号退场（模块不再导出 P3 挂起模板径）', async () => {
-    const mod = (await import('../../host/loop/injection.js')) as Record<
-      string,
-      unknown
-    >
-    expect(mod.renderP3).toBeUndefined()
-    expect(mod.payloadOf).toBeUndefined()
+    const mod = await import('../../host/loop/injection.js')
+    expect('renderP3' in mod).toBe(false)
+    expect('payloadOf' in mod).toBe(false)
   })
 
   it('P3 模板文案退场（源码不再含【任务循环挂起】模板正本——指引改由 S2/S2b/S3 场景体产出）', () => {
@@ -1701,9 +1708,9 @@ describe('renderInjection · loop-injection 状态日志（渲染出口发射缝
     emit: ReturnType<typeof vi.fn>
   } {
     // 替身窄面：状态日志发射缝只消费 emit——vi.fn 即替身，交叉类型保 .mock 断言面
-    return { emit: vi.fn() } as unknown as LoopInjectionStatusLog & {
-      emit: ReturnType<typeof vi.fn>
-    }
+    return Object.assign(Object.create(null) as LoopInjectionStatusLog, {
+      emit: vi.fn(),
+    })
   }
 
   it('文本首现：追加一条 loop-injection——含容器、会话与注入全文（不截断），零诊断日志', () => {
@@ -1983,7 +1990,7 @@ describe('渲染注入零数据库调用（2.11 AC——渲染注入时不查询
               ownerSessionId: 'sess-a1',
               loopEnd: 'finished-all',
               progress: { completed: 8, pending: 0, blocked: 0 },
-            } as unknown as LoopRecord),
+            }),
             'awaiting',
           ),
         },
@@ -1994,7 +2001,7 @@ describe('渲染注入零数据库调用（2.11 AC——渲染注入时不查询
               id: 'r6',
               ownerSessionId: 'sess-a1',
               loopEnd: 'timeout',
-            } as unknown as LoopRecord),
+            }),
             'awaiting',
           ),
         },
@@ -2006,7 +2013,7 @@ describe('渲染注入零数据库调用（2.11 AC——渲染注入时不查询
               ownerSessionId: 'sess-a1',
               loopEnd: 'halted',
               halt: { failures: 3, error: 'boom' },
-            } as unknown as LoopRecord),
+            }),
             'awaiting',
           ),
         },
@@ -2220,7 +2227,7 @@ describe('renderInjection · 运行中场景体相位内不变（prompt-cache-st
       [
         'rebuild',
         () => {
-          ;(loop1() as LoopRecord & { rebuild?: unknown }).rebuild = {
+          loop1().rebuild = {
             lastLoopState: {
               verb: 'finish-all',
               scenario: 'loop/finish-all',

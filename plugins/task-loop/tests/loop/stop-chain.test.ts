@@ -6,12 +6,14 @@
 // 读投影到写事件全程同步（签名收窄 (info) => void）。投影/会话全替身（纯逻辑档——替身
 // 只落测试目录）。
 import { describe, expect, it } from 'vitest'
+import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import {
   createStopChain,
   type LoopAbnormalEndInfo,
   type StopChainDeps,
 } from '../../host/schedule/chain.js'
 import type { ForgeScheduleState } from '../../host/schedule/projection.js'
+import type { ProjectionSession } from '../../host/faces.js'
 import type { ForgeDiagBase } from '../../host/faces.js'
 
 function stateOf(partial: Partial<ForgeScheduleState>): ForgeScheduleState {
@@ -25,10 +27,12 @@ function stateOf(partial: Partial<ForgeScheduleState>): ForgeScheduleState {
 }
 
 interface Harness {
-  events: Array<{ type: string; data: unknown }>
+  events: Array<{ type: string; data: SessionEvent['data'] }>
   diag: ForgeDiagBase[]
   setHandle: (
-    handle: { stateOf(session: unknown): ForgeScheduleState } | undefined,
+    handle:
+      | { stateOf(session: ProjectionSession): ForgeScheduleState }
+      | undefined,
   ) => void
   failAppend: (times: number) => void
 }
@@ -37,15 +41,16 @@ function harness(state: ForgeScheduleState | undefined = stateOf({})): {
   deps: StopChainDeps
   h: Harness
 } {
-  const events: Array<{ type: string; data: unknown }> = []
+  const events: Array<{ type: string; data: SessionEvent['data'] }> = []
   const diag: ForgeDiagBase[] = []
   let appendFails = 0
-  let handle: { stateOf(session: unknown): ForgeScheduleState } | undefined =
-    state === undefined ? undefined : { stateOf: () => state }
+  let handle:
+    | { stateOf(session: ProjectionSession): ForgeScheduleState }
+    | undefined = state === undefined ? undefined : { stateOf: () => state }
   const session = {
     id: 'owner-s-1',
     header: {},
-    append: (type: string, data: unknown) => {
+    append: (type: string, data: SessionEvent['data']) => {
       if (appendFails > 0) {
         appendFails -= 1
         throw new Error('session append failed')

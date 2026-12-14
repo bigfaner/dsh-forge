@@ -14,10 +14,11 @@ import {
   FORGE_LOOP_SUMMARY_MAX_CHARS,
   forgeLoopSource,
 } from '../../host/forge-loop-source.js'
+import type { ForgeLoopMessageSource } from '../../host/forge-loop-source.js'
 
 /** 捕获 send 消息的 registry 假体（官方 AgentRegistry.get 切片——send 面替身收窄） */
-function captureAgents(): { agents: AgentLookupFace; sent: unknown[] } {
-  const sent: unknown[] = []
+function captureAgents(): { agents: AgentLookupFace; sent: UserMessage[] } {
+  const sent: UserMessage[] = []
   const agents: AgentLookupFace = {
     get: () => {
       const target: Pick<Agent, 'send'> = {
@@ -31,8 +32,8 @@ function captureAgents(): { agents: AgentLookupFace; sent: unknown[] } {
   return { agents, sent }
 }
 
-function sourceOf(message: unknown): Record<string, unknown> {
-  return (message as { source: Record<string, unknown> }).source
+function sourceOf(message: UserMessage | undefined): ForgeLoopMessageSource {
+  return message?.source as ForgeLoopMessageSource
 }
 
 describe('forgeLoopSource', () => {

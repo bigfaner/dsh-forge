@@ -1796,12 +1796,7 @@ type StartGate =
   | { readonly gate: 'rejected'; readonly result: LoopStartResult }
   | { readonly gate: 'open'; readonly active: LoopRecord | undefined }
 
-/**
- * start 门控（会话级单活 + 同源独占）：① 会话级单活（用户裁决 2026-10-17：一个会话同一
- * 时间段只允许一个任务循环，循环间串行——exclusivity 身份缝合单点，指令与工具双入口同源
- * 兑现）；② 同源独占（2026-10-12 多会话并行裁决：同一容器进程内至多一个活循环，他源他会话
- * 并行不受限；同源再 start → loop-active 拒绝）。
- */
+/** start 门控（会话级单活 2026-10-17 + 同源独占 2026-10-12——拒绝面单源；open 携带 bySlug 现读）。 */
 function startRejectionOf(
   registry: LoopAwaitingRegistry,
   input: LoopStartInput,
@@ -1918,8 +1913,7 @@ function buildLoopCore(deps: LoopDriverDeps): DispatchCoreDeps {
   }
 }
 
-/** 活循环运行时状态（登记行 + 控制器 + 共享 deps/scope 投影 + 计数器初始化；record 单例
- *  ——登记表与 loop.record 同一对象，身份面由调用方建行传入） */
+/** 活循环运行时状态（登记行 + 控制器 + 共享 deps/scope 投影 + 计数器；record 单例由调用方传入）。 */
 function buildActiveLoop(
   deps: LoopDriverDeps,
   registry: LoopAwaitingRegistry,
@@ -1975,15 +1969,7 @@ function buildActiveLoop(
   }
 }
 
-/**
- * 启动对账（bug 6d98a275）：装配期对账只在进程重启后跑一次——claim↔spawn
- * 窗口死亡 / spawn 未成幂等重入径遗留的 loop-sourced in_progress 此后无人回收（恢复
- * 扫描只认 interrupted）。同源独占 + 本实例尚未领取 ⇒ 登记时点本源 in_progress
- * loop-sourced 任务恒为孤儿（registryEmpty = sourceFreeAtStart 现读——对本源结构恒
- * 真）；scoped 真化 interrupted 后交 runRound adopt 径重派。每枚回收任务追加 stop
- * 进度事件进 owner 会话（面板/进度卡同源投影渲染）。fail-soft：对账故障不阻启动
- * （warn 留痕，孤儿留原态下次启动重试）。
- */
+/** 启动对账（bug 6d98a275——重启遗留 loop-sourced 孤儿 scoped 真化 interrupted；fail-soft）。 */
 async function reconcileStartupOrphans(
   loop: ActiveLoop,
   sourceFreeAtStart: boolean,
@@ -2013,10 +1999,7 @@ async function reconcileStartupOrphans(
   }
 }
 
-/** e2e 红灯基线门后台化（改进7/bug 006d8bfe）：基线跑批移入循环 fiber——start 立即返回
- *  启动回执（工具调用面零阻塞——长跑/挂死套件曾把 start 卡满全量窗）。runRound 首领任务前
- *  await ensureE2eBaseline（in-flight 去重 + 实例缓存同源——挂起/claim 漂移重算语义不变），
- *  简报红灯行语义不破；归因卡随基线结果在 fiber 内生成。 */
+/** e2e 红灯基线门后台化（改进7——fiber 内跑批 + 归因卡；start 即回零阻塞，故障 warn 不静默）。 */
 function startBaselineFiber(loop: ActiveLoop): void {
   const { source } = loop
   loop.baselineChain = ensureE2eBaseline(loop)
@@ -2126,10 +2109,7 @@ function stopLoopPermissionOf(
   return undefined
 }
 
-/**
- * 单任务暂停实装（driver.pause 委托）：typed 守卫（归属/空因/无 in-flight/指名不匹配——
- * 归属守卫与 stopLoop 同权限面）→ 摘牌挂起投影 → abort → 任务真化 → 事件与唤醒卡。
- */
+/** 单任务暂停实装（driver.pause 委托——typed 守卫 + 效果落地，归属守卫与 stopLoop 同权限面）。 */
 async function pauseLoopInstance(
   deps: LoopDriverDeps,
   live: Map<LoopInstanceId, ActiveLoop>,
@@ -2193,7 +2173,7 @@ async function pauseLoopInstance(
   }
 }
 
-/** 暂停效果落地（竞态收口序——先摘 inFlight 再 abort；任务真化目标态 + 事件 + 唤醒卡） */
+/** 暂停效果落地（竞态收口序——先摘 inFlight 再 abort；任务真化 + 事件 + 唤醒卡）。 */
 async function pauseTransitionAndNotify(
   deps: LoopDriverDeps,
   loop: ActiveLoop,
@@ -2767,13 +2747,7 @@ type ClaimStageResult =
     }
   | { readonly stage: 'outcome'; readonly outcome: RoundOutcome }
 
-/**
- * 领取阶段（dispatch-core 阶段一）：主会话真实 id + loopSourced=true（claim 记录循环来源
- * 标记——对账判据）+ guardKey = LoopInstanceId（spawn 防线粘性载体）。
- * 改进7：基线红灯清单按 HEAD 键控刷新后随 claim 简报递达（commit 落地漂移 → 重算，
- * 简报不再烤死于循环启动时点；稳定 HEAD = 缓存复用，零额外套件执行）；
- * 漂移重算的新增红灯同启动时点行为——补生成归因卡（已发不重发）。
- */
+/** 领取阶段（阶段一——基线红灯随领、竞态收口、fail-loud 转处置阶梯；载荷同 runRound ②）。 */
 async function claimStage(
   loop: ActiveLoop,
   adoptRef: TaskRef | undefined,
@@ -2848,10 +2822,7 @@ type SpawnRoundResult =
     }
   | { readonly stage: 'outcome'; readonly outcome: RoundOutcome }
 
-/**
- * spawn 阶段（dispatch-core 阶段二）：in-flight 立即登记（claim↔spawn 窗口的停止竞态归属锚
- * ——stop 面见此行即接管真化）→ 任务起记与领取进度事件 → SpawnWorkerHandle 直持不经 jobs。
- */
+/** spawn 阶段（阶段二）：in-flight 登记 + 任务起记/进度事件 + 句柄直持。 */
 async function spawnStage(
   loop: ActiveLoop,
   claim: ClaimedDispatch,
@@ -2905,10 +2876,7 @@ async function spawnStage(
   return { stage: 'spawned', spawned }
 }
 
-/** 领取进度事件（常规 = claim/new / 恢复 = claim/interrupted；重入重领零新消息，
- *  重试计数进 note——卡片就地更新）；池级 pending 快照（统计条「待执行」
- *  计数承载：池级事件 + counts，fold unit 提取为 pending 字段，web/mobile 统计条消费；
- *  无任务键 = 不进任务时间线） */
+/** 领取进度事件（claim/new | claim/interrupted + 池级 pending 快照——池级事件零任务时间线）。 */
 async function claimProgressEvents(
   loop: ActiveLoop,
   ctx: ClaimedRoundCtx,
@@ -2934,12 +2902,7 @@ async function claimProgressEvents(
   })
 }
 
-/**
- * spawn 未成径：pause 让渡（暂停接管本任务——不入重试叙述/防线阶梯）→ halted →
- * 流控分流（bug 63112ab2：限流窗口内退避重试必再撞限流——零重试直接挂起返回主会话，
- * 择时重派由主会话决定）→ 第一层机械守卫：退避后幂等重入（不立即重试——间隔递增
- * base×N；×3 halted 由 guard 兑现）。
- */
+/** spawn 未成径：pause 让渡 → halted → 流控挂起（零重试）→ 第一层退避后幂等重入。 */
 async function spawnFailureOutcome(
   loop: ActiveLoop,
   ctx: ClaimedRoundCtx,
@@ -2947,7 +2910,7 @@ async function spawnFailureOutcome(
   signal: AbortSignal,
 ): Promise<RoundOutcome> {
   const { record } = loop
-  const { task, taskKey, owner } = ctx
+  const { task, taskKey } = ctx
   record.inFlight = undefined // spawn 未成——任务留 in_progress 走幂等重入径（不走 submit-blocked）
   if (loop.pause.signal.aborted) return 'suspend'
   if ('kind' in failure) return haltLoop(loop) // HaltedOutcome——唯一 kind 承载成员（guard 粘住）
@@ -2978,9 +2941,7 @@ async function spawnFailureOutcome(
     : unwindOutcome(loop)
 }
 
-/** spawn 限流挂起径（挂起径任务真化 interrupted——f7843d54 候选 c：spawn 未成 worker 必死，
- *  任务不再以 in_progress 留库成孤儿；fail-soft：转移故障不阻断挂起）+ 静默挂起径补录
- *  （incident 落盘 + forge/progress suspend + send(nextStep, true) 唤醒） */
+/** spawn 限流挂起径（挂起径任务真化 interrupted + 静默挂起径补录三件套）。 */
 async function spawnRateLimitSuspend(
   loop: ActiveLoop,
   ctx: ClaimedRoundCtx,
@@ -3015,12 +2976,7 @@ async function spawnRateLimitSuspend(
   )
 }
 
-/**
- * 结算阶段（dispatch-core 阶段三）+ 写回 + 结果通知与三层阶梯判定：
- * ④ await handle.result（事件循环挂起零线程占用）——killSignal = 循环控制器（stop 主动终态
- * 按 killed 分类——零 bump 零 tool-error）；guardOnFailure = false——worker 异常终止属执行
- * 受阻，bounded 阶梯归循环自有计数。结算已定即在飞清位并写回登记（1.4）。
- */
+/** 结算阶段（阶段三）+ 写回 + 结果通知与三层阶梯判定（guardOnFailure=false——bounded 阶梯归循环）。 */
 async function settleStage(
   loop: ActiveLoop,
   claim: ClaimedDispatch,
@@ -3030,7 +2986,7 @@ async function settleStage(
   baseline: E2eBaselineCache | undefined,
 ): Promise<RoundOutcome> {
   const { record, exec, scope } = loop
-  const { task, taskKey } = ctx
+  const { task } = ctx
   const workerSessionId = spawned.handle.workerSessionId
   const settled = await settleClaimed(loop.core, exec, {
     scope,
@@ -3094,8 +3050,7 @@ async function settleStage(
   )
 }
 
-/** 结算落点核验未通过挂起径（bug d8029b20——静默挂起径补录：incident 落盘 +
- *  forge/progress suspend + send(nextStep, true) 唤醒） */
+/** 结算落点核验未通过挂起径（bug d8029b20——静默挂起径补录三件套）。 */
 async function landingRejectedOutcome(
   loop: ActiveLoop,
   ctx: ClaimedRoundCtx,
@@ -3126,15 +3081,8 @@ async function landingRejectedOutcome(
   )
 }
 
-/**
- * worker 失败 DTO 径（bounded 阶梯）：流控分流（bug 63112ab2 + d5c4a1fa 根治）码路由优先
- * ——settled.turnEndReason 的 error.code = LLM_RATE_LIMIT_CODE（"RATE_LIMIT"——官方码源见
- * 常量注释）即限流终态（官方背书 route on code, never by parsing message；回合中途死亡时
- * 限流原文只在子会话 turn/end，output 文本判别必落空）；文本启发式仅兜底（无码透出的旧
- * 形态 output 带限流词）。worker 异常终止属执行受阻非 spawn 机制故障（guardOnFailure=false
- * 零防线计数零 tool-error）——bounded 立即重入（claim 面按 links 幂等重入同任务，不退避）
- * → 超限第三层。
- */
+/** worker 失败 DTO 径（bounded 阶梯）：流控分流（码路由优先 + 文本启发式兜底）→ 未结算/
+ *  反复退出挂起 → 症状级退避重入；worker 异常终止零防线计数——阶梯归循环自有计数。 */
 async function workerFailureOutcome(
   loop: ActiveLoop,
   ctx: ClaimedRoundCtx,
@@ -3142,8 +3090,8 @@ async function workerFailureOutcome(
   signal: AbortSignal,
   workerSessionId: string,
 ): Promise<RoundOutcome> {
-  const { deps, record, scope } = loop
-  const { task, taskKey, owner, slug } = ctx
+  const { deps, scope } = loop
+  const { task, taskKey, slug } = ctx
   if (
     settled.turnEndReason?.errorCode === LLM_RATE_LIMIT_CODE ||
     isRateLimitFailure(settled.message)
@@ -3214,8 +3162,7 @@ async function workerFailureOutcome(
   return 'continue'
 }
 
-/** worker 限流挂起径（码径判词补码原文——output 无限流词时唤醒卡原因仍可辨；挂起径任务
- *  真化 interrupted——f7843d54 候选 c：worker 已死，任务不再以 in_progress 留库成孤儿） */
+/** worker 限流挂起径（码径判词补码原文；挂起径任务真化 interrupted + 补录三件套）。 */
 async function workerRateLimitOutcome(
   loop: ActiveLoop,
   ctx: ClaimedRoundCtx,
@@ -3259,9 +3206,7 @@ async function workerRateLimitOutcome(
   )
 }
 
-/** 跑完未结算挂起径（bug 03e613cb）：回合正常结束却没调 submit_task——同一份简报重跑必然
- *  复现同一失误，不自动重试，直接上浮主会话。任务保持 in_progress：主会话核实 worker
- *  报告后可直接代为 submit_task 结算（interrupted 态不可代结算——本缺陷首版的失败形态）。 */
+/** 跑完未结算挂起径（bug 03e613cb——不自动重试上浮主会话；任务保持 in_progress 可代结算）。 */
 async function noSettlementSuspend(
   loop: ActiveLoop,
   ctx: ClaimedRoundCtx,
@@ -3301,8 +3246,7 @@ async function noSettlementSuspend(
   )
 }
 
-/** worker-abort-over-limit 挂起径（裁决①：执行面反复崩溃需人裁决——非终局；挂起径任务
- *  真化 interrupted——f7843d54 候选 c：worker 已死，任务不再以 in_progress 留库成孤儿） */
+/** worker-abort-over-limit 挂起径（裁决①——非终局；挂起径任务真化 interrupted + 补录三件套）。 */
 async function abortOverLimitSuspend(
   loop: ActiveLoop,
   ctx: ClaimedRoundCtx,
@@ -3368,13 +3312,8 @@ function settlementSuccessOutcome(
   return 'continue' // 续领下一轮
 }
 
-/**
- * blocked 结算径：静默边界（dispatch-loop-hardening 改进 1）收窄为「存在活的后继任务」
- *（blockSource 挂接本任务的派生 fix/继任处于 pending/in_progress；blocked 后继须自有活后继；
- * rejected/skipped/completed = 断链）。活后继在场 → 自愈阻塞静默（incident 落盘 + 进度事件
- * 投影，续领后继）；后继死了或无后继 → 无进展信号（FAIL-2 修正——blocked 结算零 commit 且
- * 零 files）随输入进处置阶梯（blocked 恒入阶梯，与验收语义对齐）。
- */
+/** blocked 结算径：静默边界 = 「存在活的后继任务」（改进 1）——后继死了或无后继才进阶梯；
+ *  无进展信号（FAIL-2）随输入进 triage。 */
 async function blockedSettlementOutcome(
   loop: ActiveLoop,
   settlement: DispatchSpawnedResult,
@@ -3672,10 +3611,7 @@ interface TriageLadderMeta {
   readonly settlement: LoopTriageSettlement
 }
 
-/**
- * 处置挂起径公共尾（先写状态后发消息——2.12）：挂起投影 → blocked 叙述 → 结算概要讫记
- * （skipTaskEnd = 无结算讫记径——钩子缺席的无进展硬停）→ 阻塞进度事件（blocked/ask-user）。
- */
+/** 处置挂起径公共尾（先写状态后发消息——2.12；skipTaskEnd = 钩子缺席的无进展硬停）。 */
 async function suspendBlockedAskOutcome(
   loop: ActiveLoop,
   escalation: LoopEscalation,
@@ -3824,9 +3760,7 @@ async function validateTriageCandidate(
   }
 }
 
-/** 处置失败记账（入重试上限；失败摘要回灌——下一轮 prompt lastFailure；diag 埋点 +
- *  台账 outcome 必发 + 终态进度事件。返回是否可继续——模型输出无效立即重试 / 基建故障
- *  spawn 同款 backoff 退避；退避途中叫停 = false 让渡终止收口） */
+/** 处置失败记账（入重试上限 + 回灌 + diag/台账/进度三发射；返回是否可继续——退避途中叫停 = false）。 */
 async function triageAttemptFailure(
   loop: ActiveLoop,
   input: TriageLadderInput,
@@ -3881,7 +3815,7 @@ async function decideTriage(
   book: DispositionBook,
   fixChain: LoopTriageFixChain | undefined,
 ): Promise<DecideTriageResult> {
-  const { deps, record, scope, exec } = loop
+  const { record, scope, exec } = loop
   const { task, taskKey, reason } = input
   const signal = loop.controller.signal
   if (book.decision !== undefined) {
@@ -4028,7 +3962,7 @@ async function runTriageLadder(
   input: TriageLadderInput,
 ): Promise<RoundOutcome> {
   const { deps, scope, source } = loop
-  const { task, taskKey, label, reason, workerSessionId } = input
+  const { task, taskKey, reason, workerSessionId } = input
   const meta: TriageLadderMeta = {
     projectId: scope.projectId,
     taskKey: task.localId,

@@ -24,6 +24,7 @@ import { createLoopDriver } from '../../host/loop/index.js'
 import type {
   LoopCheckpointsFace,
   LoopDriverDeps,
+  LoopRecord,
 } from '../../host/loop/index.js'
 import { createNarrator } from '../../host/notify/index.js'
 import type { NarrationChannel, Narrator } from '../../host/notify/index.js'
@@ -158,12 +159,10 @@ function coreCheckpointsDbSeam() {
   const face = createCheckpointsService({ db: h.db, events: h.events })
 
   const rows = (): SeamStorageRow[] =>
-    h.db
-      .prepare<unknown[], SeamStorageRow>(SELECT_ROWS)
-      .all() as SeamStorageRow[]
+    h.db.prepare<[], SeamStorageRow>(SELECT_ROWS).all() as SeamStorageRow[]
   return {
     h,
-    face: face as unknown as LoopCheckpointsFace,
+    face: face as LoopCheckpointsFace,
     appendRaw: face.appendCheckpoint.bind(face),
     db: h.db,
     rows,
@@ -178,39 +177,42 @@ function tasksStub(options: { claim: ClaimTaskResult[]; lists?: TaskCard[] }) {
   const shift = <T>(queue: T[]): T =>
     queue.length > 1 ? (queue.shift() as T) : (queue[0] as T)
   let statsQueue: TaskStats[] = [statsOf({ completed: 1 })]
-  const tasks = {
-    claimTask: async () => shift(claimQueue),
-    taskStats: async () => shift(statsQueue),
-    listTasks: async () => options.lists ?? [],
-    queryTask: async () => queryOf('completed'),
-    // 1.16 批量结算读面桩（wave 快照数据源——completed lists 投影，commit/债计数零值）
-    taskSettlements: async () =>
-      (options.lists ?? [])
-        .filter((c) => c.taskStatus === 'completed')
-        .map((c) => ({
-          slug: c.slug,
-          localId: c.localId,
-          taskType: c.taskType,
-          fixDerived: c.sourceTask !== undefined,
-          commitHashes: ['abc1234'], // 同 queryOf('completed') 结算记录 commit——快照口径数据源同值
-          evidenceDebtCount: 0,
-        })),
-    addTask: async (input: AddTaskInput) => {
-      addTaskInputs.push(input)
-      return {
-        taskId: 'retro-uuid',
-        slug: input.slug,
-        localId: '9.1',
-        reused: false,
-      }
+  const tasks: TasksService = Object.assign(
+    Object.create(null) as TasksService,
+    {
+      claimTask: async () => shift(claimQueue),
+      taskStats: async () => shift(statsQueue),
+      listTasks: async () => options.lists ?? [],
+      queryTask: async () => queryOf('completed'),
+      // 1.16 批量结算读面桩（wave 快照数据源——completed lists 投影，commit/债计数零值）
+      taskSettlements: async () =>
+        (options.lists ?? [])
+          .filter((c) => c.taskStatus === 'completed')
+          .map((c) => ({
+            slug: c.slug,
+            localId: c.localId,
+            taskType: c.taskType,
+            fixDerived: c.sourceTask !== undefined,
+            commitHashes: ['abc1234'], // 同 queryOf('completed') 结算记录 commit——快照口径数据源同值
+            evidenceDebtCount: 0,
+          })),
+      addTask: async (input: AddTaskInput) => {
+        addTaskInputs.push(input)
+        return {
+          taskId: 'retro-uuid',
+          slug: input.slug,
+          localId: '9.1',
+          reused: false,
+        }
+      },
+      submitTask: async () => {
+        throw new Error('loop must never submit')
+      },
+      reconcileInterrupted: async () => {
+        throw new Error('loop must never reconcile')
+      },
     },
-    submitTask: async () => {
-      throw new Error('loop must never submit')
-    },
-    reconcileInterrupted: async () => {
-      throw new Error('loop must never reconcile')
-    },
-  } as unknown as TasksService
+  )
   return {
     tasks,
     addTaskInputs,
@@ -275,7 +277,7 @@ function build(options: {
 }
 
 async function untilSettled(driver: {
-  activeOf(id: string): unknown
+  activeOf(id: string): LoopRecord | undefined
 }): Promise<void> {
   await vi.waitFor(
     () => {

@@ -160,75 +160,83 @@ function tasksHarness() {
   }
   const shift = <T>(queue: T[]): T =>
     queue.length > 1 ? (queue.shift() as T) : (queue[0] as T)
-  const tasks = {
-    claimTask: async (input: ClaimTaskInput) => {
-      claimInputs.push(input)
-      if (input.adopt !== undefined) {
-        lists.interrupted = lists.interrupted.filter(
+  const tasks: TasksService = Object.assign(
+    Object.create(null) as TasksService,
+    {
+      claimTask: async (input: ClaimTaskInput) => {
+        claimInputs.push(input)
+        if (input.adopt !== undefined) {
+          lists.interrupted = lists.interrupted.filter(
+            (c) =>
+              !(
+                c.slug === input.adopt?.slug &&
+                c.localId === input.adopt?.localId
+              ),
+          )
+        }
+        if (claimQueue[0] instanceof Error) throw claimQueue.shift()
+        return shift(claimQueue)
+      },
+      taskStats: async () => shift(statsQueue),
+      listTasks: async (q: ListTasksQuery) => {
+        const bucket = q.statusFilter?.[0]
+        if (bucket === 'interrupted') return lists.interrupted
+        return lists.created
+      },
+      readUnsettledChain: async () => ({
+        unsettled: lists.created.filter(
           (c) =>
-            !(
-              c.slug === input.adopt?.slug && c.localId === input.adopt?.localId
-            ),
-        )
-      }
-      if (claimQueue[0] instanceof Error) throw claimQueue.shift()
-      return shift(claimQueue)
+            !c.localId.startsWith('fix-') &&
+            !c.localId.startsWith('disc-') &&
+            c.taskStatus !== 'completed' &&
+            c.taskStatus !== 'skipped',
+        ),
+      }),
+      queryTask: async () => shift(queryQueue),
+      taskSettlements: async () =>
+        lists.created
+          .filter((c) => c.taskStatus === 'completed')
+          .map((c) => ({
+            slug: c.slug,
+            localId: c.localId,
+            taskType: c.taskType,
+            fixDerived: c.sourceTask !== undefined,
+            commitHashes: ['abc1234'],
+            evidenceDebtCount: 0,
+          })),
+      addTask: async (input: {
+        slug: string
+        title: string
+        type?: string
+      }) => {
+        lists.created.push({
+          taskId: 'fix-uuid',
+          slug: input.slug,
+          localId: 'fix-2',
+          title: input.title,
+          taskType: input.type ?? 'coding-fix',
+          taskStatus: 'pending',
+          prerequisites: [],
+          sessionCount: 0,
+          containerSlug: input.slug,
+        })
+        return {
+          taskId: 'fix-uuid',
+          slug: input.slug,
+          localId: 'fix-2',
+          reused: false,
+        }
+      },
+      transitionTask: async (input: TransitionTaskInput) => {
+        transitions.push(input)
+        return snapshot({ taskStatus: input.toStatus })
+      },
+      submitTask: async () => {
+        throw new Error('loop must never submit (workers settle themselves)')
+      },
+      reconcileInterrupted: async () => shift(reconcileQueue),
     },
-    taskStats: async () => shift(statsQueue),
-    listTasks: async (q: ListTasksQuery) => {
-      const bucket = q.statusFilter?.[0]
-      if (bucket === 'interrupted') return lists.interrupted
-      return lists.created
-    },
-    readUnsettledChain: async () => ({
-      unsettled: lists.created.filter(
-        (c) =>
-          !c.localId.startsWith('fix-') &&
-          !c.localId.startsWith('disc-') &&
-          c.taskStatus !== 'completed' &&
-          c.taskStatus !== 'skipped',
-      ),
-    }),
-    queryTask: async () => shift(queryQueue),
-    taskSettlements: async () =>
-      lists.created
-        .filter((c) => c.taskStatus === 'completed')
-        .map((c) => ({
-          slug: c.slug,
-          localId: c.localId,
-          taskType: c.taskType,
-          fixDerived: c.sourceTask !== undefined,
-          commitHashes: ['abc1234'],
-          evidenceDebtCount: 0,
-        })),
-    addTask: async (input: { slug: string; title: string; type?: string }) => {
-      lists.created.push({
-        taskId: 'fix-uuid',
-        slug: input.slug,
-        localId: 'fix-2',
-        title: input.title,
-        taskType: input.type ?? 'coding-fix',
-        taskStatus: 'pending',
-        prerequisites: [],
-        sessionCount: 0,
-        containerSlug: input.slug,
-      })
-      return {
-        taskId: 'fix-uuid',
-        slug: input.slug,
-        localId: 'fix-2',
-        reused: false,
-      }
-    },
-    transitionTask: async (input: TransitionTaskInput) => {
-      transitions.push(input)
-      return snapshot({ taskStatus: input.toStatus })
-    },
-    submitTask: async () => {
-      throw new Error('loop must never submit (workers settle themselves)')
-    },
-    reconcileInterrupted: async () => shift(reconcileQueue),
-  } as unknown as TasksService
+  )
   return {
     tasks,
     transitions,
@@ -313,7 +321,7 @@ function build(options?: {
 
 /** 等待循环终局（登记表注销 = 终态唯一机械信号） */
 async function untilSettled(driver: {
-  activeOf(id: string): unknown
+  activeOf(id: string): LoopRecord | undefined
 }): Promise<void> {
   await vi.waitFor(
     () => {
@@ -415,11 +423,8 @@ describe('forge/loop-started 发射时序（plugin-interaction-contract M1——
     const built = build({ claim: [claimed()] })
     // claim 门控：stop 在 claim 落地前介入 → claim 返回后 bailIfAborted 即让渡
     let openClaim: (() => void) | undefined
-    const h = built.h as unknown as {
-      tasks: { claimTask: (i: ClaimTaskInput) => Promise<ClaimTaskResult> }
-    }
-    const realClaim = h.tasks.claimTask.bind(h.tasks)
-    vi.spyOn(h.tasks, 'claimTask').mockImplementation(async (input) => {
+    const realClaim = built.h.tasks.claimTask.bind(built.h.tasks)
+    vi.spyOn(built.h.tasks, 'claimTask').mockImplementation(async (input) => {
       await new Promise<void>((resolve) => {
         openClaim = resolve
       })

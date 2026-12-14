@@ -35,7 +35,7 @@ const tmp = (prefix: string): string => {
 const line = (
   type: string,
   localId: string,
-  extra: Record<string, unknown> = {},
+  extra: Record<string, string> = {},
 ): string =>
   `${JSON.stringify({ ts: 1, sessionId: 's', slug: 'feat-x', type, payload: { taskKey: `feat-x/${localId}`, ...extra } })}\n`
 
