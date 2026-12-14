@@ -8,6 +8,7 @@ import {
   type AcSettledTask,
 } from '../../host/domain/tasks/ac-match.js'
 import { createTasksService } from '../../host/domain/tasks/service.js'
+import type { DiagEventPayload } from '../../host/domain/tasks/types.js'
 import { createTasksHarness, seedTask, type TasksHarness } from './harness.js'
 
 const ref = (slug: string, localId: string) => ({ slug, localId })
@@ -618,12 +619,12 @@ describe('t3 对齐接线（任务定义判据单源 + 进度读面同源 + 前�
         { criterion: '判据乙', met: true }, // 相等命中 → 零事件
       ],
     )
-    const diags: { level: string; event: string; [k: string]: unknown }[] = []
+    const diags: DiagEventPayload[] = []
     const svc = createTasksService({
       db: h.db,
       events: h.events,
       resolveWsPath: () => '.',
-      onDiag: (p) => diags.push(p as { level: string; event: string }),
+      onDiag: (p) => diags.push(p),
     })
     await svc.matchAcSettlements(h.projectKey, ['判据甲。', '判据乙'])
     expect(diags).toHaveLength(1)

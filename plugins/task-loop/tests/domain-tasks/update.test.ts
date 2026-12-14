@@ -2,7 +2,11 @@
 // 任何更改，验收标准也在其内；用户裁决 2026-11-29）。钉现行行为：状态门（update.ts
 // UPDATABLE_TASK_STATUSES = pending/blocked/suspended）在任何写入前拒绝，终态一律 ERR_TASK_LOCKED。
 import { beforeEach, describe, expect, it } from 'vitest'
-import { updateTask } from '../../host/domain/tasks/update.js'
+import type { SQLInputValue } from 'node:sqlite'
+import {
+  updateTask,
+  type UpdateTaskInput,
+} from '../../host/domain/tasks/update.js'
 import { createTasksHarness, seedTask, type TasksHarness } from './harness.js'
 
 let h: TasksHarness
@@ -10,15 +14,29 @@ beforeEach(() => {
   h = createTasksHarness()
 })
 
+interface TaskTasksWideRow {
+  title: string
+  task_type: string
+  task_status: string
+  priority: string
+  brief: string
+  ac_json: string | null
+  scope_json: string | null
+  context_json: string | null
+  complexity: string
+  expert: string | null
+  tiers: string | null
+  fix_of_task_id: string | null
+}
+
 /** snapshot 杂讯面（id/时间戳/状态以外全量）——变更即守卫语义失效，须同步更新 */
-function wideFields(taskId: string): Record<string, unknown> {
-  const row = h.db
-    .prepare(
+function wideFields(taskId: string): TaskTasksWideRow {
+  return h.db
+    .prepare<SQLInputValue | undefined, TaskTasksWideRow>(
       `SELECT title, task_type, task_status, priority, brief, ac_json, scope_json, context_json,
               complexity, expert, tiers, fix_of_task_id FROM task_tasks WHERE id = ?`,
     )
-    .get(taskId) as Record<string, unknown>
-  return row
+    .get(taskId) as TaskTasksWideRow
 }
 
 describe('updateTask 终态守卫（spec §2.8：终态任何字段一律拒写）', () => {
@@ -34,7 +52,7 @@ describe('updateTask 终态守卫（spec §2.8：终态任何字段一律拒写�
       const before = wideFields(t)
 
       // 逐字段尝试改写——验收标准（acceptanceCriteria）显式在内
-      const fieldWrites: Array<Record<string, unknown>> = [
+      const fieldWrites: Array<Partial<UpdateTaskInput>> = [
         { title: '改标题' },
         { expert: 'tech-writer' },
         { priority: 'P0' },

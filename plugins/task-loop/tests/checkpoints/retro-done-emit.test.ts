@@ -12,7 +12,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Context } from '@deepseek-ai/cordis'
+import { Context, type Plugin } from '@deepseek-ai/cordis'
+import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import taskLoopPlugin from '../../host/index.js'
 import type { TaskLoopAssembly } from '../../host/assembly/default-assembly.js'
 import type { CheckpointRow } from '../../host/domain/checkpoints/service.js'
@@ -60,54 +61,19 @@ const SNAP = {
   evidenceDebtsTotal: 0,
 }
 
-type CtxFace = {
-  reflect: { provide: (name: string, value?: unknown) => unknown }
-  plugin: (p: unknown, config?: unknown) => Promise<unknown>
-  on: (event: string, listener: (...args: unknown[]) => unknown) => unknown
-  emit: (event: string, payload: Record<string, unknown>) => void
-  dispose?: () => Promise<void>
-}
-
-/** 诊断监听载荷结构面（diag/log 通道——createDiagEmitter 产物形状） */
-interface DiagPayloadFace {
-  readonly level: string
-  readonly event: string
-  readonly message: string
-}
-
-/** cordis 监听实参运行期收窄守卫（显式类型化——unknown 形参经谓词收窄，零逃逸转型） */
-function isRetroDonePayload(v: unknown): v is RetroDonePayload {
-  return (
-    typeof v === 'object' &&
-    v !== null &&
-    'projectKey' in v &&
-    'containerSlug' in v
-  )
-}
-
-/** diag/log 载荷运行期收窄守卫（同上口径） */
-function isDiagPayload(v: unknown): v is DiagPayloadFace {
-  return (
-    typeof v === 'object' &&
-    v !== null &&
-    'level' in v &&
-    'event' in v &&
-    'message' in v
-  )
-}
-
 /** host 缺省接线装配（真实 cordis Context 单装 task-loop，不传 config.onRetroDone；
  *  emitThrowsFor 在场时对 ctx.emit 打替身包装——目标事件抛错，其余透传原型 emit）。 */
 async function mountTaskLoop(
   options: { readonly emitThrowsFor?: string } = {},
 ): Promise<{
-  ctx: CtxFace
+  ctx: Context
+  fiber: { dispose(): Promise<void> }
   services: TaskLoopAssembly
-  diag: DiagPayloadFace[]
+  diag: DiagEventPayload[]
 }> {
   const home = mkdtempSync(join(tmpdir(), 'task-loop-emit-home-'))
   tempRoots.push(home)
-  const ctx = new Context() as unknown as CtxFace
+  const ctx = new Context()
   ctx.reflect.provide('tools', {
     schemas: () => [],
     register: () => () => {},
@@ -125,41 +91,39 @@ async function mountTaskLoop(
   })
   ctx.reflect.provide('commands', {
     layers: {},
-    register(this: { layers?: unknown }) {
+    register(this: { layers?: Record<string, never> }) {
       if (this.layers === undefined) throw new TypeError('receiver lost')
       return () => {}
     },
   })
-  // 诊断捕获监听（真实 cordis 通道——fail-soft 警告级断言面）
-  const diag: DiagPayloadFace[] = []
-  ctx.on('diag/log', (...args: unknown[]) => {
-    const payload = args[0]
-    if (!isDiagPayload(payload)) return
-    diag.push({
-      level: payload.level,
-      event: payload.event,
-      message: payload.message,
-    })
+  // 诊断捕获监听（真实 cordis 通道——fail-soft 警告级断言面；diag/log 载荷类型 = lib 增广）
+  const diag: DiagEventPayload[] = []
+  ctx.on('diag/log', (payload) => {
+    diag.push(payload)
   })
   // emit 替身包装（AC 1.7 抛错注入缝——挂在插件装配之前，缺省接线取到的即替身）
   if (options.emitThrowsFor !== undefined) {
     const throwEvent = options.emitThrowsFor
-    const protoEmit = ctx.emit.bind(ctx)
+    const protoEmit = ctx.emit.bind(ctx) as (
+      event: string,
+      payload: object,
+    ) => void
     Object.assign(ctx, {
-      emit: (event: string, payload: Record<string, unknown>): void => {
+      emit: (event: string, payload: object): void => {
         if (event === throwEvent) throw new Error('emit 替身炸点')
         protoEmit(event, payload)
       },
     })
   }
-  await ctx.plugin(taskLoopPlugin as never, {
+  const fiber = ctx.plugin(taskLoopPlugin as Plugin.Function, {
     home,
     dbFile: ':memory:',
   })
+  await fiber
   const services = familyCapture.services
   if (services === undefined)
     throw new Error('expected task-loop services captured')
-  return { ctx, services, diag }
+  return { ctx, fiber, services, diag }
 }
 
 /** retro-done 检查点落行（经缺省接线装配的真实检查点服务——写后钩子同步触发组合闭包） */
@@ -200,14 +164,12 @@ afterEach(() => {
 
 describe('host 缺省接线 · retro-done 记点后发射 forge/retro-done', () => {
   it('AC 1.3/1.4：事件恰一次、载荷双键 = 检查点行取值；事件到达时该行已可读', async () => {
-    const { ctx, services } = await mountTaskLoop()
+    const { ctx, fiber, services } = await mountTaskLoop()
     try {
       const received: RetroDonePayload[] = []
       const reads: Array<Promise<void>> = []
       let readableAtEvent = false
-      ctx.on('forge/retro-done', (...args: unknown[]) => {
-        const payload = args[0]
-        if (!isRetroDonePayload(payload)) return
+      ctx.on('forge/retro-done', (payload) => {
         received.push(payload)
         // AC 1.4：emit 被调时点读同库——该 retro-done 行已可读即证明发点在落库之后
         const read = services.checkpoints
@@ -230,12 +192,12 @@ describe('host 缺省接线 · retro-done 记点后发射 forge/retro-done', () 
       await Promise.all(reads)
       expect(readableAtEvent).toBe(true)
     } finally {
-      await ctxDispose(ctx)
+      await disposeFiber(fiber)
     }
   })
 
   it('AC 1.7：emit 替身抛错——appendCheckpoint 正常返回、检查点行在库、警告级诊断恰一条', async () => {
-    const { ctx, services, diag } = await mountTaskLoop({
+    const { fiber, services, diag } = await mountTaskLoop({
       emitThrowsFor: 'forge/retro-done',
     })
     try {
@@ -253,14 +215,16 @@ describe('host 缺省接线 · retro-done 记点后发射 forge/retro-done', () 
       expect(warns[0]?.level).toBe('warn')
       expect(warns[0]?.message).toContain('emit 替身炸点')
     } finally {
-      await ctxDispose(ctx)
+      await disposeFiber(fiber)
     }
   })
 })
 
-async function ctxDispose(ctx: CtxFace): Promise<void> {
+async function disposeFiber(fiber: {
+  dispose(): Promise<void>
+}): Promise<void> {
   try {
-    await ctx.dispose?.()
+    await fiber.dispose()
   } catch {
     // 卸载 fail-soft
   }

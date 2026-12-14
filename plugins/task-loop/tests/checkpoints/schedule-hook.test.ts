@@ -16,6 +16,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   createCheckpointsService,
+  type CheckpointMark,
   type CheckpointRow,
 } from '../../host/domain/checkpoints/service.js'
 import {
@@ -72,25 +73,20 @@ function makeService(
   })
 }
 
-/** cordis 监听实参运行期收窄守卫（显式类型化——unknown 形参经谓词收窄，零逃逸转型） */
-function isRetroDonePayload(v: unknown): v is RetroDonePayload {
-  return (
-    typeof v === 'object' &&
-    v !== null &&
-    'projectKey' in v &&
-    'containerSlug' in v
-  )
+/** cordis 监听载荷运行期收窄守卫（object 形参经键存在性收窄，零逃逸写法） */
+function isRetroDonePayload(v: object): v is RetroDonePayload {
+  return 'projectKey' in v && 'containerSlug' in v
 }
 
 const append = (
   svc: ReturnType<typeof makeService>,
   slug: string,
-  mark: string,
+  mark: CheckpointMark,
 ) =>
   svc.appendCheckpoint({
     projectKey: h.projectKey,
     containerSlug: slug,
-    mark: mark as never,
+    mark,
     baseCommitHash: 'base-1',
     snapshots: SNAP,
   })
@@ -114,7 +110,12 @@ describe('appendCheckpoint · retro-done 写点通报', () => {
     const emittedEvents: string[] = []
     const payloads: RetroDonePayload[] = []
     const emitFace: PluginEventEmit = (event, payload) => {
-      if (event === FORGE_RETRO_DONE && isRetroDonePayload(payload)) {
+      if (
+        event === FORGE_RETRO_DONE &&
+        typeof payload === 'object' &&
+        payload !== null &&
+        isRetroDonePayload(payload)
+      ) {
         emittedEvents.push(event)
         payloads.push(payload)
       }
@@ -285,9 +286,14 @@ describe('createRetroDoneJudge · 链内即写 node-done（不看是否链头）
     // 判定本体从读投影到写事件全程不触达检查点表
     let checkpointCalls = 0
     const hh = makeJudge({ slugs: ['a', 'b', 'c'], done: [] })
-    const depsWithProbe = {
+    const depsWithProbe: RetroDoneJudgeDeps & {
+      readonly checkpointsOf: () => {
+        listCheckpoints: () => Promise<CheckpointRow[]>
+      }
+    } = {
       chainOf: () => ({ stateOf: () => stateOf(['a', 'b', 'c']) }),
       sessionAnchorOf: () => ({
+        id: 'sess-anchor',
         append: (type: string, data: SessionEvent['data']) =>
           hh.appends.push({ type, data: data as ForgeScheduleEventPayload }),
       }),
@@ -297,7 +303,7 @@ describe('createRetroDoneJudge · 链内即写 node-done（不看是否链头）
           return []
         },
       }),
-    } as unknown as RetroDoneJudgeDeps
+    }
     const judge = createRetroDoneJudge(depsWithProbe)
     judge({ slug: 'a', projectKey: h.projectKey })
     expect(hh.appends).toEqual([

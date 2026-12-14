@@ -9,6 +9,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import type { SQLInputValue } from 'node:sqlite'
 import { submitTask } from '../../host/domain/tasks/submit.js'
 import {
   createTasksHarness,
@@ -253,22 +254,25 @@ async function buildActual(): Promise<SnapshotShape> {
 
     const readTasks = (id: string): TaskRowProjection =>
       h.db
-        .prepare(
-          `SELECT id, slug, local_id, task_type, task_status, project_key, fix_of_task_id, updated_at FROM task_tasks WHERE id = ?`,
-        )
-        .get(id) as unknown as TaskRowProjection
+        .prepare<
+          SQLInputValue | undefined,
+          TaskRowProjection
+        >(`SELECT id, slug, local_id, task_type, task_status, project_key, fix_of_task_id, updated_at FROM task_tasks WHERE id = ?`)
+        .get(id) as TaskRowProjection
     const readSettlements = (): SettlementRowProjection[] =>
       h.db
-        .prepare(
-          `SELECT id, task_id, seq, fix_root_id, result, ac_results_json, commit_hash, evidence_json, created_at FROM task_settlements ORDER BY created_at, seq, id`,
-        )
-        .all() as unknown as SettlementRowProjection[]
+        .prepare<
+          SQLInputValue | undefined,
+          SettlementRowProjection
+        >(`SELECT id, task_id, seq, fix_root_id, result, ac_results_json, commit_hash, evidence_json, created_at FROM task_settlements ORDER BY created_at, seq, id`)
+        .all() as SettlementRowProjection[]
     const readRecords = (id: string): RecordRowProjection =>
       h.db
-        .prepare(
-          `SELECT task_id, verb, from_status, to_status, actor, created_at FROM task_records WHERE task_id = ? AND verb = 'submit'`,
-        )
-        .get(id) as unknown as RecordRowProjection
+        .prepare<
+          SQLInputValue | undefined,
+          RecordRowProjection
+        >(`SELECT task_id, verb, from_status, to_status, actor, created_at FROM task_records WHERE task_id = ? AND verb = 'submit'`)
+        .get(id) as RecordRowProjection
 
     return normalize({
       projectKey: h.projectKey,

@@ -12,6 +12,7 @@ beforeEach(() => {
 
 describe('RED1 收集制校验（非 fail-fast）+ 零落库', () => {
   it('三条各有不同错误 → 一次返回三个错误（各自 index/field/fixHint）+ 零落库', async () => {
+    const badContext: { K: string | number } = { K: 1 }
     const err = await batchAddTasks(h.verbDeps, {
       projectKey: h.projectKey,
       slug: 'alpha',
@@ -37,7 +38,7 @@ describe('RED1 收集制校验（非 fail-fast）+ 零落库', () => {
           title: 'C',
           type: 'coding-feature',
           tiers: ['function'],
-          context: { K: 1 as unknown as string },
+          context: badContext as Readonly<Record<string, string>>,
         }, // context 值非字符串
       ],
     }).catch((e) => e)

@@ -6,6 +6,7 @@ import { ToolArgsError } from '@deepseek-ai/dsh-tools'
 import {
   createAddTasksTool,
   ADD_TASKS_DESCRIPTION,
+  type AddTasksToolResult,
 } from '../../host/tools/add-tasks.js'
 import {
   BlockSourceInProgressError,
@@ -27,12 +28,11 @@ import {
 let h: TasksHarness
 let emitted: string[]
 let events: EventSpy
-let exec: (args: unknown) => Promise<{
-  ok: boolean
-  errors?: readonly unknown[]
-  summary?: { added: number; reused: number }
-  results?: readonly unknown[]
-}>
+type AddTasksTool = ReturnType<typeof createAddTasksTool>
+type AddTasksExecArgs = Parameters<AddTasksTool['execute']>[0]
+type AddTasksExecResult = AddTasksToolResult
+
+let exec: (args: AddTasksExecArgs) => Promise<AddTasksExecResult>
 
 beforeEach(() => {
   h = createTasksHarness()
@@ -47,8 +47,7 @@ beforeEach(() => {
     tasks: service,
     resolveProjectKey: () => h.projectKey,
   })
-  exec = async (args: unknown) =>
-    (await tool.execute(args, {})) as Awaited<ReturnType<typeof exec>>
+  exec = async (args) => (await tool.execute(args, {})) as AddTasksExecResult
 })
 
 describe('收集制校验（非 fail-fast）+ 零落库', () => {
@@ -81,7 +80,7 @@ describe('收集制校验（非 fail-fast）+ 零落库', () => {
       ],
     })
     expect(r.ok).toBe(false)
-    const errors = r.errors as Array<{
+    const errors = r.errors as ReadonlyArray<{
       index: number
       local_id?: string
       field: string
@@ -131,7 +130,7 @@ describe('收集制校验（非 fail-fast）+ 零落库', () => {
       ],
     })
     expect(r.ok).toBe(false)
-    const errors = r.errors as Array<{
+    const errors = r.errors as ReadonlyArray<{
       index: number
       field: string
       code: string
@@ -232,7 +231,7 @@ describe('AC 建卡门（ERR_AC_REQUIRED，信封 field=acceptance_criteria）',
       ],
     })
     expect(r.ok).toBe(false)
-    const errors = r.errors as Array<{
+    const errors = r.errors as ReadonlyArray<{
       index: number
       local_id?: string
       field: string
@@ -284,7 +283,7 @@ describe('AC 建卡门（ERR_AC_REQUIRED，信封 field=acceptance_criteria）',
       ],
     })
     expect(r.ok).toBe(false)
-    const errors = r.errors as Array<{
+    const errors = r.errors as ReadonlyArray<{
       index: number
       local_id?: string
       field: string
@@ -337,7 +336,7 @@ describe('批内环 + 重复 local_id', () => {
       ],
     })
     expect(r.ok).toBe(false)
-    const errors = r.errors as Array<{ code: string; message: string }>
+    const errors = r.errors as ReadonlyArray<{ code: string; message: string }>
     expect(errors[0]).toMatchObject({ code: 'ERR_DEPENDENCY_CYCLE' })
     expect(errors[0]!.message).toContain('a → b → a')
     expect(countRows(h, 'task_tasks', 'alpha')).toBe(0)
@@ -365,7 +364,10 @@ describe('批内环 + 重复 local_id', () => {
       ],
     })
     expect(r.ok).toBe(false)
-    const errors = r.errors as Array<{ code: string; local_id?: string }>
+    const errors = r.errors as ReadonlyArray<{
+      code: string
+      local_id?: string
+    }>
     expect(errors[0]).toMatchObject({ code: 'ERR_DUP_LOCAL_ID', local_id: 'a' })
     expect(countRows(h, 'task_tasks', 'alpha')).toBe(0)
   })
@@ -431,7 +433,7 @@ describe('n=1 与 n≥1 同一实现：全过批两遍式单事务落库', () =>
     expect(r.ok).toBe(true)
     expect(r.summary).toMatchObject({ added: 2, reused: 1 })
     // 互引连通：b → a（reused 行 id 亦被批内引用解析命中）
-    const results = r.results as Array<{
+    const results = r.results as ReadonlyArray<{
       localId: string
       taskId: string
       status: string
@@ -473,7 +475,10 @@ describe('n=1 与 n≥1 同一实现：全过批两遍式单事务落库', () =>
     })
     expect(r.ok).toBe(true)
     expect(r.summary).toMatchObject({ added: 1, reused: 0 })
-    const results = r.results as Array<{ localId: string; taskId: string }>
+    const results = r.results as ReadonlyArray<{
+      localId: string
+      taskId: string
+    }>
     const row = h.db
       .prepare(
         `SELECT task_type, expert, brief, ac_json, priority, complexity, scope_json, context_json, tiers FROM task_tasks WHERE id = ?`,
@@ -524,7 +529,7 @@ describe('scope / context 形制逐条精确 + 零落库', () => {
       ],
     })
     expect(r.ok).toBe(false)
-    const errors = r.errors as Array<{
+    const errors = r.errors as ReadonlyArray<{
       index: number
       field: string
       code: string
@@ -563,7 +568,7 @@ describe('scope / context 形制逐条精确 + 零落库', () => {
       ],
     })
     expect(r.ok).toBe(false)
-    const errors = r.errors as Array<{
+    const errors = r.errors as ReadonlyArray<{
       index: number
       field: string
       code: string
@@ -607,7 +612,7 @@ describe('fix_of 修复链（取代 source_task 对 + block_source 顶层键）'
       ],
     })
     expect(r.ok).toBe(true)
-    const results = r.results as Array<{ taskId: string }>
+    const results = r.results as ReadonlyArray<{ taskId: string }>
     const fixId = results[0]!.taskId
     const edge = h.db
       .prepare(
@@ -703,7 +708,7 @@ describe('fix_of 修复链（取代 source_task 对 + block_source 顶层键）'
       ],
     })
     expect(r.ok).toBe(false)
-    const errors = r.errors as Array<{
+    const errors = r.errors as ReadonlyArray<{
       index: number
       field: string
       code: string
@@ -768,7 +773,7 @@ describe('fix_of 修复链（取代 source_task 对 + block_source 顶层键）'
       ],
     })
     expect(r.ok).toBe(false)
-    const errors = r.errors as Array<{
+    const errors = r.errors as ReadonlyArray<{
       field: string
       code: string
       message: string
@@ -873,7 +878,7 @@ describe('fix_of 修复链（取代 source_task 对 + block_source 顶层键）'
       ],
     })
     expect(r.ok).toBe(false)
-    const errors = r.errors as Array<{ code: string }>
+    const errors = r.errors as ReadonlyArray<{ code: string }>
     expect(errors[0]).toMatchObject({ code: 'ERR_BLOCK_SOURCE_REQUIRED' })
     expect(countRows(h, 'task_tasks', 'alpha')).toBe(1)
   })
@@ -919,7 +924,7 @@ describe('fix_of 修复链（取代 source_task 对 + block_source 顶层键）'
     })
     expect(r.ok).toBe(false)
     expect(
-      (r.errors as Array<{ code: string; fix_hint: string }>)[0],
+      (r.errors as ReadonlyArray<{ code: string; fix_hint: string }>)[0],
     ).toMatchObject({ code: 'ERR_BLOCK_SOURCE_TERMINAL' })
     expect(countRows(h, 'task_tasks', 'alpha')).toBe(1)
     const srcStatus = h.db
@@ -1011,7 +1016,9 @@ describe('fix_of 修复链（取代 source_task 对 + block_source 顶层键）'
       ],
     })
     expect(fix.ok).toBe(false)
-    const fixErr = (fix.errors as Array<{ code: string; message: string }>)[0]!
+    const fixErr = (
+      fix.errors as ReadonlyArray<{ code: string; message: string }>
+    )[0]!
     expect(fixErr).toMatchObject({ code: 'ERR_BLOCK_SOURCE_IN_PROGRESS' })
     expect(fixErr.message).not.toContain('在飞')
     expect(fixErr.message).toContain('正在执行')
@@ -1059,7 +1066,7 @@ describe('expert 必填与校验（仅工具层——task-loop-expert-carried-ta
       ],
     })
     expect(r.ok).toBe(false)
-    const errors = r.errors as Array<{
+    const errors = r.errors as ReadonlyArray<{
       index: number
       field: string
       code: string
@@ -1092,7 +1099,7 @@ describe('expert 必填与校验（仅工具层——task-loop-expert-carried-ta
       ],
     })
     expect(r.ok).toBe(false)
-    expect((r.errors as Array<{ code: string }>)[0]).toMatchObject({
+    expect((r.errors as ReadonlyArray<{ code: string }>)[0]).toMatchObject({
       field: 'expert',
       code: 'ERR_EXPERT_INVALID',
     })

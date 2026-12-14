@@ -196,8 +196,8 @@ describe('欠账声明门 · 逐文件盘面校验', () => {
     }
   }
 
-  function errorOf(promise: Promise<unknown>): Promise<unknown> {
-    return promise.catch((e: unknown) => e)
+  function errorOf<T>(promise: Promise<T>): Promise<T | Error> {
+    return promise.catch((e: Error) => e)
   }
 
   it('#1 文件不存在 → 拒写，violations 恰 1 项 reasons=[missing]，错误信息写明缺失文件', async () => {

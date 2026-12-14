@@ -72,10 +72,18 @@ describe('submitTask 单事务两写（模块②终态）', () => {
     expect(JSON.parse(rows[0]!.ac_results_json)).toEqual([
       { criterion: '判据一', met: true, evidence: 'vitest run 12 passed' },
     ])
-    const evidence = JSON.parse(rows[0]!.evidence_json!) as Record<
-      string,
-      unknown
-    >
+    const evidence = JSON.parse(rows[0]!.evidence_json!) as {
+      summary?: string
+      gates?: {
+        compile?: boolean
+        fmt?: boolean
+        lint?: boolean
+        test?: boolean
+        coverage?: number
+      }
+      files?: string[]
+      fields?: Record<string, { kind: string }>
+    }
     expect(Object.keys(evidence)).toEqual([
       'summary',
       'gates',
@@ -144,10 +152,17 @@ describe('submitTask 单事务两写（模块②终态）', () => {
     const rows = createSettlementRepo(h.db).listByTask(t.taskId)
     expect(rows).toHaveLength(1)
     expect(rows[0]!.result).toBe('blocked')
-    const evidence = JSON.parse(rows[0]!.evidence_json!) as Record<
-      string,
-      unknown
-    >
+    const evidence = JSON.parse(rows[0]!.evidence_json!) as {
+      reason?: string
+      gates?: {
+        compile?: boolean
+        fmt?: boolean
+        lint?: boolean
+        test?: boolean
+        coverage?: number
+      }
+      fields?: Record<string, { kind: string }>
+    }
     expect(evidence.reason).toBe('测试红')
     expect(evidence.gates).toMatchObject({ test: false })
     expect(evidence.fields).toMatchObject({

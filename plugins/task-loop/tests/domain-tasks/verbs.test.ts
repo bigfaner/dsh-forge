@@ -125,7 +125,7 @@ describe('submitTask 输入面校验 + 双门（仅挂 success）', () => {
 
   it('pin（gate 退役回归·AC 证据门信息面）：AC 任务 gate.test≠true 拒且错误信息逐条含 AC 清单', async () => {
     const t = await inFlightTask(['判据甲', '判据乙'])
-    const err: unknown = await submitTask(h.verbDeps, {
+    const err: Error = await submitTask(h.verbDeps, {
       projectKey: h.projectKey,
       taskRef: { slug: 'alpha', localId: t.localId },
       result: 'success',
@@ -137,7 +137,7 @@ describe('submitTask 输入面校验 + 双门（仅挂 success）', () => {
           'pin 反恒真哨兵：AC 任务 gate.test=false 的 success 结算不应通过',
         )
       },
-      (e: unknown) => e,
+      (e: Error) => e,
     )
     expect((err as { code?: string }).code).toBe('ERR_TEST_EVIDENCE_REQUIRED')
     const message = (err as Error).message

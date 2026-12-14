@@ -80,7 +80,7 @@ describe('updateTask AC 判据门', () => {
       projectKey: h.projectKey,
       taskRef: { slug: 'alpha', localId: '1' },
       acceptanceCriteria: [],
-    }).catch((e: unknown) => e)
+    }).catch((e: Error) => e)
     expect(err).toBeInstanceOf(AcceptanceCriteriaRequiredError)
     expect((err as AcceptanceCriteriaRequiredError).data.taskRef).toEqual({
       slug: 'alpha',
