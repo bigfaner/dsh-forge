@@ -18,6 +18,9 @@ import {
   type GitPorcelainRunner,
 } from '@dsh-forge/lib-path/project-root'
 import taskLoopPlugin from '../../host/index.js'
+import type { TaskToolDefinitionFace, TaskToolExecFace } from '../../host/tools/faces.js'
+import type { HostCtxFace } from '../../host/faces.js'
+import { agentStubOf } from '../support/assembly-ctx.js'
 
 const NO_REGISTRY = { registryQuery: () => undefined }
 
@@ -126,31 +129,26 @@ describe('归拢端到端（真 git 仓装配级——spawnGitPorcelain 真探�
     return { root, wt }
   }
 
-  function execOf(cwd: string): unknown {
-    return { agent: { session: { id: 's1', header: { cwd } } } }
+  function execOf(cwd: string): TaskToolExecFace {
+    return { agent: agentStubOf({ id: 's1', cwd }) }
   }
 
   it('真 git 仓 worktree cwd 写入 add_tasks → 主根 cwd 的 list_tasks 可见（真 porcelain 现查）', async () => {
     const { root, wt } = initRepoWithWorktree()
     const home = mkdtempSync(join(tmpdir(), 'task-loop-rollup-home-'))
     tempRoots.push(home)
-    const registered: {
-      name: string
-      execute: (a: unknown, e: unknown) => Promise<unknown>
-    }[] = []
-    const ctx = {
+    const registered: TaskToolDefinitionFace[] = []
+    const ctx: HostCtxFace = {
       reflect: { provide: () => {}, get: () => undefined },
       emit: () => {},
       tools: {
-        register: (definition: {
-          name: string
-          execute: (a: unknown, e: unknown) => Promise<unknown>
-        }) => {
+        register: (definition: TaskToolDefinitionFace) => {
           registered.push(definition)
+          return () => {}
         },
       },
     }
-    const dispose = taskLoopPlugin(ctx as never, { home, dbFile: ':memory:' })
+    const dispose = taskLoopPlugin(ctx, { home, dbFile: ':memory:' })
     try {
       const byName = new Map(registered.map((t) => [t.name, t]))
       await byName.get('add_tasks')!.execute(

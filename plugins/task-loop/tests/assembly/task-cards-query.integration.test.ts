@@ -12,8 +12,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import taskLoopPlugin from '../../host/index.js'
 import {
   queryForgeTaskCards,
-  type PluginEventEmit,
 } from '@dsh-forge/lib-api/plugin-events'
+import { serialEmitFaceOf } from '../../host/faces.js'
+import { hostFaceOf } from '../support/assembly-ctx.js'
+import type { Context, Plugin } from '@deepseek-ai/cordis'
 import type { TaskLoopAssembly } from '../../host/assembly/default-assembly.js'
 
 // worker spawn 替身（进程外装配面——本文件无循环启动用例，防装配链拉真 spawn；solo-load 先例同构）
@@ -49,17 +51,6 @@ vi.mock('../../host/assembly/default-assembly.js', async (importOriginal) => {
   }
 })
 
-/** 宿主 cordis ctx 最小面（solo 装载触达面——serial 查询通道 + 插件装载） */
-interface HostCtx {
-  reflect: { provide: (name: string, value?: unknown) => unknown }
-  plugin: (
-    p: unknown,
-    config?: unknown,
-  ) => Promise<unknown> & { dispose(): unknown }
-  serial: (event: string, payload: unknown) => unknown
-  dispose?: () => Promise<void>
-}
-
 const tempRoots: string[] = []
 afterEach(() => {
   for (const root of tempRoots.splice(0)) {
@@ -81,23 +72,23 @@ const SLUG = 'cards-container'
 
 /** solo 装载（零跨插件：零五缝键、零 spec——应答面独测形态）；返回 ctx 与插件 fiber 句柄 */
 async function mountSolo(): Promise<{
-  ctx: HostCtx
-  fiber: { dispose(): unknown }
+  ctx: Context
+  fiber: ReturnType<Context['plugin']>
 }> {
   const home = mkdtempSync(join(tmpdir(), 'task-loop-cards-query-home-'))
   tempRoots.push(home)
+  // cordis 实例取 spec 插件同源份（静态 import 会另起一份 cordis 模块实例——版本同源
+  // 4.1.0，仅类型面取官方包）；类型面按官方包整模块投影。
   const cordisUrl = pathToFileURL(
     resolve('./plugins/spec/node_modules/@deepseek-ai/cordis/lib/index.js'),
   )
-  const { Context } = (await import(cordisUrl.href)) as {
-    Context: new () => HostCtx
-  }
-  const ctx = new Context()
+  const { Context } = (await import(cordisUrl.href)) as typeof import('@deepseek-ai/cordis')
+  const ctx: Context = new Context()
   // 宿主注入缝假体只注官方服务（inject 名单覆盖；跨插件键一律不提供）
   ctx.reflect.provide('tools', { register: () => () => {} })
   ctx.reflect.provide('systemPrompt', {})
   ctx.reflect.provide('sessionProjections', { register: () => undefined })
-  const fiber = ctx.plugin(taskLoopPlugin as never, {
+  const fiber = ctx.plugin(taskLoopPlugin as Plugin.Function, {
     home: join(home, 'home'),
     dbFile: ':memory:',
   })
@@ -118,9 +109,10 @@ async function seedOneCard(services: TaskLoopAssembly): Promise<void> {
 
 /** 经真实 ctx.serial 发查询事件（lib queryForgeTaskCards——与 spec 消费侧同径） */
 function queryCards(
-  ctx: HostCtx,
+  ctx: Context,
 ): Promise<readonly { localId: string }[] | undefined> {
-  const emit: PluginEventEmit = (event, payload) => ctx.serial(event, payload)
+  const emit = serialEmitFaceOf(hostFaceOf(ctx))
+  if (emit === undefined) throw new Error('expected ctx.serial emit face')
   return queryForgeTaskCards(emit, { projectKey: PROJECT_KEY, slug: SLUG })
 }
 
@@ -139,7 +131,6 @@ describe('forge/task-cards-query 应答侧（真实 cordis ctx——spec 未装�
       expect(cards?.[0]?.localId).toBe('1.1')
     } finally {
       fiber.dispose()
-      await ctx.dispose?.()
     }
   })
 
@@ -152,6 +143,5 @@ describe('forge/task-cards-query 应答侧（真实 cordis ctx——spec 未装�
     fiber.dispose()
     await new Promise((r) => setTimeout(r, 0))
     expect(await queryCards(ctx)).toBeUndefined()
-    await ctx.dispose?.()
   })
 })

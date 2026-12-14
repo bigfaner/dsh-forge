@@ -16,13 +16,15 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
-import { FORGE_BASE_DIR_ENTRIES, resolveForgeDirs } from '@dsh-forge/lib-path'
+import { FORGE_BASE_DIR_ENTRIES, resolveForgeDirs, type ForgeDirEntry, type ForgeDirs } from '@dsh-forge/lib-path'
 import { FORGE_PROJECT_PORTS_QUERY } from '@dsh-forge/lib-api/plugin-events'
 import {
   assembleTaskLoopServices,
   createDefaultResolveWorkerContext,
   type TaskLoopAssembly,
 } from '../../host/assembly/default-assembly.js'
+import type { ForgeDirDeclaration } from '@dsh-forge/lib-path'
+import type { HostCtxFace, HostEventPayload, HostEventResult } from '../../host/faces.js'
 import taskLoopPlugin from '../../host/index.js'
 import { taskLogsDirOf } from '../../host/domain/tasks/task-logs-dir.js'
 import { renderWorkerContext } from '../../host/domain/tasks/worker-context.js'
@@ -61,8 +63,8 @@ function isDir(path: string): boolean {
   }
 }
 
-/** 声明行装配（source + 条目集——DirKeysDeclaredPayload 同形；声明表快照行同形） */
-function row(source: string, entries: Record<string, unknown>) {
+/** 声明行装配（source + 条目集——ForgeDirDeclaration 同形；声明表快照行同形） */
+function row(source: string, entries: Partial<ForgeDirs>): ForgeDirDeclaration {
   return { source, entries }
 }
 
@@ -193,8 +195,8 @@ describe('worker 规格目录经注册表 spec.dir 解析（forge-dirs-unificati
         row('dirKeys.task_loop', {
           'task_loop.runtime_dir': {
             description: 'x',
-            deps: ['project.runtime_dir'],
-            params: ['slug'],
+            deps: ['project.runtime_dir'] as const,
+            params: ['slug'] as const,
             resolve: () => 'x',
           },
         }),
@@ -211,7 +213,10 @@ describe('worker 规格目录经注册表 spec.dir 解析（forge-dirs-unificati
     const tasksHome = mkdtempSync(join(tmpdir(), 'task-loop-spec-entry-home-'))
     // project 端口替身（M2——生产 resolveWsPathAsync 消费面经 project-ports 查询现取：
     // 快照 'forge.projects' 端口 getProject().wsPath 供 ws 根）
-    const serial = (event: string): Promise<unknown> =>
+    const serial = (
+      event: string,
+      _payload: HostEventPayload,
+    ): HostEventResult =>
       Promise.resolve(
         event === FORGE_PROJECT_PORTS_QUERY
           ? {
@@ -222,23 +227,26 @@ describe('worker 规格目录经注册表 spec.dir 解析（forge-dirs-unificati
           : undefined,
       )
     // dirKeys 握手事件面替身（M2——声明表经 declared/request/withdrawn 事件维护）
-    const listeners = new Map<string, ((payload: unknown) => unknown)[]>()
-    const emitted: { event: string; payload: unknown }[] = []
-    const ctx = {
-      on: (event: string, handler: (payload: unknown) => unknown) => {
-        const list = listeners.get(event) ?? []
-        list.push(handler)
-        listeners.set(event, list)
+    const listeners = new Map<
+      string,
+      Set<(payload: HostEventPayload) => HostEventResult>
+    >()
+    const emitted: { event: string; payload: HostEventPayload }[] = []
+    const ctx: HostCtxFace = {
+      on: (event: string, handler: (payload: HostEventPayload) => HostEventResult) => {
+        const set = listeners.get(event) ?? new Set()
+        set.add(handler)
+        listeners.set(event, set)
         return () => {}
       },
-      emit: (event: string, payload: unknown) => {
+      emit: (event: string, payload: HostEventPayload) => {
         emitted.push({ event, payload })
         return undefined
       },
       serial,
       tools: { register: () => () => {} },
     }
-    const dispose = taskLoopPlugin(ctx as never, {
+    const dispose = taskLoopPlugin(ctx, {
       home: join(tmpdir(), 'task-loop-spec-entry-db'),
       dbFile: ':memory:',
       tasksHome,
@@ -253,20 +261,7 @@ describe('worker 规格目录经注册表 spec.dir 解析（forge-dirs-unificati
         declarer: '@dsh-forge/spec',
         entries: SPEC_DIR_ENTRIES,
       })
-    const tasks = assemblyCapture.last!.tasks as {
-      addTask(input: {
-        acceptanceCriteria: ['验收判据']
-        projectKey: string
-        slug: string
-        title: string
-        type: string
-      }): Promise<{ localId: string }>
-      claimTask(input: {
-        projectKey: string
-        sessionId: string
-        taskRef: { slug: string; localId: string }
-      }): Promise<{ persona: string }>
-    }
+    const tasks = assemblyCapture.last!.tasks
     const added = await tasks.addTask({
       acceptanceCriteria: ['验收判据'],
       projectKey: 'proj-key',
@@ -330,7 +325,7 @@ describe('worker 规格目录经注册表 spec.dir 解析（forge-dirs-unificati
 
   it('两个声明方同名键 spec.dir → warn 诊断点名两个声明方（bug fb3777a4——拉取缝不静默后到者胜）', async () => {
     const container = mkdtempSync(join(tmpdir(), 'task-loop-spec-collide-'))
-    const okEntry = {
+    const okEntry: ForgeDirEntry<['workspaceRoot'], ['slug']> = {
       description: 'x',
       deps: ['workspaceRoot'],
       params: ['slug'],
@@ -364,24 +359,27 @@ describe('worker 规格目录经注册表 spec.dir 解析（forge-dirs-unificati
     const container = mkdtempSync(join(tmpdir(), 'task-loop-spec-shape-'))
     mkdirSync(join(ws, '.forge', 'specs', 'feat-x'), { recursive: true })
     const diag: Array<{ line: string; level?: string }> = []
+    const knowledgeDecl: ForgeDirDeclaration = {
+      source: 'dirKeys.knowledge',
+      entries: {},
+    }
+    // 负样例条目（forge.* 保留名 + 坏形状 resolve——dirKeyEntrySchema 运行期拒收被测面）
+    Object.assign(knowledgeDecl.entries, {
+      'forge.custom': {
+        description: 'x',
+        deps: ['workspaceRoot'],
+        resolve: () => 'x',
+      },
+      'bad.resolve': {
+        description: 'x',
+        deps: ['workspaceRoot'],
+        resolve: 42,
+      },
+    })
     const resolve = createDefaultResolveWorkerContext({
       containerDirOf: () => container,
       resolveWsPath: () => ws,
-      declarationsOf: () => [
-        row('dirKeys.spec', SPEC_DIR_ENTRIES),
-        row('dirKeys.knowledge', {
-          'forge.custom': {
-            description: 'x',
-            deps: ['workspaceRoot'],
-            resolve: () => 'x',
-          }, // 保留名拒绝
-          'bad.resolve': {
-            description: 'x',
-            deps: ['workspaceRoot'],
-            resolve: 42,
-          }, // 坏形状跳过
-        }),
-      ],
+      declarationsOf: () => [row('dirKeys.spec', SPEC_DIR_ENTRIES), knowledgeDecl],
       dshHome: 'T:\\dsh-home',
       diag: (line, level) => diag.push({ line, level }),
     })

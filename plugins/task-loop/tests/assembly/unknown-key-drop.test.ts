@@ -19,11 +19,23 @@ import {
   type TaskToolDefinitionFace,
   type TaskToolExecFace,
 } from '../../host/tools/faces.js'
+import type { HostCtxFace } from '../../host/faces.js'
+import { agentStubOf } from '../support/assembly-ctx.js'
 
 const ROGUE = '__rogue_unknown_key__'
 
+/** 官方 execute 入参根（TaskToolDefinitionFace.execute 形参单源投影） */
+type ToolArgs = Parameters<TaskToolDefinitionFace['execute']>[0]
+
+/** 对象根键集守卫收窄（替代非对象根断言——非对象根即测试失败） */
+function objectRootKeysOf(args: ToolArgs): string[] {
+  if (typeof args !== 'object' || args === null)
+    throw new Error('expected object root args')
+  return Object.keys(args)
+}
+
 /** 每员最小入参（工具层前置校验必填键；域级拒绝走失败 DTO 返回，不抛）+ 未知键 */
-const MIN_ARGS: Record<string, Record<string, unknown>> = {
+const MIN_ARGS: Record<string, ToolArgs> = {
   add_tasks: {
     slug: 'alpha',
     tasks: [
@@ -67,27 +79,21 @@ const MIN_ARGS: Record<string, Record<string, unknown>> = {
 
 function execOf(home: string): TaskToolExecFace {
   return {
-    agent: {
-      session: {
-        id: 'sess-1',
-        header: { cwd: home },
-        append: () => {},
-      },
-    },
-  } as unknown as TaskToolExecFace
+    agent: agentStubOf({ id: 'sess-1', cwd: home, append: () => {} }),
+  }
 }
 
 function captureCtx(): {
-  ctx: Record<string, unknown>
+  ctx: HostCtxFace
   registered: TaskToolDefinitionFace[]
 } {
   const registered: TaskToolDefinitionFace[] = []
-  const ctx: Record<string, unknown> = {
+  const ctx: HostCtxFace = {
     reflect: { provide: () => {}, get: () => undefined },
     emit: () => {},
     tools: {
-      register: (definition: unknown) => {
-        registered.push(definition as TaskToolDefinitionFace)
+      register: (definition: TaskToolDefinitionFace) => {
+        registered.push(definition)
         return () => {}
       },
     },
@@ -105,7 +111,7 @@ beforeEach(() => {
 
 describe('未知键丢弃包装语义与注册链顺序（宿主 → 丢弃 → 会话身份注入 → … → 执行体）', () => {
   it('丢弃在 withSessionIdentity 之外：内层执行体收到的入参无未知键、exec.sessionId 已注入', async () => {
-    const seen: { args: unknown; exec: TaskToolExecFace }[] = []
+    const seen: { args: ToolArgs; exec: TaskToolExecFace }[] = []
     const inner: TaskToolDefinitionFace = {
       name: 'spy_tool',
       description: 'spy',
@@ -123,12 +129,10 @@ describe('未知键丢弃包装语义与注册链顺序（宿主 → 丢弃 → 
     const registered = withUnknownKeyDrop(withSessionIdentity(inner))
     const value = await registered.execute({ slug: 'alpha', [ROGUE]: true }, {
       agent: { session: { id: 's9' } },
-    } as TaskToolExecFace)
+    })
     expect(value).toEqual({})
     expect(seen).toHaveLength(1)
-    expect(Object.keys(seen[0]!.args as Record<string, unknown>)).toEqual([
-      'slug',
-    ]) // 未知键已剥
+    expect(objectRootKeysOf(seen[0]!.args)).toEqual(['slug']) // 未知键已剥
     expect(seen[0]!.exec.sessionId).toBe('s9') // 身份注入在内层仍生效（丢弃未遮断）
   })
 
@@ -180,7 +184,7 @@ describe('装配 13 员逐员可调用 + 返回值过各自 output.schema 官方
             : MIN_ARGS[tool.name]!
         const value = await tool.execute({ ...base, [ROGUE]: true }, exec) // 不抛 = 含未知键的调用不被拒绝
         const violations = validateJsonSchemaValue(
-          tool.output.schema as never,
+          tool.output.schema,
           value,
         )
         expect({ tool: tool.name, violations }).toEqual({

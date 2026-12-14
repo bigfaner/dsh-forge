@@ -8,26 +8,47 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { DIAG_EVENT, type DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import { assembleTaskLoopServices } from '../../host/assembly/default-assembly.js'
 import { assembleTaskLoopToolFamily } from '../../host/assembly/tool-family.js'
-import type { ProgressAppendFace } from '../../host/progress/index.js'
+import type { ForgeProgressEventData } from '@dsh-forge/lib-api/plugin-events'
+import type { HostCtxFace } from '../../host/faces.js'
+import type { HostEventPayload } from '../../host/faces.js'
+import type { LoopDriverDeps } from '../../host/loop/driver.js'
+import type { SessionId } from '@deepseek-ai/dsh-session'
 
 /** createLoopDriver 生产 deps 捕获（装配注入断言面——漏接即 undefined） */
 const driverDepsCapture = vi.hoisted(() => ({
-  deps: undefined as { progress?: ProgressAppendFace } | undefined,
+  deps: undefined as LoopDriverDeps | undefined,
 }))
 vi.mock('../../host/loop/driver.js', async (importOriginal) => {
   const mod = await importOriginal<typeof import('../../host/loop/driver.js')>()
   return {
     ...mod,
-    createLoopDriver: (deps: Parameters<typeof mod.createLoopDriver>[0]) => {
-      driverDepsCapture.deps = deps as unknown as {
-        progress?: ProgressAppendFace
-      }
+    createLoopDriver: (deps: LoopDriverDeps) => {
+      driverDepsCapture.deps = deps
       return mod.createLoopDriver(deps)
     },
   }
 })
+
+/** 'forge/progress' 会话事件捕获行（载荷 = lib 单源 ForgeProgressEventData） */
+interface ProgressAppendCapture {
+  type: string
+  data: ForgeProgressEventData
+}
+
+/** agent 替身（生产消费子面：agent.session.append——progress append 面唯一落点） */
+interface ProgressAgentStub {
+  readonly session: {
+    append(type: string, data: ForgeProgressEventData): void
+  }
+}
+
+/** agents 注册表替身（get 按 SessionId 解析活根；未命中 = undefined） */
+interface ProgressAgentsStub {
+  get(id: SessionId): ProgressAgentStub | undefined
+}
 
 const dirs: string[] = []
 afterEach(() => {
@@ -36,9 +57,7 @@ afterEach(() => {
 })
 
 /** 有 agents 注册表的 ctx（类型化 ctx.get('agents') 现查正门——adaptSessionProgressAppend 的唯一输入） */
-function ctxWithAgents(agents: {
-  get(id: string): unknown
-}): Record<string, unknown> {
+function ctxWithAgents(agents: ProgressAgentsStub): HostCtxFace {
   return {
     emit: () => {},
     get: (name: string) => (name === 'agents' ? agents : undefined),
@@ -50,7 +69,7 @@ describe('循环进度 append 面生产装配（bug 92069965——装配漏接�
     const home = mkdtempSync(join(tmpdir(), 'task-loop-progress-asm-'))
     dirs.push(home)
     const services = assembleTaskLoopServices({ home, dbFile: ':memory:' })!
-    const agents = { get: (_id: string) => undefined }
+    const agents: ProgressAgentsStub = { get: (_id: SessionId) => undefined }
     const family = assembleTaskLoopToolFamily({
       services,
       ctx: ctxWithAgents(agents),
@@ -71,14 +90,13 @@ describe('循环进度 append 面生产装配（bug 92069965——装配漏接�
     const home = mkdtempSync(join(tmpdir(), 'task-loop-progress-asm-'))
     dirs.push(home)
     const services = assembleTaskLoopServices({ home, dbFile: ':memory:' })!
-    const appended: { type: string; data: unknown }[] = []
-    const agents = {
-      get: (id: string) =>
+    const appended: ProgressAppendCapture[] = []
+    const agents: ProgressAgentsStub = {
+      get: (id: SessionId) =>
         id === 'owner-1'
           ? {
               session: {
-                append: (type: string, data: unknown) =>
-                  appended.push({ type, data }),
+                append: (type, data) => appended.push({ type, data }),
               },
             }
           : undefined,
@@ -126,21 +144,13 @@ describe('循环进度 append 面生产装配（bug 92069965——装配漏接�
     const home = mkdtempSync(join(tmpdir(), 'task-loop-progress-asm-'))
     dirs.push(home)
     const services = assembleTaskLoopServices({ home, dbFile: ':memory:' })!
-    const diags: { level: string; event: string; message: string }[] = []
+    const diags: DiagEventPayload[] = []
     const family = assembleTaskLoopToolFamily({
       services,
       ctx: {
-        emit: (_event: string, payload: Record<string, unknown>) => {
-          const p = payload as {
-            level?: string
-            event?: string
-            message?: string
-          }
-          diags.push({
-            level: p.level ?? '',
-            event: p.event ?? '',
-            message: p.message ?? '',
-          })
+        emit: (_event: string, payload: HostEventPayload) => {
+          if (_event === DIAG_EVENT)
+            diags.push(payload as DiagEventPayload)
         },
       },
       diag: () => {},
@@ -173,20 +183,19 @@ describe('循环进度 append 面生产装配（bug 92069965——装配漏接�
     const home = mkdtempSync(join(tmpdir(), 'task-loop-progress-asm-'))
     dirs.push(home)
     const services = assembleTaskLoopServices({ home, dbFile: ':memory:' })!
-    const appended: { type: string; data: unknown }[] = []
-    const lateAgents = {
-      get: (id: string) =>
+    const appended: ProgressAppendCapture[] = []
+    const lateAgents: ProgressAgentsStub = {
+      get: (id: SessionId) =>
         id === 'owner-1'
           ? {
               session: {
-                append: (type: string, data: unknown) =>
-                  appended.push({ type, data }),
+                append: (type, data) => appended.push({ type, data }),
               },
             }
           : undefined,
     }
     let agentsArrived = false
-    const ctx = {
+    const ctx: HostCtxFace = {
       emit: () => {},
       get: (name: string) =>
         name === 'agents' && agentsArrived ? lateAgents : undefined,

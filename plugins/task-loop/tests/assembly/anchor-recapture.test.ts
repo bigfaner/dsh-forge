@@ -24,8 +24,31 @@ import {
   initForgeScheduleState,
   type ForgeScheduleState,
 } from '../../host/schedule/projection.js'
-import type { ForgePromptSection } from '../../host/faces.js'
 import type { ForgeScheduleNoticeMessage } from '../../host/schedule/chain.js'
+import type { ForgeScheduleEventPayload } from '@dsh-forge/lib-api/dto/forge'
+import type { SessionId } from '@deepseek-ai/dsh-session'
+import type {
+  ForgePromptSection,
+  HostCtxFace,
+  ProjectionSession,
+} from '../../host/faces.js'
+import type { TaskToolDefinitionFace } from '../../host/tools/faces.js'
+
+/** 编排事件写面替身会话（append 载荷按 forge/schedule 载荷收窄——写点单源 schedule/projection.ts） */
+interface RecaptureStubSession {
+  readonly id: string
+  readonly header: { cwd?: string; origin?: string }
+  append(type: string, data: ForgeScheduleEventPayload): void
+}
+
+/** agents 注册表替身（只声明生产消费子面：registry.get → 带 followup 面的 agent） */
+interface AgentsRegistryStub {
+  get(
+    id: SessionId,
+  ):
+    | { followup(message: ForgeScheduleNoticeMessage): void }
+    | undefined
+}
 
 /** 投影句柄就绪等待（注册为 fire-and-forget promise——句柄经闭包变量承载） */
 async function untilReady(cond: () => boolean): Promise<void> {
@@ -37,16 +60,9 @@ async function untilReady(cond: () => boolean): Promise<void> {
 interface Harness {
   readonly dispose: () => void
   readonly registry: ReturnType<typeof createLoopRegistry>
-  readonly appends: Array<{ type: string; data: unknown }>
-  readonly session: {
-    id: string
-    header: { cwd: string }
-    append: (type: string, data: unknown) => void
-  }
-  readonly registered: Array<{
-    name: string
-    execute(args: unknown, exec: unknown): Promise<unknown>
-  }>
+  readonly appends: Array<{ type: string; data: ForgeScheduleEventPayload }>
+  readonly session: RecaptureStubSession
+  readonly registered: TaskToolDefinitionFace[]
   readonly sections: readonly ForgePromptSection[]
   /** 节点收口通知记录（agents 注册表桩的 agent.followup 接收面——装配级通知证据） */
   readonly followedUp: ForgeScheduleNoticeMessage[]
@@ -61,27 +77,27 @@ interface Harness {
 async function restartHarness(state: ForgeScheduleState): Promise<Harness> {
   captureChainOwnerSession(undefined) // 模拟重启：锚丢失
   const registry = createLoopRegistry()
-  const appends: Array<{ type: string; data: unknown }> = []
-  const session = {
+  const appends: Array<{ type: string; data: ForgeScheduleEventPayload }> = []
+  const session: RecaptureStubSession = {
     id: 'sess-owner',
     header: { cwd: 'Z:\\project\\anchor-recapture-demo' },
-    append: (type: string, data: unknown) => {
+    append: (type, data) => {
       appends.push({ type, data })
     },
   }
-  const registered: Harness['registered'] = []
+  const registered: TaskToolDefinitionFace[] = []
   const sections: ForgePromptSection[] = []
   const followedUp: ForgeScheduleNoticeMessage[] = []
   let current = state
-  const ctx = {
+  const ctx: HostCtxFace = {
     reflect: {
       provide(): void {},
     },
-    get(name: unknown): unknown {
+    get(name: string): AgentsRegistryStub | undefined {
       // agents 注册表桩：只有 owner 会话有活根（followup 接收面）；其余键与他会话缺席
       if (name !== 'agents') return undefined
       return {
-        get: (id: string) =>
+        get: (id: SessionId) =>
           id === session.id
             ? {
                 followup: (message: ForgeScheduleNoticeMessage) => {
@@ -95,7 +111,7 @@ async function restartHarness(state: ForgeScheduleState): Promise<Harness> {
     emit(): void {},
     inject(
       _deps: readonly string[],
-      _cb: (scope: Record<string, unknown>) => void,
+      _cb: Parameters<NonNullable<HostCtxFace['inject']>>[1],
     ): void {},
     systemPrompt: {
       section: (s: ForgePromptSection) => {
@@ -104,14 +120,14 @@ async function restartHarness(state: ForgeScheduleState): Promise<Harness> {
       },
     },
     sessionProjections: {
-      register: async () => ({
-        stateOf: (s: unknown): ForgeScheduleState =>
+      register: async (_definition: ProjectionSession) => ({
+        stateOf: (s: ProjectionSession): ForgeScheduleState =>
           s === session ? current : initForgeScheduleState(),
       }),
     },
     tools: {
-      register: (definition: unknown) => {
-        registered.push(definition as Harness['registered'][number])
+      register: (definition: TaskToolDefinitionFace) => {
+        registered.push(definition)
         return () => {}
       },
     },
@@ -172,9 +188,7 @@ describe('链 owner 会话锚重捕获（bug 88e9b0d3）', () => {
         data: { action: 'node-done', chainId: 'chain-1', slug: 'alpha' },
       })
       expect(
-        h.appends.some(
-          (a) => (a.data as { action?: string }).action === 'stopped',
-        ),
+        h.appends.some((a) => a.data.action === 'stopped'),
       ).toBe(false)
     } finally {
       h.dispose()
@@ -235,7 +249,7 @@ describe('链 owner 会话锚重捕获（bug 88e9b0d3）', () => {
     })
     try {
       // 既有链头容器循环已收口（finished-all 等待处理登记——重启前遗留态）
-      const record = {
+      const record: LoopRecord & { readonly loopEnd: string } = {
         id: 'loop-1',
         ownerSessionId: 'sess-owner',
         source: { slug: 'alpha-node' },
@@ -243,7 +257,7 @@ describe('链 owner 会话锚重捕获（bug 88e9b0d3）', () => {
         takeoverSessions: new Set<string>(),
         loopEnd: 'finished-all',
         progress: { completed: 1, pending: 0, blocked: 0 },
-      } as unknown as LoopRecord
+      }
       h.registry.register(record)
       h.registry.awaitHandling(record)
       const section = h.sections.find((s) => s.name === 'forge:task-loop')
