@@ -6,12 +6,18 @@ import {
   FORGE_CHANNEL_SEG_NAMESPACE,
   FORGE_REMOTE_NAMESPACES,
   namespaceFaceOf,
+  typedNamespaceFaceOf,
   type ForgeNamespace,
   type ForgeRemoteFace,
   type ForgeRequiredSubset,
 } from './forge-remote-namespaces.js'
 
 const probeFace = () => ({ probe: () => null })
+
+type TypedViewFace = {
+  readonly forgeTasks?: { list: () => { ok: true; value: string } }
+  readonly forgeDirs?: { facts: () => { ok: true; value: string } }
+}
 
 describe('FORGE_REMOTE_NAMESPACES 全集', () => {
   it('恰为八个存活契约键——forgeKnowledge 回归在场，forgeDocs/forgeSettings 死名不在集内', () => {
@@ -128,5 +134,32 @@ describe('ForgeRequiredSubset 声明形状', () => {
     for (const { required } of subsets)
       for (const ns of required)
         expect(FORGE_REMOTE_NAMESPACES).toContain(ns as ForgeNamespace)
+  })
+})
+
+describe('typedNamespaceFaceOf 调用方供型读取', () => {
+  it('顶层属性形态：出参 = 调用方视图对应族的方法面类型', () => {
+    const face: TypedViewFace = {
+      forgeTasks: { list: () => ({ ok: true, value: 'v' }) },
+    }
+    const ns = typedNamespaceFaceOf(face, 'forgeTasks')
+    expect(ns).toBe(face.forgeTasks)
+    expect(typeof ns?.list).toBe('function')
+  })
+
+  it('namespaces Map 形态容器：运行期三形态回退与冻结面 namespaceFaceOf 同源', () => {
+    const service = { facts: () => ({ ok: true, value: 'v' }) }
+    const face = {
+      namespaces: new Map([['forgeDirs', { service }]]),
+    }
+    expect(typedNamespaceFaceOf(face, 'forgeDirs')).toBe(service)
+  })
+
+  it('缺席族 = undefined 诚实降级零抛错', () => {
+    const face: TypedViewFace = {
+      forgeTasks: { list: () => ({ ok: true, value: 'v' }) },
+    }
+    expect(typedNamespaceFaceOf(face, 'forgeDirs')).toBeUndefined()
+    expect(typedNamespaceFaceOf({}, 'forgeTasks')).toBeUndefined()
   })
 })

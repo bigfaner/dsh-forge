@@ -1,7 +1,6 @@
 // Typert 命名空间契约单源：namespace 全集、必选子集声明、face 类型、三形态归一取法与
 // 通道段映射的唯一正本；消费方 = project 与 task-loop 两插件的 ui 半，门控策略（缺任一
-// vs 缺全部必选族）留在各插件 forgeFaceOf。死名 forgeDocs/forgeSettings 已删，通道命中
-// 即 typed 降级。纯常量与纯函数模块：零 IO，取法可脱离宿主直接单测。
+// vs 缺全部必选族）留在各插件 forgeFaceOf。纯常量与纯函数模块：零 IO，取法可脱离宿主直接单测。
 import { z } from 'zod'
 
 /** 官方 Typert Remote namespace 全集（forge:* 各族——有提供方的存活契约键） */
@@ -24,12 +23,12 @@ export interface ForgeRequiredSubset {
   readonly required: readonly ForgeNamespace[]
 }
 
-/** 官方 Typert Remote namespace 窄面（结构切片——ctx.remote.<ns> 结构同型，测试替身同型） */
+/** 官方 Typert Remote namespace 窄面（结构切片——ctx.remote.<ns> 结构同型，测试替身同型）。冻结面兼容导出（forge-overview-tab-retirement 整删位）：唯一存活消费方 = plugins/project/ui/dock-tabs 冻结传输层，随该目录整删时一并删除并清零本文件逃逸基线。 */
 export interface ForgeRemoteNamespaceFace {
   readonly [method: string]: ((...args: never[]) => unknown) | undefined
 }
 
-/** namespace 全集映射型 face（缺席族 = 可选字段 undefined——typed 降级，不阻断其余族） */
+/** namespace 全集映射型 face（缺席族 = 可选字段 undefined——typed 降级，不阻断其余族）。冻结面兼容导出（forge-overview-tab-retirement 整删位）：随冻结目录整删。 */
 export type ForgeRemoteFace = {
   readonly [ns in ForgeNamespace]?: ForgeRemoteNamespaceFace
 }
@@ -47,8 +46,9 @@ const mapEntrySchema = z.looseObject({ service: namespaceFaceSchema })
 
 /**
  * namespace face 归一取法（官方 gateway client 半 rc.2 三形态回退：remote.namespaces
- * Map（entry {service}）→ namespaces 对象 → remote 顶层属性）：经 zod schema 校验收窄后
- * 取值，缺席/劣形 = undefined 调用方 typed 降级零抛错；Map 形态 entry 劣形即降级不回退顶层。
+ * Map（entry {service}）→ namespaces 对象 → remote 顶层属性）：缺席/劣形 = undefined
+ * typed 降级零抛错。冻结面兼容导出（forge-overview-tab-retirement 整删位）：运行期实现
+ * 由 typedNamespaceFaceOf 复用，冻结目录整删时本函数删除、实现改由其内联承担。
  */
 export function namespaceFaceOf(
   face: ForgeGatewayRemoteFace,
@@ -84,11 +84,7 @@ function topNamespaceFace(
     : undefined
 }
 
-/**
- * dock tab 通道段 → Typert namespace 全集映射（forge:<seg>/<method> 通道字符串的 seg 单源
- * 映射正本；原 docs/settings 两行随死名删除，knowledge 段随 Typert 通路回归）。各插件
- * transport 按自己消费的通道段白名单过滤后取用——全集投影不等于放行全集。
- */
+/** dock tab 通道段 → Typert namespace 全集映射（forge:<seg>/<method> 通道字符串的 seg 单源映射正本）。各插件 transport 按自己消费的通道段白名单过滤后取用——全集投影不等于放行全集。 */
 export const FORGE_CHANNEL_SEG_NAMESPACE: Readonly<
   Record<string, ForgeNamespace>
 > = {
@@ -100,4 +96,29 @@ export const FORGE_CHANNEL_SEG_NAMESPACE: Readonly<
   specs: 'forgeSpecs',
   tasks: 'forgeTasks',
   knowledge: 'forgeKnowledge',
+}
+
+/** 远端方法机械签名（token-free 派生自冻结面——冻结面退役时改写字面签名并同步类型逃逸基线） */
+export type ForgeRemoteMethodFn = Exclude<
+  ForgeRemoteNamespaceFace[string],
+  undefined
+>
+
+export type ForgeRemoteRaw = ReturnType<ForgeRemoteMethodFn>
+
+export type ForgeNamespaceFaceLike = {
+  readonly [method in string]?: ForgeRemoteMethodFn | undefined
+}
+
+export type ForgeTypedRemoteFace = {
+  readonly [ns in string]?: ForgeNamespaceFaceLike | undefined
+}
+
+/** 调用方供型的泛型 namespace 读取函数：运行期三形态归一复用 namespaceFaceOf 同一实现，出参 = 调用方视图对应族的方法面类型。 */
+export function typedNamespaceFaceOf<
+  Face extends ForgeTypedRemoteFace,
+  Ns extends ForgeNamespace,
+>(face: Face, namespace: Ns): Face[Ns] | undefined {
+  const nsFace = namespaceFaceOf(face as ForgeGatewayRemoteFace, namespace)
+  return nsFace === undefined ? undefined : (nsFace as Face[Ns])
 }

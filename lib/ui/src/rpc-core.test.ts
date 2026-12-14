@@ -1,26 +1,29 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ForgeRemoteMethodFn } from './forge-remote-namespaces.js'
 import {
   createForgeRpcCore,
   forgePageScopeOf,
   RpcClientError,
-  type ForgeRemoteFace,
   type ForgeRemoteFaceAnchor,
-  type ForgeRemoteNamespaceFace,
-  type ForgeRemoteRaw,
 } from './rpc-core.js'
 
 const FACE_ANCHOR_KEY = 'test-forge-remote-face'
 const MOUNT_SETTLED_KEY = 'test-forge-remote-mount-settled'
 const WAITERS_KEY = 'test-forge-remote-mount-settled-waiters'
 
-type NamespaceStub = Record<string, (...args: never[]) => ForgeRemoteRaw>
+type NamespaceStub = {
+  readonly [method in string]?: ForgeRemoteMethodFn | undefined
+}
+type TestRemoteFace = {
+  readonly [ns in string]?: NamespaceStub | undefined
+}
 
-function namespaceStub(methods: NamespaceStub): ForgeRemoteNamespaceFace {
+function namespaceStub(methods: NamespaceStub): NamespaceStub {
   return methods
 }
 
-function faceStub(namespaces: Record<string, NamespaceStub>): ForgeRemoteFace {
-  return namespaces as ForgeRemoteFace
+function faceStub(namespaces: Record<string, NamespaceStub>): TestRemoteFace {
+  return namespaces
 }
 
 function createCore() {
@@ -31,10 +34,13 @@ function createCore() {
 }
 
 function installFace(
-  face: ForgeRemoteFace | undefined,
+  face: TestRemoteFace | undefined,
   onDiag?: (line: string) => void,
 ): void {
-  const anchor: ForgeRemoteFaceAnchor = { resolver: () => face, diag: onDiag }
+  const anchor: ForgeRemoteFaceAnchor<TestRemoteFace> = {
+    resolver: () => face,
+    diag: onDiag,
+  }
   forgePageScopeOf()[FACE_ANCHOR_KEY] = anchor
 }
 
@@ -366,7 +372,7 @@ describe('invokeRemote 调用链', () => {
     }
   })
 
-  it('namespaceFaceOf 三形态回退：namespaces Map 形态容器同源解析', async () => {
+  it('typedNamespaceFaceOf 三形态回退：namespaces Map 形态容器同源解析', async () => {
     installFace({
       namespaces: new Map([
         [
@@ -376,7 +382,7 @@ describe('invokeRemote 调用链', () => {
           },
         ],
       ]),
-    } as ForgeRemoteFace)
+    } as TestRemoteFace)
     const result = await createCore().invokeRemote<string>(
       'forgeDirs',
       'facts',

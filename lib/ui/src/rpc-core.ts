@@ -1,34 +1,13 @@
-import type { DirFactRow } from '@dsh-forge/lib-api/dto/project'
 import type { RpcErrorPayload } from '@dsh-forge/lib-api/errors'
 import type { RpcResult } from '@dsh-forge/lib-api/dto/rpc'
-import type {
-  WorktreeAheadBehindRequest,
-  WorktreeAheadBehindResult,
-  WorktreeBranchesRequest,
-  WorktreeBranchesResult,
-  WorktreeChecksRequest,
-  WorktreeChecksResult,
-  WorktreeCreateRequest,
-  WorktreeCreateResult,
-  WorktreeDeleteRequest,
-  WorktreeDeleteResult,
-  WorktreeEnsureWorkspaceRequest,
-  WorktreeEnsureWorkspaceResult,
-  WorktreeListRequest,
-  WorktreeListResult,
-  WorktreeResolveRequest,
-  WorktreeResolveResult,
-  WorktreeSelectRequest,
-  WorktreeSelectResult,
-  WorktreeSealRequest,
-  WorktreeSealResult,
-} from '@dsh-forge/lib-api/dto/worktree'
+import type { ForgeNamespace } from './forge-remote-namespaces.js'
 import {
-  namespaceFaceOf,
-  type ForgeRemoteFace,
-  type ForgeRemoteNamespaceFace,
+  typedNamespaceFaceOf,
+  type ForgeNamespaceFaceLike,
+  type ForgeRemoteMethodFn,
+  type ForgeRemoteRaw,
+  type ForgeTypedRemoteFace,
 } from './forge-remote-namespaces.js'
-
 export class RpcClientError extends Error {
   readonly code: RpcErrorPayload['code']
   readonly data: RpcErrorPayload['data']
@@ -41,19 +20,10 @@ export class RpcClientError extends Error {
   }
 }
 
-export type ForgeRemoteMethodFn = Exclude<
-  ForgeRemoteNamespaceFace[string],
-  undefined
->
+export type { ForgeRemoteMethodFn, ForgeRemoteRaw }
 
-export type ForgeRemoteRaw = ReturnType<ForgeRemoteMethodFn>
-
-export type ForgeRemoteMethodCaller = (
-  ...args: ForgeRemoteRaw[]
-) => ForgeRemoteRaw
-
-export interface ForgeRemoteFaceAnchor {
-  readonly resolver: () => ForgeRemoteFace | undefined
+export interface ForgeRemoteFaceAnchor<Face = ForgeRemoteRaw> {
+  readonly resolver: () => Face | undefined
   readonly diag?: (line: string) => void
 }
 
@@ -72,16 +42,19 @@ export function forgePageScopeOf(): ForgePageAnchorScope {
   return globalThis as ForgePageAnchorScope
 }
 
-function faceAnchorOf(
+function faceAnchorOf<Face>(
   faceAnchorKey: string,
-): ForgeRemoteFaceAnchor | undefined {
+): ForgeRemoteFaceAnchor<Face> | undefined {
   const anchor = forgePageScopeOf()[faceAnchorKey] as
     | ForgeRemoteFaceAnchor
     | undefined
   if (anchor === undefined || anchor === null || typeof anchor !== 'object')
     return undefined
   if (typeof anchor.resolver !== 'function') return undefined
-  return anchor
+  return {
+    resolver: () => anchor.resolver() as Face | undefined,
+    ...(anchor.diag === undefined ? {} : { diag: anchor.diag }),
+  }
 }
 
 function remoteMountSettled(
@@ -89,7 +62,7 @@ function remoteMountSettled(
   faceAnchorKey: string,
 ): boolean {
   if (forgePageScopeOf()[mountSettledAnchorKey] === true) return true
-  return faceAnchorOf(faceAnchorKey) !== undefined
+  return faceAnchorOf<ForgeTypedRemoteFace>(faceAnchorKey) !== undefined
 }
 
 function waitersSetOf(waitersAnchorKey: string): Set<PageAnchorWake> {
@@ -128,20 +101,14 @@ function waitForMountSettledOf(
   return waitForNextMountSettledOf(waitersAnchorKey)
 }
 
-function methodOf(
-  ns: ForgeRemoteNamespaceFace | undefined,
-  method: string,
-): ForgeRemoteMethodFn | undefined {
-  const fn = ns?.[method]
-  return typeof fn === 'function' ? fn : undefined
-}
-
 type RemoteResultProjection =
   | { ok: true; data: ForgeRemoteRaw }
   | {
       ok: false
       error: { code: string; message: string; data: RpcErrorPayload['data'] }
     }
+
+type ForgeRemoteMethodCaller = (...args: ForgeRemoteRaw[]) => ForgeRemoteRaw
 
 function remoteResultOf(
   raw: ForgeRemoteRaw,
@@ -184,12 +151,14 @@ export interface ForgeRpcCoreConfig {
   readonly logPrefix?: string
 }
 
-export interface ForgeRpcCore {
+export interface ForgeRpcCore<
+  Face extends ForgeTypedRemoteFace = ForgeTypedRemoteFace,
+> {
   readonly installForgeRemoteFace: (
-    resolver: () => ForgeRemoteFace | undefined,
+    resolver: () => Face | undefined,
     onDiag?: (line: string) => void,
   ) => void
-  readonly forgeRemoteFaceOf: () => ForgeRemoteFace | undefined
+  readonly forgeRemoteFaceOf: () => Face | undefined
   readonly forgeRemoteMountSettled: () => boolean
   readonly publishForgeRemoteMountSettled: () => void
   readonly resetForgeRemoteMountSettled: () => void
@@ -197,33 +166,45 @@ export interface ForgeRpcCore {
   readonly waitForNextForgeRemoteMountSettled: () => Promise<void>
   readonly forgeRemoteDiagOf: () => ((line: string) => void) | undefined
   readonly invokeRemote: <T>(
-    namespace: keyof ForgeRemoteFace,
+    namespace: keyof Face & ForgeNamespace,
     method: string,
     args: readonly ForgeRemoteRaw[],
   ) => Promise<T>
   readonly streamRemote: <T>(
-    namespace: keyof ForgeRemoteFace,
+    namespace: keyof Face & ForgeNamespace,
     method: string,
     args: readonly ForgeRemoteRaw[],
   ) => AsyncIterable<T>
 }
 
-export function createForgeRpcCore(config: ForgeRpcCoreConfig): ForgeRpcCore {
+async function invokeEnvelopeOf<T>(
+  raw: ForgeRemoteRaw,
+  channel: string,
+  logPrefix: string,
+): Promise<T> {
+  const result = remoteResultOf(raw, channel, logPrefix) as RpcResult<T>
+  if (result.ok) return result.data
+  throw new RpcClientError(result.error)
+}
+
+export function createForgeRpcCore<
+  Face extends ForgeTypedRemoteFace = ForgeTypedRemoteFace,
+>(config: ForgeRpcCoreConfig): ForgeRpcCore<Face> {
   const { faceAnchorKey, mountSettledAnchorKey } = config
   const waitersAnchorKey = config.waitersAnchorKey
   const logPrefix = config.logPrefix ?? 'dsh-forge client'
 
-  let forgeRemoteResolver: (() => ForgeRemoteFace | undefined) | undefined
+  let forgeRemoteResolver: (() => Face | undefined) | undefined
   let rpcDiag: ((line: string) => void) | undefined
 
-  function faceSeamOf(): ForgeRemoteFaceAnchor {
+  function faceSeamOf(): ForgeRemoteFaceAnchor<Face> {
     if (forgeRemoteResolver !== undefined)
       return { resolver: forgeRemoteResolver, diag: rpcDiag }
-    return faceAnchorOf(faceAnchorKey) ?? { resolver: () => undefined }
+    return faceAnchorOf<Face>(faceAnchorKey) ?? { resolver: () => undefined }
   }
 
   function installForgeRemoteFace(
-    resolver: () => ForgeRemoteFace | undefined,
+    resolver: () => Face | undefined,
     onDiag?: (line: string) => void,
   ): void {
     forgeRemoteResolver = resolver
@@ -231,7 +212,7 @@ export function createForgeRpcCore(config: ForgeRpcCoreConfig): ForgeRpcCore {
     forgePageScopeOf()[faceAnchorKey] = { resolver, diag: onDiag }
   }
 
-  function forgeRemoteFaceOf(): ForgeRemoteFace | undefined {
+  function forgeRemoteFaceOf(): Face | undefined {
     return faceSeamOf().resolver()
   }
 
@@ -265,14 +246,16 @@ export function createForgeRpcCore(config: ForgeRpcCoreConfig): ForgeRpcCore {
   }
 
   function remoteFaceMethodOf(
-    namespace: keyof ForgeRemoteFace,
+    namespace: keyof Face & ForgeNamespace,
     method: string,
   ): ForgeRemoteMethodCaller {
     const seam = faceSeamOf()
     const face = seam.resolver()
-    const ns = face === undefined ? undefined : namespaceFaceOf(face, namespace)
-    const fn = methodOf(ns, method)
-    if (fn === undefined) {
+    const ns =
+      face === undefined ? undefined : typedNamespaceFaceOf(face, namespace)
+    const methods: ForgeNamespaceFaceLike | undefined = ns
+    const fn = methods === undefined ? undefined : methods[method]
+    if (fn === undefined || typeof fn !== 'function') {
       const line = `${logPrefix}: 官方 forge remote 面缺席（${String(namespace)}.${method}）——通道不可用（诚实降级）`
       if (remoteMountSettled(mountSettledAnchorKey, faceAnchorKey)) {
         const emit = seam.diag ?? rpcDiag
@@ -285,30 +268,25 @@ export function createForgeRpcCore(config: ForgeRpcCoreConfig): ForgeRpcCore {
   }
 
   async function invokeRemote<T>(
-    namespace: keyof ForgeRemoteFace,
+    namespace: keyof Face & ForgeNamespace,
     method: string,
     args: readonly ForgeRemoteRaw[],
   ): Promise<T> {
-    const fn = remoteFaceMethodOf(namespace, method)
-    return invokeEnvelope(await fn(...args), `${String(namespace)}/${method}`)
-  }
-
-  async function invokeEnvelope<T>(
-    raw: ForgeRemoteRaw,
-    channel: string,
-  ): Promise<T> {
-    const result = remoteResultOf(raw, channel, logPrefix) as RpcResult<T>
-    if (result.ok) return result.data
-    throw new RpcClientError(result.error)
+    const caller = remoteFaceMethodOf(namespace, method)
+    return invokeEnvelopeOf(
+      await caller(...args),
+      `${String(namespace)}/${method}`,
+      logPrefix,
+    )
   }
 
   function streamRemote<T>(
-    namespace: keyof ForgeRemoteFace,
+    namespace: keyof Face & ForgeNamespace,
     method: string,
     args: readonly ForgeRemoteRaw[],
   ): AsyncIterable<T> {
-    const fn = remoteFaceMethodOf(namespace, method)
-    const handle = fn(...args) as AsyncIterable<T>
+    const caller = remoteFaceMethodOf(namespace, method)
+    const handle = caller(...args) as AsyncIterable<T>
     return (async function* () {
       for await (const frame of handle) yield frame
     })()
@@ -326,27 +304,4 @@ export function createForgeRpcCore(config: ForgeRpcCoreConfig): ForgeRpcCore {
     invokeRemote,
     streamRemote,
   }
-}
-
-export interface ForgeWorktreeRpc {
-  list(q: WorktreeListRequest): Promise<WorktreeListResult>
-  create(q: WorktreeCreateRequest): Promise<WorktreeCreateResult>
-  delete(q: WorktreeDeleteRequest): Promise<WorktreeDeleteResult>
-  aheadBehind(q: WorktreeAheadBehindRequest): Promise<WorktreeAheadBehindResult>
-  branches(q: WorktreeBranchesRequest): Promise<WorktreeBranchesResult>
-  checks(q: WorktreeChecksRequest): Promise<WorktreeChecksResult>
-  seal(q: WorktreeSealRequest): Promise<WorktreeSealResult>
-  followSeal(q: WorktreeSealRequest): AsyncIterable<WorktreeSealResult>
-  select(q: WorktreeSelectRequest): Promise<WorktreeSelectResult>
-  selected(q: {
-    readonly projectRoot: string
-  }): Promise<{ readonly path?: string }>
-  ensureWorkspace(
-    q: WorktreeEnsureWorkspaceRequest,
-  ): Promise<WorktreeEnsureWorkspaceResult>
-  resolve(q: WorktreeResolveRequest): Promise<WorktreeResolveResult>
-}
-
-export interface ForgeDirsRpc {
-  facts(projectId: string): Promise<DirFactRow[]>
 }
