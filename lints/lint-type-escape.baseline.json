@@ -77,15 +77,6 @@
     "plugins/task-loop/tests/ui/self-anchor.test.ts": 2,
     "plugins/task-loop/tests/ui/tasks-fiber-race.test.ts": 6,
     "plugins/task-loop/tests/ui/tasks-hub.test.ts": 1,
-    "plugins/task-loop/ui/dispatch-events-panel/dispatcheventspanel.tsx": 5,
-    "plugins/task-loop/ui/dispatch-tool-row/dispatchtoolrow.tsx": 2,
-    "plugins/task-loop/ui/event-node/forge-event-data.ts": 6,
-    "plugins/task-loop/ui/event-node/forge-event-node.ts": 37,
-    "plugins/task-loop/ui/event-node/forgeevententries.tsx": 2,
-    "plugins/task-loop/ui/event-node/progress-log-tap.ts": 6,
-    "plugins/task-loop/ui/overview/overview-tab.tsx": 1,
-    "plugins/task-loop/ui/rpc.ts": 1,
-    "plugins/task-loop/ui/tasks-hub.ts": 1,
-    "plugins/task-loop/ui/tasks-rpc.ts": 4
+    "plugins/task-loop/ui/event-node/forge-event-node.ts": 1
   }
 }

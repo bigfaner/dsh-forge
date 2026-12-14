@@ -155,6 +155,29 @@ export function forgeRemoteFaceOf(): TaskLoopRemoteFace | undefined {
   return taskLoopRpcCore.forgeRemoteFaceOf()
 }
 
+export interface ForgeRemoteFaceSource {
+  readonly remote?: ForgeRemoteFaceHolder | string | null
+}
+
+type ForgeRemoteFaceHolder =
+  | ForgeTypedRemoteFace
+  | {
+      readonly namespaces?: ForgeTypedRemoteFace | ForgeRemoteNamespaceMapShape
+    }
+  | ForgeRemoteNamespaceView
+
+type ForgeRemoteNamespaceMapShape = ReadonlyMap<
+  string,
+  { readonly service: ForgeNamespaceFaceLike }
+>
+
+type ForgeRemoteNamespaceView = {
+  [K in keyof TypertRemoteNamespaceMap & ForgeNamespace]?: {
+    [M in keyof TypertRemoteNamespaceMap[K] &
+      string]?: TypertRemoteNamespaceMap[K][M]
+  }
+}
+
 /**
  * forge remote face 归一解析（apply 期 inject 子 fiber 解析缝消费——bug 145b3d3b 同型 +
  * 2.9 forgeTasks 解析缝修口）：官方 gateway client 半 rc.2 形态 = ClientRemoteService，
@@ -165,16 +188,17 @@ export function forgeRemoteFaceOf(): TaskLoopRemoteFace | undefined {
  * （AC②「仅 forgeTasks 在场」可达）；全族缺席 = undefined 诚实降级（task-loop 门控策略
  * 原地保留：缺全部族才缺席）。逐调用现查（AGENTS 1.6——不缓存不 memoize）。
  */
-export function forgeFaceOf(fiberCtx: unknown): TaskLoopRemoteFace | undefined {
+export function forgeFaceOf(
+  fiberCtx: ForgeRemoteFaceSource,
+): TaskLoopRemoteFace | undefined {
   try {
-    const remote = (fiberCtx as { remote?: ForgeTypedRemoteFace | null })[
-      'remote'
-    ]
+    const remote = fiberCtx.remote
     if (remote === undefined || remote === null || typeof remote !== 'object')
       return undefined
+    const holder = remote as ForgeTypedRemoteFace
     const normalized: { [ns in ForgeNamespace]?: ForgeNamespaceFaceLike } = {}
     for (const ns of FORGE_REMOTE_ALL_NAMESPACES) {
-      const nsFace = typedNamespaceFaceOf(remote, ns)
+      const nsFace = typedNamespaceFaceOf(holder, ns)
       if (nsFace !== undefined) normalized[ns] = nsFace
     }
     if (Object.keys(normalized).length === 0) return undefined

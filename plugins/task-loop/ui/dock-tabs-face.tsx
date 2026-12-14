@@ -138,6 +138,165 @@ interface OverviewInjectProps {
   readonly selfAnchor: SelfAnchorServices
 }
 
+/** dock tab 注册代际（双形态切换的置换状态——disposer 逐代级联清理；face 包装单面 fail-soft） */
+interface DockTabsGeneration {
+  disposerType?: () => void
+  disposerBody?: () => void
+  disposerTitle?: () => void
+  mode?: DockTabsFormMode
+}
+
+type DockTabsFaceRegister = (name: string, registerFace: () => void) => void
+
+/** project registrant 在座现查（槽 ledger 原始账本——含 options.key/priority，跨插件
+ *  可见；检测永不缓存——每个消费点现查，AGENTS 1.6）。裁决键 = 概览键占用条目按
+ *  lib/ui PRIORITY_PROJECT_OVERVIEW_OWNER（0）归属。 */
+function projectPresent(slots: SectionSlotsFace): boolean {
+  if (typeof slots.entries !== 'function') return false
+  try {
+    const rows = slots.entries(SIDEBAR_RIGHT_PANE_TAB_SLOT) ?? []
+    return rows.some((row) => {
+      if (row.options?.key !== DSWF_OVERVIEW_TAB_KIND) return false
+      return (
+        (typeof row.options.priority === 'number'
+          ? row.options.priority
+          : 0) === PRIORITY_PROJECT_OVERVIEW_OWNER
+      )
+    })
+  } catch (error) {
+    console.warn(
+      '[dsh-forge/task-loop] slots.entries presence probe failed——按缺席裁决',
+      error,
+    )
+    return false
+  }
+}
+
+/** 概览 inject face 工厂（集成 AC 段 / 单装 body 共用——桥缝 + forgeTasks 数据通道 +
+ *  自解析补位缝，inject 期现查零实例缓存） */
+function createOverviewInjectFactory(
+  ctx: Context | undefined,
+  bridgeStore: WorkbenchBridgeStore,
+): () => OverviewInjectProps {
+  return () => ({
+    // 桥 = lib-ui 订阅助手 store（forgeWorkbench 服务键——组件 useSyncExternalStore
+    // 直订，不进本包 inject 服务声明；桥缺席 = undefined 快照，组件空态呈现不报错）
+    bridgeStore,
+    // 数据通道真身（forgeTasks Typert namespace——face 缺席调用期诚实降级）
+    makeClient: createForgeTasksClient as ForgeTasksClientFactory,
+    // 自解析补位缝（桥缺席宿主的身份水化门——sessions/workspaces 双通道取法：
+    // inject 子 fiber 正门持有位优先，reflect 回退；服务惰性现查闭包，apply 点零实例缓存）
+    selfAnchor: {
+      sessionsList: () =>
+        selfAnchorSourceOf(
+          'sessions',
+          ctx?.get('sessions', false) as SessionsServiceFace | undefined,
+        ),
+      workspacesList: () =>
+        selfAnchorSourceOf(
+          'workspaces',
+          ctx?.get('workspaces', false) as WorkspacesServiceFace | undefined,
+        ),
+      resolveProjectId: defaultSelfAnchorResolver(),
+    } satisfies SelfAnchorServices,
+  })
+}
+
+/** 单装 keyed body 段（priority -10 独立任务概览——OverviewSeat 座面） */
+function registerOverviewBodyFace(
+  slots: SectionSlotsFace,
+  overviewInject: () => OverviewInjectProps,
+  face: DockTabsFaceRegister,
+  generation: DockTabsGeneration,
+): void {
+  face(`${SIDEBAR_RIGHT_PANE_TAB_SLOT}:${DSWF_OVERVIEW_TAB_KIND}`, () => {
+    generation.disposerBody = registerKeyedSection(
+      slots,
+      {
+        slot: SIDEBAR_RIGHT_PANE_TAB_SLOT,
+        key: DSWF_OVERVIEW_TAB_KIND,
+        locale: FORGE_TASK_LOOP_LOCALE_NS,
+        priority: PRIORITY_TASK_LOOP_FALLBACK,
+        inject: overviewInject,
+        component: OverviewSeat,
+      },
+      TASK_LOOP_KEYED_FACE_OPTIONS,
+    )
+    if (generation.disposerBody === undefined)
+      throw new Error('slots face unavailable')
+  })
+}
+
+/** 单装 chip 标题段（sidebar.right.pane.tab.title keyed——tab.overview 词） */
+function registerOverviewTitleFace(
+  slots: SectionSlotsFace,
+  t: (key: string) => string,
+  face: DockTabsFaceRegister,
+  generation: DockTabsGeneration,
+): void {
+  face(`${SIDEBAR_RIGHT_PANE_TAB_TITLE_SLOT}:${DSWF_OVERVIEW_TAB_KIND}`, () => {
+    generation.disposerTitle = registerKeyedSection(
+      slots,
+      {
+        slot: SIDEBAR_RIGHT_PANE_TAB_TITLE_SLOT,
+        key: DSWF_OVERVIEW_TAB_KIND,
+        priority: PRIORITY_TASK_LOOP_FALLBACK,
+        component: function OverviewTitleChip(): ReactNode {
+          return <span>{t('tab.overview')}</span>
+        },
+      },
+      TASK_LOOP_KEYED_FACE_OPTIONS,
+    )
+    if (generation.disposerTitle === undefined)
+      throw new Error('slots face unavailable')
+  })
+}
+
+interface SidebarRightTabsPageFace {
+  register?(definition: {
+    readonly id: string
+    readonly kind: string
+    readonly title: () => string
+    readonly guide: readonly {
+      readonly id: string
+      readonly order: number
+      readonly title: () => string
+      readonly description: () => string
+    }[]
+  }): (() => void) | undefined
+}
+
+/** 单装页型注册段（project 单装缺席时兜底承载页型 + guide 入口卡 order 0——官方入口卡 10/20/30，升序排最前；project 在场时页型归 project，官方 registry 同 id 二次注册抛错）。 */
+function registerOverviewPageType(
+  tabs: SidebarRightTabsPageFace | undefined,
+  t: (key: string) => string,
+  face: DockTabsFaceRegister,
+  generation: DockTabsGeneration,
+): void {
+  face(`${DSWF_OVERVIEW_TAB_KIND}: dock tab type`, () => {
+    if (tabs === undefined || typeof tabs.register !== 'function') {
+      throw new Error('ctx.sidebarRightTabs.register absent')
+    }
+    const disposeType = tabs.register({
+      id: DSWF_OVERVIEW_TAB_KIND,
+      kind: DSWF_OVERVIEW_TAB_KIND,
+      title: () => t('tab.overview'),
+      guide: [
+        {
+          id: 'overview',
+          order: 0,
+          title: () => t('tab.overview'),
+          description: () => t('guide.overview.desc'),
+        },
+      ],
+    })
+    generation.disposerType =
+      typeof disposeType === 'function' ? disposeType : undefined
+    if (generation.disposerType === undefined)
+      throw new Error('sidebarRightTabs.register returned no disposer')
+  })
+}
+
 /**
  * dock tab 族注册（apply 编排）：概览页型（单装兜底）+ 概览 keyed body 双形态切换 +
  * 文档资源型两段，逐面 fail-soft。locale 缺席 = title 回退 NS 键名呈现（注册不阻断）。
@@ -148,7 +307,7 @@ export function registerDockTabsFace(
   locale: LocaleServiceFace | undefined,
 ): DockTabsFaceDiagnostics {
   const registered: string[] = []
-  const face = (name: string, registerFace: () => void): void => {
+  const face: DockTabsFaceRegister = (name, registerFace) => {
     try {
       registerFace()
       registered.push(name)
@@ -164,156 +323,47 @@ export function registerDockTabsFace(
   // 桥订阅助手 store（face 装配期一次创建，全部 inject 共享——三个消费方只经助手订阅，
   // 每次回调经 store 现取桥，换代/卸载收敛与缺席降级由 store 承担）
   const bridgeStore = createWorkbenchBridgeStore(workbenchCtxFaceOf(ctx))
+  const overviewInject = createOverviewInjectFactory(ctx, bridgeStore)
 
-  // 概览页型注册（单装形态专属段——裁决 1 复位：project 在场时页型归 project
-  // （官方 registry 同 id 二次注册抛错），本包集成形态零页型注册；project 单装
-  // 缺席时本段兜底承载页型 + guide 入口卡 order 0（官方入口卡 10/20/30——升序排最前）。
-  const registerOverviewType = (): void => {
-    face(`${DSWF_OVERVIEW_TAB_KIND}: dock tab type`, () => {
-      if (tabs === undefined || typeof tabs.register !== 'function') {
-        throw new Error('ctx.sidebarRightTabs.register absent')
-      }
-      const disposeType = tabs.register({
-        id: DSWF_OVERVIEW_TAB_KIND,
-        kind: DSWF_OVERVIEW_TAB_KIND,
-        title: () => t('tab.overview'),
-        guide: [
-          {
-            id: 'overview',
-            order: 0,
-            title: () => t('tab.overview'),
-            description: () => t('guide.overview.desc'),
-          },
-        ],
-      })
-      disposerType = typeof disposeType === 'function' ? disposeType : undefined
-      if (disposerType === undefined)
-        throw new Error('sidebarRightTabs.register returned no disposer')
-    })
-  }
-
-  // 第二段：概览 keyed body 双形态切换（裁决 1）。
-  // project 在场现查 = 槽 ledger 原始账本（官方 SlotService.entries——含 options.key/
-  // priority，跨插件可见；检测永不缓存——每个消费点现查，AGENTS 1.6）。裁决键 = 概览键
-  // 占用条目按 lib/ui PRIORITY_PROJECT_OVERVIEW_OWNER（0）归属；本包任何形态都不得以
-  // 同 priority 落座该键（官方同 key 同 priority 抛错即越权哨兵——不 try/catch 吞）。
-  const projectPresent = (): boolean => {
-    if (typeof slots.entries !== 'function') return false
-    try {
-      const rows = slots.entries(SIDEBAR_RIGHT_PANE_TAB_SLOT) ?? []
-      return rows.some((row) => {
-        if (row.options?.key !== DSWF_OVERVIEW_TAB_KIND) return false
-        return (
-          (typeof row.options.priority === 'number'
-            ? row.options.priority
-            : 0) === PRIORITY_PROJECT_OVERVIEW_OWNER
-        )
-      })
-    } catch (error) {
-      console.warn(
-        '[dsh-forge/task-loop] slots.entries presence probe failed——按缺席裁决',
-        error,
-      )
-      return false
-    }
-  }
-
-  // 概览 inject face 工厂（集成 AC 段 / 单装 body 共用——桥缝 + forgeTasks 数据通道 +
-  // 自解析补位缝，inject 期现查零实例缓存）
-  const overviewInject = (): OverviewInjectProps => {
-    return {
-      // 桥 = lib-ui 订阅助手 store（forgeWorkbench 服务键——组件 useSyncExternalStore
-      // 直订，不进本包 inject 服务声明；桥缺席 = undefined 快照，组件空态呈现不报错）
-      bridgeStore,
-      // 数据通道真身（forgeTasks Typert namespace——face 缺席调用期诚实降级）
-      makeClient: createForgeTasksClient as ForgeTasksClientFactory,
-      // 自解析补位缝（桥缺席宿主的身份水化门——sessions/workspaces 双通道取法：
-      // inject 子 fiber 正门持有位优先，reflect 回退；服务惰性现查闭包，apply 点零实例缓存）
-      selfAnchor: {
-        sessionsList: () =>
-          selfAnchorSourceOf(
-            'sessions',
-            ctx?.get('sessions', false) as SessionsServiceFace | undefined,
-          ),
-        workspacesList: () =>
-          selfAnchorSourceOf(
-            'workspaces',
-            ctx?.get('workspaces', false) as WorkspacesServiceFace | undefined,
-          ),
-        resolveProjectId: defaultSelfAnchorResolver(),
-      } satisfies SelfAnchorServices,
-    }
-  }
-
-  // 当前代注册撤销器（rebind 逐代置换——ctx.effect 闭包按变量现值级联清理）
-  let disposerType: (() => void) | undefined
-  let disposerBody: (() => void) | undefined
-  let disposerTitle: (() => void) | undefined
-  let mode: DockTabsFormMode | undefined
+  // 概览页型注册（单装形态专属段——裁决 1 复位：project 在场时页型归 project，
+  // 本包集成形态零页型注册）。
+  const generation: DockTabsGeneration = {}
 
   /** 集成形态：概览主体归 project，自身 body/title 零注册（AC 进度段注入面已退役）。 */
   const registerIntegrated = (): void => {}
 
   /** 单装形态：页型 + priority -10 独立任务概览 body + chip 标题段（project 缺席兜底）。 */
   const registerStandalone = (): void => {
-    registerOverviewType()
-    face(`${SIDEBAR_RIGHT_PANE_TAB_SLOT}:${DSWF_OVERVIEW_TAB_KIND}`, () => {
-      disposerBody = registerKeyedSection(
-        slots,
-        {
-          slot: SIDEBAR_RIGHT_PANE_TAB_SLOT,
-          key: DSWF_OVERVIEW_TAB_KIND,
-          locale: FORGE_TASK_LOOP_LOCALE_NS,
-          priority: PRIORITY_TASK_LOOP_FALLBACK,
-          inject: overviewInject,
-          component: OverviewSeat,
-        },
-        TASK_LOOP_KEYED_FACE_OPTIONS,
-      )
-      if (disposerBody === undefined) throw new Error('slots face unavailable')
-    })
-    face(
-      `${SIDEBAR_RIGHT_PANE_TAB_TITLE_SLOT}:${DSWF_OVERVIEW_TAB_KIND}`,
-      () => {
-        disposerTitle = registerKeyedSection(
-          slots,
-          {
-            slot: SIDEBAR_RIGHT_PANE_TAB_TITLE_SLOT,
-            key: DSWF_OVERVIEW_TAB_KIND,
-            priority: PRIORITY_TASK_LOOP_FALLBACK,
-            component: function OverviewTitleChip(): ReactNode {
-              return <span>{t('tab.overview')}</span>
-            },
-          },
-          TASK_LOOP_KEYED_FACE_OPTIONS,
-        )
-        if (disposerTitle === undefined)
-          throw new Error('slots face unavailable')
-      },
-    )
+    registerOverviewPageType(tabs, t, face, generation)
+    registerOverviewBodyFace(slots, overviewInject, face, generation)
+    registerOverviewTitleFace(slots, t, face, generation)
   }
 
   /** dispose 当前代全部注册（幂等——官方 register 撤销器幂等语义）。 */
   const disposeOwn = (): void => {
-    disposerType?.()
-    disposerBody?.()
-    disposerTitle?.()
-    disposerType = undefined
-    disposerBody = undefined
-    disposerTitle = undefined
+    generation.disposerType?.()
+    generation.disposerBody?.()
+    generation.disposerTitle?.()
+    generation.disposerType = undefined
+    generation.disposerBody = undefined
+    generation.disposerTitle = undefined
   }
 
   /** 在场驱动重绑：现查裁决 → 形态不变零动作；切换 = dispose 当前代 + 落座新形态。 */
   const rebind = (): void => {
-    const present = projectPresent()
-    if (mode !== undefined && (mode === 'integrated') === present) return
+    const present = projectPresent(slots)
+    if (
+      generation.mode !== undefined &&
+      (generation.mode === 'integrated') === present
+    )
+      return
     disposeOwn()
     if (present) {
       registerIntegrated()
-      mode = 'integrated'
+      generation.mode = 'integrated'
     } else {
       registerStandalone()
-      mode = 'standalone'
+      generation.mode = 'standalone'
     }
   }
 
@@ -345,7 +395,7 @@ export function registerDockTabsFace(
     registered,
     // mode = 双形态终态活投影（getter——subscribe 重绑后诊断/e2e 锚随终态更新）
     get mode(): DockTabsFormMode {
-      return mode ?? 'standalone'
+      return generation.mode ?? 'standalone'
     },
   }
 }

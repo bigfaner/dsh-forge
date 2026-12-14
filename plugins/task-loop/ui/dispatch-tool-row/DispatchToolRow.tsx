@@ -58,15 +58,15 @@ export type DispatchToolBlock =
  * 回退工具名单段，不猜不抛）。
  */
 export function dispatchSourceSlugOf(argsRaw: string): string | undefined {
-  let parsed: unknown
+  let parsed: { readonly source_slug?: string } | undefined
   try {
-    parsed = JSON.parse(argsRaw)
+    parsed = JSON.parse(argsRaw) as { readonly source_slug?: string }
   } catch {
     return undefined
   }
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed))
     return undefined
-  const slug = (parsed as Record<string, unknown>)['source_slug']
+  const slug = parsed['source_slug']
   return typeof slug === 'string' && slug !== '' ? slug : undefined
 }
 

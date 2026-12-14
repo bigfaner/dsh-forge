@@ -45,68 +45,81 @@ export interface ForgeProgressEntryData {
   readonly at: number
 }
 
+export type ForgeEventEntryInput = Partial<ForgeEventEntryData>
+export type ForgeProgressEntryInput = Partial<ForgeProgressEntryData>
+export interface ForgeEventGroupDataInput {
+  readonly key?: string
+  readonly firstSeq?: number
+  readonly lastSeq?: number
+  readonly isLatest?: boolean
+  readonly entries?: readonly ForgeEventEntryInput[]
+  readonly progress?: readonly ForgeProgressEntryInput[]
+}
+
 /** 条目守卫（逐位形状防御） */
-function isForgeEventEntryData(value: unknown): value is ForgeEventEntryData {
+function isForgeEventEntryData(
+  value: ForgeEventEntryInput | undefined | null,
+): value is ForgeEventEntryData {
   if (typeof value !== 'object' || value === null) return false
-  const raw = value as Record<string, unknown>
   return (
-    typeof raw['id'] === 'string' &&
-    typeof raw['seq'] === 'number' &&
-    Number.isFinite(raw['seq']) &&
-    typeof raw['time'] === 'number' &&
-    Number.isFinite(raw['time']) &&
-    typeof raw['badge'] === 'string' &&
-    typeof raw['title'] === 'string' &&
-    typeof raw['summary'] === 'string' &&
-    typeof raw['text'] === 'string'
+    typeof value['id'] === 'string' &&
+    typeof value['seq'] === 'number' &&
+    Number.isFinite(value['seq']) &&
+    typeof value['time'] === 'number' &&
+    Number.isFinite(value['time']) &&
+    typeof value['badge'] === 'string' &&
+    typeof value['title'] === 'string' &&
+    typeof value['summary'] === 'string' &&
+    typeof value['text'] === 'string'
   )
 }
 
 /** 'forge/progress' 条目守卫（client-plugin progressEntryOf 窄收镜像——畸形弃行不抛） */
 export function isForgeProgressEntryData(
-  value: unknown,
+  value: ForgeProgressEntryInput | undefined | null,
 ): value is ForgeProgressEntryData {
   if (typeof value !== 'object' || value === null) return false
-  const raw = value as Record<string, unknown>
   return (
-    typeof raw['seq'] === 'number' &&
-    Number.isFinite(raw['seq']) &&
-    typeof raw['sourceSlug'] === 'string' &&
-    raw['sourceSlug'] !== '' &&
-    typeof raw['status'] === 'string' &&
-    typeof raw['verb'] === 'string' &&
-    (raw['taskKey'] === undefined || typeof raw['taskKey'] === 'string') &&
-    (raw['taskTitle'] === undefined || typeof raw['taskTitle'] === 'string') &&
-    (raw['expertKey'] === undefined || typeof raw['expertKey'] === 'string') &&
-    (raw['scenario'] === undefined || typeof raw['scenario'] === 'string') &&
-    (raw['note'] === undefined || typeof raw['note'] === 'string') &&
-    (raw['attempt'] === undefined ||
-      (typeof raw['attempt'] === 'number' &&
-        Number.isInteger(raw['attempt']) &&
-        raw['attempt'] >= 1)) &&
-    typeof raw['at'] === 'number' &&
-    Number.isFinite(raw['at'])
+    typeof value['seq'] === 'number' &&
+    Number.isFinite(value['seq']) &&
+    typeof value['sourceSlug'] === 'string' &&
+    value['sourceSlug'] !== '' &&
+    typeof value['status'] === 'string' &&
+    typeof value['verb'] === 'string' &&
+    (value['taskKey'] === undefined || typeof value['taskKey'] === 'string') &&
+    (value['taskTitle'] === undefined ||
+      typeof value['taskTitle'] === 'string') &&
+    (value['expertKey'] === undefined ||
+      typeof value['expertKey'] === 'string') &&
+    (value['scenario'] === undefined ||
+      typeof value['scenario'] === 'string') &&
+    (value['note'] === undefined || typeof value['note'] === 'string') &&
+    (value['attempt'] === undefined ||
+      (typeof value['attempt'] === 'number' &&
+        Number.isInteger(value['attempt']) &&
+        value['attempt'] >= 1)) &&
+    typeof value['at'] === 'number' &&
+    Number.isFinite(value['at'])
   )
 }
 
 /** 组块数据守卫（client-plugin forgeEventGroupDefinition.buildViewNode data 同语义镜像） */
 export function isForgeEventGroupData(
-  value: unknown,
+  value: ForgeEventGroupDataInput | undefined | null,
 ): value is ForgeEventGroupData {
   if (typeof value !== 'object' || value === null) return false
-  const raw = value as Record<string, unknown>
   return (
-    typeof raw['key'] === 'string' &&
-    typeof raw['firstSeq'] === 'number' &&
-    Number.isFinite(raw['firstSeq']) &&
-    typeof raw['lastSeq'] === 'number' &&
-    Number.isFinite(raw['lastSeq']) &&
-    typeof raw['isLatest'] === 'boolean' &&
-    Array.isArray(raw['entries']) &&
-    raw['entries'].every((entry) => isForgeEventEntryData(entry)) &&
-    (raw['progress'] === undefined ||
-      (Array.isArray(raw['progress']) &&
-        raw['progress'].every((entry) => isForgeProgressEntryData(entry))))
+    typeof value['key'] === 'string' &&
+    typeof value['firstSeq'] === 'number' &&
+    Number.isFinite(value['firstSeq']) &&
+    typeof value['lastSeq'] === 'number' &&
+    Number.isFinite(value['lastSeq']) &&
+    typeof value['isLatest'] === 'boolean' &&
+    Array.isArray(value['entries']) &&
+    value['entries'].every((entry) => isForgeEventEntryData(entry)) &&
+    (value['progress'] === undefined ||
+      (Array.isArray(value['progress']) &&
+        value['progress'].every((entry) => isForgeProgressEntryData(entry))))
   )
 }
 

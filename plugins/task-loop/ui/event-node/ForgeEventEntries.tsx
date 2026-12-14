@@ -22,17 +22,26 @@ import {
   forgeProgressStatusWord,
   isForgeEventGroupData,
   type ForgeEventGroupData,
+  type ForgeEventGroupDataInput,
   type ForgeProgressRowData,
 } from './forge-event-data.js'
 import { dispatchEventDurationLabel } from './dispatch-duration.js'
 import './forge-event-entries.css'
 
-/** 官方节点座 props 消费切片（ForgeProgressNode 同型——node.kind/data 窄读） */
-export interface ForgeEventEntriesProps {
-  readonly node: {
-    readonly kind?: unknown
-    readonly data?: unknown
-  }
+export interface ForgeEventNodeKindFace {
+  readonly kind?: string
+}
+
+export interface ForgeEventNodeFace {
+  readonly kind?: string
+  readonly data?: ForgeEventGroupDataInput
+}
+
+/** 官方节点座 props 消费切片（node 泛型——座面 data 原始形状注入，窄读归守卫单点） */
+export interface ForgeEventEntriesProps<
+  N extends ForgeEventNodeKindFace = ForgeEventNodeFace,
+> {
+  readonly node: N
 }
 
 /** 组头单行摘要（`forge · 任务循环事件 · N 条 · HH:mm–HH:mm`——可测纯函数；计数与卡内
@@ -79,10 +88,13 @@ function ForgeRunningDuration({ startAt }: { startAt: number }) {
 }
 
 /** 'forge-event-group' 折叠条目组节点（形状漂移/他形 = null——官方流零残留） */
-export function ForgeEventEntries({ node }: ForgeEventEntriesProps) {
-  if (node?.kind !== 'forge-event-group' || !isForgeEventGroupData(node.data))
+export function ForgeEventEntries<N extends ForgeEventNodeKindFace>({
+  node,
+}: ForgeEventEntriesProps<N>) {
+  const face = node as ForgeEventNodeFace
+  if (face?.kind !== 'forge-event-group' || !isForgeEventGroupData(face.data))
     return null
-  return <ForgeEventGroupBlock data={node.data} />
+  return <ForgeEventGroupBlock data={face.data} />
 }
 
 /** 进度行（任务轨单行——标题/状态/开始/结束/耗时；triage 处置行加「处置」徽记胶囊） */

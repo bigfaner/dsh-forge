@@ -78,6 +78,148 @@ function forgeTasksFaceFromFiber(
   return typeof ns === 'object' && ns !== null ? ns : undefined
 }
 
+/** forgeTasks 贡献挂载段（apply 期 $mount 前置——project 正典配方承袭，fix-6 bug b0569de6；mount settle 三分支各发布一次页内终态锚，fix-2 竞速分类钉）。 */
+function mountForgeTasksContribution(ctx: Context): void {
+  try {
+    const remote = ctx.get('remote') as ForgeRemoteMountFace | undefined
+    if (remote !== undefined && typeof remote.$mount === 'function') {
+      void Promise.resolve(remote.$mount(FORGE_TASKS_REMOTE_CONTRIBUTION))
+        .then(() => {
+          markForgeRemoteMountSettled()
+          console.info(
+            '[dsh-forge/task-loop] forgeTasks remote contribution mounted',
+          )
+        })
+        .catch((error) => {
+          markForgeRemoteMountSettled()
+          console.warn(
+            '[dsh-forge/task-loop] forgeTasks remote contribution mount failed——调用期诚实降级',
+            error,
+          )
+        })
+    } else {
+      markForgeRemoteMountSettled()
+      console.warn(
+        '[dsh-forge/task-loop] ctx.remote.$mount absent——forgeTasks 贡献不挂载（诚实降级）',
+      )
+    }
+  } catch (error) {
+    markForgeRemoteMountSettled()
+    console.warn(
+      '[dsh-forge/task-loop] forgeTasks remote mount seam failed——调用期诚实降级',
+      error,
+    )
+  }
+}
+
+/** inject 子 fiber 解析缝安装段：forgeTasks namespace 缝（官方 client-ui-forge mount.ts:339 同型，子 fiber 停驻至 namespace 在场后激活）+ forgeFaceOf 数据通道缝 + self-anchor 正门。 */
+function installRemoteFaceFibers(ctx: Context): void {
+  try {
+    const injectFn = ctx.inject
+    if (typeof injectFn === 'function') {
+      injectFn.call(ctx, ['remote', 'remote.forgeTasks'], (fiberCtx) => {
+        installForgeTasksFace(
+          () => forgeTasksFaceFromFiber(fiberCtx),
+          (line) => console.warn(`[dsh-forge/task-loop] ${line}`),
+        )
+        // dock tab 族数据通道解析缝（必选族 + 可选族归一——forgeTasks 自供族入归一面、
+        // 在场并入缺席不门控；docs tab 等消费面缺席族 = 调用期 typed 降级）。
+        installForgeRemoteFace(
+          () => forgeFaceOf(fiberCtx),
+          (line) => console.warn(`[dsh-forge/task-loop] ${line}`),
+        )
+        return undefined
+      })
+      // 概览自解析缝正门（sessions/workspaces 具名服务边——project 正典同型：跨 realm
+      // reflect 拿不到顶层实现形态下，reflect 回退恒 undefined → self-anchor 恒未解析；
+      // 子 fiber 激活即装持有位，消费点双通道现查（self-anchor.ts 收口）。缺席宿主 =
+      // 子 fiber 停驻，reflect 回退语义不变）。
+      injectFn.call(ctx, ['sessions', 'workspaces'], (fiberCtx) => {
+        installSelfAnchorFiber(fiberCtx)
+        return undefined
+      })
+    } else {
+      console.warn(
+        '[dsh-forge/task-loop] ctx.inject absent——forgeTasks remote face fiber 不开（诚实降级）',
+      )
+    }
+  } catch (error) {
+    console.warn(
+      '[dsh-forge/task-loop] forgeTasks remote face install failed——调用期诚实降级',
+      error,
+    )
+  }
+}
+
+/** locale 词典登记段（fix-5 bug d731b785：locale 入 inject 名单；disposer 经 ctx.effect 承接——裸调丢弃 = fiber reload 重跑 apply 时旧登记残留恒抛 already has locale）。 */
+function registerLocaleDicts(ctx: Context): void {
+  try {
+    const locale = ctx.get('locale') as LocaleServiceFace | undefined
+    if (
+      locale !== undefined &&
+      typeof locale.register === 'function' &&
+      typeof locale.bind === 'function'
+    ) {
+      const register = (): Effect => {
+        for (const [dictLocale, dict] of Object.entries(
+          FORGE_TASK_LOOP_LOCALE_DICTS,
+        )) {
+          locale.register(FORGE_TASK_LOOP_LOCALE_NS, dictLocale, dict)
+        }
+        return (function* () {})()
+      }
+      const effect = ctx.effect
+      if (typeof effect === 'function') effect.call(ctx, register)
+      else register()
+    } else {
+      console.warn(
+        '[dsh-forge/task-loop] ctx.locale absent; labels fall back to ns keys',
+      )
+    }
+  } catch (error) {
+    console.warn(
+      '[dsh-forge/task-loop] locale dict registration failed——label 回退呈现',
+      error,
+    )
+  }
+}
+
+/** Schedule 进度钮注册（forge-schedule-chain-edit-and-chip——design/ui.md §六：conversation.input.left 列表槽、id `@dsh-forge/task-loop`、order 1；inject 闭包返回空记录，投影读取走渲染器 useProjection 不占 inject 名额）。 */
+function registerScheduleChip(slots: SectionSlotsFace): void {
+  try {
+    if (
+      typeof slots.register === 'function' &&
+      typeof slots.inject === 'function'
+    ) {
+      const register = slots.register
+      slots.inject('conversation.input.left', () => {
+        const disposer = register(
+          {
+            name: 'conversation.input.left',
+            id: '@dsh-forge/task-loop',
+            order: 1,
+            inject: () => ({}),
+          },
+          ScheduleChip,
+        )
+        return typeof disposer === 'function' ? disposer : undefined
+      })
+      console.info(
+        '[dsh-forge/task-loop] schedule chip registered into conversation.input.left',
+      )
+    } else {
+      console.warn(
+        '[dsh-forge/task-loop] ctx.slots.register absent; schedule chip not mounted',
+      )
+    }
+  } catch (error) {
+    console.warn(
+      '[dsh-forge/task-loop] schedule chip registration interrupted——诚实降级',
+      error,
+    )
+  }
+}
+
 export const taskLoopClient: TaskLoopClientPlugin = {
   inject: ['slots', 'remote', 'uiConversation', 'locale'],
   apply(ctx: Context): void {
@@ -89,146 +231,10 @@ export const taskLoopClient: TaskLoopClientPlugin = {
       )
       return
     }
-    // forgeTasks Typert namespace 解析缝（apply 期 ctx.inject 子 fiber——官方 client-ui-forge
-    // mount.ts:339 同型：子 fiber 停驻至 host 半 namespace 服务在场后激活；remote 缺席宿主
-    // = 缝不安装，调用期诚实降级[投影快照单源 + 静默重取]）。
-    // fix-6（bug b0569de6）：$mount 前置挂载段——project 正典配方承袭（project ui/index.ts
-    // $mount 段）：generator 产 forgeTasks 贡献（dist/typert.remote-client.js 投影）经
-    // remote.$mount 进调用方 fiber，gateway client 半 namespace 才物化，下方子 fiber 停驻
-    // 至 namespace 在场后激活——注册先于首个探测（bug 253b8265 同族判据），unmount 撤回随
-    // 包 fiber 生命周期级联，mount 重试 = promise settle 事件驱动（零固定短窗）。mount
-    // settle 三分支各发布一次页内终态锚（fix-2 竞速分类钉——rpc.ts 键注）。
-    try {
-      const remote = ctx.get('remote') as ForgeRemoteMountFace | undefined
-      if (remote !== undefined && typeof remote.$mount === 'function') {
-        void Promise.resolve(remote.$mount(FORGE_TASKS_REMOTE_CONTRIBUTION))
-          .then(() => {
-            markForgeRemoteMountSettled()
-            console.info(
-              '[dsh-forge/task-loop] forgeTasks remote contribution mounted',
-            )
-          })
-          .catch((error) => {
-            markForgeRemoteMountSettled()
-            console.warn(
-              '[dsh-forge/task-loop] forgeTasks remote contribution mount failed——调用期诚实降级',
-              error,
-            )
-          })
-      } else {
-        markForgeRemoteMountSettled()
-        console.warn(
-          '[dsh-forge/task-loop] ctx.remote.$mount absent——forgeTasks 贡献不挂载（诚实降级）',
-        )
-      }
-    } catch (error) {
-      markForgeRemoteMountSettled()
-      console.warn(
-        '[dsh-forge/task-loop] forgeTasks remote mount seam failed——调用期诚实降级',
-        error,
-      )
-    }
-    try {
-      const injectFn = ctx.inject
-      if (typeof injectFn === 'function') {
-        injectFn.call(ctx, ['remote', 'remote.forgeTasks'], (fiberCtx) => {
-          installForgeTasksFace(
-            () => forgeTasksFaceFromFiber(fiberCtx),
-            (line) => console.warn(`[dsh-forge/task-loop] ${line}`),
-          )
-          // dock tab 族数据通道解析缝（必选族 + 可选族归一——forgeTasks 自供族入归一面、
-          // 在场并入缺席不门控；docs tab 等消费面缺席族 = 调用期 typed 降级）。
-          installForgeRemoteFace(
-            () => forgeFaceOf(fiberCtx),
-            (line) => console.warn(`[dsh-forge/task-loop] ${line}`),
-          )
-          return undefined
-        })
-        // 概览自解析缝正门（sessions/workspaces 具名服务边——project 正典同型：跨 realm
-        // reflect 拿不到顶层实现形态下，reflect 回退恒 undefined → self-anchor 恒未解析；
-        // 子 fiber 激活即装持有位，消费点双通道现查（self-anchor.ts 收口）。缺席宿主 =
-        // 子 fiber 停驻，reflect 回退语义不变）。
-        injectFn.call(ctx, ['sessions', 'workspaces'], (fiberCtx) => {
-          installSelfAnchorFiber(fiberCtx)
-          return undefined
-        })
-      } else {
-        console.warn(
-          '[dsh-forge/task-loop] ctx.inject absent——forgeTasks remote face fiber 不开（诚实降级）',
-        )
-      }
-    } catch (error) {
-      console.warn(
-        '[dsh-forge/task-loop] forgeTasks remote face install failed——调用期诚实降级',
-        error,
-      )
-    }
-    // 缺席 = label 回退 NS 键名呈现，注册面不阻断）。
-    try {
-      const locale = ctx.get('locale') as LocaleServiceFace | undefined
-      if (
-        locale !== undefined &&
-        typeof locale.register === 'function' &&
-        typeof locale.bind === 'function'
-      ) {
-        // disposer 经 ctx.effect 承接（官方 dsh-client-locale 自用同型）——裸调丢弃
-        // disposer = fiber reload 重跑 apply 时旧登记残留，恒抛 already has locale。
-        const register = (): Effect => {
-          for (const [dictLocale, dict] of Object.entries(
-            FORGE_TASK_LOOP_LOCALE_DICTS,
-          )) {
-            locale.register(FORGE_TASK_LOOP_LOCALE_NS, dictLocale, dict)
-          }
-          return (function* () {})()
-        }
-        const effect = ctx.effect
-        if (typeof effect === 'function') effect.call(ctx, register)
-        else register()
-      } else {
-        console.warn(
-          '[dsh-forge/task-loop] ctx.locale absent; labels fall back to ns keys',
-        )
-      }
-    } catch (error) {
-      console.warn(
-        '[dsh-forge/task-loop] locale dict registration failed——label 回退呈现',
-        error,
-      )
-    }
-    // Schedule 进度钮注册（forge-schedule-chain-edit-and-chip——design/ui.md §六）：
-    // conversation.input.left 列表槽（官方 dsh-client-ui-conversation 声明，kind list，
-    // scope session），id `@dsh-forge/task-loop`（≠ spec 的注册 id）、order: 1（官方 list
-    // 槽 order 升序、缺省 0——SpecChip 未声明 order = 0，order:1 即稳定落其右）。inject
-    // 闭包返回空记录——ScheduleChip 零动作零回调（对比 SpecChip 的 onExit/remote.commands）；
-    // 投影读取走渲染器标准 kit useProjection，不占 inject 名额，故客户端 inject 名单不扩。
-    try {
-      if (typeof slots.register === 'function') {
-        slots.inject('conversation.input.left', () => {
-          const disposer = slots.register!(
-            {
-              name: 'conversation.input.left',
-              id: '@dsh-forge/task-loop',
-              order: 1,
-              inject: () => ({}),
-            },
-            ScheduleChip,
-          )
-          return typeof disposer === 'function' ? disposer : undefined
-        })
-        console.info(
-          '[dsh-forge/task-loop] schedule chip registered into conversation.input.left',
-        )
-      } else {
-        console.warn(
-          '[dsh-forge/task-loop] ctx.slots.register absent; schedule chip not mounted',
-        )
-      }
-    } catch (error) {
-      console.warn(
-        '[dsh-forge/task-loop] schedule chip registration interrupted——诚实降级',
-        error,
-      )
-    }
+    mountForgeTasksContribution(ctx)
+    installRemoteFaceFibers(ctx)
+    registerLocaleDicts(ctx)
+    registerScheduleChip(slots)
     // ①② 对话面（dispatchTask 工具行 + 事件折叠组三段）。
     try {
       const toolFaces = registerConversationToolFaces(ctx, slots)

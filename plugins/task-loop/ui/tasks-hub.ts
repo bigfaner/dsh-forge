@@ -89,7 +89,7 @@ export function createTasksBoardHub(
           })
           lastPollError = undefined // 恢复后重置——同因复发再留痕
         })
-        .catch((cause: unknown) => {
+        .catch((cause) => {
           // 降级轮询失败留痕（AGENTS §7——fail-soft 不得静默）；同因去重不刷屏：
           // 仅首轮与 error 变化时各 warn 一行，恢复后同因复发再留痕。
           const reason = cause instanceof Error ? cause.message : String(cause)

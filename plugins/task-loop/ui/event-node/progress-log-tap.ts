@@ -56,9 +56,21 @@ export const forgeProgressLogSource: SnapshotSource<DispatchProgressLogSnapshot>
     },
   }
 
+export interface ForgeProgressTapPayload {
+  readonly sourceSlug?: string
+  readonly verb?: string
+  readonly status?: string
+  readonly taskKey?: string
+  readonly taskTitle?: string
+  readonly workerSessionId?: string
+  readonly scenario?: string
+  readonly note?: string
+  readonly at?: number
+}
+
 /** 状态四值守卫（DispatchEventEntry 必填面收紧——畸形弃事件不猜） */
 function progressLogStatusOf(
-  value: unknown,
+  value: string | undefined,
 ): DispatchEventEntry['status'] | undefined {
   return value === 'running' ||
     value === 'completed' ||
@@ -69,28 +81,26 @@ function progressLogStatusOf(
 }
 
 /** 可选字符串位窄收（非空串才收——载荷缺位/畸形 = undefined 不猜） */
-function progressLogOptionalString(value: unknown): string | undefined {
+function progressLogOptionalString(
+  value: string | undefined,
+): string | undefined {
   return typeof value === 'string' && value !== '' ? value : undefined
 }
 
 /** 事件名单源（lib-api plugin-events——M3 事件类型化；本面零自定义常量） */
 import { FORGE_PROGRESS_EVENT_TYPE } from '@dsh-forge/lib-api/plugin-events'
+import type { ForgeMessageEventLike } from './forge-event-node.js'
 
 /** 单枚进度事件录取（逐条守卫 → 追加快照 + 通知订阅面；畸形 = 静默跳过） */
-export function tapForgeProgressEvent(event: {
-  readonly type?: unknown
-  readonly seq?: unknown
-  readonly data?: unknown
-}): void {
+export function tapForgeProgressEvent(event: ForgeMessageEventLike): void {
   if (
     event?.type !== FORGE_PROGRESS_EVENT_TYPE ||
     typeof event.seq !== 'number' ||
     !Number.isFinite(event.seq)
   )
     return
-  const raw = event.data
-  if (typeof raw !== 'object' || raw === null) return
-  const shape = raw as Record<string, unknown>
+  const shape = event.data as ForgeProgressTapPayload | undefined
+  if (typeof shape !== 'object' || shape === null) return
   const status = progressLogStatusOf(shape['status'])
   if (
     typeof shape['sourceSlug'] !== 'string' ||

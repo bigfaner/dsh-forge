@@ -10,6 +10,7 @@
 // 产出 ../dist/typert.remote-client.js 的 declare module 增广，方法分发与信封拆装逐方法
 // 对账 wire 签名；泛型读取 = lib-ui typedNamespaceFaceOf（三形态归一单源）。
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import type { ErrorCode, RpcErrorPayload } from '@dsh-forge/lib-api/errors'
 import type {
   ContainerRef,
   TasksChannelRequests,
@@ -17,6 +18,7 @@ import type {
 import { RpcClientError } from '@dsh-forge/lib-ui/rpc-core'
 import {
   typedNamespaceFaceOf,
+  type ForgeNamespaceFaceLike,
   type ForgeRemoteRaw,
 } from '@dsh-forge/lib-ui/forge-remote-namespaces'
 import { forgeRemoteFaceOf, type TasksWireFace } from './rpc.js'
@@ -82,10 +84,8 @@ export interface TasksFollowQuery {
   readonly source?: ContainerRef
 }
 
-/** forgeTasks namespace 方法族消费切片（host ForgeTasksRemote 同形——快照读 + follow 流） */
-export interface ForgeTasksNamespaceFace {
-  readonly [method: string]: ((...args: never[]) => unknown) | undefined
-}
+/** forgeTasks namespace 方法族消费切片（host ForgeTasksRemote 同形——快照读 + follow 流；单源 = lib-ui ForgeNamespaceFaceLike 映射面） */
+export type ForgeTasksNamespaceFace = ForgeNamespaceFaceLike
 
 /** 解析缝（entry apply 期安装——逐调用现查不缓存，AGENTS 1.6） */
 let forgeTasksResolver: (() => ForgeTasksNamespaceFace | undefined) | undefined
@@ -127,7 +127,7 @@ export function forgeTasksFaceOf(): ForgeTasksNamespaceFace | undefined {
 type WireOk<M extends keyof TasksWireFace> =
   Awaited<ReturnType<TasksWireFace[M]>> extends RemoteResult<infer T>
     ? T
-    : never
+    : undefined
 
 /** 方法取法（缺席/非函数 = typed 降级 throw——诊断留痕不静默炸装配） */
 function methodOf<M extends keyof TasksWireFace>(method: M): TasksWireFace[M] {
@@ -154,13 +154,17 @@ async function envelopeOf<M extends keyof TasksWireFace>(
   const result = raw as {
     ok: boolean
     value?: WireOk<M>
-    error?: { code?: unknown; message?: unknown; details?: unknown }
+    error?: {
+      code?: string
+      message?: string
+      details?: RpcErrorPayload['data']
+    }
   }
   if (result.ok) return result.value as WireOk<M>
   throw new RpcClientError({
     code: (typeof result.error?.code === 'string'
       ? result.error.code
-      : 'internal') as never,
+      : 'internal') as ErrorCode,
     message:
       typeof result.error?.message === 'string'
         ? result.error.message

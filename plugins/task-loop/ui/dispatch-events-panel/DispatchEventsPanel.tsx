@@ -89,12 +89,56 @@ export interface DispatchEventsView {
   readonly pending?: number
 }
 
+export interface DispatchEventEntryRaw {
+  readonly sourceSlug?: string
+  readonly verb?: string
+  readonly status?: string
+  readonly taskKey?: string
+  readonly taskTitle?: string
+  readonly expertKey?: string
+  readonly workerSessionId?: string
+  readonly attempt?: number
+  readonly scenario?: string
+  readonly note?: string
+  readonly at?: number
+}
+
+export interface DispatchEventsViewRaw {
+  readonly entries?: readonly DispatchEventEntryRaw[]
+  readonly total?: number
+  readonly pending?: number
+}
+
+/** 账本投影值域切片（官方 SessionProjectionValue = JSON 值域同形镜像——bundle 自含纪律） */
+export type DispatchProjectionValueObject = {
+  readonly [key in string]: DispatchProjectionValueInput
+}
+
+export type DispatchProjectionValueInput =
+  | DispatchEventsViewRaw
+  | string
+  | number
+  | boolean
+  | null
+  | readonly DispatchProjectionValueInput[]
+  | DispatchProjectionValueObject
+
+/** 账本行 projectionValues 窄读入参（官方快照行投影值域直连 + 键值镜像双形——interface 形态无字符串索引签名，键取值经镜像形 `as` 桥接） */
+export type DispatchProjectionValuesInput =
+  | LedgerSessionRow['projectionValues']
+  | DispatchProjectionValueObject
+
 /** 条目守卫（渲染面防御——必填面收紧校验，可选面类型错即弃行；不猜不炸） */
 export function isDispatchEventEntry(
-  value: unknown,
+  value:
+    | DispatchEventEntryRaw
+    | DispatchProjectionValueInput
+    | undefined
+    | null,
 ): value is DispatchEventEntry {
-  if (typeof value !== 'object' || value === null) return false
-  const raw = value as Record<string, unknown>
+  if (typeof value !== 'object' || value === null || Array.isArray(value))
+    return false
+  const raw = value as DispatchEventEntryRaw
   if (typeof raw['sourceSlug'] !== 'string' || raw['sourceSlug'] === '')
     return false
   if (typeof raw['verb'] !== 'string' || raw['verb'] === '') return false
@@ -133,13 +177,15 @@ export const DISPATCH_EVENTS_PROJECTION_KEY =
 
 /** 账本行 projectionValues 按键窄读 forge-dispatch-events 视图（键缺席/形状漂移 = undefined；bug e56d8351——调用点传映射本体，函数内按键取值） */
 export function dispatchEventsOf(
-  values: unknown,
+  values: DispatchProjectionValuesInput | undefined,
 ): DispatchEventsView | undefined {
   if (typeof values !== 'object' || values === null) return undefined
-  const raw = values as Record<string, unknown>
-  const view = raw[DISPATCH_EVENTS_PROJECTION_KEY]
-  if (typeof view !== 'object' || view === null) return undefined
-  const shape = view as Record<string, unknown>
+  const view = (values as DispatchProjectionValueObject)[
+    DISPATCH_EVENTS_PROJECTION_KEY
+  ]
+  if (typeof view !== 'object' || view === null || Array.isArray(view))
+    return undefined
+  const shape = view as DispatchEventsViewRaw
   if (!Array.isArray(shape['entries']) || typeof shape['total'] !== 'number')
     return undefined
   if (
@@ -151,9 +197,7 @@ export function dispatchEventsOf(
   return {
     entries,
     total: shape['total'],
-    ...(shape['pending'] !== undefined
-      ? { pending: shape['pending'] as number }
-      : {}),
+    ...(shape['pending'] !== undefined ? { pending: shape['pending'] } : {}),
   }
 }
 
@@ -1064,6 +1108,148 @@ function useDepAnchor(active: boolean): DispatchPanelGeometry | null {
   return anchor
 }
 
+/** 父反查兜底效应（1.16 用户裁决①）：载荷 workerSessionId 缺席且带 taskKey 的行逐个父反查；落空记 '' 不重查——行保持非交互不空跳。 */
+function useResolvedWorkerSessions(
+  entries: readonly DispatchEventEntry[],
+  resolver: DispatchEventsPanelProps['resolveWorkerSession'],
+  sessionId: string,
+): ReadonlyMap<string, string> {
+  const [resolvedWorker, setResolvedWorker] = useState<
+    ReadonlyMap<string, string>
+  >(new Map())
+  useEffect(() => {
+    if (resolver === undefined) return
+    let cancelled = false
+    for (const entry of entries) {
+      if (entry.workerSessionId !== undefined || entry.taskKey === undefined)
+        continue
+      if (isDispatchTriageEntry(entry)) continue // 处置行只认载荷 workerSessionId——零反查兜底
+      if (resolvedWorker.has(entry.taskKey)) continue
+      void resolver(sessionId, entry.taskKey)
+        .then((childId) => {
+          if (cancelled) return
+          setResolvedWorker((prev) =>
+            prev.has(entry.taskKey as string)
+              ? prev
+              : new Map(prev).set(entry.taskKey as string, childId ?? ''),
+          )
+        })
+        .catch(() => {
+          if (cancelled) return
+          setResolvedWorker((prev) =>
+            prev.has(entry.taskKey as string)
+              ? prev
+              : new Map(prev).set(entry.taskKey as string, ''),
+          )
+        })
+    }
+    return () => {
+      cancelled = true
+    }
+  }, [entries, resolver, sessionId, resolvedWorker])
+  return resolvedWorker
+}
+
+/** 拖移与两态（悬浮球 ↔ 展开面板——折叠/拖移为会话内本地态，装载点 key=sessionId 切会话整体重置）。 */
+function useDepDragGeometry(anchor: DispatchPanelGeometry | null): {
+  readonly collapsed: boolean
+  readonly dragged: boolean
+  readonly dragPos: DispatchPanelGeometry | null
+  readonly badgePos: DispatchPanelGeometry | null
+  readonly handlePointerDown: (event: ReactPointerEvent<HTMLElement>) => void
+  readonly handlePointerMove: (event: ReactPointerEvent<HTMLElement>) => void
+  readonly handlePointerEnd: () => void
+  readonly handleExpand: () => void
+  readonly handleCollapse: () => void
+} {
+  const [collapsed, setCollapsed] = useState(DEP_DEFAULT_COLLAPSED)
+  const [dragged, setDragged] = useState(false)
+  const [dragPos, setDragPos] = useState<DispatchPanelGeometry | null>(null)
+  const [badgePos, setBadgePos] = useState<DispatchPanelGeometry | null>(null)
+  const dragRef = useRef<DragSession | null>(null)
+  const badgeMovedRef = useRef(false)
+  const handlePointerDown = (event: ReactPointerEvent<HTMLElement>): void => {
+    if (anchor === null) return
+    const target = event.target as HTMLElement
+    const badgeHit = target.closest('[data-dswf-dep-badge]')
+    if (badgeHit !== null) {
+      ;(badgeHit as HTMLElement).setPointerCapture(event.pointerId)
+      badgeMovedRef.current = false
+      dragRef.current = {
+        x: event.clientX,
+        y: event.clientY,
+        start: dispatchPanelBadgeGeometry(
+          badgePos,
+          dispatchPanelBadgeAnchor(anchor),
+        ),
+        kind: 'badge',
+      }
+      return
+    }
+    if (target.closest('button') !== null) return // 折叠钮命中不劫持
+    if (target.closest('[data-dswf-dep-head]') === null) return // 仅头可拖（行点击归行）
+    event.currentTarget.setPointerCapture(event.pointerId)
+    dragRef.current = {
+      x: event.clientX,
+      y: event.clientY,
+      start: dragged && dragPos !== null ? dragPos : anchor,
+      kind: 'head',
+    }
+  }
+  const handlePointerMove = (event: ReactPointerEvent<HTMLElement>): void => {
+    const drag = dragRef.current
+    if (drag === null || (event.buttons & 1) === 0) return
+    const point = { x: event.clientX, y: event.clientY }
+    const next = dispatchEventsDragPosition(drag.start, drag, point, {
+      width: window.innerWidth,
+      height: window.innerHeight,
+    })
+    if (drag.kind === 'badge') {
+      if (!dispatchBadgePointerIsClick(drag, point)) {
+        badgeMovedRef.current = true
+        setBadgePos(next)
+      }
+      return
+    }
+    setDragged(true)
+    setDragPos(next)
+  }
+  const handlePointerEnd = (): void => {
+    dragRef.current = null
+  }
+  const handleExpand = (): void => {
+    if (anchor === null) return
+    if (badgeMovedRef.current) {
+      badgeMovedRef.current = false
+      return
+    }
+    const expand = dispatchPanelExpandGeometry(
+      badgePos,
+      dragged && dragPos !== null ? dragPos : null,
+      anchor,
+    )
+    setDragged(expand.dragged)
+    setDragPos(expand.dragged ? expand.geometry : null)
+    setCollapsed(false)
+  }
+  const handleCollapse = (): void => {
+    // 收起 = 悬浮球回对话框右上角初始位（丢弃角标拖移位——fix bug 570fa4e2 承袭）
+    setCollapsed(true)
+    setBadgePos(null)
+  }
+  return {
+    collapsed,
+    dragged,
+    dragPos,
+    badgePos,
+    handlePointerDown,
+    handlePointerMove,
+    handlePointerEnd,
+    handleExpand,
+    handleCollapse,
+  }
+}
+
 /**
  * 悬浮进度流装载壳：账本行 projectionValues['forge-dispatch-events'] 窄读（store subscribe
  * = onChanged 实时刷新）→ 条目判读（零条目 = 非循环会话隐藏——可见性随所属会话）→ 纯渲染
@@ -1114,54 +1300,16 @@ export function DispatchEventsPanel(
   )
   const active = entries.length > 0
   const anchor = useDepAnchor(active)
-  const [collapsed, setCollapsed] = useState(DEP_DEFAULT_COLLAPSED)
-  const [dragged, setDragged] = useState(false)
-  const [dragPos, setDragPos] = useState<DispatchPanelGeometry | null>(null)
-  const [badgePos, setBadgePos] = useState<DispatchPanelGeometry | null>(null)
-  // 父反查兜底已解析表（taskKey → 子会话 id；'' = 已反查落空——不再重查，行保持非交互）
-  const [resolvedWorker, setResolvedWorker] = useState<
-    ReadonlyMap<string, string>
-  >(new Map())
-  const dragRef = useRef<DragSession | null>(null)
-  const badgeMovedRef = useRef(false)
-  // 反查效应（1.16 用户裁决①）：载荷 workerSessionId 缺席且带 taskKey 的行逐个父反查；
-  // resolver 缺席 / 反查落空（undefined）= 记 '' 不重查——行保持非交互不空跳。
-  const resolver = props.resolveWorkerSession
-  useEffect(() => {
-    if (resolver === undefined) return
-    let cancelled = false
-    for (const entry of entries) {
-      if (entry.workerSessionId !== undefined || entry.taskKey === undefined)
-        continue
-      if (isDispatchTriageEntry(entry)) continue // 处置行只认载荷 workerSessionId——零反查兜底
-      if (resolvedWorker.has(entry.taskKey)) continue
-      void resolver(props.sessionId, entry.taskKey)
-        .then((childId) => {
-          if (cancelled) return
-          setResolvedWorker((prev) =>
-            prev.has(entry.taskKey as string)
-              ? prev
-              : new Map(prev).set(entry.taskKey as string, childId ?? ''),
-          )
-        })
-        .catch(() => {
-          if (cancelled) return
-          setResolvedWorker((prev) =>
-            prev.has(entry.taskKey as string)
-              ? prev
-              : new Map(prev).set(entry.taskKey as string, ''),
-          )
-        })
-    }
-    return () => {
-      cancelled = true
-    }
-  }, [entries, resolver, props.sessionId, resolvedWorker])
+  const drag = useDepDragGeometry(anchor)
+  const resolvedWorker = useResolvedWorkerSessions(
+    entries,
+    props.resolveWorkerSession,
+    props.sessionId,
+  )
   if (!active || anchor === null || sessions === undefined) return null
-  const geometry = dragged && dragPos !== null ? dragPos : anchor
+  const geometry = drag.dragged && drag.dragPos !== null ? drag.dragPos : anchor
 
-  // 行点击 = 打开 worker 执行子会话（载荷 workerSessionId 直达；面板会话即派发父——
-  // 显式父地址径，树零联动）
+  // 行点击 = 打开 worker 执行子会话（载荷直达；面板会话即派发父——显式父地址径，树零联动）
   const handleOpenWorker =
     props.onOpenWorkerSession === undefined
       ? undefined
@@ -1169,99 +1317,32 @@ export function DispatchEventsPanel(
           props.onOpenWorkerSession?.(childSessionId, props.sessionId)
         }
 
-  const handlePointerDown = (event: ReactPointerEvent<HTMLElement>): void => {
-    const target = event.target as HTMLElement
-    const badgeHit = target.closest('[data-dswf-dep-badge]')
-    if (badgeHit !== null) {
-      ;(badgeHit as HTMLElement).setPointerCapture(event.pointerId)
-      badgeMovedRef.current = false
-      dragRef.current = {
-        x: event.clientX,
-        y: event.clientY,
-        start: dispatchPanelBadgeGeometry(
-          badgePos,
-          dispatchPanelBadgeAnchor(anchor),
-        ),
-        kind: 'badge',
-      }
-      return
-    }
-    if (target.closest('button') !== null) return // 折叠钮命中不劫持
-    if (target.closest('[data-dswf-dep-head]') === null) return // 仅头可拖（行点击归行）
-    event.currentTarget.setPointerCapture(event.pointerId)
-    dragRef.current = {
-      x: event.clientX,
-      y: event.clientY,
-      start: geometry,
-      kind: 'head',
-    }
-  }
-  const handlePointerMove = (event: ReactPointerEvent<HTMLElement>): void => {
-    const drag = dragRef.current
-    if (drag === null || (event.buttons & 1) === 0) return
-    const point = { x: event.clientX, y: event.clientY }
-    const next = dispatchEventsDragPosition(drag.start, drag, point, {
-      width: window.innerWidth,
-      height: window.innerHeight,
-    })
-    if (drag.kind === 'badge') {
-      if (!dispatchBadgePointerIsClick(drag, point)) {
-        badgeMovedRef.current = true
-        setBadgePos(next)
-      }
-      return
-    }
-    setDragged(true)
-    setDragPos(next)
-  }
-  const handlePointerEnd = (): void => {
-    dragRef.current = null
-  }
-  const handleExpand = (): void => {
-    if (badgeMovedRef.current) {
-      badgeMovedRef.current = false
-      return
-    }
-    const expand = dispatchPanelExpandGeometry(
-      badgePos,
-      dragged && dragPos !== null ? dragPos : null,
-      anchor,
-    )
-    setDragged(expand.dragged)
-    setDragPos(expand.dragged ? expand.geometry : null)
-    setCollapsed(false)
-  }
-
   return (
     <div
       className="dswf-dep-dragwrap"
-      onPointerDown={handlePointerDown}
-      onPointerMove={handlePointerMove}
-      onPointerUp={handlePointerEnd}
-      onPointerCancel={handlePointerEnd}
+      onPointerDown={drag.handlePointerDown}
+      onPointerMove={drag.handlePointerMove}
+      onPointerUp={drag.handlePointerEnd}
+      onPointerCancel={drag.handlePointerEnd}
     >
       <DispatchEventsPanelBody
         entries={entries}
         total={view?.total ?? entries.length}
         pending={view?.pending}
         geometry={
-          collapsed
+          drag.collapsed
             ? dispatchPanelBadgeGeometry(
-                badgePos,
+                drag.badgePos,
                 dispatchPanelBadgeAnchor(anchor),
               )
             : geometry
         }
-        collapsed={collapsed}
-        dragged={dragged}
+        collapsed={drag.collapsed}
+        dragged={drag.dragged}
         now={Date.now()}
         resolvedWorker={resolvedWorker}
-        onCollapse={() => {
-          // 收起 = 悬浮球回对话框右上角初始位（丢弃角标拖移位——fix bug 570fa4e2 承袭）
-          setCollapsed(true)
-          setBadgePos(null)
-        }}
-        onExpand={handleExpand}
+        onCollapse={drag.handleCollapse}
+        onExpand={drag.handleExpand}
         onOpenWorker={handleOpenWorker}
       />
     </div>

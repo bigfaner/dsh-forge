@@ -142,7 +142,7 @@ export const EMPTY_FORGE_EVENT_STREAM: ForgeEventStreamState = {
   closed: true,
 }
 
-/** 事件消费切片（官方 SessionEvent 结构镜像：type/seq/time/data） */
+/** 事件消费切片（官方 SessionEvent 结构镜像——data 为官方载荷透传原始形状，fold 入口单点 `as` 窄收） */
 export interface ForgeMessageEventLike {
   readonly type: string
   readonly seq: number
@@ -150,41 +150,87 @@ export interface ForgeMessageEventLike {
   readonly data?: unknown
 }
 
-/** reader.previous 消费切片（官方 ConversationContextReader 窄面——state-only 查找） */
-export interface ForgeStreamReader {
-  previous(kind: string): { readonly state: unknown } | undefined
+interface ForgeContentBlockLike {
+  readonly type?: string
+  readonly text?: string
 }
 
-/** 官方节点座 context 消费切片（buildViewNode 入参——progress-node 同型；match 携带
- *  原始事件供保底现算——official contextSnapshot 透传全量 match 与 current） */
+interface ForgeMessageSourceLike {
+  readonly kind?: string
+  readonly summary?: string
+}
+
+/** user/message 数据消费切片（faces.ts 铸造形状镜像 + 'forge/progress' 载荷字段族） */
+interface ForgeMessageDataLike {
+  readonly id?: string
+  readonly content?: readonly ForgeContentBlockLike[]
+  readonly source?: ForgeMessageSourceLike
+  readonly sourceSlug?: string
+  readonly status?: string
+  readonly verb?: string
+  readonly taskKey?: string
+  readonly taskTitle?: string
+  readonly expertKey?: string
+  readonly scenario?: string
+  readonly note?: string
+  readonly attempt?: number
+  readonly at?: number
+}
+
+/** reader.previous 消费切片（官方 ConversationContextReader 窄面——state 可被窗口裁剪置 void） */
+export interface ForgeStreamReader {
+  previous(kind: string):
+    | {
+        readonly state: ForgeEventStreamState | undefined
+      }
+    | undefined
+}
+
+export interface ForgeEventNodeLocation {
+  readonly kind?: string
+}
+
+/** 组块节点 data 投影（buildViewNode 产出形状——每帧新快照，数组为可变实例） */
+export interface ForgeEventNodeData {
+  readonly key: string
+  readonly firstSeq: number
+  readonly lastSeq: number
+  readonly isLatest?: boolean
+  readonly entries: ForgeEventEntry[]
+  readonly progress?: ForgeProgressEntry[]
+}
+
+/** 上次物化节点透传切片（官方快照 data 原始形状不进契约——镜像击穿守卫归 previousStateOf 单点窄读，判例 ede8af10） */
+export type ForgeEventNodeDataRaw = ForgeEventNodeData | Record<never, never>
+
+export interface ForgeEventMaterializedNode {
+  readonly data?: ForgeEventNodeDataRaw
+}
+
+export interface ForgeEventNodeCurrentFace {
+  readonly get: (target: string) => ForgeEventMaterializedNode | undefined
+}
+
+/** 官方节点座 context 消费切片（buildViewNode 入参——official contextSnapshot 透传全量 match 与 current） */
 export interface ForgeEventNodeContext {
   readonly key: string
   readonly id: string
-  readonly state?: unknown
+  readonly state?: ForgeEventGroupNodeState
   readonly start?: {
-    readonly location?: unknown
+    readonly location?: ForgeEventNodeLocation
     readonly event?: ForgeMessageEventLike
   }
   readonly matches?: readonly {
-    readonly location?: unknown
+    readonly location?: ForgeEventNodeLocation
     readonly event?: ForgeMessageEventLike
   }[]
-  /** 官方 contextSnapshot.current 窄读（target → 上次物化节点——D1 后仅作组数据
-   *  透传源，不参与 visible/anchorSeq 物化决策） */
-  readonly current?: { readonly get: (target: string) => unknown }
+  readonly current?: ForgeEventNodeCurrentFace
 }
 
-/** user/message 数据消费切片（faces.ts forgeUserMessage 铸造形状镜像） */
-interface ForgeMessageDataLike {
-  readonly id?: unknown
-  readonly content?: unknown
-  readonly source?: unknown
-}
-
-function isForgeSource(source: unknown): boolean {
+function isForgeSource(source: ForgeMessageSourceLike | undefined): boolean {
   if (typeof source !== 'object' || source === null) return false
-  return FORGE_EVENT_SOURCE_KINDS.includes(
-    (source as { kind?: unknown }).kind as string,
+  return (
+    source.kind !== undefined && FORGE_EVENT_SOURCE_KINDS.includes(source.kind)
   )
 }
 
@@ -193,14 +239,8 @@ function messageText(data: ForgeMessageDataLike): string {
   const content = data.content
   if (!Array.isArray(content)) return ''
   for (const block of content) {
-    if (
-      typeof block === 'object' &&
-      block !== null &&
-      (block as { type?: unknown }).type === 'text'
-    ) {
-      const text = (block as { text?: unknown }).text
-      if (typeof text === 'string') return text
-    }
+    if (block.type === 'text' && typeof block.text === 'string')
+      return block.text
   }
   return ''
 }
@@ -228,7 +268,7 @@ function entryOf(
 ): ForgeEventEntry {
   const text = messageText(data)
   const firstLine = text.split('\n')[0] ?? ''
-  const summaryRaw = (data.source as { summary?: unknown } | undefined)?.summary
+  const summaryRaw = data.source?.summary
   const summary =
     typeof summaryRaw === 'string' && summaryRaw !== ''
       ? summaryRaw
@@ -245,12 +285,12 @@ function entryOf(
 }
 
 /** 可选字符串位窄收（非空串才收——载荷缺位/畸形 = undefined 不猜） */
-function optionalString(value: unknown): string | undefined {
+function optionalString(value: string | undefined): string | undefined {
   return typeof value === 'string' && value !== '' ? value : undefined
 }
 
 /** 可选正整数位窄收（attempt 处置序号——载荷缺位/畸形 = undefined 不猜） */
-function optionalAttempt(value: unknown): number | undefined {
+function optionalAttempt(value: number | undefined): number | undefined {
   return typeof value === 'number' && Number.isInteger(value) && value >= 1
     ? value
     : undefined
@@ -259,28 +299,27 @@ function optionalAttempt(value: unknown): number | undefined {
 /** 'forge/progress' 载荷 → 组内条目（窄收守卫——必填位缺失/畸形 = undefined 弃事件，fold 原态返回） */
 function progressEntryOf(
   event: ForgeMessageEventLike,
-  data: unknown,
+  data: ForgeMessageDataLike | undefined,
 ): ForgeProgressEntry | undefined {
   if (typeof data !== 'object' || data === null) return undefined
-  const raw = data as Record<string, unknown>
-  if (typeof raw['sourceSlug'] !== 'string' || raw['sourceSlug'] === '')
+  if (typeof data['sourceSlug'] !== 'string' || data['sourceSlug'] === '')
     return undefined
-  if (typeof raw['at'] !== 'number' || !Number.isFinite(raw['at']))
+  if (typeof data['at'] !== 'number' || !Number.isFinite(data['at']))
     return undefined
   return {
     seq: event.seq,
-    sourceSlug: raw['sourceSlug'],
-    status: optionalString(raw['status']) ?? '',
-    verb: optionalString(raw['verb']) ?? '',
-    taskKey: optionalString(raw['taskKey']),
-    taskTitle: optionalString(raw['taskTitle']),
-    expertKey: optionalString(raw['expertKey']),
-    scenario: optionalString(raw['scenario']),
-    note: optionalString(raw['note']),
-    ...(optionalAttempt(raw['attempt']) !== undefined
-      ? { attempt: optionalAttempt(raw['attempt']) }
+    sourceSlug: data['sourceSlug'],
+    status: optionalString(data['status']) ?? '',
+    verb: optionalString(data['verb']) ?? '',
+    taskKey: optionalString(data['taskKey']),
+    taskTitle: optionalString(data['taskTitle']),
+    expertKey: optionalString(data['expertKey']),
+    scenario: optionalString(data['scenario']),
+    note: optionalString(data['note']),
+    ...(optionalAttempt(data['attempt']) !== undefined
+      ? { attempt: optionalAttempt(data['attempt']) }
       : {}),
-    at: raw['at'],
+    at: data['at'],
   }
 }
 
@@ -294,7 +333,10 @@ export function foldForgeEventMessage(
   // 'forge/progress' 事件（1.2 循环进度卡数据源）：同组 fold 语义——开组中追加 progress
   // 条目（lastSeq 推进 = 组尾轨）；插话后/首枚开新组。畸形载荷原引用返回零污染。
   if (event?.type === FORGE_PROGRESS_EVENT_TYPE) {
-    const entry = progressEntryOf(event, event.data)
+    const entry = progressEntryOf(
+      event,
+      event.data as ForgeMessageDataLike | undefined,
+    )
     if (entry === undefined) return state
     const last = state.groups.at(-1)
     if (last !== undefined && !state.closed) {
@@ -365,7 +407,7 @@ export function foldForgeEventMessage(
       ],
     }
   }
-  if ((source as { kind?: unknown } | undefined)?.kind === 'user') {
+  if (source?.kind === 'user') {
     // 人类插话 = 分组锚点：下一枚 forge 事件开新组（前组保留——条目不删）
     return { ...state, closed: true }
   }
@@ -389,7 +431,7 @@ export const forgeEventStreamDefinition = {
       ? { id: 'stream', role: 'start' }
       : null,
   start: (
-    _context: unknown,
+    _context: ForgeEventNodeContext | undefined,
     match: { event: ForgeMessageEventLike },
     reader: ForgeStreamReader,
   ): ForgeEventStreamState => {
@@ -420,13 +462,26 @@ export interface ForgeEventGroupNodeState {
   readonly anchorSeq: number
 }
 
+/** buildViewNode 产出节点（conversation.chat.node keyed 槽节点形态） */
+export interface ForgeEventChatViewNode {
+  readonly key: string
+  readonly kind: string
+  readonly id: string
+  readonly target: string
+  readonly anchorSeq: number
+  readonly location: ForgeEventNodeLocation
+  readonly visibility: 'visible' | 'hidden'
+  readonly data: ForgeEventNodeData
+}
+
 /** stream 状态消费窄读（形状防御——他形不猜） */
-function streamStateOf(value: unknown): ForgeEventStreamState | undefined {
+function streamStateOf(
+  value: ForgeEventStreamState | undefined,
+): ForgeEventStreamState | undefined {
   if (typeof value !== 'object' || value === null) return undefined
-  const raw = value as { groups?: unknown; closed?: unknown }
-  if (!Array.isArray(raw.groups) || typeof raw.closed !== 'boolean')
+  if (!Array.isArray(value.groups) || typeof value.closed !== 'boolean')
     return undefined
-  return value as ForgeEventStreamState
+  return value
 }
 
 /**
@@ -485,7 +540,7 @@ export const forgeEventGroupDefinition = {
     return isForgeSource(data.source) ? { id: data.id, role: 'start' } : null
   },
   start: (
-    _context: unknown,
+    _context: ForgeEventNodeContext | undefined,
     match: { event: ForgeMessageEventLike },
     reader: ForgeStreamReader,
   ): ForgeEventGroupNodeState => {
@@ -522,8 +577,8 @@ export const forgeEventGroupDefinition = {
   }): ForgeEventGroupNodeState => context.state,
   publication: (): 'none' => 'none',
   buildViewNode: (
-    context: ForgeEventNodeContext & { state?: ForgeEventGroupNodeState },
-  ): unknown => {
+    context: ForgeEventNodeContext,
+  ): ForgeEventChatViewNode | null => {
     // withdrew 红线：已物化 target 永不回 null（官方钦定，dsh-client-ui-conversation
     // client.js:2505 buildTargetUpserts 对「已物化」target 回 null 即抛 withdrew
     // materialized target）——bug ede8af10：官方 replayContexts/refreshStarts 对窗口外
@@ -572,20 +627,19 @@ export const forgeEventGroupDefinition = {
         firstSeq: group.firstSeq,
         lastSeq: group.lastSeq,
         isLatest: group === stateGroup ? (state?.isLatest ?? false) : false,
-        entries: group.entries,
-        progress: group.progress ?? [],
+        entries: [...group.entries],
+        progress: [...(group.progress ?? [])],
       },
     }
   },
 }
 
 /** 组节点状态形状守卫（官方快照透传面畸形不猜——回退 undefined 走保底现算） */
-function streamStateOk(value: unknown): value is ForgeEventGroupNodeState {
+function streamStateOk(
+  value: ForgeEventGroupNodeState | undefined,
+): value is ForgeEventGroupNodeState {
   if (typeof value !== 'object' || value === null) return false
-  return (
-    typeof (value as { emit?: unknown }).emit === 'boolean' &&
-    typeof (value as { group?: unknown }).group === 'object'
-  )
+  return typeof value.emit === 'boolean' && typeof value.group === 'object'
 }
 
 /**
@@ -597,24 +651,15 @@ function streamStateOk(value: unknown): value is ForgeEventGroupNodeState {
  * 空内容/畸形 = undefined（镜像击穿诊断留痕后弃置——fail-visible）。
  */
 function previousStateOf(
-  current: unknown,
+  current: ForgeEventNodeCurrentFace | undefined,
   id: string,
 ): ForgeEventGroup | undefined {
   if (typeof current !== 'object' || current === null) return undefined
-  const get = (current as { get?: unknown }).get
+  const get = current.get
   if (typeof get !== 'function') return undefined
-  const node = (get as (target: string) => unknown).call(current, CHAT_TARGET)
+  const node = get.call(current, CHAT_TARGET)
   if (typeof node !== 'object' || node === null) return undefined
-  const raw = node as { data?: unknown }
-  const data = raw.data as
-    | {
-        key?: unknown
-        firstSeq?: unknown
-        lastSeq?: unknown
-        entries?: unknown
-        progress?: unknown
-      }
-    | undefined
+  const data = node.data as ForgeEventNodeData | undefined
   // 镜像击穿 fail-visible：上次物化节点在场但数据形状不可读（entries 非数组/全空）——
   // 显式留痕后走 null 分态（此前曾物化现不可恢复 = 物化缺口）
   if (data === undefined || !Array.isArray(data.entries)) {

@@ -1325,7 +1325,7 @@
     "plugins/task-loop/ui/event-node/forge-event-node.ts": 163,
     "plugins/task-loop/ui/event-node/forgeevententries.tsx": 53,
     "plugins/task-loop/ui/event-node/progress-log-tap.ts": 18,
-    "plugins/task-loop/ui/index.ts": 58,
+    "plugins/task-loop/ui/index.ts": 44,
     "plugins/task-loop/ui/official-seams.ts": 11,
     "plugins/task-loop/ui/overview/overview-tab.tsx": 29,
     "plugins/task-loop/ui/rpc.ts": 67,

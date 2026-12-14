@@ -270,7 +270,7 @@ export function OverviewTab({
           )
           setPhase((prev) => (prev === 'loading' ? 'ready' : prev))
         })
-        .catch((cause: unknown) => {
+        .catch((cause) => {
           if (cancelled) return
           setPhase((prev) => (prev === 'ready' ? prev : 'error'))
           setError(cause instanceof Error ? cause.message : String(cause))
