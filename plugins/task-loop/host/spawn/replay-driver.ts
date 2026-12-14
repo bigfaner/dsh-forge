@@ -8,6 +8,7 @@
 // e2e 装配注入（dogfood 用例回放化改造面）。
 import { createHash } from 'node:crypto'
 import type { SpawnWorker, SpawnWorkerHandle } from '../dispatch-core/index.js'
+import type { JsonValue } from './seam.js'
 
 /** 回放键：sha256(utf8 全文) 前 12 hex（core digest.ts 同式独立实现——与录制侧互证） */
 export function digestOfPrompt(prompt: string): string {
@@ -19,7 +20,7 @@ export interface ReplayToolAction {
   readonly kind: 'tool'
   readonly seq: number
   readonly name: string
-  readonly args: Record<string, unknown>
+  readonly args: Record<string, JsonValue>
 }
 
 /** 录制的 assistant 文本回合（终态 output 投影源） */
@@ -37,11 +38,11 @@ export interface ReplayScript {
   readonly actions: readonly ReplayAction[]
 }
 
-/** 回放工具执行缝（e2e 装配注入——绑定测试钩子/工具 handler 真执行面） */
+/** 回放工具执行缝（e2e 装配注入——绑定测试钩子/工具 handler 真执行面；返回值不消费——void 收窄） */
 export type ReplayToolRunner = (
   name: string,
-  args: Record<string, unknown>,
-) => Promise<unknown>
+  args: Record<string, JsonValue>,
+) => Promise<void>
 
 /**
  * 回放驱动器工厂（SpawnWorker 同型——可整替 deps.spawn 装配位）。

@@ -3,6 +3,7 @@
 // 同构先例）。类型面（AGENTS §1.10 迁 defineTool 路线）：入参/返回类型由 defineTool 的
 // schema 推导，本地 parameters/definition 手写类型退役——本面只留执行上下文子面与
 // 注册面定义子面（官方 ToolDefinition 消费字段子集）。
+import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 
 /** transition_task to_status 封闭词表 enum 单源（schema 层校验面——completed 与 in_progress
@@ -20,7 +21,7 @@ export const TASK_TRANSITION_TARGET_ENUM = [
 /** tool 执行上下文（官方 ToolRunContext 子面——结构兼容；sessionId = 会话身份子面，
  *  官方 ToolRunContext 自带，循环工具（dispatch_task/stop_task_loop）以它做 owner 归属） */
 export interface TaskToolExecFace {
-  readonly agent?: unknown
+  readonly agent?: Agent
   /** 官方 ToolRunContext 子面——敲工具会话 id（循环 owner 锚；缺席 = 自解释拒绝） */
   readonly sessionId?: string
 }
@@ -53,9 +54,7 @@ export function withSessionIdentity(
       args: unknown,
       exec: TaskToolExecFace,
     ): Promise<unknown> => {
-      const sessionId = (
-        exec.agent as { session?: { id?: unknown } } | undefined
-      )?.session?.id
+      const sessionId = exec.agent?.session?.id
       const face =
         typeof sessionId === 'string' &&
         sessionId !== '' &&

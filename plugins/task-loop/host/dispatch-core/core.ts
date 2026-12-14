@@ -26,6 +26,7 @@ import type {
   TriageOutcomePayload,
 } from '@dsh-forge/lib-api/dto/forge'
 import { SessionId } from '@deepseek-ai/dsh-session'
+import type { Agent } from '@deepseek-ai/dsh-agent'
 import { emitToolError } from '../events/sink.js'
 import type { ForgeEventSink } from '../events/sink.js'
 import type {
@@ -43,7 +44,6 @@ import type {
 } from '../domain/tasks/types.js'
 import type { TasksService } from '../domain/tasks/service.js'
 import {
-  agentFaceOf,
   deriveWorkerToolFilter,
   reconcileWorkerReasoning,
   registeredToolNamesOf,
@@ -209,8 +209,8 @@ export interface DispatchCoreExec {
   /** tool-error 归属共享槽（壳失败回调读——claim 前 = source 对/_pool；claim 后 = 任务容器；
    *  核心面自持写入，壳零感知内部序） */
   readonly attribution: { slug?: string }
-  /** worker spawn parent（exec.agent 透传——真 Agent 结构兼容；驱动面派生 lineage/depth） */
-  readonly parent: unknown
+  /** worker spawn parent（exec.agent 透传——官方 Agent；驱动面派生 lineage/depth；缺席 = 装配异常） */
+  readonly parent: Agent | undefined
   /** 取消信号（exec.signal 透传；undefined = 核心新建兜底——驱动面要求必填） */
   readonly signal: AbortSignal | undefined
   /** tool-error 留档动词名（工具壳 = 'dispatch_task'；循环 = 'run-dag-tasks'） */
@@ -286,7 +286,7 @@ interface ChainClosures {
   readonly spawnFailed: (
     slug: string,
     taskKey: string,
-    cause: unknown,
+    cause: Error,
     options?: {
       readonly guard?: boolean
       readonly noSettlement?: boolean
@@ -365,7 +365,7 @@ function chainClosuresOf(
     emit,
     poolRead: poolReadOf(deps, scope),
     spawnFailed: (slug, taskKey, cause, options) => {
-      const detail = cause instanceof Error ? cause.message : String(cause)
+      const detail = cause.message
       // 分桶（spawn-false-alarm）：跑完未结算（协议违约）不得冠 spawn-failed 类别词——判例
       // e2e-known-reds-triage/1.12（014 误报复盘）：正常收官被读成 spawn 阶段崩溃。
       const noSettlement = options?.noSettlement === true
@@ -618,10 +618,10 @@ function unknownToolNamesFromRestrictError(
  * 名表；否则回落 allow 全表）+ 一句可行动提示。非 restrict 类错误原样返回零变化。
  */
 function enrichRestrictScopeFailure(
-  cause: unknown,
+  cause: Error,
   allow: readonly string[] | undefined,
-): unknown {
-  const message = cause instanceof Error ? cause.message : String(cause)
+): Error {
+  const message = cause.message
   const missing =
     unknownToolNamesFromRestrictError(message) ??
     (message.includes('tools.restrict()') ? allow : undefined)
@@ -644,9 +644,9 @@ async function releaseClaimQuietly(
   deps: DispatchCoreDeps,
   scope: DispatchChainScope,
   task: { readonly slug: string; readonly localId: string },
-  cause: unknown,
+  cause: Error,
 ): Promise<void> {
-  const detail = cause instanceof Error ? cause.message : String(cause)
+  const detail = cause.message
   try {
     await deps.tasks.releaseClaim({
       projectKey: scope.projectId,
@@ -696,14 +696,10 @@ export async function spawnClaimed(
   const { emit, spawnFailed } = chainClosuresOf(deps, exec, options.scope)
 
   // 组装：taskType + 路由档位 → 收窄矩阵 → toolFilter；路由 agentOptions → 兼容收口；
-  // taskType+complexity → worker persona（S2 分层承载——经 SubagentStartRequest.persona
-  // 落子会话 deployment:persona-prefix scoped 段；不进 dispatchPrompt，分层保持）
-  // （模块④路由：resolveWorkerProfile 每次派发现查 experts（AGENTS 1.6 永不缓存）——
-  // expert = 档案命中（tools → allow 并集面）、generic = experts 缺席/未命中兜底档
-  // （agentOptions 父继承）；档位解析面缺席 = generic 兜底档直落。）
-  // bug 92d642c2：组装段与 spawn 同折一线——守卫（essentials 断言 fail-loud）与投影缝
-  // 抛错折入 spawnFailed 防线 DTO（退避 ×3 → halt 问询 owner），不再穿透 spawnClaimed
-  // 调用方裸炸循环孤儿化 claim。
+  // taskType+complexity → worker persona（S2 分层承载——不进 dispatchPrompt）。
+  // 模块④路由：resolveWorkerProfile 每次派发现查 experts（AGENTS 1.6 永不缓存），缺席 =
+  // generic 兜底档直落。bug 92d642c2：组装守卫与投影缝抛错折入 spawnFailed 防线 DTO，
+  // 不穿透调用方裸炸循环孤儿化 claim。
   let toolFilter: ReturnType<typeof deriveWorkerToolFilter>
   let agentOptions: Awaited<ReturnType<typeof reconcileWorkerReasoning>>
   try {
@@ -711,14 +707,10 @@ export async function spawnClaimed(
       kind: 'generic' as const,
     }
     // toolFilter 与真机注册面求交（bug 3cb118cf）：求交基准 = 跨 preset 并集探针优先
-    // （bug 92d642c2 根因层 → bug a5b12254 改接并集面——deps.globalToolNames 异步取数，
-    // acquireScope 租约）；缺席/读取失败回落 parent 探针（含金丝雀子域判定）。档案 allow
-    // 携带平台禁用 shell 名（Mac 无 pwsh）时同族解析——探针不可信/缺席时按平台确定性
-    // 兜底（platform 参数注入，win32 → pwsh 其余 → bash），keep-only allow 含未知名不再
-    // 在 child 创建窗口 loud 拆 spawn。bug 三动词跨域条件段：deps.bugsPresent 在场现查。
+    // （deps.globalToolNames 异步取数），缺席/读取失败回落 parent 探针（含金丝雀子域判定）。
+    // 档案 allow 携带平台禁用 shell 名时按平台确定性兜底（win32 → pwsh 其余 → bash）。
     const registered =
-      (await deps.globalToolNames?.()) ??
-      registeredToolNamesOf(agentFaceOf(exec.parent))
+      (await deps.globalToolNames?.()) ?? registeredToolNamesOf(exec.parent)
     // bug 三动词跨域条件段：deps.bugsPresent 在场现查（M2 查询缝——可异步，await 后再判定；
     // 结果以同步闭包回传 deriveWorkerToolFilter 现查选项——单次派发内单点求值，不跨段缓存）。
     const bugsPresent = (await deps.bugsPresent?.()) === true
@@ -735,8 +727,20 @@ export async function spawnClaimed(
       deps.resolveModelReasoning,
     )
   } catch (cause) {
-    await releaseClaimQuietly(deps, options.scope, task, cause)
-    return { ok: false, failure: spawnFailed(task.slug, taskKey, cause) }
+    await releaseClaimQuietly(
+      deps,
+      options.scope,
+      task,
+      cause instanceof Error ? cause : new Error(String(cause)),
+    )
+    return {
+      ok: false,
+      failure: spawnFailed(
+        task.slug,
+        taskKey,
+        cause instanceof Error ? cause : new Error(String(cause)),
+      ),
+    }
   }
 
   // driver in-process spawn（阻塞）——start 拒绝 = 基建故障（防线计数）
@@ -760,7 +764,10 @@ export async function spawnClaimed(
     // bug 479e3ec9 两半：restrict unknown → 指向性报错（缺名清单 + 行动提示）；
     // worker 未真正启动 → 认领退回可重领（既有幂等重入径的 halt 后悬死修正——
     // worker 已启动后的失败归阶段三 settle 径，不经此处）。
-    const enriched = enrichRestrictScopeFailure(cause, toolFilter.allow)
+    const enriched = enrichRestrictScopeFailure(
+      cause instanceof Error ? cause : new Error(String(cause)),
+      toolFilter.allow,
+    )
     await releaseClaimQuietly(deps, options.scope, task, enriched)
     return { ok: false, failure: spawnFailed(task.slug, taskKey, enriched) }
   }
@@ -904,6 +911,162 @@ export async function settleClaimed(
   return failure
 }
 
+/** 后台 job 共享闭包输入（job run/done 两段与进度投影的取数面——dispatchInBackground 组装） */
+interface BackgroundJobContext {
+  readonly deps: DispatchCoreDeps
+  readonly exec: DispatchCoreExec
+  readonly scope: DispatchChainScope
+  readonly claim: ClaimedDispatch
+  readonly handle: SpawnWorkerHandle
+  readonly spawnStartedAt: number
+  readonly controller: AbortController
+  readonly emit: ChainClosures['emit']
+  readonly progress: (phase: TaskProgressPhase, line: string) => void
+}
+
+/** 后台 job done continuation——结算块经 JobOutcome.result 交付（job_output 终读）。 */
+async function backgroundJobOutcome(
+  ctx: BackgroundJobContext,
+): Promise<DispatchJobOutcome> {
+  const { deps, exec, scope, claim, handle, controller, emit, progress } = ctx
+  const task = claim.task
+  const taskKey = `${task.slug}/${task.localId}`
+  const settlement = await settleWorkerRun(deps, {
+    projectId: scope.projectId,
+    task,
+    digest: claim.digest,
+    handle,
+    spawnStartedAt: ctx.spawnStartedAt,
+    ...(scope.source !== undefined ? { poolSource: scope.source } : {}),
+    onReading: () =>
+      progress('settled:reading', 'worker ended — reading settlement'),
+  })
+  if (settlement.case === 'settled') {
+    clearSpawnFailures(scope.guardKey) // 成功结算即清零（结算序 streak）
+    progress(
+      settlement.result.outcome === 'success' ? 'done:success' : 'done:blocked',
+      `settlement ready — collect via job_output (${taskKey})`,
+    )
+    emit('task-worker-done', task.slug, {
+      taskKey,
+      workerSessionId: handle.workerSessionId,
+      outcome: settlement.result.outcome,
+      durationMs: settlement.durationMs,
+    })
+    return {
+      status: 'completed',
+      result: JSON.stringify({ kind: 'spawned', ...settlement.result }),
+    }
+  }
+  // kill taxonomy（F6——§4.2 ⑤）：abort 中止 → killed 不进 halt 计数（AggregateError 归 failed）；
+  // kill 时结算读不发生——任务留 in_progress 走幂等重入径
+  if (
+    controller.signal.aborted &&
+    !(settlement.cause instanceof AggregateError)
+  ) {
+    return { status: 'killed' }
+  }
+  // 失败回灌（§4.2 ④）：guard 计数按结算序回灌（「连续」= streak）+ tool-error 留档；
+  // ≥3 粘住由下一次派发的同步入口检查兑现
+  const { message, stuck } = bumpSpawnFailures(
+    scope.guardKey,
+    taskKey,
+    settlement.cause,
+  )
+  emitToolError(deps.events, scope.sessionId, task.slug, exec.verb, {
+    ok: false,
+    code: 'ERR_SPAWN_FAILED',
+    message,
+    violations: [],
+  })
+  return {
+    status: 'failed',
+    detail: stuck ? `${message} — ${HALTED_REASON}` : message,
+  }
+}
+
+/** 后台径装配（job 注册 + run 闭包进度投影 + jobs.start 故障防线）→ dispatched 回执 */
+async function dispatchInBackground(
+  deps: DispatchCoreDeps,
+  exec: DispatchCoreExec,
+  scope: DispatchChainScope,
+  claim: ClaimedDispatch,
+  handle: SpawnWorkerHandle,
+  spawnStartedAt: number,
+  background: {
+    readonly jobs: DispatchJobsFace
+    readonly controller: AbortController
+  },
+): Promise<DispatchTaskResult> {
+  const { jobs, controller } = background
+  const task = claim.task
+  const taskKey = `${task.slug}/${task.localId}`
+  const { emit, poolRead, spawnFailed } = chainClosuresOf(deps, exec, scope)
+  const pool = await poolRead()
+  let jobId: string
+  try {
+    jobId = jobs.start({
+      kind: 'forge-dispatch',
+      label: `${taskKey} · ${task.title}`,
+      owner: SessionId(scope.sessionId), // owner Agent 销毁自动取消其 job（F7）
+      run: (job) => {
+        // 进度投影（§4.3——数据同源双写：append 进 jobs 面板 live 流 + task-progress 事件
+        // 经总线落 <slug>/dispatch.jsonl；模型消费读结构性滤除 log 块）。claimed/spawned
+        // 为 job 启动前已过里程碑（后台径进度窗口自 job 启动始）。
+        const progress = (phase: TaskProgressPhase, line: string): void => {
+          job.append(line, { channel: 'log' })
+          emit('task-progress', task.slug, { taskKey, phase, ts: Date.now() })
+        }
+        progress(
+          'claimed',
+          `claimed ${taskKey} (${task.expert ?? task.taskType})`,
+        )
+        progress('spawned', `spawned worker ${handle.workerSessionId}`)
+        progress(
+          'running',
+          'worker executing — settlement deferred to job_output',
+        )
+        return {
+          // kill → abort → 驱动器取消 worker 剩余回合工作（§4.1——spawn 即绑定本 controller）
+          cancel: (reason?: string) => {
+            controller.abort(reason ?? `background dispatch ${taskKey} killed`)
+          },
+          done: backgroundJobOutcome({
+            deps,
+            exec,
+            scope,
+            claim,
+            handle,
+            spawnStartedAt,
+            controller,
+            emit,
+            progress,
+          }),
+        }
+      },
+    })
+  } catch (cause) {
+    // jobs.start 同步段故障（同防线）：句柄收尾 + 计数 + DTO——job 未注册无回执可交付
+    // （任务留 in_progress 幂等重入）
+    await disposeQuietly(handle)
+    return spawnFailed(
+      task.slug,
+      taskKey,
+      cause instanceof Error ? cause : new Error(String(cause)),
+    )
+  }
+  return {
+    kind: 'dispatched',
+    taskRef: { slug: task.slug, localId: task.localId },
+    title: task.title,
+    type: task.expert ?? task.taskType,
+    workerSessionId: handle.workerSessionId,
+    jobId,
+    ...(claim.reclaimed ? { reEntered: true } : {}),
+    pool,
+  }
+}
+
 // ─────────────────────────── 主链（claim → 组装 → spawn → 事件发射 → 结算） ───────────────────────────
 
 /**
@@ -920,7 +1083,6 @@ export async function dispatchCore(
   args: DispatchCoreArgs,
 ): Promise<DispatchTaskResult> {
   const scope = scopeOfArgs(args)
-  const { emit, poolRead, spawnFailed } = chainClosuresOf(deps, exec, scope)
   const sessionId = scope.sessionId
 
   // 归属随流程推进（claim 前 = source 对容器语境/_pool 兜底；claim 后 = 任务容器）——
@@ -931,7 +1093,6 @@ export async function dispatchCore(
   if (spawnFailureStuck(args.guardKey)) {
     return { kind: 'halted', reason: HALTED_REASON }
   }
-
   // run_in_background 降级守卫（async-dispatch §7——jobs 面可选，缺席 = 后台调用
   // 拒绝并提示，events 同型可选降级模式）：拒绝在 claim 前落面——零任务
   // 被领置 in_progress；不入 spawnFailed 防线计数（装配降级非 spawn 失败，halt
@@ -976,8 +1137,6 @@ export async function dispatchCore(
   if (claim.kind !== 'claimed') {
     return claim // no-task（池快照附载）| halted（入口粘住）
   }
-  const task = claim.task
-  const taskKey = `${task.slug}/${task.localId}`
 
   // 2~3. 阶段二：组装 + spawn——后台径 spawn 即绑定 job 专属 AbortController（§4.1 F6 适配
   //    ——工具调用返回后 exec.signal 失效，job 存活期内必须自有信号；job_kill → cancel →
@@ -998,127 +1157,17 @@ export async function dispatchCore(
   }
   const { handle, spawnStartedAt } = spawned
 
-  // ── 后台径（async-dispatch §4.1/4.2/4.4）：同步段到此为止，立即返回
-  // dispatched 四键回执；job 异步段 = done continuation（结算核 settleWorkerRun 原样
-  // 搬迁）——结算块经 JobOutcome.result 交付（job_output 终读，字段面 = spawned 分支
-  // 原样投影），无结算径 failed + 诊断进 detail，kill = killed 不进防线计数。
+  // ── 后台径（async-dispatch §4.1/4.2/4.4）：job 异步段见 dispatchInBackground
   if (background !== undefined) {
-    const { jobs, controller } = background
-    const pool = await poolRead()
-    let jobId: string
-    try {
-      jobId = jobs.start({
-        kind: 'forge-dispatch',
-        label: `${taskKey} · ${task.title}`,
-        owner: SessionId(sessionId), // 派发会话 id——owner Agent 销毁自动取消其 job（F7 生命周期耦合）
-        run: (job) => {
-          // 进度投影（§4.3——数据同源双写：append 进 jobs 面板 live 流 +
-          // task-progress 事件经总线落 <slug>/dispatch.jsonl；模型消费读结构性滤除 log 块）。
-          // claimed/spawned 为 job 启动前已过里程碑（后台径进度窗口自 job 启动始）。
-          const progress = (phase: TaskProgressPhase, line: string): void => {
-            job.append(line, { channel: 'log' })
-            emit('task-progress', task.slug, { taskKey, phase, ts: Date.now() })
-          }
-          progress(
-            'claimed',
-            `claimed ${taskKey} (${task.expert ?? task.taskType})`,
-          )
-          progress('spawned', `spawned worker ${handle.workerSessionId}`)
-          progress(
-            'running',
-            'worker executing — settlement deferred to job_output',
-          )
-          return {
-            // kill → abort → 驱动器取消 worker 剩余回合工作（§4.1——spawn 即绑定本 controller）
-            cancel: (reason?: string) => {
-              controller.abort(
-                reason ?? `background dispatch ${taskKey} killed`,
-              )
-            },
-            done: (async (): Promise<DispatchJobOutcome> => {
-              const settlement = await settleWorkerRun(deps, {
-                projectId: scope.projectId,
-                task,
-                digest: claim.digest,
-                handle,
-                spawnStartedAt,
-                ...(scope.source !== undefined
-                  ? { poolSource: scope.source }
-                  : {}),
-                onReading: () =>
-                  progress(
-                    'settled:reading',
-                    'worker ended — reading settlement',
-                  ),
-              })
-              if (settlement.case === 'settled') {
-                clearSpawnFailures(args.guardKey) // 成功结算即清零（结算序 streak）
-                progress(
-                  settlement.result.outcome === 'success'
-                    ? 'done:success'
-                    : 'done:blocked',
-                  `settlement ready — collect via job_output (${taskKey})`,
-                )
-                emit('task-worker-done', task.slug, {
-                  taskKey,
-                  workerSessionId: handle.workerSessionId,
-                  outcome: settlement.result.outcome,
-                  durationMs: settlement.durationMs,
-                })
-                return {
-                  status: 'completed',
-                  result: JSON.stringify({
-                    kind: 'spawned',
-                    ...settlement.result,
-                  }),
-                }
-              }
-              // kill taxonomy（F6——§4.2 ⑤）：abort 中止 → killed（不进 halt 计数；
-              // AggregateError 即使 aborted 也归 failed）。kill 时结算读不发生——任务留
-              // in_progress 走幂等重入径（§5 结算读可能不发生窗口）
-              if (
-                controller.signal.aborted &&
-                !(settlement.cause instanceof AggregateError)
-              ) {
-                return { status: 'killed' }
-              }
-              // 失败回灌（§4.2 ④）：guard 计数自 job 内按结算序回灌（guardKey 键——
-              // 「连续」= 结算序 streak）+ tool-error 留档；≥3 粘住由下一次派发的同步入口检查兑现
-              const { message, stuck } = bumpSpawnFailures(
-                args.guardKey,
-                taskKey,
-                settlement.cause,
-              )
-              emitToolError(deps.events, sessionId, task.slug, exec.verb, {
-                ok: false,
-                code: 'ERR_SPAWN_FAILED',
-                message,
-                violations: [],
-              })
-              return {
-                status: 'failed',
-                detail: stuck ? `${message} — ${HALTED_REASON}` : message,
-              }
-            })(),
-          }
-        },
-      })
-    } catch (cause) {
-      // jobs.start 同步段故障 = 基建故障（同防线）：句柄收尾（worker 无 job 观测面——
-      // 取消剩余工作）+ 计数 + DTO——job 未注册，无回执可交付（任务留 in_progress 幂等重入）
-      await disposeQuietly(handle)
-      return spawnFailed(task.slug, taskKey, cause)
-    }
-    return {
-      kind: 'dispatched',
-      taskRef: { slug: task.slug, localId: task.localId },
-      title: task.title,
-      type: task.expert ?? task.taskType, // 类型标签位口径——有 expert 取 expert 键（Goal #3）
-      workerSessionId: handle.workerSessionId,
-      jobId,
-      ...(claim.reclaimed ? { reEntered: true } : {}), // 幂等重入标识（1.10——渲染面附等待指引防重复 spawn）
-      pool,
-    }
+    return dispatchInBackground(
+      deps,
+      exec,
+      scope,
+      claim,
+      handle,
+      spawnStartedAt,
+      background,
+    )
   }
 
   // 4~5. 前台径（SC-C 逐字节等价）：阶段三结算核（worker 执行阻塞至终态 → 结算读）。

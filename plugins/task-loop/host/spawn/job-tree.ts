@@ -467,12 +467,7 @@ class WorkerTreeGuardImpl implements WorkerTreeGuard {
           'job-tree-debug',
           `keeper spawned pid=${raw.pid} queue=${this.queueDir}`,
         )
-        const err = (
-          raw as unknown as {
-            stderr?: { on(ev: string, cb: (c: unknown) => void): void }
-          }
-        ).stderr
-        err?.on('data', (c) =>
+        raw.stderr?.on('data', (c: Buffer | string) =>
           jobTreeDiag('job-tree-debug', `[keeper-err] ${String(c).trim()}`),
         )
       }

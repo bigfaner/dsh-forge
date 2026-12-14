@@ -49,11 +49,19 @@ export function takeForgeSpawnOverride(): SpawnWorker | undefined {
 
 // ─────────────────────────── 回放计划（数据面） ───────────────────────────
 
+export type JsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | readonly JsonValue[]
+  | { readonly [K in string]: JsonValue }
+
 /** 回放动作：forge 工具调用（经 runTool 真执行——产品写路径） */
 export interface PlanToolAction {
   readonly kind: 'tool'
   readonly name: string
-  readonly args: Record<string, unknown>
+  readonly args: Record<string, JsonValue>
 }
 
 /** 回放动作：工作区内文件写入（工件代位——路径必须落在工作区内，逃逸即拒绝） */
@@ -169,12 +177,12 @@ export function loadReplayPlanFromEnv(
 
 // ─────────────────────────── 回放计划驱动器 ───────────────────────────
 
-/** forge 工具执行缝（装配注入——闭包持六 tool 定义组，按名执行；sessionId = 回放 worker 会话） */
+/** forge 工具执行缝（装配注入——闭包持六 tool 定义组按名执行；返回值不消费——void 收窄） */
 export type PlanToolRunner = (
   name: string,
-  args: Record<string, unknown>,
+  args: Record<string, JsonValue>,
   sessionId: string,
-) => Promise<unknown>
+) => Promise<void>
 
 /** label → taskKey（dispatch-core spawnClaimed label 形 = `${taskKey} · ${title}`） */
 function taskKeyOfLabel(label: string | undefined): string | undefined {
@@ -247,63 +255,15 @@ export function createPlanReplaySpawn(
     }
     let disposed = false
     const guard = treeGuard() // 进程树守卫（改进 4）——script 的 git 子进程纳入整树回收
-    const result = (async (): Promise<{
-      readonly stopReason: string
-      readonly output: string
-    }> => {
-      let lastCommit = ''
-      const texts: string[] = []
-      for (const action of entry.actions ?? []) {
-        if (disposed)
-          throw new Error(
-            `[replay-plan] disposed：taskKey=${taskKey}#${entry.occurrence}（回放被收尾中止）`,
-          )
-        if (request.signal.aborted)
-          throw new Error(
-            `[replay-plan] 回放中止：taskKey=${taskKey}#${entry.occurrence}（signal 已中止）`,
-          )
-        if (action.kind === 'tool') {
-          await runTool(
-            action.name,
-            substituteCommit(action.args, lastCommit),
-            workerSessionId,
-          )
-          if (disposed)
-            throw new Error(
-              `[replay-plan] disposed：taskKey=${taskKey}#${entry.occurrence}（回放被收尾中止）`,
-            )
-        } else if (action.kind === 'fs-write') {
-          const full = resolve(plan.workspaceDir, action.relPath)
-          if (!full.startsWith(resolve(plan.workspaceDir) + sep)) {
-            throw new Error(
-              `[replay-plan] fs-write 路径逃逸工作区：${action.relPath}（taskKey=${taskKey}#${entry.occurrence}）`,
-            )
-          }
-          mkdirSync(dirname(full), { recursive: true })
-          writeFileSync(full, action.content, 'utf8')
-        } else {
-          execFileSync('git', ['add', ...action.paths], {
-            cwd: plan.workspaceDir,
-            stdio: 'pipe',
-            windowsHide: true,
-          })
-          execFileSync('git', ['commit', '-m', action.message], {
-            cwd: plan.workspaceDir,
-            stdio: 'pipe',
-            windowsHide: true,
-          })
-          lastCommit = execFileSync('git', ['rev-parse', 'HEAD'], {
-            cwd: plan.workspaceDir,
-            encoding: 'utf8',
-            windowsHide: true,
-          }).trim()
-        }
-      }
-      return {
-        stopReason: 'completed',
-        output: entry.output ?? texts.join('\n'),
-      }
-    })()
+    const result = runPlanScript({
+      plan,
+      entry,
+      runTool,
+      workerSessionId,
+      taskKey,
+      signal: request.signal,
+      isDisposed: () => disposed,
+    })
     void result.then(
       () => void guard.reclaim(), // 终态径整树回收
       () => void guard.reclaim(), // 异常/中止径同达
@@ -320,22 +280,95 @@ export function createPlanReplaySpawn(
   }
 }
 
+async function runPlanScript(input: {
+  readonly plan: ReplayPlan
+  readonly entry: PlanEntry
+  readonly runTool: PlanToolRunner
+  readonly workerSessionId: string
+  readonly taskKey: string
+  readonly signal: AbortSignal
+  readonly isDisposed: () => boolean
+}): Promise<{
+  readonly stopReason: string
+  readonly output: string
+}> {
+  const { plan, entry, runTool, workerSessionId, taskKey, signal } = input
+  let lastCommit = ''
+  const texts: string[] = []
+  for (const action of entry.actions ?? []) {
+    if (input.isDisposed())
+      throw new Error(
+        `[replay-plan] disposed：taskKey=${taskKey}#${entry.occurrence}（回放被收尾中止）`,
+      )
+    if (signal.aborted)
+      throw new Error(
+        `[replay-plan] 回放中止：taskKey=${taskKey}#${entry.occurrence}（signal 已中止）`,
+      )
+    if (action.kind === 'tool') {
+      await runTool(
+        action.name,
+        substituteCommit(action.args, lastCommit),
+        workerSessionId,
+      )
+      if (input.isDisposed())
+        throw new Error(
+          `[replay-plan] disposed：taskKey=${taskKey}#${entry.occurrence}（回放被收尾中止）`,
+        )
+    } else if (action.kind === 'fs-write') {
+      const full = resolve(plan.workspaceDir, action.relPath)
+      if (!full.startsWith(resolve(plan.workspaceDir) + sep)) {
+        throw new Error(
+          `[replay-plan] fs-write 路径逃逸工作区：${action.relPath}（taskKey=${taskKey}#${entry.occurrence}）`,
+        )
+      }
+      mkdirSync(dirname(full), { recursive: true })
+      writeFileSync(full, action.content, 'utf8')
+    } else {
+      execFileSync('git', ['add', ...action.paths], {
+        cwd: plan.workspaceDir,
+        stdio: 'pipe',
+        windowsHide: true,
+      })
+      execFileSync('git', ['commit', '-m', action.message], {
+        cwd: plan.workspaceDir,
+        stdio: 'pipe',
+        windowsHide: true,
+      })
+      lastCommit = execFileSync('git', ['rev-parse', 'HEAD'], {
+        cwd: plan.workspaceDir,
+        encoding: 'utf8',
+        windowsHide: true,
+      }).trim()
+    }
+  }
+  return {
+    stopReason: 'completed',
+    output: entry.output ?? texts.join('\n'),
+  }
+}
+
 /** '$commit' 哨兵替换（深遍历——git-commit 产出的哈希代位进 tool args 的字符串位） */
 function substituteCommit(
-  args: Record<string, unknown>,
+  args: Record<string, JsonValue>,
   commit: string,
-): Record<string, unknown> {
-  const walk = (value: unknown): unknown => {
-    if (typeof value === 'string') return value === '$commit' ? commit : value
-    if (Array.isArray(value)) return value.map(walk)
-    if (typeof value === 'object' && value !== null) {
-      const out: Record<string, unknown> = {}
-      for (const [k, v] of Object.entries(value)) out[k] = walk(v)
-      return out
-    }
-    return value
+): Record<string, JsonValue> {
+  const out: Record<string, JsonValue> = {}
+  for (const [k, v] of Object.entries(args))
+    out[k] = walkCommitSentinel(v, commit)
+  return out
+}
+
+function walkCommitSentinel(value: JsonValue, commit: string): JsonValue {
+  if (typeof value === 'string') return value === '$commit' ? commit : value
+  if (Array.isArray(value))
+    return value.map((v) => walkCommitSentinel(v, commit))
+  if (typeof value === 'object' && value !== null) {
+    const out: Record<string, JsonValue> = {}
+    for (const [k, v] of Object.entries(value))
+      out[k] = walkCommitSentinel(v, commit)
+    return out
   }
-  return walk(args) as Record<string, unknown>
+  return value
 }
 
 /** 计划文件落盘（e2e spec 启动前写——launchHost env 指向） */

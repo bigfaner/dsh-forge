@@ -24,6 +24,7 @@ import type {
   TaskSnapshot,
 } from '../domain/tasks/types.js'
 import type { AppendCheckpointInput } from '../domain/checkpoints/service.js'
+import type { CheckpointRow } from '../domain/checkpoints/service.js'
 import type { SettlementEvidence } from '../db/repositories/settlement-repo.js'
 import {
   EVIDENCE_SOURCE_KEY,
@@ -56,9 +57,10 @@ export function resetReviewWaveDedup(): void {
   WAVE_DEDUP_KEYS.clear()
 }
 
-/** checkpoints 域服务的结算侧消费面（AppendCheckpointInput 同形单源——插件内结构兼容注入） */
+/** checkpoints 域服务的结算侧消费面（AppendCheckpointInput 同形单源——插件内结构兼容注入；
+ *  返回行不消费——按域服务 CheckpointRow 同型承载，域服务结构兼容直注入） */
 export interface SettleCheckpointsFace {
-  appendCheckpoint(input: AppendCheckpointInput): Promise<unknown>
+  appendCheckpoint(input: AppendCheckpointInput): Promise<CheckpointRow>
 }
 
 /** 容器分支 HEAD 解析器（标记时点 base_commit_hash 来源——单测注入桩） */
@@ -139,11 +141,7 @@ export function isReviewSourceRow(
   row: LastSettlementView | undefined,
 ): boolean {
   if (row === undefined) return false
-  return (
-    (row.evidence as unknown as Record<string, unknown>)[
-      EVIDENCE_SOURCE_KEY
-    ] === EVIDENCE_SOURCE_REVIEW
-  )
+  return row.evidence[EVIDENCE_SOURCE_KEY] === EVIDENCE_SOURCE_REVIEW
 }
 
 /**
@@ -239,17 +237,7 @@ export interface SettleSettlementsFace {
 }
 
 /** 结算行 → submit 载荷字段投影（success summary / blocked reason / files / evidenceDebt） */
-function submitFieldsOf(row: LastSettlementView | undefined): {
-  commitHash?: string
-  files?: readonly string[]
-  summary?: string
-  reason?: string
-  evidenceDebt?: {
-    readonly suite: string
-    readonly specs: readonly string[]
-    readonly note?: string
-  }
-} {
+function submitFieldsOf(row: LastSettlementView | undefined): SubmitFields {
   if (row === undefined) return {}
   const evidence = row.evidence
   const files =
@@ -655,7 +643,7 @@ export type WorkerSettlement =
     }
   | {
       readonly case: 'failed'
-      readonly cause: unknown
+      readonly cause: Error
       /** 分桶标记（spawn-false-alarm——run 正常结束但未 submitTask = 协议违约，非 spawn/进程故障） */
       readonly noSettlement?: boolean
       /**
@@ -667,198 +655,131 @@ export type WorkerSettlement =
     }
   | { readonly case: 'landing-rejected'; readonly cause: Error }
 
+/** submit 载荷投影（success/blocked 两分支共用——v1 列面 settlements 行单源） */
+interface SubmitFields {
+  commitHash?: string
+  files?: readonly string[]
+  summary?: string
+  reason?: string
+  evidenceDebt?: {
+    readonly suite: string
+    readonly specs: readonly string[]
+    readonly note?: string
+  }
+}
+
+/** settleWorkerRun deps（结算核装配缝——单测注入桩面） */
+interface SettleWorkerDeps {
+  readonly tasks: TasksService
+  readonly commitLanding?: CommitLandingVerifier
+  readonly checkpoints?: SettleCheckpointsFace
+  readonly resolveHeadCommit?: HeadCommitResolver
+  readonly diag?: ForgeDiagEmitFace
+  readonly reportRecovery?: SettleReportRecoveryDeps
+  readonly settlements?: SettleSettlementsFace
+}
+
+/** settleWorkerRun ctx（结算读上下文——claim/spawn 产物投影） */
+interface SettleWorkerCtx {
+  readonly projectId: string
+  readonly task: TaskSnapshot
+  readonly digest: string
+  readonly poolSource?: ContainerRef
+  readonly worktreeCwd?: string
+  readonly docsRoot?: string
+  readonly e2eBaselineRedCases?: readonly string[]
+  readonly handle: SpawnWorkerHandle
+  readonly spawnStartedAt: number
+  readonly onReading?: () => void
+}
+
 /**
- * worker 终态结算核（async-dispatch §4.2 ②③——前台 execute 第 4~5 步原样搬迁的共用体，
- * 前台阻塞径与后台 done continuation 同源消费，保证「结算块 = spawned 分支原样投影」）：
- * await handle.result（传递性含 worker submitTask + 落账）→ disposeQuietly → queryTask
- * 只读结算读 → 三_case 判定（settled：spawned 分支字段面全量构建；failed：run 拒绝/
- * 无结算同归防线径）。
+ * 提交落点核验（1.14——cwd 钉定收口）：success + commitHash + 容器检出现在场时核验
+ * 「commit 所属分支 = 容器检出分支」；不一致/核验故障 = landing-rejected 显式处置
+ * （bug d8029b20——submitTask 已落 completed 后再走 worker-abort 阶梯 = 任务终态不可再领、
+ * 错分支提交被静默接受。显式处置：任务 completed → interrupted 真化（人工转移合法边，
+ * 可恢复态）+ 专案判词交循环挂起升级——提交落错分支（判例 366bec6a 落 main）不得静默通过。
+ * Root cause: 核验时点晚于终态落定，失败面必须自带状态纠偏，不能依赖触不到该任务的阶梯。）
+ * 返回 undefined = 核验通过或不适用（非 success / 无 commitHash / 无检出路径）。
  */
-export async function settleWorkerRun(
-  deps: {
-    readonly tasks: TasksService
-    /** 提交落点核验器（可选——缺席回落 gitCommitLanding 真核验；单测注入桩） */
-    readonly commitLanding?: CommitLandingVerifier
-    /** checkpoints 域服务消费面（可选——机械④ review-wave-N 修正波标记；缺席 = 机制惰性不判，行为零变化） */
-    readonly checkpoints?: SettleCheckpointsFace
-    /** 容器分支 HEAD 解析器（可选——缺席回落 gitHeadCommit 真解析；单测注入桩） */
-    readonly resolveHeadCommit?: HeadCommitResolver
-    /** 诊断发射缝（diag-face-consolidation——结算核 fail-soft 告警走 diag 面；缺席 = console 兜底） */
-    readonly diag?: ForgeDiagEmitFace
-    /**
-     * AC7 结算旁挂回收缝（loop-recurrence-hardening §2.4——可选；缺席 = 机制惰性不判，
-     * 行为零变化）。success 结算后置回收，fail-soft 不影响结算态。
-     */
-    readonly reportRecovery?: SettleReportRecoveryDeps
-    /**
-     * 结算行读缝（v1 列面——submit 全语义载荷归 task_settlements 行；缺席 = submit 载荷面
-     * 降级：commitHash/summary/reason/files/evidenceDebt 全缺，终态判定不受影响）。
-     */
-    readonly settlements?: SettleSettlementsFace
-  },
-  ctx: {
-    readonly projectId: string
-    readonly task: TaskSnapshot
-    /** claim 简报指纹（spawned 分支 digest 字段同源——task_records.claim 行双记同值） */
-    readonly digest: string
-    /** 池快照口径（1.10：scoped 派发 = 该容器 slug——结算 spawned 分支快照四计数同口径；
-     *  缺席 = 全池，非 scoped 调用零变化。注意与 ctx.task.slug 相异：非 scoped 调用
-     *  不得借任务容器收窄——全池口径保持） */
-    readonly poolSource?: ContainerRef
-    /**
-     * 容器检出路径（1.14——LoopRecord.worktree 钉定归属）：success + commitHash 在场时
-     * 核验提交落点（commit 所属分支 = 容器检出分支）；缺席 = 不核验（工具壳行为零变化）。
-     */
-    readonly worktreeCwd?: string
-    /**
-     * 本项目文档根绝对路径（<工作区根>/.forge/docs——跨分支特例归属判据锚）：在场时纯文档
-     * 特例按绝对路径归属核验（resolve 后必须落在 docsRoot 内——他项目 .forge/docs 文档不命中）；
-     * 缺席 = 回落 '.forge/docs/' 前缀判据（fail-soft——装配未接线时零变化）。
-     */
-    readonly docsRoot?: string
-    /** 本轮 claim 简报红灯清单（改进7——欠账卡文案一致性判据；缺席/空 = 兜底文案） */
-    readonly e2eBaselineRedCases?: readonly string[]
-    readonly handle: SpawnWorkerHandle
-    /** spawn 起点（durationMs 基准） */
-    readonly spawnStartedAt: number
-    /** worker 终态落定后、结算读前的回调（后台径 settled:reading 里程碑投影点；前台径缺席零发射） */
-    readonly onReading?: () => void
-  },
-): Promise<WorkerSettlement> {
-  let run: Awaited<SpawnWorkerHandle['result']>
-  try {
-    run = await ctx.handle.result
-  } catch (cause) {
-    forgetWorkerSourceTask(ctx.handle.workerSessionId) // 来源任务登记注销（fix-bug 注入源——结算即清）
-    await disposeQuietly(ctx.handle)
-    return { case: 'failed', cause }
-  }
-  const durationMs = Date.now() - ctx.spawnStartedAt
-  forgetWorkerSourceTask(ctx.handle.workerSessionId) // 结算即清（成功/失败同径）
-  await disposeQuietly(ctx.handle)
-  ctx.onReading?.()
-
-  // 结算读：worker 自行 submitTask 落账（AC gate 在服务侧）；此处只读终态
-  const settled = await deps.tasks.queryTask({
-    projectKey: ctx.projectId,
-    taskRef: { slug: ctx.task.slug, localId: ctx.task.localId },
-  })
-  const status = settled.task.taskStatus
-  if (status !== 'completed' && status !== 'blocked') {
-    // worker 未产出（完成但无结算——refusal/max-tokens/漏提交同径）：执行受阻语义，
-    // 任务留 in_progress 走幂等重入径（不走 submit-blocked）；
-    // 输出原文随判词携带（bug 63112ab2——循环侧流控分类的载体；截断防长文进防线面）
-    const detail = run.output.trim().slice(0, 500)
-    return {
-      case: 'failed',
-      cause: new Error(
-        `worker run ended without a settlement (stopReason: ${run.stopReason})${detail !== '' ? `: ${detail}` : ''}`,
-      ),
-      noSettlement: true, // 分桶：跑完未结算（协议违约）——报文类别不得冠 spawn-failed（判例 014 误报）
-      // 回合终止事实随判词携带（bug d5c4a1fa——循环侧 error.code 码路由的载体；缺席 = 键不携带）
-      stopReason: run.stopReason,
-      ...(run.turnEndReason !== undefined
-        ? { turnEndReason: run.turnEndReason }
-        : {}),
-    }
-  }
-
-  const outcome: 'success' | 'blocked' =
-    status === 'completed' ? 'success' : 'blocked'
-  // submit 载荷投影（v1 列面——settlements 行单源；缝缺席 = 载荷面降级）
-  const lastSettlement = await deps.settlements?.lastByTask(ctx.task.taskId)
-  const submit = submitFieldsOf(lastSettlement)
-  // 提交落点核验（1.14——cwd 钉定收口）：success + commitHash + 容器检出现在场时核验
-  // 「commit 所属分支 = 容器检出分支」；不一致/核验故障 = landing-rejected 显式处置
-  // （bug d8029b20——submitTask 已落 completed 后再走 worker-abort 阶梯 = 任务终态不可再领、
-  // 错分支提交被静默接受。显式处置：任务 completed → interrupted 真化（人工转移合法边，
-  // 可恢复态）+ 专案判词交循环挂起升级——提交落错分支（判例 366bec6a 落 main）不得静默通过。
-  // Root cause: 核验时点晚于终态落定，失败面必须自带状态纠偏，不能依赖触不到该任务的阶梯。）
+async function verifyCommitLanding(
+  deps: SettleWorkerDeps,
+  ctx: SettleWorkerCtx,
+  outcome: 'success' | 'blocked',
+  submit: SubmitFields,
+): Promise<WorkerSettlement | undefined> {
   if (
-    outcome === 'success' &&
-    submit.commitHash !== undefined &&
-    ctx.worktreeCwd !== undefined
+    outcome !== 'success' ||
+    submit.commitHash === undefined ||
+    ctx.worktreeCwd === undefined
   ) {
-    const verify = deps.commitLanding ?? gitCommitLanding
-    try {
-      const verdict = await verify(ctx.worktreeCwd, submit.commitHash)
-      // 跨分支结算特例（用户裁决 2026-10-24）：纯本项目 .forge/docs/ 文档提交允许落容器分支
-      // 之外（文档属工作区留盘产物，不入容器分支交付面）。判据 = files 全量归属于文档根——
-      // docsRoot 在场时 resolve 到绝对路径核验包含关系（他项目 .forge/docs 不命中）；缺席
-      // 回落 '.forge/docs/' 前缀判据。fail-closed：files 缺席或含任一文档外路径仍拒绝。
-      const fileInsideDocsRoot = (f: string): boolean => {
-        if (ctx.docsRoot === undefined)
-          return f.replaceAll('\\', '/').startsWith('.forge/docs/')
-        const abs = isAbsolute(f)
-          ? f
-          : resolve(resolve(ctx.docsRoot, '..', '..'), f)
-        const rel = relative(ctx.docsRoot, abs)
-        return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel)
-      }
-      const docsOnly =
-        submit.files !== undefined &&
-        submit.files.length > 0 &&
-        submit.files.every(fileInsideDocsRoot)
-      if (!verdict.ok && !docsOnly) {
-        // 特例未命中原因（申报缺漏 vs 范围越界，一一对应纠正路径①②的前提差异）
-        const docsBasis =
-          ctx.docsRoot !== undefined
-            ? `本项目文档根 ${ctx.docsRoot}`
-            : "'.forge/docs/' 前缀"
-        const causeHint =
-          submit.files === undefined || submit.files.length === 0
-            ? `submitTask 未申报 files（特例判据 = files 全量归属于 ${docsBasis}）`
-            : `files 含文档外路径：${submit.files.filter((f) => !fileInsideDocsRoot(f)).join('、')}`
-        return await rejectLanding(
-          deps,
-          ctx,
-          new Error(
-            [
-              `[settle-cwd-pin] 提交分支核验未通过：提交 ${submit.commitHash} 不在容器检出分支 ${verdict.branch} 上（所在分支：${verdict.commitBranches.join(', ') || '任一本地分支均不可达'}），结算拒绝`,
-              `原因：${causeHint}，不适用纯文档跨分支特例`,
-              `纠正（按改动性质二选一）：① 含代码/测试 → git checkout ${verdict.branch} 后按任务范围重新提交，重新 submitTask 附新 commitHash；② 纯文档 → 重新 submitTask，files 逐文件如实列出且全部归属于 .forge/docs/`,
-            ].join('\n'),
-          ),
-        )
-      }
-    } catch (cause) {
+    return undefined
+  }
+  const verify = deps.commitLanding ?? gitCommitLanding
+  try {
+    const verdict = await verify(ctx.worktreeCwd, submit.commitHash)
+    // 跨分支结算特例（用户裁决 2026-10-24）：纯本项目 .forge/docs/ 文档提交允许落容器分支
+    // 之外（文档属工作区留盘产物，不入容器分支交付面）。判据 = files 全量归属于文档根——
+    // docsRoot 在场时 resolve 到绝对路径核验包含关系（他项目 .forge/docs 不命中）；缺席
+    // 回落 '.forge/docs/' 前缀判据。fail-closed：files 缺席或含任一文档外路径仍拒绝。
+    const fileInsideDocsRoot = (f: string): boolean => {
+      if (ctx.docsRoot === undefined)
+        return f.replaceAll('\\', '/').startsWith('.forge/docs/')
+      const abs = isAbsolute(f)
+        ? f
+        : resolve(resolve(ctx.docsRoot, '..', '..'), f)
+      const rel = relative(ctx.docsRoot, abs)
+      return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel)
+    }
+    const docsOnly =
+      submit.files !== undefined &&
+      submit.files.length > 0 &&
+      submit.files.every(fileInsideDocsRoot)
+    if (!verdict.ok && !docsOnly) {
+      // 特例未命中原因（申报缺漏 vs 范围越界，一一对应纠正路径①②的前提差异）
+      const docsBasis =
+        ctx.docsRoot !== undefined
+          ? `本项目文档根 ${ctx.docsRoot}`
+          : "'.forge/docs/' 前缀"
+      const causeHint =
+        submit.files === undefined || submit.files.length === 0
+          ? `submitTask 未申报 files（特例判据 = files 全量归属于 ${docsBasis}）`
+          : `files 含文档外路径：${submit.files.filter((f) => !fileInsideDocsRoot(f)).join('、')}`
       return await rejectLanding(
         deps,
         ctx,
         new Error(
-          `[settle-cwd-pin] 提交落点核验故障（容器检出 ${ctx.worktreeCwd}，提交 ${submit.commitHash}）：${cause instanceof Error ? cause.message : String(cause)}`,
+          [
+            `[settle-cwd-pin] 提交分支核验未通过：提交 ${submit.commitHash} 不在容器检出分支 ${verdict.branch} 上（所在分支：${verdict.commitBranches.join(', ') || '任一本地分支均不可达'}），结算拒绝`,
+            `原因：${causeHint}，不适用纯文档跨分支特例`,
+            `纠正（按改动性质二选一）：① 含代码/测试 → git checkout ${verdict.branch} 后按任务范围重新提交，重新 submitTask 附新 commitHash；② 纯文档 → 重新 submitTask，files 逐文件如实列出且全部归属于 .forge/docs/`,
+          ].join('\n'),
         ),
       )
     }
-  }
-  // 机械④：修正波结算点落 review-wave-N 检查点（blocked = Blocker 返工批；fix 类任务收口
-  // = fix 链收口）——fail-soft，落点核验拒绝径（landing-rejected 提前返回）不落标记
-  await recordWaveCheckpoint(
-    {
-      tasks: deps.tasks,
-      checkpoints: deps.checkpoints,
-      resolveHeadCommit: deps.resolveHeadCommit,
-      diag: deps.diag,
-    },
-    {
-      projectId: ctx.projectId,
-      task: ctx.task,
-      worktreeCwd: ctx.worktreeCwd,
-      submitCommitHash: submit.commitHash,
-      outcome,
-      reviewSourced: isReviewSourceRow(lastSettlement),
-    },
-  )
-  // AC7 旁挂回收（结算成功后置——不进结算事务）：success 结算回收运行时目录顶层 .md 报告
-  // 进 specs 卷宗 issues；fail-soft（内部全路径诊断留痕），结算态零影响。
-  // proposalId 门已退役（bug a31b96a2——proposal 域下线，装配层从未注入 resolveProposalId
-  // 导致生产恒不触发）；现 success + reportRecovery 在场即执行。
-  if (outcome === 'success' && deps.reportRecovery !== undefined) {
-    await recoverSettleReports(
-      { recovery: deps.reportRecovery, diag: deps.diag },
-      { projectId: ctx.projectId, task: ctx.task },
+    return undefined
+  } catch (cause) {
+    return await rejectLanding(
+      deps,
+      ctx,
+      new Error(
+        `[settle-cwd-pin] 提交落点核验故障（容器检出 ${ctx.worktreeCwd}，提交 ${submit.commitHash}）：${cause instanceof Error ? cause.message : String(cause)}`,
+      ),
     )
   }
+}
+
+/**
+ * 结算成功/阻塞分支的 spawned 分支字段面全量构建（fix 链回执 + e2e 欠账派生 + 池快照附载
+ * ——改进7 兜底：欠账只对 ui / public-api 两档开放，债务卡只继承源卡 e2e 档）。
+ */
+async function finalizeSettlement(
+  deps: SettleWorkerDeps,
+  ctx: SettleWorkerCtx,
+  outcome: 'success' | 'blocked',
+  submit: SubmitFields,
+  durationMs: number,
+): Promise<WorkerSettlement> {
   const followUp =
     outcome === 'blocked'
       ? await findFixTaskRef(deps.tasks, ctx.projectId, ctx.task)
@@ -924,4 +845,96 @@ export async function settleWorkerRun(
       pool,
     },
   }
+}
+
+/**
+ * worker 终态结算核（async-dispatch §4.2 ②③——前台 execute 第 4~5 步原样搬迁的共用体，
+ * 前台阻塞径与后台 done continuation 同源消费，保证「结算块 = spawned 分支原样投影」）：
+ * await handle.result（传递性含 worker submitTask + 落账）→ disposeQuietly → queryTask
+ * 只读结算读 → 三_case 判定（settled：spawned 分支字段面全量构建；failed：run 拒绝/
+ * 无结算同归防线径）。
+ */
+export async function settleWorkerRun(
+  deps: SettleWorkerDeps,
+  ctx: SettleWorkerCtx,
+): Promise<WorkerSettlement> {
+  let run: Awaited<SpawnWorkerHandle['result']>
+  try {
+    run = await ctx.handle.result
+  } catch (cause) {
+    forgetWorkerSourceTask(ctx.handle.workerSessionId) // 来源任务登记注销（fix-bug 注入源——结算即清）
+    await disposeQuietly(ctx.handle)
+    return {
+      case: 'failed',
+      cause: cause instanceof Error ? cause : new Error(String(cause)),
+    }
+  }
+  const durationMs = Date.now() - ctx.spawnStartedAt
+  forgetWorkerSourceTask(ctx.handle.workerSessionId) // 结算即清（成功/失败同径）
+  await disposeQuietly(ctx.handle)
+  ctx.onReading?.()
+
+  // 结算读：worker 自行 submitTask 落账（AC gate 在服务侧）；此处只读终态
+  const settled = await deps.tasks.queryTask({
+    projectKey: ctx.projectId,
+    taskRef: { slug: ctx.task.slug, localId: ctx.task.localId },
+  })
+  const status = settled.task.taskStatus
+  if (status !== 'completed' && status !== 'blocked') {
+    // worker 未产出（完成但无结算——refusal/max-tokens/漏提交同径）：执行受阻语义，
+    // 任务留 in_progress 走幂等重入径（不走 submit-blocked）；
+    // 输出原文随判词携带（bug 63112ab2——循环侧流控分类的载体；截断防长文进防线面）
+    const detail = run.output.trim().slice(0, 500)
+    return {
+      case: 'failed',
+      cause: new Error(
+        `worker run ended without a settlement (stopReason: ${run.stopReason})${detail !== '' ? `: ${detail}` : ''}`,
+      ),
+      noSettlement: true, // 分桶：跑完未结算（协议违约）——报文类别不得冠 spawn-failed（判例 014 误报）
+      // 回合终止事实随判词携带（bug d5c4a1fa——循环侧 error.code 码路由的载体；缺席 = 键不携带）
+      stopReason: run.stopReason,
+      ...(run.turnEndReason !== undefined
+        ? { turnEndReason: run.turnEndReason }
+        : {}),
+    }
+  }
+
+  const outcome: 'success' | 'blocked' =
+    status === 'completed' ? 'success' : 'blocked'
+  // submit 载荷投影（v1 列面——settlements 行单源；缝缺席 = 载荷面降级）
+  const lastSettlement = await deps.settlements?.lastByTask(ctx.task.taskId)
+  const submit = submitFieldsOf(lastSettlement)
+  // 提交落点核验（1.14——cwd 钉定收口）：失败径 = landing-rejected 显式处置（提前返回，
+  // 落点核验拒绝径不落修正波标记）
+  const landingRejected = await verifyCommitLanding(deps, ctx, outcome, submit)
+  if (landingRejected !== undefined) return landingRejected
+  // 机械④：修正波结算点落 review-wave-N 检查点（blocked = Blocker 返工批；fix 类任务收口
+  // = fix 链收口）——fail-soft，落点核验拒绝径（landing-rejected 提前返回）不落标记
+  await recordWaveCheckpoint(
+    {
+      tasks: deps.tasks,
+      checkpoints: deps.checkpoints,
+      resolveHeadCommit: deps.resolveHeadCommit,
+      diag: deps.diag,
+    },
+    {
+      projectId: ctx.projectId,
+      task: ctx.task,
+      worktreeCwd: ctx.worktreeCwd,
+      submitCommitHash: submit.commitHash,
+      outcome,
+      reviewSourced: isReviewSourceRow(lastSettlement),
+    },
+  )
+  // AC7 旁挂回收（结算成功后置——不进结算事务）：success 结算回收运行时目录顶层 .md 报告
+  // 进 specs 卷宗 issues；fail-soft（内部全路径诊断留痕），结算态零影响。
+  // proposalId 门已退役（bug a31b96a2——proposal 域下线，装配层从未注入 resolveProposalId
+  // 导致生产恒不触发）；现 success + reportRecovery 在场即执行。
+  if (outcome === 'success' && deps.reportRecovery !== undefined) {
+    await recoverSettleReports(
+      { recovery: deps.reportRecovery, diag: deps.diag },
+      { projectId: ctx.projectId, task: ctx.task },
+    )
+  }
+  return await finalizeSettlement(deps, ctx, outcome, submit, durationMs)
 }

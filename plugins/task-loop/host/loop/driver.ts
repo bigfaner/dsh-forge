@@ -32,6 +32,7 @@ import {
   FIX_CHAIN_DEPTH_LIMIT,
   FLYWHEEL_REVIEW_WAVE_THRESHOLD_DEFAULT,
 } from '@dsh-forge/lib-api/dto/forge'
+import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { BugCard, ListBugsQuery } from '@dsh-forge/lib-api/dto/bugs'
 import type { DiagLevel } from '@dsh-forge/lib-api/diag'
 import type { LoopStartedPayload } from '@dsh-forge/lib-api/plugin-events'
@@ -217,8 +218,8 @@ export interface LoopTriageInput {
   readonly source: LoopSourceRef
   /** 主会话真实 id（处置径归属锚） */
   readonly ownerSessionId: string
-  /** 主会话 Agent（处置代理 spawn parent——与 worker 同 parent，lineage/工作目录同源） */
-  readonly parent: unknown
+  /** 主会话 Agent（处置代理 spawn parent——与 worker 同 parent，lineage/工作目录同源；缺席 = 装配异常） */
+  readonly parent: Agent | undefined
   /** 取消信号（循环控制器——stop 即取消在途处置） */
   readonly signal: AbortSignal
   readonly task: TaskSnapshot

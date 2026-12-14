@@ -285,15 +285,6 @@ export function deriveWorkerToolFilter(
   return { allow, deny: intersectedDeny }
 }
 
-/** parent 会话宽面 → 官方 Agent 面收窄缝（parent 链官方 Agent 强类型贯通另属后续收口；不符 = undefined 回落不裁剪） */
-export function agentFaceOf(parent: unknown): Agent | undefined {
-  return typeof parent === 'object' &&
-    parent !== null &&
-    typeof (parent as Agent).ctx?.get === 'function'
-    ? (parent as Agent)
-    : undefined
-}
-
 /**
  * 父会话真机已注册全局工具名读取位（bug 989997bd 起——toolFilter 与真机工具面求交的
  * 取数缝，worker/triage 两面共用）：官方 `Agent` 面经 `ctx.get('tools')` 取类型化

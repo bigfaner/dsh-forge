@@ -2,13 +2,14 @@
 // worker spawn 请求/句柄/绑定类型的结构化最小面：核心面、工具壳、in-process driver 真绑定
 // 三方共享。真绑定 = spawn/in-process-driver.ts（装配注入 deps.spawn；单测注入桩）。
 import type { ReasoningEffortLevel } from '@dsh-forge/lib-api/dto/forge'
+import type { Agent } from '@deepseek-ai/dsh-agent'
 
 /** worker spawn 请求（dispatchPrompt 全文 = worker 首条用户消息——零进本会话上下文） */
 export interface SpawnWorkerRequest {
   /** 派发简报全文（人格段 + 三标签块——worker 角色唯一来源） */
   readonly prompt: string
-  /** 派发 agent（exec.agent 透传——真 Agent 结构兼容；驱动面派生 lineage/depth） */
-  readonly parent: unknown
+  /** 派发 agent（exec.agent 透传——官方 Agent；驱动面派生 lineage/depth；缺席 = 装配异常） */
+  readonly parent: Agent | undefined
   /** 取消信号（exec.signal 透传；缺省 = 新建——驱动面要求必填） */
   readonly signal: AbortSignal
   /**

@@ -105,7 +105,7 @@ export type OwnerLoopReader = (ownerSessionId: string) =>
   | {
       readonly source: { readonly slug: string }
       readonly ownerSessionId: string
-      readonly suspended?: unknown
+      readonly suspended?: { readonly since: number }
     }
   | undefined
 

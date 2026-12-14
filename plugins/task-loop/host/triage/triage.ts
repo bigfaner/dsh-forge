@@ -17,7 +17,6 @@
 // + emitDiag info 留痕；取用缝在场但档案键坏 = fail-loud 上抛（现有行为）。
 import type { ForgeSettingsService } from '@dsh-forge/lib-api/dto/forge'
 import {
-  agentFaceOf,
   deriveTriageToolFilter,
   poolOf,
   reconcileWorkerReasoning,
@@ -283,7 +282,7 @@ export function createTriageHook(deps: TriageHookDeps): LoopTriageHook {
         signal: input.signal,
         toolFilter: deriveTriageToolFilter(
           (await deps.globalToolNames?.()) ??
-            registeredToolNamesOf(agentFaceOf(input.parent)),
+            registeredToolNamesOf(input.parent),
         ),
         ...(agentOptions !== undefined ? { agentOptions } : {}),
         ...(persona !== undefined ? { persona } : {}),

@@ -22,12 +22,12 @@ export function spawnFailureStuck(guardKey: string): boolean {
 export function bumpSpawnFailures(
   guardKey: string,
   taskKey: string,
-  cause: unknown,
+  cause: Error,
 ): { message: string; stuck: boolean } {
   const count = (SPAWN_FAILURES.get(guardKey) ?? 0) + 1
   SPAWN_FAILURES.set(guardKey, count)
   return {
-    message: `worker spawn failed for ${taskKey}: ${cause instanceof Error ? cause.message : String(cause)}`,
+    message: `worker spawn failed for ${taskKey}: ${cause.message}`,
     stuck: count >= HALT_THRESHOLD,
   }
 }

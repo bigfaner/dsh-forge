@@ -5,6 +5,7 @@
 // 本文件只承载类型与接口——接口为工具壳（tools/dispatch-task.ts、tools/stop-task-loop.ts）
 // 与指令壳（commands/run-dag-tasks.ts、commands/stop-dag-tasks.ts）的消费 seam 单源；
 // createLoopDriver 实装随循环驱动器迁移任务落位（不在本任务范围）。
+import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { ForgePluginEvent } from '@dsh-forge/lib-api/dto/forge'
 import type { ContainerRef, TaskSnapshot } from '../domain/tasks/types.js'
 import type { ForgeDiagEmitFace } from '../faces.js'
@@ -190,8 +191,8 @@ export interface LoopStartInput {
   readonly source: ContainerRef
   /** 主会话真实 id（claim/links 身份锚 + 叙述目的地 + stop 作用域键） */
   readonly ownerSessionId: string
-  /** 主会话 Agent（结构兼容透传——in-process driver 派生 lineage/工作目录/深度） */
-  readonly parent: unknown
+  /** 主会话 Agent（官方 Agent 透传——in-process driver 派生 lineage/工作目录/深度；缺席 = 装配异常） */
+  readonly parent: Agent | undefined
   /** 项目覆盖（指令面按敲指令会话 cwd 解析；缺席回退装配缺省——双缺席 = start 拒绝） */
   readonly projectId?: string
   /** 发起循环的检出路径（owner 会话 cwd）：登记进 LoopRecord.worktree——worker cwd 钉定源 */
