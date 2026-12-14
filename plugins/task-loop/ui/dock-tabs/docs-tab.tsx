@@ -4,7 +4,7 @@
 // （useTabInfo 由 seat 声明 inject 恒递达；makeClient = Typert 适配工厂——docs.read 通道
 // 官方宿主缺席 = typed 错误相位不炸槽）。
 import type { ReactNode } from 'react'
-import { EmptyState } from '../components.js'
+import { EmptyState } from '@dsh-forge/lib-ui/components'
 import { type RpcClientFactory } from './rpc-channels.js'
 import { typertRpcClientFactory } from './typert-transport.js'
 import { DocsTab } from './docs/index.js'

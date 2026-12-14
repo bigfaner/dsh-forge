@@ -45,6 +45,7 @@ import { typertRpcClientFactory } from './dock-tabs/typert-transport.js'
 import {
   SIDEBAR_RIGHT_PANE_TAB_SLOT,
   SIDEBAR_RIGHT_PANE_TAB_TITLE_SLOT,
+  TASK_LOOP_KEYED_FACE_OPTIONS,
   reflectGet,
   type OfficialSeamCtx,
 } from './official-seams.js'
@@ -54,7 +55,10 @@ import {
   useSelfAnchorProjectId,
   type SelfAnchorServices,
 } from './self-anchor.js'
-import { registerKeyedSection, type SectionSlotsFace } from './keyed-section.js'
+import {
+  registerKeyedSection,
+  type SectionSlotsFace,
+} from '@dsh-forge/lib-ui/keyed-section-component'
 import { FORGE_TASK_LOOP_LOCALE_NS, type LocaleServiceFace } from './locale.js'
 
 /**
@@ -69,33 +73,18 @@ export const DSWF_OVERVIEW_TAB_KIND = DSWF_OVERVIEW_TAB_KEY
  */
 export type DockTabsFormMode = 'integrated' | 'standalone'
 
-/** 官方右栏 tab 类型注册表窄面（ui-sidebar-right SidebarRightTabRegistry 消费切片） */
-interface SidebarRightTabsMirror {
-  register(definition: {
-    readonly id: string
-    readonly kind: string
-    readonly title: (address: string) => string
-    readonly multiple?: boolean
-    readonly patterns?: readonly string[]
-    readonly canOpen?: (address: string) => boolean
-    readonly guide?: readonly {
-      readonly id: string
-      readonly order: number
-      readonly title: (address: string) => string
-      readonly description?: () => string
-    }[]
-  }): () => void
-}
-
 /** apply ctx → lib-ui 订阅助手入参窄面（forgeWorkbench 服务键 get + internal/service
  *  监听——消费方零断言；监听缝缺席即抛，不静默退轮询/无收敛） */
-function workbenchCtxFaceOf(ctx: OfficialSeamCtx): WorkbenchBridgeStoreCtxFace {
+function workbenchCtxFaceOf(
+  ctx: OfficialSeamCtx | undefined,
+): WorkbenchBridgeStoreCtxFace {
   return {
-    get: (name) => ctx.get(name) as ForgeWorkbenchBridge | undefined,
+    get: (name) => ctx?.get?.(name),
     on: (event, listener) => {
-      if (ctx.on === undefined)
+      const on = ctx?.on
+      if (on === undefined)
         throw new Error('ctx.on 缺席——forgeWorkbench 订阅助手无法监听服务事件')
-      return ctx.on(event, listener as never)
+      return on(event, listener)
     },
   }
 }
@@ -148,12 +137,18 @@ export interface DockTabsFaceDiagnostics {
   readonly mode: DockTabsFormMode
 }
 
+interface OverviewInjectProps {
+  readonly bridgeStore: WorkbenchBridgeStore
+  readonly makeClient: ForgeTasksClientFactory
+  readonly selfAnchor: SelfAnchorServices
+}
+
 /**
  * dock tab 族注册（apply 编排）：概览页型（单装兜底）+ 概览 keyed body 双形态切换 +
  * 文档资源型两段，逐面 fail-soft。locale 缺席 = title 回退 NS 键名呈现（注册不阻断）。
  */
 export function registerDockTabsFace(
-  ctx: OfficialSeamCtx,
+  ctx: OfficialSeamCtx | undefined,
   slots: SectionSlotsFace,
   locale: LocaleServiceFace | undefined,
 ): DockTabsFaceDiagnostics {
@@ -170,7 +165,7 @@ export function registerDockTabsFace(
     }
   }
   const t = locale?.bind(FORGE_TASK_LOOP_LOCALE_NS) ?? ((key: string) => key)
-  const tabs = ctx.get('sidebarRightTabs') as SidebarRightTabsMirror | undefined
+  const tabs = ctx?.get?.('sidebarRightTabs')
   // 桥订阅助手 store（face 装配期一次创建，全部 inject 共享——三个消费方只经助手订阅，
   // 每次回调经 store 现取桥，换代/卸载收敛与缺席降级由 store 承担）
   const bridgeStore = createWorkbenchBridgeStore(workbenchCtxFaceOf(ctx))
@@ -207,20 +202,15 @@ export function registerDockTabsFace(
   // priority，跨插件可见；检测永不缓存——每个消费点现查，AGENTS 1.6）。裁决键 = 概览键
   // 占用条目按 lib/ui PRIORITY_PROJECT_OVERVIEW_OWNER（0）归属；本包任何形态都不得以
   // 同 priority 落座该键（官方同 key 同 priority 抛错即越权哨兵——不 try/catch 吞）。
-  const ledger = slots as SectionSlotsFace & {
-    entries?(slot: string): readonly { options?: Record<string, unknown> }[]
-    subscribe?(slot: string, listener: () => void): (() => void) | undefined
-  }
   const projectPresent = (): boolean => {
-    if (typeof ledger.entries !== 'function') return false
+    if (typeof slots.entries !== 'function') return false
     try {
-      const rows = ledger.entries(SIDEBAR_RIGHT_PANE_TAB_SLOT) ?? []
+      const rows = slots.entries(SIDEBAR_RIGHT_PANE_TAB_SLOT) ?? []
       return rows.some((row) => {
-        const options = row?.options
-        if (options?.['key'] !== DSWF_OVERVIEW_TAB_KIND) return false
+        if (row.options?.key !== DSWF_OVERVIEW_TAB_KIND) return false
         return (
-          (typeof options['priority'] === 'number'
-            ? options['priority']
+          (typeof row.options.priority === 'number'
+            ? row.options.priority
             : 0) === PRIORITY_PROJECT_OVERVIEW_OWNER
         )
       })
@@ -235,7 +225,7 @@ export function registerDockTabsFace(
 
   // 概览 inject face 工厂（集成 AC 段 / 单装 body 共用——桥缝 + forgeTasks 数据通道 +
   // 自解析补位缝，inject 期现查零实例缓存）
-  const overviewInject = (): Record<string, unknown> => {
+  const overviewInject = (): OverviewInjectProps => {
     return {
       // 桥 = lib-ui 订阅助手 store（forgeWorkbench 服务键——组件 useSyncExternalStore
       // 直订，不进本包 inject 服务声明；桥缺席 = undefined 快照，组件空态呈现不报错）
@@ -270,27 +260,35 @@ export function registerDockTabsFace(
   const registerStandalone = (): void => {
     registerOverviewType()
     face(`${SIDEBAR_RIGHT_PANE_TAB_SLOT}:${DSWF_OVERVIEW_TAB_KIND}`, () => {
-      disposerBody = registerKeyedSection(slots, {
-        slot: SIDEBAR_RIGHT_PANE_TAB_SLOT,
-        key: DSWF_OVERVIEW_TAB_KIND,
-        locale: FORGE_TASK_LOOP_LOCALE_NS,
-        priority: PRIORITY_TASK_LOOP_FALLBACK,
-        inject: overviewInject,
-        component: OverviewSeat,
-      })
+      disposerBody = registerKeyedSection(
+        slots,
+        {
+          slot: SIDEBAR_RIGHT_PANE_TAB_SLOT,
+          key: DSWF_OVERVIEW_TAB_KIND,
+          locale: FORGE_TASK_LOOP_LOCALE_NS,
+          priority: PRIORITY_TASK_LOOP_FALLBACK,
+          inject: overviewInject,
+          component: OverviewSeat,
+        },
+        TASK_LOOP_KEYED_FACE_OPTIONS,
+      )
       if (disposerBody === undefined) throw new Error('slots face unavailable')
     })
     face(
       `${SIDEBAR_RIGHT_PANE_TAB_TITLE_SLOT}:${DSWF_OVERVIEW_TAB_KIND}`,
       () => {
-        disposerTitle = registerKeyedSection(slots, {
-          slot: SIDEBAR_RIGHT_PANE_TAB_TITLE_SLOT,
-          key: DSWF_OVERVIEW_TAB_KIND,
-          priority: PRIORITY_TASK_LOOP_FALLBACK,
-          component: function OverviewTitleChip(): ReactNode {
-            return <span>{t('tab.overview')}</span>
+        disposerTitle = registerKeyedSection(
+          slots,
+          {
+            slot: SIDEBAR_RIGHT_PANE_TAB_TITLE_SLOT,
+            key: DSWF_OVERVIEW_TAB_KIND,
+            priority: PRIORITY_TASK_LOOP_FALLBACK,
+            component: function OverviewTitleChip(): ReactNode {
+              return <span>{t('tab.overview')}</span>
+            },
           },
-        })
+          TASK_LOOP_KEYED_FACE_OPTIONS,
+        )
         if (disposerTitle === undefined)
           throw new Error('slots face unavailable')
       },
@@ -328,16 +326,16 @@ export function registerDockTabsFace(
   // 缺席 = fail-soft 停驻 apply 期快照形态）
   let unsubscribe: (() => void) | undefined
   face('slots.subscribe:overview-rebind', () => {
-    if (typeof ledger.subscribe !== 'function') {
+    if (typeof slots.subscribe !== 'function') {
       throw new Error('ctx.slots.subscribe absent')
     }
-    unsubscribe = ledger.subscribe(SIDEBAR_RIGHT_PANE_TAB_SLOT, rebind)
+    unsubscribe = slots.subscribe(SIDEBAR_RIGHT_PANE_TAB_SLOT, rebind)
     if (unsubscribe === undefined)
       throw new Error('slots.subscribe returned no disposer')
   })
 
   // 订阅撤销器 + 当前代注册撤销器 wire 进 ctx.effect（插件卸载级联清理——裁决 1 实现纪律）
-  ctx.effect?.(
+  ctx?.effect?.(
     () => () => {
       unsubscribe?.()
       disposeOwn()
@@ -360,20 +358,24 @@ export function registerDockTabsFace(
         address.startsWith(DSWF_DOC_ADDRESS_PREFIX),
       title: docTabTitle,
     })
-    ctx.effect?.(
+    ctx?.effect?.(
       () => (typeof disposeType === 'function' ? disposeType : undefined),
       'dswf-doc: dock tab type',
     )
   })
   face(`${SIDEBAR_RIGHT_PANE_TAB_SLOT}:${DSWF_DOC_TAB_KIND}`, () => {
     if (
-      registerKeyedSection(slots, {
-        slot: SIDEBAR_RIGHT_PANE_TAB_SLOT,
-        key: DSWF_DOC_TAB_KIND,
-        priority: PRIORITY_TASK_LOOP_FALLBACK,
-        inject: () => ({ makeClient: typertRpcClientFactory }),
-        component: ForgeDocsTab,
-      }) === undefined
+      registerKeyedSection(
+        slots,
+        {
+          slot: SIDEBAR_RIGHT_PANE_TAB_SLOT,
+          key: DSWF_DOC_TAB_KIND,
+          priority: PRIORITY_TASK_LOOP_FALLBACK,
+          inject: () => ({ makeClient: typertRpcClientFactory }),
+          component: ForgeDocsTab,
+        },
+        TASK_LOOP_KEYED_FACE_OPTIONS,
+      ) === undefined
     )
       throw new Error('slots face unavailable')
   })

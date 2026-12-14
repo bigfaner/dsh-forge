@@ -18,10 +18,14 @@ import {
 import type {
   SectionSlotsFace,
   SlotEntryProjection,
-} from '../../ui/keyed-section.js'
+} from '@dsh-forge/lib-ui/keyed-section-component'
 import type { LocaleServiceFace } from '../../ui/locale.js'
 
 const OVERVIEW_KEY = 'dswf-overview'
+
+const PROJECT_BODY = function ProjectBody(): null {
+  return null
+}
 
 interface Occupant {
   readonly name: string
@@ -46,7 +50,7 @@ function dualSlots(
     name: o.name,
     key: o.key,
     priority: o.priority ?? PRIORITY_PROJECT_OVERVIEW_OWNER,
-    component: 'project-body',
+    component: PROJECT_BODY,
   }))
   const listeners = new Set<() => void>()
   const slots: SectionSlotsFace & {
@@ -146,19 +150,14 @@ function dualFormDisposerOf(
 
 /** project 概览占用条目入座（集成形态裁决键——priority 0 拥有者；返回撤销器供卸载分支） */
 function seatProject(slots: ReturnType<typeof dualSlots>): () => void {
-  return (
-    slots.register as (
-      slot: { name: string; key: string; priority: number },
-      body: string,
-    ) => () => void
-  )(
+  return slots.register!(
     {
       name: SIDEBAR_RIGHT_PANE_TAB_SLOT,
       key: OVERVIEW_KEY,
       priority: PRIORITY_PROJECT_OVERVIEW_OWNER,
     },
-    'project-body',
-  )
+    PROJECT_BODY,
+  )!
 }
 
 describe('概览 tab 双形态注册切换（裁决 1）', () => {
@@ -187,7 +186,7 @@ describe('概览 tab 双形态注册切换（裁决 1）', () => {
       'dswf-doc',
     )
     expect(slots.dispatch(SIDEBAR_RIGHT_PANE_TAB_SLOT, OVERVIEW_KEY)).toBe(
-      'project-body',
+      PROJECT_BODY,
     )
   })
 
@@ -245,7 +244,7 @@ describe('概览 tab 双形态注册切换（裁决 1）', () => {
       ),
     ).toBeUndefined()
     expect(slots.dispatch(SIDEBAR_RIGHT_PANE_TAB_SLOT, OVERVIEW_KEY)).toBe(
-      'project-body',
+      PROJECT_BODY,
     )
   })
 

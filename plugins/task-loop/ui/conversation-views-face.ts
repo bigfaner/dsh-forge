@@ -13,15 +13,19 @@ import {
   forgeEventGroupDefinition,
   forgeEventStreamDefinition,
   setForgeEventNodeDiag,
+  type ForgeMessageEventLike,
 } from './event-node/forge-event-node.js'
 import { tapForgeProgressEvent } from './event-node/progress-log-tap.js'
 import {
-  KEYED_SHADOW_PRIORITY,
   registerKeyedSection,
+  KEYED_SHADOW_PRIORITY,
   type SectionSlotsFace,
-} from './keyed-section.js'
+} from '@dsh-forge/lib-ui/keyed-section-component'
 import { FORGE_TASK_LOOP_LOCALE_NS } from './locale.js'
-import { asRecord, type OfficialSeamCtx } from './official-seams.js'
+import {
+  TASK_LOOP_KEYED_FACE_OPTIONS,
+  type OfficialSeamCtx,
+} from './official-seams.js'
 
 /** 官方 ui-tool 原子工具行 keyed 槽名（按 wire 工具名分发——未注册名走官方通用行 fallback） */
 export const TOOL_CALL_TOOLVIEW_SLOT = 'tool.call.toolview'
@@ -42,7 +46,7 @@ export interface ConversationToolFacesDiagnostics {
  * 逐面 try/catch fail-soft（单面异常只降本面，console.warn 留痕不炸装配）。
  */
 export function registerConversationToolFaces(
-  ctx: OfficialSeamCtx,
+  ctx: OfficialSeamCtx | undefined,
   slots: SectionSlotsFace,
 ): ConversationToolFacesDiagnostics {
   const registered: string[] = []
@@ -61,13 +65,17 @@ export function registerConversationToolFaces(
   // ① dispatchTask 对话工具行（keyed 最小面：key = wire 工具名；locale = 行文案 NS）
   face(DISPATCH_TASK_TOOL_KEY, () => {
     if (
-      registerKeyedSection(slots, {
-        slot: TOOL_CALL_TOOLVIEW_SLOT,
-        key: DISPATCH_TASK_TOOL_KEY,
-        locale: FORGE_TASK_LOOP_LOCALE_NS,
-        priority: KEYED_SHADOW_PRIORITY,
-        component: ForgeDispatchToolRow,
-      }) === undefined
+      registerKeyedSection(
+        slots,
+        {
+          slot: TOOL_CALL_TOOLVIEW_SLOT,
+          key: DISPATCH_TASK_TOOL_KEY,
+          locale: FORGE_TASK_LOOP_LOCALE_NS,
+          priority: KEYED_SHADOW_PRIORITY,
+          component: ForgeDispatchToolRow,
+        },
+        TASK_LOOP_KEYED_FACE_OPTIONS,
+      ) === undefined
     )
       throw new Error('slots face unavailable')
   })
@@ -79,39 +87,36 @@ export function registerConversationToolFaces(
   try {
     setForgeEventNodeDiag((message) => console.warn(message))
     if (
-      registerKeyedSection(slots, {
-        slot: FORGE_EVENT_NODE_SLOT,
-        key: FORGE_EVENT_NODE_KIND,
-        locale: FORGE_TASK_LOOP_LOCALE_NS,
-        priority: KEYED_SHADOW_PRIORITY,
-        component: ForgeEventEntries,
-      }) === undefined
+      registerKeyedSection(
+        slots,
+        {
+          slot: FORGE_EVENT_NODE_SLOT,
+          key: FORGE_EVENT_NODE_KIND,
+          locale: FORGE_TASK_LOOP_LOCALE_NS,
+          priority: KEYED_SHADOW_PRIORITY,
+          component: ForgeEventEntries,
+        },
+        TASK_LOOP_KEYED_FACE_OPTIONS,
+      ) === undefined
     )
       throw new Error('slots face unavailable')
     const streamWithTap = {
       ...forgeEventStreamDefinition,
-      match: (event: {
-        readonly type?: unknown
-        readonly seq?: unknown
-        readonly data?: unknown
-      }): { id: string; role: 'start' } | null => {
+      match: (
+        event: ForgeMessageEventLike,
+      ): { id: string; role: 'start' } | null => {
         tapForgeProgressEvent(event)
-        return forgeEventStreamDefinition.match(event as never)
+        return forgeEventStreamDefinition.match(event)
       },
     }
-    const events = asRecord(
-      asRecord(
-        (ctx as unknown as { uiConversation?: unknown }).uiConversation,
-      )?.['events'],
-    )
-    const registerEvents = events?.['register']
-    if (typeof registerEvents !== 'function') {
+    const events = ctx?.uiConversation?.events
+    if (events?.register === undefined) {
       throw new Error(
         'ctx.uiConversation.events.register absent（静态边缺席 = 劣形宿主 fail-soft）',
       )
     }
-    registerEvents.call(events, streamWithTap)
-    registerEvents.call(events, forgeEventGroupDefinition)
+    events.register(streamWithTap)
+    events.register(forgeEventGroupDefinition)
     registered.push(FORGE_EVENT_NODE_KIND)
   } catch (error) {
     console.warn(

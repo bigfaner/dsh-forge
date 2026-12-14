@@ -20,8 +20,10 @@ import {
 import { registerOverviewDockFace } from '../../plugins/project/ui/overview-dock-face.js'
 import { registerDockTabsFace } from '../../plugins/task-loop/ui/dock-tabs-face.js'
 import type { LocaleServiceFace } from '../../plugins/task-loop/ui/locale.js'
-import type { SectionSlotsFace } from '../../plugins/task-loop/ui/keyed-section.js'
-import type { SectionSlotsFace as ProjectSectionSlotsFace } from '../../lib/ui/src/keyed-section-component.js'
+import type {
+  SectionSlotsFace,
+  SectionSlotsFace as ProjectSectionSlotsFace,
+} from '../../lib/ui/src/keyed-section-component.js'
 import { SIDEBAR_RIGHT_PANE_TAB_SLOT } from '../../plugins/task-loop/ui/official-seams.js'
 
 // cordis 取自 plugins/spec 自带依赖（assemble.ts 同径——仓根无 @deepseek-ai/cordis 直依赖）

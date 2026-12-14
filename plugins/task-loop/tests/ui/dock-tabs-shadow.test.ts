@@ -14,7 +14,8 @@ import {
   registerKeyedSection,
   type SectionSlotsFace,
   type SlotEntryProjection,
-} from '../../ui/keyed-section.js'
+} from '@dsh-forge/lib-ui/keyed-section-component'
+import { TASK_LOOP_KEYED_FACE_OPTIONS } from '../../ui/official-seams.js'
 import type { LocaleServiceFace } from '../../ui/locale.js'
 
 interface Occupant {
@@ -177,21 +178,33 @@ describe('dock tab 键控注册（fix-10 bug 400b3952 + 裁决 1 双形态收口
       { name: 'sidebar.right.pane.tab', key: 'dswf-overview' },
       { name: 'sidebar.right.pane.tab', key: 'dswf-doc' },
     ])
-    const result = registerKeyedSection(slots, {
-      slot: 'sidebar.right.pane.tab',
-      key: 'dswf-overview',
-      component: 'task-loop-body',
-    })
+    const result = registerKeyedSection(
+      slots,
+      {
+        slot: 'sidebar.right.pane.tab',
+        key: 'dswf-overview',
+        component: function TaskLoopBody(): null {
+          return null
+        },
+      },
+      TASK_LOOP_KEYED_FACE_OPTIONS,
+    )
     expect(result).toBeUndefined()
   })
 
   it('registerKeyedSection 成功落座返回登记撤销器（非 undefined）', () => {
     const slots = officialishSlots()
-    const result = registerKeyedSection(slots, {
-      slot: 'sidebar.right.pane.tab',
-      key: 'dswf-overview',
-      component: 'task-loop-body',
-    })
+    const result = registerKeyedSection(
+      slots,
+      {
+        slot: 'sidebar.right.pane.tab',
+        key: 'dswf-overview',
+        component: function TaskLoopBody(): null {
+          return null
+        },
+      },
+      TASK_LOOP_KEYED_FACE_OPTIONS,
+    )
     expect(typeof result).toBe('function')
   })
 })

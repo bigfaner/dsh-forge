@@ -5,7 +5,7 @@
 // 声明边（cordis 装载契：声明边等待官方 locale 服务就绪），缺席 fail-soft 不中断注册链。
 import { describe, expect, it } from 'vitest'
 import { taskLoopClient } from '../../ui/index.js'
-import type { SectionSlotsFace } from '../../ui/keyed-section.js'
+import type { SectionSlotsFace } from '@dsh-forge/lib-ui/keyed-section-component'
 import type { LocaleServiceFace } from '../../ui/locale.js'
 
 /** 形状合法假 slots（inject 子缝直调 + register 落座计数） */

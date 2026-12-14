@@ -12,7 +12,7 @@ import {
   FORGE_EVENT_NODE_SLOT,
 } from '../../ui/event-node/forge-event-node.js'
 import { DISPATCH_TASK_TOOL_KEY } from '../../ui/conversation-views-face.js'
-import type { SectionSlotsFace } from '../../ui/keyed-section.js'
+import type { SectionSlotsFace } from '@dsh-forge/lib-ui/keyed-section-component'
 
 interface Occupant {
   readonly name: string

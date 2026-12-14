@@ -22,7 +22,7 @@ import {
   FORGE_REMOTE_FACE_ANCHOR_KEY,
 } from '../../ui/rpc.js'
 import { taskLoopClient } from '../../ui/index.js'
-import type { SectionSlotsFace } from '../../ui/keyed-section.js'
+import type { SectionSlotsFace } from '@dsh-forge/lib-ui/keyed-section-component'
 import type { LocaleServiceFace } from '../../ui/locale.js'
 
 /** 形状合法假 slots（inject 子缝直调） */
@@ -43,7 +43,9 @@ function fakeLocale(): LocaleServiceFace {
   } as unknown as LocaleServiceFace
 }
 
-function fakeRemote(): { remote: { $mount: () => Promise<unknown> } } {
+function fakeRemote(): {
+  remote: { $mount: () => Promise<void> }
+} {
   return { remote: { $mount: () => Promise.resolve() } }
 }
 
@@ -81,7 +83,7 @@ describe('forgeTasks 解析缝竞态（子纤维先激活、remote.forgeTasks �
       slots: fakeSlots(),
       locale: fakeLocale(),
       remote,
-      inject: (_deps: readonly string[], mixin: (c: unknown) => unknown) => {
+      inject: (_deps, mixin) => {
         mixin(staleCtx)
         return () => {}
       },

@@ -22,11 +22,11 @@ import {
   ErrorBar,
   SkeletonRows,
   StateChip,
-} from '../../components.js'
+} from '@dsh-forge/lib-ui/components'
 import {
   MD_PREVIEW_MARKDOWN_LABELS,
   MarkdownDoc,
-} from '../../components-mirror.js'
+} from '@dsh-forge/lib-ui/components-mirror'
 import { type ForgeRpcClient, type RpcClientFactory } from '../rpc-channels.js'
 import { typertRpcClientFactory } from '../typert-transport.js'
 import { RpcClientError } from '../rpc-channels.js'

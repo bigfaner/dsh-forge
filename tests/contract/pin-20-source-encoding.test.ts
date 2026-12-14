@@ -32,7 +32,7 @@ describe('pin ⑳-1 在场树：全仓源码文件编码合法', () => {
   it('枚举面非空（含 task-loop ui 池）', () => {
     const files = enumerateRepoSources()
     expect(files.length).toBeGreaterThan(0)
-    expect(files).toContain('plugins/task-loop/ui/keyed-section.ts')
+    expect(files).toContain('plugins/task-loop/ui/official-seams.ts')
   })
 
   it('逐个断言 UTF-8 可解码 + 无 BOM + 无 GBK-mojibake 签名', () => {

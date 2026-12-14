@@ -1,8 +1,8 @@
-// 概览锚自解析缝门测（fix-10 bug 400b3952 第二层——桥缺席宿主的身份水化门）：
-// 官方 sessions 账本快照活跃判读 + workspaces 归属行 path 窄读 + resolve 编排。
+// 概览锚自解析缝门测：活跃判读/归属行窄读/resolve 编排 + 服务缝双通道取法。
 import { describe, expect, it } from 'vitest'
+import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { IWorkspaces } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import {
-  activeSessionIdOf,
   anchorWorkspacePathOf,
   installSelfAnchorFiber,
   resolveSelfAnchor,
@@ -10,7 +10,13 @@ import {
   type SelfAnchorServices,
 } from '../../ui/self-anchor.js'
 
-function storeOf(snapshot: unknown, listeners: (() => void)[] = []): unknown {
+type SessionsServiceFace = Pick<ISessions, 'list'>
+type WorkspacesServiceFace = Pick<IWorkspaces, 'list'>
+
+function storeOf<T>(
+  snapshot: T,
+  listeners: (() => void)[] = [],
+): { getSnapshot(): T; subscribe(l: () => void): () => void } {
   return {
     getSnapshot: () => snapshot,
     subscribe: (l: () => void) => {
@@ -23,10 +29,18 @@ function storeOf(snapshot: unknown, listeners: (() => void)[] = []): unknown {
   }
 }
 
+function sessionsServiceOf(snapshot: object): SessionsServiceFace {
+  return { list: storeOf(snapshot) as ISessions['list'] }
+}
+
+function workspacesServiceOf(snapshot: object): WorkspacesServiceFace {
+  return { list: storeOf(snapshot) as IWorkspaces['list'] }
+}
+
 function servicesOf(
-  sessions: unknown,
-  workspaces: unknown,
-  resolved: string[] = ['proj-1'],
+  sessions: SessionsServiceFace,
+  workspaces: WorkspacesServiceFace,
+  resolved: (string | undefined)[] = ['proj-1'],
 ): SelfAnchorServices & { resolvedPaths: string[] } {
   const resolvedPaths: string[] = []
   return {
@@ -54,79 +68,110 @@ const WORKSPACES = {
   ],
 }
 
-describe('概览锚自解析（fix-10）', () => {
-  it('activeSessionIdOf：retainedBy.mainView > 0 行判读；无在留行 = undefined', () => {
-    expect(activeSessionIdOf(SESSIONS)).toBe('s-1')
-    expect(
-      activeSessionIdOf({
-        byId: { 's-2': { id: 's-2', retainedBy: { mainView: 0 } } },
-      }),
-    ).toBeUndefined()
-    expect(activeSessionIdOf(null)).toBeUndefined()
-    expect(activeSessionIdOf(undefined)).toBeUndefined()
-  })
-
-  it('anchorWorkspacePathOf：归属行 sessionIds 含活跃会话 → path；漂移 = undefined', () => {
-    expect(anchorWorkspacePathOf(WORKSPACES, 's-1')).toBe('Z:\\repo-b')
-    expect(anchorWorkspacePathOf(WORKSPACES, 's-9')).toBeUndefined()
-    expect(anchorWorkspacePathOf({ items: 'bad' }, 's-1')).toBeUndefined()
-    expect(anchorWorkspacePathOf(null, 's-1')).toBeUndefined()
-  })
-
+describe('概览锚自解析', () => {
   it('resolveSelfAnchor：活跃会话 → workspace path → 解析缝项目 id', async () => {
-    const services = servicesOf(storeOf(SESSIONS), storeOf(WORKSPACES))
+    const services = servicesOf(
+      sessionsServiceOf(SESSIONS),
+      workspacesServiceOf(WORKSPACES),
+    )
     await expect(resolveSelfAnchor(services)).resolves.toBe('proj-1')
     expect(services.resolvedPaths).toEqual(['Z:\\repo-b'])
   })
 
+  it('anchorWorkspacePathOf：归属行 sessionIds 含活跃会话 → path；漂移 = undefined', () => {
+    expect(anchorWorkspacePathOf(workspacesServiceOf(WORKSPACES), 's-1')).toBe(
+      'Z:\\repo-b',
+    )
+    expect(
+      anchorWorkspacePathOf(workspacesServiceOf(WORKSPACES), 's-9'),
+    ).toBeUndefined()
+  })
+
   it('resolveSelfAnchor：任一环缺席（无活跃会话/无归属行/解析 undefined）= undefined', async () => {
     await expect(
-      resolveSelfAnchor(servicesOf(storeOf({ byId: {} }), storeOf(WORKSPACES))),
-    ).resolves.toBeUndefined()
-    await expect(
-      resolveSelfAnchor(servicesOf(storeOf(SESSIONS), storeOf({ items: [] }))),
+      resolveSelfAnchor(
+        servicesOf(
+          sessionsServiceOf({ byId: {} }),
+          workspacesServiceOf(WORKSPACES),
+        ),
+      ),
     ).resolves.toBeUndefined()
     await expect(
       resolveSelfAnchor(
-        servicesOf(storeOf(SESSIONS), storeOf(WORKSPACES), [
-          undefined as unknown as string,
-        ]),
+        servicesOf(
+          sessionsServiceOf(SESSIONS),
+          workspacesServiceOf({ items: [] }),
+        ),
+      ),
+    ).resolves.toBeUndefined()
+    await expect(
+      resolveSelfAnchor(
+        servicesOf(
+          sessionsServiceOf(SESSIONS),
+          workspacesServiceOf(WORKSPACES),
+          [undefined],
+        ),
       ),
     ).resolves.toBeUndefined()
     await expect(
       resolveSelfAnchor({
-        sessionsList: () => storeOf(SESSIONS),
-        workspacesList: () => storeOf(WORKSPACES),
+        sessionsList: () => sessionsServiceOf(SESSIONS),
+        workspacesList: () => workspacesServiceOf(WORKSPACES),
         resolveProjectId: async () => {
           throw new Error('resolver down')
         },
       }),
     ).rejects.toThrow('resolver down')
   })
+
+  it('快照读取抛错（store 漂移）= undefined 不外抛', async () => {
+    const deadList = {
+      getSnapshot: () => {
+        throw new Error('store gone')
+      },
+      subscribe: () => () => {},
+    }
+    await expect(
+      resolveSelfAnchor({
+        sessionsList: () => ({ list: deadList as ISessions['list'] }),
+        workspacesList: () => ({ list: deadList as IWorkspaces['list'] }),
+        resolveProjectId: async () => 'proj-1',
+      }),
+    ).resolves.toBeUndefined()
+  })
 })
 
 describe('sessions/workspaces 服务缝双通道取法（inject 正门 + reflect 回退）', () => {
   it('未装持有位 = reflect 回退值直通（缺席宿主语义不变）', () => {
     installSelfAnchorFiber(undefined)
-    expect(selfAnchorSourceOf('sessions', 'fallback-a')).toBe('fallback-a')
+    const fallbackSessions = sessionsServiceOf(SESSIONS)
+    expect(selfAnchorSourceOf('sessions', fallbackSessions)).toBe(
+      fallbackSessions,
+    )
     expect(selfAnchorSourceOf('workspaces', undefined)).toBeUndefined()
   })
 
   it('装载持有位后正门优先；持有位缺席键仍取回退', () => {
-    const sessions = { list: { getSnapshot: () => SESSIONS } }
+    const sessions = sessionsServiceOf(SESSIONS)
+    const fallbackWorkspaces = workspacesServiceOf(WORKSPACES)
     installSelfAnchorFiber({ sessions })
-    expect(selfAnchorSourceOf('sessions', 'fallback-a')).toBe(sessions)
-    expect(selfAnchorSourceOf('workspaces', 'fallback-b')).toBe('fallback-b')
+    expect(selfAnchorSourceOf('sessions', undefined)).toBe(sessions)
+    expect(selfAnchorSourceOf('workspaces', fallbackWorkspaces)).toBe(
+      fallbackWorkspaces,
+    )
   })
 
   it('持有位属性读取抛错（fiber 撤销后门控拒绝）= 退回退通道不外抛', () => {
+    const fallbackSessions = sessionsServiceOf(SESSIONS)
     const dead = {
-      get sessions(): unknown {
+      get sessions(): SessionsServiceFace {
         throw new Error('cannot get property without inject')
       },
     }
     installSelfAnchorFiber(dead)
-    expect(selfAnchorSourceOf('sessions', 'fallback-a')).toBe('fallback-a')
+    expect(selfAnchorSourceOf('sessions', fallbackSessions)).toBe(
+      fallbackSessions,
+    )
     installSelfAnchorFiber(undefined)
   })
 })

@@ -13,7 +13,10 @@ import {
   type ForgeWorkbenchSnapshot,
   type WorkbenchBridgeStore,
 } from '@dsh-forge/lib-ui/workbench-service'
-import type { SectionSlotsFace } from '../../ui/keyed-section.js'
+import type {
+  KeyedSectionRegisterOptions,
+  SectionSlotsFace,
+} from '@dsh-forge/lib-ui/keyed-section-component'
 import { SIDEBAR_RIGHT_PANE_TAB_SLOT } from '../../ui/official-seams.js'
 import type { LocaleServiceFace } from '../../ui/locale.js'
 
@@ -47,10 +50,12 @@ function makeBridge(projectId: string | null): ForgeWorkbenchBridge {
 
 /** slots 同型假体（register options 全量捕获——inject face 取证面） */
 function capturingSlots(): SectionSlotsFace & {
-  registered: { options: Record<string, unknown>; component: unknown }[]
+  registered: { options: KeyedSectionRegisterOptions; component: unknown }[]
 } {
-  const registered: { options: Record<string, unknown>; component: unknown }[] =
-    []
+  const registered: {
+    options: KeyedSectionRegisterOptions
+    component: unknown
+  }[] = []
   return {
     registered,
     inject: (_key, cb) => {
@@ -59,7 +64,7 @@ function capturingSlots(): SectionSlotsFace & {
     },
     register: (options, component) => {
       registered.push({
-        options: options as Record<string, unknown>,
+        options,
         component,
       })
       return () => {}
@@ -100,15 +105,19 @@ function overviewInjectPayload(root: Context): {
   registerDockTabsFace(fakeCtx(root) as never, slots, fakeLocale())
   const body = slots.registered.find(
     (row) =>
-      row.options['name'] === SIDEBAR_RIGHT_PANE_TAB_SLOT &&
-      row.options['key'] === 'dswf-overview',
+      row.options.name === SIDEBAR_RIGHT_PANE_TAB_SLOT &&
+      row.options.key === 'dswf-overview',
   )
   expect(body, '单装形态概览 body 未落座').not.toBeUndefined()
-  const payload = (body!.options['inject'] as () => Record<string, unknown>)()
+  const payload = (
+    body!.options.inject! as () => {
+      bridgeStore: WorkbenchBridgeStore
+    }
+  )()
   expect(payload['bridgeStore'], 'inject 未递订阅助手 store').toBeTypeOf(
     'object',
   )
-  return payload as { bridgeStore: WorkbenchBridgeStore }
+  return payload
 }
 
 /** 提供方 fiber 装入（真机 project ui 半同构——apply 期内登记桥），返回卸载缝 */

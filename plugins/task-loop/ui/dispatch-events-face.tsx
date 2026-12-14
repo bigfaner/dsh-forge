@@ -6,62 +6,54 @@
 // store subscribe（ctx.get('sessions').list——inject 期现查，AGENTS 1.6 检测永不缓存）。
 // 机检锚：overlay 树零 forge 派发残留 + 本包 dist/client 零 window.dshForge 引用。
 import { type ReactNode } from 'react'
-import { DispatchEventsPanel } from './dispatch-events-panel/DispatchEventsPanel.js'
+import {
+  registerKeyedSection,
+  type SectionSlotsFace,
+} from '@dsh-forge/lib-ui/keyed-section-component'
+import {
+  DispatchEventsPanel,
+  type LedgerSessionsSnapshot,
+  type SnapshotSource,
+} from './dispatch-events-panel/DispatchEventsPanel.js'
 import {
   SESSION_HEADER_UTILITIES_SLOT,
+  TASK_LOOP_KEYED_FACE_OPTIONS,
   type OfficialSeamCtx,
 } from './official-seams.js'
-import { registerKeyedSection, type SectionSlotsFace } from './keyed-section.js'
 
 /** 本缝登记 id（list 行键——单装/集成双宿主同键） */
 export const DISPATCH_EVENTS_ENTRY_ID = 'dswf-dispatch-events'
 
-/** 会话账本快照源窄面（官方 sessions.list 消费切片——SnapshotSource 同型镜像） */
-interface SessionsStoreFace {
-  getSnapshot(): unknown
-  subscribe(listener: () => void): () => void
-}
-
-/** 官方 sessions 服务窄面（ctx.get('sessions') 消费切片——list = store 本体） */
-interface SessionsServiceFace {
-  readonly list?: SessionsStoreFace
-}
-
-/** 官方 uiWorkspace 服务窄面（openSession 动作面——行点击 worker 子会话直跳） */
-interface UiWorkspaceFace {
-  openSession(target: string): void
-}
+/** 官方 sessions 账本 store 消费切片（panel 快照源递达面） */
+type SessionsStoreFace = SnapshotSource<LedgerSessionsSnapshot>
 
 /** owner props sessionId 窄读（会话 scope 缝 owner 面形状容忍——缺席 = 面不出场 fail-soft） */
-function sessionIdOf(ownerProps: Record<string, unknown>): string | undefined {
-  const direct = ownerProps['sessionId']
+export interface DispatchEventsSeatProps {
+  readonly sessionId?: string
+  readonly session?: { readonly id?: string }
+  readonly sessions?: SessionsStoreFace
+  readonly onOpenWorkerSession?: (child: string, parent?: string) => void
+}
+
+function sessionIdOf(props: DispatchEventsSeatProps): string | undefined {
+  const direct = props.sessionId
   if (typeof direct === 'string' && direct !== '') return direct
-  const session = ownerProps['session']
-  if (typeof session === 'object' && session !== null) {
-    const id = (session as Record<string, unknown>)['id']
-    if (typeof id === 'string' && id !== '') return id
-  }
+  const id = props.session?.id
+  if (typeof id === 'string' && id !== '') return id
   return undefined
 }
 
 /** utilities 缝 seat（挂载点组装：owner sessionId + inject face 数据/动作面 → 面板本体） */
-export function DispatchEventsSeat(props: Record<string, unknown>): ReactNode {
+export function DispatchEventsSeat(props: DispatchEventsSeatProps): ReactNode {
   const sessionId = sessionIdOf(props)
-  const sessions = props['sessions'] as SessionsStoreFace | undefined
+  const sessions = props.sessions
   if (sessionId === undefined || sessions === undefined) return null
-  const onOpenWorkerSession = props['onOpenWorkerSession']
+  const onOpenWorkerSession = props.onOpenWorkerSession
   return (
     <DispatchEventsPanel
       sessionId={sessionId}
-      sessions={sessions as never}
-      {...(typeof onOpenWorkerSession === 'function'
-        ? {
-            onOpenWorkerSession: onOpenWorkerSession as (
-              child: string,
-              parent?: string,
-            ) => void,
-          }
-        : {})}
+      sessions={sessions}
+      {...(onOpenWorkerSession !== undefined ? { onOpenWorkerSession } : {})}
     />
   )
 }
@@ -78,36 +70,37 @@ export interface DispatchEventsFaceDiagnostics {
  * 整体缺键 → 面不出场（fail-soft 不炸装配）。
  */
 export function registerDispatchEventsFace(
-  ctx: OfficialSeamCtx,
+  ctx: OfficialSeamCtx | undefined,
   slots: SectionSlotsFace,
 ): DispatchEventsFaceDiagnostics {
   const registered: string[] = []
   try {
     if (
-      registerKeyedSection(slots, {
-        slot: SESSION_HEADER_UTILITIES_SLOT,
-        id: DISPATCH_EVENTS_ENTRY_ID,
-        inject: () => {
-          // 消费点现查（apply 期闭包缓存退役——bug fba7913c 同径）
-          const sessions = (
-            ctx.get('sessions') as SessionsServiceFace | undefined
-          )?.list
-          const uiWorkspace = ctx.get('uiWorkspace') as
-            | UiWorkspaceFace
-            | undefined
-          return {
-            ...(sessions !== undefined ? { sessions } : {}),
-            ...(sessions !== undefined && uiWorkspace !== undefined
-              ? {
-                  onOpenWorkerSession: (childSessionId: string): void => {
-                    uiWorkspace.openSession(childSessionId)
-                  },
-                }
-              : {}),
-          }
+      registerKeyedSection(
+        slots,
+        {
+          slot: SESSION_HEADER_UTILITIES_SLOT,
+          id: DISPATCH_EVENTS_ENTRY_ID,
+          inject: () => {
+            // 消费点现查（apply 期闭包缓存退役——bug fba7913c 同径）
+            const sessions = ctx?.get?.('sessions')?.list
+            const uiWorkspace = ctx?.get?.('uiWorkspace')
+            return {
+              ...(sessions !== undefined ? { sessions } : {}),
+              ...(sessions !== undefined && uiWorkspace !== undefined
+                ? {
+                    onOpenWorkerSession: (childSessionId: string): void => {
+                      if (uiWorkspace !== undefined)
+                        uiWorkspace.openSession(childSessionId)
+                    },
+                  }
+                : {}),
+            }
+          },
+          component: DispatchEventsSeat,
         },
-        component: DispatchEventsSeat,
-      }) === undefined
+        TASK_LOOP_KEYED_FACE_OPTIONS,
+      ) === undefined
     )
       throw new Error('slots face unavailable')
     registered.push(DISPATCH_EVENTS_ENTRY_ID)

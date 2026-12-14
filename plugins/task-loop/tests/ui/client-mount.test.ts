@@ -5,13 +5,19 @@
 // $mount 挂 contribution（注册先于首个探测）→ inject 子 fiber 激活消费 → mount settle
 // 终态锚发布（成功/失败/缺席三分支各一次）→ unmount 撤回随包 fiber 生命周期级联。
 import { describe, expect, it } from 'vitest'
-import { FORGE_TASKS_REMOTE_CONTRIBUTION } from '../../ui/remote.js'
+import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { IWorkspaces } from '@deepseek-ai/dsh-api-workspace-controller/client'
+import type { ClientFiberCtxFace } from '../../ui/official-seams.js'
+import {
+  FORGE_TASKS_REMOTE_CONTRIBUTION,
+  type ForgeTasksRemoteContribution,
+} from '../../ui/remote.js'
 import { FORGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY } from '../../ui/rpc.js'
 import { installForgeTasksFace, forgeTasksFaceOf } from '../../ui/tasks-rpc.js'
 import { selfAnchorSourceOf } from '../../ui/self-anchor.js'
 import { taskLoopClient } from '../../ui/index.js'
 import { ScheduleChip } from '../../ui/schedule-chip.js'
-import type { SectionSlotsFace } from '../../ui/keyed-section.js'
+import type { SectionSlotsFace } from '@dsh-forge/lib-ui/keyed-section-component'
 import type { LocaleServiceFace } from '../../ui/locale.js'
 
 /** 槽注册记录（装配断言面——key/options/组件本体） */
@@ -53,11 +59,13 @@ function fakeLocale(): LocaleServiceFace {
 }
 
 /** remote $mount 替身（记录 contribution + 可控 settle） */
-function fakeRemote(mountImpl: (contribution: unknown) => Promise<unknown>) {
+function fakeRemote(
+  mountImpl: (contribution: ForgeTasksRemoteContribution) => Promise<void>,
+) {
   const calls: unknown[] = []
   return {
     remote: {
-      $mount: (contribution: unknown) => {
+      $mount: (contribution: ForgeTasksRemoteContribution) => {
         calls.push(contribution)
         return mountImpl(contribution)
       },
@@ -116,7 +124,12 @@ describe('taskLoopClient remote.$mount 装载契约（fix-6 bug b0569de6）', ()
       slots: fakeSlots(),
       locale: fakeLocale(),
       remote,
-      inject: (deps: readonly string[], mixin: (c: unknown) => unknown) => {
+      inject: (
+        deps: readonly string[],
+        mixin: (
+          fiberCtx: ClientFiberCtxFace | undefined,
+        ) => (() => void) | undefined,
+      ) => {
         fiberDeps.push(...deps)
         mixin({ remote: undefined })
         return () => {}
@@ -170,7 +183,12 @@ describe('taskLoopClient remote.$mount 装载契约（fix-6 bug b0569de6）', ()
       slots: fakeSlots(),
       locale: fakeLocale(),
       remote,
-      inject: (deps: readonly string[], mixin: (c: unknown) => unknown) => {
+      inject: (
+        deps: readonly string[],
+        mixin: (
+          fiberCtx: ClientFiberCtxFace | undefined,
+        ) => (() => void) | undefined,
+      ) => {
         mixin(fiberCtx)
         return () => {}
       },
@@ -184,13 +202,41 @@ describe('taskLoopClient remote.$mount 装载契约（fix-6 bug b0569de6）', ()
     resetAnchor()
     const fiberCtxs: unknown[] = []
     const depsSeen: string[] = []
-    const sessions = { list: { getSnapshot: () => ({ byId: {} }) } }
+    const sessions: Pick<ISessions, 'list'> = {
+      list: {
+        getSnapshot: () => ({
+          ids: [],
+          byId: {},
+          phase: 'pending',
+          projectionsBySession: {},
+        }),
+        subscribe: () => () => {},
+      },
+    }
+    const workspacesFallback: Pick<IWorkspaces, 'list'> = {
+      list: {
+        getSnapshot: () => ({
+          items: [],
+          archivedSessionIds: [],
+          pinnedSessionIds: [],
+          state: 'idle',
+          phase: 'pending',
+          error: null,
+        }),
+        subscribe: () => () => {},
+      },
+    }
     const { remote } = fakeRemote(() => Promise.resolve())
     const ctx = {
       slots: fakeSlots(),
       locale: fakeLocale(),
       remote,
-      inject: (deps: readonly string[], mixin: (c: unknown) => unknown) => {
+      inject: (
+        deps: readonly string[],
+        mixin: (
+          fiberCtx: ClientFiberCtxFace | undefined,
+        ) => (() => void) | undefined,
+      ) => {
         depsSeen.push(deps.join('+'))
         if (deps.includes('sessions')) {
           const fiber = { sessions, workspaces: undefined }
@@ -206,7 +252,9 @@ describe('taskLoopClient remote.$mount 装载契约（fix-6 bug b0569de6）', ()
     expect(depsSeen).toContain('sessions+workspaces')
     expect(fiberCtxs).toHaveLength(1)
     // 持有位已装 → selfAnchorSourceOf 正门优先（self-anchor.test.ts 门测双通道语义）
-    expect(selfAnchorSourceOf('sessions', 'fallback')).toBe(sessions)
-    expect(selfAnchorSourceOf('workspaces', 'fallback')).toBe('fallback')
+    expect(selfAnchorSourceOf('sessions', undefined)).toBe(sessions)
+    expect(selfAnchorSourceOf('workspaces', workspacesFallback)).toBe(
+      workspacesFallback,
+    )
   })
 })

@@ -45,18 +45,14 @@ import {
 // window.dshForge）：投影键字面量镜像（原 = @dsh-forge/lib-api/channels SESSION_PROJECTION_KEYS
 // 单源；字面量漂移由 tests/ui 机检 pin 两侧同值）；账本快照窄类型改本地结构镜像
 // （原 = @dsh-forge/project client-ui/sidebar 纯 type import——迁包后零跨包依赖）。
-/** 账本快照窄类型（IWorkspaces/SessionsLedger 消费切片——结构同型镜像） */
-export interface LedgerSessionRow {
-  readonly id: string
-  readonly projectionValues?: Record<string, unknown>
-  readonly [key: string]: unknown
-}
-export interface LedgerSessionsSnapshot {
-  readonly ids: readonly string[]
-  readonly byId: Readonly<Record<string, LedgerSessionRow>>
-  readonly phase: string
-  readonly [key: string]: unknown
-}
+/** 账本快照窄类型（官方 sessions.list 快照单源——结构镜像改官方类型直连） */
+import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+export type LedgerSessionsSnapshot = ReturnType<
+  ISessions['list']['getSnapshot']
+>
+export type LedgerSessionRow =
+  LedgerSessionsSnapshot['byId'] extends Record<never, infer Row> ? Row : never
 export interface SnapshotSource<S> {
   getSnapshot(): S
   subscribe(listener: () => void): () => void
@@ -1032,6 +1028,7 @@ const EMPTY_SNAPSHOT: LedgerSessionsSnapshot = {
   ids: [],
   byId: {},
   phase: 'pending',
+  projectionsBySession: {},
 }
 
 /** 拖移会话快照（起点指针 + 起点几何 + 拖移对象） */
@@ -1128,7 +1125,8 @@ export function DispatchEventsPanel(
     [sessions],
   )
   const snap = useSyncExternalStore(subscribe, read, read)
-  const row: LedgerSessionRow | undefined = snap.byId[props.sessionId]
+  const row: LedgerSessionRow | undefined =
+    snap.byId[props.sessionId as SessionId]
   // 窄读记忆化（projectionValues 引用恒定 = view/entries 身份稳定——反查效应依赖不抖动）
   const view = useMemo(
     () => dispatchEventsOf(row?.projectionValues),

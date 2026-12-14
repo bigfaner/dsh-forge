@@ -22,7 +22,7 @@ import {
   scheduleTooltipText,
   type ForgeScheduleView,
 } from '../../ui/schedule-chip.js'
-import type { SectionSlotsFace } from '../../ui/keyed-section.js'
+import type { SectionSlotsFace } from '@dsh-forge/lib-ui/keyed-section-component'
 import type { LocaleServiceFace } from '../../ui/locale.js'
 import {
   applyForgeScheduleEvent,
