@@ -221,7 +221,7 @@ async function feedPut(
       table: 'workspaces',
       key: workspaceId,
       operation: 'put',
-      value: { title: 'wt', path: wsPath, sessionIds },
+      value: { title: 'wt', path: wsPath, sessionIds: [...sessionIds] },
     },
     state,
   )
@@ -713,7 +713,7 @@ describe('载荷入口 schema 校验（外部无类型入口——坏数据可�
     expect(db.repos.projects.get(project.id)?.id).toBe(project.id)
     expect(db.repos.workspaces.listByProject(project.id)).toHaveLength(1)
     const invalid = diag.mock.calls
-      .map((call) => call[0] as { event?: string })
+      .map((call) => call[0] as { event?: string; message: string })
       .filter((payload) => payload.event === 'workspace-follow-payload-invalid')
     expect(invalid).toHaveLength(2)
     expect(invalid[0]!.message).toContain('domain')

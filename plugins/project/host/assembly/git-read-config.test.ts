@@ -7,12 +7,15 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import type { WorktreeServicePort } from '@dsh-forge/lib-api/ports'
 import { aheadBehind } from '../worktrees/worktree-ops.js'
 import {
   closeAllWorktreeListWatchers,
   invalidateWorktreeList,
 } from '../worktrees/git-read-cache.js'
 import { createWorktreesResident } from './worktrees-port.js'
+import type { WorktreesRegistryFace } from './worktrees-port.js'
+import type { WorktreeRpcService } from '../worktrees/service.js'
 import { assembleProjectHostSide } from './host-side.js'
 
 vi.mock('../worktrees/worktree-ops.js', async (importOriginal) => {
@@ -61,6 +64,15 @@ const abCalls = (): number => vi.mocked(aheadBehind).mock.calls.length
 describe('aheadBehindTtlMs 配置水源透传（两条装配路径）', () => {
   it('createWorktreesResident 路径：aheadBehindTtlMs=0 → 重复读取重新探测', async () => {
     invalidateWorktreeList(root)
+    const registry: WorktreesRegistryFace = {
+      list: () => [],
+      get: () => undefined,
+      create: async () => {
+        throw new Error('aheadBehind 透传用例不消费 registry')
+      },
+      delete: async () => false,
+      resolveByPath: async () => undefined,
+    }
     const resident = createWorktreesResident({
       gitWorktree: () => ({
         getExtensionPoints: () => ({
@@ -71,20 +83,13 @@ describe('aheadBehindTtlMs 配置水源透传（两条装配路径）', () => {
           getWorktreeDir: (r: string) => join(r, '.forge', 'worktrees'),
         }),
       }),
-      workspaceRegistry: {
-        list: async () => [],
-        get: async () => undefined,
-        create: async () => {
-          throw new Error('aheadBehind 透传用例不消费 registry')
-        },
-        delete: async () => undefined,
-        resolveByPath: async () => undefined,
-      },
+      workspaceRegistry: registry,
       rootService: () => undefined,
       onDiag: () => {},
       aheadBehindTtlMs: 0,
     })
-    const port = resident()
+    const port = resident() as WorktreeServicePort &
+      Pick<WorktreeRpcService, 'aheadBehind'>
     const first = await port.aheadBehind({ projectRoot: root, path: wt })
     const second = await port.aheadBehind({ projectRoot: root, path: wt })
     expect(first.counts).toEqual({ ahead: 1, behind: 2 })

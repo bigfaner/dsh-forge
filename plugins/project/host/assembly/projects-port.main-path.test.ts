@@ -89,10 +89,11 @@ describe('projects port mainPathOf——关系表读径（knowledge-worktree-mul
 
     const port = createProjectsServicePort({ domainDb: domain })
     // Windows 大小写不敏感变体（realpath.native 收敛真实大小写）——盘符位翻转后仍命中
+    const head = wtDir.slice(0, 1)
     const variant =
-      wtDir[0] === wtDir[0].toUpperCase()
-        ? wtDir[0].toLowerCase() + wtDir.slice(1)
-        : wtDir[0].toUpperCase() + wtDir.slice(1)
+      head === head.toUpperCase()
+        ? head.toLowerCase() + wtDir.slice(1)
+        : head.toUpperCase() + wtDir.slice(1)
     expect(port.mainPathOf(variant)).toBe(mainDir)
   })
 

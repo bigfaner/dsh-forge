@@ -52,10 +52,14 @@ function ctxOf(): {
 const flush = (): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, 0))
 
+type MutableDiagDeps = {
+  -readonly [K in keyof WorkspaceStreamDiagDeps]: WorkspaceStreamDiagDeps[K]
+}
+
 async function emitAndCollect(
   handlers: ((change: DomainChangedEvent) => void)[],
   change: DomainChangedEvent,
-  deps: WorkspaceStreamDiagDeps,
+  deps: MutableDiagDeps,
 ) {
   await flush() // 先让挂载基线落定，再装 mock——只收集本次事件
   const diag = vi.fn()
@@ -121,7 +125,7 @@ describe('attachWorkspaceStreamDiag', () => {
   it('挂载即记基线（info，附注册表摘要），此后 workspace 域事件按序号留痕', async () => {
     const { ctx, handlers } = ctxOf()
     const diag = vi.fn()
-    const deps: WorkspaceStreamDiagDeps = {
+    const deps: MutableDiagDeps = {
       onDiag: diag,
       registry: () => registryOf(),
     }
@@ -129,11 +133,11 @@ describe('attachWorkspaceStreamDiag', () => {
     expect(typeof dispose).toBe('function')
     await flush()
     expect(diag).toHaveBeenCalledTimes(1)
-    expect(diag.mock.calls[0][0]).toMatchObject({
+    expect(diag.mock.calls[0]![0]).toMatchObject({
       level: 'info',
       event: 'workspace-stream-diag-attached',
     })
-    expect(diag.mock.calls[0][0].message).toContain('plugins(3) > harness(0)')
+    expect(diag.mock.calls[0]![0].message).toContain('plugins(3) > harness(0)')
 
     const events = await emitAndCollect(
       handlers,
@@ -151,14 +155,14 @@ describe('attachWorkspaceStreamDiag', () => {
       level: 'info',
       event: 'workspace-domain-event',
     })
-    expect(events[0].message).toBe(
+    expect(events[0]!.message).toBe(
       '#1 table=workspaces op=put key=w-harnes sessions=1 registry=plugins(3) > harness(0)',
     )
   })
 
   it("table='' 全局态事件照留痕（既有 follow 过滤面之外的本面存在理由）", async () => {
     const { ctx, handlers } = ctxOf()
-    const deps: WorkspaceStreamDiagDeps = { registry: () => registryOf() }
+    const deps: MutableDiagDeps = { registry: () => registryOf() }
     attachWorkspaceStreamDiag(ctx, deps)
     const events = await emitAndCollect(
       handlers,
@@ -172,12 +176,12 @@ describe('attachWorkspaceStreamDiag', () => {
       deps,
     )
     expect(events).toHaveLength(1)
-    expect(events[0].message).toContain('table=<global>')
+    expect(events[0]!.message).toContain('table=<global>')
   })
 
   it('非 workspace 域事件零发射', async () => {
     const { ctx, handlers } = ctxOf()
-    const deps: WorkspaceStreamDiagDeps = { registry: () => registryOf() }
+    const deps: MutableDiagDeps = { registry: () => registryOf() }
     attachWorkspaceStreamDiag(ctx, deps)
     const events = await emitAndCollect(
       handlers,
@@ -189,7 +193,7 @@ describe('attachWorkspaceStreamDiag', () => {
 
   it('registry 缺席/读失败不静默——摘要位写明原因', async () => {
     const { ctx, handlers } = ctxOf()
-    const deps: WorkspaceStreamDiagDeps = { registry: () => undefined }
+    const deps: MutableDiagDeps = { registry: () => undefined }
     attachWorkspaceStreamDiag(ctx, deps)
     const events = await emitAndCollect(
       handlers,
@@ -201,10 +205,10 @@ describe('attachWorkspaceStreamDiag', () => {
       },
       deps,
     )
-    expect(events[0].message).toContain('registry=<absent>')
+    expect(events[0]!.message).toContain('registry=<absent>')
 
     const { ctx: ctx2, handlers: handlers2 } = ctxOf()
-    const deps2: WorkspaceStreamDiagDeps = {
+    const deps2: MutableDiagDeps = {
       registry: () => ({
         list: async () => {
           throw new Error('boom')
@@ -222,7 +226,7 @@ describe('attachWorkspaceStreamDiag', () => {
       },
       deps2,
     )
-    expect(events2[0].message).toContain('registry=<failed: Error: boom>')
+    expect(events2[0]!.message).toContain('registry=<failed: Error: boom>')
   })
 
   it('订阅登记失败 → warn 留痕并返回 undefined（fail-soft 不阻载）', () => {
@@ -237,7 +241,7 @@ describe('attachWorkspaceStreamDiag', () => {
     )
     expect(dispose).toBeUndefined()
     expect(diag).toHaveBeenCalledTimes(1)
-    expect(diag.mock.calls[0][0]).toMatchObject({
+    expect(diag.mock.calls[0]![0]).toMatchObject({
       level: 'warn',
       event: 'workspace-stream-diag-attach-failed',
     })

@@ -88,9 +88,7 @@ function makeFixture(
     resolveMainPath: () => 'Z:/repo/main',
     execFile: stub.execFile,
     notify: (projectId) => notify.push(projectId),
-    ...(onDiag !== undefined
-      ? { onDiag: onDiag as (payload: never) => void }
-      : {}),
+    ...(onDiag !== undefined ? { onDiag } : {}),
   })
   const stampBug = (
     id: string,
@@ -2086,7 +2084,7 @@ describe('resolveBug closed：close_kind/close_reason 校验 + duplicate_of 约�
         projectId: fx.projectId,
         bugId: bug.bugId,
         outcome: 'closed',
-        closeKind: 'maybe',
+        closeKind: JSON.parse('"maybe"'),
         closeReason: 'r',
       }),
     ).rejects.toMatchObject({

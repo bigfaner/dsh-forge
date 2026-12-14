@@ -1,34 +1,35 @@
 // registry-adapter 测试（plugin-project 1.10）：官方 face 窄面 → ProjectRegistryPort 映射——
 // id→workspaceId / path→wsPath 驼列投影、setTitle 透传、resolveByPath 缺席降级 undefined。
 import { describe, expect, it } from 'vitest'
+import type { Workspace, WorkspaceId } from '@deepseek-ai/dsh-workspace'
 import {
   createRegistryAdapter,
   type OfficialRegistryFace,
-  type OfficialWorkspaceFace,
 } from './registry-adapter.js'
+import { fakeWorkspaceEntity } from '../../tests/support/assembly-ctx.js'
 
 function fakeFace(
-  entries: OfficialWorkspaceFace[] = [],
-): OfficialRegistryFace & { deleted: string[] } {
-  const state = { deleted: [] as string[] }
+  entries: Workspace[] = [],
+): OfficialRegistryFace & { deleted: WorkspaceId[] } {
+  const state = { deleted: [] as WorkspaceId[] }
   return {
     deleted: state.deleted,
-    list: async () => entries,
-    get: async (id) => entries.find((e) => e.id === id),
+    list: () => entries,
+    get: (id) => entries.find((e) => e.id === id),
     create: async (path, title) => {
       const hit = entries.find((e) => e.path === path)
       if (hit !== undefined) return hit
-      const entry: OfficialWorkspaceFace = {
-        id: `ws-${entries.length + 1}`,
+      const entry = fakeWorkspaceEntity(
+        `ws-${entries.length + 1}`,
         path,
-        title: title ?? 'ws',
-        setTitle: async () => {},
-      }
+        title ?? 'ws',
+      )
       entries.push(entry)
       return entry
     },
     delete: async (id) => {
       state.deleted.push(id)
+      return entries.some((e) => e.id === id)
     },
     resolveByPath: async (path) => entries.find((e) => e.path === path),
   }
@@ -36,10 +37,16 @@ function fakeFace(
 
 describe('createRegistryAdapter（官方 face → 端口适配）', () => {
   it('list/get/create/delete/resolveByPath 全动词映射（驼列投影）', async () => {
-    const face = fakeFace([{ id: 'ws-1', path: 'Z:\\ws\\a', title: 'a' }])
+    const face = fakeFace([fakeWorkspaceEntity('ws-1', 'Z:\\ws\\a', 'a')])
     const port = createRegistryAdapter(face)
     expect(await port.list()).toEqual([
-      { workspaceId: 'ws-1', wsPath: 'Z:\\ws\\a', title: 'a' },
+      {
+        workspaceId: 'ws-1',
+        wsPath: 'Z:\\ws\\a',
+        title: 'a',
+        sessionIds: [],
+        setTitle: expect.any(Function),
+      },
     ])
     expect(await port.get('ws-1')).toMatchObject({
       workspaceId: 'ws-1',
@@ -67,10 +74,11 @@ describe('createRegistryAdapter（官方 face → 端口适配）', () => {
 
   it('resolveByPath 缺席（旧替身面）→ 端口返回 undefined（降级零抛）', async () => {
     const port = createRegistryAdapter({
-      list: async () => [],
-      get: async () => undefined,
-      create: async (path) => ({ id: 'ws-x', path, title: 'x' }),
-      delete: async () => {},
+      list: () => [],
+      get: () => undefined,
+      create: async (path) => fakeWorkspaceEntity('ws-x', path, 'x'),
+      delete: async () => false,
+      resolveByPath: async () => undefined,
     })
     expect(await port.resolveByPath('Z:\\anything')).toBeUndefined()
   })

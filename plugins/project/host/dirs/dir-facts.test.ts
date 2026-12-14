@@ -1,14 +1,16 @@
 // DirFactsPort provider 单测（plugin-project 1.12——seam 表 forge.dirFacts 契约实现）：
 // 输出完全由注册表条目派生（resolveForgeDirs 单源）——常驻 provider 全量声明集、
-// 最小兜底 provider 本体声明 + 同一声明拉取（reflectOf 注入）；单键查询/未知键拒绝、
-// 带参 dest 枚举派生、audit 分区键表派生。
+// 最小兜底 provider 本体声明 + 同一声明拉取（reflectOf 注入）。
 import { describe, expect, it } from 'vitest'
 import {
   deriveDirName,
   type ForgeDirDeclaration,
   type ForgeDirSources,
 } from '@dsh-forge/lib-path'
-import { FORGE_DIRS_BASE_DECLARATION } from './anchors.js'
+import {
+  FORGE_DIRS_BASE_DECLARATION,
+  type DirKeysPullDiagFace,
+} from './anchors.js'
 import { createDirFactsPort, minimalDirFactsPort } from './dir-facts.js'
 import {
   PROJECT_DIR_KEYS,
@@ -150,6 +152,7 @@ describe('DirFactsPort provider（forge.dirFacts seam——常驻 + 最小兜底
     ])
     const pulled = minimalDirFactsPort({
       sourcesOf: async () => SOURCES,
+      // @ts-expect-error 拉取缝靶数据（运行期取值未定形——第三方声明 entries 原样下发，形状校验由拉取缝承担）
       reflectOf: () => ({
         props: { 'dirKeys.knowledge': knowledgeDeclaration.entries },
         get: () => knowledgeDeclaration.entries,

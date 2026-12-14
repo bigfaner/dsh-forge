@@ -62,7 +62,7 @@ describe('ProjectDomainError 官方 RemoteError 形（bug 7bf81ee2）', () => {
   })
 
   it('四子类各带本码且满足官方结构判定（四码全过网关保真）', () => {
-    const suspects: readonly [string, Error][] = [
+    const suspects: readonly [string, ProjectDomainError][] = [
       [
         'ERR_SUSPECTED_MOVE',
         new SuspectedMoveError({

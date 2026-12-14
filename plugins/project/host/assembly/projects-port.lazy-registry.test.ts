@@ -8,27 +8,30 @@ import {
   PROJECT_DB_PREFIX,
   type DomainDb,
 } from '../db/connection.js'
+import type { Workspace } from '@deepseek-ai/dsh-workspace'
 import { createProjectsServicePort } from './projects-port.js'
 import type { OfficialRegistryFace } from '../projects/registry-adapter.js'
+import { fakeWorkspaceEntity } from '../../tests/support/assembly-ctx.js'
 
 let idSeq = 0
 
 /** 官方 workspaceRegistry 窄面替身（find-or-create by path——register 链消费形状）。 */
 function fakeRegistry(): OfficialRegistryFace {
-  const entries = new Map<string, { id: string; path: string; title: string }>()
+  const entries = new Map<string, Workspace>()
   return {
-    list: async () => [...entries.values()],
-    get: async (id) => [...entries.values()].find((e) => e.id === id),
+    list: () => [...entries.values()],
+    get: (id) => [...entries.values()].find((e) => e.id === id),
     create: async (path, title) => {
-      const hit = entries.get(path)
+      const hit = [...entries.values()].find((e) => e.path === path)
       if (hit !== undefined) return hit
       idSeq += 1
-      const entry = { id: `ws-${idSeq}`, path, title: title ?? `ws-${idSeq}` }
-      entries.set(path, entry)
-      return entry
+      const w = fakeWorkspaceEntity(`ws-${idSeq}`, path, title ?? `ws-${idSeq}`)
+      entries.set(path, w)
+      return w
     },
     delete: async (id) => {
-      for (const [path, e] of entries) if (e.id === id) entries.delete(path)
+      const hit = [...entries.values()].find((e) => e.id === id)
+      return hit !== undefined && entries.delete(hit.path)
     },
     resolveByPath: async (path) => entries.get(path),
   }

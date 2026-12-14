@@ -60,7 +60,15 @@ describe('a) 跨 scope 反向拉取可达性（拉取缝主缝钉）', () => {
         const scoped = c.isolate('forgeDirs') // 每调用独立隔离 scope（label 缺省 = 唯一 symbol）
         await scoped.plugin(
           ((c2: CordisContext) => {
-            isolatedReflect = c2.reflect as ReflectDeclarePullFace
+            isolatedReflect = {
+              props: Object.fromEntries(
+                Object.keys(c2.reflect.props).map((name) => [
+                  name,
+                  c2.reflect.get(name),
+                ]),
+              ),
+              get: (name) => c2.reflect.get(name),
+            }
           }) as NamedPlugin,
           { name: 'isolation-scope-plugin' },
         )
@@ -113,7 +121,15 @@ describe('c) provide 注销后残名脆弱面（拉取零贡献 fail-soft 钉）
           'dirKeys.contract-test-2',
           DECLARATION,
         ) as () => Promise<void>
-        reflect = c.reflect as ReflectDeclarePullFace
+        reflect = {
+          props: Object.fromEntries(
+            Object.keys(c.reflect.props).map((name) => [
+              name,
+              c.reflect.get(name),
+            ]),
+          ),
+          get: (name) => c.reflect.get(name),
+        }
       }) as NamedPlugin,
       { name: 'declarer-dispose' },
     )

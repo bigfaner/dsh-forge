@@ -19,7 +19,10 @@ import {
 import { ProjectsRegisterService, isWsPathUniqueCollision } from './register.js'
 import type { RegisterDeps } from './register.js'
 import type { SuspectedMoveData } from '@dsh-forge/lib-api/errors'
-import type { ProjectRegistryPort } from './registry-adapter.js'
+import type {
+  ProjectRegistryPort,
+  RegistryEntryMutable,
+} from './registry-adapter.js'
 import type { DiagEventPayload } from '@dsh-forge/lib-diag'
 import {
   SuspectedMoveError,
@@ -54,7 +57,7 @@ function fakeRegistry(
     title: string
   }): RegistryEntryMutable => ({
     ...e,
-    setTitle: async (t) => {
+    setTitle: async (t: string) => {
       state.setTitleCalls.push({ workspaceId: e.workspaceId, title: t })
     },
   })

@@ -34,7 +34,8 @@ function read(rel: string): string {
 function crossImports(rel: string, domain: string): string[] {
   const src = read(rel)
   const pattern = new RegExp('\\.\\./(projects|worktrees|bugs|dirs)/', 'g')
-  return [...src.matchAll(pattern)].map((m) => m[1]).filter((d) => d !== domain)
+  const targets = [...src.matchAll(pattern)].map((m) => m[1])
+  return targets.filter((d): d is string => d !== undefined && d !== domain)
 }
 
 describe('boundaries 机检 ①：域间零横向 import', () => {

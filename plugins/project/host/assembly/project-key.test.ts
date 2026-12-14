@@ -12,6 +12,7 @@ import {
   type DomainDb,
 } from '../db/connection.js'
 import type { OfficialRegistryFace } from '../projects/registry-adapter.js'
+import { fakeWorkspaceEntity } from '../../tests/support/assembly-ctx.js'
 import { createBugsService } from '../bugs/service.js'
 import { createProjectKeyResolver } from './project-key.js'
 
@@ -23,19 +24,20 @@ function fakeRegistry(
   const getCalls: string[] = []
   return {
     getCalls,
-    list: async () => [],
-    get: async (id: string) => {
+    list: () => [],
+    get: (id) => {
       getCalls.push(id)
       if (opts.throwOnGet === true) throw new Error('registry unavailable')
       const e = entries[id]
       return e === undefined
         ? undefined
-        : { id, path: e.path, title: e.title ?? '' }
+        : fakeWorkspaceEntity(id, e.path, e.title ?? '')
     },
     create: async () => {
       throw new Error('not implemented')
     },
-    delete: async () => undefined,
+    delete: async () => false,
+    resolveByPath: async () => undefined,
   }
 }
 

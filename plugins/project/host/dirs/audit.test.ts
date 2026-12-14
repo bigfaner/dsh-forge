@@ -201,6 +201,7 @@ describe('forge-dir-audit handler（followup 同径——只建议不执行）',
     // 真机形态模拟（run-dag-tasks 1.21 定罪同源）：followup 是依赖 this 内件的方法——
     // 「先取方法再裸调」剥离接收者即抛 `Cannot read properties of undefined (reading 'send')`
     class AgentStub {
+      session = agentSession(root, 's-main').session
       send = (message: DirCommandFollowupMessage): void => {
         followups.push(message)
       }

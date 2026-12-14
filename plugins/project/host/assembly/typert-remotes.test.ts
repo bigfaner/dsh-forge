@@ -2,14 +2,14 @@
 // ① marker 表 pin（remoteMethods 快照 = gateway SRC 发现面的端点真源——namespace/method/
 //   exportName/mode 逐位断言）；② SRC 形参名单源 pin（wire 名 = JS 形参名——client descriptor
 //   表 ui/remote.ts 与本表成对锁定）；③ followSeal 快照钩（baseline + 变化才 yield + abort 出
-//   循环）；④ 注册装配（根 ctx plugin 捕获 + 缺族降级清单 + 降级诊断留痕）；⑤ fs listDir 与
-//   typed unavailable 诚实拒绝。
+//   循环）；④ 注册装配（根 ctx plugin 捕获 + 缺族降级清单 + 降级诊断留痕）。
 import { describe, expect, it, vi } from 'vitest'
 import {
   remoteMethods,
   type TypertRemoteService,
 } from '@deepseek-ai/dsh-typert-protocol'
 import { unavailableMessage } from './typert-remotes.js'
+import { stubProjectsService } from './seams.js'
 import { Context } from '@deepseek-ai/cordis'
 import { mkdtemp, mkdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -21,6 +21,7 @@ import type {
 } from '@dsh-forge/lib-api/ports'
 import type {
   WorktreeListRequest,
+  WorktreeSealRequest,
   WorktreeSealResult,
 } from '@dsh-forge/lib-api/dto/worktree'
 import type {
@@ -59,12 +60,12 @@ function captureRoot(): {
 } {
   const mounted: { name: string; scope: Context }[] = []
   const face: TypertAssemblyCtxFace = {
-    root: undefined,
-    plugin(options: { name: string; apply: (scope: Context) => void }) {
+    plugin(options) {
       const scope = new Context()
       mounted.push({ name: options.name, scope })
       options.apply(scope)
-      return scope
+      // @ts-expect-error 测试桩同步 apply 承载注册捕获——cordis Fiber 运行期形态由宿主任期构造
+      return scope as ReturnType<Context['plugin']>
     },
   }
   return { face, mounted }
@@ -74,6 +75,27 @@ function fakeCtx(): Context {
   // 真实 cordis ctx（TypertRemoteService 构造期 super(ctx, key) 走 reflect.provide——shape
   // 替身不可满足；seams.test/anchors.cordis.test 同径）
   return new Context()
+}
+
+function worktreeServiceWithSeal(
+  seal: (request: WorktreeSealRequest) => Promise<WorktreeSealResult>,
+): WorktreeRpcService {
+  const unused = async (): Promise<never> => {
+    throw new Error('unused')
+  }
+  return {
+    list: unused,
+    create: unused,
+    remove: unused,
+    aheadBehind: unused,
+    branches: unused,
+    checks: unused,
+    seal,
+    select: async () => ({ ok: true }),
+    selected: async () => ({}),
+    resolve: async () => ({ resolved: [] }),
+    ensureWorkspace: async () => ({}),
+  }
 }
 
 describe('端点面 pin（gateway SRC 端点真源——strict 生成贡献锁定，手写 descriptor 表已退役）', () => {
@@ -286,7 +308,8 @@ describe('SRC 形参名单源 pin（wire 名 = JS 形参名——client descript
   })
 
   /** 函数形参名抽取（gateway methodParameterNames 同径——纯标识符源码解析） */
-  function methodParameterNames(fn: RemoteMethodRef): string[] {
+  function methodParameterNames(fn: RemoteMethodRef | undefined): string[] {
+    if (fn === undefined) throw new Error('remote method face absent')
     const source = Function.prototype.toString.call(fn)
     const head = source.slice(source.indexOf('(') + 1, source.indexOf(')'))
     return head
@@ -307,9 +330,11 @@ describe('followSeal 快照钩（baseline + 变化才 yield + abort 出循环）
     let cursor = 0
     const svc = new ForgeWorktreeRemote(fakeCtx(), {
       worktrees: () =>
-        ({
-          seal: async () => queue[Math.min(cursor++, queue.length - 1)],
-        }) as WorktreeRpcService,
+        worktreeServiceWithSeal(async () => {
+          const frame = queue[Math.min(cursor++, queue.length - 1)]
+          if (frame === undefined) throw new Error('seal queue exhausted')
+          return frame
+        }),
       followIntervalMs: 0,
     })
     const frames: WorktreeSealResult[] = []
@@ -606,9 +631,12 @@ describe('typed unavailable 与 fs listDir（诚实降级面）', () => {
   })
 
   it('listDir：不可达路径 = 预期运行条件（Error 包装 canonical 路径，非 typed 码位）', async () => {
-    const err = await listDir(join(rootAbsent(), 'gone')).catch((e: Error) => e)
+    const err = await listDir(join(rootAbsent(), 'gone')).then(
+      () => null,
+      (e: Error) => e,
+    )
     expect(err).toBeInstanceOf(Error)
-    expect(err.message).toContain('目录不可达')
+    expect(err?.message).toContain('目录不可达')
   })
 
   it('canonicalize：realpath 收敛真实拼写与大小写（junction/subst/大小写同径——bug 9d2905a4）', async () => {
@@ -661,88 +689,100 @@ describe('typed unavailable 与 fs listDir（诚实降级面）', () => {
 
     it('register 端点：typed error（code+data）→ isDSHRemoteError + code + details=data', async () => {
       const svc = new ForgeProjectsRemote(fakeCtx(), {
-        projects: () =>
-          ({
-            registerProject: async () => {
-              throw coreStyleTypedError(
-                'ERR_PROJECT_WRITE',
-                '应用库写入失败（补偿已执行）',
-                {
-                  wsPath: 'Z:\\w',
-                  compensated: { workspaceId: 'ws-9', reason: 'r' },
-                },
-              )
-            },
-          }) as ProjectsServicePort,
+        projects: () => ({
+          ...stubProjectsService(),
+          registerProject: async () => {
+            throw coreStyleTypedError(
+              'ERR_PROJECT_WRITE',
+              '应用库写入失败（补偿已执行）',
+              {
+                wsPath: 'Z:\\w',
+                compensated: { workspaceId: 'ws-9', reason: 'r' },
+              },
+            )
+          },
+        }),
       })
       const err = await svc
         .register({ workspaceDir: 'Z:\\w', name: 'w' } as RegisterProjectInput)
-        .catch((e: Error) => e)
+        .then(
+          () => null,
+          (e: Error) => e,
+        )
       expect((err as TypedErrorShape).isDSHRemoteError).toBe(true)
       expect((err as TypedErrorShape).code).toBe('ERR_PROJECT_WRITE')
       expect((err as TypedErrorShape).details).toEqual({
         wsPath: 'Z:\\w',
         compensated: { workspaceId: 'ws-9', reason: 'r' },
       })
-      expect(err.message).toBe('应用库写入失败（补偿已执行）')
+      expect(err?.message).toBe('应用库写入失败（补偿已执行）')
     })
 
     it('update 端点：typed error 同径翻译（ERR_PROJECT_SORT_INVALID 家族）', async () => {
       const svc = new ForgeProjectsRemote(fakeCtx(), {
-        projects: () =>
-          ({
-            updateProject: async () => {
-              throw coreStyleTypedError(
-                'ERR_PROJECT_SORT_INVALID',
-                'sortOrders 校验拒绝',
-                {
-                  missingProjectIds: ['p-x'],
-                },
-              )
-            },
-          }) as ProjectsServicePort,
+        projects: () => ({
+          ...stubProjectsService(),
+          updateProject: async () => {
+            throw coreStyleTypedError(
+              'ERR_PROJECT_SORT_INVALID',
+              'sortOrders 校验拒绝',
+              {
+                missingProjectIds: ['p-x'],
+              },
+            )
+          },
+        }),
       })
       const err = await svc
         .update('p-1', { sortOrders: { 'p-x': 1 } } as ProjectPatch)
-        .catch((e: Error) => e)
+        .then(
+          () => null,
+          (e: Error) => e,
+        )
       expect((err as TypedErrorShape).isDSHRemoteError).toBe(true)
       expect((err as TypedErrorShape).code).toBe('ERR_PROJECT_SORT_INVALID')
     })
 
     it('非 typed 抛错原样透传（无码位不翻译——gateway/internal 折叠语义不变）', async () => {
       const svc = new ForgeProjectsRemote(fakeCtx(), {
-        projects: () =>
-          ({
-            registerProject: async () => {
-              throw new Error('普通失败')
-            },
-          }) as ProjectsServicePort,
+        projects: () => ({
+          ...stubProjectsService(),
+          registerProject: async () => {
+            throw new Error('普通失败')
+          },
+        }),
       })
       const err = await svc
         .register({ workspaceDir: 'Z:\\w', name: 'w' } as RegisterProjectInput)
-        .catch((e: Error) => e)
+        .then(
+          () => null,
+          (e: Error) => e,
+        )
       expect((err as TypedErrorShape).isDSHRemoteError).toBeUndefined()
-      expect(err.message).toBe('普通失败')
+      expect(err?.message).toBe('普通失败')
     })
 
     it('已具结构标记的抛错原样透传（插件域 ProjectDomainError 不二次包装）', async () => {
       const svc = new ForgeProjectsRemote(fakeCtx(), {
-        projects: () =>
-          ({
-            registerProject: async () => {
-              const e = new Error(' SuspectedMoveError')
-              Object.assign(e, {
-                isDSHRemoteError: true as const,
-                code: 'ERR_SUSPECTED_MOVE',
-                details: { guidance: 'g' },
-              })
-              throw e
-            },
-          }) as ProjectsServicePort,
+        projects: () => ({
+          ...stubProjectsService(),
+          registerProject: async () => {
+            const e = new Error(' SuspectedMoveError')
+            Object.assign(e, {
+              isDSHRemoteError: true as const,
+              code: 'ERR_SUSPECTED_MOVE',
+              details: { guidance: 'g' },
+            })
+            throw e
+          },
+        }),
       })
       const err = await svc
         .register({ workspaceDir: 'Z:\\w', name: 'w' } as RegisterProjectInput)
-        .catch((e: Error) => e)
+        .then(
+          () => null,
+          (e: Error) => e,
+        )
       expect((err as TypedErrorShape).code).toBe('ERR_SUSPECTED_MOVE')
       expect((err as TypedErrorShape).details).toEqual({ guidance: 'g' })
     })

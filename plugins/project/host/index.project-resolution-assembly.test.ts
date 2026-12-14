@@ -12,7 +12,10 @@ import { afterAll, describe, expect, it } from 'vitest'
 import { PROJECT_SEAM_KEYS } from './assembly/seams.js'
 import type { OfficialRegistryFace } from './projects/registry-adapter.js'
 import projectPlugin from './index.js'
-import { createAssemblyCtx } from '../tests/support/assembly-ctx.js'
+import {
+  createAssemblyCtx,
+  fakeRegistry,
+} from '../tests/support/assembly-ctx.js'
 
 /** cordis inject 门守卫代理 ctx 装配（共享夹具 createAssemblyCtx gateInject 形制——
  *  on 捕获 project-ports-query 查询监听，M2 五缝消费面） */
@@ -61,13 +64,7 @@ describe('be41552e forge.projectResolution 缝常驻工厂（装配级接线）'
         { stdio: 'ignore' },
       )
       const { ctx, portsOf } = gateCtx({
-        workspaceRegistry: {
-          list: async () => [],
-          get: async () => undefined,
-          create: async (path: string) => ({ id: 'ws-1', path, title: path }),
-          delete: async () => {},
-          resolveByPath: async () => undefined,
-        },
+        workspaceRegistry: fakeRegistry(),
       })
       const dispose = projectPlugin(ctx, {})
       try {

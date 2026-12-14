@@ -6,6 +6,7 @@
 // ——pin-04 S4 语义桩同规格），断言：对已注册路径再添加 → 官方 registry 幂等不新建、
 // projects 行按 ws_path 归并（同 projectId/workspaceId 稳定、零重复行）。
 import { describe, expect, it, vi } from 'vitest'
+import type { Workspace } from '@deepseek-ai/dsh-workspace'
 import {
   PROJECT_DB_PREFIX,
   openDomainDb,
@@ -14,19 +15,16 @@ import {
 import {
   createRegistryAdapter,
   type OfficialRegistryFace,
-  type OfficialWorkspaceFace,
 } from './registry-adapter.js'
 import { ProjectsRegisterService } from './register.js'
+import { fakeWorkspaceEntity } from '../../tests/support/assembly-ctx.js'
 
 /** 官方 registry face fake（createCanonical 幂等语义——canonical 键归一后 find-or-create）。 */
 function officialRegistryFake(): OfficialRegistryFace & {
   /** face.create 调用次数（幂等断言面） */
   createCalls(): number
 } {
-  const byId = new Map<
-    string,
-    OfficialWorkspaceFace & { setTitle(t: string): Promise<void> }
-  >()
+  const byId = new Map<string, Workspace>()
   const byCanonical = new Map<string, string>()
   let seq = 0
   let calls = 0
@@ -34,33 +32,29 @@ function officialRegistryFake(): OfficialRegistryFace & {
     p.replaceAll('/', '\\').replace(/\\+$/, '').toLowerCase() // 官方 realpath canonical 的 fake 投影
   return {
     createCalls: () => calls,
-    list: async () => [...byId.values()],
-    get: async (id) => byId.get(id),
+    list: () => [...byId.values()],
+    get: (id) => byId.get(id),
     create: async (path, title) => {
       calls += 1
       const canonical = canonicalize(path)
       const existingId = byCanonical.get(canonical)
       if (existingId !== undefined) return byId.get(existingId)! // 同 canonical → 既有实体（标题不变）
       seq += 1
-      const ws: OfficialWorkspaceFace & { setTitle(t: string): Promise<void> } =
-        {
-          id: `ws-official-${seq}`,
-          path: canonical,
-          title: title ?? `ws-${seq}`,
-          setTitle: async (t) => {
-            ws.title = t
-          },
-        }
+      const ws = fakeWorkspaceEntity(
+        `ws-official-${seq}`,
+        canonical,
+        title ?? `ws-${seq}`,
+      )
       byId.set(ws.id, ws)
       byCanonical.set(canonical, ws.id)
       return ws
     },
     delete: async (id) => {
       const ws = byId.get(id)
-      if (ws !== undefined) {
-        byId.delete(id)
-        byCanonical.delete(ws.path)
-      }
+      if (ws === undefined) return false
+      byId.delete(id)
+      byCanonical.delete(ws.path)
+      return true
     },
     resolveByPath: async (path) => {
       const id = byCanonical.get(canonicalize(path))

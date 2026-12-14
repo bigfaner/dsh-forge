@@ -1,11 +1,10 @@
-// dirKey 声明缝单测（forge-dirs-unification §2.2/§2.5）：基座声明直通 lib/path 单源、
-// dirKeys.* 反向拉取缝（形状校验 fail-soft）、工作区分区键表派生、注册表解析器四类
-// 报错用例（撞名/缺依赖/成环/参数不合法——同一组注入事实驱动注册表与解析器逐键相同）。
+// dirKey 声明缝单测（forge-dirs-unification §2.2/§2.5——声明单源、拉取缝、解析器报错用例）。
 import { describe, expect, it } from 'vitest'
 import {
   deriveDirName,
   resolveForgeDirs,
   type ForgeDirDeclaration,
+  type ForgeDirEntry,
   type ForgeDirSources,
 } from '@dsh-forge/lib-path'
 import {
@@ -25,16 +24,16 @@ import {
 } from './anchors.js'
 import { PROJECT_DIR_ENTRIES, PROJECT_DIR_KEYS } from './project-entries.js'
 
-const entryFixture = (value: {
-  description: string
-  deps: readonly string[]
-  params?: readonly ('slug' | 'localId')[]
-  resolve: (
-    deps: Record<string, string>,
-    params: Record<string, string>,
-  ) => string
-}): ForgeDirDeclaration['entries'][keyof ForgeDirs] =>
-  value as ForgeDirDeclaration['entries'][keyof ForgeDirs]
+declare module '@dsh-forge/lib-path' {
+  interface ForgeDirs {
+    'orphan.key': ForgeDirEntry<['forge.home', 'missing.dep']>
+    'a.key': ForgeDirEntry<['b.key']>
+    'b.key': ForgeDirEntry<['a.key']>
+    'paramed.dir': ForgeDirEntry<['workspaceRoot'], ['slug', 'localId']>
+    'broken.key': ForgeDirEntry<['missing.dep']>
+    'missing.dep': ForgeDirEntry<[]>
+  }
+}
 
 const malformedEntry = (
   description: string,
@@ -52,11 +51,10 @@ const SOURCES: ForgeDirSources = {
 }
 
 /** knowledge.root 第三方条目（deps workspaceRoot——声明合并用例标准件） */
-const knowledgeRootEntry = {
+const knowledgeRootEntry: ForgeDirEntry<['workspaceRoot']> = {
   description: '项目知识库根（.knowledge/）',
-  deps: ['workspaceRoot'] as const,
-  resolve: (deps: { workspaceRoot: string }) =>
-    `${deps.workspaceRoot}\\.knowledge`,
+  deps: ['workspaceRoot'],
+  resolve: (deps) => `${deps.workspaceRoot}\\.knowledge`,
 }
 const knowledgeDeclaration: ForgeDirDeclaration = {
   source: 'dirKeys.knowledge',
@@ -92,7 +90,6 @@ describe('内置声明（lib/path 基座 + project 条目）', () => {
   it('同一组注入事实驱动注册表与解析器：逐键输出相同（AC 单测同源判据）', () => {
     const declarations = mergeDeclarations([knowledgeDeclaration])
     const resolved = resolveForgeDirs(declarations, SOURCES)
-    // 无参条目 = 基座键 + project 四键 + 第三方键（project 条目内置并入，不走 dirKeys.* 拉取）
     const parameterless = [
       'forge.home',
       'project.runtime_dir',
@@ -110,7 +107,6 @@ describe('内置声明（lib/path 基座 + project 条目）', () => {
     expect(resolved['project.docs_dir']).toBe(`${WS}\\.forge\\docs`)
     expect(resolved['project.tmp_dir']).toBe(`${WS}\\.forge\\tmp`)
     expect(resolved['project.worktrees_dir']).toBe(`${WS}\\.forge\\worktrees`)
-    // declaredDirKeys/declaredEntryOf 与解析器同源同键序
     expect(declaredDirKeys(declarations)).toEqual([
       ...FORGE_DIR_KEYS,
       ...PROJECT_DIR_KEYS,
@@ -133,35 +129,31 @@ describe('内置声明（lib/path 基座 + project 条目）', () => {
     const orphan: ForgeDirDeclaration = {
       source: 'dirKeys.orphan',
       entries: {
-        'orphan.key': entryFixture({
+        'orphan.key': {
           description: 'x',
           deps: ['forge.home', 'missing.dep'],
           resolve: () => 'x',
-        }),
+        },
       },
     }
     expect(() =>
       resolveForgeDirs([FORGE_DIRS_BASE_DECLARATION, orphan], SOURCES),
     ).toThrow(/依赖缺席.*missing\.dep/)
-    const cycle = (
-      name: string,
-      deps: readonly string[],
-    ): ForgeDirDeclaration => ({
-      source: name,
+    const cycleA: ForgeDirDeclaration = {
+      source: 'a.key',
       entries: {
-        [name]: entryFixture({
-          description: 'x',
-          deps: deps,
-          resolve: () => 'x',
-        }),
+        'a.key': { description: 'x', deps: ['b.key'], resolve: () => 'x' },
       },
-    })
-    expect(() =>
-      resolveForgeDirs(
-        [cycle('a.key', ['b.key']), cycle('b.key', ['a.key'])],
-        SOURCES,
-      ),
-    ).toThrow(/依赖成环/)
+    }
+    const cycleB: ForgeDirDeclaration = {
+      source: 'b.key',
+      entries: {
+        'b.key': { description: 'x', deps: ['a.key'], resolve: () => 'x' },
+      },
+    }
+    expect(() => resolveForgeDirs([cycleA, cycleB], SOURCES)).toThrow(
+      /依赖成环/,
+    )
     const paramed: ForgeDirDeclaration = {
       source: 'dirKeys.paramed',
       entries: {
@@ -182,6 +174,11 @@ describe('内置声明（lib/path 基座 + project 条目）', () => {
 })
 
 describe('dirKeys.* 反向拉取缝（collectDeclaredDirKeys——消费点现查）', () => {
+  const knowledgePullValue: DirKeyDeclaredValue = {
+    // @ts-expect-error 拉取缝靶数据（运行期取值未定形——条目按声明方实形构造，形状校验由拉取缝承担）
+    'knowledge.root': knowledgeRootEntry,
+  }
+
   const reflectOf = (
     props: Record<string, DirKeyDeclaredValue>,
     get?: (name: string) => DirKeyDeclaredValue,
@@ -192,9 +189,7 @@ describe('dirKeys.* 反向拉取缝（collectDeclaredDirKeys——消费点现�
 
   it('对象形态声明收集为 ForgeDirDeclaration（source = 约定名，条目原样）', () => {
     const pulled = collectDeclaredDirKeys(
-      reflectOf({
-        'dirKeys.knowledge': { 'knowledge.root': knowledgeRootEntry },
-      }),
+      reflectOf({ 'dirKeys.knowledge': knowledgePullValue }),
     )
     expect(pulled).toEqual([knowledgeDeclaration])
   })
@@ -215,19 +210,22 @@ describe('dirKeys.* 反向拉取缝（collectDeclaredDirKeys——消费点现�
 
   it('malformed 条目跳过 + warn；forge.* 保留名跳过 + warn；合格条目照常收集', () => {
     const onDiag = diagSpy()
+    const malformedPullValue: DirKeyDeclaredValue = {
+      // @ts-expect-error 保留名条目（拉取缝 warn 靶数据）
+      'forge.custom': knowledgeRootEntry, // 保留名
+      // @ts-expect-error 无前缀条目（拉取缝 warn 靶数据）
+      nodot: knowledgeRootEntry, // 无前缀
+      // @ts-expect-error malformed 条目（resolve 非函数——拉取缝 warn 靶数据）
+      'bad.resolve': malformedEntry(knowledgeRootEntry.description, 42),
+      'knowledge.global': {
+        description: '全局知识库目录',
+        // @ts-expect-error 第三方条目 deps 实形——形状校验由拉取缝承担
+        deps: ['forge.home'],
+        resolve: () => 'X:\\global',
+      },
+    }
     const pulled = collectDeclaredDirKeys(
-      reflectOf({
-        'dirKeys.knowledge': {
-          'forge.custom': knowledgeRootEntry, // 保留名
-          nodot: knowledgeRootEntry, // 无前缀
-          'bad.resolve': malformedEntry(knowledgeRootEntry.description, 42),
-          'knowledge.global': {
-            description: '全局知识库目录',
-            deps: ['forge.home'],
-            resolve: () => 'X:\\global',
-          },
-        },
-      }),
+      reflectOf({ 'dirKeys.knowledge': malformedPullValue }),
       onDiag,
     )
     expect(Object.keys(pulled[0]!.entries)).toEqual(['knowledge.global'])
@@ -242,12 +240,9 @@ describe('dirKeys.* 反向拉取缝（collectDeclaredDirKeys——消费点现�
   it('取值抛 = 该名零贡献 + warn；零产出约定名留痕', () => {
     const onDiag = diagSpy()
     const pulled = collectDeclaredDirKeys(
-      reflectOf(
-        { 'dirKeys.throw': { 'knowledge.root': knowledgeRootEntry } },
-        () => {
-          throw new Error('cannot get property')
-        },
-      ),
+      reflectOf({ 'dirKeys.throw': knowledgePullValue }, () => {
+        throw new Error('cannot get property')
+      }),
       onDiag,
     )
     expect(pulled).toEqual([])
@@ -259,10 +254,9 @@ describe('dirKeys.* 反向拉取缝（collectDeclaredDirKeys——消费点现�
   it('撞名键不吞：两条声明原样收集，解析当次报错点名两个声明方（bug 32532117——不取先到者）', () => {
     const onDiag = diagSpy()
     const reflect = reflectOf({
-      'dirKeys.first': { 'knowledge.root': knowledgeRootEntry },
-      'dirKeys.second': { 'knowledge.root': knowledgeRootEntry },
+      'dirKeys.first': knowledgePullValue,
+      'dirKeys.second': knowledgePullValue,
     })
-    // 原断言「先到者胜出（只收 dirKeys.first）+ 撞名 warn」已废——撞名不吞是新口径
     const pulled = collectDeclaredDirKeys(reflect, onDiag)
     expect(pulled.map((d) => d.source)).toEqual([
       'dirKeys.first',
@@ -270,7 +264,6 @@ describe('dirKeys.* 反向拉取缝（collectDeclaredDirKeys——消费点现�
     ])
     expect(pulled.every((d) => 'knowledge.root' in d.entries)).toBe(true)
     expect(onDiag.calls).toHaveLength(0) // 撞名不再是拉取缝降级径——零 warn
-    // 当次解析调用报错并点名两个声明方（注册表撞名报错——拒绝取先到者）
     expect(() =>
       resolveDeclaredDirs(mergeDeclarations(pulled), SOURCES),
     ).toThrow(
@@ -305,11 +298,11 @@ describe('工作区分区派生（workspacePartitionsOf——init/audit 键表�
     const broken: ForgeDirDeclaration = {
       source: 'dirKeys.broken',
       entries: {
-        'broken.key': entryFixture({
+        'broken.key': {
           description: 'x',
           deps: ['missing.dep'],
           resolve: () => 'x',
-        }),
+        },
       },
     }
     const onDiag = diagSpy()

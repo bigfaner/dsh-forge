@@ -14,7 +14,11 @@ import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { openDomainDb } from './db/connection.js'
 import { PROJECT_SEAM_KEYS } from './assembly/seams.js'
-import type { WorktreeListResult } from '@dsh-forge/lib-api/dto/worktree'
+import type {
+  WorktreeEntryDto,
+  WorktreeListResult,
+} from '@dsh-forge/lib-api/dto/worktree'
+import type { ProjectPortsSnapshot } from '@dsh-forge/lib-api/plugin-events'
 import projectPlugin from './index.js'
 import {
   createAssemblyCtx,
@@ -134,7 +138,9 @@ describe('fix-8 ② worktrees 常驻工厂进独立装配 + Port 补 create/dele
         for (let i = 0; i < 50; i++) {
           const r = await worktrees.list({ projectRoot: repo })
           if (r.isGit && r.entries.length > 0) {
-            expect(r.entries.map((e) => norm(e.path))).toContain(norm(repo))
+            expect(
+              r.entries.map((e: WorktreeEntryDto) => norm(e.path)),
+            ).toContain(norm(repo))
             return
           }
           last = r
@@ -174,9 +180,9 @@ describe('fix-8 ② worktrees 常驻工厂进独立装配 + Port 补 create/dele
         const norm2 = (p: string): string => p.replaceAll('\\', '/')
         expect(created.entry.path).toBe(norm2(wtPath))
         const afterCreate = await worktrees.list({ projectRoot: repo })
-        expect(afterCreate.entries.map((e) => norm2(e.path))).toContain(
-          norm2(wtPath),
-        )
+        expect(
+          afterCreate.entries.map((e: WorktreeEntryDto) => norm2(e.path)),
+        ).toContain(norm2(wtPath))
         const removed = await worktrees.delete({
           projectRoot: repo,
           path: wtPath,
