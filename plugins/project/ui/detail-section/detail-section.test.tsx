@@ -11,13 +11,19 @@ import { act } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { PROJECT_PKG, DETAIL_SECTION_SLOT } from '../settings-section/index.js'
 import {
+  type KeyedSectionComponent,
+  type KeyedSectionRegisterOptions,
+  type SectionSlotsFace,
+} from '@dsh-forge/lib-ui/keyed-section-component'
+import {
   WORKTREE_DETAIL_SECTION_ID,
   ProjectWorktreesSection,
   registerWorktreeDetailSection,
 } from './index.js'
 import type { ProjectSummary } from '@dsh-forge/lib-api/dto/project'
 import type { WorktreeEntryDto } from '@dsh-forge/lib-api/dto/worktree'
-import type { WorktreeFacesRpc } from '../rpc.js'
+import { rpcClientStub } from '../../tests/support/rpc-face-stubs.js'
+import type { ForgeRpcClient, WorktreeFacesRpc } from '../rpc.js'
 
 const ROOT = 'C:/repo'
 
@@ -58,8 +64,12 @@ function entriesFixture(): WorktreeEntryDto[] {
 interface RpcCalls {
   create: { branch: string; base: string; path: string }[]
   delete: { path: string }[]
-  list: unknown[]
+  list: { projectRoot: string }[]
 }
+
+type WorktreeChecksResult = Awaited<
+  ReturnType<ForgeRpcClient['worktree']['checks']>
+>
 
 function projectRows(count: number, archived = false): ProjectSummary[] {
   return Array.from({ length: count }, (_, i) => ({
@@ -77,7 +87,7 @@ interface RpcFakeOpts {
   entries?: WorktreeEntryDto[]
   listError?: Error
   isGit?: boolean
-  checks?: unknown
+  checks?: WorktreeChecksResult
 }
 
 function rpcFake(opts: RpcFakeOpts = {}): {
@@ -85,8 +95,8 @@ function rpcFake(opts: RpcFakeOpts = {}): {
   calls: RpcCalls
 } {
   const calls: RpcCalls = { create: [], delete: [], list: [] }
-  const factory = () =>
-    ({
+  const factory = (): WorktreeFacesRpc =>
+    rpcClientStub({
       projects: {
         list: async () => {
           if (opts.projectsError !== undefined) throw opts.projectsError
@@ -123,32 +133,33 @@ function rpcFake(opts: RpcFakeOpts = {}): {
           return { removed: true }
         },
       },
-    }) as unknown as WorktreeFacesRpc
+    })
   return { factory, calls }
 }
 
 interface RegisteredEntry {
-  options: Record<string, unknown>
-  component: unknown
+  options: KeyedSectionRegisterOptions
+  component: KeyedSectionComponent
 }
 
-function slotsFake() {
+function slotsFake(): {
+  registered: RegisteredEntry[]
+  injects: string[]
+  slots: SectionSlotsFace
+} {
   const registered: RegisteredEntry[] = []
   const injects: string[] = []
-  return {
-    registered,
-    injects,
-    slots: {
-      inject: (key: string, callback: () => (() => void) | undefined) => {
-        injects.push(key)
-        return callback()
-      },
-      register: (options: Record<string, unknown>, component: unknown) => {
-        registered.push({ options, component })
-        return () => undefined
-      },
+  const slots: SectionSlotsFace = {
+    inject: (key, callback) => {
+      injects.push(key)
+      return callback()
+    },
+    register: (options, component) => {
+      registered.push({ options, component })
+      return () => undefined
     },
   }
+  return { registered, injects, slots }
 }
 
 async function mountSection(props: {
@@ -185,7 +196,7 @@ async function mountSection(props: {
 describe('registerWorktreeDetailSection（plugins.detail.section）', () => {
   it('注册：detail.section list 缝——id/component 锚定', () => {
     const fake = slotsFake()
-    const disposer = registerWorktreeDetailSection(fake.slots as never)
+    const disposer = registerWorktreeDetailSection(fake.slots)
     expect(fake.injects).toEqual([DETAIL_SECTION_SLOT])
     expect(fake.registered).toHaveLength(1)
     const entry = fake.registered[0]!
@@ -197,7 +208,7 @@ describe('registerWorktreeDetailSection（plugins.detail.section）', () => {
   })
 
   it('slots 劣形（inject 缺席）= 注册返回 undefined 不炸装配', () => {
-    expect(registerWorktreeDetailSection({} as never)).toBeUndefined()
+    expect(registerWorktreeDetailSection({})).toBeUndefined()
   })
 
   it('dsh.client.inject 不新增 configForms 消费边（detail.section 不依赖 configForms）', async () => {

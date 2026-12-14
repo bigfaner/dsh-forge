@@ -2,23 +2,57 @@
 // priority 0 拥有者）：页型 + keyed body 两段落座、children 子槽声明表随行、类型撞车
 // （task-loop 单装先注册）fail-soft 记挫 + 槽订阅补判重试一次、effect 级联清理。
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { registerOverviewDockFace } from './overview-dock-face.js'
+import type { Context } from '@deepseek-ai/cordis'
+import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { IWorkspaces } from '@deepseek-ai/dsh-api-workspace-controller/client'
+import type { UiWorkspace } from '@deepseek-ai/dsh-client-ui-workspace/client'
+import type { SidebarRightTabDefinition } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
+import {
+  registerOverviewDockFace,
+  type OverviewDockFaceDiagnostics,
+} from './overview-dock-face.js'
 import {
   registerKeyedSection,
+  type KeyedSectionComponent,
+  type KeyedSectionRegisterOptions,
   type SectionSlotsFace,
   type SlotEntryProjection,
 } from '@dsh-forge/lib-ui/keyed-section-component'
+import type { ForgeOverviewTabProps } from './dock-tabs/dock-tabs.js'
+import type { ForgeWorkbenchBridge } from '@dsh-forge/lib-ui/workbench-service'
 import { SIDEBAR_RIGHT_PANE_TAB_SLOT } from './official-seams.js'
 
 const OVERVIEW_KEY = 'dswf-overview'
 
-/** cordis Context 同型服务注册表假体（provide 拒重 + disposer 注销 + reflect.get 现查） */
+function asCtx<C>(value: C): Context {
+  return value as Context
+}
+
+function sessionsStub(): ISessions {
+  return Object.assign({} as ISessions, { list: () => [] })
+}
+function workspacesStub(): IWorkspaces {
+  return Object.assign({} as IWorkspaces, { list: () => [] })
+}
+function uiWorkspaceStub(): UiWorkspace {
+  return Object.assign({} as UiWorkspace, {
+    openSession: () => {},
+    openWorkspace: () => Promise.resolve(),
+  })
+}
+
+type MountServiceKey = 'sessions' | 'workspaces' | 'uiWorkspace'
+type MountServices = Partial<
+  Record<MountServiceKey, ISessions | IWorkspaces | UiWorkspace>
+>
+
+/** forgeWorkbench 服务注册表假体（provide 拒重 + disposer 注销 + get/peek 现查） */
 function serviceRegistry(): {
-  get(name: string): unknown
-  provide(name: string, value: unknown): () => void
-  peek(name: string): unknown
+  get(name: string): ForgeWorkbenchBridge | undefined
+  provide(name: string, value: ForgeWorkbenchBridge): () => void
+  peek(name: string): ForgeWorkbenchBridge | undefined
 } {
-  const services = new Map<string, unknown>()
+  const services = new Map<string, ForgeWorkbenchBridge>()
   return {
     get: (name) => services.get(name),
     provide: (name, value) => {
@@ -41,10 +75,43 @@ interface Occupant {
   readonly name: string
   readonly key: string | undefined
   readonly priority: number
-  readonly component: unknown
+  readonly component: KeyedSectionComponent
 }
 
-/** 官方 slots 同型假体（inject 声明缝 + keyed 拒收 + subscribe 通知） */
+/** sidebarRightTabs 注册表假体（register 可预占 id 抛错 + subscribe 同步失效通知——官方 SidebarRightTabRegistry 同型消费切片） */
+interface SidebarRightTabsStub {
+  register: (definition: SidebarRightTabDefinition) => () => void
+  subscribe?: (listener: () => void) => () => void
+}
+
+/** 假体 ctx 服务值域（tabs / forgeWorkbench / 官方服务替身） */
+type FakeServiceValue =
+  | SidebarRightTabsStub
+  | ForgeWorkbenchBridge
+  | ISessions
+  | IWorkspaces
+  | UiWorkspace
+
+interface FakeDockCtx {
+  get(name: string): FakeServiceValue | undefined
+  reflect: {
+    get(name: string): FakeServiceValue | undefined
+    provide?(
+      this: FakeDockCtx['reflect'],
+      name: string,
+      value: ForgeWorkbenchBridge,
+    ): () => void
+  }
+  effect(factory: () => (() => void) | undefined, name?: string): undefined
+  readonly tabs: SidebarRightTabsStub
+  readonly services: ReturnType<typeof serviceRegistry>
+  readonly provideCalls: boolean[]
+  readonly effects: [string, () => (() => void) | undefined][]
+  notifyRegistry(): void
+  releaseOverviewType(): void
+}
+
+/** 官方 slots 同型假体（inject 声明缝 + keyed 拒收 + subscribe 通知——SectionSlotsFace 构造） */
 function officialishSlots(): SectionSlotsFace & {
   occupants: Occupant[]
   notify(): void
@@ -56,9 +123,16 @@ function officialishSlots(): SectionSlotsFace & {
   ])
   const occupants: Occupant[] = []
   const listeners = new Set<() => void>()
-  const slots = {
+  const face: SectionSlotsFace & {
+    occupants: Occupant[]
+    notify(): void
+    listeners: Set<() => void>
+  } = {
     occupants,
     listeners,
+    notify: () => {
+      for (const listener of listeners) listener()
+    },
     inject: (_key: string, cb: () => (() => void) | undefined) => {
       const dispose = cb()
       return () => {
@@ -68,58 +142,43 @@ function officialishSlots(): SectionSlotsFace & {
     entries: (slot: string): readonly SlotEntryProjection[] =>
       occupants
         .filter((e) => e.name === slot)
-        .map((e) => ({
-          options: { name: e.name, key: e.key, priority: e.priority },
-        })),
-    subscribe: (slot: string, listener: () => void) => {
-      void slot
+        .map((e) => ({ options: { key: e.key, priority: e.priority } })),
+    subscribe: (_slot: string, listener: () => void) => {
       listeners.add(listener)
       return () => {
         listeners.delete(listener)
       }
     },
-    register: (options: Record<string, unknown>, component: unknown) => {
-      const o = options as { name?: string; key?: string; priority?: number }
-      const name = o.name ?? ''
+    register: (
+      options: KeyedSectionRegisterOptions,
+      component: KeyedSectionComponent,
+    ) => {
+      const name = options.name ?? ''
       if (!declared.has(name)) throw new Error(`slot "${name}" is not declared`)
-      const priority = o.priority ?? 0
+      const priority = options.priority ?? 0
       const clash = occupants.find(
-        (e) => e.name === name && e.key === o.key && e.priority === priority,
+        (e) =>
+          e.name === name && e.key === options.key && e.priority === priority,
       )
       if (clash)
         throw new Error(
-          `keyed slot "${name}" already has an entry for key "${o.key}" at priority ${priority} — register at a different priority to shadow it (lowest renders)`,
+          `keyed slot "${name}" already has an entry for key "${options.key}" at priority ${priority} — register at a different priority to shadow it (lowest renders)`,
         )
-      occupants.push({ name, key: o.key, priority, component })
+      occupants.push({ name, key: options.key, priority, component })
       return () => {
         const i = occupants.findIndex(
-          (e) => e.name === name && e.key === o.key && e.priority === priority,
+          (e) =>
+            e.name === name && e.key === options.key && e.priority === priority,
         )
         if (i >= 0) occupants.splice(i, 1)
       }
     },
-    notify: () => {
-      for (const listener of listeners) listener()
-    },
   }
-  return slots as never
+  return face
 }
 
-/** 形状合法 ctx（sidebarRightTabs 同型假体 + forgeWorkbench 服务注册表——register 可
- *  预占 id 抛错 + subscribe 同步失效通知 + provide 拒重，官方 SidebarRightTabRegistry /
- *  cordis reflect 同型：register disposer 内 refresh()→notify） */
-function fakeCtx(taken: readonly string[] = []): {
-  get(name: string): unknown
-  reflect: {
-    get(name: string): unknown
-    provide(name: string, value: unknown): () => void
-  }
-  services: ReturnType<typeof serviceRegistry>
-  provideCalls: boolean[]
-  effects: [string, () => (() => void) | undefined][]
-  notifyRegistry(): void
-  releaseOverviewType(): void
-} {
+/** 形状合法 ctx（sidebarRightTabs 假体 + forgeWorkbench 服务注册表——官方 registry/reflect 同型） */
+function fakeCtx(taken: readonly string[] = []): FakeDockCtx {
   const effects: [string, () => (() => void) | undefined][] = []
   const listeners = new Set<() => void>()
   const takenIds = [...taken]
@@ -130,9 +189,13 @@ function fakeCtx(taken: readonly string[] = []): {
   // 官方 cordis provide 同型：方法内读 this（bug 61051a4f 回归锚）——调用方必须以
   // reflect 为接收者调用，裸引用抽取调用即 this 脱绑抛 TypeError。
   const provideCalls: boolean[] = []
-  const reflect = {
-    get: (name: string) => services.get(name),
-    provide(this: unknown, name: string, value: unknown): () => void {
+  const reflect: FakeDockCtx['reflect'] = {
+    get: (name) => services.get(name),
+    provide(
+      this: FakeDockCtx['reflect'],
+      name: string,
+      value: ForgeWorkbenchBridge,
+    ): () => void {
       provideCalls.push(this === reflect)
       if (this !== reflect)
         throw new TypeError(
@@ -142,8 +205,8 @@ function fakeCtx(taken: readonly string[] = []): {
     },
   }
   // 注册表单例（同一服务对象——用例可包装 register 注入其它拒绝形态）
-  const tabs: Record<string, unknown> = {
-    register: (definition: { readonly id: string }) => {
+  const tabs: SidebarRightTabsStub = {
+    register: (definition: SidebarRightTabDefinition) => {
       if (takenIds.includes(definition.id))
         throw new Error(
           `sidebarRight: tab type id "${definition.id}" is already registered`,
@@ -166,6 +229,7 @@ function fakeCtx(taken: readonly string[] = []): {
     },
   }
   return {
+    tabs,
     services,
     provideCalls,
     effects,
@@ -183,13 +247,30 @@ function fakeCtx(taken: readonly string[] = []): {
       effects.push([name ?? '', factory])
       return undefined
     },
-  } as never
+  }
+}
+
+function captureInjectFace(slots: SectionSlotsFace): {
+  faceOf: () => ForgeOverviewTabProps
+} {
+  let face: (() => Record<never, never>) | undefined
+  const original = slots.register!.bind(slots)
+  slots.register = (options, component) => {
+    if (options.inject !== undefined) face = options.inject
+    return original(options, component)
+  }
+  return {
+    faceOf: () => {
+      if (face === undefined) throw new Error('inject 面未捕获')
+      return face() as ForgeOverviewTabProps
+    },
+  }
 }
 
 describe('registerOverviewDockFace（裁决 1——project 概览拥有者两段注册）', () => {
   it('两段落座：页型注册 + keyed body priority 0 拥有者席位，诊断面双记', () => {
     const slots = officialishSlots()
-    const diag = registerOverviewDockFace(fakeCtx(), slots)
+    const diag = registerOverviewDockFace(asCtx(fakeCtx()), slots)
     expect(diag.registered).toContain('dswf-overview: dock tab type')
     expect(diag.registered).toContain(
       `${SIDEBAR_RIGHT_PANE_TAB_SLOT}:dswf-overview`,
@@ -203,7 +284,7 @@ describe('registerOverviewDockFace（裁决 1——project 概览拥有者两段
 
   it('children 声明表随行（knowledge-dir + AC 进度两子槽宿主单点声明）', () => {
     const slots = officialishSlots()
-    registerOverviewDockFace(fakeCtx(), slots)
+    registerOverviewDockFace(asCtx(fakeCtx()), slots)
     // 声明经 inject 声明缝 cb 同步落座——占位者 register 行含 children 字段（此处经假体
     // inject 直装 cb 验证声明不炸 + body 在座即拥有声明权）
     expect(
@@ -217,7 +298,7 @@ describe('registerOverviewDockFace（裁决 1——project 概览拥有者两段
     const slots = officialishSlots()
     const taken: string[] = [OVERVIEW_KEY]
     const ctx = fakeCtx(taken)
-    const diag = registerOverviewDockFace(ctx, slots)
+    const diag = registerOverviewDockFace(asCtx(ctx), slots)
     expect(diag.registered).not.toContain('dswf-overview: dock tab type')
     // task-loop 集成切换 dispose 页型——官方 registry disposer 内同步失效通知驱动补判
     // （不经 slots 槽变更代理——真机 r4 实证该代理通道补判未生效）
@@ -236,7 +317,7 @@ describe('registerOverviewDockFace（裁决 1——project 概览拥有者两段
     const slots = officialishSlots()
     const taken: string[] = [OVERVIEW_KEY]
     const ctx = fakeCtx(taken)
-    const diag = registerOverviewDockFace(ctx, slots)
+    const diag = registerOverviewDockFace(asCtx(ctx), slots)
     expect(diag.registered).not.toContain('dswf-overview: dock tab type')
     // 无关注册变更通知（撞车仍在座）——补判重挫但订阅链不灭
     taken.push('dswf-doc')
@@ -255,15 +336,12 @@ describe('registerOverviewDockFace（裁决 1——project 概览拥有者两段
     const slots = officialishSlots()
     const ctx = fakeCtx([OVERVIEW_KEY])
     let registerCalls = 0
-    const tabs = ctx.get('sidebarRightTabs') as {
-      register: (d: { readonly id: string }) => () => void
-    }
-    const baseRegister = tabs.register.bind(tabs)
-    tabs.register = (definition) => {
+    const baseRegister = ctx.tabs.register.bind(ctx.tabs)
+    ctx.tabs.register = (definition) => {
       registerCalls += 1
       return baseRegister(definition)
     }
-    const diag = registerOverviewDockFace(ctx, slots)
+    const diag = registerOverviewDockFace(asCtx(ctx), slots)
     ctx.releaseOverviewType()
     expect(registerCalls).toBe(2) // 首撞 + 让位后落座；同步 refresh 再入零追加
     expect(
@@ -283,7 +361,7 @@ describe('registerOverviewDockFace（裁决 1——project 概览拥有者两段
     const slots = officialishSlots()
     const taken: string[] = [OVERVIEW_KEY]
     const ctx = fakeCtx(taken)
-    const diag = registerOverviewDockFace(ctx, slots)
+    const diag = registerOverviewDockFace(asCtx(ctx), slots)
     for (let i = 0; i < 3; i += 1) ctx.notifyRegistry()
     expect(diag.registered).not.toContain('dswf-overview: dock tab type')
     expect(
@@ -300,19 +378,16 @@ describe('registerOverviewDockFace（裁决 1——project 概览拥有者两段
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const slots = officialishSlots()
     const ctx = fakeCtx([OVERVIEW_KEY])
-    const tabs = ctx.get('sidebarRightTabs') as Record<string, unknown>
-    const baseRegister = tabs['register'] as (d: {
-      readonly id: string
-    }) => () => void
+    const baseRegister = ctx.tabs.register.bind(ctx.tabs)
     let rejectOther = false
-    tabs['register'] = (definition: { readonly id: string }) => {
+    ctx.tabs.register = (definition: SidebarRightTabDefinition) => {
       if (rejectOther)
         throw new Error(
           'sidebarRight: tab kind "dswf-overview" is already registered (fallback)',
         )
       return baseRegister(definition)
     }
-    registerOverviewDockFace(ctx, slots)
+    registerOverviewDockFace(asCtx(ctx), slots)
     rejectOther = true
     ctx.releaseOverviewType()
     expect(
@@ -325,17 +400,14 @@ describe('registerOverviewDockFace（裁决 1——project 概览拥有者两段
   it('registry subscribe 缺席宿主：撞车 fail-soft 记挫不炸装配（无补判通道诚实降级）', () => {
     const slots = officialishSlots()
     const ctx = fakeCtx([OVERVIEW_KEY])
-    const tabs = ctx.get('sidebarRightTabs') as {
-      subscribe?: unknown
-    } as Record<string, unknown>
-    delete tabs['subscribe']
-    expect(() => registerOverviewDockFace(ctx, slots)).not.toThrow()
+    delete ctx.tabs.subscribe
+    expect(() => registerOverviewDockFace(asCtx(ctx), slots)).not.toThrow()
   })
 
   it('effect 级联清理：撤销器执行后 body 占用零残留', () => {
     const slots = officialishSlots()
     const ctx = fakeCtx()
-    registerOverviewDockFace(ctx, slots)
+    registerOverviewDockFace(asCtx(ctx), slots)
     const bodyEffect = ctx.effects.find(([name]) =>
       name.includes('dock tab body'),
     )
@@ -345,75 +417,48 @@ describe('registerOverviewDockFace（裁决 1——project 概览拥有者两段
   })
 
   it('Bug 行「添加到会话」装配：入座时 sessions + uiWorkspace 在场 = inject 面递达 addBugToSession；uiWorkspace 缺席 = 键缺席（按钮不呈现）', () => {
-    const mount = (
-      services: Record<string, unknown>,
-    ): Record<string, unknown> => {
+    const sessions = sessionsStub()
+    const workspaces = workspacesStub()
+    const mount = (services: MountServices): ForgeOverviewTabProps => {
       const slots = officialishSlots()
-      let face: (() => Record<string, unknown>) | undefined
-      const original = slots.register
-      slots.register = (options, component) => {
-        const o = options as { inject?: () => Record<string, unknown> }
-        if (o.inject !== undefined) face = o.inject
-        return original(options, component)
-      }
+      const { faceOf } = captureInjectFace(slots)
       const ctx = fakeCtx()
       const baseGet = ctx.get.bind(ctx)
-      ctx.get = (name: string) => services[name] ?? baseGet(name)
-      ctx.reflect = { get: (name: string) => services[name] }
-      registerOverviewDockFace(ctx as never, slots)
-      expect(face).toBeTypeOf('function')
-      return face!()
+      ctx.get = (name: string) =>
+        services[name as MountServiceKey] ?? baseGet(name)
+      ctx.reflect = { get: (name: string) => services[name as MountServiceKey] }
+      registerOverviewDockFace(asCtx(ctx), slots)
+      return faceOf()
     }
-    const sessions = { list: () => [] }
-    const workspaces = { list: () => [] }
     expect(mount({ sessions, workspaces }).addBugToSession).toBeUndefined()
     expect(
-      mount({
-        sessions,
-        workspaces,
-        uiWorkspace: {
-          openSession: () => {},
-          openWorkspace: () => Promise.resolve(),
-        },
-      }).addBugToSession,
+      mount({ sessions, workspaces, uiWorkspace: uiWorkspaceStub() })
+        .addBugToSession,
     ).toBeTypeOf('function')
   })
 
   it('「打开新会话」装配：sessions + uiWorkspace 在场 = inject 面递达 openSession（openSessionWithPreset 在场）；uiWorkspace 缺席 = 键缺席（行头按钮不呈现）', () => {
-    const mount = (
-      services: Record<string, unknown>,
-    ): Record<string, unknown> => {
+    const sessions = sessionsStub()
+    const workspaces = workspacesStub()
+    const mount = (services: MountServices): ForgeOverviewTabProps => {
       const slots = officialishSlots()
-      let face: (() => Record<string, unknown>) | undefined
-      const original = slots.register
-      slots.register = (options, component) => {
-        const o = options as { inject?: () => Record<string, unknown> }
-        if (o.inject !== undefined) face = o.inject
-        return original(options, component)
-      }
+      const { faceOf } = captureInjectFace(slots)
       const ctx = fakeCtx()
       const baseGet = ctx.get.bind(ctx)
-      ctx.get = (name: string) => services[name] ?? baseGet(name)
-      ctx.reflect = { get: (name: string) => services[name] }
-      registerOverviewDockFace(ctx as never, slots)
-      return face!()
+      ctx.get = (name: string) =>
+        services[name as MountServiceKey] ?? baseGet(name)
+      ctx.reflect = { get: (name: string) => services[name as MountServiceKey] }
+      registerOverviewDockFace(asCtx(ctx), slots)
+      return faceOf()
     }
-    const sessions = { list: () => [] }
-    const workspaces = { list: () => [] }
     expect('openSession' in mount({ sessions, workspaces })).toBe(false)
     const face = mount({
       sessions,
       workspaces,
-      uiWorkspace: {
-        openSession: () => {},
-        openWorkspace: () => Promise.resolve(),
-      },
+      uiWorkspace: uiWorkspaceStub(),
     })
     expect(face.openSession).toBeTypeOf('object')
-    expect(
-      (face.openSession as { openSessionWithPreset?: unknown })
-        .openSessionWithPreset,
-    ).toBeTypeOf('function')
+    expect(face.openSession?.openSessionWithPreset).toBeTypeOf('function')
   })
 
   it('registerKeyedSection 直用对照：slots 劣形返回 undefined（fail-soft 不注册）', () => {
@@ -428,37 +473,16 @@ describe('registerOverviewDockFace（裁决 1——project 概览拥有者两段
 
   it('face 级共享桥（M3 服务键）：装配期经 forgeWorkbench 键登记桥；inject 切片与登记桥同源', () => {
     const slots = officialishSlots()
-    let face: (() => Record<string, unknown>) | undefined
-    const original = slots.register
-    slots.register = (options, component) => {
-      const o = options as { inject?: () => Record<string, unknown> }
-      if (o.inject !== undefined) face = o.inject
-      return original(options, component)
-    }
+    const { faceOf } = captureInjectFace(slots)
     const ctx = fakeCtx()
-    registerOverviewDockFace(ctx as never, slots)
-    expect(face).toBeTypeOf('function')
+    registerOverviewDockFace(asCtx(ctx), slots)
     // 装配期登记：forgeWorkbench 服务在座，桥快照为合法初值
-    const provided = ctx.services.peek('forgeWorkbench') as {
-      subscribe: unknown
-      getSnapshot: () => {
-        overview: { projectId: string | null; workspaceId: string | null }
-      }
-      setOverviewContext: (c: {
-        projectId: string | null
-        workspaceId: string | null
-      }) => void
-    }
+    const provided = ctx.services.peek('forgeWorkbench')
     expect(provided).toBeDefined()
-    expect(provided.getSnapshot().overview.projectId).toBeNull()
+    expect(provided!.getSnapshot().overview.projectId).toBeNull()
     // inject 切片订读同桥（同桥零镜像）：写登记桥 → 切片快照同步更新
-    provided.setOverviewContext({ projectId: 'p-9', workspaceId: null })
-    const slice = face!()['bridge'] as {
-      subscribe: unknown
-      getSnapshot: () => { overview: { projectId: string | null } }
-      openTaskDrawer: (taskId: string) => void
-      openTaskTransition: (payload: Record<string, unknown>) => void
-    }
+    provided!.setOverviewContext({ projectId: 'p-9', workspaceId: null })
+    const slice = faceOf().bridge!
     expect(slice.getSnapshot().overview.projectId).toBe('p-9')
     // 写面透传（任务弹窗/转移对话框通道）
     expect(typeof slice.openTaskDrawer).toBe('function')
@@ -475,11 +499,11 @@ describe('registerOverviewDockFace（裁决 1——project 概览拥有者两段
   it('同名服务已登记：复用存活桥不抛错、不重复登记（dispose no-op——不持有他实例注销责任）', () => {
     const slots = officialishSlots()
     const ctx = fakeCtx()
-    const first = registerOverviewDockFace(ctx as never, slots)
+    const first = registerOverviewDockFace(asCtx(ctx), slots)
     const registered = ctx.services.peek('forgeWorkbench')
     // 同一 ctx 二次装配（热更新竞态同象）：不抛错，服务键下仍是首装配的桥
     expect(() =>
-      registerOverviewDockFace(ctx as never, officialishSlots()),
+      registerOverviewDockFace(asCtx(ctx), officialishSlots()),
     ).not.toThrow()
     expect(ctx.services.peek('forgeWorkbench')).toBe(registered)
     expect(first.registered).toContain(
@@ -490,7 +514,7 @@ describe('registerOverviewDockFace（裁决 1——project 概览拥有者两段
   it('已登记桥经 dispose 失效（宿主注销 + 标识置空）：再装配时在新名下重新登记新桥', () => {
     const slots = officialishSlots()
     const ctx = fakeCtx()
-    registerOverviewDockFace(ctx as never, slots)
+    registerOverviewDockFace(asCtx(ctx), slots)
     const first = ctx.services.peek('forgeWorkbench')
     // 首装配的登记撤销（effect 级联）——桥失效（服务注销）
     const bridgeEffect = ctx.effects.find(([name]) =>
@@ -499,7 +523,7 @@ describe('registerOverviewDockFace（裁决 1——project 概览拥有者两段
     bridgeEffect?.[1]()?.()
     expect(ctx.services.peek('forgeWorkbench')).toBeUndefined()
     // 再装配：判无主 → 自己名下登记新桥
-    registerOverviewDockFace(ctx as never, slots)
+    registerOverviewDockFace(asCtx(ctx), slots)
     const second = ctx.services.peek('forgeWorkbench')
     expect(second).toBeDefined()
     expect(second).not.toBe(first)
@@ -508,28 +532,21 @@ describe('registerOverviewDockFace（裁决 1——project 概览拥有者两段
   it('reflect.provide 缝缺席：装配不炸，桥降级为本地桥（概览 body 订读零中断）', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const slots = officialishSlots()
-    let face: (() => Record<string, unknown>) | undefined
-    const original = slots.register
-    slots.register = (options, component) => {
-      const o = options as { inject?: () => Record<string, unknown> }
-      if (o.inject !== undefined) face = o.inject
-      return original(options, component)
-    }
+    const { faceOf } = captureInjectFace(slots)
     const ctx = fakeCtx()
-    const raw = ctx as unknown as Record<string, unknown>
-    raw['reflect'] = { get: () => undefined }
-    expect(() => registerOverviewDockFace(ctx as never, slots)).not.toThrow()
+    ctx.reflect = { get: () => undefined }
+    expect(() => registerOverviewDockFace(asCtx(ctx), slots)).not.toThrow()
     expect(
       warn.mock.calls.some((c) => String(c[0]).includes('forgeWorkbench')),
     ).toBe(true)
-    const slice = face!()['bridge'] as { getSnapshot: () => unknown }
+    const slice = faceOf().bridge!
     expect(typeof slice.getSnapshot).toBe('function')
   })
 
   it('回归（bug 61051a4f）：桥登记以 reflect 为接收者调用官方 provide（读 this 的替身断言 receiver），桥在座', () => {
     const slots = officialishSlots()
     const ctx = fakeCtx()
-    registerOverviewDockFace(ctx as never, slots)
+    registerOverviewDockFace(asCtx(ctx), slots)
     // 替身 provide 读 this（真机读 this.ctx）——每次调用接收者均为 reflect 对象
     expect(ctx.provideCalls.length).toBeGreaterThan(0)
     expect(ctx.provideCalls.every((hit) => hit)).toBe(true)
@@ -540,13 +557,14 @@ describe('registerOverviewDockFace（裁决 1——project 概览拥有者两段
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const slots = officialishSlots()
     const ctx = fakeCtx()
-    const tabs = ctx.get('sidebarRightTabs') as {
-      register: (d: { readonly id: string }) => () => void
-    }
-    const baseRegister = tabs.register.bind(tabs)
+    const baseRegister = ctx.tabs.register.bind(ctx.tabs)
     const taskLoopSees = (): boolean => {
       try {
-        const dispose = baseRegister({ id: OVERVIEW_KEY })
+        const dispose = baseRegister({
+          id: OVERVIEW_KEY,
+          kind: OVERVIEW_KEY,
+          title: () => OVERVIEW_KEY,
+        })
         dispose()
         return false // project 未登记——task-loop 反而能登记（半注册铁证）
       } catch {
@@ -554,12 +572,12 @@ describe('registerOverviewDockFace（裁决 1——project 概览拥有者两段
       }
     }
     // 桥登记段抛错（官方 provide 竞速上抛同象）：装配整体不得弃装
-    ;(ctx.reflect as { provide: () => () => void }).provide = () => {
+    ctx.reflect.provide = () => {
       throw new Error('service "forgeWorkbench" is already provided')
     }
-    let diag: { registered: string[] } | undefined
+    let diag: OverviewDockFaceDiagnostics | undefined
     expect(() => {
-      diag = registerOverviewDockFace(ctx as never, slots)
+      diag = registerOverviewDockFace(asCtx(ctx), slots)
     }).not.toThrow()
     expect(diag?.registered).toContain('dswf-overview: dock tab type')
     expect(diag?.registered).toContain(

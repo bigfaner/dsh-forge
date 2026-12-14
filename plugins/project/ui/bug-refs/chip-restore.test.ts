@@ -1,9 +1,50 @@
 // chip-restore 测试（定位：单测——bug 4b34e5d8 重建缝：纯文本草稿 → 官方 scoped 事件
 // span-CAS 重建 chip；零 DOM / 零真实 RPC——bail/state 全注入替身）。
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Context } from '@deepseek-ai/cordis'
+import type {
+  DraftReference,
+  InputState,
+  InsertReferenceRequest,
+  SessionInput,
+} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { SLASH_INPUT_INSERT_REFERENCE_EVENT } from '@dsh-forge/lib-ui/plugin-events'
 import { type ReferenceInsertServices } from './reference-mirrors.js'
 import { watchBugChipRestore } from './chip-restore.js'
+
+function faceStub(state: SessionInput['state'] | undefined): SessionInput {
+  return Object.assign({} as SessionInput, {
+    setDraft: () => undefined,
+    submit: () => undefined,
+    focus: () => undefined,
+    ...(state !== undefined ? { state } : {}),
+  })
+}
+
+function inputStateOf(frame: {
+  draft: string
+  draftRev: number
+  occurrences?: readonly DraftReference[]
+}): InputState {
+  return Object.assign({} as InputState, {
+    draft: frame.draft,
+    draftRev: frame.draftRev,
+    ...(frame.occurrences !== undefined
+      ? { occurrences: frame.occurrences }
+      : {}),
+  })
+}
+
+function occOf(offset: number, length: number): DraftReference {
+  return {
+    source: 'dswf-bug',
+    ref: 'bug:fixture',
+    offset,
+    length,
+    label: 'fixture',
+    clipboardText: '',
+  }
+}
 
 /** 可编程输入面（快照队列 + 订阅收集——重放循环逐帧取帧） */
 function fixture(options: {
@@ -11,9 +52,11 @@ function fixture(options: {
   frames: Array<{
     draft: string
     draftRev: number
-    occurrences?: Array<{ offset: number; length: number }>
+    occurrences?: DraftReference[]
   }>
-  bailResult?: unknown
+  /** state 窄面缺席注入（faceless 形态——fail-soft no-op 靶） */
+  omitState?: boolean
+  bailResult?: true | undefined
   bailThrows?: boolean
   subscribe?: boolean
 }) {
@@ -21,38 +64,39 @@ function fixture(options: {
   let index = 0
   const unsub = vi.fn()
   const listeners: Array<() => void> = []
-  const face = {
-    // 窄面同型（setDraft/submit/focus 重建径零消费——占位满足 ComposerInputFace 形状）
-    setDraft: () => undefined,
-    submit: () => undefined,
-    focus: () => undefined,
-    state: {
-      getSnapshot: vi.fn(() => {
-        const frame = frames[Math.min(index, frames.length - 1)] as {
-          draft: string
-          draftRev: number
-          occurrences?: Array<{ offset: number; length: number }>
+  const state = {
+    getSnapshot: vi.fn(() => {
+      const frame = frames[Math.min(index, frames.length - 1)]!
+      index += 1
+      return inputStateOf(frame)
+    }),
+    ...(options.subscribe === true
+      ? {
+          subscribe: (listener: () => void) => {
+            listeners.push(listener)
+            return unsub
+          },
         }
-        index += 1
-        return frame
-      }),
-      ...(options.subscribe === true
-        ? {
-            subscribe: (listener: () => void) => {
-              listeners.push(listener)
-              return unsub
-            },
-          }
-        : {}),
-    },
+      : {}),
   }
-  const bail = vi.fn((..._args: unknown[]) => {
-    if (options.bailThrows === true) throw new Error('bail boom')
-    return options !== undefined && 'bailResult' in options
-      ? options.bailResult
-      : true
-  })
-  const actx = { bail }
+  const face = faceStub(
+    options.omitState === true
+      ? undefined
+      : Object.assign({} as SessionInput['state'], state),
+  )
+  const bail = vi.fn(
+    (
+      _subject: Context,
+      _name: typeof SLASH_INPUT_INSERT_REFERENCE_EVENT,
+      _payload: InsertReferenceRequest,
+    ) => {
+      if (options.bailThrows === true) throw new Error('bail boom')
+      return options !== undefined && 'bailResult' in options
+        ? options.bailResult
+        : true
+    },
+  )
+  const actx = {} as Context
   const services: ReferenceInsertServices = {
     sessions: { binding: (id) => (id === 's-1' ? { ctx: actx } : undefined) },
     conversation: { input: { for: () => face } },
@@ -75,7 +119,7 @@ describe('watchBugChipRestore（bug 4b34e5d8——纯文本草稿 chip 重建缝
         {
           draft: 'x @[修 bug](bug:bg-1) 尾',
           draftRev: 4,
-          occurrences: [{ offset: 2, length: '@[修 bug](bug:bg-1)'.length }],
+          occurrences: [occOf(2, '@[修 bug](bug:bg-1)'.length)],
         },
       ],
     })
@@ -113,29 +157,27 @@ describe('watchBugChipRestore（bug 4b34e5d8——纯文本草稿 chip 重建缝
         {
           draft: '@[a](bug:bg-1) 中 @[b](bug:bg-2)',
           draftRev: 2,
-          occurrences: [{ offset: 0, length: len1 }],
+          occurrences: [occOf(0, len1)],
         },
         {
           draft: '@[a](bug:bg-1) 中 @[b](bug:bg-2)',
           draftRev: 2,
-          occurrences: [{ offset: 0, length: len1 }],
+          occurrences: [occOf(0, len1)],
         },
         {
           draft: '@[a](bug:bg-1) 中 @[b](bug:bg-2)',
           draftRev: 3,
           occurrences: [
-            { offset: 0, length: len1 },
-            { offset: len1 + 2, length: '@[b](bug:bg-2)'.length },
+            occOf(0, len1),
+            occOf(len1 + 2, '@[b](bug:bg-2)'.length),
           ],
         },
       ],
     })
     const dispose = watchBugChipRestore(f.services, 's-1')
     expect(f.bail).toHaveBeenCalledTimes(2)
-    const second = f.bail.mock.calls[1]?.[2] as {
-      span: { start: number; draftRev: number }
-    }
-    expect(second.span.draftRev).toBe(2)
+    const second = f.bail.mock.calls[1]?.[2]
+    expect(second?.span.draftRev).toBe(2)
     dispose()
   })
 
@@ -161,7 +203,7 @@ describe('watchBugChipRestore（bug 4b34e5d8——纯文本草稿 chip 重建缝
         {
           draft: '@[a](bug:bg-1)',
           draftRev: 6,
-          occurrences: [{ offset: 0, length: 14 }],
+          occurrences: [occOf(0, 14)],
         },
       ],
     })
@@ -181,8 +223,10 @@ describe('watchBugChipRestore（bug 4b34e5d8——纯文本草稿 chip 重建缝
   it('binding 缺席 / state 窄面缺席 = no-op disposer（fail-soft 不外溢）', () => {
     const absent = watchBugChipRestore({ ...emptyServices() }, 's-other')
     absent()
-    const faceless = fixture({ frames: [{ draft: '', draftRev: 0 }] })
-    delete (faceless.face as { state?: unknown }).state
+    const faceless = fixture({
+      frames: [{ draft: '', draftRev: 0 }],
+      omitState: true,
+    })
     const dispose = watchBugChipRestore(faceless.services, 's-1')
     dispose()
   })
@@ -191,7 +235,7 @@ describe('watchBugChipRestore（bug 4b34e5d8——纯文本草稿 chip 重建缝
 function emptyServices(): ReferenceInsertServices {
   return {
     sessions: { binding: () => undefined },
-    conversation: { input: { for: () => undefined as never } },
+    conversation: { input: { for: () => faceStub(undefined) } },
     bail: () => undefined,
   }
 }

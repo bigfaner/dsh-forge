@@ -8,10 +8,12 @@
 // workspaceRegistry 归属裁决）是 project 域职责，自 ui/knowledge/ 迁出正本归位本位；
 // knowledge 插件侧消费 = 镜像窄面（plugins/knowledge/ui/anchored-projects.tsx——
 // 镜像同步 pin：knowledge/ui/mirrors-pin.test.ts export 形状/内容 hash 对账）。
-// kit 窄类型本地化：LedgerWorkspacesSnapshot 引 ./workspaces-snapshot/types.js 既有副本；
-// KitSelectorHook 本地声明（knowledge shared/kit-types.ts 持下沉副本，pin 对账）。
+// kit 窄类型单源：KitSelectorHook/KitHookState 改指 @dsh-forge/lib-ui/kit-types（本地声明退役）；
+// LedgerWorkspacesSnapshot 保持 ./workspaces-snapshot/types.js 既有副本。
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { normalizeFsPath } from '@dsh-forge/lib-path/path-key'
+import type { KitHookState } from '@dsh-forge/lib-ui/kit-types'
+import { type KitSelectorHook } from '@dsh-forge/lib-ui/kit-types'
 import type {
   WorktreeResolveRequest,
   WorktreeResolveResult,
@@ -23,8 +25,8 @@ import {
 } from './workspaces-snapshot/use-forge-projects.js'
 import { createForgeRpcClient } from './rpc.js'
 
-/** kit 选择器钩子（官方 kit hook 形状——root 标准 props 递达面；可选 = 降级；knowledge shared/kit-types 镜像同型） */
-export type KitSelectorHook = (selector: (state: never) => unknown) => unknown
+/** kit 选择器钩子（官方 kit hook 形状——root 标准 props 递达面；可选 = 降级；单源 lib-ui kit-types） */
+export type { KitSelectorHook } from '@dsh-forge/lib-ui/kit-types'
 
 /**
  * worktree.resolve 消费切片工厂窄类型（1.6 收窄——归属归并只消费 resolve 一法）：
@@ -42,12 +44,10 @@ export type WorktreeResolveClientFactory = () => {
  * 形状漂移期按 null 降级（不炸壳；SC2：只读快照身份与归属查询，不落地行内容副本）。
  */
 export function isWorkspacesSnapshot(
-  value: unknown,
+  value: KitHookState,
 ): value is LedgerWorkspacesSnapshot {
   return (
-    typeof value === 'object' &&
-    value !== null &&
-    Array.isArray((value as { items?: unknown }).items)
+    typeof value === 'object' && value !== null && Array.isArray(value.items)
   )
 }
 
@@ -60,7 +60,7 @@ export function WorkspacesAnchor({
   onChange,
 }: {
   readonly hook: KitSelectorHook
-  readonly onChange: (snap: unknown) => void
+  readonly onChange: (snap: KitHookState) => void
 }): ReactNode {
   const snap = hook((s) => s)
   useEffect(() => {
@@ -77,23 +77,14 @@ export function WorkspacesAnchor({
  * KnowledgePanel 再导出保持既有消费面零漂移）。
  */
 export function readMainSessionId(hook: KitSelectorHook): string | null {
-  return hook((s) => {
-    const byId = (
-      s as
-        | {
-            byId?: Record<
-              string,
-              { id?: string; retainedBy?: { mainView?: number } }
-            >
-          }
-        | undefined
-    )?.byId
+  return hook((s: KitHookState) => {
+    const byId = s.byId
     if (byId === undefined || typeof byId !== 'object') return null
     const current = Object.values(byId).find(
       (row) => (row?.retainedBy?.mainView ?? 0) > 0,
     )
     return current?.id ?? null
-  }) as string | null
+  })
 }
 
 /**
@@ -140,7 +131,7 @@ export function useAnchoredProjects(
   const [workspacesSnap, setWorkspacesSnap] =
     useState<LedgerWorkspacesSnapshot | null>(null)
   const [projects, retry, silentRefresh] = useForgeProjects(workspacesSnap)
-  const handleWorkspacesSnap = useCallback((snap: unknown) => {
+  const handleWorkspacesSnap = useCallback((snap: KitHookState) => {
     setWorkspacesSnap(isWorkspacesSnapshot(snap) ? snap : null)
   }, [])
   const anchor =
@@ -178,7 +169,7 @@ export async function resolveWorkspaceProjectMap(
  * 的无映射现状语义）；空路径集零 RPC 短路。效应断言归 e2e（仓规——anchored-projects 同注）。
  */
 export function useWorkspaceProjectMap(
-  wsItems: readonly { readonly path?: unknown }[],
+  wsItems: readonly { readonly path?: string }[],
   projectsState: ProjectsPhase,
   makeClient: WorktreeResolveClientFactory = createForgeRpcClient,
 ): ReadonlyMap<string, string> {

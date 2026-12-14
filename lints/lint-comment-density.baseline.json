@@ -738,7 +738,7 @@
     "plugins/project/ui/open-session.test.ts": 10,
     "plugins/project/ui/open-session.ts": 102,
     "plugins/project/ui/overview-dock-face.test.ts": 30,
-    "plugins/project/ui/overview-dock-face.ts": 70,
+    "plugins/project/ui/overview-dock-face.ts": 69,
     "plugins/project/ui/project-tree/project-tree.test.ts": 5,
     "plugins/project/ui/project-tree/projection.ts": 19,
     "plugins/project/ui/project-tree/use-project-tree.ts": 18,

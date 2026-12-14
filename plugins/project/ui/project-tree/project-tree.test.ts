@@ -121,13 +121,9 @@ describe('fetchProjectTreePhase（Typert 下发）', () => {
     )
     expect(out.phase).toBe('ready')
     expect(roots).toEqual(['C:/a'])
-    const tree = (
-      out as {
-        tree: readonly { project: ProjectSummary; worktrees: unknown[] }[]
-      }
-    ).tree
-    expect(tree).toHaveLength(1)
-    expect(tree[0]!.worktrees).toHaveLength(1)
+    if (out.phase !== 'ready') throw new Error('ready 相位预期落空')
+    expect(out.tree).toHaveLength(1)
+    expect(out.tree[0]!.worktrees).toHaveLength(1)
   })
 
   it('projects.list 失败 → error 相位（fail-soft 不抛）', async () => {
@@ -139,7 +135,8 @@ describe('fetchProjectTreePhase（Typert 下发）', () => {
       }),
     )
     expect(out.phase).toBe('error')
-    expect((out as { message: string }).message).toBe('forge remote 缺席')
+    if (out.phase !== 'error') throw new Error('error 相位预期落空')
+    expect(out.message).toBe('forge remote 缺席')
   })
 
   it('face 缺席（makeClient 抛 typed 降级 Error）→ error 相位归一', async () => {
@@ -147,7 +144,8 @@ describe('fetchProjectTreePhase（Typert 下发）', () => {
       throw new Error('官方 forge remote 面缺席（forgeProjects.list）')
     })
     expect(out.phase).toBe('error')
-    expect((out as { message: string }).message).toContain('缺席')
+    if (out.phase !== 'error') throw new Error('error 相位预期落空')
+    expect(out.message).toContain('缺席')
   })
 
   it('单项目 worktree.list 失败 = 该节点空列保留（其余项目不受牵连）', async () => {
@@ -161,18 +159,10 @@ describe('fetchProjectTreePhase（Typert 下发）', () => {
       }),
     )
     expect(out.phase).toBe('ready')
-    const tree = (
-      out as {
-        tree: readonly {
-          project: ProjectSummary
-          worktrees: unknown[]
-          error?: string
-        }[]
-      }
-    ).tree
-    expect(tree).toHaveLength(2)
-    expect(tree[0]!.worktrees).toHaveLength(1)
-    expect(tree[1]!.worktrees).toEqual([])
-    expect(tree[1]!.error).toContain('C:/b')
+    if (out.phase !== 'ready') throw new Error('ready 相位预期落空')
+    expect(out.tree).toHaveLength(2)
+    expect(out.tree[0]!.worktrees).toHaveLength(1)
+    expect(out.tree[1]!.worktrees).toEqual([])
+    expect(out.tree[1]!.error).toContain('C:/b')
   })
 })

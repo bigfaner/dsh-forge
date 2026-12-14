@@ -7,6 +7,7 @@
 // 判据——客户端零拼接）；并发行拉取 Promise.allSettled——单失败不拖垮整树。
 import { useCallback, useEffect, useState } from 'react'
 import type { WorktreeListResult } from '@dsh-forge/lib-api/dto/worktree'
+import type { LedgerWorkspacesSnapshot } from '@dsh-forge/lib-ui/kit-types'
 import {
   createForgeRpcClient,
   type ForgeRpcClient,
@@ -72,7 +73,7 @@ export async function fetchProjectTreePhase(
  * @param makeClient - RPC client 构造器（缺省 = Typert 真身；注入 = 测试面）
  */
 export function useProjectWorktreeTree(
-  refreshKey: unknown,
+  refreshKey: LedgerWorkspacesSnapshot | null,
   makeClient: RpcClientFactory = createForgeRpcClient,
 ): readonly [ProjectTreePhase, () => void, () => void] {
   const [state, setState] = useState<ProjectTreePhase>({ phase: 'loading' })

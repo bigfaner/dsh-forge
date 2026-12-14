@@ -1,5 +1,4 @@
-// bug-source 纯模型测试（定位：单测——@ Bug 引用 source 契约面 + ReferenceCodec +
-// 快照缓存回退 + 状态口径过滤；零 DOM / 零真实 RPC——取数经注入 listBugs 递达）。
+// bug-source 纯模型测试（定位：单测——@ Bug 引用 source 契约面 + ReferenceCodec + 快照缓存回退 + 状态口径过滤；零 DOM / 零真实 RPC）。
 import { describe, expect, it, vi } from 'vitest'
 import {
   bugCandidates,
@@ -11,6 +10,9 @@ import {
   relativeTime,
   serializeBugCard,
   type BugCardSource,
+  type BugListFn,
+  type BugListQuerySource,
+  type BugSlowRpcDiag,
 } from './bug-source.js'
 
 function card(extra: Partial<BugCardSource> = {}): BugCardSource {
@@ -169,11 +171,11 @@ describe('relativeTime（登记相对时间）', () => {
 describe('createBugReferenceSource（source 契约面——注入取数，零直连 RPC）', () => {
   function deps(
     overrides: {
-      listBugs?: ReturnType<typeof vi.fn>
+      listBugs?: BugListFn
       projectId?: () => string | undefined
     } = {},
   ) {
-    const listBugs =
+    const listBugs: BugListFn =
       overrides.listBugs ??
       vi.fn(() =>
         Promise.resolve([
@@ -190,9 +192,7 @@ describe('createBugReferenceSource（source 契约面——注入取数，零直
       listBugs,
       source: createBugReferenceSource({
         projectId: overrides.projectId ?? (() => 'proj-1'),
-        listBugs: listBugs as unknown as (
-          q: unknown,
-        ) => Promise<readonly BugCardSource[]>,
+        listBugs,
         now: () => NOW,
       }),
     }
@@ -229,9 +229,7 @@ describe('createBugReferenceSource（source 契约面——注入取数，零直
     const { listBugs } = deps({ projectId: () => undefined })
     const source = createBugReferenceSource({
       projectId: () => undefined,
-      listBugs: listBugs as unknown as (
-        q: unknown,
-      ) => Promise<readonly BugCardSource[]>,
+      listBugs,
       now: () => NOW,
     })
     await expect(source.candidates(SESSION, request())).resolves.toEqual([])
@@ -266,7 +264,7 @@ describe('createBugReferenceSource（source 契约面——注入取数，零直
   })
 
   /** 可编程取数：成功返回一次卡后转为拒绝（模拟 bug resolve 后查询落空） */
-  function listBugsThenFail(): ReturnType<typeof vi.fn> {
+  function listBugsThenFail(): BugListFn {
     const calls: number[] = []
     return vi.fn(() => {
       calls.push(1)
@@ -340,16 +338,14 @@ describe('createBugReferenceSource（source 契约面——注入取数，零直
   })
 
   it('跨项目有界回退：锚定落空时按项目缓存遍历现查，首命中即全卡（时序/跨项目洞收口）', async () => {
-    const listBugs = vi.fn((q: unknown) => {
-      const projectId = (q as { projectId: string }).projectId
+    const listBugs = vi.fn((q: BugListQuerySource) => {
+      const projectId = q.projectId
       return Promise.resolve(projectId === 'p-2' ? [card()] : [])
     })
     const source = createBugReferenceSource({
       projectId: () => undefined, // 无会话位 + 多项目：锚定与唯一项目兜底均落空
       projectIds: () => ['p-1', 'p-2'],
-      listBugs: listBugs as unknown as (
-        q: unknown,
-      ) => Promise<readonly BugCardSource[]>,
+      listBugs,
       now: () => NOW,
     })
     const block = await source.codec.serialize('bug:b-42', SIGNAL)
@@ -363,9 +359,7 @@ describe('createBugReferenceSource（source 契约面——注入取数，零直
     const source = createBugReferenceSource({
       projectId: () => undefined,
       projectIds: () => ['p-1'],
-      listBugs: vi.fn(() => Promise.resolve([])) as unknown as (
-        q: unknown,
-      ) => Promise<readonly BugCardSource[]>,
+      listBugs: vi.fn(() => Promise.resolve([])),
       now: () => NOW,
     })
     await expect(source.codec.serialize('bug:ghost', SIGNAL)).resolves.toBe(
@@ -423,9 +417,7 @@ describe('createBugReferenceSource（source 契约面——注入取数，零直
     )
     const source = createBugReferenceSource({
       projectId: () => 'p-1',
-      listBugs: listBugs as unknown as (
-        q: unknown,
-      ) => Promise<readonly BugCardSource[]>,
+      listBugs,
       now: () => NOW,
     })
     const p1 = source.candidates(SESSION, request({ query: '双开' }))
@@ -481,24 +473,24 @@ describe('createBugReferenceSource（source 契约面——注入取数，零直
 
 describe('candidates 本地优先（bug 2a284e9d——台账缓存即时过滤，RPC 只做后台刷新）', () => {
   /** 永不决取数（模拟主进程拥塞——RPC 挂起候选也不得等待） */
-  const pendingListBugs = vi.fn(
+  const pendingListBugs: BugListFn = vi.fn(
     () => new Promise<readonly BugCardSource[]>(() => undefined),
-  ) as unknown as (q: unknown) => Promise<readonly BugCardSource[]>
+  )
 
   function localDeps(
     overrides: {
-      listBugs?: unknown
+      listBugs?: BugListFn
       extra?: Partial<Parameters<typeof createBugReferenceSource>[0]>
     } = {},
   ) {
     const listBugs = overrides.listBugs ?? pendingListBugs
     const source = createBugReferenceSource({
       projectId: () => 'proj-1',
-      listBugs: listBugs as (q: unknown) => Promise<readonly BugCardSource[]>,
+      listBugs,
       now: () => NOW,
       ...overrides.extra,
     })
-    return { listBugs: listBugs as ReturnType<typeof vi.fn>, source }
+    return { listBugs, source }
   }
 
   it('seedLedger 种底后 candidates 即时返回本地候选（listBugs 在途也出结果）', async () => {
@@ -581,7 +573,7 @@ describe('candidates 本地优先（bug 2a284e9d——台账缓存即时过滤�
   })
 
   it('慢取数诊断：超阈值的候选取数落 onDiag（事件/时长在场）', async () => {
-    const diags: { event: string; durationMs: number }[] = []
+    const diags: BugSlowRpcDiag[] = []
     const slow = vi.fn(
       () =>
         new Promise<readonly BugCardSource[]>((r) =>
@@ -603,7 +595,7 @@ describe('candidates 本地优先（bug 2a284e9d——台账缓存即时过滤�
   })
 
   it('快取数不落诊断（阈值下面零噪音）', async () => {
-    const diags: unknown[] = []
+    const diags: BugSlowRpcDiag[] = []
     const { source } = localDeps({
       listBugs: vi.fn(() => Promise.resolve([card()])),
       extra: {
@@ -685,6 +677,7 @@ describe('pendingBugChipRestores（bug 4b34e5d8——纯文本草稿中未 chip 
     const draft = '@[a](bug:bg-1) 中 @[b](bug:bg-2)'
     const spans = pendingBugChipRestores({
       draft,
+      // @ts-expect-error 劣形 occurrence 注入（断言：官方 Occurrence 类型拒收——防御面靶数据）
       occurrences: [{ nonsense: true }, 'x', null],
     })
     expect(spans.map((s) => s.bugId)).toEqual(['bg-1', 'bg-2'])

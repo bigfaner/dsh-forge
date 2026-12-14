@@ -11,9 +11,9 @@
 //     既有拦截语义，checks 缺席 = 保守拦截）——确认经 rpc.worktree.delete。
 // 数据源单门：全部走 ForgeRpcClient（Typert remote face——apply 期 installForgeRemoteFace
 // 安装解析缝，逐调用现查不缓存）。projectRoot 来源 = Typert projects.list 行自带 wsPath
-// （唯一非 archived 项目；零/多项目 = 无锚不猜——official-seams bugProjectIdOf 同判据），
-// ownerProps {subject} 官方契约不改。锚/list 缺席或劣形 fail-soft 退无面板。
-// 不依赖 configForms：apply 期直接注册 detail.section（槽缺席/劣形 fail-soft 退无面板）。
+// （唯一非 archived 项目；零/多项目 = 无锚不猜——official-seams bugProjectIdOf 同判据）。
+// ownerProps {subject} 官方契约不改（subject 消费切片 = kind/pkg.name 字符串化窄面）。
+// 锚/list 缺席或劣形 fail-soft 退无面板；不依赖 configForms（apply 期直挂 list 缝）。
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import type {
@@ -98,50 +98,16 @@ function fallbackWorktreeDir(projectRoot: string): string {
   return `${projectRoot}/.forge/worktrees`
 }
 
-/**
- * worktree 管理面本体（detail.section list 缝消费组件）：subject 门控（仅本包 bundle
- * 详情页渲染——settings-section ProjectDetailSection 同型）；项目锚/清单缺席或劣形
- * （rpc 缺席 / projects.list 失败 / 锚歧义 / worktree.list 首调抛错）= render null
- * （无面板 fail-soft）。
- */
-export function ProjectWorktreesSection(props: {
-  readonly subject?: { kind?: unknown; pkg?: { name?: unknown } }
-  readonly makeRpc?: () => WorktreeFacesRpc
-}): ReactNode {
-  const { subject, makeRpc } = props
-  const subjectOk =
-    subject !== undefined &&
-    subject.kind === 'bundle' &&
-    subject.pkg?.name === PROJECT_PKG
+/** 详情页 subject 官方契约消费切片（kind/pkg.name 字符串化——settings-section 同型） */
+type DetailSubject = { kind?: string; pkg?: { name?: string } }
 
-  const rpcOf = useCallback((): WorktreeFacesRpc | undefined => {
-    try {
-      return (makeRpc ?? createForgeRpcClient)()
-    } catch {
-      return undefined // 传输构造失败（载体形状漂移）——面板降级
-    }
-  }, [makeRpc])
-
+/** 项目锚解析（Typert projects.list 行自带 wsPath——唯一非 archived 项目充锚；1.8 D 类兜底同前） */
+function useProjectAnchorPhase(
+  subjectOk: boolean,
+  rpcOf: () => WorktreeFacesRpc | undefined,
+  anchorNonce: number,
+): RootPhase {
   const [rootPhase, setRootPhase] = useState<RootPhase>({ state: 'loading' })
-  const [phase, setPhase] = useState<ListPhase>({ state: 'loading' })
-  const [dead, setDead] = useState(false)
-  const [ahead, setAhead] = useState<Record<string, AheadBehindCounts>>({})
-  const [createOpen, setCreateOpen] = useState(false)
-  const [createError, setCreateError] = useState<string | undefined>(undefined)
-  const [branchState, setBranchState] = useState<{
-    branches: readonly string[]
-    defaultBranch?: string
-  }>({ branches: [] })
-  const [deleteRow, setDeleteRow] = useState<WorktreeEntryDto | undefined>(
-    undefined,
-  )
-  const [deleteChecks, setDeleteChecks] = useState<DeleteChecks | null>(null)
-  // 1.8 D 类兜底：锚重试 nonce（空态添加项目注册成功 → 重跑项目锚解析，面板就位）
-  const [anchorNonce, setAnchorNonce] = useState(0)
-
-  // 项目锚解析（Typert projects.list 行自带 wsPath）：唯一非 archived 项目充锚；
-  // 零项目 = empty 相位（首用空态——添加项目兜底入口呈现，1.8 D 类）；多项目 =
-  // 无锚不猜首个（warn 留痕退无面板）；remote face 装配在途 = 小步重试。
   useEffect(() => {
     if (!subjectOk) return
     let cancelled = false
@@ -190,9 +156,28 @@ export function ProjectWorktreesSection(props: {
       cancelled = true
     }
   }, [subjectOk, rpcOf, anchorNonce])
+  return rootPhase
+}
 
-  const projectRoot = rootPhase.state === 'ready' ? rootPhase.root : undefined
-
+/** 清单相位 hook（root 锚定 reload + ahead-behind 懒加载；劣形恒无面板 dead 位） */
+function useWorktreeListPhase(
+  projectRoot: string | undefined,
+  rpcOf: () => WorktreeFacesRpc | undefined,
+): {
+  readonly phase: ListPhase
+  readonly dead: boolean
+  readonly ahead: Record<string, AheadBehindCounts>
+  readonly reload: () => Promise<void>
+} {
+  const [phase, setPhase] = useState<ListPhase>({ state: 'loading' })
+  const [dead, setDead] = useState(false)
+  const [ahead, setAhead] = useState<Record<string, AheadBehindCounts>>({})
+  const setAheadFor = useCallback(
+    (path: string, counts: AheadBehindCounts): void => {
+      setAhead((prev) => ({ ...prev, [path]: counts }))
+    },
+    [],
+  )
   const loadAheadBehind = useCallback(
     async (result: WorktreeListResult) => {
       const rpc = rpcOf()
@@ -205,16 +190,15 @@ export function ProjectWorktreesSection(props: {
             projectRoot,
             path: entry.path,
           })
-          setAhead((prev) => ({ ...prev, [entry.path]: counts }))
+          setAheadFor(entry.path, counts)
         } catch {
-          setAhead((prev) => ({ ...prev, [entry.path]: null })) // 无 upstream / 拉取失败 = 空位省略
+          setAheadFor(entry.path, null) // 无 upstream / 拉取失败 = 空位省略
         }
       }
       // eslint-disable-next-line react-hooks/exhaustive-deps -- ahead 缓存读面：命中不重拉
     },
-    [projectRoot, rpcOf],
+    [projectRoot, rpcOf, setAheadFor],
   )
-
   const reload = useCallback(async () => {
     if (projectRoot === undefined) return
     const rpc = rpcOf()
@@ -239,73 +223,41 @@ export function ProjectWorktreesSection(props: {
       setDead(true)
     }
   }, [projectRoot, rpcOf, loadAheadBehind])
-
   useEffect(() => {
     if (projectRoot !== undefined) void reload()
   }, [projectRoot, reload])
+  return { phase, dead, ahead, reload }
+}
 
-  // 卫语句切分（1.8 D 类兜底）：error 相位先归 null（fail-soft 不变），empty 相位 =
-  // 首用空态 + 添加项目入口（宿主 = 本面板内 AddProjectFlow 常驻挂载——页内缝由本面
-  // 发布，入口直达；注册成功 → anchorNonce 重跑锚解析，管理面就位）。
-  if (!subjectOk || dead || rootPhase.state === 'error') return null
-  if (rootPhase.state === 'empty') {
-    return (
-      <div
-        className="dswf-wt-panel"
-        data-dswf-wt-panel=""
-        data-wt-state="empty"
-      >
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 8,
-            marginBottom: 10,
-          }}
-        >
-          <h2
-            style={{
-              fontSize: 14,
-              fontWeight: 500,
-              color: 'var(--dsw-alias-label-primary)',
-              margin: 0,
-            }}
-          >
-            Worktrees
-          </h2>
-        </div>
-        <p
-          data-dswf-wt-empty
-          style={{
-            fontSize: 12,
-            color: 'var(--dsw-alias-label-secondary)',
-            marginBottom: 10,
-          }}
-        >
-          尚无已注册项目——注册一个项目后即可管理其 worktree。
-        </p>
-        <Button
-          variant="outline"
-          data-dswf-wt-add-project=""
-          onClick={() => {
-            openAddProjectFlow()
-          }}
-        >
-          添加项目…
-        </Button>
-        <AddProjectFlow onRegistered={() => setAnchorNonce((n) => n + 1)} />
-      </div>
-    )
-  }
-  if (projectRoot === undefined) return null
-
-  const entries =
-    phase.state === 'ready' && phase.root === projectRoot
-      ? (phase.result?.entries ?? [])
-      : []
-  const worktreeDir =
-    phase.result?.worktreeDir ?? fallbackWorktreeDir(projectRoot)
-  const mainBranch = entries.find((entry) => entry.isMain)?.branch ?? null
+/** 创建 / 删除动作面 hook（弹窗相位 + rpc 调用链；checks 缺席 = 保守拦截 A11） */
+function useWorktreeMutations(
+  projectRoot: string,
+  worktreeDir: string,
+  rpcOf: () => WorktreeFacesRpc | undefined,
+  reload: () => Promise<void>,
+): {
+  readonly createOpen: boolean
+  readonly createError: string | undefined
+  readonly branchState: { branches: readonly string[]; defaultBranch?: string }
+  readonly deleteRow: WorktreeEntryDto | undefined
+  readonly deleteChecks: DeleteChecks | null
+  readonly setCreateOpen: (open: boolean) => void
+  readonly setDeleteRow: (row: WorktreeEntryDto | undefined) => void
+  readonly openCreate: () => void
+  readonly onCreate: (request: CreateWorktreeRequest) => void
+  readonly openDelete: (entry: WorktreeEntryDto) => void
+  readonly confirmDelete: () => void
+} {
+  const [createOpen, setCreateOpen] = useState(false)
+  const [createError, setCreateError] = useState<string | undefined>(undefined)
+  const [branchState, setBranchState] = useState<{
+    branches: readonly string[]
+    defaultBranch?: string
+  }>({ branches: [] })
+  const [deleteRow, setDeleteRow] = useState<WorktreeEntryDto | undefined>(
+    undefined,
+  )
+  const [deleteChecks, setDeleteChecks] = useState<DeleteChecks | null>(null)
 
   const openCreate = (): void => {
     setCreateError(undefined)
@@ -339,7 +291,7 @@ export function ProjectWorktreesSection(props: {
         setCreateOpen(false)
         void reload()
       })
-      .catch((cause: unknown) => {
+      .catch((cause) => {
         setCreateError(cause instanceof Error ? cause.message : String(cause)) // 表单内错误呈现，不静默吞错
       })
   }
@@ -371,11 +323,159 @@ export function ProjectWorktreesSection(props: {
         setDeleteRow(undefined)
         void reload()
       })
-      .catch((cause: unknown) => {
+      .catch((cause) => {
         console.warn('[dsh-forge/project] worktree delete failed', cause)
         setDeleteRow(undefined)
       })
   }
+
+  return {
+    createOpen,
+    createError,
+    branchState,
+    deleteRow,
+    deleteChecks,
+    setCreateOpen,
+    setDeleteRow,
+    openCreate,
+    onCreate,
+    openDelete,
+    confirmDelete,
+  }
+}
+
+/** 首用空态兜底（1.8 D 类）：空态行 + 添加项目入口，注册成功 → 锚重试 */
+function WorktreeEmptyState(props: { onRegistered: () => void }): ReactNode {
+  return (
+    <div className="dswf-wt-panel" data-dswf-wt-panel="" data-wt-state="empty">
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8,
+          marginBottom: 10,
+        }}
+      >
+        <h2
+          style={{
+            fontSize: 14,
+            fontWeight: 500,
+            color: 'var(--dsw-alias-label-primary)',
+            margin: 0,
+          }}
+        >
+          Worktrees
+        </h2>
+      </div>
+      <p
+        data-dswf-wt-empty
+        style={{
+          fontSize: 12,
+          color: 'var(--dsw-alias-label-secondary)',
+          marginBottom: 10,
+        }}
+      >
+        尚无已注册项目——注册一个项目后即可管理其 worktree。
+      </p>
+      <Button
+        variant="outline"
+        data-dswf-wt-add-project=""
+        onClick={() => {
+          openAddProjectFlow()
+        }}
+      >
+        添加项目…
+      </Button>
+      <AddProjectFlow onRegistered={props.onRegistered} />
+    </div>
+  )
+}
+
+/** worktree 行集（分支/树名/状态 chip/ahead-behind 内联/封存标记/删除入口） */
+function WorktreeRows(props: {
+  readonly entries: readonly WorktreeEntryDto[]
+  readonly ahead: Record<string, AheadBehindCounts>
+  readonly onDelete: (entry: WorktreeEntryDto) => void
+}): ReactNode {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      {props.entries.map((entry) => {
+        const badge = rowBadge(entry)
+        const inline = aheadBehindInline(
+          props.ahead[entry.path] ?? { ahead: 0, behind: 0 },
+        )
+        const sealed = !entry.present
+        return (
+          <div
+            key={entry.path}
+            data-dswf-wt-row=""
+            data-path={entry.path}
+            data-wt-sealed={sealed || undefined}
+            style={rowStyle}
+          >
+            <span style={{ ...mono, color: 'var(--dsw-alias-label-primary)' }}>
+              {entry.branch ?? '(detached)'}
+            </span>
+            <span style={{ color: 'var(--dsw-alias-label-secondary)' }}>
+              {entry.worktreeName}
+            </span>
+            {badge !== null && <span style={badgeStyle}>{badge}</span>}
+            {sealed && (
+              <span data-dswf-wt-sealed="" style={sealedBadgeStyle}>
+                已封存
+              </span>
+            )}
+            {inline !== null && (
+              <span
+                data-dswf-wt-ahead-behind=""
+                style={{
+                  fontSize: 12,
+                  color: 'var(--dsw-alias-label-tertiary)',
+                }}
+              >
+                {inline}
+              </span>
+            )}
+            {!entry.isMain && !sealed && (
+              <Button
+                variant="ghost"
+                data-dswf-wt-delete=""
+                style={{ marginLeft: 'auto' }}
+                onClick={() => props.onDelete(entry)}
+              >
+                删除
+              </Button>
+            )}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+/** worktree 管理面面板（projectRoot 锚定段）：清单相位 + 创建/删除弹窗装配；劣形 render null */
+function WorktreeManager(props: {
+  readonly projectRoot: string
+  readonly rpcOf: () => WorktreeFacesRpc | undefined
+}): ReactNode {
+  const { phase, dead, ahead, reload } = useWorktreeListPhase(
+    props.projectRoot,
+    props.rpcOf,
+  )
+  const worktreeDir =
+    phase.result?.worktreeDir ?? fallbackWorktreeDir(props.projectRoot)
+  const mutations = useWorktreeMutations(
+    props.projectRoot,
+    worktreeDir,
+    props.rpcOf,
+    reload,
+  )
+  if (dead) return null
+  const entries =
+    phase.state === 'ready' && phase.root === props.projectRoot
+      ? (phase.result?.entries ?? [])
+      : []
+  const mainBranch = entries.find((entry) => entry.isMain)?.branch ?? null
 
   return (
     <div
@@ -402,7 +502,11 @@ export function ProjectWorktreesSection(props: {
           Worktrees
         </h2>
         {phase.state === 'ready' && (
-          <Button variant="outline" data-dswf-wt-create="" onClick={openCreate}>
+          <Button
+            variant="outline"
+            data-dswf-wt-create=""
+            onClick={mutations.openCreate}
+          >
             新建 worktree…
           </Button>
         )}
@@ -421,89 +525,78 @@ export function ProjectWorktreesSection(props: {
           当前项目根不是 git 仓库——worktree 管理不可用。
         </p>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          {entries.map((entry) => {
-            const badge = rowBadge(entry)
-            const inline = aheadBehindInline(
-              ahead[entry.path] ?? { ahead: 0, behind: 0 },
-            )
-            const sealed = !entry.present
-            return (
-              <div
-                key={entry.path}
-                data-dswf-wt-row=""
-                data-path={entry.path}
-                data-wt-sealed={sealed || undefined}
-                style={rowStyle}
-              >
-                <span
-                  style={{ ...mono, color: 'var(--dsw-alias-label-primary)' }}
-                >
-                  {entry.branch ?? '(detached)'}
-                </span>
-                <span style={{ color: 'var(--dsw-alias-label-secondary)' }}>
-                  {entry.worktreeName}
-                </span>
-                {badge !== null && <span style={badgeStyle}>{badge}</span>}
-                {sealed && (
-                  <span data-dswf-wt-sealed="" style={sealedBadgeStyle}>
-                    已封存
-                  </span>
-                )}
-                {inline !== null && (
-                  <span
-                    data-dswf-wt-ahead-behind=""
-                    style={{
-                      fontSize: 12,
-                      color: 'var(--dsw-alias-label-tertiary)',
-                    }}
-                  >
-                    {inline}
-                  </span>
-                )}
-                {!entry.isMain && !sealed && (
-                  <Button
-                    variant="ghost"
-                    data-dswf-wt-delete=""
-                    style={{ marginLeft: 'auto' }}
-                    onClick={() => openDelete(entry)}
-                  >
-                    删除
-                  </Button>
-                )}
-              </div>
-            )
-          })}
-        </div>
+        <WorktreeRows
+          entries={entries}
+          ahead={ahead}
+          onDelete={mutations.openDelete}
+        />
       )}
       <CreateWorktreeDialog
-        open={createOpen}
-        branches={branchState.branches}
+        open={mutations.createOpen}
+        branches={mutations.branchState.branches}
         existingWorktreeNames={entries.map((entry) => entry.worktreeName)}
-        defaultBranch={branchState.defaultBranch}
+        defaultBranch={mutations.branchState.defaultBranch}
         mainBranch={mainBranch}
         worktreeDir={worktreeDir}
-        error={createError}
-        onClose={() => setCreateOpen(false)}
-        onCreate={onCreate}
+        error={mutations.createError}
+        onClose={() => mutations.setCreateOpen(false)}
+        onCreate={mutations.onCreate}
       />
       <DeleteWorktreeDialog
-        open={deleteRow !== undefined}
-        worktreeName={deleteRow?.worktreeName ?? ''}
-        branch={deleteRow?.branch ?? null}
-        path={deleteRow?.path ?? ''}
-        checks={deleteChecks}
-        onClose={() => setDeleteRow(undefined)}
-        onConfirm={confirmDelete}
+        open={mutations.deleteRow !== undefined}
+        worktreeName={mutations.deleteRow?.worktreeName ?? ''}
+        branch={mutations.deleteRow?.branch ?? null}
+        path={mutations.deleteRow?.path ?? ''}
+        checks={mutations.deleteChecks}
+        onClose={() => mutations.setDeleteRow(undefined)}
+        onConfirm={mutations.confirmDelete}
       />
     </div>
   )
 }
 
 /**
+ * worktree 管理面本体（detail.section list 缝消费组件）：subject 门控（仅本包 bundle
+ * 详情页渲染——settings-section 同型）；锚/清单缺席或劣形 = render null（无面板 fail-soft）。
+ */
+export function ProjectWorktreesSection(props: {
+  readonly subject?: DetailSubject
+  readonly makeRpc?: () => WorktreeFacesRpc
+}): ReactNode {
+  const { subject, makeRpc } = props
+  const subjectOk =
+    subject !== undefined &&
+    subject.kind === 'bundle' &&
+    subject.pkg?.name === PROJECT_PKG
+
+  const rpcOf = useCallback((): WorktreeFacesRpc | undefined => {
+    try {
+      return (makeRpc ?? createForgeRpcClient)()
+    } catch {
+      return undefined // 传输构造失败（载体形状漂移）——面板降级
+    }
+  }, [makeRpc])
+
+  // 1.8 D 类兜底：锚重试 nonce（空态添加项目注册成功 → 重跑项目锚解析，面板就位）
+  const [anchorNonce, setAnchorNonce] = useState(0)
+  const rootPhase = useProjectAnchorPhase(subjectOk, rpcOf, anchorNonce)
+  const projectRoot = rootPhase.state === 'ready' ? rootPhase.root : undefined
+
+  // 卫语句切分（1.8 D 类兜底）：error 相位先归 null（fail-soft 不变）；empty 相位 =
+  // 首用空态 + 添加项目入口（注册成功 → anchorNonce 重跑锚解析，管理面就位）。
+  if (!subjectOk || rootPhase.state === 'error') return null
+  if (rootPhase.state === 'empty') {
+    return (
+      <WorktreeEmptyState onRegistered={() => setAnchorNonce((n) => n + 1)} />
+    )
+  }
+  if (projectRoot === undefined) return null
+  return <WorktreeManager projectRoot={projectRoot} rpcOf={rpcOf} />
+}
+
+/**
  * 注册 worktree 管理面（apply 期直挂 plugins.detail.section list 缝——不依赖 configForms）。
- * slots 劣形 = 不注册 fail-soft（registerKeyedSection 内收口）；数据面劣形在组件消费期
- * fail-soft 退无面板（ProjectWorktreesSection 内收口）。
+ * slots 劣形 = 不注册 fail-soft；数据面劣形在组件消费期 fail-soft 退无面板。
  */
 export function registerWorktreeDetailSection(
   slots: SectionSlotsFace,

@@ -2,9 +2,9 @@
 // 结构化 serialize codec / 快照缓存 / 状态口径过滤——composer-bug-reference 提案 1.1）。
 //
 // bundle 自含纪律（client-plugin 经典 script 形状，open-session.ts 先例）：本文件零外部
-// import——官方 input-trigger 契约面（InputTriggerSource/ReferenceCodec/InputTriggerCandidate/
-// ReferenceInsert/PickOutcome）与 @dsh-forge/lib-api 的 BugCard/ListBugsQuery 均以结构
-// 同型镜像承载（结构化类型：contracts BugCard 直接赋形兼容）。
+// **运行期** import——官方 input-trigger 契约面与 @dsh-forge/lib-api 的 BugCard/ListBugsQuery
+// 以结构同型镜像承载（结构化类型：contracts BugCard 直接赋形兼容）；官方 conversation
+// 契约面（DraftReference）type-only import 编译期擦除，不产生运行期边。
 //
 // 快照语义（提案共存约束③）：pick 时落 BugCard 快照；serialize 快照优先、现查回退、
 // 末级回退 id+摘要最小块——永不抛错，规避官方「serialize 失败阻断发送」语义在 bug 已
@@ -13,6 +13,7 @@
 // quoted=true（@" 引号路径态）一律空候选——引号态是文件路径专属语义（提案共存约束①）。
 // 状态面包屑口径（all/open/fixed/unresolved/closed）作为纯参数参与候选过滤（对应 bugs.list
 // status 入参；默认 all + open 优先排序）。
+import type { DraftReference } from '@deepseek-ai/dsh-client-ui-conversation/client'
 
 /** BugStatus 词汇（镜像 contracts BugStatus） */
 export type BugStatusMirror = 'open' | 'fixed' | 'unresolved' | 'closed'
@@ -355,50 +356,34 @@ export interface BugSourceDeps {
   readonly onDiag?: (payload: BugSlowRpcDiag) => void
 }
 
-/**
- * Bug 引用 source 工厂（纯模型——RPC 取数经 deps.listBugs 注入递达）。
- * candidates：quoted=true 空候选；projectId 缺席/listBugs 失败空候选 fail-soft；
- * query 透传 search、状态口径映射 status 入参。
- */
-export function createBugReferenceSource(
-  deps: BugSourceDeps,
-): BugReferenceSource {
-  const now = deps.now ?? (() => Date.now())
-  const name = deps.name ?? 'bug'
-  const slowMs = deps.slowRpcMs ?? BUG_SLOW_RPC_MS
-  const onDiag =
-    deps.onDiag ??
-    ((payload: BugSlowRpcDiag): void => {
-      try {
-        console.warn(`[dswf-bug] ${payload.event}`, {
-          message: payload.message,
-          durationMs: payload.durationMs,
-        })
-      } catch {
-        // 诊断面零风险
-      }
+interface BugSourceRuntime {
+  scope: BugStatusScope
+  fetchSeq: number
+  lastFetched: readonly BugCardSource[]
+}
+
+type SlowRpcDiagFn = (
+  startMs: number,
+  query: BugListQuerySource,
+  projectId: string,
+) => void
+
+const defaultSlowRpcDiagSink = (payload: BugSlowRpcDiag): void => {
+  try {
+    console.warn(`[dswf-bug] ${payload.event}`, {
+      message: payload.message,
+      durationMs: payload.durationMs,
     })
-  const snapshots: BugSnapshotCache = new Map()
-  let scope: BugStatusScope = 'all'
-  /** 最近一次 candidates 取数全卡（pick 时据此落全量快照） */
-  let lastFetched: readonly BugCardSource[] = []
-  /** 取数代次（bug 27ab222b 竞态守卫——旧查询慢返回不得覆盖新结果/pick 快照底） */
-  let fetchSeq = 0
-  /** 项目台账缓存（bug 2a284e9d——本地优先筛选底；warm/candidates 刷新填充） */
-  const ledger = new Map<string, readonly BugCardSource[]>()
-  /** 每项目在途刷新（按键风暴合流——一次全量取数服务整串按键） */
-  const refreshInflight = new Map<string, Promise<void>>()
-
-  function scopeQuery(): { status?: BugStatusMirror[] } {
-    return scope === 'all' ? {} : { status: [scope] }
+  } catch {
+    // 诊断面零风险
   }
+}
 
-  /** 慢取数诊断（超阈值落 onDiag——正常取数零噪音） */
-  function diagSlow(
-    startMs: number,
-    query: BugListQuerySource,
-    projectId: string,
-  ): void {
+function createSlowRpcDiag(deps: BugSourceDeps): SlowRpcDiagFn {
+  const now = deps.now ?? (() => Date.now())
+  const slowMs = deps.slowRpcMs ?? BUG_SLOW_RPC_MS
+  const onDiag = deps.onDiag ?? defaultSlowRpcDiagSink
+  return (startMs, query, projectId) => {
     const durationMs = now() - startMs
     if (durationMs < slowMs) return
     onDiag({
@@ -407,117 +392,256 @@ export function createBugReferenceSource(
       durationMs,
     })
   }
+}
 
-  /**
-   * 后台全量刷新（bug 2a284e9d）：缓存面即时出候选后异步拉全量台账（无 search/status——
-   * 结果可整表替换缓存）；按键风暴按项目合流。台账整表更新恒安全（项目级完备数据）；
-   * lastFetched（pick 快照底）仍守竞态——仅当前代且官方 signal 未弃置时更新。
-   */
-  function refreshLedger(
-    projectId: string,
-    seq: number,
-    signal: AbortSignal,
-  ): Promise<void> {
-    const inflight = refreshInflight.get(projectId)
-    if (inflight !== undefined) return inflight
+function scopeQueryOf(scope: BugStatusScope): { status?: BugStatusMirror[] } {
+  return scope === 'all' ? {} : { status: [scope] }
+}
+
+/**
+ * 后台全量刷新（bug 2a284e9d）：缓存面即时出候选后异步拉全量台账（无 search/status，
+ * 可整表替换缓存）；按键风暴按项目合流；lastFetched 快照底守竞态（仅当前代更新）。
+ */
+function refresherOf(
+  deps: BugSourceDeps,
+  runtime: BugSourceRuntime,
+  ledger: Map<string, readonly BugCardSource[]>,
+  diag: SlowRpcDiagFn,
+): (projectId: string, seq: number, signal: AbortSignal) => Promise<void> {
+  const now = deps.now ?? (() => Date.now())
+  const inflight = new Map<string, Promise<void>>()
+  return (projectId, seq, signal) => {
+    const running = inflight.get(projectId)
+    if (running !== undefined) return running
     const run = (async (): Promise<void> => {
       const startMs = now()
       try {
         const bugs = await deps.listBugs({ projectId })
         ledger.set(projectId, bugs)
-        if (seq === fetchSeq && !signal.aborted) lastFetched = bugs
-        diagSlow(startMs, { projectId }, projectId)
+        if (seq === runtime.fetchSeq && !signal.aborted)
+          runtime.lastFetched = bugs
+        diag(startMs, { projectId }, projectId)
       } catch {
         // fail-soft——缓存保旧值，菜单不受累
       } finally {
-        refreshInflight.delete(projectId)
+        inflight.delete(projectId)
       }
     })()
-    refreshInflight.set(projectId, run)
+    inflight.set(projectId, run)
     return run
   }
+}
 
+/**
+ * candidates：quoted=true 空候选；projectId 缺席/listBugs 失败空候选 fail-soft；
+ * query 透传 search、状态口径映射 status 入参；缓存底即时本地过滤 + 竞态守卫（27ab222b）。
+ */
+function candidatesOf(
+  deps: BugSourceDeps,
+  runtime: BugSourceRuntime,
+  ledger: ReadonlyMap<string, readonly BugCardSource[]>,
+  refresh: (
+    projectId: string,
+    seq: number,
+    signal: AbortSignal,
+  ) => Promise<void>,
+  diag: SlowRpcDiagFn,
+): BugReferenceSource['candidates'] {
+  const now = deps.now ?? (() => Date.now())
+  return async (session, req) => {
+    if (req.quoted === true) return []
+    const projectId = deps.projectId(session.sessionId)
+    if (projectId === undefined) return []
+    const seq = ++runtime.fetchSeq
+    const cached = ledger.get(projectId)
+    if (cached !== undefined) {
+      // 本地优先（bug 2a284e9d）：缓存底即时过滤返回，RPC 降级后台刷新——主进程拥塞时筛选零等待
+      runtime.lastFetched = cached
+      void refresh(projectId, seq, req.signal)
+      return bugCandidates(searchBugs(cached, req.query), {
+        statusScope: runtime.scope,
+        nowMs: now(),
+      })
+    }
+    // 零缓存回退（原语义）：现查等待 + 竞态守卫；带查询口径取数不整表入缓存（防漏行），
+    // 触发一次后台全量刷新把缓存填上——此后按键全部走本地优先
+    let bugs: readonly BugCardSource[]
+    const startMs = now()
+    try {
+      const query: BugListQuerySource = {
+        projectId,
+        ...scopeQueryOf(runtime.scope),
+      }
+      if (req.query !== '') query.search = req.query
+      bugs = await deps.listBugs(query)
+      diag(startMs, query, projectId)
+    } catch {
+      return []
+    }
+    // 竞态守卫：已被更新的查询取代（或官方 signal 已弃置）= 本代结果作废——既不出候选
+    // 也不污染 lastFetched 快照底（bug 27ab222b：旧慢返回覆盖新结果致 pick 落最小卡）
+    if (seq !== runtime.fetchSeq || req.signal.aborted) return []
+    runtime.lastFetched = bugs
+    void refresh(projectId, seq, req.signal)
+    return bugCandidates(bugs, { statusScope: 'all', nowMs: now() })
+  }
+}
+
+/** onPick：drill = 状态口径切换；pick = 快照落缓存 + chip 构造单一事实源（1.4） */
+function onPickOf(
+  runtime: BugSourceRuntime,
+  snapshots: BugSnapshotCache,
+  name: string,
+): BugReferenceSource['onPick'] {
+  return (pick) => {
+    if (pick.action === 'drill') {
+      const scopeValue = pick.candidate.value
+      if (scopeValue !== undefined && scopeValue.startsWith('scope:')) {
+        const next = scopeValue.slice('scope:'.length)
+        if ((BUG_STATUS_SCOPES as readonly string[]).includes(next))
+          runtime.scope = next as BugStatusScope
+      }
+      return 'handled'
+    }
+    const bugId = pick.candidate.name
+    const summary = pick.candidate.label ?? bugId
+    snapshots.set(
+      bugId,
+      runtime.lastFetched.find((bug) => bug.bugId === bugId) ?? {
+        bugId,
+        summary,
+        bugDesc: '',
+        triggerDesc: '',
+        expected: '',
+        actual: '',
+        bugStatus: 'open',
+        reporter: '',
+        createdAt: '',
+        updatedAt: '',
+      },
+    )
+    return { insert: bugReferenceInsertOf({ bugId, summary }, name) }
+  }
+}
+
+async function listBugsAndSnapshot(
+  deps: BugSourceDeps,
+  snapshots: BugSnapshotCache,
+  projectId: string,
+  bugId: string,
+): Promise<string | undefined> {
+  const bugs = await deps.listBugs({ projectId })
+  const found = bugs.find((bug) => bug.bugId === bugId)
+  if (found === undefined) return undefined
+  snapshots.set(bugId, found)
+  return serializeBugCard(found)
+}
+
+/**
+ * serialize（快照优先、现查回退、末级回退 id+摘要最小块——永不抛错，规避官方
+ * 「serialize 失败阻断发送」语义在 bug 已 resolve、查询落空时的误伤）；末级命中即打
+ * 三段链取证（2d5434d1）。
+ */
+function serializerOf(
+  deps: BugSourceDeps,
+  snapshots: BugSnapshotCache,
+): BugReferenceSource['codec']['serialize'] {
+  return async (ref, _signal) => {
+    const bugId = bugIdOfRef(ref)
+    if (bugId === undefined) return ''
+    try {
+      // 快照优先（全量卡——bugDesc 真值在即视为全卡；undefined/空串均不冒充，bug 27ab222b）
+      const snapshotted = snapshots.get(bugId)
+      if (snapshotted !== undefined && snapshotted.bugDesc)
+        return serializeBugCard(snapshotted)
+      const tried = new Set<string>()
+      const projectId = deps.projectId('')
+      if (projectId !== undefined) {
+        tried.add(projectId)
+        const block = await listBugsAndSnapshot(
+          deps,
+          snapshots,
+          projectId,
+          bugId,
+        )
+        if (block !== undefined) return block
+      }
+      for (const candidateId of deps.projectIds?.() ?? []) {
+        if (tried.has(candidateId)) continue
+        tried.add(candidateId)
+        const block = await listBugsAndSnapshot(
+          deps,
+          snapshots,
+          candidateId,
+          bugId,
+        )
+        if (block !== undefined) return block
+      }
+      // 末级回退：id + 摘要最小块（摘要来自快照的 summary 或占位——bug 27ab222b）
+      // 诊断（2d5434d1 指纹裁决补落）：末级命中即打三段链取证——哪段断了一看便知
+      try {
+        console.warn('[dswf-bug] serialize minimal fallback', {
+          bugId,
+          hasSnapshot: snapshots.has(bugId),
+          anchoredProjectId: deps.projectId('') ?? null,
+          traversalProjectIds: deps.projectIds?.() ?? null,
+        })
+      } catch {
+        // 诊断面零风险
+      }
+      return minimalBugBlock(bugId, snapshots.get(bugId)?.summary)
+    } catch (error) {
+      // 诊断：现查链中途抛错（传输/信封）同样取证
+      try {
+        console.warn('[dswf-bug] serialize error fallback', {
+          bugId,
+          error: String(error),
+        })
+      } catch {
+        // 诊断面零风险
+      }
+      return minimalBugBlock(bugId, snapshots.get(bugId)?.summary)
+    }
+  }
+}
+
+/**
+ * Bug 引用 source 工厂（纯模型——RPC 取数经 deps.listBugs 注入递达）。
+ * candidates：quoted=true 空候选；projectId 缺席/listBugs 失败空候选 fail-soft；
+ * query 透传 search、状态口径映射 status 入参。
+ */
+export function createBugReferenceSource(
+  deps: BugSourceDeps,
+): BugReferenceSource {
+  const name = deps.name ?? 'bug'
+  const snapshots: BugSnapshotCache = new Map()
+  const runtime: BugSourceRuntime = {
+    scope: 'all',
+    fetchSeq: 0,
+    lastFetched: [],
+  }
+  /** 项目台账缓存（bug 2a284e9d——本地优先筛选底；warm/candidates 刷新填充） */
+  const ledger = new Map<string, readonly BugCardSource[]>()
+  const diag = createSlowRpcDiag(deps)
+  const refresh = refresherOf(deps, runtime, ledger, diag)
   return {
     trigger: '@',
     name,
     order: 30,
-    async candidates(session, req) {
-      if (req.quoted === true) return []
-      const projectId = deps.projectId(session.sessionId)
-      if (projectId === undefined) return []
-      const seq = ++fetchSeq
-      const cached = ledger.get(projectId)
-      if (cached !== undefined) {
-        // 本地优先（bug 2a284e9d）：缓存底即时过滤返回，RPC 降级后台刷新——主进程拥塞时筛选零等待
-        lastFetched = cached
-        void refreshLedger(projectId, seq, req.signal)
-        return bugCandidates(searchBugs(cached, req.query), {
-          statusScope: scope,
-          nowMs: now(),
-        })
-      }
-      // 零缓存回退（原语义）：现查等待 + 竞态守卫；带查询口径取数不整表入缓存（防漏行），
-      // 触发一次后台全量刷新把缓存填上——此后按键全部走本地优先
-      let bugs: readonly BugCardSource[]
-      const startMs = now()
-      try {
-        const query: BugListQuerySource = { projectId, ...scopeQuery() }
-        if (req.query !== '') query.search = req.query
-        bugs = await deps.listBugs(query)
-        diagSlow(startMs, query, projectId)
-      } catch {
-        return []
-      }
-      // 竞态守卫：已被更新的查询取代（或官方 signal 已弃置）= 本代结果作废——既不出候选
-      // 也不污染 lastFetched 快照底（bug 27ab222b：旧慢返回覆盖新结果致 pick 落最小卡）
-      if (seq !== fetchSeq || req.signal.aborted) return []
-      lastFetched = bugs
-      void refreshLedger(projectId, seq, req.signal)
-      return bugCandidates(bugs, { statusScope: 'all', nowMs: now() })
-    },
+    candidates: candidatesOf(deps, runtime, ledger, refresh, diag),
     header(_session, _req) {
       return BUG_STATUS_SCOPES.map((value) => ({
         label: BUG_SCOPE_LABELS[value],
         value: `scope:${value}`,
-        ...(value === scope ? { current: true } : {}),
+        ...(value === runtime.scope ? { current: true } : {}),
       }))
     },
-    onPick(pick) {
-      if (pick.action === 'drill') {
-        const scopeValue = pick.candidate.value
-        if (scopeValue !== undefined && scopeValue.startsWith('scope:')) {
-          const next = scopeValue.slice('scope:'.length)
-          if ((BUG_STATUS_SCOPES as readonly string[]).includes(next))
-            scope = next as BugStatusScope
-        }
-        return 'handled'
-      }
-      const bugId = pick.candidate.name
-      const summary = pick.candidate.label ?? bugId
-      // pick 时落快照：候选来自最近取数全卡优先，缺席落最小卡（现查回退可补全）
-      snapshots.set(
-        bugId,
-        lastFetched.find((bug) => bug.bugId === bugId) ?? {
-          bugId,
-          summary,
-          bugDesc: '',
-          triggerDesc: '',
-          expected: '',
-          actual: '',
-          bugStatus: 'open',
-          reporter: '',
-          createdAt: '',
-          updatedAt: '',
-        },
-      )
-      // chip 构造单一事实源（1.4——快速路径按钮与 @ pick 同径产出）
-      return { insert: bugReferenceInsertOf({ bugId, summary }, name) }
-    },
+    onPick: onPickOf(runtime, snapshots, name),
     bugStatusScope() {
-      return scope
+      return runtime.scope
     },
     setBugStatusScope(next) {
-      scope = next
+      runtime.scope = next
     },
     cacheBugSnapshot(card) {
       // Root cause: 按钮径直插 ReferenceInsert 不经 onPick，快照恒空致 serialize 落占位块——外部插入面以同一缓存补齐。
@@ -545,64 +669,7 @@ export function createBugReferenceSource(
           bugId,
         )
       },
-      async serialize(ref, _signal) {
-        const bugId = bugIdOfRef(ref)
-        if (bugId === undefined) return ''
-        try {
-          // 快照优先（全量卡——bugDesc 真值在即视为全卡；undefined/空串均不冒充，bug 27ab222b）
-          const snapshotted = snapshots.get(bugId)
-          if (snapshotted !== undefined && snapshotted.bugDesc)
-            return serializeBugCard(snapshotted)
-          // 现查回退一：锚定径（serialize 无会话位，锚定走 '' 的唯一项目兜底）
-          const tried = new Set<string>()
-          const projectId = deps.projectId('')
-          if (projectId !== undefined) {
-            tried.add(projectId)
-            const bugs = await deps.listBugs({ projectId })
-            const found = bugs.find((bug) => bug.bugId === bugId)
-            if (found !== undefined) {
-              snapshots.set(bugId, found)
-              return serializeBugCard(found)
-            }
-          }
-          // 现查回退二：跨项目有界遍历（时序/跨项目洞——锚定落空或未命中时按注册项目
-          // 缓存逐项目查，首命中即全卡；缺席 = 不遍历）
-          for (const candidateId of deps.projectIds?.() ?? []) {
-            if (tried.has(candidateId)) continue
-            tried.add(candidateId)
-            const bugs = await deps.listBugs({ projectId: candidateId })
-            const found = bugs.find((bug) => bug.bugId === bugId)
-            if (found !== undefined) {
-              snapshots.set(bugId, found)
-              return serializeBugCard(found)
-            }
-          }
-          // 末级回退：id + 摘要最小块（摘要来自快照的 summary 或占位——bug 27ab222b）
-          // 诊断（2d5434d1 指纹裁决补落）：末级命中即打三段链取证——哪段断了一看便知
-          try {
-            console.warn('[dswf-bug] serialize minimal fallback', {
-              bugId,
-              hasSnapshot: snapshots.has(bugId),
-              anchoredProjectId: deps.projectId('') ?? null,
-              traversalProjectIds: deps.projectIds?.() ?? null,
-            })
-          } catch {
-            // 诊断面零风险
-          }
-          return minimalBugBlock(bugId, snapshots.get(bugId)?.summary)
-        } catch (error) {
-          // 诊断：现查链中途抛错（传输/信封）同样取证
-          try {
-            console.warn('[dswf-bug] serialize error fallback', {
-              bugId,
-              error: String(error),
-            })
-          } catch {
-            // 诊断面零风险
-          }
-          return minimalBugBlock(bugId, snapshots.get(bugId)?.summary)
-        }
-      },
+      serialize: serializerOf(deps, snapshots),
     },
   }
 }
@@ -630,19 +697,15 @@ interface OccurrenceSpan {
 }
 
 function occurrenceSpansOf(
-  occurrences: readonly unknown[] | undefined,
+  occurrences: readonly DraftReference[] | undefined,
 ): readonly OccurrenceSpan[] {
   if (occurrences === undefined) return []
   const spans: OccurrenceSpan[] = []
   for (const item of occurrences) {
-    if (typeof item !== 'object' || item === null) continue
-    const record = item as Record<string, unknown>
-    if (
-      typeof record['offset'] !== 'number' ||
-      typeof record['length'] !== 'number'
-    )
+    if (!item || typeof item !== 'object') continue
+    if (typeof item.offset !== 'number' || typeof item.length !== 'number')
       continue
-    spans.push({ offset: record['offset'], length: record['length'] })
+    spans.push({ offset: item.offset, length: item.length })
   }
   return spans
 }
@@ -655,7 +718,7 @@ function occurrenceSpansOf(
  */
 export function pendingBugChipRestores(state: {
   readonly draft: string
-  readonly occurrences?: readonly unknown[]
+  readonly occurrences?: readonly DraftReference[]
 }): readonly BugChipRestoreSpan[] {
   const covered = occurrenceSpansOf(state.occurrences)
   const spans: BugChipRestoreSpan[] = []
