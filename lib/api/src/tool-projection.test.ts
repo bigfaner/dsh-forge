@@ -1,6 +1,7 @@
 // tool-projection 单测（集中化锚定——用例集合承接自 plugin-forge in-flight
 // 红测试 + expert-squad tools/compose 既有行为等价锚定）。
 import { describe, expect, it } from 'vitest'
+import type { ToolsService } from '@deepseek-ai/dsh-tools'
 import {
   createUnionToolNamesProbe,
   globalToolNamesOfToolsFace,
@@ -38,14 +39,14 @@ const officialMacView = [
   { name: 'web_search' },
 ]
 
-/** ScopedLayers 双层 tools 面：无参 = global 单层；携 scope key = 该 preset 装配面视图 */
+/** ScopedLayers 双层 tools 面（官方 ToolsService 型替身——无参 = global 单层；携 scope key = 该 preset 装配面视图） */
 function toolsFaceOf(scopeViews: Map<object, readonly { name: string }[]>) {
   return {
     schemas: (scope?: object) =>
       scope === undefined
         ? globalExpertOnly.map((name) => ({ name }))
         : [...(scopeViews.get(scope) ?? [])],
-  }
+  } as ToolsService
 }
 
 describe('SHELL_TOOL_CANDIDATES / platformShellToolName / probeIsSubdomain', () => {
@@ -63,7 +64,7 @@ describe('SHELL_TOOL_CANDIDATES / platformShellToolName / probeIsSubdomain', () 
   })
 })
 
-describe('globalToolNamesOfToolsFace——unknown 面形状校验读取', () => {
+describe('globalToolNamesOfToolsFace——官方 ToolsService 投影读取', () => {
   it('正常面逐 schema 取 name；携 scope = scope 视图', () => {
     const views = new Map<object, readonly { name: string }[]>([
       [{}, [{ name: 'read' }]],
@@ -72,23 +73,16 @@ describe('globalToolNamesOfToolsFace——unknown 面形状校验读取', () => 
     expect(globalToolNamesOfToolsFace(face)).toEqual(globalExpertOnly)
   })
 
-  it('形状漂移/抛错/缺席 = undefined', () => {
-    expect(globalToolNamesOfToolsFace({})).toBeUndefined()
-    expect(
-      globalToolNamesOfToolsFace({ schemas: () => ({ nope: 1 }) }),
-    ).toBeUndefined()
-    expect(
-      globalToolNamesOfToolsFace({ schemas: () => [{ noName: 1 }] }),
-    ).toBeUndefined()
-    expect(
-      globalToolNamesOfToolsFace({
-        schemas: () => {
-          throw new Error('registry unavailable')
-        },
-      }),
-    ).toBeUndefined()
+  it('tools 缺席 = undefined；schemas() 运行期抛错 = undefined（调用方回落不裁剪）', () => {
     expect(globalToolNamesOfToolsFace(undefined)).toBeUndefined()
-    expect(globalToolNamesOfToolsFace('garbage')).toBeUndefined()
+    const throwingFace: Pick<ToolsService, 'schemas'> = {
+      schemas: () => {
+        throw new Error('registry unavailable')
+      },
+    }
+    expect(
+      globalToolNamesOfToolsFace(throwingFace as ToolsService),
+    ).toBeUndefined()
   })
 })
 

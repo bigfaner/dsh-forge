@@ -8,6 +8,7 @@
 // deriveWorkerToolFilter / essentials 断言 / resolveToolAllow 排除集语义不入本模块。
 import type { AgentPresetRegistry } from '@deepseek-ai/dsh-agent-preset-registry'
 import type { ScopeKey } from '@deepseek-ai/dsh-scope'
+import type { ToolsService } from '@deepseek-ai/dsh-tools'
 
 /**
  * shell 工具名候选（跨平台同族：win32 注册 pwsh，其余平台注册 bash——dsh-tool-pwsh /
@@ -38,7 +39,7 @@ export function probeIsSubdomain(registered: readonly string[]): boolean {
 
 /**
  * 工具目录读取函数子面（ToolRuntime.schemas(scope?)——缺 scope = global 单层视图，携
- * preset scope key = 该 preset 装配面视图；unknown 形状校验由 globalToolNamesOfToolsFace 承担）。
+ * preset scope key = 该 preset 装配面视图）。
  */
 export type ToolsSchemasReader = (
   scope?: ScopeKey,
@@ -60,36 +61,20 @@ export type PresetScopeLease = Awaited<
 >
 
 /**
- * 官方 tools 面 unknown 形状校验读取（两包各一份副本的合并单源）：结构化读
- * `tools.schemas(scope?)` 逐 schema 取 name（两包既有
- * ToolsSchemasReader 同法）。任一环缺席/形状不符/调用抛错 = undefined（调用方回落
- * 不裁剪或 parent 探针）。
+ * 官方 tools 面投影读取（两包各一份副本的合并单源）：读 `tools.schemas(scope?)`
+ * 逐 schema 取 name（官方 ToolsService 公开投影面——无参 = 全局视图）。tools 缺席
+ * 或 schemas() 运行期抛错 = undefined（调用方回落不裁剪或 parent 探针）。
  */
 export function globalToolNamesOfToolsFace(
-  tools: unknown,
+  tools: ToolsService | undefined,
   scope?: ScopeKey,
 ): readonly string[] | undefined {
-  if (typeof tools !== 'object' || tools === null) return undefined
-  const schemas = (tools as { schemas?: unknown }).schemas
-  if (typeof schemas !== 'function') return undefined
-  let projected: unknown
+  if (tools === undefined) return undefined
   try {
-    projected = (schemas as (this: unknown, scope?: ScopeKey) => unknown).call(
-      tools,
-      scope,
-    )
+    return tools.schemas(scope).map((schema) => schema.name)
   } catch {
     return undefined
   }
-  if (!Array.isArray(projected)) return undefined
-  const names: string[] = []
-  for (const schema of projected) {
-    if (typeof schema !== 'object' || schema === null) return undefined
-    const name = (schema as { name?: unknown }).name
-    if (typeof name !== 'string') return undefined
-    names.push(name)
-  }
-  return names
 }
 
 /** 目录条目（name+description 投影——并集去重单元；source = 条目级来源标注，bug
