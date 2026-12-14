@@ -86,6 +86,11 @@ const serviceDeps = {
     create: async (): Promise<never> => {
       throw new Error('stubRegistry：registry 行为无关用例不应触达 create')
     },
+    resolveByPath: async (): Promise<never> => {
+      throw new Error(
+        'stubRegistry：registry 行为无关用例不应触达 resolveByPath',
+      )
+    },
   },
   gitWorktree: {
     getExtensionPoints: () => ({
@@ -793,7 +798,10 @@ describe('文件监听注册表', () => {
       now: () => now,
     })
     expect(first.calls()).toBe(1)
-    fake.handles[0].error(new Error('EBIFI: network drive gone'))
+    const firstHandle = fake.handles.at(0)
+    if (firstHandle === undefined)
+      throw new Error('expected first watch handle')
+    firstHandle.error(new Error('EBIFI: network drive gone'))
     expect(fake.handles.every((h) => h.closed)).toBe(true)
     const second = makeExecutor(entries)
     await readWorktreeList('C:/repo', {
@@ -868,7 +876,10 @@ describe('文件监听注册表', () => {
     releaseExists()
     await flush()
     expect(fake.handles).toHaveLength(1) // 中止后不往旧 entry 补挂句柄
-    expect(fake.handles[0].closed).toBe(true) // 已挂句柄已关闭——零泄漏
+    const firstHandle = fake.handles.at(0)
+    if (firstHandle === undefined)
+      throw new Error('expected first watch handle')
+    expect(firstHandle.closed).toBe(true) // 已挂句柄已关闭——零泄漏
     expect(rewatch.targets.length).toBeGreaterThan(0) // 新 entry 正常挂接
     closeAllWorktreeListWatchers()
   })

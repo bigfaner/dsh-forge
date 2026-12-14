@@ -29,7 +29,29 @@ import type {
   WorktreeListRequest,
   WorktreeSealRequest,
 } from '@dsh-forge/lib-api/dto/worktree'
-import type { SessionHandle } from '@deepseek-ai/dsh-session-persistence'
+import type {
+  SessionAccess,
+  SessionHandle,
+} from '@deepseek-ai/dsh-session-persistence'
+import type {
+  SessionPromptRequest,
+  SessionRequestId,
+} from '@deepseek-ai/dsh-api-session-controller'
+import type { Workspace, WorkspaceId } from '@deepseek-ai/dsh-workspace'
+import {
+  SESSION_FORMAT_VERSION,
+  Session,
+  SessionId,
+  SessionLogOffset,
+  SessionSeq,
+  type SessionEvent,
+  type SessionEventInput,
+  type SessionEventMap,
+  type SessionEventType,
+  type SessionHeader,
+  type SurfaceEventType,
+  type SurfaceIntent,
+} from '@deepseek-ai/dsh-session'
 import { SessionSealedError } from './seal-guard.js'
 import {
   createWorktreeRpcService,
@@ -37,6 +59,7 @@ import {
   type LiveSessionFace,
   type SessionControllerFace,
   type SessionPersistenceFace,
+  type WorkspaceRegistryFace,
 } from './service.js'
 import { defaultEnsureDirAcl } from './git-client.js'
 import { interceptSessionSends } from './send-guard.js'
@@ -75,44 +98,78 @@ const fakeExt = {
   }),
 }
 
-/** 留痕事件行夹具形状（官方 SessionEvent 结构子集——type 侧含测试私有的 attach 行） */
-interface FixtureEventRow {
-  readonly type: string
-  readonly seq: number
-  readonly data:
-    | { worktreePath: string; branch: string }
-    | { worktreeName: string; branch: string }
-}
-
-/** 挂靠事件构造（跨 describe 共享——留痕/孤儿测试区共用） */
-const attachEvent = (path: string): readonly FixtureEventRow[] => [
-  {
-    type: 'forge/worktree-attach',
-    seq: 0,
-    data: { worktreePath: path, branch: 'feat/a' },
-  },
+const staleEvent = (_path: string): readonly SessionEvent[] => [
+  { type: 'turn/start', seq: SessionSeq(0), time: 0, data: { turn: 0 } },
 ]
+
 /** 树 A 路径（跨 describe 共享常量——留痕/孤儿测试区共用） */
 const WT_A = 'C:/repo/.forge/worktrees/wt-a'
+
+const fakeHeader = (
+  id: string,
+  cwd?: string,
+  parentSession?: string,
+  agentPreset?: string,
+): SessionHeader => ({
+  version: SESSION_FORMAT_VERSION,
+  id: SessionId(id),
+  createdAt: 0,
+  isSeeded: false,
+  ...(cwd === undefined ? {} : { cwd }),
+  ...(parentSession === undefined
+    ? {}
+    : { parentSession: SessionId(parentSession) }),
+  ...(agentPreset === undefined ? {} : { agentPreset }),
+})
+
+const fakeWorkspace = (
+  path: string,
+  title: string,
+  sessions: readonly string[],
+  face: Pick<Workspace, 'attachSession' | 'setTitle'>,
+): Workspace => ({
+  id: `ws-${path}` as WorkspaceId,
+  path,
+  title,
+  createdAt: '',
+  updatedAt: '',
+  sessionIds: sessions.map((sessionId) => SessionId(sessionId)),
+  attachSession: face.attachSession,
+  insertSessionBefore: async () => {},
+  detachSession: async () => {},
+  status: async () => 'ok',
+  setTitle: face.setTitle,
+})
 
 /** 会话持久化桩：events 表驱动（sessionId → 尾部事件集）；append 捕获写面；headers 表驱动
  *  （sessionId → SessionHeader 消费切片：cwd + parentSession 选填）；opts.countOpens = open
  *  调用计数器（G7② 性能钉：非 git 判读零日志读）。 */
 function fakePersistence(
-  events: Record<string, readonly FixtureEventRow[]>,
+  events: Record<string, readonly SessionEvent[]>,
   headers: Record<
     string,
     { cwd: string; agentPreset?: string; parentSession?: string }
   > = {},
   countOpens?: { value: number },
 ) {
-  const appended: Array<{ id: string; events: readonly FixtureEventRow[] }> = []
+  const appended: Array<{ id: string; events: readonly SessionEvent[] }> = []
   const closedFor: Record<string, boolean> = {}
-  const makeHandle = (id: string, access: 'read' | 'write') =>
-    ({
-      header: headers[id],
-      read: async () => ({ events: events[id] ?? [] }),
-      append: async (batch: readonly FixtureEventRow[]) => {
+  const makeHandle = (id: string, access: SessionAccess): SessionHandle => {
+    const handle: SessionHandle = {
+      id: SessionId(id),
+      header: fakeHeader(
+        id,
+        headers[id]?.cwd,
+        headers[id]?.parentSession,
+        headers[id]?.agentPreset,
+      ),
+      inheritedEventCount: SessionLogOffset(0),
+      access,
+      read: async () => ({
+        eventState: 'shared-frozen',
+        events: events[id] ?? [],
+      }),
+      append: async (batch) => {
         if (access !== 'write') throw new Error('read-only handle')
         appended.push({ id, events: batch })
       },
@@ -120,15 +177,30 @@ function fakePersistence(
       close: async () => {
         closedFor[`${id}:${access}`] = true
       },
-    }) as SessionHandle
+      [Symbol.asyncDispose]: async () => {
+        await handle.close()
+      },
+    }
+    return handle
+  }
   const persistence: SessionPersistenceFace = {
     open: async (id, access) => {
       if (countOpens !== undefined) countOpens.value += 1
-      return makeHandle(String(id), access)
+      return makeHandle(id, access)
     },
   }
   return { persistence, appended, closedFor, events }
 }
+
+/** prompt 请求桩（官方 SessionPromptRequest 必填面——requestId/sessionId/mode/content） */
+const promptRequestOf = (sessionId: string): SessionPromptRequest => ({
+  requestId: `req-${sessionId}` as SessionRequestId,
+  sessionId: SessionId(sessionId),
+  mode: 'queue',
+  content: [],
+})
+
+const signalOf = (): AbortSignal => new AbortController().signal
 
 function fakeController() {
   type PromptRequest = Parameters<SessionControllerFace['prompt']>[0]
@@ -141,6 +213,7 @@ function fakeController() {
       promptSignals.push(signal)
       return { accepted: true }
     },
+    updateQueue: async () => ({ accepted: true }),
   }
   return { controller, prompts, promptSignals }
 }
@@ -162,28 +235,26 @@ function fakeWorkspaceRegistry(
   const entityFor = (
     path: string,
     ws: { id: string; title?: string; sessions: string[] },
-  ) => ({
-    id: ws.id,
-    title: ws.title ?? '',
-    sessionIds: ws.sessions,
-    attachSession: async (sessionId: string) => {
-      if (attachError !== undefined) throw attachError
-      ws.sessions.push(sessionId)
-      attached.push({ path, sessionId })
-    },
-    setTitle: async (next: string) => {
-      ws.title = next
-      titled.push({ path, title: next })
-    },
-  })
-  const registry = {
-    resolveByPath: async (path: string) => {
+  ): Workspace =>
+    fakeWorkspace(path, ws.title ?? '', ws.sessions, {
+      attachSession: async (sessionId) => {
+        if (attachError !== undefined) throw attachError
+        ws.sessions.push(sessionId)
+        attached.push({ path, sessionId })
+      },
+      setTitle: async (next) => {
+        ws.title = next
+        titled.push({ path, title: next })
+      },
+    })
+  const registry: WorkspaceRegistryFace = {
+    resolveByPath: async (path) => {
       const title = titles[path]
       const ws = workspaces.get(path)
       if (title === undefined && ws === undefined) return undefined
       return entityFor(path, ws ?? { id: `ws-${path}`, title, sessions: [] })
     },
-    create: async (path: string, title?: string) => {
+    create: async (path, title) => {
       created.push({ path, title })
       const existing = workspaces.get(path)
       if (existing !== undefined) return entityFor(path, existing) // 复用不改 title（官方语义）
@@ -195,8 +266,11 @@ function fakeWorkspaceRegistry(
   return { registry, created, attached, titled }
 }
 
-/** registry 行为无关用例的 deps 形满足（resolveByPath 缺席 = 解析 miss fail-soft 面） */
-const stubRegistry = {
+/** registry 行为无关用例的 deps 形满足（resolveByPath/create 缺席 = 双面拒收 fail-soft 面） */
+const stubRegistry: WorkspaceRegistryFace = {
+  resolveByPath: async (): Promise<never> => {
+    throw new Error('stubRegistry：registry 行为无关用例不应触达 resolveByPath')
+  },
   create: async (): Promise<never> => {
     throw new Error('stubRegistry：registry 行为无关用例不应触达 create')
   },
@@ -306,17 +380,16 @@ describe('createWorktreeRpcService（child 侧服务本体——透传插件域�
 
   it('bug 63180253：heal 跳过盘上缺席陈旧行（present=false）——零 resolveByPath 空转（ENOENT 噪音根治）', async () => {
     const resolvedPaths: string[] = []
-    const registry = {
-      resolveByPath: async (path: string) => {
+    const registry: WorkspaceRegistryFace = {
+      resolveByPath: async (path) => {
         resolvedPaths.push(path)
         return undefined
       },
-      create: async (_path: string, _title?: string) => ({
-        id: 'ws-bare',
-        title: '',
-        sessionIds: [],
-        attachSession: async () => {},
-      }),
+      create: async (_path, _title) =>
+        fakeWorkspace('C:/repo', '', [], {
+          attachSession: async () => {},
+          setTitle: async () => {},
+        }),
     }
     const service = createWorktreeRpcService({
       gitWorktree: fakeExt,
@@ -349,7 +422,7 @@ describe('createWorktreeRpcService（child 侧服务本体——透传插件域�
     })
     // 官方 create（桌面直通/移动端 proxy 中继）attachSession 挂账后的世界
     const ws = await registry.create(WT_A, 'wt-a')
-    await ws.attachSession('s-official')
+    await ws.attachSession(SessionId('s-official'))
     expect(created).toEqual([{ path: WT_A, title: 'wt-a' }])
     const result = await service.checks({ projectRoot: 'C:/repo', path: WT_A })
     expect(result.attachedSessions).toBe(1)
@@ -447,7 +520,7 @@ describe('createWorktreeRpcService（child 侧服务本体——透传插件域�
     const opens = { value: 0 }
     const diagLines: string[] = []
     const { persistence } = fakePersistence(
-      { s1: attachEvent(WT_A) },
+      { s1: staleEvent(WT_A) },
       { s1: { cwd: 'C:/foreign/x' } },
       opens,
     )
@@ -492,7 +565,7 @@ describe('createWorktreeRpcService（child 侧服务本体——透传插件域�
       workspaceRegistry: stubRegistry,
       gitWorktree: fakeExt,
       sessionPersistence: fakePersistence(
-        { s1: attachEvent('C:/elsewhere') }, // 陈旧预铸事件指向他树
+        { s1: staleEvent('C:/elsewhere') }, // 陈旧预铸事件指向他树
         { s1: { cwd: WT_A } }, // header.cwd 才是绑定事实
       ).persistence,
       listWorktreeEntries: async () => [{ path: WT_A, branch: 'feat/a' }],
@@ -616,7 +689,8 @@ describe('createWorktreeRpcService（child 侧服务本体——透传插件域�
 describe('forge/worktree-bind 留痕（session/created 监听 append + 惰性补写 + fail-soft 诊断）', () => {
   const WT_A = 'C:/repo/.forge/worktrees/wt-a'
 
-  /** 留痕装配桩：session/created 处理器捕获 + 活会话表驱动（append 面 = Session.append 切片） */
+  /** 留痕装配桩：session/created 处理器捕获 + 活会话表驱动（append 面 = 官方 Session.append
+   *  真实委托——Session.create detached 桩会话承担信封构造，捕获经 appended 账面） */
   function bindRig(input: {
     headers?: Record<string, { cwd: string }>
     append?: (
@@ -628,6 +702,35 @@ describe('forge/worktree-bind 留痕（session/created 监听 append + 惰性补
     type AppendCallData = Parameters<LiveSessionFace['append']>[1] | string
     const appended: Array<{ type: AppendCallType; data: AppendCallData }> = []
     const live = new Map<string, LiveSessionFace | undefined>()
+    const delegate = Session.create(
+      SessionId('bind-rig-delegate'),
+      [],
+      fakeHeader('bind-rig-delegate'),
+    )
+    function rigAppend(
+      inputs: readonly SessionEventInput[],
+    ): readonly SessionEvent[]
+    function rigAppend<K extends SessionEventType>(
+      type: K,
+      data: SessionEventMap[K],
+      ...opts: K extends SurfaceEventType ? [SurfaceIntent<K>] : []
+    ): SessionEvent<K>
+    function rigAppend(
+      inputsOrType: readonly SessionEventInput[] | SessionEventType,
+      data?: SessionEventMap[SessionEventType],
+      ...opts: readonly SurfaceIntent[]
+    ): readonly SessionEvent[] | SessionEvent {
+      if (typeof inputsOrType !== 'string') {
+        for (const input of inputsOrType)
+          appended.push({ type: input[0], data: input[1] })
+        return delegate.append(inputsOrType)
+      }
+      if (data === undefined) throw new Error('rigAppend: data 必填')
+      if (input.append !== undefined) input.append(inputsOrType, data)
+      else appended.push({ type: inputsOrType, data })
+      if (opts.length > 0) throw new Error('rigAppend: surface 事件不在桩内')
+      return delegate.append(inputsOrType, data)
+    }
     let createdHandler: ((sessionId: string) => void) | undefined
     const service = createWorktreeRpcService({
       workspaceRegistry: stubRegistry,
@@ -648,11 +751,8 @@ describe('forge/worktree-bind 留痕（session/created 监听 append + 惰性补
     })
     const putLive = (id: string, headerCwd: string | undefined) => {
       live.set(id, {
-        ...(headerCwd === undefined ? {} : { header: { cwd: headerCwd } }),
-        append: (type, data) => {
-          if (input.append === undefined) appended.push({ type, data })
-          else input.append(type, data)
-        },
+        header: fakeHeader(id, headerCwd),
+        append: rigAppend,
       })
     }
     const fireCreated = async (id: string): Promise<void> => {
@@ -739,22 +839,22 @@ describe('interceptSessionSends（发送拦截——「不可发送」硬保证�
       sealed: true,
       binding: { worktreePath: 'x', branch: 'b' },
     }))
-    await expect(controller.prompt({ sessionId: 's1' })).rejects.toThrow(
-      SessionSealedError,
-    )
+    await expect(
+      controller.prompt(promptRequestOf('s1'), signalOf()),
+    ).rejects.toThrow(SessionSealedError)
     expect(prompts).toHaveLength(0)
   })
 
-  it('未封存会话放行；判读失败 fail-open 放行；无 sessionId 请求直通', async () => {
+  it('未封存会话放行；判读失败 fail-open 放行', async () => {
     const live = fakeController()
     interceptSessionSends(live.controller, async () => ({
       isGit: true,
       sealed: false,
       binding: null,
     }))
-    await expect(live.controller.prompt({ sessionId: 's1' })).resolves.toEqual({
-      accepted: true,
-    })
+    await expect(
+      live.controller.prompt(promptRequestOf('s1'), signalOf()),
+    ).resolves.toEqual({ accepted: true })
     expect(live.prompts).toHaveLength(1)
 
     const broken = fakeController()
@@ -762,18 +862,8 @@ describe('interceptSessionSends（发送拦截——「不可发送」硬保证�
       throw new Error('seal read failed')
     })
     await expect(
-      broken.controller.prompt({ sessionId: 's1' }),
+      broken.controller.prompt(promptRequestOf('s1'), signalOf()),
     ).resolves.toEqual({ accepted: true })
-
-    const bare = fakeController()
-    interceptSessionSends(bare.controller, async () => ({
-      isGit: true,
-      sealed: true,
-      binding: null,
-    }))
-    await expect(bare.controller.prompt({})).resolves.toEqual({
-      accepted: true,
-    })
   })
 
   it('补撤销面：dispose 后恢复原方法（封存不再拦截）', async () => {
@@ -784,9 +874,9 @@ describe('interceptSessionSends（发送拦截——「不可发送」硬保证�
       binding: null,
     }))
     dispose()
-    await expect(controller.prompt({ sessionId: 's1' })).resolves.toEqual({
-      accepted: true,
-    })
+    await expect(
+      controller.prompt(promptRequestOf('s1'), signalOf()),
+    ).resolves.toEqual({ accepted: true })
     expect(prompts).toHaveLength(1)
   })
 })
@@ -795,7 +885,7 @@ describe('interceptSessionSends（发送拦截——「不可发送」硬保证�
 it('G7② seal 判序反转：request.cwd 命中非 git 能力缓存 → 零会话日志读', async () => {
   const opens = { value: 0 }
   const { persistence } = fakePersistence(
-    { s1: attachEvent(WT_A) },
+    { s1: staleEvent(WT_A) },
     { s1: { cwd: 'C:/foreign/x' } },
     opens,
   )
@@ -1074,7 +1164,8 @@ describe('worktree create 前移官方 workspace 幂等创建 + WorktreeEntryDto
         gitWorktree: fakeExt,
         createWorktreeOp: createRowOf(wt),
         workspaceRegistry: {
-          create: async () => {
+          resolveByPath: async () => undefined,
+          create: async (): Promise<never> => {
             throw new Error('registry boom')
           },
         },
@@ -1149,7 +1240,9 @@ describe('worktree ensureWorkspace 点选懒物化（bug 9d2b7e6a）', () => {
 
   it('在场树 → registry.create(path, worktreeName) 幂等物化并返回 workspaceId', async () => {
     await withTempWs(async (_ws, wt) => {
-      const { registry, created } = fakeWorkspaceRegistry({ [wt]: 'dsh-forge' })
+      const { registry, created } = fakeWorkspaceRegistry(undefined, {
+        [wt]: 'dsh-forge',
+      })
       const service = createWorktreeRpcService({
         gitWorktree: fakeExt,
         workspaceRegistry: registry,
@@ -1171,7 +1264,7 @@ describe('worktree ensureWorkspace 点选懒物化（bug 9d2b7e6a）', () => {
 
   it('盘上缺席树 → 不物化（防幽灵 workspace 记录）——workspaceId undefined', async () => {
     await withTempWs(async (ws) => {
-      const { registry, created } = fakeWorkspaceRegistry({
+      const { registry, created } = fakeWorkspaceRegistry(undefined, {
         'C:/repo': 'dsh-forge',
       })
       const service = createWorktreeRpcService({
@@ -1203,7 +1296,8 @@ describe('worktree ensureWorkspace 点选懒物化（bug 9d2b7e6a）', () => {
       const failing = createWorktreeRpcService({
         gitWorktree: fakeExt,
         workspaceRegistry: {
-          create: async () => {
+          resolveByPath: async () => undefined,
+          create: async (): Promise<never> => {
             throw new Error('registry boom')
           },
         },
@@ -1229,8 +1323,11 @@ describe('吞没点分级补点（diag-milestone-coverage）', () => {
       ],
       pathPresent: () => true,
       workspaceRegistry: {
-        resolveByPath: async () => {
+        resolveByPath: async (): Promise<never> => {
           throw new Error('resolve boom')
+        },
+        create: async (): Promise<never> => {
+          throw new Error('registry boom')
         },
       },
       debugDiag: (m) => debugs.push(m),
@@ -1252,8 +1349,11 @@ describe('吞没点分级补点（diag-milestone-coverage）', () => {
       ],
       pathPresent: () => true,
       workspaceRegistry: {
-        resolveByPath: async () => {
+        resolveByPath: async (): Promise<never> => {
           throw new Error('resolve boom')
+        },
+        create: async (): Promise<never> => {
+          throw new Error('registry boom')
         },
       },
     })
@@ -1270,9 +1370,9 @@ describe('吞没点分级补点（diag-milestone-coverage）', () => {
       workspaceRegistry: stubRegistry,
       gitWorktree: fakeExt,
       sessionPersistence: {
-        open: (async () => {
+        open: async () => {
           throw new Error('bind read boom')
-        }) as never,
+        },
       },
       warn: (m) => warns.push(m),
     })
@@ -1879,7 +1979,9 @@ describe('清单监听生产接线与诊断缝', () => {
     expect(debugs.join('\n')).toContain('worktree-list-cache-hit')
     // 检出其它分支（HEAD 变化）→ 监听事件 → 失效
     git(['checkout', '-b', 'feat/watched'])
-    watched[0].onChange('HEAD')
+    const firstWatch = watched.at(0)
+    if (firstWatch === undefined) throw new Error('expected first watch handle')
+    firstWatch.onChange('HEAD')
     const third = await service.list({ projectRoot: root })
     expect(vi.mocked(listWorktrees).mock.calls.length).toBe(callsAfterFirst + 1) // 失效后重新执行 git
     expect(third.entries.map((e) => e.branch)).toContain('feat/watched') // 返回新分支
@@ -1907,7 +2009,9 @@ describe('清单监听生产接线与诊断缝', () => {
       })
       await service.list({ projectRoot: root })
       await settle()
-      errors[0](new Error('watch boom')) // 监听运行中出错 → 退回不缓存
+      const onError = errors.at(0)
+      if (onError === undefined) throw new Error('expected watch error handler')
+      onError(new Error('watch boom')) // 监听运行中出错 → 退回不缓存
       await settle()
       expect(warns.join('\n')).toContain('worktree-list-watch-fallback') // info 级经 warn 缝
       const callsBefore = vi.mocked(listWorktrees).mock.calls.length

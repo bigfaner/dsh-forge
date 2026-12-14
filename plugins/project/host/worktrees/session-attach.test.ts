@@ -12,12 +12,12 @@ import { Context, type Plugin } from '@deepseek-ai/cordis'
 import * as jsonlPersistenceModule from '@deepseek-ai/dsh-session-persistence-jsonl'
 import {
   KNOWN_SESSION_EVENT_TYPES,
+  SessionId,
+  SessionSeq,
+  type SessionEvent,
   SessionStore,
 } from '@deepseek-ai/dsh-session'
-import type {
-  SessionEvent,
-  SessionHandle,
-} from '@deepseek-ai/dsh-session-persistence'
+import type { SessionHandle } from '@deepseek-ai/dsh-session-persistence'
 import {
   WORKTREE_BIND_EVENT_TYPE,
   appendWorktreeBind,
@@ -58,8 +58,6 @@ beforeAll(async () => {
 })
 
 afterAll(async () => {
-  await ctx.shutdown?.()
-  ctx.destroy?.()
   rmSync(root, { recursive: true, force: true })
 })
 
@@ -87,7 +85,12 @@ async function appendBind(
   const events = (await handle.read()).events
   const nextSeq = events.length > 0 ? events[events.length - 1]!.seq + 1 : 0
   await handle.append([
-    { type: WORKTREE_BIND_EVENT_TYPE, seq: nextSeq, time: Date.now(), data },
+    {
+      type: WORKTREE_BIND_EVENT_TYPE,
+      seq: SessionSeq(nextSeq),
+      time: Date.now(),
+      data,
+    },
   ])
   await handle.flush()
 }
@@ -151,7 +154,7 @@ describe('词表运行期注册（ignorable 分类的官方机制——#35 先�
 describe('appendWorktreeBind（Session.append 进程内直调——官方活会话面）', () => {
   it('真实官方 Session 上 append 成功：事件入日志、数据快照保真、非模型面', () => {
     const session = store.create(
-      `bind-live-${Math.random().toString(36).slice(2, 8)}`,
+      SessionId(`bind-live-${Math.random().toString(36).slice(2, 8)}`),
     )
     appendWorktreeBind(session, BINDING)
     const events = session.snapshotEvents()
@@ -200,7 +203,7 @@ describe('留痕事件落盘格式（真实 JSONL——词表注册后读路径�
   it('会话恢复路径安全跳过：SessionStore seed 含留痕事件可恢复且事件保留', async () => {
     const id = await seedWithBind('restore', BINDING)
     const stored = await readAll(id)
-    const restored = store.create(`${id}-child`, {
+    const restored = store.create(SessionId(`${id}-child`), {
       seed: structuredClone([...stored]),
     })
     const snapshot = restored.snapshotEvents()

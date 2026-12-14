@@ -28,6 +28,28 @@ export interface WorktreeIdentityOverrides {
   getWorktreeDir(projectRoot: string): string
 }
 
+export type WorktreeIdentityRegistration =
+  | WorktreeIdentityOverrides
+  | {
+      resolveProject?:
+        | WorktreeIdentityOverrides['resolveProject']
+        | string
+        | number
+        | boolean
+        | null
+      getWorktreeDir?:
+        | WorktreeIdentityOverrides['getWorktreeDir']
+        | string
+        | number
+        | boolean
+        | null
+    }
+  | string
+  | number
+  | boolean
+  | null
+  | undefined
+
 /** 默认 provider · 归属解析器：恒返回 null（独立 worktree 模式，无归并） */
 export const defaultResolveProject = async (
   _cwd: string,
@@ -80,10 +102,10 @@ export function createDefaultExtensionPoints(
  * 防写仍在运行期承担。
  */
 export function adoptInjectedPort(
-  raw: WorktreeIdentityOverrides | undefined,
+  raw: WorktreeIdentityRegistration,
 ): GitWorktreeExtensionPointOverrides | undefined {
   if (raw === null || typeof raw !== 'object') return undefined
-  const port: Partial<GitWorktreeExtensionPointOverrides> = raw
+  const port = raw
   const adopted: GitWorktreeExtensionPointOverrides = {}
   if (typeof port.resolveProject === 'function')
     adopted.resolveProject = guardResolveProject(port.resolveProject.bind(port))

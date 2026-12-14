@@ -12,18 +12,12 @@ import { readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { WorktreeEntryDto } from '@dsh-forge/lib-api/dto/worktree'
+import type { Workspace, WorkspaceId } from '@deepseek-ai/dsh-workspace'
 import { createHealing, type Healing } from './healing.js'
 import { worktreeNameOf } from './git-client.js'
 import type { WorkspaceRegistryFace } from './service.js'
 
 const here = dirname(fileURLToPath(import.meta.url))
-
-interface ResolvedRow {
-  id: string
-  title: string
-  sessionIds: readonly string[]
-  setTitle?: (title: string) => Promise<void>
-}
 
 /** 装配 healing 与内存 registry 替身，返回 setTitle 调用账（按 workspaceId 记账）。 */
 function rig(rows: Record<string, string>): {
@@ -31,27 +25,42 @@ function rig(rows: Record<string, string>): {
   titleCalls: { id: string; title: string }[]
 } {
   const titleCalls: { id: string; title: string }[] = []
+  const workspaceEntity = (path: string, title: string): Workspace => ({
+    id: `ws-${path}` as WorkspaceId,
+    path,
+    title,
+    createdAt: '',
+    updatedAt: '',
+    sessionIds: [],
+    attachSession: async () => {},
+    insertSessionBefore: async () => {},
+    detachSession: async () => {},
+    status: async () => 'ok',
+    setTitle: async (t: string) => {
+      rows[path] = t
+      titleCalls.push({ id: `ws-${path}`, title: t })
+    },
+  })
   const registry: WorkspaceRegistryFace = {
-    create: vi.fn(),
+    create: async (): Promise<never> => {
+      throw new Error('healing rig：registry 行为无关用例不应触达 create')
+    },
     resolveByPath: async (path: string) => {
       const title = rows[path]
       if (title === undefined) return undefined
-      return {
-        id: `ws-${path}`,
-        title,
-        sessionIds: [],
-        setTitle: async (t: string) => {
-          rows[path] = t
-          titleCalls.push({ id: `ws-${path}`, title: t })
-        },
-      } satisfies ResolvedRow
+      return workspaceEntity(path, title)
     },
   }
   const healing = createHealing({
+    cachedResolve: async () => null,
+    resolveBranch: async () => '',
+    listPresent: async () => [],
+    listPresentFresh: async () => [],
+    headerOf: async () => ({}),
     resolveWorkspaceRegistry: () => registry,
     warn: () => {},
-    deps: {},
-  } as never)
+    deps: { workspaceRegistry: registry },
+  })
   return { healing, titleCalls }
 }
 

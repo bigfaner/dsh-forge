@@ -4,6 +4,7 @@
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { Context } from '@deepseek-ai/cordis'
+import type { WorktreeIdentityRegistration } from './extension-points.js'
 import gitWorktreePlugin, {
   checkGitPresence,
   defaultGetWorktreeDir,
@@ -12,13 +13,12 @@ import gitWorktreePlugin, {
   GIT_WORKTREE_SERVICE,
   resolveExtensionPoints,
   type GitWorktreeCapability,
-  type WorktreeIdentityOverrides,
 } from './index.js'
 
 /** ctx 桩：官方 provide 面记录 + ctx.get 可编程（官方 Context 结构 Proxy——omitProvide = 非 cordis 嵌入态） */
 function ctxStub(
   opts: {
-    injected?: WorktreeIdentityOverrides | null | number | 'throw'
+    injected?: WorktreeIdentityRegistration | 'throw'
     provideFail?: boolean
     omitProvide?: boolean
   } = {},
@@ -26,7 +26,7 @@ function ctxStub(
   const provided: { name: string; value: GitWorktreeCapability }[] = []
   const diagLines: string[] = []
   const injectedRef: {
-    value: WorktreeIdentityOverrides | null | number | 'throw' | undefined
+    value: WorktreeIdentityRegistration | 'throw' | undefined
   } = { value: opts.injected }
   const target = {} as Context
   const ctx = new Proxy(target, {
@@ -53,7 +53,7 @@ function ctxStub(
     ctx,
     provided,
     diagLines,
-    setInjected: (value: WorktreeIdentityOverrides | null): void => {
+    setInjected: (value: WorktreeIdentityRegistration): void => {
       injectedRef.value = value
     },
   }

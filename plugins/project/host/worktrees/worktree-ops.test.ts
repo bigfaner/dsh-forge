@@ -13,6 +13,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { Dirent } from 'node:fs'
 import { commonDirAnchor } from './git-anchor.js'
 import {
   aheadBehind,
@@ -38,7 +39,7 @@ function rmRfGit(dir: string): void {
 }
 
 function clearReadOnlyRecursive(dir: string): void {
-  let entries: ReturnType<typeof readdirSync>
+  let entries: Dirent<string>[]
   try {
     entries = readdirSync(dir, { withFileTypes: true })
   } catch {
@@ -132,7 +133,8 @@ describe('listWorktrees（git worktree list --porcelain）', () => {
     const entries = await listWorktrees(repo)
     expect(entries).toHaveLength(2)
 
-    const main = entries[0]
+    const main = entries.at(0)
+    if (main === undefined) throw new Error('expected main entry')
     expect(norm(main.path)).toBe(norm(repo))
     expect(main.branch).toBe('main')
     expect(main.detached).toBe(false)
@@ -155,8 +157,10 @@ describe('listWorktrees（git worktree list --porcelain）', () => {
 
     const bareEntries = await listWorktrees(bareDir)
     expect(bareEntries).toHaveLength(1)
-    expect(bareEntries[0].bare).toBe(true)
-    expect(bareEntries[0].branch).toBeNull()
+    const bareMain = bareEntries.at(0)
+    if (bareMain === undefined) throw new Error('expected bare main entry')
+    expect(bareMain.bare).toBe(true)
+    expect(bareMain.branch).toBeNull()
 
     const entries = await listWorktrees(repo)
     const detached = entries.find((entry) =>

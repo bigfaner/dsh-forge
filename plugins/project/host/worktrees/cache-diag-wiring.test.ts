@@ -104,8 +104,8 @@ function wiringCtx(): {
     return () => undefined
   }
   const ctx: ProjectAssemblyCtx = Object.assign({} as ProjectAssemblyCtx, {
-    emit: (event: string, payload: DiagEventPayload) => {
-      events.push({ event, ...payload })
+    emit: (_event: string, payload: DiagEventPayload) => {
+      events.push({ ...payload })
     },
     workspaceRegistry: {
       list: async () => [...registry.values()],

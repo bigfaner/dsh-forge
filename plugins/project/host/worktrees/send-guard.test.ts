@@ -9,9 +9,16 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import type { SessionPromptRequest } from '@deepseek-ai/dsh-api-session-controller'
-import { SessionId, type SessionRequestId } from '@deepseek-ai/dsh-session'
-import { createWorktreeRpcService } from './service.js'
+import type {
+  SessionPromptRequest,
+  SessionRequestId,
+} from '@deepseek-ai/dsh-api-session-controller'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import {
+  createWorktreeRpcService,
+  type SessionControllerFace,
+  type WorkspaceRegistryFace,
+} from './service.js'
 import { interceptSessionSends } from './send-guard.js'
 import { SessionSealedError } from './seal-guard.js'
 
@@ -21,6 +28,17 @@ const promptRequestOf = (sessionId: string): SessionPromptRequest => ({
   mode: 'queue',
   content: [{ type: 'text', text: 'payload' }],
 })
+
+const signalOf = (): AbortSignal => new AbortController().signal
+
+const stubRegistry: WorkspaceRegistryFace = {
+  create: async (): Promise<never> => {
+    throw new Error('stubRegistry：registry 行为无关用例不应触达 create')
+  },
+  resolveByPath: async (): Promise<never> => {
+    throw new Error('stubRegistry：registry 行为无关用例不应触达 resolveByPath')
+  },
+}
 
 const root = mkdtempSync(join(tmpdir(), 'r5-present-fresh-'))
 const wt = join(root, 'wt-a')
@@ -67,16 +85,13 @@ afterAll(() => {
 describe('R5 · 发送拦截回调内 listPresentFresh() 现查（临时 git 仓 fixture）', () => {
   it('回调执行前删树（git worktree remove）→ 发送仍被拒（SessionSealedError）', async () => {
     const service = createWorktreeRpcService({
-      workspaceRegistry: {
-        create: async (): Promise<never> => {
-          throw new Error('stubRegistry：registry 行为无关用例不应触达 create')
-        },
-      },
+      workspaceRegistry: stubRegistry,
       gitWorktree: fakeExt,
       listWatch: false,
     })
-    const controller = {
-      prompt: async (_request: SessionPromptRequest) => 'sent',
+    const controller: SessionControllerFace = {
+      prompt: async () => ({ accepted: true }),
+      updateQueue: async () => ({ accepted: true }),
     }
     const revoke = interceptSessionSends(controller, (sessionId) =>
       service.sealForSendGuard({ sessionId, cwd: wt }),
@@ -85,7 +100,7 @@ describe('R5 · 发送拦截回调内 listPresentFresh() 现查（临时 git 仓
       // 回调执行前删树：盘上事实与 git worktree list 同时消失
       git(['worktree', 'remove', '--force', wt])
       await expect(
-        controller.prompt(promptRequestOf('s1')),
+        controller.prompt(promptRequestOf('s1'), signalOf()),
       ).rejects.toBeInstanceOf(SessionSealedError)
     } finally {
       revoke()
@@ -94,16 +109,13 @@ describe('R5 · 发送拦截回调内 listPresentFresh() 现查（临时 git 仓
 
   it('拦截路径不读清单缓存：缓存未失效（无监听失效）时外部删树后发送仍被拒', async () => {
     const service = createWorktreeRpcService({
-      workspaceRegistry: {
-        create: async (): Promise<never> => {
-          throw new Error('stubRegistry：registry 行为无关用例不应触达 create')
-        },
-      },
+      workspaceRegistry: stubRegistry,
       gitWorktree: fakeExt,
       listWatch: false,
     })
-    const controller = {
-      prompt: async (_request: SessionPromptRequest) => 'sent',
+    const controller: SessionControllerFace = {
+      prompt: async () => ({ accepted: true }),
+      updateQueue: async () => ({ accepted: true }),
     }
     const revoke = interceptSessionSends(controller, (sessionId) =>
       service.sealForSendGuard({ sessionId, cwd: wtB }),
@@ -119,7 +131,7 @@ describe('R5 · 发送拦截回调内 listPresentFresh() 现查（临时 git 仓
       ).resolves.toMatchObject({ sealed: false })
       // 判据：拦截路径（sealForSendGuard）绕过缓存现查 → 必拒
       await expect(
-        controller.prompt(promptRequestOf('s1')),
+        controller.prompt(promptRequestOf('s1'), signalOf()),
       ).rejects.toBeInstanceOf(SessionSealedError)
     } finally {
       revoke()

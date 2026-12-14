@@ -3,6 +3,7 @@
 // ① `git --version` 探测；② resolveProject 默认 null；③ worktree 目录默认 ‹projectRoot›/.forge/worktrees/ 可覆写。
 import { describe, expect, it } from 'vitest'
 import { join } from 'node:path'
+import type { Context } from '@deepseek-ai/cordis'
 import { checkGitPresence, type GitCommandRunner } from './git-presence.js'
 import {
   createDefaultExtensionPoints,
@@ -73,7 +74,7 @@ describe('扩展点默认实现（createDefaultExtensionPoints）', () => {
 })
 
 describe('插件激活生命周期（fail-soft）', () => {
-  const ctx = {} // 骨架期零注入：无宿主服务消费面
+  const ctx = {} as Context // 骨架期零注入：无宿主服务消费面
 
   it('git 不在场（模拟 PATH 无 git）→ 激活 fail-soft：不抛、零注入、返回 disposer', async () => {
     const config: GitWorktreePluginConfig = {

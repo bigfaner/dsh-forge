@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { canonicalizePath } from '@dsh-forge/lib-path'
+import type { WorkspaceId } from '@deepseek-ai/dsh-workspace'
 import {
   openDomainDb,
   PROJECT_DB_PREFIX,
@@ -73,10 +74,19 @@ function rowsFaceOf(domain: DomainDb): WorktreeRowsFace {
 /** 官方 workspaceRegistry 最小替身（find-or-create——只承担 workspaceId 供给）。 */
 const registryStub: WorkspaceRegistryFace = {
   create: async (path: string) => ({
-    id: `ws-${path}`,
+    id: `ws-${path}` as WorkspaceId,
+    path,
+    title: '',
+    createdAt: '',
+    updatedAt: '',
     sessionIds: [],
     attachSession: async () => {},
+    insertSessionBefore: async () => {},
+    detachSession: async () => {},
+    status: async () => 'ok',
+    setTitle: async () => {},
   }),
+  resolveByPath: async () => undefined,
 }
 
 /** 真实 git 仓库 fixture：init + 首提交（worktree add 需要 unborn HEAD 之外的真提交）。 */
