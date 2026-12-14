@@ -95,9 +95,11 @@ export function emitToolError(
 
 /** tool-error 归属 slug 的防御性提取（args 形状未定——typed 错误可能先于参数收窄；
  *  容器语义 slug 化：参数键 = slug 单键，source_kind/source_slug 判别词退役） */
-export function slugOfToolArgs(args: unknown): string {
-  if (typeof args !== 'object' || args === null) return '_pool'
-  const slug = (args as { slug?: unknown }).slug
-  if (typeof slug === 'string' && slug !== '') return slug
+export function slugOfToolArgs(
+  args: Readonly<Record<string, string>> | null,
+): string {
+  if (args === null) return '_pool'
+  const slug = args.slug
+  if (slug !== undefined && slug !== '') return slug
   return '_pool'
 }

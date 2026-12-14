@@ -26,18 +26,40 @@ import type { ForgeEventBus } from './bus.js'
 /** 兜底文件 slug（{_pool}/dispatch.jsonl——皆无归属事件的纯兜底面） */
 export const FORGE_LOG_POOL_SLUG = '_pool'
 
+type ForgeEventPayload = ForgePluginEvent['payload']
+type TaskKeyPayload = Extract<ForgeEventPayload, { taskKey: string }>
+type ContextSlugPayload = Extract<ForgeEventPayload, { contextSlug?: string }>
+
+function hasTaskKeyPayload(
+  payload: ForgeEventPayload,
+): payload is TaskKeyPayload {
+  return 'taskKey' in payload
+}
+
+function hasContextSlugPayload(
+  payload: ForgeEventPayload,
+): payload is ContextSlugPayload {
+  return 'contextSlug' in payload
+}
+
 /** 归属三分支判定（图 5 节点 E——监听器单源；畸形输入防御性落 _pool） */
 export function resolveLogSlug(event: ForgePluginEvent): string {
+  const payload = event.payload
   // 分支①：事件带任务（task-claimed/spawned/submitted/worker-done 载荷恒含 taskKey）
   // → 任务容器 slug = taskKey 前缀
-  const taskKey = (event.payload as { taskKey?: unknown }).taskKey
-  if (typeof taskKey === 'string' && taskKey !== '') {
-    const sep = taskKey.indexOf('/')
-    if (sep > 0) return taskKey.slice(0, sep)
+  if (hasTaskKeyPayload(payload)) {
+    const taskKey = payload.taskKey
+    if (taskKey !== '') {
+      const sep = taskKey.indexOf('/')
+      if (sep > 0) return taskKey.slice(0, sep)
+    }
   }
   // 分支②：无任务 → contextSlug（no-ready-task 载荷）；缺省回落信封 slug（发射侧语境回声）
-  const contextSlug = (event.payload as { contextSlug?: unknown }).contextSlug
-  if (typeof contextSlug === 'string' && contextSlug !== '') return contextSlug
+  if (hasContextSlugPayload(payload)) {
+    const contextSlug = payload.contextSlug
+    if (typeof contextSlug === 'string' && contextSlug !== '')
+      return contextSlug
+  }
   if (typeof event.slug === 'string' && event.slug !== '') return event.slug
   // 分支③：皆无 → _pool 兜底
   return FORGE_LOG_POOL_SLUG

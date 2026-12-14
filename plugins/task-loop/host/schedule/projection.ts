@@ -28,6 +28,7 @@ import type { ForgeScheduleEventPayload } from '@dsh-forge/lib-api/dto/forge'
 import { emitForgeDiag } from '../faces.js'
 import type { ForgeDiagEmitFace } from '../faces.js'
 import type { HandoffSessionFace } from '../progress/index.js'
+import type { Session } from '@deepseek-ai/dsh-session'
 
 /** 投影键（官方 ProjectionDefinition.key）。 */
 export const FORGE_SCHEDULE_PROJECTION_KEY = 'forgeSchedule' as const
@@ -117,10 +118,19 @@ export interface ForgeScheduleView {
 /** 客户端视图 schema。 */
 export const forgeScheduleViewSchema = forgeScheduleStateSchema
 
+export type ForgeScheduleEventData =
+  | string
+  | number
+  | boolean
+  | null
+  | undefined
+  | readonly ForgeScheduleEventData[]
+  | { readonly [K in string]: ForgeScheduleEventData | undefined }
+
 /** 官方 SessionEvent 消费切片（type + data，官方 plan 模式折叠同径）。 */
 export interface ForgeScheduleEventSlice {
   readonly type: string
-  readonly data: unknown
+  readonly data: ForgeScheduleEventData | undefined
 }
 
 /** 空日志初始状态。 */
@@ -142,7 +152,7 @@ function belongsToOpenChain(
 /** created：覆盖整状态（新链压掉旧链）；载荷不合法视同非本域事件——原样返回。 */
 function applyCreatedEvent(
   state: ForgeScheduleState,
-  data: unknown,
+  data: ForgeScheduleEventData | undefined,
 ): ForgeScheduleState {
   const payload = createdPayloadSchema.safeParse(data)
   if (!payload.success) return state
@@ -159,7 +169,7 @@ function applyCreatedEvent(
  */
 function applyNodeDoneEvent(
   state: ForgeScheduleState,
-  data: unknown,
+  data: ForgeScheduleEventData | undefined,
 ): ForgeScheduleState {
   const payload = nodeDonePayloadSchema.safeParse(data)
   if (!payload.success || !belongsToOpenChain(state, payload.data.chainId))
@@ -180,7 +190,7 @@ function applyNodeDoneEvent(
  */
 function applyUpdatedEvent(
   state: ForgeScheduleState,
-  data: unknown,
+  data: ForgeScheduleEventData | undefined,
 ): ForgeScheduleState {
   const payload = updatedPayloadSchema.safeParse(data)
   if (!payload.success || !belongsToOpenChain(state, payload.data.chainId))
@@ -197,7 +207,7 @@ function applyUpdatedEvent(
 /** stopped：置 open=false；chainId/slugs/done 原样保留（重复 stopped 折叠幂等）。 */
 function applyStoppedEvent(
   state: ForgeScheduleState,
-  data: unknown,
+  data: ForgeScheduleEventData | undefined,
 ): ForgeScheduleState {
   const payload = stoppedPayloadSchema.safeParse(data)
   if (!payload.success || !belongsToOpenChain(state, payload.data.chainId))
@@ -235,10 +245,24 @@ export function applyForgeScheduleEvent(
   }
 }
 
+function isRecordOf(
+  data: ForgeScheduleEventData,
+): data is Exclude<
+  ForgeScheduleEventData,
+  | string
+  | number
+  | boolean
+  | null
+  | undefined
+  | readonly ForgeScheduleEventData[]
+> {
+  return typeof data === 'object' && data !== null && !Array.isArray(data)
+}
+
 /** 事件载荷 action 判别读（防御读取——非对象/缺 action 返回 null 落 default 忽略）。 */
-function readActionOf(data: unknown): string | null {
-  if (typeof data !== 'object' || data === null) return null
-  const action = (data as { action?: unknown }).action
+function readActionOf(data: ForgeScheduleEventData | undefined): string | null {
+  if (data === undefined || !isRecordOf(data)) return null
+  const action = data['action']
   return typeof action === 'string' ? action : null
 }
 
@@ -287,14 +311,20 @@ export function createForgeScheduleProjectionDefinition() {
   }
 }
 
+export type ForgeScheduleProjectionDefinition = ReturnType<
+  typeof createForgeScheduleProjectionDefinition
+>
+
 /** 官方 sessionProjections 消费切片：register(definition) → Promise-like 句柄。 */
 export interface SessionProjectionsFace {
-  register(definition: unknown): PromiseLike<ForgeScheduleProjectionHandle>
+  register(
+    definition: ForgeScheduleProjectionDefinition,
+  ): PromiseLike<ForgeScheduleProjectionHandle>
 }
 
 /** 注册句柄消费切片：await 后按会话读投影状态（官方 handle.stateOf——会话锚为强制参数）。 */
 export interface ForgeScheduleProjectionHandle {
-  stateOf(session: unknown): ForgeScheduleState
+  stateOf(session: HandoffSessionFace | Session | undefined): ForgeScheduleState
 }
 
 /**

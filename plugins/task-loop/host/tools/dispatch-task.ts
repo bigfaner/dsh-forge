@@ -521,8 +521,7 @@ export function createDispatchTaskTool(
     // 登记重开（awaitingRecord 在场 entitled）属链头自身的重开，不经门）。门拒绝 =
     // typed 拒绝抛出（guidance 由 schedule/chain.ts 单源提供），诊断由门工厂发射。
     if (deps.chainGate !== undefined && awaitingRecord === undefined) {
-      const sessionAnchor = (exec.agent as { session?: unknown } | undefined)
-        ?.session
+      const sessionAnchor = exec.agent?.session
       const verdict = deps.chainGate({
         session: sessionAnchor,
         sessionId,

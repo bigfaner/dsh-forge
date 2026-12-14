@@ -45,7 +45,9 @@ export function testDisciplineSectionText(): string {
  * @returns 注销器（未注册时 no-op）——并入插件 disposer。
  */
 export function registerTestDisciplineSection(
-  systemPrompt: { section(section: ForgePromptSection): unknown },
+  systemPrompt: {
+    section(section: ForgePromptSection): (() => void) | undefined
+  },
   diag: (line: string, level?: 'info' | 'warn') => void,
 ): () => void {
   try {

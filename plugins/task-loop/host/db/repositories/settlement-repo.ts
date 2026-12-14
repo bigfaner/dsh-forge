@@ -31,8 +31,16 @@ export interface SettlementGates {
   }
 }
 
-/** 类型化卡片扩展键面（fields 键——键开放、值 JSON 可序列化）。 */
-export type SettlementFields = Record<string, unknown>
+/** 类型化卡片扩展键面（fields 值域 = JSON 可序列化载荷——只读结构直收，本域只序列化落盘）。 */
+export type SettlementJson =
+  | string
+  | number
+  | boolean
+  | null
+  | readonly SettlementJson[]
+  | { readonly [K in string]: SettlementJson }
+
+export type SettlementFields = Record<string, SettlementJson>
 
 /** evidence_json 两形（同构证据容载）：success 四键 / blocked reason 必填 + 可选键。 */
 /** evidence_json source 取值面（字面量单源——契约常量同锚）。 */
@@ -186,7 +194,7 @@ export function createSettlementRepo(db: Database.Database): SettlementRepo {
   const nextSeq = (taskId: string): number => {
     const row = db
       .prepare<
-        unknown[],
+        [string],
         { n: number }
       >(`SELECT COALESCE(MAX(seq), 0) + 1 AS n FROM task_settlements WHERE task_id = ?`)
       .get(taskId)
@@ -215,7 +223,7 @@ export function createSettlementRepo(db: Database.Database): SettlementRepo {
       )
       const row = db
         .prepare<
-          unknown[],
+          [string],
           SettlementRow
         >(`SELECT ${SETTLEMENT_COLUMNS} FROM task_settlements WHERE id = ?`)
         .get(id)
@@ -227,7 +235,7 @@ export function createSettlementRepo(db: Database.Database): SettlementRepo {
     listByTask(taskId) {
       return db
         .prepare<
-          unknown[],
+          [string],
           SettlementRow
         >(`SELECT ${SETTLEMENT_COLUMNS} FROM task_settlements WHERE task_id = ?${ORDER_ANCHOR}`)
         .all(taskId)
@@ -235,7 +243,7 @@ export function createSettlementRepo(db: Database.Database): SettlementRepo {
 
     listByContainer(projectKey, slug) {
       return db
-        .prepare<unknown[], SettlementRow>(
+        .prepare<[string, string], SettlementRow>(
           `SELECT s.id, s.task_id, s.seq, s.fix_root_id, s.result, s.ac_results_json, s.commit_hash, s.evidence_json, s.created_at
            FROM task_settlements s
            JOIN task_tasks t ON t.id = s.task_id
@@ -247,7 +255,7 @@ export function createSettlementRepo(db: Database.Database): SettlementRepo {
 
     latestBlockedByTask(taskId) {
       return db
-        .prepare<unknown[], SettlementRow>(
+        .prepare<[string], SettlementRow>(
           `SELECT ${SETTLEMENT_COLUMNS} FROM task_settlements
            WHERE task_id = ? AND result = 'blocked' ORDER BY created_at DESC, seq DESC LIMIT 1`,
         )
@@ -257,7 +265,7 @@ export function createSettlementRepo(db: Database.Database): SettlementRepo {
     findByTaskAndSeq(taskId, seq) {
       return db
         .prepare<
-          unknown[],
+          [string, number],
           SettlementRow
         >(`SELECT ${SETTLEMENT_COLUMNS} FROM task_settlements WHERE task_id = ? AND seq = ?`)
         .get(taskId, seq)
@@ -269,7 +277,7 @@ export function createSettlementRepo(db: Database.Database): SettlementRepo {
       // 每 task 最新一行 = 关联子查询按排序锚逆序取首（created_at DESC, seq DESC, id DESC
       // ——ORDER_ANCHOR 逆序同语义；禁 ORDER BY id 单锚，entities.md §3.2 pin）。
       return db
-        .prepare<unknown[], SettlementRow>(
+        .prepare<[string, ...string[]], SettlementRow>(
           `SELECT s.id, s.task_id, s.seq, s.fix_root_id, s.result, s.ac_results_json, s.commit_hash, s.evidence_json, s.created_at
            FROM task_settlements s
            JOIN task_tasks t ON t.id = s.task_id

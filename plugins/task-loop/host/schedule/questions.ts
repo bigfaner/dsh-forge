@@ -20,6 +20,7 @@ import type {
 } from '@deepseek-ai/dsh-user-questions'
 import type { ForgeDiagEmitFace } from '../faces.js'
 import { emitForgeDiag } from '../faces.js'
+import type { CheckpointRow } from '../domain/checkpoints/service.js'
 
 /** 问询选项（分组排列后的 spec 候选——slug 即选项 label） */
 export interface ForgeSpecOption {
@@ -36,7 +37,7 @@ export interface ScheduleCheckpointsFace {
     readonly projectKey: string
     readonly slug: string
     readonly marks?: readonly string[]
-  }): Promise<readonly unknown[]>
+  }): Promise<readonly CheckpointRow[]>
 }
 
 /** 容器任务读面窄面（可续跑判定布尔读面——task-loop 任务域单点函数签名镜像，零上游
@@ -50,9 +51,18 @@ export interface ScheduleContainerTasksFace {
   }): Promise<boolean>
 }
 
+export interface MultiSelectAskAnswer {
+  readonly answers: readonly {
+    readonly id?: string
+    readonly selected: readonly string[]
+  }[]
+}
+
 /** 多选问询收束面（官方 UserQuestionService.ask 请求契约；EscalationAskFace 同构） */
 export interface MultiSelectAskFace {
-  ask(request: AskUserQuestionRequest): Promise<unknown>
+  ask(
+    request: AskUserQuestionRequest,
+  ): Promise<MultiSelectAskAnswer | undefined>
 }
 
 /** questions 依赖（装配方注入；查询事件无应答 = 取数路降级） */
@@ -205,7 +215,7 @@ export async function candidateSpecOptions(
       }
       if (!resumable) continue // 不可续跑的实现中 spec 不进候选
     }
-    let rows: readonly unknown[] = []
+    let rows: readonly CheckpointRow[] = []
     try {
       rows = await checkpoints.listCheckpoints({
         projectKey,
@@ -294,10 +304,8 @@ function linkedLabelOf(o: ForgeSpecOption): string {
 }
 
 /** 用户取消判别（escalation-ask isAskAborted 同判据——防双实现漂移的镜像口径） */
-function isAskAborted(cause: unknown): boolean {
-  const text =
-    cause instanceof Error ? `${cause.name} ${cause.message}` : String(cause)
-  return /ASK_ABORTED|AbortError/i.test(text)
+function isAskAborted(cause: Error): boolean {
+  return /ASK_ABORTED|AbortError/i.test(`${cause.name} ${cause.message}`)
 }
 
 /** askSpecSelection 收束结果（全量 selected → 分组排列序 slugs；none-selected = 应答零选中，与候选空分值） */
@@ -308,21 +316,13 @@ export type SpecSelectionOutcome =
   | { readonly kind: 'cancelled' }
   | { readonly kind: 'failed'; readonly reason: string }
 
-/** 问询应答的选中 label 读回（answers 按 id 定位 + string 过滤——两问询收束共用） */
+/** 问询应答的选中 label 读回（answers 按 id 定位——两问询收束共用；无应答 = 零选中） */
 function selectedLabelsOf(
-  answer: unknown,
+  answer: MultiSelectAskAnswer | undefined,
   questionId: string,
 ): readonly string[] {
-  const item = (
-    answer as
-      | { answers?: readonly { id?: unknown; selected?: unknown }[] }
-      | undefined
-  )?.answers?.find((entry) => entry?.id === questionId)
-  return Array.isArray(item?.selected)
-    ? (item.selected as unknown[]).filter(
-        (s): s is string => typeof s === 'string',
-      )
-    : []
+  const item = answer?.answers.find((entry) => entry.id === questionId)
+  return item?.selected ?? []
 }
 
 /** 问询投递 + 应答读回（取消/通道故障收束——两问询共用） */
@@ -338,16 +338,17 @@ async function askAndReadSelected(
   | { readonly kind: 'cancelled' }
   | { readonly kind: 'failed'; readonly reason: string }
 > {
-  let answer: unknown
+  let answer: MultiSelectAskAnswer | undefined
   try {
     answer = await input.ask({
       questions: [question],
       ...(input.agent !== undefined ? { agent: input.agent } : {}),
       ...(input.signal !== undefined ? { signal: input.signal } : {}),
     })
-  } catch (cause) {
+  } catch (caught) {
+    const cause = caught instanceof Error ? caught : new Error(String(caught))
     if (isAskAborted(cause)) return { kind: 'cancelled' }
-    const reason = cause instanceof Error ? cause.message : String(cause)
+    const reason = cause.message
     return { kind: 'failed', reason: reason === '' ? '问询通道异常' : reason }
   }
   return { kind: 'selected', selected: selectedLabelsOf(answer, question.id) }

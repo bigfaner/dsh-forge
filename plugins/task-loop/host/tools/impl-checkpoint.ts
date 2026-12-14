@@ -42,6 +42,7 @@ import { sessionContextOf } from './session.js'
 import {
   emitForgeDiag,
   type ForgeDiagEmitFace,
+  type ProjectionSession,
   type ToolExecFace,
 } from '../faces.js'
 
@@ -73,7 +74,7 @@ export interface ImplCheckpointToolDeps {
    * 装配方接线 recaptureChainOwnerSessionIfOpen：宿主重启后锚丢失时 retro-done 写点
    * 前重捕获链 owner 会话锚）。缺席 = 零通报行为零变化。
    */
-  readonly onSessionTouch?: (session: unknown) => void
+  readonly onSessionTouch?: (session: ProjectionSession) => void
   /** 诊断发射缝（无 HEAD 降级留痕——缺席 = 零留痕静默，生产装配恒注入） */
   readonly diag?: ForgeDiagEmitFace
 }
@@ -268,8 +269,7 @@ export function createRecordImplCheckpointTool(
       }
       // 会话触点通报（bug 88e9b0d3——appendCheckpoint 之前：重捕获必须先于 retro-done
       // 判定钩子；通报面异常 fail-soft 不阻检查点写入）
-      const touchSession = (exec.agent as { session?: unknown } | undefined)
-        ?.session
+      const touchSession = exec.agent?.session
       if (
         touchSession !== undefined &&
         touchSession !== null &&

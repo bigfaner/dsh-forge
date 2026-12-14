@@ -11,24 +11,25 @@
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { taskLogsDirOf } from '../domain/tasks/task-logs-dir.js'
+import type { JsonValue } from '../domain/tasks/json-decode.js'
 
 /** 事件子文件夹内聚文件名（同一事件三件套） */
 export const INCIDENT_ERROR_FILE = 'error.log'
 export const INCIDENT_SETTLEMENT_FILE = 'settlement.json'
 export const INCIDENT_TRIAGE_FILE = 'triage.md'
 
-/** 事件内容（缺席的件不写文件） */
-export interface IncidentContent {
+/** 事件内容（缺席的件不写文件；settlement 载荷 P 调用方定义——本面只序列化落盘不消费形状） */
+export interface IncidentContent<P = JsonValue> {
   /** error.log——原因/错误全文（叙述面仅摘要的全文落点，decisions #24） */
   readonly error?: string
   /** settlement.json——结算载荷原样 */
-  readonly settlement?: unknown
+  readonly settlement?: P
   /** triage.md——处置记录（问询附文同源材料） */
   readonly triage?: string
 }
 
 /** 一次问题事件（record 入参） */
-export interface IncidentInput extends IncidentContent {
+export interface IncidentInput<P = JsonValue> extends IncidentContent<P> {
   /**
    * 项目 id（容器目录解析缝载体——projectId→workspaceDir 反向解析的单源键，1.11 装配
    * 接线收口；缺席 = 解析器自行裁决，缺省装配方按 undefined 不落盘）。
@@ -45,7 +46,7 @@ export interface IncidentInput extends IncidentContent {
 /** 事件仓（narrator 经此落盘；循环驱动器亦可直用） */
 export interface IncidentStore {
   /** 落盘并返回事件子文件夹绝对路径（数据源 taskLogs 拼接——无裸 logs/ 相对形态）；fail-soft 失败 = undefined */
-  record(input: IncidentInput): string | undefined
+  record<P>(input: IncidentInput<P>): string | undefined
 }
 
 /** 事件仓依赖（容器库目录解析闭包——与事件日志监听器同源装配方注入） */
@@ -123,7 +124,7 @@ function nextIncidentSeq(taskDir: string): number {
 export function createIncidentStore(deps: IncidentStoreDeps): IncidentStore {
   const dirOf = deps.taskLogsDirOf ?? defaultTaskLogsDirOf
   return {
-    record(input: IncidentInput): string | undefined {
+    record<P>(input: IncidentInput<P>): string | undefined {
       try {
         const containerDir = deps.resolveContainerDir(
           input.projectId,

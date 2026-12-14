@@ -14,22 +14,24 @@
 import {
   appendForgeScheduleEvent,
   chainHeadOf,
+  type ForgeScheduleProjectionHandle,
   type ForgeScheduleState,
 } from './projection.js'
-import type { HandoffSessionFace } from '../progress/index.js'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import { MessageId } from '@deepseek-ai/dsh-llm'
+import type { Agent } from '@deepseek-ai/dsh-agent'
 import {
   emitForgeDiag,
   type AgentLookupFace,
   type ForgeDiagEmitFace,
   type ForgeDiagPayload,
+  type ProjectionSession,
 } from '../faces.js'
 
 /** 门判定入参（dispatch_task run 现场可得：会话锚 + 会话 id + 项目键 + 容器 slug） */
 export interface ChainGateInput {
   /** 会话锚（官方投影 stateOf(session)——exec.agent.session 鸭子读） */
-  readonly session: unknown
+  readonly session: ProjectionSession
   /** 会话 id（诊断载荷 sessionId） */
   readonly sessionId?: string
   readonly projectKey: string
@@ -122,16 +124,14 @@ export function chainGateVerdictOf(input: {
 
 export interface ChainGateDeps {
   /** 投影句柄读缝（现查不缓存——AGENTS 1.6；缺席 = 门关闭） */
-  readonly chainOf: () =>
-    | { stateOf(session: unknown): ForgeScheduleState }
-    | undefined
+  readonly chainOf: () => ForgeScheduleProjectionHandle | undefined
   /**
    * 开链会话重捕获通报缝（bug 88e9b0d3——宿主重启后链 owner 会话锚丢失的恢复点）：
    * 读出本会话投影有开链（state.open ∧ chainId 非 null）时以该会话通报；装配方接线
    * recaptureChainOwnerSessionIfOpen（判据 = 本会话自己的投影，多会话不串链）。
    * 缺席 = 零通报行为零变化。
    */
-  readonly onOpenChainSession?: (session: unknown) => void
+  readonly onOpenChainSession?: (session: ProjectionSession) => void
   /** 诊断发射缝（拒绝路径 warn 留痕；缺席 = emitForgeDiag console 兜底） */
   readonly diag?: ForgeDiagEmitFace
 }
@@ -215,11 +215,9 @@ export interface LoopAbnormalEndInfo {
 
 export interface StopChainDeps {
   /** 投影句柄读缝（现查不缓存——AGENTS 1.6；缺席 = 零停链） */
-  readonly chainOf: () =>
-    | { stateOf(session: unknown): ForgeScheduleState }
-    | undefined
+  readonly chainOf: () => ForgeScheduleProjectionHandle | undefined
   /** 会话锚读缝（链创建时捕获的 owner 会话引用——stateOf 强制会话参数；缺席 = 零停链） */
-  readonly sessionAnchorOf: () => unknown
+  readonly sessionAnchorOf: () => ProjectionSession | undefined
   /** 诊断发射缝（链停下 info / 写失败 warn；缺席 = emitForgeDiag console 兜底） */
   readonly diag?: ForgeDiagEmitFace
   /**
@@ -296,7 +294,7 @@ export function createStopChain(deps: StopChainDeps): StopChainFace {
         if (head !== info.slug) return
       }
       appendForgeScheduleEvent(
-        session as HandoffSessionFace,
+        session,
         { action: 'stopped', chainId, slugs: state.slugs, reason: info.reason },
         deps.diag,
       )
@@ -331,11 +329,9 @@ export interface RetroDoneRowSlice {
 
 export interface RetroDoneJudgeDeps {
   /** 投影句柄读缝（现查不缓存——AGENTS 1.6；句柄未就绪/缝缺席 = warn 一次后静默） */
-  readonly chainOf: () =>
-    | { stateOf(session: unknown): ForgeScheduleState }
-    | undefined
+  readonly chainOf: () => ForgeScheduleProjectionHandle | undefined
   /** 会话锚读缝（建链时捕获的 owner 会话引用——stateOf 强制会话参数；缺席 = warn 一次后静默） */
-  readonly sessionAnchorOf: () => unknown
+  readonly sessionAnchorOf: () => ProjectionSession | undefined
   /** 诊断发射缝（留痕与 fail-soft warn；缺席 = emitForgeDiag console 兜底） */
   readonly diag?: ForgeDiagEmitFace
   /**
@@ -394,9 +390,9 @@ export const CHAIN_DISPATCH_WORDING = '未拆解先拆解再派发，已拆解�
 export function createChainNoticeSender(deps: {
   readonly agentsOf: () => AgentLookupFace | undefined
   readonly diag?: ForgeDiagEmitFace
-}): (session: unknown, message: ForgeScheduleNoticeMessage) => void {
+}): (session: ProjectionSession, message: ForgeScheduleNoticeMessage) => void {
   return (session, message) => {
-    const sessionId = (session as { readonly id?: unknown } | undefined)?.id
+    const sessionId = session?.id
     if (typeof sessionId !== 'string' || sessionId === '') {
       emitForgeDiag(deps.diag, {
         level: 'warn',
@@ -415,7 +411,7 @@ export function createChainNoticeSender(deps: {
       })
       return
     }
-    let agent: unknown
+    let agent: Agent | undefined
     try {
       agent = registry.get(SessionId(sessionId))
     } catch (cause) {
@@ -427,9 +423,7 @@ export function createChainNoticeSender(deps: {
       })
       return
     }
-    const followup = (
-      agent as { readonly followup?: unknown } | null | undefined
-    )?.followup
+    const followup = agent?.followup
     if (typeof followup !== 'function') {
       emitForgeDiag(deps.diag, {
         level: 'warn',
@@ -503,7 +497,7 @@ export function createRetroDoneJudge(deps: RetroDoneJudgeDeps): RetroDoneJudge {
       const chainId = state.chainId
       if (chainId === null) return
       appendForgeScheduleEvent(
-        session as HandoffSessionFace,
+        session,
         { action: 'node-done', chainId, slug: row.slug },
         deps.diag,
       )
@@ -513,7 +507,7 @@ export function createRetroDoneJudge(deps: RetroDoneJudgeDeps): RetroDoneJudge {
       if (next === undefined) {
         // done ∪ 本行覆盖 slugs——链内最后一个未收口节点收口：补写 stopped（不重读投影）
         appendForgeScheduleEvent(
-          session as HandoffSessionFace,
+          session,
           {
             action: 'stopped',
             chainId,

@@ -12,6 +12,7 @@ import { failSoftNarrationChannel } from './channel.js'
 import type { NarrationChannel } from './channel.js'
 import { createIncidentStore } from './incident-log.js'
 import type { IncidentInput, IncidentStore } from './incident-log.js'
+import type { JsonValue } from '../domain/tasks/json-decode.js'
 import { localDateTimeLine, summarizeReason } from './skeleton.js'
 import { GUIDANCE_BLOCK_HEADER, renderNarrative } from './templates.js'
 import type { NarrativePayloadMap } from './templates.js'
@@ -30,11 +31,14 @@ export type NarratorGuidancePhase = 'suspended' | 'awaiting'
 
 /**
  * 指引读缝引用（notify 域内最小结构窄面——零 loop import，类型回引会成环；record 形状由
- * 装配侧收窄，装配测试锚住形状）。
+ * 装配侧收窄，装配测试锚住形状；record 面只声明本面自身消费的 source.slug 兜底读）。
  */
+export interface NarratorLoopRecordFace {
+  readonly source?: { readonly slug?: string }
+}
+
 export interface NarratorGuidanceRef {
-  /** 发送时点的循环登记读数（直传——不按登记册反查；等待处理的结算通知发出时登记尚未转册） */
-  readonly record: object
+  readonly record: NarratorLoopRecordFace
   readonly phase: NarratorGuidancePhase
 }
 
@@ -44,8 +48,9 @@ export type BlockedFields<S extends BlockedScenarioId> = Omit<
   'reasonSummary' | 'incidentPath'
 >
 
-/** 阻塞族发射的事件材料（全文落盘、不进叙述） */
-export interface BlockedEmitMeta {
+/** 阻塞族发射的事件材料（全文落盘、不进叙述）。settlement 载荷 P 由调用方定义——
+ *  本面只透传 incident-log 落盘（JSON 出口边界同径），不消费载荷形状。 */
+export interface BlockedEmitMeta<P = JsonValue> {
   /** 项目 id（容器目录解析缝载体——透传 incident-log 反向解析，1.11 装配接线收口） */
   readonly projectId?: string
   /** 事件子文件夹任务键（localId 口径——如「3.1」） */
@@ -53,7 +58,7 @@ export interface BlockedEmitMeta {
   /** 阻塞原因全文（只进 error.log 与裁决问询） */
   readonly reason: string
   /** 结算载荷（settlement.json 原样落盘；缺席不写该件） */
-  readonly settlement?: unknown
+  readonly settlement?: P
 }
 
 /** 叙述面依赖（channel 必配；incidents 缺席 = 落盘降级——详情行省略；guidanceOf 缺席 = 消息不带指引块） */
@@ -61,7 +66,10 @@ export interface NarratorDeps {
   readonly channel: NarrationChannel
   readonly incidents?: IncidentStore
   /** 指引读缝（装配侧绑共用渲染入口 renderLoopGuidance——渲染抛错兜底与 warn 告警入口内单点） */
-  readonly guidanceOf?: (record: object, phase: NarratorGuidancePhase) => string
+  readonly guidanceOf?: (
+    record: NarratorLoopRecordFace,
+    phase: NarratorGuidancePhase,
+  ) => string
   /** 诊断发射缝（2.7——指引读缝自身抛错时发 loop-injection-fallback 同族 warn 告警；缺席 = 静默兜底） */
   readonly diag?: ForgeDiagEmitFace
 }
@@ -94,15 +102,15 @@ export interface Narrator {
   /** 异常径发射（⑩ blocked-ask-user——循环无法自行处理的阻塞，唤醒主 agent 分析；裁决仍
    * 走问询 UI）：reason 全文落盘 → 摘要 + 子文件夹路径进叙述；
    * guidance = 指引读缝引用（挂起相位切换径传） */
-  blocked<S extends BlockedScenarioId>(
+  blocked<S extends BlockedScenarioId, P = JsonValue>(
     sessionId: string,
     scenario: S,
     fields: BlockedFields<S>,
-    meta: BlockedEmitMeta,
+    meta: BlockedEmitMeta<P>,
     guidance?: NarratorGuidanceRef,
   ): Promise<void>
   /** 事件子文件夹落盘委派（仓缺席/失败 = undefined——叙述面照发） */
-  recordIncident(input: IncidentInput): string | undefined
+  recordIncident<P>(input: IncidentInput<P>): string | undefined
 }
 
 /** 建叙述面（装配单例——与循环同生命周期；零上游依赖，通道由装配方适配注入） */
@@ -124,8 +132,7 @@ export function createNarrator(deps: NarratorDeps): Narrator {
       return deps.guidanceOf!(guidance.record, guidance.phase)
     } catch (error) {
       const errorText = error instanceof Error ? error.message : String(error)
-      const slug =
-        (guidance.record as { source?: { slug?: string } }).source?.slug ?? ''
+      const slug = guidance.record.source?.slug ?? ''
       const payload: ForgeDiagPayload = {
         level: 'warn',
         event: 'loop-injection-fallback',
@@ -176,11 +183,11 @@ export function createNarrator(deps: NarratorDeps): Narrator {
         wakeup: true,
       })
     },
-    async blocked<S extends BlockedScenarioId>(
+    async blocked<S extends BlockedScenarioId, P = JsonValue>(
       sessionId: string,
       scenario: S,
       fields: BlockedFields<S>,
-      meta: BlockedEmitMeta,
+      meta: BlockedEmitMeta<P>,
       guidance?: NarratorGuidanceRef,
     ): Promise<void> {
       const reasonSummary = summarizeReason(meta.reason)
@@ -208,7 +215,7 @@ export function createNarrator(deps: NarratorDeps): Narrator {
         loop: { task: meta.taskKey, state: scenario },
       })
     },
-    recordIncident(input: IncidentInput): string | undefined {
+    recordIncident<P>(input: IncidentInput<P>): string | undefined {
       return incidents.record(input)
     },
   }

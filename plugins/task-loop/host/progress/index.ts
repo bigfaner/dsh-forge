@@ -26,6 +26,9 @@
 // 「MUST be JSON-serializable」）。纪律：既有 notice 双通道零回归（notice = 模型面
 // user/message 照旧）；渲染端无机制词（#24 同源）。
 import { KNOWN_SESSION_EVENT_TYPES, SessionId } from '@deepseek-ai/dsh-session'
+import type { Agent } from '@deepseek-ai/dsh-agent'
+import type { SessionEvent } from '@deepseek-ai/dsh-session'
+import type { JsonValue } from '../domain/tasks/json-decode.js'
 import {
   FORGE_PROGRESS_EVENT_TYPE,
   type ForgeProgressCounts,
@@ -114,10 +117,11 @@ const SCENARIO_SET: ReadonlySet<string> = new Set(FORGE_PROGRESS_SCENARIOS)
  * FORGE_PROGRESS_SCENARIOS 单源。
  */
 export function isForgeProgressData(
-  value: unknown,
+  value: ForgeProgressEventData | JsonValue | undefined,
 ): value is ForgeProgressEventData {
-  if (typeof value !== 'object' || value === null) return false
-  const raw = value as Record<string, unknown>
+  if (typeof value !== 'object' || value === null || Array.isArray(value))
+    return false
+  const raw = value
   if (typeof raw['sourceSlug'] !== 'string' || raw['sourceSlug'] === '')
     return false
   if (
@@ -160,9 +164,10 @@ export function isForgeProgressData(
       raw['attempt'] < 1)
   )
     return false
+  const scenario = raw['scenario']
   if (
-    raw['scenario'] !== undefined &&
-    (typeof raw['scenario'] !== 'string' || !SCENARIO_SET.has(raw['scenario']))
+    scenario !== undefined &&
+    (typeof scenario !== 'string' || !SCENARIO_SET.has(scenario))
   )
     return false
   if (raw['note'] !== undefined && typeof raw['note'] !== 'string') return false
@@ -191,8 +196,12 @@ export interface SubmitSettleQueryFace {
 }
 
 /** 循环登记表收窄面（bySlug 单法——同源占用判读；容器 = slug 本身，kind 判别词退役） */
+export interface SubmitSettleRegistryRecord {
+  readonly source: { readonly slug: string }
+}
+
 export interface SubmitSettleRegistryFace {
-  bySlug(slug: string): unknown | undefined
+  bySlug(slug: string): SubmitSettleRegistryRecord | undefined
 }
 
 export interface SubmitSettleDisplayInput {
@@ -316,7 +325,7 @@ export function adaptSessionProgressAppend(
         )
         return
       }
-      let agent: unknown
+      let agent: Agent | undefined
       try {
         agent = registry.get(SessionId(ownerSessionId))
       } catch (cause) {
@@ -328,12 +337,7 @@ export function adaptSessionProgressAppend(
         )
         return // 无活根（会话已关闭/删除）——跳过
       }
-      const session = (
-        agent as
-          | { session?: { append?: (type: string, data: unknown) => unknown } }
-          | null
-          | undefined
-      )?.session
+      const session = agent?.session
       const append = session?.append
       if (typeof append !== 'function') {
         warnProgressSkipped(
@@ -371,8 +375,8 @@ export function adaptSessionProgressAppend(
 /** 会话写面（官方 Session 子面：append + 出生头——编排事件写入等非 handoff 消费方共用） */
 export interface HandoffSessionFace {
   readonly id: string
-  readonly header?: { readonly origin?: unknown }
-  append?(type: string, data: unknown): unknown
+  readonly header?: { readonly origin?: string }
+  append?(type: string, data: SessionEvent['data']): void
 }
 
 // ① merge-extensible（dsh-session types.d.ts L250/L433 同源语义）：键合并进官方
