@@ -23,7 +23,7 @@ import {
   type DebtSpecViolation,
 } from './evidence-debt-files.js'
 import { alignSettledCriterion } from './ac-match.js'
-import { FACETS_KEY } from '../../../shared/contract-constants.js'
+import { FACETS_KEY } from '../../contract-constants.js'
 import { normalizeTiers } from '@dsh-forge/lib-api/delivery-tiers'
 import { withTransaction } from '@dsh-forge/lib-db'
 import { ProjectKeyDerivationError } from '@dsh-forge/lib-path'

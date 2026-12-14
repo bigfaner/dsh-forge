@@ -104,6 +104,17 @@ export interface ToolExecFace {
   readonly signal?: AbortSignal
 }
 
+/** 会话上下文（tool 执行点可解析的全部会话身份） */
+export interface ToolSessionContext {
+  /** dsh 会话 id（claim = 派发会话 / submit = 执行会话；无 agent 上下文 = 空串） */
+  readonly sessionId: string
+  /** 会话工作区根（官方 session.header.cwd）；非 agent 调用无此值 */
+  readonly cwd: string | undefined
+  /** 会话预设 id——**当前值**（'agent-preset/selected' 事件回放 > 出生头，上游 agentPreset
+   *  投影同径——expedition/blitz 容器语境；无预设 = undefined） */
+  readonly agentPreset: string | undefined
+}
+
 /** 注册面 tool 定义（官方 ToolDefinition 消费字段子集：name/description/parameters/output/execute） */
 export interface ForgeToolDefinition {
   readonly name: string
@@ -215,39 +226,6 @@ export interface DispatchJobSpec {
 export interface DispatchJobsFace {
   /** 注册并启动一个后台 job；返回注册表签发的 job id（<kind>-N） */
   start(spec: DispatchJobSpec): { jobId: string }
-}
-
-/**
- * 上游 jobs 注册表消费子面（dsh-jobs JobRegistry.start 的结构兼容形——仅声明适配所需
- * 字段；真实现结构兼容，运行期经 ctx.reflect.get('jobs') 防御读取注入。零上游 import：
- * boundaries pin 不动——jobs 面为本地结构化接口）。
- */
-export interface DispatchJobsRegistryFace {
-  start(spec: {
-    readonly kind: string
-    readonly label: string
-    readonly owner?: string
-    /** 上游 JobHandle 全量面（适配收窄前可见——含默认通道 append/updateProgress） */
-    run(job: {
-      append(text: string, options?: { readonly channel?: string }): void
-    }): DispatchJobHooks
-  }): string
-}
-
-/** 官方 dsh-session Session 公告事件消费子面（header.cwd = 会话工作区根读位） */
-export interface ForgeSessionLifecycleFace {
-  readonly id?: unknown
-  readonly header?: { readonly cwd?: unknown }
-}
-
-/** dsh ctx.on 事件面收窄（官方 Context.on 消费——全局派发监听；agent/pre-step waterfall
- *  挂接随 bug-mention-prestep 归 project 插件，不在本面） */
-export interface ForgeEventRegisterFace {
-  (
-    event: 'session/created' | 'session/disposed',
-    listener: (session: ForgeSessionLifecycleFace) => void,
-    options?: { readonly global?: boolean },
-  ): () => void
 }
 
 // ─────────────────────────── dsh commands 注册表收窄面（S2——run-tasks-host-command 指令两枚） ───────────────────────────
@@ -578,14 +556,6 @@ export interface ProjectContainerDirs {
   /** 预热（fire-and-forget 逐项目解析记忆；已记忆/解析中跳过——幂等） */
   warm(projectIds: readonly string[]): void
 }
-
-// ─────────────────── 项目工作区根记忆缝（bug 8b041612——T3 卷宗探测 dir 语义修正） ───────────────────
-
-/** 项目域服务收窄面（工作区根缝消费单法：getProject 反查 ws_path——单法面收窄） */
-export type ProjectWsRootServiceFace = Pick<
-  ForgeProjectDirServiceFace,
-  'getProject'
->
 
 /**
  * projectId → 项目工作区根（ws_path canonical）记忆（bug 8b041612 修正缝：

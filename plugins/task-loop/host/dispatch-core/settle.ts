@@ -28,7 +28,7 @@ import type { SettlementEvidence } from '../db/repositories/settlement-repo.js'
 import {
   EVIDENCE_SOURCE_KEY,
   EVIDENCE_SOURCE_REVIEW,
-} from '../../shared/contract-constants.js'
+} from '../contract-constants.js'
 import { forgetWorkerSourceTask } from './assemble.js'
 import { exclusiveLoopSourceOf } from './exclusivity.js'
 import type { SpawnWorkerHandle, WorkerTurnEndReason } from './spawn.js'

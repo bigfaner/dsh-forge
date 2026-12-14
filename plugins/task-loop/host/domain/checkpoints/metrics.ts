@@ -14,7 +14,7 @@ import {
   EVIDENCE_SOURCE_KEY,
   EVIDENCE_SOURCE_REVIEW,
   FIX_DENSITY_FORMULA,
-} from '../../../shared/contract-constants.js'
+} from '../../contract-constants.js'
 
 // review 来源行排除谓词（ac-projection-alignment-and-review §2.3——主会话复核追加行
 // evidence_json.source=review，不计入一次通过率与修正波：firstPassRate / reworkRatio 双

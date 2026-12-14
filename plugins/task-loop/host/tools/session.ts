@@ -13,20 +13,10 @@
 // 变体拼写在 core 命中既有行 ⟺ 在此命中绑定行）。
 import type {
   ToolExecFace,
+  ToolSessionContext,
   ToolSessionEventFace,
   ToolSessionFace,
 } from '../faces.js'
-
-/** 会话上下文（tool 执行点可解析的全部会话身份） */
-export interface ToolSessionContext {
-  /** dsh 会话 id（claim = 派发会话 / submit = 执行会话；无 agent 上下文 = 空串） */
-  readonly sessionId: string
-  /** 会话工作区根（官方 session.header.cwd）；非 agent 调用无此值 */
-  readonly cwd: string | undefined
-  /** 会话预设 id——**当前值**（'agent-preset/selected' 事件回放 > 出生头，上游 agentPreset
-   *  投影同径——expedition/blitz 容器语境；无预设 = undefined） */
-  readonly agentPreset: string | undefined
-}
 
 /** cwd → projectId 解析器 */
 export type ProjectIdResolver = (cwd: string) => string | undefined

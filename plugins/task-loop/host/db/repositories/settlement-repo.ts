@@ -9,7 +9,7 @@ import type Database from '@dsh-forge/lib-db'
 import {
   EVIDENCE_SOURCE_KEY,
   EVIDENCE_SOURCE_REVIEW,
-} from '../../../shared/contract-constants.js'
+} from '../../contract-constants.js'
 import type { TaskAcResult } from '../../domain/tasks/types.js'
 
 /** 结算 evidence 载荷键面（submit gates/证据 debt 聚合位——entities.md §3.2 evidence_json）。 */

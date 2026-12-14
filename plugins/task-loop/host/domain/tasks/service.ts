@@ -68,7 +68,7 @@ import {
 import {
   EVIDENCE_SOURCE_KEY,
   EVIDENCE_SOURCE_REVIEW,
-} from '../../../shared/contract-constants.js'
+} from '../../contract-constants.js'
 import { emitDiagOrFallback } from './errors.js'
 import {
   markE2eAttribution,

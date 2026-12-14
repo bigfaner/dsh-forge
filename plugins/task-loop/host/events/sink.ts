@@ -9,7 +9,7 @@
 import type { ForgePluginEvent } from '@dsh-forge/lib-api/dto/forge'
 import type { ForgeEventBus } from './bus.js'
 import type { ForgeToolFailure } from '@dsh-forge/lib-api/tools/format'
-import type { ToolSessionContext } from '../tools/session.js'
+import type { ToolSessionContext } from '../faces.js'
 
 /** sink 依赖（bus = 3.3 装配单例；resolveDir = core deriveTaskStoreDir 包装闭包） */
 export interface ForgeEventSinkDeps {
