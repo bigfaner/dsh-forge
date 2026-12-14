@@ -1,4 +1,4 @@
-// register 五步补偿链（plugin-project 1.10，code-design §2 + design-key-flows §1）：
+// register 五步补偿链（code-design §2 + design-key-flows §1）：
 // 0 归一 + 同锚归并 → 1 自愈预检（悬空走 reconcile 单项修复）→ 2 碰撞复检（tasksHome 三态分类器，
 // suspected-move/present 未确认拒绝零副作用）→ 3 registry.create（id 快照差集 = createdNow）
 // → 4 insertProjectWithMain 单事务双行写 → 失败且 createdNow → registry.delete 补偿
@@ -176,7 +176,7 @@ export class ProjectsRegisterService {
     const projectRow = {
       id,
       // project_key 现算 = main ws_path 投影（f 单源 lib-path）；键先规范化再派生（bug
-      // 3467e146——与 resolveProjectKey 消费点同口径：realpath 收敛真实路径与大小写）
+      // ——与 resolveProjectKey 消费点同口径：realpath 收敛真实路径与大小写）
       projectKey: projectKeyOf(canonicalizePath(wsPath)),
       title,
       forgeDir: input.forgeDir,

@@ -1,4 +1,4 @@
-// hero 面板注册面单测（bug bd544d59 终局形态——7f4901e5 退役补偿可达面后的收敛契约）：
+// hero 面板注册面单测（终局形态收敛契约）：
 // registerHeroPanelFace main keyed 'dswf-hero' 登记 + fail-soft + ForgeHeroPanel 静态渲染锚。
 import { describe, expect, it, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'

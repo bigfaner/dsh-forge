@@ -1,4 +1,4 @@
-// official-seams 单测（fix-13——官方缝注册面迁移收编）：五面注册行 pin（chip 行 /
+// official-seams 单测（官方缝注册面）：五面注册行 pin（chip 行 /
 // overlay 双行 / Bug 台账 tab 两段 / @ Bug source）+ 接线面 pin（bugs.list RPC 递达 ·
 // 状态面包屑 drill 切口径 · bug 图标件 · openReference 路由）+ 页内全局缝发布/摘除。
 // 组件本体形状 pin（BugPreview/chip/seal overlay）归各自组件测试树；此树承担注册面。
@@ -233,7 +233,7 @@ function stubTransport(
   }
 }
 
-/** Typert face 替身（1.32 复测——makeRpc 接线；bugs.list 载荷捕获） */
+/** Typert face 替身（复测——makeRpc 接线；bugs.list 载荷捕获） */
 function rpcFactoryFake(routes: {
   projects?: ProjectSummary[]
   bugs?: (q: ListBugsQuery) => BugCard[] | Promise<BugCard[]>
@@ -395,7 +395,7 @@ describe('registerOfficialSeamFaces（fix-13 迁移面——五面注册行）',
     expect(typeof source.openReference).toBe('function')
     expect(raw.lexicon).toBeUndefined()
     expect(raw.subscribeLexicon).toBeUndefined()
-    // 页内全局缝：chip 重建闭包 + source 快照缓存（壳侧 1.4 快速路径跨 bundle 消费）
+    // 页内全局缝：chip 重建闭包 + source 快照缓存（壳侧  快速路径跨 bundle 消费）
     expect(
       typeof (globalThis as { __DSH_FORGE_BUG_CHIP_RESTORE__?: never })
         .__DSH_FORGE_BUG_CHIP_RESTORE__,

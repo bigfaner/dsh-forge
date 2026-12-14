@@ -4,7 +4,7 @@
 // 写：官方 configForms revisioned 正门（form.set 整字段落 worktree 组——expert-squad
 // defaultAgentOptions 同型）；true = 位落位，false = 键归缺（回退默认不抑制——配置面无死位）；
 // 拒写背压重试（fresh revision 快照重合成），全耗尽 = false 不静默丢写。
-// 服务面取法（M11 官方服务取法改造——镜像退役）：官方 ConfigForm type-only import，零本地镜像。
+// 服务面取法：官方 ConfigForm type-only import，零本地镜像。
 import { asRecord } from '@dsh-forge/lib-util/as-record'
 import { z } from 'zod'
 import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
@@ -41,7 +41,7 @@ export const WORKTREE_FIELD = 'worktree'
 /** 「不再提示」位键（settings-unification 归属表 project 行——跨分支风险确认用户级一票）。 */
 export const DISMISSED_KEY = 'crossBranchRiskDismissed'
 
-// ── 插件自有配置承载面（fix-1 用户裁定 2026-11-13④）：持久化读写在插件域完成，
+// ── 插件自有配置承载面（用户裁定 2026-11-13④）：持久化读写在插件域完成，
 // serve 在场形态维持官方正门；两形态行为对齐。
 
 /** 插件域持久化存储切片（官方宿主 renderer localStorage 同形——注入面供单测收敛）。 */
@@ -71,10 +71,10 @@ function isWorktreeGroup(value: PrefsValue): value is WorktreePrefsGroup {
  * 插件自有 ConfigForm（configForms serve 缺席降级形态）：快照 ready + writable、
  * 写径即持久化即读回（set 整字段落 worktree 组、unset 键归缺）——与官方 serve 在场形态
  * 行为对齐（WorktreePrefsSection/dismissedWriteOf 零改动直接可用）。
- * 单源纪律（bug 2b2c0e1a）：无参取法（生产 inject 面）= 模块级单实例——inject 间复用
+ * 单源纪律：无参取法（生产 inject 面）= 模块级单实例——inject 间复用
  * 同一 store（快照身份稳定，subscribe 不随取法换实例）；显式注入存储（测试收敛面）=
  * 独立实例。快照缓存：getSnapshot 返回缓存对象（同存储下多次取法同一引用——useSyncExternalStore
- * 快照身份漂移 = React #185 无限更新的复现路径），写径换代或存储面更换时重建快照并 notify。
+ * 快照身份漂移 = React  无限更新的复现路径），写径换代或存储面更换时重建快照并 notify。
  */
 let sharedMirror: WorktreePrefsForm | undefined
 

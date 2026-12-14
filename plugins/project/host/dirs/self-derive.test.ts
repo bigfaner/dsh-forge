@@ -1,4 +1,4 @@
-// self-derive 单测（1.32②——单装态 deriveTaskStoreDir 兜底：两级根解析（config.tasksHome >
+// self-derive 单测（单装态 deriveTaskStoreDir 兜底：两级根解析（config.tasksHome >
 // forge 根派生 {forgeHome}/projects——env/home 分支已删）+ lib-path 单源算法 + 碰撞三态收口
 //（suspected-move typed 拒绝 / 在册消歧放行——core verb 同语义镜像））。
 import { mkdtempSync, mkdirSync } from 'node:fs'

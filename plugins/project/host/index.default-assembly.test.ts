@@ -1,4 +1,4 @@
-// 单装缺省装配 RED 锚（fix-7，bug b6fdf125）：无 forge 组合器 config 的独立装配态中，
+// 单装缺省装配 RED 锚：无 forge 组合器 config 的独立装配态中，
 // 插件以缺省值自装配——db 路径缺省 {DSH_HOME}/forge/db/project/project.db、registry 缺省
 // 取 ctx.workspaceRegistry 具名服务、bugs 依赖缺省自 db 派生——registerProject 成功且
 // project.db 落行，forge.bugs registerBug 可用（007 实证 register 拒不可用 → 必须成功）。

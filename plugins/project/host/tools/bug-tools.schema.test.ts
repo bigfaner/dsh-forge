@@ -1,4 +1,4 @@
-// bug 五员工具定义官方注册面契约测试（spec「方言契约测试」段——M1 判例：官方
+// bug 五员工具定义官方注册面契约测试（spec「方言契约测试」段——判例：官方
 // ctx.tools.register 用 @deepseek-ai/dsh-tools 的受限 JSON Schema 方言校验
 // parameters / output.schema，违反即抛错——注册被拒、工具静默缺席，而既有单测用
 // 桩注册面，桩不校验 schema，全绿放行。写法照 task-loop tools-schema-dialect.test.ts，

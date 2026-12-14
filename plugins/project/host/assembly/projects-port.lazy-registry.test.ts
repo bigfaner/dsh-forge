@@ -1,4 +1,4 @@
-// bug e6351546 RED 锚：官方 web 宿主 workspaceRegistry face provide 晚于插件装配——
+//  RED 锚：官方 web 宿主 workspaceRegistry face provide 晚于插件装配——
 // 装配期快照取法恒缺 → absentRegistry typed 拒绝「registry face 缺席」。修口断言面：
 // face 取法改调用期现查（惰性取法注入——port 装配时 face 缺席，注册调用时 face 在场
 // 即注册成功，同宿主 knowledge 插件消费点现查口径对齐）。

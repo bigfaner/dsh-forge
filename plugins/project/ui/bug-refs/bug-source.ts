@@ -1,5 +1,5 @@
 // Bug 引用 source 纯模型（定位：模型——@ 补全菜单 Bug 组的候选投影 / 原子引用插入 /
-// 结构化 serialize codec / 快照缓存 / 状态口径过滤——composer-bug-reference 提案 1.1）。
+// 结构化 serialize codec / 快照缓存 / 状态口径过滤——composer-bug-reference 提案）。
 //
 // bundle 自含纪律（client-plugin 经典 script 形状，open-session.ts 先例）：本文件零外部
 // **运行期** import——官方 input-trigger 契约面与 @dsh-forge/lib-api 的 BugCard/ListBugsQuery
@@ -55,7 +55,7 @@ export type BugListFn = (
   query: BugListQuerySource,
 ) => Promise<readonly BugCardSource[]>
 
-/** 慢取数诊断载荷（bug 2a284e9d——候选取数超阈值落诊断面，时长/查询在场） */
+/** 慢取数诊断载荷（候选取数超阈值落诊断面，时长/查询在场） */
 export interface BugSlowRpcDiag {
   readonly event: 'bug-candidates-rpc'
   readonly message: string
@@ -153,18 +153,18 @@ export interface BugReferenceSource {
   /** 切换状态口径（crumb pick / 调用面） */
   setBugStatusScope(scope: BugStatusScope): void
   /**
-   * 外部插入径快照落缓存（bug 27ab222b——按钮快速路径等不经 onPick 的插入面）：
+   * 外部插入径快照落缓存（按钮快速路径等不经 onPick 的插入面）：
    * 全卡（bugDesc 非空）即被 serialize 全卡门命中；最小切片（仅 id+摘要）不冒充全卡，
    * serialize 照走现查/回退链。
    */
   cacheBugSnapshot(card: BugSnapshotInput): void
   /**
-   * warm 预取全量台账种快照（bug 476b2d3d——持久化还原径无插入事件，快照恒空）：
+   * warm 预取全量台账种快照（持久化还原径无插入事件，快照恒空）：
    * 只补缺席、不覆盖既有快照（pick/按钮径的卡优先）；仅种全卡（bugDesc 真值）。
    */
   seedSnapshots(cards: readonly BugCardSource[]): void
   /**
-   * 项目台账种底（bug 2a284e9d——本地优先筛选）：warm 全量预取种项目级台账缓存，
+   * 项目台账种底（本地优先筛选）：warm 全量预取种项目级台账缓存，
    * candidates 据此本地过滤即时出候选（RPC 降级为后台刷新）；后种覆盖同项目整表。
    */
   seedLedger(projectId: string, cards: readonly BugCardSource[]): void
@@ -196,7 +196,7 @@ export function clipboardTextOf(summary: string, bugId: string): string {
 }
 
 /**
- * Bug 引用 chip 构造单一事实源（1.4 快速路径——@ 菜单 pick 与 Bug 子 tab 行「添加到
+ * Bug 引用 chip 构造单一事实源（快速路径——@ 菜单 pick 与 Bug 子 tab 行「添加到
  * 会话中」按钮经此同径产出：同 ref/codec/serialize 路由、同 clipboardText 投影）。
  * sourceName 缺省 'bug'（FORGE_BUG_SOURCE_NAME 由装配面显式传入）。
  */
@@ -309,7 +309,7 @@ const BUG_SEARCH_FIELDS: readonly (keyof BugCardSource)[] = [
 ]
 
 /**
- * 本地关键词过滤（bug 2a284e9d——缓存面筛选）：六文本字段大小写不敏感子串，
+ * 本地关键词过滤（缓存面筛选）：六文本字段大小写不敏感子串，
  * 与服务端 listBugs search 判定同面（结果差仅时延窗口内的数据新鲜度）。
  */
 export function searchBugs(
@@ -340,7 +340,7 @@ export type BugSnapshotInput = Pick<BugCardSource, 'bugId' | 'summary'> &
 /** 工厂依赖（projectId 解析 + RPC 注入缝 + 时钟注入——纯函数可测） */
 export interface BugSourceDeps {
   /** 当前会话所属项目（接线面递达会话锚；未绑定 = undefined——Bug 组空候选 fail-soft。
-   * 1.2 起 sessionId 可选入参：candidates 锚定会话精确解析，serialize 无会话位 = '' 走唯一项目兜底） */
+   *  起 sessionId 可选入参：candidates 锚定会话精确解析，serialize 无会话位 = '' 走唯一项目兜底） */
   readonly projectId: (sessionId?: string) => string | undefined
   /** 注册项目全集（serialize 跨项目有界回退——锚定/唯一项目兜底落空时按缓存遍历现查；
    * 缺席 = 不遍历，退回最小块） */
@@ -399,7 +399,7 @@ function scopeQueryOf(scope: BugStatusScope): { status?: BugStatusMirror[] } {
 }
 
 /**
- * 后台全量刷新（bug 2a284e9d）：缓存面即时出候选后异步拉全量台账（无 search/status，
+ * 后台全量刷新：缓存面即时出候选后异步拉全量台账（无 search/status，
  * 可整表替换缓存）；按键风暴按项目合流；lastFetched 快照底守竞态（仅当前代更新）。
  */
 function refresherOf(
@@ -434,7 +434,7 @@ function refresherOf(
 
 /**
  * candidates：quoted=true 空候选；projectId 缺席/listBugs 失败空候选 fail-soft；
- * query 透传 search、状态口径映射 status 入参；缓存底即时本地过滤 + 竞态守卫（27ab222b）。
+ * query 透传 search、状态口径映射 status 入参；缓存底即时本地过滤 + 竞态守卫。
  */
 function candidatesOf(
   deps: BugSourceDeps,
@@ -455,7 +455,7 @@ function candidatesOf(
     const seq = ++runtime.fetchSeq
     const cached = ledger.get(projectId)
     if (cached !== undefined) {
-      // 本地优先（bug 2a284e9d）：缓存底即时过滤返回，RPC 降级后台刷新——主进程拥塞时筛选零等待
+      // 本地优先：缓存底即时过滤返回，RPC 降级后台刷新——主进程拥塞时筛选零等待
       runtime.lastFetched = cached
       void refresh(projectId, seq, req.signal)
       return bugCandidates(searchBugs(cached, req.query), {
@@ -479,7 +479,7 @@ function candidatesOf(
       return []
     }
     // 竞态守卫：已被更新的查询取代（或官方 signal 已弃置）= 本代结果作废——既不出候选
-    // 也不污染 lastFetched 快照底（bug 27ab222b：旧慢返回覆盖新结果致 pick 落最小卡）
+    // 也不污染 lastFetched 快照底（旧慢返回覆盖新结果致 pick 落最小卡）
     if (seq !== runtime.fetchSeq || req.signal.aborted) return []
     runtime.lastFetched = bugs
     void refresh(projectId, seq, req.signal)
@@ -487,7 +487,7 @@ function candidatesOf(
   }
 }
 
-/** onPick：drill = 状态口径切换；pick = 快照落缓存 + chip 构造单一事实源（1.4） */
+/** onPick：drill = 状态口径切换；pick = 快照落缓存 + chip 构造单一事实源 */
 function onPickOf(
   runtime: BugSourceRuntime,
   snapshots: BugSnapshotCache,
@@ -540,7 +540,7 @@ async function listBugsAndSnapshot(
 /**
  * serialize（快照优先、现查回退、末级回退 id+摘要最小块——永不抛错，规避官方
  * 「serialize 失败阻断发送」语义在 bug 已 resolve、查询落空时的误伤）；末级命中即打
- * 三段链取证（2d5434d1）。
+ * 三段链取证。
  */
 function serializerOf(
   deps: BugSourceDeps,
@@ -550,7 +550,7 @@ function serializerOf(
     const bugId = bugIdOfRef(ref)
     if (bugId === undefined) return ''
     try {
-      // 快照优先（全量卡——bugDesc 真值在即视为全卡；undefined/空串均不冒充，bug 27ab222b）
+      // 快照优先（全量卡——bugDesc 真值在即视为全卡；undefined/空串均不冒充）
       const snapshotted = snapshots.get(bugId)
       if (snapshotted !== undefined && snapshotted.bugDesc)
         return serializeBugCard(snapshotted)
@@ -577,8 +577,8 @@ function serializerOf(
         )
         if (block !== undefined) return block
       }
-      // 末级回退：id + 摘要最小块（摘要来自快照的 summary 或占位——bug 27ab222b）
-      // 诊断（2d5434d1 指纹裁决补落）：末级命中即打三段链取证——哪段断了一看便知
+      // 末级回退：id + 摘要最小块（摘要来自快照的 summary 或占位）
+      // 诊断（指纹裁决补落）：末级命中即打三段链取证——哪段断了一看便知
       try {
         console.warn('[dswf-bug] serialize minimal fallback', {
           bugId,
@@ -620,7 +620,7 @@ export function createBugReferenceSource(
     fetchSeq: 0,
     lastFetched: [],
   }
-  /** 项目台账缓存（bug 2a284e9d——本地优先筛选底；warm/candidates 刷新填充） */
+  /** 项目台账缓存（本地优先筛选底；warm/candidates 刷新填充） */
   const ledger = new Map<string, readonly BugCardSource[]>()
   const diag = createSlowRpcDiag(deps)
   const refresh = refresherOf(deps, runtime, ledger, diag)
@@ -648,7 +648,7 @@ export function createBugReferenceSource(
       snapshots.set(card.bugId, card as BugCardSource)
     },
     seedSnapshots(cards) {
-      // Root cause: 持久化还原 chip 无插入事件（bug 476b2d3d）——warm 全量预取种底，
+      // Root cause: 持久化还原 chip 无插入事件——warm 全量预取种底，
       // 会话项目内任意 bug 的 serialize 恒命中全卡；只补缺席，pick 径快照优先。
       for (const card of cards) {
         if (card.bugDesc && !snapshots.has(card.bugId))
@@ -656,7 +656,7 @@ export function createBugReferenceSource(
       }
     },
     seedLedger(projectId, cards) {
-      // bug 2a284e9d：项目台账整表种底（warm 径）——candidates 首键即本地优先。
+      // 项目台账整表种底（warm 径）——candidates 首键即本地优先。
       ledger.set(projectId, cards)
     },
     codec: {
@@ -674,7 +674,7 @@ export function createBugReferenceSource(
   }
 }
 
-// ─────────────────────────── 纯文本草稿重建 span（bug 4b34e5d8） ───────────────────────────
+// ─────────────────────────── 纯文本草稿重建 span ───────────────────────────
 
 /** 未 chip 化 bug 引用投影（官方草稿搬迁/持久化种子只搬文本——重建缝的命中物） */
 export interface BugChipRestoreSpan {
@@ -711,7 +711,7 @@ function occurrenceSpansOf(
 }
 
 /**
- * 纯文本草稿中未 chip 化的 bug 引用重建 span（bug 4b34e5d8）：官方草稿搬迁/持久化种子
+ * 纯文本草稿中未 chip 化的 bug 引用重建 span：官方草稿搬迁/持久化种子
  * 两缝都只落 clipboard 投影纯文本（@[摘要](bug:<id>)），chip 节点不随迁——本函数扫出
  * 未被 occurrence 覆盖的命中段，交重建缝逐段还原为 chip。已被 chip 覆盖的投影段不重建
  * （收敛零环路：重建后投影逐字不变、occurrences 覆盖命中段）。

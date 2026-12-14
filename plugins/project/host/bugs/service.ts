@@ -71,7 +71,7 @@ export interface BugsServiceDeps {
   /** project.db bugs 行级读写门（域内唯一持 SQL——repositories 单点） */
   readonly bugs: BugsRepo
   /** 行级归属键派生缝（I5）：projectId → project_key；null/空 = 派生失败拒写。
-   * b5707fe4 起支持异步派生（core 代 projectId 走 registry 官方锚兜底链——project-key.ts） */
+   *  起支持异步派生（core 代 projectId 走 registry 官方锚兜底链——project-key.ts） */
   readonly resolveProjectKey: (
     projectId: string,
   ) => string | null | Promise<string | null>

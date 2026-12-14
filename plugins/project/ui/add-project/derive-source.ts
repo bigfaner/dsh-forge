@@ -1,4 +1,4 @@
-// 派生行数据源封装（定位：业务——UF-4 升级 4.3 Integration #1：注册表单任务清单派生行的
+// 派生行数据源封装（定位：业务——升级  Integration ：注册表单任务清单派生行的
 // RPC 预检位纯读）。Hard Rule：派生行单源 = core deriveTaskStoreDir（RPC 通道
 // forge:projects/deriveTaskStoreDir 下发）——前端禁任何自算回退（form-model 自算路径
 // 本任务废除）。形制沿 dir-source（注入面 + 缺省 RPC 真身 + 纯异步相位映射——永不

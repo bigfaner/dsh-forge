@@ -1,13 +1,13 @@
-// @dsh-forge/git-worktree client —— 新建 worktree 弹窗（原型第六卡逐位对照）：
+// @dsh-forge/git-worktree client ——新建 worktree 弹窗（原型第六卡逐位对照）：
 // 官方 Modal + 三字段自上而下——① 基准分支（默认 main，可输入过滤）→ ② 分支（主输入）→
 // ③ worktree（默认与分支同名跟随，可改）；路径行 = 所配 worktree 目录预览 + 「自定义路径…」；
 // 入口只说一个名词「新建 worktree…」——分支与 worktree 一体感由派生交互承载。
 // 分支主输入 = 自由手写 + slug 智能下拉（提案/feature slug 候选、未完成排前、去重、
-// 输入过滤）；合并形态经 BranchCombobox slot 注入通用组合框（apps/web EditableCombobox），
+// 输入过滤）；合并形态经 BranchCombobox slot 注入通用组合框（EditableCombobox），
 // 缺省保留分离实现与 data-dswt-* 锚；同名冲突（分支 vs branches RPC、worktree 名 vs
 // list RPC）→ 表单内告警 + 创建钮禁用（进 git 前拦截）。
 // 表单状态面（CreateWorktreeFields/initialCreateForm）Modal 外提——单测直测
-// （官方 Modal 门户壳 SSR 不可达——apps/web AddProjectFlow.test 头注同口径）。
+// （官方 Modal 门户壳 SSR 不可达——AddProjectFlow.test 头注同口径）。
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
   Button,
@@ -60,9 +60,9 @@ export interface CreateWorktreeFormValue {
 }
 
 /** 初始表单（弹窗打开即重置——基准分支回默认、派生链复位）。默认基准分支与下拉排序
- * 同源单点（1.23 用户裁决）：baseBranch = sortBaseBranchOptions(...) 排序后首项，
+ * 同源单点（用户裁决）：baseBranch = sortBaseBranchOptions(...) 排序后首项，
  * 删独立 defaultBranch 取值分叉；空清单退 main 占位。defaultBranch 仍作为排序身份位
- * 消费（1.13 存在性校验链不废）。 */
+ * 消费（存在性校验链不废）。 */
 export function initialCreateForm(
   defaultBranch: string | undefined,
   branches: readonly string[],
@@ -82,7 +82,7 @@ export function initialCreateForm(
 }
 
 /**
- * 派生规约（纯函数，1.20 用户裁决：同名默认）：worktree 名未手改前与分支名同名跟随；
+ * 派生规约（纯函数， 用户裁决：同名默认）：worktree 名未手改前与分支名同名跟随；
  * 手改后脱离跟随以用户值为准（判定单源 isWorktreeNameFollowing——回同名值即恢复跟随）。
  */
 export function deriveFormWorktreeName(form: CreateWorktreeFormValue): string {
@@ -115,14 +115,14 @@ export interface CreateWorktreeFieldsProps {
   readonly conflicts?: readonly CreateConflict[]
   /** 所配 worktree 目录（路径预览行——未自定义时「将创建于 …」） */
   readonly worktreeDir: string
-  /** 默认分支（branches RPC defaultBranch——1.13 校验链；基准分支下拉排序身份位） */
+  /** 默认分支（branches RPC defaultBranch——校验链；基准分支下拉排序身份位） */
   readonly defaultBranch?: string | undefined
   /** 主树当前检出分支（主行 isMain——基准分支下拉排序身份位；缺省 = 不参与位序表） */
   readonly currentBranch?: string | null | undefined
   readonly onChange: (value: CreateWorktreeFormValue) => void
   /**
    * 分支组合框插槽（可选——合并形态：单一可输入过滤组合框替代 Input+分离下拉）。
-   * apps/web 注入通用 EditableCombobox（包零 dsh-forge 依赖不直 import——slot 反转）；
+   * 注入通用 EditableCombobox（包零 dsh-forge 依赖不直 import——slot 反转）；
    * 缺省 = 既有分离实现（Input + 下拉触发器，data-dswt-branch-* 锚保留）。
    */
   readonly BranchCombobox?: BranchComboboxSlot
@@ -221,7 +221,7 @@ function slugOptionLabel(candidate: SlugCandidate): ReactNode {
     >
       <span>{candidate.slug}</span>
       {candidate.done ? <span style={fieldOpt}>　已完成</span> : null}
-      {/* 分组标签（2.18）：右侧小一号弱化色——fontSize 12 + label-tertiary
+      {/* 分组标签：右侧小一号弱化色——fontSize 12 + label-tertiary
           （hero-workspace-picker/delete-dialog 次级灰字同令牌先例，零 opacity 裸值） */}
       {candidate.group !== undefined ? (
         <span
@@ -417,9 +417,9 @@ function renderWorktreeField(deps: {
         />
       </div>
       {/* 路径呈现对齐官方 PathLabel 规格：目录段弱化/尾段主色、单行 overflow 裁剪、
-          flex-end 保尾段（文件名）可见——无左缘 mask 渐隐段（1.21 可见段全对比）；
+          flex-end 保尾段（文件名）可见——无左缘 mask 渐隐段（可见段全对比）；
           悬浮全文 = 官方 Tooltip（portal 逃逸弹窗裁剪/层叠，形态/令牌/时序与系统一致；
-          PathLabel 内建原生 title 灰盒随本面退役——1.21 用户裁决）。
+          PathLabel 内建原生 title 灰盒随本面退役——用户裁决）。
           「将创建于」与入口锚 flexShrink:0，路径标签吃剩余宽（官方路径风格） */}
       <div
         data-dswt-path-preview=""
@@ -505,7 +505,7 @@ export function CreateWorktreeFields({
   onChange,
   BranchCombobox,
 }: CreateWorktreeFieldsProps): ReactNode {
-  // 1.22 用户裁决：基准分支选项排序 main > master > default > current > 其余（字母序兜底）
+  //  用户裁决：基准分支选项排序 main > master > default > current > 其余（字母序兜底）
   const baseItems = useMemo(
     () =>
       sortBaseBranchOptions(branches, defaultBranch, currentBranch).map(
@@ -602,7 +602,7 @@ export interface CreateWorktreeDialogProps {
   readonly slugCandidates?: readonly SlugCandidate[]
   /** 基准分支默认值（主 worktree 判定/origin 默认分支——装配层给） */
   readonly defaultBranch?: string | undefined
-  /** 主树当前检出分支（1.19 风险确认判定基准——装配层从清单主行给；缺省 = 保守判风险） */
+  /** 主树当前检出分支（风险确认判定基准——装配层从清单主行给；缺省 = 保守判风险） */
   readonly mainBranch?: string | null | undefined
   /** 所配 worktree 目录（路径预览行——未自定义时「将创建于 …」） */
   readonly worktreeDir: string
@@ -629,7 +629,7 @@ function useCreateFormState(
     initialCreateForm(defaultBranch, branches, mainBranch),
   )
   // 打开即重置（默认值取当下快照）；defaults 异步到达（branches RPC 晚于 open）不清空用户输入——
-  // 重置与默认值更新分两个 effect：后者仅在用户未输入时回填基准分支（1.19 e2e 实证输入中竞态）
+  // 重置与默认值更新分两个 effect：后者仅在用户未输入时回填基准分支（e2e 实证输入中竞态）
   useEffect(() => {
     if (open) setForm(initialCreateForm(defaultBranch, branches, mainBranch))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 重置只在 open 跳变沿；defaults 到达走下方守卫 effect
@@ -720,7 +720,7 @@ export function CreateWorktreeDialog({
     branches,
     mainBranch,
   )
-  // 1.19 基准分支跨分支风险确认（确认才进 git，取消不创建）
+  //  基准分支跨分支风险确认（确认才进 git，取消不创建）
   const [riskOpen, setRiskOpen] = useState(false)
   const worktreeName = deriveFormWorktreeName(form)
   const conflicts = useMemo(
@@ -779,7 +779,7 @@ export function CreateWorktreeDialog({
         onChange={setForm}
         BranchCombobox={BranchCombobox}
       />
-      {/* 1.24 创建失败错误呈现面（表单保持打开——不静默吞错；官方冲突告警同形态令牌） */}
+      {/*  创建失败错误呈现面（表单保持打开——不静默吞错；官方冲突告警同形态令牌） */}
       {error !== undefined && error !== '' && (
         <div
           data-dswt-create-error=""

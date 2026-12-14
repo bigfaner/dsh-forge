@@ -1,7 +1,7 @@
-// 添加项目流程纯模型（定位：业务——UF-3 组装 2.10：两段状态机 + 取消点语义 + 执行/反馈相位）。
-// AC 映射：取消点窗口与关闭意图三分（AC1/AC5——isCancelPoint/closeIntentOf，Esc/✕ 仅取消点
-// 窗口内有效的机制半边）；一次性执行守卫（AC2——beginExecute 仅 form 相位放行，双发第二击
-// null 拦截）；成功/失败落位（AC3/AC4）；typed error 归一 + code → 文案映射（AC4——
+// 添加项目流程纯模型（定位：业务——组装 ：两段状态机 + 取消点语义 + 执行/反馈相位）。
+// AC 映射：取消点窗口与关闭意图三分（isCancelPoint/closeIntentOf，Esc/✕ 仅取消点
+// 窗口内有效的机制半边）；一次性执行守卫（beginExecute 仅 form 相位放行，双发第二击
+// null 拦截）；成功/失败落位；typed error 归一 + code → 文案映射（
 // data.compensated 存在 = 补偿已执行，core ForgeErrorData 口径）。
 // Hard Rules（取消 = 安全边界）：本模型的取消路径只产「关闭通知」，不触达 register/补偿——
 // 调用侧唯一入口 = flow-actions.confirm（form 相位守卫）。
@@ -15,7 +15,7 @@ import type { BrowserSelection } from './browser-model.js'
 
 /**
  * 流程相位（两段浏览器 ⇄ 表单 + 三个流程终局相位；repick = 表单态返回上一步重选；
- * native-pick = fix-14 段一原生选取在途态——系统对话框打开中，防双击双开 + 迟到结果守卫基准）。
+ * native-pick = 段一原生选取在途态——系统对话框打开中，防双击双开 + 迟到结果守卫基准）。
  */
 export type FlowPhase =
   | 'browser'
@@ -43,7 +43,7 @@ export interface FlowState {
   readonly input: RegisterProjectInput | null
   readonly result: RegisterResult | null
   readonly failure: FlowFailure | null
-  /** 原生选取错误（fix-14：pick/对账失败回落起源相位时的呈现文案；起步清零） */
+  /** 原生选取错误（pick/对账失败回落起源相位时的呈现文案；起步清零） */
   readonly nativePickError: string | null
 }
 
@@ -68,7 +68,7 @@ export function selectDirectory(
 }
 
 /**
- * 段一原生选取起步（browser/repick → native-pick，fix-14）：在途态防双击双开系统对话框
+ * 段一原生选取起步（browser/repick → native-pick）：在途态防双击双开系统对话框
  * （双发第二击 null 拦截）；错误清零（每次尝试全新错误面）。桥在场相位由装配判定，
  * 相位机不感知桥——单测直测转移。
  */
@@ -136,9 +136,9 @@ export function isCancelPoint(phase: FlowPhase): boolean {
 }
 
 /**
- * 表单挂载判据（纯函数 + selection 类型守卫，fix-36 自 AddProjectFlowView 抽出）：form /
+ * 表单挂载判据（纯函数 + selection 类型守卫自 AddProjectFlowView 抽出）：form /
  * repick / native-pick（repick 起源的在途选取）相位且段一选定在场 → RegisterForm 保持
- * 挂载（同位元素 hidden——浏览器⇄表单/系统对话框往返不丢已填状态，AC5）。守卫返回
+ * 挂载（同位元素 hidden——浏览器⇄表单/系统对话框往返不丢已填状态）。守卫返回
  * 真 = 选定非空（JSX 分支内 selection 窄化为非空——原内联别名的窄化能力随抽出不灭）。
  * 选定缺席的 native-pick = 段一起源冷启直选（表单从未挂载）——不挂。
  */
@@ -157,7 +157,7 @@ export type CloseIntent = 'cancel' | 'dismiss' | 'ignore'
 
 /**
  * 关闭意图映射：取消点 → cancel（干净退出）；失败反馈 → dismiss（事后关闭≠取消，
- * 无副作用同径）；执行中/成功 → ignore（不可交互中断——AC2；成功由自动关闭承载）。
+ * 无副作用同径）；执行中/成功 → ignore（不可交互中断——；成功由自动关闭承载）。
  */
 export function closeIntentOf(state: FlowState): CloseIntent {
   if (isCancelPoint(state.phase)) return 'cancel'
@@ -166,9 +166,9 @@ export function closeIntentOf(state: FlowState): CloseIntent {
 }
 
 /**
- * 模态卡片宽度口径映射（fix-7 回炉：挂点 = 官方 Modal className——落对话框卡片
- * （clsx(css.dialog, className)），fix-3 误挂 contentClassName 内容层致卡片 380 裁切）。
- * 浏览器相位 browser/repick → 加宽 680；原生选取面板（native-pick，fix-14 按钮面）与
+ * 模态卡片宽度口径映射（挂点 = 官方 Modal className——落对话框卡片
+ * （clsx(css.dialog, className)）；误挂 contentClassName 内容层会致卡片 380 裁切）。
+ * 浏览器相位 browser/repick → 加宽 680；原生选取面板（native-pick按钮面）与
  * 表单/终局相位（executing/success/failure）→ 基宽 560——宽度刻度见 flow.css
  * `.dswf-ap-dialog` / `.dswf-ap-dialog-wide`。
  */
@@ -199,14 +199,14 @@ export function toFlowFailure(error: Error | string): FlowFailure {
   }
 }
 
-/** 失败反馈文案（title = 归类；detail = 处置与补偿结果说明——AC4） */
+/** 失败反馈文案（title = 归类；detail = 处置与补偿结果说明） */
 export interface FlowFailureCopy {
   readonly title: string
   readonly detail: string
 }
 
 /**
- * typed error code → 失败文案（AC4）：三注册码逐支映射（创建中止无补偿 / 写入失败
+ * typed error code → 失败文案：三注册码逐支映射（创建中止无补偿 / 写入失败
  * 补偿已执行·dsh 零孤儿 / 写入失败挂接保护未补偿 / 补偿失败记账对账提示），
  * 未知错误（code null 或非本面码）兜底。补偿口径与 core ForgeErrorData 注释逐行对齐。
  */
@@ -245,7 +245,7 @@ export function registerFailureCopy(failure: FlowFailure): FlowFailureCopy {
 }
 
 /**
- * 注册成功会话开户寻址面（bug 84acf85c）：成功结果的 workspaceId 显式传参寻址——
+ * 注册成功会话开户寻址面：成功结果的 workspaceId 显式传参寻址——
  * 官方 startSession(workspaceId) 内部 session.create({workspaceId}) 即官方唯一
  * 绑定缝（attachSession durable 挂账）；workspaceId 缺席/空串 = undefined（不开户，
  * 官方宿主面漂移防御）。缺席结果（无 result）同判 undefined。

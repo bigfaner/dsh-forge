@@ -1,17 +1,17 @@
-// 官方项目行菜单注册面（spec project-officialization-closing §2.2 / 卡 2.1+2.2）：
+// 官方项目行菜单注册面（spec project-officialization-closing §2.2）：
 // 经官方 ctx.contextMenus.register 注册 target 'workspace'、order 200 的「打开项目概览」
-// 菜单动作（官方重命名 100 / 删除 300 之间——workspace src/client/index.ts:325-335 形态核销，
+// 菜单动作（官方重命名 100 / 删除 300 之间——workspace src/client/index.ts 形态核销，
 // 官方包 0.2.2-rc.5）。只在主项目行出现：resolve 以目标行自带 path 走 dock-tabs/anchor-resolver
 // 的 path→projectId 解析，命中且该路径等于命中项目主路径（projects.list 行 wsPath canonical
 // 相等）才返回一项；worktree 成员行与非 forge 行空数组；resolve 允许返回 Promise（context-menu
-// src/client/types.ts:101）。文字经 wrap translate 缝解析（locale/face.ts——覆盖表外键透传）；
+// src/client/types.ts）。文字经 wrap translate 缝解析（locale/face.ts——覆盖表外键透传）；
 // 图标经 ctx.slots.inject('contextMenu.icon') 注册官方 primitives 图标（官方 workspace 同型）；
 // 纯本地动作零远端权限门控。点击动作：openTab 打开右栏概览 tab（休眠时 toggleExpanded 展开，
 // 缺席/抛错不阻断并留诊断）→ 工作台桥 setOverviewContext 锚定被点项目（lib-ui 写助手现取现写，
 // forgeWorkbench 服务键桥）；屏上会话切换（mounted 订阅）后把桥锚清回初始上下文（一次性覆盖）。
 // onOpenProjectOverview 注入缝保留（deps 显式动作优先）。ctx.contextMenus 缺席（get 现查
 // undefined）= 不注册不抛错；slots 缺席只降图标面；零 console 直落（诊断一律 emitDiag 面）。
-// 服务面取法（M11 官方服务取法改造——镜像退役）：官方类型 type-only import，零本地镜像。
+// 服务面取法：官方类型 type-only import，零本地镜像。
 import type { Context } from '@deepseek-ai/cordis'
 import type { MenuAction } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 // Type-only：拉官方 sidebar-right / workspace / locale / context-menu 插件的 Context
@@ -52,7 +52,7 @@ declare module '@deepseek-ai/dsh-client-ui-sidebar-right/client' {
   }
 }
 
-/** 官方 workspace 菜单目标形状（workspace src/client/contract/slots.ts:60-65 同型窄面） */
+/** 官方 workspace 菜单目标形状（workspace src/client/contract/slots.ts 同型窄面） */
 export interface WorkspaceMenuTarget {
   readonly workspaceId: string
   readonly path: string
@@ -64,11 +64,11 @@ export type ProjectRowResolver = (
   path: string,
 ) => Promise<{ readonly id: string } | undefined>
 
-/** 注册面可注入依赖（2.1 只留缝——点击动作本体归 2.2） */
+/** 注册面可注入依赖（只留缝——点击动作本体归） */
 export interface WorkspaceMenuFaceDeps {
   /** 缺省 = anchorProjectResolver + projects.list 主路径判别（projectRowResolverOf） */
   readonly resolveProjectRow?: ProjectRowResolver
-  /** 点击动作缝：2.2 经此注入「打开概览 + 锚定」编排；缺席 = run 空操作 */
+  /** 点击动作缝： 经此注入「打开概览 + 锚定」编排；缺席 = run 空操作 */
   readonly onOpenProjectOverview?: (payload: {
     readonly projectId: string
     readonly path: string
@@ -85,7 +85,7 @@ function canonicalPathOf(path: string): string {
   return path.replaceAll('/', '\\').replace(/\\+$/, '').toLowerCase()
 }
 
-/** 官方 effect 工厂的无资源缺省撤销器（Disposable —— () => void） */
+/** 官方 effect 工厂的无资源缺省撤销器（Disposable ——() => void） */
 const noopDisposer = (): void => undefined
 
 /**
@@ -249,7 +249,7 @@ export function registerWorkspaceMenuFace(
   ctx: Context,
   deps: WorkspaceMenuFaceDeps = {},
 ): WorkspaceMenuFaceResult {
-  // bug ef93a72c 修复：contextMenus 经 ctx.get 现查（每调用现查不缓存——AGENTS 1.6）；
+  //  修复：contextMenus 经 ctx.get 现查（每调用现查不缓存——AGENTS 1.6）；
   // 可选服务不进 inject 名单，兄弟 fiber 拓扑下属性直取取不到（真机形态 = undefined）
   const diagEmit = diagEmitOf(ctx)
   const onDiag = (message: string): void => {
@@ -275,7 +275,7 @@ export function registerWorkspaceMenuFace(
   }
   const registerIconSlot = (): void => {
     if (!slotsValid) return
-    // 官方同型（workspace src/client/index.ts:317-324）：keyed 图标槽 generator 逐项 yield
+    // 官方同型（workspace src/client/index.ts）：keyed 图标槽 generator 逐项 yield
     slots.inject('contextMenu.icon', function* () {
       yield slots.register(
         { name: 'contextMenu.icon', key: WORKSPACE_OVERVIEW_ICON_KEY },

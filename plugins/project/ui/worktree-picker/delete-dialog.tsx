@@ -1,9 +1,9 @@
-// @dsh-forge/git-worktree client —— 删除二次确认弹窗（原型第五卡逐位对照）：
+// @dsh-forge/git-worktree client ——删除二次确认弹窗（原型第五卡逐位对照）：
 // 危险操作必经二次确认——官方 Modal 展示分支/worktree 状态清单：未提交变更、未 push
 // 提交（警示展示——本地 ref git 原生保留，可确认）、挂靠会话；存在未提交变更或挂靠
 // 会话（含 in-progress 任务）→ 确认钮禁用即拦截；双清 → 可确认删除。
 // 状态清单体（DeleteChecksList）Modal 外提——单测直测（官方 Modal 门户壳 SSR 不可达
-// ——apps/web AddProjectFlow.test 头注同口径）。
+// ——AddProjectFlow.test 头注同口径）。
 import type { ReactNode } from 'react'
 import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import { deleteBlockers, type DeleteChecks } from './model.js'

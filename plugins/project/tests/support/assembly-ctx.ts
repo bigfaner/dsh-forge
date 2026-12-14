@@ -83,7 +83,7 @@ export function fakeRegistry(): OfficialRegistryFace {
  * provide/get——identity 不自注入，与既有桩语义逐位一致）；gateInject = cordis inject 门
  * 守卫代理（provide/get/reflect/on 直通，inject 声明外服务名恒 undefined）；topProvide =
  * 顶层 provide 面（identity provide 缝消费）；coreProjects = reflect.get('forgeProjects')
- * 覆写（毒桩形状）。on 捕获 project-ports-query 查询监听（M2 五缝消费面）。
+ * 覆写（毒桩形状）。on 捕获 project-ports-query 查询监听（五缝消费面）。
  */
 export function createAssemblyCtx(options: {
   readonly workspaceRegistry?: OfficialRegistryFace

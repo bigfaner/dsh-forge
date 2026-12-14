@@ -1,4 +1,4 @@
-// bugs 域 recurrence 面纯函数测试（plugin-project 1.11 归拢）：parseBugRef 弱引用格式校验
+// bugs 域 recurrence 面纯函数测试（归拢）：parseBugRef 弱引用格式校验
 // （非法 → null 不抛）/ projectBug 投影降级（NULL 列键缺席）/ parseBugCoverageDeclaration
 // 协议行解析 / parseTaskContainerSlug 退役兼容层。链算法（回溯/收齐/全边计数）经
 // service.test.ts 端到端锁死，此处不重复。

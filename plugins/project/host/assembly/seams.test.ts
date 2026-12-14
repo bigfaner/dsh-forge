@@ -1,5 +1,5 @@
-// 五缝装配测试（plugin-project 1.17——code-design §6 TDD 锚「provider 可替换性」；
-// M2 起消费面 = resolveProjectSeamProviders(deps).ports() 端口快照——查询监听现答）：
+// 五缝装配测试（code-design §6 TDD 锚「provider 可替换性」；
+//  起消费面 = resolveProjectSeamProviders(deps).ports() 端口快照——查询监听现答）：
 //   · 每缝 fake provider 注入后 ports() 行为随 fake 变化、消费者零改动；
 //   · 常驻工厂缺席/产出 undefined/抛错 → 退兜底（快照该键 = 兜底端口而非缺席）；
 //   · 单缝 provider 产出抛错（dirFacts 装配缺位）→ 快照该键缺席（undefined）；

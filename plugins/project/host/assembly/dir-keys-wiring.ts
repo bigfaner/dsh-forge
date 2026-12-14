@@ -1,4 +1,4 @@
-// host/assembly · dirKeys 声明表装配（从 index.ts 装配根拆出）——M2 dirKeys 握手：
+// host/assembly · dirKeys 声明表装配（从 index.ts 装配根拆出）——dirKeys 握手：
 // declared/withdrawn 事件维护声明表（表实例归插件闭包，fiber 卸载级联销毁）；forge-paths
 // refresh 钩子后接线（工具注册晚于监听挂接——装配序上先置 no-op 缺省）。
 import { dirKeyEntryShapeError } from '../dirs/anchors.js'

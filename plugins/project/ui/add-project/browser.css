@@ -1,11 +1,11 @@
-/* UF-3 段一·文件浏览器样式（定位：业务——flows/add-project，2.8）。
+/* 段一·文件浏览器样式（定位：业务——flows/add-project）。
  * 纪律：令牌唯一（色/字/圆角/间距零裸值一律 --dsw-*，lint-tokens 机械执行）；行形态对齐
  * 官方列表行刻度（行高 32 / hover interactive-bg / radius md——sidebar.css 同款官方行语言）。
  * dsw-raw 豁免理由（执行记录同步）：行内 2/4/6/8px 间距 = 官方行语言原值——官方主题无
  * 间距标尺令牌（行高刻度 20px 起，不适合行内件间距），样式纪律第 3 条「形态对齐官方」优先，
  * 取官方原值；块级留白用行高令牌刻度。 */
 
-/* ── 浏览器本体（2.10 模态壳内嵌；自带纵向布局） ── */
+/* ── 浏览器本体（模态壳内嵌；自带纵向布局） ── */
 .dswf-fb {
   display: flex;
   flex-direction: column;
@@ -76,11 +76,11 @@
   display: flex;
   flex-direction: column;
   gap: 2px; /* dsw-raw 官方行间距 */
-  min-height: 256px; /* 原型 fb-list 定高刻度 = 放大下限（fix-3 走查放大后不低于原型） */
+  min-height: 256px; /* 原型 fb-list 定高刻度 = 放大下限（走查放大后不低于原型） */
   height: min(
     50vh,
     480px
-  ); /* fix-3 走查放大：视口比例上限 480（滚动主体；矮窗回落下限） */
+  ); /* 走查放大：视口比例上限 480（滚动主体；矮窗回落下限） */
   padding: 6px; /* dsw-raw 官方列表内衬刻度 */
   box-sizing: border-box;
   overflow-y: auto;

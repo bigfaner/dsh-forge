@@ -1,4 +1,4 @@
-// bug 工具族注册缝（plugin-project bug 工具面挂载——官方 ctx.tools.register 正门，
+// bug 工具族注册缝（工具面挂载——官方 ctx.tools.register 正门，
 // task-loop registerToolFamily 同配方）：cwd → projectId 解析器装配 + 四员逐枚注册 +
 // unmount 全撤回。缝缺席/劣形 = 工具面零注册 + warn 留痕（降级诚实不阻载——bug 写径
 // 对本宿主不可达的根因即缝缺席，非静默失联）。
@@ -48,7 +48,7 @@ function toolsFaceOf(ctx: {
 /**
  * cwd → projectId 解析器（bug 工具面路由单源——零 core 退路：core 服务键在场也不读）：
  * ① own project.db 归拢键派生（lib-path resolveProjectKey 单源——worktree marker cwd
- *    经 porcelain 现查归拢主检出根再派生——审计 M6 修口，worktree 会话不再
+ *    经 porcelain 现查归拢主检出根再派生——审计  修口，worktree 会话不再
  *    miss；git 失败/非本仓清单 = fail-soft 回退 cwd 键 + diag 留痕）；
  * ② own db main 行路径直配（normalizeFsPath 归一比较——主检出行 cwd 直配径）；
  * 全链 miss = undefined（工具面 typed ERR_WORKSPACE_NOT_REGISTERED 自解释拒）。

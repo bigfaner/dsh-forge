@@ -1,4 +1,4 @@
-// session-badge —— 封存三通道提示（均提示性视觉，「不可发送」硬保证在 host 发送拦截
+// session-badge ——封存三通道提示（均提示性视觉，「不可发送」硬保证在 host 发送拦截
 // 面，UI 不做硬禁用——官方 composer 无禁用 API）：
 // ① SealNotice——一次性 notice banner，紧贴会话头分界线置顶（官方 notice 形态）；
 // ② SealedComposerPlaceholder——composer 占位文案（提示性）；
@@ -162,7 +162,7 @@ export interface StaleSelectionNoticeProps {
 }
 
 /**
- * hero 选中树失效 notice banner（bug 4a30b193 UI 面——SealNotice 同款警告形态；
+ * hero 选中树失效 notice banner（UI 面——SealNotice 同款警告形态；
  * 选中自愈的呈现通道：选中态已被装配层切回主树，本 banner 只负责告知）。data 锚：
  * data-dswt-stale-selection-notice。
  */
@@ -199,7 +199,7 @@ export function StaleSelectionNotice({
   )
 }
 
-// ───────────── WorktreeFaces 尾段拆出（1.15 UI 迁入第二批）─────────────
+// ───────────── WorktreeFaces 尾段拆出（UI 迁入第二批）─────────────
 
 /** 封存判定快照拉取相位（chip / overlay 两通道共享单源形状） */
 export interface WorktreeSealPhase {
@@ -213,7 +213,7 @@ export interface WorktreeSealPhase {
     readonly bindBranch: string
     readonly branch: string
   } | null
-  /** follow 流活性（1.38——false = 流中断保投影；首帧前 loading 不区分） */
+  /** follow 流活性（false = 流中断保投影；首帧前 loading 不区分） */
   readonly live: boolean
 }
 
@@ -238,7 +238,7 @@ const sealError: WorktreeSealPhase = {
 }
 
 /**
- * 贡献卸载 abort 分类（bug 99951e7b R3 定谳——rootcause-typert-cluster §三）：官方
+ * 贡献卸载 abort 分类（rootcause-typert-cluster §三判读——官方
  * mountContribution/installNamespace 撤销链对在途流逐方法 `token.abort.abort()`
  * （无 reason）→ 在途消费面收 `AbortError` / `signal is aborted without reason`。
  * 该族失败 = 贡献卸载静默终态（非通道故障），不进失败路径告警。
@@ -268,7 +268,7 @@ function phaseOf(result: WorktreeSealResult): WorktreeSealPhase {
 }
 
 /**
- * 封存快照 follow（1.38 AC②——mode:'stream' 推流化，替代一次性拉取）：首帧 = baseline，
+ * 封存快照 follow（mode:'stream' 推流化，替代一次性拉取）：首帧 = baseline，
  * 后随 host 快照变化逐帧增量（快照钩）；流中断 = 保留最后完整投影（live:false，不回
  * loading——官方 RemoteSnapshotStream 断线保投影同刻度）。chip 失效态与 notice/占位两
  * 提示通道共读本单源。
@@ -282,7 +282,7 @@ export function useWorktreeSeal(
     if (sessionId === undefined || sessionId === '') return
     let alive = true
     let seen = false
-    // 传输构造 throw-safe（fix-13 同径——makeRpc 构造即抛[fail-loud 设计]；effect 同步抛
+    // 传输构造 throw-safe（同径——makeRpc 构造即抛[fail-loud 设计]；effect 同步抛
     // = 渲染树崩溃。构造失败降 error 相位——chip/notice 呈现缺省态，不炸宿主渲染树）。
     let client: WorktreeFacesRpc
     try {
@@ -365,7 +365,7 @@ const dismissedSealSessions = new Set<string>()
 const CHAT_FLOW_ANCHOR = '[data-chat-flow]'
 
 /**
- * chat 列顶部 portal（bug ed28400a——官方缝核销：conversation/chat 两官方包全 renderSlot
+ * chat 列顶部 portal（官方缝核销：conversation/chat 两官方包全 renderSlot
  * 面无「会话头之下、chat-view 之上」槽位，取官方列容器 `data-chat-flow`（flex column）
  * 锚 + order:-1 置顶）。锚在场 = portal 呈现于消息列表之上（worktree chip 之下）；
  * 锚缺席（官方改版/非 chat 相位）= 回落调用方原位渲染（fail-soft 不丢失）。
@@ -401,7 +401,7 @@ function ChatFlowTop({
  * ① SealNotice（一次性——关闭后本会话不再呈现）；② SealedComposerPlaceholder（占位文案）。
  * 均提示性视觉；「不可发送」硬保证 = host 发送拦截面（interceptSessionSends）。
  * branch 漂移 warning banner 语义属会话绑定态——经 ChatFlowTop 呈现在 chat-view 顶部
- * （bug ed28400a），不再落 composer 区。
+ * ，不再落 composer 区。
  */
 export function ForgeWorktreeSealOverlay({
   sessionId,

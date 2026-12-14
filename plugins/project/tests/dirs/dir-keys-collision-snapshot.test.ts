@@ -1,4 +1,4 @@
-// M2 批 0 改前行为快照（AC「目录键撞名时的处理与改动前一致」对照物——test-strategy §6）：
+//  批 0 改前行为快照（AC「目录键撞名时的处理与改动前一致」对照物——test-strategy §6）：
 // 以当前 dirKeys.* 反射枚举机制（collectDeclaredDirKeys + mergeDeclarations +
 // resolveDeclaredDirs）冻结撞名合并产物——改动后只允许机制替换、断言产物逐用例等价；
 // 合并产物形态变化 = 行为变化，须回 spec 裁决而非就地改快照。
@@ -70,7 +70,7 @@ describe('dirKeys 撞名行为快照（改前对照物——M2 批 0）', () => 
     ])
     expect((pulled[0]!.entries as DirKeyEntryRecord)['shared.key']).toBe(entryA)
     expect((pulled[1]!.entries as DirKeyEntryRecord)['shared.key']).toBe(entryB)
-    // 解析期撞名 = 报错点名两个声明方（拒绝取先到者——bug 32532117）
+    // 解析期撞名 = 报错点名两个声明方（拒绝取先到者）
     let message = ''
     try {
       resolveDeclaredDirs(pulled, SOURCES)
@@ -171,7 +171,7 @@ describe('dirKeys 声明表（M2 §5.1——键 = 声明方名，事件接线归
     table.declare('dirKeys.beta', { 'shared.key': okEntry('beta') })
     const rows = table.snapshot()
     expect(rows.map((d) => d.source)).toEqual(['dirKeys.alpha', 'dirKeys.beta'])
-    // 撞名不在表层去重——两行同键各自保留，解析期报错点名两方（bug 32532117 语义）
+    // 撞名不在表层去重——两行同键各自保留，解析期报错点名两方（语义）
     expect(() => resolveDeclaredDirs(rows, SOURCES)).toThrow(
       /dirKeys\.alpha.*dirKeys\.beta|dirKeys\.beta.*dirKeys\.alpha/s,
     )

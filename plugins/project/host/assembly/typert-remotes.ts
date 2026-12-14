@@ -1,7 +1,7 @@
-// host/assembly · typert-remotes.ts —— forge:* 五族 UI 数据通路（官方 Typert Remote namespace =
+// host/assembly · typert-remotes.ts ——forge:* 五族 UI 数据通路（官方 Typert Remote namespace =
 // 官方 UI 数据第一等通道；官方 ui-settings-* / ForgePanelController 动态插件先例同形态背书）。
 //
-// 形态（typert strict 迁移 1.4 落地——@Remote 装饰器源码形态，U1 消解）：
+// 形态（typert strict 迁移  落地——@Remote 装饰器源码形态，U1 消解）：
 //   TypertRemoteService 子类 + @Remote 方法装饰器（namespace 经 super 第三参覆写，
 //   serviceKey = 既有宿主服务键命名），gateway SRC 发现路径（api/gateway/src/index.ts:
 //   891-917）从函数签名解析参数面、codec 全 src-json（JSON 安全校验），端点 =
@@ -10,15 +10,15 @@
 //   生成器 WorkspaceAnalyzer.collectInvocations 以此为取材面——构建期 typert 工件
 //   （./typert + ./remote）与运行期 gateway SRC 发现共用同一取材真源。
 //
-// vitest 装饰器适配（1.4）：vitest 5 转换器（vite 8 oxc）不支持标准装饰器降级——
+// vitest 装饰器适配：vitest 5 转换器（vite 8 oxc）不支持标准装饰器降级——
 // vitest.config.ts 挂 dsh-decorators 预转换插件（ts.transpileModule 同 generator
 // decoratorPlugin 形态）承担测试面装饰器降级；esbuild bundle 链同径插件见
 // scripts/plugin-bundle/plugins/decorator-downlevel.mjs（经插件 scripts/bundle.config.mjs 按名引用）。
 //
-// 发现面铁律（侦察定谳）：gateway 只遍历根 ctx reflect.props——控制器经 rootCtx.plugin
+// 发现面铁律：gateway 只遍历根 ctx reflect.props——控制器经 rootCtx.plugin
 // 注册进根 ctx（插件子 ctx 注册不可见）；生命周期归插件 fiber（dispose 级联拆卸）。
 //
-// 范围边界：forge:settings 族归 configForms 自有 namespace（偏好值不经本面——AC③）。
+// 范围边界：forge:settings 族归 configForms 自有 namespace（偏好值不经本面）。
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import { rootCtxOf } from '@dsh-forge/lib-util'
 import { Peer } from '@deepseek-ai/dsh-client-connection'
@@ -91,7 +91,7 @@ export interface ForgeTypertDeps {
   readonly worktrees?: () => WorktreeRpcService | undefined
   /** 单装态自 derivation 兜底（self-derive 缝——派生行唯一实现；tasksHome 双缺 = typed unavailable） */
   readonly selfDerive?: LazyDomainService
-  /** workspaceRoot 解析缝（projectId → 工作区根——fix-1 插件自装配：官方宿主工作区面，零 core face），缺席 typed unavailable */
+  /** workspaceRoot 解析缝（projectId → 工作区根插件自装配：官方宿主工作区面，零 core face），缺席 typed unavailable */
   readonly dirsWorkspaceRoot?: LazyWorkspaceRootService
   /** DirFactsPort 缝（注册表解析——project.docs_dir / project.tmp_dir / project.worktrees_dir 等无参键行事实源），缺席 typed unavailable */
   readonly dirFacts?: () => DirFactsPort | undefined
@@ -106,7 +106,7 @@ export interface ForgeTypertDeps {
     readonly message: string
   }) => void
   /**
-   * 注册后自探针缝（boot 竞速根治——1.2 复核欠账 R2-竞速支 host 半）：typertGateway
+   * 注册后自探针缝（boot 竞速根治——复核欠账 R2-竞速支 host 半）：typertGateway
    * invoke 直探（serve 层认领自证——装配序要求注册先于 gateway 首个 /api 探测，F3
    * srcClaims 记忆化规避锚）。缺席 = 跳过（非 cordis gateway 宿主/测试面）。
    */
@@ -163,7 +163,7 @@ export class ForgeProjectsRemote extends TypertRemoteService {
     return await port.listProjects()
   }
 
-  /** 注册项目（add-project 流程写面）。typed 抛错经边界缝翻译官方 RemoteError 形过网关（bug 7bf81ee2） */
+  /** 注册项目（add-project 流程写面）。typed 抛错经边界缝翻译官方 RemoteError 形过网关 */
   @Remote
   async register(
     input: RegisterProjectInput,
@@ -181,7 +181,7 @@ export class ForgeProjectsRemote extends TypertRemoteService {
 
   /**
    * 任务库派生行（lib-path 单源真派生端点——唯一实现 self-derive 缝）：selfDerive
-   * 插件自链（1.32②——tasksHome 两级解析与官方 forge.project_home 锚同口径：
+   * 插件自链（tasksHome 两级解析与官方 forge.project_home 锚同口径：
    * config.tasksHome > forge 根派生 {forgeHome}/projects）；缺席 = typed unavailable
    * 诚实拒绝。零 core 委托缝——core 服务键在场也不读。
    * 派生失败 fail-soft 观测面（AGENTS §7）：typed 错误原样上抛（UI 派生行降级「—」）+
@@ -208,7 +208,7 @@ export class ForgeProjectsRemote extends TypertRemoteService {
     }
   }
 
-  /** 项目行变更（sidebar 五功能写面：rename/archived/sortOrders patch——host 权威 registry 写入）。typed 抛错同径翻译（bug 7bf81ee2） */
+  /** 项目行变更（sidebar 五功能写面：rename/archived/sortOrders patch——host 权威 registry 写入）。typed 抛错同径翻译 */
   @Remote
   async update(
     id: string,
@@ -246,7 +246,7 @@ export class ForgeBugsRemote extends TypertRemoteService {
   }
 }
 
-// ── forge:fs 族（本机只读目录列举——node:fs 宿主自有能力，apps/host ipc/fs-rpc 同缝平移）──
+// ── forge:fs 族（本机只读目录列举——node:fs 宿主自有能力，宿主 ipc 同缝）──
 
 /**
  * 列举目录（canonical 化 = path.resolve——调用方以此为对账基准）。
@@ -298,7 +298,7 @@ export class ForgeFsRemote extends TypertRemoteService {
   }
 
   /**
-   * 路径 canonical 化（bug 9d2905a4——官方 createWorkspace 经 fs.realpath canonical 化，
+   * 路径 canonical 化（官方 createWorkspace 经 fs.realpath canonical 化，
    * 落地判据须以 canonical 对账；插件自有 host 通道复用 lib-path 单源，不经 forgeProjects
    * 服务键）。realpath native 收敛 junction/subst/8.3/大小写（canonical-path.ts 同口径）；
    * 不可达 fail-soft 原样返回。
@@ -337,7 +337,7 @@ export class ForgeDirsRemote extends TypertRemoteService {
   }
 
   /**
-   * 基本信息区目录事实行（fix-1 插件自装配——workspaceRoot 经插件工作区面，
+   * 基本信息区目录事实行（插件自装配——workspaceRoot 经插件工作区面，
    * forgeDir = workspaceRoot/.forge 插件内 joinDirSegment 派生；键表行 = dirFacts 缝
    * 全量键表（声明派生零写死清单）。逐行 fail-soft，项目行缺席 = null。
    */
@@ -463,7 +463,7 @@ export class ForgeWorktreeRemote extends TypertRemoteService {
   }
 
   /**
-   * 封存态 follow 流（mode:'stream'——AC② 封存通知推流化）：先 yield 完整 baseline，
+   * 封存态 follow 流（mode:'stream'——封存通知推流化）：先 yield 完整 baseline，
    * 后随快照变化逐帧增量（快照钩 = JSON 全量比对，变才 yield）。封存态事实源 = git/盘面
    * （无领域事件源），收敛为定时重估推送——重估间隔 SEAL_FOLLOW_INTERVAL_MS。
    */
@@ -515,7 +515,7 @@ export class ForgeWorktreeRemote extends TypertRemoteService {
     return await this.service().ensureWorkspace(query)
   }
 
-  /** 批量归属解析（sidebar 树分组/概览锚定——身份归并单点；1.6 Typert 正典通路） */
+  /** 批量归属解析（sidebar 树分组/概览锚定——身份归并单点； Typert 正典通路） */
   @Remote
   async resolve(
     query: WorktreeResolveRequest,
@@ -549,7 +549,7 @@ function sealFollowDelay(
 
 // ── 装配（根 ctx plugin 注册——gateway SRC 发现面 = 根 ctx reflect.props）──
 
-/** 插件 ctx 窄面（根 ctx 取法走符号键 rootCtxOf——bug bf4f3851：ctx.root 属性访问触发 cordis 1.1.0 inject 门控；非 ctx 形入参退自身） */
+/** 插件 ctx 窄面（根 ctx 取法走符号键 rootCtxOf：ctx.root 属性访问触发 cordis 1.1.0 inject 门控；非 ctx 形入参退自身） */
 export interface TypertAssemblyCtxFace {
   plugin?(plugin: {
     name: string
@@ -564,9 +564,9 @@ export interface TypertAssemblyCtxFace {
 }
 
 /** 控制器注册表（namespace → 工厂——缺族不注册，不空挂；injectKey = cordis inject
- *  生命周期绑族（core 域服务 provide 时点可晚于本装配——bug 253b8265：apply 时点
+ *  生命周期绑族（core 域服务 provide 时点可晚于本装配：apply 时点
  *  absentWhen 探针冻结 degraded，迟到服务恒 404；改官方 inject 缝——在场激活/后到
- *  补激活/撤回随 fiber 退，1.12 conversation-views-face 同型）） */
+ *  补激活/撤回随 fiber 退， conversation-views-face 同型）） */
 const CONTROLLERS: readonly {
   readonly namespace: string
   readonly injectKey?: string
@@ -699,7 +699,7 @@ interface TypertGatewayFace {
 }
 
 /**
- * 注册后自探针缝实现（bug a99a7293——官方 gateway 2.x `invoke` 请求必携 Peer：
+ * 注册后自探针缝实现（官方 gateway 2.x `invoke` 请求必携 Peer：
  * prepareInvocation 首行 `assertPeerLive(request.peer)` 读 `peer.signal`，缺 peer 即
  * 「Cannot read properties of undefined (reading 'signal')」）。owner Peer 经官方
  * dsh-client-connection 正门构造（principal kind = owner——宿主浏览器连接同型），

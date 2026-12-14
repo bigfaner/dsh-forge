@@ -1,5 +1,5 @@
-// 1.45 随 dock tab 族注册面自 apps/web 平移本包（装配缝归插件域，AGENTS §1.3）。
-// openSessionWithPreset 组合子测试（定位：装配测试——M3 4.1 AC4/AC6）：编排序断言（mock 平台
+// 装配缝归插件域（AGENTS §1.3）。
+// openSessionWithPreset 组合子测试（定位：装配测试）：编排序断言（mock 平台
 // API：创建 → select → 预填 → autosend 三步）+ 分支面（预填不自动发送 Hard Rule / 阶段化失败 /
 // 跳转姊妹出口）+ 适配层胶水（binding 等待 + conversation.input.for 会话寻址）。
 import { describe, expect, it, vi } from 'vitest'
@@ -356,7 +356,7 @@ describe('平台适配层 openSessionPlatformFrom（真实服务切片 → 窄�
   })
 })
 
-// ─────────────────── Bug 快速路径（composer-bug-reference 1.4） ───────────────────
+// ─────────────────── Bug 快速路径（composer-bug-reference） ───────────────────
 
 describe('tailSpanOf（span-CAS 构造——lib/ui composer-span 单源：草稿末尾 + draftRev）', () => {
   it('span = 草稿末尾（start=end=length）+ 当前 draftRev', () => {
@@ -547,7 +547,7 @@ describe('insertReferenceAtTail（官方 scoped 事件径——span-CAS 插入 +
   })
 })
 
-// ───────────── bug d353536f 同因面：openWorkspace 官方基线在场门 ─────────────
+// ─────────────  同因面：openWorkspace 官方基线在场门 ─────────────
 describe('waitForWorkspacePresent + 平台 openWorkspace 在场门（官方基线未就位不盲委派）', () => {
   /** fake 快照店：items 可编程、可中途换装（基线模拟） */
   function fakeList(initial?: readonly string[]) {

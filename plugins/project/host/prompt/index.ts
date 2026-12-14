@@ -1,5 +1,5 @@
 // host/prompt · forge:tenets / forge:doc-style 两段注册与目录事实现查（prompt-consolidation
-// design 二/三/4.1）：目录事实在 project 内直取（portsOf() 五缝端口快照 + 目录键声明注册表
+// design 二/三/）：目录事实在 project 内直取（portsOf() 五缝端口快照 + 目录键声明注册表
 // 现查），绝对路径渲染落官方 `system-prompt/assemble` waterfall；端口缺席/现查失败 = 段文本
 // 保持相对根记法，降级不阻载。在场性每次求值现查零缓存（AGENTS 1.6）。
 
@@ -96,7 +96,7 @@ export function sessionCwdOf(
 }
 
 /**
- * 子会话装配单点判据（prompt-scoping-and-desc-trim/1.2 同源判据——本插件内单点副本，
+ * 子会话装配单点判据（prompt-scoping-and-desc-trim/ 同源判据——本插件内单点副本，
  * 插件间不互相 import 判据——AGENTS 1.3）：官方 SessionHeader.origin === 'subagent'。
  */
 export function isSubagentAssembly(

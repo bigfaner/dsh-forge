@@ -1,4 +1,4 @@
-// anchor 归属解析链测试（plugin-project 1.13——R3 RED 锚③）：fake probe 注入构造
+// anchor 归属解析链测试（R3 RED 锚③）：fake probe 注入构造
 // tasksHome 不可读证据（禁真权限操作——Windows CI 造 ACL 拒读不稳定），无 warn emit 即 RED。
 import { describe, expect, it } from 'vitest'
 import { resolveProjectKey, type AnchorDeps, type GitProbe } from './anchor.js'

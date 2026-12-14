@@ -1,7 +1,7 @@
-// 概览锚定链插件自解析缝（fix-11 缺陷 A 建立；bug 41a19182 斩传输收口——同族三犯断根）：
+// 概览锚定链插件自解析缝（缺陷 A 建立的自解析退路——同族三犯断根）：
 // 官方 workspace 上下文（sessions 主视图会话 retainedBy.mainView → workspaces 归属快照
 // 行 path）→ 注入式归属解析缝 resolveProjectId（宿主半 project.db 归属行 +
-// workspaceRegistry 进程内直查——fix-11 已建路径，缺省绑定归 anchor-resolver.ts 装配缝）
+// workspaceRegistry 进程内直查已建路径，缺省绑定归 anchor-resolver.ts 装配缝）
 // → 项目锚定。解析链本体零传输引用、零项目列表 face 消费——解析编排是纯异步函数，唯一
 // 数据源 = 注入缝（无传输环境解析成立由单测钉死：门①结构机检 + 门②解耦证明）。
 // 集成态壳侧 knowledge-anchor 裁决仍为正门，本缝仅在桥锚缺席时补位（回归零变化）。
@@ -51,7 +51,7 @@ function workspacesSnapshotOf(
 /**
  * 概览锚自解析（纯异步——hook 径与单测共面）：主视图会话 → 归属 workspace 行 path →
  * 解析缝归属裁决 → 项目锚定。任一环缺席/漂移/抛错 = null（消费方维持桥锚现状语义）。
- * 诊断留痕（AGENTS §7 失败路径不静默——bug 84acf85c 真机取证面）：null 终态逐环 log
+ * 诊断留痕（AGENTS §7 失败路径不静默 真机取证面）：null 终态逐环 log
  * 原因（info 级——fail-soft 设计内形态，非错误）。
  */
 export async function resolveSelfAnchor(

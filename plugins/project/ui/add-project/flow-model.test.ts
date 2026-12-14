@@ -1,12 +1,12 @@
-// flow-model 单测 —— UF-3 组装态机纯函数面（2.10 AC 全谱 + fix-14 段一原生选取在途态）：
-// AC1 取消点窗口（browser/form/repick/native-pick = 可取消；其余相位不可）与零副作用转移、
-// AC2 一次性执行守卫（beginExecute 仅 form 相位放行——双发 no-op 的机制半边）、
-// AC3 成功落位（result 携带）、AC4 失败落位 + typed error code → 文案映射
-// （补偿已执行/挂接保护/补偿失败三口径 + 未知错误兜底）、AC5 关闭意图三分
+// flow-model 单测 ——组装态机纯函数面（AC 全谱 + 段一原生选取在途态）：
+//  取消点窗口（browser/form/repick/native-pick = 可取消；其余相位不可）与零副作用转移、
+//  一次性执行守卫（beginExecute 仅 form 相位放行——双发 no-op 的机制半边）、
+//  成功落位（result 携带）、 失败落位 + typed error code → 文案映射
+// （补偿已执行/挂接保护/补偿失败三口径 + 未知错误兜底）、 关闭意图三分
 // （cancel/dismiss/ignore——Esc/✕ 仅取消点窗口内有效的机制半边）、
-// fix-3/fix-7 模态卡片宽度口径拆分（modalClassName：浏览器相位加宽 680——表单/终局相位
-// 基宽 560；挂点 = 官方 Modal className 卡片（fix-7 回炉：不再挂内容层））、
-// fix-14 原生选取相位机（beginNativePick 在途防双开 + endNativePick 回落起源零副作用）。
+// 模态卡片宽度口径拆分（modalClassName：浏览器相位加宽 680——表单/终局相位
+// 基宽 560；挂点 = 官方 Modal className 卡片（不再挂内容层））、
+// 原生选取相位机（beginNativePick 在途防双开 + endNativePick 回落起源零副作用）。
 import { describe, expect, it } from 'vitest'
 import type { ErrorCode } from '@dsh-forge/lib-api/errors'
 import type { RegisterResult } from '@dsh-forge/lib-api/dto/project'
@@ -188,7 +188,7 @@ describe('执行落位（finish/fail：AC3/AC4 状态面）', () => {
 describe('取消点窗口（isCancelPoint / closeIntentOf：AC1 + AC5）', () => {
   it('取消点 = 两段对话框任一（browser / form / repick / native-pick，均在 dsh create 之前）', () => {
     expect(isCancelPoint('browser')).toBe(true)
-    expect(isCancelPoint('native-pick')).toBe(true) // fix-14：对话框在途关闭 = 干净取消（在途结果由动作面守卫丢弃）
+    expect(isCancelPoint('native-pick')).toBe(true) // 对话框在途关闭 = 干净取消（在途结果由动作面守卫丢弃）
     expect(isCancelPoint('form')).toBe(true)
     expect(isCancelPoint('repick')).toBe(true)
     expect(isCancelPoint('executing')).toBe(false)
@@ -200,7 +200,7 @@ describe('取消点窗口（isCancelPoint / closeIntentOf：AC1 + AC5）', () =>
     expect(closeIntentOf(initialFlowState())).toBe('cancel')
     expect(
       closeIntentOf(beginNativePick(initialFlowState()) as FlowState),
-    ).toBe('cancel') // fix-14：对话框在途 = 取消点
+    ).toBe('cancel') // 对话框在途 = 取消点
     expect(closeIntentOf(atForm())).toBe('cancel')
     expect(closeIntentOf(backToBrowser(atForm()))).toBe('cancel')
     expect(closeIntentOf(atExecuting())).toBe('ignore')
@@ -241,7 +241,7 @@ describe('模态卡片宽度口径拆分（modalClassName：fix-3 浏览器相�
 
   it('表单与终局相位（form/executing/success/failure）→ 仅卡片基类（560 基宽不动——Hard Rule）', () => {
     expect(modalClassName('form')).toBe('dswf-ap-dialog')
-    expect(modalClassName('native-pick')).toBe('dswf-ap-dialog') // fix-14：按钮面基宽（浏览器加宽不适用）
+    expect(modalClassName('native-pick')).toBe('dswf-ap-dialog') // 按钮面基宽（浏览器加宽不适用）
     expect(modalClassName('executing')).toBe('dswf-ap-dialog')
     expect(modalClassName('success')).toBe('dswf-ap-dialog')
     expect(modalClassName('failure')).toBe('dswf-ap-dialog')

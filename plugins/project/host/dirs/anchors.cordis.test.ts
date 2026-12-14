@@ -1,9 +1,9 @@
-// 真 cordis 契约测试（bug 0520cbaf——拉取缝防漂移钉）：用真实 @deepseek-ai/cordis 包
+// 真 cordis 契约测试（拉取缝防漂移钉）：用真实 @deepseek-ai/cordis 包
 // （宿主依赖同版本 devDep 在场）构造 Context，钉住反向拉取缝依赖的三条 cordis 机制事实：
 //   a) 根 scope provide('dirKeys.*') 后，隔离 scope（isolate）内 reflect.props 含该名
 //      且 get 可取——跨 scope 拉取可达性（collectDeclaredDirKeys 全量生效）；
 //   b) 对照：隔离 scope 内 provide('forgeDirs') 时，根 scope internal/service 监听收不到
-//      ——推式注册跨 scope 不可达（bug 04d445f4 机制，防回退到推式缝）；
+//      ——推式注册跨 scope 不可达（机制，防回退到推式缝）；
 //   c) provide 注销后约定名残留 props 名表、get 归 undefined——cordis 注销器只删 store
 //      不删 props 的脆弱面（拉取缝零贡献 fail-soft）。
 // 探针形态来源：proposals/forge-dirs-query-tool/walkthrough/fix1-forgeDirs/cordis-repro2.mjs。

@@ -1,12 +1,12 @@
-// 1.45 随 dock tab 族注册面自 apps/web 平移本包（装配缝归插件域，AGENTS §1.3）。
-// 右栏两 dock tab 装配体（定位：装配——4.1 Integration #4）：官方 `sidebar.right.pane.tab`
+// 装配缝归插件域（AGENTS §1.3）。
+// 右栏两 dock tab 装配体（定位：装配——Integration）：官方 `sidebar.right.pane.tab`
 // keyed 槽两占用者（概览 tab 键 / 文档 tab 键——键族单源 @dsh-forge/lib-ui[裁决 5]；
 // 注册面在 client-plugin/plugin.ts 两段：
 // sidebarRightTabs.register 类型定义 + 本模块组件经 product-views 发布为 keyed body）。
 // 官方缝口径（上游 ui-sidebar-right 源码核实）：
 //   - 概览 tab 占用者经 `sidebar.right.pane.tab` keyed 槽装载（inject 自解析缝——
 //     overview-dock-face.ts 装配）；文档开出经具名服务缝（见 dockDocOpener 头注）。
-// 2.8 文档开出退役自绘渠道（用户裁决 2026-11-24：文档打开沿用官方渠道，AGENTS 1.2 复用
+// 文档开出退役自绘渠道（用户裁决 2026-11-24：文档打开沿用官方渠道，AGENTS 1.2 复用
 // 优先）：概览/Spec 文档行点击 = `ctx.sidebarRight.openResource(地址)`——官方
 // documentpreview（@deepseek-ai/dsh-client-ui-sidebar-documentpreview，patterns
 // `dsh-resource://file/**` + canOpen session scope，内置 markdown/html/
@@ -16,14 +16,14 @@
 // 内部 require() 自取当前挂载会话动作面（概览 tab 在会话面板内则必成功），sessionId 取
 // 服务 `mounted` 在屏会话快照。forgeDir = forgeDirs Typert facts dirKey 'forgeDir' 行
 // （官方 gateway 面单源，overview-data/dir-rows 同源——点击时现查非缓存；零 preload 依赖：
-// overview-dockkit-alignment 2.13 前置取数与打开动作同走 Typert 通路）。ForgeDocsTab 文档 tab body 与 DSWF_DOC_TAB_KIND 注册/打开
+// 前置取数与打开动作同走 Typert 通路）。ForgeDocsTab 文档 tab body 与 DSWF_DOC_TAB_KIND 注册/打开
 // 路径退役（forge:docs/read 文档 tab 读取用途随之退役）；DSWF_DOC_ADDRESS_PREFIX/
-// forgeDocAddress/parseForgeDocAddress 保留 = 自宿主 legacy 壳（apps/web ShellHost
+// forgeDocAddress/parseForgeDocAddress 保留 = 自宿主 legacy 壳（ShellHost
 // openDocResource 路径 + 壳侧同源 pin）兼容面，官方宿主零打开径。
 // 跨树缝：概览项目上下文经工作台桥（ShellHost 锚定写回 ← knowledge-anchor 裁决）；
-// 抽屉（3.7）/转移对话框（3.8）/三视图（3.6）在本装配体内全链接通。
-// 4.2 任务聚焦消费：桥 taskFocus（会话头挂接 pill 点击 → 插件 inject face 写回）→
-// OverviewDockBody nonce 对照应用（抽屉打开 + 任务子 tab 切换 + feature 选中——UF-3
+// 抽屉/转移对话框/三视图在本装配体内全链接通。
+//  任务聚焦消费：桥 taskFocus（会话头挂接 pill 点击 → 插件 inject face 写回）→
+// OverviewDockBody nonce 对照应用（抽屉打开 + 任务子 tab 切换 + feature 选中——
 // 流程 7 全链路的右栏半段）。
 // 三签不动（Hard Rule）：零左栏/中区/conversation.view 改动；概览内容禁编排逻辑（纯视图
 // 组合多域读——编排归 core）。
@@ -83,10 +83,10 @@ import {
   type SelfAnchorServices,
 } from './self-anchor.js'
 
-/** 文档 tab 类型 kind（legacy 自宿主壳兼容镜像——apps/web 壳侧同源 pin 消费；官方宿主
+/** 文档 tab 类型 kind（legacy 自宿主壳兼容镜像——壳侧同源 pin 消费；官方宿主
  * 零注册/零打开径：文档开出改走官方 documentpreview，见 dockDocOpener 头注） */
 export const DSWF_DOC_TAB_KIND = 'dswf-doc'
-/** 概览 tab 类型 kind（裁决 5 键族单源改引——lib/ui DSWF_OVERVIEW_TAB_KEY 同源镜像，包内字面量退役） */
+/** 概览 tab 类型 kind（键族单源改引——lib/ui DSWF_OVERVIEW_TAB_KEY 同源镜像，包内字面量退役） */
 export const DSWF_OVERVIEW_TAB_KIND = DSWF_OVERVIEW_TAB_KEY
 /** 文档 tab 资源地址前缀（legacy 自绘地址 scheme——同上，官方宿主零打开径） */
 export const DSWF_DOC_ADDRESS_PREFIX = `dsh-resource://${DSWF_DOC_TAB_KIND}/`
@@ -184,7 +184,7 @@ export interface TransitionTarget {
 }
 
 /**
- * 任务聚焦应用判定（纯函数，4.2 UF-3 流程 7）：桥聚焦 nonce 未曾应用 → 应用该聚焦；
+ * 任务聚焦应用判定（纯函数， 流程 7）：桥聚焦 nonce 未曾应用 → 应用该聚焦；
  * 已应用 nonce（或无聚焦）→ null（effect 仅落点——逻辑归纯面直测）。同载荷重复点击 =
  * nonce 恒新 → 恒重应用（重复聚焦重开抽屉）。
  */
@@ -213,20 +213,20 @@ export interface OverviewDockAssemblyProps {
     childSessionId: string,
     parentSessionId?: string,
   ) => void
-  /** Bug 行「添加到会话」（composer-bug-reference 1.4——插件 inject face；缺席 = 按钮不呈现） */
+  /** Bug 行「添加到会话」（composer-bug-reference ——插件 inject face；缺席 = 按钮不呈现） */
   readonly onAddBugToSession?: (bug: {
     readonly bugId: string
     readonly summary: string
   }) => void
-  /** 弹窗开着的任务（null = 关——三视图行高亮源；弹窗本体挂载在 ShellHost[D23 挂载独立]） */
+  /** 弹窗开着的任务（null = 关——三视图行高亮源；弹窗本体挂载在 ShellHost[挂载独立]） */
   readonly drawerTaskId: string | null
   /** 任务行/DAG 节点/泳道卡点击 → 弹窗（桥 openTaskDrawer 写面；缺席 = 非交互） */
   readonly onOpenTask?: (taskId: string) => void
   /** ⋯ 转移预设 → 对话框（桥 openTaskTransition 写面——toStatus = 预设初选透传；缺席 = 菜单无转移项） */
   readonly onOpenTransition?: (taskId: string, toStatus?: TaskStatus) => void
-  /** 待应用任务聚焦（4.2 pill 点击——feature 选中受控注入 + 任务子 tab 切换 nonce；null/undefined = 无） */
+  /** 待应用任务聚焦（pill 点击——feature 选中受控注入 + 任务子 tab 切换 nonce；null/undefined = 无） */
   readonly taskFocus?: ForgeTaskFocus | null
-  /** feature 选中释放（4.2——用户 pill 菜单切换即释放聚焦覆盖，恢复本地切换） */
+  /** feature 选中释放（用户 pill 菜单切换即释放聚焦覆盖，恢复本地切换） */
   readonly onFeatureUserSwitch?: () => void
   /** RPC client 构造器（缺省 overviewRpcClientFactory Typert 真身；注入 = 测试面） */
   readonly makeClient?: RpcClientFactory
@@ -237,10 +237,10 @@ export interface OverviewDockAssemblyProps {
 /**
  * 概览 dock 装配体（纯渲染）：无锚空态 | OverviewTab（renderTasksTab 槽 = TasksTab 全
  * 接线[onOpenTask/onTransition/activeTaskId/featureSlug 聚焦/会话通道]）。
- * m3.1 D21/D23：任务详情弹窗与转移对话框退役于本装配体——壳宿主面迁 ShellHost 常驻树
+ *  任务详情弹窗与转移对话框挂载在 ShellHost 常驻树
  * （挂载独立于 dock，对话中直接打开）；无壳官方宿主面由 ForgeOverviewTab 桥订阅层自挂载。
  * 任务行/DAG 节点/泳道卡片三途径经 onOpenTask 汇于
- * 桥 openTaskDrawer；会话头挂接 pill（4.2）经 taskFocus 注入（feature 选中 + 子 tab 切换）。
+ * 桥 openTaskDrawer；会话头挂接 pill 经 taskFocus 注入（feature 选中 + 子 tab 切换）。
  */
 export function OverviewDockAssembly({
   projectId,
@@ -313,7 +313,7 @@ export function OverviewDockAssembly({
 export interface OverviewDockBodyProps {
   /** 锚定上下文（缺省无锚——桥缺席/单测面） */
   readonly overview: ForgeOverviewContext
-  /** 桥任务聚焦（4.2 pill 点击写回——nonce 对照应用；null = 无待聚焦） */
+  /** 桥任务聚焦（pill 点击写回——nonce 对照应用；null = 无待聚焦） */
   readonly taskFocus: ForgeTaskFocus | null
   /** 弹窗开着的任务（桥快照读回——三视图行高亮源；null = 关） */
   readonly drawerTaskId: string | null
@@ -332,7 +332,7 @@ export interface OverviewDockBodyProps {
   ) => void
   /** 打开新会话编排器（插件 inject face——openSessionWithPreset 组合子；缺席 = 入口不呈现） */
   readonly openSession?: OpenSessionOrchestrator
-  /** Bug 行「添加到会话」（composer-bug-reference 1.4——插件 inject face；缺席 = 按钮不呈现） */
+  /** Bug 行「添加到会话」（composer-bug-reference ——插件 inject face；缺席 = 按钮不呈现） */
   readonly addBugToSession?: BugQuickAddFn
   /** RPC client 构造器（缺省 overviewRpcClientFactory Typert 真身；注入 = 测试面） */
   readonly makeClient?: RpcClientFactory
@@ -354,7 +354,7 @@ export function OverviewDockBody({
   makeClient,
   activeSessionId,
 }: OverviewDockBodyProps): ReactNode {
-  // 任务聚焦应用（4.2 UF-3 流程 7）：桥聚焦 nonce 未曾应用 → 聚焦注入（feature 选中 +
+  // 任务聚焦应用（流程 7）：桥聚焦 nonce 未曾应用 → 聚焦注入（feature 选中 +
   // 任务子 tab 切换经 assembly 递达——弹窗开面归桥 drawerTaskId[ShellHost 消费]）；
   // 用户 feature 菜单切换 = 释放聚焦覆盖恢复本地切换
   const [appliedFocus, setAppliedFocus] = useState<ForgeTaskFocus | null>(null)
@@ -384,7 +384,7 @@ export function OverviewDockBody({
     [overview.workspaceId, openSession],
   )
 
-  // Bug 快速路径（1.4）：锚定 workspaceId 注入 + addBugToSession 动作（scoped 插入/
+  // Bug 快速路径：锚定 workspaceId 注入 + addBugToSession 动作（scoped 插入/
   // 开新会话预填编排归插件面；失败留场 fail-soft 不炸壳）
   const handleAddBugToSession = useCallback(
     (bug: { readonly bugId: string; readonly summary: string }): void => {
@@ -394,7 +394,7 @@ export function OverviewDockBody({
     [addBugToSession, overview.workspaceId],
   )
 
-  // 文档开出调用期异常可见面（2.13——fail-soft 不吞数据路异常）：dockDocOpener onError
+  // 文档开出调用期异常可见面（fail-soft 不吞数据路异常）：dockDocOpener onError
   // 写回 → ErrorBar 错误条（文案含失败原因；下一次成功开出即清）
   const [docOpenError, setDocOpenError] = useState<string | null>(null)
   const handleDocOpenError = useCallback((message: string): void => {
@@ -462,13 +462,13 @@ export interface ForgeOverviewTabProps {
     childSessionId: string,
     parentSessionId?: string,
   ) => void
-  /** 打开新会话编排器（4.6 插件 inject face；缺席 = 行头/诊断/派发入口不呈现） */
+  /** 打开新会话编排器（插件 inject face；缺席 = 行头/诊断/派发入口不呈现） */
   readonly openSession?: OpenSessionOrchestrator
-  /** Bug 行「添加到会话」（composer-bug-reference 1.4 插件 inject face；缺席 = 按钮不呈现） */
+  /** Bug 行「添加到会话」（composer-bug-reference  插件 inject face；缺席 = 按钮不呈现） */
   readonly addBugToSession?: BugQuickAddFn
   /** RPC client 构造器（缺省 overviewRpcClientFactory Typert 真身；注入 = 测试面） */
   readonly makeClient?: RpcClientFactory
-  /** 概览锚自解析服务缝（fix-11 缺陷 A——桥缺席/桥锚 null 时插件自解析退路；缺席 = 无退路） */
+  /** 概览锚自解析服务缝（缺陷 A——桥缺席/桥锚 null 时插件自解析退路；缺席 = 无退路） */
   readonly selfAnchor?: SelfAnchorServices
 }
 
@@ -476,7 +476,7 @@ export function ForgeOverviewTab(props: ForgeOverviewTabProps): ReactNode {
   return <OverviewTabWithBridge {...props} />
 }
 
-// ── 项目台插槽节宿主（fix-7——project.section.knowledge-dir 渲染消费面） ──
+// ── 项目台插槽节宿主（project.section.knowledge-dir 渲染消费面） ──
 
 /** 知识库目录节 keyed 占用键（knowledge 侧 KNOWLEDGE_DIR_SECTION_KEY 同源——单源 @dsh-forge/lib-ui keyed-sections 改引）。 */
 export const OVERVIEW_KNOWLEDGE_DIR_ENTRY_KEY = KNOWLEDGE_DIR_SECTION_KEY
@@ -507,8 +507,7 @@ export interface ForgeOverviewSectionHostProps extends ForgeOverviewTabProps {
 }
 
 /**
- * 概览 tab 插槽节宿主（`sidebar.right.pane.tab` keyed 概览 tab 键占用者——fix-7
- * knowledge-dir）：概览主体原样呈现后，经 renderSlot 消费 keyed 槽 roster——
+ * 概览 tab 插槽节宿主（`sidebar.right.pane.tab` keyed 概览 tab 键占用者* knowledge-dir）：概览主体原样呈现后，经 renderSlot 消费 keyed 槽 roster——
  * project.section.knowledge-dir（entryKey 分发 = 知识库目录节占用键）。renderSlot
  * 缺席（宿主形状漂移/SSR 面）或槽 roster 空（占用键无落座/节组件退 null）= 零节呈现，
  * 概览主体不悬空不炸。
@@ -541,7 +540,7 @@ export function ForgeOverviewSectionHost({
 type OverviewBridgeSource = NonNullable<ForgeOverviewTabProps['bridge']>
 
 /** 概览 tab body 桥订阅层（useSyncExternalStore 读锚定上下文 + 任务聚焦 + 弹窗受控态
- *  ——服务键桥写回驱动；任务行 → 弹窗/对话框经桥写面[D23 跨树通道]）。
+ *  ——服务键桥写回驱动；任务行 → 弹窗/对话框经桥写面[跨树通道]）。
  *  桥注入缺席（官方 web/desktop 概览 body 独立消费形态）：任务详情弹窗与转移对话框由
  *  本层自挂载——插件本地桥（不登记服务键）承载受控态；壳宿主在场维持 ShellHost 挂载，
  *  零行为差异。 */
@@ -557,7 +556,7 @@ function OverviewTabWithBridge(props: ForgeOverviewTabProps): ReactNode {
   const readSnapshot = useCallback(() => bridge.getSnapshot(), [bridge])
   const snapshot = useSyncExternalStore(subscribe, readSnapshot, readSnapshot)
   const bridgeOverview = snapshot?.overview ?? initialOverviewContext()
-  // 概览锚自解析补位（fix-11 缺陷 A；bug 41a19182 斩传输）：桥锚 projectId 非空 = 桥裁决
+  // 概览锚自解析补位（缺陷 A 补位）：桥锚 projectId 非空 = 桥裁决
   // 优先（集成态回归零变化）；null = 插件自解析退路（官方 workspace 上下文 → 注入式归属
   // 解析缝——宿主半 project.db 归属行 + workspaceRegistry 进程内直查），解析失败维持无锚。
   // 解析缝模块级单例（引用稳定——hook effect deps 不逐帧重挂）。
@@ -572,7 +571,7 @@ function OverviewTabWithBridge(props: ForgeOverviewTabProps): ReactNode {
           sessionCount: self.sessionCount,
         }
       : bridgeOverview
-  // 任务行 → 弹窗 / ⋯ 转移 → 对话框（桥写面——壳宿主面挂 ShellHost[D23 挂载独立]，
+  // 任务行 → 弹窗 / ⋯ 转移 → 对话框（桥写面——壳宿主面挂 ShellHost[挂载独立]，
   // 无壳宿主面挂本层下文）
   const openTask = useCallback(
     (taskId: string): void => {

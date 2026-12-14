@@ -1,4 +1,4 @@
-// flow-open 单测 —— 添加项目流程打开缝（2.10 入口接线点）：
+// flow-open 单测 ——添加项目流程打开缝（入口接线点）：
 // 宿主发布/撤销 roundtrip、入口触发透传、宿主缺席 fail-soft（warn + false，不炸调用方——
 // sidebar-actions 工作台桥同口径）。
 import { afterEach, describe, expect, it, vi } from 'vitest'

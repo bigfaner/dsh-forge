@@ -37,7 +37,7 @@ export interface ProjectSeamDepsInputs {
  * 五缝 provider 表 deps（常驻 + 兜底 + 覆写位择优）：dirFacts 覆写位在场即覆写；归属缝
  * 常驻工厂直调 provideWorktreeIdentity 装配产物（缺席 = undefined，resolveProvider 退兜底
  * ——独立模式 resolveProject 恒 null 语义不变）；projects 常驻真源 = 自有库投影（db 缺 =
- * 劣形②退兜底 stub）；bugs 兜底接真实现（b5707fe4 归属键真源解析链——本库行缺席时经
+ * 劣形②退兜底 stub）；bugs 兜底接真实现（归属键真源解析链——本库行缺席时经
  * registry 官方锚派生并惰性回写，派生失败 null，I5 拒写语义不变）。
  */
 export function buildProjectSeamDeps(
@@ -52,7 +52,7 @@ export function buildProjectSeamDeps(
           dirFacts: () =>
             minimalDirFactsPort({
               sourcesOf: inputs.anchorsOf,
-              // dirKeys 声明表快照（M2 数据源——声明事件维护，反射枚举退役）
+              // dirKeys 声明表快照（数据源——声明事件维护，反射枚举退役）
               declarations: () => inputs.dirKeysTable.snapshot(),
               onDeclareDiag: inputs.declareDiag,
             }),
@@ -65,7 +65,7 @@ export function buildProjectSeamDeps(
       if (db === undefined) return undefined
       return createProjectsServicePort({
         domainDb: db,
-        // bug e6351546：face 惰性取法（调用期现查——宿主 face provide 晚于装配亦可达）
+        // face 惰性取法（调用期现查——宿主 face provide 晚于装配亦可达）
         registry: () => config.registry ?? inputs.registryOf(),
         tasksHome: config.tasksHome,
         onDiag: undefined,

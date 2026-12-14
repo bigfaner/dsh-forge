@@ -1,5 +1,5 @@
 // host/assembly · Typert 遥控器装配（从 index.ts 装配根拆出）——官方 UI 数据第一等通道，
-// 控制器注册进根 ctx（forge:* 六族收编 Typert namespace）。装配异常 fail-soft 不阻载。
+// 控制器注册进根 ctx（forge:* 六族并入 Typert namespace）。装配异常 fail-soft 不阻载。
 import type { WorktreeServicePort } from '@dsh-forge/lib-api/ports'
 import type { DiagEventPayload } from '@dsh-forge/lib-diag'
 import { createSelfDeriveOf } from '../dirs/self-derive.js'
@@ -43,7 +43,7 @@ function worktreesSvcOnceOf(
 
 /**
  * Typert 遥控器注册（诊断 emit 桥接 diagEmit 共消费）。selfDerive 缝 = config.tasksHome >
- * forge 根派生两级根 + 碰撞三态同收口（1.32②）；selfProbe 缝 = serve 层认领自证（boot
+ * forge 根派生两级根 + 碰撞三态同收口；selfProbe 缝 = serve 层认领自证（boot
  * 竞速根治——官方 gateway 2.x invoke 必携 owner Peer，实现归 selfProbeOf 单源）。
  */
 export function mountTypertRemotes(
@@ -69,7 +69,7 @@ export function mountTypertRemotes(
               .filter((ws): ws is string => typeof ws === 'string' && ws !== '')
           },
         }),
-      // 基本信息区数据源（fix-1 插件自装配）：workspaceRoot 官方工作区面 + dirFacts 缝
+      // 基本信息区数据源（插件自装配）：workspaceRoot 官方工作区面 + dirFacts 缝
       //（overrides.dirFacts 在场即覆写）；概览基本信息数据面零 core 服务消费。
       dirsWorkspaceRoot: () => deps.wsPathOf,
       dirFacts: () => config.overrides?.dirFacts ?? deps.seamDeps.dirFacts?.(),

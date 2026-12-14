@@ -1,6 +1,5 @@
-// hero 项目弹层映射纯函数（B 类顶替②——1.7 自 apps/web 壳侧 views/session/
-// hero-picker-model.ts 平移本包，fix-13 模式：组件与映射面随注册面归插件域）。
-// 口径（fix-24 ① 沿革）：
+// hero 项目弹层映射纯函数（组件与映射面随注册面归插件域）。
+// 口径：
 //   - items = forge 项目（forgeProjects/list → name；archived 排除——与左栏过滤口径一致）；
 //   - 未绑定项目的工作区天然不出现（行源是项目不是账本）；
 //   - 选中映射：owner selectedId（workspaceId）↔ 行 id（= project.workspaceId）恒等对照，
@@ -69,7 +68,7 @@ function normRootPath(value: string): string {
 }
 
 /**
- * 官方快照行 path 解析（三态——bug 6fe1675f）：string = path；null = id 在场但 path
+ * 官方快照行 path 解析（三态）：string = path；null = id 在场但 path
  * 缺失/非 string（**归属事实不可证**——上游形状漂移/未到位行，不得并入「id 不在场」
  * 回落首项目兜底）；undefined = id 不在快照（判据数据缺席，调用方走各自现状分支）。
  */
@@ -86,13 +85,13 @@ function workspaceRowPathOf(
 }
 
 /**
- * hero 默认拾取（bug 2ba146d8——纯函数单源）：选中态缺席/未命中行集（归档会话回 hero、
+ * hero 默认拾取（纯函数单源）：选中态缺席/未命中行集（归档会话回 hero、
  * 冷启、未绑定工作区、已归档项目——归档行不可锚定既有语义）→ 第一个活跃项目行 id；
  * 已命中或行集空 → undefined（用户显式选中零覆盖 / 零项目直达添加流现状）。消费面
  * （ForgeHeroWorkspacePicker）经官方 owner onPick 链拾取——与用户点选同行同语义。
- * bug 9eb9d6cb：A2 后 selectedId 可合法指向树 workspace（官方 selectWorkspace 切树后
+ * A2 后 selectedId 可合法指向树 workspace（官方 selectWorkspace 切树后
  * sessionWorkspace = 树 ws id，永不命中项目行）——官方快照中该 id 的 path 落在活跃项目
- * 根之下 = 合法选中，零拾取；数据缺席（快照未到）= 现状行为（d353536f 在场门兜住不盲拾）。
+ * 根之下 = 合法选中，零拾取；数据缺席（快照未到）= 现状行为（在场门兜住不盲拾）。
  */
 export function heroDefaultPickId(
   rows: readonly HeroPickerRow[],
@@ -102,21 +101,21 @@ export function heroDefaultPickId(
   if (selectedProjectOf(rows, selectedId) !== undefined) return undefined
   if (selectedId !== undefined && workspaceRows !== undefined) {
     const path = workspaceRowPathOf(workspaceRows, selectedId)
-    if (path === null) return undefined // 行在场但归属不可证 → 不拾取（bug 6fe1675f）
+    if (path === null) return undefined // 行在场但归属不可证 → 不拾取
     if (path !== undefined) {
       const normalized = normRootPath(path)
       const underActiveProject = rows.some((row) => {
         const root = normRootPath(row.wsPath)
         return normalized === root || normalized.startsWith(`${root}/`)
       })
-      if (underActiveProject) return undefined // 树 ws 合法选中——零拾取（bug 9eb9d6cb）
+      if (underActiveProject) return undefined // 树 ws 合法选中——零拾取
     }
   }
   return rows[0]?.id
 }
 
 /**
- * 默认拾取官方基线在场门（bug d353536f——纯函数单源）：官方 workspaces.list 快照含目标
+ * 默认拾取官方基线在场门（纯函数单源）：官方 workspaces.list 快照含目标
  * workspaceId 才放行拾取。刷新后基线流未就位时盲拾取，官方 connectWorkspace 查客户端
  * 空快照必抛「unknown workspace」（新建会话失败 toast）且拾取闩已记账不再重试——前置
  * 事实（官方认识该工作区）不可证 = 不拾取，快照就位后由效应重渲染补拾取；真不在场
@@ -153,13 +152,13 @@ export function selectedProjectRootStrictOf(
 }
 
 /**
- * worktree 第二 chip 数据根（纯函数，fix-2 建立 / bug 10833861 修正 / 1.31 A7 分离）：
+ * worktree 第二 chip 数据根（纯函数单源——A7 分离）：
  * selectedId 官方语义 = workspaceId（owner 契约）——经 workspaceId 回查项目行取 ws_path；
  * 未选中/未命中 → 活跃（非归档）首个有 ws_path 的行兜底（**仅渲染消费**——fallback 泄漏
  * 成绑定语义即跨项目错绑）；全无 → null。
- * bug 8a316608：selectedId 可合法指向树 workspace，fallback 却取「首个活跃项目」——
- * 修复：官方快照在场时按树 ws path 归属活跃项目根取所属项目（与 heroDefaultPickId
- * bug 9eb9d6cb 同守卫同判）；快照缺席/不归属任何活跃项目 = 维持现状兜底。
+ * selectedId 可合法指向树 workspace，fallback 却取「首个活跃项目」——
+ * 官方快照在场时按树 ws path 归属活跃项目根取所属项目（与 heroDefaultPickId
+ *  同守卫同判）；快照缺席/不归属任何活跃项目 = 维持现状兜底。
  */
 export function selectedProjectRootOf(
   projects: readonly ProjectSummary[],
@@ -170,7 +169,7 @@ export function selectedProjectRootOf(
   if (strict !== null) return strict
   if (selectedId !== undefined && workspaceRows !== undefined) {
     const path = workspaceRowPathOf(workspaceRows, selectedId)
-    if (path === null) return null // 行在场但归属不可证 → 数据根 null（bug 6fe1675f——不回落首项目）
+    if (path === null) return null // 行在场但归属不可证 → 数据根 null（不回落首项目）
     if (path !== undefined) {
       const normalized = normRootPath(path)
       const owner = projects.find((p) => {

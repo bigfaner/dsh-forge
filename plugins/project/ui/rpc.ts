@@ -1,6 +1,6 @@
 // forge RPC client 窄面（定位：装配——插件 bundle 内部面，inventory §2.4「RPC 数据源改
 // 插件 bundle 内部面」）：add-project 流程与 Bug 台账 pane 的数据源单门。传输真身 =
-// 官方 Typert Remote namespace（四硬族 forge:* 收编 ctx.remote 第一等通道）。
+// 官方 Typert Remote namespace（四硬族 forge:* 经 ctx.remote 第一等通道）。
 // anchor/信封/唤醒机械单源 = @dsh-forge/lib-ui/rpc-core（页内三锚键为本包自有 +
 // logPrefix 'dsh-forge project client'），本件只承载 project 域装配参数：门控策略
 // FORGE_REQUIRED 四族必选与页内锚键留在本包，远端调用走带类型 wire 分发（签名 =
@@ -10,7 +10,7 @@
 // mount 终态前竞速窗口的诊断静默——FORGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY 注）。
 // 冻结面兼容导出清单（installForgeRemoteFace/forgeRemoteFaceOf/RpcClientError/
 // createForgeRpcClient/ForgeRpcClient/SpecCardDto/SpecDetailDto/namespaceFaceOf/
-// ForgeRemoteFace/ForgeRemoteNamespaceFace）按 2026-12-12 方案 A 保留至工作台 M5
+// ForgeRemoteFace/ForgeRemoteNamespaceFace）按 2026-12-12 方案 A 保留至工作台
 // 整删冻结目录时清零。
 import { type BugCard, type ListBugsQuery } from '@dsh-forge/lib-api/dto/bugs'
 import { type DeriveTaskStoreDirResult } from '@dsh-forge/lib-api/dto/forge'
@@ -93,7 +93,7 @@ export const FORGE_REMOTE_NAMESPACES = FORGE_REQUIRED.required
 export const FORGE_REMOTE_FACE_ANCHOR_KEY = '__dshForgeRemoteFace'
 
 /**
- * 页内 mount 终态锚键（fix-2 消费面 warn 门控——竞速分类钉）：写入器 = projectClient.apply
+ * 页内 mount 终态锚键（消费面 warn 门控——竞速分类钉）：写入器 = projectClient.apply
  * 的 remote.$mount promise settle（成功/失败/缺席均视为 mount 终态——mount 后面缺席 =
  * 真缺席，诚实 warn）；读取器 = 页内全部 rpc.ts 副本（壳侧同源副本含）。
  * 竞速窗口（键缺席 = contribution mount 未落座）的面缺席/404 属装配时序竞速——降级
@@ -169,7 +169,7 @@ export function installForgeRemoteFace(
 }
 
 /**
- * 现查 forge remote face（fix-15 传输适配消费面）：apply 装配的解析缝 + 页内锚回退
+ * 现查 forge remote face（传输适配消费面）：apply 装配的解析缝 + 页内锚回退
  * 逐调用现查，缺席 = undefined（调用方 typed 降级）。冻结面兼容导出清单成员。
  */
 export function forgeRemoteFaceOf(): ForgeRemoteFace | undefined {
@@ -223,7 +223,7 @@ type ForgeRemoteNamespaceMapShape = ReadonlyMap<
 >
 
 /**
- * 硬族 forge remote face 归一解析（apply 期 inject 子 fiber 解析缝消费——bug 145b3d3b
+ * 硬族 forge remote face 归一解析（apply 期 inject 子 fiber 解析缝消费
  * 真根因修口）：官方 gateway client 半 rc.2 形态 = ClientRemoteService，namespace 面
  * 物化为 remote.namespaces Map（entry {service}）+ remote.<ns> 平铺 cordis 服务，
  * ctx.remote 顶层无硬族属性——归一取法复用 namespaceFaceOf 三形态回退（Map →
@@ -373,7 +373,7 @@ export interface ForgeWorktreeRpc {
   branches(q: WorktreeBranchesRequest): Promise<WorktreeBranchesResult>
   checks(q: WorktreeChecksRequest): Promise<WorktreeChecksResult>
   seal(q: WorktreeSealRequest): Promise<WorktreeSealResult>
-  /** 封存态 follow 流（mode:'stream'——baseline + 增量快照帧，AC② 推流化） */
+  /** 封存态 follow 流（mode:'stream'——baseline + 增量快照帧， 推流化） */
   followSeal(q: WorktreeSealRequest): AsyncIterable<WorktreeSealResult>
   select(q: WorktreeSelectRequest): Promise<WorktreeSelectResult>
   selected(q: {
@@ -425,7 +425,7 @@ export interface SpecDetailDto extends SpecCardDto {
   readonly doc?: { readonly relPath: string; readonly dangling: boolean }
 }
 
-/** forgeSpecs/* 面方法集（spec 子 tab 读面 + 2.18 worktree-picker slug 候选拉取——
+/** forgeSpecs/* 面方法集（spec 子 tab 读面 +  worktree-picker slug 候选拉取——
  *  list/detail 清单与展开、roadmaps/roadmapDetail 目标域、transition 状态流转） */
 export interface ForgeSpecsRpc {
   list(q: {
@@ -439,7 +439,7 @@ export interface ForgeSpecsRpc {
     readonly projectId: string
     readonly slug: string
   }): Promise<SpecDetailDto>
-  /** roadmap 清单（M4a 端点族——slug 候选 roadmap 组源 + 逐行 roadmapDetail 寻址键） */
+  /** roadmap 清单（端点族——slug 候选 roadmap 组源 + 逐行 roadmapDetail 寻址键） */
   roadmaps(q: { readonly projectId: string }): Promise<readonly RoadmapRowDto[]>
   /** roadmap 详情（milestone 内嵌——milestone 无独立列表端点，逐 roadmap 拉取聚合） */
   roadmapDetail(q: {
@@ -461,7 +461,7 @@ export interface ForgeSpecsRpc {
   }): Promise<{ readonly docRelPaths: readonly string[] }>
 }
 
-// ── Roadmap DTO 窄镜像（2.18——形状权威 = plugins/spec host/assembly/typert-remotes.ts
+// ── Roadmap DTO 窄镜像（形状权威 = plugins/spec host/assembly/typert-remotes.ts
 //    RoadmapRow / RoadmapDetailDto；跨插件零 import 纪律 → 只镜像 UI 消费字段，SpecCardDto
 //    同法。milestone 无 slug 字段（领域判据：寻径 = 父 slug + seq）——候选值取 title）。
 
@@ -490,7 +490,7 @@ export interface RoadmapDetailDto {
 /**
  * worktree UI 两目录（worktree-picker + session-badge）makeRpc 消费切片（窄面——挂载面
  * props 类型；测试替身按本形状给值。ForgeRpcClient 结构满足本切片）。settings 族退役
- * （1.38 AC③——crossBranchRiskDismissed 归 configForms 自有 namespace，弃 forge:settings）。
+ * （crossBranchRiskDismissed 归 configForms 自有 namespace，弃 forge:settings）。
  * followSeal 可选：typert 真身（ForgeRpcClient）恒在场；壳侧 legacy transport 面缺席时
  * useWorktreeSeal 退 unary seal 快照（保投影单帧——宿主形状探测现查不缓存）。
  */
@@ -498,7 +498,7 @@ export type WorktreeFacesRpc = {
   projects: ForgeRpcClient['projects']
   worktree: Omit<ForgeRpcClient['worktree'], 'followSeal'> &
     Partial<Pick<ForgeRpcClient['worktree'], 'followSeal'>>
-  /** spec 族（2.18 slug 候选三组拉取——spec 插件缺席 = 调用期 typed 拒绝，消费面 fail-soft） */
+  /** spec 族（slug 候选三组拉取——spec 插件缺席 = 调用期 typed 拒绝，消费面 fail-soft） */
   specs: ForgeRpcClient['specs']
 }
 

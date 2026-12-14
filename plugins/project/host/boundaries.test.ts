@@ -1,11 +1,11 @@
-// boundaries 机检（plugin-project 1.17——proposal 判据 3 实现面）：
+// boundaries 机检（proposal 判据实现面）：
 //   ① 域间零横向 import：host/{projects,worktrees,bugs,dirs} 四域互禁——依赖单向规则
 //     （assembly → 域服务 → db/repositories），域间协作一律经服务缝（lib/api ports）；
 //     assembly → 域服务为唯一合法向下方向。
 //   ② 裸 SQL 白名单唯一 repositories：prepare()/SQL 关键词只允许出现在 db/（repositories
 //     行级门 + migrations DDL + connection 装配），域服务零直持 SQL。
-//   ③ （原：tool 零域逻辑复写——旧包 plugin-forge 消费面对 plugins/project 域内部零触达。
-//     旧包随 M1 阶段B 退役，消费面消失，该机检整段随之删除；现役消费面 = task-loop/expert-squad
+//   ③ （tool 零域逻辑复写——旧包消费面对 plugins/project 域内部零触达。
+//     旧包退役后消费面消失，该机检整段随之删除；现役消费面 = task-loop/expert-squad
 //     经服务缝（lib/api ports），域内部零触达边界由 ① 承载。）
 //   ④ 零 projectId 概念词：worktrees 域归属键 = ws_path/projectRoot（行级归属键
 //     project_key 归 bugs/projects 域）——worktrees 域 projectId 概念词白名单外零命中。

@@ -53,7 +53,7 @@ export function createWorktreeRuntime(
   // 告警），缺省走 consoleDiagFallback 单出口。
   const warn = deps.warn ?? consoleDiagFallback
   // 清单缓存诊断缝（分级最小面）：命中 debug（debugDiag 缺席 = no-op 零发射，不落 console）、
-  // 失效与监听退回 info（infoDiag 发射面优先，缺席 = warn 缝带级别——bug 5a9568c8）。
+  // 失效与监听退回 info（infoDiag 发射面优先，缺席 = warn 缝带级别）。
   const cacheDiag: WorktreeListDiag = {
     debug: (line) => deps.debugDiag?.(line),
     info: (line) =>

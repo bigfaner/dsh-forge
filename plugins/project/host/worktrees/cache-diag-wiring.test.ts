@@ -1,4 +1,4 @@
-// bug 5a9568c8 RED/GREEN 锚：缓存诊断接类型化发射面（两条生产装配路径）。
+//  RED/GREEN 锚：缓存诊断接类型化发射面（两条生产装配路径）。
 // 用例纪律：一律经生产装配入口驱动（projectPlugin 常驻路径 / assembleProjectHostSide
 // 宿主侧路径经 gitWorktree 能力服务携带发射面），不在测试里手工注入 debugDiag/warn
 // 充当生产路径；反例下（任一处接线拆除）对应用例必须红。
@@ -82,7 +82,7 @@ interface WiringEvent {
 type WiringProvided = WorktreeIdentityAssembly | GitWorktreeServiceFace
 
 /** typed emit 收集器 + reflect 缝 + workspaceRegistry 具名服务的装配态 ctx；
- *  on 捕获 project-ports-query 查询监听（M2 五缝消费面）。 */
+ *  on 捕获 project-ports-query 查询监听（五缝消费面）。 */
 function wiringCtx(): {
   ctx: ProjectAssemblyCtx
   portsOf: () => ProjectPortsSnapshot

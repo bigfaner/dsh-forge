@@ -1,10 +1,10 @@
-// directoryFlow 缝组件（定位：装配——spec sidebar-official-workspace-browser Goal 2 /
-// architect §2.1/2.3）：官方 `sidebar.workspaces.directoryFlow` single 槽 headless 占缝——
+// directoryFlow 缝组件（定位：装配——spec -browser  /
+// architect §2.1/）：官方 `sidebar.workspaces.directoryFlow` single 槽 headless 占缝——
 // owner 契约 {open, busy, onPicked, onCancel, onError}（官方 DirectoryFlowOwnerProps
 // 结构同型镜像，见 attach.ts 头注）+ 本面 inject face {t, deps: AttachDeps}。
 // 形态契约：
 //   · headless——`open` 上升沿触发一次（armed ref、下降沿复位，官方 NativeDirectoryFlow
-//     flow.ts:46-63 同形）；关闭态 `return null`。
+//     flow.ts 同形）；关闭态 `return null`。
 //   · Modal 承载 AddProjectFlowView（官方 @deepseek-ai/dsh-client-ui-primitives 非 headless
 //     Modal——默认 header/关闭钮 chrome；title = t('workspace.add')，closeLabel = t('close')
 //     ——common NS 键随 workspace 绑定 seat 的官方 common 回落链解析，locale 客户端
@@ -21,9 +21,9 @@
 //   · 选取失败走 onError（B6c——design/ui-usage.md 状态表）：原生选取被拒 / canonical 列举
 //     被拒 → 向 owner 调用 onError(message) 恰一次 + Modal 自关（官方以同一错误 Modal
 //     呈现，本缝不另弹错误面）；经 forgeDiagEmit 诊断面留痕（§7 失败路径不静默）。
-//   · 直达编排（spec sidebar-official-followups Goal 2 / fix-16 同形）：open 上升沿先做
+//   · 直达编排（spec 同形）：open 上升沿先做
 //     owner 门控 + 通道现查——remoteAccess.whenAccess('directoryPicker/pick') 授权且原生
-//     通道在场时走 `flowActions.open()` 直达（复用 fix-16 冷启直达编排：pick 在途 Modal
+//     通道在场时走 `flowActions.open()` 直达（复用 冷启直达编排：pick 在途 Modal
 //     不挂载，选中落 form 相位 reveal 开 Modal，取消 ≡ onCancel() 零写入干净退出）；通道
 //     优先级 = preload 桥 __DSH_DIRECTORY_PICKER__（dir-picker.ts 既有探测）→
 //     ctx.uiWorkspace.pickDirectory()（官方 native picker 同径，结构同型镜像）→ 均不可用
@@ -148,7 +148,7 @@ function useTrackedFlow(initialFlow?: FlowState): {
   return { flow, flowRef, setFlowTracked }
 }
 
-// 等待期放弃守卫钩子（B6a 零半注册；abandonCb = attach 下降沿退订回调，ef048e81）
+// 等待期放弃守卫钩子（B6a 零半注册；abandonCb = attach 下降沿退订回调）
 function useAbandonGuard(): {
   readonly abandonedRef: { current: boolean }
   readonly abandonCbRef: { current: (() => void) | null }
@@ -238,7 +238,7 @@ function useSeamActions({
         finish: () => {
           setSession(false)
         },
-        // fix-16 直达收场通知：选中/失败收场开 Modal（取消不开——干净退出零模态残留，取消
+        // 直达收场通知：选中/失败收场开 Modal（取消不开——干净退出零模态残留，取消
         // 面由直达取消收场 effect 转译 onCancel）。幂等 no-op 语义保留。
         reveal: () => {
           setSession(true)
@@ -307,7 +307,7 @@ function useSeamOpenEdge({
     void loadRegisteredPaths(effectiveRegisteredSource).then(setRegisteredPaths) // fail-soft
     if (pickSourceOf() !== null) {
       directPickRef.current = true
-      setSession(false) // pick 在途 Modal 不挂载（fix-16 直达编排）
+      setSession(false) // pick 在途 Modal 不挂载（直达编排）
       actions.open()
       return
     }
@@ -323,7 +323,7 @@ function useSeamOpenEdge({
   ])
 }
 
-// 直达取消收场钩子（在途取消且 Modal 未出场 → ≡ onCancel——spec Goal 2「取消 ≡ onCancel」）
+// 直达取消收场钩子（在途取消且 Modal 未出场 → ≡ onCancel——spec 「取消 ≡ onCancel」）
 function useDirectPickCancel({
   directPickRef,
   flow,
@@ -376,7 +376,7 @@ function usePickFailureReport({
   }, [flow])
 }
 
-// 注册成功自动关闭钩子（AddProjectFlow AC3 同径）
+// 注册成功自动关闭钩子（AddProjectFlow  同径）
 function useSuccessAutoclose(
   flow: FlowState,
   setSession: (s: boolean) => void,
@@ -473,7 +473,7 @@ function useSeamSources({
   return { effectiveRegisteredSource, effectiveDirSource, effectiveNativePick }
 }
 
-/** 收场转译钩子：直达取消 ≡ onCancel + 选取失败上报（B6c）+ 成功自动关闭（AC3） */
+/** 收场转译钩子：直达取消 ≡ onCancel + 选取失败上报（B6c）+ 成功自动关闭 */
 function useSeamOutcome({
   directPickRef,
   flow,
@@ -588,7 +588,7 @@ export function DirectoryFlowSeam({
   // 上升沿 armed（官方 flow.ts armed 同形：busy 重渲染不重入，下降沿复位）
   const armed = useRef(false)
   const [session, setSession] = useState(false)
-  // 直达编排在途标记（fix-16——上升沿直达 native-pick 时置位；取消收场转译 onCancel）
+  // 直达编排在途标记（上升沿直达 native-pick 时置位；取消收场转译 onCancel）
   const directPickRef = useRef(false)
   const { flow, flowRef, setFlowTracked } = useTrackedFlow(initialFlow)
   const { registeredPaths, setRegisteredPaths, registeredPathsRef } =

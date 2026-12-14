@@ -1,11 +1,11 @@
-// @dsh-forge/project bundle 配置 —— 原 scripts/{bundle-host,bundle-client}.mjs 收敛
-// （m2c γ·3.2；共享脚本 = 根 scripts/plugin-bundle.mjs，判据 = dist 逐字节等价）。
+// @dsh-forge/project bundle 配置 ——原 scripts/{bundle-host,bundle-client}.mjs 收敛
+// （γ·；共享脚本 = 根 scripts/plugin-bundle.mjs，判据 = dist 逐字节等价）。
 //
 // host：@dsh-forge/lib-* 内联；官方机械 @deepseek-ai/* 内联（inline-official 位），唯
-// cordis ∪ dsh-typert-protocol ∪ dsh-session ∪ dsh-tools 豁免外置（bug d19122cc：npm 写法 ctx.root 在官方宿主
+// cordis ∪ dsh-typert-protocol ∪ dsh-session ∪ dsh-tools 豁免外置（npm 写法 ctx.root 在官方宿主
 // cordis 上被 inject 门控拦下——外置 = 运行期取宿主同源份；dsh-session：会话事件词汇表
 // KNOWN_SESSION_EVENT_TYPES 须与宿主日志观察者同一实例——内联第二副本使 forge/worktree-bind
-// 注册落插件私有 Set，宿主拒读整本日志，bug 6772ae40）；装饰器降级（decorators 位，
+// 注册落插件私有 Set，宿主拒读整本日志）；装饰器降级（decorators 位，
 // ts 取材铁律见共享脚本头注释）。
 import { readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -59,7 +59,7 @@ const clientSrcEntry = resolve(
 )
 
 // react-dom 须外置（ui/session-badge/seal-notice.tsx 经 createPortal 引入）：内联的
-// react-dom@18 在 React 19 前端宿主求值期读 __SECRET_INTERNALS… 即崩（bug 7d5a64c9）。
+// react-dom@18 在 React 19 前端宿主求值期读 __SECRET_INTERNALS… 即崩。
 const PLATFORM_MODULES = [
   'react',
   'react/jsx-runtime',

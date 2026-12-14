@@ -10,7 +10,7 @@
 //     分支解析 + 会话头）/ service-rows（行维护）/ service-methods（RPC 通道方法步骤）/
 //     service-cache-invalidate（失效出口）/ service-nogit-cache（负结果缓存叶子）。
 // 官方服务一律经 Face 注入，本包零 * import（依赖方向红线）。
-// type-only import 整句形态（bug 9083f0f0）：inline `type` 修饰在 verbatimModuleSyntax 下
+// type-only import 整句形态：inline `type` 修饰在 verbatimModuleSyntax 下
 // 保留 import 语句为空壳——ESM 空 import 仍做模块解析，外部宿主装载即 ERR_MODULE_NOT_FOUND；
 // 整句 type import 被 tsc 完全消隐，「零 dsh-forge 依赖」在产物面成立。
 import { realpath } from 'node:fs/promises'
@@ -231,7 +231,7 @@ export interface WorktreeServiceDeps {
     | ((worktreePath?: string) => Promise<void> | void)
     | undefined
   readonly warn?: (message: string, level?: DiagLevel) => void
-  /** 缓存失效/监听退回 info 级发射面（bug 5a9568c8——生产装配下发；缺席 = 经 warn 缝带级别） */
+  /** 缓存失效/监听退回 info 级发射面（生产装配下发；缺席 = 经 warn 缝带级别） */
   readonly infoDiag?: ((message: string) => void) | undefined
   readonly createDiag?: (message: string) => void
   readonly bindDiag?: (message: string) => void

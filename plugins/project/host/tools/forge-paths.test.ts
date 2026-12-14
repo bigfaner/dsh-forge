@@ -702,7 +702,7 @@ describe('目录键声明变化跟随（refresh——dest 枚举按当次声明�
   })
 })
 
-// watchDirKeysDeclarations（internal/service 事件跟随）已随 M2 dirKeys 握手事件退役——声明/撤回跟随
+// watchDirKeysDeclarations（internal/service 事件跟随）已随  dirKeys 握手事件退役——声明/撤回跟随
 // 由 project host 的 dirKeys 声明表监听 + refresh 承担（集成测试钉）。
 
 describe('createForgePathsToolFace（装配闭包）', () => {

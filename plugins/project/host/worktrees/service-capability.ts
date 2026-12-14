@@ -1,6 +1,6 @@
 // worktree 服务能力面装配（createWorktreeRpcService 私有步骤——依赖单向：
 // service/runtime → 本件；deps 显式传参）。
-// bug 779422b0：能力缺席退路此前零日志静默（ext() 硬编码 resolveProject 恒 null）——
+// 能力缺席退路此前零日志静默（ext() 硬编码 resolveProject 恒 null）——
 // desktop 单装态 chip 全零注入无法归因。fail-loud 留痕一次（warn 级，去重不刷屏）。
 import { type GitWorktreeExtensionPoints } from './extension-points.js'
 import type {

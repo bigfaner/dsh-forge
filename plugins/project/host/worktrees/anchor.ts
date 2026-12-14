@@ -1,4 +1,4 @@
-// 归属解析链 anchor（plugin-project 1.13，code-design §3 + R3 RED 锚③落位）。
+// 归属解析链 anchor（code-design §3 + R3 RED 锚③落位）。
 // 链：cwd → rev-parse --git-common-dir（fail-soft null）→ tasksHome 目录清单匹配
 // （deriveDirName 同源键）→ 主行反查 → projectKey。
 // GitProbe 三动词构造注入（revParse / listDirs / exists）——R3 测试以 fake probe 注入

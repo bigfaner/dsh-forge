@@ -186,7 +186,7 @@ function fakeCtx(taken: readonly string[] = []): FakeDockCtx {
     for (const listener of listeners) listener()
   }
   const services = serviceRegistry()
-  // 官方 cordis provide 同型：方法内读 this（bug 61051a4f 回归锚）——调用方必须以
+  // 官方 cordis provide 同型：方法内读 this（回归锚）——调用方必须以
   // reflect 为接收者调用，裸引用抽取调用即 this 脱绑抛 TypeError。
   const provideCalls: boolean[] = []
   const reflect: FakeDockCtx['reflect'] = {
@@ -213,7 +213,7 @@ function fakeCtx(taken: readonly string[] = []): FakeDockCtx {
         )
       takenIds.push(definition.id)
       // 官方 register：effect 体同步执行，enter 后 refresh() 同步通知监听器
-      // （tab-registry.ts:270-279——通知发生在 register 返回之前）
+      // （tab-registry.ts——通知发生在 register 返回之前）
       notify()
       return (): void => {
         const i = takenIds.indexOf(definition.id)

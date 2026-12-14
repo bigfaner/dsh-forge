@@ -1,4 +1,4 @@
-// followSeal 贡献卸载 abort 分类单测（bug 99951e7b R3——1.2 复核欠账）：官方
+// followSeal 贡献卸载 abort 分类单测（R3——复核欠账）：官方
 // mountContribution/installNamespace 撤销链 token.abort（无 reason）→ 在途流
 // AbortError / 'signal is aborted without reason' 分类为贡献卸载静默终态——
 // 零 console.warn、已投影保投影标 live（不落 error 相位）、首帧前挂起不消。

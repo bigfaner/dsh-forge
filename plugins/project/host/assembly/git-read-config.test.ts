@@ -1,4 +1,4 @@
-// project-git-read-caching 5.3：aheadBehindTtlMs 配置水源透传——两条装配路径
+// ：aheadBehindTtlMs 配置水源透传——两条装配路径
 //（createWorktreesResident 插件常驻面 / assembleProjectHostSide host 侧装配面）
 // 各一条透传用例（此前零覆盖）：ttl=0 时重复读取重新探测，证明配置到达 service。
 // aheadBehind 执行器 vi 包装计数；git fixture = 临时真机仓（清单解析走生产读面）。

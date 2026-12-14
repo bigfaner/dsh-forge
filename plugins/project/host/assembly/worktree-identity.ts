@@ -1,6 +1,6 @@
-// worktree-branch-management 1.7：扩展点注入装配（集成层实现——host 装配方，提案「架构
+// worktree-branch-management ：扩展点注入装配（集成层实现——host 装配方，提案「架构
 // 分层」右块 → 左块连线）。两扩展点在此实现并注入通用层（host/worktrees 域——
-// plugin-project 1.17 批二自 src/ipc/worktree-identity.ts 运行时等价下沉，
+// 批二自 src/ipc/worktree-identity.ts 运行时等价下沉，
 // 装配段消费面 = assembly/host-side.ts）：
 //   ① resolveProject(cwd)：归并实现——消费 lib-git 身份归并结果（createGitIdentityPort 的
 //      common dir realpath 锚 = 归并键）+ forgeProjects 行集（ws_path 归一比对）；cwd 同锚
@@ -13,7 +13,7 @@
 // 装配方 = assembly/host-side.ts（runProfile 后 ctx.reflect.provide('forgeWorktreeIdentity', …)）；
 // 插件侧惰性 ctx.get 消费（激活早于 provide 不受阻），缺席 = 插件退默认实现
 //（独立 worktree 模式）。结构化类型本地声明——零反向依赖。
-// identity 依赖 @dsh-forge/lib-git（git 归并锚——M1 阶段 C 自 core 迁入公共库）+
+// identity 依赖 @dsh-forge/lib-git（git 归并锚——阶段 C 自 core 迁入公共库）+
 // @dsh-forge/lib-path project-root（主检出根归拢单源——2026-11-24 用户裁决：porcelain 现查
 // 归拢推导抽 lib 三插件共享，本域附属 worktree 身份归属面消费单源零本地复本）——项目包
 // devDependencies 承载（根 scripts/plugin-bundle.mjs host 步构建期内联进 dist——产物自含，EXTERNAL 仅 @deepseek-ai/*）。
@@ -40,11 +40,11 @@ interface GitAnchorFace {
 }
 
 /**
- * desktop 兼容 git 锚端口（bug 779422b0 根治面）：desktop windows-hide-console shim
+ * desktop 兼容 git 锚端口（根治面）：desktop windows-hide-console shim
  * 以包装函数替换 child_process.execFile，丢失 util.promisify.custom——进程内
  * promisify(execFile) 退化为 callback 推断形态，promise 恒 resolve 裸 stdout 字符串，
  * lib-git gitOut 的 r.stdout.trim() 抛 TypeError 被 fail-soft 吞成 null（上游契约破坏，
- * 0b5230e1 同形态承接）。本端口自持 **callback 形态** execFile（shim 透传正常）复刻
+ *  同形态承接）。本端口自持 **callback 形态** execFile（shim 透传正常）复刻
  * lib-git 语义：锚 = realpath(git rev-parse --git-common-dir)，相对输出按 dir 解析，
  * realpath 失败退解析结果；探针失败 fail-loud 留痕一次（进程级去重）。非 desktop 宿主
  * 行为与 lib-git 默认实现逐位一致。
@@ -139,7 +139,7 @@ async function refreshDirSnapshot(
 }
 
 /**
- * git 域归属核验（bug bc81f4b8/57b494f5——非 git 注册项目被祖先仓锚误判为 git 项目的
+ * git 域归属核验（非 git 注册项目被祖先仓锚误判为 git 项目的
  * 收口面）：git rev-parse 向上行走，非 git 目录落任一祖先 git 仓库内即得非空锚——锚
  * 命中不等于该目录受本仓库治理。判据（两条任一成立 = 该行 ws_path 是真 git 工作树）：
  *   ① 主树判据（createWorktreeIdentity 归并谓词同款）：锚（realpath git-common-dir）坐落在行 ws_path 内；
@@ -170,14 +170,14 @@ async function isGenuineGitRoot(
 /**
  * 同锚行仲裁扫描（createWorktreeIdentity 归并主循环——行序裁决）：
  *   - 精确命中（cwd 即注册根）短路取胜；
- *   - 非 git 注册根独占其子树（bug bc81f4b8/57b494f5）：cwd 落在非 git 注册根内（含精确
+ *   - 非 git 注册根独占其子树：cwd 落在非 git 注册根内（含精确
  *     命中）→ 归属即 null——祖先仓锚不越权把该子树判回 git 项目（防 seal 误封存拒发 /
  *     list 误注入祖先仓清单）。核验只对包含 cwd 的行做（其余行与本 cwd 归属无关）。
- *   - 锚命中行经主树行必胜仲裁（INV-U 统一选主谓词的 host 正本——bug 0c677db2 收口）：
+ *   - 锚命中行经主树行必胜仲裁（INV-U 统一选主谓词的 host 正本 收口）：
  *     锚 = realpath(git-common-dir) 恒坐落在主树内，「锚目录在该行 ws_path 之下」即主行；
  *     同锚多行时 worktree 行按 created_at 序可排在主行之前（树行根/title 会劫持归属）。
  *     wrap 面以祖先前缀判镜像同构此谓词——契约锚定测试 master-arbitration.test.ts，
- *     判据书面化正本 docs/conventions/official-face-contract-anchors.md（成立域限定 M1）。
+ *     判据书面化正本 docs/conventions/official-face-contract-anchors.md（成立域限定）。
  * 返回：命中行；null = 非 git 注册根独占（短路拒绝）；undefined = 行集无归属。
  */
 async function pickAnchorRow(
@@ -219,7 +219,7 @@ async function pickAnchorRow(
   return hit
 }
 
-/** 无同锚活跃行 fail-loud 留痕（bug 779422b0 第二轮诊断——进程级去重不刷屏，含行集概要） */
+/** 无同锚活跃行 fail-loud 留痕（第二轮诊断——进程级去重不刷屏，含行集概要） */
 function logMissRowDiag(
   rows: readonly ProjectSummary[],
   cwd: string,
@@ -256,7 +256,7 @@ export function createWorktreeIdentity(
     return true
   }
 
-  /** 诊断去重锚（进程级一次——bug 779422b0 第二轮诊断面） */
+  /** 诊断去重锚（进程级一次 第二轮诊断面） */
   const anchorNullWarned = new Set<string>()
   const missWarned = new Set<string>()
 
@@ -266,7 +266,7 @@ export function createWorktreeIdentity(
     try {
       const anchor = await git.commonDirAnchor(cwd)
       if (anchor === null) {
-        // bug 779422b0 第二轮诊断：锚探针 null（非 git/git 缺席/探针失败）是归属失效静默
+        //  第二轮诊断：锚探针 null（非 git/git 缺席/探针失败）是归属失效静默
         // 出口之一——fail-loud 留痕一次（进程级去重不刷屏）。
         if (!anchorNullWarned.has(cwd)) {
           anchorNullWarned.add(cwd)
@@ -290,7 +290,7 @@ export function createWorktreeIdentity(
       )
       if (hit === null) return null // 非 git 注册根独占其子树 → 归并失效
       if (hit === undefined) {
-        // bug 779422b0 第二轮诊断：无同锚活跃行（listProjects 空集/行集不含 cwd 归属）是
+        //  第二轮诊断：无同锚活跃行（listProjects 空集/行集不含 cwd 归属）是
         // 另一静默出口——fail-loud 留痕一次（含行集概要，进程级去重不刷屏）。
         logMissRowDiag(rows, cwd, anchorKey, missWarned, log)
         return null // 无同锚活跃行 → 归并失效（未注册仓库）

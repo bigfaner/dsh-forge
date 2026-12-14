@@ -1,4 +1,4 @@
-// @dsh-forge/project · host/worktrees —— 归属解析 seam（plugin-project 1.13 seam 化）。
+// @dsh-forge/project · host/worktrees ——归属解析 seam（化）。
 // 契约 = ProjectResolutionPort（lib/api type-only 单源）；双形态装配：默认 provider
 // （独立 worktree 模式）+ host 注入 provider（forgeWorktreeIdentity 服务缝，惰性消费）。
 // 劣形注入三形态（code-design §6 S1）fail-soft 逐面退默认：① 注册值非函数；② 取值抛错；

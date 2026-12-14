@@ -1,4 +1,4 @@
-// 消费面 warn 门控钉（fix-2 竞速分类钉）：contribution mount 终态前的面缺席属装配时序
+// 消费面 warn 门控钉（竞速分类钉）：contribution mount 终态前的面缺席属装配时序
 // 竞速窗口——typed Error 照抛（调用方降级语义不变），console 诊断静默；mount 终态后
 // （FORGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY 在场 / face 解析缝锚在场）的真缺席保持诚实
 // diag/warn（AGENTS §7 可观测性——mount 后静默缺席不可接受）。

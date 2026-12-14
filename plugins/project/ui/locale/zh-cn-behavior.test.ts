@@ -1,5 +1,4 @@
-// translate wrap 行为单测（spec sidebar-official-followups Goal 1 任务 3——zh-CN addLanguage
-// 注册退役后的退役映射）：原「自动生效（detectBrowserLocale 链）」两条由「偏好 zh /
+// translate wrap 行为单测（zh-CN addLanguage 注册退役后的等价映射）：原「自动生效（detectBrowserLocale 链）」两条由「偏好 zh /
 // active zh → wrap 命中」等价用例承接（spec 病灶场景：官方 WorkspaceBrowser 已直渲、
 // 内建 zh 激活时覆盖值生效）；「零 setLocale 代写」由 tests/structure/locale-zero-setlocale.test.ts
 // 继续承载；「卸载安全」disposer 还原用例并入 zh-cn.test.ts。

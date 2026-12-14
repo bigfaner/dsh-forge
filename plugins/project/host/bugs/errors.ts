@@ -1,4 +1,4 @@
-// bugs 域 typed errors（plugin-project 1.11 归拢——自 core small-domains/bugs.ts 承袭；
+// bugs 域 typed errors（归拢——自 core small-domains/bugs.ts 承袭；
 // 域内就近落位）。code 字面量锚定 lib/api errors.ts ERROR_CODES；类名/name 手写字面量
 // （contracts 不持运行期名映射）。RPC 边界序列化为 RpcErrorPayload { code, message, data }。
 // 与 core 同 code 异类：插件域禁 import core，typed 类按域就近落位，跨 IPC 以 code 判别。

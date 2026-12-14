@@ -1,4 +1,4 @@
-// dirKeys 握手贯通（M2 任务 13——test-strategy §2 事件 6/7/8 消费侧 project 半）：
+// dirKeys 握手贯通（任务 13——test-strategy §2 事件 6/7/8 消费侧 project 半）：
 // 真实 cordis Context 上装四个真实声明方插件（spec/task-loop/knowledge/expert-squad）+
 // 真实 project 消费方，两种装载顺序各一用例 + 卸载撤回用例（fiber 句柄真实卸载）。
 //   ③ 卸载撤回：dispose spec fiber（卸载函数真实执行广播 withdrawn）→ 目录事实不含
@@ -106,7 +106,7 @@ const DECLARED_KEYS = [
   'expert_squad.experts',
 ]
 
-/** 真实 cordis Context 组合装配（M1 mountBoth 配方——官方缝假体只注官方服务） */
+/** 真实 cordis Context 组合装配（mountBoth 配方——官方缝假体只注官方服务） */
 async function mount(order: 'declarers-first' | 'consumer-first'): Promise<{
   ws: string
   forgeDirs: ToolDef

@@ -1,4 +1,4 @@
-// forge/worktree-bind 留痕前台触发源（plugin-project 1.13 单体拆解——binding-derivation §2.2）：
+// forge/worktree-bind 留痕前台触发源（单体拆解——binding-derivation §2.2）：
 //   · 前台 = 官方 session/created 监听（fork 亦发布 session/created，同径覆盖）；
 //   · 兜底 = seal 漂移校验入口发现缺留痕时以实时 branch 惰性补写（seal.ts 消费 appendBindMarker）。
 // host 进程内经 Session.append 直写（合法缝：AGENTS 1.1「ignorable 事件直写」——官方

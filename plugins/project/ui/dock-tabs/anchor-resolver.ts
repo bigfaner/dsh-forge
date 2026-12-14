@@ -1,11 +1,11 @@
 // 锚定解析缺省绑定（装配缝——解析链本体在 dock-tabs/self-anchor.ts，零传输引用）：
-// 归属裁决双径（bug 84acf85c 环3 定谳）：
+// 归属裁决双径：
 //   ① worktree resolve 正典通路（git 身份归并——树会话径；ui/rpc Typert face——官方宿主可达，
-//     bug 52fc94db 后侧栏/概览同款单一通路）；命中即短路。
+//      后侧栏/概览同款单一通路）；命中即短路。
 //   ② project.db 归属行径（forgeProjects.list wsPath canonical 匹配——非 git 注册项目的
 //     主工作区：git 中心链 rev-parse+tasksHome 目录名匹配对纯目录恒 unattached，本径补位；
 //     self-anchor「宿主半 project.db 归属行」设计声明的落地）。archived 行不参与归属。
-// 宿主半 = project.db 归属行 + workspaceRegistry 进程内直查（fix-11 已建身份裁决单点）。
+// 宿主半 = project.db 归属行 + workspaceRegistry 进程内直查（已建身份裁决单点）。
 // face 缺席/调用抛错原样上抛或降级下径——解析链 catch 收敛为 null fail-soft（self-anchor
 // 既有语义），不在本缝静默。
 import type { AnchorProjectResolver } from './self-anchor.js'

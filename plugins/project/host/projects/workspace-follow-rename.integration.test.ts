@@ -1,4 +1,4 @@
-// 官方改名双向同步（快照基线 + 回声双门）集成测试（sidebar-official Goal 4 B10/B11，
+// 官方改名双向同步（快照基线 + 回声双门）集成测试（B10/B11，
 // test-strategy §2e 三条）——组合根在测试侧组装真实同步模块（workspace-follow handler
 // + 真 mem 库 projects/workspaces 仓储）+ fake 官方面（registry list()/setTitle 面 +
 // cordis on 缝总线，接口级 fake——集成层合法）。替身只落测试树。

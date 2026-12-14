@@ -450,7 +450,7 @@ describe('createBugReferenceSource（source 契约面——注入取数，零直
     })
     expect(outcome).toBe('handled')
     await source.candidates(SESSION, request())
-    // bug 2a284e9d 起零缓存现查后另发一次后台全量刷新（无 status 入参）——断言口径调用在列而非末次
+    //  起零缓存现查后另发一次后台全量刷新（无 status 入参）——断言口径调用在列而非末次
     expect(listBugs).toHaveBeenCalledWith({
       projectId: 'proj-1',
       status: ['open'],

@@ -2,8 +2,8 @@
 // 双行（封存提示 + chip 重建）/ 右栏 Bug 台账 tab 两段（类型定义 + keyed body）/
 // @ 补全 Bug source / chip 重建缝页内全局——注册归属本插件域（插件可移植性：装配缝
 // 归插件，宿主只做 wiring），随本插件 client bundle apply 期自注册——产品壳
-// （apps/host 集成形态，本 bundle 同样装载）与官方 dsh web 一致呈现。
-// 服务面取法（M11 官方服务取法改造——镜像退役）：官方服务一律 type-only import 官方包取
+// （集成形态，本 bundle 同样装载）与官方 dsh web 一致呈现。
+// 服务面取法：官方服务一律 type-only import 官方包取
 // 真实类型（Context/ISessions/IWorkspaces/ISidebarRight/SidebarRightTabRegistry/
 // InputTriggerServiceContract），必需服务走静态 inject、可降级服务 ctx.get 现查 +
 // 消费点在场检查；零本地镜像零 reflect.get。RPC 通道常量出自 @dsh-forge/lib-api
@@ -54,7 +54,7 @@ import { SIDEBAR_RIGHT_PANE_TAB_SLOT } from '@dsh-forge/lib-ui'
 
 export { SIDEBAR_RIGHT_PANE_TAB_SLOT }
 
-// ── 槽名 / 行键常量（与 apps/web 壳侧退役常量字面同源——官方 SlotMap 键） ──
+// ── 槽名 / 行键常量（官方 SlotMap 键字面单源） ──
 
 /** 官方会话头标题邻位动作带（list 槽 scope session——chip 登记行载体） */
 export const SESSION_HEADER_ACTIONS_SLOT = 'conversation.session.header.actions'
@@ -236,7 +236,7 @@ export function buildBugReferenceSource(
     // 慢取数诊断走 factory 缺省 console.warn——client bundle 诊断豁免面
   })
 
-  /** 1.3 chip 点击 → Bug 台账 pane（官方 openReference 路由缝） */
+  /**  chip 点击 → Bug 台账 pane（官方 openReference 路由缝） */
   const openReference = (
     session: { readonly sessionId: string },
     ref: { readonly ref: string },
@@ -319,10 +319,10 @@ export function registerBugReferenceSource(
   return source
 }
 
-/** 官方 effect 工厂的无资源缺省撤销器（Disposable —— () => void） */
+/** 官方 effect 工厂的无资源缺省撤销器（Disposable ——() => void） */
 const noopDisposer = (): void => undefined
 
-// ── chip 重建缝（bug 4b34e5d8）——引用插入服务切片 + 页内全局发布 ──
+// ── chip 重建缝——引用插入服务切片 + 页内全局发布 ──
 
 /** chip 重建缝服务切片组装（sessions.binding + conversation.input.for + bail——
  * 调用期惰性解析 conversation 未 inject 服务） */
@@ -351,7 +351,7 @@ function referenceServicesOf(
   }
 }
 
-/** Bug source 页内缝（壳侧 1.4 快速路径跨 bundle 消费 cacheBugSnapshot；openReference
+/** Bug source 页内缝（壳侧  快速路径跨 bundle 消费 cacheBugSnapshot；openReference
  * 同面直达——官方 web 无 dshForge 桥时 @ 菜单零候选的 tab 开面路由，e2e/CDP 取证同径） */
 interface BugSourceCacheGlobal {
   cacheBugSnapshot(card: {
@@ -396,7 +396,7 @@ function bugTabDefinition(): SidebarRightTabDefinition {
 }
 
 /**
- * 官方缝注册面（fix-13 迁移面——apply 期自注册五面）：
+ * 官方缝注册面（迁移面——apply 期自注册五面）：
  *   ① `conversation.session.header.actions` list 行 'dswf-worktree-chip'（会话头只读
  *      chip——scope session 由槽 runtime 在会话视图内递达 sessionId）；
  *   ② `conversation.input.overlay` 行 'dswf-worktree-seal'（封存提示双通道）；
@@ -514,7 +514,7 @@ export function registerOfficialSeamFaces(
   return { registered }
 }
 
-/** Bug source 缓存缝读取（壳侧 1.4 快速路径消费——本 bundle 未装载/已卸载 = undefined fail-soft） */
+/** Bug source 缓存缝读取（壳侧  快速路径消费——本 bundle 未装载/已卸载 = undefined fail-soft） */
 export function bugSourceCacheOf(): BugSourceCacheGlobal | undefined {
   const face = seamGlobals[BUG_SOURCE_CACHE_KEY]
   return face !== undefined && typeof face.cacheBugSnapshot === 'function'

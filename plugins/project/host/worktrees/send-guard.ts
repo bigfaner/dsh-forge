@@ -1,7 +1,7 @@
-// 发送拦截编排（plugin-project 1.13 单体拆解——自 session-send-wrap 迁入，R5 判据承载件）：
+// 发送拦截编排（单体拆解——自 session-send-wrap 迁入，R5 判据承载件）：
 // sessionController.prompt / updateQueue wrap——assertSendable 前置封存校验。
 // R5（拦截回调内现查）：sealOf 回调执行时点经 service.sealForSendGuard → listPresentFresh()
-// 实时在场清单判定（绕过清单缓存——每次实时 git worktree list，project-git-read-caching 1.4）；
+// 实时在场清单判定（绕过清单缓存——每次实时 git worktree list）；
 // 不消费切换时点快照；回调执行前删树（git worktree remove）发送仍被拒（TOCTOU
 // 窗口不存在的判据面，send-guard.test.ts 临时 git 仓 fixture 锚）。
 // 依赖方向红线：零 * import，官方控制器一律经 SessionControllerFace 注入。
@@ -26,7 +26,7 @@ async function guardSealedOrPass(
   } catch (cause) {
     // SessionSealedError 原样上抛（明确错误提示）；其余判读链异常 fail-open 放行。
     if ((cause as Error)?.name === 'SessionSealedError') {
-      // bug bc81f4b8 可观测性：封存拒发是正确性拦截，必须留痕（不静默）——
+      //  可观测性：封存拒发是正确性拦截，必须留痕（不静默）——
       // 非 git 误封存拒发的现场排查面（seal 判定链入参/结果随 bindDiag 对账）。
       warn(
         `[git-worktree] 发送拦截拒绝（会话封存）：sessionId=${sessionId} method=${methodName}`,

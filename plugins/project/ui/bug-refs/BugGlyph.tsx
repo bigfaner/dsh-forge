@@ -1,4 +1,4 @@
-// Bug 引用字形（composer-bug-reference 1.2——@ 补全菜单 Bug 组候选行图标件）。
+// Bug 引用字形（composer-bug-reference ——@ 补全菜单 Bug 组候选行图标件）。
 // 官方 icon set（dsh-client-ui-primitives icons）无 bug 几何、ReferenceIconKind 词表冻结
 // 在 file/folder/session——产品自带 IconProps 组件（几何口径对齐官方件：currentColor +
 // 一像素描边 + viewBox 24），经发布面 __DSH_FORGE_VIEWS__ 递达 client 插件（React 单例：

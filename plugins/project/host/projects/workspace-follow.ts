@@ -1,10 +1,9 @@
-// workspace-follow——host 半场 workspace 域 domain/changed 事件跟随（sidebar-official
-// Goal 4 处置单态裁决 2026-12-02：官方删除 → 删对应 projects 行，降级可恢复推迟 M2）。
+// workspace-follow——host 半场 workspace 域 domain/changed 事件跟随（处置裁决：官方删除 → 删对应 projects 行，降级可恢复推迟）。
 // 事件源 = 官方 cordis 'domain/changed'（dsh-storage-domain lib/types/events.d.ts
-// DomainChanged——domain/table/key/operation/value），过滤口径与官方 feed.js:83 同款：
+// DomainChanged——domain/table/key/operation/value），过滤口径与官方 feed.js 同款：
 // domain === 'workspace' 且 table !== ''（官方删除附带 table='' 全局 put 不落本域）。
 // deleted：走插件自有 repo（ProjectsRepo/WorkspacesRepo——共库 forge.db 直写 SQL 白名单位，
-// 去 core 委托退役 2026-12-05：core forgeProjects 服务键零消费，数据源单源自有库），
+// core forgeProjects 服务键零消费，数据源单源自有库——去委托收口），
 // 删前 emitDiag 留痕整行（lib-diag，禁 console）；行已不存在视为已收敛不抛错（B13），
 // 善后动作抛错 fail-soft 不阻断官方操作（B12）。
 // put（官方改名双向同步 B10/B11）：事件侧自持 last-known registry.title 快照做 diff，
@@ -67,7 +66,7 @@ export interface FollowRegistryFace {
 }
 
 /**
- * worktree 级联删除执行面（Goal 4 级联真删——bug 702f9f11）。Git 执行归 worktrees 域
+ * worktree 级联删除执行面（级联真删）。Git 执行归 worktrees 域
  * 既有面（worktree-ops.deleteWorktree 投影：结构化 argv、显式 cwd、超时，禁 shell，
  * `git worktree remove` **非 force**）；本面为封闭动词集——零 branch 删除、零会话删除
  * （守卫③④结构性成立）。dsh-forge 语境终态投影：成功/ENOENT → 成员关系行删净
@@ -95,7 +94,7 @@ export interface WorktreeCascadeFace {
 }
 
 /**
- * worktree 路径反查面（bug 7cffdf64 识别真源——porcelain 现查）：workspaceId 在 registry
+ * worktree 路径反查面（识别真源——porcelain 现查）：workspaceId 在 registry
  * deleted 时点已不在，唯一在世判据 = 快照路径 + `git worktree list --porcelain` 反查
  * （生产装配 = index.ts resolveMainCheckoutRoot/lib-path 单源）。kind=worktree → 级联；
  * kind=main → 主检出（归 core/main 行径，零级联）；undefined = 非 git / 不在清单。
@@ -115,7 +114,7 @@ export interface WorktreePathResolverFace {
  * sessionPersistence.open(id,'read') 读句柄（worktrees 域 seal/header 切片同径）。
  * 非空闲 = 已有用户/助手消息（user/message / assistant/message surface 事件在场——
  * 回合执行中必已落 user/message，两支同覆盖）；官方自动建会话即追加 permission/preset
- * 等预设事件（0.58.12 实机定谳），预设事件不算消息。返回 undefined = 读面缺席/读
+ * 等预设事件（0.58.12 实机核实），预设事件不算消息。返回 undefined = 读面缺席/读
  * 失败/形状劣形（保守视为非空闲——AGENTS 1.6 缺席保守）。
  */
 export interface SessionIdleProbeFace {
@@ -130,12 +129,12 @@ export interface WorkspaceFollowDeps {
   /** registry 惰性现查闭包（每个消费点调用期求值——服务可中途装卸，禁 memoize）。 */
   readonly registry?: (() => FollowRegistryFace | undefined) | undefined
   /**
-   * worktree 级联删除执行面惰性现查闭包（Goal 4——每个消费点调用期求值，禁 memoize；
+   * worktree 级联删除执行面惰性现查闭包（每个消费点调用期求值，禁 memoize；
    * 缺席/劣形 = undefined → 成员行保留 + warn 留痕，零级联）。
    */
   readonly worktreeCascade?: (() => WorktreeCascadeFace | undefined) | undefined
   /**
-   * worktree 路径反查面惰性现查闭包（bug 7cffdf64——每个消费点调用期求值，禁 memoize；
+   * worktree 路径反查面惰性现查闭包（每个消费点调用期求值，禁 memoize；
    * 缺席 = 识别判据缺位 → warn 留痕，不再静默）。
    */
   readonly worktreePathResolver?:
@@ -176,12 +175,12 @@ export function putSessionIdsOf(
 
 /**
  * 改名跟随自持状态：last-known registry.title 快照（订阅建立时 registry.list() 全量）
- * + 路径/挂账会话快照（bug 7cffdf64 级联识别与守卫②源）
+ * + 路径/挂账会话快照（级联识别与守卫②源）
  * + 就绪门（快照基线尚未落定时 put 改名处置延迟跳过——防基线竞态误写）。
  */
 export interface RenameFollowState {
   readonly titles: Map<string, string>
-  /** workspaceId → last-known 路径快照（bug 7cffdf64 级联识别判据源——prime 基线 + put 增量） */
+  /** workspaceId → last-known 路径快照（级联识别判据源——prime 基线 + put 增量） */
   readonly paths: Map<string, string>
   /** workspaceId → last-known 挂账会话集（守卫②候选集源——prime 基线 + put 增量） */
   readonly sessions: Map<string, readonly string[]>
@@ -234,7 +233,7 @@ export async function primeRenameSnapshot(
   }
 }
 
-/** 过滤谓词（官方 feed.js:83 同款——domain==='workspace' 且 table!==''）。 */
+/** 过滤谓词（官方 feed.js 同款——domain==='workspace' 且 table!==''）。 */
 export function shouldFollowWorkspaceChange(
   event: DomainChangedEvent,
 ): boolean {
@@ -284,8 +283,8 @@ async function followWorkspaceDeleted(
       deps.workspaces.deleteByProject(main.projectId)
       return
     }
-    // Goal 4（bug 7cffdf64 生产真源版）：识别判据不再依赖 project_workspaces 成员行
-    // （M7：生产零写入——旧判据生产恒假，B13 静默吞观测）。改挂 put/registry-list
+    // （生产真源版）：识别判据不再依赖 project_workspaces 成员行
+    // （生产零写入——旧判据生产恒假，B13 静默吞观测）。改挂 put/registry-list
     // 路径快照 + porcelain 现查反查；识别不到 = warn 留痕不再静默。
     await followWorktreeByPath(deps, rename, workspaceId)
   } catch (cause) {
@@ -300,7 +299,7 @@ async function followWorkspaceDeleted(
 }
 
 /**
- * worktree 级联识别径（bug 7cffdf64 生产真源版）：workspaceId 在 registry deleted 时点已
+ * worktree 级联识别径（生产真源版）：workspaceId 在 registry deleted 时点已
  * 不在，唯一生产可达判据 = last-known 路径快照（prime 基线 registry.list + put 增量）+
  * porcelain 现查反查归属。识别不到（快照缺席 / 反查面缺席 / 非 git、不在清单）= warn
  * 留痕不再静默（B13 静默吞观测收口）；kind=main = 主检出径归 core/main 行径（零级联）。
@@ -386,7 +385,7 @@ async function boundSessionsIdleVerdict(
 }
 
 /**
- * worktree 级联真删（Goal 4——spec §2.4 守卫序；bug 7cffdf64 后入参 = 快照路径 + 主检出
+ * worktree 级联真删（spec §2.4 守卫序 后入参 = 快照路径 + 主检出
  * 根 + 挂账会话快照，识别判据不再经成员行）：
  * ① 目录 ENOENT → 视为已清理仅标记（成员行清账幂等——生产零行，不执行 Git）；
  * ② 挂账集非空时按「非空闲」口径裁决（主会话裁决 2026-12-05——官方删除 desc 自述空会话
@@ -492,7 +491,7 @@ async function followWorkspacePut(
   value: WorkspaceRecordSlice | undefined,
 ): Promise<void> {
   if (rename === undefined) return
-  // bug 7cffdf64：路径/挂账快照增量先落（不设 primed 门——记录零回声风险，关闭基线竞态丢快照）
+  // 路径/挂账快照增量先落（不设 primed 门——记录零回声风险，关闭基线竞态丢快照）
   const path = putPathOf(value)
   if (path !== undefined) rename.paths.set(workspaceId, path)
   rename.sessions.set(workspaceId, putSessionIdsOf(value))

@@ -1,6 +1,6 @@
-// forgeFaceOf 形状归一单测（bug 145b3d3b 真根因钉——官方 gateway client 半 rc.2 形态 =
+// forgeFaceOf 形状归一单测（真根因钉——官方 gateway client 半 rc.2 形态 =
 // ClientRemoteService：namespace 面物化为 remote.namespaces Map（entry {service}）+
-// remote.<ns> 平铺 cordis 服务，ctx.remote 顶层无硬族属性；forgeFaceOf 旧形态只做顶层
+// remote.<ns> 平铺 cordis 服务，ctx.remote 顶层无硬族属性；forgeFaceOf 若只做顶层
 // 五属性校验 → face 恒 undefined（fiber 已激活、锚已发布、resolver 恒 undefined）。
 // 修复后归一取法复用 namespaceFaceOf 三形态回退（Map → namespaces 对象 → 顶层属性），
 // 官方 web 舞台顶层形态（回归钉）与 electron dev Map 形态两界同源解析。

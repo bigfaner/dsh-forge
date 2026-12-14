@@ -1,4 +1,4 @@
-// ProjectDomainError RemoteError 形 pin（bug 7bf81ee2——typed code 经官方 TypertGateway 保真）：
+// ProjectDomainError RemoteError 形 pin（typed code 经官方 TypertGateway 保真）：
 // 官方网关 rpcFailure 只对结构识别的 RemoteError（isDSHRemoteError===true ∧ typeof code==='string'）
 // 原样放行 code/message/details，其余折为 gateway/internal 只保 message。注册域四 typed error
 // 须以官方 RemoteError 形抛出（结构标记 + code + details），UI 侧才能按 code 分支出具体失败原因。
@@ -19,7 +19,7 @@ interface RemoteErrorProbe {
   readonly details?: ProjectErrorDetails
 }
 
-/** 官方 remoteErrorOf 结构判定（packages/typert/protocol/src/remote-error.ts:45-49 同构） */
+/** 官方 remoteErrorOf 结构判定（结构同型） */
 function remoteErrorShapeOf(
   value: RemoteErrorProbe,
 ): { code: string; message: string; details: ProjectErrorDetails } | undefined {

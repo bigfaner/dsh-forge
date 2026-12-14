@@ -1,4 +1,4 @@
-// queries 测试（plugin-project 1.10）：四键字典序读面 + 归档过滤 + 标题对齐（registry 读面）+
+// queries 测试：四键字典序读面 + 归档过滤 + 标题对齐（registry 读面）+
 // 读路径自证 suspected-move warn 拒自动改（fake registry / onDiag 构造注入）。
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -198,7 +198,7 @@ describe('ProjectsQueryService（查询面）', () => {
       expect(realpathSync.native(spelled)).not.toBe(spelled) // 前置：拼写确与真实路径不同
       const domain = mem()
       try {
-        // 库行键 = register 写行口径（canonicalizePath 规范化后派生——bug 3467e146）
+        // 库行键 = register 写行口径（canonicalizePath 规范化后派生）
         seedProject(domain, {
           id: 'p1',
           projectKey: projectKeyOf(canonicalizePath(spelled)),

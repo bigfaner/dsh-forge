@@ -88,7 +88,7 @@ export function createSelfAnchorsOf(
     const resolution = resolveProjectKey(wsPath, {
       registryQuery: deps.registryQuery ?? (() => undefined),
     })
-    // 未归拢分支同样规范化（bug 55ab9a8f——projectKey 大小写敏感，未规范化 wsPath 会让
+    // 未归拢分支同样规范化（projectKey 大小写敏感，未规范化 wsPath 会让
     // project.runtime_dir 目录名与 resolveProjectKey 的 key 分裂）。
     const projectRoot = resolution.mainRoot ?? canonicalizePath(wsPath)
     // 注入侧单点规范化（forge-home-path-canonicalization）：dshHome 以真实路径拼写注入——

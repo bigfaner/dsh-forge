@@ -1,4 +1,4 @@
-// migrations v1→v2 lineage 测试（plugin-project 1.9 起 v1、v2 起修正面 schema）：
+// migrations v1→v2 lineage 测试（起 v1、v2 起修正面 schema）：
 // project.db 新线（独立于中央 state.db 版本线），打开幂等，DDL 约束负样例（部分唯一索引 /
 // UNIQUE(ws_path) / CHECK / CASCADE）——数据库级不变量非应用层自检。
 // v2（bug-ledger-post-registration-revision）：bug_revisions 表 + project_bugs 重建

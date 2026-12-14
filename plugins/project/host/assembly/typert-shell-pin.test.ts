@@ -1,4 +1,4 @@
-// typert 壳形状 pin（typert strict 迁移 1.4——E 路配方防漂移门）：
+// typert 壳形状 pin（typert strict 迁移 ——E 路配方防漂移门）：
 // 生成步（scripts/generate-typert.mjs）构建期分析取材走 ambient 协议壳
 // typert-protocol.d.ts（tsconfig.base paths 映射），运行期装饰器/gateway SRC 走 npm
 // @deepseek-ai/dsh-typert-protocol。两真源形状漂移 = 分析面与运行面分叉（取材归零/

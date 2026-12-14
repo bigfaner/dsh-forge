@@ -1,15 +1,15 @@
-// UF-3 段二·注册表单（定位：业务——表单采集与校验；提交执行链（确认 → registerProject →
-// 反馈）属 2.10 组装，本件只产 RegisterProjectInput 回调，不接注册 RPC）。
+// 段二·注册表单（定位：业务——表单采集与校验；提交执行链（确认 → registerProject →
+// 反馈）属  组装，本件只产 RegisterProjectInput 回调，不接注册 RPC）。
 // 数据进（values/issues/派生行相位）回调出（edit/repick/browse/submit）的纯渲染面
 // RegisterFormView + 持表单状态（值 + touched 手改标记 + 浏览改选相位）的装配壳
-// RegisterForm。「浏览…」/「重新选择」改选：桥缺席 = 内嵌 2.8 DirectoryBrowser 复用
+// RegisterForm。「浏览…」/「重新选择」改选：桥缺席 = 内嵌  DirectoryBrowser 复用
 // （startDir = 当前值 + confirmLabel =「选择此文件夹」参数化——BrowsePanel 槽位承载）；
-// fix-14 桥在场 = 三 target 同桥直选系统 OS 目录对话框（nativeBrowseAction——BrowsePanel
+// 桥在场 = 三 target 同桥直选系统 OS 目录对话框（nativeBrowseAction——BrowsePanel
 // 回退面不变）。工作区行已注册提示 = pick 时浏览器「已注册」标记的表单相位口径迁移
 // （走查裁决：系统对话框无法行级标记 → 挂接语义在表单呈现；回退浏览器标记保留）。
 // 联动语义（换选工作区：未手改重构 / 手改·浏览选定保留）与仓内外推导在 form-model
 // 纯函数，浏览相位/落值转移在 form-actions（setState 注入面——单测覆盖）；
-// 4.3 Integration #1：任务清单派生行整行替换为 3.11 DerivedTaskStoreRow——值 =
+//  Integration ：任务清单派生行整行替换为  DerivedTaskStoreRow——值 =
 // forge:projects/deriveTaskStoreDir RPC 单源下发（derive-source；form-model 前端自算
 // 废除——Hard Rule 派生行单源 = core deriveTaskStoreDir，禁自算回退），目录选定即预检
 // （表单预检位纯读）；疑似移动（ERR_SUSPECTED_MOVE）→ 错误条 + 手工指引留场 + 确认
@@ -77,17 +77,17 @@ const BROWSE_HINTS: Readonly<Record<BrowseTarget, string>> = {
     '单击选中，双击进入；选定后回填「worktree 目录」（不再随工作区自动重构）。',
 }
 
-/** RegisterFormView props（纯渲染面——静态标记可测；2.10 模态壳内嵌本体） */
+/** RegisterFormView props（纯渲染面——静态标记可测； 模态壳内嵌本体） */
 export interface RegisterFormViewProps {
   /** 表单值（workspaceDir 只读回填；三可编辑字段直输改） */
   readonly values: FormValues
-  /** 校验问题（随值即时重算——AC5 表单态拦截呈现） */
+  /** 校验问题（随值即时重算——表单态拦截呈现） */
   readonly issues: readonly FormIssue[]
-  /** 运行时产物目录只读派生行相位（4.3：RPC 单源下发——loading/ready/suspected-move/error） */
+  /** 运行时产物目录只读派生行相位（RPC 单源下发——loading/ready/suspected-move/error） */
   readonly taskStorePhase: DerivedTaskStorePhase
   /** 仓内/仓外推导结果（true = 仓外；随 forge 目录即时更新） */
   readonly forgeDirExternal: boolean
-  /** 工作区目录已注册（fix-14 表单相位挂接提示——pick 时浏览器标记的口径迁移） */
+  /** 工作区目录已注册（表单相位挂接提示——pick 时浏览器标记的口径迁移） */
   readonly workspaceRegistered?: boolean
   /** 原生改选在途（系统对话框打开中——三改选钮禁用防双开） */
   readonly browseBusy?: boolean
@@ -101,11 +101,11 @@ export interface RegisterFormViewProps {
   readonly onRepick?: () => void
   /** 「浏览…」改选两目录（目标参数化） */
   readonly onBrowse?: (target: BrowseTarget) => void
-  /** 「确认」（合法才可达——采集载荷经 onSubmit 上抛，执行链归 2.10） */
+  /** 「确认」（合法才可达——采集载荷经 onSubmit 上抛，执行链归） */
   readonly onSubmit?: () => void
 }
 
-/** 字段错误行（AC5：role=alert + 归属锚） */
+/** 字段错误行（role=alert + 归属锚） */
 function FieldIssue({ issue }: { issue: FormIssue }): ReactNode {
   return (
     <p className="dswf-rf-issue" role="alert" data-dswf-rf-issue={issue.field}>
@@ -115,11 +115,11 @@ function FieldIssue({ issue }: { issue: FormIssue }): ReactNode {
 }
 
 /**
- * 表单行件（fix-36 抽出——RegisterFormView 行骨架的单一来源）：labelRow 在场 = label
+ * 表单行件（抽出——RegisterFormView 行骨架的单一来源）：labelRow 在场 = label
  * 包 `.dswf-rf-labelrow`（chip 挂行尾）；side 在场 = input + 钮包 `.dswf-rf-line`；
  * hint/issue 条件尾随。形态组合：工作区 = labelRow+side+hint / 项目名 = 裸行+issue /
  * forge = labelRow+side+hint+issue（任务清单行 =
- * 3.11 DerivedTaskStoreRow 独立件，4.3 起不经 FormRow）。
+ *  DerivedTaskStoreRow 独立件， 起不经 FormRow）。
  */
 export interface FormRowProps {
   /** label 的 htmlFor（= input id） */
@@ -180,7 +180,7 @@ export function FormRow({
   )
 }
 
-/** 「浏览…」钮（目标参数化——D30：原生 title 退役，官方 Tooltip + 禁用态锚定） */
+/** 「浏览…」钮（目标参数化——原生 title 退役，官方 Tooltip + 禁用态锚定） */
 function browseBtn(
   browseBusy: boolean,
   onBrowse: ((target: BrowseTarget) => void) | undefined,
@@ -367,7 +367,7 @@ function WorktreeDirRow({
   )
 }
 
-/** 注册表单纯渲染面（数据进/回调出；仓内外 chip = StateChip，无 radio 控件；行骨架 = FormRow，fix-36 <100 行） */
+/** 注册表单纯渲染面（数据进/回调出；仓内外 chip = StateChip，无 radio 控件；行骨架 = FormRow<100 行） */
 export function RegisterFormView({
   values,
   issues,
@@ -437,7 +437,7 @@ export function RegisterFormView({
           目录选择失败：{nativePickError}
         </p>
       )}
-      {/* 4.3 Integration #1：现派生行整行替换——RPC 单源下发（Hard Rule：前端禁自算回退） */}
+      {/*  Integration ：现派生行整行替换——RPC 单源下发（Hard Rule：前端禁自算回退） */}
       <DerivedTaskStoreRow phase={taskStorePhase} />
       <div className="dswf-rf-footer">
         <p className="dswf-rf-footnote">
@@ -471,7 +471,7 @@ export interface BrowsePanelProps {
   readonly children: ReactNode
 }
 
-/** 浏览改选面板（表单相位 ⇄ 浏览相位的容器；2.10 模态壳内同体） */
+/** 浏览改选面板（表单相位 ⇄ 浏览相位的容器； 模态壳内同体） */
 export function BrowsePanel({
   target,
   onBack,
@@ -502,14 +502,14 @@ export interface RegisterFormProps {
   readonly source?: DirSource
   /** 已注册路径集合（重新选择工作区时的行级标记 + 表单相位挂接提示；缺省 = 空集） */
   readonly registeredPaths?: ReadonlySet<string>
-  /** 原生选取源（fix-14：缺省 = globalThis.__DSH_DIRECTORY_PICKER__ 桥探测；注入 = 测试桩；
+  /** 原生选取源（缺省 = globalThis.__DSH_DIRECTORY_PICKER__ 桥探测；注入 = 测试桩；
    * null 注入 = 强制 BrowsePanel 回退面） */
   readonly nativePicker?: NativePickSource | null
-  /** 派生数据源（4.3：缺省 = RPC 真身 forge:projects/deriveTaskStoreDir；注入 = 测试桩） */
+  /** 派生数据源（缺省 = RPC 真身 forge:projects/deriveTaskStoreDir；注入 = 测试桩） */
   readonly deriveSource?: DeriveSource
   /** 提交禁用（directoryFlow 缝 B7 透传——owner busy=true 采纳在途；缺省 false 现行行为零变化） */
   readonly commitDisabled?: boolean
-  /** 「确认」采集载荷上抛（执行链 registerProject 归 2.10 接线——Hard Rules） */
+  /** 「确认」采集载荷上抛（执行链 registerProject 归  接线——Hard Rules） */
   readonly onSubmit?: (input: RegisterProjectInput) => void
 }
 
@@ -546,7 +546,7 @@ function BrowseRepickPanel({
   )
 }
 
-// 派生行预检钩子（4.3：RPC 单源下发，workspaceDir + 改选 nonce 驱动；序号守卫防快速换选串台）
+// 派生行预检钩子（RPC 单源下发，workspaceDir + 改选 nonce 驱动；序号守卫防快速换选串台）
 function useDerivedTaskStorePhase({
   deriveSource,
   workspaceDir,
@@ -581,11 +581,11 @@ function useDerivedTaskStorePhase({
 
 /**
  * 注册表单本体（值 + touched + 浏览相位状态壳）。换选工作区两条路径同径
- * 联动：内「重新选择」（浏览面板/原生直选确认）与外部 selection.path 变更（2.10 返回
+ * 联动：内「重新选择」（浏览面板/原生直选确认）与外部 selection.path 变更（返回
  * 上一步重选）均走 relinkWorkspace——未手改字段随新工作区重构、手改或浏览选定过的
- * 保留（AC4）。fix-14：桥在场 = 三改选 target 直选系统 OS 目录对话框
+ * 保留。桥在场 = 三改选 target 直选系统 OS 目录对话框
  * （nativeBrowseAction——BrowsePanel 不出场）；桥缺席 = BrowsePanel 内嵌浏览器回退面
- * （形态零变化）。4.3：派生行相位 = derive-source fetchDerivePhase（useDerivedTaskStorePhase
+ * （形态零变化）。：派生行相位 = derive-source fetchDerivePhase（useDerivedTaskStorePhase
  * 钩子，目录选定即预检，workspaceDir 驱动；换选复检通过即恢复 ready 确认态——序号守卫
  * 防快速换选串台）。
  */
@@ -602,7 +602,7 @@ export function RegisterForm({
   const [browsing, setBrowsing] = useState<BrowseTarget | null>(null)
   const [nativeBusy, setNativeBusy] = useState(false)
   const [nativeError, setNativeError] = useState<string | null>(null)
-  // 派生复检 nonce（AC3）：工作区改选即递增——同路径重选（指引重试径）也触发复检。
+  // 派生复检 nonce：工作区改选即递增——同路径重选（指引重试径）也触发复检。
   const [deriveNonce, setDeriveNonce] = useState(0)
   const taskStorePhase = useDerivedTaskStorePhase({
     deriveSource,
@@ -616,7 +616,7 @@ export function RegisterForm({
     () => source ?? rpcDirSource(),
     [source],
   )
-  // 原生选取源解析（dir-picker 共享纯函数——AddProjectFlow 同判据，fix-36 收敛）
+  // 原生选取源解析（dir-picker 共享纯函数——AddProjectFlow 同判据收敛）
   const effectiveNativePick = useMemo<NativePickSource | null>(
     () => resolveNativePickSource(nativePicker),
     [nativePicker],
@@ -643,7 +643,7 @@ export function RegisterForm({
     [effectiveNativePick, effectiveSource, applyPickWithRecheck],
   )
 
-  // 外部换选（2.10 返回上一步重选工作区）：路径变更才落位（mount 同径 = no-op）
+  // 外部换选（返回上一步重选工作区）：路径变更才落位（mount 同径 = no-op）
   useEffect(() => {
     actions.relinkExternal(selection.path)
   }, [actions, selection.path])

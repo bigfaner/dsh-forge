@@ -1,4 +1,4 @@
-// chip-restore（定位：装配——bug 4b34e5d8 重建缝）：官方草稿搬迁（selectWorkspace inject
+// chip-restore（定位：装配 重建缝）：官方草稿搬迁（selectWorkspace inject
 // nextId≠sessionId 时 from.snapshot.draft 纯文本 → next.setDraft）与持久化种子
 // （setDraft(storedDraft)）两缝都只搬 clipboard 投影文本、不搬 chip 节点——@bug 引用 chip
 // 一旦离开活编辑器即退化为明文 @[摘要](bug:<id>)。本缝在会话作用域内订阅 InputState，
@@ -10,7 +10,7 @@
 // 相位安全：bail 由官方相位守卫（claimed/submitting 拒）+ span-CAS 把关；拒绝即停——
 // 同帧不重试（投影未变则无新通知，无复发环）。
 //
-// 服务面取法（M11 官方服务取法改造——镜像退役）：官方类型 type-only import，零本地镜像。
+// 服务面取法：官方类型 type-only import，零本地镜像。
 import type {
   InputState,
   InsertReferenceRequest,
@@ -50,7 +50,7 @@ function faceOf(
 }
 
 /**
- * 应用判据（bug 4b34e5d8 重建径专用——比 open-session 尾插复核严）：occurrences 增长
+ * 应用判据（重建径专用——比 open-session 尾插复核严）：occurrences 增长
  * 才算落位。草稿尾接投影兜底（referenceApplied 第二判）在重建径误报——重建命中段可在
  * 草稿任意位置，明文草稿天然以投影结尾。occurrences 窄面缺席 = 判未落（停，不重试）。
  */
@@ -128,7 +128,7 @@ function rebuildPass(
  * 返回解绑 disposer（订阅缺席 = no-op disposer——一次性重建已完成）。
  * 零聚焦：重建是后台还原本体，不得抢键盘焦点（open-session 快速路径的 focus 语义不同径）。
  *
- * 通知重入防御（bug 4b34e5d8 修复期实证）：官方 setDraft 种子在 Lexical discrete update
+ * 通知重入防御（修复期实证）：官方 setDraft 种子在 Lexical discrete update
  * 内同步 publish → 监听若就地重建，插入落进中途态、随种子的 clear() 一起被提交吞掉
  * （刷新后草稿整条蒸发）。故通知驱动的重建恒推离当前栈（microtask）+ 合并突发。
  */

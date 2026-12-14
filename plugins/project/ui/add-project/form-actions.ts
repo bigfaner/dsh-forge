@@ -1,9 +1,9 @@
-// 注册表单动作装配（定位：业务——UF-3 段二交互转移面：依赖注入纯函数，renderToStaticMarkup
+// 注册表单动作装配（定位：业务——段二交互转移面：依赖注入纯函数，renderToStaticMarkup
 // 面测不了的状态转移在此单测——browser-actions / sidebar-actions 同形制）。
-// 语义锚：直输改 = 值更新 + touched 置位（AC4 手改判据）；浏览改选落值同径（浏览选定 =
+// 语义锚：直输改 = 值更新 + touched 置位（手改判据）；浏览改选落值同径（浏览选定 =
 // touched 置位 → 换选工作区时保留）；工作区改选（内「重新选择」/ 外部段一重选）统一走
 // relinkWorkspace 联动 diff；浏览取消零副作用（取消点在 dsh create 之前）。
-// fix-14：桥在场时「浏览…」/「重新选择」三 target 同桥复用（系统 OS 目录对话框直选，
+// 桥在场时「浏览…」/「重新选择」三 target 同桥复用（系统 OS 目录对话框直选，
 // BrowsePanel 回退面不变）——nativeBrowseAction 承载（同步在途守卫防双击双开对话框）。
 import type { DirSource } from './dir-source.js'
 import type { NativePickSource } from './dir-picker.js'
@@ -33,9 +33,9 @@ export interface FormActions {
   browse(target: BrowseTarget): void
   /** 浏览面板返回（零值变更——取消点安全） */
   cancelBrowse(): void
-  /** 浏览确认落值：workspace → 联动 relink；目录 → 回填 + touched（AC4 两分支） */
+  /** 浏览确认落值：workspace → 联动 relink；目录 → 回填 + touched（两分支） */
   applyPick(target: BrowseTarget, dirPath: string): void
-  /** 外部换选（2.10 返回上一步重选）：路径变更才 relink（同路径 no-op） */
+  /** 外部换选（返回上一步重选）：路径变更才 relink（同路径 no-op） */
   relinkExternal(workspaceDir: string): void
 }
 
@@ -71,7 +71,7 @@ export function formActions(deps: FormActionsDeps): FormActions {
   }
 }
 
-/** 原生浏览改选动作依赖（fix-14 桥在场相位——BrowsePanel 之外的系统对话框直选路径） */
+/** 原生浏览改选动作依赖（桥在场相位——BrowsePanel 之外的系统对话框直选路径） */
 export interface NativeBrowseDeps {
   /** 原生选取源（桥真身/测试桩——取消 null / 选中路径 / reject 错误面） */
   readonly pick: NativePickSource
@@ -89,7 +89,7 @@ export interface NativeBrowseDeps {
  * 原生浏览改选动作（「浏览…」/「重新选择」三 target 同桥复用）：取消零副作用（值不变）；
  * 选中经 dirSource canonical 对账后落值（与 BrowsePanel 确认同径——applyPick 唯一落值口）；
  * 失败回落表单 + 错误文案（不改值）。同步在途守卫 = 双击第二击 no-op（防双开系统对话框）。
- * bug db7af09a：startDir 形参 → pick 透传（系统对话框 defaultPath = 值父目录口径，
+ * startDir 形参 → pick 透传（系统对话框 defaultPath = 值父目录口径，
  * 与 BrowsePanel 回退面 browseStartDirOf 同源——装配壳调用点计算）。
  */
 export function nativeBrowseAction(

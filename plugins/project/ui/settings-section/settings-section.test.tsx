@@ -1,4 +1,4 @@
-// settings-section 单测 —— 双缝配置节（plugins.bundle.config / detail.subject 本包名）+
+// settings-section 单测 ——双缝配置节（plugins.bundle.config / detail.subject 本包名）+
 // crossBranchRiskDismissed revisioned 写入；fake configForms 两态（在场/缺席 fail-soft）+ 劣形退默认。
 import { describe, expect, it, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -215,7 +215,7 @@ describe('registerSettingsSection（plugins.bundle.config / detail.section 双�
       }),
       fake.slots,
     )
-    // 挂起态先降级（零挂载即缺陷——bug 55c24319 同因面）
+    // 挂起态先降级（零挂载即缺陷 同因面）
     expect(fake.injects).toEqual([BUNDLE_CONFIG_SLOT, DETAIL_SECTION_SLOT])
     expect(fake.registered).toHaveLength(2)
     expect(fake.registered[0]!.options.inject?.().form).toBeDefined()
@@ -478,7 +478,7 @@ describe('registerSettingsSection（plugins.bundle.config / detail.section 双�
   )
 })
 
-// ── localFormMirror 单源身份（bug 2b2c0e1a——React #185 复现路径锁定） ──
+// ── localFormMirror 单源身份（React  复现路径锁定） ──
 
 describe('localFormMirror 单源身份（bug 2b2c0e1a）', () => {
   it('无参取法 = 模块级单实例（inject 间复用同一 store，subscribe 不随取法换实例）', () => {

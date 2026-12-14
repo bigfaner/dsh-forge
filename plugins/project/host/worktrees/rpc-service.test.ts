@@ -1,11 +1,11 @@
-// forge:worktree/* 域单测（worktree-domain-migration 1.1——自 host ipc/worktree-rpc.test.ts 随迁）：
+// forge:worktree/* 域单测（自 host ipc/worktree-rpc.test.ts 随迁）：
 //   · createWorktreeRpcService——forge/worktree-bind 留痕（session/created append / 惰性补写 /
 //     fail-soft 诊断）+ 封存判定快照（在场性比对）/ 非 git 零清单 + 流程 A workspace 前移创建；
 //   · interceptSessionSends——assertSendable 接入发送链（封存拒绝 + 明确错误；
 //     未绑定/未封存放行；判读异常 fail-open）。
-// ops 真机 git 面归独立模式走查（1.8 e2e 记录）——本文件全 fake 注入；例外 = 文末
-// project-git-read-caching 1.3 清单缓存接线用例（临时 git 仓 fixture，随用例清理）。
-// registerWorktreeChannels（main 侧 ipc 注册）属 host wiring——用例留 apps/host 侧。
+// ops 真机 git 面归独立模式走查（e2e 记录）——本文件全 fake 注入；例外 = 文末
+// 清单缓存接线用例（临时 git 仓 fixture，随用例清理）。
+// registerWorktreeChannels（main 侧 ipc 注册）属宿主 wiring——用例留宿主侧。
 import {
   existsSync,
   mkdirSync,
@@ -69,10 +69,10 @@ import {
 } from './git-read-cache.js'
 import { aheadBehind, listWorktrees } from './worktree-ops.js'
 
-// project-git-read-caching 1.3：listWorktrees 是清单缓存的生产缺省执行器
+// ：listWorktrees 是清单缓存的生产缺省执行器
 // （readWorktreeList 缺省面）——经 vi 包装透传真实现做 git worktree list 计数，
 // 既有用例行为零变化（计数用例见文末「读面经清单缓存」describe）。
-// project-git-read-caching 2.2：aheadBehind 同缝包装——领先落后缓存的缺省执行器计数面。
+// ：aheadBehind 同缝包装——领先落后缓存的缺省执行器计数面。
 vi.mock('./worktree-ops.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./worktree-ops.js')>()
   return {
@@ -317,7 +317,7 @@ describe('createWorktreeRpcService（child 侧服务本体——透传插件域�
     ).toBe(1)
   })
 
-  // ── bug 9eb9d6cb 后续收口：解析缓存失效缝（G7② null 记忆化保留——失效代自愈）──
+  // ──  后续收口：解析缓存失效缝（G7② null 记忆化保留——失效代自愈）──
   it('G8 失效缝：invalidateResolveCaches 后负结果重探（registerProject 陈旧自愈）', async () => {
     let resolveCalls = 0
     const countingExt = {
@@ -366,7 +366,7 @@ describe('createWorktreeRpcService（child 侧服务本体——透传插件域�
           bare: false,
         },
       ],
-      pathPresent: () => true, // 本测专查 healing 触发面——活性恒真（缺席跳过归 bug 63180253 专测）
+      pathPresent: () => true, // 本测专查 healing 触发面——活性恒真（缺席跳过归  专测）
       workspaceRegistry: registry,
     })
     const result = await service.list({ projectRoot: 'C:/repo' })
@@ -881,7 +881,7 @@ describe('interceptSessionSends（发送拦截——「不可发送」硬保证�
   })
 })
 
-// ───────────── 1.30 host 绑定哨兵（WYSIWYG：绑定树必须 == chip）─────────────
+// ─────────────  host 绑定哨兵（WYSIWYG：绑定树必须 == chip）─────────────
 it('G7② seal 判序反转：request.cwd 命中非 git 能力缓存 → 零会话日志读', async () => {
   const opens = { value: 0 }
   const { persistence } = fakePersistence(
@@ -899,7 +899,7 @@ it('G7② seal 判序反转：request.cwd 命中非 git 能力缓存 → 零会�
   expect(opens.value, '非 git 封存判定仍全量读会话日志（判序未反转）').toBe(0)
 })
 
-// ── bug 9eb9d6cb 真机反馈：unborn HEAD 仓库（git init 后零提交——porcelain 无 branch 行）──
+// ──  真机反馈：unborn HEAD 仓库（git init 后零提交——porcelain 无 branch 行）──
 it('unborn HEAD 兜底（seal 径）：清单无 branch 行 → symbolic-ref 取分支短名（留痕快照有 branch）', async () => {
   const service = createWorktreeRpcService({
     workspaceRegistry: stubRegistry,
@@ -1221,7 +1221,7 @@ describe('worktree create 前移官方 workspace 幂等创建 + WorktreeEntryDto
   })
 })
 
-/** 点选时点懒物化（bug 9d2b7e6a）：无 workspace 记录的树（git 手建/流程 A 前老树）点选 →
+/** 点选时点懒物化：无 workspace 记录的树（git 手建/流程 A 前老树）点选 →
  *  ensureWorkspace 幂等 find-or-create 拿 id → 官方 openWorkspace 显式传参。
  *  存在性走真机 fs（temp 目录）。 */
 describe('worktree ensureWorkspace 点选懒物化（bug 9d2b7e6a）', () => {
@@ -1855,7 +1855,7 @@ describe('aheadBehind 通道与 seal 经领先落后缓存', () => {
           retryDelay: 100,
         })
       } catch {
-        // 清理 EPERM 为本机环境慢性问题（同 1.3 fixture 口径），不反噬用例结论
+        // 清理 EPERM 为本机环境慢性问题（同  fixture 口径），不反噬用例结论
       }
     })
 

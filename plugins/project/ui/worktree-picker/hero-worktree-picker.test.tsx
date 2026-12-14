@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom -- rc.5 Menu 装载期即触 DOM（useMenuSubmenu）——闭态 SSR 渲染需 document 在场
-// HeroWorktreePicker 单测 —— 原型「新会话」卡逐位对照：
+// HeroWorktreePicker 单测 ——原型「新会话」卡逐位对照：
 // 行面纯函数 heroWorktreeRows 直测（一行一 worktree、来源标记 DSH、失配行、徽标）+
-// 组件闭态渲染面（官方 Menu 开弹层门户面 SSR 不可达——apps/web HeroWorkspacePicker.test
+// 组件闭态渲染面（官方 Menu 开弹层门户面 SSR 不可达——HeroWorkspacePicker.test
 // 头注同口径；开弹层交互归 e2e）。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -272,7 +272,7 @@ describe('ForgeHeroWorkspacePicker mount 等待重取（评审 L 粘滞降级收
 
   it('变异 D 缺口钉死：closed 态首拉面缺席 → mark 落座即 silentRefresh（独立于开弹层重拉路径）', async () => {
     // closed 渲染（open=false）：:134-136 开弹层静默重拉 effect 不触发，落座后 list 二调
-    // 即落座重取 effect（:141-150）触发的 silentRefresh——两条路径由此可区分。
+    // 即落座重取 effect（141-150）触发的 silentRefresh——两条路径由此可区分。
     let calls = 0
     const makeRpc = clientRpcFake({
       projectsList: async () => {

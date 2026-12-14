@@ -1,6 +1,6 @@
 // worktree 挂载面单测（SSR 渲染期纯判读：能力位条件渲染零注入路径；
 // 数据面经 makeRpc 替身注入。RPC 相位驱动路径（chip 呈现/封存双通道/清单行）为效应回调
-// ——SSR 不可达，归集成模式实机走查（1.8 e2e 同口径惯例）。
+// ——SSR 不可达，归集成模式实机走查（e2e 同口径惯例）。
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { WorktreeFacesRpc } from '../rpc.js'
@@ -67,7 +67,7 @@ describe('零注入路径（SSR 同步判读——能力位条件渲染）', () 
   // （selectedPath 在册即回填 feat/api · wt-api），选中闭环交互归 e2e worktree-hero-chip。
 })
 
-// ───────── bug 267dcac1 切换闸标记（SSR 判读——官方 card:has 规则命中锚；禁输行为归
+// ─────────  切换闸标记（SSR 判读——官方 card:has 规则命中锚；禁输行为归
 // conversation.blocks 官方缝，安装器单测覆盖）─────────
 
 describe('切换闸标记（bug 267dcac1——blocked 卡虚线边框命中锚）', () => {
@@ -89,7 +89,7 @@ describe('切换闸标记（bug 267dcac1——blocked 卡虚线边框命中锚�
   })
 })
 
-// ───────────── bug 6593d708 创建跟进次序（纯编排——createFollowup）─────────────
+// ─────────────  创建跟进次序（纯编排——createFollowup）─────────────
 
 describe('创建跟进次序（bug 6593d708——清单刷新先于选中态落定）', () => {
   it('创建成功后先刷新清单、后落选中态（防陈旧自愈以创建前旧行集误判新树盘上失配）', async () => {
@@ -106,8 +106,8 @@ describe('创建跟进次序（bug 6593d708——清单刷新先于选中态落�
   })
 })
 
-// ───────────── bug 82e92933：点选即换绑编排退役（通道 host 注册已删——web 残留消费
-// 零 forge 建会话 RPC 的形状锚归 apps/web rpc/client.test.ts 全量 client 面）─────────────
+// ───────────── 点选即换绑编排退役（通道 host 注册已删——web 残留消费
+// 零 forge 建会话 RPC 的形状锚归 rpc/client.test.ts 全量 client 面）─────────────
 
 describe('1.17 hero 默认回填锚定链（纯函数——anchorDefaultWorktreePath）', () => {
   const row = (path: string, branch: string | null, isMain = false) => ({

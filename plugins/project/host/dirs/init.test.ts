@@ -1,4 +1,4 @@
-// workspace-artifact-governance §2.5 —— /forge-dir-init handler 单测：
+// workspace-artifact-governance §2.5 ——/forge-dir-init handler 单测：
 // 纯机械 command plane 直执行零模型消息（/stop-dag-tasks 先例单测形态）；分区目录由
 // ForgeDirs 键表派生（workspacePartitionsOf 单源——docs/tmp/worktrees 三员，已存在跳过，
 // 幂等取证）+ git 仓库 .gitignore 缺失条目去重追加（git 外分区派生条目，已有零重复）。

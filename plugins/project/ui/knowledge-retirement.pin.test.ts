@@ -1,4 +1,4 @@
-// knowledge 残留核销 pin（knowledge-plugin-migration 1.4——验收 2 白名单口径）：本批
+// knowledge 残留核销 pin（验收 2 白名单口径）：本批
 // 28 件迁出 + 注册行退役后，plugins/project 内 knowledge 域源码命中必须零未列——白名单
 // = 具名常量/字面 + 逐条理由注释；失败回显命中文件 + 行号 + 片段（红-first，静默链式
 // 过滤不可接受）。扫描口径：源码行（剥纯注释行后）含词边界 knowledge 命中即列；测试

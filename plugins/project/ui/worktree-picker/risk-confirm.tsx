@@ -1,4 +1,4 @@
-// @dsh-forge/git-worktree client —— 跨分支风险确认框（1.19 用户裁决：官方机械复用不自绘）。
+// @dsh-forge/git-worktree client ——跨分支风险确认框（用户裁决：官方机械复用不自绘）。
 // hero chip 改选 worktree 与新建表单基准分支两处共用：目标分支/基准分支 ≠ 主树当前检出
 // 分支时先弹本框——勾选知悉后才可确认，取消保持原状（不进任何编排/git）。
 // 组合面 = 官方 Modal（mask/Escape/焦点环/Tab 圈闭/自动聚焦全官方承载）+ 官方 Button +

@@ -4,7 +4,7 @@ export const BUG_SUMMARY_MAX_CHARS = 50
 
 /**
  * 追加段渲染（actual/suspected 修正口径——追加一段、带时间戳分隔、原文本保留）：
- * `—— <ISO 时刻> 修正追加 ——` 头行 + 新文本段。
+ * `——<ISO 时刻> 修正追加 ——` 头行 + 新文本段。
  */
 export function appendRevisionSection(
   before: string | null,

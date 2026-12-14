@@ -1,4 +1,4 @@
-// reconcile 启动对账（plugin-project 1.10，design-key-flows §3 矩阵）：
+// reconcile 启动对账（design-key-flows §3 矩阵）：
 // 逐行对账三对象——project_projects 实体行 / project_workspaces 关系行 / registry 行。
 // 处置面：relink（ws_path 找回单向修引用）/ 删行（registry 找不回——与事件侧同终态，留痕整行）/
 // 孤儿降级保留（不自动清理——孤儿工作区只提示不删）。三层防御：单项降级 → 整体降级 → 记账失败吞掉，
@@ -50,7 +50,7 @@ async function reconcileRow(
   const { registry, workspaces } = deps
   const pathPresent = deps.pathPresent ?? ((p: string) => existsSync(p))
   if (row.memberRole === 'worktree') {
-    // worktree 行收敛（spec sidebar-official-followups §2.4，与事件侧同终态）：
+    // worktree 行收敛（spec §2.4，与事件侧同终态）：
     // registry 缺席 = worktree 记录指向已不存在的官方 workspace（官方删除后）——
     // 目录已删 → 标记 cleaned（删成员行，与事件侧「成员行删净」同终态，info 留痕；
     // 重入幂等：行已删，下次对账零动作）；目录在场 → 行保留 = 「目录残留」标记

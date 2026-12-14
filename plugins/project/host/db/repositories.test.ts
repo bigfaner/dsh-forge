@@ -1,4 +1,4 @@
-// repositories 行级读写门测试（plugin-project 1.9）——:memory: 域逻辑：
+// repositories 行级读写门测试——:memory: 域逻辑：
 // 三 repo（projects / workspaces / bugs）唯一持 SQL；R2 RED 锚⑥（updateMainPath 同事务随动）
 // 与 R4 先行面（insertProjectWithMain 同事务双行）在此锁死。
 import { describe, expect, it } from 'vitest'

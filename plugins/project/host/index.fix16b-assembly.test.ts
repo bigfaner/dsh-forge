@@ -1,8 +1,8 @@
-// 去 core 委托集成测试（plugin-core-projects-delegation-retirement Goal 1 AC2/AC3/AC1）：
+// 去 core 委托集成测试（plugin-core-projects-delegation-retirement）：
 //   core forgeProjects 服务键在场（宿主集成态形状复现——integratedCtx reflect.get 可读）
 //   下，host 半 projects/identity 数据源单源插件自有库（真实 SQLite——{DSH_HOME} project.db），
-//   core 服务桩零调用（投毒桩：任何动词触达即红）。旧形态（bug 33aec906 家族，core 委托
-//   RED 锚）已退役——本文件翻转为「core 在场仍走自有库」绿锚。
+//   core 服务桩零调用（投毒桩：任何动词触达即红）。core 委托 RED 锚已退役——
+//   本文件锚定「core 在场仍走自有库」。
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'

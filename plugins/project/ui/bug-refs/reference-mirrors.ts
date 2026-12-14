@@ -1,4 +1,4 @@
-// chip-restore 重建缝消费的官方面切片（M11 官方服务取法改造——结构同型镜像退役）：
+// chip-restore 重建缝消费的官方面切片（结构同型镜像退役）：
 // 官方服务一律 type-only import 官方包取真实类型（ISessions/IConversation/SessionInput/
 // InsertReferenceRequest），零本地镜像。事件名常量保持 lib-ui 单源再导出。
 import type { Context } from '@deepseek-ai/cordis'

@@ -1,4 +1,4 @@
-// @dsh-forge/git-worktree client —— hero 选择控件（原型「新会话」卡逐位对照）：
+// @dsh-forge/git-worktree client ——hero 选择控件（原型「新会话」卡逐位对照）：
 // 触发 chip（一体两属性 feat/a · wt-a）+ 官方 Menu 弹层——一行一 worktree（分支图标 +
 // 分支名 + worktree 名）、来源标记（所配目录内 = DSH）、盘上失配行隐藏不展示、detached
 // 行置灰、主 worktree 行无
@@ -7,7 +7,7 @@
 // 难点 A 落法 = 产品自增行（影子渲染面就地并列，取证见
 // .forge/docs/proposals/worktree-branch-management/walkthrough/hero-second-chip-decision.md）。
 // 行面纯函数 heroWorktreeRows 单测直测（官方 Menu 开弹层门户面 SSR 不可达——
-// apps/web HeroWorkspacePicker.test 同口径惯例），开弹层交互归 e2e。
+// HeroWorkspacePicker.test 同口径惯例），开弹层交互归 e2e。
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Menu } from '@deepseek-ai/dsh-client-ui-primitives'
 import {
@@ -49,7 +49,7 @@ export function heroWorktreeRows(
   worktreeDir: string | undefined,
   aheadBehind: ReadonlyMap<string, AheadBehind>,
 ): readonly WorktreeMenuRow[] {
-  // bug e62a448c：盘上失配（present=false）的 worktree 直接隐藏——菜单只留在场可用的树
+  // 盘上失配（present=false）的 worktree 直接隐藏——菜单只留在场可用的树
   return rows
     .filter((row) => row.present)
     .map((row) => {
@@ -165,7 +165,7 @@ function TriggerChip({
           whiteSpace: 'nowrap',
         }}
       >
-        {/* 1.24 同名去重：branch 与 worktreeName 同名 → 单一名称（worktreeLabelSegments 单源） */}
+        {/*  同名去重：branch 与 worktreeName 同名 → 单一名称（worktreeLabelSegments 单源） */}
         {row
           ? (() => {
               const segments = worktreeLabelSegments(
@@ -292,7 +292,7 @@ function rowLabel(row: WorktreeMenuRow, onDelete: () => void): ReactNode {
   )
 }
 
-/** 行禁选判定（bug 488e860d 桌面同族：detached 检出行 branch=null——预铸挂靠契约
+/** 行禁选判定（桌面同族：detached 检出行 branch=null——预铸挂靠契约
  *  「一 worktree 一分支」必被 session-create typed 拒绝。失配行已在行源头隐藏，
  *  present 探测保留为 fail-safe）。 */
 export function pickerRowDisabled(
@@ -342,7 +342,7 @@ export function HeroWorktreePicker({
   if (!isGit) return null // 非 git 项目：hero 区零注入（能力位条件渲染，UI 只消费）
 
   const selected = rows.find((row) => row.path === selectedPath)
-  // 1.19 主树当前检出分支（跨分支风险判定基准——主行 branch；判定消费在装配面 arm 效应）
+  //  主树当前检出分支（跨分支风险判定基准——主行 branch；判定消费在装配面 arm 效应）
 
   const items = heroWorktreeRows(rows, worktreeDir, cache).map((row) => ({
     id: row.path,
@@ -383,7 +383,7 @@ export function HeroWorktreePicker({
           return
         }
         setOpen(false)
-        // 1.29 点选纯选中态：直接回传选中行——跨分支风险确认门不在点选时点（时机随
+        //  点选纯选中态：直接回传选中行——跨分支风险确认门不在点选时点（时机随
         // 挂靠编排后移至首条消息时点，由装配面 arm 效应的确认框承载——本组件零编排零弹框）
         onSelect(id)
       }}

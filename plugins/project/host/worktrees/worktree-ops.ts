@@ -1,4 +1,4 @@
-// @dsh-forge/project · host/worktrees —— worktree 管理域（提案「数据源与命令面」节全部命令封装）。
+// @dsh-forge/project · host/worktrees ——worktree 管理域（提案「数据源与命令面」节全部命令封装）。
 // 读：list --porcelain / rev-list --left-right --count / status --porcelain / for-each-ref / branch -r。
 // 写（封闭写集）：create = git fetch（前置刷新）→ worktree add -b 一体创建；delete = 确认回调通过后 worktree remove。
 // 删除拦截数据（未提交变更/挂靠会话）由本域 status/list 提供、调用方持拦截语义。
@@ -85,7 +85,7 @@ export async function createWorktree(
   runner?: GitRunner,
 ): Promise<WorktreeEntry> {
   const { branch, path, base } = options
-  // Root cause (bug f9a23367)：仅非空目录视为冲突拒绝；已存在的空目录放行——host 侧
+  // Root cause ()：仅非空目录视为冲突拒绝；已存在的空目录放行——host 侧
   // 预铸授权缝（空目录先获可继承 ACE 再交检出，文件出生即继承，免检出后全子树回溯传播）。
   if (existsSync(path) && readdirSync(path).length > 0) {
     throw new CreateWorktreeError(

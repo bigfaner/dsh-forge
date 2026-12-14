@@ -1,9 +1,9 @@
-// zh-CN 语言包覆盖表字典（spec sidebar-official-workspace-browser Goal 3 §5 覆盖表逐键）：
+// zh-CN 语言包覆盖表字典（spec 覆盖表逐键）：
 // workspace NS 16 个含「工作区」字样用户可见键 + 新增等待态键 workspace.adding（官方无此键，
 // 仅 directoryFlow 缝组件消费）+ common NS workspace.defaultName。映射原则：列表行/行操作
 // 语境 = Worktree，面板/入口语境 = 项目，树视图 = 按目录树；引号排版随官方 zh 字典全角引号。
 // 不覆盖键（groupBy.flat、排序/筛选/会话级文案、picker.search 等）经 fallback 回落官方 zh。
-// 语言注册元数据已退役（spec sidebar-official-followups 任务 3——zh 激活走内建 zh，
+// 语言注册元数据已退役（zh 激活走内建 zh，
 // 本字典只作 translate wrap 覆盖表消费）。
 
 /** workspace 字典命名空间（官方 ui-workspace 拥有）。 */

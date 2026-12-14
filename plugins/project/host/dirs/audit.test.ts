@@ -1,4 +1,4 @@
-// workspace-artifact-governance §2.5 —— /forge-dir-audit handler 单测：
+// workspace-artifact-governance §2.5 ——/forge-dir-audit handler 单测：
 // command plane 机械扫描（深度上限 3 层 / 跳过 node_modules 等重目录 / 符号链接不深入）
 // 与键表派生分区允许集比对产差异载荷（缺失分区/越位目录/游离散件）；差异经 followup 同径
 // 提交会话 agent 一个分析回合（agent 只出建议清单——零文件系统变更、零清理执行、零派发面）。
@@ -186,7 +186,7 @@ describe('forge-dir-audit handler（followup 同径——只建议不执行）',
       invocationOf(root, (message) => followups.push(message)),
     )) as { kind: string; text: string }
     expect(out.kind).toBe('success')
-    expect(followups).toHaveLength(1) // 恰一个分析回合（followup 同径——/run-dag-tasks 先例）
+    expect(followups).toHaveLength(1) // 恰一个分析回合（followup 同径——/先例）
     const payload = JSON.stringify(followups[0])
     expect(payload).toContain('.forge/tmp')
     expect(payload).toContain('.forge/loose.txt')
@@ -198,7 +198,7 @@ describe('forge-dir-audit handler（followup 同径——只建议不执行）',
     makePartitions(root)
     writeFileSync(join(root, 'debug.log'), 'x')
     const followups: DirCommandFollowupMessage[] = []
-    // 真机形态模拟（run-dag-tasks 1.21 定罪同源）：followup 是依赖 this 内件的方法——
+    // 真机形态模拟（判例同源）：followup 是依赖 this 内件的方法——
     // 「先取方法再裸调」剥离接收者即抛 `Cannot read properties of undefined (reading 'send')`
     class AgentStub {
       session = agentSession(root, 's-main').session

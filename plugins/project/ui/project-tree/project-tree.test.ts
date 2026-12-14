@@ -1,4 +1,4 @@
-// project-tree 投影单测（1.8 D 类——矩阵行 13/28/29 数据层面）：projects→worktrees
+// project-tree 投影单测（D 类——矩阵行 13/28/29 数据层面）：projects→worktrees
 // 层级投影纯函数（archived 剔除 / 列表序保持 / 单项目清单缺失 fail-soft 空列 + error
 // 摘要）+ fetchProjectTreePhase 相位映射（Typert 注入桩——成功 / projects.list 失败 /
 // face 缺席归一 / 单项目清单失败节点保留）。

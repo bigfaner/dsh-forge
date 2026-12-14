@@ -1,4 +1,4 @@
-// host/db/connection.ts 行为面（plugin-project 1.9）：
+// host/db/connection.ts 行为面：
 // RED 锚① 转正式测试——I4 逐连接 foreign_keys 断言（openDomainDb 打开后 PRAGMA 回读非 1 即不可用）；
 // 前缀参数化（恒 'project'）+ 归属键谓词 DAO 单点（repositories 唯一持 SQL）。
 import { existsSync, mkdtempSync } from 'node:fs'

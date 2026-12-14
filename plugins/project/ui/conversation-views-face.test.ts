@@ -1,4 +1,4 @@
-// conversation-views-face 注册面单测（1.13 迁移退役改锚——① dispatchTask 工具行与
+// conversation-views-face 注册面单测（① dispatchTask 工具行与
 // ② 事件折叠组三段已迁 @dsh-forge/task-loop（task-loop tests/ui 同批锚）；本面只余
 // worktree 切换闸虚线标记行 ③：registered 恒含 dswf-worktree-switch，slots 劣形降级不注册。
 import { afterEach, describe, expect, it, vi } from 'vitest'

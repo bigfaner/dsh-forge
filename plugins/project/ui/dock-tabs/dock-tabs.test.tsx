@@ -1,12 +1,11 @@
-// 1.45 随 dock tab 族注册面自 apps/web 平移本包（装配缝归插件域，AGENTS §1.3）。
-// dock-tabs 单测 —— 4.1 右栏 dock tab 装配体：legacy 地址编解码（自宿主壳兼容面）+
-// 官方渠道文档开出（2.8——openResource + sessionFileAddress）+ 概览装配体全相位 SSR
-//（无锚空态/三视图接线/弹窗退役记账[m3.1 D21/D23——本体迁 ShellHost]）。
+// 装配缝归插件域（AGENTS §1.3）。
+// dock-tabs 单测 ——右栏 dock tab 装配体：legacy 地址编解码（自宿主壳兼容面）+
+// 官方渠道文档开出（openResource + sessionFileAddress）+ 概览装配体全相位 SSR
+//（无锚空态/三视图接线/弹窗记账——本体挂 ShellHost）。
 // effect 面（事件订阅/详情拉取/桥订阅驱动）归 e2e（5.2）——renderToStaticMarkup 零 effect
 // 同全仓口径。
-// 2.8 退役测试随迁留痕（不静默删）：原 docs/index.test.tsx（DocsTab 自绘预览/格式分流
-// docFormatOf/fetchDocContent/DocsTab 装载胶水用例）与 dock-tabs.test 原 ForgeDocsTab
-// describe 随 forge:docs/read 文档 tab 读取用途退役——去向 = 官方
+// DocsTab 自绘预览/格式分流/docFormatOf/fetchDocContent/装载胶水用例与原 ForgeDocsTab
+// describe 已随 forge:docs/read 文档 tab 读取退役——去向 = 官方
 // @deepseek-ai/dsh-client-ui-sidebar-documentpreview 内置渲染（按后缀自动选，不点名 kind）；本文件
 // 「结构钉」describe 承接退役后的结构面（DSWF_DOC_TAB_KIND 零注册/打开路径）。
 import { readFileSync } from 'node:fs'

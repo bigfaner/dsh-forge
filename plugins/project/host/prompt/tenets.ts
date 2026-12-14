@@ -1,4 +1,4 @@
-// forge:tenets 信条段渲染（prompt-consolidation design 二/三/4.1——段归属归 project 插件，
+// forge:tenets 信条段渲染（prompt-consolidation design 二/三/——段归属归 project 插件，
 // 正文以 prompts/tenets-communication.md 与 prompts/tenets-doc-locations.md 为正本，经构建期
 // 内联为字符串常量）。渲染纯函数「md 文本 + 运行期事实」：角色选块（交流方式仅主会话）+
 // 目录占位符替换（lib/api replacePromptPlaceholders——机械在 lib，词表与退路映射归本插件）+

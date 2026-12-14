@@ -1,4 +1,4 @@
-// 产物自含守卫（bug 9083f0f0；fix-5 收紧；fix-6 逐 bundle 文件全量扫描 + 丢 chunk
+// 产物自含守卫（收紧逐 bundle 文件全量扫描 + 丢 chunk
 // 结构拦截）：外部 dsh 宿主经插件管理器安装（file: 依赖，workspace:* 依赖被 pnpm
 // runner 丢弃、无 @dsh-forge 发布渠道）后，dist 任一运行期 .js 携带 @dsh-forge/* 裸
 // import 即激活期 ERR_MODULE_NOT_FOUND（lib-util 判例）；exports 可达文件相对引用悬空

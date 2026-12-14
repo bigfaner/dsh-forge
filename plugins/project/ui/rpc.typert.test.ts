@@ -1,5 +1,5 @@
-// forge remote 传输单测（plugin-project 1.38——官方 Typert remote face 解析缝 + RemoteResult
-// 信封投影 + 缺席诚实降级 + 解析缝逐调用现查不缓存；1.33 双宿主化传输随本批退役）。
+// forge remote 传输单测（官方 Typert remote face 解析缝 + RemoteResult
+// 信封投影 + 缺席诚实降级 + 解析缝逐调用现查不缓存； 双宿主化传输随本批退役）。
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { forgePageScopeOf } from '@dsh-forge/lib-ui/rpc-core'
 import type { ForgeNamespace } from '@dsh-forge/lib-ui/forge-remote-namespaces'

@@ -1,5 +1,5 @@
 // host/assembly · 五缝查询应答面与 bug 工具注册（从 index.ts 装配根拆出）：
-// forge/project-ports-query 查询监听挂接（M2——spec/task-loop 经查询事件取五缝端口）与
+// forge/project-ports-query 查询监听挂接（spec/task-loop 经查询事件取五缝端口）与
 // bug 工具族官方 tools 缝注册（fix-bug 写径挂载；db 缺席 = bugs 缝降级态，零注册）。
 import {
   onForgeProjectPortsQuery,

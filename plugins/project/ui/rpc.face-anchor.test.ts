@@ -1,4 +1,4 @@
-// forge remote face 跨 bundle 单例缝（bug 837a70fc——1.38 回归钉）：rpc.ts 的解析缝是
+// forge remote face 跨 bundle 单例缝（回归钉）：rpc.ts 的解析缝是
 // 模块级状态，页面同时存在两份 rpc 模块实例（plugins/project bundle + 壳 bundle 内联
 // 副本），壳侧副本从不调用 installForgeRemoteFace → resolver 恒缺席反复诚实降级。
 // 收口 = installForgeRemoteFace 发布页内全局锚（KEY 契约 `__dshForgeRemoteFace`——

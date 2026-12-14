@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom -- rc.5 Menu 装载期即触 DOM（useMenuSubmenu）——闭态 SSR 渲染需 document 在场
-// CreateWorktreeDialog / DeleteWorktreeDialog 单测 —— 原型第五/六卡逐位对照：
+// CreateWorktreeDialog / DeleteWorktreeDialog 单测 ——原型第五/六卡逐位对照：
 // 表单体（CreateWorktreeFields）与状态清单体（DeleteChecksList）Modal 外提直测
-// （官方 Modal 门户壳 SSR 不可达——apps/web AddProjectFlow.test 头注同口径惯例）；
+// （官方 Modal 门户壳 SSR 不可达——AddProjectFlow.test 头注同口径惯例）；
 // 弹窗壳闭态 + 拦截/派生纯函数同源覆盖。
 import { describe, expect, it } from 'vitest'
 import { act, useState, type ReactNode } from 'react'
@@ -146,9 +146,9 @@ describe('CreateWorktreeFields（原型「新建 worktree」卡三字段）', ()
     const markup = renderFields({ branch: 'feat/a', worktreeName: 'feat/a' })
     expect(markup).toContain('将创建于')
     expect(markup).toContain('data-dswt-path-value')
-    expect(markup).toContain('Z:\\proj\\.forge\\worktrees\\feat\\') // 目录段（归一反斜杠——1.21）
+    expect(markup).toContain('Z:\\proj\\.forge\\worktrees\\feat\\') // 目录段（归一反斜杠）
     expect(markup).toContain('>a</span>') // 尾段（官方 PathLabel 同规格两分呈现）
-    expect(markup).not.toContain('title=') // 1.21：PathLabel 内建原生 title 退役（官方 Tooltip 承载悬浮全文）
+    expect(markup).not.toContain('title=') // PathLabel 不设原生 title（官方 Tooltip 承载悬浮全文）
     expect(markup).toContain('data-dswt-custom-path')
     expect(markup).not.toContain('data-dswt-custom-path-input')
   })
@@ -507,7 +507,7 @@ describe('DeleteWorktreeDialog（弹窗壳）', () => {
   })
 })
 
-// ── 1.35 WorktreeRiskConfirmationBody（官方 Modal 外提纯渲染体——组合复刻官方 RiskConfirmation 形制） ──
+// ──  WorktreeRiskConfirmationBody（官方 Modal 外提纯渲染体——组合复刻官方 RiskConfirmation 形制） ──
 
 describe('WorktreeRiskConfirmationBody', () => {
   const renderBody = (

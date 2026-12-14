@@ -1,9 +1,9 @@
-// bug e2a10cd4「不再提示」闩锁重挂击穿面（happy-dom 真实挂载——create-bind/drift-portal 同构）：
+// 「不再提示」闩锁重挂击穿面（happy-dom 真实挂载——create-bind/drift-portal 同构）：
 // riskDismissed 挂组件 useState（范本反例）——确认「不再提示」后 openWorkspace 切主视图
 // 触发 ForgeHeroWorktreeMount 重挂，组件态清零且 configForms 写透未及回读（fire-and-forget
 // 竞态窗）→ 换一行跨分支目标重弹确认框（fail 向 = 用户级一票失守）。
-// 断言面 = 重挂后点选另一跨分支行零弹框（模块级跨重挂记忆，a944424f 同族形态）。
-// 1.38 AC③：持久化通道 = configForms（官方 ConfigFormMirror 同型替身——写透调用 pin）。
+// 断言面 = 重挂后点选另一跨分支行零弹框（模块级跨重挂记忆， 同族形态）。
+// 持久化通道 = configForms（官方 ConfigFormMirror 同型替身——写透调用 pin）。
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest'
 import { createRoot } from 'react-dom/client'

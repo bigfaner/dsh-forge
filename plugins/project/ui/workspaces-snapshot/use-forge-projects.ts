@@ -1,13 +1,13 @@
-// 1.49 随 sidebar 迁出自 ui/sidebar/use-forge-projects.ts 整文件平移（运行时逻辑零改动，
-// import '../rpc.js' 相对层级不变）：项目列表加载（定位：业务——AC2 项目树读
+//  自 ui/sidebar/use-forge-projects.ts 整文件迁入（运行时逻辑零改动，
+// import '../rpc.js' 相对层级不变）：项目列表加载（定位：业务——项目树读
 // forge:projects/list）。
 // 相位机：loading（首拉/重试）→ ready | error（fail-soft：RPC 面/通道/传输任一失败都不炸壳，
 // 错误条相位由面板呈现——profile 中 core 行未启用期即此相位）。
 // 刷新锚 = workspace 归属快照身份变化（注册/删除 workspace 会改变快照对象身份）——挂项目
 // 后自动对齐；projects 为应用侧数据（SC2 零副本纪律只约 dsh 账本面）。
-// 数据源注记（1.6）：makeClient 缺省 = 本包 ui/rpc.ts createForgeRpcClient（官方 Typert
+// 数据源注记：makeClient 缺省 = 本包 ui/rpc.ts createForgeRpcClient（官方 Typert
 // remote face——forgeProjects/list 正典通道；旧自造 channels face 于官方宿主静默不可达，
-// 1.38 正典化口径），官方宿主/壳宿主双态同一通路。
+//  正典化口径），官方宿主/壳宿主双态同一通路。
 import { useCallback, useEffect, useState } from 'react'
 import type { ProjectSummary } from '@dsh-forge/lib-api/dto/project'
 import type { LedgerWorkspacesSnapshot } from './types.js'
@@ -69,7 +69,7 @@ export function useForgeProjects(
         next = await fetchProjectsPhase(makeClient)
       }
       if (alive) setState(next)
-      // 代际重取常驻等待者（bug 05c726ae 残留二）：插件热重载 reset+$mount 后新代际落座
+      // 代际重取常驻等待者（残留二）：插件热重载 reset+$mount 后新代际落座
       // 会再发布一次 mount 终态，而本 effect 依赖（nonce/refreshKey/makeClient）不随代际
       // 变化——error 相位若无等待者即滞留跨代际（面已健康、UI 钉死需手动重试）。error 下
       // 常驻订阅：每次终态再发布即重取，成功翻 ready，仍失败刷新 error 并继续等下一代际
@@ -90,7 +90,7 @@ export function useForgeProjects(
     setState({ phase: 'loading' })
     setNonce((n) => n + 1)
   }, [])
-  // 静默重拉（fix-24 ①）：nonce 递增但保留现行相位——弹层开合等高频面刷新不闪 loading
+  // 静默重拉（①）：nonce 递增但保留现行相位——弹层开合等高频面刷新不闪 loading
   // 骨架（应用侧行删除/归档不触发 workspace 快照锚，open 边沿重拉兜住陈旧面）
   const silentRefresh = useCallback(() => {
     setNonce((n) => n + 1)

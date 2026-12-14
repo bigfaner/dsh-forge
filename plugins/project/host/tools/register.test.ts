@@ -1,4 +1,4 @@
-// register.ts 单测（bug 工具族注册缝——评审 B P1-b 覆盖真空补齐 + 审计 M6 归拢键修口，
+// register.ts 单测（bug 工具族注册缝——评审 B P1-b 覆盖真空补齐 + 审计  归拢键修口，
 // 与 forge-paths.test 同族对称）：① createBugProjectIdResolver 两腿解析（projectKeyOf
 // 派生——worktree cwd 归拢主根键 / main 行 normalizeFsPath 归一匹配——零 core 退路
 // ；全链 miss = undefined）；② registerBugTools 的 ctx.tools.register 缺席 → warn +

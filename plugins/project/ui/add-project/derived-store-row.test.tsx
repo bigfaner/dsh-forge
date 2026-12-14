@@ -1,11 +1,11 @@
-// DerivedTaskStoreRow 单测（3.11）——UF-4 注册表单任务清单派生行（升级：全路径 + 三态）。
+// DerivedTaskStoreRow 单测——注册表单任务清单派生行（升级：全路径 + 三态）。
 // 断言面 = 任务 AC：AC-1（全路径逐字呈现——{tasksHome}/{flatten}@{hash8} 禁截断/省略）/
 // AC-2（三态：加载中骨架 / 正常路径值 / 疑似移动错误条 + 手工指引文案）/
 // AC-3（props 驱动——dir 值与错误载荷由外部注入，组件零自算[Hard Rules]）/
 // AC-4（mock 载荷三态渲染 + 路径逐字呈现）。
 // renderToStaticMarkup 纯渲染面（沿 RegisterForm.test / SessionTaskPills.test 模式）；
-// RPC 真接线（forge:projects/deriveTaskStoreDir = derive-source + RegisterForm）归 4.3
-// （本件含 4.3 增态：error 兜底通用错误条）。
+// RPC 真接线（forge:projects/deriveTaskStoreDir = derive-source + RegisterForm）归
+// derive-source 面；本件含增态：error 兜底通用错误条。
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import {
@@ -13,7 +13,7 @@ import {
   type DerivedTaskStorePhase,
 } from './derived-store-row.js'
 
-/** mock 载荷（4.3 装配形——RPC DeriveTaskStoreDirResult.dir / SuspectedMoveError.data 直喂 props） */
+/** mock 载荷（装配形——RPC DeriveTaskStoreDirResult.dir / SuspectedMoveError.data 直喂 props） */
 const DERIVED_DIR = 'Z:\\forge-workspaces\\Z-project-dsh@a1b2c3d4'
 const MOVE_GUIDANCE =
   '疑似移动：本次推导目录 Z:\\forge-workspaces\\Z-project-dsh@a1b2c3d4，但同扁平化主体异 hash8 目录 ' +

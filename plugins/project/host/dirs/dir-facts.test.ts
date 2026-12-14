@@ -1,4 +1,4 @@
-// DirFactsPort provider 单测（plugin-project 1.12——seam 表 forge.dirFacts 契约实现）：
+// DirFactsPort provider 单测（seam 表 forge.dirFacts 契约实现）：
 // 输出完全由注册表条目派生（resolveForgeDirs 单源）——常驻 provider 全量声明集、
 // 最小兜底 provider 本体声明 + 同一声明拉取（reflectOf 注入）。
 import { describe, expect, it } from 'vitest'

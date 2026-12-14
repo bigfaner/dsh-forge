@@ -1,5 +1,5 @@
-// bug tools 会话上下文解析（plugin-project bug 写径工具面——task-loop tools/session.ts
-// 同型窄化平移：本插件只消费 sessionId + cwd 两键，零绑定表机制——cwd → projectId
+// bug tools 会话上下文解析（写径工具面——task-loop tools/session.ts
+// 同型窄化：本插件只消费 sessionId + cwd 两键，零绑定表机制——cwd → projectId
 // 归一走装配面注入 resolver，归一化口径（normalizeFsPath）在装配面单源承担）。
 
 interface AgentSessionShape {
@@ -25,7 +25,7 @@ export interface BugToolSessionContext {
   readonly cwd: string | undefined
 }
 
-/** cwd → projectId 解析器（装配面注入——own db 行派生单源，M2 起零缝依赖；可异步） */
+/** cwd → projectId 解析器（装配面注入——own db 行派生单源， 起零缝依赖；可异步） */
 export type BugProjectIdResolver = (
   cwd: string,
 ) => string | undefined | Promise<string | undefined>

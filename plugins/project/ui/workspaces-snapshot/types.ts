@@ -1,6 +1,6 @@
-// workspaces-snapshot 类型面（1.49 sidebar 迁出件——自 ui/sidebar/sidebar-model.ts 按消费
+// workspaces-snapshot 类型面（sidebar 迁出件——自 ui/sidebar/sidebar-model.ts 按消费
 // 面「hero-picker / self-anchor 编译所需」最小搬迁：LedgerWorkspacesSnapshot / SnapshotSource
-// 及邻接 LedgerWorkspaceRow。旧 sidebar/sidebar-model.ts 同名类型并存（任务 2 退役），
+// 及邻接 LedgerWorkspaceRow。旧 sidebar/sidebar-model.ts 同名类型并存（已退役），
 // 结构同型——TS 结构化类型，零行为差异）。
 // 数据纪律（SC2 无投影——零缓存零副本）：
 //   - dsh 行形状取消费切片的窄结构类型（结构同型镜像上游 WorkspaceSnapshot——插件侧
@@ -21,7 +21,7 @@ export interface LedgerWorkspaceRow {
 }
 
 /**
- * dsh workspace 归属快照窄形状（上游 WorkspaceSnapshot 消费切片）。D45 增镜像两集合
+ * dsh workspace 归属快照窄形状（上游 WorkspaceSnapshot 消费切片）。增镜像两集合
  * （上游快照恒在场——选项性 = 测试替身/面漂移缺席容忍，缺席 = 无置顶/归档标记）：
  * archivedSessionIds = registry 级归档集（宿主序）；pinnedSessionIds = registry 级置顶
  * 集（最近置顶在前——上游官方口径）。

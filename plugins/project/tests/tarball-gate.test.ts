@@ -1,4 +1,4 @@
-// tarball 自洽守卫（fix-2；bug a2b6818f 家族）：selfcontained tarball 的自含性是
+// tarball 自洽守卫（家族）：selfcontained tarball 的自含性是
 // 包元数据/产物形态性质，既有离手门只审 dist import 面——漏掉「tarball 解包后
 // 零 symlink、零 workspace:/file:/link: 协议依赖」断言面；审计逻辑正本 =
 // 根 scripts/plugin-bundle.mjs（auditTarballManifest / auditTarballTree / auditTarballFile）。

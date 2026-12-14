@@ -1,4 +1,4 @@
-// bug 7ba48c55（diag-face-consolidation 统一口径）：诊断缝缺席的 console 兜底必须按级
+// （diag-face-consolidation 统一口径）：诊断缝缺席的 console 兜底必须按级
 // 分流——error→console.error、其余→console.warn（expert-squad index.ts 配方），禁止直落
 // 单级 console.warn 兜底。三站点：index.ts config.diag 兜底 / rpc-service.ts deps.warn 兜底
 // / send-guard.ts warn 参数兜底。

@@ -1,6 +1,6 @@
 // dock tab 官方面结构同型镜像（定位：装配——bundle 自含纪律：本文件零上游 import）。
 // Bug 台账 pane body（BugPreview）消费的官方 dockkit tab 窄切片在此字面承载，与
-// apps/web workbench/dock-tabs.ts 同源同形——漂移由 bug-preview.test 字面 pin 对账。
+// workbench/dock-tabs.ts 同源同形——漂移由 bug-preview.test 字面 pin 对账。
 import type { ReactNode } from 'react'
 
 /** 官方 tab 记录动作面窄面（SidebarRightTabActions 消费切片——结构同型镜像） */

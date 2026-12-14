@@ -1,4 +1,4 @@
-// BugsRepo——project_bugs / bug_revisions 行级读写门（plugin-project 1.9；修正面 v2 扩展）。
+// BugsRepo——project_bugs / bug_revisions 行级读写门（修正面 v2 扩展）。
 // 裸 SQL 白名单位；弱引用列（source_task_id / recurrence_of / container_slug / duplicate_of）
 // 零 FK，行级归属键 project_key NOT NULL（I5 派生失败拒写在 DDL 层兜底）。
 import type Database from '@dsh-forge/lib-db'
@@ -225,7 +225,7 @@ export class BugsRepo {
   }
 
   /**
-   * open 态守卫回填（plugin-project 1.11 归拢——并发窗口收口）：`WHERE id = ? AND bug_status = 'open'`
+   * open 态守卫回填（归拢——并发窗口收口）：`WHERE id = ? AND bug_status = 'open'`
    * 单语句守卫，零行更新（终态竞争）返回 false，域服务据此拒 ERR_BUG_ALREADY_RESOLVED——
    * 证据/身份 await 窗口的并发防护由数据库层承担（core 同事务复检口径的 repo 等价面）。
    */

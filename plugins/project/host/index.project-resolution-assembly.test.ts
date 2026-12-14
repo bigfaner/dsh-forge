@@ -1,4 +1,4 @@
-// bug be41552e RED 锚：forge.projectResolution 缝常驻工厂接线（装配级）。
+//  RED 锚：forge.projectResolution 缝常驻工厂接线（装配级）。
 // 缝此前无常驻工厂 → resolveProvider 恒退兜底（resolveProject 恒 null）；worktree 归属实现
 // （createWorktreeIdentity）只以 forgeWorktreeIdentity 服务缝 provide 给 worktrees 域，从未
 // 接到本缝——消费本缝的提示段目录事实（forge:tenets / forge:doc-style / forge:spec-state）在
@@ -18,7 +18,7 @@ import {
 } from '../tests/support/assembly-ctx.js'
 
 /** cordis inject 门守卫代理 ctx 装配（共享夹具 createAssemblyCtx gateInject 形制——
- *  on 捕获 project-ports-query 查询监听，M2 五缝消费面） */
+ *  on 捕获 project-ports-query 查询监听， 五缝消费面） */
 function gateCtx(services: { workspaceRegistry?: OfficialRegistryFace }) {
   return createAssemblyCtx({ ...services, gateInject: true })
 }

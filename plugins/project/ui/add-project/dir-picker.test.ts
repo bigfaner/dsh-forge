@@ -1,5 +1,5 @@
-// dir-picker 单测 —— fix-14 官方 __DSH_DIRECTORY_PICKER__ 桥契约 pin（防官方漂移）：
-// 形状与 pick 语义对照 @deepseek-ai/dsh-client-ui-directory-picker-native lib/client.js:62-76
+// dir-picker 单测 官方 __DSH_DIRECTORY_PICKER__ 桥契约 pin（防官方漂移）：
+// 形状与 pick 语义对照 @deepseek-ai/dsh-client-ui-directory-picker-native lib/client.js
 // 消费面（desktop = globalThis.__DSH_DIRECTORY_PICKER__；缺席 → undefined → 回退浏览器）。
 import { describe, expect, it, vi } from 'vitest'
 import {

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom -- 官方 Modal 门户面（createPortal(document.body)）需 document 在场
-// directoryFlow 缝单测（spec sidebar-official-workspace-browser Goal 2 / architect §2.5）：
+// directoryFlow 缝单测（spec -browser  / architect §2.5）：
 // ① 注册面——priority -100 影子落座（keyed-section 吞注册异常，priority 写错会静默落选——
 //    显式断言）+ ctx.slots.entries(hole) 含产品条目 + 官方条目留注册表落选共存零抛错 +
 //    服务缺席 fail-soft；

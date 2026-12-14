@@ -1,4 +1,4 @@
-// session-badge —— 会话头 actions 槽只读一体 chip（绑定展示 + ahead/behind 次级小字 +
+// session-badge ——会话头 actions 槽只读一体 chip（绑定展示 + ahead/behind 次级小字 +
 // sealed 失效变体）与挂载面 ForgeSessionWorktreeChip（WorktreeFaces 尾段拆出）。
 // 样式对齐官方 AgentPresetLabel（模式标签）一体形态——radius-xs pill + fill-tsp-secondary
 // 底 + 14px 分支图标（opacity .7）+ 12px 文本。完整信息卡（分支/worktree 名/
@@ -242,7 +242,7 @@ export function ForgeSessionWorktreeChip({
   >(undefined)
   useEffect(() => {
     if (sessionId === undefined || phase.branch === null || phase.sealed) return
-    // 传输构造 throw-safe（fix-13——官方 web 无 preload 桥：构造即抛，effect 同步抛 =
+    // 传输构造 throw-safe（官方 web 无 preload 桥：构造即抛，effect 同步抛 =
     // 渲染树崩溃；降级 = 跳过 ahead/behind 拉取，chip 本体不受累）。
     let alive = true
     let rpc: WorktreeFacesRpc

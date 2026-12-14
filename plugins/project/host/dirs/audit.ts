@@ -4,7 +4,7 @@
 // 派生的工作区分区允许集（workspacePartitionsOf——与 init/forge_dirs 同一声明拉取与解析
 // 单源，无独立目录清单常量）逐分区比对产出差异载荷三类：缺失分区 / 越位目录 / 游离散件。
 // 次职责 = 产物归位核对（过程文档是否落在地图分区、临时文件是否散落——散件/临时后缀文件
-// 归类即核对产物）。差异载荷经 followup 同径（/run-dag-tasks commitDispatchLine 先例）提交
+// 归类即核对产物）。差异载荷经 followup 同径（/commitDispatchLine 先例）提交
 // 敲指令会话 agent 恰一个分析回合，agent 按公约只出建议清单（纯消息文本）呈报用户——audit
 // 自身只读不写（零删除/零创建）、不建任何派发面；清理建议统一出口归 forge-artifact-lifecycle。
 // 诊断发射与声明拉取降级均经装配期注入缝（零上游 import、不直落 console）。
@@ -208,7 +208,7 @@ export function formatAuditPayload(diff: DirAuditDiff): string {
   return lines.join('\n')
 }
 
-/** handler 依赖（followup 目标解析三段 + 声明缝——/run-dag-tasks 同径装配） */
+/** handler 依赖（followup 目标解析三段 + 声明缝——/同径装配） */
 export interface ForgeDirAuditDeps extends ForgeDirsCommandDeps {
   /** agentsRegistry 活根解析（缺席 = 退回 ctx.parent fallback） */
   readonly resolveAgent?:
@@ -292,7 +292,7 @@ export function createForgeDirAuditHandler(
       }
     }
     try {
-      // 接收者绑定调用（bug 25ecb14d / run-dag-tasks 1.21 同源定罪：先取方法再裸调把类
+      // 接收者绑定调用（判例：先取方法再裸调把类
       // 方法从接收者上剥离，内件 `this` = undefined 即抛 `undefined.send`）——恒以
       // `target.followup(message)` 形态提交，与 commitDispatchLine 同形。
       target.followup(

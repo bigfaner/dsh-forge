@@ -1,10 +1,10 @@
-// RegisterForm 单测 —— UF-3 段二（AC1 回填/默认值 / AC3 仓内外 chip 无 radio /
-// AC5 非法路径表单态拦截 + 确认禁用 / AC6 无默认召回域 +「确认」文案 / BrowsePanel
-// 复用面 / 装配壳初始渲染 + fix-14 工作区已注册挂接提示与原生改选在途/错误面 +
-// 4.3 派生行 RPC 化：DerivedTaskStoreRow 嵌入 + 相位驱动确认门（疑似移动拒绝零副作用，
-// 复检通过恢复——AC1/AC2/AC3/AC4；相位映射单测在 derive-source.test，行内三态呈现
+// RegisterForm 单测 ——段二（回填/默认值 /  仓内外 chip 无 radio /
+//  非法路径表单态拦截 + 确认禁用 /  无默认召回域 +「确认」文案 / BrowsePanel
+// 复用面 / 装配壳初始渲染 + 工作区已注册挂接提示与原生改选在途/错误面 +
+//  派生行 RPC 化：DerivedTaskStoreRow 嵌入 + 相位驱动确认门（疑似移动拒绝零副作用，
+// 复检通过恢复——；相位映射单测在 derive-source.test，行内三态呈现
 // 单测在 derived-store-row.test，本件 = 接线面）。
-// renderToStaticMarkup 纯渲染面（同 2.8 测法——effect 不跑：装配壳初始恒 loading 骨架）；
+// renderToStaticMarkup 纯渲染面（同  测法——effect 不跑：装配壳初始恒 loading 骨架）；
 // 派生/联动/校验语义面在 form-model.test。
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -22,7 +22,7 @@ const SELECTION: BrowserSelection = {
   registered: false,
 }
 const VALUES: FormValues = initialFormState(SELECTION).values
-// RPC 下发形态（{tasksHome}/{flatten}@{hash8} 单源——AC4 SC2 断言锚口径）
+// RPC 下发形态（{tasksHome}/{flatten}@{hash8} 单源——SC2 断言锚口径）
 const DERIVED_DIR = 'Z:\\forge-workspaces\\Z-project-dsh@a1b2c3d4'
 const MOVE_DATA: SuspectedMoveData = {
   existingDir: 'Z:\\forge-workspaces\\Z-project-dsh@e5f6a7b8',
@@ -195,7 +195,7 @@ describe('工作区已注册挂接提示（fix-14：pick 时标记的表单相�
     expect(markup).toMatch(/dswf-rf-wsreg[^>]*>已注册</)
     expect(markup).toContain('data-dswf-rf-registered')
     expect(markup).toContain('挂接既有工作区')
-    // fix-27：标记 = 幂等成功语义（非错误面）——确认不炸 UNIQUE，仅提示
+    // 标记 = 幂等成功语义（非错误面）——确认不炸 UNIQUE，仅提示
     expect(markup).toContain('幂等返回既有项目')
   })
 

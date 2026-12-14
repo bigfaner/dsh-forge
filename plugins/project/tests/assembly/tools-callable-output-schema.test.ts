@@ -5,7 +5,7 @@
 // ② 含未知键的入参调用不被拒绝，且 bug 五员执行体收到的入参不含 parameters 未声明的键
 //    （服务缝替身捕获侧证）；丢弃包装单源 withUnknownKeyDrop（register.ts）为两处注册
 //    入口共用——spy 直证丢弃语义与非对象根透传。
-// 写法照 plugins/task-loop/tests/assembly/unknown-key-drop.test.ts（M3 判例同构）。
+// 写法照 plugins/task-loop/tests/assembly/unknown-key-drop.test.ts（判例同构）。
 import { describe, expect, it } from 'vitest'
 import {
   validateJsonSchemaValue,

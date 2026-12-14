@@ -1,4 +1,4 @@
-// extension-points seam 化测试（plugin-project 1.13）：ProjectResolutionPort 双形态 +
+// extension-points seam 化测试：ProjectResolutionPort 双形态 +
 // 劣形注入三形态 fail-soft 退默认（code-design §6 S1 判据）。
 import { describe, expect, it } from 'vitest'
 import {

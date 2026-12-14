@@ -1,4 +1,4 @@
-// @dsh-forge/project —— host 装配入口（plugin-project 1.17 五缝合拢；M2 起五缝跨插件
+// @dsh-forge/project ——host 装配入口（五缝合拢； 起五缝跨插件
 // 注入面退役——provider 表经 forge/project-ports-query 查询事件应答，包内消费直调）。
 // 定位（AC「host/index.ts 只装配零域逻辑」）：本文件只做五缝 provider 表装配编排
 // （forge.projects / forge.worktrees / forge.projectResolution / forge.bugs / forge.dirFacts
@@ -74,7 +74,7 @@ interface ProjectPlugin {
 
 /** bugs 常驻 provider 依赖缝（归属键派生 + git cwd——装配期由宿主/组合器注入） */
 export interface BugsResidentDeps {
-  /** b5707fe4：支持异步派生——归属键经 registry 官方锚兜底链（project-key.ts） */
+  /** ：支持异步派生——归属键经 registry 官方锚兜底链（project-key.ts） */
   readonly resolveProjectKey: (
     projectId: string,
   ) => Promise<string | null> | string | null
@@ -92,7 +92,7 @@ export interface ProjectHostConfig {
   readonly forgeHome?: string
   /**
    * 库文件覆盖（共库集成形态——forge patch 下发 {DSH_HOME}/forge/db/forge/forge.db，
-   * project_ 前缀分表；bug ad14e904：patch 下发即生效，不再自派生
+   * project_ 前缀分表：patch 下发即生效，不再自派生
    * {home}/forge/db/project/project.db 分库。缺席 = 单装缺省落点）。
    */
   readonly dbFile?: string
@@ -114,7 +114,7 @@ export interface ProjectHostConfig {
   }
   /** 诊断缝（缺省 console 兜底——diag-emit 纪律 console 豁免面同插件先例） */
   readonly diag?: SeamDiag
-  /** aheadBehind 缓存有效期毫秒（project-git-read-caching 2.2——缺省 60 秒；两条装配路径均下发） */
+  /** aheadBehind 缓存有效期毫秒（缺省 60 秒；两条装配路径均下发） */
   readonly aheadBehindTtlMs?: number
   /** INV-3 组合装载标记（forge patch 成员行下发 comboMark: true——solo patch 行越装缺此键） */
   readonly comboMark?: boolean
@@ -124,7 +124,7 @@ const projectPlugin: ProjectPlugin = (
   ctx: ProjectPluginCtx,
   config: ProjectHostConfig = {},
 ): (() => void) => {
-  // INV-3 安装互斥 loud-fail 守卫（bug ef3e92ea）——首查；M2 在场问询双向同步完成，不跨 await。
+  // INV-3 安装互斥 loud-fail 守卫——首查； 在场问询双向同步完成，不跨 await。
   const presenceOn = (ctx as { readonly on?: PluginEventOn }).on
   if (presenceOn !== undefined) {
     answerForgePluginPresenceQueries(presenceOn.bind(ctx), 'project')
@@ -135,12 +135,12 @@ const projectPlugin: ProjectPlugin = (
     '@dsh-forge/project',
     forgePresenceProbeOf(ctx),
   )
-  // 诊断兜底按级分流（bug 7ba48c55 判例：error → console.error、其余 → console.warn）。
+  // 诊断兜底按级分流（判例：error → console.error、其余 → console.warn）。
   const diag: SeamDiag = config.diag ?? consoleDiagFallback
   // 装配前段单点：诊断 emit 桥接 + 清单缓存诊断面 + 声明拉取降级诊断 + forge 根解析。
   const bootstrap = createAssemblyBootstrap(ctx, config, diag)
 
-  // dirKeys 声明表装配（M2 dirKeys 握手——declared/withdrawn 事件维护 + refresh 钩子缝）
+  // dirKeys 声明表装配（dirKeys 握手——declared/withdrawn 事件维护 + refresh 钩子缝）
   const dirKeys = createDirKeysWiring(ctx, diag, bootstrap.declareDiag)
   // project.db 打开（装配期一次；I4 拒开/文件异常 = fail-soft 退兜底——domain-db.ts 单点）
   const domainDb = openDomainDbOrFallback(config, diag)
@@ -237,7 +237,7 @@ const projectPlugin: ProjectPlugin = (
 // ── 装配段 helper（模块级纯函数——插件工厂内零内联） ──
 
 /** identity 扩展点装配（单源：读自身 project.db 关系表——db 缺席 = 零装配零 provide，
- *  fail-soft 退独立模式，不炸装配）。M2：装配产物返回给包内归属工厂直调（forge.projectResolution
+ *  fail-soft 退独立模式，不炸装配）。：装配产物返回给包内归属工厂直调（forge.projectResolution
  *  常驻工厂不再 reflect.get 包内键）；GIT_WORKTREE_IDENTITY_SERVICE 的 provide 保留给
  *  包内子插件 worktrees 域消费（包内交互）。 */
 function provideWorktreeIdentity(
@@ -252,7 +252,7 @@ function provideWorktreeIdentity(
       ? undefined
       : createProjectsServicePort({
           domainDb,
-          // bug e6351546：face 惰性取法（调用期现查——同注册链口径）
+          // face 惰性取法（调用期现查——同注册链口径）
           registry: () => config.registry ?? registry,
           tasksHome: config.tasksHome,
           onDiag: undefined,
@@ -279,14 +279,14 @@ function provideWorktreeIdentity(
   return identityProduct
 }
 
-// fix-8：workspaceRegistry 具名服务 inject 声明（cordis 门内取法前置——AGENTS 1.6
+// workspaceRegistry 具名服务 inject 声明（cordis 门内取法前置——AGENTS 1.6
 // 具名服务裁决）；五缝仍经 reflect 缝注册，gitWorktree 能力缝走防御读取（异步 provide 面）。
 // "tools" = 官方 dsh tools 注册缝（bug 工具族挂载正门——task-loop 同名单先例）。
 // "systemPrompt" = 提示段注册缝（prompt-consolidation B3a——forge:tenets / forge:doc-style
 // 两段正门，spec/knowledge/task-loop 同缝先例）。
 projectPlugin.inject = ['workspaceRegistry', 'tools', 'systemPrompt'] as const
 
-// ── host 侧装配面出口（apps/host 只留注册行，域装配符号自本包导入）──
+// ── host 侧装配面出口（只留注册行，域装配符号自本包导入）──
 export {
   assembleProjectHostSide,
   type ProjectHostSideAssembly,

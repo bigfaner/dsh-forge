@@ -50,7 +50,7 @@ export function readGitWorktreeCapability(
   }
 }
 
-/** sessionPersistence root 锚定取法（符号键根 ?? face 双探针；缺席/异常 = undefined fail-soft——bug bf4f3851：ctx.root 属性取法触发 cordis 1.1.0 inject 门控） */
+/** sessionPersistence root 锚定取法（符号键根 ?? face 双探针；缺席/异常 = undefined fail-soft：ctx.root 属性取法触发 cordis 1.1.0 inject 门控） */
 export function rootServiceOf(
   face: ProjectPluginCtx,
 ): (name: string) => SessionPersistenceFace | undefined {

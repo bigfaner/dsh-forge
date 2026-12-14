@@ -1,4 +1,4 @@
-// EditableCombobox 纯逻辑面单测 —— 过滤 / 键盘动作 / 选择回填（组件只消费，零 React 依赖）。
+// EditableCombobox 纯逻辑面单测 ——过滤 / 键盘动作 / 选择回填（组件只消费，零 React 依赖）。
 import { describe, expect, it } from 'vitest'
 import {
   commitOption,

@@ -1,4 +1,4 @@
-// bug 0880892f pin——插件侧 bugs 域 typed error code 字面量必须全部登记于
+//  pin——插件侧 bugs 域 typed error code 字面量必须全部登记于
 // lib/api errors.ts ERROR_CODES 单源（头注自述锚定该单源；缺登记即 RPC 边界
 // 判型不入带内信封）。三向断言：码集零重复、逐一在场（少登记或多一个未登记码均红）。
 import { describe, expect, it } from 'vitest'

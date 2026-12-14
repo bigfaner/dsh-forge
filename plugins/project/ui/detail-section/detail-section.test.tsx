@@ -1,5 +1,5 @@
-// detail-section worktree 管理面单测（1.32 复测·Typert 正典化——数据通路自 forge.worktrees
-// host 缝迁 ui/rpc.ts Typert remote face，1.38 正典）：
+// detail-section worktree 管理面单测（复测·Typert 正典化——数据通路自 forge.worktrees
+// host 缝迁 ui/rpc.ts Typert remote face）：
 // fake WorktreeFacesRpc 注入四链——列表渲染（分支/状态/ahead-behind/封存态）、创建调用
 // （worktree.create 载荷 = joinWorktreePath 口径）、删除 fail-closed（checks 三清单，
 // null = 拦）、劣形退无面板（projects.list 失败 / 项目锚歧义 / worktree.list 首调抛错）。

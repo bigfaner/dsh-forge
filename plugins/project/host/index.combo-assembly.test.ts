@@ -1,7 +1,7 @@
-// 共库集成形态装配回归（bug ad14e904，recurrence_of 3c17010a）：forge patch 下发
+// 共库集成形态装配回归forge patch 下发
 // config { home, dbFile } 时——dbFile 消费即生效，project 落共库 forge/forge.db
 // （project_ 前缀分表），不再自派生 {home}/forge/db/project/project.db 分库。
-// fix-2 曾修下发键（dbFile→home）未覆盖本路径：当时 project 契约无 dbFile 消费键，
+// 下发键（dbFile→home）未覆盖本路径的时期：project 契约无 dbFile 消费键，
 // 改发 home 后插件按 home 自派生域库——消费点在 openProjectsDomainDb 缺省派生，
 // 本测试钉住 patch 下发即生效单一路径。
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'

@@ -1,10 +1,9 @@
-// translate wrap 注册面单测（spec sidebar-official-followups Goal 1——zh-CN addLanguage
-// 注册退役后的映射：原注册面断言整体改写为 wrap 注册面断言）。测试构造约束：node 环境
+// translate wrap 注册面单测（zh-CN addLanguage 注册退役后断言改写为 wrap 注册面断言）。测试构造约束：node 环境
 // 零 jsdom；fake ClientContext（./fake-client-context.ts，替身只落测试树）承载官方
 // LocaleRuntime 真身；window/navigator 由用例内 vi.stubGlobal 构造（官方 detectBrowserLocale
 // 先判 `typeof window`，不 stub window 则恒落 en），afterEach 还原。断言全部经 locale 服务
 // 公开面读取（getLocale().active / getLocale().locales / bind(ns) 的 t）。
-// 注册退役语义：registerLocaleFace 只装 translate wrap，catalog 零 zh-CN（语言菜单无
+// 注册语义：registerLocaleFace 只装 translate wrap，catalog 零 zh-CN（语言菜单无
 // 「中文（中国）」）；zh 系激活走内建 zh。
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
@@ -214,7 +213,7 @@ describe('fail 语义', () => {
       throw new Error('boom')
     })
     const t = fake.locale.bind(WORKSPACE_NS)
-    // 退役注册后 active zh 经原实现回落官方 zh 字典值
+    // wrap 注册后 active zh 经 fallback 回落官方 zh 字典值
     expect(t('section.workspaces')).toBe('工作区')
     expect(fake.emitSpy).toHaveBeenCalledWith(
       'diag/log',

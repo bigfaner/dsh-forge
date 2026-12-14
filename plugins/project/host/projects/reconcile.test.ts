@@ -1,4 +1,4 @@
-// reconcile 启动对账测试（plugin-project 1.10，design-key-flows §3 矩阵逐格）——
+// reconcile 启动对账测试（design-key-flows §3 矩阵逐格）——
 // 真 repo :memory: + fake registry / pathPresent 构造注入：relink / recreate / 孤儿降级保留
 // 不自动清理 / 三层防御永不抛断启动。
 import { describe, expect, it } from 'vitest'

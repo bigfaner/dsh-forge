@@ -1,6 +1,6 @@
-// 归属键真源解析测试（bug b5707fe4 派生链，注册真源单源化后 = 插件自有库）：本库行缺席
+// 归属键真源解析测试（派生链，注册真源单源化后 = 插件自有库）：本库行缺席
 // 经 registry 官方锚（get(id).path）→ projectKeyOf 派生 + 惰性回写归属行（attachExisting 同语义）。
-// 零 core 行真值锚——core forgeProjects 服务键不在解析链（AC7）。
+// 零 core 行真值锚——core forgeProjects 服务键不在解析链。
 import { describe, expect, it } from 'vitest'
 import { basename, dirname, join } from 'node:path'
 import { mkdtempSync, rmSync, realpathSync } from 'node:fs'

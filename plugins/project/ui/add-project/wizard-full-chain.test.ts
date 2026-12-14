@@ -1,4 +1,4 @@
-// 添加项目向导全链路单测（overview-dockkit-alignment 2.15——preload 清理②收口验证）：
+// 添加项目向导全链路单测（overview-dockkit-alignment ——preload 清理②收口验证）：
 // 缺省四步数据源（list→derive→listDir→register）在无 window.dshForge 环境下全部可调——
 // 数据通路 = ui/rpc Typert 切片（官方宿主可达），零 preload 依赖注入；face 替身经
 // installForgeRemoteFace 安装（rpc.typert.test 同族替身形态），信封按 RemoteResult 回。

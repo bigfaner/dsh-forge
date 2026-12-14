@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom -- 官方 Modal 门户面（createPortal(document.body)）需 document 在场
-// directoryFlow 缝组件失败路径单测（spec sidebar-official-workspace-browser Goal 2 / B6a/B6b/B6c，
+// directoryFlow 缝组件失败路径单测（spec -browser  / B6a/B6b/B6c，
 // 夹具形态复用 DirectoryFlowSeam.test.tsx createRoot 模板）：
 // ① B6a 校验失败/取消零写入——表单校验问题在场 → 确认禁用、点击不达提交点、onPicked 未调用
 //    且 projects 表零新增；非 busy 关闭 ≡ 取消（onCancel 恰一次）同样零 onPicked 零写入；
 // ② B6b 采纳失败零写入——onPicked 已回呼、官方 createWorkspace 失败（单测可观察投影 =
 //    workspaces observable 永不 ready / 落地项不含 canonical path）→ projects 零新增且
 //    onError 调用次数 = 0（官方 adoptDirectory catch 自弹 Modal 不调 onError——
-//    WorkspacePicker.tsx:163-171，产品组件不另弹即无双弹）；
+//    WorkspacePicker.tsx，产品组件不另弹即无双弹）；
 // ③ B6c 选取失败走 onError——原生选取被拒 / canonical 列举被拒 → onError(message) 恰一次
 //    且 Modal 自关（design/ui-usage.md 状态表：缝组件调 onError 恰一次后自关，官方以同一
 //    错误 Modal 呈现）、onPicked 零调用、projects 零新增。
@@ -205,7 +205,7 @@ describe('B6a 校验失败/取消零写入', () => {
     await act(async () => {
       setInputValue(nameInput, '   ')
     })
-    // 校验问题即时重算并呈现（AC5 表单态拦截——不出表单不达提交点）
+    // 校验问题即时重算并呈现（表单态拦截——不出表单不达提交点）
     const issue = document.body.querySelector(
       '[role="alert"][data-dswf-rf-issue="name"]',
     )
@@ -245,8 +245,8 @@ describe('B6a 校验失败/取消零写入', () => {
   })
 })
 
-// ── Goal 2：取消系统对话框 ≡ onCancel 恰一次、projects.register 零写入 ──
-// （spec sidebar-official-followups：直达原生 pick 被 用户取消（resolve null）→ 干净退出
+// ── ：取消系统对话框 ≡ onCancel 恰一次、projects.register 零写入 ──
+// （spec ：直达原生 pick 被 用户取消（resolve null）→ 干净退出
 // 零写入；选取被拒（reject）的 onError 面归上方 B6c 既有用例）
 
 describe('Goal 2 取消系统对话框零写入', () => {
@@ -335,7 +335,7 @@ describe('B6b 采纳失败零写入（官方自弹对话框——产品 onError 
 })
 
 // ── B6c：选取交互自身失败（选取被拒 / 列举被拒）→ onError(message) 恰一次 ──
-// （spec sidebar-official-followups Goal 2：授权形态 open 上升沿直达原生 pick——失败注入
+// （spec ：授权形态 open 上升沿直达原生 pick——失败注入
 // 经 nativePicker 桩在直达在途抛出，不再经 Modal 内按钮驱动）
 
 describe('B6c 选取失败走 onError', () => {

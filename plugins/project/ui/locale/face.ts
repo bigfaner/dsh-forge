@@ -1,7 +1,7 @@
-// 官方 locale 消费面（spec sidebar-official-followups Goal 1 §2.1）：translate 方法 wrap——
+// 官方 locale 消费面（spec §2.1）：translate 方法 wrap——
 // zh 激活时改写覆盖表键；disposer 归官方 ctx.effect 登记（随插件 fiber 卸载级联撤销）。
 // 零 setLocale：语言切换由用户手动完成，插件零偏好写入。核销锚见 official-face-contract-anchors。
-// 服务面取法（M11 官方服务取法改造——镜像退役）：官方 LocaleRuntime type-only import，
+// 服务面取法：官方 LocaleRuntime type-only import，
 // 零本地镜像零 reflect.get。
 import type { Context } from '@deepseek-ai/cordis'
 import type { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'

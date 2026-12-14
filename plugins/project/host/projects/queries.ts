@@ -1,4 +1,4 @@
-// queries——项目查询面（plugin-project 1.10）：四键字典序读面（sort_order→created_at→id，
+// queries——项目查询面：四键字典序读面（sort_order→created_at→id，
 // NULL 垫底）+ 归档过滤 + 标题对齐（registry title 读面）；读路径自证：project_key ≠
 // f(main 行 ws_path) 投影 = suspected-move 语义——emitDiag warn 留痕 + 拒自动改（显式迁移动词面）。
 import type { Project, ProjectSummary } from '@dsh-forge/lib-api/dto/project'
@@ -45,7 +45,7 @@ export class ProjectsQueryService {
   }
 
   /** 单项目读（含归档）；标题对齐读面：registry title 在场且与库内不一致 → 以 registry 为准返回。
-   *  身份别名（bug a99a7293 读面）：官方语境 projectId 三形态任一命中——行 id（randomUUID）/
+   *  身份别名（读面）：官方语境 projectId 三形态任一命中——行 id（randomUUID）/
    *  workspace_id（官方 workspace id）/ project_key（归属键；forge 语境直投形态）→ 行真值；
    *  全链未命中同 null（零行语义不变）。 */
   async getProject(id: string): Promise<Project | null> {
@@ -98,7 +98,7 @@ export class ProjectsQueryService {
   /**
    * 读路径自证（design-key-flows §2）：project_key ≠ f(main 行 ws_path) 投影 = suspected-move
    * 语义——emitDiag warn 留痕 + 拒自动改（更新走显式迁移动词 updateMainPath，读面零写）。
-   * f(ws_path) 先 canonicalizePath 规范化再派生（bug 24954442 读侧同写行键 3467e146 口径——
+   * f(ws_path) 先 canonicalizePath 规范化再派生（读侧同写行键  口径——
    * 注册拼写 ≠ 磁盘大小写时原样派生恒不相等，误发疑似移动警告）。
    */
   private selfCertify(

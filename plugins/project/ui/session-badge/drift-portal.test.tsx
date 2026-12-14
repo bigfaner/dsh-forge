@@ -1,4 +1,4 @@
-// 漂移 banner 挂载位单测（bug ed28400a——真实 DOM 链路，quote-reference 判例同构：
+// 漂移 banner 挂载位单测（真实 DOM 链路，quote-reference 判例同构：
 // 文件级 happy-dom 环境声明）。断言面：BranchDriftNotice 经 portal 落官方 chat 列顶部锚
 // （[data-chat-flow] 首位 = worktree chip 之下、消息列表之上）；锚缺席 = 回落 composer
 // overlay 原位（fail-soft，官方改版不炸不丢）。

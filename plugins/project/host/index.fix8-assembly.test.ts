@@ -1,6 +1,6 @@
-// fix-8 单装装配补全 RED 锚（009-blocked 实证残余，真机走查 1.21/009）：
+// 单装装配补全 RED 锚：
 //   ① registry 取法——cordis inject 门：ctx.workspaceRegistry 属性访问仅当 inject 声明
-//     后才可达（inject=[] 被 cordis inject 门守卫拒恒 undefined——009 探针实证服务真身在场
+//     后才可达（inject=[] 被 cordis inject 门守卫拒恒 undefined——探针实证服务真身在场
 //     而 face 属性读取为空）。本测试以「门守卫代理 ctx」复现该形态：未声明 inject 的服务名
 //     属性访问恒 undefined，register 全链（projects 行 + workspaces main 关系行落库、
 //     projectKey 产生）只有具名服务注入修正后才绿。

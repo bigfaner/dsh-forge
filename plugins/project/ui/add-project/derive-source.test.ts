@@ -1,7 +1,7 @@
-// 4.3 派生数据源封装单测 —— Integration #1（RPC 单源下发 + 疑似移动拒绝路径）：
+//  派生数据源封装单测 ——Integration （RPC 单源下发 + 疑似移动拒绝路径）：
 // fetchDerivePhase 相位映射（成功 ready 逐字 / ERR_SUSPECTED_MOVE → suspected-move
 // （guidance 单源 core 载荷透传）/ 其余失败 → error 兜底——tech-design Propagation
-// 「未映射码 → 通用错误条」永不裸 code 泄漏）+ 缺省 RPC 真身（1.38 正典化——官方
+// 「未映射码 → 通用错误条」永不裸 code 泄漏）+ 缺省 RPC 真身（正典化——官方
 // forgeProjects.deriveTaskStoreDir Typert remote 面；face 缺席收敛为 error 相位，不炸壳）。
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DeriveTaskStoreDirResult } from '@dsh-forge/lib-api/dto/forge'

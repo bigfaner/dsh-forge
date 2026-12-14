@@ -1,7 +1,7 @@
-// form-model 单测 —— UF-3 段二派生/联动/校验纯函数面（AC1 回填默认值 / AC3 仓内外推导 /
-// AC4 换选联动两分支 / AC5 表单态校验）。4.3：任务清单派生自算路径废除（Hard Rule 单源
-// = core deriveTaskStoreDir RPC 下发——AC2 断言面迁 derive-source.test，本件零派生断言）。
-// 1.15：知识库目录随 knowledge_dir 列退役退出采集面（缺省派生保留供知识视图引导文案）。
+// form-model 单测 ——段二派生/联动/校验纯函数面（回填默认值 / 仓内外推导 /
+// 换选联动两分支 / 表单态校验）。任务清单派生自算路径废除（Hard Rule 单源
+// = core deriveTaskStoreDir RPC 下发——断言面迁 derive-source.test，本件零派生断言）。
+// 知识库目录随 knowledge_dir 列退役退出采集面（缺省派生保留供知识视图引导文案）。
 import { describe, expect, it } from 'vitest'
 import type { BrowserSelection } from './browser-model.js'
 import {
@@ -105,7 +105,7 @@ describe('AC3 仓内/仓外推导（isForgeDirExternal = forge 目录是否位�
   })
 
   it('段边界：前缀同形但跨界不算仓内（修正原型裸前缀 slice 口径）', () => {
-    // ws = Z:\project\ds 与 forge = Z:\project\dsh\.forge —— 裸前缀切片会误判仓内
+    // ws = Z:\project\ds 与 forge = Z:\project\dsh\.forge ——裸前缀切片会误判仓内
     expect(
       isForgeDirExternal('Z:\\project\\ds', 'Z:\\project\\dsh\\.forge'),
     ).toBe(true)

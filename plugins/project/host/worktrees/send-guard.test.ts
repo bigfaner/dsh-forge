@@ -1,4 +1,4 @@
-// R5 发送拦截现查测试（plugin-project 1.13——RED 锚④，worktree-lifecycle J2 契约供料）：
+// R5 发送拦截现查测试（RED 锚④，worktree-lifecycle J2 契约供料）：
 // 临时 git 仓真机 fixture——拦截回调执行前删树（git worktree remove），发送仍被拒。
 // 判据 = 现查：sealOf 回调执行时点经 service.sealForSendGuard → listPresentFresh() 实时
 // git worktree list 判定在场性（绕过清单缓存），不消费切换时点快照——TOCTOU 窗口不存在

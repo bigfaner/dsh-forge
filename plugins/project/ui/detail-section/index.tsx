@@ -1,7 +1,7 @@
-// detail-section —— worktree 管理面（1.32 复测·Typert 正典化——数据通路自 forge.worktrees
-// host 缝迁 ui/rpc.ts Typert remote face（1.38 正典——官方宿主 browser ctx 无 host 缝，
+// detail-section ——worktree 管理面（复测·Typert 正典化——数据通路自 forge.worktrees
+// host 缝迁 ui/rpc.ts Typert remote face（正典——官方宿主 browser ctx 无 host 缝，
 // Typert remote 为唯一官方通路））：经 plugins.detail.section（list 槽，官方已声明
-// client.js:3749）注册于插件管理器 project 详情页——与 settings-section 双缝同槽共页
+// client.js）注册于插件管理器 project 详情页——与 settings-section 双缝同槽共页
 // （配置节 + worktree 管理面两行，互不重叠）。呈现：
 //   · 列表：分支 / 树名 / 状态（主树·detached·正常）/ ahead-behind（懒加载内联短串）/
 //     封存态（present:false 盘上缺席行——「已封存」标记，删除与新建入口对该行禁用）；
@@ -48,7 +48,7 @@ type AheadBehindCounts = {
 } | null
 
 /** 项目锚相位（Typert projects.list 行自带 wsPath——唯一非 archived 项目充锚；
- *  1.8 D 类兜底：零项目 = empty 相位——空态 + 添加项目入口呈现，不再静默无面板） */
+ *   D 类兜底：零项目 = empty 相位——空态 + 添加项目入口呈现，不再静默无面板） */
 interface RootPhase {
   readonly state: 'loading' | 'ready' | 'empty' | 'error'
   readonly root?: string
@@ -101,7 +101,7 @@ function fallbackWorktreeDir(projectRoot: string): string {
 /** 详情页 subject 官方契约消费切片（kind/pkg.name 字符串化——settings-section 同型） */
 type DetailSubject = { kind?: string; pkg?: { name?: string } }
 
-/** 项目锚解析（Typert projects.list 行自带 wsPath——唯一非 archived 项目充锚；1.8 D 类兜底同前） */
+/** 项目锚解析（Typert projects.list 行自带 wsPath——唯一非 archived 项目充锚； D 类兜底同前） */
 function useProjectAnchorPhase(
   subjectOk: boolean,
   rpcOf: () => WorktreeFacesRpc | undefined,
@@ -344,7 +344,7 @@ function useWorktreeMutations(
   }
 }
 
-/** 首用空态兜底（1.8 D 类）：空态行 + 添加项目入口，注册成功 → 锚重试 */
+/** 首用空态兜底（D 类）：空态行 + 添加项目入口，注册成功 → 锚重试 */
 function WorktreeEmptyState(props: { onRegistered: () => void }): ReactNode {
   return (
     <div className="dswf-wt-panel" data-dswf-wt-panel="" data-wt-state="empty">
@@ -577,12 +577,12 @@ export function ProjectWorktreesSection(props: {
     }
   }, [makeRpc])
 
-  // 1.8 D 类兜底：锚重试 nonce（空态添加项目注册成功 → 重跑项目锚解析，面板就位）
+  //  D 类兜底：锚重试 nonce（空态添加项目注册成功 → 重跑项目锚解析，面板就位）
   const [anchorNonce, setAnchorNonce] = useState(0)
   const rootPhase = useProjectAnchorPhase(subjectOk, rpcOf, anchorNonce)
   const projectRoot = rootPhase.state === 'ready' ? rootPhase.root : undefined
 
-  // 卫语句切分（1.8 D 类兜底）：error 相位先归 null（fail-soft 不变）；empty 相位 =
+  // 卫语句切分（D 类兜底）：error 相位先归 null（fail-soft 不变）；empty 相位 =
   // 首用空态 + 添加项目入口（注册成功 → anchorNonce 重跑锚解析，管理面就位）。
   if (!subjectOk || rootPhase.state === 'error') return null
   if (rootPhase.state === 'empty') {

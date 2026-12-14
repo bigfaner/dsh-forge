@@ -1,4 +1,4 @@
-// EditableCombobox —— 通用可输入过滤组合框（定位：基础；官方件组合零自绘样式）：
+// EditableCombobox ——通用可输入过滤组合框（定位：基础；官方件组合零自绘样式）：
 // 官方 Input（输入面）+ Menu（浮层与选项行）胶水装配——受控 value/onChange/options/
 // onFilter（输入过滤回调）/placeholder/disabled；键盘语义：↑↓ 选择、Enter 确认回填、
 // Esc 关闭；失焦与点击外部关闭（失焦守卫放行浮层行取焦，外部关闭由 Menu onClose 承接）。

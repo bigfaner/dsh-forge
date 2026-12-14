@@ -1,4 +1,4 @@
-// @dsh-forge/project · host/worktrees —— git worktree 清单缓存（按归一化项目根分键）。
+// @dsh-forge/project · host/worktrees ——git worktree 清单缓存（按归一化项目根分键）。
 // 职责：`git worktree list --porcelain` 读面缓存——同一项目根的在途请求共享同一 Promise
 // （成功与失败结果同样共享，失败不写入缓存）；TTL 5 分钟、读取时惰性时间戳比对过期
 // （无定时器驱逐）。执行器 / 诊断缝 / 时钟 / 文件监听一律经依赖注入（接口优先——

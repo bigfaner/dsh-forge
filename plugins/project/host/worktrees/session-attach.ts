@@ -1,10 +1,10 @@
-// @dsh-forge/project · host/worktrees —— 会话绑定留痕面：forge/worktree-bind ignorable 事件（append + 读尾部 + 词表注册）。
+// @dsh-forge/project · host/worktrees ——会话绑定留痕面：forge/worktree-bind ignorable 事件（append + 读尾部 + 词表注册）。
 // 机制依据（binding-derivation §2.2——绑定推导制留痕）：绑定事实 = header.cwd（推导即真），
 // 留痕事件只携带 branch 漂移警示数据源（创建时刻快照），不承载归属。写入走官方
 // Session.append 公开追加（进程内直调——官方先例 model/selection；wire 面无 append，
 // host 进程是唯一写点），活会话写句柄归官方 agent loop 的单写者铁律不触及。
 //
-// ignorable 分类实现（#35 定罪修复同径）：Session.append 的信封构造无 ignorable 设置口，
+// ignorable 分类实现（正确性修复同径）：Session.append 的信封构造无 ignorable 设置口，
 // 而持久化读路径对「构建未知且无 ignorable 标记」的事件类型拒绝解读整本日志——因此激活
 // 即向官方导出的 KNOWN_SESSION_EVENT_TYPES 运行期注册（公开 Set 追加，幂等，零 dsh 源码
 // 修改）：本构建确实理解该类型（host append、读侧漂移校验双侧在场），注册即把事实告知
@@ -17,7 +17,7 @@ import {
 /** 留痕事件类型词表键（SessionEventMap 合并键 = 读侧判别字面量，双侧同源） */
 export const WORKTREE_BIND_EVENT_TYPE = 'forge/worktree-bind' as const
 
-/** 官方词表扩展通道（merge-extensible，packages/plugin-forge/src/progress/index.ts 同款型法） */
+/** 官方词表扩展通道（merge-extensible 同款型法） */
 declare module '@deepseek-ai/dsh-session/types' {
   interface SessionEventMap {
     /** forge worktree 绑定留痕（非模型面：不在 SurfaceEventType 集内，零回合唤醒）。 */

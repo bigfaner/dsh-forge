@@ -1,4 +1,4 @@
-// bugs 域 recurrence 面（plugin-project 1.11 归拢——code-design §5；算法自 core
+// bugs 域 recurrence 面（归拢——code-design §5；算法自 core
 // small-domains/bugs.ts 逐字承袭，零语义改动）。纯函数零 IO——SQL 归 repositories：
 // · parseBugRef：bug_id 弱引用格式校验（非法 → null 不抛——弱引用降级配方）；
 // · projectBug：BugRow → BugCard 投影降级（NULL 列键缺席；source_task_id/container_slug

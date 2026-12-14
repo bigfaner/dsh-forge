@@ -1,5 +1,5 @@
-// host/assembly · projects 缝常驻 provider 组装面（plugin-project 1.17 五缝合拢）。
-// 定位：装配缝——把 1.10 四件（register / queries / reconcile / registry-adapter）与
+// host/assembly · projects 缝常驻 provider 组装面（五缝合拢）。
+// 定位：装配缝——把  四件（register / queries / reconcile / registry-adapter）与
 // repositories 组装成 ProjectsServicePort（dto ProjectService 六动词单源形状），零域逻辑
 // （五步补偿链/对账矩阵/查询口径全部归属 host/projects 域本体，此处只做委托组装）。
 import type {
@@ -36,7 +36,7 @@ export interface ProjectsPortDeps {
   readonly domainDb: DomainDb
   /**
    * 官方 workspaceRegistry face（registry-adapter 适配缝）——值或惰性取法。
-   * bug e6351546：官方 web 宿主 face provide 晚于插件装配——装配期快照取法恒缺，
+   * 官方 web 宿主 face provide 晚于插件装配——装配期快照取法恒缺，
    * absentRegistry typed 拒绝「registry face 缺席」。修口 = 调用期现查（惰性取法注入，
    * 检测永不缓存——AGENTS 1.6；knowledge 同宿主消费点现查口径对齐）。
    */
@@ -84,7 +84,7 @@ export function createProjectsServicePort(
     delete: async () => undefined,
     resolveByPath: async () => undefined,
   }
-  // face 调用期现查（bug e6351546——惰性取法注入：port 装配早于宿主 face provide 亦可达）
+  // face 调用期现查（惰性取法注入：port 装配早于宿主 face provide 亦可达）
   const resolveFace = (): OfficialRegistryFace | undefined =>
     typeof deps.registry === 'function' ? deps.registry() : deps.registry
   let adapted: ProjectRegistryPort | undefined
@@ -124,7 +124,7 @@ export function createProjectsServicePort(
       registerService.register(input),
     listProjects: (): Promise<ProjectSummary[]> =>
       Promise.resolve(queryService.listProjects()),
-    // getProject 委托域本体（bug a99a7293：workspaceId 别名锚单源在 queries——行 id 与
+    // getProject 委托域本体（workspaceId 别名锚单源在 queries——行 id 与
     // 官方语境 projectId 双形态同源解析，端口面零平行实现）
     getProject: (id: string): Promise<Project | null> =>
       queryService.getProject(id),
@@ -154,13 +154,13 @@ export function createProjectsServicePort(
         registry: registryPort(),
         onDiag: deps.onDiag,
       }),
-    // 善后链委托解析缝（sidebar-official fix-2）：main 关系行 workspaceId 锚单源解析
+    // 善后链委托解析缝：main 关系行 workspaceId 锚单源解析
     // （与 getProject 别名锚同源——queries 域口径），未注册 → null（幂等收敛语义）
     findProjectIdByWorkspace: (workspaceId: string): Promise<string | null> => {
       const main = workspaces.getMainByWorkspaceId(workspaceId)
       return Promise.resolve(main?.projectId ?? null)
     },
-    // 善后链委托删行动词（sidebar-official fix-2 单装态单源）：删前 emitDiag 留痕整行，
+    // 善后链委托删行动词（单装态单源）：删前 emitDiag 留痕整行，
     // 未知 id = false（幂等收敛，B13 同语义）；删行随带关系行清理（自有 repo 分表径）
     deleteProject: (id: string): Promise<boolean> => {
       const row = projects.get(id)
@@ -189,8 +189,8 @@ export function createProjectsServicePort(
 /**
  * project.db 打开缝（装配期一次；I4 拒开异常上抛由装配方 fail-soft 退兜底）。
  * dbFile 显式在场即覆盖缺省派生落点（共库集成形态——forge patch 下发 forge/forge.db，
- * patch 下发即生效单一路径，bug ad14e904：不再自派生 project.db 分库）。
- * bug 897ad81a（fix-3）：开库失败且命中 legacy 窗口库签名（本域版本线 0 + 本域表在座
+ * patch 下发即生效单一路径：不再自派生 project.db 分库）。
+ * ：开库失败且命中 legacy 窗口库签名（本域版本线 0 + 本域表在座
  * ——指纹不可认领旧世代库）→ 只读归档 + 新库重建再开一次；其余失败（tampered/版本
  * 超前/IO）原样上抛不吞。归档动作经 onDiag 留痕（装配期诊断缝——AGENTS §7 不静默）。
  */

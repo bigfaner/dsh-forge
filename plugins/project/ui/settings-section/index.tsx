@@ -1,11 +1,11 @@
-// settings-section —— project 配置节双缝（1.16；settings-unification 归属表 project 行：
+// settings-section ——project 配置节双缝（settings-unification 归属表 project 行：
 // worktree.crossBranchRiskDismissed → 本插件自有 config 节）。两缝同节同源（WorktreePrefsSection
 // 单渲染本体）：
 //   - 单装缝：plugins.bundle.config（keyed/root——官方插件页本包详情「配置」区，消费点
-//     dsh-client-ui-plugin-manager client.js:2522 renderSlot("plugins.bundle.config",
+//     dsh-client-ui-plugin-manager client.js renderSlot("plugins.bundle.config",
 //     { view: "page" }, { entryKey: pkg.name })），占用键 = 本包名（PROJECT_PKG）；
 //   - 详情页缝：plugins.detail.section（list/root——「包含的组件」RowsSection 之后，
-//     client.js:2534），id = project-worktree-preferences，组件按 subject 门控
+//     client.js），id = project-worktree-preferences，组件按 subject 门控
 //     （subject.kind === "bundle" && subject.pkg.name === 本包名，expert-squad 同型先例）。
 // 读写正门 = 官方 configForms 服务（revisioned 写径——describe/revision/stale 拒写归官方，
 // 写落活动 profile cordis.patch.yml id 定向条目，volatile 通知 → 快照换代 → 面板热刷新）。
@@ -40,7 +40,7 @@ export {
   type WorktreePrefsForm,
 } from './worktree-prefs.js'
 
-// ── 偏好面解析缝（1.38 AC③——worktree-picker「不再提示」改 configForms 消费的取法门）：
+// ── 偏好面解析缝（worktree-picker「不再提示」改 configForms 消费的取法门）：
 // apply 期安装 ctx.configForms 解析缝（逐调用现查不缓存——AGENTS 1.6），picker 经
 // worktreePrefsFaceOf 现查本插件 ConfigForm（namespace 候选序同双缝读写源）。
 let prefsResolver: (() => ConfigForms | undefined) | undefined
@@ -53,7 +53,7 @@ export function installWorktreePrefsFace(
 }
 
 /**
- * 插件自有降级 ConfigForm（configForms 缺席形态——模块级单源取法（bug 2b2c0e1a——inject
+ * 插件自有降级 ConfigForm（configForms 缺席形态——模块级单源取法（inject
  * 间复用同一 store，快照身份稳定），状态单源 = localStorage 落盘值；storage 在调用时点
  * 现取——renderer 与测试环境各自成立）。
  */
@@ -70,18 +70,18 @@ export function worktreePrefsFaceOf(): WorktreePrefsForm | undefined {
 
 /** 本插件包名（bundle.config keyed 占用键 = detail.section subject 判等键——双缝同源）。 */
 export const PROJECT_PKG = '@dsh-forge/project'
-/** 官方插件页 bundle 配置区 keyed 槽（client.js:3733 声明 kind: keyed/scope: root）。 */
+/** 官方插件页 bundle 配置区 keyed 槽（client.js 声明 kind: keyed/scope: root）。 */
 export const BUNDLE_CONFIG_SLOT = 'plugins.bundle.config'
 /** bundle.config 占用键（= 本包名——官方消费点 entryKey: pkg.name 同源）。 */
 export const BUNDLE_CONFIG_KEY = PROJECT_PKG
-/** 官方插件详情页 section list 槽（client.js:3749 声明 kind: list/scope: root）。 */
+/** 官方插件详情页 section list 槽（client.js 声明 kind: list/scope: root）。 */
 export const DETAIL_SECTION_SLOT = 'plugins.detail.section'
 /** 本插件配置节 list 登记 id（list slot 判同键；e2e/排障锚）。 */
 export const DETAIL_SECTION_ID = 'project-worktree-preferences'
 /** settings namespace 短名（dev bundle 组合行 id——cordis.patch.yml insert id）。 */
 export const SETTINGS_NAMESPACE = 'project'
 /**
- * namespace 候选集（expert-squad bug 9577a867 同族先判）：官方 Host settings describe 的
+ * namespace 候选集（expert-squad  同族先判）：官方 Host settings describe 的
  * ns = profile 行 id（产品模板生成行 id = `dsh-forge-project`）而 dev bundle 组合行 id =
  * 短名 `project`——候选双覆盖，实际 namespace 在取 form 时点从候选序现查（读写同源）。
  */
@@ -99,7 +99,7 @@ function configFormsFaceOf(ctx: Context): ConfigForms | undefined {
 }
 
 /**
- * serve 表可用性现查（fix-11 缺陷 B——stub 态降级短路修面）：get(ns) 可调但返回
+ * serve 表可用性现查（缺陷 B——stub 态降级短路修面）：get(ns) 可调但返回
  * unserved stub/不可用快照（官方宿主 configForms 在场而 namespace 未被服务形态）时，
  * 形状在场 ≠ 读写可用——逐候选 get() 返回值 revisioned 形状校验（AGENTS 1.6 现查
  * 不缓存）：快照 ready + writable 才判可用；stub/不可用（unavailable/loading）/抛错
@@ -130,11 +130,11 @@ function resolveForm(forms: ConfigForms): WorktreePrefsForm | undefined {
 
 /**
  * 注册 project 配置节（双缝——bundle.config keyed + detail.section list，单渲染本体）。
- * 四态门（bug 55c24319 + fix-11 缺陷 B）：configForms 在场且 namespace 被服务且 serve 表
+ * 四态门（+ 缺陷 B）：configForms 在场且 namespace 被服务且 serve 表
  * 可用（get() 返回值 revisioned 形状校验 ready+writable 现查）= 官方正门（whileServed
  * 在场门挂调用者 fiber——namespace 撤 serve 即拆卸，经 ctx.effect 级联）；configForms
  * 缺席/劣形、在场但 namespace 未被服务，或 serve 表为不可用 stub，= 插件自有配置承载面
- * localFormMirror 降级挂载（fix-1 用户裁定 2026-11-13④——持久化读写在插件域完成，行为
+ * localFormMirror 降级挂载（用户裁定 2026-11-13④——持久化读写在插件域完成，行为
  * 与在场形态对齐；warn 留痕不静默，AGENTS §7 可观测性）。
  */
 export function registerSettingsSection(
@@ -143,7 +143,7 @@ export function registerSettingsSection(
 ): (() => void) | undefined {
   const forms = configFormsFaceOf(ctx)
   if (forms === undefined) {
-    // fix-1 降级形态：configForms serve 缺席 = 插件自有配置承载面挂载（行为与在场形态对齐）。
+    // 降级形态：configForms serve 缺席 = 插件自有配置承载面挂载（行为与在场形态对齐）。
     console.warn(
       '[dsh-forge/project] ctx.configForms absent; settings section mounted on plugin-owned config face',
     )
@@ -160,7 +160,7 @@ export function registerSettingsSection(
   }
   if (typeof forms.whileServed === 'function') {
     // 官方 settings-* 族同型：whileServed 经 ctx.effect 挂调用者 fiber（卸载级联）。
-    // 四态门（bug 55c24319 + fix-11 缺陷 B）：serve 命中且可用 = 官方正门；unserved/
+    // 四态门（+ 缺陷 B）：serve 命中且可用 = 官方正门；unserved/
     // stub（可用性现查不过，含中间态）= 降级。
     const watch = (): (() => void) => {
       let mounted: (() => void) | undefined
@@ -178,7 +178,7 @@ export function registerSettingsSection(
           mounted = undefined
         }
       })
-      // unserved 挂起态现查兜底（bug 55c24319 官方宿主实测形态）：whileServed 回调不即时
+      // unserved 挂起态现查兜底（官方宿主实测形态）：whileServed 回调不即时
       // 触发 = 挂载机会零——消费点现查（AGENTS 1.6）择门：get 命中 = 官方正门直挂；
       // namespace 未被服务 = localFormMirror 降级挂载。serve 态变化时回调先撤现挂再换门
       // （零双挂）。
@@ -312,7 +312,7 @@ export function ProjectBundleConfigSection(props: {
 
 /**
  * detail.section list 缝消费组件：subject 门控——仅本包 bundle 详情页渲染（他包/item/
- * 缺席 render null；expert-squad bug 83fe1393 同型——item 详情页表单归 plugins.item page
+ * 缺席 render null；expert-squad  同型——item 详情页表单归 plugins.item page
  * 缝单源，双缝同页不重复）。
  */
 export function ProjectDetailSection(props: {

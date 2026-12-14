@@ -1,13 +1,13 @@
-// UF-3 段一·文件浏览器（定位：业务——目录浏览 + 已注册标记 = ownership 预检可视化）。
+// 段一·文件浏览器（定位：业务——目录浏览 + 已注册标记 = ownership 预检可视化）。
 // 数据进（phase/nav/registeredPaths）回调出（select/enter/jump/up/confirm/retry）的纯渲染面
 // DirectoryBrowserView + 持导航/列举状态的装配壳 DirectoryBrowser（数据源注入——RPC 真身 /
-// 测试替身；交互转移逻辑 = browser-actions，同 2.7 sidebar-actions 形制）。
-// 形态纪律（AC5）：行语言对齐官方列表行刻度（h32 / hover interactive-bg / radius md——
+// 测试替身；交互转移逻辑 = browser-actions，同  sidebar-actions 形制）。
+// 形态纪律：行语言对齐官方列表行刻度（h32 / hover interactive-bg / radius md——
 // sidebar.css 同款官方行语言）；确认钮/上一级钮 = 官方 Button；「已注册」标记 = StateChip
 // （官方 Tag 包装）；令牌唯一（browser.css，lint-tokens 机械执行）。
-// 拦截语义（AC4）：列举失败 → 错误条相位，浏览器态不出（不 advance、不崩壳）；导航态保持
+// 拦截语义：列举失败 → 错误条相位，浏览器态不出（不 advance、不崩壳）；导航态保持
 // 失败目标（重试口径 = nav.cwd）——语义落点 browser-actions。
-// 2.9 复用面：「浏览…」改选经 startDir（起始目录）+ confirmLabel（「选择此文件夹」）参数化。
+//  复用面：「浏览…」改选经 startDir（起始目录）+ confirmLabel（「选择此文件夹」）参数化。
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   Button,
@@ -93,7 +93,7 @@ function DirRow({
   )
 }
 
-/** 浏览器纯渲染面（数据进/回调出——静态标记可测；2.10 模态壳内嵌本体） */
+/** 浏览器纯渲染面（数据进/回调出——静态标记可测； 模态壳内嵌本体） */
 export interface DirectoryBrowserViewProps {
   /** 导航态（cwd = 面包屑基准；selected = 行高亮） */
   readonly nav: BrowserState
@@ -101,7 +101,7 @@ export interface DirectoryBrowserViewProps {
   readonly phase: ListingPhase
   /** 已注册路径集合（ws_path 全集——行级标记判据） */
   readonly registeredPaths: ReadonlySet<string>
-  /** 确认按钮文案（段一 =「下一步」；2.9 浏览改选 =「选择此文件夹」） */
+  /** 确认按钮文案（段一 =「下一步」； 浏览改选 =「选择此文件夹」） */
   readonly confirmLabel: string
   /** 底部提示文案 */
   readonly hint: string
@@ -133,7 +133,7 @@ function BreadcrumbBar({
   const crumbs = nav.cwd === null ? [] : crumbSegments(nav.cwd)
   return (
     <div className="dswf-fb-bar">
-      {/* D30：原生 title 退役——官方 Tooltip（禁用态锚定 = dswf-tipwrap 包裹 span） */}
+      {/* 原生 title 退役——官方 Tooltip（禁用态锚定 = dswf-tipwrap 包裹 span） */}
       <Tooltip label="上一级" portal>
         <span className="dswf-tipwrap">
           <Button
@@ -286,9 +286,9 @@ export function DirectoryBrowserView({
 export interface DirectoryBrowserProps {
   /** 目录数据源（缺省 = RPC 真身 forge:fs/listDir；注入 = 测试/桩面） */
   readonly source?: DirSource
-  /** 起始目录（缺省 = 用户主目录——source 缺省请求；2.9「浏览…」改选传当前值） */
+  /** 起始目录（缺省 = 用户主目录——source 缺省请求；「浏览…」改选传当前值） */
   readonly startDir?: string
-  /** 已注册路径集合（缺省 = 空集不标记；2.10 组装接 forge:projects/list ws_path 全集） */
+  /** 已注册路径集合（缺省 = 空集不标记； 组装接 forge:projects/list ws_path 全集） */
   readonly registeredPaths?: ReadonlySet<string>
   /** 确认按钮文案（缺省「下一步」——段一口径） */
   readonly confirmLabel?: string

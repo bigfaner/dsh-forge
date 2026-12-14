@@ -1,6 +1,6 @@
-// forge_dirs + forge_resolve_path 双 agent 只读查询工具（plugin-project 挂载缝——官方宿主
+// forge_dirs + forge_resolve_path 双 agent 只读查询工具（挂载缝——官方宿主
 // 目录事实查询面）：输出完全由注册表条目派生（@dsh-forge/lib-path ForgeDirs 基座声明 +
-// M2 dirKeys 声明表快照——resolveForgeDirs 单源解析），本文件只做官方 tools 缝注册 /
+//  dirKeys 声明表快照——resolveForgeDirs 单源解析），本文件只做官方 tools 缝注册 /
 // 受控面 typed 拒绝，工具内不存在第二份目录数据。
 // - forge_dirs：无参条目查询（dirKey 可选/缺省全量——逐条取条目 resolve 与 description；
 //   含第三方键经声明拉取缝现查合并）。
@@ -56,14 +56,14 @@ export type ForgePathsDeclareDiag = (payload: {
 
 /**
  * 双工具消费面构造（装配单点——index.ts 消费）：declarations() 逐调用取 dirKeys 声明表
- * 快照（M2 数据源——声明事件维护，宿主注入）并与本体声明合并；遗留 reflect 缺省源仅在
+ * 快照（数据源——声明事件维护，宿主注入）并与本体声明合并；遗留 reflect 缺省源仅在
  * 声明表缺席时使用。
  */
 export function createForgePathsToolFace(input: {
   readonly anchorsOf: ForgePathsToolFace['anchorsOf']
   /** reflect 现查取法（遗留缺省源——dirKeys 声明表注入后不再使用；缺省不传） */
   readonly reflectOf?: () => ReflectDeclarePullFace | undefined
-  /** dirKeys 声明表快照闭包（M2 数据源注入——任务 13 接线；注入即取代 reflect 枚举默认源） */
+  /** dirKeys 声明表快照闭包（数据源注入——任务 13 接线；注入即取代 reflect 枚举默认源） */
   readonly declarations?: () => readonly ForgeDirDeclaration[]
   readonly onDeclareDiag?: ForgePathsDeclareDiag
 }): ForgePathsToolFace {

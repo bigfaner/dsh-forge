@@ -1,4 +1,4 @@
-// DDL 快照锚锁（plugin-project 1.9 起 v1、v2 起修正面 schema）：锁「前缀参数 + 表名模板」——
+// DDL 快照锚锁（起 v1、v2 起修正面 schema）：锁「前缀参数 + 表名模板」——
 // 已发布迁移语句禁改（docs/conventions/db-migrations.md），快照防前缀抖动：
 // 异前缀必须逐字同模板、仅表名前缀替换。
 import { describe, expect, it } from 'vitest'

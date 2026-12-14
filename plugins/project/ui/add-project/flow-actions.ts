@@ -1,11 +1,11 @@
-// 添加项目流程动作装配（定位：业务——UF-3 组装 2.10 交互转移面：依赖注入纯函数，
+// 添加项目流程动作装配（定位：业务——组装  交互转移面：依赖注入纯函数，
 // renderToStaticMarkup 面测不了的状态转移在此单测——form-actions 同形制）。
 // 语义锚：取消 = 安全边界（Hard Rules）——requestClose/cancel 只在取消点窗口内产 finish
 // 通知，任何路径都不触达 register；确认执行一次性（beginExecute form 相位守卫——双发
 // 第二击、取消点误触、终态重入全部拦截）；register 同步抛经 Promise 归一异步落失败相位
-// （不炸流程壳）。fix-14：段一原生选取（官方 __DSH_DIRECTORY_PICKER__ 桥主路径）——
+// （不炸流程壳）。段一原生选取（官方 __DSH_DIRECTORY_PICKER__ 桥主路径）——
 // 在途态防双开对话框 + 取消零副作用 + canonical 对账（listDir 口径）+ 迟到结果守卫。
-// fix-16：入口直达编排收口动作面 open()——桥在场冷启（项目树「＋」/ hero CTA 经
+// 入口直达编排收口动作面 open()——桥在场冷启（项目树「＋」/ hero CTA 经
 // openAddProjectFlow 缝）直入 native-pick 在途（模态不出场），收场 reveal 通知开模态。
 import type {
   RegisterProjectInput,
@@ -51,10 +51,10 @@ export interface FlowActionsDeps {
   readonly getState: () => FlowState
   /** 流程收场通知（取消干净退出 / 失败关闭 / 成功自动关闭——宿主据此落模态） */
   readonly finish: () => void
-  /** 模态开面通知（fix-16 冷启直达收场：选中 → 表单相位开模态 / pick·对账失败 → 起源相位带
+  /** 模态开面通知（冷启直达收场：选中 → 表单相位开模态 / pick·对账失败 → 起源相位带
    * 错误面开；取消不开（干净退出零模态残留）。幂等——模态已开（按钮/repick 路径）时 no-op） */
   readonly reveal?: () => void
-  /** 原生选取源（fix-14：桥真身/测试桩；缺省 undefined = 桥缺席——动作面 no-op，View 回退浏览器） */
+  /** 原生选取源（桥真身/测试桩；缺省 undefined = 桥缺席——动作面 no-op，View 回退浏览器） */
   readonly nativePick?: NativePickSource
   /** 目录数据源（原生选取 canonical 对账——applyListing 同口径经 listDir 对账；回退浏览器自持数据） */
   readonly dirSource?: DirSource
@@ -65,7 +65,7 @@ export interface FlowActionsDeps {
 /** 流程动作集（AddProjectFlow 装配壳消费；View 回调同形） */
 export interface FlowActions {
   /**
-   * 流程打开（fix-16 直达编排——openAddProjectFlow 缝的收口路由）：桥在场 = 复位后直入
+   * 流程打开（直达编排——openAddProjectFlow 缝的收口路由）：桥在场 = 复位后直入
    * native-pick 在途（模态不出场；选中/失败收场 reveal 通知开模态，取消不开）；桥缺席 =
    * 现行形态（reveal 即开模态、browser 相位内嵌浏览器起步）。入口层在途守卫：native-pick
    * 相位再点 no-op（pick 在途防重入——OS 对话框应用级模态下的防御面）。
@@ -74,7 +74,7 @@ export interface FlowActions {
   /** 段一确认（初始/重选同径）→ 表单态 */
   pick(selection: BrowserSelection): void
   /**
-   * 段一原生选取（fix-14 桥在场主路径）：browser/repick → native-pick 在途 → 系统 OS
+   * 段一原生选取（桥在场主路径）：browser/repick → native-pick 在途 → 系统 OS
    * 目录对话框；选中经 dirSource canonical 对账 → form；取消回落起源相位零副作用；
    * pick/对账失败回落 + 错误文案；双击第二击/迟到结果（相位已离场）全部拦截。
    */
@@ -90,9 +90,9 @@ export interface FlowActions {
 }
 
 export function flowActions(deps: FlowActionsDeps): FlowActions {
-  // 段一原生选取在途体（fix-14 收场语义，open/nativePick 两径共享）：选中经 canonical 对账
+  // 段一原生选取在途体（收场语义，open/nativePick 两径共享）：选中经 canonical 对账
   // 落 form；取消回落起源零副作用；pick/对账失败回落 + 错误文案；迟到结果相位守卫丢弃。
-  // fix-16 直达收场 reveal：冷启直达（模态未开）选中/失败开模态，取消不开——按钮/repick
+  // 直达收场 reveal：冷启直达（模态未开）选中/失败开模态，取消不开——按钮/repick
   // 路径模态已开，reveal 幂等 no-op。
   const runNativePick = (): void => {
     const picker = deps.nativePick
@@ -126,7 +126,7 @@ export function flowActions(deps: FlowActionsDeps): FlowActions {
   }
   return {
     open: () => {
-      // 入口层在途守卫（fix-16）：pick 在途时入口再点 no-op——不复位态机不复跑 pick（防双开
+      // 入口层在途守卫：pick 在途时入口再点 no-op——不复位态机不复跑 pick（防双开
       // 系统对话框；OS 对话框应用级模态下入口交互自然被阻，本守卫为防御面）
       if (deps.getState().phase === 'native-pick') return
       const fresh = initialFlowState()

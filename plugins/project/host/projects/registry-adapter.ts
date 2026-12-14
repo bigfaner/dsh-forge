@@ -1,4 +1,4 @@
-// registry-adapter——官方 workspaceRegistry 注入缝（plugin-project 1.10，code-design §2）：
+// registry-adapter——官方 workspaceRegistry 注入缝（code-design §2）：
 // 注册域三方一致性链条（register / reconcile / queries）统一消费本窄端口 ProjectRegistryPort；
 // 官方 Workspace/WorkspaceRegistry 按官方类型 Pick 投影消费（type-only import
 // @deepseek-ai/dsh-workspace——AGENTS 官方服务取法裁决：零结构同型本地镜像）。

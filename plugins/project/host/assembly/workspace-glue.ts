@@ -57,7 +57,7 @@ export function attachWorkspaceFollowers(
       deps.diagEmit?.(payload)
     }
   const followRegistry = () => createRegistryAdapter(deps.registryOf())
-  // Goal 4 级联真删（bug 702f9f11）：worktree 成员 workspace 删除 → git worktree remove
+  //  级联真删：worktree 成员 workspace 删除 → git worktree remove
   // （非 force；执行面 = worktree-ops.deleteWorktree，结构化 argv、显式 cwd、超时，禁 shell）。
   const disposeWorkspaceFollow =
     deps.domainDb !== undefined
@@ -72,7 +72,7 @@ export function attachWorkspaceFollowers(
               onDiag: onDiag('project-workspace-follow'),
               onRemoved: (projectRoot) => invalidateResolveCaches(projectRoot),
             }),
-            // bug 7cffdf64 识别真源：worktree 路径反查面——porcelain 现查（lib-path 单源）。
+            //  识别真源：worktree 路径反查面——porcelain 现查（lib-path 单源）。
             worktreePathResolver: createWorktreePathResolver(),
             // 守卫②「非空闲」口径现证缝（主会话裁决 2026-12-05）：官方 sessionPersistence
             // 读句柄惰性取法（逐消费点现查）；读面缺席/失败 → 保守视为非空闲跳过删除。
@@ -95,7 +95,7 @@ export function attachWorkspaceFollowers(
 }
 
 /**
- * Goal 4 级联删除执行面工厂（bug 702f9f11）。Git 动词唯一 = worktree-ops.deleteWorktree
+ *  级联删除执行面工厂。Git 动词唯一 = worktree-ops.deleteWorktree
  * 投影（非 force，确认回调恒通过——删除决策归域事件跟随）；onRemoved = worktrees 域
  * 清单/解析缓存唯一失效出口。
  */
@@ -157,7 +157,7 @@ function createSessionIdleProbe(
 }
 
 /**
- * worktree 路径反查面工厂（bug 7cffdf64 识别真源——porcelain 现查归 lib-path 单源）：
+ * worktree 路径反查面工厂（识别真源——porcelain 现查归 lib-path 单源）：
  * 快照路径在清单内 → kind=worktree（projectRoot=主检出根=首条目）；路径即主检出 →
  * kind=main；探针失败/空清单/不在清单 = undefined（fail-soft，由跟随侧 warn 留痕）。
  */

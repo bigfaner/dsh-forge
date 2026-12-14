@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom -- 官方 Modal 门户面（createPortal(document.body)）需 document 在场
-// directoryFlow 缝·注册时序 createRoot 单测（spec sidebar-official-workspace-browser Goal 2 /
+// directoryFlow 缝·注册时序 createRoot 单测（spec -browser  /
 // B5 单测半，test-strategy §2a；夹具 = use-forge-projects-mount-race 模板 + observable fake）：
 // 三段时序——① onPicked 调用时 projects.register 尚未调用（官方先建 forge 前零产品注册）；
 // ② 官方快照 phase==='ready' 且 items 含 canonical path 前 register 恒零（ready 但 canonical
@@ -240,8 +240,8 @@ describe('DirectoryFlowSeam 注册时序（onPicked → 快照 ready 且 canonic
   })
 })
 
-// ── Goal 2：open 上升沿直达系统对话框（remoteAccess 门控 + 通道优先级） ──
-// （spec sidebar-official-followups：授权形态 pick 在途 Modal 未挂载；通道优先级 = preload
+// ── ：open 上升沿直达系统对话框（remoteAccess 门控 + 通道优先级） ──
+// （spec ：授权形态 pick 在途 Modal 未挂载；通道优先级 = preload
 // 桥 → ctx.uiWorkspace.pickDirectory → 均不可用回 Modal 浏览径；未授权/服务缺席 = browse
 // 形态 Modal 挂载、不调 pick；取消 ≡ onCancel 零写入）
 

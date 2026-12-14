@@ -1,8 +1,8 @@
-// 归属键真源解析（bug b5707fe4 派生链，注册真源单源化后 = 插件自有库）：本解析器：
+// 归属键真源解析（派生链，注册真源单源化后 = 插件自有库）：本解析器：
 // ① 本库行直读（注册产物，零额外 IO）；
 // ② registry 官方锚——registry.get(projectId).path（projectId 即 workspaceId 形态；
 //    官方 d.ts 直读核销：Workspace 消费面仅 id/path/title/setTitle，无元数据通道）；
-// → projectKeyOf(wsPath) 本地派生（lib-path 单源，register.ts:113 同函数）→ 派生键惰性回写
+// → projectKeyOf(wsPath) 本地派生（lib-path 单源，register.ts 同函数）→ 派生键惰性回写
 //   归属行（attachExisting 同语义——insertProjectWithMain 同事务双行；同路径已有他 id main
 //   行即键空间自然合流零新行）。
 // 各锚 try/catch fail-soft——派生失败返回 null，I5 拒写语义不变。
@@ -81,7 +81,7 @@ export function createProjectKeyResolver(
     if (typeof own === 'string' && own !== '') return own
     const anchor = await resolveWsPath(deps, projectId)
     if (anchor === null) return null
-    // 键先规范化再派生（bug 3467e146——与 resolveProjectKey 消费点同口径，写行/返回同键）
+    // 键先规范化再派生（与 resolveProjectKey 消费点同口径，写行/返回同键）
     const key = projectKeyOf(canonicalizePath(anchor.wsPath))
     // 同路径已有他 id main 行 → 键空间自然合流（同函数同值），零新行
     const converged = workspaces.getKeyByMainPath(anchor.wsPath)

@@ -1,4 +1,4 @@
-// fix-3 B 面（bug 897ad81a）RED 锚：主 home legacy project.db（schema_meta domain='' v1 +
+// B 面RED 锚：主 home legacy project.db（schema_meta domain='' v1 +
 // 旧指纹）开库退兜底 → forgeProjectsController 不注册。修口断言面：legacy 窗口库识别 →
 // 只读归档（.legacy-<ts>，不删不改）→ 新库重建开库成功（本域版本线 1 在座）。
 import {
@@ -103,7 +103,7 @@ describe('openProjectsDomainDb legacy 归档重建缝（bug 897ad81a）', () => 
     const domain = openProjectsDomainDb(home, undefined, (line) =>
       diagLines.push(line),
     )
-    // 新库重建：本域版本线 2 在座（ migrations 已应用）
+    // 新库重建：本域版本线 2 在座（migrations 已应用）
     const v = domain.db
       .prepare<
         [string],

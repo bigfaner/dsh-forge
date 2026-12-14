@@ -164,7 +164,7 @@ describe('host/dirs 出口（本地实现切面）', () => {
 
 describe('installProjectPromptSections（官方 systemPrompt.section 正门装配）', () => {
   /** systemPrompt + 事件总线最小桩（捕获注册面与 waterfall 监听；reflect 只承载 dirKeys
-   *  声明拉取——M2 起五缝端口经 portsOf 闭包注入，零反射） */
+   *  声明拉取——起五缝端口经 portsOf 闭包注入，零反射） */
   function stubCtx(): {
     ctx: PromptCtxFace
     sections: ForgePromptSection[]

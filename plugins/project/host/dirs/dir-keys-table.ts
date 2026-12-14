@@ -1,6 +1,6 @@
-// dirKeys 声明表（M2 §5.1/§5.3——project 消费侧数据源）：键 = 声明方插件名（declarer），
+// dirKeys 声明表（§5.1/§5.3——project 消费侧数据源）：键 = 声明方插件名（declarer），
 // 同方重复声明覆盖旧行（幂等），撤回删行；snapshot() 提供合并视图快照（按声明序逐行
-// 原样收集——同名键不去重不吞，撞名由解析期注册表报错点名两方，bug 32532117 语义保留）。
+// 原样收集——同名键不去重不吞，撞名由解析期注册表报错点名两方 语义保留）。
 // 事件接线归任务 13（dir-keys-declared/-withdrawn 监听回调调 declare/withdraw）；本任务
 // 只让数据源可注入：构造时可注入默认声明源闭包（默认仍接现有 collectDeclaredDirKeys
 // 反射枚举结果以保持行为）——首条声明/撤回事件落地即接管，枚举默认源不再参与。
@@ -18,7 +18,7 @@ export type DirKeysTableEntryLoose = {
 /** 条目集形状（键 = 目录键，值 = 条目——DirKeysDeclaredPayload.entries 同形） */
 export type DirKeysTableEntries = Record<string, DirKeysTableEntryLoose>
 
-/** dirKeys 声明表（键 = 声明方插件名——M2 §5.1 表结构） */
+/** dirKeys 声明表（键 = 声明方插件名——§5.1 表结构） */
 export interface DirKeysTable {
   /** 声明落行（declared 事件回调消费）：同 declarer 覆盖旧行（幂等） */
   declare(declarer: string, entries: DirKeysTableEntries): void
@@ -29,8 +29,8 @@ export interface DirKeysTable {
 }
 
 /**
- * 构造声明表。deps.declarations = 默认声明源闭包（本任务默认接现有反射枚举结果——
- * collectDeclaredDirKeys 产物；任务 13 接线声明事件后该默认源退役）。
+ * 构造声明表。deps.declarations = 默认声明源闭包（默认接现有反射枚举结果——
+ * collectDeclaredDirKeys 产物；声明事件接线后该默认源退役）。
  */
 export function createDirKeysTable(deps?: {
   readonly declarations?: () => readonly ForgeDirDeclaration[]

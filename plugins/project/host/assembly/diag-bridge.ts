@@ -60,7 +60,7 @@ export function createAssemblyBootstrap(
             payload,
           )
       : undefined
-  // bug 5a9568c8：清单缓存诊断发射面——emit 缺席 = undefined（debug 零发射，info 退 warn）
+  // 清单缓存诊断发射面——emit 缺席 = undefined（debug 零发射，info 退 warn）
   const worktreeCacheDiagOf = (
     level: 'debug' | 'info',
   ): ((message: string) => void) | undefined =>

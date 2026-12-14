@@ -1,7 +1,7 @@
-// 浏览器动作装配（定位：业务——UF-3 段一交互逻辑面：依赖注入纯函数，renderToStaticMarkup
+// 浏览器动作装配（定位：业务——段一交互逻辑面：依赖注入纯函数，renderToStaticMarkup
 // 面测不了的转移语义在此单测——sidebar-actions 同形制）。
 // 语义锚：导航即时落位 + 选中清零；成功按 host canonical path 对账；失败拦截（导航态保持
-// 失败目标 = 重试口径，错误条由相位承载——不出浏览器态 AC4）；竞态守卫仅最新请求落位。
+// 失败目标 = 重试口径，错误条由相位承载——不出浏览器态）；竞态守卫仅最新请求落位。
 import {
   applyListing,
   navigateTo,
@@ -50,7 +50,7 @@ export function browserActions(deps: BrowserActionsDeps): BrowserActions {
       if (current !== seq) return // 迟到响应丢弃
       if (outcome.phase === 'ready')
         deps.setNav((prev) => applyListing(prev, outcome.listing))
-      // 失败：导航态保持失败目标（retry 口径）——错误条由相位承载，不出浏览器态（AC4）
+      // 失败：导航态保持失败目标（retry 口径）——错误条由相位承载，不出浏览器态
       deps.setPhase(outcome)
     })
   }

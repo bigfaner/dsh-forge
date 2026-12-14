@@ -15,7 +15,7 @@
 // 数据通道：组件族缺省真身自洽（overviewRpcClientFactory 本地 forgeBugs 读缝 +
 // Typert 回落；锚自解析 = anchorProjectResolver 模块单例——桥缺席宿主水化门）。
 // 逐面 try/catch fail-soft（单面异常只降本面，console.warn 留痕不炸装配）。
-// 服务面取法（M11 官方服务取法改造——镜像退役）：官方类型 type-only import，零本地镜像。
+// 服务面取法：官方类型 type-only import，零本地镜像。
 import {
   Fragment,
   createElement,
@@ -72,7 +72,7 @@ export interface OverviewDockFaceDiagnostics {
   readonly registered: string[]
 }
 
-/** 官方 effect 工厂的无资源缺省撤销器（Disposable —— () => void） */
+/** 官方 effect 工厂的无资源缺省撤销器（Disposable ——() => void） */
 const noopDisposer = (): void => undefined
 
 /** sidebarRightTabs 注册面消费切片（官方 SidebarRightTabRegistry 同型——register/subscribe 两法，Definition 单源官方类型） */
@@ -99,11 +99,11 @@ function faceGuard(
 }
 
 /**
- * 桥登记段（face 级共享桥，M3 服务键形态）：装配期经 lib-ui provideWorkbenchBridge
+ * 桥登记段（face 级共享桥， 服务键形态）：装配期经 lib-ui provideWorkbenchBridge
  * 带身份判别登记（现查命中存活实例 = 复用不重登；否则创建并在 forgeWorkbench 键下
  * 登记——撤销归 ctx.effect 级联）。provide 缝缺席（窄 ctx 宿主/SSR 面）= 本地桥诚实
  * 降级 + warn；复用形态（桥属他实例）= 直接用 ForgeOverviewSectionHost。
- * provide 语义（bug 61051a4f）：官方 provide 内读 this.ctx——以 reflect 接收者调用。
+ * provide 语义：官方 provide 内读 this.ctx——以 reflect 接收者调用。
  */
 function seatingWorkbenchBridge(ctx: Context): {
   readonly bridge: ForgeWorkbenchBridge
@@ -130,7 +130,7 @@ function seatingWorkbenchBridge(ctx: Context): {
       )
       return { bridge: createWorkbenchBridge(), selfProvided: true }
     }
-    // 桥登记诊断缝（bug e1cb1993——复用分支命中留 warn 取证锚，发射面经本面注入）
+    // 桥登记诊断缝（复用分支命中留 warn 取证锚，发射面经本面注入）
     const bridgeDiag: WorkbenchDiag = ({ message }): void => {
       console.warn(`[dsh-forge/project] ${message}`)
     }
@@ -170,7 +170,7 @@ function registerOverviewTabType(
   }
   const registerTab = tabs.register
   let disposeType: (() => void) | undefined
-  // 重入守卫（bug e32b0e9d）：官方 register 的 effect 体同步 refresh() 回调本监听器，
+  // 重入守卫：官方 register 的 effect 体同步 refresh() 回调本监听器，
   // 通知发生在 register 返回、disposeType 赋值之前——进行中即跳过，落座只记一次。
   let registering = false
   let deferredCount = 0
@@ -302,7 +302,7 @@ function overviewBodyHostOf(
  * 第二段：keyed body priority 0（拥有者席位）+ 子槽声明表（knowledge-dir / AC 进度
  * 宿主单点声明——ForgeOverviewSectionHost renderSlot 消费 roster）。同 key 同 priority
  * 撞车由官方 slots 抛错（越权哨兵），face 记挫不外溢炸装配。selfAnchor 服务缝
- * （bug 84acf85c）：声明缝 cb 内现查官方 sessions/workspaces 服务（缺席 = warn 留痕）。
+ * ：声明缝 cb 内现查官方 sessions/workspaces 服务（缺席 = warn 留痕）。
  */
 function registerOverviewBody(
   ctx: Context,
@@ -336,7 +336,7 @@ function registerOverviewBody(
       )
     }
     const inject = (): ForgeOverviewTabProps => {
-      // Bug 行「添加到会话」快速路径（composer-bug-reference 1.4）：uiWorkspace 不在
+      // Bug 行「添加到会话」快速路径（composer-bug-reference）：uiWorkspace 不在
       // inject 边——ctx.get 只读现查；sessions 缺席 = 按钮不呈现，快照落缓存缝缺席 =
       // 不落（bugSourceCacheOf 现查）。
       const uiWorkspace = ctx.get('uiWorkspace')
@@ -402,7 +402,7 @@ function registerOverviewBody(
  * 概览 dock tab 族注册（裁决 1——project 恒 priority 0 拥有并渲染概览主体）：页型类型
  * 定义 + keyed body 两段，逐面 fail-soft。类型撞车（task-loop 单装先注册）= 记挫 +
  * 撞车同表失效订阅补判落座；body 撞车（同 key 同 priority）不吞——越权哨兵直抛外溢。
- * 注册顺序（bug 61051a4f）：桥登记先于页型注册且整段 try/catch，不留半注册状态。
+ * 注册顺序：桥登记先于页型注册且整段 try/catch，不留半注册状态。
  */
 export function registerOverviewDockFace(
   ctx: Context,

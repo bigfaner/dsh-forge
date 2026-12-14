@@ -1,4 +1,4 @@
-// host/assembly · 五缝 provider 表装配单点（plugin-project 1.17 五缝合拢——proposal §三下沉面 +
+// host/assembly · 五缝 provider 表装配单点（五缝合拢——proposal §三下沉面 +
 // code-design §6「服务装配层重订：service = seam，一 service 多 provider」）。
 // 五缝：forge.projects / forge.worktrees / forge.projectResolution / forge.bugs / forge.dirFacts。
 // 装配语义（设计正本 §6，此处为唯一实现面）：
@@ -7,7 +7,7 @@
 //     bugs 拒 ErrUnavailable / dirFacts 仅内置键集）；
 //   · 覆写 provider：宿主/组合器注入（deps.overrides）——注入在场即覆写、劣形退常驻再退兜底；
 //   · 择优在装配期一次完成，运行期不切换。
-// 消费面（M2 plugin-interaction-contract 起零反射）：resolveProjectSeamProviders(deps) 产出
+// 消费面（plugin-interaction-contract 起零反射）：resolveProjectSeamProviders(deps) 产出
 //   portsOf() 闭包——host/index.ts 挂 forge/project-ports-query 查询监听每次现答，包内消费方
 //   直接经 portsOf() 取端口（跨插件 provide/inject 注入面已退役）。
 import type { DiagLevel } from '@dsh-forge/lib-diag'
@@ -23,7 +23,7 @@ import type { WorktreeSealResult } from '@dsh-forge/lib-api/dto/worktree'
 import { createDefaultExtensionPoints } from '../worktrees/extension-points.js'
 import { WORKTREE_DIR_RELATIVE } from '../worktrees/service.js'
 
-/** 五缝服务键单源（M2 起常量正本在 lib/api/plugin-contracts——契约测试对账锚；本面再导出
+/** 五缝服务键单源（起常量正本在 lib/api/plugin-contracts——契约测试对账锚；本面再导出
  *  供包内装配与测试同锚引用，禁字面量散落） */
 export { PROJECT_SEAM_KEYS } from '@dsh-forge/lib-api/plugin-contracts'
 
@@ -83,7 +83,7 @@ export function stubProjectsService(onDiag?: SeamDiag): ProjectsServicePort {
     getProject: async () => null,
     updateProject: unavailable,
     reconcileAtStartup: async () => ({ repaired: [], orphans: [] }),
-    // 善后链委托动词（sidebar-official fix-2）——兜底面零库，解析恒 null / 删行恒 false
+    // 善后链委托动词——兜底面零库，解析恒 null / 删行恒 false
     // （幂等收敛语义，与 B13 同族）
     findProjectIdByWorkspace: async () => null,
     deleteProject: async () => false,

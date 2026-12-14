@@ -8,7 +8,7 @@
 //   ② dirKeys.* 声明拉取缝（形状校验 fail-soft 单源 = lib/path dirKeyEntryShapeError：
 //      malformed/forge.* 保留名跳过并 warn——诊断经装配期注入的 DirKeysPullDiagFace，不直落
 //      console，AGENTS §7；同名键不去重不吞——两条声明原样收集，解析期注册表撞名报错点名
-//      两方，bug 32532117）；
+//      两方）；
 //   ③ 工作区分区派生（workspacePartitionsOf——.forge 初始化与审计的分区/允许集由键表
 //      派生，无独立目录清单常量；解析失败 warn 降级内置声明集）。
 // workspace/docs 相对派生 helpers 自 lib/path dir-segments 再导出（本域消费单入口）。
@@ -89,7 +89,7 @@ export { dirKeyEntryShapeError }
  * 枚举 reflect.props 中 `dirKeys.` 前缀约定名，逐名现取条目对象（键 = 目录键），
  * 逐条形状校验（lib/path dirKeyEntryShapeError 单源——malformed/forge.* 保留名跳过不抛，
  * warn 留痕）；同名键不吞不去重——两条声明各自原样收集，撞名由解析期注册表报错点名
- * 两个声明方（bug 32532117——不取先到者）。reflect 缺席 / 读取抛 / 约定名无值 = 该名
+ * 两个声明方（不取先到者）。reflect 缺席 / 读取抛 / 约定名无值 = 该名
  * 零贡献零抛——降级径经 onDiag warn 留痕。
  */
 export function collectDeclaredDirKeys(

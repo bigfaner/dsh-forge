@@ -1,4 +1,4 @@
-// 1.7 扩展点注入装配（插件侧）：注入缝解析（config 覆写 → ctx 注入服务 → 默认独立模式）
+//  扩展点注入装配（插件侧）：注入缝解析（config 覆写 → ctx 注入服务 → 默认独立模式）
 // + git 缺席 fail-soft 零注入。真机 git 链取证见文件尾「真机在场性」节（checkGitPresence
 // 默认 runner 打真 PATH——CI/本机无 git 时该节自动跳过语义见用例内 guard）。
 import { join } from 'node:path'

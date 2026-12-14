@@ -1,4 +1,4 @@
-// Bug 台账右栏预览件（定位：业务视图——composer-bug-reference 1.3）：消息中 bug chip
+// Bug 台账右栏预览件（定位：业务视图——composer-bug-reference）：消息中 bug chip
 // 点击 → source.openReference 官方路由 → 本件作为 `sidebar.right.pane.tab` keyed
 // 'dswf-bug' 占用者呈现（multiple + 地址去重——同 dswf-doc 资源型先例，ui/official-seams.ts
 // 同源登记面）。数据 = bugs.list 现查（openReference 时点非 pick 时点——预览恒见最新台账）；
@@ -175,7 +175,7 @@ function BugPreviewBody({
     const seq = ++seqRef.current
     setLoad({ phase: 'loading' })
     let alive = true
-    // 传输构造 throw-safe（fix-13——官方 web 无 preload 桥：构造即抛，effect 同步抛 =
+    // 传输构造 throw-safe（官方 web 无 preload 桥：构造即抛，effect 同步抛 =
     // 渲染树崩溃；降 error 相位 = 台账暂不可用占位，不炸宿主渲染树）。
     let client: ReturnType<RpcClientFactory>
     try {

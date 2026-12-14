@@ -1,4 +1,4 @@
-// worktree 切换闸状态单测（bug 267dcac1）：begin 置位 + 订阅通知；settle 幂等解除；
+// worktree 切换闸状态单测：begin 置位 + 订阅通知；settle 幂等解除；
 // 并发 begin 计数语义（后一次切换未敛棋前不清闸）；超时自动解除（fail-open 不永锁 composer）。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {

@@ -1,5 +1,4 @@
-// directoryFlow 缝·注册时序纯逻辑（定位：装配——spec sidebar-official-workspace-browser
-// Goal 2 / architect §2.2）：官方先建 forge（createWorkspace({ path })）、产品后挂
+// directoryFlow 缝·注册时序纯逻辑（定位：装配——architect §2.2）：官方先建 forge（createWorkspace({ path })）、产品后挂
 // （projects.register 归并挂接）——onPicked 回呼后经官方 workspaces 快照 observable
 // subscribe 等待（不轮询），判据 phase==='ready' 且 items 含 canonical path 才执行注册。
 // 等待期无超时（spec OQ-2 裁决：随官方快照——官方错误路径自处理）；关闭 Modal（owner
@@ -40,7 +39,7 @@ export interface AttachDeps {
     readonly projects: Pick<ForgeRpcClient['projects'], 'register'>
   }
   /**
-   * host canonical 化通道（bug 9d2905a4——官方 createWorkspace 经 fs.realpath canonical 化，
+   * host canonical 化通道（官方 createWorkspace 经 fs.realpath canonical 化，
    * 输入拼写 junction/subst/大小写不同则原样比对永不满足）：生产 = forgeFs.canonicalize
    * （lib-path canonicalizePath 单源）；测试注入 fake 投影。
    */
@@ -51,7 +50,7 @@ export interface AttachDeps {
 export interface AttachGuard {
   readonly abandoned?: () => boolean
   /**
-   * 下降沿退订缝（bug ef048e81）：等待期 attach 注册放弃回调——持有方在 open 下降沿
+   * 下降沿退订缝：等待期 attach 注册放弃回调——持有方在 open 下降沿
    * 置 abandoned 的同一时点同步调用之，退订即时发生，不推迟到下一次快照事件。
    */
   readonly onAbandon?: (abandon: () => void) => void
@@ -72,7 +71,7 @@ export async function attachAfterOfficialLand(
 ): Promise<RegisterResult | null> {
   const source = deps.workspacesSource()
   if (source === undefined) return null
-  // canonical 化单点前置（bug 9d2905a4）：仅依赖输入，不随快照逐读——host canonical 通道
+  // canonical 化单点前置：仅依赖输入，不随快照逐读——host canonical 通道
   // 对账一次；官方 createWorkspace 落 canonical path（realpath），判据 = canonical 已在 items。
   const canonical = await deps.canonicalize(input.workspaceDir)
   // 落地判据（architect §2.2）：官方快照 ready 且 canonical path 已在 items。
@@ -96,7 +95,7 @@ export async function attachAfterOfficialLand(
       settled = true
       unsubscribe()
     }
-    // 放弃下降沿即结算（bug ef048e81）：退订即时，promise 以 null 收口（迟到的快照事件零注册）。
+    // 放弃下降沿即结算：退订即时，promise 以 null 收口（迟到的快照事件零注册）。
     const abandon = (): void => {
       cleanup()
       resolve(null)

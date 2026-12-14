@@ -1,7 +1,7 @@
-// WorkspacesRepo——project↔workspace 关系表行级读写门（plugin-project 1.9）。裸 SQL 白名单位；
+// WorkspacesRepo——project↔workspace 关系表行级读写门。裸 SQL 白名单位；
 // R4 先行 DAO（insertProjectWithMain 同事务双行）与归属键谓词 DAO（findByWsPath /
 // getKeyByMainPath）单点——调用方零裸 SQL。
-// 归属正源口径（knowledge-worktree-multi-checkout，推翻早前审计 M7「不补写」结论）：
+// 归属正源口径（knowledge-worktree-multi-checkout，推翻早前审计 「不补写」结论）：
 // 本关系表是 worktree 身份归属的正源，worktree 成员行由三条径写入——创建落行
 // （worktrees/service.ts 创建链）、回收且目录已删时删行、启动对账补存量
 // （projects/reconcile.ts 按各项目 `git worktree list` 清单补缺席行，幂等）。
@@ -142,7 +142,7 @@ export class WorkspacesRepo {
     return r ? toRow(r) : undefined
   }
 
-  /** 身份别名 DAO 单点（bug a99a7293 读面）：workspace_id（官方语境 projectId 形态）→ main 行。 */
+  /** 身份别名 DAO 单点（读面）：workspace_id（官方语境 projectId 形态）→ main 行。 */
   getMainByWorkspaceId(workspaceId: string): WorkspaceRow | undefined {
     const r = this.#db
       .prepare<

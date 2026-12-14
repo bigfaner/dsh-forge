@@ -1,9 +1,9 @@
-// flow-actions 单测 —— UF-3 组装动作面（2.10 AC1/AC2 + fix-14 段一原生选取 + fix-16 入口
+// flow-actions 单测 ——组装动作面（+ 段一原生选取 + 入口
 // 直达的行为级自证）：取消点干净退出（Hard Rules：任何取消路径 register 调用数 = 0——
 // 逐相位走查）、确认执行一次性（双发第二击拦截）、执行中关闭意图 no-op、失败归一落位、
 // 原生选取（官方 __DSH_DIRECTORY_PICKER__ 桥主路径）：选中 canonical 对账落 form /
 // 取消回落起源零副作用 / 双击第二击拦截 / 迟到结果丢弃 / pick·对账失败错误面；
-// 打开直达（fix-16）：桥在场 open 直入 native-pick（模态不出场 reveal 零通知）+ 选中
+// 打开直达：桥在场 open 直入 native-pick（模态不出场 reveal 零通知）+ 选中
 // reveal 开表单相位模态 + 取消干净退出 + 在途重入守卫 + 桥缺席现行形态零变化。
 // setState 同形内存替身直落转移语义（form-actions.test 同形制）；register = 计数桩。
 import { describe, expect, it } from 'vitest'
@@ -85,7 +85,7 @@ function harness(
   readonly state: FlowState
   readonly actions: FlowActions
   readonly finished: number
-  /** 模态开面通知计数（fix-16 直达收场观测：选中/失败开模态、取消不开） */
+  /** 模态开面通知计数（直达收场观测：选中/失败开模态、取消不开） */
   readonly reveals: number
   readonly stub: RegisterStub
   /** 流程态直写（迟到守卫模拟：流程收场/重开复位） */

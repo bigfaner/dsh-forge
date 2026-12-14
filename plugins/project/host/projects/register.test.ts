@@ -1,4 +1,4 @@
-// register 五步补偿链测试（plugin-project 1.10，TDD 锚②）——:memory: 真 repo + fake registry
+// register 五步补偿链测试（TDD 锚②）——:memory: 真 repo + fake registry
 // 构造注入（S3 单测态）：R4 单事务双行 / R1 撞键判据（错误码级指 project_workspaces）/
 // 补偿边界（挂接/既有实体永不补偿）/ 碰撞复检零副作用 / 幂等归并与悬空自愈。
 import { describe, expect, it } from 'vitest'

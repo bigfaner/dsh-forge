@@ -1,8 +1,8 @@
-// register 幂等归并集成测试（sidebar-official Goal 2 / B5 集成半，test-strategy §1 G2 行）：
+// register 幂等归并集成测试（/ B5 集成半，test-strategy §1 G2 行）：
 // 组合根在测试进程内组装真实模块——真 mem 域库（openDomainDb :memory:）+ 真
 // createRegistryAdapter 适配 + 真 ProjectsRegisterService 五步链，官方 registry 面以
 // 接口级 fake 注入（集成层合法，替身只落测试树）。fake face 承载官方 createCanonical
-// 幂等语义（@dsh-forge dsh-workspace lib/index.js:647-648：同 canonical path 返回既有实体
+// 幂等语义（@dsh-forge dsh-workspace lib/index.js：同 canonical path 返回既有实体
 // ——pin-04 S4 语义桩同规格），断言：对已注册路径再添加 → 官方 registry 幂等不新建、
 // projects 行按 ws_path 归并（同 projectId/workspaceId 稳定、零重复行）。
 import { describe, expect, it, vi } from 'vitest'

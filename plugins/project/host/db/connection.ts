@@ -1,4 +1,4 @@
-// host/db/connection.ts——project.db 域装配（plugin-project 1.9，code-design §1）：
+// host/db/connection.ts——project.db 域装配（code-design §1）：
 // 基于 lib/db openDatabase（WAL / busy_timeout / foreign_keys 三参数逐连接，I4 断言不达即抛错拒开）；
 // 前缀参数化（恒 'project'——单装同前缀，DDL/快照测试单套消灭两形态分叉）+
 // 归属键谓词 DAO 单点注入（三 repositories 在此装配，调用方零裸 SQL）。
@@ -52,7 +52,7 @@ export function openDomainDb(home: string, opts: DomainDbOpts): DomainDb {
     migrations: makeProjectMigrations(opts.prefix),
     schemaVersion: PROJECT_DB_SCHEMA_VERSION,
     // 分域版本线锚（R3-dba）：版本门只判读 project 域版本线——共库形态下异域先行迁移
-    // 抬升的版本行不触发拒开（bug ad14e904 共库接管前置；单装形态语义不变）。
+    // 抬升的版本行不触发拒开（共库接管前置；单装形态语义不变）。
     domain: PROJECT_DB_SCHEMA_DOMAIN,
   })
   const tables = projectTableNames(opts.prefix)
@@ -68,7 +68,7 @@ export function openDomainDb(home: string, opts: DomainDbOpts): DomainDb {
 }
 
 /**
- * legacy 窗口库签名判定（bug 897ad81a）：库文件在座 + 本域表（`${prefix}_projects`）在座
+ * legacy 窗口库签名判定：库文件在座 + 本域表（`${prefix}_projects`）在座
  * + schema_meta 本域版本线判 0（无 domain 列的旧形状 / domain='' 旧世代行——指纹不可认领）
  * = 旧世代窗口库。现役库（本域版本行在座）恒 false——其开库失败（tampered/版本超前）属
  * 真异常，不得归档吞掉。

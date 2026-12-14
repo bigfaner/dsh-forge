@@ -1,6 +1,6 @@
-// DirectoryBrowser 单测 —— UF-3 段一（AC1 面包屑/行结构 / AC2 已注册标记 / AC3 选中唯一 +
-// 未选中禁用 / AC4 错误条不出浏览器态 / AC5 官方件在场）。renderToStaticMarkup 纯渲染面
-// （同 2.6/2.7 组件测法）；导航/选中转移的语义面在 browser-model.test、数据源在 dir-source.test。
+// DirectoryBrowser 单测 ——段一（面包屑/行结构 /  已注册标记 /  选中唯一 +
+// 未选中禁用 /  错误条不出浏览器态 /  官方件在场）。renderToStaticMarkup 纯渲染面
+// （同 / 组件测法）；导航/选中转移的语义面在 browser-model.test、数据源在 dir-source.test。
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { DirListing } from '@dsh-forge/lib-api/dto/fs'
@@ -79,7 +79,7 @@ describe('选中与确认（AC3：单击选中唯一 / 未选中「下一步」�
     const markup = view()
     expect(markup).not.toContain('aria-selected="true"')
     expect(markup).toContain('disabled=""')
-    expect(markup).not.toContain('title=') // D30：「先在列表中选中一个文件夹」确认态说明归官方 Tooltip label（结构 pin tests/structure/d30）
+    expect(markup).not.toContain('title=') // 「先在列表中选中一个文件夹」确认态说明归官方 Tooltip label（结构 pin tests/structure/d30）
   })
 
   it('选中：恰一行 aria-selected=true + data-selected（唯一）；「下一步」解禁', () => {
@@ -88,7 +88,7 @@ describe('选中与确认（AC3：单击选中唯一 / 未选中「下一步」�
     })
     expect(markup.match(/aria-selected="true"/g)?.length).toBe(1)
     expect(markup).toContain('data-selected')
-    expect(markup).not.toContain('title=') // D30：crumb 路径（nav.cwd）悬停归官方 Tooltip label（原生 title 退役）
+    expect(markup).not.toContain('title=') // crumb 路径（nav.cwd）悬停归官方 Tooltip label（原生 title 退役）
     expect(markup).not.toContain('disabled') // 选中后确认解禁（父目录在场，上一级亦可用）
   })
 })

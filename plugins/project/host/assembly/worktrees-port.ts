@@ -26,9 +26,9 @@ export interface WorktreesPortDeps {
   readonly rootService: (name: string) => SessionPersistenceFace | undefined
   readonly onDiag: SeamDiag
   readonly aheadBehindTtlMs?: number | undefined
-  /** 清单缓存命中 debug 发射面（bug 5a9568c8——host/index.ts 基于 diagEmit 构造下发） */
+  /** 清单缓存命中 debug 发射面（host/index.ts 基于 diagEmit 构造下发） */
   readonly debugDiag?: ((message: string) => void) | undefined
-  /** 清单缓存失效/监听退回 info 发射面（bug 5a9568c8 同缝；缺席 = warn 缝带级别兜底） */
+  /** 清单缓存失效/监听退回 info 发射面（同缝；缺席 = warn 缝带级别兜底） */
   readonly infoDiag?: ((message: string) => void) | undefined
   /** 关系表写缝透传（knowledge-worktree-multi-checkout §1.1——缺席 = 零行降级） */
   readonly worktreeRows?: WorktreeRowsFace | undefined

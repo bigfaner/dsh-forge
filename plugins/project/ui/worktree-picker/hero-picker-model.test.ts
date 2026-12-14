@@ -1,7 +1,7 @@
-// hero-picker-model 单测（fix-24 ① AC5；1.7 B 类顶替②自 apps/web 壳侧平移本包）——
+// hero-picker-model 单测（B 类顶替②形态）——
 // 项目映射纯函数三口径：workspaceId↔project 映射 / archived 排除 / 空集（添加唯一入口
 // + 直达判据）。worktree 域纯函数（确认闩锁/「不再提示」/陈旧自愈）在
-// 本目录 model.test.ts（1.15 拆迁归位）。
+// 本目录 model.test.ts。
 import { describe, expect, it } from 'vitest'
 import type { ProjectSummary } from '@dsh-forge/lib-api/dto/project'
 import {
@@ -186,7 +186,7 @@ describe('selectedProjectRootOf（worktree 第二 chip 数据根——bug 108338
   })
 })
 
-// ───────────── bug 2ba146d8：hero 默认拾取链（项目 chip 缺省选中第一个活跃项目）──
+// ───────────── hero 默认拾取链（项目 chip 缺省选中第一个活跃项目）──
 describe('heroDefaultPickId（bug 2ba146d8 默认拾取——归档会话回 hero 项目 chip 不得空选中）', () => {
   it('bug: 无选中（归档会话回 hero/冷启）+ 活跃项目在场 → 默认拾取第一个活跃项目行', () => {
     const rows = heroPickerPlan(PROJECTS, true).rows
@@ -208,7 +208,7 @@ describe('heroDefaultPickId（bug 2ba146d8 默认拾取——归档会话回 her
     expect(heroDefaultPickId([], undefined)).toBeUndefined()
   })
 
-  // ── bug 9eb9d6cb：树 workspace 选中态 = 合法选中（A2 后会话可绑树 ws，永不命中项目行）──
+  // ── 树 workspace 选中态 = 合法选中（A2 后会话可绑树 ws，永不命中项目行）──
   const WSR = (workspaceId: string, path: string) => ({ workspaceId, path })
   it('bug: selectedId 命中官方 workspace 行且 path 在活跃项目根下（树 ws）→ 不拾取（合法选中零覆盖）', () => {
     const rows = heroPickerPlan(PROJECTS, true).rows // 活跃根 = C:/ws/p1、C:/ws/p2
@@ -231,7 +231,7 @@ describe('heroDefaultPickId（bug 2ba146d8 默认拾取——归档会话回 her
   })
 })
 
-// ───────────── bug d353536f：默认拾取官方基线在场门（刷新后基线未就位盲拾取 → 官方
+// ───────────── 默认拾取官方基线在场门（刷新后基线未就位盲拾取 → 官方
 // connectWorkspace 查空快照抛 unknown workspace toast）─────────────
 describe('heroDefaultPickReady（bug d353536f 在场门——官方 workspaces 快照含目标才放行拾取）', () => {
   const ITEMS = [{ workspaceId: 'w-1' }, { workspaceId: 'w-2' }]

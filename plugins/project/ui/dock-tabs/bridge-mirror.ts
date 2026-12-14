@@ -1,8 +1,8 @@
-// project 侧工作台桥实现件（M3「window 全局替换为 ctx 服务键」收敛后）：
+// project 侧工作台桥实现件（「window 全局替换为 ctx 服务键」收敛后）：
 // 桥接口、快照类型、服务键、取面/登记/订阅助手单源 @dsh-forge/lib-ui/workbench-service
 // （任务 1）——本件只剩 project 侧桥的创建工厂（最小 store 实现）与概览上下文初值。
 // 导航方法（showKnowledge/showSession）、知识抽屉条目态（drawerEntryId）与 window 全局
-// 发布面（publishWorkbenchBridge / DshForgeWorkbenchGlobal）已随 M3 桥死面清理删除：
+// 发布面（publishWorkbenchBridge / DshForgeWorkbenchGlobal）已随  桥死面清理删除：
 // 桥经 forgeWorkbench 服务键 provide，消费方经 lib-ui 取面函数现取（AGENTS 1.6 现查纪律）。
 import type {
   ForgeOverviewContext,

@@ -1,4 +1,4 @@
-// 测试树内 fake ClientContext（spec sidebar-official-workspace-browser Goal 3 测试构造约束——
+// 测试树内 fake ClientContext（spec -browser  测试构造约束——
 // 替身只落测试树，正式装配零测试痕迹）：node 环境零 jsdom。真身构造：官方 cordis Context
 // （new Context + extend 服务覆盖层——fiber-less root 读未提供服务 = undefined 的诚实缺席
 // 语义，own 数据属性覆盖 mixin 访问器承载 effect/emit fake 面），官方 LocaleRuntime 以官方

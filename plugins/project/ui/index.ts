@@ -1,6 +1,6 @@
 // @dsh-forge/project client UI 面出口：
 // worktree-picker（hero 选择器 + 新建/删除弹窗 + 风险确认框 + 纯模型）+ session-badge
-// （会话头只读 chip + 封存三通道 + 挂载面）——1.15 UI 迁入第二批（apps/web WorktreeFaces
+// （会话头只读 chip + 封存三通道 + 挂载面）——UI 迁入第二批（WorktreeFaces
 // 单体拆解终态目录）。样式取 DESIGN.md 令牌（--dsw-* 唯一），图标取官方 primitives
 // 图标库（零 emoji 零自绘）。
 export {
@@ -47,7 +47,7 @@ export {
   type HeroWorktreePickerProps,
   type WorktreeMenuRow,
 } from './worktree-picker/hero-worktree-picker.js'
-// ── hero 双 select（1.7 B 类顶替②——项目 select 弹层 + worktree select 挂载装配；
+// ── hero 双 select（B 类顶替②——项目 select 弹层 + worktree select 挂载装配；
 //    注册面 = ./hero-picker-face.ts）──
 export {
   ForgeHeroWorkspacePicker,
@@ -98,8 +98,8 @@ export {
 } from './worktree-picker/EditableCombobox.js'
 export * from './worktree-picker/combobox-model.js'
 
-// ── 挂载面（WorktreeFaces 主体/尾段拆出——apps/web 发布面经本出口消费，壳内自有源
-// 收缩为零；1.15 UI 迁入第二批）──
+// ── 挂载面（WorktreeFaces 主体/尾段拆出——发布面经本出口消费，壳内自有源
+// 收缩为零； UI 迁入第二批）──
 export {
   ForgeHeroWorktreeMount,
   ForgeWorktreeSwitchMarker,
@@ -116,7 +116,7 @@ export type { WorktreeSealPhase } from './session-badge/seal-notice.js'
 
 // ── 两功能点共享态单源（圆桌处方③——picker 与 add-project 两功能点共享；滚动重构
 // 不得拆裂。归属注释显式在各模块头注：window 全局锚 KEY 契约单源在本目录，入口侧
-// client-plugin 持只读/安装镜像，禁共 import 模块——classic 形状 pin，判例 20be1ba7）──
+// client-plugin 持只读/安装镜像，禁共 import 模块——classic 形状 pin，判例）──
 export { setSelectedTreeDisplay } from './state/selected-tree-window.js'
 export {
   beginWorktreeSwitch,
@@ -128,7 +128,7 @@ export {
   type OpenWorkspaceFace,
 } from './state/open-workspace-face.js'
 
-// 1.34 确认闩锁/「不再提示」/陈旧自愈纯模型（WorktreeFaces 挂载面消费——挂载面已迁
+//  确认闩锁/「不再提示」/陈旧自愈纯模型（WorktreeFaces 挂载面消费——挂载面位于
 // worktree-picker/picker.tsx，纯模型随迁 model.ts）
 export {
   riskDialogNeeded,
@@ -148,13 +148,12 @@ export * from './icons.js'
 // AheadBehind 域类型（contracts dto 单源——type-only re-export，client bundle 零运行时载荷）
 export type { AheadBehind } from '@dsh-forge/lib-api/dto/worktree'
 
-// ── add-project 流程（1.14 UI 迁入第一批——inventory §2.4：两段式向导组件本体 + 纯函数
-// 模型 + css 整体平移；RPC 数据源 = 本插件内部面 ui/rpc.ts，入口经 flow-open 页内缝
+// ── add-project 流程（inventory §2.4：两段式向导组件本体 + 纯函数模型 + css；RPC 数据源 = 本插件内部面 ui/rpc.ts，入口经 flow-open 页内缝
 // 跨单元直达）──
 export * from './add-project/index.js'
 
-// ── bug 三件（1.14——BugGlyph / BugPreview / bug-source+chip-restore+ChipRestoreOverlay）：
-// 注册路由挂载声明收编本出口——组件本体经本出口递达 apps/web 发布面
+// ── bug 三件（BugGlyph / BugPreview / bug-source+chip-restore+ChipRestoreOverlay）：
+// 注册路由挂载声明汇入本出口——组件本体经本出口递达发布面
 // （product-views 引用改指本包出口，壳内自有源收缩为零；React 单例 = 发布件随壳 bundle
 // 渲染）；纯模型面（bug-source / chip-restore——零 react）随本出口 star-export 一并递达。
 export { ForgeBugGlyph, type ForgeBugGlyphProps } from './bug-refs/BugGlyph.js'
@@ -169,7 +168,7 @@ export * from './bug-refs/dock-tab-mirrors.js'
 // 切片——壳侧 rpc 发布面零参与）──
 export * from './rpc.js'
 
-// ── 对话面注册面（1.13 迁移退役：dispatchTask 工具行 + 事件折叠组三段迁 @dsh-forge/task-loop
+// ── 对话面注册面（dispatchTask 工具行 + 事件折叠组三段归 @dsh-forge/task-loop
 //    （ui/conversation-views-face.ts + ui/event-node/ + ui/dispatch-tool-row/）；本包只余
 //    worktree 切换闸标记行 ③；progress 回放录取面留本包──
 export * from './conversation-views-face.js'
@@ -177,7 +176,7 @@ export * from './conversation-views-face.js'
 // ── 领域无关小件（lib/ui 单源）──
 export * from '@dsh-forge/lib-ui/components'
 
-// ── dock tab 族（1.13 迁移退役：overview/doc 两键注册面随六组件迁批迁 @dsh-forge/task-loop
+// ── dock tab 族（overview/doc 两键注册面归 @dsh-forge/task-loop
 //    （ui/dock-tabs-face.ts——组件族本体留本包：TaskDrawer/文档数据面壳侧仍消费；
 //    bug-tab 归 project 域）。编排面 = ./session-actions.ts + ./open-session.ts。
 //    open-session 不经本出口 star-export——
@@ -210,14 +209,14 @@ import { registerLocaleFace } from './locale/face.js'
 import { registerWorkspaceMenuFace } from './workspace-menu-face.js'
 import type { SectionSlotsFace } from '@dsh-forge/lib-ui/keyed-section-component'
 
-// ── keyed section 扩展点 + 配置节双缝（1.16：tab keyed 占用者模式泛化 + settings 节
+// ── keyed section 扩展点 + 配置节双缝（tab keyed 占用者模式泛化 + settings 节
 // bundle.config/detail.section 双缝——configForms revisioned 写径；详见各模块头注）──
 export * from '@dsh-forge/lib-ui/keyed-section-component'
 export * from './settings-section/index.js'
 export * from './settings-section/worktree-prefs.js'
 
-// ── worktree 管理面（1.32 复测·Typert 正典化：plugins.detail.section list 缝——数据
-// 通路全量走 ui/rpc.ts Typert remote face（1.38 正典），projectRoot 来源 = projects.list
+// ── worktree 管理面（复测·Typert 正典化：plugins.detail.section list 缝——数据
+// 通路全量走 ui/rpc.ts Typert remote face（正典），projectRoot 来源 = projects.list
 // 行自带 wsPath；锚/list 缺席或劣形 fail-soft 退无面板；详见各模块头注）──
 export {
   ProjectWorktreesSection,
@@ -225,7 +224,7 @@ export {
   registerWorktreeDetailSection,
 } from './detail-section/index.js'
 
-// ── 项目树数据层（1.8 D 类产品化新增——projects→worktrees 层级投影：forge.projects/
+// ── 项目树数据层（D 类产品化新增——projects→worktrees 层级投影：forge.projects/
 //    forge.worktrees 缝经 ui/rpc Typert 正典下发；投影纯函数 + 相位 hook，消费面
 //    = hero 双 select/树面板等后续接线）──
 export {
@@ -238,7 +237,7 @@ export {
   type ProjectTreePhase,
 } from './project-tree/use-project-tree.js'
 
-// 组合 cordis 插件面（包骨架 1.3 正门，无 src 层；worktree 域 UI 平移后仍承担装载契约）：
+// 组合 cordis 插件面（包骨架正门，无 src 层；worktree 域 UI 在本包承担装载契约）：
 // 无 apply → 真机 `invalid plugin` 判例（expert-squad annotator gotcha-web-boot 同径）；
 // apply 返回值铁律：必须返回 undefined（cordis 组合把返回值当 effect 消费）。
 // 零消费零 inject 边（settings-unification 圆桌处方）：dsh.client.inject 不声明 settings
@@ -247,10 +246,10 @@ export {
 // registerSettingsSection），不炸组合；slots 为槽注册唯一必需服务（声明边，官方同型先例）。
 // 官方缝五面（chip/overlay 双行/Bug tab 两段/@ source）随本 bundle apply 期自注册
 // （ui/official-seams.ts——装配缝归插件域，宿主只做 wiring）；inject 声明官方服务含
-// uiConversation（bug 2dde7c9e 候选 A——entry fiber 依赖表 Loader 级等待 + 后到补激活，
+// uiConversation（候选 A——entry fiber 依赖表 Loader 级等待 + 后到补激活，
 // 官方 ui-secret-mask/ui-workflow-run 同配方先例；缺席宿主 entry 挂起 = fail-loud 形态，
 // reconcile failures 可见诊断）。六族 namespace 键与形状校验单源 = lib-ui forge-remote-
-// namespaces + ui/rpc.ts（FORGE_REQUIRED 必选子集 + forgeFaceOf——bug 145b3d3b 归一修口所在，
+// namespaces + ui/rpc.ts（FORGE_REQUIRED 必选子集 + forgeFaceOf 归一修口所在，
 // 本文件零副本）。inject 子 fiber 边只声明五硬族 + remote.forgeDirs；remote.forgeSpecs
 // 禁入 inject 边（spec 外插件缺席 = 子 fiber 挂死红线），其归一走 forgeFaceOf 可选族。
 
@@ -263,12 +262,12 @@ function mountForgeRemoteAndPrefs(ctx: Context): void {
       void Promise.resolve(remote.$mount(FORGE_REMOTE_CONTRIBUTION))
         .then(() => {
           console.info('[dsh-forge/project] forge remote contribution mounted')
-          // bug bd544d59（fix-3）：hero 空态自判定退役——无壳官方宿主零项目
+          // hero 空态自判定退役——无壳官方宿主零项目
           // selectPanel('dswf-hero') 把主列切离会话面，官方右栏控制器（ui-sidebar-right
           // ISidebarRight）require session surface 即拒（真机实证「no session surface is
           // mounted」）→ ExpandButton/概览/Bug tab 全右栏面不可达。空态引导已有会话面内
           // 替代呈现（ForgeHeroWorkspacePicker「添加项目…」空集直达 + sidebar 添加项目
-          // CTA）；hero 面板仍归壳宿主 ShellHost 单驱动（295223da 语义不变）。
+          // CTA）；hero 面板仍归壳宿主 ShellHost 单驱动（语义不变）。
         })
         .catch((error) => {
           markForgeRemoteMountSettled()
@@ -283,7 +282,7 @@ function mountForgeRemoteAndPrefs(ctx: Context): void {
         '[dsh-forge/project] ctx.remote.$mount absent——forge remote 面不挂载（诚实降级）',
       )
     }
-    // namespace 边子 fiber（官方 client-ui-forge mount.ts:339 同型）：主插件 apply 期
+    // namespace 边子 fiber（官方 client-ui-forge mount.ts 同型）：主插件 apply 期
     // 开 ctx.inject(['remote', 'remote.forgeX', ...]) 子 fiber——子 fiber 停驻至 $mount
     // 提供 namespace 服务后激活，激活回调内安装解析缝（缝持子 fiber ctx 逐调用现查；
     // fiber 随主插件卸载级联拆卸，此后缝读取 throw = 诚实降级 undefined）。
@@ -305,7 +304,7 @@ function mountForgeRemoteAndPrefs(ctx: Context): void {
         return undefined
       },
     )
-    // 偏好面（AC③——crossBranchRiskDismissed 归 configForms 自有 namespace，弃 forge:settings）
+    // 偏好面（crossBranchRiskDismissed 归 configForms 自有 namespace，弃 forge:settings）
     installWorktreePrefsFace(() => {
       const forms = ctx.get('configForms')
       return forms !== undefined && typeof forms.get === 'function'
@@ -334,7 +333,7 @@ function slotsFaceOf(ctx: Context): SectionSlotsFace | undefined {
 function registerSlotSections(ctx: Context, slots: SectionSlotsFace): void {
   // 配置节双缝注册面异常只降本节（registerSettingsSection 内部逐缝降级），不炸装配。
   registerSettingsSection(ctx, slots)
-  // worktree 管理面（1.32 复测·Typert 正典化）：slots 缺席 = 不注册 fail-soft
+  // worktree 管理面（复测·Typert 正典化）：slots 缺席 = 不注册 fail-soft
   // （registerKeyedSection 内收口），注册面异常只降本面，不炸装配；数据面劣形在组件
   // 消费期 fail-soft 退无面板（ProjectWorktreesSection 内收口）。
   try {
@@ -363,8 +362,8 @@ function registerSeamAndConversationFaces(
       error,
     )
   }
-  // 对话面工具行 + 事件折叠组三段（1.41 迁入——dispatchTask keyed 行 + 组卡渲染链；
-  // uiConversation = 静态 inject 边保证（bug 2dde7c9e 候选 A），缺席宿主 entry 级挂起
+  // 对话面工具行 + 事件折叠组三段（迁入——dispatchTask keyed 行 + 组卡渲染链；
+  // uiConversation = 静态 inject 边保证（候选 A），缺席宿主 entry 级挂起
   // fail-loud（reconcile failures 可见）；属性劣形 = 事件组 fail-soft 跳过，工具行不受影响）。
   try {
     const toolFaces = registerConversationToolFaces(ctx, slots)
@@ -380,8 +379,8 @@ function registerSeamAndConversationFaces(
 }
 
 function registerHeroAndDockFaces(ctx: Context, slots: SectionSlotsFace): void {
-  // hero 面板（1.44 迁入——main keyed 'dswf-hero'，零项目引导 + HeroEmpty CTA[D 类载体]）。
-  // bug bd544d59（fix-3）：选中驱动单源归壳宿主 ShellHost——插件侧空态自判定已退役
+  // hero 面板（迁入——main keyed 'dswf-hero'，零项目引导 + HeroEmpty CTA[D 类载体]）。
+  // ：选中驱动单源归壳宿主 ShellHost——插件侧空态自判定已退役
   // （无壳官方宿主 selectPanel('dswf-hero') 切离会话面 → 官方右栏控制器 require
   // session surface 拒 → 右栏全面不可达；空态引导由会话面内 hero picker/侧栏 CTA 承载）。
   try {
@@ -393,9 +392,9 @@ function registerHeroAndDockFaces(ctx: Context, slots: SectionSlotsFace): void {
       error,
     )
   }
-  // knowledge 族三面已随迁 knowledge 插件 bundle 自注册（knowledge-plugin-migration
-  // 1.4——faces.ts apply 期自注册 + knowledgeGateOf 双门控；本包注册行退役，杜绝双写源）。
-  // dock tab 族（裁决 1 复位：overview 键注册面归本包——project 恒 priority 0 拥有
+  // knowledge 族三面已随迁 knowledge 插件 bundle 自注册（
+  // ——faces.ts apply 期自注册 + knowledgeGateOf 双门控；本包注册行退役，杜绝双写源）。
+  // dock tab 族（overview 键注册面归本包——project 恒 priority 0 拥有
   // 并渲染概览主体，task-loop 双形态遮蔽兜底；doc 键 + bug tab 两段仍归
   // official-seams.ts ④/task-loop dock-tabs-face，注册归属不变）。
   try {
@@ -415,9 +414,9 @@ function registerPickerLocaleFaces(
   ctx: Context,
   slots: SectionSlotsFace,
 ): void {
-  // sidebar.workspaces 影子登记已退役（sidebar-official-workspace-browser：ui/sidebar-face.ts
+  // sidebar.workspaces 影子登记已退役（ui/sidebar-face.ts
   // 与 ui/sidebar/ 目录整删）——官方 WorkspaceBrowser 直渲左栏，插件侧零登记。
-  // conversation.hero.workspace 顶替（1.7 B 类顶替②——官方 WorkspacePicker 弹层位替换，
+  // conversation.hero.workspace 顶替（B 类顶替②——官方 WorkspacePicker 弹层位替换，
   // 负优先级恒选胜语义 audit §5；hero 区项目 + worktree 双 select，数据源 = forgeProjects
   // Typert + 官方 workspaces 快照；workspaces/uiWorkspace 服务经 ctx.get 现查，缺席 =
   // 不注册官方保持）。
@@ -432,7 +431,7 @@ function registerPickerLocaleFaces(
       error,
     )
   }
-  // sidebar.workspaces.directoryFlow 影子缝（sidebar-official-workspace-browser Goal 2——
+  // sidebar.workspaces.directoryFlow 影子缝（-browser ——
   // priority -100 恒选胜，官方 picker 条目留注册表落选零抛错；headless 缝组件 + 官方
   // Modal 承载 AddProjectFlow，「+」/Cmd+O/菜单 Add 项激活；workspaces/locale 服务经
   // ctx.get 现查，缺席 = 不注册官方保持）。
@@ -447,8 +446,7 @@ function registerPickerLocaleFaces(
       error,
     )
   }
-  // locale translate wrap 正门（sidebar-official-followups Goal 1——zh-CN addLanguage/
-  // register 注册已退役，只装 translate wrap：zh 激活改写覆盖表键；inject 'locale' 边
+  // locale translate wrap 正门（zh-CN addLanguage/register 注册退役，只装 translate wrap：zh 激活改写覆盖表键；inject 'locale' 边
   // 已声明，disposer 经 ctx.effect 随 fiber 级联拆卸；零 setLocale——语言切换
   // 由用户手动完成，插件零偏好写入）。
   try {
@@ -463,7 +461,7 @@ function registerPickerLocaleFaces(
     )
   }
   // 官方项目行菜单（spec project-officialization-closing §2.2——「打开项目概览」挂
-  // 官方 workspace 菜单 target/order 200；点击动作缝归后继卡 2.2 注入）。
+  // 官方 workspace 菜单 target/order 200；点击动作缝归后继卡  注入）。
   try {
     const workspaceMenu = registerWorkspaceMenuFace(ctx)
     console.info(
@@ -493,7 +491,7 @@ export const projectClient = {
     'uiConversation',
   ],
   apply(ctx: Context): void {
-    // 1.38 正典化装配：①官方 Typert remote 贡献挂载（$mount——六族 forge:* descriptor
+    //  正典化装配：①官方 Typert remote 贡献挂载（$mount——六族 forge:* descriptor
     // 表进调用方 fiber，namespace 服务随 fiber 撤销级联拆卸）；②forge remote 六族面 +
     // configForms 偏好面解析缝安装（逐调用现查不缓存——AGENTS 1.6 检测永不缓存）。
     // ctx.remote 缺席宿主（宿主形状漂移）= 两面均 undefined——RPC 调用期诚实降级（diag

@@ -1,4 +1,4 @@
-// 项目树数据层——projects→worktrees 层级投影（1.8 D 类产品化新增·矩阵行 13/28/29 同批）。
+// 项目树数据层——projects→worktrees 层级投影（D 类产品化新增·矩阵行 13/28/29 同批）。
 // 定位：纯函数投影面（定位：业务数据层——非 UI 非传输）：forge:projects/list 项目行 +
 // forge:worktree/list 清单 → 项目 → worktree 两级层级投影（列表序保持——forge:projects/list
 // 全序即侧栏/选择器呈现序，主树行 host 侧天然在首）。数据通路 = ui/rpc.ts Typert 正典

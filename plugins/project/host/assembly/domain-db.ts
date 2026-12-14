@@ -1,5 +1,5 @@
 // project.db 装配期打开单点（从 index.ts 装配根拆出）：显式 config > 缺省值两级解析——
-// home 缺省 = env DSH_HOME；库落点 = config.dbFile 显式覆盖（bug ad14e904）> 缺省派生。
+// home 缺省 = env DSH_HOME；库落点 = config.dbFile 显式覆盖> 缺省派生。
 // 链后规范化（forge-home-path-canonicalization）——库落点派生在真实路径上。
 import { canonicalizePath } from '@dsh-forge/lib-path'
 import { openProjectsDomainDb } from './projects-port.js'

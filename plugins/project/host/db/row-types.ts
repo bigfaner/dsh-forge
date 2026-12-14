@@ -1,4 +1,4 @@
-// project.db 行类型（plugin-project 1.9）：repo 行级门进出边界——布尔列域侧 boolean、
+// project.db 行类型：repo 行级门进出边界——布尔列域侧 boolean、
 // 库侧 0/1 INTEGER（映射收敛在 repositories 单点）；蛇列/驼列互斥不出本目录。
 export interface ProjectRow {
   id: string

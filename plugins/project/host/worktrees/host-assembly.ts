@@ -1,11 +1,10 @@
-// host 装配缝（自 src/boot/child.ts 注入点核迁）。
+// host 装配缝（宿主注入点装配段归属本插件）。
 // 装配缝归属插件域（AGENTS 1.3 插件可移植性）：本文件把「官方服务对象 → WorktreeRpcService
-// deps 组装 + 发送拦截装配门」收敛为插件导出工厂 createHostWorktreeRpc——宿主（boot/child.ts）
-// 只做两件事：① servicesFace/ctx 惰性取法取官方服务对象（取法闭包在工厂调用前成立）；
+// deps 组装 + 发送拦截装配门」收敛为插件导出工厂 createHostWorktreeRpc——宿主只做两件事：① servicesFace/ctx 惰性取法取官方服务对象（取法闭包在工厂调用前成立）；
 // ② 调用本工厂并消费返回面（service → forgeWorktree 桥服务；revokeSendGuard → 关停链）。
 // 边界保位（提案 §2 裁决）：ctx.on('session/created') 监听装配与 forge:proxy/session-create
 // guardedCreate 硬门留 host——经注入缝（onSessionCreated）与既有 host 代码承载，本文件零触及。
-// 零行为变化：装配逻辑逐字自 child.ts 平移（能力解析留痕/8s 缺席诊断/60s 拦截放弃门全保留）。
+// 零行为变化：装配逻辑逐字承袭（能力解析留痕/8s 缺席诊断/60s 拦截放弃门全保留）。
 import {
   createWorktreeRpcService,
   type GitWorktreeServiceFace,
@@ -59,7 +58,7 @@ export interface WorktreeRpcHostInjection {
   /** 豁免补点 debug emit 缝（diag-milestone-coverage——host emitDiag('worktree-git', debug)；
    *  级别门默认关；缺席 = 零 emit） */
   readonly debugDiag?: ((message: string) => void) | undefined
-  /** 清单缓存失效/监听退回 info 发射缝（bug 5a9568c8——宿主侧装配路径经能力服务携带） */
+  /** 清单缓存失效/监听退回 info 发射缝（宿主侧装配路径经能力服务携带） */
   readonly infoDiag?: ((message: string) => void) | undefined
   /** aheadBehind 缓存有效期毫秒（插件装载配置下发；缺省 60 秒） */
   readonly aheadBehindTtlMs?: number | undefined
@@ -68,7 +67,7 @@ export interface WorktreeRpcHostInjection {
 /** 装配返回面：service → forgeWorktree 桥服务；revokeSendGuard → 宿主关停链撤销缝 */
 export interface WorktreeRpcHostAssembly {
   readonly service: WorktreeRpcServiceWithSendGuardSeal
-  /** 发送拦截撤销（未装配 = no-op——幂等 fail-soft 同 child.ts 既有口径） */
+  /** 发送拦截撤销（未装配 = no-op——幂等 fail-soft 同宿主既有口径） */
   revokeSendGuard(): void
 }
 

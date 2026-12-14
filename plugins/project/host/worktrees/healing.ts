@@ -1,4 +1,4 @@
-// list 通道顺带 healing 域（plugin-project 1.13 单体拆解——自 rpc-service 平移零语义改动）：
+// list 通道顺带 healing 域（域内顺带面）：
 //   · healWorkspaceTitles：存量树工作区 title 对齐（attach 只在编排新建会话时触发，修复前
 //     建的树工作区若只被打开/选择将永无回写时机；list = hero 挂载/刷新必经之路）；
 //   · attachedSessionsOf：挂靠会话计数（checks 通道——官方 workspace record sessionIds
@@ -22,7 +22,7 @@ export function createHealing(ctx: WorktreeServiceContext): Healing {
   const resolveWorkspaceRegistry = ctx.resolveWorkspaceRegistry
   return {
     /**
-     * 存量树工作区 title 对齐（list 通道顺带 healing）。bug bd4e8974：对成员不再写项目名
+     * 存量树工作区 title 对齐（list 通道顺带 healing）。对成员不再写项目名
      * （全仓唯一污染写者退役）——仅当 title === 项目名（历史污染）时修正为 worktreeName
      * （与创建写者 service registry.create 同源目录名）；title 已等于 worktreeName 幂等零写；
      * 其它标题（用户手动改名）零触碰。主行跳过（命名面归 register.alignTitle）；
@@ -33,7 +33,7 @@ export function createHealing(ctx: WorktreeServiceContext): Healing {
       const projectName = resolution.projectName
       if (projectName === undefined || projectName === '') return
       for (const entry of dtos) {
-        // bug 63180253：盘上缺席陈旧行（git prune 前残留）跳过——resolveByPath realpath
+        // 盘上缺席陈旧行（git prune 前残留）跳过——resolveByPath realpath
         // ENOENT warn 空转（现场 26 次/天）。树重建后 list 自然重新对齐，自愈语义零损失。
         if (entry.isMain || !entry.present) continue
         void (async (): Promise<void> => {
@@ -77,7 +77,7 @@ export function createHealing(ctx: WorktreeServiceContext): Healing {
         return (await registry.resolveByPath?.(path))?.id
       } catch (cause) {
         // 豁免补点（diag-milestone-coverage）：resolveByPath 失败 = undefined 零注入（盘上
-        // 缺席陈旧行跳过——bug 63180253 同径零 ENOENT 空转），行为零影响 → debug 级留痕
+        // 缺席陈旧行跳过 同径零 ENOENT 空转），行为零影响 → debug 级留痕
         // （高频 ENOENT 面，warn 会成噪音）。
         deps.debugDiag?.(
           `[git-worktree] workspaceId 解析失败（undefined 零注入，fail-soft）：${path}：${String(cause)}`,

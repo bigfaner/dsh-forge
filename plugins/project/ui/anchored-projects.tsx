@@ -1,10 +1,10 @@
-// 1.42 随 knowledge 族注册面自 apps/web 平移本包（装配缝归插件域，AGENTS §1.3）。
-// 项目锚定装载共享 hook（定位：装配——fix-36 收敛：ShellHost / HeroWorkspacePicker /
+// 装配缝归插件域（AGENTS §1.3）。
+// 项目锚定装载共享 hook（定位：装配收敛：ShellHost / HeroWorkspacePicker /
 // ConversationViews / KnowledgePanel 四装配面同型 15 行「快照 useState + 窄化 +
 // useForgeProjects + 条件 WorkspacesAnchor」模式的单一来源）。
 // 铁律口径：「视图同级互禁」只禁同级业务互引——本模块 = 公共下层（装配域共享面），
 // 数据源 useForgeProjects 仍唯一（./workspaces-snapshot/use-forge-projects.js——Typert 正典）。
-// knowledge-plugin-migration 1.4 正本归位：anchored-projects 链（project.db +
+// 正本归位：anchored-projects 链（project.db +
 // workspaceRegistry 归属裁决）是 project 域职责，自 ui/knowledge/ 迁出正本归位本位；
 // knowledge 插件侧消费 = 镜像窄面（plugins/knowledge/ui/anchored-projects.tsx——
 // 镜像同步 pin：knowledge/ui/mirrors-pin.test.ts export 形状/内容 hash 对账）。
@@ -29,7 +29,7 @@ import { createForgeRpcClient } from './rpc.js'
 export type { KitSelectorHook } from '@dsh-forge/lib-ui/kit-types'
 
 /**
- * worktree.resolve 消费切片工厂窄类型（1.6 收窄——归属归并只消费 resolve 一法）：
+ * worktree.resolve 消费切片工厂窄类型（收窄——归属归并只消费 resolve 一法）：
  * knowledge/rpc-channels 真身与本包 ui/rpc Typert 真身（ForgeRpcClient.worktree.resolve）
  * 同为结构满足——消费方按数据通路显式选厂（sidebar 选 Typert 正典，官方宿主可达）。
  */
@@ -73,7 +73,7 @@ export function WorkspacesAnchor({
  * 主视图会话纯读（官方口径）：byId 中 retainedBy.mainView > 0 的会话行 id（官方
  * ui-layout DocumentTitle / ui-workspace 同型 find——主视图唯一保留会话）；形状漂移/
  * 缺省 → null（fail-soft——非壳载体降级为无会话锚）。选择器返回原语（store 稳定面）。
- * 4.1 自 KnowledgePanel 迁入（锚定复用——ShellHost 概览上下文锚定与知识面板同源；
+ *  自 KnowledgePanel 迁入（锚定复用——ShellHost 概览上下文锚定与知识面板同源；
  * KnowledgePanel 再导出保持既有消费面零漂移）。
  */
 export function readMainSessionId(hook: KitSelectorHook): string | null {
@@ -88,9 +88,9 @@ export function readMainSessionId(hook: KitSelectorHook): string | null {
 }
 
 /**
- * 主视图会话锚子件（PanelInfoAnchor/WorkspacesAnchor 同形制——fix-33 ⑤ 钩子形制：
+ * 主视图会话锚子件（PanelInfoAnchor/WorkspacesAnchor 同形制⑤ 钩子形制：
  * 可选 kit hook 经子件无条件调用，效应上抛宿主状态；SSR 首帧保持 null 缺省，效应驱动
- * 更新归 e2e）。导出面 = 单测（4.1 迁入，KnowledgePanel 再导出）。
+ * 更新归 e2e）。导出面 = 单测（迁入，KnowledgePanel 再导出）。
  */
 export function MainSessionAnchor({
   hook,
@@ -123,7 +123,7 @@ export interface AnchoredProjects {
 /**
  * 项目锚定装载（共享 hook）：workspace 归属快照（重拉锚 + 锚推导输入）+
  * forge:projects/list 相位一体。快照上抛窄化（形状漂移/非壳载体 → null 降级）与刷新锚
- * 口径与本模块迁移前四装配面逐字同型——行为零变化（fix-36 纯收敛）。
+ * 口径跨四装配面同型——行为零变化（纯收敛）。
  */
 export function useAnchoredProjects(
   useWorkspaces?: KitSelectorHook,
@@ -142,7 +142,7 @@ export function useAnchoredProjects(
 }
 
 /**
- * 工作区归属解析（纯异步转换——bug 52fc94db 后续管线可测化）：路径集 → forge:worktree/resolve
+ * 工作区归属解析（纯异步转换 后续管线可测化）：路径集 → forge:worktree/resolve
  * 批量通道 → 归一工作区路径 → projectId 映射。未解析路径（非 git/未注册）不出现在结果
  * （host 侧归档行跳过同语义）；空路径集零 RPC 短路；通道故障原样上抛（hook 径 catch 降级）。
  */
@@ -159,7 +159,7 @@ export async function resolveWorkspaceProjectMap(
 }
 
 /**
- * 工作区归属映射（bug 52fc94db 收敛单源——ForgeSidebarSlot 既有 effect 迁入）：workspace
+ * 工作区归属映射（收敛单源——ForgeSidebarSlot 既有 effect 迁入）：workspace
  * 快照的全部路径经 forge:worktree/resolve 批量通道交 host 身份归并单点裁决（git common-dir
  * 锚 + 主树行必胜，与 hero 编排/必绑拦截同一 resolveProject 基础设施），产出 归一工作区
  * 路径 → projectId 映射。消费面：概览锚定（projectAnchorOf

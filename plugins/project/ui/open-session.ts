@@ -1,11 +1,11 @@
-// 1.45 随 dock tab 族注册面自 apps/web 平移本包（装配缝归插件域，AGENTS §1.3）。
-// openSessionWithPreset 组合子（定位：装配——M3 4.1：四 UF 共用的「打开新会话」平台编排单源）。
+// 装配缝归插件域（AGENTS §1.3）。
+// openSessionWithPreset 组合子（定位：装配——多条入口路径共用的「打开新会话」平台编排单源）。
 // 编排序（tech-design Interface 5 + 图 9）：平台会话编排创建/复用 blank 会话 → mode 在场则
 // agentPreset.select（remote 面——`__DSH_TRANSPORT__` carrier 上的 typert remote 协议）→
 // composer 预填（draft 缝）→ autosend 例外成员（诊断两路 + 派发指令——数据约束 7，例外
 // 清单禁扩；预填不自动发送 = Hard Rule，autosend 缺省恒关）。
 //
-// OQ#1 实施期核实结论（2026-10-08，上游 0.2.0-rc.2 源码核实——两条缝俱在，兜底不启用）：
+// 上游 0.2.0-rc.2 源码核实结论（两条缝俱在，兜底不启用）：
 //   - 会话编排 = `uiWorkspace.openWorkspace(workspaceId, beforeOpen)`：内部 connectWorkspace
 //     = reuse-or-create blank + replaceMain 同步 retain(mainView) 并呈现；beforeOpen 同步
 //     回传 sessionId——零「新会话 id 不可得」缝。
@@ -13,11 +13,11 @@
 //     重绑，失败带原因）。
 //   - composer draft 缝 = `conversation.input.for(actx).setDraft(text)`（SessionInput——
 //     shell 拥有 Lexical editor，composer 未挂载亦可写）；自动发送 = 同 facade `submit()`。
-//   - 「按会话 id 打开既有会话」跳转缝 = `uiWorkspace.openSession`（fix-11 起生产在用）。
+//   - 「按会话 id 打开既有会话」跳转缝 = `uiWorkspace.openSession`（起生产在用）。
 // 兜底裁决（设计预留）：draft 缝缺席时 = 聚焦 + 引导粘贴；跳转缝缺席时 = toast 提示手动切换
 // ——两缝核实俱在，兜底路径保留为韧性回退（focusComposer）而非产品形态。
 //
-// 服务面取法（M11 官方服务取法改造——镜像退役）：官方服务一律 type-only import 官方包取
+// 服务面取法：官方服务一律 type-only import 官方包取
 // 真实类型（ISessions/IWorkspaces/UiWorkspace/ClientRemote/SessionInput），零本地镜像。
 import type { Context } from '@deepseek-ai/cordis'
 import type {
@@ -61,7 +61,7 @@ import {
   type ComposerSpanOccurrence,
 } from '@dsh-forge/lib-ui/composer-span'
 
-// span-CAS 构造单源转出口（lib-ui composer-span——M5 落位，本包本地复本删除）
+// span-CAS 构造单源转出口（lib-ui composer-span——落位，本包本地复本删除）
 export { tailSpanOf }
 
 /** 模式词汇（镜像 contracts MODES——双预设 id：expedition/blitz） */
@@ -225,7 +225,7 @@ export interface OpenSessionPlatform {
     workspaceId: string,
     beforeOpen?: (sessionId: string) => void,
   ): Promise<void>
-  /** 按会话 id 打开既有会话（跳转缝——4.4 派发跳转消费） */
+  /** 按会话 id 打开既有会话（跳转缝——派发跳转消费） */
   openSession(sessionId: string): void
   /** 预设选择（blank 会话首回合前重绑——失败带原因文本） */
   selectPreset(sessionId: string, presetId: string): Promise<PresetSelectResult>

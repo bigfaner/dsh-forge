@@ -79,7 +79,7 @@ describe('包骨架结构（提案 §二「目录布局」三目录单包）', (
     }
     expect(host.include).toEqual(['host'])
     // AheadBehind 已落 @dsh-forge/lib-api dto——ui 面经 lib-api 消费纯类型，
-    // client 链不再收编 host/worktrees（face 纯度恢复）。
+    // client 链零 host/worktrees 依赖（face 纯度恢复）。
     expect(client.include).toEqual(['ui'])
     expect(host.references?.map((r) => r.path)).toContain(
       './tsconfig.client.json',
@@ -177,7 +177,7 @@ describe('bundle 声明结构镜像（cordis Loader / plugin-manager 识别面�
       pattern.test('@deepseek-ai/dsh-typert-protocol/remote-methods'),
     ).toBe(true)
     expect(pattern.test('@deepseek-ai/cordis')).toBe(true)
-    // dsh-session 豁免（bug 6772ae40——会话事件词汇表 KNOWN_SESSION_EVENT_TYPES 须与宿主
+    // dsh-session 豁免（会话事件词汇表 KNOWN_SESSION_EVENT_TYPES 须与宿主
     // 日志观察者同一实例：内联第二副本使 forge/worktree-bind 注册落插件私有 Set，宿主拒读整本日志）
     expect(pattern.test('@deepseek-ai/dsh-session')).toBe(true)
     expect(pattern.test('@deepseek-ai/dsh-session/types')).toBe(true)

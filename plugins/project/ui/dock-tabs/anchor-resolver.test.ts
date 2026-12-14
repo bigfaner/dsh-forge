@@ -1,4 +1,4 @@
-// anchor-resolver 单测（bug 84acf85c 环3——归属裁决双径）：
+// anchor-resolver 单测（环3——归属裁决双径）：
 // ① worktree.resolve（git 身份归并径——树会话）命中即短路；
 // ② resolve 零行/抛错 → project.db 归属行径（forgeProjects.list wsPath canonical 匹配
 //   ——非 git 注册项目主工作区，git 中心链恒 unattached 的补位径）；

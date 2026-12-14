@@ -1,7 +1,6 @@
-// 1.45 随 dock tab 族注册面自 apps/web 平移本包（装配缝归插件域，AGENTS §1.3）。
-// 会话动作纯函数族 + 打开新会话编排器 + Bug 快速路径自 apps/web 壳侧 plugin.ts 平移
-// （fix-13 A4——dock tab 族注册面消费；壳侧消费面改经包窄子路径 client-ui/session-actions）。
-// 服务面取法（M11 官方服务取法改造——镜像退役）：官方服务一律 type-only import 官方包取
+// 装配缝归插件域（AGENTS §1.3）。
+// 会话动作纯函数族 + 打开新会话编排器 + Bug 快速路径（dock tab 族注册面消费；壳侧消费面改经包窄子路径 client-ui/session-actions）。
+// 服务面取法：官方服务一律 type-only import 官方包取
 // 真实类型（ISessions/IWorkspaces/UiWorkspace/Context），必需服务走静态 inject + ctx.<service>，
 // 可降级服务 ctx.get 现查 + 消费点在场检查；零本地镜像零 reflect.get。
 import { activeSessionIdOf } from '@dsh-forge/lib-ui/active-session'
@@ -28,8 +27,8 @@ import {
 } from './open-session.js'
 
 /**
- * dsh 工作区 UI 服务（官方 UiWorkspace 消费面——fix-11 会话行打开正径 = openSession；
- * fix-42 项目行尾「新会话」钮 = startSession；m3.1 D6 openSession 增地址形态入参
+ * dsh 工作区 UI 服务（官方 UiWorkspace 消费面会话行打开正径 = openSession；
+ * 项目行尾「新会话」钮 = startSession； openSession 增地址形态入参
  * （官方 SessionTarget——子会话经 {parentSessionId, childSessionId, mode} 打开）。
  */
 
@@ -40,7 +39,7 @@ const sessionIdOf = (id: string): SessionId => id as SessionId
 export { sessionsOf }
 
 /**
- * 会话行父会话判读（纯函数——m3.1 D6 ⟞ 开面）：账本快照窄读 byId[sessionId].parentId
+ * 会话行父会话判读（纯函数——⟞ 开面）：账本快照窄读 byId[sessionId].parentId
  * （快照异常 = undefined 走平开）。子会话在场 = 地址形态打开（官方 openChild
  * 同径），顶层会话 = 平开（e2e 合成执行会话等非子会话径）。
  */
@@ -70,7 +69,7 @@ export function workerOpenTarget(
 }
 
 /**
- * 账本行在场判定（纯函数——D6 修复面）：byId[sessionId] 行是否存在。行在场 → parentId
+ * 账本行在场判定（纯函数——修复面）：byId[sessionId] 行是否存在。行在场 → parentId
  * 判读一次即定（有无都定——顶层/子会话均不重拉）；行缺席（in-process worker 的 added
  * 广播未达/丢失——真实派发径的常见态）→ 需 refresh 全量基线后重判读。快照异常 = false。
  */
@@ -86,7 +85,7 @@ export function sessionRowInLedger(
 }
 
 /**
- * 打开会话（判读式统一径——D6 修复面）：显式父（库侧权威——任务挂接双源卡的 link 派发
+ * 打开会话（判读式统一径——修复面）：显式父（库侧权威——任务挂接双源卡的 link 派发
  * 会话 = worker 的 durable 父）仅在账本缺行时直接 SubagentAddress 形态打开；账本行在场 =
  * 宿主持久化父子关系为权威，按行自身 parentId 判读。无显式父 → 账本 parentId 判读 →
  * 子会话 = 官方地址形态（openChild 同径），顶层 = 平开。账本缺行 → refresh 全量基线后
@@ -147,7 +146,7 @@ export function docTabTitle(address: string): string {
 }
 
 /**
- * 打开新会话编排器组装（4.6 Integration #5 消费面）：openSessionPlatformFrom 真实服务
+ * 打开新会话编排器组装（Integration  消费面）：openSessionPlatformFrom 真实服务
  * 适配——conversation / ctx.remote.agentPresets **调用期惰性解析**（不进 inject 数组：
  * 服务缺席 = 各阶段 fail-soft 降级——create/draft 阶段错误上报，不炸壳）。
  * uiWorkspace.openWorkspace 经消费点在场检查（reuse-or-create blank + beforeOpen 回传
@@ -212,7 +211,7 @@ export function buildOpenSessionOrchestrator(
   return createOpenSessionOrchestrator(openSessionPlatformFrom(services))
 }
 
-/** Bug 快速路径输入（1.4——Bug 子 tab 行「添加到会话」；summary = chip label 主键） */
+/** Bug 快速路径输入（Bug 子 tab 行「添加到会话」；summary = chip label 主键） */
 export interface BugQuickAddInput {
   readonly bugId: string
   readonly summary: string
@@ -226,7 +225,7 @@ export type BugQuickAddFn = (
 
 /**
  * Bug 引用插入服务切片组装（scoped 事件发射三件套——sessions.binding / conversation.input.for /
- * actx.bail；1.4 快速路径与 chip 重建缝共用：conversation 服务调用期惰性解析，bail 面
+ * actx.bail； 快速路径与 chip 重建缝共用：conversation 服务调用期惰性解析，bail 面
  * 缺席 = undefined 返回 → 判未应用走各自兜底）。
  */
 function bugReferenceServicesOf(
@@ -256,7 +255,7 @@ function bugReferenceServicesOf(
 }
 
 /**
- * Bug 快速路径组装（composer-bug-reference 1.4）：有活跃会话（账本快照 current 锚）→
+ * Bug 快速路径组装（composer-bug-reference）：有活跃会话（账本快照 current 锚）→
  * 官方 scoped 事件 `slash/input-insert-reference`（span-CAS 基于 InputState.draftRev +
  * 草稿末尾——insertReferenceAtTail 单源）插入 T1 同构原子引用并还焦 composer；插入未获
  * 应用（缝缺席/相位守卫拒——韧性兜底同 open-session 兜底裁决刻度）或无活跃会话 → 既有

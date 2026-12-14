@@ -21,8 +21,8 @@ const EXPECTED_MD = [
   'tenets-doc-locations.md',
 ]
 
-// 对账3 扫描面：渲染纯函数所在源文件 → 允许的字面量前缀（条件句行/退路行，均设计明载——
-// design.md 第二节「渲染函数追加」列：git 句（spec L123）、退路指引行（spec L124）、相对根记法）。
+// 对账扫描面：渲染纯函数所在源文件 → 允许的字面量前缀（条件句行/退路行，均设计明载——
+// design.md 第二节「渲染函数追加」列：git 句、退路指引行、相对根记法）。
 const RENDER_SOURCES: Record<string, string[]> = {
   'host/prompt/tenets.ts': [
     '- 项目为 git 仓库',

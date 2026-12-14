@@ -1,4 +1,4 @@
-// typert-remotes 单测（plugin-project 1.38——八族 forge:* 收编 Typert namespace 新增面）：
+// typert-remotes 单测（八族 forge:* 并入 Typert namespace 新增面）：
 // ① marker 表 pin（remoteMethods 快照 = gateway SRC 发现面的端点真源——namespace/method/
 //   exportName/mode 逐位断言）；② SRC 形参名单源 pin（wire 名 = JS 形参名——client descriptor
 //   表 ui/remote.ts 与本表成对锁定）；③ followSeal 快照钩（baseline + 变化才 yield + abort 出
@@ -382,7 +382,7 @@ describe('registerForgeTypertRemotes（根 ctx plugin 装配）', () => {
       'project-typert-forgeWorktree',
       'project-typert-forgeDirs',
     ])
-    // 根 ctx 取法：符号键（Symbol.for("cordis.root")——cordis 1.1.0 inject 门控正规取法，bug bf4f3851）
+    // 根 ctx 取法：符号键（Symbol.for("cordis.root")——cordis 1.1.0 inject 门控正规取法）
     const rootFace = {
       [Symbol.for('cordis.root')]: face,
       plugin: face.plugin,
@@ -661,7 +661,7 @@ describe('typed unavailable 与 fs listDir（诚实降级面）', () => {
     await expect(svc.canonicalize(absent)).resolves.toBe(absent)
   })
 
-  // bug 7bf81ee2：typed error 过官方网关保真——Remote 边界翻译官方 RemoteError 形
+  // typed error 过官方网关保真——Remote 边界翻译官方 RemoteError 形
   //（isDSHRemoteError + code + details），网关 rpcFailure 结构命中原样放行；
   // 非 typed 抛错原样透传（gateway 折叠 gateway/internal 语义不变）。
   describe('typed error 过网关保真（bug 7bf81ee2——Remote 边界翻译）', () => {
@@ -676,7 +676,7 @@ describe('typed unavailable 与 fs listDir（诚实降级面）', () => {
       readonly details?: TypedErrorPayload
     }
 
-    /** core 域 typed error 形（packages/core/src/forge/errors.ts 投影——code + data 附载） */
+    /** core 域 typed error 形（core 域 typed error 投影——code + data 附载） */
     function coreStyleTypedError(
       code: string,
       message: string,

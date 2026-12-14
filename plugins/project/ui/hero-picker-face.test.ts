@@ -1,4 +1,4 @@
-// hero-picker-face 注册面单测（1.7 B 类顶替②）——两段式声明缝 + inject 双面 + 缺席降级：
+// hero-picker-face 注册面单测（B 类顶替②）——两段式声明缝 + inject 双面 + 缺席降级：
 // 官方服务在场 = 落座（-100 影子 + workspaces 快照源 + openWorkspace 官方面 inject）；
 // workspaces/uiWorkspace 缺席 = 不注册（官方 WorkspacePicker 保持）；sessions 缺席 =
 // 注册仍落座（草稿迁移零迁移 fail-soft）。

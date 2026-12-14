@@ -1,7 +1,7 @@
-// 概览锚定链插件自解析（fix-11 缺陷 A 建立，bug 41a19182 斩传输收口）：桥缺席/桥锚 null
+// 概览锚定链插件自解析（缺陷 A 建立的自解析退路）：桥缺席/桥锚 null
 // 时概览自解析退路。解析链 = 官方 workspace 上下文（sessions 主视图会话 → workspaces 归属
 // 快照行 path）→ 注入式归属解析缝 resolveProjectId（host 半 project.db 归属行 +
-// workspaceRegistry 进程内直查——fix-11 已建路径）→ 项目锚定。
+// workspaceRegistry 进程内直查已建路径）→ 项目锚定。
 // 防复发硬门（同族三犯断根）：
 //   门① 结构机检——解析链全文件零 makeClient/forgeProjects/forge 传输引用（本文件内 grep 断言）；
 //   门② 无传输环境（window.dshForge 缺席 + makeClient 抛错替身）下解析成立——路径与传输完全解耦。

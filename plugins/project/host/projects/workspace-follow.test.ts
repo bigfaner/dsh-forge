@@ -1,7 +1,7 @@
-// workspace-follow handler 单测（sidebar-official Goal 4 host 半场）——:memory: 域：
-// 删行调用 + emitDiag 留痕整行 / 行已不存在 warn 留痕（bug 7cffdf64——B13 不再静默）/
+// workspace-follow handler 单测（host 半场）——:memory: 域：
+// 删行调用 + emitDiag 留痕整行 / 行已不存在 warn 留痕（B13 不再静默）/
 // 善后抛错 fail-soft（B12）/ 失败后下次启动对账驱动同一删行单点收敛同一终态。
-// 级联识别判据纪律（bug 7cffdf64）：夹具不得手工种 worktree 成员行（生产零写入——M7）；
+// 级联识别判据纪律：夹具不得手工种 worktree 成员行（生产零写入）；
 // 识别判据 = put/registry-list 路径快照（生产可达形态）+ porcelain 反查，测试以
 // put 事件与 resolver 桩驱动，project_workspaces 全程零非 main 行。
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -90,7 +90,7 @@ function depsOf(
   }
 }
 
-/** 非 main 成员行数（生产恒 0——M7；夹具不得越此线，判据可达性自证） */
+/** 非 main 成员行数（生产恒 0——；夹具不得越此线，判据可达性自证） */
 function memberRowCount(db: DomainDb, projectId: string): number {
   return db.repos.workspaces
     .listByProject(projectId)
@@ -184,7 +184,7 @@ describe('handleWorkspaceChanged（deleted 处置单态）', () => {
   })
 })
 
-// ── Goal 4 级联真删（bug 702f9f11 → 7cffdf64 生产真源版）：识别判据 = 路径快照 + porcelain ──
+// ── 级联真删（生产真源版）：识别判据 = 路径快照 + porcelain ──
 
 const MAIN_REPO = 'Z:\\ws\\main-repo'
 const WT_PATH = 'Z:\\ws\\main-repo\\.forge\\worktrees\\plugins'
@@ -278,7 +278,7 @@ describe('worktree 级联删除（识别判据生产真源——bug 7cffdf64）'
       }),
     }
     await feedPut(deps, state, 'ws-wt', WT_PATH)
-    // 识别判据生产可达性自证：project_workspaces 非 main 行数 = 0（M7 前提下级联仍触发）
+    // 识别判据生产可达性自证：project_workspaces 非 main 行数 = 0（前提下级联仍触发）
     expect(memberRowCount(db, project.id)).toBe(0)
     await handleWorkspaceChanged(deps, deletedEvent('ws-wt'), state)
     // git 执行面：一次、显式 cwd = 主检出、非 force（结构化 argv 归 worktree-ops）

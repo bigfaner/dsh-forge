@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom -- rc.5 Menu 装载期即触 DOM（useMenuSubmenu）——闭态 SSR 渲染需 document 在场
-// ForgeHeroWorkspacePicker 单测（fix-24 ①；1.7 B 类顶替②自 apps/web 壳侧平移本包）——
+// ForgeHeroWorkspacePicker 单测（B 类顶替②形态）——
 // 占用者接线层静态面。官方 Menu 门户面（open 弹层经 createPortal(document.body)）静态
 // 渲染不可达（node 无 DOM，官方 Modal 壳同口径——AddProjectFlow.test 头注惯例）：
 // 开弹层行面/添加项/选中高亮 = hero-picker-model.test（行集/映射/空集纯函数）+ e2e

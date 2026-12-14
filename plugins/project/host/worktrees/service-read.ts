@@ -94,7 +94,7 @@ export function createReadFaces(
     projectRoot: string,
   ) => Promise<readonly string[]> = (projectRoot) =>
     readList(projectRoot, { fresh: true }).then(toPaths)
-  // 重路由目标 / list present 共源活性探测（bug 4a30b193 缝——缺省 = existsSync 盘上事实）
+  // 重路由目标 / list present 共源活性探测（缝——缺省 = existsSync 盘上事实）
   const presentOf = deps.pathPresent ?? defaultPathPresent
   return {
     readList,

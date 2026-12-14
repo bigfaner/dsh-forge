@@ -1,10 +1,10 @@
-// @dsh-forge/project · host/worktrees —— 插件入口（Node，cordis loader 装载面）。
+// @dsh-forge/project · host/worktrees ——插件入口（Node，cordis loader 装载面）。
 // 形态：Cordis Plugin.Function（loader 只认 default 导出，md-mermaid/core 同型）。
 // 启动检测：插件激活时经 `git --version` 探测 git 在场性——
 //   未在场 → fail-soft 不生效：不抛断宿主、零注入（UI/RPC 面、扩展点消费方均不装配）；
 //   在场 → 经官方 provide 面 provide 具名能力服务 `gitWorktree`（后续任务装配门 +
 //   生效可观测面），扩展点就绪。
-// 扩展点解析（1.7 装配缝，惰性逐次求值）：config 覆写优先 → ctx 服务
+// 扩展点解析（装配缝，惰性逐次求值）：config 覆写优先 → ctx 服务
 // `forgeWorktreeIdentity`（集成层注入缝——host/index.ts provideWorktreeIdentity provide；
 // 函数值扩展点不可经 YAML config 承载，cordis 服务面唯一跨插件缝）→ 默认实现 =
 // 独立 worktree 模式（resolveProject 恒 null）。
@@ -22,7 +22,7 @@ import {
   type GitWorktreeExtensionPoints,
 } from './extension-points.js'
 
-/** 集成层注入缝服务名（host boot/child.ts provide ↔ 本插件惰性 get——双侧同锚常量） */
+/** 集成层注入缝服务名（宿主 boot 进程 provide ↔ 本插件惰性 get——双侧同锚常量） */
 export const GIT_WORKTREE_IDENTITY_SERVICE = 'forgeWorktreeIdentity' as const
 
 /** 插件能力服务名（git 在场时 provide——后续任务 UI/RPC/管理域装配门 + 生效可观测面） */
@@ -33,7 +33,7 @@ export {
   type GitCommandRunner,
   type GitCommandResult,
 } from './git-presence.js'
-// fix-2 装配透传面（host ipc/worktree-rpc 消费——ops/绑定/封存三域出口收口包根）
+// 装配透传面（host ipc/worktree-rpc 消费——ops/绑定/封存三域出口收口包根）
 export {
   createWorktree,
   CreateWorktreeError,
@@ -84,7 +84,7 @@ export {
   type ProjectResolution,
 } from './extension-points.js'
 export type { ProjectResolutionPort } from '@dsh-forge/lib-api/ports'
-// forge:worktree/* 域本体（worktree-domain-migration 1.1——自 host ipc/worktree-rpc 核迁）
+// forge:worktree/* 域本体（自 host ipc/worktree-rpc 核迁）
 export {
   createWorktreeRpcService,
   invalidateResolveCaches,
@@ -110,7 +110,7 @@ export {
   readWorktreeList,
   type WorktreeListDiag,
 } from './git-read-cache.js'
-// host 注入点装配工厂（worktree-domain-migration 1.2——自 boot/child.ts 注入点核迁的装配缝）
+// host 注入点装配工厂（宿主注入点装配缝）
 export {
   createHostWorktreeRpc,
   type WorktreeRpcHostAssembly,
@@ -125,9 +125,9 @@ export interface GitWorktreeCapability {
   getExtensionPoints(): GitWorktreeExtensionPoints
   /** aheadBehind 缓存有效期毫秒（插件装载配置下发——host 侧消费面；缺席 = 缺省 60 秒） */
   readonly aheadBehindTtlMs?: number | undefined
-  /** 清单缓存命中 debug 发射面（bug 5a9568c8——宿主侧装配路径经能力服务携带；缺席 = 零发射） */
+  /** 清单缓存命中 debug 发射面（宿主侧装配路径经能力服务携带；缺席 = 零发射） */
   readonly debugDiag?: ((message: string) => void) | undefined
-  /** 清单缓存失效/监听退回 info 发射面（bug 5a9568c8 同缝；缺席 = warn 缝带级别兜底） */
+  /** 清单缓存失效/监听退回 info 发射面（同缝；缺席 = warn 缝带级别兜底） */
   readonly infoDiag?: ((message: string) => void) | undefined
 }
 
@@ -162,7 +162,7 @@ export function resolveExtensionPoints(
     resolveProject: config.resolveProject ?? injected?.resolveProject,
     getWorktreeDir: config.getWorktreeDir ?? injected?.getWorktreeDir,
   }
-  // bug 779422b0：独立模式退路（resolveProject 恒 null）此前零日志静默——desktop 单装态
+  // 独立模式退路（resolveProject 恒 null）此前零日志静默——desktop 单装态
   // chip 全零注入无法归因。此处 fail-loud 留痕一次（warn 级，诊断去重不刷屏）。
   if (overrides.resolveProject === undefined && !independentModeWarned) {
     independentModeWarned = true
@@ -180,18 +180,18 @@ export interface GitWorktreePluginConfig
   extends GitWorktreeExtensionPointOverrides {
   /** git 在场性检测注入缝（默认真机 `git --version`；单测/嵌入方可覆写） */
   checkGit?: () => Promise<boolean>
-  /** 诊断缝（fix-4：provide 失败不再静默——host 可注 diag 落 harness.log；缺省 console
-   *  兜底按级分流——bug 7ba48c55：error→console.error、其余→console.warn，统一配方） */
+  /** 诊断缝（provide 失败不再静默——host 可注 diag 落 harness.log；缺省 console
+   *  兜底按级分流：error→console.error、其余→console.warn，统一配方） */
   diag?: (line: string, level?: DiagLevel) => void
   /** aheadBehind 缓存有效期毫秒（ProjectHostConfig 水源透传；随能力服务下发，
    *  宿主侧两条装配路径消费；缺席 = 缺省 60 秒） */
   aheadBehindTtlMs?: number | undefined
-  /** 清单缓存命中 debug 发射缝（bug 5a9568c8——随能力服务下发宿主侧装配路径） */
+  /** 清单缓存命中 debug 发射缝（随能力服务下发宿主侧装配路径） */
   debugDiag?: ((message: string) => void) | undefined
-  /** 清单缓存失效/监听退回 info 发射缝（bug 5a9568c8 同缝） */
+  /** 清单缓存失效/监听退回 info 发射缝（同缝） */
   infoDiag?: ((message: string) => void) | undefined
 }
-/** 独立模式退路 warn 去重（进程级一次——bug 779422b0 诊断面） */
+/** 独立模式退路 warn 去重（进程级一次 诊断面） */
 let independentModeWarned = false
 
 /**
@@ -199,7 +199,7 @@ let independentModeWarned = false
  * 激活同步返回 disposer；在场性探测在后台收口——探测完成前零注入（探测失败即永零注入）。
  * 在场 → 经官方 provide 面（ctx.provide mixin，cordis 具名服务正道）provide `gitWorktree`
  * 能力服务（getExtensionPoints 惰性求值——集成层注入服务晚于插件激活可达）；
- * provide 失败/官方面缺席 → diag 留痕（fix-4：不再静默），能力面降级不抛断宿主。
+ * provide 失败/官方面缺席 → diag 留痕（不再静默），能力面降级不抛断宿主。
  */
 export interface GitWorktreePlugin {
   (ctx: Context, config?: GitWorktreePluginConfig): () => void
@@ -209,7 +209,7 @@ export interface GitWorktreePlugin {
 
 const gitWorktreePlugin: GitWorktreePlugin = Object.assign(
   (ctx: Context, config: GitWorktreePluginConfig = {}): (() => void) => {
-    // 词汇注册先行（bug 80a923ec——'forge/worktree-bind' 进已知事件集：此前注册只挂在
+    // 词汇注册先行（'forge/worktree-bind' 进已知事件集：此前注册只挂在
     // append/read 消费点，会话恢复 observe 整本日志早于首次消费即拒解读历史日志；
     // plugin-forge apply 首行注册 forge/progress 同款先例。幂等，毫秒级）。
     registerWorktreeBindVocabulary()

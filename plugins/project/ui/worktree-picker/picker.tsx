@@ -1,4 +1,4 @@
-// worktree-picker —— hero 第二 chip 挂载面（WorktreeFaces 主体拆出，1.15 UI 迁入第二批）。
+// worktree-picker ——hero 第二 chip 挂载面（WorktreeFaces 主体拆出， UI 迁入第二批）。
 // 通用层组件本体 = ./hero-worktree-picker.tsx + 三弹窗（create-dialog / delete-dialog /
 // risk-confirm）+ 纯模型 model.ts；本文件只做数据接线与挂载。
 //   · ForgeHeroWorktreeMount——hero 第二 chip（难点 A 落法③产品自增行：由 hero workspace
@@ -6,10 +6,10 @@
 //     hero-second-chip-decision.md）——选择菜单 + 新建/删除两弹窗 + ahead/behind 懒加载；
 //   · ForgeWorktreeSwitchMarker——切换闸虚线标记（视觉命中锚）。
 // 数据面 = 官方 forgeWorktree remote + configForms 偏好
-// （1.38 正典化——../rpc.ts 消费切片 + ../settings-section 偏好面缝；namespace/方法单源 =
+// （正典化——../rpc.ts 消费切片 + ../settings-section 偏好面缝；namespace/方法单源 =
 // typert strict 生成贡献——../remote.ts 为生成投影再导出）。
-// 点选 = 纯选中态 + 点选时点跨分支确认（1.19 语义回归）；会话创建唯一时机 = 官方 create
-// 调用点（wrap 改道预铸，create 失败走官方 createFailed toast）；1.34 闩锁与「不再提示」
+// 点选 = 纯选中态 + 点选时点跨分支确认（语义回归）；会话创建唯一时机 = 官方 create
+// 调用点（wrap 改道预铸，create 失败走官方 createFailed toast）； 闩锁与「不再提示」
 // 语义见 ./model.ts。
 import {
   useCallback,
@@ -103,7 +103,7 @@ const causeTextOf = (cause: Error): string =>
   readonly isGit: boolean
   readonly rows: ReturnType<typeof rowsOf>
   readonly worktreeDir?: string
-  /** 行集归属根（bug 70188b91——projectRoot 变更与 list 往返异步竞态：效应以
+  /** 行集归属根（projectRoot 变更与 list 往返异步竞态：效应以
    *  phase.root === projectRoot 判「清单与项目配对」，错配帧不消费不回填） */
   readonly root?: string
 }
@@ -133,7 +133,7 @@ export function anchorDefaultWorktreePath(
 }
 
 /**
- * 创建成功跟进次序（bug 6593d708 纯编排单源）：清单刷新先于选中态落定。
+ * 创建成功跟进次序（纯编排单源）：清单刷新先于选中态落定。
  * 选中态落定触发陈旧选中自愈效应——若行集尚未含新树（创建前旧快照），新树被误判
  * 「盘上失配」：失效 toast + 三层选中态清回主树（含 host 选中记忆，首条消息必绑
  * 重路由随之回落项目根）。次序契约 = refresh 完成后 onSelectConfirmed。
@@ -226,7 +226,7 @@ function useCreateBranches(
     makeRpc()
       .worktree.branches({ projectRoot })
       // 弹窗打开即拉取；数据不变时保持旧引用（弹窗 reset effect 以 branches 身份为 dep——
-      // 新对象会在用户输入中途清空表单，1.19 e2e 实证竞态）
+      // 新对象会在用户输入中途清空表单， e2e 实证竞态）
       .then((result) =>
         setBranches((prev) =>
           prev.defaultBranch === result.defaultBranch &&
@@ -325,14 +325,14 @@ function useSlugCandidates(
 
 /**
  * 选中态本地投影（host lastSelection 唯一事实源——本地态只是 host 态的 UI 镜像，挂载
- * 回填经 forge:worktree/selected 读 host；bug 05c712a4 起本地投影升格为创建路由的
+ * 回填经 forge:worktree/selected 读 host 起本地投影升格为创建路由的
  * 显示真源镜像——host 记忆仅余显示恢复职责）。显示真源镜像（window 全局锚，KEY 契约 =
  * ui/state/selected-tree-window.ts）：本地投影每次变化即同步——创建路由（start-session-wrap
- * 无参径）读此态而非 host 选中记忆（内存态易分叉，bug 05c712a4）。
- * bug 70188b91：projectRoot 变更（hero 弹层切项目——不经 applySelection）即清本地选中
+ * 无参径）读此态而非 host 选中记忆（内存态易分叉）。
+ * projectRoot 变更（hero 弹层切项目——不经 applySelection）即清本地选中
  * 投影。残留路径在新项目行集必被陈旧自愈判「盘上失配」：伪失效 notice + 强切主行
  * （绕过分支锚定链），且 list 异步窗口内 window 锚停留旧项目树路径——startSession
- * 无参径跨项目错绑（bug 38d80c5b）的触发源。host lastSelection 按 projectRoot 分键
+ * 无参径跨项目错绑的触发源。host lastSelection 按 projectRoot 分键
  * 不受影响；回填效应按新项目 selected/锚定链重新落定（零编排）。
  */
 function useLocalSelectedPath(
@@ -351,8 +351,8 @@ function useLocalSelectedPath(
 }
 
 /**
- * 1.30 选中树推送（forge:worktree/select——host 选中记忆单源：建会话通道创建时点
- * 消费【bug ff324cad 创建即绑选中树】+ 首条消息必绑重路由兜底。fire-and-forget，path
+ *  选中树推送（forge:worktree/select——host 选中记忆单源：建会话通道创建时点
+ * 消费【创建即绑选中树】+ 首条消息必绑重路由兜底。fire-and-forget，path
  * 缺席 = 清除 host 侧该项目选中记忆）。缺席通道（旧 host）fail-soft。
  */
 function useSelectionPush(
@@ -380,11 +380,11 @@ function useSelectionPush(
 }
 
 /**
- * 跨分支确认「不再提示」（1.38 AC③——configForms 自有 namespace `project` 持久化，
+ * 跨分支确认「不再提示」（configForms 自有 namespace `project` 持久化，
  * 弃 forge:settings RPC）：用户级一票——装载读（快照回填只升不降）+ 勾选确认写
  * （revisioned 正门）；configForms 缺席 = 记忆面兜底（false 不抑制，fail-soft）。
- * bug e2a10cd4：组件 useState 被 openWorkspace 重挂清零且写透未及回读（竞态窗）→
- * 换跨分支目标重弹——落模块级跨重挂记忆（a944424f 同族形态）：初始化惰性读 + 每次变更
+ * 组件 useState 被 openWorkspace 重挂清零且写透未及回读（竞态窗）→
+ * 换跨分支目标重弹——落模块级跨重挂记忆（同族形态）：初始化惰性读 + 每次变更
  * 写透（装载回填/勾选置位同一入口），组件态只作记忆镜像。
  */
 function useRiskDismissedMirror(): readonly [boolean, (next: boolean) => void] {
@@ -401,7 +401,7 @@ function useRiskDismissedMirror(): readonly [boolean, (next: boolean) => void] {
     if (form === undefined) return
     const mirror = (): boolean => {
       const snapshot = form.getSnapshot()
-      // 装载回填只升不降（bug e2a10cd4）：记忆 true = 本窗口已有用户勾选——快照 false
+      // 装载回填只升不降：记忆 true = 本窗口已有用户勾选——快照 false
       // （写透竞态窗）不得降级镜像；一票语义无合法「撤销」路径
       return snapshot.status === 'ready' && dismissedOf(snapshot.value)
     }
@@ -418,9 +418,9 @@ function useRiskDismissedMirror(): readonly [boolean, (next: boolean) => void] {
 }
 
 /**
- * 1.34 确认闩锁（bug ccfcc103）：确认后置位——同行重选零重弹；换目标重选清退
+ *  确认闩锁：确认后置位——同行重选零重弹；换目标重选清退
  * （riskLatchReselect，重新判定）。取消 = 本次改选未发生（选中态保持原样）。
- * bug a944424f：闩锁挂组件 useState 会被 openWorkspace 切主视图的重挂清零——
+ * 闩锁挂组件 useState 会被 openWorkspace 切主视图的重挂清零——
  * 闩锁落 model.ts 模块级跨重挂记忆（单窗口单实例 =「按窗口」语义），组件态
  * 只作记忆镜像：初始化惰性读（重挂即水合）+ 每次变更写透（置位/清退同一入口）。
  */
@@ -447,8 +447,8 @@ function useRiskLatchMirror(): readonly [
 /**
  * 选中态落定（确认直通 / 确认框确认后的唯一写入口）：chip 回填 + host 选中记忆推送。
  * workspaceId 在场 = 显式传参官方 openWorkspace（显示 = 实际生效状态，AGENTS 3.4）；
- * bug 267dcac1：切换闸 pending 窗口 composer 禁输，promise settle 解除；
- * bug 9d2b7e6a 懒物化：行 workspaceId 缺席 → 点选时点 ensure-workspace find-or-create
+ * 切换闸 pending 窗口 composer 禁输，promise settle 解除；
+ *  懒物化：行 workspaceId 缺席 → 点选时点 ensure-workspace find-or-create
  * 拿 id 再 openWorkspace；失败/缺席 = 退显示态不阻断。
  */
 function useApplySelection(
@@ -522,7 +522,7 @@ function useApplySelection(
   return applySelection
 }
 
-// 点选 = 纯选中态：跨分支风险在点选时点确认（1.19）；同分支零风险直通；闩锁/「不再提示」旁路弹框分支
+// 点选 = 纯选中态：跨分支风险在点选时点确认；同分支零风险直通；闩锁/「不再提示」旁路弹框分支
 function useOnSelectConfirmed(
   phase: WorktreeListPhase,
   riskDismissed: boolean,
@@ -559,12 +559,12 @@ function useOnSelectConfirmed(
 }
 
 /**
- * 1.17 默认回填：清单就绪且无用户记忆/显式回填时按「host 选中记忆（forge:worktree/
+ *  默认回填：清单就绪且无用户记忆/显式回填时按「host 选中记忆（forge:worktree/
  * selected 读镜像）→ 锚定链」回填。记忆经 RPC 响应式读（会话面整域重挂后 projectRoot
  * 到位即补读，跨重挂恢复用户选中意图——host 唯一事实源）。
- * bug c6e124c2：回填落定 = 完整选中（applySelection——openWorkspace 切主视图到该树），
+ * 回填落定 = 完整选中（applySelection——openWorkspace 切主视图到该树），
  * 非主树不得只写显示——否则 chip 显示树与主视图 blank 分叉，直接发送即绑错树（AGENTS
- * 3.4 所见即所得）。主树回填零编排（主视图缺省即主树——冗余 openWorkspace 会无谓
+ *  所见即所得）。主树回填零编排（主视图缺省即主树——冗余 openWorkspace 会无谓
  * 重挂主视图 blank）。
  */
 function useBackfillSelection(
@@ -589,7 +589,7 @@ function useBackfillSelection(
   )
   useEffect(() => {
     if (phase.state !== 'ready' || !phase.isGit || projectRoot === null) return
-    if (phase.root !== projectRoot) return // bug 70188b91：错配帧（旧项目清单 × 新项目根）不回填
+    if (phase.root !== projectRoot) return // 错配帧（旧项目清单 × 新项目根）不回填
     let alive = true
     makeRpc()
       .worktree.selected({ projectRoot })
@@ -606,7 +606,7 @@ function useBackfillSelection(
   }, [phase, projectRoot, makeRpc, settleBackfill])
 }
 
-// 陈旧选中自愈（bug 4a30b193 UI 面）：选中行盘上缺席 → 两层选中态同清 + chip 跳回主行
+// 陈旧选中自愈（UI 面）：选中行盘上缺席 → 两层选中态同清 + chip 跳回主行
 // + 一次性 notice 告知；host 侧重路由活性探测为正确性兜底（双保险不同层）。
 function useStaleSelectionHeal(
   projectRoot: string | null,
@@ -619,7 +619,7 @@ function useStaleSelectionHeal(
   const [staleNoticeName, setStaleNoticeName] = useState<string | null>(null)
   useEffect(() => {
     if (phase.state !== 'ready' || !phase.isGit || projectRoot === null) return
-    if (phase.root !== projectRoot) return // bug 70188b91：错配帧不判自愈（旧清单 × 新根必误判）
+    if (phase.root !== projectRoot) return // 错配帧不判自愈（旧清单 × 新根必误判）
     const reset = staleSelectionResetOf(phase.rows, localSelectedPath)
     if (!reset.stale) return
     setStaleNoticeName(reset.worktreeName ?? null)
@@ -668,7 +668,7 @@ function useCreateFlow(
       setCreating(true)
       // 弹窗产物（baseBranch/branch/worktreeName/customPath）→ create 载荷：
       // path = 自定义路径优先，否则落所配 worktree 目录（弹窗 worktree 名拼尾段——同名默认；
-      // joinWorktreePath 单点归一反斜杠系统口径——1.21 分隔符归一）
+      // joinWorktreePath 单点归一反斜杠系统口径——分隔符归一）
       const baseDir = worktreeDir ?? ''
       const path =
         request.customPath !== undefined && request.customPath !== ''
@@ -689,8 +689,8 @@ function useCreateFlow(
           // 选中路径取 create 返回条目的清单正则（entry.path——与 list 行路径同源同格式，
           // 行匹配 path === selectedPath 用精确等值；本地拼串反斜杠 ≠ 清单正斜杠实证）
           const createdPath = result.entry?.path ?? path
-          // bug 6593d708：清单刷新先于选中态落定（createFollowup 单源），自愈判定永远
-          // 面对含新树的行集；bug 97d3cd9e：与手动点选同链路（applySelection：openWorkspace
+          // 清单刷新先于选中态落定（createFollowup 单源），自愈判定永远
+          // 面对含新树的行集：与手动点选同链路（applySelection：openWorkspace
           // + 切换闸——composer 随创建敛棋系新树，WYSIWYG）。
           await createFollowup(createdPath, {
             refresh,
@@ -711,7 +711,7 @@ function useCreateFlow(
   )
   const clearCreateError = useCallback(() => setCreateError(undefined), [])
   const openCreate = useCallback(() => {
-    clearCreateError() // 重新打开即清上一轮错误（1.24 失败呈现只在当场留场）
+    clearCreateError() // 重新打开即清上一轮错误（失败呈现只在当场留场）
     setCreateOpen(true)
   }, [clearCreateError])
   const closeCreate = useCallback(() => {
@@ -795,7 +795,7 @@ function useDeleteFlow(
 }
 
 /**
- * 1.19 点选时点跨分支风险确认框渲染（官方 RiskConfirmation 同款）：点选命中跨分支
+ *  点选时点跨分支风险确认框渲染（官方 RiskConfirmation 同款）：点选命中跨分支
  * 且未闩锁/未「不再提示」时立现；确认前选中态不变（取消 = 本次改选未发生，
  * 选中态保持原样）。确认 = 闩锁置位 + 选中态落定（记忆写入 + host 推送）——
  * 会话创建不在此处（官方 create 调用点 wrap 改道预铸）。
@@ -861,7 +861,7 @@ function renderRiskConfirmation(deps: {
             })
         }
         setRiskDismissChecked(false)
-        // 1.34 确认闩锁置位：同一次选中意图只弹一次——同行重选零重弹
+        //  确认闩锁置位：同一次选中意图只弹一次——同行重选零重弹
         if (path !== null) {
           setRiskConfirmedLatch((prev) => riskLatchConfirm(prev, path))
           applySelection(path)
@@ -1022,9 +1022,9 @@ function useWorktreeSelection(
  * hero 第二 chip 挂载（新建/删除弹窗由本面持有——通用层组件零弹窗自持，装配层挂）。
  * projectRoot 缺席（无选中项目）= 零注入退回现状；非 git = HeroWorktreePicker 内部
  * 返回 null（能力位条件渲染——UI 只消费 isGit）。
- * 选中态在本面闭环（bug 907225f2）：点选 = 纯选中态（chip 回填 + 项目粒度记忆写入 +
+ * 选中态在本面闭环：点选 = 纯选中态（chip 回填 + 项目粒度记忆写入 +
  * pushSelection——host 首条消息必绑重路由单源），零会话副作用。跨分支风险确认在点选时点
- * （1.19 语义回归——1.31 确认闩锁 + 「不再提示」语义平移）；确认前选中态不变。
+ * （确认闩锁与「不再提示」持久化）；确认前选中态不变。
  * 会话创建唯一时机 = 官方 create 调用点（选树零 forge 建会话 RPC——官方 blank 复用
  * 天然生效，binding-derivation §2.3；缺席回落项目根由首条消息必绑重路由兜底）。
  */
@@ -1049,7 +1049,7 @@ export function ForgeHeroWorktreeMount({
     makeRpc,
   )
   const [riskDismissChecked, setRiskDismissChecked] = useState(false)
-  // 点选时点跨分支确认待决（1.19 语义回归）：待决期间选中态不变（确认/取消前零改选）
+  // 点选时点跨分支确认待决（语义回归）：待决期间选中态不变（确认/取消前零改选）
   const [pendingRiskPath, setPendingRiskPath] = useState<string | null>(null)
   const {
     localSelectedPath,
@@ -1139,10 +1139,10 @@ export function ForgeHeroWorktreeMount({
 }
 
 /**
- * 切换闸虚线标记（bug 267dcac1 评审返工②）：禁输行为全归官方 conversation.blocks 缝
+ * 切换闸虚线标记（评审返工②）：禁输行为全归官方 conversation.blocks 缝
  * （安装器置位），本件只补**视觉命中锚**——官方 blocked 形态无 dashed 类（dashed 仅
  * cardWorkspaceTrigger），pending 时在官方 overlay 缝（卡片内 overlayAnchor）落零尺寸
- * 标记节点 + 官方 cardWorkspaceTrigger 同配方 dashed 规则（:has 上溯命中宿主卡）。
+ * 标记节点 + 官方 cardWorkspaceTrigger 同配方 dashed 规则（has 上溯命中宿主卡）。
  * 规则选择器含上游哈希类 uV2eYG_card——上游改版 = dashed 静默消失（fail-soft 视觉降级，
  * 行为不受影响）。
  */

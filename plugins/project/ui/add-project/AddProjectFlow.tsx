@@ -1,12 +1,12 @@
-// UF-3 组装·添加项目流程（定位：业务——2.10：两段状态机 + 模态外壳 + 确认执行 + 反馈）。
+// 组装·添加项目流程（定位：业务——：两段状态机 + 模态外壳 + 确认执行 + 反馈）。
 // 结构三分：AddProjectFlowView 纯渲染面（相位内嵌 DirectoryBrowser 段一/重选与 RegisterForm
 // 段二——repick 同位元素 hidden 保挂载，selection.path 变更经 relinkExternal 联动 + 执行态 +
 // 成功/失败反馈）、AddProjectFlow 模态壳（官方 Modal requestClose 三分守卫 + confirm 执行链 +
 // 成功自动关闭 + onRegistered 通知，打开缝 = flow-open）、数据源注入面（缺省 preload RPC
 // 真身 / __DSH_DIRECTORY_PICKER__ 桥探测，注入 = 测试桩）。
-// fix-14：桥在场（Electron 桌面 preload）→ 段一/重选渲染 NativePickPanel（系统 OS 目录
+// 桥在场（Electron 桌面 preload）→ 段一/重选渲染 NativePickPanel（系统 OS 目录
 // 对话框主路径——官方 native 优先哲学）；桥缺席 → 内嵌 DirectoryBrowser 回退面。
-// fix-16：入口直达——桥在场冷启（项目树「＋」/ hero CTA）直开系统 OS 目录对话框。
+// 入口直达——桥在场冷启（项目树「＋」/ hero CTA）直开系统 OS 目录对话框。
 import {
   useCallback,
   useEffect,
@@ -92,7 +92,7 @@ export interface AddProjectFlowViewProps {
   readonly registeredPaths: ReadonlySet<string>
   /** 目录数据源（透传浏览器；注入 = 测试桩） */
   readonly dirSource?: DirSource
-  /** 原生选取启用（fix-14 桥在场——段一/重选渲染按钮面；缺省 = 回退内嵌浏览器） */
+  /** 原生选取启用（桥在场——段一/重选渲染按钮面；缺省 = 回退内嵌浏览器） */
   readonly nativePickEnabled?: boolean
   /** 段一原生选取触发（系统 OS 目录对话框打开） */
   readonly onNativePick?: () => void
@@ -108,7 +108,7 @@ export interface AddProjectFlowViewProps {
   readonly onDismissFailure?: () => void
 }
 
-/** 段一原生选取面板（fix-14：桥在场主路径——系统 OS 目录对话框；桥缺席由装配回退 DirectoryBrowser） */
+/** 段一原生选取面板（桥在场主路径——系统 OS 目录对话框；桥缺席由装配回退 DirectoryBrowser） */
 function NativePickPanel({
   origin,
   busy,
@@ -155,7 +155,7 @@ function NativePickPanel({
   )
 }
 
-/** 执行态面板（AC2：进度指示 + 不可交互中断——零交互路径） */
+/** 执行态面板（进度指示 + 不可交互中断——零交互路径） */
 function ExecutingPanel(): ReactNode {
   return (
     <div
@@ -175,7 +175,7 @@ function ExecutingPanel(): ReactNode {
   )
 }
 
-/** 成功反馈面板（AC3：反馈呈现 + 自动关闭说明；左栏项目/会话列表由刷新锚自动出现） */
+/** 成功反馈面板（反馈呈现 + 自动关闭说明；左栏项目/会话列表由刷新锚自动出现） */
 function SuccessPanel({
   input,
   result,
@@ -197,7 +197,7 @@ function SuccessPanel({
   )
 }
 
-/** 失败反馈面板（AC4：typed code 文案 + 补偿结果说明 + 原始原因 + 关闭路径） */
+/** 失败反馈面板（typed code 文案 + 补偿结果说明 + 原始原因 + 关闭路径） */
 function FailurePanel({
   state,
   onDismiss,
@@ -231,7 +231,7 @@ function FailurePanel({
 }
 
 /**
- * 添加项目流程纯渲染面（数据进/回调出——静态标记可测；2.12 装配经模态壳承载）。
+ * 添加项目流程纯渲染面（数据进/回调出——静态标记可测； 装配经模态壳承载）。
  * 表单挂载判据：form / repick 相位保持挂载（repick = hidden 同位元素——浏览器⇄表单返回
  * 不丢已填状态，selection.path 变更由 RegisterForm relinkExternal 联动）。
  */
@@ -248,7 +248,7 @@ export function AddProjectFlowView({
   onDismissFailure,
 }: AddProjectFlowViewProps): ReactNode {
   const { phase, selection } = state
-  // 表单挂载判据（flow-model 纯函数——fix-36 抽出）：form / repick / native-pick（repick
+  // 表单挂载判据（flow-model 纯函数抽出）：form / repick / native-pick（repick
   // 起源的在途选取）相位且选定在场 → 保持挂载（同位元素 hidden——往返不丢已填状态）
   const formMounted = formMountedOf(phase, selection)
   const browserLike =
@@ -333,15 +333,15 @@ export interface AddProjectFlowProps {
   readonly dirSource?: DirSource
   /** 已注册路径源（缺省 = RPC 真身 forge:projects/list；注入 = 测试桩） */
   readonly registeredPathsSource?: RegisteredPathsSource
-  /** 原生选取源（fix-14：缺省 = globalThis.__DSH_DIRECTORY_PICKER__ 桥探测；注入 = 测试桩；
+  /** 原生选取源（缺省 = globalThis.__DSH_DIRECTORY_PICKER__ 桥探测；注入 = 测试桩；
    * null 注入 = 强制回退内嵌浏览器——回退面测试口径） */
   readonly nativePicker?: NativePickSource | null
   /** 成功反馈自动关闭时序（缺省 1600ms；注入 = 测试面） */
   readonly successAutoCloseMs?: number
-  /** 注册成功通知（2.12 hero 消退锚——项目数驱动面的刷新提示） */
+  /** 注册成功通知（hero 消退锚——项目数驱动面的刷新提示） */
   readonly onRegistered?: (result: RegisterResult) => void
   /**
-   * 注册成功会话开户面（bug 84acf85c——官方 uiWorkspace.startSession(workspaceId)）：
+   * 注册成功会话开户面（官方 uiWorkspace.startSession(workspaceId)）：
    * 成功相位一次性调用（显式传参官方绑定缝——session.create({workspaceId}) 即官方唯一
    * attachSession durable 挂账径；AGENTS 3.4 创建绑定 = 创建请求显式传参）。缺席 =
    * 现行形态（注册后不开户，零行为差异——fail-soft 装配面）。
@@ -352,10 +352,10 @@ export interface AddProjectFlowProps {
 }
 
 /**
- * 添加项目流程本体（模态壳——模态覆盖中区；宿主 = 2.12 工作台装配）。
+ * 添加项目流程本体（模态壳——模态覆盖中区；宿主 =  工作台装配）。
  * 打开缝：mount 期发布 __DSH_FORGE_ADD_PROJECT_FLOW__（项目树「＋」/ hero CTA 经
  * openAddProjectFlow 直达；unmount 撤销）。Esc/✕/遮罩 → requestClose（三分守卫：
- * 取消点 cancel / 失败 dismiss / 执行中 ignore——AC2 不可交互中断）。
+ * 取消点 cancel / 失败 dismiss / 执行中 ignore——不可交互中断）。
  */
 /** 模态壳运行时钩子——状态/ref 桥/装配 memo 集中（行为零变化） */
 function useAddProjectFlowRuntime({
@@ -406,14 +406,14 @@ function useAddProjectFlowRuntime({
     () => dirSource ?? rpcDirSource(),
     [dirSource],
   )
-  // 原生选取源解析（dir-picker 共享纯函数——RegisterForm 同判据，fix-36 收敛）：mount 期
+  // 原生选取源解析（dir-picker 共享纯函数——RegisterForm 同判据收敛）：mount 期
   // 一次，桥在场性会话内不变（preload 装配期决定）
   const effectiveNativePick = useMemo<NativePickSource | null>(
     () => resolveNativePickSource(nativePicker),
     [nativePicker],
   )
 
-  // 模态开面（fix-16 冷启直达收场通知——选中/失败开模态、取消不开；幂等 setOpen(true)）
+  // 模态开面（冷启直达收场通知——选中/失败开模态、取消不开；幂等 setOpen(true)）
   const reveal = useCallback(() => {
     setOpen(true)
   }, [])
@@ -445,7 +445,7 @@ function useAddProjectFlowRuntime({
     ],
   )
 
-  // 打开缝路由（fix-16 直达编排收口动作面）：桥在场 actions.open() 直开系统 OS 目录对话框
+  // 打开缝路由（直达编排收口动作面）：桥在场 actions.open() 直开系统 OS 目录对话框
   // （模态不出场——复位+直入 native-pick 在途+收场 reveal 全在动作面）；桥缺席同径开模态
   // browser 相位起步（现行形态零变化）。已注册集合预载与直达选取并行（fail-soft）。
   const openFlow = useCallback(() => {
@@ -467,10 +467,10 @@ function useAddProjectFlowRuntime({
 }
 
 /**
- * 添加项目流程本体（模态壳——模态覆盖中区；宿主 = 2.12 工作台装配）。
+ * 添加项目流程本体（模态壳——模态覆盖中区；宿主 =  工作台装配）。
  * 打开缝：mount 期发布 __DSH_FORGE_ADD_PROJECT_FLOW__（项目树「＋」/ hero CTA 经
  * openAddProjectFlow 直达；unmount 撤销）。Esc/✕/遮罩 → requestClose（三分守卫：
- * 取消点 cancel / 失败 dismiss / 执行中 ignore——AC2 不可交互中断）。
+ * 取消点 cancel / 失败 dismiss / 执行中 ignore——不可交互中断）。
  */
 export function AddProjectFlow({
   register,
@@ -502,7 +502,7 @@ export function AddProjectFlow({
   // 回调 ref 桥（onRegistered 稳定引用）
   const onRegisteredRef = useRef(onRegistered)
   onRegisteredRef.current = onRegistered
-  // 会话开户面 ref 桥 + 一次性守卫（bug 84acf85c：成功相位恰一调用——strict 重挂/终态
+  // 会话开户面 ref 桥 + 一次性守卫（成功相位恰一调用——strict 重挂/终态
   // 重入不重复开户；面缺席 = 不开户零行为差异）
   const openRegisteredWorkspaceRef = useRef(openRegisteredWorkspace)
   openRegisteredWorkspaceRef.current = openRegisteredWorkspace
@@ -516,8 +516,8 @@ export function AddProjectFlow({
     }
   }, [openFlow])
 
-  // 成功：通知宿主（2.12 hero 消退锚）+ 会话开户（bug 84acf85c——官方 startSession
-  // 显式携 workspace，绑定会话出生即挂账）+ 自动关闭（AC3）
+  // 成功：通知宿主（hero 消退锚）+ 会话开户（官方 startSession
+  // 显式携 workspace，绑定会话出生即挂账）+ 自动关闭
   useEffect(() => {
     if (flow.phase !== 'success') return
     if (flow.result !== null) onRegisteredRef.current?.(flow.result)

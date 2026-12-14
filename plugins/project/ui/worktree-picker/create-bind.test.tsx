@@ -1,4 +1,4 @@
-// bug 97d3cd9e 建树自动选中绑定面（happy-dom 真实挂载——drift-portal 同构）：
+//  建树自动选中绑定面（happy-dom 真实挂载——drift-portal 同构）：
 // 新建 worktree 成功 → chip 自动选中新树 → 主视图必须随之切到新树（openWorkspace face
 // 以新树 workspaceId 调用）——否则 composer 仍系旧树 blank，直接发送消息会话绑到上一个
 // worktree（WYSIWYG 违例）。断言面 = openWorkspace face 收到新树 workspaceId。
@@ -176,7 +176,7 @@ describe('建树自动选中 = 完整选中（bug 97d3cd9e——主视图随创�
   })
 })
 
-// ───────────── bug 70188b91：localSelectedPath 跨 projectRoot 残留 ─────────────
+// ───────────── localSelectedPath 跨 projectRoot 残留 ─────────────
 // hero 弹层切项目（不经 applySelection）→ 残留路径在新项目行集被判「陈旧失效」：
 // 伪失效 notice + 强切主行（绕过分支锚定链，openWorkspace 被强制调用）+ window 锚停留
 // 旧项目树路径（startSession 无参径跨项目错绑的触发源）。修复 = projectRoot 变更即清
@@ -295,8 +295,8 @@ describe('bug 70188b91：projectRoot 变更清退本地选中投影', () => {
       document.querySelector('[data-dswt-stale-selection-notice]'),
       '零伪失效 notice',
     ).toBeNull()
-    // bug c6e124c2：回填落定 = 完整选中（显示 = 生效）——A 项目回填解析为主行，主行回填
-    // 零编排（主视图缺省即主树）；非主树回填才 openWorkspace（见下方 c6e124c2 组）
+    // 回填落定 = 完整选中（显示 = 生效）——A 项目回填解析为主行，主行回填
+    // 零编排（主视图缺省即主树）；非主树回填才 openWorkspace（见下方  组）
     expect(opened, '回填主行零 openWorkspace（非主树回填才切主视图）').toEqual([
       'ws-b-wt',
     ])

@@ -1,4 +1,4 @@
-// host/dirs · DirFactsPort provider 族（plugin-project 1.12——proposal seam 表
+// host/dirs · DirFactsPort provider 族（proposal seam 表
 // `forge.dirFacts` + code-design §6「服务装配层重订：一 service 多 provider」）：
 //   · 常驻 provider createDirFactsPort(deps)——三运行时事实解析缝 + 声明集（基座键 + project
 //     条目 + dirKeys.* 拉取声明）全量目录事实；
@@ -117,7 +117,7 @@ export function minimalDirFactsPort(deps: {
   readonly sourcesOf: (projectId: string) => Promise<ForgeDirSources>
   /** reflect 现查取法（缺席 = 声明拉取缝零贡献；声明表注入时不再使用） */
   readonly reflectOf?: () => ReflectDeclarePullFace | undefined
-  /** dirKeys 声明表快照闭包（M2 数据源注入——声明表归宿主闭包，任务 13 接线；注入即取代 reflect 枚举默认源） */
+  /** dirKeys 声明表快照闭包（数据源注入——声明表归宿主闭包，任务 13 接线；注入即取代 reflect 枚举默认源） */
   readonly declarations?: () => readonly ForgeDirDeclaration[]
   /** 声明拉取降级诊断发射缝（缺席 = 零发射） */
   readonly onDeclareDiag?: DirKeysPullDiagFace

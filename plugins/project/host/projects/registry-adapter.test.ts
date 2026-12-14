@@ -1,4 +1,4 @@
-// registry-adapter 测试（plugin-project 1.10）：官方 face 窄面 → ProjectRegistryPort 映射——
+// registry-adapter 测试：官方 face 窄面 → ProjectRegistryPort 映射——
 // id→workspaceId / path→wsPath 驼列投影、setTitle 透传、resolveByPath 缺席降级 undefined。
 import { describe, expect, it } from 'vitest'
 import type { Workspace, WorkspaceId } from '@deepseek-ai/dsh-workspace'

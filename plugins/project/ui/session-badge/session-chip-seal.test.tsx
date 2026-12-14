@@ -1,4 +1,4 @@
-// SessionWorktreeChip / SealNotice 单测 —— 会话头一体 chip（SSR 面）：
+// SessionWorktreeChip / SealNotice 单测 ——会话头一体 chip（SSR 面）：
 // 样式对齐官方 AgentPresetLabel（icon + radius-xs pill）、完整信息卡经官方 HoverCard
 // 承载（悬停/键盘聚焦展开，portal 到 body——SSR 初始收起；卡片为导出呈现面单测直测）、
 // 封存三通道、非 git 零注入。

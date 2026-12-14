@@ -1,10 +1,10 @@
-// 注册表单纯模型（定位：业务——UF-3 段二派生/联动/校验纯函数面，渲染件消费）。
-// AC 映射：回填与默认值（AC1 initialFormState / derive* / folderNameOf）、仓内外推导
-// （AC3 isForgeDirExternal——forge 目录是否位于工作区内，段边界敏感 + 大小写不敏感，
-// 修正原型裸前缀 slice 口径）、换选联动（AC4 relinkWorkspace——未手改随新工作区重构、
-// 手改或浏览选定过的保留，判据 = touched 标记）、非法路径表单态拦截（AC5 validateFormValues）。
-// 采集目标形状 = contracts RegisterProjectInput（toRegisterInput——提交执行链归 2.10）。
-// 4.3：任务清单派生（flattenWorkspacePath/deriveTaskStoreDir 前端自算）废除——Hard Rule
+// 注册表单纯模型（定位：业务——段二派生/联动/校验纯函数面，渲染件消费）。
+// AC 映射：回填与默认值（initialFormState / derive* / folderNameOf）、仓内外推导
+// （isForgeDirExternal——forge 目录是否位于工作区内，段边界敏感 + 大小写不敏感，
+// 修正原型裸前缀 slice 口径）、换选联动（relinkWorkspace——未手改随新工作区重构、
+// 手改或浏览选定过的保留，判据 = touched 标记）、非法路径表单态拦截（validateFormValues）。
+// 采集目标形状 = contracts RegisterProjectInput（toRegisterInput——提交执行链归）。
+// ：任务清单派生（flattenWorkspacePath/deriveTaskStoreDir 前端自算）废除——Hard Rule
 // 派生行单源 = core deriveTaskStoreDir（RPC forge:projects/deriveTaskStoreDir 下发，
 // derive-source 装配；本模块零路径派生残留）。
 import type { RegisterProjectInput } from '@dsh-forge/lib-api/dto/project'
@@ -20,7 +20,7 @@ export interface FormValues {
   /** 文档位置 = forge 目录（默认 `<工作区>/.forge`，可直输/浏览改选；分隔符随平台风格） */
   readonly forgeDir: string
   /**
-   * worktree 存放目录（1.6 AC3：可空 = 缺省——占位提示默认 `.forge/worktrees/`，空值提交
+   * worktree 存放目录（可空 = 缺省——占位提示默认 `.forge/worktrees/`，空值提交
    * 由 core 注册链落默认 `<工作区>/.forge/worktrees/` 绝对路径；非空须绝对路径）
    */
   readonly worktreeDir: string
@@ -32,7 +32,7 @@ export type EditableField = 'name' | 'forgeDir' | 'worktreeDir'
 /** 浏览改选目标（「重新选择」= 工作区；「浏览…」= 两目录——DirectoryBrowser 参数化依据） */
 export type BrowseTarget = 'workspace' | 'forgeDir' | 'worktreeDir'
 
-/** 手改/浏览选定标记（AC4 联动规则判据：true = 换选工作区时保留） */
+/** 手改/浏览选定标记（联动规则判据：true = 换选工作区时保留） */
 export interface TouchedFields {
   readonly name: boolean
   readonly forgeDir: boolean
@@ -46,7 +46,7 @@ export interface FormState {
 }
 
 /**
- * 路径归一（normalize 单源，plugin-project 1.6 收敛）：实现迁 @dsh-forge/lib-path path-key
+ * 路径归一（normalize 单源，收敛）：实现迁 @dsh-forge/lib-path path-key
  * 单源（与 core derive-dir normalizeDirSpelling 同则一份）——本位 re-export 保持既有消费面
  * 与单测 import 路径不变。
  */
@@ -57,7 +57,7 @@ export {
 } from '@dsh-forge/lib-path/path-key'
 
 /**
- * 工作区目录 → 知识库目录缺省值（白名单条目·已处置——knowledge-plugin-migration 1.4：
+ * 工作区目录 → 知识库目录缺省值（白名单条目·已处置——：
  * 本体下沉 @dsh-forge/lib-path/path-key 共享逻辑单源（knowledge 插件 ui 面双侧消费）；
  * 本位 re-export 保持注册表单消费面与单测 import 路径不变）。
  */
@@ -69,8 +69,8 @@ export { deriveKnowledgeDir } from '@dsh-forge/lib-path/path-key'
  * workspace 目标（重新选择）= 工作区自身（无输入框改选语境，口径不变）。
  * 值为空 → undefined = 浏览器缺省口径（用户主目录）；根级值开根目录
  * （`Z:\.forge` → `Z:\` 裸盘符回写分隔符；`/x` → `/` POSIX 根）。
- * Root cause: 旧实现把输入框当前值原样作 startDir——起始落在目标目录内部，
- * 改选需逐级向上导航；父目录推导缺席是根因诞生地（startDir 语义未显式决定）。
+ * Root cause: 输入框当前值曾原样作 startDir——起始落在目标目录内部，
+ * 改选需逐级向上导航；父目录推导即本判据（startDir 语义未显式决定）。
  */
 export function browseStartDirOf(
   target: BrowseTarget,
@@ -103,7 +103,7 @@ export function deriveForgeDir(workspaceDir: string): string {
 }
 
 /**
- * 仓内/仓外推导（AC3）：forge 目录是否位于工作区内（true = 仓外）。
+ * 仓内/仓外推导：forge 目录是否位于工作区内（true = 仓外）。
  * 段边界敏感（`Z:\project\ds` 不是 `Z:\project\dsh\.forge` 的容器——修正原型裸前缀
  * slice 口径）+ 大小写不敏感（Windows）+ 尾分隔符不干扰；forge 目录 = 工作区根 → 仓内。
  * 分隔符随工作区风格（Windows `\` / POSIX `/`）——平台独立。
@@ -120,7 +120,7 @@ export function isForgeDirExternal(
   return !forge.startsWith(`${ws}${sep}`)
 }
 
-/** 段一选定 → 表单初始态（AC1：回填工作区 + 文件夹名 + forge 目录默认值，全字段未手改；worktree 目录留空 = 缺省） */
+/** 段一选定 → 表单初始态（回填工作区 + 文件夹名 + forge 目录默认值，全字段未手改；worktree 目录留空 = 缺省） */
 export function initialFormState(selection: BrowserSelection): FormState {
   const workspaceDir = selection.path
   return {
@@ -147,8 +147,8 @@ export function editFieldValue(
 }
 
 /**
- * 换选工作区联动（AC4）：未手改字段随新工作区重构、手改或浏览选定过的字段保留；
- * touched 标记跨换选保持。运行时产物目录不在状态内（4.3 起 = RPC 派生行，装配壳
+ * 换选工作区联动：未手改字段随新工作区重构、手改或浏览选定过的字段保留；
+ * touched 标记跨换选保持。运行时产物目录不在状态内（起 = RPC 派生行，装配壳
  * 按 workspaceDir 预检驱动——本模型零涉及）。
  */
 export function relinkWorkspace(
@@ -173,7 +173,7 @@ export function relinkWorkspace(
 /** 字段归属（错误行定位） */
 export type FormField = 'workspaceDir' | EditableField
 
-/** 表单态校验问题（AC5：非法路径拦截于表单——不出表单不达提交点） */
+/** 表单态校验问题（非法路径拦截于表单——不出表单不达提交点） */
 export interface FormIssue {
   readonly field: FormField
   readonly message: string
@@ -209,7 +209,7 @@ export function validateFormValues(values: FormValues): FormIssue[] {
       message: '文档位置（forge 目录）需为绝对路径',
     })
   }
-  // worktree 目录（1.6 AC3）：空 = 缺省（合法——默认绝对路径由 core 注册链落）；非空须绝对路径
+  // worktree 目录：空 = 缺省（合法——默认绝对路径由 core 注册链落）；非空须绝对路径
   const worktreeDir = values.worktreeDir.trim()
   if (worktreeDir !== '' && !isAbsolutePath(worktreeDir)) {
     issues.push({
@@ -220,7 +220,7 @@ export function validateFormValues(values: FormValues): FormIssue[] {
   return issues
 }
 
-/** 采集载荷（RegisterProjectInput 字段，首尾空白剪除；消费 = 2.10 确认执行链） */
+/** 采集载荷（RegisterProjectInput 字段，首尾空白剪除；消费 =  确认执行链） */
 export function toRegisterInput(values: FormValues): RegisterProjectInput {
   return {
     workspaceDir: values.workspaceDir.trim(),

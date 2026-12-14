@@ -1,5 +1,4 @@
-// host/dirs · self-derive——deriveTaskStoreDir 唯一实现缝（plugin-task-loop/1.32② 起源，
-// core 委托缝已退役）：添加项目向导派生行由本缝承接同语义动词：tasksHome 两级解析
+// host/dirs · self-derive——deriveTaskStoreDir 唯一实现缝（core 委托缝已退役）：添加项目向导派生行由本缝承接同语义动词：tasksHome 两级解析
 //（config.tasksHome > forge 根派生 {forgeHome}/projects——§2.4 forge 根单点）+ lib-path 单源算法
 //（deriveTaskStoreDir/classifyRegistrationCollision——零复制）+ 碰撞三态同收口（suspected-move →
 // ERR_SUSPECTED_MOVE typed 拒绝；在册项目任务库消歧——行源 = 插件 project.db）。
@@ -53,7 +52,7 @@ export type SelfDeriveVerb = (
 ) => Promise<DeriveTaskStoreDirResult>
 
 /**
- * 入口归一（core canonicalizeDir 同口径——fix-30）：可达则 realpath（磁盘真值拼写），失败
+ * 入口归一（core canonicalizeDir 同口径）：可达则 realpath（磁盘真值拼写），失败
  * 回退原拼写（fail-soft：网络盘等不可达场景零变化）。归一只统一 hash8 输入基准。
  */
 async function canonicalizeDir(

@@ -1,6 +1,6 @@
-// bug 五 tool 单测（plugin-project bug 工具面）：参数防御收窄 + cwd→projectId 路由
+// bug 五 tool 单测（工具面）：参数防御收窄 + cwd→projectId 路由
 // （typed ERR_WORKSPACE_NOT_REGISTERED）+ 服务缝透传（session 键注入/缺席降级）+ 返回面
-// 形状（{cards}/{card} 对象包装——bug d8374afd/aac1a701 同族教训：裸值被 output schema 拒）
+// 形状（{cards}/{card} 对象包装 同族教训：裸值被 output schema 拒）
 // + render 面投影文本 + defineTool 前置校验（已声明键形状违规——ToolArgsError 拒、执行体未触达）。
 import { describe, expect, it, vi } from 'vitest'
 import { agentSession, firstText } from '../../tests/support/agent-session.js'
@@ -449,7 +449,7 @@ describe('get_bug / list_bugs', () => {
     expect(firstText(withRev)).toContain('旧描述 → 新描述')
     expect(firstText(withRev)).toContain('revision_seq: 2')
     expect(firstText(withRev)).toContain('第二次修正')
-    // seq 升序：#1 行出现在 #2 行之前
+    // seq 升序： 行出现在  行之前
     expect(firstText(withRev).indexOf('revision_seq: 1')).toBeLessThan(
       firstText(withRev).indexOf('revision_seq: 2'),
     )

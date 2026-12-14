@@ -1,4 +1,4 @@
-// healing 域单测（bug bd4e8974）——对 worktree 成员的 title 写者面：
+// healing 域单测——对 worktree 成员的 title 写者面：
 //   · 污染源退役：healWorkspaceTitles 不再 setTitle(projectName)，仅当成员 title ===
 //     项目名（历史污染）时修正为 worktreeName（目录名）；title 已等于 worktreeName
 //     幂等零写；用户手动改名的其它标题零触碰；

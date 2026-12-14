@@ -89,7 +89,7 @@ export async function listEntries(
     readFaces.listRows(resolution.projectRoot),
     Promise.resolve(runtime.ext().getWorktreeDir(resolution.projectRoot)),
   ])
-  // present 兑现盘上事实（bug 4a30b193 UI 面）：git 清单在 prune 前保留已删树陈旧行
+  // present 兑现盘上事实（UI 面）：git 清单在 prune 前保留已删树陈旧行
   // ——UI 陈旧选中自愈判定源 = existsSync 盘上实存（与重路由活性同源 presentOf）
   const dtos = entries.map((entry) => ({
     ...entryToDto(entry, resolution.projectRoot),

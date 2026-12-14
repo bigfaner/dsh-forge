@@ -58,7 +58,7 @@ export const FORGE_DIR_INIT_NAME = 'forge-dir-init'
 export interface ForgeDirsCommandDeps {
   /** reflect 现查取法（缺席 = 声明拉取缝零贡献——仅内置声明：基座 + project；声明表注入时不再使用） */
   readonly reflectOf?: () => ReflectDeclarePullFace | undefined
-  /** dirKeys 声明表快照闭包（M2 数据源注入——任务 13 接线；注入即取代 reflect 枚举默认源） */
+  /** dirKeys 声明表快照闭包（数据源注入——任务 13 接线；注入即取代 reflect 枚举默认源） */
   readonly declarations?: () => readonly import('@dsh-forge/lib-path').ForgeDirDeclaration[]
   /** 降级诊断发射缝（声明拉取/键解析降级 warn——缺席零发射，不直落 console） */
   readonly onDiag?: DirKeysPullDiagFace

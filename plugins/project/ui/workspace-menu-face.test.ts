@@ -1,4 +1,4 @@
-// workspace-menu-face 注册面单测（spec project-officialization-closing §2.2 / 卡 2.1+2.2）——
+// workspace-menu-face 注册面单测（spec project-officialization-closing §2.2）——
 // 注册入参（target workspace / order 200 介于官方重命名 100 与删除 300 之间）、
 // 主项目行判别（anchor-resolver 解析缝 + 主路径相等）、图标槽（contextMenu.icon 自有 key）、
 // wrap translate 文字解析、远端权限零访问、ctx.contextMenus 缺席降级；点击动作 / 缺席
@@ -25,7 +25,7 @@ import {
   registerWorkspaceMenuFace,
 } from './workspace-menu-face.js'
 
-/** 官方 workspace 目标形状（workspace src/client/contract/slots.ts:60-65 同型） */
+/** 官方 workspace 目标形状（workspace src/client/contract/slots.ts 同型） */
 interface WorkspaceTarget {
   readonly workspaceId: string
   readonly path: string
@@ -346,7 +346,7 @@ describe('registerWorkspaceMenuFace（官方项目行菜单——spec §2.2 / �
   })
 })
 
-// ── 点击动作（卡 2.2——openTab / 休眠补判展开 / 工作台桥锚定 / mounted 交还）──
+// ── 点击动作（卡 ——openTab / 休眠补判展开 / 工作台桥锚定 / mounted 交还）──
 
 interface SidebarRightFake {
   openTab: ReturnType<typeof vi.fn>
@@ -545,7 +545,7 @@ describe('点击动作（卡 2.2）', () => {
   })
 })
 
-// ── 装配锚（真实 cordis Context——bug ef93a72c）──
+// ── 装配锚（真实 cordis Context）──
 // 真机拓扑同型：官方 contextMenus 由兄弟插件 fiber 提供（官方 client 插件族共享同一
 // root，各插件 fiber 互为兄弟），消费插件 fiber 的 inject 不声明 contextMenus（可选
 // 服务语义）——属性直取取不到（real cordis 4.1.0 抛「cannot get property without
@@ -581,7 +581,7 @@ describe('装配锚（真实 cordis Context——bug ef93a72c）', () => {
         scope.provide('contextMenus', { register })
       },
     })
-    // slots/locale/sidebarRight = 消费插件 inject 声明边（ui/index.ts:243-252 同名单——属性面读取合法）
+    // slots/locale/sidebarRight = 消费插件 inject 声明边（ui/index.ts 同名单——属性面读取合法）
     root.provide('slots', {})
     root.provide('locale', {})
     root.provide('sidebarRight', {})
@@ -591,7 +591,7 @@ describe('装配锚（真实 cordis Context——bug ef93a72c）', () => {
       void Promise.resolve(
         root.plugin({
           name: 'project-client',
-          // inject 名单不含 contextMenus（可选服务语义——真机 ui/index.ts:243-252 同型）
+          // inject 名单不含 contextMenus（可选服务语义——真机 ui/index.ts 同型）
           inject: ['slots', 'locale', 'sidebarRight'],
           apply(scope) {
             try {

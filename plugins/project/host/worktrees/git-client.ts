@@ -1,13 +1,13 @@
-// git 子进程与外部事实触点单点（plugin-project 1.13 单体拆解——自 rpc-service 平移零语义改动）：
+// git 子进程与外部事实触点单点（域单点）：
 //   · symbolic-ref 探测（unborn HEAD 分支名兜底）；
-//   · 目录 ACL 预防性补权（win32 icacls——bug 4209c531 语义逐字保留）；
+//   · 目录 ACL 预防性补权（win32 icacls 语义逐字保留）；
 //   · 盘上在场性 / 清单 present 缺省实现。
 // leaf 模块：零域编排（编排归 service.ts），单向出边仅 worktree-ops。
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 
 /** unborn HEAD 分支名缺省探测（git symbolic-ref --short HEAD——真机 git execFile；失败 null）。
- *  callback 形态 execFile（bug 779422b0）：desktop windows-hide-console shim 破坏
+ *  callback 形态 execFile：desktop windows-hide-console shim 破坏
  *  promisify(execFile) 契约（promise resolve 裸 stdout 字符串）——callback 形态透传正常。 */
 export const defaultSymbolicRefOf = async (
   worktreePath: string,
@@ -38,7 +38,7 @@ export const defaultSymbolicRefOf = async (
 }
 
 /**
- * 目录 ACL 预防性补权（bug 4209c531——与官方 diagnose-windows-sandbox-acl 修复同语义，
+ * 目录 ACL 预防性补权（与官方 diagnose-windows-sandbox-acl 修复同语义，
  * 前置到编排创建时点）。平台分派（钩子三平台均在，动作按需）：
  *   · win32：git worktree add 产出的树目录只继承父链 ACE（Authenticated Users Modify——
  *     不含 WRITE_DAC/WRITE_OWNER），沙箱授权链 grantWrite 要求目录链对授权进程有效
@@ -51,7 +51,7 @@ export const defaultSymbolicRefOf = async (
 /** grant 超时上界（ms）——残余传播场景最坏 10s fail-soft（diagnose 技能兜底不变） */
 const ACL_GRANT_TIMEOUT_MS = 10_000
 
-/** ACL 子进程执行器（测试注入缝；缺省 = callback 形态 execFile——bug 779422b0：
+/** ACL 子进程执行器（测试注入缝；缺省 = callback 形态 execFile：
  *  desktop shim 破坏 promisify(execFile) 契约，callback 形态透传正常） */
 export type AclRunner = (
   file: string,
@@ -75,7 +75,7 @@ const defaultEnsureDirAcl = async (
   const user = `${process.env.USERDOMAIN ?? ''}\\${process.env.USERNAME ?? ''}`
   if (user === '\\') return
   // Root cause: 带继承标志的 ACE 写入触发 Windows 对整棵子树的继承传播（大仓库分钟级、
-  // 独占 1 核——bug f9a23367），且旧实现每次编排无条件 grant（已补权目录重复付账）。
+  // 独占 1 核），且编排曾无条件 grant（已补权目录重复付账）。
   // 幂等短路：先只读查 DACL（单目录 SD 读，毫秒级），当前用户已有 (OI)(CI)(F) 有效
   // ACE（含继承式 (I) 标记——继承物化在场同样有效）即跳过 grant；DENY 行拒绝优先不算。
   try {
@@ -104,7 +104,7 @@ const defaultEnsureDirAcl = async (
 }
 export { defaultEnsureDirAcl }
 
-/** 重路由目标活性探测（bug 4a30b193 缝——缺省 = existsSync 盘上事实；测试注入桩） */
+/** 重路由目标活性探测（缝——缺省 = existsSync 盘上事实；测试注入桩） */
 export const defaultPathPresent = (path: string): boolean => existsSync(path)
 
 /** worktree 展示名（路径尾段——bind/seal/healing 三域共源） */

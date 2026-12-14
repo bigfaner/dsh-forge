@@ -1,4 +1,4 @@
-// forge remote 生成物完整性钉（typert strict 迁移 1.5——双表 pin 测试族退役）：
+// forge remote 生成物完整性钉（双表 pin 测试族退役）：
 // 手写 descriptor 表已退役，client 贡献 = 官方 generator 产出的 Host-for-Client Remote
 // 投影（dist/typert.remote-client.js 的 TYPERT_REMOTE）。本钉锁定「生成物在场 + 完整 +
 // 契约命名」，取代旧「client 表 ↔ host marker 表」双表 pin——两半同源生成，漂移在

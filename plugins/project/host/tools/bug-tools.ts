@@ -1,7 +1,6 @@
-// bug 五 tool 定义（plugin-project bug 写径/读径 agent tool 面——fix-bug 两阶段落库的
+// bug 五 tool 定义（写径/读径 agent tool 面——fix-bug 两阶段落库的
 // 官方宿主挂载缝）：record_bug / resolve_bug / update_bug 三写径 + get_bug / list_bugs 两读径，
-// 薄封装消费本插件 forge.bugs 服务缝（BugsServicePort）。camelCase 旧定义（packages/plugin-forge
-// src/tools/record-bug.ts 等）为旧宿主形态，本文件为官方 harness 迁移正本：
+// 薄封装消费本插件 forge.bugs 服务缝（BugsServicePort）。camelCase 定义为旧宿主形态，本文件为官方 harness 形态正本：
 // - 注册名 snake_case（官方宿主注册名惯例——task-loop tools 同刻度；worker allowlist
 //   WORKER_BUG_ESSENTIAL_TOOLS 名词即本面 record_bug/resolve_bug/get_bug/list_bugs——
 //   update_bug 仅主会话，不进 worker allowlist）。

@@ -1,5 +1,5 @@
 // conversation.sidebar directoryFlow 缝注册面（定位：装配——spec
-// sidebar-official-workspace-browser Goal 2）：官方
+// -browser）：官方
 // `sidebar.workspaces.directoryFlow` single 槽 -100 影子占用——官方 picker 条目留注册表
 // 落选（SlotCore.register 仅追加条目按 priority 升序排序、选举面取第一个），影子共存
 // 零抛错；「+」按钮 / Cmd/Ctrl+O / 菜单 Add 项激活转接 AddProjectFlow（headless 缝组件
@@ -10,7 +10,7 @@
 // t 取词 = ctx.locale.bind('workspace')（稳定引用随 active locale 逐读；'locale' 边
 // 已声明）。注册时序纪律（同 hero-picker-face）：现查收敛进 slots.inject 声明缝 cb 内
 // （AGENTS 1.6 永不缓存），cb 内缺席 = 不注册（官方 picker 保持）。
-// 服务面取法（M11 官方服务取法改造——镜像退役）：官方类型 type-only import，零本地镜像。
+// 服务面取法：官方类型 type-only import，零本地镜像。
 import type { Context } from '@deepseek-ai/cordis'
 // Type-only：拉官方 workspaces/locale/uiWorkspace 插件的 Context 声明合并进本程序。
 import type {} from '@deepseek-ai/dsh-api-workspace-controller/client'
@@ -82,7 +82,7 @@ export function registerDirectoryFlowFace(
     const t = locale.bind('workspace') as Translate
     const makeClient: RpcClientFactory = () => createForgeRpcClient()
     const workspacesSource = (): WorkspaceSourceLike => list
-    // canonical 化走插件自有 host 通道（bug 9d2905a4——forgeFs.canonicalize，lib-path 单源；
+    // canonical 化走插件自有 host 通道（forgeFs.canonicalize，lib-path 单源；
     // 不经 forgeProjects 服务键），经 AttachDeps 三根注入缝递达 attach 判据。
     const deps: AttachDeps = {
       workspacesSource,

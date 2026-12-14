@@ -1,5 +1,4 @@
-// hero 项目弹层组件（B 类顶替②——1.7 自 apps/web 壳侧 views/session/HeroWorkspacePicker.tsx
-// 平移本包，fix-13 模式：占用者本体与注册面归插件域，官方宿主不装载产品壳时随插件 bundle
+// hero 项目弹层组件（占用者本体与注册面归插件域，官方宿主不装载产品壳时随插件 bundle
 // apply 期自注册）。hero 区「项目 + worktree 双 select」的装配层：
 //   - 弹层行 = forge 项目（forgeProjects/list[Typert 正典] → name + 官方文件夹图标；
 //     archived 排除）——未绑定项目的工作区天然不出现；
@@ -7,15 +6,15 @@
 //     workspaceId) → 官方 selectWorkspace 链原样（hero-picker-model 映射面）；
 //   - worktree select = ForgeHeroWorktreeMount（点选链 ensureWorkspace → openWorkspace
 //     ——openWorkspace 官方面经注册面 inject 递达，窗口锚回退）；
-//   - 「添加项目…」→ openAddProjectFlow()（UF-3 产品注册流）；空项目集 = 添加唯一入口；
+//   - 「添加项目…」→ openAddProjectFlow()（产品注册流）；空项目集 = 添加唯一入口；
 //   - 官方件复用零自绘：Menu primitive；项目行文件夹图标与添加行 ＋ 图标均官方件。
 // chip 触发器不在本面：官方 owner 侧渲染（ui-conversation heroWorkspaceRow——WorkspaceChip
-// + renderSlot 本件），文案经 workspaces.rename 标题对齐项目名（fix-24 ②，host 侧链）。
-// 子洞链（fix-14/16 原生选取）不受影：官方 WorkspacePicker 登记行恒在（影子只取渲染位，
+// + renderSlot 本件），文案经 workspaces.rename 标题对齐项目名（host 侧链）。
+// 子洞链（原生选取）不受影：官方 WorkspacePicker 登记行恒在（影子只取渲染位，
 // ui-slots single 槽 lowest-renders 语义），其 children 声明持续供养
 // conversation.hero.workspace.directoryFlow 子洞——本行不重声明 children（ui-slots
-// register 对已声明子槽重声明即 throw，fix-23 runtime 实证）。
-// 数据面注记：壳侧 useAnchoredProjects（KitSelectorHook 形制）随迁退役——快照源改经
+// register 对已声明子槽重声明即 throw（runtime 实证）。
+// 数据面注记：壳侧 useAnchoredProjects（KitSelectorHook 形制）退役——快照源改经
 // 注册面 inject 递达（SnapshotSource 直读，ForgeSidebarSlot 同制），useSyncExternalStore
 // 闭包绑定（dsh 快照源 = 类方法——裸引用脱离 this 即崩）。
 import {
@@ -66,7 +65,7 @@ const ADD_PROJECT = 'dswf-add-project'
 const ADD_LABEL = '添加项目…'
 
 /** owner share 契约（官方 ConversationContent renderSlot('conversation.hero.workspace', …)
- * 面——ui-conversation client.js:16268-16281 结构同型镜像）+ 注册面 inject 面 */
+ * 面——ui-conversation client.js 结构同型镜像）+ 注册面 inject 面 */
 export interface ForgeHeroWorkspacePickerProps {
   /** 弹层开合（owner 态——chip 点击翻转） */
   readonly open: boolean
@@ -88,10 +87,10 @@ export interface ForgeHeroWorkspacePickerProps {
 }
 
 /**
- * bug 2ba146d8 默认拾取（hero 默认选中第一个活跃项目）：选中态缺席/未命中行集 → 经官方
- * owner onPick 链拾取首行。per 候选 id 一次性尝试闩（防重试循环）；bug d353536f 在场门：
+ *  默认拾取（hero 默认选中第一个活跃项目）：选中态缺席/未命中行集 → 经官方
+ * owner onPick 链拾取首行。per 候选 id 一次性尝试闩（防重试循环） 在场门：
  * 官方 workspaces 快照含目标 id 才放行（基线未就位盲拾取 = connectWorkspace 查空快照抛
- * unknown workspace）；bug 9eb9d6cb：selectedId 合法指向树 workspace（永不命中项目行）时零拾取。
+ * unknown workspace）：selectedId 合法指向树 workspace（永不命中项目行）时零拾取。
  */
 function useDefaultPick(
   rows: readonly HeroPickerRow[],
@@ -113,7 +112,7 @@ function useDefaultPick(
 }
 
 /**
- * bug d353536f 同因面：官方基线未就位时点选同样盲打官方链（connectWorkspace 查空快照
+ *  同因面：官方基线未就位时点选同样盲打官方链（connectWorkspace 查空快照
  * 必抛 unknown workspace）——目标不在官方快照 = 挂起待基线，就位后由效应补拾取
  * （与默认拾取同门同源 heroDefaultPickReady；真不在场 = 挂起不消，不盲打官方链）。
  */
@@ -249,7 +248,7 @@ export function ForgeHeroWorkspacePicker({
   }, [projectsState.phase, silentRefresh])
 
   // worktree 第二 select 数据锚：选中项目的 ws_path（纯函数 selectedProjectRootOf——
-  // bug 10833861/8a316608 修正在 model 层）。
+  //  修正在 model 层）。
   const selectedProjectRoot = selectedProjectRootOf(
     projects,
     selectedId,
@@ -290,7 +289,7 @@ export function ForgeHeroWorkspacePicker({
         listClassName="dswf-hero-picker-list"
       />
       {/* worktree 第二 select（hero 双 select 右档——非 git / 未选中项目零注入整体退回
-          现状）。点选 = 纯选中态 + 点选时点跨分支确认（1.19）+ ensureWorkspace →
+          现状）。点选 = 纯选中态 + 点选时点跨分支确认+ ensureWorkspace →
           openWorkspace 显式传参官方链（WYSIWYG——显示 = 实际生效状态）；openWorkspace
           官方面经注册面 inject 递达（官方宿主可达），窗口锚回退（壳宿主双保险）。 */}
       <ForgeHeroWorktreeMount

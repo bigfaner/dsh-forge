@@ -1,4 +1,4 @@
-// typert 工件生成步（typert strict 迁移 1.4 —— E 路配方）：
+// typert 工件生成步（typert strict 迁移  ——E 路配方）：
 //
 //   微工作区 staging（临时目录，不进 git，幂等重建）
 //     ├─ typert-protocol.d.ts        ambient 协议壳（正本 = 包根同名文件；官方 fixture 同款——
@@ -72,9 +72,9 @@ copyHostTree(HOST_SRC, join(stagingPkg, 'src'))
 if (!existsSync(join(stagingPkg, 'src', 'assembly', 'typert-remotes.ts'))) {
   fail('host 源复制后缺 assembly/typert-remotes.ts——源树漂移')
 }
-// client face 聚合（1.5——D3 client 半生成化）：ui 树物理复制（剔测试面），client face
+// client face 聚合（client 半生成化）：ui 树物理复制（剔测试面），client face
 // 取材入口 = ui/index.ts（exports["./client"] 镜像）。client face invocations 在 rc.2
-// analyzer 中恒为 host-only（analyzer.ts:800），client 工件内容 = client face @typert
+// analyzer 中恒为 host-only（analyzer.ts），client 工件内容 = client face @typert
 // schema/object surface——ui 半零 @typert surface 时 generator 不产 client 工件（下方
 // 检测后降级记录，不虚发空工件）。
 copyHostTree(join(pkgDir, 'ui'), join(stagingPkg, 'ui'))
@@ -214,7 +214,7 @@ writePackageArtifacts(join(stagingRoot, hostArtifact.packageRoot), [
   hostArtifact,
 ])
 
-// client face 工件（1.5）：generator 产出 = client face @typert surface 存在时；
+// client face 工件：generator 产出 = client face @typert surface 存在时；
 // 本包 ui 半为零 @typert surface 的纯消费半（client face invocations 在 rc.2 analyzer
 // 恒 host-only）——工件缺席 = 记录降级，不虚发空工件、不挂悬空导出。
 const clientArtifact = artifacts.find(

@@ -1,4 +1,4 @@
-// bugs 域服务测试（plugin-project 1.11 归拢——自 core small-domains/bugs.test.ts 随迁回归，
+// bugs 域服务测试（归拢——自 core small-domains/bugs.test.ts 随迁回归，
 // 夹具改 project.db DomainDb；语义逐字承袭）：registerBug/resolveBug/listBugs/getBug/
 // findRecurrenceCandidates/aggregateByErrorType/commitFiles/fileDiff + git 解析径单测钉住
 // （身份 = git config user.name 缺席回退 user.email；证据 = worktree list --porcelain
@@ -1698,7 +1698,7 @@ describe('listBugs：closed 行读面（修正面 v2——search 命中 close_re
       createdAt: '2026-01-01T00:00:00.000Z',
       updatedAt: '2026-01-01T00:00:00.000Z',
     })
-    // AC9：search 命中 close_reason / duplicate_of
+    // ：search 命中 close_reason / duplicate_of
     expect(
       (
         await fx.service.listBugs({

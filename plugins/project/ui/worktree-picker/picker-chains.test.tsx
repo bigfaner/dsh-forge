@@ -1,4 +1,4 @@
-// picker 四链组件测试（plugin-project 1.4——WorktreeFaces 拆迁前的 UI 回归锚）：
+// picker 四链组件测试（WorktreeFaces 拆迁前的 UI 回归锚）：
 // 四链各至少一测，mock RPC 通道驱动 + openWorkspace face / 选中锚 window 替身
 // （create-bind 同构）：
 //   ① 点选切换：菜单点选行 → 选中态落定（window 锚回填 + chip 回填）+ openWorkspace
@@ -9,7 +9,7 @@
 //     再 openWorkspace；
 //   ④ 陈旧自愈：选中行 present=false → 选中态清回主行（openWorkspace 主行 + select
 //     推送主行）+ StaleSelectionNotice 一次性呈现。
-// 测试随迁 worktree-picker（1.15 UI 迁入第二批——锚随迁）；断言组件行为（face 调用/锚态/
+// 测试随迁 worktree-picker（UI 迁入第二批——锚随迁）；断言组件行为（face 调用/锚态/
 // notice 语义锚），不锁 DOM 层级细节。行分支与主行同支（branch=main）——零风险确认直通，
 // 跨分支确认闩锁链归 risk-dismiss-remount/create-bind 既有单测。
 // @vitest-environment happy-dom

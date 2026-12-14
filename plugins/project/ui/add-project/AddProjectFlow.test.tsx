@@ -1,9 +1,9 @@
-// AddProjectFlow 单测 —— UF-3 组装（2.10）：AddProjectFlowView 纯渲染面逐相位静态标记
+// AddProjectFlow 单测 ——组装：AddProjectFlowView 纯渲染面逐相位静态标记
 // （两段浏览器 ⇄ 表单 / 执行态不可交互 / 成功·失败反馈）+ 默认注册源 fail-soft +
-// 成功自动关闭时序注入面 + fix-14 段一原生选取（桥在场 → 按钮面/在途/错误回落；桥缺席 →
-// 回退内嵌浏览器零变化——官方 -browse 双面同型）。renderToStaticMarkup 纯渲染面（同 2.8/2.9
+// 成功自动关闭时序注入面 + 段一原生选取（桥在场 → 按钮面/在途/错误回落；桥缺席 →
+// 回退内嵌浏览器零变化——官方 -browse 双面同型）。renderToStaticMarkup 纯渲染面（同 /
 // 测法）；态机转移语义在 flow-model/flow-actions 单测；模态壳（官方 Modal 门户）effect 面
-// 静态渲染不可达——发布缝时序见 flow-open 单测，壳 JSX 行余量同 2.9 记录口径。
+// 静态渲染不可达——发布缝时序见 flow-open 单测，壳 JSX 行余量同  记录口径。
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { DirListing } from '@dsh-forge/lib-api/dto/fs'
@@ -125,7 +125,7 @@ describe('段二（form）：步骤条 + 表单内嵌', () => {
   it('表单本体在场（确认提交点透传）且不隐藏', () => {
     expect(markup).toContain('data-dswf-rf="form"')
     expect(markup).toContain('确认')
-    // keepalive 容器无 hidden 属性（aria-hidden 派生行骨架为装饰面——4.3 起在场）
+    // keepalive 容器无 hidden 属性（aria-hidden 派生行骨架为装饰面——起在场）
     expect(markup).not.toMatch(/<div class="dswf-ap-form"[^>]*\shidden/)
   })
 })
@@ -137,7 +137,7 @@ describe('返回上一步（repick）：表单保持挂载保已填状态（AC5�
     expect(markup).toContain('data-dswf-ap="repick"')
     expect(markup).toContain('data-dswf-fb="browser"')
     expect(markup).toContain('选择此文件夹')
-    expect(markup).not.toContain('title=') // D30：startDir → nav.cwd 面包屑锚改官方 Tooltip label（原生 title 退役——结构 pin tests/structure/d30）
+    expect(markup).not.toContain('title=') // startDir → nav.cwd 面包屑锚改官方 Tooltip label（原生 title 退役——结构 pin tests/structure/d30）
   })
 
   it('表单锚仍在场（同位元素不重挂——状态保留机制）且隐藏包裹', () => {

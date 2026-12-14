@@ -1,4 +1,4 @@
-// 项目树数据层——Typert 下发 hook（1.8 D 类）：forge:projects/list → 逐活项目
+// 项目树数据层——Typert 下发 hook（D 类）：forge:projects/list → 逐活项目
 // forge:worktree/list（Typert 正典 ui/rpc face——插件自供缝，消费点现查不缓存）→
 // projectWorktreeTreeOf 层级投影。相位机与 use-forge-projects 同构：loading → ready |
 // error（projects.list 失败归 error 相位 fail-soft 不抛；单项目清单失败 = 节点 error

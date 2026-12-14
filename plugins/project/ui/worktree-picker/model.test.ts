@@ -1,7 +1,6 @@
-// worktree-picker 纯模型单测 —— 视图模型纯函数面：来源标记推断 / worktree 名派生 /
+// worktree-picker 纯模型单测 ——视图模型纯函数面：来源标记推断 / worktree 名派生 /
 // ahead-behind 徽标拆分 / 删除拦截判定 / ahead-behind 懒加载待拉清单 + 挂载面纯模型
-// （1.34 确认闩锁 /「不再提示」跨重挂记忆 / 陈旧选中自愈——apps/web hero-picker-model
-// worktree 域段 1.15 归位随迁）。
+// （确认闩锁 /「不再提示」跨重挂记忆 / 陈旧选中自愈——hero-picker-model worktree 域段归位随迁）。
 import { describe, expect, it } from 'vitest'
 import {
   aheadBehindInline,
@@ -411,9 +410,9 @@ describe('worktreeLabelSegments（1.24 同名去重——行标签段单源）',
   })
 })
 
-// ───────────── 挂载面纯模型（apps/web hero-picker-model worktree 域段 1.15 归位随迁）──
+// ───────────── 挂载面纯模型（hero-picker-model worktree 域段）──
 
-// ───────────── 1.34 跨分支确认闩锁（bug ccfcc103）——消费时点 = 点选（1.19 语义回归）──
+// ─────────────  跨分支确认闩锁——消费时点 = 点选（语义回归）──
 describe('riskLatch（bug ccfcc103 确认闩锁——置位/清退/弹框判定）', () => {
   const WT_A = 'C:/repo/.forge/worktrees/wt-a'
 
@@ -436,7 +435,7 @@ describe('riskLatch（bug ccfcc103 确认闩锁——置位/清退/弹框判定�
   })
 })
 
-// ───────── bug a944424f：闩锁跨重挂记忆（openWorkspace 切主视图重挂 useState 清零）──
+// ───────── 闩锁跨重挂记忆（openWorkspace 切主视图重挂 useState 清零）──
 describe('riskLatchMemory（bug a944424f——闩锁跨组件重挂存活）', () => {
   const WT_A = 'C:/repo/.forge/worktrees/wt-a'
 
@@ -455,7 +454,7 @@ describe('riskLatchMemory（bug a944424f——闩锁跨组件重挂存活）', (
   })
 })
 
-// ───────────── bug 4a30b193 陈旧选中自愈判定（纯函数单源）─────────────
+// ─────────────  陈旧选中自愈判定（纯函数单源）─────────────
 describe('staleSelectionResetOf（bug 4a30b193 陈旧选中自愈判定）', () => {
   const rows = [
     { path: 'C:/repo', worktreeName: 'repo', isMain: true, present: true },

@@ -1,4 +1,4 @@
-// forge remote face 解析回归钉（bug e1662696——真机宿主侧 registered 正常而 client
+// forge remote face 解析回归钉（真机宿主侧 registered 正常而 client
 // 反复「官方 forge remote 面缺席」）：用真实 cordis 复刻官方 client runtime 握手面——
 // remote 服务 + $mount 异步挂 namespace（remote.<ns> Service，dsh-api-gateway client.js
 // createNamespace 同型），走 ui/index.ts apply 期同一解析缝安装路径，钉住 face 解析。

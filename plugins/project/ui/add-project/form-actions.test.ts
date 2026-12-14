@@ -1,5 +1,5 @@
-// form-actions 单测 —— UF-3 段二交互转移面（AC4 联动两分支的动作级自证 + 浏览相位/取消
-// 零副作用 + fix-14 原生浏览改选：三 target 同桥直选/取消零副作用/双击守卫/错误面）。
+// form-actions 单测 ——段二交互转移面（联动两分支的动作级自证 + 浏览相位/取消
+// 零副作用 + 原生浏览改选：三 target 同桥直选/取消零副作用/双击守卫/错误面）。
 // setState 同形内存替身直落转移语义（browser-actions.test 同形制）。
 import { describe, expect, it } from 'vitest'
 import type { BrowserSelection } from './browser-model.js'

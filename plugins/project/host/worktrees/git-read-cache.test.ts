@@ -1,4 +1,4 @@
-// @dsh-forge/project · host/worktrees —— git-read-cache 清单缓存单测。
+// @dsh-forge/project · host/worktrees ——git-read-cache 清单缓存单测。
 // 外部依赖全经注入缝以替身承担（假执行器计数 / 注入时钟 / 诊断收集器）——零 git 子进程。
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -943,7 +943,7 @@ describe('建删树 / 两实例共用 / 提交检出失效出口（临时 git �
     expect(listCalls.n).toBe(1) // 第二次命中缓存
     // 外部 git 事实变更：链接工作树检出其它分支
     git(['checkout', 'other'], wtA)
-    // 监听触发时所调的同一个失效入口（不依赖 fs.watch 事件到达时序——真机端到端由 4.1 取证）
+    // 监听触发时所调的同一个失效入口（不依赖 fs.watch 事件到达时序——真机端到端由  取证）
     invalidateWorktreeList(fixtureRoot)
     const result = await service.list({ projectRoot: fixtureRoot })
     expect(listCalls.n).toBe(2) // 失效后重跑

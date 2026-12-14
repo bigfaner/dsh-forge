@@ -1,5 +1,5 @@
-// 1.45 随 dock tab 族注册面自 apps/web 平移本包（装配缝归插件域，AGENTS §1.3）。
-// DispatchPanel 单测（loop-event-delivery 1.8 后残面）——worker 执行会话解析纯函数
+// 装配缝归插件域（AGENTS §1.3）。
+// DispatchPanel 单测（loop-event-delivery  后残面）——worker 执行会话解析纯函数
 // （悬浮面板 UI 已由 DispatchEventsPanel 接替退役；概览任务 tab 仍消费本模块解析面：
 // taskDetail 挂接双源卡 → 执行会话 + 库侧权威父，fail-soft）。
 import { describe, expect, it, vi } from 'vitest'
