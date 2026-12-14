@@ -9,6 +9,7 @@
 //   bug fe8d5cb5 口径统一：与 driver waveCount = 行数同口径，弃 max(wave_seq) 旧口径）。
 // - fixDensity：fix_root_id 链去重计链数，每链取最新 success 的 commit_hash 去重，
 //   ÷ 已结算任务数（FIX_DENSITY_FORMULA pin——shared/contract-constants.ts 单源）。
+import type { SQLInputValue } from 'node:sqlite'
 import type Database from '@dsh-forge/lib-db'
 import {
   EVIDENCE_SOURCE_KEY,
@@ -59,7 +60,7 @@ export function computeMetrics(
 
   // 已结算任务集 + 各任务首结算判定（first_result）与 fix 链身份（JOIN 传导归属）。
   const settled = db
-    .prepare<unknown[], SettledRow>(
+    .prepare<SQLInputValue | undefined, SettledRow>(
       `SELECT s.task_id, s.result AS first_result
        FROM task_settlements s
        JOIN task_tasks t ON t.id = s.task_id
@@ -80,7 +81,10 @@ export function computeMetrics(
 
   // 结算总行数与根任务 blocked 行数（reworkRatio 分子——fix_root_id IS NULL ∧ blocked）。
   const settleTotals = db
-    .prepare<unknown[], { total: number; root_blocked: number }>(
+    .prepare<
+      SQLInputValue | undefined,
+      { total: number; root_blocked: number }
+    >(
       `SELECT COUNT(*) AS total,
          COALESCE(SUM(CASE WHEN s.fix_root_id IS NULL AND s.result = 'blocked' THEN 1 ELSE 0 END), 0) AS root_blocked
        FROM task_settlements s
@@ -91,7 +95,10 @@ export function computeMetrics(
 
   // fix density：链去重（fix_root_id 非空分组），每链最新 success 的 commit_hash 去重。
   const chainSuccesses = db
-    .prepare<unknown[], { fix_root_id: string; commit_hash: string | null }>(
+    .prepare<
+      SQLInputValue | undefined,
+      { fix_root_id: string; commit_hash: string | null }
+    >(
       `SELECT s.fix_root_id, s.commit_hash
        FROM task_settlements s
        JOIN task_tasks t ON t.id = s.task_id
@@ -111,7 +118,7 @@ export function computeMetrics(
 
   // reviewWaves：容器内 review-wave-N 行数（一波一行；与 driver waveCount 行数口径一致——bug fe8d5cb5）。
   const waves = db
-    .prepare<unknown[], { total: number }>(
+    .prepare<SQLInputValue | undefined, { total: number }>(
       `SELECT COUNT(*) AS total FROM task_checkpoints
        WHERE project_key = ? AND slug = ? AND mark = 'review-wave-N'${sinceClause ? ' AND created_at >= ?' : ''}`,
     )

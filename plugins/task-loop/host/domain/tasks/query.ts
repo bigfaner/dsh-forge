@@ -5,6 +5,7 @@
 // include 四节（prerequisites/waitingOnMe/records/sessions）按门控呈现。
 // 容器语义 slug 化退役面：hydrateTaskContainer 双轨水化退役（无容器主表——容器摘要 =
 // slug 本身）；resolvePhaseGuardFeature 随相位域一并退役（新线零 features 表）。
+import type { SQLInputValue } from 'node:sqlite'
 import type Database from '@dsh-forge/lib-db'
 import { z } from 'zod'
 import {
@@ -275,7 +276,7 @@ export function resolveTaskRef(
 ): TaskStorageRow {
   const row = db
     .prepare<
-      unknown[],
+      SQLInputValue | undefined,
       TaskStorageRow
     >(`SELECT ${TASK_COLUMNS} FROM task_tasks WHERE project_key = ? AND slug = ? AND local_id = ?`)
     .get(projectKey, taskRef.slug, taskRef.localId)
@@ -293,7 +294,7 @@ export function resolveTaskById(
 ): TaskStorageRow {
   const row = db
     .prepare<
-      unknown[],
+      SQLInputValue | undefined,
       TaskStorageRow
     >(`SELECT ${TASK_COLUMNS} FROM task_tasks WHERE id = ? AND project_key = ?`)
     .get(taskId, projectKey)
@@ -309,7 +310,7 @@ export { isFixTask } from './fix-predicate.js'
 /** 启动对账全域键枚举（task_tasks 去重 project_key，升序稳定——读面 DAO 单点，调用方零裸 SQL） */
 export function listDistinctProjectKeys(db: Database.Database): string[] {
   return db
-    .prepare<unknown[], { k: string }>(
+    .prepare<SQLInputValue | undefined, { k: string }>(
       `SELECT DISTINCT project_key AS k FROM task_tasks ORDER BY project_key`,
     )
     .all()
@@ -375,7 +376,7 @@ export async function queryTask(
 
   if (include.prerequisites === true) {
     result.prerequisites = db
-      .prepare<unknown[], TaskPrerequisiteSummary>(
+      .prepare<SQLInputValue | undefined, TaskPrerequisiteSummary>(
         `SELECT t.slug AS slug, t.local_id AS localId, t.task_status AS taskStatus, e.origin AS origin
          FROM task_edges e JOIN task_tasks t ON t.id = e.prerequisite_id
          WHERE e.task_id = ? ORDER BY t.slug, t.local_id`,
@@ -385,7 +386,7 @@ export async function queryTask(
 
   if (include.waitingOnMe === true) {
     result.waitingOnMe = db
-      .prepare<unknown[], TaskPrerequisiteSummary>(
+      .prepare<SQLInputValue | undefined, TaskPrerequisiteSummary>(
         `SELECT t.slug AS slug, t.local_id AS localId, t.task_status AS taskStatus
          FROM task_edges e JOIN task_tasks t ON t.id = e.task_id
          WHERE e.prerequisite_id = ? ORDER BY t.slug, t.local_id`,
@@ -480,7 +481,10 @@ export function readTaskRecords(
   taskId: string,
 ): TaskRecordEntry[] {
   return db
-    .prepare<unknown[], TaskRecordStorageRow>(RECORDS_BY_TASK_SQL)
+    .prepare<
+      SQLInputValue | undefined,
+      TaskRecordStorageRow
+    >(RECORDS_BY_TASK_SQL)
     .all(taskId)
     .map(toTaskRecordEntry)
 }
@@ -493,7 +497,7 @@ export function readTaskSessions(
   db: Database.Database,
   row: TaskStorageRow,
 ): SessionTaskLinkCard[] {
-  const base = db.prepare<unknown[], { session_id: string }>(
+  const base = db.prepare<SQLInputValue | undefined, { session_id: string }>(
     `SELECT session_id FROM task_session_links WHERE task_id = ? ORDER BY created_at, id`,
   )
   const cards: SessionTaskLinkCard[] = base.all(row.id).map((l) => ({
@@ -505,7 +509,10 @@ export function readTaskSessions(
     sessionId: l.session_id,
     source: 'link' as const,
   }))
-  const recordSessions = db.prepare<unknown[], { session_id: string }>(
+  const recordSessions = db.prepare<
+    SQLInputValue | undefined,
+    { session_id: string }
+  >(
     `SELECT session_id FROM task_records
      WHERE task_id = ? AND session_id IS NOT NULL GROUP BY session_id ORDER BY MIN(created_at), MIN(id)`,
   )

@@ -6,6 +6,7 @@
 // 保留两读面（口径去类型维度）：
 //   · readUnsettledChain——容器非 fix 链未终态卡清单（suspend 载荷读面）；
 //   · countGatedPending——恒 0（门退役；TaskStats.gatedPending 字段为 UI/RPC 面兼容保留）。
+import type { SQLInputValue } from 'node:sqlite'
 import type Database from '@dsh-forge/lib-db'
 import type { TaskStorageRow } from './query.js'
 
@@ -24,7 +25,7 @@ export function readUnsettledChain(
 }[] {
   return db
     .prepare<
-      unknown[],
+      SQLInputValue | undefined,
       {
         slug: string
         localId: string

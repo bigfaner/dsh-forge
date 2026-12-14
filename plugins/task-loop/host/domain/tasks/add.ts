@@ -17,6 +17,7 @@
 // 整体回滚零残留；闭包尾部（提交后）emitTasksChanged。一律 prepared statements。
 // actor 由通道推断：addTask/batchAddTasks = tool 专属动词，add 记录 actor 恒 'plugin-tool'；
 // auto-block = 写路径内聚的系统效果，actor 'core'。
+import type { SQLInputValue } from 'node:sqlite'
 import { randomUUID } from 'node:crypto'
 import type Database from '@dsh-forge/lib-db'
 import type { TaskStatus } from '@dsh-forge/lib-api/labels'
@@ -128,7 +129,7 @@ export function allocateLocalId(
 ): string {
   const rows = db
     .prepare<
-      unknown[],
+      SQLInputValue | undefined,
       { local_id: string }
     >(`SELECT local_id FROM task_tasks WHERE project_key = ? AND slug = ?`)
     .all(projectKey, slug)
@@ -172,9 +173,10 @@ export function findPathThroughOutEdges(
   fromId: string,
   targetId: string,
 ): string[] | null {
-  const next = db.prepare<unknown[], { prerequisite_id: string }>(
-    `SELECT prerequisite_id FROM task_edges WHERE task_id = ?`,
-  )
+  const next = db.prepare<
+    SQLInputValue | undefined,
+    { prerequisite_id: string }
+  >(`SELECT prerequisite_id FROM task_edges WHERE task_id = ?`)
   const parent = new Map<string, string>()
   const visited = new Set<string>([fromId])
   const stack: string[] = [fromId]
@@ -211,7 +213,7 @@ export function naturalKeysByIds(
   const placeholders = ids.map(() => '?').join(', ')
   const rows = db
     .prepare<
-      unknown[],
+      SQLInputValue | undefined,
       { id: string; slug: string; local_id: string }
     >(`SELECT id, slug, local_id FROM task_tasks WHERE id IN (${placeholders})`)
     .all(...ids)
@@ -233,7 +235,7 @@ function fixOfAncestry(
   db: Database.Database,
   sourceId: string,
 ): { ancestors: TaskKeyRow[]; fixCount: number } {
-  const byId = db.prepare<unknown[], TaskKeyRow>(
+  const byId = db.prepare<SQLInputValue | undefined, TaskKeyRow>(
     `SELECT ${TASK_KEY_COLUMNS} FROM task_tasks WHERE id = ?`,
   )
   const ancestors: TaskKeyRow[] = []
@@ -378,7 +380,7 @@ function resolveContainerTask(
   localId: string,
 ): TaskKeyRow | undefined {
   return db
-    .prepare<unknown[], TaskKeyRow>(
+    .prepare<SQLInputValue | undefined, TaskKeyRow>(
       `SELECT ${TASK_KEY_COLUMNS} FROM task_tasks
        WHERE project_key = ? AND slug = ? AND local_id = ?`,
     )
@@ -398,7 +400,7 @@ function findReusableTask(
   | undefined {
   const active = db
     .prepare<
-      unknown[],
+      SQLInputValue | undefined,
       {
         id: string
         slug: string
@@ -572,101 +574,20 @@ export async function addTask(
 
   const result = withTransaction(db, (): AddTaskResult => {
     // ② sourceTask 解析（uq_task_tasks_project_slug_local 三键查捞）
-    let source: TaskKeyRow | undefined
-    if (input.sourceTask !== undefined) {
-      source = resolveContainerTask(
-        db,
-        input.projectKey,
-        input.sourceTask.slug,
-        input.sourceTask.localId,
-      )
-      if (source === undefined) {
-        throw new TaskNotFoundError({
-          projectKey: input.projectKey,
-          taskRef: input.sourceTask,
-          containerSlug: input.slug,
-        })
-      }
-    }
+    const source = resolveAddSource(db, input)
 
     // ③ 任务级去重（两级去重之一）：同源且未终态 + brief 相等 +
     //    context 键序无关规范化相等 → 复用既有行（reused=true；判例 fix-11 硬约束——
     //    判据四支合取，异内容第二单正常建行，禁回退「同源同型即吞并」旧判据）；
     //    既有卡 AC 为空而本次 AC 合格 → 同事务补写 ac_json + update-ac 审计行（回执仍 reused）
     if (source !== undefined) {
-      const hit = findReusableTask(db, source.id, input.brief, input.context)
-      if (hit !== undefined) {
-        const acBackfilled = backfillReuseAc(
-          db,
-          now,
-          hit,
-          input.acceptanceCriteria,
-        )
-        return {
-          taskId: hit.id,
-          slug: hit.slug,
-          localId: hit.local_id,
-          reused: true,
-          ...(acBackfilled ? { acBackfilled } : {}),
-        }
-      }
+      const reused = reuseIfDuplicate(db, now, input, source)
+      if (reused !== undefined) return reused
     }
 
-    // ④ dependsOn 解析（同容器前置声明——uq 三键查捞）
-    const depends: TaskKeyRow[] = []
-    for (const localId of input.dependsOn ?? []) {
-      const dep = resolveContainerTask(
-        db,
-        input.projectKey,
-        input.slug,
-        localId,
-      )
-      if (dep === undefined) {
-        throw new TaskNotFoundError({
-          projectKey: input.projectKey,
-          taskRef: { slug: input.slug, localId },
-          containerSlug: input.slug,
-        })
-      }
-      depends.push(dep)
-    }
-
-    // ④b before 后继解析 + 状态守卫（BEFORE_SUCCESSOR_ALLOWED_STATUSES 单源）
-    const successors: TaskKeyRow[] = []
-    for (const localId of input.before ?? []) {
-      const succ = resolveContainerTask(
-        db,
-        input.projectKey,
-        input.slug,
-        localId,
-      )
-      if (succ === undefined) {
-        throw new TaskNotFoundError({
-          projectKey: input.projectKey,
-          taskRef: { slug: input.slug, localId },
-          containerSlug: input.slug,
-        })
-      }
-      if (
-        !(BEFORE_SUCCESSOR_ALLOWED_STATUSES as readonly string[]).includes(
-          succ.task_status,
-        )
-      ) {
-        const action =
-          succ.task_status === 'in_progress'
-            ? ('pauseTask' as const)
-            : succ.task_status === 'interrupted'
-              ? ('human' as const)
-              : ('terminal' as const)
-        throw new BeforeSuccessorInvalidError({
-          projectKey: input.projectKey,
-          taskRef: { slug: succ.slug, localId: succ.local_id },
-          taskStatus: succ.task_status,
-          action,
-        })
-      }
-      successors.push(succ)
-    }
+    // ④ dependsOn / ④b before 后继解析（同容器三键查捞）
+    const depends = resolveAddPrerequisites(db, input)
+    const successors = resolveAddSuccessors(db, input)
 
     // ④c blocked 源建链守卫：源已 blocked ∧ blockSource 缺省 → ERR_BLOCK_SOURCE_REQUIRED
     if (
@@ -676,7 +597,10 @@ export async function addTask(
     ) {
       throw new BlockSourceRequiredError({
         projectKey: input.projectKey,
-        taskRef: { slug: source.slug, localId: source.local_id },
+        taskRef: {
+          slug: source.slug,
+          localId: source.local_id,
+        },
         taskStatus: 'blocked',
       })
     }
@@ -699,148 +623,270 @@ export async function addTask(
     )
 
     // ⑥ fix 链深 ≤6（沿 fix_of_task_id 列上溯——仅约束 blockSource 的 fix 任务，disc 继任不耗深）
-    if (source !== undefined && input.blockSource === true) {
-      assertChainDepthAllowed(db, input.projectKey, input.slug, source)
-    }
+    //    ⑦/⑦b 增量环校验（dependsOn × blockSource × before 后继组合）
+    assertAddCycleSafety(db, input, source, depends, successors, localId)
 
-    // ⑦ 增量环校验（dependsOn × blockSource 组合）：自各 D 沿既有出边可达性 DFS 找 S
-    if (input.blockSource === true) {
-      if (source === undefined) {
-        throw new Error(
-          'blockSource 需要 sourceTask（fix 链协议数据面——输入契约违例）',
-        )
-      }
-      for (const d of depends) {
-        const hopPath =
-          d.id === source.id
-            ? [d.id]
-            : findPathThroughOutEdges(db, d.id, source.id)
-        if (hopPath !== null) {
-          const keys = naturalKeysByIds(db, [source.id, ...hopPath])
-          const tKey = naturalKey(input.slug, localId)
-          const cycle = [
-            keys.get(source.id) ?? source.id,
-            tKey,
-            ...hopPath.map((id) => keys.get(id) ?? id),
-          ]
-          throw new CycleDetectedError({ cycle })
-        }
-      }
-    }
-
-    // ⑦b before 增量环校验扩展（before 后继纳入检测）
-    for (const s of successors) {
-      for (const d of depends) {
-        const hopPath =
-          d.id === s.id ? [d.id] : findPathThroughOutEdges(db, d.id, s.id)
-        if (hopPath !== null) {
-          const keys = naturalKeysByIds(db, [s.id, ...hopPath])
-          const tKey = naturalKey(input.slug, localId)
-          throw new CycleDetectedError({
-            cycle: [
-              keys.get(s.id) ?? s.id,
-              tKey,
-              ...hopPath.map((id) => keys.get(id) ?? id),
-            ],
-          })
-        }
-      }
-    }
-
-    // ⑨ task_tasks 行（id = 纯 UUID 写入点生成 + 缺省 pending/medium/false 族；v1 列面）
-    let taskId: string
-    try {
-      taskId = insertTaskRow(
-        db,
-        now,
-        input.projectKey,
-        input.slug,
-        localId,
-        input,
-        source?.id ?? null,
-      )
-    } catch (cause) {
-      if (isUniqueViolation(cause, 'uq_task_tasks_project_slug_local')) {
-        throw new TaskExistsError({
-          projectKey: input.projectKey,
-          slug: input.slug,
-          localId,
-        })
-      }
-      throw cause
-    }
-
-    // ⑩ edges 行：dependsOn = manual（重复报错）；block-source = fix-chain（INSERT OR IGNORE 幂等）
-    const insertEdge = db.prepare(
-      `INSERT INTO task_edges (task_id, prerequisite_id, origin, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?)`,
-    )
-    const insertEdgeIgnore = db.prepare(
-      `INSERT OR IGNORE INTO task_edges (task_id, prerequisite_id, origin, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?)`,
-    )
-    for (const dep of depends) {
-      try {
-        insertEdge.run(taskId, dep.id, 'manual', now, now)
-      } catch (cause) {
-        if (isUniqueViolation(cause, 'task_edges')) {
-          throw new TaskExistsError({
-            projectKey: input.projectKey,
-            edge: { taskId, prerequisiteId: dep.id },
-          })
-        }
-        throw cause
-      }
-    }
-
-    // ⑩b before 后继挂边（manual 边 后继 ← 新任务）
-    for (const succ of successors) {
-      try {
-        insertEdge.run(succ.id, taskId, 'manual', now, now)
-      } catch (cause) {
-        if (isUniqueViolation(cause, 'task_edges')) {
-          throw new TaskExistsError({
-            projectKey: input.projectKey,
-            edge: { taskId: succ.id, prerequisiteId: taskId },
-          })
-        }
-        throw cause
-      }
-    }
-
-    // ⑪ records 行：add（actor='plugin-tool'）
-    insertAddRecord(db, now, taskId)
-
-    // ⑫ block-source 写路径内聚效果：源同事务置 blocked + auto-block 记录（不经转移校验面）
-    if (input.blockSource === true && source !== undefined) {
-      appendAutoBlock(
-        db,
-        now,
-        (sourceId) =>
-          insertEdgeIgnore.run(sourceId, taskId, 'fix-chain', now, now),
-        source,
-      )
-    }
-
-    return {
-      taskId,
-      slug: input.slug,
-      localId,
-      reused: false,
-      ...(successors.length > 0
-        ? {
-            beforeSuccessors: successors.map((s) =>
-              naturalKey(s.slug, s.local_id),
-            ),
-          }
-        : {}),
-    }
+    return insertAddRows(db, input, source, depends, successors, localId, now)
   })
 
   // 复用命中纯读不发射；去重补写 AC 时既有卡被更新（acBackfilled 标记），随事务提交发射
   if (!result.reused || result.acBackfilled === true)
     deps.events.emitTasksChanged(input.projectKey)
   return result
+}
+
+function resolveAddSource(
+  db: Database.Database,
+  input: AddTaskInput,
+): TaskKeyRow | undefined {
+  if (input.sourceTask === undefined) return undefined
+  const source = resolveContainerTask(
+    db,
+    input.projectKey,
+    input.sourceTask.slug,
+    input.sourceTask.localId,
+  )
+  if (source === undefined) {
+    throw new TaskNotFoundError({
+      projectKey: input.projectKey,
+      taskRef: input.sourceTask,
+      containerSlug: input.slug,
+    })
+  }
+  return source
+}
+
+function resolveAddPrerequisites(
+  db: Database.Database,
+  input: AddTaskInput,
+): TaskKeyRow[] {
+  const depends: TaskKeyRow[] = []
+  for (const localId of input.dependsOn ?? []) {
+    const dep = resolveContainerTask(db, input.projectKey, input.slug, localId)
+    if (dep === undefined) {
+      throw new TaskNotFoundError({
+        projectKey: input.projectKey,
+        taskRef: { slug: input.slug, localId },
+        containerSlug: input.slug,
+      })
+    }
+    depends.push(dep)
+  }
+  return depends
+}
+
+function resolveAddSuccessors(
+  db: Database.Database,
+  input: AddTaskInput,
+): TaskKeyRow[] {
+  const successors: TaskKeyRow[] = []
+  for (const localId of input.before ?? []) {
+    const succ = resolveContainerTask(db, input.projectKey, input.slug, localId)
+    if (succ === undefined) {
+      throw new TaskNotFoundError({
+        projectKey: input.projectKey,
+        taskRef: { slug: input.slug, localId },
+        containerSlug: input.slug,
+      })
+    }
+    if (
+      !(BEFORE_SUCCESSOR_ALLOWED_STATUSES as readonly string[]).includes(
+        succ.task_status,
+      )
+    ) {
+      const action =
+        succ.task_status === 'in_progress'
+          ? ('pauseTask' as const)
+          : succ.task_status === 'interrupted'
+            ? ('human' as const)
+            : ('terminal' as const)
+      throw new BeforeSuccessorInvalidError({
+        projectKey: input.projectKey,
+        taskRef: { slug: succ.slug, localId: succ.local_id },
+        taskStatus: succ.task_status,
+        action,
+      })
+    }
+    successors.push(succ)
+  }
+  return successors
+}
+
+/** ③ 任务级去重命中即复用（既有卡 AC 为空 → 同事务补写 ac_json + update-ac 审计行） */
+function reuseIfDuplicate(
+  db: Database.Database,
+  now: string,
+  input: AddTaskInput,
+  source: TaskKeyRow,
+): AddTaskResult | undefined {
+  const hit = findReusableTask(db, source.id, input.brief, input.context)
+  if (hit === undefined) return undefined
+  const acBackfilled = backfillReuseAc(db, now, hit, input.acceptanceCriteria)
+  return {
+    taskId: hit.id,
+    slug: hit.slug,
+    localId: hit.local_id,
+    reused: true,
+    ...(acBackfilled ? { acBackfilled } : {}),
+  }
+}
+
+/** ⑥ fix 链深 ≤6（沿 fix_of_task_id 列上溯）⑦/⑦b 增量环校验（dependsOn × blockSource
+ *  × before 后继组合）：自各 D 沿既有出边可达性 DFS 找 S */
+function assertAddCycleSafety(
+  db: Database.Database,
+  input: AddTaskInput,
+  source: TaskKeyRow | undefined,
+  depends: readonly TaskKeyRow[],
+  successors: readonly TaskKeyRow[],
+  localId: string,
+): void {
+  if (source !== undefined && input.blockSource === true) {
+    assertChainDepthAllowed(db, input.projectKey, input.slug, source)
+  }
+  if (input.blockSource === true) {
+    if (source === undefined) {
+      throw new Error(
+        'blockSource 需要 sourceTask（fix 链协议数据面——输入契约违例）',
+      )
+    }
+    for (const d of depends) {
+      const hopPath =
+        d.id === source.id
+          ? [d.id]
+          : findPathThroughOutEdges(db, d.id, source.id)
+      if (hopPath !== null) {
+        const keys = naturalKeysByIds(db, [source.id, ...hopPath])
+        const tKey = naturalKey(input.slug, localId)
+        const cycle = [
+          keys.get(source.id) ?? source.id,
+          tKey,
+          ...hopPath.map((id) => keys.get(id) ?? id),
+        ]
+        throw new CycleDetectedError({ cycle })
+      }
+    }
+  }
+  for (const s of successors) {
+    for (const d of depends) {
+      const hopPath =
+        d.id === s.id ? [d.id] : findPathThroughOutEdges(db, d.id, s.id)
+      if (hopPath !== null) {
+        const keys = naturalKeysByIds(db, [s.id, ...hopPath])
+        const tKey = naturalKey(input.slug, localId)
+        throw new CycleDetectedError({
+          cycle: [
+            keys.get(s.id) ?? s.id,
+            tKey,
+            ...hopPath.map((id) => keys.get(id) ?? id),
+          ],
+        })
+      }
+    }
+  }
+}
+
+/** ⑨⑩⑩b⑪⑫ 写入段：task_tasks 行 → edges 行 → records 行 → block-source auto-block */
+function insertAddRows(
+  db: Database.Database,
+  input: AddTaskInput,
+  source: TaskKeyRow | undefined,
+  depends: readonly TaskKeyRow[],
+  successors: readonly TaskKeyRow[],
+  localId: string,
+  now: string,
+): AddTaskResult {
+  // ⑨ task_tasks 行（id = 纯 UUID 写入点生成 + 缺省 pending/medium/false 族；v1 列面）
+  let taskId: string
+  try {
+    taskId = insertTaskRow(
+      db,
+      now,
+      input.projectKey,
+      input.slug,
+      localId,
+      input,
+      source?.id ?? null,
+    )
+  } catch (cause) {
+    if (
+      cause instanceof Error &&
+      isUniqueViolation(cause, 'uq_task_tasks_project_slug_local')
+    ) {
+      throw new TaskExistsError({
+        projectKey: input.projectKey,
+        slug: input.slug,
+        localId,
+      })
+    }
+    throw cause
+  }
+
+  // ⑩ edges 行：dependsOn = manual（重复报错）；block-source = fix-chain（INSERT OR IGNORE 幂等）
+  const insertEdge = db.prepare(
+    `INSERT INTO task_edges (task_id, prerequisite_id, origin, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?)`,
+  )
+  const insertEdgeIgnore = db.prepare(
+    `INSERT OR IGNORE INTO task_edges (task_id, prerequisite_id, origin, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?)`,
+  )
+  for (const dep of depends) {
+    try {
+      insertEdge.run(taskId, dep.id, 'manual', now, now)
+    } catch (cause) {
+      if (cause instanceof Error && isUniqueViolation(cause, 'task_edges')) {
+        throw new TaskExistsError({
+          projectKey: input.projectKey,
+          edge: { taskId, prerequisiteId: dep.id },
+        })
+      }
+      throw cause
+    }
+  }
+
+  // ⑩b before 后继挂边（manual 边 后继 ← 新任务）
+  for (const succ of successors) {
+    try {
+      insertEdge.run(succ.id, taskId, 'manual', now, now)
+    } catch (cause) {
+      if (cause instanceof Error && isUniqueViolation(cause, 'task_edges')) {
+        throw new TaskExistsError({
+          projectKey: input.projectKey,
+          edge: { taskId: succ.id, prerequisiteId: taskId },
+        })
+      }
+      throw cause
+    }
+  }
+
+  // ⑪ records 行：add（actor='plugin-tool'）
+  insertAddRecord(db, now, taskId)
+
+  // ⑫ block-source 写路径内聚效果：源同事务置 blocked + auto-block 记录（不经转移校验面）
+  if (input.blockSource === true && source !== undefined) {
+    appendAutoBlock(
+      db,
+      now,
+      (sourceId) =>
+        insertEdgeIgnore.run(sourceId, taskId, 'fix-chain', now, now),
+      source,
+    )
+  }
+
+  return {
+    taskId,
+    slug: input.slug,
+    localId,
+    reused: false,
+    ...(successors.length > 0
+      ? {
+          beforeSuccessors: successors.map((s) =>
+            naturalKey(s.slug, s.local_id),
+          ),
+        }
+      : {}),
+  }
 }
 
 // ───────── batchAddTasks（修订裁决 10：dry-run 收集制校验 + 整批单事务两遍式落库） ─────────
@@ -913,237 +959,180 @@ function collectItemErrors(
     ): void => {
       errors.push({ index, field, code, message, fixHint })
     }
-    // 1. localId（批内重复拒全批）
-    if (typeof item.localId !== 'string' || item.localId.trim() === '') {
-      fail(
-        'localId',
-        'ERR_DUP_LOCAL_ID',
-        'localId 缺席',
-        "每条任务必带批内唯一 localId（如 '2.1'）",
-      )
-    } else if (seenLocalIds.has(item.localId)) {
-      fail(
-        'localId',
-        'ERR_DUP_LOCAL_ID',
-        `localId '${item.localId}' 批内重复（首现 #${seenLocalIds.get(item.localId)}）`,
-        '批内 localId 唯一——批内互引用 localId 表达，重复即全批拒绝',
-      )
-    } else {
-      seenLocalIds.set(item.localId, index)
-    }
-    // 2. title（type 词表校验随工具层 type 退役移除——新任务不再写 task_type 词表值）
-    if (typeof item.title !== 'string' || item.title.trim() === '') {
-      fail(
-        'title',
-        'ERR_FIELD_REQUIRED',
-        'title 缺席或空白',
-        'title 为必填非空字符串',
-      )
-    }
-    // 2b. AC 建卡门（判据单源谓词——缺席/空数组/空白条目收集拒，与 addTask 单条同门；
-    //     收集制保持一次报全，错误信封带该项 index + localId）
-    const acIssue = acceptanceCriteriaIssue(item.acceptanceCriteria)
-    if (acIssue !== undefined) {
-      fail(
-        'acceptanceCriteria',
-        'ERR_AC_REQUIRED',
-        acIssue,
-        'acceptance_criteria 必填非空——缺席/空数组/含空白条目均拒，逐条写可验证的验收判据文本',
-      )
-    }
-    // 2c. tiers（必填非空 + 封闭词表——交付档位判定的建卡约束面；词表正本 = lib-api delivery-tiers）
-    if (!Array.isArray(item.tiers) || item.tiers.length === 0) {
+    checkItemBasics(item, index, fail, seenLocalIds)
+    checkItemScope(item, fail)
+    checkItemFixChain(db, projectKey, slug, tasks, item, fail)
+  })
+
+  // 6. 依赖关系（批内互引解析为批内 localId / 库内既有任务；悬空收集 + 环检测）
+  checkBatchDependencies(db, projectKey, slug, tasks, errors)
+  const cycleErr = findBatchCycle(tasks)
+  if (cycleErr !== undefined) errors.push(cycleErr)
+  return errors
+}
+
+type ItemFail = (
+  field: string,
+  code: string,
+  message: string,
+  fixHint: string,
+) => void
+
+function checkItemBasics(
+  item: BatchAddTaskItem,
+  index: number,
+  fail: ItemFail,
+  seenLocalIds: Map<string, number>,
+): void {
+  // 1. localId（批内重复拒全批）
+  if (typeof item.localId !== 'string' || item.localId.trim() === '') {
+    fail(
+      'localId',
+      'ERR_DUP_LOCAL_ID',
+      'localId 缺席',
+      "每条任务必带批内唯一 localId（如 '2.1'）",
+    )
+  } else if (seenLocalIds.has(item.localId)) {
+    fail(
+      'localId',
+      'ERR_DUP_LOCAL_ID',
+      `localId '${item.localId}' 批内重复（首现 #${seenLocalIds.get(item.localId)}）`,
+      '批内 localId 唯一——批内互引用 localId 表达，重复即全批拒绝',
+    )
+  } else {
+    seenLocalIds.set(item.localId, index)
+  }
+  // 2. title（type 词表校验随工具层 type 退役移除——新任务不再写 task_type 词表值）
+  if (typeof item.title !== 'string' || item.title.trim() === '') {
+    fail(
+      'title',
+      'ERR_FIELD_REQUIRED',
+      'title 缺席或空白',
+      'title 为必填非空字符串',
+    )
+  }
+  // 2b. AC 建卡门（判据单源谓词——缺席/空数组/空白条目收集拒，与 addTask 单条同门；
+  //     收集制保持一次报全，错误信封带该项 index + localId）
+  const acIssue = acceptanceCriteriaIssue(item.acceptanceCriteria)
+  if (acIssue !== undefined) {
+    fail(
+      'acceptanceCriteria',
+      'ERR_AC_REQUIRED',
+      acIssue,
+      'acceptance_criteria 必填非空——缺席/空数组/含空白条目均拒，逐条写可验证的验收判据文本',
+    )
+  }
+  // 2c. tiers（必填非空 + 封闭词表——交付档位判定的建卡约束面；词表正本 = lib-api delivery-tiers）
+  if (!Array.isArray(item.tiers) || item.tiers.length === 0) {
+    fail(
+      'tiers',
+      'ERR_TIERS_REQUIRED',
+      'tiers 缺席或为空',
+      'tiers 必填非空——声明交付档位（六值），取值限于封闭词表',
+    )
+  } else {
+    const unknownTiers = item.tiers.filter(
+      (f) => !(DELIVERY_TIERS as readonly string[]).includes(f),
+    )
+    if (unknownTiers.length > 0) {
       fail(
         'tiers',
-        'ERR_TIERS_REQUIRED',
-        'tiers 缺席或为空',
-        'tiers 必填非空——声明交付档位（六值），取值限于封闭词表',
+        'ERR_TIERS_INVALID',
+        `tiers 词表外取值：${unknownTiers.join(', ')}`,
+        TIERS_VOCAB_HINT,
       )
-    } else {
-      const unknownTiers = item.tiers.filter(
-        (f) => !(DELIVERY_TIERS as readonly string[]).includes(f),
-      )
-      if (unknownTiers.length > 0) {
+    }
+  }
+  // 3. context KEY=VALUE 形制（重复键拒绝规则归装配方解析层——此处校验对象形值全字符串）
+  if (item.context !== undefined) {
+    for (const [k, v] of Object.entries(item.context)) {
+      if (k.trim() === '')
         fail(
-          'tiers',
-          'ERR_TIERS_INVALID',
-          `tiers 词表外取值：${unknownTiers.join(', ')}`,
-          TIERS_VOCAB_HINT,
+          'context',
+          'ERR_CONTEXT_INVALID',
+          'context 键空白',
+          'context 键非空',
+        )
+      if (typeof v !== 'string') {
+        fail(
+          'context',
+          'ERR_CONTEXT_INVALID',
+          `context['${k}'] 值非字符串`,
+          'context 值 = KEY=VALUE 字符串（如 SKIP_EVAL_GATE=1）',
         )
       }
     }
-    // 3. context KEY=VALUE 形制（重复键拒绝规则归装配方解析层——此处校验对象形值全字符串）
-    if (item.context !== undefined) {
-      for (const [k, v] of Object.entries(item.context)) {
-        if (k.trim() === '')
-          fail(
-            'context',
-            'ERR_CONTEXT_INVALID',
-            'context 键空白',
-            'context 键非空',
-          )
-        if (typeof v !== 'string') {
-          fail(
-            'context',
-            'ERR_CONTEXT_INVALID',
-            `context['${k}'] 值非字符串`,
-            'context 值 = KEY=VALUE 字符串（如 SKIP_EVAL_GATE=1）',
-          )
-        }
-      }
-    }
-    // 4. scope 形制（键封闭枚举 / 相对路径字符串 / 同路径跨数组重复）
-    if (item.scope !== undefined) {
-      const seen = new Map<string, string>()
-      for (const key of SCOPE_KEYS) {
-        const arr = item.scope[key]
-        if (arr === undefined) continue
-        for (const p of arr) {
-          if (typeof p !== 'string') {
-            fail(
-              'scope',
-              'ERR_SCOPE_INVALID',
-              `scope.${key} 含非字符串元素`,
-              "scope 元素 = 相对项目根路径字符串（如 'plugins/task-loop/host/index.ts'）",
-            )
-            continue
-          }
-          if (/^([A-Za-z]:)?[\\/]/.test(p) || p.includes('..')) {
-            fail(
-              'scope',
-              'ERR_SCOPE_ABSOLUTE_PATH',
-              `scope.${key} 路径非相对项目根：'${p}'`,
-              'scope 元素 = 相对项目根路径，禁绝对路径与 .. 上跳',
-            )
-            continue
-          }
-          if (!RELATIVE_PATH_RE.test(p)) {
-            fail(
-              'scope',
-              'ERR_SCOPE_INVALID',
-              `scope.${key} 路径形制非法：'${p}'`,
-              'scope 元素 = 相对项目根路径字符串',
-            )
-          }
-          const owner = seen.get(p)
-          if (owner !== undefined) {
-            fail(
-              'scope',
-              'ERR_SCOPE_CROSS_ARRAY_DUP',
-              `路径 '${p}' 跨数组重复（已见 scope.${owner}）`,
-              '同一路径只能出现在一个数组中',
-            )
-          } else {
-            seen.set(p, key)
-          }
-        }
-      }
-      for (const key of Object.keys(item.scope)) {
-        if (!(SCOPE_KEYS as readonly string[]).includes(key)) {
-          fail(
-            'scope',
-            'ERR_SCOPE_UNKNOWN_KEY',
-            `未知 scope 键 '${key}'`,
-            'scope 键 ∈ 封闭枚举 {created, modified, removed}',
-          )
-        }
-      }
-    }
-    // 5. fix 链参数合法性（source_task 对 + block_source 规则）
-    if (item.sourceTask !== undefined) {
-      if (item.sourceTask.slug !== slug) {
+  }
+}
+
+function checkItemScope(item: BatchAddTaskItem, fail: ItemFail): void {
+  if (item.scope === undefined) return
+  const seen = new Map<string, string>()
+  for (const key of SCOPE_KEYS) {
+    const arr = item.scope[key]
+    if (arr === undefined) continue
+    for (const p of arr) {
+      if (typeof p !== 'string') {
         fail(
-          'sourceTask',
-          'ERR_TASK_NOT_FOUND',
-          `fix 链源容器 '${item.sourceTask.slug}' ≢ 本批容器 '${slug}'`,
-          'fix 链源须与本批同容器（sourceTask.slug = slug）',
+          'scope',
+          'ERR_SCOPE_INVALID',
+          `scope.${key} 含非字符串元素`,
+          "scope 元素 = 相对项目根路径字符串（如 'plugins/task-loop/host/index.ts'）",
+        )
+        continue
+      }
+      if (/^([A-Za-z]:)?[\\/]/.test(p) || p.includes('..')) {
+        fail(
+          'scope',
+          'ERR_SCOPE_ABSOLUTE_PATH',
+          `scope.${key} 路径非相对项目根：'${p}'`,
+          'scope 元素 = 相对项目根路径，禁绝对路径与 .. 上跳',
+        )
+        continue
+      }
+      if (!RELATIVE_PATH_RE.test(p)) {
+        fail(
+          'scope',
+          'ERR_SCOPE_INVALID',
+          `scope.${key} 路径形制非法：'${p}'`,
+          'scope 元素 = 相对项目根路径字符串',
         )
       }
-      const hit = resolveContainerTask(
-        db,
-        projectKey,
-        slug,
-        item.sourceTask.localId,
+      const owner = seen.get(p)
+      if (owner !== undefined) {
+        fail(
+          'scope',
+          'ERR_SCOPE_CROSS_ARRAY_DUP',
+          `路径 '${p}' 跨数组重复（已见 scope.${owner}）`,
+          '同一路径只能出现在一个数组中',
+        )
+      } else {
+        seen.set(p, key)
+      }
+    }
+  }
+  for (const key of Object.keys(item.scope)) {
+    if (!(SCOPE_KEYS as readonly string[]).includes(key)) {
+      fail(
+        'scope',
+        'ERR_SCOPE_UNKNOWN_KEY',
+        `未知 scope 键 '${key}'`,
+        'scope 键 ∈ 封闭枚举 {created, modified, removed}',
       )
-      const inBatch = tasks.some((t) => t.localId === item.sourceTask?.localId)
-      if (hit === undefined && !inBatch) {
-        fail(
-          'sourceTask',
-          'ERR_TASK_NOT_FOUND',
-          `fix 链源未命中：${slug}/${item.sourceTask.localId}`,
-          'sourceTask.slug + sourceTask.localId 必须成对且命中库内既有任务',
-        )
-      }
-      if (hit !== undefined) {
-        // 状态守卫按径归属：blocked 源必须走 fix 径（挂等待边承接）；in_progress / 终态源不可走
-        // fix 径（挂不了等待边）；disc 径不触源（零等待边、不 auto-block），源状态不限。
-        // Root cause: 守卫曾按 blockSource !== true 归到 disc 径——fix 径在 dry-run 零守卫且
-        // 落库遍无事务内复核，终态源被建成 fix 并被 auto-block；disc 径反被拒。
-        if (hit.task_status === 'blocked' && item.blockSource !== true) {
-          fail(
-            'blockSource',
-            'ERR_BLOCK_SOURCE_REQUIRED',
-            `源任务 ${slug}/${item.sourceTask.localId} 已 blocked——block_source 缺省或为 false`,
-            '源已 blocked 必带 block_source=true（建 fix 链等待边，fix 完成即恢复源）',
-          )
-        }
-        if (item.blockSource === true) {
-          if (hit.task_status === 'in_progress') {
-            fail(
-              'blockSource',
-              'ERR_BLOCK_SOURCE_IN_PROGRESS',
-              `源任务 ${slug}/${item.sourceTask.localId} 正在执行——不可阻塞挂接`,
-              '先 transition_task(源任务, to_status=suspended) → 经 add_tasks 以 fix_of（block_source 为 true）建修复任务 → resume',
-            )
-          }
-          if (
-            (
-              ['completed', 'skipped', 'rejected'] as readonly string[]
-            ).includes(hit.task_status)
-          ) {
-            fail(
-              'blockSource',
-              'ERR_BLOCK_SOURCE_TERMINAL',
-              `源任务 ${slug}/${item.sourceTask.localId} 已终态`,
-              '源已终态——改用 disc 径（fix_of 带 block_source=false，local_id disc-<n>）或改选未终态源',
-            )
-          }
-        }
-      }
-      // 5b. 带 fix_of 的任务项 local_id 形制（循环按 fix-N / disc-N 前缀识别修复任务）
-      const formRe =
-        item.blockSource === true ? FIX_LOCAL_ID_RE : DISC_LOCAL_ID_RE
-      const formName =
-        item.blockSource === true
-          ? 'fix-<n>（如 fix-1）'
-          : 'disc-<n>（如 disc-1）'
-      if (!formRe.test(item.localId)) {
-        fail(
-          'localId',
-          'ERR_FIX_LOCAL_ID_FORM',
-          `带 fix_of 的任务项 local_id '${item.localId}' 不符合形制 ${formName}`,
-          `带 fix_of 的任务项 local_id 形制：block_source 为 true 时 fix-<n>，否则 disc-<n>——循环按该形制识别修复任务`,
-        )
-      }
-      // 5c. 修复链深上限（沿 fix_of_task_id 列上溯——仅约束 block_source 为 true 的修复任务）
-      if (hit !== undefined && item.blockSource === true) {
-        try {
-          assertChainDepthAllowed(db, projectKey, slug, hit)
-        } catch (cause) {
-          if (cause instanceof ChainDepthExceededError) {
-            const d = cause.data
-            fail(
-              'fix_of',
-              'ERR_CHAIN_DEPTH_EXCEEDED',
-              `fix 链深超限：新任务将处第 ${d.depth} 级（上限 ${d.limit}）——链 ${d.chain.join(' → ')}`,
-              '链深到顶请人工介入（判废旧修复任务或改派他径），不在该链继续派生修复任务',
-            )
-          } else {
-            throw cause
-          }
-        }
-      }
-    } else if (item.blockSource === true) {
+    }
+  }
+}
+
+function checkItemFixChain(
+  db: Database.Database,
+  projectKey: string,
+  slug: string,
+  tasks: readonly BatchAddTaskItem[],
+  item: BatchAddTaskItem,
+  fail: ItemFail,
+): void {
+  if (item.sourceTask === undefined) {
+    if (item.blockSource === true) {
       fail(
         'blockSource',
         'ERR_INPUT_CONTRACT',
@@ -1151,9 +1140,106 @@ function collectItemErrors(
         'fix 链参数 sourceTask.slug + sourceTask.localId 必须成对',
       )
     }
-  })
+    return
+  }
+  if (item.sourceTask.slug !== slug) {
+    fail(
+      'sourceTask',
+      'ERR_TASK_NOT_FOUND',
+      `fix 链源容器 '${item.sourceTask.slug}' ≢ 本批容器 '${slug}'`,
+      'fix 链源须与本批同容器（sourceTask.slug = slug）',
+    )
+  }
+  const hit = resolveContainerTask(
+    db,
+    projectKey,
+    slug,
+    item.sourceTask.localId,
+  )
+  const inBatch = tasks.some((t) => t.localId === item.sourceTask?.localId)
+  if (hit === undefined && !inBatch) {
+    fail(
+      'sourceTask',
+      'ERR_TASK_NOT_FOUND',
+      `fix 链源未命中：${slug}/${item.sourceTask.localId}`,
+      'sourceTask.slug + sourceTask.localId 必须成对且命中库内既有任务',
+    )
+  }
+  if (hit !== undefined) {
+    // 状态守卫按径归属：blocked 源必须走 fix 径（挂等待边承接）；in_progress / 终态源不可走
+    // fix 径（挂不了等待边）；disc 径不触源（零等待边、不 auto-block），源状态不限。
+    // Root cause: 守卫曾按 blockSource !== true 归到 disc 径——fix 径在 dry-run 零守卫且
+    // 落库遍无事务内复核，终态源被建成 fix 并被 auto-block；disc 径反被拒。
+    if (hit.task_status === 'blocked' && item.blockSource !== true) {
+      fail(
+        'blockSource',
+        'ERR_BLOCK_SOURCE_REQUIRED',
+        `源任务 ${slug}/${item.sourceTask.localId} 已 blocked——block_source 缺省或为 false`,
+        '源已 blocked 必带 block_source=true（建 fix 链等待边，fix 完成即恢复源）',
+      )
+    }
+    if (item.blockSource === true) {
+      if (hit.task_status === 'in_progress') {
+        fail(
+          'blockSource',
+          'ERR_BLOCK_SOURCE_IN_PROGRESS',
+          `源任务 ${slug}/${item.sourceTask.localId} 正在执行——不可阻塞挂接`,
+          '先 transition_task(源任务, to_status=suspended) → 经 add_tasks 以 fix_of（block_source 为 true）建修复任务 → resume',
+        )
+      }
+      if (
+        (['completed', 'skipped', 'rejected'] as readonly string[]).includes(
+          hit.task_status,
+        )
+      ) {
+        fail(
+          'blockSource',
+          'ERR_BLOCK_SOURCE_TERMINAL',
+          `源任务 ${slug}/${item.sourceTask.localId} 已终态`,
+          '源已终态——改用 disc 径（fix_of 带 block_source=false，local_id disc-<n>）或改选未终态源',
+        )
+      }
+    }
+  }
+  // 5b. 带 fix_of 的任务项 local_id 形制（循环按 fix-N / disc-N 前缀识别修复任务）
+  const formRe = item.blockSource === true ? FIX_LOCAL_ID_RE : DISC_LOCAL_ID_RE
+  const formName =
+    item.blockSource === true ? 'fix-<n>（如 fix-1）' : 'disc-<n>（如 disc-1）'
+  if (!formRe.test(item.localId)) {
+    fail(
+      'localId',
+      'ERR_FIX_LOCAL_ID_FORM',
+      `带 fix_of 的任务项 local_id '${item.localId}' 不符合形制 ${formName}`,
+      `带 fix_of 的任务项 local_id 形制：block_source 为 true 时 fix-<n>，否则 disc-<n>——循环按该形制识别修复任务`,
+    )
+  }
+  // 5c. 修复链深上限（沿 fix_of_task_id 列上溯——仅约束 block_source 为 true 的修复任务）
+  if (hit !== undefined && item.blockSource === true) {
+    try {
+      assertChainDepthAllowed(db, projectKey, slug, hit)
+    } catch (cause) {
+      if (cause instanceof ChainDepthExceededError) {
+        const d = cause.data
+        fail(
+          'fix_of',
+          'ERR_CHAIN_DEPTH_EXCEEDED',
+          `fix 链深超限：新任务将处第 ${d.depth} 级（上限 ${d.limit}）——链 ${d.chain.join(' → ')}`,
+          '链深到顶请人工介入（判废旧修复任务或改派他径），不在该链继续派生修复任务',
+        )
+      } else {
+        throw cause
+      }
+    }
+  }
+}
 
-  // 6. 依赖关系（批内互引解析为批内 localId / 库内既有任务；悬空收集 + 环检测）
+function checkBatchDependencies(
+  db: Database.Database,
+  projectKey: string,
+  slug: string,
+  tasks: readonly BatchAddTaskItem[],
+  errors: BatchItemError[],
+): void {
   const batchIds = new Set(tasks.map((t) => t.localId))
   tasks.forEach((item, index) => {
     for (const refField of ['dependsOn', 'before'] as const) {
@@ -1174,9 +1260,6 @@ function collectItemErrors(
       }
     }
   })
-  const cycleErr = findBatchCycle(tasks)
-  if (cycleErr !== undefined) errors.push(cycleErr)
-  return errors
 }
 
 /** 批内环检测（A↔B 即环；批内互引全在批内集合上判——库内既有拓扑已无环，写点增量校验承担） */

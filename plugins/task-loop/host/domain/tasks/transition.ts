@@ -4,6 +4,7 @@
 // 机械纠偏显式传 'core'；不进 plugin tool 面。
 // 单事务全成全败：行解析 → reason 校验 → 提前校验（assertTransitionAllowed 单源）→ 转移
 // UPDATE → transition 记录 → 恢复钩子（→completed/skipped 同挂）；闭包尾部 emitTasksChanged。
+import type { SQLInputValue } from 'node:sqlite'
 import { withTransaction } from '@dsh-forge/lib-db'
 import { ReasonRequiredError } from './errors.js'
 import {
@@ -51,19 +52,20 @@ export function restoreBlockedWaiter(
 ): TaskRef | null {
   const waiter = db
     .prepare<
-      unknown[],
+      SQLInputValue | undefined,
       WaiterTaskRow
     >(`SELECT id, slug, local_id, task_status FROM task_tasks WHERE id = ?`)
     .get(waiterId)
   if (waiter === undefined || waiter.task_status !== 'blocked') return null
   // 双键校验（动作 auto-restore 登记在 blocked → pending）
   assertActionAllowed(waiter.task_status, 'pending', 'auto-restore')
-  const statusById = db.prepare<unknown[], { task_status: TaskStatus }>(
-    `SELECT task_status FROM task_tasks WHERE id = ?`,
-  )
+  const statusById = db.prepare<
+    SQLInputValue | undefined,
+    { task_status: TaskStatus }
+  >(`SELECT task_status FROM task_tasks WHERE id = ?`)
   const prereqs = db
     .prepare<
-      unknown[],
+      SQLInputValue | undefined,
       { prerequisite_id: string }
     >(`SELECT prerequisite_id FROM task_edges WHERE task_id = ?`)
     .all(waiterId)
@@ -95,7 +97,7 @@ export function runRestoreHook(
 ): TaskRef[] {
   const waiterIds = db
     .prepare<
-      unknown[],
+      SQLInputValue | undefined,
       WaiterEdgeRow
     >(`SELECT task_id FROM task_edges WHERE prerequisite_id = ? ORDER BY task_id`)
     .all(input.satisfiedTaskId)

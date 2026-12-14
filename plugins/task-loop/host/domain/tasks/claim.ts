@@ -14,6 +14,7 @@
 // in_progress，agent 面矩阵先验）或幂等重入 → claim 记录（dispatch_digest）→ links
 // upsert-ignore；闭包尾部（提交后）emitTasksChanged。就绪选择仅扫 pending 池（Hard Rule）；
 // 无就绪任务 → { task: null } Z1 出口信号（纯读零写入，不发射事件）。
+import type { SQLInputValue } from 'node:sqlite'
 import type Database from '@dsh-forge/lib-db'
 import type { TaskStatus } from '@dsh-forge/lib-api/labels'
 import { z } from 'zod'
@@ -66,7 +67,7 @@ function taskById(
 ): TaskStorageRow | undefined {
   return db
     .prepare<
-      unknown[],
+      SQLInputValue | undefined,
       TaskStorageRow
     >(`SELECT ${TASK_COLUMNS} FROM task_tasks WHERE id = ?`)
     .get(taskId)
@@ -145,7 +146,7 @@ function latestInProgressBySession(
 ): TaskStorageRow | undefined {
   const linked = db
     .prepare<
-      unknown[],
+      SQLInputValue | undefined,
       { task_id: string }
     >(`SELECT task_id FROM task_session_links WHERE session_id = ? ORDER BY created_at DESC, id DESC`)
     .all(sessionId)
@@ -175,14 +176,14 @@ function selectReadyTask(
 
   // ① 分支延续锚点：最近满足任务（同 scope）
   const anchor = db
-    .prepare<unknown[], { id: string }>(
+    .prepare<SQLInputValue | undefined, { id: string }>(
       `SELECT id FROM task_tasks t WHERE t.project_key = ? AND t.task_status IN ('completed', 'skipped')${scope}
        ORDER BY t.updated_at DESC, t.id DESC LIMIT 1`,
     )
     .get(projectKey, ...scopeArgs)
   if (anchor !== undefined) {
     const successor = db
-      .prepare<unknown[], { id: string }>(
+      .prepare<SQLInputValue | undefined, { id: string }>(
         `SELECT t.id FROM task_edges e JOIN task_tasks t ON t.id = e.task_id
          WHERE e.prerequisite_id = ? AND t.task_status = 'pending'
            AND ${READY_PREDICATE}
@@ -194,7 +195,7 @@ function selectReadyTask(
 
   // ② 就绪池：fix 优先 → priority → 创建序
   const ready = db
-    .prepare<unknown[], { id: string }>(
+    .prepare<SQLInputValue | undefined, { id: string }>(
       `SELECT t.id FROM task_tasks t WHERE t.project_key = ? AND t.task_status = 'pending'${scope} AND ${READY_PREDICATE}
        ORDER BY ${FIX_FIRST}, ${PRIORITY_RANK}, t.created_at, t.id LIMIT 1`,
     )
@@ -210,7 +211,7 @@ function readPrerequisiteSnapshot(
   taskId: string,
 ): TaskPrerequisiteSummary[] {
   return db
-    .prepare<unknown[], TaskPrerequisiteSummary>(
+    .prepare<SQLInputValue | undefined, TaskPrerequisiteSummary>(
       `SELECT t.slug AS slug, t.local_id AS localId, t.task_status AS taskStatus
        FROM task_edges e JOIN task_tasks t ON t.id = e.prerequisite_id
        WHERE e.task_id = ? ORDER BY t.slug, t.local_id`,
@@ -284,8 +285,41 @@ export async function claimTask(
   const prereqs = readPrerequisiteSnapshot(db, target.id)
   assertDependenciesMet(prereqs)
 
-  // ③ dispatchPrompt 合成（领取瞬间取数——BLOCKERS 快照 + 任务规格内嵌 + CONTEXT 行；
-  //    PHASE_SUMMARY 行随相位机退役摘除）
+  // ③ dispatchPrompt 合成 + ③b worker persona 合成（事务外纯读——领取瞬间取数）
+  const { dispatchPrompt, digest } = composeClaimPrompt(
+    deps,
+    db,
+    target,
+    prereqs,
+    input,
+  )
+  const { persona, expertKey } = await composeClaimPersona(deps, input, target)
+
+  const result = claimInTransaction(
+    db,
+    deps,
+    target,
+    input,
+    dispatchPrompt,
+    digest,
+    persona,
+    expertKey,
+    now,
+  )
+
+  if (result.task !== null) deps.events.emitTasksChanged(input.projectKey)
+  return result
+}
+
+/** ③ dispatchPrompt 合成（领取瞬间取数——BLOCKERS 快照 + 任务规格内嵌 + CONTEXT 行；
+ *  PHASE_SUMMARY 行随相位机退役摘除） */
+function composeClaimPrompt(
+  deps: TasksVerbDeps,
+  db: Database.Database,
+  target: TaskStorageRow,
+  prereqs: TaskPrerequisiteSummary[],
+  input: ClaimTaskInput,
+): { dispatchPrompt: string; digest: string } {
   const sourceRow =
     target.fix_of_task_id === null
       ? undefined
@@ -347,17 +381,21 @@ export async function claimTask(
       ? { testBaseline: input.testBaseline }
       : {}),
   })
-  const digest = dispatchDigest(dispatchPrompt)
+  return { dispatchPrompt, digest: dispatchDigest(dispatchPrompt) }
+}
 
-  // ③b worker persona 合成（档案人格段 + 程序段；档案 fail-loud 抛错带任务身份锚 data.taskRef）。
-  //    专家键只取任务 expert 列（task-loop-expert-carried-tasks Goal #2——context.expert 路由
-  //    与类型映射退役：带 context.expert 的旧任务按无 expert 处理，派发走通用 worker 档）；
-  //    专家缺席/禁用/服务缺席 = 程序段 persona 兜底（派发路由按通用 worker 档裁定）。
+/** ③b worker persona 合成（档案人格段 + 程序段；档案 fail-loud 抛错带任务身份锚 data.taskRef）。
+ *  专家键只取任务 expert 列（task-loop-expert-carried-tasks Goal #2——context.expert 路由
+ *  与类型映射退役：带 context.expert 的旧任务按无 expert 处理，派发走通用 worker 档）；
+ *  专家缺席/禁用/服务缺席 = 程序段 persona 兜底（派发路由按通用 worker 档裁定）。 */
+async function composeClaimPersona(
+  deps: TasksVerbDeps,
+  input: ClaimTaskInput,
+  target: TaskStorageRow,
+): Promise<{ persona: string; expertKey: string | undefined }> {
   const complexity = (target.complexity ?? 'medium') as Parameters<
     typeof composePersona
   >[0]
-  let personaWithAnchors: string
-  let resolvedExpertKey: string | undefined
   try {
     const expertKey =
       target.expert !== null && target.expert !== '' ? target.expert : undefined
@@ -374,7 +412,7 @@ export async function claimTask(
       // 程序段 persona 兜底（派发路由按通用 worker 档裁定）
       profile = undefined
     }
-    resolvedExpertKey = profile?.expertKey ?? expertKey
+    const resolvedExpertKey = profile?.expertKey ?? expertKey
     const persona =
       profile === undefined
         ? composePersona(complexity)
@@ -384,11 +422,12 @@ export async function claimTask(
       { slug: target.slug },
       target.local_id,
     )
-    personaWithAnchors =
+    const personaWithAnchors =
       workerContext !== undefined && workerContext !== ''
         ? `${persona}\n\n${workerContext}`
         : persona
     assertNoBareInterpolation(personaWithAnchors, 'claim:personaWithAnchors')
+    return { persona: personaWithAnchors, expertKey: resolvedExpertKey }
   } catch (cause) {
     throw Object.assign(
       cause instanceof Error ? cause : new Error(String(cause)),
@@ -401,9 +440,20 @@ export async function claimTask(
       },
     )
   }
+}
 
-  // ── 事务段（纯同步写窗口：转移 + claim 记录 + links + 快照；窗口内零 await）
-  const result = withTransaction(db, (): ClaimTaskResult => {
+function claimInTransaction(
+  db: Database.Database,
+  deps: TasksVerbDeps,
+  target: TaskStorageRow,
+  input: ClaimTaskInput,
+  dispatchPrompt: string,
+  digest: string,
+  persona: string,
+  expertKey: string | undefined,
+  now: string,
+): ClaimTaskResult {
+  return withTransaction(db, (): ClaimTaskResult => {
     // ④ 转移或幂等重入（判定与 UPDATE 基于事务体内重读的当前态——TOCTOU 防线）
     const current = taskById(db, target.id)
     if (current === undefined) {
@@ -474,17 +524,12 @@ export async function claimTask(
     return {
       task: fixChainEdge ? { ...snapshot, hasFixChainEdge: true } : snapshot,
       dispatchPrompt,
-      persona: personaWithAnchors,
+      persona,
       digest,
       reclaimed,
-      ...(resolvedExpertKey !== undefined
-        ? { expertKey: resolvedExpertKey }
-        : {}),
+      ...(expertKey !== undefined ? { expertKey } : {}),
     }
   })
-
-  if (result.task !== null) deps.events.emitTasksChanged(input.projectKey)
-  return result
 }
 
 /** spawn 未启动释放入参（bug 479e3ec9——认领退回） */

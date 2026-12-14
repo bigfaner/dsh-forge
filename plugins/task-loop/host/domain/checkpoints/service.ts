@@ -15,6 +15,7 @@
 // 标记时刻传入——统计口径归任务域，本域只落快照（零业务引用字段，四指标现算归 metrics.ts）。
 // 写动词闭包尾部 emitTasksChanged(projectKey)（tasks 域 emit 模式同构）。id 纯 UUID 写入点
 // 生成；一切 SQL prepared statements；typed 判据（处方②禁 message 字符串判据）。
+import type { SQLInputValue } from 'node:sqlite'
 import { randomUUID } from 'node:crypto'
 import type Database from '@dsh-forge/lib-db'
 import type { TaskEvents } from '../tasks/types.js'
@@ -206,7 +207,7 @@ function resolveWaveSeq(
   if (input.mark !== 'review-wave-N') return undefined
   if (input.waveSeq !== undefined) return input.waveSeq
   const current = db
-    .prepare<unknown[], { max_seq: number | null }>(
+    .prepare<SQLInputValue | undefined, { max_seq: number | null }>(
       `SELECT MAX(wave_seq) AS max_seq FROM task_checkpoints
        WHERE project_key = ? AND slug = ? AND mark = 'review-wave-N'`,
     )
@@ -224,7 +225,7 @@ function assertUnique(
 ): void {
   if (!MILESTONE_MARKS.has(input.mark)) return
   const existing = db
-    .prepare<unknown[], { id: string }>(
+    .prepare<SQLInputValue | undefined, { id: string }>(
       `SELECT id FROM task_checkpoints
        WHERE project_key = ? AND slug = ? AND mark = ? AND wave_seq IS ?`,
     )
@@ -273,7 +274,7 @@ export function createCheckpointsService(deps: CheckpointsServiceDeps) {
       })()
       const row = db
         .prepare<
-          unknown[],
+          SQLInputValue | undefined,
           CheckpointStorageRow
         >(`SELECT ${CHECKPOINT_COLUMNS} FROM task_checkpoints WHERE id = ?`)
         .get(id)
@@ -295,7 +296,7 @@ export function createCheckpointsService(deps: CheckpointsServiceDeps) {
       const waveSeq = resolveWaveSeq(db, input)
       if (MILESTONE_MARKS.has(input.mark)) {
         const existing = db
-          .prepare<unknown[], { id: string }>(
+          .prepare<SQLInputValue | undefined, { id: string }>(
             `SELECT id FROM task_checkpoints
              WHERE project_key = ? AND slug = ? AND mark = ? AND wave_seq IS ?`,
           )
@@ -314,7 +315,7 @@ export function createCheckpointsService(deps: CheckpointsServiceDeps) {
     /** 按容器 slug 时序查询（created_at 升序，同刻 id 稳定）+ 标记过滤 */
     async listCheckpoints(q: ListCheckpointsQuery): Promise<CheckpointRow[]> {
       const rows = db
-        .prepare<unknown[], CheckpointStorageRow>(
+        .prepare<SQLInputValue | undefined, CheckpointStorageRow>(
           `SELECT ${CHECKPOINT_COLUMNS} FROM task_checkpoints
            WHERE project_key = ? AND slug = ? ORDER BY created_at, id`,
         )

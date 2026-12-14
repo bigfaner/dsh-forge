@@ -7,7 +7,9 @@
  * acceptanceCriteriaIssue——AC 合格判据单源谓词。
  * 返回不合格原因文本；合格返回 undefined。
  */
-export function acceptanceCriteriaIssue(ac: unknown): string | undefined {
+export function acceptanceCriteriaIssue(
+  ac: readonly string[] | undefined,
+): string | undefined {
   if (!Array.isArray(ac) || ac.length === 0) {
     return '缺席或为空数组'
   }

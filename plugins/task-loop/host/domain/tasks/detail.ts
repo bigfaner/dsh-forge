@@ -4,6 +4,7 @@
 // 载荷构成：TaskCard 全量 + records 时间线 / waitingOnMe / sessions 双源分型 / actualFiles
 // （submit 记录 payload files 级联 → commit git 查找 → 双缺省 []）/ allowedTransitions /
 // refs（声明锚点提取——docs 域退役后注册面空，命中恒置灰）。
+import type { SQLInputValue } from 'node:sqlite'
 import type Database from '@dsh-forge/lib-db'
 import {
   decodeJson,
@@ -106,7 +107,7 @@ async function resolveActualFiles(
 ): Promise<string[]> {
   const submits = db
     .prepare<
-      unknown[],
+      SQLInputValue | undefined,
       { payload_json: string | null; note: string | null }
     >(SUBMIT_PAYLOAD_SQL)
     .all(taskId)
@@ -178,7 +179,7 @@ export async function taskDetail(
     throw new Error(`TaskCard 水化缺席（不可达——单行恒单卡）：${row.id}`)
   }
   const waitingOnMe = db
-    .prepare<unknown[], TaskPrerequisiteSummary>(
+    .prepare<SQLInputValue | undefined, TaskPrerequisiteSummary>(
       `SELECT t.slug AS slug, t.local_id AS localId, t.task_status AS taskStatus
        FROM task_edges e JOIN task_tasks t ON t.id = e.task_id
        WHERE e.prerequisite_id = ? ORDER BY t.slug, t.local_id`,

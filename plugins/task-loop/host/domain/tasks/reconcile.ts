@@ -4,6 +4,7 @@
 // 三重收敛判据：① status = 'in_progress' ② 最新 claim 记录带循环来源标记（loop_sourced=1）
 // ③ 进程内循环登记表空（registryEmpty——活循环在场 = false 短路零写入）。
 // 单事务全成全败；闭包尾部 emitTasksChanged（零命中 = 纯读零写入不发射）。
+import type { SQLInputValue } from 'node:sqlite'
 import { withTransaction } from '@dsh-forge/lib-db'
 import { TASK_COLUMNS, type TaskStorageRow } from './query.js'
 import { assertActionAllowed } from './state-machine.js'
@@ -50,7 +51,7 @@ export async function reconcileInterrupted(
     const inProgress = (
       db
         .prepare<
-          unknown[],
+          SQLInputValue | undefined,
           { n: number }
         >(`SELECT COUNT(*) AS n FROM task_tasks t WHERE t.project_key = ? AND t.task_status = 'in_progress'${scopeSql}`)
         .get(input.projectKey, ...scopeParams) as { n: number }
@@ -58,7 +59,7 @@ export async function reconcileInterrupted(
     const loopSourced = (
       db
         .prepare<
-          unknown[],
+          SQLInputValue | undefined,
           { n: number }
         >(`SELECT COUNT(*) AS n ${RECONCILE_TARGETS_WHERE_SQL} AND t.project_key = ?${scopeSql}`)
         .get(input.projectKey, ...scopeParams) as { n: number }
@@ -67,13 +68,13 @@ export async function reconcileInterrupted(
       input.source === undefined
         ? db
             .prepare<
-              unknown[],
+              SQLInputValue | undefined,
               TaskStorageRow
             >(`SELECT ${TASK_COLUMNS} ${RECONCILE_TARGETS_WHERE_SQL} AND t.project_key = ?${RECONCILE_TARGETS_ORDER_SQL}`)
             .all(input.projectKey)
         : db
             .prepare<
-              unknown[],
+              SQLInputValue | undefined,
               TaskStorageRow
             >(`SELECT ${TASK_COLUMNS} ${RECONCILE_TARGETS_WHERE_SQL} AND t.project_key = ? AND t.slug = ?${RECONCILE_TARGETS_ORDER_SQL}`)
             .all(input.projectKey, input.source.slug)

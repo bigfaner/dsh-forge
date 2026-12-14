@@ -45,7 +45,7 @@ export class InvalidTransitionError extends Error {
 }
 
 export function isInvalidTransitionError(
-  e: unknown,
+  e: Error,
 ): e is InvalidTransitionError {
   return e instanceof InvalidTransitionError
 }
@@ -743,9 +743,8 @@ export class TiersOutsideSpecError extends Error {
 }
 
 /** better-sqlite3 UNIQUE/PK 违例判据（code + 消息定位表——两级去重的存储级拒绝面） */
-export function isUniqueViolation(cause: unknown, tableHint: string): boolean {
-  if (!(cause instanceof Error)) return false
-  const code = (cause as { code?: unknown }).code
+export function isUniqueViolation(cause: Error, tableHint: string): boolean {
+  const code = 'code' in cause ? cause.code : undefined
   return (
     (code === 'SQLITE_CONSTRAINT_UNIQUE' ||
       code === 'SQLITE_CONSTRAINT_PRIMARYKEY') &&

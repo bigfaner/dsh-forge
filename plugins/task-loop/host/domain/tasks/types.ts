@@ -129,7 +129,12 @@ export interface DiagEventPayload {
   readonly level: 'info' | 'warn' | 'error'
   readonly event: string
   readonly message: string
-  readonly [key: string]: unknown
+  readonly projectId?: string
+  readonly cause?: string
+  readonly slug?: string
+  readonly localId?: string
+  readonly criterion?: string
+  readonly settledCriterion?: string
 }
 
 /** 写后事件发射器（写动词闭包尾部 emitTasksChanged）。 */
@@ -144,7 +149,7 @@ export type TaskRecordJsonValue =
   | boolean
   | null
   | readonly TaskRecordJsonValue[]
-  | { readonly [key: string]: TaskRecordJsonValue }
+  | { readonly [K in string]: TaskRecordJsonValue }
 
 /**
  * 动词装配依赖（旧 ForgeWorkspaceStore.ensureOpen(projectId) 单库句柄 → 新线共享单库

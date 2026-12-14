@@ -115,14 +115,15 @@ function requiredAcceptanceCriteria(
       JSON.stringify(record),
     )
   }
-  const issue = acceptanceCriteriaIssue(value)
-  if (issue !== undefined) {
+  const criteria = value as readonly string[] | undefined
+  const issue = acceptanceCriteriaIssue(criteria)
+  if (issue !== undefined || criteria === undefined) {
     throw new TriageDecisionInvalidError(
-      `${action}.acceptanceCriteria ${issue}——建卡门要求必填非空验收判据`,
+      `${action}.acceptanceCriteria ${issue ?? '缺席或为空数组'}——建卡门要求必填非空验收判据`,
       JSON.stringify(record),
     )
   }
-  return value as readonly string[]
+  return criteria
 }
 
 /** escalate 载荷文本节（在场必须限内字符串——型错/超限即无效，不静默截断） */

@@ -92,7 +92,7 @@ function readTaskRows(
   }
   return db
     .prepare<
-      unknown[],
+      SQLInputValue | undefined,
       TaskStorageRow
     >(`SELECT ${TASK_COLUMNS} FROM task_tasks t WHERE ${clauses.join(' AND ')}`)
     .all(...params)
@@ -185,7 +185,7 @@ export function hydrateTaskCards(
   const durations = new Map<string, number>()
   for (const r of db
     .prepare<
-      unknown[],
+      SQLInputValue | undefined,
       {
         task_id: string
         first_claim: string | null
@@ -205,7 +205,7 @@ export function hydrateTaskCards(
   const prerequisites = new Map<string, TaskPrerequisiteSummary[]>()
   for (const r of db
     .prepare<
-      unknown[],
+      SQLInputValue | undefined,
       {
         task_id: string
         slug: string
@@ -233,7 +233,7 @@ export function hydrateTaskCards(
 
   const sessionCounts = new Map(
     db
-      .prepare<unknown[], { task_id: string; n: number }>(
+      .prepare<SQLInputValue | undefined, { task_id: string; n: number }>(
         `SELECT task_id, COUNT(*) AS n FROM (
            SELECT task_id, session_id FROM task_session_links
            UNION
@@ -256,7 +256,7 @@ export function hydrateTaskCards(
     const placeholders = sourceIds.map(() => '?').join(', ')
     for (const r of db
       .prepare<
-        unknown[],
+        SQLInputValue | undefined,
         { id: string; slug: string; local_id: string }
       >(`SELECT id, slug, local_id FROM task_tasks WHERE id IN (${placeholders})`)
       .all(...sourceIds)) {
@@ -347,7 +347,7 @@ export async function taskStats(
   const scope = q.slug === undefined ? undefined : { slug: q.slug }
   const rows = db
     .prepare<
-      unknown[],
+      SQLInputValue | undefined,
       { task_status: TaskStatus; n: number }
     >(scope === undefined ? `SELECT task_status AS task_status, COUNT(*) AS n FROM task_tasks WHERE project_key = ? GROUP BY task_status` : SQL_STATS_BY_CONTAINER)
     .all(...(scope === undefined ? [q.projectKey] : [q.projectKey, q.slug]))
@@ -370,7 +370,7 @@ function countUnmetPending(
   const scopeSql = scope === undefined ? '' : ` AND t.slug = ?`
   const args = scope === undefined ? [projectKey] : [projectKey, scope.slug]
   const row = db
-    .prepare<unknown[], { n: number }>(
+    .prepare<SQLInputValue | undefined, { n: number }>(
       `SELECT COUNT(*) AS n FROM task_tasks t
        WHERE t.project_key = ? AND t.task_status = 'pending'${scopeSql}
          AND EXISTS (
@@ -400,7 +400,7 @@ export async function containerHasResumableTasks(
   q: ContainerResumableQuery,
 ): Promise<boolean> {
   const row = deps.db
-    .prepare<unknown[], { n: number }>(
+    .prepare<SQLInputValue | undefined, { n: number }>(
       `SELECT EXISTS (
          SELECT 1 FROM task_tasks t WHERE t.project_key = ? AND t.slug = ?
            AND (
@@ -452,7 +452,7 @@ export async function taskSettlements(
   const db = deps.db
   const rows = db
     .prepare<
-      unknown[],
+      SQLInputValue | undefined,
       {
         slug: string
         local_id: string
@@ -528,11 +528,11 @@ export async function taskGraph(
 ): Promise<TaskGraph> {
   const db = deps.db
   const rows = db
-    .prepare<unknown[], TaskStorageRow>(SQL_TASKS_BY_CONTAINER)
+    .prepare<SQLInputValue | undefined, TaskStorageRow>(SQL_TASKS_BY_CONTAINER)
     .all(q.projectKey, q.slug)
   const tasks = hydrateTaskCards(db, sortTaskRows(rows, 'created'))
   const edges = db
-    .prepare<unknown[], TaskGraphEdge>(
+    .prepare<SQLInputValue | undefined, TaskGraphEdge>(
       `SELECT e.task_id AS taskId, e.prerequisite_id AS prerequisiteId, e.origin AS origin
        FROM task_edges e JOIN task_tasks t ON t.id = e.task_id
        WHERE t.project_key = ? AND t.slug = ? ORDER BY e.task_id, e.prerequisite_id`,
