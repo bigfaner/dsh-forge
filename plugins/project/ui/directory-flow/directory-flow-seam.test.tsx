@@ -6,7 +6,7 @@
 // 不在场也不注册——落地判据两条件齐备）；③ 快照落地后 register 恰一次且 ws_path = canonical。
 // 替身只落测试树：observable fake（observable-fake.ts）经 deps.workspacesSource 工厂 prop 注入，
 // makeClient 注入 RPC 工厂 fake + register spy（vi.fn）。
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { createRoot, type Root } from 'react-dom/client'
 import { act } from 'react'
 import { createElement, type ReactNode } from 'react'
@@ -35,10 +35,12 @@ const tFake = ((key: string) => COPY[key] ?? key) as DirectoryFlowSeamProps['t']
 
 const CANONICAL = 'C:/proj'
 
+type RegisterSpy = Mock<
+  (input: RegisterProjectInput) => Promise<RegisterResult>
+>
+
 /** register spy RPC 工厂 fake（调用时序/入参全程可断言）。 */
-function makeClientFake(
-  register: ReturnType<typeof vi.fn>,
-): AttachDeps['makeClient'] {
+function makeClientFake(register: RegisterSpy): AttachDeps['makeClient'] {
   return () => ({
     projects: {
       register: register,
@@ -55,11 +57,11 @@ function formPhaseFlow() {
 function seamProps(
   overrides: Partial<DirectoryFlowSeamProps> & {
     readonly workspaces?: ReturnType<typeof createWorkspacesObservableFake>
-    readonly register?: ReturnType<typeof vi.fn>
+    readonly register?: RegisterSpy
   } = {},
 ): DirectoryFlowSeamProps & {
   readonly workspaces: ReturnType<typeof createWorkspacesObservableFake>
-  readonly register: ReturnType<typeof vi.fn>
+  readonly register: RegisterSpy
 } {
   const workspaces = overrides.workspaces ?? createWorkspacesObservableFake()
   const register =
@@ -195,10 +197,7 @@ describe('DirectoryFlowSeam 注册时序（onPicked → 快照 ready 且 canonic
 
     // ③ 快照 ready 且 items 含 canonical path → register 恰一次且 ws_path = canonical（B5）
     await act(async () => {
-      workspaces.emit('ready', [
-        { path: 'C:/other' },
-        { path: CANONICAL, title: 'proj' },
-      ])
+      workspaces.emit('ready', [{ path: 'C:/other' }, { path: CANONICAL }])
     })
     await flush()
     expect(register).toHaveBeenCalledTimes(1)
@@ -246,7 +245,7 @@ describe('DirectoryFlowSeam 注册时序（onPicked → 快照 ready 且 canonic
 // 桥 → ctx.uiWorkspace.pickDirectory → 均不可用回 Modal 浏览径；未授权/服务缺席 = browse
 // 形态 Modal 挂载、不调 pick；取消 ≡ onCancel 零写入）
 
-const LISTING: DirListing = { path: CANONICAL, entries: [] }
+const LISTING: DirListing = { path: CANONICAL, parentPath: 'C:/', entries: [] }
 
 /** 手动收场选取桩（在途断言窗口——mount 后 resolve 前可断言 Modal 未挂载） */
 function deferred<T>(): {
@@ -351,10 +350,7 @@ describe('open 上升沿直达原生 pick（spec sidebar-official-followups Goal
 
     // ③ 快照 ready 且含 canonical → register 恰一次且 ws_path = canonical（B5）
     await act(async () => {
-      workspaces.emit('ready', [
-        { path: 'C:/other' },
-        { path: CANONICAL, title: 'proj' },
-      ])
+      workspaces.emit('ready', [{ path: 'C:/other' }, { path: CANONICAL }])
     })
     await flush()
     expect(register).toHaveBeenCalledTimes(1)

@@ -585,7 +585,7 @@ describe('candidates 本地优先（bug 2a284e9d——台账缓存即时过滤�
       extra: {
         now: () => Date.now(),
         slowRpcMs: 1,
-        onDiag: (d) => diags.push({ event: d.event, durationMs: d.durationMs }),
+        onDiag: (d) => diags.push(d),
       },
     })
     await source.candidates(SESSION, request())
@@ -668,7 +668,16 @@ describe('pendingBugChipRestores（bug 4b34e5d8——纯文本草稿中未 chip 
     const start = draft.indexOf('@[修 bug]')
     const spans = pendingBugChipRestores({
       draft,
-      occurrences: [{ offset: start, length: '@[修 bug](bug:bg-1)'.length }],
+      occurrences: [
+        {
+          source: 'bug',
+          ref: 'bug:bg-1',
+          offset: start,
+          length: '@[修 bug](bug:bg-1)'.length,
+          label: '修 bug',
+          clipboardText: '@[修 bug](bug:bg-1)',
+        },
+      ],
     })
     expect(spans).toEqual([])
   })

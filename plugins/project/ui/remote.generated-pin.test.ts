@@ -76,18 +76,20 @@ describe('forge remote 生成物完整性钉（client 半 = ./remote 生成投�
         expect(p.codec.mode, `${d.namespace}/${d.method}.${p.wire}`).toBe(
           'strict',
         )
-        expect(
-          typeof p.codec.create,
-          `${d.namespace}/${d.method}.${p.wire} codec 工厂`,
-        ).toBe('function')
+        if (p.codec.mode === 'strict')
+          expect(
+            typeof p.codec.create,
+            `${d.namespace}/${d.method}.${p.wire} codec 工厂`,
+          ).toBe('function')
       }
       expect(d.result.mode, `${d.namespace}/${d.method} result codec`).toBe(
         'strict',
       )
-      expect(
-        typeof d.result.create,
-        `${d.namespace}/${d.method} result 工厂`,
-      ).toBe('function')
+      if (d.result.mode === 'strict')
+        expect(
+          typeof d.result.create,
+          `${d.namespace}/${d.method} result 工厂`,
+        ).toBe('function')
     }
   })
 

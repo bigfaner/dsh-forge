@@ -16,10 +16,8 @@ import { createElement, type ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { sessionFileAddress } from '@deepseek-ai/dsh-util-workspace-path'
 import type { RpcClientFactory } from './rpc-channels.js'
-import type {
-  ForgePageAnchorScope,
-  ForgeRemoteNamespaceFace,
-} from '@dsh-forge/lib-ui/rpc-core'
+import type { ForgePageAnchorScope } from '@dsh-forge/lib-ui/rpc-core'
+import type { ForgeGatewayRemoteFace } from '@dsh-forge/lib-ui/forge-remote-namespaces'
 import { FORGE_REMOTE_FACE_ANCHOR_KEY, installForgeRemoteFace } from '../rpc.js'
 import type { DirFactsClientFactory } from './overview/dir-rows.js'
 import { detailFixture } from './overview/drawer/detail-model.test.js'
@@ -159,27 +157,29 @@ describe('官方渠道文档开出（2.8 openResource + 2.13 数据路 forgeDirs
 
   it('生产默认值路径（2.13 零替身）：官方 gateway 面形状 forgeDirs.facts 为唯一数据源装配 → openResource 官方地址', async () => {
     // 官方 gateway 真机装配形态（rpc.forge-face.test 同构）：namespaces 容器（Map 形态以 callable get 同型替身）+ forgeDirs.service.facts
-    const namespaces: ForgeRemoteNamespaceFace = {
-      get: (ns: string) =>
-        ns === 'forgeDirs'
-          ? {
-              service: {
-                facts: () =>
-                  Promise.resolve({
-                    ok: true,
-                    value: [
-                      {
-                        dirKey: 'forgeDir',
-                        dir: forgeDirFixture,
-                        description: '',
-                      },
-                    ],
-                  }),
-              },
-            }
-          : undefined,
+    const face: ForgeGatewayRemoteFace = {
+      namespaces: {
+        get: (ns: string) =>
+          ns === 'forgeDirs'
+            ? {
+                service: {
+                  facts: () =>
+                    Promise.resolve({
+                      ok: true,
+                      value: [
+                        {
+                          dirKey: 'forgeDir',
+                          dir: forgeDirFixture,
+                          description: '',
+                        },
+                      ],
+                    }),
+                },
+              }
+            : undefined,
+      },
     }
-    installForgeRemoteFace(() => ({ namespaces }))
+    installForgeRemoteFace(() => face)
     try {
       const { mirror, openResource } = makeSidebarRight()
       // 第三/第四参零注入——走缺省 forgeDirs Typert 真身（修前 = preloadRpcClientFactory，

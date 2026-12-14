@@ -2,6 +2,7 @@
 // span-CAS 重建 chip；零 DOM / 零真实 RPC——bail/state 全注入替身）。
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Context } from '@deepseek-ai/cordis'
+import type { SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
 import type {
   DraftReference,
   InputState,
@@ -98,7 +99,12 @@ function fixture(options: {
   )
   const actx = {} as Context
   const services: ReferenceInsertServices = {
-    sessions: { binding: (id) => (id === 's-1' ? { ctx: actx } : undefined) },
+    sessions: {
+      binding: (id) =>
+        id === 's-1'
+          ? Object.assign({} as SessionBinding, { ctx: actx })
+          : undefined,
+    },
     conversation: { input: { for: () => face } },
     bail: (subject, name, payload) => bail(subject, name, payload),
   }

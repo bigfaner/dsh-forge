@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   FORGE_REMOTE_FACE_ANCHOR_KEY,
   installForgeRemoteFace,
+  type ForgeRemoteFace,
   type ForgeRemoteNamespaceFace,
 } from '../rpc.js'
 import { rpcRegisteredPathsSource } from './AddProjectFlow.js'
@@ -13,20 +14,18 @@ import { rpcDeriveSource } from './derive-source.js'
 import { rpcDirSource } from './dir-source.js'
 import { rpcRegisterSource } from './flow-actions.js'
 
-type RemoteResultStub = Promise<{ ok: true }>
+type RemoteResultStub = Promise<{ ok: boolean }>
 
 /** 官方 ctx.remote face 替身（按 ns.method 表回 RemoteResult 信封——rpc.typert.test 同族） */
 function stubRemoteFace(
-  table: Record<string, (args: never[]) => RemoteResultStub>,
+  table: Record<string, (...positional: never[]) => RemoteResultStub>,
 ): ForgeRemoteFace {
   const make = (ns: string): ForgeRemoteNamespaceFace =>
     new Proxy(
       {},
       {
         get(_t, method: string) {
-          const fn = table[`${ns}.${method}`]
-          if (fn === undefined) return undefined
-          return (...positional: never[]) => fn(positional)
+          return table[`${ns}.${method}`]
         },
       },
     )
@@ -50,37 +49,49 @@ function expectDshForgeAbsent(): void {
 
 afterEach(() => {
   installForgeRemoteFace(() => undefined)
-  delete (globalThis as Partial<Record<string, never>>)[
-    FORGE_REMOTE_FACE_ANCHOR_KEY
-  ]
+  Reflect.deleteProperty(globalThis, FORGE_REMOTE_FACE_ANCHOR_KEY)
 })
 
 describe('添加项目向导全链路（无 window.dshForge 环境——Typert 切片单通路）', () => {
   it('前置：window.dshForge 缺席时 list→derive→listDir→register 四步缺省数据源均可调', async () => {
     expectDshForgeAbsent()
 
-    const list = vi.fn(async () => ({
-      ok: true,
-      value: [{ id: 'p-1', name: 'demo' }],
-    }))
-    const derive = vi.fn(async () => ({
-      ok: true,
-      value: { dir: 'Z:\\store\\demo' },
-    }))
-    const listDir = vi.fn(async () => ({
-      ok: true,
-      value: { path: 'Z:\\demo', entries: [] },
-    }))
-    const register = vi.fn(async () => ({
-      ok: true,
-      value: { id: 'p-9', attachedToExisting: false },
-    }))
+    const list = vi.fn(
+      (
+        ..._positional: string[]
+      ): Promise<{ ok: true; value: { id: string; name: string }[] }> =>
+        Promise.resolve({ ok: true, value: [{ id: 'p-1', name: 'demo' }] }),
+    )
+    const derive = vi.fn(
+      (
+        ..._positional: string[]
+      ): Promise<{ ok: true; value: { dir: string } }> =>
+        Promise.resolve({ ok: true, value: { dir: 'Z:\\store\\demo' } }),
+    )
+    const listDir = vi.fn(
+      (
+        ..._positional: string[]
+      ): Promise<{ ok: true; value: { path: string; entries: [] } }> =>
+        Promise.resolve({ ok: true, value: { path: 'Z:\\demo', entries: [] } }),
+    )
+    const register = vi.fn(
+      (
+        ..._positional: string[]
+      ): Promise<{
+        ok: true
+        value: { id: string; attachedToExisting: boolean }
+      }> =>
+        Promise.resolve({
+          ok: true,
+          value: { id: 'p-9', attachedToExisting: false },
+        }),
+    )
     installForgeRemoteFace(() =>
       stubRemoteFace({
-        'forgeProjects.list': (args) => list(...args),
-        'forgeProjects.deriveTaskStoreDir': (args) => derive(...args),
-        'forgeProjects.register': (args) => register(...args),
-        'forgeFs.listDir': (args) => listDir(...args),
+        'forgeProjects.list': list,
+        'forgeProjects.deriveTaskStoreDir': derive,
+        'forgeProjects.register': register,
+        'forgeFs.listDir': listDir,
       }),
     )
 

@@ -102,7 +102,7 @@ function formPhaseFlow() {
   return selectDirectory(initialFlowState(), selectionOf('C:/proj', new Set()))
 }
 
-const LISTING: DirListing = { path: 'C:/proj', entries: [] }
+const LISTING: DirListing = { path: 'C:/proj', parentPath: 'C:/', entries: [] }
 
 /** 缝组件 props（owner 对话 spy + 内存桩——替身只落测试树；register 计数桩经 calls 外泄断言） */
 function failureProps(

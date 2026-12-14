@@ -162,7 +162,7 @@ function slotsFake(): {
   return { registered, injects, slots }
 }
 
-async function mountSection(props: {
+async function mountSection(props?: {
   rpc?: { factory: () => WorktreeFacesRpc; calls: RpcCalls }
   subject?: { kind: string; pkg: { name: string } }
 }): Promise<{

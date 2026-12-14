@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import type { ForgeWorkbenchBridge } from '@dsh-forge/lib-ui/workbench-service'
-import type { RpcClientFactory } from './rpc-channels.js'
+import type { ForgeRpcClient, RpcClientFactory } from './rpc-channels.js'
 import { detailFixture } from './overview/drawer/detail-model.test.js'
 import { TaskDialogOverlays } from './dock-tabs.js'
 import {
@@ -30,14 +30,15 @@ afterEach(async () => {
 
 /** 详情替身 client（tasks.detail 命中即回——弹窗/对话框装载数据源） */
 function detailClient(): RpcClientFactory {
-  return (() => ({
+  const client = Object.assign({} as ForgeRpcClient, {
     tasks: {
       detail: () =>
         Promise.resolve(
           detailFixture({ allowedTransitions: ['blocked', 'skipped'] }),
         ),
     },
-  })) as RpcClientFactory
+  })
+  return () => client
 }
 
 async function mount(

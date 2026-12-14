@@ -13,6 +13,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createRoot, type Root } from 'react-dom/client'
 import { act } from 'react'
 import { createElement, type ReactNode } from 'react'
+import type { Context } from '@deepseek-ai/cordis'
 import {
   attachAfterOfficialLand,
   type AttachDeps,
@@ -24,7 +25,6 @@ import {
   DIRECTORY_FLOW_SHADOW_PRIORITY,
   DIRECTORY_FLOW_SLOT,
   registerDirectoryFlowFace,
-  type DirectoryFlowFaceCtx,
   type DirectoryFlowOwnerProps,
 } from '../directory-flow-face.js'
 import type {
@@ -179,18 +179,12 @@ describe('registerDirectoryFlowFace（sidebar.workspaces.directoryFlow 影子占
       options: KeyedSectionRegisterOptions
       component: KeyedSectionComponent
     }> = []
-    const slots: SectionSlotsFace & {
-      register(
+    const slots = {
+      inject: (_key: string, cb: () => (() => void) | undefined) => cb(),
+      register: (
         options: KeyedSectionRegisterOptions,
         component: KeyedSectionComponent,
-      ): () => void
-      entries(hole: string): Array<{
-        options: KeyedSectionRegisterOptions
-        component: KeyedSectionComponent
-      }>
-    } = {
-      inject: (_key: string, cb: () => (() => void) | undefined) => cb(),
-      register: (options, component) => {
+      ) => {
         store.push({ options, component })
         return () => {}
       },
@@ -199,17 +193,15 @@ describe('registerDirectoryFlowFace（sidebar.workspaces.directoryFlow 影子占
     return { slots, store }
   }
 
-  function ctxFake(
-    source: WorkspaceSourceLike | undefined,
-  ): DirectoryFlowFaceCtx {
-    return {
-      get: (name) =>
+  function ctxFake(source: WorkspaceSourceLike | undefined): Context {
+    return Object.assign({} as Context, {
+      get: (name: string) =>
         name === 'workspaces'
           ? { list: source }
           : name === 'locale'
             ? { bind: () => tFake }
             : undefined,
-    }
+    })
   }
 
   it('priority -100 落座且 entries(hole) 含产品条目（keyed-section 吞注册异常——写错会静默落选，显式断言）', () => {
@@ -247,17 +239,17 @@ describe('registerDirectoryFlowFace（sidebar.workspaces.directoryFlow 影子占
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {
       const noWorkspaces = registerDirectoryFlowFace(
-        { get: () => undefined },
+        Object.assign({} as Context, { get: () => undefined }),
         slots,
       )
       expect(noWorkspaces.registered).toEqual([])
       const malformed = registerDirectoryFlowFace(
-        {
-          get: (name) =>
+        Object.assign({} as Context, {
+          get: (name: string) =>
             name === 'workspaces'
               ? { list: { getSnapshot: 1 } }
               : { bind: () => tFake },
-        },
+        }),
         slots,
       )
       expect(malformed.registered).toEqual([])
@@ -276,26 +268,30 @@ describe('registerDirectoryFlowFace 授权门控（官方 whenAccess 订阅形�
   type AccessEffect = () => () => void
   type InjectServices = {
     readonly remoteAccess?: {
-      readonly whenAccess?: (action: string, callback: () => () => void) => void
+      readonly whenAccess?:
+        | ((action: string, callback: () => () => void) => void)
+        | 'nope'
     }
   }
   function captureInject(services: InjectServices) {
     let injected: DirectoryFlowOwnerProps | undefined
-    const slots = {
+    const slots: SectionSlotsFace = {
       inject: (_key: string, cb: () => (() => void) | undefined) => cb(),
-      register: (options: { inject?: () => DirectoryFlowOwnerProps }) => {
+      register: (
+        options: KeyedSectionRegisterOptions<DirectoryFlowOwnerProps>,
+      ) => {
         injected = options.inject?.()
         return () => {}
       },
     }
-    const ctx: DirectoryFlowFaceCtx = {
-      get: (name) =>
+    const ctx = Object.assign({} as Context, {
+      get: (name: string) =>
         name === 'workspaces'
           ? { list: sourceFake() }
           : name === 'locale'
             ? { bind: () => tFake }
             : services[name as keyof InjectServices],
-    }
+    })
     registerDirectoryFlowFace(ctx, slots)
     return injected as { channels: () => { authorized: boolean } }
   }

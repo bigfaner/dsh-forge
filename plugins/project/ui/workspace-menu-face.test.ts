@@ -74,8 +74,8 @@ function fakeCtx(options?: {
   slots?: SlotsFake | undefined
   emit?: EmitFake | undefined
   sidebarRight?: SidebarRightFake
-  /** forgeWorkbench 服务键桥替身（ctx.get 现查——缺席 = 取面 undefined 降级） */
-  forgeWorkbench?: ForgeWorkbenchBridge | undefined
+  /** forgeWorkbench 服务键桥替身（ctx.get 现查——缺席 = 取面 undefined 降级；替身只装被消费切片） */
+  forgeWorkbench?: Pick<ForgeWorkbenchBridge, 'setOverviewContext'> | undefined
 }): {
   ctx: Context
   contributions: RegisteredContribution[]
@@ -368,7 +368,7 @@ function clickFixture(options?: {
   ctx: Context
   contributions: RegisteredContribution[]
   openTab: ReturnType<typeof vi.fn>
-  toggle: ReturnType<typeof vi.fn>
+  toggle: () => void
   setOverviewContext: ReturnType<typeof vi.fn>
   subscribe: ReturnType<typeof vi.fn>
   sidebarRight: SidebarRightFake

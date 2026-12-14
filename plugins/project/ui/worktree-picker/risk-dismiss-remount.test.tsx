@@ -8,11 +8,14 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import { act } from 'react'
+import type {
+  ConfigForm,
+  ConfigForms,
+} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { WorktreeFacesRpc } from '../rpc.js'
 import {
   installWorktreePrefsFace,
   type PrefsSectionValue,
-  type WorktreePrefsForm,
 } from '../settings-section/index.js'
 import { ForgeHeroWorktreeMount } from './picker.js'
 import {
@@ -59,20 +62,22 @@ const ROWS = [
   },
 ]
 
-/** configForms mirror 替身（WorktreePrefsForm 同型——worktree.crossBranchRiskDismissed 位写透 pin） */
+/** configForms mirror 替身（官方 ConfigForm 同型——worktree.crossBranchRiskDismissed 位写透 pin） */
 function configFormsMirror(
   setCalls: {
     readonly field: string
     readonly next: PrefsSectionValue[string]
   }[],
   readValue: PrefsSectionValue,
-): WorktreePrefsForm {
+): ConfigForm<PrefsSectionValue> {
   let value = readValue
   const listeners = new Set<() => void>()
   return {
     getSnapshot: () => ({
       status: 'ready',
       value,
+      base: undefined,
+      user: undefined,
       revision: 1,
       writable: true,
     }),
@@ -80,6 +85,7 @@ function configFormsMirror(
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
+    mutate: async () => true,
     set: async (field: string, next: PrefsSectionValue[string]) => {
       setCalls.push({ field, next })
       value = { ...value, [field]: next }
@@ -99,9 +105,14 @@ function dismissRpc(
   readValue: PrefsSectionValue = {},
 ): () => WorktreeFacesRpc {
   const mirror = configFormsMirror(setCalls, readValue)
-  installWorktreePrefsFace(() => ({
-    get: (ns: string) => (ns === 'project' ? mirror : undefined),
-  }))
+  installWorktreePrefsFace(() =>
+    Object.assign({} as ConfigForms, {
+      get: <T,>(entryId: string): ConfigForm<T> => {
+        expect(entryId).toBe('project')
+        return mirror as ConfigForm<T>
+      },
+    }),
+  )
   return facesRpcFake({
     worktree: {
       list: async () => ({

@@ -93,8 +93,8 @@ describe('registerLocaleFace（wrap 注册面——zh-CN 语言注册已退役�
 
   it('覆盖表全部 18 键逐键断言 wrap 命中覆盖值（浏览器 zh-CN 无偏好 → active zh）', () => {
     const { fake } = setupLocaleFixture()
-    const tWorkspace = fake.locale.bind(WORKSPACE_NS)
-    const tCommon = fake.locale.bind(COMMON_NS)
+    const tWorkspace = fake.locale.bind(WORKSPACE_NS as string)
+    const tCommon = fake.locale.bind(COMMON_NS as string)
     expect(fake.locale.getLocale().active).toBe('zh')
     for (const [ns, key, value] of COVERAGE_TABLE) {
       const t = ns === 'workspace' ? tWorkspace : tCommon
@@ -133,8 +133,8 @@ describe('translate wrap（zh 激活改写覆盖表键）', () => {
   it('偏好 zh 激活 → 覆盖表 17+1 键全部解析为覆盖值（原实现本为官方 zh 值）', () => {
     const { fake } = setupLocaleFixture({ preference: 'zh' })
     expect(fake.locale.getLocale().active).toBe('zh')
-    const tWorkspace = fake.locale.bind(WORKSPACE_NS)
-    const tCommon = fake.locale.bind(COMMON_NS)
+    const tWorkspace = fake.locale.bind(WORKSPACE_NS as string)
+    const tCommon = fake.locale.bind(COMMON_NS as string)
     for (const [key, value] of Object.entries(ZH_CN_WORKSPACE_DICT)) {
       expect(tWorkspace(key), `workspace:${key}`).toBe(value)
     }

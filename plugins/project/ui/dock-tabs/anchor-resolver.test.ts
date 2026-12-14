@@ -5,23 +5,16 @@
 // ③ 双径皆未命中 = undefined（不误归组）。
 import { describe, expect, it } from 'vitest'
 import type { ProjectSummary } from '@dsh-forge/lib-api/dto/project'
-import {
-  anchorProjectResolver,
-  type ForgeRpcClient,
-} from './anchor-resolver.js'
+import type { WorktreeResolveEntry } from '@dsh-forge/lib-api/dto/worktree'
+import { anchorProjectResolver } from './anchor-resolver.js'
+import type { ForgeRpcClient } from '../rpc.js'
 import { clientRpcFake } from '../worktree-picker/picker-rpc-fake.test.js'
 
 /** rpc 桩（worktree.resolve / projects.list 可注入——clientRpcFake typed 底座） */
 function rpcStub(opts: {
-  resolved?: Array<{ projectId?: string; path?: string }>
+  resolved?: readonly WorktreeResolveEntry[]
   resolveThrows?: Error
-  projects?: Array<{
-    id: string
-    workspaceId: string
-    name: string
-    wsPath: string
-    archived: boolean
-  }>
+  projects?: ProjectSummary[]
 }): () => ForgeRpcClient {
   return clientRpcFake({
     worktree: {
@@ -30,7 +23,7 @@ function rpcStub(opts: {
         return { resolved: opts.resolved ?? [] }
       },
     },
-    projectsList: async () => (opts.projects ?? []) as ProjectSummary[],
+    projectsList: async () => opts.projects ?? [],
   })
 }
 
@@ -44,7 +37,14 @@ describe('anchorProjectResolver（环3 归属裁决——git 径 + ledger 径）
       clientRpcFake({
         worktree: {
           resolve: async () => ({
-            resolved: [{ projectId: 'p-git', path: GIT_WS }],
+            resolved: [
+              {
+                projectId: 'p-git',
+                path: GIT_WS,
+                projectRoot: GIT_WS,
+                projectName: 'repo',
+              },
+            ],
           }),
         },
         projectsList: async () => {
@@ -62,8 +62,20 @@ describe('anchorProjectResolver（环3 归属裁决——git 径 + ledger 径）
       rpcStub({
         resolved: [],
         projects: [
-          { id: 'p-plain', wsPath: PLAIN_WS, archived: false },
-          { id: 'p-gone', wsPath: 'D:\\elsewhere', archived: true },
+          {
+            id: 'p-plain',
+            workspaceId: 'ws-plain',
+            name: 'plain-project',
+            wsPath: PLAIN_WS,
+            archived: false,
+          },
+          {
+            id: 'p-gone',
+            workspaceId: 'ws-gone',
+            name: 'gone',
+            wsPath: 'D:\\elsewhere',
+            archived: true,
+          },
         ],
       }),
     )
@@ -77,6 +89,8 @@ describe('anchorProjectResolver（环3 归属裁决——git 径 + ledger 径）
         projects: [
           {
             id: 'p-norm',
+            workspaceId: 'ws-norm',
+            name: 'plain-project',
             wsPath: 'c:/users/panda/.forge/fixture/plain-project/',
             archived: false,
           },
@@ -90,7 +104,15 @@ describe('anchorProjectResolver（环3 归属裁决——git 径 + ledger 径）
     const resolve = anchorProjectResolver(
       rpcStub({
         resolveThrows: new Error('boom'),
-        projects: [{ id: 'p-fb', wsPath: PLAIN_WS, archived: false }],
+        projects: [
+          {
+            id: 'p-fb',
+            workspaceId: 'ws-fb',
+            name: 'plain-project',
+            wsPath: PLAIN_WS,
+            archived: false,
+          },
+        ],
       }),
     )
     await expect(resolve(PLAIN_WS)).resolves.toBe('p-fb')

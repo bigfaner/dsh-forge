@@ -76,8 +76,11 @@ describe('rpcDirSource 缺省真身（官方 forgeFs.listDir Typert remote 面�
   })
 
   it('经 forgeFs.listDir 发 dirPath 位置参；RemoteResult → typed 返回', async () => {
-    const listDir = vi.fn(() => Promise.resolve({ ok: true, value: listing }))
-    installFace((args) => listDir(...(args as [])))
+    const listDir = vi.fn(
+      (..._positional: string[]): Promise<{ ok: true; value: DirListing }> =>
+        Promise.resolve({ ok: true, value: listing }),
+    )
+    installFace((args) => listDir(...args))
     const result = await rpcDirSource()('Z:\\project')
     expect(result).toBe(listing)
     expect(listDir).toHaveBeenCalledExactlyOnceWith('Z:\\project')

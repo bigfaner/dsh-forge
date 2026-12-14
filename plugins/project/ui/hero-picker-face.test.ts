@@ -7,9 +7,12 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
 import type {
   IWorkspaces,
+  WorkspaceSnapshot,
   WorkspaceView,
 } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { UiWorkspace } from '@deepseek-ai/dsh-client-ui-workspace/client'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
 import {
   HERO_SHADOW_PRIORITY,
   HERO_WORKSPACE_SLOT,
@@ -78,10 +81,26 @@ function fakeSlots(): {
   return { slots, registers }
 }
 
+const workspaceViewOf = (workspaceId: string): WorkspaceView => ({
+  workspaceId: workspaceId as WorkspaceId,
+  path: 'C:/ws/p1',
+  title: 'p1',
+  sessionIds: [] as readonly SessionId[],
+  createdAt: '2026-10-14T00:00:00.000Z',
+  updatedAt: '2026-10-14T00:00:00.000Z',
+})
+
 const snapshotSource = (
   items: readonly WorkspaceView[],
-): SnapshotSource<{ items: readonly WorkspaceView[] }> => ({
-  getSnapshot: () => ({ items }),
+): SnapshotSource<WorkspaceSnapshot> => ({
+  getSnapshot: () => ({
+    items,
+    archivedSessionIds: [],
+    pinnedSessionIds: [],
+    state: 'idle',
+    phase: 'ready',
+    error: null,
+  }),
   subscribe: () => () => {},
 })
 
@@ -89,7 +108,7 @@ const baseCtx = (overrides?: HeroPickerServiceStubs): Context => {
   const services: HeroPickerServiceStubs = {
     sessions: { binding: () => undefined },
     workspaces: {
-      list: snapshotSource([{ workspaceId: 'w-1', path: 'C:/ws/p1' }]),
+      list: snapshotSource([workspaceViewOf('w-1')]),
     },
     uiWorkspace: {
       openWorkspace: vi.fn(() => Promise.resolve()),
@@ -99,10 +118,10 @@ const baseCtx = (overrides?: HeroPickerServiceStubs): Context => {
     },
     ...overrides,
   }
-  return {
-    get: (name) => services[name as keyof HeroPickerServiceStubs],
+  return Object.assign({} as Context, {
+    get: (name: string) => services[name as keyof HeroPickerServiceStubs],
     reflect: { get: () => undefined },
-  } as Context
+  })
 }
 
 describe('registerHeroPickerFace（conversation.hero.workspace 顶替注册——1.7 B 类顶替②）', () => {

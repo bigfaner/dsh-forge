@@ -33,13 +33,13 @@ afterEach(() => vi.restoreAllMocks())
 describe('worktree 切换闸标记行注册（1.13 六组件迁批后本面余量）', () => {
   it('slots 在场：registered 恒含 dswf-worktree-switch（①② 已迁 task-loop，不再出现）', () => {
     const { slots } = fakeSlots()
-    const result = register({}, slots)
+    const result = register({} as Context, slots)
     expect(result.registered).toEqual([WORKTREE_SWITCH_ENTRY_ID])
   })
 
   it('slots 劣形（inject 缺席）：fail-soft warn 不炸装配，registered 空', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const result = register({}, {})
+    const result = register({} as Context, {})
     expect(result.registered).toEqual([])
     expect(warn).toHaveBeenCalled()
   })

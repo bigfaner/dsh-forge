@@ -1,12 +1,22 @@
 // 1.45 随 dock tab 族注册面自 apps/web 平移本包（装配缝归插件域，AGENTS §1.3）。
-// openSessionWithPreset 组合子测试（定位：装配测试——M3 4.1 AC4/AC6）。
-// 编排序断言（mock 平台 API：创建 → select → 预填 → autosend 三步——tech-design Interface 5）+
-// 分支面（mode 缺席不切换 / autosend 缺席不发送——预填不自动发送 Hard Rule / 阶段化失败 /
+// openSessionWithPreset 组合子测试（定位：装配测试——M3 4.1 AC4/AC6）：编排序断言（mock 平台
+// API：创建 → select → 预填 → autosend 三步）+ 分支面（预填不自动发送 Hard Rule / 阶段化失败 /
 // 跳转姊妹出口）+ 适配层胶水（binding 等待 + conversation.input.for 会话寻址）。
 import { describe, expect, it, vi } from 'vitest'
 import { tailSpanOf } from '@dsh-forge/lib-ui/composer-span'
 import type { ComposerSpanOccurrence } from '@dsh-forge/lib-ui/composer-span'
+import type {
+  SessionBinding,
+  SessionTarget,
+} from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionInput } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type {
+  WorkspaceSnapshot,
+  WorkspaceView,
+} from '@deepseek-ai/dsh-api-workspace-controller/client'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
+import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import {
   createOpenSessionOrchestrator,
   insertReferenceAtTail,
@@ -120,10 +130,10 @@ describe('openSessionWithPreset 编排序（AC4——mock 平台 API 三步）',
     const { platform, calls } = mockPlatform({
       select: () => ({
         ok: false,
-        error: {
-          message: 'session not blank',
-          details: { reason: '会话已过首回合' },
-        },
+        error: new RemoteError('workspace/session-active', '会话已过首回合', {
+          sessionId: 'sess-new-1' as SessionId,
+          activity: [],
+        }),
       }),
     })
     const outcome = await createOpenSessionOrchestrator(
@@ -245,14 +255,14 @@ describe('平台适配层 openSessionPlatformFrom（真实服务切片 → 窄�
     const services: OpenSessionServices = {
       uiWorkspace: {
         openWorkspace: (
-          workspaceId: string,
-          beforeOpen?: (id: string) => void,
+          workspaceId: WorkspaceId,
+          beforeOpen?: (sessionId: SessionId) => void,
         ) => {
-          beforeOpen?.('s-1')
+          beforeOpen?.('s-1' as SessionId)
           return Promise.resolve()
         },
-        openSession: (id: string) => {
-          openSessionCalls.push(id)
+        openSession: (target: SessionTarget) => {
+          openSessionCalls.push(String(target))
         },
       },
       agentPresets: {
@@ -266,7 +276,7 @@ describe('平台适配层 openSessionPlatformFrom（真实服务切片 → 窄�
       sessions: {
         binding: (id: string) =>
           bindingReady && id === 's-1'
-            ? { ctx: { tag: 'actx-s-1' } }
+            ? Object.assign({} as SessionBinding, { ctx: { tag: 'actx-s-1' } })
             : undefined,
       },
       conversation: {
@@ -276,7 +286,7 @@ describe('平台适配层 openSessionPlatformFrom（真实服务切片 → 窄�
               throw new Error(
                 'conversation.input.for requires a retained Session scope',
               )
-            return face
+            return Object.assign({} as SessionInput, face)
           },
         },
       },
@@ -370,7 +380,7 @@ describe('tailSpanOf（span-CAS 构造——lib/ui composer-span 单源：草稿
       }),
     ).toEqual({ start: 1, end: 1, draftRev: 3 })
     expect(
-      tailSpanOf({ draft: 'abc', draftRev: 1, occurrences: [{ ref: 'x' }] }),
+      tailSpanOf({ draft: 'abc', draftRev: 1, occurrences: [{}] }),
     ).toEqual({ start: 3, end: 3, draftRev: 1 })
   })
 })
@@ -422,14 +432,14 @@ describe('insertReferenceAtTail（官方 scoped 事件径——span-CAS 插入 +
       sessions: {
         binding: (sessionId) =>
           sessionId === 's-1' && options?.currentBinding !== false
-            ? { ctx: actx }
+            ? Object.assign({} as SessionBinding, { ctx: actx })
             : undefined,
       },
       conversation: {
         input: {
           for: () => {
             if (options?.forThrows === true) throw new Error('for boom')
-            return face
+            return Object.assign({} as SessionInput, face)
           },
         },
       },
@@ -479,11 +489,11 @@ describe('insertReferenceAtTail（官方 scoped 事件径——span-CAS 插入 +
     const f = fixture({
       bailResult: undefined,
       faceStates: [
-        { draft: 'x', draftRev: 1, occurrences: [{ ref: 'other' }] },
+        { draft: 'x', draftRev: 1, occurrences: [{}] },
         {
           draft: 'x' + REFERENCE.clipboardText,
           draftRev: 2,
-          occurrences: [{ ref: 'other' }, { ref: REFERENCE.ref }],
+          occurrences: [{}, {}],
         },
       ],
     })
@@ -506,8 +516,8 @@ describe('insertReferenceAtTail（官方 scoped 事件径——span-CAS 插入 +
     const f = fixture({
       bailResult: undefined,
       faceStates: [
-        { draft: 'x', draftRev: 1, occurrences: [{ ref: 'other' }] },
-        { draft: 'x', draftRev: 1, occurrences: [{ ref: 'other' }] },
+        { draft: 'x', draftRev: 1, occurrences: [{}] },
+        { draft: 'x', draftRev: 1, occurrences: [{}] },
       ],
     })
     expect(insertReferenceAtTail(f.services, 's-1', REFERENCE)).toBe(false)
@@ -540,20 +550,36 @@ describe('insertReferenceAtTail（官方 scoped 事件径——span-CAS 插入 +
 // ───────────── bug d353536f 同因面：openWorkspace 官方基线在场门 ─────────────
 describe('waitForWorkspacePresent + 平台 openWorkspace 在场门（官方基线未就位不盲委派）', () => {
   /** fake 快照店：items 可编程、可中途换装（基线模拟） */
-  function fakeList(initial?: readonly { workspaceId: string }[]) {
-    let items = initial
+  function fakeList(initial?: readonly string[]) {
+    let ids = initial ?? []
+    const viewOf = (workspaceId: string): WorkspaceView => ({
+      workspaceId: workspaceId as WorkspaceId,
+      path: `C:/ws/${workspaceId}`,
+      title: workspaceId,
+      sessionIds: [],
+      createdAt: '2026-10-14T00:00:00.000Z',
+      updatedAt: '2026-10-14T00:00:00.000Z',
+    })
     return {
-      set(next: readonly { workspaceId: string }[]) {
-        items = next
+      set(next: readonly string[]) {
+        ids = next
       },
       store: {
-        getSnapshot: () => ({ items: items ?? [] }),
+        getSnapshot: (): WorkspaceSnapshot => ({
+          items: ids.map(viewOf),
+          archivedSessionIds: [],
+          pinnedSessionIds: [],
+          state: 'idle',
+          phase: 'ready',
+          error: null,
+        }),
+        subscribe: () => () => {},
       },
     }
   }
 
   it('bug: 目标已入快照 → 立即委派（在场判定零等待惩罚）', async () => {
-    const list = fakeList([{ workspaceId: 'ws-1' }]).store
+    const list = fakeList(['ws-1']).store
     const open = vi.fn(() => Promise.resolve())
     const platform = openSessionPlatformFrom({
       uiWorkspace: { openWorkspace: open, openSession: () => {} },
@@ -581,7 +607,7 @@ describe('waitForWorkspacePresent + 平台 openWorkspace 在场门（官方基�
       )
       return Promise.resolve()
     })
-    setTimeout(() => list.set([{ workspaceId: 'ws-late' }]), 40)
+    setTimeout(() => list.set(['ws-late']), 40)
     const platform = openSessionPlatformFrom(
       {
         uiWorkspace: { openWorkspace: open, openSession: () => {} },
@@ -642,6 +668,7 @@ describe('waitForWorkspacePresent + 平台 openWorkspace 在场门（官方基�
           },
         },
       },
+      // @ts-expect-error 劣形 list 注入（断言：官方 WorkspaceSource 拒收——fail-open 防御面靶数据）
       workspaces: { list: { tag: 'no-getSnapshot' } },
     })
     await platform.openWorkspace('ws-1')

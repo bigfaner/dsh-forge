@@ -77,7 +77,7 @@ describe('parentSessionOf 库侧权威父解析（D6 修复面——进行中 wo
 
 describe('fetchWorkerSession 纯异步面（taskDetail 挂接面 → worker + 父；fail-soft）', () => {
   it('detail 命中 → workerSessionOf/parentSessionOf 组合', async () => {
-    const client = {
+    const client = Object.assign({} as ForgeRpcClient, {
       tasks: {
         detail: vi.fn(async () => ({
           sessions: [
@@ -86,9 +86,9 @@ describe('fetchWorkerSession 纯异步面（taskDetail 挂接面 → worker + �
           ],
         })),
       },
-    }
+    })
     await expect(
-      fetchWorkerSession(client as ForgeRpcClient, {
+      fetchWorkerSession(client, {
         projectId: 'p-1',
         taskId: 't-1',
       }),
@@ -98,15 +98,15 @@ describe('fetchWorkerSession 纯异步面（taskDetail 挂接面 → worker + �
     })
   })
   it('RPC 抛错 → fail-soft（worker=null/parent=undefined，永不 reject）', async () => {
-    const client = {
+    const client = Object.assign({} as ForgeRpcClient, {
       tasks: {
         detail: vi.fn(async () => {
           throw new Error('boom')
         }),
       },
-    }
+    })
     await expect(
-      fetchWorkerSession(client as ForgeRpcClient, {
+      fetchWorkerSession(client, {
         projectId: 'p-1',
         taskId: 't-x',
       }),

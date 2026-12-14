@@ -1,7 +1,5 @@
-// settings-section 单测 —— 双缝配置节（plugins.bundle.config 键本包名 /
-// plugins.detail.section subject 本包名）+ crossBranchRiskDismissed 经 configForms
-// revisioned 写入。fake configForms 两态：在场（读写热生效）/ 缺席（不注册 fail-soft）；
-// 劣形退默认断言（快照值/worktree 组/位非布尔 → 默认 false）。
+// settings-section 单测 —— 双缝配置节（plugins.bundle.config / detail.subject 本包名）+
+// crossBranchRiskDismissed revisioned 写入；fake configForms 两态（在场/缺席 fail-soft）+ 劣形退默认。
 import { describe, expect, it, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { Context } from '@deepseek-ai/cordis'
@@ -29,30 +27,16 @@ import {
   dismissedWriteOf,
   worktreePatchOf,
 } from './worktree-prefs.js'
-import type {
-  PrefsSectionValue,
-  PrefsValue,
-  WorktreePrefsForm,
-} from './worktree-prefs.js'
+import type { PrefsSectionValue, WorktreePrefsForm } from './worktree-prefs.js'
 
-type MirrorSnapshot = Omit<
-  ConfigFormSnapshot<PrefsSectionValue>,
-  'value' | 'base' | 'user'
-> & {
-  value: PrefsSectionValue | PrefsValue | undefined
-  base: undefined
-  user: undefined
-}
+type MirrorSnapshot = ConfigFormSnapshot<PrefsSectionValue>
 
-type MirrorValue = MirrorSnapshot['value']
-
-type ConfigFormMirror = WorktreePrefsForm & {
-  getSnapshot: () => MirrorSnapshot | { readonly nope: boolean }
-  __bump(next: MirrorValue): void
+interface ConfigFormMirror extends WorktreePrefsForm {
+  __bump(next: MirrorSnapshot['value']): void
 }
 
 interface RegisteredEntry {
-  options: KeyedSectionRegisterOptions
+  options: KeyedSectionRegisterOptions<{ form?: WorktreePrefsForm }>
   component: KeyedSectionComponent
 }
 
@@ -79,7 +63,7 @@ function slotsFake() {
 }
 
 function formMirrorOf(
-  value: MirrorValue,
+  value: MirrorSnapshot['value'],
   overrides: Partial<ConfigFormMirror> = {},
 ): ConfigFormMirror {
   let snapshot: MirrorSnapshot = {
@@ -95,7 +79,7 @@ function formMirrorOf(
     subscribe: () => () => undefined,
     set: () => Promise.resolve(true),
     unset: () => Promise.resolve(true),
-    __bump: (next: MirrorValue) => {
+    __bump: (next: MirrorSnapshot['value']) => {
       snapshot = {
         ...snapshot,
         value: next,
@@ -148,8 +132,7 @@ const ctxFake = (services: Record<string, object>) =>
 
 // ── 注册装配（双缝） ──────────────────────────────────────────────
 
-// localStorage 桩（node 降级面 ready/writable 前提——happy-dom 下 globalThis.localStorage
-// 为 getter-only，桩走 defineProperty 覆盖并还原）
+// localStorage 桩（node 降级面 ready/writable 前提——happy-dom 下 getter-only，桩走 defineProperty 覆盖并还原）
 function withLocalStorage(run: () => void): void {
   const prior = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
   const backing = new Map<string, string>()
@@ -232,7 +215,7 @@ describe('registerSettingsSection（plugins.bundle.config / detail.section 双�
       }),
       fake.slots,
     )
-    // 中间态同样挂载（bug 55c24319——零挂载即缺陷）
+    // 挂起态先降级（零挂载即缺陷——bug 55c24319 同因面）
     expect(fake.injects).toEqual([BUNDLE_CONFIG_SLOT, DETAIL_SECTION_SLOT])
     expect(fake.registered).toHaveLength(2)
     expect(fake.registered[0]!.options.inject?.().form).toBeDefined()
@@ -282,7 +265,6 @@ describe('registerSettingsSection（plugins.bundle.config / detail.section 双�
       ctxFake({ configForms: { whileServed, get: getByNamespace } }),
       fake.slots,
     )
-    // 挂起态先降级
     expect(fake.registered).toHaveLength(2)
     expect(fake.registered[0]!.options.inject?.().form).not.toBe(form)
     // serve 后到：换正门且双缝仍各一挂（零双挂）
@@ -398,6 +380,7 @@ describe('registerSettingsSection（plugins.bundle.config / detail.section 双�
         },
       }
       const malformedSnapshot = formMirrorOf(undefined, {
+        // @ts-expect-error 劣形快照注入（断言：官方 ConfigFormSnapshot 拒收劣形——防御面靶数据）
         getSnapshot: () => ({ nope: true }),
       })
       for (const face of [
@@ -583,17 +566,22 @@ describe('WorktreePrefsSection（在场读写热生效 / 缺席不渲染 / 劣�
       />,
     )
     expect(on).toContain('checked')
-    for (const bad of [
+    const badValues: MirrorSnapshot['value'][] = [
       undefined,
-      'nope',
       { worktree: 'nope' },
       { worktree: { crossBranchRiskDismissed: 'yes' } },
-    ]) {
+    ]
+    for (const bad of badValues) {
       const html = renderToStaticMarkup(
         <WorktreePrefsSection form={formMirrorOf(bad)} />,
       )
       expect(html).not.toContain('checked')
     }
+    const malformed = renderToStaticMarkup(
+      // @ts-expect-error 劣形整值注入（断言：官方 ConfigFormSnapshot 拒收——防御面靶数据）
+      <WorktreePrefsSection form={formMirrorOf('nope')} />,
+    )
+    expect(malformed).not.toContain('checked')
   })
 
   it('快照 loading/unavailable = 降级一行提示（data-cfg-state 锚），零控件悬空', () => {
@@ -603,6 +591,8 @@ describe('WorktreePrefsSection（在场读写热生效 / 缺席不渲染 / 劣�
           getSnapshot: () => ({
             status: 'loading',
             value: undefined,
+            base: undefined,
+            user: undefined,
             revision: undefined,
             writable: false,
           }),
@@ -616,6 +606,8 @@ describe('WorktreePrefsSection（在场读写热生效 / 缺席不渲染 / 劣�
           getSnapshot: () => ({
             status: 'unavailable',
             value: undefined,
+            base: undefined,
+            user: undefined,
             revision: undefined,
             writable: false,
           }),
@@ -644,7 +636,9 @@ describe('WorktreePrefsSection（在场读写热生效 / 缺席不渲染 / 劣�
 describe('dismissedOf / worktreePatchOf（纯逻辑）', () => {
   it('劣形退默认 false', () => {
     expect(dismissedOf(undefined)).toBe(false)
+    // @ts-expect-error 劣形靶数据（断言：官方 face 拒收 null——防御面照常退默认）
     expect(dismissedOf(null)).toBe(false)
+    // @ts-expect-error 劣形靶数据（断言：官方 face 拒收标量——防御面照常退默认）
     expect(dismissedOf('x')).toBe(false)
     expect(dismissedOf({})).toBe(false)
     expect(dismissedOf({ worktree: {} })).toBe(false)
@@ -712,6 +706,8 @@ describe('dismissedWriteOf（configForms revisioned 写径）', () => {
       getSnapshot: () => ({
         status: 'unavailable',
         value: undefined,
+        base: undefined,
+        user: undefined,
         revision: undefined,
         writable: false,
       }),
