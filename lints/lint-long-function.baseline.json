@@ -35,7 +35,6 @@
     "plugins/task-loop/host/triage/triage.ts": 1,
     "plugins/task-loop/ui/dispatch-events-panel/dispatcheventspanel.tsx": 1,
     "plugins/task-loop/ui/dock-tabs-face.tsx": 1,
-    "plugins/task-loop/ui/dock-tabs/docs/index.tsx": 1,
     "plugins/task-loop/ui/index.ts": 1
   }
 }
