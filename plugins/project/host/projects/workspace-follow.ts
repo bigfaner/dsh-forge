@@ -12,26 +12,42 @@
 // title ≠ 快照 且 ≠ projects.name 才直写 SQL 回写 projects.name（不走 updateProject——
 // 避免其 alignWorkspaceTitle 链回环触发 setTitle 回声），回写后同步快照；既有
 // projects.name→registry.title 单向链保留（forge 侧三写者均经门 2 拦回声）。
-// 载荷窄类型本地声明（升版漂移面——契约测试 tests/contract/pin-domain-changed-payload.test.ts
-// 喂官方形状锚定；put value = 官方 WorkspaceRecord {path,title,sessionIds,createdAt,updatedAt}
-// 的 title 窄切片）。
+// 载荷入口 schema 校验取型（外部无类型入口纪律）：官方形状由契约测试
+// tests/contract/pin-domain-changed-payload.test.ts 锚定漂移；put value = 官方
+// WorkspaceRecord {path,title,sessionIds,createdAt,updatedAt} 的 title 窄切片（loose 收键）。
 import { existsSync } from 'node:fs'
 import { canonicalizePath } from '@dsh-forge/lib-path'
 import { emitDiagOrFallback } from '@dsh-forge/lib-diag'
 import type { DiagEventPayload } from '@dsh-forge/lib-diag'
+import { z } from 'zod'
 import type { ProjectsRepo, WorkspacesRepo } from '../db/repositories/index.js'
 
 type DiagPayload = Omit<DiagEventPayload, 'process'>
 
-/** 官方 `domain/changed` 载荷消费切片（窄结构本地声明——升版漂移面，契约测试锚定）。 */
-export interface DomainChangedEvent {
-  readonly domain: string
-  /** 官方口径：`''` = 全局单例写（非本域过滤面）。 */
-  readonly table: string
-  readonly key: string
-  readonly operation: 'put' | 'deleted'
-  readonly value?: unknown
-}
+/**
+ * put 载荷消费切片 schema（官方 WorkspaceRecord 窄切片——loose 收键，其余 table 记录形状放行）。
+ */
+const workspaceRecordSliceSchema = z.looseObject({
+  path: z.string().optional(),
+  title: z.string().optional(),
+  sessionIds: z.array(z.string()).optional(),
+})
+
+/** put 载荷消费切片（schema 校验取型）。 */
+export type WorkspaceRecordSlice = z.output<typeof workspaceRecordSliceSchema>
+
+/**
+ * 官方 `domain/changed` 载荷 schema（events.d.ts DomainChanged 形状——契约测试锚定；
+ * 校验不过 = 入口失败路径丢弃留痕）。
+ */
+export const domainChangedEventSchema = z.looseObject({
+  domain: z.string(),
+  table: z.string(),
+  key: z.string(),
+  operation: z.enum(['put', 'deleted']),
+  value: workspaceRecordSliceSchema.optional(),
+})
+export type DomainChangedEvent = z.output<typeof domainChangedEventSchema>
 
 /**
  * registry 消费窄面（改名回写快照基线源 + 级联识别/守卫快照源）——官方 workspaceRegistry
@@ -65,7 +81,7 @@ export interface WorktreeCascadeFace {
   removeWorktree(input: {
     readonly cwd: string
     readonly path: string
-  }): Promise<unknown>
+  }): Promise<void>
   /** 目录在场探测缝（缺省 existsSync——测试注入桩）。 */
   pathPresent?(wsPath: string): boolean
   /** 客户端提示上报缝（worktreeNotifications 等价——失败/跳过提示）。 */
@@ -134,35 +150,28 @@ export interface WorkspaceFollowDeps {
     | undefined
 }
 
-/**
- * put 载荷 title 窄切片提取（官方 WorkspaceRecord {path,title,sessionIds,...}——
- * 只取 title；形状漂移由契约测试锚定）。
- */
-export function putTitleOf(value: unknown): string | undefined {
-  if (value === null || typeof value !== 'object') return undefined
-  const title = (value as { title?: unknown }).title
-  return typeof title === 'string' ? title : undefined
+/** put 载荷 title 切片（官方 WorkspaceRecord.title——schema 取型直读）。 */
+export function putTitleOf(
+  value: WorkspaceRecordSlice | undefined,
+): string | undefined {
+  return value?.title
 }
 
 /**
- * put 载荷 path 窄切片提取（官方 WorkspaceRecord {path,title,...}——bug 7cffdf64 级联
- * 识别快照源；形状漂移由契约测试锚定）。
+ * put 载荷 path 切片（官方 WorkspaceRecord.path——级联识别快照源；'' = 缺席）。
  */
-export function putPathOf(value: unknown): string | undefined {
-  if (value === null || typeof value !== 'object') return undefined
-  const path = (value as { path?: unknown }).path
-  return typeof path === 'string' && path !== '' ? path : undefined
+export function putPathOf(
+  value: WorkspaceRecordSlice | undefined,
+): string | undefined {
+  const path = value?.path
+  return path !== undefined && path !== '' ? path : undefined
 }
 
-/**
- * put 载荷 sessionIds 窄切片提取（官方 WorkspaceRecord {path,title,sessionIds,...}——
- * 守卫②「运行中会话」快照源；形状漂移由契约测试锚定）。
- */
-export function putSessionIdsOf(value: unknown): readonly string[] {
-  if (value === null || typeof value !== 'object') return []
-  const ids = (value as { sessionIds?: unknown }).sessionIds
-  if (!Array.isArray(ids)) return []
-  return ids.filter((id): id is string => typeof id === 'string' && id !== '')
+/** put 载荷 sessionIds 切片（守卫②「运行中会话」快照源——空串剔除）。 */
+export function putSessionIdsOf(
+  value: WorkspaceRecordSlice | undefined,
+): readonly string[] {
+  return (value?.sessionIds ?? []).filter((id) => id !== '')
 }
 
 /**
@@ -425,20 +434,20 @@ async function cascadeWorktree(
     if (verdict !== 'idle') {
       // 守卫②（非空闲口径）：存在非空闲会话，或状态不可证（保守视为非空闲）→
       // 跳过删除、目录保留、提示；仅空会话（官方自动创建的 header-only 会话）放行级联
-      const unknown = verdict === 'unknown'
+      const unverifiable = verdict === 'unknown'
       emitDiagOrFallback(deps.onDiag, {
         level: 'warn',
-        event: unknown
+        event: unverifiable
           ? 'workspace-follow-worktree-session-state-unknown'
           : 'workspace-follow-worktree-live-session',
-        message: unknown
+        message: unverifiable
           ? `worktree 会话空闲状态不可证（空闲探针缺席/读失败，保守视为非空闲；cause=${cause ?? 'n/a'}）——跳过删除、目录保留：${wsPath}`
           : `worktree 有非空闲会话（${boundSessions.length} 席：${probes ?? 'n/a'}）——跳过删除、目录保留：${wsPath}`,
       })
       cascade.notify?.({
         kind: 'worktree-live-session-skip',
         wsPath,
-        message: unknown
+        message: unverifiable
           ? `worktree 会话状态无法确认，已跳过删除（目录保留）：${wsPath}`
           : `worktree 有非空闲会话，已跳过删除（目录保留）：${wsPath}`,
       })
@@ -480,7 +489,7 @@ async function followWorkspacePut(
   deps: WorkspaceFollowDeps,
   rename: RenameFollowState | undefined,
   workspaceId: string,
-  value: unknown,
+  value: WorkspaceRecordSlice | undefined,
 ): Promise<void> {
   if (rename === undefined) return
   // bug 7cffdf64：路径/挂账快照增量先落（不设 primed 门——记录零回声风险，关闭基线竞态丢快照）
@@ -522,12 +531,12 @@ async function followWorkspacePut(
   }
 }
 
-/** cordis ctx 事件订阅窄面（host-side.ts:178-186 ctx.on 用法先例同径）。 */
+/** cordis ctx 事件订阅窄面（host-side.ts ctx.on 用法先例同径——撤销器随 fiber 级联）。 */
 interface FollowCtxFace {
   readonly on?: (
     event: string,
-    handler: (change: unknown) => unknown,
-  ) => unknown
+    handler: (change: DomainChangedEvent) => void,
+  ) => (() => void) | undefined
 }
 
 /**
@@ -545,10 +554,22 @@ export function attachWorkspaceFollow(
   try {
     const state = rename ?? createRenameFollowState()
     if (rename === undefined) void primeRenameSnapshot(deps, state)
-    const off = ctx.on?.('domain/changed', (change: unknown) => {
-      void handleWorkspaceChanged(deps, change as DomainChangedEvent, state)
-    }) as (() => void) | undefined
-    return typeof off === 'function' ? off : undefined
+    const off = ctx.on?.('domain/changed', (change) => {
+      const parsed = domainChangedEventSchema.safeParse(change)
+      if (!parsed.success) {
+        // 入口失败路径：载荷劣形 = 丢弃留痕（warn 级，不进域处置链）
+        emitDiagOrFallback(deps.onDiag, {
+          level: 'warn',
+          event: 'workspace-follow-payload-invalid',
+          message: `domain/changed 载荷 schema 校验不过（丢弃留痕）：${parsed.error.issues
+            .map((issue) => `${issue.path.join('.')}: ${issue.message}`)
+            .join('; ')}`,
+        })
+        return
+      }
+      void handleWorkspaceChanged(deps, parsed.data, state)
+    })
+    return off
   } catch (cause) {
     // 订阅登记失败 fail-soft = undefined（零订阅，不阻载）——但诊断不静默（AGENTS §7）
     emitDiagOrFallback(deps.onDiag, {

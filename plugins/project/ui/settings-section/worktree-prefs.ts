@@ -6,10 +6,22 @@
 // 拒写背压重试（fresh revision 快照重合成），全耗尽 = false 不静默丢写。
 // 服务面取法（M11 官方服务取法改造——镜像退役）：官方 ConfigForm type-only import，零本地镜像。
 import { asRecord } from '@dsh-forge/lib-util/as-record'
+import { z } from 'zod'
 import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
 
 /** 偏好组值（JSON 标量或嵌套对象——显式类型化收口，禁 unknown 系逃逸） */
 export type PrefsValue = boolean | number | string | object | undefined
+
+const prefsValueSchema: z.ZodType<PrefsValue> = z.lazy(() =>
+  z.union([
+    z.boolean(),
+    z.number(),
+    z.string(),
+    z.record(z.string(), prefsValueSchema),
+  ]),
+)
+
+const prefsSectionSchema = z.record(z.string(), prefsValueSchema)
 
 export interface WorktreePrefsGroup {
   crossBranchRiskDismissed?: boolean
@@ -30,8 +42,8 @@ export const WORKTREE_FIELD = 'worktree'
 /** 「不再提示」位键（settings-unification 归属表 project 行——跨分支风险确认用户级一票）。 */
 export const DISMISSED_KEY = 'crossBranchRiskDismissed'
 
-// ── 插件自有配置承载面（fix-1 用户裁定 2026-11-13④——configForms serve 缺席降级形态）：
-// 持久化读写在插件域完成，serve 在场形态维持官方正门；两形态行为对齐。
+// ── 插件自有配置承载面（fix-1 用户裁定 2026-11-13④）：持久化读写在插件域完成，
+// serve 在场形态维持官方正门；两形态行为对齐。
 
 /** 插件域持久化存储切片（官方宿主 renderer localStorage 同形——注入面供单测收敛）。 */
 export interface PrefsStorage {
@@ -88,7 +100,9 @@ function buildMirror(
     if (storage === undefined) return undefined
     try {
       const raw = storage.getItem(LOCAL_PREFS_STORAGE_KEY)
-      return raw === null ? undefined : (JSON.parse(raw) as PrefsSectionValue)
+      if (raw === null) return undefined
+      const parsed = prefsSectionSchema.safeParse(JSON.parse(raw))
+      return parsed.success ? parsed.data : undefined
     } catch {
       return undefined // 劣形落盘值 = 视同空配置（fail-soft 不炸读径）
     }

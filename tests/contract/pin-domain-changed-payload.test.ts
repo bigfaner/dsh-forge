@@ -18,13 +18,16 @@ import { expectPinnedVersion, readUpstream } from './pins.js'
 
 /** on 缝捕获面：登记 handler 即返回，测试直接逐条喂官方载荷形状 */
 function captureOn(): {
-  on: (event: string, handler: (change: unknown) => unknown) => () => void
-  feed: (change: unknown) => void
+  on: (
+    event: string,
+    handler: (change: DomainChangedEvent) => void,
+  ) => () => void
+  feed: (change: DomainChangedEvent) => void
 } {
-  let handler: ((change: unknown) => void) | undefined
+  let handler: ((change: DomainChangedEvent) => void) | undefined
   return {
     on: (_event, h) => {
-      handler = h as (change: unknown) => void
+      handler = h
       return () => {
         handler = undefined
       }

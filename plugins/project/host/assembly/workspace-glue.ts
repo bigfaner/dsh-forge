@@ -104,8 +104,9 @@ function createWorktreeCascadeFace(deps: {
   readonly onRemoved?: ((projectRoot: string) => void) | undefined
 }): () => WorktreeCascadeFace {
   return () => ({
-    removeWorktree: ({ cwd, path }) =>
-      deleteWorktree(cwd, path, async () => true),
+    removeWorktree: async ({ cwd, path }) => {
+      await deleteWorktree(cwd, path, async () => true)
+    },
     pathPresent: (wsPath) => existsSync(wsPath),
     notify: (notice) => {
       deps.onDiag({

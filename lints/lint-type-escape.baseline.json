@@ -16,8 +16,6 @@
     "plugins/project/host/projects/register.test.ts": 10,
     "plugins/project/host/projects/register.ts": 1,
     "plugins/project/host/projects/workspace-follow-rename.integration.test.ts": 6,
-    "plugins/project/host/projects/workspace-follow.test.ts": 5,
-    "plugins/project/host/projects/workspace-follow.ts": 17,
     "plugins/project/host/projects/workspace-stream-diag.test.ts": 11,
     "plugins/project/host/projects/workspace-stream-diag.ts": 7,
     "plugins/project/host/prompt/index.ts": 23,

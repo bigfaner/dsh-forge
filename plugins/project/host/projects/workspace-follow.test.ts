@@ -7,7 +7,9 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { SQLInputValue } from 'node:sqlite'
 import { afterAll, describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
 import { MIGRATIONS, openDatabase, type Database } from '@dsh-forge/lib-db'
 import {
   PROJECT_DB_PREFIX,
@@ -16,7 +18,9 @@ import {
 } from '../db/connection.js'
 import type { ProjectRow, WorkspaceRow } from '../db/row-types.js'
 import {
+  attachWorkspaceFollow,
   createRenameFollowState,
+  domainChangedEventSchema,
   handleWorkspaceChanged,
   primeRenameSnapshot,
   type DomainChangedEvent,
@@ -234,7 +238,7 @@ function resolverStub(
 }
 
 /** 级联执行面替身（调用账 + 可注入补丁——测试替身只落测试树） */
-function cascadeStub(patch: Partial<Record<string, unknown>> = {}): {
+function cascadeStub(patch: Partial<WorktreeCascadeFace> = {}): {
   face: WorktreeCascadeFace
   removeCalls: { cwd: string; path: string }[]
 } {
@@ -593,10 +597,7 @@ describe('worktree 级联删除（识别判据生产真源——bug 7cffdf64）'
 
   it('成员行径退役：识别不再读 worktree 成员行（M7 单真源——repo 判据 DAO 已删）', async () => {
     const db = mem()
-    expect(
-      (db.repos.workspaces as unknown as Record<string, unknown>)
-        .getMemberByWorkspaceId,
-    ).toBeUndefined()
+    expect('getMemberByWorkspaceId' in db.repos.workspaces).toBe(false)
   })
 })
 
@@ -626,6 +627,121 @@ describe('过滤谓词（官方 feed.js:83 同款口径）', () => {
   })
 })
 
+describe('载荷入口 schema 校验（外部无类型入口——坏数据可红）', () => {
+  function captureBus(): {
+    on: (
+      event: string,
+      handler: (change: z.input<typeof domainChangedEventSchema>) => void,
+    ) => (() => void) | undefined
+    feed: (change: z.input<typeof domainChangedEventSchema>) => void
+  } {
+    let handler:
+      | ((change: z.input<typeof domainChangedEventSchema>) => void)
+      | undefined
+    return {
+      on: (_event, h) => {
+        handler = h
+        return () => {
+          handler = undefined
+        }
+      },
+      feed: (change) => handler?.(change),
+    }
+  }
+
+  it('schema 直测：劣形载荷（domain 非串/value 非对象/operation 越界）校验不过', () => {
+    expect(domainChangedEventSchema.safeParse(42).success).toBe(false)
+    expect(
+      domainChangedEventSchema.safeParse({
+        domain: 123,
+        table: 'workspaces',
+        key: 'ws-1',
+        operation: 'put',
+      }).success,
+    ).toBe(false)
+    expect(
+      domainChangedEventSchema.safeParse({
+        domain: 'workspace',
+        table: 'workspaces',
+        key: 'ws-1',
+        operation: 'renamed',
+      }).success,
+    ).toBe(false)
+    expect(
+      domainChangedEventSchema.safeParse({
+        domain: 'workspace',
+        table: 'workspaces',
+        key: 'ws-1',
+        operation: 'put',
+        value: '劣形',
+      }).success,
+    ).toBe(false)
+    expect(
+      domainChangedEventSchema.safeParse({
+        domain: 'workspace',
+        table: 'workspaces',
+        key: 'ws-1',
+        operation: 'put',
+        value: { title: 'ok', path: 'Z:\\ws\\1' },
+      }).success,
+    ).toBe(true)
+  })
+
+  it('入口失败路径：劣形载荷 = warn 留痕丢弃，projects 行不删（零域处置）', async () => {
+    const db = mem()
+    const project = projectRow()
+    db.repos.workspaces.insertProjectWithMain(
+      project,
+      workspaceRow(project.id, 'ws-official'),
+    )
+    const diag = vi.fn()
+    const state = createRenameFollowState()
+    state.primed = true
+    const bus = captureBus()
+    const off = attachWorkspaceFollow(bus, depsOf(db, diag), state)
+    bus.feed(
+      JSON.parse(
+        '{"domain":123,"table":"workspaces","key":"ws-official","operation":"deleted"}',
+      ),
+    )
+    bus.feed(
+      JSON.parse(
+        '{"domain":"workspace","table":"workspaces","key":"ws-official","operation":"put","value":"劣形"}',
+      ),
+    )
+    off?.()
+    expect(db.repos.projects.get(project.id)?.id).toBe(project.id)
+    expect(db.repos.workspaces.listByProject(project.id)).toHaveLength(1)
+    const invalid = diag.mock.calls
+      .map((call) => call[0] as { event?: string })
+      .filter((payload) => payload.event === 'workspace-follow-payload-invalid')
+    expect(invalid).toHaveLength(2)
+    expect(invalid[0]!.message).toContain('domain')
+  })
+
+  it('合法载荷经入口直通域处置（schema 放行不误杀）', async () => {
+    const db = mem()
+    const project = projectRow()
+    db.repos.workspaces.insertProjectWithMain(
+      project,
+      workspaceRow(project.id, 'ws-official'),
+    )
+    const state = createRenameFollowState()
+    state.primed = true
+    const bus = captureBus()
+    const off = attachWorkspaceFollow(bus, depsOf(db), state)
+    bus.feed({
+      domain: 'workspace',
+      table: 'workspaces',
+      key: 'ws-official',
+      operation: 'deleted',
+    })
+    off?.()
+    expect(db.repos.projects.get(project.id)).toBeUndefined()
+    expect(db.repos.workspaces.listByProject(project.id)).toEqual([])
+  })
+})
+
 // ── core 键在场仍走自有表（去委托退役——真实 SQLite 集成）──
 // 夹具 = core 真实 schema db（lib/db MIGRATIONS，行种 `projects` 表，模拟 core 服务键
 // 在场的共库形态）+ 插件自有分表库（行种 project_* 分表）；善后链不读 core——删行与
@@ -652,7 +768,7 @@ function coreRowCount(db: Database, workspaceId: string): number {
   return (
     db
       .prepare<
-        unknown[],
+        SQLInputValue | undefined,
         { n: number }
       >(`SELECT COUNT(*) AS n FROM projects WHERE workspace_id = ?`)
       .get(workspaceId) ?? { n: -1 }
@@ -662,7 +778,7 @@ function coreRowCount(db: Database, workspaceId: string): number {
 function coreNameOf(db: Database, id: string): string | undefined {
   return db
     .prepare<
-      unknown[],
+      SQLInputValue | undefined,
       { name: string }
     >(`SELECT name FROM projects WHERE id = ?`)
     .get(id)?.name
