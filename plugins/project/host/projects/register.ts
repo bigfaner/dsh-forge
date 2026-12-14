@@ -15,7 +15,6 @@ import type {
   RegisterProjectInput,
   RegisterResult,
 } from '@dsh-forge/lib-api/dto/project'
-import type { SuspectedMoveData } from '@dsh-forge/lib-api/errors'
 import type { DiagEventPayload } from '@dsh-forge/lib-diag'
 import type { ProjectsRepo, WorkspacesRepo } from '../db/repositories/index.js'
 import {
@@ -55,7 +54,7 @@ export interface RegisterDeps {
 }
 
 /** better-sqlite3 约束错误形状（结构化窄面——禁运行期 import better-sqlite3 类型进域服务）。 */
-interface SqliteConstraintError {
+export interface SqliteConstraintError {
   readonly code?: string
   readonly message?: string
 }
@@ -65,16 +64,13 @@ interface SqliteConstraintError {
  * SQLITE_CONSTRAINT_UNIQUE 且 message 含关系表模板名（"UNIQUE constraint failed: project_workspaces.ws_path"）。
  */
 export function isWsPathUniqueCollision(
-  cause: unknown,
+  cause: SqliteConstraintError,
   workspacesTable: string,
 ): boolean {
-  const err = cause as SqliteConstraintError | null
   return (
-    typeof err === 'object' &&
-    err !== null &&
-    err.code === 'SQLITE_CONSTRAINT_UNIQUE' &&
-    typeof err.message === 'string' &&
-    err.message.includes(workspacesTable)
+    cause.code === 'SQLITE_CONSTRAINT_UNIQUE' &&
+    typeof cause.message === 'string' &&
+    cause.message.includes(workspacesTable)
   )
 }
 
@@ -87,6 +83,16 @@ function deriveForgeDirExternal(forgeDir: string, wsPath: string): boolean {
   return !(f === w || f.startsWith(`${w}\\`))
 }
 
+interface RegistryEntryCreated {
+  readonly entry: RegistryEntryMutable
+  readonly createdNow: boolean
+}
+
+/** 步 4 产物：落库返回新项目 id；R1 撞键自愈归并返回挂接结果。 */
+type PersistOutcome =
+  | { readonly kind: 'persisted'; readonly projectId: string }
+  | { readonly kind: 'healed'; readonly result: RegisterResult }
+
 export class ProjectsRegisterService {
   readonly #deps: RegisterDeps
 
@@ -95,7 +101,6 @@ export class ProjectsRegisterService {
   }
 
   async register(input: RegisterProjectInput): Promise<RegisterResult> {
-    const { workspaces, registry } = this.#deps
     const wsPath = input.workspaceDir // canonical 化后路径（DTO 契约）
     const title = input.name
 
@@ -104,23 +109,46 @@ export class ProjectsRegisterService {
     if (attached !== null) return attached
 
     // 步 2：碰撞复检（tasksHome 三态分类器）——suspected-move/present 未确认拒绝零副作用
-    const tasksHome = this.#deps.tasksHome
-    if (tasksHome !== undefined) {
-      const classify =
-        this.#deps.classifyCollision ?? classifyRegistrationCollision
-      const collision = classify(tasksHome, wsPath)
-      if (collision.state !== 'normal') {
-        diag(this.#deps.onDiag, {
-          level: 'warn',
-          event: 'project-register-collision',
-          message: `注册碰撞拒绝（${collision.state}）：${collision.data.guidance}`,
-          cwd: wsPath,
-        })
-        throw new SuspectedMoveError(collision.data as SuspectedMoveData)
-      }
-    }
+    await this.rejectOnCollision(wsPath)
 
     // 步 3：registry.create（dsh 幂等）——id 快照差集 = createdNow
+    const { entry, createdNow } = await this.createRegistryEntry(wsPath, title)
+
+    // 步 4：单事务双行写（R4）+ 失败补偿链（R1 自愈归并 → registry.delete 补偿）
+    const persisted = await this.persistProject(
+      input,
+      entry,
+      wsPath,
+      title,
+      createdNow,
+    )
+    if (persisted.kind === 'healed') return persisted.result
+
+    // 标题对齐（fail-soft）+ onRegistered（fail-soft）
+    return this.finalize(entry, persisted.projectId, wsPath, title)
+  }
+
+  private async rejectOnCollision(wsPath: string): Promise<void> {
+    const tasksHome = this.#deps.tasksHome
+    if (tasksHome === undefined) return
+    const classify =
+      this.#deps.classifyCollision ?? classifyRegistrationCollision
+    const collision = classify(tasksHome, wsPath)
+    if (collision.state === 'normal') return
+    diag(this.#deps.onDiag, {
+      level: 'warn',
+      event: 'project-register-collision',
+      message: `注册碰撞拒绝（${collision.state}）：${collision.data.guidance}`,
+      cwd: wsPath,
+    })
+    throw new SuspectedMoveError(collision.data)
+  }
+
+  private async createRegistryEntry(
+    wsPath: string,
+    title: string,
+  ): Promise<RegistryEntryCreated> {
+    const { registry } = this.#deps
     const before = new Set((await registry.list()).map((e) => e.workspaceId))
     let entry: RegistryEntryMutable
     try {
@@ -131,9 +159,17 @@ export class ProjectsRegisterService {
         { cause: String(cause), wsPath },
       )
     }
-    const createdNow = !before.has(entry.workspaceId)
+    return { entry, createdNow: !before.has(entry.workspaceId) }
+  }
 
-    // 步 4：单事务双行写（R4——insertProjectWithMain DAO 单方法，禁拆两条语句）
+  private async persistProject(
+    input: RegisterProjectInput,
+    entry: RegistryEntryMutable,
+    wsPath: string,
+    title: string,
+    createdNow: boolean,
+  ): Promise<PersistOutcome> {
+    const { workspaces } = this.#deps
     const now = this.#deps.now ?? (() => new Date().toISOString())
     const id = (this.#deps.newId ?? (() => crypto.randomUUID()))()
     const stamp = now()
@@ -163,29 +199,17 @@ export class ProjectsRegisterService {
     try {
       workspaces.insertProjectWithMain(projectRow, mainRow)
     } catch (cause) {
-      if (isWsPathUniqueCollision(cause, this.#deps.workspacesTable)) {
+      if (
+        isWsPathUniqueCollision(
+          cause as SqliteConstraintError,
+          this.#deps.workspacesTable,
+        )
+      ) {
         // R1：撞键（同路径已注册）→ 重入步骤 1 自愈一次；自愈不成（worktree 行占位等）→ 补偿后拒绝
         const healed = await this.attachExisting(wsPath, title)
-        if (healed !== null) return healed
+        if (healed !== null) return { kind: 'healed', result: healed }
       }
-      // 步 4 失败且 createdNow → registry.delete 补偿（挂接/既有实体永不补偿）
-      if (createdNow) {
-        try {
-          await registry.delete(entry.workspaceId)
-        } catch (compCause) {
-          diag(this.#deps.onDiag, {
-            level: 'error',
-            event: 'project-register-compensation',
-            message: `补偿删除失败（交启动对账，不自动删）：workspace=${entry.workspaceId}：${String(compCause)}`,
-            projectId: id,
-            cwd: wsPath,
-          })
-          throw new CompensationError(`补偿删除失败：${String(compCause)}`, {
-            workspaceId: entry.workspaceId,
-            reason: String(cause),
-          })
-        }
-      }
+      await this.compensate(entry, id, wsPath, createdNow, String(cause))
       throw new ProjectWriteError(
         `项目双表写失败（补偿${createdNow ? '已执行' : '不适用——挂接既有实体'}）：${String(cause)}`,
         {
@@ -195,11 +219,43 @@ export class ProjectsRegisterService {
         },
       )
     }
+    return { kind: 'persisted', projectId: id }
+  }
 
-    // 标题对齐（fail-soft）+ onRegistered（fail-soft）
-    await this.alignTitle(entry, title, id, wsPath)
+  private async compensate(
+    entry: RegistryEntryMutable,
+    projectId: string,
+    wsPath: string,
+    createdNow: boolean,
+    writeReason: string,
+  ): Promise<void> {
+    if (!createdNow) return
+    try {
+      await this.#deps.registry.delete(entry.workspaceId)
+    } catch (compCause) {
+      diag(this.#deps.onDiag, {
+        level: 'error',
+        event: 'project-register-compensation',
+        message: `补偿删除失败（交启动对账，不自动删）：workspace=${entry.workspaceId}：${String(compCause)}`,
+        projectId,
+        cwd: wsPath,
+      })
+      throw new CompensationError(`补偿删除失败：${String(compCause)}`, {
+        workspaceId: entry.workspaceId,
+        reason: writeReason,
+      })
+    }
+  }
+
+  private async finalize(
+    entry: RegistryEntryMutable,
+    projectId: string,
+    wsPath: string,
+    title: string,
+  ): Promise<RegisterResult> {
+    await this.alignTitle(entry, title, projectId, wsPath)
     const result: RegisterResult = {
-      projectId: id,
+      projectId,
       workspaceId: entry.workspaceId,
       attachedToExisting: false,
     }
@@ -210,7 +266,7 @@ export class ProjectsRegisterService {
         level: 'warn',
         event: 'project-register-callback',
         message: `onRegistered 回调失败（fail-soft）：${String(cause)}`,
-        projectId: id,
+        projectId,
       })
     }
     return result

@@ -17,10 +17,16 @@ import {
   renderDocStyleSection,
 } from '../../host/prompt/doc-style.js'
 import type { ProjectPortsSnapshot } from '@dsh-forge/lib-api/plugin-events'
+import type { ProjectResolution } from '@dsh-forge/lib-api/ports'
+import type { DirKeyEntryRecord } from '../../host/dirs/anchors.js'
 import {
   installProjectPromptSections,
   resolveTenetsFacts,
+  type ForgePromptSection,
   type PortsOf,
+  type PromptAssemblyFace,
+  type PromptCtxFace,
+  type WaterfallListener,
 } from '../../host/prompt/index.js'
 import {
   TENETS_COMMUNICATION_MD,
@@ -160,20 +166,24 @@ describe('host/dirs 出口（本地实现切面）', () => {
 describe('installProjectPromptSections（官方 systemPrompt.section 正门装配）', () => {
   /** systemPrompt + 事件总线最小桩（捕获注册面与 waterfall 监听；reflect 只承载 dirKeys
    *  声明拉取——M2 起五缝端口经 portsOf 闭包注入，零反射） */
-  function stubCtx() {
-    const sections: { name: string; order: number; text: unknown }[] = []
-    const listeners: Record<string, unknown[]> = {}
-    const ctx = {
+  function stubCtx(): {
+    ctx: PromptCtxFace
+    sections: ForgePromptSection[]
+    listeners: Record<string, WaterfallListener[]>
+  } {
+    const sections: ForgePromptSection[] = []
+    const listeners: Record<string, WaterfallListener[]> = {}
+    const ctx: PromptCtxFace = {
       systemPrompt: {
-        section: (s: { name: string; order: number; text: unknown }) => {
-          sections.push(s)
+        section: (section: ForgePromptSection) => {
+          sections.push(section)
           return () => {
-            const index = sections.indexOf(s)
+            const index = sections.indexOf(section)
             if (index !== -1) sections.splice(index, 1)
           }
         },
       },
-      on: (event: string, listener: unknown) => {
+      on: (event, listener) => {
         ;(listeners[event] ??= []).push(listener)
         return () => undefined
       },
@@ -183,6 +193,14 @@ describe('installProjectPromptSections（官方 systemPrompt.section 正门装�
       },
     }
     return { ctx, sections, listeners }
+  }
+
+  function initialTextOf(section: ForgePromptSection): string {
+    return typeof section.text === 'function' ? section.text({}) : section.text
+  }
+
+  function settledOf(): PromptAssemblyFace {
+    return { sections: [], contexts: [], variables: {} }
   }
 
   it('两段注册到 systemPrompt.section（name/order = 段序表 510/520），disposer 全撤', () => {
@@ -201,25 +219,22 @@ describe('installProjectPromptSections（官方 systemPrompt.section 正门装�
   it('waterfall：归属未定 = 段文本退相对根记法（不改写）', async () => {
     const { ctx, sections, listeners } = stubCtx()
     installProjectPromptSections(ctx)
-    const listener0 = listeners['system-prompt/assemble']?.at(0)
-    if (listener0 === undefined)
+    const listener = listeners['system-prompt/assemble']?.at(0)
+    if (listener === undefined)
       throw new Error('expected system-prompt/assemble listener registered')
-    const listener = listener0 as (
-      assembly: { sections: { name: string; text: string }[] },
-      context: unknown,
-      next: () => Promise<unknown>,
-    ) => Promise<unknown>
-    const assembly = {
+    const assembly: PromptAssemblyFace = {
       sections: sections.map((s) => ({
         name: s.name,
-        text: (s.text as () => string)(),
+        text: initialTextOf(s),
       })),
+      contexts: [],
+      variables: {},
     }
     // portsOf 缺席 = 归属解析端口缺席 → facts undefined → 段文本保持相对根记法（退路形态）
     await listener(
       assembly,
       { agent: { session: { header: { cwd: 'Z:\\ws' } } } },
-      async () => 'settled',
+      async () => settledOf(),
     )
     expect(
       assembly.sections.find((s) => s.name === 'forge:tenets')?.text,
@@ -230,34 +245,64 @@ describe('installProjectPromptSections（官方 systemPrompt.section 正门装�
   function resolvableCtx() {
     const ws = join('Z:', 'proj', 'demo')
     const anchors = [
-      { dirKey: 'project.docs_dir', dir: join(ws, '.forge', 'docs') },
-      { dirKey: 'project.probes_dir', dir: join(ws, '.forge', 'probes') },
-      { dirKey: 'project.spikes_dir', dir: join(ws, '.forge', 'spikes') },
-      { dirKey: 'project.tmp_dir', dir: join(ws, '.forge', 'tmp') },
+      {
+        dirKey: 'project.docs_dir',
+        dir: join(ws, '.forge', 'docs'),
+        description: '',
+      },
+      {
+        dirKey: 'project.probes_dir',
+        dir: join(ws, '.forge', 'probes'),
+        description: '',
+      },
+      {
+        dirKey: 'project.spikes_dir',
+        dir: join(ws, '.forge', 'spikes'),
+        description: '',
+      },
+      {
+        dirKey: 'project.tmp_dir',
+        dir: join(ws, '.forge', 'tmp'),
+        description: '',
+      },
     ]
     const specDirEntry = {
       description: '规格目录',
       deps: ['workspaceRoot'],
       params: ['slug'],
       resolve: (
-        deps: { workspaceRoot: string },
-        params: { slug: string },
-      ): string => join(deps.workspaceRoot, '.forge', 'specs', params.slug),
+        deps: Record<string, string>,
+        params: Record<string, string>,
+      ): string =>
+        join(deps.workspaceRoot ?? '', '.forge', 'specs', params.slug ?? ''),
     }
     const base = stubCtx()
-    const portsOf: PortsOf = (): ProjectPortsSnapshot =>
-      ({
-        'forge.projectResolution': {
-          resolveProject: async () => ({ projectId: 'p1', isGit: true }),
-        },
-        'forge.dirFacts': { listAnchors: async () => anchors },
-      }) as unknown as ProjectPortsSnapshot
-    const ctx = {
+    const portsOf: PortsOf = (): ProjectPortsSnapshot => ({
+      'forge.projectResolution': {
+        resolveProject: async () =>
+          ({
+            projectId: 'p1',
+            projectRoot: join(ws, 'ws-a'),
+            isGit: true,
+          }) satisfies ProjectResolution,
+      },
+      'forge.dirFacts': {
+        listAnchors: async () => anchors,
+        resolveDestination: async () => '',
+        audit: () => ({
+          missingPartitions: [],
+          misplacedDirs: [],
+          strayFiles: [],
+        }),
+      },
+    })
+    const ctx: PromptCtxFace = {
       ...base.ctx,
       reflect: {
         props: { 'dirKeys.spec': true },
         get(name: string) {
-          if (name === 'dirKeys.spec') return { 'spec.dir': specDirEntry }
+          if (name === 'dirKeys.spec')
+            return { 'spec.dir': specDirEntry } as DirKeyEntryRecord
           return undefined
         },
       },
@@ -291,24 +336,21 @@ describe('installProjectPromptSections（官方 systemPrompt.section 正门装�
     it('waterfall：tenets 段文档根与四目录均绝对路径，不含 .forge/ 相对根记法；分隔符随样本路径', async () => {
       const { ctx, portsOf, ws, sections, listeners } = resolvableCtx()
       installProjectPromptSections(ctx, undefined, portsOf)
-      const listener0 = listeners['system-prompt/assemble']?.at(0)
-      if (listener0 === undefined)
+      const listener = listeners['system-prompt/assemble']?.at(0)
+      if (listener === undefined)
         throw new Error('expected system-prompt/assemble listener registered')
-      const listener = listener0 as (
-        assembly: { sections: { name: string; text: string }[] },
-        context: unknown,
-        next: () => Promise<unknown>,
-      ) => Promise<unknown>
-      const assembly = {
+      const assembly: PromptAssemblyFace = {
         sections: sections.map((s) => ({
           name: s.name,
-          text: (s.text as () => string)(),
+          text: initialTextOf(s),
         })),
+        contexts: [],
+        variables: {},
       }
       await listener(
         assembly,
         { agent: { session: { header: { cwd: join(ws, 'ws-a') } } } },
-        async () => 'settled',
+        async () => settledOf(),
       )
       const tenets = assembly.sections.find(
         (s) => s.name === 'forge:tenets',
@@ -330,24 +372,21 @@ describe('installProjectPromptSections（官方 systemPrompt.section 正门装�
     it('waterfall：doc-style 段 ADR 落点 = 含真实项目根的绝对路径', async () => {
       const { ctx, portsOf, ws, sections, listeners } = resolvableCtx()
       installProjectPromptSections(ctx, undefined, portsOf)
-      const listener0 = listeners['system-prompt/assemble']?.at(0)
-      if (listener0 === undefined)
+      const listener = listeners['system-prompt/assemble']?.at(0)
+      if (listener === undefined)
         throw new Error('expected system-prompt/assemble listener registered')
-      const listener = listener0 as (
-        assembly: { sections: { name: string; text: string }[] },
-        context: unknown,
-        next: () => Promise<unknown>,
-      ) => Promise<unknown>
-      const assembly = {
+      const assembly: PromptAssemblyFace = {
         sections: sections.map((s) => ({
           name: s.name,
-          text: (s.text as () => string)(),
+          text: initialTextOf(s),
         })),
+        contexts: [],
+        variables: {},
       }
       await listener(
         assembly,
         { agent: { session: { header: { cwd: join(ws, 'ws-a') } } } },
-        async () => 'settled',
+        async () => settledOf(),
       )
       const docStyle = assembly.sections.find(
         (s) => s.name === 'forge:doc-style',

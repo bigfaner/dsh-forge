@@ -4,6 +4,7 @@
 // 事件序列中的完整度。判据：非 workspace 域零发射 / 全局态与行级事件各留痕并带摘要与
 // 序号 / 挂载即记基线 / registry 缺席不静默 / 订阅登记失败 warn 并返回 undefined。
 import { describe, expect, it, vi } from 'vitest'
+import type { DomainChangedEvent } from './workspace-follow.js'
 import {
   attachWorkspaceStreamDiag,
   describeWorkspaceEvent,
@@ -31,13 +32,16 @@ function registryOf(rows = ROWS): WorkspaceStreamDiagRegistry {
 
 function ctxOf(): {
   ctx: {
-    on: (event: string, handler: (change: unknown) => unknown) => () => void
+    on: (
+      event: string,
+      handler: (change: DomainChangedEvent) => void,
+    ) => () => void
   }
-  handlers: ((change: unknown) => unknown)[]
+  handlers: ((change: DomainChangedEvent) => void)[]
 } {
-  const handlers: ((change: unknown) => unknown)[] = []
+  const handlers: ((change: DomainChangedEvent) => void)[] = []
   const ctx = {
-    on: (_event: string, handler: (change: unknown) => unknown) => {
+    on: (_event: string, handler: (change: DomainChangedEvent) => void) => {
       handlers.push(handler)
       return () => {}
     },
@@ -49,8 +53,8 @@ const flush = (): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, 0))
 
 async function emitAndCollect(
-  handlers: ((change: unknown) => unknown)[],
-  change: unknown,
+  handlers: ((change: DomainChangedEvent) => void)[],
+  change: DomainChangedEvent,
   deps: WorkspaceStreamDiagDeps,
 ) {
   await flush() // 先让挂载基线落定，再装 mock——只收集本次事件

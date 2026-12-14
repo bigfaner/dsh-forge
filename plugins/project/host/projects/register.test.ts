@@ -17,13 +17,18 @@ import {
   resolveProjectKey,
 } from '@dsh-forge/lib-path'
 import { ProjectsRegisterService, isWsPathUniqueCollision } from './register.js'
+import type { RegisterDeps } from './register.js'
+import type { SuspectedMoveData } from '@dsh-forge/lib-api/errors'
 import type { ProjectRegistryPort } from './registry-adapter.js'
+import type { DiagEventPayload } from '@dsh-forge/lib-diag'
 import {
   SuspectedMoveError,
   WorkspaceCreateError,
   ProjectWriteError,
   CompensationError,
 } from './errors.js'
+
+type DiagPayload = Omit<DiagEventPayload, 'process'>
 
 const NOW = '2026-01-01T00:00:00.000Z'
 let idSeq = 0
@@ -97,18 +102,21 @@ function fakeRegistry(
   }
 }
 
-/** repo 方法桩：真 repo 方法绑真实例（私有字段安全）+ 指定方法覆写（竞态/故障注入面）。 */
-function stubRepo<T extends object>(
-  base: T,
-  overrides: Record<string, unknown>,
-): T {
-  const out: Record<string, unknown> = {}
-  for (const name of Object.getOwnPropertyNames(Object.getPrototypeOf(base))) {
-    const value = (base as unknown as Record<string, unknown>)[name]
-    if (typeof value === 'function')
-      out[name] = (value as (this: T, ...a: unknown[]) => unknown).bind(base)
+/** repo 方法桩：真 repo 方法绑真实例 + 指定方法覆写（竞态/故障注入面——覆写最后落位胜出）。 */
+function stubRepo<T extends object>(base: T, overrides: Partial<T> = {}): T {
+  const stub: Partial<T> = {}
+  const proto = Object.getPrototypeOf(base) as object
+  for (const name of Object.getOwnPropertyNames(proto)) {
+    const method = Reflect.get(proto, name) as ((this: T) => void) | undefined
+    if (typeof method === 'function')
+      Object.defineProperty(stub, name, {
+        value: method.bind(base),
+        writable: true,
+        enumerable: true,
+        configurable: true,
+      })
   }
-  return Object.assign(out, overrides) as T
+  return Object.assign(stub, overrides) as T
 }
 
 function seedProject(
@@ -155,7 +163,7 @@ function seedMain(
 function service(
   domain: DomainDb,
   registry: ProjectRegistryPort,
-  extra: Record<string, unknown> = {},
+  extra: Partial<RegisterDeps> = {},
 ) {
   return new ProjectsRegisterService({
     projects: domain.repos.projects,
@@ -351,7 +359,7 @@ describe('ProjectsRegisterService（五步补偿链）', () => {
       })
       const err = await svc
         .register({ workspaceDir: 'Z:\\ws\\y', name: 'y', forgeDir: 'Z:\\f' })
-        .catch((e: unknown) => e as ProjectWriteError)
+        .catch((e) => e as ProjectWriteError)
       expect(err).toBeInstanceOf(ProjectWriteError)
       expect((err as ProjectWriteError).data).toMatchObject({
         compensated: {
@@ -378,7 +386,7 @@ describe('ProjectsRegisterService（五步补偿链）', () => {
           throw new Error('write failed')
         },
       })
-      const diagPayloads: unknown[] = []
+      const diagPayloads: DiagPayload[] = []
       const svc = new ProjectsRegisterService({
         projects: domain.repos.projects,
         workspaces: broken,
@@ -426,10 +434,10 @@ describe('ProjectsRegisterService（五步补偿链）', () => {
             name: 'moved',
             forgeDir: 'Z:\\f',
           })
-          .catch((e: unknown) => e)
+          .catch((e) => e)
         expect(err).toBeInstanceOf(SuspectedMoveError)
         expect(
-          ((err as SuspectedMoveError).data as { guidance: string }).guidance,
+          ((err as SuspectedMoveError).data as SuspectedMoveData).guidance,
         ).toBe('指引')
         expect(registry.createCalls).toBe(0)
         expect(registry.deleted).toEqual([])

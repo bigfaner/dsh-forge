@@ -10,7 +10,10 @@
 import { emitDiagOrFallback } from '@dsh-forge/lib-diag'
 import type { DiagEventPayload } from '@dsh-forge/lib-diag'
 import { putSessionIdsOf } from './workspace-follow.js'
-import type { DomainChangedEvent } from './workspace-follow.js'
+import type {
+  DomainChangedEvent,
+  WorkspaceRecordSlice,
+} from './workspace-follow.js'
 
 type DiagPayload = Omit<DiagEventPayload, 'process'>
 
@@ -74,11 +77,12 @@ export function describeWorkspaceEvent(event: DomainChangedEvent): string {
 }
 
 /** put 全局态载荷 `workspaceIds` 窄切片（官方 workspaceDomainState {workspaceIds,…}）。 */
-function putWorkspaceIdsOf(value: unknown): readonly string[] {
-  if (value === null || typeof value !== 'object') return []
-  const ids = (value as { workspaceIds?: unknown }).workspaceIds
+function putWorkspaceIdsOf(
+  value: WorkspaceRecordSlice | undefined,
+): readonly string[] {
+  const ids = value?.workspaceIds as readonly string[] | undefined
   if (!Array.isArray(ids)) return []
-  return ids.filter((id): id is string => typeof id === 'string' && id !== '')
+  return ids.filter((id) => id !== '')
 }
 
 /**
@@ -102,22 +106,21 @@ export async function registrySummaryAtEvent(
  * 处置一条 domain/changed：非 workspace 域直接返回；workspace 域留痕一条 info
  * `workspace-domain-event`（带订阅内单调序号与事件时点注册表摘要）。永不抛。
  * @param deps - 装配依赖。
- * @param change - 官方事件载荷（未知形状防御读取）。
+ * @param change - 官方事件载荷（劣形防御读取——null/非对象直接返回）。
  * @param seq - 订阅内事件序号（1 起）。
  */
 export async function handleWorkspaceStreamDiag(
   deps: WorkspaceStreamDiagDeps,
-  change: unknown,
+  change: DomainChangedEvent,
   seq: number,
 ): Promise<void> {
   if (change === null || typeof change !== 'object') return
-  const event = change as DomainChangedEvent
-  if (event.domain !== 'workspace') return
+  if (change.domain !== 'workspace') return
   const summary = await registrySummaryAtEvent(deps)
   emitDiagOrFallback(deps.onDiag, {
     level: 'info',
     event: 'workspace-domain-event',
-    message: `#${seq} ${describeWorkspaceEvent(event)} registry=${summary}`,
+    message: `#${seq} ${describeWorkspaceEvent(change)} registry=${summary}`,
   })
 }
 
@@ -125,8 +128,8 @@ export async function handleWorkspaceStreamDiag(
 interface StreamDiagCtxFace {
   readonly on?: (
     event: string,
-    handler: (change: unknown) => unknown,
-  ) => unknown
+    handler: (change: DomainChangedEvent) => void,
+  ) => (() => void) | undefined
 }
 
 /**
@@ -143,10 +146,10 @@ export function attachWorkspaceStreamDiag(
 ): (() => void) | undefined {
   let seq = 0
   try {
-    const off = ctx.on?.('domain/changed', (change: unknown) => {
+    const off = ctx.on?.('domain/changed', (change) => {
       seq += 1
       void handleWorkspaceStreamDiag(deps, change, seq)
-    }) as (() => void) | undefined
+    })
     void registrySummaryAtEvent(deps).then((summary) => {
       emitDiagOrFallback(deps.onDiag, {
         level: 'info',

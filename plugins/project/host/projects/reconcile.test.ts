@@ -9,10 +9,14 @@ import {
 } from '../db/connection.js'
 import type { ProjectRow, WorkspaceRow } from '../db/row-types.js'
 import { reconcileAtStartup } from './reconcile.js'
+import type { ReconcileDeps } from './reconcile.js'
+import type { DiagEventPayload } from '@dsh-forge/lib-diag'
 import type {
   ProjectRegistryPort,
   RegistryEntryMutable,
 } from './registry-adapter.js'
+
+type DiagPayload = Omit<DiagEventPayload, 'process'>
 
 const NOW = '2026-01-01T00:00:00.000Z'
 
@@ -160,7 +164,7 @@ describe('reconcileAtStartup（对账矩阵）', () => {
         wsPath: 'Z:\\ws\\lost',
         workspaceId: 'ws-gone',
       })
-      const diags: unknown[] = []
+      const diags: DiagPayload[] = []
       const report = await reconcileAtStartup({
         projects: domain.repos.projects,
         workspaces: domain.repos.workspaces,
@@ -189,7 +193,7 @@ describe('reconcileAtStartup（对账矩阵）', () => {
         wsPath: 'Z:\\ws\\missing-dir',
         workspaceId: 'ws-1',
       })
-      const diags: unknown[] = []
+      const diags: DiagPayload[] = []
       const report = await reconcileAtStartup({
         projects: domain.repos.projects,
         workspaces: domain.repos.workspaces,
@@ -219,7 +223,7 @@ describe('reconcileAtStartup（对账矩阵）', () => {
         workspaceId: 'ws-present',
         memberRole: 'worktree',
       })
-      const diags: unknown[] = []
+      const diags: DiagPayload[] = []
       const report = await reconcileAtStartup({
         projects: domain.repos.projects,
         workspaces: domain.repos.workspaces,
@@ -254,14 +258,14 @@ describe('reconcileAtStartup（对账矩阵）', () => {
         workspaceId: 'ws-gone',
         memberRole: 'worktree',
       })
-      const diags: unknown[] = []
-      const deps = {
+      const diags: DiagPayload[] = []
+      const deps: ReconcileDeps = {
         projects: domain.repos.projects,
         workspaces: domain.repos.workspaces,
         registry: fakeRegistry(),
         pathPresent: (p) => p !== 'Z:\\ws\\wt-deleted',
         gitWorktreeList: () => [],
-        onDiag: (p: unknown) => diags.push(p),
+        onDiag: (p) => diags.push(p),
       }
       const report = await reconcileAtStartup(deps)
       // cleaned = 成员关系行删净（与事件侧 diskCleanup completed 同终态）；projects 实体行保留
@@ -291,14 +295,14 @@ describe('reconcileAtStartup（对账矩阵）', () => {
         workspaceId: 'ws-gone',
         memberRole: 'worktree',
       })
-      const diags: unknown[] = []
-      const deps = {
+      const diags: DiagPayload[] = []
+      const deps: ReconcileDeps = {
         projects: domain.repos.projects,
         workspaces: domain.repos.workspaces,
         registry: fakeRegistry(),
         pathPresent: () => true,
         gitWorktreeList: () => [],
-        onDiag: (p: unknown) => diags.push(p),
+        onDiag: (p) => diags.push(p),
       }
       const report = await reconcileAtStartup(deps)
       expect(report.repaired).toEqual([])
@@ -357,7 +361,7 @@ describe('reconcileAtStartup（对账矩阵）', () => {
         wsPath: 'Z:\\ws\\good',
         workspaceId: 'ws-stale',
       })
-      const diags: unknown[] = []
+      const diags: DiagPayload[] = []
       const report = await reconcileAtStartup({
         projects: domain.repos.projects,
         workspaces: domain.repos.workspaces,
@@ -405,7 +409,7 @@ describe('reconcileAtStartup（对账矩阵）', () => {
         'Z:\\ws\\wt-a',
         'Z:\\ws\\wt-b',
       ]
-      const deps = {
+      const deps: ReconcileDeps = {
         projects: domain.repos.projects,
         workspaces: domain.repos.workspaces,
         registry,
@@ -447,7 +451,7 @@ describe('reconcileAtStartup（对账矩阵）', () => {
         wsPath: 'Z:\\ws\\good',
         workspaceId: 'ws-stale',
       })
-      const diags: unknown[] = []
+      const diags: DiagPayload[] = []
       const report = await reconcileAtStartup({
         projects: domain.repos.projects,
         workspaces: domain.repos.workspaces,
@@ -563,7 +567,7 @@ describe('reconcileAtStartup（对账矩阵）', () => {
         wsPath: 'Z:\\ws\\ok',
         workspaceId: 'ws-1',
       })
-      const diags: unknown[] = []
+      const diags: DiagPayload[] = []
       const report = await reconcileAtStartup({
         projects: domain.repos.projects,
         workspaces: domain.repos.workspaces,

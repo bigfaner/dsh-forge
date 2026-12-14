@@ -16,10 +16,13 @@ import {
 } from '../db/connection.js'
 import type { ProjectRow, WorkspaceRow } from '../db/row-types.js'
 import { ProjectsQueryService } from './queries.js'
+import type { DiagEventPayload } from '@dsh-forge/lib-diag'
 import type {
   ProjectRegistryPort,
   RegistryEntryMutable,
 } from './registry-adapter.js'
+
+type DiagPayload = Omit<DiagEventPayload, 'process'>
 
 const NOW = '2026-01-01T00:00:00.000Z'
 
@@ -160,7 +163,7 @@ describe('ProjectsQueryService（查询面）', () => {
       // 人为制造不一致：库内 key 与 f(wsPath) 投影漂移（迁移半途/外部改名遗留态）
       seedProject(domain, { id: 'p1', projectKey: 'stale-key@00000000' })
       seedMain(domain, 'p1', 'Z:\\ws\\moved', 'ws-1')
-      const diags: unknown[] = []
+      const diags: DiagPayload[] = []
       const svc = new ProjectsQueryService({
         projects: domain.repos.projects,
         workspaces: domain.repos.workspaces,
@@ -201,7 +204,7 @@ describe('ProjectsQueryService（查询面）', () => {
           projectKey: projectKeyOf(canonicalizePath(spelled)),
         })
         seedMain(domain, 'p1', spelled, 'ws-1')
-        const diags: unknown[] = []
+        const diags: DiagPayload[] = []
         const svc = new ProjectsQueryService({
           projects: domain.repos.projects,
           workspaces: domain.repos.workspaces,

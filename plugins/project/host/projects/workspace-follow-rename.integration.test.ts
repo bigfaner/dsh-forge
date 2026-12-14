@@ -77,15 +77,15 @@ function putEvent(workspaceId: string, title: string): DomainChangedEvent {
 
 /** cordis on 缝总线 fake（契约测试 captureOn 同形）+ fake registry（list/setTitle 面）。 */
 function officialFakes(entries: Map<string, string>) {
-  let handler: ((change: unknown) => void) | undefined
+  let handler: ((change: DomainChangedEvent) => void) | undefined
   const bus = {
-    on: (_event: string, h: (change: unknown) => unknown) => {
-      handler = h as (change: unknown) => void
+    on: (_event: string, h: (change: DomainChangedEvent) => void) => {
+      handler = h
       return () => {
         handler = undefined
       }
     },
-    feed: (change: unknown): void => handler?.(change),
+    feed: (change: DomainChangedEvent): void => handler?.(change),
   }
   const registry: FollowRegistryFace & {
     setTitle(workspaceId: string, title: string): void
@@ -102,7 +102,7 @@ function officialFakes(entries: Map<string, string>) {
 interface Rig {
   readonly db: DomainDb
   readonly deps: WorkspaceFollowDeps
-  readonly feed: (change: unknown) => void
+  readonly feed: (change: DomainChangedEvent) => void
   readonly registry: ReturnType<typeof officialFakes>['registry']
   readonly diag: ReturnType<typeof vi.fn>
   updateTitleCalls: number
