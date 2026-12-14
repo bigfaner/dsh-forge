@@ -11,7 +11,6 @@
     "plugins/project/ui/dock-tabs/overview/task-tab/list-view.tsx": 1,
     "plugins/project/ui/dock-tabs/overview/task-tab/task-tab.tsx": 2,
     "plugins/project/ui/dock-tabs/rpc-channels.ts": 1,
-    "plugins/task-loop/host/commands/forge-schedule.ts": 1,
     "plugins/task-loop/host/dispatch-core/core.ts": 1,
     "plugins/task-loop/host/dispatch-core/settle.ts": 1,
     "plugins/task-loop/host/domain/tasks/add.ts": 2,
