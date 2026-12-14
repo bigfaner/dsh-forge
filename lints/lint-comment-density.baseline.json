@@ -1099,7 +1099,7 @@
     "plugins/task-loop/host/forge-loop-source.ts": 27,
     "plugins/task-loop/host/index.ts": 309,
     "plugins/task-loop/host/loop/driver-face.ts": 117,
-    "plugins/task-loop/host/loop/driver.ts": 866,
+    "plugins/task-loop/host/loop/driver.ts": 847,
     "plugins/task-loop/host/loop/e2e-baseline.ts": 95,
     "plugins/task-loop/host/loop/escalation-ask.ts": 64,
     "plugins/task-loop/host/loop/flywheel-source.ts": 32,
