@@ -6,18 +6,21 @@
 // face 安装：entry apply 期 ctx.inject(['remote', 'remote.forgeTasks']) 子 fiber 安装解析缝
 // （官方 client-ui-forge mount.ts:339 同型——namespace 服务由 host 半 TypertRemoteService
 // 经 gateway 下发，子 fiber 停驻至 namespace 在场后激活）；缺席宿主 = 调用期诚实降级
-// （typed Error + 诊断留痕，不炸组合）。泛型基型实例化点单点收口：方法签名/DTO 载荷/
-// Result 信封均以本文件为 client 半唯一实例化面（code-design §2 类型面守则）。
+// （typed Error + 诊断留痕，不炸组合）。带类型远端面消费：forgeTasks wire 面 = generator
+// 产出 ../dist/typert.remote-client.js 的 declare module 增广，方法分发与信封拆装逐方法
+// 对账 wire 签名；泛型读取 = lib-ui typedNamespaceFaceOf（三形态归一单源）。
+import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type {
   ContainerRef,
   TasksChannelRequests,
 } from '@dsh-forge/lib-api/dto/forge'
+import { RpcClientError } from '@dsh-forge/lib-ui/rpc-core'
 import {
-  RpcClientError,
-  forgeRemoteFaceOf,
-  type ForgeRemoteFace,
-} from './rpc.js'
-import { namespaceFaceOf } from '@dsh-forge/lib-ui/forge-remote-namespaces'
+  typedNamespaceFaceOf,
+  type ForgeRemoteRaw,
+} from '@dsh-forge/lib-ui/forge-remote-namespaces'
+import { forgeRemoteFaceOf, type TasksWireFace } from './rpc.js'
+import type {} from '../dist/typert.remote-client.js'
 
 // ── 聚合 DTO 结构镜像（host 半 host/assembly/typert-remotes.ts 单源——client 束自含纪律：
 // type-only 形态经本镜像收口；两侧同形由 tests/ui 结构赋值机检 pin）──
@@ -40,12 +43,12 @@ export interface TaskCardView {
   readonly acProgress?: AcProgress
 }
 
-/** 容器任务图 DTO（cards 全量水化 AC 进度 + 边三元组） */
+/** 容器任务图 DTO（cards 全量水化 AC 进度 + 边三元组——边形状 = host TaskGraphEdge 同形） */
 export interface TaskGraphDtoView {
   readonly tasks: readonly TaskCardView[]
   readonly edges: readonly {
-    readonly from: string
-    readonly to: string
+    readonly taskId: string
+    readonly prerequisiteId: string
     readonly origin?: string
   }[]
 }
@@ -88,10 +91,6 @@ export interface ForgeTasksNamespaceFace {
 let forgeTasksResolver: (() => ForgeTasksNamespaceFace | undefined) | undefined
 let tasksDiag: ((line: string) => void) | undefined
 
-/** 官方 ctx.remote face 窄形（forgeTasks 已在 lib-ui ForgeNamespace 全集——映射型可选
- *  字段语义即本别名；归一取法经 namespaceFaceOf 三形态回退） */
-type RemoteFaceWithTasks = ForgeRemoteFace
-
 /**
  * 安装 forgeTasks namespace 解析缝（entry apply 期 ctx.inject 子 fiber 调用一次）；
  * onDiag = 降级诊断注入（client 束豁免面 console 兜底）。
@@ -109,44 +108,55 @@ export function installForgeTasksFace(
  * 2.9 竞态修口（overview-dockkit-alignment/2.9）：inject 子纤维先于 $mount 落座激活时
  * 本地缝一次性装到空 ctx（激活回调只跑一次、永不重装）——回退路径经 forgeRemoteFaceOf
  * 页内锚现查 live fiberCtx：forgeFaceOf 归一面已把 forgeTasks 纳入可选族（在场并入、
- * 不被任何外族门控），namespaceFaceOf 三形态回退直取。逐调用现查不缓存（AGENTS 1.6）。
+ * 不被任何外族门控），typedNamespaceFaceOf 三形态回退直取。逐调用现查不缓存（AGENTS 1.6）。
  */
 export function forgeTasksFaceOf(): ForgeTasksNamespaceFace | undefined {
   const local = forgeTasksResolver?.()
   if (local !== undefined) return local
   try {
-    const face = forgeRemoteFaceOf() as RemoteFaceWithTasks | undefined
-    return face === undefined ? undefined : namespaceFaceOf(face, 'forgeTasks')
+    const face = forgeRemoteFaceOf()
+    return face === undefined
+      ? undefined
+      : typedNamespaceFaceOf(face, 'forgeTasks')
   } catch {
     return undefined
   }
 }
 
+/** wire 方法出参拆信封（RemoteResult → 裸值——逐方法对账 generator 产出签名） */
+type WireOk<M extends keyof TasksWireFace> =
+  Awaited<ReturnType<TasksWireFace[M]>> extends RemoteResult<infer T>
+    ? T
+    : never
+
 /** 方法取法（缺席/非函数 = typed 降级 throw——诊断留痕不静默炸装配） */
-function methodOf(method: string): (...args: unknown[]) => unknown {
+function methodOf<M extends keyof TasksWireFace>(method: M): TasksWireFace[M] {
   const ns = forgeTasksFaceOf()
-  const fn = ns?.[method] as unknown
+  const fn = ns?.[method]
   if (typeof fn !== 'function') {
-    const line = `dsh-forge task-loop client: forgeTasks namespace 缺席（${method}）——快照方法族不可达（诚实降级）`
+    const line = `dsh-forge task-loop client: forgeTasks namespace 缺席（${String(method)}）——快照方法族不可达（诚实降级）`
     ;(tasksDiag ?? ((l) => console.warn(`[forge-tasks-rpc] ${l}`)))(line)
     throw new Error(line)
   }
-  return fn as (...args: unknown[]) => unknown
+  return fn as TasksWireFace[M]
 }
 
 /** Result 信封投影（ok → data；error → RpcClientError——形状非法 fail-loud） */
-async function envelopeOf<T>(raw: unknown, method: string): Promise<T> {
+async function envelopeOf<M extends keyof TasksWireFace>(
+  method: M,
+  raw: ForgeRemoteRaw,
+): Promise<WireOk<M>> {
   if (raw === null || typeof raw !== 'object' || !('ok' in raw)) {
     throw new Error(
-      `dsh-forge task-loop client: forgeTasks/${method} 响应形状非法（期望 Result 信封）`,
+      `dsh-forge task-loop client: forgeTasks/${String(method)} 响应形状非法（期望 Result 信封）`,
     )
   }
   const result = raw as {
     ok: boolean
-    value?: unknown
+    value?: WireOk<M>
     error?: { code?: unknown; message?: unknown; details?: unknown }
   }
-  if (result.ok) return result.value as T
+  if (result.ok) return result.value as WireOk<M>
   throw new RpcClientError({
     code: (typeof result.error?.code === 'string'
       ? result.error.code
@@ -168,8 +178,13 @@ export interface ForgeTasksRpc {
 
 export function createForgeTasksClient(): ForgeTasksRpc {
   return {
-    list: (q) => envelopeOf<TaskCardView[]>(methodOf('list')(q), 'list'),
-    graph: (q) => envelopeOf<TaskGraphDtoView>(methodOf('graph')(q), 'graph'),
+    list: async (q) =>
+      (await envelopeOf('list', await methodOf('list')(q))) as TaskCardView[],
+    graph: async (q) =>
+      (await envelopeOf(
+        'graph',
+        await methodOf('graph')(q as TasksChannelRequests['graph']),
+      )) as TaskGraphDtoView,
     follow: (q) => methodOf('follow')(q) as AsyncIterable<TasksBoardEnvelope>,
   }
 }

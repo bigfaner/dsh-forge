@@ -232,8 +232,8 @@
     "plugins/task-loop/ui/event-node/forgeevententries.tsx": 2,
     "plugins/task-loop/ui/event-node/progress-log-tap.ts": 6,
     "plugins/task-loop/ui/overview/overview-tab.tsx": 1,
-    "plugins/task-loop/ui/rpc.ts": 28,
+    "plugins/task-loop/ui/rpc.ts": 1,
     "plugins/task-loop/ui/tasks-hub.ts": 1,
-    "plugins/task-loop/ui/tasks-rpc.ts": 11
+    "plugins/task-loop/ui/tasks-rpc.ts": 4
   }
 }

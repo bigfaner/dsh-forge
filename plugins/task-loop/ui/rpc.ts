@@ -1,22 +1,19 @@
 // forge RPC client 窄面（定位：装配——插件 bundle 内部面，inventory §2.4「RPC 数据源改
 // 插件 bundle 内部面」）：add-project 流程与 Bug 台账 pane 的数据源单门。传输真身 =
-// 官方 Typert Remote namespace（forge:* 收编 ctx.remote 第一等通道）。
+// 官方 Typert Remote namespace。anchor/信封/唤醒机械单源 = @dsh-forge/lib-ui/rpc-core
+// （泛型 createForgeRpcCore——远端面类型由本包视图 TaskLoopRemoteFace 调用方供型），
+// 本件只承载 task-loop 域装配参数：门控策略 FORGE_REQUIRED（required=['forgeWorktree']）
+// 与页内锚键留在本包；远端调用走带类型远端面视图（forgeTasks wire 面 = generator 产出
+// ../dist/typert.remote-client.js 的 declare module 增广；forgeWorktree/forgeDirs =
+// lib-api DTO 签名的本包消费族视图）。
 // face 安装：apply 期 installForgeRemoteFace 安装解析缝（逐调用现查不缓存——AGENTS 1.6），
 // 官方 remote 面缺席 = 通道不可用诚实降级（diag 留痕 + typed Error，不静默不炸壳；
 // mount 终态前竞速窗口的诊断静默——FORGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY 注）。
-// 信封拆装：RemoteResult → data（value 原样），failure → 抛 RpcClientError（typed error
-// 反序列化），形状非法 fail-loud。descriptor/codec 由构建期生成物锁定（1.5——client 半
-// 生成化：$mount 贡献 = generator 产出 ./remote TYPERT_REMOTE，手写表退役）。
+import type {
+  RemoteResult,
+  TypertRemoteNamespaceMap,
+} from '@deepseek-ai/dsh-typert-protocol'
 import { type DirFactRow } from '@dsh-forge/lib-api/dto/project'
-import { type RpcErrorPayload } from '@dsh-forge/lib-api/errors'
-import { type RpcResult } from '@dsh-forge/lib-api/dto/rpc'
-import {
-  FORGE_REMOTE_NAMESPACES as FORGE_REMOTE_ALL_NAMESPACES,
-  namespaceFaceOf,
-  type ForgeRemoteFace,
-  type ForgeRemoteNamespaceFace,
-  type ForgeRequiredSubset,
-} from '@dsh-forge/lib-ui/forge-remote-namespaces'
 import {
   type WorktreeAheadBehindRequest,
   type WorktreeAheadBehindResult,
@@ -39,29 +36,19 @@ import {
   type WorktreeSealRequest,
   type WorktreeSealResult,
 } from '@dsh-forge/lib-api/dto/worktree'
+import {
+  FORGE_REMOTE_NAMESPACES as FORGE_REMOTE_ALL_NAMESPACES,
+  typedNamespaceFaceOf,
+  type ForgeNamespace,
+  type ForgeNamespaceFaceLike,
+  type ForgeRequiredSubset,
+  type ForgeTypedRemoteFace,
+} from '@dsh-forge/lib-ui/forge-remote-namespaces'
+import { createForgeRpcCore, RpcClientError } from '@dsh-forge/lib-ui/rpc-core'
+import type {} from '../dist/typert.remote-client.js'
 
-/** typed error 的客户端形态（code ∈ contracts 六码域；data = 结构化附载原样保存） */
-export class RpcClientError extends Error {
-  readonly code: RpcErrorPayload['code']
-  readonly data: unknown
-
-  constructor(payload: RpcErrorPayload) {
-    super(payload.message)
-    this.name = 'RpcClientError'
-    this.code = payload.code
-    this.data = payload.data
-  }
-}
-
-/** 官方 Typert Remote namespace 窄面（结构切片——ctx.remote.<ns> 结构同型，测试替身同型）。
- *  类型与三形态归一取法 namespaceFaceOf 单源 = lib-ui forge-remote-namespaces（本文件
- *  re-export 供 tasks-rpc 消费）。1.13 task-loop 迁包扩展：forgeTasks = 本包自有
- *  Typert namespace（八方法）；
- *  2.9 死依赖拔除（用户裁决 2026-11-25）：forgeProjects/forgeFs/forgeBugs 逐族核销零消费
- *  同径移除（消费方=project 包侧，本包无）。必选族仅存 forgeWorktree（self-anchor 归属
- *  解析 resolve 消费方）。 */
-export type { ForgeRemoteFace, ForgeRemoteNamespaceFace }
-export { namespaceFaceOf }
+/** typed error 的客户端形态（code ∈ contracts 六码域；data = 结构化附载原样保存）——单源 = lib-ui rpc-core */
+export { RpcClientError }
 
 /**
  * 本插件必选子集声明（门控策略单源在 lib-ui 的全集上收窄——task-loop 策略 = 缺全部族
@@ -72,15 +59,58 @@ export const FORGE_REQUIRED: ForgeRequiredSubset = {
   required: ['forgeWorktree'],
 }
 
-/** 降级诊断钩子（apply 期可选安装——缺席 console 兜底，client 束豁免面） */
-let rpcDiag: ((line: string) => void) | undefined
+/** forgeTasks namespace wire 面（generator 产出 declare module 增广——映射视图获得隐式索引签名对齐泛型核心约束） */
+export type TasksWireFace = {
+  [M in keyof TypertRemoteNamespaceMap['forgeTasks']]: TypertRemoteNamespaceMap['forgeTasks'][M]
+}
+
+/** forgeWorktree namespace wire 面（lib-api DTO 签名——本包消费族；信封 = RemoteResult） */
+type WorktreeWireFace = {
+  list(q: WorktreeListRequest): Promise<RemoteResult<WorktreeListResult>>
+  create(q: WorktreeCreateRequest): Promise<RemoteResult<WorktreeCreateResult>>
+  delete(q: WorktreeDeleteRequest): Promise<RemoteResult<WorktreeDeleteResult>>
+  aheadBehind(
+    q: WorktreeAheadBehindRequest,
+  ): Promise<RemoteResult<WorktreeAheadBehindResult>>
+  branches(
+    q: WorktreeBranchesRequest,
+  ): Promise<RemoteResult<WorktreeBranchesResult>>
+  checks(q: WorktreeChecksRequest): Promise<RemoteResult<WorktreeChecksResult>>
+  seal(q: WorktreeSealRequest): Promise<RemoteResult<WorktreeSealResult>>
+  followSeal(q: WorktreeSealRequest): AsyncIterable<WorktreeSealResult>
+  select(q: WorktreeSelectRequest): Promise<RemoteResult<WorktreeSelectResult>>
+  selected(q: {
+    readonly projectRoot: string
+  }): Promise<RemoteResult<{ readonly path?: string }>>
+  ensureWorkspace(
+    q: WorktreeEnsureWorkspaceRequest,
+  ): Promise<RemoteResult<WorktreeEnsureWorkspaceResult>>
+  resolve(
+    q: WorktreeResolveRequest,
+  ): Promise<RemoteResult<WorktreeResolveResult>>
+}
+
+/** forgeDirs namespace wire 面（目录事实读面——host 侧锚注册表解析下发） */
+type DirsWireFace = {
+  facts(projectId: string): Promise<RemoteResult<DirFactRow[]>>
+}
+
+/**
+ * task-loop 远端面视图（调用方供型）：forgeTasks = 本包自有 Typert namespace（generator
+ * 增广）；forgeWorktree（self-anchor 归属解析）/forgeDirs（可选边）= 本包消费族。
+ */
+export type TaskLoopRemoteFace = {
+  readonly forgeTasks?: TasksWireFace
+  readonly forgeWorktree?: WorktreeWireFace
+  readonly forgeDirs?: DirsWireFace
+}
 
 // ── 页内跨 bundle 单例锚 ──
 // rpc.ts 的解析缝是模块级状态，页面同时存在两份本模块实例（plugins/project bundle +
 // 壳 bundle 经 client-ui/add-project 内联的副本）：壳侧副本从不调用 installForgeRemote-
 // Face → resolver 恒缺席反复诚实降级。收口 = 安装面同步发布页内全局锚
 // （KEY 契约先例：__dshForgeOpenWorkspace/__dshForgeWorktreeSwitchGate 双注同型），
-// 缺本地缝的副本回退读锚——页内单例状态。
+// 缺本地缝的副本回退读锚——页内单例状态（锚读写机械单源 = lib-ui rpc-core）。
 
 /** 页内锚键（写读双注：写入器 = @dsh-forge/project bundle apply；读取器 = 壳侧同源副本） */
 export const FORGE_REMOTE_FACE_ANCHOR_KEY = '__dsh-forge-task-loop-remote-face'
@@ -95,199 +125,63 @@ export const FORGE_REMOTE_FACE_ANCHOR_KEY = '__dsh-forge-task-loop-remote-face'
 export const FORGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY =
   '__dsh-forge-task-loop-remote-mount-settled'
 
+const taskLoopRpcCore = createForgeRpcCore<TaskLoopRemoteFace>({
+  faceAnchorKey: FORGE_REMOTE_FACE_ANCHOR_KEY,
+  mountSettledAnchorKey: FORGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY,
+  logPrefix: 'dsh-forge project client',
+})
+
 /** mount 终态发布（projectClient.apply 的 $mount settle 三分支各调用一次——页内全局单点） */
 export function markForgeRemoteMountSettled(): void {
-  globalScopeOf()[FORGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY] = true
-}
-
-/** mount 终态现查（纯锚读——零模块级缓存，页内全部副本同源判定；face 解析缝锚在场 =
- * installForgeRemoteFace 已装配（mount 后 inject fiber 激活）→ 同视为 mount 终态） */
-function remoteMountSettled(): boolean {
-  if (globalScopeOf()[FORGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY] === true)
-    return true
-  return faceAnchorOf() !== undefined
-}
-
-/** 页内锚形态（解析缝 + 诊断钩——与 installForgeRemoteFace 实参同型） */
-interface ForgeRemoteFaceAnchor {
-  readonly resolver: () => ForgeRemoteFace | undefined
-  readonly diag?: (line: string) => void
-}
-
-/** 宿主全局对象（browser 束 = window；vitest/node = globalThis——测试面同键直写） */
-function globalScopeOf(): Record<string, unknown> {
-  return globalThis as unknown as Record<string, unknown>
-}
-
-/** 锚读取（缺副本本地缝时回退；缺席 = undefined 继续本地诚实降级） */
-function faceAnchorOf(): ForgeRemoteFaceAnchor | undefined {
-  const anchor = globalScopeOf()[FORGE_REMOTE_FACE_ANCHOR_KEY] as
-    | ForgeRemoteFaceAnchor
-    | undefined
-  if (anchor === undefined || anchor === null || typeof anchor !== 'object')
-    return undefined
-  if (typeof anchor.resolver !== 'function') return undefined
-  return anchor
-}
-
-/** 生效缝（本地 install 优先——bundle 内行为不变；缺席回退页内锚） */
-function faceSeamOf(): ForgeRemoteFaceAnchor {
-  if (forgeRemoteResolver !== undefined)
-    return { resolver: forgeRemoteResolver, diag: rpcDiag }
-  return faceAnchorOf() ?? { resolver: () => undefined }
+  taskLoopRpcCore.publishForgeRemoteMountSettled()
 }
 
 /**
  * 安装官方 Typert remote 解析缝（projectClient.apply 装配期调用一次）：
- * resolver 逐调用现查 ctx.remote 六族面（reflect 防御读取，缺席宿主 = undefined 诚实降级）。
+ * resolver 逐调用现查 ctx.remote 各族面（reflect 防御读取，缺席宿主 = undefined 诚实降级）。
  */
 export function installForgeRemoteFace(
-  resolver: () => ForgeRemoteFace | undefined,
+  resolver: () => TaskLoopRemoteFace | undefined,
   onDiag?: (line: string) => void,
 ): void {
-  forgeRemoteResolver = resolver
-  if (onDiag !== undefined) rpcDiag = onDiag
-  // 页内锚同步发布（跨 bundle 副本单例——见 FORGE_REMOTE_FACE_ANCHOR_KEY 注）
-  globalScopeOf()[FORGE_REMOTE_FACE_ANCHOR_KEY] = { resolver, diag: onDiag }
+  taskLoopRpcCore.installForgeRemoteFace(resolver, onDiag)
 }
-
-/** face 解析缝（apply 期安装——每调用现查不缓存） */
-let forgeRemoteResolver: (() => ForgeRemoteFace | undefined) | undefined
 
 /**
  * 现查 forge remote face（fix-15 传输适配消费面）：apply 装配的解析缝 + 页内锚回退
  * （faceSeamOf 同口径）逐调用现查，缺席 = undefined（调用方 typed 降级）。
  */
-export function forgeRemoteFaceOf(): ForgeRemoteFace | undefined {
-  return faceSeamOf().resolver()
+export function forgeRemoteFaceOf(): TaskLoopRemoteFace | undefined {
+  return taskLoopRpcCore.forgeRemoteFaceOf()
 }
 
 /**
  * forge remote face 归一解析（apply 期 inject 子 fiber 解析缝消费——bug 145b3d3b 同型 +
  * 2.9 forgeTasks 解析缝修口）：官方 gateway client 半 rc.2 形态 = ClientRemoteService，
  * namespace 面物化为 remote.namespaces Map（entry {service}）+ remote.<ns> 平铺 cordis
- * 服务。归一取法复用 namespaceFaceOf 三形态回退（Map → namespaces 对象 → 顶层属性）。
+ * 服务。归一取法复用 typedNamespaceFaceOf 三形态回退（Map → namespaces 对象 → 顶层属性）。
  * 2.9 改型（project f3 可选族归一先例承袭 + 外族门控解除）：全集族（lib-ui FORGE_REMOTE_
  * NAMESPACES 单源——forgeTasks 自供族含）在场即并入归一面，任一族缺席不再门控其余族
  * （AC②「仅 forgeTasks 在场」可达）；全族缺席 = undefined 诚实降级（task-loop 门控策略
  * 原地保留：缺全部族才缺席）。逐调用现查（AGENTS 1.6——不缓存不 memoize）。
  */
-export function forgeFaceOf(fiberCtx: unknown): ForgeRemoteFace | undefined {
+export function forgeFaceOf(fiberCtx: unknown): TaskLoopRemoteFace | undefined {
   try {
-    const face = (fiberCtx as { remote?: unknown })['remote']
-    if (face === undefined || face === null || typeof face !== 'object')
+    const remote = (fiberCtx as { remote?: ForgeTypedRemoteFace | null })[
+      'remote'
+    ]
+    if (remote === undefined || remote === null || typeof remote !== 'object')
       return undefined
-    const normalized: Record<string, unknown> = {}
+    const normalized: { [ns in ForgeNamespace]?: ForgeNamespaceFaceLike } = {}
     for (const ns of FORGE_REMOTE_ALL_NAMESPACES) {
-      const nsFace = namespaceFaceOf(face as ForgeRemoteFace, ns)
+      const nsFace = typedNamespaceFaceOf(remote, ns)
       if (nsFace !== undefined) normalized[ns] = nsFace
     }
     if (Object.keys(normalized).length === 0) return undefined
-    return normalized as unknown as ForgeRemoteFace
+    return normalized as TaskLoopRemoteFace
   } catch {
     return undefined
   }
-}
-
-/** 方法取法（缺席/非函数 = undefined——typed unavailable 信封投影） */
-function methodOf(
-  ns: ForgeRemoteNamespaceFace | undefined,
-  method: string,
-): ((...args: never[]) => unknown) | undefined {
-  const fn = ns?.[method] as unknown
-  return typeof fn === 'function'
-    ? (fn as (...args: never[]) => unknown)
-    : undefined
-}
-
-/** RemoteResult 信封投影（ok → data；failure {code,message,details} → RpcErrorPayload 形） */
-function remoteResultOf(raw: unknown, channel: string): unknown {
-  if (raw === null || typeof raw !== 'object' || !('ok' in raw)) {
-    throw new Error(
-      `dsh-forge project client: forge remote 响应形状非法（channel=${channel}）——期望 RemoteResult 信封，实得 ${raw === null ? 'null' : typeof raw}`,
-    )
-  }
-  const result = raw as {
-    ok: boolean
-    value?: unknown
-    error?: { code?: unknown; message?: unknown; details?: unknown }
-  }
-  if (result.ok) return { ok: true, data: result.value }
-  return {
-    ok: false,
-    error: {
-      code:
-        typeof result.error?.code === 'string' ? result.error.code : 'internal',
-      message:
-        typeof result.error?.message === 'string'
-          ? result.error.message
-          : 'forge remote failure',
-      data: result.error?.details,
-    },
-  }
-}
-
-/**
- * typert face 方法解析 + 缺席降级块单源（clean-code-review P1-7——invokeRemote/streamRemote
- * 逐字双份收敛）：faceSeamOf → resolver → namespaceFaceOf → methodOf 取法 + 消费面 warn 门控
- * 诊断 + typed Error 抛出。返回方法引用；面缺席抛 Error（调用方降级语义不变）。
- */
-function remoteFaceMethodOf(
-  namespace: keyof ForgeRemoteFace,
-  method: string,
-): (...args: unknown[]) => unknown {
-  const seam = faceSeamOf()
-  const face = seam.resolver()
-  const ns = face === undefined ? undefined : namespaceFaceOf(face, namespace)
-  const fn = methodOf(ns, method)
-  if (fn === undefined) {
-    const line = `dsh-forge project client: 官方 forge remote 面缺席（${String(namespace)}.${method}）——通道不可用（诚实降级）`
-    // 消费面 warn 门控（fix-2 竞速分类钉）：contribution mount 终态前的面缺席属装配时序
-    // 竞速窗口——typed Error 照抛（调用方降级语义不变），console 诊断静默（boot 窗口零
-    // 「面缺席」降级记录）；mount 终态后的真缺席保持诚实 warn/diag。
-    if (remoteMountSettled()) {
-      const diag = seam.diag ?? rpcDiag
-      if (diag !== undefined) diag(line)
-      else console.warn(`[forge-rpc-transport] ${line}`)
-    }
-    throw new Error(line)
-  }
-  return fn as (...args: unknown[]) => unknown
-}
-
-/** typert 调用（一元——位置参直透 + RemoteResult 信封投影 + typed error 抛出） */
-async function invokeRemote<T>(
-  namespace: keyof ForgeRemoteFace,
-  method: string,
-  args: readonly unknown[],
-): Promise<T> {
-  const fn = remoteFaceMethodOf(namespace, method)
-  return invokeEnvelope(
-    await (fn as (...args: unknown[]) => unknown)(...args),
-    `${String(namespace)}/${method}`,
-  )
-}
-
-async function invokeEnvelope<T>(raw: unknown, channel: string): Promise<T> {
-  const result = remoteResultOf(raw, channel) as RpcResult<T>
-  if (result.ok) return result.data
-  throw new RpcClientError(result.error)
-}
-
-/** typert 流调用（mode:'stream'——AsyncIterable 帧直透，缺席 face = 诚实降级 throw；
- *  缺席降级块与 invokeRemote 单源（remoteFaceMethodOf——P1-7 收敛） */
-function streamRemote<T>(
-  namespace: keyof ForgeRemoteFace,
-  method: string,
-  args: readonly unknown[],
-): AsyncIterable<T> {
-  const fn = remoteFaceMethodOf(namespace, method)
-  const handle = (fn as (...args: unknown[]) => unknown)(
-    ...args,
-  ) as AsyncIterable<T>
-  return (async function* () {
-    for await (const frame of handle) yield frame
-  })()
 }
 
 /** forge:worktree/* 面方法集（worktree-picker/session-badge 消费切片——十法 + followSeal 流，UI 直调） */
@@ -308,7 +202,6 @@ export interface ForgeWorktreeRpc {
   ensureWorkspace(
     q: WorktreeEnsureWorkspaceRequest,
   ): Promise<WorktreeEnsureWorkspaceResult>
-  /** 批量归属解析（sidebar 树分组/概览锚定——身份归并单点；1.6 Typert 正典通路） */
   resolve(q: WorktreeResolveRequest): Promise<WorktreeResolveResult>
 }
 
@@ -331,43 +224,83 @@ export function createForgeRpcClient(): ForgeRpcClient {
   return {
     worktree: {
       list: (q) =>
-        invokeRemote<WorktreeListResult>('forgeWorktree', 'list', [q]),
+        taskLoopRpcCore.invokeRemote<WorktreeListResult>(
+          'forgeWorktree',
+          'list',
+          [q],
+        ),
       create: (q) =>
-        invokeRemote<WorktreeCreateResult>('forgeWorktree', 'create', [q]),
+        taskLoopRpcCore.invokeRemote<WorktreeCreateResult>(
+          'forgeWorktree',
+          'create',
+          [q],
+        ),
       delete: (q) =>
-        invokeRemote<WorktreeDeleteResult>('forgeWorktree', 'delete', [q]),
+        taskLoopRpcCore.invokeRemote<WorktreeDeleteResult>(
+          'forgeWorktree',
+          'delete',
+          [q],
+        ),
       aheadBehind: (q) =>
-        invokeRemote<WorktreeAheadBehindResult>(
+        taskLoopRpcCore.invokeRemote<WorktreeAheadBehindResult>(
           'forgeWorktree',
           'aheadBehind',
           [q],
         ),
       branches: (q) =>
-        invokeRemote<WorktreeBranchesResult>('forgeWorktree', 'branches', [q]),
+        taskLoopRpcCore.invokeRemote<WorktreeBranchesResult>(
+          'forgeWorktree',
+          'branches',
+          [q],
+        ),
       checks: (q) =>
-        invokeRemote<WorktreeChecksResult>('forgeWorktree', 'checks', [q]),
+        taskLoopRpcCore.invokeRemote<WorktreeChecksResult>(
+          'forgeWorktree',
+          'checks',
+          [q],
+        ),
       seal: (q) =>
-        invokeRemote<WorktreeSealResult>('forgeWorktree', 'seal', [q]),
+        taskLoopRpcCore.invokeRemote<WorktreeSealResult>(
+          'forgeWorktree',
+          'seal',
+          [q],
+        ),
       followSeal: (q) =>
-        streamRemote<WorktreeSealResult>('forgeWorktree', 'followSeal', [q]),
+        taskLoopRpcCore.streamRemote<WorktreeSealResult>(
+          'forgeWorktree',
+          'followSeal',
+          [q],
+        ),
       select: (q) =>
-        invokeRemote<WorktreeSelectResult>('forgeWorktree', 'select', [q]),
+        taskLoopRpcCore.invokeRemote<WorktreeSelectResult>(
+          'forgeWorktree',
+          'select',
+          [q],
+        ),
       selected: (q) =>
-        invokeRemote<{ readonly path?: string }>('forgeWorktree', 'selected', [
-          q,
-        ]),
+        taskLoopRpcCore.invokeRemote<{ readonly path?: string }>(
+          'forgeWorktree',
+          'selected',
+          [q],
+        ),
       ensureWorkspace: (q) =>
-        invokeRemote<WorktreeEnsureWorkspaceResult>(
+        taskLoopRpcCore.invokeRemote<WorktreeEnsureWorkspaceResult>(
           'forgeWorktree',
           'ensureWorkspace',
           [q],
         ),
       resolve: (q) =>
-        invokeRemote<WorktreeResolveResult>('forgeWorktree', 'resolve', [q]),
+        taskLoopRpcCore.invokeRemote<WorktreeResolveResult>(
+          'forgeWorktree',
+          'resolve',
+          [q],
+        ),
     },
     dirs: {
       facts: (projectId) =>
-        invokeRemote<DirFactRow[]>('forgeDirs', 'facts', [{ projectId }]),
+        taskLoopRpcCore.invokeRemote<DirFactRow[]>('forgeDirs', 'facts', [
+          { projectId },
+        ]),
     },
   }
 }
