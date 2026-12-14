@@ -1,0 +1,19 @@
+{
+  "extends": "./tsconfig.host.json",
+  "compilerOptions": {
+    "composite": false,
+    "noEmit": true,
+    "declaration": false,
+    "declarationMap": false,
+    "emitDeclarationOnly": false,
+    "sourceMap": false,
+    "incremental": false,
+    "tsBuildInfoFile": "",
+    "rootDir": "../..",
+    "allowImportingTsExtensions": true,
+    "jsx": "react-jsx",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"]
+  },
+  "include": ["host", "ui", "tests"],
+  "exclude": []
+}
