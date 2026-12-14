@@ -28,14 +28,15 @@
 import { registerConversationToolFaces } from './conversation-views-face.js'
 import { registerDockTabsFace } from './dock-tabs-face.js'
 import { registerDispatchEventsFace } from './dispatch-events-face.js'
+import type { Context, Effect } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-client-locale/client'
+import type { SectionSlotsFace } from '@dsh-forge/lib-ui/keyed-section-component'
 import {
   FORGE_TASK_LOOP_LOCALE_DICTS,
   FORGE_TASK_LOOP_LOCALE_NS,
-} from './locale.js'
-import {
-  asRecord,
-  type ClientApplyCtxFace,
   type ClientFiberCtxFace,
+  type ForgeRemoteMountFace,
+  type LocaleServiceFace,
 } from './official-seams.js'
 import { TYPERT_REMOTE as FORGE_TASKS_REMOTE_CONTRIBUTION } from '../dist/typert.remote-client.js'
 import { installForgeTasksFace } from './tasks-rpc.js'
@@ -48,17 +49,17 @@ import {
 import { ScheduleChip } from './schedule-chip.js'
 import type { ForgeTasksNamespaceFace } from './tasks-rpc.js'
 
-/** client 组合插件面（官方宿主 apply 消费形态） */
+/** client 组合插件面（官方宿主 apply 消费形态——ctx 为官方 cordis Context） */
 export interface TaskLoopClientPlugin {
   inject: readonly string[]
-  apply: (ctx: ClientApplyCtxFace) => void
+  apply: (ctx: Context) => void
 }
 
 /** 官方 ctx.remote 窄形（fiber ctx——forgeTasks namespace 归一取法：Map → 对象 → 顶层） */
 function forgeTasksFaceFromFiber(
-  fiberCtx: ClientFiberCtxFace | undefined,
+  fiberCtx: ClientFiberCtxFace | Context | undefined,
 ): ForgeTasksNamespaceFace | undefined {
-  const remote = fiberCtx?.remote
+  const remote = (fiberCtx as ClientFiberCtxFace | undefined)?.remote
   if (remote === undefined || remote === null || typeof remote !== 'object')
     return undefined
   const namespaces = remote.namespaces
@@ -79,9 +80,8 @@ function forgeTasksFaceFromFiber(
 
 export const taskLoopClient: TaskLoopClientPlugin = {
   inject: ['slots', 'remote', 'uiConversation', 'locale'],
-  apply(ctx: ClientApplyCtxFace): void {
-    const rec = asRecord(ctx)
-    const slots = rec?.slots
+  apply(ctx: Context): void {
+    const slots = ctx.get('slots') as SectionSlotsFace | undefined
     if (slots === undefined || typeof slots.inject !== 'function') {
       // 官方 slots 面缺席（宿主形状漂移）——fail-soft：UI 静默缺失优于 boot 崩溃。
       console.warn(
@@ -99,7 +99,7 @@ export const taskLoopClient: TaskLoopClientPlugin = {
     // 包 fiber 生命周期级联，mount 重试 = promise settle 事件驱动（零固定短窗）。mount
     // settle 三分支各发布一次页内终态锚（fix-2 竞速分类钉——rpc.ts 键注）。
     try {
-      const remote = rec?.reflect?.get('remote') ?? rec?.remote
+      const remote = ctx.get('remote') as ForgeRemoteMountFace | undefined
       if (remote !== undefined && typeof remote.$mount === 'function') {
         void Promise.resolve(remote.$mount(FORGE_TASKS_REMOTE_CONTRIBUTION))
           .then(() => {
@@ -129,9 +129,9 @@ export const taskLoopClient: TaskLoopClientPlugin = {
       )
     }
     try {
-      const injectFn = rec?.inject
+      const injectFn = ctx.inject
       if (typeof injectFn === 'function') {
-        injectFn.call(rec, ['remote', 'remote.forgeTasks'], (fiberCtx) => {
+        injectFn.call(ctx, ['remote', 'remote.forgeTasks'], (fiberCtx) => {
           installForgeTasksFace(
             () => forgeTasksFaceFromFiber(fiberCtx),
             (line) => console.warn(`[dsh-forge/task-loop] ${line}`),
@@ -148,7 +148,7 @@ export const taskLoopClient: TaskLoopClientPlugin = {
         // reflect 拿不到顶层实现形态下，reflect 回退恒 undefined → self-anchor 恒未解析；
         // 子 fiber 激活即装持有位，消费点双通道现查（self-anchor.ts 收口）。缺席宿主 =
         // 子 fiber 停驻，reflect 回退语义不变）。
-        injectFn.call(rec, ['sessions', 'workspaces'], (fiberCtx) => {
+        injectFn.call(ctx, ['sessions', 'workspaces'], (fiberCtx) => {
           installSelfAnchorFiber(fiberCtx)
           return undefined
         })
@@ -163,9 +163,9 @@ export const taskLoopClient: TaskLoopClientPlugin = {
         error,
       )
     }
-    // locale 词典登记（缺席 = label 回退 NS 键名呈现，注册面不阻断）。
+    // 缺席 = label 回退 NS 键名呈现，注册面不阻断）。
     try {
-      const locale = rec?.locale
+      const locale = ctx.get('locale') as LocaleServiceFace | undefined
       if (
         locale !== undefined &&
         typeof locale.register === 'function' &&
@@ -173,14 +173,16 @@ export const taskLoopClient: TaskLoopClientPlugin = {
       ) {
         // disposer 经 ctx.effect 承接（官方 dsh-client-locale 自用同型）——裸调丢弃
         // disposer = fiber reload 重跑 apply 时旧登记残留，恒抛 already has locale。
-        const register = (): void => {
-          locale.register(
-            FORGE_TASK_LOOP_LOCALE_NS,
+        const register = (): Effect => {
+          for (const [dictLocale, dict] of Object.entries(
             FORGE_TASK_LOOP_LOCALE_DICTS,
-          )
+          )) {
+            locale.register(FORGE_TASK_LOOP_LOCALE_NS, dictLocale, dict)
+          }
+          return (function* () {})()
         }
-        const effect = rec?.effect
-        if (typeof effect === 'function') effect.call(rec, register)
+        const effect = ctx.effect
+        if (typeof effect === 'function') effect.call(ctx, register)
         else register()
       } else {
         console.warn(
@@ -229,7 +231,7 @@ export const taskLoopClient: TaskLoopClientPlugin = {
     }
     // ①② 对话面（dispatchTask 工具行 + 事件折叠组三段）。
     try {
-      const toolFaces = registerConversationToolFaces(rec, slots)
+      const toolFaces = registerConversationToolFaces(ctx, slots)
       console.info(
         `[dsh-forge/task-loop] conversation tool faces registered=[${toolFaces.registered.join(', ')}]`,
       )
@@ -241,7 +243,11 @@ export const taskLoopClient: TaskLoopClientPlugin = {
     }
     // ④ 概览 dock tab 族（页型类型 + keyed body）。
     try {
-      const dock = registerDockTabsFace(rec, slots, rec?.locale)
+      const dock = registerDockTabsFace(
+        ctx,
+        slots,
+        ctx.get('locale') as LocaleServiceFace | undefined,
+      )
       console.info(
         `[dsh-forge/task-loop] dock tab faces registered=[${dock.registered.join(', ')}]`,
       )
@@ -253,7 +259,7 @@ export const taskLoopClient: TaskLoopClientPlugin = {
     }
     // ③ DispatchEventsPanel 改缝注册（壳 overlay 直挂退役替代面）。
     try {
-      const panel = registerDispatchEventsFace(rec, slots)
+      const panel = registerDispatchEventsFace(ctx, slots)
       console.info(
         `[dsh-forge/task-loop] dispatch events face registered=[${panel.registered.join(', ')}]`,
       )

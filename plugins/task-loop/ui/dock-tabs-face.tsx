@@ -35,12 +35,15 @@ import {
   createForgeTasksClient,
   type ForgeTasksClientFactory,
 } from './tasks-rpc.js'
+import type { Context } from '@deepseek-ai/cordis'
 import {
+  FORGE_TASK_LOOP_LOCALE_NS,
   SIDEBAR_RIGHT_PANE_TAB_SLOT,
   SIDEBAR_RIGHT_PANE_TAB_TITLE_SLOT,
   TASK_LOOP_KEYED_FACE_OPTIONS,
-  reflectGet,
-  type OfficialSeamCtx,
+  type LocaleServiceFace,
+  type SessionsServiceFace,
+  type WorkspacesServiceFace,
 } from './official-seams.js'
 import {
   defaultSelfAnchorResolver,
@@ -52,7 +55,6 @@ import {
   registerKeyedSection,
   type SectionSlotsFace,
 } from '@dsh-forge/lib-ui/keyed-section-component'
-import { FORGE_TASK_LOOP_LOCALE_NS, type LocaleServiceFace } from './locale.js'
 
 /**
  * task-loop 概览 tab 类型 kind（单源 = @dsh-forge/lib-ui DSWF_OVERVIEW_TAB_KEY——
@@ -69,7 +71,7 @@ export type DockTabsFormMode = 'integrated' | 'standalone'
 /** apply ctx → lib-ui 订阅助手入参窄面（forgeWorkbench 服务键 get + internal/service
  *  监听——消费方零断言；监听缝缺席即抛，不静默退轮询/无收敛） */
 function workbenchCtxFaceOf(
-  ctx: OfficialSeamCtx | undefined,
+  ctx: Context | undefined,
 ): WorkbenchBridgeStoreCtxFace {
   return {
     get: (name) => ctx?.get?.(name),
@@ -141,7 +143,7 @@ interface OverviewInjectProps {
  * 文档资源型两段，逐面 fail-soft。locale 缺席 = title 回退 NS 键名呈现（注册不阻断）。
  */
 export function registerDockTabsFace(
-  ctx: OfficialSeamCtx | undefined,
+  ctx: Context | undefined,
   slots: SectionSlotsFace,
   locale: LocaleServiceFace | undefined,
 ): DockTabsFaceDiagnostics {
@@ -229,11 +231,14 @@ export function registerDockTabsFace(
       // inject 子 fiber 正门持有位优先，reflect 回退；服务惰性现查闭包，apply 点零实例缓存）
       selfAnchor: {
         sessionsList: () =>
-          selfAnchorSourceOf('sessions', reflectGet(ctx, 'sessions', false)),
+          selfAnchorSourceOf(
+            'sessions',
+            ctx?.get('sessions', false) as SessionsServiceFace | undefined,
+          ),
         workspacesList: () =>
           selfAnchorSourceOf(
             'workspaces',
-            reflectGet(ctx, 'workspaces', false),
+            ctx?.get('workspaces', false) as WorkspacesServiceFace | undefined,
           ),
         resolveProjectId: defaultSelfAnchorResolver(),
       } satisfies SelfAnchorServices,

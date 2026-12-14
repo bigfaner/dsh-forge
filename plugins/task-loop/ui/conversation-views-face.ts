@@ -21,10 +21,11 @@ import {
   KEYED_SHADOW_PRIORITY,
   type SectionSlotsFace,
 } from '@dsh-forge/lib-ui/keyed-section-component'
-import { FORGE_TASK_LOOP_LOCALE_NS } from './locale.js'
+import type { Context } from '@deepseek-ai/cordis'
 import {
+  FORGE_TASK_LOOP_LOCALE_NS,
   TASK_LOOP_KEYED_FACE_OPTIONS,
-  type OfficialSeamCtx,
+  type UiConversationEventsFace,
 } from './official-seams.js'
 
 /** 官方 ui-tool 原子工具行 keyed 槽名（按 wire 工具名分发——未注册名走官方通用行 fallback） */
@@ -46,7 +47,7 @@ export interface ConversationToolFacesDiagnostics {
  * 逐面 try/catch fail-soft（单面异常只降本面，console.warn 留痕不炸装配）。
  */
 export function registerConversationToolFaces(
-  ctx: OfficialSeamCtx | undefined,
+  ctx: Context | undefined,
   slots: SectionSlotsFace,
 ): ConversationToolFacesDiagnostics {
   const registered: string[] = []
@@ -109,7 +110,9 @@ export function registerConversationToolFaces(
         return forgeEventStreamDefinition.match(event)
       },
     }
-    const events = ctx?.uiConversation?.events
+    const events = (
+      ctx?.get('uiConversation') as UiConversationEventsFace | undefined
+    )?.events
     if (events?.register === undefined) {
       throw new Error(
         'ctx.uiConversation.events.register absent（静态边缺席 = 劣形宿主 fail-soft）',

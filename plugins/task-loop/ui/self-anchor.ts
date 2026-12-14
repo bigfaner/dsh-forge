@@ -7,6 +7,7 @@
 // 声明具名服务边（正门——跨 realm reflect 拿不到顶层实现判例），fiber 激活时装本缝；
 // reflect 通道保留为回退（子 fiber 停驻/宿主无 inject 缝形态）。
 import { useEffect, useState } from 'react'
+import type { Context } from '@deepseek-ai/cordis'
 import { activeSessionIdOf } from '@dsh-forge/lib-ui/active-session'
 import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
 import type {
@@ -25,9 +26,9 @@ let fiberServices: ClientFiberCtxFace | undefined
 /** inject 子纤维激活回调产物安装（apply 期调用一次——持有 fiber ctx 引用，服务读取
  *  延后到消费点并带 try/catch；fiber 撤销后的读取抛错由 selfAnchorSourceOf 收口） */
 export function installSelfAnchorFiber(
-  fiberCtx: ClientFiberCtxFace | undefined,
+  fiberCtx: ClientFiberCtxFace | Context | undefined,
 ): void {
-  fiberServices = fiberCtx
+  fiberServices = fiberCtx as ClientFiberCtxFace | undefined
 }
 
 /** 服务取用双通道归一：inject 正门持有位优先，reflect 回退（调用点现查不缓存） */

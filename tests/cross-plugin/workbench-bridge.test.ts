@@ -19,7 +19,7 @@ import {
 } from '../../lib/ui/src/workbench-service.js'
 import { registerOverviewDockFace } from '../../plugins/project/ui/overview-dock-face.js'
 import { registerDockTabsFace } from '../../plugins/task-loop/ui/dock-tabs-face.js'
-import type { LocaleServiceFace } from '../../plugins/task-loop/ui/locale.js'
+import type { LocaleServiceFace } from '../../plugins/task-loop/ui/official-seams.js'
 import type {
   SectionSlotsFace,
   SectionSlotsFace as ProjectSectionSlotsFace,

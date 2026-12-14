@@ -15,10 +15,10 @@ import {
   type LedgerSessionsSnapshot,
   type SnapshotSource,
 } from './dispatch-events-panel/DispatchEventsPanel.js'
+import { type Context } from '@deepseek-ai/cordis'
 import {
   SESSION_HEADER_UTILITIES_SLOT,
   TASK_LOOP_KEYED_FACE_OPTIONS,
-  type OfficialSeamCtx,
 } from './official-seams.js'
 
 /** 本缝登记 id（list 行键——单装/集成双宿主同键） */
@@ -70,7 +70,7 @@ export interface DispatchEventsFaceDiagnostics {
  * 整体缺键 → 面不出场（fail-soft 不炸装配）。
  */
 export function registerDispatchEventsFace(
-  ctx: OfficialSeamCtx | undefined,
+  ctx: Context | undefined,
   slots: SectionSlotsFace,
 ): DispatchEventsFaceDiagnostics {
   const registered: string[] = []
@@ -83,8 +83,10 @@ export function registerDispatchEventsFace(
           id: DISPATCH_EVENTS_ENTRY_ID,
           inject: () => {
             // 消费点现查（apply 期闭包缓存退役——bug fba7913c 同径）
-            const sessions = ctx?.get?.('sessions')?.list
-            const uiWorkspace = ctx?.get?.('uiWorkspace')
+            const sessions = ctx?.get('sessions')?.list
+            const uiWorkspace = ctx?.get('uiWorkspace') as
+              | { openSession(target: string): void }
+              | undefined
             return {
               ...(sessions !== undefined ? { sessions } : {}),
               ...(sessions !== undefined && uiWorkspace !== undefined
