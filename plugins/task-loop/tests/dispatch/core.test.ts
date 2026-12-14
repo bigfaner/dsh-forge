@@ -7,6 +7,7 @@
 // slug 化锚：source = { slug }；claim/taskStats 入参 projectKey；submit 载荷经 settlements
 // 读缝（v1 列面——records 行纯轨迹）；模块④：路由档位（generic 兜底 allow = 管线必备 ∪ 执行基础集）。
 import { describe, expect, it } from 'vitest'
+import { JobId } from '@deepseek-ai/dsh-jobs'
 import type { ForgePluginEvent } from '@dsh-forge/lib-api/dto/forge'
 import type { TaskSnapshot } from '../../host/domain/tasks/types.js'
 import type { TaskStats } from '../../host/domain/tasks/list.js'
@@ -337,8 +338,14 @@ function jobsStub(): {
       start: (spec) => {
         seq += 1
         specs.push(spec)
-        hooks.push(spec.run({ appendLog: () => {} }))
-        return { jobId: `forge-dispatch-${seq}` }
+        hooks.push(
+          spec.run({
+            id: JobId(`forge-dispatch-${seq}`),
+            append: () => {},
+            updateProgress: () => {},
+          }),
+        )
+        return JobId(`forge-dispatch-${seq}`)
       },
     },
   }

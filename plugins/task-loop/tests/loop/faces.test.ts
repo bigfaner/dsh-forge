@@ -1,7 +1,9 @@
 // faces · 消息 source 元数据统一（spec task-loop-end-of-loop-instruction §消息元数据）：
 // S2–S7 消息统一带 source {kind:'forge-loop', task, state, summary≤120}；结算消息由只带
 // kind 改为与唤醒消息同形。本文件锚定 faces.ts / forge-loop-source.ts 的铸造面契约。
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
+import type { Agent } from '@deepseek-ai/dsh-agent'
+import type { UserMessage } from '@deepseek-ai/dsh-llm'
 import {
   adaptAgentNarrationChannel,
   forgeCommandLineMessage,
@@ -13,15 +15,18 @@ import {
   forgeLoopSource,
 } from '../../host/forge-loop-source.js'
 
-/** 捕获 send 消息的 registry 假体（AgentLookupFace 结构最小面） */
+/** 捕获 send 消息的 registry 假体（官方 AgentRegistry.get 切片——send 面替身收窄） */
 function captureAgents(): { agents: AgentLookupFace; sent: unknown[] } {
   const sent: unknown[] = []
   const agents: AgentLookupFace = {
-    get: vi.fn(() => ({
-      send: vi.fn((message: unknown) => {
-        sent.push(message)
-      }),
-    })),
+    get: () => {
+      const target: Pick<Agent, 'send'> = {
+        send: (message: UserMessage) => {
+          sent.push(message)
+        },
+      }
+      return target as Agent
+    },
   }
   return { agents, sent }
 }

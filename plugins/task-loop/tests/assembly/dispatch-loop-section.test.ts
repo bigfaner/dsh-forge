@@ -304,12 +304,13 @@ function registerAwaiting(record: LoopRecord): LoopRecord {
   return record
 }
 
-const MAIN_CONTEXT: ForgeAssembleContext = {
-  agent: { id: 'sess-a1', session: { header: { origin: 'main' } } },
-}
-const SUB_CONTEXT: ForgeAssembleContext = {
-  agent: { id: 'sess-sub', session: { header: { origin: 'subagent' } } },
-}
+const MAIN_CONTEXT = { agent: { id: 'sess-a1' } } as ForgeAssembleContext
+const SUB_CONTEXT = {
+  agent: {
+    id: 'sess-sub',
+    session: { header: { origin: 'subagent' as const } },
+  },
+} as ForgeAssembleContext
 
 describe('forge:task-loop 段装配注册（task-loop-status-off-system-prompt 1.3——段回调静态化）', () => {
   it('task-loop 插件的 inject 名单含 systemPrompt', () => {
@@ -346,31 +347,16 @@ describe('forge:task-loop 段装配注册（task-loop-status-off-system-prompt 1
     const engaged = apply(assign(registerRunning({})))
     try {
       const text = dispatchSectionOf(engaged).text
-      expect(
-        text({
-          agent: {
-            id: 'sess-bystander',
-            session: { header: { origin: 'main' } },
-          },
-        }),
-      ).toBe('')
-      expect(
-        text({
-          agent: { id: 'sess-a1', session: { header: { origin: 'main' } } },
-        }),
-      ).toBe(LOOP_STATIC_MD)
+      const bystander = {
+        agent: { id: 'sess-bystander', session: { header: {} } },
+      } as ForgeAssembleContext
+      expect(text(bystander)).toBe('')
+      expect(text(MAIN_CONTEXT)).toBe(LOOP_STATIC_MD)
       engaged.registry.register({
         ...registerRunning({ id: 'run-2', ownerSessionId: 'sess-other' }),
         takeoverSessions: new Set(['sess-bystander']),
       })
-      expect(
-        text({
-          agent: {
-            id: 'sess-bystander',
-            session: { header: { origin: 'main' } },
-          },
-        }),
-      ).toBe(LOOP_STATIC_MD)
+      expect(text(bystander)).toBe(LOOP_STATIC_MD)
     } finally {
       engaged.dispose()
     }
@@ -380,14 +366,11 @@ describe('forge:task-loop 段装配注册（task-loop-status-off-system-prompt 1
     const h = apply()
     try {
       const text = dispatchSectionOf(h).text
-      const ctx = {
-        agent: { id: 'sess-a1', session: { header: { origin: 'main' } } },
-      }
-      expect(text(ctx)).toBe('')
+      expect(text(MAIN_CONTEXT)).toBe('')
       h.registry.engage('sess-a1') // driver start 写点
-      expect(text(ctx)).toBe(LOOP_STATIC_MD)
+      expect(text(MAIN_CONTEXT)).toBe(LOOP_STATIC_MD)
       h.registry.remove('absent') // 用户停止径注销（幂等）
-      expect(text(ctx)).toBe(LOOP_STATIC_MD)
+      expect(text(MAIN_CONTEXT)).toBe(LOOP_STATIC_MD)
     } finally {
       h.dispose()
     }
@@ -411,7 +394,7 @@ describe('forge:task-loop 段装配注册（task-loop-status-off-system-prompt 1
     const h = apply(assign(registerRunning({})))
     try {
       const text = dispatchSectionOf(h).text
-      expect(text({ agent: { id: 'sess-a1' } })).toBe(LOOP_STATIC_MD)
+      expect(text(MAIN_CONTEXT)).toBe(LOOP_STATIC_MD)
       expect(text({})).toBe('')
       expect(text(MAIN_CONTEXT)).toBe(text(MAIN_CONTEXT))
     } finally {

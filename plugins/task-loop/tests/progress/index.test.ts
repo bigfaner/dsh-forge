@@ -2,6 +2,7 @@
 // 鸭子消费）+ 链断/抛错 fail-soft。declare-module 合并不可运行期断言——键身份锚由
 // ForgeProgressEventKeyAssertion 编译期承担（dispatch-loop 同款）。
 import { describe, expect, it, vi } from 'vitest'
+import type { Agent } from '@deepseek-ai/dsh-agent'
 import {
   FORGE_PROGRESS_EVENT_TYPE,
   type ForgeProgressEventData,
@@ -31,7 +32,7 @@ const DATA = {
 function agentWithAppend(
   append: (type: string, data: unknown) => unknown,
 ): AgentLookupFace {
-  return { get: () => ({ session: { append } }) }
+  return { get: () => ({ session: { append } }) as Agent }
 }
 
 describe("isForgeProgressData（'forge/progress' 数据守卫）", () => {
@@ -190,7 +191,7 @@ describe('adaptSessionProgressAppend（append 权限链鸭子消费——第二�
     const rootless = adaptSessionProgressAppend({ get: () => undefined })!
     expect(() => rootless.append('s-1', DATA)).not.toThrow()
     const noAppend = adaptSessionProgressAppend({
-      get: () => ({ session: {} }),
+      get: () => ({ session: {} }) as Agent,
     })!
     expect(() => noAppend.append('s-1', DATA)).not.toThrow()
   })

@@ -19,7 +19,7 @@ import type {
   SectionSlotsFace,
   SlotEntryProjection,
 } from '@dsh-forge/lib-ui/keyed-section-component'
-import type { LocaleServiceFace } from '../../ui/locale.js'
+import type { LocaleServiceFace } from '../../ui/official-seams.js'
 
 const OVERVIEW_KEY = 'dswf-overview'
 

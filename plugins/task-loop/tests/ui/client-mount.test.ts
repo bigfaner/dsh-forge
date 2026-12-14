@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { IWorkspaces } from '@deepseek-ai/dsh-api-workspace-controller/client'
-import type { ClientFiberCtxFace } from '../../ui/official-seams.js'
+import { clientCtxFake } from './support/client-ctx-fake.js'
 import { TYPERT_REMOTE as FORGE_TASKS_REMOTE_CONTRIBUTION } from '../../dist/typert.remote-client.js'
 type ForgeTasksRemoteContribution = typeof FORGE_TASKS_REMOTE_CONTRIBUTION
 import { FORGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY } from '../../ui/rpc.js'
@@ -16,7 +16,7 @@ import { selfAnchorSourceOf } from '../../ui/self-anchor.js'
 import { taskLoopClient } from '../../ui/index.js'
 import { ScheduleChip } from '../../ui/schedule-chip.js'
 import type { SectionSlotsFace } from '@dsh-forge/lib-ui/keyed-section-component'
-import type { LocaleServiceFace } from '../../ui/locale.js'
+import type { LocaleServiceFace } from '../../ui/official-seams.js'
 
 /** 槽注册记录（装配断言面——key/options/组件本体） */
 interface SlotRegistration {
@@ -84,7 +84,9 @@ describe('taskLoopClient remote.$mount 装载契约（fix-6 bug b0569de6）', ()
     resetRegistrations()
     resetAnchor()
     const { remote } = fakeRemote(() => Promise.resolve())
-    taskLoopClient.apply({ slots: fakeSlots(), locale: fakeLocale(), remote })
+    taskLoopClient.apply(
+      clientCtxFake({ slots: fakeSlots(), locale: fakeLocale(), remote }),
+    )
     const hit = registrations.find((r) => r.key === 'conversation.input.left')
     expect(hit).toBeTruthy()
     expect(hit!.component).toBe(ScheduleChip) // 注册进槽的 = 导出组件本体
@@ -109,7 +111,9 @@ describe('taskLoopClient remote.$mount 装载契约（fix-6 bug b0569de6）', ()
   it('apply：remote.$mount 在场 → 挂载 forgeTasks 贡献（注册先于首个探测——apply 同步段已发起）', () => {
     resetAnchor()
     const { remote, calls } = fakeRemote(() => Promise.resolve())
-    taskLoopClient.apply({ slots: fakeSlots(), locale: fakeLocale(), remote })
+    taskLoopClient.apply(
+      clientCtxFake({ slots: fakeSlots(), locale: fakeLocale(), remote }),
+    )
     expect(calls.length).toBe(1)
     expect(calls[0]).toBe(FORGE_TASKS_REMOTE_CONTRIBUTION)
   })
@@ -118,21 +122,14 @@ describe('taskLoopClient remote.$mount 装载契约（fix-6 bug b0569de6）', ()
     resetAnchor()
     const fiberDeps: string[] = []
     const { remote } = fakeRemote(() => Promise.resolve())
-    const ctx = {
-      slots: fakeSlots(),
-      locale: fakeLocale(),
-      remote,
-      inject: (
-        deps: readonly string[],
-        mixin: (
-          fiberCtx: ClientFiberCtxFace | undefined,
-        ) => (() => void) | undefined,
-      ) => {
+    const ctx = clientCtxFake(
+      { slots: fakeSlots(), locale: fakeLocale(), remote },
+      (deps, mixin) => {
         fiberDeps.push(...deps)
         mixin({ remote: undefined })
         return () => {}
       },
-    }
+    )
     taskLoopClient.apply(ctx)
     await Promise.resolve()
     await Promise.resolve()
@@ -147,7 +144,9 @@ describe('taskLoopClient remote.$mount 装载契约（fix-6 bug b0569de6）', ()
   it('apply：mount 失败分支 → 终态锚仍发布（诚实降级不悬挂）', async () => {
     resetAnchor()
     const { remote } = fakeRemote(() => Promise.reject(new Error('mount boom')))
-    taskLoopClient.apply({ slots: fakeSlots(), locale: fakeLocale(), remote })
+    taskLoopClient.apply(
+      clientCtxFake({ slots: fakeSlots(), locale: fakeLocale(), remote }),
+    )
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(
       (globalThis as Record<string, unknown>)[
@@ -160,7 +159,7 @@ describe('taskLoopClient remote.$mount 装载契约（fix-6 bug b0569de6）', ()
     resetAnchor()
     const slots = fakeSlots()
     expect(() =>
-      taskLoopClient.apply({ slots, locale: fakeLocale() }),
+      taskLoopClient.apply(clientCtxFake({ slots, locale: fakeLocale() })),
     ).not.toThrow()
     expect(slots.inject).toBeTypeOf('function')
     expect(
@@ -177,20 +176,13 @@ describe('taskLoopClient remote.$mount 装载契约（fix-6 bug b0569de6）', ()
       remote: { namespaces: new Map([['forgeTasks', { service: nsFace }]]) },
     }
     const { remote } = fakeRemote(() => Promise.resolve())
-    const ctx = {
-      slots: fakeSlots(),
-      locale: fakeLocale(),
-      remote,
-      inject: (
-        deps: readonly string[],
-        mixin: (
-          fiberCtx: ClientFiberCtxFace | undefined,
-        ) => (() => void) | undefined,
-      ) => {
+    const ctx = clientCtxFake(
+      { slots: fakeSlots(), locale: fakeLocale(), remote },
+      (deps, mixin) => {
         mixin(fiberCtx)
         return () => {}
       },
-    }
+    )
     taskLoopClient.apply(ctx)
     expect(forgeTasksFaceOf()).toBe(nsFace)
     installForgeTasksFace(() => undefined)
@@ -225,16 +217,9 @@ describe('taskLoopClient remote.$mount 装载契约（fix-6 bug b0569de6）', ()
       },
     }
     const { remote } = fakeRemote(() => Promise.resolve())
-    const ctx = {
-      slots: fakeSlots(),
-      locale: fakeLocale(),
-      remote,
-      inject: (
-        deps: readonly string[],
-        mixin: (
-          fiberCtx: ClientFiberCtxFace | undefined,
-        ) => (() => void) | undefined,
-      ) => {
+    const ctx = clientCtxFake(
+      { slots: fakeSlots(), locale: fakeLocale(), remote },
+      (deps, mixin) => {
         depsSeen.push(deps.join('+'))
         if (deps.includes('sessions')) {
           const fiber = { sessions, workspaces: undefined }
@@ -245,7 +230,7 @@ describe('taskLoopClient remote.$mount 装载契约（fix-6 bug b0569de6）', ()
         }
         return () => {}
       },
-    }
+    )
     taskLoopClient.apply(ctx)
     expect(depsSeen).toContain('sessions+workspaces')
     expect(fiberCtxs).toHaveLength(1)

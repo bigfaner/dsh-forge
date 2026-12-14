@@ -16,7 +16,7 @@ import {
   type SlotEntryProjection,
 } from '@dsh-forge/lib-ui/keyed-section-component'
 import { TASK_LOOP_KEYED_FACE_OPTIONS } from '../../ui/official-seams.js'
-import type { LocaleServiceFace } from '../../ui/locale.js'
+import type { LocaleServiceFace } from '../../ui/official-seams.js'
 
 interface Occupant {
   readonly name: string

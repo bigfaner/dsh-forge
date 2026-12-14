@@ -23,7 +23,8 @@ import {
 } from '../../ui/rpc.js'
 import { taskLoopClient } from '../../ui/index.js'
 import type { SectionSlotsFace } from '@dsh-forge/lib-ui/keyed-section-component'
-import type { LocaleServiceFace } from '../../ui/locale.js'
+import type { LocaleServiceFace } from '../../ui/official-seams.js'
+import { clientCtxFake } from './support/client-ctx-fake.js'
 
 /** 形状合法假 slots（inject 子缝直调） */
 function fakeSlots(): SectionSlotsFace {
@@ -79,15 +80,15 @@ describe('forgeTasks 解析缝竞态（子纤维先激活、remote.forgeTasks �
     // 子纤维先激活——此刻 remote 面未物化 forgeTasks（一次性装缝装到空 ctx）
     const staleCtx = { remote: { namespaces: new Map() } }
     const { remote } = fakeRemote()
-    taskLoopClient.apply({
-      slots: fakeSlots(),
-      locale: fakeLocale(),
-      remote,
-      inject: (_deps, mixin) => {
-        mixin(staleCtx)
-        return () => {}
-      },
-    })
+    taskLoopClient.apply(
+      clientCtxFake(
+        { slots: fakeSlots(), locale: fakeLocale(), remote },
+        (_deps, mixin) => {
+          mixin(staleCtx)
+          return () => {}
+        },
+      ),
+    )
     expect(forgeTasksFaceOf()).toBeUndefined() // 物化前诚实缺席
 
     // 后物化：live ctx 持有 forgeWorktree + forgeTasks（真机锚 face 在场的同型持有位）

@@ -35,15 +35,13 @@ afterEach(() => {
     rmSync(dir, { recursive: true, force: true })
 })
 
-/** 有 agents 注册表的 ctx（reflect.get('agents') 正门——adaptSessionProgressAppend 的唯一输入） */
+/** 有 agents 注册表的 ctx（类型化 ctx.get('agents') 现查正门——adaptSessionProgressAppend 的唯一输入） */
 function ctxWithAgents(agents: {
   get(id: string): unknown
 }): Record<string, unknown> {
   return {
     emit: () => {},
-    reflect: {
-      get: (name: string) => (name === 'agents' ? agents : undefined),
-    },
+    get: (name: string) => (name === 'agents' ? agents : undefined),
   }
 }
 
@@ -190,10 +188,8 @@ describe('循环进度 append 面生产装配（bug 92069965——装配漏接�
     let agentsArrived = false
     const ctx = {
       emit: () => {},
-      reflect: {
-        get: (name: string) =>
-          name === 'agents' && agentsArrived ? lateAgents : undefined,
-      },
+      get: (name: string) =>
+        name === 'agents' && agentsArrived ? lateAgents : undefined,
     }
     const family = assembleTaskLoopToolFamily({
       services,

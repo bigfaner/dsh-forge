@@ -35,7 +35,10 @@ import {
   createTasksHarness,
   type TasksHarness,
 } from '../domain-tasks/harness.js'
-import type { ForgeDiagBase } from '../../host/faces.js'
+import type { ForgeDiagBase, AgentLookupFace } from '../../host/faces.js'
+import type { Agent } from '@deepseek-ai/dsh-agent'
+import type { UserMessage } from '@deepseek-ai/dsh-llm'
+import { MessageId } from '@deepseek-ai/dsh-llm'
 import {
   FORGE_RETRO_DONE,
   emitForgeRetroDone,
@@ -619,12 +622,12 @@ describe('createRetroDoneJudge · 节点收口通知（写事件的同一写点�
 describe('createChainNoticeSender · 经 agents 注册表向链 owner 会话发消息', () => {
   interface FollowupCall {
     readonly sessionId: string
-    readonly message: ForgeScheduleNoticeMessage
+    readonly message: UserMessage
   }
 
   function message(text: string): ForgeScheduleNoticeMessage {
     return {
-      id: 'm-1',
+      id: MessageId('m-1'),
       role: 'user',
       content: [{ type: 'text', text }],
       source: {
@@ -640,29 +643,42 @@ describe('createChainNoticeSender · 经 agents 注册表向链 owner 会话发�
     const calls: FollowupCall[] = []
     const sender = createChainNoticeSender({
       agentsOf: () => ({
-        get: (id: string) => ({
-          followup: (m: ForgeScheduleNoticeMessage) => {
-            calls.push({ sessionId: id, message: m })
-          },
-        }),
+        get: (id: string) =>
+          ({
+            followup(m: UserMessage): void {
+              calls.push({ sessionId: id, message: m })
+            },
+          }) as Agent,
       }),
     })
     sender({ id: 'owner-1' }, message('下一节点'))
     expect(calls).toHaveLength(1)
     expect(calls[0]!.sessionId).toBe('owner-1')
-    expect(calls[0]!.message.content[0]!.text).toBe('下一节点')
+    expect(calls[0]!.message.content[0]).toMatchObject({ text: '下一节点' })
   })
 
   it('注册表每次调用现查不缓存（AGENTS 1.6）：换注册表后下一次发往新注册表', () => {
     const seen: string[] = []
-    let registry: { get(id: string): unknown } | undefined = {
-      get: () => ({ followup: () => void seen.push('old') }),
+    let registry: AgentLookupFace | undefined = {
+      get: () =>
+        ({
+          followup(_m: UserMessage): void {
+            seen.push('old')
+          },
+        }) as Agent,
     }
     const sender = createChainNoticeSender({
       agentsOf: () => (registry === undefined ? undefined : registry),
     })
     sender({ id: 'owner-1' }, message('一'))
-    registry = { get: () => ({ followup: () => void seen.push('new') }) }
+    registry = {
+      get: () =>
+        ({
+          followup(_m: UserMessage): void {
+            seen.push('new')
+          },
+        }) as Agent,
+    }
     sender({ id: 'owner-1' }, message('二'))
     expect(seen).toEqual(['old', 'new'])
   })
@@ -672,11 +688,12 @@ describe('createChainNoticeSender · 经 agents 注册表向链 owner 会话发�
     let steered = 0
     const sender = createChainNoticeSender({
       agentsOf: () => ({
-        get: () => ({
-          steer: () => {
-            steered += 1
-          },
-        }),
+        get: () =>
+          ({
+            steer(_m: UserMessage): void {
+              steered += 1
+            },
+          }) as Agent,
       }),
       diag: (p) => diag.push(p),
     })
@@ -689,7 +706,7 @@ describe('createChainNoticeSender · 经 agents 注册表向链 owner 会话发�
 
   it('降级三态均 warn 不抛：会话无 id / 注册表不在场 / agent 无 followup 面', () => {
     const diag: ForgeDiagBase[] = []
-    let registry: { get(id: string): unknown } | undefined = undefined
+    let registry: AgentLookupFace | undefined = undefined
     const sender = createChainNoticeSender({
       agentsOf: () => registry,
       diag: (p) => diag.push(p),
@@ -697,7 +714,7 @@ describe('createChainNoticeSender · 经 agents 注册表向链 owner 会话发�
     const msg = message('x')
     expect(() => sender(undefined, msg)).not.toThrow()
     expect(() => sender({}, msg)).not.toThrow()
-    registry = { get: () => ({}) }
+    registry = { get: () => ({}) as Agent }
     expect(() => sender({ id: 'owner-1' }, msg)).not.toThrow()
     expect(diag).toHaveLength(3)
     for (const d of diag) expect(d.level).toBe('warn')

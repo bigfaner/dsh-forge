@@ -137,14 +137,14 @@ function stubCtx(
       provide(name: string, value?: unknown) {
         services[name] = value
       },
-      get(name: string) {
-        return services[name]
-      },
       // 宿主声明枚举面（cordis reflect.props 同形——M2 前的 dirKeys.* 反射拉取缝已退役，
       // 生产消费走 dirKeys 声明表；本面仅保留给显式注入 reflectOf 的测试侧组合根）
       get props() {
         return services
       },
+    },
+    get(name: string) {
+      return services[name]
     },
     on(event: string, handler: (payload: unknown) => unknown) {
       const list = listeners[event] ?? []

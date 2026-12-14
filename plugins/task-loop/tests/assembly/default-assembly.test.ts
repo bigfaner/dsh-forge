@@ -868,12 +868,12 @@ describe('正式装配 · 相位切换消息含指引块、task_stats 循环清�
     const ctx = {
       reflect: {
         provide() {},
-        get(name: string) {
-          return name === 'agents' ? agents : undefined
-        },
         get props() {
           return { agents }
         },
+      },
+      get(name: string) {
+        return name === 'agents' ? agents : undefined
       },
       plugin() {},
       emit() {},
@@ -1020,12 +1020,13 @@ describe('正式装配 · 相位切换消息含指引块、task_stats 循环清�
         | undefined
       if (section === undefined)
         throw new Error('expected forge:task-loop section registered')
-      const main: ForgeAssembleContext = {
-        agent: { id: 'sess-main', session: { header: { origin: 'main' } } },
-      }
-      const sub: ForgeAssembleContext = {
-        agent: { id: 'sess-sub', session: { header: { origin: 'subagent' } } },
-      }
+      const main = { agent: { id: 'sess-main' } } as ForgeAssembleContext
+      const sub = {
+        agent: {
+          id: 'sess-sub',
+          session: { header: { origin: 'subagent' as const } },
+        },
+      } as ForgeAssembleContext
       expect(section.text(main)).toBe(LOOP_STATIC_MD)
       expect(section.text(sub)).toBe(LOOP_STATIC_SUBAGENT_MD)
     } finally {

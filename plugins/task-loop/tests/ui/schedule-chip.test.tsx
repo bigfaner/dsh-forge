@@ -23,7 +23,8 @@ import {
   type ForgeScheduleView,
 } from '../../ui/schedule-chip.js'
 import type { SectionSlotsFace } from '@dsh-forge/lib-ui/keyed-section-component'
-import type { LocaleServiceFace } from '../../ui/locale.js'
+import type { LocaleServiceFace } from '../../ui/official-seams.js'
+import { clientCtxFake } from './support/client-ctx-fake.js'
 import {
   applyForgeScheduleEvent,
   initForgeScheduleState,
@@ -120,7 +121,7 @@ describe('ScheduleChip 插槽装配（conversation.input.left）', () => {
       register: () => () => {},
       bind: () => (key: string) => key,
     } as unknown as LocaleServiceFace
-    taskLoopClient.apply({ slots, locale })
+    taskLoopClient.apply(clientCtxFake({ slots, locale }))
   }
 
   it('apply 注册进槽的 = 导出 ScheduleChip 本体 + 槽名 conversation.input.left + id @dsh-forge/task-loop + order 1（red-when-unwired）', () => {

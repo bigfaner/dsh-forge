@@ -6,7 +6,9 @@
 import { describe, expect, it } from 'vitest'
 import { taskLoopClient } from '../../ui/index.js'
 import type { SectionSlotsFace } from '@dsh-forge/lib-ui/keyed-section-component'
-import type { LocaleServiceFace } from '../../ui/locale.js'
+import type { LocaleDict } from '@deepseek-ai/dsh-client-locale/client'
+import { clientCtxFake } from './support/client-ctx-fake.js'
+import type { LocaleServiceFace } from '../../ui/official-seams.js'
 
 /** 形状合法假 slots（inject 子缝直调 + register 落座计数） */
 function fakeSlots(): SectionSlotsFace & { registered: string[] } {
@@ -25,12 +27,12 @@ function fakeSlots(): SectionSlotsFace & { registered: string[] } {
   }
 }
 
-/** 形状合法假 locale（register 计录 NS） */
+/** 形状合法假 locale（官方 LocaleRuntime Pick——register 单 locale 单 dict 计录 NS） */
 function fakeLocale(): LocaleServiceFace & { namespaces: string[] } {
   const namespaces: string[] = []
   return {
     namespaces,
-    register: (ns) => {
+    register: (ns: string, _locale: string, _dict: LocaleDict) => {
       namespaces.push(ns)
       return () => {}
     },
@@ -47,17 +49,18 @@ describe('taskLoopClient 装载契约（fix-5 bug d731b785）', () => {
     const slots = fakeSlots()
     const locale = fakeLocale()
     expect(
-      taskLoopClient.apply({ slots, locale, get: () => undefined }),
+      taskLoopClient.apply(clientCtxFake({ slots, locale })),
     ).toBeUndefined()
-    expect(locale.namespaces).toEqual(['dsh-forge.task-loop'])
+    expect(locale.namespaces).toEqual([
+      'dsh-forge.task-loop',
+      'dsh-forge.task-loop',
+    ])
     expect(slots.registered).toContain('sidebar.right.pane.tab:dswf-overview')
   })
 
   it('apply：locale 缺席 → fail-soft 不中断注册链（label 回退 NS 键名）', () => {
     const slots = fakeSlots()
-    expect(
-      taskLoopClient.apply({ slots, get: () => undefined }),
-    ).toBeUndefined()
+    expect(taskLoopClient.apply(clientCtxFake({ slots }))).toBeUndefined()
     expect(slots.registered).toContain('sidebar.right.pane.tab:dswf-overview')
   })
 })

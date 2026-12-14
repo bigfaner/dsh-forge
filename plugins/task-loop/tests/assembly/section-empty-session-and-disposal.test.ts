@@ -81,9 +81,11 @@ describe('forge:task-loop 段会话级门控与 disposer 注销', () => {
       if (section === undefined)
         throw new Error('expected forge:task-loop section registered')
       const text = section.text as (context: ForgeAssembleContext) => string
-      expect(text({ agent: { id: 'sess-1' } })).toBe('')
+      expect(text({ agent: { id: 'sess-1' } } as ForgeAssembleContext)).toBe('')
       h.registry.engage('sess-1')
-      expect(text({ agent: { id: 'sess-1' } })).toBe(LOOP_STATIC_MD)
+      expect(text({ agent: { id: 'sess-1' } } as ForgeAssembleContext)).toBe(
+        LOOP_STATIC_MD,
+      )
     } finally {
       h.dispose()
     }

@@ -46,8 +46,8 @@ function fakeCtxWithTools(): {
       provide: (name: string) => {
         provided.push(name)
       },
-      get: () => undefined,
     },
+    get: () => undefined,
     emit: () => {},
     tools: {
       schemas: () => [],
@@ -313,7 +313,7 @@ describe('/stop-dag-tasks 与 /forge-schedule 指令注册（官方 ctx.commands
         }
       return undefined
     }
-    ;(ctx.reflect as Record<string, unknown>).get = (name: string) =>
+    ;(ctx as Record<string, unknown>).get = (name: string) =>
       name === 'userQuestions' ? askFace : undefined
     taskLoopPlugin(ctx, config(home))
     // 投影注册为 fire-and-forget（句柄经微任务承载）——先排空微任务再驱动 handler

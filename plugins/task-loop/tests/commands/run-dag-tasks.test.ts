@@ -9,6 +9,10 @@ import {
   createStopDagTasksHandler,
   NO_ACTIVE_LOOP_TEXT,
 } from '../../host/commands/stop-dag-tasks.js'
+import { CommandId } from '@deepseek-ai/dsh-commands'
+import type { Agent } from '@deepseek-ai/dsh-agent'
+import type { UserMessage } from '@deepseek-ai/dsh-llm'
+import type { ForgeCommandInvocation } from '../../host/faces.js'
 import type { LoopDriver } from '../../host/loop/driver-face.js'
 import type { TaskCard } from '../../host/domain/tasks/types.js'
 import type { TaskStatus } from '@dsh-forge/lib-api/labels'
@@ -51,10 +55,16 @@ function fakeDriver(
   } as unknown as LoopDriver
 }
 
-const invocationOf = (rawInput = ''): { agent: unknown; rawInput: string } => ({
-  // 新会话鸭子面（判定面缺席 = 恒新会话）+ followup 面（单行提交 = 会话物化判据）
-  agent: { session: { id: 'sess-1', cwd: 'Z:\\ws\\x' }, followup: () => {} },
+// 官方 CommandInvocation 替身（commandId/attachments/signal 为官方必填位）
+const invocationOf = (rawInput = ''): ForgeCommandInvocation => ({
+  commandId: CommandId('cmd-1'),
+  agent: {
+    session: { id: 'sess-1', header: { cwd: 'Z:\\ws\\x' } },
+    followup(_m: UserMessage): void {},
+  } as Agent,
   rawInput,
+  attachments: [],
+  signal: new AbortController().signal,
 })
 
 function depsOf(cards: readonly TaskCard[], driver: LoopDriver, ask?: unknown) {

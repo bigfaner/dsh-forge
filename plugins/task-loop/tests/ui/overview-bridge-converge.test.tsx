@@ -18,7 +18,7 @@ import type {
   SectionSlotsFace,
 } from '@dsh-forge/lib-ui/keyed-section-component'
 import { SIDEBAR_RIGHT_PANE_TAB_SLOT } from '../../ui/official-seams.js'
-import type { LocaleServiceFace } from '../../ui/locale.js'
+import type { LocaleServiceFace } from '../../ui/official-seams.js'
 
 /** 手造最小桥替身（读面 = 快照；写面最小——本套件只消费读面） */
 function makeBridge(projectId: string | null): ForgeWorkbenchBridge {

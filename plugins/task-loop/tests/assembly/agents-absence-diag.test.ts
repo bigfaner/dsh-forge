@@ -49,14 +49,14 @@ function capturedDepsOf(): NonNullable<typeof handlerDepsCapture.deps> {
   return deps
 }
 
-/** 替身 ctx：reflect 缺席面 + inject commands 缝直通（指令注册替身） */
+/** 替身 ctx：get 缺席面 + inject commands 缝直通（指令注册替身） */
 function stubCtx(
   payloads: DiagPayload[],
-  reflectGet: (name: string) => unknown = () => undefined,
+  ctxGet: (name: string) => unknown = () => undefined,
 ): Record<string, unknown> {
   return {
     emit: captureEmit(payloads),
-    reflect: { get: reflectGet },
+    get: ctxGet,
     inject(
       _deps: readonly string[],
       cb: (scope: Record<string, unknown>) => void,
@@ -184,10 +184,8 @@ describe('tool-family 单装 agents 现查缺席诊断留痕（依赖声明清�
     const payloads: DiagPayload[] = []
     const family = assemble({
       emit: captureEmit(payloads),
-      reflect: {
-        get: (name: string) =>
-          name === 'agents' ? { get: () => undefined } : undefined,
-      },
+      get: (name: string) =>
+        name === 'agents' ? { get: () => undefined } : undefined,
     })
     try {
       expect(

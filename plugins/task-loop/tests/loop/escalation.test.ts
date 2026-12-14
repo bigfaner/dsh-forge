@@ -3,6 +3,7 @@
 // （裁决问询缺席 = 静默终局，循环终态不被拖垮）。裁决回执（2026-10-13 闭环断环修复）：
 // 裁决/取消/投递失败三路回执经 notifyReceipt 送达主会话——人已答必须有回响。
 import { describe, expect, it } from 'vitest'
+import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { TaskSnapshot } from '../../host/domain/tasks/types.js'
 import {
   askMultiOptions,
@@ -41,13 +42,13 @@ interface Built {
   escalations: LoopEscalation[]
   questions: EscalationAskQuestion[]
   agents: unknown[]
-  resolveAgent: ((sessionId: string) => unknown) | undefined
+  resolveAgent: ((sessionId: string) => Agent | undefined) | undefined
   failWith(cause: unknown): void
 }
 
 function build(
   escalation: LoopEscalation,
-  resolveAgent?: (sessionId: string) => unknown,
+  resolveAgent?: (sessionId: string) => Agent | undefined,
 ): Built {
   const questions: EscalationAskQuestion[] = []
   const agents: unknown[] = []
@@ -163,7 +164,7 @@ describe('askMultiOptions（多选收束——假设 3 核销后落地）', () =
 
   it('signal 与 agent 透传官方 ask 请求面', async () => {
     const seen: { agent: unknown; signal: unknown }[] = []
-    const agent = { id: 'root-1' }
+    const agent = { id: 'root-1' } as Agent
     const controller = new AbortController()
     const ask: EscalationAskFace = {
       ask: async (request) => {
@@ -338,7 +339,7 @@ describe('userQuestions 投递（ask 面——载荷与 fail-soft）', () => {
         reason: FULL_REASON,
         history: ['第1次处置——请求人工裁决'],
       },
-      (sessionId) => ({ agentTag: sessionId }),
+      (sessionId) => ({ id: sessionId }) as Agent,
     )
     await createUserQuestionsEscalation({
       ask: built.ask,
@@ -350,7 +351,7 @@ describe('userQuestions 投递（ask 面——载荷与 fail-soft）', () => {
     expect(q.detail).toContain(FULL_REASON)
     expect(q.detail).toContain('第1次处置——请求人工裁决')
     expect(q.options?.length).toBeGreaterThanOrEqual(2)
-    expect(built.agents[0]).toEqual({ agentTag: OWNER })
+    expect(built.agents[0]).toEqual({ id: OWNER })
   })
 
   it('resolveAgent 缺席 = 无 agent 键（无主问询形）；解析抛错 fail-soft 同径', async () => {

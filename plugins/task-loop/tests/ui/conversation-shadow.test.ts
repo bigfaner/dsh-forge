@@ -5,7 +5,9 @@
 // 官方 slots 同型假体语义与 dock-tabs-shadow.test.ts 同源（keyed 同 key 同 priority 拒收 +
 // ascending priority 分发最低者渲染）。
 import { describe, expect, it } from 'vitest'
+import type { Context } from '@deepseek-ai/cordis'
 import { registerConversationToolFaces } from '../../ui/conversation-views-face.js'
+import { clientCtxFake } from './support/client-ctx-fake.js'
 import { TOOL_CALL_TOOLVIEW_SLOT } from '../../ui/conversation-views-face.js'
 import {
   FORGE_EVENT_NODE_KIND,
@@ -70,17 +72,11 @@ function officialishSlots(
   return slots
 }
 
-/** 形状合法 ctx（uiConversation.events.register 同型——stream/组定义登记面） */
-function fakeCtx(): {
-  uiConversation: { events: { register: () => () => void } }
-} {
-  return {
-    uiConversation: {
-      events: {
-        register: () => () => {},
-      },
-    },
-  }
+/** 形状合法 ctx（uiConversation 官方服务键现查面——stream/组定义登记面） */
+function fakeCtx(): Context {
+  return clientCtxFake({
+    uiConversation: { events: { register: () => () => {} } },
+  })
 }
 
 const DECLARED = [TOOL_CALL_TOOLVIEW_SLOT, FORGE_EVENT_NODE_SLOT]
@@ -99,7 +95,7 @@ describe('对话面 keyed 遮蔽注册（fix-12 bug ea968ae4）', () => {
       },
       { name: FORGE_EVENT_NODE_SLOT, key: FORGE_EVENT_NODE_KIND, priority: 0 },
     ])
-    const diag = registerConversationToolFaces(fakeCtx() as never, slots)
+    const diag = registerConversationToolFaces(fakeCtx(), slots)
     for (const [slot, key] of [
       [TOOL_CALL_TOOLVIEW_SLOT, DISPATCH_TASK_TOOL_KEY],
       [FORGE_EVENT_NODE_SLOT, FORGE_EVENT_NODE_KIND],
@@ -120,7 +116,7 @@ describe('对话面 keyed 遮蔽注册（fix-12 bug ea968ae4）', () => {
 
   it('零竞争常态：两槽恒以 shadow priority 落座（单装形态零行为差异）', () => {
     const slots = officialishSlots(DECLARED)
-    registerConversationToolFaces(fakeCtx() as never, slots)
+    registerConversationToolFaces(fakeCtx(), slots)
     const toolview = slots.occupants.find(
       (e) =>
         e.name === TOOL_CALL_TOOLVIEW_SLOT && e.key === DISPATCH_TASK_TOOL_KEY,
