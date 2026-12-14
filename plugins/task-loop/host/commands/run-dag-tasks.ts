@@ -13,6 +13,7 @@
 // 他会话循环（跨会话隔离）；本会话无活循环的停止 = no-op 文本，不附归属。
 import { askOption } from '../loop/escalation-ask.js'
 import type { Agent } from '@deepseek-ai/dsh-agent'
+import { MessageId, type UserMessage } from '@deepseek-ai/dsh-llm'
 import type { EscalationAskFace } from '../loop/escalation-ask.js'
 import type { LoopDriver } from '../loop/driver-face.js'
 import type { LoopRecord } from '../loop/registry.js'
@@ -56,9 +57,9 @@ const NON_TERMINAL_ORDER: readonly TaskStatus[] = [
 function dispatchLineMessage(
   text: string,
   loop: { readonly task: string; readonly state: string },
-): unknown {
+): UserMessage {
   return {
-    id: crypto.randomUUID(),
+    id: MessageId(crypto.randomUUID()),
     role: 'user',
     content: [{ type: 'text', text }],
     source: {
@@ -86,9 +87,9 @@ export interface RunDagTasksDeps {
   readonly ask?: EscalationAskFace
   /** 会话 id → agentsRegistry 活根解析（可选——指令单行 followup 目标解析；缺席 = 退回
    *  invocation agent fallback） */
-  readonly resolveAgent?: (ownerSessionId: string) => unknown
+  readonly resolveAgent?: (ownerSessionId: string) => Agent | undefined
   /** 未进入会话激活面（可选——缺席 = 激活不可达，保持回执指引语义） */
-  readonly enterAgent?: (ownerSessionId: string) => Promise<unknown>
+  readonly enterAgent?: (ownerSessionId: string) => Promise<Agent | undefined>
   /** 诊断发射缝（激活/提交 fail-soft 告警走 diag 面；缺席 = console 按级兜底） */
   readonly diag?: ForgeDiagEmitFace
 }
@@ -181,6 +182,17 @@ interface InvokeContext {
   readonly signal?: AbortSignal
 }
 
+/** agent 会话子面鸭子读（官方 Agent.session 投影——判定面缺席 = 成员可选） */
+interface RunDagAgentDuck {
+  readonly session?: {
+    readonly id?: string
+    readonly cwd?: string
+    readonly header?: { readonly cwd?: string }
+    readonly ownEvents?: () => readonly { readonly type: string }[]
+    readonly snapshotEvents?: () => readonly { readonly type: string }[]
+  }
+}
+
 /** handler（ForgeCommandDefinition.handler 形状——UI command plane 直执行，零模型消息） */
 export function createRunDagTasksHandler(
   deps: RunDagTasksDeps,
@@ -190,16 +202,7 @@ export function createRunDagTasksHandler(
     rawInput,
     signal,
   }: ForgeCommandInvocation): Promise<ForgeCommandResult> => {
-    // agent 结构化鸭子读（官方 Agent 子面：session.id / session.cwd / header.cwd）
-    const duck = agent as
-      | {
-          readonly session?: {
-            readonly id?: string
-            readonly cwd?: string
-            readonly header?: { readonly cwd?: string }
-          }
-        }
-      | undefined
+    const duck = agent as RunDagAgentDuck | undefined
     const sessionId = duck?.session?.id ?? ''
     if (sessionId === '') {
       return { kind: 'error', text: '指令调用缺少会话身份，无法派发任务' }
@@ -581,33 +584,21 @@ const TURN_EVENT_TYPES: ReadonlySet<string> = new Set([
   'assistant/message',
 ])
 
-function hasTurnEvent(events: readonly unknown[]): boolean {
+function hasTurnEvent(events: readonly { readonly type: string }[]): boolean {
   return events.some((event) => {
-    const type = (event as { type?: unknown } | undefined)?.type
-    return typeof type === 'string' && TURN_EVENT_TYPES.has(type)
+    return typeof event.type === 'string' && TURN_EVENT_TYPES.has(event.type)
   })
 }
 
-export function isNewSession(parent: unknown): boolean {
-  const session = (
-    parent as
-      | {
-          session?: {
-            ownEvents?: () => unknown
-            snapshotEvents?: () => unknown
-          }
-        }
-      | undefined
-  )?.session
+export function isNewSession(parent: Agent | undefined): boolean {
+  const session = (parent as RunDagAgentDuck | undefined)?.session
   try {
     const own =
-      typeof session?.ownEvents === 'function'
-        ? (session.ownEvents() as unknown)
-        : undefined
+      typeof session?.ownEvents === 'function' ? session.ownEvents() : undefined
     if (Array.isArray(own)) return !hasTurnEvent(own)
     const snap =
       typeof session?.snapshotEvents === 'function'
-        ? (session.snapshotEvents() as unknown)
+        ? session.snapshotEvents()
         : undefined
     if (Array.isArray(snap)) return !hasTurnEvent(snap)
   } catch {
@@ -646,7 +637,7 @@ function commitFailedReceipt(
 async function enterLiveRoot(
   deps: RunDagTasksDeps,
   sessionId: string,
-): Promise<unknown> {
+): Promise<Agent | undefined> {
   if (deps.enterAgent === undefined) return undefined
   try {
     const entered = await deps.enterAgent(sessionId)
@@ -700,20 +691,18 @@ interface CommitOutcome {
 }
 
 function commitDispatchLine(
-  resolveAgent: ((ownerSessionId: string) => unknown) | undefined,
+  resolveAgent: ((ownerSessionId: string) => Agent | undefined) | undefined,
   sessionId: string,
-  fallback: unknown,
+  fallback: Agent | undefined,
   source: ContainerRef,
-  activated?: unknown,
+  activated?: Agent | undefined,
   diag?: ForgeDiagEmitFace,
 ): CommitOutcome {
   const registryAgent = resolveAgent?.(sessionId)
   const viaRegistry = registryAgent !== undefined
   const target =
     activated !== undefined ? activated : viaRegistry ? registryAgent : fallback
-  const followup = (
-    target as { followup?: (message: unknown) => void } | undefined
-  )?.followup
+  const followup = target?.followup
   if (typeof followup !== 'function') {
     const reason = viaRegistry
       ? 'registry 活根 followup 面缺席'
@@ -733,7 +722,8 @@ function commitDispatchLine(
   try {
     // 绑定调用收口（真机定罪：「先取方法再裸调」把类方法从接收者上剥离，内件 `this` =
     // undefined 即抛 `undefined.send`）——调用面恒以接收者为其绑定 this。
-    ;(target as { followup: (message: unknown) => void }).followup(
+    followup.call(
+      target,
       // 循环哨兵：指令单行 source.kind='forge-loop'（task=容器 slug、state='dispatch'）
       dispatchLineMessage(`/${RUN_DAG_TASKS_NAME} ${source.slug}`, {
         task: source.slug,

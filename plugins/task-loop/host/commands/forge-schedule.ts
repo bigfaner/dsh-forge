@@ -13,6 +13,7 @@ import { FORGE_SCHEDULE_EVENT_TYPE } from '@dsh-forge/lib-api/dto/forge'
 import {
   appendForgeScheduleEvent,
   chainHeadOf,
+  type ForgeScheduleProjectionHandle,
   type ForgeScheduleState,
 } from '../schedule/projection.js'
 import {
@@ -30,6 +31,7 @@ import {
   forgeScheduleNoticeMessage,
   type ForgeScheduleNoticeMessage,
 } from '../schedule/chain.js'
+
 import type {
   ForgeCommandDefinition,
   ForgeCommandInvocation,
@@ -226,14 +228,12 @@ export interface ForgeScheduleDeps {
    * 投影句柄读缝（stop 分支消费——现查不缓存，AGENTS 1.6；句柄未就绪/缝缺席 =
    * stop 回执报错、零事件写入）。
    */
-  readonly chainOf?: () =>
-    | { stateOf(session: unknown): ForgeScheduleState }
-    | undefined
+  readonly chainOf?: () => ForgeScheduleProjectionHandle | undefined
   /**
    * 链 owner 会话锚读缝（stop 分支的 stateOf 会话参数备选——调用会话缺席时兜底；
    * 缺席 = 视同无活跃编排）。
    */
-  readonly sessionAnchorOf?: () => unknown
+  readonly sessionAnchorOf?: () => HandoffSessionFace | undefined
   /**
    * 会话活循环读缝（建链拒绝门——ownerSingleActiveRejection 同源读数；
    * ownerSessionId → 活循环视图（含挂起中），无 = undefined。缺席 = 该门关闭）。
@@ -246,7 +246,17 @@ export interface ForgeScheduleDeps {
 /** agent 结构化鸭子读（官方 Agent 子面：session / steer——零上游 import，forge-spec 同纪律） */
 interface ForgeScheduleAgentDuck {
   readonly session?: HandoffSessionFace
-  readonly steer?: (message: unknown) => void
+  readonly steer?: (message: ForgeScheduleNoticeMessage) => void
+}
+
+/** 会话检出根（run-dag-tasks 同径鸭子读：header.cwd ?? session.cwd——零上游 import） */
+function cwdOfDuck(
+  duck: ForgeScheduleAgentDuck | undefined,
+): string | undefined {
+  const session = duck?.session as
+    | { readonly cwd?: string; readonly header?: { readonly cwd?: string } }
+    | undefined
+  return session?.header?.cwd ?? session?.cwd
 }
 /**
  * 建链接力消息（forgeScheduleNoticeMessage 同形：id 铸造 + role/content/source）。
@@ -347,7 +357,7 @@ async function runStop(
     return { kind: 'success', text: STOP_NOTHING_ACTIVE_TEXT }
   }
   appendForgeScheduleEvent(
-    anchor as HandoffSessionFace,
+    anchor,
     {
       action: 'stopped',
       chainId: state.chainId,
@@ -481,7 +491,7 @@ async function runRemove(
   // 链头恒留（不可移除）——remaining 必非空；解构收窄满足契约 min(1) 元组（bug B2 同形）
   const [first, ...rest] = remaining
   appendForgeScheduleEvent(
-    anchor as HandoffSessionFace,
+    anchor,
     { action: 'updated', chainId: next.chainId, slugs: [first!, ...rest] },
     deps.diag,
   )
@@ -544,16 +554,7 @@ async function runAdd(
   if (deps.ask === undefined) {
     return { kind: 'error', text: ADD_ASK_CHANNEL_MISSING_TEXT }
   }
-  // 会话检出根（建链径同形鸭子读：header.cwd ?? session.cwd——零上游 import）
-  const cwdDuck = duck as
-    | {
-        session?: {
-          readonly cwd?: string
-          readonly header?: { readonly cwd?: string }
-        }
-      }
-    | undefined
-  const cwd = cwdDuck?.session?.header?.cwd ?? cwdDuck?.session?.cwd
+  const cwd = cwdOfDuck(duck)
   if (cwd === undefined) {
     return { kind: 'error', text: ADD_CWD_UNRESOLVABLE_TEXT }
   }
@@ -590,7 +591,7 @@ async function runAdd(
   // 多选收束 selected 保证至少一项（none-selected 已在上游收口），追加后 slugs 必非空——契约 min(1) 在场
   const [first, ...rest] = merged
   appendForgeScheduleEvent(
-    anchor as HandoffSessionFace,
+    anchor,
     { action: 'updated', chainId: next.chainId, slugs: [first!, ...rest] },
     deps.diag,
   )
@@ -648,13 +649,129 @@ function chainCreationGate(
   return undefined
 }
 
+/** 空输入问询建链分支（forge-schedule-command/5）：门序 → 问询 → 残态闭合 + created + steer。 */
+async function runAskCreation(
+  deps: ForgeScheduleDeps,
+  duck: ForgeScheduleAgentDuck | undefined,
+  session: HandoffSessionFace | undefined,
+  agent: Agent | undefined,
+): Promise<ForgeCommandResult> {
+  // 提问通道缺席 = error 回执（报错不静默，零副作用——AC 口径）
+  if (deps.ask === undefined) {
+    return { kind: 'error', text: ASK_CHANNEL_MISSING_TEXT }
+  }
+  // 取数缝未接 = 行为零变化占位降级（提问通道已在上方报错）
+  const questions = deps.specQuestions
+  if (questions === undefined) {
+    return { kind: 'success', text: EMPTY_INPUT_PLACEHOLDER_TEXT }
+  }
+  const cwd = cwdOfDuck(duck)
+  if (cwd === undefined) {
+    return {
+      kind: 'error',
+      text: '编排未创建：无法解析会话检出根（cwd），spec 清单不可查',
+    }
+  }
+  const outcome = await askSpecSelection(questions, {
+    cwd,
+    ask: deps.ask.ask,
+    agent,
+  })
+  if (outcome.kind === 'failed') {
+    return { kind: 'error', text: `编排未创建：${outcome.reason}` }
+  }
+  if (outcome.kind === 'empty') {
+    return {
+      kind: 'success',
+      text: '当前没有可编排的 spec（已批准且未收口的清单为空）',
+    }
+  }
+  if (outcome.kind === 'none-selected') {
+    return { kind: 'success', text: NONE_SELECTED_TEXT }
+  }
+  if (outcome.kind === 'cancelled') {
+    return { kind: 'success', text: '已取消——未编排' }
+  }
+  // agent 鸭子面在问询后校验（问询本身不需要会话写面；session 已在门前置取）
+  if (session === undefined || typeof session.append !== 'function') {
+    return {
+      kind: 'error',
+      text: '编排未创建：指令调用缺少会话身份，无法写入编排事件',
+    }
+  }
+  if (typeof duck?.steer !== 'function') {
+    return {
+      kind: 'error',
+      text: '编排未创建：agent.steer 面缺席，接力消息无法排入会话',
+    }
+  }
+  const chainId = crypto.randomUUID()
+  // 残态闭合补写 + created：与紧邻的 stateOf 读取同一同步段（§9③）
+  closeResidualChainBeforeCreation(deps, session)
+  // 多选收束 selected 保证至少一项（none-selected 已在上游收口）——契约 min(1) 在场
+  appendForgeScheduleEvent(
+    session,
+    {
+      action: 'created',
+      chainId,
+      slugs: outcome.slugs as readonly [string, ...string[]],
+    },
+    deps.diag,
+  )
+  deps.onChainCreated?.(session)
+  duck.steer(forgeScheduleUserMessage(chainId, outcome.slugs))
+  return {
+    kind: 'success',
+    text: chainCreatedReceipt(chainId, outcome.slugs),
+  }
+}
+
+/** 显式 slug 顺序建链分支：面校验 → 空链写前拒绝（bug B2）→ 残态闭合 + created + steer。 */
+function runSlugCreation(
+  deps: ForgeScheduleDeps,
+  duck: ForgeScheduleAgentDuck | undefined,
+  session: HandoffSessionFace,
+  input: string,
+): ForgeCommandResult {
+  if (typeof session.append !== 'function') {
+    return {
+      kind: 'error',
+      text: '编排未创建：指令调用缺少会话身份，无法写入编排事件',
+    }
+  }
+  if (typeof duck?.steer !== 'function') {
+    return {
+      kind: 'error',
+      text: '编排未创建：agent.steer 面缺席，接力消息无法排入会话',
+    }
+  }
+  const slugs = slugsOf(input)
+  if (slugs === null) {
+    // 写前校验（bug B2——`，` 等 trim 非空、split 后为空的输入曾写出 slugs: [] 空链）：
+    // 回执报错、零事件、零副作用
+    return { kind: 'error', text: EMPTY_SLUGS_REJECTION_TEXT }
+  }
+  const chainId = crypto.randomUUID()
+  // 残态闭合补写 + created：与紧邻的 stateOf 读取同一同步段（§9③）
+  closeResidualChainBeforeCreation(deps, session)
+  // 写 created 事件（appendForgeScheduleEvent 单点——子会话跳过/抛错 warn 留痕 fail-soft）
+  appendForgeScheduleEvent(
+    session,
+    { action: 'created', chainId, slugs },
+    deps.diag,
+  )
+  // 建链时捕获会话引用（§5 读缝备选——retro-done 判定钩子的会话锚）
+  deps.onChainCreated?.(session)
+  // 回执即时返回 + steer 排接力消息（排队不阻断——/forge-spec 先刻同型）。
+  // Root cause: steer 曾被摘下接收者裸调，类方法内 this 为 undefined 即抛（run-dag-tasks
+  // commitDispatchLine 同成因先例）——调用面恒以 agent 为其绑定 this。
+  duck.steer(forgeScheduleUserMessage(chainId, slugs))
+  return { kind: 'success', text: chainCreatedReceipt(chainId, slugs) }
+}
+
 /**
  * handler（ForgeCommandDefinition.handler 形状——UI command plane 直执行，零模型消息）：
- * - 输入 trim 后恰为 stop（大小写不敏感）→ stop 分支（runStop）；
- * - 建链径（空输入问询 / 显式 slug 顺序）先过建链前置拒绝门（chainCreationGate——
- *   投影缝缺席报错 / 循环在跑拒 / 已有未结束编排拒，零副作用）；
- * - 空输入 → 提问通道缺席报错（缝未接 = 占位降级仅剩取数缝缺席径）→ 多选问询建链；
- * - 其余输入 = 选中的 spec 顺序 → 写 created 事件 + 回执顺序 + agent.steer 排消息。
+ * stop / remove / add 路由 → 建链前置拒绝门 → 空输入问询建链 / 显式 slug 顺序建链。
  */
 export function createForgeScheduleHandler(
   deps: ForgeScheduleDeps,
@@ -683,118 +800,15 @@ export function createForgeScheduleHandler(
     const gate = chainCreationGate(deps, session)
     if (gate !== undefined) return gate
     if (input === '') {
-      // 提问通道缺席 = error 回执（报错不静默，零副作用——AC 口径）
-      if (deps.ask === undefined) {
-        return { kind: 'error', text: ASK_CHANNEL_MISSING_TEXT }
-      }
-      // 取数缝未接 = 行为零变化占位降级（提问通道已在上方报错）
-      const questions = deps.specQuestions
-      if (questions === undefined) {
-        return { kind: 'success', text: EMPTY_INPUT_PLACEHOLDER_TEXT }
-      }
-      // 会话检出根（run-dag-tasks 先例同径：header.cwd ?? session.cwd——鸭子读零上游 import）
-      const cwdDuck = duck as
-        | {
-            session?: {
-              readonly cwd?: string
-              readonly header?: { readonly cwd?: string }
-            }
-          }
-        | undefined
-      const cwd = cwdDuck?.session?.header?.cwd ?? cwdDuck?.session?.cwd
-      if (cwd === undefined) {
-        return {
-          kind: 'error',
-          text: '编排未创建：无法解析会话检出根（cwd），spec 清单不可查',
-        }
-      }
-      const outcome = await askSpecSelection(questions, {
-        cwd,
-        ask: deps.ask.ask,
-        agent,
-      })
-      if (outcome.kind === 'failed') {
-        return { kind: 'error', text: `编排未创建：${outcome.reason}` }
-      }
-      if (outcome.kind === 'empty') {
-        return {
-          kind: 'success',
-          text: '当前没有可编排的 spec（已批准且未收口的清单为空）',
-        }
-      }
-      if (outcome.kind === 'none-selected') {
-        return { kind: 'success', text: NONE_SELECTED_TEXT }
-      }
-      if (outcome.kind === 'cancelled') {
-        return { kind: 'success', text: '已取消——未编排' }
-      }
-      // agent 鸭子面在问询后校验（问询本身不需要会话写面；session 已在门前置取）
-      if (session === undefined || typeof session.append !== 'function') {
-        return {
-          kind: 'error',
-          text: '编排未创建：指令调用缺少会话身份，无法写入编排事件',
-        }
-      }
-      if (typeof duck?.steer !== 'function') {
-        return {
-          kind: 'error',
-          text: '编排未创建：agent.steer 面缺席，接力消息无法排入会话',
-        }
-      }
-      const chainId = crypto.randomUUID()
-      // 残态闭合补写 + created：与紧邻的 stateOf 读取同一同步段（§9③）
-      closeResidualChainBeforeCreation(deps, session)
-      // 多选收束 selected 保证至少一项（none-selected 已在上游收口）——契约 min(1) 在场
-      appendForgeScheduleEvent(
-        session,
-        {
-          action: 'created',
-          chainId,
-          slugs: outcome.slugs as readonly [string, ...string[]],
-        },
-        deps.diag,
-      )
-      deps.onChainCreated?.(session)
-      duck.steer(forgeScheduleUserMessage(chainId, outcome.slugs))
-      return {
-        kind: 'success',
-        text: chainCreatedReceipt(chainId, outcome.slugs),
-      }
+      return await runAskCreation(deps, duck, session, agent)
     }
-    if (session === undefined || typeof session.append !== 'function') {
+    if (session === undefined) {
       return {
         kind: 'error',
         text: '编排未创建：指令调用缺少会话身份，无法写入编排事件',
       }
     }
-    if (typeof duck?.steer !== 'function') {
-      return {
-        kind: 'error',
-        text: '编排未创建：agent.steer 面缺席，接力消息无法排入会话',
-      }
-    }
-    const slugs = slugsOf(input)
-    if (slugs === null) {
-      // 写前校验（bug B2——`，` 等 trim 非空、split 后为空的输入曾写出 slugs: [] 空链）：
-      // 回执报错、零事件、零副作用
-      return { kind: 'error', text: EMPTY_SLUGS_REJECTION_TEXT }
-    }
-    const chainId = crypto.randomUUID()
-    // 残态闭合补写 + created：与紧邻的 stateOf 读取同一同步段（§9③）
-    closeResidualChainBeforeCreation(deps, session)
-    // 写 created 事件（appendForgeScheduleEvent 单点——子会话跳过/抛错 warn 留痕 fail-soft）
-    appendForgeScheduleEvent(
-      session,
-      { action: 'created', chainId, slugs },
-      deps.diag,
-    )
-    // 建链时捕获会话引用（§5 读缝备选——retro-done 判定钩子的会话锚）
-    deps.onChainCreated?.(session)
-    // 回执即时返回 + steer 排接力消息（排队不阻断——/forge-spec 先刻同型）。
-    // Root cause: steer 曾被摘下接收者裸调，类方法内 this 为 undefined 即抛（run-dag-tasks
-    // commitDispatchLine 同成因先例）——调用面恒以 agent 为其绑定 this。
-    duck.steer(forgeScheduleUserMessage(chainId, slugs))
-    return { kind: 'success', text: chainCreatedReceipt(chainId, slugs) }
+    return runSlugCreation(deps, duck, session, input)
   }
 }
 

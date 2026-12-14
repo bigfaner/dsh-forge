@@ -9,6 +9,7 @@ import type {
   ForgeCommandResult,
   ForgeDiagEmitFace,
 } from './faces.js'
+import type { AgentCancelCause, CancelOptions } from '@deepseek-ai/dsh-agent'
 import { emitForgeDiag } from '../faces.js'
 import type { LoopDriver } from '../loop/driver-face.js'
 
@@ -21,6 +22,12 @@ export interface StopDagTasksDeps {
   readonly diag?: ForgeDiagEmitFace
 }
 
+interface StopAgentDuck {
+  readonly session?: { readonly id?: string }
+  readonly status?: string
+  readonly cancel?: (cause: AgentCancelCause, options?: CancelOptions) => void
+}
+
 /** handler（ForgeCommandDefinition.handler 形状——UI command plane 直执行，零模型消息） */
 export function createStopDagTasksHandler(
   deps: StopDagTasksDeps,
@@ -29,13 +36,7 @@ export function createStopDagTasksHandler(
     agent,
   }: ForgeCommandInvocation): Promise<ForgeCommandResult> => {
     // agent 结构化鸭子读（官方 Agent 子面：session.id / status / cancel——零上游 import）
-    const duck = agent as
-      | {
-          readonly session?: { readonly id?: string }
-          readonly status?: string
-          readonly cancel?: (input: unknown, options?: unknown) => void
-        }
-      | undefined
+    const duck = agent as StopAgentDuck | undefined
     const sessionId = duck?.session?.id ?? ''
     // 停止即打断（bug a098e20c——回执被在途 owner 模型轮压住）：owner 会话模型轮在途时
     // 先以官方 Agent.cancel 打断（keepInbox: true——queued/steering 输入保留），在途轮让渡

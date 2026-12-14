@@ -20,6 +20,7 @@ import { consoleDiagFallback, type DiagLevel } from '@dsh-forge/lib-diag'
 import type { Peer } from '@deepseek-ai/dsh-client-connection'
 import type { UserQuestionService } from '@deepseek-ai/dsh-user-questions'
 import type { CommandRuntime } from '@deepseek-ai/dsh-commands'
+import type { Agent } from '@deepseek-ai/dsh-agent'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import type {
   ForgeSettings,
@@ -79,7 +80,10 @@ import {
   queryForgeSpecAnchor,
   queryForgeSpecList,
 } from '@dsh-forge/lib-api/plugin-events'
-import { registerProgressEventVocabulary } from './progress/index.js'
+import {
+  registerProgressEventVocabulary,
+  type HandoffSessionFace,
+} from './progress/index.js'
 import {
   registerForgeScheduleProjection,
   type ForgeScheduleProjectionHandle,
@@ -716,7 +720,7 @@ export function registerRunDagTasksCommand(
         },
         enterAgent: async (
           ownerSessionId: string,
-        ): Promise<ProjectionSession | undefined> => {
+        ): Promise<Agent | undefined> => {
           // sessionController 官方类型化现查（ctx.get——dsh-api-session-controller 声明）
           const controller = ctx.get?.('sessionController')
           if (
@@ -735,7 +739,7 @@ export function registerRunDagTasksCommand(
           const result = await controller.resolveAgent(
             SessionId(ownerSessionId),
           )
-          return (result as { agent?: ProjectionSession } | null)?.agent
+          return (result as { agent?: Agent } | null)?.agent
         },
         ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
       }),
@@ -828,7 +832,8 @@ function registerForgeScheduleCommand(
         ...(onChainCreated !== undefined ? { onChainCreated } : {}),
         // stop 分支读缝（forge-schedule-command/4——投影句柄 + owner 会话锚现查不缓存）
         chainOf: () => forgeScheduleProjectionHandleOf(),
-        sessionAnchorOf: () => chainOwnerSessionOf(),
+        sessionAnchorOf: () =>
+          chainOwnerSessionOf() as HandoffSessionFace | undefined,
         // 建链拒绝门活循环读缝（forge-schedule-command/7——byOwner 现查不缓存，
         // ownerSingleActiveRejection 同源读数；活循环含挂起中）
         activeLoopOf: (ownerSessionId: string) =>
