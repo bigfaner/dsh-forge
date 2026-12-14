@@ -10,6 +10,8 @@
 //   · 卷宗/规格正本在盘才列（spec.dir 缺席或不在盘 = 不列）。
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, sep } from 'node:path'
+import { z } from 'zod'
+import { decodeJson } from '../domain/tasks/json-decode.js'
 
 /** 事故子文件夹的判据文件（三者任一在场） */
 const INCIDENT_MARKERS: readonly string[] = [
@@ -77,7 +79,19 @@ export interface RetroMaterials {
   readonly loopStartMs?: number
 }
 
-/** 事件流逐行统计（残缺行跳过——追加写半行属运营残渣）；同时取首行 ts 作循环起点 */
+const DISPATCH_LOG_ROW_SCHEMA = z.looseObject({
+  ts: z.number().optional(),
+  slug: z.string().optional(),
+  type: z.string().optional(),
+  payload: z
+    .looseObject({
+      taskKey: z.string().optional(),
+      outcome: z.string().optional(),
+    })
+    .optional(),
+})
+
+/** 事件流逐行统计（残缺/劣形行跳过——追加写半行属运营残渣）；同时取首行 ts 作循环起点 */
 function dispatchStatsOf(
   runtimeDir: string,
   slug: string,
@@ -98,32 +112,25 @@ function dispatchStatsOf(
   }
   for (const line of text.split('\n')) {
     if (line === '') continue
-    let row: {
-      ts?: unknown
-      slug?: unknown
-      type?: unknown
-      payload?: { taskKey?: unknown; outcome?: unknown }
-    }
-    try {
-      row = JSON.parse(line) as typeof row
-    } catch {
-      continue
-    }
+    const row = decodeJson(
+      line,
+      DISPATCH_LOG_ROW_SCHEMA,
+      undefined,
+      'dispatch.jsonl',
+    )
+    if (row === undefined) continue
     if (
-      typeof row.ts === 'number' &&
+      row.ts !== undefined &&
       (loopStartMs === undefined || row.ts < loopStartMs)
     )
       loopStartMs = row.ts
-    if (row.slug !== slug || typeof row.payload?.taskKey !== 'string') continue
+    if (row.slug !== slug || row.payload?.taskKey === undefined) continue
     const localId = row.payload.taskKey.slice(
       row.payload.taskKey.indexOf('/') + 1,
     )
     const stat = stats.get(localId) ?? { triageRounds: 0 }
     if (row.type === 'triage-decided') stat.triageRounds += 1
-    if (
-      row.type === 'task-worker-done' &&
-      typeof row.payload.outcome === 'string'
-    )
+    if (row.type === 'task-worker-done' && row.payload.outcome !== undefined)
       stat.lastOutcome = row.payload.outcome
     stats.set(localId, stat)
   }

@@ -16,7 +16,14 @@
 // 无就绪任务 → { task: null } Z1 出口信号（纯读零写入，不发射事件）。
 import type Database from '@dsh-forge/lib-db'
 import type { TaskStatus } from '@dsh-forge/lib-api/labels'
+import { z } from 'zod'
 import { withTransaction } from '@dsh-forge/lib-db'
+import {
+  decodeJson,
+  STRING_ARRAY_SCHEMA,
+  STRING_RECORD_SCHEMA,
+  type JsonDecodeDiag,
+} from './json-decode.js'
 import {
   DependenciesUnmetError,
   InvalidTransitionError,
@@ -299,13 +306,29 @@ export async function claimTask(
     title: target.title,
     ...(target.brief !== null ? { brief: target.brief } : {}),
     ...(target.ac_json !== null
-      ? { acceptanceCriteria: JSON.parse(target.ac_json) as readonly string[] }
+      ? {
+          acceptanceCriteria:
+            decodeJson(
+              target.ac_json,
+              STRING_ARRAY_SCHEMA,
+              deps.onDiag,
+              'ac_json',
+            ) ?? [],
+        }
       : {}),
     ...(target.scope_json !== null
-      ? { scope: safeParseScope(target.scope_json) }
+      ? { scope: safeParseScope(target.scope_json, deps.onDiag) }
       : {}),
     ...(target.context_json !== null
-      ? { context: JSON.parse(target.context_json) as Record<string, string> }
+      ? {
+          context:
+            decodeJson(
+              target.context_json,
+              STRING_RECORD_SCHEMA,
+              deps.onDiag,
+              'context_json',
+            ) ?? {},
+        }
       : {}),
     taskType: target.task_type,
     priority: (target.priority as TaskPriority | null) ?? undefined,
@@ -445,6 +468,7 @@ export async function claimTask(
     //    （同缝拦截判据第二支——task-loop-expert-carried-tasks Goal #2）
     const snapshot = toTaskSnapshot(
       reclaimed ? current : resolveTaskById(db, input.projectKey, target.id),
+      deps.onDiag,
     )
     const fixChainEdge = hasFixChainEdge(db, target.id)
     return {
@@ -506,15 +530,11 @@ export async function releaseClaimedTask(
   return released
 }
 
+const TASK_SCOPE_MAP_SCHEMA = z.record(z.string(), z.array(z.string()))
+
 function safeParseScope(
   raw: string,
+  onDiag?: JsonDecodeDiag,
 ): Record<string, readonly string[]> | undefined {
-  try {
-    const parsed = JSON.parse(raw) as unknown
-    if (typeof parsed === 'object' && parsed !== null)
-      return parsed as Record<string, readonly string[]>
-  } catch {
-    // 畸形 scope_json → 键缺席
-  }
-  return undefined
+  return decodeJson(raw, TASK_SCOPE_MAP_SCHEMA, onDiag, 'scope_json')
 }

@@ -6,6 +6,14 @@
 // 容器语义 slug 化退役面：hydrateTaskContainer 双轨水化退役（无容器主表——容器摘要 =
 // slug 本身）；resolvePhaseGuardFeature 随相位域一并退役（新线零 features 表）。
 import type Database from '@dsh-forge/lib-db'
+import { z } from 'zod'
+import {
+  decodeJson,
+  STRING_ARRAY_SCHEMA,
+  STRING_JSON_RECORD_SCHEMA,
+  STRING_RECORD_SCHEMA,
+  type JsonDecodeDiag,
+} from './json-decode.js'
 import { taskFilesUnion } from './files.js'
 import { TaskNotFoundError } from './errors.js'
 import {
@@ -90,7 +98,29 @@ export function taskTypeLabelOf(row: {
  * agent tool 输出面 lossless JSON：显式 undefined 属性值拒绝整个工具结果，缺省可选字段
  * 必须「键缺席」）。
  */
-export function toTaskSnapshot(row: TaskStorageRow): TaskSnapshot {
+export function toTaskSnapshot(
+  row: TaskStorageRow,
+  onDiag?: JsonDecodeDiag,
+): TaskSnapshot {
+  const scope =
+    row.scope_json !== null ? parseScopeJson(row.scope_json, onDiag) : undefined
+  const context =
+    row.context_json !== null
+      ? decodeJson(
+          row.context_json,
+          STRING_RECORD_SCHEMA,
+          onDiag,
+          'context_json',
+        )
+      : undefined
+  const acceptanceCriteria =
+    row.ac_json !== null
+      ? decodeJson(row.ac_json, STRING_ARRAY_SCHEMA, onDiag, 'ac_json')
+      : undefined
+  const tiers =
+    row.tiers !== null
+      ? decodeJson(row.tiers, STRING_ARRAY_SCHEMA, onDiag, 'tiers')
+      : undefined
   return {
     taskId: row.id,
     slug: row.slug,
@@ -103,17 +133,11 @@ export function toTaskSnapshot(row: TaskStorageRow): TaskSnapshot {
     ...(row.priority !== null
       ? { priority: row.priority as TaskSnapshot['priority'] }
       : {}),
-    ...(row.scope_json !== null
-      ? { scope: parseScopeJson(row.scope_json) }
-      : {}),
-    ...(row.context_json !== null
-      ? { context: JSON.parse(row.context_json) as Record<string, string> }
-      : {}),
-    ...(row.ac_json !== null
-      ? { acceptanceCriteria: JSON.parse(row.ac_json) as string[] }
-      : {}),
+    ...(scope !== undefined ? { scope } : {}),
+    ...(context !== undefined ? { context } : {}),
+    ...(acceptanceCriteria !== undefined ? { acceptanceCriteria } : {}),
     ...(row.fix_of_task_id !== null ? { fixOfTaskId: row.fix_of_task_id } : {}),
-    ...(row.tiers !== null ? { tiers: parseTiersJson(row.tiers) } : {}),
+    ...(tiers !== undefined ? { tiers } : {}),
     breaking: false, // v2 列退役——三列删除后读取面恒 false（spec 取值表）
     complexity: row.complexity as TaskSnapshot['complexity'],
     createdAt: row.created_at,
@@ -121,57 +145,61 @@ export function toTaskSnapshot(row: TaskStorageRow): TaskSnapshot {
   }
 }
 
-/** scope_json 解码（畸形负载 → 键缺席——降级不炸读面，decodeRecordFiles 同口径） */
-function parseScopeJson(raw: string): TaskSnapshot['scope'] | undefined {
-  try {
-    const parsed = JSON.parse(raw) as unknown
-    if (typeof parsed === 'object' && parsed !== null)
-      return parsed as TaskSnapshot['scope']
-  } catch {
-    // 畸形 scope_json 不拖垮读面
-  }
-  return undefined
+/** scope_json 解码（畸形/劣形负载 → 键缺席——降级不炸读面） */
+const TASK_SCOPE_SCHEMA = z.object({
+  created: z.array(z.string()).optional(),
+  modified: z.array(z.string()).optional(),
+  removed: z.array(z.string()).optional(),
+})
+
+function parseScopeJson(
+  raw: string,
+  onDiag?: JsonDecodeDiag,
+): TaskSnapshot['scope'] | undefined {
+  return decodeJson(raw, TASK_SCOPE_SCHEMA, onDiag, 'scope_json')
 }
 
-/** tiers 解码（JSON 字符串数组；畸形/非数组 → 键缺席——降级不炸读面） */
-function parseTiersJson(raw: string): readonly string[] | undefined {
-  try {
-    const parsed = JSON.parse(raw) as unknown
-    if (Array.isArray(parsed) && parsed.every((v) => typeof v === 'string'))
-      return parsed as string[]
-  } catch {
-    // 畸形 tiers 不拖垮读面
-  }
-  return undefined
-}
+/** evidence_json runtimeEvidence.tiers 声明形（fields.runtimeEvidence.tiers——缺省组归空）。 */
+const EVIDENCE_TIERS_SCHEMA = z.object({
+  fields: z
+    .object({
+      runtimeEvidence: z
+        .object({
+          tiers: z
+            .object({
+              integration: z.array(z.string()).optional(),
+              unit: z.array(z.string()).optional(),
+            })
+            .optional(),
+        })
+        .optional(),
+    })
+    .optional(),
+})
 
 /**
  * evidence_json → 运行期取证的 evidence.tiers 声明投影（fields.runtimeEvidence.tiers——
  * 缺省组归空；结算未申报 runtimeEvidence / 畸形负载 = 键缺席，读面单点不炸）。
  */
-function evidenceTiersDeclarationOf(raw: string | null):
+function evidenceTiersDeclarationOf(
+  raw: string | null,
+  onDiag?: JsonDecodeDiag,
+):
   | {
       readonly integration: readonly string[]
       readonly unit: readonly string[]
     }
   | undefined {
-  if (raw === null) return undefined
-  try {
-    const parsed = JSON.parse(raw) as {
-      fields?: {
-        runtimeEvidence?: { tiers?: { integration?: unknown; unit?: unknown } }
-      }
-    }
-    const tiers = parsed.fields?.runtimeEvidence?.tiers
-    if (tiers === undefined || typeof tiers !== 'object') return undefined
-    const arr = (v: unknown): readonly string[] =>
-      Array.isArray(v)
-        ? v.filter((x): x is string => typeof x === 'string')
-        : []
-    return { integration: arr(tiers.integration), unit: arr(tiers.unit) }
-  } catch {
-    return undefined
-  }
+  const parsed = decodeJson(
+    raw ?? '',
+    EVIDENCE_TIERS_SCHEMA,
+    onDiag,
+    'evidence_json',
+  )
+  if (parsed === undefined) return undefined
+  const tiers = parsed.fields?.runtimeEvidence?.tiers
+  if (tiers === undefined) return undefined
+  return { integration: tiers.integration ?? [], unit: tiers.unit ?? [] }
 }
 
 /** 容器摘要（slug 化终态——无容器主表，容器 = slug 本身；zero 水化查询）。 */
@@ -185,7 +213,14 @@ export function taskContainerSummary(row: TaskStorageRow): { slug: string } {
  */
 export function toTaskRecordEntry(row: TaskRecordStorageRow): TaskRecordEntry {
   const payload =
-    row.payload_json !== null ? safeJsonObject(row.payload_json) : undefined
+    row.payload_json !== null
+      ? decodeJson(
+          row.payload_json,
+          STRING_JSON_RECORD_SCHEMA,
+          undefined,
+          'payload_json',
+        )
+      : undefined
   return {
     verb: row.verb,
     ...(row.from_status !== null ? { fromStatus: row.from_status } : {}),
@@ -200,58 +235,36 @@ export function toTaskRecordEntry(row: TaskRecordStorageRow): TaskRecordEntry {
   }
 }
 
-function safeJsonParse(raw: string): unknown {
-  try {
-    return JSON.parse(raw) as unknown
-  } catch {
-    return undefined
-  }
-}
-
-/** payload_json → 对象形解码（畸形/非对象负载 = undefined——键缺席，lossless 口径同上）；
- *  JSON.parse 产物按构造即 JSON 值域（TaskRecordJsonValue 封闭——cast 为诚实断言非越界） */
-function safeJsonObject(
-  raw: string,
-): Record<string, import('./types.js').TaskRecordJsonValue> | undefined {
-  const parsed = safeJsonParse(raw)
-  return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
-    ? (parsed as Record<string, import('./types.js').TaskRecordJsonValue>)
-    : undefined
-}
+/** files 两形制 schema（历史行旧扁平 string[] / 新行 {created, modified}）。 */
+const RECORD_FILES_SCHEMA = z.union([
+  z.array(z.string()),
+  z.object({
+    created: z.array(z.string()).optional(),
+    modified: z.array(z.string()).optional(),
+  }),
+])
 
 /**
  * files 两形制归一解码（历史行旧扁平 string[] / 新行 {created, modified}）：
  * 对象形 → filesCreated/filesModified + files = 平铺并集（taskFilesUnion 单源）；数组形 → files。
- * 畸形负载 → {}（键全缺席——降级不炸读面）。
+ * 畸形/劣形负载 → {}（键全缺席——降级不炸读面）。
  */
 export function decodeRecordFiles(raw: string): {
   files?: string[]
   filesCreated?: string[]
   filesModified?: string[]
 } {
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(raw) as unknown
-  } catch {
-    return {}
+  const parsed = decodeJson(raw, RECORD_FILES_SCHEMA, undefined, 'payload_json')
+  if (parsed === undefined) return {}
+  if (Array.isArray(parsed)) return { files: parsed }
+  const created = parsed.created
+  const modified = parsed.modified
+  if (created === undefined && modified === undefined) return {}
+  return {
+    files: taskFilesUnion({ created, modified }),
+    ...(created !== undefined ? { filesCreated: created } : {}),
+    ...(modified !== undefined ? { filesModified: modified } : {}),
   }
-  if (Array.isArray(parsed) && parsed.every((f) => typeof f === 'string')) {
-    return { files: parsed as string[] }
-  }
-  if (typeof parsed === 'object' && parsed !== null) {
-    const p = parsed as { created?: unknown; modified?: unknown }
-    const isStrArr = (v: unknown): v is string[] =>
-      Array.isArray(v) && v.every((f) => typeof f === 'string')
-    const created = isStrArr(p.created) ? p.created : undefined
-    const modified = isStrArr(p.modified) ? p.modified : undefined
-    if (created === undefined && modified === undefined) return {}
-    return {
-      files: taskFilesUnion({ created, modified }),
-      ...(created !== undefined ? { filesCreated: created } : {}),
-      ...(modified !== undefined ? { filesModified: modified } : {}),
-    }
-  }
-  return {}
 }
 
 /** 身份解析（TaskRef → 行）：project_key + slug + local_id 三键查捞，未命中 ERR_TASK_NOT_FOUND */
@@ -355,7 +368,7 @@ export async function queryTask(
   const db = deps.db
   const row = resolveTaskRef(db, input.projectKey, input.taskRef)
   const result: QueryTaskResult = {
-    task: toTaskSnapshot(row),
+    task: toTaskSnapshot(row, deps.onDiag),
     container: taskContainerSummary(row),
   }
   const include = input.include ?? {}
@@ -410,8 +423,11 @@ export async function queryTask(
             })
     // 不可对齐结算项原文（spec §2.2「AC 对账」节读面——与投影同一 ac-match 对齐函数单源；
     // 无定义判据 = 无对齐目标，键缺席）
-    const definition = parseAcCriteriaJson(row.ac_json)
-    const settledItems = parseAcResults(latest.ac_results_json ?? '[]')
+    const definition = parseAcCriteriaJson(row.ac_json, deps.onDiag)
+    const settledItems = parseAcResults(
+      latest.ac_results_json ?? '[]',
+      deps.onDiag,
+    )
     const unmatchedSettled =
       definition.length === 0
         ? []
@@ -424,8 +440,14 @@ export async function queryTask(
             )
             .map((item) => item.criterion)
     // 档位回显（delivery-tiers-unification——卡的档位与 evidence.tiers 声明；键缺席 lossless）
-    const cardTiers = row.tiers !== null ? parseTiersJson(row.tiers) : undefined
-    const evidenceTiers = evidenceTiersDeclarationOf(latest.evidence_json)
+    const cardTiers =
+      row.tiers !== null
+        ? decodeJson(row.tiers, STRING_ARRAY_SCHEMA, deps.onDiag, 'tiers')
+        : undefined
+    const evidenceTiers = evidenceTiersDeclarationOf(
+      latest.evidence_json,
+      deps.onDiag,
+    )
     result.latestSettlement = {
       seq: latest.seq,
       result: latest.result,

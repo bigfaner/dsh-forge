@@ -5,6 +5,11 @@
 // （submit 记录 payload files 级联 → commit git 查找 → 双缺省 []）/ allowedTransitions /
 // refs（声明锚点提取——docs 域退役后注册面空，命中恒置灰）。
 import type Database from '@dsh-forge/lib-db'
+import {
+  decodeJson,
+  STRING_JSON_RECORD_SCHEMA,
+  type JsonValue,
+} from './json-decode.js'
 import { taskFilesUnion } from './files.js'
 import { listCommitFiles, type GitExecFile } from './git-lookup.js'
 import { hydrateTaskCards } from './list.js'
@@ -48,17 +53,15 @@ export function extractDocAnchors(row: {
   const texts: string[] = []
   if (row.brief !== null) texts.push(row.brief)
   if (row.context_json !== null) {
-    let context: unknown
-    try {
-      context = JSON.parse(row.context_json) as unknown
-    } catch {
-      context = undefined
-    }
-    if (context !== null && typeof context === 'object') {
-      for (const key of Object.keys(
-        context as Record<string, unknown>,
-      ).sort()) {
-        const value = (context as Record<string, unknown>)[key]
+    const context = decodeJson(
+      row.context_json,
+      STRING_JSON_RECORD_SCHEMA,
+      undefined,
+      'context_json',
+    )
+    if (context !== undefined) {
+      for (const key of Object.keys(context).sort()) {
+        const value = context[key]!
         if (typeof value === 'string') texts.push(value)
       }
     }
@@ -109,26 +112,25 @@ async function resolveActualFiles(
     .all(taskId)
   for (const s of submits) {
     if (s.payload_json !== null) {
-      let payload: unknown
-      try {
-        payload = JSON.parse(s.payload_json) as unknown
-      } catch {
-        payload = undefined
-      }
-      if (typeof payload === 'object' && payload !== null) {
-        const p = payload as {
-          files?: unknown
-          filesCreated?: unknown
-          filesModified?: unknown
-        }
-        const isStrArr = (v: unknown): v is string[] =>
+      const payload = decodeJson(
+        s.payload_json,
+        STRING_JSON_RECORD_SCHEMA,
+        undefined,
+        'payload_json',
+      )
+      if (payload !== undefined) {
+        const isStrArr = (v: JsonValue | undefined): v is string[] =>
           Array.isArray(v) && v.every((f) => typeof f === 'string')
-        const flat = isStrArr(p.files) ? p.files : undefined
+        const flat = isStrArr(payload.files) ? payload.files : undefined
         if (flat !== undefined) return flat
-        if (isStrArr(p.filesCreated) || isStrArr(p.filesModified)) {
+        if (isStrArr(payload.filesCreated) || isStrArr(payload.filesModified)) {
           return taskFilesUnion({
-            created: isStrArr(p.filesCreated) ? p.filesCreated : undefined,
-            modified: isStrArr(p.filesModified) ? p.filesModified : undefined,
+            created: isStrArr(payload.filesCreated)
+              ? payload.filesCreated
+              : undefined,
+            modified: isStrArr(payload.filesModified)
+              ? payload.filesModified
+              : undefined,
           })
         }
       }

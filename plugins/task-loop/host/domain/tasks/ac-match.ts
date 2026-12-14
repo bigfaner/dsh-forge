@@ -8,6 +8,11 @@
 // 聚合 OR 语义不变（任一任务最新结算行 met 即 met，fix 补结算 met=false 不覆写其它
 // 任务已达成的 met）；未达成判据并入 unmatched 出参。零跨域 id——判据文本是唯一对齐键。
 import type { TaskAcResult, TaskRef } from './types.js'
+import {
+  decodeJson,
+  STRING_ARRAY_SCHEMA,
+  type JsonDecodeDiag,
+} from './json-decode.js'
 
 /**
  * 判据归一化（两步确定性纯函数）：① trim 去首尾空白；② 全半角折叠——
@@ -142,16 +147,12 @@ function isPrefixHit(item: string, criterion: string): boolean {
  * task_tasks.ac_json 解码（JSON 字符串数组形；畸形/非数组/null → 空判据集——
  * 降级不炸读面）。任务域对齐投影与聚合共用同一解码单点。
  */
-export function parseAcCriteriaJson(raw: string | null): readonly string[] {
+export function parseAcCriteriaJson(
+  raw: string | null,
+  onDiag?: JsonDecodeDiag,
+): readonly string[] {
   if (raw === null) return []
-  try {
-    const parsed: unknown = JSON.parse(raw)
-    return Array.isArray(parsed) && parsed.every((v) => typeof v === 'string')
-      ? (parsed as string[])
-      : []
-  } catch {
-    return []
-  }
+  return decodeJson(raw, STRING_ARRAY_SCHEMA, onDiag, 'ac_json') ?? []
 }
 
 /**

@@ -5,6 +5,7 @@
 import { execFile, spawn } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
+import { z } from 'zod'
 import type { AddTaskInput } from '../domain/tasks/add.js'
 import type { TasksService } from '../domain/tasks/service.js'
 import type { ContainerRef, TaskPriority } from '../domain/tasks/types.js'
@@ -147,22 +148,22 @@ export async function baselineForHead(
  * ——fail-soft 缺席语义，调用方回落全量跑批）。error 形态永不落盘（637fcb9e：不可得 ≠ 全绿），
  * 故命中结果恒无 error 字段。
  */
+const E2E_BASELINE_CACHE_SCHEMA = z.object({
+  head: z.string(),
+  redCases: z.array(z.string()),
+})
+
 export function loadPersistedBaseline(
   path: string,
   head: string,
   onDiag?: ForgeDiagEmitFace,
 ): E2eBaselineCache | undefined {
   try {
-    const parsed = JSON.parse(readFileSync(path, 'utf8')) as {
-      head?: unknown
-      redCases?: unknown
-    }
-    if (parsed.head !== head || !Array.isArray(parsed.redCases))
-      return undefined
-    const redCases = parsed.redCases.filter(
-      (s): s is string => typeof s === 'string',
+    const parsed = E2E_BASELINE_CACHE_SCHEMA.safeParse(
+      JSON.parse(readFileSync(path, 'utf8')),
     )
-    return { commit: head, redCases }
+    if (!parsed.success || parsed.data.head !== head) return undefined
+    return { commit: head, redCases: parsed.data.redCases }
   } catch (cause) {
     // 豁免补点（diag-milestone-coverage）：文件缺席/损坏/形状漂移 = fail-soft 缺席语义
     // （调用方回落全量跑批，行为零影响）——debug 级留痕不静默（级别门默认关，诊断时开）；

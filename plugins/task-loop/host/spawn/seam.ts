@@ -17,6 +17,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, resolve, sep } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { normalizeFsPath } from '@dsh-forge/lib-path'
+import { z } from 'zod'
 import type { SpawnWorker, SpawnWorkerHandle } from '../dispatch-core/index.js'
 import { noopWorkerTreeGuard } from './job-tree.js'
 import type { WorkerTreeGuard } from './job-tree.js'
@@ -100,6 +101,39 @@ export interface ReplayPlan {
   readonly entries: readonly PlanEntry[]
 }
 
+const PLAN_ACTION_SCHEMA = z.union([
+  z.looseObject({
+    kind: z.literal('tool'),
+    name: z.string(),
+    args: z.record(z.string(), z.json()),
+  }),
+  z.looseObject({
+    kind: z.literal('fs-write'),
+    relPath: z.string(),
+    content: z.string(),
+  }),
+  z.looseObject({
+    kind: z.literal('git-commit'),
+    message: z.string(),
+    paths: z.array(z.string()),
+  }),
+])
+
+const PLAN_ENTRY_SCHEMA = z.looseObject({
+  taskKey: z.string(),
+  occurrence: z.number(),
+  behavior: z.enum(['abort', 'script']),
+  message: z.string().optional(),
+  actions: z.array(PLAN_ACTION_SCHEMA).optional(),
+  output: z.string().optional(),
+})
+
+const REPLAY_PLAN_SCHEMA = z.looseObject({
+  version: z.literal(1),
+  workspaceDir: z.string(),
+  entries: z.array(PLAN_ENTRY_SCHEMA),
+})
+
 /** 计划载入（缺席 = undefined；在场但不可读/形状违例 = fail-loud——回放源不可带伤） */
 export function loadReplayPlanFromEnv(
   env: { readonly DSH_FORGE_REPLAY_PLAN?: string } = process.env,
@@ -110,26 +144,16 @@ export function loadReplayPlanFromEnv(
     throw new Error(
       `[replay-plan] DSH_FORGE_REPLAY_PLAN 指向的计划文件不存在：${path}`,
     )
-  const parsed = JSON.parse(readFileSync(path, 'utf8')) as ReplayPlan
-  if (
-    parsed.version !== 1 ||
-    typeof parsed.workspaceDir !== 'string' ||
-    !Array.isArray(parsed.entries)
-  ) {
+  const planParse = REPLAY_PLAN_SCHEMA.safeParse(
+    JSON.parse(readFileSync(path, 'utf8')),
+  )
+  if (!planParse.success) {
     throw new Error(
       `[replay-plan] 计划形状违例：{version:1, workspaceDir, entries[]} 必填（${path}）`,
     )
   }
+  const parsed = planParse.data
   for (const e of parsed.entries) {
-    if (
-      typeof e.taskKey !== 'string' ||
-      typeof e.occurrence !== 'number' ||
-      (e.behavior !== 'abort' && e.behavior !== 'script')
-    ) {
-      throw new Error(
-        `[replay-plan] 条目形状违例：taskKey/occurrence/behavior 必填且 behavior ∈ abort|script（${JSON.stringify(e).slice(0, 80)}）`,
-      )
-    }
     if (
       e.behavior === 'script' &&
       (!Array.isArray(e.actions) || e.actions.length === 0) &&

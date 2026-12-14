@@ -47,10 +47,11 @@ import {
   type LastSettlementView,
   type SettleReportRecoveryDeps,
 } from '../dispatch-core/settle.js'
+import { createSettlementRepo } from '../db/repositories/settlement-repo.js'
 import {
-  createSettlementRepo,
-  type SettlementEvidence,
-} from '../db/repositories/settlement-repo.js'
+  decodeJson,
+  SETTLEMENT_EVIDENCE_SCHEMA,
+} from '../domain/tasks/json-decode.js'
 import {
   createUnionToolNamesProbe,
   type AgentPresetsFace,
@@ -474,15 +475,15 @@ export function assembleTaskLoopToolFamily(
       const rows = createSettlementRepo(services.db.db).listByTask(taskId)
       const last = rows[rows.length - 1]
       if (last === undefined) return undefined
-      let evidence: SettlementEvidence | undefined
-      try {
-        const parsed = JSON.parse(
-          last.evidence_json ?? '',
-        ) as SettlementEvidence | null
-        if (parsed !== null && typeof parsed === 'object') evidence = parsed
-      } catch {
-        // evidence_json 缺席/畸形 = 载荷面降级（终态判定不受影响）
-      }
+      // evidence_json 畸形/劣形 = 整行载荷面降级（fail-soft 不炸读面，终态判定不受影响）
+      const evidence = decodeJson(
+        last.evidence_json ?? '',
+        SETTLEMENT_EVIDENCE_SCHEMA,
+        diagEmit === undefined
+          ? undefined
+          : (payload) => emitForgeDiag(diagEmit, payload),
+        'evidence_json',
+      )
       // evidence 不可解析 = 整行载荷面降级（LastSettlementView.evidence 必形——返回缺席）
       if (evidence === undefined) return undefined
       return {

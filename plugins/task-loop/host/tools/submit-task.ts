@@ -34,6 +34,7 @@ import { withFailureVariantSpec } from '@dsh-forge/lib-api/tools/tool-failure-sp
 import { existsSync } from 'node:fs'
 import { isAbsolute, resolve } from 'node:path'
 import { resolveTaskRef } from '../domain/tasks/query.js'
+import { decodeJson, STRING_ARRAY_SCHEMA } from '../domain/tasks/json-decode.js'
 import {
   submitTask,
   type SubmitTaskInput,
@@ -712,7 +713,14 @@ export function createSubmitTaskTool(deps: {
         localId,
       })
       const definition: readonly string[] =
-        row.ac_json !== null ? (JSON.parse(row.ac_json) as string[]) : []
+        row.ac_json !== null
+          ? (decodeJson(
+              row.ac_json,
+              STRING_ARRAY_SCHEMA,
+              deps.verbDeps.onDiag,
+              'ac_json',
+            ) ?? [])
+          : []
       const acShaped = acResultsOf(a, definition, TOOL)
       const acceptanceCriteria: TaskAcResult[] | undefined = acShaped?.map(
         (item, i) => ({

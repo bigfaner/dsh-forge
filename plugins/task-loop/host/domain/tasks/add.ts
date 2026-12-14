@@ -25,6 +25,12 @@ import {
   FIX_CHAIN_DEPTH_LIMIT,
 } from '@dsh-forge/lib-api/dto/forge'
 import { withTransaction } from '@dsh-forge/lib-db'
+import {
+  decodeJson,
+  JSON_VALUE_SCHEMA,
+  STRING_ARRAY_SCHEMA,
+  type JsonValue,
+} from './json-decode.js'
 import { acceptanceCriteriaIssue } from './ac-predicate.js'
 import {
   AcceptanceCriteriaRequiredError,
@@ -84,19 +90,21 @@ const TASK_KEY_COLUMNS = `id, slug, local_id, task_status, task_type, fix_of_tas
 export function canonicalContext(contextJson: string | null): string | null {
   if (contextJson === null) return null
   try {
-    return JSON.stringify(sortKeys(JSON.parse(contextJson) as unknown))
+    const parsed = JSON_VALUE_SCHEMA.safeParse(JSON.parse(contextJson))
+    if (!parsed.success) return contextJson
+    return JSON.stringify(sortKeys(parsed.data))
   } catch {
     return contextJson
   }
 }
 
-function sortKeys(value: unknown): unknown {
+function sortKeys(value: JsonValue): JsonValue {
   if (Array.isArray(value)) return value.map(sortKeys)
   if (typeof value === 'object' && value !== null) {
     return Object.fromEntries(
-      Object.keys(value as Record<string, unknown>)
+      Object.keys(value)
         .sort()
-        .map((k) => [k, sortKeys((value as Record<string, unknown>)[k])]),
+        .map((k) => [k, sortKeys(value[k]!)]),
     )
   }
   return value
@@ -431,15 +439,13 @@ function backfillReuseAc(
     acceptanceCriteriaIssue(acceptanceCriteria) !== undefined
   )
     return false
-  // Root cause: 既有卡 ac_json 被裸 JSON.parse——存量损坏行以 SyntaxError 中止整个建卡事务。
-  // 解析失败 = 既有 AC 不合格，照常走补写（bug 7ed2f849）。
-  let existing: unknown
-  try {
-    existing =
-      hit.ac_json !== null ? (JSON.parse(hit.ac_json) as unknown) : undefined
-  } catch {
-    existing = undefined
-  }
+  // 解析失败/劣形 = 既有 AC 不合格，照常走补写（劣形丢弃——schema 校验收窄）。
+  const existing = decodeJson(
+    hit.ac_json ?? '',
+    STRING_ARRAY_SCHEMA,
+    undefined,
+    'ac_json',
+  )
   if (acceptanceCriteriaIssue(existing) === undefined) return false
   db.prepare(
     `UPDATE task_tasks SET ac_json = ?, updated_at = ? WHERE id = ?`,
@@ -954,14 +960,14 @@ function collectItemErrors(
         'tiers 必填非空——声明交付档位（六值），取值限于封闭词表',
       )
     } else {
-      const unknown = item.tiers.filter(
+      const unknownTiers = item.tiers.filter(
         (f) => !(DELIVERY_TIERS as readonly string[]).includes(f),
       )
-      if (unknown.length > 0) {
+      if (unknownTiers.length > 0) {
         fail(
           'tiers',
           'ERR_TIERS_INVALID',
-          `tiers 词表外取值：${unknown.join(', ')}`,
+          `tiers 词表外取值：${unknownTiers.join(', ')}`,
           TIERS_VOCAB_HINT,
         )
       }

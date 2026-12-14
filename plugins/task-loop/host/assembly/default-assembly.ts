@@ -10,6 +10,7 @@
 import { mkdirSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
+import { z } from 'zod'
 import {
   FORGE_BASE_DIR_ENTRIES,
   FORGE_DIR_SOURCE_KEYS,
@@ -36,6 +37,7 @@ import {
   type CheckpointsService,
 } from '../domain/checkpoints/service.js'
 import { listDistinctProjectKeys } from '../domain/tasks/query.js'
+import { decodeJson } from '../domain/tasks/json-decode.js'
 import { renderWorkerContext } from '../domain/tasks/worker-context.js'
 import { taskLogsDirOf } from '../domain/tasks/task-logs-dir.js'
 import {
@@ -757,6 +759,9 @@ function leftoverSuspendedKeysOf(
     .map((row) => row.task_key)
 }
 
+/** blocked 结算 evidence 窄读形（reason 可选——blockedSettlementOf 单键投影）。 */
+const BLOCKED_REASON_SCHEMA = z.object({ reason: z.string().optional() })
+
 /** 最新 blocked 结算窄读（reason = evidence_json.reason；commitHash = commit_hash） */
 function blockedSettlementOf(
   db: DomainDb,
@@ -775,13 +780,14 @@ function blockedSettlementOf(
   if (row === undefined) return {}
   let reason: string | undefined
   if (row.evidence_json !== null) {
-    try {
-      const evidence = JSON.parse(row.evidence_json) as { reason?: unknown }
-      if (typeof evidence.reason === 'string' && evidence.reason !== '')
-        reason = evidence.reason
-    } catch {
-      // 畸形 evidence_json = 该键缺席（降级不炸读面）
-    }
+    const evidence = decodeJson(
+      row.evidence_json,
+      BLOCKED_REASON_SCHEMA,
+      undefined,
+      'evidence_json',
+    )
+    if (evidence?.reason !== undefined && evidence.reason !== '')
+      reason = evidence.reason
   }
   const commitHash =
     row.commit_hash !== null && row.commit_hash !== ''

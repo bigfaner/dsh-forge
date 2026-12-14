@@ -6,6 +6,8 @@
 // search = 服务端过滤（中英双语）；sort：active 活跃度权重序 / created 创建降序。
 import type Database from '@dsh-forge/lib-db'
 import type { SQLInputValue } from 'node:sqlite'
+import { z } from 'zod'
+import { decodeJson, JSON_VALUE_SCHEMA } from './json-decode.js'
 import {
   TASK_STATUSES,
   TASK_STATUS_LABELS,
@@ -27,6 +29,12 @@ import type {
 
 /** EQP 锚 ①：容器作用域任务扫描（project_key + slug 双列——idx_task_tasks_container 前缀） */
 export const SQL_TASKS_BY_CONTAINER = `SELECT ${TASK_COLUMNS} FROM task_tasks WHERE project_key = ? AND slug = ?`
+
+/** evidence_json 欠账声明两落点形（顶层 evidenceDebt / fields.evidenceDebt）。 */
+const EVIDENCE_DEBT_SCHEMA = z.object({
+  evidenceDebt: JSON_VALUE_SCHEMA.optional(),
+  fields: z.object({ evidenceDebt: JSON_VALUE_SCHEMA.optional() }).optional(),
+})
 
 /** EQP 锚 ①b：容器作用域八态分布（chips 数据面） */
 export const SQL_STATS_BY_CONTAINER = `SELECT task_status AS task_status, COUNT(*) AS n FROM task_tasks
@@ -484,16 +492,14 @@ export async function taskSettlements(
       row.commitHashes.push(r.commit_hash)
     }
     if (r.evidence_json !== null) {
-      try {
-        const evidence = JSON.parse(r.evidence_json) as {
-          evidenceDebt?: unknown
-          fields?: { evidenceDebt?: unknown }
-        }
-        const debt = evidence.evidenceDebt ?? evidence.fields?.evidenceDebt
-        if (debt !== undefined) row.evidenceDebtCount += 1
-      } catch {
-        // 畸形 evidence_json = 计 0（降级不炸读面）
-      }
+      const evidence = decodeJson(
+        r.evidence_json,
+        EVIDENCE_DEBT_SCHEMA,
+        undefined,
+        'evidence_json',
+      )
+      const debt = evidence?.evidenceDebt ?? evidence?.fields?.evidenceDebt
+      if (debt !== undefined) row.evidenceDebtCount += 1
     }
   }
   return [...byTask.values()]

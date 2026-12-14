@@ -12,9 +12,14 @@
 // task_records（DB）——两纪律不混不重复。
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname, isAbsolute, join } from 'node:path'
+import { z } from 'zod'
 import { FORGE_DISPATCH_LOG_FILE } from '@dsh-forge/lib-api/forge-dir-segments'
-import type { ForgePluginEvent } from '@dsh-forge/lib-api/dto/forge'
+import {
+  FORGE_PLUGIN_EVENT_TYPES,
+  type ForgePluginEvent,
+} from '@dsh-forge/lib-api/dto/forge'
 import { consoleDiagFallback, type DiagLevel } from '@dsh-forge/lib-diag'
+import { decodeJson } from '../domain/tasks/json-decode.js'
 // 派发事件日志文件名单源 = contracts forge-dir-segments。
 import type { ForgeEventBus } from './bus.js'
 
@@ -115,8 +120,17 @@ export function attachForgeLogListener(
   return bus.on(createForgeLogListener(options).handle)
 }
 
+/** 派发日志行 schema（信封 + 封闭 type 词表 + payload 对象形；载荷形状由单一写者保证）。 */
+const FORGE_EVENT_ROW_SCHEMA = z.looseObject({
+  ts: z.number(),
+  sessionId: z.string(),
+  slug: z.string(),
+  type: z.enum(FORGE_PLUGIN_EVENT_TYPES),
+  payload: z.looseObject({}),
+})
+
 /** JSONL 读回（串联读法载面：taskKey 过滤 → claim/spawn/submit/worker-done 会话链重组；
- *  slug 过滤 = 容器全程）。文件缺席/坏行（追加写半行等运营残渣）跳过不抛——读面 fail-soft。 */
+ *  slug 过滤 = 容器全程）。文件缺席/坏行（追加写半行、信封劣形等运营残渣）跳过不抛——读面 fail-soft。 */
 export function readForgeEventLog(file: string): ForgePluginEvent[] {
   let text: string
   try {
@@ -127,11 +141,13 @@ export function readForgeEventLog(file: string): ForgePluginEvent[] {
   const events: ForgePluginEvent[] = []
   for (const line of text.split('\n')) {
     if (line === '') continue
-    try {
-      events.push(JSON.parse(line) as ForgePluginEvent)
-    } catch {
-      // 坏行跳过
-    }
+    const row = decodeJson(
+      line,
+      FORGE_EVENT_ROW_SCHEMA,
+      undefined,
+      'dispatch.jsonl',
+    )
+    if (row !== undefined) events.push(row as ForgePluginEvent)
   }
   return events
 }

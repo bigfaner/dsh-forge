@@ -23,6 +23,11 @@ import {
   type DebtSpecViolation,
 } from './evidence-debt-files.js'
 import { alignSettledCriterion } from './ac-match.js'
+import {
+  decodeJson,
+  STRING_ARRAY_SCHEMA,
+  STRING_JSON_RECORD_SCHEMA,
+} from './json-decode.js'
 import { FACETS_KEY } from '../../contract-constants.js'
 import { normalizeTiers } from '@dsh-forge/lib-api/delivery-tiers'
 import { withTransaction } from '@dsh-forge/lib-db'
@@ -93,16 +98,13 @@ const E2E_DEBT_SOURCE_KEY = 'E2E_DEBT_SOURCE'
 
 function isE2eDebtCard(row: Pick<TaskStorageRow, 'context_json'>): boolean {
   if (row.context_json === null) return false
-  try {
-    const context = JSON.parse(row.context_json) as unknown
-    return (
-      typeof context === 'object' &&
-      context !== null &&
-      E2E_DEBT_SOURCE_KEY in context
-    )
-  } catch {
-    return false
-  }
+  const context = decodeJson(
+    row.context_json,
+    STRING_JSON_RECORD_SCHEMA,
+    undefined,
+    'context_json',
+  )
+  return context !== undefined && E2E_DEBT_SOURCE_KEY in context
 }
 
 /** 任务定义 tiers 解析（task_tasks.tiers 列 JSON 字符串数组——NULL/畸形 = undefined 零对照）。 */
@@ -110,19 +112,7 @@ function taskTiersOf(row: {
   readonly tiers: string | null
 }): readonly string[] | undefined {
   if (row.tiers === null) return undefined
-  try {
-    const parsed = JSON.parse(row.tiers) as unknown
-    if (
-      Array.isArray(parsed) &&
-      parsed.length > 0 &&
-      parsed.every((f) => typeof f === 'string')
-    ) {
-      return parsed as readonly string[]
-    }
-  } catch {
-    // 畸形 tiers 列跳过对照（不炸结算面）
-  }
-  return undefined
+  return decodeJson(row.tiers, STRING_ARRAY_SCHEMA, undefined, 'tiers')
 }
 
 /** T2 advisory 候选列表限幅（渐进式披露：候选 >5 条时 top-5 + 计数） */
@@ -506,7 +496,14 @@ export async function submitTask(
     // ②c AC 证据门（仅挂 success 结算——blocked submit 不经）
     if (input.result === 'success') {
       const acceptanceCriteria =
-        row.ac_json !== null ? (JSON.parse(row.ac_json) as string[]) : []
+        row.ac_json !== null
+          ? (decodeJson(
+              row.ac_json,
+              STRING_ARRAY_SCHEMA,
+              deps.onDiag,
+              'ac_json',
+            ) ?? [])
+          : []
 
       // ②c'' 欠账卡验收判据门（bug 82e26739——无验收判据的欠账卡不得结算 success：
       //   没有可判定判据 = 任何运行都可伪清；有判据时走既有 AC 证据门逐项核销）

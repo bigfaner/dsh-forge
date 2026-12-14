@@ -11,6 +11,11 @@ import {
   EVIDENCE_SOURCE_REVIEW,
 } from '../../contract-constants.js'
 import type { TaskAcResult } from '../../domain/tasks/types.js'
+import {
+  AC_RESULTS_SCHEMA,
+  decodeJson,
+  type JsonDecodeDiag,
+} from '../../domain/tasks/json-decode.js'
 
 /** 结算 evidence 载荷键面（submit gates/证据 debt 聚合位——entities.md §3.2 evidence_json）。 */
 export interface SettlementGates {
@@ -137,14 +142,12 @@ function assertEvidenceShape(
 
 const SETTLEMENT_COLUMNS = `id, task_id, seq, fix_root_id, result, ac_results_json, commit_hash, evidence_json, created_at`
 
-/** ac_results_json 解码（畸形负载 → 空数组降级不炸读面——read 面单点）。 */
-export function parseAcResults(raw: string): TaskAcResult[] {
-  try {
-    const parsed = JSON.parse(raw) as unknown
-    return Array.isArray(parsed) ? (parsed as TaskAcResult[]) : []
-  } catch {
-    return []
-  }
+/** ac_results_json 解码（畸形/劣形负载 → 空数组降级不炸读面——read 面单点 + warn 留痕）。 */
+export function parseAcResults(
+  raw: string,
+  onDiag?: JsonDecodeDiag,
+): TaskAcResult[] {
+  return decodeJson(raw, AC_RESULTS_SCHEMA, onDiag, 'ac_results_json') ?? []
 }
 
 /** 批量最新结算行投影（服务面透传形——taskId 键 + AC 判据解码载荷；typert DTO 聚合消费）。 */

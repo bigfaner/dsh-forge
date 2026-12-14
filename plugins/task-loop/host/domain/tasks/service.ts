@@ -300,15 +300,17 @@ export function createTasksService(deps: TasksServiceDeps) {
      */
     async reviewTaskAc(input: ReviewTaskAcInput): Promise<ReviewTaskAcResult> {
       const row = resolveTaskRef(deps.db, input.projectKey, input.taskRef)
-      const definition: readonly string[] =
-        row.ac_json !== null ? (JSON.parse(row.ac_json) as string[]) : []
+      const definition: readonly string[] = parseAcCriteriaJson(
+        row.ac_json,
+        deps.onDiag,
+      )
       const sourceByKey = new Map<string, 'definition' | 'settlement'>()
       definition.forEach((c) => {
         const k = normalizeCriterion(c)
         if (k !== '') sourceByKey.set(k, 'definition')
       })
       for (const sr of settlements.listByTask(row.id)) {
-        for (const ar of parseAcResults(sr.ac_results_json)) {
+        for (const ar of parseAcResults(sr.ac_results_json, deps.onDiag)) {
           const k = normalizeCriterion(
             typeof ar.criterion === 'string' ? ar.criterion : '',
           )
@@ -378,7 +380,9 @@ export function createTasksService(deps: TasksServiceDeps) {
       const history = settlements.listByTask(row.id)
       const latest = history[history.length - 1]
       const latestItems =
-        latest !== undefined ? parseAcResults(latest.ac_results_json) : []
+        latest !== undefined
+          ? parseAcResults(latest.ac_results_json, deps.onDiag)
+          : []
       const unalignable = latestItems.filter(
         (it, i) =>
           typeof it.criterion === 'string' &&
@@ -619,7 +623,10 @@ export function createTasksService(deps: TasksServiceDeps) {
       const slugs = [...new Set(rows.map((r) => r.slug))]
       const latest = settlements.latestSettlementsByTask(projectKey, slugs)
       const acByTask = new Map(
-        latest.map((r) => [r.task_id, parseAcResults(r.ac_results_json)]),
+        latest.map((r) => [
+          r.task_id,
+          parseAcResults(r.ac_results_json, deps.onDiag),
+        ]),
       )
       return aggregateAcSettlements(
         criteria,
@@ -627,7 +634,9 @@ export function createTasksService(deps: TasksServiceDeps) {
           taskRef: { slug: r.slug, localId: r.local_id },
           // 对齐目标 = 任务定义判据（ac_json）；NULL 定义回退聚合入参判据清单（ac-match 单点兜底）
           ...(r.ac_json !== null
-            ? { definitionCriteria: parseAcCriteriaJson(r.ac_json) }
+            ? {
+                definitionCriteria: parseAcCriteriaJson(r.ac_json, deps.onDiag),
+              }
             : {}),
           acResults: acByTask.get(r.id) ?? [],
         })),
@@ -664,13 +673,15 @@ export function createTasksService(deps: TasksServiceDeps) {
         .map((row) => {
           const task = defsById.get(row.task_id)
           const definition =
-            task !== undefined ? parseAcCriteriaJson(task.ac_json) : []
+            task !== undefined
+              ? parseAcCriteriaJson(task.ac_json, deps.onDiag)
+              : []
           return {
             taskId: row.task_id,
             result: row.result,
             acResults: alignAcResultsToDefinition(
               definition,
-              parseAcResults(row.ac_results_json),
+              parseAcResults(row.ac_results_json, deps.onDiag),
               task !== undefined
                 ? prefixDiagHook(deps, {
                     slug: task.slug,

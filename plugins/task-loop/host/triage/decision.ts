@@ -14,6 +14,12 @@
 // 忽略该键（旧输出形态兼容），建卡不再传类型（专家键继承源任务）。
 import type { LoopTriageDecision } from '../loop/index.js'
 import { acceptanceCriteriaIssue } from '../domain/tasks/ac-predicate.js'
+import {
+  decodeJson,
+  JSON_VALUE_SCHEMA,
+  STRING_JSON_RECORD_SCHEMA,
+  type JsonValue,
+} from '../domain/tasks/json-decode.js'
 
 /** 无效/越权处置决策（宿主忠实执行纪律的拒绝面——计处置失败入重试上限，driver 消费） */
 export class TriageDecisionInvalidError extends Error {
@@ -64,12 +70,12 @@ export function extractDecisionJson(raw: string): string | undefined {
   ) {
     attempts += 1
     const candidate = tail.slice(open, close + 1)
-    try {
-      JSON.parse(candidate)
+    // JSON 合法即候选（畸形候选继续向前回溯——嵌套对象 → 外层对象）
+    if (
+      decodeJson(candidate, JSON_VALUE_SCHEMA, undefined, 'triage-decision') !==
+      undefined
+    )
       return candidate
-    } catch {
-      // 继续向前回溯（嵌套对象 → 外层对象）
-    }
   }
   return undefined
 }
@@ -191,16 +197,16 @@ export function parseTriageDecision(raw: string): LoopTriageDecision {
       raw,
     )
   }
-  let parsed: unknown
+  let record: Record<string, JsonValue>
   try {
-    parsed = JSON.parse(jsonText)
-  } catch {
+    const parsed = STRING_JSON_RECORD_SCHEMA.safeParse(JSON.parse(jsonText))
+    if (!parsed.success)
+      throw new TriageDecisionInvalidError('决策不是 JSON 对象', jsonText)
+    record = parsed.data
+  } catch (cause) {
+    if (cause instanceof TriageDecisionInvalidError) throw cause
     throw new TriageDecisionInvalidError('决策 JSON 解析失败', jsonText)
   }
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-    throw new TriageDecisionInvalidError('决策不是 JSON 对象', jsonText)
-  }
-  const record = parsed as Record<string, unknown>
   switch (record.action) {
     case 'add-fix': {
       const title = optionalString(record, 'title', 'add-fix')
