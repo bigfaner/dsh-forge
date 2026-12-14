@@ -1,20 +1,13 @@
-// bugs 域服务（plugin-project 1.11 归拢——code-design §5；本体自 core small-domains/bugs.ts
-// 承袭，零语义改动）：registerBug/resolveBug/listBugs/getBug/findRecurrenceCandidates/
+// bugs 域服务：registerBug/resolveBug/updateBug/listBugs/getBug/findRecurrenceCandidates/
 // aggregateByErrorType/commitFiles/fileDiff。存储 = project.db BugsRepo（行级读写门唯一持
 // SQL——域内禁直持 SQL）；行级归属键 project_key NOT NULL（I5：派生失败拒写）；契约类型
-// 单源 = lib/api dto/bugs（RegisterBugInput/ResolveBugInput/RegisterBugResult/
-// BugRecurrenceScope）；服务缝契约 = lib/api ports BugsServicePort（tool = 薄封装消费）。
-//
+// 单源 = lib/api dto/bugs；服务缝契约 = lib/api ports BugsServicePort（tool = 薄封装消费）。
 // 状态机：open→fixed｜unresolved 单向（终态再迁移 ERR_BUG_ALREADY_RESOLVED 拒绝——并发
 // 窗口由 repo.resolveIfOpen 单语句守卫收口）；summary ≤50 字超长拒写；fixed 必带
 // commit_hash（agent 原子提交后捕获，工具不自取 HEAD）；unresolved 必带因。
-// recurrence_of：登记时一次写入；弱引用格式校验（parseBugRef 非法拒写）+ 事务外悬空预检
-// 拒写（RED 锚⑤——bugs 无删除动词无 TOCTOU 窗口）；链根缺省。
 // 写动词闭包尾部 notify（装配注入——子 tab 刷新依赖；缺席 = 零通知降级）。
-// git 解析径（execFile 注入 + 恒数组参 + 2s 超时 + 失败同路 fail-soft）：
-// - 身份：git config user.name 缺席回退 user.email 双缺席 '(unknown)'（reporter NOT NULL）；
-// - fixed 证据反查：commit_hash 锚 porcelain 匹配（解析单源 = lib/path parseWorktreePorcelain）→ 回退 branch --contains → 双败照落。
-import { randomUUID } from 'node:crypto'
+// 动词本体步骤拆分归 service-verbs.ts；git 解析径叶子件归 git-lookup.ts；
+// recurrence 纯算法归 recurrence.ts；resolve 三径步骤归 resolve-verbs.ts。
 import type {
   BugCard,
   BugCommitFile,
@@ -27,49 +20,34 @@ import type {
   RegisterBugInput,
   RegisterBugResult,
   ResolveBugInput,
+  UpdateBugInput,
 } from '@dsh-forge/lib-api/dto/bugs'
 import type {
   BugErrorTypeAggregate,
   BugRecurrenceCandidate,
 } from '@dsh-forge/lib-api/dto/forge'
-import { BUG_STATUS_LABELS } from '@dsh-forge/lib-api/labels'
 import { emitDiagOrFallback, type DiagEventPayload } from '@dsh-forge/lib-diag'
-import type { BugsRepo, BugRevisionRow } from '../db/repositories/bugs.js'
+import type { BugsRepo } from '../db/repositories/bugs.js'
 import type { BugRow } from '../db/row-types.js'
-import type { BugRevision, UpdateBugInput } from '@dsh-forge/lib-api/dto/bugs'
+import { BugNotFoundError, BugProjectKeyRequiredError } from './errors.js'
 import {
-  BugAlreadyResolvedError,
-  BugNotFoundError,
-  BugProjectKeyRequiredError,
-  BugRecurrenceDanglingError,
-  BugRecurrenceInvalidError,
-  BugSummaryTooLongError,
-  ReasonRequiredError,
-} from './errors.js'
-import {
-  buildBugChainContext,
-  findRecurrenceCandidatesOf,
-  parseBugRef,
-  projectBug,
-} from './recurrence.js'
-import {
-  COMMIT_HASH_RE,
-  GIT_IDENTITY_FALLBACK,
-  defaultExecFile,
-  resolveGitIdentity,
-  runGit,
-  type GitExecFile,
-} from './git-lookup.js'
-import { BUG_SUMMARY_MAX_CHARS } from './revision-section.js'
-import {
-  assertNoRecurrenceCycle,
-  buildUpdatePatch,
   resolveClosedOutcome,
   resolveFixedOutcome,
   resolveUnresolvedOutcome,
   type BugVerbCtx,
 } from './resolve-verbs.js'
-
+import { defaultExecFile, type GitExecFile } from './git-lookup.js'
+import {
+  aggregateByErrorTypeStep,
+  commitFilesStep,
+  fileDiffStep,
+  findRecurrenceCandidatesStep,
+  getBugStep,
+  listBugsStep,
+  registerBugStep,
+  updateBugStep,
+  type BugServiceCtx,
+} from './service-verbs.js'
 // ── git 解析径（叶子件单源——导出签名不变，本体归 git-lookup.ts）──
 
 export {
@@ -83,26 +61,11 @@ export {
   appendRevisionSection,
   BUG_SUMMARY_MAX_CHARS,
 } from './revision-section.js'
-
-/** diff 载荷上限（200KB——超大 diff 截断防护，UI 侧滚动呈现） */
-export const BUG_DIFF_MAX_CHARS = 200_000
-
-// ── 服务面 ──
+export { bugSearchKeys } from './service-verbs.js'
+export { BUG_DIFF_MAX_CHARS } from './service-verbs.js'
 
 /** errorType 参考集合限量（词表收敛供 LLM 参考——高频优先；零机械归类） */
 export const ERROR_TYPE_SUGGESTIONS_LIMIT = 20
-
-/** BugRevisionRow → BugRevision 投影（sessionId NULL = 键缺席——lossless JSON 合规） */
-function toRevision(r: BugRevisionRow): BugRevision {
-  return {
-    bugId: r.bugId,
-    revisedAt: r.revisedAt,
-    revisionSeq: r.revisionSeq,
-    fieldsChangedJson: r.fieldsChangedJson,
-    note: r.note,
-    ...(r.sessionId !== null ? { sessionId: r.sessionId } : {}),
-  }
-}
 
 export interface BugsServiceDeps {
   /** project.db bugs 行级读写门（域内唯一持 SQL——repositories 单点） */
@@ -123,65 +86,6 @@ export interface BugsServiceDeps {
   readonly onDiag?:
     | ((payload: Omit<DiagEventPayload, 'process'>) => void)
     | undefined
-}
-
-/** bug 卡 search 键集（九字段任一命中——summary/bugDesc/triggerDesc/expected/actual/
- * errorType/suspected 位置/closeReason/duplicateOf；另携状态中英标签——列表标签命中同构） */
-export function bugSearchKeys(card: BugCard): readonly string[] {
-  return [
-    card.summary,
-    card.bugDesc,
-    card.triggerDesc,
-    card.expected,
-    card.actual,
-    ...(card.errorType !== undefined ? [card.errorType] : []),
-    ...(card.suspected !== undefined ? [card.suspected] : []),
-    ...(card.closeReason !== undefined ? [card.closeReason] : []),
-    ...(card.duplicateOf !== undefined ? [card.duplicateOf] : []),
-    BUG_STATUS_LABELS[card.bugStatus].zh,
-    BUG_STATUS_LABELS[card.bugStatus].en,
-  ]
-}
-
-// ── list 纯助手（三小域列表面共用口径——core list-utils 承袭，bug 域局部承载）──
-
-/** search 匹配：大小写不敏感子串；空/纯空白 = 全量放行。 */
-function matchesSearch(
-  search: string | undefined,
-  haystacks: readonly string[],
-): boolean {
-  const q = (search ?? '').trim().toLowerCase()
-  if (q === '') return true
-  return haystacks.some((h) => h.toLowerCase().includes(q))
-}
-
-/** active/created 排序（纯函数，返回新数组）：created = created_at 降序 id 决胜；
- * active = 非终态在前、终态在后，两组内各按 created 降序 + id 决胜。 */
-function sortByActiveThenCreated<T>(
-  cards: readonly T[],
-  keys: {
-    active: 'active' | 'created'
-    isTerminal: (c: T) => boolean
-    createdAt: (c: T) => string
-    id: (c: T) => string
-  },
-): T[] {
-  const byCreatedDesc = (a: T, b: T): number => {
-    const ca = keys.createdAt(a)
-    const cb = keys.createdAt(b)
-    if (ca !== cb) return ca < cb ? 1 : -1 // 降序（字符串 ISO 比较）
-    const ia = keys.id(a)
-    const ib = keys.id(b)
-    return ia < ib ? -1 : ia > ib ? 1 : 0
-  }
-  const copy = [...cards]
-  if (keys.active === 'created') return copy.sort(byCreatedDesc)
-  return copy.sort((a, b) => {
-    const ta = keys.isTerminal(a) ? 1 : 0
-    const tb = keys.isTerminal(b) ? 1 : 0
-    if (ta !== tb) return ta - tb // 非终态（0）在前
-    return byCreatedDesc(a, b)
-  })
 }
 
 export function createBugsService(deps: BugsServiceDeps) {
@@ -228,7 +132,16 @@ export function createBugsService(deps: BugsServiceDeps) {
     if (row === undefined) throw new BugNotFoundError({ projectId, bugId })
     return { key, row }
   }
-  // 动词步骤协作面（拆分步骤显式传参缝——deps/locate/emit 一次性装配）
+  // 动词步骤协作缝（步骤函数显式传参——deps/emit/keyOf/locate/suggestions 一次性装配）
+  const ctx: BugServiceCtx = {
+    deps,
+    execFile,
+    emit,
+    keyOf,
+    locate,
+    suggestions,
+  }
+  // resolve 三径协作面（既有 resolve-verbs.ts 步骤缝——deps/locate/emit 一次性装配）
   const verbCtx: BugVerbCtx = {
     deps,
     execFile,
@@ -236,74 +149,9 @@ export function createBugsService(deps: BugsServiceDeps) {
     emit,
   }
   return {
-    /** 登记 → open 行 + errorType 参考集合（summary ≤50 字；I5 归属键派生失败拒写；
-     * recurrence_of 弱引用格式校验 + 事务外悬空预检拒写；reporter 经 git 解析——写前 await） */
-    async registerBug(input: RegisterBugInput): Promise<RegisterBugResult> {
-      const summary = input.summary.trim()
-      if (Array.from(summary).length > BUG_SUMMARY_MAX_CHARS) {
-        throw new BugSummaryTooLongError({
-          summary,
-          max: BUG_SUMMARY_MAX_CHARS,
-        })
-      }
-      const projectKey = await keyOf(input.projectId)
-      const cwd = deps.resolveMainPath(input.projectId)
-      const reporter = await resolveGitIdentity(execFile, cwd)
-      if (reporter === GIT_IDENTITY_FALLBACK) {
-        emit(
-          'bug-git-identity',
-          `git 身份双缺席（config user.name/user.email 皆不可用）——reporter 落占位 ${GIT_IDENTITY_FALLBACK}：projectId=${input.projectId}`,
-        )
-      }
-      const recurrenceOfRaw = input.recurrenceOf?.trim() || undefined
-      if (recurrenceOfRaw !== undefined) {
-        // 弱引用格式校验先于在场性预检（非法形制直接拒写——零 IO）；悬空引用事务外预检拒写
-        //（bugs 无删除动词无 TOCTOU 窗口——校验先于写零副作用）
-        const ref = parseBugRef(recurrenceOfRaw)
-        if (ref === null)
-          throw new BugRecurrenceInvalidError({ recurrenceOf: recurrenceOfRaw })
-        if (!deps.bugs.exists(ref))
-          throw new BugRecurrenceDanglingError({ recurrenceOf: ref })
-      }
-      const bugId = randomUUID()
-      const now = new Date().toISOString()
-      const row: BugRow = {
-        id: bugId,
-        projectKey,
-        summary,
-        bugDesc: input.bugDesc,
-        triggerDesc: input.triggerDesc,
-        expected: input.expected,
-        actual: input.actual,
-        suspected: input.suspected ?? null,
-        errorType: input.errorType ?? null,
-        bugStatus: 'open',
-        commitHash: null,
-        worktree: null,
-        branch: null,
-        unresolvedReason: null,
-        fixApproach: null,
-        closeKind: null,
-        closeReason: null,
-        duplicateOf: null,
-        sourceTaskId: input.sourceTaskId?.trim() || null,
-        recurrenceOf: recurrenceOfRaw ?? null,
-        // container_slug：project.db 无 tasks 表（两表制）——登记径反查缺席列留空（投影降级，
-        // standalone 同语义；候选检索走迁移回填的列直比）
-        containerSlug: null,
-        reportSessionId: input.reportSessionId ?? null,
-        fixSessionId: null,
-        fixer: null,
-        reporter,
-        createdAt: now,
-        updatedAt: now,
-      }
-      deps.bugs.insert(row)
-      deps.notify?.(input.projectId)
-      return {
-        card: projectBug(deps.bugs.get(bugId)!),
-        errorTypeSuggestions: suggestions(projectKey),
-      }
+    /** 登记 → open 行 + errorType 参考集合（步骤本体归 service-verbs.ts registerBugStep） */
+    registerBug(input: RegisterBugInput): Promise<RegisterBugResult> {
+      return registerBugStep(ctx, input)
     },
 
     /** 终态回填（open→fixed｜unresolved｜closed 单向；outcome 三径步骤归 resolve-verbs.ts） */
@@ -315,234 +163,47 @@ export function createBugsService(deps: BugsServiceDeps) {
       return resolveFixedOutcome(verbCtx, input)
     },
 
-    /**
-     * 登记后认知更新（修正面 v2——仅主会话；open 态可改，终态即冻结）：
-     * · actual / suspected 追加一段（带时间戳分隔，原文本保留）；其余可改字段整段替换；
-     *   suspected / errorType 空白 = 置空；recurrenceOf null/空白 = 摘链，改向走格式 + 悬空
-     *   校验（环检测与写入同事务（visited 集 + 深度上限，写前预检于 repo runInTransaction 内执行））；
-     * · 复用 resolveBug 的 locate + 状态守卫模式；写径经 repo.updateIfOpen 单语句守卫收口
-     *   并发窗口；每次修正写 bug_revisions 一行（fields_changed_json + 必填 note + 服务端
-     *   解析的 session_id，不手填）；summary ≤50 字约束照旧。
-     */
-    async updateBug(
+    /** 登记后认知更新（修正面 v2——步骤本体归 service-verbs.ts updateBugStep） */
+    updateBug(
       input: UpdateBugInput,
       session?: { readonly sessionId?: string },
     ): Promise<BugCard> {
-      const note = input.note.trim()
-      if (note === '') throw new ReasonRequiredError({ verb: 'updateBug' })
-      const { key, row } = await locate(input.projectId, input.bugId)
-      if (row.bugStatus !== 'open') {
-        throw new BugAlreadyResolvedError({
-          projectId: input.projectId,
-          bugId: input.bugId,
-          current: row.bugStatus,
-        })
-      }
-      const now = new Date().toISOString()
-      const changed: Record<
-        string,
-        { before: string | null; after: string | null }
-      > = {}
-      const record = (
-        field: string,
-        before: string | null,
-        after: string | null,
-      ): void => {
-        changed[field] = { before, after }
-      }
-      // patch 构建步骤归 resolve-verbs.ts（整段替换/追加/摘链改向全字段口径）
-      const { patch, cycleTarget } = buildUpdatePatch(
-        deps,
-        row,
-        input,
-        now,
-        record,
-      )
-      const commit = (): void => {
-        // 并发窗口收口：零行更新 = 他方已终态——按库内现值拒绝（留痕仅在成功写后落行）
-        if (!deps.bugs.updateIfOpen(input.bugId, patch)) {
-          throw new BugAlreadyResolvedError({
-            projectId: input.projectId,
-            bugId: input.bugId,
-            current: deps.bugs.get(input.bugId)?.bugStatus ?? row.bugStatus,
-          })
-        }
-        const sessionId = session?.sessionId
-        deps.bugs.insertRevision({
-          bugId: input.bugId,
-          revisedAt: now,
-          revisionSeq: deps.bugs.listRevisions(input.bugId).length + 1,
-          fieldsChangedJson: JSON.stringify(changed),
-          note,
-          ...(sessionId !== undefined && sessionId !== '' ? { sessionId } : {}),
-        })
-      }
-      if (cycleTarget !== undefined) {
-        // 环检测与写入同事务（环检测步骤归 resolve-verbs.ts——检测带 visited 集与深度上限）
-        deps.bugs.runInTransaction(() => {
-          assertNoRecurrenceCycle(deps, key, input.bugId, cycleTarget)
-          commit()
-        })
-      } else {
-        // 非环径主行写与留痕写同事务（与环检测径同款机械——三径事务口径统一）
-        deps.bugs.runInTransaction(commit)
-      }
-      deps.notify?.(input.projectId)
-      return projectBug(deps.bugs.get(input.bugId)!)
+      return updateBugStep(ctx, input, session)
     },
 
-    /** 列表读面（服务端承载：search + status 过滤 + active|created 排序——三既有子 tab 同构） */
-    async listBugs(q: ListBugsQuery): Promise<BugCard[]> {
-      const key = await keyOf(q.projectId)
-      const cards = deps.bugs.listByProject(key).map(projectBug)
-      const filtered = cards.filter(
-        (c) =>
-          (q.status === undefined ||
-            q.status.length === 0 ||
-            q.status.includes(c.bugStatus)) &&
-          matchesSearch(q.search, bugSearchKeys(c)),
-      )
-      return sortByActiveThenCreated(filtered, {
-        active: q.sort ?? 'active',
-        isTerminal: (c) => c.bugStatus !== 'open', // fixed|unresolved 均终态——open 活跃优先
-        createdAt: (c) => c.createdAt,
-        id: (c) => c.bugId,
-      }).slice(
-        Math.max(q.offset ?? 0, 0),
-        q.limit === undefined
-          ? undefined
-          : Math.max(q.offset ?? 0, 0) + q.limit,
-      )
+    /** 列表读面（search + status 过滤 + active|created 排序——步骤归 listBugsStep） */
+    listBugs(q: ListBugsQuery): Promise<BugCard[]> {
+      return listBugsStep(ctx, q)
     },
 
-    /** 台账 recurrence 候选只读聚合（claim 同缝守卫 / T2 交叉校验 / triage 两信号 / add-fix
-     * vars 共同消费 face——container_slug 列直比口径，纯算法归 recurrence.ts） */
-    async findRecurrenceCandidates(
+    /** 台账 recurrence 候选只读聚合（步骤归 findRecurrenceCandidatesStep） */
+    findRecurrenceCandidates(
       projectId: string,
       scope: BugRecurrenceScope,
     ): Promise<readonly BugRecurrenceCandidate[]> {
-      const key = await keyOf(projectId)
-      return findRecurrenceCandidatesOf(deps.bugs.listByProject(key), scope)
+      return findRecurrenceCandidatesStep(ctx, projectId, scope)
     },
 
-    /**
-     * errorType 聚合读法（recurrence-signal-tiering 聚合统计）：按 errorType 分组全史计数
-     * {total, open, fixed, lastSeenAt}（unresolved 计入 total 不入单列）；lastSeenAt = 组内
-     * 最新 updated_at。排序 = total 降序、同频词面升序。空/纯空白 errorType 不入组。
-     */
-    async aggregateByErrorType(
+    /** errorType 聚合读法（步骤归 aggregateByErrorTypeStep） */
+    aggregateByErrorType(
       projectId: string,
     ): Promise<readonly BugErrorTypeAggregate[]> {
-      const key = await keyOf(projectId)
-      const groups = new Map<
-        string,
-        { total: number; open: number; fixed: number; lastSeenAt: string }
-      >()
-      for (const r of deps.bugs.listByProject(key)) {
-        const t = (r.errorType ?? '').trim()
-        if (t === '') continue
-        const g = groups.get(t) ?? {
-          total: 0,
-          open: 0,
-          fixed: 0,
-          lastSeenAt: r.updatedAt,
-        }
-        g.total += 1
-        if (r.bugStatus === 'open') g.open += 1
-        if (r.bugStatus === 'fixed') g.fixed += 1
-        if (r.updatedAt > g.lastSeenAt) g.lastSeenAt = r.updatedAt
-        groups.set(t, g)
-      }
-      return [...groups.entries()]
-        .map(([errorType, g]) => ({
-          errorType,
-          total: g.total,
-          open: g.open,
-          fixed: g.fixed,
-          lastSeenAt: g.lastSeenAt,
-        }))
-        .sort((a, b) =>
-          a.total === b.total
-            ? a.errorType < b.errorType
-              ? -1
-              : 1
-            : b.total - a.total,
-        )
+      return aggregateByErrorTypeStep(ctx, projectId)
     },
 
-    /**
-     * 单条全卡读法（主 + worker 面）：BugCard 全量 + 链上下文 + bug_revisions 全量留痕
-     * （修正序号升序）；链上下文纯算法归 recurrence.ts buildBugChainContext；孤条 chain
-     * 缺席（单条 bug 弹框语言不变）。
-     */
-    async getBug(q: GetBugQuery): Promise<GetBugResponse> {
-      const key = await keyOf(q.projectId)
-      const res = buildBugChainContext(deps.bugs.listByProject(key), q)
-      return {
-        ...res,
-        revisions: deps.bugs.listRevisions(q.bugId).map(toRevision),
-      }
+    /** 单条全卡读法（BugCard + 链上下文 + bug_revisions 留痕——步骤归 getBugStep） */
+    getBug(q: GetBugQuery): Promise<GetBugResponse> {
+      return getBugStep(ctx, q)
     },
 
-    /** commit 变更文件清单（fixed 证据读面——git show --name-status；git 缺席/失败/hash 形脏
-     * = 空集 fail-soft——呈现面降级不炸） */
-    async commitFiles(q: BugCommitFilesQuery): Promise<BugCommitFile[]> {
-      if (!COMMIT_HASH_RE.test(q.commitHash)) return []
-      const out = await runGit(execFile, deps.resolveMainPath(q.projectId), [
-        'show',
-        '--name-status',
-        '--format=',
-        q.commitHash,
-      ])
-      if (out === null) {
-        emit(
-          'bug-git-evidence',
-          `git show --name-status 失败——变更文件清单归空 fail-soft：projectId=${q.projectId} commitHash=${q.commitHash}`,
-        )
-        return []
-      }
-      return out
-        .split('\n')
-        .filter((line) => line.trim() !== '')
-        .map((line) => {
-          const parts = line.split('\t')
-          return {
-            status: (parts[0] ?? '').trim(),
-            path: (parts[parts.length - 1] ?? '').trim(),
-          }
-        })
-        .filter((f) => f.path !== '')
+    /** commit 变更文件清单（fixed 证据读面——步骤归 commitFilesStep） */
+    commitFiles(q: BugCommitFilesQuery): Promise<BugCommitFile[]> {
+      return commitFilesStep(ctx, q)
     },
 
-    /** 单文件 unified diff（git show -- <path>；200KB 截断防护；fail-soft 空串同上） */
-    async fileDiff(q: BugFileDiffQuery): Promise<{ diff: string }> {
-      if (
-        !COMMIT_HASH_RE.test(q.commitHash) ||
-        q.path.includes('..') ||
-        q.path.startsWith('/')
-      ) {
-        return { diff: '' }
-      }
-      const out = await runGit(execFile, deps.resolveMainPath(q.projectId), [
-        'show',
-        '--format=',
-        q.commitHash,
-        '--',
-        q.path,
-      ])
-      if (out === null) {
-        emit(
-          'bug-git-evidence',
-          `git show（单文件 diff）失败——diff 归空 fail-soft：projectId=${q.projectId} commitHash=${q.commitHash} path=${q.path}`,
-        )
-        return { diff: '' }
-      }
-      return {
-        diff:
-          out.length > BUG_DIFF_MAX_CHARS
-            ? `${out.slice(0, BUG_DIFF_MAX_CHARS)}\n…（已截断）`
-            : out,
-      }
+    /** 单文件 unified diff（步骤归 fileDiffStep） */
+    fileDiff(q: BugFileDiffQuery): Promise<{ diff: string }> {
+      return fileDiffStep(ctx, q)
     },
   }
 }
