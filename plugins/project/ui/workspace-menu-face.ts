@@ -1,21 +1,16 @@
-// 官方项目行菜单注册面（spec project-officialization-closing §2.2 / 卡 2.1）：
+// 官方项目行菜单注册面（spec project-officialization-closing §2.2 / 卡 2.1+2.2）：
 // 经官方 ctx.contextMenus.register 注册 target 'workspace'、order 200 的「打开项目概览」
-// 菜单动作（官方重命名 100 / 删除 300 之间——workspace src/client/index.ts:325-335 形态
-// 核销，官方包 0.2.2-rc.5）。只在主项目行出现：resolve 以目标行自带 path 走
-// dock-tabs/anchor-resolver 的 path→projectId 解析，命中且该路径等于命中项目主路径
-// （projects.list 行 wsPath canonical 相等）才返回一项；worktree 成员行与非 forge 行
-// 空数组。resolve 允许返回 Promise（context-menu src/client/types.ts:101）。
-// 文字经 wrap translate 缝解析（locale/face.ts translate wrap——键即文案覆盖表外键
-// 透传原样）；图标经 ctx.slots.inject('contextMenu.icon') 注册官方 primitives 图标
-// （官方 workspace 同型）。纯本地动作零远端权限门控。点击动作（卡 2.2）：
-// 经 ctx.sidebarRight.openTab(kind, { params }) 打开右栏概览 tab；右栏休眠时
-// toggleExpanded 展开，展开面缺席或抛错不阻断打开并留诊断；再经工作台桥
-// setOverviewContext 锚定到被点项目（lib-ui 写助手现取现写——不持有桥；
-// forgeWorkbench 服务键桥——overview-dock-face 装配期 provide）。
-// 锚定交还：屏上会话切换（ctx.sidebarRight.mounted 订阅）后把桥锚清回初始上下文，概览
-// 改为跟随会话。onOpenProjectOverview 注入缝保留（deps 显式动作优先）。
-// ctx.contextMenus 缺席（get 现查 undefined）= 不注册不抛错（diag 经 emitDiag 发射）；
-// slots 缺席只降图标面；本文件零 console 直落（诊断一律 emitDiagOrFallback 面）。
+// 菜单动作（官方重命名 100 / 删除 300 之间——workspace src/client/index.ts:325-335 形态核销，
+// 官方包 0.2.2-rc.5）。只在主项目行出现：resolve 以目标行自带 path 走 dock-tabs/anchor-resolver
+// 的 path→projectId 解析，命中且该路径等于命中项目主路径（projects.list 行 wsPath canonical
+// 相等）才返回一项；worktree 成员行与非 forge 行空数组；resolve 允许返回 Promise（context-menu
+// src/client/types.ts:101）。文字经 wrap translate 缝解析（locale/face.ts——覆盖表外键透传）；
+// 图标经 ctx.slots.inject('contextMenu.icon') 注册官方 primitives 图标（官方 workspace 同型）；
+// 纯本地动作零远端权限门控。点击动作：openTab 打开右栏概览 tab（休眠时 toggleExpanded 展开，
+// 缺席/抛错不阻断并留诊断）→ 工作台桥 setOverviewContext 锚定被点项目（lib-ui 写助手现取现写，
+// forgeWorkbench 服务键桥）；屏上会话切换（mounted 订阅）后把桥锚清回初始上下文（一次性覆盖）。
+// onOpenProjectOverview 注入缝保留（deps 显式动作优先）。ctx.contextMenus 缺席（get 现查
+// undefined）= 不注册不抛错；slots 缺席只降图标面；零 console 直落（诊断一律 emitDiag 面）。
 // 服务面取法（M11 官方服务取法改造——镜像退役）：官方类型 type-only import，零本地镜像。
 import type { Context } from '@deepseek-ai/cordis'
 import type { MenuAction } from '@deepseek-ai/dsh-client-ui-context-menu/client'
@@ -25,7 +20,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
-import { emitDiagOrFallback } from '@dsh-forge/lib-diag'
+import { emitDiagOrFallback, type DiagEventPayload } from '@dsh-forge/lib-diag'
 import { IconGaugeOutlineRegular } from './icons.js'
 import { anchorProjectResolver } from './dock-tabs/anchor-resolver.js'
 import type {
@@ -34,10 +29,7 @@ import type {
   WorkbenchCtxFace,
   WorkbenchDiag,
 } from '@dsh-forge/lib-ui/workbench-service'
-import {
-  FORGE_WORKBENCH_DIAG_EVENT,
-  writeWorkbenchBridge,
-} from '@dsh-forge/lib-ui/workbench-service'
+import { writeWorkbenchBridge } from '@dsh-forge/lib-ui/workbench-service'
 import { initialOverviewContext } from './dock-tabs/bridge-mirror.js'
 import { DSWF_OVERVIEW_TAB_KIND } from './dock-tabs/dock-tabs.js'
 import { createForgeRpcClient, type ForgeRpcClient } from './rpc.js'
@@ -97,10 +89,138 @@ function canonicalPathOf(path: string): string {
 const noopDisposer = (): void => undefined
 
 /**
- * 缺省主项目行判别（spec §2.2「路径到项目的解析复用 anchor-resolver」）：
- * ① anchor-resolver 双径解析出归属项目 id（git 径命中短路 / project.db 归属行径）；
- * ② projects.list 取该行，目标行 path 与行 wsPath canonical 相等才算主项目行——
- *   worktree 成员行（git 径可命中归属）与非 forge 行在此被排除。archived 行不参与。
+ * 诊断发射缝（ctx.emit 消费切片——'diag/log' 的 Events 类型化扩充归宿主侧唯一 augmentation 点，
+ * 本包按消费切片断言；emit 缺席 = undefined → emitDiagOrFallback console 兜底）。
+ */
+type DiagLogEmit = (event: string, payload: DiagEventPayload) => void
+
+function diagEmitOf(
+  ctx: Context,
+): (payload: Omit<DiagEventPayload, 'process'>) => void {
+  const emit =
+    typeof ctx.emit === 'function' ? (ctx.emit as DiagLogEmit) : undefined
+  return (payload) => {
+    emitDiagOrFallback(
+      emit !== undefined
+        ? (p) => emit('diag/log', { ...p, process: 'renderer' })
+        : undefined,
+      payload,
+    )
+  }
+}
+
+/**
+ * 工作台桥锚写面工厂（lib-ui 写助手现取现写，菜单面不持有桥引用；forgeWorkbench
+ * 服务键 get 缺席 = 写入丢弃，经注入 diag 缝留恰一条 warn 诊断）。
+ */
+function overviewAnchorWriterOf(
+  ctx: Context,
+  diagEmit: (payload: Omit<DiagEventPayload, 'process'>) => void,
+): (context: ForgeOverviewContext) => boolean {
+  const workbenchDiag: WorkbenchDiag = (entry): void => {
+    diagEmit({ event: entry.event, level: entry.level, message: entry.message })
+  }
+  return (context: ForgeOverviewContext): boolean => {
+    const bridgeCtx: WorkbenchCtxFace = {
+      get: (name) => ctx.get(name) as ForgeWorkbenchBridge | undefined,
+    }
+    return writeWorkbenchBridge(
+      bridgeCtx,
+      (bridge) => bridge.setOverviewContext(context),
+      workbenchDiag,
+    )
+  }
+}
+
+/**
+ * 点击动作缺省真身（spec §2.2）：openTab 打开概览 tab → 休眠补判展开（缺席/抛错不阻断，
+ * 已打开成功）→ setOverviewContext 锚定被点项目（workspaceId 置 null——面板按锚定项目
+ * 归属解析）。逐段 fail-soft，诊断经 emitDiag 发射。
+ */
+function openOverviewVia(
+  ctx: Context,
+  onDiag: (message: string) => void,
+  writeOverviewAnchor: (context: ForgeOverviewContext) => boolean,
+  payload: { readonly projectId: string; readonly path: string },
+): void {
+  const sidebarRight = ctx.get('sidebarRight')
+  if (
+    sidebarRight === undefined ||
+    typeof sidebarRight.openTab !== 'function'
+  ) {
+    onDiag('ctx.sidebarRight.openTab 缺席——概览 tab 打开降级（诊断留痕）')
+    return
+  }
+  try {
+    sidebarRight.openTab(DSWF_OVERVIEW_TAB_KIND, {
+      params: { projectId: payload.projectId },
+    })
+  } catch (error) {
+    onDiag(`概览 tab 打开失败——fail-soft：${String(error)}`)
+    return
+  }
+  if (typeof sidebarRight.isExpanded !== 'function') {
+    onDiag(
+      'ctx.sidebarRight.isExpanded 缺席——右栏展开补判跳过（概览 tab 已打开）',
+    )
+  } else if (!sidebarRight.isExpanded()) {
+    if (typeof sidebarRight.toggleExpanded !== 'function') {
+      onDiag(
+        'ctx.sidebarRight.toggleExpanded 缺席——右栏保持当前收展态（概览 tab 已打开）',
+      )
+    } else {
+      try {
+        sidebarRight.toggleExpanded()
+      } catch (error) {
+        onDiag(`toggleExpanded 抛错——不阻断概览打开：${String(error)}`)
+      }
+    }
+  }
+  writeOverviewAnchor({ projectId: payload.projectId, workspaceId: null })
+}
+
+/**
+ * resolve 缝：纯路径判别（不用 observe——spec §3.2 官方核销结论末条）；缝抛错 = 空数组
+ * fail-soft（菜单链不炸，与 anchor-resolver 链 catch 收敛同口径）。
+ */
+function workspaceMenuResolveOf(
+  ctx: Context,
+  resolveRow: ProjectRowResolver,
+  onOpenOverview: WorkspaceMenuFaceDeps['onOpenProjectOverview'],
+  onDiag: (message: string) => void,
+): (target: WorkspaceMenuTarget) => Promise<readonly MenuAction[]> {
+  return async (target: WorkspaceMenuTarget) => {
+    try {
+      const row = await resolveRow(target.path)
+      if (row === undefined) return []
+      // 动态 ns 取词（bind 非字面 ns 走官方无键级 bind 重载——本项文案键不在官方
+      // workspace LocaleNamespaceMap 键级联合内，wrap 覆盖表外键透传原样）
+      const workspaceNs: string = 'workspace'
+      const label =
+        ctx.locale !== undefined
+          ? ctx.locale.bind(workspaceNs)(WORKSPACE_OVERVIEW_LABEL)
+          : WORKSPACE_OVERVIEW_LABEL
+      return [
+        {
+          id: 'open-project-overview',
+          label,
+          icon: { key: WORKSPACE_OVERVIEW_ICON_KEY },
+          run: () => {
+            void onOpenOverview?.({ projectId: row.id, path: target.path })
+          },
+        },
+      ]
+    } catch (error) {
+      onDiag(`workspace 菜单 resolve 判别失败——空数组降级：${String(error)}`)
+      return []
+    }
+  }
+}
+
+/**
+ * 缺省主项目行判别（spec §2.2「路径到项目的解析复用 anchor-resolver」）：anchor-resolver
+ * 双径解析出归属项目 id；projects.list 取该行，目标行 path 与行 wsPath canonical 相等才算
+ * 主项目行（worktree 成员行与非 forge 行排除；archived 行不参与）。
  */
 export function projectRowResolverOf(
   makeRpc: () => ForgeRpcClient = createForgeRpcClient,
@@ -120,9 +240,10 @@ export function projectRowResolverOf(
 }
 
 /**
- * 官方项目行菜单注册（装配缝归插件域——ui/index.ts apply 期调用）：
- * 图标槽 + 菜单贡献两段随 ctx.effect 登记（fiber 卸载级联撤销，官方同型先例）；
- * contextMenus 缺席 fail-soft 降级。
+ * 官方项目行菜单注册（装配缝归插件域——ui/index.ts apply 期调用）：图标槽 + 菜单贡献
+ * 两段随 ctx.effect 登记（fiber 卸载级联撤销，官方同型先例）；contextMenus 缺席 fail-soft
+ * 降级。锚定交还：屏上会话切换（mounted 订阅）后把桥锚清回初始上下文——菜单点击锚定 =
+ * 点击后的一次性覆盖；桥现查（缺席 = 交还 no-op），订阅撤销随 ctx.effect 级联拆卸。
  */
 export function registerWorkspaceMenuFace(
   ctx: Context,
@@ -130,23 +251,9 @@ export function registerWorkspaceMenuFace(
 ): WorkspaceMenuFaceResult {
   // bug ef93a72c 修复：contextMenus 经 ctx.get 现查（每调用现查不缓存——AGENTS 1.6）；
   // 可选服务不进 inject 名单，兄弟 fiber 拓扑下属性直取取不到（真机形态 = undefined）
-  // 诊断发射面（'diag/log' 事件域的 Events 类型化扩充归宿主侧唯一 augmentation 点——
-  // 本包程序不可见，发射面按消费切片断言；官方 cordis emit 语义不变）
-  const emit =
-    typeof ctx.emit === 'function'
-      ? (ctx.emit as (
-          event: string,
-          payload: Record<string, unknown>,
-        ) => unknown)
-      : undefined
+  const diagEmit = diagEmitOf(ctx)
   const onDiag = (message: string): void => {
-    emitDiagOrFallback(
-      emit !== undefined
-        ? (payload) =>
-            emit.call(ctx, 'diag/log', { ...payload, process: 'renderer' })
-        : undefined,
-      { event: 'workspace-menu-face', level: 'warn', message },
-    )
+    diagEmit({ event: 'workspace-menu-face', level: 'warn', message })
   }
   const contextMenus = ctx.get('contextMenus')
   if (
@@ -176,114 +283,20 @@ export function registerWorkspaceMenuFace(
       )
     })
   }
-  // 工作台桥锚写面（lib-ui 写助手现取现写——M3 订阅收敛：菜单面不持有桥引用；
-  // forgeWorkbench 服务键 get 缺席 = 写入丢弃，经注入 diag 缝留恰一条 warn 诊断）。
-  const workbenchCtxFace = (): WorkbenchCtxFace | undefined => ({
-    get: (name) => ctx.get(name) as ForgeWorkbenchBridge | undefined,
-  })
-  const workbenchDiag: WorkbenchDiag = (entry): void => {
-    emitDiagOrFallback(
-      emit !== undefined
-        ? (payload) =>
-            emit.call(ctx, 'diag/log', { ...payload, process: 'renderer' })
-        : undefined,
-      { event: entry.event, level: entry.level, message: entry.message },
-    )
-  }
-  const writeOverviewAnchor = (context: ForgeOverviewContext): boolean => {
-    const bridgeCtx = workbenchCtxFace()
-    if (bridgeCtx === undefined) {
-      workbenchDiag({
-        level: 'warn',
-        event: FORGE_WORKBENCH_DIAG_EVENT,
-        message: 'ctx.get 劣形——forgeWorkbench 桥不可及，锚定写入丢弃',
-      })
-      return false
-    }
-    return writeWorkbenchBridge(
-      bridgeCtx,
-      (bridge) => bridge.setOverviewContext(context),
-      workbenchDiag,
-    )
-  }
-  // 点击动作缺省真身（spec §2.2）：openTab 打开概览 tab → 休眠补判展开（展开面缺席/
-  // 抛错不阻断打开，已打开成功）→ setOverviewContext 锚定被点项目（workspaceId 未知
-  // 置 null——面板侧按锚定项目归属解析）。逐段 fail-soft，诊断经 emitDiag 发射。
+  const writeOverviewAnchor = overviewAnchorWriterOf(ctx, diagEmit)
   const openOverviewDefault = (payload: {
     readonly projectId: string
     readonly path: string
-  }): void => {
-    const sidebarRight = ctx.get('sidebarRight')
-    if (
-      sidebarRight === undefined ||
-      typeof sidebarRight.openTab !== 'function'
-    ) {
-      onDiag('ctx.sidebarRight.openTab 缺席——概览 tab 打开降级（诊断留痕）')
-      return
-    }
-    try {
-      sidebarRight.openTab(DSWF_OVERVIEW_TAB_KIND, {
-        params: { projectId: payload.projectId },
-      })
-    } catch (error) {
-      onDiag(`概览 tab 打开失败——fail-soft：${String(error)}`)
-      return
-    }
-    if (typeof sidebarRight.isExpanded !== 'function') {
-      onDiag(
-        'ctx.sidebarRight.isExpanded 缺席——右栏展开补判跳过（概览 tab 已打开）',
-      )
-    } else if (!sidebarRight.isExpanded()) {
-      if (typeof sidebarRight.toggleExpanded !== 'function') {
-        onDiag(
-          'ctx.sidebarRight.toggleExpanded 缺席——右栏保持当前收展态（概览 tab 已打开）',
-        )
-      } else {
-        try {
-          sidebarRight.toggleExpanded()
-        } catch (error) {
-          onDiag(`toggleExpanded 抛错——不阻断概览打开：${String(error)}`)
-        }
-      }
-    }
-    if (
-      !writeOverviewAnchor({ projectId: payload.projectId, workspaceId: null })
-    )
-      return
-  }
+  }): void => openOverviewVia(ctx, onDiag, writeOverviewAnchor, payload)
   const onOpenOverview = deps.onOpenProjectOverview ?? openOverviewDefault
   const resolveRow: ProjectRowResolver =
     deps.resolveProjectRow ?? projectRowResolverOf()
-  // resolve 缝：纯路径判别（不用 observe——spec §3.2 官方核销结论末条）；缝抛错 = 空数组
-  // fail-soft（菜单链不炸——anchor-resolver 链 catch 收敛同口径）。
-  const resolve = async (
-    target: WorkspaceMenuTarget,
-  ): Promise<readonly MenuAction[]> => {
-    try {
-      const row = await resolveRow(target.path)
-      if (row === undefined) return []
-      // 动态 ns 取词（bind 非字面 ns 走官方无键级 bind 重载——本项文案键不在官方
-      // workspace LocaleNamespaceMap 键级联合内，wrap 覆盖表外键透传原样）
-      const workspaceNs: string = 'workspace'
-      const label =
-        ctx.locale !== undefined
-          ? ctx.locale.bind(workspaceNs)(WORKSPACE_OVERVIEW_LABEL)
-          : WORKSPACE_OVERVIEW_LABEL
-      return [
-        {
-          id: 'open-project-overview',
-          label,
-          icon: { key: WORKSPACE_OVERVIEW_ICON_KEY },
-          run: () => {
-            void onOpenOverview({ projectId: row.id, path: target.path })
-          },
-        },
-      ]
-    } catch (error) {
-      onDiag(`workspace 菜单 resolve 判别失败——空数组降级：${String(error)}`)
-      return []
-    }
-  }
+  const resolve = workspaceMenuResolveOf(
+    ctx,
+    resolveRow,
+    onOpenOverview,
+    onDiag,
+  )
   const install = (): (() => void) => {
     registerIconSlot()
     contextMenus.register({
@@ -295,9 +308,6 @@ export function registerWorkspaceMenuFace(
     return noopDisposer
   }
   ctx.effect(install, 'project: workspace overview menu action')
-  // 锚定交还（spec §2.2）：屏上会话切换（官方 mounted 快照变更）后把桥锚清回初始
-  // 上下文——概览改回跟随会话（菜单点击锚定 = 点击后的一次性覆盖，非持久接管）。
-  // 桥现查（缺席 = 交还 no-op——无锚可清）；订阅撤销随 ctx.effect 级联拆卸。
   const mounted = ctx.get('sidebarRight')?.mounted
   if (mounted !== undefined && typeof mounted.subscribe === 'function') {
     const unsubscribe = mounted.subscribe(() => {

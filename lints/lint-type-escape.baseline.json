@@ -51,7 +51,6 @@
     "plugins/project/ui/settings-section/settings-section.test.tsx": 15,
     "plugins/project/ui/settings-section/worktree-prefs.ts": 1,
     "plugins/project/ui/workspace-menu-face.test.ts": 28,
-    "plugins/project/ui/workspace-menu-face.ts": 2,
     "plugins/task-loop/host/assembly/bugs-face.ts": 2,
     "plugins/task-loop/host/assembly/default-assembly.ts": 18,
     "plugins/task-loop/host/assembly/tool-family.ts": 24,
