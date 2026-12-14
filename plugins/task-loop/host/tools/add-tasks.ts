@@ -37,6 +37,7 @@ import {
 } from '@dsh-forge/lib-api/plugin-events'
 import type { ForgeDiagEmitFace } from '../faces.js'
 import { type TaskToolDefinitionFace, type TaskToolExecFace } from './faces.js'
+import { SCOPE_SCHEMA_ADD } from './scope-schema.js'
 
 /** 专家键形制（与专家档案键校验同源——spec「专家键格式」） */
 export const EXPERT_KEY_PATTERN = /^[a-z][a-z0-9-]*$/
@@ -385,32 +386,7 @@ const TASKS_ITEM_PROPERTIES = {
     enum: ['low', 'medium', 'high'],
     description: 'Persona detail level for the worker brief.',
   },
-  scope: {
-    type: 'object',
-    additionalProperties: true,
-    description:
-      'Files this task will create/modify/delete, each a path relative to the project root (forward slashes); keys optional; unknown keys, absolute paths, or the same path in more than one list are errors.',
-    properties: {
-      created: {
-        type: 'array',
-        items: { type: 'string' },
-        description:
-          'Paths the task will create, relative to the project root.',
-      },
-      modified: {
-        type: 'array',
-        items: { type: 'string' },
-        description:
-          'Paths the task will modify, relative to the project root.',
-      },
-      removed: {
-        type: 'array',
-        items: { type: 'string' },
-        description:
-          'Paths the task will delete, relative to the project root.',
-      },
-    },
-  },
+  scope: SCOPE_SCHEMA_ADD,
   context: {
     type: 'array',
     items: { type: 'string' },

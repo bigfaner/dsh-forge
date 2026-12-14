@@ -48,6 +48,7 @@ import {
 /** 账本快照窄类型（官方 sessions.list 快照单源——结构镜像改官方类型直连） */
 import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import { dispatchEventDurationLabel } from '../event-node/dispatch-duration.js'
 export type LedgerSessionsSnapshot = ReturnType<
   ISessions['list']['getSnapshot']
 >
@@ -237,22 +238,6 @@ export function dispatchEventClockLabel(ts: number): string {
   const d = new Date(ts)
   const p = (n: number): string => String(n).padStart(2, '0')
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
-}
-
-/** 耗时标签（start→end 毫秒段——zh 紧凑两段档：秒/分/时/天） */
-export function dispatchEventDurationLabel(
-  startMs: number,
-  endMs: number,
-): string {
-  const total = Math.max(0, Math.floor((endMs - startMs) / 1000))
-  const days = Math.floor(total / 86400)
-  const hours = Math.floor((total % 86400) / 3600)
-  const minutes = Math.floor((total % 3600) / 60)
-  const seconds = total % 60
-  if (days > 0) return `${days}天${hours}小时`
-  if (hours > 0) return `${hours}小时${minutes}分`
-  if (minutes > 0) return `${minutes}分${seconds}秒`
-  return `${seconds}秒`
 }
 
 /** 聚合行（条目 + 启动时间——该任务键窗口内首事件时戳；循环级单行 = 自身时戳；triage 行携最新 attempt） */

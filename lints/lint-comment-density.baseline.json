@@ -1316,7 +1316,7 @@
     "plugins/task-loop/tests/ui/ui-machine-checks.test.ts": 7,
     "plugins/task-loop/ui/conversation-views-face.ts": 23,
     "plugins/task-loop/ui/dispatch-events-face.tsx": 19,
-    "plugins/task-loop/ui/dispatch-events-panel/dispatcheventspanel.tsx": 189,
+    "plugins/task-loop/ui/dispatch-events-panel/dispatcheventspanel.tsx": 188,
     "plugins/task-loop/ui/dispatch-tool-row/dispatchtoolrow.tsx": 59,
     "plugins/task-loop/ui/dock-tabs-face.tsx": 69,
     "plugins/task-loop/ui/event-node/dispatch-duration.ts": 2,

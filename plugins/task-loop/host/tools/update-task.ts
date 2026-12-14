@@ -27,6 +27,7 @@ import { parseContextEntries } from './add-tasks.js'
 import type { PluginEventEmit } from '@dsh-forge/lib-api/plugin-events'
 import { requiredString, optionalString, optionalStringArray } from './args.js'
 import { type TaskToolDefinitionFace, type TaskToolExecFace } from './faces.js'
+import { SCOPE_SCHEMA_UPDATE } from './scope-schema.js'
 
 const TOOL = 'update_task'
 
@@ -114,32 +115,7 @@ const UPDATE_TASK_PARAMETERS = {
     description:
       'Replacement acceptance criteria checklist; required non-empty.',
   },
-  scope: {
-    type: 'object',
-    additionalProperties: true,
-    description:
-      'Files this task will create/modify/delete, each a path relative to the project root (forward slashes); overwritten as a whole; keys optional.',
-    properties: {
-      created: {
-        type: 'array',
-        items: { type: 'string' },
-        description:
-          'Paths the task will create, relative to the project root.',
-      },
-      modified: {
-        type: 'array',
-        items: { type: 'string' },
-        description:
-          'Paths the task will modify, relative to the project root.',
-      },
-      removed: {
-        type: 'array',
-        items: { type: 'string' },
-        description:
-          'Paths the task will delete, relative to the project root.',
-      },
-    },
-  },
+  scope: SCOPE_SCHEMA_UPDATE,
   tiers: {
     type: 'array',
     items: { type: 'string', enum: DELIVERY_TIERS },
