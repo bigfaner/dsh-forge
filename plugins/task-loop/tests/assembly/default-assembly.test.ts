@@ -32,14 +32,18 @@ import {
 import type {
   ForgeAssembleContext,
   ForgePromptSection,
+  HostCtxFace,
 } from '../../host/faces.js'
 import type { TaskToolDefinitionFace } from '../../host/tools/faces.js'
 import type { TaskSnapshot } from '../../host/domain/tasks/types.js'
+import type { AppendCheckpointInput } from '../../host/domain/checkpoints/service.js'
+import type { ForgeSettings } from '@dsh-forge/lib-api/dto/forge'
+import { createAssemblyCtx } from '../support/assembly-ctx.js'
 
 /** createLoopDriver 生产 deps 捕获（装配注入断言面——漏接即 undefined；直通原实现） */
 const driverDepsCapture = vi.hoisted(() => ({
   deps: undefined as
-    | { settings?: { get(): Promise<unknown> }; narrator?: Narrator }
+    | Parameters<typeof import('../../host/loop/driver.js').createLoopDriver>[0]
     | undefined,
 }))
 vi.mock('../../host/loop/driver.js', async (importOriginal) => {
@@ -47,7 +51,7 @@ vi.mock('../../host/loop/driver.js', async (importOriginal) => {
   return {
     ...mod,
     createLoopDriver: (deps: Parameters<typeof mod.createLoopDriver>[0]) => {
-      driverDepsCapture.deps = deps as never
+      driverDepsCapture.deps = deps
       return mod.createLoopDriver(deps)
     },
   }
@@ -80,6 +84,11 @@ const PROJECT_KEY = deriveDirName(WS)
 const OWNER = 'sess-owner'
 const TAKER = 'sess-taker'
 
+/** loopEnd 读缝（driver 写点经收窄投影落值——登记接口未声明该键，读面同径收窄） */
+function loopEndOf(record: LoopRecord): string | undefined {
+  return (record as LoopRecord & { readonly loopEnd?: string }).loopEnd
+}
+
 function tempRoot(prefix: string): string {
   return mkdtempSync(join(tmpdir(), prefix))
 }
@@ -99,17 +108,15 @@ interface Harness {
 }
 
 /** 装配组合根（真实域服务 + 注入 registry 缝——测试侧组合根唯一替身装配点） */
-function build(
-  settings?: { flywheel?: { reviewWaveThreshold?: number } } | { fail: true },
-): Harness {
+function build(settings?: ForgeSettings | { fail: true }): Harness {
   const tasksHome = tempRoot('task-loop-rebuild-')
   const registry = createLoopRegistry()
   const settingsGet =
     settings !== undefined && 'fail' in settings
-      ? (): Promise<never> => Promise.reject(new Error('settings read boom'))
+      ? (): Promise<ForgeSettings> =>
+          Promise.reject(new Error('settings read boom'))
       : settings !== undefined
-        ? (): Promise<{ flywheel?: { reviewWaveThreshold?: number } }> =>
-            Promise.resolve(settings)
+        ? (): Promise<ForgeSettings> => Promise.resolve(settings)
         : undefined
   const services = assembleTaskLoopServices({
     home: tempRoot('task-loop-rebuild-home-'),
@@ -129,18 +136,24 @@ function build(
   }
 }
 
+/** loop-state 事件载荷（写面六键——重建读面按事件原文直取） */
+interface LoopStatePayload {
+  readonly verb: string
+  readonly scenario: string
+  readonly status: string
+  readonly ownerSessionId?: string
+  readonly takeoverSessions?: readonly string[]
+}
+
 function writeLoopState(
   harness: Harness,
   slug: string,
   ts: number,
-  payload: Record<string, unknown>,
+  payload: LoopStatePayload,
 ): void {
   const event = {
     ts,
-    sessionId:
-      typeof payload.ownerSessionId === 'string'
-        ? payload.ownerSessionId
-        : OWNER,
+    sessionId: payload.ownerSessionId ?? OWNER,
     slug,
     type: 'loop-state',
     payload: { contextSlug: slug, ...payload },
@@ -232,9 +245,7 @@ describe('重启重建等待处理的登记（装配 reconcile 重建步）', ()
       throw new Error('expected awaiting record: rebuild-finish')
     expect(record.ownerSessionId).toBe(OWNER)
     expect([...record.takeoverSessions]).toEqual([TAKER])
-    expect((record as unknown as { loopEnd: string }).loopEnd).toBe(
-      'finished-all',
-    )
+    expect(loopEndOf(record)).toBe('finished-all')
     expect(record.progress).toEqual({ completed: 1, pending: 0, blocked: 1 })
     // 阻塞信息现算：reason 取最新 blocked 结算、续跑说明取任务目录派生路径
     expect(record.blockedInfo).toHaveLength(1)
@@ -411,7 +422,7 @@ describe('重启重建等待处理的登记（装配 reconcile 重建步）', ()
     const harness = build({ flywheel: { reviewWaveThreshold: 2 } })
     const slug = 'rebuild-threshold'
     await seedContainer(harness, slug)
-    const cp = {
+    const cp: Omit<AppendCheckpointInput, 'mark'> = {
       projectKey: PROJECT_KEY,
       containerSlug: slug,
       baseCommitHash: 'base-c1',
@@ -425,11 +436,11 @@ describe('重启重建等待处理的登记（装配 reconcile 重建步）', ()
     await harness.services.checkpoints.appendCheckpoint({
       ...cp,
       mark: 'review-wave-N',
-    } as never)
+    })
     await harness.services.checkpoints.appendCheckpoint({
       ...cp,
       mark: 'review-wave-N',
-    } as never)
+    })
     // 等待处置挂起事件两道（非用户主动暂停场景——修正波次新口径取数源）
     for (const ts of [10100, 10200]) {
       writeLoopState(harness, slug, ts, {
@@ -515,8 +526,8 @@ describe('重启重建等待处理的登记（装配 reconcile 重建步）', ()
     const late = harness.registry.awaitingBySlug(slugLate)
     if (early === undefined || late === undefined)
       throw new Error('expected both awaiting records registered')
-    expect((early as unknown as { loopEnd: string }).loopEnd).toBe('timeout')
-    expect((late as unknown as { loopEnd: string }).loopEnd).toBe('halted')
+    expect(loopEndOf(early)).toBe('timeout')
+    expect(loopEndOf(late)).toBe('halted')
     harness.services.dispose()
   })
 })
@@ -525,35 +536,6 @@ describe('生产装配 settings 读缝接线（重建径飞轮阈值随 forgeSet
   const SLUG = 'rebuild-live-settings'
   const PROJECT_KEY = 'p-settings'
   const DB_FILE = 'tl.db'
-
-  /** 最小结构化 ctx（reflect.provide/get 同 Map——forgeSettings 服务替身挂 services 袋） */
-  function stubCtx(services: Record<string, unknown>): unknown {
-    return {
-      reflect: {
-        provide(name: string, value?: unknown) {
-          services[name] = value
-        },
-        get(name: string) {
-          return services[name]
-        },
-        get props() {
-          return services
-        },
-      },
-      plugin(_options: { name: string }) {},
-      // 必要依赖硬声明替身缝（依赖声明清账——bare 回落径已退役，夹具须以替身装配）
-      systemPrompt: { section: () => [] },
-      sessionProjections: { register: () => undefined },
-      tools: { register: () => () => {} },
-      inject(
-        deps: readonly string[],
-        cb: (scope: Record<string, unknown>) => void,
-      ) {
-        const key = deps[0] as string
-        if (services[key] !== undefined) cb({ [key]: services[key] })
-      },
-    }
-  }
 
   /** 种容器：文件 db（跨「重启」持久）+ 两道 review-wave 检查点 + 两道等待处置挂起事件 + finish-all 末条 loop-state */
   async function seed(home: string, tasksHome: string): Promise<void> {
@@ -573,7 +555,7 @@ describe('生产装配 settings 读缝接线（重建径飞轮阈值随 forgeSet
         slug: SLUG,
         title: 'T',
       })
-      const cp = {
+      const cp: Omit<AppendCheckpointInput, 'mark'> = {
         projectKey: PROJECT_KEY,
         containerSlug: SLUG,
         baseCommitHash: 'base-c1',
@@ -587,11 +569,11 @@ describe('生产装配 settings 读缝接线（重建径飞轮阈值随 forgeSet
       await services.checkpoints.appendCheckpoint({
         ...cp,
         mark: 'review-wave-N',
-      } as never)
+      })
       await services.checkpoints.appendCheckpoint({
         ...cp,
         mark: 'review-wave-N',
-      } as never)
+      })
     } finally {
       services.dispose()
     }
@@ -638,12 +620,12 @@ describe('生产装配 settings 读缝接线（重建径飞轮阈值随 forgeSet
 
   /** 经 taskLoopPlugin 正式入口装配（生产 wiring 唯一被测物——settingsReadFaceOf 注入行） */
   function apply(
-    ctxServices: Record<string, unknown>,
+    ctx: HostCtxFace,
     home: string,
     tasksHome: string,
   ): { dispose: () => void; registry: LoopAwaitingRegistry } {
     const registry = createLoopRegistry()
-    const dispose = taskLoopPlugin(stubCtx(ctxServices) as never, {
+    const dispose = taskLoopPlugin(ctx, {
       home,
       dbFile: join(home, DB_FILE),
       tasksHome,
@@ -657,13 +639,13 @@ describe('生产装配 settings 读缝接线（重建径飞轮阈值随 forgeSet
     const home = tempRoot('task-loop-live-home-')
     const tasksHome = tempRoot('task-loop-live-')
     await seed(home, tasksHome)
-    const ctxServices: Record<string, unknown> = {}
+    const h = createAssemblyCtx()
     let threshold = 2
-    ctxServices['forgeSettings'] = {
+    h.services.set('forgeSettings', {
       get: async () => ({ flywheel: { reviewWaveThreshold: threshold } }),
-    }
+    })
     // 第一次装配：重建阈值取设置当前值（2 波即越阈——非默认 6）
-    const first = apply(ctxServices, home, tasksHome)
+    const first = apply(h.ctx, home, tasksHome)
     await vi.waitFor(() =>
       expect(first.registry.awaitingBySlug(SLUG)).toBeDefined(),
     )
@@ -678,7 +660,7 @@ describe('生产装配 settings 读缝接线（重建径飞轮阈值随 forgeSet
     first.dispose()
     // 改设置（core 单门改完即生效语义——重建读面每消费点现查不缓存）后重启重建 → 阈值随之变化
     threshold = 5
-    const second = apply(ctxServices, home, tasksHome)
+    const second = apply(h.ctx, home, tasksHome)
     await vi.waitFor(() =>
       expect(second.registry.awaitingBySlug(SLUG)).toBeDefined(),
     )
@@ -697,7 +679,7 @@ describe('生产装配 settings 读缝接线（重建径飞轮阈值随 forgeSet
     const home = tempRoot('task-loop-live-home-')
     const tasksHome = tempRoot('task-loop-live-')
     await seed(home, tasksHome)
-    const only = apply({}, home, tasksHome)
+    const only = apply(createAssemblyCtx().ctx, home, tasksHome)
     await vi.waitFor(() =>
       expect(only.registry.awaitingBySlug(SLUG)).toBeDefined(),
     )
@@ -715,17 +697,11 @@ describe('生产装配 settings 读缝接线（重建径飞轮阈值随 forgeSet
     const home = tempRoot('task-loop-live-home-')
     const tasksHome = tempRoot('task-loop-live-')
     await seed(home, tasksHome)
-    const ctxServices: Record<string, unknown> = {}
-    const { dispose } = apply(ctxServices, home, tasksHome)
+    const { dispose } = apply(createAssemblyCtx().ctx, home, tasksHome)
     const captured = assemblyCapture.last
     if (captured === undefined)
       throw new Error('expected captured assembly services')
-    const tasks = captured.tasks as {
-      taskStats(q: {
-        projectKey: string
-        slug: string
-      }): Promise<{ byStatus: Record<string, number> }>
-    }
+    const tasks = captured.tasks
     const stats = await tasks.taskStats({ projectKey: PROJECT_KEY, slug: SLUG })
     expect(stats.byStatus.pending).toBe(1)
     dispose()
@@ -735,12 +711,12 @@ describe('生产装配 settings 读缝接线（重建径飞轮阈值随 forgeSet
     it('生产装配入口：createLoopDriver 注入的读面读 forgeSettings 当前值——改设置后驱动器写回阈值随之变化', async () => {
       const home = tempRoot('task-loop-driver-home-')
       const tasksHome = tempRoot('task-loop-driver-')
-      const ctxServices: Record<string, unknown> = {}
+      const h = createAssemblyCtx()
       let threshold = 2
-      ctxServices['forgeSettings'] = {
+      h.services.set('forgeSettings', {
         get: async () => ({ flywheel: { reviewWaveThreshold: threshold } }),
-      }
-      const { dispose } = apply(ctxServices, home, tasksHome)
+      })
+      const { dispose } = apply(h.ctx, home, tasksHome)
       try {
         // 装配锚：注入行被删 → deps.settings 缺席 → 本断言红
         const driverDeps = driverDepsCapture.deps
@@ -762,7 +738,7 @@ describe('生产装配 settings 读缝接线（重建径飞轮阈值随 forgeSet
     it('forgeSettings 缺席 → 驱动器读面 get() = undefined（消费侧回落默认 6 语义）', async () => {
       const home = tempRoot('task-loop-driver-home-')
       const tasksHome = tempRoot('task-loop-driver-')
-      const { dispose } = apply({}, home, tasksHome)
+      const { dispose } = apply(createAssemblyCtx().ctx, home, tasksHome)
       try {
         const absentDeps = driverDepsCapture.deps
         if (absentDeps?.settings === undefined)
@@ -788,6 +764,18 @@ describe('正式装配 · 相位切换消息含指引块、task_stats 循环清�
 
   /** 挂起态活循环登记（blocked-ask-user S2——record.suspended 在场，registry.register 写点） */
   function suspendedRecordOf(slug: string): LoopRecord {
+    const task: TaskSnapshot = {
+      taskId: `${slug}-1`,
+      slug,
+      localId: '1.1',
+      title: '阻塞任务',
+      taskType: 'coding-feature',
+      taskStatus: 'blocked',
+      breaking: false,
+      complexity: 'medium',
+      createdAt: '',
+      updatedAt: '',
+    }
     return {
       id: `loop-${slug}`,
       source: { slug },
@@ -809,22 +797,19 @@ describe('正式装配 · 相位切换消息含指引块、task_stats 循环清�
           kind: 'blocked-ask-user',
           ownerSessionId: OWNER,
           source: { slug },
-          task: {
-            slug,
-            localId: '1.1',
-            title: '阻塞任务',
-            taskStatus: 'blocked',
-          } as TaskSnapshot,
+          task,
           reason: 'lint gate red',
           history: [],
         },
         since: 1000,
       },
-    } as unknown as LoopRecord
+    }
   }
 
-  /** 等待处理登记（S4 全部完成——register + awaitHandling 双册写点同形） */
-  function awaitingRecordOf(slug: string): LoopRecord {
+  /** 等待处理登记（S4 全部完成——register + awaitHandling 双册写点同形；loopEnd = driver 终结写点同径收窄键） */
+  function awaitingRecordOf(
+    slug: string,
+  ): LoopRecord & { readonly loopEnd: string } {
     return {
       id: `loop-${slug}`,
       source: { slug },
@@ -833,7 +818,7 @@ describe('正式装配 · 相位切换消息含指引块、task_stats 循环清�
       takeoverSessions: new Set<string>(),
       progress: { completed: 3, pending: 0, blocked: 0 },
       loopEnd: 'finished-all',
-    } as unknown as LoopRecord
+    }
   }
 
   interface LiveHarness {
@@ -853,45 +838,26 @@ describe('正式装配 · 相位切换消息含指引块、task_stats 循环清�
   function applyLive(): LiveHarness {
     const registry = createLoopRegistry()
     const sent: string[] = []
-    const sections: ForgePromptSection[] = []
-    const tools: TaskToolDefinitionFace[] = []
     const agents = {
-      get(_id: string): unknown {
+      get(_id: string): {
+        send(message: {
+          readonly content: readonly { readonly text?: string }[]
+        }): void
+      } {
         return {
-          send(message: { content: { text: string }[] }): void {
-            const text = message.content[0]?.text
-            if (typeof text === 'string') sent.push(text)
+          send(message): void {
+            const text = message.content.find(
+              (block) => block.text !== undefined,
+            )?.text
+            if (text !== undefined) sent.push(text)
           },
         }
       },
     }
-    const ctx = {
-      reflect: {
-        provide() {},
-        get props() {
-          return { agents }
-        },
-      },
-      get(name: string) {
-        return name === 'agents' ? agents : undefined
-      },
-      plugin() {},
-      emit() {},
-      inject() {},
-      systemPrompt: {
-        section: (s: ForgePromptSection) => {
-          sections.push(s)
-          return () => {}
-        },
-      },
-      tools: {
-        register: (definition: TaskToolDefinitionFace) => {
-          tools.push(definition)
-          return () => {}
-        },
-      },
-    }
-    const dispose = taskLoopPlugin(ctx as never, {
+    const h = createAssemblyCtx({
+      get: (name) => (name === 'agents' ? agents : undefined),
+    })
+    const dispose = taskLoopPlugin(h.ctx, {
       home: tempRoot('tl-guidance-home-'),
       dbFile: ':memory:',
       tasksHome: tempRoot('tl-guidance-'),
@@ -901,7 +867,14 @@ describe('正式装配 · 相位切换消息含指引块、task_stats 循环清�
     const narrator = driverDepsCapture.deps?.narrator
     if (narrator === undefined)
       throw new Error('expected driver deps.narrator injected')
-    return { dispose, registry, sent, sections, tools, narrator }
+    return {
+      dispose,
+      registry,
+      sent,
+      sections: h.sections,
+      tools: h.tools,
+      narrator,
+    }
   }
 
   /** 指引块通用断言（与 driver.test 同径）：位于时间行之后、块体 = 共用入口渲染逐字产物 */

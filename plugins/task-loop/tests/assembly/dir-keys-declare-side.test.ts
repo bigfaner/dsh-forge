@@ -10,6 +10,13 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import taskLoopPlugin from '../../host/index.js'
 import { TASK_LOOP_DIR_ENTRIES } from '../../host/forge-dir-entries.js'
+import { createAssemblyCtx } from '../support/assembly-ctx.js'
+import type { AssemblyEmitted } from '../support/assembly-ctx.js'
+import type { DiagLevel } from '@dsh-forge/lib-api/diag'
+import type {
+  DirKeysDeclaredPayload,
+  DirKeysWithdrawnPayload,
+} from '@dsh-forge/lib-api/plugin-events'
 
 // worker spawn 替身（模块级 mock——进程外装配面；防装配链拉真 spawn）
 vi.mock('../../host/spawn/in-process-driver.js', () => ({
@@ -35,100 +42,43 @@ function tmpHome(): string {
   return dir
 }
 
-/** 结构化 ctx 桩（index-assembly stubCtx 同型收窄——dirKeys 声明侧只需要
- *  reflect/on/emit/serial/plugin/inject 面；emitted 记录广播、listeners 暴露触发面） */
-function stubCtx(): {
-  ctx: Record<string, unknown>
-  emitted: { event: string; payload: unknown }[]
-  listeners: Record<string, ((payload: unknown) => unknown)[]>
-} {
-  const services: Record<string, unknown> = {}
-  const listeners: Record<string, ((payload: unknown) => unknown)[]> = {}
-  const emitted: { event: string; payload: unknown }[] = []
-  const pending: Array<{ cb: (scope: Record<string, unknown>) => void }> = []
-  const ctx: Record<string, unknown> = {
-    reflect: {
-      provide(name: string, value?: unknown) {
-        services[name] = value
-      },
-      get(name: string) {
-        return services[name]
-      },
-      get props() {
-        return services
-      },
-    },
-    on(event: string, handler: (payload: unknown) => unknown) {
-      const list = listeners[event] ?? []
-      list.push(handler)
-      listeners[event] = list
-      return () => {}
-    },
-    emit(event: string, payload: unknown) {
-      emitted.push({ event, payload })
-      return undefined
-    },
-    serial() {
-      return Promise.resolve(undefined)
-    },
-    plugin() {},
-    // 必要依赖硬声明替身缝（依赖声明清账——bare 回落径已退役）
-    systemPrompt: { section: () => [] },
-    sessionProjections: { register: () => undefined },
-    tools: { register: () => () => {} },
-    inject(
-      _deps: readonly string[],
-      cb: (scope: Record<string, unknown>) => void,
-    ) {
-      pending.push({ cb })
-      return () => {}
-    },
-  }
-  return { ctx, emitted, listeners }
-}
-
-const declaredOf = (
-  emitted: readonly { event: string; payload: unknown }[],
-): { event: string; payload: unknown }[] =>
+const declaredOf = (emitted: readonly AssemblyEmitted[]): AssemblyEmitted[] =>
   emitted.filter((e) => e.event === 'forge/dir-keys-declared')
 
 describe('task-loop 目录键握手声明侧调用点行为（cbf848a4 特征钉）', () => {
   it('启动声明广播 + 自身 request 触发补发（两条 declared）→ 卸载 withdrawn 一次（declarer/条目/[task-loop] 前缀不变）', () => {
-    const { ctx, emitted, listeners } = stubCtx()
+    const h = createAssemblyCtx()
     const lines: Array<{ line: string; level?: string }> = []
-    const dispose = taskLoopPlugin(
-      ctx as never,
-      {
-        home: tmpHome(),
-        dbFile: ':memory:',
-        diag: (line: string, level?: 'info' | 'warn' | 'error') =>
-          lines.push({ line, level }),
-      } as never,
-    )
+    const dispose = taskLoopPlugin(h.ctx, {
+      home: tmpHome(),
+      dbFile: ':memory:',
+      diag: (line: string, level?: DiagLevel) => lines.push({ line, level }),
+    })
     // ① 声明侧弧：启动 declared（声明广播，桩 emit 不派发监听——补发见下方手动触发）
-    const declared = declaredOf(emitted)
+    const declared = declaredOf(h.emitted)
     expect(declared.length).toBe(1)
     const declaredPayload = declared.at(0)
     if (declaredPayload === undefined)
       throw new Error('expected exactly one declared event')
-    const payload = declaredPayload.payload as {
-      declarer: string
-      entries: Record<string, unknown>
-    }
+    const payload = declaredPayload.payload as DirKeysDeclaredPayload
     expect(payload.declarer).toBe('@dsh-forge/task-loop')
     expect(payload.entries).toBe(TASK_LOOP_DIR_ENTRIES) // 同一登记对象本体
     // 消费侧启动请求广播在声明段内（两序收敛的机械保证）
-    expect(emitted.some((e) => e.event === 'forge/dir-keys-request')).toBe(true)
+    expect(h.emitted.some((e) => e.event === 'forge/dir-keys-request')).toBe(
+      true,
+    )
     // ② request 补发监听已挂（消费方后装顺序收敛径）——触发后幂等重发声明
-    const requestHandlers = listeners['forge/dir-keys-request'] ?? []
+    const requestHandlers = [
+      ...(h.listeners.get('forge/dir-keys-request') ?? []),
+    ]
     expect(requestHandlers.length).toBeGreaterThan(0)
-    for (const h of requestHandlers) h({})
-    const redeclared = declaredOf(emitted)
+    for (const handler of requestHandlers) handler({})
+    const redeclared = declaredOf(h.emitted)
     expect(redeclared.length).toBe(2)
     const secondDeclared = redeclared.at(1)
     if (secondDeclared === undefined)
       throw new Error('expected exactly two declared events')
-    expect((secondDeclared.payload as { declarer: string }).declarer).toBe(
+    expect((secondDeclared.payload as DirKeysDeclaredPayload).declarer).toBe(
       '@dsh-forge/task-loop',
     )
     // ④ 诊断前缀保留：声明完成 info 带 [task-loop] 前缀
@@ -141,18 +91,18 @@ describe('task-loop 目录键握手声明侧调用点行为（cbf848a4 特征钉
       ),
     ).toBe(true)
     // ③ 撤回只在卸载函数真实执行时广播一次
-    expect(emitted.some((e) => e.event === 'forge/dir-keys-withdrawn')).toBe(
+    expect(h.emitted.some((e) => e.event === 'forge/dir-keys-withdrawn')).toBe(
       false,
     )
     dispose()
-    const withdrawn = emitted.filter(
+    const withdrawn = h.emitted.filter(
       (e) => e.event === 'forge/dir-keys-withdrawn',
     )
     expect(withdrawn.length).toBe(1)
     const withdrawnPayload = withdrawn.at(0)
     if (withdrawnPayload === undefined)
       throw new Error('expected exactly one withdrawn event')
-    expect((withdrawnPayload.payload as { declarer: string }).declarer).toBe(
+    expect((withdrawnPayload.payload as DirKeysWithdrawnPayload).declarer).toBe(
       '@dsh-forge/task-loop',
     )
   })
