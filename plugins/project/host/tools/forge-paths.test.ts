@@ -1,13 +1,11 @@
-// forge_dirs/forge_resolve_path 双工具单测（forge-dirs-unification §2.3——输出完全由注册表
-// 条目派生）：   ① 受控面 typed 拒绝四支（未知 dirKey / 未知 dest / 缺参 / 参数不合法）；
-//   ② 无参条目查询（缺省全量 + 单 key 解析——逐条取条目 resolve 与 description）；
-//   ③ 声明合并第三方键经 forge_dirs 全量可见（与内置键不双列）；
-//   ④ 装配期同名守卫（现查 tools 面已存同名定义即跳过 + diag warn 先在者胜）；
-//   ⑤ 缝缺席降级（register 缺席 = 零注册 warn no-op disposer）；
+// forge_dirs/forge_resolve_path 双工具单测（forge-dirs-unification §2.3——输出完全由注册表条目派生）：
+//   ① 受控面 typed 拒绝四支（未知 dirKey / 未知 dest / 缺参 / 参数不合法）；
+//   ② 无参条目查询（缺省全量 + 单 key 解析——逐条取条目 resolve 与 description）；  ③ 声明合并第三方键经 forge_dirs 全量可见（与内置键不双列）；
+//   ④ 装配期同名守卫（现查 tools 面已存同名定义即跳过 + diag warn 先在者胜）；  ⑤ 缝缺席降级（register 缺席 = 零注册 warn no-op disposer）；
 //   ⑥ createForgePathsToolFace 装配闭包：reflectOf 惰性现查不缓存 + onDeclareDiag 桥接；
 //   ⑦ defineTool 前置校验（已声明键形状违规——ToolArgsError 拒、执行体未触达）。
 import { describe, expect, it, vi } from 'vitest'
-import { agentSession } from '../../tests/support/agent-session.js'
+import { textOf, toolRunCtx } from '../../tests/support/agent-session.js'
 import { ToolArgsError, type ToolDefinition } from '@deepseek-ai/dsh-tools'
 import { join } from 'node:path'
 import { readFileSync } from 'node:fs'
@@ -43,7 +41,7 @@ const SOURCES: ForgeDirSources = {
 
 const RESOLVER = async () => 'p-1'
 
-const EXEC = { agent: agentSession('Z:\\ws', 's-1') }
+const EXEC = toolRunCtx('Z:\\ws', 's-1')
 
 const knowledgeDeclaration: ForgeDirDeclaration = {
   source: 'dirKeys.knowledge',
@@ -68,15 +66,34 @@ function faceOf(
 function spiedFaceOf(pulled: readonly ForgeDirDeclaration[] = []): {
   face: ForgePathsToolFace
   anchorsOf: ReturnType<typeof vi.fn>
-  resolver: ReturnType<typeof vi.fn>
+  resolver: (cwd: string) => Promise<string>
 } {
   const anchorsOf = vi.fn(async () => SOURCES)
-  const resolver = vi.fn(async () => 'p-1')
+  const resolver = vi.fn(async (_cwd: string) => 'p-1')
   const face: ForgePathsToolFace = {
     anchorsOf,
     declarations: () => mergeDeclarations(pulled),
   }
   return { face, anchorsOf, resolver }
+}
+
+const stubTool = (name: string): ToolDefinition => ({
+  name,
+  description: `stub ${name}`,
+  parameters: { type: 'object', properties: {} },
+  output: { schema: {}, render: () => [] },
+  execute: async () => undefined,
+})
+
+function pullReflectOf(
+  props: Record<string, ForgeDirDeclaration['entries']>,
+): ReflectDeclarePullFace {
+  return {
+    // @ts-expect-error 拉取缝靶数据（运行期取值未定形——条目按声明方实形构造，形状校验由拉取缝承担）
+    props,
+    // @ts-expect-error 同上——get 取值即声明方实形条目集
+    get: (name: string) => props[name],
+  }
 }
 
 /** spec / task-loop 插件声明的替身（真条目归各插件单测；此处验证汇总工具对带参插件键的枚举与解析） */
@@ -123,7 +140,7 @@ describe('forge_dirs（目录键发现面——全部声明键逐行）', () => 
     const tool = createForgeDirsTool(faceOf([knowledgeDeclaration]), RESOLVER)
     const value = (await tool.execute({}, EXEC)) as {
       ok: true
-      paths: { dirKey: string; dir: string }[]
+      paths: { dirKey: string; dir: string; description: string }[]
     }
     expect(value.ok).toBe(true)
     expect(value.paths.map((p) => p.dirKey)).toEqual([
@@ -179,10 +196,7 @@ describe('forge_dirs（目录键发现面——全部声明键逐行）', () => 
       dir: 'Z:\\ws\\.forge\\docs',
       description: '文档位置',
     })
-    const text = tool.output
-      .render({}, value)
-      .map((c) => c.text)
-      .join('\n')
+    const text = tool.output.render({}, value).map(textOf).join('\n')
     expect(text).toContain('✓ 7 dir(s) + 2 parameterized')
     expect(text).toContain(
       '- spec.dir: (requires: slug) → forge_resolve_path — 规格目录',
@@ -195,10 +209,11 @@ describe('forge_dirs（目录键发现面——全部声明键逐行）', () => 
 
   it('无带参键时渲染条数不出现 parameterized 段', async () => {
     const tool = createForgeDirsTool(faceOf(), RESOLVER)
-    const text = tool.output
-      .render({}, await tool.execute({}, EXEC))
-      .map((c) => c.text)
-      .join('\n')
+    const listed = (await tool.execute({}, EXEC)) as {
+      ok: true
+      paths: { dirKey: string; dir: string; description: string }[]
+    }
+    const text = tool.output.render({}, listed).map(textOf).join('\n')
     expect(text.split('\n')[0]).toBe('✓ 7 dir(s)')
   })
 
@@ -326,7 +341,7 @@ describe('forge_resolve_path（带参条目解析——枚举/参数/校验由�
           dir: join(container, 'demo', '1.1'),
         },
       )
-      .map((c) => c.text)
+      .map(textOf)
       .join('\n')
     expect(text.split('\n')).toEqual([
       '✓ dir resolved: task_loop.task_dir (slug=demo, localId=1.1)',
@@ -498,7 +513,7 @@ describe('注册缝（官方 tools 缝——同名守卫先在者胜）', () => 
     const disposers: (() => void)[] = []
     const ctx = {
       tools: {
-        register: (d: { name: string }) => {
+        register: (d: ToolDefinition) => {
           registered.push(d.name)
           disposers.push(() => {
             registered.splice(registered.indexOf(d.name), 1)
@@ -506,7 +521,7 @@ describe('注册缝（官方 tools 缝——同名守卫先在者胜）', () => 
           return disposers.at(-1)!
         },
         get: (name: string) =>
-          registered.includes(name) ? { name } : undefined,
+          registered.includes(name) ? stubTool(name) : undefined,
       },
     }
     const diag = vi.fn()
@@ -524,11 +539,12 @@ describe('注册缝（官方 tools 缝——同名守卫先在者胜）', () => 
     const registered: string[] = []
     const ctx = {
       tools: {
-        register: (d: { name: string }) => {
+        register: (d: ToolDefinition) => {
           registered.push(d.name)
           return () => {}
         },
-        get: (name: string) => (name === 'forge_dirs' ? { name } : undefined),
+        get: (name: string) =>
+          name === 'forge_dirs' ? stubTool(name) : undefined,
       },
     }
     const diag = vi.fn()
@@ -600,23 +616,14 @@ describe('注册缝（官方 tools 缝——同名守卫先在者胜）', () => 
 describe('目录键声明变化跟随（refresh——dest 枚举按当次声明集重注册）', () => {
   /** tools 缝替身：按名保存最近一次注册的定义，注销即删 */
   function toolsStub() {
-    const defs = new Map<
-      string,
-      {
-        name: string
-        parameters: { properties: { dest: { enum?: string[] } } }
-      }
-    >()
+    const defs = new Map<string, ToolDefinition>()
     let registerCalls = 0
     return {
       defs,
       registerCalls: () => registerCalls,
       ctx: {
         tools: {
-          register: (d: {
-            name: string
-            parameters: { properties: { dest: { enum?: string[] } } }
-          }) => {
+          register: (d: ToolDefinition) => {
             registerCalls += 1
             defs.set(d.name, d)
             return () => void defs.delete(d.name)
@@ -627,12 +634,18 @@ describe('目录键声明变化跟随（refresh——dest 枚举按当次声明�
     }
   }
 
+  function destEnumOf(
+    stub: ReturnType<typeof toolsStub>,
+  ): string[] | undefined {
+    const dest = stub.defs.get('forge_resolve_path')!.parameters.properties as {
+      dest?: { enum?: string[] }
+    }
+    return dest.dest?.enum
+  }
+
   it('晚装载的声明方：refresh 后 dest 枚举包含新键；清单未变则不重注册；卸载后 refresh 无效', () => {
     const props: Record<string, ForgeDirDeclaration['entries']> = {}
-    const reflect: ReflectDeclarePullFace = {
-      props,
-      get: (name) => props[name],
-    }
+    const reflect = pullReflectOf(props)
     const face: ForgePathsToolFace = {
       anchorsOf: async () => SOURCES,
       declarations: () => mergeDeclarations(collectDeclaredDirKeys(reflect)),
@@ -643,8 +656,7 @@ describe('目录键声明变化跟随（refresh——dest 枚举按当次声明�
       { face, resolveProjectId: RESOLVER },
       () => {},
     )
-    const destEnum = (): string[] | undefined =>
-      stub.defs.get('forge_resolve_path')!.parameters.properties.dest.enum
+    const destEnum = (): string[] | undefined => destEnumOf(stub)
     expect(destEnum()).toBeUndefined() // 注册期无带参声明
     props['dirKeys.spec'] = specDeclaration.entries // 声明方晚于工具注册上线
     expect(destEnum()).toBeUndefined() // 未 refresh 前枚举滞后
@@ -669,15 +681,10 @@ describe('目录键声明变化跟随（refresh——dest 枚举按当次声明�
     const face: ForgePathsToolFace = {
       anchorsOf: async () => SOURCES,
       declarations: () =>
-        mergeDeclarations(
-          collectDeclaredDirKeys({ props, get: (name) => props[name] }),
-        ),
+        mergeDeclarations(collectDeclaredDirKeys(pullReflectOf(props))),
     }
     const stub = toolsStub()
-    stub.defs.set('forge_dirs', {
-      name: 'forge_dirs',
-      parameters: { properties: { dest: {} } },
-    }) // 先在者占名
+    stub.defs.set('forge_dirs', stubTool('forge_dirs')) // 先在者占名
     const diag = vi.fn()
     const handle = registerForgePathsTools(
       stub.ctx,
@@ -687,9 +694,7 @@ describe('目录键声明变化跟随（refresh——dest 枚举按当次声明�
     expect([...stub.defs.keys()]).toEqual(['forge_dirs', 'forge_resolve_path'])
     props['dirKeys.spec'] = specDeclaration.entries
     expect(handle.refresh()).toBe(true)
-    expect(
-      stub.defs.get('forge_resolve_path')!.parameters.properties.dest.enum,
-    ).toEqual(['spec.dir', 'spec.dossier_dir'])
+    expect(destEnumOf(stub)).toEqual(['spec.dir', 'spec.dossier_dir'])
     expect(stub.defs.has('forge_dirs')).toBe(true) // 先在者仍在场（未被本插件撤回）
     handle.dispose()
     expect(stub.defs.has('forge_dirs')).toBe(true) // 只撤自有
@@ -697,17 +702,13 @@ describe('目录键声明变化跟随（refresh——dest 枚举按当次声明�
   })
 })
 
-// watchDirKeysDeclarations（internal/service 事件跟随）已随 M2 dirKeys 握手事件退役——
-// 声明/撤回跟随由 project host 的 dirKeys 声明表监听 + refresh 承担（集成测试钉）。
+// watchDirKeysDeclarations（internal/service 事件跟随）已随 M2 dirKeys 握手事件退役——声明/撤回跟随
+// 由 project host 的 dirKeys 声明表监听 + refresh 承担（集成测试钉）。
 
 describe('createForgePathsToolFace（装配闭包）', () => {
   /** reflect 替身（props 名表 + get 现取——声明对象形态） */
   function reflectOf(declaration: ForgeDirDeclaration): ReflectDeclarePullFace {
-    return {
-      props: { [declaration.source]: declaration.entries },
-      get: (name: string) =>
-        name === declaration.source ? declaration.entries : undefined,
-    }
+    return pullReflectOf({ [declaration.source]: declaration.entries })
   }
 
   it('reflectOf 惰性现查：构造期零调用，declarations() 逐调用现取（检测不缓存）', () => {
@@ -753,7 +754,7 @@ describe('createForgePathsToolFace（装配闭包）', () => {
 
 describe('forge_paths projectId 解析（去 core 退路——AC9）', () => {
   const OWN_WS = 'X:\\ws\\own'
-  const EXEC_OWN = { agent: agentSession('X:/ws/own', 's-9') }
+  const EXEC_OWN = toolRunCtx('X:/ws/own', 's-9')
 
   /** 自有库行集（真实 SQLite :memory:——projects 行 + main 关系行） */
   function ownDb(): DomainDb {

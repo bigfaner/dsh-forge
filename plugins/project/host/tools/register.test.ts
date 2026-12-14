@@ -5,8 +5,9 @@
 // no-op 降级（在场地假 → 五员注册 + unmount 全撤回 + 单员异常隔离）。
 // 替身纪律：替身落 DomainDb repos 端口缝（测试侧组合根构造——零生产口）。
 import { describe, expect, it, vi } from 'vitest'
-import { agentSession } from '../../tests/support/agent-session.js'
+import { toolRunCtx } from '../../tests/support/agent-session.js'
 import { projectKeyOf } from '@dsh-forge/lib-path'
+import type { BugCard } from '@dsh-forge/lib-api'
 import { createBugTools, type BugToolsServiceFace } from './bug-tools.js'
 import type { BugProjectIdDbFace } from './register.js'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
@@ -162,9 +163,7 @@ describe('worktree cwd record_bug 全链（审计 M6）', () => {
         }),
       }).map((t) => [t.name, t]),
     )
-    const exec = {
-      agent: agentSession('X:\\ws\\.forge\\worktrees\\wt', 's1'),
-    }
+    const exec = toolRunCtx('X:\\ws\\.forge\\worktrees\\wt', 's1')
     await tools['record_bug']!.execute(
       {
         summary: 's',
@@ -208,20 +207,34 @@ describe('withUnknownKeyDrop（注册缝未知键丢弃——bug 五员与 forge
   it('对象根剥未声明键后传内层；含未知键的调用不拒绝', async () => {
     const { seen, wrapped } = spyTool()
     await expect(
-      wrapped.execute({ bug_id: 'b-1', [ROGUE]: true }, {}),
+      wrapped.execute(
+        { bug_id: 'b-1', [ROGUE]: true },
+        toolRunCtx(undefined, 's1'),
+      ),
     ).resolves.toEqual({})
     expect(seen).toEqual([{ bug_id: 'b-1' }]) // 执行体收到的入参不含 parameters 未声明的键
   })
 
   it('非对象根（含数组）原样透传——前置校验面语义不回归（ToolArgsError 仍由工具层抛）', async () => {
     const { seen, wrapped } = spyTool()
-    await wrapped.execute('nope', {})
-    await wrapped.execute(['x'], {})
+    await wrapped.execute('nope', toolRunCtx(undefined, 's1'))
+    await wrapped.execute(['x'], toolRunCtx(undefined, 's1'))
     expect(seen).toEqual(['nope', ['x']])
   })
 
   it('bug 五员经 registerBugTools 注册后逐员含未知键调用不被拒绝', async () => {
-    const card = { bugId: 'b-1', bugStatus: 'open', summary: 's' }
+    const card: BugCard = {
+      bugId: 'b-1',
+      summary: 's',
+      bugDesc: 'd',
+      triggerDesc: 't',
+      expected: 'e',
+      actual: 'a',
+      bugStatus: 'open',
+      reporter: 'tester',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    }
     const service = serviceFace({
       registerBug: async () => ({ card, errorTypeSuggestions: [] }),
       resolveBug: async () => card,
@@ -246,7 +259,7 @@ describe('withUnknownKeyDrop（注册缝未知键丢弃——bug 五员与 forge
       },
       () => {},
     )
-    const exec = { agent: agentSession('X:\\ws', 's1') }
+    const exec = toolRunCtx('X:\\ws', 's1')
     const MIN_ARGS: Record<string, Record<string, string>> = {
       record_bug: {
         summary: 's',

@@ -24,11 +24,18 @@ const NAMES = [
   'get_bug',
   'list_bugs',
 ] as const
+type BugToolEntry = ReturnType<typeof createBugTools>[number]
 const tools = Object.fromEntries(
   createBugTools({ bugs: () => undefined, resolveProjectId: () => 'p1' }).map(
     (t) => [t.name, t],
   ),
-)
+) as Record<string, BugToolEntry>
+
+const toolOf = (name: (typeof NAMES)[number]): BugToolEntry => {
+  const tool = tools[name]
+  if (tool === undefined) throw new Error(`bug tool not registered: ${name}`)
+  return tool
+}
 
 interface SchemaDialectNode {
   readonly type?: string
@@ -38,13 +45,19 @@ interface SchemaDialectNode {
   readonly oneOf?: readonly SchemaDialectNode[]
 }
 
+function isNode(
+  value: SchemaDialectNode | readonly SchemaDialectNode[],
+): value is SchemaDialectNode {
+  return !Array.isArray(value)
+}
+
 /** 方言钉遍历：顶层（根及其 oneOf 分支）additionalProperties 必须 === false；更深层 object 节点必须 === true。 */
 function pinDialect(
   schema: SchemaDialectNode | readonly SchemaDialectNode[],
   path: string,
   topLevel = true,
 ): void {
-  if (Array.isArray(schema)) {
+  if (!isNode(schema)) {
     schema.forEach((branch, i) => pinDialect(branch, `${path}[${i}]`, topLevel))
     return
   }
@@ -72,7 +85,7 @@ describe('官方注册面契约：project bug 五员工具定义可被 ctx.tools
 
   for (const name of NAMES) {
     describe(name, () => {
-      const tool = tools[name]
+      const tool = toolOf(name)
 
       it('parameters 过官方 assertObjectJsonSchema', () => {
         expect(() => assertObjectJsonSchema(tool.parameters)).not.toThrow()
