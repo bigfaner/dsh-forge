@@ -7,6 +7,7 @@
 // 「中文（中国）」）；zh 系激活走内建 zh。
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
+import type { DiagEventPayload } from '@dsh-forge/lib-diag'
 import { registerLocaleFace } from './face.js'
 import {
   COMMON_NS,
@@ -18,6 +19,7 @@ import {
   createFakeClientContext,
   installOfficialZhDicts,
   type FakeClientContext,
+  type LocaleRuntime,
 } from './fake-client-context.js'
 
 afterEach(() => {
@@ -222,5 +224,68 @@ describe('fail 语义', () => {
         level: 'warn',
       }),
     )
+  })
+})
+
+class StrictLocaleReceiver {
+  readonly emitted: Array<{
+    readonly event: string
+    readonly payload: DiagEventPayload
+  }> = []
+  readonly effectNames: string[] = []
+  readonly disposers: (() => void)[] = []
+  emit(event: string, payload: DiagEventPayload): void {
+    this.emitted.push({ event, payload })
+  }
+  effect(factory: () => (() => void) | void, name?: string): () => void {
+    this.effectNames.push(name ?? '')
+    const disposer = factory()
+    if (typeof disposer === 'function') this.disposers.push(disposer)
+    return () => undefined
+  }
+}
+
+function strictLocaleFixture(locale: LocaleRuntime): {
+  ctx: Context
+  receiver: StrictLocaleReceiver
+} {
+  const receiver = new StrictLocaleReceiver()
+  const ctx = new Context().extend({
+    locale,
+    emitted: receiver.emitted,
+    effectNames: receiver.effectNames,
+    disposers: receiver.disposers,
+    emit: receiver.emit,
+    effect: receiver.effect,
+  })
+  return { ctx, receiver }
+}
+
+describe('回归（M11 脱 this 裸调——严格接收者替身）', () => {
+  it('安装：ctx.effect 直达接收者（effectNames 收到 translate wrap 注册名，wrap 生效）', () => {
+    vi.stubGlobal('window', {})
+    vi.stubGlobal('navigator', { languages: ['zh-CN'] })
+    const fake = createFakeClientContext({ preference: 'zh' })
+    installOfficialZhDicts(fake.locale)
+    const { ctx, receiver } = strictLocaleFixture(fake.locale)
+    const result = registerLocaleFace(ctx)
+    expect(result.registered).toEqual(['translate-wrap'])
+    expect(receiver.effectNames).toContain('project: locale translate wrap')
+    expect(fake.locale.bind(WORKSPACE_NS)('section.workspaces')).toBe('项目')
+  })
+
+  it('诊断发射：ctx.emit 直达接收者（locale 劣形 warn 不被 fallback 吞掉）', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const fake = createFakeClientContext()
+    installOfficialZhDicts(fake.locale)
+    Reflect.set(fake.locale, 'translate', undefined)
+    const { ctx, receiver } = strictLocaleFixture(fake.locale)
+    const result = registerLocaleFace(ctx)
+    expect(result.registered).toEqual([])
+    expect(receiver.emitted).toHaveLength(1)
+    expect(receiver.emitted[0]!.event).toBe('diag/log')
+    expect(receiver.emitted[0]!.payload.event).toBe('locale-translate-wrap')
+    expect(receiver.emitted[0]!.payload.level).toBe('warn')
+    expect(warn).not.toHaveBeenCalled()
   })
 })

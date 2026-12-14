@@ -418,6 +418,7 @@
     "plugins/plugin-dep-watcher/tests/watcher.test.ts": 41,
     "plugins/project/host/assembly/ctx-service-faces.ts": 15,
     "plugins/project/host/assembly/diag-bridge.ts": 13,
+    "plugins/project/host/assembly/dir-keys-wiring.test.ts": 1,
     "plugins/project/host/assembly/dir-keys-wiring.ts": 11,
     "plugins/project/host/assembly/domain-db.ts": 8,
     "plugins/project/host/assembly/git-read-config.test.ts": 5,

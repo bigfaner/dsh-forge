@@ -98,7 +98,9 @@ function diagEmitOf(
   ctx: Context,
 ): (payload: Omit<DiagEventPayload, 'process'>) => void {
   const emit =
-    typeof ctx.emit === 'function' ? (ctx.emit as DiagLogEmit) : undefined
+    typeof ctx.emit === 'function'
+      ? (ctx.emit.bind(ctx) as DiagLogEmit)
+      : undefined
   return (payload) => {
     emitDiagOrFallback(
       emit !== undefined

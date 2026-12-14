@@ -613,3 +613,31 @@ describe('装配锚（真实 cordis Context——bug ef93a72c）', () => {
     expect(result.registered).toEqual([])
   })
 })
+
+class StrictEmitReceiver {
+  readonly emitted: Array<{
+    readonly event: string
+    readonly payload: DiagEventPayload
+  }> = []
+  emit(event: string, payload: DiagEventPayload): void {
+    this.emitted.push({ event, payload })
+  }
+}
+
+describe('回归（M11 脱 this 裸调——严格接收者替身）', () => {
+  it('StrictEmitReceiver（emit 读接收者 emitted）：contextMenus 缺席诊断分支直达发射面，不被 fallback 吞掉', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const receiver = new StrictEmitReceiver()
+    const ctx = new Context().extend({
+      emitted: receiver.emitted,
+      emit: receiver.emit,
+    })
+    const result = registerWorkspaceMenuFace(ctx)
+    expect(result.registered).toEqual([])
+    expect(receiver.emitted).toHaveLength(1)
+    expect(receiver.emitted[0]!.event).toBe('diag/log')
+    expect(receiver.emitted[0]!.payload.event).toBe('workspace-menu-face')
+    expect(receiver.emitted[0]!.payload.level).toBe('warn')
+    expect(warn).not.toHaveBeenCalled()
+  })
+})

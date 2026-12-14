@@ -84,6 +84,36 @@ interface SidebarRightTabsStub {
   subscribe?: (listener: () => void) => () => void
 }
 
+class StrictSidebarTabs {
+  readonly ids: string[]
+  unsubscribeCalls = 0
+  private readonly listeners: Set<() => void>
+  constructor(ids: string[], listeners: Set<() => void>) {
+    this.ids = ids
+    this.listeners = listeners
+  }
+  register(definition: SidebarRightTabDefinition): () => void {
+    if (this.ids.includes(definition.id))
+      throw new Error(
+        `sidebarRight: tab type id "${definition.id}" is already registered`,
+      )
+    this.ids.push(definition.id)
+    for (const listener of this.listeners) listener()
+    return () => {
+      const i = this.ids.indexOf(definition.id)
+      if (i >= 0) this.ids.splice(i, 1)
+      for (const listener of this.listeners) listener()
+    }
+  }
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener)
+    return () => {
+      this.listeners.delete(listener)
+      this.unsubscribeCalls += 1
+    }
+  }
+}
+
 /** 假体 ctx 服务值域（tabs / forgeWorkbench / 官方服务替身） */
 type FakeServiceValue =
   | SidebarRightTabsStub
@@ -104,6 +134,7 @@ interface FakeDockCtx {
   }
   effect(factory: () => (() => void) | undefined, name?: string): undefined
   readonly tabs: SidebarRightTabsStub
+  readonly strictTabs?: StrictSidebarTabs
   readonly services: ReturnType<typeof serviceRegistry>
   readonly provideCalls: boolean[]
   readonly effects: [string, () => (() => void) | undefined][]
@@ -178,7 +209,10 @@ function officialishSlots(): SectionSlotsFace & {
 }
 
 /** 形状合法 ctx（sidebarRightTabs 假体 + forgeWorkbench 服务注册表——官方 registry/reflect 同型） */
-function fakeCtx(taken: readonly string[] = []): FakeDockCtx {
+function fakeCtx(
+  taken: readonly string[] = [],
+  options: { readonly strictTabs?: boolean } = {},
+): FakeDockCtx {
   const effects: [string, () => (() => void) | undefined][] = []
   const listeners = new Set<() => void>()
   const takenIds = [...taken]
@@ -204,8 +238,12 @@ function fakeCtx(taken: readonly string[] = []): FakeDockCtx {
       return services.provide(name, value)
     },
   }
+  const strictTabs =
+    options.strictTabs === true
+      ? new StrictSidebarTabs(takenIds, listeners)
+      : undefined
   // 注册表单例（同一服务对象——用例可包装 register 注入其它拒绝形态）
-  const tabs: SidebarRightTabsStub = {
+  const tabs: SidebarRightTabsStub = strictTabs ?? {
     register: (definition: SidebarRightTabDefinition) => {
       if (takenIds.includes(definition.id))
         throw new Error(
@@ -230,6 +268,7 @@ function fakeCtx(taken: readonly string[] = []): FakeDockCtx {
   }
   return {
     tabs,
+    ...(strictTabs !== undefined ? { strictTabs } : {}),
     services,
     provideCalls,
     effects,
@@ -590,5 +629,43 @@ describe('registerOverviewDockFace（裁决 1——project 概览拥有者两段
     expect(
       warn.mock.calls.some((c) => String(c[0]).includes('桥登记失败')),
     ).toBe(true)
+  })
+})
+
+describe('回归（M11 脱 this 裸调——严格接收者替身）', () => {
+  it('StrictSidebarTabs（register 读 this.ids）：页型首登成功，零 TypeError 降级告警', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+    const slots = officialishSlots()
+    const ctx = fakeCtx([], { strictTabs: true })
+    const diag = registerOverviewDockFace(asCtx(ctx), slots)
+    expect(diag.registered).toContain('dswf-overview: dock tab type')
+    expect(
+      warn.mock.calls.filter((c) =>
+        String(c[0]).includes('overview tab type registration failed'),
+      ),
+    ).toEqual([])
+    expect(
+      info.mock.calls.filter((c) =>
+        String(c[0]).includes('registration deferred'),
+      ),
+    ).toEqual([])
+  })
+
+  it('撞车让位后 subscribe 补判成功并退订（unsubscribe 恰一次，落座后零重复注册）', () => {
+    const slots = officialishSlots()
+    const ctx = fakeCtx([OVERVIEW_KEY], { strictTabs: true })
+    const diag = registerOverviewDockFace(asCtx(ctx), slots)
+    expect(diag.registered).not.toContain('dswf-overview: dock tab type')
+    ctx.releaseOverviewType()
+    expect(
+      diag.registered.filter((n) => n === 'dswf-overview: dock tab type'),
+    ).toHaveLength(1)
+    expect(ctx.strictTabs?.unsubscribeCalls).toBe(1)
+    ctx.notifyRegistry()
+    expect(
+      diag.registered.filter((n) => n === 'dswf-overview: dock tab type'),
+    ).toHaveLength(1)
+    expect(ctx.strictTabs?.unsubscribeCalls).toBe(1)
   })
 })

@@ -120,7 +120,9 @@ export function registerLocaleFace(ctx: LocaleFaceCtx): LocaleFaceResult {
   }
   // 诊断发射面（ctx.emit 消费切片——DiagLogEmit；官方 cordis emit 语义不变）
   const emit =
-    typeof ctx.emit === 'function' ? (ctx.emit as DiagLogEmit) : undefined
+    typeof ctx.emit === 'function'
+      ? (ctx.emit.bind(ctx) as DiagLogEmit)
+      : undefined
   const onDiag = (message: string): void => {
     emitDiagOrFallback(
       emit !== undefined
@@ -130,7 +132,7 @@ export function registerLocaleFace(ctx: LocaleFaceCtx): LocaleFaceResult {
     )
   }
   const registered: string[] = []
-  if (installTranslateWrap(locale, ctx.effect, onDiag)) {
+  if (installTranslateWrap(locale, ctx.effect.bind(ctx), onDiag)) {
     registered.push('translate-wrap')
   }
   return { registered }

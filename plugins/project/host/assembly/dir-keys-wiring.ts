@@ -39,7 +39,9 @@ function mountDirKeysConsumers(
   onChanged: () => void,
 ): void {
   try {
-    const onFace = (face as { readonly on?: PluginEventOn }).on
+    const onFaceRaw = (face as { readonly on?: PluginEventOn }).on
+    const onFace =
+      typeof onFaceRaw === 'function' ? onFaceRaw.bind(face) : undefined
     const emitFace = (face as { readonly emit?: PluginEventEmit }).emit
     const emitBound =
       emitFace !== undefined && typeof emitFace === 'function'

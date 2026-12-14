@@ -168,7 +168,7 @@ function registerOverviewTabType(
     )
     return
   }
-  const registerTab = tabs.register
+  const registerTab = tabs.register.bind(tabs)
   let disposeType: (() => void) | undefined
   // 重入守卫：官方 register 的 effect 体同步 refresh() 回调本监听器，
   // 通知发生在 register 返回、disposeType 赋值之前——进行中即跳过，落座只记一次。

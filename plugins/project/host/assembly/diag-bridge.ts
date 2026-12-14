@@ -51,9 +51,11 @@ export function createAssemblyBootstrap(
   config: { readonly forgeHome?: string; readonly tasksHome?: string },
   diag: SeamDiag,
 ): AssemblyDiagBridge {
-  const emitFace = (face as { readonly emit?: PluginEventEmit }).emit
+  const emitFaceRaw = (face as { readonly emit?: PluginEventEmit }).emit
+  const emitFace =
+    typeof emitFaceRaw === 'function' ? emitFaceRaw.bind(face) : undefined
   const diagEmit =
-    emitFace !== undefined && typeof emitFace === 'function'
+    emitFace !== undefined
       ? (payload: Omit<DiagEventPayload, 'process'>): void =>
           emitDiagOrFallback(
             (p) => void emitFace(DIAG_EVENT, { ...p, process: 'main' }),
