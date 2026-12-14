@@ -55,9 +55,8 @@ export class RpcClientError extends Error {
 
 /** 官方 Typert Remote namespace 窄面（结构切片——ctx.remote.<ns> 结构同型，测试替身同型）。
  *  类型与三形态归一取法 namespaceFaceOf 单源 = lib-ui forge-remote-namespaces（本文件
- *  re-export 供 dock tab 族与 tasks-rpc 消费）；死名 forgeDocs/forgeKnowledge/forgeSettings
- *  （无提供方）已从全集删除——对应 dock tab 通道命中即 typed 降级，报错文案变化属预期。
- *  1.13 task-loop 迁包扩展：forgeTasks = 本包自有 Typert namespace（八方法）；
+ *  re-export 供 tasks-rpc 消费）。1.13 task-loop 迁包扩展：forgeTasks = 本包自有
+ *  Typert namespace（八方法）；
  *  2.9 死依赖拔除（用户裁决 2026-11-25）：forgeProjects/forgeFs/forgeBugs 逐族核销零消费
  *  同径移除（消费方=project 包侧，本包无）。必选族仅存 forgeWorktree（self-anchor 归属
  *  解析 resolve 消费方）。 */

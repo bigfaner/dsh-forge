@@ -8,10 +8,8 @@ import { describe, expect, it } from 'vitest'
 import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { IWorkspaces } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { ClientFiberCtxFace } from '../../ui/official-seams.js'
-import {
-  FORGE_TASKS_REMOTE_CONTRIBUTION,
-  type ForgeTasksRemoteContribution,
-} from '../../ui/remote.js'
+import { TYPERT_REMOTE as FORGE_TASKS_REMOTE_CONTRIBUTION } from '../../dist/typert.remote-client.js'
+type ForgeTasksRemoteContribution = typeof FORGE_TASKS_REMOTE_CONTRIBUTION
 import { FORGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY } from '../../ui/rpc.js'
 import { installForgeTasksFace, forgeTasksFaceOf } from '../../ui/tasks-rpc.js'
 import { selfAnchorSourceOf } from '../../ui/self-anchor.js'

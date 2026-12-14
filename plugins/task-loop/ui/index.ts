@@ -37,7 +37,7 @@ import {
   type ClientApplyCtxFace,
   type ClientFiberCtxFace,
 } from './official-seams.js'
-import { FORGE_TASKS_REMOTE_CONTRIBUTION } from './remote.js'
+import { TYPERT_REMOTE as FORGE_TASKS_REMOTE_CONTRIBUTION } from '../dist/typert.remote-client.js'
 import { installForgeTasksFace } from './tasks-rpc.js'
 import { installSelfAnchorFiber } from './self-anchor.js'
 import {
@@ -92,8 +92,8 @@ export const taskLoopClient: TaskLoopClientPlugin = {
     // forgeTasks Typert namespace 解析缝（apply 期 ctx.inject 子 fiber——官方 client-ui-forge
     // mount.ts:339 同型：子 fiber 停驻至 host 半 namespace 服务在场后激活；remote 缺席宿主
     // = 缝不安装，调用期诚实降级[投影快照单源 + 静默重取]）。
-    // fix-6（bug b0569de6）：$mount 前置挂载段——project 正典配方承袭（project/ui/remote.ts
-    // + project ui/index.ts:288-315）：generator 产 forgeTasks 贡献（./remote 投影）经
+    // fix-6（bug b0569de6）：$mount 前置挂载段——project 正典配方承袭（project ui/index.ts
+    // $mount 段）：generator 产 forgeTasks 贡献（dist/typert.remote-client.js 投影）经
     // remote.$mount 进调用方 fiber，gateway client 半 namespace 才物化，下方子 fiber 停驻
     // 至 namespace 在场后激活——注册先于首个探测（bug 253b8265 同族判据），unmount 撤回随
     // 包 fiber 生命周期级联，mount 重试 = promise settle 事件驱动（零固定短窗）。mount

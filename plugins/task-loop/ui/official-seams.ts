@@ -15,7 +15,7 @@ import {
   SIDEBAR_RIGHT_PANE_TAB_TITLE_SLOT,
 } from '@dsh-forge/lib-ui'
 import type { ForgeMessageEventLike } from './event-node/forge-event-node.js'
-import type { ForgeTasksRemoteContribution } from './remote.js'
+import type { TYPERT_REMOTE } from '../dist/typert.remote-client.js'
 import type { ForgeTasksNamespaceFace } from './tasks-rpc.js'
 import type { LocaleServiceFace } from './locale.js'
 
@@ -59,9 +59,7 @@ export interface SidebarRightTabsFace {
 }
 
 export interface ForgeRemoteMountFace {
-  readonly $mount?: (
-    contribution: ForgeTasksRemoteContribution,
-  ) => Promise<void>
+  readonly $mount?: (contribution: typeof TYPERT_REMOTE) => Promise<void>
 }
 
 export interface ForgeTasksFiberRemote {
