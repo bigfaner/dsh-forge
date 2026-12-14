@@ -42,6 +42,7 @@ import type {
 } from '../domain/tasks/types.js'
 import type { TasksService } from '../domain/tasks/service.js'
 import {
+  agentFaceOf,
   deriveWorkerToolFilter,
   reconcileWorkerReasoning,
   registeredToolNamesOf,
@@ -715,7 +716,8 @@ export async function spawnClaimed(
     // 兜底（platform 参数注入，win32 → pwsh 其余 → bash），keep-only allow 含未知名不再
     // 在 child 创建窗口 loud 拆 spawn。bug 三动词跨域条件段：deps.bugsPresent 在场现查。
     const registered =
-      (await deps.globalToolNames?.()) ?? registeredToolNamesOf(exec.parent)
+      (await deps.globalToolNames?.()) ??
+      registeredToolNamesOf(agentFaceOf(exec.parent))
     // bug 三动词跨域条件段：deps.bugsPresent 在场现查（M2 查询缝——可异步，await 后再判定；
     // 结果以同步闭包回传 deriveWorkerToolFilter 现查选项——单次派发内单点求值，不跨段缓存）。
     const bugsPresent = (await deps.bugsPresent?.()) === true

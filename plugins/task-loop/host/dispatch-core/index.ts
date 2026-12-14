@@ -29,6 +29,7 @@ export {
 } from './assemble.js'
 export type { DeriveWorkerToolFilterOptions } from './assemble.js'
 export {
+  agentFaceOf,
   deriveTriageToolFilter,
   deriveWorkerToolFilter,
   globalToolNamesOfToolsFace,

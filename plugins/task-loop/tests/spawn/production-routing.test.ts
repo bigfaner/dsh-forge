@@ -222,7 +222,10 @@ describe('生产装配路径（真实 resolver → 投影 → spawnClaimed → �
     })
     // 父会话工具投影在场但缺管线必备（真机注册缺损形态——plugin-forge 工具注册中断后残留）
     ;(exec.parent as { ctx?: unknown }).ctx = {
-      tools: { schemas: () => [{ name: 'add_tasks' }, { name: 'read' }] }, // submit_task 等动词缺席
+      get: (name: string) =>
+        name === 'tools'
+          ? { schemas: () => [{ name: 'add_tasks' }, { name: 'read' }] } // submit_task 等动词缺席
+          : undefined,
     }
     const upstreamBefore = upstreamRequests.length
     const stage = await spawnClaimed(deps, exec, claimed, { scope })
@@ -243,19 +246,22 @@ describe('生产装配路径（真实 resolver → 投影 → spawnClaimed → �
     })
     // 真机 child 投影实测形态（循环 halt 问询原文）：仅 9 个 expert 域工具，零官方工具
     ;(exec.parent as { ctx?: unknown }).ctx = {
-      tools: {
-        schemas: () => [
-          { name: 'delegate_expert' },
-          { name: 'recruit_expert' },
-          { name: 'update_expert' },
-          { name: 'rename_expert' },
-          { name: 'enable_expert' },
-          { name: 'disable_expert' },
-          { name: 'list_experts' },
-          { name: 'list_tools' },
-          { name: 'list_skills' },
-        ],
-      },
+      get: (name: string) =>
+        name === 'tools'
+          ? {
+              schemas: () => [
+                { name: 'delegate_expert' },
+                { name: 'recruit_expert' },
+                { name: 'update_expert' },
+                { name: 'rename_expert' },
+                { name: 'enable_expert' },
+                { name: 'disable_expert' },
+                { name: 'list_experts' },
+                { name: 'list_tools' },
+                { name: 'list_skills' },
+              ],
+            }
+          : undefined,
     }
     const upstreamBefore = upstreamRequests.length
     const stage = await spawnClaimed(deps, exec, claimed, { scope })
@@ -272,19 +278,22 @@ describe('生产装配路径（真实 resolver → 投影 → spawnClaimed → �
     })
     // 发起会话被 restrict 收窄为 9 枚 expert 域工具（真机形态）
     ;(exec.parent as { ctx?: unknown }).ctx = {
-      tools: {
-        schemas: () => [
-          { name: 'delegate_expert' },
-          { name: 'recruit_expert' },
-          { name: 'update_expert' },
-          { name: 'rename_expert' },
-          { name: 'enable_expert' },
-          { name: 'disable_expert' },
-          { name: 'list_experts' },
-          { name: 'list_tools' },
-          { name: 'list_skills' },
-        ],
-      },
+      get: (name: string) =>
+        name === 'tools'
+          ? {
+              schemas: () => [
+                { name: 'delegate_expert' },
+                { name: 'recruit_expert' },
+                { name: 'update_expert' },
+                { name: 'rename_expert' },
+                { name: 'enable_expert' },
+                { name: 'disable_expert' },
+                { name: 'list_experts' },
+                { name: 'list_tools' },
+                { name: 'list_skills' },
+              ],
+            }
+          : undefined,
     }
     // 装配期全局视图（插件 ctx.tools 无作用域面——官方工具 + forge 管线动词全在）
     ;(deps as { globalToolNames?: () => readonly string[] }).globalToolNames =

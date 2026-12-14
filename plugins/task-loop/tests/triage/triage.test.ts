@@ -206,16 +206,19 @@ describe('处置代理被 spawn（与 worker 同款 in-process 形态）', () =>
   })
 
   it('bug 989997bd：parent 真机工具面在场 = deny 与注册面求交（未注册名 bash 剔除）；缺席 = 全表兼容', async () => {
-    // 真机形态：parent.ctx.tools.schemas() 投影已注册全局工具名（win 域无 bash）
+    // 真机形态：parent.ctx.get('tools') 投影已注册全局工具名（win 域无 bash）
     const parentWithFace = {
       ctx: {
-        tools: {
-          schemas: () => [
-            { name: 'pwsh' },
-            { name: 'read' },
-            { name: 'submit_task' },
-          ],
-        },
+        get: (name: string) =>
+          name === 'tools'
+            ? {
+                schemas: () => [
+                  { name: 'pwsh' },
+                  { name: 'read' },
+                  { name: 'submit_task' },
+                ],
+              }
+            : undefined,
       },
     }
     const builtFace = build()

@@ -19,6 +19,7 @@ import {
   WORKER_GLOBAL_DENY_TOOLS,
   WORKER_TOOL_NAME_FAMILY,
 } from '@dsh-forge/lib-api/worker-matrix'
+import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { ForgeDiagEmitFace, WorkerRouteProfile } from '../faces.js'
 
 /**
@@ -284,22 +285,25 @@ export function deriveWorkerToolFilter(
   return { allow, deny: intersectedDeny }
 }
 
+/** parent 会话宽面 → 官方 Agent 面收窄缝（parent 链官方 Agent 强类型贯通另属后续收口；不符 = undefined 回落不裁剪） */
+export function agentFaceOf(parent: unknown): Agent | undefined {
+  return typeof parent === 'object' &&
+    parent !== null &&
+    typeof (parent as Agent).ctx?.get === 'function'
+    ? (parent as Agent)
+    : undefined
+}
+
 /**
  * 父会话真机已注册全局工具名读取位（bug 989997bd 起——toolFilter 与真机工具面求交的
- * 取数缝，worker/triage 两面共用）：结构化读 parent.ctx.tools.schemas()（官方 dsh-tools
- * 公开投影面，逐 schema 取 name——child restrictableNames 的父域投影）。任一环缺席/
- * 形状不符/调用抛错 = undefined（取数失败回落不裁剪——与修复前 loud 行为一致，不静默
- * 收窄成空表）。unknown 面校验单源 = contracts globalToolNamesOfToolsFace（bug a5b12254）。
+ * 取数缝，worker/triage 两面共用）：官方 `Agent` 面经 `ctx.get('tools')` 取类型化
+ * `ToolsService | undefined` 传入 lib-api globalToolNamesOfToolsFace（投影单源）。
+ * tools 缺席/投影读取抛错 = undefined（取数失败回落不裁剪——与修复前 loud 行为一致）。
  */
 export function registeredToolNamesOf(
-  parent: unknown,
+  parent: Agent | undefined,
 ): readonly string[] | undefined {
-  if (typeof parent !== 'object' || parent === null) return undefined
-  const ctx = (parent as { ctx?: unknown }).ctx
-  if (typeof ctx !== 'object' || ctx === null) return undefined
-  // tools 为必要依赖硬声明——「非对象即 undefined」判定删；unknown 面形状校验仍单源
-  // globalToolNamesOfToolsFace（劣形守卫保留）。
-  return readToolNamesOfToolsFace((ctx as { tools: unknown }).tools)
+  return readToolNamesOfToolsFace(parent?.ctx.get('tools'))
 }
 
 /**
