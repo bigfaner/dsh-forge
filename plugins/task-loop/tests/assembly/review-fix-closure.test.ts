@@ -3,6 +3,7 @@
 // → 源任务恢复（auto-restore）→ 新 worker 结算成为最新行、投影以它为准（复核行保留为历史）。
 // 装配级 = 真实 TasksService（域动词全集）+ 真实 settlement-repo，零桩注入。
 import { beforeEach, describe, expect, it } from 'vitest'
+import type { DiagEventPayload } from '../../host/domain/tasks/types.js'
 import {
   createTasksService,
   type TasksService,
@@ -192,7 +193,7 @@ describe('修复闭环（ac-projection-alignment-and-review §2.4）', () => {
       acResults: [{ criterion: DEF_A, met: true, evidence: 'w' }],
       evidence: { summary: 's' },
     })
-    const diagCalls: unknown[] = []
+    const diagCalls: Array<Omit<DiagEventPayload, 'process'>> = []
     const svcWithDiag = createTasksService({
       db: h.db,
       events: h.events,

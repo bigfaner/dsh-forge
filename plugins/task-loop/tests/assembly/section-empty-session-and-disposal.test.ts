@@ -12,6 +12,7 @@ import taskLoopPlugin from '../../host/index.js'
 import type {
   ForgeAssembleContext,
   ForgePromptSection,
+  HostCtxFace,
 } from '../../host/faces.js'
 import { FORGE_TASK_LOOP_SECTION_NAME } from '../../host/loop/injection.js'
 import {
@@ -28,26 +29,35 @@ interface Harness {
   readonly registry: LoopAwaitingRegistry
 }
 
+/** 装配注入缝替身服务表（commands 注册面——inject 缝唯一消费键） */
+type InjectCallback = NonNullable<
+  Parameters<NonNullable<HostCtxFace['inject']>>[1]
+>
+type InjectServices = {
+  commands?: NonNullable<Parameters<InjectCallback>[0]['commands']>
+}
+
 /** 经 taskLoopPlugin 本体装配（systemPrompt 缝替身记录注册与注销调用） */
-function apply(ctxServices: Record<string, unknown> = {}): Harness {
+function apply(ctxServices: InjectServices = {}): Harness {
   const sections: ForgePromptSection[] = []
   const unregisterCounts = new Map<string, number>()
   const registry = createLoopRegistry()
-  const ctx = {
+  const ctx: HostCtxFace = {
     reflect: {
       provide() {},
       get(name: string) {
-        return ctxServices[name]
+        return name === 'commands' ? ctxServices.commands : undefined
       },
     },
     plugin() {},
     emit() {},
     inject(
       deps: readonly string[],
-      cb: (scope: Record<string, unknown>) => void,
+      cb: Parameters<NonNullable<HostCtxFace['inject']>>[1],
     ) {
-      const key = deps[0] as string
-      if (ctxServices[key] !== undefined) cb({ [key]: ctxServices[key] })
+      const key = deps[0]
+      if (key === 'commands' && ctxServices.commands !== undefined)
+        cb({ commands: ctxServices.commands })
     },
     systemPrompt: {
       section: (s: ForgePromptSection) => {
@@ -57,11 +67,9 @@ function apply(ctxServices: Record<string, unknown> = {}): Harness {
         }
       },
     },
-    // 必要依赖硬声明替身缝（依赖声明清账——bare 回落径已退役）
-    sessionProjections: { register: () => undefined },
     tools: { register: () => () => {} },
   }
-  const dispose = taskLoopPlugin(ctx as never, {
+  const dispose = taskLoopPlugin(ctx, {
     home: mkdtempSync(join(tmpdir(), 'tl-secd-home-')),
     dbFile: ':memory:',
     tasksHome: mkdtempSync(join(tmpdir(), 'tl-secd-')),

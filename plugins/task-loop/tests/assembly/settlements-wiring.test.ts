@@ -13,20 +13,21 @@ import {
   settleWorkerRun,
   type CommitLandingVerifier,
 } from '../../host/dispatch-core/settle.js'
-import type { DispatchCoreDeps } from '../../host/dispatch-core/core.js'
+import type { LoopDriverDeps } from '../../host/loop/driver.js'
+import type { HostCtxFace } from '../../host/faces.js'
 import type { SpawnWorkerHandle } from '../../host/dispatch-core/spawn.js'
 import type { TaskSnapshot } from '../../host/domain/tasks/types.js'
 
 /** createLoopDriver 生产 deps 捕获（装配注入断言面——漏接即 undefined） */
 const driverDepsCapture = vi.hoisted(() => ({
-  deps: undefined as DispatchCoreDeps | undefined,
+  deps: undefined as LoopDriverDeps | undefined,
 }))
 vi.mock('../../host/loop/driver.js', async (importOriginal) => {
   const mod = await importOriginal<typeof import('../../host/loop/driver.js')>()
   return {
     ...mod,
-    createLoopDriver: (deps: Parameters<typeof mod.createLoopDriver>[0]) => {
-      driverDepsCapture.deps = deps as unknown as DispatchCoreDeps
+    createLoopDriver: (deps: LoopDriverDeps) => {
+      driverDepsCapture.deps = deps
       return mod.createLoopDriver(deps)
     },
   }
@@ -55,8 +56,8 @@ function setup() {
     resolveWsPath: (projectKey) =>
       projectKey === PROJECT_KEY ? checkoutRoot : '',
   })!
-  const ctx = {
-    emit: (_event: string, _payload: Record<string, unknown>) => {},
+  const ctx: HostCtxFace = {
+    emit: () => {},
   }
   const family = assembleTaskLoopToolFamily({ services, ctx, diag: () => {} })
   return { services, family }

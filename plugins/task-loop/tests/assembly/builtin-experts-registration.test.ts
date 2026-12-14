@@ -7,34 +7,39 @@ import { fileURLToPath } from 'node:url'
 import {
   FORGE_EXPERT_ROOT_DECLARED,
   FORGE_EXPERT_ROOTS_REQUEST,
+  type ExpertRootDeclaredPayload,
 } from '@dsh-forge/lib-api/plugin-events'
 import { declareBuiltinExpertsRoot } from '../../host/index.js'
-import { FORGE_PACKAGE_NAME } from '../../host/faces.js'
+import {
+  FORGE_PACKAGE_NAME,
+  type HostCtxFace,
+  type HostEventPayload,
+  type HostEventResult,
+} from '../../host/faces.js'
 
 const expertsDir = fileURLToPath(new URL('../../experts/', import.meta.url))
 
-interface Declaration {
-  pluginName: string
-  dir: string
-}
-
 /** fake 事件总线：emit 只承载契约事件（诊断走 diag 参数）。 */
 function makeBus(opts?: { brokenEmit?: boolean }): {
-  ctx: unknown
-  declarations: Declaration[]
+  ctx: HostCtxFace
+  declarations: ExpertRootDeclaredPayload[]
   requestTriggers: Array<() => void>
   lines: Array<{ level?: string; line: string }>
 } {
-  const declarations: Declaration[] = []
+  const declarations: ExpertRootDeclaredPayload[] = []
   const requestTriggers: Array<() => void> = []
   const lines: Array<{ level?: string; line: string }> = []
-  const ctx = {
-    emit: (event: string, payload: unknown) => {
+  const ctx: HostCtxFace = {
+    emit: (event: string, payload: HostEventPayload) => {
       if (opts?.brokenEmit === true) throw new Error('boom')
       if (event === FORGE_EXPERT_ROOT_DECLARED)
-        declarations.push(payload as Declaration)
+        declarations.push(payload as ExpertRootDeclaredPayload)
+      return undefined
     },
-    on: (event: string, listener: (payload: unknown) => unknown) => {
+    on: (
+      event: string,
+      listener: (payload: HostEventPayload) => HostEventResult,
+    ) => {
       if (event === FORGE_EXPERT_ROOTS_REQUEST)
         requestTriggers.push(() => listener({}))
       return () => {}
@@ -47,7 +52,7 @@ describe('declareBuiltinExpertsRoot（expert-root-declared 声明广播）', () 
   it('启动声明：以真实随包 experts/ 目录 + 本包包名广播一次 + info 留痕', () => {
     const { ctx, declarations, lines } = makeBus()
     expect(() =>
-      declareBuiltinExpertsRoot(ctx as never, (line, level) =>
+      declareBuiltinExpertsRoot(ctx, (line, level) =>
         lines.push({ level, line }),
       ),
     ).not.toThrow()
@@ -75,7 +80,7 @@ describe('declareBuiltinExpertsRoot（expert-root-declared 声明广播）', () 
   it('广播抛错：fail-soft 不抛 + warn 留痕', () => {
     const { ctx, declarations, lines } = makeBus({ brokenEmit: true })
     expect(() =>
-      declareBuiltinExpertsRoot(ctx as never, (line, level) =>
+      declareBuiltinExpertsRoot(ctx, (line, level) =>
         lines.push({ level, line }),
       ),
     ).not.toThrow()
@@ -87,7 +92,7 @@ describe('declareBuiltinExpertsRoot（expert-root-declared 声明广播）', () 
 
   it('expert-roots-request 补发：请求广播触发幂等再声明一次', () => {
     const { ctx, declarations, requestTriggers } = makeBus()
-    declareBuiltinExpertsRoot(ctx as never, () => {})
+    declareBuiltinExpertsRoot(ctx, () => {})
     expect(declarations).toHaveLength(1)
     expect(requestTriggers).toHaveLength(1)
     requestTriggers[0]!()

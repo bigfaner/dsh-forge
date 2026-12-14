@@ -15,6 +15,7 @@ import taskLoopPlugin from '../../host/index.js'
 import type {
   ForgeAssembleContext,
   ForgePromptSection,
+  HostCtxFace,
 } from '../../host/faces.js'
 import {
   createLoopRegistry,
@@ -56,9 +57,14 @@ const ESCALATION: LoopEscalation = {
 }
 
 /** 带等待处理终态读数的登记行（settleLoopRecord/haltLoop 写点同形） */
+type AwaitingReadings = Partial<LoopRecord> & {
+  /** driver 运行期扩展键（登记接口未声明——写点收窄投影同径） */
+  readonly specDoc?: string
+  readonly halt?: { readonly failures: number; readonly error: string }
+}
 function awaitingRecordOf(
   loopEnd: string,
-  readings: Record<string, unknown> = {},
+  readings: AwaitingReadings = {},
 ): LoopRecord {
   return {
     ...recordOf({ id: `await-${loopEnd}`, ownerSessionId: 'sess-a1' }),
@@ -103,7 +109,7 @@ function apply(registry: LoopAwaitingRegistry = createLoopRegistry()): Harness {
   const sections: ForgePromptSection[] = []
   let settingsCount = 0
   let chainHintCount = 0
-  const ctx = {
+  const ctx: HostCtxFace = {
     reflect: {
       provide() {},
       get(name: string) {
@@ -121,11 +127,9 @@ function apply(registry: LoopAwaitingRegistry = createLoopRegistry()): Harness {
         return () => {}
       },
     },
-    // 必要依赖硬声明替身缝（依赖声明清账——bare 回落径已退役）
-    sessionProjections: { register: () => undefined },
     tools: { register: () => () => {} },
   }
-  const dispose = taskLoopPlugin(ctx as never, {
+  const dispose = taskLoopPlugin(ctx, {
     home: mkdtempSync(join(tmpdir(), 'tl-section-home-')),
     dbFile: ':memory:',
     tasksHome: mkdtempSync(join(tmpdir(), 'tl-section-')),

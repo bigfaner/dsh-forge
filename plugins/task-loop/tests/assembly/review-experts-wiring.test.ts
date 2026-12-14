@@ -12,6 +12,7 @@ import {
   FORGE_EXPERT_LIST_QUERY,
   type PluginEventEmit,
 } from '@dsh-forge/lib-api/plugin-events'
+import type { HostCtxFace } from '../../host/faces.js'
 import { LOOP_REVIEW_EXPERT_KEYS } from '../../host/loop/injection.js'
 import { reviewExpertsPresent } from '../../host/assembly/tool-family.js'
 
@@ -57,8 +58,8 @@ describe('reviewExpertsPresent 行为锚（三评审键清单查询探测）', (
   it('每次调用现查不缓存（AGENTS 1.6）——在场性随清单应答变化', async () => {
     let rows: readonly { key: string; title: string }[] | undefined =
       LOOP_REVIEW_EXPERT_KEYS.map((key) => ({ key, title: key }))
-    const ctx = {
-      serial: ((_event: string) => rows) as unknown as PluginEventEmit,
+    const ctx: HostCtxFace = {
+      serial: (_event: string) => rows,
     }
     expect(await reviewExpertsPresent(ctx)).toBe(true)
     rows = []

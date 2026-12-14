@@ -59,8 +59,12 @@ function poolEvent(sessionId: string): ForgePluginEvent {
     sessionId,
     slug: '_pool',
     type: 'tool-error',
-    payload: { verb: 'dispatch_task', code: 'X', message: 'm' },
-  } as unknown as ForgePluginEvent
+    payload: {
+      verb: 'dispatch_task',
+      code: 'ERR_TOOL_ARGS_INVALID',
+      message: 'm',
+    },
+  }
 }
 
 describe('resolveTaskLoopHome 链后规范化（dsh home 层级）', () => {

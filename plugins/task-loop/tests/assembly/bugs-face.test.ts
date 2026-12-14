@@ -8,33 +8,36 @@
 // event = forge/project-ports-query，消费方不重复留痕）。
 
 import { describe, expect, it } from 'vitest'
-import { FORGE_PROJECT_PORTS_QUERY } from '@dsh-forge/lib-api/plugin-events'
+import {
+  FORGE_PROJECT_PORTS_QUERY,
+  type PluginEventEmit,
+} from '@dsh-forge/lib-api/plugin-events'
 import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
+import type { BugsFaceCandidate } from '../../host/assembly/bugs-face.js'
 import { resolveBugsFace } from '../../host/assembly/bugs-face.js'
+import type { RecurrenceBugsFace } from '../../host/dispatch-core/recurrence-faces.js'
 
-type Face = {
-  findRecurrenceCandidates: (...args: never[]) => unknown
-  readonly tag: string
-}
-
-const face = (tag: string): Face => ({
-  findRecurrenceCandidates: () => [],
+/** bugs 面替身（RecurrenceBugsFace 最小实现——聚合读面零调用，身份以 tag 区分） */
+const face = (
+  tag: string,
+): RecurrenceBugsFace & { readonly tag: string } => ({
+  findRecurrenceCandidates: async () => [],
   tag,
 })
 
 /** project 端口查询替身：ctx.serial 应答快照（'forge.bugs' 端口 = 服务本体——M2 查询应答直出面）；
  *  bugs === undefined = project 整体缺席（serial 无应答返回 undefined） */
 const portsHost = (
-  bugs: unknown,
+  bugs: BugsFaceCandidate | undefined,
   opts: { reject?: boolean } = {},
-): { queryPorts: unknown; diags: DiagEventPayload[] } => {
+): { queryPorts: PluginEventEmit; diags: DiagEventPayload[] } => {
   const diags: DiagEventPayload[] = []
   return {
-    queryPorts: (async (event: string) => {
+    queryPorts: async (event: string) => {
       if (event !== FORGE_PROJECT_PORTS_QUERY) return undefined
       if (opts.reject === true) throw new Error('serial down')
       return bugs === undefined ? undefined : { 'forge.bugs': bugs }
-    }) as unknown,
+    },
     diags,
   }
 }
@@ -45,22 +48,27 @@ describe('resolveBugsFace：project 端口优先、工厂解包、core 兜底（
     const core = face('core')
     const { queryPorts } = portsHost(plugin)
     expect(
-      await resolveBugsFace({ forgeBugs: core, queryPorts } as never),
+      await resolveBugsFace({ forgeBugs: core, queryPorts }),
     ).toBe(plugin)
   })
 
   it('仅 project 在场（core 不可达）→ 工厂解包得服务（修复前判缺席）', async () => {
     const plugin = face('plugin')
     const { queryPorts } = portsHost(plugin)
-    expect(await resolveBugsFace({ queryPorts } as never)).toBe(plugin)
+    expect(await resolveBugsFace({ queryPorts })).toBe(plugin)
   })
 
   it('端口劣形（无 findRecurrenceCandidates）→ 退 core', async () => {
     const core = face('core')
-    const stub = { listBugs: async () => [], tag: 'plugin-stub' } // 独立模式 stubBugsService 形态
+    // 独立模式 stubBugsService 形态（findRecurrenceCandidates 抹除——isBugsFace 拒收被测面）
+    const stub = Object.assign(face('plugin-stub'), {
+      findRecurrenceCandidates: undefined,
+      listBugs: async () => [],
+      tag: 'plugin-stub',
+    })
     const { queryPorts } = portsHost(stub)
     expect(
-      await resolveBugsFace({ forgeBugs: core, queryPorts } as never),
+      await resolveBugsFace({ forgeBugs: core, queryPorts }),
     ).toBe(core)
   })
 
@@ -68,13 +76,13 @@ describe('resolveBugsFace：project 端口优先、工厂解包、core 兜底（
     const core = face('core')
     const { queryPorts } = portsHost(undefined, { reject: true })
     expect(
-      await resolveBugsFace({ forgeBugs: core, queryPorts } as never),
+      await resolveBugsFace({ forgeBugs: core, queryPorts }),
     ).toBe(core)
   })
 
   it('core 直接是服务本体——不做工厂解包（无查询通道）', async () => {
     const core = face('core')
-    expect(await resolveBugsFace({ forgeBugs: core as never })).toBe(core)
+    expect(await resolveBugsFace({ forgeBugs: core })).toBe(core)
   })
 
   it('project 与 core 皆缺席 → undefined', async () => {
@@ -88,7 +96,7 @@ describe('resolveBugsFace：project 端口优先、工厂解包、core 兜底（
       await resolveBugsFace({
         queryPorts,
         diag: (p: DiagEventPayload) => diags.push(p),
-      } as never),
+      }),
     ).toBeUndefined()
     expect(diags).toHaveLength(1)
     expect(diags[0]!.level).toBe('warn')
@@ -103,7 +111,7 @@ describe('resolveBugsFace：project 端口优先、工厂解包、core 兜底（
         forgeBugs: core,
         queryPorts,
         diag: (p: DiagEventPayload) => diags2.push(p),
-      } as never),
+      }),
     ).toBe(core)
     expect(diags2).toHaveLength(1)
   })
@@ -115,7 +123,7 @@ describe('resolveBugsFace：project 端口优先、工厂解包、core 兜底（
       await resolveBugsFace({
         queryPorts,
         diag: (p: DiagEventPayload) => diags.push(p),
-      } as never),
+      }),
     ).toBe(plugin)
     expect(diags).toEqual([])
   })

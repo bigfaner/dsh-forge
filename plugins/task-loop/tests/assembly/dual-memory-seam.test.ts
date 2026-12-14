@@ -200,7 +200,7 @@ describe('双记忆缝同目录性（prepare deriveTaskStoreDir × containerDirO
       )
       .then(
         () => 'resolved',
-        (err: unknown) =>
+        (err) =>
           `rejected: ${err instanceof Error ? err.message : String(err)}`,
       )
     const key = services.db.projectKeyOf(ws)

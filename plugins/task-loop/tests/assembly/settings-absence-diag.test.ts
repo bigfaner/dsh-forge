@@ -3,24 +3,22 @@
 // 替身 ctx（reflect.get 恒 undefined + emit 捕获诊断面）下连调 settings.get() 三次，
 // 断言诊断面恰一条 warn 且 event 非空。
 import { describe, expect, it } from 'vitest'
+import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import { settingsReadFaceOf } from '../../host/index.js'
+import type { HostCtxFace } from '../../host/faces.js'
 
 describe('forgeSettings 缺席诊断留痕（依赖声明清账——可降级依赖缺席补 warn）', () => {
   it('替身 ctx 下连调 settings.get() 三次：诊断面恰一条 warn 且 event 非空（实例闭包去重）', async () => {
-    const payloads: Array<{
-      level?: string
-      event?: string
-      message?: string
-    }> = []
-    const ctx = {
+    const payloads: DiagEventPayload[] = []
+    const ctx: HostCtxFace = {
       reflect: {
         provide() {},
         get(_name: string) {
           return undefined
         },
       },
-      emit(event: string, payload: Record<string, unknown>) {
-        payloads.push({ event, ...(payload as (typeof payloads)[number]) })
+      emit(_event: string, payload: DiagEventPayload) {
+        payloads.push(payload)
       },
     }
     const settings = settingsReadFaceOf(ctx)
@@ -41,10 +39,10 @@ describe('forgeSettings 缺席诊断留痕（依赖声明清账——可降级�
   })
 
   it('不同实例各计各的去重——新实例再次缺席仍发一条新 warn', async () => {
-    const warns: unknown[] = []
-    const ctx = {
+    const warns: DiagEventPayload[] = []
+    const ctx: HostCtxFace = {
       reflect: { provide() {}, get: () => undefined },
-      emit(_event: string, payload: { level?: string }) {
+      emit(_event: string, payload: DiagEventPayload) {
         if (payload.level === 'warn') warns.push(payload)
       },
     }

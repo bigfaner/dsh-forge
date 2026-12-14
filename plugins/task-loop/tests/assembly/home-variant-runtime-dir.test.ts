@@ -25,17 +25,18 @@ import {
   FORGE_BASE_DIR_ENTRIES,
   canonicalizePath,
   resolveForgeDirs,
+  type ForgeDirDeclaration,
 } from '@dsh-forge/lib-path'
 import { PROJECT_DIR_ENTRIES } from '../../../project/host/dirs/project-entries.js'
 import { createSelfAnchorsOf } from '../../../project/host/dirs/self-anchors.js'
 import { TASK_LOOP_DIR_ENTRIES } from '../../host/forge-dir-entries.js'
 
-const DECLARATIONS = [
+const DECLARATIONS: ForgeDirDeclaration[] = [
   { source: 'lib/path', entries: FORGE_BASE_DIR_ENTRIES },
   // 跨插件契约锚（仅测试面——host 代码零跨插件 import，dual-memory-seam 同先例）
   { source: 'project 插件', entries: PROJECT_DIR_ENTRIES },
   { source: 'dirKeys.task_loop', entries: TASK_LOOP_DIR_ENTRIES },
-] as const
+]
 
 const PARAMS = { slug: 'feat-x', localId: '2.1' } as const
 
@@ -88,11 +89,7 @@ async function deriveRuntimeDir(
     wsPathOf: async () => workspaceRoot,
     forgeHome,
   })('p-canonicalization')
-  return resolveForgeDirs(
-    DECLARATIONS as unknown as Parameters<typeof resolveForgeDirs>[0],
-    anchors,
-    PARAMS,
-  )
+  return resolveForgeDirs(DECLARATIONS, anchors, PARAMS)
 }
 
 describe('注册表派生消费点：task_loop.runtime_dir（forge 根以入口/变体拼写下发）', () => {
