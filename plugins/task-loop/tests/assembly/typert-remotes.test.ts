@@ -23,8 +23,13 @@ import {
   type ActiveLoopRecordFace,
   type ForgeProjectsIdentityFace,
   type TasksServiceFace,
+  type TaskBoardDto,
+  type TaskCardDto,
+  type TaskGraphDto,
 } from '../../host/assembly/typert-remotes.js'
-import type { HostCtxFace } from '../../host/faces.js'
+import type { HostCtxFace, HostEventResult } from '../../host/faces.js'
+import type { Envelope } from '@dsh-forge/lib-util/result'
+import type { SuspendedPayload } from '../../host/loop/registry.js'
 import {
   createTasksHarness,
   seedTask,
@@ -54,15 +59,17 @@ function fakeCtx(): Context {
 }
 
 /** marker 端点表投影（method/exportName/mode 快照） */
-function endpointsOf(service: object): string[] {
+function endpointsOf(service: ForgeTasksRemote): string[] {
   return remoteMethods(service).map(
     (m) =>
       `${m.method}${m.exportName !== undefined ? `>${m.exportName}` : ''}${m.mode !== undefined ? `:${m.mode}` : ''}`,
   )
 }
 
+type RemoteMethod = ForgeTasksRemote[keyof ForgeTasksRemote]
+
 /** 函数形参名抽取（gateway methodParameterNames 同径——纯标识符源码解析） */
-function methodParameterNames(fn: (...args: unknown[]) => unknown): string[] {
+function methodParameterNames(fn: RemoteMethod): string[] {
   const source = Function.prototype.toString.call(fn)
   const head = source.slice(source.indexOf('(') + 1, source.indexOf(')'))
   return head
@@ -71,13 +78,24 @@ function methodParameterNames(fn: (...args: unknown[]) => unknown): string[] {
     .filter((name) => name !== '')
 }
 
+/** 一元端点调用 thunk（failureOf 调用面——九读/写面返回值联合） */
+type RemoteRun = () => Promise<
+  | Awaited<ReturnType<ForgeTasksRemote['list']>>
+  | Awaited<ReturnType<ForgeTasksRemote['stats']>>
+  | Awaited<ReturnType<ForgeTasksRemote['graph']>>
+  | Awaited<ReturnType<ForgeTasksRemote['detail']>>
+  | Awaited<ReturnType<ForgeTasksRemote['query']>>
+  | Awaited<ReturnType<ForgeTasksRemote['sessionLinks']>>
+  | Awaited<ReturnType<ForgeTasksRemote['validateFeatureTasks']>>
+  | Awaited<ReturnType<ForgeTasksRemote['transition']>>
+>
+
 /**
- * typed 失败断言（官方 remoteErrorOf 结构判据钉——isDSHRemoteError === true + code string，
- * 与 gateway rpcFailure 折叠判据同源）。typedFailure 退化为普通 Error 带 code 属性时在此必红
- * （真机 gateway 只对标记命中折叠 code，其余折 gateway/internal——结构标记不可再失守）。
+ * typed 失败断言（官方 remoteErrorOf 结构判据钉——isDSHRemoteError === true + code string）。
+ * typedFailure 退化为普通 Error 带 code 属性时在此必红（结构标记不可再失守）。
  */
 async function failureOf(
-  run: () => Promise<unknown>,
+  run: RemoteRun,
 ): Promise<{ code: string; message?: string }> {
   try {
     await run()
@@ -113,10 +131,7 @@ describe('端点面 pin（gateway SRC 端点真源）', () => {
   })
 
   it('SRC 形参名单源 pin（wire 名 = JS 形参名；signal 尾参 = cancellation 注入位）', () => {
-    const svc = Object.create(ForgeTasksRemote.prototype) as Record<
-      string,
-      (...args: unknown[]) => unknown
-    >
+    const svc = Object.create(ForgeTasksRemote.prototype) as ForgeTasksRemote
     for (const [name, params] of [
       ['list', ['q', 'signal']],
       ['stats', ['q', 'signal']],
@@ -129,7 +144,7 @@ describe('端点面 pin（gateway SRC 端点真源）', () => {
       ['acSettlements', ['q', 'signal']],
       ['follow', ['q', 'signal']],
     ] as const) {
-      expect(methodParameterNames(svc[name] as never), name).toEqual(params)
+      expect(methodParameterNames(svc[name]), name).toEqual(params)
     }
   })
 
@@ -299,7 +314,7 @@ describe('快照方法族 DTO 聚合（AC 进度批水化）', () => {
 describe('typed unavailable 与 follow 快照钩', () => {
   it('族服务缺席 → RemoteError typed 拒绝（code+message 保真，钉 unavailableMessage 单源）', async () => {
     const remote = new ForgeTasksRemote(fakeCtx(), {})
-    for (const [name, run] of [
+    const cases: ReadonlyArray<readonly [string, RemoteRun]> = [
       ['list', () => remote.list({ projectId: 'p' })],
       ['stats', () => remote.stats({ projectId: 'p' })],
       [
@@ -338,7 +353,8 @@ describe('typed unavailable 与 follow 快照钩', () => {
             reason: 'r',
           }),
       ],
-    ] as const) {
+    ]
+    for (const [name, run] of cases) {
       const failure = await failureOf(run)
       expect(failure.code, name).toBe('ERR_FORGE_TASKS_UNAVAILABLE')
       expect(failure.message, name).toBe(unavailableMessage(name))
@@ -395,11 +411,11 @@ describe('typed unavailable 与 follow 快照钩', () => {
 
 function captureRoot(): {
   face: HostCtxFace
-  mounted: { name: string; scope: unknown }[]
+  mounted: { name: string; scope: Context }[]
 } {
-  const mounted: { name: string; scope: unknown }[] = []
+  const mounted: { name: string; scope: Context }[] = []
   const face: HostCtxFace = {
-    plugin(options: { name: string; apply: (scope: unknown) => void }) {
+    plugin(options: { name: string; apply: (scope: Context) => void }) {
       const scope = new Context()
       mounted.push({ name: options.name, scope })
       options.apply(scope)
@@ -431,18 +447,19 @@ describe('registerForgeTasksRemote（根 ctx plugin 装配）', () => {
   })
 
   it('根 ctx 取法走符号键（Symbol.for("cordis.root")）——ctx 属性取根在 cordis 1.1.0 inject 门控下抛错（bug 2801eeeb 同族复发，eefcedd8 先例同型）', () => {
-    const mounted: { name: string; scope: unknown }[] = []
+    const mounted: { name: string; scope: Context }[] = []
     const rootFace: HostCtxFace = {
-      plugin(options: { name: string; apply: (scope: unknown) => void }) {
+      plugin(options: { name: string; apply: (scope: Context) => void }) {
         const scope = new Context()
         mounted.push({ name: options.name, scope })
         options.apply(scope)
         return scope
       },
-    } as HostCtxFace
+    }
     // 子 ctx 形入参：plugin 只在根 ctx 符号键指向的 rootFace 上（属性取法拿不到 → 红基线）
-    const face = { [Symbol.for('cordis.root')]: rootFace }
-    const result = registerForgeTasksRemote(face as HostCtxFace, {
+    const face: HostCtxFace = {}
+    Object.assign(face, { [Symbol.for('cordis.root')]: rootFace })
+    const result = registerForgeTasksRemote(face, {
       tasks: () => ({}) as TasksServiceFace,
     })
     expect(result.registered).toEqual(['forgeTasks'])
@@ -461,13 +478,14 @@ describe('registerForgeTasksRemote（根 ctx plugin 装配）', () => {
 
   it('注册门 = absentWhen（自身域服务就绪判定）——inject 缝在场也不再走注入门、自身服务键零引用', () => {
     // face 带 cordis inject 形方法（已退役路径）——注册不应触碰它，也不消费任何服务键常量
-    const injectCalls: unknown[][] = []
+    const injectCalls: Array<readonly string[]> = []
     const { face, mounted } = captureRoot()
     const faceWithInject = Object.assign(face, {
-      inject(...args: unknown[]) {
-        injectCalls.push(args)
+      inject(deps: readonly string[]): HostEventResult {
+        injectCalls.push(deps)
+        return undefined
       },
-    }) as HostCtxFace
+    })
     const result = registerForgeTasksRemote(faceWithInject, {})
     expect(injectCalls).toHaveLength(0)
     expect(result.registered).toEqual([])
@@ -479,16 +497,16 @@ describe('registerForgeTasksRemote（根 ctx plugin 装配）', () => {
   it('域服务就绪 → host.plugin 注册一次，apply 回调可触发（控制器 mount 落 scope）', () => {
     const svc = buildService()
     const pluginCalls: string[] = []
-    const appliedScopes: unknown[] = []
-    const face = {
-      plugin(options: { name: string; apply: (scope: unknown) => void }) {
+    const appliedScopes: Context[] = []
+    const face: HostCtxFace = {
+      plugin(options: { name: string; apply: (scope: Context) => void }) {
         pluginCalls.push(options.name)
         const scope = new Context()
         appliedScopes.push(scope)
         options.apply(scope)
         return scope
       },
-    } as HostCtxFace
+    }
     const result = registerForgeTasksRemote(face, {
       tasks: () => svc as TasksServiceFace,
     })
@@ -645,7 +663,7 @@ describe('入参身份 host 半解析（projectId → project_key）', () => {
           source: { slug: 'beta' },
           ownerSessionId: 'sess-owner',
           projectId: h.projectKey,
-          suspended: { since: 1 } as never,
+          suspended: { since: 1 } as SuspendedPayload,
         },
       ]),
     )
@@ -682,7 +700,7 @@ describe('入参身份 host 半解析（projectId → project_key）', () => {
       source: { kind: 'feature', slug: 'alpha' },
     })
     expect(graph).toEqual({ tasks: [], edges: [] })
-    const frames: unknown[] = []
+    const frames: Envelope<TaskBoardDto>[] = []
     for await (const frame of remote.follow({ projectId: 'uuid-2' }))
       frames.push(frame)
     expect(frames).toHaveLength(1) // 单帧空板后收流（不静默空转）
@@ -706,7 +724,7 @@ describe('入参身份 host 半解析（projectId → project_key）', () => {
     const remote = new ForgeTasksRemote(fakeCtx(), {
       tasks: () => ({}) as TasksServiceFace,
     })
-    for (const [name, run] of [
+    const cases: ReadonlyArray<readonly [string, RemoteRun]> = [
       ['detail', () => remote.detail({ projectId: 'p', taskId: 't-1' })],
       [
         'query',
@@ -735,7 +753,8 @@ describe('入参身份 host 半解析（projectId → project_key）', () => {
             reason: 'r',
           }),
       ],
-    ] as const) {
+    ]
+    for (const [name, run] of cases) {
       const failure = await failureOf(run)
       expect(failure.code, name).toBe('ERR_FORGE_TASKS_PROJECT_UNRESOLVED')
       expect(failure.message, name).toBe(projectUnresolvedMessage('p'))
@@ -795,22 +814,25 @@ describe('键族聚合（2026-11-24 方案 A——快照族多键合并）', () 
     })
   }
 
-  /** 双键同形替身服务（stub——同一 taskId 在主根/worktree 两键各自域库同现的真实形态：
-   *  单 :memory: 库 task_tasks.id 主键不可同 id 双行，故以键无关注入替身模拟双键同现） */
+  /** 双键同形替身服务（stub——键无关注入模拟主根/worktree 两键同现） */
   function stubSvc(o: {
-    listTasks?: () => unknown[]
-    taskGraph?: () => { tasks: never[]; edges: unknown[] }
+    listTasks?: () => readonly TaskCardDto[]
+    taskGraph?: () => TaskGraphDto
   }): TasksService {
-    return {
+    const svc = {
       listTasks: async () => o.listTasks?.() ?? [],
       taskGraph: async () => o.taskGraph?.() ?? { tasks: [], edges: [] },
       latestSettlementsByTask: async () => [],
-    } as unknown as TasksService
+    }
+    const stub: TasksService = Object.create(null)
+    Object.assign(stub, svc)
+    return stub
   }
 
   /** TaskCard 最小卡（stub 注入形——域卡列面真值字段） */
-  function stubCard(taskId: string, title: string) {
-    return {
+  function stubCard(taskId: string, title: string): TaskCardDto {
+    const card: TaskCardDto = Object.create(null)
+    Object.assign(card, {
       taskId,
       slug: 'alpha',
       localId: '1',
@@ -820,7 +842,8 @@ describe('键族聚合（2026-11-24 方案 A——快照族多键合并）', () 
       prerequisites: [],
       sessionCount: 0,
       containerSlug: 'alpha',
-    }
+    })
+    return card
   }
 
   it('graph：同 taskId 双键 edge 行不双计（三元组去重键显式化——删 mergeEdges 去重此测必红）', async () => {
@@ -943,7 +966,7 @@ describe('键族聚合（2026-11-24 方案 A——快照族多键合并）', () 
       followIntervalMs: 0,
     })
     const controller = new AbortController()
-    const frames: unknown[] = []
+    const frames: Envelope<TaskBoardDto>[] = []
     for await (const frame of remote.follow(
       { projectId: 'uuid-1' },
       controller.signal,
@@ -952,9 +975,10 @@ describe('键族聚合（2026-11-24 方案 A——快照族多键合并）', () 
       controller.abort()
     }
     expect(frames).toHaveLength(1)
-    const snapshot = (
-      frames[0] as { snapshot: { cards: unknown[]; stats: { total: number } } }
-    ).snapshot
+    const firstFrame = frames.at(0)
+    if (firstFrame === undefined)
+      throw new Error('expected exactly one follow frame')
+    const snapshot = firstFrame.snapshot
     expect(snapshot.cards).toHaveLength(2)
     expect(snapshot.stats.total).toBe(2)
   })
@@ -1025,27 +1049,31 @@ describe('键族聚合（2026-11-24 方案 A——快照族多键合并）', () 
 // ── 生产形状回归钉（真机双层信封根因——双层不可再发，全部一元端点扩面）──
 
 describe('生产形状双层不可再发（host 裸值 → serve 单层 → client 解得——九个一元端点全钉）', () => {
-  /** 官方 gateway serve 层 ok 路径单层包（rpcFailure/ok 单层——gateway 实况复刻） */
-  function serveWrap(value: unknown): { ok: true; value: unknown } {
+  /** serve 单层 ok 信封（gateway rpcFailure/ok 单层——gateway 实况复刻） */
+  function serveWrap<T>(value: T): { readonly ok: true; readonly value: T } {
     return { ok: true, value }
   }
 
+  /** wire 失败信封（serve rpcFailure 折叠形） */
+  interface WireFailure {
+    readonly ok: false
+    readonly error: {
+      readonly code: string
+      readonly message: string
+      readonly details: Record<string, string>
+    }
+  }
+
+  type WireEnvelope<T> = { readonly ok: true; readonly value: T } | WireFailure
+
   /** client envelopeOf 投影（plugins/task-loop ui/tasks-rpc.ts 失败分支同形） */
-  function clientUnwrap(raw: unknown): unknown {
-    if (raw === null || typeof raw !== 'object' || !('ok' in raw)) {
-      throw new Error('响应形状非法（期望 Result 信封）')
-    }
-    const result = raw as {
-      ok: boolean
-      value?: unknown
-      error?: { code?: unknown; message?: unknown; details?: unknown }
-    }
-    if (result.ok) return result.value
-    throw new Error(`rpc failure: ${String(result.error?.code)}`)
+  function clientUnwrap<T>(raw: WireEnvelope<T>): T {
+    if (raw.ok) return raw.value
+    throw new Error(`rpc failure: ${String(raw.error.code)}`)
   }
 
   /** host 端点返回值裸值钉（任一端点改回自返 Result 信封此处必红——双层不可再发） */
-  function expectBareValue(name: string, value: unknown): void {
+  function expectBareValue<T>(name: string, value: T): void {
     expect(
       value === null || typeof value !== 'object' || !('ok' in value),
       `端点 ${name} 不得自返 Result 信封（双层即真机形状回归根因）`,
@@ -1089,7 +1117,7 @@ describe('生产形状双层不可再发（host 裸值 → serve 单层 → clie
       tasks: () => svc,
       projects: () => projectsFaceOf('Z:\\ws\\domain-tasks'),
     })
-    const values: Record<string, unknown> = {
+    const values = {
       list: await remote.list({ projectId: h.projectKey }),
       stats: await remote.stats({ projectId: h.projectKey }),
       graph: await remote.graph({
@@ -1137,10 +1165,7 @@ describe('生产形状双层不可再发（host 裸值 → serve 单层 → clie
     for (const [name, value] of Object.entries(values))
       expectBareValue(name, value)
     // acSettlements 成功路径直接断言（评审 K 缺口——聚合 DTO 形状，非仅失败路径）
-    const aggregate = values.acSettlements as {
-      matches: { criterion: string; met: boolean; evidence?: string }[]
-      unmatched: string[]
-    }
+    const aggregate = values.acSettlements
     expect(aggregate.matches).toHaveLength(1)
     expect(aggregate.matches[0]).toMatchObject({
       criterion: '判据 A',
@@ -1154,7 +1179,7 @@ describe('生产形状双层不可再发（host 裸值 → serve 单层 → clie
     // failureOf 已钉官方 isDSHRemoteError 结构标记（typedFailure 退化 new Error 必红）
     const remote = new ForgeTasksRemote(fakeCtx(), {})
     const failure = await failureOf(() => remote.list({ projectId: 'p' }))
-    const wire = {
+    const wire: WireFailure = {
       ok: false,
       error: {
         code: failure.code,

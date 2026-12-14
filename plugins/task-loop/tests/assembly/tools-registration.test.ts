@@ -8,8 +8,23 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { SPEC_TIERS_QUERY_EVENT } from '@dsh-forge/lib-api/plugin-events'
+import {
+  SPEC_TIERS_QUERY_EVENT,
+  type SpecTiersQueryResult,
+} from '@dsh-forge/lib-api/plugin-events'
+import type { CommandDefinition } from '@deepseek-ai/dsh-commands'
+import type { HostEventPayload } from '../../host/faces.js'
+import type { SessionProjectionsFace } from '../../host/schedule/projection.js'
 import taskLoopPlugin from '../../host/index.js'
+import {
+  agentStubOf,
+  commandInvocationOf,
+  createAssemblyCtx,
+} from '../support/assembly-ctx.js'
+import type { AssemblyCtxHandle } from '../support/assembly-ctx.js'
+
+/** emit/serial/ask 载荷面（HostEventPayload 别名——广播与问询记录共用） */
+type AssemblyEmittedData = HostEventPayload
 
 /** 期望注册名面（snake_case 单源——与既有 tool 定义 TOOL 常量一致） */
 const EXPECTED_TOOL_NAMES = [
@@ -28,53 +43,6 @@ const EXPECTED_TOOL_NAMES = [
   'query_impl_checkpoints',
 ] as const
 
-type RegisteredTool = { readonly name: string }
-type Registered = {
-  readonly tools: RegisteredTool[]
-  readonly disposed: boolean[]
-}
-
-function fakeCtxWithTools(): {
-  ctx: Record<string, unknown>
-  registered: Registered
-} {
-  const tools: RegisteredTool[] = []
-  const disposed: boolean[] = []
-  const provided: string[] = []
-  const ctx: Record<string, unknown> = {
-    reflect: {
-      provide: (name: string) => {
-        provided.push(name)
-      },
-    },
-    get: () => undefined,
-    emit: () => {},
-    tools: {
-      schemas: () => [],
-      register: (definition: RegisteredTool) => {
-        tools.push(definition)
-        disposed.push(false)
-        return () => {
-          disposed[tools.indexOf(definition)] = true
-        }
-      },
-    },
-    systemPrompt: { section: () => [] },
-    sessionProjections: { register: () => undefined },
-  }
-  return {
-    ctx,
-    registered: {
-      get tools() {
-        return tools
-      },
-      get disposed() {
-        return disposed
-      },
-    } as unknown as Registered,
-  }
-}
-
 function config(home: string): { home: string; dbFile: string } {
   return { home, dbFile: ':memory:' }
 }
@@ -87,120 +55,60 @@ beforeEach(() => {
 
 describe('host apply 期官方 tools 缝工具族注册（bug a033636f）', () => {
   it('ctx.tools.register 在场：恰注册 13 员（名单逐一对账）且 unmount 全撤回', () => {
-    const { ctx, registered } = fakeCtxWithTools()
-    const dispose = taskLoopPlugin(ctx, config(home))
-    expect(registered.tools.map((t) => t.name)).toEqual([
-      ...EXPECTED_TOOL_NAMES,
-    ])
+    const h = createAssemblyCtx()
+    const dispose = taskLoopPlugin(h.ctx, config(home))
+    expect(h.tools.map((t) => t.name)).toEqual([...EXPECTED_TOOL_NAMES])
     dispose()
-    expect(registered.disposed.every((d) => d)).toBe(true)
+    expect(h.toolsDisposed().every((d) => d)).toBe(true)
   })
 
   it('域服务键零 provide（M2 任务 8——forgeTasks/forgeCheckpoints 具名服务退役，注册缝与 namespace 注册共存互不干扰）', () => {
-    const { ctx } = fakeCtxWithTools()
-    const provided: string[] = []
-    ;(ctx.reflect as { provide: (n: string) => void }).provide = (n: string) =>
-      provided.push(n)
-    taskLoopPlugin(ctx, config(home))
-    expect(provided).not.toContain('forgeTasks') // M2 任务 8：在场判据改在场问询事件
-    expect(provided).not.toContain('forgeCheckpoints') // M2：服务键删除，域服务本体保留
+    const h = createAssemblyCtx()
+    taskLoopPlugin(h.ctx, config(home))
+    expect(h.services.has('forgeTasks')).toBe(false) // M2 任务 8：在场判据改在场问询事件
+    expect(h.services.has('forgeCheckpoints')).toBe(false) // M2：服务键删除，域服务本体保留
   })
 })
 
 describe('/stop-dag-tasks 与 /forge-schedule 指令注册（官方 ctx.commands.register 正门）', () => {
-  type CommandDef = {
-    name: string
-    handler: (invocation: unknown) => Promise<unknown>
-  }
   /** 具名指令定义守卫收窄（替代非空断言 !——守卫失败即测试失败） */
-  function defOf(defs: CommandDef[], name: string): CommandDef {
+  function defOf(defs: CommandDefinition[], name: string): CommandDefinition {
     const def = defs.find((d) => d.name === name)
     if (def === undefined) throw new Error(`expected command def: ${name}`)
     return def
   }
-  function fakeCtx(commands: unknown, defer = false) {
-    const { ctx, registered } = fakeCtxWithTools()
-    const defs: CommandDef[] = []
-    const disposed: boolean[] = []
-    let pending: ((scope: Record<string, unknown>) => void)[] = []
-    const commandsFace = {
-      // 照官方 CommandRuntime.register：方法体读 this——脱钩调用（拆下再调）即抛
-      layers: {},
-      register(this: unknown, def: CommandDef) {
-        if ((this as { layers?: unknown } | undefined)?.layers === undefined) {
-          throw new TypeError(
-            "Cannot read properties of undefined (reading 'layers')",
-          )
-        }
-        defs.push(def)
-        disposed.push(false)
-        return () => {
-          disposed[defs.indexOf(def)] = true
-        }
-      },
-    }
-    ;(ctx as Record<string, unknown>).inject = (
-      _deps: readonly string[],
-      cb: (scope: Record<string, unknown>) => void,
-    ) => {
-      // 多个 inject 消费者并存（每条指令注册各 inject 一次）——延迟激活逐一补回调
-      if (defer) pending = [...pending, cb]
-      else cb({ commands: commandsFace })
-    }
-    // sessionProjections 注册缝替身（官方缝同语义切片——register 即回就绪句柄；
-    // 缺席时建链拒绝门以缝缺席回执报错——forge-schedule-command/7，问询接线用例需缝在场）
-    ;(ctx as Record<string, unknown>).sessionProjections = {
-      // 状态形状含 done（state v2——add/remove 读缝消费链内清单与收口清单）
-      register: async () => ({
-        stateOf: () => ({ chainId: null, slugs: [], done: [], open: false }),
-      }),
-    }
-    return {
-      ctx,
-      registered,
-      defs,
-      get disposed() {
-        return disposed
-      },
-      get commandsFace() {
-        return commandsFace
-      },
-      activate: () => pending.forEach((cb) => cb({ commands: commandsFace })),
-    }
+  function fakeCtx(defer = false): { h: AssemblyCtxHandle } {
+    return { h: createAssemblyCtx(defer ? { deferInjects: true } : {}) }
   }
 
   it('commands 在场：注册 /run-dag-tasks、/stop-dag-tasks 与 /forge-schedule，unmount 撤回', async () => {
-    const { ctx, defs, disposed } = fakeCtx(undefined)
-    const dispose = taskLoopPlugin(ctx, config(home))
+    const { h } = fakeCtx()
+    const defs = h.commands
+    const dispose = taskLoopPlugin(h.ctx, config(home))
     expect(defs.map((d) => d.name)).toEqual([
       'stop-dag-tasks',
       'run-dag-tasks',
       'forge-schedule',
     ])
-    expect(
-      (
-        defs.find((d) => d.name === 'run-dag-tasks') as
-          | { input?: { hint?: string } }
-          | undefined
-      )?.input?.hint,
-    ).toBe('[<slug>]')
+    expect(defOf(defs, 'run-dag-tasks').input?.hint).toBe('[<slug>]')
     const firstDef = defs.at(0)
     if (firstDef === undefined)
       throw new Error('expected first command def registered')
     expect(
-      await firstDef.handler({ agent: { session: { id: 's1' } } }),
+      await firstDef.handler(
+        commandInvocationOf({ agent: agentStubOf({ id: 's1' }) }),
+      ),
     ).toEqual({ kind: 'success', text: '本会话没有派发任务' })
     // /forge-schedule 空输入已接问询缝：bare ctx（sessionProjections 缺席）= 建链拒绝门缝缺席 error
     const thirdDef = defs.at(2)
     if (thirdDef === undefined)
       throw new Error('expected third command def registered')
-    const degraded = await thirdDef.handler({
-      agent: { session: { id: 's1' } },
-      rawInput: '',
-    })
-    expect((degraded as { kind: string }).kind).toBe('error')
+    const degraded = await thirdDef.handler(
+      commandInvocationOf({ agent: agentStubOf({ id: 's1' }), rawInput: '' }),
+    )
+    expect(degraded.kind).toBe('error')
     dispose()
-    expect(disposed).toEqual([true, true, true])
+    expect(h.commandsDisposed()).toEqual([true, true, true])
   })
 
   it('add/remove 读缝接线冒烟（bare ctx 无 sessionProjections）：缝缺席回执报错、零事件（spec 测试落点表）', async () => {
@@ -208,47 +116,46 @@ describe('/stop-dag-tasks 与 /forge-schedule 指令注册（官方 ctx.commands
     // 动态重取插件模块，取得句柄未就绪的真 bare 态（缝缺席径确定可达）
     vi.resetModules()
     const { default: freshTaskLoopPlugin } = await import('../../host/index.js')
-    const { ctx, defs } = fakeCtx(undefined)
-    delete (ctx as Record<string, unknown>).sessionProjections
-    freshTaskLoopPlugin(ctx, config(home))
+    const h = createAssemblyCtx()
+    delete (h.ctx as { sessionProjections?: SessionProjectionsFace })
+      .sessionProjections
+    freshTaskLoopPlugin(h.ctx, config(home))
     await new Promise((resolve) => setTimeout(resolve, 0))
-    const handler = defOf(defs, 'forge-schedule').handler
-    const appends: { type: string; data: unknown }[] = []
-    const agent = {
-      session: {
-        id: 's1',
-        header: { cwd: join(home, 'plain-cwd') },
-        append: (t: string, d: unknown) =>
-          void appends.push({ type: t, data: d }),
-      },
-    }
+    const handler = defOf(h.commands, 'forge-schedule').handler
+    const appends: { type: string; data: AssemblyEmittedData }[] = []
+    const agent = agentStubOf({
+      id: 's1',
+      cwd: join(home, 'plain-cwd'),
+      append: (type, data) => void appends.push({ type, data }),
+    })
     // add：读缝缺席 = 节点追加失败 error 回执，不问询不写事件
-    const addResult = (await handler({ agent, rawInput: 'add' })) as {
-      kind: string
-      text: string
-    }
+    const addResult = await handler(
+      commandInvocationOf({ agent, rawInput: 'add' }),
+    )
     expect(addResult.kind).toBe('error')
     expect(addResult.text).toContain('追加')
     // remove：读缝缺席 = 节点移除失败 error 回执，不问询不写事件
-    const removeResult = (await handler({ agent, rawInput: 'remove' })) as {
-      kind: string
-      text: string
-    }
+    const removeResult = await handler(
+      commandInvocationOf({ agent, rawInput: 'remove' }),
+    )
     expect(removeResult.kind).toBe('error')
     expect(removeResult.text).toContain('移除')
     expect(appends).toHaveLength(0)
   })
 
   it('/run-dag-tasks 带参直通（RED 锚——指令注册缺失定罪）：未知 slug 错误回执非静默 undefined', async () => {
-    const { ctx, defs } = fakeCtx(undefined)
-    taskLoopPlugin(ctx, config(home))
-    const runDagHandler = defOf(defs, 'run-dag-tasks').handler
-    const result = (await runDagHandler({
-      agent: {
-        session: { id: 's1', header: { cwd: join(home, 'plain-cwd') } },
-      },
-      rawInput: 'no-such-container',
-    })) as { kind: string; text: string }
+    const { h } = fakeCtx()
+    taskLoopPlugin(h.ctx, config(home))
+    const runDagHandler = defOf(h.commands, 'run-dag-tasks').handler
+    const result = await runDagHandler(
+      commandInvocationOf({
+        agent: agentStubOf({
+          id: 's1',
+          cwd: join(home, 'plain-cwd'),
+        }),
+        rawInput: 'no-such-container',
+      }),
+    )
     // 注册面在场的直接证据：handler 被指令面驱动并产出结构化回执（官方 commands.execute 对
     // 未注册指令 = admission miss 静默 undefined——命令 200 ok 但零回执零循环，c743c906）
     expect(result).toBeDefined()
@@ -257,11 +164,11 @@ describe('/stop-dag-tasks 与 /forge-schedule 指令注册（官方 ctx.commands
   })
 
   it('commands 后到（inject 迟到激活）：补注册', () => {
-    const { ctx, activate, defs } = fakeCtx(undefined, true)
-    taskLoopPlugin(ctx, config(home))
-    expect(defs).toHaveLength(0)
-    activate()
-    expect(defs.map((d) => d.name)).toEqual([
+    const { h } = fakeCtx(true)
+    taskLoopPlugin(h.ctx, config(home))
+    expect(h.commands).toHaveLength(0)
+    h.activateInjects({ commands: h.commandsFace })
+    expect(h.commands.map((d) => d.name)).toEqual([
       'stop-dag-tasks',
       'run-dag-tasks',
       'forge-schedule',
@@ -269,10 +176,10 @@ describe('/stop-dag-tasks 与 /forge-schedule 指令注册（官方 ctx.commands
   })
 
   it('ctx.inject 缝缺席：零注册 + warn 留痕不抛', () => {
-    const { ctx } = fakeCtxWithTools()
+    const h = createAssemblyCtx({ noInject: true })
     const lines: string[] = []
     expect(() =>
-      taskLoopPlugin(ctx, {
+      taskLoopPlugin(h.ctx, {
         ...config(home),
         diag: (l: string) => lines.push(l),
       }),
@@ -285,57 +192,53 @@ describe('/stop-dag-tasks 与 /forge-schedule 指令注册（官方 ctx.commands
   })
 
   it('问询接线（forge-schedule-command/6）：/forge-schedule 空输入经 ctx.serial 的 forge/spec-list-query / forge/spec-anchor-query 发起多选问询，未选零事件', async () => {
-    const { ctx, defs } = fakeCtx(undefined)
     // 提问通道替身（官方 userQuestions.ask 同语义切片——记录请求、回传受控多选答案）
-    const asks: unknown[] = []
+    const asks: AssemblyEmittedData[] = []
     let answer: { answers: { id: string; selected: string[] }[] } | undefined =
       undefined
     const askFace = {
-      ask: async (request: unknown) => {
+      ask: async (request: AssemblyEmittedData) => {
         asks.push(request)
         return answer
       },
     }
     // serial 查询替身（cordis serial 同形——记录 (event, payload)，spec 清单/锚点按事件名应答）
-    const serialCalls: { event: string; payload: unknown }[] = []
-    ;(ctx as Record<string, unknown>).serial = (
-      event: string,
-      payload: unknown,
-    ) => {
-      serialCalls.push({ event, payload })
-      if (event === 'forge/spec-list-query')
-        return [{ slug: 'a', status: 'approved' }]
-      if (event === 'forge/spec-anchor-query')
-        return {
-          specStatus: 'approved',
-          milestone: { seq: 1, roadmapTitle: 'R' },
-          enteredAt: '2026-01-01T00:00:00.000Z',
-        }
-      return undefined
-    }
-    ;(ctx as Record<string, unknown>).get = (name: string) =>
-      name === 'userQuestions' ? askFace : undefined
-    taskLoopPlugin(ctx, config(home))
+    const serialCalls: Array<{
+      event: string
+      payload: AssemblyEmittedData
+    }> = []
+    const h = createAssemblyCtx({
+      get: (name) => (name === 'userQuestions' ? askFace : undefined),
+      respond: (event, payload) => {
+        serialCalls.push({ event, payload })
+        if (event === 'forge/spec-list-query')
+          return [{ slug: 'a', status: 'approved' }]
+        if (event === 'forge/spec-anchor-query')
+          return {
+            specStatus: 'approved',
+            milestone: { seq: 1, roadmapTitle: 'R' },
+            enteredAt: '2026-01-01T00:00:00.000Z',
+          }
+        return undefined
+      },
+    })
+    taskLoopPlugin(h.ctx, config(home))
     // 投影注册为 fire-and-forget（句柄经微任务承载）——先排空微任务再驱动 handler
     await new Promise((resolve) => setTimeout(resolve, 0))
-    const handler = defOf(defs, 'forge-schedule').handler
-    const appends: { type: string; data: unknown }[] = []
-    const steered: unknown[] = []
-    const agent = {
-      session: {
-        id: 's1',
-        header: { cwd: join(home, 'plain-cwd') },
-        append: (type: string, data: unknown) =>
-          void appends.push({ type, data }),
-      },
-      steer: (m: unknown) => void steered.push(m),
-    }
+    const handler = defOf(h.commands, 'forge-schedule').handler
+    const appends: { type: string; data: AssemblyEmittedData }[] = []
+    const steered: AssemblyEmittedData[] = []
+    const agent = agentStubOf({
+      id: 's1',
+      cwd: join(home, 'plain-cwd'),
+      append: (type, data) => void appends.push({ type, data }),
+      steer: (m) => void steered.push(m),
+    })
     // 未选择任何选项：问询已发起（multiSelect 透传）但零建链、零事件、零 steer，回执未编排
     answer = { answers: [] }
-    const noneResult = (await handler({ agent, rawInput: '' })) as {
-      kind: string
-      text: string
-    }
+    const noneResult = await handler(
+      commandInvocationOf({ agent, rawInput: '' }),
+    )
     // spec 清单经 serial 事件现查（M1 拆线——不再读 forgeSpecs 服务键）
     expect(serialCalls.some((c) => c.event === 'forge/spec-list-query')).toBe(
       true,
@@ -354,10 +257,9 @@ describe('/stop-dag-tasks 与 /forge-schedule 指令注册（官方 ctx.commands
     answer = {
       answers: [{ id: 'forge-schedule-spec-selection', selected: ['a'] }],
     }
-    const selectedResult = (await handler({ agent, rawInput: '' })) as {
-      kind: string
-      text: string
-    }
+    const selectedResult = await handler(
+      commandInvocationOf({ agent, rawInput: '' }),
+    )
     expect(selectedResult.kind).toBe('success')
     expect(appends).toHaveLength(1)
     expect((appends[0] as { type: string }).type).toBe('forge/schedule')
@@ -371,34 +273,33 @@ describe('/stop-dag-tasks 与 /forge-schedule 指令注册（官方 ctx.commands
   })
 
   it('问询通道缺席（ctx.reflect 无 userQuestions）：error 回执、零事件零问询', async () => {
-    const { ctx, defs } = fakeCtx(undefined)
-    ;(ctx as Record<string, unknown>).serial = (event: string) => {
-      if (event === 'forge/spec-list-query')
-        return [{ slug: 'a', status: 'approved' }]
-      if (event === 'forge/spec-anchor-query')
-        return {
-          specStatus: 'approved',
-          milestone: { seq: 1, roadmapTitle: 'R' },
-          enteredAt: '2026-01-01T00:00:00.000Z',
-        }
-      return undefined
-    }
-    ;(ctx.reflect as Record<string, unknown>).get = () => undefined
-    taskLoopPlugin(ctx, config(home))
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    const handler = defOf(defs, 'forge-schedule').handler
-    const appends: { type: string; data: unknown }[] = []
-    const result = (await handler({
-      agent: {
-        session: {
-          id: 's1',
-          header: { cwd: join(home, 'plain-cwd') },
-          append: (t: string, d: unknown) =>
-            void appends.push({ type: t, data: d }),
-        },
+    const h = createAssemblyCtx({
+      respond: (event) => {
+        if (event === 'forge/spec-list-query')
+          return [{ slug: 'a', status: 'approved' }]
+        if (event === 'forge/spec-anchor-query')
+          return {
+            specStatus: 'approved',
+            milestone: { seq: 1, roadmapTitle: 'R' },
+            enteredAt: '2026-01-01T00:00:00.000Z',
+          }
+        return undefined
       },
-      rawInput: '',
-    })) as { kind: string; text: string }
+    })
+    taskLoopPlugin(h.ctx, config(home))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    const handler = defOf(h.commands, 'forge-schedule').handler
+    const appends: { type: string; data: AssemblyEmittedData }[] = []
+    const result = await handler(
+      commandInvocationOf({
+        agent: agentStubOf({
+          id: 's1',
+          cwd: join(home, 'plain-cwd'),
+          append: (type, data) => void appends.push({ type, data }),
+        }),
+        rawInput: '',
+      }),
+    )
     expect(result.kind).toBe('error')
     expect(result.text).toContain('提问通道')
     expect(appends).toHaveLength(0)
@@ -439,21 +340,24 @@ describe('add_tasks specTiersEmit 装配锚（bug 666fb676——tool-family 注�
     })
     if (services === undefined)
       throw new Error('expected task-loop services assembly')
-    const serialCalls: { event: string; payload: unknown }[] = []
+    const serialCalls: Array<{ event: string; payload: AssemblyEmittedData }> =
+      []
     // cordis serial 同形替身：异步串行派发、返回首个非空应答（异步 Promise 形——bug e7a96eb6 面）
-    const ctx = {
-      emit: () => {},
-      serial: (event: string, payload: unknown) => {
+    const h = createAssemblyCtx({
+      respond: (event, payload) => {
         serialCalls.push({ event, payload })
         return Promise.resolve(
           event === SPEC_TIERS_QUERY_EVENT
-            ? { tiers: ['function'] }
+            ? ({ tiers: ['function'] } satisfies SpecTiersQueryResult)
             : undefined,
         )
       },
-      reflect: { get: () => undefined },
-    }
-    const family = assembleTaskLoopToolFamily({ services, ctx, diag: () => {} })
+    })
+    const family = assembleTaskLoopToolFamily({
+      services,
+      ctx: h.ctx,
+      diag: () => {},
+    })
     try {
       const addTasks = family.tools.find((t) => t.name === 'add_tasks')
       if (addTasks === undefined)
@@ -463,7 +367,7 @@ describe('add_tasks specTiersEmit 装配锚（bug 666fb676——tool-family 注�
       }
       const out = (await addTasks.execute(
         structuredClone(GATE_TASK),
-        exec as never,
+        exec,
       )) as {
         ok: boolean
         errors?: { code: string }[]
@@ -498,10 +402,10 @@ describe('add_tasks specTiersEmit 装配锚（bug 666fb676——tool-family 注�
     if (services === undefined)
       throw new Error('expected task-loop services assembly')
     const diagLines: string[] = []
-    const ctx = { emit: () => {}, reflect: { get: () => undefined } } // 无 serial
+    const h = createAssemblyCtx({ noSerial: true }) // 无 serial
     const family = assembleTaskLoopToolFamily({
       services,
-      ctx,
+      ctx: h.ctx,
       diag: (l, level) => diagLines.push(`${level}: ${l}`),
     })
     try {
@@ -513,7 +417,7 @@ describe('add_tasks specTiersEmit 装配锚（bug 666fb676——tool-family 注�
       }
       const out = (await absentAddTasks.execute(
         structuredClone(GATE_TASK),
-        exec as never,
+        exec,
       )) as { ok: boolean }
       expect(out.ok).toBe(true) // 缺席 = 子集门降级不拦（行为零变化）
       expect(

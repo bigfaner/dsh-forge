@@ -27,14 +27,15 @@ import {
 import { listDistinctProjectKeys } from '../../host/domain/tasks/query.js'
 import { deriveDirName, resolveProjectKey } from '@dsh-forge/lib-path'
 import { EXPERT_BUILTIN_QUERY_TOOLS } from '@dsh-forge/lib-api/expert-squad'
-import {
-  FORGE_EXPERT_PROFILE_QUERY,
-  FORGE_PROJECT_PORTS_QUERY,
-} from '@dsh-forge/lib-api/plugin-events'
+import { FORGE_EXPERT_PROFILE_QUERY } from '@dsh-forge/lib-api/plugin-events'
 import { settleWorkerRun } from '../../host/dispatch-core/settle.js'
 import { assembleTaskLoopToolFamily } from '../../host/assembly/tool-family.js'
 import { SPEC_DIR_ENTRIES } from '../../../spec/host/forge-dir-entries.js'
-import type { TaskSnapshot } from '../../host/domain/tasks/types.js'
+import type { SQLInputValue } from 'node:sqlite'
+import { createAssemblyCtx } from '../support/assembly-ctx.js'
+import type { AssemblyCtxHandle } from '../support/assembly-ctx.js'
+import { hostFaceOf } from '../support/assembly-ctx.js'
+import type { HostEventPayload, HostEventResult } from '../../host/faces.js'
 import type { SpawnWorkerHandle } from '../../host/dispatch-core/spawn.js'
 import {
   TASK_LOOP_DB_DEFAULT_DIR,
@@ -46,7 +47,7 @@ const dirs: string[] = []
 /** 经 driver 驱动用例的 worker spawn 替身（in-process 真绑定模块级 mock——请求录制 + submit 后 end_turn 终态） */
 const fakeSpawnState = vi.hoisted(() => ({
   requests: [] as Array<{ label?: string }>,
-  submit: undefined as undefined | (() => Promise<unknown>),
+  submit: undefined as undefined | (() => Promise<void>),
 }))
 vi.mock('../../host/spawn/in-process-driver.js', () => ({
   createInProcessDriverSpawn: () => async (request: { label?: string }) => {
@@ -62,7 +63,9 @@ vi.mock('../../host/spawn/in-process-driver.js', () => ({
 
 /** tool-family 装配捕获（生产装配形态测试——经 taskLoopPlugin 正式入口驱动后取同一 services 产物装 family） */
 const familyServicesCapture = vi.hoisted(() => ({
-  services: undefined as unknown,
+  services: undefined as
+    | import('../../host/assembly/default-assembly.js').TaskLoopAssembly
+    | undefined,
 }))
 vi.mock('../../host/assembly/tool-family.js', async (importOriginal) => {
   const mod =
@@ -113,82 +116,18 @@ function tmpHome(): string {
   return dir
 }
 
-/** 结构化 ctx 桩（reflect.provide/get 同 Map + typert plugin 捕获 + inject 缝替身；
- *  M2——ports 快照经 serial 应答 forge/project-ports-query，五缝消费走查询事件；
- *  专家档案经 respond 缝应答 forge/expert-profile-query（experts 服务键零读取）；
- *  dirKeys 声明表消费走 on/emit 事件面——listeners 记录挂接、emitted 记录广播） */
+/** 结构化 ctx 桩（共享 typed 装配夹具薄封装——M2 ports 快照经 serial 应答
+ *  forge/project-ports-query，五缝消费走查询事件；专家档案经 respond 缝应答
+ *  forge/expert-profile-query（experts 服务键零读取）；dirKeys 声明表消费走 on/emit
+ *  事件面——listeners 记录挂接、emitted 记录广播） */
 function stubCtx(
-  initial?: Record<string, unknown>,
-  respond?: (event: string, payload: unknown) => unknown,
+  respond?: (event: string, payload: HostEventPayload) => HostEventResult,
   opts?: { portsNoAnswer?: boolean },
-) {
-  const services: Record<string, unknown> = { ...initial }
-  /** project 端口快照（测试侧注入——'forge.projects' 等端口键直填） */
-  const ports: Record<string, unknown> = {}
-  const mounted: string[] = []
-  const listeners: Record<string, ((payload: unknown) => unknown)[]> = {}
-  const emitted: { event: string; payload: unknown }[] = []
-  const pending: Array<{
-    key: string
-    cb: (scope: Record<string, unknown>) => void
-  }> = []
-  const ctx = {
-    reflect: {
-      provide(name: string, value?: unknown) {
-        services[name] = value
-      },
-      // 宿主声明枚举面（cordis reflect.props 同形——M2 前的 dirKeys.* 反射拉取缝已退役，
-      // 生产消费走 dirKeys 声明表；本面仅保留给显式注入 reflectOf 的测试侧组合根）
-      get props() {
-        return services
-      },
-    },
-    get(name: string) {
-      return services[name]
-    },
-    on(event: string, handler: (payload: unknown) => unknown) {
-      const list = listeners[event] ?? []
-      list.push(handler)
-      listeners[event] = list
-      return () => {}
-    },
-    emit(event: string, payload: unknown) {
-      emitted.push({ event, payload })
-      return undefined
-    },
-    serial(event: string, payload: unknown) {
-      if (event === FORGE_PROJECT_PORTS_QUERY)
-        return Promise.resolve(
-          opts?.portsNoAnswer === true ? undefined : { ...ports },
-        )
-      return Promise.resolve(respond?.(event, payload))
-    },
-    plugin(options: { name: string }) {
-      mounted.push(options.name)
-    },
-    inject(
-      deps: readonly string[],
-      cb: (scope: Record<string, unknown>) => void,
-    ) {
-      const key = deps[0] as string
-      if (services[key] !== undefined) cb({ [key]: services[key] })
-      else pending.push({ key, cb })
-      return () => {}
-    },
-    // 必要依赖硬声明替身缝（依赖声明清账——bare 回落径已退役，夹具以替身缝装配）
-    systemPrompt: { section: () => () => {} },
-    sessionProjections: { register: () => undefined as never },
-    tools: { register: () => () => {}, schemas: () => [] },
-  }
-  return {
-    ctx,
-    mounted,
-    services,
-    ports,
-    listeners,
-    emitted,
-    pendingCount: () => pending.length,
-  }
+): AssemblyCtxHandle {
+  return createAssemblyCtx({
+    ...(respond !== undefined ? { respond } : {}),
+    ...(opts?.portsNoAnswer === true ? { portsNoAnswer: true } : {}),
+  })
 }
 
 describe('单装缺省装配三件', () => {
@@ -209,32 +148,30 @@ describe('单装缺省装配三件', () => {
 
   it('② 域装配：db 打开即装配 services.tasks（方法面完整——经装配捕获面取同一产物）；forgeTasks/forgeCheckpoints 服务键零 provide（M2 任务 8 退役，域服务本体保留）', () => {
     const home = tmpHome()
-    const { ctx, services, mounted } = stubCtx()
+    const { ctx, services, mountedPlugins } = stubCtx()
     const dispose = taskLoopPlugin(ctx, { home, dbFile: ':memory:' })
-    const tasks = assemblyCapture.last?.tasks as
-      | Record<string, unknown>
-      | undefined
+    const tasks = assemblyCapture.last?.tasks
     expect(tasks !== undefined, 'services.tasks 域装配').toBe(true)
-    for (const method of [
-      'addTask',
-      'claimTask',
-      'submitTask',
-      'listTasks',
-      'taskStats',
-      'reconcileInterrupted',
-    ]) {
-      expect(typeof tasks?.[method], method).toBe('function')
+    const methodTable = {
+      addTask: tasks?.addTask,
+      claimTask: tasks?.claimTask,
+      submitTask: tasks?.submitTask,
+      listTasks: tasks?.listTasks,
+      taskStats: tasks?.taskStats,
+      reconcileInterrupted: tasks?.reconcileInterrupted,
     }
+    for (const [method, fn] of Object.entries(methodTable))
+      expect(typeof fn, method).toBe('function')
     expect(
-      services['forgeTasks'],
+      services.get('forgeTasks'),
       'forgeTasks 服务键零 provide（M2 任务 8 退役）',
     ).toBeUndefined()
     expect(
-      services['forgeCheckpoints'],
+      services.get('forgeCheckpoints'),
       'forgeCheckpoints 服务键零 provide（M2 删除）',
     ).toBeUndefined()
     // Typert 通道挂载注册行（根 ctx plugin——CONTROLLERS 表 forgeTasks 行）
-    expect(mounted).toContain('task-loop-typert-forgeTasks')
+    expect(mountedPlugins).toContain('task-loop-typert-forgeTasks')
     dispose()
   })
 
@@ -278,20 +215,17 @@ describe('cordis 官方宿主兼容（真 Context——reflect/bail 官方面）
     ctx.reflect.provide('tools', { register: () => () => {} })
     ctx.reflect.provide('systemPrompt', { section: () => [] })
     ctx.reflect.provide('sessionProjections', { register: () => undefined })
-    const dispose = taskLoopPlugin(ctx as never, { home, dbFile: ':memory:' })
+    const dispose = taskLoopPlugin(hostFaceOf(ctx), {
+      home,
+      dbFile: ':memory:',
+    })
     try {
       const answer = ctx.bail('forge/plugin-presence-query', {
         plugin: 'task-loop',
       }) as { present: true } | undefined
       expect(answer).toEqual({ present: true })
-      const tasks = ctx.reflect.get('forgeTasks') as
-        | Record<string, unknown>
-        | undefined
-      const checkpoints = ctx.reflect.get('forgeCheckpoints') as
-        | Record<string, unknown>
-        | undefined
-      expect(tasks).toBeUndefined()
-      expect(checkpoints).toBeUndefined()
+      expect(ctx.reflect.get('forgeTasks')).toBeUndefined()
+      expect(ctx.reflect.get('forgeCheckpoints')).toBeUndefined()
     } finally {
       dispose()
     }
@@ -347,7 +281,7 @@ describe('启动对账接线（reconcile 降级）', () => {
     await services.reconcile()
     const status = services.db.db
       .prepare<
-        unknown[],
+        SQLInputValue | undefined,
         { task_status: string }
       >('SELECT task_status FROM task_tasks WHERE id = ?')
       .get(added.taskId)
@@ -382,7 +316,7 @@ describe('worker persona 专家人格段接线（bug 044a310c 回归）', () => 
       { name: string; title?: string; personaMd: string }
     >,
   ) {
-    return (event: string, payload: unknown) => {
+    return (event: string, payload: HostEventPayload) => {
       if (event !== FORGE_EXPERT_PROFILE_QUERY) return undefined
       const hit = entries[(payload as { key: string }).key]
       if (hit === undefined) return { miss: 'not-found' as const }
@@ -399,7 +333,6 @@ describe('worker persona 专家人格段接线（bug 044a310c 回归）', () => 
   it('专家查询应答缝在场 → claim 链按任务 expert 列取档案 → persona 含「你是<title>」人格段（类型映射退役）', async () => {
     const home = tmpHome()
     const { ctx } = stubCtx(
-      {},
       expertsWith({
         'tech-writer': {
           name: 'tech-writer',
@@ -412,20 +345,7 @@ describe('worker persona 专家人格段接线（bug 044a310c 回归）', () => 
     const capturedAssembly = assemblyCapture.last
     if (capturedAssembly === undefined)
       throw new Error('expected captured assembly services')
-    const tasks = capturedAssembly.tasks as {
-      addTask(input: {
-        acceptanceCriteria: ['验收判据']
-        projectKey: string
-        slug: string
-        title: string
-        expert: string
-      }): Promise<{ taskId: string }>
-      claimTask(input: {
-        projectKey: string
-        sessionId: string
-        source: { slug: string }
-      }): Promise<{ task: unknown; persona: string }>
-    }
+    const tasks = capturedAssembly.tasks
     await tasks.addTask({
       acceptanceCriteria: ['验收判据'],
       projectKey: 'p-persona',
@@ -452,20 +372,7 @@ describe('worker persona 专家人格段接线（bug 044a310c 回归）', () => 
     const capturedAssembly = assemblyCapture.last
     if (capturedAssembly === undefined)
       throw new Error('expected captured assembly services')
-    const tasks = capturedAssembly.tasks as {
-      addTask(input: {
-        acceptanceCriteria: ['验收判据']
-        projectKey: string
-        slug: string
-        title: string
-        type: string
-      }): Promise<{ taskId: string }>
-      claimTask(input: {
-        projectKey: string
-        sessionId: string
-        source: { slug: string }
-      }): Promise<{ task: unknown; persona: string }>
-    }
+    const tasks = capturedAssembly.tasks
     await tasks.addTask({
       acceptanceCriteria: ['验收判据'],
       projectKey: 'p-nopersona',
@@ -486,7 +393,6 @@ describe('worker persona 专家人格段接线（bug 044a310c 回归）', () => 
   it('映射缺键类型（validation-code）→ resolver 返回 undefined → 仅程序段（排除预设语义不变）', async () => {
     const home = tmpHome()
     const { ctx } = stubCtx(
-      {},
       expertsWith({
         'tech-writer': {
           name: 'tech-writer',
@@ -499,20 +405,7 @@ describe('worker persona 专家人格段接线（bug 044a310c 回归）', () => 
     const capturedAssembly = assemblyCapture.last
     if (capturedAssembly === undefined)
       throw new Error('expected captured assembly services')
-    const tasks = capturedAssembly.tasks as {
-      addTask(input: {
-        acceptanceCriteria: ['验收判据']
-        projectKey: string
-        slug: string
-        title: string
-        type: string
-      }): Promise<{ taskId: string }>
-      claimTask(input: {
-        projectKey: string
-        sessionId: string
-        source: { slug: string }
-      }): Promise<{ task: unknown; persona: string }>
-    }
+    const tasks = capturedAssembly.tasks
     await tasks.addTask({
       acceptanceCriteria: ['验收判据'],
       projectKey: 'p-nokey',
@@ -631,15 +524,9 @@ describe('结算报告回收装配回归锚（bug a31b96a2——proposalId 门�
   function assembleWithRecovery(
     ws: string,
     tasksHome: string,
-    entries: Array<{ level?: string; message?: string }>,
+    _entries: Array<{ level?: string; message?: string }>,
   ) {
     const { ctx } = stubCtx()
-    ;(ctx as { emit?: unknown }).emit = (
-      _event: string,
-      payload: { level?: string; message?: string },
-    ) => {
-      entries.push(payload)
-    }
     const services = assembleTaskLoopServices({
       home: tmpHome(),
       dbFile: ':memory:',
@@ -690,7 +577,8 @@ describe('结算报告回收装配回归锚（bug a31b96a2——proposalId 门�
         sessionId: 's-1',
         source: { slug: 'alpha' },
       })
-      const task = claimed.task as TaskSnapshot
+      const task = claimed.task
+      if (task === null) throw new Error('expected claimed task snapshot')
       const runtimeDir = join(tasksHome, derivedKey, 'alpha', task.localId)
       mkdirSync(runtimeDir, { recursive: true })
       writeFileSync(
@@ -780,14 +668,15 @@ describe('结算报告回收装配回归锚（bug a31b96a2——proposalId 门�
         '# driver 透传回收证明\n',
         'utf8',
       )
-      fakeSpawnState.submit = () =>
-        services.tasks.submitTask({
+      fakeSpawnState.submit = async () => {
+        await services.tasks.submitTask({
           gate: { test: true },
           projectKey: PROJECT_KEY,
           taskRef: { slug: 'alpha', localId },
           result: 'success',
           summary: 'done',
         })
+      }
 
       // 经装配产物 family.driver 全链驱动：claim → spawn（替身）→ 结算核 settle
       const start = await family.driver.start({
@@ -848,14 +737,7 @@ describe('回收钩子目录归拢（bug 245bacf3——worktree 会话同目录�
     mkdirSync(wt, { recursive: true })
     const tasksHome = tmpHome()
     const PROJECT_KEY = deriveDirName(mainRoot)
-    const entries: Array<{ level?: string; message?: string }> = []
     const { ctx } = stubCtx()
-    ;(ctx as { emit?: unknown }).emit = (
-      _event: string,
-      payload: { level?: string; message?: string },
-    ) => {
-      entries.push(payload)
-    }
     const services = assembleTaskLoopServices({
       home: tmpHome(),
       dbFile: ':memory:',
@@ -911,16 +793,12 @@ describe('生产装配 resolveWsPath 接缝（bug 9b3c9a9b——零 config 注�
     let projectRegistered = true
     // project 端口替身（M2——project-ports 查询应答快照 'forge.projects' 端口：
     // ProjectsServicePort 窄面 getProject 行真值）
-    ports['forge.projects'] = {
+    ports.set('forge.projects', {
       getProject: async (id: string) =>
         id === PROJECT_KEY && projectRegistered ? { wsPath: ws } : null,
-    }
+    })
     const prev = process.env.DSH_HOME
     process.env.DSH_HOME = tmpHome() // 零 config 注入：home 走 env DSH_HOME
-    // 官方 tools 缝替身（插件内 family 装配前置——reportRecovery 装配在 family 侧）
-    ;(ctx as { tools?: unknown }).tools = {
-      register: (_definition: unknown) => () => {},
-    }
     const dispose = taskLoopPlugin(ctx, { tasksHome })
     // spec 插件声明经 dirKeys 握手事件送达（M2——声明方广播 declared，消费方声明表落行；
     // 消费方启动时应已广播 request 请求补发）
@@ -928,14 +806,15 @@ describe('生产装配 resolveWsPath 接缝（bug 9b3c9a9b——零 config 注�
       emitted.some((e) => e.event === 'forge/dir-keys-request'),
       '消费方启动请求广播',
     ).toBe(true)
-    for (const handler of listeners['forge/dir-keys-declared'] ?? [])
+    for (const handler of listeners.get('forge/dir-keys-declared') ?? [])
       handler({
         declarer: '@dsh-forge/spec',
         entries: SPEC_DIR_ENTRIES,
       })
     try {
-      const tasks = assemblyCapture.last
-        ?.tasks as import('../../host/domain/tasks/service.js').TasksService
+      const tasks = assemblyCapture.last?.tasks
+      if (tasks === undefined)
+        throw new Error('expected captured assembly tasks service')
       await tasks.addTask({
         acceptanceCriteria: ['验收判据'],
         projectKey: PROJECT_KEY,
@@ -948,7 +827,8 @@ describe('生产装配 resolveWsPath 接缝（bug 9b3c9a9b——零 config 注�
         sessionId: 's-1',
         source: { slug: 'alpha' },
       })
-      const task = claimed.task as TaskSnapshot
+      const task = claimed.task
+      if (task === null) throw new Error('expected claimed task snapshot')
       // ① worker 简报任务目录字符串（经 resolveWorkerContext 产物 = persona 尾部锚点节取）
       const seg = claimed.persona.slice(
         claimed.persona.indexOf('task_loop.task_dir——'),
@@ -960,10 +840,11 @@ describe('生产装配 resolveWsPath 接缝（bug 9b3c9a9b——零 config 注�
       expect(claimed.persona).toContain(join(ws, '.forge', 'specs', 'alpha'))
 
       // ③ 回收钩子（生产装配产物 family）把 projectId 解析出运行时任务目录，与 worker 简报直接比较相等
+      const briefServices = familyServicesCapture.services
+      if (briefServices === undefined)
+        throw new Error('expected captured family services')
       const briefFamily = assembleTaskLoopToolFamily({
-        services: familyServicesCapture.services as Parameters<
-          typeof assembleTaskLoopToolFamily
-        >[0]['services'],
+        services: briefServices,
         ctx,
         diag: () => {},
       })
@@ -1048,9 +929,10 @@ describe('循环登记表单例锚（bug 36651d84——等待处理登记表双�
       const stop = family.tools.find((t) => t.name === 'stop_task_loop')
       if (stop === undefined)
         throw new Error('expected stop_task_loop tool registered')
-      const result = (await stop.execute({ slug: 'await-anchored' }, {
-        sessionId: 's-owner',
-      } as never)) as {
+      const result = (await stop.execute(
+        { slug: 'await-anchored' },
+        { sessionId: 's-owner' },
+      )) as {
         kind: string
       }
       expect(result.kind).toBe('cleared')
@@ -1066,9 +948,7 @@ describe('循环登记表单例锚（bug 36651d84——等待处理登记表双�
 describe('身份解析缺席留痕去重（评审整改 1.3——留痕单点在 lib querySerial）', () => {
   it('project 端口查询无应答：诊断面恰收到一条 warn（lib 单点——消费方不重复）', async () => {
     const home = tmpHome()
-    const { ctx, emitted } = stubCtx(undefined, undefined, {
-      portsNoAnswer: true,
-    })
+    const { ctx, emitted } = stubCtx(undefined, { portsNoAnswer: true })
     const dispose = taskLoopPlugin(ctx, { home, dbFile: ':memory:' })
     try {
       // 消费身份解析缝（生产接缝真身 resolveWsPathAsyncOf——经装配产物 resolveWsPathAsync）
