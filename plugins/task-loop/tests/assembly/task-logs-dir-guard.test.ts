@@ -16,7 +16,12 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
-import { FORGE_BASE_DIR_ENTRIES, resolveForgeDirs, type ForgeDirEntry, type ForgeDirs } from '@dsh-forge/lib-path'
+import {
+  FORGE_BASE_DIR_ENTRIES,
+  resolveForgeDirs,
+  type ForgeDirEntry,
+  type ForgeDirs,
+} from '@dsh-forge/lib-path'
 import { FORGE_PROJECT_PORTS_QUERY } from '@dsh-forge/lib-api/plugin-events'
 import {
   assembleTaskLoopServices,
@@ -24,7 +29,11 @@ import {
   type TaskLoopAssembly,
 } from '../../host/assembly/default-assembly.js'
 import type { ForgeDirDeclaration } from '@dsh-forge/lib-path'
-import type { HostCtxFace, HostEventPayload, HostEventResult } from '../../host/faces.js'
+import type {
+  HostCtxFace,
+  HostEventPayload,
+  HostEventResult,
+} from '../../host/faces.js'
 import taskLoopPlugin from '../../host/index.js'
 import { taskLogsDirOf } from '../../host/domain/tasks/task-logs-dir.js'
 import { renderWorkerContext } from '../../host/domain/tasks/worker-context.js'
@@ -233,7 +242,10 @@ describe('worker 规格目录经注册表 spec.dir 解析（forge-dirs-unificati
     >()
     const emitted: { event: string; payload: HostEventPayload }[] = []
     const ctx: HostCtxFace = {
-      on: (event: string, handler: (payload: HostEventPayload) => HostEventResult) => {
+      on: (
+        event: string,
+        handler: (payload: HostEventPayload) => HostEventResult,
+      ) => {
         const set = listeners.get(event) ?? new Set()
         set.add(handler)
         listeners.set(event, set)
@@ -363,7 +375,6 @@ describe('worker 规格目录经注册表 spec.dir 解析（forge-dirs-unificati
       source: 'dirKeys.knowledge',
       entries: {},
     }
-    // 负样例条目（forge.* 保留名 + 坏形状 resolve——dirKeyEntrySchema 运行期拒收被测面）
     Object.assign(knowledgeDecl.entries, {
       'forge.custom': {
         description: 'x',
@@ -379,7 +390,10 @@ describe('worker 规格目录经注册表 spec.dir 解析（forge-dirs-unificati
     const resolve = createDefaultResolveWorkerContext({
       containerDirOf: () => container,
       resolveWsPath: () => ws,
-      declarationsOf: () => [row('dirKeys.spec', SPEC_DIR_ENTRIES), knowledgeDecl],
+      declarationsOf: () => [
+        row('dirKeys.spec', SPEC_DIR_ENTRIES),
+        knowledgeDecl,
+      ],
       dshHome: 'T:\\dsh-home',
       diag: (line, level) => diag.push({ line, level }),
     })

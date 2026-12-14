@@ -15,6 +15,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import taskLoopPlugin from '../../host/index.js'
 import specPlugin from '../../../spec/host/index.js'
 import knowledgePlugin from '../../../knowledge/host/index.js'
+import type { TaskLoopAssembly } from '../../host/assembly/default-assembly.js'
+import type { Context, Plugin } from '@deepseek-ai/cordis'
 
 // worker spawn 替身（模块级 mock——进程外装配面；防真实 spawn）
 vi.mock('../../host/spawn/in-process-driver.js', () => ({
@@ -30,7 +32,7 @@ vi.mock('../../host/spawn/in-process-driver.js', () => ({
 
 // tool-family 装配捕获（取 task-loop services——claim 面消费；index-assembly 同款 mock）
 const familyCapture = vi.hoisted(() => ({
-  services: undefined as unknown,
+  services: undefined as TaskLoopAssembly | undefined,
 }))
 vi.mock('../../host/assembly/tool-family.js', async (importOriginal) => {
   const mod =
@@ -91,8 +93,7 @@ function initGitWs(label: string): string {
 async function mount(order: 'declarers-first' | 'consumer-first'): Promise<{
   ws: string
   claim: (sessionId: string) => Promise<string>
-  dispose: () => Promise<void>
-  specFiber: { dispose(): unknown }
+  specFiber: ReturnType<Context['plugin']>
   remountSpec: () => Promise<void>
 }> {
   const ws = initGitWs(order)
@@ -102,10 +103,10 @@ async function mount(order: 'declarers-first' | 'consumer-first'): Promise<{
   const cordisUrl = pathToFileURL(
     resolve('./plugins/spec/node_modules/@deepseek-ai/cordis/lib/index.js'),
   )
-  const { Context } = (await import(cordisUrl.href)) as {
-    Context: new () => Record<string, any>
-  }
-  const rootCtx = new Context()
+  const { Context } = (await import(
+    cordisUrl.href
+  )) as typeof import('@deepseek-ai/cordis')
+  const rootCtx: Context = new Context()
   const registered: { name: string }[] = []
   // 官方注入缝假体（三插件 inject 名单并集——全为官方服务）
   rootCtx.reflect.provide('tools', {
@@ -130,11 +131,11 @@ async function mount(order: 'declarers-first' | 'consumer-first'): Promise<{
     home: join(specHome, 'home'),
     dbFile: join(specHome, 'spec.db'),
   }
-  const specFiberUnknown = rootCtx.plugin(specPlugin as never, specConfig)
-  const knFiber = rootCtx.plugin(knowledgePlugin as never, {
+  const specFiber = rootCtx.plugin(specPlugin as Plugin.Function, specConfig)
+  const knFiber = rootCtx.plugin(knowledgePlugin as Plugin.Function, {
     dbFile: join(knHome, 'knowledge.db'),
   })
-  const declarerFibers = [specFiberUnknown, knFiber]
+  const declarerFibers = [specFiber, knFiber]
   const loopConfig = {
     home: loopHome,
     dbFile: ':memory:',
@@ -146,33 +147,20 @@ async function mount(order: 'declarers-first' | 'consumer-first'): Promise<{
   const consumerFiber =
     order === 'declarers-first'
       ? null
-      : (rootCtx.plugin(taskLoopPlugin as never, loopConfig) as never)
+      : rootCtx.plugin(taskLoopPlugin as Plugin.Function, loopConfig)
   await Promise.all([
     ...declarerFibers,
     ...(consumerFiber ? [consumerFiber] : []),
   ])
-  const loopFiberUnknown =
+  const loopFiber =
     order === 'declarers-first'
-      ? (rootCtx.plugin(taskLoopPlugin as never, loopConfig) as never)
+      ? rootCtx.plugin(taskLoopPlugin as Plugin.Function, loopConfig)
       : consumerFiber
-  if (order === 'declarers-first') await loopFiberUnknown
+  if (order === 'declarers-first') await loopFiber
   await new Promise((r) => setTimeout(r, 0))
-  const services = familyCapture.services as {
-    tasks: {
-      addTask(input: {
-        acceptanceCriteria: ['验收判据']
-        projectKey: string
-        slug: string
-        title: string
-        type: string
-      }): Promise<{ localId: string }>
-      claimTask(input: {
-        projectKey: string
-        sessionId: string
-        taskRef: { slug: string; localId: string }
-      }): Promise<{ persona: string }>
-    }
-  }
+  const services = familyCapture.services
+  if (services === undefined)
+    throw new Error('expected task-loop services captured')
   return {
     ws,
     claim: async (sessionId: string): Promise<string> => {
@@ -190,12 +178,9 @@ async function mount(order: 'declarers-first' | 'consumer-first'): Promise<{
       })
       return claimed.persona
     },
-    dispose: async () => {
-      await rootCtx.dispose?.()
-    },
-    specFiber: specFiberUnknown as { dispose(): unknown },
+    specFiber,
     remountSpec: async () => {
-      const fiber = rootCtx.plugin(specPlugin as never, specConfig)
+      const fiber = rootCtx.plugin(specPlugin as Plugin.Function, specConfig)
       await fiber
       await new Promise((r) => setTimeout(r, 0))
     },
@@ -205,41 +190,29 @@ async function mount(order: 'declarers-first' | 'consumer-first'): Promise<{
 describe('dirKeys 握手贯通（task-loop 消费侧——M2 任务 13）', () => {
   it('顺序 A（声明方先装）：声明广播落声明表，claim persona 锚点含注册表解析 spec.dir', async () => {
     const hs = await mount('declarers-first')
-    try {
-      const persona = await hs.claim('s-1')
-      expect(persona).toContain(join(hs.ws, '.forge', 'specs', 'alpha'))
-    } finally {
-      await hs.dispose()
-    }
+    const persona = await hs.claim('s-1')
+    expect(persona).toContain(join(hs.ws, '.forge', 'specs', 'alpha'))
   })
 
   it('顺序 B（消费方先装）：task-loop 启动 request 广播 → 声明方补发，persona 同样含 spec.dir', async () => {
     const hs = await mount('consumer-first')
-    try {
-      const persona = await hs.claim('s-2')
-      expect(persona).toContain(join(hs.ws, '.forge', 'specs', 'alpha'))
-    } finally {
-      await hs.dispose()
-    }
+    const persona = await hs.claim('s-2')
+    expect(persona).toContain(join(hs.ws, '.forge', 'specs', 'alpha'))
   })
 
   it('卸载撤回：dispose spec fiber → 新 claim persona 不含 spec.dir；重载 → 恢复', async () => {
     const hs = await mount('declarers-first')
-    try {
-      expect(await hs.claim('s-3')).toContain(
-        join(hs.ws, '.forge', 'specs', 'alpha'),
-      )
-      // 真实卸载：fiber.dispose() 执行声明方卸载函数 → withdrawn 广播 → 声明表删行
-      await hs.specFiber.dispose()
-      await new Promise((r) => setTimeout(r, 0))
-      expect(await hs.claim('s-4')).not.toContain('spec.dir——')
-      // 撤回-重载闭环：重载 spec → declared 重播 → 条目恢复
-      await hs.remountSpec()
-      expect(await hs.claim('s-5')).toContain(
-        join(hs.ws, '.forge', 'specs', 'alpha'),
-      )
-    } finally {
-      await hs.dispose()
-    }
+    expect(await hs.claim('s-3')).toContain(
+      join(hs.ws, '.forge', 'specs', 'alpha'),
+    )
+    // 真实卸载：fiber.dispose() 执行声明方卸载函数 → withdrawn 广播 → 声明表删行
+    await hs.specFiber.dispose()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(await hs.claim('s-4')).not.toContain('spec.dir——')
+    // 撤回-重载闭环：重载 spec → declared 重播 → 条目恢复
+    await hs.remountSpec()
+    expect(await hs.claim('s-5')).toContain(
+      join(hs.ws, '.forge', 'specs', 'alpha'),
+    )
   })
 })

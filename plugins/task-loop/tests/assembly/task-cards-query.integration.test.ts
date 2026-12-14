@@ -10,9 +10,7 @@ import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import taskLoopPlugin from '../../host/index.js'
-import {
-  queryForgeTaskCards,
-} from '@dsh-forge/lib-api/plugin-events'
+import { queryForgeTaskCards } from '@dsh-forge/lib-api/plugin-events'
 import { serialEmitFaceOf } from '../../host/faces.js'
 import { hostFaceOf } from '../support/assembly-ctx.js'
 import type { Context, Plugin } from '@deepseek-ai/cordis'
@@ -77,12 +75,12 @@ async function mountSolo(): Promise<{
 }> {
   const home = mkdtempSync(join(tmpdir(), 'task-loop-cards-query-home-'))
   tempRoots.push(home)
-  // cordis 实例取 spec 插件同源份（静态 import 会另起一份 cordis 模块实例——版本同源
-  // 4.1.0，仅类型面取官方包）；类型面按官方包整模块投影。
   const cordisUrl = pathToFileURL(
     resolve('./plugins/spec/node_modules/@deepseek-ai/cordis/lib/index.js'),
   )
-  const { Context } = (await import(cordisUrl.href)) as typeof import('@deepseek-ai/cordis')
+  const { Context } = (await import(
+    cordisUrl.href
+  )) as typeof import('@deepseek-ai/cordis')
   const ctx: Context = new Context()
   // 宿主注入缝假体只注官方服务（inject 名单覆盖；跨插件键一律不提供）
   ctx.reflect.provide('tools', { register: () => () => {} })

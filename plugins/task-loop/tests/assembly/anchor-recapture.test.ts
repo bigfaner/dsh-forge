@@ -34,20 +34,16 @@ import type {
 } from '../../host/faces.js'
 import type { TaskToolDefinitionFace } from '../../host/tools/faces.js'
 
-/** 编排事件写面替身会话（append 载荷按 forge/schedule 载荷收窄——写点单源 schedule/projection.ts） */
 interface RecaptureStubSession {
   readonly id: string
   readonly header: { cwd?: string; origin?: string }
   append(type: string, data: ForgeScheduleEventPayload): void
 }
 
-/** agents 注册表替身（只声明生产消费子面：registry.get → 带 followup 面的 agent） */
 interface AgentsRegistryStub {
   get(
     id: SessionId,
-  ):
-    | { followup(message: ForgeScheduleNoticeMessage): void }
-    | undefined
+  ): { followup(message: ForgeScheduleNoticeMessage): void } | undefined
 }
 
 /** 投影句柄就绪等待（注册为 fire-and-forget promise——句柄经闭包变量承载） */
@@ -187,9 +183,7 @@ describe('链 owner 会话锚重捕获（bug 88e9b0d3）', () => {
         type: 'forge/schedule',
         data: { action: 'node-done', chainId: 'chain-1', slug: 'alpha' },
       })
-      expect(
-        h.appends.some((a) => a.data.action === 'stopped'),
-      ).toBe(false)
+      expect(h.appends.some((a) => a.data.action === 'stopped')).toBe(false)
     } finally {
       h.dispose()
     }

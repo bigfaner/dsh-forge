@@ -24,10 +24,8 @@ import { agentStubOf } from '../support/assembly-ctx.js'
 
 const ROGUE = '__rogue_unknown_key__'
 
-/** 官方 execute 入参根（TaskToolDefinitionFace.execute 形参单源投影） */
 type ToolArgs = Parameters<TaskToolDefinitionFace['execute']>[0]
 
-/** 对象根键集守卫收窄（替代非对象根断言——非对象根即测试失败） */
 function objectRootKeysOf(args: ToolArgs): string[] {
   if (typeof args !== 'object' || args === null)
     throw new Error('expected object root args')
@@ -127,9 +125,12 @@ describe('未知键丢弃包装语义与注册链顺序（宿主 → 丢弃 → 
     }
     // 与 index.ts registerToolFamily 完全同链的包装次序：丢弃最外层、身份注入其内
     const registered = withUnknownKeyDrop(withSessionIdentity(inner))
-    const value = await registered.execute({ slug: 'alpha', [ROGUE]: true }, {
-      agent: { session: { id: 's9' } },
-    })
+    const value = await registered.execute(
+      { slug: 'alpha', [ROGUE]: true },
+      {
+        agent: { session: { id: 's9' } },
+      },
+    )
     expect(value).toEqual({})
     expect(seen).toHaveLength(1)
     expect(objectRootKeysOf(seen[0]!.args)).toEqual(['slug']) // 未知键已剥
@@ -183,10 +184,7 @@ describe('装配 13 员逐员可调用 + 返回值过各自 output.schema 官方
               }
             : MIN_ARGS[tool.name]!
         const value = await tool.execute({ ...base, [ROGUE]: true }, exec) // 不抛 = 含未知键的调用不被拒绝
-        const violations = validateJsonSchemaValue(
-          tool.output.schema,
-          value,
-        )
+        const violations = validateJsonSchemaValue(tool.output.schema, value)
         expect({ tool: tool.name, violations }).toEqual({
           tool: tool.name,
           violations: [],

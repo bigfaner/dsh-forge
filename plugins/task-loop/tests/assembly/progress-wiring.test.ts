@@ -32,20 +32,17 @@ vi.mock('../../host/loop/driver.js', async (importOriginal) => {
   }
 })
 
-/** 'forge/progress' 会话事件捕获行（载荷 = lib 单源 ForgeProgressEventData） */
 interface ProgressAppendCapture {
   type: string
   data: ForgeProgressEventData
 }
 
-/** agent 替身（生产消费子面：agent.session.append——progress append 面唯一落点） */
 interface ProgressAgentStub {
   readonly session: {
     append(type: string, data: ForgeProgressEventData): void
   }
 }
 
-/** agents 注册表替身（get 按 SessionId 解析活根；未命中 = undefined） */
 interface ProgressAgentsStub {
   get(id: SessionId): ProgressAgentStub | undefined
 }
@@ -149,8 +146,7 @@ describe('循环进度 append 面生产装配（bug 92069965——装配漏接�
       services,
       ctx: {
         emit: (_event: string, payload: HostEventPayload) => {
-          if (_event === DIAG_EVENT)
-            diags.push(payload as DiagEventPayload)
+          if (_event === DIAG_EVENT) diags.push(payload as DiagEventPayload)
         },
       },
       diag: () => {},

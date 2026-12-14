@@ -5,19 +5,16 @@ import { mkdirSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import type { ForgeDirDeclaration } from '@dsh-forge/lib-path'
+import type {
+  ForgeDirDeclaration,
+  ForgeDirEntry,
+  ForgeDirs,
+} from '@dsh-forge/lib-path'
 import { createDefaultResolveWorkerContext } from '../../host/assembly/default-assembly.js'
 import { createDirKeysTable } from '../../host/assembly/dir-keys-table.js'
 
 /** 合格条目样本（形状校验通过，无打点——声明表单测用） */
-function plainEntry(label: string): {
-  description: string
-  deps: string[]
-  resolve: (
-    deps: Record<string, string>,
-    params: Record<string, string>,
-  ) => string
-} {
+function plainEntry(label: string): ForgeDirEntry<['workspaceRoot'], ['slug']> {
   return {
     description: `${label} 条目`,
     deps: ['workspaceRoot'],
@@ -31,14 +28,7 @@ type AssemblyDiag = { line: string; level?: string }
 function trackedEntry(
   label: string,
   calls: string[],
-): {
-  description: string
-  deps: string[]
-  resolve: (
-    deps: Record<string, string>,
-    params: Record<string, string>,
-  ) => string
-} {
+): ForgeDirEntry<['workspaceRoot'], ['slug']> {
   return {
     description: `${label} 条目`,
     deps: ['workspaceRoot'],
@@ -49,12 +39,9 @@ function trackedEntry(
   }
 }
 
-/** 声明行装配（source + 条目集——DirKeysDeclaredPayload 同形） */
-function row(
-  source: string,
-  entries: Record<string, unknown>,
-): ForgeDirDeclaration {
-  return { source, entries } as unknown as ForgeDirDeclaration
+/** 声明行装配（source + 条目集——ForgeDirDeclaration 同形） */
+function row(source: string, entries: Partial<ForgeDirs>): ForgeDirDeclaration {
+  return { source, entries }
 }
 
 describe('task-loop dirKeys 消费行为（声明表快照 = 唯一数据源）', () => {
@@ -132,8 +119,8 @@ describe('task-loop dirKeys 消费行为（声明表快照 = 唯一数据源）'
         row('dirKeys.alpha', {
           'spec.dir': trackedEntry('alpha', calls),
         }),
-        row('dirKeys.beta', {
-          'beta.extra': trackedEntry('beta', calls), // 闭包外键——不参与解析
+        Object.assign(row('dirKeys.beta', {}), {
+          entries: { 'beta.extra': trackedEntry('beta', calls) },
         }),
       ],
       dshHome: 'T:\\dsh-home',
@@ -160,13 +147,10 @@ describe('task-loop dirKeys 声明表（M2 §5.1——键 = 声明方名，握�
     table.declare('dirKeys.alpha', { 'alpha.dir': plainEntry('v2') })
     const rows = table.snapshot()
     expect(rows.map((d) => d.source)).toEqual(['dirKeys.alpha', 'dirKeys.beta'])
-    expect(
-      (
-        (rows[0]!.entries as Record<string, unknown>)['alpha.dir'] as {
-          description: string
-        }
-      ).description,
-    ).toContain('v2')
+    const entry = Object.entries(rows[0]!.entries).find(
+      ([key]) => key === 'alpha.dir',
+    )?.[1]
+    expect(entry?.description).toContain('v2')
     // 撤回删行；无此行 = 幂等 no-op
     table.withdraw('dirKeys.alpha')
     table.withdraw('dirKeys.gamma')

@@ -18,7 +18,10 @@ import {
   type GitPorcelainRunner,
 } from '@dsh-forge/lib-path/project-root'
 import taskLoopPlugin from '../../host/index.js'
-import type { TaskToolDefinitionFace, TaskToolExecFace } from '../../host/tools/faces.js'
+import type {
+  TaskToolDefinitionFace,
+  TaskToolExecFace,
+} from '../../host/tools/faces.js'
 import type { HostCtxFace } from '../../host/faces.js'
 import { agentStubOf } from '../support/assembly-ctx.js'
 

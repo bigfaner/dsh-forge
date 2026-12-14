@@ -6,7 +6,6 @@ import { Context } from '@deepseek-ai/cordis'
 import { loadOwnerPeerCtor, selfProbeOf } from '../../host/index.js'
 import { hostFaceOf } from '../support/assembly-ctx.js'
 
-/** 探针 invoke 请求捕获行（生产消费面形状——namespace/method/args/peer） */
 interface ProbeRequest {
   namespace: string
   method: string

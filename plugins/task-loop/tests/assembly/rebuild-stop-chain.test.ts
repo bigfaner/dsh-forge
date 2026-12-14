@@ -21,6 +21,7 @@ import {
   type StopChainDeps,
 } from '../../host/schedule/chain.js'
 import type { ForgeScheduleState } from '../../host/schedule/projection.js'
+import type { ForgeScheduleEventPayload } from '@dsh-forge/lib-api/dto/forge'
 
 const WS = 'Z:\\project\\rebuild-stop-demo'
 const PROJECT_KEY = deriveDirName(WS)
@@ -56,11 +57,19 @@ function build(onRebuildAbnormalEnd?: (info: Recorded) => void): {
   return { services, containerDir: join(tasksHome, PROJECT_KEY) }
 }
 
+interface LoopStateLinePayload {
+  verb: string
+  scenario: string
+  status: string
+  ownerSessionId: string
+  takeoverSessions: readonly string[]
+}
+
 function writeLoopState(
   containerDir: string,
   slug: string,
   ts: number,
-  payload: Record<string, unknown>,
+  payload: LoopStateLinePayload,
 ): void {
   const file = forgeLogFileOf(containerDir, slug)
   mkdirSync(dirname(file), { recursive: true })
@@ -83,12 +92,12 @@ async function seedContainer(
   })
 }
 
-/** retro-done 检查点落行（真实域库——append-only 唯一写径） */
-function appendRetroDone(
+/** retro-done 检查点落行（真实域库——append-only 唯一写径；落行结局不入断言面） */
+async function appendRetroDone(
   services: TaskLoopAssembly,
   slug: string,
-): Promise<unknown> {
-  return services.checkpoints.appendCheckpoint({
+): Promise<void> {
+  await services.checkpoints.appendCheckpoint({
     projectKey: PROJECT_KEY,
     containerSlug: slug,
     mark: 'retro-done',
@@ -105,13 +114,13 @@ function appendRetroDone(
 /** headOnly stopChain 组装（同 index.ts 装配闭包形态——投影句柄替身（含 done）+ 事件 spy 会话） */
 function stopChainHarness(state: ForgeScheduleState): {
   deps: StopChainDeps
-  events: Array<{ type: string; data: unknown }>
+  events: Array<{ type: string; data: ForgeScheduleEventPayload }>
 } {
-  const events: Array<{ type: string; data: unknown }> = []
+  const events: Array<{ type: string; data: ForgeScheduleEventPayload }> = []
   const session = {
     id: OWNER,
     header: {},
-    append: (type: string, data: unknown) => {
+    append: (type: string, data: ForgeScheduleEventPayload) => {
       events.push({ type, data })
     },
   }

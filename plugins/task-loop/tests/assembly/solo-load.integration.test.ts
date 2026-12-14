@@ -10,6 +10,7 @@ import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import taskLoopPlugin from '../../host/index.js'
+import type { Context, Plugin } from '@deepseek-ai/cordis'
 
 // worker spawn 替身（模块级 mock——进程外装配面；solo 装载无循环启动用例，防真 spawn）
 vi.mock('../../host/spawn/in-process-driver.js', () => ({
@@ -40,22 +41,22 @@ afterEach(() => {
 })
 
 /** solo 装载（零跨插件：零五缝键、零 experts 键 provide、零 project / expert-squad 装载） */
-async function mountSolo(): Promise<Record<string, any>> {
+async function mountSolo(): Promise<Context> {
   const home = mkdtempSync(join(tmpdir(), 'task-loop-solo-home-'))
   tempRoots.push(home)
   const cordisUrl = pathToFileURL(
     resolve('./plugins/spec/node_modules/@deepseek-ai/cordis/lib/index.js'),
   )
-  const { Context } = (await import(cordisUrl.href)) as {
-    Context: new () => Record<string, any>
-  }
-  const rootCtx = new Context()
+  const { Context } = (await import(
+    cordisUrl.href
+  )) as typeof import('@deepseek-ai/cordis')
+  const rootCtx: Context = new Context()
   // 宿主注入缝假体只注官方服务（inject 名单覆盖；跨插件键一律不提供）
   rootCtx.reflect.provide('tools', { register: () => () => {} })
   rootCtx.reflect.provide('systemPrompt', {})
   rootCtx.reflect.provide('sessionProjections', { register: () => undefined })
   // 激活（await fiber——装载抛错即用例红；五缝/experts 缺席 = 降级不阻载）
-  await rootCtx.plugin(taskLoopPlugin as never, {
+  await rootCtx.plugin(taskLoopPlugin as Plugin.Function, {
     home: join(home, 'home'),
     dbFile: ':memory:',
   })
@@ -70,11 +71,10 @@ describe('solo 装载：没装 project / expert-squad 时 task-loop 能加载（
     // forgeTasks/forgeCheckpoints 具名服务键零 provide（M2 任务 8 退役）
     const answer = rootCtx.bail('forge/plugin-presence-query', {
       plugin: 'task-loop',
-    }) as { present: true } | undefined
+    })
     expect(answer).toEqual({ present: true })
     expect(rootCtx.reflect.get('forgeTasks')).toBeUndefined()
     expect(rootCtx.reflect.get('forgeCheckpoints')).toBeUndefined()
-    await rootCtx.dispose?.()
   })
 
   it('AC 3.4：不装 expert-squad、experts 键零在场 → await 装载不抛错、激活成功', async () => {
@@ -84,8 +84,7 @@ describe('solo 装载：没装 project / expert-squad 时 task-loop 能加载（
     // 激活成功判据：在场问询应答监听自证在场
     const answer = rootCtx.bail('forge/plugin-presence-query', {
       plugin: 'task-loop',
-    }) as { present: true } | undefined
+    })
     expect(answer).toEqual({ present: true })
-    await rootCtx.dispose?.()
   })
 })

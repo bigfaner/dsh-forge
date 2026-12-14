@@ -4,7 +4,7 @@
 // forge/project-ports-query serial 现取端口快照——project onForgeProjectPortsQuery 真实
 // 应答，端口方法返回真实 project 域数据（registerProject 落行 → getProject 行真值 →
 // worktrees.list 真实清单）。
-import { execFileSync, type SpawnSyncReturns } from 'node:child_process'
+import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -15,13 +15,14 @@ import {
   type ProjectPortsSnapshot,
 } from '@dsh-forge/lib-api/plugin-events'
 import taskLoopPlugin from '../../host/index.js'
+import { serialEmitFaceOf } from '../../host/faces.js'
+import { hostFaceOf } from '../support/assembly-ctx.js'
+import type { Context, Plugin } from '@deepseek-ai/cordis'
 
 /** project 插件惰性装载（变量 URL 动态 import——project/host 不入本包 tsconfig 静态
  *  程序：project 对 cordis Context 的 declare module 扩充与官方 dsh-workspace 同名属性
  *  类型冲突（TS2717），静态 import 会把冲突拉进 task-loop test-types 编译程序） */
-type ProjectPlugin = ((ctx: unknown, config?: unknown) => () => void) & {
-  inject: readonly string[]
-}
+type ProjectPlugin = Plugin.Function
 const projectPluginUrl = pathToFileURL(
   resolve('./plugins/project/host/index.js'),
 ).href
@@ -65,8 +66,8 @@ afterEach(() => {
 function initGitRoot(prefix: string): string {
   const root = mkdtempSync(join(tmpdir(), prefix))
   tempRoots.push(root)
-  const git = (args: string[], cwd: string): SpawnSyncReturns<string> =>
-    execFileSync('git', args, { cwd, encoding: 'utf8' }) as never
+  const git = (args: string[], cwd: string): string =>
+    execFileSync('git', args, { cwd, encoding: 'utf8' })
   git(['init', '-b', 'main'], root)
   git(['config', 'user.email', 't@t'], root)
   git(['config', 'user.name', 't'], root)
@@ -99,10 +100,10 @@ describe('project-ports-query 贯通（task-loop 消费侧——真实插件同 
     const cordisUrl = pathToFileURL(
       resolve('./plugins/spec/node_modules/@deepseek-ai/cordis/lib/index.js'),
     )
-    const { Context } = (await import(cordisUrl.href)) as {
-      Context: new () => Record<string, any>
-    }
-    const rootCtx = new Context()
+    const { Context } = (await import(
+      cordisUrl.href
+    )) as typeof import('@deepseek-ai/cordis')
+    const rootCtx: Context = new Context()
     // 宿主注入缝假体只注官方服务（跨插件键一律不提供——五缝与 experts 全走降级/查询）；
     // workspaceRegistry = project inject 名单覆盖键（缺席即 cordis inject 门静默早退——假体
     // 必须覆盖名单全键；face 形态 = 官方 dsh-workspace Workspace 窄面）
@@ -131,17 +132,17 @@ describe('project-ports-query 贯通（task-loop 消费侧——真实插件同 
         [...registry.values()].find((w) => w.path === path),
     })
     await Promise.all([
-      rootCtx.plugin((await loadProjectPlugin()) as never, {}),
-      rootCtx.plugin(taskLoopPlugin as never, {
+      rootCtx.plugin(await loadProjectPlugin(), {}),
+      rootCtx.plugin(taskLoopPlugin as Plugin.Function, {
         home: join(home, 'loop-home'),
         dbFile: ':memory:',
       }),
     ])
     await new Promise((r) => setTimeout(r, 0))
     // ① 端口快照经真实 serial 到达（task-loop 消费缝同款发射面：queryForgeProjectPorts）
-    const ports = await queryForgeProjectPorts(
-      rootCtx.serial.bind(rootCtx) as never,
-    )
+    const emit = serialEmitFaceOf(hostFaceOf(rootCtx))
+    if (emit === undefined) throw new Error('expected ctx.serial emit face')
+    const ports = await queryForgeProjectPorts(emit)
     if (ports === undefined)
       throw new Error('expected project ports snapshot received')
     for (const key of [
@@ -168,6 +169,5 @@ describe('project-ports-query 贯通（task-loop 消费侧——真实插件同 
     const worktrees = ports['forge.worktrees'] as WorktreesPort
     const listing = await worktrees.list({ projectRoot: ws })
     expect(Array.isArray(listing.entries)).toBe(true)
-    await rootCtx.dispose?.()
   })
 })

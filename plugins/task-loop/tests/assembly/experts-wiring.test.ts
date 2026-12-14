@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { expertQueryEmitOf } from '../../host/assembly/tool-family.js'
+import type { HostCtxFace } from '../../host/faces.js'
 
 const SRC = readFileSync(
   join(
@@ -31,9 +32,9 @@ describe('expertQueryEmitOf 发射缝现查（ctx.serial 防御绑定，fail-sof
 
   it('serial 缺席 / 劣形 → undefined', () => {
     expect(expertQueryEmitOf({})).toBeUndefined()
-    expect(
-      expertQueryEmitOf({ serial: 'not-a-function' } as never),
-    ).toBeUndefined()
+    const malformed: HostCtxFace = {}
+    Object.assign(malformed, { serial: 'not-a-function' })
+    expect(expertQueryEmitOf(malformed)).toBeUndefined()
   })
 })
 

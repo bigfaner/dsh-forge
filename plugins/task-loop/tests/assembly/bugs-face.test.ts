@@ -17,10 +17,7 @@ import type { BugsFaceCandidate } from '../../host/assembly/bugs-face.js'
 import { resolveBugsFace } from '../../host/assembly/bugs-face.js'
 import type { RecurrenceBugsFace } from '../../host/dispatch-core/recurrence-faces.js'
 
-/** bugs 面替身（RecurrenceBugsFace 最小实现——聚合读面零调用，身份以 tag 区分） */
-const face = (
-  tag: string,
-): RecurrenceBugsFace & { readonly tag: string } => ({
+const face = (tag: string): RecurrenceBugsFace & { readonly tag: string } => ({
   findRecurrenceCandidates: async () => [],
   tag,
 })
@@ -47,9 +44,7 @@ describe('resolveBugsFace：project 端口优先、工厂解包、core 兜底（
     const plugin = face('plugin')
     const core = face('core')
     const { queryPorts } = portsHost(plugin)
-    expect(
-      await resolveBugsFace({ forgeBugs: core, queryPorts }),
-    ).toBe(plugin)
+    expect(await resolveBugsFace({ forgeBugs: core, queryPorts })).toBe(plugin)
   })
 
   it('仅 project 在场（core 不可达）→ 工厂解包得服务（修复前判缺席）', async () => {
@@ -60,24 +55,19 @@ describe('resolveBugsFace：project 端口优先、工厂解包、core 兜底（
 
   it('端口劣形（无 findRecurrenceCandidates）→ 退 core', async () => {
     const core = face('core')
-    // 独立模式 stubBugsService 形态（findRecurrenceCandidates 抹除——isBugsFace 拒收被测面）
     const stub = Object.assign(face('plugin-stub'), {
       findRecurrenceCandidates: undefined,
       listBugs: async () => [],
       tag: 'plugin-stub',
     })
     const { queryPorts } = portsHost(stub)
-    expect(
-      await resolveBugsFace({ forgeBugs: core, queryPorts }),
-    ).toBe(core)
+    expect(await resolveBugsFace({ forgeBugs: core, queryPorts })).toBe(core)
   })
 
   it('查询发射抛错（serial down）→ 退 core', async () => {
     const core = face('core')
     const { queryPorts } = portsHost(undefined, { reject: true })
-    expect(
-      await resolveBugsFace({ forgeBugs: core, queryPorts }),
-    ).toBe(core)
+    expect(await resolveBugsFace({ forgeBugs: core, queryPorts })).toBe(core)
   })
 
   it('core 直接是服务本体——不做工厂解包（无查询通道）', async () => {

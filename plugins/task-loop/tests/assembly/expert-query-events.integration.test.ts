@@ -26,6 +26,12 @@ import { emitForgeExpertRootDeclared } from '@dsh-forge/lib-api/plugin-events'
 import taskLoopPlugin from '../../host/index.js'
 import expertSquadPlugin from '../../../expert-squad/host/index.js'
 import {
+  hostFaceOf,
+  type AssemblyCommandsScope,
+} from '../support/assembly-ctx.js'
+import type { Context, Plugin } from '@deepseek-ai/cordis'
+import type { HostCtxFace } from '../../host/faces.js'
+import {
   createExpertProfileResolver,
   resolveWorkerProfile,
   type WorkerAgentOptions,
@@ -109,9 +115,9 @@ function seedExpert(
  * registry 空池判定不受真实宿主目录污染）。
  */
 async function mount(opts: { squad: boolean }): Promise<{
-  ctx: Record<string, any>
+  ctx: Context
+  face: HostCtxFace
   emit: PluginEventEmit
-  dispose: () => Promise<void>
 }> {
   const home = tmpRoot(opts.squad ? 'seeded-home' : 'solo-home')
   const dshHome = tmpRoot('dsh-home') // 空 user 层（零档案）
@@ -120,10 +126,10 @@ async function mount(opts: { squad: boolean }): Promise<{
   const cordisUrl = pathToFileURL(
     resolve('./plugins/spec/node_modules/@deepseek-ai/cordis/lib/index.js'),
   )
-  const { Context } = (await import(cordisUrl.href)) as {
-    Context: new () => Record<string, any>
-  }
-  const rootCtx = new Context()
+  const { Context } = (await import(
+    cordisUrl.href
+  )) as typeof import('@deepseek-ai/cordis')
+  const rootCtx: Context = new Context()
   // 宿主注入缝假体（task-loop + expert-squad inject 名单并集——只注官方服务）
   rootCtx.reflect.provide('tools', { register: () => () => {} })
   rootCtx.reflect.provide('systemPrompt', { section: () => [] })
@@ -136,43 +142,44 @@ async function mount(opts: { squad: boolean }): Promise<{
   rootCtx.reflect.provide('agentPresets', {})
   rootCtx.reflect.provide('commands', {
     layers: {},
-    register(this: { layers?: unknown }) {
+    register(this: { layers?: AssemblyCommandsScope['commands'] }) {
       if (this.layers === undefined) throw new TypeError('receiver lost')
       return () => {}
     },
   })
-  const fibers: Array<Promise<unknown>> = [
-    rootCtx.plugin(taskLoopPlugin as never, {
+  const fibers: Array<ReturnType<Context['plugin']>> = [
+    rootCtx.plugin(taskLoopPlugin as Plugin.Function, {
       home: join(home, 'home'),
       dbFile: ':memory:',
     }),
   ]
   if (opts.squad)
     fibers.push(
-      rootCtx.plugin(
-        expertSquadPlugin as never,
-        { name: 'expert-squad' } as never,
-      ),
+      rootCtx.plugin(expertSquadPlugin as Plugin.Function, {
+        name: 'expert-squad',
+      }),
     )
   await Promise.all(fibers)
   await new Promise((r) => setTimeout(r, 0))
-  return {
-    ctx: rootCtx,
-    emit: expertQueryEmitOf(rootCtx) as PluginEventEmit,
-    dispose: async () => {
-      await rootCtx.dispose?.()
-    },
-  }
+  const face = hostFaceOf(rootCtx)
+  const emit = expertQueryEmitOf(face)
+  if (emit === undefined)
+    throw new Error('expected expert query emit face assembled')
+  return { ctx: rootCtx, face, emit }
 }
 
 /** 声明 tmp 档案目录（emit 真广播——expert-squad 登记并触发 registry 换代），轮询到清单可见 */
 async function declareRoot(
-  ctx: Record<string, any>,
+  ctx: HostCtxFace,
   dir: string,
   probeKey: string,
 ): Promise<void> {
-  const emit = expertQueryEmitOf(ctx) as PluginEventEmit
-  emitForgeExpertRootDeclared((ctx as { emit: PluginEventEmit }).emit, {
+  const emit = expertQueryEmitOf(ctx)
+  if (emit === undefined)
+    throw new Error('expected expert query emit face assembled')
+  const busEmit = ctx.emit
+  if (busEmit === undefined) throw new Error('expected ctx.emit face')
+  emitForgeExpertRootDeclared(busEmit, {
     pluginName: 'test-fixture',
     dir,
   })
@@ -200,7 +207,7 @@ describe('forge/expert-profile-query 贯通（真实 cordis ctx——task-loop �
         '贯通钉专家',
         '# 贯通钉专家人设正文',
       )
-      await declareRoot(m.ctx, expertsDir, 'fixture-expert')
+      await declareRoot(m.face, expertsDir, 'fixture-expert')
 
       // 发射方真实动作：task-loop 档案取用面（faces 装配单源——spawn/claim 链同款）
       const resolver = createExpertProfileResolver({ emit: m.emit })
@@ -214,7 +221,7 @@ describe('forge/expert-profile-query 贯通（真实 cordis ctx——task-loop �
       })
       expect(profile.tools).toContain('read')
     } finally {
-      await m.dispose()
+      void m
     }
   })
 })
@@ -232,7 +239,7 @@ describe('forge/expert-list-query 贯通（真实 cordis ctx——清单消费�
         'architecture-reviewer',
       ])
         seedExpert(expertsDir, key, `${key} 标题`, `# ${key} 人设`)
-      await declareRoot(m.ctx, expertsDir, 'fixture-expert')
+      await declareRoot(m.face, expertsDir, 'fixture-expert')
 
       // 清单应答：发射方取到的返回值 = expert-squad registry 真实清单投影
       const rows = await queryForgeExpertList(m.emit)
@@ -247,9 +254,9 @@ describe('forge/expert-list-query 贯通（真实 cordis ctx——清单消费�
       })
 
       // 真实消费点（tool-family 循环收口评审指示的专家在场探测）：三评审键齐 → true
-      expect(await reviewExpertsPresent(m.ctx)).toBe(true)
+      expect(await reviewExpertsPresent(m.face)).toBe(true)
     } finally {
-      await m.dispose()
+      void m
     }
   })
 
@@ -258,9 +265,9 @@ describe('forge/expert-list-query 贯通（真实 cordis ctx——清单消费�
     try {
       const rows = await queryForgeExpertList(m.emit)
       expect(rows).toEqual([]) // defined 且空——与无应答 undefined 可判别
-      expect(await reviewExpertsPresent(m.ctx)).toBe(false)
+      expect(await reviewExpertsPresent(m.face)).toBe(false)
     } finally {
-      await m.dispose()
+      void m
     }
   })
 })
@@ -293,7 +300,7 @@ describe('专家查询无应答且任务未指定专家键 → 通用 worker 档
       expect(route.toolFilter).toBeUndefined()
       expect(route.persona).toBeUndefined() // generic 不携带档案人格段
     } finally {
-      await m.dispose()
+      void m
     }
   })
 
