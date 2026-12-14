@@ -10,11 +10,11 @@
 import { vi, type Mock } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
-import type {
-  LocaleId,
-  LocaleSettings,
+import {
+  LocaleRuntime,
+  type LocaleId,
+  type LocaleSettings,
 } from '@deepseek-ai/dsh-client-locale/client'
-import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/src/client/index.ts'
 import { zh as OFFICIAL_COMMON_ZH } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
 import type { DiagEventPayload } from '@dsh-forge/lib-diag'
 

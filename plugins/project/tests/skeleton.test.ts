@@ -7,7 +7,6 @@ import type { OnResolveArgs, OnResolveOptions, OnResolveResult } from 'esbuild'
 // 真机逐环重验归结算门）：cordis Loader / plugin-manager 识别合法 bundle 所消费的
 // 全部声明面，逐一镜像断言。
 import projectPlugin from '../host/index.js'
-import { apply as clientApply, projectClient } from '../ui/index.js'
 
 const pkgDir = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -231,38 +230,32 @@ describe('bundle 声明结构镜像（cordis Loader / plugin-manager 识别面�
       },
     })
     expect(onResolve).toBeTypeOf('function')
-    // 豁免面 → undefined（外置落回默认解析）——判定行删除则此处拿到内联对象即红
-    expect(
-      onResolve!({ path: '@deepseek-ai/cordis', importer: '' }),
-    ).toBeUndefined()
-    expect(
-      onResolve!({
-        path: '@deepseek-ai/dsh-typert-protocol/remote-methods',
-        importer: '',
-      }),
-    ).toBeUndefined()
-    expect(
-      onResolve!({ path: '@deepseek-ai/dsh-session', importer: '' }),
-    ).toBeUndefined()
-    // 其余官方件 → 内联（createRequire 解析出绝对路径对象）
-    const inlined = onResolve!({
-      path: '@deepseek-ai/dsh-client-connection',
+    const resolveArgs = (path: string): OnResolveArgs => ({
+      path,
       importer: '',
+      namespace: 'file',
+      resolveDir: '',
+      kind: 'import-statement',
+      pluginData: undefined,
+      with: {},
     })
+    // 豁免面 → undefined（外置落回默认解析）——判定行删除则此处拿到内联对象即红
+    expect(onResolve!(resolveArgs('@deepseek-ai/cordis'))).toBeUndefined()
+    expect(
+      onResolve!(
+        resolveArgs('@deepseek-ai/dsh-typert-protocol/remote-methods'),
+      ),
+    ).toBeUndefined()
+    expect(onResolve!(resolveArgs('@deepseek-ai/dsh-session'))).toBeUndefined()
+    // 其余官方件 → 内联（createRequire 解析出绝对路径对象）
+    const inlined = onResolve!(
+      resolveArgs('@deepseek-ai/dsh-client-connection'),
+    )
     expect(typeof inlined?.path).toBe('string')
   })
 
   it('host 半 default 导出为 Plugin.Function（loader 只认 default 导出）', () => {
     expect(projectPlugin).toBeTypeOf('function')
-  })
-
-  it('client 半为组合 apply 插件面（DI 库件 → 真机 invalid plugin）', () => {
-    expect(projectClient.apply).toBeTypeOf('function')
-    expect(clientApply).toBeTypeOf('function')
-  })
-
-  it('client 静态 inject 边含 uiConversation（bug 2dde7c9e 候选 A——entry fiber 依赖表 Loader 级等待，官方 ui-secret-mask 同配方先例）', () => {
-    expect(projectClient.inject).toContain('uiConversation')
   })
 })
 

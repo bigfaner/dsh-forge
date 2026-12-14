@@ -66,11 +66,11 @@ export type PromptDiag = (payload: {
 export type PromptAssemblyFace = PromptPresentation
 
 /** 官方 `system-prompt/assemble` waterfall 监听形态（waterfall mode——返回值权威，先过下游再改写自有段名） */
-export type WaterfallListener = (
-  assembly: PromptAssemblyFace,
+export type WaterfallListener = <T extends PromptAssemblyFace>(
+  assembly: T,
   context: ForgeAssembleContext,
-  next: () => Promise<PromptAssemblyFace>,
-) => Promise<PromptAssemblyFace>
+  next: () => Promise<T>,
+) => Promise<T>
 
 /** dirKeys 反向拉取消费子面（cordis ReflectService 结构窄面——props 键名表经 pullFaceOf 投影）。 */
 export type PromptReflectFace =

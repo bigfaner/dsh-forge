@@ -50,6 +50,17 @@ const dshDecoratorsPlugin = (): Plugin => ({
   },
 })
 
+const dshLocaleSrcAlias = (): Plugin => ({
+  name: 'dsh-locale-src-alias',
+  enforce: 'pre',
+  resolveId(source) {
+    if (source !== '@deepseek-ai/dsh-client-locale/client') return null
+    return requireProject.resolve(
+      '@deepseek-ai/dsh-client-locale/src/client/index.ts',
+    )
+  },
+})
+
 // md 内联（prompt-consolidation B2）：测试进程 import prompts/*.md 经同一 md-inline
 // 核心读取（去 BOM + LF 归一）得与真实构建同构的字符串常量；vitest 5 / vite 8 oxc
 // 转换管道不消费 esbuild 插件，故测试侧经 mdInlineVite（vite transform 形态）挂同一
@@ -76,6 +87,7 @@ const MD_PROMPTS_DIRS = [
 export default defineConfig({
   plugins: [
     dshDecoratorsPlugin(),
+    dshLocaleSrcAlias(),
     mdInlineVite({ promptsDirs: MD_PROMPTS_DIRS }),
   ],
   test: {

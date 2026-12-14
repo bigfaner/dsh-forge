@@ -1,0 +1,24 @@
+{
+  "extends": "./tsconfig.client.json",
+  "compilerOptions": {
+    "composite": false,
+    "noEmit": true,
+    "declaration": false,
+    "declarationMap": false,
+    "emitDeclarationOnly": false,
+    "sourceMap": false,
+    "incremental": false,
+    "tsBuildInfoFile": "",
+    "rootDir": "../..",
+    "allowImportingTsExtensions": true,
+    "jsx": "react-jsx",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"]
+  },
+  "include": ["ui"],
+  "exclude": [
+    "ui/dock-tabs/overview/**/*.test.ts",
+    "ui/dock-tabs/overview/**/*.test.tsx",
+    "ui/dock-tabs/rpc-channels*.test.ts",
+    "ui/dock-tabs/typert-transport.test.ts"
+  ]
+}
