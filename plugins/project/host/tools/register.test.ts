@@ -5,6 +5,7 @@
 // no-op 降级（在场地假 → 五员注册 + unmount 全撤回 + 单员异常隔离）。
 // 替身纪律：替身落 DomainDb repos 端口缝（测试侧组合根构造——零生产口）。
 import { describe, expect, it, vi } from 'vitest'
+import { agentSession } from '../../tests/support/agent-session.js'
 import { projectKeyOf } from '@dsh-forge/lib-path'
 import { createBugTools, type BugToolsServiceFace } from './bug-tools.js'
 import type { BugProjectIdDbFace } from './register.js'
@@ -162,9 +163,7 @@ describe('worktree cwd record_bug 全链（审计 M6）', () => {
       }).map((t) => [t.name, t]),
     )
     const exec = {
-      agent: {
-        session: { id: 's1', header: { cwd: 'X:\\ws\\.forge\\worktrees\\wt' } },
-      },
+      agent: agentSession('X:\\ws\\.forge\\worktrees\\wt', 's1'),
     }
     await tools['record_bug']!.execute(
       {
@@ -247,7 +246,7 @@ describe('withUnknownKeyDrop（注册缝未知键丢弃——bug 五员与 forge
       },
       () => {},
     )
-    const exec = { agent: { session: { id: 's1', header: { cwd: 'X:\\ws' } } } }
+    const exec = { agent: agentSession('X:\\ws', 's1') }
     const MIN_ARGS: Record<string, Record<string, string>> = {
       record_bug: {
         summary: 's',

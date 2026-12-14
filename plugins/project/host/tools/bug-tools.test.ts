@@ -3,6 +3,7 @@
 // 形状（{cards}/{card} 对象包装——bug d8374afd/aac1a701 同族教训：裸值被 output schema 拒）
 // + render 面投影文本 + defineTool 前置校验（已声明键形状违规——ToolArgsError 拒、执行体未触达）。
 import { describe, expect, it, vi } from 'vitest'
+import { agentSession } from '../../tests/support/agent-session.js'
 import { normalizeFsPath } from '@dsh-forge/lib-path'
 import { ToolArgsError, type ToolDefinition } from '@deepseek-ai/dsh-tools'
 import { createBugTools, type BugToolsServiceFace } from './bug-tools.js'
@@ -78,7 +79,7 @@ function harness() {
     createBugTools(deps).map((t) => [t.name, t]),
   ) as Record<string, BugToolFace>
   const exec = (cwd = 'Z:\\proj', sessionId = 's1') => ({
-    agent: { session: { id: sessionId, header: { cwd } } },
+    agent: agentSession(cwd, sessionId),
   })
   return { stub, tools, exec }
 }

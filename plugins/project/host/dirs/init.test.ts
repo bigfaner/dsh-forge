@@ -14,6 +14,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { agentSession } from '../../tests/support/agent-session.js'
 import { FORGE_DIR_KEYS } from './anchors.js'
 import { PROJECT_DIR_KEYS } from './project-entries.js'
 import {
@@ -50,7 +51,7 @@ afterEach(() => {
 /** 敲指令会话桩（header.cwd = 工作区根——stop-dag-tasks.test agentOf 同形） */
 function invocationOf(root: string): DirCommandInvocation {
   return {
-    agent: { session: { id: 's-main', header: { cwd: root } } } as never,
+    agent: agentSession(root, 's-main'),
     rawInput: '',
   }
 }
@@ -184,7 +185,7 @@ describe('forge-dir-init handler（workspace-artifact-governance §2.5）', () =
   it('会话工作区根缺席（header.cwd 与顶层 cwd 皆空）：error 回执零写入（fail-soft 不炸）', async () => {
     const handler = createForgeDirInitHandler()
     const out = await handler({
-      agent: { session: { id: 's-x' } } as never,
+      agent: agentSession(undefined, 's-x'),
       rawInput: '',
     })
     expect(out.kind).toBe('error')

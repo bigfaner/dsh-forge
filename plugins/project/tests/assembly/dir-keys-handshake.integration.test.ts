@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { agentSession } from '../support/agent-session.js'
 import projectPlugin from '../../host/index.js'
 import { openProjectsDomainDb } from '../../host/assembly/projects-port.js'
 import specPlugin from '../../../spec/host/index.js'
@@ -236,10 +237,7 @@ async function mount(order: 'declarers-first' | 'consumer-first'): Promise<{
 
 /** forge_dirs 全量清单（真实 execute——projectId 直配种入 main 行） */
 async function listDirs(forgeDirs: ToolDef, ws: string): Promise<string[]> {
-  const value = await forgeDirs.execute(
-    {},
-    { agent: { session: { id: 's-1', header: { cwd: ws } } } },
-  )
+  const value = await forgeDirs.execute({}, { agent: agentSession(ws, 's-1') })
   return value.paths.map((p) => p.dirKey)
 }
 

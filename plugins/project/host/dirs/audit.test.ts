@@ -14,6 +14,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { agentSession } from '../../tests/support/agent-session.js'
 import {
   allowedDirsOf,
   auditDirTree,
@@ -57,13 +58,13 @@ function invocationOf(
     const agent = Object.assign(
       Object.create(Object.getPrototypeOf(agentOverride)),
       agentOverride,
-      { session: { id: 's-main', header: { cwd: root } } },
+      agentSession(root, 's-main'),
     ) as DirCommandInvocation['agent']
     return { agent, rawInput: '' }
   }
   return {
     agent: {
-      session: { id: 's-main', header: { cwd: root } },
+      ...agentSession(root, 's-main'),
       ...(followup !== undefined ? { followup } : {}),
     },
     rawInput: '',
@@ -252,7 +253,7 @@ describe('forge-dir-audit handler（followup 同径——只建议不执行）',
   it('会话工作区根缺席：error 回执（fail-soft 不炸）', async () => {
     const handler = createForgeDirAuditHandler()
     const out = await handler({
-      agent: { session: { id: 's-x' } },
+      agent: agentSession(undefined, 's-x'),
       rawInput: '',
     })
     expect(out.kind).toBe('error')

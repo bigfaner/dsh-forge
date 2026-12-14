@@ -11,20 +11,33 @@ import {
   validateJsonSchemaValue,
   type ToolDefinition,
 } from '@deepseek-ai/dsh-tools'
-import type { BugsServicePort } from '@dsh-forge/lib-api/ports'
+import type {
+  GetBugQuery,
+  ListBugsQuery,
+  RegisterBugInput,
+  ResolveBugInput,
+  UpdateBugInput,
+} from '@dsh-forge/lib-api/ports'
+import type { BugCard } from '@dsh-forge/lib-api'
 import type { ForgeDirDeclaration, ForgeDirSources } from '@dsh-forge/lib-path'
 import { projectKeyOf } from '@dsh-forge/lib-path'
+import { agentSession } from '../support/agent-session.js'
 import {
   registerBugTools,
   withUnknownKeyDrop,
+  type BugProjectIdDbFace,
+  type ToolsSeamFace,
 } from '../../host/tools/register.js'
-import { registerForgePathsTools } from '../../host/tools/forge-paths.js'
+import {
+  registerForgePathsTools,
+  type ForgePathsToolFace,
+} from '../../host/tools/forge-paths.js'
+import type { BugToolsServiceFace } from '../../host/tools/bug-tools.js'
 import { mergeDeclarations } from '../../host/dirs/anchors.js'
-import type { DomainDb } from '../../host/db/connection.js'
 
 const ROGUE = '__rogue_unknown_key__'
 
-const EXEC = { agent: { session: { id: 's-1', header: { cwd: 'X:\\ws' } } } }
+const EXEC = { agent: agentSession('X:\\ws', 's-1') }
 
 const SOURCES: ForgeDirSources = {
   dshHome: 'X:\\home',
@@ -53,8 +66,15 @@ const SPEC_DECLARATION: ForgeDirDeclaration = {
   },
 }
 
+type BugServiceInput =
+  | RegisterBugInput
+  | ResolveBugInput
+  | UpdateBugInput
+  | ListBugsQuery
+  | GetBugQuery
+
 /** 全键 BugCard 替身（output.schema required 键全量在场——校验零违规的前置） */
-function fullCard(): Record<string, unknown> {
+function fullCard(): BugCard {
   return {
     bugId: 'b-1',
     summary: 's',
@@ -71,7 +91,7 @@ function fullCard(): Record<string, unknown> {
 }
 
 /** bug 服务替身（全 card 面 + 调用捕获——执行体收到的入参经捕获侧证无未知键） */
-function fakeBugService(seen: unknown[]): BugsServicePort {
+function fakeBugService(seen: BugServiceInput[]): BugToolsServiceFace {
   const card = () => fullCard()
   return {
     registerBug: async (args) => {
@@ -82,8 +102,8 @@ function fakeBugService(seen: unknown[]): BugsServicePort {
       seen.push(args)
       return card()
     },
-    updateBug: async (...rest: unknown[]) => {
-      seen.push(rest)
+    updateBug: async (input) => {
+      seen.push(input)
       return card()
     },
     getBug: async (args) => {
@@ -94,11 +114,11 @@ function fakeBugService(seen: unknown[]): BugsServicePort {
       seen.push(args)
       return [card()]
     },
-  } as unknown as BugsServicePort
+  }
 }
 
-/** 最小 DomainDb 替身（cwd → projectId 解析腿①——getByKey 命中） */
-function fakeDb(): DomainDb {
+/** 最小 db 替身（cwd → projectId 解析腿①——getByKey 命中） */
+function fakeDb(): BugProjectIdDbFace {
   return {
     repos: {
       projects: {
@@ -108,16 +128,19 @@ function fakeDb(): DomainDb {
       },
       workspaces: { getMain: () => undefined },
     },
-  } as unknown as DomainDb
+  }
 }
 
 /** 捕获式注册 ctx（register + get 双子面——get 供 forge-paths 同名守卫现查） */
-function captureCtx(): { ctx: unknown; registered: ToolDefinition[] } {
+function captureCtx(): {
+  ctx: { readonly tools?: ToolsSeamFace | undefined }
+  registered: ToolDefinition[]
+} {
   const registered: ToolDefinition[] = []
   const ctx = {
     tools: {
-      register: (d: unknown) => {
-        registered.push(d as ToolDefinition)
+      register: (d: ToolDefinition) => {
+        registered.push(d)
         return () => {}
       },
       get: () => undefined,
@@ -127,7 +150,7 @@ function captureCtx(): { ctx: unknown; registered: ToolDefinition[] } {
 }
 
 /** 每员最小入参（前置校验必填键 + 执行点必填非空键；域级失败走 typed error 不落这里） */
-const MIN_ARGS: Record<string, Record<string, unknown>> = {
+const MIN_ARGS: Record<string, Record<string, string>> = {
   record_bug: {
     summary: 's',
     bug_desc: 'd',
@@ -150,7 +173,7 @@ const MIN_ARGS: Record<string, Record<string, unknown>> = {
 
 describe('装配 7 员逐员可调用 + 返回值过各自 output.schema 官方校验（两处注册入口）', () => {
   it('bug 五员（register.ts 入口）：含未知键调用成功（不抛）且返回值过 validateJsonSchemaValue 零违规；服务收到的入参无未知键', async () => {
-    const seen: unknown[] = []
+    const seen: BugServiceInput[] = []
     const { ctx, registered } = captureCtx()
     const handle = registerBugTools(
       ctx,
@@ -170,10 +193,7 @@ describe('装配 7 员逐员可调用 + 返回值过各自 output.schema 官方�
           { ...MIN_ARGS[tool.name]!, [ROGUE]: true },
           EXEC,
         ) // 不抛 = 含未知键的调用不被拒绝
-        const violations = validateJsonSchemaValue(
-          tool.output.schema as never,
-          value,
-        )
+        const violations = validateJsonSchemaValue(tool.output.schema, value)
         expect({ tool: tool.name, violations }).toEqual({
           tool: tool.name,
           violations: [],
@@ -189,7 +209,7 @@ describe('装配 7 员逐员可调用 + 返回值过各自 output.schema 官方�
 
   it('forge-paths 双员（forge-paths.ts 注册函数）：含未知键调用成功（不抛）且返回值过 validateJsonSchemaValue 零违规', async () => {
     const { ctx, registered } = captureCtx()
-    const face = {
+    const face: ForgePathsToolFace = {
       anchorsOf: async () => SOURCES,
       declarations: () => mergeDeclarations([SPEC_DECLARATION]),
     }
@@ -208,10 +228,7 @@ describe('装配 7 员逐员可调用 + 返回值过各自 output.schema 官方�
           { ...MIN_ARGS[tool.name]!, [ROGUE]: true },
           EXEC,
         ) // 不抛 = 含未知键的调用不被拒绝
-        const violations = validateJsonSchemaValue(
-          tool.output.schema as never,
-          value,
-        )
+        const violations = validateJsonSchemaValue(tool.output.schema, value)
         expect({ tool: tool.name, violations }).toEqual({
           tool: tool.name,
           violations: [],
@@ -225,7 +242,7 @@ describe('装配 7 员逐员可调用 + 返回值过各自 output.schema 官方�
 
 describe('withUnknownKeyDrop 丢弃语义直证（两处注册入口共用的单源包装——register.ts）', () => {
   it('对象根剥未声明键后传内层；含未知键的调用不拒绝；非对象根原样透传', async () => {
-    const seen: unknown[] = []
+    const seen: SpyArgs[] = []
     const inner: ToolDefinition = {
       name: 'spy_tool',
       description: 'spy',
@@ -236,7 +253,7 @@ describe('withUnknownKeyDrop 丢弃语义直证（两处注册入口共用的单
       },
       output: { schema: {}, render: () => [] },
       execute: async (args) => {
-        seen.push(args)
+        seen.push(args as SpyArgs)
         return {}
       },
     }
@@ -250,3 +267,5 @@ describe('withUnknownKeyDrop 丢弃语义直证（两处注册入口共用的单
     expect(seen).toEqual([{ bug_id: 'b-1' }, 'nope', ['x']]) // 非对象根透传——ToolArgsError 仍由工具层前置校验抛
   })
 })
+
+type SpyArgs = { readonly bug_id?: string } | string | readonly string[]

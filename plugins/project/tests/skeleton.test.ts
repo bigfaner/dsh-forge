@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import type { OnResolveArgs, OnResolveOptions, OnResolveResult } from 'esbuild'
 // 结构镜像测试（expert-squad bundle-structure 先例——激活链结构面在单测 pin，
 // 真机逐环重验归结算门）：cordis Loader / plugin-manager 识别合法 bundle 所消费的
 // 全部声明面，逐一镜像断言。
@@ -9,6 +10,18 @@ import projectPlugin from '../host/index.js'
 import { apply as clientApply, projectClient } from '../ui/index.js'
 
 const pkgDir = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+
+interface PackageExportEntry {
+  readonly types?: string
+  readonly import?: string
+  readonly default?: string
+}
+
+interface PackageExports {
+  readonly '.': PackageExportEntry
+  readonly './client': PackageExportEntry
+}
+
 const pkg = JSON.parse(
   readFileSync(resolve(pkgDir, 'package.json'), 'utf8'),
 ) as {
@@ -17,7 +30,7 @@ const pkg = JSON.parse(
     bundle?: { patch?: string }
     client?: { platform?: string; inject?: readonly string[] }
   }
-  exports?: Record<string, unknown>
+  exports?: PackageExports
   peerDependencies?: Record<string, string>
   dependencies?: Record<string, string>
   devDependencies?: Record<string, string>
@@ -200,16 +213,21 @@ describe('bundle 声明结构镜像（cordis Loader / plugin-manager 识别面�
     const [inlineOfficial] = cordisExempt({ pkgDir, exempt }) as [
       {
         setup: (build: {
-          onResolve: (opts: unknown, cb: unknown) => void
+          onResolve(
+            options: OnResolveOptions,
+            callback: (
+              args: OnResolveArgs,
+            ) => OnResolveResult | null | undefined,
+          ): void
         }) => void
       },
     ]
     let onResolve:
-      | ((args: { path: string; importer: string }) => unknown)
+      | ((args: OnResolveArgs) => OnResolveResult | null | undefined)
       | undefined
     inlineOfficial.setup({
       onResolve: (_opts, cb) => {
-        onResolve = cb as typeof onResolve
+        onResolve = cb
       },
     })
     expect(onResolve).toBeTypeOf('function')
@@ -230,7 +248,7 @@ describe('bundle 声明结构镜像（cordis Loader / plugin-manager 识别面�
     const inlined = onResolve!({
       path: '@deepseek-ai/dsh-client-connection',
       importer: '',
-    }) as { path?: string }
+    })
     expect(typeof inlined?.path).toBe('string')
   })
 

@@ -7,6 +7,7 @@
 //   ⑥ createForgePathsToolFace 装配闭包：reflectOf 惰性现查不缓存 + onDeclareDiag 桥接；
 //   ⑦ defineTool 前置校验（已声明键形状违规——ToolArgsError 拒、执行体未触达）。
 import { describe, expect, it, vi } from 'vitest'
+import { agentSession } from '../../tests/support/agent-session.js'
 import { ToolArgsError, type ToolDefinition } from '@deepseek-ai/dsh-tools'
 import { join } from 'node:path'
 import { readFileSync } from 'node:fs'
@@ -42,7 +43,7 @@ const SOURCES: ForgeDirSources = {
 
 const RESOLVER = async () => 'p-1'
 
-const EXEC = { agent: { session: { id: 's-1', header: { cwd: 'Z:\\ws' } } } }
+const EXEC = { agent: agentSession('Z:\\ws', 's-1') }
 
 const knowledgeDeclaration: ForgeDirDeclaration = {
   source: 'dirKeys.knowledge',
@@ -752,9 +753,7 @@ describe('createForgePathsToolFace（装配闭包）', () => {
 
 describe('forge_paths projectId 解析（去 core 退路——AC9）', () => {
   const OWN_WS = 'X:\\ws\\own'
-  const EXEC_OWN = {
-    agent: { session: { id: 's-9', header: { cwd: 'X:/ws/own' } } },
-  }
+  const EXEC_OWN = { agent: agentSession('X:/ws/own', 's-9') }
 
   /** 自有库行集（真实 SQLite :memory:——projects 行 + main 关系行） */
   function ownDb(): DomainDb {
