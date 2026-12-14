@@ -182,9 +182,10 @@ describe('概览 tab 双形态注册切换（裁决 1）', () => {
       diag.registered.every((n) => !n.includes('dswf-ac-progress')),
       'AC 段注入面退役——零 AC 注册',
     ).toBe(true)
-    expect(diag.registered, '文档 tab 两段注册不受形态影响').toContain(
-      'dswf-doc',
-    )
+    expect(
+      diag.registered.every((n) => !n.startsWith('dswf-doc')),
+      '文档 tab 死面已退役——零 doc 注册',
+    ).toBe(true)
     expect(slots.dispatch(SIDEBAR_RIGHT_PANE_TAB_SLOT, OVERVIEW_KEY)).toBe(
       PROJECT_BODY,
     )

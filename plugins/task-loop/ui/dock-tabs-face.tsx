@@ -36,13 +36,6 @@ import {
   type ForgeTasksClientFactory,
 } from './tasks-rpc.js'
 import {
-  DSWF_DOC_ADDRESS_PREFIX,
-  DSWF_DOC_TAB_KIND,
-  docTabTitle,
-  ForgeDocsTab,
-} from './dock-tabs/docs-tab.js'
-import { typertRpcClientFactory } from './dock-tabs/typert-transport.js'
-import {
   SIDEBAR_RIGHT_PANE_TAB_SLOT,
   SIDEBAR_RIGHT_PANE_TAB_TITLE_SLOT,
   TASK_LOOP_KEYED_FACE_OPTIONS,
@@ -342,43 +335,6 @@ export function registerDockTabsFace(
     },
     'overview: 双形态注册切换（subscribe 重绑订阅 + 注册撤销级联）',
   )
-
-  // 第三段：文档资源型两段（1.45 形状随迁——multiple + patterns + canOpen 前缀防御；
-  // 去重 = 地址本身；title = 地址尾段；body = docs-tab ForgeDocsTab[makeClient = Typert 适配]）
-  face(DSWF_DOC_TAB_KIND, () => {
-    if (tabs === undefined || typeof tabs.register !== 'function') {
-      throw new Error('ctx.sidebarRightTabs.register absent')
-    }
-    const disposeType = tabs.register({
-      id: DSWF_DOC_TAB_KIND,
-      kind: DSWF_DOC_TAB_KIND,
-      multiple: true,
-      patterns: [`${DSWF_DOC_ADDRESS_PREFIX}**`],
-      canOpen: (address: string): boolean =>
-        address.startsWith(DSWF_DOC_ADDRESS_PREFIX),
-      title: docTabTitle,
-    })
-    ctx?.effect?.(
-      () => (typeof disposeType === 'function' ? disposeType : undefined),
-      'dswf-doc: dock tab type',
-    )
-  })
-  face(`${SIDEBAR_RIGHT_PANE_TAB_SLOT}:${DSWF_DOC_TAB_KIND}`, () => {
-    if (
-      registerKeyedSection(
-        slots,
-        {
-          slot: SIDEBAR_RIGHT_PANE_TAB_SLOT,
-          key: DSWF_DOC_TAB_KIND,
-          priority: PRIORITY_TASK_LOOP_FALLBACK,
-          inject: () => ({ makeClient: typertRpcClientFactory }),
-          component: ForgeDocsTab,
-        },
-        TASK_LOOP_KEYED_FACE_OPTIONS,
-      ) === undefined
-    )
-      throw new Error('slots face unavailable')
-  })
 
   return {
     registered,
