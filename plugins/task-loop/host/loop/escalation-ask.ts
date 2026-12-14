@@ -10,42 +10,31 @@
 // 第三档 = 裁决问询全文）。问询 fail-soft：ask 面缺席/拒绝 = diag warn 降级，绝不拖垮循环
 // 终态收口（「注入失败循环照常结束」同源纪律）。
 //
-// 上游缝（结构化最小面）：@deepseek-ai/dsh-user-questions UserQuestionService.ask(request) —
-// questions: AskUserQuestionItem[]（id/question/detail/header/options），agent 可选（活根
-// 校验）。本面零上游 import——ask 面由装配方以结构化最小面注入。
+// 上游缝（官方类型消费——AGENTS 1.12）：@deepseek-ai/dsh-user-questions
+// UserQuestionService.ask(request)——问询条目/选项/请求体取官方类型投影；ask 面由装配方
+// 注入（可降级依赖，缺席 = 静默降级）。
+import type { Agent } from '@deepseek-ai/dsh-agent'
+import type {
+  AskUserQuestionItem,
+  AskUserQuestionOption,
+  AskUserQuestionRequest,
+} from '@deepseek-ai/dsh-user-questions'
 import { emitForgeDiag, type ForgeDiagEmitFace } from '../faces.js'
 import type { LoopEscalation, LoopEscalationHook } from './driver-face.js'
 
-/** 问询选项（AskUserQuestionOption 结构化最小面） */
-export interface EscalationAskOption {
-  readonly label: string
-  readonly description?: string
-}
+/** 问询选项（官方 AskUserQuestionOption 投影） */
+export type EscalationAskOption = AskUserQuestionOption
 
-/** 问询条目（AskUserQuestionItem 结构化最小面） */
-export interface EscalationAskQuestion {
-  readonly id: string
-  readonly question: string
-  /** 支撑材料（reason 原文 + 处置历史——裁决全文档） */
-  readonly detail?: string
-  readonly header?: string
-  /** 多选标记：缺省单选，置真即多选（官方 AskUserQuestionItem.multiSelect 同形透传） */
-  readonly multiSelect?: boolean
-  readonly options?: readonly EscalationAskOption[]
-}
+/** 问询条目（官方 AskUserQuestionItem 投影） */
+export type EscalationAskQuestion = AskUserQuestionItem
 
-/** ask 面结构化最小面（装配方适配 UserQuestionService.ask——缺席 = 静默降级；
- *  signal 可选透传（官方 ask 支持取消信号——指令面问询随 invocation.signal 挂接）） */
+/** ask 面消费切片（官方 UserQuestionService.ask 请求契约——装配方注入产物；缺席 = 静默降级；
+ *  应答面按官方 AskUserQuestionAnswer 结构消费） */
 export interface EscalationAskFace {
-  ask(request: {
-    readonly questions: readonly EscalationAskQuestion[]
-    readonly agent?: unknown
-    readonly signal?: AbortSignal
-  }): Promise<unknown>
+  ask(request: AskUserQuestionRequest): Promise<unknown>
 }
 
-/**
- * 单选问询三路收束（userQuestions.ask）：选中 label / 用户取消（关闭面板、ASK_ABORTED、
+/** 单选问询三路收束（userQuestions.ask）：选中 label / 用户取消（关闭面板、ASK_ABORTED、
  * 空应答）/ 问询通道故障（NO_PROVIDER、异常、非活根 assertLiveRoot 拒绝）——故障与取消
  * 分值回传，调用方分别收口。signal 透传官方取消语义。
  * agent 活根定向：无 agent 的 ask 走无主 waterfall，客户端应答器 scopeOf(owner) 取不到
@@ -86,7 +75,7 @@ async function askSettled(
     readonly options: readonly EscalationAskOption[]
   },
   signal?: AbortSignal,
-  agent?: unknown,
+  agent?: Agent,
 ): Promise<AskSettled> {
   let answer: unknown
   try {
@@ -100,7 +89,7 @@ async function askSettled(
           ...(question.multiSelect !== undefined
             ? { multiSelect: question.multiSelect }
             : {}),
-          options: question.options,
+          options: [...question.options],
         },
       ],
       ...(agent !== undefined ? { agent } : {}),
@@ -133,7 +122,7 @@ export async function askOption(
     readonly options: readonly EscalationAskOption[]
   },
   signal?: AbortSignal,
-  agent?: unknown,
+  agent?: Agent,
 ): Promise<AskOutcome> {
   const settled = await askSettled(ask, question, signal, agent)
   if (settled.kind !== 'answered') return settled
@@ -160,7 +149,7 @@ export async function askMultiOptions(
     readonly options: readonly EscalationAskOption[]
   },
   signal?: AbortSignal,
-  agent?: unknown,
+  agent?: Agent,
 ): Promise<AskMultiOutcome> {
   const settled = await askSettled(ask, question, signal, agent)
   return settled.kind === 'answered' && settled.selected.length > 0
@@ -177,7 +166,7 @@ export interface UserQuestionsEscalationDeps {
   /** userQuestions.ask 结构化最小面（装配方注入产物） */
   readonly ask: EscalationAskFace
   /** 主会话 id → 活根 Agent（可选——在场则随问询携带 agent；缺席/未命中 = 无 agent 问询） */
-  readonly resolveAgent?: (ownerSessionId: string) => unknown
+  readonly resolveAgent?: (ownerSessionId: string) => Agent | undefined
   /** 裁决回执面（可选——用户裁决/取消/投递失败回执送达主会话；缺席/故障 = warn 降级不拖垮终态）。
    *  loop-event-delivery 回执唤醒径：options.wakeup=true——回执改走 send(nextStep, true)
    *  即时唤醒主 agent（含答案文本，闭环断环修复的唤醒面升级；headline 为折叠摘要） */
@@ -518,7 +507,7 @@ export function createUserQuestionsEscalation(
   return {
     async escalate(escalation: LoopEscalation): Promise<void> {
       const material = renderEscalationAsk(escalation)
-      let agent: unknown
+      let agent: Agent | undefined
       try {
         agent = deps.resolveAgent?.(escalation.ownerSessionId)
       } catch {

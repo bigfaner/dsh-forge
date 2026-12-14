@@ -40,6 +40,7 @@ import {
   resolveProjectKey as rollupProjectKey,
 } from '@dsh-forge/lib-path'
 import { join } from 'node:path'
+import type { Context } from '@deepseek-ai/cordis'
 import { taskLogsDirOf } from '../domain/tasks/task-logs-dir.js'
 import {
   createSettleReportRecovery,
@@ -138,14 +139,14 @@ export interface ToolFamilyAssembly {
   readonly registry: LoopAwaitingRegistry
 }
 
-/** agents 注册表现查（AGENTS 1.6——调用期求值不缓存；缺席/劣形/抛错 = undefined） */
+/** agents 注册表现查（官方类型化 ctx.get——AGENTS 1.6 调用期求值不缓存；缺席/劣形/抛错 = undefined） */
 function agentsRegistryOf(ctx: unknown): AgentLookupFace | undefined {
   try {
-    const viaReflect = (
-      ctx as { reflect?: { get?(name: string): unknown } }
-    ).reflect?.get?.('agents') as AgentLookupFace | undefined
-    return viaReflect !== undefined && typeof viaReflect.get === 'function'
-      ? viaReflect
+    const viaGet = (ctx as { get?: Pick<Context, 'get'>['get'] }).get?.(
+      'agents',
+    )
+    return viaGet !== undefined && typeof viaGet.get === 'function'
+      ? viaGet
       : undefined
   } catch {
     return undefined

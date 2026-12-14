@@ -12,6 +12,7 @@
 // 作用域纪律：停止与替换恒经 driver.stop({ownerSessionId: 敲指令会话})——驱动器按归属拒绝
 // 他会话循环（跨会话隔离）；本会话无活循环的停止 = no-op 文本，不附归属。
 import { askOption } from '../loop/escalation-ask.js'
+import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { EscalationAskFace } from '../loop/escalation-ask.js'
 import type { LoopDriver } from '../loop/driver-face.js'
 import type { LoopRecord } from '../loop/registry.js'
@@ -174,7 +175,7 @@ async function resolveSourceBySlug(
 interface InvokeContext {
   readonly projectKey: string
   readonly sessionId: string
-  readonly parent: unknown
+  readonly parent: Agent | undefined
   /** 发起会话 cwd（LoopRecord.worktree 归属：worker cwd 钉定 + 提交落点核验锚） */
   readonly worktree?: string
   readonly signal?: AbortSignal

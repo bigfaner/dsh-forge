@@ -7,7 +7,7 @@
 //      merge-extensible, append-only source of truth」+ L433「SessionEventType =
 //      keyof SessionEventMap, plugin-merged extensions included」——declare-module
 //      合并插件事件类型 'forge/progress' 即得 append 类型位；
-//   ② append 权限链：agents 注册表（ctx.reflect.get('agents')——S2 防御读取第五先例）
+//   ② append 权限链：agents 注册表（ctx.get('agents') 官方类型化现查——AGENTS 1.12）
 //      → agent.session（@deepseek-ai/dsh-agent lib/types/runtime-types.d.ts L143
 //      「readonly session: Session」）→ Session.append（dsh-session index.d.ts L246
 //      「append<T extends SessionEventType>(type, data)」公开方法）。鸭子消费零上游
@@ -25,7 +25,7 @@
 // 数据形状（AC：任务键/动词结果/状态/计数/时间戳）——纯 JSON（Session.append 契约
 // 「MUST be JSON-serializable」）。纪律：既有 notice 双通道零回归（notice = 模型面
 // user/message 照旧）；渲染端无机制词（#24 同源）。
-import { KNOWN_SESSION_EVENT_TYPES } from '@deepseek-ai/dsh-session'
+import { KNOWN_SESSION_EVENT_TYPES, SessionId } from '@deepseek-ai/dsh-session'
 import {
   FORGE_PROGRESS_EVENT_TYPE,
   type ForgeProgressCounts,
@@ -318,7 +318,7 @@ export function adaptSessionProgressAppend(
       }
       let agent: unknown
       try {
-        agent = registry.get(ownerSessionId)
+        agent = registry.get(SessionId(ownerSessionId))
       } catch (cause) {
         warnProgressSkipped(
           diag,

@@ -23,6 +23,7 @@ import {
   type MultiSelectAskFace,
   type ScheduleQuestionsDeps,
 } from '../schedule/questions.js'
+import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { HandoffSessionFace } from '../progress/index.js'
 import {
   CHAIN_DISPATCH_WORDING,
@@ -406,6 +407,7 @@ async function runRemove(
   deps: ForgeScheduleDeps,
   duck: ForgeScheduleAgentDuck | undefined,
   session: HandoffSessionFace | undefined,
+  agent: Agent | undefined,
 ): Promise<ForgeCommandResult> {
   const handle = deps.chainOf?.()
   if (deps.chainOf === undefined || handle === undefined) {
@@ -447,7 +449,7 @@ async function runRemove(
   const outcome = await askNodeRemovalSelection({
     state,
     ask: deps.ask.ask,
-    agent: duck,
+    agent,
   })
   if (outcome.kind === 'cancelled')
     return { kind: 'success', text: REMOVE_CANCELLED_TEXT }
@@ -507,6 +509,7 @@ async function runAdd(
   deps: ForgeScheduleDeps,
   duck: ForgeScheduleAgentDuck | undefined,
   session: HandoffSessionFace | undefined,
+  agent: Agent | undefined,
 ): Promise<ForgeCommandResult> {
   const handle = deps.chainOf?.()
   if (deps.chainOf === undefined || handle === undefined) {
@@ -562,7 +565,7 @@ async function runAdd(
     cwd,
     state,
     ask: deps.ask.ask,
-    agent: duck,
+    agent,
   })
   if (outcome.kind === 'cancelled')
     return { kind: 'success', text: ADD_CANCELLED_TEXT }
@@ -669,11 +672,11 @@ export function createForgeScheduleHandler(
     // remove 路由：`remove` 或 `remove <尾随文本>`（尾随文本一律忽略——AC 二.2）
     const lower = input.toLowerCase()
     if (lower === 'remove' || lower.startsWith('remove ')) {
-      return await runRemove(deps, duck, duck?.session)
+      return await runRemove(deps, duck, duck?.session, agent)
     }
     // add 路由：`add` 或 `add <尾随文本>`（不收 slug，尾随文本一律忽略——AC 一.2）
     if (lower === 'add' || lower.startsWith('add ')) {
-      return await runAdd(deps, duck, duck?.session)
+      return await runAdd(deps, duck, duck?.session, agent)
     }
     const session = duck?.session
     // 建链前置拒绝门（forge-schedule-command/7——任一命中零副作用）
@@ -708,7 +711,7 @@ export function createForgeScheduleHandler(
       const outcome = await askSpecSelection(questions, {
         cwd,
         ask: deps.ask.ask,
-        agent: duck,
+        agent,
       })
       if (outcome.kind === 'failed') {
         return { kind: 'error', text: `编排未创建：${outcome.reason}` }

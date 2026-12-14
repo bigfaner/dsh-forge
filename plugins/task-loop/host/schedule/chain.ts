@@ -17,6 +17,8 @@ import {
   type ForgeScheduleState,
 } from './projection.js'
 import type { HandoffSessionFace } from '../progress/index.js'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import { MessageId } from '@deepseek-ai/dsh-llm'
 import {
   emitForgeDiag,
   type AgentLookupFace,
@@ -351,12 +353,18 @@ export interface ForgeScheduleNoticeSource {
   readonly summary: string
 }
 
-/** 编排通知消息（用户消息形态——与 /forge-schedule 建链接力消息同形：id + role/content/source） */
+/** 编排通知消息（官方 UserMessage 消费形态——source kind='forge-schedule' 声明合并见下） */
 export interface ForgeScheduleNoticeMessage {
-  readonly id: string
+  readonly id: MessageId
   readonly role: 'user'
   readonly content: readonly { readonly type: 'text'; readonly text: string }[]
   readonly source: ForgeScheduleNoticeSource
+}
+
+declare module '@deepseek-ai/dsh-llm/message' {
+  interface MessageSourceMap {
+    'forge-schedule': ForgeScheduleNoticeSource
+  }
 }
 
 export type ChainNoticeSink = (message: ForgeScheduleNoticeMessage) => void
@@ -368,7 +376,7 @@ export function forgeScheduleNoticeMessage(
   summary: string,
 ): ForgeScheduleNoticeMessage {
   return {
-    id: crypto.randomUUID(),
+    id: MessageId(crypto.randomUUID()),
     role: 'user',
     content: [{ type: 'text', text }],
     source: { kind: 'forge-schedule', chainId, form: 'notice', summary },
@@ -409,7 +417,7 @@ export function createChainNoticeSender(deps: {
     }
     let agent: unknown
     try {
-      agent = registry.get(sessionId)
+      agent = registry.get(SessionId(sessionId))
     } catch (cause) {
       emitForgeDiag(deps.diag, {
         level: 'warn',

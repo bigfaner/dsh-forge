@@ -13,6 +13,11 @@ import type {
   SpecListQueryInput,
   SpecListRow,
 } from '@dsh-forge/lib-api/plugin-events'
+import type { Agent } from '@deepseek-ai/dsh-agent'
+import type {
+  AskUserQuestionItem,
+  AskUserQuestionRequest,
+} from '@deepseek-ai/dsh-user-questions'
 import type { ForgeDiagEmitFace } from '../faces.js'
 import { emitForgeDiag } from '../faces.js'
 
@@ -45,23 +50,9 @@ export interface ScheduleContainerTasksFace {
   }): Promise<boolean>
 }
 
-/** 多选问询收束面（EscalationAskFace 同构——问询项支持 multiSelect 标记） */
+/** 多选问询收束面（官方 UserQuestionService.ask 请求契约；EscalationAskFace 同构） */
 export interface MultiSelectAskFace {
-  ask(request: {
-    readonly questions: readonly {
-      readonly id: string
-      readonly header: string
-      readonly question: string
-      readonly detail?: string
-      readonly multiSelect?: boolean
-      readonly options?: readonly {
-        readonly label: string
-        readonly description?: string
-      }[]
-    }[]
-    readonly agent?: unknown
-    readonly signal?: AbortSignal
-  }): Promise<unknown>
+  ask(request: AskUserQuestionRequest): Promise<unknown>
 }
 
 /** questions 依赖（装配方注入；查询事件无应答 = 取数路降级） */
@@ -336,20 +327,10 @@ function selectedLabelsOf(
 
 /** 问询投递 + 应答读回（取消/通道故障收束——两问询共用） */
 async function askAndReadSelected(
-  question: {
-    readonly id: string
-    readonly header: string
-    readonly question: string
-    readonly detail?: string
-    readonly multiSelect?: boolean
-    readonly options?: readonly {
-      readonly label: string
-      readonly description?: string
-    }[]
-  },
+  question: AskUserQuestionItem,
   input: {
     readonly ask: MultiSelectAskFace['ask']
-    readonly agent?: unknown
+    readonly agent?: Agent
     readonly signal?: AbortSignal
   },
 ): Promise<
@@ -382,7 +363,7 @@ export async function askSpecSelection(
   input: {
     readonly cwd: string
     readonly ask: MultiSelectAskFace['ask']
-    readonly agent?: unknown
+    readonly agent?: Agent
     readonly signal?: AbortSignal
   },
 ): Promise<SpecSelectionOutcome> {
@@ -427,7 +408,7 @@ export async function askNodeRemovalSelection(input: {
     readonly done: readonly string[]
   }
   readonly ask: MultiSelectAskFace['ask']
-  readonly agent?: unknown
+  readonly agent?: Agent
   readonly signal?: AbortSignal
 }): Promise<SpecSelectionOutcome> {
   const candidates = removableSlugsOf(input.state)
@@ -458,7 +439,7 @@ export async function askNodeAppendSelection(input: {
   readonly cwd: string
   readonly state: { readonly slugs: readonly string[] }
   readonly ask: MultiSelectAskFace['ask']
-  readonly agent?: unknown
+  readonly agent?: Agent
   readonly signal?: AbortSignal
 }): Promise<SpecSelectionOutcome> {
   const candidates = await appendSpecOptions(input.deps, input.cwd, input.state)

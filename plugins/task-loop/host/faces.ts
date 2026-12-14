@@ -1,14 +1,38 @@
-// 结构化最小面（定位：业务——插件对 dsh 宿主服务的消费形状锚定；knowledge 同型）。
-// 与 core/index.ts 的 CoreContextFace 同一纪律：官方面仅以结构化子面消费——真实现
-// （ToolRuntime / SystemPrompt / 真 Context）结构兼容，运行期由 profile 装配注入。
-// 官方包依赖口径：@deepseek-ai/dsh-tools 为定义期 devDependency（工具经 defineTool
-// 定义），打包外置、由宿主运行期解析同源份；本面锚定的其余运行期官方面（ToolRuntime /
-// SystemPrompt / Session 等）仍走结构化子面，零运行时包 import。
+// 结构化消费面（定位：业务——插件对 dsh 宿主服务的消费形状锚定）。
+// 官方服务一律按官方类型消费（AGENTS §1.12——零结构同型镜像）：本面对官方服务的
+// 消费子面 = 官方包类型的 re-export / Pick / Omit 投影（spec 插件 faces 同型先例）；
+// 真实现（SystemPrompt / JobRegistry / CommandRuntime / 真 Context）结构兼容。
+// 官方包依赖口径：定义期/类型期 devDependency，打包外置、由宿主运行期解析同源份。
+// 域内契约类型（diag 投影、专家档、worker 路由、project 目录缝）为本插件自有契约，
+// 不属官方镜像。
 // 对 core 的唯一依赖 = forgeTasks 服务接口类型（contracts 单一来源），
 // 零实现级 import（可独立发版前提）。参数 schema 面恒取官方 enforced subset 标量形
 // （string/integer/number/boolean + 数组）——嵌套负载（gate/include/vars）在 tool 面
 // 平铺为显式参数（Interface 8 snake_case + 任务定位两显式参口径的延伸）。
 import { DIAG_EVENT, type DiagLevel } from '@dsh-forge/lib-api/diag'
+import type { Agent, AgentRegistry } from '@deepseek-ai/dsh-agent'
+import type { CommandDefinition } from '@deepseek-ai/dsh-commands'
+import type {
+  CommandInvocation,
+  CommandResult,
+} from '@deepseek-ai/dsh-commands'
+import { createUserMessage, type UserMessage } from '@deepseek-ai/dsh-llm'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import type {
+  JobHandle,
+  JobHooks,
+  JobOutcome,
+  JobRegistry,
+  JobSpec,
+} from '@deepseek-ai/dsh-jobs'
+import type { Session } from '@deepseek-ai/dsh-session'
+import type { SessionEvent } from '@deepseek-ai/dsh-session/types'
+import type {
+  AssembleContext,
+  PromptSection,
+  SystemPrompt,
+} from '@deepseek-ai/dsh-system-prompt'
+import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import type { ExpertProfile } from '@dsh-forge/lib-api/expert-squad'
 import {
   queryForgeExpertProfile,
@@ -19,90 +43,92 @@ import type { NarrationChannel, NarrationSendOptions } from './notify/index.js'
 import { clampLoopSummary, forgeLoopSource } from './forge-loop-source.js'
 import type { ForgeLoopNarrationMeta } from './forge-loop-source.js'
 
-/** dsh 官方 ContentBlock 的文本块子面（output.render 产物） */
-export interface TextContentBlock {
-  readonly type: 'text'
-  readonly text: string
+// ─────────────────────────── 官方服务消费子面（官方类型投影——零手写镜像） ───────────────────────────
+
+/** forge-dispatch 生产者 source（MessageSourceMap 声明合并——notice 归因 + 单行摘要） */
+export interface ForgeDispatchMessageSource {
+  readonly kind: 'forge-dispatch'
+  readonly form: 'notice'
+  readonly summary: string
 }
+
+declare module '@deepseek-ai/dsh-llm/message' {
+  // forge notice 径 source kind 声明合并（api-handbook 4.3 同型——forge-loop-source.ts
+  // 已合并 'forge-loop'，本处补 notice 径）
+  interface MessageSourceMap {
+    'forge-dispatch': ForgeDispatchMessageSource
+  }
+}
+
+declare module '@deepseek-ai/dsh-jobs/view' {
+  // forge 后台派发 job kind 声明合并（官方 JobKindMap merge-extensible——
+  // 「Plugins extend this map by declaration merging」）
+  interface JobKindMap {
+    'forge-dispatch': 'forge-dispatch'
+  }
+}
+
+/** dsh 会话事件（官方 SessionEvent——type 判别 + data 载荷） */
+export type ToolSessionEventFace = SessionEvent
+
+/** dsh 会话（官方 Session：id = claim/submit 的执行会话键） */
+export type ToolSessionFace = Session
+
+/** dsh agent（官方 Agent：session 为其驱动的活会话，status/cancel 为打断面） */
+export type ToolAgentFace = Agent
+
+/** tool 执行上下文（官方 ToolRunContext——会话身份 + 取消信号） */
+export type ToolExecFace = ToolRunContext
+
+/** dsh systemPrompt 服务消费切片（官方 SystemPrompt.section 注册正门） */
+export type SystemPromptSectionFace = Pick<SystemPrompt, 'section'>
 
 /**
- * 参数 schema（注册面消费的编译后 JSON Schema 形状——官方
- * parameterSchemaSpecToJsonSchema 产物子集；type 固定 object 根）。
+ * 官方 AssembleContext（直接取官方面——dsh-agent declare-module 已把运行期 agent
+ * 增广进声明面：agent.id = SessionId、agent.session 供子会话 origin 识别）。
  */
-export interface ToolParametersSchema {
-  readonly type: 'object'
-  readonly properties: Readonly<Record<string, ToolParameterProperty>>
-  readonly required?: readonly string[]
-}
+export type ForgeAssembleContext = AssembleContext
 
-/** 单个参数属性（官方 enforced JSON Schema subset 内的节点——标量与数组，无嵌套 object/enum） */
-export interface ToolParameterProperty {
-  readonly type: 'string' | 'integer' | 'number' | 'boolean' | 'array'
-  /** 数组参数的元素类型（type: 'array' 时）；标量参数无此字段 */
-  readonly items?: {
-    readonly type: 'string' | 'integer' | 'number' | 'boolean'
-  }
-  readonly description: string
-}
+/** forge:pipeline 段形状（官方 PromptSection——name/order/text 官方函数形态 = 按装配求值） */
+export type ForgePromptSection = PromptSection
 
-/** 会话头（官方 SessionHeader 子面：cwd = 会话创建时的工作目录 = 工作区根；
- * agentPreset = 会话**出生**预设 id——出生事实，deepFreeze 不随切换更新） */
-export interface ToolSessionHeaderFace {
-  readonly cwd?: string
-  /** 会话创建头携带的 agent 预设 id（上游 SessionHeader.agentPreset 同位；无预设组合 = 缺席）。
-   * 出生快照——预设切换后此值**过期**：当前值 = snapshotEvents 的 'agent-preset/selected'
-   * 事件回放 > 本出生头（上游 agentPreset 投影同径——"never the header alone"） */
-  readonly agentPreset?: string
-}
+// ─────────────────────────── dsh jobs 注册表消费子面（async-dispatch §7——dispatch 后台形态注入面） ───────────────────────────
 
-/** 会话事件（官方 SessionEvent 消费切片——防御读面：type 判别 + data 载荷） */
-export interface ToolSessionEventFace {
-  readonly type?: unknown
-  readonly data?: unknown
-}
+/** job 终态（官方 JobOutcome：completed / killed / failed） */
+export type DispatchJobOutcome = JobOutcome
 
-/** dsh 会话（官方 Session 子面：id = claim/submit 的执行会话键） */
-export interface ToolSessionFace {
-  readonly id: string
-  /** 官方 sessionCwd 读取位（dsh-tool-fs 同型：exec.agent.session.header.cwd） */
-  readonly header?: ToolSessionHeaderFace
-  /** 兼容位：Session 顶层 cwd（结构面允许双读，真实现只有 header.cwd） */
-  readonly cwd?: string
-  /**
-   * 官方 Session.snapshotEvents 结构同位（事件日志只读快照）。预设切换上游记
-   * 'agent-preset/selected' 事件（出生头冻结不更新）——当前预设 = 事件回放 > 出生头
-   * （dsh-agent-preset-registry agentPreset 投影同径）。缺席（结构漂移/测试窄面）=
-   * 只读出生头。
-   */
-  snapshotEvents?(): readonly ToolSessionEventFace[]
-}
+/**
+ * spec.run 回调的执行面（官方 JobHandle）：append 为唯一写入口——适配层单点硬编码
+ * channel:'log'（F4 通道矩阵：默认通道/stdout/stderr/未知名均喂模型，唯 log 被模型
+ * 消费读结构性滤除——观察者专属通道）；updateProgress 结构性不可达（F5 泄露路径裁剪）。
+ */
+export type DispatchJobRunHandle = JobHandle
 
-/** dsh agent（官方 Agent 子面：id === session id；session 为其驱动的活会话） */
-export interface ToolAgentFace {
-  readonly session: ToolSessionFace
-  /**
-   * 官方 Agent.status 消费子面（官方 AgentStatus 子集——'idle' | 'running'；bug a098e20c
-   * 在途轮打断判定读位）。缺席（结构漂移/测试窄面）= 视为不在途，零打断。
-   */
-  readonly status?: 'idle' | 'running'
-  /**
-   * 官方 Agent.cancel 消费子面（cause 取 {kind:'user'} 用户径；options.keepInbox 保留
-   * queued/steering 输入——官方 CancelOptions 同名语义）。官方对空闲 agent 为 no-op；
-   * 缺席 = 零打断（fail-soft）。
-   */
-  cancel?(
-    cause: { readonly kind: 'user' },
-    options?: { readonly keepInbox?: boolean },
-  ): void
-}
+/** producer hooks（官方 JobHooks——cancel 幂等 + done 终态承诺） */
+export type DispatchJobHooks = JobHooks
 
-/** tool 执行上下文（官方 ToolRunContext 子面——会话身份 + 取消信号（3.4 dispatchTask
- *  spawn 透传；官方执行身份面携带，缺席兜底新建）） */
-export interface ToolExecFace {
-  readonly agent?: ToolAgentFace
-  /** 官方 exec.signal（协作取消——驱动器 spawn 请求必填位的透传源） */
-  readonly signal?: AbortSignal
-}
+/** job 声明（官方 JobSpec 的 forge 消费面——kind 经 JobKindMap 声明合并） */
+export type DispatchJobSpec = JobSpec
+
+/** jobs 面消费切片（官方 JobRegistry.start——start 即回 { jobId }） */
+export type DispatchJobsFace = Pick<JobRegistry, 'start'>
+
+// ─────────────────────────── dsh commands 注册表消费子面（S2——run-tasks-host-command 指令两枚） ───────────────────────────
+
+/** 指令执行回执（官方 CommandResult）：UI command plane 直接渲染（零模型消息） */
+export type ForgeCommandResult = CommandResult
+
+/** 指令调用入参（官方 CommandInvocation）：敲指令会话身份 + 指令名后原文 + 取消信号 */
+export type ForgeCommandInvocation = CommandInvocation
+
+/** 指令定义（官方 CommandDefinition：name/description/input.hint/handler） */
+export type ForgeCommandDefinition = CommandDefinition
+
+/** dsh agents 注册表消费切片（官方 AgentRegistry.get——活根解析：叙述通道 + 裁决问询 agent 随载） */
+export type AgentLookupFace = Pick<AgentRegistry, 'get'>
+
+/** forge notice 生产者名（ContextProducerView.label 裸 kind 兜底渲染——decisions #28 producer 归因） */
+export const FORGE_NOTICE_SOURCE_KIND = 'forge-dispatch'
 
 /** 会话上下文（tool 执行点可解析的全部会话身份） */
 export interface ToolSessionContext {
@@ -114,162 +140,6 @@ export interface ToolSessionContext {
    *  投影同径——expedition/blitz 容器语境；无预设 = undefined） */
   readonly agentPreset: string | undefined
 }
-
-/** 注册面 tool 定义（官方 ToolDefinition 消费字段子集：name/description/parameters/output/execute） */
-export interface ForgeToolDefinition {
-  readonly name: string
-  readonly description: string
-  readonly parameters: ToolParametersSchema
-  readonly output: {
-    /** 原始 JSON Schema（官方 enforced subset；registry 对成功值强制校验） */
-    readonly schema: unknown
-    /** 已验证规范化值 → 模型可见内容（纯投影） */
-    render(args: unknown, value: unknown): readonly TextContentBlock[]
-  }
-  execute(args: unknown, exec: ToolExecFace): Promise<unknown>
-  /**
-   * 纯同步并发分类器（官方 ToolDefinition.isConcurrencySafe 同名同语义可选位）：
-   * 仅返回 true 选择加入兄弟 tool 调用并行执行组；缺席/异常/非 true 返回 = 保守互斥
-   * （官方运行期默认）。元数据不进模型面；声明 true 的执行不得 mutate 父会话持有状态
-   * （上游 parallel-tool-call 契约）。
-   */
-  isConcurrencySafe?(args: unknown): boolean
-}
-
-/** dsh tools 服务子面（官方 ToolRuntime.register） */
-export interface ToolRegisterFace {
-  /** 注册一枚 tool；返回注销器（Cordis effect disposer 同型） */
-  register(definition: ForgeToolDefinition): () => void
-}
-
-/** dsh systemPrompt 服务子面（官方 SystemPrompt.section / SystemPrompt.variable） */
-export interface SystemPromptSectionFace {
-  /** 注册有序提示词段；返回注销器。text 内 {{var}} 会被插值——段文本禁用裸 {{ */
-  section(section: ForgePromptSection): () => void
-  /**
-   * 注册提示词变量（官方 SystemPrompt.variable——每次组装按 AssembleContext 求值，
-   * 段文本以 {{name}} 严格引用；缺席（结构漂移/测试窄面）= 变量零注册，引用它的段
-   * 会在渲染期抛 unknown variable——装配缺口 fail-loud 不静默）。
-   */
-  variable?(
-    name: string,
-    provider: (context: ForgeAssembleContext) => string | undefined,
-  ): () => void
-}
-
-/**
- * 官方 AssembleContext 运行期子面（结构收窄——声明面仅 scope/signal，运行期由
- * dsh-agent assembleContextFor 携带 agent，agent.id = SessionId）。
- */
-export interface ForgeAssembleContext {
-  readonly scope?: unknown
-  readonly agent?: {
-    readonly id?: string
-    /** 运行期 live Agent 附带 session（parentCwdOf 同式读取位）——header.origin === 'subagent' 识别子会话装配 */
-    readonly session?: { readonly header?: { readonly origin?: string } }
-  }
-}
-
-/** forge:pipeline 段形状（Interface 8：name/order/text；text 官方函数形态 = 按装配求值） */
-export interface ForgePromptSection {
-  readonly name: string
-  /** 升序拼接；同 order 按名称码序（knowledge 500 → forge:pipeline 510） */
-  readonly order: number
-  /** 静态文本或按装配求值的函数（官方 PromptSection 函数形态）；文本禁用裸 {{ */
-  readonly text: string | ((context: ForgeAssembleContext) => string)
-}
-
-// ─────────────────────────── dsh jobs 注册表收窄面（async-dispatch §7——dispatch 后台形态注入面） ───────────────────────────
-
-/** job 终态（上游 JobOutcome 结构子面——三值 status + detail/result 原样透传） */
-export interface DispatchJobOutcome {
-  /** 结局：finished=completed / cancelled=killed / broke=failed */
-  readonly status: 'completed' | 'killed' | 'failed'
-  /** 终态原因（exit code / kill reason 合并——上游 registry 原样） */
-  readonly detail?: string
-  /** 产出值（结算后首次模型消费读交付一次——上游语义原样） */
-  readonly result?: string
-}
-
-/**
- * spec.run 回调的收窄执行面（上游 JobHandle 的单通道投影）：appendLog 为唯一写入口——
- * 适配层单点硬编码 channel:'log'（F4 通道矩阵：默认通道/stdout/stderr/未知名均喂模型，
- * 唯 log 被模型消费读结构性滤除——观察者专属通道），channel 值调用面不可达，杜绝拼错
- * 通道静默入模型；默认通道 append / updateProgress 结构性不可达（F5 泄露路径裁剪）。
- */
-export interface DispatchJobRunHandle {
-  /** 追加一行生产者叙述（人面 = jobs 面板 live 流；模型消费读 renderModelDelta 滤除） */
-  appendLog(line: string): void
-}
-
-/** producer hooks（上游 JobHooks 结构子面——cancel 幂等 + done 终态承诺） */
-export interface DispatchJobHooks {
-  /** 请求终止（同步幂等；reason 透传进终态 detail） */
-  cancel(reason?: string): void
-  /** producer 资源释放后兑现；拒绝由上游运行时转 failed（零转写透传） */
-  readonly done: Promise<DispatchJobOutcome>
-}
-
-/** job 声明（上游 JobSpec 的 forge 消费子面） */
-export interface DispatchJobSpec {
-  /** producer kind（id 前缀 <kind>-N；上游开放字符串命名空间） */
-  readonly kind: string
-  /** 单行模型面标签 */
-  readonly label: string
-  /** 属主会话 id（owner Agent 销毁自动取消其 job；缺席 = 无主 job） */
-  readonly owner?: string
-  /** 预检后启动工作；同步返回 hooks（抛出 = 无注册残留——上游语义原样） */
-  run(handle: DispatchJobRunHandle): DispatchJobHooks
-}
-
-/** jobs 面收窄（上游 JobRegistry.start 的本地结构化投影——start 即回 { jobId }） */
-export interface DispatchJobsFace {
-  /** 注册并启动一个后台 job；返回注册表签发的 job id（<kind>-N） */
-  start(spec: DispatchJobSpec): { jobId: string }
-}
-
-// ─────────────────────────── dsh commands 注册表收窄面（S2——run-tasks-host-command 指令两枚） ───────────────────────────
-
-/**
- * 指令执行回执（官方 CommandResult 消费子面）：UI command plane 直接渲染（零模型消息——
- * "The registry itself submits nothing"）；success 的 text 可选、error 恒带 text。
- */
-export interface ForgeCommandResult {
-  readonly kind: 'success' | 'error'
-  readonly text?: string
-}
-
-/** 指令调用入参（官方 CommandInvocation 消费子面）：敲指令会话身份 + 指令名后原文 + 取消信号 */
-export interface ForgeCommandInvocation {
-  /** 敲指令会话（官方 Agent 结构子面：id = ownerSessionId 锚——decisions #20 stop 作用域键） */
-  readonly agent: ToolAgentFace
-  /** 指令名后原文（<slug> 直通参数；无参 = 空白） */
-  readonly rawInput: string
-  /** 派发 UI 请求的取消信号（官方 invocation.signal——问询透传；缺席 = 无取消通道） */
-  readonly signal?: AbortSignal
-}
-
-/** 指令定义（官方 CommandDefinition 消费子集：name/description/input.hint/handler——零上游 import） */
-export interface ForgeCommandDefinition {
-  /** 小写指令名（无前导斜杠） */
-  readonly name: string
-  /** 发现 UI 的人类可读摘要 */
-  readonly description: string
-  /** 可选自由输入提示（hint 展示于 composer——`[<slug>]`） */
-  readonly input?: { readonly hint: string }
-  /** 对接收 agent 执行、零模型回合（UI command plane 语义） */
-  handler(
-    invocation: ForgeCommandInvocation,
-  ): ForgeCommandResult | Promise<ForgeCommandResult>
-}
-
-/** dsh agents 注册表收窄面（官方 AgentRegistry.get——活根解析：叙述通道 + 裁决问询 agent 随载） */
-export interface AgentLookupFace {
-  get(id: string): unknown
-}
-
-/** forge notice 生产者名（ContextProducerView.label 裸 kind 兜底渲染——decisions #28 producer 归因） */
-export const FORGE_NOTICE_SOURCE_KIND = 'forge-dispatch'
 
 /** 折叠摘要钳制（≤120 字符——超界省略号截断；单点实现 = forge-loop-source clampLoopSummary） */
 function clampSummary(text: string): string {
@@ -286,19 +156,17 @@ function forgeUserMessage(
   form: 'notice' | 'followup',
   headline?: string,
   loop?: ForgeLoopNarrationMeta,
-): unknown {
+): UserMessage {
   const summary = clampSummary(
     headline !== undefined && headline !== '' ? headline : text,
   )
-  return {
-    id: crypto.randomUUID(),
-    role: 'user',
+  return createUserMessage({
     content: [{ type: 'text', text }],
     source:
       form === 'notice'
         ? { kind: FORGE_NOTICE_SOURCE_KIND, form: 'notice', summary }
         : forgeLoopSource({ ...loop, summary }),
-  }
+  })
 }
 
 /**
@@ -311,13 +179,11 @@ function forgeUserMessage(
 export function forgeCommandLineMessage(
   text: string,
   loop?: ForgeLoopNarrationMeta,
-): unknown {
-  return {
-    id: crypto.randomUUID(),
-    role: 'user',
+): UserMessage {
+  return createUserMessage({
     content: [{ type: 'text', text }],
     source: forgeLoopSource({ ...loop, summary: clampSummary(text) }),
-  }
+  })
 }
 
 /**
@@ -328,13 +194,11 @@ export function forgeCommandLineMessage(
 function forgeSettleMessage(
   text: string,
   loop?: ForgeLoopNarrationMeta,
-): unknown {
-  return {
-    id: crypto.randomUUID(),
-    role: 'user',
+): UserMessage {
+  return createUserMessage({
     content: [{ type: 'text', text }],
     source: forgeLoopSource({ ...loop, summary: clampSummary(text) }),
-  }
+  })
 }
 
 /** 结算必达告警（会话失活/投递面缺席时落盘——不投死信，降级为任意会话凭 slug 认领处置） */
@@ -351,11 +215,6 @@ function warnSettleUndelivered(
   })
 }
 
-/** 上游 agent send 把手收窄（官方 Agent.send(message, target, wakeup) 鸭子——结构化最小面，零上游 import） */
-interface SendAgentFace {
-  send?: (message: unknown, target: string, wakeup?: boolean) => void
-}
-
 /** 官方 InboxTarget 承重值（loop-event-delivery——官方 dsh-agent InboxTarget = 'next-turn' |
  * 'next-step'，真机定罪 bug 8d1a18bd：非法 target 'nextStep' 的 send 永不落 agent/inbox/spliced；
  * next-step 队列 claim 整批并取）。 */
@@ -364,11 +223,11 @@ const INBOX_TARGET_NEXT_STEP = 'next-step' as const
 /**
  * 未进入态激活缝（bug 8d1a18bd 修复——叙述径与指令径 run-dag-tasks enterLiveRoot 同源）：
  * host sessionController.resolveAgent 活根解析闭包（装配期经 index.ts enterAgent 惰性
- * reflect.get 注入）。可选：缺席 = 单参形态向后兼容（registry 把手直用）。
+ * ctx.get 注入）。可选：缺席 = 单参形态向后兼容（registry 把手直用）。
  */
 export type NarrationActivationFace = (
   ownerSessionId: string,
-) => Promise<unknown>
+) => Promise<Agent | undefined>
 
 /**
  * 适配层：agents 注册表 → 叙述 send 单出口通道（loop-event-delivery §接口收窄——旧
@@ -393,6 +252,9 @@ function resolveNarrationAgents(
     : undefined
 }
 
+/** 叙述收件目标（官方 Agent——send 为唯一消费成员） */
+type NarrationTarget = Pick<Agent, 'send'>
+
 export function adaptAgentNarrationChannel(
   agents: AgentLookupFace | (() => AgentLookupFace | undefined),
   activate?: NarrationActivationFace,
@@ -405,16 +267,14 @@ export function adaptAgentNarrationChannel(
       options: NarrationSendOptions = {},
     ): Promise<void> {
       const form = options.form ?? 'notice'
-      let target: SendAgentFace | undefined
+      let target: NarrationTarget | undefined
       let activationFailed = false
       // 注册表每个消费点现查（AGENTS 1.6）：装配期捕获会把装配时序上的缺席固化为永久缺席
       const registry = resolveNarrationAgents(agents)
       if (activate !== undefined) {
         try {
-          const activated = (await activate(sessionId)) as
-            | SendAgentFace
-            | undefined
-          if (typeof activated?.send === 'function') target = activated
+          const activated = await activate(sessionId)
+          if (activated !== undefined) target = activated
           else activationFailed = true
         } catch (cause) {
           activationFailed = true
@@ -430,10 +290,10 @@ export function adaptAgentNarrationChannel(
         target =
           registry === undefined
             ? undefined
-            : (registry.get(sessionId) as SendAgentFace | undefined)
+            : registry.get(SessionId(sessionId))
         // 激活失败走 registry 兜底：注册表可持陈旧把手（send 面在场而运行时内件已死，
         // 调用静默无效即零落库——bug 8d1a18bd 同源）——必达告警留痕（激活成功径零日志）。
-        if (activationFailed && typeof target?.send === 'function') {
+        if (activationFailed && target !== undefined) {
           emitForgeDiag(diag, {
             level: 'warn',
             event: 'forge-narration',
@@ -442,7 +302,7 @@ export function adaptAgentNarrationChannel(
           })
         }
       }
-      if (typeof target?.send !== 'function') {
+      if (target === undefined) {
         if (form === 'settle')
           warnSettleUndelivered(
             diag,

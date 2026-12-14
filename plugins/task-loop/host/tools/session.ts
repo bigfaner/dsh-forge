@@ -91,8 +91,8 @@ export function sessionContextOf(exec: ToolExecFace): ToolSessionContext {
   const session = exec.agent?.session
   if (session === undefined)
     return { sessionId: '', cwd: undefined, agentPreset: undefined }
-  // 官方读取位 header.cwd / header.agentPreset；顶层 cwd 为结构兼容位（真实现不携带）
-  const cwd = session.header?.cwd ?? session.cwd
+  // 官方读取位 header.cwd（会话创建时的工作目录 = 工作区根；出生事实，deepFreeze 不随切换更新）
+  const cwd = session.header?.cwd
   // 预设当前值：切换事件回放 > 出生头（出生头在切换后过期——currentAgentPresetOf 注记）
   const agentPreset =
     currentAgentPresetOf(session) ?? session.header?.agentPreset

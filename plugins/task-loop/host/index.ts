@@ -18,6 +18,10 @@ import { consoleDiagFallback, type DiagLevel } from '@dsh-forge/lib-diag'
 // 无 Peer 导出的旧版本时整 entry 拒激活；runtime ctor 由 loadOwnerPeerCtor 惰性动态加载
 // + fail-soft 承担，装载期零耦合）。
 import type { Peer } from '@deepseek-ai/dsh-client-connection'
+import type { Context } from '@deepseek-ai/cordis'
+import type { CommandRuntime } from '@deepseek-ai/dsh-commands'
+import type { UserQuestionService } from '@deepseek-ai/dsh-user-questions'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import type {
   ForgeSettings,
   ForgeSettingsService,
@@ -44,7 +48,6 @@ import {
   emitForgeDiag,
   createExpertProfileResolver,
   FORGE_PACKAGE_NAME,
-  type AgentLookupFace,
   type ExpertProfileResolver,
   type ForgeDiagEmitFace,
   type SystemPromptSectionFace,
@@ -130,25 +133,20 @@ interface TaskLoopPlugin {
   inject: readonly string[]
 }
 
-/** 插件 ctx 结构化消费面（真 Context 结构兼容——provide 具名服务 + 可选 emit/防御 get）。 */
+/** 插件 ctx 结构化消费面（cordis Context 消费切片——spec SpecHostContext 同型投影）：
+ *  必需服务直取成员零缺席分支；可降级官方面经类型化 `get` 现查（AGENTS 1.12——get 返回
+ *  「服务或 undefined」）；forgeSettings 为跨插件具名服务键（非官方面），走 reflect 读。 */
 interface TaskLoopPluginCtx {
-  /** 服务注册官方面（cordis reflect.provide——Service 基类同径） */
+  readonly get?: Pick<Context, 'get'>['get']
   readonly reflect?: {
     provide?(name: string, value?: unknown): unknown
     get?(name: string): unknown
   }
-  /** cordis 事件混入（diag/log 事件域诊断埋点；缺席 = console 兜底） */
   readonly emit?: (event: string, payload: Record<string, unknown>) => void
-  /** 官方 dsh tools 注册缝（单装工具族注册正门——必要依赖硬声明，直取成员） */
   readonly tools: {
     register(definition: unknown): () => void
   }
 }
-
-/** forgeTasks 惰性读缝退役（plugin-interaction-contract M1——同包自读不再绕服务键）：
- *  typert 远端通道的取数闭包改直连本插件自持的 services.tasks（闭包传入 deps）——服务面
- *  收窄为在场标记后（2.4 收口）reflect.get 只会拿到标记对象，直连取数零运行期故障。
- */
 
 /** forgeSettings 具名服务键（core 单门读写——packages/core index.ts `provide('forgeSettings', …)` 同值） */
 const SETTINGS_SERVICE_KEY = 'forgeSettings'
@@ -607,10 +605,8 @@ export function registerToolFamily(
   }
 }
 
-/** 官方 commands 缝消费子面（dsh-commands CommandRuntime.register——零上游 import，结构兼容） */
-interface CommandsRegisterFace {
-  register(definition: unknown): () => void
-}
+/** 官方 commands 缝消费切片（官方 CommandRuntime.register——dsh-commands 官方类型投影） */
+type CommandsRegisterFace = Pick<CommandRuntime, 'register'>
 
 /**
  * /stop-dag-tasks 指令注册（官方 ctx.commands.register 正门）：经 cordis 运行期 inject
@@ -723,28 +719,20 @@ export function registerRunDagTasksCommand(
         tasks: services.tasks,
         resolveProjectKey: (cwd: string) => services.projectKeyOfCwd(cwd),
         ask: {
+          // userQuestions 官方面类型化现查（ctx.get——官方 Context 增广声明；缺席/劣形 =
+          // 问询不可投递 loud 报错，fail-soft 不静默——AGENTS 1.6 现查语义不变）
           ask: (
             request: Parameters<EscalationAskFace['ask']>[0],
           ): Promise<unknown> => {
-            const face = (
-              ctx as { reflect?: { get?(name: string): unknown } }
-            ).reflect?.get?.('userQuestions') as { ask?: unknown } | undefined
-            if (
-              face === undefined ||
-              face === null ||
-              typeof face.ask !== 'function'
-            ) {
+            const face = (ctx as TaskLoopPluginCtx).get?.('userQuestions')
+            if (face === undefined || typeof face.ask !== 'function') {
               throw new Error('userQuestions 提问通道缺席——问询不可投递')
             }
             return face.ask(request)
           },
         },
         resolveAgent: (ownerSessionId: string) => {
-          const agents = (
-            ctx as { reflect?: { get?(name: string): unknown } }
-          ).reflect?.get?.('agents') as
-            | { get?: (id: string) => unknown }
-            | undefined
+          const agents = (ctx as TaskLoopPluginCtx).get?.('agents')
           if (agents === undefined || typeof agents.get !== 'function') {
             // 可降级依赖缺席留痕（AGENTS 1.6 现查语义不变——每次消费点现查，缺席即留痕）
             emitForgeDiag(diagEmit, {
@@ -755,14 +743,13 @@ export function registerRunDagTasksCommand(
             })
             return undefined
           }
-          return agents.get(ownerSessionId)
+          return agents.get(SessionId(ownerSessionId))
         },
         enterAgent: async (ownerSessionId: string): Promise<unknown> => {
-          const controller = (
-            ctx as { reflect?: { get?(name: string): unknown } }
-          ).reflect?.get?.('sessionController') as
-            | { resolveAgent?: unknown }
-            | undefined
+          // sessionController 官方类型化现查（ctx.get——dsh-api-session-controller 声明）
+          const controller = (ctx as TaskLoopPluginCtx).get?.(
+            'sessionController',
+          )
           if (
             controller === undefined ||
             typeof controller.resolveAgent !== 'function'
@@ -776,7 +763,9 @@ export function registerRunDagTasksCommand(
             })
             return undefined
           }
-          const result = await controller.resolveAgent(ownerSessionId)
+          const result = await controller.resolveAgent(
+            SessionId(ownerSessionId),
+          )
           return (result as { agent?: unknown } | null)?.agent
         },
         ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
@@ -854,21 +843,13 @@ function registerForgeScheduleCommand(
       ? Promise.resolve(undefined)
       : queryForgeSpecAnchor(emit, input)
   }
-  // userQuestions 提问通道现查（spec 插件 userQuestionsFaceOf 同径——ask 方法在场才采信）
+  // userQuestions 提问通道现查（官方类型化 ctx.get——ask 方法在场才采信）
   const userQuestionsAskFaceOf = ():
-    | { ask(request: unknown): Promise<unknown> }
+    | Pick<UserQuestionService, 'ask'>
     | undefined => {
     try {
-      const face = (ctx as TaskLoopPluginCtx).reflect?.get?.(
-        'userQuestions',
-      ) as { ask?: unknown } | undefined
-      if (
-        face !== undefined &&
-        face !== null &&
-        typeof face.ask === 'function'
-      ) {
-        return face as unknown as { ask(request: unknown): Promise<unknown> }
-      }
+      const face = (ctx as TaskLoopPluginCtx).get?.('userQuestions')
+      if (face !== undefined && typeof face.ask === 'function') return face
     } catch {
       // 反射通道异常 = 缺席
     }
@@ -1251,11 +1232,9 @@ const taskLoopPlugin: TaskLoopPlugin = (
   // agentsRegistryOf 同形——cordis reflect.get 正门，缺席/劣形 = undefined 降级 warn）
   const chainNoticeSend = createChainNoticeSender({
     agentsOf: () => {
-      const viaReflect = (
-        ctx as { reflect?: { get?(name: string): unknown } }
-      ).reflect?.get?.('agents') as AgentLookupFace | undefined
-      return viaReflect !== undefined && typeof viaReflect.get === 'function'
-        ? viaReflect
+      const viaGet = (ctx as TaskLoopPluginCtx).get?.('agents')
+      return viaGet !== undefined && typeof viaGet.get === 'function'
+        ? viaGet
         : undefined
     },
     ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
