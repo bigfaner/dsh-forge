@@ -35,7 +35,11 @@ import {
 } from '../../host/schedule/projection.js'
 import type { ToolFamilyAssembly } from '../../host/assembly/tool-family.js'
 import type { TaskLoopAssembly } from '../../host/assembly/default-assembly.js'
-import type { TaskToolDefinitionFace } from '../../host/tools/faces.js'
+import type {
+  TaskToolDefinitionFace,
+  TaskToolExecFace,
+} from '../../host/tools/faces.js'
+import { agentStubOf } from '../support/assembly-ctx.js'
 import type { ExpertProfile } from '@dsh-forge/lib-api/expert-squad'
 import type { DiagLevel } from '@dsh-forge/lib-api/diag'
 
@@ -312,10 +316,8 @@ async function mountPlugins(
   }
 }
 
-function execOf(cwd: string): {
-  agent: { session: { id: string; header: { cwd: string } } }
-} {
-  return { agent: { session: { id: 's1', header: { cwd } } } }
+function execOf(cwd: string): TaskToolExecFace {
+  return { agent: agentStubOf({ id: 's1', cwd }) }
 }
 
 /** 建 approved spec（draft → awaiting_approval → approved 全合法边） */
@@ -515,7 +517,7 @@ describe('forge/loop-started 贯通（真实 cordis Context——容器内有就
       const start = await m.family.driver.start({
         source: { slug: 'wiring-pin' },
         ownerSessionId: 's-main',
-        parent: {},
+        parent: agentStubOf({ id: 's-main' }),
         projectId: projectKeyOf(m.root),
       })
       expect(start).toEqual({ ok: true, loopId: expect.any(String) })

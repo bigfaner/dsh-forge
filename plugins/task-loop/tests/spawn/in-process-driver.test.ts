@@ -7,16 +7,35 @@
 // spawn 拒绝面（ERR_SPAWN_FAILED 由 dispatchTask 防线承接——缺席形态联证）。
 import { describe, expect, it, vi } from 'vitest'
 
-const startInProcessRun = vi.fn()
+const startInProcessRun =
+  vi.fn<
+    (
+      request: ResolvedSubagentStartRequest,
+      options: InProcessRunOptions,
+    ) => Promise<SubagentRun>
+  >()
 
 vi.mock('@deepseek-ai/dsh-subagent-in-process-driver', () => ({
-  startInProcessRun: (...args: unknown[]) => startInProcessRun(...(args as [])),
+  startInProcessRun: (
+    request: ResolvedSubagentStartRequest,
+    options: InProcessRunOptions,
+  ) => startInProcessRun(request, options),
 }))
 
+import type { Agent } from '@deepseek-ai/dsh-agent'
+import type { ContentBlock } from '@deepseek-ai/dsh-llm'
+import type { InProcessRunOptions } from '@deepseek-ai/dsh-subagent-in-process-driver'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import type { AgentCancelCause, Session } from '@deepseek-ai/dsh-session'
+import type {
+  ResolvedSubagentStartRequest,
+  SubagentRun,
+} from '@deepseek-ai/dsh-subagent'
 import {
   appendCatalogChild,
   createInProcessDriverSpawn,
 } from '../../host/spawn/in-process-driver.js'
+import type { SpawnWorkerRequest } from '../../host/dispatch-core/index.js'
 import type { WorkerTreeGuard } from '../../host/spawn/job-tree.js'
 
 /** 守卫桩工厂（reclaim 调用计数——改进 4 终态可达断言） */
@@ -37,28 +56,96 @@ function guardSpy() {
 const flush = (): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, 0))
 
-/** 官方 SubagentRun 桩（真形状子集——id/localAgent（子 session header）/result/dispose）；
- *  events 在场 = session.snapshotEvents 桩（d5c4a1fa——适配层从子会话事件取末条 turn/end reason） */
+function sessionStub(
+  spec: {
+    readonly id?: string
+    readonly header?: Partial<Session['header']>
+  } = {},
+): Session & { append: ReturnType<typeof vi.fn> } {
+  const session = Object.create(null) as Session
+  const header = Object.create(null) as Session['header']
+  return Object.assign(session, {
+    id: SessionId(spec.id ?? 'session'),
+    header: Object.assign(header, spec.header ?? {}),
+    append: vi.fn(),
+  })
+}
+
+function agentStub(
+  spec: {
+    readonly session?: Session
+    readonly cancel?: (cause: { readonly kind: 'parent' }) => void
+  } = {},
+): Agent {
+  const agent = Object.create(null) as Agent
+  return Object.assign(
+    agent,
+    { session: spec.session ?? sessionStub() },
+    spec.cancel !== undefined ? { cancel: spec.cancel } : {},
+  )
+}
+
+type StubEvent =
+  | { type: 'turn/start'; seq: number; time: number; data: { turn: number } }
+  | {
+      type: 'step/start'
+      seq: number
+      time: number
+      data: { turn: number; step: number }
+    }
+  | {
+      type: 'assistant/message'
+      seq: number
+      time: number
+      data: Record<string, never>
+    }
+  | {
+      type: 'turn/end'
+      seq: number
+      time: number
+      data: {
+        turn: number
+        reason:
+          | { kind: 'completed' }
+          | { kind: 'aborted'; reason: AgentCancelCause }
+          | { kind: 'blocked' }
+          | { kind: 'error'; error: { code: string; message: string } }
+          | { kind: 'max-tokens' }
+      }
+    }
+
+/** 官方 SubagentRun 桩（真形状子集——id/localAgent/result/dispose；events 在场 =
+ *  session.snapshotEvents 桩——d5c4a1fa 适配层从子会话事件取末条 turn/end reason） */
 function runStub(
   over: Partial<{
     id: string
-    stopReason: string
-    output: { type: 'text'; text: string }[]
-    events: unknown[]
+    stopReason: 'completed' | 'aborted' | 'error' | 'max-tokens'
+    output: readonly ContentBlock[]
+    events: readonly StubEvent[]
+    localAgent: Agent
   }> = {},
-) {
+): SubagentRun {
   const events = over.events
+  const session =
+    over.localAgent !== undefined
+      ? undefined
+      : Object.assign(
+          sessionStub({
+            id: over.id ?? 'worker-session-7',
+            header: {
+              id: SessionId(over.id ?? 'worker-session-7'),
+              createdAt: 1_760_000_000_000,
+            },
+          }),
+          events !== undefined
+            ? { snapshotEvents: (): readonly StubEvent[] => events }
+            : {},
+        )
+  const localAgent =
+    over.localAgent ?? agentStub(session !== undefined ? { session } : {})
   return {
-    id: over.id ?? 'worker-session-7',
-    localAgent: {
-      session: {
-        header: {
-          id: over.id ?? 'worker-session-7',
-          createdAt: 1_760_000_000_000,
-        },
-        ...(events !== undefined ? { snapshotEvents: () => events } : {}),
-      },
-    },
+    id: SessionId(over.id ?? 'worker-session-7'),
+    localAgent,
     result: Promise.resolve({
       output: over.output ?? [{ type: 'text', text: 'worker final answer' }],
       stopReason: over.stopReason ?? 'completed',
@@ -67,9 +154,19 @@ function runStub(
   }
 }
 
-/** 派发父会话桩（session.append 可断言——catalog 目录事实落点） */
-function parentStub(over: Record<string, unknown> = {}) {
-  return { session: { id: 'dispatch-1', append: vi.fn(), ...over } }
+/** 派发父会话桩（session.append 可断言——catalog 目录事实落点；header 可注入 cwd 钉定面） */
+function parentStub(
+  over: { readonly header?: Partial<Session['header']> } = {},
+): Agent & {
+  readonly session: Session & { append: ReturnType<typeof vi.fn> }
+} {
+  const session = sessionStub({ id: 'dispatch-1', header: over.header })
+  return Object.assign(agentStub({ session }), { session })
+}
+
+function nonTextBlockStub(): ContentBlock {
+  const block = Object.create(null) as ContentBlock
+  return Object.assign(block, { type: 'image', url: 'x' })
 }
 
 describe('createInProcessDriverSpawn（适配契约——驱动器桩化）', () => {
@@ -92,17 +189,14 @@ describe('createInProcessDriverSpawn（适配契约——驱动器桩化）', ()
     })
     expect(handle.workerSessionId).toBe('worker-session-7')
     expect(startInProcessRun).toHaveBeenCalledTimes(1)
-    const [request, options] = startInProcessRun.mock.calls[0] as [
-      Record<string, unknown>,
-      unknown,
-    ]
+    const [request, options] = startInProcessRun.mock.calls[0]!
     expect(options).toEqual({})
     expect(request.prompt).toEqual([
       { type: 'text', text: 'BRIEFING FULL TEXT' },
     ])
     expect(request.parent).toBe(parent)
     expect(request.signal).not.toBe(signal) // 中继解耦（bug 修复）——驱动器不直挂调用方 signal
-    expect((request.signal as AbortSignal).aborted).toBe(false)
+    expect(request.signal.aborted).toBe(false)
     expect(request.label).toBe('feat-x/2.5')
     expect(request.toolFilter).toEqual({ deny: ['ask-user', 'queryTask'] })
     expect(request.agentOptions).toEqual({
@@ -130,9 +224,7 @@ describe('createInProcessDriverSpawn（适配契约——驱动器桩化）', ()
         deny: ['queryTask'],
       },
     })
-    const [request] = startInProcessRun.mock.calls[0] as [
-      Record<string, unknown>,
-    ]
+    const [request] = startInProcessRun.mock.calls[0]!
     expect(request.toolFilter).toEqual({
       allow: ['read', 'grep', 'ghost-unknown-tool'],
       deny: ['queryTask'],
@@ -144,10 +236,8 @@ describe('createInProcessDriverSpawn（适配契约——驱动器桩化）', ()
       signal: new AbortController().signal,
       toolFilter: {},
     })
-    const [bare] = startInProcessRun.mock.calls[1] as [Record<string, unknown>]
-    expect(
-      'toolFilter' in bare ? Object.keys(bare.toolFilter as object) : [],
-    ).toEqual([])
+    const [bare] = startInProcessRun.mock.calls[1]!
+    expect(Object.keys(bare.toolFilter ?? {})).toEqual([])
   })
 
   it('agentOptions 缺席 = 请求不携带键（回退父会话继承——直传 undefined 会被上游视为显式覆盖）', async () => {
@@ -160,9 +250,7 @@ describe('createInProcessDriverSpawn（适配契约——驱动器桩化）', ()
       toolFilter: { deny: [] },
       label: 'a/1',
     })
-    const [request] = startInProcessRun.mock.calls[0] as [
-      Record<string, unknown>,
-    ]
+    const [request] = startInProcessRun.mock.calls[0]!
     expect('agentOptions' in request).toBe(false)
   })
 
@@ -176,9 +264,7 @@ describe('createInProcessDriverSpawn（适配契约——驱动器桩化）', ()
       toolFilter: { deny: [] },
       persona: '你是质量门守卫：只认全绿证据。',
     })
-    const [request] = startInProcessRun.mock.calls[0] as [
-      Record<string, unknown>,
-    ]
+    const [request] = startInProcessRun.mock.calls[0]!
     expect(request.persona).toBe('你是质量门守卫：只认全绿证据。')
     startInProcessRun.mockResolvedValueOnce(runStub())
     await spawn({
@@ -187,9 +273,7 @@ describe('createInProcessDriverSpawn（适配契约——驱动器桩化）', ()
       signal: new AbortController().signal,
       toolFilter: { deny: [] },
     })
-    const [request2] = startInProcessRun.mock.calls[1] as [
-      Record<string, unknown>,
-    ]
+    const [request2] = startInProcessRun.mock.calls[1]!
     expect('persona' in request2).toBe(false)
   })
 
@@ -199,10 +283,7 @@ describe('createInProcessDriverSpawn（适配契约——驱动器桩化）', ()
       stopReason: 'max-tokens',
       output: [
         { type: 'text', text: 'part one' },
-        { type: 'image', url: 'x' } as unknown as {
-          type: 'text'
-          text: string
-        },
+        nonTextBlockStub(),
         { type: 'text', text: 'part two' },
       ],
     })
@@ -227,17 +308,21 @@ describe('createInProcessDriverSpawn（适配契约——驱动器桩化）', ()
     const upstream = new AbortController()
     // 桩复刻上游真行为（child.cancel → inbox.clear → projection 已注销时抛错——线上
     // 同款报错原文）：abort 后转发直调 localAgent.cancel，抛错必须被缝内就地吞掉
-    const run = runStub()
-    ;(run as { localAgent?: unknown }).localAgent = {
-      session: {
-        header: { id: 'worker-session-7', createdAt: 1_760_000_000_000 },
-      },
-      cancel: () => {
-        throw new Error(
-          `agent "182ae054" cannot read inbox state: its projection registration is not active`,
-        )
-      },
-    }
+    const run = runStub({
+      localAgent: agentStub({
+        session: sessionStub({
+          header: {
+            id: SessionId('worker-session-7'),
+            createdAt: 1_760_000_000_000,
+          },
+        }),
+        cancel: () => {
+          throw new Error(
+            `agent "182ae054" cannot read inbox state: its projection registration is not active`,
+          )
+        },
+      }),
+    })
     startInProcessRun.mockResolvedValueOnce(run)
     await spawn({
       prompt: 'P',
@@ -256,28 +341,31 @@ describe('createInProcessDriverSpawn（适配契约——驱动器桩化）', ()
     let driverSignal: AbortSignal | undefined
     const cancel = vi.fn()
     let settle!: (r: {
-      output: { type: 'text'; text: string }[]
-      stopReason: string
+      output: readonly ContentBlock[]
+      stopReason: 'completed' | 'aborted' | 'error' | 'max-tokens'
     }) => void
     startInProcessRun.mockImplementationOnce(
-      async (request: { signal: AbortSignal }) => {
+      async (request: ResolvedSubagentStartRequest) => {
         driverSignal = request.signal
         // 受控结算：result 挂起，测试在 abort 之后才 settle——映射在结算时读 cancelled（真时序）
-        const run = {
-          id: 'worker-session-7',
+        const run: SubagentRun = {
+          id: SessionId('worker-session-7'),
           result: new Promise<{
-            output: { type: 'text'; text: string }[]
-            stopReason: string
+            output: readonly ContentBlock[]
+            stopReason: 'completed' | 'aborted' | 'error' | 'max-tokens'
           }>((resolve) => {
             settle = resolve
           }),
           dispose: async () => {},
-          localAgent: {
-            session: {
-              header: { id: 'worker-session-7', createdAt: 1_760_000_000_000 },
-            },
-            cancel,
-          },
+          localAgent: agentStub({
+            session: sessionStub({
+              header: {
+                id: SessionId('worker-session-7'),
+                createdAt: 1_760_000_000_000,
+              },
+            }),
+            cancel: (cause) => cancel(cause),
+          }),
         }
         return run
       },
@@ -397,9 +485,7 @@ describe('cwd 钉定核销（1.14 判例修复——worker 会话未钉定 workt
       workspaceCwd: PIN.replaceAll('\\', '/'),
     })
     expect(handle.workerSessionId).toBe('worker-session-7')
-    const [request] = startInProcessRun.mock.calls.at(-1) as [
-      Record<string, unknown>,
-    ]
+    const [request] = startInProcessRun.mock.calls.at(-1)!
     expect('workspaceCwd' in request).toBe(false) // 官方 SubagentStartRequest 无 cwd 覆盖位——不外泄
   })
 
@@ -445,7 +531,7 @@ describe('cwd 钉定核销（1.14 判例修复——worker 会话未钉定 workt
 })
 
 describe('进程树守卫接线（改进 4——清理路径全部终态可达）', () => {
-  const requestOf = () => ({
+  const requestOf = (): SpawnWorkerRequest => ({
     prompt: 'P',
     parent: parentStub(),
     signal: new AbortController().signal,
@@ -498,7 +584,7 @@ describe('进程树守卫接线（改进 4——清理路径全部终态可达�
 })
 
 describe('subagent/catalog 目录事实（官方 establishCatalogChild 同式——父会话日志落点）', () => {
-  const requestOf = (parent: unknown) => ({
+  const requestOf = (parent: Agent): SpawnWorkerRequest => ({
     prompt: 'P',
     parent,
     signal: new AbortController().signal,
@@ -552,10 +638,9 @@ describe('subagent/catalog 目录事实（官方 establishCatalogChild 同式—
   it('子会话 header.createdAt 不可读 = 拒绝追加（目录事实缺 childCreatedAt 会拒还原——不落半截事实）', async () => {
     const spawn = createInProcessDriverSpawn()
     const parent = parentStub()
-    const run = runStub()
-    ;(run.localAgent as { session: { header: unknown } }).session = {
-      header: {},
-    }
+    const run = runStub({
+      localAgent: agentStub({ session: sessionStub({ header: {} }) }),
+    })
     startInProcessRun.mockResolvedValueOnce(run)
     await expect(spawn(requestOf(parent))).rejects.toThrow(
       /\[spawn-catalog\].*childCreatedAt/,

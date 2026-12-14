@@ -24,6 +24,7 @@ import type { SpawnWorkerHandle } from '../../host/dispatch-core/spawn.js'
 import { assembleTaskLoopServices } from '../../host/assembly/default-assembly.js'
 import { assembleTaskLoopToolFamily } from '../../host/assembly/tool-family.js'
 import taskLoopPlugin from '../../host/index.js'
+import { agentStubOf } from '../support/assembly-ctx.js'
 import { hostFaceOf } from '../support/assembly-ctx.js'
 
 // worker spawn 替身（模块级 mock——请求录制 + submit 后 end_turn 终态；spawn 是进程外装配面）
@@ -141,7 +142,7 @@ describe('forge/loop-started 发射缝装配锚（真实 Context——tool-famil
       const start = await family.driver.start({
         source: { slug: 'alpha' },
         ownerSessionId: 's-1',
-        parent: {},
+        parent: undefined,
         projectId: projectKey,
       })
       expect(start).toEqual({ ok: true, loopId: expect.any(String) })
@@ -194,7 +195,7 @@ describe('forge/loop-started 发射缝装配锚（真实 Context——tool-famil
       const start = await family.driver.start({
         source: { slug: 'alpha' },
         ownerSessionId: 's-2',
-        parent: {},
+        parent: undefined,
         projectId: projectKey,
       })
       expect(start).toEqual({ ok: true, loopId: expect.any(String) })
@@ -250,7 +251,7 @@ describe('forge/task-settled 发射缝装配锚（真实 Context——submit_tas
           gate: { compile: true, fmt: true, lint: true, test: true },
         },
         {
-          agent: { session: { id: 's-1', header: { cwd: ws } } },
+          agent: agentStubOf({ id: 's-1', cwd: ws }),
         },
       )) as { status: string }
       expect(out.status).toBe('completed')
@@ -290,7 +291,7 @@ describe('forge/task-settled 发射缝装配锚（真实 Context——submit_tas
           blocked: { reason: '缺依赖', kind: 'new-problem' },
         },
         {
-          agent: { session: { id: 's-1', header: { cwd: ws } } },
+          agent: agentStubOf({ id: 's-1', cwd: ws }),
         },
       )) as { status: string }
       expect(out.status).toBe('blocked')

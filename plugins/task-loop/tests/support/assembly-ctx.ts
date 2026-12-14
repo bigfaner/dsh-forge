@@ -256,8 +256,10 @@ export interface AgentStubSpec {
   readonly id: string
   readonly cwd?: string
   readonly origin?: string
+  readonly createdAt?: number
   readonly append?: (type: string, data: HostEventPayload) => void
   readonly steer?: (message: HostEventPayload) => void
+  readonly get?: HostCtxFace['get']
 }
 
 /** typed Agent/CommandInvocation 替身（Object.assign 部分装配——未消费成员保持缺席，替身只落测试进程） */
@@ -269,12 +271,14 @@ export function agentStubOf(spec: AgentStubSpec): Agent {
     header: {
       ...(spec.cwd !== undefined ? { cwd: spec.cwd } : {}),
       ...(spec.origin !== undefined ? { origin: spec.origin } : {}),
+      ...(spec.createdAt !== undefined ? { createdAt: spec.createdAt } : {}),
     },
     ...(spec.append !== undefined ? { append: spec.append } : {}),
   })
   Object.assign(agent, {
     id: spec.id,
     session,
+    ctx: { get: spec.get ?? (() => undefined) },
     ...(spec.steer !== undefined ? { steer: spec.steer } : {}),
   })
   return agent

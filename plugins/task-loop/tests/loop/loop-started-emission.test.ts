@@ -326,7 +326,7 @@ async function untilSettled(driver: {
 const START = {
   source: SOURCE,
   ownerSessionId: OWNER,
-  parent: {},
+  parent: undefined,
   worktree: 'Z:\\wt\\feat-x',
   projectId: PROJECT,
 } as const

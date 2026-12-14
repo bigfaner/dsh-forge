@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { BugRecurrenceCandidate } from '@dsh-forge/lib-api/dto/forge'
 import { createRecurrenceFaces } from '../../host/dispatch-core/recurrence-faces.js'
+import type { SameSeamRecurrenceScope } from '../../host/dispatch-core/claim.js'
 import { recurrenceEscalationGuard } from '../../host/dispatch-core/claim.js'
 
 const CHAIN3: readonly BugRecurrenceCandidate[] = [
@@ -66,11 +67,11 @@ describe('createRecurrenceFaces（bug 0db72bcb 生产装配工厂）', () => {
   })
 
   it('findRecurrenceCandidates：sourceTaskId 透传 bugs 域 scope（bug bdbe8218——参数做实功，域层结构化解析消费）', async () => {
-    const captured: Array<Record<string, unknown>> = []
+    const captured: SameSeamRecurrenceScope[] = []
     const faces = createRecurrenceFaces({
       bugs: {
         findRecurrenceCandidates: async (_projectId, scope) => {
-          captured.push({ ...scope })
+          captured.push(scope)
           return []
         },
       },
@@ -232,7 +233,10 @@ describe('createRecurrenceFaces（bug 0db72bcb 生产装配工厂）', () => {
   })
 
   it('findRecurrenceCandidates：台账域服务 face 委派（scope 透传——sourceTaskId 随行，bug bdbe8218 消解）', async () => {
-    const calls: unknown[] = []
+    const calls: {
+      readonly projectId: string
+      readonly scope: SameSeamRecurrenceScope
+    }[] = []
     const faces = createRecurrenceFaces({
       bugs: {
         findRecurrenceCandidates: async (projectId, scope) => {

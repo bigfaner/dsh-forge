@@ -4,9 +4,13 @@
 // tasks/spawn 全桩；登记表 = 模块级易失（resetExclusiveLoopSources 跨用例复位）。
 // slug 化锚：表键 = 容器 slug 本身（kind::slug 双段键随 source_kind 判别词退役）。
 import { afterEach, describe, expect, it } from 'vitest'
+import { agentStubOf } from '../support/assembly-ctx.js'
 import type { TaskSnapshot } from '../../host/domain/tasks/types.js'
 import type { TasksService } from '../../host/domain/tasks/service.js'
-import type { ClaimTaskResult } from '../../host/domain/tasks/claim.js'
+import type {
+  ClaimTaskInput,
+  ClaimTaskResult,
+} from '../../host/domain/tasks/claim.js'
 import type { TaskStats } from '../../host/domain/tasks/list.js'
 import type { TaskStatus } from '../../host/domain/tasks/types.js'
 import {
@@ -73,14 +77,14 @@ function statsOf(pending: number): TaskStats {
 
 interface Harness {
   deps: DispatchCoreDeps
-  claimInputs: unknown[]
+  claimInputs: ClaimTaskInput[]
   setClaim(result: ClaimTaskResult): void
   /** 让 claimTask 桩模仿真核：exclusivityGuard 在场即对目标行调用（命中独占源 → 抛） */
   setClaimAppliesGuard(apply: boolean): void
 }
 
 function harness(claimedTask: TaskSnapshot | null): Harness {
-  const claimInputs: unknown[] = []
+  const claimInputs: ClaimTaskInput[] = []
   let claimResult: ClaimTaskResult = {
     task: claimedTask,
     dispatchPrompt: 'PERSONA + <task-context>',
@@ -89,14 +93,12 @@ function harness(claimedTask: TaskSnapshot | null): Harness {
     reclaimed: false,
   }
   let applyGuard = false
-  const tasks = {
-    claimTask: async (input: unknown) => {
+  const tasks = Object.assign(Object.create(null) as TasksService, {
+    claimTask: async (input: ClaimTaskInput) => {
       claimInputs.push(input)
       // 模仿真核（S1c 守卫契约）：守卫在场即对目标行判——命中独占源抛（事务回滚归真核单测）
-      if (applyGuard) {
-        const guard = (input as { exclusivityGuard?: (t: unknown) => void })
-          .exclusivityGuard
-        guard?.({
+      if (applyGuard && input.exclusivityGuard !== undefined) {
+        input.exclusivityGuard({
           slug: claimedTask?.slug ?? 'feat-x',
           localId: claimedTask?.localId ?? '2.5',
           taskStatus: 'pending',
@@ -112,7 +114,7 @@ function harness(claimedTask: TaskSnapshot | null): Harness {
     submitTask: async () => {
       throw new Error('not expected')
     },
-  } as unknown as TasksService
+  })
   const sink: ForgeEventSink = {
     emit: () => {},
     prepare: async () => {},
@@ -142,7 +144,7 @@ function execOf(): DispatchCoreExec {
   const attribution: { slug?: string } = {}
   return {
     attribution,
-    parent: { agentTag: 'parent' },
+    parent: agentStubOf({ id: 'parent' }),
     signal: undefined,
     verb: 'dispatchTask',
   }
@@ -191,7 +193,7 @@ describe('显式 slug 径：活循环任务源的外部 dispatchTask 被拒（cl
       h.deps,
       execOf(),
       argsOf({ source: { slug: 'feat-x' } }),
-    ).catch((e: unknown) => e)
+    ).catch((e: Error | LoopSourceExclusiveError) => e)
     expect(err).toBeInstanceOf(LoopSourceExclusiveError)
     const exclusive = err as LoopSourceExclusiveError
     expect(exclusive.message).toContain('feat-x')
@@ -253,8 +255,8 @@ describe('盲选径：exclusivityGuard 随 claimTask 进核，目标命中独占
     await expect(
       dispatchCore(h.deps, execOf(), argsOf()),
     ).rejects.toBeInstanceOf(LoopSourceExclusiveError)
-    const input = h.claimInputs[0] as Record<string, unknown>
-    expect(typeof input.exclusivityGuard).toBe('function')
+    const input = h.claimInputs[0]
+    expect(typeof input?.exclusivityGuard).toBe('function')
   })
 
   it('无活跃独占 → 外部 claim 不携带守卫键（冷路径入参逐字节等价）', async () => {
@@ -285,7 +287,7 @@ describe('会话单活门控（ownerActiveLoopOf / ownerSingleActiveRejection—
         | {
             readonly source: { readonly slug: string }
             readonly ownerSessionId: string
-            readonly suspended?: unknown
+            readonly suspended?: { readonly since: number }
           }
         | undefined,
     ) =>

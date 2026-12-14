@@ -7,7 +7,9 @@
 // 误归属的消解）；⑤reclaim 幂等（terminate 单发）；⑥pid 复位（reclaim 后 keeperPid
 // 复位——guard 复位回归断言）。
 import { describe, expect, it, vi } from 'vitest'
+import { spawn } from 'node:child_process'
 import { EventEmitter } from 'node:events'
+import { Readable } from 'node:stream'
 import {
   mkdirSync,
   readFileSync,
@@ -20,7 +22,6 @@ import { join } from 'node:path'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import type { ChildProcess } from 'node:child_process'
-import type { Readable } from 'node:stream'
 import {
   createWorkerTreeGuard,
   ensureKeeperAssembly,
@@ -31,6 +32,7 @@ import {
 } from '../../host/spawn/job-tree.js'
 import type {
   KeeperProcess,
+  WorkerTreeGuard,
   WorkerTreeGuardDeps,
 } from '../../host/spawn/job-tree.js'
 import type { ForgeDiagEmitFace, ForgeDiagPayload } from '../../host/faces.js'
@@ -51,6 +53,20 @@ function queueContent(queueDir: string): string {
   } catch {
     return ''
   }
+}
+
+function stdoutStub(): Readable {
+  return new Readable({ read: () => {} })
+}
+
+function keeperStdoutOf(guard: WorkerTreeGuard): Readable | undefined {
+  return (guard as { keeper?: { stdout: Readable } }).keeper?.stdout
+}
+
+function fakeChildProcess(pid: number): ChildProcess {
+  const cp = Object.create(EventEmitter.prototype) as ChildProcess
+  Object.assign(cp, { pid })
+  return cp
 }
 
 function deps(
@@ -91,11 +107,11 @@ describe('createWorkerTreeGuard（keeper 协议契约）', () => {
     const guard = createWorkerTreeGuard(
       deps('win32', (args) => {
         captured = args
-        const stdout = new EventEmitter()
+        const stdout = stdoutStub()
         queueMicrotask(() => stdout.emit('data', `ready 4242\n`))
         return {
           pid: 4242,
-          stdout: stdout as unknown as Readable,
+          stdout,
           exited: new Promise<void>(() => {}),
         } satisfies KeeperProcess
       }),
@@ -116,11 +132,11 @@ describe('createWorkerTreeGuard（keeper 协议契约）', () => {
     const guard = createWorkerTreeGuard(
       deps('win32', (args) => {
         queueDir = args.queueDir
-        const stdout = new EventEmitter()
+        const stdout = stdoutStub()
         queueMicrotask(() => stdout.emit('data', `ready 4242\n`))
         return {
           pid: 4242,
-          stdout: stdout as unknown as Readable,
+          stdout,
           exited: new Promise<void>(() => {}),
         } satisfies KeeperProcess
       }),
@@ -139,12 +155,12 @@ describe('createWorkerTreeGuard（keeper 协议契约）', () => {
     const stdoutPipes: EventEmitter[] = []
     const launcher: WorkerTreeGuardDeps['keeperLauncher'] = (args) => {
       dirs.push(args.queueDir)
-      const stdout = new EventEmitter()
+      const stdout = stdoutStub()
       stdoutPipes.push(stdout)
       queueMicrotask(() => stdout.emit('data', 'ready 4242\n'))
       return {
         pid: 4242,
-        stdout: stdout as unknown as Readable,
+        stdout,
         exited: new Promise<void>(() => {}),
       } satisfies KeeperProcess
     }
@@ -167,12 +183,12 @@ describe('createWorkerTreeGuard（keeper 协议契约）', () => {
     const stdoutPipes: EventEmitter[] = []
     const launcher: WorkerTreeGuardDeps['keeperLauncher'] = (args) => {
       dirs.push(args.queueDir)
-      const stdout = new EventEmitter()
+      const stdout = stdoutStub()
       stdoutPipes.push(stdout)
       queueMicrotask(() => stdout.emit('data', 'ready 4242\n'))
       return {
         pid: 4242,
-        stdout: stdout as unknown as Readable,
+        stdout,
         exited: new Promise<void>(() => {}),
       } satisfies KeeperProcess
     }
@@ -191,11 +207,11 @@ describe('createWorkerTreeGuard（keeper 协议契约）', () => {
     const guard = createWorkerTreeGuard(
       deps('win32', (args) => {
         queueDir = args.queueDir
-        const stdout = new EventEmitter()
+        const stdout = stdoutStub()
         queueMicrotask(() => stdout.emit('data', 'ready 4242\n'))
         return {
           pid: 4242,
-          stdout: stdout as unknown as Readable,
+          stdout,
           exited: new Promise<void>(() => {}),
         } satisfies KeeperProcess
       }),
@@ -203,8 +219,7 @@ describe('createWorkerTreeGuard（keeper 协议契约）', () => {
     await guard.whenReady
     await new Promise((resolve) => setTimeout(resolve, 0))
     const before = queueContent(queueDir!)
-    const stdout = (guard as unknown as { keeper?: { stdout: EventEmitter } })
-      .keeper!.stdout
+    const stdout = keeperStdoutOf(guard)!
     stdout.emit('data', 'assigned 900\n')
     stdout.emit('data', 'assign-failed 901\n')
     await new Promise((resolve) => setTimeout(resolve, 0))
@@ -217,11 +232,11 @@ describe('createWorkerTreeGuard（keeper 协议契约）', () => {
     const guard = createWorkerTreeGuard(
       deps('win32', (args) => {
         queueDir = args.queueDir
-        const stdout = new EventEmitter()
+        const stdout = stdoutStub()
         queueMicrotask(() => stdout.emit('data', 'ready 4242\n'))
         return {
           pid: 4242,
-          stdout: stdout as unknown as Readable,
+          stdout,
           exited: new Promise<void>((resolve) => {
             finishKeeper = resolve
           }),
@@ -256,22 +271,22 @@ describe('createWorkerTreeGuard（keeper 协议契约）', () => {
     let finishKeeper!: () => void
     const errors: string[] = []
     const origError = console.error
-    console.error = (...args: unknown[]) => {
+    console.error = (...args: string[]) => {
       errors.push(args.map(String).join(' '))
     }
     try {
       const guard = createWorkerTreeGuard(
-        deps('win32', () => ({
-          pid: 4242,
-          stdout: (() => {
-            const stdout = new EventEmitter()
-            queueMicrotask(() => stdout.emit('data', 'ready 4242\n'))
-            return stdout
-          })() as unknown as Readable,
-          exited: new Promise<void>((resolve) => {
-            finishKeeper = resolve
-          }),
-        })),
+        deps('win32', () => {
+          const stdout = stdoutStub()
+          queueMicrotask(() => stdout.emit('data', 'ready 4242\n'))
+          return {
+            pid: 4242,
+            stdout,
+            exited: new Promise<void>((resolve) => {
+              finishKeeper = resolve
+            }),
+          }
+        }),
       )
       await guard.whenReady
       expect(guard.keeperPid).toBe(4242) // ready 已处理
@@ -290,7 +305,7 @@ describe('createWorkerTreeGuard（keeper 协议契约）', () => {
     const guard = createWorkerTreeGuard(
       deps('win32', () => ({
         pid: 4242,
-        stdout: new EventEmitter() as unknown as Readable,
+        stdout: stdoutStub(),
         exited: new Promise<void>((resolve) => {
           finish = resolve
         }),
@@ -306,12 +321,10 @@ describe('createWorkerTreeGuard（keeper 协议契约）', () => {
 
 describe('R2-minor②（hostOwned 出生路径补全）', () => {
   it('Add-Type 编译子进程出生即登记 hostOwned（在世 keeper 不收编——修复声称保护却未登记的缺口）', async () => {
-    const fake = new EventEmitter() as unknown as ChildProcess
-    Object.defineProperty(fake, 'pid', { value: 777 })
+    const fake = fakeChildProcess(777)
     const compiling = ensureKeeperAssembly({
       forceCompile: true, // 真机 Dll 缓存在场也强制走编译分支——出生路径登记断言不依赖缓存缺席
-      spawnCompile: (() =>
-        fake) as unknown as typeof import('node:child_process').spawn,
+      spawnCompile: (() => fake) as typeof spawn,
     })
     expect(hostOwnedPidsSnapshot()).toContain(777) // spawn 同步返回后登记即在
     fake.emit('exit')
@@ -334,14 +347,14 @@ describe('R2-major②③（bug 458fa355）：互认竞态 / 宿主子进程收�
     const pipes: EventEmitter[] = []
     const launcher: WorkerTreeGuardDeps['keeperLauncher'] = (args) => {
       dirs.push(args.queueDir)
-      const stdout = new EventEmitter()
+      const stdout = stdoutStub()
       pipes.push(stdout)
       if (pipes.length === 1)
         queueMicrotask(() => stdout.emit('data', 'ready 4242\n'))
       // 第二个 keeper：pid 已定（5151）但 ready 行不发——宿主处理 ready 前的互认竞态窗口
       return {
         pid: pipes.length === 1 ? 4242 : 5151,
-        stdout: stdout as unknown as Readable,
+        stdout,
         exited: new Promise<void>(() => {}),
       } satisfies KeeperProcess
     }
@@ -358,25 +371,23 @@ describe('R2-major②③（bug 458fa355）：互认竞态 / 宿主子进程收�
   })
 
   it('宿主自有 exec 子进程：登记后 candidate 零收编（exclude 落队）；exit 后登记解除恢复可收编', async () => {
-    const fake = new EventEmitter() as unknown as ChildProcess
-    Object.defineProperty(fake, 'pid', { value: 999 })
+    const fake = fakeChildProcess(999)
     noteHostOwnedChild(fake)
     let queueDir: string | undefined
     const guard = createWorkerTreeGuard(
       deps('win32', (args) => {
         queueDir = args.queueDir
-        const stdout = new EventEmitter()
+        const stdout = stdoutStub()
         queueMicrotask(() => stdout.emit('data', 'ready 4242\n'))
         return {
           pid: 4242,
-          stdout: stdout as unknown as Readable,
+          stdout,
           exited: new Promise<void>(() => {}),
         } satisfies KeeperProcess
       }),
     )
     await guard.whenReady
-    const stdout = (guard as unknown as { keeper?: { stdout: EventEmitter } })
-      .keeper!.stdout
+    const stdout = keeperStdoutOf(guard)!
     stdout.emit('data', 'candidate 999\n')
     await tick()
     expect(queueContent(queueDir!)).not.toContain('claim 999')
@@ -412,11 +423,11 @@ describe('R2-major②③（bug 458fa355）：互认竞态 / 宿主子进程收�
     const guard = createWorkerTreeGuard(
       deps('win32', (args) => {
         queueDir = args.queueDir
-        const stdout = new EventEmitter()
+        const stdout = stdoutStub()
         queueMicrotask(() => stdout.emit('data', 'ready 4242\n'))
         return {
           pid: 4242,
-          stdout: stdout as unknown as Readable,
+          stdout,
           exited: new Promise<void>((resolve) => {
             finishKeeper = resolve
           }),
@@ -443,15 +454,15 @@ describe('R2-major②③（bug 458fa355）：互认竞态 / 宿主子进程收�
   it('bug 0fc07374：队列目录运行中被外部删除 → 首次写失败禁用后不再重复尝试（错误单条、零连喷）', async () => {
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     let queueDir: string | undefined
-    let pipe: EventEmitter
+    let pipe: Readable | undefined
     const guard = createWorkerTreeGuard(
       deps('win32', (args) => {
         queueDir = args.queueDir
-        pipe = new EventEmitter()
+        pipe = stdoutStub()
         queueMicrotask(() => pipe!.emit('data', 'ready 4242\n'))
         return {
           pid: 4242,
-          stdout: pipe as unknown as Readable,
+          stdout: pipe,
           exited: new Promise<void>(() => {}),
         } satisfies KeeperProcess
       }),
@@ -477,11 +488,11 @@ describe('R2-major②③（bug 458fa355）：互认竞态 / 宿主子进程收�
     const guard = createWorkerTreeGuard(
       deps('win32', (args) => {
         queueDir = args.queueDir
-        const stdout = new EventEmitter()
+        const stdout = stdoutStub()
         queueMicrotask(() => stdout.emit('data', 'ready 4242\n'))
         return {
           pid: 4242,
-          stdout: stdout as unknown as Readable,
+          stdout,
           exited: new Promise<void>((resolve) => {
             finishKeeper = resolve
           }),
@@ -508,11 +519,11 @@ describe('队列目录锚（queueBaseDir）', () => {
     (queueDirs: string[]): NonNullable<WorkerTreeGuardDeps['keeperLauncher']> =>
     (args) => {
       queueDirs.push(args.queueDir)
-      const stdout = new EventEmitter()
+      const stdout = stdoutStub()
       queueMicrotask(() => stdout.emit('data', 'ready 4242\n'))
       return {
         pid: 4242,
-        stdout: stdout as unknown as Readable,
+        stdout,
         exited: new Promise<void>(() => {}),
       } satisfies KeeperProcess
     }
@@ -607,7 +618,7 @@ describe('sink 接线时序（引导期 typed diag 可达）', () => {
     writeFileSync(base, 'x', 'utf8')
     const errors: string[] = []
     const origError = console.error
-    console.error = (...args: unknown[]) => {
+    console.error = (...args: string[]) => {
       errors.push(args.map(String).join(' '))
     }
     try {

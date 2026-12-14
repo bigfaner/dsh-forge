@@ -299,7 +299,7 @@ describe('机械③/④ · createLoopDriver 生产装配落库级落标记（bug
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
       worktree: 'Z:\\wt\\feat-x',
     })
     await untilSettled(built.driver)
@@ -348,7 +348,7 @@ describe('机械③/④ · createLoopDriver 生产装配落库级落标记（bug
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
       worktree: 'Z:\\wt\\feat-x',
     })
     await untilSettled(built.driver)
@@ -472,7 +472,7 @@ describe('落库级唯一约束兜底（DDL partial unique index + append-only �
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
       worktree: 'Z:\\wt\\feat-x',
     })
     await untilSettled(built.driver)

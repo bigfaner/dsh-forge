@@ -12,6 +12,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { TaskSnapshot } from '../../host/domain/tasks/types.js'
 import type { TasksService } from '../../host/domain/tasks/service.js'
+import type { TransitionTaskInput } from '../../host/domain/tasks/transition.js'
 import {
   settleWorkerRun,
   gitCommitLanding,
@@ -50,7 +51,7 @@ function handle(): SpawnWorkerHandle {
 interface StubOptions {
   readonly status?: 'completed' | 'blocked' | 'in_progress'
   readonly settlement?: LastSettlementView
-  readonly transitions?: unknown[]
+  readonly transitions?: TransitionTaskInput[]
 }
 
 function tasksStub(options: StubOptions = {}): {
@@ -67,13 +68,12 @@ function tasksStub(options: StubOptions = {}): {
     options.settlement === undefined
       ? undefined
       : { lastByTask: async () => options.settlement }
-  const tasks = {
+  const tasks = Object.assign(Object.create(null) as TasksService, {
     queryTask: async () => query,
-    transitionTask: async (input: unknown) => {
+    transitionTask: async (input: TransitionTaskInput) => {
       options.transitions?.push(input)
       return snapshot({
-        taskStatus: (input as { toStatus: string })
-          .toStatus as TaskSnapshot['taskStatus'],
+        taskStatus: input.toStatus,
       })
     },
     taskStats: async () => ({
@@ -92,7 +92,7 @@ function tasksStub(options: StubOptions = {}): {
       gatedPending: 0,
     }),
     listTasks: async () => [],
-  } as unknown as TasksService
+  })
   return settlements !== undefined ? { tasks, settlements } : { tasks }
 }
 
@@ -256,7 +256,7 @@ describe('1.14 · 提交落点核验（settleWorkerRun cwd 钉定收口）', () 
   })
 
   it('落点不一致（判例 366bec6a 落 main）→ landing-rejected 显式处置：任务真化 interrupted（可恢复态）+ cause 自解释', async () => {
-    const transitions: unknown[] = []
+    const transitions: TransitionTaskInput[] = []
     const settlement = await settleWorkerRun(
       {
         ...tasksStub({ settlement: successSettlement('abc1234'), transitions }),
@@ -290,7 +290,7 @@ describe('1.14 · 提交落点核验（settleWorkerRun cwd 钉定收口）', () 
   })
 
   it('核验故障（git 不可用）→ landing-rejected 显式处置（fail-loud——落点判据不成立不静默）', async () => {
-    const transitions: unknown[] = []
+    const transitions: TransitionTaskInput[] = []
     const settlement = await settleWorkerRun(
       {
         ...tasksStub({ settlement: successSettlement('abc1234'), transitions }),

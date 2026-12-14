@@ -16,6 +16,8 @@ import {
   recurrenceEscalationGuard,
   rejectionFailureOf,
   sameSeamCountOf,
+  type ModelingReportPresentFace,
+  type SameSeamRecurrenceScope,
 } from '../../host/dispatch-core/claim.js'
 
 function snapshot(over: Partial<TaskSnapshot> = {}): TaskSnapshot {
@@ -184,7 +186,7 @@ describe('T3 守卫（recurrenceEscalationGuard）两态', () => {
     expect(warn?.message).toContain('feat-x/fix-2')
   })
   it('报告探测输入携 bugIds（命中链成员——probes/<bugId>/ 顶层 .md 探测锚）', async () => {
-    const inputs: unknown[] = []
+    const inputs: Parameters<ModelingReportPresentFace>[0][] = []
     await recurrenceEscalationGuard({
       projectId: 'p-1',
       task: snapshot(),
@@ -204,7 +206,10 @@ describe('T3 守卫（recurrenceEscalationGuard）两态', () => {
     ])
   })
   it('归属 scope 传参：face 收到 {slug, localId, sourceTaskId}（sourceTaskId = fixOfTaskId）；无关提案容器链不进候选集 → 放行', async () => {
-    const scopes: unknown[] = []
+    const scopes: {
+      readonly projectId: string
+      readonly scope: SameSeamRecurrenceScope
+    }[] = []
     const rejection = await recurrenceEscalationGuard({
       projectId: 'p-1',
       task: snapshot({
@@ -233,7 +238,7 @@ describe('T3 守卫（recurrenceEscalationGuard）两态', () => {
         },
       },
     ])
-    expect('files' in (scopes[0] as { scope: object }).scope).toBe(false)
+    expect(scopes[0] !== undefined && 'files' in scopes[0].scope).toBe(false)
   })
   it('本任务缺陷挂链最长祖先径全边 ≥ 2 → 仍拦截（域层 fullEdgeCount 口径）', async () => {
     const rejection = await recurrenceEscalationGuard({

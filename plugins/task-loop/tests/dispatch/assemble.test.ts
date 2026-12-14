@@ -127,7 +127,7 @@ describe('workerAgentOptionsOf：reasoning 三级合成（① 条目 > ② 档�
 
 // ─────────────────────────── 模块④：deriveWorkerToolFilter 路由档位收敛 ───────────────────────────
 
-import type { WorkerRouteProfile } from '../../host/faces.js'
+import type { WorkerRouteProfile, ForgeDiagBase } from '../../host/faces.js'
 import { EXPERT_BUILTIN_QUERY_TOOLS } from '@dsh-forge/lib-api/expert-squad'
 import {
   deriveTriageToolFilter,
@@ -180,7 +180,7 @@ describe('deriveWorkerToolFilter：路由档位收敛注入（模块④）', () 
   })
 
   it('bug 三动词跨域条件段：bugsPresent 现查命中 → 三动词并入 allow + 零 warn', () => {
-    const diags: unknown[] = []
+    const diags: ForgeDiagBase[] = []
     const out = deriveWorkerToolFilter(
       { kind: 'generic' },
       undefined,

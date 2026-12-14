@@ -127,9 +127,7 @@ describe('未知键丢弃包装语义与注册链顺序（宿主 → 丢弃 → 
     const registered = withUnknownKeyDrop(withSessionIdentity(inner))
     const value = await registered.execute(
       { slug: 'alpha', [ROGUE]: true },
-      {
-        agent: { session: { id: 's9' } },
-      },
+      { agent: agentStubOf({ id: 's9' }) },
     )
     expect(value).toEqual({})
     expect(seen).toHaveLength(1)

@@ -5,6 +5,7 @@
 //    可重领）；对照面：worker 已启动后异常退出（结算失败径）零 releaseClaim——既有
 //    interrupted/幂等重入处理径不受影响。
 import { describe, expect, it } from 'vitest'
+import { agentStubOf } from '../support/assembly-ctx.js'
 import type { ForgePluginEvent } from '@dsh-forge/lib-api/dto/forge'
 import type { TaskSnapshot } from '../../host/domain/tasks/types.js'
 import type { TasksService } from '../../host/domain/tasks/service.js'
@@ -56,12 +57,12 @@ function harness(
 } {
   const events: ForgePluginEvent[] = []
   const releaseCalls: ReleaseCall[] = []
-  const tasks = {
+  const tasks = Object.assign(Object.create(null) as TasksService, {
     recordSpawn: async () => {},
     releaseClaim: async (input: ReleaseCall) => {
       releaseCalls.push(input)
     },
-  } as unknown as TasksService
+  })
   const deps: DispatchCoreDeps = {
     tasks,
     events: {
@@ -74,7 +75,7 @@ function harness(
   }
   const exec: DispatchCoreExec = {
     attribution: {},
-    parent: { agentTag: 'parent-session' },
+    parent: agentStubOf({ id: 'parent-session' }),
     signal: undefined,
     verb: 'dispatchTask',
   }

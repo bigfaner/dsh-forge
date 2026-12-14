@@ -8,6 +8,13 @@
 // 断言面：档案 provider+model 成对在场时，settings.worker 缺席不拦截——agentOptions
 // 路由对必须抵达上游请求（真机此前整链回退 inherit 的装配丢失位，此测试即红）。
 import { describe, expect, it, vi } from 'vitest'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import type {
+  ResolvedSubagentStartRequest,
+  SubagentRun,
+} from '@deepseek-ai/dsh-subagent'
+import { agentStubOf } from '../support/assembly-ctx.js'
+import type { AgentStubSpec } from '../support/assembly-ctx.js'
 import type { ForgePluginEvent } from '@dsh-forge/lib-api/dto/forge'
 import {
   FORGE_EXPERT_PROFILE_QUERY,
@@ -20,6 +27,7 @@ import {
   queryExpertProfileOrThrow,
   resolveWorkerProfile as resolveWorkerRouteProfile,
 } from '../../host/faces.js'
+import type { ExpertProfile } from '@dsh-forge/lib-api/expert-squad'
 import { createInProcessDriverSpawn } from '../../host/spawn/in-process-driver.js'
 import { spawnClaimed } from '../../host/dispatch-core/index.js'
 import type {
@@ -32,20 +40,15 @@ import type {
 
 // 上游官方包边界替身：捕获 startInProcessRun 请求（断言锚）；run 形状满足本缝消费面
 // （id / localAgent.session.header.createdAt 目录事实 / result / dispose）。
-const upstreamRequests: unknown[] = []
+const upstreamRequests: ResolvedSubagentStartRequest[] = []
 vi.mock('@deepseek-ai/dsh-subagent-in-process-driver', () => ({
   startInProcessRun: async (
-    request: unknown,
-  ): Promise<{
-    id: string
-    localAgent: unknown
-    result: Promise<{ stopReason: string; output: readonly unknown[] }>
-    dispose: () => Promise<void>
-  }> => {
+    request: ResolvedSubagentStartRequest,
+  ): Promise<SubagentRun> => {
     upstreamRequests.push(request)
     return {
-      id: 'child-route-1',
-      localAgent: { session: { header: { createdAt: 1 } } },
+      id: SessionId('child-route-1'),
+      localAgent: agentStubOf({ id: 'child-route-1', createdAt: 1 }),
       result: Promise.resolve({ stopReason: 'completed', output: [] }),
       dispose: async () => {},
     }
@@ -71,7 +74,14 @@ function snapshot(): TaskSnapshot {
 /** 专家档案查询替身（forge/expert-profile-query serial 发射面——answer 回档案对象 /
  *  { miss: … }，undefined = 无应答即池未装载；M2 experts 事件化——真实装配链只经查询
  *  事件取档案，experts 服务键零读取） */
-function profileQueryEmit(answer: (key: string) => unknown): PluginEventEmit {
+type ExpertQueryAnswer =
+  | ExpertProfile
+  | { readonly miss: 'not-found' | 'disabled' }
+  | undefined
+
+function profileQueryEmit(
+  answer: (key: string) => ExpertQueryAnswer,
+): PluginEventEmit {
   return (event, payload) =>
     event === FORGE_EXPERT_PROFILE_QUERY
       ? answer((payload as { key: string }).key)
@@ -83,16 +93,21 @@ function profileQueryEmit(answer: (key: string) => unknown): PluginEventEmit {
  *  断言失败路径的用例须各用独立键，避免跨用例触发退避 ×3 的 halted 分支。 */
 function buildProductionChain(
   entries: { provider?: string; model?: string } | undefined,
-  answer?: (key: string) => unknown,
+  answer?: (key: string) => ExpertQueryAnswer,
   ids?: { guardKey?: string; slug?: string; taskId?: string },
+  parentGet?: NonNullable<AgentStubSpec['get']>,
+  globalToolNames?: () => readonly string[],
 ) {
   const resolver = createExpertProfileResolver({
     emit: profileQueryEmit(
       answer ??
-        ((key: string) => ({
+        ((key: string): ExpertQueryAnswer => ({
           name: key,
+          title: key,
+          description: `档案正文：${key}`,
           personaMd: `档案正文：${key}`,
           tools: ['read'],
+          skills: [],
           ...entries,
         })),
     ),
@@ -104,9 +119,9 @@ function buildProductionChain(
       expertKey,
     )
   const events: ForgePluginEvent[] = []
-  const tasks = {
+  const tasks = Object.assign(Object.create(null) as TasksService, {
     recordSpawn: async () => {},
-  } as unknown as TasksService
+  })
   const deps: DispatchCoreDeps = {
     tasks,
     events: {
@@ -118,11 +133,16 @@ function buildProductionChain(
     // 装配同构关键位：resolveWorkerProfile 注入（index.ts 同名依赖——漏注入即真机
     // inherit 丢失位形态，本测试自身曾红证）
     ...(resolveWorkerProfile !== undefined ? { resolveWorkerProfile } : {}),
+    ...(globalToolNames !== undefined ? { globalToolNames } : {}),
     spawn: createInProcessDriverSpawn(),
   }
   const exec: DispatchCoreExec = {
     attribution: {},
-    parent: { session: { append: () => {} } },
+    parent: agentStubOf({
+      id: 'owner-1',
+      append: () => {},
+      ...(parentGet !== undefined ? { get: parentGet } : {}),
+    }),
     signal: new AbortController().signal,
     verb: 'run-dag-tasks',
   }
@@ -176,11 +196,7 @@ describe('生产装配路径（真实 resolver → 投影 → spawnClaimed → �
     expect(handle.workerSessionId).toBe('child-route-1')
     await handle.dispose()
     expect(upstreamRequests).toHaveLength(1)
-    const req = upstreamRequests[0] as {
-      agentOptions?: { provider: string; model: string }
-      persona?: string
-      prompt: readonly { type: string; text: string }[]
-    }
+    const req = upstreamRequests[0]!
     // 定罪面：装配丢失位（真机此前整链 inherit）在真实链上必须携带显式路由对
     expect(req.agentOptions).toEqual({
       provider: 'deepseek-official',
@@ -209,30 +225,31 @@ describe('生产装配路径（真实 resolver → 投影 → spawnClaimed → �
     const { deps, exec, scope, claimed } = buildProductionChain(undefined)
     const handle = await runSpawn(deps, exec, scope, claimed)
     await handle.dispose()
-    const req = upstreamRequests[upstreamRequests.length - 1] as {
-      agentOptions?: unknown
-    }
+    const req = upstreamRequests[upstreamRequests.length - 1]!
     expect('agentOptions' in req).toBe(false)
   })
 
   it('bug 92d642c2：组装面守卫抛错（essentials 注册缺损）折入 spawnFailed 防线 DTO——不炸 spawnClaimed 调用方', async () => {
-    const { deps, exec, scope, claimed } = buildProductionChain({
-      provider: 'deepseek-official',
-      model: 'deepseek-flash',
-    })
     // 父会话工具投影在场但缺管线必备（真机注册缺损形态——plugin-forge 工具注册中断后残留）
-    ;(exec.parent as { ctx?: unknown }).ctx = {
-      get: (name: string) =>
+    const { deps, exec, scope, claimed } = buildProductionChain(
+      {
+        provider: 'deepseek-official',
+        model: 'deepseek-flash',
+      },
+      undefined,
+      undefined,
+      (name: string) =>
         name === 'tools'
           ? { schemas: () => [{ name: 'add_tasks' }, { name: 'read' }] } // submit_task 等动词缺席
           : undefined,
-    }
+    )
     const upstreamBefore = upstreamRequests.length
     const stage = await spawnClaimed(deps, exec, claimed, { scope })
     expect(stage.ok).toBe(false)
     if (stage.ok) return
-    expect((stage.failure as { code?: string }).code).toBe('ERR_SPAWN_FAILED')
-    expect((stage.failure as { message?: string }).message).toContain(
+    if (!('ok' in stage.failure)) throw new Error('halted 不在此径可达')
+    expect(stage.failure.code).toBe('ERR_SPAWN_FAILED')
+    expect(stage.failure.message).toContain(
       'pipeline essential tools not registered',
     )
     // deps.spawn 未被触达（组装拒绝先于 spawn——零资源留下）
@@ -240,13 +257,15 @@ describe('生产装配路径（真实 resolver → 投影 → spawnClaimed → �
   })
 
   it('bug 92d642c2 真机定谳：探针为子域投影（缺官方金丝雀 read）= 不可信——不断言不裁剪，spawn 照常（Mac/Win 全新构建双双复现的假阳性根因）', async () => {
-    const { deps, exec, scope, claimed } = buildProductionChain({
-      provider: 'deepseek-official',
-      model: 'deepseek-flash',
-    })
     // 真机 child 投影实测形态（循环 halt 问询原文）：仅 9 个 expert 域工具，零官方工具
-    ;(exec.parent as { ctx?: unknown }).ctx = {
-      get: (name: string) =>
+    const { deps, exec, scope, claimed } = buildProductionChain(
+      {
+        provider: 'deepseek-official',
+        model: 'deepseek-flash',
+      },
+      undefined,
+      undefined,
+      (name: string) =>
         name === 'tools'
           ? {
               schemas: () => [
@@ -262,7 +281,7 @@ describe('生产装配路径（真实 resolver → 投影 → spawnClaimed → �
               ],
             }
           : undefined,
-    }
+    )
     const upstreamBefore = upstreamRequests.length
     const stage = await spawnClaimed(deps, exec, claimed, { scope })
     // 子域探针不可信 → 回落不裁剪不断言——spawn 正常发起（真链回归 e6669a50 前形态）
@@ -272,31 +291,32 @@ describe('生产装配路径（真实 resolver → 投影 → spawnClaimed → �
   })
 
   it('bug 92d642c2 根因层：globalToolNames 全局视图在场 = 求交基准优先——受限会话派发也拿正确收窄（essentials 断言过、allow 含管线必备）', async () => {
-    const { deps, exec, scope, claimed } = buildProductionChain({
-      provider: 'deepseek-official',
-      model: 'deepseek-flash',
-    })
-    // 发起会话被 restrict 收窄为 9 枚 expert 域工具（真机形态）
-    ;(exec.parent as { ctx?: unknown }).ctx = {
-      get: (name: string) =>
-        name === 'tools'
-          ? {
-              schemas: () => [
-                { name: 'delegate_expert' },
-                { name: 'recruit_expert' },
-                { name: 'update_expert' },
-                { name: 'rename_expert' },
-                { name: 'enable_expert' },
-                { name: 'disable_expert' },
-                { name: 'list_experts' },
-                { name: 'list_tools' },
-                { name: 'list_skills' },
-              ],
-            }
-          : undefined,
-    }
-    // 装配期全局视图（插件 ctx.tools 无作用域面——官方工具 + forge 管线动词全在）
-    ;(deps as { globalToolNames?: () => readonly string[] }).globalToolNames =
+    // 发起会话被 restrict 收窄为 9 枚 expert 域工具（真机形态）+ 装配期全局视图
+    //（插件 ctx.tools 无作用域面——官方工具 + forge 管线动词全在）
+    const restrictedSessionView = (name: string) =>
+      name === 'tools'
+        ? {
+            schemas: () => [
+              { name: 'delegate_expert' },
+              { name: 'recruit_expert' },
+              { name: 'update_expert' },
+              { name: 'rename_expert' },
+              { name: 'enable_expert' },
+              { name: 'disable_expert' },
+              { name: 'list_experts' },
+              { name: 'list_tools' },
+              { name: 'list_skills' },
+            ],
+          }
+        : undefined
+    const { deps, exec, scope, claimed } = buildProductionChain(
+      {
+        provider: 'deepseek-official',
+        model: 'deepseek-flash',
+      },
+      undefined,
+      undefined,
+      restrictedSessionView,
       () => [
         'read',
         'write',
@@ -306,7 +326,8 @@ describe('生产装配路径（真实 resolver → 投影 → spawnClaimed → �
         'query_task',
         'dispatch_task',
         'list_tasks_placeholder',
-      ]
+      ],
+    )
     const upstreamBefore = upstreamRequests.length
     const stage = await spawnClaimed(deps, exec, claimed, { scope })
     // 全局视图优先 → essentials 断言以全局视图判定（全在 → 零抛错）+ allow 以全局视图求交
@@ -315,12 +336,10 @@ describe('生产装配路径（真实 resolver → 投影 → spawnClaimed → �
     if (!stage.ok) return
     await stage.handle.dispose()
     expect(upstreamRequests.length).toBeGreaterThan(upstreamBefore)
-    const req = upstreamRequests[upstreamRequests.length - 1] as {
-      toolFilter: { allow?: readonly string[]; deny: readonly string[] }
-    }
-    expect(req.toolFilter.allow).toContain('submit_task')
-    expect(req.toolFilter.allow).toContain('read') // 档案 tools ∪ essentials ∩ 全局视图
-    expect(req.toolFilter.allow).not.toContain('delegate_expert') // 子域采样未参与求交
+    const req = upstreamRequests[upstreamRequests.length - 1]!
+    expect(req.toolFilter?.allow).toContain('submit_task')
+    expect(req.toolFilter?.allow).toContain('read') // 档案 tools ∪ essentials ∩ 全局视图
+    expect(req.toolFilter?.allow).not.toContain('delegate_expert') // 子域采样未参与求交
   })
 
   it('M2 任务 10：任务指定键但专家池未装载（查询无应答）→ 派发明确报错（spawnFailed 折入，文案含「专家池未装载」）', async () => {
@@ -339,7 +358,8 @@ describe('生产装配路径（真实 resolver → 投影 → spawnClaimed → �
     const stage = await spawnClaimed(deps, exec, claimed, { scope })
     expect(stage.ok).toBe(false)
     if (stage.ok) return
-    const message = (stage.failure as { message?: string }).message ?? ''
+    if (!('ok' in stage.failure)) throw new Error('halted 不在此径可达')
+    const message = stage.failure.message
     expect(message).toContain('专家池未装载')
     expect(message).toContain('bug-hunter')
     expect(upstreamRequests).toHaveLength(upstreamBefore) // 未触达上游 spawn
@@ -363,9 +383,9 @@ describe('生产装配路径（真实 resolver → 投影 → spawnClaimed → �
     )
     expect(stageNotFound.ok).toBe(false)
     const msgNotFound =
-      (stageNotFound.ok === false
-        ? (stageNotFound.failure as { message?: string }).message
-        : '') ?? ''
+      stageNotFound.ok === false && 'ok' in stageNotFound.failure
+        ? stageNotFound.failure.message
+        : ''
     expect(msgNotFound).toContain('bug-hunter')
     expect(msgNotFound).toContain('不存在')
 
@@ -388,9 +408,9 @@ describe('生产装配路径（真实 resolver → 投影 → spawnClaimed → �
     )
     expect(stageDisabled.ok).toBe(false)
     const msgDisabled =
-      (stageDisabled.ok === false
-        ? (stageDisabled.failure as { message?: string }).message
-        : '') ?? ''
+      stageDisabled.ok === false && 'ok' in stageDisabled.failure
+        ? stageDisabled.failure.message
+        : ''
     expect(msgDisabled).toContain('bug-hunter')
     expect(msgDisabled).toContain('已禁用')
     expect(msgDisabled).not.toBe(msgNotFound)

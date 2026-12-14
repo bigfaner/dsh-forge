@@ -7,7 +7,11 @@
 // slug 化锚：source = { slug }；claim/taskStats 入参 projectKey；submit 载荷经 settlements
 // 读缝（v1 列面——records 行纯轨迹）；模块④：路由档位（generic 兜底 allow = 管线必备 ∪ 执行基础集）。
 import { describe, expect, it } from 'vitest'
+import { agentStubOf } from '../support/assembly-ctx.js'
 import { JobId } from '@deepseek-ai/dsh-jobs'
+import type { ClaimTaskInput } from '../../host/domain/tasks/claim.js'
+import type { TaskStatsQuery } from '../../host/domain/tasks/list.js'
+import type { RecordSpawnInput } from '../../host/domain/tasks/spawn.js'
 import type { ForgePluginEvent } from '@dsh-forge/lib-api/dto/forge'
 import type { TaskSnapshot } from '../../host/domain/tasks/types.js'
 import type { TaskStats } from '../../host/domain/tasks/list.js'
@@ -112,6 +116,17 @@ function okHandle(workerSessionId = 'worker-1'): SpawnWorkerHandle {
   }
 }
 
+function eventOf<K extends ForgePluginEvent['type']>(
+  events: readonly ForgePluginEvent[],
+  type: K,
+): Extract<ForgePluginEvent, { type: K }> {
+  const hit = events.find(
+    (e): e is Extract<ForgePluginEvent, { type: K }> => e.type === type,
+  )
+  if (hit === undefined) throw new Error(`missing event: ${type}`)
+  return hit
+}
+
 interface Harness {
   deps: DispatchCoreDeps
   events: ForgePluginEvent[]
@@ -123,10 +138,10 @@ interface Harness {
     submit: number
     spawnRecord: number
   }
-  claimInputs: unknown[]
-  statsInputs: unknown[]
+  claimInputs: ClaimTaskInput[]
+  statsInputs: TaskStatsQuery[]
   spawnRequests: SpawnWorkerRequest[]
-  spawnRecords: unknown[]
+  spawnRecords: RecordSpawnInput[]
   setClaim(result: ClaimTaskResult): void
   setQuery(result: QueryTaskResult): void
   setSettlement(view: LastSettlementView | undefined): void
@@ -161,9 +176,9 @@ function harness(
     submit: 0,
     spawnRecord: 0,
   }
-  const claimInputs: unknown[] = []
-  const statsInputs: unknown[] = []
-  const spawnRecords: unknown[] = []
+  const claimInputs: ClaimTaskInput[] = []
+  const statsInputs: TaskStatsQuery[] = []
+  const spawnRecords: RecordSpawnInput[] = []
   const spawnRequests: SpawnWorkerRequest[] = []
   let claimResult: ClaimTaskResult = {
     task: snapshot(),
@@ -208,13 +223,13 @@ function harness(
     spawnRequests.push(req)
     return okHandle()
   }
-  const tasks = {
-    claimTask: async (input: unknown) => {
+  const tasks = Object.assign(Object.create(null) as TasksService, {
+    claimTask: async (input: ClaimTaskInput) => {
       claimInputs.push(input)
       calls.claim += 1
       return claimResult
     },
-    taskStats: async (input: unknown) => {
+    taskStats: async (input: TaskStatsQuery) => {
       statsInputs.push(input)
       calls.stats += 1
       return statsResult
@@ -244,11 +259,11 @@ function harness(
         'dispatchCore must not submit on any path (spawn failure leaves in_progress)',
       )
     },
-    recordSpawn: async (input: unknown) => {
+    recordSpawn: async (input: RecordSpawnInput) => {
       calls.spawnRecord += 1
       spawnRecords.push(input)
     },
-  } as unknown as TasksService
+  })
   const deps: DispatchCoreDeps = {
     tasks,
     events: sink,
@@ -301,7 +316,7 @@ function execOf(): { exec: DispatchCoreExec; attribution: { slug?: string } } {
     attribution,
     exec: {
       attribution,
-      parent: { agentTag: 'parent-session' },
+      parent: agentStubOf({ id: 'parent-session' }),
       signal: undefined,
       verb: 'dispatchTask',
     },
@@ -354,10 +369,10 @@ function jobsStub(): {
 /** 可控终态句柄桩（后台径——result 由测试手动 resolve/reject） */
 function controlledHandle(workerSessionId = 'worker-bg'): SpawnWorkerHandle & {
   release(result: { stopReason: string; output: string }): void
-  reject(cause: unknown): void
+  reject(cause: Error): void
 } {
   let settle!: (r: { stopReason: string; output: string }) => void
-  let fail!: (cause: unknown) => void
+  let fail!: (cause: Error) => void
   const result = new Promise<{ stopReason: string; output: string }>(
     (resolve, reject) => {
       settle = resolve
@@ -379,7 +394,7 @@ describe('dispatchCore 主链（claim→组装→spawn→事件发射）', () =>
   it('spawned·success：claim 入参（真实会话 id + slug source 透传）+ spawn 组装（全文 prompt/label/toolFilter/parent）+ 事件三连（信封 = identity.sessionId）', async () => {
     const h = harness()
     const { exec, attribution } = execOf()
-    const parent = { agentTag: 'parent-session' }
+    const parent = agentStubOf({ id: 'parent-session' })
     const out = await dispatchCore(
       h.deps,
       { ...exec, parent },
@@ -424,20 +439,16 @@ describe('dispatchCore 主链（claim→组装→spawn→事件发射）', () =>
       taskId: 't-1',
       sessionId: 'worker-1',
     })
-    // 事件发射：三连信封 sessionId = identity.sessionId、slug = 任务容器
+    // 事件发射：三连信封 sessionId = identity.sessionId
     expect(h.events.map((e) => e.type)).toEqual([
       'task-claimed',
       'task-spawned',
       'task-worker-done',
     ])
-    const [claimed, spawned, done] = h.events as unknown as [
-      {
-        sessionId: string
-        slug: string
-        payload: { taskKey: string; dispatchDigest: string; taskType: string }
-      },
-      { payload: { workerSessionId: string; model: string } },
-      { payload: { outcome: string; durationMs: number } },
+    const [claimed, spawned, done] = [
+      eventOf(h.events, 'task-claimed'),
+      eventOf(h.events, 'task-spawned'),
+      eventOf(h.events, 'task-worker-done'),
     ]
     expect(claimed.sessionId).toBe('loop-owner-1')
     expect(claimed.slug).toBe('feat-x')
@@ -932,9 +943,7 @@ describe('路由档位 spawn 组装消费（模块④——resolveWorkerProfile�
       provider: 'deepseek-official',
       model: 'expert-model',
     })
-    const spawned = h.events.find(
-      (e) => e.type === 'task-spawned',
-    ) as unknown as { payload: { model: string } }
+    const spawned = eventOf(h.events, 'task-spawned')
     expect(spawned.payload.model).toBe('expert-model')
   })
 

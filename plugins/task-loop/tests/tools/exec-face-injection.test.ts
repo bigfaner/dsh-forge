@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import { createDispatchTaskTool } from '../../host/tools/dispatch-task.js'
 import { createStopTaskLoopTool } from '../../host/tools/stop-task-loop.js'
+import { agentStubOf } from '../support/assembly-ctx.js'
 import { withSessionIdentity } from '../../host/tools/faces.js'
 import { registerToolFamily } from '../../host/index.js'
 import type { LoopDriver } from '../../host/loop/driver-face.js'
@@ -156,7 +157,7 @@ describe('withSessionIdentity（官方 ToolRunContext → exec.sessionId 注入�
     )
     await tool.execute(
       { slug: 'alpha' },
-      { sessionId: 'explicit-1', agent: { session: { id: 'sess-9' } } },
+      { sessionId: 'explicit-1', agent: agentStubOf({ id: 'sess-9' }) },
     )
     expect((starts[0] as { ownerSessionId: string }).ownerSessionId).toBe(
       'explicit-1',

@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { deriveDirName } from '@dsh-forge/lib-path'
 import { assembleTaskLoopServices } from '../../host/assembly/default-assembly.js'
+import { agentStubOf } from '../support/assembly-ctx.js'
 import { assembleTaskLoopToolFamily } from '../../host/assembly/tool-family.js'
 import {
   forgeLogFileOf,
@@ -86,7 +87,7 @@ describe('工具族 execute prepare 缝（会话 cwd → 容器目录记忆）',
     const ws = 'Z:\\project\\toolface'
     // 只消费 prepare 缝：add_tasks 空参数走域拒绝路径，执行成败不论（catch 吞）
     await addTask
-      .execute({}, { agent: { session: { id: 's-9', header: { cwd: ws } } } })
+      .execute({}, { agent: agentStubOf({ id: 's-9', cwd: ws }) })
       .catch(() => {})
     expect(() => services.forgeEvents!.emit(poolEvent('s-9'))).not.toThrow()
     const file = forgeLogFileOf(join(tasksHome, deriveDirName(ws)), '_pool')
@@ -104,10 +105,7 @@ describe('工具族 execute prepare 缝（会话 cwd → 容器目录记忆）',
     const addTask = family.tools.find((t) => t.name === 'add_tasks')!
     // 无 sink 时 add_tasks 空参数行为与既有形态一致（typed 拒绝，不因包装漂移）
     await expect(
-      addTask.execute(
-        {},
-        { agent: { session: { id: 's-0', header: { cwd: 'Z:\\x' } } } },
-      ),
+      addTask.execute({}, { agent: agentStubOf({ id: 's-0', cwd: 'Z:\\x' }) }),
     ).rejects.toThrow()
     services.dispose()
   })

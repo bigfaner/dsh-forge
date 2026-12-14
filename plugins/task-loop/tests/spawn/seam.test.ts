@@ -15,6 +15,8 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { agentStubOf } from '../support/assembly-ctx.js'
+import type { JsonValue } from '../../host/spawn/seam.js'
 import type {
   SpawnWorker,
   SpawnWorkerRequest,
@@ -33,7 +35,13 @@ function requestOf(
   label: string,
   signal: AbortSignal = new AbortController().signal,
 ): SpawnWorkerRequest {
-  return { prompt: 'P', parent: {}, signal, toolFilter: { deny: [] }, label }
+  return {
+    prompt: 'P',
+    parent: agentStubOf({ id: 'replay-parent' }),
+    signal,
+    toolFilter: { deny: [] },
+    label,
+  }
 }
 
 /** 隔离 git 仓工作区（fs-write/git-commit 动作作用域） */
@@ -130,7 +138,7 @@ describe('回放计划驱动器（taskKey × occurrence 匹配）', () => {
     try {
       const toolCalls: {
         name: string
-        args: Record<string, unknown>
+        args: Record<string, JsonValue>
         sessionId: string
       }[] = []
       const plan: ReplayPlan = {
@@ -169,7 +177,6 @@ describe('回放计划驱动器（taskKey × occurrence 匹配）', () => {
         plan,
         async (name, args, sessionId) => {
           toolCalls.push({ name, args, sessionId })
-          return 'ok'
         },
       )
       const handle = await spawn(requestOf('feat-x/1.1 · 创建 out.md'))
@@ -336,7 +343,6 @@ describe('回放计划驱动器（taskKey × occurrence 匹配）', () => {
     const handle = await createPlanReplaySpawn(plan, async () => {
       calls += 1
       if (calls === 2) await gate // 第二步挂起——为 dispose 中止制造在途回放窗
-      return 'ok'
     })(requestOf('f/1.1 · x'))
     await handle.dispose() // 先置 disposed 再放行——第二步恢复即撞收尾中止
     release()

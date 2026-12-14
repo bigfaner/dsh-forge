@@ -38,6 +38,7 @@ import type { TaskToolDefinitionFace } from '../../host/tools/faces.js'
 import type { TaskSnapshot } from '../../host/domain/tasks/types.js'
 import type { AppendCheckpointInput } from '../../host/domain/checkpoints/service.js'
 import type { ForgeSettings } from '@dsh-forge/lib-api/dto/forge'
+import { agentStubOf } from '../support/assembly-ctx.js'
 import { createAssemblyCtx } from '../support/assembly-ctx.js'
 
 /** createLoopDriver 生产 deps 捕获（装配注入断言面——漏接即 undefined；直通原实现） */
@@ -959,7 +960,7 @@ describe('正式装配 · 相位切换消息含指引块、task_stats 循环清�
       if (tool === undefined)
         throw new Error('expected task_stats tool registered')
       const exec = {
-        agent: { session: { id: 'sess-exec', header: { cwd: WS } } },
+        agent: agentStubOf({ id: 'sess-exec', cwd: WS }),
       }
       const value = (await tool.execute({}, exec)) as {
         loops: { slug: string; phase: string; guidance: string }[]

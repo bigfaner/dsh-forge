@@ -9,8 +9,14 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
+import { agentStubOf } from '../support/assembly-ctx.js'
 import type { TaskSnapshot } from '../../host/domain/tasks/types.js'
+import type { AddTaskInput } from '../../host/domain/tasks/add.js'
 import type { TasksService } from '../../host/domain/tasks/service.js'
+import type {
+  ClaimTaskInput,
+  ClaimTaskResult,
+} from '../../host/domain/tasks/claim.js'
 import { claimForDispatch } from '../../host/dispatch-core/core.js'
 import { settleWorkerRun } from '../../host/dispatch-core/settle.js'
 import type {
@@ -54,7 +60,7 @@ function handle(): SpawnWorkerHandle {
 interface Harness {
   tasks: TasksService
   settlements: SettleSettlementsFace
-  addTaskInputs: unknown[]
+  addTaskInputs: AddTaskInput[]
   setSettlement: (v: LastSettlementView | undefined) => void
   setAddTaskError: (e: Error | undefined) => void
 }
@@ -63,13 +69,13 @@ function harness(
   initial: LastSettlementView | undefined,
   queryStatus: TaskSnapshot['taskStatus'] = 'completed',
 ): Harness {
-  const addTaskInputs: unknown[] = []
+  const addTaskInputs: AddTaskInput[] = []
   let settlement = initial
   let addTaskError: Error | undefined
   const settlements: SettleSettlementsFace = {
     lastByTask: async () => settlement,
   }
-  const tasks = {
+  const tasks = Object.assign(Object.create(null) as TasksService, {
     queryTask: async () => ({
       task: snapshot({ taskStatus: queryStatus }),
       container: { slug: 'feat-x' },
@@ -91,17 +97,17 @@ function harness(
       gatedPending: 0,
     }),
     listTasks: async () => [],
-    addTask: async (input: unknown) => {
+    addTask: async (input: AddTaskInput) => {
       if (addTaskError !== undefined) throw addTaskError
       addTaskInputs.push(input)
       return {
         taskId: 'debt-uuid',
-        slug: (input as { slug: string }).slug,
+        slug: input.slug,
         localId: '2.6',
         reused: false,
       }
     },
-  } as unknown as TasksService
+  })
   return {
     tasks,
     settlements,
@@ -169,9 +175,7 @@ describe('改进7 · e2e 取证债（settleWorkerRun 欠账任务生成）', () 
         E2E_DEBT_SPECS: 'e2e/specs/race-window.spec.ts',
       },
     })
-    expect((h.addTaskInputs[0] as { brief: string }).brief).toContain(
-      'e2e/specs/race-window.spec.ts',
-    )
+    expect(h.addTaskInputs[0]!.brief).toContain('e2e/specs/race-window.spec.ts')
     expect(settlement.result.evidenceDebt).toEqual({
       taskRef: { slug: 'feat-x', localId: '2.6' },
       suite: 'e2e',
@@ -185,10 +189,7 @@ describe('改进7 · e2e 取证债（settleWorkerRun 欠账任务生成）', () 
       { tasks: h.tasks, settlements: h.settlements },
       ctxOf(),
     )
-    const input = h.addTaskInputs[0] as {
-      acceptanceCriteria?: string[]
-      brief: string
-    }
+    const input = h.addTaskInputs[0]!
     expect(input.acceptanceCriteria).toBeDefined()
     expect(input.acceptanceCriteria?.length).toBeGreaterThan(0)
     expect(input.acceptanceCriteria?.join('\n')).toContain(
@@ -204,18 +205,14 @@ describe('改进7 · e2e 取证债（settleWorkerRun 欠账任务生成）', () 
       { tasks: mixed.tasks, settlements: mixed.settlements },
       ctxOf({ tiers: ['ui', 'function'] }),
     )
-    expect((mixed.addTaskInputs[0] as { tiers?: string[] }).tiers).toEqual([
-      'ui',
-    ])
+    expect(mixed.addTaskInputs[0]!.tiers).toEqual(['ui'])
 
     const pureUi = harness(successSettlement(true))
     await settleWorkerRun(
       { tasks: pureUi.tasks, settlements: pureUi.settlements },
       ctxOf({ tiers: ['ui'] }),
     )
-    expect((pureUi.addTaskInputs[0] as { tiers?: string[] }).tiers).toEqual([
-      'ui',
-    ])
+    expect(pureUi.addTaskInputs[0]!.tiers).toEqual(['ui'])
 
     // 未声明档位（存量卡 NULL）→ 派生行为保持，tiers 键缺席
     const withoutTiers = harness(successSettlement(true))
@@ -223,9 +220,7 @@ describe('改进7 · e2e 取证债（settleWorkerRun 欠账任务生成）', () 
       { tasks: withoutTiers.tasks, settlements: withoutTiers.settlements },
       ctxOf(),
     )
-    expect(
-      (withoutTiers.addTaskInputs[0] as { tiers?: string[] }).tiers,
-    ).toBeUndefined()
+    expect(withoutTiers.addTaskInputs[0]!.tiers).toBeUndefined()
   })
 
   it('bug 5e255d63 · 兜底：源卡无任何 e2e 档（internal-api / function）→ 不派生债务卡（零 addTask）+ warn diag 留痕', async () => {
@@ -310,11 +305,11 @@ describe('改进7 · e2e 取证债（settleWorkerRun 欠账任务生成）', () 
       { tasks: withRed.tasks, settlements: withRed.settlements },
       { ...ctxOf(), e2eBaselineRedCases: ['e2e/specs/a.spec.ts'] },
     )
-    expect((withRed.addTaskInputs[0] as { brief: string }).brief).toContain(
+    expect(withRed.addTaskInputs[0]!.brief).toContain(
       '先比对任务说明中的 E2E_BASELINE_RED 行',
     )
     // 双轨基线优先级裁决句（提案 forge-test-pipeline-hardening 7）：两行并存以用例级清单优先
-    expect((withRed.addTaskInputs[0] as { brief: string }).brief).toContain(
+    expect(withRed.addTaskInputs[0]!.brief).toContain(
       '双轨基线并存时以 E2E_BASELINE_RED 用例级清单优先，TEST_BASELINE 文档基线作补充归因参考',
     )
 
@@ -323,13 +318,13 @@ describe('改进7 · e2e 取证债（settleWorkerRun 欠账任务生成）', () 
       { tasks: withoutRed.tasks, settlements: withoutRed.settlements },
       ctxOf(),
     )
-    expect((withoutRed.addTaskInputs[0] as { brief: string }).brief).toContain(
+    expect(withoutRed.addTaskInputs[0]!.brief).toContain(
       '说明中没有 E2E_BASELINE_RED 行',
     )
     expect(
       (withoutRed.addTaskInputs[0] as { brief: string }).brief,
     ).not.toContain('先比对任务说明中的 E2E_BASELINE_RED 行')
-    expect((withoutRed.addTaskInputs[0] as { brief: string }).brief).toContain(
+    expect(withoutRed.addTaskInputs[0]!.brief).toContain(
       '双轨基线并存时以 E2E_BASELINE_RED 用例级清单优先，TEST_BASELINE 文档基线作补充归因参考',
     )
 
@@ -338,7 +333,7 @@ describe('改进7 · e2e 取证债（settleWorkerRun 欠账任务生成）', () 
       { tasks: emptyRed.tasks, settlements: emptyRed.settlements },
       { ...ctxOf(), e2eBaselineRedCases: [] },
     )
-    expect((emptyRed.addTaskInputs[0] as { brief: string }).brief).toContain(
+    expect(emptyRed.addTaskInputs[0]!.brief).toContain(
       '说明中没有 E2E_BASELINE_RED 行',
     )
   })
@@ -358,7 +353,7 @@ describe('欠账声明全过校验 → 照常派生（一.5/一.6 + 分隔符变
     specsDecl: readonly string[]
     tiers?: readonly string[]
     note?: string
-  }): Promise<unknown[]> {
+  }): Promise<AddTaskInput[]> {
     const h = createTasksHarness()
     try {
       const root = mkdtempSync(join(tmpdir(), 'debt-specs-pass-'))
@@ -415,14 +410,7 @@ describe('欠账声明全过校验 → 照常派生（一.5/一.6 + 分隔符变
     const decl = 'e2e/specs/feat-x/race-window.spec.ts'
     const inputs = await settleAfterPassingGate({ specsDecl: [decl] })
     expect(inputs).toHaveLength(1)
-    const input = inputs[0] as {
-      title: string
-      brief: string
-      acceptanceCriteria?: string[]
-      dependsOn: string[]
-      priority: string
-      context: Record<string, string>
-    }
+    const input = inputs[0]!
     expect(input.title).toBe('e2e 补充验证：Implement the thing')
     expect(input.brief).toContain(decl) // 声明原文（含其分隔符形态）进简报
     expect(input.acceptanceCriteria).toBeDefined()
@@ -432,8 +420,8 @@ describe('欠账声明全过校验 → 照常派生（一.5/一.6 + 分隔符变
     )
     expect(input.dependsOn).toEqual(['2.5'])
     expect(input.priority).toBe('P1')
-    expect(input.context.E2E_DEBT_SOURCE).toBe('feat-x/2.5')
-    expect(input.context.E2E_DEBT_SPECS).toBe(decl)
+    expect(input.context?.E2E_DEBT_SOURCE).toBe('feat-x/2.5')
+    expect(input.context?.E2E_DEBT_SPECS).toBe(decl)
   })
 
   it('#5 Windows 反斜杠声明变体：归一校验段命中 → 照常派生，声明原文进简报与 context', async () => {
@@ -465,16 +453,16 @@ describe('欠账声明全过校验 → 照常派生（一.5/一.6 + 分隔符变
 
 describe('改进7 · e2e 红灯基线清单透传（claimForDispatch → claimTask）', () => {
   it('args.e2eBaselineRedCases 随 claimTask 入参递达（简报 E2E_BASELINE_RED 行载体）', async () => {
-    const claimInputs: unknown[] = []
-    const claim = {
+    const claimInputs: ClaimTaskInput[] = []
+    const claim: ClaimTaskResult = {
       task: snapshot(),
       dispatchPrompt: 'P',
       persona: 'PERSONA',
       digest: 'digestabc123',
       reclaimed: false,
     }
-    const tasks = {
-      claimTask: async (input: unknown) => {
+    const tasks = Object.assign(Object.create(null) as TasksService, {
+      claimTask: async (input: ClaimTaskInput) => {
         claimInputs.push(input)
         return claim
       },
@@ -493,12 +481,12 @@ describe('改进7 · e2e 红灯基线清单透传（claimForDispatch → claimTa
         unmetPending: 0,
         gatedPending: 0,
       }),
-    } as unknown as TasksService
+    })
     const deps: DispatchCoreDeps = { tasks, spawn: async () => handle() }
     const attribution: { slug?: string } = {}
     const exec: DispatchCoreExec = {
       attribution,
-      parent: {},
+      parent: agentStubOf({ id: 'parent-session' }),
       signal: undefined,
       verb: 'run-dag-tasks',
     }

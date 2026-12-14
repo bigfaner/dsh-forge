@@ -19,6 +19,8 @@ import {
   createLoopRegistry,
   type LoopRecord,
 } from '../../host/loop/registry.js'
+import type { Agent } from '@deepseek-ai/dsh-agent'
+import { agentStubOf } from '../support/assembly-ctx.js'
 import { resetLoopInjectionLog } from '../../host/loop/injection.js'
 import {
   initForgeScheduleState,
@@ -33,12 +35,6 @@ import type {
   ProjectionSession,
 } from '../../host/faces.js'
 import type { TaskToolDefinitionFace } from '../../host/tools/faces.js'
-
-interface RecaptureStubSession {
-  readonly id: string
-  readonly header: { cwd?: string; origin?: string }
-  append(type: string, data: ForgeScheduleEventPayload): void
-}
 
 interface AgentsRegistryStub {
   get(
@@ -57,7 +53,8 @@ interface Harness {
   readonly dispose: () => void
   readonly registry: ReturnType<typeof createLoopRegistry>
   readonly appends: Array<{ type: string; data: ForgeScheduleEventPayload }>
-  readonly session: RecaptureStubSession
+  readonly session: Agent['session']
+  readonly ownerAgent: Agent
   readonly registered: TaskToolDefinitionFace[]
   readonly sections: readonly ForgePromptSection[]
   /** 节点收口通知记录（agents 注册表桩的 agent.followup 接收面——装配级通知证据） */
@@ -74,13 +71,14 @@ async function restartHarness(state: ForgeScheduleState): Promise<Harness> {
   captureChainOwnerSession(undefined) // 模拟重启：锚丢失
   const registry = createLoopRegistry()
   const appends: Array<{ type: string; data: ForgeScheduleEventPayload }> = []
-  const session: RecaptureStubSession = {
+  const ownerAgent = agentStubOf({
     id: 'sess-owner',
-    header: { cwd: 'Z:\\project\\anchor-recapture-demo' },
+    cwd: 'Z:\\project\\anchor-recapture-demo',
     append: (type, data) => {
-      appends.push({ type, data })
+      appends.push({ type, data: data as ForgeScheduleEventPayload })
     },
-  }
+  })
+  const session = ownerAgent.session
   const registered: TaskToolDefinitionFace[] = []
   const sections: ForgePromptSection[] = []
   const followedUp: ForgeScheduleNoticeMessage[] = []
@@ -142,6 +140,7 @@ async function restartHarness(state: ForgeScheduleState): Promise<Harness> {
     registry,
     appends,
     session,
+    ownerAgent,
     registered,
     sections,
     followedUp,
@@ -174,7 +173,7 @@ describe('链 owner 会话锚重捕获（bug 88e9b0d3）', () => {
       expect(record).toBeDefined()
       await record!.execute(
         { slug: 'alpha', mark: 'retro-done' },
-        { agent: { session: h.session } },
+        { agent: h.ownerAgent },
       )
       // 重捕获发生（判据 = 本会话投影 open）
       expect(chainOwnerSessionOf()).toBe(h.session)
@@ -202,7 +201,7 @@ describe('链 owner 会话锚重捕获（bug 88e9b0d3）', () => {
       )!
       await record.execute(
         { slug: 'alpha', mark: 'retro-done' },
-        { agent: { session: h.session } },
+        { agent: h.ownerAgent },
       )
       expect(chainOwnerSessionOf()).toBeUndefined()
       expect(h.appends).toEqual([])
@@ -219,14 +218,14 @@ describe('链 owner 会话锚重捕获（bug 88e9b0d3）', () => {
       open: true,
     })
     try {
-      const other = { id: 'sess-other', header: {}, append: () => {} }
+      const other = agentStubOf({ id: 'sess-other' }).session
       captureChainOwnerSession(other)
       const record = h.registered.find(
         (t) => t.name === 'record_impl_checkpoint',
       )!
       await record.execute(
         { slug: 'alpha', mark: 'retro-done' },
-        { agent: { session: h.session } },
+        { agent: h.ownerAgent },
       )
       expect(chainOwnerSessionOf()).toBe(other)
     } finally {
@@ -266,7 +265,7 @@ describe('链 owner 会话锚重捕获（bug 88e9b0d3）', () => {
       )!
       await recordTool.execute(
         { slug: 'alpha-node', mark: 'retro-done' },
-        { agent: { session: h.session } },
+        { agent: h.ownerAgent },
       )
       expect(h.appends).toContainEqual({
         type: 'forge/schedule',
@@ -296,17 +295,16 @@ describe('链 owner 会话锚重捕获（bug 88e9b0d3）', () => {
       open: true,
     })
     try {
-      const stranger = {
+      const strangerAgent = agentStubOf({
         id: 'sess-stranger',
-        header: { cwd: 'Z:\\project\\anchor-recapture-demo' },
-        append: () => {},
-      }
+        cwd: 'Z:\\project\\anchor-recapture-demo',
+      })
       const record = h.registered.find(
         (t) => t.name === 'record_impl_checkpoint',
       )!
       await record.execute(
         { slug: 'alpha', mark: 'retro-done' },
-        { agent: { session: stranger } },
+        { agent: strangerAgent },
       )
       expect(chainOwnerSessionOf()).toBeUndefined()
     } finally {

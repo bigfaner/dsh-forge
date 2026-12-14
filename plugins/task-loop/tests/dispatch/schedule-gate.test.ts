@@ -11,6 +11,7 @@ import {
   chainRemovedFromChainGuidance,
   createChainGate,
   type ChainGateDeps,
+  type ChainGateInput,
 } from '../../host/schedule/chain.js'
 import {
   initForgeScheduleState,
@@ -154,7 +155,7 @@ describe('chainGateVerdictOf · 门判定纯函数矩阵（开门序逐格）', 
 
 function harnessDeps(
   opts: {
-    handle?: { stateOf(session: unknown): ForgeScheduleState } | undefined
+    handle?: NonNullable<ReturnType<ChainGateDeps['chainOf']>> | undefined
     diag?: ForgeDiagPayload[]
   } = {},
 ): ChainGateDeps {
@@ -277,10 +278,10 @@ describe('createChainGate · 拒绝路径诊断（测试策略第 10 类）', ()
 
 describe('createChainGate · 开链会话重捕获通报（bug 88e9b0d3）', () => {
   it('会话投影有开链 → onOpenChainSession 以 input.session 通报（门判定语义零变化）', () => {
-    const seen: unknown[] = []
+    const seen: ChainGateInput['session'][] = []
     const gate = createChainGate({
       ...harnessDeps(),
-      onOpenChainSession: (s: unknown) => {
+      onOpenChainSession: (s) => {
         seen.push(s)
       },
     })
@@ -296,12 +297,12 @@ describe('createChainGate · 开链会话重捕获通报（bug 88e9b0d3）', () 
   })
 
   it('链已结束（open=false）→ 不通报', () => {
-    const seen: unknown[] = []
+    const seen: ChainGateInput['session'][] = []
     const gate = createChainGate({
       ...harnessDeps({
         handle: { stateOf: () => ({ ...chainState(['a']), open: false }) },
       }),
-      onOpenChainSession: (s: unknown) => {
+      onOpenChainSession: (s) => {
         seen.push(s)
       },
     })

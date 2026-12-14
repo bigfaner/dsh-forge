@@ -23,6 +23,7 @@ import {
   resolveProjectKey,
 } from '@dsh-forge/lib-path'
 import { assembleTaskLoopServices } from '../../host/assembly/default-assembly.js'
+import { agentStubOf } from '../support/assembly-ctx.js'
 import { assembleTaskLoopToolFamily } from '../../host/assembly/tool-family.js'
 import { TASK_LOOP_DIR_ENTRIES } from '../../host/forge-dir-entries.js'
 // 跨插件契约锚（仅测试面——host 代码零跨插件 import）：project 条目正本 + task-loop 条目
@@ -194,10 +195,7 @@ describe('双记忆缝同目录性（prepare deriveTaskStoreDir × containerDirO
     // 只消费 prepare 缝：空参数走域拒绝路径（执行成败不论）；拒绝不吞错——捕获结局参与分叉断言，
     // 失败可定位「记忆未落」（dirOf 缺席，携执行结局）vs「目录不等」（路径漂移）两种成因。
     const outcome = await addTask
-      .execute(
-        {},
-        { agent: { session: { id: 's-seam', header: { cwd: ws } } } },
-      )
+      .execute({}, { agent: agentStubOf({ id: 's-seam', cwd: ws }) })
       .then(
         () => 'resolved',
         (err) =>

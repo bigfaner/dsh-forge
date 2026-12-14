@@ -4,6 +4,8 @@
 // 工具名 fail-loud）/ 键漂移拒绝（无录制 digest = spawn 拒绝面）。
 import { createHash } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
+import { agentStubOf } from '../support/assembly-ctx.js'
+import type { JsonValue } from '../../host/spawn/seam.js'
 import {
   createReplayDriverSpawn,
   digestOfPrompt,
@@ -18,7 +20,7 @@ function scriptOf(
 }
 
 /** 工具动作构造（seq = 1 起步序号——录制侧语义） */
-function tool(seq: number, name: string, args: Record<string, unknown> = {}) {
+function tool(seq: number, name: string, args: Record<string, JsonValue> = {}) {
   return { kind: 'tool' as const, seq, name, args }
 }
 function text(seq: number, text: string) {
@@ -40,11 +42,11 @@ describe('digestOfPrompt（回放键——core dispatchDigest 同式独立实现
 
 describe('createReplayDriverSpawn（正常回放——零模型步序保真）', () => {
   it('按步序号依序执行录制工具调用；文本回合聚合为终态 output', async () => {
-    const calls: { name: string; args: unknown }[] = []
+    const calls: { name: string; args: Record<string, JsonValue> }[] = []
     const runTool = vi.fn(
-      async (name: string, args: Record<string, unknown>) => {
+      async (name: string, args: Record<string, JsonValue>) => {
         calls.push({ name, args })
-        return { ok: true, name }
+        return undefined
       },
     )
     const spawn = createReplayDriverSpawn(
@@ -62,7 +64,7 @@ describe('createReplayDriverSpawn（正常回放——零模型步序保真）',
     )
     const handle = await spawn({
       prompt: BRIEF,
-      parent: {},
+      parent: agentStubOf({ id: 'replay-parent' }),
       signal: new AbortController().signal,
       toolFilter: { deny: [] },
     })
@@ -91,11 +93,11 @@ describe('createReplayDriverSpawn（正常回放——零模型步序保真）',
           ]),
         ],
       ]),
-      async () => ({}),
+      async () => undefined,
     )
     const handle = await spawn({
       prompt: BRIEF,
-      parent: {},
+      parent: agentStubOf({ id: 'replay-parent' }),
       signal: new AbortController().signal,
       toolFilter: { deny: [] },
     })
@@ -105,11 +107,11 @@ describe('createReplayDriverSpawn（正常回放——零模型步序保真）',
       new Map([
         [digestOfPrompt(BRIEF), scriptOf(BRIEF, [tool(1, 'forgeTasks', {})])],
       ]),
-      async () => ({}),
+      async () => undefined,
     )
     const h2 = await bare({
       prompt: BRIEF,
-      parent: {},
+      parent: agentStubOf({ id: 'replay-parent' }),
       signal: new AbortController().signal,
       toolFilter: { deny: [] },
     })
@@ -121,7 +123,7 @@ describe('createReplayDriverSpawn（失配定位——diverge 步 fail-loud）',
   it('工具执行在步 N 失败 → result 拒绝，错误点名 digest + diverge 步序号 + 工具名', async () => {
     const runTool = vi.fn(async (name: string) => {
       if (name === 'broken') throw new Error('tool handler exploded')
-      return {}
+      return undefined
     })
     const spawn = createReplayDriverSpawn(
       new Map([
@@ -138,7 +140,7 @@ describe('createReplayDriverSpawn（失配定位——diverge 步 fail-loud）',
     )
     const handle = await spawn({
       prompt: BRIEF,
-      parent: {},
+      parent: agentStubOf({ id: 'replay-parent' }),
       signal: new AbortController().signal,
       toolFilter: { deny: [] },
     })
@@ -153,12 +155,12 @@ describe('createReplayDriverSpawn（失配定位——diverge 步 fail-loud）',
   it('空录制脚本（零动作）= spawn 拒绝面（录制源不可带伤）', async () => {
     const spawn = createReplayDriverSpawn(
       new Map([[digestOfPrompt(BRIEF), scriptOf(BRIEF, [])]]),
-      async () => ({}),
+      async () => undefined,
     )
     await expect(
       spawn({
         prompt: BRIEF,
-        parent: {},
+        parent: agentStubOf({ id: 'replay-parent' }),
         signal: new AbortController().signal,
         toolFilter: { deny: [] },
       }),
@@ -170,12 +172,12 @@ describe('createReplayDriverSpawn（键漂移拒绝——无录制 digest fail-l
   it('digest 无录制脚本 → spawn 拒绝，错误带漂移 digest 与指引', async () => {
     const spawn = createReplayDriverSpawn(
       new Map([[digestOfPrompt(BRIEF), scriptOf(BRIEF, [text(1, 'x')])]]),
-      async () => ({}),
+      async () => undefined,
     )
     await expect(
       spawn({
         prompt: '漂移后的简报全文',
-        parent: {},
+        parent: agentStubOf({ id: 'replay-parent' }),
         signal: new AbortController().signal,
         toolFilter: { deny: [] },
       }),
@@ -197,7 +199,7 @@ describe('createReplayDriverSpawn（取消/收尾契约）', () => {
     ac.abort()
     const h1 = await spawn({
       prompt: BRIEF,
-      parent: {},
+      parent: agentStubOf({ id: 'replay-parent' }),
       signal: ac.signal,
       toolFilter: { deny: [] },
     })
@@ -211,7 +213,7 @@ describe('createReplayDriverSpawn（取消/收尾契约）', () => {
     )
     const h2 = await spawn2({
       prompt: BRIEF,
-      parent: {},
+      parent: agentStubOf({ id: 'replay-parent' }),
       signal: new AbortController().signal,
       toolFilter: { deny: [] },
     })

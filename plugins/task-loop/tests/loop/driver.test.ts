@@ -22,6 +22,7 @@ import type {
   TriageOutcomePayload,
 } from '@dsh-forge/lib-api/dto/forge'
 import { FIX_CHAIN_DEPTH_LIMIT } from '@dsh-forge/lib-api/dto/forge'
+import { agentStubOf } from '../support/assembly-ctx.js'
 import type { AddTaskInput } from '../../host/domain/tasks/add.js'
 import type {
   ClaimTaskInput,
@@ -969,7 +970,7 @@ describe('runRound 全链（领取→领取通知→spawn→结算→结果通�
     const start = await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: { tag: 'parent' },
+      parent: agentStubOf({ id: 'parent' }),
     })
     expect(start).toEqual({ ok: true, loopId: expect.any(String) })
     await untilSettled(built.driver)
@@ -996,7 +997,7 @@ describe('runRound 全链（领取→领取通知→spawn→结算→结果通�
     expect(built.spawn.requests[0]).toMatchObject({
       prompt: 'PERSONA + <task-context>',
       label: 'feat-x/2.5 · Implement the thing',
-      parent: { tag: 'parent' },
+      parent: agentStubOf({ id: 'parent' }),
     })
     // 消息面单径（loop-message-consolidation）：①④⑥ notice 退出——仅 ⑯ 结算单点（settle·wakeup=true）
     expect(built.calls.map((c) => c.method)).toEqual(['settle'])
@@ -1047,7 +1048,7 @@ describe('runRound 全链（领取→领取通知→spawn→结算→结果通�
     await running.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await vi.waitFor(
       () => {
@@ -1100,7 +1101,7 @@ describe('e2e 红灯基线门（dispatch-loop-hardening 改进7）', () => {
     const started = built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const raced = await Promise.race([
       started.then(() => 'started'),
@@ -1134,7 +1135,7 @@ describe('e2e 红灯基线门（dispatch-loop-hardening 改进7）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSettled(built.driver)
     // 归因卡：逐红灯用例一张（parseE2eRedCases 字母序——a 先 b 后），type=test-run + 三分流指示
@@ -1169,7 +1170,7 @@ describe('e2e 红灯基线门（dispatch-loop-hardening 改进7）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSettled(built.driver)
     expect(built.h.addTaskInputs).toHaveLength(0)
@@ -1229,7 +1230,7 @@ describe('e2e 红灯基线门（dispatch-loop-hardening 改进7）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
       worktree: 'Z:\\wt\\feat-x',
     })
     await untilSettled(built.driver)
@@ -1283,7 +1284,7 @@ describe('e2e 红灯基线门（dispatch-loop-hardening 改进7）', () => {
       await a.driver.start({
         source: SOURCE,
         ownerSessionId: OWNER,
-        parent: {},
+        parent: undefined,
         worktree: 'Z:\\wt\\feat-x',
       })
       await untilSettled(a.driver)
@@ -1294,7 +1295,7 @@ describe('e2e 红灯基线门（dispatch-loop-hardening 改进7）', () => {
       await b.driver.start({
         source: SOURCE,
         ownerSessionId: OWNER,
-        parent: {},
+        parent: undefined,
         worktree: 'Z:\\wt\\feat-x',
       })
       await untilSettled(b.driver)
@@ -1337,7 +1338,7 @@ describe('e2e 红灯基线门（dispatch-loop-hardening 改进7）', () => {
       await a.driver.start({
         source: SOURCE,
         ownerSessionId: OWNER,
-        parent: {},
+        parent: undefined,
         worktree: 'Z:\\wt\\feat-x',
       })
       await untilSettled(a.driver)
@@ -1347,7 +1348,7 @@ describe('e2e 红灯基线门（dispatch-loop-hardening 改进7）', () => {
       await b.driver.start({
         source: SOURCE,
         ownerSessionId: OWNER,
-        parent: {},
+        parent: undefined,
       })
       await untilSettled(b.driver)
       expect(b.h.claimInputs[0]).toMatchObject({
@@ -1391,7 +1392,7 @@ describe('e2e 红灯基线门（dispatch-loop-hardening 改进7）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
       worktree: 'Z:\\wt\\feat-x',
     })
     await untilSettled(built.driver)
@@ -1420,7 +1421,7 @@ describe('e2e 红灯基线门（dispatch-loop-hardening 改进7）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
       worktree: 'Z:\\wt\\feat-x',
     })
     await untilSettled(built.driver)
@@ -1468,7 +1469,7 @@ describe('测试基线文档简报递达（forge-test-boundary-gates 方案2）'
       await built.driver.start({
         source: SOURCE,
         ownerSessionId: OWNER,
-        parent: {},
+        parent: undefined,
         docsRoot,
       })
       await untilSettled(built.driver)
@@ -1491,7 +1492,7 @@ describe('测试基线文档简报递达（forge-test-boundary-gates 方案2）'
       await built.driver.start({
         source: SOURCE,
         ownerSessionId: OWNER,
-        parent: {},
+        parent: undefined,
         docsRoot,
       })
       await untilSettled(built.driver)
@@ -1512,7 +1513,7 @@ describe('测试基线文档简报递达（forge-test-boundary-gates 方案2）'
       await built.driver.start({
         source: SOURCE,
         ownerSessionId: OWNER,
-        parent: {},
+        parent: undefined,
         docsRoot: blocker,
       })
       await untilSettled(built.driver)
@@ -1560,7 +1561,7 @@ describe('测试基线文档简报递达（forge-test-boundary-gates 方案2）'
       await built.driver.start({
         source: SOURCE,
         ownerSessionId: OWNER,
-        parent: {},
+        parent: undefined,
         docsRoot,
       })
       await untilSettled(built.driver)
@@ -1581,7 +1582,7 @@ describe('测试基线文档简报递达（forge-test-boundary-gates 方案2）'
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSettled(built.driver)
     expect(built.h.claimInputs[0]).toMatchObject({
@@ -1645,7 +1646,7 @@ describe('机械③ · first-pass 标记 + 收口复盘沉淀指示 + merged laz
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
       worktree: 'Z:\\wt\\feat-x',
     })
     await untilSettled(built.driver)
@@ -1694,7 +1695,7 @@ describe('机械③ · first-pass 标记 + 收口复盘沉淀指示 + merged laz
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
       worktree: 'Z:\\wt\\feat-x',
     })
     await untilSettled(built.driver)
@@ -1741,7 +1742,7 @@ describe('机械③ · first-pass 标记 + 收口复盘沉淀指示 + merged laz
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
       worktree: 'Z:\\wt\\feat-x',
     })
     await untilSettled(built.driver)
@@ -1789,7 +1790,7 @@ describe('机械③ · first-pass 标记 + 收口复盘沉淀指示 + merged laz
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSettled(built.driver)
     expect(built.h.addTaskInputs).toHaveLength(0) // 零任务派生
@@ -1830,7 +1831,7 @@ describe('机械③ · first-pass 标记 + 收口复盘沉淀指示 + merged laz
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
       worktree: 'Z:\\wt\\feat-x',
     })
     await untilSettled(built.driver)
@@ -1872,7 +1873,7 @@ describe('机械③ · first-pass 标记 + 收口复盘沉淀指示 + merged laz
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
       worktree: 'Z:\\wt\\feat-x',
     })
     await untilSettled(built.driver)
@@ -1903,7 +1904,7 @@ describe('adopt 重入与启动分类（①②③）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSettled(built.driver)
     // 启动列表读：恢复读面在前（循环来源判据，本用例零 suspended 卡零命中）→ 中断序升序
@@ -1964,7 +1965,7 @@ describe('adopt 重入与启动分类（①②③）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSettled(built.driver)
     // 每轮的定向领读：中断序读（最早中断优先——恢复优先序第一支的数据面）
@@ -2006,7 +2007,7 @@ describe('adopt 重入与启动分类（①②③）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSettled(built.driver)
     // ③ 启动接续在飞——零消息（进度事件投影）；⑮ 收口照旧
@@ -2046,7 +2047,7 @@ describe('adopt 重入与启动分类（①②③）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSettled(built.driver)
     // ① 启动从头执行——零消息（进度事件投影；no-task done 收口 settle 恰一次）
@@ -2075,7 +2076,7 @@ describe('adopt 重入与启动分类（①②③）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSettled(built.driver)
     // 对账携带 source 作用域（只扫本容器——他容器活循环在飞任务不被误伤）；
@@ -2114,7 +2115,7 @@ describe('adopt 重入与启动分类（①②③）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSettled(built.driver)
     // 启动与常规领取不受对账故障波及（孤儿留原态——下次启动重试）
@@ -2174,7 +2175,7 @@ describe('blocked 结算分支（图 C）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const suspended = await untilSuspended(built.driver)
     // 触发径①钉住：无进展不再跳过阶梯——triage 恰一次被调，noProgress/settlement 随输入递达
@@ -2234,7 +2235,7 @@ describe('blocked 结算分支（图 C）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSuspended(built.driver)
     // 不变量断言（可红性：循环在挂起前写任何 retro-done 行即红）
@@ -2268,7 +2269,7 @@ describe('blocked 结算分支（图 C）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSettled(built.driver)
     // 无进展 + add-fix：修复任务机械创建（阶梯执行面），循环续领 fix 后收口
@@ -2301,7 +2302,7 @@ describe('blocked 结算分支（图 C）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const suspended = await untilSuspended(built.driver)
     expect(suspended.escalation).toMatchObject({
@@ -2348,7 +2349,7 @@ describe('blocked 结算分支（图 C）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSettled(built.driver)
     // 触发径②钉住：fail-loud 不终止循环——triage 收到 claim 阶段错误全文 + 任务身份（快照解析）
@@ -2394,7 +2395,7 @@ describe('blocked 结算分支（图 C）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const suspended = await untilSuspended(built.driver)
     expect(
@@ -2438,7 +2439,7 @@ describe('blocked 结算分支（图 C）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     // 3b：wait-external 记录等待后续领（NO_TASK）；池 blocked 无 pending → deadlock 挂起待裁决
     await untilSuspended(built.driver)
@@ -2479,7 +2480,7 @@ describe('blocked 结算分支（图 C）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSettled(built.driver)
     // ⑦ 自愈阻塞静默（R-Q4）——零消息，进度事件投影（reason 在 note、fix 键在概要注记）
@@ -2523,7 +2524,7 @@ describe('blocked 结算分支（图 C）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSettled(built.driver)
     // 消息面单径（loop-message-consolidation）：进行中事件零消息——唯一唤醒 = 真终局 settle
@@ -2555,7 +2556,7 @@ describe('blocked 结算分支（图 C）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const suspended = await untilSuspended(built.driver)
     // 死后继不静默：⑦ 静默径零出现（零自愈消息），blocked-ask-user followup + 挂起在场
@@ -2593,7 +2594,7 @@ describe('blocked 结算分支（图 C）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSettled(built.driver)
     // 活后继在场（interrupted 待 adopt 恢复）→ ⑦ 静默（R-Q4 零消息），零问询硬停
@@ -2632,7 +2633,7 @@ describe('blocked 结算分支（图 C）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const suspended = await untilSuspended(built.driver)
     // 死后继（rejected）不静默：⑦ 静默径零出现，blocked-ask-user followup + 挂起在场
@@ -2673,7 +2674,7 @@ describe('blocked 结算分支（图 C）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     // 3b：静默 notify 后续领（NO_TASK）；池 blocked 无 pending → deadlock 挂起待裁决
     await untilSuspended(built.driver)
@@ -2728,7 +2729,7 @@ describe('blocked 结算分支（图 C）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSettled(built.driver)
     // 宿主忠实执行 add-fix：addTask 带 sourceTask + blockSource（fix 链机械面——源同事务置 blocked）
@@ -2782,7 +2783,7 @@ describe('blocked 结算分支（图 C）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSettled(built.driver)
     // disc-N 机械：blockSource:false——继任承接剩余范围，源任务同事务不置恢复链（保持 blocked）
@@ -2837,7 +2838,7 @@ describe('blocked 结算分支（图 C）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSuspended(built.driver)
     // ⑨ 自愈阻塞静默（R-Q4）——零消息，进度事件投影
@@ -2870,7 +2871,7 @@ describe('blocked 结算分支（图 C）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const suspended = await untilSuspended(built.driver)
     expect(
@@ -2907,7 +2908,7 @@ describe('blocked 结算分支（图 C）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const suspended = await untilSuspended(built.driver)
     // 缺席 = 静默续领：零处置叙述（⑧⑨⑩描述的动作未发生——不发）；blocked 无 pending 通路
@@ -2949,7 +2950,7 @@ describe('装配接线收口（SC4 端到端——真实 createTriageHook 注册
   }
 
   it('blocked 无 follow-up → 处置代理真实 spawn（收窄工具面+parent 透传）→ 三动作决策宿主忠实执行（add-fix 链）', async () => {
-    const parent = { agentTag: 'root-agent' }
+    const parent = agentStubOf({ id: 'root-agent' })
     let triageSpawn: ReturnType<typeof trackedSpawn> | undefined
     const built = build({
       claim: [claimed('2.5'), NO_TASK],
@@ -3013,7 +3014,7 @@ describe('装配接线收口（SC4 端到端——真实 createTriageHook 注册
   })
 
   it('每循环身份载体：ownerSessionId/parent 透传；signal = 循环控制器（stop 即取消在途处置）', async () => {
-    const parent = { agentTag: 'root-agent' }
+    const parent = agentStubOf({ id: 'root-agent' })
     let captured: LoopTriageInput | undefined
     const built = build({
       claim: [claimed('2.5')],
@@ -3072,7 +3073,7 @@ describe('装配接线收口（SC4 端到端——真实 createTriageHook 注册
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSettled(built.driver)
     expect(incidentInputs).toEqual([
@@ -3115,7 +3116,7 @@ describe('第一层机械守卫（decisions #11/#16）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSettled(built.driver)
     // 三次 spawn 尝试（每轮幂等重入同任务），⑪ ×2 零消息——重试计数进进度事件 note（重入零新通知）
@@ -3144,7 +3145,7 @@ describe('第一层机械守卫（decisions #11/#16）', () => {
     await recovery.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSettled(recovery.driver)
     expect(
@@ -3176,7 +3177,7 @@ describe('第一层机械守卫（decisions #11/#16）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const suspended = await untilSuspended(built.driver)
     // 四次运行（3 次 bounded 重入 + 第 4 次触发超限挂起），⑫ ×3 零消息——重试计数进进度事件 note
@@ -3228,7 +3229,7 @@ describe('流控失败分流（限流零重试——挂起返回主会话择时�
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const suspended = await untilSuspended(built.driver)
     // 限流窗口内重试必再撞限流——单次 spawn 不重试
@@ -3265,7 +3266,7 @@ describe('流控失败分流（限流零重试——挂起返回主会话择时�
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const suspended = await untilSuspended(built.driver)
     expect(built.spawn.requests).toHaveLength(1)
@@ -3298,7 +3299,7 @@ describe('流控失败分流（限流零重试——挂起返回主会话择时�
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSettled(built.driver)
     // 三次尝试 + ⑪ ×2 零消息——原阶梯行为不变（bug 63112ab2 只分流限流径）；重试计数进进度事件
@@ -3368,7 +3369,7 @@ describe('回合终止原因路由（d5c4a1fa + f7843d54 候选 c 挂起径）',
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const suspended = await untilSuspended(built.driver)
     expect(built.spawn.requests).toHaveLength(1) // 码路由——零重试
@@ -3419,7 +3420,7 @@ describe('回合终止原因路由（d5c4a1fa + f7843d54 候选 c 挂起径）',
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const suspended = await untilSuspended(built.driver)
     expect(built.spawn.requests).toHaveLength(4)
@@ -3456,7 +3457,7 @@ describe('回合终止原因路由（d5c4a1fa + f7843d54 候选 c 挂起径）',
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const suspended = await untilSuspended(built.driver)
     expect(suspended.escalation).toMatchObject({
@@ -3495,7 +3496,7 @@ describe('回合终止原因路由（d5c4a1fa + f7843d54 候选 c 挂起径）',
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const suspended = await untilSuspended(built.driver)
     // 同一份简报重跑必然复现同一失误——零重跑
@@ -3551,7 +3552,7 @@ describe('回合终止原因路由（d5c4a1fa + f7843d54 候选 c 挂起径）',
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSettled(built.driver)
     expect(calls).toBe(2)
@@ -3621,7 +3622,7 @@ describe('静默挂起径补录（⑱-㉑——send(nextStep, true) 唤醒 + for
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const suspended = await untilSuspended(built.driver)
     expect(suspended.escalation).toMatchObject({
@@ -3671,7 +3672,7 @@ describe('静默挂起径补录（⑱-㉑——send(nextStep, true) 唤醒 + for
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const suspended = await untilSuspended(built.driver)
     expect(suspended.escalation).toMatchObject({
@@ -3717,7 +3718,7 @@ describe('静默挂起径补录（⑱-㉑——send(nextStep, true) 唤醒 + for
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const suspended = await untilSuspended(built.driver)
     expect(suspended.escalation).toMatchObject({
@@ -3769,7 +3770,7 @@ describe('静默挂起径补录（⑱-㉑——send(nextStep, true) 唤醒 + for
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
       worktree: 'Z:\\wt',
     })
     const suspended = await untilSuspended(built.driver)
@@ -3812,7 +3813,7 @@ describe('no-task 三态判词（settled / 等待 / halted-受阻）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const suspended = await untilSuspended(built.driver)
     const blocked = built.calls.find((c) => c.method === 'followup')
@@ -3843,7 +3844,7 @@ describe('no-task 三态判词（settled / 等待 / halted-受阻）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSettled(built.driver)
     expect(built.h.claimInputs).toHaveLength(3) // 三轮等待判词后耐心耗尽
@@ -3876,7 +3877,7 @@ describe('CE-1 收工判据（loop-phase-gate）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const suspended = await untilSuspended(built.driver)
     // 三轮 gate 持有等待（不并入 patience），第三轮达上限 → phase-gate 挂起（非 ⑮ 超时收口）
@@ -3917,7 +3918,7 @@ describe('CE-1 收工判据（loop-phase-gate）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSettled(built.driver)
     expect(built.calls.filter((c) => c.method !== 'settle')).toEqual([])
@@ -3946,7 +3947,7 @@ describe('done 径承接检查（loop-phase-gate 提案⑤——open bug 无承�
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const suspended = await untilSuspended(built.driver)
     expect(built.calls.filter((c) => c.method === 'settle')).toEqual([])
@@ -3987,7 +3988,7 @@ describe('done 径承接检查（loop-phase-gate 提案⑤——open bug 无承�
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSettled(built.driver)
     expect(built.calls.at(-1)?.text).toContain('全部完成')
@@ -4004,7 +4005,7 @@ describe('done 径承接检查（loop-phase-gate 提案⑤——open bug 无承�
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSettled(built.driver)
     expect(built.calls.at(-1)?.text).toContain('全部完成')
@@ -4020,7 +4021,7 @@ describe('循环生命周期（⑧——供 S2 指令层调用）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await vi.waitFor(
       () => {
@@ -4032,7 +4033,7 @@ describe('循环生命周期（⑧——供 S2 指令层调用）', () => {
     const same = await built.driver.start({
       source: SOURCE,
       ownerSessionId: 'session-2',
-      parent: {},
+      parent: undefined,
     })
     expect(same).toEqual({
       ok: false,
@@ -4047,7 +4048,7 @@ describe('循环生命周期（⑧——供 S2 指令层调用）', () => {
     const parallel = await built.driver.start({
       source: { slug: 'other' },
       ownerSessionId: 'session-2',
-      parent: {},
+      parent: undefined,
     })
     expect(parallel).toEqual({ ok: true, loopId: expect.any(String) })
     expect(built.driver.activeAll()).toHaveLength(2) // 两活循环并行在场
@@ -4057,7 +4058,7 @@ describe('循环生命周期（⑧——供 S2 指令层调用）', () => {
     const restarted = await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     expect(restarted).toEqual({ ok: true, loopId: expect.any(String) })
     await built.driver.stop({ ownerSessionId: OWNER })
@@ -4069,7 +4070,7 @@ describe('循环生命周期（⑧——供 S2 指令层调用）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await vi.waitFor(
       () => {
@@ -4131,7 +4132,7 @@ describe('循环生命周期（⑧——供 S2 指令层调用）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await vi.waitFor(
       () => {
@@ -4159,12 +4160,12 @@ describe('循环生命周期（⑧——供 S2 指令层调用）', () => {
       await built.driver.start({
         source: SOURCE,
         ownerSessionId: OWNER,
-        parent: {},
+        parent: undefined,
       })
       await built.driver.start({
         source: { slug: 'other' },
         ownerSessionId: 'session-2',
-        parent: {},
+        parent: undefined,
       })
       await vi.waitFor(
         () => {
@@ -4220,7 +4221,11 @@ describe('循环生命周期（⑧——供 S2 指令层调用）', () => {
         stopPromise = driver.stop({ ownerSessionId: OWNER })
       return result
     }
-    await driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    await driver.start({
+      source: SOURCE,
+      ownerSessionId: OWNER,
+      parent: undefined,
+    })
     await untilSettled(driver)
     expect(await stopPromise).toEqual({
       ok: true,
@@ -4264,7 +4269,7 @@ describe('S1c 退避序列与循环独占（第一层锚 + SC5 守卫）', () =>
     const started = await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     expect(started.ok).toBe(true)
     const loopId = started.ok ? started.loopId : ''
@@ -4279,7 +4284,7 @@ describe('S1c 退避序列与循环独占（第一层锚 + SC5 守卫）', () =>
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await vi.waitFor(
       () => {
@@ -4313,7 +4318,7 @@ describe('S1c 第二层处置阶梯（无效/越权计处置失败 + 同任务�
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const suspended = await untilSuspended(built.driver)
     // 同结算内三次重试（处置上限 LOOP_TRIAGE_MAX_ATTEMPTS）——超限即挂起
@@ -4367,7 +4372,7 @@ describe('S1c 第二层处置阶梯（无效/越权计处置失败 + 同任务�
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSettled(built.driver)
     expect(calls).toBe(3)
@@ -4403,7 +4408,7 @@ describe('S1c 第二层处置阶梯（无效/越权计处置失败 + 同任务�
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const suspended = await untilSuspended(built.driver)
     // 三次结算各处置一次（add-fix 续领后同任务再次 blocked）；第四次触簿即封顶——不再调模型
@@ -4452,7 +4457,7 @@ describe('S1c 第二层处置阶梯（无效/越权计处置失败 + 同任务�
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const suspended = await untilSuspended(built.driver)
     expect(built.h.claimInputs).toHaveLength(1)
@@ -4515,7 +4520,7 @@ describe('S1c 第二层处置阶梯（无效/越权计处置失败 + 同任务�
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const suspended = await untilSuspended(built.driver)
     // 挂起载荷 = reason 原文（含第二行）
@@ -4555,7 +4560,7 @@ describe('S1c 第三层问询（halted/裁决升级事件的问询投递）', ()
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSettled(built.driver)
     expect(built.escalations).toEqual([
@@ -4608,7 +4613,7 @@ describe('1.5 发射点扩展：retry 族场景码（⑪⑫——自动重试径
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSettled(built.driver)
     expect(built.progressCalls.find((e) => e.verb === 'retry')).toMatchObject({
@@ -4655,7 +4660,7 @@ describe('1.5 发射点扩展：retry 族场景码（⑪⑫——自动重试径
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSettled(built.driver)
     expect(built.progressCalls.find((e) => e.verb === 'retry')).toMatchObject({
@@ -4705,7 +4710,7 @@ describe('1.5 发射点扩展：retry 族场景码（⑪⑫——自动重试径
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSettled(built.driver)
     const retryDiag = diag.find((d) => d.event === 'loop-retry')
@@ -4727,7 +4732,7 @@ describe('S2 面：active() 单活读数与 projectId 覆盖（S2 指令层消�
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
       projectId: PROJECT,
     })
     const records = built.driver.activeAll()
@@ -4751,7 +4756,7 @@ describe('S2 面：active() 单活读数与 projectId 覆盖（S2 指令层消�
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
       projectId: 'p-override',
     })
     await untilSettled(built.driver)
@@ -4769,7 +4774,11 @@ describe('S2 面：active() 单活读数与 projectId 覆盖（S2 指令层消�
       delays: { backoffBaseMs: 1, patiencePauseMs: 1 },
     })
     await expect(
-      driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} }),
+      driver.start({
+        source: SOURCE,
+        ownerSessionId: OWNER,
+        parent: undefined,
+      }),
     ).rejects.toThrow(/projectId/)
   })
 })
@@ -4786,7 +4795,7 @@ describe('事件日志容器目录直记（logs/{slug}.jsonl 归属记忆——b
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     expect(built.remembers).toEqual([`${OWNER}|T:/forge/projects/${PROJECT}`])
     await built.driver.stop({ ownerSessionId: OWNER })
@@ -4800,7 +4809,7 @@ describe('事件日志容器目录直记（logs/{slug}.jsonl 归属记忆——b
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     expect(built.remembers).toEqual([])
     await built.driver.stop({ ownerSessionId: OWNER })
@@ -4825,7 +4834,7 @@ describe('1.17 进度事件发射（领取/结算/状态迁移点——非模型
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSettled(built.driver)
     expect(built.progressCalls).toHaveLength(6)
@@ -4913,7 +4922,7 @@ describe('1.17 进度事件发射（领取/结算/状态迁移点——非模型
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSettled(built.driver)
     for (const scenario of [S.claimNew, S.claimSpawned, S.taskComplete]) {
@@ -4948,7 +4957,7 @@ describe('1.17 进度事件发射（领取/结算/状态迁移点——非模型
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSettled(built.driver)
     for (const scenario of [S.claimNew, S.claimSpawned, S.taskComplete]) {
@@ -4969,7 +4978,7 @@ describe('1.17 进度事件发射（领取/结算/状态迁移点——非模型
     await bare.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSettled(bare.driver)
     // 防恒真：先钉事件量非空，再对已知 scenario 逐一断言零 expertKey（与 mapped 侧同构）
@@ -5006,7 +5015,7 @@ describe('1.17 进度事件发射（领取/结算/状态迁移点——非模型
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSettled(built.driver)
     // 确认事件在 claim 原事件之后、结算事件之前（执行中窗口内面板即可取到跳转锚）
@@ -5047,7 +5056,7 @@ describe('1.17 进度事件发射（领取/结算/状态迁移点——非模型
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSettled(built.driver)
     expect(
@@ -5075,7 +5084,7 @@ describe('1.17 进度事件发射（领取/结算/状态迁移点——非模型
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await vi.waitFor(
       () => {
@@ -5113,7 +5122,7 @@ describe('1.17 进度事件发射（领取/结算/状态迁移点——非模型
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSuspended(built.driver) // 3b：wait-external 续领后池 blocked → deadlock 挂起
     expect(built.progressCalls.find((e) => e.verb === 'settle')).toMatchObject({
@@ -5150,7 +5159,11 @@ describe('1.17 进度事件发射（领取/结算/状态迁移点——非模型
       },
       // progress 缺席——零发射不外溢
     })
-    await driver.start({ source: SOURCE, ownerSessionId: OWNER, parent: {} })
+    await driver.start({
+      source: SOURCE,
+      ownerSessionId: OWNER,
+      parent: undefined,
+    })
     await untilSettled(driver)
     expect(driver.activeOf(OWNER)).toBeUndefined()
   })
@@ -5209,7 +5222,7 @@ describe('改进 6 triage 错误处理信息闭环（回灌/分流/缓存重放/
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const suspended = await untilSuspended(built.driver)
     // ① 回灌：第二次处置输入携上次失败摘要
@@ -5256,7 +5269,7 @@ describe('改进 6 triage 错误处理信息闭环（回灌/分流/缓存重放/
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const suspended = await untilSuspended(built.driver)
     expect(suspended.escalation).toMatchObject({
@@ -5279,7 +5292,7 @@ describe('改进 6 triage 错误处理信息闭环（回灌/分流/缓存重放/
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSuspended(built.driver)
     const elapsed = Date.now() - startedAt
@@ -5331,7 +5344,7 @@ describe('改进 6 triage 错误处理信息闭环（回灌/分流/缓存重放/
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSettled(built.driver)
     // 分析恰好一次；执行两次（首败 + 重放成功）
@@ -5368,7 +5381,7 @@ describe('改进 6 triage 错误处理信息闭环（回灌/分流/缓存重放/
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const suspended = await untilSuspended(built.driver)
     expect(triageCalls).toBe(1)
@@ -5421,7 +5434,7 @@ describe('改进 6 triage 错误处理信息闭环（回灌/分流/缓存重放/
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const suspended = await untilSuspended(built.driver)
     // 缓存重放直达 addTask：两次执行尝试（首败 + 重放再败）传入的 acceptanceCriteria 均为 undefined
@@ -5477,7 +5490,7 @@ describe('改进 6 triage 错误处理信息闭环（回灌/分流/缓存重放/
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSuspended(built.driver) // 3b：wait-external 续领后池 blocked → deadlock 挂起
     expect(captured?.fixChain).toEqual({ depth: 2, limit: 6, remaining: 4 })
@@ -5523,7 +5536,7 @@ describe('改进 6 triage 错误处理信息闭环（回灌/分流/缓存重放/
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const suspended = await untilSuspended(built.driver)
     expect(inputs[0]?.fixChain).toEqual({ depth: 6, limit: 6, remaining: 0 })
@@ -5554,7 +5567,7 @@ describe('改进 6 triage 错误处理信息闭环（回灌/分流/缓存重放/
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSuspended(built.driver) // 3b：wait-external 有效续领后池 blocked → deadlock 挂起
     expect(inputs[1]?.lastFailure).toContain('ghost-slug')
@@ -5595,7 +5608,7 @@ describe('3b 挂起改造（suspendForVerdict 写 record.suspended + resume 清�
     const started = await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const loopId = started.ok ? started.loopId : ''
     const suspended = await untilSuspended(built.driver)
@@ -5630,7 +5643,7 @@ describe('3b 挂起改造（suspendForVerdict 写 record.suspended + resume 清�
     const started = await running.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const loopId = started.ok ? started.loopId : ''
     await vi.waitFor(
@@ -5658,7 +5671,7 @@ describe('3b 挂起改造（suspendForVerdict 写 record.suspended + resume 清�
     const started2 = await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const loopId2 = started2.ok ? started2.loopId : ''
     await untilSuspended(built.driver)
@@ -5682,7 +5695,7 @@ describe('3b 挂起改造（suspendForVerdict 写 record.suspended + resume 清�
     const started = await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const loopId = started.ok ? started.loopId : ''
     await untilSuspended(built.driver)
@@ -5727,7 +5740,7 @@ describe('落点核验失败强制处置（settle-cwd-pin——任务真化 inte
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
       worktree: 'Z:\\wt',
     })
     const suspended = await untilSuspended(built.driver)
@@ -5805,7 +5818,7 @@ describe('start 会话级单活门控（3b——用户裁决 2026-10-17：一会
     const result = await driver.start({
       source: { slug: 'feat-y' },
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     expect(result.ok).toBe(false)
     if (!result.ok) {
@@ -5837,7 +5850,7 @@ describe('start 会话级单活门控（3b——用户裁决 2026-10-17：一会
     const result = await driver.start({
       source: { slug: 'feat-y' },
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     expect(result.ok).toBe(false)
     expect(result.ok ? undefined : result.suspended).toBe(true)
@@ -5848,7 +5861,7 @@ describe('start 会话级单活门控（3b——用户裁决 2026-10-17：一会
     const result = await driver.start({
       source: { slug: 'feat-y' },
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     expect(result.ok).toBe(true)
   })
@@ -5879,7 +5892,7 @@ describe('等待处理登记不参与启动门控（1.2——两个门控与活�
     const result = await driver.start({
       source: { slug: 'feat-y' },
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     expect(result.ok).toBe(true)
   })
@@ -5895,7 +5908,7 @@ describe('等待处理登记不参与启动门控（1.2——两个门控与活�
     const result = await driver.start({
       source: { slug: 'feat-x' },
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     expect(result.ok).toBe(true)
     if (result.ok) {
@@ -5927,7 +5940,7 @@ describe('stopLoop 定向停止（3b stopTaskLoop 消费面——双入口同 re
     const started = await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const loopId = started.ok ? started.loopId : ''
     await vi.waitFor(
@@ -5991,7 +6004,7 @@ describe('stopLoop 定向停止（3b stopTaskLoop 消费面——双入口同 re
     const started = await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const loopId = started.ok ? started.loopId : ''
     await untilSuspended(built.driver)
@@ -6028,7 +6041,7 @@ describe('3c wait-for-quiescence 宽限窗（done 判词收口前——编排层
     const started = await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     expect(started).toEqual({ ok: true, loopId: expect.any(String) })
     await untilSettled(built.driver)
@@ -6061,7 +6074,7 @@ describe('3c wait-for-quiescence 宽限窗（done 判词收口前——编排层
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSettled(built.driver)
     expect(built.h.claimInputs).toHaveLength(2) // 2.5 + no-task（窗内零新领）
@@ -6085,7 +6098,7 @@ describe('3c wait-for-quiescence 宽限窗（done 判词收口前——编排层
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     // 等待循环进入宽限窗（no-task 池读已完成 = 窗 poll 即将开始）
     await vi.waitFor(
@@ -6132,7 +6145,7 @@ describe('3c 终止条件全集（no-task/用户终止/死锁/超时/最大轮�
     const started = await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     expect(started).toEqual({ ok: true, loopId: expect.any(String) })
     await untilSettled(built.driver)
@@ -6159,7 +6172,7 @@ describe('3c 终止条件全集（no-task/用户终止/死锁/超时/最大轮�
     const started = await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const loopId = started.ok ? started.loopId : ''
     await untilSuspended(built.driver) // 第 1 轮（rounds=1）blocked 无进展 → 挂起
@@ -6202,7 +6215,7 @@ describe('3c 回归：循环生命周期归属会话无关（host registry 独�
     const started = await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const loopId = started.ok ? started.loopId : ''
     await untilSuspended(built.driver)
@@ -6252,7 +6265,7 @@ describe('cwd 钉定（1.14 判例修复——worker 会话未钉定 worktree、
     const start = await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: { tag: 'parent' },
+      parent: agentStubOf({ id: 'parent' }),
       worktree: PIN,
     })
     expect(start).toEqual({ ok: true, loopId: expect.any(String) })
@@ -6276,7 +6289,7 @@ describe('cwd 钉定（1.14 判例修复——worker 会话未钉定 worktree、
     const start = await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     expect(start).toEqual({ ok: true, loopId: expect.any(String) })
     await untilSettled(built.driver)
@@ -6340,7 +6353,7 @@ describe('pauseTask 原语（task-pause-primitive）：pause 全链 / 归属守�
     const started = await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const loopId = started.ok ? started.loopId : ''
     await untilInFlight(built.driver)
@@ -6400,7 +6413,7 @@ describe('pauseTask 原语（task-pause-primitive）：pause 全链 / 归属守�
     const started = await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const loopId = started.ok ? started.loopId : ''
     await untilInFlight(built.driver)
@@ -6450,7 +6463,7 @@ describe('pauseTask 原语（task-pause-primitive）：pause 全链 / 归属守�
     const started = await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     expect(started.ok).toBe(true)
     await untilInFlight(built.driver) // 恢复在领取前完成——循环已正常入场
@@ -6482,7 +6495,7 @@ describe('pauseTask 原语（task-pause-primitive）：pause 全链 / 归属守�
     const started = await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const loopId = started.ok ? started.loopId : ''
     await untilInFlight(built.driver)
@@ -6547,7 +6560,7 @@ describe('pauseTask 原语（task-pause-primitive）：pause 全链 / 归属守�
     const started = await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const loopId = started.ok ? started.loopId : ''
     await untilInFlight(built.driver)
@@ -6626,7 +6639,7 @@ describe('pauseTask 原语（task-pause-primitive）：pause 全链 / 归属守�
     const started = await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const loopId = started.ok ? started.loopId : ''
     await untilInFlight(built.driver)
@@ -6724,7 +6737,7 @@ describe('异常挂起径唤醒去重与处置入口（bug 33728995 ①②）', 
     const started = await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const loopId = started.ok ? started.loopId : ''
     // 首挂起（超限）→ 处置回流 resume → 再挂起同一事件 → 再 resume → 第三次挂起
@@ -6777,7 +6790,7 @@ describe('异常挂起径唤醒去重与处置入口（bug 33728995 ①②）', 
     const started = await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const loopId = started.ok ? started.loopId : ''
     const first = await untilSuspended(built.driver) // 第一因限流挂起（出第一张卡）
@@ -6805,7 +6818,7 @@ describe('异常挂起径唤醒去重与处置入口（bug 33728995 ①②）', 
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSuspended(built.driver)
     const wakeups = built.calls.filter((c) => c.form === 'followup' && c.wakeup)
@@ -6850,7 +6863,7 @@ describe('循环里程碑 diag 埋点（bug 33728995 ④——diag/log 落盘可
     const started = await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const loopId = started.ok ? started.loopId : ''
     await untilSuspended(built.driver) // 第一次结算崩溃 → 重试 ×3 → 超限挂起
@@ -6939,7 +6952,7 @@ describe('triage 两发进度事件 + 台账 decided/outcome 发射（triage-pro
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSettled(built.driver)
     // 两发时序：running 在前（无 workerSessionId）→ 终态在后（携 workerSessionId + 决策动作 note）
@@ -7016,7 +7029,7 @@ describe('triage 两发进度事件 + 台账 decided/outcome 发射（triage-pro
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSuspended(built.driver) // 三次重试到顶 → disposition-over-limit 挂起
     // 终态事件逐次发射（×3）且 payload 均无 workerSessionId
@@ -7100,7 +7113,7 @@ describe('triage 两发进度事件 + 台账 decided/outcome 发射（triage-pro
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSettled(built.driver)
     expect(triageCalls).toBe(1)
@@ -7151,7 +7164,7 @@ describe('triage 两发进度事件 + 台账 decided/outcome 发射（triage-pro
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const suspended = await untilSuspended(built.driver)
     const types = built.events
@@ -7234,7 +7247,7 @@ describe('T3 同缝拦截（claim 被拒 → 转 escalation 分支）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const suspended = await untilSuspended(built.driver)
     // 被拒 fix 行不滞留孤儿：任务真化 suspended（'core' actor——resume 序批量恢复 pending 的可恢复态）
@@ -7279,7 +7292,7 @@ describe('T3 同缝拦截（claim 被拒 → 转 escalation 分支）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSuspended(built.driver)
     expect(built.spawn.requests).toHaveLength(0)
@@ -7310,7 +7323,7 @@ describe('T3 同缝拦截（claim 被拒 → 转 escalation 分支）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await vi.waitFor(
       () => {
@@ -7346,7 +7359,7 @@ describe('T3 同缝拦截（claim 被拒 → 转 escalation 分支）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSettled(built.driver)
     expect(built.h.addTaskInputs[0]).toMatchObject({
@@ -7382,7 +7395,7 @@ describe('T3 同缝拦截（claim 被拒 → 转 escalation 分支）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSettled(built.driver)
     expect(built.escalations).toHaveLength(0)
@@ -7408,7 +7421,7 @@ describe('异常停链接线（forge-schedule-command §6——onLoopAbnormalEnd
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilAwaiting(built)
     expect(abnormal).toEqual([
@@ -7440,7 +7453,7 @@ describe('异常停链接线（forge-schedule-command §6——onLoopAbnormalEnd
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilAwaiting(built)
     expect(abnormal).toEqual([
@@ -7464,7 +7477,7 @@ describe('异常停链接线（forge-schedule-command §6——onLoopAbnormalEnd
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await vi.waitFor(
       () => expect(built.driver.activeOf(OWNER)?.inFlight).toBeDefined(),
@@ -7496,7 +7509,7 @@ describe('异常停链接线（forge-schedule-command §6——onLoopAbnormalEnd
     await finished.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilAwaiting(finished)
     // finished-all 终态登记保留但零异常通报
@@ -7509,7 +7522,7 @@ describe('异常停链接线（forge-schedule-command §6——onLoopAbnormalEnd
     await suspended.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSuspended(suspended.driver)
     expect(abnormal).toEqual([]) // 挂起等人不算结束——零通报
@@ -7531,7 +7544,7 @@ describe('终态转等待处理（三终态保留 / 用户停止不保留 / 重�
     const started = await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const firstId = started.ok ? started.loopId : ''
     const awaiting = await untilAwaiting(built)
@@ -7544,7 +7557,7 @@ describe('终态转等待处理（三终态保留 / 用户停止不保留 / 重�
     const reopened = await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     expect(reopened.ok).toBe(true)
     await untilAwaiting(built)
@@ -7573,7 +7586,7 @@ describe('终态转等待处理（三终态保留 / 用户停止不保留 / 重�
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilAwaiting(built)
     expect(built.calls.at(-1)?.text).toContain('任务源: feat-x — 超时')
@@ -7596,7 +7609,7 @@ describe('终态转等待处理（三终态保留 / 用户停止不保留 / 重�
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilAwaiting(built)
     expect(
@@ -7609,7 +7622,7 @@ describe('终态转等待处理（三终态保留 / 用户停止不保留 / 重�
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const stopped = await built.driver.stop({ ownerSessionId: OWNER })
     expect(stopped).toEqual({
@@ -7667,7 +7680,7 @@ describe('loop-state 事件（循环状态持久化——追加进 dispatch.json
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilAwaiting(built)
     const states = loopStateEvents(built.events)
@@ -7712,7 +7725,7 @@ describe('loop-state 事件（循环状态持久化——追加进 dispatch.json
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilAwaiting(built)
     expect(loopStateEvents(built.events)[0]).toMatchObject({
@@ -7745,7 +7758,7 @@ describe('loop-state 事件（循环状态持久化——追加进 dispatch.json
     const started = await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const loopId = started.ok ? started.loopId : ''
     await untilInFlightLocal(built.driver)
@@ -7787,7 +7800,7 @@ describe('loop-state 事件（循环状态持久化——追加进 dispatch.json
     const started = await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const loopId = started.ok ? started.loopId : ''
     await untilInFlightLocal(built.driver)
@@ -7826,7 +7839,7 @@ describe('loop-state 事件（循环状态持久化——追加进 dispatch.json
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSuspended(built.driver)
     expect(loopStateEvents(built.events).at(-1)).toMatchObject({
@@ -7850,7 +7863,7 @@ describe('loop-state 事件（循环状态持久化——追加进 dispatch.json
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilAwaiting(built)
     expect(loopStateEvents(built.events).at(-1)).toMatchObject({
@@ -7877,7 +7890,7 @@ describe('loop-state 事件（循环状态持久化——追加进 dispatch.json
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilAwaiting(built)
     expect(loopStateEvents(built.events).at(-1)).toMatchObject({
@@ -7906,7 +7919,7 @@ describe('loop-state 事件（循环状态持久化——追加进 dispatch.json
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilInFlightLocal(built.driver)
     await built.driver.stop({ ownerSessionId: OWNER })
@@ -7925,7 +7938,7 @@ describe('loop-state 事件（循环状态持久化——追加进 dispatch.json
     await awaiting.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const record = await untilAwaiting(awaiting)
     const { loopStateForClaim } = await import('../../host/loop/index.js')
@@ -7997,7 +8010,7 @@ describe('唤醒时注入必须在场（2.12）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSuspended(built.driver)
     const ask = built.calls.find((c) => c.method === 'followup')
@@ -8030,7 +8043,7 @@ describe('唤醒时注入必须在场（2.12）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSuspended(built.driver)
     // 发送已尝试且失败（call 已录），登记记录不变——挂起状态与原因原样保留
@@ -8062,7 +8075,7 @@ describe('唤醒时注入必须在场（2.12）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     // 循环推进不受投递失败影响：两次领取 + 两次 spawn 照常发生，终局转等待处理保留
     await untilAwaiting(built)
@@ -8091,7 +8104,7 @@ describe('唤醒时注入必须在场（2.12）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSuspended(built.driver)
     expect(built.calls.some((c) => c.method === 'followup')).toBe(true)
@@ -8117,7 +8130,7 @@ describe('唤醒时注入必须在场（2.12）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSettled(built.driver)
     expect(built.calls.filter((c) => c.method === 'settle')).toHaveLength(1)
@@ -8136,7 +8149,7 @@ describe('唤醒时注入必须在场（2.12）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSettled(built.driver)
     expect(built.calls.filter((c) => c.method === 'settle')).toHaveLength(1)
@@ -8163,7 +8176,7 @@ describe('唤醒时注入必须在场（2.12）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSettled(built.driver)
     expect(built.calls.filter((c) => c.method === 'settle')).toHaveLength(1)
@@ -8281,7 +8294,7 @@ describe('状态指引随消息送达（2.5——S4/S5/S6 结算径：同一切�
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSettled(built.driver)
     const settles = built.calls.filter((c) => c.method === 'settle')
@@ -8303,7 +8316,7 @@ describe('状态指引随消息送达（2.5——S4/S5/S6 结算径：同一切�
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSettled(built.driver)
     const settles = built.calls.filter((c) => c.method === 'settle')
@@ -8333,7 +8346,7 @@ describe('状态指引随消息送达（2.5——S4/S5/S6 结算径：同一切�
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSettled(built.driver)
     const settles = built.calls.filter((c) => c.method === 'settle')
@@ -8354,7 +8367,7 @@ describe('进度与阻塞信息写回登记（1.4）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const record = await untilAwaiting(built)
     // 结算写回的计数 = 结算后池快照（渲染面只读登记记录，不查库）
@@ -8379,7 +8392,7 @@ describe('进度与阻塞信息写回登记（1.4）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const record = await untilAwaiting(built)
     expect(record.progress).toEqual({ completed: 1, pending: 2, blocked: 1 })
@@ -8393,7 +8406,7 @@ describe('进度与阻塞信息写回登记（1.4）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await vi.waitFor(
       () => {
@@ -8457,7 +8470,7 @@ describe('进度与阻塞信息写回登记（1.4）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSuspended(built.driver)
     const record = built.driver.activeOf(OWNER)!
@@ -8494,7 +8507,7 @@ describe('进度与阻塞信息写回登记（1.4）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSuspended(built.driver)
     const info = built.driver.activeOf(OWNER)!.blockedInfo?.at(-1)
@@ -8529,7 +8542,7 @@ describe('进度与阻塞信息写回登记（1.4）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await vi.waitFor(
       () => {
@@ -8634,7 +8647,7 @@ describe('飞轮指标与修复轮次写入登记（1.5）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const record = await untilAwaiting(built)
     expect(built.calls.filter((c) => c.method === 'settle')).toHaveLength(1)
@@ -8679,7 +8692,7 @@ describe('飞轮指标与修复轮次写入登记（1.5）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const record = await untilAwaiting(built)
     // settled 2 · firstPass 1 → passRate 0.5；rework 2h / total 5h → 0.4；波次 = 挂起事件 0
@@ -8722,7 +8735,7 @@ describe('飞轮指标与修复轮次写入登记（1.5）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const record = await untilAwaiting(built)
     expect(record.flywheel).toMatchObject({
@@ -8749,7 +8762,7 @@ describe('飞轮指标与修复轮次写入登记（1.5）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const record = await untilAwaiting(built)
     expect(record.flywheel).toMatchObject({
@@ -8804,7 +8817,7 @@ describe('飞轮指标与修复轮次写入登记（1.5）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const first = await untilAwaiting(built)
     // 已用 2 ≥ 上限 1——计数如实写回登记
@@ -8813,7 +8826,7 @@ describe('飞轮指标与修复轮次写入登记（1.5）', () => {
     const reopened = await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     expect(reopened.ok).toBe(true)
     const second = await untilAwaiting(built)
@@ -8847,7 +8860,7 @@ describe('飞轮指标与修复轮次写入登记（1.5）', () => {
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const record = await untilAwaiting(built)
     expect(record.flywheel).toMatchObject({
@@ -8869,7 +8882,7 @@ describe('飞轮指标与修复轮次写入登记（1.5）', () => {
     await withCheckpoints.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     expect((await untilAwaiting(withCheckpoints)).flywheel).toBeUndefined()
     // 取数缝缺席（checkpoints 在场、flywheelSource 缺席）同径不写
@@ -8881,7 +8894,7 @@ describe('飞轮指标与修复轮次写入登记（1.5）', () => {
     await withSource.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     expect((await untilAwaiting(withSource)).flywheel).toBeUndefined()
   })
@@ -9011,7 +9024,7 @@ describe('S2/S2b/S3 挂起路径零问询（ask_user_question 不发起）+ 挂�
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSuspended(built.driver)
     // AC：S2 挂起不发起问询——escalation 缝（escalation-ask → userQuestions 投递面）零调用
@@ -9053,7 +9066,7 @@ describe('S2/S2b/S3 挂起路径零问询（ask_user_question 不发起）+ 挂�
     const started = await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const loopId = started.ok ? started.loopId : ''
     await vi.waitFor(
@@ -9106,7 +9119,7 @@ describe('S2/S2b/S3 挂起路径零问询（ask_user_question 不发起）+ 挂�
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     const suspended = await untilSuspended(built.driver)
     expect(suspended.escalation).toMatchObject({ kind: 'deadlock' })
@@ -9148,7 +9161,7 @@ describe('S2/S2b/S3 挂起路径零问询（ask_user_question 不发起）+ 挂�
     await built.driver.start({
       source: SOURCE,
       ownerSessionId: OWNER,
-      parent: {},
+      parent: undefined,
     })
     await untilSettled(built.driver)
     // 同一 recording spy 在 halted 径确有调用（S2/S2b/S3 用例的零调用断言可红性对照锚）

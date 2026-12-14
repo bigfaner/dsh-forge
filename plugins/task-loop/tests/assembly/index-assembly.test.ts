@@ -33,6 +33,7 @@ import { assembleTaskLoopToolFamily } from '../../host/assembly/tool-family.js'
 import { SPEC_DIR_ENTRIES } from '../../../spec/host/forge-dir-entries.js'
 import type { SQLInputValue } from 'node:sqlite'
 import { createAssemblyCtx } from '../support/assembly-ctx.js'
+import { agentStubOf } from '../support/assembly-ctx.js'
 import type { AssemblyCtxHandle } from '../support/assembly-ctx.js'
 import { hostFaceOf } from '../support/assembly-ctx.js'
 import type { HostEventPayload, HostEventResult } from '../../host/faces.js'
@@ -682,7 +683,7 @@ describe('结算报告回收装配回归锚（bug a31b96a2——proposalId 门�
       const start = await family.driver.start({
         source: { slug: 'alpha' },
         ownerSessionId: 's-1',
-        parent: {},
+        parent: agentStubOf({ id: 's-1' }),
         projectId: PROJECT_KEY,
       })
       expect(start).toEqual({ ok: true, loopId: expect.any(String) })

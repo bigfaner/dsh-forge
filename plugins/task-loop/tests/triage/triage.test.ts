@@ -4,6 +4,7 @@
 // （getBug/listBugs 放行、写面恒 deny）；终态 output 产出结构化四动作决策（含 escalate
 // 升级载荷）；无效/越权输出 → TriageDecisionInvalidError（计处置失败）。
 import { describe, expect, it } from 'vitest'
+import { agentStubOf } from '../support/assembly-ctx.js'
 import type {
   BugRecurrenceCandidate,
   ForgeSettingsService,
@@ -91,12 +92,14 @@ function queryOf(): QueryTaskResult {
   }
 }
 
+const TRIAGE_PARENT_AGENT = agentStubOf({ id: 'owner-root' })
+
 function triageInput(over: Partial<LoopTriageInput> = {}): LoopTriageInput {
   return {
     projectId: 'p-1',
     source: { slug: 'feat-x' },
     ownerSessionId: 'owner-1',
-    parent: { agentTag: 'owner-root' },
+    parent: TRIAGE_PARENT_AGENT,
     signal: new AbortController().signal,
     task: snapshot(),
     reason: 'pnpm 安装失败，编译环境缺失',
@@ -201,26 +204,25 @@ describe('处置代理被 spawn（与 worker 同款 in-process 形态）', () =>
     expect(req.toolFilter.deny).not.toContain('list_bugs')
     expect(req.toolFilter.deny).not.toContain('aggregate_bugs')
     expect(req.toolFilter.deny).not.toContain('add_tasks')
-    expect(req.parent).toEqual({ agentTag: 'owner-root' })
+    expect(req.parent).toBe(TRIAGE_PARENT_AGENT)
     expect(req.label).toBe('feat-x/3.2 · 处置分析')
   })
 
   it('bug 989997bd：parent 真机工具面在场 = deny 与注册面求交（未注册名 bash 剔除）；缺席 = 全表兼容', async () => {
     // 真机形态：parent.ctx.get('tools') 投影已注册全局工具名（win 域无 bash）
-    const parentWithFace = {
-      ctx: {
-        get: (name: string) =>
-          name === 'tools'
-            ? {
-                schemas: () => [
-                  { name: 'pwsh' },
-                  { name: 'read' },
-                  { name: 'submit_task' },
-                ],
-              }
-            : undefined,
-      },
-    }
+    const parentWithFace = agentStubOf({
+      id: 'owner-root',
+      get: (name: string) =>
+        name === 'tools'
+          ? {
+              schemas: () => [
+                { name: 'pwsh' },
+                { name: 'read' },
+                { name: 'submit_task' },
+              ],
+            }
+          : undefined,
+    })
     const builtFace = build()
     const doneFace = createTriageHook(builtFace.hookDeps).run(
       triageInput({ parent: parentWithFace }),
@@ -251,8 +253,8 @@ describe('处置代理被 spawn（与 worker 同款 in-process 形态）', () =>
     // 同一钩子面两次 run（不同 build 实例各自收请求）——spawn 请求身份各随各的输入
     const first = new AbortController()
     const second = new AbortController()
-    const parentA = { agentTag: 'parent-a' }
-    const parentB = { agentTag: 'parent-b' }
+    const parentA = agentStubOf({ id: 'parent-a' })
+    const parentB = agentStubOf({ id: 'parent-b' })
     const builtA = build()
     const builtB = build()
     const doneA = createTriageHook(builtA.hookDeps).run(

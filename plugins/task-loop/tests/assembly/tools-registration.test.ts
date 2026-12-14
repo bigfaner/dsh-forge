@@ -363,7 +363,7 @@ describe('add_tasks specTiersEmit 装配锚（bug 666fb676——tool-family 注�
       if (addTasks === undefined)
         throw new Error('expected add_tasks tool registered')
       const exec = {
-        agent: { session: { id: 'owner-1', header: { cwd: workspace } } },
+        agent: agentStubOf({ id: 'owner-1', cwd: workspace }),
       }
       const out = (await addTasks.execute(
         structuredClone(GATE_TASK),
@@ -413,7 +413,7 @@ describe('add_tasks specTiersEmit 装配锚（bug 666fb676——tool-family 注�
       if (absentAddTasks === undefined)
         throw new Error('expected add_tasks tool registered')
       const exec = {
-        agent: { session: { id: 'owner-1', header: { cwd: workspace } } },
+        agent: agentStubOf({ id: 'owner-1', cwd: workspace }),
       }
       const out = (await absentAddTasks.execute(
         structuredClone(GATE_TASK),

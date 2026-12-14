@@ -15,6 +15,7 @@ import { join } from 'node:path'
 import { forgeDirOfWorkspace } from '@dsh-forge/lib-path'
 import { describe, expect, it } from 'vitest'
 import type { TaskSnapshot } from '../../host/domain/tasks/types.js'
+import type { AppendCheckpointInput } from '../../host/domain/checkpoints/service.js'
 import type {
   TaskSettlementRow,
   TaskStats,
@@ -36,7 +37,7 @@ import type {
   SettleReportRecoveryDeps,
   WaveSnapshot,
 } from '../../host/dispatch-core/settle.js'
-import type { ForgeDiagEmitFace } from '../../host/faces.js'
+import type { ForgeDiagBase, ForgeDiagEmitFace } from '../../host/faces.js'
 import { EVIDENCE_SOURCE_REVIEW } from '../../shared/contract-constants.js'
 import type { SpawnWorkerHandle } from '../../host/dispatch-core/spawn.js'
 
@@ -66,13 +67,24 @@ function okHandle(): SpawnWorkerHandle {
 
 function recordingCheckpoints(): {
   face: SettleCheckpointsFace
-  calls: Array<Record<string, unknown>>
+  calls: AppendCheckpointInput[]
 } {
-  const calls: Array<Record<string, unknown>> = []
+  const calls: AppendCheckpointInput[] = []
   const face: SettleCheckpointsFace = {
     appendCheckpoint: async (input) => {
-      calls.push(input as unknown as Record<string, unknown>)
-      return { id: calls.length }
+      calls.push(input)
+      return {
+        id: `ckpt-${calls.length}`,
+        projectKey: input.projectKey,
+        slug: input.containerSlug,
+        mark: input.mark,
+        createdAt: new Date().toISOString(),
+        baseCommitHash: input.baseCommitHash,
+        tasksTotal: input.snapshots.tasksTotal,
+        commitsTotal: input.snapshots.commitsTotal,
+        fixesTotal: input.snapshots.fixesTotal,
+        evidenceDebtsTotal: input.snapshots.evidenceDebtsTotal,
+      }
     },
   }
   return { face, calls }
@@ -136,7 +148,7 @@ function waveHarness(options: {
     ],
   })
   const completed = cards.filter((c) => c.taskStatus === 'completed')
-  return {
+  return Object.assign(Object.create(null) as TasksService, {
     queryTask: async (input: { taskRef: { localId: string } }) =>
       detail(input.taskRef.localId),
     listTasks: async () => cards,
@@ -162,7 +174,7 @@ function waveHarness(options: {
             .length,
         }
       }),
-  } as unknown as TasksService
+  })
 }
 
 /** 结算行读缝桩（settlementsByTask → LastSettlementView） */
@@ -229,12 +241,12 @@ describe('settleWorkerRun 失败判词（bug 63112ab2）', () => {
     }
     const settlement = await settleWorkerRun(
       {
-        tasks: {
+        tasks: Object.assign(Object.create(null) as TasksService, {
           queryTask: async () => ({
             task: snapshot(),
             container: { slug: 'feat-x' },
           }),
-        } as unknown as TasksService,
+        }),
       },
       {
         projectId: 'p-1',
@@ -262,12 +274,12 @@ describe('settleWorkerRun 失败判词（bug 63112ab2）', () => {
     }
     const settlement = await settleWorkerRun(
       {
-        tasks: {
+        tasks: Object.assign(Object.create(null) as TasksService, {
           queryTask: async () => ({
             task: snapshot(),
             container: { slug: 'feat-x' },
           }),
-        } as unknown as TasksService,
+        }),
       },
       {
         projectId: 'p-1',
@@ -303,12 +315,12 @@ describe('settleWorkerRun 失败判词（bug 63112ab2）', () => {
     }
     const settlement = await settleWorkerRun(
       {
-        tasks: {
+        tasks: Object.assign(Object.create(null) as TasksService, {
           queryTask: async () => ({
             task: snapshot(),
             container: { slug: 'feat-x' },
           }),
-        } as unknown as TasksService,
+        }),
       },
       {
         projectId: 'p-1',
@@ -336,12 +348,12 @@ describe('settleWorkerRun 失败判词（bug 63112ab2）', () => {
     }
     const settlement = await settleWorkerRun(
       {
-        tasks: {
+        tasks: Object.assign(Object.create(null) as TasksService, {
           queryTask: async () => ({
             task: snapshot(),
             container: { slug: 'feat-x' },
           }),
-        } as unknown as TasksService,
+        }),
       },
       {
         projectId: 'p-1',
@@ -368,12 +380,12 @@ describe('settleWorkerRun 失败判词（bug 63112ab2）', () => {
     }
     const settlement = await settleWorkerRun(
       {
-        tasks: {
+        tasks: Object.assign(Object.create(null) as TasksService, {
           queryTask: async () => ({
             task: snapshot(),
             container: { slug: 'feat-x' },
           }),
-        } as unknown as TasksService,
+        }),
       },
       {
         projectId: 'p-1',
@@ -582,7 +594,7 @@ describe('机械④ · review-wave-N 修正波标记（settleWorkerRun）', () =
   })
 
   it('无 base commit 跳过降级为 info（bug fe8d5cb5——常态降级不刷 warn）', async () => {
-    const diagCalls: Array<Record<string, unknown>> = []
+    const diagCalls: ForgeDiagBase[] = []
     const tasks = waveHarness({
       settledStatus: 'completed',
       cards: [{ localId: '0', taskType: 'coding-fix' }],
@@ -592,22 +604,18 @@ describe('机械④ · review-wave-N 修正波标记（settleWorkerRun）', () =
         tasks,
         settlements: settlementsStub().settlements,
         checkpoints: recordingCheckpoints().face,
-        diag: ((payload: Record<string, unknown>) =>
-          diagCalls.push(payload)) as never,
+        diag: (payload) => diagCalls.push(payload),
       },
       { ...RUN },
     )
     expect(settlement.case).toBe('settled')
     expect(
-      diagCalls.filter((d) =>
-        String(d.message).includes('review-wave mark skipped'),
-      ),
+      diagCalls.filter((d) => d.message.includes('review-wave mark skipped')),
       'review-wave mark skipped 诊断在案',
     ).toHaveLength(1)
     expect(
-      diagCalls.find((d) =>
-        String(d.message).includes('review-wave mark skipped'),
-      )?.level,
+      diagCalls.find((d) => d.message.includes('review-wave mark skipped'))
+        ?.level,
     ).toBe('info')
   })
 
@@ -757,7 +765,7 @@ function completedHarness(): TasksService {
     container: { slug: snapshot().slug },
     records: [],
   }
-  return {
+  return Object.assign(Object.create(null) as TasksService, {
     queryTask: async () => query,
     taskStats: async (): Promise<TaskStats> => ({
       total: 1,
@@ -765,7 +773,7 @@ function completedHarness(): TasksService {
       unmetPending: 0,
       gatedPending: 0,
     }),
-  } as unknown as TasksService
+  })
 }
 
 /** 注入式回收缝（记录调用入参——换注入即换落点断言载体） */
