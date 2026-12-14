@@ -13,7 +13,6 @@ import {
 import { DIAG_EVENT, type DiagEventPayload } from '@dsh-forge/lib-diag'
 import { createAssemblyBootstrap } from './diag-bridge.js'
 import { createDirKeysWiring } from './dir-keys-wiring.js'
-import type { TypertAssemblyCtxFace } from './typert-remotes.js'
 import type { ProjectPluginCtx } from './ctx-service-faces.js'
 import type { SeamDiag } from './seams.js'
 
@@ -23,44 +22,56 @@ type StrictHostPayload =
   | DirKeysWithdrawnPayload
   | DiagEventPayload
 
-class StrictHostEventFace extends Context {
-  readonly emitted: Array<{
+interface StrictHostHarness {
+  readonly face: ProjectPluginCtx
+  readonly emitted: ReadonlyArray<{
+    readonly event: string
+    readonly payload: StrictHostPayload
+  }>
+  readonly trigger: (event: string, payload: StrictHostPayload) => void
+  readonly listenerCount: (event: string) => number
+}
+
+function hostFace(): StrictHostHarness {
+  const ctx = new Context()
+  const emitted: Array<{
     readonly event: string
     readonly payload: StrictHostPayload
   }> = []
-  private readonly listeners = new Map<
-    string,
-    Set<(payload: StrictHostPayload) => void>
-  >()
-  private readonly self = this
-  emit(event: string, payload: StrictHostPayload): void {
-    if (this !== this.self) throw new TypeError('emit: receiver lost')
-    this.emitted.push({ event, payload })
+  const listeners = new Map<string, Set<(payload: StrictHostPayload) => void>>()
+  function strictEmit(
+    this: Context,
+    event: string,
+    payload: StrictHostPayload,
+  ): void {
+    if (this !== ctx) throw new TypeError('emit: receiver lost')
+    emitted.push({ event, payload })
   }
-  on(event: string, handler: (payload: StrictHostPayload) => void): () => void {
-    if (this !== this.self) throw new TypeError('on: receiver lost')
-    let set = this.listeners.get(event)
+  function strictOn(
+    this: Context,
+    event: string,
+    handler: (payload: StrictHostPayload) => void,
+  ): () => boolean {
+    if (this !== ctx) throw new TypeError('on: receiver lost')
+    let set = listeners.get(event)
     if (set === undefined) {
       set = new Set()
-      this.listeners.set(event, set)
+      listeners.set(event, set)
     }
     set.add(handler)
     const observed = set
-    return () => {
-      observed.delete(handler)
-    }
+    return () => observed.delete(handler)
   }
-  trigger(event: string, payload: StrictHostPayload): void {
-    for (const handler of this.listeners.get(event) ?? []) handler(payload)
+  Object.defineProperty(ctx, 'emit', { value: strictEmit, configurable: true })
+  Object.defineProperty(ctx, 'on', { value: strictOn, configurable: true })
+  return {
+    face: ctx,
+    emitted,
+    trigger: (event, payload) => {
+      for (const handler of listeners.get(event) ?? []) handler(payload)
+    },
+    listenerCount: (event) => listeners.get(event)?.size ?? 0,
   }
-  listenerCount(event: string): number {
-    return this.listeners.get(event)?.size ?? 0
-  }
-}
-
-function hostFace(): { face: ProjectPluginCtx; strict: StrictHostEventFace } {
-  const strict = new StrictHostEventFace()
-  return { face: strict, strict }
 }
 
 const DIR_KEY_ENTRY: DirKeysEntryLocal = {
@@ -71,10 +82,10 @@ const DIR_KEY_ENTRY: DirKeysEntryLocal = {
 
 describe('createDirKeysWiring（严格接收者替身——on/emit 提取保接收者）', () => {
   it('declared/withdrawn 监听挂接 + 启动 request 广播（onFace 以 face 为接收者调用）', () => {
-    const { face, strict } = hostFace()
+    const strict = hostFace()
     const diag = vi.fn<SeamDiag>()
     const declareDiag = vi.fn()
-    const wiring = createDirKeysWiring(face, diag, declareDiag)
+    const wiring = createDirKeysWiring(strict.face, diag, declareDiag)
     expect(strict.listenerCount(FORGE_DIR_KEYS_DECLARED)).toBe(1)
     expect(strict.listenerCount(FORGE_DIR_KEYS_WITHDRAWN)).toBe(1)
     expect(diag).not.toHaveBeenCalled()
@@ -85,10 +96,10 @@ describe('createDirKeysWiring（严格接收者替身——on/emit 提取保接�
   })
 
   it('declared 事件落表 + 变化回调（refresh 钩子触发）；withdrawn 删行', () => {
-    const { face, strict } = hostFace()
+    const strict = hostFace()
     const diag = vi.fn<SeamDiag>()
     const declareDiag = vi.fn()
-    const wiring = createDirKeysWiring(face, diag, declareDiag)
+    const wiring = createDirKeysWiring(strict.face, diag, declareDiag)
     let refreshes = 0
     wiring.setRefreshForgePaths(() => {
       refreshes += 1
@@ -113,10 +124,10 @@ describe('createDirKeysWiring（严格接收者替身——on/emit 提取保接�
   })
 
   it('malformed 条目跳过（warn 诊断）不落表，合法条目照常落', () => {
-    const { face, strict } = hostFace()
+    const strict = hostFace()
     const diag = vi.fn<SeamDiag>()
     const declareDiag = vi.fn()
-    const wiring = createDirKeysWiring(face, diag, declareDiag)
+    const wiring = createDirKeysWiring(strict.face, diag, declareDiag)
     const malformed: DirKeysEntryLocal = {
       description: '缺 resolve',
       deps: [],
@@ -128,20 +139,18 @@ describe('createDirKeysWiring（严格接收者替身——on/emit 提取保接�
       entries: { 'spec.bad': malformed, 'spec.good': DIR_KEY_ENTRY },
     } satisfies DirKeysDeclaredPayload)
     expect(declareDiag).toHaveBeenCalledTimes(1)
-    expect(wiring.table.snapshot()[0]!.entries['spec.bad']).toBeUndefined()
-    expect(typeof wiring.table.snapshot()[0]!.entries['spec.good']).toBe(
-      'object',
-    )
+    const entries = wiring.table.snapshot()[0]!.entries
+    expect(Object.keys(entries)).toEqual(['spec.good'])
+    expect(Object.values(entries)[0]).toBe(DIR_KEY_ENTRY)
   })
 })
 
 describe('createAssemblyBootstrap（严格接收者替身——emit 提取保接收者）', () => {
   it('diagEmit 发射直达 StrictHostEventFace（DIAG_EVENT + process main），不被 fallback 吞掉', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const strict = new StrictHostEventFace()
-    const face = strict as Context & TypertAssemblyCtxFace
+    const strict = hostFace()
     const bridge = createAssemblyBootstrap(
-      face,
+      strict.face,
       { forgeHome: 'Z:/home/forge' },
       vi.fn<SeamDiag>(),
     )
