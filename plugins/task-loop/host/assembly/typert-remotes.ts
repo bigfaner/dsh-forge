@@ -27,14 +27,12 @@ import {
 } from '@deepseek-ai/dsh-typert-protocol'
 import type { Context } from '@deepseek-ai/cordis'
 import { rootCtxOf } from '@dsh-forge/lib-util'
+import { serialEmitFaceOf, type HostCtxFace } from '../faces.js'
 import { TASK_STATUSES, type TaskStatus } from '@dsh-forge/lib-api/labels'
 import { canonicalizePath, projectKeyOf } from '@dsh-forge/lib-path'
 // M2 五缝退役（plugin-interaction-contract-m2）：forge.projects/forge.worktrees 服务键读取
 // 退役，改经 forge/project-ports-query 查询事件现取端口快照（serial 异步——await 后再判定）。
-import {
-  queryForgeProjectPorts,
-  type PluginEventEmit,
-} from '@dsh-forge/lib-api/plugin-events'
+import { queryForgeProjectPorts } from '@dsh-forge/lib-api/plugin-events'
 // 快照族入参的 wire 契约单源（lib/api TasksChannelRequests——界面侧同此契约）：身份 projectId，
 // 容器引用 source{kind,slug}。bug 553ec45a：此前入参从域层查询类型拼出只认 slug，界面发
 // source / featureSlug——graph 缺必填 slug 触发协议包边界校验失败、list/stats 的 source 被忽略
@@ -48,8 +46,10 @@ import type { Envelope } from '@dsh-forge/lib-util/result'
 import type {
   SessionTaskLinkCard,
   TaskCard,
+  TaskRecordJsonValue,
   TaskSnapshot,
 } from '../domain/tasks/types.js'
+import type { SuspendedPayload } from '../loop/registry.js'
 import type { QueryTaskResult } from '../domain/tasks/query.js'
 import type { TaskDetail } from '../domain/tasks/detail.js'
 import type { TaskGraphEdge, TaskStats } from '../domain/tasks/list.js'
@@ -187,19 +187,7 @@ export interface ForgeWorktreesFamilyFace {
     readonly projectRoot: string
   }): Promise<{ readonly entries: readonly { readonly path: string }[] }>
 }
-/**
- * cordis serial 发射面现查（M2 查询缝——ctx.serial 防御读取绑定接收者；缺席/劣形/抛错 =
- * undefined，查询降级由消费方承担）。每次调用期求值不缓存（AGENTS 1.6）。
- */
-function serialEmitOf(ctx: unknown): PluginEventEmit | undefined {
-  try {
-    const serial = (ctx as { serial?: unknown }).serial
-    if (typeof serial === 'function') return serial.bind(ctx) as PluginEventEmit
-  } catch {
-    // inject 门拒（名单未声明环境）= 缺席
-  }
-  return undefined
-}
+/** cordis serial 发射面现查收敛 faces.serialEmitFaceOf 单源；现查不缓存（AGENTS 1.6）。 */
 
 /**
  * forge.worktrees 键族缝组合根取法（f5 键族聚合——快照族 worktree 键清单源单源）：
@@ -211,18 +199,17 @@ function serialEmitOf(ctx: unknown): PluginEventEmit | undefined {
  * 形状漂移由两侧组合根 pin（worktrees-face-pin）对锁。
  */
 export function lazyWorktreesFace(
-  ctx: unknown,
+  ctx: HostCtxFace,
 ): () => Promise<ForgeWorktreesFamilyFace | undefined> {
   return async () => {
     try {
-      const emit = serialEmitOf(ctx)
+      const emit = serialEmitFaceOf(ctx)
       if (emit === undefined) return undefined
       const ports = await queryForgeProjectPorts(emit)
       const face = ports?.['forge.worktrees']
-      if (face === null || typeof face !== 'object') return undefined
-      const candidate = face as { list?: unknown }
-      return typeof candidate.list === 'function'
-        ? (candidate as ForgeWorktreesFamilyFace)
+      // 劣形收窄：端口键缺席（劣形②）或 list 非函数（劣形③）= undefined——remote 面回退单键降级承担
+      return face !== undefined && typeof face.list === 'function'
+        ? face
         : undefined
     } catch {
       return undefined
@@ -252,7 +239,7 @@ export interface ActiveLoopRecordFace {
   readonly source: { readonly slug: string }
   readonly ownerSessionId: string
   readonly projectId: string
-  readonly suspended?: unknown
+  readonly suspended?: SuspendedPayload
 }
 
 /** 控制器依赖缝（工厂惰性——域服务缺席 = namespace 诚实降级，不空挂） */
@@ -289,13 +276,14 @@ export interface ForgeTasksRemoteDeps {
   /**
    * 注册后自探针缝（boot 竞速根治——project 实况同径）：typertGateway invoke 直探 =
    * serve 层认领自证（零副作用读面；注册完成行后时点即装配序判据——先于 client mount
-   * 首探）。gateway 缺席/调用失败 = 自探针失败诊断行，fail-soft 不阻载。
+   * 首探）。gateway 缺席/调用失败 = 自探针失败诊断行，fail-soft 不阻载。入参/返回值
+   * = wire JSON 值域（TaskRecordJsonValue 封闭值域——typert 边界门同口径）。
    */
   readonly selfProbe?: (
     namespace: string,
     method: string,
-    args?: Record<string, unknown>,
-  ) => Promise<unknown>
+    args?: Record<string, TaskRecordJsonValue>,
+  ) => Promise<TaskRecordJsonValue>
 }
 
 /** 注册结果（可观测面——registered = 根 ctx 装上的 namespace；degraded = 降级清单；
@@ -811,16 +799,6 @@ export class ForgeTasksRemote extends TypertRemoteService {
 
 // ── 装配（根 ctx plugin 注册——gateway SRC 发现面 = 根 ctx reflect.props）──
 
-/** 插件 ctx 窄面（根 ctx 取法走符号键 rootCtxOf——bug 2801eeeb 同族复发：ctx.root 属性访问触发 cordis 1.1.0 inject 门控；非 ctx 形入参退自身） */
-export interface TypertAssemblyCtxFace {
-  plugin?(options: { name: string; apply: (scope: unknown) => void }): unknown
-}
-
-/** 未知抛错归一（诊断行保 message 可读） */
-function messageOf(cause: unknown): string {
-  return cause instanceof Error ? cause.message : String(cause)
-}
-
 /** 控制器注册表（namespace → 工厂——project 实况形态；缺族不注册不空挂。注册门 =
  *  absentWhen 探针调用期求值（惰性现查永不缓存，AGENTS 1.6）——域服务在 apply 同步段
  *  装配完毕，「就绪判定」就是一次函数调用；bug 253b8265 的 injectKey 生命周期绑已退役
@@ -829,7 +807,10 @@ function messageOf(cause: unknown): string {
 const CONTROLLERS: readonly {
   readonly namespace: string
   readonly absentWhen?: (deps: ForgeTasksRemoteDeps) => boolean
-  readonly mount: (scope: Context, deps: ForgeTasksRemoteDeps) => unknown
+  readonly mount: (
+    scope: Context,
+    deps: ForgeTasksRemoteDeps,
+  ) => ForgeTasksRemote
 }[] = [
   {
     namespace: 'forgeTasks',
@@ -845,11 +826,13 @@ const CONTROLLERS: readonly {
  * serve 层认领自证（boot 竞速根治——project 实况同径；失败只落诊断不阻载）。
  */
 export function registerForgeTasksRemote(
-  ctx: TypertAssemblyCtxFace,
+  ctx: HostCtxFace,
   deps: ForgeTasksRemoteDeps,
 ): ForgeTasksRegistration {
   const diag = deps.diag
-  const host = (rootCtxOf(ctx) ?? ctx) as TypertAssemblyCtxFace
+  // 根 ctx 取法走符号键 rootCtxOf（bug 2801eeeb 同族——ctx.root 属性访问触发 cordis
+  // 1.1.0 inject 门控；非 ctx 形入参退自身）
+  const host: HostCtxFace = rootCtxOf(ctx) ?? ctx
   const registered: string[] = []
   const degraded: string[] = []
   const pending: string[] = []
@@ -868,13 +851,13 @@ export function registerForgeTasksRemote(
     try {
       host.plugin({
         name: `task-loop-typert-${controller.namespace}`,
-        apply: (pluginScope: unknown) => {
-          controller.mount(pluginScope as Context, deps)
+        apply: (pluginScope) => {
+          controller.mount(pluginScope, deps)
         },
       })
       registered.push(controller.namespace)
     } catch (cause) {
-      const line = `[task-loop-typert] ${controller.namespace} 注册抛错——本族降级（fail-soft 不阻载）：${messageOf(cause)}`
+      const line = `[task-loop-typert] ${controller.namespace} 注册抛错——本族降级（fail-soft 不阻载）：${cause instanceof Error ? cause.message : String(cause)}`
       diag?.(line)
       degraded.push(controller.namespace)
     }
@@ -889,18 +872,18 @@ export function registerForgeTasksRemote(
     typeof deps.selfProbe === 'function' &&
     registered.includes('forgeTasks')
   ) {
-    void Promise.resolve()
-      .then(() => deps.selfProbe!('forgeTasks', 'list', { projectId: '' }))
-      .then(
-        () =>
-          diag?.(
-            '[task-loop-typert] 注册后自探针 ok：forgeTasks/list（serve 层认领在场）',
-          ),
-        (cause: unknown) =>
-          diag?.(
-            `[task-loop-typert] 注册后自探针失败：forgeTasks/list——${messageOf(cause)}`,
-          ),
-      )
+    void (async () => {
+      try {
+        await deps.selfProbe?.('forgeTasks', 'list', { projectId: '' })
+        diag?.(
+          '[task-loop-typert] 注册后自探针 ok：forgeTasks/list（serve 层认领在场）',
+        )
+      } catch (cause) {
+        diag?.(
+          `[task-loop-typert] 注册后自探针失败：forgeTasks/list——${cause instanceof Error ? cause.message : String(cause)}`,
+        )
+      }
+    })()
   }
   return { registered, degraded, pending }
 }

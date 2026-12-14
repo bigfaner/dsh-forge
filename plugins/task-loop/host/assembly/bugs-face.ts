@@ -1,5 +1,4 @@
 // host/assembly · bugs-face.ts —— bugs 域服务面取法（bug 3a776ecc；M2 五缝退役改查询）。
-//
 // 两个来源形状不同：
 //   · project 端口快照 'forge.bugs'（forge/project-ports-query 查询事件应答——project 提供）
 //     = 工厂 () => service——独立模式兜底 stubBugsService 无 findRecurrenceCandidates
@@ -7,7 +6,6 @@
 //   · core 'forgeBugs' = 服务本体（迁移期兜底，查询无应答/端口劣形时才用）。
 // 次序与判定同宿主 src/boot/child.ts forgeBugsServiceOf：插件端口优先；查询不可达、抛错、
 // 或解包后不合格 → 退 core。
-//
 // M2（plugin-interaction-contract-m2）：'forge.bugs' 服务键反射读取退役——改经
 // forge/project-ports-query 查询事件现取端口快照（serial 异步，await 后再判定）。查询整体
 // 无应答（project 缺席）= 降级矩阵 bugs 面行：独立模式兜底（读空清单 / 写拒不可用）；
@@ -19,22 +17,35 @@ import {
   type DiagSink,
   type PluginEventEmit,
 } from '@dsh-forge/lib-api/plugin-events'
+import type { BugsServicePort } from '@dsh-forge/lib-api/ports'
 import type { RecurrenceBugsFace } from '../dispatch-core/recurrence-faces.js'
 
+/** bugs 面候选（core 服务本体 / project 端口快照条目——findRecurrenceCandidates 在场即合格） */
+export type BugsFaceCandidate = RecurrenceBugsFace | BugsServicePort
+
 type BugsFaceHost = {
-  forgeBugs?: unknown
+  forgeBugs?: BugsFaceCandidate
   /** project 端口查询发射面（cordis ctx.serial 绑定闭包——缺席 = 查询通道降级） */
   queryPorts?: PluginEventEmit
   /** 诊断发射面（降级矩阵 bugs 面行——warn 留痕不静默） */
   diag?: DiagSink
 }
 
-/** 值是否为合格 bugs 面（findRecurrenceCandidates 可调） */
-function faceOf(value: unknown): RecurrenceBugsFace | undefined {
-  return typeof (value as RecurrenceBugsFace | undefined)
-    ?.findRecurrenceCandidates === 'function'
-    ? (value as RecurrenceBugsFace)
-    : undefined
+/** 值是否为合格 bugs 面（findRecurrenceCandidates 可调——端口快照条目可能缺该成员） */
+function isBugsFace(
+  value: BugsFaceCandidate | undefined,
+): value is RecurrenceBugsFace {
+  return (
+    value !== undefined &&
+    'findRecurrenceCandidates' in value &&
+    typeof value.findRecurrenceCandidates === 'function'
+  )
+}
+
+function faceOf(
+  value: BugsFaceCandidate | undefined,
+): RecurrenceBugsFace | undefined {
+  return isBugsFace(value) ? value : undefined
 }
 
 /**

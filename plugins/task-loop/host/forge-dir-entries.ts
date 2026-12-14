@@ -17,17 +17,17 @@ export const TASK_LOOP_DIR_ENTRIES = {
     deps: ['project.runtime_dir'],
     params: ['slug'],
     resolve: (
-      deps: { 'project.runtime_dir': string },
-      params: { slug: string },
-    ): string => join(deps['project.runtime_dir'], params.slug),
+      deps: Record<string, string>,
+      params: Record<string, string>,
+    ): string => join(deps['project.runtime_dir']!, params['slug']!),
   },
   'task_loop.task_dir': {
     description: '任务目录',
     deps: ['task_loop.runtime_dir'],
     params: ['slug', 'localId'],
     resolve: (
-      deps: { 'task_loop.runtime_dir': string },
-      params: { slug: string; localId: string },
-    ): string => join(deps['task_loop.runtime_dir'], params.localId),
+      deps: Record<string, string>,
+      params: Record<string, string>,
+    ): string => join(deps['task_loop.runtime_dir']!, params['localId']!),
   },
 } as const satisfies Partial<ForgeDirs>

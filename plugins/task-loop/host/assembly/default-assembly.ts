@@ -20,6 +20,7 @@ import {
   canonicalizePath,
   resolveProjectKey,
   type ForgeDirDeclaration,
+  type ForgeDirs,
 } from '@dsh-forge/lib-path'
 import {
   FLYWHEEL_REVIEW_WAVE_THRESHOLD_DEFAULT,
@@ -109,12 +110,6 @@ export interface TaskLoopAssemblyConfig {
    */
   readonly registryQuery?: (cwd: string) => string | undefined
   /**
-   * 【退役死键——bug def63c1e】dirKeys.* 反射枚举注入缝已拆除（装配内零消费；唯一数据源
-   * = declarationsOf 声明表快照）。字段暂留仅为不碰 host/index.ts 的透传三行（任务 2.4
-   * 改 host/index.ts 握手声明段时一并拆除）。
-   */
-  readonly reflectOf?: () => unknown
-  /**
    * dirKeys 声明表快照闭包（M2 §5.3——唯一数据源；缺省 = 零声明，锚点节规格段降级省略）。
    */
   readonly declarationsOf?: () => readonly ForgeDirDeclaration[]
@@ -188,34 +183,32 @@ function resolveSpecDirViaRegistry(input: {
   readonly slug: string
   readonly diag?: AssemblyDiag
 }): string | undefined {
+  /** 单条目录键条目（lib/path ForgeDirs 值域——声明合并后的键类型面） */
+  type DirKeyEntry = ForgeDirs[keyof ForgeDirs]
+  /** 目录键条目集（Partial<ForgeDirs> 的键控写面——Object.entries 迭代键为 string，写回经同值域 Record 视图） */
+  const asEntries = (
+    entries: Partial<ForgeDirs>,
+  ): Record<string, DirKeyEntry | undefined> => entries
   const declarations: ForgeDirDeclaration[] = []
-  // 原始声明行（source + 条目集）——唯一数据源 = 注入的声明表快照闭包（M2 数据源；
-  // dirKeys.* 反射枚举缺省源已拆除——bug def63c1e，零声明 = 空集即规格段省略）。
-  // 形状校验与降级诊断口径不变（下方共用循环）。
-  const rawRows: { source: string; entries: Record<string, unknown> }[] = []
   try {
-    for (const row of input.declarations?.() ?? []) {
-      rawRows.push({
-        source: row.source,
-        entries: row.entries as Record<string, unknown>,
-      })
-    }
+    // 唯一数据源 = 注入的声明表快照闭包（M2 数据源；dirKeys.* 反射枚举缺省源已拆除——
+    // bug def63c1e，零声明 = 空集即规格段省略）。
     // 逐条形状校验（project 侧同源单份——lib/path dirKeyEntryShapeError，bug 32532117）：
     // 坏形状跳过 + warn 诊断；forge.* 保留名拒绝（本体权威 = lib-path）。
     // 按声明方保留来源（bug fb3777a4——不并入单一对象静默后到者胜）；零产出行留痕
     // （bug 24954442 顺带）。撞名由 resolveForgeDirs 注册表报错点名两个声明方（下方 catch warn）。
-    for (const row of rawRows) {
-      const entries: Record<string, unknown> = {}
+    for (const row of input.declarations?.() ?? []) {
+      const entries: Partial<ForgeDirs> = {}
       for (const [key, entry] of Object.entries(row.entries)) {
         const shapeError = dirKeyEntryShapeError(key, entry)
-        if (shapeError !== undefined) {
+        if (shapeError !== undefined || entry === undefined) {
           input.diag?.(
             `[task-loop] dirKeys 声明降级：${row.source} 条目 malformed 跳过（${shapeError}）`,
             'warn',
           )
           continue
         }
-        entries[key] = entry
+        asEntries(entries)[key] = entry
       }
       if (Object.keys(entries).length > 0)
         declarations.push({ source: row.source, entries })
@@ -231,10 +224,10 @@ function resolveSpecDirViaRegistry(input: {
     // 闭包内的键（如 task_loop.* 依赖 project.runtime_dir）时不被牵连报「依赖缺席」。
     const needed = new Set<string>([SPEC_DIR_KEY])
     for (const key of needed) {
-      const hit = declarations.find((d) => key in d.entries) as
-        | { entries: Record<string, { deps?: readonly unknown[] } | undefined> }
-        | undefined
-      for (const dep of hit?.entries[key]?.deps ?? []) {
+      const hit = declarations.find((d) => key in d.entries)
+      const deps =
+        hit !== undefined ? (asEntries(hit.entries)[key]?.deps ?? []) : []
+      for (const dep of deps) {
         if (
           typeof dep === 'string' &&
           !(RUNTIME_SOURCE_KEYS as ReadonlySet<string>).has(dep)
@@ -245,15 +238,13 @@ function resolveSpecDirViaRegistry(input: {
     // 闭包内条目按声明方原样保留（同名键不去重——撞名由 resolveForgeDirs 报错点名两方）
     const closure: ForgeDirDeclaration[] = []
     for (const declaration of declarations) {
-      const entries: Record<string, unknown> = {}
+      const entries: Partial<ForgeDirs> = {}
       for (const [key, entry] of Object.entries(declaration.entries)) {
-        if (needed.has(key)) entries[key] = entry
+        if (needed.has(key) && entry !== undefined)
+          asEntries(entries)[key] = entry
       }
       if (Object.keys(entries).length > 0)
-        closure.push({
-          source: declaration.source,
-          entries,
-        } as ForgeDirDeclaration)
+        closure.push({ source: declaration.source, entries })
     }
     if (!declarations.some((d) => SPEC_DIR_KEY in d.entries)) {
       // spec 插件未装载/未声明 = 规格目录键缺席（未装载即缺席——不自拼路径）
@@ -436,34 +427,18 @@ export interface TaskLoopAssembly {
   readonly dispose: () => void
 }
 
-/**
- * 单装缺省装配（index.ts 装配本体单点）：db 打开 + 两域服务常驻构建 + 启动对账接线。
- * home 缺席（DSH_HOME 未设且无 config.home）或 db 打开失败 → undefined（零 provide 降级）。
- */
-export function assembleTaskLoopServices(
-  config: TaskLoopAssemblyConfig = {},
+/** db 打开（dbFile 消费点规范化——':memory:' 哨兵直通；打开失败 = error 留痕 + undefined 降级） */
+function openDomainDbOrUndefined(
+  home: string,
+  config: TaskLoopAssemblyConfig,
   diag?: AssemblyDiag,
-): TaskLoopAssembly | undefined {
-  const home = resolveTaskLoopHome(config)
-  if (home === undefined) {
-    diag?.(
-      '[task-loop] 缺省装配缺席：home 未注入（config.home / env DSH_HOME 双缺）——域服务零 provide（降级不阻载）',
-      'warn',
-    )
-    return undefined
-  }
-  // 注入侧单点规范化（forge-home-path-canonicalization）：经注册表/规格目录缝注入的 dshHome
-  // 用真实路径拼写；db 打开路径维持 resolveTaskLoopHome 原值不变（本任务只收注入面）。
-  const injectedDshHome = canonicalizePath(home)
-  let db: DomainDb
+): DomainDb | undefined {
   try {
-    // dbFile 消费点规范化（forge-home-path-canonicalization——下发值与显式配置同径）：
-    // ':memory:' 是内存库哨兵非文件路径，哨兵直通不规范化。
     const dbFile =
       config.dbFile === undefined || config.dbFile === ':memory:'
         ? config.dbFile
         : canonicalizePath(config.dbFile)
-    db = openDomainDb(home, dbFile !== undefined ? { file: dbFile } : {})
+    return openDomainDb(home, dbFile !== undefined ? { file: dbFile } : {})
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : String(cause)
     diag?.(
@@ -472,31 +447,26 @@ export function assembleTaskLoopServices(
     )
     return undefined
   }
-  const events = createTaskEvents()
-  const resolveWsPath = config.resolveWsPath ?? ((): string => '')
-  // forge 事件日志链（bug a93c1277——AC「组合器 config 下发 tasksHome 即落盘闭环」）：
-  // tasksHome 在场（非空白）= bus→sink→监听器三件装配单例；缺席 = 整链零装配零行为变化。
-  // 消费点规范化（forge-home-path-canonicalization）：下发值与显式配置、环境变量取值同径——
-  // 事件日志落盘的容器目录与注册表 project.runtime_dir 对同一目录同写法。
-  const tasksHome =
-    typeof config.tasksHome === 'string' && config.tasksHome.trim() !== ''
-      ? canonicalizePath(config.tasksHome)
-      : undefined
-  // projectKey = lib/path resolveProjectKey 派生（forge-dirs-unification §2.6 单源）——容器
-  // 目录 = {tasksHome}/{projectKey}，与注册表 project.runtime_dir（join(forge.home,
-  // 'projects', deriveDirName(主检出))）对同一注入事实解析出同一路径；任务行归属键同名制。
-  // （bug 26dff330：提前定稿——worker 锚点节缺省真身与事件链同消费。）
-  const containerDirDefaultOf =
-    tasksHome !== undefined
-      ? (projectKey: string): string => {
-          const home2 = tasksHome.replace(/[\\/]+$/, '')
-          const sep = tasksHome.includes('\\') ? '\\' : '/'
-          return `${home2}${sep}${projectKey}`
-        }
-      : undefined
-  // 主检出归拢缝（§2.6）：cwd → resolveProjectKey 归拢主检出后派生 projectKey；会话目录
-  // 缺席 = fail-loud 拒解析（不静默——错误说明缺少项目主检出）。
-  const projectKeyOfCwd = (workspaceDir: string): string => {
+}
+
+/** 容器目录派生缝（{tasksHome}/{projectKey}——forge-dirs-unification §2.6 单源派生） */
+function containerDirDefaultOfOf(
+  tasksHome: string | undefined,
+): ((projectKey: string) => string) | undefined {
+  return tasksHome === undefined
+    ? undefined
+    : (projectKey: string): string => {
+        const home2 = tasksHome.replace(/[\\/]+$/, '')
+        const sep = tasksHome.includes('\\') ? '\\' : '/'
+        return `${home2}${sep}${projectKey}`
+      }
+}
+
+/** 主检出归拢缝（§2.6）：cwd → resolveProjectKey 归拢主检出派生 projectKey；目录缺席 = fail-loud 拒解析 */
+function projectKeyOfCwdOf(
+  config: TaskLoopAssemblyConfig,
+): (workspaceDir: string) => string {
+  return (workspaceDir: string): string => {
     if (workspaceDir.trim() === '') {
       throw new Error(
         'project.runtime_dir 拒绝解析：会话目录缺席——缺少项目主检出，无法派生归属键',
@@ -506,6 +476,23 @@ export function assembleTaskLoopServices(
       registryQuery: config.registryQuery ?? (() => undefined),
     }).key
   }
+}
+
+/** 两域服务常驻构建（tasks/checkpoints + 飞轮取数单例——装配闭包单点构造） */
+function createResidentServices(
+  db: DomainDb,
+  config: TaskLoopAssemblyConfig,
+  resolveWsPath: (projectKey: string) => string,
+  containerDirDefaultOf: ((projectKey: string) => string) | undefined,
+  injectedDshHome: string,
+  diag?: AssemblyDiag,
+): {
+  events: ReturnType<typeof createTaskEvents>
+  tasks: TasksService
+  checkpoints: CheckpointsService
+  flywheelSource: ReturnType<typeof createFlywheelSource>
+} {
+  const events = createTaskEvents()
   const tasks = createTasksService({
     db: db.db,
     events,
@@ -546,56 +533,128 @@ export function assembleTaskLoopServices(
       : {}),
   })
   // 飞轮指标取数单例（驱动器径与重建径共消费——装配闭包单点构造，零重复语句）
-  const flywheelSource = createFlywheelSource(db.db)
-  let forgeEvents: ForgeEventSink | undefined
-  let detachLogListener: (() => void) | undefined
-  if (tasksHome !== undefined && containerDirDefaultOf !== undefined) {
-    const bus = createForgeEventBus()
-    const sink = createForgeEventSink({
-      bus,
-      // 会话 cwd → 主检出归拢键 → 容器目录（§2.6——与 containerDirOf、注册表
-      // project.runtime_dir 同一 projectKey 派生；解析异常 = fail-soft 不记忆，
-      // 会话目录缺席的 fail-loud 由 projectKeyOfCwd 上抛、sink.prepare 直通）。
-      resolveDir: async (workspaceDir) =>
-        containerDirDefaultOf!(projectKeyOfCwd(workspaceDir)),
-    })
-    detachLogListener = attachForgeLogListener(bus, {
-      resolveContainerDir: (event) => sink.dirOf(event.sessionId),
-      ...(diag !== undefined ? { diag } : {}), // 目录解析不出/loop-state 落盘失败告警（1.10）
-    })
-    forgeEvents = sink
-    diag?.(
-      '[task-loop] forge 事件日志链装配（tasksHome 注入）——{slug}/dispatch.jsonl 落盘启用',
-      'info',
-    )
+  return {
+    events,
+    tasks,
+    checkpoints,
+    flywheelSource: createFlywheelSource(db.db),
   }
-  // 收口复盘事实材料面（与 containerDirOf 同门）：运行时目录 + 规格目录 → 读盘扫描
+}
+
+/** forge 事件日志链三件装配（tasksHome 在场门——bus→sink→监听器单例；缺席 = 整链零装配） */
+function forgeEventsChainOf(
+  tasksHome: string | undefined,
+  containerDirDefaultOf: ((projectKey: string) => string) | undefined,
+  projectKeyOfCwd: (workspaceDir: string) => string,
+  diag?: AssemblyDiag,
+): {
+  forgeEvents?: ForgeEventSink
+  detachLogListener?: () => void
+} {
+  if (tasksHome === undefined || containerDirDefaultOf === undefined) return {}
+  const bus = createForgeEventBus()
+  const sink = createForgeEventSink({
+    bus,
+    // 会话 cwd → 主检出归拢键 → 容器目录（§2.6 同一 projectKey 派生；解析异常 = fail-soft）
+    resolveDir: async (workspaceDir) =>
+      containerDirDefaultOf(projectKeyOfCwd(workspaceDir)),
+  })
+  const detachLogListener = attachForgeLogListener(bus, {
+    resolveContainerDir: (event) => sink.dirOf(event.sessionId),
+    ...(diag !== undefined ? { diag } : {}), // 目录解析不出/loop-state 落盘失败告警（1.10）
+  })
+  diag?.(
+    '[task-loop] forge 事件日志链装配（tasksHome 注入）——{slug}/dispatch.jsonl 落盘启用',
+    'info',
+  )
+  return { forgeEvents: sink, detachLogListener }
+}
+
+/** 收口复盘事实材料面（与 containerDirOf 同门）：运行时目录 + 规格目录 → 读盘扫描 */
+function retroMaterialsFaceOf(
+  config: TaskLoopAssemblyConfig,
+  containerDirDefaultOf: (projectKey: string) => string,
+  resolveWsPath: (projectKey: string) => string,
+  injectedDshHome: string,
+  diag?: AssemblyDiag,
+): TaskLoopAssembly['retroMaterialsOf'] {
+  return async (projectKey: string, slug: string): Promise<RetroMaterials> => {
+    // ws 根解析：异步缝在场即优先（生产 project-ports 查询接线），缺席退同步缝——worker 锚点节同口径
+    const ws =
+      config.resolveWsPathAsync !== undefined
+        ? ((await config.resolveWsPathAsync(projectKey)) ?? '')
+        : resolveWsPath(projectKey)
+    const specDir =
+      ws === ''
+        ? undefined
+        : resolveSpecDirViaRegistry({
+            declarations: config.declarationsOf,
+            dshHome: injectedDshHome,
+            workspaceRoot: ws,
+            slug,
+            ...(diag !== undefined ? { diag } : {}),
+          })
+    return scanRetroMaterials({
+      runtimeDir: join(containerDirDefaultOf(projectKey), slug),
+      slug,
+      ...(specDir !== undefined ? { specDir } : {}),
+      ...(ws === '' ? {} : { workspaceRoot: ws }),
+    })
+  }
+}
+
+/**
+ * 单装缺省装配（index.ts 装配本体单点）：db 打开 + 两域服务常驻构建 + 启动对账接线。
+ * home 缺席（DSH_HOME 未设且无 config.home）或 db 打开失败 → undefined（零 provide 降级）。
+ */
+export function assembleTaskLoopServices(
+  config: TaskLoopAssemblyConfig = {},
+  diag?: AssemblyDiag,
+): TaskLoopAssembly | undefined {
+  const home = resolveTaskLoopHome(config)
+  if (home === undefined) {
+    diag?.(
+      '[task-loop] 缺省装配缺席：home 未注入（config.home / env DSH_HOME 双缺）——域服务零 provide（降级不阻载）',
+      'warn',
+    )
+    return undefined
+  }
+  // 注入侧单点规范化（forge-home-path-canonicalization）：经注册表/规格目录缝注入的 dshHome
+  // 用真实路径拼写；db 打开路径维持 resolveTaskLoopHome 原值不变（本任务只收注入面）。
+  const injectedDshHome = canonicalizePath(home)
+  const db = openDomainDbOrUndefined(home, config, diag)
+  if (db === undefined) return undefined
+  const resolveWsPath = config.resolveWsPath ?? ((): string => '')
+  // tasksHome 在场（非空白）= 事件日志链落盘闭环；消费点规范化（forge-home-path-canonicalization）。
+  const tasksHome =
+    typeof config.tasksHome === 'string' && config.tasksHome.trim() !== ''
+      ? canonicalizePath(config.tasksHome)
+      : undefined
+  const containerDirDefaultOf = containerDirDefaultOfOf(tasksHome)
+  const projectKeyOfCwd = projectKeyOfCwdOf(config)
+  const { events, tasks, checkpoints, flywheelSource } = createResidentServices(
+    db,
+    config,
+    resolveWsPath,
+    containerDirDefaultOf,
+    injectedDshHome,
+    diag,
+  )
+  const { forgeEvents, detachLogListener } = forgeEventsChainOf(
+    tasksHome,
+    containerDirDefaultOf,
+    projectKeyOfCwd,
+    diag,
+  )
   const retroMaterialsOf =
     containerDirDefaultOf !== undefined
-      ? async (projectKey: string, slug: string): Promise<RetroMaterials> => {
-          // ws 根解析：异步缝在场即优先（生产 project-ports 查询接线——M2 五缝退役后经
-          // forge/project-ports-query 现取），缺席退同步缝——worker 锚点节同口径
-          const ws =
-            config.resolveWsPathAsync !== undefined
-              ? ((await config.resolveWsPathAsync(projectKey)) ?? '')
-              : resolveWsPath(projectKey)
-          const specDir =
-            ws === ''
-              ? undefined
-              : resolveSpecDirViaRegistry({
-                  declarations: config.declarationsOf,
-                  dshHome: injectedDshHome,
-                  workspaceRoot: ws,
-                  slug,
-                  ...(diag !== undefined ? { diag } : {}),
-                })
-          return scanRetroMaterials({
-            runtimeDir: join(containerDirDefaultOf(projectKey), slug),
-            slug,
-            ...(specDir !== undefined ? { specDir } : {}),
-            ...(ws === '' ? {} : { workspaceRoot: ws }),
-          })
-        }
+      ? retroMaterialsFaceOf(
+          config,
+          containerDirDefaultOf,
+          resolveWsPath,
+          injectedDshHome,
+          diag,
+        )
       : undefined
   // 循环登记表（双册单例——注入缝在场即取用，缺席自建；重建径写等待处理册的目标）
   const registry = config.registry ?? createLoopRegistry()
@@ -633,28 +692,36 @@ export function assembleTaskLoopServices(
     ...(retroMaterialsOf !== undefined ? { retroMaterialsOf } : {}),
     projectKeyOfCwd,
     registry,
-    async reconcile(): Promise<void> {
-      // 启动对账（装配时点进程内循环登记表恒空 = registryEmpty true）——全域键逐容器收敛
-      // in_progress ∧ loop_sourced 中断态；失败 = 降级 warn 留痕（AGENTS §7 不静默）。
-      for (const projectKey of listDistinctProjectKeys(db.db)) {
-        const result = await tasks.reconcileInterrupted({
-          projectKey,
-          registryEmpty: true,
-        })
-        if (result.reconciled.length > 0) {
-          diag?.(
-            `[task-loop] 启动对账：project ${projectKey} 收敛 ${result.reconciled.length} 条中断任务`,
-            'info',
-          )
-        }
-      }
-      // 重建步（对账后追加——end-of-loop-instruction 1.8）：等待处理的登记按 loop-state 重建
-      await rebuildAwaiting()
-    },
+    reconcile: reconcileOf(db, tasks, rebuildAwaiting, diag),
     dispose(): void {
       detachLogListener?.()
       db.db.close()
     },
+  }
+}
+
+/** 启动对账（装配时点进程内循环登记表恒空 = registryEmpty true）+ 重建步追加 */
+function reconcileOf(
+  db: DomainDb,
+  tasks: TasksService,
+  rebuildAwaiting: () => Promise<void>,
+  diag?: AssemblyDiag,
+): () => Promise<void> {
+  return async (): Promise<void> => {
+    for (const projectKey of listDistinctProjectKeys(db.db)) {
+      const result = await tasks.reconcileInterrupted({
+        projectKey,
+        registryEmpty: true,
+      })
+      if (result.reconciled.length > 0) {
+        diag?.(
+          `[task-loop] 启动对账：project ${projectKey} 收敛 ${result.reconciled.length} 条中断任务`,
+          'info',
+        )
+      }
+    }
+    // 重建步（对账后追加——end-of-loop-instruction 1.8）：等待处理的登记按 loop-state 重建
+    await rebuildAwaiting()
   }
 }
 
@@ -684,23 +751,12 @@ const REBUILD_VERBS: ReadonlySet<string> = new Set([
   'halt',
 ])
 
-/** 事件行 → loop-state 窄读（按 type 过滤后任一 verb 皆收——排除判定归扫描截断点） */
-function loopStateRowOf(event: {
-  readonly type?: unknown
-  readonly ts?: unknown
-  readonly payload?: unknown
-}): LoopStateEventRow | undefined {
+/** 事件行 → loop-state 窄读（判别联合 type 收窄后任一 verb 皆收——排除判定归扫描截断点） */
+function loopStateRowOf(
+  event: ForgePluginEvent,
+): LoopStateEventRow | undefined {
   if (event.type !== 'loop-state') return undefined
-  const payload = event.payload as
-    | {
-        verb?: unknown
-        scenario?: unknown
-        status?: unknown
-        ownerSessionId?: unknown
-        takeoverSessions?: unknown
-      }
-    | undefined
-  if (payload === undefined || typeof payload !== 'object') return undefined
+  const payload = event.payload
   const verb = typeof payload.verb === 'string' ? payload.verb : ''
   if (verb === '') return undefined
   if (
@@ -732,7 +788,7 @@ function listDistinctContainers(
   db: DomainDb,
 ): readonly { readonly projectKey: string; readonly slug: string }[] {
   return db.db
-    .prepare<unknown[], { project_key: string; slug: string }>(
+    .prepare<[], { project_key: string; slug: string }>(
       `SELECT DISTINCT project_key, slug FROM task_tasks ORDER BY project_key, slug`,
     )
     .all()
@@ -746,7 +802,7 @@ function leftoverSuspendedKeysOf(
   slug: string,
 ): readonly string[] {
   return db.db
-    .prepare<unknown[], { task_key: string }>(
+    .prepare<[string, string], { task_key: string }>(
       `SELECT t.slug || '/' || t.local_id AS task_key
          FROM task_tasks t
          WHERE t.project_key = ? AND t.slug = ? AND t.task_status = 'suspended'
@@ -769,7 +825,7 @@ function blockedSettlementOf(
 ): { readonly reason?: string; readonly commitHash?: string } {
   const row = db.db
     .prepare<
-      unknown[],
+      [string],
       { commit_hash: string | null; evidence_json: string | null }
     >(
       `SELECT commit_hash, evidence_json FROM task_settlements
@@ -896,6 +952,131 @@ function emitLoopRebuildLog(
  * 容器、最后一条 loop-state 的 verb 与 scenario、是否重建；不产生诊断日志（落盘前提
  * 缺席的告警归写者既有径）。
  */
+/** 候选登记行（容器 + 事件时间 + 容器目录——入册排序键） */
+interface RebuildCandidate {
+  readonly record: LoopRecord
+  readonly ts: number
+  readonly containerDir: string
+}
+
+/** 逐容器扫描候选：读 dispatch.jsonl 末条 loop-state → 可重建容器组装登记记录 */
+async function collectRebuildCandidates(
+  deps: AwaitingRebuildDeps,
+  containerDirOf: (projectKey: string) => string,
+): Promise<RebuildCandidate[]> {
+  const candidates: RebuildCandidate[] = []
+  for (const container of listDistinctContainers(deps.db)) {
+    try {
+      const containerDir = containerDirOf(container.projectKey)
+      const events = readForgeEventLog(
+        forgeLogFileOf(containerDir, container.slug),
+      )
+      let last: LoopStateEventRow | undefined
+      for (let i = events.length - 1; i >= 0; i -= 1) {
+        const row = loopStateRowOf(events[i]!)
+        if (row !== undefined) {
+          // 截断在最后一条 loop-state（不论 verb）——startup/stop 遮蔽更早的可重建 verb
+          // 时不回捞（AC1：末条 verb 为 startup/stop 或无该事件的容器不重建）
+          last = row
+          break
+        }
+      }
+      if (last === undefined || !REBUILD_VERBS.has(last.state.verb)) {
+        // loop-rebuild 状态日志（逐容器一条——不可重建容器也记：verb/scenario 取最后一条
+        // loop-state，rebuilt=false；无 loop-state 事件或发起会话缺席 = 信封 sessionId
+        // 不可填，跳过 fail-soft、零诊断）。先直记容器目录再发——写者归属判定的落盘前提。
+        emitLoopRebuildLog(
+          deps.forgeEvents,
+          container.slug,
+          last?.ownerSessionId ?? '',
+          containerDir,
+          {
+            verb: last?.state.verb ?? '',
+            scenario: last?.state.scenario ?? '',
+            rebuilt: false,
+          },
+        )
+        continue // startup/stop/无事件——不重建，无告警（常态面）
+      }
+      emitLoopRebuildLog(
+        deps.forgeEvents,
+        container.slug,
+        last.ownerSessionId,
+        containerDir,
+        {
+          verb: last.state.verb,
+          scenario: last.state.scenario,
+          rebuilt: true,
+        },
+      )
+      const record = await buildRebuiltRecord({
+        db: deps.db,
+        tasks: deps.tasks,
+        checkpoints: deps.checkpoints,
+        flywheelSource: deps.flywheelSource,
+        projectKey: container.projectKey,
+        slug: container.slug,
+        containerDir,
+        last,
+        ...(deps.settings !== undefined ? { settings: deps.settings } : {}),
+        ...(deps.diag !== undefined ? { diag: deps.diag } : {}),
+      })
+      candidates.push({ record, ts: last.ts, containerDir })
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : String(cause)
+      deps.diag?.(
+        `[task-loop] 重建降级：容器 ${container.slug}（${container.projectKey}）——${message}`,
+        'warn',
+      )
+    }
+  }
+  return candidates
+}
+
+/** 候选按事件时间先后入册（Map 保序——逐条渲染序与 spec 排序口径同源）+ 容器目录补记 + 异常停链通报 */
+function awaitRebuildCandidates(
+  deps: AwaitingRebuildDeps,
+  candidates: RebuildCandidate[],
+): void {
+  for (const candidate of [...candidates].sort((a, b) => a.ts - b.ts)) {
+    deps.registry.awaitHandling(candidate.record)
+    // 补记容器目录（发起 + 接管集——写者归属判定的落盘前提）
+    deps.forgeEvents?.remember(
+      candidate.record.ownerSessionId,
+      candidate.containerDir,
+    )
+    for (const sessionId of candidate.record.takeoverSessions) {
+      deps.forgeEvents?.remember(sessionId, candidate.containerDir)
+    }
+    // 重建径异常停链通报（forge-schedule-command §6 接线点③——restart-unresumable）：
+    // timeout/halt 终态登记重建为等待处理登记时上抛装配闭包 stopChain（suspend 挂起
+    // 不算结束、finish-all 编排结束推导——两者不接线）。fire-and-forget，通报抛错
+    // fail-soft warn 留痕不阻载重建。
+    const rebuiltVerb = candidate.record.rebuild?.lastLoopState.verb
+    if (
+      deps.onRebuildAbnormalEnd !== undefined &&
+      (rebuiltVerb === 'timeout' || rebuiltVerb === 'halt')
+    ) {
+      try {
+        deps.onRebuildAbnormalEnd({
+          slug: candidate.record.source.slug,
+          projectKey: candidate.record.projectId,
+          ownerSessionId: candidate.record.ownerSessionId,
+        })
+      } catch (cause) {
+        deps.diag?.(
+          `[task-loop] 重建径异常停链通报失败（fail-soft）：容器 ${candidate.record.source.slug}——${cause instanceof Error ? cause.message : String(cause)}`,
+          'warn',
+        )
+      }
+    }
+    deps.diag?.(
+      `[task-loop] 重建等待处理登记：容器 ${candidate.record.source.slug}（verb=${candidate.record.rebuild?.lastLoopState.verb ?? ''}）`,
+      'info',
+    )
+  }
+}
+
 function createAwaitingRebuild(deps: AwaitingRebuildDeps): () => Promise<void> {
   return async (): Promise<void> => {
     const containerDirOf = deps.containerDirOf
@@ -906,114 +1087,10 @@ function createAwaitingRebuild(deps: AwaitingRebuildDeps): () => Promise<void> {
       )
       return
     }
-    const candidates: {
-      record: LoopRecord
-      ts: number
-      containerDir: string
-    }[] = []
-    for (const container of listDistinctContainers(deps.db)) {
-      try {
-        const containerDir = containerDirOf(container.projectKey)
-        const events = readForgeEventLog(
-          forgeLogFileOf(containerDir, container.slug),
-        )
-        let last: LoopStateEventRow | undefined
-        for (let i = events.length - 1; i >= 0; i -= 1) {
-          const row = loopStateRowOf(events[i]!)
-          if (row !== undefined) {
-            // 截断在最后一条 loop-state（不论 verb）——startup/stop 遮蔽更早的可重建 verb
-            // 时不回捞（AC1：末条 verb 为 startup/stop 或无该事件的容器不重建）
-            last = row
-            break
-          }
-        }
-        if (last === undefined || !REBUILD_VERBS.has(last.state.verb)) {
-          // loop-rebuild 状态日志（逐容器一条——不可重建容器也记：verb/scenario 取最后一条
-          // loop-state，rebuilt=false；无 loop-state 事件或发起会话缺席 = 信封 sessionId
-          // 不可填，跳过 fail-soft、零诊断）。先直记容器目录再发——写者归属判定的落盘前提。
-          emitLoopRebuildLog(
-            deps.forgeEvents,
-            container.slug,
-            last?.ownerSessionId ?? '',
-            containerDir,
-            {
-              verb: last?.state.verb ?? '',
-              scenario: last?.state.scenario ?? '',
-              rebuilt: false,
-            },
-          )
-          continue // startup/stop/无事件——不重建，无告警（常态面）
-        }
-        emitLoopRebuildLog(
-          deps.forgeEvents,
-          container.slug,
-          last.ownerSessionId,
-          containerDir,
-          {
-            verb: last.state.verb,
-            scenario: last.state.scenario,
-            rebuilt: true,
-          },
-        )
-        const record = await buildRebuiltRecord({
-          db: deps.db,
-          tasks: deps.tasks,
-          checkpoints: deps.checkpoints,
-          flywheelSource: deps.flywheelSource,
-          projectKey: container.projectKey,
-          slug: container.slug,
-          containerDir,
-          last,
-          ...(deps.settings !== undefined ? { settings: deps.settings } : {}),
-          ...(deps.diag !== undefined ? { diag: deps.diag } : {}),
-        })
-        candidates.push({ record, ts: last.ts, containerDir })
-      } catch (cause) {
-        const message = cause instanceof Error ? cause.message : String(cause)
-        deps.diag?.(
-          `[task-loop] 重建降级：容器 ${container.slug}（${container.projectKey}）——${message}`,
-          'warn',
-        )
-      }
-    }
-    // 事件时间先后入册（Map 保序——逐条渲染序与 spec 排序口径同源）
-    for (const candidate of [...candidates].sort((a, b) => a.ts - b.ts)) {
-      deps.registry.awaitHandling(candidate.record)
-      // 补记容器目录（发起 + 接管集——写者归属判定的落盘前提）
-      deps.forgeEvents?.remember(
-        candidate.record.ownerSessionId,
-        candidate.containerDir,
-      )
-      for (const sessionId of candidate.record.takeoverSessions) {
-        deps.forgeEvents?.remember(sessionId, candidate.containerDir)
-      }
-      // 重建径异常停链通报（forge-schedule-command §6 接线点③——restart-unresumable）：
-      // timeout/halt 终态登记重建为等待处理登记时上抛装配闭包 stopChain（suspend 挂起
-      // 不算结束、finish-all 编排结束推导——两者不接线）。fire-and-forget，通报抛错
-      // fail-soft warn 留痕不阻载重建。
-      const rebuiltVerb = candidate.record.rebuild?.lastLoopState.verb
-      if (
-        deps.onRebuildAbnormalEnd !== undefined &&
-        (rebuiltVerb === 'timeout' || rebuiltVerb === 'halt')
-      ) {
-        try {
-          deps.onRebuildAbnormalEnd({
-            slug: candidate.record.source.slug,
-            projectKey: candidate.record.projectId,
-            ownerSessionId: candidate.record.ownerSessionId,
-          })
-        } catch (cause) {
-          deps.diag?.(
-            `[task-loop] 重建径异常停链通报失败（fail-soft）：容器 ${candidate.record.source.slug}——${cause instanceof Error ? cause.message : String(cause)}`,
-            'warn',
-          )
-        }
-      }
-      deps.diag?.(
-        `[task-loop] 重建等待处理登记：容器 ${candidate.record.source.slug}（verb=${candidate.record.rebuild?.lastLoopState.verb ?? ''}）`,
-        'info',
-      )
-    }
+    awaitRebuildCandidates(
+      deps,
+      await collectRebuildCandidates(deps, containerDirOf),
+    )
   }
 }
 

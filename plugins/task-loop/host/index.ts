@@ -18,9 +18,8 @@ import { consoleDiagFallback, type DiagLevel } from '@dsh-forge/lib-diag'
 // 无 Peer 导出的旧版本时整 entry 拒激活；runtime ctor 由 loadOwnerPeerCtor 惰性动态加载
 // + fail-soft 承担，装载期零耦合）。
 import type { Peer } from '@deepseek-ai/dsh-client-connection'
-import type { Context } from '@deepseek-ai/cordis'
-import type { CommandRuntime } from '@deepseek-ai/dsh-commands'
 import type { UserQuestionService } from '@deepseek-ai/dsh-user-questions'
+import type { CommandRuntime } from '@deepseek-ai/dsh-commands'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import type {
   ForgeSettings,
@@ -39,17 +38,20 @@ import { createStopDagTasksHandler } from './commands/stop-dag-tasks.js'
 import {
   lazyWorktreesFace,
   registerForgeTasksRemote,
-  type ForgeProjectsIdentityFace,
   type ForgeTasksRemoteDeps,
-  type TypertAssemblyCtxFace,
 } from './assembly/typert-remotes.js'
 import {
+  busEmitFaceOf,
+  serialEmitFaceOf,
   createDiagEmitter,
   emitForgeDiag,
   createExpertProfileResolver,
   FORGE_PACKAGE_NAME,
   type ExpertProfileResolver,
   type ForgeDiagEmitFace,
+  type HostCtxFace,
+  type HostEventResult,
+  type ProjectionSession,
   type SystemPromptSectionFace,
 } from './faces.js'
 import {
@@ -96,7 +98,6 @@ import { ownerActiveLoopOf } from './dispatch-core/index.js'
 import {
   withSessionIdentity,
   type TaskToolDefinitionFace,
-  type TaskToolExecFace,
 } from './tools/faces.js'
 import {
   TASK_LOOP_DIR_DECLARER,
@@ -116,8 +117,8 @@ import {
   onForgeExpertRootsRequest,
   type DirKeysEntryLocal,
   type DirKeysHandshakeDiagLine,
-  type PluginEventOn,
 } from '@dsh-forge/lib-api/plugin-events'
+import type { TaskRecordJsonValue } from './domain/tasks/types.js'
 
 /** host 装配 config（全部可选——缺省面 = DSH_HOME + 缺省 db 落点 + git 查找降级）。 */
 export interface TaskLoopHostConfig extends TaskLoopAssemblyConfig {
@@ -129,52 +130,42 @@ export interface TaskLoopHostConfig extends TaskLoopAssemblyConfig {
 
 /** cordis 插件装载形态（loader 只认 default 导出函数）。 */
 interface TaskLoopPlugin {
-  (ctx: unknown, config?: TaskLoopHostConfig): () => void
+  (ctx: HostCtxFace, config?: TaskLoopHostConfig): () => void
   inject: readonly string[]
-}
-
-/** 插件 ctx 结构化消费面（cordis Context 消费切片——spec SpecHostContext 同型投影）：
- *  必需服务直取成员零缺席分支；可降级官方面经类型化 `get` 现查（AGENTS 1.12——get 返回
- *  「服务或 undefined」）；forgeSettings 为跨插件具名服务键（非官方面），走 reflect 读。 */
-interface TaskLoopPluginCtx {
-  readonly get?: Pick<Context, 'get'>['get']
-  readonly reflect?: {
-    provide?(name: string, value?: unknown): unknown
-    get?(name: string): unknown
-  }
-  readonly emit?: (event: string, payload: Record<string, unknown>) => void
-  readonly tools: {
-    register(definition: unknown): () => void
-  }
 }
 
 /** forgeSettings 具名服务键（core 单门读写——packages/core index.ts `provide('forgeSettings', …)` 同值） */
 const SETTINGS_SERVICE_KEY = 'forgeSettings'
 
+/** 装配期诊断发射缝（ctx.emit 能力闭包——缺席 = undefined 兜底承担） */
+function diagEmitterOf(ctx: HostCtxFace): ForgeDiagEmitFace | undefined {
+  return createDiagEmitter(ctx.emit)
+}
+
 /**
  * forgeSettings 读缝生产真身（飞轮阈值 flywheel.reviewWaveThreshold 现读——重建径与驱动器径
  * 共消费的设置单门，N1″ 两径同口径；读面经 TaskLoopAssembly.settings 透传两侧）：forgeSettings 是可选具名服务（缺席环境宿主组合不供），cordis 4
  * 无可选 inject 后缀，静态声明会使 fiber 在缺席环境永久 pending（expert-squad readOptionalService
- * 先例同因）——故不作静态 inject 声明，走 reflect.get 惰性现查。AGENTS 1.6：检测永不缓存，
+ * 先例同因）——故不作静态 inject 声明，走类型化 reflect.get 惰性现查（strict 现查通道）。
+ * AGENTS 1.6：检测永不缓存，
  * 每个消费点调用期求值——get() 每调现查在场性，改设置后重建即读当前值（改完即生效同门语义）。
- * 缺席/读故障 = 结果 undefined（fail-soft 不阻载；消费侧 ?? 默认值 6 承担降级——
- * ForgeSettings 返回体键全可选，undefined 为消费侧既有降级语义内的缺席真值）。
- * 缺席诊断（依赖声明清账——可降级依赖缺席留痕）：warn 一条经既有诊断发射面（event:
+ * 缺席/读故障 = 空设置体（ForgeSettings 全键可选——消费侧 `?? 默认值 6` 承担降级）。
+ * 缺席诊断（依赖声明清账）：warn 一条经既有诊断发射面（event:
  * task-loop-settings-read）；去重状态落本函数实例闭包——同一 settingsReadFaceOf 实例
  * 生命周期内多次触发仍只发这一条，实例各建各计。
  * 导出仅供装配级测试观察。
  */
 export function settingsReadFaceOf(
-  ctx: unknown,
+  ctx: HostCtxFace,
 ): Pick<ForgeSettingsService, 'get'> {
-  const diagEmit = createDiagEmitter((ctx as TaskLoopPluginCtx).emit)
+  const diagEmit = diagEmitterOf(ctx)
   let absenceWarned = false
   return {
     get: async (): Promise<ForgeSettings> => {
       try {
-        const svc = (ctx as TaskLoopPluginCtx).reflect?.get?.(
-          SETTINGS_SERVICE_KEY,
-        ) as { get?: unknown } | undefined
+        const svc = ctx.reflect?.get?.(SETTINGS_SERVICE_KEY) as
+          | Pick<ForgeSettingsService, 'get'>
+          | undefined
         if (svc === undefined || typeof svc.get !== 'function') {
           if (!absenceWarned) {
             absenceWarned = true
@@ -182,14 +173,14 @@ export function settingsReadFaceOf(
               level: 'warn',
               event: 'task-loop-settings-read',
               message:
-                'forgeSettings 具名服务缺席（可选降级依赖不在场）——设置读面返回 undefined，消费侧回落默认值（本实例内去重，只留此一条）',
+                'forgeSettings 具名服务缺席（可选降级依赖不在场）——设置读面返回空设置体，消费侧回落默认值（本实例内去重，只留此一条）',
             })
           }
-          return undefined as unknown as ForgeSettings
+          return {}
         }
-        return await (svc.get as () => Promise<ForgeSettings>).call(svc)
+        return await svc.get()
       } catch {
-        return undefined as unknown as ForgeSettings
+        return {}
       }
     },
   }
@@ -205,23 +196,17 @@ export function settingsReadFaceOf(
  * 传入，同一缺席只留一条 warn；消费方调用点不各自留痕）。
  */
 function lazyProjectsFace(
-  ctx: unknown,
+  ctx: HostCtxFace,
   diag?: ForgeDiagEmitFace,
 ): ForgeTasksRemoteDeps['projects'] {
   return async () => {
     try {
-      const serial = (ctx as { serial?: unknown }).serial
-      if (typeof serial !== 'function') return undefined
-      const ports = await queryForgeProjectPorts(
-        serial.bind(ctx) as PluginEventEmit,
-        diag,
-      )
-      const face = ports?.['forge.projects']
-      if (face === null || face === undefined || typeof face !== 'object')
-        return undefined
-      const candidate = face as { getProject?: unknown }
-      return typeof candidate.getProject === 'function'
-        ? (candidate as ForgeProjectsIdentityFace)
+      const emit = serialEmitFaceOf(ctx)
+      if (emit === undefined) return undefined
+      const ports = await queryForgeProjectPorts(emit, diag)
+      const projects = ports?.['forge.projects']
+      return projects !== undefined && typeof projects.getProject === 'function'
+        ? projects
         : undefined
     } catch {
       return undefined
@@ -236,7 +221,7 @@ function lazyProjectsFace(
  * 诊断留痕单点在 lib querySerial（diag 缝透传——同一缺席只留一条 warn）。
  */
 function resolveWsPathAsyncOf(
-  ctx: unknown,
+  ctx: HostCtxFace,
   diag?: ForgeDiagEmitFace,
 ): (projectKey: string) => Promise<string | undefined> {
   return async (projectKey) => {
@@ -266,6 +251,16 @@ export type OwnerPeerCtor = new (
   options: { principal: { kind: 'owner' } },
 ) => Peer
 
+/** typertGateway 服务 invoke 消费窄面（自探针直探——serve 层认领自证读面） */
+interface TypertGatewayInvokeFace {
+  invoke(request: {
+    namespace: string
+    method: string
+    args: Record<string, TaskRecordJsonValue>
+    peer: Peer
+  }): Promise<TaskRecordJsonValue>
+}
+
 /** 官方 dsh-client-connection 导出面现查（每个消费点调用期求值——检测结果不缓存）。
  *  模块解析失败/无 Peer 导出 = undefined（降级语义由调用方承担）。 */
 export async function loadOwnerPeerCtor(): Promise<OwnerPeerCtor | undefined> {
@@ -280,25 +275,21 @@ export async function loadOwnerPeerCtor(): Promise<OwnerPeerCtor | undefined> {
 }
 
 export function selfProbeOf(
-  ctx: unknown,
+  ctx: HostCtxFace,
   deps?: { readonly peerLoader?: () => Promise<OwnerPeerCtor | undefined> },
 ): ForgeTasksRemoteDeps['selfProbe'] {
   // 根 ctx 取法走符号键 rootCtxOf（bug 2801eeeb 同族复发——ctx.root 属性访问触发
   // cordis 1.1.0 inject 门控；非 ctx 形入参退自身）
-  const root = (rootCtxOf(ctx) ?? ctx) as {
-    get?: (name: string) => unknown
-  }
+  const root: HostCtxFace = rootCtxOf(ctx) ?? ctx
   const peerLoader = deps?.peerLoader ?? loadOwnerPeerCtor
   return async (namespace, method, args) => {
-    let gateway: unknown
+    let gateway: TypertGatewayInvokeFace | undefined
     try {
       gateway = root.get?.('typertGateway')
     } catch {
       gateway = undefined
     }
-    const invoke = (
-      gateway as { invoke?: (request: unknown) => Promise<unknown> } | undefined
-    )?.invoke
+    const invoke = gateway?.invoke
     if (invoke === undefined) {
       throw new Error('typertGateway 服务缺席——serve 层认领不可达')
     }
@@ -330,8 +321,6 @@ function taskLoopDirKeysDiag(
   line: DirKeysHandshakeDiagLine,
   diag: (line: string, level?: DiagLevel) => void,
 ): void {
-  const causeMessage = (cause: unknown): string =>
-    cause instanceof Error ? cause.message : String(cause)
   switch (line.kind) {
     case 'declared':
       diag(
@@ -347,7 +336,7 @@ function taskLoopDirKeysDiag(
       break
     case 'declare-fail':
       diag(
-        `[task-loop] 目录键声明广播失败（task_loop.* 零生效零抛）：${causeMessage(line.cause)}`,
+        `[task-loop] 目录键声明广播失败（task_loop.* 零生效零抛）：${line.cause instanceof Error ? line.cause.message : String(line.cause)}`,
         'warn',
       )
       break
@@ -359,7 +348,7 @@ function taskLoopDirKeysDiag(
       break
     case 'withdraw-fail':
       diag(
-        `[task-loop] 目录键撤回广播失败（消费方表内残留，重载收敛）：${causeMessage(line.cause)}`,
+        `[task-loop] 目录键撤回广播失败（消费方表内残留，重载收敛）：${line.cause instanceof Error ? line.cause.message : String(line.cause)}`,
         'warn',
       )
       break
@@ -380,21 +369,17 @@ function taskLoopDirKeysDiag(
  * disposer；总线 effect 面在场时帮助函数已随 fiber 卸载级联登记，撤回幂等一次）。
  */
 function wireDirKeysHandshake(
-  ctx: unknown,
+  ctx: HostCtxFace,
   diag: (line: string, level?: DiagLevel) => void,
 ): {
   readonly table: ReturnType<typeof createDirKeysTable>
   readonly withdraw: () => void
 } {
   const table = createDirKeysTable()
-  const busEmit = (ctx as { emit?: unknown }).emit
-  const emitOf =
-    typeof busEmit === 'function'
-      ? (busEmit as (event: string, payload: unknown) => unknown).bind(ctx)
-      : undefined
+  const emitOf = busEmitFaceOf(ctx)
   const warn = (message: string): void => diag(`[task-loop] ${message}`, 'warn')
-  const onOf = (ctx as { readonly on?: PluginEventOn }).on
-  if (onOf !== undefined) {
+  const onOf = ctx.on
+  if (typeof onOf === 'function') {
     // 消费侧声明表维护（声明段同步挂接——两序收敛）
     onForgeDirKeysDeclared(onOf, (payload) => {
       table.declare(payload.declarer, payload.entries)
@@ -411,10 +396,7 @@ function wireDirKeysHandshake(
   const withdraw = declareDirKeysHandshake({
     declarer: TASK_LOOP_DIR_DECLARER,
     // 活引用宽化（条目 resolve 泛型档 → DirKeysEntryLocal 松散档——进程内活引用）
-    entries: TASK_LOOP_DIR_ENTRIES as unknown as Record<
-      string,
-      DirKeysEntryLocal
-    >,
+    entries: TASK_LOOP_DIR_ENTRIES as Record<string, DirKeysEntryLocal>,
     bus: ctx,
     diag: (line) => taskLoopDirKeysDiag(line, diag),
   })
@@ -454,16 +436,11 @@ export function withUnknownKeyDrop(
   )
   return {
     ...definition,
-    execute: async (
-      args: unknown,
-      exec: TaskToolExecFace,
-    ): Promise<unknown> => {
+    execute: async (args, exec) => {
       const filtered =
         args !== null && typeof args === 'object' && !Array.isArray(args)
           ? Object.fromEntries(
-              Object.entries(args as Record<string, unknown>).filter(([key]) =>
-                declared.has(key),
-              ),
+              Object.entries(args).filter(([key]) => declared.has(key)),
             )
           : args
       return definition.execute(filtered, exec)
@@ -475,6 +452,55 @@ export function withUnknownKeyDrop(
  *  判据改在场问询事件、forgeCheckpoints 全仓无生产消费方）；域服务本体保留
  *  （services.tasks / services.checkpoints）。 */
 
+function scheduleDiagEmitterOf(
+  ctx: HostCtxFace,
+): ForgeDiagEmitFace | undefined {
+  return diagEmitterOf(ctx)
+}
+
+/** 开链会话锚重捕获接线（bug 88e9b0d3——dispatch_task 编排门 + record_impl_checkpoint 会话触点共用） */
+function anchorRecaptureOf(
+  ctx: HostCtxFace,
+): (session: ProjectionSession) => void {
+  const anchorRecaptureDiag = scheduleDiagEmitterOf(ctx)
+  return (session: ProjectionSession): void => {
+    recaptureChainOwnerSessionIfOpen(session, anchorRecaptureDiag)
+  }
+}
+
+/** dispatch_task 编排门（forge-schedule-command §4——schedule/chain.ts 工厂装配） */
+function chainGateOf(
+  ctx: HostCtxFace,
+  onAnchorCandidate: (session: ProjectionSession) => void,
+): ChainGateFace {
+  const diagEmit = scheduleDiagEmitterOf(ctx)
+  return createChainGate({
+    chainOf: () => forgeScheduleProjectionHandleOf(),
+    onOpenChainSession: onAnchorCandidate,
+    ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
+  })
+}
+
+/** 异常停链统一出口 stopChain（forge-schedule-command §6——投影句柄/owner 锚现查；projectId ↔ projectKey 适配） */
+function stopChainFaceOf(
+  ctx: HostCtxFace,
+): LoopDriverDeps['onLoopAbnormalEnd'] {
+  const diagEmit = scheduleDiagEmitterOf(ctx)
+  const stopChain = createStopChain({
+    chainOf: () => forgeScheduleProjectionHandleOf(),
+    sessionAnchorOf: () => chainOwnerSessionOf(),
+    ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
+  })
+  return (d) => {
+    void stopChain({
+      slug: d.slug,
+      reason: d.reason,
+      ownerSessionId: d.ownerSessionId,
+      projectKey: d.projectId,
+    })
+  }
+}
+
 /**
  * 单装工具族注册缝（bug a033636f——fix-8 修型）：官方 ctx.tools.register 正门逐枚注册
  * 工具族 12 员（add_tasks + 6 任务动词 + review_task_ac 主会话复核 + impl_checkpoint 双员 + dispatch/stop；
@@ -483,83 +509,20 @@ export function withUnknownKeyDrop(
  * 保证在场），直取成员不再有缺席径。
  */
 export function registerToolFamily(
-  ctx: unknown,
+  ctx: HostCtxFace,
   services: TaskLoopAssembly,
   diag: (line: string, level?: DiagLevel) => void,
 ): { dispose: () => void; driver: LoopDriver } {
-  const register = (ctx as TaskLoopPluginCtx).tools.register.bind(
-    (ctx as TaskLoopPluginCtx).tools,
-  )
+  const tools = ctx.tools
+  if (tools === undefined) {
+    throw new Error('ctx.tools 缺席（inject 名单保证在场）——工具族零注册')
+  }
+  const register = tools.register.bind(tools)
   // 开链会话锚重捕获接线（bug 88e9b0d3——两读缝共用：dispatch_task 编排门 + record_impl_checkpoint
   // 会话触点；判据 = 该会话自己的投影显示有开链，单链单锚不覆盖）
-  const anchorRecaptureDiag = createDiagEmitter(
-    (
-      ctx as {
-        emit?: (event: string, payload: Record<string, unknown>) => void
-      }
-    ).emit,
-  )
-  const onAnchorCandidate = (session: unknown): void => {
-    recaptureChainOwnerSessionIfOpen(session, anchorRecaptureDiag)
-  }
-  // dispatch_task 编排门（forge-schedule-command §4——schedule/chain.ts 工厂）：
-  // 投影句柄读缝现查（forgeScheduleProjectionHandleOf——仅投影缝缺席 = 门关闭；
-  // 完成标记读投影 done，检查点读面不进门）+ 诊断发射缝（ctx.emit 收窄）。
-  const chainGate: ChainGateFace = createChainGate({
-    chainOf: () => forgeScheduleProjectionHandleOf(),
-    onOpenChainSession: onAnchorCandidate,
-    ...(createDiagEmitter(
-      (
-        ctx as {
-          emit?: (event: string, payload: Record<string, unknown>) => void
-        }
-      ).emit,
-    ) !== undefined
-      ? {
-          diag: createDiagEmitter(
-            (
-              ctx as {
-                emit?: (event: string, payload: Record<string, unknown>) => void
-              }
-            ).emit,
-          ),
-        }
-      : {}),
-  })
-  // 异常停链统一出口 stopChain（forge-schedule-command §6——driver 三触发点经
-  // onLoopAbnormalEnd 通报至此；链头由投影 done 推导，「最后节点已收口」分支已删除，
-  // 检查点读面退出停链判定；会话锚循任务 1 结算 notes 待核销假设 2 结论：链创建时
-  // 捕获的 owner 会话引用（chainOwnerSessionOf）；投影句柄每次现查不缓存）。
-  // driver 域词汇 = projectId（LoopRecord 字段）；schedule 域取数键 = projectKey——装配闭包适配
-  const onLoopAbnormalEnd: LoopDriverDeps['onLoopAbnormalEnd'] = (d) => {
-    void stopChain({
-      slug: d.slug,
-      reason: d.reason,
-      ownerSessionId: d.ownerSessionId,
-      projectKey: d.projectId,
-    })
-  }
-  const stopChain = createStopChain({
-    chainOf: () => forgeScheduleProjectionHandleOf(),
-    sessionAnchorOf: () => chainOwnerSessionOf(),
-    ...(createDiagEmitter(
-      (
-        ctx as {
-          emit?: (event: string, payload: Record<string, unknown>) => void
-        }
-      ).emit,
-    ) !== undefined
-      ? {
-          diag: createDiagEmitter(
-            (
-              ctx as {
-                emit?: (event: string, payload: Record<string, unknown>) => void
-              }
-            ).emit,
-          ),
-        }
-      : {}),
-  })
+  const onAnchorCandidate = anchorRecaptureOf(ctx)
+  const chainGate = chainGateOf(ctx, onAnchorCandidate)
+  const onLoopAbnormalEnd = stopChainFaceOf(ctx)
   const family = assembleTaskLoopToolFamily({
     services,
     ctx,
@@ -609,41 +572,62 @@ export function registerToolFamily(
 type CommandsRegisterFace = Pick<CommandRuntime, 'register'>
 
 /**
+ * commands 注册缝现查（官方 ctx.inject 生命周期缝）。undefined = ctx.inject 缺席（非 cordis 宿主）。
+ */
+function commandsInjectFaceOf(
+  ctx: HostCtxFace,
+):
+  | ((
+      cb: (scope: { readonly commands?: CommandsRegisterFace }) => void,
+    ) => HostEventResult)
+  | undefined {
+  const inject = ctx.inject
+  if (typeof inject !== 'function') return undefined
+  return (cb) =>
+    inject.call(ctx, ['commands'], (scope) => {
+      cb(scope)
+    })
+}
+
+function commandsRegisterFaceOf(
+  scope: { readonly commands?: CommandsRegisterFace },
+  diag: (line: string, level?: DiagLevel) => void,
+  commandName: string,
+): CommandsRegisterFace | undefined {
+  const commands = scope.commands
+  if (commands === undefined || typeof commands.register !== 'function') {
+    diag(
+      `[task-loop] commands.register 缺席（劣形）——/${commandName} 指令零注册（降级不阻载）`,
+      'warn',
+    )
+    return undefined
+  }
+  return commands
+}
+
+/**
  * /stop-dag-tasks 指令注册（官方 ctx.commands.register 正门）：经 cordis 运行期 inject
  * 生命周期缝挂接——commands 服务在场即同步注册、后到补注册、撤回随 fiber 退；注册 disposer
  * 并入插件 disposer。服务真缺席（inject 永不激活）= 指令零注册（诚实降级，不阻载）。
  */
 function registerStopDagTasksCommand(
-  ctx: unknown,
+  ctx: HostCtxFace,
   driver: LoopDriver,
   diagEmit: ForgeDiagEmitFace | undefined,
   diag: (line: string, level?: DiagLevel) => void,
 ): () => void {
   let disposeCommand: (() => void) | undefined
-  const inject = (
-    ctx as {
-      inject?: (
-        deps: readonly string[],
-        cb: (scope: { readonly commands?: CommandsRegisterFace }) => void,
-      ) => unknown
-    }
-  ).inject
-  if (typeof inject !== 'function') {
+  const inject = commandsInjectFaceOf(ctx)
+  if (inject === undefined) {
     diag(
       '[task-loop] ctx.inject 缝缺席（非 cordis 宿主）——/stop-dag-tasks 指令零注册（降级不阻载）',
       'warn',
     )
     return () => {}
   }
-  inject.call(ctx, ['commands'], (scope) => {
-    const commands = scope.commands
-    if (commands === undefined || typeof commands.register !== 'function') {
-      diag(
-        '[task-loop] commands.register 缺席（劣形）——/stop-dag-tasks 指令零注册（降级不阻载）',
-        'warn',
-      )
-      return
-    }
+  inject((scope) => {
+    const commands = commandsRegisterFaceOf(scope, diag, 'stop-dag-tasks')
+    if (commands === undefined) return
     // 必须以方法形态调用：官方 CommandRuntime.register 读 this.layers，脱钩调用在真宿主抛
     // TypeError 且被 inject fiber 静默吞掉（指令零注册、零留痕）。
     disposeCommand = commands.register({
@@ -678,37 +662,24 @@ function registerStopDagTasksCommand(
  * （handler 回执指引，不静默）。
  */
 export function registerRunDagTasksCommand(
-  ctx: unknown,
+  ctx: HostCtxFace,
   services: TaskLoopAssembly,
   driver: LoopDriver,
   diagEmit: ForgeDiagEmitFace | undefined,
   diag: (line: string, level?: DiagLevel) => void,
 ): () => void {
   let disposeCommand: (() => void) | undefined
-  const inject = (
-    ctx as {
-      inject?: (
-        deps: readonly string[],
-        cb: (scope: { readonly commands?: CommandsRegisterFace }) => void,
-      ) => unknown
-    }
-  ).inject
-  if (typeof inject !== 'function') {
+  const inject = commandsInjectFaceOf(ctx)
+  if (inject === undefined) {
     diag(
       '[task-loop] ctx.inject 缝缺席（非 cordis 宿主）——/run-dag-tasks 指令零注册（降级不阻载）',
       'warn',
     )
     return () => {}
   }
-  inject.call(ctx, ['commands'], (scope) => {
-    const commands = scope.commands
-    if (commands === undefined || typeof commands.register !== 'function') {
-      diag(
-        '[task-loop] commands.register 缺席（劣形）——/run-dag-tasks 指令零注册（降级不阻载）',
-        'warn',
-      )
-      return
-    }
+  inject((scope) => {
+    const commands = commandsRegisterFaceOf(scope, diag, RUN_DAG_TASKS_NAME)
+    if (commands === undefined) return
     // 方法形态调用（读 this.layers——同 registerStopDagTasksCommand 注记）
     disposeCommand = commands.register({
       name: RUN_DAG_TASKS_NAME,
@@ -721,10 +692,8 @@ export function registerRunDagTasksCommand(
         ask: {
           // userQuestions 官方面类型化现查（ctx.get——官方 Context 增广声明；缺席/劣形 =
           // 问询不可投递 loud 报错，fail-soft 不静默——AGENTS 1.6 现查语义不变）
-          ask: (
-            request: Parameters<EscalationAskFace['ask']>[0],
-          ): Promise<unknown> => {
-            const face = (ctx as TaskLoopPluginCtx).get?.('userQuestions')
+          ask: (request: Parameters<EscalationAskFace['ask']>[0]) => {
+            const face = ctx.get?.('userQuestions')
             if (face === undefined || typeof face.ask !== 'function') {
               throw new Error('userQuestions 提问通道缺席——问询不可投递')
             }
@@ -732,7 +701,7 @@ export function registerRunDagTasksCommand(
           },
         },
         resolveAgent: (ownerSessionId: string) => {
-          const agents = (ctx as TaskLoopPluginCtx).get?.('agents')
+          const agents = ctx.get?.('agents')
           if (agents === undefined || typeof agents.get !== 'function') {
             // 可降级依赖缺席留痕（AGENTS 1.6 现查语义不变——每次消费点现查，缺席即留痕）
             emitForgeDiag(diagEmit, {
@@ -745,11 +714,11 @@ export function registerRunDagTasksCommand(
           }
           return agents.get(SessionId(ownerSessionId))
         },
-        enterAgent: async (ownerSessionId: string): Promise<unknown> => {
+        enterAgent: async (
+          ownerSessionId: string,
+        ): Promise<ProjectionSession | undefined> => {
           // sessionController 官方类型化现查（ctx.get——dsh-api-session-controller 声明）
-          const controller = (ctx as TaskLoopPluginCtx).get?.(
-            'sessionController',
-          )
+          const controller = ctx.get?.('sessionController')
           if (
             controller === undefined ||
             typeof controller.resolveAgent !== 'function'
@@ -766,7 +735,7 @@ export function registerRunDagTasksCommand(
           const result = await controller.resolveAgent(
             SessionId(ownerSessionId),
           )
-          return (result as { agent?: unknown } | null)?.agent
+          return (result as { agent?: ProjectionSession } | null)?.agent
         },
         ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
       }),
@@ -797,40 +766,25 @@ export function registerRunDagTasksCommand(
  * 取数/投递路降级（handler 回执报错，不静默）。
  */
 function registerForgeScheduleCommand(
-  ctx: unknown,
+  ctx: HostCtxFace,
   services: TaskLoopAssembly,
   diagEmit: ForgeDiagEmitFace | undefined,
   diag: (line: string, level?: DiagLevel) => void,
-  onChainCreated?: (session: unknown) => void,
+  onChainCreated?: (session: ProjectionSession) => void,
 ): () => void {
   let disposeCommand: (() => void) | undefined
-  const inject = (
-    ctx as {
-      inject?: (
-        deps: readonly string[],
-        cb: (scope: { readonly commands?: CommandsRegisterFace }) => void,
-      ) => unknown
-    }
-  ).inject
+  const inject = commandsInjectFaceOf(ctx)
   // forge/spec-list-query / forge/spec-anchor-query 发射闭包（plugin-interaction-contract
   // M1——/forge-schedule 候选取数改 serial 事件，不再读 forgeSpecs 服务键）。ctx.serial
-  // 最小能力面现查绑定（specTiersEmitOf 同型——方法绑定接收者，每次消费点调用期求值不
-  // 缓存——AGENTS 1.6）；缝缺席/监听方抛错 = undefined，questions 消费侧按既有 unavailable
-  // 口径降级并留诊断。
-  const serialEmitFaceOf = (): PluginEventEmit | undefined => {
-    try {
-      const serial = (ctx as { serial?: unknown }).serial
-      if (typeof serial === 'function')
-        return serial.bind(ctx) as PluginEventEmit
-    } catch {
-      // inject 门拒（名单未声明环境）= 缺席
-    }
-    return undefined
-  }
+  // 最小能力面现查绑定（faces.serialEmitFaceOf 单源——方法绑定接收者，每次消费点调用期
+  // 求值不缓存——AGENTS 1.6）；缝缺席/监听方抛错 = undefined，questions 消费侧按既有
+  // unavailable 口径降级并留诊断。
+  const serialEmitFace = (): PluginEventEmit | undefined =>
+    serialEmitFaceOf(ctx)
   const querySpecList = (
     input: SpecListQueryInput,
   ): Promise<readonly SpecListRow[] | undefined> => {
-    const emit = serialEmitFaceOf()
+    const emit = serialEmitFace()
     return emit === undefined
       ? Promise.resolve(undefined)
       : queryForgeSpecList(emit, input)
@@ -838,7 +792,7 @@ function registerForgeScheduleCommand(
   const querySpecAnchor = (
     input: SpecAnchorQueryInput,
   ): Promise<SpecAnchorSnapshot | undefined> => {
-    const emit = serialEmitFaceOf()
+    const emit = serialEmitFace()
     return emit === undefined
       ? Promise.resolve(undefined)
       : queryForgeSpecAnchor(emit, input)
@@ -848,29 +802,25 @@ function registerForgeScheduleCommand(
     | Pick<UserQuestionService, 'ask'>
     | undefined => {
     try {
-      const face = (ctx as TaskLoopPluginCtx).get?.('userQuestions')
-      if (face !== undefined && typeof face.ask === 'function') return face
+      const face = ctx.get?.('userQuestions')
+      if (face !== undefined && typeof face.ask === 'function') {
+        return face as Pick<UserQuestionService, 'ask'>
+      }
     } catch {
       // 反射通道异常 = 缺席
     }
     return undefined
   }
-  if (typeof inject !== 'function') {
+  if (inject === undefined) {
     diag(
       '[task-loop] ctx.inject 缝缺席（非 cordis 宿主）——/forge-schedule 指令零注册（降级不阻载）',
       'warn',
     )
     return () => {}
   }
-  inject.call(ctx, ['commands'], (scope) => {
-    const commands = scope.commands
-    if (commands === undefined || typeof commands.register !== 'function') {
-      diag(
-        '[task-loop] commands.register 缺席（劣形）——/forge-schedule 指令零注册（降级不阻载）',
-        'warn',
-      )
-      return
-    }
+  inject((scope) => {
+    const commands = commandsRegisterFaceOf(scope, diag, 'forge-schedule')
+    if (commands === undefined) return
     // 方法形态调用（读 this.layers——同 registerStopDagTasksCommand 注记）
     disposeCommand = commands.register(
       createForgeScheduleDefinition({
@@ -902,7 +852,7 @@ function registerForgeScheduleCommand(
         ask: {
           ask: (
             request: Parameters<MultiSelectAskFace['ask']>[0],
-          ): Promise<unknown> => {
+          ): Promise<Awaited<ReturnType<MultiSelectAskFace['ask']>>> => {
             const face = userQuestionsAskFaceOf()
             if (face === undefined) {
               throw new Error('userQuestions 提问通道缺席——多选问询不可投递')
@@ -940,14 +890,13 @@ function registerForgeScheduleCommand(
  * @returns 注销器（未注册时 no-op）——并入插件 disposer。
  */
 function registerTaskLoopSection(
-  ctx: unknown,
+  ctx: HostCtxFace,
   services: TaskLoopAssembly,
   _diagEmit: ForgeDiagEmitFace | undefined,
   diag: (line: string, level?: DiagLevel) => void,
 ): () => void {
-  const systemPrompt = (ctx as { systemPrompt: SystemPromptSectionFace })
-    .systemPrompt
   try {
+    const systemPrompt = ctx.systemPrompt as SystemPromptSectionFace
     const dispose = systemPrompt.section({
       name: FORGE_TASK_LOOP_SECTION_NAME,
       order: FORGE_TASK_LOOP_SECTION_ORDER,
@@ -983,12 +932,14 @@ function registerTaskLoopSection(
  * @returns 注销器（未注册时 no-op）——并入插件 disposer。
  */
 function registerTestDisciplineSectionOnCtx(
-  ctx: unknown,
+  ctx: HostCtxFace,
   diag: (line: string, level?: DiagLevel) => void,
 ): () => void {
-  const systemPrompt = (ctx as { systemPrompt: SystemPromptSectionFace })
-    .systemPrompt
-  return registerTestDisciplineSection(systemPrompt, diag)
+  // inject 名单保证在场；缺席环境 undefined 流入注册面按既有 fail-soft 降级（段零注册留痕）
+  return registerTestDisciplineSection(
+    ctx.systemPrompt as SystemPromptSectionFace,
+    diag,
+  )
 }
 
 /** 随包 experts/ 目录解析（源 host/index.ts 深包根 1 级、dist bundle dist/host/index.js 深
@@ -1014,7 +965,7 @@ function bundledExpertsRoot(
  * 请求监听随本插件 fiber 卸载级联摘除（cordis ctx.on 登记面）。
  */
 export function declareBuiltinExpertsRoot(
-  ctx: unknown,
+  ctx: HostCtxFace,
   diag: (line: string, level?: DiagLevel) => void,
 ): void {
   const dir = bundledExpertsRoot()
@@ -1025,7 +976,7 @@ export function declareBuiltinExpertsRoot(
     )
     return
   }
-  const busEmit = (ctx as { emit?: unknown }).emit
+  const busEmit = ctx.emit
   if (typeof busEmit !== 'function') {
     diag(
       '[task-loop] ctx.emit 缺席——随包专家档案声明广播未发出（fail-soft 不阻载）',
@@ -1033,12 +984,13 @@ export function declareBuiltinExpertsRoot(
     )
     return
   }
+  const emitOf = busEmit.bind(ctx)
   const declare = (phase: string): void => {
     try {
-      emitForgeExpertRootDeclared(
-        (busEmit as (event: string, payload: unknown) => unknown).bind(ctx),
-        { pluginName: FORGE_PACKAGE_NAME, dir },
-      )
+      emitForgeExpertRootDeclared(emitOf, {
+        pluginName: FORGE_PACKAGE_NAME,
+        dir,
+      })
       diag(
         `[task-loop] 随包内置专家档案声明广播完成（${phase}）：${dir}（登记与换代归 expert-squad 侧）`,
         'info',
@@ -1052,7 +1004,7 @@ export function declareBuiltinExpertsRoot(
     }
   }
   declare('启动')
-  const busOn = (ctx as { readonly on?: PluginEventOn }).on
+  const busOn = ctx.on
   if (typeof busOn !== 'function') {
     diag(
       '[task-loop] ctx.on 缺席——expert-roots-request 补发监听未挂接（expert-squad 后装场景零收敛）',
@@ -1074,29 +1026,27 @@ export function declareBuiltinExpertsRoot(
  * 经闭包变量承载，供后续编排消费点现查）。
  */
 function registerForgeScheduleProjectionSeam(
-  ctx: unknown,
+  ctx: HostCtxFace,
   diag: (line: string, level?: DiagLevel) => void,
 ): void {
-  const sessionProjections = (
-    ctx as {
-      sessionProjections: SessionProjectionsFace
-    }
-  ).sessionProjections
-  void registerForgeScheduleProjection(sessionProjections)
-    .then((handle: ForgeScheduleProjectionHandle) => {
+  // inject 保证在场——类型面保留可选缺席径（undefined 流入注册闭包按注册失败降级）
+  const sessionProjections = ctx.sessionProjections as SessionProjectionsFace
+  void (async () => {
+    try {
+      const handle = await registerForgeScheduleProjection(sessionProjections)
       diag(
         '[task-loop] forgeSchedule 投影经官方 sessionProjections 缝注册完成',
         'info',
       )
       scheduleProjectionHandle = handle
-    })
-    .catch((cause: unknown) => {
+    } catch (cause) {
       const message = cause instanceof Error ? cause.message : String(cause)
       diag(
         `[task-loop] forgeSchedule 投影注册失败——投影读缝缺席（不阻载）：${message}`,
         'error',
       )
-    })
+    }
+  })()
 }
 
 /** forgeSchedule 投影句柄（装配期 fire-and-forget 就绪后承载；未就绪/缝缺席 = undefined）。
@@ -1113,15 +1063,15 @@ export function forgeScheduleProjectionHandleOf():
 // ── 链 owner 会话锚（forge-schedule-command §5 读缝形态：stateOf 强制会话参数 → 建链时
 //    捕获会话引用——/forge-schedule handler 建链成功即捕获，retro-done 判定钩子径照此形态
 //    取会话锚）。单链单锚：新链覆盖旧锚（一会话一活跃编排）。
-let chainOwnerSession: unknown
+let chainOwnerSession: ProjectionSession | undefined
 
 /** 建链时捕获 owner 会话引用（handler 建链成功后调用——覆盖式单锚）。 */
-export function captureChainOwnerSession(session: unknown): void {
+export function captureChainOwnerSession(session: ProjectionSession): void {
   chainOwnerSession = session
 }
 
 /** 链 owner 会话锚读面（retro-done 判定钩子现查——未建链 = undefined）。 */
-export function chainOwnerSessionOf(): unknown {
+export function chainOwnerSessionOf(): ProjectionSession | undefined {
   return chainOwnerSession
 }
 
@@ -1138,7 +1088,7 @@ export function chainOwnerSessionOf(): unknown {
  * record_impl_checkpoint 调用里先经会话触点重捕获锚、再进判定钩子（装配级测试验证）。
  */
 export function recaptureChainOwnerSessionIfOpen(
-  session: unknown,
+  session: ProjectionSession,
   diag?: ForgeDiagEmitFace,
 ): void {
   if (session === undefined || session === null) return
@@ -1153,7 +1103,7 @@ export function recaptureChainOwnerSessionIfOpen(
   }
   if (!state.open || state.chainId === null) return
   captureChainOwnerSession(session)
-  const sessionId = (session as { id?: unknown }).id
+  const sessionId = (session as { id?: string }).id
   emitForgeDiag(diag, {
     level: 'info',
     event: 'forge-schedule',
@@ -1162,14 +1112,184 @@ export function recaptureChainOwnerSessionIfOpen(
   })
 }
 
+/** 通知服务装配（profileResolver/retro-done/重建停链——config 注入优先，缺省接缝真身） */
+function notifyServicesOf(
+  ctx: HostCtxFace,
+  config: TaskLoopHostConfig,
+  diag: (line: string, level?: DiagLevel) => void,
+  diagEmit: ForgeDiagEmitFace | undefined,
+  dirKeys: ReturnType<typeof wireDirKeysHandshake>,
+  profileResolver: ExpertProfileResolver | undefined,
+): Parameters<typeof assembleTaskLoopServices>[0] {
+  // forge/retro-done 广播发射面（busEmitFaceOf 配方——ctx.emit 绑定 ctx 后作
+  // PluginEventEmit；缺席 = 非 cordis 环境，retro-done emit 段跳过发射不 warn）
+  const retroDoneEmitOf = busEmitFaceOf(ctx)
+  // 重建径异常停链出口（forge-schedule-command §6 接线点③——重启不可续跑的停链）：
+  // headOnly stopChain（链头由投影 done 推导，该容器是当前链头且链 open 才写 stopped，
+  // reason=restart-unresumable；检查点读面退出停链判定）；惰性建单例，投影句柄 + 链 owner
+  // 会话锚每次现查不缓存
+  let rebuildStopChain: ReturnType<typeof createStopChain> | undefined
+  // 节点收口通知发送器（bug 2b3a6009）：agents 注册表每次调用现查（tool-family 的
+  // agentsRegistryOf 同形——官方 ctx.get 正门，缺席/劣形 = undefined 降级 warn）
+  const chainNoticeSend = createChainNoticeSender({
+    agentsOf: () => {
+      const viaGet = ctx.get?.('agents')
+      return viaGet !== undefined && typeof viaGet.get === 'function'
+        ? viaGet
+        : undefined
+    },
+    ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
+  })
+  return {
+    ...config,
+    // bug 9b3c9a9b——resolveWsPath 生产真身接线（project 端口查询异步解析；显式 config
+    // 注入优先，缺省即接缝——生产不再恒空串，回收钩子/worker 锚点节恢复可解析）
+    resolveWsPathAsync:
+      config.resolveWsPathAsync ?? resolveWsPathAsyncOf(ctx, diagEmit),
+    // dirKeys 目录声明（M2 §5.3——声明表快照闭包为唯一源；显式 config 注入优先，
+    // 缺省即接 wireDirKeysHandshake 维护的声明表，每次消费点现取快照）
+    declarationsOf: config.declarationsOf ?? (() => dirKeys.table.snapshot()),
+    // settings 读缝生产接线（飞轮阈值 flywheel.reviewWaveThreshold 现读——缝此前缺席
+    // 两径阈值恒默认 6，N1″ 后驱动器径经 TaskLoopAssembly.settings 同面透传 createLoopDriver）：
+    // 缺省即接 forgeSettings 惰性现查面（每消费点现查不缓存，AGENTS 1.6）；
+    // 显式 config 注入优先（测试侧组合根），缺席/劣形/读故障 = 空设置体回落默认
+    settings: config.settings ?? settingsReadFaceOf(ctx),
+    // retro-done 写点钩子（host.md §3——缺省 = 编排判定 + emit 组合闭包，同步回调：
+    // 消费者① createRetroDoneJudge 现查投影句柄 + 链 owner 会话锚不缓存，判据
+    // 「本容器在链内且不在 done 里」即写 node-done，自身 fail-soft 全包；消费者②
+    // emitForgeRetroDone 广播 forge/retro-done 载荷 {projectKey, row.slug}，独立
+    // try/catch fail-soft——抛错降级 warn 级诊断（event 'retro-done-emit'）不外溢
+    // 出检查点写点；emit 缝缺席（非 cordis 环境）= 跳过发射不 warn，与「无监听方」
+    // 等价；显式 config 注入优先（测试侧组合根），注入时整个闭包不构造、零 emit）
+    onRetroDone:
+      config.onRetroDone ??
+      ((row: RetroDoneRowSlice) => {
+        // 消费者①：既有编排判定（createRetroDoneJudge 内部 fail-soft 全包，不外溢）；
+        // 写事件的同一写点经 agents 注册表向链 owner 会话发节点收口通知（注册表与锚
+        // 每次现查不缓存，AGENTS 1.6）
+        createRetroDoneJudge({
+          chainOf: () => forgeScheduleProjectionHandleOf(),
+          sessionAnchorOf: () => chainOwnerSessionOf(),
+          ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
+          notify: (message) => chainNoticeSend(chainOwnerSessionOf(), message),
+        })(row)
+        // 消费者②：forge/retro-done 广播（独立 fail-soft——抛错 warn 降级不外溢）
+        if (retroDoneEmitOf !== undefined) {
+          try {
+            emitForgeRetroDone(retroDoneEmitOf, {
+              projectKey: row.projectKey,
+              containerSlug: row.slug,
+            })
+          } catch (cause) {
+            emitForgeDiag(diagEmit, {
+              level: 'warn',
+              event: 'retro-done-emit',
+              message: `forge/retro-done 发射失败（fail-soft 不外溢出检查点写点）：${cause instanceof Error ? cause.message : String(cause)}`,
+            })
+          }
+        }
+      }),
+    // 重建径异常停链通报（forge-schedule-command §6 接线点③——timeout/halt 终态登记
+    // 重建为等待处理登记时经 headOnly stopChain 写 stopped（reason=restart-unresumable）；
+    // 显式 config 注入优先，测试侧组合根同径；缺席 = 零通报行为零变化）
+    onRebuildAbnormalEnd:
+      config.onRebuildAbnormalEnd ??
+      ((info) => {
+        rebuildStopChain ??= createStopChain({
+          chainOf: () => forgeScheduleProjectionHandleOf(),
+          sessionAnchorOf: () => chainOwnerSessionOf(),
+          headOnly: true,
+          ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
+        })
+        void rebuildStopChain({
+          slug: info.slug,
+          reason: 'restart-unresumable',
+          ownerSessionId: info.ownerSessionId,
+          projectKey: info.projectKey,
+        })
+      }),
+    ...(profileResolver !== undefined
+      ? { resolveExpertProfile: profileResolver }
+      : {}),
+  }
+}
+
+/** 指令与提示段注册面（apply 期一次性接线——各注册 disposer 并入插件 disposer） */
+function registerCommandFaces(
+  ctx: HostCtxFace,
+  services: TaskLoopAssembly,
+  diagEmit: ForgeDiagEmitFace | undefined,
+  diag: (line: string, level?: DiagLevel) => void,
+): {
+  readonly disposeToolFamily: () => void
+  readonly disposeCommand: () => void
+  readonly disposeRunCommand: () => void
+  readonly disposeScheduleCommand: () => void
+  readonly disposeSection: () => void
+} {
+  const toolFamily = registerToolFamily(ctx, services, diag)
+  return {
+    disposeToolFamily: toolFamily.dispose,
+    disposeCommand: registerStopDagTasksCommand(
+      ctx,
+      toolFamily.driver,
+      diagEmit,
+      diag,
+    ),
+    disposeRunCommand: registerRunDagTasksCommand(
+      ctx,
+      services,
+      toolFamily.driver,
+      diagEmit,
+      diag,
+    ),
+    disposeScheduleCommand: registerForgeScheduleCommand(
+      ctx,
+      services,
+      diagEmit,
+      diag,
+      captureChainOwnerSession,
+    ),
+    disposeSection: registerTaskLoopSection(ctx, services, diagEmit, diag),
+  }
+}
+
+/** forgeTasks Typert 通道挂载 deps（注册三态可观测 + 自探针；services 缺席 = 诚实降级） */
+function remoteDepsOf(
+  ctx: HostCtxFace,
+  services: TaskLoopAssembly | undefined,
+  diag: (line: string, level?: DiagLevel) => void,
+  diagEmit: ForgeDiagEmitFace | undefined,
+): ForgeTasksRemoteDeps {
+  return {
+    // 同包自读直连（plugin-interaction-contract M1——lazyTasksFace 服务键自读退役）；
+    // services 缺席（装配降级）= namespace 诚实降级（undefined）
+    tasks: services !== undefined ? () => services.tasks : () => undefined,
+    projects: lazyProjectsFace(ctx, diagEmit),
+    worktrees: lazyWorktreesFace(ctx),
+    // 活循环登记现查（list 水化 activeLoop——概览容器下拉缺省选中依据；登记表进程内单例）
+    activeLoops:
+      services !== undefined ? () => services.registry.all() : () => undefined,
+    diag: (line) => {
+      diag(line, 'info')
+      emitForgeDiag(diagEmit, {
+        event: 'task-loop-typert',
+        level: 'info',
+        message: line,
+      })
+    },
+    selfProbe: selfProbeOf(ctx),
+  }
+}
+
 const taskLoopPlugin: TaskLoopPlugin = (
-  ctx: unknown,
+  ctx: HostCtxFace,
   config: TaskLoopHostConfig = {},
 ): (() => void) => {
   // INV-3 安装互斥 loud-fail 守卫（bug ef3e92ea）——任何装配副作用之前首查。
   // 守卫段同步完成（M2 在场问询双向）：先挂本件应答监听（按被问名字自证在场），
   // 再经 bail 问询 forge 裁决——全程不跨 await。
-  const presenceOn = (ctx as { readonly on?: PluginEventOn }).on
+  const presenceOn = ctx.on
   if (typeof presenceOn === 'function') {
     answerForgePluginPresenceQueries(presenceOn.bind(ctx), 'task-loop')
   }
@@ -1189,7 +1309,7 @@ const taskLoopPlugin: TaskLoopPlugin = (
   registerForgeScheduleProjectionSeam(ctx, diag)
   // forge 诊断发射面（payload 面——createExpertProfileResolver / typert 桥接共用；ctx.emit
   // 在场即 typed emit，缺席 console 兜底）。纯构造无副作用，前移到装配之前供 persona 接线消费。
-  const diagEmit = createDiagEmitter((ctx as TaskLoopPluginCtx).emit)
+  const diagEmit = diagEmitterOf(ctx)
   // 随包内置专家档案声明广播（M2 experts 事件化——fail-soft 不阻载）
   declareBuiltinExpertsRoot(ctx, diag)
   // worker persona 专家人格段取用面（bug 044a310c 判例——同一 resolver 两链消费）：
@@ -1198,17 +1318,7 @@ const taskLoopPlugin: TaskLoopPlugin = (
   // forge/expert-profile-query 查询事件现取（experts 服务键零读取）——ctx.serial 发射缝
   // 现查绑定（每次消费点经 emit 现发查询，不缓存——AGENTS 1.6）；发射缝缺席（单装无
   // expert-squad 等非 cordis serial 环境）= 不注入，claim 侧「仅程序段」形态兼容不变。
-  const expertQueryEmitFaceOf = (): PluginEventEmit | undefined => {
-    try {
-      const serial = (ctx as { serial?: unknown }).serial
-      if (typeof serial === 'function')
-        return serial.bind(ctx) as PluginEventEmit
-    } catch {
-      // inject 门拒（名单未声明环境）= 缺席
-    }
-    return undefined
-  }
-  const expertQueryEmit = expertQueryEmitFaceOf()
+  const expertQueryEmit = serialEmitFaceOf(ctx)
   const profileResolver: ExpertProfileResolver | undefined =
     expertQueryEmit !== undefined
       ? createExpertProfileResolver({ emit: expertQueryEmit, diag: diagEmit })
@@ -1216,107 +1326,9 @@ const taskLoopPlugin: TaskLoopPlugin = (
   // dirKeys 双向握手接线（声明表维护 + 本件声明广播 + 请求应答/补发——先于服务装配；
   // 纯事件面不依赖 db，恒接线）
   const dirKeys = wireDirKeysHandshake(ctx, diag)
-  // forge/retro-done 广播发射面（emitOf 配方同 wireDirKeysHandshake——ctx.emit 绑定 ctx
-  // 后作 PluginEventEmit；缺席 = 非 cordis 环境，retro-done emit 段跳过发射不 warn）
-  const busEmitFace = (ctx as { emit?: unknown }).emit
-  const retroDoneEmitOf =
-    typeof busEmitFace === 'function'
-      ? (busEmitFace as (event: string, payload: unknown) => unknown).bind(ctx)
-      : undefined
-  // 重建径异常停链出口（forge-schedule-command §6 接线点③——重启不可续跑的停链）：
-  // headOnly stopChain（链头由投影 done 推导，该容器是当前链头且链 open 才写 stopped，
-  // reason=restart-unresumable；检查点读面退出停链判定）；惰性建单例，投影句柄 + 链 owner
-  // 会话锚每次现查不缓存
-  let rebuildStopChain: ReturnType<typeof createStopChain> | undefined
-  // 节点收口通知发送器（bug 2b3a6009）：agents 注册表每次调用现查（tool-family 的
-  // agentsRegistryOf 同形——cordis reflect.get 正门，缺席/劣形 = undefined 降级 warn）
-  const chainNoticeSend = createChainNoticeSender({
-    agentsOf: () => {
-      const viaGet = (ctx as TaskLoopPluginCtx).get?.('agents')
-      return viaGet !== undefined && typeof viaGet.get === 'function'
-        ? viaGet
-        : undefined
-    },
-    ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
-  })
   // 单装缺省装配（三件单源——home 缺席/db 打开失败 = 整体降级零 provide）
   const services = assembleTaskLoopServices(
-    {
-      ...config,
-      // bug 9b3c9a9b——resolveWsPath 生产真身接线（project 端口查询异步解析；显式 config
-      // 注入优先，缺省即接缝——生产不再恒空串，回收钩子/worker 锚点节恢复可解析）
-      resolveWsPathAsync:
-        config.resolveWsPathAsync ?? resolveWsPathAsyncOf(ctx, diagEmit),
-      // dirKeys 目录声明（M2 §5.3——声明表快照闭包为唯一源；显式 config 注入优先，
-      // 缺省即接 wireDirKeysHandshake 维护的声明表，每次消费点现取快照）
-      ...(config.reflectOf !== undefined
-        ? { reflectOf: config.reflectOf }
-        : {}),
-      declarationsOf: config.declarationsOf ?? (() => dirKeys.table.snapshot()),
-      // settings 读缝生产接线（飞轮阈值 flywheel.reviewWaveThreshold 现读——缝此前缺席
-      // 两径阈值恒默认 6，N1″ 后驱动器径经 TaskLoopAssembly.settings 同面透传 createLoopDriver）：
-      // 缺省即接 forgeSettings 惰性现查面（每消费点现查不缓存，AGENTS 1.6）；
-      // 显式 config 注入优先（测试侧组合根），缺席/劣形/读故障 = 读面返回 undefined 回落默认
-      settings: config.settings ?? settingsReadFaceOf(ctx),
-      // retro-done 写点钩子（host.md §3——缺省 = 编排判定 + emit 组合闭包，同步回调：
-      // 消费者① createRetroDoneJudge 现查投影句柄 + 链 owner 会话锚不缓存，判据
-      // 「本容器在链内且不在 done 里」即写 node-done，自身 fail-soft 全包；消费者②
-      // emitForgeRetroDone 广播 forge/retro-done 载荷 {projectKey, row.slug}，独立
-      // try/catch fail-soft——抛错降级 warn 级诊断（event 'retro-done-emit'）不外溢
-      // 出检查点写点；emit 缝缺席（非 cordis 环境）= 跳过发射不 warn，与「无监听方」
-      // 等价；显式 config 注入优先（测试侧组合根），注入时整个闭包不构造、零 emit）
-      onRetroDone:
-        config.onRetroDone ??
-        ((row: RetroDoneRowSlice) => {
-          // 消费者①：既有编排判定（createRetroDoneJudge 内部 fail-soft 全包，不外溢）；
-          // 写事件的同一写点经 agents 注册表向链 owner 会话发节点收口通知（注册表与锚
-          // 每次现查不缓存，AGENTS 1.6）
-          createRetroDoneJudge({
-            chainOf: () => forgeScheduleProjectionHandleOf(),
-            sessionAnchorOf: () => chainOwnerSessionOf(),
-            ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
-            notify: (message) =>
-              chainNoticeSend(chainOwnerSessionOf(), message),
-          })(row)
-          // 消费者②：forge/retro-done 广播（独立 fail-soft——抛错 warn 降级不外溢）
-          if (retroDoneEmitOf !== undefined) {
-            try {
-              emitForgeRetroDone(retroDoneEmitOf, {
-                projectKey: row.projectKey,
-                containerSlug: row.slug,
-              })
-            } catch (cause) {
-              emitForgeDiag(diagEmit, {
-                level: 'warn',
-                event: 'retro-done-emit',
-                message: `forge/retro-done 发射失败（fail-soft 不外溢出检查点写点）：${cause instanceof Error ? cause.message : String(cause)}`,
-              })
-            }
-          }
-        }),
-      // 重建径异常停链通报（forge-schedule-command §6 接线点③——timeout/halt 终态登记
-      // 重建为等待处理登记时经 headOnly stopChain 写 stopped（reason=restart-unresumable）；
-      // 显式 config 注入优先，测试侧组合根同径；缺席 = 零通报行为零变化）
-      onRebuildAbnormalEnd:
-        config.onRebuildAbnormalEnd ??
-        ((info) => {
-          rebuildStopChain ??= createStopChain({
-            chainOf: () => forgeScheduleProjectionHandleOf(),
-            sessionAnchorOf: () => chainOwnerSessionOf(),
-            headOnly: true,
-            ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
-          })
-          void rebuildStopChain({
-            slug: info.slug,
-            reason: 'restart-unresumable',
-            ownerSessionId: info.ownerSessionId,
-            projectKey: info.projectKey,
-          })
-        }),
-      ...(profileResolver !== undefined
-        ? { resolveExpertProfile: profileResolver }
-        : {}),
-    },
+    notifyServicesOf(ctx, config, diag, diagEmit, dirKeys, profileResolver),
     diag,
   )
   // 单装工具族注册（官方 tools 缝——apply 期注册、unmount 撤回；域服务缺席 = 零注册降级）
@@ -1331,61 +1343,29 @@ const taskLoopPlugin: TaskLoopPlugin = (
     diag,
   )
   if (services !== undefined) {
-    const toolFamily = registerToolFamily(ctx, services, diag)
-    disposeToolFamily = toolFamily.dispose
-    disposeCommand = registerStopDagTasksCommand(
-      ctx,
-      toolFamily.driver,
-      diagEmit,
-      diag,
-    )
-    disposeRunCommand = registerRunDagTasksCommand(
-      ctx,
-      services,
-      toolFamily.driver,
-      diagEmit,
-      diag,
-    )
-    disposeScheduleCommand = registerForgeScheduleCommand(
-      ctx,
-      services,
-      diagEmit,
-      diag,
-      captureChainOwnerSession,
-    )
-    disposeSection = registerTaskLoopSection(ctx, services, diagEmit, diag)
+    const faces = registerCommandFaces(ctx, services, diagEmit, diag)
+    disposeToolFamily = faces.disposeToolFamily
+    disposeCommand = faces.disposeCommand
+    disposeRunCommand = faces.disposeRunCommand
+    disposeScheduleCommand = faces.disposeScheduleCommand
+    disposeSection = faces.disposeSection
     // 启动对账接线（reconcile 降级——fire-and-forget，失败 warn 留痕不阻载）
-    void services.reconcile().catch((cause: unknown) => {
-      const message = cause instanceof Error ? cause.message : String(cause)
-      emitForgeDiag(createDiagEmitter((ctx as TaskLoopPluginCtx).emit), {
-        level: 'warn',
-        event: 'task-loop-reconcile',
-        message: `启动对账降级（fail-soft 不阻载）：${message}`,
-      })
-    })
+    void (async () => {
+      try {
+        await services.reconcile()
+      } catch (cause) {
+        const message = cause instanceof Error ? cause.message : String(cause)
+        emitForgeDiag(diagEmitterOf(ctx), {
+          level: 'warn',
+          event: 'task-loop-reconcile',
+          message: `启动对账降级（fail-soft 不阻载）：${message}`,
+        })
+      }
+    })()
   }
   // forgeTasks Typert 通道挂载（CONTROLLERS 注册表 → 根 ctx plugin 注册——注册三态可观测
   // + 自探针；诊断 emit 桥接：diagEmit 已在装配前创建，此处直接消费）。
-  const remoteDeps: ForgeTasksRemoteDeps = {
-    // 同包自读直连（plugin-interaction-contract M1——lazyTasksFace 服务键自读退役）；
-    // services 缺席（装配降级）= namespace 诚实降级（undefined）
-    tasks: services !== undefined ? () => services.tasks : () => undefined,
-    projects: lazyProjectsFace(ctx, diagEmit),
-    worktrees: lazyWorktreesFace(ctx),
-    // 活循环登记现查（list 水化 activeLoop——概览容器下拉缺省选中依据；登记表进程内单例）
-    activeLoops:
-      services !== undefined ? () => services.registry.all() : () => undefined,
-    diag: (line) => {
-      diag(line, 'info')
-      emitForgeDiag(diagEmit, {
-        event: 'task-loop-typert',
-        level: 'info',
-        message: line,
-      })
-    },
-    selfProbe: selfProbeOf(ctx),
-  }
-  registerForgeTasksRemote(ctx as TypertAssemblyCtxFace, remoteDeps)
+  registerForgeTasksRemote(ctx, remoteDepsOf(ctx, services, diag, diagEmit))
   return () => {
     // 工具族注销（官方 tools 缝 disposer 全量回收 + 循环内核活循环终态注销）+ 目录键声明撤回
     disposeToolFamily?.()

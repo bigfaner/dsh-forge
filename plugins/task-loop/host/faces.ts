@@ -11,11 +11,19 @@
 // 平铺为显式参数（Interface 8 snake_case + 任务定位两显式参口径的延伸）。
 import { DIAG_EVENT, type DiagLevel } from '@dsh-forge/lib-api/diag'
 import type { Agent, AgentRegistry } from '@deepseek-ai/dsh-agent'
-import type { CommandDefinition } from '@deepseek-ai/dsh-commands'
+import type {
+  CommandDefinition,
+  CommandRuntime,
+} from '@deepseek-ai/dsh-commands'
 import type {
   CommandInvocation,
   CommandResult,
 } from '@deepseek-ai/dsh-commands'
+import type { Context } from '@deepseek-ai/cordis'
+import type {
+  AgentPresetsFace,
+  ToolsSchemasReader,
+} from '@dsh-forge/lib-api/tool-projection'
 import { createUserMessage, type UserMessage } from '@deepseek-ai/dsh-llm'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import type {
@@ -38,6 +46,12 @@ import {
   queryForgeExpertProfile,
   type PluginEventEmit,
 } from '@dsh-forge/lib-api/plugin-events'
+import type { BugsFaceCandidate } from './assembly/bugs-face.js'
+import type {
+  ForgeScheduleProjectionHandle,
+  SessionProjectionsFace,
+} from './schedule/projection.js'
+import type { TaskToolDefinitionFace } from './tools/faces.js'
 import { workerAgentOptionsOf } from '@dsh-forge/lib-api/subagent-assemble'
 import type { NarrationChannel, NarrationSendOptions } from './notify/index.js'
 import { clampLoopSummary, forgeLoopSource } from './forge-loop-source.js'
@@ -339,9 +353,15 @@ export interface ForgeDiagBase {
   readonly sessionId?: string
 }
 
-/** 诊断发射载荷（基础面 + 就地可得扩展字段——index signature 透传） */
+/** 诊断发射载荷（基础面 + 就地可得扩展字段——就地声明，与 lib DiagEventPayload 同口径） */
 export interface ForgeDiagPayload extends ForgeDiagBase {
-  readonly [key: string]: unknown
+  readonly chainId?: string
+  readonly slug?: string
+  readonly phase?: string
+  readonly cwd?: string
+  readonly key?: string
+  readonly dir?: string
+  readonly containerDir?: string
 }
 
 /** 注入式诊断发射缝（装配期 createDiagEmitter 产物——ctx.emit 类型化闭包） */
@@ -355,7 +375,7 @@ export type ForgeDiagEmitFace = (payload: ForgeDiagBase) => void
  */
 export function emitForgeDiag(
   diag: ForgeDiagEmitFace | undefined,
-  payload: ForgeDiagBase,
+  payload: ForgeDiagPayload,
 ): void {
   if (diag !== undefined) {
     try {
@@ -375,12 +395,69 @@ export function emitForgeDiag(
  * 兜底径承担，诊断不静默）。
  */
 export function createDiagEmitter(
-  emit?: (event: string, payload: Record<string, unknown>) => void,
+  emit?: PluginEventEmit,
 ): ForgeDiagEmitFace | undefined {
   if (emit === undefined) return undefined
   return (payload) => {
     emit(DIAG_EVENT, { ...payload, process: 'child' })
   }
+}
+
+export type HostEventPayload = Parameters<PluginEventEmit>[1]
+export type HostEventResult = ReturnType<PluginEventEmit>
+
+export interface HostCtxFace {
+  emit?(event: string, payload: HostEventPayload): HostEventResult
+  on?(
+    event: string,
+    handler: (payload: HostEventPayload) => HostEventResult,
+  ): () => void
+  serial?(event: string, payload: HostEventPayload): HostEventResult
+  readonly get?: Pick<Context, 'get'>['get']
+  inject?(
+    deps: readonly string[],
+    cb: (scope: {
+      readonly commands?: Pick<CommandRuntime, 'register'>
+    }) => void,
+  ): HostEventResult
+  readonly tools?: {
+    register(definition: TaskToolDefinitionFace): () => void
+    schemas?: ToolsSchemasReader
+  }
+  readonly agentPresets?: AgentPresetsFace
+  readonly reflect?: {
+    provide?(...args: never[]): HostEventResult
+    get?(name: string): HostEventResult
+  }
+  readonly systemPrompt?: SystemPromptSectionFace
+  readonly sessionProjections?: SessionProjectionsFace
+  readonly forgeBugs?: BugsFaceCandidate
+  plugin?(options: {
+    name: string
+    apply: (scope: Context) => void
+  }): HostEventResult
+}
+
+export type ProjectionSession = Parameters<
+  ForgeScheduleProjectionHandle['stateOf']
+>[0]
+
+export function serialEmitFaceOf(
+  ctx: HostCtxFace,
+): PluginEventEmit | undefined {
+  try {
+    const serial = ctx.serial
+    if (typeof serial === 'function') return serial.bind(ctx)
+  } catch {}
+  return undefined
+}
+
+export function busEmitFaceOf(ctx: HostCtxFace): PluginEventEmit | undefined {
+  try {
+    const emit = ctx.emit
+    if (typeof emit === 'function') return emit.bind(ctx)
+  } catch {}
+  return undefined
 }
 
 // ─────────────────────────── 项目容器目录解析缝（S1c/S4 装配接线收口——incident-log 落盘面） ───────────────────────────
@@ -470,7 +547,7 @@ export interface ExpertsServiceFace {
   }): readonly { readonly name: string }[]
   /** 追加 plugin 内置层 root（只登记不重扫——生效须显式 refresh 一次；pluginName = 实例
    *  ID 前缀，FORGE_PACKAGE_NAME 单源）。 */
-  registerRoot(ctx: unknown, dir: string, pluginName?: string): void
+  registerRoot(ctx: Context, dir: string, pluginName?: string): void
   /** 整体重扫（registerRoot 后的显式生效面；结构可选——缺席 = 实现无刷新语义）。 */
   refresh?(): Promise<void>
 }
