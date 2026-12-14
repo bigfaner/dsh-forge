@@ -81,6 +81,8 @@ const TEST_TYPE_PROJECTS = [
   'plugins/forge/tsconfig.test.json',
   'plugins/task-loop/tsconfig.test.json',
   'plugins/spec/tsconfig.tests.json',
+  'plugins/project/tsconfig.tests.json',
+  'plugins/project/tsconfig.client.tests.json',
   'tests/tsconfig.json',
 ]
 

@@ -11,11 +11,11 @@
       }
     },
     "lints/lint-all.mjs": {
-      "sha256": "0f081eb03295e47c6c965d33023b7290043a0f05de1e4ce7a37f9dfc467e5799",
+      "sha256": "a88bb5c42b114300a11e3e433ede0a4ba09f03c18ced5ecd350f52a35214a396",
       "approved": {
-        "question": "是否批准修改受保护文件 lints/lint-all.mjs，把 spec 的独立测试面类型检查接入质量门？",
-        "answer": "用户在 ask_user_question 中选择「批准新增一行（推荐）」：在 TEST_TYPE_PROJECTS 中新增 plugins/spec/tsconfig.tests.json，批准复述与新哈希记入 lint-baseline.json（2026-12-13）",
-        "date": "2026-12-13"
+        "question": "是否批准修改受保护文件 lints/lint-all.mjs，在 TEST_TYPE_PROJECTS 中接入 plugins/project 的独立测试面类型检查？",
+        "answer": "已获用户预批（2026-12-13/14，事后报备）：在 TEST_TYPE_PROJECTS 新增 plugins/project/tsconfig.tests.json（host+tests）与 plugins/project/tsconfig.client.tests.json（存活 ui 测试，与生产双 tsconfig 同构以规避 host SessionStore 与 client ISessions 声明冲突）；同步更新 lint-baseline.json 哈希。",
+        "date": "2026-12-14"
       }
     },
     "lints/lint-baseline.mjs": {
