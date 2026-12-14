@@ -12,36 +12,12 @@
 // （feature 相位机数据源已断）；VARS → CONTEXT 行两级更名终态；`<goal>` 包裹撤除；
 // COVERAGE 行与 breaking 标记退役（estimated_time/breaking/coverage_threshold 三列 v2 删除）。
 // 定位铁律：纯函数禁 IO（BLOCKERS 等动态值由调用方领取瞬间取数注入）。
-import type { TaskPrerequisiteSummary, TaskScope, TaskType } from '../types.js'
+import type { TaskPrerequisiteSummary, TaskScope } from '../types.js'
 
 // ─────────────────────────── CATEGORY 映射 ───────────────────────────
 
 /** 任务类别（submit-task 路由面；gate 类随 gate 任务类型退役） */
 export type TaskCategory = 'coding' | 'doc' | 'test' | 'validation' | 'eval'
-
-/** TaskType → 类别（编译期穷尽——加类型即编译红，逼映射裁决） */
-export const TASK_CATEGORY_FOR_TYPE: Readonly<Record<TaskType, TaskCategory>> =
-  {
-    'coding-feature': 'coding',
-    'coding-enhancement': 'coding',
-    'coding-cleanup': 'coding',
-    'coding-refactor': 'coding',
-    'code-quality-simplify': 'coding',
-    'coding-fix': 'coding',
-    doc: 'doc',
-    'doc-consolidate': 'doc',
-    'doc-drift': 'doc',
-    'doc-review': 'doc',
-    'doc-summary': 'doc',
-    'test-run': 'test',
-    'test-gen-contracts': 'test',
-    'test-gen-journeys': 'test',
-    'test-gen-scripts': 'test',
-    'validation-code': 'validation',
-    'validation-ux': 'validation',
-    'eval-contract': 'eval',
-    'eval-journey': 'eval',
-  }
 
 // ─────────────────────────── 合成输入（动态块键的注入面） ───────────────────────────
 

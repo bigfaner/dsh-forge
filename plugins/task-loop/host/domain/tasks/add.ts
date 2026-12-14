@@ -80,14 +80,6 @@ export interface TaskKeyRow {
 
 const TASK_KEY_COLUMNS = `id, slug, local_id, task_status, task_type, fix_of_task_id`
 
-/** 语义等价判据（slug 化终态）：同容器 = slug 相等（project_key 谓词由查询承载） */
-export function sameContainer(
-  row: Pick<TaskKeyRow, 'slug'>,
-  slug: string,
-): boolean {
-  return row.slug === slug
-}
-
 /** context_json 规范形（键序无关——存储串/输入串两侧统一按键序排序后比较；null/非法串 → 原样区分） */
 export function canonicalContext(contextJson: string | null): string | null {
   if (contextJson === null) return null

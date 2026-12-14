@@ -159,9 +159,6 @@ export function dispatchEventsOf(
 /** 池级快照场景码（pool/pending 事件只承载统计条 pending 计数——不进任务时间线） */
 export const DISPATCH_POOL_PENDING_SCENARIO = 'pool/pending'
 
-/** 处置分析场景码（triage-progress-row §2.1——两发事件在列；独立聚合键空间的前缀） */
-export const DISPATCH_TRIAGE_SCENARIO = 'loop/triage'
-
 /** triage 条目判读（verb 单源——'triage' 词仅处置族事件使用；scenario 缺席旧载荷同判） */
 export function isDispatchTriageEntry(entry: DispatchEventEntry): boolean {
   return entry.verb === 'triage'
@@ -218,19 +215,6 @@ export function dispatchEventTitleOf(entry: DispatchEventEntry): string {
 }
 
 /** 备注行文案（「状态 · 摘要」——状态词（循环级行带「循环」标记）+ 场景章语义 + 叙述注记；全缺 = undefined 不渲染） */
-export function dispatchEventNoteOf(
-  entry: DispatchEventEntry,
-): string | undefined {
-  const parts: string[] = [dispatchEventStatusWordOf(entry)]
-  if (entry.scenario !== undefined && entry.scenario.includes('/')) {
-    const minor = entry.scenario.slice(entry.scenario.indexOf('/') + 1)
-    const label = DISPATCH_EVENT_MINOR_LABELS[minor]
-    if (label !== undefined && label !== parts[0]) parts.push(label)
-  }
-  if (entry.note !== undefined) parts.push(entry.note)
-  return parts.length > 1 ? parts.join(' · ') : undefined
-}
-
 /**
  * 标题次行的补充语义（场景章语义 + 叙述注记——状态词由状态徽标承载，不再并入本行；
  * 全缺 = undefined 不渲染）。
@@ -356,13 +340,6 @@ export function aggregateDispatchRowItems(
     ...triageRows,
     ...(loop !== undefined ? [loop] : []),
   ].sort((a, b) => a.entry.at - b.entry.at)
-}
-
-/** 行聚合（条目视图——detail 渲染面走 aggregateDispatchRowItems 携启动时间） */
-export function aggregateDispatchRows(
-  entries: readonly DispatchEventEntry[],
-): readonly DispatchEventEntry[] {
-  return aggregateDispatchRowItems(entries).map((row) => row.entry)
 }
 
 /** 状态词（备注行首段 + 统计条口径——prototype「状态 · 摘要」同语；仅任务级行消费） */

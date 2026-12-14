@@ -77,10 +77,6 @@ export class TaskNotFoundError extends Error {
   }
 }
 
-export function isTaskNotFoundError(e: unknown): e is TaskNotFoundError {
-  return e instanceof TaskNotFoundError
-}
-
 /** ERR_TASK_EXISTS 附载（定位键随冲突面：任务自然键 / manual 边复合键） */
 export interface TaskExistsData {
   readonly projectKey: string
@@ -187,12 +183,6 @@ export class DependenciesUnmetError extends Error {
   }
 }
 
-export function isDependenciesUnmetError(
-  e: unknown,
-): e is DependenciesUnmetError {
-  return e instanceof DependenciesUnmetError
-}
-
 /** ERR_SUMMARY_REQUIRED 附载（success submit 空摘要） */
 export interface TasksSummaryRequiredData {
   readonly verb: 'submitTask'
@@ -226,12 +216,6 @@ export class TestEvidenceRequiredError extends Error {
     this.name = 'TestEvidenceRequiredError'
     this.data = data
   }
-}
-
-export function isTestEvidenceRequiredError(
-  e: unknown,
-): e is TestEvidenceRequiredError {
-  return e instanceof TestEvidenceRequiredError
 }
 
 /** ERR_AC_NOT_MET（success ∧ acceptanceCriteria 任一 met=false） */
@@ -636,12 +620,6 @@ export class PhaseGateUnsettledError extends Error {
     this.name = 'PhaseGateUnsettledError'
     this.data = data
   }
-}
-
-export function isPhaseGateUnsettledError(
-  e: unknown,
-): e is PhaseGateUnsettledError {
-  return e instanceof PhaseGateUnsettledError
 }
 
 /** ERR_BLOCK_SOURCE_IN_PROGRESS（block_source 对在飞源） */

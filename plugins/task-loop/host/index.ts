@@ -55,7 +55,6 @@ import {
 } from './loop/injection.js'
 import { LOOP_STATIC_MD, LOOP_STATIC_SUBAGENT_MD } from './prompt/prompts.js'
 import { registerTestDisciplineSection } from './prompt/test-discipline.js'
-import { STOP_DAG_TASKS_NAME } from './commands/stop-dag-tasks.js'
 import {
   createRunDagTasksHandler,
   RUN_DAG_TASKS_NAME,
@@ -652,7 +651,7 @@ function registerStopDagTasksCommand(
     // 必须以方法形态调用：官方 CommandRuntime.register 读 this.layers，脱钩调用在真宿主抛
     // TypeError 且被 inject fiber 静默吞掉（指令零注册、零留痕）。
     disposeCommand = commands.register({
-      name: STOP_DAG_TASKS_NAME,
+      name: 'stop-dag-tasks',
       description: '停止本会话发起的任务派发循环',
       handler: createStopDagTasksHandler({
         driver,
