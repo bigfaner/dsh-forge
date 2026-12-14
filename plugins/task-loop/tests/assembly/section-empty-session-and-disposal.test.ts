@@ -61,7 +61,7 @@ function apply(ctxServices: Record<string, unknown> = {}): Harness {
     sessionProjections: { register: () => undefined },
     tools: { register: () => () => {} },
   }
-  const dispose = taskLoopPlugin(ctx, {
+  const dispose = taskLoopPlugin(ctx as never, {
     home: mkdtempSync(join(tmpdir(), 'tl-secd-home-')),
     dbFile: ':memory:',
     tasksHome: mkdtempSync(join(tmpdir(), 'tl-secd-')),

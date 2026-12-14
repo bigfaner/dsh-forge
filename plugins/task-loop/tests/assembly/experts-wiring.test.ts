@@ -31,7 +31,9 @@ describe('expertQueryEmitOf 发射缝现查（ctx.serial 防御绑定，fail-sof
 
   it('serial 缺席 / 劣形 → undefined', () => {
     expect(expertQueryEmitOf({})).toBeUndefined()
-    expect(expertQueryEmitOf({ serial: 'not-a-function' })).toBeUndefined()
+    expect(
+      expertQueryEmitOf({ serial: 'not-a-function' } as never),
+    ).toBeUndefined()
   })
 })
 

@@ -195,10 +195,16 @@ async function mount(order: 'declarers-first' | 'consumer-first'): Promise<{
     config: Parameters<typeof specPlugin>[1],
   ) => () => void
   const specFiberUnknown = rootCtx.plugin(specPluginEntry, specConfig)
-  const loopFiber = rootCtx.plugin(taskLoopPlugin, {
-    home: loopHome,
-    dbFile: ':memory:',
-  })
+  const loopFiber = rootCtx.plugin(
+    taskLoopPlugin as (
+      ctx: CordisContext,
+      config?: Parameters<typeof taskLoopPlugin>[1],
+    ) => () => void,
+    {
+      home: loopHome,
+      dbFile: ':memory:',
+    },
+  )
   const knFiber = rootCtx.plugin(knowledgePlugin, {
     dbFile: join(knHome, 'knowledge.db'),
   })

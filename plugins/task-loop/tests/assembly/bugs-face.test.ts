@@ -74,7 +74,7 @@ describe('resolveBugsFace：project 端口优先、工厂解包、core 兜底（
 
   it('core 直接是服务本体——不做工厂解包（无查询通道）', async () => {
     const core = face('core')
-    expect(await resolveBugsFace({ forgeBugs: core })).toBe(core)
+    expect(await resolveBugsFace({ forgeBugs: core as never })).toBe(core)
   })
 
   it('project 与 core 皆缺席 → undefined', async () => {

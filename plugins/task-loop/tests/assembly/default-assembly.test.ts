@@ -643,7 +643,7 @@ describe('生产装配 settings 读缝接线（重建径飞轮阈值随 forgeSet
     tasksHome: string,
   ): { dispose: () => void; registry: LoopAwaitingRegistry } {
     const registry = createLoopRegistry()
-    const dispose = taskLoopPlugin(stubCtx(ctxServices), {
+    const dispose = taskLoopPlugin(stubCtx(ctxServices) as never, {
       home,
       dbFile: join(home, DB_FILE),
       tasksHome,
@@ -767,7 +767,7 @@ describe('生产装配 settings 读缝接线（重建径飞轮阈值随 forgeSet
         const absentDeps = driverDepsCapture.deps
         if (absentDeps?.settings === undefined)
           throw new Error('expected driver deps.settings injected')
-        expect(await absentDeps.settings.get()).toBeUndefined()
+        expect(await absentDeps.settings.get()).toEqual({})
       } finally {
         dispose()
       }
@@ -891,7 +891,7 @@ describe('正式装配 · 相位切换消息含指引块、task_stats 循环清�
         },
       },
     }
-    const dispose = taskLoopPlugin(ctx, {
+    const dispose = taskLoopPlugin(ctx as never, {
       home: tempRoot('tl-guidance-home-'),
       dbFile: ':memory:',
       tasksHome: tempRoot('tl-guidance-'),

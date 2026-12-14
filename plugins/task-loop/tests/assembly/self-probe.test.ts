@@ -17,7 +17,7 @@ describe('selfProbeOf（owner Peer 直探缝）', () => {
     }
     const ctx = new Context()
     ctx.provide('typertGateway', new GatewayStub() as never)
-    const probe = selfProbeOf(ctx)!
+    const probe = selfProbeOf(ctx as never)!
     await expect(
       probe('forgeTasks', 'list', { projectId: '' }),
     ).resolves.toEqual({ ok: true })
@@ -51,7 +51,7 @@ describe('selfProbeOf（owner Peer 直探缝）', () => {
   })
 
   it('gateway 缺席 → 缺席错误', async () => {
-    const probe = selfProbeOf(new Context())!
+    const probe = selfProbeOf(new Context() as never)!
     await expect(probe('forgeTasks', 'list')).rejects.toThrow(
       'typertGateway 服务缺席',
     )
@@ -70,7 +70,9 @@ describe('selfProbeOf（owner Peer 直探缝）', () => {
     }
     const ctx = new Context()
     ctx.provide('typertGateway', new GatewayStub() as never)
-    const probe = selfProbeOf(ctx, { peerLoader: async () => undefined })!
+    const probe = selfProbeOf(ctx as never, {
+      peerLoader: async () => undefined,
+    })!
     await expect(probe('forgeTasks', 'list')).rejects.toThrow('Peer')
   })
 })

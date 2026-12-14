@@ -47,7 +47,7 @@ describe('declareBuiltinExpertsRoot（expert-root-declared 声明广播）', () 
   it('启动声明：以真实随包 experts/ 目录 + 本包包名广播一次 + info 留痕', () => {
     const { ctx, declarations, lines } = makeBus()
     expect(() =>
-      declareBuiltinExpertsRoot(ctx, (line, level) =>
+      declareBuiltinExpertsRoot(ctx as never, (line, level) =>
         lines.push({ level, line }),
       ),
     ).not.toThrow()
@@ -75,7 +75,7 @@ describe('declareBuiltinExpertsRoot（expert-root-declared 声明广播）', () 
   it('广播抛错：fail-soft 不抛 + warn 留痕', () => {
     const { ctx, declarations, lines } = makeBus({ brokenEmit: true })
     expect(() =>
-      declareBuiltinExpertsRoot(ctx, (line, level) =>
+      declareBuiltinExpertsRoot(ctx as never, (line, level) =>
         lines.push({ level, line }),
       ),
     ).not.toThrow()
@@ -87,7 +87,7 @@ describe('declareBuiltinExpertsRoot（expert-root-declared 声明广播）', () 
 
   it('expert-roots-request 补发：请求广播触发幂等再声明一次', () => {
     const { ctx, declarations, requestTriggers } = makeBus()
-    declareBuiltinExpertsRoot(ctx, () => {})
+    declareBuiltinExpertsRoot(ctx as never, () => {})
     expect(declarations).toHaveLength(1)
     expect(requestTriggers).toHaveLength(1)
     requestTriggers[0]!()

@@ -23,8 +23,8 @@ import {
   type ActiveLoopRecordFace,
   type ForgeProjectsIdentityFace,
   type TasksServiceFace,
-  type TypertAssemblyCtxFace,
 } from '../../host/assembly/typert-remotes.js'
+import type { HostCtxFace } from '../../host/faces.js'
 import {
   createTasksHarness,
   seedTask,
@@ -394,11 +394,11 @@ describe('typed unavailable 与 follow 快照钩', () => {
 // ── 注册装配（根 ctx plugin 捕获——注册门 = absentWhen 域服务就绪判定） ──
 
 function captureRoot(): {
-  face: TypertAssemblyCtxFace
+  face: HostCtxFace
   mounted: { name: string; scope: unknown }[]
 } {
   const mounted: { name: string; scope: unknown }[] = []
-  const face: TypertAssemblyCtxFace = {
+  const face: HostCtxFace = {
     plugin(options: { name: string; apply: (scope: unknown) => void }) {
       const scope = new Context()
       mounted.push({ name: options.name, scope })
@@ -432,17 +432,17 @@ describe('registerForgeTasksRemote（根 ctx plugin 装配）', () => {
 
   it('根 ctx 取法走符号键（Symbol.for("cordis.root")）——ctx 属性取根在 cordis 1.1.0 inject 门控下抛错（bug 2801eeeb 同族复发，eefcedd8 先例同型）', () => {
     const mounted: { name: string; scope: unknown }[] = []
-    const rootFace: TypertAssemblyCtxFace = {
+    const rootFace: HostCtxFace = {
       plugin(options: { name: string; apply: (scope: unknown) => void }) {
         const scope = new Context()
         mounted.push({ name: options.name, scope })
         options.apply(scope)
         return scope
       },
-    } as TypertAssemblyCtxFace
+    } as HostCtxFace
     // 子 ctx 形入参：plugin 只在根 ctx 符号键指向的 rootFace 上（属性取法拿不到 → 红基线）
     const face = { [Symbol.for('cordis.root')]: rootFace }
-    const result = registerForgeTasksRemote(face as TypertAssemblyCtxFace, {
+    const result = registerForgeTasksRemote(face as HostCtxFace, {
       tasks: () => ({}) as TasksServiceFace,
     })
     expect(result.registered).toEqual(['forgeTasks'])
@@ -467,7 +467,7 @@ describe('registerForgeTasksRemote（根 ctx plugin 装配）', () => {
       inject(...args: unknown[]) {
         injectCalls.push(args)
       },
-    }) as TypertAssemblyCtxFace
+    }) as HostCtxFace
     const result = registerForgeTasksRemote(faceWithInject, {})
     expect(injectCalls).toHaveLength(0)
     expect(result.registered).toEqual([])
@@ -488,7 +488,7 @@ describe('registerForgeTasksRemote（根 ctx plugin 装配）', () => {
         options.apply(scope)
         return scope
       },
-    } as TypertAssemblyCtxFace
+    } as HostCtxFace
     const result = registerForgeTasksRemote(face, {
       tasks: () => svc as TasksServiceFace,
     })
@@ -645,7 +645,7 @@ describe('入参身份 host 半解析（projectId → project_key）', () => {
           source: { slug: 'beta' },
           ownerSessionId: 'sess-owner',
           projectId: h.projectKey,
-          suspended: { since: 1 },
+          suspended: { since: 1 } as never,
         },
       ]),
     )

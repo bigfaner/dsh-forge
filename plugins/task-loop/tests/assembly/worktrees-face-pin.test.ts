@@ -8,5 +8,5 @@ worktreesFacePinSuite({
   plugin: 'task-loop',
   // 措辞归属：task-loop 侧原文标题措辞（spec 侧为「f5 键族同径」）——M2 查询化后措辞随取法更新
   keyPinNote: 'M2 project-ports 查询同径',
-  lazyWorktreesFace,
+  lazyWorktreesFace: (ctx) => lazyWorktreesFace(ctx as never),
 })

@@ -176,8 +176,8 @@ function stubCtx(
       return () => {}
     },
     // 必要依赖硬声明替身缝（依赖声明清账——bare 回落径已退役，夹具以替身缝装配）
-    systemPrompt: { section: () => [] },
-    sessionProjections: { register: () => undefined },
+    systemPrompt: { section: () => () => {} },
+    sessionProjections: { register: () => undefined as never },
     tools: { register: () => () => {}, schemas: () => [] },
   }
   return {
@@ -278,7 +278,7 @@ describe('cordis 官方宿主兼容（真 Context——reflect/bail 官方面）
     ctx.reflect.provide('tools', { register: () => () => {} })
     ctx.reflect.provide('systemPrompt', { section: () => [] })
     ctx.reflect.provide('sessionProjections', { register: () => undefined })
-    const dispose = taskLoopPlugin(ctx, { home, dbFile: ':memory:' })
+    const dispose = taskLoopPlugin(ctx as never, { home, dbFile: ':memory:' })
     try {
       const answer = ctx.bail('forge/plugin-presence-query', {
         plugin: 'task-loop',

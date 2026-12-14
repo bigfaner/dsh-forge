@@ -150,7 +150,7 @@ describe('归拢端到端（真 git 仓装配级——spawnGitPorcelain 真探�
         },
       },
     }
-    const dispose = taskLoopPlugin(ctx, { home, dbFile: ':memory:' })
+    const dispose = taskLoopPlugin(ctx as never, { home, dbFile: ':memory:' })
     try {
       const byName = new Map(registered.map((t) => [t.name, t]))
       await byName.get('add_tasks')!.execute(

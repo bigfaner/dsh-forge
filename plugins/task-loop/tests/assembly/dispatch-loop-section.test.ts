@@ -125,7 +125,7 @@ function apply(registry: LoopAwaitingRegistry = createLoopRegistry()): Harness {
     sessionProjections: { register: () => undefined },
     tools: { register: () => () => {} },
   }
-  const dispose = taskLoopPlugin(ctx, {
+  const dispose = taskLoopPlugin(ctx as never, {
     home: mkdtempSync(join(tmpdir(), 'tl-section-home-')),
     dbFile: ':memory:',
     tasksHome: mkdtempSync(join(tmpdir(), 'tl-section-')),

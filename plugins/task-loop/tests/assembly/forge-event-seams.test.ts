@@ -87,7 +87,7 @@ async function mountFamilyOnRealContext(): Promise<{
     throw new Error('expected task-loop services assembly')
   const family = assembleTaskLoopToolFamily({
     services,
-    ctx: pluginCtx,
+    ctx: pluginCtx as never,
     diag: () => {},
   })
   return {
@@ -379,7 +379,13 @@ describe('forge/spec-list-query / forge/spec-anchor-query 发射缝装配锚（�
     })
     root.reflect.provide('commands', commandsFace)
     const home = tmpHome()
-    await root.plugin(taskLoopPlugin, { home, dbFile: ':memory:' })
+    await root.plugin(
+      taskLoopPlugin as (
+        ctx: Context,
+        config?: Parameters<typeof taskLoopPlugin>[1],
+      ) => () => void,
+      { home, dbFile: ':memory:' },
+    )
     await tick()
     const deps = scheduleDepsCapture.deps as {
       specQuestions?: ScheduleQuestions
