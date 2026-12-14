@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest'
 import {
   validateJsonSchemaValue,
   type ToolDefinition,
+  type ToolRunContext,
 } from '@deepseek-ai/dsh-tools'
 import type {
   GetBugQuery,
@@ -17,7 +18,7 @@ import type {
   RegisterBugInput,
   ResolveBugInput,
   UpdateBugInput,
-} from '@dsh-forge/lib-api/ports'
+} from '@dsh-forge/lib-api/dto/bugs'
 import type { BugCard } from '@dsh-forge/lib-api'
 import type { ForgeDirDeclaration, ForgeDirSources } from '@dsh-forge/lib-path'
 import { projectKeyOf } from '@dsh-forge/lib-path'
@@ -37,7 +38,16 @@ import { mergeDeclarations } from '../../host/dirs/anchors.js'
 
 const ROGUE = '__rogue_unknown_key__'
 
-const EXEC = { agent: agentSession('X:\\ws', 's-1') }
+const EXEC: ToolRunContext = Object.assign(Object.create(null), {
+  callId: 'test-call',
+  rootCallId: 'test-call',
+  name: 'test',
+  signal: new AbortController().signal,
+  token: Symbol('test-token'),
+  deferContext: () => {},
+  concludeTurn: () => {},
+  agent: agentSession('X:\\ws', 's-1'),
+})
 
 const SOURCES: ForgeDirSources = {
   dshHome: 'X:\\home',
@@ -259,11 +269,11 @@ describe('withUnknownKeyDrop 丢弃语义直证（两处注册入口共用的单
     }
     const wrapped = withUnknownKeyDrop(inner)
     await expect(
-      wrapped.execute({ bug_id: 'b-1', [ROGUE]: true }, {}),
+      wrapped.execute({ bug_id: 'b-1', [ROGUE]: true }, EXEC),
     ).resolves.toEqual({})
     expect(seen).toEqual([{ bug_id: 'b-1' }]) // 执行体收到的入参不含 parameters 未声明的键
-    await wrapped.execute('nope', {})
-    await wrapped.execute(['x'], {})
+    await wrapped.execute('nope', EXEC)
+    await wrapped.execute(['x'], EXEC)
     expect(seen).toEqual([{ bug_id: 'b-1' }, 'nope', ['x']]) // 非对象根透传——ToolArgsError 仍由工具层前置校验抛
   })
 })

@@ -2,8 +2,6 @@
 // 以当前 dirKeys.* 反射枚举机制（collectDeclaredDirKeys + mergeDeclarations +
 // resolveDeclaredDirs）冻结撞名合并产物——改动后只允许机制替换、断言产物逐用例等价；
 // 合并产物形态变化 = 行为变化，须回 spec 裁决而非就地改快照。
-// 覆盖：两声明方同键（撞名不取先到者，解析期报错点名两方——bug 32532117）、
-// 同方重复声明（声明时点覆盖）、条目对象合并语义（按声明方逐条保留，不浅合并）。
 import { describe, expect, it } from 'vitest'
 import type { ForgeDirDeclaration } from '@dsh-forge/lib-path'
 import {
@@ -36,7 +34,9 @@ function okEntry(label: string): {
 
 const entriesOf = (
   entries: Record<string, ReturnType<typeof okEntry>>,
-): DirKeyEntryRecord => entries as DirKeyEntryRecord
+): DirKeyEntryRecord =>
+  // @ts-expect-error 撞名快照靶条目（deps 实形——形状校验由声明合并/拉取缝承担）
+  entries as DirKeyEntryRecord
 
 /** 约定名集合 → 宿主 reflect 面替身（props 枚举 + get 取值——拉取缝消费形） */
 function reflectOf(

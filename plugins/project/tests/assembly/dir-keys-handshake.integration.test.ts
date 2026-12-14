@@ -1,8 +1,6 @@
 // dirKeys 握手贯通（M2 任务 13——test-strategy §2 事件 6/7/8 消费侧 project 半）：
 // 真实 cordis Context 上装四个真实声明方插件（spec/task-loop/knowledge/expert-squad）+
-// 真实 project 消费方，两种装载顺序各一用例 + 卸载撤回用例（fiber 句柄真实卸载）：
-//   ① 顺序 A（声明方先装）：声明广播落消费方声明表 → forge_dirs 拿到全部声明；
-//   ② 顺序 B（消费方先装）：project 启动广播 request → 各声明方补发 → 同样拿全；
+// 真实 project 消费方，两种装载顺序各一用例 + 卸载撤回用例（fiber 句柄真实卸载）。
 //   ③ 卸载撤回：dispose spec fiber（卸载函数真实执行广播 withdrawn）→ 目录事实不含
 //      spec.*；重载 spec → 条目恢复（撤回-重载闭环）。
 // 观察面 = 官方 tools 缝注册的 forge_dirs 工具真实 execute（projectId 经 own db main 行
@@ -150,7 +148,7 @@ async function mount(order: 'declarers-first' | 'consumer-first'): Promise<{
   const cordisUrl = pathToFileURL(
     resolve('./plugins/spec/node_modules/@deepseek-ai/cordis/lib/index.js'),
   )
-  const { Context } = (await import(cordisUrl)) as {
+  const { Context } = (await import(cordisUrl.href)) as {
     Context: new () => CordisContext
   }
   const rootCtx = new Context()
@@ -190,7 +188,13 @@ async function mount(order: 'declarers-first' | 'consumer-first'): Promise<{
     home: join(specHome, 'home'),
     dbFile: join(specHome, 'spec.db'),
   }
-  const specFiberUnknown = rootCtx.plugin(specPlugin, specConfig)
+  // spec 装配入口函数形 cast（spec service-lifecycle.integration 同先例——cordis plugin
+  // 重载解析对装饰器降级函数形态取 vararg 分支）
+  const specPluginEntry = specPlugin as (
+    ctx: CordisContext,
+    config: Parameters<typeof specPlugin>[1],
+  ) => () => void
+  const specFiberUnknown = rootCtx.plugin(specPluginEntry, specConfig)
   const loopFiber = rootCtx.plugin(taskLoopPlugin, {
     home: loopHome,
     dbFile: ':memory:',
@@ -224,11 +228,11 @@ async function mount(order: 'declarers-first' | 'consumer-first'): Promise<{
     ws,
     forgeDirs,
     dispose: async () => {
-      await rootCtx.dispose?.()
+      await (rootCtx as { dispose?: () => Promise<void> }).dispose?.()
     },
     specFiber: specFiberUnknown as FiberDispose,
     remountSpec: async () => {
-      const fiber = rootCtx.plugin(specPlugin, specConfig)
+      const fiber = rootCtx.plugin(specPluginEntry, specConfig)
       await fiber
       await new Promise((r) => setTimeout(r, 0))
     },

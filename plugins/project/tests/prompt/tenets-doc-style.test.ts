@@ -78,7 +78,6 @@ describe('forge:tenets 段（project 注册契约）', () => {
     expect(rendered).toBe(
       readLf(join('tests', 'fixtures', 'prompts', 'tenets-main.expect.md')),
     )
-    // AC：交流方式小节在前且文档位置小节在后
     expect(rendered.indexOf('### 交流方式')).toBeLessThan(
       rendered.indexOf('### 文档位置与存储约束'),
     )
@@ -285,6 +284,7 @@ describe('installProjectPromptSections（官方 systemPrompt.section 正门装�
             projectRoot: join(ws, 'ws-a'),
             isGit: true,
           }) satisfies ProjectResolution,
+        getWorktreeDir: () => join(ws, 'ws-a', '.forge', 'worktrees'),
       },
       'forge.dirFacts': {
         listAnchors: async () => anchors,
@@ -302,6 +302,7 @@ describe('installProjectPromptSections（官方 systemPrompt.section 正门装�
         props: { 'dirKeys.spec': true },
         get(name: string) {
           if (name === 'dirKeys.spec')
+            // @ts-expect-error 拉取缝靶数据（条目按声明方实形构造——形状校验由拉取缝承担）
             return { 'spec.dir': specDirEntry } as DirKeyEntryRecord
           return undefined
         },

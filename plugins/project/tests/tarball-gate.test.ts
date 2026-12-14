@@ -1,8 +1,7 @@
 // tarball 自洽守卫（fix-2；bug a2b6818f 家族）：selfcontained tarball 的自含性是
 // 包元数据/产物形态性质，既有离手门只审 dist import 面——漏掉「tarball 解包后
-// 零 symlink、零 workspace:/file:/link: 协议依赖」断言面。审计逻辑正本 =
-// 根 scripts/plugin-bundle.mjs（auditTarballManifest / auditTarballTree /
-// auditTarballFile），与本文件共享断言口径。
+// 零 symlink、零 workspace:/file:/link: 协议依赖」断言面；审计逻辑正本 =
+// 根 scripts/plugin-bundle.mjs（auditTarballManifest / auditTarballTree / auditTarballFile）。
 import { execFileSync } from 'node:child_process'
 import {
   mkdtempSync,
@@ -13,12 +12,24 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { createRequire } from 'node:module'
 import { afterAll, describe, expect, it } from 'vitest'
-import {
-  auditTarballFile,
-  auditTarballManifest,
-  auditTarballTree,
-} from '../../../scripts/plugin-bundle.mjs'
+
+// 审计正本共享（根 scripts/plugin-bundle.mjs——无类型声明包，经 createRequire 直载 + 显式面收窄）
+const bundle = createRequire(import.meta.url)(
+  '../../../scripts/plugin-bundle.mjs',
+) as {
+  auditTarballManifest(manifest: {
+    name: string
+    version: string
+    dependencies?: Record<string, string>
+    peerDependencies?: Record<string, string>
+    devDependencies?: Record<string, string>
+  }): readonly string[]
+  auditTarballTree(dir: string): readonly string[]
+  auditTarballFile(tgz: string): readonly string[]
+}
+const { auditTarballFile, auditTarballManifest, auditTarballTree } = bundle
 
 const tmpRoot = mkdtempSync(join(tmpdir(), 'dshf-tarball-gate-'))
 afterAll(() => rmSync(tmpRoot, { recursive: true, force: true }))
@@ -33,7 +44,7 @@ const CLEAN_MANIFEST = {
   peerDependencies: { '@deepseek-ai/cordis': '4.0.4' },
 }
 
-function packTgz(dir) {
+function packTgz(dir: string) {
   const tgz = join(tmpRoot, `pack-${Math.random().toString(36).slice(2)}.tgz`)
   execFileSync('tar', ['-czf', tgz, '-C', dir, 'package'], { stdio: 'ignore' })
   return tgz

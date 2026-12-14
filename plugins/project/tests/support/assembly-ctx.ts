@@ -6,6 +6,7 @@ import {
   type PluginEventOn,
   type ProjectPortsSnapshot,
 } from '@dsh-forge/lib-api/plugin-events'
+import { WorkspaceId, type Workspace } from '@deepseek-ai/dsh-workspace'
 import type { WorktreeIdentityAssembly } from '../../host/assembly/worktree-identity.js'
 import type { GitWorktreeServiceFace } from '../../host/worktrees/index.js'
 import type { OfficialRegistryFace } from '../../host/projects/registry-adapter.js'
@@ -36,27 +37,43 @@ export interface AssemblyCtxHandle {
   readonly providedIdentity: () => WorktreeIdentityAssembly | undefined
 }
 
-/** fake registry（Map 承载——create 派发 id、get/resolveByPath 现查） */
+export function fakeWorkspaceEntity(
+  id: string,
+  path: string,
+  title: string,
+): Workspace {
+  return {
+    id: WorkspaceId(id),
+    path,
+    title,
+    createdAt: '',
+    updatedAt: '',
+    sessionIds: [],
+    setTitle: async () => {},
+    attachSession: async () => {},
+    insertSessionBefore: async () => {},
+    detachSession: async () => {},
+    status: async () => 'ok',
+  }
+}
+
+/** fake registry（官方 WorkspaceRegistry 五动词签名——create 派发 id、get/resolveByPath 现查） */
 export function fakeRegistry(): OfficialRegistryFace {
-  const registry = new Map<
-    string,
-    { id: string; path: string; title: string }
-  >()
+  const registry = new Map<string, Workspace>()
   let seq = 0
   return {
-    list: async () => [...registry.values()],
-    get: async (id: string) => registry.get(id),
-    create: async (path: string, title?: string) => {
+    list: () => [...registry.values()],
+    get: (id) => registry.get(id),
+    create: async (path, title) => {
       const found = [...registry.values()].find((w) => w.path === path)
       if (found !== undefined) return found
-      const w = { id: `ws-${++seq}`, path, title: title ?? path }
-      registry.set(w.id, w)
+      const id = `ws-${++seq}`
+      const w = fakeWorkspaceEntity(id, path, title ?? path)
+      registry.set(id, w)
       return w
     },
-    delete: async (id: string) => {
-      registry.delete(id)
-    },
-    resolveByPath: async (path: string) =>
+    delete: async (id) => registry.delete(id),
+    resolveByPath: async (path) =>
       [...registry.values()].find((w) => w.path === path),
   }
 }
