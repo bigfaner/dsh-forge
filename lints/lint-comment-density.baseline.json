@@ -728,7 +728,7 @@
     "plugins/project/ui/icons.ts": 3,
     "plugins/project/ui/index.ts": 119,
     "plugins/project/ui/knowledge-retirement.pin.test.ts": 10,
-    "plugins/project/ui/locale/face.ts": 32,
+    "plugins/project/ui/locale/face.ts": 31,
     "plugins/project/ui/locale/fake-client-context.ts": 27,
     "plugins/project/ui/locale/zh-cn-behavior.test.ts": 7,
     "plugins/project/ui/locale/zh-cn.test.ts": 15,

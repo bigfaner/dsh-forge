@@ -7,6 +7,7 @@
 // 注册退役语义：registerLocaleFace 只装 translate wrap，catalog 零 zh-CN（语言菜单无
 // 「中文（中国）」）；zh 系激活走内建 zh。
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { Context } from '@deepseek-ai/cordis'
 import { registerLocaleFace } from './face.js'
 import {
   COMMON_NS,
@@ -71,7 +72,7 @@ function setupLocaleFixture(
   const fake = createFakeClientContext(options)
   installOfficialZhDicts(fake.locale)
   const setLocaleSpy = vi.spyOn(fake.locale, 'setLocale')
-  const result = registerLocaleFace(fake.ctx as never)
+  const result = registerLocaleFace(fake.ctx)
   return { fake, registered: result.registered, setLocaleSpy }
 }
 
@@ -114,7 +115,7 @@ describe('registerLocaleFace（wrap 注册面——zh-CN 语言注册已退役�
     const fake = createFakeClientContext()
     installOfficialZhDicts(fake.locale)
     fake.locale.register(WORKSPACE_NS, 'en', EN_WORKSPACE_ANCHOR)
-    registerLocaleFace(fake.ctx as never)
+    registerLocaleFace(fake.ctx)
     expect(fake.locale.getLocale().active).toBe('en')
     expect(fake.locale.bind(WORKSPACE_NS)('section.workspaces')).toBe(
       'Workspaces',
@@ -161,7 +162,7 @@ describe('translate wrap（zh 激活改写覆盖表键）', () => {
     installOfficialZhDicts(fake.locale)
     const t = fake.locale.bind(WORKSPACE_NS)
     expect(t('section.workspaces')).toBe('工作区')
-    registerLocaleFace(fake.ctx as never)
+    registerLocaleFace(fake.ctx)
     expect(t('section.workspaces')).toBe('项目')
   })
 
@@ -180,23 +181,25 @@ describe('translate wrap（zh 激活改写覆盖表键）', () => {
 
 describe('fail 语义', () => {
   it('locale 缺席 → 零 wrap（诚实降级）', () => {
-    const result = registerLocaleFace({ effect: (f) => f() } as never)
+    const absentCtx = new Context().extend({
+      effect: (
+        factory: () => (() => void) | void,
+        _name?: string,
+      ): (() => void) => {
+        void factory()
+        return () => undefined
+      },
+    })
+    const result = registerLocaleFace(absentCtx)
     expect(result.registered).toEqual([])
   })
 
-  it('locale 劣形（getLocale/translate 缺席）→ 零 wrap + 诊断留痕', () => {
-    const emit = vi.fn()
-    const effect = (factory: () => unknown): unknown => factory()
-    const localeStub = {
-      getLocale: (): unknown => ({ active: 'zh' }),
-    }
-    const result = registerLocaleFace({
-      locale: localeStub,
-      effect,
-      emit,
-    } as never)
+  it('locale 劣形（translate 缺席）→ 零 wrap + 诊断留痕', () => {
+    const fake = createFakeClientContext()
+    Reflect.set(fake.locale, 'translate', undefined)
+    const result = registerLocaleFace(fake.ctx)
     expect(result.registered).toEqual([])
-    expect(emit).toHaveBeenCalledWith(
+    expect(fake.emitSpy).toHaveBeenCalledWith(
       'diag/log',
       expect.objectContaining({
         event: 'locale-translate-wrap',
@@ -207,10 +210,9 @@ describe('fail 语义', () => {
 
   it('wrap 内部异常 → 透传原实现 + 诊断留痕（不炸调用方）', () => {
     const { fake } = setupLocaleFixture()
-    const locale = fake.locale as unknown as Record<string, unknown>
-    locale.getLocale = (): never => {
+    Reflect.set(fake.locale, 'getLocale', () => {
       throw new Error('boom')
-    }
+    })
     const t = fake.locale.bind(WORKSPACE_NS)
     // 退役注册后 active zh 经原实现回落官方 zh 字典值
     expect(t('section.workspaces')).toBe('工作区')

@@ -4,6 +4,12 @@
 // 劣形退默认断言（快照值/worktree 组/位非布尔 → 默认 false）。
 import { describe, expect, it, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { Context } from '@deepseek-ai/cordis'
+import type { ConfigFormSnapshot } from '@deepseek-ai/dsh-client-ui-settings/client'
+import type {
+  KeyedSectionComponent,
+  KeyedSectionRegisterOptions,
+} from '@dsh-forge/lib-ui/keyed-section-component'
 import {
   installWorktreePrefsFace,
   localFormMirror,
@@ -23,13 +29,31 @@ import {
   dismissedWriteOf,
   worktreePatchOf,
 } from './worktree-prefs.js'
-import type { ConfigFormMirror } from './worktree-prefs.js'
+import type {
+  PrefsSectionValue,
+  PrefsValue,
+  WorktreePrefsForm,
+} from './worktree-prefs.js'
 
-// ── fakes（expert-squad settings-default-options 同型） ──────────
+type MirrorSnapshot = Omit<
+  ConfigFormSnapshot<PrefsSectionValue>,
+  'value' | 'base' | 'user'
+> & {
+  value: PrefsSectionValue | PrefsValue | undefined
+  base: undefined
+  user: undefined
+}
+
+type MirrorValue = MirrorSnapshot['value']
+
+type ConfigFormMirror = WorktreePrefsForm & {
+  getSnapshot: () => MirrorSnapshot | { readonly nope: boolean }
+  __bump(next: MirrorValue): void
+}
 
 interface RegisteredEntry {
-  options: Record<string, unknown>
-  component: unknown
+  options: KeyedSectionRegisterOptions
+  component: KeyedSectionComponent
 }
 
 function slotsFake() {
@@ -43,7 +67,10 @@ function slotsFake() {
         injects.push(key)
         return callback()
       },
-      register: (options: Record<string, unknown>, component: unknown) => {
+      register: (
+        options: KeyedSectionRegisterOptions,
+        component: KeyedSectionComponent,
+      ) => {
         registered.push({ options, component })
         return () => undefined
       },
@@ -52,12 +79,14 @@ function slotsFake() {
 }
 
 function formMirrorOf(
-  value: unknown,
+  value: MirrorValue,
   overrides: Partial<ConfigFormMirror> = {},
 ): ConfigFormMirror {
-  let snapshot = {
+  let snapshot: MirrorSnapshot = {
     status: 'ready' as 'loading' | 'ready' | 'unavailable',
     value,
+    base: undefined,
+    user: undefined,
     revision: 1 as number | undefined,
     writable: true,
   }
@@ -66,21 +95,24 @@ function formMirrorOf(
     subscribe: () => () => undefined,
     set: () => Promise.resolve(true),
     unset: () => Promise.resolve(true),
+    __bump: (next: MirrorValue) => {
+      snapshot = {
+        ...snapshot,
+        value: next,
+        revision: (snapshot.revision ?? 0) + 1,
+      }
+    },
     ...overrides,
-  }
-  ;(mirror as { __bump(value: unknown): void }).__bump = (next: unknown) => {
-    snapshot = {
-      ...snapshot,
-      value: next,
-      revision: (snapshot.revision ?? 0) + 1,
-    }
   }
   return mirror
 }
 
 function configFormsFake(
   form: ConfigFormMirror | undefined,
-  whileServed?: unknown,
+  whileServed?: (
+    namespaces: readonly string[],
+    register: (served: ReadonlySet<string>) => () => void,
+  ) => () => void,
 ) {
   return {
     ...(whileServed === undefined ? {} : { whileServed }),
@@ -100,17 +132,26 @@ function whileServedOf(served: ReadonlySet<string>) {
     ) => register(served),
   )
 }
-const ctxFake = (services: Record<string, unknown>) => ({
-  ...services,
-  get: (name: string) => services[name],
-})
+
+/** 真 cordis Context 覆盖层：own get 面按服务键递达替身 + 同步 effect 面 */
+const ctxFake = (services: Record<string, object>) =>
+  new Context().extend({
+    get: (name: string) => services[name],
+    effect: (
+      factory: () => (() => void) | void,
+      _name?: string,
+    ): (() => void) => {
+      factory()
+      return () => undefined
+    },
+  })
 
 // ── 注册装配（双缝） ──────────────────────────────────────────────
 
-/** localStorage 桩（node 环境降级面 ready/writable 前提——worktreePrefsFaceOf 同法；
- *  project-ui 池 1.25 起默认 happy-dom——globalThis.localStorage 为 getter-only，桩走 defineProperty） */
+// localStorage 桩（node 降级面 ready/writable 前提——happy-dom 下 globalThis.localStorage
+// 为 getter-only，桩走 defineProperty 覆盖并还原）
 function withLocalStorage(run: () => void): void {
-  const prior = (globalThis as { localStorage?: unknown }).localStorage
+  const prior = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
   const backing = new Map<string, string>()
   Object.defineProperty(globalThis, 'localStorage', {
     value: {
@@ -123,10 +164,8 @@ function withLocalStorage(run: () => void): void {
   try {
     run()
   } finally {
-    Object.defineProperty(globalThis, 'localStorage', {
-      value: prior,
-      configurable: true,
-    })
+    if (prior === undefined) Reflect.deleteProperty(globalThis, 'localStorage')
+    else Object.defineProperty(globalThis, 'localStorage', prior)
   }
 }
 
@@ -135,8 +174,8 @@ describe('registerSettingsSection（plugins.bundle.config / detail.section 双�
     const fake = slotsFake()
     const form = formMirrorOf(undefined)
     const disposer = registerSettingsSection(
-      ctxFake({ configForms: configFormsFake(form) }) as never,
-      fake.slots as never,
+      ctxFake({ configForms: configFormsFake(form) }),
+      fake.slots,
     )
     expect(fake.injects).toEqual([BUNDLE_CONFIG_SLOT, DETAIL_SECTION_SLOT])
     expect(fake.registered).toHaveLength(2)
@@ -145,9 +184,7 @@ describe('registerSettingsSection（plugins.bundle.config / detail.section 双�
     expect(keyed.options.key).toBe(PROJECT_PKG)
     expect(BUNDLE_CONFIG_KEY).toBe('@dsh-forge/project')
     expect(keyed.component).toBe(ProjectBundleConfigSection)
-    expect(
-      (keyed.options.inject as () => { form: ConfigFormMirror })().form,
-    ).toBe(form)
+    expect(keyed.options.inject?.().form).toBe(form)
     const listed = fake.registered[1]!
     expect(listed.options.name).toBe(DETAIL_SECTION_SLOT)
     expect(listed.options.id).toBe(DETAIL_SECTION_ID)
@@ -171,18 +208,15 @@ describe('registerSettingsSection（plugins.bundle.config / detail.section 双�
       },
     )
     registerSettingsSection(
-      ctxFake({ configForms: { whileServed, get: getByNamespace } }) as never,
-      fake.slots as never,
+      ctxFake({ configForms: { whileServed, get: getByNamespace } }),
+      fake.slots,
     )
     expect(whileServed).toHaveBeenCalledWith(
       expect.arrayContaining(['project', 'dsh-forge-project']),
       expect.any(Function),
     )
     expect(fake.registered).toHaveLength(2)
-    expect(
-      (fake.registered[0]!.options.inject as () => { form: ConfigFormMirror })()
-        .form,
-    ).toBe(form)
+    expect(fake.registered[0]!.options.inject?.().form).toBe(form)
     expect(getByNamespace).toHaveBeenCalledWith('dsh-forge-project')
   })
 
@@ -195,16 +229,13 @@ describe('registerSettingsSection（plugins.bundle.config / detail.section 双�
           undefined,
           whileServedOf(new Set<string>()),
         ),
-      }) as never,
-      fake.slots as never,
+      }),
+      fake.slots,
     )
     // 中间态同样挂载（bug 55c24319——零挂载即缺陷）
     expect(fake.injects).toEqual([BUNDLE_CONFIG_SLOT, DETAIL_SECTION_SLOT])
     expect(fake.registered).toHaveLength(2)
-    expect(
-      (fake.registered[0]!.options.inject as () => { form: ConfigFormMirror })()
-        .form,
-    ).toBeDefined()
+    expect(fake.registered[0]!.options.inject?.().form).toBeDefined()
     expect(typeof disposer).toBe('function')
     expect(warn).toHaveBeenCalledTimes(1)
     expect(warn.mock.calls[0]![0]).toContain('namespace')
@@ -219,14 +250,11 @@ describe('registerSettingsSection（plugins.bundle.config / detail.section 双�
     const disposer = registerSettingsSection(
       ctxFake({
         configForms: configFormsFake(undefined, whileServed),
-      }) as never,
-      fake.slots as never,
+      }),
+      fake.slots,
     )
     expect(fake.registered).toHaveLength(2)
-    expect(
-      (fake.registered[0]!.options.inject as () => { form: ConfigFormMirror })()
-        .form,
-    ).toBeDefined()
+    expect(fake.registered[0]!.options.inject?.().form).toBeDefined()
     expect(warn).toHaveBeenCalledTimes(1)
     expect(typeof disposer).toBe('function')
     warn.mockRestore()
@@ -251,15 +279,12 @@ describe('registerSettingsSection（plugins.bundle.config / detail.section 双�
       },
     )
     registerSettingsSection(
-      ctxFake({ configForms: { whileServed, get: getByNamespace } }) as never,
-      fake.slots as never,
+      ctxFake({ configForms: { whileServed, get: getByNamespace } }),
+      fake.slots,
     )
     // 挂起态先降级
     expect(fake.registered).toHaveLength(2)
-    expect(
-      (fake.registered[0]!.options.inject as () => { form: ConfigFormMirror })()
-        .form,
-    ).not.toBe(form)
+    expect(fake.registered[0]!.options.inject?.().form).not.toBe(form)
     // serve 后到：换正门且双缝仍各一挂（零双挂）
     served = form
     fire!(new Set(['project']))
@@ -269,10 +294,7 @@ describe('registerSettingsSection（plugins.bundle.config / detail.section 双�
       BUNDLE_CONFIG_SLOT,
       DETAIL_SECTION_SLOT,
     ])
-    expect(
-      (fake.registered[2]!.options.inject as () => { form: ConfigFormMirror })()
-        .form,
-    ).toBe(form)
+    expect(fake.registered[2]!.options.inject?.().form).toBe(form)
     warn.mockRestore()
   })
 
@@ -287,15 +309,12 @@ describe('registerSettingsSection（plugins.bundle.config / detail.section 双�
           whileServed,
           get: (ns: string) => (ns === 'dsh-forge-project' ? form : undefined),
         },
-      }) as never,
-      fake.slots as never,
+      }),
+      fake.slots,
     )
     expect(fake.injects).toEqual([BUNDLE_CONFIG_SLOT, DETAIL_SECTION_SLOT])
     expect(fake.registered).toHaveLength(2)
-    expect(
-      (fake.registered[0]!.options.inject as () => { form: ConfigFormMirror })()
-        .form,
-    ).toBe(form)
+    expect(fake.registered[0]!.options.inject?.().form).toBe(form)
     expect(warn).not.toHaveBeenCalled()
     warn.mockRestore()
   })
@@ -307,14 +326,11 @@ describe('registerSettingsSection（plugins.bundle.config / detail.section 双�
     registerSettingsSection(
       ctxFake({
         configForms: configFormsFake(form, whileServedOf(new Set(['project']))),
-      }) as never,
-      fake.slots as never,
+      }),
+      fake.slots,
     )
     expect(fake.registered).toHaveLength(2)
-    expect(
-      (fake.registered[0]!.options.inject as () => { form: ConfigFormMirror })()
-        .form,
-    ).toBe(form)
+    expect(fake.registered[0]!.options.inject?.().form).toBe(form)
     expect(warn).not.toHaveBeenCalled()
     warn.mockRestore()
   })
@@ -323,33 +339,34 @@ describe('registerSettingsSection（plugins.bundle.config / detail.section 双�
     withLocalStorage(() => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
       const fake = slotsFake()
-      const stub = {
+      const stub: ConfigFormMirror = {
         getSnapshot: () => ({
           status: 'unavailable',
           value: undefined,
+          base: undefined,
+          user: undefined,
           revision: undefined,
           writable: false,
         }),
         subscribe: () => () => undefined,
         set: () => Promise.resolve(false),
         unset: () => Promise.resolve(false),
+        __bump: () => undefined,
       }
       const disposer = registerSettingsSection(
         ctxFake({
           configForms: configFormsFake(
-            stub as unknown as ConfigFormMirror,
+            stub,
             whileServedOf(new Set(['project'])),
           ),
-        }) as never,
-        fake.slots as never,
+        }),
+        fake.slots,
       )
       expect(fake.injects).toEqual([BUNDLE_CONFIG_SLOT, DETAIL_SECTION_SLOT])
       expect(fake.registered).toHaveLength(2)
-      const form = (
-        fake.registered[0]!.options.inject as () => { form: ConfigFormMirror }
-      )().form
+      const form = fake.registered[0]!.options.inject?.().form
       expect(form).toBeDefined()
-      expect(form!.getSnapshot().status).toBe('ready') // 降级面 = 插件自有承载面（可写 ready）
+      expect(form!.getSnapshot().status).toBe('ready')
       expect(form!.getSnapshot().writable).toBe(true)
       expect(typeof disposer).toBe('function')
       expect(warn).toHaveBeenCalledTimes(1)
@@ -361,16 +378,19 @@ describe('registerSettingsSection（plugins.bundle.config / detail.section 双�
   it('四态·stub 变体：get 返回 loading stub / get 抛错 / 劣形快照 = 同走 localFormMirror 降级', () => {
     withLocalStorage(() => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-      const loadingStub = {
+      const loadingStub: ConfigFormMirror = {
         getSnapshot: () => ({
           status: 'loading',
           value: undefined,
+          base: undefined,
+          user: undefined,
           revision: undefined,
           writable: false,
         }),
         subscribe: () => () => undefined,
         set: () => Promise.resolve(false),
         unset: () => Promise.resolve(false),
+        __bump: () => undefined,
       }
       const throwingGet = {
         get: () => {
@@ -378,25 +398,17 @@ describe('registerSettingsSection（plugins.bundle.config / detail.section 双�
         },
       }
       const malformedSnapshot = formMirrorOf(undefined, {
-        getSnapshot: () => ({ nope: true }) as never,
+        getSnapshot: () => ({ nope: true }),
       })
       for (const face of [
-        configFormsFake(
-          loadingStub as unknown as ConfigFormMirror,
-          whileServedOf(new Set(['project'])),
-        ),
+        configFormsFake(loadingStub, whileServedOf(new Set(['project']))),
         throwingGet,
         configFormsFake(malformedSnapshot),
       ]) {
         const fake = slotsFake()
-        registerSettingsSection(
-          ctxFake({ configForms: face }) as never,
-          fake.slots as never,
-        )
+        registerSettingsSection(ctxFake({ configForms: face }), fake.slots)
         expect(fake.registered).toHaveLength(2)
-        const form = (
-          fake.registered[0]!.options.inject as () => { form: ConfigFormMirror }
-        )().form
+        const form = fake.registered[0]!.options.inject?.().form
         expect(form).toBeDefined()
         expect(form!.getSnapshot().status).toBe('ready')
       }
@@ -408,16 +420,11 @@ describe('registerSettingsSection（plugins.bundle.config / detail.section 双�
   it('三态·绝对缺席：configForms 缺席 = localFormMirror 降级挂载（既有 fix-1 缝维持）', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const fake = slotsFake()
-    const disposer = registerSettingsSection(
-      ctxFake({}) as never,
-      fake.slots as never,
-    )
+    const disposer = registerSettingsSection(ctxFake({}), fake.slots)
     expect(fake.injects).toEqual([BUNDLE_CONFIG_SLOT, DETAIL_SECTION_SLOT])
     expect(fake.registered).toHaveLength(2)
     expect(typeof disposer).toBe('function')
-    const form = (
-      fake.registered[0]!.options.inject as () => { form: ConfigFormMirror }
-    )().form
+    const form = fake.registered[0]!.options.inject?.().form
     expect(form).toBeDefined()
     // 写径读回：插件域持久化承载面（注入记忆存储——降级面与 serve 在场形态行为对齐）
     const backing = new Map<string, string>()
@@ -445,8 +452,8 @@ describe('registerSettingsSection（plugins.bundle.config / detail.section 双�
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const fake = slotsFake()
     const disposer = registerSettingsSection(
-      ctxFake({ configForms: { nope: 1 } }) as never,
-      fake.slots as never,
+      ctxFake({ configForms: { nope: 1 } }),
+      fake.slots,
     )
     expect(fake.registered).toHaveLength(2)
     expect(typeof disposer).toBe('function')
@@ -461,7 +468,7 @@ describe('registerSettingsSection（plugins.bundle.config / detail.section 双�
       setItem: (k: string, v: string) => backing.set(k, v),
       removeItem: (k: string) => backing.delete(k),
     }
-    const prior = (globalThis as { localStorage?: unknown }).localStorage
+    const prior = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
     Object.defineProperty(globalThis, 'localStorage', {
       value: stub,
       configurable: true,
@@ -623,7 +630,7 @@ describe('WorktreePrefsSection（在场读写热生效 / 缺席不渲染 / 劣�
     expect(
       renderToStaticMarkup(<WorktreePrefsSection form={form} />),
     ).not.toContain('checked')
-    ;(form as unknown as { __bump(v: unknown): void }).__bump({
+    form.__bump({
       worktree: { crossBranchRiskDismissed: true },
     })
     expect(
@@ -668,7 +675,7 @@ describe('dismissedWriteOf（configForms revisioned 写径）', () => {
       worktree: { crossBranchRiskDismissed: false, other: 1 },
     })
     const set = vi.fn(() => Promise.resolve(true))
-    ;(form as { set: typeof set }).set = set
+    form.set = set
     const write = dismissedWriteOf(form, { attempts: 1, delayMs: 0 })!
     await write(true)
     expect(set).toHaveBeenCalledWith('worktree', {
@@ -684,14 +691,14 @@ describe('dismissedWriteOf（configForms revisioned 写径）', () => {
       calls += 1
       return Promise.resolve(calls >= 3)
     })
-    ;(form as { set: typeof set }).set = set
+    form.set = set
     const write = dismissedWriteOf(form, { attempts: 5, delayMs: 0 })!
     const accepted = await write(true)
     expect(accepted).toBe(true)
     expect(set).toHaveBeenCalledTimes(3)
     const allRejectedForm = formMirrorOf({ worktree: {} })
     const rejected = vi.fn(() => Promise.resolve(false))
-    ;(allRejectedForm as { set: typeof rejected }).set = rejected
+    allRejectedForm.set = rejected
     const writeAll = dismissedWriteOf(allRejectedForm, {
       attempts: 2,
       delayMs: 0,

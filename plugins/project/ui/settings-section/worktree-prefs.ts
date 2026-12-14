@@ -23,10 +23,9 @@ const prefsValueSchema: z.ZodType<PrefsValue> = z.lazy(() =>
 
 const prefsSectionSchema = z.record(z.string(), prefsValueSchema)
 
-export interface WorktreePrefsGroup {
+export type WorktreePrefsGroup = {
   crossBranchRiskDismissed?: boolean
-  [key: string]: PrefsValue
-}
+} & Record<string, PrefsValue>
 
 /** 本插件 config 节值形状（官方 ConfigForm 值类型实参——快照 value 收敛锚） */
 export type PrefsSectionValue = Record<string, PrefsValue>

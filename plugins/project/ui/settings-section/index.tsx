@@ -151,8 +151,7 @@ export function registerSettingsSection(
   }
   const sectionFace = () => ({ form: resolveForm(forms) })
   const fallbackFace = () => ({ form: localPrefsForm() })
-  /** serve 未命中/stub 降级（warn 留痕不静默——AGENTS §7）：configForms 在场但 namespace
-   *  unserved 或 serve 表为不可用 stub（fix-11 缺陷 B——可用性现查不过）。 */
+  /** serve 未命中/stub 降级（warn 留痕不静默——AGENTS §7）：configForms 在场但 namespace unserved 或 serve 表为不可用 stub。 */
   const mountFallback = (): (() => void) | undefined => {
     console.warn(
       '[dsh-forge/project] configForms namespace unserved/stub; settings section mounted on plugin-owned config face',
@@ -273,7 +272,7 @@ export function WorktreePrefsSection(props: {
             `[dsh-forge/project] ${DISMISSED_KEY} write not accepted——等待下一次修订重写`,
           )
       })
-      .catch((error: unknown) => {
+      .catch((error) => {
         console.error(
           `[dsh-forge/project] ${DISMISSED_KEY} write rejected——等待下一次修订`,
           error,
@@ -304,7 +303,8 @@ export function WorktreePrefsSection(props: {
 
 /** bundle.config keyed 缝消费组件（keyed 键已限定本包——owner share 直透传渲染）。 */
 export function ProjectBundleConfigSection(props: {
-  readonly view?: unknown
+  /** 官方 keyed 缝 owner props（renderSlot view: 'page'——不消费，透传签名锚） */
+  readonly view?: string
   readonly form?: WorktreePrefsForm
 }): ReactNode {
   return <WorktreePrefsSection form={props.form} />
@@ -316,7 +316,7 @@ export function ProjectBundleConfigSection(props: {
  * 缝单源，双缝同页不重复）。
  */
 export function ProjectDetailSection(props: {
-  readonly subject?: { kind?: unknown; pkg?: { name?: unknown } }
+  readonly subject?: { kind?: string; pkg?: { name?: string } }
   readonly form?: WorktreePrefsForm
 }): ReactNode {
   const subject = props.subject

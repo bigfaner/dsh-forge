@@ -5,7 +5,7 @@
 // 零本地镜像零 reflect.get。
 import type { Context } from '@deepseek-ai/cordis'
 import type { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
-import { emitDiagOrFallback } from '@dsh-forge/lib-diag'
+import { emitDiagOrFallback, type DiagEventPayload } from '@dsh-forge/lib-diag'
 import {
   COMMON_NS,
   ZH_CN_COMMON_DICT,
@@ -13,13 +13,14 @@ import {
   WORKSPACE_NS,
 } from './zh-cn.js'
 
-/**
- * translate 方法形状（官方 LocaleRuntime 私有 translate 的公开消费面）。
- */
+// translate 模板参数（官方 translate 参数位 Record 的具体标量投影——禁 unknown 系逃逸）
+type TranslateParams = Readonly<Record<string, string | number | boolean>>
+
+/** translate 方法形状（官方 LocaleRuntime 私有 translate 的公开消费面）。 */
 export type TranslateFn = (
   ns: string,
   key: string,
-  params?: Record<string, unknown>,
+  params?: TranslateParams,
 ) => string
 
 /**
@@ -32,6 +33,9 @@ type TranslateWriteFace = Omit<LocaleRuntime, 'translate'> & {
 
 /** 消费切片：locale 服务 + 诊断 emit 面（ctx.emit——官方 diag/log 事件域）。 */
 export type LocaleFaceCtx = Context
+
+/** 诊断 emit 切片（ctx.emit 消费切片——DiagEventPayload 类型化载荷） */
+type DiagLogEmit = (event: string, payload: DiagEventPayload) => void
 
 export interface LocaleFaceResult {
   /** 已登记面名（['translate-wrap']；locale 缺席/劣形 = 空数组诚实降级）。 */
@@ -114,20 +118,13 @@ export function registerLocaleFace(ctx: LocaleFaceCtx): LocaleFaceResult {
     })
     return { registered: [] }
   }
-  // 诊断发射面（'diag/log' 事件域的 Events 类型化扩充归宿主侧唯一 augmentation 点——
-  // 本包程序不可见，发射面按消费切片断言；官方 cordis emit 语义不变）
+  // 诊断发射面（ctx.emit 消费切片——DiagLogEmit；官方 cordis emit 语义不变）
   const emit =
-    typeof ctx.emit === 'function'
-      ? (ctx.emit as (
-          event: string,
-          payload: Record<string, unknown>,
-        ) => unknown)
-      : undefined
+    typeof ctx.emit === 'function' ? (ctx.emit as DiagLogEmit) : undefined
   const onDiag = (message: string): void => {
     emitDiagOrFallback(
       emit !== undefined
-        ? (payload) =>
-            emit.call(ctx, 'diag/log', { ...payload, process: 'renderer' })
+        ? (payload) => emit('diag/log', { ...payload, process: 'renderer' })
         : undefined,
       { event: 'locale-translate-wrap', level: 'warn', message },
     )

@@ -1,12 +1,22 @@
 // 测试树内 fake ClientContext（spec sidebar-official-workspace-browser Goal 3 测试构造约束——
-// 替身只落测试树，正式装配零测试痕迹）：node 环境零 jsdom——configForms 可读写偏好 store、
-// slots.installLocale/inject/register、remote 桩、ctx.effect 同步执行（官方 cordis 语义）、
-// ctx.emit spy；locale 服务 = 官方 LocaleRuntime 真身（断言经公开面 getLocale/bind().t 读取）。
+// 替身只落测试树，正式装配零测试痕迹）：node 环境零 jsdom。真身构造：官方 cordis Context
+// （new Context + extend 服务覆盖层——fiber-less root 读未提供服务 = undefined 的诚实缺席
+// 语义，own 数据属性覆盖 mixin 访问器承载 effect/emit fake 面），官方 LocaleRuntime 以官方
+// 构造真身挂载（ctx + 官方 ConfigForm<LocaleSettings> 结构替身）。ctx.emit spy；effect =
+// 同步执行 factory 并收集返回 disposer 的官方同语义面（真 effect 的 assertActive 仅插件
+// fiber 内可用，fake 面保持同步语义）。
 // window/navigator 不在此预置——由用例内 vi.stubGlobal 按场景构造（官方 detectBrowserLocale
 // 先判 `typeof window`，不 stub window 则恒落 en；afterEach unstubAllGlobals 还原防串态）。
 import { vi, type Mock } from 'vitest'
+import { Context } from '@deepseek-ai/cordis'
+import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
+import type {
+  LocaleId,
+  LocaleSettings,
+} from '@deepseek-ai/dsh-client-locale/client'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/src/client/index.ts'
 import { zh as OFFICIAL_COMMON_ZH } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
+import type { DiagEventPayload } from '@dsh-forge/lib-diag'
 
 /** 官方 LocaleRuntime 类型面（zh-cn.test.ts 类型标注用）。 */
 export type { LocaleRuntime }
@@ -27,81 +37,66 @@ export interface FakeClientContextOptions {
   readonly preference?: string
 }
 
-export interface LocaleRegisterCall {
-  readonly name: string
-}
-
 export interface FakeClientContext {
-  /** fake ClientContext（可直接传给 registerLocaleFace）。 */
-  readonly ctx: Record<string, unknown>
+  /** fake ClientContext（真实 cordis Context 服务覆盖层——可直接传给 registerLocaleFace）。 */
+  readonly ctx: Context
   /** 官方 LocaleRuntime 真身（fake ctx + fake host form 构造）。 */
   readonly locale: LocaleRuntime
   /** ctx.effect 登记的撤销器（官方 cordis 语义——同步执行 factory 并收集返回的 disposer）。 */
   readonly disposers: ReadonlyArray<() => void>
-  /** ctx.emit spy（locale/change 事件发布断言）。 */
+  /** ctx.emit spy（diag/log 与 locale/change 事件发布断言）。 */
   readonly emitSpy: Mock
-  /** slots.installLocale spy。 */
-  readonly installLocaleSpy: Mock
-  /** slots.register 调用记录。 */
-  readonly registerCalls: LocaleRegisterCall[]
   /** configForms 偏好写调用记录（「插件零偏好写入」断言用）。 */
-  readonly hostSetCalls: ReadonlyArray<readonly [string, unknown]>
+  readonly hostSetCalls: ReadonlyArray<readonly [string, LocaleId]>
 }
 
 export function createFakeClientContext(
   options: FakeClientContextOptions = {},
 ): FakeClientContext {
   const emitSpy = vi.fn()
-  const installLocaleSpy = vi.fn()
-  const registerCalls: { name: string }[] = []
-  const hostSetCalls: [string, unknown][] = []
   const disposers: (() => void)[] = []
-  const hostForm = {
+  const hostSetCalls: [string, LocaleId][] = []
+  // 官方 ConfigForm<LocaleSettings> 结构替身（LocaleRuntime 只消费 getSnapshot.value /
+  // subscribe / set——mutate/unset 为未触达桩）
+  const hostForm: ConfigForm<LocaleSettings> = {
     getSnapshot: () => ({
+      status: 'ready',
       value:
         options.preference === undefined
           ? undefined
           : { preference: options.preference },
+      base: undefined,
+      user: undefined,
+      revision: undefined,
+      writable: true,
     }),
     subscribe: () => () => {},
-    set: (field: string, value: unknown): void => {
-      hostSetCalls.push([field, value])
+    mutate: async () => false,
+    set: async (field, value) => {
+      hostSetCalls.push([field, String(value)])
+      return true
     },
+    unset: async () => false,
   }
-  const ctx = {
-    emit: emitSpy,
-    // 官方 cordis effect 语义：同步执行 factory，返回函数即登记为 fiber 级撤销器
-    effect: (factory: () => unknown, _name?: string): unknown => {
+  const ctx = new Context().extend({
+    effect: (
+      factory: () => (() => void) | void,
+      _name?: string,
+    ): (() => void) => {
       const result = factory()
-      if (typeof result === 'function') disposers.push(result as () => void)
-      return result
+      if (typeof result === 'function') disposers.push(result)
+      return () => undefined
     },
-    configForms: {
-      get: (ns: string) => (ns === 'locale' ? hostForm : undefined),
+    emit: (event: string, payload: DiagEventPayload): void => {
+      void emitSpy(event, payload)
     },
-    slots: {
-      installLocale: installLocaleSpy,
-      inject: vi.fn(),
-      register: (spec: { name?: string }): unknown => {
-        registerCalls.push({ name: spec?.name ?? '' })
-        return () => {}
-      },
-    },
-    remote: {},
-    on: vi.fn(),
-    provide: vi.fn(),
-  }
-  const locale = new LocaleRuntime(ctx as never, hostForm as never)
-  // 官方 apply 以 ctx.provide('locale', locale) 供服务；fake 面直接挂 ctx（inject 'locale'
-  // 声明边在真实装配由 cordis 注入边保证，fake 等价呈现）。
-  ;(ctx as Record<string, unknown>).locale = locale
+  })
+  const locale = new LocaleRuntime(ctx, hostForm)
   return {
-    ctx,
+    ctx: ctx.extend({ locale }),
     locale,
     disposers,
     emitSpy,
-    installLocaleSpy,
-    registerCalls,
     hostSetCalls,
   }
 }
