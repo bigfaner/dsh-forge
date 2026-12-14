@@ -27,16 +27,22 @@ import {
   type SpecAssembly,
 } from '../../../../plugins/spec/host/assembly/default-assembly.js'
 import taskLoopPlugin, { captureChainOwnerSession } from '../../host/index.js'
+import type { HostEventPayload, HostEventResult } from '../../host/faces.js'
 import {
   applyForgeScheduleEvent,
   initForgeScheduleState,
   type ForgeScheduleState,
 } from '../../host/schedule/projection.js'
+import type { ToolFamilyAssembly } from '../../host/assembly/tool-family.js'
+import type { TaskLoopAssembly } from '../../host/assembly/default-assembly.js'
+import type { TaskToolDefinitionFace } from '../../host/tools/faces.js'
+import type { ExpertProfile } from '@dsh-forge/lib-api/expert-squad'
+import type { DiagLevel } from '@dsh-forge/lib-api/diag'
 
 // worker spawn 替身（模块级 mock——进程外装配面；循环真跑但不拉子代理）
 const fakeSpawnState = vi.hoisted(() => ({
   requests: [] as Array<{ label?: string }>,
-  submit: undefined as undefined | (() => Promise<unknown>),
+  submit: undefined as undefined | (() => Promise<void>),
 }))
 vi.mock('../../host/spawn/in-process-driver.js', () => ({
   createInProcessDriverSpawn: () => async (request: { label?: string }) => {
@@ -52,8 +58,12 @@ vi.mock('../../host/spawn/in-process-driver.js', () => ({
 // tool-family 装配捕获（生产装配形态——经 taskLoopPlugin 正式入口驱动后取 driver 与 services；
 // 范本 = 本目录 forge-event-seams.test.ts 的 scheduleDepsCapture 同型 mock）
 const familyCapture = vi.hoisted(() => ({
-  family: undefined as unknown,
-  services: undefined as unknown,
+  family: undefined as
+    | import('../../host/assembly/tool-family.js').ToolFamilyAssembly
+    | undefined,
+  services: undefined as
+    | import('../../host/assembly/default-assembly.js').TaskLoopAssembly
+    | undefined,
 }))
 vi.mock('../../host/assembly/tool-family.js', async (importOriginal) => {
   const mod =
@@ -105,49 +115,28 @@ function initGitRoot(): string {
   return root
 }
 
-type ToolDef = {
-  readonly name: string
-  execute: (a: unknown, e: unknown) => Promise<unknown>
-}
+type ToolDef = TaskToolDefinitionFace
 
-type CtxFace = {
-  reflect: { provide: (name: string, value?: unknown) => unknown }
-  plugin: (p: unknown, config?: unknown) => Promise<unknown>
-  on: (event: string, listener: (...args: unknown[]) => unknown) => unknown
-  emit: (event: string, payload: unknown) => unknown
-  dispose?: () => Promise<void>
-}
-
-type DiagLineRec = { readonly line: string; readonly level?: string }
+type DiagLineRec = { readonly line: string; readonly level?: DiagLevel }
 
 type Mounted = {
   root: string
-  ctx: CtxFace
+  ctx: Context
   specs?: SpecAssembly['specs']
   /** spec 域库句柄（withSpec=true 才在场——seed 写面 spec-repo/reviews-repo 与台账读面） */
   specDb?: SpecAssembly['db']
   byName: Map<string, ToolDef>
-  family: {
-    driver: {
-      start: (i: unknown) => Promise<unknown>
-      stop: (i: unknown) => Promise<unknown>
-    }
-  }
-  services: {
-    db: { db: { prepare: (s: string) => { run: (...v: unknown[]) => void } } }
-    checkpoints: {
-      listCheckpoints: (q: {
-        projectKey: string
-        slug: string
-        marks?: readonly string[]
-      }) => Promise<Array<{ mark: string; slug: string }>>
-    }
-  }
-  handoffAppends: Array<{ sessionId: string; type: string; data: unknown }>
+  family: ToolFamilyAssembly
+  services: TaskLoopAssembly
+  handoffAppends: Array<{
+    sessionId: string
+    type: string
+    data: HostEventPayload
+  }>
   /** 编排投影折叠面（realScheduleProjection=true 才在场——fold 用真实折叠定义收敛状态） */
   schedule?: {
     state: () => ForgeScheduleState
-    fold: (type: string, data: unknown) => void
+    fold: (type: string, data: HostEventPayload) => void
   }
   /** 诊断收集（collectDiag=true 才在场——AC 无错误级诊断断言面） */
   diagLines?: DiagLineRec[]
@@ -179,7 +168,7 @@ async function mountPlugins(
       ? {
           state: (): ForgeScheduleState =>
             scheduleHolder.state ?? initForgeScheduleState(),
-          fold: (type: string, data: unknown): void => {
+          fold: (type: string, data: HostEventPayload): void => {
             scheduleHolder.state = applyForgeScheduleEvent(
               scheduleHolder.state ?? initForgeScheduleState(),
               { type, data },
@@ -198,7 +187,7 @@ async function mountPlugins(
     if (specServices === undefined)
       throw new Error('expected spec services assembly')
   }
-  const ctx = new Context() as unknown as CtxFace
+  const ctx = new Context()
   const registered: ToolDef[] = []
   // 宿主注入缝假体（两插件 inject 名单覆盖；事件面/反射面 = cordis 本体真实现）
   ctx.reflect.provide('tools', {
@@ -229,13 +218,13 @@ async function mountPlugins(
   const handoffAppends: Array<{
     sessionId: string
     type: string
-    data: unknown
+    data: HostEventPayload
   }> = []
   ctx.reflect.provide('agents', {
     get: (id: string) => ({
       session: {
         header: { origin: 'main' },
-        append: (type: string, data: unknown) => {
+        append: (type: string, data: HostEventPayload) => {
           handoffAppends.push({ sessionId: id, type, data })
         },
       },
@@ -243,69 +232,89 @@ async function mountPlugins(
   })
   ctx.reflect.provide('commands', {
     layers: {},
-    register(this: { layers?: unknown }) {
+    register(this: { layers?: { readonly size?: number } }): () => void {
       if (this.layers === undefined) throw new TypeError('receiver lost')
       return () => {}
     },
   })
   // 专家档案查询应答假体（M2 experts 事件化——task-loop 档案/清单经 serial 查询事件现取，
   // 池未装载且任务指定了专家键 = 派发明确报错；本夹具的 BATCH 带 expert 键，需替身应答
-  // 才能走通 spawn 链。forge/expert-profile-query 恒回命中档案、expert-list 回可用键））
-  ctx.on('forge/expert-profile-query', (payload: unknown) => {
-    const key = (payload as { key: string }).key
-    return {
+  // 才能走通 spawn 链。forge/expert-profile-query 恒回命中档案（lib ExpertProfile 全量形状
+  // + expert-squad 消费侧在场标记）、expert-list 回可用键）
+  ctx.on('forge/expert-profile-query', (payload) => {
+    const key = payload.key
+    const profile: ExpertProfile = {
       name: key,
+      title: key,
+      description: key,
       personaMd: `档案正文：${key}`,
       tools: ['read'],
-      enabled: true,
-      origin: 'plugin',
+      skills: [],
     }
+    return Promise.resolve({ ...profile, enabled: true, origin: 'plugin' })
   })
-  ctx.on('forge/expert-list-query', () => [
-    { key: 'feature-builder', title: 'feature-builder' },
-  ])
-  const fibers: Array<Promise<unknown>> = []
+  ctx.on('forge/expert-list-query', () =>
+    Promise.resolve([{ key: 'feature-builder', title: 'feature-builder' }]),
+  )
+  const fibers: Array<PromiseLike<HostEventResult>> = []
   if (specServices !== undefined) {
-    fibers.push(ctx.plugin(specPlugin as never, specConfig))
+    fibers.push(
+      ctx.plugin(
+        specPlugin as (
+          ctx: Context,
+          config?: Parameters<typeof specPlugin>[1],
+        ) => () => void,
+        specConfig,
+      ),
+    )
   }
   fibers.push(
-    ctx.plugin(taskLoopPlugin as never, {
-      home: loopHome,
-      dbFile: ':memory:',
-      ...(options.collectDiag === true
-        ? {
-            diag: (line: string, level?: string) => {
-              diagLines.push({ line, level })
-            },
-          }
-        : {}),
-    }),
+    ctx.plugin(
+      taskLoopPlugin as (
+        ctx: Context,
+        config?: Parameters<typeof taskLoopPlugin>[1],
+      ) => () => void,
+      {
+        home: loopHome,
+        dbFile: ':memory:',
+        ...(options.collectDiag === true
+          ? {
+              diag: (line: string, level?: DiagLevel) => {
+                diagLines.push({ line, level })
+              },
+            }
+          : {}),
+      },
+    ),
   )
   await Promise.all(fibers)
   await tick()
+  const mountedFamily = familyCapture.family
+  if (mountedFamily === undefined)
+    throw new Error('expected tool-family assembly captured')
+  const mountedServices = familyCapture.services
+  if (mountedServices === undefined)
+    throw new Error('expected domain services captured')
   return {
     root,
     ctx,
     specs: specServices?.specs,
     specDb: specServices?.db,
     byName: new Map(registered.map((t) => [t.name, t])),
-    family: familyCapture.family as Mounted['family'],
-    services: familyCapture.services as Mounted['services'],
+    family: mountedFamily,
+    services: mountedServices,
     handoffAppends,
     schedule,
     ...(options.collectDiag === true ? { diagLines } : {}),
     dispose: async () => {
-      try {
-        await ctx.dispose?.()
-      } catch {
-        // 卸载 fail-soft
-      }
       specServices?.dispose()
     },
   }
 }
 
-function execOf(cwd: string): unknown {
+function execOf(cwd: string): {
+  agent: { session: { id: string; header: { cwd: string } } }
+} {
   return { agent: { session: { id: 's1', header: { cwd } } } }
 }
 
@@ -698,15 +707,15 @@ describe('forge/retro-done 缺省接线贯通（真实 cordis Context——不�
       const ownerSession = {
         id: 's-owner',
         header: { origin: 'main' },
-        append: (type: string, data: unknown) => {
+        append: (type: string, data: HostEventPayload) => {
           scheduleOf(m).fold(type, data)
         },
       }
       captureChainOwnerSession(ownerSession)
       // 捕获监听（spec 侧监听体属任务 7——事件到达断言面，同一 cordis 总线）
       const received: RetroDonePayload[] = []
-      m.ctx.on(FORGE_RETRO_DONE, (payload: unknown) => {
-        received.push(payload as RetroDonePayload)
+      m.ctx.on(FORGE_RETRO_DONE, (payload) => {
+        received.push(payload)
       })
       expect(scheduleOf(m).state().done).toEqual([]) // 事件前链内零收口（非恒真保障）
 

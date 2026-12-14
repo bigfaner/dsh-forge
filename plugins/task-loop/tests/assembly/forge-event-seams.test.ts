@@ -16,17 +16,20 @@ import {
   FORGE_TASK_SETTLEMENTS_QUERY,
 } from '@dsh-forge/lib-api/plugin-events'
 import type { LoopStartedPayload } from '@dsh-forge/lib-api/plugin-events'
+import type { TaskSettledPayload } from '@dsh-forge/lib-api/plugin-events'
 import type { ScheduleQuestionsDeps } from '../../host/schedule/questions.js'
+import type { HostCtxFace } from '../../host/faces.js'
 import type { TaskSnapshot } from '../../host/domain/tasks/types.js'
 import type { SpawnWorkerHandle } from '../../host/dispatch-core/spawn.js'
 import { assembleTaskLoopServices } from '../../host/assembly/default-assembly.js'
 import { assembleTaskLoopToolFamily } from '../../host/assembly/tool-family.js'
 import taskLoopPlugin from '../../host/index.js'
+import { hostFaceOf } from '../support/assembly-ctx.js'
 
 // worker spawn 替身（模块级 mock——请求录制 + submit 后 end_turn 终态；spawn 是进程外装配面）
 const fakeSpawnState = vi.hoisted(() => ({
   requests: [] as Array<{ label?: string }>,
-  submit: undefined as undefined | (() => Promise<unknown>),
+  submit: undefined as undefined | (() => Promise<void>),
 }))
 vi.mock('../../host/spawn/in-process-driver.js', () => ({
   createInProcessDriverSpawn: () => async (request: { label?: string }) => {
@@ -63,7 +66,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0))
 /** 装 task-loop 装配面到真实 cordis Context 的插件作用域 ctx（mini plugin 捕获作用域） */
 async function mountFamilyOnRealContext(): Promise<{
   root: Context
-  pluginCtx: unknown
+  pluginCtx: HostCtxFace
   services: NonNullable<ReturnType<typeof assembleTaskLoopServices>>
   family: ReturnType<typeof assembleTaskLoopToolFamily>
   projectKey: string
@@ -73,21 +76,23 @@ async function mountFamilyOnRealContext(): Promise<{
   const ws = tmpHome()
   // tools 缝 provide（真实 ctx 未声明 inject 的属性访问会抛——globalToolNames 探针经 inject 取）
   root.reflect.provide('tools', { register: () => () => {}, schemas: () => [] })
-  let pluginCtx: unknown
+  let pluginCtx: HostCtxFace | undefined
   await root.plugin({
     name: 'tl-capture',
     inject: ['tools'],
-    apply(ctx: unknown) {
-      pluginCtx = ctx
+    apply(ctx: Context) {
+      pluginCtx = hostFaceOf(ctx)
     },
   })
   await tick()
+  if (pluginCtx === undefined)
+    throw new Error('expected plugin scope captured from real context')
   const services = assembleTaskLoopServices({ home: ws, dbFile: ':memory:' })
   if (services === undefined)
     throw new Error('expected task-loop services assembly')
   const family = assembleTaskLoopToolFamily({
     services,
-    ctx: pluginCtx as never,
+    ctx: pluginCtx,
     diag: () => {},
   })
   return {
@@ -124,14 +129,15 @@ describe('forge/loop-started 发射缝装配锚（真实 Context——tool-famil
       const firstCard = cards.at(0)
       if (firstCard === undefined)
         throw new Error('expected at least one task card listed')
-      fakeSpawnState.submit = () =>
-        services.tasks.submitTask({
+      fakeSpawnState.submit = async () => {
+        await services.tasks.submitTask({
           gate: { test: true },
           projectKey,
           taskRef: { slug: 'alpha', localId: firstCard.localId },
           result: 'success',
           summary: 'done',
         })
+      }
       const start = await family.driver.start({
         source: { slug: 'alpha' },
         ownerSessionId: 's-1',
@@ -176,14 +182,15 @@ describe('forge/loop-started 发射缝装配锚（真实 Context——tool-famil
       const firstCard = cards.at(0)
       if (firstCard === undefined)
         throw new Error('expected at least one task card listed')
-      fakeSpawnState.submit = () =>
-        services.tasks.submitTask({
+      fakeSpawnState.submit = async () => {
+        await services.tasks.submitTask({
           gate: { test: true },
           projectKey,
           taskRef: { slug: 'alpha', localId: firstCard.localId },
           result: 'success',
           summary: 'done',
         })
+      }
       const start = await family.driver.start({
         source: { slug: 'alpha' },
         ownerSessionId: 's-2',
@@ -225,7 +232,7 @@ describe('forge/task-settled 发射缝装配锚（真实 Context——submit_tas
   it('success 结算：emit 经真实 ctx.emit 到达根监听方，载荷 = 定位键 + success', async () => {
     const { root, services, family, projectKey, ws } =
       await mountFamilyOnRealContext()
-    const got: unknown[] = []
+    const got: TaskSettledPayload[] = []
     root.on(FORGE_TASK_SETTLED, (payload) => {
       got.push(payload)
     })
@@ -244,7 +251,7 @@ describe('forge/task-settled 发射缝装配锚（真实 Context——submit_tas
         },
         {
           agent: { session: { id: 's-1', header: { cwd: ws } } },
-        } as never,
+        },
       )) as { status: string }
       expect(out.status).toBe('completed')
       expect(got).toEqual([
@@ -264,7 +271,7 @@ describe('forge/task-settled 发射缝装配锚（真实 Context——submit_tas
   it('blocked 结算：不发射（监听方零命中）', async () => {
     const { root, services, family, projectKey, ws } =
       await mountFamilyOnRealContext()
-    const got: unknown[] = []
+    const got: TaskSettledPayload[] = []
     root.on(FORGE_TASK_SETTLED, (payload) => {
       got.push(payload)
     })
@@ -284,7 +291,7 @@ describe('forge/task-settled 发射缝装配锚（真实 Context——submit_tas
         },
         {
           agent: { session: { id: 's-1', header: { cwd: ws } } },
-        } as never,
+        },
       )) as { status: string }
       expect(out.status).toBe('blocked')
       await tick()
@@ -301,16 +308,11 @@ describe('forge/task-settlements-query 监听缝装配锚（真实 Context——
     const { root, pluginCtx, services, family, projectKey } =
       await mountFamilyOnRealContext()
     try {
-      const serial = (pluginCtx as { serial?: unknown }).serial as
-        | ((event: string, payload: unknown) => Promise<unknown>)
-        | undefined
-      expect(typeof serial).toBe('function')
-      if (serial === undefined)
-        throw new Error('expected serial emit face present')
-      const aggregate = (await serial(FORGE_TASK_SETTLEMENTS_QUERY, {
+      expect(typeof pluginCtx.serial).toBe('function')
+      const aggregate = await root.serial(FORGE_TASK_SETTLEMENTS_QUERY, {
         projectKey,
         criteria: ['判据甲', '判据乙'],
-      })) as { matches: unknown[]; unmatched: string[] }
+      })
       // 无结算行 → 判据全未达成（聚合面真实回查 services.tasks.matchAcSettlements）
       expect(aggregate.unmatched).toEqual(['判据甲', '判据乙'])
       expect(aggregate.matches).toHaveLength(2)
@@ -320,7 +322,6 @@ describe('forge/task-settlements-query 监听缝装配锚（真实 Context——
     } finally {
       family.disposeLoop()
       services.dispose()
-      await (root as unknown as { destroy?: () => Promise<void> }).destroy?.()
     }
   }, 20_000)
 })
@@ -328,7 +329,11 @@ describe('forge/task-settlements-query 监听缝装配锚（真实 Context——
 // /forge-schedule 定义工厂捕获（生产装配形态——经 taskLoopPlugin 正式入口驱动后取同一
 // specQuestions 闭包，锚定 host/index.ts 装配段注入的两个查询发射闭包）
 const scheduleDepsCapture = vi.hoisted(() => ({
-  deps: undefined as unknown,
+  deps: undefined as
+    | Parameters<
+        typeof import('../../host/commands/forge-schedule.js').createForgeScheduleDefinition
+      >[0]
+    | undefined,
 }))
 vi.mock('../../host/commands/forge-schedule.js', async (importOriginal) => {
   const mod =
@@ -337,11 +342,11 @@ vi.mock('../../host/commands/forge-schedule.js', async (importOriginal) => {
     >()
   return {
     ...mod,
-    createForgeScheduleDefinition: (deps: unknown) => {
+    createForgeScheduleDefinition: (
+      deps: Parameters<typeof mod.createForgeScheduleDefinition>[0],
+    ) => {
       scheduleDepsCapture.deps = deps
-      return mod.createForgeScheduleDefinition(
-        deps as Parameters<typeof mod.createForgeScheduleDefinition>[0],
-      )
+      return mod.createForgeScheduleDefinition(deps)
     },
   }
 })
@@ -361,9 +366,8 @@ describe('forge/spec-list-query / forge/spec-anchor-query 发射缝装配锚（�
     const root = new Context()
     const commandsFace = {
       layers: {},
-      register(this: unknown) {
-        if ((this as { layers?: unknown } | undefined)?.layers === undefined)
-          throw new TypeError('receiver lost')
+      register(this: { layers?: { readonly size?: number } }): () => void {
+        if (this?.layers === undefined) throw new TypeError('receiver lost')
         return () => {}
       },
     }
@@ -387,21 +391,13 @@ describe('forge/spec-list-query / forge/spec-anchor-query 发射缝装配锚（�
       { home, dbFile: ':memory:' },
     )
     await tick()
-    const deps = scheduleDepsCapture.deps as {
-      specQuestions?: ScheduleQuestions
-    }
-    if (deps.specQuestions === undefined)
+    const deps = scheduleDepsCapture.deps
+    if (deps?.specQuestions === undefined)
       throw new Error('specQuestions 未注入——/forge-schedule 问询装配缺失')
     return {
       root,
       questions: deps.specQuestions,
-      dispose: () => {
-        try {
-          ;(root as unknown as { destroy?: () => void }).destroy?.()
-        } catch {
-          // 卸载 fail-soft
-        }
-      },
+      dispose: () => {},
     }
   }
 
@@ -420,16 +416,16 @@ describe('forge/spec-list-query / forge/spec-anchor-query 发射缝装配锚（�
             : null,
         enteredAt: '2026-01-01T00:00:00.000Z',
       }))
-      const rows = (await questions.querySpecList({
+      const rows = await questions.querySpecList({
         cwd: tmpHome(),
         statusFilter: ['approved'],
-      })) as readonly { slug: string; status: string }[]
+      })
       expect(rows).toEqual([{ slug: 'a', status: 'approved' }])
-      const anchor = (await questions.querySpecAnchor({
+      const anchor = await questions.querySpecAnchor({
         cwd: tmpHome(),
         slug: 'a',
-      })) as { milestone: { seq: number; roadmapTitle: string } }
-      expect(anchor.milestone).toEqual({
+      })
+      expect(anchor?.milestone).toEqual({
         title: 'M1',
         seq: 1,
         roadmapTitle: 'R',
