@@ -68,6 +68,90 @@ function recordLine(entry: TaskRecordEntry): string {
   return `- [${entry.verb}] → ${to}${flat === '' ? '' : ` — ${flat}`}`
 }
 
+/** 只读台账工具面指引（静态节——何时查/查什么/结论指针化/聚合判据 SOP） */
+const LEDGER_TOOLS_LINES = [
+  '<ledger-tools>',
+  '你可使用三个只读台账工具辅助研判（仅此三工具；缺陷写面与任务写面对你结构性不可达）：',
+  '- getBug(bug_id)：查单条缺陷全卡与复发链上下文（链时间线 + 各次修复方案）。',
+  '- listBugs(search/status/sort/offset/limit)：检索台账（七文本字段子串匹配——含 suspected 位置，',
+  '  可按「哪个文件出过事」检索 + 分页）。',
+  '- aggregateBugs(errorType?)：errorType 分组计数表（total/open/fixed/lastSeenAt；errorType 可选子串过滤）。',
+  '何时查：signals 提示同族复发（或 blocked 原因与既往缺陷疑似同族）时，先 aggregateBugs 看分组计数，',
+  '再 listBugs 按关键词（文件路径/errorType）检索',
+  '同族候选，再 getBug 深挖前驱链与历史修复方案；errorType 归类遵循词表收敛纪律——先复用台账',
+  '既有相近词，仅确无合适词才造新词（避免同义异词，如 race-condition vs concurrency-race）。',
+  '结论纪律：台账内容不整段搬运——以指针化引用（bug_id / 卷宗路径）写进 escalate 升级载荷。',
+  '聚合判据（SOP）：同 errorType 分组计数后，total≥3 ∧ open≥1 = 「同族复发未根治」——作为 escalate 的量化佐证',
+  '（既往修复未根治的家族不宜再 add-fix 盲试）；total≥3 ∧ open=0 = 家族已收敛，按普通阻塞处置。',
+  '</ledger-tools>',
+]
+
+/** 两信号节（blocked 归类 + 台账 recurrence 链——结构化事实；任一缺席 = 该信号行省略） */
+function signalLines(signals: TriageSignals): readonly string[] {
+  return [
+    '<signals>',
+    ...(signals.classification !== undefined
+      ? [
+          `阻塞归类: ${signals.classification.kind}` +
+            `${signals.classification.recurrenceOf !== undefined ? `（自报前驱 ${signals.classification.recurrenceOf}）` : ''}`,
+        ]
+      : []),
+    ...(signals.recurrence !== undefined
+      ? [
+          `台账 recurrence 候选（本缝全史 ${signals.recurrence.candidates.length} 条，含 fixed——状态见行内标注；同缝计数 ${signals.recurrence.count}）（限本任务卷宗归属；甄别判据 = suspected 位置，自行甄别后经 getBug 深挖）：`,
+          ...recurrenceCandidateLines(signals.recurrence.candidates),
+          ...(signals.recurrence.count >= RECURRENCE_ESCALATION_THRESHOLD
+            ? [
+                `同缝计数 ≥ ${RECURRENCE_ESCALATION_THRESHOLD}——禁止选择 add-fix（盲试修复必被宿主守卫软拒绝）；请选择 escalate 上浮排查。`,
+              ]
+            : []),
+        ]
+      : []),
+    '</signals>',
+  ]
+}
+
+/** 决策规则（封闭四动作枚举 + 防盲试条款——静态节） */
+const DECISION_RULES_LINES = [
+  '决策规则（四选一，封闭枚举，无第五种）：',
+  '1. "add-fix" —— 阻塞可由一个修复任务解决（依赖安装、脚本修正、配置修补、测试修复等）。提供：',
+  '   title（修复任务标题）、taskDesc（可选，修复说明）、',
+  '   acceptanceCriteria（必填非空，验收判据字符串数组——缺省/空数组/空白条目即无效决策，建卡门拒绝）、',
+  '   note（可选，一句话修复内容摘要——给用户看）。',
+  '2. "wait-external" —— 阻塞原因在其它任务源（另一个 feature/proposal 的工作需先落地，此刻建修复任务无意义）。',
+  '   提供：externalSlug（外部任务源 slug）。',
+  '3. "escalate" —— 上浮主会话处置（任务自身矛盾或无法自动处置、同族复发需排查建模、自判高危不盲试）。',
+  '   注意：escalate 是「上浮主会话」的决策动作，不是问用户的工具——主会话收报后通常按 SOP 自行',
+  '   处置（如委派排查），是否问用户由主会话判断，你不预设也不承担问询。',
+  '   可选载荷四节（建议携带——上浮必须带专业且充分的建议，不是裸转交；各文本节 ≤ 2000 字符，',
+  '   证据指针 ≤ 8 条且指针化引用）：classification（问题归类：能力类别 + 判据）、disposition',
+  '   （建议处置与理由）、delegateTarget（建议委派目标描述——派谁由主会话决定）、evidencePointers',
+  '   （证据指针数组：recurrence 链 bug_id、卷宗/报告路径——不搬运全文）。',
+  '4. "split-remainder" —— 剩余范围是结构性独立范围（已完成部分应保留、不应重跑整个任务）。提供：',
+  '   title（继任任务标题）、taskDesc（可选，剩余范围说明）、',
+  '   acceptanceCriteria（必填非空，验收判据字符串数组——缺省/空数组/空白条目即无效决策，建卡门拒绝）、',
+  '   note（可选，一句话分割内容摘要——给用户看）。',
+  '   分界指引：窄因可解整个源任务（修好即可继续原范围）→ 选 add-fix（源任务恢复后续跑）；',
+  '   剩余是结构性独立范围（已完成部分有价值且不应重做）→ 选 split-remainder。',
+  '',
+  // loop-recurrence-hardening §2.2.1 防盲试条款（SOP 自律落点——程序不判语义，自律入提示词）
+  '防盲试条款：signals 显示同缝计数 ≥ ' +
+    RECURRENCE_ESCALATION_THRESHOLD +
+    ' 时禁止 add-fix，直接 escalate 上浮排查；',
+  '你自判为可形式化形态（状态机无不变式、并发竞态/时序、修复只堵单点必复发类）时同样主动 escalate，',
+  '不要用 add-fix 盲试——盲试的单点修复是家族复发链的成因本身。',
+]
+
+/** 输出契约（严格——唯一一行 JSON，封闭四动作样例） */
+const OUTPUT_CONTRACT_LINES = [
+  '输出契约（严格）：分析结束后，输出唯一一行 JSON（不带代码围栏、其后不得有任何文字）：',
+  '{"action":"add-fix","title":"...","taskDesc":"...","acceptanceCriteria":["判据 1","判据 2"],"note":"..."}',
+  '{"action":"wait-external","externalSlug":"..."}',
+  '{"action":"escalate"}',
+  '{"action":"escalate","classification":"...","disposition":"...","delegateTarget":"...","evidencePointers":["<bug-id 或 路径>"]}',
+  '{"action":"split-remainder","title":"...","taskDesc":"...","acceptanceCriteria":["判据 1","判据 2"],"note":"..."}',
+]
+
 /** 处置代理提示词全文（worker 首条用户消息同位——一次性决策代理的唯一输入面） */
 export function composeTriagePrompt(input: TriagePromptInput): string {
   const {
@@ -98,21 +182,8 @@ export function composeTriagePrompt(input: TriagePromptInput): string {
     reason,
     '</blocked-reason>',
     '',
-    // loop-recurrence-hardening §2.2.1：只读台账工具面指引（何时查/查什么/结论指针化入载荷）
-    '<ledger-tools>',
-    '你可使用三个只读台账工具辅助研判（仅此三工具；缺陷写面与任务写面对你结构性不可达）：',
-    '- getBug(bug_id)：查单条缺陷全卡与复发链上下文（链时间线 + 各次修复方案）。',
-    '- listBugs(search/status/sort/offset/limit)：检索台账（七文本字段子串匹配——含 suspected 位置，',
-    '  可按「哪个文件出过事」检索 + 分页）。',
-    '- aggregateBugs(errorType?)：errorType 分组计数表（total/open/fixed/lastSeenAt；errorType 可选子串过滤）。',
-    '何时查：signals 提示同族复发（或 blocked 原因与既往缺陷疑似同族）时，先 aggregateBugs 看分组计数，',
-    '再 listBugs 按关键词（文件路径/errorType）检索',
-    '同族候选，再 getBug 深挖前驱链与历史修复方案；errorType 归类遵循词表收敛纪律——先复用台账',
-    '既有相近词，仅确无合适词才造新词（避免同义异词，如 race-condition vs concurrency-race）。',
-    '结论纪律：台账内容不整段搬运——以指针化引用（bug_id / 卷宗路径）写进 escalate 升级载荷。',
-    '聚合判据（SOP）：同 errorType 分组计数后，total≥3 ∧ open≥1 = 「同族复发未根治」——作为 escalate 的量化佐证',
-    '（既往修复未根治的家族不宜再 add-fix 盲试）；total≥3 ∧ open=0 = 家族已收敛，按普通阻塞处置。',
-    '</ledger-tools>',
+    // loop-recurrence-hardening §2.2.1：只读台账工具面指引
+    ...LEDGER_TOOLS_LINES,
     '',
     // FAIL-2 修正：无进展形态不再跳过处置——信号入提示词供决策参考
     ...(noProgress === true
@@ -127,28 +198,7 @@ export function composeTriagePrompt(input: TriagePromptInput): string {
     // loop-recurrence-hardening §2.2.1 两信号：blocked 归类 + 台账 recurrence 链（结构化事实）
     ...(signals !== undefined &&
     (signals.classification !== undefined || signals.recurrence !== undefined)
-      ? [
-          '<signals>',
-          ...(signals.classification !== undefined
-            ? [
-                `阻塞归类: ${signals.classification.kind}` +
-                  `${signals.classification.recurrenceOf !== undefined ? `（自报前驱 ${signals.classification.recurrenceOf}）` : ''}`,
-              ]
-            : []),
-          ...(signals.recurrence !== undefined
-            ? [
-                `台账 recurrence 候选（本缝全史 ${signals.recurrence.candidates.length} 条，含 fixed——状态见行内标注；同缝计数 ${signals.recurrence.count}）（限本任务卷宗归属；甄别判据 = suspected 位置，自行甄别后经 getBug 深挖）：`,
-                ...recurrenceCandidateLines(signals.recurrence.candidates),
-                ...(signals.recurrence.count >= RECURRENCE_ESCALATION_THRESHOLD
-                  ? [
-                      `同缝计数 ≥ ${RECURRENCE_ESCALATION_THRESHOLD}——禁止选择 add-fix（盲试修复必被宿主守卫软拒绝）；请选择 escalate 上浮排查。`,
-                    ]
-                  : []),
-              ]
-            : []),
-          '</signals>',
-          '',
-        ]
+      ? [...signalLines(signals), '']
       : []),
     '<pool>',
     `待执行 ${pool.pending} · 执行中 ${pool.inProgress} · 阻塞 ${pool.blocked} · 前置未满足 ${pool.unmetPending}`,
@@ -187,40 +237,9 @@ export function composeTriagePrompt(input: TriagePromptInput): string {
         ]
       : []),
     '',
-    '决策规则（四选一，封闭枚举，无第五种）：',
-    '1. "add-fix" —— 阻塞可由一个修复任务解决（依赖安装、脚本修正、配置修补、测试修复等）。提供：',
-    '   title（修复任务标题）、taskDesc（可选，修复说明）、',
-    '   acceptanceCriteria（必填非空，验收判据字符串数组——缺省/空数组/空白条目即无效决策，建卡门拒绝）、',
-    '   note（可选，一句话修复内容摘要——给用户看）。',
-    '2. "wait-external" —— 阻塞原因在其它任务源（另一个 feature/proposal 的工作需先落地，此刻建修复任务无意义）。',
-    '   提供：externalSlug（外部任务源 slug）。',
-    '3. "escalate" —— 上浮主会话处置（任务自身矛盾或无法自动处置、同族复发需排查建模、自判高危不盲试）。',
-    '   注意：escalate 是「上浮主会话」的决策动作，不是问用户的工具——主会话收报后通常按 SOP 自行',
-    '   处置（如委派排查），是否问用户由主会话判断，你不预设也不承担问询。',
-    '   可选载荷四节（建议携带——上浮必须带专业且充分的建议，不是裸转交；各文本节 ≤ 2000 字符，',
-    '   证据指针 ≤ 8 条且指针化引用）：classification（问题归类：能力类别 + 判据）、disposition',
-    '   （建议处置与理由）、delegateTarget（建议委派目标描述——派谁由主会话决定）、evidencePointers',
-    '   （证据指针数组：recurrence 链 bug_id、卷宗/报告路径——不搬运全文）。',
-    '4. "split-remainder" —— 剩余范围是结构性独立范围（已完成部分应保留、不应重跑整个任务）。提供：',
-    '   title（继任任务标题）、taskDesc（可选，剩余范围说明）、',
-    '   acceptanceCriteria（必填非空，验收判据字符串数组——缺省/空数组/空白条目即无效决策，建卡门拒绝）、',
-    '   note（可选，一句话分割内容摘要——给用户看）。',
-    '   分界指引：窄因可解整个源任务（修好即可继续原范围）→ 选 add-fix（源任务恢复后续跑）；',
-    '   剩余是结构性独立范围（已完成部分有价值且不应重做）→ 选 split-remainder。',
+    ...DECISION_RULES_LINES,
     '',
-    // loop-recurrence-hardening §2.2.1 防盲试条款（SOP 自律落点——程序不判语义，自律入提示词）
-    '防盲试条款：signals 显示同缝计数 ≥ ' +
-      RECURRENCE_ESCALATION_THRESHOLD +
-      ' 时禁止 add-fix，直接 escalate 上浮排查；',
-    '你自判为可形式化形态（状态机无不变式、并发竞态/时序、修复只堵单点必复发类）时同样主动 escalate，',
-    '不要用 add-fix 盲试——盲试的单点修复是家族复发链的成因本身。',
-    '',
-    '输出契约（严格）：分析结束后，输出唯一一行 JSON（不带代码围栏、其后不得有任何文字）：',
-    '{"action":"add-fix","title":"...","taskDesc":"...","acceptanceCriteria":["判据 1","判据 2"],"note":"..."}',
-    '{"action":"wait-external","externalSlug":"..."}',
-    '{"action":"escalate"}',
-    '{"action":"escalate","classification":"...","disposition":"...","delegateTarget":"...","evidencePointers":["<bug-id 或 路径>"]}',
-    '{"action":"split-remainder","title":"...","taskDesc":"...","acceptanceCriteria":["判据 1","判据 2"],"note":"..."}',
+    ...OUTPUT_CONTRACT_LINES,
   ]
   return lines.join('\n')
 }

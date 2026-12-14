@@ -163,17 +163,62 @@ function classificationOf(
       entry.toStatus !== 'blocked'
     )
       continue
-    const payload: unknown = entry.payload
-    if (typeof payload !== 'object' || payload === null) continue
-    const classification = (payload as { blockClassification?: unknown })
-      .blockClassification
-    if (typeof classification === 'object' && classification !== null) {
-      const kind = (classification as { kind?: unknown }).kind
-      if (kind === 'new-problem' || kind === 'same-family-recurrence')
-        return classification as TaskBlockClassification
+    const payload = entry.payload
+    if (payload === undefined) continue
+    const classification = payload.blockClassification
+    if (typeof classification !== 'object' || classification === null) continue
+    if (!('kind' in classification)) continue
+    const kind = classification.kind
+    if (kind !== 'new-problem' && kind !== 'same-family-recurrence') continue
+    const recurrenceOf = classification.recurrenceOf
+    return {
+      kind,
+      ...(typeof recurrenceOf === 'string' && recurrenceOf !== ''
+        ? { recurrenceOf }
+        : {}),
     }
   }
   return undefined
+}
+
+/** 台账 recurrence 链信号现查（只读 face——缺席 = info 留痕降级；读故障 = warn 留痕降级，
+ *  两径均信号退化 fail-soft，不阻处置主链——loop-recurrence-hardening §2.2.1） */
+async function recurrenceSignalOf(
+  deps: TriageHookDeps,
+  input: LoopTriageInput,
+): Promise<TriageRecurrenceSignal | undefined> {
+  if (deps.findRecurrenceCandidates === undefined) {
+    // AGENTS §7 降级留痕：face 缺席 = 处置两信号之一生产静默关停（bug 0db72bcb 教训）
+    emitForgeDiag(deps.diag, {
+      level: 'info',
+      event: 'recurrence-face-absent',
+      message: `triage 处置信号降级：findRecurrenceCandidates face 缺席（${input.task.slug}/${input.task.localId}）——recurrence 链信号缺席（核销装配面接线）`,
+      projectId: input.projectId,
+    })
+    return undefined
+  }
+  try {
+    const candidates = await deps.findRecurrenceCandidates(input.projectId, {
+      slug: input.task.slug,
+      localId: input.task.localId,
+      sourceTaskId: input.task.fixOfTaskId,
+    })
+    if (candidates.length > 0) {
+      // recurrence-signal-tiering：全史候选列表透传（呈现限幅归提示词组装）+
+      // 同缝计数 = fullEdgeCount 最大值（单一计数源，core face 恒产出）
+      return { candidates, count: sameSeamCountOf(candidates) }
+    }
+    return undefined
+  } catch (cause) {
+    // fail-soft：台账读故障降级——两信号缺席，提示词照常组装 + warn 留痕
+    emitForgeDiag(deps.diag, {
+      level: 'warn',
+      event: 'recurrence-face-error',
+      message: `triage 处置信号降级：台账候选检索故障（${input.task.slug}/${input.task.localId}）——${cause instanceof Error ? cause.message : String(cause)}`,
+      projectId: input.projectId,
+    })
+    return undefined
+  }
 }
 
 /**
@@ -200,44 +245,10 @@ export function createTriageHook(deps: TriageHookDeps): LoopTriageHook {
       const pool: PoolSnapshot = poolOf(stats)
       const records: readonly TaskRecordEntry[] = detail.records ?? []
       // ② 两信号（loop-recurrence-hardening §2.2.1——程序面现读结构化事实，语义判断留 agent）：
-      //    blocked 归类 = blocked submit 记录载荷的结构化键；recurrence 链 = 只读 face 现查
-      //    （fail-soft 同 claim 守卫——数据源不洁不阻断处置主链）。
+      //    blocked 归类 = blocked submit 记录载荷的结构化键；recurrence 链 = 只读 face 现查。
       const classification: TaskBlockClassification | undefined =
         classificationOf(records)
-      let recurrence: TriageRecurrenceSignal | undefined
-      if (deps.findRecurrenceCandidates === undefined) {
-        // AGENTS §7 降级留痕：face 缺席 = 处置两信号之一生产静默关停（bug 0db72bcb 教训）
-        emitForgeDiag(deps.diag, {
-          level: 'info',
-          event: 'recurrence-face-absent',
-          message: `triage 处置信号降级：findRecurrenceCandidates face 缺席（${input.task.slug}/${input.task.localId}）——recurrence 链信号缺席（核销装配面接线）`,
-          projectId: input.projectId,
-        })
-      } else {
-        try {
-          const candidates = await deps.findRecurrenceCandidates(
-            input.projectId,
-            {
-              slug: input.task.slug,
-              localId: input.task.localId,
-              sourceTaskId: input.task.fixOfTaskId,
-            },
-          )
-          if (candidates.length > 0) {
-            // recurrence-signal-tiering：全史候选列表透传（呈现限幅归提示词组装）+
-            // 同缝计数 = fullEdgeCount 最大值（单一计数源，core face 恒产出）
-            recurrence = { candidates, count: sameSeamCountOf(candidates) }
-          }
-        } catch (cause) {
-          // fail-soft：台账读故障降级——两信号缺席，提示词照常组装 + warn 留痕
-          emitForgeDiag(deps.diag, {
-            level: 'warn',
-            event: 'recurrence-face-error',
-            message: `triage 处置信号降级：台账候选检索故障（${input.task.slug}/${input.task.localId}）——${cause instanceof Error ? cause.message : String(cause)}`,
-            projectId: input.projectId,
-          })
-        }
-      }
+      const recurrence = await recurrenceSignalOf(deps, input)
       const signals: TriageSignals | undefined =
         classification !== undefined || recurrence !== undefined
           ? {

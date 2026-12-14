@@ -61,8 +61,12 @@ import type {
   DispatchChainScope,
   DispatchCoreDeps,
   DispatchCoreExec,
+  DispatchCoreFailure,
   DispatchSpawnedResult,
+  HaltedOutcome,
   PoolSnapshot,
+  SettleStageResult,
+  SpawnStageResult,
   SpawnWorker,
 } from '../dispatch-core/index.js'
 import {
@@ -209,6 +213,12 @@ export function loopInstructionOf(
 // ─────────────────────────── 处置钩子接口（第二层阶梯——triage 实装注入） ───────────────────────────
 
 /**
+ * 处置阶梯的结算载荷（结算径 = DispatchSpawnedResult——settle submit 载荷源；claim fail-loud
+ * 径 = 错误对象——recordIncident/blocked 面只序列化落盘不消费形状）。
+ */
+export type LoopTriageSettlement = DispatchSpawnedResult | Error
+
+/**
  * 第二层处置代理的输入（任务简报行/reason 全文/结算载荷——reason 全文只进钩子与落盘）。
  * 每循环身份载体（装配接线收口）：钩子为装配单例，循环身份
  * （主会话/parent/信号）只在 start 时点存在——经输入面逐调用绑定，装配期烘焙无效。
@@ -225,8 +235,8 @@ export interface LoopTriageInput {
   readonly task: TaskSnapshot
   /** blocked 原因全文 */
   readonly reason: string
-  /** 结算载荷（落盘 settlement.json 同源） */
-  readonly settlement: unknown
+  /** 结算载荷（落盘 settlement.json 同源——结算径 = DispatchSpawnedResult；claim fail-loud 径 = 错误对象） */
+  readonly settlement: LoopTriageSettlement
   /** 重试回灌——上次处置失败的输出/错误摘要（首次处置缺席） */
   readonly lastFailure?: string
   /** fix 链深余量（driver 沿 sourceTask 链现算；缺席 = 链数据不可得） */
@@ -847,7 +857,7 @@ function notifyLoopAbnormalEnd(
     projectId: loop.record.projectId,
   }
   try {
-    void Promise.resolve(cb(info)).catch((cause: unknown) => {
+    void Promise.resolve(cb(info)).catch((cause) => {
       emitLoopDiag(
         loop,
         'warn',
@@ -1136,17 +1146,17 @@ export const TRIAGE_FIX_CHAIN_DEPTH_LIMIT = FIX_CHAIN_DEPTH_LIMIT
 
 /** 处置失败摘要（回灌/历史行用）：TriageDecisionInvalidError 携 rawSummary（模型原始输出摘要），
  *  其余取 error message——结构化识别不 import triage 面（依赖方向：triage → loop 单向） */
-export function triageFailureSummary(cause: unknown): string {
-  const raw = (cause as { rawSummary?: unknown } | null)?.rawSummary
-  if (typeof raw === 'string' && raw.length > 0) return raw
-  return cause instanceof Error ? cause.message : String(cause)
+export function triageFailureSummary(cause: Error | string): string {
+  if (cause instanceof Error && 'rawSummary' in cause) {
+    const raw = cause.rawSummary
+    if (typeof raw === 'string' && raw.length > 0) return raw
+  }
+  return cause instanceof Error ? cause.message : cause
 }
 
 /** 模型输出无效判别（分流键——结构性识别 TriageDecisionInvalidError，不 import triage 面） */
-export function isTriageInvalidOutput(cause: unknown): boolean {
-  return (
-    (cause as { name?: unknown } | null)?.name === 'TriageDecisionInvalidError'
-  )
+export function isTriageInvalidOutput(cause: Error | string): boolean {
+  return cause instanceof Error && cause.name === 'TriageDecisionInvalidError'
 }
 
 /**
@@ -1680,336 +1690,657 @@ function sleepOrAbort(signal: AbortSignal, ms: number): Promise<boolean> {
   })
 }
 
+/** 异常停链通报（用户停止径——§6④：stop_task_loop 与 /stop-dag-tasks 同径；fire-and-forget
+ *  fail-soft：同步异常与回调拒绝只 warn 留痕，零循环正确性依赖） */
+function notifyStopChainByUser(
+  deps: LoopDriverDeps,
+  record: LoopRecord,
+  diagLoop: ActiveLoop | undefined,
+): void {
+  const cb = deps.onLoopAbnormalEnd
+  if (cb === undefined) return
+  try {
+    void Promise.resolve(
+      cb({
+        slug: record.source.slug,
+        reason: 'loop-stopped-by-user',
+        ownerSessionId: record.ownerSessionId,
+        projectId: record.projectId,
+      }),
+    ).catch((cause) => {
+      if (diagLoop !== undefined)
+        emitLoopDiag(
+          diagLoop,
+          'warn',
+          'loop-stop-chain',
+          `异常停链回调拒绝（fail-soft，reason=loop-stopped-by-user）: ${cause instanceof Error ? cause.message : String(cause)}`,
+        )
+    })
+  } catch (cause) {
+    if (diagLoop !== undefined)
+      emitLoopDiag(
+        diagLoop,
+        'warn',
+        'loop-stop-chain',
+        `异常停链回调异常（fail-soft，reason=loop-stopped-by-user）: ${cause instanceof Error ? cause.message : String(cause)}`,
+      )
+  }
+}
+
+/**
+ * 统一结束处理（stop/stopLoop 双入口同径单源）：在途取消 + 孤儿真化 + 收口叙述 + 终态注销。
+ * deps 显式传参（createLoopDriver 闭包提取——装配单例三件套逐参透传）。
+ */
+async function terminateLoopRecord(
+  deps: LoopDriverDeps,
+  registry: LoopAwaitingRegistry,
+  live: Map<LoopInstanceId, ActiveLoop>,
+  record: LoopRecord,
+): Promise<boolean> {
+  const loop = live.get(record.id)
+  // 先摘牌再 abort——停止竞态收口：runRound 各 await 恢复点见 inFlight 已清即让渡接管权
+  const captured: LoopInFlight | undefined = record.inFlight
+  record.inFlight = undefined
+  loop?.controller.abort('loop stopped by command')
+  if (captured !== undefined) {
+    // 停止扫描终态过滤：terminal 任务零转移——completed 不被扫成 interrupted
+    const transitioned = await interruptedize(
+      loop,
+      captured.taskId,
+      captured.taskRef,
+    )
+    // 进度事件（状态迁移点：停止真化 in-flight → interrupted）
+    if (loop !== undefined && transitioned)
+      emitProgress(loop, {
+        verb: 'stop',
+        status: 'interrupted',
+        scenario: 'loop/stopped',
+        taskKey: captured.taskKey,
+        taskTitle: captured.title,
+      })
+  }
+  // loop-state（S7 用户停止——先落事件后发结束消息；活循环实例缺席 = fail-soft 跳过）
+  if (loop !== undefined)
+    emitLoopState(loop, {
+      verb: 'stop',
+      scenario: FORGE_PROGRESS_SCENARIO.loopStopped,
+      status: 'interrupted',
+    })
+  // 任务源 settled → settlement 收口（骨架消息——source {kind:"dispatch-loop-settled"} 持久
+  // user message 三径投递）；评审、复盘与知识沉淀指示不进消息——收尾编排（评审 → 复盘 →
+  // 沉淀 → 收口）在 S4 注入状态段。
+  const stats = await statsFailSoft(loop)
+  // 停止收口 = settlement 形态（结算单点 send(nextStep, true) 唤醒；与 in-flight
+  // 真化的 forge/progress stopped 事件双面落会话日志）
+  await deps.narrator.settle(
+    record.ownerSessionId,
+    renderNarrative('stopped-by-command', {
+      sourceSlug: record.source.slug,
+      completed: stats.byStatus.completed,
+      inFlightTaskKey: captured?.taskKey ?? '无',
+      taskSummaries: taskSummaryLines(loop),
+    }),
+  )
+  registry.remove(record.id) // 终态即登记表删除（新实例 = guard 计数复位）
+  clearExclusiveLoopSource(record.source, record.id) // 独占注销（归属校验——幂等）
+  live.delete(record.id)
+  notifyStopChainByUser(deps, record, loop)
+  return captured !== undefined
+}
+
+/** driver.pause 输入（LoopDriver 方法入参投影——提取面显式参数化） */
+type LoopPauseInput = Parameters<LoopDriver['pause']>[0]
+
+/** start 门控产物（rejected = typed 拒绝；open = 放行 + 同源活循环现读——sourceFreeAtStart 判据） */
+type StartGate =
+  | { readonly gate: 'rejected'; readonly result: LoopStartResult }
+  | { readonly gate: 'open'; readonly active: LoopRecord | undefined }
+
+/**
+ * start 门控（会话级单活 + 同源独占）：① 会话级单活（用户裁决 2026-10-17：一个会话同一
+ * 时间段只允许一个任务循环，循环间串行——exclusivity 身份缝合单点，指令与工具双入口同源
+ * 兑现）；② 同源独占（2026-10-12 多会话并行裁决：同一容器进程内至多一个活循环，他源他会话
+ * 并行不受限；同源再 start → loop-active 拒绝）。
+ */
+function startRejectionOf(
+  registry: LoopAwaitingRegistry,
+  input: LoopStartInput,
+): StartGate {
+  const ownerRejection = ownerSingleActiveRejection(
+    (id) => registry.byOwner(id),
+    input.ownerSessionId,
+  )
+  if (ownerRejection !== undefined) {
+    return {
+      gate: 'rejected',
+      result: {
+        ok: false,
+        code: 'owner-active',
+        activeSource: { slug: ownerRejection.data.slug },
+        activeOwnerSessionId: ownerRejection.data.ownerSessionId,
+        suspended: ownerRejection.data.suspended,
+        message: ownerRejection.message,
+        guidance: ownerRejection.data.guidance,
+      },
+    }
+  }
+  const active = registry.bySlug(input.source.slug)
+  if (active !== undefined) {
+    return {
+      gate: 'rejected',
+      result: {
+        ok: false,
+        code: 'loop-active',
+        activeSource: active.source,
+        activeOwnerSessionId: active.ownerSessionId,
+        suspended: active.suspended !== undefined,
+        message: `start rejected: container ${active.source.slug} already has an active dispatch loop (owner session ${active.ownerSessionId})`,
+        guidance: [],
+      },
+    }
+  }
+  return { gate: 'open', active }
+}
+
+/** 循环登记行（启动时点——worktree/docsRoot/运行时目录直记随在场键写入） */
+function buildLoopRecord(
+  deps: LoopDriverDeps,
+  input: LoopStartInput,
+  projectId: string,
+  id: LoopInstanceId,
+  source: LoopSourceRef,
+): LoopRecord {
+  return {
+    id,
+    source,
+    ownerSessionId: input.ownerSessionId,
+    projectId,
+    ...(input.worktree !== undefined ? { worktree: input.worktree } : {}),
+    ...(input.docsRoot !== undefined ? { docsRoot: input.docsRoot } : {}),
+    // 运行时目录直记（end-of-loop-instruction 7.1——{containerDirOf}/{slug} 与
+    // task_loop.runtime_dir 同径；S4 渲染真实路径的登记单源。缝缺席 = 不写，渲染回落）。
+    ...(deps.containerDirOf !== undefined
+      ? { runtimeDir: join(deps.containerDirOf(projectId), source.slug) }
+      : {}),
+    takeoverSessions: new Set<string>(), // 接管集（登记绑定——remove 随之蒸发）
+  }
+}
+
+/** dispatch-core 三段阶段面共享 deps 投影（逐缝透传——缺席键省略，机制惰性行为零变化） */
+function buildLoopCore(deps: LoopDriverDeps): DispatchCoreDeps {
+  return {
+    tasks: deps.tasks,
+    spawn: deps.spawn,
+    ...(deps.commitLanding !== undefined
+      ? { commitLanding: deps.commitLanding }
+      : {}),
+    ...(deps.events !== undefined ? { events: deps.events } : {}),
+    ...(deps.settings !== undefined ? { settings: deps.settings } : {}),
+    ...(deps.resolveModelReasoning !== undefined
+      ? { resolveModelReasoning: deps.resolveModelReasoning }
+      : {}),
+    ...(deps.resolveWorkerProfile !== undefined
+      ? { resolveWorkerProfile: deps.resolveWorkerProfile }
+      : {}),
+    ...(deps.bugsPresent !== undefined
+      ? { bugsPresent: deps.bugsPresent }
+      : {}),
+    // 机械③/④（bug 548ea94b 装配断链修复）：checkpoints/HEAD 解析器随 loop.core 透传
+    // 结算核——settleClaimed → settleWorkerRun → recordWaveCheckpoint 的 review-wave-N
+    // 落行依赖此二依赖（缺席 = 机制惰性不判，行为零变化）
+    ...(deps.checkpoints !== undefined
+      ? { checkpoints: deps.checkpoints }
+      : {}),
+    ...(deps.resolveHeadCommit !== undefined
+      ? { resolveHeadCommit: deps.resolveHeadCommit }
+      : {}),
+    // 诊断缝透传结算核（review-wave/e2e 欠账 fail-soft 告警走 diag 面；缺席 = console 兜底）
+    ...(deps.diag !== undefined ? { diag: deps.diag } : {}),
+    // T3 同缝拦截守卫两依赖透传（claim 面软拒绝 + 卷宗报告解除判据；缺席 = 守卫降级放行）
+    ...(deps.findRecurrenceCandidates !== undefined
+      ? { findRecurrenceCandidates: deps.findRecurrenceCandidates }
+      : {}),
+    ...(deps.modelingReportPresent !== undefined
+      ? { modelingReportPresent: deps.modelingReportPresent }
+      : {}),
+    // 结算旁挂回收缝透传结算核（fail-soft 后置钩子）
+    ...(deps.reportRecovery !== undefined
+      ? { reportRecovery: deps.reportRecovery }
+      : {}),
+    // 结算行读缝透传结算核（v1 列面适配——settle submit 载荷源 + 机械③ HEAD 回落锚）
+    ...(deps.settlements !== undefined
+      ? { settlements: deps.settlements }
+      : {}),
+    // 全局工具注册名读取面透传（bug 92d642c2 根因层——worker toolFilter 求交基准优先全局视图）
+    ...(deps.globalToolNames !== undefined
+      ? { globalToolNames: deps.globalToolNames }
+      : {}),
+  }
+}
+
+/** 活循环运行时状态（登记行 + 控制器 + 共享 deps/scope 投影 + 计数器初始化；record 单例
+ *  ——登记表与 loop.record 同一对象，身份面由调用方建行传入） */
+function buildActiveLoop(
+  deps: LoopDriverDeps,
+  registry: LoopAwaitingRegistry,
+  live: Map<LoopInstanceId, ActiveLoop>,
+  input: LoopStartInput,
+  projectId: string,
+  id: LoopInstanceId,
+  source: LoopSourceRef,
+  controller: AbortController,
+  record: LoopRecord,
+): ActiveLoop {
+  return {
+    deps,
+    record,
+    registry,
+    live,
+    controller,
+    pause: new AbortController(), // 单任务暂停独立 kill 信号
+    source,
+    core: buildLoopCore(deps),
+    exec: {
+      attribution: {},
+      parent: input.parent,
+      signal: controller.signal, // spawn 信号 = 循环控制器——stop 取消 in-flight 的机械通道
+      verb: 'run-dag-tasks',
+    },
+    scope: {
+      sessionId: input.ownerSessionId,
+      projectId,
+      guardKey: id,
+      source,
+    },
+    delays: {
+      backoffBaseMs: deps.delays?.backoffBaseMs ?? LOOP_BACKOFF_BASE_MS,
+      patiencePauseMs: deps.delays?.patiencePauseMs ?? LOOP_PATIENCE_PAUSE_MS,
+      quiescenceWindowMs:
+        deps.delays?.quiescenceWindowMs ?? LOOP_QUIESCENCE_WINDOW_MS,
+      quiescencePollMs:
+        deps.delays?.quiescencePollMs ?? LOOP_QUIESCENCE_POLL_MS,
+    },
+    maxRounds: deps.limits?.maxRounds ?? LOOP_MAX_ROUNDS,
+    rounds: 0, // 轮数总量计数（生命周期总量——resume 续用不清零）
+    e2eAttributed: new Set<string>(),
+    spawnFailures: 0,
+    workerAborts: 0,
+    waitRounds: 0,
+    gateWaitRounds: 0,
+    dispositions: new Map<string, DispositionBook>(),
+    taskSpans: new Map<string, { title: string; startedAt: number }>(),
+    expertByTaskKey: new Map<string, string>(),
+    taskSummaries: [],
+    wakeupKeys: new Set<string>(),
+  }
+}
+
+/**
+ * 启动对账（bug 6d98a275）：装配期对账只在进程重启后跑一次——claim↔spawn
+ * 窗口死亡 / spawn 未成幂等重入径遗留的 loop-sourced in_progress 此后无人回收（恢复
+ * 扫描只认 interrupted）。同源独占 + 本实例尚未领取 ⇒ 登记时点本源 in_progress
+ * loop-sourced 任务恒为孤儿（registryEmpty = sourceFreeAtStart 现读——对本源结构恒
+ * 真）；scoped 真化 interrupted 后交 runRound adopt 径重派。每枚回收任务追加 stop
+ * 进度事件进 owner 会话（面板/进度卡同源投影渲染）。fail-soft：对账故障不阻启动
+ * （warn 留痕，孤儿留原态下次启动重试）。
+ */
+async function reconcileStartupOrphans(
+  loop: ActiveLoop,
+  sourceFreeAtStart: boolean,
+): Promise<void> {
+  try {
+    const orphans = await loop.deps.tasks.reconcileInterrupted({
+      projectKey: loop.scope.projectId,
+      registryEmpty: sourceFreeAtStart,
+      source: loop.source,
+    })
+    for (const ref of orphans.reconciled) {
+      emitProgress(loop, {
+        verb: 'stop',
+        status: 'interrupted',
+        scenario: FORGE_PROGRESS_SCENARIO.loopOrphanReconciled,
+        taskKey: `${ref.slug}/${ref.localId}`,
+        note: '检测到任务中断：宿主重启遗留执行态孤儿——已回收待重派',
+      })
+    }
+  } catch (cause) {
+    emitLoopDiag(
+      loop,
+      'warn',
+      'loop-start-reconcile',
+      `forge loop start orphan reconcile failed (${loop.source.slug}): ${cause instanceof Error ? cause.message : String(cause)}`,
+    )
+  }
+}
+
+/** e2e 红灯基线门后台化（改进7/bug 006d8bfe）：基线跑批移入循环 fiber——start 立即返回
+ *  启动回执（工具调用面零阻塞——长跑/挂死套件曾把 start 卡满全量窗）。runRound 首领任务前
+ *  await ensureE2eBaseline（in-flight 去重 + 实例缓存同源——挂起/claim 漂移重算语义不变），
+ *  简报红灯行语义不破；归因卡随基线结果在 fiber 内生成。 */
+function startBaselineFiber(loop: ActiveLoop): void {
+  const { source } = loop
+  loop.baselineChain = ensureE2eBaseline(loop)
+    .then(async (baseline) => {
+      if (baseline !== undefined)
+        await issueAttributionCards(loop, baseline.redCases)
+    })
+    .catch((cause) => {
+      // 归因卡/标记故障不静默（AGENTS §7）：fiber 径 warn 留痕，循环照常入场
+      emitLoopDiag(
+        loop,
+        'warn',
+        'loop-e2e-baseline',
+        `forge loop e2e baseline attribution chain failed (${source.slug}): ${cause instanceof Error ? cause.message : String(cause)}`,
+      )
+    })
+}
+
+/** start 实装（createLoopDriver.start 委托——门控 → 建实例 → 注册独占 → 启动对账/恢复/
+ *  叙述 → 基线 fiber → 循环 fiber） */
+async function startLoopInstance(
+  deps: LoopDriverDeps,
+  registry: LoopAwaitingRegistry,
+  live: Map<LoopInstanceId, ActiveLoop>,
+  input: LoopStartInput,
+): Promise<LoopStartResult> {
+  // projectId 解析（会话工作区覆盖 > 装配缺省；双缺席 fail-loud——不落不可归属的循环）
+  const projectId = input.projectId ?? deps.projectId
+  if (projectId === undefined)
+    throw new Error(
+      '派发循环启动缺少 projectId（input.projectId 与 deps.projectId 双缺席）',
+    )
+  const gate = startRejectionOf(registry, input)
+  if (gate.gate === 'rejected') return gate.result
+  // LoopInstanceId：crypto.randomUUID()——登记表键 + guard 粘性载体
+  // L2 防御性现读（bug 6d98a275 验证）：同源独占判据复用门控 bySlug 判读——若独占
+  // 拒绝被移除/漂移，对账仍以登记表现值短路（不误真化他循环在飞任务）；可达路径恒 true
+  const sourceFreeAtStart = gate.active === undefined
+  const id = crypto.randomUUID()
+  const source: LoopSourceRef = input.source
+  const controller = new AbortController()
+  const record = buildLoopRecord(deps, input, projectId, id, source)
+  // 事件日志容器目录直记（bug a93c1277——{slug}/dispatch.jsonl 归属记忆）：循环径不经
+  // tool 执行点，prepare 的 cwd 缝不可达——启动时点以 containerDirOf 解析直记；
+  // 缝缺席 = 零直记零行为变化。
+  if (deps.events !== undefined && deps.containerDirOf !== undefined) {
+    deps.events.remember(input.ownerSessionId, deps.containerDirOf(projectId))
+  }
+  const loop = buildActiveLoop(
+    deps,
+    registry,
+    live,
+    input,
+    projectId,
+    id,
+    source,
+    controller,
+    record,
+  )
+  registry.removeAwaitingHandling(input.source.slug) // 重开：先清除该容器的等待处理登记，再注册新循环
+  registry.register(record) // 登记表注册（活循环 → 任务源/主会话/in-flight/worker 子会话）
+  registry.engage(record.ownerSessionId) // 会话触达标记（forge:task-loop 段会话级门）
+  // 循环独占守卫：登记即独占（活循环容器拒绝外部 dispatchTask——显式 slug 与盲选
+  // 两径由 claim 面消费独占表；终态/停止注销见 runLoop finally 与 stop 面）
+  setExclusiveLoopSource(source, id)
+  live.set(id, loop)
+  try {
+    await reconcileStartupOrphans(loop, sourceFreeAtStart)
+    // 循环启动批量恢复（Spec「登记的生命周期」）：循环来源的已挂起任务恢复为待处理
+    // （判据在 restorePausedCards——suspended ∧ 最新 claim loop_sourced=1；手工挂起不
+    // 恢复，已中断任务不在恢复范围）。fail-soft：恢复面故障零阻塞启动。
+    await restorePausedCards(loop)
+    await announceStartup(loop) // 启动模板叙述（①从头/②接续未完成/③接续在飞）
+  } catch (cause) {
+    clearExclusiveLoopSource(source, id)
+    live.delete(id)
+    registry.remove(id)
+    throw cause
+  }
+  if (loop.controller.signal.aborted) {
+    // 启动与停止竞态（announce 期间被叫停）——循环不启动，登记即注销
+    clearExclusiveLoopSource(source, id)
+    live.delete(id)
+    registry.remove(id)
+    return { ok: true, loopId: id }
+  }
+  emitLoopDiag(loop, 'info', 'loop-start', `容器 ${source.slug} 派发循环启动`) // 启动里程碑
+  startBaselineFiber(loop)
+  void runLoop(loop) // 循环自身 async 挂起（零线程占用——await handle.result 即事件循环挂起）
+  return { ok: true, loopId: id }
+}
+
+/** stopLoop 作用域裁决（2026-10-17）：运行中仅 owner 可停；挂起态任意会话可停（其它会话接管支撑） */
+function stopLoopPermissionOf(
+  record: LoopRecord,
+  requesterSessionId: string,
+): LoopStopLoopResult | undefined {
+  const suspended = record.suspended !== undefined
+  if (!suspended && record.ownerSessionId !== requesterSessionId) {
+    return {
+      ok: false,
+      code: 'forbidden',
+      suspended,
+      ownerSessionId: record.ownerSessionId,
+    }
+  }
+  return undefined
+}
+
+/**
+ * 单任务暂停实装（driver.pause 委托）：typed 守卫（归属/空因/无 in-flight/指名不匹配——
+ * 归属守卫与 stopLoop 同权限面）→ 摘牌挂起投影 → abort → 任务真化 → 事件与唤醒卡。
+ */
+async function pauseLoopInstance(
+  deps: LoopDriverDeps,
+  live: Map<LoopInstanceId, ActiveLoop>,
+  input: LoopPauseInput,
+): Promise<LoopPauseResult> {
+  const loop = live.get(input.loopId)
+  if (loop === undefined) {
+    return {
+      ok: false,
+      code: 'no-active-loop',
+      suspended: false,
+      ownerSessionId: '',
+    }
+  }
+  const record = loop.record
+  const suspended = record.suspended !== undefined
+  if (!suspended && record.ownerSessionId !== input.requesterSessionId) {
+    return {
+      ok: false,
+      code: 'forbidden',
+      suspended,
+      ownerSessionId: record.ownerSessionId,
+    }
+  }
+  const reason = input.reason.trim()
+  if (reason === '') {
+    return {
+      ok: false,
+      code: 'reason-required',
+      suspended,
+      ownerSessionId: record.ownerSessionId,
+    }
+  }
+  const captured = record.inFlight
+  if (captured === undefined) {
+    return {
+      ok: false,
+      code: 'no-in-progress-task',
+      suspended,
+      ownerSessionId: record.ownerSessionId,
+    }
+  }
+  // 在飞身份核对（transition_task 指名径——task-tools-transition Goal #2）：pause 以
+  // loopId 定位，挂的是 record.inFlight 当前那张卡；指名任务与在飞位不等 = target-mismatch
+  // 拒绝（不挂另一张任务；孤儿任务由重新 dispatch 的启动对账回收为 interrupted）。
+  if (input.taskId !== undefined && input.taskId !== captured.taskId) {
+    return {
+      ok: false,
+      code: 'target-mismatch',
+      suspended,
+      ownerSessionId: record.ownerSessionId,
+    }
+  }
+  const toStatus = input.toStatus ?? 'suspended'
+  await pauseTransitionAndNotify(deps, loop, input, captured, reason, toStatus)
+  return {
+    ok: true,
+    paused: true,
+    taskKey: captured.taskKey,
+    taskStatus: toStatus,
+  }
+}
+
+/** 暂停效果落地（竞态收口序——先摘 inFlight 再 abort；任务真化目标态 + 事件 + 唤醒卡） */
+async function pauseTransitionAndNotify(
+  deps: LoopDriverDeps,
+  loop: ActiveLoop,
+  input: LoopPauseInput,
+  captured: LoopInFlight,
+  reason: string,
+  toStatus: 'suspended' | 'interrupted',
+): Promise<void> {
+  const record = loop.record
+  // 竞态收口序（stop 面 terminateRecord 同款实证序）：先摘 inFlight 再 abort——runRound
+  // 各 await 恢复点见 kill 信号 aborted 即按 unwindOutcome 让渡（pause 径返回 suspend
+  // 保留登记，不触终局注销）。挂起投影先行（写点①同源：suspendForVerdict「挂起即投影」
+  // ——unwind 判定据此分流，与 abort 效果落地时序解耦）。
+  record.inFlight = undefined
+  record.suspended = {
+    escalation: {
+      kind: 'task-paused',
+      ownerSessionId: record.ownerSessionId,
+      source: record.source,
+      taskKey: captured.taskKey,
+      reason,
+    },
+    since: Date.now(),
+  }
+  loop.pause.abort(`task paused by command: ${reason}`) // worker 硬中断（kill 信号合成——结算按 killed 分类零 bump）
+  // 任务真化目标态（中断信号之后才写——时序契约：abort 先行、状态写随后；转移服务事务
+  // 闭包——reason 必带落执行时间线）。suspended 径 = human 面闭包；interrupted 径 =
+  // interruptedize 同缝（终止路径同款终态过滤），两径均带调用方 reason 与 actor 归因。
+  // fail-soft：转移故障只告警（挂起投影已落，re-entry 恢复序会按容器实际状态收口）。
+  try {
+    if (toStatus === 'interrupted') {
+      await interruptedize(loop, captured.taskId, captured.taskRef, {
+        reason,
+        ...(input.actor !== undefined ? { actor: input.actor } : {}),
+      })
+    } else {
+      // 动作标识 driver.pause——agent 面边表 in_progress → suspended 的写入点（domain/tasks/state-machine.ts 登记锚）
+      await loop.deps.tasks.transitionTask({
+        projectKey: record.projectId,
+        taskId: captured.taskId,
+        toStatus: 'suspended',
+        reason,
+        actor: input.actor ?? 'core',
+      })
+    }
+  } catch (cause) {
+    emitLoopDiag(
+      loop,
+      'warn',
+      'loop-pause',
+      `forge loop pause transition failed (${captured.taskId}): ${cause instanceof Error ? cause.message : String(cause)}`,
+    )
+  }
+  // 进度事件（状态迁移点：暂停真化 in-flight → suspended）
+  emitProgress(loop, {
+    verb: 'suspend',
+    status: 'blocked',
+    taskKey: captured.taskKey,
+    taskTitle: captured.title,
+    note: reason,
+  })
+  // loop-state（S2b 暂停在飞任务——先落事件后发唤醒消息）
+  emitLoopState(loop, {
+    verb: 'suspend',
+    scenario: FORGE_PROGRESS_SCENARIO.suspendTaskPaused,
+    status: 'blocked',
+  })
+  await pauseWakeupCard(deps, loop, captured, reason)
+}
+
+/** 暂停唤醒卡（bug 5a245dd1——pause 径同键判重接入 wakeupKeys，与 suspendWithWakeup 径
+ *  同一机械：键形态 minor/taskKey/reason 成因三元组；键入 loop.wakeupKeys 实例域） */
+async function pauseWakeupCard(
+  deps: LoopDriverDeps,
+  loop: ActiveLoop,
+  captured: LoopInFlight,
+  reason: string,
+): Promise<void> {
+  const record = loop.record
+  const wakeupKey = `task-paused:${captured.taskKey}:${reason}`
+  if (loop.wakeupKeys.has(wakeupKey)) return
+  loop.wakeupKeys.add(wakeupKey)
+  try {
+    // S2b 挂起卡（独立暂停消息退役——消息与 S2 同形、徽标「挂起」；指引在系统提示词注入）
+    await deps.narrator.followup(
+      record.ownerSessionId,
+      renderNarrative('task-paused', {
+        sourceSlug: record.source.slug,
+        taskLabel: `${captured.taskKey} ${captured.title}`,
+        reasonSummary: summarizeReason(reason),
+      }),
+      {
+        task: captured.taskKey,
+        state: FORGE_PROGRESS_SCENARIO.suspendTaskPaused,
+      },
+      undefined,
+      // 指引块（task-loop-status-off-system-prompt 2.5——发送时点登记与相位直传）
+      { record, phase: 'suspended' },
+    )
+  } catch {
+    // 叙述故障 fail-soft（挂起事实已落登记与任务时间线）
+  }
+}
+
+/** resume 实装（处置回流——清挂起回落 active + pause 信号换新 + 批量恢复后从留存点续跑） */
+function resumeLoopInstance(
+  live: Map<LoopInstanceId, ActiveLoop>,
+  input: { readonly loopId: LoopInstanceId },
+): LoopResumeResult {
+  const loop = live.get(input.loopId)
+  if (loop === undefined) return { ok: false, code: 'no-active-loop' }
+  if (loop.record.suspended === undefined)
+    return { ok: false, code: 'not-suspended' }
+  // terminateRecord 异步窗口拒绝（竞态收口）：控制器已 abort = 循环在途终态注销——
+  // 此时清挂起续跑会与终局清理双写竞态且响应误导（ok:true 实际未续跑）
+  if (loop.controller.signal.aborted) return { ok: false, code: 'aborted' }
+  loop.record.suspended = undefined // 写点②：处置回流——清挂起回落 active
+  loop.pause = new AbortController() // pause 信号换新（上轮单任务暂停不再影响续跑轮）
+  // loop-state（挂起后续跑——现状续跑不发任何事件，此为新增；重启不据此重建）
+  emitLoopState(loop, {
+    verb: 'startup',
+    scenario: FORGE_PROGRESS_SCENARIO.startupResumeInflight,
+    status: 'running',
+  })
+  // resume 序批量恢复（唯一装配位——runRound 前）：容器内 suspended
+  // paused 卡以 'core' actor 批量恢复 pending（AGENT 矩阵新边 suspended→pending），随后
+  // 正常 claim。fail-soft：恢复面故障零阻塞续跑（卡留 suspended——claim 不领取，下轮
+  // re-entry 可再恢复）。
+  void restorePausedCards(loop).then(
+    () => {
+      void runLoop(loop) // 从留存点续跑（ActiveLoop 运行时状态挂起期保留）
+    },
+    () => {},
+  )
+  return { ok: true, loopId: loop.record.id }
+}
+
 /** 建宿主派发循环驱动器（装配单例——指令层 start/stop 的唯一入口；driver-face seam 实装落位） */
 export function createLoopDriver(deps: LoopDriverDeps): LoopDriver {
   const registry = deps.registry ?? createLoopRegistry()
   const live = new Map<LoopInstanceId, ActiveLoop>()
 
-  /** 统一结束处理（stop/stopLoop 双入口同径单源）：在途取消 + 孤儿真化 + 收口叙述 + 终态注销 */
-  async function terminateRecord(record: LoopRecord): Promise<boolean> {
-    const loop = live.get(record.id)
-    // 先摘牌再 abort——停止竞态收口：runRound 各 await 恢复点见 inFlight 已清即让渡接管权
-    const captured: LoopInFlight | undefined = record.inFlight
-    record.inFlight = undefined
-    loop?.controller.abort('loop stopped by command')
-    if (captured !== undefined) {
-      // 停止扫描终态过滤：terminal 任务零转移——completed 不被扫成 interrupted
-      const transitioned = await interruptedize(
-        loop,
-        captured.taskId,
-        captured.taskRef,
-      )
-      // 进度事件（状态迁移点：停止真化 in-flight → interrupted）
-      if (loop !== undefined && transitioned)
-        emitProgress(loop, {
-          verb: 'stop',
-          status: 'interrupted',
-          scenario: 'loop/stopped',
-          taskKey: captured.taskKey,
-          taskTitle: captured.title,
-        })
-    }
-    // loop-state（S7 用户停止——先落事件后发结束消息；活循环实例缺席 = fail-soft 跳过）
-    if (loop !== undefined)
-      emitLoopState(loop, {
-        verb: 'stop',
-        scenario: FORGE_PROGRESS_SCENARIO.loopStopped,
-        status: 'interrupted',
-      })
-    // 任务源 settled → settlement 收口（骨架消息——source {kind:"dispatch-loop-settled"} 持久
-    // user message 三径投递）；评审、复盘与知识沉淀指示不进消息——收尾编排（评审 → 复盘 →
-    // 沉淀 → 收口）在 S4 注入状态段。
-    const stats = await statsFailSoft(loop)
-    // 停止收口 = settlement 形态（结算单点 send(nextStep, true) 唤醒；与 in-flight
-    // 真化的 forge/progress stopped 事件双面落会话日志）
-    await deps.narrator.settle(
-      record.ownerSessionId,
-      renderNarrative('stopped-by-command', {
-        sourceSlug: record.source.slug,
-        completed: stats.byStatus.completed,
-        inFlightTaskKey: captured?.taskKey ?? '无',
-        taskSummaries: taskSummaryLines(loop),
-      }),
-    )
-    registry.remove(record.id) // 终态即登记表删除（新实例 = guard 计数复位）
-    clearExclusiveLoopSource(record.source, record.id) // 独占注销（归属校验——幂等）
-    live.delete(record.id)
-    // 异常停链（§6④——用户停止：stop_task_loop 与 /stop-dag-tasks 同径；fire-and-forget fail-soft）
-    if (deps.onLoopAbnormalEnd !== undefined) {
-      const loopForDiag = loop
-      try {
-        void Promise.resolve(
-          deps.onLoopAbnormalEnd({
-            slug: record.source.slug,
-            reason: 'loop-stopped-by-user',
-            ownerSessionId: record.ownerSessionId,
-            projectId: record.projectId,
-          }),
-        ).catch((cause: unknown) => {
-          if (loopForDiag !== undefined)
-            emitLoopDiag(
-              loopForDiag,
-              'warn',
-              'loop-stop-chain',
-              `异常停链回调拒绝（fail-soft，reason=loop-stopped-by-user）: ${cause instanceof Error ? cause.message : String(cause)}`,
-            )
-        })
-      } catch (cause) {
-        if (loopForDiag !== undefined)
-          emitLoopDiag(
-            loopForDiag,
-            'warn',
-            'loop-stop-chain',
-            `异常停链回调异常（fail-soft，reason=loop-stopped-by-user）: ${cause instanceof Error ? cause.message : String(cause)}`,
-          )
-      }
-    }
-    return captured !== undefined
-  }
+  const terminateRecord = (record: LoopRecord): Promise<boolean> =>
+    terminateLoopRecord(deps, registry, live, record)
 
   return {
-    async start(input: LoopStartInput): Promise<LoopStartResult> {
-      // projectId 解析（会话工作区覆盖 > 装配缺省；双缺席 fail-loud——不落不可归属的循环）
-      const projectId = input.projectId ?? deps.projectId
-      if (projectId === undefined)
-        throw new Error(
-          '派发循环启动缺少 projectId（input.projectId 与 deps.projectId 双缺席）',
-        )
-      // 会话级单活门控（用户裁决 2026-10-17：一个会话同一时间段只允许一个任务循环，
-      // 循环间串行）：start 前查 byOwner(caller)——已有活循环（含挂起中）即拒绝并自解释指引
-      // （exclusivity 身份缝合单点；指令与工具双入口同源兑现）。
-      const ownerRejection = ownerSingleActiveRejection(
-        (id) => registry.byOwner(id),
-        input.ownerSessionId,
-      )
-      if (ownerRejection !== undefined) {
-        return {
-          ok: false,
-          code: 'owner-active',
-          activeSource: { slug: ownerRejection.data.slug },
-          activeOwnerSessionId: ownerRejection.data.ownerSessionId,
-          suspended: ownerRejection.data.suspended,
-          message: ownerRejection.message,
-          guidance: ownerRejection.data.guidance,
-        }
-      }
-      // 同源独占（2026-10-12 多会话并行裁决）：同一容器进程内至多
-      // 一个活循环（他源他会话并行不受限）；同源再 start → loop-active 拒绝
-      const active = registry.bySlug(input.source.slug)
-      if (active !== undefined) {
-        return {
-          ok: false,
-          code: 'loop-active',
-          activeSource: active.source,
-          activeOwnerSessionId: active.ownerSessionId,
-          suspended: active.suspended !== undefined,
-          message: `start rejected: container ${active.source.slug} already has an active dispatch loop (owner session ${active.ownerSessionId})`,
-          guidance: [],
-        }
-      }
-      // LoopInstanceId：crypto.randomUUID()——登记表键 + guard 粘性载体
-      // L2 防御性现读（bug 6d98a275 验证）：同源独占判据复用上方 bySlug 判读——若独占
-      // 拒绝被移除/漂移，对账仍以登记表现值短路（不误真化他循环在飞任务）；可达路径恒 true
-      const sourceFreeAtStart = active === undefined
-      const id = crypto.randomUUID()
-      const source: LoopSourceRef = input.source
-      const record: LoopRecord = {
-        id,
-        source,
-        ownerSessionId: input.ownerSessionId,
-        projectId,
-        ...(input.worktree !== undefined ? { worktree: input.worktree } : {}),
-        ...(input.docsRoot !== undefined ? { docsRoot: input.docsRoot } : {}),
-        // 运行时目录直记（end-of-loop-instruction 7.1——{containerDirOf}/{slug} 与
-        // task_loop.runtime_dir 同径；S4 渲染真实路径的登记单源。缝缺席 = 不写，渲染回落）。
-        ...(deps.containerDirOf !== undefined
-          ? { runtimeDir: join(deps.containerDirOf(projectId), source.slug) }
-          : {}),
-        takeoverSessions: new Set<string>(), // 接管集（登记绑定——remove 随之蒸发）
-      }
-      // 事件日志容器目录直记（bug a93c1277——{slug}/dispatch.jsonl 归属记忆）：循环径不经
-      // tool 执行点，prepare 的 cwd 缝不可达——启动时点以 containerDirOf 解析直记；
-      // 缝缺席 = 零直记零行为变化。
-      if (deps.events !== undefined && deps.containerDirOf !== undefined) {
-        deps.events.remember(
-          input.ownerSessionId,
-          deps.containerDirOf(projectId),
-        )
-      }
-      const controller = new AbortController()
-      const loop: ActiveLoop = {
-        deps,
-        record,
-        registry,
-        live,
-        controller,
-        pause: new AbortController(), // 单任务暂停独立 kill 信号
-        source,
-        core: {
-          tasks: deps.tasks,
-          spawn: deps.spawn,
-          ...(deps.commitLanding !== undefined
-            ? { commitLanding: deps.commitLanding }
-            : {}),
-          ...(deps.events !== undefined ? { events: deps.events } : {}),
-          ...(deps.settings !== undefined ? { settings: deps.settings } : {}),
-          ...(deps.resolveModelReasoning !== undefined
-            ? { resolveModelReasoning: deps.resolveModelReasoning }
-            : {}),
-          ...(deps.resolveWorkerProfile !== undefined
-            ? { resolveWorkerProfile: deps.resolveWorkerProfile }
-            : {}),
-          ...(deps.bugsPresent !== undefined
-            ? { bugsPresent: deps.bugsPresent }
-            : {}),
-          // 机械③/④（bug 548ea94b 装配断链修复）：checkpoints/HEAD 解析器随 loop.core 透传
-          // 结算核——settleClaimed → settleWorkerRun → recordWaveCheckpoint 的 review-wave-N
-          // 落行依赖此二依赖（缺席 = 机制惰性不判，行为零变化）
-          ...(deps.checkpoints !== undefined
-            ? { checkpoints: deps.checkpoints }
-            : {}),
-          ...(deps.resolveHeadCommit !== undefined
-            ? { resolveHeadCommit: deps.resolveHeadCommit }
-            : {}),
-          // 诊断缝透传结算核（review-wave/e2e 欠账 fail-soft 告警走 diag 面；缺席 = console 兜底）
-          ...(deps.diag !== undefined ? { diag: deps.diag } : {}),
-          // T3 同缝拦截守卫两依赖透传（claim 面软拒绝 + 卷宗报告解除判据；缺席 = 守卫降级放行）
-          ...(deps.findRecurrenceCandidates !== undefined
-            ? { findRecurrenceCandidates: deps.findRecurrenceCandidates }
-            : {}),
-          ...(deps.modelingReportPresent !== undefined
-            ? { modelingReportPresent: deps.modelingReportPresent }
-            : {}),
-          // 结算旁挂回收缝透传结算核（fail-soft 后置钩子）
-          ...(deps.reportRecovery !== undefined
-            ? { reportRecovery: deps.reportRecovery }
-            : {}),
-          // 结算行读缝透传结算核（v1 列面适配——settle submit 载荷源 + 机械③ HEAD 回落锚）
-          ...(deps.settlements !== undefined
-            ? { settlements: deps.settlements }
-            : {}),
-          // 全局工具注册名读取面透传（bug 92d642c2 根因层——worker toolFilter 求交基准优先全局视图）
-          ...(deps.globalToolNames !== undefined
-            ? { globalToolNames: deps.globalToolNames }
-            : {}),
-        },
-        exec: {
-          attribution: {},
-          parent: input.parent,
-          signal: controller.signal, // spawn 信号 = 循环控制器——stop 取消 in-flight 的机械通道
-          verb: 'run-dag-tasks',
-        },
-        scope: {
-          sessionId: input.ownerSessionId,
-          projectId,
-          guardKey: id,
-          source,
-        },
-        delays: {
-          backoffBaseMs: deps.delays?.backoffBaseMs ?? LOOP_BACKOFF_BASE_MS,
-          patiencePauseMs:
-            deps.delays?.patiencePauseMs ?? LOOP_PATIENCE_PAUSE_MS,
-          quiescenceWindowMs:
-            deps.delays?.quiescenceWindowMs ?? LOOP_QUIESCENCE_WINDOW_MS,
-          quiescencePollMs:
-            deps.delays?.quiescencePollMs ?? LOOP_QUIESCENCE_POLL_MS,
-        },
-        maxRounds: deps.limits?.maxRounds ?? LOOP_MAX_ROUNDS,
-        rounds: 0, // 轮数总量计数（生命周期总量——resume 续用不清零）
-        e2eAttributed: new Set<string>(),
-        spawnFailures: 0,
-        workerAborts: 0,
-        waitRounds: 0,
-        gateWaitRounds: 0,
-        dispositions: new Map<string, DispositionBook>(),
-        taskSpans: new Map<string, { title: string; startedAt: number }>(),
-        expertByTaskKey: new Map<string, string>(),
-        taskSummaries: [],
-        wakeupKeys: new Set<string>(),
-      }
-      registry.removeAwaitingHandling(input.source.slug) // 重开：先清除该容器的等待处理登记，再注册新循环
-      registry.register(record) // 登记表注册（活循环 → 任务源/主会话/in-flight/worker 子会话）
-      registry.engage(record.ownerSessionId) // 会话触达标记（forge:task-loop 段会话级门）
-      // 循环独占守卫：登记即独占（活循环容器拒绝外部 dispatchTask——显式 slug 与盲选
-      // 两径由 claim 面消费独占表；终态/停止注销见 runLoop finally 与 stop 面）
-      setExclusiveLoopSource(source, id)
-      live.set(id, loop)
-      try {
-        // 启动对账（bug 6d98a275）：装配期对账只在进程重启后跑一次——claim↔spawn
-        // 窗口死亡 / spawn 未成幂等重入径遗留的 loop-sourced in_progress 此后无人回收（恢复
-        // 扫描只认 interrupted）。同源独占 + 本实例尚未领取 ⇒ 登记时点本源 in_progress
-        // loop-sourced 任务恒为孤儿（registryEmpty = sourceFreeAtStart 现读——对本源结构恒
-        // 真）；scoped 真化 interrupted 后交 runRound adopt 径重派。每枚回收任务追加 stop
-        // 进度事件进 owner 会话（面板/进度卡同源投影渲染）。fail-soft：对账故障不阻启动
-        // （warn 留痕，孤儿留原态下次启动重试）。
-        try {
-          const orphans = await deps.tasks.reconcileInterrupted({
-            projectKey: projectId,
-            registryEmpty: sourceFreeAtStart,
-            source,
-          })
-          for (const ref of orphans.reconciled) {
-            emitProgress(loop, {
-              verb: 'stop',
-              status: 'interrupted',
-              scenario: FORGE_PROGRESS_SCENARIO.loopOrphanReconciled,
-              taskKey: `${ref.slug}/${ref.localId}`,
-              note: '检测到任务中断：宿主重启遗留执行态孤儿——已回收待重派',
-            })
-          }
-        } catch (cause) {
-          emitLoopDiag(
-            loop,
-            'warn',
-            'loop-start-reconcile',
-            `forge loop start orphan reconcile failed (${source.slug}): ${cause instanceof Error ? cause.message : String(cause)}`,
-          )
-        }
-        // 循环启动批量恢复（Spec「登记的生命周期」）：循环来源的已挂起任务恢复为待处理
-        // （判据在 restorePausedCards——suspended ∧ 最新 claim loop_sourced=1；手工挂起不
-        // 恢复，已中断任务不在恢复范围）。fail-soft：恢复面故障零阻塞启动。
-        await restorePausedCards(loop)
-        await announceStartup(loop) // 启动模板叙述（①从头/②接续未完成/③接续在飞）
-      } catch (cause) {
-        clearExclusiveLoopSource(source, id)
-        live.delete(id)
-        registry.remove(id)
-        throw cause
-      }
-      if (loop.controller.signal.aborted) {
-        // 启动与停止竞态（announce 期间被叫停）——循环不启动，登记即注销
-        clearExclusiveLoopSource(source, id)
-        live.delete(id)
-        registry.remove(id)
-        return { ok: true, loopId: id }
-      }
-      emitLoopDiag(
-        loop,
-        'info',
-        'loop-start',
-        `容器 ${source.slug} 派发循环启动`,
-      ) // 启动里程碑
-      // e2e 红灯基线门（改进7/bug 006d8bfe 后台化）：基线跑批移入循环 fiber——
-      // start 立即返回启动回执（工具调用面零阻塞——长跑/挂死套件曾把 start 卡满全量窗）。
-      // runRound 首领任务前 await ensureE2eBaseline（in-flight 去重 + 实例缓存同源——挂起/
-      // claim 漂移重算语义不变），简报红灯行语义不破；归因卡随基线结果在 fiber 内生成。
-      loop.baselineChain = ensureE2eBaseline(loop)
-        .then(async (baseline) => {
-          if (baseline !== undefined)
-            await issueAttributionCards(loop, baseline.redCases)
-        })
-        .catch((cause) => {
-          // 归因卡/标记故障不静默（AGENTS §7）：fiber 径 warn 留痕，循环照常入场
-          emitLoopDiag(
-            loop,
-            'warn',
-            'loop-e2e-baseline',
-            `forge loop e2e baseline attribution chain failed (${source.slug}): ${cause instanceof Error ? cause.message : String(cause)}`,
-          )
-        })
-      void runLoop(loop) // 循环自身 async 挂起（零线程占用——await handle.result 即事件循环挂起）
-      return { ok: true, loopId: id }
-    },
+    start: (input) => startLoopInstance(deps, registry, live, input),
 
     async stop(input: {
       readonly ownerSessionId: string
@@ -2027,8 +2358,7 @@ export function createLoopDriver(deps: LoopDriverDeps): LoopDriver {
       readonly loopId: LoopInstanceId
       readonly requesterSessionId: string
     }): Promise<LoopStopLoopResult> {
-      // 定向停止（stopTaskLoop——双入口同 registry 判活；统一结束处理与 stop() 同径单源）。
-      // 作用域裁决（2026-10-17）：运行中仅 owner 可停；挂起态任意会话可停（其它会话接管支撑）。
+      // 定向停止（stopTaskLoop——双入口同 registry 判活；统一结束处理与 stop() 同径单源）
       const record = registry.get(input.loopId)
       if (record === undefined) {
         return {
@@ -2038,169 +2368,13 @@ export function createLoopDriver(deps: LoopDriverDeps): LoopDriver {
           ownerSessionId: '',
         }
       }
-      const suspended = record.suspended !== undefined
-      if (!suspended && record.ownerSessionId !== input.requesterSessionId) {
-        return {
-          ok: false,
-          code: 'forbidden',
-          suspended,
-          ownerSessionId: record.ownerSessionId,
-        }
-      }
+      const forbidden = stopLoopPermissionOf(record, input.requesterSessionId)
+      if (forbidden !== undefined) return forbidden
       const hadInFlight = await terminateRecord(record)
       return { ok: true, stopped: true, hadInFlight }
     },
 
-    async pause(input: {
-      readonly loopId: LoopInstanceId
-      readonly requesterSessionId: string
-      readonly reason: string
-      readonly toStatus?: 'suspended' | 'interrupted'
-      readonly taskId?: string
-      readonly actor?: 'plugin-tool' | 'ui' | 'core'
-    }): Promise<LoopPauseResult> {
-      // 单任务暂停：归属守卫与 stopLoop 同权限面——运行中仅 owner
-      // 可 pause；挂起态任意会话可接管；无活循环/空 reason/无 in_progress 任务均 typed 拒绝。
-      const loop = live.get(input.loopId)
-      if (loop === undefined) {
-        return {
-          ok: false,
-          code: 'no-active-loop',
-          suspended: false,
-          ownerSessionId: '',
-        }
-      }
-      const record = loop.record
-      const suspended = record.suspended !== undefined
-      if (!suspended && record.ownerSessionId !== input.requesterSessionId) {
-        return {
-          ok: false,
-          code: 'forbidden',
-          suspended,
-          ownerSessionId: record.ownerSessionId,
-        }
-      }
-      const reason = input.reason.trim()
-      if (reason === '') {
-        return {
-          ok: false,
-          code: 'reason-required',
-          suspended,
-          ownerSessionId: record.ownerSessionId,
-        }
-      }
-      const captured = record.inFlight
-      if (captured === undefined) {
-        return {
-          ok: false,
-          code: 'no-in-progress-task',
-          suspended,
-          ownerSessionId: record.ownerSessionId,
-        }
-      }
-      // 在飞身份核对（transition_task 指名径——task-tools-transition Goal #2）：pause 以
-      // loopId 定位，挂的是 record.inFlight 当前那张卡；指名任务与在飞位不等 = target-mismatch
-      // 拒绝（不挂另一张任务；孤儿任务由重新 dispatch 的启动对账回收为 interrupted）。
-      if (input.taskId !== undefined && input.taskId !== captured.taskId) {
-        return {
-          ok: false,
-          code: 'target-mismatch',
-          suspended,
-          ownerSessionId: record.ownerSessionId,
-        }
-      }
-      const toStatus = input.toStatus ?? 'suspended'
-      // 竞态收口序（stop 面 terminateRecord 同款实证序）：先摘 inFlight 再 abort——runRound
-      // 各 await 恢复点见 kill 信号 aborted 即按 unwindOutcome 让渡（pause 径返回 suspend
-      // 保留登记，不触终局注销）。挂起投影先行（写点①同源：suspendForVerdict「挂起即投影」
-      // ——unwind 判定据此分流，与 abort 效果落地时序解耦）。
-      record.inFlight = undefined
-      record.suspended = {
-        escalation: {
-          kind: 'task-paused',
-          ownerSessionId: record.ownerSessionId,
-          source: record.source,
-          taskKey: captured.taskKey,
-          reason,
-        },
-        since: Date.now(),
-      }
-      loop.pause.abort(`task paused by command: ${reason}`) // worker 硬中断（kill 信号合成——结算按 killed 分类零 bump）
-      // 任务真化目标态（中断信号之后才写——时序契约：abort 先行、状态写随后；转移服务事务
-      // 闭包——reason 必带落执行时间线）。suspended 径 = human 面闭包；interrupted 径 =
-      // interruptedize 同缝（终止路径同款终态过滤），两径均带调用方 reason 与 actor 归因。
-      // fail-soft：转移故障只告警（挂起投影已落，re-entry 恢复序会按容器实际状态收口）。
-      try {
-        if (toStatus === 'interrupted') {
-          await interruptedize(loop, captured.taskId, captured.taskRef, {
-            reason,
-            ...(input.actor !== undefined ? { actor: input.actor } : {}),
-          })
-        } else {
-          // 动作标识 driver.pause——agent 面边表 in_progress → suspended 的写入点（domain/tasks/state-machine.ts 登记锚）
-          await loop.deps.tasks.transitionTask({
-            projectKey: record.projectId,
-            taskId: captured.taskId,
-            toStatus: 'suspended',
-            reason,
-            actor: input.actor ?? 'core',
-          })
-        }
-      } catch (cause) {
-        emitLoopDiag(
-          loop,
-          'warn',
-          'loop-pause',
-          `forge loop pause transition failed (${captured.taskId}): ${cause instanceof Error ? cause.message : String(cause)}`,
-        )
-      }
-      // 进度事件（状态迁移点：暂停真化 in-flight → suspended）
-      emitProgress(loop, {
-        verb: 'suspend',
-        status: 'blocked',
-        taskKey: captured.taskKey,
-        taskTitle: captured.title,
-        note: reason,
-      })
-      // loop-state（S2b 暂停在飞任务——先落事件后发唤醒消息）
-      emitLoopState(loop, {
-        verb: 'suspend',
-        scenario: FORGE_PROGRESS_SCENARIO.suspendTaskPaused,
-        status: 'blocked',
-      })
-      // 唤醒去重（bug 5a245dd1——pause 径同键判重接入 wakeupKeys，与 suspendWithWakeup 径同一
-      // 机械：键形态 minor/taskKey/reason 成因三元组；键入 loop.wakeupKeys 实例域，生命周期与 loop 实例一致）
-      const wakeupKey = `task-paused:${captured.taskKey}:${reason}`
-      if (!loop.wakeupKeys.has(wakeupKey)) {
-        loop.wakeupKeys.add(wakeupKey)
-        try {
-          // S2b 挂起卡（独立暂停消息退役——消息与 S2 同形、徽标「挂起」；指引在系统提示词注入）
-          await deps.narrator.followup(
-            record.ownerSessionId,
-            renderNarrative('task-paused', {
-              sourceSlug: record.source.slug,
-              taskLabel: `${captured.taskKey} ${captured.title}`,
-              reasonSummary: summarizeReason(reason),
-            }),
-            {
-              task: captured.taskKey,
-              state: FORGE_PROGRESS_SCENARIO.suspendTaskPaused,
-            },
-            undefined,
-            // 指引块（task-loop-status-off-system-prompt 2.5——发送时点登记与相位直传）
-            { record, phase: 'suspended' },
-          )
-        } catch {
-          // 叙述故障 fail-soft（挂起事实已落登记与任务时间线）
-        }
-      }
-      return {
-        ok: true,
-        paused: true,
-        taskKey: captured.taskKey,
-        taskStatus: toStatus,
-      }
-    },
+    pause: (input) => pauseLoopInstance(deps, live, input),
 
     activeOf(ownerSessionId: string): LoopRecord | undefined {
       return registry.byOwner(ownerSessionId)
@@ -2210,34 +2384,7 @@ export function createLoopDriver(deps: LoopDriverDeps): LoopDriver {
       return registry.all()
     },
 
-    resume(input: { readonly loopId: LoopInstanceId }): LoopResumeResult {
-      const loop = live.get(input.loopId)
-      if (loop === undefined) return { ok: false, code: 'no-active-loop' }
-      if (loop.record.suspended === undefined)
-        return { ok: false, code: 'not-suspended' }
-      // terminateRecord 异步窗口拒绝（竞态收口）：控制器已 abort = 循环在途终态注销——
-      // 此时清挂起续跑会与终局清理双写竞态且响应误导（ok:true 实际未续跑）
-      if (loop.controller.signal.aborted) return { ok: false, code: 'aborted' }
-      loop.record.suspended = undefined // 写点②：处置回流——清挂起回落 active
-      loop.pause = new AbortController() // pause 信号换新（上轮单任务暂停不再影响续跑轮）
-      // loop-state（挂起后续跑——现状续跑不发任何事件，此为新增；重启不据此重建）
-      emitLoopState(loop, {
-        verb: 'startup',
-        scenario: FORGE_PROGRESS_SCENARIO.startupResumeInflight,
-        status: 'running',
-      })
-      // resume 序批量恢复（唯一装配位——runRound 前）：容器内 suspended
-      // paused 卡以 'core' actor 批量恢复 pending（AGENT 矩阵新边 suspended→pending），随后
-      // 正常 claim。fail-soft：恢复面故障零阻塞续跑（卡留 suspended——claim 不领取，下轮
-      // re-entry 可再恢复）。
-      void restorePausedCards(loop).then(
-        () => {
-          void runLoop(loop) // 从留存点续跑（ActiveLoop 运行时状态挂起期保留）
-        },
-        () => {},
-      )
-      return { ok: true, loopId: loop.record.id }
-    },
+    resume: (input) => resumeLoopInstance(live, input),
 
     dispose(): void {
       // 循环生命周期此前长于 fiber/DB 句柄生命周期——fiber 卸载后下一轮 DB 访问
@@ -2550,11 +2697,9 @@ export async function testBaselineBriefOf(
  * （阶段二，句柄直持）→ ⑤ 结算（阶段三）→ ⑥ 结果通知 + 三层阶梯判定 → 续派/终局。
  */
 async function runRound(loop: ActiveLoop): Promise<RoundOutcome> {
-  const { deps, record, exec, scope, source } = loop
+  const { deps, record, scope, source } = loop
   const signal = killSignalOf(loop) // stop ∪ pause 合成——单任务暂停只中断在飞 worker，不杀循环
   if (signal.aborted) return unwindOutcome(loop)
-  const owner = record.ownerSessionId
-  const slug = record.source.slug
 
   // ① 逐个恢复：任务源内有 interrupted → 定向领最早中断的一个（adopt 定向恢复径与重入径
   //    豁免容器阶段门；盲选就绪选择受门约束）
@@ -2570,21 +2715,79 @@ async function runRound(loop: ActiveLoop): Promise<RoundOutcome> {
       ? { slug: first.slug, localId: first.localId }
       : undefined
 
-  // ② 领取（dispatch-core 阶段一）：主会话真实 id + loopSourced=true（claim 记录循环来源
-  //    标记——对账判据）+ guardKey = LoopInstanceId（spawn 防线粘性载体）
-  // 改进7：基线红灯清单按 HEAD 键控刷新后随 claim 简报递达（commit 落地漂移 → 重算，
-  // 简报不再烤死于循环启动时点；稳定 HEAD = 缓存复用，零额外套件执行）；
-  // 漂移重算的新增红灯同启动时点行为——补生成归因卡（已发不重发）。
+  // ② 领取（dispatch-core 阶段一——基线红灯随领、停止/pause 竞态收口、fail-loud 转处置阶梯）
+  const claimedStage = await claimStage(loop, adoptRef)
+  if (claimedStage.stage === 'outcome') return claimedStage.outcome
+  const { claim, baseline } = claimedStage
+  if (claim.kind === 'halted') return haltLoop(loop) // spawn 连败 ×3 粘住（guard 入口检查兑现）
+  if (claim.kind === 'no-task') return onNoTask(loop, claim.pool) // no-task 三态判词
+  if (claim.kind === 'escalation-required') {
+    return onRecurrenceEscalation(
+      loop,
+      claim.task,
+      claim.failure,
+      claim.chain,
+      claim.count,
+    ) // T3 同缝拦截 → escalation
+  }
+
+  // ③④⑤ spawn（阶段二）→ 结算（阶段三）→ 结果通知 + 三层阶梯判定
+  const ctx: ClaimedRoundCtx = {
+    task: claim.task,
+    taskKey: `${claim.task.slug}/${claim.task.localId}`,
+    owner: record.ownerSessionId,
+    slug: source.slug,
+  }
+  const spawnedStage = await spawnStage(loop, claim, ctx, adoptRef, signal)
+  if (spawnedStage.stage === 'outcome') return spawnedStage.outcome
+  return await settleStage(
+    loop,
+    claim,
+    spawnedStage.spawned,
+    ctx,
+    signal,
+    baseline,
+  )
+}
+
+/** 认领任务轮上下文（runRound 各阶段共享——任务身份 + 会话/容器键投影） */
+interface ClaimedRoundCtx {
+  readonly task: TaskSnapshot
+  readonly taskKey: string
+  readonly owner: string
+  readonly slug: string
+}
+
+/** 领取阶段产物（claimed = 已认领任务可派发；outcome = 竞态让渡 / fail-loud 处置径） */
+type ClaimStageResult =
+  | {
+      readonly stage: 'claimed'
+      readonly claim: Awaited<ReturnType<typeof claimForDispatch>>
+      readonly baseline: E2eBaselineCache | undefined
+    }
+  | { readonly stage: 'outcome'; readonly outcome: RoundOutcome }
+
+/**
+ * 领取阶段（dispatch-core 阶段一）：主会话真实 id + loopSourced=true（claim 记录循环来源
+ * 标记——对账判据）+ guardKey = LoopInstanceId（spawn 防线粘性载体）。
+ * 改进7：基线红灯清单按 HEAD 键控刷新后随 claim 简报递达（commit 落地漂移 → 重算，
+ * 简报不再烤死于循环启动时点；稳定 HEAD = 缓存复用，零额外套件执行）；
+ * 漂移重算的新增红灯同启动时点行为——补生成归因卡（已发不重发）。
+ */
+async function claimStage(
+  loop: ActiveLoop,
+  adoptRef: TaskRef | undefined,
+): Promise<ClaimStageResult> {
+  const { deps, record, exec, scope, source } = loop
   const baseline = await ensureE2eBaseline(loop)
   if (baseline !== undefined)
     await issueAttributionCards(loop, baseline.redCases)
   // 测试基线文档简报载荷：每 claim 现查（结果不缓存），
   // stat/IO 故障与缺席同形 fail-soft——异常不上抛进 claim 链
   const testBaseline = await testBaselineBriefOf(record.docsRoot, source)
-  let claim: Awaited<ReturnType<typeof claimForDispatch>>
   try {
-    claim = await claimForDispatch(loop.core, exec, {
-      identity: { sessionId: owner, loopSourced: true },
+    const claim = await claimForDispatch(loop.core, exec, {
+      identity: { sessionId: record.ownerSessionId, loopSourced: true },
       guardKey: record.id,
       projectId: scope.projectId,
       source,
@@ -2599,46 +2802,65 @@ async function runRound(loop: ActiveLoop): Promise<RoundOutcome> {
         ? { checkoutRoot: record.worktree }
         : {}),
     })
-  } catch (cause) {
+    // 停止竞态收口（claim 已落而循环被叫停）：本实例未接管的孤儿 in_progress → 真化 interrupted
+    if (await bailIfAborted(loop, claim.kind === 'claimed' ? claim : undefined))
+      return { stage: 'outcome', outcome: 'terminal' }
+    // pause 竞态收口：挂起暂停已接管本任务（pause 面摘牌 + abort +
+    // 真化 suspended）——本轮让渡，返回 suspend 保留登记（resume 序恢复续跑）
+    if (loop.pause.signal.aborted)
+      return { stage: 'outcome', outcome: 'suspend' }
+    // forge/loop-started 首发缝（plugin-interaction-contract M1）：已认领且通过停止与挂起
+    // 两竞态收口后、派发 worker 前；每循环实例至多一次（「已发」标记记在循环实例上——
+    // 挂起续接 resume 同实例不再发）。认领失败、无就绪任务、升级处置的轮次不走该点
+    //（claim.kind !== 'claimed' 时循环即入对应分支终局，零发射）。
+    if (claim.kind === 'claimed' && record.loopStartedEmitted !== true) {
+      record.loopStartedEmitted = true
+      deps.emitLoopStarted?.({
+        projectKey: scope.projectId,
+        containerSlug: source.slug,
+        sessionId: record.ownerSessionId,
+      })
+    }
+    return { stage: 'claimed', claim, baseline }
+  } catch (claimCause) {
     // FAIL-2 修正：claim 期 fail-loud（专家档案缺失/禁用等——
     // 消息含键名）不再沿 claim 链外抛终止整循环——错误转交处置阶梯（任务身份经 core 附带的
     // data.taskRef 解析）或挂起问询兜底，由处置层决定修复路径。
-    if (await bailIfAborted(loop, undefined)) return 'terminal'
-    return await onClaimFailLoud(loop, cause)
+    if (await bailIfAborted(loop, undefined))
+      return { stage: 'outcome', outcome: 'terminal' }
+    return {
+      stage: 'outcome',
+      outcome: await onClaimFailLoud(
+        loop,
+        claimCause instanceof Error
+          ? claimCause
+          : new Error(String(claimCause)),
+      ),
+    }
   }
-  // 停止竞态收口（claim 已落而循环被叫停）：本实例未接管的孤儿 in_progress → 真化 interrupted
-  if (await bailIfAborted(loop, claim.kind === 'claimed' ? claim : undefined))
-    return 'terminal'
-  // pause 竞态收口：挂起暂停已接管本任务（pause 面摘牌 + abort +
-  // 真化 suspended）——本轮让渡，返回 suspend 保留登记（resume 序恢复续跑）
-  if (loop.pause.signal.aborted) return 'suspend'
-  // forge/loop-started 首发缝（plugin-interaction-contract M1）：已认领且通过停止与挂起
-  // 两竞态收口后、派发 worker 前；每循环实例至多一次（「已发」标记记在循环实例上——
-  // 挂起续接 resume 同实例不再发）。认领失败、无就绪任务、升级处置的轮次不走该点
-  //（claim.kind !== 'claimed' 时循环即入对应分支终局，零发射）。
-  if (claim.kind === 'claimed' && record.loopStartedEmitted !== true) {
-    record.loopStartedEmitted = true
-    deps.emitLoopStarted?.({
-      projectKey: scope.projectId,
-      containerSlug: slug,
-      sessionId: owner,
-    })
-  }
-  if (claim.kind === 'halted') return haltLoop(loop) // spawn 连败 ×3 粘住（guard 入口检查兑现）
-  if (claim.kind === 'no-task') return onNoTask(loop, claim.pool) // no-task 三态判词
-  if (claim.kind === 'escalation-required') {
-    return onRecurrenceEscalation(
-      loop,
-      claim.task,
-      claim.failure,
-      claim.chain,
-      claim.count,
-    ) // T3 同缝拦截 → escalation
-  }
+}
 
-  const task = claim.task
-  const taskKey = `${task.slug}/${task.localId}`
-  // in-flight 立即登记（claim↔spawn 窗口的停止竞态归属锚——stop 面见此行即接管真化）
+/** spawn 阶段产物（spawned = 句柄直持待结算；outcome = 竞态让渡 / 退避重入 / 流控挂起径） */
+type SpawnRoundResult =
+  | {
+      readonly stage: 'spawned'
+      readonly spawned: Extract<SpawnStageResult, { ok: true }>
+    }
+  | { readonly stage: 'outcome'; readonly outcome: RoundOutcome }
+
+/**
+ * spawn 阶段（dispatch-core 阶段二）：in-flight 立即登记（claim↔spawn 窗口的停止竞态归属锚
+ * ——stop 面见此行即接管真化）→ 任务起记与领取进度事件 → SpawnWorkerHandle 直持不经 jobs。
+ */
+async function spawnStage(
+  loop: ActiveLoop,
+  claim: ClaimedDispatch,
+  ctx: ClaimedRoundCtx,
+  adoptRef: TaskRef | undefined,
+  signal: AbortSignal,
+): Promise<SpawnRoundResult> {
+  const { record, exec, scope } = loop
+  const { task, taskKey } = ctx
   const inFlight: LoopInFlight = {
     taskRef: { slug: task.slug, localId: task.localId },
     taskKey,
@@ -2650,14 +2872,48 @@ async function runRound(loop: ActiveLoop): Promise<RoundOutcome> {
   // 发射点（claim/spawned/retry/settle/stop/suspend）经 emitProgress 统一回填
   if (claim.expertKey !== undefined)
     loop.expertByTaskKey.set(taskKey, claim.expertKey)
-
   // 任务起记（结算概要耗时源——幂等重入重领不覆盖首次起点）
   recordTaskStart(loop, taskKey, task.title)
+  await claimProgressEvents(loop, ctx, adoptRef)
+  // 进度发射后的停止竞态收口（同上——stop 已接管则让渡）
+  if (await bailIfAborted(loop, claim))
+    return { stage: 'outcome', outcome: 'terminal' }
+  // ③ spawn（dispatch-core 阶段二）：SpawnWorkerHandle 直持不经 jobs；
+  //    信号 = 循环控制器——stop 经 abort 取消 worker 剩余回合
+  const spawned = await spawnClaimed(loop.core, exec, claim, {
+    scope,
+    signal,
+    // cwd 钉定：worker 会话 cwd 机械钉定 = 发起循环的检出
+    ...(record.worktree !== undefined ? { workspaceCwd: record.worktree } : {}),
+  })
+  if (!spawned.ok)
+    return {
+      stage: 'outcome',
+      outcome: await spawnFailureOutcome(loop, ctx, spawned.failure, signal),
+    }
+  inFlight.workerSessionId = spawned.handle.workerSessionId // 对账锚回填（登记表 worker 子会话位）
+  // 领取确认事件（bug 3bd8b829——claim 原事件先于 spawn 发出、载荷缺 workerSessionId，
+  // 执行中行两路跳转皆断；spawn 成功回填后补发本枚，面板按任务键聚合取最新态即得直跳锚）
+  emitProgress(loop, {
+    verb: 'claim',
+    status: 'running',
+    scenario: 'claim/spawned',
+    taskKey,
+    taskTitle: task.title,
+    workerSessionId: spawned.handle.workerSessionId,
+  })
+  return { stage: 'spawned', spawned }
+}
 
-  // 领取进度事件（常规 = claim/new / 恢复 = claim/interrupted；重入重领零新消息，
-  // 重试计数进 note——卡片就地更新）；池级 pending 快照（统计条「待执行」
-  // 计数承载：池级事件 + counts，fold unit 提取为 pending 字段，web/mobile 统计条消费；
-  // 无任务键 = 不进任务时间线）
+/** 领取进度事件（常规 = claim/new / 恢复 = claim/interrupted；重入重领零新消息，
+ *  重试计数进 note——卡片就地更新）；池级 pending 快照（统计条「待执行」
+ *  计数承载：池级事件 + counts，fold unit 提取为 pending 字段，web/mobile 统计条消费；
+ *  无任务键 = 不进任务时间线） */
+async function claimProgressEvents(
+  loop: ActiveLoop,
+  ctx: ClaimedRoundCtx,
+  adoptRef: TaskRef | undefined,
+): Promise<void> {
   const stats = await statsFailSoft(loop)
   const retryAttempt =
     loop.spawnFailures > 0 ? loop.spawnFailures : loop.workerAborts
@@ -2665,8 +2921,8 @@ async function runRound(loop: ActiveLoop): Promise<RoundOutcome> {
     verb: adoptRef !== undefined ? 'claim-resume' : 'claim',
     status: 'running',
     scenario: adoptRef !== undefined ? 'claim/interrupted' : 'claim/new',
-    taskKey,
-    taskTitle: task.title,
+    taskKey: ctx.taskKey,
+    taskTitle: ctx.task.title,
     counts: progressCountsOf(stats),
     ...(retryAttempt > 0 ? { note: `重试第 ${String(retryAttempt)} 次` } : {}),
   })
@@ -2676,97 +2932,106 @@ async function runRound(loop: ActiveLoop): Promise<RoundOutcome> {
     scenario: 'pool/pending',
     counts: progressCountsOf(stats),
   })
-  // 进度发射后的停止竞态收口（同上——stop 已接管则让渡）
-  if (await bailIfAborted(loop, claim)) return 'terminal'
+}
 
-  // ③ spawn（dispatch-core 阶段二）：SpawnWorkerHandle 直持不经 jobs；
-  //    信号 = 循环控制器——stop 经 abort 取消 worker 剩余回合
-  const spawned = await spawnClaimed(loop.core, exec, claim, {
-    scope,
-    signal,
-    // cwd 钉定：worker 会话 cwd 机械钉定 = 发起循环的检出
-    ...(record.worktree !== undefined ? { workspaceCwd: record.worktree } : {}),
-  })
-  if (!spawned.ok) {
-    record.inFlight = undefined // spawn 未成——任务留 in_progress 走幂等重入径（不走 submit-blocked）
-    // pause 竞态收口：暂停接管本任务（已真化 suspended）——让渡，
-    // 不入重试叙述/防线阶梯
-    if (loop.pause.signal.aborted) return 'suspend'
-    if ('kind' in spawned.failure) return haltLoop(loop) // HaltedOutcome——唯一 kind 承载成员（guard 粘住）
-    const failure = spawned.failure // ERR_SPAWN_FAILED DTO（防线计数已按 guardKey 落面）
-    // 流控分流（bug 63112ab2）：限流窗口内退避重试必再撞限流——零重试直接挂起返回主会话
-    // （附流控原因），择时重派由主会话决定；非流控照旧走退避阶梯。
-    if (isRateLimitFailure(failure.message)) {
-      // 挂起径任务真化 interrupted（f7843d54 候选 c——spawn 未成 worker 必死，任务不再以
-      // in_progress 留库成孤儿；fail-soft：转移故障不阻断挂起）
-      await interruptedize(
-        loop,
-        task.taskId,
-        { slug: task.slug, localId: task.localId },
-        { reason: 'spawn 限流挂起——任务转中断待重派' },
-      )
-      // 静默挂起径补录：incident 落盘 + forge/progress suspend + send(nextStep, true) 唤醒
-      return await suspendWithWakeup(
-        loop,
-        {
-          kind: 'rate-limit',
-          ownerSessionId: owner,
-          source: record.source,
-          taskKey,
-          reason: failure.message,
-        },
-        {
-          minor: 'spawn-rate-limited',
-          eventType: 'spawn-rate-limited',
-          reason: failure.message,
-          incidentTaskKey: task.localId,
-          progressTaskKey: taskKey,
-          taskTitle: task.title,
-          headline: '任务启动被限流——循环已挂起，择时重派由你决定',
-        },
-      )
-    }
-    // 第一层机械守卫：退避后幂等重入（不立即重试——间隔递增 base×N；×3 halted 由 guard 兑现）
-    loop.spawnFailures += 1
-    const attempt = loop.spawnFailures
-    const delayMs = backoffDelayMs(loop.delays.backoffBaseMs, attempt)
-    loop.lastSpawnError = failure.message // 终局 halt 消息「错误」行数据源
-    // 启动子代理失败（自动重试）——零消息，重试计数进进度事件；任务留在源内等幂等重入
-    emitProgress(loop, {
-      verb: 'retry',
-      status: 'blocked',
-      scenario: 'retry/spawn-failed',
-      taskKey,
-      taskTitle: task.title,
-      note: `第 ${String(attempt)}/${String(HALT_THRESHOLD)} 次 — ${failure.message}`,
-    })
-    emitLoopDiag(
-      loop,
-      'warn',
-      'loop-retry',
-      `spawn 失败第 ${String(attempt)}/${String(HALT_THRESHOLD)} 次 — ${taskKey}: ${failure.message}`,
-    )
-    if (signal.aborted) return unwindOutcome(loop) // 退避途中被叫停/暂停——让渡（pause 保留登记）
-    return (await sleepOrAbort(signal, delayMs))
-      ? 'continue'
-      : unwindOutcome(loop)
-  }
-  inFlight.workerSessionId = spawned.handle.workerSessionId // 对账锚回填（登记表 worker 子会话位）
-  const workerSessionId = spawned.handle.workerSessionId // 结算/挂起径进度事件 workerSessionId 段同源
-  // 领取确认事件（bug 3bd8b829——claim 原事件先于 spawn 发出、载荷缺 workerSessionId，
-  // 执行中行两路跳转皆断；spawn 成功回填后补发本枚，面板按任务键聚合取最新态即得直跳锚）
+/**
+ * spawn 未成径：pause 让渡（暂停接管本任务——不入重试叙述/防线阶梯）→ halted →
+ * 流控分流（bug 63112ab2：限流窗口内退避重试必再撞限流——零重试直接挂起返回主会话，
+ * 择时重派由主会话决定）→ 第一层机械守卫：退避后幂等重入（不立即重试——间隔递增
+ * base×N；×3 halted 由 guard 兑现）。
+ */
+async function spawnFailureOutcome(
+  loop: ActiveLoop,
+  ctx: ClaimedRoundCtx,
+  failure: DispatchCoreFailure | HaltedOutcome,
+  signal: AbortSignal,
+): Promise<RoundOutcome> {
+  const { record } = loop
+  const { task, taskKey, owner } = ctx
+  record.inFlight = undefined // spawn 未成——任务留 in_progress 走幂等重入径（不走 submit-blocked）
+  if (loop.pause.signal.aborted) return 'suspend'
+  if ('kind' in failure) return haltLoop(loop) // HaltedOutcome——唯一 kind 承载成员（guard 粘住）
+  if (isRateLimitFailure(failure.message))
+    return spawnRateLimitSuspend(loop, ctx, failure.message)
+  loop.spawnFailures += 1
+  const attempt = loop.spawnFailures
+  const delayMs = backoffDelayMs(loop.delays.backoffBaseMs, attempt)
+  loop.lastSpawnError = failure.message // 终局 halt 消息「错误」行数据源
+  // 启动子代理失败（自动重试）——零消息，重试计数进进度事件；任务留在源内等幂等重入
   emitProgress(loop, {
-    verb: 'claim',
-    status: 'running',
-    scenario: 'claim/spawned',
+    verb: 'retry',
+    status: 'blocked',
+    scenario: 'retry/spawn-failed',
     taskKey,
     taskTitle: task.title,
-    workerSessionId,
+    note: `第 ${String(attempt)}/${String(HALT_THRESHOLD)} 次 — ${failure.message}`,
   })
+  emitLoopDiag(
+    loop,
+    'warn',
+    'loop-retry',
+    `spawn 失败第 ${String(attempt)}/${String(HALT_THRESHOLD)} 次 — ${taskKey}: ${failure.message}`,
+  )
+  if (signal.aborted) return unwindOutcome(loop) // 退避途中被叫停/暂停——让渡（pause 保留登记）
+  return (await sleepOrAbort(signal, delayMs))
+    ? 'continue'
+    : unwindOutcome(loop)
+}
 
-  // ④ 结算（dispatch-core 阶段三）：await handle.result（事件循环挂起零线程占用）；
-  //    killSignal = 循环控制器（stop 主动终态按 killed 分类——零 bump 零 tool-error）；
-  //    guardOnFailure = false——worker 异常终止属执行受阻，bounded 阶梯归循环自有计数
+/** spawn 限流挂起径（挂起径任务真化 interrupted——f7843d54 候选 c：spawn 未成 worker 必死，
+ *  任务不再以 in_progress 留库成孤儿；fail-soft：转移故障不阻断挂起）+ 静默挂起径补录
+ *  （incident 落盘 + forge/progress suspend + send(nextStep, true) 唤醒） */
+async function spawnRateLimitSuspend(
+  loop: ActiveLoop,
+  ctx: ClaimedRoundCtx,
+  reason: string,
+): Promise<RoundOutcome> {
+  const { record } = loop
+  const { task, taskKey, owner } = ctx
+  await interruptedize(
+    loop,
+    task.taskId,
+    { slug: task.slug, localId: task.localId },
+    { reason: 'spawn 限流挂起——任务转中断待重派' },
+  )
+  return await suspendWithWakeup(
+    loop,
+    {
+      kind: 'rate-limit',
+      ownerSessionId: owner,
+      source: record.source,
+      taskKey,
+      reason,
+    },
+    {
+      minor: 'spawn-rate-limited',
+      eventType: 'spawn-rate-limited',
+      reason,
+      incidentTaskKey: task.localId,
+      progressTaskKey: taskKey,
+      taskTitle: task.title,
+      headline: '任务启动被限流——循环已挂起，择时重派由你决定',
+    },
+  )
+}
+
+/**
+ * 结算阶段（dispatch-core 阶段三）+ 写回 + 结果通知与三层阶梯判定：
+ * ④ await handle.result（事件循环挂起零线程占用）——killSignal = 循环控制器（stop 主动终态
+ * 按 killed 分类——零 bump 零 tool-error）；guardOnFailure = false——worker 异常终止属执行
+ * 受阻，bounded 阶梯归循环自有计数。结算已定即在飞清位并写回登记（1.4）。
+ */
+async function settleStage(
+  loop: ActiveLoop,
+  claim: ClaimedDispatch,
+  spawned: Extract<SpawnStageResult, { ok: true }>,
+  ctx: ClaimedRoundCtx,
+  signal: AbortSignal,
+  baseline: E2eBaselineCache | undefined,
+): Promise<RoundOutcome> {
+  const { record, exec, scope } = loop
+  const { task, taskKey } = ctx
+  const workerSessionId = spawned.handle.workerSessionId
   const settled = await settleClaimed(loop.core, exec, {
     scope,
     claimed: claim,
@@ -2792,204 +3057,25 @@ async function runRound(loop: ActiveLoop): Promise<RoundOutcome> {
       await writeBackBlockedInfo(loop, task, settled)
   }
   if (signal.aborted) return unwindOutcome(loop) // stop 径终态注销 / pause 径挂起保留登记
-
   // 落点核验失败径（bug d8029b20——显式处置收口，不走 worker-abort 失败阶梯）：
   // 结算核已把任务 completed → interrupted 真化（可恢复态）；此处事件留痕 + 挂起升级
   // 问询——重入 claim 对 completed 任务结构性不可达（旧径静默 finished-all 的根因）。
-  if ('kind' in settled && settled.kind === 'landing-rejected') {
-    // 静默挂起径补录：incident 落盘 + forge/progress suspend + send(nextStep, true) 唤醒
-    return await suspendWithWakeup(
+  if ('kind' in settled && settled.kind === 'landing-rejected')
+    return await landingRejectedOutcome(loop, ctx, settled, workerSessionId)
+  // 失败 DTO 径（结算核 failed——killSignal 在场时 killed 已先行返回）
+  if ('ok' in settled)
+    return await workerFailureOutcome(
       loop,
-      {
-        kind: 'settle-landing-rejected',
-        ownerSessionId: owner,
-        source: record.source,
-        taskKey,
-        reason: settled.reason,
-      },
-      {
-        minor: 'landing-rejected',
-        eventType: 'settle-landing-rejected',
-        reason: settled.reason,
-        incidentTaskKey: task.localId,
-        progressTaskKey: taskKey,
-        taskTitle: task.title,
-        workerSessionId,
-        headline: '任务结算落点核验未通过——任务已转中断、循环挂起待处置',
-      },
-    )
-  }
-  if ('ok' in settled) {
-    // 失败 DTO（结算核 failed 径——killSignal 在场时 killed 已先行返回）：
-    // worker 异常终止属执行受阻非 spawn 机制故障（guardOnFailure=false 零防线计数零 tool-error）——
-    // bounded 立即重入（claim 面按 links 幂等重入同任务，不退避）→ 超限第三层
-    // 流控分流（bug 63112ab2 + d5c4a1fa 根治）：码路由优先——settled.turnEndReason 的
-    // error.code = LLM_RATE_LIMIT_CODE（"RATE_LIMIT"——官方码源见常量注释）即限流终态
-    // （官方背书 route on code, never by parsing message；
-    // 回合中途死亡时限流原文只在子会话 turn/end，output 文本判别必落空）；文本启发式仅兜底
-    // （无码透出的旧形态 output 带限流词）。
-    if (
-      settled.turnEndReason?.errorCode === LLM_RATE_LIMIT_CODE ||
-      isRateLimitFailure(settled.message)
-    ) {
-      // 挂起径任务真化 interrupted（f7843d54 候选 c——worker 已死，任务不再以 in_progress
-      // 留库成孤儿；fail-soft：转移故障不阻断挂起）
-      await interruptedize(
-        loop,
-        task.taskId,
-        { slug: task.slug, localId: task.localId },
-        { reason: 'worker 限流挂起——任务转中断待重派' },
-      )
-      // 码径判词补码原文（output 无限流词时唤醒卡原因仍可辨）
-      const codeNote =
-        settled.turnEndReason?.errorCode !== undefined &&
-        settled.turnEndReason.errorMessage !== undefined
-          ? `（turn/end ${settled.turnEndReason.errorCode}: ${settled.turnEndReason.errorMessage}）`
-          : ''
-      const rateLimitReason = `${settled.message}${codeNote}`
-      // 静默挂起径补录：incident 落盘 + forge/progress suspend + send(nextStep, true) 唤醒
-      return await suspendWithWakeup(
-        loop,
-        {
-          kind: 'rate-limit',
-          ownerSessionId: owner,
-          source: record.source,
-          taskKey,
-          reason: rateLimitReason,
-        },
-        {
-          minor: 'worker-rate-limited',
-          eventType: 'worker-rate-limited',
-          reason: rateLimitReason,
-          incidentTaskKey: task.localId,
-          progressTaskKey: taskKey,
-          taskTitle: task.title,
-          workerSessionId,
-          headline: '子代理执行被限流——循环已挂起，择时重派由你决定',
-        },
-      )
-    }
-    // 分桶（spawn-false-alarm——失败 DTO category）：跑完未结算（协议违约）与进程异常退出
-    // 分开措辞——diag warn / incident / 挂起判词不再一律冠「异常退出」（判例 014 误报）
-    const noSettlement = settled.category === 'ended-without-settlement'
-    loop.workerAborts += 1
-    const attempt = loop.workerAborts
-    loop.deps.narrator.recordIncident({
-      projectId: scope.projectId,
-      sourceSlug: slug,
-      taskKey: task.localId,
-      eventType: noSettlement ? 'worker-no-settlement' : 'worker-aborted',
-      error: settled.message,
-    })
-    if (
-      noSettlement &&
-      settled.stopReason !== undefined &&
-      WORKER_NORMAL_END_STOP_REASONS.has(settled.stopReason)
-    ) {
-      // 跑完未结算（bug 03e613cb）：回合正常结束却没调 submit_task——同一份简报重跑必然
-      // 复现同一失误，不自动重试，直接上浮主会话。任务保持 in_progress：主会话核实 worker
-      // 报告后可直接代为 submit_task 结算（interrupted 态不可代结算——本缺陷首版的失败形态）。
-      emitLoopDiag(
-        loop,
-        'warn',
-        'loop-no-settlement',
-        `worker 跑完未结算（回合正常结束未调 submit_task）——不重试，上浮主会话 — ${taskKey}: ${settled.message}`,
-      )
-      return await suspendWithWakeup(
-        loop,
-        {
-          kind: 'worker-no-settlement',
-          ownerSessionId: owner,
-          source: record.source,
-          taskKey,
-          attempts: attempt,
-          workerSessionId,
-          report: settled.message,
-        },
-        {
-          minor: 'no-settlement',
-          eventType: 'worker-no-settlement',
-          reason: settled.message,
-          incidentTaskKey: task.localId,
-          progressTaskKey: taskKey,
-          taskTitle: task.title,
-          workerSessionId,
-          headline: `worker 跑完未结算（${taskKey}）——循环已挂起：核实其报告后代为结算，或处置后重开`,
-        },
-      )
-    }
-    if (attempt > LOOP_WORKER_ABORT_MAX_RETRIES) {
-      // 裁决①：worker-abort-over-limit → 挂起待裁决（执行面反复崩溃需人裁决——非终局）
-      // 挂起径任务真化 interrupted（f7843d54 候选 c——worker 已死，任务不再以 in_progress
-      // 留库成孤儿；fail-soft：转移故障不阻断挂起）
-      await interruptedize(
-        loop,
-        task.taskId,
-        { slug: task.slug, localId: task.localId },
-        { reason: 'worker 反复异常退出挂起——任务转中断待裁决' },
-      )
-      // 静默挂起径补录：incident 落盘 + forge/progress suspend + send(nextStep, true) 唤醒
-      return await suspendWithWakeup(
-        loop,
-        {
-          kind: 'worker-abort-over-limit',
-          ownerSessionId: owner,
-          source: record.source,
-          taskKey,
-          attempts: attempt,
-        },
-        {
-          minor: 'abort-over-limit',
-          eventType: 'worker-abort-over-limit',
-          reason: settled.message,
-          incidentTaskKey: task.localId,
-          progressTaskKey: taskKey,
-          taskTitle: task.title,
-          workerSessionId,
-          headline: noSettlement
-            ? `worker 反复跑完未结算（第 ${String(attempt)} 次，超过重试上限）——循环已挂起待处置`
-            : `子代理反复异常退出（第 ${String(attempt)} 次，超过重试上限）——循环已挂起待处置`,
-        },
-      )
-    }
-    // 子代理异常退出（自动重试）——零消息，重试计数进进度事件；claim 面幂等重入同任务
-    emitProgress(loop, {
-      verb: 'retry',
-      status: 'blocked',
-      scenario: 'retry/worker-aborted',
-      taskKey,
-      taskTitle: task.title,
+      ctx,
+      settled,
+      signal,
       workerSessionId,
-      note: `第 ${String(attempt)}/${String(LOOP_WORKER_ABORT_MAX_RETRIES)} 次 — ${settled.message}`,
-    })
-    emitLoopDiag(
-      loop,
-      'warn',
-      'loop-retry',
-      noSettlement
-        ? `worker 跑完未结算第 ${String(attempt)}/${String(LOOP_WORKER_ABORT_MAX_RETRIES)} 次 — ${taskKey}: ${settled.message}`
-        : `worker 异常退出第 ${String(attempt)}/${String(LOOP_WORKER_ABORT_MAX_RETRIES)} 次 — ${taskKey}: ${settled.message}`,
     )
-    // 症状级退避（候选 B——bug d5c4a1fa 止血）：stopReason 'error' 的未结算终态零退避立即
-    // 重入会在限流尖峰里连打（原 17s/81s 间隔只是 spawn 耗时）——复用 spawn 失败退避机械
-    // （base×attempt 递增）。跑完未结算（协议违约）与 refusal/max-tokens 照旧立即幂等重入；
-    // 自动重试径不得真化任务（幂等重入依赖 in_progress——f7843d54 候选 c 边界）。
-    if (settled.stopReason === 'error') {
-      const delayMs = backoffDelayMs(loop.delays.backoffBaseMs, attempt)
-      if (signal.aborted) return unwindOutcome(loop) // 退避途中被叫停/暂停——让渡
-      return (await sleepOrAbort(signal, delayMs))
-        ? 'continue'
-        : unwindOutcome(loop)
-    }
-    return 'continue'
-  }
-
   // kind 承载成员：killed = 停止/暂停径（stop 收口归停止面；pause 收口归暂停面——挂起保留
   // 登记）；halted = guard 粘住终局；dispatched/no-task 结构性不出自结算核——防御终局（不可达分支）
   if (settled.kind === 'killed') return unwindOutcome(loop)
   if (settled.kind === 'halted') return haltLoop(loop)
   if (settled.kind !== 'spawned') return 'terminal'
-
   // ⑤ 结果通知 + 三层阶梯判定：结算成功——重试/耐心计数复位（结算序 streak）
   loop.spawnFailures = 0
   loop.workerAborts = 0
@@ -2997,29 +3083,307 @@ async function runRound(loop: ActiveLoop): Promise<RoundOutcome> {
   loop.gateWaitRounds = 0
   const settlement: DispatchSpawnedResult = settled
   const label = `${settlement.taskRef.localId} ${settlement.title}`
-  if (settlement.outcome === 'success') {
-    loop.dispositions.delete(taskKey) // 处置簿清账（任务成功——同任务处置计数归零）
-    loop.lastCommitHash = settlement.commitHash ?? loop.lastCommitHash // 机械③ 标记 HEAD 回落锚
-    recordTaskEnd(loop, taskKey, '完成')
-    // 进度事件（结算成功点：task/complete；完成零消息，投影单源）
-    emitProgress(loop, {
-      verb: 'settle',
-      status: 'completed',
-      scenario: 'task/complete',
-      taskKey,
-      taskTitle: settlement.title,
-      workerSessionId,
-    })
-    emitLoopDiag(loop, 'info', 'loop-settle', `${taskKey} 结算完成`)
-    return 'continue' // 续领下一轮
-  }
+  if (settlement.outcome === 'success')
+    return settlementSuccessOutcome(loop, settlement, ctx, workerSessionId)
+  return await blockedSettlementOutcome(
+    loop,
+    settlement,
+    ctx,
+    label,
+    workerSessionId,
+  )
+}
 
-  // blocked 静默边界（dispatch-loop-hardening 改进 1）：静默条件收窄为「存在活的后继任务」
-  //（blockSource 挂接本任务的派生 fix/继任处于 pending/in_progress；blocked 后继须自有活后继；
-  // rejected/skipped/completed = 断链）。活后继在场 → 非阻塞 notify（notice 径——reason 摘要 +
-  // 后继任务键进叙述与折叠位）+ 事件子文件夹留痕，不上浮问询、续领后继。
-  // 后继死了（自身 blocked 无再下级活后继 / rejected / skipped）或无后继 → 不静默，照旧落
-  // 下方无进展硬停门与 triage 阶梯（问询恢复上浮；活性查询漏判/故障退化为现状问询）。
+/** 结算落点核验未通过挂起径（bug d8029b20——静默挂起径补录：incident 落盘 +
+ *  forge/progress suspend + send(nextStep, true) 唤醒） */
+async function landingRejectedOutcome(
+  loop: ActiveLoop,
+  ctx: ClaimedRoundCtx,
+  settled: Extract<SettleStageResult, { kind: 'landing-rejected' }>,
+  workerSessionId: string,
+): Promise<RoundOutcome> {
+  const { record } = loop
+  const { task, taskKey, owner } = ctx
+  return await suspendWithWakeup(
+    loop,
+    {
+      kind: 'settle-landing-rejected',
+      ownerSessionId: owner,
+      source: record.source,
+      taskKey,
+      reason: settled.reason,
+    },
+    {
+      minor: 'landing-rejected',
+      eventType: 'settle-landing-rejected',
+      reason: settled.reason,
+      incidentTaskKey: task.localId,
+      progressTaskKey: taskKey,
+      taskTitle: task.title,
+      workerSessionId,
+      headline: '任务结算落点核验未通过——任务已转中断、循环挂起待处置',
+    },
+  )
+}
+
+/**
+ * worker 失败 DTO 径（bounded 阶梯）：流控分流（bug 63112ab2 + d5c4a1fa 根治）码路由优先
+ * ——settled.turnEndReason 的 error.code = LLM_RATE_LIMIT_CODE（"RATE_LIMIT"——官方码源见
+ * 常量注释）即限流终态（官方背书 route on code, never by parsing message；回合中途死亡时
+ * 限流原文只在子会话 turn/end，output 文本判别必落空）；文本启发式仅兜底（无码透出的旧
+ * 形态 output 带限流词）。worker 异常终止属执行受阻非 spawn 机制故障（guardOnFailure=false
+ * 零防线计数零 tool-error）——bounded 立即重入（claim 面按 links 幂等重入同任务，不退避）
+ * → 超限第三层。
+ */
+async function workerFailureOutcome(
+  loop: ActiveLoop,
+  ctx: ClaimedRoundCtx,
+  settled: DispatchCoreFailure,
+  signal: AbortSignal,
+  workerSessionId: string,
+): Promise<RoundOutcome> {
+  const { deps, record, scope } = loop
+  const { task, taskKey, owner, slug } = ctx
+  if (
+    settled.turnEndReason?.errorCode === LLM_RATE_LIMIT_CODE ||
+    isRateLimitFailure(settled.message)
+  )
+    return await workerRateLimitOutcome(loop, ctx, settled, workerSessionId)
+  // 分桶（spawn-false-alarm——失败 DTO category）：跑完未结算（协议违约）与进程异常退出
+  // 分开措辞——diag warn / incident / 挂起判词不再一律冠「异常退出」（判例 014 误报）
+  const noSettlement = settled.category === 'ended-without-settlement'
+  loop.workerAborts += 1
+  const attempt = loop.workerAborts
+  deps.narrator.recordIncident({
+    projectId: scope.projectId,
+    sourceSlug: slug,
+    taskKey: task.localId,
+    eventType: noSettlement ? 'worker-no-settlement' : 'worker-aborted',
+    error: settled.message,
+  })
+  if (
+    noSettlement &&
+    settled.stopReason !== undefined &&
+    WORKER_NORMAL_END_STOP_REASONS.has(settled.stopReason)
+  )
+    return await noSettlementSuspend(
+      loop,
+      ctx,
+      settled,
+      attempt,
+      workerSessionId,
+    )
+  if (attempt > LOOP_WORKER_ABORT_MAX_RETRIES)
+    return await abortOverLimitSuspend(
+      loop,
+      ctx,
+      settled,
+      attempt,
+      noSettlement,
+      workerSessionId,
+    )
+  // 子代理异常退出（自动重试）——零消息，重试计数进进度事件；claim 面幂等重入同任务
+  emitProgress(loop, {
+    verb: 'retry',
+    status: 'blocked',
+    scenario: 'retry/worker-aborted',
+    taskKey,
+    taskTitle: task.title,
+    workerSessionId,
+    note: `第 ${String(attempt)}/${String(LOOP_WORKER_ABORT_MAX_RETRIES)} 次 — ${settled.message}`,
+  })
+  emitLoopDiag(
+    loop,
+    'warn',
+    'loop-retry',
+    noSettlement
+      ? `worker 跑完未结算第 ${String(attempt)}/${String(LOOP_WORKER_ABORT_MAX_RETRIES)} 次 — ${taskKey}: ${settled.message}`
+      : `worker 异常退出第 ${String(attempt)}/${String(LOOP_WORKER_ABORT_MAX_RETRIES)} 次 — ${taskKey}: ${settled.message}`,
+  )
+  // 症状级退避（候选 B——bug d5c4a1fa 止血）：stopReason 'error' 的未结算终态零退避立即
+  // 重入会在限流尖峰里连打（原 17s/81s 间隔只是 spawn 耗时）——复用 spawn 失败退避机械
+  // （base×attempt 递增）。跑完未结算（协议违约）与 refusal/max-tokens 照旧立即幂等重入；
+  // 自动重试径不得真化任务（幂等重入依赖 in_progress——f7843d54 候选 c 边界）。
+  if (settled.stopReason === 'error') {
+    const delayMs = backoffDelayMs(loop.delays.backoffBaseMs, attempt)
+    if (signal.aborted) return unwindOutcome(loop) // 退避途中被叫停/暂停——让渡
+    return (await sleepOrAbort(signal, delayMs))
+      ? 'continue'
+      : unwindOutcome(loop)
+  }
+  return 'continue'
+}
+
+/** worker 限流挂起径（码径判词补码原文——output 无限流词时唤醒卡原因仍可辨；挂起径任务
+ *  真化 interrupted——f7843d54 候选 c：worker 已死，任务不再以 in_progress 留库成孤儿） */
+async function workerRateLimitOutcome(
+  loop: ActiveLoop,
+  ctx: ClaimedRoundCtx,
+  settled: DispatchCoreFailure,
+  workerSessionId: string,
+): Promise<RoundOutcome> {
+  const { record } = loop
+  const { task, taskKey, owner } = ctx
+  await interruptedize(
+    loop,
+    task.taskId,
+    { slug: task.slug, localId: task.localId },
+    { reason: 'worker 限流挂起——任务转中断待重派' },
+  )
+  const codeNote =
+    settled.turnEndReason?.errorCode !== undefined &&
+    settled.turnEndReason.errorMessage !== undefined
+      ? `（turn/end ${settled.turnEndReason.errorCode}: ${settled.turnEndReason.errorMessage}）`
+      : ''
+  const rateLimitReason = `${settled.message}${codeNote}`
+  // 静默挂起径补录：incident 落盘 + forge/progress suspend + send(nextStep, true) 唤醒
+  return await suspendWithWakeup(
+    loop,
+    {
+      kind: 'rate-limit',
+      ownerSessionId: owner,
+      source: record.source,
+      taskKey,
+      reason: rateLimitReason,
+    },
+    {
+      minor: 'worker-rate-limited',
+      eventType: 'worker-rate-limited',
+      reason: rateLimitReason,
+      incidentTaskKey: task.localId,
+      progressTaskKey: taskKey,
+      taskTitle: task.title,
+      workerSessionId,
+      headline: '子代理执行被限流——循环已挂起，择时重派由你决定',
+    },
+  )
+}
+
+/** 跑完未结算挂起径（bug 03e613cb）：回合正常结束却没调 submit_task——同一份简报重跑必然
+ *  复现同一失误，不自动重试，直接上浮主会话。任务保持 in_progress：主会话核实 worker
+ *  报告后可直接代为 submit_task 结算（interrupted 态不可代结算——本缺陷首版的失败形态）。 */
+async function noSettlementSuspend(
+  loop: ActiveLoop,
+  ctx: ClaimedRoundCtx,
+  settled: DispatchCoreFailure,
+  attempt: number,
+  workerSessionId: string,
+): Promise<RoundOutcome> {
+  const { record } = loop
+  const { task, taskKey, owner } = ctx
+  emitLoopDiag(
+    loop,
+    'warn',
+    'loop-no-settlement',
+    `worker 跑完未结算（回合正常结束未调 submit_task）——不重试，上浮主会话 — ${taskKey}: ${settled.message}`,
+  )
+  return await suspendWithWakeup(
+    loop,
+    {
+      kind: 'worker-no-settlement',
+      ownerSessionId: owner,
+      source: record.source,
+      taskKey,
+      attempts: attempt,
+      workerSessionId,
+      report: settled.message,
+    },
+    {
+      minor: 'no-settlement',
+      eventType: 'worker-no-settlement',
+      reason: settled.message,
+      incidentTaskKey: task.localId,
+      progressTaskKey: taskKey,
+      taskTitle: task.title,
+      workerSessionId,
+      headline: `worker 跑完未结算（${taskKey}）——循环已挂起：核实其报告后代为结算，或处置后重开`,
+    },
+  )
+}
+
+/** worker-abort-over-limit 挂起径（裁决①：执行面反复崩溃需人裁决——非终局；挂起径任务
+ *  真化 interrupted——f7843d54 候选 c：worker 已死，任务不再以 in_progress 留库成孤儿） */
+async function abortOverLimitSuspend(
+  loop: ActiveLoop,
+  ctx: ClaimedRoundCtx,
+  settled: DispatchCoreFailure,
+  attempt: number,
+  noSettlement: boolean,
+  workerSessionId: string,
+): Promise<RoundOutcome> {
+  const { record } = loop
+  const { task, taskKey, owner } = ctx
+  await interruptedize(
+    loop,
+    task.taskId,
+    { slug: task.slug, localId: task.localId },
+    { reason: 'worker 反复异常退出挂起——任务转中断待裁决' },
+  )
+  // 静默挂起径补录：incident 落盘 + forge/progress suspend + send(nextStep, true) 唤醒
+  return await suspendWithWakeup(
+    loop,
+    {
+      kind: 'worker-abort-over-limit',
+      ownerSessionId: owner,
+      source: record.source,
+      taskKey,
+      attempts: attempt,
+    },
+    {
+      minor: 'abort-over-limit',
+      eventType: 'worker-abort-over-limit',
+      reason: settled.message,
+      incidentTaskKey: task.localId,
+      progressTaskKey: taskKey,
+      taskTitle: task.title,
+      workerSessionId,
+      headline: noSettlement
+        ? `worker 反复跑完未结算（第 ${String(attempt)} 次，超过重试上限）——循环已挂起待处置`
+        : `子代理反复异常退出（第 ${String(attempt)} 次，超过重试上限）——循环已挂起待处置`,
+    },
+  )
+}
+
+/** 结算成功径（结算序 streak 复位归 runRound 上游——此处清账 + 进度事件 + 诊断埋点） */
+function settlementSuccessOutcome(
+  loop: ActiveLoop,
+  settlement: DispatchSpawnedResult,
+  ctx: ClaimedRoundCtx,
+  workerSessionId: string,
+): RoundOutcome {
+  const { taskKey } = ctx
+  loop.dispositions.delete(taskKey) // 处置簿清账（任务成功——同任务处置计数归零）
+  loop.lastCommitHash = settlement.commitHash ?? loop.lastCommitHash // 机械③ 标记 HEAD 回落锚
+  recordTaskEnd(loop, taskKey, '完成')
+  // 进度事件（结算成功点：task/complete；完成零消息，投影单源）
+  emitProgress(loop, {
+    verb: 'settle',
+    status: 'completed',
+    scenario: 'task/complete',
+    taskKey,
+    taskTitle: settlement.title,
+    workerSessionId,
+  })
+  emitLoopDiag(loop, 'info', 'loop-settle', `${taskKey} 结算完成`)
+  return 'continue' // 续领下一轮
+}
+
+/**
+ * blocked 结算径：静默边界（dispatch-loop-hardening 改进 1）收窄为「存在活的后继任务」
+ *（blockSource 挂接本任务的派生 fix/继任处于 pending/in_progress；blocked 后继须自有活后继；
+ * rejected/skipped/completed = 断链）。活后继在场 → 自愈阻塞静默（incident 落盘 + 进度事件
+ * 投影，续领后继）；后继死了或无后继 → 无进展信号（FAIL-2 修正——blocked 结算零 commit 且
+ * 零 files）随输入进处置阶梯（blocked 恒入阶梯，与验收语义对齐）。
+ */
+async function blockedSettlementOutcome(
+  loop: ActiveLoop,
+  settlement: DispatchSpawnedResult,
+  ctx: ClaimedRoundCtx,
+  label: string,
+  workerSessionId: string,
+): Promise<RoundOutcome> {
+  const { deps, scope, source } = loop
+  const { task, taskKey } = ctx
   const meta = {
     projectId: scope.projectId,
     taskKey: task.localId,
@@ -3037,7 +3401,7 @@ async function runRound(loop: ActiveLoop): Promise<RoundOutcome> {
     // 自愈阻塞——静默（循环能自行处理的阻塞零消息）；incident 落盘 + 进度事件投影
     deps.narrator.recordIncident({
       ...meta,
-      sourceSlug: slug,
+      sourceSlug: source.slug,
       eventType: 'blocked',
       error: reason,
     })
@@ -3053,10 +3417,6 @@ async function runRound(loop: ActiveLoop): Promise<RoundOutcome> {
     })
     return 'continue'
   }
-
-  // 无进展信号（FAIL-2 修正）：blocked 结算零 commit 且零 files = 无进展信号——不再跳过
-  // 处置阶梯（旧「无进展硬停门」语义废止），无进展形态随 noProgress 输入进 triage（含
-  // 处置历史行）；blocked 恒入阶梯，与验收语义（blocked 应触发 triage-analyst）对齐。
   const noProgress =
     settlement.commitHash === undefined &&
     (settlement.files === undefined || settlement.files.length === 0)
@@ -3189,17 +3549,19 @@ async function recurrenceChainVarsOf(
  * ② 兜底（任务身份不可得或钩子缺席）→ incident 落盘 + 挂起问询（原因全文进挂起载荷）——
  *   循环停驻等人工处置，不再异常终局。
  */
+/** claim 阶段 fail-loud 错误的 taskRef 附载（claim 链错误携带的任务身份——结构化窄投影） */
+interface ClaimFailCauseData {
+  data?: { taskRef?: { slug: string; localId: string }; taskTitle?: string }
+}
+
 async function onClaimFailLoud(
   loop: ActiveLoop,
-  cause: unknown,
+  cause: Error,
 ): Promise<RoundOutcome> {
   const { deps, record, scope } = loop
-  const message = cause instanceof Error ? cause.message : String(cause)
-  const claimErrorData = (
-    cause as {
-      data?: { taskRef?: { slug: string; localId: string }; taskTitle?: string }
-    }
-  ).data
+  const message = cause.message
+  const claimErrorData =
+    'data' in cause ? (cause as ClaimFailCauseData).data : undefined
   const ref = claimErrorData?.taskRef
   const taskTitle = claimErrorData?.taskTitle
   const taskKey = ref !== undefined ? `${ref.slug}/${ref.localId}` : ''
@@ -3297,269 +3659,326 @@ interface TriageLadderInput {
   readonly label: string
   readonly reason: string
   /** 结算载荷（结算径 = DispatchSpawnedResult；claim fail-loud 径 = 错误对象） */
-  readonly settlement: unknown
+  readonly settlement: LoopTriageSettlement
   readonly workerSessionId?: string
   readonly noProgress: boolean
 }
 
+/** 处置阶梯叙述材料（recordIncident/blocked 共用——settlement 载荷落盘 settlement.json 同源） */
+interface TriageLadderMeta {
+  readonly projectId: string
+  readonly taskKey: string
+  readonly reason: string
+  readonly settlement: LoopTriageSettlement
+}
+
 /**
- * 处置阶梯（同任务处置计数封顶强制升级；无效/越权输出计处置失败入重试上限。钩子缺席
- * （装配降级）= 无进展保留问询硬停、其余仅落盘续领。
+ * 处置挂起径公共尾（先写状态后发消息——2.12）：挂起投影 → blocked 叙述 → 结算概要讫记
+ * （skipTaskEnd = 无结算讫记径——钩子缺席的无进展硬停）→ 阻塞进度事件（blocked/ask-user）。
  */
-async function runTriageLadder(
+async function suspendBlockedAskOutcome(
+  loop: ActiveLoop,
+  escalation: LoopEscalation,
+  meta: TriageLadderMeta,
+  ctx: {
+    readonly task: TaskSnapshot
+    readonly taskKey: string
+    readonly label: string
+    readonly reason: string
+    readonly workerSessionId?: string
+  },
+  options?: { readonly skipTaskEnd?: boolean },
+): Promise<RoundOutcome> {
+  const { task, taskKey, label, reason, workerSessionId } = ctx
+  const outcome = suspendForVerdict(loop, escalation)
+  await loop.deps.narrator.blocked(
+    loop.record.ownerSessionId,
+    'blocked-ask-user',
+    { sourceSlug: loop.record.source.slug, taskLabel: label },
+    meta,
+    { record: loop.record, phase: 'suspended' },
+  )
+  if (options?.skipTaskEnd !== true)
+    recordTaskEnd(loop, taskKey, '阻塞', summarizeReason(reason, 40))
+  emitProgress(loop, {
+    verb: 'settle',
+    status: 'blocked',
+    scenario: 'blocked/ask-user',
+    taskKey,
+    taskTitle: task.title,
+    ...(workerSessionId !== undefined ? { workerSessionId } : {}),
+    note: reason,
+  })
+  return outcome
+}
+
+/** 处置重试超限挂起径（裁决③——reason 全文与处置历史进挂起载荷） */
+async function dispositionOverLimitOutcome(
+  loop: ActiveLoop,
+  meta: TriageLadderMeta,
+  ctx: {
+    readonly task: TaskSnapshot
+    readonly taskKey: string
+    readonly label: string
+    readonly reason: string
+    readonly workerSessionId?: string
+  },
+  attempts: number,
+  history: readonly string[],
+): Promise<RoundOutcome> {
+  return await suspendBlockedAskOutcome(
+    loop,
+    {
+      kind: 'disposition-over-limit',
+      ownerSessionId: loop.record.ownerSessionId,
+      source: loop.record.source,
+      task: ctx.task,
+      reason: ctx.reason,
+      attempts,
+      history: [...history],
+    },
+    meta,
+    ctx,
+  )
+}
+
+/** 钩子缺席（装配降级）：无进展形态保留问询硬停（原因全文进挂起载荷）；其余仅落盘续领，
+ *  池态判词机械接管后续叙述。 */
+async function triageLadderWithoutHook(
   loop: ActiveLoop,
   input: TriageLadderInput,
+  meta: TriageLadderMeta,
 ): Promise<RoundOutcome> {
-  const { deps, record, scope, source, controller, exec } = loop
-  const signal = controller.signal
-  const owner = record.ownerSessionId
-  const slug = record.source.slug
+  const { deps } = loop
   const { task, taskKey, label, reason, workerSessionId } = input
-  const meta = {
-    projectId: scope.projectId,
-    taskKey: task.localId,
-    reason,
-    settlement: input.settlement,
-  }
-
-  // 钩子缺席（装配降级）：无进展形态保留问询硬停（原因全文进挂起载荷）；其余仅落盘续领，
-  // 池态判词机械接管后续叙述。
-  if (deps.triage === undefined) {
-    if (input.noProgress) {
-      // 先写状态后发消息（2.12）：登记挂起投影先行，问询消息随后；发送失败零回滚
-      const outcome = suspendForVerdict(loop, {
+  const ctx = { task, taskKey, label, reason, workerSessionId }
+  if (input.noProgress) {
+    return await suspendBlockedAskOutcome(
+      loop,
+      {
         kind: 'blocked-ask-user',
-        ownerSessionId: owner,
-        source: record.source,
+        ownerSessionId: loop.record.ownerSessionId,
+        source: loop.record.source,
         task,
         reason,
         history: [
           '本次阻塞没有任何进展信号（无提交、无文件改动）——处置钩子未装配，按规则直接向你询问',
         ],
-      })
-      await deps.narrator.blocked(
-        owner,
-        'blocked-ask-user',
-        { sourceSlug: slug, taskLabel: label },
-        meta,
-        { record, phase: 'suspended' },
-      )
-      emitProgress(loop, {
-        verb: 'settle',
-        status: 'blocked',
-        scenario: 'blocked/ask-user',
-        taskKey,
-        taskTitle: task.title,
-        ...(workerSessionId !== undefined ? { workerSessionId } : {}),
-        note: reason,
-      })
-      return outcome
-    }
-    deps.narrator.recordIncident({
-      projectId: scope.projectId,
-      sourceSlug: slug,
-      taskKey: task.localId,
-      eventType: 'blocked',
-      error: reason,
-      settlement: input.settlement,
-    })
-    return 'continue'
-  }
-
-  const book = dispositionBookOf(loop, taskKey)
-  if (input.noProgress) {
-    // 无进展信号进处置历史（问询升级时随载荷上浮——裁决全文档口径）
-    book.history.push(
-      '本次结算无进展信号（无提交、无文件改动）——已纳入处置输入',
+      },
+      meta,
+      ctx,
+      { skipTaskEnd: true },
     )
   }
-  const fixChain = await fixChainOf(deps.tasks, scope.projectId, source, task)
-  // 处置循环（失败回灌/无效输出立即重试/缓存决策重放/链深余量守卫/slug 校验）
+  deps.narrator.recordIncident({
+    projectId: meta.projectId,
+    sourceSlug: loop.record.source.slug,
+    taskKey: task.localId,
+    eventType: 'blocked',
+    error: reason,
+    settlement: input.settlement,
+  })
+  return 'continue'
+}
+
+/** 处置决策产物（decided = 决策就绪；undecided = 重试封顶交裁决③；outcome = 退避途中叫停让渡） */
+type DecideTriageResult =
+  | {
+      readonly stage: 'decided'
+      readonly decision: LoopTriageDecision
+      readonly triageSessionId?: string
+      readonly replayed: boolean
+    }
+  | { readonly stage: 'undecided' }
+  | { readonly stage: 'outcome'; readonly outcome: RoundOutcome }
+
+/** 宿主执行前置校验（拒绝 = 抛 hostRejection 计处置失败并回灌，同无效输出径）：
+ *  add-fix 链深余量守卫 + wait-external externalSlug 存在性校验。 */
+async function validateTriageCandidate(
+  loop: ActiveLoop,
+  candidate: LoopTriageDecision,
+  fixChain: LoopTriageFixChain | undefined,
+): Promise<void> {
+  const { deps, scope } = loop
+  if (
+    candidate.action === 'add-fix' &&
+    fixChain !== undefined &&
+    fixChain.remaining < 1
+  ) {
+    throw hostRejection(
+      `add-fix 被拒——fix 链余量不足（链深 ${String(fixChain.depth)}/上限 ${String(fixChain.limit)}，余量 ${String(fixChain.remaining)}）；应选 split-remainder 或 escalate`,
+      JSON.stringify(candidate),
+    )
+  }
+  if (
+    candidate.action === 'wait-external' &&
+    deps.knownContainers !== undefined
+  ) {
+    const known = await deps.knownContainers(scope.projectId)
+    if (!known.includes(candidate.externalSlug)) {
+      throw hostRejection(
+        `wait-external.externalSlug 无效——${candidate.externalSlug} 不在已知容器集`,
+        JSON.stringify(candidate),
+      )
+    }
+  }
+}
+
+/** 处置失败记账（入重试上限；失败摘要回灌——下一轮 prompt lastFailure；diag 埋点 +
+ *  台账 outcome 必发 + 终态进度事件。返回是否可继续——模型输出无效立即重试 / 基建故障
+ *  spawn 同款 backoff 退避；退避途中叫停 = false 让渡终止收口） */
+async function triageAttemptFailure(
+  loop: ActiveLoop,
+  input: TriageLadderInput,
+  book: DispositionBook,
+  cause: Error | string,
+  signal: AbortSignal,
+): Promise<boolean> {
+  const { taskKey } = input
+  const summary = triageFailureSummary(cause)
+  book.lastFailure = summary
+  const invalid = isTriageInvalidOutput(cause)
+  book.history.push(
+    `第${String(book.attempts)}次处置——分析未得出结论${invalid ? `（输出摘要: ${summary}）` : ''}`,
+  )
+  // 失败散点走 diag 埋点（AGENTS §7——event 前缀 triage，落盘可查，不再 console 散点）
+  emitLoopDiag(
+    loop,
+    'warn',
+    'triage-failed',
+    `${taskKey} attempt ${String(book.attempts)}/${String(LOOP_TRIAGE_MAX_ATTEMPTS)}: ${summary}`,
+  )
+  // 重试失败径必发台账 outcome（失败原因——复盘事实源关键组成，不只进 escalation history）
+  emitTriageEvent(loop, 'triage-outcome', {
+    taskKey,
+    attempt: book.attempts,
+    outcome: 'failed',
+    failureReason: summary,
+  })
+  // 终态进度事件（spawn 失败径仍发射且 payload 无 workerSessionId）
+  emitProgress(loop, {
+    verb: 'triage',
+    status: 'blocked',
+    scenario: 'loop/triage',
+    taskKey,
+    taskTitle: input.task.title,
+    expertKey: TRIAGE_EXPERT_KEY,
+    attempt: book.attempts,
+    note: `处置分析失败：${summary}`,
+  })
+  if (invalid) return true
+  return await sleepOrAbort(
+    signal,
+    backoffDelayMs(loop.delays.backoffBaseMs, book.attempts),
+  )
+}
+
+/** 处置循环（失败回灌/无效输出立即重试/缓存决策重放/链深余量守卫/slug 校验——封顶交裁决③） */
+async function decideTriage(
+  loop: ActiveLoop,
+  hook: LoopTriageHook,
+  input: TriageLadderInput,
+  book: DispositionBook,
+  fixChain: LoopTriageFixChain | undefined,
+): Promise<DecideTriageResult> {
+  const { deps, record, scope, exec } = loop
+  const { task, taskKey, reason } = input
+  const signal = loop.controller.signal
+  if (book.decision !== undefined) {
+    book.history.push('重放已缓存处置决策（不重跑分析）——执行')
+    return {
+      stage: 'decided',
+      decision: book.decision.decision,
+      triageSessionId: book.decision.workerSessionId,
+      replayed: true,
+    }
+  }
   let triageSessionId: string | undefined
   let decision: LoopTriageDecision | undefined
-  let replayed = false
-  if (book.decision !== undefined) {
-    decision = book.decision.decision
-    triageSessionId = book.decision.workerSessionId
-    replayed = true
-    book.history.push('重放已缓存处置决策（不重跑分析）——执行')
-  } else {
-    while (decision === undefined && book.attempts < LOOP_TRIAGE_MAX_ATTEMPTS) {
-      book.attempts += 1
-      // 开始事件（压模型分析静默窗；无 workerSessionId）
+  while (decision === undefined && book.attempts < LOOP_TRIAGE_MAX_ATTEMPTS) {
+    book.attempts += 1
+    // 开始事件（压模型分析静默窗；无 workerSessionId）
+    emitProgress(loop, {
+      verb: 'triage',
+      status: 'running',
+      scenario: 'loop/triage',
+      taskKey,
+      taskTitle: task.title,
+      expertKey: TRIAGE_EXPERT_KEY,
+      attempt: book.attempts,
+      note: `处置分析（第 ${String(book.attempts)} 次）`,
+    })
+    try {
+      const result = await hook.run({
+        projectId: scope.projectId,
+        source: record.source,
+        ownerSessionId: record.ownerSessionId,
+        parent: exec.parent,
+        signal,
+        task,
+        reason,
+        settlement: input.settlement,
+        ...(input.noProgress ? { noProgress: true } : {}),
+        ...(book.lastFailure !== undefined
+          ? { lastFailure: book.lastFailure }
+          : {}),
+        ...(fixChain !== undefined ? { fixChain } : {}),
+      })
+      const candidate = result.decision
+      triageSessionId = result.workerSessionId
+      // 宿主执行前置校验（拒绝 = 计处置失败并回灌，同无效输出径）
+      await validateTriageCandidate(loop, candidate, fixChain)
+      decision = candidate
+      book.lastFailure = undefined // 决策通过——回灌摘要清账
+      book.history.push(
+        `第${String(book.attempts)}次处置——${triageDecisionNote(decision)}`,
+      )
+      // 终态事件（决策动作折入 note；workerSessionId 缺席 = spawn 失败径照发）
       emitProgress(loop, {
         verb: 'triage',
-        status: 'running',
+        status: 'completed',
         scenario: 'loop/triage',
         taskKey,
         taskTitle: task.title,
         expertKey: TRIAGE_EXPERT_KEY,
+        ...(triageSessionId !== undefined
+          ? { workerSessionId: triageSessionId }
+          : {}),
         attempt: book.attempts,
-        note: `处置分析（第 ${String(book.attempts)} 次）`,
+        note: triageDecisionNote(decision),
       })
-      try {
-        const result = await deps.triage.run({
-          projectId: scope.projectId,
-          source: record.source,
-          ownerSessionId: owner,
-          parent: exec.parent,
-          signal,
-          task,
-          reason,
-          settlement: input.settlement,
-          ...(input.noProgress ? { noProgress: true } : {}),
-          ...(book.lastFailure !== undefined
-            ? { lastFailure: book.lastFailure }
-            : {}),
-          ...(fixChain !== undefined ? { fixChain } : {}),
-        })
-        const candidate = result.decision
-        triageSessionId = result.workerSessionId
-        // 宿主执行前置校验（拒绝 = 计处置失败并回灌，同无效输出径）
-        if (
-          candidate.action === 'add-fix' &&
-          fixChain !== undefined &&
-          fixChain.remaining < 1
-        ) {
-          throw hostRejection(
-            `add-fix 被拒——fix 链余量不足（链深 ${String(fixChain.depth)}/上限 ${String(fixChain.limit)}，余量 ${String(fixChain.remaining)}）；应选 split-remainder 或 escalate`,
-            JSON.stringify(candidate),
-          )
-        }
-        if (
-          candidate.action === 'wait-external' &&
-          deps.knownContainers !== undefined
-        ) {
-          const known = await deps.knownContainers(scope.projectId)
-          if (!known.includes(candidate.externalSlug)) {
-            throw hostRejection(
-              `wait-external.externalSlug 无效——${candidate.externalSlug} 不在已知容器集`,
-              JSON.stringify(candidate),
-            )
-          }
-        }
-        decision = candidate
-        book.lastFailure = undefined // 决策通过——回灌摘要清账
-        book.history.push(
-          `第${String(book.attempts)}次处置——${triageDecisionNote(decision)}`,
-        )
-        // 终态事件（决策动作折入 note；workerSessionId 缺席 = spawn 失败径照发）
-        emitProgress(loop, {
-          verb: 'triage',
-          status: 'completed',
-          scenario: 'loop/triage',
-          taskKey,
-          taskTitle: task.title,
-          expertKey: TRIAGE_EXPERT_KEY,
-          ...(triageSessionId !== undefined
-            ? { workerSessionId: triageSessionId }
-            : {}),
-          attempt: book.attempts,
-          note: triageDecisionNote(decision),
-        })
-      } catch (cause) {
-        // 处置失败——入重试上限；失败摘要回灌（下一轮 prompt lastFailure）；
-        // 分流：模型输出无效 → 立即重试；基建故障 → spawn 同款 backoff 退避
-        const summary = triageFailureSummary(cause)
-        book.lastFailure = summary
-        const invalid = isTriageInvalidOutput(cause)
-        book.history.push(
-          `第${String(book.attempts)}次处置——分析未得出结论${invalid ? `（输出摘要: ${summary}）` : ''}`,
-        )
-        // 失败散点走 diag 埋点（AGENTS §7——event 前缀 triage，落盘可查，不再 console 散点）
-        emitLoopDiag(
-          loop,
-          'warn',
-          'triage-failed',
-          `${taskKey} attempt ${String(book.attempts)}/${String(LOOP_TRIAGE_MAX_ATTEMPTS)}: ${summary}`,
-        )
-        // 重试失败径必发台账 outcome（失败原因——复盘事实源关键组成，不只进 escalation history）
-        emitTriageEvent(loop, 'triage-outcome', {
-          taskKey,
-          attempt: book.attempts,
-          outcome: 'failed',
-          failureReason: summary,
-        })
-        // 终态进度事件（spawn 失败径仍发射且 payload 无 workerSessionId）
-        emitProgress(loop, {
-          verb: 'triage',
-          status: 'blocked',
-          scenario: 'loop/triage',
-          taskKey,
-          taskTitle: task.title,
-          expertKey: TRIAGE_EXPERT_KEY,
-          attempt: book.attempts,
-          note: `处置分析失败：${summary}`,
-        })
-        if (!invalid) {
-          const paused = await sleepOrAbort(
-            signal,
-            backoffDelayMs(loop.delays.backoffBaseMs, book.attempts),
-          )
-          if (!paused) return 'terminal' // 退避途中被叫停——让渡终止收口
-        }
-      }
+    } catch (cause) {
+      const continued = await triageAttemptFailure(
+        loop,
+        input,
+        book,
+        cause instanceof Error ? cause : String(cause),
+        signal,
+      )
+      if (!continued) return { stage: 'outcome', outcome: 'terminal' }
     }
   }
-  if (decision === undefined) {
-    // 处置重试超限（同任务计数封顶）→ 异常径 + 裁决③：挂起待裁决（reason 全文与处置历史进挂起载荷）
-    // 先写状态后发消息（2.12）
-    const outcome = suspendForVerdict(loop, {
-      kind: 'disposition-over-limit',
-      ownerSessionId: owner,
-      source: record.source,
-      task,
-      reason,
-      attempts: book.attempts,
-      history: [...book.history],
-    })
-    await deps.narrator.blocked(
-      owner,
-      'blocked-ask-user',
-      { sourceSlug: slug, taskLabel: label },
-      meta,
-      { record, phase: 'suspended' },
-    )
-    recordTaskEnd(loop, taskKey, '阻塞', summarizeReason(reason, 40))
-    // 阻塞（处置重试超限）
-    emitProgress(loop, {
-      verb: 'settle',
-      status: 'blocked',
-      scenario: 'blocked/ask-user',
-      taskKey,
-      taskTitle: task.title,
-      workerSessionId,
-      note: reason,
-    })
-    return outcome
-  }
-  book.decision = {
-    decision,
-    ...(triageSessionId !== undefined
-      ? { workerSessionId: triageSessionId }
-      : {}),
-  } // 决策缓存（执行成功/重放再败即清账）
-  // 台账 decided（新决策产出点，执行前；重放径不发、每次执行尝试发 outcome）
-  if (!replayed) {
-    emitTriageEvent(loop, 'triage-decided', {
-      taskKey,
-      attempt: book.attempts,
-      action: decision.action,
-      ...((decision.action === 'add-fix' ||
-        decision.action === 'split-remainder') &&
-      decision.note !== undefined
-        ? { note: decision.note }
-        : {}),
-      inputDigest: `${summarizeReason(reason)}｜处置历史：${book.history.join('；')}`,
-      ...(triageSessionId !== undefined
-        ? { workerSessionId: triageSessionId }
-        : {}),
-      expertKey: TRIAGE_EXPERT_KEY,
-    })
-  }
+  if (decision === undefined) return { stage: 'undecided' }
+  return { stage: 'decided', decision, triageSessionId, replayed: false }
+}
 
-  // 台账 outcome 发射缝（每次执行尝试点——attempt/replayed/处置会话 id/expertKey 统一承载）
-  const emitTriageOutcome = (
+/** 台账事件发射缝（decided 单发——新决策产出点执行前、重放径不发；outcome 每执行尝试——
+ *  attempt/replayed/处置会话 id/expertKey 统一承载） */
+function triageEventEmitter(
+  loop: ActiveLoop,
+  input: TriageLadderInput,
+  book: DispositionBook,
+  triageSessionId: string | undefined,
+  replayed: boolean,
+): {
+  readonly emitDecided: () => void
+  readonly emitOutcome: (
+    outcome: TriageOutcomePayload['outcome'],
+    extra?: Partial<TriageOutcomePayload>,
+  ) => void
+} {
+  const { taskKey, reason } = input
+  const emitOutcome = (
     outcome: TriageOutcomePayload['outcome'],
     extra: Partial<TriageOutcomePayload> = {},
   ): void => {
@@ -3575,260 +3994,111 @@ async function runTriageLadder(
       ...extra,
     })
   }
+  return {
+    emitOutcome,
+    emitDecided: () => {
+      if (replayed) return
+      const { decision } = book.decision ?? {}
+      if (decision === undefined) return
+      emitTriageEvent(loop, 'triage-decided', {
+        taskKey,
+        attempt: book.attempts,
+        action: decision.action,
+        ...((decision.action === 'add-fix' ||
+          decision.action === 'split-remainder') &&
+        decision.note !== undefined
+          ? { note: decision.note }
+          : {}),
+        inputDigest: `${summarizeReason(reason)}｜处置历史：${book.history.join('；')}`,
+        ...(triageSessionId !== undefined
+          ? { workerSessionId: triageSessionId }
+          : {}),
+        expertKey: TRIAGE_EXPERT_KEY,
+      })
+    },
+  }
+}
 
-  if (decision.action === 'add-fix') {
-    try {
-      const recurrenceVars = await recurrenceChainVarsOf(loop, task)
-      const added = await deps.tasks.addTask({
-        projectKey: scope.projectId,
-        slug: source.slug,
-        title: decision.title ?? `Fix: ${task.title}`,
-        ...(decision.taskDesc !== undefined
-          ? { brief: decision.taskDesc }
-          : {}),
-        acceptanceCriteria: decision.acceptanceCriteria, // 建卡门：AC 必填非空（决策解析已校验，逐字落卡）
-        sourceTask: { slug: task.slug, localId: task.localId },
-        blockSource: true, // 单事务同置源 blocked + fix 完成自动恢复（addTask 机械面）
-        ...(task.expert !== undefined && task.expert !== ''
-          ? { expert: task.expert }
-          : {}), // 专家键继承源任务（缺失/不可用保留原键——派发路由面裁定）
-        ...(task.tiers !== undefined ? { tiers: task.tiers } : {}), // 交付档位继承源任务（结算证据门随卡走）
-        ...(recurrenceVars !== undefined ? { context: recurrenceVars } : {}), // 判例事实结构化携带（T0 派生径——零语义）
-      })
-      book.decision = undefined // 执行成功——缓存清账（防陈旧决策跨结算重放）
-      emitTriageOutcome('add-fix', {
-        fixTaskKey: `${task.slug}/${added.localId}`,
-      })
-      // 自愈阻塞——静默：incident 落盘 + 进度事件投影
-      deps.narrator.recordIncident({
-        ...meta,
-        sourceSlug: slug,
-        eventType: 'blocked',
-        error: reason,
-      })
-      recordTaskEnd(loop, taskKey, '阻塞', `修复任务 ${added.localId}`)
-      emitProgress(loop, {
-        verb: 'settle',
-        status: 'blocked',
-        scenario: 'blocked/auto-fixed',
-        taskKey,
-        taskTitle: task.title,
-        workerSessionId,
-        note: reason,
-      })
-    } catch (cause) {
-      const execMessage = cause instanceof Error ? cause.message : String(cause)
-      if ((cause as { code?: unknown }).code === 'ERR_CHAIN_DEPTH_EXCEEDED') {
-        // fix 链深到顶（addTask 权威校验）→ 叙述 + 裁决④：挂起待裁决
-        // 先写状态后发消息（2.12）
-        book.decision = undefined
-        emitTriageOutcome('failed', {
-          failureReason: `add-fix 被拒——fix 链已达上限（${execMessage}）`,
-        })
-        const depthData = (
-          cause as { data?: { depth?: number; limit?: number } }
-        ).data
-        book.history.push(
-          `第${String(book.attempts)}次处置——修复任务创建被拒（修复链已达上限）`,
-        )
-        const outcome = suspendForVerdict(loop, {
-          kind: 'fix-chain-over-limit',
-          ownerSessionId: owner,
-          source: record.source,
-          task,
-          reason,
-          ...(depthData?.depth !== undefined ? { depth: depthData.depth } : {}),
-          ...(depthData?.limit !== undefined ? { limit: depthData.limit } : {}),
-          history: [...book.history],
-        })
-        await deps.narrator.blocked(
-          owner,
-          'blocked-ask-user',
-          { sourceSlug: slug, taskLabel: label },
-          meta,
-          { record, phase: 'suspended' },
-        )
-        recordTaskEnd(loop, taskKey, '阻塞', summarizeReason(reason, 40))
-        // 阻塞（fix 链深到顶——add-fix 结构性被拒）
-        emitProgress(loop, {
-          verb: 'settle',
-          status: 'blocked',
-          scenario: 'blocked/ask-user',
-          taskKey,
-          taskTitle: task.title,
-          workerSessionId,
-          note: reason,
-        })
-        return outcome
-      }
-      // 落库失败 fail-soft：首次失败保留决策缓存（再遇 blocked 重放执行不重跑分析）；
-      // 重放再败 → 清缓存升级第三层（有界——防无限重放同失败径）。
-      // 台账：执行失败径必发 outcome（失败原因）。
-      emitTriageOutcome('failed', { failureReason: execMessage })
-      if (replayed) {
-        book.decision = undefined
-        book.history.push('重放执行再次失败——缓存清账，交人工裁决')
-        emitLoopDiag(
-          loop,
-          'warn',
-          'triage-replay-failed',
-          `${taskKey}: ${execMessage}`,
-        )
-        // 先写状态后发消息（2.12）——add-fix 重放再败径
-        const outcome = suspendForVerdict(loop, {
-          kind: 'blocked-ask-user',
-          ownerSessionId: owner,
-          source: record.source,
-          task,
-          reason,
-          history: [...book.history],
-        })
-        await deps.narrator.blocked(
-          owner,
-          'blocked-ask-user',
-          { sourceSlug: slug, taskLabel: label },
-          meta,
-          { record, phase: 'suspended' },
-        )
-        recordTaskEnd(loop, taskKey, '阻塞', summarizeReason(reason, 40))
-        // 阻塞（add-fix 重放再败——缓存清账交人工裁决）
-        emitProgress(loop, {
-          verb: 'settle',
-          status: 'blocked',
-          scenario: 'blocked/ask-user',
-          taskKey,
-          taskTitle: task.title,
-          workerSessionId,
-          note: reason,
-        })
-        // 裁决⑤⑥（重放再败径 ×2）：挂起待裁决（缓存清账后交 owner 对话面）
-        return outcome
-      }
-      emitLoopDiag(
-        loop,
-        'warn',
-        'triage-exec-failed',
-        `${taskKey} add-fix: ${execMessage}`,
-      )
-      deps.narrator.recordIncident({
-        projectId: scope.projectId,
-        sourceSlug: slug,
-        taskKey: task.localId,
-        eventType: 'blocked',
-        error: reason,
-        settlement: input.settlement,
-      })
-    }
-    return 'continue'
+/**
+ * 处置阶梯（同任务处置计数封顶强制升级；无效/越权输出计处置失败入重试上限。钩子缺席
+ * （装配降级）= 无进展保留问询硬停、其余仅落盘续领。
+ */
+async function runTriageLadder(
+  loop: ActiveLoop,
+  input: TriageLadderInput,
+): Promise<RoundOutcome> {
+  const { deps, scope, source } = loop
+  const { task, taskKey, label, reason, workerSessionId } = input
+  const meta: TriageLadderMeta = {
+    projectId: scope.projectId,
+    taskKey: task.localId,
+    reason,
+    settlement: input.settlement,
   }
-  if (decision.action === 'split-remainder') {
-    try {
-      // disc-N 机械（blockSource:false）：继任任务承接剩余范围，源任务保持 blocked 不恢复
-      // ——不重头开始的结构保证（继任活跃期源不重跑全简报；pending 继任在场，池态判词不误报）
-      const added = await deps.tasks.addTask({
-        projectKey: scope.projectId,
-        slug: source.slug,
-        title: decision.title ?? `Split: ${task.title}`,
-        ...(decision.taskDesc !== undefined
-          ? { brief: decision.taskDesc }
-          : {}),
-        acceptanceCriteria: decision.acceptanceCriteria, // 建卡门：AC 必填非空（决策解析已校验，逐字落卡）
-        sourceTask: { slug: task.slug, localId: task.localId },
-        blockSource: false,
-        ...(task.expert !== undefined && task.expert !== ''
-          ? { expert: task.expert }
-          : {}), // 专家键继承源任务（disc 继任同源保留原键）
-        ...(task.tiers !== undefined ? { tiers: task.tiers } : {}), // 交付档位继承源任务（结算证据门随卡走）
-      })
-      book.decision = undefined // 执行成功——缓存清账（防陈旧决策跨结算重放）
-      emitTriageOutcome('split-remainder', {
-        splitTaskKey: `${task.slug}/${added.localId}`,
-      })
-      // 自愈阻塞——静默：incident 落盘 + 进度事件投影
-      deps.narrator.recordIncident({
-        ...meta,
-        sourceSlug: slug,
-        eventType: 'blocked',
-        error: reason,
-      })
-      recordTaskEnd(loop, taskKey, '阻塞', `继任 ${added.localId}`)
-      emitProgress(loop, {
-        verb: 'settle',
-        status: 'blocked',
-        scenario: 'blocked/split',
-        taskKey,
-        taskTitle: task.title,
-        workerSessionId,
-        note: reason,
-      })
-    } catch (cause) {
-      const execMessage = cause instanceof Error ? cause.message : String(cause)
-      // split 落库失败 fail-soft（缓存语义同 add-fix：首次保缓存待重放、重放再败清账升级）；
-      // 台账：执行失败径必发 outcome（失败原因）。
-      emitTriageOutcome('failed', { failureReason: execMessage })
-      if (replayed) {
-        book.decision = undefined
-        book.history.push('重放执行再次失败——缓存清账，交人工裁决')
-        emitLoopDiag(
-          loop,
-          'warn',
-          'triage-replay-failed',
-          `${taskKey}: ${execMessage}`,
-        )
-        // 先写状态后发消息（2.12）——split 重放再败径
-        const outcome = suspendForVerdict(loop, {
-          kind: 'blocked-ask-user',
-          ownerSessionId: owner,
-          source: record.source,
-          task,
-          reason,
-          history: [...book.history],
-        })
-        await deps.narrator.blocked(
-          owner,
-          'blocked-ask-user',
-          { sourceSlug: slug, taskLabel: label },
-          meta,
-          { record, phase: 'suspended' },
-        )
-        recordTaskEnd(loop, taskKey, '阻塞', summarizeReason(reason, 40))
-        // 阻塞（split 重放再败——缓存清账交人工裁决）
-        emitProgress(loop, {
-          verb: 'settle',
-          status: 'blocked',
-          scenario: 'blocked/ask-user',
-          taskKey,
-          taskTitle: task.title,
-          workerSessionId,
-          note: reason,
-        })
-        // 裁决⑤⑥（重放再败径 ×2）：挂起待裁决（缓存清账后交 owner 对话面）
-        return outcome
-      }
-      emitLoopDiag(
-        loop,
-        'warn',
-        'triage-exec-failed',
-        `${taskKey} split-remainder: ${execMessage}`,
-      )
-      deps.narrator.recordIncident({
-        projectId: scope.projectId,
-        sourceSlug: slug,
-        taskKey: task.localId,
-        eventType: 'blocked',
-        error: reason,
-        settlement: input.settlement,
-      })
-    }
-    return 'continue'
+
+  if (deps.triage === undefined)
+    return await triageLadderWithoutHook(loop, input, meta)
+
+  const book = dispositionBookOf(loop, taskKey)
+  if (input.noProgress) {
+    // 无进展信号进处置历史（问询升级时随载荷上浮——裁决全文档口径）
+    book.history.push(
+      '本次结算无进展信号（无提交、无文件改动）——已纳入处置输入',
+    )
   }
+  const fixChain = await fixChainOf(deps.tasks, scope.projectId, source, task)
+  const decided = await decideTriage(loop, deps.triage, input, book, fixChain)
+  if (decided.stage === 'outcome') return decided.outcome
+  if (decided.stage === 'undecided') {
+    return await dispositionOverLimitOutcome(
+      loop,
+      meta,
+      input,
+      book.attempts,
+      book.history,
+    )
+  }
+  const { decision, triageSessionId, replayed } = decided
+  book.decision = {
+    decision,
+    ...(triageSessionId !== undefined
+      ? { workerSessionId: triageSessionId }
+      : {}),
+  } // 决策缓存（执行成功/重放再败即清账）
+  const { emitDecided, emitOutcome } = triageEventEmitter(
+    loop,
+    input,
+    book,
+    triageSessionId,
+    replayed,
+  )
+  emitDecided()
+
+  if (decision.action === 'add-fix')
+    return await addFixOutcome(
+      loop,
+      decision,
+      meta,
+      input,
+      emitOutcome,
+      replayed,
+    )
+  if (decision.action === 'split-remainder')
+    return await splitRemainderOutcome(
+      loop,
+      decision,
+      meta,
+      input,
+      emitOutcome,
+      replayed,
+    )
   if (decision.action === 'wait-external') {
     book.decision = undefined // 执行（记录等待）即清账——后续 blocked 再入阶梯重跑分析
-    emitTriageOutcome('wait-external') // 挂起动作本身即执行回执（真实终局由后续任务事件承载）
+    emitOutcome('wait-external') // 挂起动作本身即执行回执（真实终局由后续任务事件承载）
     // 自愈阻塞——静默：incident 落盘 + 进度事件投影
     deps.narrator.recordIncident({
       ...meta,
-      sourceSlug: slug,
+      sourceSlug: source.slug,
       eventType: 'blocked',
       error: reason,
     })
@@ -3846,36 +4116,262 @@ async function runTriageLadder(
   }
   // escalate → 异常径 + 裁决⑦：挂起待裁决（处置历史已由阶梯循环记录本决策行；
   //  escalate = 上浮主会话——升级载荷四节建议随挂起载荷上浮，缺席 = 旧无载荷形态）
-  emitTriageOutcome('escalate') // 挂起动作本身即执行回执（真实终局由后续 suspension 与任务事件承载）
-  // 先写状态后发消息（2.12）
-  const outcome = suspendForVerdict(loop, {
-    kind: 'blocked-ask-user',
-    ownerSessionId: owner,
-    source: record.source,
-    task,
-    reason,
-    history: [...book.history],
-    ...(decision.payload !== undefined ? { advice: decision.payload } : {}),
-  })
-  await deps.narrator.blocked(
-    owner,
-    'blocked-ask-user',
-    { sourceSlug: slug, taskLabel: label },
+  emitOutcome('escalate') // 挂起动作本身即执行回执（真实终局由后续 suspension 与任务事件承载）
+  return await suspendBlockedAskOutcome(
+    loop,
+    {
+      kind: 'blocked-ask-user',
+      ownerSessionId: loop.record.ownerSessionId,
+      source: loop.record.source,
+      task,
+      reason,
+      history: [...book.history],
+      ...(decision.payload !== undefined ? { advice: decision.payload } : {}),
+    },
     meta,
-    { record, phase: 'suspended' },
+    input,
   )
-  recordTaskEnd(loop, taskKey, '阻塞', summarizeReason(reason, 40))
-  // 阻塞（循环无法自行处理——处置阶梯 escalate 上浮）
-  emitProgress(loop, {
-    verb: 'settle',
-    status: 'blocked',
-    scenario: 'blocked/ask-user',
-    taskKey,
-    taskTitle: task.title,
-    workerSessionId,
-    note: reason,
+}
+
+/** add-fix 执行径（单事务建 fix 链 + blockSource 挂接源任务——fix 完成自动恢复；
+ *  链深到顶挂起裁决④、落库失败 fail-soft——首次保缓存待重放、重放再败清账升级）。 */
+async function addFixOutcome(
+  loop: ActiveLoop,
+  decision: Extract<LoopTriageDecision, { action: 'add-fix' }>,
+  meta: TriageLadderMeta,
+  input: TriageLadderInput,
+  emitOutcome: (
+    outcome: TriageOutcomePayload['outcome'],
+    extra?: Partial<TriageOutcomePayload>,
+  ) => void,
+  replayed: boolean,
+): Promise<RoundOutcome> {
+  const { deps, scope, source } = loop
+  const { task, taskKey, reason, workerSessionId } = input
+  const book = dispositionBookOf(loop, taskKey)
+  try {
+    const recurrenceVars = await recurrenceChainVarsOf(loop, task)
+    const added = await deps.tasks.addTask({
+      projectKey: scope.projectId,
+      slug: source.slug,
+      title: decision.title ?? `Fix: ${task.title}`,
+      ...(decision.taskDesc !== undefined ? { brief: decision.taskDesc } : {}),
+      acceptanceCriteria: decision.acceptanceCriteria, // 建卡门：AC 必填非空（决策解析已校验，逐字落卡）
+      sourceTask: { slug: task.slug, localId: task.localId },
+      blockSource: true, // 单事务同置源 blocked + fix 完成自动恢复（addTask 机械面）
+      ...(task.expert !== undefined && task.expert !== ''
+        ? { expert: task.expert }
+        : {}), // 专家键继承源任务（缺失/不可用保留原键——派发路由面裁定）
+      ...(task.tiers !== undefined ? { tiers: task.tiers } : {}), // 交付档位继承源任务（结算证据门随卡走）
+      ...(recurrenceVars !== undefined ? { context: recurrenceVars } : {}), // 判例事实结构化携带（T0 派生径——零语义）
+    })
+    book.decision = undefined // 执行成功——缓存清账（防陈旧决策跨结算重放）
+    emitOutcome('add-fix', {
+      fixTaskKey: `${task.slug}/${added.localId}`,
+    })
+    // 自愈阻塞——静默：incident 落盘 + 进度事件投影
+    deps.narrator.recordIncident({
+      ...meta,
+      sourceSlug: source.slug,
+      eventType: 'blocked',
+      error: reason,
+    })
+    recordTaskEnd(loop, taskKey, '阻塞', `修复任务 ${added.localId}`)
+    emitProgress(loop, {
+      verb: 'settle',
+      status: 'blocked',
+      scenario: 'blocked/auto-fixed',
+      taskKey,
+      taskTitle: task.title,
+      workerSessionId,
+      note: reason,
+    })
+  } catch (cause) {
+    const execMessage = cause instanceof Error ? cause.message : String(cause)
+    if (
+      cause instanceof Error &&
+      'code' in cause &&
+      cause.code === 'ERR_CHAIN_DEPTH_EXCEEDED'
+    )
+      return await chainDepthRejectedOutcome(
+        loop,
+        meta,
+        input,
+        emitOutcome,
+        cause,
+        execMessage,
+      )
+    // 落库失败 fail-soft：首次失败保留决策缓存（再遇 blocked 重放执行不重跑分析）；
+    // 重放再败 → 清缓存升级第三层（有界——防无限重放同失败径）。
+    // 台账：执行失败径必发 outcome（失败原因）。
+    emitOutcome('failed', { failureReason: execMessage })
+    if (replayed)
+      return await triageReplayFailedOutcome(loop, meta, input, execMessage)
+    emitLoopDiag(
+      loop,
+      'warn',
+      'triage-exec-failed',
+      `${taskKey} add-fix: ${execMessage}`,
+    )
+    deps.narrator.recordIncident({
+      projectId: meta.projectId,
+      sourceSlug: source.slug,
+      taskKey: task.localId,
+      eventType: 'blocked',
+      error: reason,
+      settlement: input.settlement,
+    })
+  }
+  return 'continue'
+}
+
+/** fix 链深到顶执行径（addTask 权威校验 ERR_CHAIN_DEPTH_EXCEEDED——叙述 + 裁决④挂起待裁决） */
+async function chainDepthRejectedOutcome(
+  loop: ActiveLoop,
+  meta: TriageLadderMeta,
+  input: TriageLadderInput,
+  emitOutcome: (
+    outcome: TriageOutcomePayload['outcome'],
+    extra?: Partial<TriageOutcomePayload>,
+  ) => void,
+  cause: Error,
+  execMessage: string,
+): Promise<RoundOutcome> {
+  const book = dispositionBookOf(loop, input.taskKey)
+  book.decision = undefined
+  emitOutcome('failed', {
+    failureReason: `add-fix 被拒——fix 链已达上限（${execMessage}）`,
   })
-  return outcome
+  const depthData = ('data' in cause ? cause.data : undefined) as
+    | { depth?: number; limit?: number }
+    | undefined
+  book.history.push(
+    `第${String(book.attempts)}次处置——修复任务创建被拒（修复链已达上限）`,
+  )
+  // 先写状态后发消息（2.12）——阻塞（fix 链深到顶：add-fix 结构性被拒）
+  return await suspendBlockedAskOutcome(
+    loop,
+    {
+      kind: 'fix-chain-over-limit',
+      ownerSessionId: loop.record.ownerSessionId,
+      source: loop.record.source,
+      task: input.task,
+      reason: input.reason,
+      ...(depthData?.depth !== undefined ? { depth: depthData.depth } : {}),
+      ...(depthData?.limit !== undefined ? { limit: depthData.limit } : {}),
+      history: [...book.history],
+    },
+    meta,
+    input,
+  )
+}
+
+/** 重放执行再败径（裁决⑤⑥ ×2——缓存清账交人工裁决；add-fix 与 split-remainder 共用） */
+async function triageReplayFailedOutcome(
+  loop: ActiveLoop,
+  meta: TriageLadderMeta,
+  input: TriageLadderInput,
+  execMessage: string,
+): Promise<RoundOutcome> {
+  const book = dispositionBookOf(loop, input.taskKey)
+  book.decision = undefined
+  book.history.push('重放执行再次失败——缓存清账，交人工裁决')
+  emitLoopDiag(
+    loop,
+    'warn',
+    'triage-replay-failed',
+    `${input.taskKey}: ${execMessage}`,
+  )
+  // 先写状态后发消息（2.12）——阻塞（重放再败——缓存清账交人工裁决）
+  return await suspendBlockedAskOutcome(
+    loop,
+    {
+      kind: 'blocked-ask-user',
+      ownerSessionId: loop.record.ownerSessionId,
+      source: loop.record.source,
+      task: input.task,
+      reason: input.reason,
+      history: [...book.history],
+    },
+    meta,
+    input,
+  )
+}
+
+/** split-remainder 执行径（disc-N 机械 blockSource:false——继任承接剩余范围，源任务保持
+ *  blocked 不恢复：不重头开始的结构保证；落库失败 fail-soft 缓存语义同 add-fix）。 */
+async function splitRemainderOutcome(
+  loop: ActiveLoop,
+  decision: Extract<LoopTriageDecision, { action: 'split-remainder' }>,
+  meta: TriageLadderMeta,
+  input: TriageLadderInput,
+  emitOutcome: (
+    outcome: TriageOutcomePayload['outcome'],
+    extra?: Partial<TriageOutcomePayload>,
+  ) => void,
+  replayed: boolean,
+): Promise<RoundOutcome> {
+  const { deps, scope, source } = loop
+  const { task, taskKey, reason, workerSessionId } = input
+  const book = dispositionBookOf(loop, taskKey)
+  try {
+    const added = await deps.tasks.addTask({
+      projectKey: scope.projectId,
+      slug: source.slug,
+      title: decision.title ?? `Split: ${task.title}`,
+      ...(decision.taskDesc !== undefined ? { brief: decision.taskDesc } : {}),
+      acceptanceCriteria: decision.acceptanceCriteria, // 建卡门：AC 必填非空（决策解析已校验，逐字落卡）
+      sourceTask: { slug: task.slug, localId: task.localId },
+      blockSource: false,
+      ...(task.expert !== undefined && task.expert !== ''
+        ? { expert: task.expert }
+        : {}), // 专家键继承源任务（disc 继任同源保留原键）
+      ...(task.tiers !== undefined ? { tiers: task.tiers } : {}), // 交付档位继承源任务（结算证据门随卡走）
+    })
+    book.decision = undefined // 执行成功——缓存清账（防陈旧决策跨结算重放）
+    emitOutcome('split-remainder', {
+      splitTaskKey: `${task.slug}/${added.localId}`,
+    })
+    // 自愈阻塞——静默：incident 落盘 + 进度事件投影
+    deps.narrator.recordIncident({
+      ...meta,
+      sourceSlug: source.slug,
+      eventType: 'blocked',
+      error: reason,
+    })
+    recordTaskEnd(loop, taskKey, '阻塞', `继任 ${added.localId}`)
+    emitProgress(loop, {
+      verb: 'settle',
+      status: 'blocked',
+      scenario: 'blocked/split',
+      taskKey,
+      taskTitle: task.title,
+      workerSessionId,
+      note: reason,
+    })
+  } catch (cause) {
+    const execMessage = cause instanceof Error ? cause.message : String(cause)
+    // split 落库失败 fail-soft（缓存语义同 add-fix：首次保缓存待重放、重放再败清账升级）；
+    // 台账：执行失败径必发 outcome（失败原因）。
+    emitOutcome('failed', { failureReason: execMessage })
+    if (replayed)
+      return await triageReplayFailedOutcome(loop, meta, input, execMessage)
+    emitLoopDiag(
+      loop,
+      'warn',
+      'triage-exec-failed',
+      `${taskKey} split-remainder: ${execMessage}`,
+    )
+    deps.narrator.recordIncident({
+      projectId: meta.projectId,
+      sourceSlug: source.slug,
+      taskKey: task.localId,
+      eventType: 'blocked',
+      error: reason,
+      settlement: input.settlement,
+    })
+  }
+  return 'continue'
 }
 
 // ─────────────────────────── no-task 三态判词与终局收口 ───────────────────────────
@@ -3961,144 +4457,163 @@ async function onNoTask(
   pool: PoolSnapshot,
 ): Promise<RoundOutcome> {
   const verdict = classifyPool(pool)
-  if (verdict === 'done') {
-    // done 径承接检查：open bug ∧ 源任务非终态 ∧ 无活后继 → 不收口，转挂起问询
-    // （载荷带未承接清单）——「修复链不丢」的机械保证：bug 卡在台账即队列，收口门兜底
-    const unclaimed = await unclaimedOpenBugs(loop)
-    if (unclaimed.length > 0) {
-      emitProgress(loop, {
-        verb: 'loop',
-        status: 'blocked',
-        scenario: FORGE_PROGRESS_SCENARIO.loopGateHeld,
-        note: `收口拦截：${String(unclaimed.length)} 条 open bug 无承接修复链`,
-      })
-      return suspendForVerdict(loop, {
-        kind: 'unclaimed-bugs',
-        ownerSessionId: loop.record.ownerSessionId,
-        source: loop.record.source,
-        reason: `存在 ${String(unclaimed.length)} 条 open bug 未建立承接修复链（源任务非终态且无活后继）——用 recordBug 结论回填（resolveBug）或 addTask 补承接修复任务后 resume 续跑`,
-        bugs: unclaimed,
-      })
-    }
-    // 机械③：first-pass 标记（幂等）。标记落库失败 = 本轮不收口
-    // （continue），幂等窗口留给下一轮 no-task done 重试；依赖缺席/无锚 = 照旧收口，零受阻。
-    const markState = await ensureFirstPassMark(loop)
-    if (markState === 'failed') return 'continue'
-    // 续派静默窗：收口前 wait-for-quiescence——编排层窗内新派任务即自动续派；
-    // 窗满静默才收口；窗内叫停 = 用户终止径（收口归停止径，零结束叙述）。
-    const quiescence = await waitForQuiescence(loop)
-    if (quiescence === 'continue') return 'continue'
-    if (quiescence === 'terminal') return 'terminal'
-    // 任务源 settled → settlement 收口（骨架文 + P8 评审指示段追加——四重点逐字在文，
-    // source {kind:'dispatch-loop-settled'} 持久 user message 三径投递）；复盘与知识沉淀
-    // 指示不再进消息——收尾编排（评审 → 复盘 → 沉淀 → 收口）在 S4 注入状态段。
-    const stats = await statsFailSoft(loop)
-    // 飞轮指标写回登记（1.5——循环全部完成：指标 + 阈值与越阈判定 + 已用修复轮次，与计数
-    // 同一登记机制；先写状态后发消息——emitLoopState/settle 那一拍登记已含 flywheel。
-    // 检查点域缺席/读故障 = fail-soft 不写，收口零受阻）
-    const flywheel = await flywheelRecordOf(loop)
-    if (flywheel !== undefined) loop.record.flywheel = flywheel
-    // loop-state（S4 全部完成——先写状态后发消息：登记记录含 loopEnd 才发结算唤醒）
-    emitLoopState(loop, {
-      verb: 'finish-all',
-      scenario: FORGE_PROGRESS_SCENARIO.loopFinishAll,
-      status: 'completed',
-    })
-    markLoopEnd(loop, 'finished-all')
-    await loop.deps.narrator.settle(
-      loop.record.ownerSessionId,
-      [
-        renderNarrative('finished-all', {
-          sourceSlug: loop.record.source.slug,
-          completed: stats.byStatus.completed,
-          blocked: stats.byStatus.blocked,
-          instruction: LOOP_INSTRUCTION_ALL_DONE,
-          taskSummaries: taskSummaryLines(loop),
-        }),
-      ].join('\n\n'),
-      // 指引块（2.5——S4 等待处理相位切换径）
-      { record: loop.record, phase: 'awaiting' },
-    )
-    // 结束（全部完成）——循环级进度事件
-    emitProgress(loop, {
-      verb: 'finish-all',
-      status: 'completed',
-      scenario: 'loop/finish-all',
-    })
-    return 'terminal'
-  }
-  if (verdict === 'deadlock-suspected') {
-    // blocked 有、通路无 → 受阻终局：叙述 + 第三层裁决钩子（主动停下等裁决）
-    const cards = await loop.deps.tasks
-      .listTasks({
-        projectKey: loop.scope.projectId,
-        slug: loop.source.slug,
-        statusFilter: ['blocked'],
-      })
-      .catch(() => [])
-    const blockedItems = cards.map((card) => ({
-      taskKey: card.localId,
-      note: card.title,
-    }))
-    // 挂起先落（loop-state 先于唤醒消息——S3 场景码专属映射在 suspendForVerdict 内）
-    const outcome = suspendForVerdict(loop, {
-      kind: 'deadlock',
-      ownerSessionId: loop.record.ownerSessionId,
-      source: loop.record.source,
-      blockedItems,
-    })
-    await loop.deps.narrator.followup(
-      loop.record.ownerSessionId,
-      renderNarrative('blocked-pool', {
-        sourceSlug: loop.record.source.slug,
-        blockedItems,
-      }),
-      undefined,
-      undefined,
-      // 指引块（2.5——挂起相位切换径，发送时点登记与相位直传）
-      { record: loop.record, phase: 'suspended' },
-    )
-    // 无可执行任务且有阻塞——循环级进度事件（阻塞清单入 note，唤醒主 agent 分析可解除性）
-    emitProgress(loop, {
-      verb: 'loop',
-      status: 'blocked',
-      scenario: 'loop/blocked-pool',
-      note: blockedItems
-        .map((item) => `${item.taskKey} ${item.note}`)
-        .join('、'),
-    })
-    // 裁决⑧：deadlock-suspected → 挂起待裁决（阻塞清单在挂起载荷——处置后 re-entry 续跑）
-    return outcome
-  }
-  // wait 径（loop-phase-gate）：gatedPending > 0 = 被门持有（真无活与仅余被门卡
-  // 分离）——不累计 patience 连击、每轮进度 note；持续持有达上限不走「等待超时收口」，
-  // 改 suspendForVerdict phase-gate（链上存在 suspended/孤儿 I 卡时机械等
-  // 不来，问人；载荷透传 unsettled 清单）
-  if (pool.gatedPending > 0) {
-    loop.gateWaitRounds += 1
+  if (verdict === 'done') return await noTaskDoneOutcome(loop)
+  if (verdict === 'deadlock-suspected') return await noTaskDeadlockOutcome(loop)
+  if (pool.gatedPending > 0) return await noTaskGateHeldOutcome(loop, pool)
+  return await noTaskWaitOutcome(loop)
+}
+
+/**
+ * done 径收口：承接检查（open bug 无承接修复链 → 挂起问询）→ 机械③ first-pass 标记
+ * （落库失败本轮不收口）→ 续派静默窗（窗内新派任务自动续派）→ settlement 收口叙述
+ * （飞轮指标写回登记 + loop-state 先写后发——S4 全部完成）。
+ */
+async function noTaskDoneOutcome(loop: ActiveLoop): Promise<RoundOutcome> {
+  // done 径承接检查：open bug ∧ 源任务非终态 ∧ 无活后继 → 不收口，转挂起问询
+  // （载荷带未承接清单）——「修复链不丢」的机械保证：bug 卡在台账即队列，收口门兜底
+  const unclaimed = await unclaimedOpenBugs(loop)
+  if (unclaimed.length > 0) {
     emitProgress(loop, {
       verb: 'loop',
       status: 'blocked',
       scenario: FORGE_PROGRESS_SCENARIO.loopGateHeld,
-      note: `${String(pool.gatedPending)} 张验证卡被实现链阶段门持有`,
+      note: `收口拦截：${String(unclaimed.length)} 条 open bug 无承接修复链`,
     })
-    if (loop.gateWaitRounds >= LOOP_PATIENCE_MAX_WAIT_ROUNDS) {
-      const unsettled = await unsettledChainCards(loop)
-      return suspendForVerdict(loop, {
-        kind: 'phase-gate',
-        ownerSessionId: loop.record.ownerSessionId,
-        source: loop.record.source,
-        reason: `${String(pool.gatedPending)} 张验证卡被容器实现链阶段门持有 ${String(loop.gateWaitRounds)} 轮（实现链未收口）——等待链收口或处置链上滞留卡（transition_task/人工）后 resume 续跑`,
-        unsettled,
-      })
-    }
-    const gateDone = await sleepOrAbort(
-      loop.controller.signal,
-      loop.delays.patiencePauseMs,
-    )
-    return gateDone ? 'continue' : 'terminal'
+    return suspendForVerdict(loop, {
+      kind: 'unclaimed-bugs',
+      ownerSessionId: loop.record.ownerSessionId,
+      source: loop.record.source,
+      reason: `存在 ${String(unclaimed.length)} 条 open bug 未建立承接修复链（源任务非终态且无活后继）——用 recordBug 结论回填（resolveBug）或 addTask 补承接修复任务后 resume 续跑`,
+      bugs: unclaimed,
+    })
   }
-  // wait：在飞未结 / 前置未满足 → bounded patience（轮间停顿后重试；连续 wait 封顶收口建议重派）
+  // 机械③：first-pass 标记（幂等）。标记落库失败 = 本轮不收口
+  // （continue），幂等窗口留给下一轮 no-task done 重试；依赖缺席/无锚 = 照旧收口，零受阻。
+  const markState = await ensureFirstPassMark(loop)
+  if (markState === 'failed') return 'continue'
+  // 续派静默窗：收口前 wait-for-quiescence——编排层窗内新派任务即自动续派；
+  // 窗满静默才收口；窗内叫停 = 用户终止径（收口归停止径，零结束叙述）。
+  const quiescence = await waitForQuiescence(loop)
+  if (quiescence === 'continue') return 'continue'
+  if (quiescence === 'terminal') return 'terminal'
+  // 任务源 settled → settlement 收口（骨架文 + P8 评审指示段追加——四重点逐字在文，
+  // source {kind:'dispatch-loop-settled'} 持久 user message 三径投递）；复盘与知识沉淀
+  // 指示不再进消息——收尾编排（评审 → 复盘 → 沉淀 → 收口）在 S4 注入状态段。
+  const stats = await statsFailSoft(loop)
+  // 飞轮指标写回登记（1.5——循环全部完成：指标 + 阈值与越阈判定 + 已用修复轮次，与计数
+  // 同一登记机制；先写状态后发消息——emitLoopState/settle 那一拍登记已含 flywheel。
+  // 检查点域缺席/读故障 = fail-soft 不写，收口零受阻）
+  const flywheel = await flywheelRecordOf(loop)
+  if (flywheel !== undefined) loop.record.flywheel = flywheel
+  // loop-state（S4 全部完成——先写状态后发消息：登记记录含 loopEnd 才发结算唤醒）
+  emitLoopState(loop, {
+    verb: 'finish-all',
+    scenario: FORGE_PROGRESS_SCENARIO.loopFinishAll,
+    status: 'completed',
+  })
+  markLoopEnd(loop, 'finished-all')
+  await loop.deps.narrator.settle(
+    loop.record.ownerSessionId,
+    [
+      renderNarrative('finished-all', {
+        sourceSlug: loop.record.source.slug,
+        completed: stats.byStatus.completed,
+        blocked: stats.byStatus.blocked,
+        instruction: LOOP_INSTRUCTION_ALL_DONE,
+        taskSummaries: taskSummaryLines(loop),
+      }),
+    ].join('\n\n'),
+    // 指引块（2.5——S4 等待处理相位切换径）
+    { record: loop.record, phase: 'awaiting' },
+  )
+  // 结束（全部完成）——循环级进度事件
+  emitProgress(loop, {
+    verb: 'finish-all',
+    status: 'completed',
+    scenario: 'loop/finish-all',
+  })
+  return 'terminal'
+}
+
+/** deadlock 径收口（裁决⑧：blocked 有、通路无 → 受阻终局叙述 + 挂起待裁决——处置后
+ *  re-entry 续跑；阻塞清单在挂起载荷） */
+async function noTaskDeadlockOutcome(loop: ActiveLoop): Promise<RoundOutcome> {
+  const cards = await loop.deps.tasks
+    .listTasks({
+      projectKey: loop.scope.projectId,
+      slug: loop.source.slug,
+      statusFilter: ['blocked'],
+    })
+    .catch(() => [])
+  const blockedItems = cards.map((card) => ({
+    taskKey: card.localId,
+    note: card.title,
+  }))
+  // 挂起先落（loop-state 先于唤醒消息——S3 场景码专属映射在 suspendForVerdict 内）
+  const outcome = suspendForVerdict(loop, {
+    kind: 'deadlock',
+    ownerSessionId: loop.record.ownerSessionId,
+    source: loop.record.source,
+    blockedItems,
+  })
+  await loop.deps.narrator.followup(
+    loop.record.ownerSessionId,
+    renderNarrative('blocked-pool', {
+      sourceSlug: loop.record.source.slug,
+      blockedItems,
+    }),
+    undefined,
+    undefined,
+    // 指引块（2.5——挂起相位切换径，发送时点登记与相位直传）
+    { record: loop.record, phase: 'suspended' },
+  )
+  // 无可执行任务且有阻塞——循环级进度事件（阻塞清单入 note，唤醒主 agent 分析可解除性）
+  emitProgress(loop, {
+    verb: 'loop',
+    status: 'blocked',
+    scenario: 'loop/blocked-pool',
+    note: blockedItems.map((item) => `${item.taskKey} ${item.note}`).join('、'),
+  })
+  return outcome
+}
+
+/**
+ * wait 径（loop-phase-gate）：gatedPending > 0 = 被门持有（真无活与仅余被门卡
+ * 分离）——不累计 patience 连击、每轮进度 note；持续持有达上限不走「等待超时收口」，
+ * 改 suspendForVerdict phase-gate（链上存在 suspended/孤儿 I 卡时机械等
+ * 不来，问人；载荷透传 unsettled 清单）
+ */
+async function noTaskGateHeldOutcome(
+  loop: ActiveLoop,
+  pool: PoolSnapshot,
+): Promise<RoundOutcome> {
+  loop.gateWaitRounds += 1
+  emitProgress(loop, {
+    verb: 'loop',
+    status: 'blocked',
+    scenario: FORGE_PROGRESS_SCENARIO.loopGateHeld,
+    note: `${String(pool.gatedPending)} 张验证卡被实现链阶段门持有`,
+  })
+  if (loop.gateWaitRounds >= LOOP_PATIENCE_MAX_WAIT_ROUNDS) {
+    const unsettled = await unsettledChainCards(loop)
+    return suspendForVerdict(loop, {
+      kind: 'phase-gate',
+      ownerSessionId: loop.record.ownerSessionId,
+      source: loop.record.source,
+      reason: `${String(pool.gatedPending)} 张验证卡被容器实现链阶段门持有 ${String(loop.gateWaitRounds)} 轮（实现链未收口）——等待链收口或处置链上滞留卡（transition_task/人工）后 resume 续跑`,
+      unsettled,
+    })
+  }
+  const gateDone = await sleepOrAbort(
+    loop.controller.signal,
+    loop.delays.patiencePauseMs,
+  )
+  return gateDone ? 'continue' : 'terminal'
+}
+
+/** wait 径 bounded patience（在飞未结 / 前置未满足——轮间停顿后重试；连续 wait 封顶按
+ *  等待超时收口建议重派，指引在注入状态段） */
+async function noTaskWaitOutcome(loop: ActiveLoop): Promise<RoundOutcome> {
   loop.waitRounds += 1
   if (loop.waitRounds >= LOOP_PATIENCE_MAX_WAIT_ROUNDS) {
     const stats = await statsFailSoft(loop)

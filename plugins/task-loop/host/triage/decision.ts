@@ -82,7 +82,7 @@ export function extractDecisionJson(raw: string): string | undefined {
 
 /** 可选字符串字段（在场必须字符串——型错即无效，不静默转写） */
 function optionalString(
-  record: Record<string, unknown>,
+  record: Record<string, JsonValue>,
   key: string,
   action: string,
 ): string | undefined {
@@ -102,7 +102,7 @@ function optionalString(
  * 不合格抛 TriageDecisionInvalidError（宿主计处置失败入重试上限，绝不猜测兜底零落卡）。
  */
 function requiredAcceptanceCriteria(
-  record: Record<string, unknown>,
+  record: Record<string, JsonValue>,
   action: string,
 ): readonly string[] {
   const value = record.acceptanceCriteria
@@ -127,7 +127,7 @@ function requiredAcceptanceCriteria(
 
 /** escalate 载荷文本节（在场必须限内字符串——型错/超限即无效，不静默截断） */
 function escalationSection(
-  record: Record<string, unknown>,
+  record: Record<string, JsonValue>,
   key: string,
 ): string | undefined {
   const value = record[key]
@@ -148,7 +148,7 @@ function escalationSection(
 
 /** escalate 载荷证据指针节（字符串数组，条数 ≤ 上限、逐条限长——指针化纪律） */
 function escalationPointers(
-  record: Record<string, unknown>,
+  record: Record<string, JsonValue>,
 ): readonly string[] | undefined {
   const value = record.evidencePointers
   if (value === undefined) return undefined

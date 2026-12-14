@@ -15,6 +15,7 @@
 // 注入（可降级依赖，缺席 = 静默降级）。
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type {
+  AskUserQuestionAnswer,
   AskUserQuestionItem,
   AskUserQuestionOption,
   AskUserQuestionRequest,
@@ -28,10 +29,10 @@ export type EscalationAskOption = AskUserQuestionOption
 /** 问询条目（官方 AskUserQuestionItem 投影） */
 export type EscalationAskQuestion = AskUserQuestionItem
 
-/** ask 面消费切片（官方 UserQuestionService.ask 请求契约——装配方注入产物；缺席 = 静默降级；
- *  应答面按官方 AskUserQuestionAnswer 结构消费） */
+/** ask 面消费切片（官方 UserQuestionService.ask 请求契约——装配方注入产物；
+ *  应答面 = 官方 AskUserQuestionAnswer 结构化消费） */
 export interface EscalationAskFace {
-  ask(request: AskUserQuestionRequest): Promise<unknown>
+  ask(request: AskUserQuestionRequest): Promise<AskUserQuestionAnswer>
 }
 
 /** 单选问询三路收束（userQuestions.ask）：选中 label / 用户取消（关闭面板、ASK_ABORTED、
@@ -46,12 +47,12 @@ export type AskOutcome =
   | { readonly kind: 'cancelled' }
   | { readonly kind: 'failed'; readonly reason: string }
 
-/** 用户取消判别（上游 ASK_ABORTED 错误码 / AbortError 名；子串匹配——结构化最小面无类型缝） */
-function isAskAborted(cause: unknown): boolean {
-  const text =
-    cause instanceof Error ? `${cause.name} ${cause.message}` : String(cause)
-  return /ASK_ABORTED|AbortError/i.test(text)
+/** 用户取消判别的错误文本（cause → name+message / String 归一——子串匹配无类型缝） */
+function askAbortedTextOf(cause: Error | string): string {
+  return cause instanceof Error ? `${cause.name} ${cause.message}` : cause
 }
+
+const ASK_ABORTED_PATTERN = /ASK_ABORTED|AbortError/i
 
 /** 单选/多选共用问询收束（协议单源——投递 + 取消判别 + 应答 selected 解析，防双实现漂移） */
 interface AskAnswered {
@@ -77,7 +78,7 @@ async function askSettled(
   signal?: AbortSignal,
   agent?: Agent,
 ): Promise<AskSettled> {
-  let answer: unknown
+  let answer: AskUserQuestionAnswer
   try {
     answer = await ask.ask({
       questions: [
@@ -96,18 +97,18 @@ async function askSettled(
       ...(signal !== undefined ? { signal } : {}),
     })
   } catch (cause) {
-    if (isAskAborted(cause)) return { kind: 'cancelled' }
+    const causeText = askAbortedTextOf(
+      cause instanceof Error ? cause : String(cause),
+    )
+    if (ASK_ABORTED_PATTERN.test(causeText)) return { kind: 'cancelled' }
     const reason = cause instanceof Error ? cause.message : String(cause)
     return { kind: 'failed', reason: reason === '' ? '问询通道异常' : reason }
   }
-  const item = (
-    answer as
-      | { answers?: readonly { id?: unknown; selected?: unknown }[] }
-      | undefined
-  )?.answers?.find((entry) => entry?.id === question.id)
-  const selected = Array.isArray(item?.selected)
-    ? item.selected.filter((s): s is string => typeof s === 'string')
-    : []
+  const item = answer.answers.find((entry) => entry?.id === question.id)
+  const selected =
+    item !== undefined && Array.isArray(item.selected)
+      ? item.selected.filter((s) => typeof s === 'string')
+      : []
   return { kind: 'answered', selected }
 }
 
@@ -299,6 +300,126 @@ function adviceBlock(
   ]
 }
 
+/** blocked/disposition-over-limit 问询材料（detail = 任务源 + 任务 + 阻塞原因全文 + 历史 + 建议） */
+function blockedAskMaterial(
+  escalation: Extract<
+    LoopEscalation,
+    { kind: 'blocked-ask-user' | 'disposition-over-limit' }
+  >,
+): EscalationAskMaterial {
+  const capped = escalation.kind === 'disposition-over-limit'
+  return {
+    header: '派发循环裁决',
+    question: capped
+      ? `任务 ${escalation.task.slug}/${escalation.task.localId} 无法自动处理（自动分析 ${String(escalation.attempts)} 次未成功），需要你决定下一步`
+      : `任务 ${escalation.task.slug}/${escalation.task.localId} 无法自动处理，需要你决定下一步`,
+    detail: [
+      `任务源: ${escalation.source.slug}`,
+      `任务: ${escalation.task.localId} ${escalation.task.title}`,
+      '',
+      '阻塞原因（全文）：',
+      escalation.reason,
+      ...historyBlock(escalation.history),
+      ...(!capped && escalation.advice !== undefined
+        ? adviceBlock(escalation.advice)
+        : []),
+    ].join('\n'),
+    options: ESCALATION_OPTIONS,
+  }
+}
+
+/** fix-chain-over-limit 问询材料（修复链深度行随 depth 在场追加） */
+function fixChainOverLimitMaterial(
+  escalation: Extract<LoopEscalation, { kind: 'fix-chain-over-limit' }>,
+): EscalationAskMaterial {
+  return {
+    header: '派发循环裁决',
+    question: `任务 ${escalation.task.slug}/${escalation.task.localId} 的修复链已达上限（${escalation.limit !== undefined ? String(escalation.limit) : '?'} 级），需要你决定下一步`,
+    detail: [
+      `任务源: ${escalation.source.slug}`,
+      `任务: ${escalation.task.localId} ${escalation.task.title}`,
+      ...(escalation.depth !== undefined
+        ? [
+            `修复链深度: ${String(escalation.depth)}（上限 ${escalation.limit !== undefined ? String(escalation.limit) : '?'}）`,
+          ]
+        : []),
+      '',
+      '阻塞原因（全文）：',
+      escalation.reason,
+      ...historyBlock(escalation.history),
+    ].join('\n'),
+    options: ESCALATION_OPTIONS,
+  }
+}
+
+/** worker-no-settlement 问询材料（处置口径三行 + worker 输出摘录） */
+function noSettlementMaterial(
+  escalation: Extract<LoopEscalation, { kind: 'worker-no-settlement' }>,
+): EscalationAskMaterial {
+  const excerpt = escalation.report.slice(0, 800)
+  return {
+    header: '派发循环裁决',
+    question: `任务 ${escalation.taskKey} 的执行子代理跑完了但没有结算（回合正常结束，未调用 submit_task），需要你处置`,
+    detail: [
+      `任务源: ${escalation.source.slug}`,
+      `任务: ${escalation.taskKey}`,
+      `worker 会话: ${escalation.workerSessionId}（最终报告全文见该会话日志）`,
+      '',
+      '处置口径：',
+      '1. 核实 worker 的报告与落盘证据后，直接对任务 submit_task 代为结算（任务仍为 in_progress，可代结算）',
+      '2. 证据不成立或报告自相矛盾：按需重派（dispatch_task resume=true）或建修复任务',
+      '3. 不要按原简报重跑——同一份简报会复现同一结果',
+      '',
+      'worker 最终输出（摘录）：',
+      excerpt,
+    ].join('\n'),
+    options: ESCALATION_OPTIONS,
+  }
+}
+
+/** phase-gate 问询材料（持有原因全文 + 链上滞留卡清单） */
+function phaseGateMaterial(
+  escalation: Extract<LoopEscalation, { kind: 'phase-gate' }>,
+): EscalationAskMaterial {
+  return {
+    header: '派发循环裁决',
+    question: `任务源 ${escalation.source.slug} 的验证任务被实现链阶段门持续持有（机械等待已达上限），需要你决定下一步`,
+    detail: [
+      `任务源: ${escalation.source.slug}`,
+      '',
+      '持有原因（全文）：',
+      escalation.reason,
+      '',
+      '链上滞留卡:',
+      ...escalation.unsettled.map(
+        (card) => `- ${card.slug}/${card.localId} ${card.taskStatus}`,
+      ),
+    ].join('\n'),
+    options: ESCALATION_OPTIONS,
+  }
+}
+
+/** unclaimed-bugs 问询材料（未承接 bug 清单 + 判定原文） */
+function unclaimedBugsMaterial(
+  escalation: Extract<LoopEscalation, { kind: 'unclaimed-bugs' }>,
+): EscalationAskMaterial {
+  return {
+    header: '派发循环裁决',
+    question: `任务源 ${escalation.source.slug} 仍有 open bug 未建立承接修复链，循环不收口，需要你决定下一步`,
+    detail: [
+      `任务源: ${escalation.source.slug}`,
+      '未承接 bug 清单:',
+      ...escalation.bugs.map(
+        (bug) => `- ${bug.taskKey} ${bug.summary}（bug_id ${bug.bugId}）`,
+      ),
+      '',
+      '判定原文：',
+      escalation.reason,
+    ].join('\n'),
+    options: ESCALATION_OPTIONS,
+  }
+}
+
 /**
  * 升级事件 → 问询材料（纯函数——每类升级事件的 question/detail 组装；detail 恒含 reason
  * 原文与处置历史（在场者），裁决问询 = 分级呈现第三档全文档）。
@@ -308,46 +429,10 @@ export function renderEscalationAsk(
 ): EscalationAskMaterial {
   switch (escalation.kind) {
     case 'blocked-ask-user':
-    case 'disposition-over-limit': {
-      const capped = escalation.kind === 'disposition-over-limit'
-      return {
-        header: '派发循环裁决',
-        question: capped
-          ? `任务 ${escalation.task.slug}/${escalation.task.localId} 无法自动处理（自动分析 ${String(escalation.attempts)} 次未成功），需要你决定下一步`
-          : `任务 ${escalation.task.slug}/${escalation.task.localId} 无法自动处理，需要你决定下一步`,
-        detail: [
-          `任务源: ${escalation.source.slug}`,
-          `任务: ${escalation.task.localId} ${escalation.task.title}`,
-          '',
-          '阻塞原因（全文）：',
-          escalation.reason,
-          ...historyBlock(escalation.history),
-          ...(!capped && escalation.advice !== undefined
-            ? adviceBlock(escalation.advice)
-            : []),
-        ].join('\n'),
-        options: ESCALATION_OPTIONS,
-      }
-    }
+    case 'disposition-over-limit':
+      return blockedAskMaterial(escalation)
     case 'fix-chain-over-limit':
-      return {
-        header: '派发循环裁决',
-        question: `任务 ${escalation.task.slug}/${escalation.task.localId} 的修复链已达上限（${escalation.limit !== undefined ? String(escalation.limit) : '?'} 级），需要你决定下一步`,
-        detail: [
-          `任务源: ${escalation.source.slug}`,
-          `任务: ${escalation.task.localId} ${escalation.task.title}`,
-          ...(escalation.depth !== undefined
-            ? [
-                `修复链深度: ${String(escalation.depth)}（上限 ${escalation.limit !== undefined ? String(escalation.limit) : '?'}）`,
-              ]
-            : []),
-          '',
-          '阻塞原因（全文）：',
-          escalation.reason,
-          ...historyBlock(escalation.history),
-        ].join('\n'),
-        options: ESCALATION_OPTIONS,
-      }
+      return fixChainOverLimitMaterial(escalation)
     case 'worker-abort-over-limit':
       return {
         header: '派发循环裁决',
@@ -359,27 +444,8 @@ export function renderEscalationAsk(
         ].join('\n'),
         options: ESCALATION_OPTIONS,
       }
-    case 'worker-no-settlement': {
-      const excerpt = escalation.report.slice(0, 800)
-      return {
-        header: '派发循环裁决',
-        question: `任务 ${escalation.taskKey} 的执行子代理跑完了但没有结算（回合正常结束，未调用 submit_task），需要你处置`,
-        detail: [
-          `任务源: ${escalation.source.slug}`,
-          `任务: ${escalation.taskKey}`,
-          `worker 会话: ${escalation.workerSessionId}（最终报告全文见该会话日志）`,
-          '',
-          '处置口径：',
-          '1. 核实 worker 的报告与落盘证据后，直接对任务 submit_task 代为结算（任务仍为 in_progress，可代结算）',
-          '2. 证据不成立或报告自相矛盾：按需重派（dispatch_task resume=true）或建修复任务',
-          '3. 不要按原简报重跑——同一份简报会复现同一结果',
-          '',
-          'worker 最终输出（摘录）：',
-          excerpt,
-        ].join('\n'),
-        options: ESCALATION_OPTIONS,
-      }
-    }
+    case 'worker-no-settlement':
+      return noSettlementMaterial(escalation)
     case 'halted':
       return {
         header: '派发循环裁决',
@@ -446,38 +512,9 @@ export function renderEscalationAsk(
         options: ESCALATION_OPTIONS,
       }
     case 'phase-gate':
-      return {
-        header: '派发循环裁决',
-        question: `任务源 ${escalation.source.slug} 的验证任务被实现链阶段门持续持有（机械等待已达上限），需要你决定下一步`,
-        detail: [
-          `任务源: ${escalation.source.slug}`,
-          '',
-          '持有原因（全文）：',
-          escalation.reason,
-          '',
-          '链上滞留卡:',
-          ...escalation.unsettled.map(
-            (card) => `- ${card.slug}/${card.localId} ${card.taskStatus}`,
-          ),
-        ].join('\n'),
-        options: ESCALATION_OPTIONS,
-      }
+      return phaseGateMaterial(escalation)
     case 'unclaimed-bugs':
-      return {
-        header: '派发循环裁决',
-        question: `任务源 ${escalation.source.slug} 仍有 open bug 未建立承接修复链，循环不收口，需要你决定下一步`,
-        detail: [
-          `任务源: ${escalation.source.slug}`,
-          '未承接 bug 清单:',
-          ...escalation.bugs.map(
-            (bug) => `- ${bug.taskKey} ${bug.summary}（bug_id ${bug.bugId}）`,
-          ),
-          '',
-          '判定原文：',
-          escalation.reason,
-        ].join('\n'),
-        options: ESCALATION_OPTIONS,
-      }
+      return unclaimedBugsMaterial(escalation)
     case 'deadlock':
       return {
         header: '派发循环裁决',

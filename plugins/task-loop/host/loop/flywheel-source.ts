@@ -6,7 +6,10 @@
 // 用户主动暂停场景码 = FORGE_PROGRESS_SCENARIO.suspendTaskPaused。
 import { existsSync, statSync } from 'node:fs'
 import type Database from '@dsh-forge/lib-db'
-import type { ForgePluginEvent } from '@dsh-forge/lib-api/dto/forge'
+import type {
+  ForgePluginEvent,
+  LoopStatePayload,
+} from '@dsh-forge/lib-api/dto/forge'
 import { forgeLogFileOf, readForgeEventLog } from '../events/log-listener.js'
 import { FORGE_PROGRESS_SCENARIO } from '../progress/index.js'
 
@@ -258,7 +261,7 @@ export function createFlywheelSource(db: Database): {
       }
       return events.filter((event) => {
         if (event.type !== 'loop-state') return false
-        const payload = event.payload as { verb?: unknown; scenario?: unknown }
+        const payload: LoopStatePayload = event.payload
         return (
           payload.verb === 'suspend' &&
           payload.scenario !== FORGE_PROGRESS_SCENARIO.suspendTaskPaused
