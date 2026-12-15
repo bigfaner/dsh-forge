@@ -333,20 +333,31 @@ describe('CT-five-channel-2（J2-2：插件缺席 → 通道不挂、缺席语�
       const req = {
         projectId: 'p-not-registered',
         entryId: 1,
-        rowId: 1,
         sessionId: 's',
       }
       if (channel === KNOWLEDGE_CHANNELS.recallFeedback) {
+        // 第七通道载荷 = 行级全形载荷（action/rowId/feedback 照实携带），缺席语义由
+        // feedback 越界触发请求级拒收回执（J3 §1 S3 请求级拒收路径——非裸 undefined/崩溃）
         await expect(
-          invokeGoldenChannel(channel, service, req as GoldenChannelRequest),
+          invokeGoldenChannel(channel, service, {
+            ...req,
+            recallFeedback: {
+              projectId: 'p-not-registered',
+              action: 'row',
+              rowId: 1,
+              // @ts-expect-error 反常值:feedback=2 越界（请求级拒收路径——DTO 封闭联合外值）
+              feedback: 2,
+            },
+          }),
           channel,
         ).resolves.toMatchObject({
           outcome: 'rejected-request',
+          code: 'invalid-request',
         })
         continue
       }
       await expect(
-        invokeGoldenChannel(channel, service, req as GoldenChannelRequest),
+        invokeGoldenChannel(channel, service, req),
         channel,
       ).rejects.toThrow(/项目不存在/)
     }

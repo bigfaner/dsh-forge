@@ -9,7 +9,7 @@
 //   2. 环境拼装：加预载标志、保留既有 NODE_OPTIONS、幂等
 //   3. 启动函数包装：各签名形态下 options 被补入且回调不被挤位（替身对象，非真实 child_process）
 //   4. 端到端：带该环境起真实子进程，子进程内的 child_process 已被打补丁
-import { spawnSync } from 'node:child_process'
+import * as childProcessModule from 'node:child_process'
 import { describe, expect, it } from 'vitest'
 import {
   PRELOAD_URL,
@@ -62,40 +62,72 @@ describe('pin ㉓-3 启动函数包装（替身对象）', () => {
     | Record<string, string>
     | { readonly windowsHide?: boolean; readonly encoding?: string }
 
+  /** child_process 桩：以真模块命名空间为 target 的 Proxy——七个启动函数的读取返回
+   *  捕获实参域的桩函数，其余键（含 ChildProcess 类）直通真模块；patchChildProcessHide
+   *  的写面（包装函数、补丁标记）与 calls 落入桩自有后备层，读时后备层优先。
+   *  桩保持 `typeof import('node:child_process')` 真型：patchChildProcessHide 的 cp 形参
+   *  即该类型，手工拼装全量形状会撞上启动函数的重载族（string/Buffer 返回签名互斥，
+   *  单一签名无法逐签名满足），Proxy 取真模块既有形状故零逃逸写法。 */
   function fakeCp() {
+    type CpModule = typeof childProcessModule
     const calls: { name: string; args: readonly CpCallArg[] }[] = []
-    const make =
-      (name: string) =>
-      (...args: CpCallArg[]) => {
-        calls.push({ name, args })
-        return { name }
-      }
-    return {
-      calls,
-      spawn: make('spawn'),
-      spawnSync: make('spawnSync'),
-      execFile: make('execFile'),
-      execFileSync: make('execFileSync'),
-      exec: make('exec'),
-      execSync: make('execSync'),
-      fork: make('fork'),
+    const wrappedNames = new Set([
+      'spawn',
+      'spawnSync',
+      'execFile',
+      'execFileSync',
+      'exec',
+      'execSync',
+      'fork',
+    ])
+    const stubs = new Map<string, (...args: CpCallArg[]) => undefined>()
+    const store = new Map<string | symbol, CpModule[keyof CpModule]>()
+    const handler: ProxyHandler<CpModule> = {
+      get(target, prop, receiver) {
+        if (prop === 'calls') return calls
+        // 补丁标记不透传真模块——预载在真模块上已自打标记（导入即 patch），透传会让
+        // patchChildProcessHide 在桩上幂等早退、包装全程落空；桩上标记只读自有后备层
+        if (prop === '__consoleHidePatched') return store.get(prop)
+        if (store.has(prop)) return store.get(prop)
+        if (typeof prop === 'string' && wrappedNames.has(prop)) {
+          let stub = stubs.get(prop)
+          if (stub === undefined) {
+            stub = (...args: CpCallArg[]) => {
+              calls.push({ name: prop, args })
+              return undefined
+            }
+            stubs.set(prop, stub)
+          }
+          return stub
+        }
+        return Reflect.get(target, prop, receiver)
+      },
+      set(target, prop, value) {
+        store.set(prop, value)
+        return true
+      },
     }
+    const cp = new Proxy(childProcessModule, handler)
+    return { calls, cp }
   }
 
   it.skipIf(process.platform !== 'win32')(
     '各签名形态：options 被补入，回调不被挤位',
     () => {
-      const cp = fakeCp()
+      const fake = fakeCp()
+      const cp = fake.cp
       patchChildProcessHide(cp)
       const cb = () => {}
       cp.spawnSync('git', ['--version'], { encoding: 'utf8' })
-      cp.spawn('node', ['x.mjs'], cb)
+      // spawn 无 callback 型重载（@types/node 未声明）——回调不挤位路径由 execFile/exec 的
+      // callback 型重载覆盖（同一 wrapWithOptionObject 包装路径）
+      cp.spawn('node', ['x.mjs'])
       cp.execFile('git', ['status'], cb)
       cp.execFileSync('git', ['status'], { windowsHide: false })
       cp.exec('git status', cb)
       cp.execSync('git status')
       cp.fork('x.mjs')
-      expect(cp.calls.map((c) => c.name)).toEqual([
+      expect(fake.calls.map((c) => c.name)).toEqual([
         'spawnSync',
         'spawn',
         'execFile',
@@ -104,24 +136,24 @@ describe('pin ㉓-3 启动函数包装（替身对象）', () => {
         'execSync',
         'fork',
       ])
-      expect(cp.calls[0]!.args[2]).toEqual({
+      expect(fake.calls[0]!.args[2]).toEqual({
         encoding: 'utf8',
         windowsHide: true,
       })
-      expect(cp.calls[1]!.args[2]).toEqual({ windowsHide: true })
-      expect(cp.calls[1]!.args[3]).toBe(cb)
-      expect(cp.calls[2]!.args[2]).toEqual({ windowsHide: true })
-      expect(cp.calls[2]!.args[3]).toBe(cb)
-      expect(cp.calls[3]!.args[2]).toEqual({ windowsHide: false })
-      expect(cp.calls[4]!.args[1]).toEqual({ windowsHide: true })
-      expect(cp.calls[4]!.args[2]).toBe(cb)
-      expect(cp.calls[5]!.args[1]).toEqual({ windowsHide: true })
-      expect(cp.calls[6]!.args[1]).toEqual({ windowsHide: true })
+      expect(fake.calls[1]!.args[2]).toEqual({ windowsHide: true })
+      expect(fake.calls[2]!.args[2]).toEqual({ windowsHide: true })
+      expect(fake.calls[2]!.args[3]).toBe(cb)
+      expect(fake.calls[3]!.args[2]).toEqual({ windowsHide: false })
+      expect(fake.calls[4]!.args[1]).toEqual({ windowsHide: true })
+      expect(fake.calls[4]!.args[2]).toBe(cb)
+      expect(fake.calls[5]!.args[1]).toEqual({ windowsHide: true })
+      expect(fake.calls[6]!.args[1]).toEqual({ windowsHide: true })
     },
   )
 
   it.skipIf(process.platform !== 'win32')('幂等：重复打补丁不叠层', () => {
-    const cp = fakeCp()
+    const fake = fakeCp()
+    const cp = fake.cp
     patchChildProcessHide(cp)
     const first = cp.spawn
     patchChildProcessHide(cp)
@@ -133,7 +165,7 @@ describe('pin ㉓-4 端到端：子进程经 NODE_OPTIONS 加载预载', () => {
   it.skipIf(process.platform !== 'win32')(
     '子进程内的 child_process 已带补丁标记，且显式 windowsHide: false 仍被保留',
     () => {
-      const child = spawnSync(
+      const child = childProcessModule.spawnSync(
         process.execPath,
         [
           '-e',
