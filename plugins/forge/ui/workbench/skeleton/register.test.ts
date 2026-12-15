@@ -33,10 +33,12 @@ function makeCtx(register?: RegisterSpy): CtxFixture {
   const effects: Array<() => () => void> = []
   const diag: DiagRow[] = []
   const registerSpy = register ?? vi.fn<RegisterSpy>(() => () => undefined)
-  const ctx = new Context().extend({
-    ...(register !== undefined
-      ? { desktopWorkbenches: { register: registerSpy } }
-      : {}),
+  const root = new Context()
+  if (register !== undefined) {
+    root.provide('desktopWorkbenches')
+    root.set('desktopWorkbenches', { register: registerSpy })
+  }
+  const ctx = root.extend({
     effect: (execute: () => () => void): (() => undefined) => {
       effects.push(execute)
       return () => undefined
@@ -110,10 +112,50 @@ describe('registerForgeWorkbench（服务缺席——诚实降级）', () => {
   })
 
   it('register 形状非函数（宿主降级形态）：同样不注册不抛错', () => {
-    const broken = new Context().extend({
-      desktopWorkbenches: { register: 42 },
-    })
+    const root = new Context()
+    root.provide('desktopWorkbenches')
+    root.set('desktopWorkbenches', { register: 42 })
+    const broken = root.extend({})
     expect(() => registerForgeWorkbench(broken, component)).not.toThrow()
+  })
+
+  it('运行中的真实 cordis 宿主（dsh web 形态，无该服务）：插件激活不抛错、warn 留痕', async () => {
+    const app = new Context()
+    const diag: DiagRow[] = []
+    app.on(
+      'diag/log',
+      (payload: { event: string; level: string; message: string }) => {
+        diag.push({
+          event: payload.event,
+          level: payload.level,
+          message: payload.message,
+        })
+      },
+    )
+    const fiber = app.plugin({
+      inject: [],
+      apply: (ctx: Context): void => {
+        registerForgeWorkbench(ctx, component)
+      },
+    })
+    await fiber
+    expect(diag.map((row) => row.event)).toContain(
+      'forge-workbench.service-absent',
+    )
+  })
+
+  it('运行中的真实 cordis 宿主（Desktop 形态，服务在场）：经 ctx.get 取到并注册', async () => {
+    const app = new Context()
+    const register = registerSpyOf()
+    app.provide('desktopWorkbenches')
+    app.set('desktopWorkbenches', { register })
+    await app.plugin({
+      inject: [],
+      apply: (ctx: Context): void => {
+        registerForgeWorkbench(ctx, component)
+      },
+    })
+    expect(register).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -136,7 +178,8 @@ describe('正式装配不读测试开关（AC 6——结构 pin）', () => {
   })
 
   it('注册逻辑只从装配函数收到的上下文取宿主服务（ctx 形参直读，零模块级查找）', () => {
-    expect(skeletonRegisterSource).toContain('ctx.desktopWorkbenches')
+    expect(skeletonRegisterSource).toContain("ctx.get('desktopWorkbenches')")
+    expect(skeletonRegisterSource).not.toMatch(/ctx\.desktopWorkbenches\b/)
     expect(skeletonRegisterSource).not.toContain("import('")
   })
 })

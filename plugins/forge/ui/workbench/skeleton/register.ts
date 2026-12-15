@@ -1,4 +1,4 @@
-// 守卫式注册面：现查 ctx.desktopWorkbenches（可选服务不进 inject——缺席注入静默挂起，判例 ef93a72c/712278fe）；在场才注册，注销交 ctx.effect，诊断经 emitDiagOrFallback，正式装配零测试开关。
+// 服务可选不进 inject（强注入缺席静默挂起）；运行中的 cordis 裸读未注入服务即抛，须 ctx.get 现查。
 import type { ComponentType } from 'react'
 import type { Context } from '@deepseek-ai/cordis'
 import { emitDiagOrFallback } from '@dsh-forge/lib-diag'
@@ -35,7 +35,7 @@ export function registerForgeWorkbench(
   component: ComponentType<ForgeWorkbenchProps>,
 ): void {
   const emit = diagEmitOf(ctx)
-  const service = ctx.desktopWorkbenches
+  const service = ctx.get('desktopWorkbenches')
   if (typeof service?.register !== 'function') {
     emit({
       event: 'forge-workbench.service-absent',
