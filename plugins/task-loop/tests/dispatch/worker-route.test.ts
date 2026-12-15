@@ -42,11 +42,11 @@ describe('模块④ 机检门', () => {
 
   it('reflect.get 消费点零残留锚：host 全域零 ctx.reflect.get 运行期消费（纯 inject 具名契约）', () => {
     const offenders = hostSources.filter((f) => {
-      // 剥块注释与行注释后匹配——运行期消费调用点禁用（可选链/空格形态同拦截，加严非弱化）
+      // 剥块注释与行注释后匹配——运行期消费调用点禁用（可选链/空格/裸调用形态同拦截）
       const code = readFileSync(f, 'utf8')
         .replace(/\/\*[\s\S]*?\*\//g, '')
         .replace(/^\s*\/\/.*$/gm, '')
-      return /\breflect\s*\??\.\s*get\s*\??\.\s*\(/.test(code)
+      return /\breflect\s*\??\.\s*get\s*\??\s*\(/.test(code)
     })
     expect(offenders).toEqual([])
   })

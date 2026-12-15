@@ -1,5 +1,5 @@
-// forge/task-cards-query 应答侧贯通（spec-discard-and-delete disc-1——forgeTasks 服务键
-//退役后 spec删除守卫取数径）：真实 cordis Context 只装 task-loop——
+// forge/task-cards-query 应答侧贯通（forgeTasks 服务键退役后 spec 删除守卫取数径）：
+// 真实 cordis Context 只装 task-loop——
 // ① 应答监听在场：ctx.serial 现发查询，有卡容器回卡行数组、零卡容器回 []（合法空答复）；
 // ② spec 未装载不影响应答（solo 装载形态——零跨插件键、零 spec）；
 // ③ 退订随插件卸载级联（ctx 卸载后再查 = 无应答 undefined）。

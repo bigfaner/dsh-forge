@@ -1,4 +1,4 @@
-// 注册缝未知键丢弃 + 装配 13 员可调用（spec tool-contract-m3-task-loop §2.2）：
+// 注册缝未知键丢弃 + 装配 13 员可调用：
 // ① 经 assembleTaskLoopToolFamily / registerToolFamily 装配的 13 员逐员调用，返回值通过
 // 各自 output.schema 的官方校验（@deepseek-ai/dsh-tools validateJsonSchemaValue）；
 // ② 含未知键的入参调用不被拒绝，执行体收到的入参不含 parameters 未声明的键；

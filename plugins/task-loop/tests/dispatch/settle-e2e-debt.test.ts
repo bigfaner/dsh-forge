@@ -308,7 +308,7 @@ describe('改进7 · e2e 取证债（settleWorkerRun 欠账任务生成）', () 
     expect(withRed.addTaskInputs[0]!.brief).toContain(
       '先比对任务说明中的 E2E_BASELINE_RED 行',
     )
-    // 双轨基线优先级裁决句（提案 forge-test-pipeline-hardening）：两行并存以用例级清单优先
+    // 双轨基线优先级裁决：两行并存以用例级清单优先
     expect(withRed.addTaskInputs[0]!.brief).toContain(
       '双轨基线并存时以 E2E_BASELINE_RED 用例级清单优先，TEST_BASELINE 文档基线作补充归因参考',
     )
