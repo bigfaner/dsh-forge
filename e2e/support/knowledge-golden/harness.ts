@@ -9,6 +9,7 @@
 // 返回体（RpcResult 信封为全通道统一外层，不属域载荷，不录入）。
 import { KNOWLEDGE_CHANNELS } from '@dsh-forge/lib-api/channels'
 import type { KnowledgeChannel } from '@dsh-forge/lib-api/channels'
+import type { RecallFeedbackRequest } from '@dsh-forge/lib-api/dto/knowledge'
 import type { BrowseKnowledgeService } from '../../../plugins/knowledge/host/index.js'
 
 /** golden 语料（六条目 / 三域 + 根域；全部显式 updated——录制/比对确定性口径） */
@@ -112,6 +113,6 @@ export async function invokeGoldenChannel(
         entryIds: [],
       })
     case KNOWLEDGE_CHANNELS.recallFeedback:
-      return service.recallFeedback(request as never)
+      return service.recallFeedback(request as RecallFeedbackRequest)
   }
 }

@@ -18,6 +18,7 @@ import {
 } from '@dsh-forge/lib-api/plugin-events'
 import { declareBuiltinExpertsRoot as declareForge } from '../host/index.js'
 import { declareBuiltinExpertsRoot as declareKnowledge } from '../../knowledge/host/index.js'
+import type { KnowledgeContextFace } from '../../knowledge/host/tools/faces.js'
 import { declareBuiltinExpertsRoot as declareSpec } from '../../spec/host/index.js'
 import { declareBuiltinExpertsRoot as declareTaskLoop } from '../../task-loop/host/index.js'
 
@@ -88,7 +89,13 @@ function runAssembly(squadAt: number): Declaration[] {
     () => declareForge(host.makeCtx()),
     () => declareSpec(host.makeCtx(), diag),
     () => declareTaskLoop(host.makeCtx(), diag),
-    () => declareKnowledge(host.makeCtx() as never),
+    () =>
+      declareKnowledge(
+        Object.assign({} as KnowledgeContextFace, {
+          emit: host.busEmit,
+          on: host.busOn,
+        }),
+      ),
   ]
   let squadStarted = false
   for (let i = 0; i <= declarers.length; i++) {
