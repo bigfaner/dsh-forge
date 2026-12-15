@@ -29,6 +29,8 @@
     "lint:weak-assertions": "node lints/lint-weak-assertions.mjs"
   },
   "devDependencies": {
+    "@deepseek-ai/dsh-client-ui-primitives": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-client-ui-theme": "0.2.2-rc.5",
     "@deepseek-ai/dsh-util-code-language": "0.2.2-rc.5",
     "@deepseek-ai/dsh-util-file-drag": "0.2.2-rc.5",
     "@dsh-forge/lib-api": "workspace:*",
@@ -36,6 +38,8 @@
     "@playwright/test": "1.63.0",
     "@shikijs/langs": "4.4.3",
     "@types/node": "24.19.0",
+    "@types/react": "18.3.31",
+    "@types/react-dom": "18.3.0",
     "@vitest/coverage-v8": "5.0.3",
     "anser": "2.3.5",
     "diff": "9.0.0",
@@ -56,12 +60,14 @@
     "micromark-util-symbol": "2.0.1",
     "micromark-util-types": "2.0.2",
     "oxlint": "1.86.0",
+    "prettier": "3.6.2",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
     "shiki": "4.4.3",
     "simple-icons": "16.31.0",
     "typescript": "7.0.2",
+    "vite": "8.3.2",
     "vitest": "5.0.3",
-    "zustand": "4.5.7",
-    "prettier": "3.6.2",
-    "@types/react": "18.3.31"
+    "zustand": "4.5.7"
   }
 }

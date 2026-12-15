@@ -1,0 +1,79 @@
+/* 测试壳自绘面：零裸值——色/字/距/圆角一律 --dsw-* 官方令牌或由令牌组成的 calc()，
+   刻度借圆角/行高令牌承担（plugins/forge layout/styles.ts 同一纪律）；双主题随官方切换。 */
+html,
+body {
+  margin: 0;
+  height: 100%;
+}
+
+body {
+  min-width: 0;
+  overflow: hidden;
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-primary);
+  font-family: var(--dsw-font-family);
+  font-size: var(--dsw-font-s-14-font-size);
+  line-height: var(--dsw-font-s-14-line-height);
+}
+
+#root {
+  height: 100%;
+}
+
+.dswf-fx-app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+}
+
+.dswf-fx-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--dsw-radius-sm);
+  padding: var(--dsw-radius-sm) var(--dsw-radius-md);
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-2);
+}
+
+.dswf-fx-btn {
+  height: calc(var(--dsw-font-s-14-line-height) + var(--dsw-radius-xs));
+  padding: 0 var(--dsw-radius-sm);
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-secondary);
+  font-family: inherit;
+  font-size: var(--dsw-font-xs-13-font-size);
+  line-height: var(--dsw-font-xs-13-line-height);
+  cursor: pointer;
+}
+
+.dswf-fx-btn[data-dswf-ctl-selected] {
+  border-color: var(--dsw-alias-state-business-primary);
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.dswf-fx-viewport {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.dswf-fx-session-node {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.dswf-fx-session-node[hidden] {
+  display: none;
+}
