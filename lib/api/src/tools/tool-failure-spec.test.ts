@@ -1,5 +1,5 @@
 // 失败支单源契约测试——
-// 类型面：FORGE_TOOL_FAILURE_SPEC 键集与 ForgeToolFailure 双向一致（红面在
+// 类型面：失败支 spec 键集与 ForgeToolFailure 双向一致（红面在
 // tsc -p lib/api/tsconfig.test.json；vitest 下 expectTypeOf 为空操作，绿不算证据）。
 // 运行期面：作者方言经官方 valueSchemaSpecToJsonSchema 投影（registry 同径）后，
 // 投影产物过 assertSupportedJsonSchema；失败 DTO 实例过 validateJsonSchemaValue
@@ -10,48 +10,62 @@ import {
   assertSupportedJsonSchema,
   validateJsonSchemaValue,
   valueSchemaSpecToJsonSchema,
+  type ValueSchemaSpec,
 } from '@deepseek-ai/dsh-tools'
-import { FORGE_TOOL_FAILURE_SPEC } from './tool-failure-spec.js'
-import { FORGE_TOOL_FAILURE_SCHEMA, type ForgeToolFailure } from './format.js'
+import { withFailureVariantSpec } from './tool-failure-spec.js'
+import { withFailureVariant, type ForgeToolFailure } from './format.js'
 
-describe('FORGE_TOOL_FAILURE_SPEC 类型一致性（红面 = tsc）', () => {
+const EMPTY_SUCCESS_SPEC = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {},
+} satisfies ValueSchemaSpec
+
+const authorFailureSpec = withFailureVariantSpec(EMPTY_SUCCESS_SPEC).oneOf[1]
+const wireFailureSchema = withFailureVariant({
+  type: 'object',
+  additionalProperties: false,
+  properties: {},
+}).oneOf[1]
+
+describe('失败支 spec 类型一致性（红面 = tsc）', () => {
   it('spec 属性键集 ≡ ForgeToolFailure 键集（双向）', () => {
-    expectTypeOf<
-      keyof typeof FORGE_TOOL_FAILURE_SPEC.properties
-    >().toEqualTypeOf<keyof ForgeToolFailure>()
+    expectTypeOf<keyof typeof authorFailureSpec.properties>().toEqualTypeOf<
+      keyof ForgeToolFailure
+    >()
     expectTypeOf<keyof ForgeToolFailure>().toEqualTypeOf<
-      keyof typeof FORGE_TOOL_FAILURE_SPEC.properties
+      keyof typeof authorFailureSpec.properties
     >()
     expect(true).toBe(true)
   })
 
-  it('作者面 SPEC 键集 ≡ wire 面 FORGE_TOOL_FAILURE_SCHEMA 键集（双方言并存期防漂移，M5 退役前钉）', () => {
-    expectTypeOf<
-      keyof typeof FORGE_TOOL_FAILURE_SPEC.properties
-    >().toEqualTypeOf<keyof typeof FORGE_TOOL_FAILURE_SCHEMA.properties>()
-    expectTypeOf<
-      keyof typeof FORGE_TOOL_FAILURE_SCHEMA.properties
-    >().toEqualTypeOf<keyof typeof FORGE_TOOL_FAILURE_SPEC.properties>()
-    expect(Object.keys(FORGE_TOOL_FAILURE_SCHEMA.properties).sort()).toEqual(
-      Object.keys(FORGE_TOOL_FAILURE_SPEC.properties).sort(),
+  it('作者面 SPEC 键集 ≡ wire 面 SCHEMA 键集（双方言并存期防漂移，M5 退役前钉）', () => {
+    expectTypeOf<keyof typeof authorFailureSpec.properties>().toEqualTypeOf<
+      keyof typeof wireFailureSchema.properties
+    >()
+    expectTypeOf<keyof typeof wireFailureSchema.properties>().toEqualTypeOf<
+      keyof typeof authorFailureSpec.properties
+    >()
+    expect(Object.keys(authorFailureSpec.properties).sort()).toEqual(
+      Object.keys(wireFailureSchema.properties).sort(),
     )
   })
 
   it('多一键 / 少一键均编译红（@ts-expect-error 钉）', () => {
     // 多一键：spec 键集比 ForgeToolFailure 多 'extra'
-    expectTypeOf<keyof typeof FORGE_TOOL_FAILURE_SPEC.properties>() // @ts-expect-error 多一键
+    expectTypeOf<keyof typeof authorFailureSpec.properties>() // @ts-expect-error 多一键
       .toEqualTypeOf<keyof ForgeToolFailure | 'extra'>()
     // 少一键：spec 键集缺 'violations'
-    expectTypeOf<keyof typeof FORGE_TOOL_FAILURE_SPEC.properties>() // @ts-expect-error 少一键
+    expectTypeOf<keyof typeof authorFailureSpec.properties>() // @ts-expect-error 少一键
       .toEqualTypeOf<Exclude<keyof ForgeToolFailure, 'violations'>>()
     expect(true).toBe(true)
   })
 })
 
-describe('FORGE_TOOL_FAILURE_SPEC 运行期契约', () => {
+describe('失败支 spec 运行期契约', () => {
   // registry 消费路径：作者方言先投影为 wire JSON Schema（required: true → required 数组），
   // 方言校验与值校验都作用在投影产物上——直喂作者方言给 assertSupportedJsonSchema 必红。
-  const wireSchema = valueSchemaSpecToJsonSchema(FORGE_TOOL_FAILURE_SPEC)
+  const wireSchema = valueSchemaSpecToJsonSchema(authorFailureSpec)
 
   it('官方投影产物过 assertSupportedJsonSchema（不抛）', () => {
     expect(() => assertSupportedJsonSchema(wireSchema)).not.toThrow()

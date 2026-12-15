@@ -7,7 +7,8 @@
 // 判别口径：code ∈ ERROR_CODES（跨 IPC/序列化附载后仍可识别——与
 // isWorkspaceNotRegisteredError 同以 code 承载）；无 code 的意外错误（装配 bug/
 // 参数形状防御收窄抛出的普通 Error）不吞——原样重抛保持 fail-loud。
-import { ERROR_CODES, type ErrorCode, type UnmetDependency } from '../errors.js'
+import { ERROR_CODES, type ErrorCode } from '../errors.js'
+import type { TaskStatus } from '../labels.js'
 
 /** tool 文本内容块（官方 tool output render 消费子面——单源自持，零外部依赖） */
 export interface TextContentBlock {
@@ -50,7 +51,13 @@ function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null
 }
 
-function isUnmetDependency(v: unknown): v is UnmetDependency {
+interface UnmetDependencyEntry {
+  slug: string
+  localId: string
+  taskStatus: TaskStatus
+}
+
+function isUnmetDependency(v: unknown): v is UnmetDependencyEntry {
   return (
     isRecord(v) &&
     typeof v.slug === 'string' &&
@@ -113,7 +120,7 @@ function violationLinesOf(code: ErrorCode, data: unknown): readonly string[] {
 }
 
 /** typed error → 失败 DTO（调用方先经 errorCodeOf 判别；violations 从 data 载荷派生） */
-export function forgeToolFailureOf(e: unknown): ForgeToolFailure {
+function forgeToolFailureOf(e: unknown): ForgeToolFailure {
   const code = errorCodeOf(e)
   if (code === undefined)
     throw new TypeError(
@@ -172,7 +179,7 @@ export function formatFailure(
 }
 
 /** 失败 DTO 的注册面输出 schema 片段（各 tool output.schema 的 oneOf 第二支） */
-export const FORGE_TOOL_FAILURE_SCHEMA = {
+const FORGE_TOOL_FAILURE_SCHEMA = {
   type: 'object',
   additionalProperties: false,
   properties: {

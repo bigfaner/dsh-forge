@@ -9,7 +9,7 @@
  */
 import type { ValueSchemaSpec } from '@deepseek-ai/dsh-tools'
 
-export const FORGE_TOOL_FAILURE_SPEC = {
+const FORGE_TOOL_FAILURE_SPEC = {
   type: 'object',
   additionalProperties: false,
   properties: {

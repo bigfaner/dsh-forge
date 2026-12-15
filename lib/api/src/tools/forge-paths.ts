@@ -3,10 +3,10 @@
 // tool 面 doc_path 缺省派生与本常量同源，禁插件侧手写镜像字符串（漂移即机检红面）。
 
 /** Spec 文档树根（相对项目检出根） */
-export const SPEC_DOC_ROOT = '.forge/specs' as const
+const SPEC_DOC_ROOT = '.forge/specs' as const
 
 /** Spec 文档固定文件名 */
-export const SPEC_DOC_FILE_NAME = 'spec.md' as const
+const SPEC_DOC_FILE_NAME = 'spec.md' as const
 
 /**
  * Spec 文档相对路径派生（单源）：`.forge/specs/{slug}/spec.md`。

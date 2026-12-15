@@ -12,7 +12,7 @@ import { XML_TAG_SET } from '../xml-tags.js'
 const PLACEHOLDER_PATTERN = /<([^<>\n]+)>/g
 
 /** 占位符值表（键 = 占位符名，值 = 替换文本——目录绝对路径原样透传，不改写分隔符） */
-export type PromptPlaceholderValues = Readonly<Record<string, string>>
+type PromptPlaceholderValues = Readonly<Record<string, string>>
 
 /** 把 text 中值表已知的 <名称> 占位符替换为对应值；未知占位符原样保留 */
 export function replacePromptPlaceholders(
