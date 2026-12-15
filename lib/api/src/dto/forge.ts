@@ -10,7 +10,6 @@
 // （setProposalMode/listProposalDocs/supersededBy 谱系）+ forgeSettings 服务签名 +
 // ForgePluginEvent 事件两层联合（Interface 3）。
 // 定位铁律：纯类型与纯常量，零逻辑零依赖。
-import type { ForgeEventChannel } from '../channels.js'
 import type { ErrorCode, UnmetDependency } from '../errors.js'
 import type {
   FeatureStatus,
@@ -26,7 +25,6 @@ import type {
   BugFileDiffQuery,
   ListBugsQuery,
 } from './bugs.js'
-import type { ProjectService } from './project.js'
 
 // ─────────────────────────── 词汇与枚举（schema 单源对齐） ───────────────────────────
 
@@ -72,7 +70,7 @@ export type TaskComplexity = 'low' | 'medium' | 'high'
 
 /** task_records.verb 七值（TS 单源无 CHECK——§6-32③；append-only 行的动词面）。
  *  注：pauseTask 审计动词（task-pause-primitive）的词汇扩池随消费方任务落（timeline 标签穷举
- *  Record 同事务扩），本任务只落 PAUSE_TASK_TRANSITION 单源标签面。 */
+ *  Record 同事务扩）。 */
 export const TASK_RECORD_VERBS = [
   'add',
   'claim',
@@ -86,18 +84,6 @@ export const TASK_RECORD_VERBS = [
 
 export type TaskRecordVerb = (typeof TASK_RECORD_VERBS)[number]
 
-/**
- * pauseTask 转移边常量（task-pause-primitive §2——暂停原语的单一事实源标签面）：
- * 唯一合法转移 in_progress → suspended（agent 矩阵新边，仅 pauseTask / 循环恢复序列触发）；
- * reason 必带校验复用既有 ERR_REASON_REQUIRED（转移缘由空因拒绝——与 transitionTask 同语义），
- * 恢复批量转移 suspended → pending 由循环 resume 序以 'core' actor 调用（不入本常量面）。
- */
-export const PAUSE_TASK_TRANSITION = {
-  from: 'in_progress',
-  to: 'suspended',
-  verb: 'pause',
-} as const
-
 /** addTask before 参数后继状态守卫（task-pause-primitive §2.1——后继可挂边状态集）：
  *  pending/blocked/suspended 可挂；in_progress 显式拒绝并指路 pauseTask；interrupted 走 human 通道。 */
 export const BEFORE_SUCCESSOR_ALLOWED_STATUSES = [
@@ -106,21 +92,11 @@ export const BEFORE_SUCCESSOR_ALLOWED_STATUSES = [
   'suspended',
 ] as const
 
-export type BeforeSuccessorAllowedStatus =
-  (typeof BEFORE_SUCCESSOR_ALLOWED_STATUSES)[number]
-
 /**
  * fix 链深上限（原 core 与宿主
  * driver 各持常量的漂移面收敛于此）。C6 用户裁决：≤6。
  */
 export const FIX_CHAIN_DEPTH_LIMIT = 6
-
-/**
- * task_records 循环来源标记列名（S3·R1——claim 记录持久痕迹的单点定义）：
- * claimTask 写入（ClaimTaskInput.loopSourced = true → 1）/ reconcileInterrupted 消费
- * （三重判据之②）；其余读面零感知——TaskRecordEntry 不投影本列。
- */
-export const TASK_RECORD_LOOP_SOURCED = 'loop_sourced'
 
 /** task_records.actor 三值（actor 由通道语境服务端推断——tool = 'plugin-tool'，RPC = 'ui'；输入面不收）。
  *  feature_records.actor 同词汇（schema CHECK 同三值——共享本类型单源）。 */
@@ -195,37 +171,6 @@ export interface TaskRuntimeEvidence {
   artifacts: string[]
   /** 取证方式与取证环境说明（可选） */
   note?: string
-}
-
-/**
- * 提交记录结构化字段（worker-lean-execution S3——task_records.record_fields_json 解码形；
- * keyDecisions/testsPassed/testsFailed/coverage/notes——从 summary 自由文本拆出的结构化面）。
- */
-export interface TaskRecordFields {
-  /** 关键决策（≤3 条独立数组） */
-  keyDecisions?: string[]
-  testsPassed?: number
-  testsFailed?: number
-  /** 覆盖率小数（0–1；与 gate.coverage 互补——口径同） */
-  coverage?: number
-  notes?: string
-  /** e2e 取证债（改进7——实现态部分结算声明；读面经 TaskRecordEntry 投影） */
-  evidenceDebt?: TaskEvidenceDebt
-  /** 运行期装配面声明（机械⑤——强制域判定输入；缺省 = 未声明即豁免域） */
-  runtimeSurface?: string[]
-  /** 真机取证证据声明（机械⑤证据路径——与 evidenceDebt 二选一） */
-  runtimeEvidence?: TaskRuntimeEvidence
-  /** blocked 根因归类（T2——record_fields_json 解码形；旧行键缺席；triage 信号注入读面） */
-  blockClassification?: TaskBlockClassification
-}
-
-/**
- * files_json v2 形制（worker-lean-execution S3——{created, modified} 分组消解双存储冗余；
- * 历史行旧扁平 string[] 读面归一——toTaskRecordEntry/actualFiles 双形制解码）。
- */
-export interface TaskFilesPayload {
-  created?: string[]
-  modified?: string[]
 }
 
 /** tasks 行应用层形状（claim/transition 返回体；身份双轨恒含 taskId + slug + localId） */
@@ -584,7 +529,7 @@ export interface ClaimTaskInput {
   sessionId: string
   /**
    * 循环来源标记（S3——宿主循环领取 = true：claim 记录落持久痕迹
-   * task_records.loop_sourced（TASK_RECORD_LOOP_SOURCED 单点定义），进程重启
+   * task_records.loop_sourced，进程重启
    * reconcileInterrupted 判据；工具壳缺省 = 无标记——skill 路线幂等重入不受对账波及）。
    */
   loopSourced?: boolean
@@ -1207,9 +1152,6 @@ export interface FlywheelSettings {
   reviewAutoFixRounds?: number
 }
 
-/** reviewAutoFixRounds 默认值：未配置时取 1 */
-export const FLYWHEEL_REVIEW_AUTO_FIX_ROUNDS_DEFAULT = 1
-
 /** experts 段（类型职责迁移终态——task-loop-expert-carried-tasks Goal #3）：任务类型键退役，
  *  仅 triage 键目（处置代理非任务类型，专键覆盖其档案取用；缺键 = 预设 triage-analyst 生效）。 */
 export interface ExpertsSettings {
@@ -1258,22 +1200,9 @@ export interface ForgeBugsService {
 
 // ─────────────────────────── Interface 5：项目域扩展（ctx.forgeProjects，P1 五法不动） ───────────────────────────
 
-/** deriveTaskStoreDir 入参（注册表单预检位——纯读；workspaceDir 为 canonical 化后路径） */
-export interface DeriveTaskStoreDirRequest {
-  workspaceDir: string
-}
-
 /** deriveTaskStoreDir 返回体（{tasksHome}/{flatten}@{hash8} 单源——SC2 位置单源） */
 export interface DeriveTaskStoreDirResult {
   dir: string
-}
-
-/** Interface 5：ctx.forgeProjects 形状（先期五法不动 + 派生行第六法；
- *  碰撞三态 = 本动词表单预检位 + 注册闭包复检，ERR_SUSPECTED_MOVE 在中央行落库之前抛出——零副作用） */
-export interface ProjectServiceM2 extends ProjectService {
-  deriveTaskStoreDir(
-    q: DeriveTaskStoreDirRequest,
-  ): Promise<DeriveTaskStoreDirResult>
 }
 
 // ─────────────────────────── Interface 6：桥事件信封（产品自有协议，零上游改动） ───────────────────────────
@@ -1281,18 +1210,6 @@ export interface ProjectServiceM2 extends ProjectService {
 /** forge:events/tasks-changed 载荷（四域一切写动词闭包尾部 emitTasksChanged——同通道同载荷） */
 export interface TasksChangedEvent {
   readonly projectId: string
-}
-
-/**
- * 桥事件信封（子 → 主单向推送：core 写动词闭包尾部 process.send 防护发送——direct 形态
- * IPC 缺席静默降级；run.ts child.on('message') event 分支 → DshHostHandle.onEvent →
- * main webContents.send → renderer 订阅重取，延迟上限 500ms）。
- * channel/payload 只读——扩消息变体 = 契约面变更（随 FORGE_EVENT_CHANNELS 同步）。
- */
-export interface BridgeEventMessage {
-  readonly type: 'event'
-  readonly channel: ForgeEventChannel
-  readonly payload: TasksChangedEvent
 }
 
 // ─────────────────────────── Interface 3：事件两层抽象 + 业务日志（产品自建总线） ───────────────────────────
@@ -1653,87 +1570,4 @@ export interface FeaturesChannelRequests {
 export interface SettingsChannelRequests {
   get: void
   set: SetForgeSettingsInput
-}
-
-/** forge:settings/* 响应负载（键 = SETTINGS_CHANNELS 键——set 触发即忘，失败经 RpcErr 信封） */
-export interface SettingsChannelResponses {
-  get: ForgeSettings
-  set: void
-}
-
-/** forge:docs/* 请求负载（键 = DOCS_CHANNELS 键；openExternal 主侧执行——先经桥校验路径在册） */
-export interface DocsChannelRequests {
-  read: ReadDocRequest
-  openExternal: ReadDocRequest
-}
-
-/** forge:docs/* 响应负载（键 = DOCS_CHANNELS 键；openExternal = 触发即忘——失败经 RpcErr 信封） */
-export interface DocsChannelResponses {
-  read: DocContent
-  openExternal: void
-}
-
-// ─────────────────────────── Interface 7（mobile-remote-approval）：远程受限面（forge:remote/*） ───────────────────────────
-
-/** forge:remote/progress 查询（复用既有只读口径：statusFilter 透传 listTasks；排序恒 active——远程受限视图首屏 = 活跃优先） */
-export interface RemoteProgressQuery {
-  projectId: string
-  /** 状态过滤 chips（空/缺省 = 全部） */
-  statusFilter?: TaskStatus[]
-}
-
-/** forge:remote/progress 返回体（同层直读——TaskCard[] + 七态计数，零本地副本） */
-export interface RemoteProgressSnapshot {
-  tasks: TaskCard[]
-  stats: TaskStats
-}
-
-/** 审批决策词汇（受限视图两动作；语义映射归官方 user-approval 面——allowed-once / rejected） */
-export const REMOTE_APPROVAL_DECISIONS = ['allow', 'reject'] as const
-
-export type RemoteApprovalDecision = (typeof REMOTE_APPROVAL_DECISIONS)[number]
-
-/** forge:remote/approval 入参（审批动作转发——requestId = 官方 ApprovalRequestId 原样透传，产品不自持审批状态） */
-export interface RemoteApprovalDecisionInput {
-  /** 官方审批请求 id（user-approval ApprovalRequestId） */
-  requestId: string
-  decision: RemoteApprovalDecision
-  /** 决策说明（可选，转审计 reason） */
-  reason?: string
-}
-
-/** forge:remote/approval 返回体（forwarded=false = 官方审批面缺席/未接线——fail-soft，remote.session 先例同型） */
-export interface RemoteApprovalForwardResult {
-  forwarded: boolean
-  /** forwarded=false 时携带缺席原因词（'unavailable'） */
-  reason?: 'unavailable'
-}
-
-/** forge:remote/disconnect 返回体（revoked=false = 会话撤销缝缺席——fail-soft，boot 旧 child 同型） */
-export interface RemoteDisconnectResult {
-  revoked: boolean
-}
-
-/** forge:remote/* 请求负载（键 = REMOTE_CHANNELS 键） */
-export interface RemoteChannelRequests {
-  progress: RemoteProgressQuery
-  approval: RemoteApprovalDecisionInput
-  disconnect: null
-}
-
-/** forge:remote/* 响应负载（键 = REMOTE_CHANNELS 键） */
-export interface RemoteChannelResponses {
-  progress: RemoteProgressSnapshot
-  approval: RemoteApprovalForwardResult
-  disconnect: RemoteDisconnectResult
-}
-
-/** forge:projects/deriveTaskStoreDir 负载映射（先期五法负载映射在 dto/rpc.ts；扩族键单列——键 = PROJECTS_M2_CHANNELS 键） */
-export interface ProjectsM2ChannelRequests {
-  deriveTaskStoreDir: DeriveTaskStoreDirRequest
-}
-
-/** forge:projects/deriveTaskStoreDir 响应负载 */
-export interface ProjectsM2ChannelResponses {
-  deriveTaskStoreDir: DeriveTaskStoreDirResult
 }

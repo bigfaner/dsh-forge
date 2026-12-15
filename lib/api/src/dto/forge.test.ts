@@ -7,16 +7,11 @@
 // 随 proposals RPC 面退役删除）。
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import {
-  DOCS_CHANNELS,
   FEATURES_CHANNELS,
-  FORGE_EVENT_CHANNELS,
   PROJECTS_M2_CHANNELS,
-  REMOTE_CHANNELS,
   SETTINGS_CHANNELS,
   TASKS_CHANNELS,
 } from '../channels.js'
-import type { TasksChangedEvent } from './forge.js'
-import type { ForgeEventChannel } from '../channels.js'
 import type { ErrorCode } from '../errors.js'
 import {
   BEFORE_SUCCESSOR_ALLOWED_STATUSES,
@@ -24,13 +19,11 @@ import {
   FIX_CHAIN_DEPTH_LIMIT,
   FORGE_PLUGIN_EVENT_TYPES,
   MODES,
-  PAUSE_TASK_TRANSITION,
   REASONING_LEVELS,
   SPEC_HANDOFF_EVENT_TYPE,
   FORGE_SCHEDULE_EVENT_TYPE,
 } from './forge.js'
 import type {
-  BeforeSuccessorAllowedStatus,
   ExpertsSettings,
   ForgeScheduleCreatedEventPayload,
   ForgeScheduleEventPayload,
@@ -42,12 +35,9 @@ import type {
 import type { ProjectPatch, ProjectSummary } from './project.js'
 import type {
   AddTaskInput,
-  BridgeEventMessage,
   ClaimTaskInput,
   ContainerRef,
   DocContent,
-  DocsChannelRequests,
-  FeatureCard,
   FeaturesChannelRequests,
   ForgeDocsService,
   ForgeSettings,
@@ -58,21 +48,13 @@ import type {
   ForgePluginEventType,
   ListTasksQuery,
   Mode,
-  ProjectServiceM2,
   ProposalCard,
   ProposalCreatedPayload,
-  RemoteApprovalDecision,
-  RemoteApprovalDecisionInput,
-  RemoteApprovalForwardResult,
-  RemoteChannelRequests,
-  RemoteChannelResponses,
-  RemoteProgressSnapshot,
   ProposalRow,
   QueryTaskResult,
   SessionTaskLinkCard,
   SettingsChannelRequests,
   SpecHandoffEventPayload,
-  SettingsChannelResponses,
   TaskCard,
   TaskClaimedPayload,
   TaskContainerSummary,
@@ -157,14 +139,6 @@ describe('AC1 服务面方法签名锚（Interface 1–5 逐项在场）', () =>
     expect(docsMethods).toHaveLength(1)
   })
 
-  it('ProjectServiceM2 = P1 五法 + deriveTaskStoreDir（Interface 5 扩族）+ 善后链委托双动词（fix-2）', () => {
-    expectTypeOf<ProjectServiceM2>().toHaveProperty('deriveTaskStoreDir')
-    expectTypeOf<ProjectServiceM2>().toHaveProperty('registerProject')
-    expectTypeOf<ProjectServiceM2>().toHaveProperty('reconcileAtStartup')
-    expectTypeOf<ProjectServiceM2>().toHaveProperty('findProjectIdByWorkspace')
-    expectTypeOf<ProjectServiceM2>().toHaveProperty('deleteProject')
-  })
-
   it('project-manual-order 类型面：ProjectSummary 可选 sortOrder 随行 + update patch sortOrders 键编译期生效', () => {
     expectTypeOf<ProjectSummary['sortOrder']>().toEqualTypeOf<
       number | undefined
@@ -214,12 +188,6 @@ describe('AC2 通道负载映射键 = 通道族键（三处一体的 DTO 侧）'
       Exclude<keyof typeof FEATURES_CHANNELS, keyof FeaturesChannelRequests>
     >().toEqualTypeOf<never>()
     expectTypeOf<
-      Exclude<keyof DocsChannelRequests, keyof typeof DOCS_CHANNELS>
-    >().toEqualTypeOf<never>()
-    expectTypeOf<
-      Exclude<keyof typeof DOCS_CHANNELS, keyof DocsChannelRequests>
-    >().toEqualTypeOf<never>()
-    expectTypeOf<
       keyof typeof PROJECTS_M2_CHANNELS
     >().toEqualTypeOf<'deriveTaskStoreDir'>()
   })
@@ -238,48 +206,10 @@ describe('AC2 通道负载映射键 = 通道族键（三处一体的 DTO 侧）'
       Exclude<keyof typeof SETTINGS_CHANNELS, keyof SettingsChannelRequests>
     >().toEqualTypeOf<never>()
     expectTypeOf<SettingsChannelRequests['get']>().toEqualTypeOf<void>()
-    expectTypeOf<
-      SettingsChannelResponses['get']
-    >().toEqualTypeOf<ForgeSettings>()
-    expectTypeOf<SettingsChannelResponses['set']>().toEqualTypeOf<void>()
-  })
-
-  it('mobile-remote-approval：remote 负载映射两键（progress/approval——键 = REMOTE_CHANNELS 族键；approval 转发缺席 = forwarded:false + reason unavailable）', () => {
-    expectTypeOf<
-      Exclude<keyof RemoteChannelRequests, keyof typeof REMOTE_CHANNELS>
-    >().toEqualTypeOf<never>()
-    expectTypeOf<
-      Exclude<keyof typeof REMOTE_CHANNELS, keyof RemoteChannelRequests>
-    >().toEqualTypeOf<never>()
-    expectTypeOf<
-      RemoteChannelResponses['progress']
-    >().toEqualTypeOf<RemoteProgressSnapshot>()
-    expectTypeOf<
-      RemoteChannelResponses['approval']
-    >().toEqualTypeOf<RemoteApprovalForwardResult>()
-    expectTypeOf<
-      RemoteApprovalDecisionInput['decision']
-    >().toEqualTypeOf<RemoteApprovalDecision>()
   })
 })
 
-describe('AC5 BridgeEventMessage 信封（Interface 6：channel/payload 只读）', () => {
-  it('信封 channel = forge:events/tasks-changed 常量本尊；载荷 { projectId } 只读', () => {
-    const message: BridgeEventMessage = {
-      type: 'event',
-      channel: FORGE_EVENT_CHANNELS.tasksChanged,
-      payload: { projectId: 'p-1' },
-    }
-    expect(message.channel).toBe('forge:events/tasks-changed')
-    expect((message.payload as TasksChangedEvent).projectId).toBe('p-1')
-    expectTypeOf<
-      BridgeEventMessage['channel']
-    >().toEqualTypeOf<ForgeEventChannel>()
-    expectTypeOf<
-      BridgeEventMessage['payload']
-    >().toEqualTypeOf<TasksChangedEvent>()
-  })
-
+describe('AC5 挂接会话双源分型卡（SC6③）', () => {
   it('sessionLinks 双源分型卡（links=派发 / record=执行；SC6③ 双源相异断言面）', () => {
     const card: SessionTaskLinkCard = {
       taskId: 't-1',
@@ -729,28 +659,12 @@ describe('task-pause-primitive contracts 单源面', () => {
     expect(FIX_CHAIN_DEPTH_LIMIT).toBe(6)
   })
 
-  it('PAUSE_TASK_TRANSITION 锚 in_progress → suspended + verb: pause（单源标签面——词汇扩池随消费方任务落）', () => {
-    expect(PAUSE_TASK_TRANSITION).toEqual({
-      from: 'in_progress',
-      to: 'suspended',
-      verb: 'pause',
-    })
-    expectTypeOf<
-      typeof PAUSE_TASK_TRANSITION.from
-    >().toEqualTypeOf<'in_progress'>()
-    expectTypeOf<typeof PAUSE_TASK_TRANSITION.to>().toEqualTypeOf<'suspended'>()
-    expectTypeOf<typeof PAUSE_TASK_TRANSITION.verb>().toEqualTypeOf<'pause'>()
-  })
-
-  it('BEFORE_SUCCESSOR_ALLOWED_STATUSES 恰 pending/blocked/suspended 三值（before 后继状态守卫单源）', () => {
+  it('PAUSE_TASK_TRANSITION 段已随零引用删除（pauseTask 词汇扩池随消费方任务落）——BEFORE_SUCCESSOR_ALLOWED_STATUSES 恰 pending/blocked/suspended 三值（before 后继状态守卫单源）', () => {
     expect(BEFORE_SUCCESSOR_ALLOWED_STATUSES).toEqual([
       'pending',
       'blocked',
       'suspended',
     ])
-    expectTypeOf<BeforeSuccessorAllowedStatus>().toEqualTypeOf<
-      'pending' | 'blocked' | 'suspended'
-    >()
   })
 
   it('AddTaskInput.before 可选 string[]（后继 localId 数组——插入序单事务挂边入参）', () => {

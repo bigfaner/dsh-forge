@@ -8,7 +8,7 @@
     "lib/api/src/diag.ts": 25,
     "lib/api/src/dto/bugs.ts": 111,
     "lib/api/src/dto/forge.test.ts": 19,
-    "lib/api/src/dto/forge.ts": 711,
+    "lib/api/src/dto/forge.ts": 613,
     "lib/api/src/dto/fs.ts": 16,
     "lib/api/src/dto/knowledge.test.ts": 11,
     "lib/api/src/dto/knowledge.ts": 114,
