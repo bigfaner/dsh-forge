@@ -5,7 +5,7 @@
     "lib/api/src/errors.ts": 1,
     "lib/api/src/plugin-events.test.ts": 21,
     "lib/api/src/plugin-events.ts": 36,
-    "lib/api/src/tool-projection.test.ts": 9,
+    "lib/api/src/tool-projection.test.ts": 5,
     "lib/api/src/tools/format.ts": 11,
     "lib/ui/src/forge-remote-namespaces.ts": 1,
     "plugins/project/ui/dock-tabs/overview/bug-tab/bug-dialog.test.tsx": 1,

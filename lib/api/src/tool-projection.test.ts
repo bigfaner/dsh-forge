@@ -1,5 +1,4 @@
-// tool-projection 单测（集中化锚定——用例集合承接自 plugin-forge in-flight
-// 红测试 + expert-squad tools/compose 既有行为等价锚定）。
+// tool-projection 单测（集中化锚定——承接 plugin-forge in-flight 红测试 + expert-squad tools/compose 既有行为等价锚定）。
 import { describe, expect, it } from 'vitest'
 import type { ToolsService } from '@deepseek-ai/dsh-tools'
 import {
@@ -89,14 +88,14 @@ describe('globalToolNamesOfToolsFace——官方 ToolsService 投影读取', () 
 describe('createUnionToolNamesProbe 跨 preset 并集（bug a5b12254/e3b045dc）', () => {
   it('并集含 read 金丝雀与 bash：探针可信 → 档案 pwsh 求交解析为 bash', async () => {
     const scopedViews = new Map<object, readonly { name: string }[]>()
-    const presets = {
+    const presets: AgentPresetsFace = {
       list: async () => [{ id: 'default' }],
       acquireScope: async () => {
         const key = {}
         scopedViews.set(key, officialMacView)
         return { key, [Symbol.asyncDispose]: async () => {} }
       },
-    } as unknown as AgentPresetsFace
+    }
     const probe = createUnionToolNamesProbe(
       (scope?: object) => toolsFaceOf(scopedViews).schemas(scope),
       () => presets,
@@ -129,7 +128,7 @@ describe('createUnionToolNamesProbe 跨 preset 并集（bug a5b12254/e3b045dc）
   it('list 抛错 = global 单层降级；单 preset acquireScope 失败不外溢（部分并集）；租约 asyncDispose 释放', async () => {
     const disposed: string[] = []
     const scopedViews = new Map<object, readonly { name: string }[]>()
-    const presets = {
+    const presets: AgentPresetsFace = {
       list: async () => [{ id: 'ok' }, { id: 'bad' }],
       acquireScope: async (id: string) => {
         if (id === 'bad') throw new Error('lease denied')
@@ -142,7 +141,7 @@ describe('createUnionToolNamesProbe 跨 preset 并集（bug a5b12254/e3b045dc）
           },
         }
       },
-    } as unknown as AgentPresetsFace
+    }
     const probe = createUnionToolNamesProbe(
       (scope?: object) => toolsFaceOf(scopedViews).schemas(scope),
       () => presets,
@@ -151,14 +150,14 @@ describe('createUnionToolNamesProbe 跨 preset 并集（bug a5b12254/e3b045dc）
     expect(union).toContain('read')
     expect(union).toContain('bash')
     expect(disposed).toEqual(['ok']) // 成功租约释放；失败租约无泄漏
-    const listThrow = {
+    const listThrow: AgentPresetsFace = {
       list: async () => {
         throw new Error('registry down')
       },
       acquireScope: async () => {
         throw new Error('unreachable')
       },
-    } as unknown as AgentPresetsFace
+    }
     expect(
       await createUnionToolNamesProbe(
         (scope?: object) => toolsFaceOf(scopedViews).schemas(scope),
@@ -182,7 +181,8 @@ describe('createUnionToolNamesProbe 跨 preset 并集（bug a5b12254/e3b045dc）
     ).toBeUndefined()
     expect(
       await createUnionToolNamesProbe(
-        () => 'garbage' as unknown as never,
+        // @ts-expect-error 故意喂非契约形状（返回字符串）——验证读取面运行期 fail-soft 归 undefined
+        () => 'garbage',
         () => undefined,
       )(),
     ).toBeUndefined()
