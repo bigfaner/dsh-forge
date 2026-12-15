@@ -54,7 +54,7 @@ flowchart LR
 |---|---|---|
 | compile | `node node_modules/typescript/bin/tsc -b` | 全量类型编译 |
 | fmt | `node node_modules/prettier/bin/prettier.cjs --check` | 单引号、无分号，覆盖 ts/tsx/mjs/css |
-| lint | `node lints/lint-all.mjs` | 全量门 = ox + prettier + imports + shell-spawn + tool-schema + package-json + platform + baseline + selftest + types |
+| lint | `node lints/lint-all.mjs` | 全量门（单进程链，固定序列）= git-head → ox → fmt → imports → shell-spawn → weak-assertions → tool-schema → package-json → comment-density → type-escape → long-function → selftest → platform → baseline（受保护文件哈希基线）→ types（`tsc -b`）→ test-types（14 个测试类型工程逐个 `tsc -p`）。计数基线四份只减不增：comment-density / type-escape / long-function / weak-assertions；其余步骤全仓硬禁、无基线 |
 | test | `node node_modules/vitest/vitest.mjs run <受影响测试>` | 针对性执行受影响测试 |
 
 - run-once 一律，禁 `--watch` 形态；命令直调 node 入口，不经 pnpm/npx。

@@ -14,7 +14,7 @@
 ### 1.3 插件可移植性
 
 - **装配缝归属插件域**：插件包（根级 `plugins/*`，如 task-loop、knowledge）的装配缝（编排逻辑、与官方机械的缝合面）属于插件自身——插件面向一切满足 dsh 规范的应用，不只服务 dsh-forge。宿主只做 wiring（通道注册 / service provide / Face 注入）。正本见 `docs/conventions/plugin-portability.md`（目标分层、判据、现状漂移面）。
-- **plugins 只依赖 lib（铁律）**：插件对仓内件的依赖只经 `lib/` 基座（`@dsh-forge/lib-*`），不碰宿主仓内其它实现、契约或基元——契约与基元归 lib，插件才可能脱离宿主仓的 packages 独立发版。**机械面全在 lint**（`lints/lint-imports.mjs`：前缀白名单只放 `lib-*`，存量经文件级基线只减不增，缩空即删基线），本文不重复规则本体。本文只记 lint 管不了的两条：
+- **plugins 只依赖 lib（铁律）**：插件对仓内件的依赖只经 `lib/` 基座（`@dsh-forge/lib-*`），不碰宿主仓内其它实现、契约或基元——契约与基元归 lib，插件才可能脱离宿主仓的 packages 独立发版。**机械面全在 lint**（`lints/lint-imports.mjs`：前缀白名单只放 `lib-*`，全仓硬禁、无基线），本文不重复规则本体。本文只记 lint 管不了的两条：
   - **例外**：行尾 `// raw-import` 豁免须在执行记录说明理由，且不得用于「契约/基元改走 lib」这类本该修依赖边的事——豁免只给真正的过渡期兼容，不给绕路。
   - **新增插件姿势**：依赖只写 `@dsh-forge/lib-*` 子路径 + 官方 `@deepseek-ai/*` + peer cordis；跨插件协作走 ctx 服务键（`EXPERTS_SERVICE_KEY` 先例），不走 import 另一插件。
 
@@ -62,18 +62,18 @@
   - **工具的入参与输出 schema** 用 `@deepseek-ai/dsh-tools` 的 `defineTool` 及其内置 schema 写法（`ParameterSchemaSpec` / `ValueSchemaSpec`）：`defineTool({ parameters, output: { schema, render }, execute })`。
   - zod 只用于包内部数据；不用 zod 或 schemastery 构造工具 schema，不写 schemastery/zod 到 JSON Schema 的转换层。
 - **顶层严格、嵌套不剥键**：`output.schema` 成功支顶层 `additionalProperties: false`；嵌套行对象一律 `additionalProperties: true`（行对象经变量传入时 `tsc` 不查多余键，宿主按 `false` 会拒）。
-- **lint 落点**：工具定义与嵌套开放性的机械面全在 `lints/lint-tool-schema.mjs`（未迁移工具走计数级基线，只减不增）。
+- **lint 落点**：工具定义与嵌套开放性的机械面全在 `lints/lint-tool-schema.mjs`（全仓硬禁，无基线）。
 
 ### 1.11 约束落地优先级
 
 - **能程序实现的优先程序，其次 lint，最后才是 agent 约束**（用户裁决 2026-11-28）：一条规则落地时按此顺序选手段——类型推导、编译期断言、运行期校验能做到的不写 lint；lint 能机械拦截的不写进提示词/文档靠 agent 自觉；AGENTS.md 只收前两者做不到的行为约定。本节是该项目约束落地优先级的系统化正本，其余小节只保留各自的局部落点陈述。
 - **改受保护文件须经 `ask_user_question` 取得用户显式批准**：只有主会话能发起该申请，worker 遇需要改 lint（或其它受保护文件）时上报主会话，由主会话申请并记批准复述入基线。
 - **同类错误复发即沉淀机械拦截**（用户裁决 2026-12-09）：触发条件见 Forge 信条（project 插件注入的通用原则）；复发来源含 bug 台账复发链、评审与结算中的重复退回。本项目的落点：先找 oxlint/eslint 现成规则，确无才自写 lint 进 `{project_root}/lints/`（受保护文件，批准与自测按本节各条）；无法机械判定的落技能或文字约定，并在收口记录写明「为何不能 lint」。
-- **确无成熟开源件（oxlint/eslint 生态无现成规则）时才自写 lint**；自写 lint 统一存放 `{project_root}/lints/`，经根 `pnpm lint` 链执行，负样例自证接入 `lint:selftest`，文件级基线只减不增，缩空即删基线。
+- **确无成熟开源件（oxlint/eslint 生态无现成规则）时才自写 lint**；自写 lint 统一存放 `{project_root}/lints/`，经根 `pnpm lint` 链执行，负样例自证接入 `lint:selftest`。
 - **`lints/` 是工作纪律的载体、`scripts/` 是辅助操作的载体**，按性质划分、不以输出为标准——做判定的脚本只要守的是纪律就属 `lints/`。
 - **高价值的常见操作沉淀为 `scripts/` 下的脚本**（如打包插件、编译），不设次数阈值；`scripts/` 下没有受保护文件。
 - **脚本全平台通用**：平台专有写法（专有命令字面、路径大小写归一）只允许出现在 `win32` 判分支内，其它平台走等价实现或直接跳过；不写反斜杠路径字面，路径拼接经 `node:path`。机械面全在 `lints/lint-platform.mjs`。
-- **受保护文件 = 纳入哈希基线的文件**，枚举规则：`lints/` 全部 `*.mjs`；`tests/structure/` 全部 `lint-baseline*.test.ts`；仓库根的 `oxlint.config.*`、`prettier.config.*`、`.prettierrc*`、`eslint.config.*`、`.oxlintrc*`、`.prettierignore`。违规基线 `*.baseline.json` 不在其中，由各 lint 的「只减不增」规则约束。
+- **受保护文件 = 纳入哈希基线的文件**，枚举规则：`lints/` 全部 `*.mjs`；`tests/structure/` 全部 `lint-baseline*.test.ts`；仓库根的 `oxlint.config.*`、`prettier.config.*`、`.prettierrc*`、`eslint.config.*`、`.oxlintrc*`、`.prettierignore`。违规基线 `*.baseline.json` 不在其中；存量按 2026-12-13 保留裁决：存活面清零，冻结面（project overview 目录、`lib/ui` forge-remote-namespaces 冻结导出）与注释密度存量登记于各自 `lints/lint-*.baseline.json` 保留到工作台 M5。
 - **哈希基线的保证边界（如实）**：基线只机械保证「lint 变更未同步基线即红」；agent 改完 lint 顺手重算基线并编造批准复述仍可绕过。真实批准靠基线条目里的批准复述与「agent 不得直接合 main」的人工评审，不夸大基线的保证能力。
 
 ### 1.12 显式类型化
@@ -84,7 +84,7 @@
   - `lib/ui/src/forge-remote-namespaces.ts` 的远端命名空间方法返回值类型（用户裁决 2026-12-11）：它描述的是外部远端返回任意数据的函数，返回形状取决于被调用的方法，该层无从得知。退出条件（2026-12-14 已收窄）：knowledge / project / task-loop 的 UI 调用均已改指带类型远端面与泛型 `rpc-core`（`createForgeRpcCore<Face>` 调用方供型），仅剩冻结待删的 `plugins/project/ui/dock-tabs/{rpc-channels,typert-transport}.ts` 消费 `ForgeRemoteNamespaceFace`/`ForgeRemoteFace`/`namespaceFaceOf` 冻结面兼容导出——随 `forge-overview-tab-retirement` 整删该目录时同步删除这三个兼容导出、归零 `lib/ui` 逃逸基线并删除本条目。
 - **官方服务一律按官方类型消费**（用户裁决 2026-12-09）：不在包内手写「结构同型镜像」再经反射取值。cordis 的 `inject` 没有可选语义，按服务性质取法：必需服务走静态 `inject` + `ctx.<service>`；可降级服务不声明 `inject`，type-only import 官方包取得 `Context` 上的服务类型，运行期 `ctx.get(key)` 取「服务或 undefined」并在消费点做在场检查。判定「官方无类型」前必须到官方源码（`Z:\project\github\deepseek-harness`，代际须与仓内 pin 一致）核对各服务包的导出类型与 `Context` 登记，只看单个包的 `.d.ts` 不算核销。
 - **外部无类型数据的入口用 schema 校验收窄**（用户裁决 2026-12-09）：接住外部数据的位置（`JSON.parse` 结果、事件载荷、进程外消息等）不写 `unknown`，用 schema 库（按 §1.10 选库）编写 schema，运行期校验通过后由校验结果推出类型；校验不过按该入口的失败路径处理。
-- **本节纪律的机械面全在 `lints/`**：类型逃逸的机械面全在 `lints/lint-type-escape.mjs`；注释密度与超长函数的机械面全在 `lints/lint-comment-density.mjs` / `lints/lint-long-function.mjs`（均入根 `pnpm lint`，存量经各自 `lints/lint-*.baseline.json` 逐文件计数只减不增，缩空即删基线）。
+- **本节纪律的机械面全在 `lints/`**：类型逃逸的机械面全在 `lints/lint-type-escape.mjs`；注释密度与超长函数的机械面全在 `lints/lint-comment-density.mjs` / `lints/lint-long-function.mjs`（均入根 `pnpm lint`；存量按 2026-12-13 保留裁决：存活面清零，冻结面（project overview 目录、`lib/ui` forge-remote-namespaces 冻结导出）与注释密度存量经各自 `lints/lint-*.baseline.json` 保留到工作台 M5）。
 
 ## 2. 工程环境（Windows）
 
@@ -92,7 +92,7 @@
 - **任何原生内存崩溃先查 commit charge 再定位进程**：症状族（exit 3221226505 / heap OOM / PowerShell 0x800705AF）在 commit ≥ 95% limit 时是环境级耗尽，崩在哪个进程纯看运气——对具体进程做配方排查即误诊。诊断命令与清理流程正本见 `docs/conventions/windows-commit-exhaustion.md`。根治已落地：worker 任意终态经进程树 Job Object 整树回收（`plugins/task-loop/host/spawn/job-tree.ts`）；pagefile 扩容记录暂缓（用户裁决：记录不实施）。
 - **对目录做可继承 ACE 授权（icacls /grant (OI)(CI)）必须预铸时序 + 幂等短路 + 超时上界**：可继承 ACE 写入触发 NTFS 全子树物化传播——满树分钟级独占 1 核，空目录毫秒级；先建空目录授权再填充内容则文件出生即继承、零回溯成本。判例 bug f9a23367（曾阻塞会话发送链路）。正本见 `docs/conventions/ntfs-acl-grant-timing.md`。
 - **CDP 调试脚本统一放 `cdp/` 目录**（真机取证/驱动 renderer 的 eval、截图、探测脚本等），不散落 `.forge/tmp` 等临时位置；过程产物（截图、解压转储）不进 git（§5.2）。
-- **子进程不得包 cmd 壳，shell 包装必须隐藏窗口**（用户裁决 2026-11-28）：仓库代码与 agent 下发的命令一律不包 `cmd /c`，确需 shell 包装的调用必须带 `windowsHide: true`——机械面全在 `lints/lint-shell-spawn.mjs`（入根 `pnpm lint`，存量经 `lints/lint-shell-spawn.baseline.json` 只减不增，测试与 e2e 目录不在规则范围）；无等价非壳形态时行尾注 `// shell-spawn-exempt: <理由>` 豁免。agent 侧：命令用 PowerShell 原生形态，不以 `cmd /c` 包装。
+- **子进程不得包 cmd 壳，shell 包装必须隐藏窗口**（用户裁决 2026-11-28）：仓库代码与 agent 下发的命令一律不包 `cmd /c`，确需 shell 包装的调用必须带 `windowsHide: true`——机械面全在 `lints/lint-shell-spawn.mjs`（入根 `pnpm lint`，全仓硬禁、无基线，测试与 e2e 目录不在规则范围）；无等价非壳形态时行尾注 `// shell-spawn-exempt: <理由>` 豁免。agent 侧：命令用 PowerShell 原生形态，不以 `cmd /c` 包装。
 - **agent 与 worker 下发的命令一律直接调 node 入口，不经 `pnpm` / `npx`**（用户裁决 2026-11-29）：Windows 上 pnpm 每执行一个脚本起两层 cmd（启动器 + 脚本壳），无控制台的父进程下每层弹一个可见窗口——实测经 pnpm 跑两步弹 4 个窗口，直接调 node 为 0。质量门入口见 §4 表；其它命令同理，取包内入口直调（如 `node node_modules/typescript/bin/tsc`、`node node_modules/vitest/vitest.mjs`、各包 `scripts/*.mjs`）。安装依赖（`pnpm install`）不在此限。
 
 ## 3. UI 与设计
