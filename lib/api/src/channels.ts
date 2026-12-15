@@ -1,18 +1,18 @@
 // IPC 通道名常量（tech-design 通道族清单）。
-// 定位铁律：纯常量，零逻辑零依赖。main 侧 allowlist 校验与 web/src/rpc client 均以本文件为唯一源
+// 定位铁律：纯常量，零逻辑零依赖。main 侧 allowlist 校验以本文件为唯一源
 //（共享类型唯一源，防 schema 漂移）。新增通道 = 三处一体：本文件 + dto 请求/响应映射 +
-// web/rpc 与 core 对应域——禁单侧私改。
+// core 对应域——禁单侧私改。
 // 面分治：写动词 addTask/claimTask/submitTask/createProposal/transitionProposal
-// = agent tool 专属，恒不上 RPC（SC7 断言面）；forge:events/* = 主→渲染单向推送，
-// 不进 invoke allowlist（preload 订阅面守卫以 FORGE_EVENT_CHANNELS 为唯一源）。
+// = agent tool 专属，恒不上 RPC（SC7 断言面）。
 // drift 修订：transitionProposal 从 tool 专属 → 双面（人工裁决，
 // agent 面保留——评审发生在 agent 会话时技能代笔）+ setMode/listDocs 扩族 + forge:settings/* 新族；
 // 恒不上 RPC 的写动词收窄为 addTask/submitTask/createProposal（claimTask 退役并入 dispatchTask，
 // 仅存 core 服务 API）。
 
-// forge:remote/* 新族两通道——远程只读进度（progress：
+// forge:remote/* 新族三通道——远程只读进度（progress：
 // 复用既有 forge 只读 rpc 口径，直读 forgeTasks 列表/七态计数，零本地副本）+ 审批动作转发
-// （approval：产品不自持审批状态，官方 user-approval 面经桥转发）；allowlist 36 → 38。
+// （approval：产品不自持审批状态，官方 user-approval 面经桥转发）+ 断开连接（disconnect）；
+// allowlist 36 → 38。
 // 远程默认关闭、可达性由官方 api-remotes 配对认证承载（通道层只定义面，不定义暴露策略）。
 
 /** forge:projects/*（ProjectService 面——P1 五法不动；host 注册面 = projects-rpc.ts 五通道） */
@@ -30,12 +30,12 @@ export type ProjectsChannel =
 
 /** forge:projects/* 扩族（任务库派生行——注册表单预检位，纯读）。
  *  独立常量而非并入 PROJECTS_CHANNELS：既有 host 注册面（projects-rpc.ts 五通道）零波及，
- *  host 接线时与本族常量合流。 */
+ *  host 接线时与本族常量合流。保留 export：dto/forge.test.ts 负载映射键面 pin 消费。 */
 export const PROJECTS_M2_CHANNELS = {
   deriveTaskStoreDir: 'forge:projects/deriveTaskStoreDir',
 } as const
 
-export type ProjectsM2Channel =
+type ProjectsM2Channel =
   (typeof PROJECTS_M2_CHANNELS)[keyof typeof PROJECTS_M2_CHANNELS]
 
 /** forge:knowledge/*（七通道信封——服务面归 knowledge 插件域 provide 'knowledge' 服务；search / readAbstract 走 agent 面插件 tool，不经 web RPC——双门分工。
@@ -117,7 +117,7 @@ export const BUGS_CHANNELS = {
   fileDiff: 'forge:bugs/fileDiff',
 } as const
 
-export type BugsChannel = (typeof BUGS_CHANNELS)[keyof typeof BUGS_CHANNELS]
+type BugsChannel = (typeof BUGS_CHANNELS)[keyof typeof BUGS_CHANNELS]
 
 /** forge:docs/*（read = 工作区文档读；openExternal = main 侧 shell.openPath，先经桥校验路径在册） */
 export const DOCS_CHANNELS = {
@@ -125,31 +125,29 @@ export const DOCS_CHANNELS = {
   openExternal: 'forge:docs/openExternal',
 } as const
 
-export type DocsChannel = (typeof DOCS_CHANNELS)[keyof typeof DOCS_CHANNELS]
+type DocsChannel = (typeof DOCS_CHANNELS)[keyof typeof DOCS_CHANNELS]
 
 /**
- * forge:remote/*（mobile-remote-approval 1.1：远程受限面两通道）。
+ * forge:remote/*（远程受限面：progress 只读进度 / approval 审批转发 / disconnect 断开连接）。
  * progress = 远程只读进度读面——复用既有 forge 只读 rpc 口径（直读 forgeTasks
  * listTasks/taskStats，零本地副本）；approval = 审批动作转发（产品不自持审批状态，
- * 官方 user-approval 面经桥转发——转发器缺席 = fail-soft unavailable，remote.session
- * 先例同型）。远程开关/配对交互全归官方 api-remotes 机械，本族零认证逻辑。
+ * 官方 user-approval 面经桥转发——转发器缺席 = fail-soft unavailable）。远程开关/
+ * 配对交互全归官方 api-remotes 机械，本族零认证逻辑。
  */
-export const REMOTE_CHANNELS = {
+const REMOTE_CHANNELS = {
   progress: 'forge:remote/progress',
   approval: 'forge:remote/approval',
   /** 断开连接（撤该设备会话——connected 粘性位收回；缺席缝 = fail-soft revoked:false） */
   disconnect: 'forge:remote/disconnect',
 } as const
 
-export type RemoteChannel =
-  (typeof REMOTE_CHANNELS)[keyof typeof REMOTE_CHANNELS]
+type RemoteChannel = (typeof REMOTE_CHANNELS)[keyof typeof REMOTE_CHANNELS]
 
 /**
  * forge:worktree/*（worktree/branch 管理域 + 会话绑定面）。
  * 域实现归 git-worktree 通用层，host ipc/worktree-rpc 装配透传；
- * seal = 封存判定快照（三通道提示数据源）。会话创建不走本族——桌面端客户端直呼官方
- * `session.create({ workspaceId })`，移动端经 `forge:proxy/session-create` 中继同一
- * sessionController；绑定 = header.cwd 推导（binding-derivation §2.1/§2.3）。
+ * seal = 封存判定快照（三通道提示数据源）。会话创建不走本族——客户端直呼官方
+ * `session.create({ workspaceId })`；绑定 = header.cwd 推导（binding-derivation §2.1/§2.3）。
  * 封闭写集仅 create/delete（提案「命令面」裁决）。
  */
 export const WORKTREE_CHANNELS = {
@@ -215,7 +213,7 @@ export const FORGE_CHANNELS = {
   worktreeEnsureWorkspace: WORKTREE_CHANNELS.ensureWorkspace,
 } as const
 
-export type ForgeChannel =
+type ForgeChannel =
   | ProjectsChannel
   | ProjectsM2Channel
   | KnowledgeChannel
@@ -231,26 +229,3 @@ export type ForgeChannel =
 /** main 侧 IPC allowlist 唯一源（未知通道拒绝——electron-ipc-security 约定，继承自 1.4） */
 export const FORGE_CHANNEL_ALLOWLIST: readonly ForgeChannel[] =
   Object.values(FORGE_CHANNELS)
-
-/**
- * forge:events/*（主→渲染单向推送——四域写动词闭包尾部 emitTasksChanged 同通道同载荷）。
- * 非 invoke 面：不进 FORGE_CHANNEL_ALLOWLIST（renderer → main invoke 与 main → renderer
- * send 方向相异）；preload 订阅面守卫以本常量为唯一源（3.1 接线 onForgeTasksChanged）。
- */
-export const FORGE_EVENT_CHANNELS = {
-  tasksChanged: 'forge:events/tasks-changed',
-} as const
-
-export type ForgeEventChannel =
-  (typeof FORGE_EVENT_CHANNELS)[keyof typeof FORGE_EVENT_CHANNELS]
-
-/**
- * 会话投影键（loop-event-delivery 1.19 单源——sessionProjections 注册表 fold/client 键）。
- * host 折叠（plugin-forge dispatch-events）与 web/mobile 消费面共享本常量，双份字面量镜像消除。
- */
-export const SESSION_PROJECTION_KEYS = {
-  dispatchEvents: 'forge-dispatch-events',
-} as const
-
-export type SessionProjectionKey =
-  (typeof SESSION_PROJECTION_KEYS)[keyof typeof SESSION_PROJECTION_KEYS]

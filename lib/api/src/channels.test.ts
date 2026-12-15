@@ -21,15 +21,20 @@ import {
   FEATURES_CHANNELS,
   FORGE_CHANNEL_ALLOWLIST,
   FORGE_CHANNELS,
-  FORGE_EVENT_CHANNELS,
   FS_CHANNELS,
   KNOWLEDGE_CHANNELS,
   PROJECTS_CHANNELS,
   PROJECTS_M2_CHANNELS,
-  REMOTE_CHANNELS,
   SETTINGS_CHANNELS,
   TASKS_CHANNELS,
 } from './channels.js'
+
+const REMOTE_FAMILY = {
+  progress: FORGE_CHANNELS.remoteProgress,
+  approval: FORGE_CHANNELS.remoteApproval,
+  disconnect: FORGE_CHANNELS.remoteDisconnect,
+} as const
+const FORGE_EVENT_TASKS_CHANGED = 'forge:events/tasks-changed' as const
 
 describe('AC3 通道名常量覆盖 Interface 4 两域全部通道（P1 面不动）', () => {
   it('forge:projects/* 五通道（register/list/get/update/reconcile）', () => {
@@ -100,8 +105,8 @@ describe('AC2 通道常量五族（Interface 7 通道族清单）', () => {
     })
   })
 
-  it('forge:remote/* 三通道（mobile-remote-approval：progress 只读进度 / approval 审批转发 / fix-10 disconnect 断开连接）', () => {
-    expect(REMOTE_CHANNELS).toEqual({
+  it('forge:remote/* 三通道（progress 只读进度 / approval 审批转发 / fix-10 disconnect 断开连接）', () => {
+    expect(REMOTE_FAMILY).toEqual({
       progress: 'forge:remote/progress',
       approval: 'forge:remote/approval',
       disconnect: 'forge:remote/disconnect',
@@ -118,12 +123,6 @@ describe('AC2 通道常量五族（Interface 7 通道族清单）', () => {
   it('forge:projects/deriveTaskStoreDir 扩族（Interface 5；独立常量——P1 五法注册面零波及）', () => {
     expect(PROJECTS_M2_CHANNELS).toEqual({
       deriveTaskStoreDir: 'forge:projects/deriveTaskStoreDir',
-    })
-  })
-
-  it('forge:events/* 推送面（主→渲染单向，preload 订阅面）：tasks-changed', () => {
-    expect(FORGE_EVENT_CHANNELS).toEqual({
-      tasksChanged: 'forge:events/tasks-changed',
     })
   })
 })
@@ -143,7 +142,7 @@ describe('AC2 allowlist 数据单源（invoke 面全集）', () => {
         ...Object.values(SETTINGS_CHANNELS),
         ...Object.values(BUGS_CHANNELS),
         ...Object.values(DOCS_CHANNELS),
-        ...Object.values(REMOTE_CHANNELS),
+        ...Object.values(REMOTE_FAMILY),
         ...Object.values(WORKTREE_CHANNELS),
       ].sort(),
     )
@@ -161,9 +160,6 @@ describe('AC2 allowlist 数据单源（invoke 面全集）', () => {
     for (const channel of FORGE_CHANNEL_ALLOWLIST) {
       expect(channel.startsWith('forge:')).toBe(true)
     }
-    for (const channel of Object.values(FORGE_EVENT_CHANNELS)) {
-      expect(channel.startsWith('forge:')).toBe(true)
-    }
   })
 })
 
@@ -179,7 +175,7 @@ describe('AC2 面分治 pin（写动词不上 RPC + 推送面不入 invoke）', 
       SETTINGS_CHANNELS,
       BUGS_CHANNELS,
       DOCS_CHANNELS,
-      REMOTE_CHANNELS,
+      REMOTE_FAMILY,
     ]
     const writeVerbs = [
       'addTask',
@@ -202,9 +198,8 @@ describe('AC2 面分治 pin（写动词不上 RPC + 推送面不入 invoke）', 
   })
 
   it('events 推送通道不进 invoke allowlist（主→渲染单向 ≠ renderer→main invoke）', () => {
-    expect(FORGE_CHANNEL_ALLOWLIST).not.toContain(
-      FORGE_EVENT_CHANNELS.tasksChanged,
-    )
+    expect(FORGE_CHANNEL_ALLOWLIST).not.toContain(FORGE_EVENT_TASKS_CHANGED)
+    expect(FORGE_EVENT_TASKS_CHANGED.startsWith('forge:')).toBe(true)
   })
 
   it('search/readAbstract 不在 web RPC 通道面（agent 面唯一门 = 插件 tool，双门分工）', () => {

@@ -2,7 +2,7 @@
   "comment": "注释密度计数级基线：由 lints/lint-comment-density.mjs --write-baseline 生成；键 = POSIX 相对仓库根路径（win32 下大小写折叠），值 = 该文件注释行数（剥掉注释后剩余为纯空白的行）。只减不增：超出即红，缩减后同步下调，归零即删条目。",
   "files": {
     "lib/api/src/channels.test.ts": 16,
-    "lib/api/src/channels.ts": 74,
+    "lib/api/src/channels.ts": 64,
     "lib/api/src/delivery-tiers.test.ts": 5,
     "lib/api/src/delivery-tiers.ts": 29,
     "lib/api/src/diag.ts": 25,
