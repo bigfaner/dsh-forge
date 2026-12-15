@@ -557,7 +557,7 @@ describe('createWorktreeRpcService（child 侧服务本体——透传插件域�
       listWorktreeEntries: async () => [{ path: 'C:/repo', branch: 'main' }],
       listPresent: async () => ['C:/repo'],
     })
-    await expect(bare.seal({ sessionId: 's1' })).resolves.toBeDefined() // 缝缺席零抛
+    await expect(bare.seal({ sessionId: 's1' })).resolves.toBeDefined() // weak-assertions-exempt: 判据 = 不抛（fail-soft 降级径），回执值形随降级路径不定
   })
 
   it('1.19 SessionCwdMismatch 读侧拒绝位退役：推导即真——stale attach 事件不再引发 seal 抛错（绑定 = header.cwd）', async () => {
@@ -1379,7 +1379,7 @@ describe('吞没点分级补点（diag-milestone-coverage）', () => {
     // seal 判定走 headerOf/留痕反查——persistence.open 抛错按降级走（fail-soft 不回归）
     await expect(
       service.seal({ sessionId: 's-read-fail' } satisfies WorktreeSealRequest),
-    ).resolves.toBeDefined()
+    ).resolves.toBeDefined() // weak-assertions-exempt: 判据 = 不抛（fail-soft 降级径），回执值形随降级路径不定
     expect(warns.join('\n')).toContain('bind read boom')
   })
 })

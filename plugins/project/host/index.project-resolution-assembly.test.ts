@@ -78,7 +78,7 @@ describe('be41552e forge.projectResolution 缝常驻工厂（装配级接线）'
         expect(
           resolution,
           '归属缝端口在快照内（直调 identity 装配产物）',
-        ).toBeDefined()
+        ).toBeInstanceOf(Object)
         await expect(resolution!.resolveProject(wt)).resolves.toMatchObject({
           projectId: registered.projectId,
           isGit: true,

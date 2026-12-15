@@ -108,7 +108,7 @@ describe('注册幂等归并集成（真实注册链 × 官方 createCanonical �
     expect(rows).toHaveLength(1)
     expect(rows[0]!.id).toBe(first.projectId)
     const main = rig.db.repos.workspaces.findByWsPath(WS)
-    expect(main).toBeDefined()
+    expect(main).toBeInstanceOf(Object)
     expect(main!.memberRole).toBe('main')
     expect(main!.projectId).toBe(first.projectId)
     expect(main!.workspaceId).toBe(first.workspaceId)

@@ -208,7 +208,7 @@ describe('registerBug：open 行写入 + 身份解析径 + I5 归属键', () => 
     // 派生成功（key-2 行）放行——拒写只在派生失败路径
     await expect(
       fx.service.registerBug({ projectId: 'p-2', ...REGISTER_BASE }),
-    ).resolves.toBeDefined()
+    ).resolves.toBeInstanceOf(Object)
   })
 
   it('AC1 summary ≤50 字超长拒写（51 字拒绝 + 行不在库 + 零通知）', async () => {
@@ -651,7 +651,7 @@ describe('registerBug 应答：errorType 参考集合（T1 词表收敛——dis
       ...REGISTER_BASE,
       errorType: 'api',
     })
-    expect(result.card.bugId).toBeDefined()
+    expect(result.card.bugId).toBeTypeOf('string')
     expect(result.errorTypeSuggestions).toEqual(['api']) // 本条已入集合
     await s.registerBug({
       projectId: fx.projectId,

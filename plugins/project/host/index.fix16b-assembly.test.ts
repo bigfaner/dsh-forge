@@ -128,8 +128,10 @@ describe('core forgeProjects 键在场：host 半数据源单源自有库（去 
       try {
         const row = db.repos.projects.get(projectId)
         expect(row?.title).toBe('repo')
-        expect(row?.projectKey).toBeTruthy()
-        expect(db.repos.workspaces.getMain(projectId)?.wsPath).toBeTruthy()
+        expect(row?.projectKey).toBeTypeOf('string')
+        expect(db.repos.workspaces.getMain(projectId)?.wsPath).toBeTypeOf(
+          'string',
+        )
       } finally {
         db.db.close()
       }
@@ -163,7 +165,10 @@ describe('core forgeProjects 键在场：host 半数据源单源自有库（去 
       const { coreCalls, identity, dispose, projectId } =
         await setupRegistered()
       try {
-        expect(identity, 'identity 服务已自注入（单源 provide）').toBeDefined()
+        expect(
+          identity,
+          'identity 服务已自注入（单源 provide）',
+        ).toBeInstanceOf(Object)
         const resolved = await identity!.resolveProject(repo)
         expect(resolved).not.toBeNull()
         expect(resolved).toMatchObject({

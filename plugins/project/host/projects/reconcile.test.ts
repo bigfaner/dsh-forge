@@ -239,7 +239,7 @@ describe('reconcileAtStartup（对账矩阵）', () => {
         onDiag: (p) => diags.push(p),
       })
       expect(report.repaired).toEqual([])
-      expect(domain.repos.workspaces.get(vanished.id!)).toBeDefined()
+      expect(domain.repos.workspaces.get(vanished.id!)).toBeInstanceOf(Object)
       expect(diags).toMatchObject([
         { level: 'warn', event: 'project-reconcile-degraded' },
       ])
@@ -271,7 +271,7 @@ describe('reconcileAtStartup（对账矩阵）', () => {
       // cleaned = 成员关系行删净（与事件侧 diskCleanup completed 同终态）；projects 实体行保留
       expect(report.repaired).toEqual([])
       expect(domain.repos.workspaces.get(row.id!)).toBeUndefined()
-      expect(domain.repos.projects.get('p1')).toBeDefined()
+      expect(domain.repos.projects.get('p1')).toBeInstanceOf(Object)
       expect(diags).toMatchObject([
         { level: 'info', event: 'project-reconcile-worktree-cleaned' },
       ])
@@ -306,7 +306,7 @@ describe('reconcileAtStartup（对账矩阵）', () => {
       }
       const report = await reconcileAtStartup(deps)
       expect(report.repaired).toEqual([])
-      expect(domain.repos.workspaces.get(row.id!)).toBeDefined()
+      expect(domain.repos.workspaces.get(row.id!)).toBeInstanceOf(Object)
       expect(diags).toMatchObject([
         {
           level: 'warn',
@@ -317,7 +317,7 @@ describe('reconcileAtStartup（对账矩阵）', () => {
       // 幂等：重入同终态（行保留 + 同一 warn，零修复）
       diags.length = 0
       await reconcileAtStartup(deps)
-      expect(domain.repos.workspaces.get(row.id!)).toBeDefined()
+      expect(domain.repos.workspaces.get(row.id!)).toBeInstanceOf(Object)
       expect(diags).toMatchObject([
         { level: 'warn', event: 'project-reconcile-degraded' },
       ])

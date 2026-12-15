@@ -142,7 +142,7 @@ describe('listWorktrees（git worktree list --porcelain）', () => {
     expect(main.head).toMatch(/^[0-9a-f]{40}$/)
 
     const manual = entries.find((entry) => entry.path.endsWith('manual-wt'))
-    expect(manual).toBeDefined()
+    expect(manual).toBeInstanceOf(Object)
     expect(manual?.branch).toBe('feat/two')
     expect(manual?.detached).toBe(false)
     expect(manual?.bare).toBe(false)

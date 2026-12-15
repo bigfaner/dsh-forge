@@ -74,12 +74,12 @@ describe('单装缺省装配（fix-7——无组合器 config 独立装配态）
         expected: 'e',
         actual: 'a',
       })
-      expect(result.card.bugId).toBeTruthy()
+      expect(result.card.bugId).toBeTypeOf('string')
       const dbFile = join(home, 'forge', 'db', 'project', 'project.db')
       const db = openDomainDb(home, { prefix: 'project', file: dbFile })
       const row = db.repos.bugs.get(result.card.bugId)
-      expect(row?.projectKey).toBeTruthy()
-      expect(db.repos.projects.get(registered.projectId)).toBeDefined()
+      expect(row?.projectKey).toBeTypeOf('string')
+      expect(db.repos.projects.get(registered.projectId)).toBeInstanceOf(Object)
       db.db.close()
     } finally {
       dispose()
@@ -95,7 +95,7 @@ describe('单装缺省装配（fix-7——无组合器 config 独立装配态）
     try {
       const snapshot = portsOf()
       for (const key of Object.values(PROJECT_SEAM_KEYS)) {
-        expect(snapshot[key], `端口 ${key} 在快照内`).toBeDefined()
+        expect(snapshot[key], `端口 ${key} 在快照内`).toBeInstanceOf(Object)
       }
     } finally {
       dispose()

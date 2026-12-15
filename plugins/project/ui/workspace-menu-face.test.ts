@@ -248,7 +248,7 @@ describe('registerWorkspaceMenuFace（官方项目行菜单——spec §2.2 / �
     const icon = iconRegisters[0]!
     expect(icon.options.name).toBe('contextMenu.icon')
     expect(icon.options.key).toBe(WORKSPACE_OVERVIEW_ICON_KEY)
-    expect(icon.component).toBeDefined()
+    expect(typeof icon.component).toBe('function')
     const target: WorkspaceTarget = {
       workspaceId: 'w-1',
       path: 'C:\\forge\\p1',

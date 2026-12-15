@@ -216,7 +216,7 @@ describe('watchBugChipRestore（bug 4b34e5d8——纯文本草稿 chip 重建缝
     const dispose = watchBugChipRestore(f.services, 's-1')
     expect(f.bail).not.toHaveBeenCalled() // 首帧零 pending
     const listener = f.listeners[0]
-    expect(listener).toBeDefined()
+    expect(typeof listener).toBe('function')
     listener?.()
     expect(f.bail).not.toHaveBeenCalled() // 同步栈内不重建（重入防御）
     await new Promise((resolve) => setTimeout(resolve, 0))

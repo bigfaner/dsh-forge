@@ -517,7 +517,7 @@ describe('registerOverviewDockFace（裁决 1——project 概览拥有者两段
     registerOverviewDockFace(asCtx(ctx), slots)
     // 装配期登记：forgeWorkbench 服务在座，桥快照为合法初值
     const provided = ctx.services.peek('forgeWorkbench')
-    expect(provided).toBeDefined()
+    expect(provided).toBeInstanceOf(Object)
     expect(provided!.getSnapshot().overview.projectId).toBeNull()
     // inject 切片订读同桥（同桥零镜像）：写登记桥 → 切片快照同步更新
     provided!.setOverviewContext({ projectId: 'p-9', workspaceId: null })
@@ -564,7 +564,7 @@ describe('registerOverviewDockFace（裁决 1——project 概览拥有者两段
     // 再装配：判无主 → 自己名下登记新桥
     registerOverviewDockFace(asCtx(ctx), slots)
     const second = ctx.services.peek('forgeWorkbench')
-    expect(second).toBeDefined()
+    expect(second).toBeInstanceOf(Object)
     expect(second).not.toBe(first)
   })
 
@@ -589,7 +589,7 @@ describe('registerOverviewDockFace（裁决 1——project 概览拥有者两段
     // 替身 provide 读 this（真机读 this.ctx）——每次调用接收者均为 reflect 对象
     expect(ctx.provideCalls.length).toBeGreaterThan(0)
     expect(ctx.provideCalls.every((hit) => hit)).toBe(true)
-    expect(ctx.services.peek('forgeWorkbench')).toBeDefined()
+    expect(ctx.services.peek('forgeWorkbench')).toBeInstanceOf(Object)
   })
 
   it('回归（bug 61051a4f）：provide 抛错不留半注册——装配不炸、页型 + keyed body 双段落座（task-loop 后续同名页型登记走让位路径，无 already registered 级联拒绝）', () => {

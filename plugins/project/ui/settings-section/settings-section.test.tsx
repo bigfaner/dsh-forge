@@ -218,7 +218,7 @@ describe('registerSettingsSection（plugins.bundle.config / detail.section 双�
     // 挂起态先降级（零挂载即缺陷 同因面）
     expect(fake.injects).toEqual([BUNDLE_CONFIG_SLOT, DETAIL_SECTION_SLOT])
     expect(fake.registered).toHaveLength(2)
-    expect(fake.registered[0]!.options.inject?.().form).toBeDefined()
+    expect(fake.registered[0]!.options.inject?.().form).toBeInstanceOf(Object)
     expect(typeof disposer).toBe('function')
     expect(warn).toHaveBeenCalledTimes(1)
     expect(warn.mock.calls[0]![0]).toContain('namespace')
@@ -237,7 +237,7 @@ describe('registerSettingsSection（plugins.bundle.config / detail.section 双�
       fake.slots,
     )
     expect(fake.registered).toHaveLength(2)
-    expect(fake.registered[0]!.options.inject?.().form).toBeDefined()
+    expect(fake.registered[0]!.options.inject?.().form).toBeInstanceOf(Object)
     expect(warn).toHaveBeenCalledTimes(1)
     expect(typeof disposer).toBe('function')
     warn.mockRestore()
@@ -347,7 +347,7 @@ describe('registerSettingsSection（plugins.bundle.config / detail.section 双�
       expect(fake.injects).toEqual([BUNDLE_CONFIG_SLOT, DETAIL_SECTION_SLOT])
       expect(fake.registered).toHaveLength(2)
       const form = fake.registered[0]!.options.inject?.().form
-      expect(form).toBeDefined()
+      expect(form).toBeInstanceOf(Object)
       expect(form!.getSnapshot().status).toBe('ready')
       expect(form!.getSnapshot().writable).toBe(true)
       expect(typeof disposer).toBe('function')
@@ -392,7 +392,7 @@ describe('registerSettingsSection（plugins.bundle.config / detail.section 双�
         registerSettingsSection(ctxFake({ configForms: face }), fake.slots)
         expect(fake.registered).toHaveLength(2)
         const form = fake.registered[0]!.options.inject?.().form
-        expect(form).toBeDefined()
+        expect(form).toBeInstanceOf(Object)
         expect(form!.getSnapshot().status).toBe('ready')
       }
       expect(warn).toHaveBeenCalledTimes(3)
@@ -408,7 +408,7 @@ describe('registerSettingsSection（plugins.bundle.config / detail.section 双�
     expect(fake.registered).toHaveLength(2)
     expect(typeof disposer).toBe('function')
     const form = fake.registered[0]!.options.inject?.().form
-    expect(form).toBeDefined()
+    expect(form).toBeInstanceOf(Object)
     // 写径读回：插件域持久化承载面（注入记忆存储——降级面与 serve 在场形态行为对齐）
     const backing = new Map<string, string>()
     const local = localFormMirror({
@@ -458,7 +458,7 @@ describe('registerSettingsSection（plugins.bundle.config / detail.section 双�
     })
     try {
       const face = worktreePrefsFaceOf()
-      expect(face).toBeDefined()
+      expect(face).toBeInstanceOf(Object)
       expect(face!.getSnapshot().status).toBe('ready')
     } finally {
       Object.defineProperty(globalThis, 'localStorage', {

@@ -82,8 +82,10 @@ describe('fix-8 ① registry 具名服务注入（cordis inject 门下 register 
       const db = openDomainDb(home, { prefix: 'project', file: dbFile })
       const row = db.repos.projects.get(result.projectId)
       expect(row?.title).toBe('fix8-ws')
-      expect(row?.projectKey).toBeTruthy()
-      expect(db.repos.workspaces.getMain(result.projectId)?.wsPath).toBeTruthy()
+      expect(row?.projectKey).toBeTypeOf('string')
+      expect(db.repos.workspaces.getMain(result.projectId)?.wsPath).toBeTypeOf(
+        'string',
+      )
       db.db.close()
     } finally {
       dispose()

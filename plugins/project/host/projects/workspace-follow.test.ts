@@ -175,7 +175,7 @@ describe('handleWorkspaceChanged（deleted 处置单态）', () => {
       throw new Error('transient boom')
     }
     await handleWorkspaceChanged(deps, deletedEvent('ws-converge'))
-    expect(db.repos.projects.get(project.id)).toBeDefined()
+    expect(db.repos.projects.get(project.id)).toBeInstanceOf(Object)
     // 第二次（下次启动对账径驱动同一删行单点）→ 收敛同一终态：行删净
     deps.projects.delete = realDelete
     await handleWorkspaceChanged(deps, deletedEvent('ws-converge'))
@@ -283,7 +283,7 @@ describe('worktree 级联删除（识别判据生产真源——bug 7cffdf64）'
     await handleWorkspaceChanged(deps, deletedEvent('ws-wt'), state)
     // git 执行面：一次、显式 cwd = 主检出、非 force（结构化 argv 归 worktree-ops）
     expect(removeCalls).toEqual([{ cwd: MAIN_REPO, path: WT_PATH }])
-    expect(db.repos.projects.get(project.id)).toBeDefined()
+    expect(db.repos.projects.get(project.id)).toBeInstanceOf(Object)
     // 清单/解析缓存失效锚（worktrees 域同链唯一失效出口）
     expect(face.onRemoved).toHaveBeenCalledWith(MAIN_REPO)
     // info 留痕
@@ -859,6 +859,6 @@ describe('core 键在场仍走自有表（去委托退役——真实 SQLite 集
       (c) =>
         c[0]!.level === 'info' && c[0]!.event === 'workspace-follow-rename',
     )
-    expect(infoDiag).toBeDefined()
+    expect(infoDiag).toBeInstanceOf(Object)
   })
 })

@@ -75,7 +75,7 @@ describe('a) 跨 scope 反向拉取可达性（拉取缝主缝钉）', () => {
       }) as NamedPlugin,
       { name: 'session-runtime' },
     )
-    expect(isolatedReflect).toBeDefined()
+    expect(isolatedReflect).toBeInstanceOf(Object)
     expect(Object.keys(isolatedReflect!.props ?? {})).toContain(
       'dirKeys.contract-test',
     )

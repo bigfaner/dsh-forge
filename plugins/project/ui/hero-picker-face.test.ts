@@ -140,7 +140,7 @@ describe('registerHeroPickerFace（conversation.hero.workspace 顶替注册—�
     const face = row.options.inject?.() as HeroPickerInjected | undefined
     expect(typeof face?.workspaces.getSnapshot).toBe('function')
     expect(typeof face?.openWorkspace).toBe('function')
-    expect(row.component).toBeDefined()
+    expect(typeof row.component).toBe('function')
   })
 
   it('workspaces 缺席 → 不注册（官方 WorkspacePicker 保持）', () => {

@@ -100,7 +100,7 @@ describe('forge remote 生成物完整性钉（client 半 = ./remote 生成投�
       const hit = descriptors.find(
         (d) => d.namespace === ns && d.method === method,
       )
-      expect(hit, `${ns}/${method} 在生成物中`).toBeTruthy()
+      expect(hit, `${ns}/${method} 在生成物中`).toBeInstanceOf(Object)
       return hit!
     }
     expect(endpoint('forgeWorktree', 'followSeal').mode).toBe('stream')

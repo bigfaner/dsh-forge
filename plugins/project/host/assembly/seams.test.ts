@@ -216,7 +216,7 @@ describe('常驻工厂缺席 / 劣形 → 退兜底（查询应答该键 = 兜�
       onDiag: (line) => lines.push(line),
     }).ports()
     expect(snapshot[PROJECT_SEAM_KEYS.dirFacts]).toBeUndefined()
-    expect(snapshot[PROJECT_SEAM_KEYS.projects]).toBeDefined()
+    expect(snapshot[PROJECT_SEAM_KEYS.projects]).toBeInstanceOf(Object)
     expect(lines.join('\n')).toContain('forge.dirFacts')
   })
 })

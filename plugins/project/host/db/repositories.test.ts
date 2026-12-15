@@ -230,8 +230,8 @@ describe('WorkspacesRepo（行级门）', () => {
         p1,
         workspaceRow('p1', { wsPath: 'Z:\\main', memberRole: 'main' }),
       )
-      expect(r.projects.get('p1')).toBeDefined()
-      expect(r.workspaces.getMain('p1')).toBeDefined()
+      expect(r.projects.get('p1')).toBeInstanceOf(Object)
+      expect(r.workspaces.getMain('p1')).toBeInstanceOf(Object)
       // 撞 UNIQUE(ws_path)（重挂判据 R1 同源）→ 双行整体回滚（库内零残留）
       const p2 = projectRow({ id: 'p2', projectKey: 'k2' })
       expect(() =>

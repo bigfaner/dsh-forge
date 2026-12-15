@@ -159,7 +159,7 @@ describe('appendWorktreeBind（Session.append 进程内直调——官方活会�
     appendWorktreeBind(session, BINDING)
     const events = session.snapshotEvents()
     const bind = events.find((e) => e.type === WORKTREE_BIND_EVENT_TYPE)
-    expect(bind).toBeDefined()
+    expect(bind).toBeInstanceOf(Object)
     expect(bind?.data).toEqual(BINDING)
     expect(bind?.ignorable).toBeUndefined() // Session.append 信封无 ignorable 设置口——词表注册承担分类
   })
@@ -196,7 +196,7 @@ describe('留痕事件落盘格式（真实 JSONL——词表注册后读路径�
     const id = await seedWithBind('reopen', BINDING)
     const events = await readAll(id)
     const bind = events.find((e) => e.type === WORKTREE_BIND_EVENT_TYPE)
-    expect(bind).toBeDefined()
+    expect(bind).toBeInstanceOf(Object)
     expect(JSON.parse(JSON.stringify(bind?.data))).toEqual(BINDING)
   })
 

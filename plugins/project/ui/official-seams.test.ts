@@ -328,7 +328,7 @@ describe('registerOfficialSeamFaces（fix-13 迁移面——五面注册行）',
         ]),
       )
       const chip = slots.rows.find((r) => r.key === SESSION_HEADER_ACTIONS_SLOT)
-      expect(chip).toBeDefined()
+      expect(chip).toBeInstanceOf(Object)
       expect(chip!.options.id).toBe(WORKTREE_CHIP_ENTRY_ID)
       expect(chip!.options.order).toBe(WORKTREE_CHIP_ORDER)
       expect(chip!.component).toBe(ForgeSessionWorktreeChip)
@@ -366,7 +366,7 @@ describe('registerOfficialSeamFaces（fix-13 迁移面——五面注册行）',
     expect(bugIdOfAddress('dsh-resource://dswf-bug/p1/')).toBeUndefined()
     // keyed body
     const body = slots.rows.find((r) => r.key === SIDEBAR_RIGHT_PANE_TAB_SLOT)
-    expect(body).toBeDefined()
+    expect(body).toBeInstanceOf(Object)
     expect(body!.options.key).toBe(BUG_TAB_KIND)
     expect(body!.component).toBe(ForgeBugPreview)
   })
@@ -410,7 +410,7 @@ describe('registerOfficialSeamFaces（fix-13 迁移面——五面注册行）',
     expect(() => registerOfficialSeamFaces(ctxA, a.slots)).not.toThrow()
     expect(
       a.rows.find((r) => r.key === SESSION_HEADER_ACTIONS_SLOT),
-    ).toBeDefined() // 其余面不受累
+    ).toBeInstanceOf(Object) // 其余面不受累
     const b = fakeSlots()
     const ctxB = fakeCtx({
       inputTriggers: {
@@ -440,7 +440,7 @@ describe('registerOfficialSeamFaces（fix-13 迁移面——五面注册行）',
     const slots = fakeSlots()
     stubTransport({})
     registerOfficialSeamFaces(fakeCtx(), slots.slots)
-    expect(bugSourceCacheOf()).toBeDefined()
+    expect(bugSourceCacheOf()).toBeInstanceOf(Object)
     revokeOfficialSeamGlobals()
     expect(bugSourceCacheOf()).toBeUndefined()
     expect(

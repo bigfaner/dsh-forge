@@ -283,7 +283,7 @@ describe('withUnknownKeyDrop（注册缝未知键丢弃——bug 五员与 forge
       for (const tool of registered) {
         await expect(
           tool.execute({ ...MIN_ARGS[tool.name]!, [ROGUE]: true }, exec),
-        ).resolves.toBeDefined()
+        ).resolves.toBeInstanceOf(Object)
       }
     } finally {
       handle.dispose()
