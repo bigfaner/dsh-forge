@@ -31,14 +31,33 @@ import {
   type SpecAssembly,
 } from '../../plugins/spec/host/assembly/default-assembly.js'
 import taskLoopPlugin from '../../plugins/task-loop/host/index.js'
+import type { ToolArgValue } from '../../plugins/task-loop/host/tools/args.js'
+import type { WireValue } from '@dsh-forge/lib-api/plugin-events'
+
+/** tool 执行上下文（官方 ToolRunContext 会话子面——execOf 夹具同形） */
+export interface ToolExecFace {
+  readonly agent?: {
+    readonly session?: {
+      readonly id: string
+      readonly header: { readonly cwd: string }
+    }
+  }
+}
 
 export type ToolDef = {
   readonly name: string
-  execute: (a: unknown, e: unknown) => Promise<unknown>
+  execute(args: ToolArgValue, exec: ToolExecFace): Promise<ToolArgValue>
 }
 
 /** 可装载参与方（两方之外的新增面——expert-squad / project / forge） */
 export type PartyName = 'expertSquad' | 'project' | 'forge'
+
+/** task-loop config 测试注入键子集（dir-keys-handshake 组合根注入面） */
+export interface TaskLoopTestConfig {
+  tasksHome?: string
+  resolveWsPath?: (projectKey: string) => string
+  resolveWsPathAsync?: () => Promise<string>
+}
 
 /**
  * 新增参与方宿主源路径（相对检出根——动态 import 计算说明符用）。三参与方宿主经运行期
@@ -86,21 +105,25 @@ export function initGitRoot(prefix = 'cross-plugin-'): string {
 }
 
 /** 工具 execute 的会话参数（cwd 指向被测根） */
-export function execOf(cwd: string): unknown {
+export function execOf(cwd: string): ToolExecFace {
   return { agent: { session: { id: 's1', header: { cwd } } } }
 }
 
+/** 插件 fiber 句柄（ctx.plugin 返回的 thenable——可 await、可 dispose 卸载） */
+export type FiberHandle = { dispose(): Promise<void> }
+
 type CtxFace = {
-  reflect: { provide: (name: string, value?: unknown) => unknown }
-  plugin: (
-    p: unknown,
-    config?: unknown,
-  ) => Promise<unknown> & { dispose(): unknown }
-  /** cordis serial 发射面（官方 Context 混入——跨插件查询事件发射缝；泛型档宽松形） */
-  serial: <K extends string, A extends unknown[]>(
-    name: K,
-    ...args: A
-  ) => Promise<unknown>
+  reflect: { provide(name: string, value?: WireValue): () => void }
+  /** cordis plugin 装载面（真实插件与动态 import 的宿主形状同为 WireValue 承接） */
+  plugin(p: WireValue, config?: WireValue): Promise<FiberHandle> & FiberHandle
+  /** cordis serial 发射面（官方 Context 混入——跨插件查询事件发射缝；宽面同形） */
+  serial(name: string, ...args: WireValue[]): Promise<WireValue>
+  /** cordis bail 发射面（官方 Context 混入——跨插件事件 bail 缝） */
+  bail(name: string, payload: WireValue): WireValue
+  /** cordis emit 发射面（官方 Context 混入——告知档同步派发，记录型包装注入缝） */
+  emit(name: string, ...args: WireValue[]): void
+  /** cordis on 挂接面（官方 Context 混入——监听方按事件域自行收窄载荷） */
+  on(name: string, listener: (...args: WireValue[]) => WireValue): () => boolean
   dispose?: () => Promise<void>
 }
 
@@ -112,9 +135,6 @@ export type ExpertsProbeService = {
   }[]
 }
 
-/** 插件 fiber 句柄（ctx.plugin 返回的 thenable——可 await、可 dispose 卸载） */
-export type FiberHandle = { dispose(): unknown }
-
 export type Mounted = {
   /** 被测项目根（隔离临时 git 仓库） */
   root: string
@@ -123,11 +143,11 @@ export type Mounted = {
   /** 各插件装配 fiber 句柄（供等待/卸载；taskLoop 延后装时初始为占位 promise，随
    *  mountTaskLoopLater() 完成 resolve——占位仅承 await 语义，非真实 fiber 句柄） */
   fibers: {
-    spec?: Promise<unknown>
-    taskLoop: Promise<unknown>
-    expertSquad?: Promise<unknown>
-    project?: Promise<unknown>
-    forge?: Promise<unknown>
+    spec?: Promise<FiberHandle>
+    taskLoop: Promise<FiberHandle>
+    expertSquad?: Promise<FiberHandle>
+    project?: Promise<FiberHandle>
+    forge?: Promise<FiberHandle>
   }
   /** 各参与方注册的全部工具定义（经官方 tools 注入缝捕获） */
   registered: ToolDef[]
@@ -144,7 +164,7 @@ export type Mounted = {
   /** task-loop 延后装（taskLoopInstall: 'deferred' 时在案） */
   mountTaskLoopLater?: () => Promise<FiberHandle>
   /** 参与方延后装（deferredParties 列出的参与方——消费方先装/声明方先装两序用例） */
-  mountPartyLater?: (party: PartyName) => Promise<unknown>
+  mountPartyLater?: (party: PartyName) => Promise<FiberHandle>
   /** experts 服务取数口（expertSquad 参与方在案——registry 真值断言面） */
   experts?: () => ExpertsProbeService
   dispose: () => Promise<void>
@@ -166,7 +186,7 @@ export async function mountPlugins(
     specInstall?: 'immediate' | 'deferred'
     taskLoopInstall?: 'immediate' | 'deferred'
     /** task-loop config 追加项（如 resolveWsPathAsync——测试侧组合根注入面） */
-    taskLoopConfig?: Record<string, unknown>
+    taskLoopConfig?: TaskLoopTestConfig
     /** 参与方即装（与 spec/task-loop 同批装载） */
     parties?: { expertSquad?: boolean; project?: boolean; forge?: boolean }
     /** 参与方延后装（经 mountPartyLater 逐个装——两序用例的装载顺序控制面） */
@@ -210,7 +230,7 @@ export async function mountPlugins(
   let expertsService: ExpertsProbeService | undefined
   if (wantExpertSquad) {
     const originalProvide = ctx.reflect.provide.bind(ctx.reflect)
-    ctx.reflect.provide = (name: string, value?: unknown): unknown => {
+    ctx.reflect.provide = (name: string, value?: WireValue): (() => void) => {
       if (name === 'experts') expertsService = value as ExpertsProbeService
       return originalProvide(name, value)
     }
@@ -252,7 +272,7 @@ export async function mountPlugins(
   })
   ctx.reflect.provide('commands', {
     layers: {},
-    register(this: { layers?: unknown }) {
+    register(this: { layers?: Record<string, never> }) {
       if (this.layers === undefined) throw new TypeError('receiver lost')
       return () => {}
     },
@@ -266,7 +286,7 @@ export async function mountPlugins(
     ctx.reflect.provide('agentPresets', {})
   }
 
-  const installSpec = (): Promise<unknown> & { dispose(): unknown } =>
+  const installSpec = (): Promise<FiberHandle> & FiberHandle =>
     ctx.plugin(specPlugin, specConfig)
   const fiberSpec = withSpec && !deferSpec ? installSpec() : undefined
   // 装载序钉「声明方先装」：spec 即装时先等 spec fiber 落座再启动 task-loop
@@ -277,13 +297,13 @@ export async function mountPlugins(
     dbFile: ':memory:',
     ...(options.taskLoopConfig ?? undefined),
   }
-  const installLoop = (): Promise<unknown> & { dispose(): unknown } =>
+  const installLoop = (): Promise<FiberHandle> & FiberHandle =>
     ctx.plugin(taskLoopPlugin, loopConfig)
   // 延后装形态：占位 promise 只承 await 语义（mountTaskLoopLater 完成时 resolve），
   // 非真实 fiber 句柄——真实句柄经 mountTaskLoopLater 返回值交付
-  let resolveLoopFiber!: (value: Promise<unknown>) => void
-  const fiberLoop: Promise<unknown> = deferLoop
-    ? new Promise<unknown>((r) => {
+  let resolveLoopFiber!: (value: Promise<FiberHandle>) => void
+  const fiberLoop: Promise<FiberHandle> = deferLoop
+    ? new Promise<FiberHandle>((r) => {
         resolveLoopFiber = r
       })
     : installLoop()
@@ -302,11 +322,11 @@ export async function mountPlugins(
   }
   const partyHostUrlOf = (party: PartyName): string =>
     pathToFileURL(resolve('./plugins/' + PARTY_HOST_OF[party])).href
-  const installParty = async (party: PartyName): Promise<unknown> => {
+  const installParty = async (party: PartyName): Promise<FiberHandle> => {
     // 计算说明符动态 import（TS 不静态收录目标模块——增强冲突隔离，见 PARTY_HOST_OF 注）
     const mod = (await import(partyHostUrlOf(party))) as {
-      default?: unknown
-      apply?: unknown
+      default?: WireValue
+      apply?: WireValue
     }
     const host = mod.default ?? mod
     if (party === 'expertSquad')
@@ -353,7 +373,7 @@ export async function mountPlugins(
           fibers.spec = fiber
           await fiber
           await new Promise((r) => setTimeout(r, 0))
-          return { dispose: (): unknown => fiber.dispose() }
+          return fiber
         }
       : undefined,
     /** task-loop 延后装（消费方先装顺序——占位 promise 随真实落座 resolve） */
@@ -364,7 +384,7 @@ export async function mountPlugins(
           resolveLoopFiber(fiber)
           await fiber
           await new Promise((r) => setTimeout(r, 0))
-          return { dispose: (): unknown => fiber.dispose() }
+          return fiber
         }
       : undefined,
     /** 参与方延后装（deferredParties 列出的参与方） */

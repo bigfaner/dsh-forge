@@ -25,10 +25,17 @@ function tmpRoot(): string {
   return dir
 }
 
+/** 成员 manifest 叠加片段（dependencies 族——copyVariantRootDeps union 闭包消费面） */
+interface MemberManifestFragment {
+  dependencies?: Record<string, string>
+  devDependencies?: Record<string, string>
+  peerDependencies?: Record<string, string>
+}
+
 /** 最小六包 fixture 仓（manifests only——copyVariantRootDeps 只读 union 面） */
 function seedMiniRepo(
   root: string,
-  memberManifests: Record<string, Record<string, unknown>>,
+  memberManifests: Record<string, MemberManifestFragment>,
 ): string {
   const pluginsDir = join(root, 'plugins')
   const forge = memberManifests.forge ?? {}

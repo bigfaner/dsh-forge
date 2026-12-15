@@ -230,9 +230,12 @@ describe('CT-five-channel-1（J2-1：同一 fixture 通道 golden 零变化）',
       },
       [KNOWLEDGE_CHANNELS.recallFeedback]: {
         projectId: projectIdA,
-        action: 'row',
-        rowId: feedbackTargetRowId(),
-        feedback: 1,
+        recallFeedback: {
+          projectId: projectIdA,
+          action: 'row',
+          rowId: feedbackTargetRowId(),
+          feedback: 1,
+        },
       },
     }
     const fixtureOf = (
@@ -377,19 +380,19 @@ describe('CT-five-channel-3（J2-3：两级解析命中/未命中——不串项
   })
 
   it('boundary-未命中：注册行不含当前 wsPath → 可判定缺失，不挂、不误连他项目库', async () => {
-    const unknownDb = openKnowledgeDatabase(dbFile)
-    const unknown = createKnowledgeService({
-      db: unknownDb,
+    const unmappedDb = openKnowledgeDatabase(dbFile)
+    const unmapped = createKnowledgeService({
+      db: unmappedDb,
       resolveWsPath: () => undefined, // config 未注入该映射（两级解析第一级未命中）
     })
     // 未命中 = 可判定错误语义，绝不回落到 A/B 任一项目库（不返回他项目条目）
     await expect(
-      unknown.listEntries({ projectId: 'p-unmapped' }),
+      unmapped.listEntries({ projectId: 'p-unmapped' }),
     ).rejects.toThrow(/项目不存在/)
-    await expect(unknown.browse({ projectId: 'p-unmapped' })).rejects.toThrow(
+    await expect(unmapped.browse({ projectId: 'p-unmapped' })).rejects.toThrow(
       /项目不存在/,
     )
-    unknownDb.close()
+    unmappedDb.close()
   })
 })
 

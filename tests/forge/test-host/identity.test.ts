@@ -63,6 +63,12 @@ function fakeSpawn() {
   }
 }
 
+/** deps 替身 → HostDeps 注入位（替身按消费面构造——观察面成员与真实句柄单向断言桥，
+ *  免 unknown 双跳；真实运行期行为沿 spread 的 realDeps 句柄保留） */
+function asHostDeps<D>(deps: D): typeof realDeps {
+  return deps as typeof realDeps
+}
+
 /** 组装注入 deps：pidAlive / spawnSync / spawn / sleep 全替身，env 清空。
  * spawn 首次启动调用（taskkill）后 pidAlive 翻转为 false——killProcessTree 有界等待即刻收敛 */
 function depsWith(opts: {
@@ -74,8 +80,9 @@ function depsWith(opts: {
   const spawn = opts.spawn ?? fakeSpawn()
   const spawnSync = opts.spawnSync ?? fakeSpawnSync(opts.commandLine)
   let killed = false
-  // 替身 deps 整体断言为 HostDeps 形态——fake spawn 以观察面调用记录替代 ChildProcess 返回
-  return {
+  // 替身 deps 按消费面注入（真实句柄沿 realDeps 展开保留——fake spawn 以观察面调用
+  // 记录替代 ChildProcess 返回）
+  return asHostDeps({
     ...realDeps,
     spawn: (file: string, args: readonly string[]) => {
       killed = true
@@ -85,7 +92,7 @@ function depsWith(opts: {
     pidAlive: (_pid: number) => opts.alive && !killed,
     sleep: async () => {},
     env: {},
-  } as unknown as typeof realDeps
+  })
 }
 
 describe('verifyIdentity（pid 存活且命令行含 dsh 与实例端口）', () => {

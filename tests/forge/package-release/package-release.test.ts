@@ -32,8 +32,19 @@ import {
   verifyReleaseTree,
 } from '../../../scripts/package-release.mjs'
 
+/** 归档 JSON 值域（package.json 形制——toEqual 全值比对消费） */
+type TarJson =
+  | string
+  | number
+  | boolean
+  | null
+  | readonly TarJson[]
+  | TarJsonRecord
+/** 对象臂经 interface 承接递归（type-alias 直引 Record 泛型不自洽——lib RpcWireRecord 同型） */
+interface TarJsonRecord extends Record<string, TarJson> {}
+
 /** 读归档内单个 JSON 条目（tar -xO 流出条目内容） */
-function readTarEntryJson(tgzPath: string, entry: string): unknown {
+function readTarEntryJson(tgzPath: string, entry: string): TarJson {
   const r = spawnSync('tar', ['-xzOf', tgzPath, entry], {
     encoding: 'utf8',
     windowsHide: true,

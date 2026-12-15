@@ -8,6 +8,7 @@
 // Playwright test-run 收口（skip 留痕）——单测可 pin SQL 语句逻辑，「两库条目在同一真实检索中
 // 命中且来源标识正确呈现」的端到端增量只有真机可证（journey §1）。
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import type { SQLInputValue } from 'node:sqlite'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -19,6 +20,7 @@ import {
 import type { KnowledgeRegistry } from '../../../plugins/knowledge/host/storage/index.js'
 import { createKnowledgeService } from '../../../plugins/knowledge/host/service/service.js'
 import type { BrowseKnowledgeService } from '../../../plugins/knowledge/host/service/types.js'
+import { clearKnowledgeIndexByWsPath } from '../../../e2e/support/knowledge-db.js'
 
 const roots: string[] = []
 function tmpRoot(tag: string): string {
@@ -290,15 +292,13 @@ describe('J1-CT-03/05 注册幂等与互不嵌套（O-幂等成功/O-嵌套跳�
 
 describe('J1-CT-01 O-零命中（B1 终裁——破坏性用例置于尾部）', () => {
   it('O-零命中：全库索引清空 + 项目库空目录 → search 静默重建判定按逐注册行计数触发（判据 = rows 空 ∧ 调用方项目行 FS 判空——注册行在场不掩蔽信号）', async () => {
-    const { clearKnowledgeIndexByWsPath } = (await import(
-      '../../../e2e/support/knowledge-db.js'
-    )) as unknown as {
-      clearKnowledgeIndexByWsPath: (db: unknown, wsPath: string) => void
-    }
     // 两注册行索引全清（全局库行存在但条目行清空——信号不被既有注册行掩蔽）+ 项目库 FS 空
     const rows = world.db
-      .prepare(`SELECT ws_path FROM knowledge_registry`)
-      .all() as unknown as readonly { ws_path: string }[]
+      .prepare<
+        SQLInputValue | undefined,
+        { ws_path: string }
+      >(`SELECT ws_path FROM knowledge_registry`)
+      .all()
     for (const r of rows) clearKnowledgeIndexByWsPath(world.db, r.ws_path)
     rmSync(world.projectDir, { recursive: true, force: true })
     world.events.length = 0

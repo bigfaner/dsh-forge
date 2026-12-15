@@ -185,7 +185,13 @@ describe('M3 5.2 logs/{slug}.jsonl 串联（support 夹具——真实 bus/sink/
       // 原文行形状（JSONL 键序 = 信封声明序——standardizeEvent 单源）
       const firstLine = JSON.parse(
         readFileSync(file, 'utf8').split('\n')[0] as string,
-      ) as Record<string, unknown>
+      ) as {
+        ts: string
+        sessionId: string
+        slug: string
+        type: string
+        payload: string
+      }
       expect(
         Object.keys(firstLine),
         '行键序 = ts/sessionId/slug/type/payload',

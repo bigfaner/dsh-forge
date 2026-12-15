@@ -44,7 +44,17 @@ import {
 } from './support.js'
 
 /** 手写 state.json 行（最小真实形态——pid/port/token 必填字段） */
-function writeStateFile(state: Record<string, unknown>): void {
+function writeStateFile(state: {
+  pid: number
+  port: number
+  token: string
+  contentHash?: string
+  versions?: Record<string, string>
+  startedAt?: string
+  isolatedHome?: string
+  outDir?: string
+  logFile?: string
+}): void {
   mkdirSync(TEST_HOST_DIR, { recursive: true })
   writeFileSync(STATE_FILE, `${JSON.stringify(state, null, 2)}\n`, 'utf8')
 }
@@ -258,10 +268,11 @@ describe.skipIf(!REAL_MACHINE)('真机负向链：六项隔离变异 + dsh 输�
       const bak = backupFile(STATE_FILE)
       try {
         writeStateFile({
-          ...(JSON.parse(readFileSync(STATE_FILE, 'utf8')) as Record<
-            string,
-            unknown
-          >),
+          ...(JSON.parse(readFileSync(STATE_FILE, 'utf8')) as {
+            pid: number
+            port: number
+            token: string
+          }),
           contentHash: 'f'.repeat(64),
         })
         const res = runCli(['up'])

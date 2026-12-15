@@ -43,8 +43,8 @@ function stubPage(
       const base = selector.includes('data-dswf-phase') ? ready : button
       return { or: () => ({ first: () => base }), first: () => base }
     }),
-    waitForTimeout: vi.fn(() => new Promise((r) => setTimeout(r, 20))),
-  } as unknown as Page
+    waitForTimeout: vi.fn(() => new Promise<void>((r) => setTimeout(r, 20))),
+  } as Page // @ts-expect-error Page 桩最小面（仅 locator/waitForTimeout 真实消费成员）——替身按消费面构造，非反向断言豁免
   return { page, clicks: () => clicks }
 }
 

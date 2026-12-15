@@ -16,7 +16,7 @@ function depsWith(
     ...realDeps,
     childProcesses: (pid: number): Proc[] => tree.get(pid) ?? [],
     pidAlive: (pid: number): boolean => alive.has(pid),
-  } as unknown as typeof realDeps
+  } as typeof realDeps
 }
 
 /** 宿主形态进程行（DSH Desktop.exe 拉起 cli bin.js——真机实测命令行形态） */

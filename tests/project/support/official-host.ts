@@ -555,6 +555,25 @@ export async function openOfficialPage(
   }
 }
 
+/** 跨 page 边界的 JSON 值域（serialize 约束的类型化镜像——preload 桥载荷/信封共用） */
+type RpcValue =
+  | string
+  | number
+  | boolean
+  | null
+  | readonly RpcValue[]
+  | RpcValueRecord
+/** 对象臂经 interface 承接递归（type-alias 直引 Record 泛型不自洽——lib RpcWireRecord 同型） */
+interface RpcValueRecord extends Record<string, RpcValue> {}
+
+/** renderer preload 桥镜像（window.dshForge——apps 宿主 preload 暴露面） */
+interface DshForgeBridge {
+  invoke(
+    channel: string,
+    payload?: RpcValue,
+  ): Promise<{ ok: boolean; data?: RpcValue }>
+}
+
 /**
  * host 真值软通道：renderer dshForge preload 桥直读（forge:* 读面——host 登记对照真值）。
  * 桥缺席（官方宿主形态差异）返回 null——调用侧留痕记账，不伪造对照断言。
@@ -562,27 +581,28 @@ export async function openOfficialPage(
 export async function tryForgeInvoke<T>(
   page: Page,
   channel: string,
-  payload?: unknown,
+  payload?: RpcValue,
 ): Promise<T | null> {
   try {
-    return await page.evaluate(
-      async ({ ch, args }) => {
-        const forge = (
-          globalThis as {
-            dshForge?: {
-              invoke(
-                c: string,
-                p?: unknown,
-              ): Promise<{ ok: boolean; data?: unknown }>
-            }
-          }
-        ).dshForge
-        if (forge === undefined) return null
-        const envelope = await forge.invoke(ch, args)
-        return envelope.ok ? (envelope.data as T) : null
+    // 载荷经 JSON 字符串过 page 边界（递归值域直递 Playwright evaluate 泛型爆栈——TS2589；
+    // 字符串运输后页内 JSON.parse 复原，preload 桥收到的载荷值不变；undefined 载荷保持缺席）
+    const raw = await page.evaluate(
+      async ({ ch, argsJson }: { ch: string; argsJson?: string }) => {
+        const forge = (globalThis as { dshForge?: DshForgeBridge }).dshForge
+        if (forge === undefined) return undefined
+        const envelope = await forge.invoke(
+          ch,
+          argsJson === undefined ? undefined : JSON.parse(argsJson),
+        )
+        return envelope.ok ? envelope.data : undefined
       },
-      { ch: channel, args: payload },
+      {
+        ch: channel,
+        argsJson: payload === undefined ? undefined : JSON.stringify(payload),
+      },
     )
+    if (typeof raw !== 'string') return null
+    return JSON.parse(raw) as T
   } catch {
     return null
   }

@@ -351,16 +351,19 @@ describe.skipIf(!REAL_MACHINE)(
         [...SIX_PKGS].sort(),
       )
       expect(existsSync(STATE_FILE), 'state.json 在盘').toBe(true)
-      const state = JSON.parse(readFileSync(STATE_FILE, 'utf8')) as Record<
-        string,
-        unknown
-      >
+      const state = JSON.parse(readFileSync(STATE_FILE, 'utf8')) as {
+        pid: number
+        port: number
+        contentHash: string
+        startedAt: string
+        versions: Record<string, string>
+      }
       expect(typeof state.pid).toBe('number')
       expect(typeof state.port).toBe('number')
       expect(state.contentHash, 'state 含内容哈希').toBe(firstUp!.contentHash)
       expect(typeof state.startedAt).toBe('string')
       expect(
-        Object.keys(state.versions as object).sort(),
+        Object.keys(state.versions).sort(),
         'state 含六包版本清单',
       ).toEqual([...SIX_PKGS].sort())
     }, 60_000)
@@ -403,7 +406,7 @@ describe.skipIf(!REAL_MACHINE)(
       // 后 deep-equal {"running": false}
       expect(last, '末行 JSON 在场').toBeDefined()
       expect(
-        JSON.parse(last!) as unknown,
+        JSON.parse(last!) as { running: boolean },
         '恰为 {"running": false}（解析后 deep-equal）',
       ).toEqual({ running: false })
     }, 60_000)

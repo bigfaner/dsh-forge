@@ -73,8 +73,19 @@ function unionLiterals(src: string, typeAlias: string): string[] {
     .sort()
 }
 
+/** golden fixture JSON 值域（递归结构——reason/code/message 标记扫描基） */
+type GoldenJsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | readonly GoldenJsonValue[]
+  | GoldenJsonValueRecord
+/** 对象臂经 interface 承接递归（type-alias 直引 Record 泛型不自洽——lib RpcWireRecord 同型） */
+interface GoldenJsonValueRecord extends Record<string, GoldenJsonValue> {}
+
 /** 递归收集 JSON 值内全部字符串（含嵌套对象/数组——reason/code/message 标记扫描基） */
-function collectStrings(value: unknown): string[] {
+function collectStrings(value: GoldenJsonValue): string[] {
   if (typeof value === 'string') return [value]
   if (Array.isArray(value)) return value.flatMap(collectStrings)
   if (value !== null && typeof value === 'object')
@@ -202,7 +213,7 @@ describe('SA-2 码集 ↔ 夹具一一对应（防删码不删夹具、加码不
     for (const [file, reason] of Object.entries(FIXTURE_REASON_MATRIX)) {
       const parsed = JSON.parse(
         readFileSync(join(ENTRY_ACTION_DIR, file), 'utf8'),
-      ) as Record<string, unknown>
+      ) as Record<string, GoldenJsonValue>
       expect(parsed['format'], `${file} 形制`).toBe(
         'dsh-forge/knowledge-golden',
       )
@@ -211,7 +222,7 @@ describe('SA-2 码集 ↔ 夹具一一对应（防删码不删夹具、加码不
         'forge:knowledge/entryAction',
       )
       expect(parsed['request'], `${file} 缺 request 载荷`).toBeTruthy()
-      const strings = collectStrings(parsed['response'])
+      const strings = collectStrings(parsed['response'] ?? null)
       if (reason === null) {
         for (const code of allCodes) {
           expect(

@@ -63,9 +63,7 @@ const KNOWLEDGE_PKG_DIR = join(
   'knowledge',
 )
 // lib-db exports "." 仅 import 条件（ESM-only）——静态 ESM import，禁 CJS require。
-const KnowledgeDbCtor = DatabaseDefault as unknown as new (
-  path: string,
-) => KnowledgeDb
+const KnowledgeDbCtor = DatabaseDefault as new (path: string) => KnowledgeDb
 
 let harness: Awaited<ReturnType<typeof openOfficialPage>>
 const setupLog: string[] = []
@@ -87,7 +85,9 @@ test.afterAll(async () => {
 
 // ─── AN-8 落盘面直查（knowledge.db 有界深搜 + knowledge_registry 行读） ───
 interface KnowledgeDb {
-  prepare(sql: string): { all(...args: unknown[]): unknown[] }
+  prepare(sql: string): {
+    all(): readonly { ws_path: string; scope: string }[]
+  }
   close(): void
 }
 
@@ -117,12 +117,7 @@ function registryRows(
   if (dbFile === undefined) return undefined
   const db = new KnowledgeDbCtor(dbFile)
   try {
-    return db
-      .prepare('SELECT ws_path, scope FROM knowledge_registry')
-      .all() as readonly {
-      ws_path: string
-      scope: string
-    }[]
+    return db.prepare('SELECT ws_path, scope FROM knowledge_registry').all()
   } finally {
     db.close()
   }

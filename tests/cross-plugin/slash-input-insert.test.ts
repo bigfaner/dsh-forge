@@ -27,6 +27,7 @@ import {
   type SlashInputInsertReferencePayload,
   type SlashInputInsertTextPayload,
 } from '../../lib/ui/src/plugin-events.js'
+import type { WireValue } from '@dsh-forge/lib-api/plugin-events'
 import {
   insertReferenceAtTail as projectInsertReferenceAtTail,
   type ReferenceInsertServices as ProjectInsertServices,
@@ -42,8 +43,8 @@ const cordisUrl = pathToFileURL(
 ).href
 
 type Ctx = {
-  on(name: string, listener: (payload: unknown) => unknown): unknown
-  bail(name: string, payload: unknown): true | undefined
+  on(name: string, listener: (payload: WireValue) => WireValue): WireValue
+  bail(name: string, payload: WireValue): true | undefined
   dispose?(): Promise<void>
 }
 

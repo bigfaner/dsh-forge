@@ -13,28 +13,9 @@
 // feedback=-1 计 0——热度预置事件 verb 恒 'read'（采纳事件），score 落 1.0。
 import { realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import DatabaseDefault from '@dsh-forge/lib-db'
+import DatabaseDefault, { type Database as SeedDb } from '@dsh-forge/lib-db'
 import { join } from 'node:path'
 import { resolveKnowledgeDbFile } from '../../plugins/knowledge/host/storage/paths.js'
-
-// seed 库结构化最小面自持（host-and-packages-retirement 1.15——原自 packages/core
-// testutil/db-seeds.ts type-only import，载体随 packages/ 退役；better-sqlite3 Database
-// 结构兼容口径不变，函数语义零改动）。
-interface SeedStmt {
-  run(...args: unknown[]): unknown
-  get(...args: unknown[]): unknown
-  all(...args: unknown[]): unknown[]
-}
-
-export interface SeedDb {
-  prepare(sql: string): SeedStmt
-  exec(sql: string): unknown
-  pragma(source: string): unknown
-  close(): unknown
-}
-
-type SqliteCtor = new (path: string) => SeedDb
-const SqliteDatabase = DatabaseDefault as unknown as SqliteCtor
 
 /**
  * 打开 knowledge 插件自持库（路径解析单源 = 插件 storage/paths.ts——unification 3.4 后
@@ -44,7 +25,7 @@ const SqliteDatabase = DatabaseDefault as unknown as SqliteCtor
  */
 export function openKnowledgeDb(userData: string): SeedDb {
   const file = resolveKnowledgeDbFile({}, join(userData, 'dsh-home', 'forge'))
-  const db = new SqliteDatabase(file)
+  const db = new DatabaseDefault(file)
   db.pragma('busy_timeout = 5000')
   return db
 }

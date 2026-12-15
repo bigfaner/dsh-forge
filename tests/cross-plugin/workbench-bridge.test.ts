@@ -10,17 +10,21 @@
 // 字段增删或形态漂移即 tsc 红），运行期 toEqual 逐字断言键集合与必填字段形态。
 // 降级面：提供方缺席时 store 快照 undefined、写入丢弃返 false（消费方降级不报错）。
 import { describe, expect, it } from 'vitest'
+import type { Context } from '../../plugins/spec/node_modules/@deepseek-ai/cordis'
 // lib-ui 单源取面/写面（lib-ui 未链入根 node_modules——测试经源码相对路径直引）
 import {
   writeWorkbenchBridge,
   type ForgeOverviewContext,
   type ForgeTaskFocus,
+  type ForgeWorkbenchBridge,
   type WorkbenchBridgeStore,
 } from '../../lib/ui/src/workbench-service.js'
 import { registerOverviewDockFace } from '../../plugins/project/ui/overview-dock-face.js'
 import { registerDockTabsFace } from '../../plugins/task-loop/ui/dock-tabs-face.js'
 import type { LocaleServiceFace } from '../../plugins/task-loop/ui/official-seams.js'
 import type {
+  KeyedSectionComponent,
+  KeyedSectionRegisterOptions,
   SectionSlotsFace,
   SectionSlotsFace as ProjectSectionSlotsFace,
 } from '../../lib/ui/src/keyed-section-component.js'
@@ -32,8 +36,11 @@ const cordisUrl = new URL(
   import.meta.url,
 ).href
 
-type AnyCtx = Record<string, any> & {
-  get: (name: string) => any
+/** cordis Context 消费子面镜像（本套件消费成员：get / on / dispose——服务值域收窄至桥） */
+type AnyCtx = {
+  get(name: string): ForgeWorkbenchBridge | undefined
+  on(event: string, listener: (...args: never[]) => void): () => boolean
+  dispose?(): Promise<void>
 }
 
 async function newCtx(): Promise<AnyCtx> {
@@ -47,22 +54,28 @@ function fakeLocale(): LocaleServiceFace {
 
 /** slots 同型假体（register options 全量捕获——overview-bridge-converge 同构） */
 function capturingSlots(): SectionSlotsFace & {
-  registered: { options: Record<string, unknown>; component: unknown }[]
+  registered: {
+    options: KeyedSectionRegisterOptions
+    component: KeyedSectionComponent
+  }[]
 } {
-  const registered: { options: Record<string, unknown>; component: unknown }[] =
-    []
+  const registered: {
+    options: KeyedSectionRegisterOptions
+    component: KeyedSectionComponent
+  }[] = []
   return {
     registered,
-    inject: (_key: unknown, cb: () => void) => {
+    inject: (_key: string, cb: () => (() => void) | undefined) => {
       cb()
       return () => {}
     },
-    register: (options: Record<string, unknown>, component: unknown) => {
+    register: (
+      options: KeyedSectionRegisterOptions,
+      component: KeyedSectionComponent,
+    ) => {
       registered.push({ options, component })
       return () => {}
     },
-  } as SectionSlotsFace & {
-    registered: { options: Record<string, unknown>; component: unknown }[]
   }
 }
 
@@ -80,41 +93,37 @@ function projectSlots(): ProjectSectionSlotsFace {
 /** 消费方 ctx 窄面：forgeWorkbench 服务键 get 直通真 cordis Context（服务键注册表真身），
  *  on 直通 cordis internal/service 事件面（订阅助手桥缺席/换代重探——事件驱动），
  *  sidebarRightTabs 假体（本套件只验桥贯通，非页型注册）——overview-bridge-converge 同构。 */
-function consumerCtxFace(root: AnyCtx): unknown {
-  return {
+function consumerCtxFace(root: AnyCtx): Context {
+  const face = {
     get: (name: string) =>
       name === 'sidebarRightTabs'
         ? { register: () => () => {} }
-        : (root.get as (n: string) => unknown)(name),
-    on: (event: string, listener: (name: string) => void) =>
-      (root.on as (e: string, l: (n: string) => void) => () => void)(
-        event,
-        listener,
-      ),
+        : root.get(name),
+    on: (event: string, listener: (...args: never[]) => void) =>
+      root.on(event, listener),
     effect: () => undefined,
   }
+  return face as Pick<Context, 'get' | 'on'> as Context
 }
 
 /** 单装形态注册 → 取概览 body 的 inject 载荷（bridgeStore 取证面——消费方真实装配） */
 function taskLoopBridgeStore(root: AnyCtx): WorkbenchBridgeStore {
   const slots = capturingSlots()
-  registerDockTabsFace(
-    consumerCtxFace(root) as Parameters<typeof registerDockTabsFace>[0],
-    slots,
-    fakeLocale(),
-  )
+  registerDockTabsFace(consumerCtxFace(root), slots, fakeLocale())
   const body = slots.registered.find(
     (row) =>
       row.options['name'] === SIDEBAR_RIGHT_PANE_TAB_SLOT &&
       row.options['key'] === 'dswf-overview',
   )
   expect(body, 'task-loop 概览 body 未落座').not.toBeUndefined()
-  const payload = (body!.options['inject'] as () => Record<string, unknown>)()
-  expect(payload['bridgeStore'], 'inject 未递订阅助手 store').toBeTypeOf(
-    'object',
-  )
+  const payload = (
+    body!.options['inject'] as () => {
+      bridgeStore?: WorkbenchBridgeStore
+    }
+  )()
+  expect(payload.bridgeStore, 'inject 未递订阅助手 store').toBeTypeOf('object')
   // inject 载荷里的 bridgeStore = lib-ui 订阅助手 store 本体（消费方唯一订阅入口）
-  return payload['bridgeStore'] as WorkbenchBridgeStore
+  return payload.bridgeStore as WorkbenchBridgeStore
 }
 
 describe('forgeWorkbench 服务键贯通（真实 cordis Context——project 真桥 provide × task-loop 真面订阅）', () => {
@@ -130,6 +139,8 @@ describe('forgeWorkbench 服务键贯通（真实 cordis Context——project �
       expect(provided, 'project 真桥未登记到 forgeWorkbench 服务键').not.toBe(
         undefined,
       )
+      if (provided === undefined)
+        throw new Error('类型收窄（expect 不窄化——测试类型门）')
       // 编译期核对：消费方观察到的快照段赋给 lib 单源契约类型变量
       const overview: ForgeOverviewContext = provided.getSnapshot().overview
       expect(overview).toEqual({

@@ -5,6 +5,19 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+/** JSON 值域（golden fixture 与 live 响应共用的递归结构类型；object 臂承接类型化 DTO 接口——
+ *  接口无索引签名不满足 Record 收窄，同 lib WireValue 的 object 承接位口径） */
+export type JsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | readonly JsonValue[]
+  | JsonValueRecord
+  | object
+/** 对象臂经 interface 承接递归（type-alias 直引 Record 泛型不自洽——lib RpcWireRecord 同型） */
+interface JsonValueRecord extends Record<string, JsonValue> {}
+
 /** fixture 单文件形制（录制来源 = core 现役供数，迁移前形态） */
 export interface GoldenFixture {
   format: 'dsh-forge/knowledge-golden'
@@ -12,8 +25,8 @@ export interface GoldenFixture {
   channel: string
   recordedAt: string
   source: { provider: 'core'; detail: string; harness: string }
-  request: Record<string, unknown>
-  response: unknown
+  request: Record<string, JsonValue>
+  response: JsonValue
 }
 
 export const GOLDEN_FORMAT = 'dsh-forge/knowledge-golden' as const
@@ -38,7 +51,7 @@ export function loadGoldenFixture(
 
 /** JSON 结构类型（null 单列——与 undefined/对象区分） */
 function jsonType(
-  value: unknown,
+  value: JsonValue,
 ): 'object' | 'array' | 'string' | 'number' | 'boolean' | 'null' {
   if (value === null) return 'null'
   if (Array.isArray(value)) return 'array'
@@ -48,16 +61,16 @@ function jsonType(
 
 /** 结构等价断言（fail-loud：首个漂移点带 JSON path 报出） */
 export function assertSameStructure(
-  golden: unknown,
-  live: unknown,
+  golden: JsonValue,
+  live: JsonValue,
   path = '$',
 ): void {
   const g = jsonType(golden)
   const l = jsonType(live)
   if (g !== l) throw new Error(`golden 结构漂移 @${path}：类型 ${g} ≠ ${l}`)
   if (g === 'object') {
-    const gk = Object.keys(golden as Record<string, unknown>).sort()
-    const lk = Object.keys(live as Record<string, unknown>).sort()
+    const gk = Object.keys(golden as Record<string, JsonValue>).sort()
+    const lk = Object.keys(live as Record<string, JsonValue>).sort()
     if (gk.join(',') !== lk.join(',')) {
       const missing = gk.filter((k) => !lk.includes(k))
       const added = lk.filter((k) => !gk.includes(k))
@@ -67,20 +80,22 @@ export function assertSameStructure(
     }
     for (const key of gk) {
       assertSameStructure(
-        (golden as Record<string, unknown>)[key],
-        (live as Record<string, unknown>)[key],
+        (golden as Record<string, JsonValue>)[key] ?? null,
+        (live as Record<string, JsonValue>)[key] ?? null,
         `${path}.${key}`,
       )
     }
     return
   }
   if (g === 'array') {
-    const ga = golden as unknown[]
-    const la = live as unknown[]
+    const ga = golden as readonly JsonValue[]
+    const la = live as readonly JsonValue[]
     if (ga.length !== la.length)
       throw new Error(
         `golden 结构漂移 @${path}：数组长度 ${ga.length} ≠ ${la.length}`,
       )
-    ga.forEach((item, i) => assertSameStructure(item, la[i], `${path}[${i}]`))
+    ga.forEach((item, i) =>
+      assertSameStructure(item, la[i] ?? null, `${path}[${i}]`),
+    )
   }
 }

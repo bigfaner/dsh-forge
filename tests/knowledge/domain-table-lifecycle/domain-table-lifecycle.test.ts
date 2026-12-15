@@ -9,6 +9,7 @@
 // · 故障注入通道（CT-02 同事务回滚）：db.prepare 拦截（域对账 INSERT 语句就绪时点抛）——
 //   事务内 entries 已重建而域对账未落的中途真失败，无半对账态即原子性证据。
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import type { SQLInputValue } from 'node:sqlite'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -114,7 +115,7 @@ interface DomainRow {
 
 function domainRows(db: Database.Database, wsPath?: string): DomainRow[] {
   const where = wsPath === undefined ? '' : ' WHERE ws_path = ?'
-  const stmt = db.prepare<unknown[], DomainRow>(
+  const stmt = db.prepare<SQLInputValue | undefined, DomainRow>(
     `SELECT ws_path, domain, description, updated_at FROM knowledge_domains${where} ORDER BY ws_path, domain`,
   )
   return wsPath === undefined ? stmt.all() : stmt.all(wsPath)
@@ -201,7 +202,7 @@ describe('CT-domain-table-lifecycle-02 对账同事务原子性（DL-E5）', () 
     const original = db.prepare.bind(db) as (
       sql: string,
     ) => ReturnType<Database.Database['prepare']>
-    const dbShim = db as unknown as {
+    const dbShim = db as {
       prepare: (sql: string) => ReturnType<Database.Database['prepare']>
     }
     let armed = true
@@ -410,14 +411,14 @@ describe('CT-domain-table-lifecycle-06 DDL v7 与存量初始化（DL-E6；stage
     const versionOf = (d: Database.Database): number =>
       d
         .prepare<
-          unknown[],
+          SQLInputValue | undefined,
           { v: number }
         >(`SELECT MAX(version) AS v FROM schema_meta`)
         .get()?.v ?? 0
     const hasTable = (d: Database.Database): boolean =>
       (d
         .prepare<
-          unknown[],
+          SQLInputValue | undefined,
           { n: number }
         >(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name='knowledge_domains'`)
         .get()?.n ?? 0) > 0

@@ -69,24 +69,36 @@ export function readUpstream(
   return readFileSync(join(upstreamDir(_anchor, name), relPath), 'utf8')
 }
 
+/** 上游 package.json dsh.client 声明（boot manifest 组合依赖清单——pin 断言消费面） */
+export interface DshClientDecl {
+  platform?: string
+  inject?: string[]
+}
+
+/** 上游 package.json（解析后的 JSON 对象——pin 断言消费键：version / dsh.client） */
+interface UpstreamPkg {
+  version?: string
+  dsh?: { client?: DshClientDecl }
+}
+
 /** 上游 package.json（解析后的 JSON 对象） */
-export function upstreamPkg(
-  _anchor: Anchor,
-  name: string,
-): Record<string, unknown> {
+export function upstreamPkg(_anchor: Anchor, name: string): UpstreamPkg {
   return JSON.parse(
     readFileSync(join(upstreamDir(_anchor, name), 'package.json'), 'utf8'),
-  ) as Record<string, unknown>
+  ) as UpstreamPkg
 }
 
 /**
  * 动态引入上游包模块（bare 说明符在 tests/ 不解析，经锚点 require.resolve 转文件 URL）。
  * 仅用于无浏览器副作用的入口（Node 直载通过；浏览器面 bundle 走文本 pin）。
  */
+/** 动态 import 命名空间（上游入口模块——本面无成员消费，键域留待消费侧收窄） */
+type UpstreamModule = Record<string, never>
+
 export async function importUpstream(
   _anchor: Anchor,
   specifier: string,
-): Promise<Record<string, unknown>> {
+): Promise<UpstreamModule> {
   let entry: string | undefined
   for (const req of ANCHOR_REQUIRES) {
     try {
@@ -101,11 +113,7 @@ export async function importUpstream(
       `上游入口 ${specifier} 不在任何存活 workspace 锚的依赖树内——apps/ 退役后不可达，该 pin 的被测物随壳退役`,
     )
   }
-  const mod = (await import(pathToFileURL(entry).href)) as Record<
-    string,
-    unknown
-  >
-  return mod
+  return (await import(pathToFileURL(entry).href)) as UpstreamModule
 }
 
 /** 版本 pin：实装的上游包必须等于精确 pin 版本（升级窗口外的任何漂移即红） */
@@ -183,12 +191,8 @@ export function slotHole(rawTypes: string, holeName: string): string {
 }
 
 /** 提取上游包 `dsh.client` 声明（boot manifest 组合依赖清单——包级公开常量面） */
-export function dshClientDecl(
-  _anchor: Anchor,
-  name: string,
-): Record<string, unknown> {
+export function dshClientDecl(_anchor: Anchor, name: string): DshClientDecl {
   const pkg = upstreamPkg(_anchor, name)
-  const dsh = pkg['dsh'] as { client?: Record<string, unknown> } | undefined
-  expect(dsh?.client, `${name} 缺 dsh.client 声明`).toBeTruthy()
-  return dsh?.client as Record<string, unknown>
+  expect(pkg.dsh?.client, `${name} 缺 dsh.client 声明`).toBeTruthy()
+  return pkg.dsh!.client as DshClientDecl
 }

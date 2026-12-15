@@ -7,18 +7,22 @@
 //   - keyPinNote：查询事件 pin 用例标题的措辞差（归属见各入口文件）。
 // 本文件不是测试入口——由各插件 tests/assembly/worktrees-face-pin.test.ts 薄入口调用。
 import { describe, expect, it } from 'vitest'
-import { FORGE_PROJECT_PORTS_QUERY } from '@dsh-forge/lib-api/plugin-events'
+import {
+  FORGE_PROJECT_PORTS_QUERY,
+  type WireValue,
+} from '@dsh-forge/lib-api/plugin-events'
+import type { HostCtxFace } from '../../plugins/task-loop/host/faces.js'
 
 /** worktrees face 窄面（list 可达性即本 pin 的正形判据——entries readonly 档与
  *  ForgeWorktreesFamilyFace 结构兼容） */
 type WorktreesFace = {
   list: (args: {
     projectRoot: string
-  }) => Promise<{ entries: readonly unknown[] }>
+  }) => Promise<{ entries: readonly { readonly path: string }[] }>
 }
 /** lazyWorktreesFace 形状：惰性工厂 → 每次调用期现查 project-ports 查询产 face（serial 异步） */
 type WorktreesFaceFactory = (
-  ctx: unknown,
+  ctx: HostCtxFace,
 ) => () => Promise<WorktreesFace | undefined>
 
 export interface WorktreesFacePinConfig {
@@ -32,11 +36,11 @@ export interface WorktreesFacePinConfig {
 
 /** ctx 桩：serial 记录取事件名（查询事件 pin 断言源）；snapshot = 端口快照应答 */
 function ctxOf(
-  snapshot: Record<string, unknown> | undefined,
+  snapshot: Record<string, WireValue> | undefined,
   opts: { throwOnSerial?: boolean } = {},
-): { ctx: unknown; events: string[] } {
+): { ctx: HostCtxFace; events: string[] } {
   const events: string[] = []
-  const ctx = {
+  const ctx: HostCtxFace = {
     serial(event: string) {
       events.push(event)
       if (opts.throwOnSerial === true) throw new Error('serial 通道拒发')
@@ -72,9 +76,9 @@ export function worktreesFacePinSuite(config: WorktreesFacePinConfig): void {
     })
 
     it('现查永不缓存：每次调用期重发查询（AGENTS 1.6）', async () => {
-      let snapshot: Record<string, unknown> | undefined = undefined
+      let snapshot: Record<string, WireValue> | undefined = undefined
       const events: string[] = []
-      const ctx = {
+      const ctx: HostCtxFace = {
         serial(event: string) {
           events.push(event)
           return Promise.resolve(snapshot)

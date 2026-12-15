@@ -268,15 +268,22 @@ test('CT-BIF-G10 #O-G10-1：已装副本独立存活（profile 内 client apply 
   // cordis apply 面导出在场。factory require 参数 = 浏览器 face 外部依赖缝（react/
   // react-dom/manifest dsh.client.external——宿主页面运行时提供），复放以自返 stub
   // 供缝（原型链挂载——esbuild __toESM 克隆原型，stub 缺席即红）。
-  const stubNs = new Proxy({}, { get: () => stubFn })
-  const stubFn = function stubRequireResult() {
+  /** client bundle 装载产物面（default 导出或命名空间本体——apply 在场探针） */
+  interface ClientModuleFace {
+    default?: { apply?: () => void }
+    apply?: () => void
+  }
+  /** __ModuleLoader__ 依赖解析回调桩（返回自身——原型链挂载面） */
+  type RequireStub = () => RequireStub
+  const stubFn: RequireStub = function stubRequireResult() {
     return stubFn
   }
+  const stubNs = new Proxy({} as RequireStub, { get: () => stubFn })
   Object.setPrototypeOf(stubFn, stubNs)
   for (const bare of BARE_BUNDLES) {
     const face = clientFaceFile(nm, bare)
     const clientJs = readFileSync(face, 'utf8')
-    let materialized: unknown
+    let materialized: ClientModuleFace | undefined
     vm.runInNewContext(
       clientJs,
       {
@@ -285,7 +292,9 @@ test('CT-BIF-G10 #O-G10-1：已装副本独立存活（profile 内 client apply 
             load: ({
               factory,
             }: {
-              factory: (req: (id: string) => unknown) => unknown
+              factory: (
+                req: (id: string) => RequireStub,
+              ) => ClientModuleFace | undefined
             }) => {
               materialized = factory(() => stubFn)
             },
@@ -294,11 +303,9 @@ test('CT-BIF-G10 #O-G10-1：已装副本独立存活（profile 内 client apply 
       },
       { timeout: 2000 },
     )
-    const faceObj =
-      (materialized as { default?: unknown } | undefined)?.default ??
-      materialized
+    const faceObj = materialized?.default ?? materialized
     expect(
-      typeof (faceObj as { apply?: unknown } | undefined)?.apply,
+      typeof faceObj?.apply,
       `client apply 面装载往返（vm 复放 + apply 导出在场）${bare}`,
     ).toBe('function')
     expect(

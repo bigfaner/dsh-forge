@@ -16,24 +16,38 @@ import {
 } from './anchors.js'
 import { ensureNoBlockingDialog } from './modals.js'
 
+/** 跨 page 边界的 JSON 值域（serialize 约束的类型化镜像——preload 桥载荷/信封共用） */
+type RpcValue =
+  | string
+  | number
+  | boolean
+  | null
+  | readonly RpcValue[]
+  | RpcValueRecord
+/** 对象臂经 interface 承接递归（type-alias 直引 Record 泛型不自洽——lib RpcWireRecord 同型） */
+interface RpcValueRecord extends Record<string, RpcValue> {}
+
+/** renderer preload 桥镜像（window.dshForge——apps 宿主 preload 暴露面） */
+interface DshForgeBridge {
+  invoke(channel: string, payload?: RpcValue): Promise<RpcEnvelope>
+}
+
+/** dshForge.invoke 信封（ok/data 由本面解包） */
+interface RpcEnvelope {
+  ok: boolean
+  data?: RpcValue
+  message?: string
+}
+
 /** renderer forge RPC 面（preload dshForge.invoke——信封 {ok,data} 由本面解包） */
 export async function forgeInvoke<T>(
   page: Page,
   channel: string,
-  payload?: unknown,
+  payload?: RpcValue,
 ): Promise<T> {
   const data = await page.evaluate(
     async ({ ch, args }) => {
-      const forge = (
-        globalThis as {
-          dshForge?: {
-            invoke(
-              c: string,
-              p?: unknown,
-            ): Promise<{ ok: boolean; data?: unknown; message?: string }>
-          }
-        }
-      ).dshForge
+      const forge = (globalThis as { dshForge?: DshForgeBridge }).dshForge
       if (forge === undefined) throw new Error('dshForge preload 面缺席')
       const envelope = await forge.invoke(ch, args)
       if (!envelope.ok)
@@ -62,7 +76,7 @@ export async function deriveTypedCode(
         dshForge?: {
           invoke(
             c: string,
-            p?: unknown,
+            p?: RpcValue,
           ): Promise<{
             ok: boolean
             data?: { dir: string }

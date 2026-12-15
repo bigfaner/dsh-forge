@@ -8,6 +8,7 @@
 // 旧库夹具 = core 现役三表 schema 最小子集（本文件内联 SQL 预播，零 core 依赖）。
 // 真机限定面（Electron host 装配 + 写径故障/双实例并发注入）标注于末尾 skip 留痕。
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import type { SQLInputValue } from 'node:sqlite'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import Database from '@dsh-forge/lib-db'
@@ -173,7 +174,10 @@ describe('CT-seed-migration-1（J1-1：注册行种子迁移全量等价）', ()
     // recall_logs 行数等价；entries 零迁（dev 41 行旧缓存变体也不携带）
     const n = (table: string) =>
       storage.db
-        .prepare<unknown[], { n: number }>(`SELECT COUNT(*) AS n FROM ${table}`)
+        .prepare<
+          SQLInputValue | undefined,
+          { n: number }
+        >(`SELECT COUNT(*) AS n FROM ${table}`)
         .get()?.n ?? 0
     expect(n('knowledge_recall_logs')).toBe(237)
     expect(n('knowledge_entries')).toBe(0)
@@ -317,7 +321,7 @@ describe('CT-seed-migration-4（J1-4：entries 零迁 + 首用 rebuild 再生）
     expect(
       storage.db
         .prepare<
-          unknown[],
+          SQLInputValue | undefined,
           { n: number }
         >(`SELECT COUNT(*) AS n FROM knowledge_entries`)
         .get()?.n,

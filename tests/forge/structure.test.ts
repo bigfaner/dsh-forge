@@ -14,7 +14,10 @@ const pkg = JSON.parse(
   readFileSync(join(FORGE_ROOT, 'package.json'), 'utf8'),
 ) as {
   version?: string
-  exports?: Record<string, unknown>
+  exports?: Record<
+    string,
+    { types?: string; import?: string; default?: string }
+  >
   files?: string[]
 }
 

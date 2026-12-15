@@ -15,6 +15,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { projectKeyOf } from '../../lib/path/src/project-key.js'
+import type { WireValue } from '@dsh-forge/lib-api/plugin-events'
 import type { SpecAssembly } from '../../plugins/spec/host/assembly/default-assembly.js'
 import {
   cleanupTempRoots,
@@ -43,9 +44,16 @@ vi.mock('../../plugins/task-loop/host/spawn/in-process-driver.js', () => ({
 
 // tool-family 装配捕获（生产装配形态——经 taskLoopPlugin 正式入口驱动后取 driver 与
 // services；范本 = spec-start-wiring.test.ts 的 familyCapture 同型 mock）
+type ToolFamilyModule =
+  typeof import('../../plugins/task-loop/host/assembly/tool-family.js')
+/** tool-family 装配产物（driver 观测面 + 域服务面） */
+type LoopFamily = ReturnType<ToolFamilyModule['assembleTaskLoopToolFamily']>
+type LoopServices = Parameters<
+  ToolFamilyModule['assembleTaskLoopToolFamily']
+>[0]['services']
 const familyCapture = vi.hoisted(() => ({
-  family: undefined as unknown,
-  services: undefined as unknown,
+  family: undefined as LoopFamily | undefined,
+  services: undefined as LoopServices | undefined,
 }))
 vi.mock(
   '../../plugins/task-loop/host/assembly/tool-family.js',
@@ -60,8 +68,9 @@ vi.mock(
         deps: Parameters<typeof mod.assembleTaskLoopToolFamily>[0],
       ) => {
         familyCapture.services = deps.services
-        familyCapture.family = mod.assembleTaskLoopToolFamily(deps)
-        return familyCapture.family
+        const fam = mod.assembleTaskLoopToolFamily(deps)
+        familyCapture.family = fam
+        return fam
       },
     }
   },
@@ -73,18 +82,16 @@ afterEach(() => {
   cleanupTempRoots()
 })
 
-type LoopDeps = {
-  driver: {
-    start: (i: unknown) => Promise<unknown>
-    stop: (i: unknown) => Promise<unknown>
-  }
+/** 会话身份替身 → 官方 Agent 位（单向断言桥——spawn 替身形态下桩按消费面构造） */
+type LoopStartInput = Parameters<LoopFamily['driver']['start']>[0]
+type LoopParent = NonNullable<LoopStartInput['parent']>
+function asLoopParent<A extends object>(parent: A): LoopParent {
+  return parent as LoopParent
 }
-type LoopServices = {
-  db: { db: { prepare: (s: string) => { run: (...v: unknown[]) => void } } }
-}
+
 /** tool-family 装配捕获产物（mock 内记录——经正式装配入口真实组装） */
-const family = () => familyCapture.family as LoopDeps
-const loopServices = () => familyCapture.services as LoopServices
+const family = (): LoopFamily => familyCapture.family!
+const loopServices = (): LoopServices => familyCapture.services!
 
 function specStatusOf(m: Mounted, slug: string): string {
   return m.specs!.getSpec({ cwd: m.root, slug })!.spec.specStatus
@@ -144,10 +151,8 @@ function seedInProgressTask(
 /** 专家查询应答替身（BATCH 带 expert 键——池未装载时派发明确报错；根面监听 = 测试侧替身，
  *  非契约对端；spec-start-wiring 夹具同配方） */
 function provideExpertStubs(m: Mounted): void {
-  const ctx = m.ctx as unknown as {
-    on: (event: string, listener: (...a: unknown[]) => unknown) => unknown
-  }
-  ctx.on('forge/expert-profile-query', (payload: unknown) => {
+  const ctx = m.ctx
+  ctx.on('forge/expert-profile-query', (payload: WireValue) => {
     const key = (payload as { key: string }).key
     return {
       name: key,
@@ -224,7 +229,7 @@ describe('forge/loop-started 晚注册时序（监听方 spec 晚于发射方 ta
       const start = await family().driver.start({
         source: { slug: 'timing-pin' },
         ownerSessionId: 's-main',
-        parent: {},
+        parent: asLoopParent({}),
         projectId: projectKeyOf(m.root),
       })
       expect(start).toEqual({ ok: true, loopId: expect.any(String) })

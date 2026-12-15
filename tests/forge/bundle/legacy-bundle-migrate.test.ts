@@ -20,14 +20,42 @@ import { projectKeyOf } from '../../../lib/path/src/index.js'
 const testsDir = dirname(fileURLToPath(import.meta.url))
 const repoRoot = resolve(testsDir, '..', '..', '..')
 const SCRIPT_PATH = join(repoRoot, 'scripts', 'migrate-state-db.mjs')
-const mod = (await import(pathToFileURL(SCRIPT_PATH).href)) as Record<
-  string,
-  any
->
-const runBundle = mod.runBundleMigration as (
-  args: Record<string, any>,
-  nowIso: string,
-) => Record<string, any>
+/** migrate-state-db.mjs 搬行段入参（脚本体消费键全集） */
+interface MigrateArgs {
+  home: string
+  source: string
+  bundleDb: string
+  sourceProjectDb: string
+  sourceTaskLoopDb: string
+  sourceWorkspaces?: string
+  skipBundleBugs?: boolean
+  skipBundleTasks?: boolean
+  skipBundleSpecs?: boolean
+  skipProcessCheck?: boolean
+  skipDb?: boolean
+  skipTaskLoop?: boolean
+  skipWorkspaces?: boolean
+}
+
+/** 搬行段单域报告（skipped/moved/skippedProject——summary toMatchObject 消费键） */
+interface MigrateDomainReport {
+  skipped: boolean
+  moved?: number
+  skippedProject?: number
+}
+
+/** runBundleMigration 返回 summary（bugs/tasks/specs/projects 四域报告） */
+interface MigrateSummary {
+  bugs: MigrateDomainReport
+  tasks: MigrateDomainReport
+  specs: MigrateDomainReport
+  projects: MigrateDomainReport
+}
+
+const mod = (await import(pathToFileURL(SCRIPT_PATH).href)) as {
+  runBundleMigration: (args: MigrateArgs, nowIso: string) => MigrateSummary
+}
+const runBundle = mod.runBundleMigration
 
 const NOW = '2026-11-22T00:00:00.000Z'
 
@@ -77,7 +105,7 @@ function buildTargetDb(file: string): void {
 
 interface TempHomes {
   root: string
-  args: Record<string, any>
+  args: MigrateArgs
 }
 
 function buildHomes(): TempHomes {
@@ -225,7 +253,7 @@ describe('bundle 搬行段：路径分隔符无关', () => {
       skipBundleTasks: true,
       skipBundleSpecs: false,
       skipProcessCheck: true,
-    } as Record<string, any>,
+    },
     NOW,
   )
 
@@ -374,7 +402,7 @@ describe('bundle 搬行段：桌面未注册过的项目先建行（做法二—
     sourceTaskLoopDb: join(root, 'absent-task-loop.db'),
     sourceWorkspaces: join(root, 'absent-workspaces'),
     skipProcessCheck: true,
-  } as Record<string, any>
+  }
   const summary = runBundle(args, NOW)
 
   it('projects：未注册项目建行（键走现行口径，main 行 workspace_id 以项目 id 占位），同路径已注册的不重复建，目录已不在盘上的不建', () => {
@@ -622,7 +650,7 @@ describe('bundle 搬行段（migrate-state-db.mjs --bundle）', () => {
 
     // workspaces forge.db：features（容器 slug 集）+ proposals 五态 + 冲突 slug + 无文档提案
     const ws = new Database(
-      join(homes.args.sourceWorkspaces, 'Z-project-demo@dadf6b04', 'forge.db'),
+      join(homes.args.sourceWorkspaces!, 'Z-project-demo@dadf6b04', 'forge.db'),
     )
     ws.exec(
       `CREATE TABLE features (id TEXT PRIMARY KEY, slug TEXT NOT NULL, title TEXT, feature_status TEXT, summary TEXT, proposal_id TEXT, created_at TEXT, updated_at TEXT)`,
@@ -789,7 +817,7 @@ describe('bundle 搬行段（migrate-state-db.mjs --bundle）', () => {
       .prepare(
         `SELECT note, created_at, actor FROM spec_transitions WHERE entity_id = 'pa'`,
       )
-      .get() as any
+      .get() as { note: string | null; created_at: string; actor: string }
     expect(tr.note).toContain('proposal_status=accepted')
     expect(tr.note).toContain('mode=blitz')
     expect(tr.actor).toBe('plugin-tool')

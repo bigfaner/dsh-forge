@@ -8,6 +8,7 @@
 // 「反馈→落账→复测排序变化」端到端增量只有真机可证（journey §1）。
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
+import type { SQLInputValue } from 'node:sqlite'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
@@ -232,14 +233,14 @@ describe('J3-CT-03 事件级 👎 批动作（O-批成功含 👍 行/O-整批�
     // results 逐行展开（S3）——batch 结果含行级明细
     expect(resultsOf(batch).length).toBeGreaterThanOrEqual(2)
     const states = (ids: readonly string[]): Map<string, number> => {
-      const q = db.prepare(
+      const q = db.prepare<
+        SQLInputValue | undefined,
+        { id: string; fb: number }
+      >(
         `SELECT e.id AS id, l.feedback AS fb FROM knowledge_recall_logs l JOIN knowledge_entries e ON e.rowid = l.entry_id WHERE l.call_id = 'fb-call-1'`,
       )
       const m = new Map<string, number>()
-      for (const r of q.all() as unknown as readonly {
-        id: string
-        fb: number
-      }[])
+      for (const r of q.all())
         if (ids.includes(r.id) && !m.has(r.id)) m.set(r.id, r.fb)
       return m
     }

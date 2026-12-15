@@ -109,9 +109,7 @@ describe('删除守卫跨插件贯通：forge/task-cards-query 经真实 cordis 
     try {
       await Promise.all([m.fibers.spec, m.fibers.taskLoop])
       const projectKey = seedDraftSpec(m, 'loop-gone')
-      await m.fibers.taskLoop.then((f) =>
-        (f as { dispose(): unknown }).dispose(),
-      )
+      await m.fibers.taskLoop.then((f) => f.dispose())
       await expect(
         m.specs!.deleteSpecByKey({
           projectKey,

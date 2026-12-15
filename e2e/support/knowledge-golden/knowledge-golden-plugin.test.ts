@@ -100,11 +100,8 @@ describe('SC-8 golden ↔ 插件服务面（A2 切换后）结构等价比对', 
       'sessionRecall',
       'browse',
       'recallFeedback',
-    ]) {
-      expect(
-        typeof (service as Record<string, unknown>)[method],
-        `knowledge.${method}`,
-      ).toBe('function')
+    ] as const) {
+      expect(typeof service[method], `knowledge.${method}`).toBe('function')
     }
   })
 
@@ -177,9 +174,12 @@ describe('SC-8 golden ↔ 插件服务面（A2 切换后）结构等价比对', 
       },
       [KNOWLEDGE_CHANNELS.recallFeedback]: {
         projectId,
-        action: 'row',
-        rowId: feedbackTargetRowId(),
-        feedback: 1,
+        recallFeedback: {
+          projectId,
+          action: 'row',
+          rowId: feedbackTargetRowId(),
+          feedback: 1,
+        },
       },
     }
     // legacy fixture（browse/entryDetail/heat——stage④ 形状零变化）+ stage④ overlay
@@ -207,7 +207,7 @@ describe('SC-8 golden ↔ 插件服务面（A2 切换后）结构等价比对', 
       )
       const response =
         channel === KNOWLEDGE_CHANNELS.heat
-          ? [...(raw as Map<number, number>).entries()].sort(
+          ? [...(raw as ReadonlyMap<number, number>).entries()].sort(
               (a, b) => a[0] - b[0],
             )
           : raw

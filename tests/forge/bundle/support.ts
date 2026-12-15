@@ -382,9 +382,14 @@ export function readForgeDiagEvents(dshHome: string): readonly string[] {
   return events
 }
 
+/** 宿主进程消费子面（真 spawn 产物与共享宿主 pid 探针替身共用——pid/exitCode 消费面） */
+export type WebHostProcess = Pick<ChildProcess, 'pid'> & {
+  readonly exitCode: number | null
+}
+
 // ── 官方 dsh web 宿主（AGENTS §1.8——后台拉起 + boot token 落盘 + 浏览器附着） ────────
 export interface WebHost {
-  readonly child: ChildProcess
+  readonly child: WebHostProcess
   readonly page: Page
   readonly baseUrl: string
   /** boot 起 client 注入通道取件 URL（五件 client 行为锚——CT-BIF-G6） */
@@ -909,12 +914,12 @@ async function attachWebHost(
     await browser.close().catch(() => undefined)
   })
   await gotoSlotReady(page, baseUrl, record.token)
-  const child = {
+  const child: WebHostProcess = {
     pid: record.pid,
     get exitCode(): number | null {
       return pidAlive(record.pid) ? null : 1
     },
-  } as unknown as ChildProcess
+  }
   return {
     child,
     page,

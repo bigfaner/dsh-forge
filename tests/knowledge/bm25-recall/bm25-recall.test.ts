@@ -540,20 +540,25 @@ describe('CT-stage4-search-schema 键集闭集与参数收窄（stage4 §3 / J1-
       'text',
     ])
     expect(
-      (tool.parameters.properties as Record<string, unknown>).keywords,
+      (tool.parameters.properties as Record<string, string>).keywords,
     ).toBeUndefined()
     expect(
-      (tool.parameters.properties as Record<string, unknown>).scope,
+      (tool.parameters.properties as Record<string, string>).scope,
     ).toBeUndefined()
     // O2 参数防御收窄：text/limit/retry 透传；keywords 键被忽略（退役不透传）；拒例可判定
-    const calls: unknown[] = []
+    const calls: {
+      text?: string
+      limit?: number
+      retry?: boolean
+      keywords?: string[]
+    }[] = []
     const probe = createSearchTool({
       knowledge: {
         search: (q: {
           text?: string
           limit?: number
           retry?: boolean
-          keywords?: unknown
+          keywords?: string[]
         }) => {
           calls.push(q)
           return []

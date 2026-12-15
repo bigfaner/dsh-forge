@@ -35,8 +35,14 @@ vi.mock('../../plugins/task-loop/host/spawn/in-process-driver.js', () => ({
 }))
 
 // tool-family 装配捕获（取 task-loop services——claim 面消费；index-assembly 同款 mock）
+type ToolFamilyModule =
+  typeof import('../../plugins/task-loop/host/assembly/tool-family.js')
+/** tool-family 装配 deps.services（claim 面消费域） */
+type ToolFamilyServices = Parameters<
+  ToolFamilyModule['assembleTaskLoopToolFamily']
+>[0]['services']
 const familyCapture = vi.hoisted(() => ({
-  services: undefined as unknown,
+  services: undefined as ToolFamilyServices | undefined,
 }))
 vi.mock(
   '../../plugins/task-loop/host/assembly/tool-family.js',

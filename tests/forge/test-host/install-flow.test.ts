@@ -35,6 +35,23 @@ afterAll(() => {
   for (const root of tempRoots) rmSync(root, { recursive: true, force: true })
 })
 
+/** execFile 替身契约面（回调形态——生产闭包 promisify 包装承接；null = 不触 execFile 的用例位） */
+type ExecFileFake = (
+  bin: string,
+  args: readonly string[],
+  opts: { cwd?: string; env?: Record<string, string> },
+  cb: (
+    err: (Error & { code: number; stderr: string }) | null,
+    value?: { stdout: string; stderr: string },
+  ) => void,
+) => void
+
+/** deps 替身 → HostDeps 注入位（替身按消费面构造——观察面成员与真实句柄单向断言桥，
+ *  免 unknown 双跳；真实运行期行为沿 spread 的 realDeps 句柄保留） */
+function asHostDeps<D>(deps: D): typeof realDeps {
+  return deps as typeof realDeps
+}
+
 /** 记账行（execFile 替身逐调用记录） */
 interface ExecCall {
   bin: string
@@ -54,7 +71,10 @@ function fakeExecFile() {
     bin: string,
     args: readonly string[],
     opts: { cwd?: string; env?: Record<string, string> },
-    cb: (err: null, value: { stdout: string; stderr: string }) => void,
+    cb: (
+      err: (Error & { code: number; stderr: string }) | null,
+      value?: { stdout: string; stderr: string },
+    ) => void,
   ): void => {
     calls.push({
       bin,
@@ -76,7 +96,7 @@ function execFileReplaying(
 ): (
   bin: string,
   args: readonly string[],
-  opts: unknown,
+  opts: { cwd?: string; env?: Record<string, string> },
   cb: (
     err: (Error & { code: number; stderr: string }) | null,
     value?: { stdout: string; stderr: string },
@@ -120,14 +140,14 @@ function makeSourceHome(): { sourceHome: string; dshHome: string } {
 }
 
 /** 注入 deps：真实 fs + env 覆盖 + execFile 替身（win32 形态与真机一致） */
-function depsWith(env: Record<string, string>, execFile: unknown) {
-  return {
+function depsWith(env: Record<string, string>, execFile: ExecFileFake | null) {
+  return asHostDeps({
     ...realDeps,
     fs: realDeps.fs,
     env: { ...realDeps.env, ...env },
     platform: 'win32' as NodeJS.Platform,
     execFile,
-  } as typeof realDeps
+  })
 }
 
 const SIX_PKGS = [
@@ -533,7 +553,15 @@ describe('up 状态机（替身装配——零真宿主、零真 pnpm、零真 d
   /** 出包替身：产出 manifest.json + bundle 布局（forge 壳在 bundleDir 根、五件在 members/） */
   function fakeAssemble() {
     const builtInto: string[] = []
-    const assemble = ({ outDir }: { outDir: string }): unknown => {
+    /** 出包替身返回面（assembleRelease deps 契约子面） */
+    interface AssembleResult {
+      treeDir: string
+      bundleDir: string
+      manifestPath: string
+      tarballPath?: string
+      warnings: string[]
+    }
+    const assemble = ({ outDir }: { outDir: string }): AssembleResult => {
       builtInto.push(outDir)
       mkdirSync(join(outDir, 'bundle', 'members'), { recursive: true })
       const manifest = { packages: {} as Record<string, { version: string }> }
@@ -572,7 +600,10 @@ describe('up 状态机（替身装配——零真宿主、零真 pnpm、零真 d
       bin: string,
       args: readonly string[],
       opts: { cwd?: string; env?: { DSH_HOME?: string } },
-      cb: (err: null, value: { stdout: string; stderr: string }) => void,
+      cb: (
+        err: (Error & { code: number; stderr: string }) | null,
+        value?: { stdout: string; stderr: string },
+      ) => void,
     ): void => {
       calls.push([bin, ...args])
       const fileSpec = args.find((a) => a.startsWith('file:'))
@@ -603,18 +634,18 @@ describe('up 状态机（替身装配——零真宿主、零真 pnpm、零真 d
     const spawnCalls: {
       bin: string
       args: string[]
-      opts: { stdio?: unknown; shell?: unknown; windowsHide?: unknown }
+      opts: { stdio?: readonly (string | number)[] }
     }[] = []
     let unrefCount = 0
     const fakeSpawn = ((
       bin: string,
       args: readonly string[],
-      opts: Record<string, unknown>,
-    ): unknown => {
+      opts: { stdio?: readonly (string | number)[] },
+    ) => {
       spawnCalls.push({
         bin,
         args: [...args],
-        opts: opts as { stdio?: unknown },
+        opts,
       })
       return {
         pid: 424242,
@@ -624,7 +655,7 @@ describe('up 状态机（替身装配——零真宿主、零真 pnpm、零真 d
         stdout: null,
         stderr: null,
       }
-    }) as unknown as typeof realDeps.spawn
+    }) as typeof realDeps.spawn
     // fix-7 缺陷 A：进程快照替身——启动器 424242 已亡，其宿主后代 424999 存活且命令行
     // 含 --profile web 与端口；state/payload 记的是后代 pid 而非启动器
     const fakeChildProcesses = (): {
@@ -675,7 +706,7 @@ describe('up 状态机（替身装配——零真宿主、零真 pnpm、零真 d
         )
       }
     }
-    const deps = {
+    const deps = asHostDeps({
       ...realDeps,
       env: {
         ...realDeps.env,
@@ -688,11 +719,11 @@ describe('up 状态机（替身装配——零真宿主、零真 pnpm、零真 d
       spawn: fakeSpawn,
       childProcesses: fakeChildProcesses,
       pidAlive: (pid: number): boolean => pid === 424242 || pid === 424999,
-      net: fakeNet as unknown as typeof realDeps.net,
-      execFile: fakeExec.fn as unknown as typeof realDeps.execFile,
+      net: fakeNet,
+      execFile: fakeExec.fn,
       assembleRelease: fakePack.assemble,
       platform: 'win32' as NodeJS.Platform,
-    } as typeof realDeps
+    })
 
     const res = await upOne(deps, worktreeRoot)
 
@@ -719,7 +750,7 @@ describe('up 状态机（替身装配——零真宿主、零真 pnpm、零真 d
       '启动命令形为 --profile web --no-open --port <自选端口>',
     ).toEqual(['--profile', 'web', '--no-open', '--port', String(FIXED_PORT)])
     // 启动子进程 stdio：stdout/stderr 直写日志文件 fd（非 'pipe'——管道会握住父进程事件循环）
-    const stdio = spawnCalls[0]!.opts.stdio as unknown[]
+    const stdio = spawnCalls[0]!.opts.stdio!
     expect(stdio[0]).toBe('ignore')
     expect(typeof stdio[1]).toBe('number')
     expect(typeof stdio[2]).toBe('number')
@@ -751,10 +782,10 @@ describe('up 状态机（替身装配——零真宿主、零真 pnpm、零真 d
     const fakePack = fakeAssemble()
     const fakeExec = execFileMaterializing()
     const spawnCalls: { bin: string; args: string[] }[] = []
-    const fakeSpawn = ((bin: string, args: readonly string[]): unknown => {
+    const fakeSpawn = ((bin: string, args: readonly string[]) => {
       spawnCalls.push({ bin, args: [...args] })
       return { pid: 424242, unref: () => {}, stdout: null, stderr: null }
-    }) as unknown as typeof realDeps.spawn
+    }) as typeof realDeps.spawn
     const FIXED_PORT = 4323
     const fakeNet = {
       createServer: () => ({
@@ -799,7 +830,7 @@ describe('up 状态机（替身装配——零真宿主、零真 pnpm、零真 d
       'state.json',
     )
     const DEAD_PID = 777777 // 陈旧状态记录的进程——pidAlive 对它恒假
-    const deps = {
+    const deps = asHostDeps({
       ...realDeps,
       env: {
         ...realDeps.env,
@@ -823,11 +854,11 @@ describe('up 状态机（替身装配——零真宿主、零真 pnpm、零真 d
       ],
       // 只有本次启动的启动器与宿主后代存活——陈旧 pid 判死
       pidAlive: (pid: number): boolean => pid === 424242 || pid === 424999,
-      net: fakeNet as unknown as typeof realDeps.net,
-      execFile: fakeExec.fn as unknown as typeof realDeps.execFile,
+      net: fakeNet,
+      execFile: fakeExec.fn,
       assembleRelease: fakePack.assemble,
       platform: 'win32' as NodeJS.Platform,
-    } as typeof realDeps
+    })
     mkdirSync(dirname(stateFile), { recursive: true })
     writeFileSync(
       stateFile,
@@ -865,16 +896,6 @@ describe('up 状态机（替身装配——零真宿主、零真 pnpm、零真 d
     const fakePack = fakeAssemble()
     const fakeExec = execFileMaterializing()
     const killCalls: string[][] = []
-    const fakeSpawn = ((
-      bin: string,
-      args: readonly string[],
-      opts: Record<string, unknown>,
-    ): unknown => {
-      void bin
-      void args
-      void opts
-      return { pid: 424242, unref: () => {}, stdout: null, stderr: null }
-    }) as unknown as typeof realDeps.spawn
     const FIXED_PORT = 4322
     const fakeNet = {
       createServer: () => ({
@@ -911,18 +932,28 @@ describe('up 状态机（替身装配——零真宿主、零真 pnpm、零真 d
       }
     }
     // kill 观察面：killProcessTree 走 spawn('taskkill', ['/PID', pid, '/T', '/F'])——记录每次回收的目标
-    const spawnRecordingKills = ((
+    const fakeSpawnFn = (
       bin: string,
       args: readonly string[],
-      opts: Record<string, unknown>,
-    ): unknown => {
+      opts: { stdio?: readonly (string | number)[] },
+    ) => {
+      void bin
+      void args
+      void opts
+      return { pid: 424242, unref: () => {}, stdout: null, stderr: null }
+    }
+    const spawnRecordingKills = (
+      bin: string,
+      args: readonly string[],
+      opts: { stdio?: readonly (string | number)[] },
+    ) => {
       if (bin === 'taskkill') {
         killCalls.push([...args])
         return { pid: 999999, unref: () => {}, stdout: null, stderr: null }
       }
-      return fakeSpawn(bin, args, opts)
-    }) as unknown as typeof realDeps.spawn
-    const deps = {
+      return fakeSpawnFn(bin, args, opts)
+    }
+    const deps = asHostDeps({
       ...realDeps,
       env: {
         ...realDeps.env,
@@ -939,11 +970,11 @@ describe('up 状态机（替身装配——零真宿主、零真 pnpm、零真 d
         commandLine: string
       }[] => [],
       pidAlive: (): boolean => false,
-      net: fakeNet as unknown as typeof realDeps.net,
-      execFile: fakeExec.fn as unknown as typeof realDeps.execFile,
+      net: fakeNet,
+      execFile: fakeExec.fn,
       assembleRelease: fakePack.assemble,
       platform: 'win32' as NodeJS.Platform,
-    } as typeof realDeps
+    })
 
     const res = await upOne(deps, worktreeRoot)
 
@@ -1005,7 +1036,7 @@ describe('pickFreePort（fix-6——net 注入替身，启动前自选空闲端�
         },
       }),
     }
-    const deps = { ...realDeps, net: fakeNet } as unknown as typeof realDeps
+    const deps = asHostDeps({ ...realDeps, net: fakeNet })
     await expect(pickFreePort(deps)).resolves.toBe(56789)
     expect(closed, '取号后关服务器').toBe(true)
   })
@@ -1021,7 +1052,7 @@ describe('pickFreePort（fix-6——net 注入替身，启动前自选空闲端�
         close: () => {},
       }),
     }
-    const deps = { ...realDeps, net: fakeNet } as unknown as typeof realDeps
+    const deps = asHostDeps({ ...realDeps, net: fakeNet })
     await expect(pickFreePort(deps)).rejects.toThrow(/EADDRINUSE/)
   })
 

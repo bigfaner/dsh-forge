@@ -12,40 +12,39 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   FORGE_SPEC_TRANSITIONED,
   type SpecTransitionedPayload,
+  type WireValue,
 } from '@dsh-forge/lib-api/plugin-events'
-import { cleanupTempRoots, mountPlugins, type Mounted } from './assemble.js'
+import {
+  cleanupTempRoots,
+  execOf,
+  mountPlugins,
+  type Mounted,
+} from './assemble.js'
 
 afterEach(() => {
   cleanupTempRoots()
 })
 
-function execOfRoot(cwd: string): unknown {
-  return { agent: { session: { id: 's1', header: { cwd } } } }
+function execOfRoot(cwd: string) {
+  return execOf(cwd)
 }
 
 async function mountWithEmitRecorder(): Promise<{
   m: Mounted
-  emitCalls: Array<{ event: string; payload: unknown }>
+  emitCalls: Array<{ event: string; payload: WireValue }>
 }> {
-  const emitCalls: Array<{ event: string; payload: unknown }> = []
+  const emitCalls: Array<{ event: string; payload: WireValue }> = []
   const m = await mountPlugins({
     // forge 不装——forge/spec-transitioned 零监听方（监听方 = forge registerSpecTransitionDiag）
     onCtx: (ctx) => {
-      const raw = (ctx as unknown as { emit?: unknown }).emit
+      const raw = ctx.emit
       expect(typeof raw, 'cordis ctx.emit 不在场——记录面无法接线').toBe(
         'function',
       )
-      ;(ctx as unknown as { emit: unknown }).emit = ((
-        event: string,
-        payload: unknown,
-      ) => {
+      ctx.emit = (event: string, payload: WireValue) => {
         emitCalls.push({ event, payload })
-        return (raw as (e: string, p: unknown) => unknown).call(
-          ctx,
-          event,
-          payload,
-        )
-      }) as unknown
+        raw.call(ctx, event, payload)
+      }
     },
   })
   return { m, emitCalls }

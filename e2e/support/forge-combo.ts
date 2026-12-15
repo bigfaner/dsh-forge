@@ -32,6 +32,7 @@
 //                                 pnpm install 物化五件解析闭包的仓外副本）
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
+import type { SQLInputValue } from 'node:sqlite'
 import {
   existsSync,
   lstatSync,
@@ -406,7 +407,7 @@ export function staleRuntimeShadowCopies(
     if (!existsSync(pkgFile)) continue
     const manifest = JSON.parse(readFileSync(pkgFile, 'utf8')) as {
       version?: string
-      dsh?: unknown
+      dsh?: string
     }
     if (manifest.dsh !== undefined) continue
     const sourceVersion =
@@ -601,10 +602,11 @@ export function sqliteTables(file: string): readonly string[] {
   const db = openSqliteReadonly(file)
   try {
     const rows = db
-      .prepare(
-        `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`,
-      )
-      .all() as unknown as readonly { name: string }[]
+      .prepare<
+        SQLInputValue | undefined,
+        { name: string }
+      >(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`)
+      .all()
     return rows.map((r) => r.name)
   } finally {
     db.close()
@@ -1055,9 +1057,9 @@ export function desktopDiagEvents(
       if (line.trim() === '') continue
       try {
         const o = JSON.parse(line) as {
-          event?: unknown
-          message?: unknown
-          level?: unknown
+          event?: string
+          message?: string
+          level?: string
         }
         if (typeof o.event === 'string') {
           out.push({
@@ -1153,7 +1155,13 @@ export function desktopLatestBootTokenUrl(userData: string): string {
 export async function desktopTypertInvoke<T>(
   userData: string,
   endpoint: string,
-  args: Record<string, unknown>,
+  args: {
+    readonly input?: {
+      readonly workspaceDir: string
+      readonly name: string
+      readonly forgeDir: string
+    }
+  },
 ): Promise<T> {
   const tokenUrl = desktopLatestBootTokenUrl(userData)
   const exchange = await fetch(tokenUrl, { redirect: 'manual' })

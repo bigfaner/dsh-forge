@@ -70,11 +70,11 @@ async function expectCrossInstallLoudFail(
   label: string,
 ): Promise<void> {
   let boot: WebHost | undefined
-  let bootErr: unknown
+  let bootErr: Error | undefined
   try {
     boot = await launchWebHost(env, port)
   } catch (e) {
-    bootErr = e
+    bootErr = e instanceof Error ? e : new Error(String(e))
   }
   try {
     const diag = readForgeDiagEvents(env.dshHome)

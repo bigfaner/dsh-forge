@@ -53,11 +53,20 @@ describe('pin ㉓-2 环境拼装', () => {
 })
 
 describe('pin ㉓-3 启动函数包装（替身对象）', () => {
+  /** child_process 桩捕获实参域（断言消费：数值位索引 + toEqual 对象/回调同体；options
+   *  桩按消费面收敛为 windowsHide/encoding 子面） */
+  type CpCallArg =
+    | string
+    | readonly string[]
+    | (() => void)
+    | Record<string, string>
+    | { readonly windowsHide?: boolean; readonly encoding?: string }
+
   function fakeCp() {
-    const calls: { name: string; args: unknown[] }[] = []
+    const calls: { name: string; args: readonly CpCallArg[] }[] = []
     const make =
       (name: string) =>
-      (...args: unknown[]) => {
+      (...args: CpCallArg[]) => {
         calls.push({ name, args })
         return { name }
       }

@@ -11,6 +11,7 @@
 // rebuild 再生白名单同为本套断言锚。编排语义面（报告四计数、批量部分失败编排）
 // = 真机限定面，末尾 skip 留痕归 test-run。
 import { createHash } from 'node:crypto'
+import type { SQLInputValue } from 'node:sqlite'
 import {
   existsSync,
   mkdirSync,
@@ -105,7 +106,7 @@ const mergeEvents = (events: readonly DiagEventPayload[]): DiagEventPayload[] =>
 const nRows = (w: World, table: string, where = ''): number =>
   w.db
     .prepare<
-      unknown[],
+      SQLInputValue | undefined,
       { n: number }
     >(`SELECT COUNT(*) AS n FROM ${table} ${where}`)
     .get()?.n ?? 0
@@ -408,7 +409,7 @@ describe('CT-DI-04 归并与 confirm 交错 CAS（DI-E2，裁决 #9）', () => {
     expect(r).toMatchObject({ outcome: 'cas-failed', reason: 'merged' }) // CT-DI-04 O2：后到者失败回执
     const both = w.db
       .prepare<
-        unknown[],
+        SQLInputValue | undefined,
         { n: number }
       >(`SELECT COUNT(*) AS n FROM knowledge_entries WHERE status = 'confirmed' AND merged_into IS NOT NULL AND merged_into != ''`)
       .get()?.n
@@ -703,7 +704,7 @@ describe('CT-DI-08 rebuild：redirect 再生与业务账白名单（DI-E4）', (
     // 重建前快照（语义级：entries/versions/rank + 业务账行数 n1/n2）
     const beforeEntries = w.db
       .prepare<
-        unknown[],
+        SQLInputValue | undefined,
         {
           id: string
           status: string
@@ -726,7 +727,7 @@ describe('CT-DI-08 rebuild：redirect 再生与业务账白名单（DI-E4）', (
     // CT-DI-08 O1：redirect 再生 + 缓存 diff 为空（语义级）+ 业务账行数不变
     const afterEntries = w.db
       .prepare<
-        unknown[],
+        SQLInputValue | undefined,
         {
           id: string
           status: string

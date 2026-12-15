@@ -107,10 +107,7 @@ test.beforeAll(async () => {
  *  serial 模式下首测失败即全组不出——装配失败态如实上抛。 */
 let stageReady = false
 /** 步骤计时包装（装配序列耗时取证——setup-log.txt 逐秒可考） */
-async function timedStep(
-  name: string,
-  fn: () => Promise<unknown>,
-): Promise<void> {
+async function timedStep<T>(name: string, fn: () => Promise<T>): Promise<void> {
   const started = Date.now()
   try {
     await fn()

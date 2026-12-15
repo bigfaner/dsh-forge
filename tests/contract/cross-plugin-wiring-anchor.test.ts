@@ -389,7 +389,9 @@ type Contract = {
   /** M4 对账字段：仓根相对用例文件路径，或 null（显式不立用例——note 写明对端位置）。扫描夹具契约可不带——真实基线由 schema 校验强制必填 */
   test?: string | null
   /** M4 抽检结论（任务 6 回填）——结论对象 { date, side, action, result } 或 "由正例覆盖" */
-  spotCheck?: object | string
+  spotCheck?:
+    | string
+    | { date: string; side: string; action: string; result: string }
 }
 
 type Baseline = {
@@ -2588,7 +2590,7 @@ describe('test 字段判定自测（临时夹具——反例注入证明可红�
 
   it('缺 test 字段（undefined）→ 红并点名契约 id', () => {
     const c = fixtureOf(null, '夹具')
-    const bad = { ...c, test: undefined } as unknown as Contract
+    const bad = { ...c, test: undefined } as Contract
     const red = checkTestFieldRefs([bad], () => true)
     expect(red).toHaveLength(1)
     expect(red[0]).toContain('fixture/test-field')

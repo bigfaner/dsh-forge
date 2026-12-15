@@ -68,7 +68,10 @@ describe('验收1 结构门——plugins/knowledge 三目录制齐备', () => {
       readFileSync(rel('plugins', 'knowledge', 'package.json'), 'utf8'),
     ) as {
       name: string
-      exports: Record<string, unknown>
+      exports: Record<
+        string,
+        { types?: string; import?: string; default?: string }
+      >
       scripts: Record<string, string>
       peerDependencies?: Record<string, string>
       devDependencies?: Record<string, string>

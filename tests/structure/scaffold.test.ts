@@ -10,7 +10,21 @@ import { describe, expect, it } from 'vitest'
 
 const ROOT = resolve(fileURLToPath(import.meta.url), '../../../')
 const read = (p: string) => readFileSync(join(ROOT, p), 'utf8')
-const readJson = (p: string) => JSON.parse(read(p)) as Record<string, unknown>
+const readJson = (p: string) =>
+  JSON.parse(read(p)) as {
+    name?: string
+    extends?: string
+    compilerOptions?: {
+      extends?: string
+      composite?: boolean
+      references?: { path: string }[]
+      strict?: boolean
+      noUncheckedIndexedAccess?: boolean
+      verbatimModuleSyntax?: boolean
+    }
+    references?: { path: string }[]
+    scripts?: Record<string, string>
+  }
 /** 全量 lint 链单进程编排（lints/lint-all.mjs）——步骤在场以步骤名为锚 */
 const lintChainHas = (step: string): boolean =>
   read('lints/lint-all.mjs').includes(`name: '${step}`)
@@ -33,9 +47,9 @@ describe('AC1 workspace 工件与 references 拓扑', () => {
   })
 
   it('根 solution tsconfig references 工件拓扑（tsc -b 全拓扑入口；apps/*、packages/* 退役出拓扑——host-and-packages-retirement 1.3；md-mermaid/input-history/expert-squad/quote-reference/mobile-bridge 先后入 packages/plugins/ 子居所，super-composer 迁根级 plugins/ 三目录制；1.17 批二 git-worktree 旧包退役；M1 阶段B plugin-forge[-spec] 旧包退役出拓扑）', () => {
-    const refs = (
-      (readJson('tsconfig.json').references ?? []) as { path: string }[]
-    ).map((r) => rel(r.path))
+    const refs = (readJson('tsconfig.json').references ?? []).map((r) =>
+      rel(r.path),
+    )
     expect([...refs].sort()).toEqual(
       [
         // lib 公共包群（plugin-project 1.2 建位 + 1.6 path 归并到位）
@@ -79,11 +93,7 @@ describe('AC1 workspace 工件与 references 拓扑', () => {
     ],
     // apps/*、packages/* 退役（host-and-packages-retirement 1.3）——core/host/web 工件拓扑断言随迁出表
   ] as const)('%s references 拓扑 = %j（composite 联通）', (dir, expected) => {
-    const ts = readJson(join(dir, 'tsconfig.json')) as {
-      compilerOptions?: { composite?: boolean }
-      extends?: string
-      references?: { path: string }[]
-    }
+    const ts = readJson(join(dir, 'tsconfig.json'))
     expect(ts.compilerOptions?.composite).toBe(true)
     expect(ts.extends).toBe('../../tsconfig.base.json')
     const refs = (ts.references ?? []).map((r) => rel(join(dir, r.path)))
@@ -91,10 +101,7 @@ describe('AC1 workspace 工件与 references 拓扑', () => {
   })
 
   it('tsconfig.base.json 严格模式（strict 家族）', () => {
-    const base = readJson('tsconfig.base.json').compilerOptions as Record<
-      string,
-      unknown
-    >
+    const base = readJson('tsconfig.base.json').compilerOptions ?? {}
     expect(base.strict).toBe(true)
     expect(base.noUncheckedIndexedAccess).toBe(true)
     expect(base.verbatimModuleSyntax).toBe(true)
@@ -183,7 +190,7 @@ describe('AC2–AC4 G0 规则面（oxlint 三铁律 + SC2 watch 禁令）', () =
 
 describe('AC5 G0–G2 门脚本与测试基座', () => {
   it('pnpm lint / test = G0 / G1+单测 门入口（test:e2e 脚本随壳池退役归 1.6——1.7 出表）', () => {
-    const scripts = readJson('package.json').scripts as Record<string, string>
+    const scripts = readJson('package.json').scripts ?? {}
     expect(scripts.test).toBe('vitest run')
     // 全量 lint 链 = lints/lint-all.mjs 单进程编排（根 lint 脚本只调它——不再逐段起 pnpm）
     expect(scripts.lint).toBe('node lints/lint-all.mjs')

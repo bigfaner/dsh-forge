@@ -17,6 +17,7 @@ import {
   rmSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
+import type { SQLInputValue } from 'node:sqlite'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { craftFile, parseFm, withFmField } from '../journey-fm.js'
@@ -114,7 +115,7 @@ const purgeEvents = (events: readonly DiagEventPayload[]): DiagEventPayload[] =>
 const nRows = (w: World, table: string, where = ''): number =>
   w.db
     .prepare<
-      unknown[],
+      SQLInputValue | undefined,
       { n: number }
     >(`SELECT COUNT(*) AS n FROM ${table} ${where}`)
     .get()?.n ?? 0
@@ -801,7 +802,7 @@ describe('CT-WG-15 confirm：升格与 CAS（WG-G6，裁决 #9）', () => {
     // INV-A 终态：无 confirmed+redirect 并存
     const both = w.db
       .prepare<
-        unknown[],
+        SQLInputValue | undefined,
         { n: number }
       >(`SELECT COUNT(*) AS n FROM knowledge_entries WHERE status = 'confirmed' AND merged_into IS NOT NULL AND merged_into != ''`)
       .get()?.n

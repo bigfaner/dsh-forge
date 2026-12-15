@@ -62,7 +62,7 @@ export interface BaselineReport {
     question: string
     expected: readonly string[]
     top5: readonly string[]
-    query: unknown
+    query: BankQuestion['query']
     attribution: MissAttribution
   }[]
   readonly pollution: readonly string[]

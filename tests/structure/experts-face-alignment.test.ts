@@ -16,10 +16,13 @@ import type {
 } from '../../plugins/expert-squad/host/registry.js'
 import { describe, expect, it } from 'vitest'
 
-/** ① 实现面可赋给消费面（漂移即编译错）——表达式位 satisfies（type-alias RHS 位 oxc 不解析） */
-const expertsServiceSatisfiesFace =
-  null as unknown as ExpertsService satisfies ExpertsServiceFace
-export type ExpertsServiceSatisfiesFace = typeof expertsServiceSatisfiesFace
+/** ① 实现面可赋给消费面（漂移即编译错——条件类型守卫承载 satisfies 语义） */
+type ExpertsServiceExtendsFace = ExpertsService extends ExpertsServiceFace
+  ? true
+  : never
+export type ExpertsServiceSatisfiesFace = ExpertsServiceExtendsFace
+const expertsServiceSatisfiesFace: ExpertsServiceExtendsFace = true
+void expertsServiceSatisfiesFace
 
 /** face get 返回投影形状（消费面窄化面——由 lib/api ExpertProfile 契约派生：
  *  expert-profile-contract-to-lib——档案形状单源，键面 = ExpertProfile 全量读取面子集） */

@@ -14,7 +14,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   FORGE_PROJECT_PORTS_QUERY,
   queryForgeProjectPorts,
-  type PluginEventEmit,
 } from '@dsh-forge/lib-api/plugin-events'
 import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import { projectKeyOf } from '../../lib/path/src/project-key.js'
@@ -28,9 +27,12 @@ import {
 } from './assemble.js'
 
 // worker spawn 替身 + tool-family 装配捕获（进程外装配面 / 生产装配捕获——timing 文件同配方）
+/** tool-family 装配捕获（services 供 seed 面 db.prepare 消费） */
+type CapturedServices = {
+  db: { db: { prepare: (s: string) => { run: (...v: string[]) => void } } }
+}
 const familyCapture = vi.hoisted(() => ({
-  family: undefined as unknown,
-  services: undefined as unknown,
+  services: undefined as CapturedServices | undefined,
 }))
 vi.mock('../../plugins/task-loop/host/spawn/in-process-driver.js', () => ({
   createInProcessDriverSpawn: () => async () => ({
@@ -54,9 +56,8 @@ vi.mock(
       assembleTaskLoopToolFamily: (
         deps: Parameters<typeof mod.assembleTaskLoopToolFamily>[0],
       ) => {
-        familyCapture.services = deps.services
-        familyCapture.family = mod.assembleTaskLoopToolFamily(deps)
-        return familyCapture.family
+        familyCapture.services = deps.services as CapturedServices
+        return mod.assembleTaskLoopToolFamily(deps)
       },
     }
   },
@@ -67,21 +68,12 @@ afterEach(() => {
 })
 
 type PortsMounted = Mounted & {
-  services: {
-    db: { db: { prepare: (s: string) => { run: (...v: unknown[]) => void } } }
-  }
-}
-
-type SerialFace = {
-  /** cordis serial 发射面（官方 Context 混入——跨插件查询事件发射缝；宽面同形） */
-  serial: PluginEventEmit
+  services: CapturedServices
 }
 
 describe('forge/project-ports-query 提供方缺席降级（project 不装——真实 serial 通道零监听方）', () => {
   it('通道级：真实 ctx.serial 发射查询零监听方 → 返回 undefined，不抛错', async () => {
-    const m = (await mountPlugins({ withSpec: false })) as PortsMounted & {
-      ctx: SerialFace
-    }
+    const m = (await mountPlugins({ withSpec: false })) as PortsMounted
     try {
       expect(m.fibers.spec).toBeUndefined()
       const snapshot = await queryForgeProjectPorts(m.ctx.serial.bind(m.ctx))
@@ -92,9 +84,7 @@ describe('forge/project-ports-query 提供方缺席降级（project 不装——
   })
 
   it('消费面（bugs 面行）：查询无应答 → 独立模式兜底退 core + lib querySerial 留痕单点恰一条中性 warn（事件名 = 查询事件名，非静默成功）', async () => {
-    const m = (await mountPlugins({ withSpec: false })) as PortsMounted & {
-      ctx: SerialFace
-    }
+    const m = (await mountPlugins({ withSpec: false })) as PortsMounted
     try {
       const core = { findRecurrenceCandidates: async () => [], tag: 'core' }
       const diags: DiagEventPayload[] = []
@@ -116,11 +106,7 @@ describe('forge/project-ports-query 提供方缺席降级（project 不装——
   })
 
   it('守卫可红载体：真实通道监听方在场但抛错（serial 语义抛给发射方）→ 消费面捕获降级不抛、同退 core 兜底 + lib 留痕恰一条中性 warn', async () => {
-    const m = (await mountPlugins({ withSpec: false })) as PortsMounted & {
-      ctx: SerialFace & {
-        on: (event: string, listener: (...a: unknown[]) => unknown) => unknown
-      }
-    }
+    const m = (await mountPlugins({ withSpec: false })) as PortsMounted
     try {
       m.ctx.on(FORGE_PROJECT_PORTS_QUERY, () => {
         throw new Error('ports responder down')
@@ -175,4 +161,4 @@ describe('forge/project-ports-query 提供方缺席降级（project 不装——
 })
 
 // 域装配类型仅作 seed 面对账（与 spec 插件无涉——本文件 project 不装、spec 也不装）
-void (0 as unknown as SpecAssembly | undefined)
+void (undefined as SpecAssembly | undefined)

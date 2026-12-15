@@ -172,7 +172,18 @@ describe('computeContentHash（六包聚合）', () => {
  * 并把各包镜像拷进出包目录（供「对出包目录逐包重算」比对）；记账出包目录清单。 */
 function fakeAssemble(root: string) {
   const builtInto: string[] = []
-  const assemble = ({ outDir }: { outDir: string }): unknown => {
+  /** 出包替身返回面（assembleRelease deps 契约子面） */
+  const assemble = ({
+    outDir,
+  }: {
+    outDir: string
+  }): {
+    treeDir: string
+    bundleDir: string
+    manifestPath: string
+    tarballPath?: string
+    warnings: string[]
+  } => {
     builtInto.push(outDir)
     mkdirSync(outDir, { recursive: true })
     writeFileSync(join(outDir, 'manifest.json'), '{}\n')

@@ -215,13 +215,27 @@ describe('upOne 联接中止（spec 一.17——中止并报告，不执行任�
     const fakeExecFile = (
       bin: string,
       args: readonly string[],
-      _opts: unknown,
-      cb: (err: null, value: { stdout: string; stderr: string }) => void,
+      _opts: { cwd?: string; env?: Record<string, string> },
+      cb: (
+        err: (Error & { code: number; stderr: string }) | null,
+        value?: { stdout: string; stderr: string },
+      ) => void,
     ): void => {
       calls.push([bin, ...args])
       cb(null, { stdout: '', stderr: '' })
     }
-    const fakeAssemble = ({ outDir }: { outDir: string }): unknown => {
+    /** 出包替身返回面（assembleRelease deps 契约子面） */
+    const fakeAssemble = ({
+      outDir,
+    }: {
+      outDir: string
+    }): {
+      treeDir: string
+      bundleDir: string
+      manifestPath: string
+      tarballPath?: string
+      warnings: string[]
+    } => {
       mkdirSync(outDir, { recursive: true })
       writeFileSync(join(outDir, 'manifest.json'), '{"packages":{}}\n')
       return {
@@ -232,17 +246,21 @@ describe('upOne 联接中止（spec 一.17——中止并报告，不执行任�
         warnings: [],
       }
     }
-    const deps = {
+    /** deps 替身 → HostDeps 注入位（替身按消费面构造——观察面成员与真实句柄单向断言桥） */
+    function asHostDeps<D>(deps: D): typeof realDeps {
+      return deps as typeof realDeps
+    }
+    const deps = asHostDeps({
       ...realDeps,
       env: {
         ...realDeps.env,
         TEST_HOST_DSH_BIN: 'dsh-fake',
         TEST_HOST_PNPM_BIN: 'pnpm-fake',
       },
-      execFile: fakeExecFile as unknown as typeof realDeps.execFile,
+      execFile: fakeExecFile,
       assembleRelease: fakeAssemble,
       platform: 'win32' as NodeJS.Platform,
-    } as typeof realDeps
+    })
 
     const res = await upOne(deps, worktreeRoot)
 

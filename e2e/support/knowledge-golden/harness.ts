@@ -69,10 +69,25 @@ export const GOLDEN_CORPUS: readonly GoldenCorpusEntry[] = [
 /** 召回场景会话 id（sessionRecall/heat 典型载荷的确定性分组键） */
 export const GOLDEN_SESSION_ID = 'golden-sess-1'
 
-/** 通道典型请求载荷（entryId 经 title 确定性解析） */
-export type GoldenChannelRequest = Record<string, unknown> & {
-  projectId: string
+/** 通道典型请求载荷（entryId 经 title 确定性解析；recallFeedback 载荷判别联合直传） */
+export interface GoldenChannelRequest {
+  readonly projectId: string
+  readonly domainPrefix?: string
+  readonly scopeFilter?: 'all' | 'project' | 'global'
+  readonly entryId?: number
+  readonly sessionId?: string
+  readonly recallFeedback?: RecallFeedbackRequest
 }
+
+/** 通道响应载荷 = 通道 handler 的域返回体（invokeGoldenChannel 全通道分返回型联合） */
+export type GoldenChannelResponse =
+  | Awaited<ReturnType<BrowseKnowledgeService['browse']>>
+  | Awaited<ReturnType<BrowseKnowledgeService['listEntries']>>
+  | Awaited<ReturnType<BrowseKnowledgeService['getEntryDetail']>>
+  | Awaited<ReturnType<BrowseKnowledgeService['heatByEntry']>>
+  | Awaited<ReturnType<BrowseKnowledgeService['sessionRecall']>>
+  | Awaited<ReturnType<BrowseKnowledgeService['confirmBatch']>>
+  | Awaited<ReturnType<BrowseKnowledgeService['recallFeedback']>>
 
 /** 通道分发（镜像 knowledge-rpc.ts 注册行 1:1——通道名 → 服务法调用同形；stage④ 1.7
  *  recallFeedback 第七通道镜像 = service.recallFeedback 透传，写面 dispatch 形状校验归
@@ -81,38 +96,38 @@ export async function invokeGoldenChannel(
   channel: KnowledgeChannel,
   service: BrowseKnowledgeService,
   request: GoldenChannelRequest,
-): Promise<unknown> {
+): Promise<GoldenChannelResponse> {
   switch (channel) {
     case KNOWLEDGE_CHANNELS.browse:
-      return service.browse({ projectId: request.projectId as string })
+      return service.browse({ projectId: request.projectId })
     case KNOWLEDGE_CHANNELS.listEntries:
       return service.listEntries({
-        projectId: request.projectId as string,
+        projectId: request.projectId,
         ...(request.domainPrefix !== undefined
-          ? { domainPrefix: request.domainPrefix as string }
+          ? { domainPrefix: request.domainPrefix }
           : {}),
         ...(request.scopeFilter !== undefined
-          ? { scopeFilter: request.scopeFilter as 'all' | 'project' | 'global' }
+          ? { scopeFilter: request.scopeFilter }
           : {}),
       })
     case KNOWLEDGE_CHANNELS.entryDetail:
       return service.getEntryDetail({
-        projectId: request.projectId as string,
-        entryId: request.entryId as number,
+        projectId: request.projectId,
+        entryId: request.entryId ?? 0,
       })
     case KNOWLEDGE_CHANNELS.heat:
-      return service.heatByEntry(request.projectId as string)
+      return service.heatByEntry(request.projectId)
     case KNOWLEDGE_CHANNELS.sessionRecall:
       return service.sessionRecall({
-        projectId: request.projectId as string,
-        sessionId: request.sessionId as string,
+        projectId: request.projectId,
+        sessionId: request.sessionId ?? '',
       })
     case KNOWLEDGE_CHANNELS.entryAction:
       return service.confirmBatch({
-        projectId: request.projectId as string,
+        projectId: request.projectId,
         entryIds: [],
       })
     case KNOWLEDGE_CHANNELS.recallFeedback:
-      return service.recallFeedback(request as RecallFeedbackRequest)
+      return service.recallFeedback(request.recallFeedback!)
   }
 }

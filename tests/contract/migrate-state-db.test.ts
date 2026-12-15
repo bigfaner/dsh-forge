@@ -29,7 +29,29 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import type { SQLInputValue } from 'node:sqlite'
 import Database from '@dsh-forge/lib-db'
+
+/** project_bugs 行（SELECT * 供数——断言消费列全集） */
+interface BugRow {
+  id: string
+  project_key: string
+  recurrence_of: string | null
+  bug_status: string
+  commit_hash: string | null
+  unresolved_reason: string | null
+  source_task_id: string | null
+  container_slug: string | null
+  summary: string
+}
+
+/** forge-dirs 迁移标记条目（migrate-forge-dirs.json items 值——断言消费键全集） */
+interface ForgeDirsMarkerItem {
+  status: string
+  projectKey?: string
+  conflicts?: number
+  done_at?: string
+}
 import { afterEach, describe, expect, it } from 'vitest'
 import { deriveDirName, projectKeyOf } from '../../lib/path/src/index.js'
 
@@ -257,10 +279,13 @@ describe('migrate-state-db.mjs（plugin-project 1.18）', () => {
 
     // ③ bugs 搬行：行数一致（alpha 5 行 + gamma 1 行全部迁入）+ 判例链抽样
     const bugs = db
-      .prepare(`SELECT * FROM project_bugs ORDER BY id`)
-      .all() as Array<Record<string, unknown>>
+      .prepare<
+        SQLInputValue | undefined,
+        BugRow
+      >(`SELECT * FROM project_bugs ORDER BY id`)
+      .all()
     expect(bugs).toHaveLength(6)
-    const byId = new Map(bugs.map((b) => [b.id as string, b]))
+    const byId = new Map(bugs.map((b) => [b.id, b]))
     for (const b of bugs) {
       expect(b.project_key).toBe(b.id === 'g-1' ? DIR_GAMMA : DIR_ALPHA) // project_key 回填（映射自 state.db ws_path）
     }
@@ -541,8 +566,12 @@ describe('migrate-state-db.mjs（plugin-project 1.18）', () => {
     expect(out).not.toContain('Missing named parameter')
     const conn = openProjectDb(home)
     const row = conn
-      .prepare(`SELECT * FROM project_bugs WHERE id = 'lg-1'`)
-      .get() as Record<string, unknown>
+      .prepare<
+        SQLInputValue | undefined,
+        BugRow
+      >(`SELECT * FROM project_bugs WHERE id = 'lg-1'`)
+      .get()
+    if (row === undefined) throw new Error('lg-1 行缺席')
     expect(row.summary).toBe('legacy bug')
     expect(row.recurrence_of).toBeNull()
     expect(row.container_slug).toBeNull()
@@ -655,7 +684,7 @@ function runForgeDirsScript(
 }
 
 function readMarker(home: string): {
-  items: Record<string, Record<string, unknown>>
+  items: Record<string, ForgeDirsMarkerItem>
 } {
   return JSON.parse(
     readFileSync(join(home, 'forge', 'migrate-forge-dirs.json'), 'utf8'),

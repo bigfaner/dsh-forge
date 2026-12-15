@@ -6,7 +6,10 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { assertSameStructure } from '../../../e2e/support/knowledge-golden/compare.js'
+import {
+  assertSameStructure,
+  type JsonValue,
+} from '../../../e2e/support/knowledge-golden/compare.js'
 import type {
   KnowledgeCard,
   RecallFeedbackOutcome,
@@ -23,7 +26,7 @@ describe('stage4 golden 对照：契约与响应形状零漂移（assertSameStru
   it('sessionRecall.json ↔ RecallGroup[] 契约镜像（六组：search×3/read/read-abstract/browse——键集/类型/命中长度逐组对齐 1.9 回填夹具）', () => {
     const fixture = JSON.parse(
       readFileSync(join(STAGE4_FIXTURES, 'sessionRecall.json'), 'utf8'),
-    ) as { response: unknown }
+    ) as { response: JsonValue }
     const mirror: RecallGroup[] = [
       {
         callId: 'g1',
@@ -170,7 +173,7 @@ describe('stage4 golden 对照：契约与响应形状零漂移（assertSameStru
   it('listEntries.json ↔ KnowledgeCard[] 契约镜像（卡级 scope 在场；请求面 domainPrefix 过滤形态——1.9 回填夹具）', () => {
     const fixture = JSON.parse(
       readFileSync(join(STAGE4_FIXTURES, 'listEntries.json'), 'utf8'),
-    ) as { request: { domainPrefix?: string }; response: unknown }
+    ) as { request: { domainPrefix?: string }; response: JsonValue }
     expect(typeof fixture.request.domainPrefix).toBe('string')
     const mirror: KnowledgeCard[] = [
       {
@@ -204,7 +207,7 @@ describe('stage4 golden 对照：契约与响应形状零漂移（assertSameStru
   it('recallFeedback.json ↔ RecallFeedbackOutcome 契约镜像（行级 👍 成功回执——第七通道）', () => {
     const fixture = JSON.parse(
       readFileSync(join(STAGE4_FIXTURES, 'recallFeedback.json'), 'utf8'),
-    ) as { response: unknown }
+    ) as { response: JsonValue }
     const mirror: RecallFeedbackOutcome = {
       results: [{ rowId: 41, outcome: 'success' }],
     }

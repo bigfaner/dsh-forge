@@ -33,7 +33,9 @@ const pb = (await import(CLI)) as {
       buildTimeExternals?: { specifiers: string[]; prefixes: string[] } | null
     },
   ): string[]
-  auditTarballManifest(manifest: Record<string, unknown>): string[]
+  auditTarballManifest(manifest: {
+    dependencies?: Record<string, string>
+  }): string[]
   auditTarballTree(rootDir: string): string[]
   BUILD_TIME_EXTERNALS: { specifiers: string[]; prefixes: string[] }
   inlinedPlatformModules(source: string): string[]
@@ -50,11 +52,24 @@ afterEach(() => {
 
 const FIXTURE_ID = '@dsh-forge/fixture'
 
+/** fixture package.json 叠加片段（dependencies 族 + exports/scripts/files 子集） */
+interface PluginPkgFragment {
+  dependencies?: Record<string, string>
+  devDependencies?: Record<string, string>
+  peerDependencies?: Record<string, string>
+  scripts?: Record<string, string>
+  files?: string[]
+  exports?: Record<
+    string,
+    { types?: string; import?: string; default?: string }
+  >
+}
+
 /** tmp 插件目录：package.json + scripts/bundle.config.mjs（configSource 省略 = 不写配置）。 */
 function tmpPlugin(
   name: string,
   configSource?: string,
-  pkgExtra: Record<string, unknown> = {},
+  pkgExtra: PluginPkgFragment = {},
 ): string {
   const dir = mkdtempSync(join(tmpdir(), `dshf-bundle-contract-${name}-`))
   scratch.push(dir)
@@ -182,7 +197,7 @@ describe('plugin-bundle CLI 配置/参数受控失败（bug c146dec8）', () => 
 function tmpDist(
   name: string,
   files: Record<string, string>,
-  pkg: Record<string, unknown> = {},
+  pkg: PluginPkgFragment = {},
 ): string {
   const dir = tmpPlugin(name, undefined, pkg)
   for (const [rel, content] of Object.entries(files)) {

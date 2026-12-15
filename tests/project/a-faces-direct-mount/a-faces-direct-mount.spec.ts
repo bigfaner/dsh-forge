@@ -165,7 +165,7 @@ test('@project-e2e @a-faces CT-J2-G2 dock bug tab 直挂：台账 tab + 概览 B
   // Preconditions 现查（契约「已登记 bug ≥1」——fix-9 补核对欠账）：dshForge 桥软通道
   // forge:bugs/list 读台账真值（host 权威投影）；桥缺席或零登记 = 留痕 skip
   // （Preconditions 不满足不可伪造，非退役候选——不满足即跳过，不降级断言）。
-  const bugs = await tryForgeInvoke<readonly unknown[]>(
+  const bugs = await tryForgeInvoke<readonly { id: string }[]>(
     page,
     'forge:bugs/list',
     {},
@@ -175,8 +175,8 @@ test('@project-e2e @a-faces CT-J2-G2 dock bug tab 直挂：台账 tab + 概览 B
     'CT-J2-G2 前置：dshForge 桥缺席——bug 台账真值不可现查，留痕 skip',
   )
   test.skip(
-    (bugs as readonly unknown[]).length === 0,
-    `CT-J2-G2 前置：bug 台账空（已登记 bug ${(bugs as readonly unknown[]).length} < 1）——Preconditions 不满足，留痕 skip`,
+    bugs!.length === 0,
+    `CT-J2-G2 前置：bug 台账空（已登记 bug ${String(bugs!.length)} < 1）——Preconditions 不满足，留痕 skip`,
   )
   // Input：打开右侧 dock 栏（收拢态先经「打开右侧边栏」钮展开——1.20/004 既定舞台词汇）
   if ((await page.locator('[data-rightbar-col]').count()) === 0) {

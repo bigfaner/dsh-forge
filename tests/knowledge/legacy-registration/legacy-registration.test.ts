@@ -15,6 +15,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs'
+import type { SQLInputValue } from 'node:sqlite'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -182,7 +183,7 @@ function seedCorpus(knowledgeDir: string): void {
 const nRows = (w: World, table: string, where = ''): number =>
   w.db
     .prepare<
-      unknown[],
+      SQLInputValue | undefined,
       { n: number }
     >(`SELECT COUNT(*) AS n FROM ${table} ${where}`)
     .get()?.n ?? 0
@@ -205,7 +206,7 @@ describe('CT-LR-01 register：登记与幂等（LR-G1/E5）', () => {
     expect(r.skipped).toBe(1)
     const reg = w.db
       .prepare<
-        unknown[],
+        SQLInputValue | undefined,
         { ws_path: string; knowledge_dir: string }
       >(`SELECT ws_path, knowledge_dir FROM knowledge_registry`)
       .all()
@@ -218,7 +219,7 @@ describe('CT-LR-01 register：登记与幂等（LR-G1/E5）', () => {
     expect(
       w.db
         .prepare<
-          unknown[],
+          SQLInputValue | undefined,
           { n: number }
         >(`SELECT COUNT(*) AS n FROM knowledge_registry`)
         .get()?.n,
@@ -271,9 +272,26 @@ describe('CT-LR-05 register 复跑幂等（LR-G5）', () => {
   it('O1 复跑零变更：entries/versions/fts 行数与内容不变（INV-A）', async () => {
     const w = makeWorld('g5')
     await w.service.registerKnowledge({ wsPath: w.ws })
-    const snap = (): { entries: unknown[]; versions: number; fts: number } => ({
+    const snap = (): {
+      entries: readonly {
+        id: string
+        title: string
+        status: string
+        effective_rank: number | null
+      }[]
+      versions: number
+      fts: number
+    } => ({
       entries: w.db
-        .prepare(
+        .prepare<
+          SQLInputValue | undefined,
+          {
+            id: string
+            title: string
+            status: string
+            effective_rank: number | null
+          }
+        >(
           `SELECT id, title, status, effective_rank FROM knowledge_entries ORDER BY id`,
         )
         .all(),

@@ -13,7 +13,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { DIAG_EVENT, type DiagEventPayload } from '@dsh-forge/lib-api/diag'
-import { FORGE_DIR_KEYS_DECLARED } from '@dsh-forge/lib-api/plugin-events'
+import {
+  FORGE_DIR_KEYS_DECLARED,
+  type WireValue,
+} from '@dsh-forge/lib-api/plugin-events'
 import {
   KNOWLEDGE_DOMAINS_SECTION_ORDER,
   KNOWLEDGE_SECTION_ORDER,
@@ -22,12 +25,27 @@ import knowledgePlugin from '../../../plugins/knowledge/host/index.js'
 import type {
   KnowledgeContextFace,
   KnowledgePromptSection,
+  ToolExecFace,
 } from '../../../plugins/knowledge/host/tools/index.js'
 import type { KnowledgeService } from '../../../plugins/knowledge/host/service/types.js'
 import { openKnowledgeDatabase } from '../../../plugins/knowledge/host/storage/index.js'
+import type { SQLInputValue } from 'node:sqlite'
 
 /** 'knowledge' 服务 provide 名（A2 去前缀键——index.ts KNOWLEDGE_SERVICE_NAME 同值，host 在场判定键） */
 const KNOWLEDGE_SERVICE_KEY = 'knowledge'
+
+/** 会话身份 exec → 官方 ToolRunContext（结构兼容面经单向断言进官方执行上下文位） */
+type ToolRunContextFace = Parameters<RegisteredToolFace['execute']>[1]
+function asToolRunContext(exec: ToolExecFace): ToolRunContextFace {
+  return exec as ToolRunContextFace
+}
+
+/** 动态段求值上下文（会话身份子面——prompt/index.ts 动态段消费切片） */
+interface SectionContext {
+  agent?: {
+    session?: { id: string; header: { cwd: string } }
+  }
+}
 
 const roots: string[] = []
 function tmpRoot(): string {
@@ -40,40 +58,38 @@ afterEach(() => {
     rmSync(r, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
 })
 
-/** 注册 tool 收集面（注册缝 union 形状——name/object 根 schema/描述/输出渲染/执行体） */
-interface RegisteredToolFace {
-  readonly name: string
-  readonly description: string
-  readonly parameters: { readonly type?: unknown }
-  readonly output: { readonly render: unknown }
-  execute(args: unknown, exec: unknown): Promise<unknown>
-}
+/** 注册 tool 收集面（注册缝 official ToolDefinition 消费子面——name/描述/schema/渲染/执行体；
+ *  官方类型经 KnowledgeContextFace 的 register 参数位派生——tests tsconfig 不直链 dsh-tools） */
+type RegisteredToolFace = Pick<
+  Parameters<KnowledgeContextFace['tools']['register']>[0],
+  'name' | 'description' | 'parameters' | 'output' | 'execute'
+>
 
 /** 结构化 ctx 子面收集器（faces.ts 官方面结构兼容——记录注册/段/provide/诊断流） */
 function fakeCtx(): {
   ctx: KnowledgeContextFace
   tools: RegisteredToolFace[]
   sections: KnowledgePromptSection[]
-  provides: Map<string, unknown>
+  provides: Map<string, WireValue>
   diag: DiagEventPayload[]
-  busEvents: { event: string; payload: unknown }[]
+  busEvents: { event: string; payload: WireValue }[]
 } {
   const tools: RegisteredToolFace[] = []
   const sections: KnowledgePromptSection[] = []
-  const provides = new Map<string, unknown>()
+  const provides = new Map<string, WireValue>()
   const diag: DiagEventPayload[] = []
   // 全事件收集（emit 事件面不只 diag/log——M2 起 dirKeys 握手事件同走 ctx.emit 广播）
-  const busEvents: { event: string; payload: unknown }[] = []
+  const busEvents: { event: string; payload: WireValue }[] = []
   const ctx: KnowledgeContextFace = {
     tools: { register: (definition) => (tools.push(definition), () => {}) },
     systemPrompt: { section: (s) => (sections.push(s), () => {}) },
     reflect: {
-      provide: (name: string, service: unknown) => (
+      provide: (name: string, service: WireValue) => (
         provides.set(name, service),
         () => {}
       ),
     },
-    emit: ((event: string, payload: unknown) => {
+    emit: ((event: string, payload: WireValue) => {
       busEvents.push({ event, payload })
       if (event === DIAG_EVENT) diag.push(payload as DiagEventPayload)
     }) as KnowledgeContextFace['emit'],
@@ -87,7 +103,7 @@ function registryRowCount(dbFile: string): number {
   // stage② v4：projects → knowledge_registry（ALTER RENAME——行集不变）
   const row = db
     .prepare<
-      unknown[],
+      SQLInputValue | undefined,
       { n: number }
     >(`SELECT COUNT(*) AS n FROM knowledge_registry`)
     .get()
@@ -140,7 +156,7 @@ describe('CT-isolated-profile-1（J3-1：仅 knowledge 行 → 装配面在场�
     expect(declared).toBeDefined()
     const payload = declared!.payload as {
       declarer: string
-      entries: Record<string, unknown>
+      entries: Record<string, { description: string }>
     }
     expect(payload.declarer).toBe('@dsh-forge/knowledge')
     expect(Object.keys(payload.entries).sort()).toEqual([
@@ -301,7 +317,7 @@ describe('CT-isolated-profile-1 补强（两段全局注册 + text 每步求值�
     expect(sections[0]?.order).toBe(KNOWLEDGE_SECTION_ORDER)
     expect(sections[0]!.text).toContain('<knowledge-base>')
     expect(sections[1]?.order).toBe(KNOWLEDGE_DOMAINS_SECTION_ORDER)
-    const domainsText = sections[1]!.text as (context: unknown) => string
+    const domainsText = sections[1]!.text as (context: SectionContext) => string
     // 首 turn 动态段非空（F1：注册径 rebuild 已入库，零 listEntries 调用）
     expect(
       domainsText({ agent: { session: { id: 's-iso', header: { cwd: ws } } } }),
@@ -319,7 +335,7 @@ describe('CT-isolated-profile-1 补强（两段全局注册 + text 每步求值�
     })
     const domainsText = sections.find(
       (s) => s.name === 'forge:knowledge-domains',
-    )!.text as (context: unknown) => string
+    )!.text as (context: SectionContext) => string
     expect(
       domainsText({
         agent: {
@@ -344,11 +360,11 @@ describe('CT-isolated-profile-3（J3-3：对照面隔离——config 未命中�
     await expect(
       search.execute(
         {},
-        {
+        asToolRunContext({
           agent: {
             session: { id: 's1', header: { cwd: join(root, 'ws-unbound') } },
           },
-        },
+        }),
       ),
       // 随 knowledge-worktree-multi-checkout（fix-10 文案收敛）：解析未命中的 fail-loud
       // 裸错统一为「项目不存在：<键>（未注册或已移除）」——不再暴露解析链内部措辞

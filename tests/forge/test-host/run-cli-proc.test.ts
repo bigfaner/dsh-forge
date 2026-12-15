@@ -24,9 +24,7 @@ describe('runDsh 结算形状（bug 36064ba7）', () => {
     // 该断言红 = 预载行为变了，本文件的回归面随之失效，需重新评估而非删用例
     expect(
       process.platform === 'win32' &&
-        typeof (execFile as unknown as Record<symbol, unknown>)[
-          promisify.custom
-        ] === 'function',
+        typeof Reflect.get(execFile, promisify.custom) === 'function',
     ).toBe(false)
   })
 

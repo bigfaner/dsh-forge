@@ -7,6 +7,7 @@
 // 注入缝假体只注官方服务面（assemble.ts 既有名单），跨插件键一律不提供；
 // 替身只落测试侧（spawn 驱动替身——本套件无循环启动用例，防真 spawn）。
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { WireValue } from '@dsh-forge/lib-api/plugin-events'
 import {
   cleanupTempRoots,
   mountPlugins,
@@ -28,29 +29,26 @@ afterEach(() => {
   cleanupTempRoots()
 })
 
-/** ctx.bail 取数口（夹具 CtxFace 不含 bail——onCtx 捕获 ctx 后绑接收者绑定） */
-function bailOf(mounted: Mounted): (plugin: string) => unknown {
-  const ctx = mounted.ctx as unknown as {
-    bail?: (event: string, payload: unknown) => unknown
-  }
-  expect(ctx.bail, 'cordis 本体 bail 在场').toBeTypeOf('function')
-  return (plugin: string) => ctx.bail!(PRESENCE_QUERY, { plugin })
+/** ctx.bail 取数口（夹具 CtxFace bail 缝——在场性自证后绑接收者绑定） */
+function bailOf(mounted: Mounted): (plugin: string) => WireValue {
+  expect(mounted.ctx.bail, 'cordis 本体 bail 在场').toBeTypeOf('function')
+  return (plugin: string) => mounted.ctx.bail(PRESENCE_QUERY, { plugin })
 }
 
 /** fiber 句柄卸载（夹具 fibers 存的是 plugin thenable——真实句柄，含 dispose） */
-async function disposeFiber(fiber: Promise<unknown>): Promise<void> {
-  const handle = (await fiber) as FiberHandle
+async function disposeFiber(fiber: Promise<FiberHandle>): Promise<void> {
+  const handle = await fiber
   handle.dispose()
   await new Promise((r) => setTimeout(r, 0))
 }
 
 /** 冲突装载采集面：装载抛错返回错误（INV-3 loud-fail 断言锚） */
-async function loadError(load: () => Promise<unknown>): Promise<Error> {
+async function loadError(load: () => Promise<FiberHandle>): Promise<Error> {
   return Promise.resolve(load()).then(
     () => {
       throw new Error('预期 INV-3 拒载抛错，实际激活成功')
     },
-    (cause: unknown) => cause as Error,
+    (cause: Error) => cause,
   )
 }
 
