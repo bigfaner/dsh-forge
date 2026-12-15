@@ -455,7 +455,7 @@ describe('CT-DI-05 search：redirect 沉底（DI-G4）', () => {
       keywords: ['wkey'],
     })
     const wHit = hits.find((h) => h.frontmatterId === winner.id)
-    expect(wHit).toBeDefined() // W 正常命中
+    expect(wHit).toBeInstanceOf(Object) // W 正常命中
     expect(wHit?.effectiveRank).toBe(1.0)
     w.storage.close()
   })

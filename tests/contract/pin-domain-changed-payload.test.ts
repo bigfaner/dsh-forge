@@ -52,7 +52,9 @@ describe('pin：官方 DomainChanged 载荷形状（dsh-storage-domain events.d.
           `export interface ${name}(?: extends \\w+)? \\{\\n([\\s\\S]*?)\\n\\}`,
         ),
       )?.[1]
-      expect(block, `events.d.ts 未找到 export interface ${name}`).toBeTruthy()
+      expect(block, `events.d.ts 未找到 export interface ${name}`).toBeTypeOf(
+        'string',
+      )
       return [
         ...new Set(
           (block as string)
@@ -134,7 +136,7 @@ describe('契约：官方载荷形状喂入——过滤口径（feed.js:83 同�
     bus.feed(officialPut('', ''))
     bus.feed(officialDeleted('', ''))
     off?.()
-    expect(db.repos.projects.get('p-1')).toBeDefined()
+    expect(db.repos.projects.get('p-1')).toBeInstanceOf(Object)
     expect(db.repos.workspaces.listByProject('p-1')).toHaveLength(1)
   })
 
@@ -151,7 +153,7 @@ describe('契约：官方载荷形状喂入——过滤口径（feed.js:83 同�
       key: 's-1',
       operation: 'deleted',
     })
-    expect(db.repos.projects.get('p-1')).toBeDefined()
+    expect(db.repos.projects.get('p-1')).toBeInstanceOf(Object)
   })
 
   it("workspace 域 table='workspaces' deleted 直达删行——projects 行删净", () => {

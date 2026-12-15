@@ -61,6 +61,6 @@ describe('experts 服务双源契约对齐（task-loop ExpertsServiceFace ↔ ex
   it('编译期对齐断言在位（恒真位占位——漂移时 tsc 先红；satisfies 类型被本文件消费不落死代码）', () => {
     const svcSatisfiesFace = expertsServiceSatisfiesFace
     const keysOnEntry: FaceProjectionKeysOnEntry = true
-    expect([svcSatisfiesFace, keysOnEntry]).toBeDefined()
+    expect([svcSatisfiesFace, keysOnEntry]).toEqual([true, true])
   })
 })

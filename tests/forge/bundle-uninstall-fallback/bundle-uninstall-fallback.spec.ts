@@ -142,7 +142,7 @@ test('CT-BUn-B1 #O-B1-1：磁盘残层核验（lockfile 零六包悬空引用）
   expect(
     readFileSync(lock, 'utf8'),
     'lockfile 可读（卸载后原地重写）',
-  ).toBeTruthy()
+  ).not.toBe('')
   const text = readFileSync(lock, 'utf8')
   for (const pkg of [FORGE_PKG, ...BARE_BUNDLES]) {
     expect(text, `lockfile 零悬空引用 ${pkg}`).not.toContain(`'${pkg}'`)

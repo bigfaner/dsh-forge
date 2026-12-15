@@ -229,7 +229,7 @@ describe.skipIf(!REAL_MACHINE)(
         'add 源指向本 up 的 out 目录',
       ).toBe(join(firstUp!.outDir, 'bundle'))
       const launch = account.filter((l) => l.argv[0] !== 'plugin').at(-1)
-      expect(launch, '启动账在场').toBeDefined()
+      expect(launch, '启动账在场').toBeInstanceOf(Object)
       // 一.18（fix-6）：--port = 启动前自选的空闲端口，且与 state.json 记录端口一致
       const state = JSON.parse(readFileSync(STATE_FILE, 'utf8')) as {
         port: number
@@ -289,7 +289,7 @@ describe.skipIf(!REAL_MACHINE)(
           [PROFILE_DIR],
           pkg,
         )
-        expect(dir, `冷启动解析命中 ${pkg}`).toBeDefined()
+        expect(dir, `冷启动解析命中 ${pkg}`).toBeTypeOf('string')
         expect(
           dir!.startsWith(join(PROFILE_DIR, 'node_modules')),
           `解析路径落在隔离 profile 的 node_modules 内 ${pkg}`,
@@ -404,7 +404,7 @@ describe.skipIf(!REAL_MACHINE)(
         .at(-1)
       // 二.13（fix-7 缺陷 B-3）：spec 文中空格只是排版——工具输出紧凑 JSON，判据 = 解析
       // 后 deep-equal {"running": false}
-      expect(last, '末行 JSON 在场').toBeDefined()
+      expect(last, '末行 JSON 在场').toBeTypeOf('string')
       expect(
         JSON.parse(last!) as { running: boolean },
         '恰为 {"running": false}（解析后 deep-equal）',

@@ -77,6 +77,6 @@ describe('markdown-kit 包居所拓扑守卫（md-mermaid 迁居批 1.2 + 改名
     expect(vitest).toContain(`'${NEW_PATH}/ui/**/*.test.{ts,tsx}'`)
     expect(
       readFileSync(join(ROOT, NEW_PATH, 'package.json'), 'utf8'),
-    ).toBeDefined()
+    ).toBeTypeOf('string')
   })
 })

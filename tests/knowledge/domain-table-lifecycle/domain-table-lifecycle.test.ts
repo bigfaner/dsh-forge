@@ -145,7 +145,7 @@ describe('CT-domain-table-lifecycle-01 对账三径：补行 / 保简介 / 超�
       ['dA', null],
       ['dB', null],
     ])
-    for (const r of afterRegister) expect(r.updated_at).toBeTruthy()
+    for (const r of afterRegister) expect(r.updated_at).toBeTypeOf('string')
 
     // 人工简介落 dA + 有简介零条目对照域 retired
     await service.setDomainDescription({

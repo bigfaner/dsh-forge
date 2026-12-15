@@ -390,7 +390,7 @@ describe('CT-WG-08 write：撞名两分支（WG-E5/E6）', () => {
     expect(b2.id).toBe(a.id) // CT-WG-08 O2：复用 id、不新建
     expect(b2.supersedes).toBe(a.versionTs) // supersedes 锚
     expect(b2.candidateOf).toBeUndefined() // 不挂 candidate_of
-    expect(entryRow(w, 'foo-bar-2')).toBeDefined() // 消歧条目仍在
+    expect(entryRow(w, 'foo-bar-2')).toMatchObject({ id: 'foo-bar-2' }) // 消歧条目仍在
     w.storage.close()
   })
 })
@@ -704,7 +704,7 @@ describe('CT-WG-14 knowledge_read：三分支（WG-G3/G7）', () => {
     if (v2.outcome !== 'written') throw new Error('v2 未写入')
     await w.service.confirm({ projectId: w.projectId, id: v2.id })
     expect(fmOf(v1.filePath).status).toBe('superseded') // 旧版降级 + 曾审标记
-    expect(fmOf(v1.filePath).confirmed_at).toBeDefined()
+    expect(fmOf(v1.filePath).confirmed_at).toBeTypeOf('string')
     // 权威版（V2 confirmed）可读；曾审沉底条目（权威=superseded）同样可读
     const readAuth = await w.service.read({ projectId: w.projectId, id: v2.id })
     expect(readAuth.outcome).toBe('read')
@@ -766,7 +766,7 @@ describe('CT-WG-15 confirm：升格与 CAS（WG-G6，裁决 #9）', () => {
     expect(row?.confirmed_version_id).toBe(v2.versionTs) // 指针前移
     expect(fmOf(v2.filePath).status).toBe('confirmed') // 目标版升格（正本权威）
     expect(fmOf(v1.filePath).status).toBe('superseded') // 旧版同事务降级
-    expect(fmOf(v1.filePath).confirmed_at).toBeDefined() // 曾审标记保留
+    expect(fmOf(v1.filePath).confirmed_at).toBeTypeOf('string') // 曾审标记保留
     // 随 knowledge-worktree-multi-checkout（§3.2 覆写保护）：confirm 事件域新增探针兜底
     // warn（测试临时目录无 git → 探针失败放行记账）——升格埋点按 info 级分流计数
     const embeds = confirmEvents(w.events).filter((e) => e.level === 'info')

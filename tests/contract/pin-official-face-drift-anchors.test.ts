@@ -148,7 +148,7 @@ describe('④ offi-domain-changed-payload：domain/changed 载荷形状', () => 
     const base = raw.match(
       /export interface DomainChangedBase \{\n([\s\S]*?)\n\}/,
     )?.[1]
-    expect(base, 'events.d.ts 未找到 DomainChangedBase').toBeTruthy()
+    expect(base, 'events.d.ts 未找到 DomainChangedBase').toBeTypeOf('string')
     const members = [
       ...new Set(
         (base as string)

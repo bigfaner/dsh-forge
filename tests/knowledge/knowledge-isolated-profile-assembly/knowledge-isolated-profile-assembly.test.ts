@@ -153,7 +153,7 @@ describe('CT-isolated-profile-1（J3-1：仅 knowledge 行 → 装配面在场�
     // 服务键——经 forge/dir-keys-declared 广播登记，声明方 @dsh-forge/knowledge，entries
     // 含 knowledge.root / knowledge.global 两键——host/forge-dirs.d.ts 声明合并同源）
     const declared = busEvents.find((e) => e.event === FORGE_DIR_KEYS_DECLARED)
-    expect(declared).toBeDefined()
+    expect(declared).toBeInstanceOf(Object)
     const payload = declared!.payload as {
       declarer: string
       entries: Record<string, { description: string }>
@@ -202,7 +202,7 @@ describe('CT-isolated-profile-1（J3-1：仅 knowledge 行 → 装配面在场�
         d.event === 'knowledge-register' &&
         d.projectId === 'p-reg',
     )
-    expect(info).toBeDefined()
+    expect(info).toBeInstanceOf(Object)
     expect(info!.cwd).toBe(ws)
     expect(info!.projectId).toBe('p-reg')
     dispose()

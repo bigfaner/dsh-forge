@@ -121,7 +121,9 @@ function faceMembers(rawTypes: string, interfaceName: string): string[] {
   const block = rawTypes.match(
     new RegExp(`export interface ${interfaceName} \\{\\n([\\s\\S]*?)\\n\\}`),
   )?.[1]
-  expect(block, `d.ts 未找到 export interface ${interfaceName}`).toBeTruthy()
+  expect(block, `d.ts 未找到 export interface ${interfaceName}`).toBeTypeOf(
+    'string',
+  )
   const members = new Set<string>()
   for (const line of (block ?? '').split('\n')) {
     const m = line.match(/^ {4}(?:readonly )?([A-Za-z_$][\w$]*)\??\s*[(:<]/)

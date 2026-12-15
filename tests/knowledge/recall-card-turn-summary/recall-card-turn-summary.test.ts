@@ -208,7 +208,7 @@ describe('J2-CT-05 机械字段收敛（O-数据面在/O-UI 不渲染）', () =>
     })
     for (const g of groups)
       for (const h of g.hits) {
-        expect(h.frontmatterId).toBeTruthy() // 数据面身份键保留（golden 形状键集听 L2-CT-04）
+        expect(h.frontmatterId).toBeTypeOf('string') // 数据面身份键保留（golden 形状键集听 L2-CT-04）
         expect(h.heat).toBeGreaterThanOrEqual(0)
       }
   })

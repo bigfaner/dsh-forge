@@ -429,9 +429,9 @@ test.describe('forge-npm-profile-minchain（旅程 2——CT-NPM-*）', () => {
       ).toBeNull()
       const token = extractBootToken(bootStdout, port)
       expect(
-        token,
+        typeof token,
         'boot token 自宿主 stdout 提取（`dsh web: …?token=…` 行，端口定向）',
-      ).toBeTruthy()
+      ).toBe('string')
       session ??= await establishWebAuthSession(
         `http://127.0.0.1:${String(port)}`,
         token as string,
@@ -439,7 +439,7 @@ test.describe('forge-npm-profile-minchain（旅程 2——CT-NPM-*）', () => {
       expect(
         session,
         'token → cookie 会话建立（token query 303 + Set-Cookie；零 Set-Cookie = 认证面漂移即停）',
-      ).toBeTruthy()
+      ).toBeInstanceOf(Object)
       expect(up, 'web 校准宿主上线（认证会话 GET / ok——192d4631 新判据）').toBe(
         true,
       )

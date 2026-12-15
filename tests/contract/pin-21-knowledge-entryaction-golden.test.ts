@@ -67,7 +67,9 @@ function unionLiterals(src: string, typeAlias: string): string[] {
       `export type ${typeAlias} =([\\s\\S]*?)(?=\\n?export (?:type|interface) |$)`,
     ),
   )?.[1]
-  expect(block, `dto/knowledge.ts 未找到 export type ${typeAlias}`).toBeTruthy()
+  expect(block, `dto/knowledge.ts 未找到 export type ${typeAlias}`).toBeTypeOf(
+    'string',
+  )
   return [...(block as string).matchAll(/'([a-z][a-z-]*)'/g)]
     .map((m) => m[1] as string)
     .sort()
@@ -221,7 +223,9 @@ describe('SA-2 码集 ↔ 夹具一一对应（防删码不删夹具、加码不
       expect(parsed['channel'], `${file} 通道`).toBe(
         'forge:knowledge/entryAction',
       )
-      expect(parsed['request'], `${file} 缺 request 载荷`).toBeTruthy()
+      expect(parsed['request'], `${file} 缺 request 载荷`).toBeInstanceOf(
+        Object,
+      )
       const strings = collectStrings(parsed['response'] ?? null)
       if (reason === null) {
         for (const code of allCodes) {

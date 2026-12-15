@@ -115,7 +115,7 @@ test('@project-e2e @project-panel CT-J1-G2 层级投影一致：项目行展开 
     id: string
     name: string
   }
-  expect(first.id, 'CT-J1-G2 前置：host 登记项目非空').toBeTruthy()
+  expect(typeof first.id, 'CT-J1-G2 前置：host 登记项目非空').toBe('string')
   await expect(
     projectRow(page, first.id),
     'CT-J1-G2：host 登记项目在面板投影中（行键 = projectId）',
@@ -145,7 +145,7 @@ test('@project-e2e @project-panel CT-J1-G3 行点击 openWorkspace 等价链路�
     id: string
     name: string
   }
-  expect(target.id, 'CT-J1-G3 前置：host 登记项目非空').toBeTruthy()
+  expect(typeof target.id, 'CT-J1-G3 前置：host 登记项目非空').toBe('string')
   // CT-J1-G3 Input：点击项目行（行点击 = openWorkspace 等价链路——ui/sidebar/README 洞位语义）
   await projectRow(page, target.id).click()
   // CT-J1-G3 Output：主视图装配切换到该上下文（hero 芯片可访问名 = 选中项词汇——所见即所得）

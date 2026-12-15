@@ -38,7 +38,7 @@ describe('pin ㉒ tsc 启动器隐藏子进程窗口', () => {
     expect(
       entry,
       'pnpm-workspace.yaml 须有 patchedDependencies 条目指向 ' + PATCH_REL,
-    ).toBeDefined()
+    ).toBeTypeOf('string')
     expect(existsSync(join(ROOT, PATCH_REL))).toBe(true)
   })
 

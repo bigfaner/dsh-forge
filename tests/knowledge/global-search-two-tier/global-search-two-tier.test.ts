@@ -315,7 +315,7 @@ describe('J1-CT-01 O-零命中（B1 终裁——破坏性用例置于尾部）',
     const rebuild = world.events.find(
       (e) => e.event === 'knowledge-index-rebuild',
     )
-    expect(rebuild).toBeDefined()
+    expect(rebuild).toBeInstanceOf(Object)
   })
 })
 // ── 真机面留痕（browse 两级分组 / 审核视图 / scope chip——journey G3/G4/B5） ──

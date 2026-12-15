@@ -93,7 +93,7 @@ async function soloCase(member: (typeof MEMBERS)[number]): Promise<void> {
   expect(
     hit,
     `skills 行在场 ${memberSkillId(member)}（solo 空档消除直接证据）`,
-  ).toBeDefined()
+  ).toBeInstanceOf(Object)
   expect(
     hit!.providerName,
     `实例标识 = 双改后互异 providerName ${memberProvider(member)}`,

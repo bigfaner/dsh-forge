@@ -82,7 +82,7 @@ function expectRegistered(m: Awaited<ReturnType<typeof mountPlugins>>): void {
   const probe = specEntries.find(
     (e) => e.instanceId === `${SPEC_PACKAGE}#${SPEC_PROBE_KEY}`,
   )
-  expect(probe, 'spec 代表键登记在案').toBeDefined()
+  expect(probe, 'spec 代表键登记在案').toBeInstanceOf(Object)
   expect(probe!.sourcePath?.replace(/\\/g, '/')).toContain(
     '/plugins/spec/experts/',
   )
@@ -90,7 +90,7 @@ function expectRegistered(m: Awaited<ReturnType<typeof mountPlugins>>): void {
   const loopProbe = loopEntries.find(
     (e) => e.instanceId === `${TASK_LOOP_PACKAGE}#${TASK_LOOP_PROBE_KEY}`,
   )
-  expect(loopProbe, 'task-loop 代表键登记在案').toBeDefined()
+  expect(loopProbe, 'task-loop 代表键登记在案').toBeInstanceOf(Object)
   expect(loopProbe!.sourcePath?.replace(/\\/g, '/')).toContain(
     '/plugins/task-loop/experts/',
   )
@@ -104,7 +104,7 @@ describe('专家档案握手跨插件贯通（真实插件同一 cordis ctx—�
     try {
       expect(m.fibers.expertSquad).toBeUndefined()
       await m.mountPartyLater!('expertSquad')
-      expect(m.fibers.expertSquad).toBeDefined()
+      expect(m.fibers.expertSquad).toBeInstanceOf(Object)
       await pollUntil(
         () => entriesOfPackage(m, TASK_LOOP_PACKAGE).length > 0,
         '声明收敛（registry 换代可见）',

@@ -572,7 +572,7 @@ describe('CT-stage4-search-schema 键集闭集与参数收窄（stage4 §3 / J1-
     expect(calls[0]).toMatchObject({ text: 'krecall', limit: 5 })
     await expect(
       probe.execute({ keywords: ['krecall'] }, exec),
-    ).resolves.toBeDefined()
+    ).resolves.toBeInstanceOf(Object)
     expect(calls[1]).not.toHaveProperty('keywords')
     await expect(probe.execute({ limit: 0 }, exec)).rejects.toThrow(/limit/)
     await expect(probe.execute({ text: 1 }, exec)).rejects.toThrow(/text/)
