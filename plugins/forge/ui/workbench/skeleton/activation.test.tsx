@@ -6,7 +6,14 @@ import { ForgeWorkbenchEntry } from './entry.js'
 import type { ForgeWorkbenchProps } from './slots.js'
 
 const skeletonFiles = ['register.ts', 'entry.tsx', 'slots.ts'] as const
-const pageFiles = ['index.tsx'] as const
+const pageFiles = [
+  'index.tsx',
+  'header.tsx',
+  'main.tsx',
+  'page-views.tsx',
+  'session.tsx',
+  'overlay.tsx',
+] as const
 
 function sourceOf(relative: string): string {
   return readFileSync(
@@ -72,8 +79,9 @@ describe('非激活渲染（整页常驻挂载——宿主靠隐藏切换，骨�
         conversation={null}
       />,
     )
-    expect(html).toContain('data-dswf-workbench-page')
-    expect(html).toContain('data-dswf-slot="main"')
+    expect(html).toContain('data-dswf-workbench-frame')
+    expect(html).toContain('data-dswf-workbench-main')
+    expect(html).toContain('data-dswf-workbench-overlays')
     expect(html).not.toContain('data-dswf-native-conversation')
   })
 })
