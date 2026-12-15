@@ -27,10 +27,10 @@
       }
     },
     "lints/lint-imports.mjs": {
-      "sha256": "cbfbde5a1fbbbe76ad5b344f3d0af77e6af38c22d56db5b7201c29e3fdde2ab6",
+      "sha256": "a7454e8c2a6ac7363c114676e00c96d6f65cfbc25f3dfb1dae20cb12057271e5",
       "approved": {
-        "question": "任务 forge-workbench-business-page/3 的结构性收尾（selftest 夹具落真实树删真源文件，bug b0768c7d 家族）：为何再次修改 lints/lint-imports.mjs？",
-        "answer": "用户 2026-12-16 01:33（Asia/Shanghai）显式批准（经主会话转达）：「我允许修改必要的lint，我现在要睡觉了，事后报备即可」。主会话亲自落地：扫描器抽成导出的纯函数 scanImports(root)（返回违规清单），脚本直跑时才扫真树；规则本体零改动。目的是让 lint-selftest 的 import 夹具改落临时根，不再写入/清扫真实源码树。",
+        "question": "M1 收口评审 B1/N1 修复中发现的真漏洞：目标件名带 .js 扩展名时 slots 判定永不命中。为何再改 lint-imports.mjs？",
+        "answer": "用户 2026-12-16 01:33（Asia/Shanghai）显式批准（经主会话转达）：「我允许修改必要的lint，我现在要睡觉了，事后报备即可」。范围 = 任务 forge-workbench-business-page/3 判据所需。主会话落地：wbClassifyTarget 对说明符尾段剥离 .ts/.tsx/.js 等扩展名后再判定（真实源码写 ../skeleton/slots.js）。与 B1（业务目录名 blocks/views/session 先行入禁令）、N1（layout 仅放行 import type 引 slots）同批。",
         "date": "2026-12-15"
       }
     },
@@ -51,10 +51,10 @@
       }
     },
     "lints/lint-selftest.mjs": {
-      "sha256": "0dd656dd20ef40794ee80dd58825ba17b97957537a9a663fbe525f977216b471",
+      "sha256": "37ab955e7f3b23801bc9b6a1e782b95cdeb00b5ed148699c3ce4a6660a0fe339",
       "approved": {
-        "question": "bug 30680ac9 同缝第 2 次复发，沉淀机械拦截 lint-optional-service-access：为何修改 lint-selftest.mjs？",
-        "answer": "用户 2026-12-16 01:33（Asia/Shanghai）显式批准（经主会话转达）：「我允许修改必要的lint，我现在要睡觉了，事后报备即可」。主会话亲自落地：接入 optsvc/optsvcNot 夹具（裸读、可选链、解构、跨文件声明四负；ctx.get 放行、必需成员放行、inject 名单放行、测试文件不在扫描面四正），只落 mkdtemp 临时根经纯函数断言；写真实树的夹具循环统一经 isTempRootFixture 跳过，并加「真实树无 plugins/demo 残留」安全网断言。自测 111 条全命中。",
+        "question": "M1 收口评审 B1/N1 负样例。为何再改 lint-selftest.mjs？",
+        "answer": "用户 2026-12-16 01:33（Asia/Shanghai）显式批准（经主会话转达）：「我允许修改必要的lint，我现在要睡觉了，事后报备即可」。范围 = 任务 3 判据所需。主会话落地：新增 W12（layout 值导入 skeleton/register）、W12b（值导入 ../skeleton/slots.js 带扩展名形态）、W13（atomic 引 blocks / skeleton 引 views / layout 引 session）；只落临时根。自测 116 条全命中。",
         "date": "2026-12-15"
       }
     },
@@ -147,10 +147,10 @@
       }
     },
     "lints/lint-optional-service-access.mjs": {
-      "sha256": "ae6693f47325236a78c7c5bc7aeae2b7bbb34cb73baa80a26ed3086681488f8f",
+      "sha256": "2339162d4e78d334fb340bc59b4556468f7585eb3eadcb1ec0e49dce0fa2c8da",
       "approved": {
-        "question": "bug 30680ac9 同缝第 2 次复发（可选 cordis 服务裸读致插件激活失败：712278fe → 30680ac9），按 AGENTS §1.11 沉淀机械拦截：为何新增 lint？",
-        "answer": "用户 2026-12-16 01:33（Asia/Shanghai）显式批准（经主会话转达）：「我允许修改必要的lint，我现在要睡觉了，事后报备即可」。主会话亲自落地：新增 lint-optional-service-access.mjs——包内经 declare module 把 cordis 服务声明为可选成员（name?）且未写进 inject 名单的，该包源码禁止裸属性访问（ctx.name / 解构），只许 ctx.get 现查；全仓硬禁无基线；导出纯函数 scanOptionalServiceAccess(root) 供 selftest 在临时根断言（真实树零触碰）。现树 0 违规。",
+        "question": "M1 收口架构评审非阻塞 N2：登记已知缺口。为何修改 lint-optional-service-access.mjs？",
+        "answer": "用户 2026-12-16 01:33（Asia/Shanghai）显式批准（经主会话转达）：「我允许修改必要的lint，我现在要睡觉了，事后报备即可」。主会话落地：头注释登记已知缺口（inject 名单整包放行不按 fiber 细分、不剥注释、接收者改名漏报），规则本体零改动。",
         "date": "2026-12-15"
       }
     }

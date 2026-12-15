@@ -552,6 +552,34 @@ export function assertNever(v: never) {}
     imp: ['skeleton/ 禁引'],
   },
   {
+    // W12 layout 值导入 skeleton 非 slots 文件即违规（只放行 import type 引 slots）
+    path: 'plugins/forge/ui/workbench/layout/_lintneg_wb_layout_skeleton_value.ts',
+    code: `import { register } from '../skeleton/register'\nexport const v = register\n`,
+    imp: ['layout/ 禁引'],
+  },
+  {
+    // W12b 同上，带 .js 扩展名（真实源码形态）
+    path: 'plugins/forge/ui/workbench/layout/_lintneg_wb_layout_slots_value_js.ts',
+    code: `import { WORKBENCH_SLOT_KEYS } from '../skeleton/slots.js'\nexport const v = WORKBENCH_SLOT_KEYS\n`,
+    imp: ['layout/ 禁引'],
+  },
+  {
+    // W13 业务目录名先行入禁令：blocks / views / session 出现即受约束
+    path: 'plugins/forge/ui/workbench/atomic/_lintneg_wb_atomic_blocks.ts',
+    code: `import { Block } from '../blocks/Block'\nexport const v = Block\n`,
+    imp: ['atomic/ 禁引'],
+  },
+  {
+    path: 'plugins/forge/ui/workbench/skeleton/_lintneg_wb_skeleton_views.ts',
+    code: `import { View } from '../views/View'\nexport const v = View\n`,
+    imp: ['skeleton/ 禁引'],
+  },
+  {
+    path: 'plugins/forge/ui/workbench/layout/_lintneg_wb_layout_session.ts',
+    code: `import { Session } from '../session/Session'\nexport const v = Session\n`,
+    imp: ['layout/ 禁引'],
+  },
+  {
     // P1 正样例：layout 的 import type 引 slots 放行
     path: 'plugins/forge/ui/workbench/layout/_lintpos_wb_layout_slots_type.ts',
     code: `import type { WorkbenchSlots } from '../skeleton/slots'\nexport type Use = (s: WorkbenchSlots) => void\n`,

@@ -130,6 +130,9 @@ function wbImportSpec(line) {
   return m === null ? null : m[1]
 }
 
+/** 业务目录名：M2 落地的 blocks / views / session 与 detail 一样先行入被禁目标，目录一出现即受约束 */
+const WB_BUSINESS_DIRS = ['business', 'blocks', 'views', 'session']
+
 /** import 说明符目标分类：数据通道 rpc*、page/、layout/、skeleton/、业务目录、detail/、其他插件 */
 function wbClassifyTarget(spec, line) {
   const t = {
@@ -147,9 +150,9 @@ function wbClassifyTarget(spec, line) {
   if (!spec.startsWith('.')) return t
   const segs = spec.split('/')
   const dirs = segs.slice(0, -1).filter((s) => s !== '.' && s !== '..')
-  const base = segs[segs.length - 1]
+  const base = segs[segs.length - 1].replace(/\.[cm]?[jt]sx?$/, '')
   t.rpc = base.startsWith('rpc')
-  t.business = dirs.includes('business')
+  t.business = dirs.some((d) => WB_BUSINESS_DIRS.includes(d))
   t.detail = dirs.includes('detail')
   t.page = dirs.includes('page')
   t.layout = dirs.includes('layout')
@@ -194,7 +197,7 @@ function checkWorkbenchBoundary(abs, root, found) {
         t.business ||
         t.page ||
         t.otherPlugin ||
-        (t.slots && !wbIsTypeOnly(line))
+        (t.skeleton && !(t.slots && wbIsTypeOnly(line)))
       )
         found.push(`${rel2} ${MSG_WB_LAYOUT}`)
       if (t.page) found.push(`${rel2} ${MSG_WB_PAGE_REF}`)

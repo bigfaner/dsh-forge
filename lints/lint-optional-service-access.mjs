@@ -7,6 +7,8 @@
 // 不能交给 oxlint no-restricted-syntax：可选服务名单来自各包自己的模块增强，规则需先读包内声明再扫描，
 // 是跨文件的判定；且要覆盖解构形态。
 // 扫描面：plugins/* 与 lib/* 下的 host / ui / shared / src 源码，仅 .ts/.tsx/.mts，排除测试与 dist。
+// 已知缺口（近似规则，按需收紧）：inject 名单命中即整包放行，不按 fiber 细分，也不剥注释——
+// 同包多 fiber 各自 inject 不同服务时会误放行；接收者改名（hostCtx.foo、rename 解构）漏报。
 import { readdirSync, readFileSync, statSync, existsSync } from 'node:fs'
 import { dirname, extname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
