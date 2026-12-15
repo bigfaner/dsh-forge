@@ -55,6 +55,7 @@ const CHAT_TARGET = 'chat'
 
 /** 'forge/progress' 会话事件类型键（单源在 lib-api plugin-events——M3 事件类型化；bundle 期内联） */
 import { FORGE_PROGRESS_EVENT_TYPE } from '@dsh-forge/lib-api/plugin-events'
+import { z } from 'zod'
 export { FORGE_PROGRESS_EVENT_TYPE }
 
 /**
@@ -142,39 +143,72 @@ export const EMPTY_FORGE_EVENT_STREAM: ForgeEventStreamState = {
   closed: true,
 }
 
-/** 事件消费切片（官方 SessionEvent 结构镜像——data 为官方载荷透传原始形状，fold 入口单点 `as` 窄收） */
 export interface ForgeMessageEventLike {
   readonly type: string
   readonly seq: number
   readonly time?: number
-  readonly data?: unknown
+  readonly data?: ForgeMessagePayloadInput
 }
 
-interface ForgeContentBlockLike {
-  readonly type?: string
-  readonly text?: string
-}
+/** user/message / 'forge/progress' 载荷 schema（外部数据入口收窄——AGENTS §1.12；字段级 catch 承载「畸形
+ *  弃字段不弃行」容错（判例 df44fcfa），safeParse 只裁决平面对象——字段形状守卫仍归既有守卫单点） */
+const FORGE_MESSAGE_DATA_SCHEMA = z.looseObject({
+  id: z.string().catch('').optional(),
+  content: z
+    .array(
+      z.looseObject({
+        type: z.string().catch('').optional(),
+        text: z.string().catch('').optional(),
+      }),
+    )
+    .catch([])
+    .optional(),
+  source: z
+    .looseObject({
+      kind: z.string().catch('').optional(),
+      summary: z.string().catch('').optional(),
+    })
+    .catch({})
+    .optional(),
+  sourceSlug: z.string().catch('').optional(),
+  status: z.string().catch('').optional(),
+  verb: z.string().catch('').optional(),
+  taskKey: z.string().catch('').optional(),
+  taskTitle: z.string().catch('').optional(),
+  expertKey: z
+    .union([z.string(), z.number(), z.boolean(), z.null()])
+    .catch('')
+    .optional(),
+  scenario: z.string().catch('').optional(),
+  note: z.string().catch('').optional(),
+  attempt: z
+    .union([z.number(), z.string(), z.boolean(), z.null()])
+    .catch(0)
+    .optional(),
+  at: z.number().catch(Number.NaN).optional(),
+})
 
-interface ForgeMessageSourceLike {
-  readonly kind?: string
-  readonly summary?: string
-}
+const FORGE_MESSAGE_PAYLOAD_SCHEMA = z.union([
+  FORGE_MESSAGE_DATA_SCHEMA,
+  z.string(),
+  z.number(),
+  z.boolean(),
+  z.null(),
+])
 
-/** user/message 数据消费切片（faces.ts 铸造形状镜像 + 'forge/progress' 载荷字段族） */
-interface ForgeMessageDataLike {
-  readonly id?: string
-  readonly content?: readonly ForgeContentBlockLike[]
-  readonly source?: ForgeMessageSourceLike
-  readonly sourceSlug?: string
-  readonly status?: string
-  readonly verb?: string
-  readonly taskKey?: string
-  readonly taskTitle?: string
-  readonly expertKey?: string
-  readonly scenario?: string
-  readonly note?: string
-  readonly attempt?: number
-  readonly at?: number
+type ForgeMessagePayloadInput = z.input<typeof FORGE_MESSAGE_PAYLOAD_SCHEMA>
+
+export type ForgeMessageDataInput = z.input<typeof FORGE_MESSAGE_DATA_SCHEMA>
+
+type ForgeMessageDataLike = z.output<typeof FORGE_MESSAGE_DATA_SCHEMA>
+
+function messageDataOf(
+  data: ForgeMessageEventLike['data'],
+): ForgeMessageDataLike | undefined {
+  const parsed = FORGE_MESSAGE_PAYLOAD_SCHEMA.safeParse(data)
+  if (!parsed.success) return undefined
+  const value = parsed.data
+  return typeof value === 'object' && value !== null ? value : undefined
 }
 
 /** reader.previous 消费切片（官方 ConversationContextReader 窄面——state 可被窗口裁剪置 void） */
@@ -227,7 +261,7 @@ export interface ForgeEventNodeContext {
   readonly current?: ForgeEventNodeCurrentFace
 }
 
-function isForgeSource(source: ForgeMessageSourceLike | undefined): boolean {
+function isForgeSource(source: ForgeMessageDataLike['source']): boolean {
   if (typeof source !== 'object' || source === null) return false
   return (
     source.kind !== undefined && FORGE_EVENT_SOURCE_KINDS.includes(source.kind)
@@ -285,12 +319,16 @@ function entryOf(
 }
 
 /** 可选字符串位窄收（非空串才收——载荷缺位/畸形 = undefined 不猜） */
-function optionalString(value: string | undefined): string | undefined {
+function optionalString(
+  value: string | number | boolean | null | undefined,
+): string | undefined {
   return typeof value === 'string' && value !== '' ? value : undefined
 }
 
 /** 可选正整数位窄收（attempt 处置序号——载荷缺位/畸形 = undefined 不猜） */
-function optionalAttempt(value: number | undefined): number | undefined {
+function optionalAttempt(
+  value: number | string | boolean | null | undefined,
+): number | undefined {
   return typeof value === 'number' && Number.isInteger(value) && value >= 1
     ? value
     : undefined
@@ -333,10 +371,7 @@ export function foldForgeEventMessage(
   // 'forge/progress' 事件（1.2 循环进度卡数据源）：同组 fold 语义——开组中追加 progress
   // 条目（lastSeq 推进 = 组尾轨）；插话后/首枚开新组。畸形载荷原引用返回零污染。
   if (event?.type === FORGE_PROGRESS_EVENT_TYPE) {
-    const entry = progressEntryOf(
-      event,
-      event.data as ForgeMessageDataLike | undefined,
-    )
+    const entry = progressEntryOf(event, messageDataOf(event.data))
     if (entry === undefined) return state
     const last = state.groups.at(-1)
     if (last !== undefined && !state.closed) {
@@ -371,7 +406,7 @@ export function foldForgeEventMessage(
     }
   }
   if (event?.type !== 'user/message') return state
-  const data = event.data as ForgeMessageDataLike | undefined
+  const data = messageDataOf(event.data)
   const id =
     data !== undefined && typeof data.id === 'string' && data.id !== ''
       ? data.id
@@ -534,7 +569,7 @@ export const forgeEventGroupDefinition = {
       }
     }
     if (event.type !== 'user/message') return null
-    const data = event.data as ForgeMessageDataLike | undefined
+    const data = messageDataOf(event.data)
     if (data === undefined || typeof data.id !== 'string' || data.id === '')
       return null
     return isForgeSource(data.source) ? { id: data.id, role: 'start' } : null
@@ -548,7 +583,7 @@ export const forgeEventGroupDefinition = {
     const isProgress = match.event.type === FORGE_PROGRESS_EVENT_TYPE
     const msgId = isProgress
       ? `${FORGE_EVENT_PROGRESS_ID_PREFIX}${String(seq)}`
-      : String((match.event.data as ForgeMessageDataLike).id)
+      : String(messageDataOf(match.event.data)?.id ?? '')
     const stream = streamStateOf(
       reader?.previous?.(FORGE_EVENT_STREAM_KIND)?.state,
     )

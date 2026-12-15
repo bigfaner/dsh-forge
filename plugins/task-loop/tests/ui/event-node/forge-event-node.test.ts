@@ -21,6 +21,7 @@ import {
   foldForgeEventMessage,
   setForgeEventNodeDiag,
   type ForgeEventStreamState,
+  type ForgeMessageDataInput,
   type ForgeMessageEventLike,
 } from '../../../ui/event-node/forge-event-node.js'
 
@@ -90,7 +91,7 @@ function injectMsg(seq: number, id: string): ForgeMessageEventLike {
 /** 'forge/progress' 会话事件构造（plugin-forge emitProgress 载荷形状镜像） */
 function progressEvt(
   seq: number,
-  data: Record<string, unknown>,
+  data: ForgeMessageDataInput,
 ): ForgeMessageEventLike {
   return {
     type: 'forge/progress',
@@ -230,6 +231,32 @@ describe('foldForgeEventMessage 分组语义（人类插话 = 分组锚点）', 
     expect(
       foldForgeEventMessage(state, progressEvt(9, { sourceSlug: undefined })),
     ).toBe(state)
+  })
+  it('载荷 schema 收窄：data 非对象 / user/message 缺 id → fold 原态返回、组定义 match 回 null', () => {
+    const state = foldForgeEventMessage(
+      EMPTY_FORGE_EVENT_STREAM,
+      progressEvt(1, { taskKey: 'feat-x/1.2' }),
+    )
+    const scalarData: ForgeMessageEventLike = {
+      type: 'user/message',
+      seq: 2,
+      data: 'garbage',
+    }
+    const missingId: ForgeMessageEventLike = {
+      type: 'user/message',
+      seq: 3,
+      data: { source: { kind: 'forge-dispatch' } },
+    }
+    expect(foldForgeEventMessage(state, scalarData)).toBe(state)
+    expect(foldForgeEventMessage(state, missingId)).toBe(state)
+    expect(forgeEventGroupDefinition.match(scalarData)).toBeNull()
+    expect(forgeEventGroupDefinition.match(missingId)).toBeNull()
+    const scalarProgress: ForgeMessageEventLike = {
+      type: 'forge/progress',
+      seq: 4,
+      data: 'garbage',
+    }
+    expect(foldForgeEventMessage(state, scalarProgress)).toBe(state)
   })
   it("1.2 progress 条目同组 fold：开组中追加（lastSeq 推进）；插话后开新组（'forge-progress-<seq>' 键）", () => {
     let state = foldForgeEventMessage(
