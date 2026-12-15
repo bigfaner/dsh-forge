@@ -332,7 +332,7 @@ describe('exit_spec（5.1 确认分支——表驱动）', () => {
     expect(qs[0]?.question).toContain('退出 Spec 状态')
     expect(qs[0]?.options?.map((o) => o.label)).toContain(AGREE_LABEL)
     // 提问通道经 exec.agent 携带（活根定向——官方 ask 契约）
-    expect(f.askCalls[0]?.agent).toBeDefined()
+    expect(f.askCalls[0]?.agent).toBeInstanceOf(Object)
   })
 })
 

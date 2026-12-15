@@ -24,10 +24,9 @@ describe('specCollabBody 残留占位符扫描（渲染不阻载，warn 留痕�
     const hit = warn.mock.calls
       .flat()
       .find((line) => String(line).includes('spec-collab-placeholder-residual'))
-    expect(
-      hit,
-      'warn 兜底未命中 spec-collab-placeholder-residual',
-    ).toBeDefined()
+    expect(hit, 'warn 兜底未命中 spec-collab-placeholder-residual').toBeTypeOf(
+      'string',
+    )
     expect(String(hit)).toContain('<未登记占位>')
   })
 

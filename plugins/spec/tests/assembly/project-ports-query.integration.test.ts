@@ -102,10 +102,10 @@ describe('project-ports-query 贯通（spec 消费侧——真实插件同 ctx�
     await new Promise((r) => setTimeout(r, 0))
     // ① 端口快照经真实 serial 到达（project onForgeProjectPortsQuery 应答）
     const ports = await queryForgeProjectPorts(rootCtx.serial.bind(rootCtx))
-    expect(ports).toBeDefined()
-    expect(ports!['forge.projects']).toBeDefined()
-    expect(ports!['forge.projectResolution']).toBeDefined()
-    expect(ports!['forge.dirFacts']).toBeDefined()
+    expect(ports).toBeInstanceOf(Object)
+    expect(ports!['forge.projects']).toBeInstanceOf(Object)
+    expect(ports!['forge.projectResolution']).toBeInstanceOf(Object)
+    expect(ports!['forge.dirFacts']).toBeInstanceOf(Object)
     // ② 端口方法返回真实 project 域数据：登记本项目行
     const projects = ports!['forge.projects']!
     const registeredRow = await projects.registerProject({
@@ -113,7 +113,7 @@ describe('project-ports-query 贯通（spec 消费侧——真实插件同 ctx�
       name: 'spec-ports',
       forgeDir: join(ws, '.forge', 'docs'),
     })
-    expect(registeredRow.projectId).toBeTruthy()
+    expect(registeredRow.projectId).toBeTypeOf('string')
     // ③ spec 真实消费点（提示段目录锚点现查）：归属 → 锚清单 → specs 基目录
     const lines: string[] = []
     const specsDir = await resolveSpecsDirOf(

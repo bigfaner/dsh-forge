@@ -339,7 +339,7 @@ describe('transition_spec 流转确认（表驱动）', () => {
       if (row.error !== undefined) {
         await expect(f.run(row.args)).rejects.toThrow(row.error)
       } else {
-        await expect(f.run(row.args)).resolves.toBeDefined()
+        await expect(f.run(row.args)).resolves.toBeInstanceOf(Object)
       }
       expect(f.askCalls).toHaveLength(row.expectAsk)
       expect(f.specs.calls).toHaveLength(row.expectTransition === true ? 1 : 0)
@@ -418,7 +418,7 @@ describe('transition_spec 流转确认（表驱动）', () => {
       TRANSITION_AGREE_LABEL,
     )
     // 提问通道经 exec.agent 携带（活根定向——官方 ask 契约）
-    expect(confirm?.agent).toBeDefined()
+    expect(confirm?.agent).toBeInstanceOf(Object)
   })
 
   it('AC3 取消路径回读不变行：输出为流转前快照（next: null）且零流转副作用', async () => {

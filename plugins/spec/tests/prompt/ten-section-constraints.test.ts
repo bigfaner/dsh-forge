@@ -186,7 +186,7 @@ describe('跨段约束（prompt-consolidation f5）：十段主会话渲染零�
     expect(
       GOLD_ASK_ANCHOR,
       '金样中未找到裁决锚句行——tenets 改版未同步金样',
-    ).toBeTruthy()
+    ).toBeTypeOf('string')
     expect(
       ANCHORS,
       '锚句清单未含金样裁决句——锚句与金样漂移，随金样同句迁移',

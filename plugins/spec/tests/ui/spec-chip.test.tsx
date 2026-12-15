@@ -265,7 +265,7 @@ describe('SpecChip 渲染结构', () => {
     expect(pill.contains(exit)).toBe(true)
     expect(
       label.compareDocumentPosition(exit) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy()
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
     expect(pill.firstElementChild).toBe(label)
     expect(pill.lastElementChild).toBe(exit)
   })

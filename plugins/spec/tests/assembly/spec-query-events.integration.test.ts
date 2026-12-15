@@ -298,7 +298,7 @@ describe('forge/spec-list-query / forge/spec-anchor-query 贯通（真实 cordis
       if (anchor === undefined) throw new Error('expected spec anchor snapshot')
       // 断言发射方取到的返回值 = spec 域 getSpecAnchor 真实快照
       expect(anchor.specStatus).toBe('approved')
-      expect(anchor.enteredAt).toBeTruthy()
+      expect(anchor.enteredAt).toBeTypeOf('string')
       expect(anchor.milestone).toBeNull()
     } finally {
       await m.dispose()
