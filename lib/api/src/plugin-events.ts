@@ -335,9 +335,7 @@ export type QueryAnswerPredicate = (response: unknown) => true | string
 //    [] 是合法应答。一个事件一个具名谓词，平铺 if-return，无嵌套三元。）
 
 /** task-settlements 应答良构：对象且 matches / unmatched 均为数组（行元素不深挖） */
-export function isTaskSettlementsAggregateAnswer(
-  response: unknown,
-): true | string {
+function isTaskSettlementsAggregateAnswer(response: unknown): true | string {
   if (typeof response !== 'object' || response === null) return '应答不是对象'
   const shape = response as Partial<TaskSettlementsAggregate>
   if (!Array.isArray(shape.matches)) return 'matches 不是数组'
@@ -346,13 +344,13 @@ export function isTaskSettlementsAggregateAnswer(
 }
 
 /** spec-list 应答良构：行数组（[] 是合法空清单） */
-export function isSpecListRowsAnswer(response: unknown): true | string {
+function isSpecListRowsAnswer(response: unknown): true | string {
   if (!Array.isArray(response)) return '应答不是行数组'
   return true
 }
 
 /** spec-anchor 应答良构：对象且 specStatus / enteredAt 为字符串、milestone 为 null 或对象 */
-export function isSpecAnchorSnapshotAnswer(response: unknown): true | string {
+function isSpecAnchorSnapshotAnswer(response: unknown): true | string {
   if (typeof response !== 'object' || response === null) return '应答不是对象'
   const shape = response as Partial<SpecAnchorSnapshot>
   if (typeof shape.specStatus !== 'string') return 'specStatus 不是字符串'
@@ -363,15 +361,13 @@ export function isSpecAnchorSnapshotAnswer(response: unknown): true | string {
 }
 
 /** project-ports 应答良构：对象（五缝键均可选缺席，空键对象合法） */
-export function isProjectPortsSnapshotAnswer(response: unknown): true | string {
+function isProjectPortsSnapshotAnswer(response: unknown): true | string {
   if (typeof response !== 'object' || response === null) return '应答不是对象'
   return true
 }
 
 /** expert-profile 应答良构：对象且 miss 档（若在）取值在判别词表内 */
-export function isExpertProfileQueryResultAnswer(
-  response: unknown,
-): true | string {
+function isExpertProfileQueryResultAnswer(response: unknown): true | string {
   if (typeof response !== 'object' || response === null) return '应答不是对象'
   const miss = (response as { miss?: unknown }).miss
   if (miss !== undefined && miss !== 'not-found' && miss !== 'disabled')
@@ -380,7 +376,7 @@ export function isExpertProfileQueryResultAnswer(
 }
 
 /** expert-list 应答良构：行数组（[] 是合法空清单） */
-export function isExpertListRowsAnswer(response: unknown): true | string {
+function isExpertListRowsAnswer(response: unknown): true | string {
   if (!Array.isArray(response)) return '应答不是行数组'
   return true
 }
@@ -469,11 +465,8 @@ export interface TaskCardsQueryInput {
   readonly slug: string
 }
 
-/** 应答 = 该容器全状态任务卡行（行形态 = lib 单源 TaskCard；[] 是合法空答复——零卡放行） */
-export type TaskCardsQueryResult = readonly TaskCard[]
-
 /** task-cards 应答良构：行数组（[] 是合法零卡答复；行元素不深挖——对齐顶层形状口径） */
-export function isTaskCardsRowsAnswer(response: unknown): true | string {
+function isTaskCardsRowsAnswer(response: unknown): true | string {
   if (!Array.isArray(response)) return '应答不是行数组'
   return true
 }
@@ -705,7 +698,7 @@ export function queryForgeExpertList(
 
 // ── ⑥⑦⑧ dirKeys 握手（工厂产物）──
 
-export const emitForgeDirKeysDeclared = makeEmit<DirKeysDeclaredPayload>(
+const emitForgeDirKeysDeclared = makeEmit<DirKeysDeclaredPayload>(
   FORGE_DIR_KEYS_DECLARED,
 )
 
@@ -713,7 +706,7 @@ export const emitForgeDirKeysRequest = makeEmit<DirKeysRequestPayload>(
   FORGE_DIR_KEYS_REQUEST,
 )
 
-export const emitForgeDirKeysWithdrawn = makeEmit<DirKeysWithdrawnPayload>(
+const emitForgeDirKeysWithdrawn = makeEmit<DirKeysWithdrawnPayload>(
   FORGE_DIR_KEYS_WITHDRAWN,
 )
 
@@ -721,7 +714,7 @@ export const onForgeDirKeysDeclared = makeNotifyOn<DirKeysDeclaredPayload>(
   FORGE_DIR_KEYS_DECLARED,
 )
 
-export const onForgeDirKeysRequest = makeNotifyOn<DirKeysRequestPayload>(
+const onForgeDirKeysRequest = makeNotifyOn<DirKeysRequestPayload>(
   FORGE_DIR_KEYS_REQUEST,
 )
 

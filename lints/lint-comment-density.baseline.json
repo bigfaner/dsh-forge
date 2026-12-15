@@ -26,7 +26,7 @@
     "lib/api/src/labels.ts": 46,
     "lib/api/src/plugin-contracts.ts": 8,
     "lib/api/src/plugin-events.test.ts": 11,
-    "lib/api/src/plugin-events.ts": 204,
+    "lib/api/src/plugin-events.ts": 203,
     "lib/api/src/ports.ts": 67,
     "lib/api/src/profile-template.ts": 12,
     "lib/api/src/scope.test.ts": 32,
