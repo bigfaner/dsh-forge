@@ -2,6 +2,7 @@
 import { createRoot } from 'react-dom/client'
 import '@deepseek-ai/dsh-client-ui-theme/src/styles/design-platform.css'
 import '@deepseek-ai/dsh-client-ui-theme/src/styles/base.css'
+import '@deepseek-ai/dsh-client-ui-theme/src/styles/gradient-shadow-text.css'
 import '@deepseek-ai/dsh-client-ui-theme/src/styles/scrollbar.css'
 import '@deepseek-ai/dsh-client-ui-theme/src/styles/focus.css'
 import '@deepseek-ai/dsh-client-ui-theme/src/styles/corner-shape.css'

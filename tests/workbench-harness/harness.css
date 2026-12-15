@@ -77,3 +77,10 @@ body {
 .dswf-fx-session-node[hidden] {
   display: none;
 }
+
+/* 折叠场景块体：高度明显高于折叠收窄上限（次要块 max-height = 行高令牌 × 12），
+   折叠生效 = 块体收窄且内容被裁剪；高度值取令牌倍数以上的固定刻度（纯测试夹具形态）。 */
+.dswf-fx-tall {
+  flex: none;
+  height: calc(var(--dsw-font-m-18-line-height) * 24);
+}

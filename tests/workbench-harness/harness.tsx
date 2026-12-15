@@ -1,9 +1,10 @@
-// 测试壳控制条与挂载：宽度预设 / 浅深主题 / 激活态 / 会话位三态 / 四态覆盖层场景——
+// 测试壳控制条与挂载：宽度预设 / 浅深主题 / 激活态 / 会话位三态 / 四态覆盖层 / 次要块折叠场景——
 // 全部状态经 data-dswf-* 锚暴露（所见即所得：显示的选中态 = 实际传入装配的属性）。
-// 仅测试目录；直接挂载真实 plugins/forge 页面装配，不经过任何打包产物。
+// 仅测试目录；直接挂载真实 plugins/forge 页面装配与布局框架，不经过任何打包产物。
 import { useEffect, useState } from 'react'
-import type { ReactElement, ReactNode } from 'react'
+import type { ReactElement } from 'react'
 import { ForgeWorkbenchPage } from '../../plugins/forge/ui/workbench/page/index.js'
+import { WorkbenchFrame } from '../../plugins/forge/ui/workbench/layout/index.js'
 import type { WorkbenchPhase } from '../../plugins/forge/ui/workbench/layout/overlay.js'
 import { fixtureService } from './fixture-service.js'
 
@@ -15,6 +16,9 @@ type PhaseOption = WorkbenchPhase
 
 const SESSION_MODES = ['visible', 'hidden', 'empty'] as const
 type SessionMode = (typeof SESSION_MODES)[number]
+
+const BLOCKS_SCENARIOS = ['page', 'secondary'] as const
+type BlocksScenario = (typeof BLOCKS_SCENARIOS)[number]
 
 const EMPTY_MESSAGE = '主区暂无内容（夹具）'
 const ERROR_MESSAGE = '模拟加载失败（夹具）'
@@ -40,7 +44,9 @@ function ControlButton(props: {
   )
 }
 
-function SessionNode(props: { readonly mode: SessionMode }): ReactNode {
+export function SessionNode(props: {
+  readonly mode: SessionMode
+}): ReactElement | null {
   if (props.mode === 'empty') return null
   return (
     <div
@@ -53,18 +59,41 @@ function SessionNode(props: { readonly mode: SessionMode }): ReactNode {
   )
 }
 
+/** 折叠场景块体：内容高于折叠收窄上限（次要块折叠生效 = 块体高度被收窄且内容被裁剪）。 */
+function TallBlockContent(props: { readonly anchor: string }): ReactElement {
+  return <div className="dswf-fx-tall" data-dswf-fx-tall={props.anchor} />
+}
+
+/** 折叠场景四块：主要块通栏/两列，次要块（需关注、缺陷）在纵向堆叠态带折叠标记。 */
+const SECONDARY_SCENARIO_BLOCKS = [
+  { title: '主要一（夹具）', content: <TallBlockContent anchor="primary-1" /> },
+  { title: '主要二（夹具）', content: <TallBlockContent anchor="primary-2" /> },
+  {
+    title: '需关注（夹具）',
+    secondary: true,
+    content: <TallBlockContent anchor="secondary-watch" />,
+  },
+  {
+    title: '缺陷（夹具）',
+    secondary: true,
+    content: <TallBlockContent anchor="secondary-bugs" />,
+  },
+] as const
+
 function ControlBar(props: {
   readonly width: WidthPreset
   readonly dark: boolean
   readonly active: boolean
   readonly session: SessionMode
   readonly phase: PhaseOption
+  readonly blocks: BlocksScenario
   readonly retryCount: number
   readonly onWidth: (width: WidthPreset) => void
   readonly onDark: (dark: boolean) => void
   readonly onActive: (active: boolean) => void
   readonly onSession: (mode: SessionMode) => void
   readonly onPhase: (phase: PhaseOption) => void
+  readonly onBlocks: (scenario: BlocksScenario) => void
 }): ReactElement {
   return (
     <div
@@ -76,6 +105,7 @@ function ControlBar(props: {
       data-dswf-fixture-width={String(props.width)}
       data-dswf-fixture-session={props.session}
       data-dswf-fixture-phase={props.phase}
+      data-dswf-fixture-blocks={props.blocks}
       data-dswf-fixture-retry-count={String(props.retryCount)}
     >
       {WIDTH_PRESETS.map((preset) => (
@@ -136,6 +166,16 @@ function ControlBar(props: {
           onSelect={() => props.onPhase(phase)}
         />
       ))}
+      {BLOCKS_SCENARIOS.map((scenario) => (
+        <ControlButton
+          key={scenario}
+          ctl="blocks"
+          value={scenario}
+          label={scenario === 'page' ? '页面装配' : '折叠场景'}
+          selected={props.blocks === scenario}
+          onSelect={() => props.onBlocks(scenario)}
+        />
+      ))}
     </div>
   )
 }
@@ -146,6 +186,7 @@ export function WorkbenchHarness(): ReactElement {
   const [active, setActive] = useState(true)
   const [session, setSession] = useState<SessionMode>('empty')
   const [phase, setPhase] = useState<PhaseOption>('ready')
+  const [blocks, setBlocks] = useState<BlocksScenario>('page')
   const [retryCount, setRetryCount] = useState(0)
 
   useEffect(() => {
@@ -168,29 +209,51 @@ export function WorkbenchHarness(): ReactElement {
         active={active}
         session={session}
         phase={phase}
+        blocks={blocks}
         retryCount={retryCount}
         onWidth={setWidth}
         onDark={setDark}
         onActive={setActive}
         onSession={setSession}
         onPhase={setPhase}
+        onBlocks={setBlocks}
       />
       <div
         className="dswf-fx-viewport"
         data-dswf-fixture-viewport=""
         style={{ width }}
       >
-        <ForgeWorkbenchPage
-          service={fixtureService}
-          entry={{ id: 'forge-workbench-harness' }}
-          active={active}
-          conversation={
-            session === 'empty' ? null : <SessionNode mode={session} />
-          }
-          phase={phase}
-          stateMessage={stateMessage}
-          onRetry={() => setRetryCount((count) => count + 1)}
-        />
+        {blocks === 'page' ? (
+          <ForgeWorkbenchPage
+            service={fixtureService}
+            entry={{ id: 'forge-workbench-harness' }}
+            active={active}
+            conversation={
+              session === 'empty' ? null : <SessionNode mode={session} />
+            }
+            phase={phase}
+            stateMessage={stateMessage}
+            onRetry={() => setRetryCount((count) => count + 1)}
+          />
+        ) : (
+          <WorkbenchFrame
+            service={fixtureService}
+            entry={{ id: 'forge-workbench-harness-secondary' }}
+            active={active}
+            conversation={null}
+            phase={phase}
+            stateMessage={stateMessage}
+            onRetry={() => setRetryCount((count) => count + 1)}
+            blocks={SECONDARY_SCENARIO_BLOCKS}
+            slots={{
+              header: null,
+              main: null,
+              pageViews: null,
+              session: null,
+              overlay: null,
+            }}
+          />
+        )}
       </div>
     </div>
   )

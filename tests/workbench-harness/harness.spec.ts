@@ -1,6 +1,7 @@
 // 独立壳真浏览器断言（fixture 模式，秒级快门，不挂 FORGE_COMBO_E2E=1）：
-// 布局几何与断点、主题、激活态、会话位三态、四态覆盖层——断言锚一律 data-dswf-* 稳定属性，
-// 禁文案正则与坐标点击；每条断言带状态后效断言。几何结果断言不落 vitest（无布局引擎）。
+// 布局几何与断点、主题、激活态、会话位三态、四态覆盖层、次要块折叠、单字竖排与控件裁切——
+// 断言锚一律 data-dswf-* 稳定属性，禁文案正则与坐标点击；几何断言 getBoundingClientRect 实测并把数值写进断言消息。
+// 每条断言带状态后效断言。几何结果断言不落 vitest（无布局引擎）。
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
@@ -27,8 +28,14 @@ async function assertNoHorizontalOverflow(page: Page) {
     fixtureClient:
       document.querySelector('[data-dswf-fixture-viewport]')?.clientWidth ?? 0,
   }))
-  expect(overflow.document).toBeLessThanOrEqual(0)
-  expect(overflow.fixture).toBeLessThanOrEqual(overflow.fixtureClient)
+  expect(
+    overflow.document,
+    `整页横向溢出 documentElement(scrollWidth-clientWidth)=${overflow.document} 应 ≤ 0`,
+  ).toBeLessThanOrEqual(0)
+  expect(
+    overflow.fixture,
+    `壳视口横向溢出 fixture(scrollWidth=${overflow.fixture} clientWidth=${overflow.fixtureClient}) 应无溢出`,
+  ).toBeLessThanOrEqual(overflow.fixtureClient)
 }
 
 test('真实页面装配挂载：1440 预设并排、四占位块、无横向溢出', async ({
@@ -72,6 +79,171 @@ test('宽度预设：788 → 纵向堆叠；2100 → 并排，双向均无横向
     'data-dswf-ctl-selected',
     '',
   )
+})
+
+test('1440（侧栏展开等效主区宽度）主区首行免滚动可见且高度不小于最小高度', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await expect(page.locator(FRAME)).toHaveAttribute(
+    'data-dswf-arrange',
+    'side-by-side',
+  )
+  const firstRow = await page.evaluate(() => {
+    const scroller = document.querySelector('.dswf-wb-scroll')
+    const block = document.querySelector('[data-dswf-block]')
+    if (scroller === null || block === null) return null
+    const scrollRect = scroller.getBoundingClientRect()
+    const blockRect = block.getBoundingClientRect()
+    return {
+      scrollTop: scroller.scrollTop,
+      visible:
+        blockRect.top >= scrollRect.top && blockRect.top < scrollRect.bottom,
+      blockHeight: blockRect.height,
+      minHeight: Number.parseFloat(getComputedStyle(block).minHeight),
+    }
+  })
+  if (firstRow === null) throw new Error('主区首行块未找到')
+  expect(
+    firstRow.scrollTop,
+    `主区滚动容器初始未滚动 scrollTop=${firstRow.scrollTop} 应为 0（免滚动取证）`,
+  ).toBe(0)
+  expect(
+    firstRow.visible,
+    `主区首行未免滚动可见（块顶未落在滚动容器可视带内）`,
+  ).toBe(true)
+  expect(
+    firstRow.blockHeight,
+    `主区首行高度 ${firstRow.blockHeight}px 应不小于占位最小高度 ${firstRow.minHeight}px`,
+  ).toBeGreaterThanOrEqual(firstRow.minHeight)
+})
+
+test('≥900 并排几何：首尾块通栏、行二两列同顶、块组无横向溢出', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await expect(page.locator(FRAME)).toHaveAttribute(
+    'data-dswf-arrange',
+    'side-by-side',
+  )
+  const geo = await page.evaluate(() => {
+    const rectOf = (el: Element) => {
+      const r = el.getBoundingClientRect()
+      return { left: r.left, right: r.right, top: r.top, width: r.width }
+    }
+    const group = document.querySelector('[data-dswf-workbench-blocks]')
+    const blocks = [
+      ...document.querySelectorAll(
+        '[data-dswf-workbench-blocks] > [data-dswf-block]',
+      ),
+    ]
+    if (group === null || blocks.length !== 4) return null
+    const g = rectOf(group)
+    const [b0, b1, b2, b3] = blocks.map(rectOf)
+    if (
+      b0 === undefined ||
+      b1 === undefined ||
+      b2 === undefined ||
+      b3 === undefined
+    )
+      return null
+    return {
+      groupWidth: g.width,
+      firstFullSpan: Math.abs(b0.width - g.width) < 1,
+      lastFullSpan: Math.abs(b3.width - g.width) < 1,
+      rowPairSameTop: Math.abs(b1.top - b2.top) < 1,
+      rowPairSideBySide: b1.right <= b2.left + 1,
+      columnNarrowerThanFull: b1.width < b0.width,
+    }
+  })
+  if (geo === null) throw new Error('并排几何取样失败（块组或四块未找到）')
+  expect(geo.firstFullSpan, `首块未通栏（块组宽 ${geo.groupWidth}）`).toBe(true)
+  expect(geo.lastFullSpan, `末块未通栏（块组宽 ${geo.groupWidth}）`).toBe(true)
+  expect(geo.rowPairSameTop, '行二两列未顶对齐（块2/块3 top 差 ≥ 1px）').toBe(
+    true,
+  )
+  expect(geo.rowPairSideBySide, '行二两列未并排（块2 右缘越过块3 左缘）').toBe(
+    true,
+  )
+  expect(geo.columnNarrowerThanFull, '两列块宽未窄于通栏块宽').toBe(true)
+  await assertNoHorizontalOverflow(page)
+})
+
+test('<900 堆叠与折叠：788 次要块带折叠标记且块体收窄，并排态无折叠', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await control(page, 'blocks', 'secondary').click()
+  await expect(page.locator('[data-dswf-fixture-bar]')).toHaveAttribute(
+    'data-dswf-fixture-blocks',
+    'secondary',
+  )
+
+  // 并排态：无任何折叠标记，次要块体完整呈现夹具高内容
+  await expect(page.locator(FRAME)).toHaveAttribute(
+    'data-dswf-arrange',
+    'side-by-side',
+  )
+  await expect(page.locator('[data-dswf-block][data-collapsed]')).toHaveCount(0)
+  const expanded = await page.evaluate(() => {
+    const body = document.querySelector(
+      '[data-dswf-block="2"] .dswf-wb-block-body',
+    )
+    const tall = document.querySelector('[data-dswf-fx-tall="secondary-watch"]')
+    if (body === null || tall === null) return null
+    return {
+      bodyHeight: body.clientHeight,
+      tallHeight: tall.getBoundingClientRect().height,
+    }
+  })
+  if (expanded === null) throw new Error('并排态块体取样失败')
+  expect(
+    expanded.bodyHeight,
+    `并排态次要块体高 ${expanded.bodyHeight}px 应完整呈现内容高 ${expanded.tallHeight}px`,
+  ).toBeGreaterThanOrEqual(expanded.tallHeight - 1)
+
+  // 堆叠态：次要块带折叠标记，块体收窄且内容被裁剪（折叠生效）
+  await control(page, 'width', '788').click()
+  await expect(page.locator(FRAME)).toHaveAttribute(
+    'data-dswf-arrange',
+    'stacked',
+  )
+  await expect(page.locator('[data-dswf-block="2"]')).toHaveAttribute(
+    'data-collapsed',
+    '',
+  )
+  await expect(page.locator('[data-dswf-block="3"]')).toHaveAttribute(
+    'data-collapsed',
+    '',
+  )
+  await expect(page.locator('[data-dswf-block="0"]')).not.toHaveAttribute(
+    'data-collapsed',
+  )
+  await expect(page.locator('[data-dswf-block="1"]')).not.toHaveAttribute(
+    'data-collapsed',
+  )
+  const collapsed = await page.evaluate(() => {
+    const body = document.querySelector(
+      '[data-dswf-block="2"] .dswf-wb-block-body',
+    )
+    const tall = document.querySelector('[data-dswf-fx-tall="secondary-watch"]')
+    if (body === null || tall === null) return null
+    return {
+      bodyHeight: body.clientHeight,
+      bodyScrollHeight: body.scrollHeight,
+      tallHeight: tall.getBoundingClientRect().height,
+    }
+  })
+  if (collapsed === null) throw new Error('堆叠态块体取样失败')
+  expect(
+    collapsed.bodyHeight,
+    `堆叠态次要块体高 ${collapsed.bodyHeight}px 应收窄于内容高 ${collapsed.tallHeight}px（折叠生效）`,
+  ).toBeLessThan(collapsed.tallHeight)
+  expect(
+    collapsed.bodyScrollHeight,
+    `堆叠态次要块体 scrollHeight=${collapsed.bodyScrollHeight} 应大于 clientHeight=${collapsed.bodyHeight}（内容被裁剪）`,
+  ).toBeGreaterThan(collapsed.bodyHeight)
+  await assertNoHorizontalOverflow(page)
 })
 
 test('浅/深主题切换：body 属性与框架底色后效', async ({ page }) => {
@@ -166,4 +338,106 @@ test('四态覆盖层：加载不卸载内容、空态、错误带重试、回�
   await control(page, 'phase', 'ready').click()
   await expect(page.locator(OVERLAY)).toHaveCount(0)
   await expect(page.locator(BLOCKS)).toBeVisible()
+})
+
+test('侧栏展开与窄排布下无单字竖排且关键控件无裁切', async ({ page }) => {
+  await page.goto('/')
+
+  // 展开态（1440 + 会话节点在位）与窄排布态（788 + 空位引导）两种取证条件；
+  // M1 会话位无独立收起形态，展开/收起以宽度预设 × 会话位三态等效取证。
+  const scenarios = [
+    { width: '1440', session: 'visible', label: '1440 侧栏展开' },
+    { width: '788', session: 'empty', label: '788 窄排布' },
+  ] as const
+
+  for (const scenario of scenarios) {
+    await control(page, 'width', scenario.width).click()
+    await control(page, 'session', scenario.session).click()
+    await control(page, 'phase', 'error').click()
+    await expect(page.locator(OVERLAY)).toHaveAttribute(
+      'data-dswf-overlay',
+      'error',
+    )
+    await expect(page.locator('[data-dswf-fixture-session-node]')).toHaveCount(
+      scenario.session === 'visible' ? 1 : 0,
+    )
+
+    // 单字竖排 = 文本节点被挤成逐字换行（一个文本节点拆成多个行盒）；
+    // 取工作台锚下所有非空白文本节点，各自行盒数应为 1。
+    const lineBoxes = await page.evaluate(() => {
+      const roots = [
+        ...document.querySelectorAll(
+          '[data-dsh-workbench-toolbar], [data-dswf-workbench-session], [data-dswf-overlay], [data-dswf-workbench-blocks]',
+        ),
+      ]
+      const boxes: number[] = []
+      for (const root of roots) {
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+        const range = document.createRange()
+        let node = walker.nextNode()
+        while (node !== null) {
+          if ((node.textContent ?? '').trim().length > 0) {
+            range.selectNodeContents(node)
+            boxes.push(range.getClientRects().length)
+          }
+          node = walker.nextNode()
+        }
+      }
+      return { counts: boxes, total: boxes.length }
+    })
+    expect(
+      lineBoxes.total,
+      `${scenario.label}：文本节点取样为空（锚面缺失）`,
+    ).toBeGreaterThan(0)
+    expect(
+      lineBoxes.counts.filter((count) => count !== 1),
+      `${scenario.label}：发现单字竖排（文本节点被逐字换行）`,
+    ).toEqual([])
+
+    // 关键控件矩形完整落在其容器内（1px 容差）：顶栏在框架内、重试钮在覆盖层宿主内、会话位内容在会话位内
+    const clipping = await page.evaluate(() => {
+      const rectOf = (el: Element) => el.getBoundingClientRect()
+      const contains = (outer: DOMRect, inner: DOMRect) =>
+        inner.left >= outer.left - 1 &&
+        inner.right <= outer.right + 1 &&
+        inner.top >= outer.top - 1 &&
+        inner.bottom <= outer.bottom + 1
+      const frame = document.querySelector('[data-dswf-workbench-frame]')
+      const toolbar = document.querySelector('[data-dsh-workbench-toolbar]')
+      const overlayHost = document.querySelector('[data-dswf-overlay-host]')
+      const retry = document.querySelector('[data-dswf-overlay-retry]')
+      const session = document.querySelector('[data-dswf-workbench-session]')
+      const sessionGuide = document.querySelector('[data-dswf-session-guide]')
+      const sessionNode = document.querySelector(
+        '[data-dswf-fixture-session-node]',
+      )
+      if (frame === null || toolbar === null || overlayHost === null)
+        return null
+      const issues: string[] = []
+      if (!contains(rectOf(frame), rectOf(toolbar)))
+        issues.push('toolbar escapes frame')
+      if (retry !== null && !contains(rectOf(overlayHost), rectOf(retry)))
+        issues.push('retry escapes overlay-host')
+      if (
+        sessionGuide !== null &&
+        session !== null &&
+        !contains(rectOf(session), rectOf(sessionGuide))
+      )
+        issues.push('session-guide escapes session')
+      if (
+        sessionNode !== null &&
+        session !== null &&
+        !contains(rectOf(session), rectOf(sessionNode))
+      )
+        issues.push('session-node escapes session')
+      return { issues }
+    })
+    if (clipping === null) throw new Error(`${scenario.label}：裁切取证锚缺失`)
+    expect(
+      clipping.issues,
+      `${scenario.label}：关键控件被裁切 ${JSON.stringify(clipping.issues)}`,
+    ).toEqual([])
+
+    await control(page, 'phase', 'ready').click()
+  }
 })
