@@ -53,7 +53,7 @@ describe('零运行时依赖守卫', () => {
       source.indexOf('client: {'),
     )
     const external = /external:\s*(\[[^\]]*\])/.exec(hostBlock)?.[1]
-    expect(external, 'host.external 缺席或非字面量数组').toBeDefined()
+    expect(external, 'host.external 缺席或非字面量数组').toBeTypeOf('string')
     expect(JSON.parse(external!.replace(/'/g, '"'))).toEqual(['@deepseek-ai/*'])
     for (const engine of ENGINES) {
       expect(

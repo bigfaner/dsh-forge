@@ -81,7 +81,7 @@ describe('装配三员逐员可调用 + 返回值过各自 output.schema 官方�
         ])
         const toolOf = (name: string): ToolDefinition => {
           const t = rt.registeredTools.find((x) => x.name === name)
-          expect(t, name).toBeDefined()
+          expect(t, name).toBeInstanceOf(Object)
           return t!
         }
         // exec 桩：官方 ToolRunContext 替身（真形状子集断言，见 exec-stub）
