@@ -362,6 +362,21 @@ export default defineConfig({
           },
         },
       },
+      // workbench-harness 独立壳夹具契约单测（forge-workbench-business-page：fixture 替身
+      // 形状 + 会话位三态渲染语义——布局几何/断点归 Playwright harness 批次；消费
+      // plugins/forge 页面装配 → primitives css 走 vite inline 管道，forge-ui 池同构）
+      {
+        test: {
+          name: 'workbench-harness',
+          include: ['tests/workbench-harness/**/*.test.ts'],
+          environment: 'happy-dom',
+          server: {
+            deps: {
+              inline: ['@deepseek-ai/dsh-client-ui-primitives'],
+            },
+          },
+        },
+      },
       // e2e 支撑层纯逻辑单测（5.1 replay 层起步——format/fixtures/executor/db-insert；
       // 走查面归 Playwright（e2e/specs），此处只收不启 Electron 的纯函数/纯 Node 面）
       { test: { name: 'e2e-support', include: ['e2e/support/**/*.test.ts'] } },
