@@ -51,11 +51,11 @@
       }
     },
     "lints/lint-selftest.mjs": {
-      "sha256": "31c6ac2f5a9566e727e19b503ed3c68bdb828e3154e4289d52a4ce3cb2174e98",
+      "sha256": "dc097bb8031a87d082886adc84c672e9a4fda54036e6ce42c3dbf8ee2088832f",
       "approved": {
-        "question": "是否批准修改受保护文件 lints/lint-selftest.mjs（兼容 lint-tool-schema.baseline.json 缩空已删终态）并同步 lints/lint-baseline.json？",
-        "answer": "批准修改 lints/lint-selftest.mjs 并同步哈希基线（推荐）",
-        "date": "2026-12-13"
+        "question": "是否批准修改 lints/lint-type-escape.mjs、lints/lint-comment-density.mjs、lints/lint-selftest.mjs：as never 与 <never> 判定、分类计数、追加 tests/e2e 扫描根、冻结目录登记白名单、自证夹具？",
+        "answer": "用户于 2026-12-15 在 ask_user_question 选择「批准修改（推荐）」。本卡（M13b 2.2）实际改动：lint-selftest.mjs 新增 as never 负样例夹具（赋值/实参/返回/泛型调用实参/回调体位五体位、<never>x、模板插值内、tests/** 与 e2e/support 各一处、源码文件带 @ts-expect-error 的 as never）与正样例（注释/字符串提及、nevertype、as nevermind、never 类型位合法用法），既有 4 个用 1 as never 占位的夹具换写法（const bad: string = 1）并同步夹具基线计数，sweep 清扫根扩到 tests、e2e，新增扩根不外溢断言（超长函数 lint 与注释密度 lint 对 tests/e2e 零新增红）。本条为 prettier --write 后的最终哈希复述。",
+        "date": "2026-12-15"
       }
     },
     "lints/lint-shell-spawn.mjs": {
@@ -139,10 +139,10 @@
       }
     },
     "lints/lint-type-escape.mjs": {
-      "sha256": "23540d2572fe738449f855f54916dd466b532ebaf4e04930de42e2846af3f46a",
+      "sha256": "7cc243afc38011d1dc0ba33c41fe36bd74a06b02532c5d1e8b58afb992c56601",
       "approved": {
         "question": "是否批准修改 lints/lint-type-escape.mjs、lints/lint-comment-density.mjs、lints/lint-selftest.mjs：as never 与 <never> 判定、分类计数、追加 tests/e2e 扫描根、冻结目录登记白名单、自证夹具？",
-        "answer": "批准修改（2026-12-15 在 ask_user_question 选择「批准修改（推荐）」）。本卡（M13b 2.1）实际改动：写基线入口补冻结目录登记白名单回调（只放行 plugins/project/ui/dock-tabs/overview/ 前缀条目的新增与计数上升）、--register-frozen-as-never 冻结目录 as never 存量登记入口；as never 与 <never> 判定、分类计数、追加 tests/e2e 扫描根、自证夹具归 2.2。本条为 prettier --write 后的最终哈希复述。",
+        "answer": "用户于 2026-12-15 在 ask_user_question 选择「批准修改（推荐）」。本卡（M13b 2.2）实际改动：lint-type-escape.mjs 上线 as never 与 <never> 尖括号断言判定（剥离管线后词级匹配，独立命中类别，: never / never[] / satisfies never / assertNever 等类型位合法用法不命中，@ts-expect-error 不豁免同处 as never）、成功日志追加 any 系 / unknown 系 / as never 分类计数、scanTypeEscape 调用 collectScanFiles 时追加 tests、e2e 两个扫描根（已核实 tests、e2e 下无 scripts/ 子树）。lint-comment-density.mjs 本卡未改动（extraRoots 参数归 2.1）。本条为 prettier --write 后的最终哈希复述。",
         "date": "2026-12-15"
       }
     }

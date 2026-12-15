@@ -25,7 +25,12 @@
 // writeBaselineGuarded（只减不增护栏：基线不存在或新计数均不高于既有基线才写；超基线拒整体写、
 // 不可解析拒写不覆盖）。写入口带冻结目录登记白名单回调：只放行 plugins/project/ui/dock-tabs/overview/
 // 前缀条目的新增与计数上升（spec §3.1，2026-12-13 用户裁决）；--register-frozen-as-never 把
-// 冻结目录 as never 存量逐文件叠加进既有基线（判定规则本体归 M13b 2.2，不在检查路径）。
+// 冻结目录 as never 存量逐文件叠加进既有基线（登记口径与判定规则同一：剥离注释与字面量后匹配）。
+// as never 规则本体（M13b 2.2）：剥离管线后的代码上词级匹配 as never 与 <never> 尖括号断言，
+// 独立命中类别（不并入 any / unknown 系）——`: never`、never[]、satisfies never、assertNever 等
+// 类型位合法用法不命中；@ts-expect-error 的放行只作用于指令命中本身，同一处 as never 仍计入。
+// 扫描面（M13b 2.2）：本 lint 调用 collectScanFiles 时追加 tests、e2e 两个扫描根（共享默认根与
+// 其余两条 lint 单参调用不变）；成功日志追加 any 系 / unknown 系 / as never 分类计数。
 import { readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -103,7 +108,7 @@ function indexSignatureSpans(code) {
 const inSpans = (spans, start, end) =>
   spans.some(([s, e]) => start < e && s < end)
 
-function* escapeWordHits(code, regex, occupied) {
+function* escapeWordHits(code, regex, occupied, category) {
   regex.lastIndex = 0
   let m
   while ((m = regex.exec(code)) !== null) {
@@ -112,6 +117,7 @@ function* escapeWordHits(code, regex, occupied) {
     yield {
       line: code.slice(0, m.index).split('\n').length,
       text: code.slice(Math.max(0, m.index - 16), m.index + m[0].length + 16),
+      category,
     }
   }
 }
@@ -190,8 +196,11 @@ export function typeEscapeHits(raw, isTest, ts = loadTs(), isTsx = false) {
   const occupied = indexSignatureSpans(code)
   return [
     ...indexSignatureHits(code, occupied),
-    ...escapeWordHits(code, RE_ANY, occupied),
-    ...escapeWordHits(code, RE_UNKNOWN, occupied),
+    ...escapeWordHits(code, RE_ANY, occupied, 'any'),
+    ...escapeWordHits(code, RE_UNKNOWN, occupied, 'unknown'),
+    // as never 与 <never> 独立命中类别（不并入 any / unknown 系；登记口径同 RE_AS_NEVER）
+    ...escapeWordHits(code, RE_AS_NEVER, [], 'as-never'),
+    ...escapeWordHits(code, RE_ANGLE_NEVER, [], 'as-never'),
     ...code
       .split('\n')
       .map((line, i) =>
@@ -205,18 +214,29 @@ export function typeEscapeHits(raw, isTest, ts = loadTs(), isTsx = false) {
 }
 
 function* indexSignatureHits(code, spans) {
-  for (const [start] of spans) {
+  const reAny = new RegExp(RE_ANY.source)
+  const reUnknown = new RegExp(RE_UNKNOWN.source)
+  for (const [start, end] of spans) {
+    const slice = code.slice(start, end)
     yield {
       line: code.slice(0, start).split('\n').length,
       text: code.slice(Math.max(0, start - 8), start + 40),
+      category: reAny.test(slice)
+        ? 'any'
+        : reUnknown.test(slice)
+          ? 'unknown'
+          : undefined,
     }
   }
 }
 
+/** 本 lint 追加的扫描根（spec §3.1：共享默认根与其余两条 lint 单参调用不变，M13b 2.2） */
+const EXTRA_SCAN_ROOTS = ['tests', 'e2e']
+
 /** 扫描全仓：Map<比较键, { rel, hits, isTest }>；ts 由调用方（main）加载传入 */
 export function scanTypeEscape(root, ts) {
   const result = new Map()
-  for (const absPath of collectScanFiles(root)) {
+  for (const absPath of collectScanFiles(root, EXTRA_SCAN_ROOTS)) {
     const rel = toPosix(relative(root, absPath))
     const key = pathKey(rel)
     if (result.has(key)) continue
@@ -244,6 +264,9 @@ const FROZEN_PREFIX = 'plugins/project/ui/dock-tabs/overview/'
 /** as never 类型断言词级匹配（登记口径与判定规则上线后一致：剥离注释与字面量后匹配） */
 const RE_AS_NEVER = /(?<![\w$.])as\s+never(?![\w$])/g
 
+/** as never 尖括号断言（<never>x）：词级匹配，类型位合法用法（Promise<never> 等泛型实参前有标识符）不命中 */
+const RE_ANGLE_NEVER = /(?<![\w$.])<never>/g
+
 /**
  * 冻结目录登记白名单回调：只放行冻结前缀条目的新增与计数上升；其它前缀的新增条目
  * 与既有条目计数上升一律拒绝。writeBaselineGuarded 仅在存在超基线条目时调用本回调。
@@ -258,7 +281,7 @@ function frozenRegisterAllowed(existingCounts, newCounts) {
 
 /**
  * 冻结目录 as never 存量逐文件计数（剥离注释与字面量后判定）：
- * Map<比较键, 处数>。登记通道专用——判定规则本体归 M13b 2.2，扫描/检查路径不使用。
+ * Map<比较键, 处数>。登记通道专用（与检查路径同一判定：escapeWordHits + RE_AS_NEVER）。
  */
 function frozenAsNeverCounts(root, ts) {
   const counts = new Map()
@@ -282,9 +305,17 @@ function main() {
   const scanned = scanTypeEscape(ROOT, ts)
   let total = 0
   let testTotal = 0
+  let anyCount = 0
+  let unknownCount = 0
+  let asNeverCount = 0
   for (const d of scanned.values()) {
     total += d.hits.length
     if (d.isTest) testTotal += d.hits.length
+    for (const h of d.hits) {
+      if (h.category === 'any') anyCount++
+      else if (h.category === 'unknown') unknownCount++
+      else if (h.category === 'as-never') asNeverCount++
+    }
   }
   if (process.argv.includes('--register-frozen-as-never')) {
     // 冻结目录 as never 存量登记：在既有基线计数上叠加冻结前缀文件的 as never 处数后走
@@ -337,7 +368,7 @@ function main() {
     process.exit(1)
   }
   console.log(
-    `${TAG} 0 新增违规（${scanned.size} 个文件、逃逸写法 ${total} 处、${Date.now() - t0}ms）`,
+    `${TAG} 0 新增违规（${scanned.size} 个文件、逃逸写法 ${total} 处：any 系 ${anyCount}、unknown 系 ${unknownCount}、as never ${asNeverCount}、测试文件 ${testTotal} 处、${Date.now() - t0}ms）`,
   )
 }
 

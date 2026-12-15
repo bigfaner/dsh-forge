@@ -326,17 +326,17 @@ it('pos', () => {
   {
     // 正样例：测试文件带理由的 @ts-expect-error（单独成行写在代码上一行）放行
     path: 'plugins/forge/host/_lintpos_type_escape_test_reason.test.ts',
-    code: `// @ts-expect-error 断言此处应当编译报错\nconst bad = 1 as never\nexport {}\n`,
+    code: `// @ts-expect-error 断言此处应当编译报错\nconst bad: string = 1\nexport {}\n`,
   },
   {
     // 负样例：测试文件无理由的 @ts-expect-error 计入
     path: 'plugins/forge/host/_lintneg_type_escape_test_noreason.test.ts',
-    code: `// @ts-expect-error\nconst bad = 1 as never\nexport {}\n`,
+    code: `// @ts-expect-error\nconst bad: string = 1\nexport {}\n`,
   },
   {
     // 负样例：源码文件的 @ts-expect-error（即便带理由）计入
     path: 'plugins/forge/host/_lintneg_type_escape_src_directive.ts',
-    code: `// @ts-expect-error 源码文件禁止\nconst bad = 1 as never\nexport {}\n`,
+    code: `// @ts-expect-error 源码文件禁止\nconst bad: string = 1\nexport {}\n`,
   },
   {
     // 正样例：同形词（many/company）/对象键（any:）/T extends object/字符串内提及/expect.any( 均不计
@@ -357,7 +357,7 @@ export const u = re
     path: 'plugins/forge/host/_lintneg_type_escape_regex_directive.ts',
     code: `export const re = /'/
 // @ts-expect-error 源码文件禁止
-const bad = 1 as never
+const bad: string = 1
 export {}
 `,
   },
@@ -367,6 +367,83 @@ export {}
     code: `export const v = 1
 export const s = \`\${v as any}\`
 `,
+  },
+  // —— as never / <never> 面（M13b 2.2）夹具 ——
+  {
+    // 负样例：as never 五个体位各计一处——赋值位、实参位、返回位、泛型调用实参位、回调体位
+    path: 'plugins/forge/host/_lintneg_type_escape_as_never_positions.ts',
+    code: `export const take = (v: string) => v
+export const wrap = <T,>(v: T) => v
+export const a = v1 as never
+export const b = take(v2 as never)
+export function r() {
+  return v3 as never
+}
+export const c = wrap<string>(v4 as never)
+export const d = [v5].map((x) => x as never)
+`,
+  },
+  {
+    // 负样例：<never>x 尖括号断言与 as never 同罪
+    path: 'plugins/forge/host/_lintneg_type_escape_angle_never.ts',
+    code: `export const angle = <never>v1\n`,
+  },
+  {
+    // 负样例：模板插值内的 as never 计入——AST 字面量掩码保留插值表达式代码
+    path: 'plugins/forge/host/_lintneg_type_escape_template_as_never.ts',
+    code: `export const v = 1
+export const s = \`\${v as never}\`
+`,
+  },
+  {
+    // 负样例：源码文件带 @ts-expect-error 的 as never——指令不豁免同处 as never（指令与断言各计一处）
+    path: 'plugins/forge/host/_lintneg_type_escape_src_directive_as_never.ts',
+    code: `// @ts-expect-error 源码文件禁止\nconst bad = v as never\nexport {}\n`,
+  },
+  {
+    // 负样例：tests/** 扫描根内的 as never（扩根后计入）
+    path: 'tests/_lintneg_type_escape_as_never.test.ts',
+    code: `const v = { x: 1 }\nexport const t = v.x as never\n`,
+  },
+  {
+    // 负样例：e2e/support 扫描根内的 as never（非 tests 测试域，同样计入）
+    path: 'e2e/support/_lintneg_type_escape_as_never.ts',
+    code: `const v = { x: 1 }\nexport const t = v.x as never\n`,
+  },
+  {
+    // 正样例：注释与字符串内提及、同形词（nevertype / as nevermind）、never 类型位合法用法
+    // （: never 返回、never[]、assertNever 形参）均不计
+    path: 'plugins/forge/host/_lintpos_type_escape_never_legal.ts',
+    code: `// as never 与 <never>x 在注释里提及不计
+export const mentioned = 'as never here'
+export const nevertype = 1
+export const w = x as nevermind
+export function fatal(): never {
+  throw new Error('x')
+}
+export const nothing: never[] = []
+export function assertNever(v: never) {}
+`,
+  },
+  {
+    // 正样例（扩根不外溢）：tests/ 根下 150 行函数——超长函数 lint 不扫该根，零新增红
+    path: 'tests/_lintpos_longfn_tests_root.ts',
+    code: genLongFnSource(150),
+  },
+  {
+    // 正样例（扩根不外溢）：e2e/support 下 150 行函数——超长函数 lint 不扫该根，零新增红
+    path: 'e2e/support/_lintpos_longfn_e2e_root.ts',
+    code: genLongFnSource(150),
+  },
+  {
+    // 正样例（扩根不外溢）：tests/ 根下注释密集文件——注释密度 lint 不扫该根，零新增红
+    path: 'tests/_lintpos_comment_heavy_tests_root.ts',
+    code: `// c1\n// c2\n// c3\n// c4\n// c5\nexport const a = 1\n`,
+  },
+  {
+    // 正样例（扩根不外溢）：e2e/support 下注释密集文件——注释密度 lint 不扫该根，零新增红
+    path: 'e2e/support/_lintpos_comment_heavy_e2e_root.ts',
+    code: `// c1\n// c2\n// c3\n// c4\n// c5\nexport const a = 1\n`,
   },
   // —— 超长函数面（lint-long-function）夹具：函数体由 genLongFnSource 程序化生成 ——
   {
@@ -393,8 +470,8 @@ export const s = \`\${v as any}\`
 
 function sweep() {
   // 清扫可能的历史残留（前缀约定；.gitignore 亦兜底——含正样例 _lintpos_ 前缀）
-  // 遍历根 = scripts/ + plugins/（样例只种在这两棵树下；apps/packages 已随退役删除，不扫）
-  for (const base of ['scripts', 'plugins']) {
+  // 遍历根 = scripts/ + plugins/ + tests/ + e2e/（M13b 2.2 扩根后样例也种在 tests/、e2e/ 下）
+  for (const base of ['scripts', 'plugins', 'tests', 'e2e']) {
     const root = join(ROOT, base)
     if (!existsSync(root)) continue
     const stack = [root]
@@ -798,6 +875,12 @@ try {
             'plugins/forge/host/_lintneg_type_escape_template_interp.ts': 0,
             'plugins/forge/host/_lintneg_type_escape_regex_boundary.ts': 0,
             'plugins/forge/host/_lintneg_type_escape_regex_directive.ts': 0,
+            'plugins/forge/host/_lintneg_type_escape_as_never_positions.ts': 0,
+            'plugins/forge/host/_lintneg_type_escape_angle_never.ts': 0,
+            'plugins/forge/host/_lintneg_type_escape_template_as_never.ts': 0,
+            'plugins/forge/host/_lintneg_type_escape_src_directive_as_never.ts': 0,
+            'tests/_lintneg_type_escape_as_never.test.ts': 0,
+            'e2e/support/_lintneg_type_escape_as_never.ts': 0,
           },
         })}\n`,
         'utf8',
@@ -860,6 +943,47 @@ try {
         ) === 1,
         "含 /'/ 正则字面量之后的源码 @ts-expect-error 指令计入",
       )
+      assertHit(
+        hits(
+          'plugins/forge/host/_lintneg_type_escape_as_never_positions.ts',
+          '5 > 基线 0',
+        ) === 1,
+        'as never 赋值/实参/返回/泛型调用实参/回调体位五体位各计一处',
+      )
+      assertHit(
+        hits(
+          'plugins/forge/host/_lintneg_type_escape_angle_never.ts',
+          '1 > 基线 0',
+        ) === 1,
+        '<never>x 尖括号断言与 as never 同罪计入',
+      )
+      assertHit(
+        hits(
+          'plugins/forge/host/_lintneg_type_escape_template_as_never.ts',
+          '1 > 基线 0',
+        ) === 1,
+        '模板插值内 ${v as never} 计入逃逸',
+      )
+      assertHit(
+        hits(
+          'plugins/forge/host/_lintneg_type_escape_src_directive_as_never.ts',
+          '2 > 基线 0',
+        ) === 1,
+        '@ts-expect-error 不豁免同处 as never（指令与断言各计一处）',
+      )
+      assertHit(
+        hits('tests/_lintneg_type_escape_as_never.test.ts', '1 > 基线 0') === 1,
+        'tests/** 扫描根内的 as never 计入（扩根生效）',
+      )
+      assertHit(
+        hits('e2e/support/_lintneg_type_escape_as_never.ts', '1 > 基线 0') ===
+          1,
+        'e2e/support 扫描根内的 as never 计入（非 tests 测试域）',
+      )
+      assertHit(
+        !out.includes('plugins/forge/host/_lintpos_type_escape_never_legal.ts'),
+        '注释/字符串提及、nevertype、as nevermind、never 类型位合法用法不计',
+      )
     } finally {
       rmSync(realBase, { force: true })
       if (hadReal) renameSync(stashAbs, realBase)
@@ -920,6 +1044,26 @@ try {
     } finally {
       rmSync(realBase, { force: true })
       if (hadReal) renameSync(stashAbs, realBase)
+    }
+  }
+  // —— 扩根不外溢面（M13b 2.2）：type-escape 调用时追加 tests、e2e 扫描根，超长函数 lint 与
+  //     注释密度 lint 仍单参调用共享默认根——对种在 tests/、e2e/ 下的违规形态夹具零新增红 ——
+  {
+    const longfn = runNode('lints/lint-long-function.mjs')
+    const longfnOut = `${longfn.stdout ?? ''}${longfn.stderr ?? ''}`
+    const density = runNode('lints/lint-comment-density.mjs')
+    const densityOut = `${density.stdout ?? ''}${density.stderr ?? ''}`
+    for (const rel of [
+      'tests/_lintpos_longfn_tests_root.ts',
+      'e2e/support/_lintpos_longfn_e2e_root.ts',
+      'tests/_lintpos_comment_heavy_tests_root.ts',
+      'e2e/support/_lintpos_comment_heavy_e2e_root.ts',
+    ]) {
+      assertHit(
+        !longfnOut.includes(rel) && !densityOut.includes(rel),
+        `${rel} 不在超长函数/注释密度扫描面（扩根不外溢）`,
+        `longfn exit=${longfn.status}\n${longfnOut.split('\n').slice(0, 8).join('\n')}\ndensity exit=${density.status}\n${densityOut.split('\n').slice(0, 8).join('\n')}`,
+      )
     }
   }
   // —— lint 链互斥锁面（lint-chain-lock）：临时根上构造——
