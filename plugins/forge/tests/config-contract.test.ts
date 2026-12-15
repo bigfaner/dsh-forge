@@ -2,7 +2,7 @@
 // （静态双检：forge 根统一 dshHomePath('forge')，由 boot 提供该服务——官方安装版 patch
 // 同款；缺席降级由各插件消费端降级链承接，spec forge-dirs-unification §2.4）。
 import { readFileSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
@@ -129,3 +129,56 @@ describe('forge patch config 行物化面（与官方 dshHomePath 写法同源�
     }
   })
 })
+
+describe(
+  'forge 清单契约（官方工作台开发规范 §3 静态必须项——' +
+    'development.md 在线版 2026-10-27）',
+  () => {
+    const pkg = JSON.parse(
+      readFileSync(join(FORGE_ROOT, 'package.json'), 'utf8'),
+    ) as {
+      name?: string
+      main?: string
+      exports?: {
+        './package.json'?: string
+        '.'?: { import?: string; types?: string }
+        './client'?: { default?: string; types?: string }
+      }
+      dsh?: { client?: { platform?: string; inject?: string[] } }
+    }
+
+    it('dsh.client.platform = "web"（否则客户端模块不会被加载）', () => {
+      expect(pkg.dsh?.client?.platform).toBe('web')
+    })
+
+    it('dsh.client.inject = 字符串数组且含 dsh-desktop-workbenches（工作台服务先于客户端加载——只决定加载顺序，非 cordis 服务注入）', () => {
+      const inject = pkg.dsh?.client?.inject
+      expect(Array.isArray(inject)).toBe(true)
+      expect(inject?.length).toBeGreaterThan(0)
+      for (const name of inject ?? []) {
+        expect(typeof name).toBe('string')
+      }
+      expect(inject).toContain('dsh-desktop-workbenches')
+    })
+
+    it('exports["."] 指向服务端入口（main 同源——cordis.patch.yml 导入的就是它）', () => {
+      expect(pkg.main).toBe('./dist/host/index.js')
+      expect(pkg.exports?.['.']?.import).toBe('./dist/host/index.js')
+      expect(pkg.exports?.['.']?.types).toBe('./dist/host/index.d.ts')
+    })
+
+    it('exports["./client"] 指向已构建单文件产物 dist/client.js（Desktop 不替你构建）', () => {
+      expect(pkg.exports?.['./client']?.default).toBe('./dist/client.js')
+      expect(pkg.exports?.['./client']?.types).toBe(
+        './dist/client/ui/index.d.ts',
+      )
+    })
+
+    it('模块加载 id 等于包名（bundle.config id = window.__ModuleLoader__.load({ id }) 装载头实参源）', async () => {
+      const config = await import(
+        join(FORGE_ROOT, 'scripts', 'bundle.config.mjs')
+      )
+      expect(config.default.id).toBe(pkg.name)
+    })
+  },
+)

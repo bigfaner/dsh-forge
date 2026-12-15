@@ -72,12 +72,17 @@ const injectUnion = unionOf('inject')
 // forge 声明未跟 → 此处 loud fail，杜绝装载面静默缺声明）。
 const declaredExternal = pkg.dsh?.client?.external ?? []
 const declaredInject = pkg.dsh?.client?.inject ?? []
+// forge 自有追加 inject：工作台服务 dsh-desktop-workbenches（官方工作台开发规范 §3.2
+// 必须项——只决定模块加载顺序，不是 cordis 服务注入；聚合五件并集之外的本包追加面，
+// 置于队首保证工作台服务最先加载）。inject 是加载顺序语义，不做排序归一。
+const FORGE_INJECT_ADDITIONS = ['dsh-desktop-workbenches']
+const expectedInject = [...FORGE_INJECT_ADDITIONS, ...injectUnion]
 if (
   JSON.stringify(declaredExternal) !== JSON.stringify(externalUnion) ||
-  JSON.stringify(declaredInject) !== JSON.stringify(injectUnion)
+  JSON.stringify(declaredInject) !== JSON.stringify(expectedInject)
 ) {
   throw new Error(
-    `bundle.config: dsh.client 并集契约 pin 失败——external 期望 ${JSON.stringify(externalUnion)} 实际 ${JSON.stringify(declaredExternal)}；inject 期望 ${JSON.stringify(injectUnion)} 实际 ${JSON.stringify(declaredInject)}`,
+    `bundle.config: dsh.client 并集契约 pin 失败——external 期望 ${JSON.stringify(externalUnion)} 实际 ${JSON.stringify(declaredExternal)}；inject 期望 ${JSON.stringify(expectedInject)} 实际 ${JSON.stringify(declaredInject)}`,
   )
 }
 
@@ -90,7 +95,7 @@ const PLATFORM_MODULES = [
   '@deepseek-ai/dsh-client-ui-primitives',
 ]
 const externalModules = [
-  ...new Set([...PLATFORM_MODULES, ...externalUnion, ...injectUnion]),
+  ...new Set([...PLATFORM_MODULES, ...externalUnion, ...declaredInject]),
 ]
 
 export default {

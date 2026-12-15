@@ -5,7 +5,7 @@
 // 派发映射/自锚逐字符断言归 tests/forge/skills-rows-contract.test.ts
 // 与 plugins/forge/tests/config-contract.test.ts；本文件为行形态速查 pin。
 // （对齐 plugins/project skeleton.test.ts 先例：patch 面文本结构机检。）
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
@@ -82,9 +82,10 @@ describe('forge patch 六插行契约', () => {
   const patchYaml = readFileSync(join(FORGE_ROOT, 'cordis.patch.yml'), 'utf8')
   const rows = parseInsertRows(patchYaml)
 
-  it('dsh.bundle.patch 指向 cordis.patch.yml 且文件在场（官方 patch 正门声明面）', () => {
+  it('dsh.bundle.patch 指向 cordis.patch.yml 且文件在场（官方 patch 正门声明面；§3.2 必须项 = 路径相对包根且文件存在）', () => {
     expect(pkg.dsh?.bundle?.patch).toBe('./cordis.patch.yml')
     expect(patchYaml).toContain('- insert:')
+    expect(existsSync(join(FORGE_ROOT, pkg.dsh!.bundle!.patch!))).toBe(true)
   })
 
   it('顶层行恰九条 = registry default 覆写行（默认预设 = Forge模式——dsh-forge host presets/cordis.patch.yml 同款形态）+ 六插行 + preset-forge + preset-headhunter（序 pin——六插行激活官方默认路径；preset-headhunter 正本自含承带——WYSIWYG 铁律）', () => {
