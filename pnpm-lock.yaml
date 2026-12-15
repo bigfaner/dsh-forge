@@ -352,21 +352,39 @@ importers:
         specifier: file:../task-loop
         version: link:../task-loop
     devDependencies:
+      '@deepseek-ai/dsh-client-ui-primitives':
+        specifier: 0.2.2-rc.5
+        version: 0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)
       '@dsh-forge/lib-api':
         specifier: workspace:*
         version: link:../../lib/api
       '@dsh-forge/lib-diag':
         specifier: workspace:*
         version: link:../../lib/diag
+      '@dsh-forge/lib-ui':
+        specifier: workspace:*
+        version: link:../../lib/ui
       '@dsh-forge/lib-util':
         specifier: workspace:*
         version: link:../../lib/util
       '@types/node':
         specifier: 24.19.0
         version: 24.19.0
+      '@types/react':
+        specifier: 18.3.31
+        version: 18.3.31
+      '@types/react-dom':
+        specifier: 18.3.0
+        version: 18.3.0
       esbuild:
         specifier: 0.24.2
         version: 0.24.2
+      react:
+        specifier: 18.3.1
+        version: 18.3.1
+      react-dom:
+        specifier: 18.3.1
+        version: 18.3.1(react@18.3.1)
       typescript:
         specifier: 6.0.3
         version: 6.0.3

@@ -348,6 +348,20 @@ export default defineConfig({
           },
         },
       },
+      // forge 自有视图面（forge-workbench-business-page：atomic/ 等层的组件单测——
+      // 消费官方 primitives，css 副产物走 vite inline 管道，knowledge 池同构）
+      {
+        test: {
+          name: 'forge-ui',
+          include: ['plugins/forge/ui/**/*.test.{ts,tsx}'],
+          environment: 'happy-dom',
+          server: {
+            deps: {
+              inline: ['@deepseek-ai/dsh-client-ui-primitives'],
+            },
+          },
+        },
+      },
       // e2e 支撑层纯逻辑单测（5.1 replay 层起步——format/fixtures/executor/db-insert；
       // 走查面归 Playwright（e2e/specs），此处只收不启 Electron 的纯函数/纯 Node 面）
       { test: { name: 'e2e-support', include: ['e2e/support/**/*.test.ts'] } },
