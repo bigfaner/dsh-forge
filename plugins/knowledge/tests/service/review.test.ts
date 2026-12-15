@@ -543,14 +543,14 @@ describe('诊断埋点（四事件域成败两径）', () => {
     expect(reject.every((d) => d.level === 'warn')).toBe(true)
     expect(
       diag.find((d) => d.event === 'knowledge-confirm' && d.level === 'info'),
-    ).toBeDefined()
+    ).toBeInstanceOf(Object)
     expect(
       diag.find(
         (d) => d.event === 'knowledge-entry-move' && d.level === 'info',
       ),
-    ).toBeDefined()
+    ).toBeInstanceOf(Object)
     expect(
       diag.find((d) => d.event === 'knowledge-meta-edit' && d.level === 'info'),
-    ).toBeDefined()
+    ).toBeInstanceOf(Object)
   })
 })

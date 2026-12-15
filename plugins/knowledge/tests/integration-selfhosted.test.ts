@@ -213,7 +213,7 @@ describe('tool 调用链穿透插件自有服务并落 recall_logs（集成自�
 
     const groups = await service.sessionRecall({ projectId, sessionId })
     const raGroup = groups.find((g) => g.verb === 'read-abstract')
-    expect(raGroup).toBeDefined()
+    expect(raGroup).toBeInstanceOf(Object)
     expect(raGroup?.hitCount).toBe(1)
     expect(raGroup?.query).toMatchObject({ entryId: target.entryId })
     // agentic search 多步链留痕：同会话内 search 与 read-abstract 两组并存

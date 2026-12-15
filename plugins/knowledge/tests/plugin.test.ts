@@ -186,7 +186,7 @@ describe('AC1/AC2 装配：服务 provide + 六 tool 注册 + 提示词两段全
     const rt = freshRt()
     const dispose = knowledgePlugin(rt.ctx(), { dbFile: rt.dbFile() })
     const service = rt.provided.get(KNOWLEDGE_SERVICE_NAME)
-    expect(service).toBeDefined()
+    expect(service).toBeInstanceOf(Object)
     for (const method of [
       'rebuildIndex',
       'search',
@@ -394,7 +394,7 @@ describe('AC1/AC2 装配：服务 provide + 六 tool 注册 + 提示词两段全
         {},
         execWithSession({ id: 's', cwd: wsDir }),
       )
-      expect(result).toBeDefined()
+      expect(result).toBeInstanceOf(Object)
       expect(JSON.stringify(result)).not.toContain('not bound')
       // 注册行缺席的 cwd 仍 fail-loud 拒绝（三级查询兜底回退 cwd 键 → requireProject
       // 「项目不存在」——第③级口径；工具面「not bound」口径随工具面解析链撤除）
@@ -500,7 +500,7 @@ describe('AC1/AC2 装配：服务 provide + 六 tool 注册 + 提示词两段全
       // projectId → wsPath 解析命中注册行（回退前恒 undefined → 项目不存在）
       await expect(
         service.sessionRecall({ projectId: 'p-reg2', sessionId: '' }),
-      ).resolves.toBeDefined()
+      ).resolves.toBeInstanceOf(Array)
       dispose()
     } finally {
       rmSync(root, {

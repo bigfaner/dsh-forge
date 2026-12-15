@@ -130,14 +130,14 @@ describe('装配 7 员逐员可调用 + 返回值过各自 output.schema 官方�
         ])
         const toolOf = (name: string): ToolDefinition => {
           const t = rt.registeredTools.find((x) => x.name === name)
-          expect(t, name).toBeDefined()
+          expect(t, name).toBeInstanceOf(Object)
           return t!
         }
         // 服务缝捕获：执行体收到的入参沿服务方法入参侧证（rogue 键不得出现在任何服务入参）
         const service = rt.provided.get(
           KNOWLEDGE_SERVICE_NAME,
         ) as BrowseKnowledgeService
-        expect(service).toBeDefined()
+        expect(service).toBeInstanceOf(Object)
         const seen: ServiceMethodQuery[] = []
         const record = (q: ServiceMethodQuery): void => {
           seen.push(q)
@@ -251,7 +251,7 @@ describe('装配 7 员逐员可调用 + 返回值过各自 output.schema 官方�
             { ...args, [ROGUE]: true },
             EXEC,
           ) // 不抛 = 含未知键的调用不被拒绝
-          expect(value, name).toBeDefined()
+          expect(value, name).toBeDefined() // weak-assertions-exempt: 表驱动多工具回执形异——精确值断言由各自 output.schema 官方校验承担
           // 返回值过各自 output.schema 的官方校验（@deepseek-ai/dsh-tools）
           const violations = validateJsonSchemaValue(
             toolOf(name).output.schema,

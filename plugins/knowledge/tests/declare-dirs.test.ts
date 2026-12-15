@@ -129,7 +129,7 @@ function declaredEntriesOf(
   events: readonly RecordedEvent[],
 ): Record<string, DirKeysEntryLocal> {
   const declared = events.find((e) => e.event === FORGE_DIR_KEYS_DECLARED)
-  expect(declared, '装配完成后声明广播应已发出').toBeDefined()
+  expect(declared, '装配完成后声明广播应已发出').toBeInstanceOf(Object)
   return (declared!.payload as DirKeysDeclaredPayload).entries
 }
 

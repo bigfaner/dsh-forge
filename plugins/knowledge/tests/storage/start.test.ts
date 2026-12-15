@@ -20,14 +20,14 @@ describe('startSelfHostedStorage（自启判定 + fail-soft）', () => {
   it('config.dbFile 在场 → 自启成功：库可写注册行、close 后句柄闭合', () => {
     const file = join(tmpRoot(), 'knowledge.db')
     const storage = startSelfHostedStorage({ dbFile: file })
-    expect(storage).toBeDefined()
+    expect(storage).toBeInstanceOf(Object)
     const s = storage!
     try {
       const row = s.registry.upsert(
         join(tmpRoot(), 'ws'),
         join(tmpRoot(), 'ws', '.knowledge'),
       )
-      expect(s.registry.findByWsPath(row.wsPath)).toBeDefined()
+      expect(s.registry.findByWsPath(row.wsPath)).toBeInstanceOf(Object)
     } finally {
       s.close()
     }
@@ -39,7 +39,7 @@ describe('startSelfHostedStorage（自启判定 + fail-soft）', () => {
     const storage = startSelfHostedStorage({
       dshHomePathOf: () => join(home, 'forge'),
     })
-    expect(storage).toBeDefined()
+    expect(storage).toBeInstanceOf(Object)
     storage!.close()
   })
 

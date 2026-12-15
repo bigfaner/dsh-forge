@@ -85,8 +85,10 @@ describe('requireProject 解析链 workspace 域 id 归一步（fix-10）', () =
     // 多动词同链：browse / heatByEntry 同解析面
     await expect(
       service.browse({ projectId: 'ws-official' }),
-    ).resolves.toBeDefined()
-    await expect(service.heatByEntry('ws-official')).resolves.toBeDefined()
+    ).resolves.toBeInstanceOf(Object)
+    await expect(service.heatByEntry('ws-official')).resolves.toBeInstanceOf(
+      Map,
+    )
   })
 
   it('dsh-forge 集成宿主形态：forge projectId 经静态表命中，归一步缺席命中零变化', async () => {

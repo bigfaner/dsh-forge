@@ -121,7 +121,7 @@ function modalConfirmButton(scope: ParentNode): HTMLElement {
     ...scope.querySelectorAll<HTMLElement>('.dswf-kn-reject-modal button'),
   ]
   const hit = buttons.find((b) => (b.textContent ?? '').trim() === '确认驳回')
-  expect(hit, '确认驳回钮在场').toBeDefined()
+  expect(hit, '确认驳回钮在场').toBeInstanceOf(HTMLElement)
   return hit!
 }
 

@@ -109,7 +109,7 @@ describe('defineTool 前置校验：已声明键形状违规 ToolArgsError、执
     const tool = createSearchTool(deps(service))
     await expect(
       tool.execute({ keywords: ['api'] }, exec),
-    ).resolves.toBeDefined()
+    ).resolves.toBeInstanceOf(Object)
     expect(calls).toHaveLength(1)
     expect(calls[0]).not.toHaveProperty('keywords')
   })

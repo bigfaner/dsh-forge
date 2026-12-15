@@ -209,7 +209,7 @@ describe('消费点物化（AC2——config 解析零 IO，读时 mkdir recursiv
       const warn = rt.diagEvents.find(
         (e) => e.event === 'knowledge-dir' && e.level === 'warn',
       )
-      expect(warn).toBeDefined()
+      expect(warn).toBeInstanceOf(Object)
       expect(String(warn?.message)).toContain(wsDir)
       dispose()
     } finally {

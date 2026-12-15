@@ -333,7 +333,7 @@ describe('写门三法（stage② §2.3/§2.4）', () => {
       'version_ts',
       'updated',
     ] as const) {
-      expect(fm[key], `missing key: ${key}`).toBeDefined()
+      expect(key in fm, `missing key: ${key}`).toBe(true)
     }
     // 白名单闭集：无额外/冗余字段（conventions 类 procedureDefault → procedure 条件键在场；
     // type/supersedes/candidate_of/slug_hint 未触发即不写）
@@ -463,7 +463,7 @@ describe('写门三法（stage② §2.3/§2.4）', () => {
     if (versioned.outcome !== 'written')
       throw new Error('versioned write failed')
     expect(versioned.id).toBe('deploy-baseline')
-    expect(versioned.supersedes).toBeDefined()
+    expect(versioned.supersedes).toBeTypeOf('string')
     expect(versioned.candidateOf).toBeUndefined()
   })
 

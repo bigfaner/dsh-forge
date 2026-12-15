@@ -465,7 +465,7 @@ describe('search BM25 排序（断言锚位次行为，非分值字面）', () =
       sessionId: 's',
     })
     const scores = new Map(hits.map((h) => [h.frontmatterId, h.score] as const))
-    expect(scores.get('bm25-frag')).toBeDefined()
+    expect(scores.get('bm25-frag')).toBeTypeOf('number')
     // 单命中对照 = keywords 仅 ['部署']（title 带「上线」过子串准入通道）
     writeFileSync(
       join(dir3, 'frag1.md'),

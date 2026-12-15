@@ -249,7 +249,7 @@ describe('runSeedMigration（注册行种子 + recall best-effort + 幂等 + 只
         .get(),
     ).toEqual({ n: 1 })
     const warn = events.find((e) => e.level === 'warn')
-    expect(warn).toBeDefined()
+    expect(warn).toBeInstanceOf(Object)
     expect(warn!.message).toContain('recall_logs')
     expect(events.some((e) => e.message.includes('cutover'))).toBe(true)
     self.close()

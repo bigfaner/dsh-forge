@@ -152,7 +152,7 @@ describe('setDomainDescription（域简介写径——成败两径 knowledge-dom
       )
       .get(wsDir) as { description: string; updated_at: string }
     expect(row1.description).toBe('声明性约束与惯例')
-    expect(row1.updated_at).toBeTruthy()
+    expect(row1.updated_at).toBeTypeOf('string')
     await new Promise((r) => setTimeout(r, 5))
     await service.setDomainDescription({
       wsPath: wsDir,

@@ -246,7 +246,9 @@ describe('SC-F3 多选 checkbox（卡片右端与标题同行）', () => {
       css.match(/\.dswf-kn-card-check [^{]+\{[^}]*\}/g) ?? []
     // sr-only 规则必须落在 span（label 文本）上，不得落在 .dswf-kn-check 根（label=勾选框载体）
     const srOnly = rules.find((rule) => rule.includes('clip-path: inset(50%)'))
-    expect(srOnly, 'sr-only 规则应在场（可访问名保留手段）').toBeTruthy()
+    expect(srOnly, 'sr-only 规则应在场（可访问名保留手段）').toBeTypeOf(
+      'string',
+    )
     expect(srOnly).toContain('.dswf-kn-check span')
     // 勾选框本体与 input 不得被压缩/隐藏
     for (const rule of rules) {

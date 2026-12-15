@@ -139,7 +139,7 @@ describe('两级解析链（projectId→wsPath→注册行——Q19 服务面解
     ])
     // 两级全链：projectId → wsPath → 注册行（realpath canonical 键——临时目录 8.3 短名/junction 展开后仍命中）
     const row = registry.findByWsPath(resolveWsPath('p-1')!)
-    expect(row).toBeDefined()
+    expect(row).toBeInstanceOf(Object)
     expect(row!.knowledgeDir).toBe(join(wsDir, '.knowledge'))
 
     // 第一级缺席（projectId 不在静态表）：解析出 undefined——服务面按项目不存在 fail-loud

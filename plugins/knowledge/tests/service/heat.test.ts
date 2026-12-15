@@ -132,7 +132,7 @@ describe('双语句字面量同源（SC-5 pin——internal.ts 单源常量）',
     )
     expect(heatById.get('kb-fm-1')).toBe(1)
     expect(heatById.get('kb-fm-2')).toBe(0)
-    expect(service.heatByEntry('p1')).toBeDefined()
+    expect(await service.heatByEntry('p1')).toBeInstanceOf(Map)
   })
 })
 
