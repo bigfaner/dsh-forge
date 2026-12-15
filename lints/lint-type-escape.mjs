@@ -23,7 +23,9 @@
 // 基线 lints/lint-type-escape.baseline.json 为计数级 { files: { 文件: 条数 } }：实际 ≤ 记录值
 // 放行、超出逐条报红、少于记录值提示下调（只减不增）、归零删条目。--write-baseline 走共享
 // writeBaselineGuarded（只减不增护栏：基线不存在或新计数均不高于既有基线才写；超基线拒整体写、
-// 不可解析拒写不覆盖）。
+// 不可解析拒写不覆盖）。写入口带冻结目录登记白名单回调：只放行 plugins/project/ui/dock-tabs/overview/
+// 前缀条目的新增与计数上升（spec §3.1，2026-12-13 用户裁决）；--register-frozen-as-never 把
+// 冻结目录 as never 存量逐文件叠加进既有基线（判定规则本体归 M13b 2.2，不在检查路径）。
 import { readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -234,6 +236,46 @@ export function scanTypeEscape(root, ts) {
 const BASELINE_COMMENT =
   '类型逃逸计数级基线：由 lints/lint-type-escape.mjs --write-baseline 生成；键 = POSIX 相对仓库根路径（win32 下大小写折叠），值 = 该文件逃逸写法条数（剥离注释与字符串后判定）。只减不增：超出即红，缩减后同步下调，归零即删条目。'
 
+/**
+ * 冻结目录（spec：plugins/project/ui/dock-tabs/overview/**，存量只登记不修改）前缀。
+ * 写基线入口的登记白名单只放行该前缀条目（spec §3.1，2026-12-13 用户裁决）。
+ */
+const FROZEN_PREFIX = 'plugins/project/ui/dock-tabs/overview/'
+/** as never 类型断言词级匹配（登记口径与判定规则上线后一致：剥离注释与字面量后匹配） */
+const RE_AS_NEVER = /(?<![\w$.])as\s+never(?![\w$])/g
+
+/**
+ * 冻结目录登记白名单回调：只放行冻结前缀条目的新增与计数上升；其它前缀的新增条目
+ * 与既有条目计数上升一律拒绝。writeBaselineGuarded 仅在存在超基线条目时调用本回调。
+ */
+function frozenRegisterAllowed(existingCounts, newCounts) {
+  for (const [key, n] of newCounts) {
+    if (n <= (existingCounts.get(key) ?? 0)) continue
+    if (!key.startsWith(FROZEN_PREFIX)) return false
+  }
+  return true
+}
+
+/**
+ * 冻结目录 as never 存量逐文件计数（剥离注释与字面量后判定）：
+ * Map<比较键, 处数>。登记通道专用——判定规则本体归 M13b 2.2，扫描/检查路径不使用。
+ */
+function frozenAsNeverCounts(root, ts) {
+  const counts = new Map()
+  for (const absPath of collectScanFiles(root)) {
+    const rel = toPosix(relative(root, absPath))
+    if (!rel.startsWith(FROZEN_PREFIX)) continue
+    const code = stripTypeEscapeCode(
+      readFileSync(absPath, 'utf8'),
+      ts,
+      rel.endsWith('.tsx'),
+    )
+    const hits = [...escapeWordHits(code, RE_AS_NEVER, [])]
+    if (hits.length > 0) counts.set(pathKey(rel), hits.length)
+  }
+  return counts
+}
+
 function main() {
   const t0 = Date.now()
   const ts = loadTs()
@@ -244,9 +286,27 @@ function main() {
     total += d.hits.length
     if (d.isTest) testTotal += d.hits.length
   }
+  if (process.argv.includes('--register-frozen-as-never')) {
+    // 冻结目录 as never 存量登记：在既有基线计数上叠加冻结前缀文件的 as never 处数后走
+    // 同一写入口（白名单回调只放行冻结前缀条目上升）。不在基线的文件按 0 基线起算。
+    const existing = loadCountBaseline(BASELINE)
+    const asNever = frozenAsNeverCounts(ROOT, ts)
+    const counts = new Map(existing.counts)
+    for (const [key, n] of asNever) counts.set(key, (counts.get(key) ?? 0) + n)
+    const n = writeBaselineGuarded(counts, BASELINE, BASELINE_COMMENT, {
+      allowNewPaths: frozenRegisterAllowed,
+    })
+    console.log(
+      `${TAG} 冻结目录 as never 存量已登记 ${relative(ROOT, BASELINE)}：${asNever.size} 个文件、${[...asNever.values()].reduce((a, b) => a + b, 0)} 处（基线 ${n} 个文件）`,
+    )
+    return
+  }
   if (process.argv.includes('--write-baseline')) {
     const counts = new Map([...scanned].map(([key, d]) => [key, d.hits.length]))
-    const n = writeBaselineGuarded(counts, BASELINE, BASELINE_COMMENT)
+    const n = writeBaselineGuarded(counts, BASELINE, BASELINE_COMMENT, {
+      // 冻结目录登记白名单：只放行冻结前缀条目（spec §3.1，2026-12-13 用户裁决）
+      allowNewPaths: frozenRegisterAllowed,
+    })
     console.log(`${TAG} 基线已写入 ${relative(ROOT, BASELINE)}：${n} 个文件`)
     return
   }

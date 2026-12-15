@@ -123,11 +123,11 @@
       }
     },
     "lints/lint-comment-density.mjs": {
-      "sha256": "92717143c91bd508c40b54d7148eb9a69cb7d56c1c93b4dd290f3fe08b84d432",
+      "sha256": "6d3f4cf4b5926192c924d4a1120210f43165e2859bc074c3a87665428692edc1",
       "approved": {
-        "question": "是否批准为 code-clean-m2b-pre-hardening 修改 4 个受保护文件：lints/lint-comment-density.mjs、lints/lint-type-escape.mjs、lints/lint-long-function.mjs、lints/lint-selftest.mjs？",
-        "answer": "批准修改上述 4 个受保护 lint 文件（推荐）",
-        "date": "2026-12-11"
+        "question": "是否批准修改 lints/lint-type-escape.mjs、lints/lint-comment-density.mjs、lints/lint-selftest.mjs：as never 与 <never> 判定、分类计数、追加 tests/e2e 扫描根、冻结目录登记白名单、自证夹具？",
+        "answer": "批准修改（2026-12-15 在 ask_user_question 选择「批准修改（推荐）」）。本卡（M13b 2.1）实际改动：collectScanFiles 加可选第二参 extraRoots（默认值等于现行 ['plugins','lib']，其余两条 lint 单参调用行为不变）；lint-type-escape.mjs 写基线入口补冻结目录登记白名单回调。NOTE：brief 中「不上线 as never 判定（归 2.1）」为笔误，应为归 2.2；本卡只做扩根参数、白名单回调与冻结登记，lints/lint-selftest.mjs 本卡未改动。",
+        "date": "2026-12-15"
       }
     },
     "lints/lint-long-function.mjs": {
@@ -139,11 +139,11 @@
       }
     },
     "lints/lint-type-escape.mjs": {
-      "sha256": "70396879a2f212050134384f6696cb4570314879eb67e496c8f3f34488297170",
+      "sha256": "23540d2572fe738449f855f54916dd466b532ebaf4e04930de42e2846af3f46a",
       "approved": {
-        "question": "是否批准为 code-clean-m2b-pre-hardening 修改 4 个受保护文件：lints/lint-comment-density.mjs、lints/lint-type-escape.mjs、lints/lint-long-function.mjs、lints/lint-selftest.mjs？",
-        "answer": "批准修改上述 4 个受保护 lint 文件（推荐）",
-        "date": "2026-12-11"
+        "question": "是否批准修改 lints/lint-type-escape.mjs、lints/lint-comment-density.mjs、lints/lint-selftest.mjs：as never 与 <never> 判定、分类计数、追加 tests/e2e 扫描根、冻结目录登记白名单、自证夹具？",
+        "answer": "批准修改（2026-12-15 在 ask_user_question 选择「批准修改（推荐）」）。本卡（M13b 2.1）实际改动：写基线入口补冻结目录登记白名单回调（只放行 plugins/project/ui/dock-tabs/overview/ 前缀条目的新增与计数上升）、--register-frozen-as-never 冻结目录 as never 存量登记入口；as never 与 <never> 判定、分类计数、追加 tests/e2e 扫描根、自证夹具归 2.2。本条为 prettier --write 后的最终哈希复述。",
+        "date": "2026-12-15"
       }
     }
   }

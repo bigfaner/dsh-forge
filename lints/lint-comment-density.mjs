@@ -106,10 +106,14 @@ function isScanTarget(rel) {
   return true
 }
 
-/** 枚举扫描范围内的全部文件（绝对路径）：plugins/** 与 lib/** 下的 .ts/.tsx，排除规则见文件头 */
-export function collectScanFiles(root) {
+/**
+ * 枚举扫描范围内的全部文件（绝对路径）：plugins/** 与 lib/** 下的 .ts/.tsx，排除规则见文件头。
+ * extraRoots 追加额外扫描根（默认空 = 现行根不变；只有调用方显式传参时生效）。
+ */
+export function collectScanFiles(root, extraRoots = []) {
   const out = []
-  for (const dirName of SCAN_ROOTS) walk(join(root, dirName), out)
+  for (const dirName of [...SCAN_ROOTS, ...extraRoots])
+    walk(join(root, dirName), out)
   return out.sort()
 }
 
