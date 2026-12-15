@@ -26,7 +26,10 @@ import {
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 
-const APPROVED = { question: 'q?', answer: 'a', date: '2026-12-07' }
+type Approval = { question: string; answer: string; date: string }
+type BaselineEntry = { sha256?: string; approved?: Approval | undefined }
+
+const APPROVED: Approval = { question: 'q?', answer: 'a', date: '2026-12-07' }
 const FILE_SET = {
   'lints/a.mjs': 'export const a = 1\n',
   'lints/b.mjs': 'export const b = 2\n',
@@ -53,9 +56,9 @@ function writeRootFiles(root: string, files: Record<string, string>) {
 function writeBaseline(
   root: string,
   files: Record<string, string> = FILE_SET,
-  entryOverride: Record<string, Record<string, unknown>> = {},
+  entryOverride: Record<string, BaselineEntry> = {},
 ) {
-  const entries: Record<string, Record<string, unknown>> = {}
+  const entries: Record<string, BaselineEntry> = {}
   for (const rel of Object.keys(files)) {
     entries[rel] = {
       sha256: hashFile(join(root, rel)),

@@ -91,10 +91,10 @@
       }
     },
     "tests/structure/lint-baseline.test.ts": {
-      "sha256": "fea5924ba0c72820366bfe4a153cc470a709977527335869579099b1c80e169f",
+      "sha256": "8fcc2b54924943736fe22828cee3739653df2e4a4818032d27474fd23f2df6e1",
       "approved": {
-        "question": "M13b 1.1 需修改受保护文件 tests/structure/lint-baseline.test.ts 第 75 行：tracked 泛型签名 root as never 改为 string 类型签名（roots.push(root)），以真实类型替代 as never 逃逸。",
-        "answer": "用户于 2026-12-15 在 ask_user_question 批准：tests/structure/lint-baseline.test.ts 第 75 行 root as never 改为 string 类型签名——tracked 签名改 (root: string): string，直接 roots.push(root)；随后按 lint-baseline.mjs --update --approval 重算哈希，approved.answer 记本复述，date 2026-12-15。",
+        "question": "M13b 1.2 需修改受保护文件 tests/structure/lint-baseline.test.ts 第 56、58 行：writeBaseline 的 entryOverride 与 entries 的 Record<string, unknown> 改为具体类型（BaselineEntry），以真实类型替代 unknown 逃逸。",
+        "answer": "用户于 2026-12-15 在 ask_user_question 批准修改受保护文件 tests/structure/lint-baseline.test.ts（第 56、58 行 Record<string, unknown> 改为具体类型）并同步 lints/lint-baseline.json。改法：type Approval = { question: string; answer: string; date: string }；type BaselineEntry = { sha256?: string; approved?: Approval | undefined }（第 207 行显式传 approved: undefined）；随后按 lint-baseline.mjs --update --approval 重算哈希，approved.answer 写本复述，date 2026-12-15。",
         "date": "2026-12-15"
       }
     },
