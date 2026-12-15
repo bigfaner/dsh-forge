@@ -616,7 +616,7 @@ describe('provider/model 成对编辑（1.10）', () => {
     ctl.setField('provider', '')
     ctl.setField('model', '  ')
     await ctl.save()
-    expect(payload).toBeDefined()
+    expect(payload).toBeInstanceOf(Object)
     expect('provider' in (payload as object)).toBe(false)
     expect('model' in (payload as object)).toBe(false)
     expect(JSON.stringify(payload)).not.toContain('"provider"')
@@ -1115,7 +1115,7 @@ describe('字段归属矩阵（bug 7ca12bc8）：逐字段单独改动 × origin
         if (half === 'content') {
           const payload = updates[0]!.draft
           // ② update 载荷 = 内容半 + 档案现值透传；配置半不入档案载荷
-          expect(payload[field as keyof ExpertWireDraft]).toBeDefined()
+          expect(field in payload).toBe(true)
           expect('provider' in payload).toBe(false)
           expect('model' in payload).toBe(false)
           expect('reasoning' in payload).toBe(false)

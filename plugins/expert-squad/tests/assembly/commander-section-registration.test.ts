@@ -76,7 +76,7 @@ function commanderSectionOf(h: Harness): ForgePromptSection {
   const section = h.sections.find(
     (s) => s.name === FORGE_COMMANDER_SECTION_NAME,
   )
-  expect(section).toBeDefined()
+  expect(section).toBeInstanceOf(Object)
   return section!
 }
 

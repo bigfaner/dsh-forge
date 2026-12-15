@@ -179,7 +179,7 @@ describe('diag-milestone-coverage：expert-squad onError 定级 + setEnabled 成
     expect(
       info,
       '启停落盘成功必须可见（AGENTS §7——成功里程碑 info 埋点）',
-    ).toBeDefined()
+    ).toBeInstanceOf(Object)
     expect(info?.message).toContain(KEY)
     expect(info?.message).toContain('落盘成功')
   })

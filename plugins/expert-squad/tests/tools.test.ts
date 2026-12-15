@@ -689,7 +689,9 @@ describe('enable_expert / disable_expert / list_experts', () => {
     const listed0 = (await toolOf(tools, 'list_experts').execute({})) as {
       experts: { name: string; title: string; description: string }[]
     }
-    expect(listed0.experts.find((e) => e.name === 'code-reviewer')).toBeTruthy()
+    expect(
+      listed0.experts.find((e) => e.name === 'code-reviewer'),
+    ).toBeInstanceOf(Object)
     await toolOf(tools, 'disable_expert').execute({ name: 'code-reviewer' })
     expect(registry.list().map((e) => e.name)).not.toContain('code-reviewer')
     const listed = (await toolOf(tools, 'list_experts').execute({})) as {

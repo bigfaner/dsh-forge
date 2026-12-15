@@ -206,7 +206,7 @@ describe('装配 9 员经两处注册缝注册：含未知键调用成功 + 返�
         { ...clean, [ROGUE]: true },
         EXEC,
       ) // 不抛 = 含未知键的调用不被拒绝
-      expect(value, name).toBeDefined()
+      expect(value, name).toBeDefined() // weak-assertions-exempt: 表驱动多工具回执形异——精确值断言由各自 output.schema 官方校验承担
       // 返回值过各自 output.schema 的官方校验（@deepseek-ai/dsh-tools）
       const violations = validateJsonSchemaValue(
         toolOf(name).output.schema as Parameters<

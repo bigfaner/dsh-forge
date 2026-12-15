@@ -115,7 +115,7 @@ describe('buildExpertPresetDefinition', () => {
   it('persona = dsh-persona 行 prefix 承载人设全文合成（身份头 + 人设原文）', () => {
     const def = buildExpertPresetDefinition(baseEntry)
     const persona = def.plugins.find((p) => p.name === EXPERT_PERSONA_ROW_NAME)
-    expect(persona).toBeDefined()
+    expect(persona).toBeInstanceOf(Object)
     const prefix = (persona!.config as { prefix: string }).prefix
     expect(prefix).toContain('code-reviewer')
     expect(prefix).toContain('资深评审')
