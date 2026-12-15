@@ -251,7 +251,7 @@ function resolveWsPathAsyncOf(
  *  如实降级抛错（fail-soft 归注册面），entry 装载不再被导入面炸掉。 */
 /** owner Peer 构造面（类型侧引入保形——principal kind = owner）。 */
 export type OwnerPeerCtor = new (
-  owner: never,
+  owner: HostCtxFace,
   options: { principal: { kind: 'owner' } },
 ) => Peer
 
@@ -269,10 +269,10 @@ interface TypertGatewayInvokeFace {
  *  模块解析失败/无 Peer 导出 = undefined（降级语义由调用方承担）。 */
 export async function loadOwnerPeerCtor(): Promise<OwnerPeerCtor | undefined> {
   try {
-    const mod = (await import('@deepseek-ai/dsh-client-connection')) as {
-      Peer?: OwnerPeerCtor
-    }
-    return mod.Peer
+    const mod = await import('@deepseek-ai/dsh-client-connection')
+    const PeerExport = mod.Peer
+    if (PeerExport === undefined) return undefined
+    return PeerExport as OwnerPeerCtor
   } catch {
     return undefined
   }
@@ -303,9 +303,9 @@ export function selfProbeOf(
         '官方 dsh-client-connection 导出面无 Peer（宿主解析版本过旧）——owner Peer 不可构造，自探针降级',
       )
     }
-    // Peer owner 须为 cordis Context（scope fiber 挂靠——root ctx 即宿主根；跨包类型双源
-    // 以结构窄面通过，构造点 as never 收口）
-    const peer = new PeerCtor(root as never, { principal: { kind: 'owner' } })
+    // Peer owner 须为 cordis Context（scope fiber 挂靠——root ctx 即宿主根；构造面形参
+    // 按 HostCtxFace 结构窄面声明，root 直传免断言）
+    const peer = new PeerCtor(root, { principal: { kind: 'owner' } })
     try {
       // receiver 保真调用（gateway Service 方法解绑 this 即崩——invokePrepared undefined 判例）
       return await Reflect.apply(invoke, gateway, [

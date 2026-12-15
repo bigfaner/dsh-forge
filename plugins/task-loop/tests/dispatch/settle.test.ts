@@ -1080,7 +1080,7 @@ describe('recoverSettleReports·runtime dir absent 诊断分级（bug 26dff330�
         diag: (payload) =>
           entries.push({ level: payload.level, message: payload.message }),
       },
-      { projectId: 'p-1', task: { slug: 's', localId: '1' } as never },
+      { projectId: 'p-1', task: { slug: 's', localId: '1' } as TaskSnapshot },
     )
     expect(
       entries.filter((e) => e.message.includes('runtime dir absent')),

@@ -73,11 +73,6 @@ function makeService(
   })
 }
 
-/** cordis 监听载荷运行期收窄守卫（object 形参经键存在性收窄，零逃逸写法） */
-function isRetroDonePayload(v: object): v is RetroDonePayload {
-  return 'projectKey' in v && 'containerSlug' in v
-}
-
 const append = (
   svc: ReturnType<typeof makeService>,
   slug: string,
@@ -111,13 +106,19 @@ describe('appendCheckpoint · retro-done 写点通报', () => {
     const payloads: RetroDonePayload[] = []
     const emitFace: PluginEventEmit = (event, payload) => {
       if (
-        event === FORGE_RETRO_DONE &&
-        typeof payload === 'object' &&
-        payload !== null &&
-        isRetroDonePayload(payload)
+        event !== FORGE_RETRO_DONE ||
+        typeof payload !== 'object' ||
+        payload === null
+      ) {
+        return
+      }
+      const candidate = payload as RetroDonePayload
+      if (
+        candidate.projectKey !== undefined &&
+        candidate.containerSlug !== undefined
       ) {
         emittedEvents.push(event)
-        payloads.push(payload)
+        payloads.push(candidate)
       }
     }
     const judge = createRetroDoneJudge({

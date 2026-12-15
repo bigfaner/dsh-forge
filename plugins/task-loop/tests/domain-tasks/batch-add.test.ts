@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { addTask, batchAddTasks } from '../../host/domain/tasks/add.js'
 import { BatchInvalidError } from '../../host/domain/tasks/errors.js'
 import { createTasksHarness, countRows, type TasksHarness } from './harness.js'
+import type { TaskScope } from '../../host/domain/tasks/types.js'
 
 let h: TasksHarness
 beforeEach(() => {
@@ -410,7 +411,7 @@ describe('RED4 scope 形制 + fix 链逐条 + 链深上溯', () => {
           title: 'B',
           type: 'coding-feature',
           tiers: ['function'],
-          scope: { touched: ['x.ts'] } as never,
+          scope: { touched: ['x.ts'] } as TaskScope,
         },
         {
           acceptanceCriteria: ['验收判据'],

@@ -10,6 +10,7 @@ import {
   type CriterionAlignmentRule,
 } from '../../shared/contract-constants.js'
 import { createAddTasksTool } from '../../host/tools/add-tasks.js'
+import type { TasksService } from '../../host/domain/tasks/service.js'
 
 const PKG_ROOT = fileURLToPath(new URL('../..', import.meta.url))
 const SKILL_PATH = `${PKG_ROOT}skills/to-tasks/SKILL.md`
@@ -18,7 +19,7 @@ const doc = readFileSync(SKILL_PATH, 'utf8')
 
 /** 工具 schema 必填集单源（add_tasks 工具定义直读——不手抄清单）。 */
 const tool = createAddTasksTool({
-  tasks: {} as never,
+  tasks: {} as Pick<TasksService, 'batchAddTasks' | 'validateBatchAddTasks'>,
   resolveProjectKey: () => 'p',
 })
 const REQUIRED_ROOT_PARAMS =

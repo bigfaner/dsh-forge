@@ -31,7 +31,10 @@ import {
 } from '../../host/loop/injection.js'
 import type { LoopDriver } from '../../host/loop/driver-face.js'
 import type { LoopEscalation } from '../../host/loop/driver-face.js'
-import type { TaskSnapshot } from '../../host/domain/tasks/types.js'
+import type {
+  TaskSnapshot,
+  TasksVerbDeps,
+} from '../../host/domain/tasks/types.js'
 import type { TaskToolExecFace } from '../../host/tools/faces.js'
 import {
   createTasksHarness,
@@ -379,7 +382,7 @@ async function dispatchGuidanceOf(
     dispose: () => {},
   }
   const tool = createDispatchTaskTool({
-    verbDeps: {} as never,
+    verbDeps: {} as TasksVerbDeps,
     resolveProjectKey: () => 'pk',
     loop: { driver, registry },
   })
@@ -489,7 +492,7 @@ async function dispatchAwaitingGuidanceOf(
     start: async () => ({ ok: true, loopId: 'loop-new' }),
   })
   const tool = createDispatchTaskTool({
-    verbDeps: {} as never,
+    verbDeps: {} as TasksVerbDeps,
     resolveProjectKey: () => 'pk',
     loop: { driver, registry },
   })

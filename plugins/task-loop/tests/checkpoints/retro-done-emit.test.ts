@@ -106,10 +106,13 @@ async function mountTaskLoop(
     const throwEvent = options.emitThrowsFor
     const protoEmit = ctx.emit.bind(ctx) as (
       event: string,
-      payload: object,
+      payload: RetroDonePayload | DiagEventPayload,
     ) => void
     Object.assign(ctx, {
-      emit: (event: string, payload: object): void => {
+      emit: (
+        event: string,
+        payload: RetroDonePayload | DiagEventPayload,
+      ): void => {
         if (event === throwEvent) throw new Error('emit 替身炸点')
         protoEmit(event, payload)
       },

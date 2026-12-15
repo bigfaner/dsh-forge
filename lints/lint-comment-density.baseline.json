@@ -1187,7 +1187,7 @@
     "plugins/task-loop/tests/batch-add-tasks/batch-add-tasks.test.ts": 9,
     "plugins/task-loop/tests/checkpoints/metrics.test.ts": 8,
     "plugins/task-loop/tests/checkpoints/retro-done-emit.test.ts": 22,
-    "plugins/task-loop/tests/checkpoints/schedule-hook.test.ts": 34,
+    "plugins/task-loop/tests/checkpoints/schedule-hook.test.ts": 33,
     "plugins/task-loop/tests/checkpoints/service.test.ts": 11,
     "plugins/task-loop/tests/commands/forge-schedule-questions.test.ts": 31,
     "plugins/task-loop/tests/commands/forge-schedule.test.ts": 43,

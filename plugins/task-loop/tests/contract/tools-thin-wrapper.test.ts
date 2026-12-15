@@ -10,10 +10,8 @@ import { describe, expect, it } from 'vitest'
 
 const TOOLS_DIR = fileURLToPath(new URL('../../host/tools', import.meta.url))
 
-// format.ts / session.ts = tool 返回面友好模板与 session cwd→project 归一缝（共享 helper
-// ——零委派语义，随 events/sink 闭包直迁；不参与薄封装机检）
-// scope-schema.ts = add_tasks/update_task 共享 scope schema 单源（文案逐位等价去重抽出
-// ——零委派语义，同上豁免）
+// format.ts / session.ts（tool 返回面模板与 cwd 归一缝）与 scope-schema.ts（共享 scope
+// schema 单源）零委派语义，随闭包直迁，不参与薄封装机检（豁免）
 const toolFiles = readdirSync(TOOLS_DIR).filter(
   (f) =>
     f.endsWith('.ts') &&

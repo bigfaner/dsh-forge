@@ -19,6 +19,7 @@ import type { BugCard } from '@dsh-forge/lib-api/dto/bugs'
 import type {
   BugRecurrenceCandidate,
   ForgePluginEvent,
+  ForgeSettings,
   TriageDecidedPayload,
   TriageOutcomePayload,
 } from '@dsh-forge/lib-api/dto/forge'
@@ -907,7 +908,7 @@ function build(
       : {}),
     ...(options.settings !== undefined
       ? // 窄面替身：driver 只消费 settings.get 的 flywheel 子面
-        { settings: { get: async () => options.settings as never } }
+        { settings: { get: async () => options.settings as ForgeSettings } }
       : {}),
     ...(options.flywheelSource !== undefined
       ? {

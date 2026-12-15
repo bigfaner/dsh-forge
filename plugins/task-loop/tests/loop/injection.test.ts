@@ -254,7 +254,7 @@ describe('renderInjection · 渲染骨架（两级分组与标准状态词）', 
     registry.register(record)
     registry.awaitHandling(record)
     const diag = vi.fn()
-    const text = renderInjection('sess-a1', registry, diag as never)
+    const text = renderInjection('sess-a1', registry, diag)
     expect(text).toContain('【任务循环·待你裁决】dispatch-loop-hardening')
     expect(text).toContain('状态详情不可用，用 query_task 查询')
     expect(diag).toHaveBeenCalledTimes(1)
@@ -347,12 +347,7 @@ describe('renderLoopGuidance · 共用渲染入口（2.1——通知/工具响�
       },
     })
     const diag = vi.fn()
-    const text = renderLoopGuidance(
-      record,
-      'awaiting',
-      undefined,
-      diag as never,
-    )
+    const text = renderLoopGuidance(record, 'awaiting', undefined, diag)
     expect(text).toBe(
       '【任务循环·待你裁决】dispatch-loop-hardening\n状态详情不可用，用 query_task 查询',
     )
@@ -1805,7 +1800,7 @@ describe('renderInjection · loop-injection 状态日志（渲染出口发射缝
     registry.awaitHandling(record)
     const diag = vi.fn()
     const statusLog = statusLogOf()
-    renderInjection('sess-a1', registry, diag as never, statusLog)
+    renderInjection('sess-a1', registry, diag, statusLog)
     const event = statusLog.emit.mock.calls.find(
       ([e]) => e.type === 'loop-injection-fallback',
     )?.[0]
@@ -1844,7 +1839,7 @@ describe('renderInjection · loop-injection 状态日志（渲染出口发射缝
     )
     const diag = vi.fn()
     const statusLog = statusLogOf()
-    const text = renderInjection('sess-a1', registry, diag as never, statusLog)
+    const text = renderInjection('sess-a1', registry, diag, statusLog)
     expect(text).toContain('2.〈unknown-token〉')
     const event = statusLog.emit.mock.calls.find(
       ([e]) => e.type === 'loop-injection-sanitize',

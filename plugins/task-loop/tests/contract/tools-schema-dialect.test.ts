@@ -18,6 +18,9 @@ import {
   assertSupportedJsonSchema,
 } from '@deepseek-ai/dsh-tools'
 import type { TasksVerbDeps } from '../../host/domain/tasks/types.js'
+import type { TasksService } from '../../host/domain/tasks/service.js'
+import type { CheckpointsService } from '../../host/domain/checkpoints/service.js'
+import type { TasksListFace } from '../../host/tools/impl-checkpoint.js'
 import { createAddTasksTool } from '../../host/tools/add-tasks.js'
 import { createDispatchTaskTool } from '../../host/tools/dispatch-task.js'
 import {
@@ -40,6 +43,15 @@ import { createUpdateTaskTool } from '../../host/tools/update-task.js'
 
 const resolveProjectKey = (_exec: TaskToolExecFace): string => 'k'
 
+const addTasksStub = {} as Pick<
+  TasksService,
+  'batchAddTasks' | 'validateBatchAddTasks'
+>
+const reviewTaskAcStub = {} as Pick<TasksService, 'reviewTaskAc'>
+const checkpointTasksStub = {} as TasksListFace &
+  Pick<TasksService, 'taskStats' | 'taskSettlements'>
+const checkpointsStub = {} as CheckpointsService
+
 /** 12 员工厂 + 最小桩 deps（schema 静态字面量，创建期不消费域服务）。 */
 const factories: readonly {
   name: string
@@ -47,7 +59,7 @@ const factories: readonly {
 }[] = [
   {
     name: 'add_tasks',
-    make: () => createAddTasksTool({ tasks: {} as never, resolveProjectKey }),
+    make: () => createAddTasksTool({ tasks: addTasksStub, resolveProjectKey }),
   },
   {
     name: 'submit_task',
@@ -60,7 +72,7 @@ const factories: readonly {
   {
     name: 'review_task_ac',
     make: () =>
-      createReviewTaskAcTool({ tasks: {} as never, resolveProjectKey }),
+      createReviewTaskAcTool({ tasks: reviewTaskAcStub, resolveProjectKey }),
   },
   {
     name: 'query_task',
@@ -111,8 +123,8 @@ const factories: readonly {
     name: 'record_impl_checkpoint',
     make: () =>
       createRecordImplCheckpointTool({
-        checkpoints: {} as never,
-        tasks: {} as never,
+        checkpoints: checkpointsStub,
+        tasks: checkpointTasksStub,
         resolveProjectKey,
       }),
   },
@@ -120,8 +132,8 @@ const factories: readonly {
     name: 'query_impl_checkpoints',
     make: () =>
       createQueryImplCheckpointsTool({
-        checkpoints: {} as never,
-        tasks: {} as never,
+        checkpoints: checkpointsStub,
+        tasks: checkpointTasksStub,
         resolveProjectKey,
       }),
   },

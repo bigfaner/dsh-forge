@@ -12,6 +12,8 @@ import { createAddTasksTool } from '../../host/tools/add-tasks.js'
 import { createListTasksTool } from '../../host/tools/list-tasks.js'
 import { createQueryTaskTool } from '../../host/tools/query-task.js'
 import { createUpdateTaskTool } from '../../host/tools/update-task.js'
+import type { TasksVerbDeps } from '../../host/domain/tasks/types.js'
+import type { TasksService } from '../../host/domain/tasks/service.js'
 
 const DTO_PATH = fileURLToPath(
   new URL('../../../../lib/api/src/dto/forge.ts', import.meta.url),
@@ -141,7 +143,10 @@ function toolTexts(
 describe('四工具 description 与参数说明不含退役参数名键位写法', () => {
   it('add_tasks（block_source 仅以 fix_of.block_source 形式出现在 fix_of 参数说明）', () => {
     const tool = createAddTasksTool({
-      tasks: {} as never,
+      tasks: {} as Pick<
+        TasksService,
+        'batchAddTasks' | 'validateBatchAddTasks'
+      >,
       resolveProjectKey: () => 'p',
     })
     // fix_of 子树外零 block_source 键位写法
@@ -167,7 +172,7 @@ describe('四工具 description 与参数说明不含退役参数名键位写法
       'update_task',
       () =>
         createUpdateTaskTool({
-          verbDeps: {} as never,
+          verbDeps: {} as TasksVerbDeps,
           resolveProjectKey: () => 'p',
         }),
     ],
@@ -175,7 +180,7 @@ describe('四工具 description 与参数说明不含退役参数名键位写法
       'query_task',
       () =>
         createQueryTaskTool({
-          verbDeps: {} as never,
+          verbDeps: {} as TasksVerbDeps,
           resolveProjectKey: () => 'p',
         }),
     ],
@@ -183,7 +188,7 @@ describe('四工具 description 与参数说明不含退役参数名键位写法
       'list_tasks',
       () =>
         createListTasksTool({
-          verbDeps: {} as never,
+          verbDeps: {} as TasksVerbDeps,
           resolveProjectKey: () => 'p',
         }),
     ],

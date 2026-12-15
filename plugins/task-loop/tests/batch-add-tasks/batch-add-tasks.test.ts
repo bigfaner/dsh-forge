@@ -1235,12 +1235,16 @@ describe('成功回执 render 面含 spec 拆解复核提示（固定文本，�
         slug: 'alpha',
         summary: { added: 1, reused: 0 },
         results: [],
-      } as never)
+      } as Parameters<typeof tool.output.render>[1])
       .map((p) => ('text' in p ? p.text : ''))
       .join('\n')
     expect(okText).toContain(REVIEW_HINT)
     const failText = tool.output
-      .render({}, { ok: false, slug: 'alpha', errors: [] } as never)
+      .render({}, {
+        ok: false,
+        slug: 'alpha',
+        errors: [],
+      } as Parameters<typeof tool.output.render>[1])
       .map((p) => ('text' in p ? p.text : ''))
       .join('\n')
     expect(failText).not.toContain(REVIEW_HINT)

@@ -12,6 +12,7 @@ import {
   assertNoBareInterpolation,
   PERSONA_CORE_SECTION,
   ANTI_CHURN_ANCHORS,
+  type PersonaComplexity,
 } from '../../host/domain/tasks/prompt/persona.js'
 import { dispatchDigest } from '../../host/domain/tasks/prompt/digest.js'
 
@@ -153,20 +154,20 @@ describe('digest 幂等 + 词汇校验 + persona 程序段', () => {
 
   it('gate 例外（2026-11-30 用户裁决）：历史 gate 行 fail-loud 拒绝，错误含 gate 字样', () => {
     expect(() =>
-      composeDispatchPrompt({ ...base, taskType: 'gate' as never }),
+      composeDispatchPrompt({ ...base, taskType: 'gate' }),
     ).toThrowError(/gate/)
   })
 
   it('gate 例外不回溯词表校验：空串占位与词表外非 gate 值照常出简报', () => {
-    expect(composeDispatchPrompt({ ...base, taskType: '' as never })).toBe(
+    expect(composeDispatchPrompt({ ...base, taskType: '' })).toBe(
       composeDispatchPrompt({ ...base }),
     )
     expect(() =>
-      composeDispatchPrompt({ ...base, taskType: 'no-such' as never }),
+      composeDispatchPrompt({ ...base, taskType: 'no-such' }),
     ).not.toThrow()
-    expect(
-      composeDispatchPrompt({ ...base, taskType: 'no-such' as never }),
-    ).toContain('## 任务目标')
+    expect(composeDispatchPrompt({ ...base, taskType: 'no-such' })).toContain(
+      '## 任务目标',
+    )
   })
 
   it('persona 程序段：核心段恒在 + 类型策略段退役（纪律已迁专家档案人设）+ 复杂度保底门 + 禁裸 {{', () => {
@@ -185,7 +186,9 @@ describe('digest 幂等 + 词汇校验 + persona 程序段', () => {
     expect(() => assertNoBareInterpolation('bad {{ x', 't')).toThrow(
       /bare '\{\{'/,
     )
-    expect(() => composePersona('ultra' as never)).toThrow(/unknown complexity/)
+    expect(() =>
+      composePersona('ultra' as string as PersonaComplexity),
+    ).toThrow(/unknown complexity/)
   })
 
   it('收尾规则是义务句不是许可句（bug 03e613cb）：回合结束前必须调用 submit_task 结算，文本报告不代替，只读任务同样适用，「不提交」消歧为 git 提交', () => {

@@ -6,6 +6,7 @@ import {
   CheckpointAlreadyExistsError,
   CheckpointWaveSeqInvalidError,
   createCheckpointsService,
+  type CheckpointMark,
 } from '../../host/domain/checkpoints/service.js'
 import {
   createTasksHarness,
@@ -28,7 +29,7 @@ const input = (o: {
 }) => ({
   projectKey: o.projectKey ?? h.projectKey,
   containerSlug: o.slug ?? 'alpha',
-  mark: o.mark as never,
+  mark: o.mark as CheckpointMark,
   ...(o.waveSeq !== undefined ? { waveSeq: o.waveSeq } : {}),
   baseCommitHash: o.base ?? 'base-c1',
   snapshots: {
