@@ -235,7 +235,7 @@ export class Database {
         this.exec(`SAVEPOINT ${sp}`)
         this.#txDepth++
         try {
-          const result = fn(...(args as never[]))
+          const result = fn(...args)
           this.#txDepth--
           this.exec(`RELEASE SAVEPOINT ${sp}`)
           return result
@@ -254,7 +254,7 @@ export class Database {
             : 'BEGIN'
       this.exec(begin)
       try {
-        const result = fn(...(args as never[]))
+        const result = fn(...args)
         this.exec('COMMIT')
         return result
       } catch (e) {
