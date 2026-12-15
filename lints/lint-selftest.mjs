@@ -33,6 +33,7 @@ import { gitHeadFindings } from './lint-git-head.mjs'
 // 样例种在真实工作树：单独运行时先取 lint 链互斥锁，与并发的 lint-all 互斥（bugs ae6f9b0a / d215d295 / 207c69b2）
 import { acquireChainLock } from './lint-chain-lock.mjs'
 import { scanImports } from './lint-imports.mjs'
+import { scanOptionalServiceAccess } from './lint-optional-service-access.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -568,6 +569,58 @@ export function assertNever(v: never) {}
     code: `// 排布不读 window.innerWidth，也不调 matchMedia\nexport const ok = 1\n`,
     impNot: ['[import-lint]'],
   },
+  // —— 可选 cordis 服务裸读禁令（lint-optional-service-access）夹具：只落临时根 ——
+  // optsvc = 期望命中；optsvcNot = 期望不含（正样例）。
+  {
+    path: 'plugins/demo/host/_lintneg_optsvc_bare.ts',
+    code: `declare module '@deepseek-ai/cordis' {\n  interface Context {\n    desktopWorkbenches?: { register: unknown } | undefined\n  }\n}\nexport const read = (ctx: { desktopWorkbenches?: unknown }): unknown => ctx.desktopWorkbenches\n`,
+    optsvc: ['禁止裸属性访问'],
+  },
+  {
+    path: 'plugins/demo/host/_lintneg_optsvc_optional_chain.ts',
+    code: `declare module '@deepseek-ai/cordis' {\n  interface Context {\n    desktopWorkbenches?: { register: unknown } | undefined\n  }\n}\nexport const read = (ctx: { desktopWorkbenches?: { register: unknown } }): unknown => ctx.desktopWorkbenches?.register\n`,
+    optsvc: ['禁止裸属性访问'],
+  },
+  {
+    path: 'plugins/demo/host/_lintneg_optsvc_destructure.ts',
+    code: `declare module '@deepseek-ai/cordis' {\n  interface Context {\n    desktopWorkbenches?: { register: unknown } | undefined\n  }\n}\nexport const read = (ctx: { desktopWorkbenches?: unknown }): unknown => {\n  const { desktopWorkbenches } = ctx\n  return desktopWorkbenches\n}\n`,
+    optsvc: ['禁止裸属性访问'],
+  },
+  {
+    // 跨文件：声明在 types.ts，裸读在另一个文件
+    path: 'plugins/demo/host/_lintneg_optsvc_cross_file.ts',
+    code: `export const read = (ctx: { sessions?: unknown }): unknown => ctx.sessions\n`,
+    optsvc: ['服务 sessions'],
+  },
+  {
+    path: 'plugins/demo/host/types.ts',
+    code: `declare module '@deepseek-ai/cordis' {\n  interface Context {\n    readonly sessions?: unknown | undefined\n  }\n}\nexport {}\n`,
+    optsvcNot: ['[optional-service-lint]'],
+  },
+  {
+    // 正样例：reflect.get 现查放行
+    path: 'plugins/demo/host/_lintpos_optsvc_reflect.ts',
+    code: `declare module '@deepseek-ai/cordis' {\n  interface Context {\n    desktopWorkbenches?: { register: unknown } | undefined\n  }\n}\nexport const read = (ctx: { reflect: { get: (name: string) => unknown } }): unknown => ctx.reflect.get('desktopWorkbenches')\n`,
+    optsvcNot: ['[optional-service-lint]'],
+  },
+  {
+    // 正样例：必需成员（无 ?）裸读放行——它走 inject 名单
+    path: 'plugins/demo/host/_lintpos_optsvc_required.ts',
+    code: `declare module '@deepseek-ai/cordis' {\n  interface Context {\n    requiredThing: unknown\n  }\n}\nexport const read = (ctx: { requiredThing: unknown }): unknown => ctx.requiredThing\n`,
+    optsvcNot: ['[optional-service-lint]'],
+  },
+  {
+    // 正样例：测试文件不在扫描面
+    path: 'plugins/demo/host/_lintpos_optsvc_in_test.test.ts',
+    code: `declare module '@deepseek-ai/cordis' {\n  interface Context {\n    desktopWorkbenches?: { register: unknown } | undefined\n  }\n}\nexport const read = (ctx: { desktopWorkbenches?: unknown }): unknown => ctx.desktopWorkbenches\n`,
+    optsvcNot: ['[optional-service-lint]'],
+  },
+  {
+    // 正样例：服务名写进了 inject 名单 = 强注入，裸读合法
+    path: 'plugins/demo/host/_lintpos_optsvc_injected.ts',
+    code: `declare module '@deepseek-ai/cordis' {\n  interface Context {\n    transport?: unknown | undefined\n  }\n}\nexport const plugin = {\n  inject: ['transport', 'locale'] as string[],\n  apply: (ctx: { transport?: unknown }): unknown => ctx.transport,\n}\n`,
+    optsvcNot: ['[optional-service-lint]'],
+  },
 ]
 
 function sweep() {
@@ -618,6 +671,16 @@ function runOxlint(paths) {
 let verified = 0
 let failed = false
 
+/** 只落临时根、不写真实树的夹具（imp/impNot = lint-imports；optsvc/optsvcNot = lint-optional-service-access） */
+function isTempRootFixture(f) {
+  return (
+    f.imp !== undefined ||
+    f.impNot !== undefined ||
+    f.optsvc !== undefined ||
+    f.optsvcNot !== undefined
+  )
+}
+
 /** selftest 断言助手：ok 计 verified，否则记 failed 并打印细节（detail 可省） */
 function assertHit(ok, msg, detail) {
   if (ok) {
@@ -643,7 +706,7 @@ try {
   sweep()
   for (const f of FIXTURES) {
     // imp / impNot 夹具只落临时根（见下「import 边界面」），不写真实树
-    if (f.imp !== undefined || f.impNot !== undefined) continue
+    if (isTempRootFixture(f)) continue
     const abs = join(ROOT, f.path)
     mkdirSync(dirname(abs), { recursive: true })
     writeFileSync(abs, f.code, 'utf8')
@@ -705,6 +768,48 @@ try {
       rmSync(importRoot, { recursive: true, force: true })
     }
   }
+
+  // —— 可选 cordis 服务裸读面：同样只落临时根、经 scanOptionalServiceAccess 纯函数断言 ——
+  const optsvcFixtures = FIXTURES.filter(
+    (f) => f.optsvc !== undefined || f.optsvcNot !== undefined,
+  )
+  if (optsvcFixtures.length > 0) {
+    const optsvcRoot = mkdtempSync(join(tmpdir(), 'lint-optsvc-selftest-'))
+    try {
+      for (const f of FIXTURES) {
+        if (!f.path.startsWith('plugins/demo/host/')) continue
+        const abs = join(optsvcRoot, f.path)
+        mkdirSync(dirname(abs), { recursive: true })
+        writeFileSync(abs, f.code, 'utf8')
+      }
+      const { errors: optsvcErrors } = scanOptionalServiceAccess(optsvcRoot)
+      for (const f of optsvcFixtures) {
+        const fileLines = optsvcErrors.filter((l) => l.startsWith(f.path + ':'))
+        for (const msg of f.optsvc ?? []) {
+          assertHit(
+            fileLines.some((l) => l.includes(msg)),
+            `${f.path} → optional-service-lint 拦截「${msg}」`,
+            `[selftest] FAIL ${f.path} 未被 optional-service-lint 拦截（期望「${msg}」）；该文件命中：${fileLines.join(' | ') || '无'}`,
+          )
+        }
+        for (const msg of f.optsvcNot ?? []) {
+          assertHit(
+            !fileLines.some((l) => l.includes(msg)),
+            `${f.path} → optional-service-lint 放行（不含「${msg}」）`,
+            `[selftest] FAIL ${f.path} 应被 optional-service-lint 放行却命中：${fileLines.join(' | ')}`,
+          )
+        }
+      }
+    } finally {
+      rmSync(optsvcRoot, { recursive: true, force: true })
+    }
+  }
+  // 真树安全网：demo 包只应存在于临时根，真实树出现即说明有夹具漏了临时根标记
+  assertHit(
+    !existsSync(join(ROOT, 'plugins', 'demo')),
+    '真实树无 plugins/demo 夹具残留',
+    '[selftest] FAIL 真实树出现 plugins/demo——检查 isTempRootFixture 是否漏标某条夹具',
+  )
 
   // —— 令牌 lint 面：已随 apps/web 退役（lint-tokens.mjs 整件删除），无对应样例 ——
   // —— 子进程壳包装面（禁包 cmd 壳 + shell 包装须隐藏窗口）：负样例断言拦截 + 豁免正样例断言放行 ——

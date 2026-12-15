@@ -110,6 +110,10 @@ const STEPS_ALL = [
   },
   { name: 'lint:imports', args: [join(ROOT, 'lints/lint-imports.mjs')] },
   {
+    name: 'lint:optional-service-access',
+    args: [join(ROOT, 'lints/lint-optional-service-access.mjs')],
+  },
+  {
     name: 'lint:shell-spawn',
     args: [join(ROOT, 'lints/lint-shell-spawn.mjs')],
   },

@@ -11,11 +11,11 @@
       }
     },
     "lints/lint-all.mjs": {
-      "sha256": "a88bb5c42b114300a11e3e433ede0a4ba09f03c18ced5ecd350f52a35214a396",
+      "sha256": "e6559b4ba60c2fcba1af65b741b4cdb2df1311195c6229a01bc08bb5e3df9af7",
       "approved": {
-        "question": "是否批准修改受保护文件 lints/lint-all.mjs，在 TEST_TYPE_PROJECTS 中接入 plugins/project 的独立测试面类型检查？",
-        "answer": "已获用户预批（2026-12-13/14，事后报备）：在 TEST_TYPE_PROJECTS 新增 plugins/project/tsconfig.tests.json（host+tests）与 plugins/project/tsconfig.client.tests.json（存活 ui 测试，与生产双 tsconfig 同构以规避 host SessionStore 与 client ISessions 声明冲突）；同步更新 lint-baseline.json 哈希。",
-        "date": "2026-12-14"
+        "question": "bug 30680ac9 同缝第 2 次复发，沉淀机械拦截 lint-optional-service-access：为何修改 lint-all.mjs？",
+        "answer": "用户 2026-12-16 01:33（Asia/Shanghai）显式批准（经主会话转达）：「我允许修改必要的lint，我现在要睡觉了，事后报备即可」。主会话亲自落地：lint 链在 lint:imports 之后增 lint:optional-service-access 一步（AGENTS §4 链描述与 package.json 同名脚本同步）。",
+        "date": "2026-12-15"
       }
     },
     "lints/lint-baseline.mjs": {
@@ -51,10 +51,10 @@
       }
     },
     "lints/lint-selftest.mjs": {
-      "sha256": "eb56c92a92a7eb2064aba962d1c601b8a2999c1e40c7cc73b6fb539e908fccf0",
+      "sha256": "0dd656dd20ef40794ee80dd58825ba17b97957537a9a663fbe525f977216b471",
       "approved": {
-        "question": "任务 forge-workbench-business-page/3 的结构性收尾（selftest 夹具落真实树删真源文件，bug b0768c7d 家族）：为何再次修改 lints/lint-selftest.mjs？",
-        "answer": "用户 2026-12-16 01:33（Asia/Shanghai）显式批准（经主会话转达）：「我允许修改必要的lint，我现在要睡觉了，事后报备即可」。主会话亲自落地：import 边界面（imp/impNot 夹具）全部改落 mkdtemp 临时根并经 scanImports 纯函数断言；真实树写夹具循环跳过这类夹具；删除 workbench 专用清扫 removeWorkbenchFixtures/pruneEmptyDirs（它按夹具路径删真实源文件 skeleton/entry.tsx、skeleton/slots.ts）。正样例与目标件新增 impNot 断言零命中。",
+        "question": "bug 30680ac9 同缝第 2 次复发，沉淀机械拦截 lint-optional-service-access：为何修改 lint-selftest.mjs？",
+        "answer": "用户 2026-12-16 01:33（Asia/Shanghai）显式批准（经主会话转达）：「我允许修改必要的lint，我现在要睡觉了，事后报备即可」。主会话亲自落地：接入 optsvc/optsvcNot 夹具（裸读、可选链、解构、跨文件声明四负；ctx.get 放行、必需成员放行、inject 名单放行、测试文件不在扫描面四正），只落 mkdtemp 临时根经纯函数断言；写真实树的夹具循环统一经 isTempRootFixture 跳过，并加「真实树无 plugins/demo 残留」安全网断言。自测 111 条全命中。",
         "date": "2026-12-15"
       }
     },
@@ -143,6 +143,14 @@
       "approved": {
         "question": "是否批准修改 lints/lint-type-escape.mjs、lints/lint-comment-density.mjs、lints/lint-selftest.mjs：as never 与 <never> 判定、分类计数、追加 tests/e2e 扫描根、冻结目录登记白名单、自证夹具？",
         "answer": "用户于 2026-12-15 在 ask_user_question 选择「批准修改（推荐）」。本卡（M13b 2.2）实际改动：lint-type-escape.mjs 上线 as never 与 <never> 尖括号断言判定（剥离管线后词级匹配，独立命中类别，: never / never[] / satisfies never / assertNever 等类型位合法用法不命中，@ts-expect-error 不豁免同处 as never）、成功日志追加 any 系 / unknown 系 / as never 分类计数、scanTypeEscape 调用 collectScanFiles 时追加 tests、e2e 两个扫描根（已核实 tests、e2e 下无 scripts/ 子树）。lint-comment-density.mjs 本卡未改动（extraRoots 参数归 2.1）。本条为 prettier --write 后的最终哈希复述。",
+        "date": "2026-12-15"
+      }
+    },
+    "lints/lint-optional-service-access.mjs": {
+      "sha256": "ae6693f47325236a78c7c5bc7aeae2b7bbb34cb73baa80a26ed3086681488f8f",
+      "approved": {
+        "question": "bug 30680ac9 同缝第 2 次复发（可选 cordis 服务裸读致插件激活失败：712278fe → 30680ac9），按 AGENTS §1.11 沉淀机械拦截：为何新增 lint？",
+        "answer": "用户 2026-12-16 01:33（Asia/Shanghai）显式批准（经主会话转达）：「我允许修改必要的lint，我现在要睡觉了，事后报备即可」。主会话亲自落地：新增 lint-optional-service-access.mjs——包内经 declare module 把 cordis 服务声明为可选成员（name?）且未写进 inject 名单的，该包源码禁止裸属性访问（ctx.name / 解构），只许 ctx.get 现查；全仓硬禁无基线；导出纯函数 scanOptionalServiceAccess(root) 供 selftest 在临时根断言（真实树零触碰）。现树 0 违规。",
         "date": "2026-12-15"
       }
     }
