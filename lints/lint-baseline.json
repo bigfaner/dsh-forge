@@ -91,11 +91,11 @@
       }
     },
     "tests/structure/lint-baseline.test.ts": {
-      "sha256": "b4c590d89d069c814861d9e5789219b80fc9fe2daba7506df13b867daf7c3600",
+      "sha256": "fea5924ba0c72820366bfe4a153cc470a709977527335869579099b1c80e169f",
       "approved": {
-        "question": "tests/structure/lint-baseline.test.ts 在你批准后我又改了一处：给 writeRootFiles / writeBaseline 两个辅助函数补参数类型标注（原文件让 lint:test-types 报 6 个 TS7006/TS2345/TS7053，整链无法全绿）。以改后的内容重新入基线，是否批准？",
-        "answer": "批准（推荐）",
-        "date": "2026-12-07"
+        "question": "M13b 1.1 需修改受保护文件 tests/structure/lint-baseline.test.ts 第 75 行：tracked 泛型签名 root as never 改为 string 类型签名（roots.push(root)），以真实类型替代 as never 逃逸。",
+        "answer": "用户于 2026-12-15 在 ask_user_question 批准：tests/structure/lint-baseline.test.ts 第 75 行 root as never 改为 string 类型签名——tracked 签名改 (root: string): string，直接 roots.push(root)；随后按 lint-baseline.mjs --update --approval 重算哈希，approved.answer 记本复述，date 2026-12-15。",
+        "date": "2026-12-15"
       }
     },
     "lints/lint-git-head.mjs": {

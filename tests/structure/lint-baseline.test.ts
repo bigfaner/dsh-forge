@@ -71,8 +71,8 @@ function writeBaseline(
 }
 
 const roots: string[] = []
-function tracked<T>(root: T): T {
-  roots.push(root as never)
+function tracked(root: string): string {
+  roots.push(root)
   return root
 }
 afterEach(() => {
