@@ -9,7 +9,8 @@
 // decideObjectiveEdge 单源）。
 // 合法边判定真源 = specMachine 边表；actor 守卫单点 = assertHumanActor（goal-finalize 同源）。
 import { withTransaction } from '@dsh-forge/lib-db'
-import { emitDiagOrFallback, type DiagEventPayload } from '@dsh-forge/lib-diag'
+import { emitDiagOrFallback } from '@dsh-forge/lib-diag'
+import { type DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import type { SpecStatus, TransitionActor } from '../../db/row-types.js'
 import { specMachine } from '../status-machines.js'
 import { SpecError } from './errors.js'

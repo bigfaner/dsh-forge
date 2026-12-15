@@ -10,7 +10,7 @@ import {
 import type { ProjectRow, WorkspaceRow } from '../db/row-types.js'
 import { reconcileAtStartup } from './reconcile.js'
 import type { ReconcileDeps } from './reconcile.js'
-import type { DiagEventPayload } from '@dsh-forge/lib-diag'
+import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import type {
   ProjectRegistryPort,
   RegistryEntryMutable,

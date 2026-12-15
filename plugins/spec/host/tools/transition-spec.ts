@@ -27,7 +27,7 @@ import {
   type ToolRunContext,
 } from '@deepseek-ai/dsh-tools'
 import { withFailureVariantSpec } from '@dsh-forge/lib-api/tools/tool-failure-spec'
-import type { DiagLevel } from '@dsh-forge/lib-diag'
+import type { DiagLevel } from '@dsh-forge/lib-api/diag'
 import {
   SPEC_STATUSES,
   type SpecRow,

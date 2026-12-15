@@ -5,7 +5,7 @@
 // 永不抛断启动；全程异常经 emitDiag。
 import { existsSync } from 'node:fs'
 import type { ReconcileReport } from '@dsh-forge/lib-api/dto/project'
-import type { DiagEventPayload } from '@dsh-forge/lib-diag'
+import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import {
   parseWorktreePorcelain,
   spawnGitWorktreePorcelain,

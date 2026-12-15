@@ -6,7 +6,7 @@
 //（cwd 派生 + 寻径适配）与 forgeSpecs 服务（六动词透传）。
 import type { ForgeSpecsService } from '../domain/specs/service.js'
 import type { ForgeToolServices } from '../domain/specs/tool-service.js'
-import type { DiagEventPayload } from '@dsh-forge/lib-diag'
+import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import { createCreateSpecTool } from './create-spec.js'
 import { createListSpecsTool } from './list-specs.js'
 import { createQuerySpecTool } from './query-spec.js'

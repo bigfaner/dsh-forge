@@ -6,7 +6,8 @@
 // 失败语义（复审 C1）：推进事务失败 → emitDiag warn 留痕、动词返回 []——查询主体照常，
 // 幂等边沿下次触发自然重试，零补偿机制。
 import { withTransaction } from '@dsh-forge/lib-db'
-import { emitDiagOrFallback, type DiagEventPayload } from '@dsh-forge/lib-diag'
+import { emitDiagOrFallback } from '@dsh-forge/lib-diag'
+import { type DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import type { SpecDomainDb } from '../../db/connection.js'
 import type {
   GoalRow,

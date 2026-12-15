@@ -10,7 +10,7 @@
 // 消费面（plugin-interaction-contract 起零反射）：resolveProjectSeamProviders(deps) 产出
 //   portsOf() 闭包——host/index.ts 挂 forge/project-ports-query 查询监听每次现答，包内消费方
 //   直接经 portsOf() 取端口（跨插件 provide/inject 注入面已退役）。
-import type { DiagLevel } from '@dsh-forge/lib-diag'
+import type { DiagLevel } from '@dsh-forge/lib-api/diag'
 import type {
   BugsServicePort,
   DirFactsPort,

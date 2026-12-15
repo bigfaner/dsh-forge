@@ -7,7 +7,7 @@
 // home 缺席 / db 打开失败 = 整体降级缺席（返回 undefined——零 provide，诊断留痕不阻载）。
 import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import type { DiagEventPayload, DiagLevel } from '@dsh-forge/lib-diag'
+import type { DiagEventPayload, DiagLevel } from '@dsh-forge/lib-api/diag'
 import {
   openSpecDb,
   specDbFileName,

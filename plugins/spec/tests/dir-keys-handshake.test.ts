@@ -11,7 +11,7 @@ import type {
 import specPlugin from '../host/index.js'
 import { SPEC_DIR_ENTRIES } from '../host/forge-dir-entries.js'
 import type { SpecHostContext } from '../host/faces.js'
-import type { DiagLevel } from '@dsh-forge/lib-diag'
+import type { DiagLevel } from '@dsh-forge/lib-api/diag'
 import { createServiceLifecycleContext } from './support/index.js'
 
 /** 握手事件记录（declared / withdrawn 两事件联合——payload 按事件词表取型） */

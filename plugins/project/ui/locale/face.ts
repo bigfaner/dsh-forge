@@ -5,7 +5,8 @@
 // 零本地镜像零 reflect.get。
 import type { Context } from '@deepseek-ai/cordis'
 import type { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
-import { emitDiagOrFallback, type DiagEventPayload } from '@dsh-forge/lib-diag'
+import { emitDiagOrFallback } from '@dsh-forge/lib-diag'
+import { type DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import {
   COMMON_NS,
   ZH_CN_COMMON_DICT,

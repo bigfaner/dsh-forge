@@ -7,7 +7,7 @@
 // 「中文（中国）」）；zh 系激活走内建 zh。
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import type { DiagEventPayload } from '@dsh-forge/lib-diag'
+import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import { registerLocaleFace } from './face.js'
 import {
   COMMON_NS,

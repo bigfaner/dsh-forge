@@ -3,11 +3,8 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { dshHomePath } from '@deepseek-ai/dsh-home-paths'
 import type { PluginEventEmit } from '@dsh-forge/lib-api/plugin-events'
-import {
-  DIAG_EVENT,
-  emitDiagOrFallback,
-  type DiagEventPayload,
-} from '@dsh-forge/lib-diag'
+import { emitDiagOrFallback } from '@dsh-forge/lib-diag'
+import { DIAG_EVENT, type DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import { resolveForgeHome } from '../dirs/self-anchors.js'
 import type { TypertAssemblyCtxFace } from './typert-remotes.js'
 import type { SeamDiag } from './seams.js'

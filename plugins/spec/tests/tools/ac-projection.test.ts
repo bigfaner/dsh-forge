@@ -28,7 +28,7 @@ import type {
   AcMatchRow,
   AcSettlementsFace,
 } from '../../host/tools/projection.js'
-import type { DiagEventPayload } from '@dsh-forge/lib-diag'
+import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
 
 const CWD = 'Z:\\project\\demo'
 

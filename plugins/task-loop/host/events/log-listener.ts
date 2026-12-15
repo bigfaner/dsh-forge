@@ -18,7 +18,8 @@ import {
   FORGE_PLUGIN_EVENT_TYPES,
   type ForgePluginEvent,
 } from '@dsh-forge/lib-api/dto/forge'
-import { consoleDiagFallback, type DiagLevel } from '@dsh-forge/lib-diag'
+import { consoleDiagFallback } from '@dsh-forge/lib-diag'
+import { type DiagLevel } from '@dsh-forge/lib-api/diag'
 import { decodeJson } from '../domain/tasks/json-decode.js'
 // 派发事件日志文件名单源 = contracts forge-dir-segments。
 import type { ForgeEventBus } from './bus.js'

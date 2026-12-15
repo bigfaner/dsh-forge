@@ -50,7 +50,7 @@ import {
   aheadBehind as aheadBehindOp,
 } from './worktree-ops.js'
 import type { GitWorktreeExtensionPoints } from './extension-points.js'
-import type { DiagLevel } from './diag-fallback.js'
+import type { DiagLevel } from '@dsh-forge/lib-api/diag'
 import { createBindEvents, type BindEvents } from './bind-events.js'
 import type { WorktreeListWatchDeps } from './git-read-cache.js'
 import { createSealChannel, type SealChannel } from './seal.js'

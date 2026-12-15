@@ -1,8 +1,6 @@
-// diag 发射面单测——行为一致快照：console 兜底按级分流与行格式（双源归一前后逐字同行为）
-// + emitDiag 事件名/负载透传 + emitDiagOrFallback 缝三态（在场透传 / 发射失败兜底 / 缺席兜底）。
 import { describe, expect, it, vi } from 'vitest'
+import { DIAG_EVENT } from '@dsh-forge/lib-api/diag'
 import {
-  DIAG_EVENT,
   consoleDiagFallback,
   diagConsoleFallback,
   emitDiag,

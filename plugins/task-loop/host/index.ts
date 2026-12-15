@@ -13,7 +13,8 @@
 // host 步构建期内联进 dist——产物自含，dist 零 @dsh-forge/lib-* 裸 import）。
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { consoleDiagFallback, type DiagLevel } from '@dsh-forge/lib-diag'
+import { consoleDiagFallback } from '@dsh-forge/lib-diag'
+import { type DiagLevel } from '@dsh-forge/lib-api/diag'
 // owner Peer 类型侧引入（AGENTS 1.6 配方——静态具名导入经宿主解析面落到
 // 无 Peer 导出的旧版本时整 entry 拒激活；runtime ctor 由 loadOwnerPeerCtor 惰性动态加载
 // + fail-soft 承担，装载期零耦合）。

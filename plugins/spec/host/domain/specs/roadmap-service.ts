@@ -5,7 +5,8 @@
 // 纯函数 + 零承载 warns 经 emitDiag info 留痕不静默）。
 // 达成 = 聚合派生查询期现算（零写点、零状态列）；达成态确认是 human-only 状态流转。
 import { withTransaction } from '@dsh-forge/lib-db'
-import { emitDiagOrFallback, type DiagEventPayload } from '@dsh-forge/lib-diag'
+import { emitDiagOrFallback } from '@dsh-forge/lib-diag'
+import { type DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import type {
   AcEntry,
   MilestoneRow,

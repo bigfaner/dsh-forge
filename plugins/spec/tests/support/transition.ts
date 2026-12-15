@@ -5,7 +5,7 @@ import type { Session } from '@deepseek-ai/dsh-session'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { ToolDefinition, ToolRunContext } from '@deepseek-ai/dsh-tools'
 import type { AskUserQuestionAnswer } from '@deepseek-ai/dsh-user-questions'
-import type { DiagLevel } from '@dsh-forge/lib-diag'
+import type { DiagLevel } from '@dsh-forge/lib-api/diag'
 import {
   PendingSpecIntents,
   type AskFailureCause,

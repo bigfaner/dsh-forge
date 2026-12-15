@@ -14,7 +14,7 @@ import {
 } from '@dsh-forge/lib-api/delivery-tiers'
 import type { SpecStatus as ApiSpecStatus } from '@dsh-forge/lib-api/plugin-events'
 import type { GitPorcelainRunner } from '@dsh-forge/lib-path/project-root'
-import type { DiagEventPayload } from '@dsh-forge/lib-diag'
+import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import type { DocsRepoFace } from '../../db/repositories/docs-repo.js'
 import type { MilestoneRepo } from '../../db/repositories/milestone-repo.js'
 import type { RoadmapRepo } from '../../db/repositories/roadmap-repo.js'

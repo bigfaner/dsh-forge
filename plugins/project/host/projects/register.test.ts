@@ -23,7 +23,7 @@ import type {
   ProjectRegistryPort,
   RegistryEntryMutable,
 } from './registry-adapter.js'
-import type { DiagEventPayload } from '@dsh-forge/lib-diag'
+import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import {
   SuspectedMoveError,
   WorkspaceCreateError,

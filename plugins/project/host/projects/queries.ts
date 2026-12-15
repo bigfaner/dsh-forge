@@ -3,7 +3,7 @@
 // f(main 行 ws_path) 投影 = suspected-move 语义——emitDiag warn 留痕 + 拒自动改（显式迁移动词面）。
 import type { Project, ProjectSummary } from '@dsh-forge/lib-api/dto/project'
 import { canonicalizePath, projectKeyOf } from '@dsh-forge/lib-path'
-import type { DiagEventPayload } from '@dsh-forge/lib-diag'
+import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import type { ProjectsRepo, WorkspacesRepo } from '../db/repositories/index.js'
 import { diag } from './errors.js'
 import type { ProjectRegistryPort } from './registry-adapter.js'

@@ -16,7 +16,7 @@ import {
 } from '../db/connection.js'
 import type { ProjectRow, WorkspaceRow } from '../db/row-types.js'
 import { ProjectsQueryService } from './queries.js'
-import type { DiagEventPayload } from '@dsh-forge/lib-diag'
+import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import type {
   ProjectRegistryPort,
   RegistryEntryMutable,

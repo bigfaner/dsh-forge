@@ -8,7 +8,7 @@
 // 各锚 try/catch fail-soft——派生失败返回 null，I5 拒写语义不变。
 // 零 core 行真值锚——core forgeProjects 服务键在场也不读。
 // 归属：assembly 装配面（域间零横向 import 机检①——bugs 服务只认 resolveProjectKey 缝）。
-import type { DiagEventPayload } from '@dsh-forge/lib-diag'
+import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import { canonicalizePath, projectKeyOf } from '@dsh-forge/lib-path'
 import { WorkspaceId } from '@deepseek-ai/dsh-workspace'
 import type { DomainDb } from '../db/connection.js'

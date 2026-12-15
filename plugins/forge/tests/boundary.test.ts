@@ -56,7 +56,7 @@ describe('forge 边界门（静态四查 / 阶段一最小化包面）', () => {
     const ALLOWED = [
       /^@dsh-forge\/(?:project|spec|task-loop|expert-squad|knowledge)(?:\/(?:client|typert))?$/,
       /^@dsh-forge\/lib-diag(?:\/appender)?$/,
-      /^@dsh-forge\/lib-api\/(?:plugin-events|plugin-contracts|expert-squad)$/,
+      /^@dsh-forge\/lib-api\/(?:plugin-events|plugin-contracts|expert-squad|diag)$/,
       /^@deepseek-ai\/cordis$/,
       /^\./,
       /^node:/,

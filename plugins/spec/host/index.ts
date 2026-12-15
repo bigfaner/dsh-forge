@@ -12,7 +12,8 @@
 //   ③ 单装工具族注册：六动词经官方 ctx.tools.register 正门逐枚注册（unmount 全撤回；
 //      注册注销两径诊断留痕——tools 必要依赖直取劣形即崩）；
 //   ④ AC 投影现查缝：task-loop forgeTasks 每次调用期防御读取（AGENTS 1.6 不缓存）。
-import { consoleDiagFallback, type DiagLevel } from '@dsh-forge/lib-diag'
+import { consoleDiagFallback } from '@dsh-forge/lib-diag'
+import { type DiagLevel } from '@dsh-forge/lib-api/diag'
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import {

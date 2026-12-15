@@ -10,7 +10,8 @@
 //     pending milestone 前序全 completed → 同事务开工——零活性延迟）。
 // 机械写点 actor = 'plugin-tool'（I7 纪律：状态变化必有台账行）。
 import { withTransaction } from '@dsh-forge/lib-db'
-import { emitDiagOrFallback, type DiagEventPayload } from '@dsh-forge/lib-diag'
+import { emitDiagOrFallback } from '@dsh-forge/lib-diag'
+import { type DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import type { SpecDomainDb } from '../../db/connection.js'
 import type {
   AcEntry,

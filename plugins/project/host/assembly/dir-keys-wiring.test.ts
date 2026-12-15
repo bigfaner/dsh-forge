@@ -10,7 +10,7 @@ import {
   type DirKeysRequestPayload,
   type DirKeysWithdrawnPayload,
 } from '@dsh-forge/lib-api/plugin-events'
-import { DIAG_EVENT, type DiagEventPayload } from '@dsh-forge/lib-diag'
+import { DIAG_EVENT, type DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import { createAssemblyBootstrap } from './diag-bridge.js'
 import { createDirKeysWiring } from './dir-keys-wiring.js'
 import type { ProjectPluginCtx } from './ctx-service-faces.js'

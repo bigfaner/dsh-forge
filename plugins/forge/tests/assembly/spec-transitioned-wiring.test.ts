@@ -11,7 +11,7 @@ import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context, type Plugin } from '@deepseek-ai/cordis'
-import { DIAG_EVENT, type DiagEventPayload } from '@dsh-forge/lib-diag'
+import { DIAG_EVENT, type DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import {
   FORGE_SPEC_TRANSITIONED,
   type SpecTransitionedPayload,

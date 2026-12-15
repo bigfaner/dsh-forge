@@ -13,7 +13,7 @@ import type {
   KeyedSectionRegisterOptions,
 } from '@dsh-forge/lib-ui/keyed-section-component'
 import type { ForgeWorkbenchBridge } from '@dsh-forge/lib-ui/workbench-service'
-import type { DiagEventPayload } from '@dsh-forge/lib-diag'
+import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import { describe, expect, it, vi } from 'vitest'
 import { initialOverviewContext } from './dock-tabs/bridge-mirror.js'
 import { DSWF_OVERVIEW_TAB_KIND } from './dock-tabs/dock-tabs.js'

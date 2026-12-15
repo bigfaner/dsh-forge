@@ -17,7 +17,7 @@ import {
 } from '@deepseek-ai/dsh-tools'
 import { withFailureVariantSpec } from '@dsh-forge/lib-api/tools/tool-failure-spec'
 import { ToolArgsError } from '@dsh-forge/lib-api/tools/args'
-import type { DiagLevel } from '@dsh-forge/lib-diag'
+import type { DiagLevel } from '@dsh-forge/lib-api/diag'
 import type { ForgeToolServices } from '../domain/specs/tool-service.js'
 import { recordSpecIntent, type SpecIntentDeps } from '../collab/pending.js'
 import { requireSessionCwd } from './faces.js'

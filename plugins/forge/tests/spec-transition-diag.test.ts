@@ -6,7 +6,7 @@
 // plugins/task-loop/tests/assembly/forge-event-seams.test.ts 的 mini-plugin 作用域捕获。
 import { describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import { DIAG_EVENT, type DiagEventPayload } from '@dsh-forge/lib-diag'
+import { DIAG_EVENT, type DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import {
   FORGE_SPEC_TRANSITIONED,
   type SpecTransitionedPayload,

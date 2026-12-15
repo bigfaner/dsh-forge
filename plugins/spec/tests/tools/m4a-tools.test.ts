@@ -9,7 +9,7 @@
 //   · spec_stats 里程诊断（零落库面——写径计数零变化）。
 import { describe, expect, it } from 'vitest'
 import { isForgeToolFailure, type ForgeToolFailure } from '@dsh-forge/lib-api'
-import type { DiagEventPayload } from '@dsh-forge/lib-diag'
+import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import { openSpecDb, type SpecDomainDb } from '../../host/db/connection.js'
 import { createForgeSpecsService } from '../../host/domain/specs/service.js'
 import { projectKeyOf as deriveProjectKey } from '@dsh-forge/lib-path'

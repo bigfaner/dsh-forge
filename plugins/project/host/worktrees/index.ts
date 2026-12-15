@@ -14,7 +14,8 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { WorktreeIdentityOverrides } from './extension-points.js'
 import { checkGitPresence } from './git-presence.js'
-import { consoleDiagFallback, type DiagLevel } from './diag-fallback.js'
+import { consoleDiagFallback } from './diag-fallback.js'
+import type { DiagLevel } from '@dsh-forge/lib-api/diag'
 import {
   adoptInjectedPort,
   createDefaultExtensionPoints,

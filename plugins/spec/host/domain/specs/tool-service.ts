@@ -5,7 +5,7 @@
 // 寻径 = specSlug + goalSeq（goal 不重排 seq 稳定）。域逻辑零重复——全部薄委托
 // service 动词与 forgeSpecs 服务；本文件只做动词族装配收口
 // （tool-verbs/* 显式 deps 参模块函数），include 封闭枚举校验单点在 tool-verbs/resolve。
-import type { DiagEventPayload } from '@dsh-forge/lib-diag'
+import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import type { GitPorcelainRunner } from '@dsh-forge/lib-path/project-root'
 import type { SpecDomainDb } from '../../db/connection.js'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'

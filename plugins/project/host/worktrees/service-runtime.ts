@@ -1,6 +1,7 @@
 // worktree 服务运行时装配（createWorktreeRpcService 私有步骤——依赖单向：
 // service → 本件 → 各私有步骤件；deps 显式传参，零闭包隐式捕获跨件）。
-import { consoleDiagFallback, type DiagLevel } from './diag-fallback.js'
+import { consoleDiagFallback } from './diag-fallback.js'
+import type { DiagLevel } from '@dsh-forge/lib-api/diag'
 import type { WorktreeListDiag } from './git-read-cache.js'
 import type { GitWorktreeExtensionPoints } from './extension-points.js'
 import { invalidateResolveCaches } from './service-cache-invalidate.js'

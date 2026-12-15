@@ -72,7 +72,7 @@ import {
   type LoopRecord,
   type LoopRebuildStateSnapshot,
 } from '../loop/registry.js'
-import type { DiagLevel } from '@dsh-forge/lib-diag'
+import type { DiagLevel } from '@dsh-forge/lib-api/diag'
 import type { TaskEvents, TasksVerbDeps } from '../domain/tasks/types.js'
 
 export { domainDbFileName }

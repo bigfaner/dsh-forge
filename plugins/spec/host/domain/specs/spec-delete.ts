@@ -1,6 +1,7 @@
 // spec 删除域（service 拆分——显式 deps 参模块函数）：删除状态守卫单点 + 任务卡守卫 fail-closed 三分支 + 提交后盘上文档移除。
 import type { TaskCard } from '@dsh-forge/lib-api/dto/forge'
-import { emitDiagOrFallback, type DiagEventPayload } from '@dsh-forge/lib-diag'
+import { emitDiagOrFallback } from '@dsh-forge/lib-diag'
+import { type DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import type { SpecRow, SpecStatus } from '../../db/row-types.js'
 import type { ForgeTasksContainerCardsFace } from '../../assembly/task-cards-face.js'
 import { SpecError } from './errors.js'

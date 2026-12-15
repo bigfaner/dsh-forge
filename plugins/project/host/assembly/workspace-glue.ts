@@ -4,7 +4,7 @@
 // projects/workspace-stream-diag.ts，本面只装配。
 import { existsSync } from 'node:fs'
 import { SessionId } from '@deepseek-ai/dsh-session'
-import type { DiagEventPayload } from '@dsh-forge/lib-diag'
+import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import { normalizeFsPath } from '@dsh-forge/lib-path'
 import {
   resolveMainCheckoutRoot,

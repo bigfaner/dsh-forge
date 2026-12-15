@@ -15,7 +15,7 @@ import {
   FORGE_PROJECT_PORTS_QUERY,
   type PluginEventOn,
 } from '@dsh-forge/lib-api/plugin-events'
-import { type DiagEventPayload } from '@dsh-forge/lib-diag'
+import { type DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import { createDefaultExtensionPoints } from './extension-points.js'
 import projectPlugin from '../index.js'
 import type { ProjectAssemblyCtx } from '../../tests/support/assembly-ctx.js'

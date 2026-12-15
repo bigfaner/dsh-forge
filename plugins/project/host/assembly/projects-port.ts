@@ -12,7 +12,7 @@ import type {
 } from '@dsh-forge/lib-api/dto/project'
 import type { ProjectsServicePort } from '@dsh-forge/lib-api/ports'
 import { canonicalizePath } from '@dsh-forge/lib-path'
-import type { DiagEventPayload } from '@dsh-forge/lib-diag'
+import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import {
   archiveLegacyWindowDb,
   isLegacyWindowDb,

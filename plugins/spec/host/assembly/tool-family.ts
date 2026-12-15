@@ -11,7 +11,7 @@ import {
 } from '@dsh-forge/lib-api/plugin-events'
 import { serialEmitOf } from '../serial-emit.js'
 import type { SpecHostContext } from '../faces.js'
-import type { DiagLevel } from '@dsh-forge/lib-diag'
+import type { DiagLevel } from '@dsh-forge/lib-api/diag'
 import type { PendingSpecIntents, SpecIntentDeps } from '../collab/pending.js'
 import type { ForgeSpecState } from '../collab/projection.js'
 import type { SpecAskFace } from '../faces.js'

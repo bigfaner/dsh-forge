@@ -5,11 +5,8 @@
 // 走 diag/log 事件域（process = 'main'——宿主主进程 cordis 根，仓内插件 host 面
 // emit 点先例同值），返回合并 disposer（fiber 卸载即随级联摘除，cordis ctx.on 登记面）。
 import type { Context } from '@deepseek-ai/cordis'
-import {
-  diagConsoleFallback,
-  emitDiag,
-  type DiagEventPayload,
-} from '@dsh-forge/lib-diag'
+import { diagConsoleFallback, emitDiag } from '@dsh-forge/lib-diag'
+import { type DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import { attachPluginDepWatcher } from './watcher.js'
 
 // diag/log 事件域的 cordis Events 类型化登记（emitDiag(ctx, …) 消费面——契约单源

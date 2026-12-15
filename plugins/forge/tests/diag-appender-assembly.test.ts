@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import { DIAG_EVENT } from '@dsh-forge/lib-diag'
+import { DIAG_EVENT } from '@dsh-forge/lib-api/diag'
 import { apply, attachForgeDiagAppender } from '../host/index.js'
 
 const tick = () => new Promise((r) => setTimeout(r, 5))

@@ -3,7 +3,7 @@
 // plugin-dep-watcher-error（warn，message 含失败阶段与原始错误 message）。
 import { describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import type { DiagEventPayload } from '@dsh-forge/lib-diag'
+import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import { attachPluginDepWatcher } from '../src/watcher.js'
 import { FakeClock } from './support/fake-clock.js'
 

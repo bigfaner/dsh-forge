@@ -1,6 +1,3 @@
-// 判定纯函数单测——直构快照，不依赖 cordis。覆盖：
-// state 1 / state 2 不报（AC：正常激活与过渡态零诊断）、同入参两次求值 deep-equal
-//（AC：无记忆）、topLevel 决定 error/warn、多键缺席一次报全且保序、空 injectKeys 不报。
 import { describe, expect, it } from 'vitest'
 import {
   judgePluginDepAbsence,

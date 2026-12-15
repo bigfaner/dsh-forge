@@ -22,9 +22,9 @@ import {
   consoleDiagFallback,
   judgePluginDepAbsence,
   type AbsenceDiagnosis,
-  type DiagEventPayload,
   type FiberDepSnapshot,
 } from '@dsh-forge/lib-diag'
+import { type DiagEventPayload } from '@dsh-forge/lib-api/diag'
 
 /** 诊断出口（process 进程位由装配面补齐——接线层不假设宿主进程形态） */
 export type DiagSink = (payload: Omit<DiagEventPayload, 'process'>) => void

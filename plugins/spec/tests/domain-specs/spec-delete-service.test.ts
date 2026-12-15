@@ -25,7 +25,7 @@ import {
 } from '../../host/collab/projection.js'
 import { execOf, sessionOf, turnBoundaryFace } from '../support/index.js'
 import type { DocsRepoFace } from '../../host/db/repositories/docs-repo.js'
-import type { DiagEventPayload } from '@dsh-forge/lib-diag'
+import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import type { TaskCard } from '@dsh-forge/lib-api/dto/forge'
 import {
   createForgeSpecsService,

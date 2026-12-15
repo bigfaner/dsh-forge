@@ -8,7 +8,7 @@ import {
 } from '../tools/forge-paths.js'
 import { createBugProjectIdResolver } from '../tools/register.js'
 import worktreePlugin from '../worktrees/index.js'
-import type { DiagEventPayload } from '@dsh-forge/lib-diag'
+import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import type { ProjectPortsSnapshot } from '@dsh-forge/lib-api/plugin-events'
 import type { AnchorsOfFace } from './seam-deps.js'
 import type { DeclareDiag } from './diag-bridge.js'

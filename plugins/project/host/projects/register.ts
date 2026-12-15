@@ -15,7 +15,7 @@ import type {
   RegisterProjectInput,
   RegisterResult,
 } from '@dsh-forge/lib-api/dto/project'
-import type { DiagEventPayload } from '@dsh-forge/lib-diag'
+import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import type { ProjectsRepo, WorkspacesRepo } from '../db/repositories/index.js'
 import {
   CompensationError,

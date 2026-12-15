@@ -31,7 +31,7 @@ import type { ForgeSpecState } from '../collab/projection.js'
 import type { Session } from '@deepseek-ai/dsh-session'
 import type { AskUserQuestionAnswer } from '@deepseek-ai/dsh-user-questions'
 import type { SpecAskFace } from '../faces.js'
-import type { DiagLevel } from '@dsh-forge/lib-diag'
+import type { DiagLevel } from '@dsh-forge/lib-api/diag'
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import { withFailureVariantSpec } from '@dsh-forge/lib-api/tools/tool-failure-spec'
 import {

@@ -1,7 +1,9 @@
 // 注册域 typed error 面——code 字面量锚定 @dsh-forge/lib-api
 // ERROR_CODES 单源（禁本地词表复制）；RPC 边界经宿主序列化为 RpcErrorPayload（code/message/data）。
-import { DIAG_EVENT, emitDiagOrFallback } from '@dsh-forge/lib-diag'
-import type { DiagEmitFace, DiagEventPayload } from '@dsh-forge/lib-diag'
+import { emitDiagOrFallback } from '@dsh-forge/lib-diag'
+import { DIAG_EVENT } from '@dsh-forge/lib-api/diag'
+import type { DiagEmitFace } from '@dsh-forge/lib-diag'
+import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import type { CompensatedInfo } from '@dsh-forge/lib-api/dto/project'
 import type { ErrorCode, SuspectedMoveData } from '@dsh-forge/lib-api/errors'
 

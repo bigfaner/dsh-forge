@@ -16,7 +16,7 @@ import {
   type LocaleSettings,
 } from '@deepseek-ai/dsh-client-locale/client'
 import { zh as OFFICIAL_COMMON_ZH } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
-import type { DiagEventPayload } from '@dsh-forge/lib-diag'
+import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
 
 /** 官方 LocaleRuntime 类型面（zh-cn.test.ts 类型标注用）。 */
 export type { LocaleRuntime }

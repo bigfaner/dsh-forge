@@ -1,7 +1,7 @@
 // createForgeSpecsService 域 harness：内存库 + 演示 spec 种子（域测试共用组合根）；
 // Goal 动词域 harness（推进/复核/终审/auto-confirm 四组测试共用）与 SpecError code 提取。
 import { projectKeyOf } from '@dsh-forge/lib-path'
-import type { DiagEventPayload } from '@dsh-forge/lib-diag'
+import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import { openSpecDb, type SpecDomainDb } from '../../host/db/connection.js'
 import { createForgeSpecsService } from '../../host/domain/specs/service.js'
 import type { ForgeSpecsService } from '../../host/domain/specs/service.js'

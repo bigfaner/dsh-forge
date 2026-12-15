@@ -8,7 +8,7 @@
 // 完整度。零写入、零处置：只 emitDiag，不改任何官方状态。
 // 发射 = lib-diag emitDiagOrFallback 单源（禁 console；缺席按级兜底，诊断不静默——AGENTS §7）。
 import { emitDiagOrFallback } from '@dsh-forge/lib-diag'
-import type { DiagEventPayload } from '@dsh-forge/lib-diag'
+import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import { putSessionIdsOf } from './workspace-follow.js'
 import type {
   DomainChangedEvent,

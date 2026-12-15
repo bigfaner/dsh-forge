@@ -1,7 +1,7 @@
 // host/assembly · Typert 遥控器装配（从 index.ts 装配根拆出）——官方 UI 数据第一等通道，
 // 控制器注册进根 ctx（forge:* 六族并入 Typert namespace）。装配异常 fail-soft 不阻载。
 import type { WorktreeServicePort } from '@dsh-forge/lib-api/ports'
-import type { DiagEventPayload } from '@dsh-forge/lib-diag'
+import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import { createSelfDeriveOf } from '../dirs/self-derive.js'
 import type { WorktreeRpcService } from '../worktrees/service.js'
 import {

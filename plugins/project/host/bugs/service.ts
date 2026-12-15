@@ -26,7 +26,8 @@ import type {
   BugErrorTypeAggregate,
   BugRecurrenceCandidate,
 } from '@dsh-forge/lib-api/dto/forge'
-import { emitDiagOrFallback, type DiagEventPayload } from '@dsh-forge/lib-diag'
+import { emitDiagOrFallback } from '@dsh-forge/lib-diag'
+import { type DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import type { BugsRepo } from '../db/repositories/bugs.js'
 import type { BugRow } from '../db/row-types.js'
 import { BugNotFoundError, BugProjectKeyRequiredError } from './errors.js'

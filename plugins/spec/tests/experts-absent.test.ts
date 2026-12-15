@@ -14,7 +14,7 @@ import {
   type ForgeSpecsService,
 } from '../host/domain/specs/service.js'
 import type { SpecHostContext } from '../host/faces.js'
-import type { DiagLevel } from '@dsh-forge/lib-diag'
+import type { DiagLevel } from '@dsh-forge/lib-api/diag'
 import {
   createServiceLifecycleContext,
   turnBoundaryFace,

@@ -1,4 +1,4 @@
-﻿import type { DiagLevel } from '@dsh-forge/lib-diag'
+﻿import type { DiagLevel } from '@dsh-forge/lib-api/diag'
 import type { AskUserQuestionAnswer } from '@deepseek-ai/dsh-user-questions'
 import type { SpecAskFace } from '../faces.js'
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'

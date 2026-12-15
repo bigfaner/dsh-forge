@@ -17,7 +17,7 @@
 import { existsSync } from 'node:fs'
 import { canonicalizePath } from '@dsh-forge/lib-path'
 import { emitDiagOrFallback } from '@dsh-forge/lib-diag'
-import type { DiagEventPayload } from '@dsh-forge/lib-diag'
+import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import { z } from 'zod'
 import type { ProjectsRepo, WorkspacesRepo } from '../db/repositories/index.js'
 
