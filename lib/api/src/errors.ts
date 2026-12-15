@@ -129,15 +129,24 @@ export const ERROR_CODES = [
 
 export type ErrorCode = (typeof ERROR_CODES)[number]
 
+/** RPC 附载线值档（跨 IPC 序列化的 JSON 值域——data 与 causeStack 之间的自由附载面） */
+interface RpcWireRecord extends Record<string, RpcWireValue> {}
+export type RpcWireValue =
+  | null
+  | boolean
+  | number
+  | string
+  | readonly RpcWireValue[]
+  | RpcWireRecord
+
 /** RPC 边界错误序列化形状（Propagation Strategy：`{ code, message, data }`）。
  *  data = 结构化附载（workspaceId / projectId / 失败原因 / 处置结果等）；UI 按 code 映射状态。
- *  三码持结构化 data 载荷（下方接口）；其余码 data 缺省或自由附载。
- *  causeStack = dev 生境（DSH_FORGE_DEV_PROFILE）专用：错误回包附原始栈（DevTools Network
- *  面板点开即得；app-observability 方案 6）——生产生境恒缺席（零税）。 */
+ *  data 形状逐码收窄（下方 *Data 接口）——本字段按线值档承载（其余码自由附载）。
+ *  causeStack = dev 生境专用（DSH_FORGE_DEV_PROFILE）：错误回包附原始栈，生产恒缺席（零税）。 */
 export interface RpcErrorPayload {
   code: ErrorCode
   message: string
-  data?: unknown
+  data?: RpcWireValue
   causeStack?: string
 }
 

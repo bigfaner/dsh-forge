@@ -7,7 +7,9 @@
 // 判别口径：code ∈ ERROR_CODES（跨 IPC/序列化附载后仍可识别——与
 // isWorkspaceNotRegisteredError 同以 code 承载）；无 code 的意外错误（装配 bug/
 // 参数形状防御收窄抛出的普通 Error）不吞——原样重抛保持 fail-loud。
+import { z } from 'zod'
 import { ERROR_CODES, type ErrorCode } from '../errors.js'
+import type { WireValue } from '../plugin-events.js'
 import type { TaskStatus } from '../labels.js'
 
 /** tool 文本内容块（官方 tool output render 消费子面——单源自持，零外部依赖） */
@@ -26,28 +28,31 @@ export interface ForgeToolFailure {
   readonly violations: readonly string[]
 }
 
-/** 失败 DTO 判别（render 分支口——code 承载，结构面宽松自证） */
-export function isForgeToolFailure(v: unknown): v is ForgeToolFailure {
-  return (
-    typeof v === 'object' &&
-    v !== null &&
-    (v as { ok?: unknown }).ok === false &&
-    typeof (v as { code?: unknown }).code === 'string' &&
-    typeof (v as { message?: unknown }).message === 'string'
-  )
+/** 失败 DTO 判别 schema（render 分支口——code 承载，结构面宽松自证，收键 loose 档） */
+const FORGE_TOOL_FAILURE_SHAPE_SCHEMA = z.looseObject({
+  ok: z.literal(false),
+  code: z.string(),
+  message: z.string(),
+})
+
+export function isForgeToolFailure(v: WireValue): v is ForgeToolFailure {
+  return FORGE_TOOL_FAILURE_SHAPE_SCHEMA.safeParse(v).success
 }
 
 /** typed error 判别（code ∈ ERROR_CODES；插件侧 WorkspaceNotRegisteredError 同径） */
-export function errorCodeOf(e: unknown): ErrorCode | undefined {
+export function errorCodeOf(e: WireValue): ErrorCode | undefined {
   if (typeof e !== 'object' || e === null) return undefined
-  const code = (e as { code?: unknown }).code
-  return typeof code === 'string' &&
-    (ERROR_CODES as readonly string[]).includes(code)
+  const parsed = FORGE_ERROR_CODE_CARRIER_SCHEMA.safeParse(e)
+  if (!parsed.success) return undefined
+  const code = parsed.data.code
+  return (ERROR_CODES as readonly string[]).includes(code)
     ? (code as ErrorCode)
     : undefined
 }
 
-function isRecord(v: unknown): v is Record<string, unknown> {
+const FORGE_ERROR_CODE_CARRIER_SCHEMA = z.looseObject({ code: z.string() })
+
+function isRecord(v: WireValue): v is Record<string, WireValue> {
   return typeof v === 'object' && v !== null
 }
 
@@ -57,17 +62,18 @@ interface UnmetDependencyEntry {
   taskStatus: TaskStatus
 }
 
-function isUnmetDependency(v: unknown): v is UnmetDependencyEntry {
-  return (
-    isRecord(v) &&
-    typeof v.slug === 'string' &&
-    typeof v.localId === 'string' &&
-    typeof v.taskStatus === 'string'
-  )
+const UNMET_DEPENDENCY_SCHEMA = z.looseObject({
+  slug: z.string(),
+  localId: z.string(),
+  taskStatus: z.string(),
+})
+
+function isUnmetDependency(v: WireValue): v is UnmetDependencyEntry {
+  return UNMET_DEPENDENCY_SCHEMA.safeParse(v).success
 }
 
 /** 结构化 data 载荷 → 违规清单行（各 *Data 接口逐码守卫校验后取型；缺席/劣形 = 空清单） */
-function violationLinesOf(code: ErrorCode, data: unknown): readonly string[] {
+function violationLinesOf(code: ErrorCode, data: WireValue): readonly string[] {
   if (!isRecord(data)) return []
   const d = data
   switch (code) {
@@ -120,7 +126,7 @@ function violationLinesOf(code: ErrorCode, data: unknown): readonly string[] {
 }
 
 /** typed error → 失败 DTO（调用方先经 errorCodeOf 判别；violations 从 data 载荷派生） */
-function forgeToolFailureOf(e: unknown): ForgeToolFailure {
+function forgeToolFailureOf(e: WireValue): ForgeToolFailure {
   const code = errorCodeOf(e)
   if (code === undefined)
     throw new TypeError(

@@ -2,7 +2,8 @@
 // 协作只经本文件声明的类型化事件；插件源码不出现事件名字面量，消费一律经常量。
 // emit / on 以最小能力面接口注入（与 cordis ctx.emit / ctx.on 同形）：
 // 生产装配传 ctx 本体，测试在测试侧组合根传替身。
-import { isDeliveryTier, type DeliveryTier } from './delivery-tiers.js'
+import { z } from 'zod'
+import { DELIVERY_TIERS, type DeliveryTier } from './delivery-tiers.js'
 import type { DiagEventPayload } from './diag.js'
 import type { ExpertProfile } from './expert-squad.js'
 import type { TaskCard } from './dto/forge.js'
@@ -16,6 +17,10 @@ import type {
 
 export const SPEC_TIERS_QUERY_EVENT = 'forge/spec-tiers-query' as const
 
+/** 跨插件线值档（emit/on/bail 总线面载荷与应答的原始档——收窄见下方各事件专属 schema 谓词） */
+const WIRE_VALUE_SCHEMA = z.unknown()
+export type WireValue = z.infer<typeof WIRE_VALUE_SCHEMA>
+
 export interface SpecTiersQueryPayload {
   readonly projectKey: string
   readonly slug: string
@@ -28,17 +33,17 @@ export interface SpecTiersQueryResult {
 /**
  * 最小发射面：经 cordis serial 异步串行派发、await 取首个非空应答。
  * 官方语义核销（@deepseek-ai/cordis 4.1.0 lib/types/events.d.ts）：emit 同步派发且返回
- * void，取不到监听方应答；serial 异步派发、返回首个非空返回值——spec 与
- * 官方 spec 均定 serial，故本面允许同步值或 Promise<unknown>（按同步
- * emit 直读返回值当应答会在真实 cordis 上恒 undefined）。
+ * void，取不到监听方应答；serial 异步派发、返回首个非空返回值——spec 与官方 spec 均定
+ * serial，故本面允许同步值或 Promise<WireValue>（按同步 emit 直读返回值当应答会在真实
+ * cordis 上恒 undefined）。
  */
 export interface PluginEventEmit {
-  (event: string, payload: unknown): unknown | Promise<unknown>
+  (event: string, payload: WireValue): WireValue | Promise<WireValue>
 }
 
 /** 最小挂接面：挂一个监听器，返回注销器（cordis on 同形） */
 export interface PluginEventOn {
-  (event: string, handler: (payload: unknown) => unknown): () => void
+  (event: string, handler: (payload: WireValue) => WireValue): () => void
 }
 
 // ─────────────────────────── 三件套泛型工厂（仅本文件内部使用，不导出） ───────────────────────────
@@ -62,12 +67,11 @@ function makeNotifyOn<P>(event: string) {
 }
 
 /**
- * on 查询族：监听方返回类型 unknown 透传——各提供方回传自己的域聚合（task-loop
+ * on 查询族：监听方返回类型线值透传——各提供方回传自己的域聚合（task-loop
  * AcSettlementsAggregate 的 taskRefs 为 TaskRef 对象、spec 锚快照可 undefined），线形态
- * 以发射侧契约类型为准，挂接面不二次约束域形态。R 缺省 unknown；监听方返回
- * 类型需要窄收的事件（onSpecTiersQuery）显式给 R。
+ * 以发射侧契约类型为准。R 缺省 WireValue；需要窄收的事件（onSpecTiersQuery）显式给 R。
  */
-function makeQueryOn<P, R = unknown>(event: string) {
+function makeQueryOn<P, R = WireValue>(event: string) {
   return (on: PluginEventOn, handler: (payload: P) => R): (() => void) =>
     on(event, (payload) => handler(payload as P))
 }
@@ -94,13 +98,14 @@ function makeQuery<I, T>(
 // - Events 接口的 declare module 类型级声明：类型级，不经工厂。
 
 /** 应答良构：tiers 是数组且每个元素都在档位词表内；劣形一律视为降级 */
-function isSpecTiersQueryResult(value: unknown): value is SpecTiersQueryResult {
-  if (typeof value !== 'object' || value === null) return false
-  const tiers = (value as { tiers?: unknown }).tiers
-  return (
-    Array.isArray(tiers) &&
-    tiers.every((tier) => typeof tier === 'string' && isDeliveryTier(tier))
-  )
+const SPEC_TIERS_QUERY_RESULT_SCHEMA = z.looseObject({
+  tiers: z.array(z.enum(DELIVERY_TIERS)),
+})
+
+function isSpecTiersQueryResult(
+  value: WireValue,
+): value is SpecTiersQueryResult {
+  return SPEC_TIERS_QUERY_RESULT_SCHEMA.safeParse(value).success
 }
 
 /**
@@ -114,7 +119,7 @@ export async function emitSpecTiersQuery(
   payload: SpecTiersQueryPayload,
 ): Promise<SpecTiersQueryResult | undefined> {
   try {
-    const response: unknown = await emit(SPEC_TIERS_QUERY_EVENT, payload)
+    const response: WireValue = await emit(SPEC_TIERS_QUERY_EVENT, payload)
     return isSpecTiersQueryResult(response) ? response : undefined
   } catch {
     return undefined
@@ -328,61 +333,85 @@ export const onForgeSpecAnchorQuery = makeQueryOn<SpecAnchorQueryInput>(
  * 应答良构谓词（可选机制参数——事件专属谓词由接入方逐个传入）：
  * true = 应答良构原样透传；字符串 = 劣形原因（留带原因的 warn 后降级 undefined）。
  */
-export type QueryAnswerPredicate = (response: unknown) => true | string
+export type QueryAnswerPredicate = (response: WireValue) => true | string
 
-// ── 六 serial 查询顶层形状谓词（校验口径与 emitSpecTiersQuery 的
-//    isSpecTiersQueryResult 对齐——校验深度为顶层形状，不深挖嵌套结构；清单类查询
-//    [] 是合法应答。一个事件一个具名谓词，平铺 if-return，无嵌套三元。）
+// ── 六 serial 查询顶层形状谓词（校验口径与 isSpecTiersQueryResult 对齐；schema 收键
+//    loose 档——键不剥、额外键透传；[] 是合法应答；劣形原因 = schema 自带文案经 verdictOf 留痕）
 
-/** task-settlements 应答良构：对象且 matches / unmatched 均为数组（行元素不深挖） */
-function isTaskSettlementsAggregateAnswer(response: unknown): true | string {
-  if (typeof response !== 'object' || response === null) return '应答不是对象'
-  const shape = response as Partial<TaskSettlementsAggregate>
-  if (!Array.isArray(shape.matches)) return 'matches 不是数组'
-  if (!Array.isArray(shape.unmatched)) return 'unmatched 不是数组'
-  return true
+function verdictOf(schema: z.ZodType, response: WireValue): true | string {
+  const parsed = schema.safeParse(response)
+  return parsed.success
+    ? true
+    : (parsed.error.issues[0]?.message ?? '应答未过 schema 校验')
 }
 
-/** spec-list 应答良构：行数组（[] 是合法空清单） */
-function isSpecListRowsAnswer(response: unknown): true | string {
-  if (!Array.isArray(response)) return '应答不是行数组'
-  return true
+/** task-settlements 应答 schema：对象且 matches / unmatched 均为数组（元素形状不深挖——matches 行为聚合对象、unmatched 为判据字符串） */
+const TASK_SETTLEMENTS_AGGREGATE_SCHEMA = z.looseObject(
+  {
+    matches: z.array(z.unknown(), 'matches 不是数组'),
+    unmatched: z.array(z.unknown(), 'unmatched 不是数组'),
+  },
+  '应答不是对象',
+)
+
+function isTaskSettlementsAggregateAnswer(response: WireValue): true | string {
+  return verdictOf(TASK_SETTLEMENTS_AGGREGATE_SCHEMA, response)
 }
 
-/** spec-anchor 应答良构：对象且 specStatus / enteredAt 为字符串、milestone 为 null 或对象 */
-function isSpecAnchorSnapshotAnswer(response: unknown): true | string {
-  if (typeof response !== 'object' || response === null) return '应答不是对象'
-  const shape = response as Partial<SpecAnchorSnapshot>
-  if (typeof shape.specStatus !== 'string') return 'specStatus 不是字符串'
-  if (shape.milestone !== null && typeof shape.milestone !== 'object')
-    return 'milestone 不是 null 或对象'
-  if (typeof shape.enteredAt !== 'string') return 'enteredAt 不是字符串'
-  return true
+/** spec-list 应答 schema：行数组（[] 是合法空清单） */
+const SPEC_LIST_ROWS_SCHEMA = z.array(z.looseObject({}), '应答不是行数组')
+
+function isSpecListRowsAnswer(response: WireValue): true | string {
+  return verdictOf(SPEC_LIST_ROWS_SCHEMA, response)
 }
 
-/** project-ports 应答良构：对象（五缝键均可选缺席，空键对象合法） */
-function isProjectPortsSnapshotAnswer(response: unknown): true | string {
-  if (typeof response !== 'object' || response === null) return '应答不是对象'
-  return true
+/** spec-anchor 应答 schema：对象且 specStatus / enteredAt 为字符串、milestone 为 null 或对象 */
+const SPEC_ANCHOR_SNAPSHOT_SCHEMA = z.looseObject(
+  {
+    specStatus: z.string('specStatus 不是字符串'),
+    milestone: z.union(
+      [z.null(), z.looseObject({})],
+      'milestone 不是 null 或对象',
+    ),
+    enteredAt: z.string('enteredAt 不是字符串'),
+  },
+  '应答不是对象',
+)
+
+function isSpecAnchorSnapshotAnswer(response: WireValue): true | string {
+  return verdictOf(SPEC_ANCHOR_SNAPSHOT_SCHEMA, response)
 }
 
-/** expert-profile 应答良构：对象且 miss 档（若在）取值在判别词表内 */
-function isExpertProfileQueryResultAnswer(response: unknown): true | string {
-  if (typeof response !== 'object' || response === null) return '应答不是对象'
-  const miss = (response as { miss?: unknown }).miss
-  if (miss !== undefined && miss !== 'not-found' && miss !== 'disabled')
-    return 'miss 档取值不在判别词表内'
-  return true
+/** project-ports 应答 schema：对象（五缝键均可选缺席，空键对象合法） */
+const PROJECT_PORTS_SNAPSHOT_SCHEMA = z.looseObject({}, '应答不是对象')
+
+function isProjectPortsSnapshotAnswer(response: WireValue): true | string {
+  return verdictOf(PROJECT_PORTS_SNAPSHOT_SCHEMA, response)
 }
 
-/** expert-list 应答良构：行数组（[] 是合法空清单） */
-function isExpertListRowsAnswer(response: unknown): true | string {
-  if (!Array.isArray(response)) return '应答不是行数组'
-  return true
+/** expert-profile 应答 schema：对象且 miss 档（若在）取值在判别词表内 */
+const EXPERT_PROFILE_QUERY_RESULT_SCHEMA = z.looseObject(
+  {
+    miss: z
+      .enum(['not-found', 'disabled'], 'miss 档取值不在判别词表内')
+      .optional(),
+  },
+  '应答不是对象',
+)
+
+function isExpertProfileQueryResultAnswer(response: WireValue): true | string {
+  return verdictOf(EXPERT_PROFILE_QUERY_RESULT_SCHEMA, response)
+}
+
+/** expert-list 应答 schema：行数组（[] 是合法空清单） */
+const EXPERT_LIST_ROWS_SCHEMA = z.array(z.looseObject({}), '应答不是行数组')
+
+function isExpertListRowsAnswer(response: WireValue): true | string {
+  return verdictOf(EXPERT_LIST_ROWS_SCHEMA, response)
 }
 
 /** 空应答档（cordis serial 三不可分辨档：undefined / 显式 null / 显式 false 同归降级） */
-function isEmptySerialAnswer(response: unknown): boolean {
+function isEmptySerialAnswer(response: WireValue): boolean {
   return response === undefined || response === null || response === false
 }
 
@@ -402,11 +431,11 @@ function warnEmptySerialAnswer(
 async function querySerial<T>(
   emit: PluginEventEmit,
   event: string,
-  input: unknown,
+  input: WireValue,
   diag?: DiagSink,
   isWellFormed?: QueryAnswerPredicate,
 ): Promise<T | undefined> {
-  let response: unknown
+  let response: WireValue
   try {
     response = await emit(event, input)
   } catch (cause) {
@@ -465,10 +494,11 @@ export interface TaskCardsQueryInput {
   readonly slug: string
 }
 
-/** task-cards 应答良构：行数组（[] 是合法零卡答复；行元素不深挖——对齐顶层形状口径） */
-function isTaskCardsRowsAnswer(response: unknown): true | string {
-  if (!Array.isArray(response)) return '应答不是行数组'
-  return true
+/** task-cards 应答 schema：行数组（[] 是合法零卡答复；行元素为对象，不深挖——对齐顶层形状口径） */
+const TASK_CARDS_ROWS_SCHEMA = z.array(z.looseObject({}), '应答不是行数组')
+
+function isTaskCardsRowsAnswer(response: WireValue): true | string {
+  return verdictOf(TASK_CARDS_ROWS_SCHEMA, response)
 }
 
 /** 提供方（task-loop）：类型化挂接，返回注销器 */
@@ -492,7 +522,7 @@ export const queryForgeTaskCards = makeQuery<
 
 /** 最小 bail 发射面（cordis ctx.bail 同形——同步派发取首个非空应答） */
 export interface PluginEventBail {
-  (event: string, payload: unknown): unknown
+  (event: string, payload: WireValue): WireValue
 }
 
 // ── ① forge/project-ports-query（serial：task-loop、spec 问 project，取五缝端口）──
@@ -613,15 +643,13 @@ export interface PluginPresenceAnswer {
 }
 
 /** 应答良构：{ present: true } 对象形态（false / 劣形 / undefined 一律视同无应答） */
-function isPresenceAnswer(value: unknown): value is PluginPresenceAnswer {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    (value as { present?: unknown }).present === true
-  )
+const PRESENCE_ANSWER_SCHEMA = z.looseObject({ present: z.literal(true) })
+
+function isPresenceAnswer(value: WireValue): value is PluginPresenceAnswer {
+  return PRESENCE_ANSWER_SCHEMA.safeParse(value).success
 }
 
-// ── ① 查询提供方挂接（工厂产物：载荷类型化、返回值 unknown 透传）──
+// ── ① 查询提供方挂接（工厂产物：载荷类型化、返回值线值透传）──
 
 export const onForgeProjectPortsQuery = makeQueryOn<ProjectPortsQueryPayload>(
   FORGE_PROJECT_PORTS_QUERY,
@@ -740,13 +768,13 @@ export type DirKeysHandshakeDiagLine =
   | {
       readonly kind: 'declare-fail'
       readonly level: 'warn'
-      readonly cause: unknown
+      readonly cause: WireValue
     }
   | { readonly kind: 'on-absent'; readonly level: 'warn' }
   | {
       readonly kind: 'withdraw-fail'
       readonly level: 'warn'
-      readonly cause: unknown
+      readonly cause: WireValue
     }
 
 export interface DirKeysHandshakeInput {
@@ -754,18 +782,31 @@ export interface DirKeysHandshakeInput {
   readonly declarer: string
   /** 目录键条目（进程内活引用——条目本体由声明方按 lib-path 泛型档构造） */
   readonly entries: Record<string, DirKeysEntryLocal>
-  /** 声明总线（cordis ctx）——emit/on/effect 三面由帮助函数按形提取，缺席逐项 warn 降级 */
-  readonly bus: unknown
+  /** 声明总线（cordis ctx 线值档）——emit/on/effect 三面由帮助函数按形提取，缺席逐项 warn 降级 */
+  readonly bus: WireValue
   /** 诊断缝（唯一函数参数——本输入内其余参数全为具名值） */
   readonly diag: (line: DirKeysHandshakeDiagLine) => void
 }
 
-/** 总线成员面按形提取（缺席 undefined——声明段逐项 fail-soft 降级） */
-function busFaceOf<K extends 'emit' | 'on'>(bus: unknown, key: K): unknown {
-  const face = (bus as { [k: string]: unknown })[key]
+/** 声明总线成员面 carrier（emit/on 子面运行期 typeof 收窄，缺席 undefined fail-soft；提取 bind 保 this） */
+interface DirKeysBusCarrier {
+  readonly emit?: PluginEventEmit
+  readonly on?: PluginEventOn
+}
+
+function busFaceOf<K extends keyof DirKeysBusCarrier>(
+  bus: WireValue,
+  key: K,
+): DirKeysBusCarrier[K] | undefined {
+  const face = (bus as DirKeysBusCarrier)[key]
   return typeof face === 'function'
-    ? (face as (...a: never[]) => unknown).bind(bus)
+    ? (face.bind(bus) as DirKeysBusCarrier[K])
     : undefined
+}
+
+/** 总线卸载收口面 carrier（cordis effect 同形——setup 返回撤回器，随 fiber 卸载级联登记） */
+interface DirKeysBusEffectCarrier {
+  readonly effect?: (this: WireValue, setup: () => () => void) => void
 }
 
 /**
@@ -778,8 +819,8 @@ export function declareDirKeysHandshake(
   input: DirKeysHandshakeInput,
 ): () => void {
   const { declarer, entries, bus, diag } = input
-  const emit = busFaceOf(bus, 'emit') as PluginEventEmit | undefined
-  const on = busFaceOf(bus, 'on') as PluginEventOn | undefined
+  const emit = busFaceOf(bus, 'emit')
+  const on = busFaceOf(bus, 'on')
   const declare = (phase: string): void => {
     if (emit === undefined) {
       diag({ kind: 'emit-absent', level: 'warn' })
@@ -809,12 +850,9 @@ export function declareDirKeysHandshake(
     }
   }
   // 卸载收口单点：effect 面在场即随 fiber 卸载级联（返回值路径与之幂等并存）
-  const effect = (bus as { effect?: unknown }).effect
+  const effect = (bus as DirKeysBusEffectCarrier).effect
   if (typeof effect === 'function') {
-    ;(effect as (this: unknown, setup: () => () => void) => unknown).call(
-      bus,
-      () => withdraw,
-    )
+    effect.call(bus, () => withdraw)
   }
   return withdraw
 }
@@ -870,7 +908,7 @@ export function emitForgePluginPresenceQuery(
  * 监听（按被问名字自证在场）。与 lib-util FORGE_PKG 同值单源（跨包零 import 红线——
  * 同值对账 pin 归 plugins/forge/tests/install-mutex.test.ts）。
  */
-export function forgePresenceProbeOf(ctx: unknown): () => boolean {
+export function forgePresenceProbeOf(ctx: WireValue): () => boolean {
   const bail = (ctx as { bail?: PluginEventBail }).bail
   if (typeof bail !== 'function') return () => false
   const emit = bail.bind(ctx)
