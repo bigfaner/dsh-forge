@@ -2,10 +2,9 @@ import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-// 循环收口评审指示的专家在场探测缝装配回归锚（bug 31cc76f5——装配漏接家族，76224990
-// 派发内核迁入时消费端随迁、装配注入行漏迁：driver 声明并消费 expertsPresent，生产装配
-// 从未赋值 → P8 评审指示恒发 subagent 回落措辞，专家团在场亦不可达）。
-// 行为锚（M2 experts 事件化）：探测改经 forge/expert-list-query 清单查询——清单键集合
+// 循环收口评审指示的专家在场探测缝装配回归锚（装配漏接家族）：driver 声明并消费
+// expertsPresent，生产装配漏注入 → P8 评审指示恒发 subagent 回落措辞，专家团在场亦不可达。
+// 行为锚（experts 事件化）：探测改经 forge/expert-list-query 清单查询——清单键集合
 // 包含三评审键全员 = true；查询无应答（池未装载）或任一键缺席 = false；每次现查不缓存。
 // 源码锚：createLoopDriver 调用传入 expertsPresent（行为锚放走过本 bug，不单独承担接线正确性）。
 import {
@@ -80,7 +79,7 @@ describe('装配源码锚（bug 31cc76f5）', () => {
       true,
     )
     // 探测取法单源：tool-family 内 reviewExpertsPresent 经 expertQueryEmitOf 取发射缝
-    // （与 worker 路由档案同源——M2 后零 experts 服务键读取）
+    // （与 worker 路由档案同源——后零 experts 服务键读取）
     expect(src).toMatch(/expertQueryEmitOf\(ctx, diag\)/)
   })
 })

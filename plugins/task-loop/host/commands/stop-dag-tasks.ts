@@ -1,5 +1,5 @@
-// commands · /stop-dag-tasks 指令 handler（plugin-forge src/commands/stop-dag-tasks.ts 直迁
-// ——proposal plugin-task-loop 任务 1.11；slug 化：回执 slug 单轨措辞）。
+// commands · /stop-dag-tasks 指令 handler（plugin-forge src/commands/stop-dag-tasks.ts
+//——任务 ；slug 化：回执 slug 单轨措辞）。
 // 无参直停同一会话（ownerSessionId = 敲指令会话）启动的活循环——取消 in-flight + 收口
 // 叙述 + 循环终态全归驱动器 stop 面；本 handler 只做会话作用域透传与回执。本会话无活循环
 // = no-op 文本「本会话没有派发任务」，不附归属、不误停其它会话循环（跨会话隔离判定在
@@ -38,7 +38,7 @@ export function createStopDagTasksHandler(
     // agent 结构化鸭子读（官方 Agent 子面：session.id / status / cancel——零上游 import）
     const duck = agent as StopAgentDuck | undefined
     const sessionId = duck?.session?.id ?? ''
-    // 停止即打断（bug a098e20c——回执被在途 owner 模型轮压住）：owner 会话模型轮在途时
+    // 停止即打断（回执被在途 owner 模型轮压住）：owner 会话模型轮在途时
     // 先以官方 Agent.cancel 打断（keepInbox: true——queued/steering 输入保留），在途轮让渡
     // 后 stop 收口与回执才落在重试窗口内；官方 cancel 对空闲 agent 是 no-op，故仅在
     // status==='running' 且 cancel 面在场时触发（结构化子面 fail-soft）。

@@ -1,5 +1,5 @@
-// releaseClaimedTask 单测（bug 479e3ec9 第二半——spawn 未启动认领退回）：claim 后 spawn
-// 失败（worker 未真正启动）时把 in_progress 认领退回 pending 可重领；真实 :memory: 域库。
+// releaseClaimedTask 单测（第二半——spawn 未启动认领退回）：claim 后 spawn
+// 失败（worker 未真正启动）时把 in_progress 认领退回 pending 可重领；真实 :memory：域库。
 // 断言面：in_progress → pending 直转（核心面，非 agent/human 状态机面）+ transition 记录
 // （note = reason）+ emitTasksChanged + 幂等/漂移防误释放（非 in_progress 行 = no-op false）。
 import { describe, expect, it } from 'vitest'

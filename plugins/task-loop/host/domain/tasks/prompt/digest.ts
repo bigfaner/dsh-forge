@@ -1,5 +1,5 @@
-// dispatchPrompt 指纹（core forge/tasks/prompt/digest.ts 直迁——plugin-task-loop 1.7 内联，
-// 逐字直迁）。Hard Rule：dispatchPrompt 全文不入库——task_records 仅存本 digest。
+// dispatchPrompt 指纹：
+// 逐字）。Hard Rule：dispatchPrompt 全文不入库——task_records 仅存本 digest。
 import { createHash } from 'node:crypto'
 
 /** digest 长度（前 N hex） */

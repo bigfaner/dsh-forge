@@ -35,7 +35,7 @@ import { EXPERT_SQUAD_DIR_ENTRIES } from '../../../expert-squad/host/index.js'
 // 注入侧单点规范化（forge-home-path-canonicalization AC-3 单元等价口径）：联接入口 dsh home
 // 经注入侧规范化后，注册表派生（forge.home / task_loop.runtime_dir / task_loop.task_dir /
 // knowledge.global / expert_squad.experts）全为真实路径写法；未归拢分支工作区同样以真实
-// 主检出拼写派生。联接/符号链接建不了则跳过并说明。工具面真机取证归任务 6 兜底。
+// 主检出拼写派生。联接/符号链接建不了则跳过并说明。工具面真机取证归 兜底。
 it('注入侧规范化：联接入口 dsh home → 注册表派生全为真实路径写法（逐条目核对，含未归拢分支）', () => {
   const target = mkdtempSync(join(tmpdir(), 'task-loop-seam-junction-'))
   mkdirSync(join(target, 'forge'), { recursive: true })
@@ -146,7 +146,7 @@ function gitWorktreeCwd(tag: string): { mainRoot: string; wtCwd: string } {
   return { mainRoot, wtCwd }
 }
 
-/** 路径形状覆盖：反斜杠 / 正斜杠 / 尾分隔符 / 嵌套深径（deriveDirName 归一口径的输入域）。 */
+/** 路径形状覆盖：反斜杠 正斜杠 尾分隔符 嵌套深径（deriveDirName 归一口径的输入域）。 */
 const WS_CASES = [
   'Z:\\project\\demo',
   'Z:/project/slash',

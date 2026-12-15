@@ -1,15 +1,15 @@
-// claimTask——任务域派发动词（core forge/tasks/claim.ts 直迁——plugin-task-loop 1.7 内联 +
+// claimTask——任务域派发动词
 // 容器语义 slug 化改造）。定位：任务域。actor 由通道推断：claimTask = tool 专属动词，
 // claim 记录 actor 恒 'plugin-tool'。
 //
 // slug 化改造面：
-//   · 容器限定 = project_key + slug 双列（source_kind 判别词退役）；
-//   · exclusivityGuard 目标投影（registry LoopSourceRef 键面）slug 化：{ slug, localId,
-//     taskStatus }——sourceKind 判别词退役；
-//   · PHASE_SUMMARY 相位机注入随 features 表退役摘除（数据源已断——code-design §简报差量）；
-//   · resolveWorkerContext 注入面 source 形 → slug 单键。
+// · 容器限定 = project_key + slug 双列（source_kind 判别词退役）；
+// · exclusivityGuard 目标投影（registry LoopSourceRef 键面）slug 化：{ slug, localId,
+// taskStatus }——sourceKind 判别词退役；
+// · PHASE_SUMMARY 相位机注入随 features 表退役摘除（数据源已断——code-design §简报差量）；
+// · resolveWorkerContext 注入面 source 形 → slug 单键。
 //
-// 单事务全成全败（Hard Rule）：目标解析（显式 taskRef / 盲选）→ 守卫（依赖全 ∈ {completed,
+// 单事务全成全败（Hard Rule）：目标解析（显式 taskRef 盲选）→ 守卫（依赖全 ∈ {completed,
 // skipped}）→ dispatchPrompt 合成（领取瞬间取数：BLOCKERS 快照）→ 转移（pending/blocked →
 // in_progress，agent 面矩阵先验）或幂等重入 → claim 记录（dispatch_digest）→ links
 // upsert-ignore；闭包尾部（提交后）emitTasksChanged。就绪选择仅扫 pending 池（Hard Rule）；
@@ -74,9 +74,9 @@ function taskById(
 }
 
 /** 就绪判定谓词（守卫与就绪集共用同判定；导出单源——list.ts containerHasResumableTasks
- *  就绪 pending 支复用同一 SQL 文本，口径漂移在编译期单点收敛）——阶段门已退役
- *  （task-loop-expert-carried-tasks Goal #3）：就绪只判依赖边，验证类任务先后由拆解时
- *  生成的依赖边表达 */
+ * 就绪 pending 支复用同一 SQL 文本，口径漂移在编译期单点收敛）——阶段门已退役
+ * （task-loop-expert-carried-tasks）：就绪只判依赖边，验证类任务先后由拆解时
+ * 生成的依赖边表达 */
 export const READY_PREDICATE = `NOT EXISTS (
   SELECT 1 FROM task_edges e JOIN task_tasks p ON p.id = e.prerequisite_id
   WHERE e.task_id = t.id AND p.task_status NOT IN ('completed', 'skipped'))`
@@ -112,7 +112,7 @@ export interface ClaimTaskInput {
   readonly loopSourced?: boolean
   /** 效度比对检出根（缺席 = 机制惰性不判） */
   readonly checkoutRoot?: string
-  /** 循环独占守卫（S1c——registry LoopSourceRef slug 化键面：{ slug, localId, taskStatus }） */
+  /** 循环独占守卫（registry LoopSourceRef slug 化键面：{ slug, localId, taskStatus }） */
   readonly exclusivityGuard?: (target: {
     readonly slug: string
     readonly localId: string
@@ -162,7 +162,7 @@ function latestInProgressBySession(
 
 /**
  * 就绪选择：①分支延续——范围内最近满足任务的就绪 pending 直接后继（多后继时 fix 优先；
- * 阶段门退役——不再按类型排除验证类，task-loop-expert-carried-tasks Goal #3）；
+ * 阶段门退役——不再按类型排除验证类，task-loop-expert-carried-tasks）；
  * ②无延续 → 就绪 pending 池按 fix 优先 → priority → 创建序。
  * 仅扫 pending 池（Hard Rule）；scope = project_key + slug 容器限定；缺席 = 全库。
  */
@@ -252,10 +252,10 @@ export async function claimTask(
   const db = deps.db
   const now = new Date().toISOString()
 
-  // 事务外纯读段（档案取用纯读不落事务窗口：单连接 BEGIN IMMEDIATE 之前完成——bug 46f106c5）。
-  // ① 目标解析：adopt 定向领取 / 显式 taskRef / 盲选 = 本会话 in_progress 重入 → 就绪选择
-  //    （阶段门已退役——fresh-claim 容器门守卫与 gate 弹性兜底领取随门退役，
-  //    task-loop-expert-carried-tasks Goal #3）
+  // 事务外纯读段（档案取用纯读不落事务窗口：单连接 BEGIN IMMEDIATE 之前完成）。
+  // ① 目标解析：adopt 定向领取 显式 taskRef 盲选 = 本会话 in_progress 重入 → 就绪选择
+  // （阶段门已退役——fresh-claim 容器门守卫与 gate 弹性兜底领取随门退役，
+  // task-loop-expert-carried-tasks）
   let row: TaskStorageRow | undefined
   if (input.adopt !== undefined) {
     row = resolveTaskRef(db, input.projectKey, input.adopt)
@@ -273,8 +273,8 @@ export async function claimTask(
   if (row === undefined) return noReadyExit() // Z1 出口（纯读零变更，不发射事件）
   const target: TaskStorageRow = row
 
-  // ①½ 循环独占守卫（S1c——slug 化键面；宿主循环自身的 loopSourced claim 不携带）：
-  //    目标解析命中即判，位于一切写入之前。守卫抛错 = 整体拒绝零状态残留。
+  // ①½ 循环独占守卫（slug 化键面；宿主循环自身的 loopSourced claim 不携带）：
+  // 目标解析命中即判，位于一切写入之前。守卫抛错 = 整体拒绝零状态残留。
   input.exclusivityGuard?.({
     slug: target.slug,
     localId: target.local_id,
@@ -312,7 +312,7 @@ export async function claimTask(
 }
 
 /** ③ dispatchPrompt 合成（领取瞬间取数——BLOCKERS 快照 + 任务规格内嵌 + CONTEXT 行；
- *  PHASE_SUMMARY 行随相位机退役摘除） */
+ * PHASE_SUMMARY 行随相位机退役摘除） */
 function composeClaimPrompt(
   deps: TasksVerbDeps,
   db: Database.Database,
@@ -385,9 +385,9 @@ function composeClaimPrompt(
 }
 
 /** ③b worker persona 合成（档案人格段 + 程序段；档案 fail-loud 抛错带任务身份锚 data.taskRef）。
- *  专家键只取任务 expert 列（task-loop-expert-carried-tasks Goal #2——context.expert 路由
- *  与类型映射退役：带 context.expert 的旧任务按无 expert 处理，派发走通用 worker 档）；
- *  专家缺席/禁用/服务缺席 = 程序段 persona 兜底（派发路由按通用 worker 档裁定）。 */
+ * 专家键只取任务 expert 列（task-loop-expert-carried-tasks——context.expert 路由
+ * 与类型映射退役：带 context.expert 的旧任务按无 expert 处理，派发走通用 worker 档）；
+ * 专家缺席/禁用/服务缺席 = 程序段 persona 兜底（派发路由按通用 worker 档裁定）。 */
 async function composeClaimPersona(
   deps: TasksVerbDeps,
   input: ClaimTaskInput,
@@ -515,7 +515,7 @@ function claimInTransaction(
     ).run(target.id, input.sessionId, now, now)
 
     // ⑦ 快照（fresh claim 写后重读；重入行原样）；fix-chain 等待边标志随 claim 径附载
-    //    （同缝拦截判据第二支——task-loop-expert-carried-tasks Goal #2）
+    // （同缝拦截判据第二支——task-loop-expert-carried-tasks）
     const snapshot = toTaskSnapshot(
       reclaimed ? current : resolveTaskById(db, input.projectKey, target.id),
       deps.onDiag,
@@ -532,7 +532,7 @@ function claimInTransaction(
   })
 }
 
-/** spawn 未启动释放入参（bug 479e3ec9——认领退回） */
+/** spawn 未启动释放入参（认领退回） */
 export interface ReleaseClaimInput {
   readonly projectKey: string
   readonly sessionId: string
@@ -542,7 +542,7 @@ export interface ReleaseClaimInput {
 }
 
 /**
- * releaseClaimedTask——spawn 未启动认领退回（bug 479e3ec9 第二半）：claim 成功后 spawn 失败
+ * releaseClaimedTask——spawn 未启动认领退回（第二半）：claim 成功后 spawn 失败
  * （worker 未真正启动）时把 in_progress 认领退回 pending 可重领，避免循环 halt 后任务悬死。
  * in_progress → pending 登记于 agent 面边表（动作 releaseClaimedTask），写入前经双键校验。
  * 仅 in_progress 行生效（幂等：已推进 interrupted/completed 等 = no-op false 零写入零事件，

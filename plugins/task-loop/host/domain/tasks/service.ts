@@ -1,4 +1,4 @@
-// 任务域服务装配壳（core forge/tasks/service.ts 直迁——plugin-task-loop 1.7 内联）。
+// 任务域服务装配壳。
 // 职责 = 装配面稳定：动词与读面实现落位同域独立文件，方法面完整。deps = 共享单库连接 +
 // 事件发射器 + 工作区根解析（详情 git 查找）。
 import {
@@ -112,7 +112,7 @@ import {
 } from './validate.js'
 
 export interface TasksServiceDeps {
-  /** task-loop.db 连接（openDomainDb().db——共享单库，project_key 归属谓词内建） */
+  /** task-loop.db 连接（openDomainDb.db——共享单库，project_key 归属谓词内建） */
   readonly db: TasksVerbDeps['db']
   /** 写后事件发射器（装配单例——写动词闭包尾部 emitTasksChanged） */
   readonly events: TasksVerbDeps['events']
@@ -184,7 +184,7 @@ export interface ReviewTaskAcResult {
   readonly unaligned: readonly string[]
   /** 覆盖闸吸收面：最新结算不可对齐项原文（全被 sources 覆盖后 = 空清单）。 */
   readonly absorbed: readonly string[]
-  /** 追加结算回执：写入行 seq 与结算结果（全部达成 success / 任一未达成 blocked）。 */
+  /** 追加结算回执：写入行 seq 与结算结果（全部达成 success 任一未达成 blocked）。 */
   readonly settlementSeq: number
   readonly result: 'success' | 'blocked'
   /**
@@ -250,7 +250,7 @@ export function createTasksService(deps: TasksServiceDeps) {
       return claimTask(verbDeps, input)
     },
     /**
-     * spawn 未启动认领退回（bug 479e3ec9——dispatch-core spawnClaimed spawn 失败径消费）：
+     * spawn 未启动认领退回（dispatch-core spawnClaimed spawn 失败径消费）：
      * in_progress → pending 可重领；非 in_progress 行 no-op false。语义见 claim.releaseClaimedTask。
      */
     async releaseClaim(input: ReleaseClaimInput): Promise<boolean> {
@@ -375,7 +375,7 @@ async function matchAcSettlementsAggregate(
   criteria: readonly string[],
   containerSlugs?: readonly string[],
 ): Promise<AcSettlementsAggregate> {
-  // 容器限域（bug 4bbe41e3）：containerSlugs 在场 → 只聚合这些容器（task_tasks.slug）的
+  // 容器限域：containerSlugs 在场 → 只聚合这些容器（task_tasks.slug）的
   // 任务结算——跨容器同文本判据不再串 met；缺席 = 旧口径全容器聚合（向后兼容）。
   const scoped = containerSlugs !== undefined
   if (scoped && containerSlugs.length === 0) {
@@ -504,15 +504,15 @@ function buildTasksVerbDeps(deps: TasksServiceDeps): TasksVerbDeps {
 /**
  * review_task_ac 域动词（spec §2.3 t10——校验受理 + sources 覆盖闸 + 回执预演 + 追加落库）：
  * ① 每条结论的判据归一化后须等于该任务定义判据之一或该任务任一历史结算项判据（ac-match
- *    normalizeCriterion 同源单点），否则拒收并列出可用定义判据；met/evidence 必填再断言。
+ * normalizeCriterion 同源单点），否则拒收并列出可用定义判据；met/evidence 必填再断言。
  * ② sources 覆盖闸：results 各条 sources 并集须覆盖该任务最新结算中全部不可对齐项
- *    （按 ac-match alignSettledCriterion 同一对齐函数判定，互为前缀禁用同规则），
- *    否则拒收并列出未覆盖项；sources 每条须为最新结算中的结算项原文（归一化相等）。
+ * （按 ac-match alignSettledCriterion 同一对齐函数判定，互为前缀禁用同规则），
+ * 否则拒收并列出未覆盖项；sources 每条须为最新结算中的结算项原文（归一化相等）。
  * ③ 回执预演：每条结论经对齐函数算出对齐到哪条任务定义判据（exact/prefix/none）+
- *    仍未对齐的定义判据清单，写进出参回执。
+ * 仍未对齐的定义判据清单，写进出参回执。
  * ④ 追加落库：appendSettlement 唯一写径追加一条结算记录，原记录保留；evidence_json 增
- *    source=review 字段（EVIDENCE_SOURCE_KEY 契约常量单源）；commit_hash 为空；全部达成
- *    result=success，任一未达成 result=blocked。
+ * source=review 字段（EVIDENCE_SOURCE_KEY 契约常量单源）；commit_hash 为空；全部达成
+ * result=success，任一未达成 result=blocked。
  */
 async function reviewTaskAcVerb(
   deps: TasksServiceDeps,
@@ -681,7 +681,7 @@ function mapReviewVerdict(
 }
 
 /** ② sources 覆盖闸：最新结算行（排序锚末位）的不可对齐项必须被 sources 并集全覆盖。
- *  返回最新结算的不可对齐项清单（回执 absorbed 面）。 */
+ * 返回最新结算的不可对齐项清单（回执 absorbed 面）。 */
 function assertReviewSourcesCoverage(
   deps: TasksServiceDeps,
   settlements: SettlementRepo,
@@ -734,11 +734,11 @@ function assertReviewSourcesCoverage(
 }
 
 /** 未达成派生修复卡（spec §2.4——复用既有 fix 链 blockSource 径，不新造派生机制）：
- *  复核对象通常已 success 结算（completed 终态）——先走既有人工纠偏边 completed→interrupted
- *  真化（settle.ts rejectLanding 同径），再经 addTask(sourceTask + blockSource=true) 挂等待边
- *  并同事务锁源置 blocked；fix 完成即恢复源任务并重派（现有 fix 链行为零改动）。修复卡简报
- *  携带未达成判据与复核证据（spec §2.4）。派生失败 fail-soft：diag warn 留痕，不回滚已落
- *  复核行（复核结论本身已定案——修复卡缺席由主会话按回执裁决）。 */
+ * 复核对象通常已 success 结算（completed 终态）——先走既有人工纠偏边 completed→interrupted
+ * 真化（settle.ts rejectLanding 同径），再经 addTask(sourceTask + blockSource=true) 挂等待边
+ * 并同事务锁源置 blocked；fix 完成即恢复源任务并重派（现有 fix 链行为零改动）。修复卡简报
+ * 携带未达成判据与复核证据（spec §2.4）。派生失败 fail-soft：diag warn 留痕，不回滚已落
+ * 复核行（复核结论本身已定案——修复卡缺席由主会话按回执裁决）。 */
 async function deriveReviewFixCard(
   deps: TasksServiceDeps,
   verbDeps: TasksVerbDeps,

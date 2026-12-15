@@ -1,10 +1,10 @@
-// loop · 注入模板禁用词契约测试（end-of-loop-instruction 2.10 / 2.16）。
+// loop · 注入模板禁用词契约测试（end-of-loop-instruction）。
 // 契约（spec 场景总表 + 文本纪律）：全部注入模板的渲染产物中——
 // ① 不出现驼峰工具名 dispatchTask / addTask / updateTask / stopTaskLoop / queryTask / recordBug；
 // ② 不出现参数名 source_task / blockSource / taskDesc；
 // ③ 不出现按任务类型表述的措辞（退役词表键全禁——lib/api TASK_TYPES 单源）；
 // ④ 不出现尖括号占位符残留（含模板占位原文 <slug>/<taskKey> 等）；每个场景以真实值
-//    渲染，容器名、任务键、提交哈希、路径均为传入的实际值（非模板占位原文）。
+// 渲染，容器名、任务键、提交哈希、路径均为传入的实际值（非模板占位原文）。
 // 覆盖面 = 注入模板渲染产物的全集：协作规则 P1（已退役——正本迁主会话静态段常量）、挂起 P3、
 // 状态段 renderStateSection 全相位（S1 运行中两行体 / S2 阻塞升级 / S2b 暂停 / S3 死锁 / S5 超时 / S6 连续失败 / awaiting 缺省）、
 // 全相位（S1 运行中 / S2 阻塞升级 / S2b 暂停 / S3 死锁 / S5 超时 / S6 连续失败 / awaiting 缺省）、
@@ -50,7 +50,7 @@ const BANNED_PARAM_NAMES = ['source_task', 'blockSource', 'taskDesc'] as const
  * 任务类型措辞禁用词集（验收条件③——退役词表键全禁，lib/api TASK_TYPES 单源）。
  * 只取词表键（ASCII 标识符，词边界匹配）：中文标签（如「文档」「重构」）是常用泛义词，
  * 「测试基线文档」这类普通名词并非按任务类型表述的措辞，纳入会产生假阳性——
- * 契约锚 = 退役词表键的在场性（低风险假设，随结算声明）。
+ * 契约锚 =退役词表键的在场性（低风险假设，随结算声明）。
  */
 const BANNED_TASK_TYPE_WORDS: readonly string[] = [...TASK_TYPES]
 
@@ -536,7 +536,7 @@ describe('S4 派发清单逐字锚定（评审组两版与决断行——无条�
   })
 })
 
-// ── 协作规则文本纪律（task-loop-status-off-system-prompt 1.3——协作规则正本迁 prompts/loop-static.md）──
+// ── 协作规则文本纪律（task-loop-status-off-system-prompt——协作规则正本迁 prompts/loop-static.md）──
 
 /** 协作规则禁点名的工具与参数（文本纪律——工具用法以工具定义为唯一来源） */
 const COLLABORATION_BANNED_TOKENS = [
@@ -573,12 +573,12 @@ describe('注入产物「在飞」全禁（渲染产物全集）', () => {
   })
 })
 
-// ── 场景体单源 import 白名单 pin（spec D 节 / 2.1——dispatch-task.ts 与 task-stats.ts
-//    不引入场景体模板符号：prompts/loop-*.md 内联常量与 renderStateSection 不得出现在
-//    工具壳；对 injection.ts 的 import 只允许白名单内符号）────────────────────────────
+// ── 场景体单源 import 白名单 pin（spec D 节 /——dispatch-task.ts 与 task-stats.ts
+// 不引入场景体模板符号：prompts/loop-*.md 内联常量与 renderStateSection 不得出现在
+// 工具壳；对 injection.ts 的 import 只允许白名单内符号）────────────────────────────
 
 /** injection.ts 符号白名单（工具壳允许 import 的全集——场景体渲染只经共用入口 renderLoopGuidance；
- *  P3 模板退役（2.2）——renderP3/payloadOf 已从白名单移除，工具壳 import 即违规） */
+ * P3 模板退役——renderP3/payloadOf 已从白名单移除，工具壳 import 即违规） */
 const INJECTION_IMPORT_WHITELIST = ['renderLoopGuidance', 'ChainHint'] as const
 
 /** 场景体模板符号禁用集（spec AC：dispatch-task.ts 与 task-stats.ts 不引入场景体模板符号） */

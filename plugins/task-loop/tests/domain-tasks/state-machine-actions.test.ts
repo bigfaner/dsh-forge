@@ -1,6 +1,6 @@
 // 状态写入登记表与双键校验（定向正本：
 // .forge/adr/2026-12-06-task-status-edge-metadata-agent-matrix.md）——
-// agent 面逐边 pin（校验性 / 标注性登记）、tool 面动作、动作目标集、双键拒绝面
+// agent 面逐边 pin（校验性 标注性登记）、tool 面动作、动作目标集、双键拒绝面
 // （并入新边不放宽任何写入点的来源态）、operationsFor、登记完整性。
 import { describe, expect, it } from 'vitest'
 import type { TaskStatus } from '@dsh-forge/lib-api/labels'

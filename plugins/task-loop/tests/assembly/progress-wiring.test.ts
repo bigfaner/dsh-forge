@@ -1,6 +1,6 @@
-// 循环进度 append 面生产装配回归（bug 92069965——装配漏接家族第八例）：
+// 循环进度 append 面生产装配回归（装配漏接家族第八例）：
 // LoopDriverDeps.progress 声明为可选缝、driver.emitProgress 经 loop.deps.progress?.append 可选链
-// 消费，但 tool-family 生产装配自 76224990（派发内核自 plugin-forge 直迁）起从未注入——
+// 消费，但 tool-family 生产装配（派发内核自 plugin-forge）起从未注入——
 // 循环进度事件零发射、chatview 进度卡恒不渲染，而 fail-soft 设计使其 13 天无任何信号。
 // 两条用例均走正式装配入口（assembleTaskLoopServices + assembleTaskLoopToolFamily），不手工
 // 注入被测缝：装配注入行被删 → progress 缺席 → 本断言红。

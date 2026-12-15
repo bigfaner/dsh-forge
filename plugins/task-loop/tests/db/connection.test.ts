@@ -1,4 +1,4 @@
-// host/db/connection.ts 行为面（plugin-task-loop 1.6）：
+// host/db/connection.ts 行为面（plugin-task-loop）：
 // RED 锚 = foreign_keys 逐连接断言（I4 处方①——per-connection PRAGMA 写入不等于生效，
 // 回读非 1 即不可用）+ FK 实际拒写 + 三参数在场 + task_ 前缀域装配 + project_key
 // 派生注入（NOT NULL 拒写路径）。

@@ -1,7 +1,7 @@
 // S4 · 叙述面单测（loop-message-consolidation 注入面裁剪后规格）：notice 铸造径已退出——
-// 本面只剩两径（结算单点 settle 唤醒 / 异常径 followup 唤醒）+ 事件子文件夹落盘委派。
+// 本面只剩两径（结算单点 settle 唤醒 异常径 followup 唤醒）+ 事件子文件夹落盘委派。
 // 断言收敛到 channel.send 单出口（唤醒径 wakeup=true）、通道 fail-soft（注入失败静默降级
-// ——异常不外抛不影响调用方，SC7「注入失败循环照常结束」）、blocked 发射的 reason 机械
+//——异常不外抛不影响调用方，SC7「注入失败循环照常结束」）、blocked 发射的 reason 机械
 // 防线（全文只落盘，叙述仅摘要+子文件夹路径）。
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -43,7 +43,7 @@ type RecordedCall = {
   headline?: string
 }
 
-/** send 录制通道（form settle → settle / wakeup → followup / 其余 notice） */
+/** send 录制通道（form settle → settle / wakeup → followup 其余 notice） */
 function methodOf(options?: NarrationSendOptions): RecordedCall['method'] {
   if (options?.form === 'settle') return 'settle'
   return options?.wakeup === true ? 'followup' : 'notice'
@@ -225,7 +225,7 @@ describe('S4 · 异常径发射机械防线（reason 全文只落盘）', () => 
     expect(call?.text).not.toContain(REASON)
     expect(call?.text).not.toContain('依赖树冲突明细第二行')
     expect(call?.text).toMatch(/\n时间: \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/)
-    // 1.18 AD-4 循环哨兵：⑩ 唤醒径携带循环叙述上下文（task=任务键、state=场景 id）
+    // AD-4 循环哨兵：⑩ 唤醒径携带循环叙述上下文（task=任务键、state=场景 id）
     expect(call?.loop).toEqual({ task: '4.2', state: 'blocked-ask-user' })
   })
 
@@ -303,7 +303,7 @@ describe('S4 · 依赖类型形状（装配面冒烟）', () => {
   })
 })
 
-// ─────────────────────────── 指引块随消息送达（task-loop-status-off-system-prompt 2.5） ───────────────────────────
+// ─────────────────────────── 指引块随消息送达（task-loop-status-off-system-prompt） ───────────────────────────
 
 describe('S4 · 指引块（2.5——发送序：摘要正文 → 时间行 → 指引块；时间行不再是末行）', () => {
   const GUIDANCE = '【任务循环·挂起】feat-x\n- 状态: 挂起'
@@ -395,7 +395,7 @@ describe('S4 · 指引块（2.5——发送序：摘要正文 → 时间行 → 
   })
 })
 
-// ─────────────────────────── 指引渲染抛错兜底（task-loop-status-off-system-prompt 2.7） ───────────────────────────
+// ─────────────────────────── 指引渲染抛错兜底（task-loop-status-off-system-prompt） ───────────────────────────
 
 describe('S4 · 指引渲染抛错 → 兜底段 + warn 告警（2.7——通知照发，失败不静默）', () => {
   const ref = {

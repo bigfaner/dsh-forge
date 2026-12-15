@@ -1,11 +1,11 @@
 // 任务状态机——唯一目标态计算源与状态写入登记表（定向正本：
 // .forge/adr/2026-12-06-task-status-edge-metadata-agent-matrix.md）。
 // 三面共用 TaskStatus 八态、各有一张边表：
-//   · agent 面 = 全部由程序执行的状态写入（动词、钩子、循环动作），逐边声明动作；
-//   · tool 面 = transition_task 工具可达的边，边集按 task-tools-transition spec 收窄，
-//     动作恒 transition_task；
-//   · human 面 = 八态 − 当前态，现算，不声明动作（UI/RPC 人工转移，以及经 transitionTask
-//     的程序写入通道）。
+// · agent 面 = 全部由程序执行的状态写入（动词、钩子、循环动作），逐边声明动作；
+// · tool 面 = transition_task 工具可达的边，边集按 task-tools-transition spec 收窄，
+// 动作恒 transition_task；
+// · human 面 = 八态 − 当前态，现算，不声明动作（UI/RPC 人工转移，以及经 transitionTask
+// 的程序写入通道）。
 // 边表经 @dsh-forge/lib-status-machine defineStateMachine 声明（与 spec 域四台机器同载体，
 // 悬空 target 构建期 fail-fast）；动作元数据经类型参数 M = TaskEdgeMeta 由本域自行扩展。
 // Hard Rule：UI 菜单（taskDetail.allowedTransitions → 转移对话框选项集）与服务端校验
@@ -59,7 +59,7 @@ export interface TaskEdgeMeta extends TransitionMeta {
  * - releaseClaimedTask：in_progress → pending（spawn 未启动认领退回）
  * - reviseAndRequeue：in_progress / interrupted → pending（修订重排）
  * - auto-block：pending / suspended / interrupted → blocked（fix 链锁源；源已 blocked 时状态
- *   不变，不校验，自环不登记）
+ * 不变，不校验，自环不登记）
  * - auto-restore：blocked → pending（前置全满足的恢复钩子）
  * 标注性登记（经 transitionTask 按 human 面校验目标，源态由各自守卫或调用时序决定）：
  * - driver.pause / onRecurrenceEscalation：in_progress → suspended
@@ -146,7 +146,7 @@ export const SATISFYING_TASK_STATUSES: readonly TaskStatus[] = [
 ]
 
 /**
- * tool 面边表（task-tools-transition Goal #1——transition_task 的人工纠偏边集，按 spec 状态机图
+ * tool 面边表（task-tools-transition——transition_task 的人工纠偏边集，按 spec 状态机图
  * 收窄；独立于 human（八态减自身）与 agent（全部程序写入）两面）：
  * - pending → suspended / blocked / skipped / rejected
  * - blocked → pending / skipped / rejected（刻意不提供 →suspended）
@@ -154,7 +154,7 @@ export const SATISFYING_TASK_STATUSES: readonly TaskStatus[] = [
  * - interrupted → pending / suspended / skipped / rejected（刻意不提供 →blocked）
  * - skipped → pending / rejected；rejected → pending
  * - in_progress → suspended / interrupted（入口标识 transition_task——实际由工具交给循环面
- *   执行、不经 face:"tool" 校验，属标注性登记）
+ * 执行、不经 face:"tool" 校验，属标注性登记）
  * - completed：无出边，也不是合法目标（完成只走 submit_task）；in_progress 不是合法目标
  * 每条边的动作恒 transition_task（host 内传 face:"tool" 的调用点只有该工具）。
  */

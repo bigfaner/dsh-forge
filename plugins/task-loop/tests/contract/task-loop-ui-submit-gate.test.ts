@@ -1,7 +1,7 @@
-// task-loop UI 拖拽/转移 completed 必经 submitTask 结算门契约锚（1.13 概览 tab 改造③）：
+// task-loop UI 拖拽/转移 completed 必经 submitTask 结算门契约锚（概览 tab 改造③）：
 // grep 断言（tests/contract 既有形态）——task-loop ui 概览面零「直调 transition 到
 // completed」路径；写动词唯一正门 = task-loop host 半 submit_task 工具面（AC 结算单源
-// ——host/domain/tasks/submit.ts + AC_RESULTS_KEY 契约快照），ui 读面（tasks-rpc）不开放
+//——host/domain/tasks/submit.ts + AC_RESULTS_KEY 契约快照），ui 读面（tasks-rpc）不开放
 // transition 通道即为本批的结算门形态（completed 转移 affordance 整体不呈现——概览 tab
 // 只读看板化；人类纠偏转移留待批次后续按 host transitionTargets 白名单接缝）。
 import { existsSync, readFileSync } from 'node:fs'

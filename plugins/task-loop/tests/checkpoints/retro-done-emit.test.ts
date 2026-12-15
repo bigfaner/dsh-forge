@@ -1,9 +1,9 @@
-// retro-done 发射侧缺省接线单元测试（goal-auto-confirm-on-retro-done design §2 / 测试策略
-// §1 AC 1.3 / 1.4 / 1.7）：host 缺省接线（不传 config.onRetroDone）下记 retro-done 检查点——
+// retro-done 发射侧缺省接线单元测试（goal-auto-confirm-on-retro-done design §2 测试策略
+// §1 AC 1.3）：host 缺省接线（不传 config.onRetroDone）下记 retro-done 检查点——
 // ① forge/retro-done 恰好一次、载荷 = 检查点行的 projectKey 与 slug（AC 1.3）；
 // ② 事件到达时该检查点行已可读（发点在检查点行落库之后——AC 1.4）；
 // ③ emit 替身抛错：appendCheckpoint 正常返回、检查点行在库、警告级诊断（event
-//    'retro-done-emit'）恰一条（发射侧 emit 段 fail-soft——AC 1.7）。
+// 'retro-done-emit'）恰一条（发射侧 emit 段 fail-soft——AC 1.7）。
 // 替身形态说明：emit 替身 = 真实 cordis Context 上对 ctx.emit 的包装（目标事件分支抛错、
 // 其余透传原型 emit）——host 缺省接线自取 ctx.emit 作发射缝，包装替换即替身注入；事件
 // （forge/retro-done）与诊断（diag/log）捕获监听均经真实 cordis ctx.on 挂接。spawn 与
@@ -62,7 +62,7 @@ const SNAP = {
 }
 
 /** host 缺省接线装配（真实 cordis Context 单装 task-loop，不传 config.onRetroDone；
- *  emitThrowsFor 在场时对 ctx.emit 打替身包装——目标事件抛错，其余透传原型 emit）。 */
+ * emitThrowsFor 在场时对 ctx.emit 打替身包装——目标事件抛错，其余透传原型 emit）。 */
 async function mountTaskLoop(
   options: { readonly emitThrowsFor?: string } = {},
 ): Promise<{

@@ -37,7 +37,7 @@ export interface FlywheelRunSpan {
   readonly endKind: 'settlement' | 'interrupt'
 }
 
-/** 运行口径聚合（一次通过 / 返工比输入） */
+/** 运行口径聚合（一次通过 返工比输入） */
 export interface FlywheelRunCounts {
   readonly settledCount: number // 有 ≥1 条结算行的任务数
   readonly firstPassCount: number // 首次结算即 success ∧ 首次成功前无非重启中断
@@ -112,10 +112,10 @@ function firstSuccessAtOf(
 }
 
 /**
- * 纯函数②：首次成功判定 + 一次通过 / 返工耗时口径。
+ * 纯函数②：首次成功判定 + 一次通过 返工耗时口径。
  * - 一次通过：首次结算即 success ∧ 首次成功时点之前无非重启中断结点的运行；
  * - 返工分子：结束时点严格早于首次成功时点的运行耗时和（首次成功那次运行是交付不是返工）；
- *   任务无任何成功结算时，其全部运行都属首次成功之前（成功未到达，全程皆返工）。
+ * 任务无任何成功结算时，其全部运行都属首次成功之前（成功未到达，全程皆返工）。
  */
 export function flywheelRunCountsOf(input: {
   readonly settlements: readonly FlywheelSettlementRow[]
@@ -160,7 +160,7 @@ export function flywheelRunCountsOf(input: {
   return { settledCount, firstPassCount, reworkMs, totalMs }
 }
 
-/** 取数面（装配闭包——driver 与重建径共用单例；db 经构造注入，测试指 :memory: 真库） */
+/** 取数面（装配闭包——driver 与重建径共用单例；db 经构造注入，测试指 :memory：真库） */
 export function createFlywheelSource(db: Database): {
   readonly recordRows: (
     projectKey: string,
@@ -230,7 +230,7 @@ export function createFlywheelSource(db: Database): {
       })
     },
     /** 等待处置类挂起事件计数（用户主动暂停场景排除）。缺席 = 0（AC 事件日志缺席口径）；
-     *  在场但读失败 → diag warn + 0（禁直落 console——诊断经注入缝）。 */
+     * 在场但读失败 → diag warn + 0（禁直落 console——诊断经注入缝）。 */
     suspendEventCount({ containerDir, slug, diag }) {
       const file = forgeLogFileOf(containerDir, slug)
       if (!existsSync(file)) return 0

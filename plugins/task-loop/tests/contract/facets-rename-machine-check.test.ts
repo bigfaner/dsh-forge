@@ -1,10 +1,10 @@
 // facets → tiers 更名零残留机检（delivery-tiers-unification「术语」节——facets 一名退役：
-// 工具入参、查询快照、错误码、数据库列全链改用 tiers）：plugins/task-loop 源码树（host/）
+// 工具入参、查询快照、错误码、数据库列全链改用 tiers）：plugins/task-loop 源码树（host）
 // 禁止功能性引用 facets。豁免面（三类，均为历史兼容/迁移语义，非功能性引用）：
 // ① 注释与退役说明行；
 // ② FACETS_KEY 消费行 + evidence_json 历史 facets 键容忍面（历史结算载荷键不改写——读面原样容忍）；
 // ③ host/db/migrations/ 迁移语句 trail（v2 建 facets 列的历史 DDL、v4 RENAME COLUMN facets TO tiers
-//    迁移本体——列改名迁移自身必须点名旧列名）。
+// 迁移本体——列改名迁移自身必须点名旧列名）。
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'

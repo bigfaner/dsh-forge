@@ -1,7 +1,7 @@
-// 1.14 判例修复（bug 台账：worker 会话未钉定 worktree、提交落 main——判例 366bec6a）定向单测：
+// 判例修复（bug 台账：worker 会话未钉定 worktree、提交落 main——判例）定向单测：
 // ① settleWorkerRun 提交落点核验——success + commitHash + 容器检出现在场时核验「commit 所属
-//    分支 = 容器检出分支」；不一致/核验故障 = landing-rejected 显式处置——任务 completed →
-//    interrupted 真化（bug d8029b20：不得走 worker-abort 阶梯静默接受错分支提交）；
+// 分支 = 容器检出分支」；不一致/核验故障 = landing-rejected 显式处置——任务 completed →
+// interrupted 真化（不得走 worker-abort 阶梯静默接受错分支提交）；
 // ② 缺席容器检出（工具壳径）= 零核验，行为零变化；blocked 径不核验；
 // ③ gitCommitLanding 真核验（临时 git 仓）：落点命中/落错分支/detached HEAD 三态。
 // v1 列面适配：submit 载荷经 settlements 读缝（LastSettlementView evidence）。
@@ -388,7 +388,7 @@ describe('1.14 · gitCommitLanding 真核验（临时 git 仓）', () => {
   }
 
   /** 临时 git 仓收尾（best-effort）：Windows 真机上 git 子进程/索引句柄释放呈秒级迟滞——
-   *  rmSync 重试耗尽后 EPERM 残留不作为测试失败（临时目录机器级可弃）。 */
+   * rmSync 重试耗尽后 EPERM 残留不作为测试失败（临时目录机器级可弃）。 */
   function rmBestEffort(p: string): void {
     try {
       rmSync(p, {

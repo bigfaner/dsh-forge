@@ -1,6 +1,6 @@
 // forgeSettings 缺席诊断留痕（依赖声明清账——可降级依赖缺席补 warn）：
 // settingsReadFaceOf 缺席 warn 去重状态落实例闭包——同一实例内多次触发仍只有一条。
-// 替身 ctx（reflect.get 恒 undefined + emit 捕获诊断面）下连调 settings.get() 三次，
+// 替身 ctx（reflect.get 恒 undefined + emit 捕获诊断面）下连调 settings.get 三次，
 // 断言诊断面恰一条 warn 且 event 非空。
 import { describe, expect, it } from 'vitest'
 import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'

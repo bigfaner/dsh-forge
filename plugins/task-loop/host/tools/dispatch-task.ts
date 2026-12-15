@@ -1,17 +1,17 @@
-// dispatch_task tool——循环入口壳（plugin-forge src/tools/dispatch-task.ts 直迁——proposal
-// plugin-task-loop 任务 1.11；容器语义 slug 化：参数 slug 必填 + resume 可选，source_kind
+// dispatch_task tool——循环入口壳（plugin-forge src/tools/dispatch-task.ts——proposal
+// plugin-task-loop 任务 ；容器语义 slug 化：参数 slug 必填 + resume 可选，source_kind
 // 全退役）。本壳职责仅三件：
 // ① 参数契约：slug 必填（schema 强制，缺失即拒绝——无池级盲选形态，工具只承载循环语义：
-//    启动 / 运行中状态摘要 / 挂起 re-entry 续接）；
+// 启动 运行中状态摘要 挂起 re-entry 续接）；
 // ② 守卫与自解释响应：同容器活循环归属拒绝（守卫行——归属 + 正确入口 stop_task_loop）、
-//    owner 运行中重调返回状态摘要（非拒绝）、挂起循环响应必带挂起摘要（共用渲染入口
-//    renderLoopGuidance 同源——2.2 起 P3 模板退役）+ 接管集写点与认领事件（非 owner 首触
-//    挂起循环 → takeoverSessions.add + 追加一条 loop-state——1.9 守卫修订，不改任务与循环
-//    状态）；
+// owner 运行中重调返回状态摘要（非拒绝）、挂起循环响应必带挂起摘要（共用渲染入口
+// renderLoopGuidance 同源——起 P3 模板退役）+ 接管集写点与认领事件（非 owner 首触
+// 挂起循环 → takeoverSessions.add + 追加一条 loop-state——守卫修订，不改任务与循环
+// 状态）；
 // ③ 委托循环核心：无登记 → driver.start（会话级单活门控/同源独占由驱动器 start 兑现）；
-//    挂起 → driver.resume（幂等续接不重开）。
+// 挂起 → driver.resume（幂等续接不重开）。
 //
-// 「tool = 薄封装」：本文件零 better-sqlite3 / 零 SQL；池快照经域层 taskStats 现读。
+// 「tool = 薄封装」：本文件零 better-sqlite3 零 SQL；池快照经域层 taskStats 现读。
 // 旧插件 ForgeToolDeps/events/session 缝不迁移——sessionId/exec.agent 从 TaskToolExecFace
 // 结构化子面取（faces.ts sessionId 官方 ToolRunContext 子面）。
 import { poolOf } from '../dispatch-core/pool.js'
@@ -40,8 +40,8 @@ import type { ChainGateFace } from '../schedule/chain.js'
 
 const TOOL = 'dispatch_task'
 
-/** 独占拒绝指引（plugin-forge dispatch-core/exclusivity.ts LOOP_EXCLUSIVE_GUIDANCE 直迁——
- *  violations 行：wait/接管/观察三向，被拒调用方零猜测） */
+/** 独占拒绝指引（plugin-forge dispatch-core/exclusivity.ts LOOP_EXCLUSIVE_GUIDANCE——
+ * violations 行：wait/接管/观察三向，被拒调用方零猜测） */
 const LOOP_EXCLUSIVE_GUIDANCE: readonly string[] = [
   'this source is owned by an active dispatch loop — do not become a second dispatcher for it (the loop claims, spawns and settles every task of the source itself)',
   'to take over, stop the loop first: stop_task_loop tool or /stop-dag-tasks in the session that started it (a suspended loop may be stopped by any session)',
@@ -77,8 +77,8 @@ export type DispatchLoopResult =
       readonly slug: string
       /** 等待处理状态段全文（该场景注入同文口径——接管会话从下一回合起看到注入） */
       readonly section: string
-      /** 已归属会话（发起会话/接管集成员）不带 resume 的触碰——循环不被重开（2.3）；
-       *  缺席 = 认领径（首触入接管集） */
+      /** 已归属会话（发起会话/接管集成员）不带 resume 的触碰——循环不被重开；
+       * 缺席 = 认领径（首触入接管集） */
       readonly entitled?: boolean
       readonly pool: ToolPoolSnapshot
     }
@@ -93,12 +93,12 @@ export type DispatchLoopResult =
       readonly kind: 'suspended'
       readonly loopId: string
       readonly slug: string
-      /** 挂起指引全文（共用渲染入口 renderLoopGuidance 同源——2.2 起 P3 模板退役） */
+      /** 挂起指引全文（共用渲染入口 renderLoopGuidance 同源——起 P3 模板退役） */
       readonly summary: string
       /** 本次调用是否完成 re-entry（幂等续接；并发竞态 = false，零动作） */
       readonly resumed: boolean
       /** resumed=false 时的拒绝码（驱动器 resume 原码透传——'aborted' = 挂起期循环已被叫停；
-       *  'resume-not-requested' = 触碰未携 resume:true——挂起冻结守卫生效） */
+       * 'resume-not-requested' = 触碰未携 resume:true——挂起冻结守卫生效） */
       readonly resumeRejectedCode?:
         | 'no-active-loop'
         | 'not-suspended'
@@ -109,10 +109,10 @@ export type DispatchLoopResult =
       readonly pool: ToolPoolSnapshot
     }
 
-/** 等待处理状态段全文（认领响应携带——共用渲染入口 renderLoopGuidance 单点（2.1）：登记与
- *  相位直传、不按登记册反查；尖括号净化闸门与抛错兜底同径，与下一回合注入逐字同文。
- *  单登记视图不再喂入——入口直接吃该登记（bug d9ec555a——认领支与已归属触碰支此前漏传）。
- *  编排接力不在此处：节点收口通知由 retro-done 写点直接发消息（bug 2b3a6009）。 */
+/** 等待处理状态段全文（认领响应携带——共用渲染入口 renderLoopGuidance 单点：登记与
+ * 相位直传、不按登记册反查；尖括号净化闸门与抛错兜底同径，与下一回合注入逐字同文。
+ * 单登记视图不再喂入——入口直接吃该登记（认领支与已归属触碰支此前漏传）。
+ * 编排接力不在此处：节点收口通知由 retro-done 写点直接发消息。 */
 function renderAwaitingSection(
   record: LoopRecord,
   deps: DispatchTaskToolDeps,
@@ -121,7 +121,7 @@ function renderAwaitingSection(
 }
 
 /**
- * 认领副作用单点（挂起态与等待处理态同一套接手规则——1.9）：容器目录补记（落盘前提，
+ * 认领副作用单点（挂起态与等待处理态同一套接手规则）：容器目录补记（落盘前提，
  * 记忆幂等，缝缺席 = 零直记）+ 追加恰一条 loop-state 事件（状态沿用上一条、接管会话
  * 入载荷；登记保留、循环状态不改；事件缝缺席 = 零发射 fail-soft）。
  */
@@ -278,8 +278,8 @@ const DISPATCH_TASK_PARAMETERS = {
 } as const
 
 /** 执行体入参类型（由 parameters 作者方言经官方 InferArgs 推导——不手写参数接口）。
- *  形状校验由 defineTool 前置校验承担（ToolArgsError，执行体不触达）；slug 非空为方言外
- *  语义校验，留执行点拒（run 内）。resume 语义见 parameters.resume 描述（挂起冻结守卫）。 */
+ * 形状校验由 defineTool 前置校验承担（ToolArgsError，执行体不触达）；slug 非空为方言外
+ * 语义校验，留执行点拒（run 内）。resume 语义见 parameters.resume 描述（挂起冻结守卫）。 */
 type DispatchTaskArgs = InferArgs<typeof DISPATCH_TASK_PARAMETERS>
 
 /** 三态渲染（响应自解释：守卫/拒绝走抛错，其余语义在文本内） */
@@ -303,7 +303,7 @@ function renderDispatchLoopResult(
     ]
   }
   if (v.kind === 'claimed') {
-    // 2.3：entitled = 已归属会话（发起/接管集成员）不带 resume 的触碰——只回指引，不重开
+    // entitled = 已归属会话（发起/接管集成员）不带 resume 的触碰——只回指引，不重开
     const tail =
       v.entitled === true
         ? `- you already own this awaiting-handling loop (owner or takeover-set member) — the loop stays closed; reopen it with dispatch_task(slug='${v.slug}', resume: true) (stop_task_loop clears the registration instead)`
@@ -352,7 +352,7 @@ export type DispatchTaskToolDeps = {
   readonly loop: LoopToolDeps
   /**
    * 编排门（forge-schedule-command §4——schedule/chain.ts 工厂产物，装配闭包注入）：
-   * driver.start 前判定（链头放行 / 不在链内 / 上一节点收口门 / 非链头门；同步判定）。
+   * driver.start 前判定（链头放行 不在链内 上一节点收口门 非链头门；同步判定）。
    * 缺席 = 门
    * 整体关闭（行为零变化）。判定只拦「新容器的新 start」——挂起 resume 与等待处理
    * 登记重开两条既有径在本门之前放行（承重用例 3）；既有 ownerSingleActiveRejection
@@ -387,7 +387,7 @@ function rejectionOf(message: string, guidance: readonly string[]): never {
 }
 
 /** 挂起态分流（触碰不续接循环——仅 resume:true 显式 re-entry 才续接；非 owner 首触 = 接管集
- *  唯一工具侧写点 + 认领事件；挂起冻结守卫 bug 8fb77b41 / 1.9 修订口径不变） */
+ * 唯一工具侧写点 + 认领事件；挂起冻结守卫 修订口径不变） */
 function suspendedDispatchResult(
   deps: DispatchTaskToolDeps,
   args: DispatchTaskArgs,
@@ -436,7 +436,7 @@ function suspendedDispatchResult(
 }
 
 /** 等待处理登记分流（发起会话/接管集成员 = 归属——不带 resume 只回指引不重开；
- *  其它会话 = 只认领，带不带 resume 都只认领；归属且显式 resume = undefined 放行重开径） */
+ * 其它会话 = 只认领，带不带 resume 都只认领；归属且显式 resume = undefined 放行重开径） */
 function awaitingDispatchResult(
   deps: DispatchTaskToolDeps,
   args: DispatchTaskArgs,
@@ -450,7 +450,7 @@ function awaitingDispatchResult(
     awaitingRecord.takeoverSessions.has(sessionId)
   if (!entitled) {
     awaitingRecord.takeoverSessions.add(sessionId) // 认领写点（接管集随登记保留/蒸发）
-    // 认领副作用单点（1.9——目录补记 + 追加一条 loop-state；登记保留、循环不启动）
+    // 认领副作用单点（目录补记 + 追加一条 loop-state；登记保留、循环不启动）
     claimSideEffectsOf(deps, awaitingRecord, sessionId)
     return {
       kind: 'claimed',
@@ -461,7 +461,7 @@ function awaitingDispatchResult(
     }
   }
   if (args.resume !== true) {
-    // 已归属会话不带 resume：等待处理冻结守卫（2.3）——只回指引，循环不被重开
+    // 已归属会话不带 resume：等待处理冻结守卫——只回指引，循环不被重开
     return {
       kind: 'claimed',
       loopId: awaitingRecord.id,

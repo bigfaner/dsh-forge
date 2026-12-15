@@ -1,4 +1,4 @@
-// S1c · 第三层人工裁决挂钩单测（run-tasks-host-command/1.5 验收面）：userQuestions 载荷含
+// · 第三层人工裁决挂钩单测（run-tasks-host-command 验收面）：userQuestions 载荷含
 // reason 原文与处置历史；agent 经 resolveAgent(ownerSessionId) 随载；ask 面故障 fail-soft
 // （裁决问询缺席 = 静默终局，循环终态不被拖垮）。裁决回执（2026-10-13 闭环断环修复）：
 // 裁决/取消/投递失败三路回执经 notifyReceipt 送达主会话——人已答必须有回响。
@@ -74,7 +74,7 @@ function build(
   }
 }
 
-// ───────────────────── askMultiOptions（forge-schedule/2 多选收束——官方 multiSelect 透传） ─────────────────────
+// ───────────────────── askMultiOptions（forge-schedule 多选收束——官方 multiSelect 透传） ─────────────────────
 
 const MULTI_QUESTION = {
   id: 'forge-schedule-pick',

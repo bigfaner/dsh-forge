@@ -1,4 +1,4 @@
-// tasks 域共享类型面（plugin-task-loop 1.7 内联迁移——core forge/tasks 直迁 + 容器语义
+// tasks 域共享类型面（core forge/tasks + 容器语义
 // slug 化改造，code-design §1/§6）。contracts 同名 DTO 的容器双轨面（source_kind/source_id/
 // mode/surface）在本域退役：容器 = slug 本身（通用执行容器，project_key 内唯一）——
 // 本文件为包内 host 面 DTO 单源（C2 裁决：包内两半共享载荷留包内不出包）。
@@ -34,7 +34,7 @@ export interface TaskSnapshot {
   readonly slug: string
   readonly localId: string
   readonly title: string
-  /** 类型标签位（task-loop-expert-carried-tasks Goal #3）：有 expert 取 expert 键，无 expert 的旧任务取原 task_type 词表值 */
+  /** 类型标签位（task-loop-expert-carried-tasks）：有 expert 取 expert 键，无 expert 的旧任务取原 task_type 词表值 */
   readonly taskType: string
   /** 专家指派键（task_tasks.expert 列；NULL/空 = 旧任务键缺席——迁移不回填） */
   readonly expert?: string
@@ -48,8 +48,8 @@ export interface TaskSnapshot {
   /** fix 链前驱任务 id（fix_of_task_id 值域 = task_tasks.id UUID；对外恒逻辑键——卡面用 sourceTask） */
   readonly fixOfTaskId?: string
   /** 源 → 本任务 origin='fix-chain' 等待边在场（claim 径派发快照附载——同缝拦截判据
-   *  task-loop-expert-carried-tasks Goal #2：修复链接 ∧ fix-chain 边才受拦截；分诊
-   *  继任任务与 disc 后继落 fix_of_task_id 但不带该边，不受约束。键缺席 = 无边） */
+   * task-loop-expert-carried-tasks ：修复链接 ∧ fix-chain 边才受拦截；分诊
+   * 继任任务与 disc 后继落 fix_of_task_id 但不带该边，不受约束。键缺席 = 无边） */
   readonly hasFixChainEdge?: boolean
   /** 交付档位声明（task_tasks.tiers JSON 数组；可空 = 未声明存量卡，键缺席） */
   readonly tiers?: readonly string[]
@@ -65,7 +65,7 @@ export interface TaskPrerequisiteSummary {
   readonly slug: string
   readonly localId: string
   readonly taskStatus: TaskStatus
-  /** 边来源（task-tools-card-query Goal #3——谁建的这条边；可选 = 读面逐步补选，仅 queryTask 前置节恒填） */
+  /** 边来源（task-tools-card-query——谁建的这条边；可选 = 读面逐步补选，仅 queryTask 前置节恒填） */
   readonly origin?: TaskEdgeOrigin
 }
 
@@ -76,7 +76,7 @@ export interface TaskCard {
   readonly slug: string
   readonly localId: string
   readonly title: string
-  /** 类型标签位（task-loop-expert-carried-tasks Goal #3）：有 expert 取 expert 键，无 expert 的旧任务取原 task_type 词表值 */
+  /** 类型标签位（task-loop-expert-carried-tasks）：有 expert 取 expert 键，无 expert 的旧任务取原 task_type 词表值 */
   readonly taskType: string
   /** 专家指派键（task_tasks.expert 列；NULL/空 = 旧任务键缺席） */
   readonly expert?: string
@@ -103,7 +103,7 @@ export interface TaskRecordEntry {
   /** 非 submit 动词语境载荷（reason+summary 融合；submit 行列面对 submit 载荷封闭） */
   readonly note?: string
   /** 非 submit 动词的结构化载荷位（update-ac 携新版判据全文等；JSON 对象解码形——
-   *  typert 边界门禁 unconstrained unknown，收敛 TaskRecordJsonValue 封闭值域） */
+   * typert 边界门禁 unconstrained unknown，收敛 TaskRecordJsonValue 封闭值域） */
   readonly payload?: Record<string, TaskRecordJsonValue>
   readonly loopSourced: boolean
   readonly digest?: string
@@ -156,7 +156,7 @@ export type TaskRecordJsonValue =
  * project_key 归属谓词注入面）：db = openDomainDb 产物连接（动词零裸开）。
  */
 export interface TasksVerbDeps {
-  /** task-loop.db 连接（openDomainDb().db——WAL/FK 三参数由连接工厂保证） */
+  /** task-loop.db 连接（openDomainDb.db——WAL/FK 三参数由连接工厂保证） */
   readonly db: import('@dsh-forge/lib-db').Database
   /** 写后事件发射器（装配单例——写动词闭包尾部 emitTasksChanged） */
   readonly events: TaskEvents
@@ -177,7 +177,7 @@ export interface TasksVerbDeps {
     localId: string,
   ) => string | Promise<string>
   /** 专家档案取用面（缺席 = persona 仅程序段；档案缺失/禁用 = 实现侧 fail-loud。
-   *  专家键只取任务 expert 列——类型映射与 context.expert 路由退役）。 */
+   * 专家键只取任务 expert 列——类型映射与 context.expert 路由退役）。 */
   readonly resolveExpertProfile?: (
     expertKey?: string,
   ) => Promise<ExpertPersonaProfile | undefined>
@@ -204,7 +204,7 @@ export interface TasksVerbDeps {
 export type ExpertPersonaProfile = Pick<ExpertProfile, 'name' | 'personaMd'> &
   Partial<Pick<ExpertProfile, 'title'>> & { readonly expertKey?: string }
 
-/** bug 台账 recurrence 候选（submitTask T2 交叉校验只读形状）。 */
+/** bug 台账 recurrence 候选（submitTask 交叉校验只读形状）。 */
 export interface BugRecurrenceCandidate {
   readonly bugId: string
   readonly summary: string
@@ -217,7 +217,7 @@ export interface BugRecurrenceCandidate {
 }
 
 /**
- * blocked 根因归类（T2 归类闸门——contracts TaskBlockClassification 直迁：worker 自报
+ * blocked 根因归类（归类闸门——contracts TaskBlockClassification ：worker 自报
  * 语义字段，程序只做 presence 校验与落库，永不判断归类真伪；records 载荷结构化键投影）。
  */
 export interface TaskBlockClassification {

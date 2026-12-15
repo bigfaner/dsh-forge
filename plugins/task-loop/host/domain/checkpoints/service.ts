@@ -1,15 +1,15 @@
-// checkpoints 域服务——task_checkpoints 三法（plugin-task-loop 1.9，模块③直迁改锚）：
-// core forge/small-domains/implementation-checkpoints.ts 三法直迁，容器锚 proposal_id FK
-// 退役 → slug 弱引用（entities.md §3.3：零 FK、悬空降级不拒写——悬空预检删除）。
+// checkpoints 域服务——task_checkpoints 三法（plugin-task-loop，模块③改锚）：
+// core forge/small-domains/implementation-checkpoints.ts 三法，容器锚 proposal_id FK
+//退役 → slug 弱引用（entities.md §3.3：零 FK、悬空降级不拒写——悬空预检删除）。
 // - appendCheckpoint：里程碑/关系标记追加（append-only 流水唯一写径）。五类里程碑标记
-//   （first-pass-complete / retro-done / review-wave-N / stabilized / merged）受唯一约束
-//   (project_key, slug, mark, wave_seq)（DDL partial unique index——关系标记 derived-to-child
-//   豁免）；review-wave-N 缺 wave_seq 自动递增（max+1，首波 = 1，按 (project_key, slug, mark)
-//   圈定）——多波标记不要求调用方记序数。行语义 = 一波一行（bug fe8d5cb5）：按波聚合的写入时
-//   去重在结算侧（dispatch-core settle——同 loop 实例后续波点不新增），本域每 append 即新波；
-//   metrics/driver 读数口径 = review-wave-N 行数（波数），不再用 max(wave_seq)。
+// （first-pass-complete / retro-done / review-wave-N / stabilized / merged）受唯一约束
+// (project_key, slug, mark, wave_seq)（DDL partial unique index——关系标记 derived-to-child
+// 豁免）；review-wave-N 缺 wave_seq 自动递增（max+1，首波 = 1，按 (project_key, slug, mark)
+// 圈定）——多波标记不要求调用方记序数。行语义 = 一波一行：按波聚合的写入时
+// 去重在结算侧（dispatch-core settle——同 loop 实例后续波点不新增），本域每 append 即新波；
+// metrics/driver 读数口径 = review-wave-N 行数（波数），不再用 max(wave_seq)。
 // - ensureCheckpoint：lazy 补标记（merged/stabilized 漏打兜底）：标记已在场幂等 no-op
-//   （appended=false），缺席才落行。唯一预检按 (project_key, slug, mark) 圈定。
+// （appended=false），缺席才落行。唯一预检按 (project_key, slug, mark) 圈定。
 // - listCheckpoints：按容器时序查询（created_at 升序，同刻 id 稳定）+ 标记过滤。
 // 计数快照（tasks_total / commits_total / fixes_total / evidence_debts_total）由调用方在
 // 标记时刻传入——统计口径归任务域，本域只落快照（零业务引用字段，四指标现算归 metrics.ts）。
@@ -127,7 +127,7 @@ export class CheckpointWaveSeqInvalidError extends Error {
 
 /** checkpoints 域装配依赖（tasks 域 TasksVerbDeps 同构最小集——单库共享连接 + 事件发射器）。 */
 export interface CheckpointsServiceDeps {
-  /** task-loop.db 连接（openDomainDb().db——WAL/FK 三参数由连接工厂保证） */
+  /** task-loop.db 连接（openDomainDb.db——WAL/FK 三参数由连接工厂保证） */
   readonly db: Database.Database
   /** 写后事件发射器（装配单例——写动词闭包尾部 emitTasksChanged） */
   readonly events: TaskEvents
@@ -216,8 +216,8 @@ function resolveWaveSeq(
 }
 
 /** 唯一约束预检（里程碑标记：同 (project_key, slug, mark, wave_seq) 在场即拒——DDL partial
- *  unique index 行为面同源；关系标记豁免不预检）。事务外预检 + 事务内 insert，单写者无
- *  TOCTOU 窗口。 */
+ * unique index 行为面同源；关系标记豁免不预检）。事务外预检 + 事务内 insert，单写者无
+ * TOCTOU 窗口。 */
 function assertUnique(
   db: Database.Database,
   input: AppendCheckpointInput,
@@ -289,7 +289,7 @@ export function createCheckpointsService(deps: CheckpointsServiceDeps) {
     },
 
     /** lazy 补标记：标记已在场幂等 no-op（merged/stabilized 漏打兜底——趋势链不断点）。
-     *  唯一预检按 (project_key, slug, mark) 圈定。 */
+     * 唯一预检按 (project_key, slug, mark) 圈定。 */
     async ensureCheckpoint(
       input: AppendCheckpointInput,
     ): Promise<EnsureCheckpointResult> {

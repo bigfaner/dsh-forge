@@ -1,4 +1,4 @@
-// 单测 —— forgeSchedule 投影（forge-schedule-command 架构设计 §1，事件契约终形见
+// 单测——forgeSchedule 投影（forge-schedule-command 架构设计 §1，事件契约终形见
 // specs/forge-schedule-chain-edit-and-chip/design/host.md §2，test-strategy 第 3 类）：
 // 事件序列 → 当前链头 + done 收口清单 + 编排是否未结束；四条折叠（含链已结束忽略、
 // chainId 校验、updated 收敛 done、空 slugs 忽略）；畸形载荷防御；定义形状 pin；
@@ -561,7 +561,7 @@ type EventDataJson =
   | readonly EventDataJson[]
   | { readonly [K in string]: EventDataJson }
 
-/** 畸形载荷候选：缺字段 / 空 slugs / 多字段（strict）/ 非法 action / 缺 action / 非对象。 */
+/** 畸形载荷候选：缺字段 空 slugs 多字段（strict）/ 非法 action 缺 action 非对象。 */
 const malformedPayloadsOf = (rand: Rand): readonly EventDataJson[] => {
   const chainId = pickOf(rand, CHAIN_IDS)
   return [

@@ -1,4 +1,4 @@
-// taskLoopClient remote.$mount 装载契约门测（fix-6——bug b0569de6：client 入口只开
+// taskLoopClient remote.$mount 装载契约门测（client 入口只开
 // inject 子 fiber、从不 $mount generator 产 forgeTasks 贡献 → gateway client 半
 // namespace 永不物化，概览 tab 数据面失败终态）。
 // 正典配方锚 = plugins/project/ui/remote.ts + project ui/index.ts:288-315：

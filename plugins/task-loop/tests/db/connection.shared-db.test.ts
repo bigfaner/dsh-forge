@@ -1,4 +1,4 @@
-// 共库分域版本线回归（bug e62f3458——1.6 复跑实证）：共库 forge.db 被 spec/knowledge
+// 共库分域版本线回归（复跑实证）：共库 forge.db 被 spec/knowledge
 // 先行迁移抬升（旧形状 schema_meta 全局行 v1/v2 + 指纹行在场）时，task-loop 以自身
 // 支持上限（现役 2）做全局判读即拒开。修复处方 = R3-dba「锚域不锚表集合」分域版本线——
 // openDomainDb 传 domain 锚，版本门只判读 task-loop 域版本线，异域高版本行不触发拒开；

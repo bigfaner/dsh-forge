@@ -1,4 +1,4 @@
-// 结算行读缝生产装配回归（bug 23507eb5——装配漏接家族第七例）：
+// 结算行读缝生产装配回归（装配漏接家族第七例）：
 // driver.ts 声明并透传 settlements，但 tool-family 生产装配从未注入 → submit 载荷面整体
 // 降级（blocked reason =「blocking reason not recorded」、commitHash 落点核验恒不执行）。
 // 三条用例均走正式装配入口（assembleTaskLoopServices + assembleTaskLoopToolFamily），
@@ -40,8 +40,8 @@ afterEach(() => {
 })
 
 /** 正式装配入口（与生产相同调用径——零 config、零手工缝注入；resolveWsPath 除外——
- *  欠账声明门盘面校验（loop-mechanics-followups §一）经生产装配读检出根，夹具须给出
- *  真实检出根与含容器 slug 段的 spec 文件，否则全语义载荷 success 结算被门拒写） */
+ * 欠账声明门盘面校验（loop-mechanics-followups §一）经生产装配读检出根，夹具须给出
+ * 真实检出根与含容器 slug 段的 spec 文件，否则全语义载荷 success 结算被门拒写） */
 function setup() {
   const home = mkdtempSync(join(tmpdir(), 'task-loop-settle-asm-'))
   dirs.push(home)

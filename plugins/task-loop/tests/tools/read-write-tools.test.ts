@@ -1,7 +1,7 @@
 // query_task / list_tasks / task_stats / update_task / transition_task 工具层
-// 契约测试（plugin-task-loop 1.11——slug 化工具面）：slug 必填、transition reason 必带、
+// 契约测试（plugin-task-loop——slug 化工具面）：slug 必填、transition reason 必带、
 // happy path 走域动词；旧 pause_task/unblock_task 用例迁移为 transition_task 等价用例
-// （task-tools-transition Goal #3——旧两工具退役）。
+// （task-tools-transition——旧两工具退役）。
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
   assertObjectJsonSchema,
@@ -235,7 +235,7 @@ describe('list_tasks slug 可选过滤 + statusFilter 词表收窄', () => {
   })
 
   it('返回值零显式 undefined 键（dsh harness 输出边界：显式 undefined 属性值 → 整结果 not lossless JSON 拒绝）', async () => {
-    // 三卡各触一条可选键分支：缺省（全 NULL） / 在场（priority + completed 耗时 + fix 源）
+    // 三卡各触一条可选键分支：缺省（全 NULL） 在场（priority + completed 耗时 + fix 源）
     seedFixPair(h, {
       fixStatus: 'completed',
       fixPriority: 'P0',

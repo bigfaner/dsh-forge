@@ -5,10 +5,10 @@
 // 标准写法下的真实 forge 根开头；反例 = 入口拼写/变体拼写与真实路径未经规范化的拼接结果
 // 字符串不相等（纯字符串事实，不复制实现）。
 // · 场景一 目录联接入口：entry → target，forge home 以 entry 拼写下发；非 Windows 用符号
-//   链接，建不了则跳过并说明。
-// · 场景二 短文件名与大小写变体：Windows 取临时目录 8.3 短路径形式并改动盘符与目录大小写
-//   作为 dsh home；卷禁用 8.3（ShortPath 展开与原路径相同）时警告说明并只测大小写变体；
-//   非 Windows 只测大小写变体，文件系统大小写敏感则跳过并说明。
+// 链接，建不了则跳过并说明。
+// · 场景二 短文件名与大小写变体：Windows 取临时目录 短路径形式并改动盘符与目录大小写
+// 作为 dsh home；卷禁用 （ShortPath 展开与原路径相同）时警告说明并只测大小写变体；
+// 非 Windows 只测大小写变体，文件系统大小写敏感则跳过并说明。
 import { spawnSync } from 'node:child_process'
 import {
   existsSync,
@@ -47,7 +47,7 @@ function caseSwap(s: string): string {
   )
 }
 
-/** Windows 8.3 短路径形式（FSO COM 取 ShortPath）；卷禁用（展开与原路径相同）= undefined。 */
+/** Windows 短路径形式（FSO COM 取 ShortPath）；卷禁用（展开与原路径相同）= undefined。 */
 function shortPathOf(dir: string): string | undefined {
   if (process.platform !== 'win32') return undefined
   const result = spawnSync(

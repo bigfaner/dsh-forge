@@ -1,4 +1,4 @@
-// loop-event-delivery 1.9 · ForgeEventEntries 组件单测（renderToStaticMarkup 静态面——
+// loop-event-delivery · ForgeEventEntries 组件单测（renderToStaticMarkup 静态面——
 // ForgeProgressNode.test 同型）：组头摘要 + 逐条行族色 + 他形零残留 + 默认展开语义。
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
@@ -121,7 +121,7 @@ describe('ForgeEventEntries（折叠条目组块）', () => {
   })
 })
 
-// ─────────────────── 1.2 循环进度卡形态 ───────────────────
+// ─────────────────── 循环进度卡形态 ───────────────────
 
 const progAt = (n: number): number => new Date(2026, 9, 24, 14, n, 0).getTime()
 
@@ -177,7 +177,7 @@ describe('ForgeEventEntries 循环进度卡（1.2——任务行原地更新语�
       <ForgeEventEntries node={nodeOf(PROGRESS_DATA)} />,
     )
     expect(html).toContain('dswf-event-entries-num') // 弱化前缀样式类
-    expect(html).toContain('#2.3') // N = taskKey 尾段（feat-x/2.3）
+    expect(html).toContain('#2.3') // N = taskKey 尾段（feat-x）
     expect(html).toContain('dswf-event-entries-loop')
     const loopIdx = html.indexOf('dswf-event-entries-loop')
     const loopEnd = html.indexOf('dswf-event-entries-progress')
@@ -426,7 +426,7 @@ describe('ForgeEventEntries 循环进度卡（1.2——任务行原地更新语�
   })
 })
 
-// ─────────────────── 2.5 条目行去重并换行 ───────────────────
+// ─────────────────── 条目行去重并换行 ───────────────────
 
 describe('forgeEventEntryDetail（§2.5——summary 段命中 title 字面剥前缀）', () => {
   it('title 整段命中即剥（taskTitle/slug）；差异信息保留', () => {

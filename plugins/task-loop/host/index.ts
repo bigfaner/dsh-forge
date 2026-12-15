@@ -1,20 +1,20 @@
-// @dsh-forge/task-loop —— host 装配入口（fix-1 域装配本体落位）。
+// @dsh-forge/task-loop——host 装配入口（域装配本体落位）。
 // 定位（AC「host/index.ts 只装配零域逻辑」）：本文件只做装配缝合——
-//   ① 单装缺省装配：assembleTaskLoopServices（db 缺省路径/服务常驻 provider/任务目录
-//      缺省约定三件单源，assembly/default-assembly.ts）；
-//   ② 具名服务 provide：forgeTasks（cordis reflect.provide 官方面）；
-//   ③ Typert 通道挂载：CONTROLLERS 注册表 → 根 ctx plugin() 注册（注册三态可观测 +
-//      注册后自探针，assembly/typert-remotes.ts）；
-//   ④ 启动对账：reconcileInterrupted 全域接线（fail-soft 降级不阻载，诊断留痕）。
+// ① 单装缺省装配：assembleTaskLoopServices（db 缺省路径/服务常驻 provider/任务目录
+// 缺省约定三件单源，assembly/default-assembly.ts）；
+// ② 具名服务 provide：forgeTasks（cordis reflect.provide 官方面）；
+// ③ Typert 通道挂载：CONTROLLERS 注册表 → 根 ctx plugin 注册（注册三态可观测 +
+// 注册后自探针，assembly/typert-remotes.ts）；
+// ④ 启动对账：reconcileInterrupted 全域接线（fail-soft 降级不阻载，诊断留痕）。
 // 域逻辑零内联——全部归属 host/{domain,db,tools,loop} 域本体与 assembly/ 组装面。
-//   ① loader 装载面：default 导出 Plugin.Function（cordis loader 只认 default 导出函数，
-//     组合层 cordis.patch.yml 单行 insert 挂载）；
-//   ② bundle 管线验证锚：消费 @dsh-forge/lib-* devDependencies（根 scripts/plugin-bundle.mjs
-//     host 步构建期内联进 dist——产物自含，dist 零 @dsh-forge/lib-* 裸 import）。
+// ① loader 装载面：default 导出 Plugin.Function（cordis loader 只认 default 导出函数，
+// 组合层 cordis.patch.yml 单行 insert 挂载）；
+// ② bundle 管线验证锚：消费 @dsh-forge/lib-* devDependencies（根 scripts/plugin-bundle.mjs
+// host 步构建期内联进 dist——产物自含，dist 零 @dsh-forge/lib-* 裸 import）。
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { consoleDiagFallback, type DiagLevel } from '@dsh-forge/lib-diag'
-// owner Peer 类型侧引入（AGENTS 1.6 配方——bug e4aa1a5f：静态具名导入经宿主解析面落到
+// owner Peer 类型侧引入（AGENTS 1.6 配方——：静态具名导入经宿主解析面落到
 // 无 Peer 导出的旧版本时整 entry 拒激活；runtime ctor 由 loadOwnerPeerCtor 惰性动态加载
 // + fail-soft 承担，装载期零耦合）。
 import type { Peer } from '@deepseek-ai/dsh-client-connection'
@@ -138,7 +138,7 @@ interface TaskLoopPlugin {
   inject: readonly string[]
 }
 
-/** forgeSettings 具名服务键（core 单门读写——packages/core index.ts `provide('forgeSettings', …)` 同值） */
+/** forgeSettings 具名服务键（core 单门读写——index.ts `provide('forgeSettings', …)` 同值） */
 const SETTINGS_SERVICE_KEY = 'forgeSettings'
 
 /** 装配期诊断发射缝（ctx.emit 能力闭包——缺席 = undefined 兜底承担） */
@@ -152,7 +152,7 @@ function diagEmitterOf(ctx: HostCtxFace): ForgeDiagEmitFace | undefined {
  * 无可选 inject 后缀，静态声明会使 fiber 在缺席环境永久 pending（expert-squad readOptionalService
  * 先例同因）——故不作静态 inject 声明，走类型化 reflect.get 惰性现查（strict 现查通道）。
  * AGENTS 1.6：检测永不缓存，
- * 每个消费点调用期求值——get() 每调现查在场性，改设置后重建即读当前值（改完即生效同门语义）。
+ * 每个消费点调用期求值——get 每调现查在场性，改设置后重建即读当前值（改完即生效同门语义）。
  * 缺席/读故障 = 空设置体（ForgeSettings 全键可选——消费侧 `?? 默认值 6` 承担降级）。
  * 缺席诊断（依赖声明清账）：warn 一条经既有诊断发射面（event:
  * task-loop-settings-read）；去重状态落本函数实例闭包——同一 settingsReadFaceOf 实例
@@ -191,12 +191,12 @@ export function settingsReadFaceOf(
 }
 
 /**
- * project 端口身份解析缝（bug 9407ff29——projectId → project_key 的 host 半解析源）：
- * M2 五缝退役（plugin-interaction-contract-m2）——forge.projects 服务键读取改为
+ * project 端口身份解析缝（projectId → project_key 的 host 半解析源）：
+ * 五缝退役（plugin-interaction-contract-m2）——forge.projects 服务键读取改为
  * forge/project-ports-query 查询事件现取端口快照（serial 异步——await 后再判定），快照取
  * 'forge.projects' 端口的 getProject 行真值窄面（ForgeProjectsIdentityFace 同形）。
  * 现查永不缓存（AGENTS 1.6）；查询无应答/端口劣形/抛错 = undefined——快照族 fail-soft
- * 降级由 remote 面承担。诊断留痕单点在 lib querySerial（评审整改 1.3——diag 缝经装配
+ * 降级由 remote 面承担。诊断留痕单点在 lib querySerial（评审整改——diag 缝经装配
  * 传入，同一缺席只留一条 warn；消费方调用点不各自留痕）。
  */
 function lazyProjectsFace(
@@ -218,9 +218,9 @@ function lazyProjectsFace(
   }
 }
 /**
- * projectKey → 项目工作区根异步解析缝（bug 9b3c9a9b 生产接线真身）：project 端口现查
- * （lazyProjectsFace 同配方——查询事件现查 + try/catch，检测结果零缓存）→ getProject()
- * .wsPath；项目未注册 / 查询无应答 / 抛错 = undefined（fail-soft 不抛）。经装配 config
+ * projectKey → 项目工作区根异步解析缝（生产接线真身）：project 端口现查
+ * （lazyProjectsFace 同配方——查询事件现查 + try/catch，检测结果零缓存）→ getProject
+ * .wsPath；项目未注册 查询无应答 抛错 = undefined（fail-soft 不抛）。经装配 config
  * resolveWsPathAsync 下发（worker 锚点节 forgeDir 派生 + 结算回收钩子两链消费）。
  * 诊断留痕单点在 lib querySerial（diag 缝透传——同一缺席只留一条 warn）。
  */
@@ -243,12 +243,12 @@ function resolveWsPathAsyncOf(
 }
 
 /** Typert 注册后自探针缝（gateway invoke 直探——serve 层认领自证；缺席/失败由注册面诊断）。
- *  bug a99a7293 同族修型：官方 gateway 2.x `invoke` 请求必携 Peer（assertPeerLive 读
- *  `peer.signal`——缺 peer 即 undefined 'signal'），owner Peer 经官方 dsh-client-connection
- *  正门构造（principal kind = owner），探针结算即 dispose（零悬空 Peer）。
- *  bug e4aa1a5f 修型：Peer ctor 改运行期惰性动态加载（官方包源码核销——0.2.2-rc.2 导出
- *  `Peer`，0.2.0-rc.2 仅 `OperatorPeer`；宿主解析面版本不可静态假设），导出缺席 → 探针
- *  如实降级抛错（fail-soft 归注册面），entry 装载不再被导入面炸掉。 */
+ * 同族修型：官方 gateway.x `invoke` 请求必携 Peer（assertPeerLive 读
+ * `peer.signal`——缺 peer 即 undefined 'signal'），owner Peer 经官方 dsh-client-connection
+ * 正门构造（principal kind = owner），探针结算即 dispose（零悬空 Peer）。
+ * 修型：Peer ctor 改运行期惰性动态加载（官方包源码核销——0.2.2-rc.2 导出
+ * `Peer`，0.2.0-rc.2 仅 `OperatorPeer`；宿主解析面版本不可静态假设），导出缺席 → 探针
+ * 如实降级抛错（fail-soft 归注册面），entry 装载不再被导入面炸掉。 */
 /** owner Peer 构造面（类型侧引入保形——principal kind = owner）。 */
 export type OwnerPeerCtor = new (
   owner: HostCtxFace,
@@ -266,7 +266,7 @@ interface TypertGatewayInvokeFace {
 }
 
 /** 官方 dsh-client-connection 导出面现查（每个消费点调用期求值——检测结果不缓存）。
- *  模块解析失败/无 Peer 导出 = undefined（降级语义由调用方承担）。 */
+ * 模块解析失败/无 Peer 导出 = undefined（降级语义由调用方承担）。 */
 export async function loadOwnerPeerCtor(): Promise<OwnerPeerCtor | undefined> {
   try {
     const mod = await import('@deepseek-ai/dsh-client-connection')
@@ -282,7 +282,7 @@ export function selfProbeOf(
   ctx: HostCtxFace,
   deps?: { readonly peerLoader?: () => Promise<OwnerPeerCtor | undefined> },
 ): ForgeTasksRemoteDeps['selfProbe'] {
-  // 根 ctx 取法走符号键 rootCtxOf（bug 2801eeeb 同族复发——ctx.root 属性访问触发
+  // 根 ctx 取法走符号键 rootCtxOf（同族复发——ctx.root 属性访问触发
   // cordis 1.1.0 inject 门控；非 ctx 形入参退自身）
   const root: HostCtxFace = rootCtxOf(ctx) ?? ctx
   const peerLoader = deps?.peerLoader ?? loadOwnerPeerCtor
@@ -319,7 +319,7 @@ export function selfProbeOf(
 
 /**
  * task-loop 目录键声明段诊断措辞（lib 单点帮助函数诊断缝——[task-loop] 前缀与文案归
- * 本插件，bug cbf848a4 收敛后逐条保留）。
+ * 本插件， 收敛后逐条保留）。
  */
 function taskLoopDirKeysDiag(
   line: DirKeysHandshakeDiagLine,
@@ -360,13 +360,13 @@ function taskLoopDirKeysDiag(
 }
 
 /**
- * dirKeys 双向握手接线（M2 dirKeys 握手事件——task-loop 既是声明方也是消费方）：
- * ① 消费侧——apply 同步段挂 declared/request/withdrawn 三监听维护声明表（任务 12 的
- *    createDirKeysTable：declared 同方覆盖落行、withdrawn 删行，表实例归插件闭包，
- *    fiber 卸载级联销毁）；启动时 emitForgeDirKeysRequest 广播请求，各声明方幂等补发。
+ * dirKeys 双向握手接线（dirKeys 握手事件——task-loop 既是声明方也是消费方）：
+ * ① 消费侧——apply 同步段挂 declared/request/withdrawn 三监听维护声明表（的
+ * createDirKeysTable：declared 同方覆盖落行、withdrawn 删行，表实例归插件闭包，
+ * fiber 卸载级联销毁）；启动时 emitForgeDirKeysRequest 广播请求，各声明方幂等补发。
  * ② 声明侧——本件声明落声明表自记一行后，经 lib 单点帮助函数 declareDirKeysHandshake
- *    组装声明段（启动广播 declared + 请求补发监听 + 卸载撤回收口——bug cbf848a4 收敛，
- *    取代 reflect.provide('dirKeys.task_loop')）。
+ * 组装声明段（启动广播 declared + 请求补发监听 + 卸载撤回收口——收敛，
+ * 取代 reflect.provide('dirKeys.task_loop')）。
  * 广播与监听同在守卫放行后的同步段（声明段不跨 await——两序收敛的机械保证）。
  * 全程 fail-soft：emit/on 面缺席或广播抛错 = warn 留痕零声明，不阻载本插件。
  * @returns 声明表（default-assembly declarationsOf 消费）与撤回发射器（并入插件
@@ -452,9 +452,9 @@ export function withUnknownKeyDrop(
   }
 }
 
-/** forgeTasks/forgeCheckpoints 服务键已删除（plugin-interaction-contract M2——在场
- *  判据改在场问询事件、forgeCheckpoints 全仓无生产消费方）；域服务本体保留
- *  （services.tasks / services.checkpoints）。 */
+/** forgeTasks/forgeCheckpoints 服务键已删除（plugin-interaction-contract——在场
+ * 判据改在场问询事件、forgeCheckpoints 全仓无生产消费方）；域服务本体保留
+ * （services.tasks / services.checkpoints）。 */
 
 function scheduleDiagEmitterOf(
   ctx: HostCtxFace,
@@ -462,7 +462,7 @@ function scheduleDiagEmitterOf(
   return diagEmitterOf(ctx)
 }
 
-/** 开链会话锚重捕获接线（bug 88e9b0d3——dispatch_task 编排门 + record_impl_checkpoint 会话触点共用） */
+/** 开链会话锚重捕获接线（dispatch_task 编排门 + record_impl_checkpoint 会话触点共用） */
 function anchorRecaptureOf(
   ctx: HostCtxFace,
 ): (session: ProjectionSession) => void {
@@ -506,7 +506,7 @@ function stopChainFaceOf(
 }
 
 /**
- * 单装工具族注册缝（bug a033636f——fix-8 修型）：官方 ctx.tools.register 正门逐枚注册
+ * 单装工具族注册缝（修型）：官方 ctx.tools.register 正门逐枚注册
  * 工具族 12 员（add_tasks + 6 任务动词 + review_task_ac 主会话复核 + impl_checkpoint 双员 + dispatch/stop；
  * 注册 disposer 全量回收（unmount 撤回）；单枚注册抛错不再静默截断（loud 缝——plugin-forge
  * registerToolLoud 先例，失败 error 留痕其余照常）。tools 为必要依赖硬声明（cordis inject
@@ -522,7 +522,7 @@ export function registerToolFamily(
     throw new Error('ctx.tools 缺席（inject 名单保证在场）——工具族零注册')
   }
   const register = tools.register.bind(tools)
-  // 开链会话锚重捕获接线（bug 88e9b0d3——两读缝共用：dispatch_task 编排门 + record_impl_checkpoint
+  // 开链会话锚重捕获接线（两读缝共用：dispatch_task 编排门 + record_impl_checkpoint
   // 会话触点；判据 = 该会话自己的投影显示有开链，单链单锚不覆盖）
   const onAnchorCandidate = anchorRecaptureOf(ctx)
   const chainGate = chainGateOf(ctx, onAnchorCandidate)
@@ -539,7 +539,7 @@ export function registerToolFamily(
   for (const definition of family.tools) {
     try {
       // 注册链包装顺序（spec §2.2）：宿主 → 未知键丢弃（withUnknownKeyDrop，最外层）→
-      // 会话身份注入（withSessionIdentity，bug e7e6a3bc——官方 ToolRunContext 只携
+      // 会话身份注入（withSessionIdentity，——官方 ToolRunContext 只携
       // agent.session.id，填 exec.sessionId 顶层子面）→ 事件准备（tool-family.ts 的
       // forgeEvents.prepare）→ 执行体；dispatch/stop 两环同缝覆盖
       disposers.push(
@@ -658,7 +658,7 @@ function registerStopDagTasksCommand(
 
 /**
  * /run-dag-tasks 指令注册（官方 ctx.commands.register 正门——registerStopDagTasksCommand
- * 同径逐字循；bug c743c906：plugin-forge 退役直迁时 handler 模块随迁而本注册面缺失——
+ * 同径逐字循；plugin-forge退役时 handler 模块而本注册面缺失——
  * 指令零注册 → 官方 commands.execute admission miss 静默 ok:true，命令面 200 成功而派发
  * 循环永不启动，零模型回放面（e2e dogfood-sc-m3-replay）下 claims 恒 0）。问询/激活/活根
  * 三缝调用期惰性现查不缓存（AGENTS 1.6——cordis 一切皆插件可中途装卸）：userQuestions
@@ -763,7 +763,7 @@ export function registerRunDagTasksCommand(
  * 同径逐字循）：inject commands 缝、注册 disposer 并入插件 disposer。 forge-schedule-command
  * 架构设计 §2——本指令 handler 不启动循环（建链主径：写 created 事件 + 回执 + agent.steer
  * 接力消息；stop 分支经投影读缝写 stopped 事件，不触达循环停止面）。问询接线
- * （forge-schedule-command/6）：specQuestions（spec 清单/锚点 serial 事件闭包 + 检查点域
+ * （forge-schedule-command）：specQuestions（spec 清单/锚点 serial 事件闭包 + 检查点域
  * 服务 + 任务域读面（实现中候选可续跑判定——缺席即不可用）+ projectKeyOfCwd）与 ask
  * （官方 userQuestions 提问通道现查——spec 插件 userQuestionsFaceOf
  * 同径，反射通道异常 = 缺席）随指令注入；两缝均调用期现查不缓存（AGENTS 1.6），缺席 =
@@ -779,7 +779,7 @@ function registerForgeScheduleCommand(
   let disposeCommand: (() => void) | undefined
   const inject = commandsInjectFaceOf(ctx)
   // forge/spec-list-query / forge/spec-anchor-query 发射闭包（plugin-interaction-contract
-  // M1——/forge-schedule 候选取数改 serial 事件，不再读 forgeSpecs 服务键）。ctx.serial
+  //——/forge-schedule 候选取数改 serial 事件，不再读 forgeSpecs 服务键）。ctx.serial
   // 最小能力面现查绑定（faces.serialEmitFaceOf 单源——方法绑定接收者，每次消费点调用期
   // 求值不缓存——AGENTS 1.6）；缝缺席/监听方抛错 = undefined，questions 消费侧按既有
   // unavailable 口径降级并留诊断。
@@ -830,18 +830,18 @@ function registerForgeScheduleCommand(
       createForgeScheduleDefinition({
         ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
         ...(onChainCreated !== undefined ? { onChainCreated } : {}),
-        // stop 分支读缝（forge-schedule-command/4——投影句柄 + owner 会话锚现查不缓存）
+        // stop 分支读缝（forge-schedule-command——投影句柄 + owner 会话锚现查不缓存）
         chainOf: () => forgeScheduleProjectionHandleOf(),
         sessionAnchorOf: () =>
           chainOwnerSessionOf() as HandoffSessionFace | undefined,
-        // 建链拒绝门活循环读缝（forge-schedule-command/7——byOwner 现查不缓存，
+        // 建链拒绝门活循环读缝（forge-schedule-command——byOwner 现查不缓存，
         // ownerSingleActiveRejection 同源读数；活循环含挂起中）
         activeLoopOf: (ownerSessionId: string) =>
           ownerActiveLoopOf(
             (id) => services.registry.byOwner(id),
             ownerSessionId,
           ),
-        // 问询接线（forge-schedule-command/6——多选建链问询；候选取数三缝 + 提问通道现查）
+        // 问询接线（forge-schedule-command——多选建链问询；候选取数三缝 + 提问通道现查）
         specQuestions: {
           querySpecList,
           querySpecAnchor,
@@ -887,7 +887,7 @@ function registerForgeScheduleCommand(
  * FORGE_TASK_LOOP_SECTION_ORDER；text 函数形态按装配上下文求值——按
  * context.agent.session.header.origin 二选一返回常量（判据沿用 forge:commander 段写法：
  * origin === 'subagent' → 子会话常量 LOOP_STATIC_SUBAGENT_MD）。主会话受会话级门控
- * （用户裁决 2026-12-08，反转 task-loop-status-off-system-prompt 1.3 的无条件常驻）：
+ * （用户裁决 2026-12-08，反转 task-loop-status-off-system-prompt 的无条件常驻）：
  * 该会话触达过循环（registry.isEngaged——发起即粘性，含重启重建与接管会话）才出主会话
  * 常量 LOOP_STATIC_MD，否则空串（官方对空串 section 整体过滤）。正文仍是逐字节恒定的
  * 常量，不读设置或编排链、不调用 renderInjection——门只在该会话首次发起循环时翻转一次。
@@ -960,7 +960,7 @@ function bundledExpertsRoot(
 }
 
 /**
- * 随包内置专家档案声明广播（M2 experts 事件化——声明方不再调用 experts.registerRoot）：
+ * 随包内置专家档案声明广播（experts 事件化——声明方不再调用 experts.registerRoot）：
  * 解析随包 experts/ 目录后经 forge/expert-root-declared 广播（pluginName = 本包包名，
  * faces.FORGE_PACKAGE_NAME 单源——专家实例 ID 前缀 `@dsh-forge/task-loop#键`），登记与
  * 去重归 expert-squad 侧（其 apply 同步段挂 expert-root-declared 监听——两序均收敛，
@@ -1066,8 +1066,8 @@ export function forgeScheduleProjectionHandleOf():
 }
 
 // ── 链 owner 会话锚（forge-schedule-command §5 读缝形态：stateOf 强制会话参数 → 建链时
-//    捕获会话引用——/forge-schedule handler 建链成功即捕获，retro-done 判定钩子径照此形态
-//    取会话锚）。单链单锚：新链覆盖旧锚（一会话一活跃编排）。
+// 捕获会话引用——/forge-schedule handler 建链成功即捕获，retro-done 判定钩子径照此形态
+// 取会话锚）。单链单锚：新链覆盖旧锚（一会话一活跃编排）。
 let chainOwnerSession: ProjectionSession | undefined
 
 /** 建链时捕获 owner 会话引用（handler 建链成功后调用——覆盖式单锚）。 */
@@ -1081,13 +1081,13 @@ export function chainOwnerSessionOf(): ProjectionSession | undefined {
 }
 
 /**
- * 链 owner 会话锚重捕获（bug 88e9b0d3——宿主重启后模块级锚回 undefined，retro-done
+ * 链 owner 会话锚重捕获（宿主重启后模块级锚回 undefined，retro-done
  * 判定钩子 / stopChain 两处读缝失效而链静默停止推进）。单链单锚语义不变：
- *   - 锚已在 = no-op（不覆盖既有锚）；
- *   - 投影句柄未就绪 / stateOf 抛错 = fail-soft no-op；
- *   - 判据 = 「该会话自己的投影显示有开链」（state.open ∧ chainId 非 null）——多会话
- *     各有各的投影状态时不串链（不按「任意会话」取锚）；
- *   - 命中 = captureChainOwnerSession + info 诊断留痕（恢复可见，不静默）。
+ * - 锚已在 = no-op（不覆盖既有锚）；
+ * - 投影句柄未就绪 / stateOf 抛错 = fail-soft no-op；
+ * - 判据 = 「该会话自己的投影显示有开链」（state.open ∧ chainId 非 null）——多会话
+ * 各有各的投影状态时不串链（不按「任意会话」取锚）；
+ * - 命中 = captureChainOwnerSession + info 诊断留痕（恢复可见，不静默）。
  * 消费点 = 手里有会话引用的读缝（dispatch_task 编排门、record_impl_checkpoint 会话触点）：
  * 重捕获先于下游读缝发生——retro-done 写点（node-done 事件 + 节点收口通知）在同一个
  * record_impl_checkpoint 调用里先经会话触点重捕获锚、再进判定钩子（装配级测试验证）。
@@ -1134,7 +1134,7 @@ function notifyServicesOf(
   // reason=restart-unresumable；检查点读面退出停链判定）；惰性建单例，投影句柄 + 链 owner
   // 会话锚每次现查不缓存
   let rebuildStopChain: ReturnType<typeof createStopChain> | undefined
-  // 节点收口通知发送器（bug 2b3a6009）：agents 注册表每次调用现查（tool-family 的
+  // 节点收口通知发送器：agents 注册表每次调用现查（tool-family 的
   // agentsRegistryOf 同形——官方 ctx.get 正门，缺席/劣形 = undefined 降级 warn）
   const chainNoticeSend = createChainNoticeSender({
     agentsOf: () => {
@@ -1147,11 +1147,11 @@ function notifyServicesOf(
   })
   return {
     ...config,
-    // bug 9b3c9a9b——resolveWsPath 生产真身接线（project 端口查询异步解析；显式 config
+    //——resolveWsPath 生产真身接线（project 端口查询异步解析；显式 config
     // 注入优先，缺省即接缝——生产不再恒空串，回收钩子/worker 锚点节恢复可解析）
     resolveWsPathAsync:
       config.resolveWsPathAsync ?? resolveWsPathAsyncOf(ctx, diagEmit),
-    // dirKeys 目录声明（M2 §5.3——声明表快照闭包为唯一源；显式 config 注入优先，
+    // dirKeys 目录声明（§5.3——声明表快照闭包为唯一源；显式 config 注入优先，
     // 缺省即接 wireDirKeysHandshake 维护的声明表，每次消费点现取快照）
     declarationsOf: config.declarationsOf ?? (() => dirKeys.table.snapshot()),
     // settings 读缝生产接线（飞轮阈值 flywheel.reviewWaveThreshold 现读——缝此前缺席
@@ -1267,7 +1267,7 @@ function remoteDepsOf(
   diagEmit: ForgeDiagEmitFace | undefined,
 ): ForgeTasksRemoteDeps {
   return {
-    // 同包自读直连（plugin-interaction-contract M1——lazyTasksFace 服务键自读退役）；
+    // 同包自读直连（plugin-interaction-contract——lazyTasksFace 服务键自读退役）；
     // services 缺席（装配降级）= namespace 诚实降级（undefined）
     tasks: services !== undefined ? () => services.tasks : () => undefined,
     projects: lazyProjectsFace(ctx, diagEmit),
@@ -1291,8 +1291,8 @@ const taskLoopPlugin: TaskLoopPlugin = (
   ctx: HostCtxFace,
   config: TaskLoopHostConfig = {},
 ): (() => void) => {
-  // INV-3 安装互斥 loud-fail 守卫（bug ef3e92ea）——任何装配副作用之前首查。
-  // 守卫段同步完成（M2 在场问询双向）：先挂本件应答监听（按被问名字自证在场），
+  // INV-3 安装互斥 loud-fail 守卫——任何装配副作用之前首查。
+  // 守卫段同步完成（在场问询双向）：先挂本件应答监听（按被问名字自证在场），
   // 再经 bail 问询 forge 裁决——全程不跨 await。
   const presenceOn = ctx.on
   if (typeof presenceOn === 'function') {
@@ -1305,9 +1305,9 @@ const taskLoopPlugin: TaskLoopPlugin = (
     forgePresenceProbeOf(ctx),
   )
   const diag = config.diag ?? consoleDiagFallback
-  // forge/progress 读侧词汇注册（#35 / bug 6772ae40）：必须先于任何会话观测——循环进度经
+  // forge/progress 读侧词汇注册（#35）：必须先于任何会话观测——循环进度经
   // session.append 落盘且无 ignorable 标记，宿主词汇表不认识该类型即拒读整本 owner 会话日志。
-  // Root cause: 直迁（76224990）只带了定义与单测，apply 期调用点未随迁；注册落点还须是
+  // Root cause：定义与单测在场而 apply 期调用点缺席即整链失效；注册落点还须是
   // 宿主那份 dsh-session（bundle 对 dsh-session 内联豁免，见 scripts/bundle.config.mjs）。
   registerProgressEventVocabulary()
   // forgeSchedule 投影注册（官方 sessionProjections 缝——必要依赖硬声明直取）
@@ -1315,11 +1315,11 @@ const taskLoopPlugin: TaskLoopPlugin = (
   // forge 诊断发射面（payload 面——createExpertProfileResolver / typert 桥接共用；ctx.emit
   // 在场即 typed emit，缺席 console 兜底）。纯构造无副作用，前移到装配之前供 persona 接线消费。
   const diagEmit = diagEmitterOf(ctx)
-  // 随包内置专家档案声明广播（M2 experts 事件化——fail-soft 不阻载）
+  // 随包内置专家档案声明广播（experts 事件化——fail-soft 不阻载）
   declareBuiltinExpertsRoot(ctx, diag)
-  // worker persona 专家人格段取用面（bug 044a310c 判例——同一 resolver 两链消费）：
+  // worker persona 专家人格段取用面（判例——同一 resolver 两链消费）：
   // tool-family.ts 的 resolveWorkerProfile（工具白名单链）与 claim 链的 resolveExpertProfile
-  // （persona 人格段）同源 createExpertProfileResolver。M2 experts 事件化：档案经
+  // （persona 人格段）同源 createExpertProfileResolver。 experts 事件化：档案经
   // forge/expert-profile-query 查询事件现取（experts 服务键零读取）——ctx.serial 发射缝
   // 现查绑定（每次消费点经 emit 现发查询，不缓存——AGENTS 1.6）；发射缝缺席（单装无
   // expert-squad 等非 cordis serial 环境）= 不注入，claim 侧「仅程序段」形态兼容不变。
@@ -1386,7 +1386,7 @@ const taskLoopPlugin: TaskLoopPlugin = (
 }
 
 // ── 类型出口（host 类型锚单源——宿主桥白名单/通道族/remote 只读切片 satisfies 锚定本面，
-//    1.14 host 改指批：宿主禁再引 contracts 旧 ForgeTasksService face）──
+// host 改指批：宿主禁再引 contracts 旧 ForgeTasksService face）──
 export type { TasksService } from './domain/tasks/service.js'
 export type { TaskCard, TaskSnapshot } from './domain/tasks/types.js'
 export type {
@@ -1408,16 +1408,16 @@ export type {
 } from './domain/tasks/validate.js'
 export type { QueryTaskResult } from './domain/tasks/query.js'
 
-// inject 名单只含官方服务（plugin-interaction-contract M2）：宿主背板服务键零消费点，
-// 退出名单（名单缺席 = ctx 属性访问被 cordis inject 门拒恒 undefined，fix-8 判例）。
-// M2 起 inject 名单只含官方服务（plugin-interaction-contract）：forge.projects 与 experts
+// inject 名单只含官方服务（plugin-interaction-contract）：宿主背板服务键零消费点，
+// 退出名单（名单缺席 = ctx 属性访问被 cordis inject 门拒恒 undefined， 判例）。
+// 起 inject 名单只含官方服务（plugin-interaction-contract）：forge.projects 与 experts
 // 均为跨插件服务键，退出名单——forge.projects 经 forge/project-ports-query 查询事件现取
 // （lazyProjectsFace 合法径，serial 异步——缺席 fail-soft 降级「无任务数据」+ 诊断留痕）、
 // experts 档案经 forge/expert-profile-query 与 forge/expert-list-query 两个查询事件现取
-// （M2 任务 10——experts 服务键零读取；池未装载 = 未指定键走通用档 / 指定了键三态明确报错）。
-// tools = 单装工具族注册缝显式入名单（bug a033636f 修型——官方
+// （experts 服务键零读取；池未装载 = 未指定键走通用档 指定了键三态明确报错）。
+// tools = 单装工具族注册缝显式入名单（修型——官方
 // ctx.tools.register 正门；必要依赖硬声明，直取成员无缺席径）。systemPrompt = 提示段注册缝
-// 显式入名单（prompt-cache-stability——forge:task-loop 段装配期注册正门，bug b41a866d
+// 显式入名单（prompt-cache-stability——forge:task-loop 段装配期注册正门，
 // 装配缺口补回；必要依赖硬声明直取）。sessionProjections = forgeSchedule 编排
 // 投影注册缝显式入名单（forge-schedule-command——必要依赖硬声明直取）。
 

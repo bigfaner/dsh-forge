@@ -1,6 +1,6 @@
-// T3 同缝拦截守卫单测（loop-recurrence-hardening + recurrence-signal-tiering 1.3）：
+// 同缝拦截守卫单测（loop-recurrence-hardening + recurrence-signal-tiering）：
 // 触发公式（全边 ≥2 ∧ hasOpen ∧ 报告不在场）+ 拒绝载荷列表式（八字段/条 + top-5 限幅 +
-// escalate 链串摘要豁免）+ activeCount 退役随动（sameSeamCountOf 链长回退分支已删除）。
+// escalate 链串摘要豁免）+ activeCount退役随动（sameSeamCountOf 链长回退分支已删除）。
 // face 缺席/异常 = fail-soft 放行（先例 stampEvidenceValidity）。
 // slug 化锚：TaskSnapshot 用本插件域层（fixOfTaskId = fix 链前驱 uuid——盲试 fix 判别第二条件）。
 import { describe, expect, it } from 'vitest'
@@ -92,7 +92,7 @@ describe('盲试 fix 派发判别 + 「待建模」派生态现算', () => {
     expect(isModelingPending(2, true, false)).toBe(true)
     expect(isModelingPending(3, true, true)).toBe(false) // 报告落卷 → 放行
     expect(isModelingPending(1, true, false)).toBe(false)
-    expect(isModelingPending(3, false, false)).toBe(false) // 全 fixed 链 → T3 不拦（无 open 分量）
+    expect(isModelingPending(3, false, false)).toBe(false) // 全 fixed 链 → 不拦（无 open 分量）
   })
 })
 
@@ -327,7 +327,7 @@ describe('拒绝载荷形态（rejectionFailureOf——列表式 + top-5 限幅 
     expect(line).toContain('suspected=src/file1.ts:1')
     expect(line).toContain('lastSeen=2026-11-')
     expect(line).toContain('recurrenceOf=b-root')
-    // 字段缺席回退占位（unknown / 未归类 / — / 链根）
+    // 字段缺席回退占位（unknown 未归类 / — 链根）
     const bare = rejectionFailureOf(
       'k',
       [{ bugId: 'b', summary: 's', chain: ['b'] }],
@@ -374,7 +374,7 @@ describe('拒绝载荷形态（rejectionFailureOf——列表式 + top-5 限幅 
     expect(release!).not.toContain('proposals/')
     expect(release!).toContain('.md')
     expect(release!).toContain('重新 claim')
-    // 事故判例 4545fde4：与解除形态无关的 related 条不进指引文案
+    // 事故判例 ：与解除形态无关的 related 条不进指引文案
     expect(
       dto.violations.some((v) => v.includes('ERR_BLOCK_SOURCE_REQUIRED')),
     ).toBe(false)

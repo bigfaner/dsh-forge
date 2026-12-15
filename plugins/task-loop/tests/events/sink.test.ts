@@ -1,5 +1,5 @@
-// 3.4 单测 —— 事件发射面 sink：emit 直通总线 + 会话目录记忆（prepare 幂等/失败降级）
-// + 监听器集成（事件 → 记忆目录 logs/{slug}.jsonl 落盘——3.3 唯一写者经 dirOf 消费）
+// 单测——事件发射面 sink：emit 直通总线 + 会话目录记忆（prepare 幂等/失败降级）
+// + 监听器集成（事件 → 记忆目录 logs/{slug}.jsonl 落盘——唯一写者经 dirOf 消费）
 // + emitToolError 守卫（sink 缺席/空 sessionId/空 slug = 零发射）+ slugOfToolArgs 提取。
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'

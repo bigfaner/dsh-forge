@@ -1,11 +1,11 @@
 // notify · 场景模板（S4 纯模块——end-of-loop-instruction 骨架重写后规格）。
 // 七场景两族骨架：
 // · 挂起族（⑩ S2 / ⑩b S2b / ⑭ S3）：类型行、任务行、「指引见本消息下方」、下一步动作
-//   「按本消息下方的状态指引处理」——指引全文随消息尾部的状态指引块送达；徽标「已阻塞」「挂起」。
+// 「按本消息下方的状态指引处理」——指引全文随消息尾部的状态指引块送达；徽标「已阻塞」「挂起」。
 // · 结算族（⑮ S5 / ⑯ S4 / ⑬ S6）：类型行、状态行、每任务一行概要、复盘材料清单、
-//   下一步动作「按本消息下方的状态指引处理」；徽标「循环结束」。
+// 下一步动作「按本消息下方的状态指引处理」；徽标「循环结束」。
 // · ⑰ S7 用户停止：状态行「已完成 N · 进行中任务 X 已转为已中断」，下一步动作 = 禁止任何行动。
-// 指引块占位（task-loop-status-off-system-prompt 2.5）：挂起族与结算族六个模板末尾追加
+// 指引块占位（task-loop-status-off-system-prompt）：挂起族与结算族六个模板末尾追加
 // 指引块标题行占位（GUIDANCE_BLOCK_HEADER）——指引全文由 narrator 发送前经 guidanceOf
 // 读缝取共用渲染入口产物填充（标题行 + 空行 + 全文，位于时间行之后）；用户停止模板不变。
 // 时间行由 narrator 发射面统一追加（localDateTimeLine——模板不含）。
@@ -21,13 +21,13 @@ import {
   GUIDANCE_BLOCK_HEADER,
 } from './skeleton.js'
 
-// 指引块起始标记行正本在 skeleton（纯文本面，2.6 骨架校验整块豁免的起始标记）——转出复用既有导出面
+// 指引块起始标记行正本在 skeleton（纯文本面， 骨架校验整块豁免的起始标记）——转出复用既有导出面
 export { GUIDANCE_BLOCK_HEADER }
 
 // ─────────────────────────── 场景载荷 ───────────────────────────
 
 /** ⑩ 阻塞（S2——挂起族骨架：类型行/任务行/指引行/下一步动作）（followup·异常径）
- *  （incidentPath 为叙述面机械填充键——骨架重写后消息不再渲染详情行，保留键位兼容面） */
+ * （incidentPath 为叙述面机械填充键——骨架重写后消息不再渲染详情行，保留键位兼容面） */
 export interface BlockedAskUserPayload {
   readonly sourceSlug: string
   readonly taskLabel: string
@@ -37,7 +37,7 @@ export interface BlockedAskUserPayload {
 }
 
 /** ⑬ 连续失败（S6——结算族骨架）（followup·异常径）
- *  （instruction/errorText 为驱动侧既有传参键——骨架重写后消息不再渲染，保留键位兼容面） */
+ * （instruction/errorText 为驱动侧既有传参键——骨架重写后消息不再渲染，保留键位兼容面） */
 export interface SpawnFailedHaltedPayload {
   readonly sourceSlug: string
   readonly attempts: number
@@ -65,7 +65,7 @@ export interface BlockedPoolItem {
 }
 
 /** ⑮ 结束（等待超时）（S5——结算族骨架）（followup·结算径）
- *  （instruction 为驱动侧既有传参键——骨架重写后消息不再渲染，保留键位兼容面） */
+ * （instruction 为驱动侧既有传参键——骨架重写后消息不再渲染，保留键位兼容面） */
 export interface FinishedTimeoutPayload {
   readonly sourceSlug: string
   readonly reason: string
@@ -81,12 +81,12 @@ export interface FinishedTimeoutPayload {
 }
 
 /** ⑯ 结束（全部完成）（S4——结算族骨架）（followup·结算径）
- *  （instruction 为驱动侧既有传参键——骨架重写后消息不再渲染，保留键位兼容面） */
+ * （instruction 为驱动侧既有传参键——骨架重写后消息不再渲染，保留键位兼容面） */
 export interface FinishedAllPayload {
   readonly sourceSlug: string
   readonly completed: number
   readonly blocked: number
-  /** 异常任务数（有事故文件夹 / resume.md / 被处置或末次结果非 success 的任务数；驱动侧装配） */
+  /** 异常任务数（有事故文件夹 / resume.md 被处置或末次结果非 success 的任务数；驱动侧装配） */
   readonly abnormalTasks?: number
   /** legacy——骨架重写后消息不再渲染 */
   readonly instruction?: string
@@ -185,10 +185,10 @@ function retroMaterialSection(
 const GUIDE_LINE = '系统: 循环挂起，指引见本消息下方'
 
 /**
- * 指引块标题行占位（task-loop-status-off-system-prompt 2.5——挂起族与结算族六模板末尾
- * 追加；逐字节固定，skeleton 校验以该行为整块豁免的起始标记（2.6）。指引全文由 narrator
+ * 指引块标题行占位（task-loop-status-off-system-prompt——挂起族与结算族六模板末尾
+ * 追加；逐字节固定，skeleton 校验以该行为整块豁免的起始标记。指引全文由 narrator
  * 发送前经 guidanceOf 读缝取共用渲染入口产物填充在时间行之后：标题行 + 空行 + 全文。
- * （2.6 起正本定义迁至 skeleton，此处转出复用既有导出面。）
+ * （起正本定义迁至 skeleton，此处转出复用既有导出面。）
  */
 
 /** ⑩ 阻塞（S2——挂起族：徽标「已阻塞」）（followup·异常径） */
@@ -198,7 +198,7 @@ export function blockedAskUser(p: BlockedAskUserPayload): string {
     line('任务', `${p.taskLabel} — 已阻塞 — ${p.reasonSummary}`),
     GUIDE_LINE,
     nextActionLine(NEXT_ACTION_BY_INJECTION),
-    // 指引块占位（2.5）——标题行收尾，全文由 narrator 填充在时间行之后
+    // 指引块占位——标题行收尾，全文由 narrator 填充在时间行之后
     GUIDANCE_BLOCK_HEADER,
   ].join('\n')
 }
@@ -230,7 +230,7 @@ export function spawnFailedHalted(p: SpawnFailedHaltedPayload): string {
 export function blockedPool(p: BlockedPoolPayload): string {
   return [
     typeLine('挂起', '任务源', p.sourceSlug),
-    // 任务行清单接缝 = 「· 」——项恒以全角括注收尾（）· 项间无前置空格
+    // 任务行清单接缝 = 「· 」——项恒以全角括注收尾· 项间无前置空格
     line(
       '任务',
       p.blockedItems

@@ -1,9 +1,9 @@
 // transition_task tool（task-tools-transition）。定位 = 域动词薄封装：
 // transitionTask（transition.ts，face='tool' 边矩阵先验 + reason 必带 + 审计落时间线），
 // taskId 经 queryTask 按 slug + local_id 两显式参解析（query-task 读单源查捞同径）。
-// in_progress 任务（Goal #2）：合法目标仅 suspended/interrupted，经循环面执行——按容器 slug
+// in_progress 任务：合法目标仅 suspended/interrupted，经循环面执行——按容器 slug
 // 定位活动循环（registry.bySlug），核对 record.inFlight 身份后接 driver.pause（typed 拒绝
-// 映射：无活动循环 / 非在飞位 / 目标不符 / 归属越权）；禁止绕过循环直写状态。
+// 映射：无活动循环 非在飞位 目标不符 归属越权）；禁止绕过循环直写状态。
 // 定义机械（AGENTS §1.10）：经官方 @deepseek-ai/dsh-tools 的 defineTool 定义——入参由
 // parameters 作者方言推导（to_status 词表 = 作者方言 enum），返回值由 output.schema 推导；
 // 成功支顶层 additionalProperties:false（快照全键显式声明），失败支经 lib-api
@@ -33,7 +33,7 @@ import {
 const TOOL = 'transition_task'
 
 /** TaskSnapshot → 作者方言对象节点（openness 显式；可选键不带 required——快照可选字段照实）。
- *  requeue_task 输出面共用（快照 schema 单源，禁复制第二实现） */
+ * requeue_task 输出面共用（快照 schema 单源，禁复制第二实现） */
 export function snapshotProperties() {
   return {
     taskId: { type: 'string', required: true },
@@ -117,7 +117,7 @@ function renderTransitionResult(
       text: [
         `✓ task ${where}transitioned (${v.slug}) — now [${v.taskStatus}]`,
         ...(args.reason !== undefined ? [`- reason: ${args.reason}`] : []),
-        // 续跑预期如实呈报（task-tools-transition Goal #2——不做自动恢复）：interrupted 卡
+        // 续跑预期如实呈报（task-tools-transition——不做自动恢复）：interrupted 卡
         // 不随循环 resume 批量恢复（走既有 adopt 径）；suspended 卡由 resume 序批量恢复 pending。
         ...(v.taskStatus === 'interrupted'
           ? [
@@ -193,7 +193,7 @@ export function createTransitionTaskTool(deps: {
           projectKey,
           taskRef: { slug, localId },
         })
-        // 在飞径（task-tools-transition Goal #2）：in_progress 仅 suspended/interrupted 两个目标，
+        // 在飞径（task-tools-transition）：in_progress 仅 suspended/interrupted 两个目标，
         // 经循环面执行——driver.pause 先发中断信号再真化状态；其余目标在此拒绝并指路。
         if (found.task.taskStatus === 'in_progress') {
           if (toStatus !== 'suspended' && toStatus !== 'interrupted') {

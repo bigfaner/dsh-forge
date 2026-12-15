@@ -1,13 +1,13 @@
-// checkpoints 钩子编排判定测试（forge-schedule-command 架构设计 §5 / 测试策略第 5 类）：
+// checkpoints 钩子编排判定测试（forge-schedule-command 架构设计 §5 测试策略第 5 类）：
 // - service 通报一行：retro-done 落行后 onCheckpointAppended 携行通报（其它标记零通报；
-//   ensureCheckpoint 新落行通报、幂等 no-op 零通报；钩子抛错不外溢——检查点写入语义不变）。
+// ensureCheckpoint 新落行通报、幂等 no-op 零通报；钩子抛错不外溢——检查点写入语义不变）。
 // - 判定本体（createRetroDoneJudge）矩阵：判据「本容器在链内且不在 done 里」即写
-//   node-done 事件（不看是否链头——节点先于链头收口合法）；done∪本行覆盖 slugs 时
-//   补写 stopped（reason=chain-completed）；链 open 为假 / 链外容器零动作；写失败后续
-//   照写；读缝缺席 warn 一次后静默。
+// node-done 事件（不看是否链头——节点先于链头收口合法）；done∪本行覆盖 slugs 时
+// 补写 stopped（reason=chain-completed）；链 open 为假 链外容器零动作；写失败后续
+// 照写；读缝缺席 warn 一次后静默。
 // - 同步性：落库返回后不排微任务即断言写事件已发生（行为判据）+ 源码结构 pin
-//   （钩子函数体无 await / async / .then，测试策略 §3a）。
-// 替身只落测试目录：投影句柄/会话锚/诊断面为桩，检查点一律真实 :memory: 域库。
+// （钩子函数体无 await / async / .then，测试策略 §3a）。
+// 替身只落测试目录：投影句柄/会话锚/诊断面为桩，检查点一律真实 :memory：域库。
 import { beforeEach, describe, expect, it } from 'vitest'
 import { mkdtempSync } from 'node:fs'
 import { readFileSync } from 'node:fs'
@@ -538,7 +538,7 @@ describe('createRetroDoneJudge · 同步性', () => {
   })
 })
 
-// ─────────────────────────── 节点收口通知（bug 2b3a6009——接力指令改在可执行时点送达） ───────────────────────────
+// ─────────────────────────── 节点收口通知（接力指令改在可执行时点送达） ───────────────────────────
 
 describe('createRetroDoneJudge · 节点收口通知（写事件的同一写点发消息）', () => {
   it('链头收口且链未结束：通知恰一条，指名下一节点与派发口径；事件照写', async () => {

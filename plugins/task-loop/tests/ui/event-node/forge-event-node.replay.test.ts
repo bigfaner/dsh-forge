@@ -1,9 +1,9 @@
-// forge-progress-card-invariant-hardening 1.5 · 真实日志回放 + 形态矩阵回归（提案配套纪律 4）：
-//   - 真实日志回放：案发样本 session-637fab65 事件序列（fixture 灌入 fold 纯函数）逐 seq
-//     断言组模型与 anchorSeq——bug fafc1fb7 回归面（同序列重放任意次组模型恒等）。
-//   - 形态矩阵：官方 turn 形态（有/无 answer、工具收尾、插话打断）× 窗口裁剪 × replay
-//     时序组合——断言锚定行为（组模型成员集、anchorSeq、可见性），不锚实现路径。
-// 窗口裁剪 = start 时点 state 被官方置 void / previousStateOf 交棒路径（1.3/1.4 后形态）。
+// forge-progress-card-invariant-hardening · 真实日志回放 + 形态矩阵回归（提案配套纪律 4）：
+// - 真实日志回放：案发样本 session-637fab65 事件序列（fixture 灌入 fold 纯函数）逐 seq
+// 断言组模型与 anchorSeq——回归面（同序列重放任意次组模型恒等）。
+// - 形态矩阵：官方 turn 形态（有/无 answer、工具收尾、插话打断）× 窗口裁剪 × replay
+// 时序组合——断言锚定行为（组模型成员集、anchorSeq、可见性），不锚实现路径。
+// 窗口裁剪 = start 时点 state 被官方置 void / previousStateOf 交棒路径（/ 后形态）。
 import { describe, expect, it } from 'vitest'
 import { INCIDENT_SESSION_637FAB65 } from '../../../ui/event-node/forge-event-node.fixture.js'
 import {

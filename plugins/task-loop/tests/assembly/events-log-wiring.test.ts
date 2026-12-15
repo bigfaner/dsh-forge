@@ -1,4 +1,4 @@
-// 事件日志链装配（bug a93c1277——派发运营日志零落盘收口）：tasksHome 注入（组合器
+// 事件日志链装配（派发运营日志零落盘收口）：tasksHome 注入（组合器
 // patch config 下发 {DSH_HOME}/forge/projects）→ bus→sink→监听器三件装配 +
 // logs/{slug}.jsonl 落盘；tasksHome 缺席（单装缺省形态）= 整链零装配零行为变化。
 // 工具族 execute prepare 缝同批锁定：exec 会话 cwd → 容器目录记忆（worker 会话事件

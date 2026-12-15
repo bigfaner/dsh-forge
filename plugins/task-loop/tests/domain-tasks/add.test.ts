@@ -1,4 +1,4 @@
-// addTask 域写动词随迁测试（plugin-task-loop 1.7——v1 schema + slug 容器化改造面）。
+// addTask 域写动词测试（plugin-task-loop——v1 schema + slug 容器化改造面）。
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
   addTask,

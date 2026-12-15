@@ -1,4 +1,4 @@
-// taskLoopClient 装载契约门测（fix-5——bug d731b785：apply 期越缝直取 ctx.locale
+// taskLoopClient 装载契约门测（apply 期越缝直取 ctx.locale
 // 无官方 inject 缝 → cannot get property "locale" without inject → dock tab 注册链
 // 中断 → 概览 tab 零挂载）。
 // 缝选型 = 官方同型先例 knowledge/ui/faces-gate.test.ts:134：locale 走 inject 名单

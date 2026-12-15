@@ -1,4 +1,4 @@
-// 工具面（tool face）边矩阵用例（task-tools-transition Goal #1）——spec 状态机图 pin +
+// 工具面（tool face）边矩阵用例（task-tools-transition）——spec 状态机图 pin +
 // 既有 human/agent 面边集零漂移 pin + in_progress 错误信息注记。
 import { describe, expect, it } from 'vitest'
 import {

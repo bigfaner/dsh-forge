@@ -1,7 +1,7 @@
-// spawn 替换缝 + 回放计划驱动器 pin（worker-exec-evidence-replay fix-1——AC1 注入面）。
+// spawn 替换缝 + 回放计划驱动器 pin（worker-exec-evidence-replay——AC1 注入面）。
 // 覆盖：一次性替换缝取摘语义；计划驱动器（taskKey, occurrence）匹配 / abort 无结算死亡 /
 // script 动作序（tool→runTool 会话身份、fs-write 工作区围栏、git-commit 哈希代位 '$commit'
-// 哨兵）/ 键漂移 spawn 拒绝 / 计划载入形状门。
+// 哨兵）/ 键漂移 spawn 拒绝 计划载入形状门。
 import { execFileSync } from 'node:child_process'
 import {
   chmodSync,
@@ -119,7 +119,7 @@ describe('spawn 一次性替换缝', () => {
     const dispose = setForgeSpawnOverride(stub)
     expect(takeForgeSpawnOverride()).toBe(stub)
     expect(takeForgeSpawnOverride()).toBeUndefined()
-    dispose() // 摘除器幂等不误伤
+    dispose() //摘除器幂等不误伤
   })
 
   it('摘除器：未取走径直接摘除（装配结束清理）', async () => {
@@ -390,7 +390,7 @@ describe('回放计划 · triage 处置代理 spawn（expert-squad-forge-2/fix-1
       stopReason: 'completed',
       output: '分析略。\n{"action":"escalate"}',
     })
-    // worker 二轮不受 triage 键污染——occurrence 2 仍按 worker 序命中
+    // worker 二轮不受 triage 键污染——occurrence 仍按 worker 序命中
     const h2 = await spawn(requestOf('f/1.3 · 二轮'))
     await expect(h2.result).resolves.toMatchObject({ stopReason: 'completed' })
     await expect(spawn(requestOf('f/1.3 · x'))).rejects.toThrow('回放键漂移')

@@ -1,7 +1,7 @@
-// S1b · 宿主派发循环驱动器单测（run-tasks-host-command/1.4 验收面）：
+// · 宿主派发循环驱动器单测（run-tasks-host-command 验收面）：
 // runRound 状态机全链（领取→领取通知→spawn→结算→结果通知→判定→续派）宿主代码驱动、
 // 任意时刻 in-flight ≤1（串行跟踪）、no-task 三态判词（settled 收口/等待 patience/halted）、
-// adopt 逐个恢复重入、blocked 有 fix 机械续领 / 无 fix 处置钩子桩（三动作）、spawn 失败
+// adopt 逐个恢复重入、blocked 有 fix 机械续领 无 fix 处置钩子桩（三动作）、spawn 失败
 // 退避 ×3 halted 粘性、worker 异常终止 bounded 重入超限升级、停止（in-flight 真化
 // interrupted + ⑰ 收口）、v1 单活守卫。spawn/tasks/narrator 通道全桩（真 narrator 渲染 +
 // 录制通道；incident 仓缺目录 = 零 I/O）。
@@ -136,7 +136,7 @@ function recordedIncidentOf<P>(input: IncidentInput<P>): RecordedIncident {
 }
 
 /**
- * narrator 指引读缝替身（task-loop-status-off-system-prompt 2.5——与生产 tool-family 装配
+ * narrator 指引读缝替身（task-loop-status-off-system-prompt——与生产 tool-family 装配
  * 同形：绑共用渲染入口 renderLoopGuidance，发送时点按登记与相位现查，不按登记册反查）。
  */
 function testGuidanceOf(
@@ -147,7 +147,7 @@ function testGuidanceOf(
 }
 
 afterEach(() => {
-  resetExclusiveLoopSources() // S1c 独占登记表 = 模块级状态——跨用例复位
+  resetExclusiveLoopSources() // 独占登记表 = 模块级状态——跨用例复位
 })
 
 function snapshot(over: Partial<TaskSnapshot> = {}): TaskSnapshot {
@@ -403,9 +403,9 @@ function tasksHarness(options?: { addTaskFailures?: number }) {
         }
         return lists.created
       },
-      // 链清单读面桩（bug a587123e 收口后 driver 消费 core readUnsettledChain 动词）：
+      // 链清单读面桩（收口后 driver 消费 core readUnsettledChain 动词）：
       // created 桶同判据投影（fix-/disc- 排除 + 非终态——类型维度随阶段门退役，
-      // task-loop-expert-carried-tasks Goal #3）——T5 夹具语义镜像
+      // task-loop-expert-carried-tasks）——夹具语义镜像
       readUnsettledChain: async () => ({
         unsettled: lists.created
           .filter(
@@ -429,7 +429,7 @@ function tasksHarness(options?: { addTaskFailures?: number }) {
           seenQueries.set(q.task.taskId, q)
         return q
       },
-      // 1.16 批量结算读面桩（wave 快照数据源——completed created 桶投影，commit/债计数零值）
+      // 批量结算读面桩（wave 快照数据源——completed created 桶投影，commit/债计数零值）
       taskSettlements: async () =>
         lists.created
           .filter((c) => c.taskStatus === 'completed')
@@ -474,7 +474,7 @@ function tasksHarness(options?: { addTaskFailures?: number }) {
         throw new Error('loop must never submit (workers settle themselves)')
       },
       reconcileInterrupted: async (input: ReconcileInterruptedInput) => {
-        // bug 6d98a275 启动对账记录（原桩抛错——「只归装配」假设已被 scoped 径推翻）
+        // 启动对账记录（原桩抛错——「只归装配」假设已被 scoped 径推翻）
         reconcileInputs.push(input)
         return shift(reconcileQueue)
       },
@@ -554,9 +554,9 @@ type NarrationCall = {
 }
 
 /** NarrationChannel send 桩（loop-event-delivery 接口收窄——form/wakeup 原样直录，
- *  method = 兼容换算：settle 形态 → settle / wakeup=true → followup / 其余 → notice。
- *  sendProbe = 发送时点探针（唤醒时注入必须在场——登记读数在消息发出的那一拍采样）；
- *  failWhen = 注入发送失败（fail-soft 叙述通道吞错——登记不变断言用） */
+ * method = 兼容换算：settle 形态 → settle / wakeup=true → followup 其余 → notice。
+ * sendProbe = 发送时点探针（唤醒时注入必须在场——登记读数在消息发出的那一拍采样）；
+ * failWhen = 注入发送失败（fail-soft 叙述通道吞错——登记不变断言用） */
 function sendRecordingChannel(
   calls: NarrationCall[],
   onSend?: (sessionId: string, text: string) => void,
@@ -593,12 +593,12 @@ interface Built {
   driver: LoopDriver
   calls: NarrationCall[]
   events: ForgePluginEvent[]
-  /** 事件日志容器目录直记录制（bug a93c1277——start 即 remember(owner, containerDir)） */
+  /** 事件日志容器目录直记录制（start 即 remember(owner, containerDir)） */
   remembers: string[]
   h: ReturnType<typeof tasksHarness>
   spawn: ReturnType<typeof trackedSpawn>
   escalations: LoopEscalation[]
-  /** 1.17 进度事件录制面（'forge/progress' append 形状观察） */
+  /** 进度事件录制面（'forge/progress' append 形状观察） */
   progressCalls: ForgeProgressEventData[]
   /** 机械③ checkpoints 域 ensure 调用录制（mark/baseCommitHash/snapshots/appended 形状断言） */
   cpEnsures: Array<{
@@ -630,7 +630,7 @@ function build(
     triage?: (
       input: LoopTriageInput,
     ) => Promise<LoopTriageDecision | LoopTriageDecisionResult>
-    /** 真钩子注册径（1.11 装配接线收口——SC4 端到端）：工厂收到 tasks 桩，装配期建钩子 */
+    /** 真钩子注册径（装配接线收口——SC4 端到端）：工厂收到 tasks 桩，装配期建钩子 */
     triageHook?: (h: ReturnType<typeof tasksHarness>) => LoopTriageHook
     /** 事件仓桩（blocked 族落盘委派观察——projectId 解析缝载体断言） */
     incidents?: IncidentStore
@@ -647,14 +647,14 @@ function build(
     e2eBaseline?: {
       runSuite: () => Promise<string>
       readHead?: (worktree: string) => Promise<string | undefined>
-      /** bug 006d8bfe 后续：持久化缓存路径缝（{slug, worktree} → 缓存文件；缺席 = 无持久化）——
-       *  形状随 LoopDriverDeps.e2eBaseline.cacheFile（e0c4b6e7 输入形，镜像同步） */
+      /** 后续：持久化缓存路径缝（{slug, worktree} → 缓存文件；缺席 = 无持久化）——
+       * 形状随 LoopDriverDeps.e2eBaseline.cacheFile（输入形，镜像同步） */
       cacheFile?: (input: {
         readonly slug: string
         readonly worktree?: string
       }) => string | undefined
     }
-    /** 1.18 落点核验器注入（错分支提交场景——settleWorkerRun commitLanding 缝） */
+    /** 落点核验器注入（错分支提交场景——settleWorkerRun commitLanding 缝） */
     commitLanding?: CommitLandingVerifier
     /** 机械③ checkpoints 域桩（初始行集——ensure 追加进行集模拟域侧幂等；createdAt 供已用修复轮次时间下界判读） */
     checkpointRows?: Array<{
@@ -665,7 +665,7 @@ function build(
       evidenceDebtsTotal: number
       createdAt?: string
     }>
-    /** 1.5 飞轮登记写回：settings 桩（flywheel 节——越阈判定阈值 / 轮次上限取值源） */
+    /** 飞轮登记写回：settings 桩（flywheel 节——越阈判定阈值 轮次上限取值源） */
     settings?: {
       flywheel?: { reviewWaveThreshold?: number; reviewAutoFixRounds?: number }
     }
@@ -687,7 +687,7 @@ function build(
       readonly event: string
       readonly message: string
     }) => void
-    /** T3 同缝拦截（loop-recurrence-hardening）：台账 recurrence 候选 face 桩 */
+    /** 同缝拦截（loop-recurrence-hardening）：台账 recurrence 候选 face 桩 */
     findRecurrenceCandidates?: (
       projectId: string,
       scope: {
@@ -698,7 +698,7 @@ function build(
     ) =>
       | Promise<readonly BugRecurrenceCandidate[]>
       | readonly BugRecurrenceCandidate[]
-    /** T3「待建模」解除判据：卷宗建模报告在场桩 */
+    /** 「待建模」解除判据：卷宗建模报告在场桩 */
     modelingReportPresent?: (input: {
       readonly projectId: string
       readonly slug: string
@@ -707,13 +707,13 @@ function build(
     }) => boolean
     /** bug 台账桩（loop-phase-gate 提案⑤——done 径承接检查数据源；open 行清单直录） */
     bugs?: readonly { bugId: string; summary: string; sourceTaskId?: string }[]
-    /** P8 评审指示单选缝（bug cf6254ff）：deps.expertsPresent 桩——true = 三路措辞 / false|缺席 = subagent 回落 */
+    /** P8 评审指示单选缝：deps.expertsPresent 桩——true = 三路措辞 / false|缺席 = subagent 回落 */
     expertsPresent?: () => boolean
-    /** 事件日志容器目录解析缝（bug a93c1277）：deps.containerDirOf 桩——注入 = start 即直记 */
+    /** 事件日志容器目录解析缝：deps.containerDirOf 桩——注入 = start 即直记 */
     containerDirOf?: (projectId: string) => string
-    /** 2.12 发送时点探针（每次成功 send 那一拍采样——登记读数断言源） */
+    /** 发送时点探针（每次成功 send 那一拍采样——登记读数断言源） */
     sendProbe?: (sessionId: string, text: string) => void
-    /** 2.12 注入发送失败（按 form 分流——fail-soft 通道吞错，登记不变断言用） */
+    /** 注入发送失败（按 form 分流——fail-soft 通道吞错，登记不变断言用） */
     failSends?: { readonly form?: NarrationCall['form'] }
     /** 异常停链通报桩（forge-schedule-command §6——onLoopAbnormalEnd 录制） */
     onLoopAbnormalEnd?: (info: {
@@ -736,7 +736,7 @@ function build(
   )
   const narrator: Narrator = createNarrator({
     channel,
-    // 指引读缝（2.5——六种相位切换通知携带指引全文；渲染抛错兜底由共用入口内单点承担）
+    // 指引读缝（六种相位切换通知携带指引全文；渲染抛错兜底由共用入口内单点承担）
     guidanceOf: testGuidanceOf,
     // incident 仓缺目录解析 = 零 I/O fail-soft；显式桩时观察落盘委派
     ...(options.incidents !== undefined
@@ -818,7 +818,7 @@ function build(
               (r) => q.marks === undefined || q.marks.includes(r.mark),
             ),
         })
-  // 1.17 进度事件录制（'forge/progress' append 形状——形状/序断言消费）
+  // 进度事件录制（'forge/progress' append 形状——形状/序断言消费）
   const progressCalls: ForgeProgressEventData[] = []
   const registry = createLoopRegistry()
   const deps: LoopDriverDeps = {
@@ -1114,7 +1114,7 @@ describe('runRound 全链（领取→领取通知→spawn→结算→结果通�
 // ─────────────────────────── 改进7 · e2e 红灯基线门 ───────────────────────────
 
 describe('e2e 红灯基线门（dispatch-loop-hardening 改进7）', () => {
-  // 工厂形制（bug 006d8bfe 测试随迁教训）：claim 队列被 harness shift **原地 mutate**——
+  // 工厂形制（测试教训）：claim 队列被 harness shift **原地 mutate**——
   // 共享常量数组会让「先跑的测试掏空后跑测试的队列」（首消费者之前不能再排测试）。
   const FULL_FLOW = () => ({
     claim: [claimed(), NO_TASK],
@@ -1213,7 +1213,7 @@ describe('e2e 红灯基线门（dispatch-loop-hardening 改进7）', () => {
     })
     await untilSettled(built.driver)
     expect(built.h.addTaskInputs).toHaveLength(0)
-    // 工厂化队列（bug 006d8bfe 随迁）：claim + no-task 尝试两径如实计数（旧期望 1 系共享数组
+    // 工厂化队列：claim + no-task 尝试两径如实计数（旧期望 1 系共享数组
     // 被前序测试掏空后的伪语义）
     expect(built.h.claimInputs).toHaveLength(2)
     expect(built.h.claimInputs[0]).not.toHaveProperty('e2eBaselineRedCases')
@@ -1263,7 +1263,7 @@ describe('e2e 红灯基线门（dispatch-loop-hardening 改进7）', () => {
             'cache.json',
           ),
       },
-      // worktree 在场 + completed 提交 → 落点核验触发（1.18）——落点命中桩（本用例零涉核验）
+      // worktree 在场 + completed 提交 → 落点核验触发——落点命中桩（本用例零涉核验）
       commitLanding: async () => ({ ok: true, branch: 'feat-x' }),
     })
     await built.driver.start({
@@ -1307,7 +1307,7 @@ describe('e2e 红灯基线门（dispatch-loop-hardening 改进7）', () => {
       const makeBuild = () =>
         build({
           ...FULL_FLOW(),
-          // worktree 在场 → 落点核验触发（1.18）——命中桩（本组用例零涉核验面）
+          // worktree 在场 → 落点核验触发——命中桩（本组用例零涉核验面）
           commitLanding: async () => ({ ok: true, branch: 'feat-x' }),
           e2eBaseline: {
             runSuite: async () => {
@@ -1381,7 +1381,7 @@ describe('e2e 红灯基线门（dispatch-loop-hardening 改进7）', () => {
         worktree: 'Z:\\wt\\feat-x',
       })
       await untilSettled(a.driver)
-      expect(existsSync(cacheFile)).toBe(false) // 不可得 ≠ 全绿——不落缓存（637fcb9e 语义保持）
+      expect(existsSync(cacheFile)).toBe(false) // 不可得 ≠ 全绿——不落缓存（语义保持）
       throwing = false
       const b = makeBuild()
       await b.driver.start({
@@ -1454,7 +1454,7 @@ describe('e2e 红灯基线门（dispatch-loop-hardening 改进7）', () => {
           throw new Error('git not available')
         },
       },
-      // worktree 在场 + completed 提交 → 落点核验触发（1.18）——落点命中桩（本用例零涉核验）
+      // worktree 在场 + completed 提交 → 落点核验触发——落点命中桩（本用例零涉核验）
       commitLanding: async () => ({ ok: true, branch: 'feat-x' }),
     })
     await built.driver.start({
@@ -1718,7 +1718,7 @@ describe('机械③ · first-pass 标记 + 收口复盘沉淀指示 + merged laz
       ],
       resolveHeadCommit: async () => 'head-9',
     })
-    // 池中一枚 completed 修复链接任务（带 commit 记录）——标记快照 = tasks 1 / commits 1 / fixes 1
+    // 池中一枚 completed 修复链接任务（带 commit 记录）——标记快照 = tasks / commits / fixes
     built.h.lists.created.push({
       taskId: 'card-feat-x-2.5',
       slug: 'feat-x',
@@ -1960,7 +1960,7 @@ describe('adopt 重入与启动分类（①②③）', () => {
       statusFilter: ['interrupted'],
       sort: 'interrupted',
     })
-    // 首轮 adopt 定向领取（不经 pending 池）；次轮 adopt 领下一个中断（2.6——逐个恢复）；
+    // 首轮 adopt 定向领取（不经 pending 池）；次轮 adopt 领下一个中断（逐个恢复）；
     // 第三轮 adopt 缺席（中断集已清空——就绪盲选径）
     expect(built.h.claimInputs[0]).toMatchObject({
       adopt: { slug: 'feat-x', localId: '2.5' },
@@ -1981,7 +1981,7 @@ describe('adopt 重入与启动分类（①②③）', () => {
     ).toMatchObject({ scenario: S.claimInterrupted, taskKey: 'feat-x/2.5' })
   })
 
-  // 显式承接 AC 一·16（验收复核建议级 3——既有用例 :1867 起同夹具形态改写为独立用例钉住）：
+  // 显式承接 AC 一·16（验收复核建议级 3——既有用例 起同夹具形态改写为独立用例钉住）：
   // 每轮先定向领最早已中断（adopt = 中断序首项）；无中断时以链节点容器 slug 作 source 盲选，
   // 且 claimTask 始终携带 source 传参（盲选池容器限定）。
   it('AC 一·16：恢复优先序——先 adopt 最早已中断，无中断后以链节点容器 slug 作 source 盲选（source 传参）', async () => {
@@ -2055,7 +2055,7 @@ describe('adopt 重入与启动分类（①②③）', () => {
     expect(built.calls.at(-1)?.text).toContain(
       '下一步动作: 按本消息下方的状态指引处理',
     )
-    // 1.5 场景码：③ 启动接续在飞 + ⑮ 等待超时（循环级）
+    // 场景码：③ 启动接续在飞 + ⑮ 等待超时（循环级）
     expect(built.progressCalls.find((e) => e.verb === 'startup')).toMatchObject(
       {
         scenario: S.startupResumeInflight,
@@ -2119,11 +2119,11 @@ describe('adopt 重入与启动分类（①②③）', () => {
     })
     await untilSettled(built.driver)
     // 对账携带 source 作用域（只扫本容器——他容器活循环在飞任务不被误伤）；
-    // registryEmpty=true 对本源结构成立（S1c 同源独占 + 本实例未领取）
+    // registryEmpty=true 对本源结构成立（同源独占 + 本实例未领取）
     expect(built.h.reconcileInputs).toEqual([
       { projectKey: PROJECT, registryEmpty: true, source: SOURCE },
     ])
-    // 进度事件追加进 owner 会话（verb stop / status interrupted / 新场景码——面板与进度卡同源投影渲染）
+    // 进度事件追加进 owner 会话（verb stop / status interrupted 新场景码——面板与进度卡同源投影渲染）
     expect(built.progressCalls.find((e) => e.verb === 'stop')).toMatchObject({
       verb: 'stop',
       status: 'interrupted',
@@ -2162,7 +2162,7 @@ describe('adopt 重入与启动分类（①②③）', () => {
   })
 })
 
-// ─────────────────────────── blocked 分支（fix 链机械续领 / 处置钩子桩） ───────────────────────────
+// ─────────────────────────── blocked 分支（fix 链机械续领 处置钩子桩） ───────────────────────────
 
 describe('blocked 结算分支（图 C）', () => {
   function blockedScript(built: Built): void {
@@ -2243,7 +2243,7 @@ describe('blocked 结算分支（图 C）', () => {
     })
     expect(suspended.since).toEqual(expect.any(Number))
     expect(built.h.claimInputs).toHaveLength(1) // 挂起停驻——零续领
-    // 1.5 场景码：⑩ 阻塞（blocked/ask-user）
+    // 场景码：⑩ 阻塞（blocked/ask-user）
     expect(
       built.progressCalls.find(
         (e) => e.verb === 'settle' && e.status === 'blocked',
@@ -2374,7 +2374,7 @@ describe('blocked 结算分支（图 C）', () => {
       claim: [claimError, claimed('2.5'), NO_TASK],
       stats: [
         statsOf({ pending: 1 }), // 启动读
-        statsOf({ in_progress: 1 }), // 领取通知读（重领 2.5）
+        statsOf({ in_progress: 1 }), // 领取通知读（重领）
         statsOf({ in_progress: 1 }), // 结算读
         statsOf({ completed: 1 }), // no-task 池读（done 判词）
         statsOf({ completed: 1 }), // ⑯ 收口读
@@ -2397,7 +2397,7 @@ describe('blocked 结算分支（图 C）', () => {
     expect(seen[0]?.reason).toContain(
       'claim 阶段 fail-loud：expert not found: ghost-expert',
     )
-    // wait-external 记录等待后循环续领（2.5 被重领并完成）→ 正常收口（⑨ 静默化——进度事件投影）
+    // wait-external 记录等待后循环续领（被重领并完成）→ 正常收口（⑨ 静默化——进度事件投影）
     expect(
       built.progressCalls.some(
         (e) =>
@@ -2405,7 +2405,7 @@ describe('blocked 结算分支（图 C）', () => {
           e.note === '等待 feature-b 先完成',
       ),
     ).toBe(true)
-    expect(built.h.claimInputs).toHaveLength(3) // fail-loud 领取 + 重领 2.5 + no-task
+    expect(built.h.claimInputs).toHaveLength(3) // fail-loud 领取 + 重领 + no-task
     expect(
       built.calls.filter((c) => c.text.includes('[forge·循环结束]')),
     ).toHaveLength(1)
@@ -2533,7 +2533,7 @@ describe('blocked 结算分支（图 C）', () => {
         (e) => e.verb === 'settle' && e.status === 'blocked',
       ),
     ).toMatchObject({ scenario: S.blockedWithFix, taskKey: 'feat-x/2.5' })
-    // 续领次序：2.5 → fix-1（fix ready 自然被领——零智能介入）
+    // 续领次序： → （fix ready 自然被领——零智能介入）
     expect(built.h.claimInputs[1]?.source).toEqual(SOURCE)
     expect(built.spawn.requests[1]?.label).toContain('feat-x/fix-1')
     // 处置钩子未注入时 blocked-with-fix 不触发（fix 链已在 worker 侧机械闭合）
@@ -2718,7 +2718,7 @@ describe('blocked 结算分支（图 C）', () => {
     })
     // 3b：静默 notify 后续领（NO_TASK）；池 blocked 无 pending → deadlock 挂起待裁决
     await untilSuspended(built.driver)
-    // ⑦ 静默（R-Q4）：零消息——reason/后继键只进进度事件 note 与落盘（1.5 场景码断言在下方）
+    // ⑦ 静默（R-Q4）：零消息——reason/后继键只进进度事件 note 与落盘（场景码断言在下方）
     expect(built.calls.some((c) => c.text.includes('已自动创建修复任务'))).toBe(
       false,
     )
@@ -2726,7 +2726,7 @@ describe('blocked 结算分支（图 C）', () => {
     expect(built.driver.activeOf(OWNER)?.suspended?.escalation.kind).toBe(
       'deadlock',
     )
-    // 1.5 场景码：⑦ 阻塞（已带修复任务——静默 notify 同点）
+    // 场景码：⑦ 阻塞（已带修复任务——静默 notify 同点）
     expect(
       built.progressCalls.find(
         (e) => e.verb === 'settle' && e.status === 'blocked',
@@ -2789,7 +2789,7 @@ describe('blocked 结算分支（图 C）', () => {
     expect(
       built.calls.some((c) => c.text.includes('已自动分析原因并创建修复任务')),
     ).toBe(false)
-    // 1.5 场景码：⑧ blocked/auto-fixed
+    // 场景码：⑧ blocked/auto-fixed
     expect(
       built.progressCalls.find(
         (e) => e.verb === 'settle' && e.status === 'blocked',
@@ -2850,7 +2850,7 @@ describe('blocked 结算分支（图 C）', () => {
     )
     // 循环续领：分割后继续 claim（pending 继任路径在场——池态判词不误报）
     expect(built.h.claimInputs.length).toBeGreaterThanOrEqual(2)
-    // 1.5 场景码：⑧b blocked/split
+    // 场景码：⑧b blocked/split
     expect(
       built.progressCalls.find(
         (e) => e.verb === 'settle' && e.status === 'blocked',
@@ -2971,7 +2971,7 @@ describe('blocked 结算分支（图 C）', () => {
   })
 })
 
-// ─────────────────────────── S1c/S4 装配接线收口（1.11——真实钩子注册 + 身份载体 + 落盘缝） ───────────────────────────
+// ─────────────────────────── /S4 装配接线收口（真实钩子注册 + 身份载体 + 落盘缝） ───────────────────────────
 
 describe('装配接线收口（SC4 端到端——真实 createTriageHook 注册进驱动器，非钩子注入单测）', () => {
   function blockedScript(built: Built): void {
@@ -3020,7 +3020,7 @@ describe('装配接线收口（SC4 端到端——真实 createTriageHook 注册
     expect(req.label).toBe('feat-x/2.5 · 处置分析')
     expect(req.prompt).toContain('feat-x/2.5 Implement the thing')
     expect(req.prompt).toContain('tests hang on flaky selector') // reason 全文进处置输入
-    // add_tasks triage 放行（用户裁决 2026-11-02——处置派生径；task-tools-card-query 合并更名随迁）
+    // add_tasks triage 放行（用户裁决 2026-11-02——处置派生径；task-tools-card-query 合并更名）
     for (const name of [
       'bash',
       'read',
@@ -3244,7 +3244,7 @@ describe('第一层机械守卫（decisions #11/#16）', () => {
   })
 })
 
-// ─────────────────────────── 流控失败分流（bug 63112ab2） ───────────────────────────
+// ─────────────────────────── 流控失败分流 ───────────────────────────
 
 describe('流控失败分流（限流零重试——挂起返回主会话择时重派）', () => {
   it('worker 无结算终态（stopReason: error + 限流输出）：零重试直接挂起 rate-limit，reason 携带限流原文', async () => {
@@ -3342,7 +3342,7 @@ describe('流控失败分流（限流零重试——挂起返回主会话择时�
       parent: undefined,
     })
     await untilSettled(built.driver)
-    // 三次尝试 + ⑪ ×2 零消息——原阶梯行为不变（bug 63112ab2 只分流限流径）；重试计数进进度事件
+    // 三次尝试 + ⑪ ×2 零消息——原阶梯行为不变（只分流限流径）；重试计数进进度事件
     expect(built.spawn.requests).toHaveLength(3)
     expect(
       built.calls.filter((c) => c.text.includes('启动子代理失败')),
@@ -3379,7 +3379,7 @@ describe('流控分类器 isRateLimitFailure', () => {
   })
 })
 
-// ─────────────────────────── 回合终止原因透传（bug d5c4a1fa——码路由 + 退避 + 挂起径真化） ───────────────────────────
+// ─────────────────────────── 回合终止原因透传（码路由 + 退避 + 挂起径真化） ───────────────────────────
 
 describe('回合终止原因路由（d5c4a1fa + f7843d54 候选 c 挂起径）', () => {
   it('限流码（turnEndReason.errorCode=RATE_LIMIT，output 无限流词）：零重试直接挂起 worker-rate-limited + 任务真化 interrupted', async () => {
@@ -3420,7 +3420,7 @@ describe('回合终止原因路由（d5c4a1fa + f7843d54 候选 c 挂起径）',
     expect(
       suspended.escalation.kind === 'rate-limit' && suspended.escalation.reason,
     ).toContain('RATE_LIMIT')
-    // 挂起径任务真化 interrupted（f7843d54 候选 c）——不再以 in_progress 留库
+    // 挂起径任务真化 interrupted（候选 c）——不再以 in_progress 留库
     expect(built.h.transitions).toEqual([
       expect.objectContaining({ taskId: 't-1', toStatus: 'interrupted' }),
     ])
@@ -3624,7 +3624,7 @@ describe('静默挂起径补录（⑱-㉑——send(nextStep, true) 唤醒 + for
   }
 
   /** 四径共用断言：唤醒一条（form followup·wakeup true·原因摘要 + incident 子文件夹路径）
-   *  + progress suspend 事件一枚（scenario 场景码 + note 携带原因）+ incident 落盘委派 */
+   * + progress suspend 事件一枚（scenario 场景码 + note 携带原因）+ incident 落盘委派 */
   function expectWakeupAndProgress(
     built: ReturnType<typeof build>,
     input: {
@@ -3916,9 +3916,9 @@ describe('CE-1 收工判据（loop-phase-gate）', () => {
       claim: [NO_TASK],
       stats: [gated, gated, gated, gated],
     })
-    // 容器夹具：1.13 已 completed（终态不计）；2.1 in_progress（滞留——入 unsettled）；
-    // fix-1 前缀排除；3.1 pending（非 fix 非终态——链集合判据类型维度已随阶段门退役，
-    // Goal #3：链集合 = 非 fix 未终态卡，3.1 亦入清单）
+    // 容器夹具：已 completed（终态不计）； in_progress（滞留——入 unsettled）；
+    // 前缀排除； pending（非 fix 非终态——链集合判据类型维度已随阶段门退役，
+    // 链集合 = 非 fix 未终态卡， 亦入清单）
     built.h.lists.created = [
       card('feat-x', '1.13', { taskStatus: 'completed' }),
       card('feat-x', '2.1', { taskStatus: 'in_progress' }),
@@ -4226,7 +4226,7 @@ describe('循环生命周期（⑧——供 S2 指令层调用）', () => {
         { timeout: 2000, interval: 5 },
       )
       built.driver.dispose()
-      // 同步终态：登记表清空 + S1c 独占注销（新 fiber 可再启）
+      // 同步终态：登记表清空 + 独占注销（新 fiber 可再启）
       expect(built.driver.activeAll()).toEqual([])
       expect(exclusiveLoopSourceOf(SOURCE)).toBeUndefined()
       expect(exclusiveLoopSourceOf({ slug: 'other' })).toBeUndefined()
@@ -4299,7 +4299,7 @@ describe('循环生命周期（⑧——供 S2 指令层调用）', () => {
   })
 })
 
-// ─────────────────────────── S1c · 三层阶梯（第二层处置代理阶梯 + 第三层问询） ───────────────────────────
+// ─────────────────────────── · 三层阶梯（第二层处置代理阶梯 + 第三层问询） ───────────────────────────
 
 describe('S1c 退避序列与循环独占（第一层锚 + SC5 守卫）', () => {
   it('退避间隔递增序列（decisions #11——不立即重试，base×N）', () => {
@@ -4628,7 +4628,7 @@ describe('S1c 第三层问询（halted/裁决升级事件的问询投递）', ()
     const halted = built.calls.find((c) => c.method === 'settle')
     expect(halted?.text).toContain('状态: 启动子代理连续失败 3 次')
     expect(halted?.wakeup).toBe(true) // ⑬ 结算单点唤醒（AC）
-    // 1.5 场景码：⑬ loop/halt（循环级进度事件）
+    // 场景码：⑬ loop/halt（循环级进度事件）
     expect(built.progressCalls.find((e) => e.verb === 'halt')).toMatchObject({
       verb: 'halt',
       status: 'blocked',
@@ -4638,7 +4638,7 @@ describe('S1c 第三层问询（halted/裁决升级事件的问询投递）', ()
   })
 })
 
-// ─────────────────────────── 1.5 发射点全场景覆盖（retry 族场景码） ───────────────────────────
+// ─────────────────────────── 发射点全场景覆盖（retry 族场景码） ───────────────────────────
 
 describe('1.5 发射点扩展：retry 族场景码（⑪⑫——自动重试径进度事件）', () => {
   it('⑪ spawn 失败退避重试：retry/spawn-failed（任务标题 + 失败原因入 note）——退避后重试成功续跑', async () => {
@@ -4836,7 +4836,7 @@ describe('S2 面：active() 单活读数与 projectId 覆盖（S2 指令层消�
   })
 })
 
-// ─────────────────────────── 事件日志容器目录直记（bug a93c1277） ───────────────────────────
+// ─────────────────────────── 事件日志容器目录直记 ───────────────────────────
 
 describe('事件日志容器目录直记（logs/{slug}.jsonl 归属记忆——bug a93c1277 接线）', () => {
   it('containerDirOf 注入 → start 即 remember(owner, {tasksHome}/{projectKey})（监听器丢行根因收口）', async () => {
@@ -4869,7 +4869,7 @@ describe('事件日志容器目录直记（logs/{slug}.jsonl 归属记忆——b
   })
 })
 
-// ─────────────────────────── 1.17 循环进度事件（'forge/progress' 流内交错） ───────────────────────────
+// ─────────────────────────── 循环进度事件（'forge/progress' 流内交错） ───────────────────────────
 
 describe('1.17 进度事件发射（领取/结算/状态迁移点——非模型面零回合唤醒）', () => {
   it('全链形状：领取（claim + counts 快照）→ 结算成功（settle·completed）——数据形状五件齐（任务键/动词/状态/计数/时间戳）', async () => {
@@ -4892,7 +4892,7 @@ describe('1.17 进度事件发射（领取/结算/状态迁移点——非模型
     await untilSettled(built.driver)
     expect(built.progressCalls).toHaveLength(6)
     const [startupEvt, claimEvt, , spawnedEvt, settleEvt] = built.progressCalls
-    // 启动点（1.5——① startup/from-scratch）：循环级事件，零任务键
+    // 启动点（① startup/from-scratch）：循环级事件，零任务键
     expect(startupEvt).toEqual({
       sourceSlug: 'feat-x',
       verb: 'startup',
@@ -4912,7 +4912,7 @@ describe('1.17 进度事件发射（领取/结算/状态迁移点——非模型
       at: expect.any(Number),
     })
     expect(claimEvt!.at).toBeGreaterThanOrEqual(before)
-    // 池级 pending 快照（1.16 用户裁决②——claim 后随发，无任务键，counts 承载待执行）
+    // 池级 pending 快照（用户裁决②——claim 后随发，无任务键，counts 承载待执行）
     expect(built.progressCalls[2]).toEqual({
       sourceSlug: 'feat-x',
       verb: 'loop',
@@ -4921,7 +4921,7 @@ describe('1.17 进度事件发射（领取/结算/状态迁移点——非模型
       counts: { pending: 0, running: 1, done: 0 },
       at: expect.any(Number),
     })
-    // 领取确认点（bug 3bd8b829——spawn 成功回填后补发，载荷带 workerSessionId 直跳锚）
+    // 领取确认点（spawn 成功回填后补发，载荷带 workerSessionId 直跳锚）
     expect(spawnedEvt).toEqual({
       sourceSlug: 'feat-x',
       verb: 'claim',
@@ -4943,7 +4943,7 @@ describe('1.17 进度事件发射（领取/结算/状态迁移点——非模型
       workerSessionId: 'worker-1',
       at: expect.any(Number),
     })
-    // ⑯ 结束（全部完成）——循环级进度事件（1.5）
+    // ⑯ 结束（全部完成）——循环级进度事件
     expect(
       built.progressCalls.find((e) => e.verb === 'finish-all'),
     ).toMatchObject({
@@ -5567,7 +5567,7 @@ describe('改进 6 triage 错误处理信息闭环（回灌/分流/缓存重放/
         return { action: 'escalate' }
       },
     })
-    // 六节点链（2.5→fix-1→…→fix-5）：remaining = 0——add-fix 结构性被拒
+    // 六节点链（→→…→）：remaining = 0——add-fix 结构性被拒
     built.h.lists.created = [
       card('feat-x', '2.5', {
         sourceTask: { slug: 'feat-x', localId: 'fix-1' },
@@ -5643,7 +5643,7 @@ describe('改进 6 triage 错误处理信息闭环（回灌/分流/缓存重放/
   })
 })
 
-// ─────────────────────────── 3b · 升级点挂起与 re-entry 回落（dispatch-loop-hardening 1.8） ───────────────────────────
+// ─────────────────────────── 3b · 升级点挂起与 re-entry 回落（dispatch-loop-hardening） ───────────────────────────
 
 describe('3b 挂起改造（suspendForVerdict 写 record.suspended + resume 清挂起回落续跑）', () => {
   it('升级点挂起：suspended 在场（升级事件全文 + since）、登记/独占保留、runLoop 停驻零续领；resume 清 suspended 从留存点续跑到 settled 收口', async () => {
@@ -5672,15 +5672,15 @@ describe('3b 挂起改造（suspendForVerdict 写 record.suspended + resume 清�
     })
     expect(suspended.since).toEqual(expect.any(Number))
     expect(built.driver.activeOf(OWNER)).toBeDefined() // 登记保留（挂起 ≠ 终局）
-    expect(exclusiveLoopSourceOf(SOURCE)).toEqual({ loopId }) // S1c 独占保留
+    expect(exclusiveLoopSourceOf(SOURCE)).toEqual({ loopId }) // 独占保留
     expect(built.h.claimInputs).toHaveLength(1) // runLoop 停驻——零续领
     // re-entry（写点②）：清 suspended 回落 active，从留存点续跑
     expect(built.driver.resume({ loopId })).toEqual({ ok: true, loopId })
     expect(built.driver.activeOf(OWNER)?.suspended).toBeUndefined()
     await untilSettled(built.driver)
     expect(built.driver.activeOf(OWNER)).toBeUndefined() // 续跑后 settled 终局注销
-    expect(built.h.claimInputs).toHaveLength(3) // 2.5（挂起前）→ 2.6 → no-task
-    // 完成零消息（⑥ 退出消息面）——进度事件投影 + 结算单点收口（2.5 无进展 blocked 挂起，仅 2.6 完成）
+    expect(built.h.claimInputs).toHaveLength(3) // （挂起前）→ → no-task
+    // 完成零消息（⑥ 退出消息面）——进度事件投影 + 结算单点收口（无进展 blocked 挂起，仅 完成）
     expect(
       built.progressCalls.filter(
         (e) => e.verb === 'settle' && e.status === 'completed',
@@ -5771,7 +5771,7 @@ describe('3b 挂起改造（suspendForVerdict 写 record.suspended + resume 清�
   })
 })
 
-// ─────────────────────────── 1.18 · 落点核验失败强制处置（错分支提交不静默接受，bug d8029b20） ───────────────────────────
+// ─────────────────────────── · 落点核验失败强制处置（错分支提交不静默接受） ───────────────────────────
 
 describe('落点核验失败强制处置（settle-cwd-pin——任务真化 interrupted + settle-landing-rejected 挂起）', () => {
   it('错分支提交闭环：核验失败 → 任务 completed→interrupted 真化 + 挂起升级；不走 worker-abort 阶梯、零续领、不 finished-all', async () => {
@@ -5920,7 +5920,7 @@ describe('start 会话级单活门控（3b——用户裁决 2026-10-17：一会
   })
 })
 
-// ─────────────────────────── 等待处理登记不参与启动门控（task-loop-end-of-loop-instruction 1.2） ───────────────────────────
+// ─────────────────────────── 等待处理登记不参与启动门控（task-loop-end-of-loop-instruction） ───────────────────────────
 
 describe('等待处理登记不参与启动门控（1.2——两个门控与活循环读数均不查等待处理册）', () => {
   /** 预置等待处理登记行（不经真实 runLoop——awaitHandling 直接入册） */
@@ -6013,7 +6013,7 @@ describe('stopLoop 定向停止（3b stopTaskLoop 消费面——双入口同 re
       suspended: false,
       ownerSessionId: OWNER,
     })
-    // owner → 统一结束处理（stop() 同径单源）
+    // owner → 统一结束处理（stop 同径单源）
     const stopped = await built.driver.stopLoop({
       loopId,
       requesterSessionId: OWNER,
@@ -6071,7 +6071,7 @@ describe('stopLoop 定向停止（3b stopTaskLoop 消费面——双入口同 re
   })
 })
 
-// ─────────────────────────── 3c · 续派静默窗（宽限窗）与终止条件全集（dispatch-loop-hardening 1.12） ───────────────────────────
+// ─────────────────────────── 3c · 续派静默窗（宽限窗）与终止条件全集（dispatch-loop-hardening） ───────────────────────────
 
 describe('3c wait-for-quiescence 宽限窗（done 判词收口前——编排层新派任务窗内自动续派）', () => {
   it('宽限窗内编排层新派任务（pending 出现）→ 不收口，自动续派领取并完成新任务后才 settled 收口', async () => {
@@ -6079,13 +6079,13 @@ describe('3c wait-for-quiescence 宽限窗（done 判词收口前——编排层
       claim: [claimed(), NO_TASK, claimed('2.6'), NO_TASK],
       stats: [
         statsOf({ pending: 1 }), // 启动读
-        statsOf({ in_progress: 1 }), // 领取通知读（2.5）
-        statsOf({ in_progress: 1 }), // 结算读（2.5）
+        statsOf({ in_progress: 1 }), // 领取通知读
+        statsOf({ in_progress: 1 }), // 结算读
         statsOf({ completed: 1 }), // no-task 池读（done 判词）
         statsOf({ completed: 1 }), // 静默窗 poll #1（窗初——无新任务）
         statsOf({ pending: 1 }), // 静默窗 poll #2（编排层新派任务在窗内出现）
-        statsOf({ in_progress: 1 }), // 领取通知读（2.6）
-        statsOf({ in_progress: 1 }), // 结算读（2.6）
+        statsOf({ in_progress: 1 }), // 领取通知读
+        statsOf({ in_progress: 1 }), // 结算读
         statsOf({ completed: 2 }), // 次轮 no-task 池读（done 判词）
         statsOf({ completed: 2 }), // 次轮静默窗 poll（窗内无新任务）
         statsOf({ completed: 2 }), // ⑯ 收口读
@@ -6098,7 +6098,7 @@ describe('3c wait-for-quiescence 宽限窗（done 判词收口前——编排层
     })
     expect(started).toEqual({ ok: true, loopId: expect.any(String) })
     await untilSettled(built.driver)
-    // 四次领取：2.5 → no-task（宽限窗续派判定）→ 2.6 → no-task（窗内无新任务 → 收口）
+    // 四次领取： → no-task（宽限窗续派判定）→ → no-task（窗内无新任务 → 收口）
     expect(built.h.claimInputs).toHaveLength(4)
     // 新任务被自动续派领取并完成（完成零消息——进度事件投影）
     expect(
@@ -6130,7 +6130,7 @@ describe('3c wait-for-quiescence 宽限窗（done 判词收口前——编排层
       parent: undefined,
     })
     await untilSettled(built.driver)
-    expect(built.h.claimInputs).toHaveLength(2) // 2.5 + no-task（窗内零新领）
+    expect(built.h.claimInputs).toHaveLength(2) // + no-task（窗内零新领）
     expect(
       built.calls.filter((c) => c.text.includes('[forge·循环结束]')),
     ).toHaveLength(1)
@@ -6353,7 +6353,7 @@ describe('cwd 钉定（1.14 判例修复——worker 会话未钉定 worktree、
   })
 })
 
-// ─────────────────────────── pauseTask 原语（task-pause-primitive 1.7） ───────────────────────────
+// ─────────────────────────── pauseTask 原语（task-pause-primitive） ───────────────────────────
 
 describe('pauseTask 原语（task-pause-primitive）：pause 全链 / 归属守卫三径 / resume 批量恢复', () => {
   /** 等待在飞登记（pause 调用前置——串行循环 in-flight 恒 ≤1） */
@@ -6422,7 +6422,7 @@ describe('pauseTask 原语（task-pause-primitive）：pause 全链 / 归属守�
       taskKey: 'feat-x/2.5',
       taskStatus: 'suspended',
     })
-    // 任务真化 suspended（1.4 转移服务——reason 必带落时间线 + actor 'core' 自动化归因）
+    // 任务真化 suspended（转移服务——reason 必带落时间线 + actor 'core' 自动化归因）
     expect(built.h.transitions).toContainEqual({
       projectKey: PROJECT,
       taskId: 't-1',
@@ -6762,7 +6762,7 @@ describe('pauseTask 原语（task-pause-primitive）：pause 全链 / 归属守�
   })
 })
 
-// ─────────────────────────── 异常挂起径唤醒去重 + 处置入口 + diag 埋点（bug 33728995） ───────────────────────────
+// ─────────────────────────── 异常挂起径唤醒去重 + 处置入口 + diag 埋点 ───────────────────────────
 
 describe('异常挂起径唤醒去重与处置入口（bug 33728995 ①②）', () => {
   /** worker 反复异常退出桩（每轮 spawn 成功、结算崩溃——bounded 重入 → 超限挂起径） */
@@ -7257,7 +7257,7 @@ describe('triage 两发进度事件 + 台账 decided/outcome 发射（triage-pro
   })
 })
 
-// ─────────────────────────── T3 同缝拦截 + 待建模软拒绝（loop-recurrence-hardening） ───────────────────────────
+// ─────────────────────────── 同缝拦截 + 待建模软拒绝（loop-recurrence-hardening） ───────────────────────────
 
 describe('T3 同缝拦截（claim 被拒 → 转 escalation 分支）', () => {
   // recurrence-signal-tiering 触发公式口径：fullEdgeCount（最长祖先径全边）+ hasOpen（链内有 open 分量）
@@ -7456,7 +7456,7 @@ describe('T3 同缝拦截（claim 被拒 → 转 escalation 分支）', () => {
   })
 })
 
-// ─────────────────────────── 终态转等待处理（task-loop-end-of-loop-instruction 1.1——登记分两册） ───────────────────────────
+// ─────────────────────────── 终态转等待处理（task-loop-end-of-loop-instruction——登记分两册） ───────────────────────────
 
 describe('异常停链接线（forge-schedule-command §6——onLoopAbnormalEnd 注入消费）', () => {
   it('超时结束（最大轮次封顶）：通报 { slug, reason: timeout, ownerSessionId, projectId }', async () => {
@@ -8023,7 +8023,7 @@ describe('loop-state 事件（循环状态持久化——追加进 dispatch.json
   })
 })
 
-// ─────────────────────────── 唤醒时注入必须在场（end-of-loop-instruction 2.12） ───────────────────────────
+// ─────────────────────────── 唤醒时注入必须在场（end-of-loop-instruction） ───────────────────────────
 
 describe('唤醒时注入必须在场（2.12）', () => {
   /** 发送时点登记读数采样（sendProbe 那一拍取登记记录快照——S2–S6 共用断言源） */
@@ -8311,7 +8311,7 @@ describe('唤醒时注入必须在场（2.12）', () => {
   })
 })
 
-// ─────────────────────────── 状态指引随消息送达（task-loop-status-off-system-prompt 2.5） ───────────────────────────
+// ─────────────────────────── 状态指引随消息送达（task-loop-status-off-system-prompt） ───────────────────────────
 
 describe('状态指引随消息送达（2.5——S4/S5/S6 结算径：同一切换恰一条、指引块在时间行之后、逐字等于共用入口渲染）', () => {
   /** 发送时点采样（text + 发送那一拍的登记记录——指引逐字断言源） */
@@ -8331,7 +8331,7 @@ describe('状态指引随消息送达（2.5——S4/S5/S6 结算径：同一切�
   }
 
   /** 指引块通用断言（S2/S2b/S3 逐字锚已在挂起族消息锚定面覆盖）：恰一标题行、位于时间行之后、
-   *  块体 = 发送时点登记经共用渲染入口 renderLoopGuidance 的逐字产物 */
+   * 块体 = 发送时点登记经共用渲染入口 renderLoopGuidance 的逐字产物 */
   function expectGuidanceBlock(
     text: string,
     record: LoopRecord,
@@ -8535,7 +8535,7 @@ describe('进度与阻塞信息写回登记（1.4）', () => {
         },
       ],
     })
-    // fix 链：2.5 派生自 2.4——链深 2（fixChainOf 沿 sourceTask 链上溯现算）
+    // fix 链：派生——链深 2（fixChainOf 沿 sourceTask 链上溯现算）
     built.h.lists.created = [
       card('feat-x', '2.4'),
       card('feat-x', '2.5', { sourceTask: { slug: 'feat-x', localId: '2.4' } }),
@@ -8631,7 +8631,7 @@ describe('进度与阻塞信息写回登记（1.4）', () => {
   })
 })
 
-// ─────────────────────────── 飞轮指标与修复轮次写入登记（end-of-loop-instruction 1.5） ───────────────────────────
+// ─────────────────────────── 飞轮指标与修复轮次写入登记（end-of-loop-instruction） ───────────────────────────
 
 describe('飞轮指标与修复轮次写入登记（1.5）', () => {
   const FIRST_PASS_AT = '2026-01-02T00:00:00.000Z'
@@ -8724,7 +8724,7 @@ describe('飞轮指标与修复轮次写入登记（1.5）', () => {
     })
     const record = await untilAwaiting(built)
     expect(built.calls.filter((c) => c.method === 'settle')).toHaveLength(1)
-    // 数值口径 = flywheelMetricsOf 新签名（S4「飞轮」行同源单点：passRate 1/1 · rework 0 · 波次 = 挂起事件 3 · fix 密度 = merged 帧 2/8）
+    // 数值口径 = flywheelMetricsOf 新签名（S4「飞轮」行同源单点：passRate 1/1 · rework · 波次 = 挂起事件 3 · fix 密度 = merged 帧 2/8）
     expect(record.flywheel).toEqual({
       passRate: 1,
       reworkRatio: 0,
@@ -8768,7 +8768,7 @@ describe('飞轮指标与修复轮次写入登记（1.5）', () => {
       parent: undefined,
     })
     const record = await untilAwaiting(built)
-    // settled 2 · firstPass 1 → passRate 0.5；rework 2h / total 5h → 0.4；波次 = 挂起事件 0
+    // settled · firstPass 1 → passRate ；rework 2h / total 5h → ；波次 = 挂起事件 0
     expect(record.flywheel).toMatchObject({
       passRate: 0.5,
       reworkRatio: 0.4,
@@ -9051,7 +9051,7 @@ describe('flywheelMetricsOf / usedFixRoundsOf（纯函数——投影行直构�
   })
 })
 
-// ─────────────────────────── end-of-loop-instruction 2.11：S2/S2b/S3 挂起零问询 + 挂起族消息逐字锚定 ───────────────────────────
+// ─────────────────────────── end-of-loop-instruction：S2/S2b/S3 挂起零问询 + 挂起族消息逐字锚定 ───────────────────────────
 
 describe('S2/S2b/S3 挂起路径零问询（ask_user_question 不发起）+ 挂起族消息逐字锚定（2.11）', () => {
   /** 时间行形状（narrator 发射面统一追加 localDateTimeLine——逐字锚定不含时间值，只锚形状） */
@@ -9103,7 +9103,7 @@ describe('S2/S2b/S3 挂起路径零问询（ask_user_question 不发起）+ 挂�
     // AC：S2 挂起不发起问询——escalation 缝（escalation-ask → userQuestions 投递面）零调用
     expect(built.escalations).toEqual([])
     // 消息逐字锚定（场景总表 S2 消息：徽标「已阻塞」+ 任务行 + 指引见本消息下方 + 下一步动作转指引
-    // + 时间行 + 指引块（2.5——发送时点登记经共用渲染入口渲染，逐字等于 renderLoopGuidance 产物））
+    // + 时间行 + 指引块（发送时点登记经共用渲染入口渲染，逐字等于 renderLoopGuidance 产物））
     const messages = built.calls.filter((c) =>
       c.text.includes('[forge·已阻塞]'),
     )
@@ -9156,7 +9156,7 @@ describe('S2/S2b/S3 挂起路径零问询（ask_user_question 不发起）+ 挂�
     expect(paused).toMatchObject({ ok: true, paused: true })
     // AC：S2b 挂起不发起问询
     expect(built.escalations).toEqual([])
-    // 消息同形锚（与 S2 同形、徽标「挂起」——独立暂停消息退役，统一挂起卡；尾部指引块同 2.5）
+    // 消息同形锚（与 S2 同形、徽标「挂起」——独立暂停消息退役，统一挂起卡；尾部指引块同）
     const messages = built.calls.filter((c) => c.text.includes('[forge·挂起]'))
     expect(messages).toHaveLength(1)
     const record = built.registry.bySlug(SOURCE.slug)!
@@ -9198,7 +9198,7 @@ describe('S2/S2b/S3 挂起路径零问询（ask_user_question 不发起）+ 挂�
     expect(suspended.escalation).toMatchObject({ kind: 'deadlock' })
     // AC：S3 挂起不发起问询
     expect(built.escalations).toEqual([])
-    // 消息同形锚（S3 与 S2 同形——徽标「挂起」，任务行 = 阻塞清单；尾部指引块同 2.5）
+    // 消息同形锚（S3 与 S2 同形——徽标「挂起」，任务行 = 阻塞清单；尾部指引块同）
     const messages = built.calls.filter((c) => c.text.includes('[forge·挂起]'))
     expect(messages).toHaveLength(1)
     const record = built.registry.bySlug(SOURCE.slug)!

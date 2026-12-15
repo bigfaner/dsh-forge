@@ -1,6 +1,6 @@
-// dispatch 编排门单测（forge-schedule-command §4 / 测试策略第 4 类——门改读投影 done）：
-// 门判定纯函数矩阵（开门序逐格：open / head=null 恒过 / 链头放行 / removed-from-chain /
-// 门② 上一节点未收口拒 / 非链头拒附 stop 指引）；门工厂经投影读缝桩（仅投影缝缺席
+// dispatch 编排门单测（forge-schedule-command §4 测试策略第 4 类——门改读投影 done）：
+// 门判定纯函数矩阵（开门序逐格：open / head=null 恒过 链头放行 / removed-from-chain /
+// 门② 上一节点未收口拒 非链头拒附 stop 指引）；门工厂经投影读缝桩（仅投影缝缺席
 // 关门——检查点读面不进门，deps 形状 pin）；拒绝路径诊断（event 'forge-schedule'，
 // warn，带 chainId/容器）；门同步（无 Promise）。替身只落测试目录。
 import { describe, expect, it } from 'vitest'
@@ -274,7 +274,7 @@ describe('createChainGate · 拒绝路径诊断（测试策略第 10 类）', ()
   })
 })
 
-// ─────────────────────────── 开链会话重捕获通报（bug 88e9b0d3） ───────────────────────────
+// ─────────────────────────── 开链会话重捕获通报 ───────────────────────────
 
 describe('createChainGate · 开链会话重捕获通报（bug 88e9b0d3）', () => {
   it('会话投影有开链 → onOpenChainSession 以 input.session 通报（门判定语义零变化）', () => {

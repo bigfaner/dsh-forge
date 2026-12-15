@@ -1,17 +1,17 @@
-// addTask / batchAddTasks——任务域写动词（core forge/tasks/add.ts 直迁——plugin-task-loop
-// 1.7 内联 + 容器语义 slug 化改造，code-design §1）。
+// addTask / batchAddTasks——任务域写动词（plugin-task-loop
+// 内联 + 容器语义 slug 化改造，code-design §1）。
 //
-// 容器语义 slug 化改造面（source_kind/source_id/mode 退役）：
-//   · 容器 = slug 本身（通用执行容器，project_key 内唯一——uq_task_tasks_project_slug_local）；
-//     无容器主表 → 容器在场校验退役（弱引用）。
-//   · fix 判别单源化（圆桌处方 5）：fix_of_task_id 列 + isFixTask 单源谓词；addTask 拒裸
-//     `fix-%` 前缀容器 slug（ERR_CONTAINER_SLUG_INVALID）。
-//   · 任务级去重判据（判例 fix-11 硬约束——禁回退旧判据）：同源（fix_of_task_id）
-//     且未终态 + brief 相等 + context 键序无关规范化相等——三判据合取，异内容第二单正常建行。
-//   · batchAddTasks（修订裁决 10）：dry-run 收集制全量校验器零 db 写点 → 全过后整批单事务
-//     两遍式落库（①全量 INSERT → ②同事务连 task_edges + fix 链派生）；批内 dependsOn/before
-//     互引解析为批内 localId；校验失败零落库、落库中途失败全批回滚零残留。
-//   · 相位域随 features 表退役：相位守卫/重算整体摘除。
+// 容器语义 slug 化改造面（source_kind/source_id/mode退役）：
+// · 容器 = slug 本身（通用执行容器，project_key 内唯一——uq_task_tasks_project_slug_local）；
+// 无容器主表 → 容器在场校验退役（弱引用）。
+// · fix 判别单源化（圆桌处方 5）：fix_of_task_id 列 + isFixTask 单源谓词；addTask 拒裸
+// `fix-%` 前缀容器 slug（ERR_CONTAINER_SLUG_INVALID）。
+// · 任务级去重判据（硬约束——禁回退旧判据）：同源（fix_of_task_id）
+// 且未终态 + brief 相等 + context 键序无关规范化相等——三判据合取，异内容第二单正常建行。
+// · batchAddTasks（修订裁决 10）：dry-run 收集制全量校验器零 db 写点 → 全过后整批单事务
+// 两遍式落库（①全量 INSERT → ②同事务连 task_edges + fix 链派生）；批内 dependsOn/before
+// 互引解析为批内 localId；校验失败零落库、落库中途失败全批回滚零残留。
+// · 相位域随 features 表退役：相位守卫/重算整体摘除。
 //
 // 单事务全成全败（Hard Rule）：task_tasks 行 → task_edges 行 → task_records 行，任一步拒绝
 // 整体回滚零残留；闭包尾部（提交后）emitTasksChanged。一律 prepared statements。
@@ -111,14 +111,14 @@ function sortKeys(value: JsonValue): JsonValue {
   return value
 }
 
-/** 自然键复合呈现（'slug/localId'——dispatchPrompt TASK_ID / 环路径节点同口径） */
+/** 自然键复合呈现（'slug/localId'——dispatchPrompt TASK_ID 环路径节点同口径） */
 export function naturalKey(slug: string, localId: string): string {
   return `${slug}/${localId}`
 }
 
 /**
- * localId 混合分配：常规任务数值顺延（max(major, minor) 的 minor + 1，如 2.7 → 2.8；
- * 空库起点 1.1）+ 动态追加语义前缀 fix-N / disc-N（max(existing prefix-N) + 1）。
+ * localId 混合分配：常规任务数值顺延（max(major, minor) 的 minor + 1，如 → ；
+ * 空库起点）+ 动态追加语义前缀 fix-N / disc-N（max(existing prefix-N) + 1）。
  * 计数作用域 = project_key + slug（uq_task_tasks_project_slug_local 同容器键空间）。
  */
 export function allocateLocalId(
@@ -297,7 +297,7 @@ function assertChainDepthAllowed(
   }
 }
 
-/** block_source 状态守卫：blockSource=true 对 in_progress / 终态源 fail-loud（事务内先于一切写） */
+/** block_source 状态守卫：blockSource=true 对 in_progress 终态源 fail-loud（事务内先于一切写） */
 function assertBlockSourceAllowed(
   projectKey: string,
   source: TaskKeyRow,
@@ -331,8 +331,8 @@ export interface AddTaskInput {
   /** 容器键（容器 = slug 本身） */
   readonly slug: string
   readonly title: string
-  /** 任务类型（退役终态——task-loop-expert-carried-tasks Goal #3：类型值不再写入，
-   *  task_type 列恒空串占位；本参数仅为旧调用方编译兼容保留，域动词忽略其值） */
+  /** 任务类型（退役终态——task-loop-expert-carried-tasks ：类型值不再写入，
+   * task_type 列恒空串占位；本参数仅为旧调用方编译兼容保留，域动词忽略其值） */
   readonly type?: TaskType
   /** 专家指派键（expert 列写入；域动词不校验——必填与存在/启用校验只在工具层） */
   readonly expert?: string
@@ -387,9 +387,9 @@ function resolveContainerTask(
     .get(projectKey, slug, localId)
 }
 
-/** 任务级去重查捞（判例 fix-11 硬约束——修复任务去重三判据合取：同修复来源且未终态 +
- *  brief 相等 + context 键序无关规范化相等；task_type 一支随类型退役摘除；命中即复用既有行，
- *  异内容正常建行） */
+/** 任务级去重查捞（硬约束——修复任务去重三判据合取：同修复来源且未终态 +
+ * brief 相等 + context 键序无关规范化相等；task_type 一支随类型退役摘除；命中即复用既有行，
+ * 异内容正常建行） */
 function findReusableTask(
   db: Database.Database,
   sourceId: string,
@@ -428,8 +428,8 @@ function findReusableTask(
 }
 
 /** fix 去重命中时的 AC 补写（既有卡 AC 为空——判据单源谓词判；本次 AC 合格 → 同事务
- *  UPDATE ac_json + 追加 verb='update-ac' 审计行（actor='core'，写法照 update.ts）。
- *  回执 reused 保持为 true，调用点据此发射任务变更事件） */
+ * UPDATE ac_json + 追加 verb='update-ac' 审计行（actor='core'，写法照 update.ts）。
+ * 回执 reused 保持为 true，调用点据此发射任务变更事件） */
 function backfillReuseAc(
   db: Database.Database,
   now: string,
@@ -460,8 +460,8 @@ function backfillReuseAc(
 }
 
 /** task_tasks 行写入点（task_tasks 列面 v2——缺省 pending/medium 族；id 纯 UUID
- *  调用点生成。唯一键冲突原样上抛——错误映射归调用点语义，本 helper 零吞零转。
- *  退役三列（estimated_time/breaking/coverage_threshold）入参声明保留、值不落库） */
+ * 调用点生成。唯一键冲突原样上抛——错误映射归调用点语义，本 helper 零吞零转。
+ *退役三列（estimated_time/breaking/coverage_threshold）入参声明保留、值不落库） */
 function insertTaskRow(
   db: Database.Database,
   now: string,
@@ -493,7 +493,7 @@ function insertTaskRow(
     slug,
     localId,
     fields.title,
-    '', // task_type 列保留只读 NOT NULL——类型退役终态（Goal #3）：恒空串占位，不再写词表值
+    '', // task_type 列保留只读 NOT NULL——类型退役终态：恒空串占位，不再写词表值
     fields.brief ?? null,
     fields.acceptanceCriteria === undefined
       ? null
@@ -527,7 +527,7 @@ function insertAddRecord(
 }
 
 /** block-source 写路径内聚效果：源同事务置 blocked + auto-block 记录（不经转移校验面；
- *  fix-chain 边插入语句由调用点注入——单条 INSERT vs INSERT OR IGNORE 幂等形态分叉保留原样） */
+ * fix-chain 边插入语句由调用点注入——单条 INSERT vs INSERT OR IGNORE 幂等形态分叉保留原样） */
 function appendAutoBlock(
   db: Database.Database,
   now: string,
@@ -577,9 +577,9 @@ export async function addTask(
     const source = resolveAddSource(db, input)
 
     // ③ 任务级去重（两级去重之一）：同源且未终态 + brief 相等 +
-    //    context 键序无关规范化相等 → 复用既有行（reused=true；判例 fix-11 硬约束——
-    //    判据四支合取，异内容第二单正常建行，禁回退「同源同型即吞并」旧判据）；
-    //    既有卡 AC 为空而本次 AC 合格 → 同事务补写 ac_json + update-ac 审计行（回执仍 reused）
+    // context 键序无关规范化相等 → 复用既有行（reused=true；硬约束——
+    // 判据四支合取，异内容第二单正常建行，禁回退「同源同型即吞并」旧判据）；
+    // 既有卡 AC 为空而本次 AC 合格 → 同事务补写 ac_json + update-ac 审计行（回执仍 reused）
     if (source !== undefined) {
       const reused = reuseIfDuplicate(db, now, input, source)
       if (reused !== undefined) return reused
@@ -605,12 +605,12 @@ export async function addTask(
       })
     }
 
-    // ④d block_source 状态守卫（对 in_progress / 终态源 fail-loud）
+    // ④d block_source 状态守卫（对 in_progress 终态源 fail-loud）
     if (source !== undefined) {
       assertBlockSourceAllowed(input.projectKey, source, input.blockSource)
     }
 
-    // ⑤ localId 分配（blockSource → fix-N / 携源未阻 → disc-N / 常规 → 数值顺延）
+    // ⑤ localId 分配（blockSource → fix-N 携源未阻 → disc-N 常规 → 数值顺延）
     const localId = allocateLocalId(
       db,
       input.projectKey,
@@ -623,7 +623,7 @@ export async function addTask(
     )
 
     // ⑥ fix 链深 ≤6（沿 fix_of_task_id 列上溯——仅约束 blockSource 的 fix 任务，disc 继任不耗深）
-    //    ⑦/⑦b 增量环校验（dependsOn × blockSource × before 后继组合）
+    // ⑦/⑦b 增量环校验（dependsOn × blockSource × before 后继组合）
     assertAddCycleSafety(db, input, source, depends, successors, localId)
 
     return insertAddRows(db, input, source, depends, successors, localId, now)
@@ -732,7 +732,7 @@ function reuseIfDuplicate(
 }
 
 /** ⑥ fix 链深 ≤6（沿 fix_of_task_id 列上溯）⑦/⑦b 增量环校验（dependsOn × blockSource
- *  × before 后继组合）：自各 D 沿既有出边可达性 DFS 找 S */
+ * × before 后继组合）：自各 D 沿既有出边可达性 DFS 找 S */
 function assertAddCycleSafety(
   db: Database.Database,
   input: AddTaskInput,
@@ -964,7 +964,7 @@ function collectItemErrors(
     checkItemFixChain(db, projectKey, slug, tasks, item, fail)
   })
 
-  // 6. 依赖关系（批内互引解析为批内 localId / 库内既有任务；悬空收集 + 环检测）
+  // 6. 依赖关系（批内互引解析为批内 localId 库内既有任务；悬空收集 + 环检测）
   checkBatchDependencies(db, projectKey, slug, tasks, errors)
   const cycleErr = findBatchCycle(tasks)
   if (cycleErr !== undefined) errors.push(cycleErr)
@@ -1002,7 +1002,7 @@ function checkItemBasics(
   } else {
     seenLocalIds.set(item.localId, index)
   }
-  // 2. title（type 词表校验随工具层 type 退役移除——新任务不再写 task_type 词表值）
+  // 2. title（type 词表校验随工具层 type退役移除——新任务不再写 task_type 词表值）
   if (typeof item.title !== 'string' || item.title.trim() === '') {
     fail(
       'title',
@@ -1012,7 +1012,7 @@ function checkItemBasics(
     )
   }
   // 2b. AC 建卡门（判据单源谓词——缺席/空数组/空白条目收集拒，与 addTask 单条同门；
-  //     收集制保持一次报全，错误信封带该项 index + localId）
+  // 收集制保持一次报全，错误信封带该项 index + localId）
   const acIssue = acceptanceCriteriaIssue(item.acceptanceCriteria)
   if (acIssue !== undefined) {
     fail(
@@ -1166,9 +1166,9 @@ function checkItemFixChain(
     )
   }
   if (hit !== undefined) {
-    // 状态守卫按径归属：blocked 源必须走 fix 径（挂等待边承接）；in_progress / 终态源不可走
+    // 状态守卫按径归属：blocked 源必须走 fix 径（挂等待边承接）；in_progress 终态源不可走
     // fix 径（挂不了等待边）；disc 径不触源（零等待边、不 auto-block），源状态不限。
-    // Root cause: 守卫曾按 blockSource !== true 归到 disc 径——fix 径在 dry-run 零守卫且
+    // Root cause：守卫曾按 blockSource !== true 归到 disc 径——fix 径在 dry-run 零守卫且
     // 落库遍无事务内复核，终态源被建成 fix 并被 auto-block；disc 径反被拒。
     if (hit.task_status === 'blocked' && item.blockSource !== true) {
       fail(

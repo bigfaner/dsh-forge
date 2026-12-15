@@ -1,4 +1,4 @@
-// update-ac 变更行测试（plugin-task-loop 1.8——code-design §2 AC 载荷终态）：
+// update-ac 变更行测试（plugin-task-loop——code-design §2 AC 载荷终态）：
 // updateTask 改 AC 同事务 records 追加 verb='update-ac' 行（payload_json = 新版判据全文，
 // diff 相邻行可得变更）；不改 AC 零变更行；状态门拒改时零行落库（同事务原子）。
 import type { SQLInputValue } from 'node:sqlite'

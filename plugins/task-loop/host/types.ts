@@ -1,4 +1,4 @@
-// host/types.ts —— typert 边界类型公共面（wire DTO 单一出口）：官方 typert 生成器
+// host/types.ts——typert 边界类型公共面（wire DTO 单一出口）：官方 typert 生成器
 // 边界门要求 Remote 方法签名内的 workspace 类型自「public 非 root 子路径」导出
 // （exports['./types']；根出口 '.' 不在 PUBLIC_REMOTE_TYPE_ROOTS 白名单）。
 // 本文件仅类型再导出零实现（生成器 staging 以 ./src/types.ts 为取材面，tsc 门

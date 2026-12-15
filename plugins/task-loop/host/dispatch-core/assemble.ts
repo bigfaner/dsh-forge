@@ -1,4 +1,4 @@
-// dispatch-core · 组装面（S1a 可拆卸壳分层——implementation-blueprint §3 claim→组装→spawn
+// dispatch-core · 组装面（可拆卸壳分层——implementation-blueprint §3 claim→组装→spawn
 // 链的「组装」段）：路由档位（WorkerRouteProfile）→ toolFilter；路由 agentOptions → 兼容收口。
 // 纯函数（faces 依赖 type-only——本面运行期零 faces 依赖）——两消费者（工具壳/循环驱动器）同源。
 //
@@ -9,7 +9,7 @@
 // bug 四动词（record_bug/resolve_bug/get_bug/list_bugs）为跨域条件段：project bugs 服务
 // 在场现查（调用期求值，检测结果不缓存——AGENTS 1.6）在场才并入 essentials；缺席 = warn
 // 留痕 + 剔除 + emitDiag。deny = 全局拒绝集 + forge 闭环（类型 → 族矩阵随类型职责迁移退役
-// ——task-loop-expert-carried-tasks Goal #2，工具名族表与全局拒绝集保留）。
+//——task-loop-expert-carried-tasks ，工具名族表与全局拒绝集保留）。
 import {
   globalToolNamesOfToolsFace as readToolNamesOfToolsFace,
   intersectToolNames,
@@ -23,15 +23,15 @@ import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { ForgeDiagEmitFace, WorkerRouteProfile } from '../faces.js'
 
 /**
- * 全局工具注册名读取（bug 92d642c2 根因层）：装配期 `ctx.tools` 官方面直读——`schemas()`
+ * 全局工具注册名读取（根因层）：装配期 `ctx.tools` 官方面直读——`schemas`
  * 无参调用 = 全局视图（官方契约 dsh-tools index.d.ts:711「omitted = the global view」），
  * 无 parent 会话的作用域收窄。形状漂移/调用抛错 = undefined（调用方回落 parent 探针）。
- * （bug a5b12254 集中化：unknown 面校验实现单源 = contracts tool-projection.ts，本壳直连。）
+ * （集中化：unknown 面校验实现单源 = contracts tool-projection.ts，本壳直连。）
  */
 export const globalToolNamesOfToolsFace = readToolNamesOfToolsFace
 
-// 工具注册面投影/求交族单源 re-export（bug a5b12254 集中化——contracts tool-projection.ts；
-// 既有消费面 import 路径零变化）：金丝雀守卫 / shell 同族候选 / 探针可信判定。
+// 工具注册面投影/求交族单源 re-export（集中化——contracts tool-projection.ts；
+// 既有消费面 import 路径零变化）：金丝雀守卫 / shell 同族候选 探针可信判定。
 export {
   PROBE_CANARY_TOOL,
   probeIsSubdomain,
@@ -63,10 +63,10 @@ export {
  * keep-only、不含它们，故放开对 generic 档零影响。处置代理面另有显式拒绝
  * （TRIAGE_TASK_QUERY_DENY）——一次性分类器任务域动词恒拒。
  * 官方宿主（DSH harness）迁移判例：工具注册名 = snake_case（tools/submit-task.ts
- * TOOL = "submit_task" 单源）；本表随迁，且只收**真机注册面在场的名**——未注册名
+ * TOOL = "submit_task" 单源）；本表，且只收**真机注册面在场的名**——未注册名
  * （transitionFeature/listBugs/aggregateBugs/
- * validateMermaid 等）入 deny 会在探针缺席时被 driver restrict() 未知名 loud 校验
- * 拆一切 spawn（判例 plugin-task-loop/1.18-a：camelCase 旧名 + 未注册名直落 deny
+ * validateMermaid 等）入 deny 会在探针缺席时被 driver restrict 未知名 loud 校验
+ * 拆一切 spawn（判例 plugin-task-loop：camelCase 旧名 + 未注册名直落 deny
  * 连续 3 次 spawn 失败停循环）。探针在场时未知 deny 名会被求交剔除（双保险）。
  * add_tasks 入 deny（任务派生权限归主会话/循环处置层——task-tools-card-query：add_task 与
  * batch_add_tasks 已合并为 add_tasks，单/批同语义同拒）。knowledge 归并双 tool（knowledge_supersede/knowledge_reinstate）为
@@ -80,7 +80,7 @@ const FORGE_DENY_IN_WORKER: readonly string[] = [
   'stop_task_loop',
   'update_task',
   'record_impl_checkpoint', // 实现检查点写径——仅主 agent 面（查询径 query_impl_checkpoints 属专家内置查询集）
-  'transition_task', // 在飞任务暂停/中断入口仅经循环面（task-tools-transition Goal #2——worker 拒）
+  'transition_task', // 在飞任务暂停/中断入口仅经循环面（task-tools-transition——worker 拒）
   'knowledge_supersede',
   'knowledge_reinstate',
 ]
@@ -141,7 +141,7 @@ export const WORKER_PIPELINE_ESSENTIAL_TOOLS: readonly string[] = [
 /**
  * generic 档执行基础集（真机判例 expert-builtin-redistribution t-ac2 四轮阻塞定谳）：
  * 原宽度（管线必备两员）建立在「专家路由恒在场」假设上——专家缺席宿主（experts 服务
- * 未装载 / 档案未命中 / experts 服务 cwd 锚在桌面宿主解析失效）下 generic 档是常态，
+ * 未装载 档案未命中 / experts 服务 cwd 锚在桌面宿主解析失效）下 generic 档是常态，
  * keep-only 两员把写/执行族全滤除，worker 结构性瘫痪（todo_write 建单后零执行能力，
  * 只能如实 blocked）。保底并入选集 = fs 五员 + shell 同族双候选（pwsh/bash——求交层按
  * 平台解析在场候选者，contracts intersectToolNames shell 同族语义）；两族在收窄矩阵
@@ -193,19 +193,19 @@ export interface DeriveWorkerToolFilterOptions {
  * 核对单源在册；类型 → 族收窄矩阵已随类型职责迁移退役——白名单宽度由 allow keep-only 承载）。
  * 路由档位（WorkerRouteProfile）：
  * - expert：allow = 档案 tools（route.toolFilter.allow）∪ 管线必备用具集（并集保底公式
- *   原样——管线必备恒可见）；档案可放行面（followups #2）随档案 tools 白名单兑现。
+ * 原样——管线必备恒可见）；档案可放行面（followups #2）随档案 tools 白名单兑现。
  * - generic：allow = 管线必备用具集 ∪ 执行基础集（keep-only 启用，杜绝旧「纯 deny 面」
- *   形态把结算链必备滤除——执行基础集保 worker 在专家缺席宿主仍具备文件/shell 能力）。
+ * 形态把结算链必备滤除——执行基础集保 worker 在专家缺席宿主仍具备文件/shell 能力）。
  * bug 三动词跨域条件段：project bugs 服务在场现查（options.bugsPresent 调用期求值）——
  * 在场 = 三动词并入管线必备；缺席 = 三动词剔除 + diag warn 留痕（fix 链写径对本次派发
  * 不可用，可观测不静默）。
- * registeredTools 参数（bug 3cb118cf——989997bd 的 worker 面同族缺口）：真机已注册全局
+ * registeredTools 参数（的 worker 面同族缺口）：真机已注册全局
  * 工具名在场 = allow/deny 双面与其求交——官方 restrict 未知名 fail-closed loud 校验语义
  * 正确，错在滤器产出真机不存在的名：deny 真机未知名不入；allow shell 同族名解析为在场
  * 候选者，其余未知名 fail-soft 剔除（g-473 同口径），解析空集 fail-loud；缺席 = 双面不裁剪。
- * platform 参数（bug a5b12254）：探针不可信/缺席时 shell 同族平台确定性兜底——win32 → pwsh、
+ * platform 参数：探针不可信/缺席时 shell 同族平台确定性兜底——win32 → pwsh、
  * 其余 → bash；仅作用于 shell 同族名；缺省 = 不兜底。
- * （求交核心单源 = contracts intersectToolNames——bug a5b12254 集中化。）
+ * （求交核心单源 = contracts intersectToolNames——集中化。）
  */
 export function deriveWorkerToolFilter(
   route: WorkerRouteProfile,
@@ -213,8 +213,8 @@ export function deriveWorkerToolFilter(
   platform?: string,
   options?: DeriveWorkerToolFilterOptions,
 ): { allow?: string[]; deny: string[] } {
-  // 探针可信门（bug 92d642c2 真机定谳）：子域投影（非空但缺官方金丝雀 read）= 循环运行时
-  // 上下文的受限采样，不可作为裁剪/断言依据——回落 undefined（不裁剪不断言，e6669a50 前
+  // 探针可信门（真机定谳）：子域投影（非空但缺官方金丝雀 read）= 循环运行时
+  // 上下文的受限采样，不可作为裁剪/断言依据——回落 undefined（不裁剪不断言， 前
   // 形态）。真实注册缺损（探针含金丝雀而缺 essentials）仍走下方 fail-loud 断言。
   if (registeredTools !== undefined && probeIsSubdomain(registeredTools)) {
     registeredTools = undefined
@@ -253,7 +253,7 @@ export function deriveWorkerToolFilter(
     ...WORKER_PIPELINE_ESSENTIAL_TOOLS,
     ...(bugsPresent ? WORKER_BUG_ESSENTIAL_TOOLS : []),
   ]
-  // essentials 在场断言（bug e6669a50-G2）：注册面探针在场但管线必备未注册时，求交会把
+  // essentials 在场断言：注册面探针在场但管线必备未注册时，求交会把
   // 管线必备静默剔除——keep-only allow 缺 submitTask = worker 结算链静默瘫（比 loud 拆
   // spawn 更劣）。探针在即断言，缺一即 fail-loud。
   if (registeredTools !== undefined && registeredTools.length > 0) {
@@ -261,7 +261,7 @@ export function deriveWorkerToolFilter(
       (name) => !registeredTools.includes(name),
     )
     if (missingEssentials.length > 0) {
-      // 诊断面（bug 92d642c2 排查衍生）：报文携带探针实测注册名表——真机「投影里到底有
+      // 诊断面（排查衍生）：报文携带探针实测注册名表——真机「投影里到底有
       // 什么」一次运行即可定谳（缺席名表 = 探针命中子域投影，不再是考古题）。
       throw new Error(
         `pipeline essential tools not registered on this machine: [${missingEssentials.join(', ')}] — ` +
@@ -286,7 +286,7 @@ export function deriveWorkerToolFilter(
 }
 
 /**
- * 父会话真机已注册全局工具名读取位（bug 989997bd 起——toolFilter 与真机工具面求交的
+ * 父会话真机已注册全局工具名读取位（起——toolFilter 与真机工具面求交的
  * 取数缝，worker/triage 两面共用）：官方 `Agent` 面经 `ctx.get('tools')` 取类型化
  * `ToolsService | undefined` 传入 lib-api globalToolNamesOfToolsFace（投影单源）。
  * tools 缺席/投影读取抛错 = undefined（取数失败回落不裁剪——与修复前 loud 行为一致）。
@@ -298,7 +298,7 @@ export function registeredToolNamesOf(
 }
 
 /**
- * allow 名表与真机注册面求交（兼容再导出壳——bug a5b12254 集中化：实现单源 = contracts
+ * allow 名表与真机注册面求交（兼容再导出壳——集中化：实现单源 = contracts
  * intersectToolNames；既有消费面 import 路径零变化，语义逐字节等价）。shell 同族名解析为
  * 在场的候选者、其余未知名 fail-soft 剔除、已知名保序保留。registeredTools 缺席/空 =
  * 不裁剪（无探针不收紧）。抛错面：入表非空而解析全空 → Error fail-loud（keep-only 空表
@@ -337,8 +337,8 @@ const TRIAGE_TASK_QUERY_DENY: readonly string[] = [
 ]
 
 /**
- * triage 额外写面 deny（plugin-task-loop/1.18-a 判例）：contracts 名表 forge 族键仍为旧宿主
- * camelCase 名（plugin-forge legacy 在册——不可单方随迁），triage deny 不再全量收编名表键，
+ * triage 额外写面 deny（plugin-task-loop 判例）：contracts 名表 forge 族键仍为旧宿主
+ * camelCase 名（plugin-forge legacy 在册——不可单方），triage deny 不再全量收编名表键，
  * forge 写面（结算/缺陷写径）改在此显式列名（本宿主注册名）。
  */
 const TRIAGE_EXTRA_DENY: readonly string[] = [
@@ -348,13 +348,13 @@ const TRIAGE_EXTRA_DENY: readonly string[] = [
 ]
 
 /**
- * 处置代理 toolFilter（S1c 第二层——「收窄工具面」的只读放开形，loop-recurrence-hardening
+ * 处置代理 toolFilter（第二层——「收窄工具面」的只读放开形，loop-recurrence-hardening
  * §2.2.1）：一次性处置代理只做决策与台账深挖不执行——已知工具名 deny，唯 get_bug
  * 只读台账工具放行（问题分类器自主深挖缺陷背景与 errorType 语义归类；缺陷写面/任务域
  * 写动词/shell/fs 恒 deny——越权动作结构性不可达；输出契约 = 终态 output 文本内的 JSON
  * 决策，由宿主解析忠实执行）。deny 全集 = worker 名表 − get_bug + add_tasks 放行
  * （forge 动词）+ 全局拒绝集 − {get_bug}。
- * registeredTools 参数（bug 989997bd）：真机已注册全局工具名在场 = deny 与其求交；缺席
+ * registeredTools 参数：真机已注册全局工具名在场 = deny 与其求交；缺席
  * （取数缝失败/极简 profile）= 全表（与既有 loud 行为逐字节等价）。
  */
 export function deriveTriageToolFilter(registeredTools?: readonly string[]): {
@@ -362,7 +362,7 @@ export function deriveTriageToolFilter(registeredTools?: readonly string[]): {
 } {
   const deny = new Set<string>(WORKER_GLOBAL_DENY_TOOLS)
   // 名表按族收编、forge 族除外（键为旧宿主 camelCase 名——未注册名入 deny 会被 restrict
-  // loud 校验拆 spawn；forge 面写径由 TRIAGE_EXTRA_DENY 显式承载，判例 plugin-task-loop/1.18-a）
+  // loud 校验拆 spawn；forge 面写径由 TRIAGE_EXTRA_DENY 显式承载，判例 plugin-task-loop）
   for (const [name, fam] of Object.entries(WORKER_TOOL_NAME_FAMILY)) {
     if (fam !== 'forge') deny.add(name)
   }
@@ -371,7 +371,7 @@ export function deriveTriageToolFilter(registeredTools?: readonly string[]): {
   for (const name of TRIAGE_EXTRA_DENY) deny.add(name)
   // 只读放开 + 处置派生径（loop-recurrence-hardening §2.2.1 + 用户裁决 2026-11-02）：
   // get_bug = bug 台账单条全卡/链上下文只读径（在场面）；add_tasks = 处置分类后建 fix 卡
-  // 派生径（task-tools-card-query 合并更名，原 add_task 判例随迁）。其余写面不可达断言不变
+  // 派生径（task-tools-card-query 合并更名，原 add_task 判例）。其余写面不可达断言不变
   // （record_bug/resolve_bug/submit_task 仍在 deny）。
   deny.delete('get_bug')
   deny.delete('add_tasks')

@@ -1,5 +1,5 @@
-// transitionTask / pauseTask——任务域人工转移面（core forge/tasks/transition.ts 直迁——
-// plugin-task-loop 1.7 内联 + v1 列面适配：reason → note 列；相位域退役摘除）。
+// transitionTask / pauseTask——任务域人工转移面：
+// + v1 列面适配：reason → note 列；相位域退役摘除）。
 // 人类通道语义：from≠to 任意转移（八态 − 当前态）+ reason 必带；人类面缺省 actor='ui'，
 // 机械纠偏显式传 'core'；不进 plugin tool 面。
 // 单事务全成全败：行解析 → reason 校验 → 提前校验（assertTransitionAllowed 单源）→ 转移
@@ -119,7 +119,7 @@ export interface TransitionTaskInput {
   readonly actor?: 'plugin-tool' | 'ui' | 'core'
   /**
    * 校验面（缺省 'human'——既有 UI/RPC 通道行为零变化）；transition_task 工具传 'tool'
-   * （task-tools-transition Goal #1——工具面边矩阵先验，human 面边集不变）
+   * （task-tools-transition——工具面边矩阵先验，human 面边集不变）
    */
   readonly face?: TransitionFace
 }
@@ -142,7 +142,7 @@ export async function transitionTask(
     }
 
     // ③ 提前校验：toStatus ∈ transitionTargets(current, face)——与调用面同一纯函数零漂移
-    //    （缺省 human；transition_task 工具面传 'tool'）
+    // （缺省 human；transition_task 工具面传 'tool'）
     assertTransitionAllowed(
       row.task_status,
       input.toStatus,

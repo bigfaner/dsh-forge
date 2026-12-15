@@ -1,4 +1,4 @@
-// 1.17 · 进度事件模块单测：数据守卫形状面 + append 适配链（agents → agent.session.append
+// · 进度事件模块单测：数据守卫形状面 + append 适配链（agents → agent.session.append
 // 鸭子消费）+ 链断/抛错 fail-soft。declare-module 合并不可运行期断言——键身份锚由
 // ForgeProgressEventKeyAssertion 编译期承担（dispatch-loop 同款）。
 import { describe, expect, it, vi } from 'vitest'
@@ -158,7 +158,7 @@ describe('registerProgressEventVocabulary（#35 读侧词汇注册）', () => {
     await Promise.resolve()
     expect(KNOWN_SESSION_EVENT_TYPES.has(FORGE_PROGRESS_EVENT_TYPE)).toBe(true)
   })
-  // forge/spec-handoff 写入方词汇登记已迁 spec 侧（plugin-interaction-contract M1）——
+  // forge/spec-handoff 写入方词汇登记已迁 spec 侧（plugin-interaction-contract）——
   // 「同批登入」断言随写入方一并退役，本插件词汇表只登 'forge/progress' + 'forge/schedule'。
   it('幂等：重复注册不抛错不劣化', () => {
     expect(() => {

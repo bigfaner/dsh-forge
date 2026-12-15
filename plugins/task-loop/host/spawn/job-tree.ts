@@ -1,7 +1,7 @@
 // worker 进程树 Job Object 整树回收（dispatch-loop-hardening 改进 4）。
 // in-process worker 与宿主同进程——worker 的孙进程（pwsh/node/git）= 宿主直接子进程，
 // Node 无 Job Object 原生 API：本文件经 per-worker keeper 监督进程（PowerShell + Add-Type
-// P/Invoke，pwsh 7 优先/Windows PowerShell 5.1 回退）落「CreateJobObject(KILL_ON_JOB_CLOSE)
+// P/Invoke，pwsh 优先/Windows PowerShell 回退）落「CreateJobObject(KILL_ON_JOB_CLOSE)
 // → 子进程逐个 AssignProcessToJobObject → 任意终态 TerminateJobObject 整树回收」。
 // 归属仲裁（嵌套 Job 误归属消解）：keeper 不单方 assign——新宿主子进程上报 candidate，
 // host 端（本模块 activeGuards 登记）先报者 claim、余者 exclude，单点归属零嵌套竞争；
@@ -170,7 +170,7 @@ public struct JOBOBJECT_EXTENDED_LIMIT_INFORMATION
 
 /**
  * keeper PowerShell 协议脚本（args: hostPid, pollMs, exclusionsCsv, assemblyPath, queueDir）。
- * 兼容 Windows PowerShell 5.1（无 runspace/stdin 依赖——指令走文件队列，宿主消亡自检回收）。
+ * 兼容 Windows PowerShell （无 runspace/stdin 依赖——指令走文件队列，宿主消亡自检回收）。
  */
 const KEEPER_PS = `
 $ErrorActionPreference = 'Stop'
@@ -240,7 +240,7 @@ while (-not $stop) {
 [Console]::Out.Flush()
 `
 
-/** PowerShell 可执行解析（pwsh 7 优先，缺席回退 Windows PowerShell 5.1——keeper 全兼容面） */
+/** PowerShell 可执行解析（pwsh 优先，缺席回退 Windows PowerShell——keeper 全兼容面） */
 let powerShellExe: string | undefined
 
 function resolvePowerShell(): string {
@@ -277,7 +277,7 @@ export function ensureKeeperAssembly(
     const assemblyPath = join(dir, `jobtree-native-v${JOB_TREE_VERSION}.dll`)
     const scriptPath = join(dir, `jobtree-keeper-v${JOB_TREE_VERSION}.ps1`)
     if (!existsSync(scriptPath))
-      writeFileSync(scriptPath, '\uFEFF' + KEEPER_PS, 'utf8') // BOM——PS 5.1 无 BOM 按 ANSI 读，中文注释乱码破坏解析
+      writeFileSync(scriptPath, '\uFEFF' + KEEPER_PS, 'utf8') // BOM——PS 无 BOM 按 ANSI 读，中文注释乱码破坏解析
     if (!existsSync(assemblyPath) || deps.forceCompile === true) {
       const csPath = join(dir, `jobtree-native-v${JOB_TREE_VERSION}.cs`)
       writeFileSync(csPath, KEEPER_CS, 'utf8')
@@ -377,7 +377,7 @@ class WorkerTreeGuardImpl implements WorkerTreeGuard {
     this.launcher = launcher
     this.hostPid = hostPid
     this.enabled = enabled
-    // Root cause: 队列目录原落 Temp（Temp 清理器在 keeper 存活期掏目录 → 在途 terminate
+    // Root cause：队列目录原落 Temp（Temp 清理器在 keeper 存活期掏目录 → 在途 terminate
     // 指令丢失 = 整树回收失效，孤儿进程吃 commit）。基址改注入缝：宿主传应用数据锚
     // （会话级瞬态运行时域），缺省 env 覆写，最终缺省保留 Temp（插件便携缺省）。
     this.queueDir = join(queueBaseDir, `queue-${randomUUID()}`)
@@ -444,7 +444,7 @@ class WorkerTreeGuardImpl implements WorkerTreeGuard {
       void raw.exited.then(() => {
         if (process.env.DSH_FORGE_TREE_GUARD_DEBUG === 'on')
           jobTreeDiag('job-tree-debug', 'keeper exited before reclaim')
-        // Root cause: reclaim() 为 guard 复位先清 keeperPid——以 keeperPid===undefined 判
+        // Root cause: reclaim 为 guard 复位先清 keeperPid——以 keeperPid===undefined 判
         // 「未就绪先亡」会把正常回收后的 keeper 退出误诊为禁用；就绪与否独立记账。
         if (!this.keeperReady) {
           this.keeperDead = true
@@ -524,7 +524,7 @@ class WorkerTreeGuardImpl implements WorkerTreeGuard {
 
   /** 指令投递（文件队列——写临时名后原子改名，keeper 只认 *.cmd 零部分读） */
   private send(line: string): void {
-    // Root cause: 禁用态只置 enabled 却无人消费——keeper 行照旧进 send()，同因写失败连喷；
+    // Root cause：禁用态只置 enabled 却无人消费——keeper 行照旧进 send，同因写失败连喷；
     // terminate 例外（reclaim 兜底独立于 enabled——孤儿防护不可被禁用态拦截）。
     if (!this.enabled && line !== 'terminate') return
     if (this.done && line !== 'terminate') return
@@ -562,7 +562,7 @@ class WorkerTreeGuardImpl implements WorkerTreeGuard {
     this.done = true
     this.keeperPid = undefined // guard 复位——回收即失能，后续知会行零动作
     if (keeper === undefined || this.keeperDead) {
-      // keeper 从未生效（spawn 失败 / 未就绪先亡）——无回收面
+      // keeper 从未生效（spawn 失败 未就绪先亡）——无回收面
       this.reclaimPromise = Promise.resolve(false)
       return this.reclaimPromise
     }

@@ -1,4 +1,4 @@
-// task-loop.db 新线 v1（plugin-task-loop 1.6）——entities.md §3 DDL 单源直落：
+// task-loop.db 新线 v1（plugin-task-loop）——entities.md §3 DDL 单源直落：
 // 六表 + 9 CREATE INDEX（含 2 棵 UNIQUE）+ 2 表级 UNIQUE + 6 append-only 触发器。
 // 命名纪律（entities.md 文首）：约束/索引/触发器全名 `task_` 前缀——共库 db 级命名空间
 // 由全名前缀杜绝；行级归属键 project_key 为容器维度键前导列（task_tasks / task_checkpoints），
@@ -14,14 +14,14 @@ import { TASK_LOOP_MIGRATIONS_V2 } from './version-2.js'
 import { TASK_LOOP_MIGRATIONS_V3 } from './version-3.js'
 import { TASK_LOOP_MIGRATIONS_V4 } from './version-4.js'
 
-/** task-loop.db schema 版本上限（独立版本线；version 1 起新线，version 2 起表结构 v2，
- *  version 3 起 expert 专家指派列，version 4 起档位列 tiers——facets 改名换算）。 */
+/** task-loop.db schema 版本上限（独立版本线；version 起新线，version 起表结构 v2，
+ * version 起 expert 专家指派列，version 起档位列 tiers——facets 改名换算）。 */
 export const TASK_LOOP_DB_SCHEMA_VERSION = 4
 
 /**
  * 分域版本线锚（R3-dba「锚域不锚表集合」）：openDatabase domain 选项值——
  * 共库形态下版本门只判读本域版本线，spec/knowledge 等异域先行抬升的版本不触发拒开
- * （bug e62f3458 处方）；单装缺省形态同锚（自持库单域独占，语义不变）。
+ * （处方）；单装缺省形态同锚（自持库单域独占，语义不变）。
  */
 export const TASK_LOOP_DB_SCHEMA_DOMAIN = 'task-loop'
 

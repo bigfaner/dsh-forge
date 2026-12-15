@@ -1,17 +1,17 @@
-// spawn 替换缝 + 回放计划驱动器（worker-exec-evidence-replay/fix-1——B 层 dogfood-sc-m3
+// spawn 替换缝 + 回放计划驱动器（worker-exec-evidence-replay——B 层 dogfood-sc-m3
 // 回放化：proposal 附录路径 B 的装配消费面）。两成员：
-//   · 进程内一次性替换缝（setForgeSpawnOverride/takeForgeSpawnOverride）——单测/嵌入
-//     装配的程序化注入位；take 即摘（一次性，防跨装配泄漏）。
-//   · 回放计划驱动器（createPlanReplaySpawn）——数据驱动的 e2e 注入位：env
-//     DSH_FORGE_REPLAY_PLAN 指向计划 JSON（e2e spec 启动前落盘），按
-//     （taskKey, occurrence）键回放录制的 worker 行为；零模型、零真实 LLM 调用。
+// · 进程内一次性替换缝（setForgeSpawnOverride/takeForgeSpawnOverride）——单测/嵌入
+// 装配的程序化注入位；take 即摘（一次性，防跨装配泄漏）。
+// · 回放计划驱动器（createPlanReplaySpawn）——数据驱动的 e2e 注入位：env
+// DSH_FORGE_REPLAY_PLAN 指向计划 JSON（e2e spec 启动前落盘），按
+// （taskKey, occurrence）键回放录制的 worker 行为；零模型、零真实 LLM 调用。
 // 行为词汇（回放面封闭，fail-loud）：
-//   · abort —— spawn 成功（句柄即回）而 worker 无结算死亡（result 拒绝）——异常终止
-//     阶梯（SC-M3 ① halted 分支）的产品行为面，非 spawn 机制故障（ERR_SPAWN_FAILED 不在）；
-//   · script —— 依序执行动作：tool（forge 工具经 runTool 真执行——submitTask/addTask
-//     落账 actor/session 链与录制轮同产品写路径）、fs-write（工作区内文件写入——工件
-//     代位）、git-commit（夹具仓提交——commit_hash 代位，'$commit' 哨兵替换进后续
-//     tool args）。键漂移（无匹配条目）= spawn 拒绝面，绝不回落真实模型 spawn。
+// · abort——spawn 成功（句柄即回）而 worker 无结算死亡（result 拒绝）——异常终止
+// 阶梯（SC- ① halted 分支）的产品行为面，非 spawn 机制故障（ERR_SPAWN_FAILED 不在）；
+// · script——依序执行动作：tool（forge 工具经 runTool 真执行——submitTask/addTask
+// 落账 actor/session 链与录制轮同产品写路径）、fs-write（工作区内文件写入——工件
+// 代位）、git-commit（夹具仓提交——commit_hash 代位，'$commit' 哨兵替换进后续
+// tool args）。键漂移（无匹配条目）= spawn 拒绝面，绝不回落真实模型 spawn。
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, resolve, sep } from 'node:path'
@@ -25,7 +25,7 @@ import type { WorkerTreeGuard } from './job-tree.js'
 /** 回放计划 env 键（e2e 启动 env——值 = 计划 JSON 绝对路径；缺席 = 缝不生效） */
 export const REPLAY_PLAN_ENV = 'DSH_FORGE_REPLAY_PLAN'
 
-/** triage 处置代理 spawn label 后缀（triage.ts 同源——回放面独立计划键识别锚，fix-13） */
+/** triage 处置代理 spawn label 后缀（triage.ts 同源——回放面独立计划键识别锚） */
 const TRIAGE_LABEL_SUFFIX = ' · 处置分析'
 
 // ─────────────────────────── 进程内一次性替换缝 ───────────────────────────
@@ -96,7 +96,7 @@ export interface PlanEntry {
   readonly actions?: readonly PlanAction[]
   /**
    * script 专用：终态 output 覆写（缺席 = 动作文回合拼接）。triage 处置代理回放形态：
-   * 零动作 + output 承载结构化决策 JSON（parseTriageDecision 消费面）——fix-13。
+   * 零动作 + output 承载结构化决策 JSON（parseTriageDecision 消费面）——。
    */
   readonly output?: string
 }
@@ -207,7 +207,7 @@ export function createPlanReplaySpawn(
   const treeGuard = deps.treeGuard ?? noopWorkerTreeGuard
   const counts = new Map<string, number>()
   return async (request) => {
-    // cwd 钉定核销（1.14 判例修复）：请求携带钉定检出（loopSourced 径）时与计划工作区
+    // cwd 钉定核销（判例修复）：请求携带钉定检出（loopSourced 径）时与计划工作区
     // 归一比对——回放 worker 会话 cwd 恒 = 计划工作区根（index.ts 装配直写 header.cwd），
     // 不一致 = 回放面拒绝（fail-loud，无重定向形态）
     if (
@@ -225,7 +225,7 @@ export function createPlanReplaySpawn(
         `[replay-plan] spawn 请求无 label（taskKey 不可判——回放面拒绝）：${JSON.stringify(request.label)}`,
       )
     }
-    // triage 处置代理 spawn（fix-13——fix-7 起真实 spawn 经同一缝）：label 后缀「 · 处置分析」
+    // triage 处置代理 spawn（起真实 spawn 经同一缝）：label 后缀「 · 处置分析」
     // 即独立计划键 `${taskKey} · 处置分析`——与 worker 派发序列 occurrence 计数互不污染
     // （否则 triage spawn 会吃掉同任务 worker 二轮条目，行为面错位）。
     const planKey = request.label!.endsWith(TRIAGE_LABEL_SUFFIX)

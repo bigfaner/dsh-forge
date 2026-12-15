@@ -1,5 +1,5 @@
-// S1a · dispatch-core 独立单测（可拆卸壳分层验收项——「不依赖工具面装配」）：
-// dispatchCore(deps, exec, args) 直调——零 createDispatchTaskTool / 零 args 解析 /
+// · dispatch-core 独立单测（可拆卸壳分层验收项——「不依赖工具面装配」）：
+// dispatchCore(deps, exec, args) 直调——零 createDispatchTaskTool 零 args 解析 /
 // 零 ToolExecFace。覆盖 claim→组装→spawn→事件发射主链 + guard 机械的 guardKey
 // 参数化（decisions #18：粘性载体 = guard 键而非会话 id——工具壳填会话 id、循环填
 // LoopInstanceId，两消费者互不污染）+ 后台 dispatched 回执与 job 内防线回灌。
@@ -570,7 +570,7 @@ describe('dispatchCore S3 接线（adopt + loopSourced → claimTask）', () => 
       projectId: 'p-1',
     })
     expect(h.claimInputs).toEqual([{ projectKey: 'p-1', sessionId: 's-shell' }])
-    expect(attribution.slug).toBe('feat-x') // claim 后归属槽 = 任务容器（默认桩领取 feat-x/2.5）
+    expect(attribution.slug).toBe('feat-x') // claim 后归属槽 = 任务容器（默认桩领取 feat-x）
   })
 
   it('loopSourced=true 无 adopt（循环常规领取）：仅标记位落面——就绪盲选语义零变化', async () => {
@@ -751,7 +751,7 @@ describe('dispatchCore 后台径（dispatched 回执 + job 内回灌进 guardKey
       kind: 'dispatched',
       taskRef: { slug: 'feat-x', localId: '2.5' },
       title: 'Implement the thing',
-      type: 'bug-hunter', // 类型标签位口径——有 expert 取 expert 键（Goal #3）
+      type: 'bug-hunter', // 类型标签位口径——有 expert 取 expert 键
       workerSessionId: 'worker-bg',
       jobId: 'forge-dispatch-1',
       pool: {
@@ -784,7 +784,7 @@ describe('dispatchCore 后台径（dispatched 回执 + job 内回灌进 guardKey
   })
 })
 
-// ─────────────────────────── scoped 池快照口径 + 重入标识（run-tasks-host-command/1.10） ───────────────────────────
+// ─────────────────────────── scoped 池快照口径 + 重入标识（run-tasks-host-command） ───────────────────────────
 
 describe('scoped 池快照口径 + 重入标识（1.10：快照分流 taskStats(slug) + claimed.reclaimed → reEntered）', () => {
   it('scoped 调用：taskStats 查询携带 slug（四计数 = 容器口径）——no-task 读与结算 spawned 读同口径', async () => {
@@ -916,7 +916,7 @@ describe('路由档位 spawn 组装消费（模块④——resolveWorkerProfile�
       loopArgs({ source: { slug: 'feat-x' } }),
     )
     // 取用恰一次、按任务 expert 列——expertKey 由 claim 结果带回（harness 缺省 expert = bug-hunter）
-    // 取用恰一次、按任务 expert 列（snapshot() 的 expert = bug-hunter；类型映射已退役）
+    // 取用恰一次、按任务 expert 列（snapshot 的 expert = bug-hunter；类型映射已退役）
     expect(profileCalls).toEqual(['bug-hunter'])
     const req = h.spawnRequests[0]!
     expect(req.toolFilter.allow).toBeDefined()

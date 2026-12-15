@@ -1,4 +1,4 @@
-// dispatch-core · 返回面契约（S1a 可拆卸壳分层；Interface 2 四分支 + 失败 DTO）——
+// dispatch-core · 返回面契约（可拆卸壳分层；Interface 2 四分支 + 失败 DTO）——
 // 核心面产出、工具壳渲染/再导出的共享结果词汇。DispatchCoreFailure 与 tools/format
 // ForgeToolFailure 同形结构（壳面判别与 render 消费）——核心面零反依赖工具面：
 // 共享形状独立声明，结构兼容双向可赋值。
@@ -15,7 +15,7 @@ export interface DispatchSpawnedResult {
   readonly outcome: 'success' | 'blocked'
   readonly taskRef: TaskRef
   readonly title: string
-  /** 类型标签位（task-loop-expert-carried-tasks Goal #3）：有 expert 取 expert 键，无 expert 的旧任务取原 task_type 词表值 */
+  /** 类型标签位（task-loop-expert-carried-tasks）：有 expert 取 expert 键，无 expert 的旧任务取原 task_type 词表值 */
   readonly type: string
   /** claim 简报指纹（task_records.claim 行双记同值） */
   readonly digest: string
@@ -49,7 +49,7 @@ export interface DispatchCoreFailure {
    */
   readonly category?: 'ended-without-settlement'
   /**
-   * worker 回合终止事实（bug d5c4a1fa——无结算失败径携带；缺席 = spawn 阶段失败或
+   * worker 回合终止事实（无结算失败径携带；缺席 = spawn 阶段失败或
    * run 拒绝径）。循环侧按 error.code 码路由的载体（官方背书：route on code, never
    * by parsing message）；下游渲染面零消费零感知（附加键）。
    */
@@ -73,7 +73,7 @@ export type DispatchTaskResult =
       jobId: string
       pool: PoolSnapshot
       /** 幂等重入标识（claim 返回 reclaimed——同任务已有派发在先；渲染面据此附「等待结算再续派」
-       *  指引，防 scoped 循环对在飞任务重复 spawn；新领取零此键） */
+       * 指引，防 scoped 循环对在飞任务重复 spawn；新领取零此键） */
       readonly reEntered?: boolean
     }
   | { kind: 'no-task'; pool: PoolSnapshot }

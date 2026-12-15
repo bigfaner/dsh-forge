@@ -1,4 +1,4 @@
-// 官方服务缝窄面（task-loop 迁移批）：官方服务消费面 = 官方包类型 Pick 投影 / 消费切片
+// 官方服务缝窄面（task-loop 迁移批）：官方服务消费面 = 官方包类型 Pick 投影 消费切片
 // （AGENTS §1.12 零手写 ctx 镜像；可降级服务 ctx.get 现查——AGENTS 1.6）；槽名出自 lib-ui。
 import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { IWorkspaces } from '@deepseek-ai/dsh-api-workspace-controller/client'

@@ -1,11 +1,11 @@
-// 参数收窄共享原语（packages/plugin-forge/src/tools/args.ts 直迁子集——仅保留方言表达
+// 参数收窄共享原语（src/tools/args.ts 子集——仅保留方言表达
 // 不了的语义校验；形状校验——对象根/必填/类型/词表 enum/数组元素类型——已由 defineTool
 // 前置校验以 ToolArgsError 承担（AGENTS §1.10），不再在此重复）。保留理由逐原语注明：
 // optionalString——空串视为缺省（agent 空串噪声归 absent，schema 无此语义）；
 // optionalStringArray——元素非空（schema items 只表达元素类型，非空不可表达）；
 // optionalFraction——0–1 上下界（作者方言无 minimum/maximum）；
 // requiredEnum——执行点词表兜底（impl_checkpoint 的 mark 因 review-wave-<n> 带序数形态
-// 归一不能进 schema enum——bug 6171ecd4）；
+// 归一不能进 schema enum）；
 // requiredString——必填非空（schema 保证在场与类型，非空不可表达）。
 // 错误信息统一带 tool 可读上下文（英文同款）。
 

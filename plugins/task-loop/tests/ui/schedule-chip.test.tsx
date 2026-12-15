@@ -2,7 +2,7 @@
 // 列表槽状态钮）。替身全在测试侧注入：投影读面（useProjection stub）。本卡落渲染四态 +
 // 分组/提示纯函数 + 无点击绑定 + 插槽装配断言（design/ui.md §六——槽名/id/order/组件
 // 本体，AC 四.5）。
-// 渲染基座平移 plugins/spec/tests/ui/spec-chip.test.tsx 写法（happy-dom、createRoot +
+// 渲染基座与 plugins/spec/tests/ui/spec-chip.test.tsx 同写法（happy-dom、createRoot +
 // act 夹具、renderToStaticMarkup 静态断言）。
 // @vitest-environment happy-dom
 // act 环境旗标（react act 警告消音——渲染基座同径声明）。

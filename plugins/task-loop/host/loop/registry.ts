@@ -1,15 +1,15 @@
-// loop · 运行时登记表（plugin-forge src/loop/registry.ts 直迁——proposal plugin-task-loop
-// 任务 1.11 dispatchTask/stopTaskLoop 工具壳段；容器语义 slug 化：LoopSourceRef = { slug }，
+// loop · 运行时登记表（plugin-forge src/loop/registry.ts——
+// 任务 dispatchTask/stopTaskLoop 工具壳段；容器语义 slug 化：LoopSourceRef = { slug }，
 // bySource(source{kind,slug}) → bySlug(slug)，key 面去 kind）。进程内不持久化、重启即空 =
 // 启动对账（reconcileInterrupted，随循环驱动器迁移落位）的判据；终态注销分两径——用户停止
 // 即登记表删除；三终态（全部完成/等待超时/连续派发失败）转等待处理册保留（见
 // LoopAwaitingRegistry——新实例 = guard 计数复位）。LoopInstanceId：启动时
-// crypto.randomUUID() 生成（每次启动 = 新实例）。
+// crypto.randomUUID 生成（每次启动 = 新实例）。
 import type { TaskRef } from '../domain/tasks/types.js'
 // 类型单向依赖（type-only——运行期零 import，不成环）：挂起载荷承载升级事件全文
 import type { LoopEscalation } from './driver-face.js'
 // 类型单向依赖（type-only）：写回登记的池计数与六项阻塞信息词表 = 注入渲染面的消费形状
-// （1.4——driver 写回登记，渲染面纯消费同一词表，零翻译层）
+// （driver 写回登记，渲染面纯消费同一词表，零翻译层）
 import type { BlockedTaskExtras, LoopProgressCounts } from './injection.js'
 
 /** 循环实例 id（UUID——登记表键 + guard 粘性载体 + stop/替换定位） */
@@ -68,7 +68,7 @@ export interface LoopRecord {
   readonly runtimeDir?: string
   inFlight?: LoopInFlight
   /**
-   * forge/loop-started 已发标记（plugin-interaction-contract M1——每循环实例至多发一次，
+   * forge/loop-started 已发标记（plugin-interaction-contract——每循环实例至多发一次，
    * 内存态记在本实例上：重启即空（新实例重发，spec 侧幂等吸收）；挂起续接 resume 仍在
    * 同一实例内，已发过不再发）
    */
@@ -78,37 +78,37 @@ export interface LoopRecord {
   /** 接管会话集（挂起循环的其它会话触达资格；registry.remove 随登记整体蒸发） */
   readonly takeoverSessions: Set<string>
   /**
-   * 池计数投影（1.4——每次结算后任务池计数写回：已完成/待处理/已阻塞；渲染注入只读
+   * 池计数投影（每次结算后任务池计数写回：已完成/待处理/已阻塞；渲染注入只读
    * 登记记录，不查库。机制侧未写回时渲染面按零值投影，纯投影零影子状态）
    */
   progress?: LoopProgressCounts
   /**
-   * 已阻塞任务的六项阻塞信息（1.4——任务以 blocked 结算时写回：原因/提交哈希/续跑说明/
+   * 已阻塞任务的六项阻塞信息（任务以 blocked 结算时写回：原因/提交哈希/续跑说明/
    * 修复链/同缝复发/归类与事故目录；按任务键去重，同任务再阻塞覆写旧信息；缺席项键省略
    * = 渲染面缺席行省略同语义）
    */
   blockedInfo?: readonly LoopBlockedTaskInfo[]
   /**
-   * 飞轮指标投影（1.5——循环全部完成时写回：指标 + 阈值与越阈判定 + 已用修复轮次，与
+   * 飞轮指标投影（循环全部完成时写回：指标 + 阈值与越阈判定 + 已用修复轮次，与
    * 计数同一登记机制；渲染注入只读登记记录。检查点域缺席/读故障 = 不写（缺席行省略同
    * 语义，fail-soft 收口零受阻）
    */
   flywheel?: LoopFlywheelRecord
   /**
-   * 重启重建投影（end-of-loop-instruction 1.8——重建径写入，运行径零写）：
+   * 重启重建投影（end-of-loop-instruction——重建径写入，运行径零写）：
    * · lastLoopState = 容器 dispatch.jsonl 最后一条 loop-state 快照——suspend 重建时
-   *   scenario 沿用原值（渲染与后续消费面的场景词单源；认领径的沿用上一条记忆仍归
-   *   driver 的实例域 WeakMap，重建登记无该记忆 = 回落确认清除词，两径互不替代）；
+   * scenario 沿用原值（渲染与后续消费面的场景词单源；认领径的沿用上一条记忆仍归
+   * driver 的实例域 WeakMap，重建登记无该记忆 = 回落确认清除词，两径互不替代）；
    * · ts = 该事件时点（多容器重建按事件时间先后排序）；
    * · leftoverSuspended = 容器内循环来源的已挂起任务键集（'slug/localId'）——循环级
-   *   「遗留」行数据源，不论最后一条 verb 为哪个，非空即列；循环再启动时按登记
-   *   生命周期恢复为待处理。
+   * 「遗留」行数据源，不论最后一条 verb 为哪个，非空即列；循环再启动时按登记
+   * 生命周期恢复为待处理。
    */
   rebuild?: LoopRebuildProjection
 }
 
 /** loop-state 快照（登记侧词表单份——driver 的 LoopStateSnapshot 同形，registry 不 import driver 防成环；
- *  词表开放 string 同 lib LoopStatePayload——重建读面直取事件原文，场景词映射归渲染面收窄） */
+ * 词表开放 string 同 lib LoopStatePayload——重建读面直取事件原文，场景词映射归渲染面收窄） */
 export interface LoopRebuildStateSnapshot {
   /** 重建径只收等待处理族（startup/stop 不重建——类型面即文档） */
   readonly verb: 'suspend' | 'finish-all' | 'timeout' | 'halt'
@@ -126,7 +126,7 @@ export interface LoopRebuildProjection {
 }
 
 /**
- * 飞轮指标登记行（1.5——循环全部完成时写回登记：四指标数值口径 = driver
+ * 飞轮指标登记行（循环全部完成时写回登记：四指标数值口径 = driver
  * flywheelMetricsOf（loop/driver.ts 纯函数单点）；阈值与越阈判定取 settings
  * flywheel.reviewWaveThreshold，与 reviewAutoFixRounds 无关；已用修复轮次按
  * spec「修复轮次与配置」口径——review-wave-N 行数、created_at 不早于 first-pass-complete，
@@ -136,11 +136,11 @@ export interface LoopRebuildProjection {
 export interface LoopFlywheelRecord {
   /** 一次通过率 = first-pass 时任务数 / merged（缺席 = 当前帧）时任务数 */
   readonly passRate: number
-  /** 返工增量比 = first-pass 后 commit 增量 / 全量 commit（无 merged 帧 = 0） */
+  /** 返工增量比 = first-pass 后 commit 增量 全量 commit（无 merged 帧 = 0） */
   readonly reworkRatio: number
   /** 修正波次 = review-wave-N 标记行数（全史行数——指标口径） */
   readonly waveCount: number
-  /** fix 密度 = fix 任务数 / 任务总数（当前帧） */
+  /** fix 密度 = fix 任务数 任务总数（当前帧） */
   readonly fixDensity: number
   /** 越阈判定阈值（settings flywheel.reviewWaveThreshold，缺席默认 6） */
   readonly threshold: number
@@ -185,10 +185,10 @@ export interface LoopRegistry {
 }
 
 /** 等待处理的登记册扩展面（接口隔离——活循环门控消费 LoopRegistry 窄面零感知；
- *  等待处理登记单独存放：不参与同容器独占与会话单活门控，按容器/按会话查活循环不返回它。
- *  终态三径（全部完成/等待超时/连续派发失败）经 awaitHandling 转册保留；重开循环
- *  （removeAwaitingHandling）与 stop_task_loop 确认清除（remove）时移除。进程内不持久化，
- *  重启后由循环状态持久化的重建径恢复（重建归装配任务）。 */
+ * 等待处理登记单独存放：不参与同容器独占与会话单活门控，按容器/按会话查活循环不返回它。
+ * 终态三径（全部完成/等待超时/连续派发失败）经 awaitHandling 转册保留；重开循环
+ * （removeAwaitingHandling）与 stop_task_loop 确认清除（remove）时移除。进程内不持久化，
+ * 重启后由循环状态持久化的重建径恢复（重建归装配任务）。 */
 export interface LoopAwaitingRegistry extends LoopRegistry {
   /** 活循环终态转等待处理（登记从活循环册移入等待处理册） */
   awaitHandling(record: LoopRecord): void

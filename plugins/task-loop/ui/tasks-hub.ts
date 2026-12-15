@@ -1,4 +1,4 @@
-// tasks-changed 订阅中枢（1.13——ui-slots.md §②：tasks-changed 订阅随迁改型）：
+// tasks-changed 订阅中枢（ui-slots.md §②：tasks-changed 订阅改型）：
 // dsh web / desktop = forgeTasks follow 流（@Remote mode:'stream'——先 baseline 后增量帧，
 // workspace-controller feed 同型）+ 快照镜像；流不可达（face 缺席/流抛错）= 降级终态
 // （投影快照单源 + 定时静默重取——体验优化降级，正确性 host 单点保证）。
@@ -78,7 +78,7 @@ export function createTasksBoardHub(
     const tick = (): void => {
       if (disposed) return
       // 轮询重取 = list 契约形态直投（query 即 TasksChannelRequests["list"] 兼容切片——
-      // source{kind,slug}，bug 553ec45a/0cb51984 修型：零 slug 键）
+      // source{kind,slug}， 修型：零 slug 键）
       void options.client
         .list(options.query)
         .then((cards) => {

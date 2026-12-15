@@ -232,7 +232,7 @@ describe('renderInjection · 渲染骨架（两级分组与标准状态词）', 
       }),
     )
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    // 唤醒时注入必须在场（2.12）：段不置空——净化后全文在场（挂起场景体任务级行）
+    // 唤醒时注入必须在场：段不置空——净化后全文在场（挂起场景体任务级行）
     const text = renderInjection('sess-a1', registry)
     expect(text).toContain(
       '任务级：dispatch-loop-hardening/2.〈unknown-token〉',
@@ -669,7 +669,7 @@ describe('renderStateSection · S3 挂起（死锁疑似）', () => {
       '- 材料：`C:\\rt\\d\\3.2\\_incident\\`',
       '',
     ])
-    // 3.3 只有 reason——其余缺席行省略（截到下一组头）
+    // 只有 reason——其余缺席行省略（截到下一组头）
     const start41 = lines.indexOf('任务级：dispatch-loop-hardening/4.1')
     expect(lines.slice(start33, start41)).toEqual([
       '任务级：dispatch-loop-hardening/3.3',
@@ -677,7 +677,7 @@ describe('renderStateSection · S3 挂起（死锁疑似）', () => {
       '- 原因：依赖 3.2 的接口形状。',
       '',
     ])
-    // 4.1 无 extras——组头在场、零空值行
+    // 无 extras——组头在场、零空值行
     expect(lines).toContain('任务级：dispatch-loop-hardening/4.1')
     expect(text).not.toMatch(/<[^<>\n]+>/)
   })

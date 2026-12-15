@@ -1,5 +1,5 @@
-// stop_task_loop tool（plugin-forge src/tools/stop-task-loop.ts 直迁——proposal
-// plugin-task-loop 任务 1.11；slug 化：slug 可选 = 停本会话循环——byOwner(sessionId)，
+// stop_task_loop tool（plugin-forge src/tools/stop-task-loop.ts——proposal
+// plugin-task-loop 任务 ；slug 化：slug 可选 = 停本会话循环——byOwner(sessionId)，
 // source_kind 全退役）。语义 = 请求停止该容器/本会话的派发循环：与 /stop-dag-tasks 双入口
 // 同 registry 判活（同一驱动器 stopLoop——统一结束处理单源：在途 worker 取消、孤儿任务真化
 // interrupted、收口叙述 + 结束通知、终态注销）。

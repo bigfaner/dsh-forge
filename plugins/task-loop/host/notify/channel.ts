@@ -5,7 +5,7 @@
 //
 // 接口收窄（loop-event-delivery §接口收窄）：notice/followup/settle 三方法收敛为 send
 // 统一单出口——官方 agent.send(message, target, wakeup) 一等把手（InboxTarget
-// 'next-turn'|'next-step'，承重口径 = 'next-step'（官方合法值——bug 8d1a18bd 真机定罪
+// 'next-turn'|'next-step'，承重口径 = 'next-step'（官方合法值——真机定罪
 // 非法 'nextStep' 零落库）：claim 时 next-step 队列整批并取）。
 // 唤醒与否只以 wakeup 参数区分（场景表路由：⑩⑬⑭⑮⑯⑰ true，其余 false）；消息形态
 // （source.kind 铸造：forge-dispatch / forge-loop / dispatch-loop-settled）由 form 载体
@@ -28,7 +28,7 @@ export interface NarrationSendOptions {
   readonly form?: NarrationForm
   /** 预构建场景单行摘要（折叠位；缺席 = 折叠位回退整段截断） */
   readonly headline?: string
-  /** 循环叙述上下文（1.18 AD-4——forge-loop source 结构化字段） */
+  /** 循环叙述上下文（AD-4——forge-loop source 结构化字段） */
   readonly loop?: ForgeLoopNarrationMeta
 }
 

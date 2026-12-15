@@ -1,5 +1,5 @@
-// unblockTask——任务域 blocked→pending 出口薄壳动词（core forge/tasks/unblock.ts 直迁——
-// plugin-task-loop 1.7 内联 + v1 列面适配：reason → note 列；相位域退役摘除）。
+// unblockTask——任务域 blocked→pending 出口薄壳动词：
+// + v1 列面适配：reason → note 列；相位域退役摘除）。
 // actor 由通道推断：unblockTask = tool 专属动词，审计行 actor 恒 'plugin-tool'。
 // 单事务全成全败：行解析 → reason 必带 → agent 面矩阵先验（blocked→pending 唯一入口格）
 // → 转移 UPDATE → 'unblock' 审计行；**不挂恢复钩子**（pending ∉ 满足集——结构性不命中）；

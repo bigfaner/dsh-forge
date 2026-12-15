@@ -165,7 +165,7 @@ const REVIEW_TASK_AC_PARAMETERS = {
 type ReviewTaskAcArgs = InferArgs<typeof REVIEW_TASK_AC_PARAMETERS>
 
 /** results 项形状收窄（criterion/met/evidence 三者必填——缺失/劣形即拒；数组至少 1 项为
- *  方言外约束（minItems 在作者方言不存在），留在执行点显式拒绝——spec 已裁决） */
+ * 方言外约束（minItems 在作者方言不存在），留在执行点显式拒绝——spec 已裁决） */
 function reviewItemsOf(a: ToolArgsRecord): ReviewTaskAcItem[] {
   const raw = a['results']
   if (!Array.isArray(raw) || raw.length === 0) {

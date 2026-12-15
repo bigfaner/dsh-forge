@@ -1,5 +1,5 @@
-// update_task tool（task-tools-card-query Goal #3——入参面收口 15 → 12：estimated_time /
-// coverage_threshold / depends_on_append 退役；depends_on 改为 {add, remove} 增量调整；
+// update_task tool（task-tools-card-query——入参面收口 15 → 12：estimated_time /
+// coverage_threshold / depends_on_append退役；depends_on 改为 {add, remove} 增量调整；
 // tiers 可改、取值校验同建卡；返回前置节带边来源 origin）。定位 = 域动词薄封装：updateTask
 // （update.ts，dependsOn 整体置换 + 存活边保留原 origin），本文件做 snake_case 入参收窄 +
 // depends_on 增量语义（读当前前置边 → 算增删后终集 → 传整体置换）+ 更新后快照文本投影。
@@ -391,7 +391,7 @@ async function updateTaskExecute(
 }
 
 /** tool 定义工厂（deps 注入 verbDeps——域写动词薄封装 + 前置边读经 queryTask；
- *  expertQueryEmitOf = 专家查询发射缝现查——expert 校验同建卡口径，池未装载只校验键格式） */
+ * expertQueryEmitOf = 专家查询发射缝现查——expert 校验同建卡口径，池未装载只校验键格式） */
 export function createUpdateTaskTool(
   deps: UpdateTaskToolDeps,
 ): TaskToolDefinitionFace {

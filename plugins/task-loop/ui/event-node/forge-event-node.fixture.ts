@@ -1,19 +1,19 @@
-// forge-progress-card-invariant-hardening 1.5 · 真实日志回放 fixture：
-// bug fafc1fb7 案发样本（纯 progress 组「同数据先在场后消失不自愈」）的会话事件序列。
+// forge-progress-card-invariant-hardening · 真实日志回放 fixture：
+// 案发样本（纯 progress 组「同数据先在场后消失不自愈」）的会话事件序列。
 //
 // 样本来源：durable 会话事件库（官方 session store）——
-//   session id: 637fab65-83e5-4aac-be24-991970f37e43（worktree forge-dirs-query-tool）
-//   原始日志: <dsh-home>/sessions/--Z-...-forge-dirs-query-tool--/session-637fab65-*/session.v4.jsonl.zstd
-//   事件骨架（提案记载）: turn/start(seq 5) → forge/progress(seq 27–36) → answer(seq 37) → turn/end(seq 39)
-//   forge/progress 实际落点: seq 27, 29, 30, 36（骨架区间内穿插非 fold 事件）。
+// session id: 637fab65-83e5-4aac-be24-991970f37e43（worktree forge-dirs-query-tool）
+// 原始日志: <dsh-home>/sessions/--Z-...-forge-dirs-query-tool--/session-637fab65-*/session.v4.jsonl.zstd
+// 事件骨架（提案记载）: turn/start(seq 5) → forge/progress(seq 27–36) → answer(seq 37) → turn/end(seq 39)
+// forge/progress 实际落点: seq 27, 29, 30, 36（骨架区间内穿插非 fold 事件）。
 //
 // 裁剪纪律：fold 纯函数只消费 type/seq/time/data（data 内 id/content 首个 text block/source），
-//   其余载荷字段（system 提示全文、request header、skill catalog 等）一律裁去——被 fold
-//   消费的字段逐字保留真实值，零改写。
+// 其余载荷字段（system 提示全文、request header、skill catalog 等）一律裁去——被 fold
+// 消费的字段逐字保留真实值，零改写。
 //
 // 后续偶发样本入库扩充路径：再现回归（组卡消失/锚漂移类）时从 durable session store 按
-//   session id 检索 events，裁剪后在本文件追加导出（命名 incident-<bug 短 id>），并在矩阵
-//   测试（forge-event-node.replay.test.ts）引用。
+// session id 检索 events，裁剪后在本文件追加导出（命名 incident-<bug 短 id>），并在矩阵
+// 测试（forge-event-node.replay.test.ts）引用。
 import type { ForgeMessageEventLike } from './forge-event-node.js'
 
 /**

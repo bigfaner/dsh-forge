@@ -1,4 +1,4 @@
-// 1.3 单测 —— worker 进程树 Job Object 整树回收（spawn/job-tree.ts）：
+// 单测——worker 进程树 Job Object 整树回收（spawn/job-tree.ts）：
 // keeper 进程协议（ready/candidate/assigned/assign-failed ←；claim/exclude/terminate →
 // 经指令文件队列）经注入桩 launcher 全测（真 keeper = PowerShell P/Invoke，真机端到端
 // 取证另行归档）。锁面：①win32 门（非 win32 = 禁用态 no-op，launcher 不触）；②spawn
@@ -590,9 +590,9 @@ describe('队列目录锚（queueBaseDir）', () => {
   })
 })
 
-// ───────────── sink 接线时序（diag-milestone-coverage 1.5——引导期 typed diag 可达性锁面）─────────────
-// 生产装配序：setJobTreeDiagSink(diag) 在插件装配体顶部（index.ts:109）同步执行，
-// 守卫只经 treeGuard() 惰性创建（index.ts:391——首个 worker spawn 时点），恒晚于接线；
+// ───────────── sink 接线时序（diag-milestone-coverage——引导期 typed diag 可达性锁面）─────────────
+// 生产装配序：setJobTreeDiagSink(diag) 在插件装配体顶部（插件装配体顶部）同步执行，
+// 守卫只经 treeGuard 惰性创建（index.ts——首个 worker spawn 时点），恒晚于接线；
 // 本锁面证明：sink 已接线形态下，引导期失败（queueDir 创建失败）发 typed
 // event=job-tree-queue 行（不经 console 兜底）——console 兜底仅剩缝未接线的单测形态。
 

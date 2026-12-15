@@ -1,5 +1,5 @@
-// schedule · 问询候选的过滤与分组排列（forge-schedule-command 架构设计 §3；任务 5）：
-// 候选 = 已批准状态（forge/spec-list-query serial 事件现查——plugin-interaction-contract M1）
+// schedule · 问询候选的过滤与分组排列（forge-schedule-command 架构设计 §3）：
+// 候选 = 已批准状态（forge/spec-list-query serial 事件现查——plugin-interaction-contract）
 // ∧ 检查点表无 retro-done 行（真实域服务现查）；排列为纯函数：roadmap 标题字典序 →
 // milestone seq 升序 → 无 roadmap 归属排后，组内保持列表既有序。多选问询经
 // EscalationAskFace 同构收束（multiSelect 标记透传官方问询项多选能力——escalation-ask.ts
@@ -41,8 +41,8 @@ export interface ScheduleCheckpointsFace {
 }
 
 /** 容器任务读面窄面（可续跑判定布尔读面——task-loop 任务域单点函数签名镜像，零上游
- *  import；就绪 pending ∨ 已中断 ∨ 循环来源挂起的判定全在 list.ts 单点函数，本模块不内含
- *  就绪谓词与终态集合）。可选字段缺席兼容（结构超集实现——TasksService 直满足）。 */
+ * import；就绪 pending ∨ 已中断 ∨ 循环来源挂起的判定全在 list.ts 单点函数，本模块不内含
+ * 就绪谓词与终态集合）。可选字段缺席兼容（结构超集实现——TasksService 直满足）。 */
 export interface ScheduleContainerTasksFace {
   /** 容器内是否存在可续跑任务（就绪 pending ∨ interrupted ∨ 循环来源 suspended） */
   hasResumable(q: {
@@ -69,7 +69,7 @@ export interface MultiSelectAskFace {
 export interface ScheduleQuestionsDeps {
   /**
    * 已批准 spec 清单查询闭包（forge/spec-list-query serial 发射——plugin-interaction-
-   * contract M1；undefined = 取数不可用，消费侧按既有 unavailable 口径降级）
+   * contract ；undefined = 取数不可用，消费侧按既有 unavailable 口径降级）
    */
   readonly querySpecList: (
     input: SpecListQueryInput,

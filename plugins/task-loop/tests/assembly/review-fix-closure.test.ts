@@ -1,4 +1,4 @@
-// 修复闭环装配级测试（ac-projection-alignment-and-review §2.4 t12——真库 :memory: 全序列钉）：
+// 修复闭环装配级测试（ac-projection-alignment-and-review §2.4 t12——真库 :memory：全序列钉）：
 // 复核 met=false → 修复卡派生（既有 fix 链 blockSource 径）+ 源任务 blocked → 修复卡 success
 // → 源任务恢复（auto-restore）→ 新 worker 结算成为最新行、投影以它为准（复核行保留为历史）。
 // 装配级 = 真实 TasksService（域动词全集）+ 真实 settlement-repo，零桩注入。

@@ -1,7 +1,7 @@
 // 结构化消费面（定位：业务——插件对 dsh 宿主服务的消费形状锚定）。
 // 官方服务一律按官方类型消费（AGENTS §1.12——零结构同型镜像）：本面对官方服务的
 // 消费子面 = 官方包类型的 re-export / Pick / Omit 投影（spec 插件 faces 同型先例）；
-// 真实现（SystemPrompt / JobRegistry / CommandRuntime / 真 Context）结构兼容。
+// 真实现（SystemPrompt / JobRegistry / CommandRuntime 真 Context）结构兼容。
 // 官方包依赖口径：定义期/类型期 devDependency，打包外置、由宿主运行期解析同源份。
 // 域内契约类型（diag 投影、专家档、worker 路由、project 目录缝）为本插件自有契约，
 // 不属官方镜像。
@@ -67,7 +67,7 @@ export interface ForgeDispatchMessageSource {
 }
 
 declare module '@deepseek-ai/dsh-llm/message' {
-  // forge notice 径 source kind 声明合并（api-handbook 4.3 同型——forge-loop-source.ts
+  // forge notice 径 source kind 声明合并（api-handbook 同型——forge-loop-source.ts
   // 已合并 'forge-loop'，本处补 notice 径）
   interface MessageSourceMap {
     'forge-dispatch': ForgeDispatchMessageSource
@@ -151,7 +151,7 @@ export interface ToolSessionContext {
   /** 会话工作区根（官方 session.header.cwd）；非 agent 调用无此值 */
   readonly cwd: string | undefined
   /** 会话预设 id——**当前值**（'agent-preset/selected' 事件回放 > 出生头，上游 agentPreset
-   *  投影同径——expedition/blitz 容器语境；无预设 = undefined） */
+   * 投影同径——expedition/blitz 容器语境；无预设 = undefined） */
   readonly agentPreset: string | undefined
 }
 
@@ -162,7 +162,7 @@ function clampSummary(text: string): string {
 
 /** 叙述文本 → 官方 UserMessage 形状（createUserMessage 语义结构化最小面：id 铸造 + role/content/source）。
  * headline = 预构建场景单行摘要（可选——传入则 source.summary=headline；缺省回退整段截断，兼容不破坏）。
- * followup 径（1.18 AD-4 循环哨兵）source.kind='forge-loop'——机器发出的 user-role 消息带类型化
+ * followup 径（AD-4 循环哨兵）source.kind='forge-loop'——机器发出的 user-role 消息带类型化
  * source，消费端按 kind 分派为循环叙述卡而非人工输入蓝气泡；loop 上下文挂结构化字段
  * {loopKind,runId,task,state}（runId 铸发唯一）。notice 径保持 forge-dispatch 生产者归因不变。 */
 function forgeUserMessage(
@@ -186,7 +186,7 @@ function forgeUserMessage(
 /**
  * 指令行消息（S2 producer 显式提交——/plan 先例的 forge 消费形）：known command 经上游
  * slash 仲裁路由 command plane 执行时注册表本身零转录（"the registry itself submits
- * nothing"），指令单行的转录承载 = producer 显式提交的 user 消息（1.18 AD-4——source
+ * nothing"），指令单行的转录承载 = producer 显式提交的 user 消息（AD-4——source
  * kind 'forge-loop'：机器发出的指令单行非人工输入，消费端按循环叙述面分派；经
  * agent.followup 收件开新回合——会话非 blank 化）。
  */
@@ -230,12 +230,12 @@ function warnSettleUndelivered(
 }
 
 /** 官方 InboxTarget 承重值（loop-event-delivery——官方 dsh-agent InboxTarget = 'next-turn' |
- * 'next-step'，真机定罪 bug 8d1a18bd：非法 target 'nextStep' 的 send 永不落 agent/inbox/spliced；
+ * 'next-step'，真机定罪 ：非法 target 'nextStep' 的 send 永不落 agent/inbox/spliced；
  * next-step 队列 claim 整批并取）。 */
 const INBOX_TARGET_NEXT_STEP = 'next-step' as const
 
 /**
- * 未进入态激活缝（bug 8d1a18bd 修复——叙述径与指令径 run-dag-tasks enterLiveRoot 同源）：
+ * 未进入态激活缝（修复——叙述径与指令径 run-dag-tasks enterLiveRoot 同源）：
  * host sessionController.resolveAgent 活根解析闭包（装配期经 index.ts enterAgent 惰性
  * ctx.get 注入）。可选：缺席 = 单参形态向后兼容（registry 把手直用）。
  */
@@ -250,7 +250,7 @@ export type NarrationActivationFace = (
  * （⑩⑬⑭⑮⑯⑰ 唤醒径 + 结算单点，路由由 narrator 按 SCENARIOS 场景表换算）；消息 source
  * kind 铸造（forge-dispatch / forge-loop）供 GUI 折叠判别——结算径与唤醒径同形
  * （spec §消息元数据：S2–S7 消息统一带 forge-loop source + task/state/summary≤120）。
- * 激活恒先行（bug 8d1a18bd——真机定罪：注册表可持陈旧把手，send 面在场而运行时内件已死，
+ * 激活恒先行（真机定罪：注册表可持陈旧把手，send 面在场而运行时内件已死，
  * 调用静默无效即零落库）：激活缝在场即每 send 调用先解析活根，激活活根为收件目标首选；
  * registry 把手仅在激活面缺席/失败/返回非活根时兜底。会话无活根（主会话已关闭/删除）或
  * send 面缺席 = 静默跳过（settle 形态加必达告警——降级为任意会话凭 slug 认领处置）；
@@ -306,7 +306,7 @@ export function adaptAgentNarrationChannel(
             ? undefined
             : registry.get(SessionId(sessionId))
         // 激活失败走 registry 兜底：注册表可持陈旧把手（send 面在场而运行时内件已死，
-        // 调用静默无效即零落库——bug 8d1a18bd 同源）——必达告警留痕（激活成功径零日志）。
+        // 调用静默无效即零落库——同源）——必达告警留痕（激活成功径零日志）。
         if (activationFailed && target !== undefined) {
           emitForgeDiag(diag, {
             level: 'warn',
@@ -339,7 +339,7 @@ export function adaptAgentNarrationChannel(
 
 // ─────────────────────────── 诊断发射面（AGENTS §7——diag/log 事件域类型化 emit 单面） ───────────────────────────
 
-// DIAG_EVENT 单源在 @dsh-forge/lib-api（bug 5f7d7ebd——faces.ts 镜像常量已删，
+// DIAG_EVENT 单源在 @dsh-forge/lib-api（faces.ts 镜像常量已删，
 // 与 core telemetry 消费同一事件域，杜绝双份字面量漂移）。
 
 /** 诊断发射基础载荷（contracts DiagEventPayload 结构子面——process 进程位由发射缝统一补齐） */
@@ -460,10 +460,10 @@ export function busEmitFaceOf(ctx: HostCtxFace): PluginEventEmit | undefined {
   return undefined
 }
 
-// ─────────────────────────── 项目容器目录解析缝（S1c/S4 装配接线收口——incident-log 落盘面） ───────────────────────────
+// ─────────────────────────── 项目容器目录解析缝（/S4 装配接线收口——incident-log 落盘面） ───────────────────────────
 
 /** 项目域服务收窄面（反向解析缝消费两法：getProject 反查 ws_path + deriveTaskStoreDir 单源派生；
- *  project 目录事实能力归 project 插件（提案 §一裁决）——结构化子面消费，零类型级依赖） */
+ * project 目录事实能力归 project 插件（提案 §一裁决）——结构化子面消费，零类型级依赖） */
 export interface ForgeProjectDirServiceFace {
   getProject(
     projectId: string,
@@ -477,8 +477,8 @@ export interface ForgeProjectDirServiceFace {
 export type ProjectDirServiceFace = ForgeProjectDirServiceFace
 
 /**
- * projectId → 容器库目录记忆（incident-log 的反向解析缝落点——1.11 装配接线收口）。
- * 解析链：projectId → getProject().ws_path（workspaceDir canonical path）→ deriveTaskStoreDir
+ * projectId → 容器库目录记忆（incident-log 的反向解析缝落点——装配接线收口）。
+ * 解析链：projectId → getProject.ws_path（workspaceDir canonical path）→ deriveTaskStoreDir
  * （{tasksHome}/{flatten}@{hash8} 单源——插件不复制派生逻辑）。两跳皆异步而事件子文件夹
  * 落盘为同步径，以记忆化桥接：resolve 只读记忆（未命中触发懒解析并按 fail-soft 返回
  * undefined——该次详情行省略，后续命中），warm 供装配期逐绑定项目预热。
@@ -495,7 +495,7 @@ export interface ProjectContainerDirs {
 }
 
 /**
- * projectId → 项目工作区根（ws_path canonical）记忆（bug 8b041612 修正缝：
+ * projectId → 项目工作区根（ws_path canonical）记忆（修正缝：
  * modelingReportPresent 卷宗探测的 dir 语义 = 工作区根，非容器库目录——两缝分置）。
  * 记忆化脚手架与 ProjectContainerDirs 同构（resolve 只读记忆 + warm 预热 + 解析中占位
  * ''），但空结果策略相反：本缝空（项目未注册 / ws_path 空白）= delete 记忆、下次触发
@@ -516,8 +516,8 @@ export interface ProjectWorkspaceRoots {
 // 注册行归 host/index.ts 装配面（builtin-redistribution）。
 
 /** 本包包名（registerRoot 的 pluginName 实参——专家实例 ID 前缀 `插件名#键`，proposal
- *  expert-squad-default-routing D6 寻址契约；缺席 = expert-squad 侧回落 `plugin` 前缀，
- *  experts.<实例ID> 配置键结构性不命中）。 */
+ * expert-squad-default-routing D6 寻址契约；缺席 = expert-squad 侧回落 `plugin` 前缀，
+ * experts.<实例ID> 配置键结构性不命中）。 */
 export const FORGE_PACKAGE_NAME = '@dsh-forge/task-loop' as const
 
 /**
@@ -526,11 +526,11 @@ export const FORGE_PACKAGE_NAME = '@dsh-forge/task-loop' as const
  */
 export interface ExpertsServiceFace {
   /** 按键取档案（不存在/禁用 → 实现侧 fail-loud 抛错，消息含键名）。reasoning = experts
-   *  服务折叠应答档位（①条目 > ②档案 frontmatter > ③defaultAgentOptions——expert-squad
-   *  buildEntry 单源；'low'|'medium'|'high'，缺省 = 不下发 effort）。
-   *  返回面由 lib/api ExpertProfile 派生（expert-profile-contract-to-lib——档案形状单源，
-   *  与改前手写字段清单逐字段一致：name/personaMd 必填，title/tools/model/provider/reasoning
-   *  可选；不带 expertKey 注解）。 */
+   * 服务折叠应答档位（①条目 > ②档案 frontmatter > ③defaultAgentOptions——expert-squad
+   * buildEntry 单源；'low'|'medium'|'high'，缺省 = 不下发 effort）。
+   * 返回面由 lib/api ExpertProfile 派生（expert-profile-contract-to-lib——档案形状单源，
+   * 与改前手写字段清单逐字段一致：name/personaMd 必填，title/tools/model/provider/reasoning
+   * 可选；不带 expertKey 注解）。 */
   get(
     key: string,
   ): Pick<ExpertProfile, 'name' | 'personaMd'> &
@@ -541,31 +541,31 @@ export interface ExpertsServiceFace {
       >
     >
   /** 可用专家键枚举（默认只含启用项——includeDisabled 显式开启才含禁用；缺席 = 实现面
-   *  未供枚举，消费方回落 fail 提示经 list_experts 自查）。 */
+   * 未供枚举，消费方回落 fail 提示经 list_experts 自查）。 */
   list?(opts?: {
     includeDisabled?: boolean
   }): readonly { readonly name: string }[]
   /** 追加 plugin 内置层 root（只登记不重扫——生效须显式 refresh 一次；pluginName = 实例
-   *  ID 前缀，FORGE_PACKAGE_NAME 单源）。 */
+   * ID 前缀，FORGE_PACKAGE_NAME 单源）。 */
   registerRoot(ctx: Context, dir: string, pluginName?: string): void
   /** 整体重扫（registerRoot 后的显式生效面；结构可选——缺席 = 实现无刷新语义）。 */
   refresh?(): Promise<void>
 }
 
 /** claim 链消费的专家档案投影（ExpertEntry 收窄——persona 组装所需最小字段集；
- *  由 lib/api ExpertProfile 契约派生（expert-profile-contract-to-lib——档案形状单源），
- *  不再手写档案字段。 */
+ * 由 lib/api ExpertProfile 契约派生（expert-profile-contract-to-lib——档案形状单源），
+ * 不再手写档案字段。 */
 export type ForgeExpertProfile = Pick<ExpertProfile, 'name' | 'personaMd'> &
   Partial<
     Pick<ExpertProfile, 'title' | 'tools' | 'model' | 'provider' | 'reasoning'>
   > & {
-    /** 取用面注解（bug 17734753）：本次解析最终生效的专家键（任务 expert 列取用）；
-     *  仅 claim 结果带回消费，persona/spawn 组装面不读。 */
+    /** 取用面注解：本次解析最终生效的专家键（任务 expert 列取用）；
+     * 仅 claim 结果带回消费，persona/spawn 组装面不读。 */
     readonly expertKey?: string
   }
 
 /**
- * spawn 组装消费的档案工具/模型投影（expert-squad-forge 1.4——ForgeExpertProfile 再收窄：
+ * spawn 组装消费的档案工具/模型投影（expert-squad-forge——ForgeExpertProfile 再收窄：
  * tools → deriveWorkerToolFilter 的 allow 并集面、model → agentOptions.model 覆盖；
  * 缺席键 = 对应组装面回落现状）。
  */
@@ -578,16 +578,16 @@ export interface WorkerDispatchProfile {
 }
 
 /** 档案取用面：按专家键取档案（core 零 IO 纪律——IO 全在本面闭包内）。
- *  专家键只取任务 expert 列（task-loop-expert-carried-tasks Goal #2——类型映射与
- *  settings 类型键路由退役）；键缺席 = 返回 undefined（persona 仅程序段形态兼容，
- *  派发走通用 worker 档）；键在场而档案缺失/禁用 = experts.get 错误原样外抛
- *  （claim 期 fail-loud——键拼错同样阻断派发且消息含键名，任务留 pending）。
- *  命中档案时生效键以 expertKey 注解随档案带回（bug 17734753——claim 两径合一取回）。 */
+ * 专家键只取任务 expert 列（task-loop-expert-carried-tasks——类型映射与
+ * settings 类型键路由退役）；键缺席 = 返回 undefined（persona 仅程序段形态兼容，
+ * 派发走通用 worker 档）；键在场而档案缺失/禁用 = experts.get 错误原样外抛
+ * （claim 期 fail-loud——键拼错同样阻断派发且消息含键名，任务留 pending）。
+ * 命中档案时生效键以 expertKey 注解随档案带回（claim 两径合一取回）。 */
 export type ExpertProfileResolver = (
   expertKey?: string,
 ) => Promise<ForgeExpertProfile | undefined>
 
-/** 专家不可用三态（M2 experts 事件化——查询返回形态决定，三态报错文案各自可区分） */
+/** 专家不可用三态（experts 事件化——查询返回形态决定，三态报错文案各自可区分） */
 export type ExpertUnavailableKind = 'pool-absent' | 'not-found' | 'disabled'
 
 /** 专家键不可用（fail-loud——claim/spawn 链把明确报错上抛，任务留 pending 可修后重派） */
@@ -633,7 +633,7 @@ export async function queryExpertProfileOrThrow(
     ...(result.model !== undefined ? { model: result.model } : {}),
     ...(result.provider !== undefined ? { provider: result.provider } : {}),
     ...(result.reasoning !== undefined ? { reasoning: result.reasoning } : {}),
-    // 生效键随档案带回（bug 17734753——claim 两径合一取回）
+    // 生效键随档案带回（claim 两径合一取回）
     expertKey: key,
   }
 }
@@ -641,9 +641,9 @@ export async function queryExpertProfileOrThrow(
 /** 建档案取用面（装配单例——core claim 链经依赖注入消费；专家查询发射缝缺席 = undefined 不注入） */
 export function createExpertProfileResolver(deps: {
   /** forge/expert-profile-query serial 发射面（ctx.serial 最小能力面——tool-family
-   *  expertQueryEmitOf 现查绑定；M2 起 experts 服务键零读取） */
+   * expertQueryEmitOf 现查绑定； 起 experts 服务键零读取） */
   readonly emit: PluginEventEmit
-  /** 装配期 refresh 完成屏障（expert-squad-forge 1.10——首调先等待本 promise 结算）。 */
+  /** 装配期 refresh 完成屏障（expert-squad-forge——首调先等待本 promise 结算）。 */
   readonly ready?: Promise<void>
   /** 诊断发射缝（查询降级/报错抛出点留痕；缺席 = 零 emit） */
   readonly diag?: ForgeDiagEmitFace
@@ -669,7 +669,7 @@ export type WorkerAgentOptions = {
 }
 
 /** 派发路由档位（模块④）：expert = experts 在场且档案命中；generic = 缺席/未命中兜底档。
- *  同结算门异路由：settle 核不感知本档位（结构性不变量）。 */
+ * 同结算门异路由：settle 核不感知本档位（结构性不变量）。 */
 export interface WorkerRouteProfile {
   readonly kind: 'expert' | 'generic'
   /** generic = 父会话 agentOptions 原样继承（provider/model 同源） */
@@ -686,9 +686,9 @@ export interface WorkerRouteProfile {
 /**
  * 派发路由档位解析（消费点现查单源——AGENTS 1.6：experts 在场性每次派发调用期求值，
  * 检测结果永不 memoize；expertsOf 现查缝由装配方闭包注入）。专家键只取任务 expert 列
- * （task-loop-expert-carried-tasks Goal #2——类型映射与 context.expert 路由退役）。
+ * （task-loop-expert-carried-tasks——类型映射与 context.expert 路由退役）。
  * experts 在场且档案命中 → expert 档位；服务整体缺席、专家键缺席/未命中 → generic 档位 +
- * emitDiag info 留痕（不静默）；专家档案缺席（bug d14b0b6c——「expert not found: <key>」
+ * emitDiag info 留痕（不静默）；专家档案缺席（「expert not found: <key>」
  * 缺席族抛错）或被禁用（「expert disabled: <key>」——被指派专家禁用按通用档派发）→
  * generic 档位 + emitDiag info 留痕（fail-soft 不停环——三铁律与 experts 服务缺席同构：
  * 现查/fail-soft/emitDiag）；其余档案键坏（registry unavailable 等真实故障）→ 原样外抛
@@ -719,7 +719,7 @@ export async function resolveWorkerProfile(
     profile = await experts(expertKey)
   } catch (cause) {
     // 档案缺席族（expert not found: <key>）与禁用族（expert disabled: <key>——被指派专家
-    // 禁用按通用档派发）= generic 兜底 fail-soft 不停环（bug d14b0b6c——首行保真键名，
+    // 禁用按通用档派发）= generic 兜底 fail-soft 不停环（首行保真键名，
     // 诊断可判）；其余故障原样外抛（fail-loud 判据保留）
     const message = cause instanceof Error ? cause.message : String(cause)
     if (/^expert (?:not found|disabled):/m.test(message)) {
@@ -742,8 +742,8 @@ export async function resolveWorkerProfile(
   }
   return {
     kind: 'expert',
-    // agentOptions 折叠（workerAgentOptionsOf 四级链——档案级成对整组 a599db30；不成对回落
-    // 父会话继承）：bug 14984d4f 语义保留——档案 provider+model 成对在场时路由对抵达 spawn
+    // agentOptions 折叠（workerAgentOptionsOf 四级链——档案级成对整组 ；不成对回落
+    // 父会话继承）：语义保留——档案 provider+model 成对在场时路由对抵达 spawn
     agentOptions:
       workerAgentOptionsOf({
         profile: {

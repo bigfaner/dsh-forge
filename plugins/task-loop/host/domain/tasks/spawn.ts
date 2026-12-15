@@ -1,4 +1,4 @@
-// recordSpawn——spawn 审计动词（core forge/tasks/spawn.ts 直迁——plugin-task-loop 1.7 内联）。
+// recordSpawn——spawn 审计动词。
 // dispatchTask 复合动词的内部审计径——零状态效应（不转移、不写 links），仅 task_records
 // append 一行 verb='spawn' / session_id = worker 子会话 id。claim 幂等重入再派发时旧行保留
 // （append-only），执行会话解析取最新行。

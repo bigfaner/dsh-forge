@@ -1,8 +1,8 @@
-// loop · 第三层人工裁决挂钩（plugin-forge src/loop/escalation.ts 全量直迁——1.11 问询收束
+// loop · 第三层人工裁决挂钩（plugin-forge src/loop/escalation.ts 全量——问询收束
 // 协议切片整件合流：askOption + EscalationAskFace + AskOutcome 既有缝原样保留，裁决问询
 // 材料渲染与回执面随循环驱动器迁移落位；slug 化：source = { slug }，detail 行去 kind 括注）。
-// LoopEscalationHook 实装，userQuestions 面接线。处置重试超限 / 同任务处置计数封顶 / fix 链深
-// 到顶 / worker 异常终止超限 / 死锁 / halted → userQuestions.ask 直达用户裁决（第三层）——
+// LoopEscalationHook 实装，userQuestions 面接线。处置重试超限 同任务处置计数封顶 / fix 链深
+// 到顶 / worker 异常终止超限 死锁 / halted → userQuestions.ask 直达用户裁决（第三层）——
 // 不经主会话（主会话仅感知，裁决一律问询 UI）。裁决收束后回执经 notifyReceipt 送达主会话
 // （闭环断环修复 2026-10-13：用户定罪「人已答、主会话无回复」——裁决绕主会话，回执不绕）。
 //
@@ -30,12 +30,12 @@ export type EscalationAskOption = AskUserQuestionOption
 export type EscalationAskQuestion = AskUserQuestionItem
 
 /** ask 面消费切片（官方 UserQuestionService.ask 请求契约——装配方注入产物；
- *  应答面 = 官方 AskUserQuestionAnswer 结构化消费） */
+ * 应答面 = 官方 AskUserQuestionAnswer 结构化消费） */
 export interface EscalationAskFace {
   ask(request: AskUserQuestionRequest): Promise<AskUserQuestionAnswer>
 }
 
-/** 单选问询三路收束（userQuestions.ask）：选中 label / 用户取消（关闭面板、ASK_ABORTED、
+/** 单选问询三路收束（userQuestions.ask）：选中 label 用户取消（关闭面板、ASK_ABORTED、
  * 空应答）/ 问询通道故障（NO_PROVIDER、异常、非活根 assertLiveRoot 拒绝）——故障与取消
  * 分值回传，调用方分别收口。signal 透传官方取消语义。
  * agent 活根定向：无 agent 的 ask 走无主 waterfall，客户端应答器 scopeOf(owner) 取不到
@@ -133,7 +133,7 @@ export async function askOption(
 }
 
 /** 多选问询收束（forge-schedule 建链问询）：返回全量选中标签（非首个）——
- *  取消判别与应答解析与 askOption 共用协议单源，multiSelect 透传官方问询项。 */
+ * 取消判别与应答解析与 askOption 共用协议单源，multiSelect 透传官方问询项。 */
 export type AskMultiOutcome =
   | { readonly kind: 'selected'; readonly labels: readonly string[] }
   | { readonly kind: 'cancelled' }
@@ -169,8 +169,8 @@ export interface UserQuestionsEscalationDeps {
   /** 主会话 id → 活根 Agent（可选——在场则随问询携带 agent；缺席/未命中 = 无 agent 问询） */
   readonly resolveAgent?: (ownerSessionId: string) => Agent | undefined
   /** 裁决回执面（可选——用户裁决/取消/投递失败回执送达主会话；缺席/故障 = warn 降级不拖垮终态）。
-   *  loop-event-delivery 回执唤醒径：options.wakeup=true——回执改走 send(nextStep, true)
-   *  即时唤醒主 agent（含答案文本，闭环断环修复的唤醒面升级；headline 为折叠摘要） */
+   * loop-event-delivery 回执唤醒径：options.wakeup=true——回执改走 send(nextStep, true)
+   * 即时唤醒主 agent（含答案文本，闭环断环修复的唤醒面升级；headline 为折叠摘要） */
   readonly notifyReceipt?: (
     sessionId: string,
     text: string,

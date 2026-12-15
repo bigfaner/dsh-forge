@@ -1,7 +1,7 @@
-// 单装形态 host 半工具族注册缝（bug a033636f——fix-8）：host apply 期经官方 ctx.tools.register
+// 单装形态 host 半工具族注册缝：host apply 期经官方 ctx.tools.register
 // 全工具面注册（13 员：add_tasks + 6 任务动词 + requeue_task 修订重排 + review_task_ac 主会话复核 + impl_checkpoint 双员 + dispatch/stop——
 // task-tools-card-query：add_task 与 batch_add_tasks 合并为 add_tasks；
-// task-tools-transition：新增 transition_task 工具面，pause_task/unblock_task 退役），
+// task-tools-transition：新增 transition_task 工具面，pause_task/unblock_task退役），
 // unmount 撤回；tools/systemPrompt/sessionProjections 为必要依赖硬声明（cordis inject
 // 保证在场），夹具须以替身缝装配（依赖声明清账——bare 回落径已退役）。
 import { mkdtempSync } from 'node:fs'
@@ -65,8 +65,8 @@ describe('host apply 期官方 tools 缝工具族注册（bug a033636f）', () =
   it('域服务键零 provide（M2 任务 8——forgeTasks/forgeCheckpoints 具名服务退役，注册缝与 namespace 注册共存互不干扰）', () => {
     const h = createAssemblyCtx()
     taskLoopPlugin(h.ctx, config(home))
-    expect(h.services.has('forgeTasks')).toBe(false) // M2 任务 8：在场判据改在场问询事件
-    expect(h.services.has('forgeCheckpoints')).toBe(false) // M2：服务键删除，域服务本体保留
+    expect(h.services.has('forgeTasks')).toBe(false) // 在场判据改在场问询事件
+    expect(h.services.has('forgeCheckpoints')).toBe(false) // 服务键删除，域服务本体保留
   })
 })
 
@@ -99,7 +99,7 @@ describe('/stop-dag-tasks 与 /forge-schedule 指令注册（官方 ctx.commands
         commandInvocationOf({ agent: agentStubOf({ id: 's1' }) }),
       ),
     ).toEqual({ kind: 'success', text: '本会话没有派发任务' })
-    // /forge-schedule 空输入已接问询缝：bare ctx（sessionProjections 缺席）= 建链拒绝门缝缺席 error
+    // forge-schedule 空输入已接问询缝：bare ctx（sessionProjections 缺席）= 建链拒绝门缝缺席 error
     const thirdDef = defs.at(2)
     if (thirdDef === undefined)
       throw new Error('expected third command def registered')
@@ -157,7 +157,7 @@ describe('/stop-dag-tasks 与 /forge-schedule 指令注册（官方 ctx.commands
       }),
     )
     // 注册面在场的直接证据：handler 被指令面驱动并产出结构化回执（官方 commands.execute 对
-    // 未注册指令 = admission miss 静默 undefined——命令 200 ok 但零回执零循环，c743c906）
+    // 未注册指令 = admission miss 静默 undefined——命令 200 ok 但零回执零循环）
     expect(result).toBeDefined()
     expect(result.kind).toBe('error')
     expect(result.text).toContain('没有找到任务源')
@@ -239,7 +239,7 @@ describe('/stop-dag-tasks 与 /forge-schedule 指令注册（官方 ctx.commands
     const noneResult = await handler(
       commandInvocationOf({ agent, rawInput: '' }),
     )
-    // spec 清单经 serial 事件现查（M1 拆线——不再读 forgeSpecs 服务键）
+    // spec 清单经 serial 事件现查（拆线——不再读 forgeSpecs 服务键）
     expect(serialCalls.some((c) => c.event === 'forge/spec-list-query')).toBe(
       true,
     )
@@ -342,7 +342,7 @@ describe('add_tasks specTiersEmit 装配锚（bug 666fb676——tool-family 注�
       throw new Error('expected task-loop services assembly')
     const serialCalls: Array<{ event: string; payload: AssemblyEmittedData }> =
       []
-    // cordis serial 同形替身：异步串行派发、返回首个非空应答（异步 Promise 形——bug e7a96eb6 面）
+    // cordis serial 同形替身：异步串行派发、返回首个非空应答（异步 Promise 形——面）
     const h = createAssemblyCtx({
       respond: (event, payload) => {
         serialCalls.push({ event, payload })
@@ -372,7 +372,7 @@ describe('add_tasks specTiersEmit 装配锚（bug 666fb676——tool-family 注�
         ok: boolean
         errors?: { code: string }[]
       }
-      // 子集门经 serial 现查（specTiersEmit 在场的直接证据）；M2 后 serial 缝同时承载
+      // 子集门经 serial 现查（specTiersEmit 在场的直接证据）； 后 serial 缝同时承载
       // forge/expert-profile-query 专家档案查询（按事件名分别对账，不总长计数）
       expect(
         serialCalls.filter((c) => c.event === SPEC_TIERS_QUERY_EVENT),

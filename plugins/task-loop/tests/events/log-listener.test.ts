@@ -1,4 +1,4 @@
-// 3.3 单测 —— AC2/AC3/AC5 日志监听器（logs/{slug}.jsonl 唯一写者）：
+// 单测——AC2/AC3/AC5 日志监听器（logs/{slug}.jsonl 唯一写者）：
 // 事件标准化（键序恒定）→ 归属三分支落盘（四例：任务容器/contextSlug/_pool/兜底）→
 // 落盘往返 + 串联读法（taskKey 过滤 → claim/spawn/progress*/submit/worker-done 会话链重组；
 // slug 过滤 = 容器全程——async-dispatch SC-E：task-progress 全词表按序落档同一 jsonl）。
@@ -417,7 +417,7 @@ describe('readForgeEventLog（JSONL 读回——串联读法载面）', () => {
   })
 })
 
-// ─────────────────────────── 3.4 接线增补 + 1.10 告警：未解析目录 = 丢行 + warn 不静默 ───────────────────────────
+// ─────────────────────────── 接线增补 + 告警：未解析目录 = 丢行 + warn 不静默 ───────────────────────────
 
 describe('resolveContainerDir 未解析（undefined/空串/非绝对）——丢行 + 诊断告警不静默', () => {
   it('undefined 与空串两形：warn 告警 + 零文件写出（绝不以进程 CWD 为根写相对路径）', () => {
@@ -481,7 +481,7 @@ describe('resolveContainerDir 未解析（undefined/空串/非绝对）——丢
   })
 })
 
-// ─────────────────────────── 1.10 告警：loop-state 落盘失败 = warn 不静默 ───────────────────────────
+// ─────────────────────────── 告警：loop-state 落盘失败 = warn 不静默 ───────────────────────────
 
 describe('loop-state 事件落盘失败——诊断告警不静默', () => {
   let home: string

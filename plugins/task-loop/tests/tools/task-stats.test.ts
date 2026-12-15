@@ -1,4 +1,4 @@
-// task_stats 循环清单字段（task-loop-status-off-system-prompt 2.4——输出增加 loops：
+// task_stats 循环清单字段（task-loop-status-off-system-prompt——输出增加 loops：
 // 挂起与等待处理的循环，各带容器名 slug、相位 phase、指引全文 guidance；入参与既有
 // 输出字段不变；查询只读——登记册逐字节不变；渲染抛错走共用入口兜底 + warn 告警）。
 // driver 零触达；域读数走真实 domain-tasks 夹具（:memory:）。
@@ -25,7 +25,7 @@ const SLUG = 'alpha'
 let h: TasksHarness
 
 function harness(): TasksHarness {
-  // 每用例独立 :memory: 库（惰性建——无域读数用例零库开销）
+  // 每用例独立 :memory：库（惰性建——无域读数用例零库开销）
   return (h ??= createTasksHarness())
 }
 

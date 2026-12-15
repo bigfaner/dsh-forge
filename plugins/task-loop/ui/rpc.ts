@@ -116,7 +116,7 @@ export type TaskLoopRemoteFace = {
 export const FORGE_REMOTE_FACE_ANCHOR_KEY = '__dsh-forge-task-loop-remote-face'
 
 /**
- * 页内 mount 终态锚键（fix-2 消费面 warn 门控——竞速分类钉）：写入器 = projectClient.apply
+ * 页内 mount 终态锚键（消费面 warn 门控——竞速分类钉）：写入器 = projectClient.apply
  * 的 remote.$mount promise settle（成功/失败/缺席均视为 mount 终态——mount 后面缺席 =
  * 真缺席，诚实 warn）；读取器 = 页内全部 rpc.ts 副本（壳侧同源副本含）。
  * 竞速窗口（键缺席 = contribution mount 未落座）的面缺席/404 属装配时序竞速——降级
@@ -148,7 +148,7 @@ export function installForgeRemoteFace(
 }
 
 /**
- * 现查 forge remote face（fix-15 传输适配消费面）：apply 装配的解析缝 + 页内锚回退
+ * 现查 forge remote face（传输适配消费面）：apply 装配的解析缝 + 页内锚回退
  * （faceSeamOf 同口径）逐调用现查，缺席 = undefined（调用方 typed 降级）。
  */
 export function forgeRemoteFaceOf(): TaskLoopRemoteFace | undefined {
@@ -179,11 +179,11 @@ type ForgeRemoteNamespaceView = {
 }
 
 /**
- * forge remote face 归一解析（apply 期 inject 子 fiber 解析缝消费——bug 145b3d3b 同型 +
- * 2.9 forgeTasks 解析缝修口）：官方 gateway client 半 rc.2 形态 = ClientRemoteService，
+ * forge remote face 归一解析（apply 期 inject 子 fiber 解析缝消费——同型 +
+ * forgeTasks 解析缝修口）：官方 gateway client 半 rc.2 形态 = ClientRemoteService，
  * namespace 面物化为 remote.namespaces Map（entry {service}）+ remote.<ns> 平铺 cordis
  * 服务。归一取法复用 typedNamespaceFaceOf 三形态回退（Map → namespaces 对象 → 顶层属性）。
- * 2.9 改型（project f3 可选族归一先例承袭 + 外族门控解除）：全集族（lib-ui FORGE_REMOTE_
+ *改型（project 可选族归一先例承袭 + 外族门控解除）：全集族（lib-ui FORGE_REMOTE_
  * NAMESPACES 单源——forgeTasks 自供族含）在场即并入归一面，任一族缺席不再门控其余族
  * （AC②「仅 forgeTasks 在场」可达）；全族缺席 = undefined 诚实降级（task-loop 门控策略
  * 原地保留：缺全部族才缺席）。逐调用现查（AGENTS 1.6——不缓存不 memoize）。
@@ -236,7 +236,7 @@ export interface ForgeDirsRpc {
 
 /**
  * forge RPC client（传输 = 官方 Typert remote face，installForgeRemoteFace 注入真身）。
- * 2.9 逐族核销收窄：projects/fs/bugs/features 面 = task-loop ui 侧零消费同径移除（消费
+ * 逐族核销收窄：projects/fs/bugs/features 面 = task-loop ui 侧零消费同径移除（消费
  * 方在 project 包侧副本）；本包消费面 = worktree（self-anchor 归属解析）+ dirs（可选边）。
  */
 export interface ForgeRpcClient {

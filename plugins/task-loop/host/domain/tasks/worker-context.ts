@@ -1,5 +1,5 @@
-// worker 任务目录锚点节（core forge/workspace/worker-context.ts 直迁——plugin-task-loop
-// 1.7 内联 + slug 容器化改造）。经 TasksVerbDeps 注入 claim（核心动词零 IO 纪律），claim
+// worker 任务目录锚点节（core forge/workspace/worker-context.ts——plugin-task-loop
+// 内联 + slug 容器化改造）。经 TasksVerbDeps 注入 claim（核心动词零 IO 纪律），claim
 // 合成 persona 后追加——persona 通道 worker 独享。fail-soft：容器目录缺席/读失败 → 省该锚点段
 // （运行时目录双锚恒出）。slug 化改造面：source_kind 判别词退役——容器文档锚点 = features 目录在盘
 // 优先，否则 specs 卷宗目录（fail-soft 探测序）；检出根唯一权威 = worker 会话 cwd。
@@ -102,7 +102,7 @@ function scanLines(
  * worker 任务目录锚点节（fail-soft 纯读）：运行时目录双锚恒出；容器文档锚点（slug 容器化——
  * features 目录在盘优先，否则 specs 卷宗目录）在盘才出。任务库容器目录 containerDir =
  * {tasksHome}/{projectKey}（containerDirOf 单源）；任务目录 = taskLogsDirOf
- * （containerDir/<slug>/<localId>——bug 26dff330 三处口径同源单点）。
+ * （containerDir/<slug>/<localId>——三处口径同源单点）。
  */
 export function renderWorkerContext(input: {
   forgeDir: string
@@ -115,12 +115,12 @@ export function renderWorkerContext(input: {
   const { forgeDir, containerDir, localId, source, specDir } = input
   const blocks: string[] = []
   const docsRoot = docsRootOfForgeDir(forgeDir)
-  // 任务目录派生单点（bug 26dff330——三处口径同源：worker 锚点 / 回收钩子 / 事故台账）
+  // 任务目录派生单点（三处口径同源：worker 锚点 回收钩子 事故台账）
   const loopRuntimeDir = join(containerDir, source.slug)
   const taskLogsDir = taskLogsDirOf(containerDir, source.slug, localId)
   // slug 容器化：features 目录在盘优先（远征血统），否则规格目录（注册表 spec.dir
   // 解析产物——specs 替代 proposals，用户裁定 2026-11-25；task-loop 不自行拼接该路径，
-  // 注册表缺席 = 锚点段省略）。提案目录命名退役，bug 9b3c9a9b 同批收口。
+  // 注册表缺席 = 锚点段省略）。提案目录命名退役， 同批收口。
   const featureDir = join(docsRoot, 'features', source.slug)
   let featureInDisk = false
   try {

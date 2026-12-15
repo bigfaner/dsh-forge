@@ -1,4 +1,4 @@
-// 四指标现算测试（plugin-task-loop 1.9——entities.md §3.2④ pin）：firstPassRate / reworkRatio /
+// 四指标现算测试（plugin-task-loop——entities.md §3.2④ pin）：firstPassRate / reworkRatio /
 // reviewWaves / fixDensity（fix_root_id 链去重 × 每链最新 success commit_hash 去重 ÷ 已结算任务数）
 // + FIX_DENSITY_FORMULA 契约快照 + 时间窗 + project_key/slug 归属限定。
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -116,7 +116,7 @@ describe('四指标现算（slug 维度）', () => {
     success(f3, 'c9', s2.id) // 第二条链
     const t3 = seedTask(h, 'alpha', '3')
     success(t3, 'c5') // 普通 success 任务（非 fix 链）
-    // 已结算任务 = t1,f1,f2,t2,f3,t3 六任务（fix 链成员亦计入分母）；链 = 2、hash {c1,c9} = 2
+    // 已结算任务 = t1,,,t2,,t3 六任务（fix 链成员亦计入分母）；链 = 2、hash {c1,c9} = 2
     expect(metrics().fixDensity).toBe(2 / 6)
   })
 
@@ -134,7 +134,7 @@ describe('四指标现算（slug 维度）', () => {
       type: 'coding-fix',
       fixOfTaskId: t2,
     })
-    success(f2, 'cA', s2.id) // 他链同 commit —— 去重
+    success(f2, 'cA', s2.id) // 他链同 commit——去重
     // 另一任务一链两跳 success：最新（更晚 created_at）commit 进分子
     const t3 = seedTask(h, 'alpha', '3')
     const s3 = blocked(t3)
@@ -144,7 +144,7 @@ describe('四指标现算（slug 维度）', () => {
     })
     success(f3, 'cB', s3.id)
     success(f3, 'cC', s3.id) // 链内最新 success
-    // 已结算任务 6，链 3，hash 去重 {cA, cC} = 2
+    // 已结算，链 3，hash 去重 {cA, cC} = 2
     expect(metrics().fixDensity).toBe(2 / 6)
   })
 
@@ -192,11 +192,11 @@ describe('四指标现算（slug 维度）', () => {
       fixRootId: early.id,
       createdAt: '2026-02-01T00:00:00.000Z',
     })
-    // 全史：1 任务 / 2 行，首结算 blocked → rework 1/2
+    // 全史：1 任务 / 2 行，首结算 blocked → rework
     const all = metrics()
     expect(all.reworkRatio).toBe(1 / 2)
     expect(all.fixDensity).toBe(1) // 1 链 / 1 已结算任务
-    // 窗内仅 success 行：rework 0
+    // 窗内仅 success 行：rework
     const win = metrics('alpha', { since: '2026-01-15T00:00:00.000Z' })
     expect(win.reworkRatio).toBe(0)
     expect(win.fixDensity).toBe(1)
@@ -213,7 +213,7 @@ describe('四指标现算（slug 维度）', () => {
     reviewRow(c, 'success') // 仅复核行任务——不进已结算任务集
     const m = metrics()
     expect(m.firstPassRate).toBe(1 / 2) // 已结算任务集 = {a, b}；a success、b 首结算 blocked
-    expect(m.reworkRatio).toBe(1 / 2) // 非复核行 2 行、根 blocked 1 行
+    expect(m.reworkRatio).toBe(1 / 2) // 非复核行 2 行、根 blocked 行
     expect(m.fixDensity).toBe(0) // review 行 commit_hash 空——不进链
   })
 

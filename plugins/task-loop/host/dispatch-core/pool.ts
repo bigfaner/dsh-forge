@@ -1,5 +1,5 @@
-// dispatch-core · 池快照（plugin-forge src/dispatch-core/pool.ts 直迁——proposal
-// plugin-task-loop 任务 1.11；裁决：现状感知·无状态）——池态四键投影 + 三分判定纯函数：
+// dispatch-core · 池快照（plugin-forge src/dispatch-core/pool.ts——proposal
+// plugin-task-loop 任务 ；裁决：现状感知·无状态）——池态四键投影 + 三分判定纯函数：
 // 核心面结算/无任务径与工具壳渲染共用。TaskStats 类型改用本插件域层
 // （host/domain/tasks/list.ts——byStatus 八态 + unmetPending + gatedPending 同形）。
 import type { TaskStats } from '../domain/tasks/list.js'
@@ -29,7 +29,7 @@ export function poolOf(stats: TaskStats): PoolSnapshot {
 /** 池态三分（no-task 分支的收工/等待/疑似死锁可判） */
 export type PoolVerdict = 'done' | 'wait' | 'deadlock-suspected'
 
-/** 池态三分判定（纯函数）：全终态收工 / blocked>0 且无通路疑似死锁 / 其余等待 */
+/** 池态三分判定（纯函数）：全终态收工 / blocked>0 且无通路疑似死锁 其余等待 */
 export function classifyPool(pool: PoolSnapshot): PoolVerdict {
   if (pool.pending === 0 && pool.blocked === 0 && pool.inProgress === 0)
     return 'done'

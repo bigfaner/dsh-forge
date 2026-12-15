@@ -1,4 +1,4 @@
-// dispatch-core · T3 同缝拦截守卫（loop-recurrence-hardening 提案 §2.2 T3 + §2.3 +
+// dispatch-core · 同缝拦截守卫（loop-recurrence-hardening 提案 §2.2 + §2.3 +
 // recurrence-judgment-narrowing 判据收窄适配 + recurrence-signal-tiering 触发公式/载荷改造）：
 // 「待建模」软拒绝 = 派发前置条件非任务本体状态——零持久标记零清理，标记载体 = 派生态
 // （claim 时点现算 → 拒绝盲试 fix 派发并提示升级）。
@@ -6,14 +6,14 @@
 // 触发公式（recurrence-signal-tiering 验收要点 2）：最长祖先径全边数 fullEdgeCount ≥ 2
 // ∧ 链内有 open 成员（hasOpen——终态过滤从 core 管线移除后的消费侧触发分量）∧ 本缝归属
 // （scope 归属过滤归 bugs 域，container_slug 列直接比较）∧ 卷宗建模报告不在场
-// （`.forge/probes/<bugId>/` 顶层 .md 单探测——proposal 域已退役）。全 fixed 链对 T3 不拦（无 open 分量）。
+// （`.forge/probes/<bugId>/` 顶层 .md 单探测——proposal 域已退役）。全 fixed 链对 不拦（无 open 分量）。
 //
 // 拒绝载荷（渐进式披露）：列表式（八字段/条：bugId/summary/status/errorType/containerSlug/
 // suspectedLocation/lastSeenAt/recurrenceOf——甄别判据 = suspected 位置，agent 自行甄别后经
 // getBug 深挖）+ top-5 限幅（lastSeenAt 降序，其余按 errorType 计数——控呈现不控召回）+
 // escalate 豁免（链串摘要保留在升级指引——上浮主会话要的是因果链证据）。
 //
-// 与 ERR_BLOCK_SOURCE_REQUIRED（域层 add.ts 建链守卫，0a25720c）语义对偶：新问题径建 fix
+// 与 ERR_BLOCK_SOURCE_REQUIRED（域层 add.ts 建链守卫）语义对偶：新问题径建 fix
 // 链须 block_source=true；同族复发径盲试 fix 派发被本守卫软拒绝转升级。
 import type { BugRecurrenceCandidate } from '@dsh-forge/lib-api/dto/forge'
 import type { TaskSnapshot } from '../domain/tasks/types.js'
@@ -21,13 +21,13 @@ import { emitForgeDiag } from '../faces.js'
 import type { ForgeDiagEmitFace } from '../faces.js'
 import type { DispatchCoreFailure } from './result.js'
 
-/** 同缝拦截阈值（提案 T3：最长祖先径全边 ≥ 2 → 拒绝盲试 fix 派发，提示先升级排查） */
+/** 同缝拦截阈值（提案 ：最长祖先径全边 ≥ 2 → 拒绝盲试 fix 派发，提示先升级排查） */
 export const RECURRENCE_ESCALATION_THRESHOLD = 2
 
 /** 拒绝载荷列表限幅（recurrence-signal-tiering 渐进式披露：候选 >5 条时 top-5 + 计数） */
 export const REJECTION_LIST_LIMIT = 5
 
-/** T3 软拒绝错误码（对偶守卫族——域层建链径 block_source 守卫语义对偶） */
+/** 软拒绝错误码（对偶守卫族——域层建链径 block_source 守卫语义对偶） */
 export const ERR_RECURRENCE_ESCALATION_REQUIRED =
   'ERR_RECURRENCE_ESCALATION_REQUIRED' as const
 
@@ -44,7 +44,7 @@ export interface SameSeamRecurrenceScope {
   readonly sourceTaskId?: string
 }
 
-/** 台账 recurrence 候选只读检索面（结构兼容域层 add.ts T2 注入形——跨容器口径归域层） */
+/** 台账 recurrence 候选只读检索面（结构兼容域层 add.ts 注入形——跨容器口径归域层） */
 export type SameSeamRecurrenceFace = (
   projectId: string,
   scope: SameSeamRecurrenceScope,
@@ -53,7 +53,7 @@ export type SameSeamRecurrenceFace = (
   | readonly BugRecurrenceCandidate[]
 
 /**
- * 卷宗建模报告在场探测面（T4 旁挂回收的守卫侧消费缝——注入可替换）三态：
+ * 卷宗建模报告在场探测面（旁挂回收的守卫侧消费缝——注入可替换）三态：
  * true = 报告在场（解除判据满足）；false = 真「报告不在场」（探测目录可读但无报告 .md，
  * 拦截保守成立）；'error' = 探测 IO 故障（readdirSync 抛错等——机制失能，消费侧放行 + warn 留痕）。
  *
@@ -70,7 +70,7 @@ export type ModelingReportPresentFace = (input: {
 /**
  * 盲试 fix 派发判别（拦截对象 = blocked 源派生的 fix 链任务——非 fix 任务零拦截，行为零变化）：
  * 修复链接（fixOfTaskId 在场）∧ 源 → 本任务 origin='fix-chain' 等待边在场
- * （task-loop-expert-carried-tasks Goal #2——taskType 判别退役；分诊继任任务与 disc 后继
+ * （task-loop-expert-carried-tasks——taskType 判别退役；分诊继任任务与 disc 后继
  * 落 fix_of_task_id 但不带该边，不受拦截）。
  */
 export function isBlindFixDispatch(task: TaskSnapshot): boolean {
@@ -85,7 +85,7 @@ export function recurrenceCountOf(chain: readonly string[]): number {
 /**
  * 候选集同缝计数（取候选最大值——同 scope 命中多条候选时按最重家族判）：fullEdgeCount
  * （域层最长祖先径全边，fixed 段也计，分叉兄弟不计）。chain 链长回退分支已随
- * activeCount 退役删除（recurrence-signal-tiering：单一计数源，域 face 恒产出 fullEdgeCount）。
+ * activeCount退役删除（recurrence-signal-tiering：单一计数源，域 face 恒产出 fullEdgeCount）。
  */
 export function sameSeamCountOf(
   candidates: readonly BugRecurrenceCandidate[],
@@ -123,8 +123,8 @@ export interface RecurrenceEscalationRejection {
 }
 
 /**
- * T3 同缝拦截守卫（claim 面消费——claimTask 成功后、spawn 前的派发前置软拒绝）：
- * 非 fix 派生任务 / face 缺席 / 零候选 / face 异常 → 放行（fail-soft 降级跳过，
+ * 同缝拦截守卫（claim 面消费——claimTask 成功后、spawn 前的派发前置软拒绝）：
+ * 非 fix 派生任务 / face 缺席 零候选 / face 异常 → 放行（fail-soft 降级跳过，
  * 先例 stampEvidenceValidity——数据源不洁不阻断）。拒绝时任务已领置 in_progress：
  * 消费方（循环驱动器 → 转 escalation 挂起；工具壳 → 幂等重入指引）负责不产生孤儿。
  */
@@ -133,7 +133,7 @@ export async function recurrenceEscalationGuard(input: {
   readonly task: TaskSnapshot
   readonly findRecurrenceCandidates?: SameSeamRecurrenceFace
   readonly modelingReportPresent?: ModelingReportPresentFace
-  /** 诊断发射缝（AGENTS §7——降级径留痕：face 缺席 info / 台账读故障 warn；缺席 = console 兜底） */
+  /** 诊断发射缝（AGENTS §7——降级径留痕：face 缺席 info 台账读故障 warn；缺席 = console 兜底） */
   readonly diag?: ForgeDiagEmitFace
 }): Promise<RecurrenceEscalationRejection | undefined> {
   const {
@@ -145,7 +145,7 @@ export async function recurrenceEscalationGuard(input: {
   } = input
   if (!isBlindFixDispatch(task)) return undefined
   if (findRecurrenceCandidates === undefined) {
-    // AGENTS §7 降级留痕：face 缺席 = 同缝拦截机制生产静默关停（bug 0db72bcb 教训——降级
+    // AGENTS §7 降级留痕：face 缺席 = 同缝拦截机制生产静默关停（教训——降级
     // 必须可观测），info 级 emit（仅盲试 fix 派发径——非 fix 任务零拦截零噪声）。
     emitForgeDiag(diag, {
       level: 'info',
@@ -181,7 +181,7 @@ export async function recurrenceEscalationGuard(input: {
   const hasOpen = heaviest.hasOpen ?? true // 旧 face 回退 = 保守拦截（硬动作不因分量缺席放宽）
   if (modelingReportPresent === undefined) {
     // AGENTS §7 降级留痕：报告探测 face 缺席 = 「报告落卷即放行」解除判据恒不可满足
-    // （bug 0db72bcb 断链面）——降级为报告恒不在场（拦截保守成立）+ info 留痕。
+    // （断链面）——降级为报告恒不在场（拦截保守成立）+ info 留痕。
     emitForgeDiag(diag, {
       level: 'info',
       event: 'modeling-report-face-absent',
@@ -243,7 +243,7 @@ function overflowLineOf(rest: readonly BugRecurrenceCandidate[]): string {
 }
 
 /**
- * recurrence 候选列表式渲染（渐进式披露共享件——T3 拒绝载荷 / T2 advisory / triage
+ * recurrence 候选列表式渲染（渐进式披露共享件——拒绝载荷 / advisory / triage
  * <signals> 三处同形）：lastSeenAt 降序 top-N 限幅（默认 5），超出按 errorType 计数。
  * 控呈现不控召回。
  */
@@ -267,7 +267,7 @@ export function recurrenceCandidateLines(
  * （recurrence-signal-tiering 渐进式披露）：候选列表式（八字段/条，lastSeenAt 降序 top-5
  * 限幅，超出按 errorType 计数）——甄别判据 = suspected 位置，agent 自行甄别后经 getBug
  * 深挖；escalate 豁免 = 链串摘要保留在升级指引（上浮主会话要的是因果链证据，非甄别列表）。
- * 解除指引三要件（事故判例 4545fde4 直接对策）：probes 单轨顶层路径模板 + .md 形态 +
+ * 解除指引三要件（事故直接对策）：probes 单轨顶层路径模板 + .md 形态 +
  * 报告在场后重新 claim 放行（防 unblock/resolve 死锁重演）。
  */
 export function rejectionFailureOf(

@@ -1,5 +1,5 @@
-// sessionLinks——挂接双源分型读（core forge/tasks/session-links.ts 直迁——plugin-task-loop
-// 1.7 内联）。只读 prepared statements 零事件；分型呈现不做合并解释：link = task_session_links
+// sessionLinks——挂接双源分型读（plugin-task-loop
+// 内联）。只读 prepared statements 零事件；分型呈现不做合并解释：link = task_session_links
 // 行（派发会话——claim 唯一写源）/ record = task_records.session_id（执行会话）。
 import type { SQLInputValue } from 'node:sqlite'
 import type { SessionTaskLinkCard, TasksVerbDeps } from './types.js'

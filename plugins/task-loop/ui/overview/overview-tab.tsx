@@ -1,4 +1,4 @@
-// 概览 dock tab body（1.13 任务域接管版——ui-slots.md §②：摘提案/feature 两子块[退役]、
+// 概览 dock tab body（任务域接管版——ui-slots.md §②：摘提案/feature 两子块[退役]、
 // Bug 台账不随[归 project]；主指标 = **AC 核销进度**——TaskCardDto.acProgress 批水化
 // [host 半 GROUP BY 最新结算行，零 N+1]，spec 投影缺席降级「无任务数据」不报错）。
 // 分层：OverviewFrame = 纯呈现帧（结构静态可测）；OverviewTab = 状态 + 装载胶水
@@ -204,13 +204,13 @@ export function OverviewFrame({
 
 export interface OverviewTabProps {
   /** 项目身份（官方语境 projectId——直投 forgeTasks 快照族，host 半解析归属键；
-   * 缺席 = 「无任务数据」降级呈现，不报错。bug 9407ff29 修型：客户端零投影） */
+   * 缺席 = 「无任务数据」降级呈现，不报错。 修型：客户端零投影） */
   readonly projectId: string | undefined
   /** RPC client（缺省 = forgeTasks Typert 真身；注入 = 测试面） */
   readonly makeClient?: () => ForgeTasksRpc
-  /** 容器限定（可选——ContainerRef 契约形态 source{kind,slug}，bug 553ec45a/0cb51984
-   *  修型：零 slug 键——宿主边界校验剥离 slug 即容器筛选静默失效。kind 取该容器卡
-   *  自身值；无卡可取时调用侧以 feature 回退，与 project 任务子 tab 回退口径一致） */
+  /** 容器限定（可选——ContainerRef 契约形态 source{kind,slug}，
+   * 修型：零 slug 键——宿主边界校验剥离 slug 即容器筛选静默失效。kind 取该容器卡
+   * 自身值；无卡可取时调用侧以 feature 回退，与 project 任务子 tab 回退口径一致） */
   readonly source?: TasksFollowQuery['source']
 }
 

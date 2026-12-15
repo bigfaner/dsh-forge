@@ -52,7 +52,7 @@ export function agentFace(
   }
 }
 
-// 类方法形态的 agent：steer 摘下接收者裸调时 this = undefined 即抛（真机判例 bug 2584ba1d）
+// 类方法形态的 agent：steer 摘下接收者裸调时 this = undefined 即抛（真机判例）
 export class ClassAgent {
   readonly session: HandoffSessionFace | undefined
   readonly inbox: { send(message: UserMessage): void }

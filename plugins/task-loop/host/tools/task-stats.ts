@@ -1,15 +1,15 @@
-// taskStats tool（plugin-task-loop 1.11——packages/plugin-forge/src/tools/task-stats.ts
-// 直迁 + slug 化改造：旧 source_kind/source_slug 成对 → 单参 slug（可选作用域，缺席 = 全库）。
+// taskStats tool（plugin-task-loop——src/tools/task-stats.ts
+// + slug 化改造：旧 source_kind/source_slug 成对 → 单参 slug（可选作用域，缺席 = 全库）。
 // 定位 = 域动词薄封装：taskStats（list.ts，GUI chips 同源同口径），本文件只做入参收窄 +
 // total/byStatus/unmetPending/gatedPending 读数渲染。
 // 定义机械（AGENTS §1.10）：经官方 @deepseek-ai/dsh-tools 的 defineTool 定义——入参由
 // parameters 作者方言推导，返回值由 output.schema（ValueSchemaSpec 方言）推导；成功支
 // 顶层 additionalProperties:false，失败支经 lib-api tool-failure-spec 单源包裹。
-// 2.4（task-loop-status-off-system-prompt）：输出增加循环清单字段 loops（挂起与等待处理的
-// 循环，各带容器名 slug、相位 phase、指引全文 guidance）——指引经 2.1 共用渲染入口
+// （task-loop-status-off-system-prompt）：输出增加循环清单字段 loops（挂起与等待处理的
+// 循环，各带容器名 slug、相位 phase、指引全文 guidance）——指引经 共用渲染入口
 // renderLoopGuidance 单点产出（场景体单源，本文件零场景体模板符号——injection-contract pin）；
 // 登记册与编排链读缝经工厂依赖注入、每次调用现查（AGENTS 1.6 不缓存；不做模块级单例——
-// bug 88e9b0d3 owner 会话锚教训）；查询只读——登记册零写点。入参与既有输出字段不变。
+// owner 会话锚教训）；查询只读——登记册零写点。入参与既有输出字段不变。
 import {
   defineTool,
   type InferArgs,
@@ -105,7 +105,7 @@ const TASK_STATS_PARAMETERS = {
 
 type TaskStatsArgs = InferArgs<typeof TASK_STATS_PARAMETERS>
 
-/** 循环清单行（挂起 / 等待处理各一行——指引经共用渲染入口单点产出） */
+/** 循环清单行（挂起 等待处理各一行——指引经共用渲染入口单点产出） */
 type LoopRow = {
   readonly slug: string
   readonly phase: 'suspended' | 'awaiting'
@@ -113,10 +113,10 @@ type LoopRow = {
 }
 
 /** 循环清单现查（每次调用求值，不缓存——登记册读缝与编排链读缝均调用期求值）。
- *  活循环册只取挂起态（running 不列——用户停止的循环零登记自然缺席）；等待处理册全量。
- *  slug 在场时清单随容器收窄（与任务统计同一作用域——bug e07ab73f：此前循环清单恒为
- *  项目级，带 slug 查询会刷出别的容器的全部指引），且先过滤再渲染，范围外零渲染开销。
- *  渲染抛错由共用入口兜底（兜底文本 + warn 告警，与通知径同款）。 */
+ * 活循环册只取挂起态（running 不列——用户停止的循环零登记自然缺席）；等待处理册全量。
+ * slug 在场时清单随容器收窄（与任务统计同一作用域——：此前循环清单恒为
+ * 项目级，带 slug 查询会刷出别的容器的全部指引），且先过滤再渲染，范围外零渲染开销。
+ * 渲染抛错由共用入口兜底（兜底文本 + warn 告警，与通知径同款）。 */
 function loopRowsOf(
   deps: TaskStatsToolDeps,
   slug: string | undefined,
@@ -186,7 +186,7 @@ export interface TaskStatsToolDeps {
   readonly resolveProjectKey: (exec: TaskToolExecFace) => string
   /**
    * 循环登记册读缝（双册单例——装配闭包注入，与 driver/工具壳共消费同一实例；每次调用
-   * 现查 all()/awaitingAll()，不做模块级单例。缺席 = loops 恒空数组。
+   * 现查 all/awaitingAll，不做模块级单例。缺席 = loops 恒空数组。
    */
   readonly registry?: LoopAwaitingRegistry
   /** 诊断发射缝（指引渲染抛错的兜底 warn 告警——缺席 = 静默兜底，循环行为不变） */
@@ -194,7 +194,7 @@ export interface TaskStatsToolDeps {
 }
 
 /** tool 定义工厂（deps 注入 verbDeps——域读动词薄封装；registry/diag——循环
- *  清单读缝，登记册缺席 = loops 恒空，行为零变化） */
+ * 清单读缝，登记册缺席 = loops 恒空，行为零变化） */
 export function createTaskStatsTool(
   deps: TaskStatsToolDeps,
 ): TaskToolDefinitionFace {

@@ -573,7 +573,7 @@ describe('注册后自探针（boot 竞速根治——serve 层认领自证）',
   })
 })
 
-// ── 入参身份 host 半解析（bug 9407ff29 修型——host 半解析、客户端零投影，架构裁决） ──
+// ── 入参身份 host 半解析（修型——host 半解析、客户端零投影，架构裁决） ──
 
 /** forge.projects 缝替身（getProject 行真值锚——wsPath 派生归属键单源 harness PROJECT_CWD） */
 function projectsFaceOf(wsPath: string | null): ForgeProjectsIdentityFace {
@@ -704,7 +704,7 @@ describe('入参身份 host 半解析（projectId → project_key）', () => {
     for await (const frame of remote.follow({ projectId: 'uuid-2' }))
       frames.push(frame)
     expect(frames).toHaveLength(1) // 单帧空板后收流（不静默空转）
-    // 查询无应答留痕单点在 lib querySerial（评审整改 1.3）——缝缺席消费方不重复留痕
+    // 查询无应答留痕单点在 lib querySerial（评审整改）——缝缺席消费方不重复留痕
     expect(diag).not.toHaveBeenCalled()
   })
 
@@ -778,7 +778,7 @@ describe('入参身份 host 半解析（projectId → project_key）', () => {
   })
 })
 
-// ── 键族聚合（f5——worktree 任务主根概览可见：快照族按键族合并，写面单键不外溢） ──
+// ── 键族聚合（worktree 任务主根概览可见：快照族按键族合并，写面单键不外溢） ──
 
 const WT_PATH = 'Z:\\ws\\domain-tasks\\.forge\\worktrees\\plugins'
 const WT_KEY = projectKeyOf(WT_PATH)

@@ -1,13 +1,13 @@
 // S4 · 结算/挂起两族七场景模板单测（end-of-loop-instruction 骨架重写规格）：
 // · 挂起族（⑩ S2 / ⑩b S2b / ⑭ S3）：只含类型行、任务行、「指引见本消息下方」、下一步动作
-//   「按本消息下方的状态指引处理」（时间行由 narrator 发射面统一追加）；徽标「已阻塞」「挂起」。
+// 「按本消息下方的状态指引处理」（时间行由 narrator 发射面统一追加）；徽标「已阻塞」「挂起」。
 // · 结算族（⑮ S5 / ⑯ S4 / ⑬ S6）：只含类型行、状态行、每任务一行概要、复盘材料清单、
-//   下一步动作「按本消息下方的状态指引处理」；徽标「循环结束」。
+// 下一步动作「按本消息下方的状态指引处理」；徽标「循环结束」。
 // · ⑰ S7 用户停止：状态行措辞「已完成 N · 进行中任务 X 已转为已中断」（禁行值专属）。
-// 指引块占位（task-loop-status-off-system-prompt 2.5）：挂起族与结算族六模板末尾追加
+// 指引块占位（task-loop-status-off-system-prompt）：挂起族与结算族六模板末尾追加
 // GUIDANCE_BLOCK_HEADER 标题行占位——指引全文由 narrator 发送前填充（标题行 + 空行 + 全文，
 // 位于时间行之后）；⑰ 用户停止模板一字不动（git 历史原文逐字钉住）。骨架校验对指引块
-// 整块豁免（2.6）——本文件对模板全文（含指引块占位行）校验骨架不变式。
+// 整块豁免——本文件对模板全文（含指引块占位行）校验骨架不变式。
 // 期望文本逐字对齐（含全角括号/逗号、U+2014 破折号、U+00B7 间隔点、ASCII 引号）；附带
 // 骨架不变式（validateNarrative）、通道表（六场景恒 followup）、任务概要与复盘材料段
 // （缺席整段省略）、单行摘要（折叠位）。
@@ -31,7 +31,7 @@ import type {
 import { retroMaterialLines } from '../../host/loop/retro-materials.js'
 import type { RetroMaterials } from '../../host/loop/retro-materials.js'
 
-/** 摘要部分（指引块标题行之前——2.6 豁免口径：骨架校验只作用于标题行之前的摘要正文） */
+/** 摘要部分（指引块标题行之前——豁免口径：骨架校验只作用于标题行之前的摘要正文） */
 function summaryPartOf(text: string): string {
   return text.split(`\n${GUIDANCE_BLOCK_HEADER}`)[0] ?? text
 }
@@ -209,7 +209,7 @@ describe('骨架重写 · 每条叙述的统一骨架不变式', () => {
   }
 })
 
-// ─────────────────────────── 指引块占位（task-loop-status-off-system-prompt 2.5） ───────────────────────────
+// ─────────────────────────── 指引块占位（task-loop-status-off-system-prompt） ───────────────────────────
 
 describe('指引块占位 · 挂起族与结算族六模板末尾追加标题行（全文由 narrator 填充）', () => {
   const SIX_IDS = [
@@ -242,7 +242,7 @@ describe('指引块占位 · 挂起族与结算族六模板末尾追加标题行
   })
 })
 
-// ─────────────────────────── 文案指向消息自身（task-loop-status-off-system-prompt 2.6） ───────────────────────────
+// ─────────────────────────── 文案指向消息自身（task-loop-status-off-system-prompt） ───────────────────────────
 
 describe('文案指向消息自身 · 全通知文本不含「系统提示词」四字（用户停止模板除外）', () => {
   const SIX_IDS = [
@@ -266,7 +266,7 @@ describe('文案指向消息自身 · 全通知文本不含「系统提示词」
   })
 
   it('⑰ 用户停止模板一字不动（与 git 历史原文逐字对照——add31d40 时点原文钉住）', () => {
-    // 原文取自 git show add31d40:plugins/task-loop/host/notify/templates.ts 的 stoppedByCommand 渲染产物
+    // 原文取自 git show :plugins/task-loop/host/notify/templates.ts 的 stoppedByCommand 渲染产物
     const gitOriginal = [
       '[forge·循环停止] 任务源: m2-pipeline — 已按你的指令停止',
       '状态: 已完成 5 · 进行中任务 2.9 已转为已中断',

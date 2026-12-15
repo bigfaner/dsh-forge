@@ -1,10 +1,10 @@
-// updateTask——任务域主 agent 修改动词（core forge/tasks/update.ts 直迁——plugin-task-loop
-// 1.7 内联 + v1 列面适配：brief/ac_json/context_json/scope_json 列名；相位域退役摘除）。
+// updateTask——任务域主 agent 修改动词（plugin-task-loop
+// 内联 + v1 列面适配：brief/ac_json/context_json/scope_json 列名；相位域退役摘除）。
 // 定位口径：TaskRef = slug + localId（三键查捞），返回更新后快照。
 // 宽字段面 partial 语义：title/expert/priority/complexity/brief/acceptanceCriteria/scope/
 // tiers/context/dependsOn 给定即改、未给不动（estimatedTime/coverageThreshold 入参声明保留、值不落库）。
 // 状态门（统一判据：无 worker 持有 ∧ 未落结算审计）：pending/blocked/suspended 可改；其余拒。
-// dependsOn 整体置换（工具层算好增删后的集合传入——task-tools-card-query Goal #3）：删全部
+// dependsOn 整体置换（工具层算好增删后的集合传入——task-tools-card-query）：删全部
 // 旧边 → 增量环校验（findPathThroughOutEdges 单源）→ 按存量 origin 重插（存活边保留原
 // origin，新增边记 manual——「带派生边即拒」护栏退役，所有前置边一视同仁）。
 // dependsOnAppend 增量白通道：保留（工具不再使用）、无锁边护栏、零删除、INSERT OR IGNORE
@@ -109,8 +109,8 @@ export async function updateTask(
     applyFieldUpdate(db, row, input, now)
 
     // ⑤ 审计行：updateTask（actor='plugin-tool'；无 from/to）；
-    //    AC 变更同事务追加 verb='update-ac' 行（payload_json = 新版判据全文——diff 相邻行可得变更，
-    //    entities.md §3.4 payload_json 写点 + code-design §2 AC 载荷终态）。
+    // AC 变更同事务追加 verb='update-ac' 行（payload_json = 新版判据全文——diff 相邻行可得变更，
+    // entities.md §3.4 payload_json 写点 + code-design §2 AC 载荷终态）。
     db.prepare(
       `INSERT INTO task_records (task_id, verb, actor, created_at, updated_at)
        VALUES (?, 'updateTask', 'plugin-tool', ?, ?)`,

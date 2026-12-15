@@ -8,8 +8,8 @@ import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { ToolArgValue } from './args.js'
 
 /** transition_task to_status 封闭词表 enum 单源（schema 层校验面——completed 与 in_progress
- *  不在词表：完成只走 submit_task、进行中只经派发循环认领）。interrupted 仅对 in_progress
- *  任务合法（经循环面执行——task-tools-transition Goal #2；其余状态转 interrupted 被拒） */
+ * 不在词表：完成只走 submit_task、进行中只经派发循环认领）。interrupted 仅对 in_progress
+ * 任务合法（经循环面执行——task-tools-transition ；其余状态转 interrupted 被拒） */
 export const TASK_TRANSITION_TARGET_ENUM = [
   'pending',
   'suspended',
@@ -20,7 +20,7 @@ export const TASK_TRANSITION_TARGET_ENUM = [
 ] as const
 
 /** tool 执行上下文（官方 ToolRunContext 子面——结构兼容；sessionId = 会话身份子面，
- *  官方 ToolRunContext 自带，循环工具（dispatch_task/stop_task_loop）以它做 owner 归属） */
+ * 官方 ToolRunContext 自带，循环工具（dispatch_task/stop_task_loop）以它做 owner 归属） */
 export interface TaskToolExecFace {
   readonly agent?: Agent
   /** 官方 ToolRunContext 子面——敲工具会话 id（循环 owner 锚；缺席 = 自解释拒绝） */
@@ -48,7 +48,7 @@ export type TaskToolDefinitionFace = Pick<
 }
 
 /**
- * 会话身份注入（bug e7e6a3bc——a033636f 家族共性：官方 ToolRunContext 面字段映射不完整）：
+ * 会话身份注入（家族共性：官方 ToolRunContext 面字段映射不完整）：
  * 官方 ToolRunContext 会话身份只落在 agent.session.id，顶层无 sessionId 子面——循环工具
  * （dispatch_task/stop_task_loop）以 exec.sessionId 做 owner 归属即恒缺席。注册缝包装：
  * agent.session.id 在场且显式 sessionId 缺席时注入顶层子面；显式身份原值优先，无会话身份

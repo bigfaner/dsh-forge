@@ -1,4 +1,4 @@
-// requeue_task tool（task-tools-requeue——bug f7843d54 候选 b）。定位：一步原子「修订并
+// requeue_task tool（task-tools-requeue——候选 b）。定位：一步原子「修订并
 // 重新排队」——主会话处置阻塞时，对无在飞 worker 的 in_progress（孤儿）/ interrupted
 // （被打断）任务，单事务内直转 pending 并写入新简报（域动词 reviseAndRequeue——核心面
 // 直转通道，不扩工具转移矩阵），替代「启停整条循环再改简报」的绕路。
@@ -126,7 +126,7 @@ export function createRequeueTaskTool(deps: {
         })
         // 无在飞守卫闭包：registry.bySlug 现查（AGENTS 1.6——检测永不缓存），record.inFlight
         // 挂该卡即拒；无活循环登记 = 无在飞（放行）。闭包交域动词在转移事务内复验。
-        // 拒绝走 TaskLockedError 类型化面（ERR_TASK_LOCKED——bug 4e90284f：与同动词其它
+        // 拒绝走 TaskLockedError 类型化面（ERR_TASK_LOCKED——：与同动词其它
         // 拒绝同型，经 callToolFace 统一转失败 DTO，不再裸 Error fail-loud 重抛）。
         const assertNotInFlight = (): void => {
           const record = deps.loop.registry.bySlug(slug)

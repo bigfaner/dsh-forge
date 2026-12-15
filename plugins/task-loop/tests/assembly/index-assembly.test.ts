@@ -1,7 +1,7 @@
-// 单装缺省装配三件单测（fix-1——零组合器 config 自足）：
-//   ① db 缺省路径：{home}/forge/db/task-loop/task-loop.db（contract-constants 单源组合 pin）；
-//   ② 服务常驻 provider：db 打开即 provide forgeTasks/forgeCheckpoints 具名服务（方法面完整）；
-//   ③ 任务目录缺省约定：home 缺省 = env DSH_HOME（显式 config.home 覆写；双缺 = 降级零 provide）。
+// 单装缺省装配三件单测（零组合器 config 自足）：
+// ① db 缺省路径：{home}/forge/db/task-loop/task-loop.db（contract-constants 单源组合 pin）；
+// ② 服务常驻 provider：db 打开即 provide forgeTasks/forgeCheckpoints 具名服务（方法面完整）；
+// ③ 任务目录缺省约定：home 缺省 = env DSH_HOME（显式 config.home 覆写；双缺 = 降级零 provide）。
 // 附：启动对账接线（loop_sourced in_progress → interrupted 收敛）+ 具名服务 provide/降级径。
 import {
   mkdtempSync,
@@ -82,8 +82,8 @@ vi.mock('../../host/assembly/tool-family.js', async (importOriginal) => {
   }
 })
 
-/** 域装配捕获（M2 任务 8——forgeTasks 具名服务 provide 退役后，测试侧组合根经
- *  assembleTaskLoopServices 包装捕获插件装配产物，替代原 reflect 键取面） */
+/** 域装配捕获（forgeTasks 具名服务 provide退役后，测试侧组合根经
+ * assembleTaskLoopServices 包装捕获插件装配产物，替代原 reflect 键取面） */
 const assemblyCapture = vi.hoisted(() => ({
   last: undefined as
     | import('../../host/assembly/default-assembly.js').TaskLoopAssembly
@@ -117,10 +117,10 @@ function tmpHome(): string {
   return dir
 }
 
-/** 结构化 ctx 桩（共享 typed 装配夹具薄封装——M2 ports 快照经 serial 应答
- *  forge/project-ports-query，五缝消费走查询事件；专家档案经 respond 缝应答
- *  forge/expert-profile-query（experts 服务键零读取）；dirKeys 声明表消费走 on/emit
- *  事件面——listeners 记录挂接、emitted 记录广播） */
+/** 结构化 ctx 桩（共享 typed 装配夹具薄封装——ports 快照经 serial 应答
+ * forge/project-ports-query，五缝消费走查询事件；专家档案经 respond 缝应答
+ * forge/expert-profile-query（experts 服务键零读取）；dirKeys 声明表消费走 on/emit
+ * 事件面——listeners 记录挂接、emitted 记录广播） */
 function stubCtx(
   respond?: (event: string, payload: HostEventPayload) => HostEventResult,
   opts?: { portsNoAnswer?: boolean },
@@ -309,8 +309,8 @@ describe('启动对账接线（reconcile 降级）', () => {
 })
 
 describe('worker persona 专家人格段接线（bug 044a310c 回归）', () => {
-  /** 专家档案查询应答缝（forge/expert-profile-query serial 替身——M2 后生产装配只经
-   *  查询事件取档案；entries 缺键 = { miss: 'not-found' }，与 expert-squad 应答面同形）。 */
+  /** 专家档案查询应答缝（forge/expert-profile-query serial 替身——后生产装配只经
+   * 查询事件取档案；entries 缺键 = { miss: 'not-found' }，与 expert-squad 应答面同形）。 */
   function expertsWith(
     entries: Record<
       string,
@@ -459,7 +459,7 @@ describe('bug 四动词白名单（装配接线结构锚——bug 044a310c 同�
     expect(src.includes('forgeBugs ??')).toBe(false)
     const face = read('host/assembly/bugs-face.ts')
     // 引号无关匹配（prettier 重排不敏感——只钉 project-ports 查询取缝语义，不钉排版；
-    // M2——forge.bugs 服务键反射读取退役改查询事件现取）
+    //——forge.bugs 服务键反射读取退役改查询事件现取）
     expect(face).toMatch(/queryForgeProjectPorts/)
     expect(face).not.toMatch(/reflect\?\.get\?\.\(\s*['"]forge\.bugs['"]/)
   })
@@ -792,7 +792,7 @@ describe('生产装配 resolveWsPath 接缝（bug 9b3c9a9b——零 config 注�
     )
     const { ctx, ports, listeners, emitted } = stubCtx()
     let projectRegistered = true
-    // project 端口替身（M2——project-ports 查询应答快照 'forge.projects' 端口：
+    // project 端口替身（project-ports 查询应答快照 'forge.projects' 端口：
     // ProjectsServicePort 窄面 getProject 行真值）
     ports.set('forge.projects', {
       getProject: async (id: string) =>
@@ -801,7 +801,7 @@ describe('生产装配 resolveWsPath 接缝（bug 9b3c9a9b——零 config 注�
     const prev = process.env.DSH_HOME
     process.env.DSH_HOME = tmpHome() // 零 config 注入：home 走 env DSH_HOME
     const dispose = taskLoopPlugin(ctx, { tasksHome })
-    // spec 插件声明经 dirKeys 握手事件送达（M2——声明方广播 declared，消费方声明表落行；
+    // spec 插件声明经 dirKeys 握手事件送达（声明方广播 declared，消费方声明表落行；
     // 消费方启动时应已广播 request 请求补发）
     expect(
       emitted.some((e) => e.event === 'forge/dir-keys-request'),
@@ -959,7 +959,7 @@ describe('身份解析缺席留痕去重（评审整改 1.3——留痕单点在
       expect(await services.resolveWsPathAsync('pk-absent')).toBeUndefined()
       // 诊断面 = ctx.emit 的 diag/log 事件域：端口查询缺席径恰一条 warn
       // （lib querySerial 空应答中性降级——filter 收敛到端口查询缺席本径，
-      //  装配面其余可降级缺席留痕如 task-loop-agents 不在本测窗口）
+      // 装配面其余可降级缺席留痕如 task-loop-agents 不在本测窗口）
       const diagWarns = emitted.filter(
         (e) =>
           e.event === 'diag/log' &&

@@ -1,7 +1,7 @@
-// submitTask——任务域结算动词（core forge/tasks/submit.ts 直迁——plugin-task-loop 1.7 内联 +
+// submitTask——任务域结算动词
 // v1 列面适配）。actor 由通道推断：submitTask = tool 专属动词，submit 记录 actor 恒 'plugin-tool'。
 //
-// 模块②终态（1.8——entities.md §3.2）：结算写点 = 单事务两写——task_tasks 终态迁移 +
+// 模块②终态（entities.md §3.2）：结算写点 = 单事务两写——task_tasks 终态迁移 +
 // task_settlements append 同一 db.transaction（拆条即 RED）；records 行 = 纯轨迹
 // （verb/from_status/to_status——note 对 submit 载荷封闭），submit 全语义载荷归
 // settlements.evidence_json 两形（success = {summary, gates, files, fields}；
@@ -12,10 +12,10 @@
 // forge-dirs-unification §2.9）。
 //
 // 单事务全成全败（Hard Rule）：行解析 → 输入面校验（blocked reason 必带 / success summary
-// 必带 / T2 归类必带）→ 双门（gate 摘要门 → AC 证据门——均仅挂 success 结算）→ agent 面
+// 必带 归类必带）→ 双门（gate 摘要门 → AC 证据门——均仅挂 success 结算）→ agent 面
 // 矩阵先验（in_progress→completed|blocked + blocked→completed 直达）→ 转移 UPDATE →
 // settlement append（同事务）→ submit 轨迹行 → 恢复钩子（completed 挂）；闭包尾部
-// （提交后）T2 应答增补 + emitTasksChanged。
+// （提交后） 应答增补 + emitTasksChanged。
 import type { SQLInputValue } from 'node:sqlite'
 import { existsSync } from 'node:fs'
 import { taskFilesUnion } from './files.js'
@@ -78,14 +78,14 @@ import type {
   TasksVerbDeps,
 } from './types.js'
 
-/** 归类 kind 合法集（T2 presence 校验——kind 非法同形拒绝；程序零语义判断） */
+/** 归类 kind 合法集（presence 校验——kind 非法同形拒绝；程序零语义判断） */
 const BLOCK_CLASSIFICATION_KINDS = new Set([
   'new-problem',
   'same-family-recurrence',
 ])
 
 /**
- * e2e 欠账 spec 形判定（bug 82e26739——以仓内既定划分为准：e2e 旅程 = Playwright
+ * e2e 欠账 spec 形判定（以仓内既定划分为准：e2e 旅程 = Playwright
  * *.spec.ts（e2e/specs 执行树，suite 相对路径形如 specs/a.spec.ts 亦合法）；vitest
  * 单测为 *.test.ts（vitest.config.ts 各池 include 面），源码文件两者皆非。仅做路径
  * 形状判定，不触盘不猜目录语义）。
@@ -117,7 +117,7 @@ function taskTiersOf(row: {
   return decodeJson(row.tiers, STRING_ARRAY_SCHEMA, undefined, 'tiers')
 }
 
-/** T2 advisory 候选列表限幅（渐进式披露：候选 >5 条时 top-5 + 计数） */
+/** advisory 候选列表限幅（渐进式披露：候选 >5 条时 top-5 + 计数） */
 const ADVISORY_LIST_LIMIT = 5
 
 function candidateLineOf(c: BugRecurrenceCandidate): string {
@@ -157,7 +157,7 @@ function suspectedFamilyMessageOf(
   )
 }
 
-/** T2 归类闸门应答增补推导（事务提交后——只读 face 消费点，fail-soft 降级不阻载） */
+/** 归类闸门应答增补推导（事务提交后——只读 face 消费点，fail-soft 降级不阻载） */
 async function deriveRecurrenceAdvisories(
   deps: TasksVerbDeps,
   input: SubmitTaskInput,
@@ -216,7 +216,7 @@ export type { TasksVerbDeps }
 /**
  * 交付档位结算门词表（design「交付档位统一」§4）：e2e 档 = 真机取证或欠账（机械门只判
  * 证据在场与否）；internal-api 档 = evidence.tiers.integration 非空；function 档 =
- * evidence.tiers.unit 非空；chore / docs / 未声明不设门。门内不含任何测试文件名模式。
+ * evidence.tiers.unit 非空；chore / docs 未声明不设门。门内不含任何测试文件名模式。
  */
 const E2E_TIERS = ['ui', 'public-api'] as const
 
@@ -229,7 +229,7 @@ function isE2eTier(tier: string): boolean {
  * evidence_json 两形聚合（entities.md §3.2 evidence_json 终态）：
  * success = {summary, gates?, files?, fields?}；blocked = {reason 必填, gates?, files?, fields?}。
  * 改接注口径：actualFiles 级联 → files 键 / gates ∪ evidenceDebt → gates 键 /
- * 类型化卡片扩展（分组 files/扩展字段/取证声明/T2 归类）→ fields 键。
+ * 类型化卡片扩展（分组 files/扩展字段/取证声明/ 归类）→ fields 键。
  */
 function buildEvidence(input: SubmitTaskInput): SettlementEvidence {
   const gates: SettlementGates | undefined =
@@ -311,8 +311,8 @@ function buildEvidence(input: SubmitTaskInput): SettlementEvidence {
  * 非 fix 任务 → NULL；fix 任务沿 fix_of_task_id 逐跳上溯至根任务，取触发派生的
  * 最新 blocked 结算行 id（ORDER BY created_at DESC, seq DESC）；根任务无 blocked 结算行
  * = 无锚链（disc 径不触源、pending 源 fix 径 auto-block 只写 records 行）→ 零链身份 NULL。
- * 环 / 前驱行缺席 = 数据漂移 fail-loud 拒写。
- * Root cause: 曾把「无 blocked 结算行」当不变量违例拒写，但 disc 径与 pending 源 fix 径
+ * 环 前驱行缺席 = 数据漂移 fail-loud 拒写。
+ * Root cause：曾把「无 blocked 结算行」当不变量违例拒写，但 disc 径与 pending 源 fix 径
  * 均合法到达——整改卡建得出结不了。
  */
 export function resolveFixRoot(
@@ -356,7 +356,7 @@ export interface SubmitTaskInput {
   readonly reason?: string
   /** success 执行摘要（必带） */
   readonly summary?: string
-  /** T2 根因归类（blocked 必带） */
+  /** 根因归类（blocked 必带） */
   readonly blockClassification?: {
     readonly kind: 'new-problem' | 'same-family-recurrence'
     readonly recurrenceOf?: string
@@ -413,9 +413,9 @@ export async function submitTask(
   const repo = createSettlementRepo(db)
 
   // ⓪' 欠账声明门盘面校验（Spec 方案一）：success ∧ evidenceDebt 在场时，检出根解析与
-  //    逐文件违规收集在事务开启前 await 完成（await 不能进同步事务闭包）；结果暂存，
-  //    事务闭包内按暂存结果抛错——先形状后盘面，拒写零落库语义不变。
-  //    检出根解析不出（缝缺席或返回空）= fail-loud 拒写，不读盘降级。
+  // 逐文件违规收集在事务开启前 await 完成（await 不能进同步事务闭包）；结果暂存，
+  // 事务闭包内按暂存结果抛错——先形状后盘面，拒写零落库语义不变。
+  // 检出根解析不出（缝缺席或返回空）= fail-loud 拒写，不读盘降级。
   const debtState = await resolveEvidenceDebtState(deps, input)
 
   const result = withTransaction(db, (): SubmitTaskResult => {
@@ -432,7 +432,7 @@ export async function submitTask(
     return settleInTransaction(db, repo, input, row, toStatus, now)
   })
 
-  // 事务提交后：T2 归类闸门应答增补（fail-soft 不阻载）+ emitTasksChanged
+  // 事务提交后：归类闸门应答增补（fail-soft 不阻载）+ emitTasksChanged
   const advisories = await deriveRecurrenceAdvisories(deps, input)
   deps.events.emitTasksChanged(input.projectKey)
   return advisories.length > 0
@@ -489,8 +489,8 @@ function assertSettlementInput(
     throw new SummaryRequiredError({ verb: 'submitTask' })
   }
   // ②a''' 结算门形状①（design「交付档位统一」§4——校验顺序第一层）：evidence 形状
-  //    （artifacts 盘上在场由工具层先行核验）——tiers 缺省的组视为空；tiers 内路径必须
-  //    出现在 artifacts 中，违反报 ERR_EVIDENCE_TIER_NOT_IN_ARTIFACTS。
+  // （artifacts 盘上在场由工具层先行核验）——tiers 缺省的组视为空；tiers 内路径必须
+  // 出现在 artifacts 中，违反报 ERR_EVIDENCE_TIER_NOT_IN_ARTIFACTS。
   if (input.result === 'success' && input.runtimeEvidence !== undefined) {
     const listed = new Set(input.runtimeEvidence.artifacts)
     const outside = [
@@ -504,9 +504,9 @@ function assertSettlementInput(
       })
     }
   }
-  // ②a' evidence_debt spec 形门（bug 82e26739——欠账申报不得以 vitest 单测/源码文件充当
-  //    待验证 spec；success 结算入参校验，拒写不落库）。校验顺序②：e2e 档无 evidence 时
-  //    校验 evidence_debt。
+  // ②a' evidence_debt spec 形门（欠账申报不得以 vitest 单测/源码文件充当
+  // 待验证 spec；success 结算入参校验，拒写不落库）。校验顺序②：e2e 档无 evidence 时
+  // 校验 evidence_debt。
   if (input.result === 'success' && input.evidenceDebt !== undefined) {
     const notE2e = input.evidenceDebt.specs.filter(
       (s) => !isE2eJourneySpecPath(s),
@@ -516,9 +516,9 @@ function assertSettlementInput(
     }
   }
   // ②a'' 欠账开放档门（design §4——欠账只对 ui / public-api 两档开放，其余档申报即拒）：
-  //    卡声明了档位且不含任何 e2e 档 → 拒；未声明（NULL 存量卡）不设门。
-  //    Spec 顺序不变量：本门先于一切盘面校验（spec.md L24「校验发生在档位合规之后」）——
-  //    档位不合规的申报永远以本门错误码报出，即使检出根缝同时缺席也不被抢先。
+  // 卡声明了档位且不含任何 e2e 档 → 拒；未声明（NULL 存量卡）不设门。
+  // Spec 顺序不变量：本门先于一切盘面校验（spec.md L24「校验发生在档位合规之后」）——
+  // 档位不合规的申报永远以本门错误码报出，即使检出根缝同时缺席也不被抢先。
   const definitionTiers = normalizeTiers(taskTiersOf(row) ?? [])
   if (
     input.result === 'success' &&
@@ -531,14 +531,14 @@ function assertSettlementInput(
       faces: definitionTiers,
     })
   }
-  // ②b gate 摘要门已退役（task-loop-expert-carried-tasks Goal #3）：质量门任务不再有——
-  //    旧 task_type='gate' 的任务以 success 结算同样不再要求带 gate（已接受的放宽）。
+  // ②b gate 摘要门已退役（task-loop-expert-carried-tasks）：质量门任务不再有——
+  // 旧 task_type='gate' 的任务以 success 结算同样不再要求带 gate（已接受的放宽）。
   if (input.result === 'success') {
     assertAcClosureGates(db, deps, row, input, definitionTiers)
   }
   // ②a'' 欠账申报文件盘面门（⓪' 暂存结果，档位合规之后才生效——spec.md L24：②a'' 开放档
-  //    门与 ②g 逐档核对同属档位合规，本门排在两者之后）：检出根不可得或任一 spec 校验
-  //    不过即拒（逐文件收集制一条报齐；只读校验，不改测试文件）。
+  // 门与 ②g 逐档核对同属档位合规，本门排在两者之后）：检出根不可得或任一 spec 校验
+  // 不过即拒（逐文件收集制一条报齐；只读校验，不改测试文件）。
   if (input.result === 'success' && input.evidenceDebt !== undefined) {
     if (debtState.unavailable) {
       throw new EvidenceDebtCheckoutRootUnavailableError({
@@ -571,17 +571,17 @@ function assertAcClosureGates(
         [])
       : []
 
-  // ②c'' 欠账卡验收判据门（bug 82e26739——无验收判据的欠账卡不得结算 success：
-  //   没有可判定判据 = 任何运行都可伪清；有判据时走既有 AC 证据门逐项核销）
+  // ②c'' 欠账卡验收判据门（无验收判据的欠账卡不得结算 success：
+  // 没有可判定判据 = 任何运行都可伪清；有判据时走既有 AC 证据门逐项核销）
   if (isE2eDebtCard(row) && acceptanceCriteria.length === 0) {
     throw new EvidenceDebtCardAcRequiredError({ taskRef: input.taskRef })
   }
 
-  // ②c' rescue fix 核销门（bug faf0ca57②——结算证据真实性门）：fix 任务 success 零核销
-  //   （ac_results 缺席/空数组）= 未核销拒写——rescue 轮必须逐条核验（或 blocked 收口）。
-  //   Root cause（bug 441b5007）：定义侧 0 判据的 fix 卡，工具层要求 ac_results 恰 0 项，本门
-  //   却要求非空——结构上无法 success 结算。定义侧有判据才要求核销；0 判据（建卡门之前的
-  //   存量卡，新卡已被 ERR_AC_REQUIRED 拦下）放行并留痕。
+  // ②c' rescue fix 核销门（②——结算证据真实性门）：fix 任务 success 零核销
+  // （ac_results 缺席/空数组）= 未核销拒写——rescue 轮必须逐条核验（或 blocked 收口）。
+  // Root cause：定义侧 0 判据的 fix 卡，工具层要求 ac_results 恰 0 项，本门
+  // 却要求非空——结构上无法 success 结算。定义侧有判据才要求核销；0 判据（建卡门之前的
+  // 存量卡，新卡已被 ERR_AC_REQUIRED 拦下）放行并留痕。
   if (
     isFixTask(row) &&
     acceptanceCriteria.length > 0 &&
@@ -600,8 +600,8 @@ function assertAcClosureGates(
   }
 
   // ②d AC 交叉 warn 门（双 warn 机械门①——与投影同源的 ac-match 对齐函数判定：
-  //   仅存在不可对齐的结算项才 warn；可对齐的文本差异（句末标点丢失、前缀 ≥60%）不告警；
-  //   不拒写；fix 任务跳过同前）。
+  // 仅存在不可对齐的结算项才 warn；可对齐的文本差异（句末标点丢失、前缀 ≥60%）不告警；
+  // 不拒写；fix 任务跳过同前）。
   if (
     input.acceptanceCriteria !== undefined &&
     row.ac_json !== null &&
@@ -645,10 +645,10 @@ function assertAcClosureGates(
   }
 
   // ②g 结算门逐档核对（design「交付档位统一」§4——校验顺序第三层，多档为「且」）：
-  //   ui / public-api → evidence 或 evidence_debt 在场即满足（机械门只判证据在场与否，
-  //   不判证据内容）；internal-api → evidence.tiers.integration 非空；function →
-  //   evidence.tiers.unit 非空；chore / docs / 档位为空不设门。逐档收集未满足档位，
-  //   一条错误报齐。evidence 与 evidence_debt 可并存（debt 覆盖 e2e 档）。
+  // ui / public-api → evidence 或 evidence_debt 在场即满足（机械门只判证据在场与否，
+  // 不判证据内容）；internal-api → evidence.tiers.integration 非空；function →
+  // evidence.tiers.unit 非空；chore / docs 档位为空不设门。逐档收集未满足档位，
+  // 一条错误报齐。evidence 与 evidence_debt 可并存（debt 覆盖 e2e 档）。
   const ev = input.runtimeEvidence
   const unmetTiers = definitionTiers.filter((tier) => {
     if (isE2eTier(tier))
@@ -692,9 +692,9 @@ function assertFilesConsistency(input: SubmitTaskInput): void {
   }
 }
 
-/** ②f' 交付提交门（bug 43f241c7——结算面不把「交付已提交」作为成功条件，worker 改完不提交
- *   也 completed，交付停在工作区被后续任务夹带或丢失）：success ∧ 申报了 created/modified
- *   文件 ∧ commit_hash 缺席 → 拒。零文件申报（纯核对/分析类任务）不设门。 */
+/** ②f' 交付提交门（结算面不把「交付已提交」作为成功条件，worker 改完不提交
+ * 也 completed，交付停在工作区被后续任务夹带或丢失）：success ∧ 申报了 created/modified
+ * 文件 ∧ commit_hash 缺席 → 拒。零文件申报（纯核对/分析类任务）不设门。 */
 function assertDeliveryCommit(input: SubmitTaskInput): void {
   if (
     input.result === 'success' &&
@@ -708,9 +708,9 @@ function assertDeliveryCommit(input: SubmitTaskInput): void {
 }
 
 /** ⑤ 单事务两写：任务终态迁移 + settlement append（同 db.transaction——拆条即 RED）；
- *  fix 链身份事务内 resolveFixRoot 解析；records 行 = 纯轨迹（submit 载荷列封闭，
- *  全语义载荷归 evidence_json 两形）。⑥ 恢复钩子（completed 挂——反查后继 blocked 且前置
- *  全满足 → auto-restore，边不删；blocked submit 不挂）。 */
+ * fix 链身份事务内 resolveFixRoot 解析；records 行 = 纯轨迹（submit 载荷列封闭，
+ * 全语义载荷归 evidence_json 两形）。⑥ 恢复钩子（completed 挂——反查后继 blocked 且前置
+ * 全满足 → auto-restore，边不删；blocked submit 不挂）。 */
 function settleInTransaction(
   db: Database.Database,
   repo: SettlementRepo,

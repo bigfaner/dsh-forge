@@ -1,17 +1,17 @@
-// experts 查询事件贯通（plugin-interaction-contract-m2 任务 11——test-strategy §2 事件 4/5
+// experts 查询事件贯通（plugin-interaction-contract-m2——test-strategy §2 事件 4/5
 // task-loop 发射半 + §1 AC 3.4 派发路由钉）：真实 cordis Context 上装 task-loop +
 // expert-squad 两真实插件（配方 = dir-keys-handshake.integration.test.ts mount 同款），
 // 发射方做真实动作、断言发射方取到的返回值：
-//   ① forge/expert-profile-query：tmp 档案目录种真档案 + 声明广播 → task-loop 真实取用面
-//      （createExpertProfileResolver——faces 装配同源）查询返回档案对象；
-//   ② forge/expert-list-query：同一声明链 → 清单含种入档案；reviewExpertsPresent（tool-family
-//      真实消费点）三评审键齐 → true；
-//   ③ 空池（零声明、零档案）：清单恰为 []（空数组是合法应答——serial 终止条件），
-//      reviewExpertsPresent → false；
-//   ④ 通用 worker 兜底档钉（AC 3.4 单元半）：专家查询无应答（无监听 serial 真 undefined）
-//      且任务未指定专家键 → resolveWorkerProfile 路由 = generic（agentOptions 父会话继承、
-//      零档案人格段）；提示词形态 = 程序段缺省档（composePersona 不含档案人格「你是」头，
-//      对照组 composePersonaWithProfile 含之——判别子可红）。
+// ① forge/expert-profile-query：tmp 档案目录种真档案 + 声明广播 → task-loop 真实取用面
+// （createExpertProfileResolver——faces 装配同源）查询返回档案对象；
+// ② forge/expert-list-query：同一声明链 → 清单含种入档案；reviewExpertsPresent（tool-family
+// 真实消费点）三评审键齐 → true；
+// ③ 空池（零声明、零档案）：清单恰为 []（空数组是合法应答——serial 终止条件），
+// reviewExpertsPresent → false；
+// ④ 通用 worker 兜底档钉（AC 3.4 单元半）：专家查询无应答（无监听 serial 真 undefined）
+// 且任务未指定专家键 → resolveWorkerProfile 路由 = generic（agentOptions 父会话继承、
+// 零档案人格段）；提示词形态 = 程序段缺省档（composePersona 不含档案人格「你是」头，
+// 对照组 composePersonaWithProfile 含之——判别子可红）。
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -217,7 +217,7 @@ describe('forge/expert-profile-query 贯通（真实 cordis ctx——task-loop �
       expect(profile).toMatchObject({
         name: 'fixture-expert',
         personaMd: '# 贯通钉专家人设正文',
-        expertKey: 'fixture-expert', // 生效键注解随档案带回（bug 17734753）
+        expertKey: 'fixture-expert', // 生效键注解随档案带回
       })
       expect(profile.tools).toContain('read')
     } finally {

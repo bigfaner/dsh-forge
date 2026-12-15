@@ -1,4 +1,4 @@
-// dispatchPrompt 合成（新简报形态）随迁测试（plugin-task-loop 1.7——code-design §简报形态
+// dispatchPrompt 合成（新简报形态）测试（plugin-task-loop——code-design §简报形态
 // 渲染确定性约束：行序固定/字母序/省行规则/digest 幂等）。
 import { describe, expect, it } from 'vitest'
 import {

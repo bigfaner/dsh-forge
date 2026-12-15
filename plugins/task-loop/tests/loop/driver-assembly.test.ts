@@ -1,9 +1,9 @@
-// 装配层测试（bug 548ea94b——机械③/④生产装配断链复核）：与既有 driver.test.ts 直调带桩
+// 装配层测试（机械③/④生产装配断链复核）：与既有 driver.test.ts 直调带桩
 // 单测不同，本文件验证 createLoopDriver 依赖注入齐备后，**生产运行路径**会真实落检查点标记：
 // checkpoints 面为**落库级测试装配缝**——经宿主注入形态构造真实域服务：in-memory sqlite
-// 承载（openDomainDb :memory: 真实迁移 DDL——task_checkpoints partial unique index +
+// 承载（openDomainDb :memory：真实迁移 DDL——task_checkpoints partial unique index +
 // append-only 双触发器在场）+ createCheckpointsService 真实实现（mark 词汇 / wave_seq
-// max+1 自动递增 / 里程碑唯一预检 / 容器 slug 弱引用零 FK），经 LoopDriverDeps.checkpoints
+// max+1 自动递增 里程碑唯一预检 容器 slug 弱引用零 FK），经 LoopDriverDeps.checkpoints
 // 注入——断言真实落行与唯一约束兜底（重复 append 抛错被 fail-soft 吞、下轮自愈）。
 // resolveHeadCommit 同 index.ts 装配形态注入——first-pass-complete 与
 // review-wave-N 各至少一例真实落行。
@@ -129,7 +129,7 @@ function cardOf(localId: string, over: Partial<TaskCard> = {}): TaskCard {
   }
 }
 
-// ─────────────────────────── 落库级测试装配缝（真实 checkpoints 域服务 + :memory: 域库） ───────────────────────────
+// ─────────────────────────── 落库级测试装配缝（真实 checkpoints 域服务 + :memory：域库） ───────────────────────────
 
 /** task_checkpoints 存储行读形（snake_case——断言面直读落库行） */
 interface SeamStorageRow {
@@ -150,10 +150,10 @@ const SELECT_ROWS = `SELECT id, project_key, slug, mark, wave_seq, created_at, b
        tasks_total, commits_total, fixes_total, evidence_debts_total
 FROM task_checkpoints`
 
-/** 落库级 checkpoints 域服务缝（真实 createCheckpointsService——openDomainDb :memory: 真实
- *  迁移 DDL 承载：mark 词汇 CHECK + 服务端预检、review-wave-N wave_seq 缺省 max+1 自动递增、
- *  里程碑唯一预检 + partial unique index 兜底、容器 slug 弱引用零 FK、append-only 由触发器
- *  承载）。返回面 + 落库直读句柄。 */
+/** 落库级 checkpoints 域服务缝（真实 createCheckpointsService——openDomainDb :memory：真实
+ * 迁移 DDL 承载：mark 词汇 CHECK + 服务端预检、review-wave-N wave_seq 缺省 max+1 自动递增、
+ * 里程碑唯一预检 + partial unique index 兜底、容器 slug 弱引用零 FK、append-only 由触发器
+ * 承载）。返回面 + 落库直读句柄。 */
 function coreCheckpointsDbSeam() {
   const h = createTasksHarness()
   const face = createCheckpointsService({ db: h.db, events: h.events })
@@ -184,7 +184,7 @@ function tasksStub(options: { claim: ClaimTaskResult[]; lists?: TaskCard[] }) {
       taskStats: async () => shift(statsQueue),
       listTasks: async () => options.lists ?? [],
       queryTask: async () => queryOf('completed'),
-      // 1.16 批量结算读面桩（wave 快照数据源——completed lists 投影，commit/债计数零值）
+      // 批量结算读面桩（wave 快照数据源——completed lists 投影，commit/债计数零值）
       taskSettlements: async () =>
         (options.lists ?? [])
           .filter((c) => c.taskStatus === 'completed')
@@ -325,7 +325,7 @@ describe('机械③/④ · createLoopDriver 生产装配落库级落标记（bug
       marks: ['first-pass-complete'],
     })
     expect(listed.map((r) => r.mark)).toEqual(['first-pass-complete'])
-    // 收口零任务派生（bug 4186a70c——复盘/沉淀改为收口消息直接指示，不再落任务卡）
+    // 收口零任务派生（复盘/沉淀改为收口消息直接指示，不再落任务卡）
     expect(
       built.h.addTaskInputs.some(
         (t) => t.type === 'doc' && t.title === 'first-pass 复盘：feat-x',
@@ -486,7 +486,7 @@ describe('落库级唯一约束兜底（DDL partial unique index + append-only �
     expect(
       built.seam.rows().filter((r) => r.mark === 'first-pass-complete'),
     ).toHaveLength(1)
-    // 收口零任务派生（bug 4186a70c——复盘/沉淀走收口指示，不落任务卡）
+    // 收口零任务派生（复盘/沉淀走收口指示，不落任务卡）
     expect(built.h.addTaskInputs).toHaveLength(0)
   })
 })

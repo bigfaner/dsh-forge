@@ -1,21 +1,21 @@
-// dock tab 族注册面（1.13——概览 tab 双形态注册切换版）：
+// dock tab 族注册面（概览 tab 双形态注册切换版）：
 // 两段注册（官方口径「adding a type is a registration, never an edit」）：
-//   第一段 = sidebarRightTabs.register 页型（单装形态专属——project 在场时页型归
-//     project 拥有者，官方 registry 同 id 二次注册抛错；单装缺位兜底 guide 入口卡
-//     order 0 排最前）；
-//   第二段 = `sidebar.right.pane.tab` keyed body（host-integration-fixes 裁决 1 双形态）：
-//     apply 期槽 ledger 现查 project registrant 在座性——
-//       在场（集成形态）→ 不注册自身 body/title，概览主体归 project（AC 进度段注入面
-//         已随概览 AC 段拔除退役——overview-dockkit-alignment G4）；
-//       缺席（单装形态）→ priority -10 注册独立任务概览 body + chip 标题段。
-//     slots.subscribe 订阅该槽：project 后到注册通知 → dispose 自身 body 切集成；
-//     project 卸载通知 → 重注册切单装。订阅与各代注册 disposer wire 进 ctx.effect
-//     （插件卸载级联清理）。装载顺序无关（官方 slots 机械核销：probes/host-integration-fixes/
-//     slots-keyed-probe.md）。
+// 第一段 = sidebarRightTabs.register 页型（单装形态专属——project 在场时页型归
+// project 拥有者，官方 registry 同 id 二次注册抛错；单装缺位兜底 guide 入口卡
+// order 排最前）；
+// 第二段 = `sidebar.right.pane.tab` keyed body（host-integration-fixes 裁决 1 双形态）：
+// apply 期槽 ledger 现查 project registrant 在座性——
+// 在场（集成形态）→ 不注册自身 body/title，概览主体归 project（AC 进度段注入面
+// 已随概览 AC 段拔除退役——overview-dockkit-alignment G4）；
+// 缺席（单装形态）→ priority -10 注册独立任务概览 body + chip 标题段。
+// slots.subscribe 订阅该槽：project 后到注册通知 → dispose 自身 body 切集成；
+// project 卸载通知 → 重注册切单装。订阅与各代注册 disposer wire 进 ctx.effect
+// （插件卸载级联清理）。装载顺序无关（官方 slots 机械核销：probes/host-integration-fixes/
+// slots-keyed-probe.md）。
 // projectId 解析 = workbench 桥（forgeWorkbench 服务键——lib-ui 订阅助手 store 订阅：
 // 组件 useSyncExternalStore 直订 store，每次回调经 store 现取桥，不持有桥引用；后装载/
 // 换代/卸载收敛由 store 承担——桥缺席 = 「无任务数据」降级呈现不报错。身份官方语境直投
-// forgeTasks 快照族，host 半 forge.projects 缝解析归属键——客户端零投影，bug 9407ff29 修型）；
+// forgeTasks 快照族，host 半 forge.projects 缝解析归属键——客户端零投影， 修型）；
 // 数据通道 = forgeTasks Typert namespace（makeClient 注入真身，缺席 = 调用期诚实降级）。
 // 逐面 try/catch fail-soft（单面异常只降本面，console.warn 留痕不炸装配）。
 import { useSyncExternalStore, type ReactNode } from 'react'
@@ -69,7 +69,7 @@ export const DSWF_OVERVIEW_TAB_KIND = DSWF_OVERVIEW_TAB_KEY
 export type DockTabsFormMode = 'integrated' | 'standalone'
 
 /** apply ctx → lib-ui 订阅助手入参窄面（forgeWorkbench 服务键 get + internal/service
- *  监听——消费方零断言；监听缝缺席即抛，不静默退轮询/无收敛） */
+ * 监听——消费方零断言；监听缝缺席即抛，不静默退轮询/无收敛） */
 function workbenchCtxFaceOf(
   ctx: Context | undefined,
 ): WorkbenchBridgeStoreCtxFace {
@@ -84,8 +84,8 @@ function workbenchCtxFaceOf(
   }
 }
 
-/** 桥快照 → 项目身份投影（overview.projectId 窄读——缺席 = undefined；bug 9407ff29 修型：
- *  客户端零投影零派生，uuid 原样直投 forgeTasks projectId 入参，host 半解析归属键） */
+/** 桥快照 → 项目身份投影（overview.projectId 窄读——缺席 = undefined； 修型：
+ * 客户端零投影零派生，uuid 原样直投 forgeTasks projectId 入参，host 半解析归属键） */
 export function bridgeProjectIdOf(
   bridge: ForgeWorkbenchBridge | undefined,
 ): string | undefined {
@@ -97,9 +97,9 @@ export function bridgeProjectIdOf(
 }
 
 /** 概览 seat 组件（keyed body——projectId 双源解析：桥缝优先[壳宿主]，缺席
- *  宿主 = self-anchor 自解析补位[官方宿主——sessions/workspaces 快照 + forgeWorktree 归属
- *  裁决]，双缺 = 「无任务数据」降级呈现不报错）。桥消费经 lib-ui 订阅助手 store 直订——
- *  每次回调现取桥，不持有桥引用（M3 订阅收敛）。 */
+ * 宿主 = self-anchor 自解析补位[官方宿主——sessions/workspaces 快照 + forgeWorktree 归属
+ * 裁决]，双缺 = 「无任务数据」降级呈现不报错）。桥消费经 lib-ui 订阅助手 store 直订——
+ * 每次回调现取桥，不持有桥引用（订阅收敛）。 */
 export function OverviewSeat(props: {
   readonly projectIdOf?: () => string | undefined
   readonly makeClient?: ForgeTasksClientFactory
@@ -149,8 +149,8 @@ interface DockTabsGeneration {
 type DockTabsFaceRegister = (name: string, registerFace: () => void) => void
 
 /** project registrant 在座现查（槽 ledger 原始账本——含 options.key/priority，跨插件
- *  可见；检测永不缓存——每个消费点现查，AGENTS 1.6）。裁决键 = 概览键占用条目按
- *  lib/ui PRIORITY_PROJECT_OVERVIEW_OWNER（0）归属。 */
+ * 可见；检测永不缓存——每个消费点现查，AGENTS 1.6）。裁决键 = 概览键占用条目按
+ * lib/ui PRIORITY_PROJECT_OVERVIEW_OWNER（0）归属。 */
 function projectPresent(slots: SectionSlotsFace): boolean {
   if (typeof slots.entries !== 'function') return false
   try {
@@ -172,8 +172,8 @@ function projectPresent(slots: SectionSlotsFace): boolean {
   }
 }
 
-/** 概览 inject face 工厂（集成 AC 段 / 单装 body 共用——桥缝 + forgeTasks 数据通道 +
- *  自解析补位缝，inject 期现查零实例缓存） */
+/** 概览 inject face 工厂（集成 AC 段 单装 body 共用——桥缝 + forgeTasks 数据通道 +
+ * 自解析补位缝，inject 期现查零实例缓存） */
 function createOverviewInjectFactory(
   ctx: Context | undefined,
   bridgeStore: WorkbenchBridgeStore,
@@ -266,7 +266,7 @@ interface SidebarRightTabsPageFace {
   }): (() => void) | undefined
 }
 
-/** 单装页型注册段（project 单装缺席时兜底承载页型 + guide 入口卡 order 0——官方入口卡 10/20/30，升序排最前；project 在场时页型归 project，官方 registry 同 id 二次注册抛错）。 */
+/** 单装页型注册段（project 单装缺席时兜底承载页型 + guide 入口卡 order——官方入口/20/30，升序排最前；project 在场时页型归 project，官方 registry 同 id 二次注册抛错）。 */
 function registerOverviewPageType(
   tabs: SidebarRightTabsPageFace | undefined,
   t: (key: string) => string,

@@ -1,8 +1,8 @@
-// bug 0db72bcb 生产装配面单测——createRecurrenceFaces（台账 recurrence 只读 face + 建模
-// 报告在场探测的生产实现工厂）：装配径接线断言走工厂真实现（非手写 face 桩），T3 拦截/
+// 生产装配面单测——createRecurrenceFaces（台账 recurrence 只读 face + 建模
+// 报告在场探测的生产实现工厂）：装配径接线断言走工厂真实现（非手写 face 桩）， 拦截/
 // 解除判据经生产 face + 真实 probes 目录全径验证。路径派生经注入面消费（probesDirOf）。
 // proposals/<slug>/issues/<localId>/ 轨已随 proposal 域退役（proposal-domain-retirement
-// 机检——.forge/ 下无 proposals 目录）——探测唯一位 = probes/<bugId>/，关联锚 = 链成员 bugId。
+// 机检——.forge/ 下无 proposals 目录）——探测唯一位 = probes/<bugId>，关联锚 = 链成员 bugId。
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

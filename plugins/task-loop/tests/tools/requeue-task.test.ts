@@ -1,4 +1,4 @@
-// requeue_task tool 用例（bug f7843d54 候选 b）——schema 面（四键恰形）+ 无在飞原子
+// requeue_task tool 用例（候选 b）——schema 面（四键恰形）+ 无在飞原子
 // 修订重排（in_progress/interrupted → pending + 新简报）+ 有在飞拒绝（registry.inFlight
 // 挂该卡即拒；挂他卡/无活循环登记 = 放行）。
 import { beforeEach, describe, expect, it } from 'vitest'

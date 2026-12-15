@@ -1,6 +1,6 @@
-// add_tasks 与 spec 的交互（plugin-interaction-contract M1 拆线后语义）：建卡零 spec
+// add_tasks 与 spec 的交互（plugin-interaction-contract 拆线后语义）：建卡零 spec
 // 服务调用、零告知事件、零交接事件写入——spec 开工改由循环首次认领的 forge/loop-started
-// 触发、Goal 推进改由 forge/task-settled 触发（spec 侧监听，2.2 接线）。
+// 触发、Goal 推进改由 forge/task-settled 触发（spec 侧监听， 接线）。
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createAddTasksTool } from '../../host/tools/add-tasks.js'
 import { createTasksService } from '../../host/domain/tasks/service.js'
@@ -168,7 +168,7 @@ describe('add_tasks 子集门', () => {
   }
 
   /** spec tiers 查询替身：记录 (event, payload)；throw=同步抛错 / reject=Promise 拒绝 /
-   *  async=Promise 兑现 response（cordis serial 异步面——bug e7a96eb6） */
+   * async=Promise 兑现 response（cordis serial 异步面） */
   function specEmit(
     response: Awaited<ReturnType<PluginEventEmit>> | undefined,
     opts: { throw?: boolean; reject?: boolean; async?: boolean } = {},
@@ -370,7 +370,7 @@ describe('add_tasks 子集门', () => {
   })
 })
 
-// ───────── expert 键预检三态（M2 任务 10——experts 事件化，三个查询应答态各自可区分） ─────────
+// ───────── expert 键预检三态（experts 事件化，三个查询应答态各自可区分） ─────────
 
 describe('expert 键预检三态（forge/expert-profile-query 查询事件现查）', () => {
   /** 专家查询替身：profile 由 profileAnswer 回（undefined = 无应答即池未装载）；list 回可用键 */
@@ -452,7 +452,7 @@ describe('expert 键预检三态（forge/expert-profile-query 查询事件现查
     expect(await runExpert(undefined)).toEqual([])
   })
 
-  // M2 任务 11：任务未指定专家键 → 派发走通用 worker 档的前置钉——预检层零专家查询
+  // 任务未指定专家键 → 派发走通用 worker 档的前置钉——预检层零专家查询
   // 发射（查询现查仅在有键时发生；必填缺失在发射前即决，池未装载不构成额外查询源）
   it('任务未指定专家键（expert 字段缺席）→ 必填错 ERR_EXPERT_REQUIRED，且零专家查询发射', async () => {
     const calls: { event: string }[] = []

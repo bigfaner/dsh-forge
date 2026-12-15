@@ -1,11 +1,11 @@
-// dispatch-core · 组装面单测（expert-squad-default-routing 1.2）：workerAgentOptionsOf
+// dispatch-core · 组装面单测（expert-squad-default-routing）：workerAgentOptionsOf
 // 四级链全组合穷举（①experts 条目 × ②档案成对/单边 × ③defaultAgentOptions × ④父继承）
 // + reasoning 三级合成。链规格正本 =
 // proposal「优先级链」+ verification.md §0.3 first-def fold / V1-EX1 收口。
 import { describe, expect, it } from 'vitest'
 import { workerAgentOptionsOf } from '../../host/dispatch-core/assemble.js'
 
-/** ② 档案级四种形态（verification §1.2：成对 / 仅 model / 仅 provider / 无） */
+/** ② 档案级四种形态（verification §1.2：成对 仅 model 仅 provider 无） */
 const PROFILE_FORMS: Record<
   string,
   { provider?: string; model?: string } | undefined
@@ -166,7 +166,7 @@ describe('deriveWorkerToolFilter：路由档位收敛注入（模块④）', () 
     expect(out.allow).not.toContain('add_tasks')
     expect(out.deny).not.toContain('query_task') // 专家内置查询集（用户裁决 2026-12-06）
     expect(out.deny).toContain('dispatch_task')
-    // task-tools-transition Goal #2：transition_task（在飞任务暂停/中断入口）入 worker deny
+    // task-tools-transition ：transition_task（在飞任务暂停/中断入口）入 worker deny
     expect(out.deny).toContain('transition_task')
     // ac-projection-alignment-and-review §2.3：review_task_ac（AC 复核裁决权）入 worker deny
     expect(out.deny).toContain('review_task_ac')

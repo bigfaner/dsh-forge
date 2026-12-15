@@ -1,16 +1,16 @@
-// host/assembly · typert-remotes.ts —— forgeTasks Typert Remote namespace（官方 Typert
+// host/assembly · typert-remotes.ts——forgeTasks Typert Remote namespace（官方 Typert
 // Remote 正典通路，形态正本 = plugins/project/host/assembly/typert-remotes.ts 实况逐位对齐）：
-//   TypertRemoteService 子类 + @Remote 方法装饰器（namespace 'forgeTasks'、serviceKey
-//   'forgeTasksController'——既有宿主服务键命名同型）；gateway SRC 发现路径从函数签名解析
-//   参数面、codec 全 src-json，端点 = `forgeTasks/<method>`；`signal` 尾参 = cancellation。
-//   键名沿用 ForgeTasksRpc 读面八方法（src/rpc/client.ts TASKS_CHANNELS 清单——
-//   transport 改型，键不漂移）；写面 transition 若域服务 face 在场则透传、缺席 typed
-//   unavailable（typed RemoteError 抛出——code 保真过 wire，gateway 保真折叠。注意：
-//   project 的 unavailable 抛普通 new Error、gateway 折 gateway/internal，本插件为
-//   更强的 typed 形态，不与其「形态一致」）。
-//   键族聚合（2026-11-24 用户方案 A——f5）：快照族 list/stats/graph/follow 按键族聚合
-//   （keyFamilyOf = 主根键兜底 + forge.worktrees 注册面 worktree 键增量补充——写侧
-//   已按 worktree 形态确定性归拢主根键，注册缝缺席 = 回退主根兜底单键）；非快照操作面维持单键 keyOf。
+// TypertRemoteService 子类 + @Remote 方法装饰器（namespace 'forgeTasks'、serviceKey
+// 'forgeTasksController'——既有宿主服务键命名同型）；gateway SRC 发现路径从函数签名解析
+// 参数面、codec 全 src-json，端点 = `forgeTasks/<method>`；`signal` 尾参 = cancellation。
+// 键名沿用 ForgeTasksRpc 读面八方法（src/rpc/client.ts TASKS_CHANNELS 清单——
+// transport改型，键不漂移）；写面 transition 若域服务 face 在场则透传、缺席 typed
+// unavailable（typed RemoteError 抛出——code 保真过 wire，gateway 保真折叠。注意：
+// project 的 unavailable 抛普通 new Error、gateway 折 gateway/internal，本插件为
+// 更强的 typed 形态，不与其「形态一致」）。
+// 键族聚合（2026-11-24 用户方案 A）：快照族 list/stats/graph/follow 按键族聚合
+// （keyFamilyOf = 主根键兜底 + forge.worktrees 注册面 worktree 键增量补充——写侧
+// 已按 worktree 形态确定性归拢主根键，注册缝缺席 = 回退主根兜底单键）；非快照操作面维持单键 keyOf。
 //
 // 发现面铁律（project 侦察定谳同径）：gateway 只遍历根 ctx reflect.props——控制器经
 // rootCtx.plugin 注册进根 ctx；生命周期归插件 fiber（dispose 级联拆卸）。
@@ -30,11 +30,11 @@ import { rootCtxOf } from '@dsh-forge/lib-util'
 import { serialEmitFaceOf, type HostCtxFace } from '../faces.js'
 import { TASK_STATUSES, type TaskStatus } from '@dsh-forge/lib-api/labels'
 import { canonicalizePath, projectKeyOf } from '@dsh-forge/lib-path'
-// M2 五缝退役（plugin-interaction-contract-m2）：forge.projects/forge.worktrees 服务键读取
-// 退役，改经 forge/project-ports-query 查询事件现取端口快照（serial 异步——await 后再判定）。
+// 五缝退役（plugin-interaction-contract-m2）：forge.projects/forge.worktrees 服务键读取
+//退役，改经 forge/project-ports-query 查询事件现取端口快照（serial 异步——await 后再判定）。
 import { queryForgeProjectPorts } from '@dsh-forge/lib-api/plugin-events'
 // 快照族入参的 wire 契约单源（lib/api TasksChannelRequests——界面侧同此契约）：身份 projectId，
-// 容器引用 source{kind,slug}。bug 553ec45a：此前入参从域层查询类型拼出只认 slug，界面发
+// 容器引用 source{kind,slug}。此前入参从域层查询类型拼出只认 slug，界面发
 // source / featureSlug——graph 缺必填 slug 触发协议包边界校验失败、list/stats 的 source 被忽略
 // （容器筛选失效）、validateFeatureTasks 的 featureSlug 被忽略。入参类型一律取契约表，不再手拼。
 import type {
@@ -125,14 +125,14 @@ export interface TasksFollowQuery {
   readonly slug?: string
 }
 
-// ── 入参身份（bug 9407ff29 修型——host 半解析、客户端零投影，架构裁决）：快照方法族
-//    入参身份统一官方语境（projectId），host 半经 forge.projects 缝解析为 project_key 后
-//    查域表；浏览器半缺 dirName 派生源（derive-dir 承载 node:crypto），正确性 host 单点
-//    保证（AGENTS 1.1 硬约束）。domain 查询类型仍持 projectKey（工具/loop 面 cwd 绑定语义
-//    不变）——remote 面 Omit 换身份为唯一改型位。
+// ── 入参身份（修型——host 半解析、客户端零投影，架构裁决）：快照方法族
+// 入参身份统一官方语境（projectId），host 半经 forge.projects 缝解析为 project_key 后
+// 查域表；浏览器半缺 dirName 派生源（derive-dir 承载 node:crypto），正确性 host 单点
+// 保证（AGENTS 1.1 硬约束）。domain 查询类型仍持 projectKey（工具/loop 面 cwd 绑定语义
+// 不变）——remote 面 Omit 换身份为唯一改型位。
 
 /** project 端口结构窄面（projectId → 行真值——project-ports 查询快照 'forge.projects'
- *  端口结构消费；expert-squad 同径不依赖该包，结构兼容最小面） */
+ * 端口结构消费；expert-squad 同径不依赖该包，结构兼容最小面） */
 export interface ForgeProjectsIdentityFace {
   getProject(projectId: string): Promise<{ readonly wsPath: string } | null>
 }
@@ -180,8 +180,8 @@ export interface TasksRemoteAcSettlementsRequest
 }
 
 /** forge.worktrees 注册面结构窄面（worktree 键族清单——project 端口快照 'forge.worktrees'
- *  端口结构消费：list({projectRoot}) → entries[].path（WorktreeEntryDto.path 窄面）；
- *  本面零包依赖，结构兼容最小面——同 ForgeProjectsIdentityFace 形态） */
+ * 端口结构消费：list({projectRoot}) → entries[].path（WorktreeEntryDto.path 窄面）；
+ * 本面零包依赖，结构兼容最小面——同 ForgeProjectsIdentityFace 形态） */
 export interface ForgeWorktreesFamilyFace {
   list(q: {
     readonly projectRoot: string
@@ -190,8 +190,8 @@ export interface ForgeWorktreesFamilyFace {
 /** cordis serial 发射面现查收敛 faces.serialEmitFaceOf 单源；现查不缓存（AGENTS 1.6）。 */
 
 /**
- * forge.worktrees 键族缝组合根取法（f5 键族聚合——快照族 worktree 键清单源单源）：
- * M2 起经 forge/project-ports-query 查询事件现取端口快照（serial 异步——await 后再判定），
+ * forge.worktrees 键族缝组合根取法（键族聚合——快照族 worktree 键清单源单源）：
+ * 起经 forge/project-ports-query 查询事件现取端口快照（serial 异步——await 后再判定），
  * 快照取 'forge.worktrees' 端口的 list 清单窄面 entries[].path。现查永不缓存（AGENTS 1.6）；
  * 三级劣形收窄：查询无应答/抛错（劣形①）→ 端口键缺席或非对象（劣形②）→ face.list 非函数
  * （劣形③），均 undefined——remote 面回退单键降级承担。留痕（评审 E①）：本取法与
@@ -252,7 +252,7 @@ export interface ForgeTasksRemoteDeps {
   readonly diag?: (line: string) => void
   /**
    * project 端口身份解析缝（惰性现查——每个消费点调用期求值，AGENTS 1.6；缺席 =
-   * 解析失败 fail-soft 降级「无任务数据」+ 诊断留痕，不静默空集）。M2 起：装配面注
+   * 解析失败 fail-soft 降级「无任务数据」+ 诊断留痕，不静默空集）。 起：装配面注
    * queryForgeProjectPorts 查询闭包（serial 异步——消费点 await 后再判定）；同步闭包
    * 仍兼容（union 档——测试桩同步面）。
    */
@@ -262,7 +262,7 @@ export interface ForgeTasksRemoteDeps {
   /**
    * forge.worktrees 注册面缝（惰性现查——每个消费点调用期求值，AGENTS 1.6）：键族解析
    * 依据（主根 wsPath → 注册面 worktree 清单 → 各 path 派生 worktree 键）；缺席/抛错 =
-   * 快照族回退单键现状（worktrees 注册缝缺席降级），诊断留痕不静默。M2 起：装配面注
+   * 快照族回退单键现状（worktrees 注册缝缺席降级），诊断留痕不静默。 起：装配面注
    * queryForgeProjectPorts 查询闭包（serial 异步——消费点 await 后再判定）。
    */
   readonly worktrees?:
@@ -287,7 +287,7 @@ export interface ForgeTasksRemoteDeps {
 }
 
 /** 注册结果（可观测面——registered = 根 ctx 装上的 namespace；degraded = 降级清单；
- *  pending = 保留的观测位（inject 生命周期绑退役后恒空——absentWhen 即为同步就绪判定）） */
+ * pending = 保留的观测位（inject 生命周期绑退役后恒空——absentWhen 即为同步就绪判定）） */
 export interface ForgeTasksRegistration {
   readonly registered: readonly string[]
   readonly degraded: readonly string[]
@@ -395,8 +395,8 @@ async function estimateBoard(
 }
 
 /** 键族边合并（graph 同径聚合——(taskId, prerequisiteId, origin) 三元组显式去重键、保首见序：
- *  同 slug 双键（worktree 检出含同 .forge 属常态）下同一 taskId 的边行两键同现，不去重即
- *  DAG/泳道渲染边双计——该去重分支被 tests/assembly/typert-remotes.test.ts 双键反例钉死可失败） */
+ * 同 slug 双键（worktree 检出含同 .forge 属常态）下同一 taskId 的边行两键同现，不去重即
+ * DAG/泳道渲染边双计——该去重分支被 tests/assembly/typert-remotes.test.ts 双键反例钉死可失败） */
 function mergeEdges(
   lists: readonly (readonly TaskGraphEdge[])[],
 ): TaskGraphEdge[] {
@@ -508,7 +508,7 @@ export class ForgeTasksRemote extends TypertRemoteService {
 
   /**
    * 项目身份解析（host 半单点——projectId → {wsPath, project_key}）：project 端口查询现查
-   * （forge/project-ports-query serial——await 后再判定）getProject().wsPath → deriveProjectKey
+   * （forge/project-ports-query serial——await 后再判定）getProject.wsPath → deriveProjectKey
    * 本地派生（lib-path 单源）；查询无应答 = undefined（留痕单点在 lib querySerial——
    * 同一缺席只留一条 warn，消费方不重复留痕）；未命中/抛错 = 诊断留痕（不静默）返回
    * undefined——快照族调用方降级「无任务数据」。
@@ -517,7 +517,7 @@ export class ForgeTasksRemote extends TypertRemoteService {
     projectId: string,
   ): Promise<{ readonly wsPath: string; readonly key: string } | undefined> {
     const projects = await this.deps.projects?.()
-    // 查询无应答 = undefined：留痕单点在 lib querySerial（评审整改 1.3——消费方不重复留痕）
+    // 查询无应答 = undefined：留痕单点在 lib querySerial（评审整改——消费方不重复留痕）
     if (projects === undefined) return undefined
     try {
       const project = await projects.getProject(projectId)
@@ -527,7 +527,7 @@ export class ForgeTasksRemote extends TypertRemoteService {
         typeof project.wsPath === 'string' &&
         project.wsPath !== ''
       ) {
-        // 键先规范化再派生（bug 24954442 读侧——与写行键 3467e146 口径同源）
+        // 键先规范化再派生（读侧——与写行键 口径同源）
         return {
           wsPath: project.wsPath,
           key: projectKeyOf(canonicalizePath(project.wsPath)),
@@ -800,9 +800,9 @@ export class ForgeTasksRemote extends TypertRemoteService {
 // ── 装配（根 ctx plugin 注册——gateway SRC 发现面 = 根 ctx reflect.props）──
 
 /** 控制器注册表（namespace → 工厂——project 实况形态；缺族不注册不空挂。注册门 =
- *  absentWhen 探针调用期求值（惰性现查永不缓存，AGENTS 1.6）——域服务在 apply 同步段
- *  装配完毕，「就绪判定」就是一次函数调用；bug 253b8265 的 injectKey 生命周期绑已退役
- *  （服务 provide 时点晚于注册时点导致恒 404 的 pending 态随门删除一并消除）。
+ * absentWhen 探针调用期求值（惰性现查永不缓存，AGENTS 1.6）——域服务在 apply 同步段
+ * 装配完毕，「就绪判定」就是一次函数调用； 的 injectKey 生命周期绑已退役
+ * （服务 provide 时点晚于注册时点导致恒 404 的 pending 态随门删除一并消除）。
  */
 const CONTROLLERS: readonly {
   readonly namespace: string
@@ -830,7 +830,7 @@ export function registerForgeTasksRemote(
   deps: ForgeTasksRemoteDeps,
 ): ForgeTasksRegistration {
   const diag = deps.diag
-  // 根 ctx 取法走符号键 rootCtxOf（bug 2801eeeb 同族——ctx.root 属性访问触发 cordis
+  // 根 ctx 取法走符号键 rootCtxOf（同族——ctx.root 属性访问触发 cordis
   // 1.1.0 inject 门控；非 ctx 形入参退自身）
   const host: HostCtxFace = rootCtxOf(ctx) ?? ctx
   const registered: string[] = []
@@ -866,7 +866,7 @@ export function registerForgeTasksRemote(
     `[task-loop-typert] Typert 遥控器注册完成：registered=[${registered.join(', ')}] degraded=[${degraded.join(', ')}] pending-inject=[${pending.join(', ')}]`,
   )
   // 注册后自探针（boot 竞速根治）：registered 族立即经 gateway invoke 直探零副作用读面
-  // ——serve 层认领自证（装配序判据 = 本探针时点晚于注册、早于 client mount 首探）。
+  //——serve 层认领自证（装配序判据 = 本探针时点晚于注册、早于 client mount 首探）。
   // fail-soft：结果只落诊断（ok=info 形完成行、失败=失败因），不阻载。
   if (
     typeof deps.selfProbe === 'function' &&

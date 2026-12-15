@@ -1,19 +1,19 @@
-// forgeTasks 解析缝竞态复现（RED 钉——任务 overview-dockkit-alignment/2.9）：
+// forgeTasks 解析缝竞态复现（RED 钉——任务 overview-dockkit-alignment）：
 // 真机四轮 Console 探针定谳——任务子 tab 恒空 = forgeTasks namespace 在 task-loop
 // 自己的解析缝上永不可达。两层根因：
-//   A) ui/rpc.ts forgeFaceOf 是 project 包五族归一的逐字复本——归一产物不含 forgeTasks
-//      （页内锚 resolver() 返回五族 face 无 forgeTasks），tasks-rpc fallback 永不可达；
-//   B) inject 子纤维先于 $mount 落座激活、激活回调一次性装缝——本地缝装到空 ctx 后
-//      只能靠锚回退，而锚归一面又把 forgeTasks 剥掉 → 竞态性永久空。
+// A) ui/rpc.ts forgeFaceOf 是 project 包五族归一的逐字复本——归一产物不含 forgeTasks
+// （页内锚 resolver 返回五族 face 无 forgeTasks），tasks-rpc fallback 永不可达；
+// B) inject 子纤维先于 $mount 落座激活、激活回调一次性装缝——本地缝装到空 ctx 后
+// 只能靠锚回退，而锚归一面又把 forgeTasks 剥掉 → 竞态性永久空。
 // 本文件钉三组时序：
-//   ① 子纤维先激活（空 ctx）、forgeTasks 后物化进页内锚持有的 live ctx → forgeTasksFaceOf
-//      现查可达（修前：forgeFaceOf 五族门控 + 归一剥 forgeTasks → 恒 undefined = RED）；
-//   ② 仅 forgeTasks 在场、其余族全缺（含必选族 forgeWorktree 与死族 forgeFeatures）
-//      → forgeTasksFaceOf 不被任何外族门控（AC②）；
-//   ③ forgeFeatures 缺席不得门控（用户裁决 2026-11-25：feature/proposal 已退役，
-//      forgeFeatures 是零消费死 namespace）——ctx 持有 forgeTasks + forgeWorktree、
-//      不含 forgeFeatures → forgeTasksFaceOf 仍可达（变异验收：forgeFeatures 加回
-//      FORGE_REMOTE_NAMESPACES 必选族并门控时本用例必红）。
+// ① 子纤维先激活（空 ctx）、forgeTasks 后物化进页内锚持有的 live ctx → forgeTasksFaceOf
+// 现查可达（修前：forgeFaceOf 五族门控 + 归一剥 forgeTasks → 恒 undefined = RED）；
+// ② 仅 forgeTasks 在场、其余族全缺（含必选族 forgeWorktree 与死族 forgeFeatures）
+// → forgeTasksFaceOf 不被任何外族门控（AC②）；
+// ③ forgeFeatures 缺席不得门控（用户裁决 2026-11-25：feature/proposal 已退役，
+// forgeFeatures 是零消费死 namespace）——ctx 持有 forgeTasks + forgeWorktree、
+// 不含 forgeFeatures → forgeTasksFaceOf 仍可达（变异验收：forgeFeatures 加回
+// FORGE_REMOTE_NAMESPACES 必选族并门控时本用例必红）。
 import { describe, expect, it, beforeEach, afterEach } from 'vitest'
 import { installForgeTasksFace, forgeTasksFaceOf } from '../../ui/tasks-rpc.js'
 import {

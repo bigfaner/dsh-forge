@@ -1,5 +1,4 @@
-// 1.41 随三段注册面自 src/views/session/ 平移本包（装配缝归插件域，AGENTS §1.3）——语义逐字保持。
-// ForgeDispatchToolRow —— dispatchTask 对话工具行（定位：业务——tool.call.toolview
+// ForgeDispatchToolRow——dispatchTask 对话工具行（定位：业务——tool.call.toolview
 // keyed 'dispatchTask' 占用者，2026-10-09 用户实机报障收口）。
 // 报障形态：官方 ui-tool 通用行（未注册工具名的 fallback）参数摘要取「参数对象首个
 // 字符串值」——dispatchTask 参数序 source_kind 在前 → 对话工具行恒显
@@ -54,7 +53,7 @@ export type DispatchToolBlock =
 
 /**
  * 参数原文 → 容器标识（source_slug——dispatchTask 容器限定认领对参的标识半）。
- * 非对象 / 解析失败 / source_slug 缺席或空串 = undefined（全库盲选或缺席容错——
+ * 非对象 解析失败 / source_slug 缺席或空串 = undefined（全库盲选或缺席容错——
  * 回退工具名单段，不猜不抛）。
  */
 export function dispatchSourceSlugOf(argsRaw: string): string | undefined {
@@ -95,8 +94,8 @@ function taskKeyTokenOf(token: string | undefined): string | undefined {
  * 结算文本 → 领取任务编号（S3 编号化：后缀只显 localId，去 slug 前缀——结算文本无 title
  * 载荷且输出体改造在提案 Out of Scope，title 位缺席）。
  * 三首行形态（formatOk/formatErr 模板——契约测试 pin，稳定可解析）：
- *   `✓ <key> completed — …` / `⚑ <key> blocked — …` / `✗ ERR_SPAWN_FAILED — worker
- *   spawn failed for <key>: …`；no-task/halted 本就无领取 → undefined。
+ * `✓ <key> completed — …` / `⚑ <key> blocked — …` / `✗ ERR_SPAWN_FAILED — worker
+ * spawn failed for <key>: …`；no-task/halted 本就无领取 → undefined。
  */
 export function dispatchTaskKeyOf(output: string | null): string | undefined {
   if (output === null) return undefined

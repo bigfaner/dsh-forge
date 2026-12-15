@@ -1,8 +1,8 @@
-// forge 事件缝装配锚（plugin-interaction-contract M1——真实 cordis Context，硬要求）：
+// forge 事件缝装配锚（plugin-interaction-contract——真实 cordis Context，硬要求）：
 // 每个新发射/监听缝配一条锚——在真实 Context 上装上真插件或其装配面，断言发射/监听接上了；
 // 临时拆掉注入必红（本文件全部锚都经真实 ctx.emit / ctx.serial / ctx.on 走完整分发链，
-// 装配行删除 = 监听零命中，锚即红——假 ctx 会把注入语义遮住，bug ef93a72c 判例）。
-// 配方逐字借用探针 .forge/probes/cordis-sibling-plugin-event-reach/probe.mjs 的 world()。
+// 装配行删除 = 监听零命中，锚即红——假 ctx 会把注入语义遮住， 判例）。
+// 配方逐字借用探针 .forge/probes/cordis-sibling-plugin-event-reach/probe.mjs 的 world。
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -214,7 +214,7 @@ describe('forge/loop-started 发射缝装配锚（真实 Context——tool-famil
 })
 
 describe('forge/task-settled 发射缝装配锚（真实 Context——submit_task 工具 success 结算）', () => {
-  /** 种 in_progress 任务（真实 :memory: 域库直插——submit-task.test seedInProgress 同构） */
+  /** 种 in_progress 任务（真实 :memory：域库直插——submit-task.test seedInProgress 同构） */
   function seedInProgress(
     services: NonNullable<ReturnType<typeof assembleTaskLoopServices>>,
     projectKey: string,
@@ -327,7 +327,7 @@ describe('forge/task-settlements-query 监听缝装配锚（真实 Context——
   }, 20_000)
 })
 
-// /forge-schedule 定义工厂捕获（生产装配形态——经 taskLoopPlugin 正式入口驱动后取同一
+// forge-schedule 定义工厂捕获（生产装配形态——经 taskLoopPlugin 正式入口驱动后取同一
 // specQuestions 闭包，锚定 host/index.ts 装配段注入的两个查询发射闭包）
 const scheduleDepsCapture = vi.hoisted(() => ({
   deps: undefined as

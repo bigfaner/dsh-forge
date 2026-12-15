@@ -1,4 +1,4 @@
-// 专家查询发射面接线测试（M2 experts 事件化——experts 服务键双通道防御读取退役，档案与
+// 专家查询发射面接线测试（experts 事件化——experts 服务键双通道防御读取退役，档案与
 // 清单改经 forge/expert-profile-query / forge/expert-list-query 两个 serial 查询事件）：
 // 本文件钉两面：① expertQueryEmitOf 发射缝现查（ctx.serial 防御绑定，缺席 = undefined，
 // AGENTS 1.6 检测永不缓存）；② 装配行把 resolveWorkerProfile 注入 createLoopDriver（结构 pin）。

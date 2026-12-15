@@ -1,17 +1,17 @@
-// 事件发射面（任务 3.4；tech-design Interface 3 + 图 5 节点 A/B）：tool 执行只经本 sink
+// 事件发射面（任务 ；tech-design Interface 3 + 图 5 节点 A/B）：tool 执行只经本 sink
 // emit 事件（零日志代码纪律——落盘归监听器唯一写者）；sink 同时承载「事件 → 工作区」
-// 映射闭包（3.3 装配方职责移交 3.4）：tool 执行点持有会话 cwd（官方 session.header.cwd），
+// 映射闭包（装配方职责移交）：tool 执行点持有会话 cwd（官方 session.header.cwd），
 // prepare 先行解析并按 sessionId 记忆容器库目录（{tasksHome}/{flatten}@{hash8}——经注入
 // resolveDir 闭包调用 core deriveTaskStoreDir 单源，插件不复制派生逻辑）；监听器
 // resolveContainerDir 经 dirOf 消费同一记忆。失败语义：解析失败/缺席 = 不记忆（监听器
 // fail-soft 丢行——日志缺席不拖垮工具执行闭包）；emit 面零吞（bus 信封守卫 fail-loud）。
-// 时间戳单源 Date.now()（信封 ts epoch 毫秒）。
+// 时间戳单源 Date.now（信封 ts epoch 毫秒）。
 import type { ForgePluginEvent } from '@dsh-forge/lib-api/dto/forge'
 import type { ForgeEventBus } from './bus.js'
 import type { ForgeToolFailure } from '@dsh-forge/lib-api/tools/format'
 import type { ToolSessionContext } from '../faces.js'
 
-/** sink 依赖（bus = 3.3 装配单例；resolveDir = core deriveTaskStoreDir 包装闭包） */
+/** sink 依赖（bus = 装配单例；resolveDir = core deriveTaskStoreDir 包装闭包） */
 export interface ForgeEventSinkDeps {
   readonly bus: ForgeEventBus
   /** cwd → 容器库目录（core 单源派生；异常/缺席 = undefined——fail-soft 不记忆） */
@@ -94,7 +94,7 @@ export function emitToolError(
 }
 
 /** tool-error 归属 slug 的防御性提取（args 形状未定——typed 错误可能先于参数收窄；
- *  容器语义 slug 化：参数键 = slug 单键，source_kind/source_slug 判别词退役） */
+ * 容器语义 slug 化：参数键 = slug 单键，source_kind/source_slug 判别词退役） */
 export function slugOfToolArgs(
   args: Readonly<Record<string, string>> | null,
 ): string {

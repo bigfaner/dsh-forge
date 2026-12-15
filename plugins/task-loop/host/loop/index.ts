@@ -99,7 +99,7 @@ export {
   renderLoopGuidance,
 } from './injection.js'
 export type { LoopGuidancePhase } from './injection.js'
-// 改进7 · e2e 红灯基线门（宿主装配面真接线——bug ca061ef6）
+// 改进7 · e2e 红灯基线门（宿主装配面真接线）
 export {
   createE2eBaselineFace,
   E2E_BASELINE_SUITE_TIMEOUT_MS,

@@ -1,9 +1,9 @@
 // 收口复盘事实材料面单测（loop/retro-materials——运行时目录扫描数据源）：
 // 临时目录搭运行时目录最小形状，钉住扫描规则（结构化产物，文本渲染归消息呈现面）：
-//   ① 异常任务判定四路：事故子文件夹 / 顶层 resume.md / 事件流处置轮次 / 末次结果非 success；
-//   ② 正常任务不列入；'_' 前缀目录（_pool）不计任务；事件流残缺行跳过；
-//   ③ 卷宗与规格正本「在盘才列」；事件流不在盘 = 缺席；
-//   ④ 产物只含结构化定位（绝对路径 + 事实字段），不含目录键名。
+// ① 异常任务判定四路：事故子文件夹 顶层 resume.md 事件流处置轮次 末次结果非 success；
+// ② 正常任务不列入；'_' 前缀目录（_pool）不计任务；事件流残缺行跳过；
+// ③ 卷宗与规格正本「在盘才列」；事件流不在盘 = 缺席；
+// ④ 产物只含结构化定位（绝对路径 + 事实字段），不含目录键名。
 import {
   mkdirSync,
   mkdtempSync,
@@ -42,17 +42,17 @@ const line = (
 describe('scanRetroMaterials（运行时目录扫描）', () => {
   it('异常任务判定四路 + 正常任务不列 + _pool 不计任务 + 残缺行跳过', () => {
     const runtimeDir = tmp('retro-scan-')
-    // 1.1：事故子文件夹（settlement.json 在场）+ resume.md
+    // 事故子文件夹（settlement.json 在场）+ resume.md
     mkdirSync(join(runtimeDir, '1.1', '001-blocked'), { recursive: true })
     writeFileSync(
       join(runtimeDir, '1.1', '001-blocked', 'settlement.json'),
       '{}',
     )
     writeFileSync(join(runtimeDir, '1.1', 'resume.md'), '# 进度')
-    // 1.2：事件流处置 2 轮、末次 failed（目录在盘、无事故文件夹）
+    // 事件流处置 2 轮、末次 failed（目录在盘、无事故文件夹）
     mkdirSync(join(runtimeDir, '1.2', '001-verify'), { recursive: true })
-    // 2.1：事件流处置 1 轮后成功，但任务目录不在盘——不列（无目录即无可读材料；事实只在事件流）
-    // 3.1：正常成功（不列）
+    // 事件流处置 1 轮后成功，但任务目录不在盘——不列（无目录即无可读材料；事实只在事件流）
+    // 正常成功（不列）
     mkdirSync(join(runtimeDir, '3.1'))
     // _pool：非任务目录
     mkdirSync(join(runtimeDir, '_pool'))
@@ -71,7 +71,7 @@ describe('scanRetroMaterials（运行时目录扫描）', () => {
       ].join(''),
     )
     const m = scanRetroMaterials({ runtimeDir, slug: 'feat-x' })
-    expect(m.totalTasks).toBe(3) // 在盘任务目录：1.1 / 1.2 / 3.1（_pool 与事件流文件不计）
+    expect(m.totalTasks).toBe(3) // 在盘任务目录按种子容器计数（_pool 与事件流文件不计）
     expect(m.tasks.map((t) => t.localId)).toEqual(['1.1', '1.2'])
     expect(m.tasks[0]).toMatchObject({
       dir: join(runtimeDir, '1.1'),

@@ -1,9 +1,9 @@
-// 任务日志目录三口径同源把守（bug 26dff330——两套口径收口 RED 锚）：
-//   ① worker 简报锚点（renderWorkerContext → taskLogsDirOf）
-//   ② 回收钩子注入（tool-family taskLogsDir → taskLogsDirOf；与 forgeResolvePath(taskLogs)
-//      的注册侧 taskLogsDirOf(join(taskHome,'logs',slug,localId)) 形状逐字节等价——
-//      plugins/project 侧自有 anchors.test.ts 把守，本件把守 task-loop 三处一致）
-//   ③ 事故台账缺省目录（incident-log → taskLogsDirOf）
+// 任务日志目录三口径同源把守（两套口径收口 RED 锚）：
+// ① worker 简报锚点（renderWorkerContext → taskLogsDirOf）
+// ② 回收钩子注入（tool-family taskLogsDir → taskLogsDirOf；与 forgeResolvePath(taskLogs)
+// 的注册侧 taskLogsDirOf(join(taskHome,'logs',slug,localId)) 形状逐字节等价——
+// plugins/project 侧自有 anchors.test.ts 把守，本件把守 task-loop 三处一致）
+// ③ 事故台账缺省目录（incident-log → taskLogsDirOf）
 // 任一处改用别的派生（例如回退 <ws>/.forge/task-logs/ 或 <slug>-<localId> 拼接）即红。
 import {
   existsSync,
@@ -42,8 +42,8 @@ import { SPEC_DIR_ENTRIES } from '../../../spec/host/forge-dir-entries.js'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 
-/** 域装配捕获（M2 任务 8——forgeTasks 具名服务 provide 退役后，测试侧组合根经
- *  assembleTaskLoopServices 包装捕获插件装配产物，替代原 reflect 键取面；直通原实现） */
+/** 域装配捕获（forgeTasks 具名服务 provide退役后，测试侧组合根经
+ * assembleTaskLoopServices 包装捕获插件装配产物，替代原 reflect 键取面；直通原实现） */
 const assemblyCapture = vi.hoisted(() => ({
   last: undefined as TaskLoopAssembly | undefined,
 }))
@@ -220,8 +220,8 @@ describe('worker 规格目录经注册表 spec.dir 解析（forge-dirs-unificati
     const wsEntry = mkdtempSync(join(tmpdir(), 'task-loop-spec-entry-'))
     mkdirSync(join(wsEntry, '.forge', 'specs', 'feat-x'), { recursive: true })
     const tasksHome = mkdtempSync(join(tmpdir(), 'task-loop-spec-entry-home-'))
-    // project 端口替身（M2——生产 resolveWsPathAsync 消费面经 project-ports 查询现取：
-    // 快照 'forge.projects' 端口 getProject().wsPath 供 ws 根）
+    // project 端口替身（生产 resolveWsPathAsync 消费面经 project-ports 查询现取：
+    // 快照 'forge.projects' 端口 getProject.wsPath 供 ws 根）
     const serial = (
       event: string,
       _payload: HostEventPayload,
@@ -235,7 +235,7 @@ describe('worker 规格目录经注册表 spec.dir 解析（forge-dirs-unificati
             }
           : undefined,
       )
-    // dirKeys 握手事件面替身（M2——声明表经 declared/request/withdrawn 事件维护）
+    // dirKeys 握手事件面替身（声明表经 declared/request/withdrawn 事件维护）
     const listeners = new Map<
       string,
       Set<(payload: HostEventPayload) => HostEventResult>
@@ -306,7 +306,7 @@ describe('worker 规格目录经注册表 spec.dir 解析（forge-dirs-unificati
     })
     const text = await resolve('proj-key', { slug: 'feat-x' }, '3.0')
     // 拉缝行为锚：resolveWorkerContext 期间现取声明表快照——
-    // 反射枚举默认源已拆除（bug def63c1e），改回枚举/缓存快照 = 本断言红
+    // 反射枚举默认源已拆除，改回枚举/缓存快照 = 本断言红
     expect(snapshotSpy).toHaveBeenCalled()
     // 值锚：规格目录 = 注册表 resolveForgeDirs 解析值（同一合并事实在测试侧独立复算）
     const registry = resolveForgeDirs(

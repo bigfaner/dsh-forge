@@ -1,10 +1,10 @@
-// forgeTasks Typert namespace client 窄面（1.13——ui-slots.md §③ B2 处方：dsh web /
+// forgeTasks Typert namespace client 窄面（ui-slots.md §③ B2 处方：dsh web /
 // desktop 正门 = task-loop 自有 Typert Remote namespace 快照方法族，键名沿用
-// forge:tasks/* 读面、transport 改型；快照方法族返回聚合 DTO——TaskCard 扩展 acProgress
+// forge:tasks/* 读面、transport改型；快照方法族返回聚合 DTO——TaskCard 扩展 acProgress
 // 批水化在 host 半单点完成，client 零拼装）。
 //
 // face 安装：entry apply 期 ctx.inject(['remote', 'remote.forgeTasks']) 子 fiber 安装解析缝
-// （官方 client-ui-forge mount.ts:339 同型——namespace 服务由 host 半 TypertRemoteService
+// （官方 client-ui-forge mount.ts 同型——namespace 服务由 host 半 TypertRemoteService
 // 经 gateway 下发，子 fiber 停驻至 namespace 在场后激活）；缺席宿主 = 调用期诚实降级
 // （typed Error + 诊断留痕，不炸组合）。带类型远端面消费：forgeTasks wire 面 = generator
 // 产出 ../dist/typert.remote-client.js 的 declare module 增广，方法分发与信封拆装逐方法
@@ -73,12 +73,12 @@ export interface TasksBoardEnvelope {
   readonly snapshot: TaskBoardDtoView
 }
 
-/** list 查询参（wire 契约单源 = lib/api TasksChannelRequests["list"]——bug 553ec45a/0cb51984
- *  修型：界面侧零手拼，容器引用 = source{kind,slug}，slug 键宿主边界校验剥离即失效） */
+/** list 查询参（wire 契约单源 = lib/api TasksChannelRequests["list"]——
+ * 修型：界面侧零手拼，容器引用 = source{kind,slug}，slug 键宿主边界校验剥离即失效） */
 export type TasksListQuery = TasksChannelRequests['list']
 
 /** follow 查询参（list 同形作用域——容器限定可选 source；follow 流宿主半 wire 仍持 slug
- *  键，发送侧归一归 tasks-hub） */
+ * 键，发送侧归一归 tasks-hub） */
 export interface TasksFollowQuery {
   readonly projectId: string
   readonly source?: ContainerRef
@@ -105,7 +105,7 @@ export function installForgeTasksFace(
 
 /**
  * forgeTasks namespace 现查（本地缝优先；缺席 = undefined——调用方诚实降级）。
- * 2.9 竞态修口（overview-dockkit-alignment/2.9）：inject 子纤维先于 $mount 落座激活时
+ * 竞态修口（overview-dockkit-alignment）：inject 子纤维先于 $mount 落座激活时
  * 本地缝一次性装到空 ctx（激活回调只跑一次、永不重装）——回退路径经 forgeRemoteFaceOf
  * 页内锚现查 live fiberCtx：forgeFaceOf 归一面已把 forgeTasks 纳入可选族（在场并入、
  * 不被任何外族门控），typedNamespaceFaceOf 三形态回退直取。逐调用现查不缓存（AGENTS 1.6）。

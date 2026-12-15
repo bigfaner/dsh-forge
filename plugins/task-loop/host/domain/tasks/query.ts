@@ -1,7 +1,7 @@
-// queryTask——任务域读动词（core forge/tasks/query.ts 直迁——plugin-task-loop 1.7 内联 +
+// queryTask——任务域读动词
 // v1 schema 列面适配）。定位：任务域只读 prepared statements，零事务零事件（写后事件归写动词）。
 // 身份解析：agent 面 TaskRef = { slug; localId } 两显式参 + project_key 归属谓词（共享单库
-// ——uq_task_tasks_project_slug_local 查捞），未命中 ERR_TASK_NOT_FOUND。
+//——uq_task_tasks_project_slug_local 查捞），未命中 ERR_TASK_NOT_FOUND。
 // include 四节（prerequisites/waitingOnMe/records/sessions）按门控呈现。
 // 容器语义 slug 化退役面：hydrateTaskContainer 双轨水化退役（无容器主表——容器摘要 =
 // slug 本身）；resolvePhaseGuardFeature 随相位域一并退役（新线零 features 表）。
@@ -84,7 +84,7 @@ export const TASK_COLUMNS = `id, slug, local_id, title, task_type, expert, task_
   project_key, created_at, updated_at`
 
 /**
- * 类型标签位口径单源（task-loop-expert-carried-tasks Goal #3）：有 expert 取 expert 键，
+ * 类型标签位口径单源（task-loop-expert-carried-tasks）：有 expert 取 expert 键，
  * 无 expert 的旧任务取原 task_type 词表值。一切读面 DTO/进度卡/结算消息同此口径。
  */
 export function taskTypeLabelOf(row: {
@@ -180,7 +180,7 @@ const EVIDENCE_TIERS_SCHEMA = z.object({
 
 /**
  * evidence_json → 运行期取证的 evidence.tiers 声明投影（fields.runtimeEvidence.tiers——
- * 缺省组归空；结算未申报 runtimeEvidence / 畸形负载 = 键缺席，读面单点不炸）。
+ * 缺省组归空；结算未申报 runtimeEvidence 畸形负载 = 键缺席，读面单点不炸）。
  */
 function evidenceTiersDeclarationOf(
   raw: string | null,
@@ -236,7 +236,7 @@ export function toTaskRecordEntry(row: TaskRecordStorageRow): TaskRecordEntry {
   }
 }
 
-/** files 两形制 schema（历史行旧扁平 string[] / 新行 {created, modified}）。 */
+/** files 两形制 schema（历史行旧扁平 string[] 新行 {created, modified}）。 */
 const RECORD_FILES_SCHEMA = z.union([
   z.array(z.string()),
   z.object({
@@ -246,7 +246,7 @@ const RECORD_FILES_SCHEMA = z.union([
 ])
 
 /**
- * files 两形制归一解码（历史行旧扁平 string[] / 新行 {created, modified}）：
+ * files 两形制归一解码（历史行旧扁平 string[] 新行 {created, modified}）：
  * 对象形 → filesCreated/filesModified + files = 平铺并集（taskFilesUnion 单源）；数组形 → files。
  * 畸形/劣形负载 → {}（键全缺席——降级不炸读面）。
  */
@@ -326,7 +326,7 @@ export interface QueryTaskResult {
   records?: TaskRecordEntry[]
   sessions?: SessionTaskLinkCard[]
   /**
-   * 最新结算的逐条 AC 状态（plugin-task-loop/1.18-b 判例——读面缺口补齐）：有结算史即带出
+   * 最新结算的逐条 AC 状态（plugin-task-loop 判例——读面缺口补齐）：有结算史即带出
    * （seq/result/acResults/createdAt），主会话核验 AC 逐条完成状态不再需要直查库。
    */
   latestSettlement?: {
@@ -402,7 +402,7 @@ export async function queryTask(
     result.sessions = readTaskSessions(db, row)
   }
 
-  // 最新结算逐条 AC 状态（1.18-b 判例——恒带出，无结算史键缺席）：输出 = 结算项对任务
+  // 最新结算逐条 AC 状态（-b 判例——恒带出，无结算史键缺席）：输出 = 结算项对任务
   // 定义判据（ac_json）的对齐投影（与 spec 投影同一 ac-match 对齐函数——读面无平行实现）；
   // 前缀命中发 aligned-by-prefix 诊断事件（onDiag 注入缝，投影照常）。
   const settlements = createSettlementRepo(db).listByTask(row.id)
@@ -469,7 +469,7 @@ export async function queryTask(
 
 /**
  * 记录时间线读（verb/from→to/note/payload/digest——append-only 排序锚 created_at，
- * id 仅 tiebreaker）。2.6 导出：queryTask include.records 与 taskDetail.records 同源单份。
+ * id 仅 tiebreaker）。 导出：queryTask include.records 与 taskDetail.records 同源单份。
  */
 export const RECORDS_BY_TASK_SQL = `SELECT verb, from_status, to_status, note, payload_json,
   dispatch_digest, loop_sourced, actor, session_id, created_at

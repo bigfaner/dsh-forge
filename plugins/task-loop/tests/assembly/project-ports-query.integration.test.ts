@@ -20,8 +20,8 @@ import { hostFaceOf } from '../support/assembly-ctx.js'
 import type { Context, Plugin } from '@deepseek-ai/cordis'
 
 /** project 插件惰性装载（变量 URL 动态 import——project/host 不入本包 tsconfig 静态
- *  程序：project 对 cordis Context 的 declare module 扩充与官方 dsh-workspace 同名属性
- *  类型冲突（TS2717），静态 import 会把冲突拉进 task-loop test-types 编译程序） */
+ * 程序：project 对 cordis Context 的 declare module 扩充与官方 dsh-workspace 同名属性
+ * 类型冲突（TS2717），静态 import 会把冲突拉进 task-loop test-types 编译程序） */
 type ProjectPlugin = Plugin.Function
 const projectPluginUrl = pathToFileURL(
   resolve('./plugins/project/host/index.js'),
@@ -155,7 +155,7 @@ describe('project-ports-query 贯通（task-loop 消费侧——真实插件同 
       expect(ports[key], `端口 ${key} 在快照内`).toBeDefined()
     }
     // ② 端口方法返回真实 project 域数据（identity 消费形态——registerProject 落行 →
-    //    getProject 行真值 wsPath 即登记检出根）
+    // getProject 行真值 wsPath 即登记检出根）
     const projects = ports['forge.projects'] as ProjectsPort
     const registeredRow = await projects.registerProject({
       workspaceDir: ws,

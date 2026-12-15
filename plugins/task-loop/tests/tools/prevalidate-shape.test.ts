@@ -1,6 +1,6 @@
-// 12 员前置校验用例（tool-contract-m3-task-loop 任务 8）：每员一条——传入已声明键的
-// 形状违规入参（必填字符串给数字 / 必填键缺失），断言 defineTool 前置校验以 ToolArgsError
-// 拒绝且执行体未触达（注入的依赖缝 resolveProjectKey / driver.stopLoop / 域服务 spy 零调用）。
+// 12 员前置校验用例（tool-contract-m3-task-loop）：每员一条——传入已声明键的
+// 形状违规入参（必填字符串给数字 必填键缺失），断言 defineTool 前置校验以 ToolArgsError
+// 拒绝且执行体未触达（注入的依赖缝 resolveProjectKey / driver.stopLoop 域服务 spy 零调用）。
 // 只断言已声明键的形状违规；未知键不拒（入参根放开已裁决，由注册缝丢弃层过滤）。
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ToolArgsError } from '@deepseek-ai/dsh-tools'
@@ -41,7 +41,7 @@ const execWithSession: TaskToolExecFace = {
 } as TaskToolExecFace
 
 /** resolveProjectKey 依赖缝 spy——执行体一经触达必先调用此缝取 projectKey；
- *  前置校验拒绝 ⇒ 该缝零调用 = 执行体未触达的直接证据 */
+ * 前置校验拒绝 ⇒ 该缝零调用 = 执行体未触达的直接证据 */
 function projectKeySpy(): (exec: TaskToolExecFace) => string {
   return vi.fn(() => h.projectKey)
 }

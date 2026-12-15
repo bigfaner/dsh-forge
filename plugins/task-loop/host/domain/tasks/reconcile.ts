@@ -1,5 +1,5 @@
-// reconcileInterrupted——任务域启动对账动词（core forge/tasks/reconcile.ts 直迁——
-// plugin-task-loop 1.7 内联 + v1 列面适配：reason → note 列；相位域退役摘除）。
+// reconcileInterrupted——任务域启动对账动词：
+// + v1 列面适配：reason → note 列；相位域退役摘除）。
 // actor='core'（core 驱动的非通道动词）。
 // 三重收敛判据：① status = 'in_progress' ② 最新 claim 记录带循环来源标记（loop_sourced=1）
 // ③ 进程内循环登记表空（registryEmpty——活循环在场 = false 短路零写入）。

@@ -1,4 +1,4 @@
-// loop-card-task-context 1.4 · running 行实时计时器 interval 挂载/清理单测（happy-dom 客户端
+// loop-card-task-context · running 行实时计时器 interval 挂载/清理单测（happy-dom 客户端
 // 渲染——静态面两态断言在 ForgeEventEntries.test.tsx）：仅 running 行挂 interval、逐秒刷新、
 // 卸载清理、多 running 行各自独立计时。
 // @vitest-environment happy-dom
@@ -99,7 +99,7 @@ describe('running 行实时计时器（1.4——interval 生命周期）', () =>
     expect(intervalSpy).toHaveBeenCalledTimes(2)
     expect(textOf(container)).toContain('折叠条目组')
 
-    // 逐秒刷新：推进 2s 后标签随 now 变化（running 行 startAt=14:02，system time 已被 fake 推进）
+    // 逐秒刷新：推进 2s 后标签随 now 变化（running 行 startAt=14，system time 已被 fake 推进）
     vi.setSystemTime(progAt(2) + 61_000)
     await act(async () => {
       vi.advanceTimersByTime(1000)

@@ -1,8 +1,8 @@
 // worktree 归拢主根推导 pin（2026-11-24 用户裁决二修：git 命令现查，禁自造路径剥取规则；
-// 1.6 收敛：porcelain 解析/主检出判定/fail-soft 归 @dsh-forge/lib-path/project-root 单源，
+// 收敛：porcelain 解析/主检出判定/fail-soft 归 @dsh-forge/lib-path/project-root 单源，
 // 本面 = task-loop 键族消费面 pin——marker 触发 + 主根键派生 + fail-soft 回退语义不变）：
 // 任务子 tab 空数据真因（键族缝回退主根单键 + 任务键落 worktree 键）修口钉。诊断留痕
-// .forge/task-logs/001-task-tab-empty/ 与 002-git-rollup/。
+// .forge/task-logs/-task-tab-empty/ 与 002-git-rollup/。
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -64,7 +64,7 @@ describe('resolveProjectKey（git 现查归拢——runner 注入桩）', () => 
       resolveProjectKey(ROOT, { ...NO_REGISTRY, gitRunner: spy }).key,
     ).toBe(deriveProjectKey(ROOT))
     expect(spy).not.toHaveBeenCalled()
-    // 仅 .forge 一段 / worktrees 单段 / 大小写变体均不触发
+    // 仅 .forge 一段 / worktrees 单段 大小写变体均不触发
     for (const cwd of [
       `${ROOT}\\.forge\\tmp`,
       `${ROOT}\\worktrees\\plugins`,

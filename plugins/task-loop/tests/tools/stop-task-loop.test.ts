@@ -1,4 +1,4 @@
-// stop_task_loop · 等待处理登记的确认清除（task-loop-end-of-loop-instruction 1.3——
+// stop_task_loop · 等待处理登记的确认清除（task-loop-end-of-loop-instruction——
 // 发起会话或接管集会话指向等待处理的容器 = 清除登记，结果以工具响应反馈、不发消息；
 // 其它会话越权拒绝。driver/registry 用 fake）。
 import { describe, expect, it } from 'vitest'
@@ -171,13 +171,13 @@ describe('stop_task_loop · 等待处理登记确认清除', () => {
   })
 })
 
-// ─────────────────────────── 描述契约（task-loop-prompt-layering 1.2——逐字锚定 + 字数不增基线） ───────────────────────────
+// ─────────────────────────── 描述契约（task-loop-prompt-layering——逐字锚定 + 字数不增基线） ───────────────────────────
 
 /** 描述正本快照（契约逐字锚定——文案改版须同步本常量并复审字数基线） */
 const DESCRIPTION =
   "Stop a dispatch loop: cancels the in-flight worker (the task is marked interrupted and recovered by a later loop run), runs the unified end handling and delivers the end notice. Args: give slug to target that container's loop; omit it to stop the loop owned by THIS session. Scope: a RUNNING loop may only be stopped by its owner session; a SUSPENDED loop (awaiting verdict) may be stopped by ANY session (takeover support); a FINISHED loop awaiting handling may be confirmed-cleared (registration removed, no message) by its owner session or a takeover-set member. A stop request from a non-owner on a running loop is rejected naming the owner session; with no active loop at all the call is rejected with guidance on how to start one."
 
-/** 字数基线 = 1.1 改动前快照（commit 4728e586^）——只降不升 */
+/** 字数基线 = 改动前快照——只降不升 */
 const DESCRIPTION_WORD_BASELINE = 138
 
 describe('stop_task_loop · 描述契约（task-loop-prompt-layering 1.2）', () => {

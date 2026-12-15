@@ -1,22 +1,22 @@
 // loop · 动态注入（模板正本 + systemPrompt section 纯投影渲染）。注入为 registry 纯投影、
-// 零影子状态（用户裁决 2026-10-17）——task-loop-status-off-system-prompt 1.3 起 section 回调
+// 零影子状态（用户裁决 2026-10-17）——task-loop-status-off-system-prompt 起 section 回调
 // 已静态化（host/index.ts 按会话出身二选一返回常量，本函数退出段回调），本面保留登记投影
 // 渲染供 dispatch-task 等待处理状态段对照径。写动作仅挂 record（suspendForVerdict 写
 // record.suspended、处置回流清除；接管集由工具侧唯一写点）——本面零写。运行中场景正文
-// prompts/loop-running.md 已退役（协作规则迁入主会话静态段常量 loop-static.md）；按场景的
+// prompts/loop-running.md 已退役（协作规则正本 = 主会话静态段常量 loop-static.md）；按场景的
 // 状态段：S1 运行中两行体 / S2 单任务阻塞升级 / S2b 暂停在飞任务 /
 // S3 死锁疑似 / S4 全部完成 / S5 等待超时 / S6 连续派发失败；S7 用户停止零注入；
-// P3 挂起模板已退役（2.2——挂起工具响应径改走共用渲染入口 renderLoopGuidance）。
+// P3 挂起模板已退役（挂起工具响应径改走共用渲染入口 renderLoopGuidance）。
 // 占位符沿用「模板 + 类型化载荷」渲染机制
 // （renderNarrative 先例，不新造语法），注入前完整性校验：实际值先做尖括号净化（ASCII 尖括号
 // → 全角——实际值自身不再产生 `<...>` 形态）；残留 <...> 只净化输出 + 落盘告警，不跳过该段
-// （唤醒时注入必须在场——end-of-loop-instruction 2.12：段永不整段丢弃）。
-// 渲染骨架（end-of-loop-instruction 2.2）：状态段两级分组——循环级组在前、任务级组在后，
-// 组首行标明层级、组内一行一条「- 键: 值」；标题行 `【任务循环·<循环状态词>】<容器>`。
+// （唤醒时注入必须在场——end-of-loop-instruction：段永不整段丢弃）。
+// 渲染骨架（end-of-loop-instruction）：状态段两级分组——循环级组在前、任务级组在后，
+// 组首行标明层级、组内一行一条「- 键：值」；标题行 `【任务循环·<循环状态词>】<容器>`。
 // 状态词只用标准词：任务状态取 lib/api 任务状态标签；循环状态取 forge/progress 场景码
 // 界面标签（loopStateTitleWord 单源；挂起用徽记「挂起」）。同一会话多条登记各渲染一段
-// ——运行中在前，挂起与等待处理按进入该状态的先后在后（协作规则已迁主会话静态段常量）。
-// 渲染出口挂 loop-injection 状态日志发射缝（1.11——注入全文变化才记、未变不重复记，
+//——运行中在前，挂起与等待处理按进入该状态的先后在后（协作规则在主会话静态段常量）。
+// 渲染出口挂 loop-injection 状态日志发射缝（注入全文变化才记、未变不重复记，
 // 全文不截断；loop-state/loop-injection/loop-rebuild 三类状态日志事件不产生诊断日志；
 // loop-injection-fallback 与 loop-injection-sanitize 两类兜底事件同时发 warn 诊断告警——
 // 经宿主统一诊断发射面 emitForgeDiag，不直落控制台）。
@@ -111,7 +111,7 @@ export function detectResidualPlaceholder(text: string): string | undefined {
 
 /**
  * 占位符完整性闸门（renderInjection 段级——残留 <...> 时整段尖括号净化 + 落盘告警，
- * 段保留在场（唤醒时注入必须在场：注入段永不整段丢弃——end-of-loop-instruction 2.12）。
+ * 段保留在场（唤醒时注入必须在场：注入段永不整段丢弃——end-of-loop-instruction）。
  */
 function checkPlaceholders(
   section: string,
@@ -129,10 +129,10 @@ function checkPlaceholders(
 }
 
 // ── 模板正本（injection-templates.md 逐字——一条指令一行、句内不折行；协作规则段为
-//    行为约束措辞、不点名工具；处置/续跑行用现行 snake_case 工具名。协作规则 P1 已随
-//    forge:task-loop 运行中场景 md 化（prompt-consolidation）并入 prompts/loop-running.md
-//    ——指向工作区约定文档的「测试」分组随之退役。P3 挂起模板已退役（2.2——挂起工具
-//    响应径改走共用渲染入口 renderLoopGuidance）────────────────────
+// 行为约束措辞、不点名工具；处置/续跑行用现行 snake_case 工具名。协作规则正本在主会话
+// 静态段常量与 prompts/loop-running.md（运行中场景）——工作区约定文档的「测试」分组
+// 指针已退役。P3 挂起模板已退役（挂起工具
+// 响应径改走共用渲染入口 renderLoopGuidance）────────────────────
 
 /**
  * 循环相位（渲染骨架的状态分册视图——running = 活循环册未挂起；suspended = 活循环册挂起；
@@ -212,7 +212,7 @@ export interface StateSectionExtras {
   /** S3 死锁疑似的逐任务六项信息（键 = blockedItems 的 taskKey；缺席任务组整组省略缺省行） */
   readonly blockedByTask?: Readonly<Record<string, BlockedTaskExtras>>
   /**
-   * S4 评审组专家三值视图（prompt-consolidation design 6.2——渲染文案仍两态，三值差异只落
+   * S4 评审组专家三值视图（prompt-consolidation design——渲染文案仍两态，三值差异只落
    * 诊断与测试断言面）：present∧reviewKeysPresent → 实名评审组；present∧!reviewKeysPresent
    * （服务在场但三评审键缺席）→ 子代理措辞；present:false（experts 服务整体缺席）→ 子代理
    * 措辞。缺席（undefined）= 在场性未提供，按在场处理。
@@ -270,7 +270,7 @@ function s4ReviewGroupOf(extras: StateSectionExtras | undefined): string {
 }
 
 /**
- * S4 动态复盘行（end-of-loop-instruction 7.1——用户裁决 2026-11-30：注入尽量用
+ * S4 动态复盘行（end-of-loop-instruction——用户裁决 2026-11-30：注入尽量用
  * 真实值）：runtimeDir 在场（LoopRecord.runtimeDir——driver 启动与 default-assembly 重启
  * 重建两写点写入的登记单源）时把 dispatch.jsonl 与运行时目录渲染为绝对路径（join 按宿主
  * 平台分隔符，不出现 task_loop.task_dir 等键名或占位符）；缺席 = 旧登记兼容，回落旧措辞。
@@ -291,7 +291,7 @@ const S3_REBUILT_SUSPEND_STATUS_LINE =
   '- 状态：循环受阻——进程重启后循环无法续跑'
 
 /**
- * 重建登记「遗留」行（end-of-loop-instruction 1.8——rebuild.leftoverSuspended 非空即循环级组
+ * 重建登记「遗留」行（end-of-loop-instruction——rebuild.leftoverSuspended 非空即循环级组
  * 追加一行列出容器内循环来源的已挂起任务键，不论最后一条 verb 为哪个；空集/缺席整行省略。
  * 运行径登记无 rebuild 投影 = 零行，既有行为零回归。
  */
@@ -341,7 +341,7 @@ function blockedExtrasLines(
 }
 
 /**
- * 登记侧逐任务阻塞信息视图（6.3——renderInjection 不传 extras 时六项信息全读登记：
+ * 登记侧逐任务阻塞信息视图（renderInjection 不传 extras 时六项信息全读登记：
  * record.blockedInfo 按 taskKey 派生为 map；机制侧 extras.blockedByTask 同键覆写。
  * 缺席 = 空 map = 各挂起体任务级组零六项行）。
  */
@@ -372,7 +372,7 @@ function taskGroupOf(
 }
 
 /** S2 挂起体（单任务阻塞升级——blocked-ask-user 专属：循环级固定行来自 prompts/loop-blocked-single.md
- *  构建期内联常量（prompt-consolidation），任务级组由渲染函数填充——taskKey 缺席整组省略） */
+ * 构建期内联常量（prompt-consolidation），任务级组由渲染函数填充——taskKey 缺席整组省略） */
 function renderS2Body(
   record: LoopRecord,
   extras: StateSectionExtras | undefined,
@@ -506,9 +506,9 @@ function leftoverLineOf(record: LoopRecord): string {
 }
 
 /** S5 循环级体（等待超时——loopEnd=timeout：循环级固定行来自 prompts/loop-timeout.md 构建期内联
- *  常量（prompt-consolidation）——进度/处置/取证；「遗留」行与任务级组为整行占位符，读数缺席
- *  整行删除。任务级组每个已阻塞任务一组、行同 S2（taskGroupOf 单源）。超时不触发复盘——
- *  复盘与沉淀指引只在 S4 全部完成场景（spec S5）。 */
+ * 常量（prompt-consolidation）——进度/处置/取证；「遗留」行与任务级组为整行占位符，读数缺席
+ * 整行删除。任务级组每个已阻塞任务一组、行同 S2（taskGroupOf 单源）。超时不触发复盘——
+ * 复盘与沉淀指引只在 S4 全部完成场景（spec S5）。 */
 function renderS5Body(
   record: LoopRecord,
   extras: StateSectionExtras | undefined,
@@ -665,7 +665,7 @@ function taskViewOf(
 /**
  * 状态段骨架（单登记单段——S1 运行中 = spec prompt-cache-stability 方案节三行正文（标题 +
  * 循环/状态两行，相位内零读数）；其余场景标题行 `【任务循环·<循环状态词>】<容器>` +
- * 循环级组在前、任务级组在后，组首行标明层级，组内一行一条「- 键: 值」）。
+ * 循环级组在前、任务级组在后，组首行标明层级，组内一行一条「- 键：值」）。
  * S2 挂起（blocked-ask-user）走专用体：循环级 进度/状态/处置/取证/续跑 + 任务级六项；
  * S2b 暂停在飞任务（task-paused）走专用体：循环级 进度/状态/续跑 + 任务级原因（无处置与取证行）；
  * S3 挂起（deadlock）走专用体：循环级 进度/状态（总数）/处置/取证/续跑 + 逐任务六项
@@ -720,8 +720,8 @@ export function renderStateSection(
   if (phase === 'awaiting' && awaitingEndOf(record).loopEnd === 'halted') {
     return renderS6Body(record, awaitingEndOf(record).halt)
   }
-  // S1 运行中（task-loop-status-off-system-prompt 1.3：运行中模板 loop-running.md 退役
-  // ——协作规则迁入主会话静态段常量；运行中场景体只剩标题行（容器名）与状态行两行，
+  // S1 运行中（task-loop-status-off-system-prompt：运行中模板 loop-running.md退役
+  //——协作规则在主会话静态段常量；运行中场景体只剩标题行（容器名）与状态行两行，
   // 相位内零读数）。
   if (phase === 'running') {
     const word = PHASE_STATE_WORD[phase]
@@ -740,16 +740,16 @@ export function renderStateSection(
 
 /**
  * 共用渲染入口的相位视图（LoopPhase 全集 + "stopped"——用户停止的循环不进任何册，
- * 恒零指引；入口对非挂起 / 等待处理相位一律返回空串）。
+ * 恒零指引；入口对非挂起 等待处理相位一律返回空串）。
  */
 export type LoopGuidancePhase = LoopPhase | 'stopped'
 
 /**
- * 共用渲染入口（task-loop-status-off-system-prompt 2.1——通知、dispatch_task 响应、
+ * 共用渲染入口（task-loop-status-off-system-prompt——通知、dispatch_task 响应、
  * task_stats 响应三处共用的唯一场景体渲染点）：直接接收循环登记与相位（纯函数、零
  * 模块级可变状态——宿主重启即丢的 owner 会话锚教训：读数由调用方现查直传，本入口
  * 不按登记册反查——等待处理的结算通知发出时登记尚未转入等待处理册）。
- * 仅挂起 / 等待处理相位经 renderStateSection 对应场景体渲染全文；运行中 / 已停止
+ * 仅挂起 等待处理相位经 renderStateSection 对应场景体渲染全文；运行中 已停止
  * 及其它相位返回空串。渲染抛错 → 兜底文本（标题行 + 「状态详情不可用，用 query_task
  * 查询」）+ loop-injection-fallback warn 告警（diag 缝缺席 = 静默兜底，循环行为不变）。
  */
@@ -788,7 +788,7 @@ export function renderLoopGuidance(
 }
 
 /**
- * loop-injection 发射缝（状态日志——end-of-loop-instruction 1.11：某会话渲染出的注入文本
+ * loop-injection 发射缝（状态日志——end-of-loop-instruction：某会话渲染出的注入文本
  * 与上一次记录不同时经此缝向 dispatch.jsonl 追加一条 loop-injection；文本未变不重复记，
  * 全文不截断。loop-state/loop-injection/loop-rebuild 三类状态日志事件不产生诊断日志；
  * loop-injection-fallback 与 loop-injection-sanitize 两类兜底事件同时发 warn 诊断告警——
@@ -860,14 +860,14 @@ function emitLoopInjection(
 }
 
 /**
- * section 回调投影渲染（task-loop-status-off-system-prompt 1.3 起 section 回调已静态化——
+ * section 回调投影渲染（task-loop-status-off-system-prompt 起 section 回调已静态化——
  * 本函数退出段回调；既有消费面仅 dispatch-task 的等待处理状态段对照径，共用渲染入口
- * 落地后退役）：遍历登记双册，按「归属 / 挂起 / 接管集」投影渲染状态段（零影子状态）。
+ * 落地后退役）：遍历登记双册，按「归属 挂起 接管集」投影渲染状态段（零影子状态）。
  * 资格：running 仅 owner；suspended 与 awaiting owner∪接管集。段序 = 运行中在前，
  * 挂起与等待处理按进入该状态的先后在后（挂起按 since 升序；等待处理册按转册先后）。
  * 同一会话多条命中登记各渲染一段。占位符残留段尖括号净化 + 落盘告警
  * （loop-injection-sanitize 语义），段保留不整段丢弃。
- * 渲染失败兜底（end-of-loop-instruction 2.13）：状态段渲染抛错 → 走兜底段——仍输出标题行
+ * 渲染失败兜底（end-of-loop-instruction）：状态段渲染抛错 → 走兜底段——仍输出标题行
  * （含容器名）与一行「状态详情不可用，用 query_task 查询」，并按 loop-injection-fallback
  * 发 warn 告警（容器、会话、错误原文）——注入段永不整段丢弃。
  */
@@ -956,7 +956,7 @@ export function renderInjection(
   }
   const parts = sections.map(renderOneSection)
   const text = parts.filter((part) => part !== '').join('\n\n')
-  // 渲染出口状态日志（end-of-loop-instruction 1.11——文本与上一次记录不同才追加 loop-injection）
+  // 渲染出口状态日志（end-of-loop-instruction——文本与上一次记录不同才追加 loop-injection）
   emitLoopInjection(statusLog, agentId, sections[0]!.record.source.slug, text)
   return text
 }

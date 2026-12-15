@@ -24,7 +24,7 @@ import type { ClientFiberCtxFace } from './official-seams.js'
 let fiberServices: ClientFiberCtxFace | undefined
 
 /** inject 子纤维激活回调产物安装（apply 期调用一次——持有 fiber ctx 引用，服务读取
- *  延后到消费点并带 try/catch；fiber 撤销后的读取抛错由 selfAnchorSourceOf 收口） */
+ * 延后到消费点并带 try/catch；fiber 撤销后的读取抛错由 selfAnchorSourceOf 收口） */
 export function installSelfAnchorFiber(
   fiberCtx: ClientFiberCtxFace | Context | undefined,
 ): void {
@@ -46,7 +46,7 @@ export function selfAnchorSourceOf<K extends 'sessions' | 'workspaces'>(
 }
 
 /** 缺省归属解析缝（project anchor-resolver 正典同型）：工作区原路径 → forgeWorktree.resolve
- *  批量通路（单路径调用，宿主半归一裁决）→ 归属项目 uuid；未注册 = undefined。 */
+ * 批量通路（单路径调用，宿主半归一裁决）→ 归属项目 uuid；未注册 = undefined。 */
 export function defaultSelfAnchorResolver(): SelfAnchorServices['resolveProjectId'] {
   return async (path) => {
     const result = await createForgeRpcClient().worktree.resolve({

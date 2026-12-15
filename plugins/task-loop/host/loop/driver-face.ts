@@ -1,5 +1,5 @@
-// loop · 驱动器 seam 单源面（plugin-forge src/loop/driver.ts 类型声明直迁——proposal
-// plugin-task-loop 任务 1.11 工具壳/指令壳消费切片；容器语义 slug 化：source 字段 = { slug }，
+// loop · 驱动器 seam 单源面（plugin-forge src/loop/driver.ts 类型声明——proposal
+// plugin-task-loop 任务 工具壳/指令壳消费切片；容器语义 slug 化：source 字段 = { slug }，
 // TaskSnapshot 用本插件 host/domain/tasks/types.ts 的）。
 //
 // 本文件只承载类型与接口——接口为工具壳（tools/dispatch-task.ts、tools/stop-task-loop.ts）
@@ -64,7 +64,7 @@ export type LoopEscalation =
     }
   | {
       /**
-       * worker 跑完未结算（bug 03e613cb）：回合正常结束却未调用 submit_task。不自动重试
+       * worker 跑完未结算：回合正常结束却未调用 submit_task。不自动重试
        * （同简报重跑必然复现）——直接上浮主会话；任务保持 in_progress，主会话核实后可
        * 代为结算。report = worker 最终输出摘录（全文见 workerSessionId 的会话日志）。
        */
@@ -138,7 +138,7 @@ export type LoopEscalation =
       readonly reason: string
     }
   | {
-      /** T3 同缝拦截挂起——盲试 fix 派发被 claim 守卫软拒绝，转升级问询/挂起处置 */
+      /** 同缝拦截挂起——盲试 fix 派发被 claim 守卫软拒绝，转升级问询/挂起处置 */
       readonly kind: 'recurrence-escalation'
       readonly ownerSessionId: string
       readonly source: ContainerRef
@@ -259,7 +259,7 @@ export type LoopPauseResult =
       readonly ownerSessionId: string
     }
 
-/** 处置回流返回（re-entry——无活登记 / 非挂起态拒绝；aborted = 挂起期循环已被叫停） */
+/** 处置回流返回（re-entry——无活登记 非挂起态拒绝；aborted = 挂起期循环已被叫停） */
 export type LoopResumeResult =
   | { readonly ok: true; readonly loopId: LoopInstanceId }
   | {
@@ -274,7 +274,7 @@ export interface LoopDriver {
   /**
    * 定向停止（stop_task_loop 消费面——与 /stop-dag-tasks 双入口同 registry 判活）：按
    * LoopInstanceId 定位，统一结束处理（在途 worker 取消、孤儿任务真化 interrupted、收口
-   * 叙述、终态注销）与 stop() 同径单源。
+   * 叙述、终态注销）与 stop 同径单源。
    */
   stopLoop(input: {
     readonly loopId: LoopInstanceId
@@ -282,7 +282,7 @@ export interface LoopDriver {
   }): Promise<LoopStopLoopResult>
   /**
    * 单任务暂停（transition_task 消费面——task-tools-transition
-   * Goal #2）：硬中断在飞 worker → 任务真化目标态（缺省 suspended；interrupted 目标 =
+   *）：硬中断在飞 worker → 任务真化目标态（缺省 suspended；interrupted 目标 =
    * 硬中断后真化 interrupted，不随 resume 自动恢复领取）→ 循环置 LoopRecord.suspended
    * 挂起（dispatch_task re-entry resume 续跑）。归属守卫与 stopLoop 同权限面：运行中仅
    * owner 会话可 pause；挂起态任意会话可接管。taskId 在场 = 在飞身份核对锚（transition_task

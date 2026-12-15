@@ -1,4 +1,4 @@
-// dispatch_task · 等待处理登记的认领与重开（task-loop-end-of-loop-instruction 1.3——
+// dispatch_task · 等待处理登记的认领与重开（task-loop-end-of-loop-instruction——
 // 登记分两册：非发起会话首触只认领；发起会话/接管集成员再调重开。driver/registry 用 fake）。
 import { describe, expect, it } from 'vitest'
 import { createDispatchTaskTool } from '../../host/tools/dispatch-task.js'
@@ -370,7 +370,7 @@ describe('dispatch_task · 等待处理登记（认领与重开）', () => {
   })
 })
 
-// ─────────────────────────── 等待处理态的触碰语义（2.3——挂起冻结守卫照搬：已归属不带 resume 只回指引） ───────────────────────────
+// ─────────────────────────── 等待处理态的触碰语义（挂起冻结守卫照搬：已归属不带 resume 只回指引） ───────────────────────────
 
 describe('dispatch_task · 等待处理态触碰语义（2.3）', () => {
   it('未认领会话不带 resume = 只认领带指引（AC：响应携带状态指引全文）', async () => {
@@ -444,7 +444,7 @@ describe('dispatch_task · 等待处理态触碰语义（2.3）', () => {
           entitled?: boolean
         }
         expect(result.kind).toBe('claimed')
-        expect(result.entitled).toBe(true) // 已归属触碰（2.3 守卫）
+        expect(result.entitled).toBe(true) // 已归属触碰（守卫）
         expect(result.section).toBe(renderLoopGuidance(record, 'awaiting'))
         expect(starts).toEqual([]) // 不重开
         expect(registry.awaitingBySlug(SLUG)?.id).toBe('loop-awaiting') // 登记保留
@@ -515,7 +515,7 @@ describe('dispatch_task · 等待处理态触碰语义（2.3）', () => {
   })
 })
 
-// ─────────────────────────── 挂起循环认领（1.9——触碰守卫的有意修订：追加一条 loop-state） ───────────────────────────
+// ─────────────────────────── 挂起循环认领（触碰守卫的有意修订：追加一条 loop-state） ───────────────────────────
 
 /** 挂起态活循环登记（真实 createLoopRegistry 活循环册——record.suspended 在场即挂起态） */
 function registrySuspended(record: LoopRecord): LoopAwaitingRegistry {
@@ -689,7 +689,7 @@ describe('dispatch_task · 编排两道门（forge-schedule-command）', () => {
     }
     expect(result.kind).toBe('started')
     expect(starts).toHaveLength(1)
-    // 门消费现场：会话锚 / 会话 id / 项目键 / 容器 slug 入参齐备
+    // 门消费现场：会话锚 会话 id 项目键 容器 slug 入参齐备
     expect(gate.calls).toEqual([
       { session: undefined, sessionId: 'me', projectKey: 'pk', slug: SLUG },
     ])
@@ -893,13 +893,13 @@ describe('dispatch_task · 编排两道门（forge-schedule-command）', () => {
   })
 })
 
-// ─────────────────────────── 描述契约（task-loop-prompt-layering 1.2——逐字锚定 + 字数不增基线） ───────────────────────────
+// ─────────────────────────── 描述契约（task-loop-prompt-layering——逐字锚定 + 字数不增基线） ───────────────────────────
 
 /** 描述正本快照（契约逐字锚定——文案改版须同步本常量并复审字数基线） */
 const DESCRIPTION =
   'Start or re-enter the dispatch loop for ONE container — slug is REQUIRED (no pool-wide mode). Claims ready tasks, spawns in-process workers, settles them, keeps going until no-task; notices arrive as messages — no job channel (no run_in_background/job_output/job_kill). A session runs at most one loop at a time. A suspended loop stays frozen; responses always carry the suspension summary; only resume: true re-enters (idempotent re-entry). A finished loop awaiting handling (finished-all/timeout/halt): a first call from a session that is neither the owner nor in the takeover set only CLAIMS it (registration kept, no loop started, the response carries the status section in full); an owner/takeover-set call reopens only with resume: true, otherwise the section only.'
 
-/** 字数基线 = 1.1 改动前快照（commit 4728e586^）——只降不升 */
+/** 字数基线 = 改动前快照——只降不升 */
 const DESCRIPTION_WORD_BASELINE = 140
 
 describe('dispatch_task · 描述契约（task-loop-prompt-layering 1.2）', () => {
@@ -946,7 +946,7 @@ describe('dispatch_task · 描述契约（task-loop-prompt-layering 1.2）', () 
   })
 })
 
-// ─────────────────── 挂起摘要 · 共用渲染径（2.2——P3 模板退役） ───────────────────
+// ─────────────────── 挂起摘要 · 共用渲染径（P3 模板退役） ───────────────────
 
 describe('dispatch_task · 挂起摘要走共用渲染入口（2.2）', () => {
   it('挂起期间任意会话不带 resume：summary 为指引全文（逐字等于 renderLoopGuidance 同径产物）且循环仍挂起', async () => {
@@ -1092,7 +1092,7 @@ describe('dispatch_task · 挂起摘要走共用渲染入口（2.2）', () => {
   })
 })
 
-// ─────────────────────────── 不变项守卫（2.8——三条「不变」AC 断言） ───────────────────────────
+// ─────────────────────────── 不变项守卫（三条「不变」AC 断言） ───────────────────────────
 
 describe('dispatch_task · 不变项守卫（2.8）', () => {
   it('不变 AC：挂起循环被非发起会话带 resume=true 续跑的行为保持现状——re-entry 被接受、幂等续接不重开、接管集写点与摘要在场', async () => {
@@ -1120,7 +1120,7 @@ describe('dispatch_task · 不变项守卫（2.8）', () => {
     expect(result.resumed).toBe(true) // 续跑被接受（幂等续接）
     expect(result.resumeRejectedCode).toBeUndefined()
     expect(resumes).toEqual([{ loopId: 'loop-suspended' }]) // driver.resume 触达一次
-    expect(result.takenOver).toBe(true) // 非发起会话首触入接管集（1.9 既有口径不变）
+    expect(result.takenOver).toBe(true) // 非发起会话首触入接管集（既有口径不变）
     expect(result.summary).toContain(`【任务循环·挂起】${SLUG}`) // 摘要照带
     expect(record.suspended).toBeDefined() // 幂等续接不重开：挂起态登记不动
   })
@@ -1156,14 +1156,14 @@ describe('dispatch_task · 不变项守卫（2.8）', () => {
   })
 })
 
-// ─────────────────────────── 不变快照（2.8——list_tasks / query_task / stop_task_loop 入参与输出不变） ───────────────────────────
+// ─────────────────────────── 不变快照（list_tasks / query_task / stop_task_loop 入参与输出不变） ───────────────────────────
 
 import { createListTasksTool } from '../../host/tools/list-tasks.js'
 import { createQueryTaskTool } from '../../host/tools/query-task.js'
 import { createStopTaskLoopTool } from '../../host/tools/stop-task-loop.js'
 
 /** 输出顶层键集合（withFailureVariantSpec 顶层 oneOf = 成功支 + 失败支；成功支内还可能再嵌
- *  oneOf（如 stop_task_loop 两态）——递归收集 properties 键并集，排序后比对） */
+ * oneOf（如 stop_task_loop 两态）——递归收集 properties 键并集，排序后比对） */
 function outputTopKeysOf(tool: {
   output: TaskToolDefinitionFace['output']
 }): readonly string[] {

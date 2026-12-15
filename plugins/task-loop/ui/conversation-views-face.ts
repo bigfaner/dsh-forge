@@ -1,5 +1,5 @@
-// task-loop 对话面注册面（1.13 自 @dsh-forge/project ui/conversation-views-face.ts 迁包——
-// fix-13 判例：组件迁包而注册代码留壳 = 官方宿主 UI 静默缺失，注册面同批随迁）。
+// task-loop 对话面注册面（注册面与组件同包同批交付——组件注册代码留壳 = 官方宿主
+// UI 静默缺失）。
 // ① dispatchTask 工具行（tool.call.toolview keyed 'dispatchTask'）② 事件折叠组三段
 // （uiConversation.events.register ×2 + conversation.chat.node keyed 'forge-event-group'）。
 // ③ worktree 切换闸标记（conversation.input.overlay）属 project 域——留 project 包不迁。
@@ -31,9 +31,9 @@ import {
 /** 官方 ui-tool 原子工具行 keyed 槽名（按 wire 工具名分发——未注册名走官方通用行 fallback） */
 export const TOOL_CALL_TOOLVIEW_SLOT = 'tool.call.toolview'
 /** dispatchTask 工具行 keyed 键（= 官方宿主 snake_case wire 注册名——ctx.tools.register 落
- * 座名官方归一 snake_case（1.18-a 判例同源），keyed 分发值 = 会话 tool.call wire 名；
+ * 座名官方归一 snake_case（-a 判例同源），keyed 分发值 = 会话 tool.call wire 名；
  * camelCase 字面量 'dispatchTask' 在官方宿主永不命中——业务行静默落官方通用行，
- * fix-12 真机判例 2026-11-16：通用行呈现「dispatch_task · slug」实证键漂移） */
+ * 真机判例 2026-11-16：通用行呈现「dispatch_task · slug」实证键漂移） */
 export const DISPATCH_TASK_TOOL_KEY = 'dispatch_task'
 
 /** 注册面诊断（registered = 实际落座面；e2e/排障锚） */

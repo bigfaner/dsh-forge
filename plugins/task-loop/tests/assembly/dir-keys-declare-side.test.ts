@@ -1,9 +1,9 @@
-// task-loop 目录键握手声明侧调用点行为特征钉（bug cbf848a4 声明段收敛重构前的行为
+// task-loop 目录键握手声明侧调用点行为特征钉（声明段收敛重构前的行为
 // 基线——重构为 lib 单点帮助函数后逐位不变；消费侧声明表监听归 dir-keys-handshake
 // integration 与 index-assembly 既有覆盖，此处只钉声明侧）：
 // ① 启动声明广播 + 自身 request 广播触发补发（声明侧弧 = 启动 declared + request
-//    补发 declared 两条）；② 条目对象 = TASK_LOOP_DIR_ENTRIES 本体；③ 撤回只在
-//    卸载函数真实执行时广播一次；④ [task-loop] 诊断前缀保留。
+// 补发 declared 两条）；② 条目对象 = TASK_LOOP_DIR_ENTRIES 本体；③ 撤回只在
+// 卸载函数真实执行时广播一次；④ [task-loop] 诊断前缀保留。
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

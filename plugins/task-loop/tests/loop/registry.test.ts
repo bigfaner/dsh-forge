@@ -1,4 +1,4 @@
-// 循环登记表测试（slug 判活 / bySlug / byOwner——plugin-task-loop 1.11 registry 直迁面）。
+// 循环登记表测试（slug 判活 / bySlug / byOwner——plugin-task-loop registry 面）。
 import { describe, expect, it } from 'vitest'
 import {
   createLoopRegistry,

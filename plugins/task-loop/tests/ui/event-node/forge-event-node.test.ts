@@ -1,11 +1,11 @@
-// loop-event-delivery 1.9 · 消息面事件折叠条目组定义单测：
-//   - stream fold 分组语义（连续事件同组追加 / 人类插话开新组 / 他形消息不分不染）
-//   - 组节点发射判定（末成员独发 / 交棒重放 / isLatest 默认展开标记）
-//   - 重放保真（fold 纯函数——事件重放/会话 fork 恒等）
-// forge-progress-card-invariant-hardening 1.3（D1+D3+D4）后形态：
-//   - D3：turn 台账拆除——turn/start、turn/end、assistant/message 零参与折叠与锚定，
-//     anchorSeq 恒 = 组末成员真实 seq（每帧重导出）；既有锚定用例按新形态改写。
-//   - D1：previousStateOf 只透传组数据——visible/anchorSeq 不由恢复值参与。
+// loop-event-delivery · 消息面事件折叠条目组定义单测：
+// - stream fold 分组语义（连续事件同组追加 人类插话开新组 他形消息不分不染）
+// - 组节点发射判定（末成员独发 交棒重放 / isLatest 默认展开标记）
+// - 重放保真（fold 纯函数——事件重放/会话 fork 恒等）
+// forge-progress-card-invariant-hardening（D1+D3+D4）后形态：
+// - D3：turn 台账拆除——turn/start、turn/end、assistant/message 零参与折叠与锚定，
+// anchorSeq 恒 = 组末成员真实 seq（每帧重导出）；既有锚定用例按新形态改写。
+// - D1：previousStateOf 只透传组数据——visible/anchorSeq 不由恢复值参与。
 // 引擎语义模拟：stream 单 Context（id 常量，start 首拍 + update 续拍）；组定义每消息
 // 一 Context，stream revision 变更后全体重放（start 重跑 + 最新 reader）——官方
 // ConversationNodeAssembler replay 语义同构最小面。
@@ -764,7 +764,7 @@ describe('bug：交棒/空组回 null 撞官方 withdrew 断言（D2 分态交�
 
 describe('bug 141624ed + D2：碎片卡防护 = 从未物化不注册（null + 诊断，不产 hidden 空组）', () => {
   /** 官方 buildNode 以单参 contextSnapshot 调 buildViewNode——座上无 reader，携带成员
-   *  是否组末不可判定；现算源②一律不注册节点（D2：从未物化态回 null——碎片卡面零产出）。 */
+   * 是否组末不可判定；现算源②一律不注册节点（D2：从未物化态回 null——碎片卡面零产出）。 */
   it('窗口裁剪（state=undefined + current 缺失，携带组内事件）：不注册节点——不产 key=自身 id 的可见碎片卡', () => {
     const diag = collectDiag()
     try {
@@ -1034,7 +1034,7 @@ describe('D2 分态交保（曾物化真数据真锚交棒 / 从未物化不注�
       expect(node?.visibility).toBe('hidden') // state 缺席帧 hidden 交棒（不回 null——已物化）
       expect(node?.data.entries).toHaveLength(2) // 真成员序列（非空组降级禁绝）
       expect(node?.data.progress).toHaveLength(1)
-      expect(node?.anchorSeq).toBe(9) // 真锚 = 组末成员真实 seq（尾 progress 9 > 尾消息 6），非恢复帧快照 6
+      expect(node?.anchorSeq).toBe(9) // 真锚 = 组末成员真实 seq（尾 progress > 尾消息 6），非恢复帧快照 6
       expect(node?.data.key).toBe('m1')
       expect(diag.lines).toHaveLength(0) // 健康交棒零诊断
     } finally {
@@ -1127,7 +1127,7 @@ describe('D2 分态交保（曾物化真数据真锚交棒 / 从未物化不注�
       const members =
         (node?.data.entries.length ?? 0) + (node?.data.progress?.length ?? 0)
       expect(members).toBeGreaterThan(0) // hidden 空组形态不可产出
-      expect(node?.anchorSeq).toBeGreaterThan(0) // 真锚恒在（非 fallback 0）
+      expect(node?.anchorSeq).toBeGreaterThan(0) // 真锚恒在（非 fallback）
     }
   })
 })

@@ -1,4 +1,4 @@
-// worker-exec-evidence-replay/1.4 单测 —— 回放驱动器（spawn/replay-driver.ts）：
+// worker-exec-evidence-replay 单测——回放驱动器（spawn/replay-driver.ts）：
 // 不走模型，按（dispatch digest, 步序号）键回放录制的 assistant 动作序列（工具调用 + 文本回合）。
 // 覆盖三 AC 用例族：正常回放（步序保真 + 终态 output 投影）/ 失配定位（diverge 步序号 +
 // 工具名 fail-loud）/ 键漂移拒绝（无录制 digest = spawn 拒绝面）。

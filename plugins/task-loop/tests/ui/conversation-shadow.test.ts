@@ -1,6 +1,6 @@
-// 对话面 keyed 槽遮蔽注册契约（fix-12 bug ea968ae4——fix-10 dock tab shadow 治理残余面）：
+// 对话面 keyed 槽遮蔽注册契约（dock tab shadow 治理残余面）：
 // tool.call.toolview keyed 'dispatchTask' 与 conversation.chat.node keyed 'forge-event-group'
-// 在 project 插件先装宿主内同键被占 priority 0，task-loop 同 priority 注册被官方 slots 拒收
+// 在 project 插件先装宿主内同键被占 priority，task-loop 同 priority 注册被官方 slots 拒收
 // → 两 UI 槽降级不注册。治理 = 与 dock tab 族同缝：KEYED_SHADOW_PRIORITY 遮蔽落座。
 // 官方 slots 同型假体语义与 dock-tabs-shadow.test.ts 同源（keyed 同 key 同 priority 拒收 +
 // ascending priority 分发最低者渲染）。

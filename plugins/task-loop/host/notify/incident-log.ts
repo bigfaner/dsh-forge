@@ -1,5 +1,5 @@
 // notify · 长内容落盘（S4 纯模块；decisions #24 再补充/#26）。一个任务一个文件夹、
-// 一次问题事件一个子文件夹：`<slug>/<taskKey>/<序号>-<事件类型>/`（如 001-blocked/、
+// 一次问题事件一个子文件夹：`<slug>/<taskKey>/<序号>-<事件类型>/`（如 -blocked、
 // 002-worker-aborted/——自增序号+事件类型后缀自明）。同一事件的 error.log（原因/错误全文）/
 // settlement.json（结算载荷）/triage.md（处置记录）内聚，多轮问题互不混档；多模态可扩展。
 // 路径与既有容器事件流同根同维度（#26——任务循环运行时目录 {容器目录}/<slug>/ 下与 dispatch.jsonl 并存，
@@ -31,13 +31,13 @@ export interface IncidentContent<P = JsonValue> {
 /** 一次问题事件（record 入参） */
 export interface IncidentInput<P = JsonValue> extends IncidentContent<P> {
   /**
-   * 项目 id（容器目录解析缝载体——projectId→workspaceDir 反向解析的单源键，1.11 装配
+   * 项目 id（容器目录解析缝载体——projectId→workspaceDir 反向解析的单源键， 装配
    * 接线收口；缺席 = 解析器自行裁决，缺省装配方按 undefined 不落盘）。
    */
   readonly projectId?: string
-  /** 任务源 slug（任务循环运行时目录段——{容器目录}/<slug>/） */
+  /** 任务源 slug（任务循环运行时目录段——{容器目录}/<slug>） */
   readonly sourceSlug: string
-  /** 任务键（localId 口径——如「3.1」；slug 维度已由上级目录分解，样例口径） */
+  /** 任务键（localId 口径——如「」；slug 维度已由上级目录分解，样例口径） */
   readonly taskKey: string
   /** 事件类型后缀（blocked / worker-aborted / spawn-failed …） */
   readonly eventType: string
@@ -53,7 +53,7 @@ export interface IncidentStore {
 export interface IncidentStoreDeps {
   /**
    * projectId+任务源 slug → 容器库目录（{tasksHome}/{flatten}@{hash8}）。反向解析缝
-   * （1.11 装配接线收口）：projectId→workspaceDir 反查 + deriveTaskStoreDir 单源派生
+   * （装配接线收口）：projectId→workspaceDir 反查 + deriveTaskStoreDir 单源派生
    * 归装配方（projectId→workspaceDir 反查 + deriveTaskStoreDir 记忆化桥接异步解析）；undefined = 不落盘。
    */
   resolveContainerDir(
@@ -68,7 +68,7 @@ export interface IncidentStoreDeps {
   taskLogsDirOf?(taskHome: string, slug: string, taskKey: string): string
 }
 
-/** taskLogs 目录缺省解析（bug 26dff330——派生单点 taskLogsDirOf 消费，零本地复制） */
+/** taskLogs 目录缺省解析（派生单点 taskLogsDirOf 消费，零本地复制） */
 function defaultTaskLogsDirOf(
   taskHome: string,
   slug: string,
@@ -82,13 +82,13 @@ export function sanitizeIncidentSegment(raw: string): string {
   return raw.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '')
 }
 
-/** 子文件夹名（三位自增序号 + 事件类型后缀——001-blocked） */
+/** 子文件夹名（三位自增序号 + 事件类型后缀——-blocked） */
 export function incidentDirNameOf(seq: number, eventType: string): string {
   const suffix = sanitizeIncidentSegment(eventType)
   return `${String(seq).padStart(3, '0')}-${suffix === '' ? 'event' : suffix}`
 }
 
-/** 事件子文件夹绝对路径（叙述详情行口径——任务目录 task_loop.task_dir 绝对锚 + <dir>/，数据源单源拼接） */
+/** 事件子文件夹绝对路径（叙述详情行口径——任务目录 task_loop.task_dir 绝对锚 + <dir>，数据源单源拼接） */
 export function incidentAbsPathOf(
   containerDir: string,
   sourceSlug: string,

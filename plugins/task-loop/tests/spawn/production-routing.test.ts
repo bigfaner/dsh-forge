@@ -1,10 +1,10 @@
-// 生产装配路径单测（bug 14984d4f——「单测桩路径 ≠ 生产装配路径」封口）：既有单测注入
+// 生产装配路径单测（「单测桩路径 ≠ 生产装配路径」封口）：既有单测注入
 // 桩 spawn，桩绿不证真机——本文件走**真装配链**：真实 faces 档案取用缝（resolver）→
 // 真实 WorkerDispatchProfile 投影（faces 装配同源）→
 // 真实 spawnClaimed 组装（workerAgentOptionsOf + reconcileWorkerReasoning）→ 真实
 // createInProcessDriverSpawn 适配层 → 上游 startInProcessRun 请求捕获。仅上游官方包
 // 边界（外部依赖装配面，正本 docs/conventions/external-dependency-verification.md）以
-// 模块 mock 替身捕获请求——真机端到端取证归 worker-provisioning 旅程（1.13 闭环）。
+// 模块 mock 替身捕获请求——真机端到端取证归 worker-provisioning 旅程（闭环）。
 // 断言面：档案 provider+model 成对在场时，settings.worker 缺席不拦截——agentOptions
 // 路由对必须抵达上游请求（真机此前整链回退 inherit 的装配丢失位，此测试即红）。
 import { describe, expect, it, vi } from 'vitest'
@@ -72,8 +72,8 @@ function snapshot(): TaskSnapshot {
 }
 
 /** 专家档案查询替身（forge/expert-profile-query serial 发射面——answer 回档案对象 /
- *  { miss: … }，undefined = 无应答即池未装载；M2 experts 事件化——真实装配链只经查询
- *  事件取档案，experts 服务键零读取） */
+ * { miss: … }，undefined = 无应答即池未装载； experts 事件化——真实装配链只经查询
+ * 事件取档案，experts 服务键零读取） */
 type ExpertQueryAnswer =
   | ExpertProfile
   | { readonly miss: 'not-found' | 'disabled' }
@@ -89,8 +89,8 @@ function profileQueryEmit(
 }
 
 /** 真实装配链构建（模块④ 装配同构：resolver → resolveWorkerProfile 路由档 → spawnClaimed deps.spawn = 真适配层）。
- *  ids 可换 guard/slug/taskId——spawnFailed 防线的连续失败计数按 guardKey+taskKey 键控，
- *  断言失败路径的用例须各用独立键，避免跨用例触发退避 ×3 的 halted 分支。 */
+ * ids 可换 guard/slug/taskId——spawnFailed 防线的连续失败计数按 guardKey+taskKey 键控，
+ * 断言失败路径的用例须各用独立键，避免跨用例触发退避 ×3 的 halted 分支。 */
 function buildProductionChain(
   entries: { provider?: string; model?: string } | undefined,
   answer?: (key: string) => ExpertQueryAnswer,
@@ -284,7 +284,7 @@ describe('生产装配路径（真实 resolver → 投影 → spawnClaimed → �
     )
     const upstreamBefore = upstreamRequests.length
     const stage = await spawnClaimed(deps, exec, claimed, { scope })
-    // 子域探针不可信 → 回落不裁剪不断言——spawn 正常发起（真链回归 e6669a50 前形态）
+    // 子域探针不可信 → 回落不裁剪不断言——spawn 正常发起（真链回归 前形态）
     expect(stage.ok).toBe(true)
     if (stage.ok) await stage.handle.dispose()
     expect(upstreamRequests.length).toBeGreaterThan(upstreamBefore)

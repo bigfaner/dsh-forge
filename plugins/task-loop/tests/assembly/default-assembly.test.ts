@@ -1,7 +1,7 @@
-// 重启重建等待处理的登记（end-of-loop-instruction 1.8——装配 reconcile 重建步集成灰盒）：
+// 重启重建等待处理的登记（end-of-loop-instruction——装配 reconcile 重建步集成灰盒）：
 // 真实域服务进程内组装（':memory:' db + 临时 tasksHome），dispatch.jsonl 直写 loop-state 行，
 // 断言三条 AC——finish-all/timeout/halt 重建、suspend 按 S3 渲染 + scenario 沿用、
-// 循环来源已挂起任务入循环级「遗留」投影；另锚 不重建 / 会话补记 / 时序排序三边界。
+// 循环来源已挂起任务入循环级「遗留」投影；另锚 不重建 会话补记 时序排序三边界。
 import { appendFileSync, mkdirSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -58,8 +58,8 @@ vi.mock('../../host/loop/driver.js', async (importOriginal) => {
   }
 })
 
-/** 域装配捕获（M2 任务 8——forgeTasks 具名服务 provide 退役后，测试侧组合根经
- *  assembleTaskLoopServices 包装捕获插件装配产物，替代原 reflect 键取面；直通原实现） */
+/** 域装配捕获（forgeTasks 具名服务 provide退役后，测试侧组合根经
+ * assembleTaskLoopServices 包装捕获插件装配产物，替代原 reflect 键取面；直通原实现） */
 const assemblyCapture = vi.hoisted(() => ({
   last: undefined as TaskLoopAssembly | undefined,
 }))
@@ -166,7 +166,7 @@ function writeLoopState(
   )
 }
 
-/** 种容器：三任务——1.1 blocked（带 blocked 结算）、1.2 已完成、1.3 循环来源已挂起 */
+/** 种容器：三任务——blocked（带 blocked 结算）、 已完成、 循环来源已挂起 */
 async function seedContainer(harness: Harness, slug: string): Promise<void> {
   await harness.tasks.addTask({
     acceptanceCriteria: ['验收判据'],
@@ -192,7 +192,7 @@ async function seedContainer(harness: Harness, slug: string): Promise<void> {
     sessionId: 'w-1',
     taskRef: { slug, localId: '1.1' },
     loopSourced: true,
-  }) // 1.1
+  }) //
   await harness.tasks.submitTask({
     projectKey: PROJECT_KEY,
     taskRef: { slug, localId: '1.1' },
@@ -206,7 +206,7 @@ async function seedContainer(harness: Harness, slug: string): Promise<void> {
     sessionId: 'w-2',
     taskRef: { slug, localId: '1.2' },
     loopSourced: true,
-  }) // 1.2
+  }) //
   await harness.tasks.submitTask({
     gate: { test: true },
     projectKey: PROJECT_KEY,
@@ -219,7 +219,7 @@ async function seedContainer(harness: Harness, slug: string): Promise<void> {
     sessionId: 'w-3',
     taskRef: { slug, localId: '1.3' },
     loopSourced: true,
-  }) // 1.3 → suspended（最新 claim 仍 loop_sourced=1）
+  }) // → suspended（最新 claim 仍 loop_sourced=1）
   await harness.tasks.transitionTask({
     projectKey: PROJECT_KEY,
     taskId: t3.taskId,
@@ -297,7 +297,7 @@ describe('重启重建等待处理的登记（装配 reconcile 重建步）', ()
     expect(suspendRecord.suspended?.escalation.source).toEqual({
       slug: 'rebuild-suspend',
     })
-    // 注入断言走 2.1 共用渲染入口 renderLoopGuidance（登记与相位直传——重建 suspend 记录经
+    // 注入断言走 共用渲染入口 renderLoopGuidance（登记与相位直传——重建 suspend 记录经
     // awaitHandling 入等待处理册后按 awaiting 相位渲染 S3 重建体，不经 renderInjection 段级径）
     harness.registry.awaitHandling(suspendRecord)
     const text = renderLoopGuidance(suspendRecord, 'awaiting')
@@ -752,7 +752,7 @@ describe('生产装配 settings 读缝接线（重建径飞轮阈值随 forgeSet
   })
 })
 
-// ─────────────────────────── 正式装配 · 指引随消息送达 / 循环清单 / 段常量（2.10） ───────────────────────────
+// ─────────────────────────── 正式装配 · 指引随消息送达 循环清单 段常量 ───────────────────────────
 // 集成灰盒——经 taskLoopPlugin 正式装配入口（进程内组装真实模块）：narrator 经装配注入
 // guidanceOf 读缝（tool-family 装配点绑 renderLoopGuidance）、task_stats 经装配注入循环清单
 // 读缝（registry 双册单例）、forge:task-loop 段回调静态化。替身只在接口级：叙述通道
@@ -907,7 +907,7 @@ describe('正式装配 · 相位切换消息含指引块、task_stats 循环清�
     try {
       const record = suspendedRecordOf(SLUG)
       h.registry.register(record)
-      // 驱动器 blocked-ask-user 升级径同形（driver.ts :2580——登记与相位直传）
+      // 驱动器 blocked-ask-user 升级径同形（driver.ts——登记与相位直传）
       await h.narrator.blocked(
         OWNER,
         'blocked-ask-user',
@@ -932,7 +932,7 @@ describe('正式装配 · 相位切换消息含指引块、task_stats 循环清�
       const record = awaitingRecordOf(SLUG)
       h.registry.register(record)
       h.registry.awaitHandling(record)
-      // 驱动器 settle 结算径同形（driver.ts :2981——loopEnd 已写登记才发结算唤醒）
+      // 驱动器 settle 结算径同形（driver.ts——loopEnd 已写登记才发结算唤醒）
       await h.narrator.settle(
         OWNER,
         '[forge·循环结束] guidance-loop — 全部完成',

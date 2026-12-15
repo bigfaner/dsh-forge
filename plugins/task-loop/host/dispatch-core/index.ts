@@ -1,8 +1,8 @@
-// dispatch-core barrel（S1a 可拆卸壳分层——共享派发核心面单一出口）。面向两消费者：
-// 工具壳（tools/dispatch_task 面——单向依赖本面）与循环驱动器（loop/）。
+// dispatch-core barrel（可拆卸壳分层——共享派发核心面单一出口）。面向两消费者：
+// 工具壳（tools/dispatch_task 面——单向依赖本面）与循环驱动器（loop）。
 // 依赖方向硬约束：核心面零 import 工具壳——本目录即工具壳下线边界（decisions #10）。
 export { dispatchCore } from './core.js'
-// S1b 三段阶段面（runRound 交错点——循环驱动器逐段消费同一实现；依赖方向：loop/ → 本面单向）
+// 三段阶段面（runRound 交错点——循环驱动器逐段消费同一实现；依赖方向：loop/ → 本面单向）
 export {
   claimForDispatch,
   settleClaimed,
@@ -53,7 +53,7 @@ export {
   HALT_THRESHOLD,
   HALTED_REASON,
 } from './guard.js'
-// S1c 循环独占守卫（活循环任务源拒绝外部 dispatchTask——显式 slug 与盲选两径；登记表
+// 循环独占守卫（活循环任务源拒绝外部 dispatchTask——显式 slug 与盲选两径；登记表
 // 模块级易失，驱动器 start/终态维护，claim 面消费）
 export {
   clearExclusiveLoopSource,
@@ -94,7 +94,7 @@ export type {
   SettleSettlementsFace,
   WorkerSettlement,
 } from './settle.js'
-// T3 同缝拦截守卫（loop-recurrence-hardening——claim 面软拒绝消费 + 驱动器 add-fix vars 现查）
+// 同缝拦截守卫（loop-recurrence-hardening——claim 面软拒绝消费 + 驱动器 add-fix vars 现查）
 export {
   ERR_RECURRENCE_ESCALATION_REQUIRED,
   RECURRENCE_ESCALATION_THRESHOLD,
@@ -112,7 +112,7 @@ export type {
   RecurrenceEscalationRejection,
   SameSeamRecurrenceFace,
 } from './claim.js'
-// recurrence 生产装配面工厂（loop-recurrence-hardening——bug 0db72bcb 断链修复：两只读 face 单一构造口）
+// recurrence 生产装配面工厂（loop-recurrence-hardening——断链修复：两只读 face 单一构造口）
 export { createRecurrenceFaces } from './recurrence-faces.js'
 export type {
   RecurrenceBugsFace,

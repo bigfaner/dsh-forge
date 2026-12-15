@@ -1,4 +1,4 @@
-// 读面（list/query/stats/graph/detail/session-links）+ phase-gate 随迁测试（plugin-task-loop 1.7）。
+// 读面（list/query/stats/graph/detail/session-links）+ phase-gate 测试（plugin-task-loop）。
 import { beforeEach, describe, expect, it } from 'vitest'
 import { TASK_STATUS_LABELS } from '@dsh-forge/lib-api/labels'
 import { addTask } from '../../host/domain/tasks/add.js'
@@ -96,10 +96,10 @@ describe('listTasks search（关键词筛选——大小写不敏感子串；匹
 
   it('slug / localId / 复合键 / 类型标签位与状态中英标签', async () => {
     expect(await byLocalId('spec-pay')).toEqual([docs, gateway].sort())
-    // localId 跨容器可重号（1.1）——裸 localId 命中多容器，复合键 slug/localId 才唯一
+    // localId 跨容器可重号——裸 localId 命中多容器，复合键 slug/localId 才唯一
     expect(await byLocalId(gateway)).toEqual([gateway, other].sort())
     expect(await byLocalId(`spec-pay/${gateway}`)).toEqual([gateway])
-    // 类型标签位口径（Goal #3）：有 expert 取 expert 键（可搜）；无 expert 新任务类型码退役不写列
+    // 类型标签位口径：有 expert 取 expert 键（可搜）；无 expert 新任务类型码退役不写列
     expect((await search('bug-hunter')).map((c) => c.localId)).toEqual([
       gateway,
     ])

@@ -1,4 +1,4 @@
-// S1c · 循环独占守卫单测（run-tasks-host-command/1.5 验收面——SC5）：活循环任务源拒绝
+// · 循环独占守卫单测（run-tasks-host-command 验收面）：活循环任务源拒绝
 // 外部 dispatchTask——显式 slug 径（claim 前）与盲选径（claimTask exclusivityGuard 进核，
 // 目标命中即抛）均被拒并附指引；循环自身 loopSourced claim 豁免（decisions #18 身份参数化）。
 // tasks/spawn 全桩；登记表 = 模块级易失（resetExclusiveLoopSources 跨用例复位）。
@@ -96,7 +96,7 @@ function harness(claimedTask: TaskSnapshot | null): Harness {
   const tasks = Object.assign(Object.create(null) as TasksService, {
     claimTask: async (input: ClaimTaskInput) => {
       claimInputs.push(input)
-      // 模仿真核（S1c 守卫契约）：守卫在场即对目标行判——命中独占源抛（事务回滚归真核单测）
+      // 模仿真核（守卫契约）：守卫在场即对目标行判——命中独占源抛（事务回滚归真核单测）
       if (applyGuard && input.exclusivityGuard !== undefined) {
         input.exclusivityGuard({
           slug: claimedTask?.slug ?? 'feat-x',

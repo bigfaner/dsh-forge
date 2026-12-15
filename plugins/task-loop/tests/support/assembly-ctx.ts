@@ -1,5 +1,5 @@
 // task-loop 装配测试共享 typed ctx 桩（零逃逸 typed 面单源）。
-// 接收者语义（d19f6c8b 教训）：provide/serial 为真方法（this === ctx 校验，脱 this 裸调必抛）；
+// 接收者语义：provide/serial 为真方法（this === ctx 校验，脱 this 裸调必抛）；
 // emit/on 不施校验——生产消费面存在裸提取径（host/index.ts dirKeys onOf 裸调、host/faces.ts
 // createDiagEmitter 裸调 ctx.emit），其安全性由 cordis 4.1.0 mixin 预绑定承担（cordis
 // lib/index.js mixin 逐键 Reflect.get → value.bind(...)），替身施校验只会对生产行为假红。

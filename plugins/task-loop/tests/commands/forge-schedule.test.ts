@@ -1,4 +1,4 @@
-// /forge-schedule 指令测试（forge-schedule-command/3 建链主径 + /4 stop 分支）：
+// forge-schedule 指令测试（forge-schedule-command 建链主径 + /4 stop 分支）：
 // 指令定义文本 pin（描述 + input.hint 含建链与 stop 示例）、建链径（created 事件 +
 // 回执顺序 + agent.steer 排消息）、stop 分支（读缝读编排态 → 未结束写 stopped 事件
 // reason=schedule-stopped-by-command；已写过不重复写；无活跃编排回执说明；投影缝

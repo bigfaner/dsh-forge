@@ -1,4 +1,4 @@
-// tasks-hub 降级诊断留痕契约（1.29 终审收尾批——B6.O3 实现面收口）：
+// tasks-hub 降级诊断留痕契约（终审收尾批——实现面收口）：
 // follow 流不可达落降级轮询（既有语义）；轮询 list 失败 warn 留痕（AGENTS §7——fail-soft
 // 不静默），同因去重不刷屏（仅首轮 + error 变化各一行），恢复后同因复发再留痕。
 import { describe, expect, it } from 'vitest'
@@ -106,15 +106,15 @@ describe('tasks-hub 降级诊断留痕（B6.O3 实现面）', () => {
     const e2 = new Error('boom-2')
     const hub = startHub(fakeClient([e1, e1, e2, e2]), schedule, diag)
     await flush() // 首轮 tick 排队
-    await flush() // tick 1：list 抛 boom-1 → warn
+    await flush() // tick：list 抛 boom-1 → warn
     expect(diag.filter((l) => l.includes('降级轮询 list 不可达')).length).toBe(
       1,
     )
-    await flush() // tick 2：同因 boom-1 → 去重零新增
+    await flush() // tick：同因 boom-1 → 去重零新增
     expect(diag.filter((l) => l.includes('降级轮询 list 不可达')).length).toBe(
       1,
     )
-    await flush() // tick 3：boom-2 → 换因再 warn
+    await flush() // tick：boom-2 → 换因再 warn
     const lines = diag.filter((l) => l.includes('降级轮询 list 不可达'))
     expect(lines.length).toBe(2)
     expect(lines[1]).toContain('boom-2')

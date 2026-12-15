@@ -1,4 +1,4 @@
-// DispatchEventsPanel 改缝注册面（1.13——ui-slots.md §② 例外面收口：壳 ShellHost overlay
+// DispatchEventsPanel 改缝注册面（ui-slots.md §② 例外面收口：壳 ShellHost overlay
 // 常驻树直挂退役，改官方缝挂载——候选缝核销后定形 = `conversation.session.header.utilities`
 // [official-seams.ts 槽面核销 2026-11：kind list / scope session / owner 会话头 utilities
 // 带]；本面 = 悬浮面板本体挂该缝，几何仍锚官方对话区真盒，可见性随投影判读）。
@@ -66,7 +66,7 @@ export interface DispatchEventsFaceDiagnostics {
 /**
  * DispatchEventsPanel 改缝注册（apply 编排）：`conversation.session.header.utilities`
  * list 行登记（sessions/uiWorkspace 服务 inject 时点现查——官方服务惰性实例化，apply 点
- * undefined 被闭包缓存 → 挂载点现查命中补挂，bug fba7913c 同径）；服务缺席 = 数据面
+ * undefined 被闭包缓存 → 挂载点现查命中补挂， 同径）；服务缺席 = 数据面
  * 整体缺键 → 面不出场（fail-soft 不炸装配）。
  */
 export function registerDispatchEventsFace(
@@ -82,7 +82,7 @@ export function registerDispatchEventsFace(
           slot: SESSION_HEADER_UTILITIES_SLOT,
           id: DISPATCH_EVENTS_ENTRY_ID,
           inject: () => {
-            // 消费点现查（apply 期闭包缓存退役——bug fba7913c 同径）
+            // 消费点现查（apply 期闭包缓存退役——同径）
             const sessions = ctx?.get('sessions')?.list
             const uiWorkspace = ctx?.get('uiWorkspace') as
               | { openSession(target: string): void }

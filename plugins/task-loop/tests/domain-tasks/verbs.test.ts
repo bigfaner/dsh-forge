@@ -1,4 +1,4 @@
-// submitTask / transition / unblock / reconcile 域动词随迁测试（plugin-task-loop 1.7——
+// submitTask / transition / unblock / reconcile 域动词测试（plugin-task-loop——
 // 双门 + agent 面矩阵 + 恢复钩子 + v1 列面记录轨迹）。
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'

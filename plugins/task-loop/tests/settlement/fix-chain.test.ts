@@ -1,4 +1,4 @@
-// fix 链结算构造测试（plugin-task-loop 1.8——entities.md §3.2「fix 链构造详解」）：
+// fix 链结算构造测试（plugin-task-loop——entities.md §3.2「fix 链构造详解」）：
 // fix_root_id = 链首 blocked 结算行 id（根，非父）；fix 任务自身多结算同链同 root；
 // 非 fix 任务 fix_root_id NULL；根任务无 blocked 结算 = 无锚链零链身份（NULL，不拒写）；批内/单条拒裸 fix-% 前缀。
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -42,7 +42,7 @@ const successSubmit = (slug: string, localId: string, commitHash: string) =>
     result: 'success',
     summary: 'fixed',
     gate: { test: true },
-    // fix 任务核销门（bug faf0ca57②）起效后：success 结算必带自报核销快照（零判据 = 未核销拒写）
+    // fix 任务核销门（②）起效后：success 结算必带自报核销快照（零判据 = 未核销拒写）
     acceptanceCriteria: [{ criterion: '修复面复跑绿', met: true }],
     commitHash,
   })
@@ -123,7 +123,7 @@ describe('rescue fix 核销门（bug faf0ca57②——fix 任务 success 零判�
     })
     await claim()
     await blockedSubmit('alpha', t1.localId, '红')
-    // 绕过建卡门直插历史形态：fix 卡 0 判据
+    // 绕过建卡门直插历史形态：fix 判据
     h.db
       .prepare(
         `INSERT INTO task_tasks (id, slug, local_id, title, task_type, task_status, fix_of_task_id, complexity, project_key, created_at, updated_at)
@@ -222,7 +222,7 @@ describe('fix 链构造（fix_root_id × fix_of_task_id 分工）', () => {
       sourceTask: { slug: 'alpha', localId: t1.localId },
       blockSource: true,
     })
-    // T3：对 fix 结果再修（直种行绕开 completed 源建链守卫——链形态本身由 entities ③① 承载）
+    // 对 fix 结果再修（直种行绕开 completed 源建链守卫——链形态本身由 entities ③① 承载）
     const t3 = seedTask(h, 'alpha', 'fix-2', {
       status: 'in_progress',
       type: 'coding-fix',
@@ -269,7 +269,7 @@ describe('fix 链构造（fix_root_id × fix_of_task_id 分工）', () => {
     expect(sb.seq).toBe(2)
   })
 
-  // bug 0de1f459：根任务无 blocked 结算行并非不变量违例——disc 径（终态/在飞源上派整改继任）
+  // 根任务无 blocked 结算行并非不变量违例——disc 径（终态/在飞源上派整改继任）
   // 与 pending 源 fix 径（auto-block 只写 records 行不写 settlements 行）均为合法到达路径；
   // 无锚链零链身份（fix_root_id NULL），不拒写。
   it('bug: 直种 fix 行（根任务从未 blocked 结算）→ 结算放行，fix_root_id NULL', async () => {

@@ -1,4 +1,4 @@
-// forge/loop-started 发射时序单测（plugin-interaction-contract M1——spec「每个循环实例
+// forge/loop-started 发射时序单测（plugin-interaction-contract——spec「每个循环实例
 // 至多发一次」AC + test-strategy §3 八情形）：真实 createLoopDriver 驱动，spawn/tasks/
 // narrator 全进程内桩（LoopDriverDeps 既有注入缝），emitLoopStarted 为记录型闭包。
 // 判据：只认领成功（已认领且通过停止/挂起两竞态收口）后、派发 worker 前发射；每循环

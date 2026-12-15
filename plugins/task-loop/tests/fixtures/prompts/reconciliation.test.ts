@@ -1,4 +1,4 @@
-// 全量对账（prompt-consolidation f4）：md 正本清单 / 内联常量逐字 / 渲染函数边界三合一结构 pin。
+// 全量对账（prompt-consolidation）：md 正本清单 / 内联常量逐字 / 渲染函数边界三合一结构 pin。
 // 对账1 = prompts/ 目录 md 清单与 design.md 第二节逐个一致（无缺失、无占位残留）；
 // 对账2 = 每个内联常量与对应 md 文件逐字相同（LF 归一，经 vitest 挂载的 md-inline 同构读取器）；
 // 对账3 = 渲染函数只含条件句与拼接——源码字符串字面量不含段正文（字面量扫描结构 pin）。
@@ -20,9 +20,8 @@ const readLf = (rel: string): string =>
     .replace(/^\uFEFF/, '')
     .replace(/\r\n?/g, '\n')
 
-// design.md 第二节 task-loop 清单（task-loop-status-off-system-prompt 1.3 后 9 个：
-// loop-running.md 退役——协作规则迁入主会话静态段 loop-static.md；新增 loop-static.md 与
-// loop-static-subagent.md 两份静态段）
+// design.md 第二节 task-loop 清单（9 个：协作规则正本 = prompts/loop-static.md，静态段另有
+// loop-static.md 与 loop-static-subagent.md 两份）
 const EXPECTED_MD = [
   'loop-blocked-single.md',
   'loop-deadlock.md',
@@ -118,9 +117,9 @@ describe('全量对账（prompt-consolidation f4）：md 正本 / 内联常量 /
   })
 })
 
-// ── 共用渲染入口逐字正本（task-loop-status-off-system-prompt 2.9 / spec D 节）：
-//    六个场景体（S2/S2b/S3/S5/S6/S4）与两个变体（S3 重建、S4 专家缺席）的 expect.md
-//    期望在共用入口 renderLoopGuidance 下逐字成立——expect.md 是共用渲染的逐字正本。
+// ── 共用渲染入口逐字正本（task-loop-status-off-system-prompt / spec D 节）：
+// 六个场景体（S2/S2b/S3/S5/S6/S4）与两个变体（S3 重建、S4 专家缺席）的 expect.md
+// 期望在共用入口 renderLoopGuidance 下逐字成立——expect.md 是共用渲染的逐字正本。
 
 const GSS_SLUG = 'dispatch-loop-hardening'
 const GSS_RUNTIME_DIR =
@@ -236,7 +235,7 @@ const GSS_GUIDANCE_FIXTURES: readonly {
     phase: 'suspended',
     extras: { blocked: { commitHash: '3f2a1c9' } },
   },
-  // S3 死锁疑似（挂起——逐任务六项：3.2 齐、3.3 只有 reason）
+  // S3 死锁疑似（挂起——逐任务六项：齐、 只有 reason）
   {
     expectFile: 'loop-deadlock.expect.md',
     record: gssRecordOf({
@@ -334,7 +333,7 @@ const GSS_GUIDANCE_FIXTURES: readonly {
     phase: 'awaiting',
     extras: { experts: { present: false } },
   },
-  // S5 等待超时（等待处理——遗留 + 逐任务六项 3.3）
+  // S5 等待超时（等待处理——遗留 + 逐任务六项）
   {
     expectFile: 'loop-timeout.expect.md',
     record: gssRecordOf({

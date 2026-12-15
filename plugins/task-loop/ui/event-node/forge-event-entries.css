@@ -1,4 +1,4 @@
-/* loop-event-delivery 1.9 消息面事件折叠条目组（prototype.html 左栏 .evt-group 形态——
+/* loop-event-delivery 消息面事件折叠条目组（prototype.html 左栏 .evt-group 形态——
  * 官方令牌直用，ForgeProgressNode 行语言同族；零机制词零平台 fork）。
  * 组块边框包整组（头 + 展开体）——官方 DisclosureRow 只承头行，边框上移自包裹层。 */
 .dswf-event-entries {
@@ -161,13 +161,13 @@
   font-weight: 500;
 }
 
-/* 消息条目行（bug 35571877 与任务行同构：align-items:center 归一，结构复用
+/* 消息条目行（与任务行同构：align-items:center 归一，结构复用
  * text/badge/side 同类——徽标右置由行序与 side margin-left:auto 承担） */
 .dswf-event-entries-entry {
   align-items: center;
 }
 
-/* 循环进度卡任务行（1.2——标题/状态/起止/耗时；右簇 margin-auto 贴右，面板行语言同族） */
+/* 循环进度卡任务行（标题/状态/起止/耗时；右簇 margin-auto 贴右，面板行语言同族） */
 .dswf-event-entries-progress {
   align-items: center;
 }

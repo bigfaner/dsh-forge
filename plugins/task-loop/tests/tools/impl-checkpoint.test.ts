@@ -1,6 +1,6 @@
 // impl-checkpoint 双员工具面单测（task-tools-redesign 阶段一——record 入参瘦身 + query 合并 list）：
 // record 顶层恰 slug/mark（服务端快照 + HEAD + wave_seq 自动递增 + 无 HEAD 降级诊断）；
-// query slug 可选双形态（时间线 + 四项硬指标 / 跨容器清单 + 失败容器隔离）；文本输出「无 HEAD」。
+// query slug 可选双形态（时间线 + 四项硬指标 跨容器清单 + 失败容器隔离）；文本输出「无 HEAD」。
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
   assertObjectJsonSchema,
@@ -553,7 +553,7 @@ describe('query_impl_checkpoints 合并工具', () => {
 
 describe('工具文案守卫（description 只写 schema 表达不了的信息，退役名零键位引用）', () => {
   const deps = (): ImplCheckpointToolDeps => makeDeps({ tasks: fakeTasks({}) })
-  /** 退役参数名清单（files/reason/coverage 豁免——任何写法都不算；嵌套键 gate.coverage / blocked.reason 由负向前瞻排除） */
+  /**退役参数名清单（files/reason/coverage 豁免——任何写法都不算；嵌套键 gate.coverage / blocked.reason 由负向前瞻排除） */
   const RETIRED = [
     'files_created',
     'files_modified',

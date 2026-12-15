@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 // 结构 pin（诊断纪律正本 docs/conventions/diagnostic-emit-discipline.md——宿主侧包禁
 // 新增直落 console.warn/console.error 诊断站点）：静态扫描 plugins/task-loop/host/
 // 全部 .ts 源码，唯一允许的 console 站点 = host/faces.ts 的 emitForgeDiag 按级兜底
-// （缝缺席/发射失败时的降级径，属发射面自身实现而非直落站点）。client 束（ui/）不在
+// （缝缺席/发射失败时的降级径，属发射面自身实现而非直落站点）。client 束（ui）不在
 // 本守卫范围（client 束豁免面，见纪律正本豁免表）。
 
 const pkgDir = resolve(dirname(fileURLToPath(import.meta.url)), '..')

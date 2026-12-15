@@ -1,26 +1,26 @@
-// 1.17 循环进度流内交错（decisions #34——'forge/progress' 会话事件形态；proposal
+// 循环进度流内交错（decisions #34——'forge/progress' 会话事件形态；proposal
 // run-tasks-host-command）：循环进度以会话事件append进 owner 会话日志，客户端经
 // uiConversation.events.register 匹配渲染 DisclosureRow 同族折叠行——seq 时序天然交错。
 //
 // 三缝核实结论（上游 0.2.0-rc.2 源码取证，执行记录同步）：
-//   ① merge-extensible：@deepseek-ai/dsh-session lib/types/types.d.ts L250「The
-//      merge-extensible, append-only source of truth」+ L433「SessionEventType =
-//      keyof SessionEventMap, plugin-merged extensions included」——declare-module
-//      合并插件事件类型 'forge/progress' 即得 append 类型位；
-//   ② append 权限链：agents 注册表（ctx.get('agents') 官方类型化现查——AGENTS 1.12）
-//      → agent.session（@deepseek-ai/dsh-agent lib/types/runtime-types.d.ts L143
-//      「readonly session: Session」）→ Session.append（dsh-session index.d.ts L246
-//      「append<T extends SessionEventType>(type, data)」公开方法）。鸭子消费零上游
-//      运行时 import（faces.ts 同纪律）；会话无活根 / append 面缺席 = fail-soft 跳过
-//      （R4 叙述通道同径——进度非循环正确性依赖）；
-//   ③ 非模型面：SurfaceEventType = 固定五元集（types.d.ts L441 'system/message' |
-//      'developer/message' | 'user/message' | 'assistant/message' | 'tool/result'）——
-//      'forge/progress' 不在其列 → isSurfaceEligibleType 恒 false → deriveEventMessage
-//      恒 null → 不进模型上下文、零回合唤醒不可能（#28 红线保持）；SurfaceIntent 仅
-//      SurfaceEventType 必填（append 签名条件元组），本类型无 marker 义务；
-//      @messageProjection（surface.d.ts L25）仅约束「改写既有消息内容」的插件事件——
-//      本事件纯新增节点，零声明义务；typert types.ts:518 的 declare module 为上游
-//      事件族自家增广，插件侧仅需本文件合并，无上游同步义务。
+// ① merge-extensible：@deepseek-ai/dsh-session lib/types/types.d.ts L250「The
+// merge-extensible, append-only source of truth」+ L433「SessionEventType =
+// keyof SessionEventMap, plugin-merged extensions included」——declare-module
+// 合并插件事件类型 'forge/progress' 即得 append 类型位；
+// ② append 权限链：agents 注册表（ctx.get('agents') 官方类型化现查——AGENTS 1.12）
+// → agent.session（@deepseek-ai/dsh-agent lib/types/runtime-types.d.ts L143
+// 「readonly session: Session」）→ Session.append（dsh-session index.d.ts L246
+// 「append<T extends SessionEventType>(type, data)」公开方法）。鸭子消费零上游
+// 运行时 import（faces.ts 同纪律）；会话无活根 / append 面缺席 = fail-soft 跳过
+// （R4 叙述通道同径——进度非循环正确性依赖）；
+// ③ 非模型面：SurfaceEventType = 固定五元集（types.d.ts L441 'system/message' |
+// 'developer/message' | 'user/message' | 'assistant/message' | 'tool/result'）——
+// 'forge/progress' 不在其列 → isSurfaceEligibleType 恒 false → deriveEventMessage
+// 恒 null → 不进模型上下文、零回合唤醒不可能（#28 红线保持）；SurfaceIntent 仅
+// SurfaceEventType 必填（append 签名条件元组），本类型无 marker 义务；
+// @messageProjection（surface.d.ts L25）仅约束「改写既有消息内容」的插件事件——
+// 本事件纯新增节点，零声明义务；typert types.ts 的 declare module 为上游
+// 事件族自家增广，插件侧仅需本文件合并，无上游同步义务。
 //
 // 数据形状（AC：任务键/动词结果/状态/计数/时间戳）——纯 JSON（Session.append 契约
 // 「MUST be JSON-serializable」）。纪律：既有 notice 双通道零回归（notice = 模型面
@@ -38,7 +38,7 @@ import { FORGE_SCHEDULE_EVENT_TYPE } from '@dsh-forge/lib-api/dto/forge'
 import { emitForgeDiag } from '../faces.js'
 import type { AgentLookupFace, ForgeDiagEmitFace } from '../faces.js'
 
-// 事件名与线载荷类型单源在 lib-api（M3 事件类型化）——本文件对包内既有消费面
+// 事件名与线载荷类型单源在 lib-api（事件类型化）——本文件对包内既有消费面
 // （driver/injection/测试）保持同名再导出，包内零自定义常量。
 export {
   FORGE_PROGRESS_EVENT_TYPE,
@@ -47,9 +47,9 @@ export {
 }
 
 /**
- * 场景码键单源常量对象（loop-event-delivery 事件清单——22 常规 + 1.16 池级族 1 +
- * bug 3bd8b829 领取确认 1 + triage-progress-row 处置族 1 + T3 同缝拦截挂起 1 + 越径结算 1 +
- * bug 6d98a275 孤儿回收 1 + loop-phase-gate 门持有 1 + S2b 暂停在飞任务挂起 1
+ * 场景码键单源常量对象（loop-event-delivery 事件清单——22 常规 + 池级族 1 +
+ * 领取确认 1 + triage-progress-row 处置族 1 + 同缝拦截挂起 1 + 越径结算 1 +
+ * 孤儿回收 1 + loop-phase-gate 门持有 1 + S2b 暂停在飞任务挂起 1
  * = 30 值）：编码 = `{major}/{minor}`
  * 纯英文 + 中划线，major = 场景族分组 / minor = 组内细分。载荷 scenario 字段值域、
  * 路由消费与 GUI 场景章映射的单一来源（驱动器发射点全部经本表取值，零散落字面量；
@@ -60,7 +60,7 @@ export const FORGE_PROGRESS_SCENARIO = {
   startupFromScratch: 'startup/from-scratch',
   startupResumeStopped: 'startup/resume-stopped',
   startupResumeInflight: 'startup/resume-inflight',
-  // 领取族（④⑤ + spawn 确认——bug 3bd8b829：spawn 成功回填后补发，载荷带 workerSessionId）
+  // 领取族（④⑤ + spawn 确认——：spawn 成功回填后补发，载荷带 workerSessionId）
   claimNew: 'claim/new',
   claimSpawned: 'claim/spawned',
   claimInterrupted: 'claim/interrupted',
@@ -77,7 +77,7 @@ export const FORGE_PROGRESS_SCENARIO = {
   // 重试族（⑪⑫）
   retrySpawnFailed: 'retry/spawn-failed',
   retryWorkerAborted: 'retry/worker-aborted',
-  // 循环族（⑬⑭⑮⑯⑰ + bug 6d98a275 孤儿回收）
+  // 循环族（⑬⑭⑮⑯⑰ + 孤儿回收）
   loopHalt: 'loop/halt',
   loopBlockedPool: 'loop/blocked-pool',
   loopTimeout: 'loop/timeout',
@@ -88,7 +88,7 @@ export const FORGE_PROGRESS_SCENARIO = {
   loopGateHeld: 'loop/gate-held',
   // 处置族（triage-progress-row——blocked 任务的处置分析：running/终态两用）
   loopTriage: 'loop/triage',
-  // 静默挂起族（⑱-㉑ + T3 同缝拦截挂起）
+  // 静默挂起族（⑱-㉑ + 同缝拦截挂起）
   suspendSpawnRateLimited: 'suspend/spawn-rate-limited',
   suspendWorkerRateLimited: 'suspend/worker-rate-limited',
   suspendAbortOverLimit: 'suspend/abort-over-limit',
@@ -97,7 +97,7 @@ export const FORGE_PROGRESS_SCENARIO = {
   suspendRecurrenceEscalation: 'suspend/recurrence-escalation',
   // S2b 暂停在飞任务挂起（transition_task 在飞径——driver.pause 写点；现有挂起场景码皆异常挂起，不复用）
   suspendTaskPaused: 'suspend/task-paused',
-  // 池级族（1.16 用户裁决②——统计条「待执行」计数承载：池级事件 + counts，无任务键）
+  // 池级族（用户裁决②——统计条「待执行」计数承载：池级事件 + counts，无任务键）
   poolPending: 'pool/pending',
 } as const
 
@@ -216,7 +216,7 @@ export interface SubmitSettleDisplayInput {
  * 建越径结算显示同步面：submitTask 落账后，若任务源本进程**无活循环**（驱动器已死——
  * ⑤ 结算步的 settle 进度事件无人发射），向最新 claim 会话补发一条 settle 终态事件
  * （scenario=settle/out-of-band），组卡/悬浮面板翻旧 claim「执行中」行——池态与事件流
- * 分裂收口（判例：1.9 worker 挺过宿主重启、submit 直接落账 completed，面板执行中永驻）。
+ * 分裂收口（判例： worker 挺过宿主重启、submit 直接落账 completed，面板执行中永驻）。
  * 门①任务源有活循环 = 驱动器自有结算事件零补发（防双发）；门②claim 记录/领取会话缺席
  * = 零补发（非循环来源任务本无执行行）。纯显示同步 fail-soft：任何故障零外抛
  * （池态真源在 core submitTask，显示损失不外溢）。
@@ -261,7 +261,7 @@ export function createSubmitSettleDisplay(deps: {
 /**
  * agents 注册表惰性取面（AGENTS 1.6——每个消费点调用期求值）。装配期把注册表捕成常量，
  * 会把装配时序上的缺席固化为永久缺席：宿主先装载插件、后启动 agents 服务时，进度面与
- * 叙述通道终身 no-op 且零信号（bug d77b961f——DSH Desktop 宿主判例）。
+ * 叙述通道终身 no-op 且零信号（DSH Desktop 宿主判例）。
  */
 export type AgentLookupThunk = () => AgentLookupFace | undefined
 
@@ -366,10 +366,10 @@ export function adaptSessionProgressAppend(
   }
 }
 
-// ─────────────────────────── spec → 任务循环交接事件（写入方已迁 spec 侧——plugin-interaction-contract M1） ───────────────────────────
+// ─────────────────────────── spec → 任务循环交接事件（写入方已迁 spec 侧——plugin-interaction-contract） ───────────────────────────
 //
 // appendSpecHandoffEvent 与写入方词汇表登记已删除（spec 改动范围表裁决）：交接事件
-// forge/spec-handoff 改由 spec 在 approved → in_progress 实际发生时写入（会话 id 取自
+// forge/spec-handoff 改由 spec 在 approved → in_progress 实际发生时写入（会话 id 取
 // forge/loop-started 载荷）；spec 的读侧词汇登记保留，本插件不再写该事件。
 
 /** 会话写面（官方 Session 子面：append + 出生头——编排事件写入等非 handoff 消费方共用） */
@@ -387,7 +387,7 @@ import type { SessionEventMap } from '@deepseek-ai/dsh-session/types'
 
 declare module '@deepseek-ai/dsh-session/types' {
   interface SessionEventMap {
-    /** forge 循环进度（1.17——非模型面：不在 SurfaceEventType 集内，零回合唤醒）。 */
+    /** forge 循环进度（非模型面：不在 SurfaceEventType 集内，零回合唤醒）。 */
     'forge/progress': import('./index.js').ForgeProgressEventData
   }
 }
@@ -399,15 +399,15 @@ export type ForgeProgressEventKeyAssertion = Extract<
 >
 
 /** 词汇表登记的 forge 会话事件类型（'forge/progress' + 'forge/schedule'——写入方
- *  forge/spec-handoff 登记已迁 spec 侧，plugin-interaction-contract M1） */
+ * forge/spec-handoff 登记已迁 spec 侧，plugin-interaction-contract） */
 const FORGE_KNOWN_SESSION_EVENT_TYPES: readonly string[] = [
   FORGE_PROGRESS_EVENT_TYPE,
   FORGE_SCHEDULE_EVENT_TYPE,
 ]
 
 // ② 读侧词汇注册（#35 定罪修复——2026-10-11 真机）：持久化读路径对「构建未知且无
-// ignorable 标记」的事件类型拒绝解读整本日志（known-event-types.ts:10-14 + 存量校验
-// `validateStoredEvents`），而 session.append 的信封构造（dsh-session index.ts:744-750）
+// ignorable 标记」的事件类型拒绝解读整本日志（known-event-types.ts + 存量校验
+// `validateStoredEvents`），而 session.append 的信封构造（dsh-session 内）
 // 无 ignorable 设置口 → append 落盘的事件无标记 → owner 会话日志被毒化（历史加载失败）。
 // 修复=激活时向官方导出的词汇表运行时注册（公开导出 Set 的追加，零 dsh 源码修改）：
 // 本构建确实理解该类型（宿主 append、客户端节点渲染双侧在位），注册即把事实告知词汇表。

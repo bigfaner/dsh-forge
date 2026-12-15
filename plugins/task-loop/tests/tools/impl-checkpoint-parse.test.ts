@@ -1,4 +1,4 @@
-// record_impl_checkpoint 参数收窄测试（bug 6171ecd4）：mark 的「review-wave-<n>」带序数形态
+// record_impl_checkpoint 参数收窄测试：mark 的「review-wave-<n>」带序数形态
 // 归一为字面量 review-wave-N + waveSeq；不带序数不传 waveSeq（域侧自动递增）；词表外与非法序数仍拒。
 // 入参面自 task-tools-submit-checkpoints 起恰为 slug、mark——wave_seq / base_commit_hash / snapshots
 // 均由服务端取，不再是入参。

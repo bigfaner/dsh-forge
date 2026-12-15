@@ -1,6 +1,6 @@
 // e2e 取证债机制 · 红灯基线门（dispatch-loop-hardening 改进7）——e2e 套件入场前跑基线，
 // 红灯清单随任务简报（E2E_BASELINE_RED 行）递达 worker：基线红灯 ≠ 本任务回归，可机械判定；
-// 红灯自动生成归因卡（环境 / 陈旧断言 / 真回归 三分流）。定位：循环面基建（loop/）——
+// 红灯自动生成归因卡（环境 陈旧断言 真回归 三分流）。定位：循环面基建（loop）——
 // 套件执行命令由装配方经 runSuite 注入，本模块只做解析与载荷合成（纯逻辑可单测）。
 import { execFile, spawn } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -23,10 +23,10 @@ export interface E2eBaselineRedList {
  * 套件输出 → 红灯用例清单（逐行解析，**用例级**——`路径 > suite > case` / playwright
  * `路径:行:列 › title`；无用例链的行回落裸路径）：
  * - vitest/jest reporter：`FAIL <path> > suite > case`（FAIL 行携完整用例链）；
- * - playwright list reporter（本仓 e2e 正道）：`✘ 1 [chromium] › <path>:12:5 › title`
- *   （✕/×/✗ 变体一并收录——各 runner 红灯字形）；
+ * - playwright list reporter（本仓 e2e 正道）：`✘ 1 [chromium] › <path> › title`
+ * （✕/×/✗ 变体一并收录——各 runner 红灯字形）；
  * - vitest default reporter stdout 汇总行：`❯ |project| <path> (1 test | 1 failed)`——
- *   ❯ 行须带 failed 字样才计红（❯ 亦作套件运行指示符，防绿套件误报），文件级（无链可取）。
+ * ❯ 行须带 failed 字样才计红（❯ 亦作套件运行指示符，防绿套件误报），文件级（无链可取）。
  * 归一：尾部时长/重试标注剥离（`(302ms)` / `(retry #N)`——同用例 retry 去重）、空白折叠、
  * 路径限定 .spec/.test 后缀滤除噪音；去重 + 字母序——同输出恒同清单。
  */
@@ -37,7 +37,7 @@ export function parseE2eRedCases(output: string): string[] {
   for (const m of output.matchAll(redLineRe)) {
     const line = m[0]
     const isSummary = /^\s*❯/.test(line)
-    // ❯ 双义（红灯汇总行 / 运行指示行）：仅 failed 字样在场才计红（文件级——无链可取）
+    // ❯ 双义（红灯汇总行 运行指示行）：仅 failed 字样在场才计红（文件级——无链可取）
     if (isSummary && !/\bfailed\b/i.test(line)) continue
     const pm = specPathRe.exec(line)
     if (pm === null) continue
@@ -136,7 +136,7 @@ export async function baselineForHead(
   }
 }
 
-// ─────────────────────────── 基线持久化缓存（bug 006d8bfe 后续） ───────────────────────────
+// ─────────────────────────── 基线持久化缓存（后续） ───────────────────────────
 //
 // 实例域缓存（挂 ActiveLoop）随宿主重启即丢——同 HEAD 重启循环也全量重跑套件（真机判例：
 // 启动税 24 分钟）。本节 = HEAD 键控缓存的项目级持久化：落盘 {head, redCases}，同 HEAD 直接
@@ -145,7 +145,7 @@ export async function baselineForHead(
 
 /**
  * 读持久化基线缓存（head 键匹配才命中；文件缺席/损坏/键不匹配/字段形状漂移 = undefined
- * ——fail-soft 缺席语义，调用方回落全量跑批）。error 形态永不落盘（637fcb9e：不可得 ≠ 全绿），
+ * ——fail-soft 缺席语义，调用方回落全量跑批）。error 形态永不落盘（不可得 ≠ 全绿），
  * 故命中结果恒无 error 字段。
  */
 const E2E_BASELINE_CACHE_SCHEMA = z.object({
@@ -190,7 +190,7 @@ export function persistBaseline(
 }
 
 /** 归因卡载荷（改进7 三分流）：基线红灯 spec 逐一生成 test-run 归因卡——结论三分流
- *  （环境 / 陈旧断言 / 真回归），真回归经 recordBug 落台账，修复或钉基线后新取证才可信。 */
+ * （环境 陈旧断言 真回归），真回归经 recordBug 落台账，修复或钉基线后新取证才可信。 */
 /** 归因卡宿主模板 AC（建卡门——单条判据；<spec> 逐字内插，submit 侧 ac_results 逐条对齐原文） */
 export function attributionAcceptanceCriteria(spec: string): readonly string[] {
   return [
@@ -231,7 +231,7 @@ export function attributionTaskInput(
  * 归因卡生成单卡（loop-phase-gate §2.9——CE-6 方案 A 写入径）：addTask 落卡 → 后置
  * markE2eAttribution 置标记（生成侧单点写；标记不经 addTask 参数暴露）。addTask 故障上抛
  * 由调用方裁定（循环径 fail-soft warn）；标记写入 fail-loud——行解析未命中即抛（归因卡无
- * 标记等于无豁免，T16 生成侧断言锚）；markE2eAttribution 面必选——调用零可选链，面缺席
+ * 标记等于无豁免， 生成侧断言锚）；markE2eAttribution 面必选——调用零可选链，面缺席
  * fail-loud（TypeError 上抛，不做形态兼容跳过）。
  */
 export async function issueAttributionCard(
@@ -250,7 +250,7 @@ export async function issueAttributionCard(
   })
 }
 
-// ─────────────────────────── 生产装配面（宿主 wiring——bug ca061ef6 接线收口） ───────────────────────────
+// ─────────────────────────── 生产装配面（宿主 wiring——接线收口） ───────────────────────────
 
 /** e2e 基线装配面参数（宿主 index.ts 消费；probe 真机取证可注入轻量真命令） */
 export interface E2eBaselineFaceDeps {
@@ -322,7 +322,7 @@ function killTree(pid: number | undefined, onDiag?: ForgeDiagEmitFace): void {
  * readHead = git rev-parse HEAD（故障/非 git 目录 = undefined——键不可得，驱动器回落启动时基线）。
  * runSuite 的 worktree 入参与 readHead 同源锚定（disc-2 多 worktree 并行循环基线取数点
  * 与缓存键不错位；缺席回落 deps.cwd）。套件崩溃形态（执行故障 ∧ 解析零红灯行）以 error
- * 上抛——基线记「不可得」，与「基线全绿」不同形（bug 637fcb9e：resolve 空清单 = 漏报，
+ * 上抛——基线记「不可得」，与「基线全绿」不同形（resolve 空清单 = 漏报，
  * worker 真 e2e 失败被误归因到实现任务）。
  */
 export function createE2eBaselineFace(deps: E2eBaselineFaceDeps): {
@@ -363,7 +363,7 @@ export function createE2eBaselineFace(deps: E2eBaselineFaceDeps): {
         if (settled) return
         settled = true
         clearTimeout(timer)
-        // 崩溃形态收口（bug 637fcb9e）：执行故障 ∧ 解析零红灯行 → reject（error 留痕、
+        // 崩溃形态收口：执行故障 ∧ 解析零红灯行 → reject（error 留痕、
         // 基线不可得）；有红灯行 = 非零退出但 reporter 输出在场，照常解析（非取数失败）
         const redCount = parseE2eRedCases(combined).length
         if (err !== null && redCount === 0) {

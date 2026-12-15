@@ -1,4 +1,4 @@
-// reviseAndRequeue 域动词单测（bug f7843d54 候选 b——一步原子「修订并重新排队」）：
+// reviseAndRequeue 域动词单测（候选 b——一步原子「修订并重新排队」）：
 // in_progress / interrupted 任务在无在飞 worker 守卫下，单事务内 直转 pending + 写新简报
 // + transition 审计行（note = reason）。核心面直转通道（releaseClaimedTask 同径——
 // in_progress → pending 非 agent/human 状态机面）；守卫闭包在转移事务内复验在飞位。

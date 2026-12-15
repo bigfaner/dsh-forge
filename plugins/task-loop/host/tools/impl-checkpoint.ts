@@ -1,11 +1,11 @@
 // impl-checkpoint 双员工具面（task-tools-redesign 阶段一——record 入参瘦身 + query 合并 list）：
 // ① record_impl_checkpoint 只留 slug、mark 顶层入参：四计数快照由服务端按既有快照口径
-//    （dispatch-core settle computeWaveSnapshot 单源）现算；wave_seq 缺省域侧自动递增；
-//    base_commit_hash = 会话工作目录 git HEAD（取不到不拒——落空字符串哨兵 + info 级诊断，
-//    AGENTS §7 不得静默）。② query_impl_checkpoints 合并原 query_impl_checkpoint 与
-//    list_impl_checkpoints：slug 可选——给 slug = 单容器时间线 + 四项硬指标；不给 slug =
-//    任务域 listTasks 枚举容器后逐容器取流水（域查询按 slug 单容器——工具层组合，不复制
-//    域逻辑），单容器读取失败不影响其它容器且失败容器在结果中列出。
+// （dispatch-core settle computeWaveSnapshot 单源）现算；wave_seq 缺省域侧自动递增；
+// base_commit_hash = 会话工作目录 git HEAD（取不到不拒——落空字符串哨兵 + info 级诊断，
+// AGENTS §7 不得静默）。② query_impl_checkpoints 合并原 query_impl_checkpoint 与
+// list_impl_checkpoints：slug 可选——给 slug = 单容器时间线 + 四项硬指标；不给 slug =
+// 任务域 listTasks 枚举容器后逐容器取流水（域查询按 slug 单容器——工具层组合，不复制
+// 域逻辑），单容器读取失败不影响其它容器且失败容器在结果中列出。
 // 任务域风格：域 typed 错误原样抛出（里程碑唯一拒重的错误信息自带 mark 与 wave_seq），
 // render 纯投影——空字符串 base_commit_hash 文本显示「无 HEAD」。
 import {
@@ -26,7 +26,7 @@ import { requiredEnum, requiredString } from './args.js'
 // 顶层 additionalProperties:false，嵌套行对象开放；失败支经 lib-api tool-failure-spec
 // 单源包裹。入参根开放（作者方言隐式）：未知键由注册缝丢弃层过滤，执行体不消费。
 // 方言外的约束降执行点：record 的 mark 词表校验留执行点（review-wave-<n> 带序数形态
-// 归一——bug 6171ecd4——schema enum 无法表达派生形态）。
+// 归一————schema enum 无法表达派生形态）。
 import {
   defineTool,
   type InferArgs,
@@ -46,7 +46,7 @@ import {
   type ToolExecFace,
 } from '../faces.js'
 
-/** 标记词库（域 CheckpointMark 联合类型同源镜像——DDL CHECK / 服务端预检背书） */
+/** 标记词库（域 CheckpointMark 联合类型同源镜像——DDL CHECK 服务端预检背书） */
 export const CHECKPOINT_MARKS = [
   'first-pass-complete',
   'retro-done',
@@ -70,7 +70,7 @@ export interface ImplCheckpointToolDeps {
   /** 会话工作目录 HEAD 解析缝（缺省 = dispatch-core gitHeadCommit——单测注入桩） */
   readonly resolveHeadCommit?: HeadCommitResolver
   /**
-   * 会话触点通报缝（bug 88e9b0d3——appendCheckpoint 之前以 exec.agent.session 通报，
+   * 会话触点通报缝（appendCheckpoint 之前以 exec.agent.session 通报，
    * 装配方接线 recaptureChainOwnerSessionIfOpen：宿主重启后锚丢失时 retro-done 写点
    * 前重捕获链 owner 会话锚）。缺席 = 零通报行为零变化。
    */
@@ -133,7 +133,7 @@ function commitDisplayOf(hash: string): string {
 }
 
 /** 检查点行统一单行投影（两种查询形态同字段：时间、标记（带波序）、提交哈希、四计数；
- *  跨容器形态行首再带容器 slug） */
+ * 跨容器形态行首再带容器 slug） */
 function checkpointLineOf(c: CheckpointRow, withSlug: boolean): string {
   const seq = c.waveSeq !== undefined ? `#${String(c.waveSeq)}` : ''
   const slug = withSlug ? `${c.slug} ` : ''
@@ -146,14 +146,14 @@ const RECORD_TOOL = 'record_impl_checkpoint'
 
 const WAVE_MARK: CheckpointMark = 'review-wave-N'
 // mark 的「review-wave-<n>」带序数形态：调用方按提示措辞写成 review-wave-1 时归一为
-// review-wave-N + waveSeq，不再拒收（bug 6171ecd4）；非正整数序数回落词表拒绝。
+// review-wave-N + waveSeq，不再拒收；非正整数序数回落词表拒绝。
 const NUMBERED_WAVE_MARK = /^review-wave-(\d+)$/
 
 /**
  * 参数解析（顶层 slug/mark——快照/提交哈希全服务端取）。
  * mark 不带序数 = 词表原样命中且不传 waveSeq（域侧自动递增 max+1）；带序数 = 归一并透传 waveSeq。
  * 形状校验由 defineTool 前置校验承担（ToolArgsError）——此处只承载方言外语义：slug 非空
- * 与 mark 词表（review-wave-<n> 带序数形态不能进 schema enum——bug 6171ecd4）。
+ * 与 mark 词表（review-wave-<n> 带序数形态不能进 schema enum）。
  */
 export function parseRecordImplCheckpointArgs(args: RecordCheckpointArgs): {
   slug: string
@@ -275,7 +275,7 @@ export function createRecordImplCheckpointTool(
           projectId: projectKey,
         })
       }
-      // 会话触点通报（bug 88e9b0d3——appendCheckpoint 之前：重捕获必须先于 retro-done
+      // 会话触点通报（appendCheckpoint 之前：重捕获必须先于 retro-done
       // 判定钩子；通报面异常 fail-soft 不阻检查点写入）
       const touchSession = exec.agent?.session
       if (
@@ -310,7 +310,7 @@ export function createRecordImplCheckpointTool(
 const QUERY_TOOL = 'query_impl_checkpoints'
 
 /** 参数解析（slug/marks 均可选——不给 slug = 跨容器清单；词表由 schema enum 前置校验承担，
- *  空串视为缺省为方言外语义） */
+ * 空串视为缺省为方言外语义） */
 export function parseQueryImplCheckpointsArgs(args: QueryCheckpointsArgs): {
   slug?: string
   marks?: readonly CheckpointMark[]
@@ -439,7 +439,7 @@ async function crossContainerCheckpoints(
   }
 }
 
-/** query tool 定义工厂（单容器时间线 + 硬指标 / 跨容器清单——双形态合并单工具） */
+/** query tool 定义工厂（单容器时间线 + 硬指标 跨容器清单——双形态合并单工具） */
 export function createQueryImplCheckpointsTool(
   deps: ImplCheckpointToolDeps,
 ): TaskToolDefinitionFace {

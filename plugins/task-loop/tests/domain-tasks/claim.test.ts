@@ -1,4 +1,4 @@
-// claimTask 域派发动词随迁测试（plugin-task-loop 1.7——slug 化改造面：scope 单键、
+// claimTask 域派发动词测试（plugin-task-loop——slug 化改造面：scope 单键、
 // exclusivityGuard slug 键面、阶段门、幂等重入、Z1 出口、简报 CONTEXT 行）。
 import { beforeEach, describe, expect, it } from 'vitest'
 import { addTask } from '../../host/domain/tasks/add.js'
@@ -172,7 +172,7 @@ describe('source 盲选只取就绪待处理（逐状态负例——spec-start-o
     const dep = seedTask(h, 'alpha', '1.2', { status: 'pending' })
     seedEdge(h, dep, pre)
     const r = await claim({ source: { slug: 'alpha' } })
-    expect(r.task?.taskId).toBe(pre) // 只取就绪的 1.1，不取被边挡住的 1.2
+    expect(r.task?.taskId).toBe(pre) // 只取就绪的 ，不取被边挡住的
   })
 })
 
@@ -205,7 +205,7 @@ describe('专家指派取用（task-loop-expert-carried-tasks——专家键单�
       title: 'T2',
     })
     const r1 = await claim()
-    expect(r1.expertKey).toBeUndefined() // context.expert 路由退役（task-loop-expert-carried-tasks Goal #2）
+    expect(r1.expertKey).toBeUndefined() // context.expert 路由退役（task-loop-expert-carried-tasks）
     const r2 = await claimTask(h.verbDeps, {
       projectKey: h.projectKey,
       sessionId: 'sess-2',

@@ -159,7 +159,7 @@ export function parseAcCriteriaJson(
  * 结算项 → 任务定义判据的对齐投影（任务查询 AC 进度读面与 spec 投影同一对齐函数——
  * §2.1 全规则经 alignSettledCriterion / hasProperPrefixPair 单源复用；前缀命中经
  * onPrefixAlign 上抛诊断缝）。定义判据集为空 = 零对齐目标，结算项原文透传
- * （1.18-b 读面形态保持——无定义无可对齐，不吞原始 AC 状态）。
+ * （-b 读面形态保持——无定义无可对齐，不吞原始 AC 状态）。
  */
 export function alignAcResultsToDefinition(
   definition: readonly string[],

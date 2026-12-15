@@ -1,4 +1,4 @@
-// add_tasks / update_task 入参 schema pin（task-loop-expert-carried-tasks Goal #1——专家指派
+// add_tasks / update_task 入参 schema pin（task-loop-expert-carried-tasks——专家指派
 // 字段）：type 参数退役（两 schema 零残留）、expert 必填（add_tasks 任务项）与可改（update_task）、
 // tiers 词表封闭（delivery-tiers-unification——词表正本 = @dsh-forge/lib-api/delivery-tiers）。
 // 校验优先落注册面 schema 层，执行点保留兜底（专家键存在/启用校验）。

@@ -1,13 +1,13 @@
-// dispatch-core · 派发核心（S1a 可拆卸壳分层——implementation-blueprint §3「dispatchCore」：
+// dispatch-core · 派发核心（可拆卸壳分层——implementation-blueprint §3「dispatchCore」：
 // dispatch_task 工具单体 execute 裂变的共享面）。主链 = claim → 组装 → spawn → 事件发射
-// （+ guard 机械 + spawn 契约 + 结算核；后台径 = jobs 包装的结算后置交付）。
+// guard 机械 + spawn 契约 + 结算核；后台径 = jobs 包装的结算后置交付）。
 //
-// S1b（run-tasks-host-command/1.4）增补：主链裂分为三段可组合阶段面——claimForDispatch /
+// （run-tasks-host-command）增补：主链裂分为三段可组合阶段面——claimForDispatch /
 // spawnClaimed / settleClaimed（implementation-blueprint §3 runRound 伪码「dispatchCore.claim /
 // dispatchCore.spawn」的消费形状）。动因：循环驱动器要在 claim 与 spawn 之间插入领取通知、
 // 在 spawn 与结算之间登记 in-flight（SpawnWorkerHandle 直持不经 jobs——decisions #14）——
 // 单体主链无这些交错点。dispatchCore 本体 = 三段的顺序组合（工具壳外部行为零变化）；循环
-// 驱动器（loop/）逐段消费同一实现——guard 机械/组装/结算核单一来源零漂移（依赖方向
+// 驱动器（loop）逐段消费同一实现——guard 机械/组装/结算核单一来源零漂移（依赖方向
 // 硬约束不变：核心面零 import 工具壳；循环面与工具壳同位于核之上）。
 //
 // 可拆卸壳设计（decisions #10/#18）：identity {sessionId, loopSourced} 与 guardKey 参数化——
@@ -86,11 +86,11 @@ import type {
 /**
  * 派发核心入参（implementation-blueprint §3 DispatchCoreArgs——身份/guardKey 参数化点）。
  * 两消费者：工具壳（exec 会话 id + 工具参数直映射）与循环驱动器（主会话 id + loopSourced
- * + LoopInstanceId——S1b 三段阶段面接线）。
+ * + LoopInstanceId——三段阶段面接线）。
  */
 export interface DispatchCoreArgs {
   /** 身份（两消费者均传真实会话 id；loopSourced = 循环来源标记——claim 记录 loop_sourced 持久
-   *  痕迹的 S3 落地面：工具壳不携带（缺省无标记），循环驱动器恒 true） */
+   * 痕迹的 S3 落地面：工具壳不携带（缺省无标记），循环驱动器恒 true） */
   readonly identity: {
     readonly sessionId: string
     readonly loopSourced: boolean
@@ -102,7 +102,7 @@ export interface DispatchCoreArgs {
   /** 任务源限定认领（slug 容器限定盲选 + 无任务事件归属；缺席 = 全库就绪盲选） */
   readonly source?: ContainerRef
   /** adopt 定向领取（S3——循环恢复径：接管既有 in_progress/interrupted，忽略 session links；
-   *  工具壳不携带——dispatch_task schema 零变化，循环驱动器传 listTasks 中断序首项） */
+   * 工具壳不携带——dispatch_task schema 零变化，循环驱动器传 listTasks 中断序首项） */
   readonly adopt?: TaskRef
   /**
    * e2e 红灯基线清单（改进7——循环入场基线门产出；透传 claimTask → dispatchPrompt
@@ -163,7 +163,7 @@ export interface DispatchCoreDeps {
   /**
    * project bugs 服务在场现查缝（模块④ bug 三动词跨域条件段——调用期求值，检测结果禁止
    * 缓存；true = recordBug/resolveBug/getBug 并入 worker allow 管线必备）。缺席 = 三动词
-   * 剔除 + diag warn 留痕。M2：bugs 面取法改 project-ports 查询事件（serial 异步）——
+   * 剔除 + diag warn 留痕。bugs 面取法改 project-ports 查询事件（serial 异步）——
    * 可同步可异步（消费点 await 后再判定，globalToolNames 同款 union 档）。
    */
   readonly bugsPresent?: () => boolean | Promise<boolean>
@@ -172,9 +172,9 @@ export interface DispatchCoreDeps {
   /** 诊断发射缝（diag-face-consolidation——结算核 fail-soft 告警走 diag 面；透传 settleWorkerRun） */
   readonly diag?: ForgeDiagEmitFace
   /**
-   * 全局工具注册名读取面（bug 92d642c2 根因层 / bug a5b12254 改接并集面——可选）：
+   * 全局工具注册名读取面（根因层 改接并集面——可选）：
    * 跨 preset 并集探针（contracts createUnionToolNamesProbe——global 视图 ∪ 逐 preset
-   * acquireScope 租约内 scope 视图；无参 schemas() 是 global 单层投影，官方工具全随
+   * acquireScope 租约内 scope 视图；无参 schemas 是 global 单层投影，官方工具全随
    * preset 装 preset scope 层，单层只剩子域名）。可同步可异步（acquireScope 是 async）。
    * worker toolFilter 求交基准 = 本面优先——parent 会话视图是作用域收窄面（专家委派
    * 会话 restrict 后仅剩档案工具域），对其求交会把管线必备静默剔除/守卫假阳性炸 spawn。
@@ -186,13 +186,13 @@ export interface DispatchCoreDeps {
     | undefined
     | Promise<readonly string[] | undefined>
   /**
-   * 台账 recurrence 候选只读检索面（loop-recurrence-hardening T3 同缝拦截——可选，跨容器
-   * 口径归域层；缺席/异常 = 守卫降级放行，行为零变化）。结构兼容域层 T2 注入形。
+   * 台账 recurrence 候选只读检索面（loop-recurrence-hardening 同缝拦截——可选，跨容器
+   * 口径归域层；缺席/异常 = 守卫降级放行，行为零变化）。结构兼容域层 注入形。
    */
   readonly findRecurrenceCandidates?: SameSeamRecurrenceFace
   /**
-   * 卷宗建模报告在场探测面（T3「待建模」解除判据——注入可替换，缺席 = 报告不在场；
-   * T4 旁挂回收落卷后守卫现算即放行）
+   * 卷宗建模报告在场探测面（「待建模」解除判据——注入可替换，缺席 = 报告不在场；
+   * 旁挂回收落卷后守卫现算即放行）
    */
   readonly modelingReportPresent?: ModelingReportPresentFace
   /**
@@ -207,7 +207,7 @@ export interface DispatchCoreDeps {
 /** 派发核心 per-call 执行上下文（工具壳 exec 面提取产物——核心面零触达 ToolExecFace） */
 export interface DispatchCoreExec {
   /** tool-error 归属共享槽（壳失败回调读——claim 前 = source 对/_pool；claim 后 = 任务容器；
-   *  核心面自持写入，壳零感知内部序） */
+   * 核心面自持写入，壳零感知内部序） */
   readonly attribution: { slug?: string }
   /** worker spawn parent（exec.agent 透传——官方 Agent；驱动面派生 lineage/depth；缺席 = 装配异常） */
   readonly parent: Agent | undefined
@@ -218,7 +218,7 @@ export interface DispatchCoreExec {
 }
 
 /** dispatchTask 事件载荷面（emit 局部闭包的类型索引——contracts ForgePluginEvent 判别联合的本动词子集；
- *  triage-progress-row：triage 两台账事件入映射——循环驱动器发射点 typed 复用同一 emit 面） */
+ * triage-progress-row：triage 两台账事件入映射——循环驱动器发射点 typed 复用同一 emit 面） */
 interface DispatchEventPayloads {
   'task-claimed': { taskKey: string; taskType: string; dispatchDigest: string }
   'task-spawned': {
@@ -279,7 +279,7 @@ interface ChainClosures {
   readonly poolRead: () => Promise<PoolSnapshot>
   /**
    * spawn 失败防线：guard 计数 +1（guardKey 键）→ ≥3 halted 粘住 + tool-error 留档；否则
-   * ERR_SPAWN_FAILED 失败 DTO（人话 + 指引）。guard:false = 仅组同形 DTO（S1b 循环结算失败
+   * ERR_SPAWN_FAILED 失败 DTO（人话 + 指引）。guard:false = 仅组同形 DTO（循环结算失败
    * 径专用——worker 异常终止属执行受阻非 spawn 机制故障，bounded 重试阶梯归循环自有计数，
    * 不进防线不发射 tool-error；缺省 guard 计数 = 工具壳行为零变化）。
    */
@@ -290,15 +290,15 @@ interface ChainClosures {
     options?: {
       readonly guard?: boolean
       readonly noSettlement?: boolean
-      /** worker 回合终止事实（bug d5c4a1fa——无结算失败径透传；缺席 = 键不携带） */
+      /** worker 回合终止事实（无结算失败径透传；缺席 = 键不携带） */
       readonly stopReason?: string
       readonly turnEndReason?: WorkerTurnEndReason
     },
   ) => DispatchCoreFailure | HaltedOutcome
 }
 
-/** 池快照现读闭包（口径分流——run-tasks-host-command/1.10：scoped 调用 = slug 容器四计数，
- *  no-task 判词与快照消费同口径；非 scoped = 全池，缺省行为零变化） */
+/** 池快照现读闭包（口径分流——run-tasks-host-command：scoped 调用 = slug 容器四计数，
+ * no-task 判词与快照消费同口径；非 scoped = 全池，缺省行为零变化） */
 function poolReadOf(
   deps: DispatchCoreDeps,
   scope: DispatchChainScope,
@@ -367,7 +367,7 @@ function chainClosuresOf(
     spawnFailed: (slug, taskKey, cause, options) => {
       const detail = cause.message
       // 分桶（spawn-false-alarm）：跑完未结算（协议违约）不得冠 spawn-failed 类别词——判例
-      // e2e-known-reds-triage/1.12（014 误报复盘）：正常收官被读成 spawn 阶段崩溃。
+      // e2e-known-reds-triage（误报复盘）：正常收官被读成 spawn 阶段崩溃。
       const noSettlement = options?.noSettlement === true
       const facts = {
         ...(options?.stopReason !== undefined
@@ -477,7 +477,7 @@ export type ClaimStageResult =
   | { readonly kind: 'no-task'; readonly pool: PoolSnapshot }
   | HaltedOutcome
   | {
-      /** T3 同缝拦截软拒绝（任务已领置 in_progress——消费方转 escalation 处置不留孤儿） */
+      /** 同缝拦截软拒绝（任务已领置 in_progress——消费方转 escalation 处置不留孤儿） */
       readonly kind: 'escalation-required'
       readonly task: TaskSnapshot
       readonly failure: DispatchCoreFailure
@@ -501,7 +501,7 @@ export async function claimForDispatch(
   initAttribution(exec, args.source)
   const { emit, poolRead } = chainClosuresOf(deps, exec, scope)
 
-  // S1c 循环独占守卫（外部消费者专用——循环自身 loopSourced claim 豁免，decisions #18 身份
+  // 循环独占守卫（外部消费者专用——循环自身 loopSourced claim 豁免，decisions #18 身份
   // 参数化的豁免键）：① 显式 slug 径 = claim 前即拒（源本身独占，与池态无关——不触池不领
   // 任务）；② 盲选径 = 守卫回调随 claimTask 进核（目标解析命中活循环任务源行即抛，单事务
   // 回滚零状态残留）。抛错跨面传导：本面零捕获 → 工具壳 callToolFace 按 code 转失败 DTO。
@@ -522,9 +522,9 @@ export async function claimForDispatch(
 
   // claimTask（域层 API）：守卫 + 就绪选择 + 幂等重入 + dispatchPrompt 合成
   // （slug 在场 = 任务源限定盲选；缺席 = 全库——缺省行为零变化。
-  //   S3 落地：identity.loopSourced → claim 记录循环来源标记；adopt → 定向领取（忽略
-  //   links——工具壳两参数均不携带，schema 与外部语义零变化）。S1c：exclusivityGuard →
-  //   循环独占守卫（仅外部 claim 携带——盲选径拒绝面）。）
+  // S3 落地：identity.loopSourced → claim 记录循环来源标记；adopt → 定向领取（忽略
+  // links——工具壳两参数均不携带，schema 与外部语义零变化）。exclusivityGuard →
+  // 循环独占守卫（仅外部 claim 携带——盲选径拒绝面）。）
   const claimed = await deps.tasks.claimTask({
     projectKey: scope.projectId,
     sessionId: scope.sessionId,
@@ -554,7 +554,7 @@ export async function claimForDispatch(
     )
     return { kind: 'no-task', pool }
   }
-  // T3 同缝拦截守卫（loop-recurrence-hardening——claim/dispatch 守卫软拒绝：claim 后 spawn
+  // 同缝拦截守卫（loop-recurrence-hardening——claim/dispatch 守卫软拒绝：claim 后 spawn
   // 前的派发前置现算。拒绝 = 派发不发生，claim 事件不发射；任务留 in_progress 交消费方
   // 处置——循环驱动器转 escalation 挂起，工具壳走幂等重入径）
   const escalation = await recurrenceEscalationGuard({
@@ -577,7 +577,7 @@ export async function claimForDispatch(
   exec.attribution.slug = task.slug
   emit('task-claimed', task.slug, {
     taskKey,
-    taskType: task.expert ?? task.taskType, // 类型标签位口径——有 expert 取 expert 键（Goal #3）
+    taskType: task.expert ?? task.taskType, // 类型标签位口径——有 expert 取 expert 键
     dispatchDigest: claimed.digest, // 双记：task_records.claim 行同值
   })
   return {
@@ -594,10 +594,10 @@ export async function claimForDispatch(
 }
 
 /**
- * 子会话 restrict 未知名清单解析（bug 479e3ec9 第一半——指向性报错）：上游 restrict 的
- * unknown loud 校验报文形如 `tools.restrict() names unknown global tools "a", "b"; known
+ * 子会话 restrict 未知名清单解析（第一半——指向性报错）：上游 restrict 的
+ * unknown loud 校验报文形如 `tools.restrict names unknown global tools "a", "b"; known
  * global tools: ...`（dsh-tools lib/index.js restrict 拆一切窗口）。命中即摘出引号名表
- * （= allow 里不在子会话可限制集内的名字）；非 restrict 报错 / 无名可摘 = undefined。
+ * （= allow 里不在子会话可限制集内的名字）；非 restrict 报错 无名可摘 = undefined。
  */
 function unknownToolNamesFromRestrictError(
   message: string,
@@ -613,7 +613,7 @@ function unknownToolNamesFromRestrictError(
 }
 
 /**
- * restrict 作用域缺工具的指向性报错包装（bug 479e3ec9 第一半）：spawn 抛 unknown 时在
+ * restrict 作用域缺工具的指向性报错包装（第一半）：spawn 抛 unknown 时在
  * 原始报错后追加——当前会话子会话工具作用域缺哪些工具名（restrict 报文可解析 = 精确
  * 名表；否则回落 allow 全表）+ 一句可行动提示。非 restrict 类错误原样返回零变化。
  */
@@ -636,7 +636,7 @@ function enrichRestrictScopeFailure(
 }
 
 /**
- * spawn 未启动认领退回（bug 479e3ec9 第二半）：spawnClaimed 失败径（worker 未真正启动）
+ * spawn 未启动认领退回（第二半）：spawnClaimed 失败径（worker 未真正启动）
  * 把认领退回 pending 可重领。releaseClaim 缺席/抛错 = fail-soft（退回失败不遮蔽原失败
  * DTO——防线照常计数，任务留 in_progress 走幂等重入旧径）。
  */
@@ -655,7 +655,7 @@ async function releaseClaimQuietly(
       reason: `worker spawn failed (worker never started): ${detail.slice(0, 200)}`,
     })
   } catch {
-    // 退回失败 fail-soft（旧 stub / 域写故障——不遮蔽 spawn 失败主因）
+    // 退回失败 fail-soft（旧 stub 域写故障——不遮蔽 spawn 失败主因）
   }
 }
 
@@ -698,7 +698,7 @@ export async function spawnClaimed(
   // 组装：taskType + 路由档位 → 收窄矩阵 → toolFilter；路由 agentOptions → 兼容收口；
   // taskType+complexity → worker persona（S2 分层承载——不进 dispatchPrompt）。
   // 模块④路由：resolveWorkerProfile 每次派发现查 experts（AGENTS 1.6 永不缓存），缺席 =
-  // generic 兜底档直落。bug 92d642c2：组装守卫与投影缝抛错折入 spawnFailed 防线 DTO，
+  // generic 兜底档直落。组装守卫与投影缝抛错折入 spawnFailed 防线 DTO，
   // 不穿透调用方裸炸循环孤儿化 claim。
   let toolFilter: ReturnType<typeof deriveWorkerToolFilter>
   let agentOptions: Awaited<ReturnType<typeof reconcileWorkerReasoning>>
@@ -706,12 +706,12 @@ export async function spawnClaimed(
     const route = (await deps.resolveWorkerProfile?.(claimed.expertKey)) ?? {
       kind: 'generic' as const,
     }
-    // toolFilter 与真机注册面求交（bug 3cb118cf）：求交基准 = 跨 preset 并集探针优先
+    // toolFilter 与真机注册面求交：求交基准 = 跨 preset 并集探针优先
     // （deps.globalToolNames 异步取数），缺席/读取失败回落 parent 探针（含金丝雀子域判定）。
     // 档案 allow 携带平台禁用 shell 名时按平台确定性兜底（win32 → pwsh 其余 → bash）。
     const registered =
       (await deps.globalToolNames?.()) ?? registeredToolNamesOf(exec.parent)
-    // bug 三动词跨域条件段：deps.bugsPresent 在场现查（M2 查询缝——可异步，await 后再判定；
+    // bug 三动词跨域条件段：deps.bugsPresent 在场现查（查询缝——可异步，await 后再判定；
     // 结果以同步闭包回传 deriveWorkerToolFilter 现查选项——单次派发内单点求值，不跨段缓存）。
     const bugsPresent = (await deps.bugsPresent?.()) === true
     toolFilter = deriveWorkerToolFilter(route, registered, process.platform, {
@@ -755,13 +755,13 @@ export async function spawnClaimed(
       ...(agentOptions !== undefined ? { agentOptions } : {}),
       persona: claimed.persona, // 人格面（agent 级，claim 合成）——与 prompt 任务面分层承载（S2）
       label: `${taskKey} · ${task.title}`,
-      // cwd 钉定（1.14 判例修复）：loopSourced 径携带发起循环检出——spawn 实现侧机械核销
+      // cwd 钉定（判例修复）：loopSourced 径携带发起循环检出——spawn 实现侧机械核销
       ...(options.workspaceCwd !== undefined
         ? { workspaceCwd: options.workspaceCwd }
         : {}),
     })
   } catch (cause) {
-    // bug 479e3ec9 两半：restrict unknown → 指向性报错（缺名清单 + 行动提示）；
+    // 两半：restrict unknown → 指向性报错（缺名清单 + 行动提示）；
     // worker 未真正启动 → 认领退回可重领（既有幂等重入径的 halt 后悬死修正——
     // worker 已启动后的失败归阶段三 settle 径，不经此处）。
     const enriched = enrichRestrictScopeFailure(
@@ -804,19 +804,19 @@ export interface SettleStageInput {
   /** spawn 起点（durationMs 基准——spawnClaimed 产物透传） */
   readonly spawnStartedAt: number
   /**
-   * 循环停止信号（S1b——abort = 主动终态：结算失败按 killed 分类返回，零 bump 零
+   * 循环停止信号（abort = 主动终态：结算失败按 killed 分类返回，零 bump 零
    * tool-error；停止叙事与 in-flight 真化 interrupted 归循环 stop 面。工具壳不携带——
    * 前台取消行为零变化）。
    */
   readonly killSignal?: AbortSignal
   /**
-   * false = 结算失败不进防线计数、不发射 tool-error（S1b 循环径——worker 异常终止属执行
+   * false = 结算失败不进防线计数、不发射 tool-error（循环径——worker 异常终止属执行
    * 受阻非 spawn 机制故障，bounded 重试阶梯归循环自有计数；缺省 true = 工具壳行为零变化。
    * 结算成功径恒清零防线 streak——两形态一致）。
    */
   readonly guardOnFailure?: boolean
   /**
-   * 容器检出路径（1.14 cwd 钉定收口——循环径透传 LoopRecord.worktree）：success 结算核验
+   * 容器检出路径（cwd 钉定收口——循环径透传 LoopRecord.worktree）：success 结算核验
    * 提交落点；缺席（工具壳）= 不核验，行为零变化。
    */
   readonly worktreeCwd?: string
@@ -834,8 +834,8 @@ export interface SettleStageInput {
 }
 
 /** settle 阶段返回（DispatchTaskResult 的 spawned/失败/halted 三分支 + killed——killed 仅
- *  killSignal 在场可达，主链无 killSignal 恒不出现；landing-rejected 仅落点核验失败可达——
- *  1.18 显式处置判词交循环挂起升级，零防线计数） */
+ * killSignal 在场可达，主链无 killSignal 恒不出现；landing-rejected 仅落点核验失败可达——
+ * 显式处置判词交循环挂起升级，零防线计数） */
 export type SettleStageResult =
   | DispatchTaskResult
   | { readonly kind: 'killed' }
@@ -891,7 +891,7 @@ export async function settleClaimed(
   if (input.killSignal?.aborted === true) {
     return { kind: 'killed' }
   }
-  // 落点核验失败径（1.18——显式处置判词：任务已在结算核真化 interrupted，循环挂起升级）
+  // 落点核验失败径（显式处置判词：任务已在结算核真化 interrupted，循环挂起升级）
   if (settlement.case === 'landing-rejected') {
     return { kind: 'landing-rejected', reason: settlement.cause.message }
   }
@@ -900,7 +900,7 @@ export async function settleClaimed(
     ...(settlement.case === 'failed' && settlement.noSettlement === true
       ? { noSettlement: true }
       : {}),
-    // 回合终止事实透传（bug d5c4a1fa——无结算失败径；run 拒绝径字段缺席 = 键不携带）
+    // 回合终止事实透传（无结算失败径；run 拒绝径字段缺席 = 键不携带）
     ...(settlement.case === 'failed' && settlement.stopReason !== undefined
       ? { stopReason: settlement.stopReason }
       : {}),
@@ -1072,9 +1072,9 @@ async function dispatchInBackground(
 /**
  * 派发核心主链（原 dispatch_task 工具单体 execute 的共享面裂变——外部行为零变更）：
  * halted 入口检查（guard）→ run_in_background 降级守卫 → 阶段一 claim → 阶段二 spawn →
- * 事件发射（claimed/spawned/progress/worker-done）→ 后台径 job 包装结算后置交付 / 前台径
+ * 事件发射（claimed/spawned/progress/worker-done）→ 后台径 job 包装结算后置交付 前台径
  * 阶段三 settle → 返回五态结果。三段阶段面 = 本函数各步的同一实现（循环驱动器逐段消费）。
- * 1.10 增补：池快照口径分流（scoped 调用 = slug 容器四计数，非 scoped = 全池）+
+ * 增补：池快照口径分流（scoped 调用 = slug 容器四计数，非 scoped = 全池）+
  * dispatched 回执幂等重入标识（claim reclaimed → reEntered——防 scoped 循环重复 spawn）。
  */
 export async function dispatchCore(
@@ -1120,10 +1120,10 @@ export async function dispatchCore(
   }
 
   // 1. 阶段一：claimTask（域层 API）——守卫 + 就绪选择 + 幂等重入 + dispatchPrompt 合成
-  //    （S3 落地：identity.loopSourced → claim 记录循环来源标记；adopt → 定向领取）
+  // （S3 落地：identity.loopSourced → claim 记录循环来源标记；adopt → 定向领取）
   const claim = await claimForDispatch(deps, exec, args)
   if (claim.kind === 'escalation-required') {
-    // T3 同缝拦截（工具壳径——失败 DTO 留档 + tool-error 归属；任务留 in_progress 幂等
+    // 同缝拦截（工具壳径——失败 DTO 留档 + tool-error 归属；任务留 in_progress 幂等
     // 重入：报告落卷后重派即放行，与 spawnFailed 同形零防线计数）
     emitToolError(
       deps.events,
@@ -1139,9 +1139,9 @@ export async function dispatchCore(
   }
 
   // 2~3. 阶段二：组装 + spawn——后台径 spawn 即绑定 job 专属 AbortController（§4.1 F6 适配
-  //    ——工具调用返回后 exec.signal 失效，job 存活期内必须自有信号；job_kill → cancel →
-  //    abort → 驱动器取消 worker 剩余回合工作），前台径 exec.signal 原样零变化（SC-C 前台
-  //    逐字节等价）
+  //——工具调用返回后 exec.signal 失效，job 存活期内必须自有信号；job_kill → cancel →
+  // abort → 驱动器取消 worker 剩余回合工作），前台径 exec.signal 原样零变化（SC-C 前台
+  // 逐字节等价）
   const background =
     args.runInBackground === true && deps.jobs !== undefined
       ? { jobs: deps.jobs, controller: new AbortController() }
@@ -1157,7 +1157,7 @@ export async function dispatchCore(
   }
   const { handle, spawnStartedAt } = spawned
 
-  // ── 后台径（async-dispatch §4.1/4.2/4.4）：job 异步段见 dispatchInBackground
+  // ── 后台径（async-dispatch §4.1）：job 异步段见 dispatchInBackground
   if (background !== undefined) {
     return dispatchInBackground(
       deps,

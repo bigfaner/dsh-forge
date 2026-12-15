@@ -1,4 +1,4 @@
-// schema lineage（plugin-task-loop 1.6 起）：版本线锚（schema_meta 单版本单事务落地）+
+// schema lineage（plugin-task-loop 起）：版本线锚（schema_meta 单版本单事务落地）+
 // DDL 快照与 entities.md 单源对读——六表列名/序从 entities.md §3 SQL 块逐表解析，
 // 与迁移语句终态逐表逐序比对（列名/约束/索引/触发器全名与 entities 逐字一致；
 // v2 重建步以 task_tasks_new 建表后 RENAME——比对前按换名映射归位终态名）。
@@ -18,7 +18,7 @@ import {
 
 const pkgDir = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 // entities.md 正本在检出根 .forge/docs/proposals/plugin-task-loop/——worktree 形态在检出根
-// .forge 之下，逐级上溯定位（fix 6af5e91e 工作区约定：路径真值以实盘为准）。
+// .forge 之下，逐级上溯定位（fix 工作区约定：路径真值以实盘为准）。
 function findUp(start: string, rel: string): string {
   let dir = start
   for (;;) {
@@ -35,7 +35,7 @@ const ENTITIES_MD = findUp(
   join('.forge', 'docs', 'proposals', 'plugin-task-loop', 'entities.md'),
 )
 
-/** entities.md / 迁移语句同构解析：取全部 ```sql 围栏中的 CREATE TABLE 块列名序列。 */
+/** entities.md 迁移语句同构解析：取全部 ```sql 围栏中的 CREATE TABLE 块列名序列。 */
 function tableColumnsOf(sqlFences: readonly string[]): Map<string, string[]> {
   const result = new Map<string, string[]>()
   for (const fence of sqlFences) {

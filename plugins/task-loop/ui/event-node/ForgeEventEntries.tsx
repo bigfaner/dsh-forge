@@ -1,7 +1,6 @@
-// 1.41 随三段注册面自 src/views/session/ 平移本包（装配缝归插件域，AGENTS §1.3）——语义逐字保持。
-// ForgeEventEntries —— 消息面 forge 事件折叠条目组（定位：业务——loop-event-delivery
-// 1.9；conversation.chat.node keyed 'forge-event-group' 占用者，ForgeProgressNode 同型
-// 发布面）。loop-message-consolidation 1.2：组卡呈「循环进度卡」形态——组内
+// ForgeEventEntries——消息面 forge 事件折叠条目组（定位：业务——loop-event-delivery
+// conversation.chat.node keyed 'forge-event-group' 占用者，ForgeProgressNode 同型
+// 发布面）。loop-message-consolidation：组卡呈「循环进度卡」形态——组内
 // 'forge/progress' 事件经 forgeProgressRowItems 聚合（每任务键最新态一行、后写覆盖
 // 原地更新；循环级事件收敛单行），任务行展示 标题/状态/开始/结束/耗时（事件时戳）；
 // 结算/异常消息条目只保留概要一行（明细归其自身 wakeup 卡，不重复展开）。
@@ -45,7 +44,7 @@ export interface ForgeEventEntriesProps<
 }
 
 /** 组头单行摘要（`forge · 任务循环事件 · N 条 · HH:mm–HH:mm`——可测纯函数；计数与卡内
- *  渲染行同口径：progress 行计入——bug 6a3ccc4d 前只计消息条目、纯 progress 组显示（0）） */
+ * 渲染行同口径：progress 行计入——前只计消息条目、纯 progress 组显示（0）） */
 export function forgeEventGroupSummary(data: ForgeEventGroupData): string {
   const count =
     data.entries.length + forgeProgressRowItems(data.progress ?? []).length
@@ -70,9 +69,9 @@ export function forgeProgressDurationLabel(
     : undefined
 }
 
-/** running 行实时计时器（loop-card-task-context 1.4：自 startAt 起算已耗时，同
- *  dispatchEventDurationLabel 口径格式；组件内 interval 逐秒刷新——纯呈现层零 RPC，
- *  卸载/重渲染终态切换即清理。仅 running 行挂载，多行各自独立计时） */
+/** running 行实时计时器（loop-card-task-context：自 startAt 起算已耗时，同
+ * dispatchEventDurationLabel 口径格式；组件内 interval 逐秒刷新——纯呈现层零 RPC，
+ * 卸载/重渲染终态切换即清理。仅 running 行挂载，多行各自独立计时） */
 function ForgeRunningDuration({ startAt }: { startAt: number }) {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
@@ -107,7 +106,7 @@ function ForgeProgressRowView({ row }: { row: ForgeProgressRowData }) {
       ? (row.entry.taskKey.split('/').at(-1) ?? '')
       : undefined
   // triage 处置行（triage-progress-row §2.2——verb 限定，同 taskKey 与任务行不撞）：`#N [处置]`
-  // 紧凑徽标区分处置轨（语义归徽记不进文本流——bug 35571877 行语言同裁决）
+  // 紧凑徽标区分处置轨（语义归徽记不进文本流——行语言同裁决）
   const isTriage = row.entry.verb === 'triage'
   return (
     <li
@@ -122,7 +121,7 @@ function ForgeProgressRowView({ row }: { row: ForgeProgressRowData }) {
           <span className="dswf-event-entries-triage-flag">处置</span>
         ) : null}
         <b>{row.entry.taskTitle ?? row.entry.taskKey}</b>
-        {/* 重试计数等 note 随进度事件持久（bug 33728995③——组卡从投影/会话日志重建后仍可见） */}
+        {/* 重试计数等 note 随进度事件持久（组卡从投影/会话日志重建后仍可见） */}
         {row.entry.note !== undefined ? ` · ${row.entry.note}` : ''}
       </span>
       {/* 执行专家键（标题与状态徽标之间；旧事件无字段 = 不显示） */}
@@ -192,7 +191,7 @@ export const FORGE_TAIL_TOLERANCE_PX = 25
 
 /**
  * 贴底跟随保持缝（§2.6 D3 单轨——组卡增高后补一发落底）。
- * CDP 定谳（1.4/001，见 proposal walkthrough 归因档）：组卡增高阶跃（+36~+154px > 25px
+ * CDP 定谳（见 proposal walkthrough 归因档）：组卡增高阶跃36~+154px > 25px
  * 容差）直接落在官方 scrollport 外层（活跃期不在 turn 过程体内——次假设排除）；官方追底
  * 在贴底态走 instant jump 可吸收阶跃，但阶跃落进 smooth 追底动画在飞窗口时 settle 落点
  * 超容差 → followingTail 释放（dsh-client-ui-chat client.js ScrollFollow.settle）→ 运行期
@@ -292,7 +291,7 @@ function ForgeEventGroupBlock({ data }: { data: ForgeEventGroupData }) {
           {visibleEntries.map((entry) => {
             // §2.5（D 裁决 去重并换行）：title 与 detail 分行展示；summary 命中 title
             // 字面（taskTitle/taskKey/slug）时渲染层剥掉标题前缀，仅留徽记词+差异信息
-            // bug 35571877：条目行与任务行同构（文本在前→徽标右置→右侧时间簇），
+            // 条目行与任务行同构（文本在前→徽标右置→右侧时间簇），
             // 归一类 dswf-event-entries-entry 承担对齐；徽记词保留（语义区分不靠双套样式）
             const detail = forgeEventEntryDetail(entry)
             return (

@@ -1,17 +1,17 @@
-// triage · 处置代理面板（S1c 第二层——LoopTriageHook 实装）。blocked 无 follow-up 时由
+// triage · 处置代理面板（第二层——LoopTriageHook 实装）。blocked 无 follow-up 时由
 // 循环驱动器触发：spawn 一次性处置 subagent（与 worker 同款 in-process 形态——decisions
 // #16/#23：同进程、同一 SpawnWorker 真绑定、agentOptions 继承链一致），输入 = 任务简报/
 // blocked reason 全文/池快照/最近记录四件套，终态 output 经结构化决策解析交还宿主忠实执行。
 //
 // 决策权与执行权分离：处置代理只持只读台账两工具（deriveTriageToolFilter——getBug/listBugs
 // 只读放开供台账深挖，loop-recurrence-hardening §2.2.1；缺陷写面/任务写面/shell/fs 恒 deny
-// ——越权动作结构性不可达），只能以终态文本产出一行 JSON 决策；解析失败/越权动作 →
+//——越权动作结构性不可达），只能以终态文本产出一行 JSON 决策；解析失败/越权动作 →
 // TriageDecisionInvalidError（宿主计处置失败入重试上限——R2 模型失误爆炸半径有界）。
 //
 // 依赖方向：triage → loop（钩子接口/决策类型）/ dispatch-core（spawn 契约与组装面）/
 // 任务域读面单向；驱动器不 import 本面（装配方注入 deps.triage——可拆卸，缺席 = 仅落盘续领）。
 //
-// 人格解析单点（1.12 直迁改造）：resolveTriagePersona 本文件单点导出——experts 取用缝在
+// 人格解析单点（改造）：resolveTriagePersona 本文件单点导出——experts 取用缝在
 // 场 = settings.experts.mapping?.triage 覆盖 > 预设键（键链原样）；取用缝缺席（experts
 // 服务缺席，AGENTS 1.6 现查不缓存）= fail-soft 走程序段缺省人格 GENERIC_TRIAGE_PERSONA
 // + emitDiag info 留痕；取用缝在场但档案键坏 = fail-loud 上抛（现有行为）。
@@ -61,7 +61,7 @@ export const GENERIC_TRIAGE_PERSONA = [
 ].join('\n')
 
 /** 档案人格段（与 core claim 链 renderExpertProfileSection 同构——身份头 + personaMd 正文；
- *  本包不依赖 core 包（类型出自 faces 投影），组装面就地同形承载，persona 单源纪律不变） */
+ * 本包不依赖 core 包（类型出自 faces 投影），组装面就地同形承载，persona 单源纪律不变） */
 function personaSectionOf(profile: ForgeExpertProfile): string {
   const title = profile.title ?? profile.name
   const gap = /^[A-Za-z]/.test(title) ? ' ' : ''
@@ -82,15 +82,15 @@ export interface TriageHookDeps {
     model: string,
   ) => Promise<readonly string[] | undefined>
   /** 专家档案取用缝（可选——triage persona 档案合成；缺席 = GENERIC_TRIAGE_PERSONA 兜底
-   *  + diag info 留痕（fail-soft）；在场但档案键坏 = fail-loud 上抛（现有行为）） */
+   * + diag info 留痕（fail-soft）；在场但档案键坏 = fail-loud 上抛（现有行为）） */
   readonly resolveExpertProfile?: ExpertProfileResolver
   /** 台账 recurrence 候选只读检索面（loop-recurrence-hardening §2.2.1 两信号之一——结构兼容
-   *  claim 守卫 T3 注入形；缺席/故障 = 信号退化，fail-soft 不阻处置主链） */
+   * claim 守卫 注入形；缺席/故障 = 信号退化，fail-soft 不阻处置主链） */
   readonly findRecurrenceCandidates?: SameSeamRecurrenceFace
-  /** 诊断发射缝（AGENTS §7——降级径留痕：experts 缺席 info / 台账读故障 warn；缺席 = console 兜底） */
+  /** 诊断发射缝（AGENTS §7——降级径留痕：experts 缺席 info 台账读故障 warn；缺席 = console 兜底） */
   readonly diag?: ForgeDiagEmitFace
   /**
-   * 全局工具注册名读取缝（plugin-task-loop/1.18-a 判例——parent 投影在官方 harness 形状
+   * 全局工具注册名读取缝（plugin-task-loop 判例——parent 投影在官方 harness 形状
    * 不命中时 deny 未知名拆 spawn）：优先取跨 preset 并集探针（异步——global ∪ preset scope
    * 并集，plugin-forge index 同径配方）；缺席/undefined 回落 parent 探针。
    */
@@ -117,13 +117,13 @@ export interface TriagePersonaCtx {
 }
 
 /**
- * 人格解析单点（1.12 直迁改造——本面唯一 persona 消费口，消费点现查不缓存）：
+ * 人格解析单点（改造——本面唯一 persona 消费口，消费点现查不缓存）：
  * - 取用缝在场（experts 服务在）：键 = settings.experts.mapping?.triage ?? 预设键（键链
- *   原样）→ 档案 → personaSectionOf；档案键坏（resolver 抛错）= fail-loud 原样上抛。
+ * 原样）→ 档案 → personaSectionOf；档案键坏（resolver 抛错）= fail-loud 原样上抛。
  * - 取用缝缺席（experts 服务缺）：fail-soft 走 GENERIC_TRIAGE_PERSONA 程序段缺省档 +
- *   emitDiag info 留痕（AGENTS 1.6 配方）。
+ * emitDiag info 留痕（AGENTS 1.6 配方）。
  * 返回 persona + profile（profile 供 agentOptions 路由对组装——档案 provider+model 成对
- * 在场必须与 worker 同径进 agentOptions，bug 14984d4f 同族防线）。
+ * 在场必须与 worker 同径进 agentOptions， 同族防线）。
  */
 export async function resolveTriagePersona(
   deps: TriagePersonaDeps,
@@ -151,7 +151,7 @@ export async function resolveTriagePersona(
 }
 
 /** blocked submit 记录的结构化归类提取（records 载荷投影——v1 列面 blockClassification 走
- *  payload 结构化键；新 → 旧取首个携带者，零载荷行跳过 = 信号缺席） */
+ * payload 结构化键；新 → 旧取首个携带者，零载荷行跳过 = 信号缺席） */
 function classificationOf(
   records: readonly TaskRecordEntry[],
 ): TaskBlockClassification | undefined {
@@ -187,7 +187,7 @@ async function recurrenceSignalOf(
   input: LoopTriageInput,
 ): Promise<TriageRecurrenceSignal | undefined> {
   if (deps.findRecurrenceCandidates === undefined) {
-    // AGENTS §7 降级留痕：face 缺席 = 处置两信号之一生产静默关停（bug 0db72bcb 教训）
+    // AGENTS §7 降级留痕：face 缺席 = 处置两信号之一生产静默关停
     emitForgeDiag(deps.diag, {
       level: 'info',
       event: 'recurrence-face-absent',
@@ -244,7 +244,7 @@ export function createTriageHook(deps: TriageHookDeps): LoopTriageHook {
       const pool: PoolSnapshot = poolOf(stats)
       const records: readonly TaskRecordEntry[] = detail.records ?? []
       // ② 两信号（loop-recurrence-hardening §2.2.1——程序面现读结构化事实，语义判断留 agent）：
-      //    blocked 归类 = blocked submit 记录载荷的结构化键；recurrence 链 = 只读 face 现查。
+      // blocked 归类 = blocked submit 记录载荷的结构化键；recurrence 链 = 只读 face 现查。
       const classification: TaskBlockClassification | undefined =
         classificationOf(records)
       const recurrence = await recurrenceSignalOf(deps, input)
@@ -256,7 +256,7 @@ export function createTriageHook(deps: TriageHookDeps): LoopTriageHook {
             }
           : undefined
       // ③ 类型化提示词（任务简报 + reason 全文 + 池快照 + 最近记录 + 改进 6 增补件 +
-      //    两信号：输入面在场才注入，缺席 = 退化现状提示词）
+      // 两信号：输入面在场才注入，缺席 = 退化现状提示词）
       const prompt = composeTriagePrompt({
         task: input.task,
         reason: input.reason,
@@ -270,14 +270,14 @@ export function createTriageHook(deps: TriageHookDeps): LoopTriageHook {
         ...(signals !== undefined ? { signals } : {}),
       })
       // ③ in-process spawn（与 worker 同款形态；agentOptions 继承链一致；parent/signal =
-      //    每循环身份载体——输入面逐调用绑定，装配期烘焙无效）
+      // 每循环身份载体——输入面逐调用绑定，装配期烘焙无效）
       // 人格解析（单点 resolveTriagePersona）：experts 缺席 = GENERIC 档 fail-soft；键坏 =
       // fail-loud 上抛（宿主计处置失败入重试上限）。
       const { persona, profile } = await resolveTriagePersona(deps, {
         projectId: input.projectId,
         taskKey: `${input.task.slug}/${input.task.localId}`,
       })
-      // Root cause（bug 14984d4f 同族——处置代理与 worker 同一丢失面）：档案 provider+model
+      // Root cause（同族——处置代理与 worker 同一丢失面）：档案 provider+model
       // 成对在场 = 自带完整路由对，必须与 worker 同径进入 agentOptions 组装；此前仅 persona
       // 消费档案、路由对被丢弃回落父继承（task-spawned 审计 model='inherit' 同位证）。
       // expert-squad-default-routing：路由源 = experts 服务折叠应答（profile）——与 worker
@@ -299,7 +299,7 @@ export function createTriageHook(deps: TriageHookDeps): LoopTriageHook {
         label: `${input.task.slug}/${input.task.localId} · 处置分析`,
       })
       // ④ 终态 output → 结构化决策 + 处置子会话 id 上浮（triage-progress-row 契约定形——
-      //    spawn 产物 handle 直取 workerSessionId；dispose 幂等收尾——成功失败同径）
+      // spawn 产物 handle 直取 workerSessionId；dispose 幂等收尾——成功失败同径）
       let output: string
       try {
         ;({ output } = await handle.result)

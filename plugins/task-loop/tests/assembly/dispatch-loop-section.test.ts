@@ -1,10 +1,10 @@
 // assembly · forge:task-loop 段装配注册（会话级门控——用户裁决 2026-12-08，反转
-// task-loop-status-off-system-prompt 1.3 的主会话无条件常驻）：
+// task-loop-status-off-system-prompt 的主会话无条件常驻）：
 // 装配期经 taskLoopPlugin 本体注册到官方 systemPrompt.section 通道。断言：
 // ① inject 名单、段注册（name/order 650）；
 // ② text 回调按 context.agent.session.header.origin 二选一——子会话（origin='subagent'）
-//    恒等于 LOOP_STATIC_SUBAGENT_MD；主会话受会话触达门控：该会话触达过循环
-//    （registry.isEngaged）才等于 LOOP_STATIC_MD，否则空串（无 agent / origin 缺席且未触达亦同）；
+// 恒等于 LOOP_STATIC_SUBAGENT_MD；主会话受会话触达门控：该会话触达过循环
+// （registry.isEngaged）才等于 LOOP_STATIC_MD，否则空串（无 agent / origin 缺席且未触达亦同）；
 // ③ 门只翻一次：触达后循环终态注销，段文本不回摆；他人循环不感染本会话；
 // ④ 段回调不触达设置、编排链、循环清单读数（all/awaitingAll）——桩调用计数零增量。
 import { mkdtempSync } from 'node:fs'
@@ -145,7 +145,7 @@ function apply(registry: LoopAwaitingRegistry = createLoopRegistry()): Harness {
   }
 }
 
-/** task-loop 段选取（按名选取不靠序——装面段集随迁移批变化，按名只认本段） */
+/** task-loop 段选取（按名选取不靠序——装面段集移批变化，按名只认本段） */
 function dispatchSectionOf(
   h: Harness,
 ): ForgePromptSection & { text: (context: ForgeAssembleContext) => string } {
@@ -167,7 +167,7 @@ function phaseGrids(): readonly {
   const grids: { label: string; registry: LoopAwaitingRegistry }[] = []
   // 无登记
   grids.push({ label: '无登记', registry: createLoopRegistry() })
-  // 运行中（全读数 / 全缺省 / 混合）
+  // 运行中（全读数 全缺省 混合）
   grids.push({
     label: '运行中·全读数',
     registry: assign(
@@ -193,7 +193,7 @@ function phaseGrids(): readonly {
       registerSuspended({ progress: { completed: 5, pending: 2, blocked: 1 } }),
     ),
   })
-  // 等待处理 finished-all（飞轮+specDoc+runtimeDir 全读数 / 全缺省）
+  // 等待处理 finished-all（飞轮+specDoc+runtimeDir 全读数 全缺省）
   grids.push({
     label: '等待处理·finished-all 全读数',
     registry: assign(

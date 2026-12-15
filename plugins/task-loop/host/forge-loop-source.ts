@@ -1,4 +1,4 @@
-// forge-loop · 循环哨兵 source（1.18 批次③先行——tech-design AD-4 / api-handbook 4.3）。
+// forge-loop · 循环哨兵 source（批次③先行——tech-design AD-4 / api-handbook）。
 // 桌面循环注入面（faces.ts forgeUserMessage followup 径 / notify/ 通道 / run-dag-tasks.ts
 // 指令单行）一律声明 source.kind='forge-loop'：任务循环注入的 user-role 消息不带类型化
 // source 会被当人工输入渲染（蓝气泡）——类型化后消费端按 kind 分派（循环叙述卡/系统行）。
@@ -12,7 +12,7 @@
 // （MessageSourceMap 的 declaring module——重导出根不可合并）。
 import type { ContextFormed } from '@deepseek-ai/dsh-llm/message'
 
-/** MessageSourceMap 声明合并（api-handbook 4.3——kind 'forge-loop' 挂结构化字段 + ContextForm） */
+/** MessageSourceMap 声明合并（api-handbook——kind 'forge-loop' 挂结构化字段 + ContextForm） */
 declare module '@deepseek-ai/dsh-llm/message' {
   interface MessageSourceMap {
     'forge-loop': ForgeLoopMessageSource
@@ -40,13 +40,13 @@ export type ForgeLoopMessageSource = {
   readonly runId: string
   /** 叙述指向的任务键（循环级消息 = 任务源 slug；任务不可知 = 空串） */
   readonly task: string
-  /** 注入时点的循环状态词（如 'followup' / 'dispatch' / 阻塞场景 id） */
+  /** 注入时点的循环状态词（如 'followup' / 'dispatch' 阻塞场景 id） */
   readonly state: string
 } & ForgeLoopContextForm
 
 /** 循环叙述的调用方已知上下文（可选——缺席字段落空串兜底，face 不强求调用方知情） */
 export interface ForgeLoopNarrationMeta {
-  /** 叙述指向的任务键 / 任务源 slug */
+  /** 叙述指向的任务键 任务源 slug */
   readonly task?: string
   /** 循环状态词 */
   readonly state?: string

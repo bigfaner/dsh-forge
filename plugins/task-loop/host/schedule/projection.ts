@@ -6,12 +6,12 @@
 // 判据弃用全量重折）、summary: false（不进 Session summary）。
 // 折叠只接收本域会话事件 forge/schedule（契约取自 @dsh-forge/lib-api），按 action
 // 分派各自的 strict schema：
-//   - created：覆盖整状态（{ chainId, slugs, done: [], open: true }）——新链压掉旧链；
-//   - node-done：slug 并入 done（幂等，重复收口不重复）；
-//   - updated：slugs 整体替换，done 收敛为仍在新清单内的子集；
-//   - stopped：置 open=false，chainId/slugs/done 原样保留（终态保留编排清单供读回）；
-//   - 非本域事件 Object.is 原样返回（官方折叠契约——零下游工作）；载荷不合法
-//     （strict schema 防御读取）视同非本域事件，不抛。
+// - created：覆盖整状态（{ chainId, slugs, done: [], open: true }）——新链压掉旧链；
+// - node-done：slug 并入 done（幂等，重复收口不重复）；
+// - updated：slugs 整体替换，done 收敛为仍在新清单内的子集；
+// - stopped：置 open=false，chainId/slugs/done 原样保留（终态保留编排清单供读回）；
+// - 非本域事件 Object.is 原样返回（官方折叠契约——零下游工作）；载荷不合法
+// （strict schema 防御读取）视同非本域事件，不抛。
 // node-done / updated / stopped 三条先行公共守卫：链已结束（open=false）或
 // chainId 与当前链不一致（含初始 null）→ 忽略（stopped 同样校验——历史缺口补齐）。
 // 链头由 done 推导（chainHeadOf 只读状态）：head = slugs 中尚不在 done 的第一个；
@@ -342,7 +342,7 @@ export async function registerForgeScheduleProjection(
 
 /**
  * 向 owner 会话写入编排事件（appendSpecHandoffEvent 先例逐条同构）。
- * 不写的情形：会话缺席 / append 面缺席 / 子会话（header.origin = subagent）。
+ * 不写的情形：会话缺席 / append 面缺席 子会话（header.origin = subagent）。
  * append 抛错 = warn 留痕（event 'forge-schedule'）不重试、不外抛。
  */
 export function appendForgeScheduleEvent(

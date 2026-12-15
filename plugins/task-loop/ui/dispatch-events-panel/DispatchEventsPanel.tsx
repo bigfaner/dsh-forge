@@ -1,29 +1,29 @@
-// 悬浮进度流面板（定位：业务——loop-event-delivery 1.8：派发任务悬浮面板[DispatchPanel]
+// 悬浮进度流面板（定位：业务——loop-event-delivery：派发任务悬浮面板[DispatchPanel]
 // 的继任面，替代不并存）。提案 §悬浮进度流面板 + 验收总纲：UI 对照 prototype.html（同目录）
 // 信息结构、令牌对齐 DESIGN.md，官方组件组合（Button/Tag/Tooltip/图标件——零自绘控件）。
 // 数据纪律（零新增读取 API）：
-//   - 唯一通道 = 账本行 projectionValues['forge-dispatch-events'] 窄读（1.6 投影键 fold
-//     'forge/progress' 事件——官方 session-projection registry 产物，wire view =
-//     {entries 最近 200 条窗口, total}）；官方 sessions.list store subscribe = onChanged
-//     实时刷新（useSyncExternalStore 直连——SC2 零缓存零副本，sidebar 同缝）。
-//   - 行聚合口径 = 任务键时间线（1.16 用户裁决：每任务最新态一行，组内时序；循环级事件
-//     各占一行；分组/章语义并入次行 title 补充文案）；行形态 = 双行任务轨（rail 竖线 +
-//     状态点：执行中 accent 带光晕 / 完成 success / 阻塞 warn / 中断 caption + 首行
-//     taskKey/状态徽标 + 耗时徽标[状态徽标右侧] + 次行 taskTitle 长则省略 + 右侧绝对启动
-//     时间）；
-//     可跳转行带 jump 徽标（↗——「可点开子会话」可见 affordance）。
-//   - 行点击 = 打开 worker 执行子会话（1.16 用户裁决①：除未开始执行外全部任务行可交互
-//     ——载荷 workerSessionId 直跳；缺席行经 resolveWorkerSession 父反查兜底，落空记 ''
-//     行保持非交互不空跳）。
-// 落位/交互（DispatchPanel 既有缝原样承袭——fix bug 570fa4e2 判例同径）：
-//   - shell overlay 常驻树挂载（fixed + pointer-events:auto + dockkit 浮层层级）；几何 =
-//     对话真盒官方锚（[data-conversation-scroll] + [data-conversation-tabs]），dock 展开
-//     自动左移；头可拖（拖后停自动锚定）；▁ 折叠 = 半透明悬浮球（⟡N 计数），可拖可再展开
-//     （位移斜差判点击；展开承接角标拖移位）；行点击 = 打开 worker 执行子会话（载荷
-//     workerSessionId——缺省回退父反查兜底 resolveWorkerSession），树零联动。
-//   - 可见性随所属会话：装载条件（会话视图 + 主视图会话锚，ShellHost）+ 投影条目判读双门
-//     ——非循环会话（投影键缺席/零条目）一律隐藏；切到 worker 子会话（主视图锚切换，其账本
-//     行无本投影键）= 隐藏。
+// - 唯一通道 = 账本行 projectionValues['forge-dispatch-events'] 窄读（投影键 fold
+// 'forge/progress' 事件——官方 session-projection registry 产物，wire view =
+// {entries 最近 200 条窗口, total}）；官方 sessions.list store subscribe = onChanged
+// 实时刷新（useSyncExternalStore 直连——SC2 零缓存零副本，sidebar 同缝）。
+// - 行聚合口径 = 任务键时间线（用户裁决：每任务最新态一行，组内时序；循环级事件
+// 各占一行；分组/章语义并入次行 title 补充文案）；行形态 = 双行任务轨（rail 竖线 +
+// 状态点：执行中 accent 带光晕 完成 success 阻塞 warn 中断 caption + 首行
+// taskKey/状态徽标 + 耗时徽标[状态徽标右侧] + 次行 taskTitle 长则省略 + 右侧绝对启动
+// 时间）；
+// 可跳转行带 jump 徽标（↗——「可点开子会话」可见 affordance）。
+// - 行点击 = 打开 worker 执行子会话（用户裁决①：除未开始执行外全部任务行可交互
+//——载荷 workerSessionId 直跳；缺席行经 resolveWorkerSession 父反查兜底，落空记 ''
+// 行保持非交互不空跳）。
+// 落位/交互（DispatchPanel 既有缝原样承袭——fix 判例同径）：
+// - shell overlay 常驻树挂载（fixed + pointer-events:auto + dockkit 浮层层级）；几何 =
+// 对话真盒官方锚（[data-conversation-scroll] + [data-conversation-tabs]），dock 展开
+// 自动左移；头可拖（拖后停自动锚定）；▁ 折叠 = 半透明悬浮球（⟡N 计数），可拖可再展开
+// （位移斜差判点击；展开承接角标拖移位）；行点击 = 打开 worker 执行子会话（载荷
+// workerSessionId——缺省回退父反查兜底 resolveWorkerSession），树零联动。
+// - 可见性随所属会话：装载条件（会话视图 + 主视图会话锚，ShellHost）+ 投影条目判读双门
+//——非循环会话（投影键缺席/零条目）一律隐藏；切到 worker 子会话（主视图锚切换，其账本
+// 行无本投影键）= 隐藏。
 import {
   useCallback,
   useEffect,
@@ -41,10 +41,10 @@ import {
   IconSparkleRegular,
   Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives'
-// 1.13 迁包注记（self-containment 纪律——dist/client 零 @dsh-forge/* 运行期引用 + 零
-// window.dshForge）：投影键字面量镜像（原 = @dsh-forge/lib-api/channels SESSION_PROJECTION_KEYS
+// bundle 自含纪律——dist/client 零 @dsh-forge/* 运行期引用 + 零
+// window.dshForge）：投影键字面量镜像lib-api SESSION_PROJECTION_KEYS
 // 单源；字面量漂移由 tests/ui 机检 pin 两侧同值）；账本快照窄类型改本地结构镜像
-// （原 = @dsh-forge/project client-ui/sidebar 纯 type import——迁包后零跨包依赖）。
+// 官方 sessions.list 快照直连，零跨包依赖。
 /** 账本快照窄类型（官方 sessions.list 快照单源——结构镜像改官方类型直连） */
 import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -85,7 +85,7 @@ export interface DispatchEventEntry {
 export interface DispatchEventsView {
   readonly entries: readonly DispatchEventEntry[]
   readonly total: number
-  /** 池级待执行计数（1.16——fold pending 字段透传；缺席 = 旧缓存不呈现该项） */
+  /** 池级待执行计数（fold pending 字段透传；缺席 = 旧缓存不呈现该项） */
   readonly pending?: number
 }
 
@@ -175,7 +175,7 @@ export function isDispatchEventEntry(
 export const DISPATCH_EVENTS_PROJECTION_KEY =
   SESSION_PROJECTION_KEYS_DISPATCH_EVENTS
 
-/** 账本行 projectionValues 按键窄读 forge-dispatch-events 视图（键缺席/形状漂移 = undefined；bug e56d8351——调用点传映射本体，函数内按键取值） */
+/** 账本行 projectionValues 按键窄读 forge-dispatch-events 视图（键缺席/形状漂移 = undefined；——调用点传映射本体，函数内按键取值） */
 export function dispatchEventsOf(
   values: DispatchProjectionValuesInput | undefined,
 ): DispatchEventsView | undefined {
@@ -214,7 +214,7 @@ export function dispatchTriageTooltipOf(hasSession: boolean): string {
   return hasSession ? '打开处置子会话' : '处置会话启动失败'
 }
 
-/** triage attempt 取值（bug df44fcfa：结构化载荷字段单源——禁从 note 人类文案反解；缺席/畸形 = undefined 聚合面兜底 1） */
+/** triage attempt 取值（结构化载荷字段单源——禁从 note 人类文案反解；缺席/畸形 = undefined 聚合面兜底 1） */
 export function dispatchTriageAttemptOf(
   entry: DispatchEventEntry,
 ): number | undefined {
@@ -225,7 +225,7 @@ export function dispatchTriageAttemptOf(
     : undefined
 }
 
-/** 场景 minor 中文章（分组/章语义并入备注行文案——1.16 行聚合口径；键 = minor 段） */
+/** 场景 minor 中文章（分组/章语义并入备注行文案——行聚合口径；键 = minor 段） */
 export const DISPATCH_EVENT_MINOR_LABELS: Readonly<Record<string, string>> = {
   'from-scratch': '从头执行',
   'resume-stopped': '接续执行',
@@ -293,7 +293,7 @@ export interface DispatchAggregatedRow {
 }
 
 /**
- * 行聚合（1.16 用户裁决——任务键时间线口径 + loop-message-consolidation 1.3 循环级收敛）：
+ * 行聚合（用户裁决——任务键时间线口径 + loop-message-consolidation 循环级收敛）：
  * 每任务最新态一行（后写覆盖 = 最新态，组内时序排序）；无任务键的循环级事件收敛为
  * 单行最新态（后写覆盖——消除「从头执行」类历史行累积）；池级 pending 快照
  * （pool/pending）不进时间线——只承载统计条「待执行」计数。排序 = 纯时序（执行中行不
@@ -398,7 +398,7 @@ export function dispatchEventStatusWordOf(entry: DispatchEventEntry): string {
     : (DISPATCH_EVENT_STATUS_WORD[entry.status] ?? entry.status)
 }
 
-/** 轨状态点色档（prototype .frow 同款：执行中 accent 带光晕 / 完成 success / 阻塞 warn / 中断与待定 caption） */
+/** 轨状态点色档（prototype .frow 同款：执行中 accent 带光晕 完成 success 阻塞 warn 中断与待定 caption） */
 export type DispatchEventDotTone = 'run' | 'done' | 'blk' | 'stop'
 
 export function dispatchEventDotToneOf(
@@ -438,7 +438,7 @@ export function dispatchEventStats(
   return stats
 }
 
-// ─────────────────── 循环实例边界与会话日志回放兜底（loop-message-consolidation 1.3） ───────────────────
+// ─────────────────── 循环实例边界与会话日志回放兜底（loop-message-consolidation） ───────────────────
 
 /** 循环实例启动标记（循环级 startup 事件——回放配对圈定起点；用户裁决 2026-10-28） */
 export function isLoopInstanceStartEntry(entry: DispatchEventEntry): boolean {
@@ -504,7 +504,7 @@ export function dispatchPanelEntriesOf(
   if (logEntries === undefined || logEntries.length === 0) return view.entries
   const windowSlugs = new Set(view.entries.map((entry) => entry.sourceSlug))
   const replayed = dispatchLoopInstanceEntries(logEntries)
-  // 采用判据（bug 50a5b8dc——总长度比较多实例会话失真：新实例早期条目少于窗口即被误弃）：
+  // 采用判据（总长度比较多实例会话失真：新实例早期条目少于窗口即被误弃）：
   // 回放含最新循环实例启动事件（首条即 startup）且完整覆盖其区间——会话日志只追加，
   // 启动事件在场即区间完整；容器交集防御（跨会话串扰）保留。
   const coversLatestInstance =
@@ -542,11 +542,11 @@ export function dispatchPanelTaskCountOf(
 
 // ─────────────────── 几何（锚定/拖移/两态——DispatchPanel 判例同径） ───────────────────
 
-/** 面板宽（fix bug 570fa4e2 刻度 480 承袭——长 title/摘要不换行挤压的宽度保障） */
+/** 面板宽（fix 刻度 480 承袭——长 title/摘要不换行挤压的宽度保障） */
 export const DEP_WIDTH = 480
 /** 折叠悬浮球定宽（CSS 同值单源——{completed}/{total} 双数字加宽刻度；右上锚右对齐不随计数漂移） */
 export const DEP_BADGE_WIDTH = 68
-/** 默认折叠（悬浮球态不遮挡对话内容——fix bug 570fa4e2 判例承袭） */
+/** 默认折叠（悬浮球态不遮挡对话内容——fix 判例承袭） */
 export const DEP_DEFAULT_COLLAPSED = true
 /** 对话列右缘间距 */
 export const DEP_RIGHT_GAP = 16
@@ -700,7 +700,7 @@ export interface DispatchEventsPanelBodyProps {
   readonly entries: readonly DispatchEventEntry[]
   /** 本会话事件总数（窗口外历史仍计数——「窗口 + 总数」承载） */
   readonly total: number
-  /** 池级待执行计数（1.16 用户裁决②——缺席 = 统计条不呈现「待执行」项） */
+  /** 池级待执行计数（用户裁决②——缺席 = 统计条不呈现「待执行」项） */
   readonly pending?: number
   /** 面板几何（锚定或拖移位——壳注入） */
   readonly geometry: DispatchPanelGeometry
@@ -719,7 +719,7 @@ export interface DispatchEventsPanelBodyProps {
 }
 
 /** 行跳转锚解析（纯函数）：载荷 workerSessionId 直跳 → 父反查已解析表命中 → 落空 = undefined（非交互不空跳）；
- *  triage 行（triage-progress-row §2.2）只认载荷 workerSessionId——父反查表属任务执行会话，不劫持处置行 */
+ * triage 行（triage-progress-row §2.2）只认载荷 workerSessionId——父反查表属任务执行会话，不劫持处置行 */
 export function dispatchRowSessionOf(
   entry: DispatchEventEntry,
   resolvedWorker: ReadonlyMap<string, string> | undefined,
@@ -805,10 +805,10 @@ function DispatchEventRowView({
           <i />
         </span>
         <span className="dswf-dep-row-t">
-          {/* bug 3d05b2d7 行形态（用户裁决）：首行 = {slug}/{localId} + 状态徽标 + 时间 +
-              耗时 + 跳转图标同线（右侧簇 margin-auto 贴右）；次行 = 任务 title 独占
-              （ellipsis，零 detail 混入）。循环级行次行 = action 简要说明（bug 7114a5a0）。
-              执行中行与其它状态同构——零状态特例分支。 */}
+          {/* 行形态（用户裁决）：首行 = {slug}/{localId} + 状态徽标 + 时间 +
+ 耗时 + 跳转图标同线（右侧簇 margin-auto 贴右）；次行 = 任务 title 独占
+ （ellipsis，零 detail 混入）。循环级行次行 = action 简要说明。
+ 执行中行与其它状态同构——零状态特例分支。 */}
           <span className="dswf-dep-row-head">
             <span className="dswf-dep-row-key">{keyLabel}</span>
             {triage ? (
@@ -1014,7 +1014,7 @@ export interface DispatchEventsPanelProps {
     parentSessionId?: string,
   ) => void
   /**
-   * worker 父反查兜底（1.16 用户裁决①——载荷 workerSessionId 缺席行：账本子行 parentId +
+   * worker 父反查兜底（用户裁决①——载荷 workerSessionId 缺席行：账本子行 parentId +
    * taskKey 反查定位子会话；resolve 落空 = 行保持非交互不空跳；缺席 = 仅直跳径）
    */
   readonly resolveWorkerSession?: (
@@ -1022,7 +1022,7 @@ export interface DispatchEventsPanelProps {
     taskKey?: string,
   ) => Promise<string | undefined>
   /**
-   * 会话日志进度回放源（loop-message-consolidation 1.3——消费侧兜底数据通道；投影窗口
+   * 会话日志进度回放源（loop-message-consolidation——消费侧兜底数据通道；投影窗口
    * 截断时按本循环实例配对回放重建，评审 R-Q1/R-Q2。快照条目已由录取面逐条守卫；缺席 =
    * 窗口原样[现状降级，不炸不出错]）。
    */
@@ -1108,7 +1108,7 @@ function useDepAnchor(active: boolean): DispatchPanelGeometry | null {
   return anchor
 }
 
-/** 父反查兜底效应（1.16 用户裁决①）：载荷 workerSessionId 缺席且带 taskKey 的行逐个父反查；落空记 '' 不重查——行保持非交互不空跳。 */
+/** 父反查兜底效应（用户裁决①）：载荷 workerSessionId 缺席且带 taskKey 的行逐个父反查；落空记 '' 不重查——行保持非交互不空跳。 */
 function useResolvedWorkerSessions(
   entries: readonly DispatchEventEntry[],
   resolver: DispatchEventsPanelProps['resolveWorkerSession'],
@@ -1233,7 +1233,7 @@ function useDepDragGeometry(anchor: DispatchPanelGeometry | null): {
     setCollapsed(false)
   }
   const handleCollapse = (): void => {
-    // 收起 = 悬浮球回对话框右上角初始位（丢弃角标拖移位——fix bug 570fa4e2 承袭）
+    // 收起 = 悬浮球回对话框右上角初始位（丢弃角标拖移位——fix 承袭）
     setCollapsed(true)
     setBadgePos(null)
   }

@@ -1,7 +1,7 @@
-// triage · 处置代理提示词组装（S1c 第二层——「类型化提示词」件，decisions #16：与 worker
+// triage · 处置代理提示词组装（第二层——「类型化提示词」件，decisions #16：与 worker
 // 同款 in-process 形态 = 类型化提示词 + 收窄工具面 + 结构化决策输出）。输入四件套
 // （proposal §1.4 第二层）+ 两信号（loop-recurrence-hardening §2.2.1）：任务简报 /
-// blocked reason 全文 / 池快照 / 最近记录 / blocked 归类 / 台账 recurrence 链。
+// blocked reason 全文 池快照 最近记录 / blocked 归类 台账 recurrence 链。
 // 纯函数——零 I/O 零上游依赖；输出契约在文内自释（四动作封闭枚举 + 末行单行 JSON）。
 // 工具面（同提案）：getBug/listBugs 只读台账两工具放行——提示词携带台账查询指引与升级
 // 载荷纪律；写面（recordBug/resolveBug/submitTask/addTask）与 shell/fs 恒结构性不可达。
@@ -24,9 +24,9 @@ export interface TriageFixChain {
   readonly remaining: number
 }
 
-/** 台账 recurrence 候选信号（T2/T3 结构化事实——程序面现查，语义判断留 agent）。
- *  recurrence-signal-tiering 渐进式披露：全史候选列表（含 fixed——软动作不被终态连坐），
- *  行内 status 标注；呈现限幅（top-5 lastSeenAt 降序 + errorType 计数）归组装渲染。 */
+/** 台账 recurrence 候选信号（/ 结构化事实——程序面现查，语义判断留 agent）。
+ * recurrence-signal-tiering 渐进式披露：全史候选列表（含 fixed——软动作不被终态连坐），
+ * 行内 status 标注；呈现限幅（top-5 lastSeenAt 降序 + errorType 计数）归组装渲染。 */
 export interface TriageRecurrenceSignal {
   /** 本缝全史候选（scope 归属命中——每条八字段甄别口径，经 getBug 深挖） */
   readonly candidates: readonly BugRecurrenceCandidate[]
@@ -60,7 +60,7 @@ export interface TriagePromptInput {
 }
 
 /** 记录行投影（时间线一行一条——verb → to/note 摘要，防长摘要刷屏；note = v1 列面
- *  reason+summary 融合形，submit 行载荷封闭 → digest 摘要兜底） */
+ * reason+summary 融合形，submit 行载荷封闭 → digest 摘要兜底） */
 function recordLine(entry: TaskRecordEntry): string {
   const to = entry.toStatus ?? entry.fromStatus ?? '?'
   const note = entry.note ?? entry.digest ?? ''
@@ -167,7 +167,7 @@ export function composeTriagePrompt(input: TriagePromptInput): string {
     '',
     '<task-context>',
     `任务: ${task.slug}/${task.localId} ${task.title}`,
-    `类型: ${task.expert ?? task.taskType}`, // 类型标签位口径——有 expert 取 expert 键（Goal #3）
+    `类型: ${task.expert ?? task.taskType}`, // 类型标签位口径——有 expert 取 expert 键
     ...(task.brief !== undefined ? ['', '任务说明:', task.brief] : []),
     ...(ac.length > 0
       ? ['', '验收清单:', ...ac.map((item) => `- ${item}`)]

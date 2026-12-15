@@ -1,11 +1,11 @@
-// host/assembly · default-assembly.ts —— 单装缺省装配（零组合器 config 自足）：
-//   ① db 缺省路径：{home}/forge/db/task-loop/task-loop.db（openDomainDb/domainDbFileName 单源）；
-//   ② 服务常驻 provider：db 打开即装配 forgeTasks/forgeCheckpoints 两域服务（无缝门控——
-//      常驻形态，宿主集成态同源消费）；
-//   ③ 任务目录缺省约定：home 缺省 = env DSH_HOME（project 插件实况同径；显式 config.home 覆写）；
-//   ④ forge 事件日志链（bug a93c1277——{slug}/dispatch.jsonl 派发运营日志落盘）：tasksHome 注入
-//      （组合器 patch config 下发 {DSH_HOME}/forge/projects）时装配 bus→sink→监听器三件；
-//      缺席（单装缺省形态）= 整链零装配零行为变化（AC4 回归锚）。
+// host/assembly · default-assembly.ts——单装缺省装配（零组合器 config 自足）：
+// ① db 缺省路径：{home}/forge/db/task-loop/task-loop.db（openDomainDb/domainDbFileName 单源）；
+// ② 服务常驻 provider：db 打开即装配 forgeTasks/forgeCheckpoints 两域服务（无缝门控——
+// 常驻形态，宿主集成态同源消费）；
+// ③ 任务目录缺省约定：home 缺省 = env DSH_HOME（project 插件实况同径；显式 config.home 覆写）；
+// ④ forge 事件日志链（{slug}/dispatch.jsonl 派发运营日志落盘）：tasksHome 注入
+// （组合器 patch config 下发 {DSH_HOME}/forge/projects）时装配 bus→sink→监听器三件；
+// 缺席（单装缺省形态）= 整链零装配零行为变化（AC4 回归锚）。
 // home 缺席 / db 打开失败 = 整体降级缺席（返回 undefined——零 provide，fail-soft 诊断留痕不阻载）。
 import { mkdirSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
@@ -86,9 +86,9 @@ export interface TaskLoopAssemblyConfig {
   /** projectKey → 项目检出根（taskDetail git 只读查找 cwd；缺席 = 空串降级——actualFiles 走 payload files 面） */
   readonly resolveWsPath?: (projectKey: string) => string
   /**
-   * projectKey → 项目工作区根（异步缝——bug 9b3c9a9b 生产装配接线：host/index.ts 经
-   * forge/project-ports-query 查询现取 'forge.projects' 端口 getProject().wsPath（M2 五缝
-   * 退役），项目未注册/查询无应答 = undefined）。在场即优先于
+   * projectKey → 项目工作区根（异步缝——生产装配接线：host/index.ts 经
+   * forge/project-ports-query 查询现取 'forge.projects' 端口 getProject.wsPath（五缝
+   *退役），项目未注册/查询无应答 = undefined）。在场即优先于
    * 同步 resolveWsPath 消费（worker 锚点节 forgeDir 派生 + 结算回收钩子 getProject）；
    * 缺席 = 同步缝形态兼容不变。
    */
@@ -96,7 +96,7 @@ export interface TaskLoopAssemblyConfig {
     projectKey: string,
   ) => Promise<string | undefined>
   /**
-   * 任务目录派生根（bug a93c1277——组合器 patch config 下发 {DSH_HOME}/forge/projects，
+   * 任务目录派生根（组合器 patch config 下发 {DSH_HOME}/forge/projects，
    * 对齐主提案产物树「以 slug 为单位管理运行产物」）：forge 事件日志链装配门——
    * 在场（非空白）= bus→sink→监听器三件装配 + {slug}/dispatch.jsonl 落盘启用；
    * 缺席（单装缺省形态）= 整链零装配，行为零变化。容器目录 = forge-dirs-unification §2.6
@@ -110,11 +110,11 @@ export interface TaskLoopAssemblyConfig {
    */
   readonly registryQuery?: (cwd: string) => string | undefined
   /**
-   * dirKeys 声明表快照闭包（M2 §5.3——唯一数据源；缺省 = 零声明，锚点节规格段降级省略）。
+   * dirKeys 声明表快照闭包（§5.3——唯一数据源；缺省 = 零声明，锚点节规格段降级省略）。
    */
   readonly declarationsOf?: () => readonly ForgeDirDeclaration[]
   /**
-   * 专家档案取用面（bug 044a310c——worker persona 专家人格段缺席判例）：claim 期经
+   * 专家档案取用面（worker persona 专家人格段缺席判例）：claim 期经
    * resolveExpertProfile(taskType, expertKey) 取档案合成人格段「你是<title>」；缺席 =
    * persona 仅程序段形态兼容（service.ts 同语义注记）。装配单源 = faces.createExpertProfileResolver
    * （tool-family.ts resolveWorkerProfile 同源——同一 resolver 两链消费：工具白名单链
@@ -127,7 +127,7 @@ export interface TaskLoopAssemblyConfig {
    */
   readonly resolveWorkerContext?: TasksVerbDeps['resolveWorkerContext']
   /**
-   * 循环登记表注入缝（end-of-loop-instruction 1.8——重建径的写入目标）：生产装配由
+   * 循环登记表注入缝（end-of-loop-instruction——重建径的写入目标）：生产装配由
    * 插件装配面传入循环内核共用单例；缺席 = 装配自建（经 TaskLoopAssembly.registry
    * 暴露）。注入点即组合根——正式装配路径零测试配置切换。
    */
@@ -166,13 +166,13 @@ const RUNTIME_SOURCE_KEYS: ReadonlySet<string> = new Set(FORGE_DIR_SOURCE_KEYS)
 
 /**
  * 规格目录注册表解析缝（forge-dirs-unification §2.3——task-loop 不再自行拼接规格路径）：
- * dirKeys 声明表快照闭包（唯一数据源——反射枚举缺省源已拆除，bug def63c1e）现取第三方
+ * dirKeys 声明表快照闭包（唯一数据源——反射枚举缺省源已拆除）现取第三方
  * 声明，只取目标键 spec.dir 及其依赖闭包内的条目，与 lib/path 基座键合并后经
  * resolveForgeDirs 解析。
  * 声明缺席/声明拉取失败/目标键未声明/解析报错（缺依赖/撞名等）= undefined——锚点节规格段
  * 降级省略，其余锚不变（fail-soft 不阻载）。逐条形状校验 = lib/path dirKeyEntryShapeError
- * 单源（与 project 侧同一套——bug 32532117）：坏形状跳过 + warn 诊断，forge.* 保留名拒绝。
- * 声明按声明方逐条收集（bug fb3777a4——不并入单一对象静默后到者胜），撞名由注册表报错
+ * 单源（与 project 侧同一套）：坏形状跳过 + warn 诊断，forge.* 保留名拒绝。
+ * 声明按声明方逐条收集（不并入单一对象静默后到者胜），撞名由注册表报错
  * 点名两方 + warn 诊断降级。
  */
 function resolveSpecDirViaRegistry(input: {
@@ -191,12 +191,12 @@ function resolveSpecDirViaRegistry(input: {
   ): Record<string, DirKeyEntry | undefined> => entries
   const declarations: ForgeDirDeclaration[] = []
   try {
-    // 唯一数据源 = 注入的声明表快照闭包（M2 数据源；dirKeys.* 反射枚举缺省源已拆除——
-    // bug def63c1e，零声明 = 空集即规格段省略）。
-    // 逐条形状校验（project 侧同源单份——lib/path dirKeyEntryShapeError，bug 32532117）：
+    // 唯一数据源 = 注入的声明表快照闭包（数据源；dirKeys.* 反射枚举缺省源已拆除——
+    // 零声明 = 空集即规格段省略）。
+    // 逐条形状校验（project 侧同源单份——lib/path dirKeyEntryShapeError）：
     // 坏形状跳过 + warn 诊断；forge.* 保留名拒绝（本体权威 = lib-path）。
-    // 按声明方保留来源（bug fb3777a4——不并入单一对象静默后到者胜）；零产出行留痕
-    // （bug 24954442 顺带）。撞名由 resolveForgeDirs 注册表报错点名两个声明方（下方 catch warn）。
+    // 按声明方保留来源（不并入单一对象静默后到者胜）；零产出行留痕
+    // （顺带）。撞名由 resolveForgeDirs 注册表报错点名两个声明方（下方 catch warn）。
     for (const row of input.declarations?.() ?? []) {
       const entries: Partial<ForgeDirs> = {}
       for (const [key, entry] of Object.entries(row.entries)) {
@@ -266,7 +266,7 @@ function resolveSpecDirViaRegistry(input: {
         { slug: input.slug },
       )
     } catch (cause) {
-      // 撞名/成环/缺依赖报错不静默（bug fb3777a4——撞名消息点名两个声明方，Spec §2.2 同口径）
+      // 撞名/成环/缺依赖报错不静默（撞名消息点名两个声明方，Spec §2.2 同口径）
       const message = cause instanceof Error ? cause.message : String(cause)
       input.diag?.(`[task-loop] dirKeys 声明解析降级：${message}`, 'warn')
       return undefined
@@ -281,7 +281,7 @@ function resolveSpecDirViaRegistry(input: {
 }
 
 /**
- * worker 任务目录锚点节缺省真身（bug 26dff330——供给端收口）：此前 resolveWorkerContext
+ * worker 任务目录锚点节缺省真身（供给端收口）：此前 resolveWorkerContext
  * 从未在生产装配注入，worker 简报恒无任务目录锚点段、{task_loop.task_dir} 占位符无值，
  * worker 自行猜测落点（<ws>/.forge/task-logs/ 等漂移拼写）→ 回收钩子恒 runtime dir absent。
  * 缺省真身 = containerDirOf 单源容器目录 → taskLogsDirOf 派生任务日志目录（与回收钩子
@@ -297,7 +297,7 @@ export function createDefaultResolveWorkerContext(deps: {
   readonly resolveWsPathAsync?: (
     projectKey: string,
   ) => Promise<string | undefined>
-  /** dirKeys 声明表快照闭包（唯一数据源——反射枚举缺省源已拆除，bug def63c1e） */
+  /** dirKeys 声明表快照闭包（唯一数据源——反射枚举缺省源已拆除） */
   readonly declarationsOf?: () => readonly ForgeDirDeclaration[]
   readonly dshHome?: string
   readonly diag?: AssemblyDiag
@@ -314,8 +314,8 @@ export function createDefaultResolveWorkerContext(deps: {
         'warn',
       )
     }
-    // ws 根解析：异步缝在场即优先（生产 project-ports 查询接线——bug 9b3c9a9b，M2 五缝
-    // 退役后经 forge/project-ports-query 现取），缺席退同步缝
+    // ws 根解析：异步缝在场即优先（生产 project-ports 查询接线——五缝
+    //退役后经 forge/project-ports-query 现取），缺席退同步缝
     const ws =
       deps.resolveWsPathAsync !== undefined
         ? ((await deps.resolveWsPathAsync(projectKey)) ?? '')
@@ -377,21 +377,21 @@ export interface TaskLoopAssembly {
   readonly events: ReturnType<typeof createTaskEvents>
   /**
    * projectKey → 项目工作区根（装配期定稿的 resolveWsPath——config 注入或空串缺省）。
-   * 暴露给装配面：recurrence faces 的卷宗探测（T3 建模报告在场判定）需要项目根解析，
+   * 暴露给装配面：recurrence faces 的卷宗探测（建模报告在场判定）需要项目根解析，
    * 与 git 查找同源同值。
    */
   readonly resolveWsPath: (projectKey: string) => string
-  /** projectKey → 项目工作区根（异步缝——bug 9b3c9a9b 生产接线；缺席 = 未接线形态）。 */
+  /** projectKey → 项目工作区根（异步缝——生产接线；缺席 = 未接线形态）。 */
   readonly resolveWsPathAsync?: (
     projectKey: string,
   ) => Promise<string | undefined>
   /**
-   * forge 事件发射器（bug a93c1277——tasksHome 注入时装配，emit 直通 bus；监听器唯一写者
+   * forge 事件发射器（tasksHome 注入时装配，emit 直通 bus；监听器唯一写者
    * 落盘 {slug}/dispatch.jsonl）。缺席 = 事件链零装配（单装缺省形态，行为零变化）。
    */
   readonly forgeEvents?: ForgeEventSink
   /**
-   * projectKey → 容器库目录（bug a93c1277——循环启动时点直记 sink 记忆的解析缝：
+   * projectKey → 容器库目录（循环启动时点直记 sink 记忆的解析缝：
    * 循环径不经 tool 执行点，prepare 的 cwd 缝不可达）。与 forgeEvents 同门装配/缺席。
    */
   readonly containerDirOf?: (projectKey: string) => string
@@ -408,7 +408,7 @@ export interface TaskLoopAssembly {
   /**
    * 会话 cwd → 主检出归拢 projectKey（forge-dirs-unification §2.6——projectKeyOfCwd 单源：
    * 事件链 sink.resolveDir 与结算回收钩子 deriveTaskStoreDir 共消费同一归拢取法——bug
-   * 245bacf3：钩子不得绕开归拢直派 worktree 键。会话目录缺席 = fail-loud 拒解析）。
+   * ：钩子不得绕开归拢直派 worktree 键。会话目录缺席 = fail-loud 拒解析）。
    */
   readonly projectKeyOfCwd: (workspaceDir: string) => string
   /**
@@ -504,7 +504,7 @@ function createResidentServices(
     ...(config.resolveExpertProfile !== undefined
       ? { resolveExpertProfile: config.resolveExpertProfile }
       : {}),
-    // worker 任务目录锚点节（bug 26dff330——缺省真身接线；显式注入优先）
+    // worker 任务目录锚点节（缺省真身接线；显式注入优先）
     ...(config.resolveWorkerContext !== undefined
       ? { resolveWorkerContext: config.resolveWorkerContext }
       : containerDirDefaultOf !== undefined
@@ -561,7 +561,7 @@ function forgeEventsChainOf(
   })
   const detachLogListener = attachForgeLogListener(bus, {
     resolveContainerDir: (event) => sink.dirOf(event.sessionId),
-    ...(diag !== undefined ? { diag } : {}), // 目录解析不出/loop-state 落盘失败告警（1.10）
+    ...(diag !== undefined ? { diag } : {}), // 目录解析不出/loop-state 落盘失败告警
   })
   diag?.(
     '[task-loop] forge 事件日志链装配（tasksHome 注入）——{slug}/dispatch.jsonl 落盘启用',
@@ -720,12 +720,12 @@ function reconcileOf(
         )
       }
     }
-    // 重建步（对账后追加——end-of-loop-instruction 1.8）：等待处理的登记按 loop-state 重建
+    // 重建步（对账后追加——end-of-loop-instruction）：等待处理的登记按 loop-state 重建
     await rebuildAwaiting()
   }
 }
 
-/** 任务目录缺省约定单源：显式 config.home > env DSH_HOME（project 实况同径；双缺 = undefined）。链后规范化（forge-home-path-canonicalization）：最终值收敛真实路径——入口拼写（junction/subst/8.3）与真实路径同径。 */
+/** 任务目录缺省约定单源：显式 config.home > env DSH_HOME（project 实况同径；双缺 = undefined）。链后规范化（forge-home-path-canonicalization）：最终值收敛真实路径——入口拼写（junction/subst）与真实路径同径。 */
 export function resolveTaskLoopHome(
   config: Pick<TaskLoopAssemblyConfig, 'home'>,
 ): string | undefined {
@@ -733,7 +733,7 @@ export function resolveTaskLoopHome(
   return raw === undefined ? undefined : canonicalizePath(raw)
 }
 
-// ─────────────────────────── 重启重建等待处理的登记（end-of-loop-instruction 1.8） ───────────────────────────
+// ─────────────────────────── 重启重建等待处理的登记（end-of-loop-instruction） ───────────────────────────
 
 /** loop-state 事件行窄读（dispatch.jsonl payload——重建读面只取词表字段） */
 interface LoopStateEventRow {
@@ -907,7 +907,7 @@ interface AwaitingRebuildDeps {
 }
 
 /**
- * loop-rebuild 状态日志发射（end-of-loop-instruction 1.11——启动重建逐容器一条，经事件
+ * loop-rebuild 状态日志发射（end-of-loop-instruction——启动重建逐容器一条，经事件
  * 总线由 dispatch.jsonl 唯一写者落盘；三类状态日志事件不产生诊断日志——发射失败 fail-soft
  * 静默）。发起会话缺席（空串）或发射缝缺席 = 跳过；发射前直记会话容器目录（写者归属
  * 判定的落盘前提，幂等不覆写）。
@@ -939,16 +939,16 @@ function emitLoopRebuildLog(
 }
 
 /**
- * 启动重建等待处理的登记（reconcile 对账后追加步——end-of-loop-instruction 1.8）：
+ * 启动重建等待处理的登记（reconcile 对账后追加步——end-of-loop-instruction）：
  * 逐容器（task_tasks 去重枚举）读 dispatch.jsonl 取最后一条 loop-state——
  * · finish-all/timeout/halt/suspend：重建为等待处理的登记，发起会话与接管集取自事件；
- *   计数（taskStats）、阻塞信息（blocked 结算行 + 任务目录派生）与飞轮指标
- *   （flywheelMetricsOf/usedFixRoundsOf）现算一次写入，之后渲染不再查库；
+ * 计数（taskStats）、阻塞信息（blocked 结算行 + 任务目录派生）与飞轮指标
+ * （flywheelMetricsOf/usedFixRoundsOf）现算一次写入，之后渲染不再查库；
  * · suspend：重建为挂起投影（suspended.deadlock——按 S3 渲染），scenario 沿用原值；
  * · 容器内循环来源的已挂起任务不论 verb 一律入 rebuild.leftoverSuspended（循环级「遗留」行）；
  * · startup/stop/无事件：不重建。
  * 多条登记按事件时间先后排序入册；全径 fail-soft——单容器失败 warn 留痕不阻载。
- * loop-rebuild 状态日志（end-of-loop-instruction 1.11）：逐容器发射缝在场即发一条——
+ * loop-rebuild 状态日志（end-of-loop-instruction）：逐容器发射缝在场即发一条——
  * 容器、最后一条 loop-state 的 verb 与 scenario、是否重建；不产生诊断日志（落盘前提
  * 缺席的告警归写者既有径）。
  */
@@ -1165,7 +1165,7 @@ async function buildRebuiltRecord(input: {
     source: { slug },
     ownerSessionId: last.ownerSessionId,
     projectId: projectKey,
-    // 运行时目录（end-of-loop-instruction 7.1——重启重建写点：{containerDir}/{slug} 与
+    // 运行时目录（end-of-loop-instruction——重启重建写点：{containerDir}/{slug} 与
     // task_loop.runtime_dir 同径，与启动径 driver.start 同一登记单源）
     runtimeDir: join(input.containerDir, slug),
     takeoverSessions: new Set(last.takeoverSessions),

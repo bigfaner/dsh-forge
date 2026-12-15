@@ -1,5 +1,5 @@
-// matchAcSettlements 聚合动词测试（plugin-spec/1.6 契约变更）：匹配纯函数四分支
-// （归一化命中 / 不命中 / 空集 / 多 AC 混合）+ OR 聚合（fix 补结算不覆写已达成 met）
+// matchAcSettlements 聚合动词测试（plugin-spec 契约变更）：匹配纯函数四分支
+// （归一化命中 不命中 空集 多 AC 混合）+ OR 聚合（fix 补结算不覆写已达成 met）
 // + 服务方法接线（每任务最新结算行单源）。
 import { beforeEach, describe, expect, it } from 'vitest'
 import {

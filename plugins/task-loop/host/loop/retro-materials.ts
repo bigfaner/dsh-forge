@@ -2,12 +2,12 @@
 // 该读的文件绝对路径——扫描与结构化（零文本渲染）之外，本模块提供行集拼装
 // retroMaterialLines（S4 消息「复盘材料」行的数据面：绝对路径 + 类别与事实摘要）。
 // 扫描规则（纯读盘，零写；任一步读失败 = 该项缺席，不抛）：
-//   · 事件流 = {任务循环运行时目录}/dispatch.jsonl；
-//   · 任务目录 = 运行时目录下的直接子目录（名即 localId；'_' 前缀为非任务目录如 _pool）；
-//   · 异常任务 = 有事故子文件夹（内含 settlement.json / triage.md / error.log）或顶层
-//     resume.md，或事件流里被处置过（triage-decided）、末次结果非 success；
-//   · 事件流逐行解析（残缺行跳过）：triage-decided 计处置轮次、task-worker-done 取末次结果；
-//   · 卷宗/规格正本在盘才列（spec.dir 缺席或不在盘 = 不列）。
+// · 事件流 = {任务循环运行时目录}/dispatch.jsonl；
+// · 任务目录 = 运行时目录下的直接子目录（名即 localId；'_' 前缀为非任务目录如 _pool）；
+// · 异常任务 = 有事故子文件夹（内含 settlement.json / triage.md / error.log）或顶层
+// resume.md，或事件流里被处置过（triage-decided）、末次结果非 success；
+// · 事件流逐行解析（残缺行跳过）：triage-decided 计处置轮次、task-worker-done 取末次结果；
+// · 卷宗/规格正本在盘才列（spec.dir 缺席或不在盘 = 不列）。
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, sep } from 'node:path'
 import { z } from 'zod'

@@ -1,6 +1,6 @@
-// bug 82e26739（e2e 欠账卡伪清账）定向单测——两种伪清形态的结算门：
+// （e2e 欠账卡伪清账）定向单测——两种伪清形态的结算门：
 // ① evidence_debt 申报 specs 指向非 e2e 执行树（vitest 单测/源码文件）→ submit_task 直接拒写
-//    （入参校验，错误信息写明原因与改法）；
+// （入参校验，错误信息写明原因与改法）；
 // ② 欠账卡（context E2E_DEBT_SOURCE 在场）无验收判据（ac_json 空）→ 不得结算 success。
 // e2e spec 判定口径：仓内既定划分——Playwright 旅程 *.spec.ts（e2e/specs 执行树，suite
 // 相对路径形如 specs/a.spec.ts 亦合法）；vitest 单测为 *.test.ts（vitest.config.ts include 面）。

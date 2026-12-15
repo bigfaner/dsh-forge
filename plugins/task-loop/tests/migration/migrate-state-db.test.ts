@@ -1,7 +1,7 @@
-// 迁移脚本 task-loop 搬行段——判例 fixture 驱动测试（plugin-task-loop 1.16）。
+// 迁移脚本 task-loop 搬行段——判例 fixture 驱动测试（plugin-task-loop）。
 // 被测脚本 = scripts/migrate-state-db.mjs（task-loop 搬行段）；判例库 = tests/db/fixtures/
-// 六类预置判例（plugin-task-loop 1.6 入仓基座）。搬行口径 = proposal §二迁移段 +
-// entities.md 迁移映射终态；判例链抽样门 / 断代 / fix 判别三段 / checkpoints slug 回填 /
+// 六类预置判例（plugin-task-loop 入仓基座）。搬行口径 = proposal §二迁移段 +
+// entities.md 迁移映射终态；判例链抽样门 断代 / fix 判别三段 / checkpoints slug 回填 /
 // 幂等 + 新线版本门 / copy-out 只读旧库零触碰 + 幂等 + 新线版本门逐项覆盖。
 import {
   existsSync,
@@ -49,7 +49,7 @@ const runMigration = mod[RUN] as (
 const v1Statements = mod[STATEMENTS_KEY] as string[]
 const columnMap = mod[COLUMN_MAP_KEY] as ColumnMapDoc
 
-// 1.40：better-sqlite3 CJS require 退役——lib-db ESM default import（node:sqlite 适配层）。
+// better-sqlite3 CJS require退役——lib-db ESM default import（node:sqlite 适配层）。
 
 type LegacyRow = Record<string, SQLInputValue>
 interface Fixture {

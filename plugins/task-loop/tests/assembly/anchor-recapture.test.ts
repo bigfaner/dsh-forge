@@ -1,4 +1,4 @@
-// 链 owner 会话锚重捕获（bug 88e9b0d3——宿主重启后模块级 chainOwnerSession 回 undefined，
+// 链 owner 会话锚重捕获（宿主重启后模块级 chainOwnerSession 回 undefined，
 // 两处读缝失效：retro-done 钩子零判定（node-done 事件与节点收口通知都不发）/ stopChain 零停链）。
 // 单元面（经正式装配入口 taskLoopPlugin——重捕获助手读模块级投影句柄与锚，单元语义
 // 也在装配内验证）+ 装配面（模拟重启：新插件实例 + 既有会话投影 created 未结束 →

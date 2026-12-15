@@ -1,14 +1,14 @@
-// checkpoints 四指标 slug 维度现算（plugin-task-loop 1.9，模块③——entities.md §3.2④ pin）。
+// checkpoints 四指标 slug 维度现算（plugin-task-loop，模块③——entities.md §3.2④ pin）。
 // 纯读现算：零跨域调用、零缓存、零进程触面——口径单源 = task_settlements（经 JOIN task_tasks
 // 取 project_key/slug 归属）+ task_checkpoints（project_key+slug 前导谓词）。
-// - firstPassRate：首结算即 success 的任务数 / 已结算任务数（首结算 = 链内最早一行，
-//   排序锚 created_at, seq——禁 ORDER BY id，UUID 无序）。
+// - firstPassRate：首结算即 success 的任务数 已结算任务数（首结算 = 链内最早一行，
+// 排序锚 created_at, seq——禁 ORDER BY id，UUID 无序）。
 // - reworkRatio：非 fix 链产生的返工结算行数（fix_root_id IS NULL ∧ result='blocked'——根
-//   任务 blocked 结算行） / 结算总行数（一任务多结算全计——rework 全史保留口径）。
+// 任务 blocked 结算行） 结算总行数（一任务多结算全计——rework 全史保留口径）。
 // - reviewWaves：task_checkpoints mark='review-wave-N' 的行数（无波 = 0；按波聚合一波一行——
-//   bug fe8d5cb5 口径统一：与 driver waveCount = 行数同口径，弃 max(wave_seq) 旧口径）。
+// 口径统一：与 driver waveCount = 行数同口径，弃 max(wave_seq) 旧口径）。
 // - fixDensity：fix_root_id 链去重计链数，每链取最新 success 的 commit_hash 去重，
-//   ÷ 已结算任务数（FIX_DENSITY_FORMULA pin——shared/contract-constants.ts 单源）。
+// ÷ 已结算任务数（FIX_DENSITY_FORMULA pin——shared/contract-constants.ts 单源）。
 import type { SQLInputValue } from 'node:sqlite'
 import type Database from '@dsh-forge/lib-db'
 import {
@@ -116,7 +116,7 @@ export function computeMetrics(
   // 分子 = 每链最新 success commit_hash 去重后的链数（同 commit 跨链合并计数）。
   const fixChainCount = new Set(latestCommitByChain.values()).size
 
-  // reviewWaves：容器内 review-wave-N 行数（一波一行；与 driver waveCount 行数口径一致——bug fe8d5cb5）。
+  // reviewWaves：容器内 review-wave-N 行数（一波一行；与 driver waveCount 行数口径一致）。
   const waves = db
     .prepare<SQLInputValue | undefined, { total: number }>(
       `SELECT COUNT(*) AS total FROM task_checkpoints

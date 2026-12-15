@@ -1,5 +1,5 @@
-// checkpoints 域三法测试（plugin-task-loop 1.9——code-design 模块③ slug 容器锚改造）：
-// proposal_id FK 退役 → slug 弱引用（悬空不拒写）；wave_seq max+1 与 ensureCheckpoint 唯一
+// checkpoints 域三法测试（plugin-task-loop——code-design 模块③ slug 容器锚改造）：
+// proposal_id FK退役 → slug 弱引用（悬空不拒写）；wave_seq max+1 与 ensureCheckpoint 唯一
 // 预检按 (project_key, slug, mark) 圈定；里程碑唯一拒重打；append-only 双触发器。
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
@@ -182,7 +182,7 @@ describe('checkpoints 三法 slug 锚', () => {
     )
     expect(other.appended).toBe(true)
     // review-wave-N 自动递增经 ensure 径同样成立（无显式 waveSeq = 追加下一波；幂等 no-op
-    // 仅对显式 waveSeq 或非递增标记成立——core 直迁语义）
+    // 仅对显式 waveSeq 或非递增标记成立——core 语义）
     expect(
       (await svc.ensureCheckpoint(input({ mark: 'review-wave-N' }))).checkpoint
         ?.waveSeq,

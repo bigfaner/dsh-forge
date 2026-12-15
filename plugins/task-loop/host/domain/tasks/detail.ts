@@ -1,4 +1,4 @@
-// taskDetail——任务域读面详情法（core forge/tasks/detail.ts 直迁——plugin-task-loop 1.7 内联
+// taskDetail——任务域读面详情法：
 // + v1 列面适配：task_records note/payload 列面；文档注册面随 features/proposals 域退役，
 // refs 降级为锚点提取（resolved=false 置灰诚实呈现））。
 // 载荷构成：TaskCard 全量 + records 时间线 / waitingOnMe / sessions 双源分型 / actualFiles

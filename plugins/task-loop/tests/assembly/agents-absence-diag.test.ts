@@ -69,7 +69,7 @@ function stubCtx(
 }
 
 // ── run-dag-tasks handler 替身（捕获装配注入的 resolveAgent / enterAgent 现查缝——
-//    被测物是 index.ts 闭包里的缺席分支，handler 本体不在测面）──
+// 被测物是 index.ts 闭包里的缺席分支，handler 本体不在测面）──
 const handlerDepsCapture = vi.hoisted(() => ({
   deps: undefined as RunDagTasksDeps | undefined,
 }))

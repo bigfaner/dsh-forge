@@ -1,5 +1,5 @@
-// to-tasks SKILL.md 快照契约测试（plugin-task-loop 1.11——code-design §5 首个失败测试落位；
-// task-tools-card-query——batch_add_tasks/add_task 合并为 add_tasks 后随迁对读）：
+// to-tasks SKILL.md 快照契约测试（plugin-task-loop——code-design §5 首个失败测试落位；
+// task-tools-card-query——batch_add_tasks/add_task 合并为 add_tasks 后对读）：
 // SKILL.md 模板行 vs add_tasks 工具 schema 必填参数文本级对读 + 单次全批调用形态断言
 // + 禁散调 grep + skill id 目录名约定 + shared 契约常量快照一致。
 import { readFileSync } from 'node:fs'
@@ -25,7 +25,7 @@ const tool = createAddTasksTool({
 const REQUIRED_ROOT_PARAMS =
   (tool.parameters.required as readonly string[] | undefined) ?? []
 
-/** 任务项格（模板必须逐格覆盖的 agent 面参数——snake_case 12 键；type 已退役由 expert 承位）。 */
+/** 任务项格（模板必须逐格覆盖的 agent 面参数——snake_case 键；type 已退役由 expert 承位）。 */
 const ITEM_PARAMS = [
   'local_id',
   'title',
@@ -82,7 +82,7 @@ describe('to-tasks SKILL.md 快照契约', () => {
     expect(doc).toContain('阻断级')
     expect(doc).toContain('建议级')
     expect(doc).toContain('必须修订后才进入派发')
-    // 阻断级穷举七项逐项独有锚（bug 00a3c8ca——只锚「阻断级」宽泛词时删任一项测试仍绿）
+    // 阻断级穷举七项逐项独有锚（只锚「阻断级」宽泛词时删任一项测试仍绿）
     expect(doc).toContain('漏判据')
     expect(doc).toContain('判据改写')
     expect(doc).toContain('判据互斥')

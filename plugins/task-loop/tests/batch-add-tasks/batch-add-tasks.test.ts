@@ -1,5 +1,5 @@
-// add_tasks 合并工具测试（task-tools-card-query Goal #1——add_task 与 batch_add_tasks
-// 退役合并；tool = 域服务薄封装 + n=1 与 n≥1 同一实现 + dry-run 收集制校验错误信封
+// add_tasks 合并工具测试（task-tools-card-query——add_task 与 batch_add_tasks
+//退役合并；tool = 域服务薄封装 + n=1 与 n≥1 同一实现 + dry-run 收集制校验错误信封
 // {index, local_id, field, code, message, fix_hint} + ADD_TASKS_DESCRIPTION 规则清单）。
 import { beforeEach, describe, expect, it } from 'vitest'
 import { ToolArgsError } from '@deepseek-ai/dsh-tools'
@@ -756,7 +756,7 @@ describe('fix_of 修复链（取代 source_task 对 + block_source 顶层键）'
           blockSource: true,
         },
       )
-      sourceLocalId = fix.localId // fix-1 → fix-2 → … → fix-6（fix_of 列逐级上指）
+      sourceLocalId = fix.localId // → → … → （fix_of 列逐级上指）
     }
     expect(sourceLocalId).toBe('fix-6')
     const r = await exec({
@@ -783,7 +783,7 @@ describe('fix_of 修复链（取代 source_task 对 + block_source 顶层键）'
       code: 'ERR_CHAIN_DEPTH_EXCEEDED',
     })
     expect(errors[0]!.message).toContain('上限 6')
-    expect(countRows(h, 'task_tasks', 'alpha')).toBe(7) // S + fix-1..6，第 7 级零写入
+    expect(countRows(h, 'task_tasks', 'alpha')).toBe(7) // S + ..6，第 7 级零写入
   })
 
   it('disc 继任不耗深：fix 链 6 级后经 disc 继任再派 fix 仍受上限约束但 disc 不计深', async () => {
@@ -832,7 +832,7 @@ describe('fix_of 修复链（取代 source_task 对 + block_source 顶层键）'
         sourceTask: { slug: 'alpha', localId: s2.localId },
       },
     )
-    // disc 继任上再派 fix：链深只计 fix 祖先（fix-1）= 2 ≤ 6 → 放行
+    // disc 继任上再派 fix：链深只计 fix 祖先= 2 ≤ 6 → 放行
     const r = await exec({
       slug: 'alpha',
       tasks: [
@@ -883,7 +883,7 @@ describe('fix_of 修复链（取代 source_task 对 + block_source 顶层键）'
     expect(countRows(h, 'task_tasks', 'alpha')).toBe(1)
   })
 
-  // bug 0de1f459：建卡面对「源已终态」的口径——fix 径（block_source=true，工具缺省）拒收零副作用；
+  // 建卡面对「源已终态」的口径——fix 径（block_source=true，工具缺省）拒收零副作用；
   // disc 径（block_source=false）放行且源状态不动（disc = 不挂等待边、不阻塞源的整改继任）。
   const completedSource = async (): Promise<{
     taskId: string

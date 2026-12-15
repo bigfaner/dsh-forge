@@ -1,40 +1,39 @@
-// 1.41 随三段注册面自 src/client-plugin/ 平移本包（装配缝归插件域，AGENTS §1.3）——语义逐字保持。
-// loop-event-delivery 1.9 · 消息面事件折叠条目组——Chat 节点定义对（纯模块零 import——
+// loop-event-delivery · 消息面事件折叠条目组——Chat 节点定义对（纯模块零 import——
 // classic script bundle 自含纪律，progress-node.ts 同型）。
-// loop-message-consolidation 1.2：组模型扩收 'forge/progress' 事件（循环进度卡数据源）
-// ——progress 条目与消息条目同组 fold、尾成员发射/交棒（新 progress 到达即组块重放，
+// loop-message-consolidation：组模型扩收 'forge/progress' 事件（循环进度卡数据源）
+//——progress 条目与消息条目同组 fold、尾成员发射/交棒（新 progress 到达即组块重放，
 // 任务行原地更新零新条目）；聚合面归壳树 forge-event-data.ts（数据守卫唯一 runtime
 // 消费者纪律——client 树只透传条目）。
 //
-// forge-progress-card-invariant-hardening 1.3（D1+D3+D4）：
-//   - D3 数据即锚：三张 turn 台账（turnStartSeqs/turnEndSeqs/turnHasAnswer）及其
-//     fold 分支（turn/start、turn/end、assistant/message）全量拆除——台账追官方私有
-//     口径微调即击穿（判例 d44fbaec），条目 turnId 戳随之退役（归属判定不再需要）。
-//     anchorSeq = 组末成员真实 seq，每帧从组模型数据重导出。
-//   - D1 单快照：visible / anchorSeq 物化决策只由当帧 fold 全量状态现算；
-//     previousStateOf 恢复值退出决策路径，仅保留组数据透传（withdrew 断言保活）。
-//   - D4 裁决让渡：折叠/位置归属由官方谓词单点裁决，本模块残余官方口径依赖收敛至
-//     forgeEventGroupAnchorSeq 单一纯函数入口（契约面注释见该函数）。
+// forge-progress-card-invariant-hardening（D1+D3+D4）：
+// - D3 数据即锚：三张 turn 台账（turnStartSeqs/turnEndSeqs/turnHasAnswer）及其
+// fold 分支（turn/start、turn/end、assistant/message）全量拆除——台账追官方私有
+// 口径微调即击穿（判例），条目 turnId 戳随之退役（归属判定不再需要）。
+// anchorSeq = 组末成员真实 seq，每帧从组模型数据重导出。
+// - D1 单快照：visible / anchorSeq 物化决策只由当帧 fold 全量状态现算；
+// previousStateOf 恢复值退出决策路径，仅保留组数据透传（withdrew 断言保活）。
+// - D4 裁决让渡：折叠/位置归属由官方谓词单点裁决，本模块残余官方口径依赖收敛至
+// forgeEventGroupAnchorSeq 单一纯函数入口（契约面注释见该函数）。
 //
-// forge-progress-card-invariant-hardening 1.4（D2 分态交保 + fail-visible）：
-//   - D2 分态交保：曾物化（emit 过）的组 → hidden 交棒必须携带真成员序列与真锚
-//     （anchorSeq 从交棒数据重导出——禁止非空组降为 hidden 空组顶掉已渲染卡）；从未
-//     物化的组 → 不注册 chat target（回 null——withdrew 断言只禁已物化回 null）+ 诊断留痕。
-//   - fail-visible（提案配套纪律 3）：物化缺口/镜像击穿显式诊断站点（诊断通道经
-//     setForgeEventNodeDiag 注入面——纯模块零 import 纪律下的合规发射面）。
+// forge-progress-card-invariant-hardening（D2 分态交保 + fail-visible）：
+// - D2 分态交保：曾物化（emit 过）的组 → hidden 交棒必须携带真成员序列与真锚
+// （anchorSeq 从交棒数据重导出——禁止非空组降为 hidden 空组顶掉已渲染卡）；从未
+// 物化的组 → 不注册 chat target（回 null——withdrew 断言只禁已物化回 null）+ 诊断留痕。
+// - fail-visible（提案配套纪律 3）：物化缺口/镜像击穿显式诊断站点（诊断通道经
+// setForgeEventNodeDiag 注入面——纯模块零 import 纪律下的合规发射面）。
 //
-//   ① forgeEventStreamDefinition（状态机，无 target——官方 inboxDefinition 同型）：
-//      常量 id 单 Context 折叠全会话 user/message 流 → 分组模型（人类插话 = 分组
-//      锚点：插话后事件开新组）。每次 user/message 到达 Context revision++ → 依赖
-//      它的组节点全部重放（官方 reader dependency 机械）——组成员集合恒为最新。
-//   ② forgeEventGroupDefinition（target 'chat'）：每条 forge 事件消息一个 Context
-//      （id = 消息 id——id 键控增量渲染）；buildViewNode 仅组的末成员发射组块节点
-//      （anchorSeq = 组末成员真实 seq——组块锚在组尾，后续人类气泡自然排后），其余
-//      成员回同 key + visibility:'hidden'（官方增量 flush 禁已物化 target 回 null——
-//      client.js:2505 withdrew 断言；hidden 保底零重复渲染）。
+// ① forgeEventStreamDefinition（状态机，无 target——官方 inboxDefinition 同型）：
+// 常量 id 单 Context 折叠全会话 user/message 流 → 分组模型（人类插话 = 分组
+// 锚点：插话后事件开新组）。每次 user/message 到达 Context revision++ → 依赖
+// 它的组节点全部重放（官方 reader dependency 机械）——组成员集合恒为最新。
+// ② forgeEventGroupDefinition（target 'chat'）：每条 forge 事件消息一个 Context
+// （id = 消息 id——id 键控增量渲染）；buildViewNode 仅组的末成员发射组块节点
+// （anchorSeq = 组末成员真实 seq——组块锚在组尾，后续人类气泡自然排后），其余
+// 成员回同 key + visibility:'hidden'（官方增量 flush 禁已物化 target 回 null——
+// client.js withdrew 断言；hidden 保底零重复渲染）。
 //
 // 分组/成员判定全部为纯 fold（日志纯函数——事件重放/会话 fork 保真）。
-// 数据守卫归壳树 views/session/forge-event-data.ts（1.17 报障收口先例——守卫归唯一
+// 数据守卫归壳树 views/session/forge-event-data.ts（报障收口先例——守卫归唯一
 // runtime 消费者）。
 
 /** forge 事件径消息的 source kind 集合（faces.ts 铸造三值——GUI 折叠判别单源） */
@@ -53,7 +52,7 @@ export const FORGE_EVENT_NODE_SLOT = 'conversation.chat.node'
 /** 官方 Chat 目标键（forgeEventGroupDefinition.target 与 previousStateOf 窄读同源） */
 const CHAT_TARGET = 'chat'
 
-/** 'forge/progress' 会话事件类型键（单源在 lib-api plugin-events——M3 事件类型化；bundle 期内联） */
+/** 'forge/progress' 会话事件类型键（单源在 lib-api plugin-events——事件类型化；bundle 期内联） */
 import { FORGE_PROGRESS_EVENT_TYPE } from '@dsh-forge/lib-api/plugin-events'
 import { z } from 'zod'
 export { FORGE_PROGRESS_EVENT_TYPE }
@@ -66,7 +65,7 @@ export { FORGE_PROGRESS_EVENT_TYPE }
  */
 let forgeEventNodeWarn: ((message: string) => void) | undefined
 
-/** 装配缝注入诊断通道（plugin.ts registerEventEntriesNode 调用；传 undefined 摘除） */
+/** 装配缝注入诊断通道（plugin.ts registerEventEntriesNode 调用；传 undefined摘除） */
 export function setForgeEventNodeDiag(
   warn: ((message: string) => void) | undefined,
 ): void {
@@ -77,7 +76,7 @@ export function setForgeEventNodeDiag(
 function forgeEventNodeDiag(message: string): void {
   forgeEventNodeWarn?.(message)
 }
-/** progress 组块节点 Context id 前缀（与消息 id 命名空间隔离——1.17 'forge-progress-<seq>' 避撞） */
+/** progress 组块节点 Context id 前缀（与消息 id 命名空间隔离——'forge-progress-<seq>' 避撞） */
 export const FORGE_EVENT_PROGRESS_ID_PREFIX = 'forge-event-progress-'
 
 /** 组内单条事件条目（消息文本解析产物——徽记/任务/摘要 + 原文整段） */
@@ -107,7 +106,7 @@ export interface ForgeEventGroup {
   readonly lastSeq: number
   /** 组内条目（时序） */
   readonly entries: readonly ForgeEventEntry[]
-  /** 组内 'forge/progress' 事件条目（1.2 循环进度卡数据源；旧缓存缺省） */
+  /** 组内 'forge/progress' 事件条目（循环进度卡数据源；旧缓存缺省） */
   readonly progress?: readonly ForgeProgressEntry[]
 }
 
@@ -131,7 +130,7 @@ export interface ForgeProgressEntry {
 }
 
 /** 消息流折叠模型（state-only 单 Context 累积态；closed = 末组已被人类插话收口）。
- *  D3：turn 台账字段全量退役——折叠只认成员序列，turn 生命周期事件零参与。 */
+ * D3：turn 台账字段全量退役——折叠只认成员序列，turn 生命周期事件零参与。 */
 export interface ForgeEventStreamState {
   readonly groups: readonly ForgeEventGroup[]
   readonly closed: boolean
@@ -151,7 +150,7 @@ export interface ForgeMessageEventLike {
 }
 
 /** user/message / 'forge/progress' 载荷 schema（外部数据入口收窄——AGENTS §1.12；字段级 catch 承载「畸形
- *  弃字段不弃行」容错（判例 df44fcfa），safeParse 只裁决平面对象——字段形状守卫仍归既有守卫单点） */
+ * 弃字段不弃行」容错（判例），safeParse 只裁决平面对象——字段形状守卫仍归既有守卫单点） */
 const FORGE_MESSAGE_DATA_SCHEMA = z.looseObject({
   id: z.string().catch('').optional(),
   content: z
@@ -234,7 +233,7 @@ export interface ForgeEventNodeData {
   readonly progress?: ForgeProgressEntry[]
 }
 
-/** 上次物化节点透传切片（官方快照 data 原始形状不进契约——镜像击穿守卫归 previousStateOf 单点窄读，判例 ede8af10） */
+/** 上次物化节点透传切片（官方快照 data 原始形状不进契约——镜像击穿守卫归 previousStateOf 单点窄读，判例） */
 export type ForgeEventNodeDataRaw = ForgeEventNodeData | Record<never, never>
 
 export interface ForgeEventMaterializedNode {
@@ -362,13 +361,13 @@ function progressEntryOf(
 }
 
 /** fold 单元：一条事件 → 下一模型（纯函数——重放保真；他形事件原引用返回）。
- *  D3：只认 user/message（forge 源/人类插话）与 'forge/progress' 两类——
- *  turn/start、turn/end、assistant/message 台账分支全量拆除（零参与折叠）。 */
+ * D3：只认 user/message（forge 源/人类插话）与 'forge/progress' 两类——
+ * turn/start、turn/end、assistant/message 台账分支全量拆除（零参与折叠）。 */
 export function foldForgeEventMessage(
   state: ForgeEventStreamState,
   event: ForgeMessageEventLike,
 ): ForgeEventStreamState {
-  // 'forge/progress' 事件（1.2 循环进度卡数据源）：同组 fold 语义——开组中追加 progress
+  // 'forge/progress' 事件（循环进度卡数据源）：同组 fold 语义——开组中追加 progress
   // 条目（lastSeq 推进 = 组尾轨）；插话后/首枚开新组。畸形载荷原引用返回零污染。
   if (event?.type === FORGE_PROGRESS_EVENT_TYPE) {
     const entry = progressEntryOf(event, messageDataOf(event.data))
@@ -416,7 +415,7 @@ export function foldForgeEventMessage(
   if (isForgeSource(source)) {
     const entry = entryOf(event, data)
     const last = state.groups.at(-1)
-    // 末组在场且未被插话收口 → 追加行（增量）；否则（首组 / 插话后）开新组
+    // 末组在场且未被插话收口 → 追加行（增量）；否则（首组 插话后）开新组
     if (last !== undefined && !state.closed) {
       return {
         ...state,
@@ -528,18 +527,18 @@ function streamStateOf(
  *
  * 契约面声明（官方口径依赖逐条标注；版本 pin：@deepseek-ai/dsh-client-ui-chat@0.2.0-rc.2，
  * 升级须显式核销下述各条——walkthrough 六形态走查后核销）：
- *  - [公开 API] ChatConversationViewNode.anchorSeq 数值锚字段——官方节点契约公开面
- *    （dsh-client-ui-chat client.js:2438 buildNode 透传组块节点全量字段）。
- *  - [事实行为] 官方按 anchorSeq 排座 + turn 过程折叠谓词收纳过程段成员（私有实现，
- *    TURN_PROCESS_INDEPENDENT_KINDS 硬编码 Set 无白名单通道）——本模块不再预判
- *    折叠区间（台账路线拆除，判例 d44fbaec），锚定组末真实 seq 后落位/折叠归属由
- *    官方谓词单点裁决（裁决让渡）。
- *  - [私有镜像→lib 单源] FORGE_PROGRESS_EVENT_TYPE 引 lib-api plugin-events 单源
- *    字面量（同仓内常量、零跨包 import——升版本同步核销字符串）。
- *  - [公开 API] user/message content blocks（ContentBlock {type:'text',text}）与
- *    source 字段形状——官方 SessionEvent 公开载荷面。
- *  - [事实行为] 已物化 target 回 null 即抛（client.js:2505 withdrew 断言）——
- *    hidden 保底面（buildViewNode）据此永不为 null。
+ * - [公开 API] ChatConversationViewNode.anchorSeq 数值锚字段——官方节点契约公开面
+ * （dsh-client-ui-chat client.js buildNode 透传组块节点全量字段）。
+ * - [事实行为] 官方按 anchorSeq 排座 + turn 过程折叠谓词收纳过程段成员（私有实现，
+ * TURN_PROCESS_INDEPENDENT_KINDS 硬编码 Set 无白名单通道）——本模块不再预判
+ * 折叠区间（台账路线拆除，判例），锚定组末真实 seq 后落位/折叠归属由
+ * 官方谓词单点裁决（裁决让渡）。
+ * - [私有镜像→lib 单源] FORGE_PROGRESS_EVENT_TYPE 引 lib-api plugin-events 单源
+ * 字面量（同仓内常量、零跨包 import——升版本同步核销字符串）。
+ * - [公开 API] user/message content blocks（ContentBlock {type:'text',text}）与
+ * source 字段形状——官方 SessionEvent 公开载荷面。
+ * - [事实行为] 已物化 target 回 null 即抛（client.js withdrew 断言）——
+ * hidden 保底面（buildViewNode）据此永不为 null。
  */
 export function forgeEventGroupAnchorSeq(group: ForgeEventGroup): number {
   const lastMsg = group.entries.at(-1)
@@ -615,17 +614,17 @@ export const forgeEventGroupDefinition = {
     context: ForgeEventNodeContext,
   ): ForgeEventChatViewNode | null => {
     // withdrew 红线：已物化 target 永不回 null（官方钦定，dsh-client-ui-conversation
-    // client.js:2505 buildTargetUpserts 对「已物化」target 回 null 即抛 withdrew
-    // materialized target）——bug ede8af10：官方 replayContexts/refreshStarts 对窗口外
-    // start match 置 context.state = void 0——Context 仍留 contextsByTarget，
+    // client.js buildTargetUpserts 对「已物化」target 回 null 即抛 withdrew
+    // materialized target）——：官方 replayContexts/refreshStarts 对窗口外
+    // start match 置 context.state = void——Context 仍留 contextsByTarget，
     // state===undefined ≠ 从未物化。D2 起只有「从未物化」态可 null（见下）。
     //
-    // D2 分态交保（曾物化 / 从未物化两态分治——hidden 空组形态在本路径不可产出）：
-    //   - 曾物化（context.current 持上次物化真数据）：state 缺席帧 hidden 交棒必须携带
-    //     真成员序列与真锚（anchorSeq 从交棒数据经 forgeEventGroupAnchorSeq 重导出）——
-    //     禁非空组降为空组顶掉已渲染卡（判例 fafc1fb7 根治面）。
-    //   - 从未物化（无当帧组数据 + 无上次物化数据）：不注册 chat target（回 null——
-    //     withdrew 断言只禁「已物化回 null」，从未物化可 null）+ 诊断留痕（fail-visible）。
+    // D2 分态交保（曾物化 从未物化两态分治——hidden 空组形态在本路径不可产出）：
+    // - 曾物化（context.current 持上次物化真数据）：state 缺席帧 hidden 交棒必须携带
+    // 真成员序列与真锚（anchorSeq 从交棒数据经 forgeEventGroupAnchorSeq 重导出）——
+    // 禁非空组降为空组顶掉已渲染卡（根治面）。
+    // - 从未物化（无当帧组数据 + 无上次物化数据）：不注册 chat target（回 null——
+    // withdrew 断言只禁「已物化回 null」，从未物化可 null）+ 诊断留痕（fail-visible）。
     const state = streamStateOk(context.state) ? context.state : undefined
     const stateGroup = state?.group
     // 当帧组数据为空（start 保底空组/窗口裁剪）→ 交棒数据（上次物化真数据）接管
@@ -678,7 +677,7 @@ function streamStateOk(
 }
 
 /**
- * 透传面（bug ede8af10 + D1）：context.current 上次物化节点窄读——state 被官方窗口
+ * 透传面D1）：context.current 上次物化节点窄读——state 被官方窗口
  * 裁剪/replay 置 void 后，Context 仍留 contextsByTarget 且 current 保有上次物化节点。
  * D1 起只透传组模型数据（key/firstSeq/lastSeq/entries/progress——hidden 节点组快照
  * 不丢、不触 withdrew 断言）；visible / anchorSeq / isLatest 物化决策一律不由恢复值

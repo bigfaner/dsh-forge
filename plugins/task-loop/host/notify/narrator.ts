@@ -3,8 +3,8 @@
 // 任务级进行事件零消息（仅 forge/progress 事件投影），本面只剩两径——① 结算径（settle 单点
 // 唤醒：状态计数 + 下一步动作 + 各任务概要）；② 异常径（blocked-ask-user ⑩ / followup
 // 唤醒：最小充分信息集）。另有事件子文件夹落盘委派（incident-log）与 reason 全文机械防线。
-// 指引块（task-loop-status-off-system-prompt 2.5）：发送前经 NarratorDeps.guidanceOf 注入
-// 读缝取指引全文（读缝 = 2.1 共用渲染入口 + 循环登记与相位的来源；按发送时点现查，不按
+// 指引块（task-loop-status-off-system-prompt）：发送前经 NarratorDeps.guidanceOf 注入
+// 读缝取指引全文（读缝 = 共用渲染入口 + 循环登记与相位的来源；按发送时点现查，不按
 // 登记册反查——spec 明令；渲染抛错的兜底与告警由共用入口内单点承担，本面只拼接）。发送序：
 // 摘要正文 → 时间行 → 指引块（标题行 + 空行 + 全文）——时间行不再是末行。guidanceOf 缺席
 // （窄装配/旧测试）= 退化为现状行为——消息不带指引块（模板尾部的标题行占位随发送拼装摘除）。
@@ -26,7 +26,7 @@ import type { ForgeLoopNarrationMeta } from '../forge-loop-source.js'
 /** 异常径场景（blocked 发射径的 id 域——样例 ⑩；⑦⑧⑧b⑨ 自愈阻塞已静默化，不经本面） */
 export type BlockedScenarioId = 'blocked-ask-user'
 
-/** 指引相位（挂起 / 等待处理——运行中与已停止零指引，不经本面传参） */
+/** 指引相位（挂起 等待处理——运行中与已停止零指引，不经本面传参） */
 export type NarratorGuidancePhase = 'suspended' | 'awaiting'
 
 /**
@@ -49,11 +49,11 @@ export type BlockedFields<S extends BlockedScenarioId> = Omit<
 >
 
 /** 阻塞族发射的事件材料（全文落盘、不进叙述）。settlement 载荷 P 由调用方定义——
- *  本面只透传 incident-log 落盘（JSON 出口边界同径），不消费载荷形状。 */
+ * 本面只透传 incident-log 落盘（JSON 出口边界同径），不消费载荷形状。 */
 export interface BlockedEmitMeta<P = JsonValue> {
-  /** 项目 id（容器目录解析缝载体——透传 incident-log 反向解析，1.11 装配接线收口） */
+  /** 项目 id（容器目录解析缝载体——透传 incident-log 反向解析， 装配接线收口） */
   readonly projectId?: string
-  /** 事件子文件夹任务键（localId 口径——如「3.1」） */
+  /** 事件子文件夹任务键（localId 口径——如「」） */
   readonly taskKey: string
   /** 阻塞原因全文（只进 error.log 与裁决问询） */
   readonly reason: string
@@ -70,7 +70,7 @@ export interface NarratorDeps {
     record: NarratorLoopRecordFace,
     phase: NarratorGuidancePhase,
   ) => string
-  /** 诊断发射缝（2.7——指引读缝自身抛错时发 loop-injection-fallback 同族 warn 告警；缺席 = 静默兜底） */
+  /** 诊断发射缝（指引读缝自身抛错时发 loop-injection-fallback 同族 warn 告警；缺席 = 静默兜底） */
   readonly diag?: ForgeDiagEmitFace
 }
 
@@ -78,7 +78,7 @@ export interface NarratorDeps {
 export interface Narrator {
   /** 终局事件（异常径 followup 通道——完整消息 + 唤醒）；fail-soft。
    * loop = 循环叙述上下文（faces 铸发 source.kind='forge-loop' 的结构化字段）；
-   * headline = 预构建折叠摘要（缺席 = 折叠位回退整段 120 字截断——bug a058eaee）；
+   * headline = 预构建折叠摘要（缺席 = 折叠位回退整段 120 字截断）；
    * guidance = 指引读缝引用（缺席 = 不带指引块——用户停止径与窄装配径） */
   followup(
     sessionId: string,
@@ -88,7 +88,7 @@ export interface Narrator {
     guidance?: NarratorGuidanceRef,
   ): Promise<void>
   /**
-   * 结算投递（3b④ settlement 形态——dispatch-loop-hardening 1.11）：循环终局（settled/
+   * 结算投递（3b④ settlement 形态——dispatch-loop-hardening）：循环终局（settled/
    * halted/timeout/stopped）经 settlement 通道投递——持久 user message（source
    * {kind:'dispatch-loop-settled'}）+ 空闲→followup/运行中→steer/失活→必达告警三径由
    * 装配通道兑现；通道缺席回退 followup（向后兼容）。fail-soft 同纪律。
@@ -125,8 +125,8 @@ export function createNarrator(deps: NarratorDeps): Narrator {
     suspended: '挂起',
     awaiting: '待你裁决',
   }
-  /** 指引读缝单点取文（2.7——读缝抛错不丢指引块也不丢通知：兜底段 = 标题行（容器名）+
-   *  不可用提示；同拍发 loop-injection-fallback 同族 warn 告警，payload 带容器名与相位） */
+  /** 指引读缝单点取文（读缝抛错不丢指引块也不丢通知：兜底段 = 标题行（容器名）+
+   * 不可用提示；同拍发 loop-injection-fallback 同族 warn 告警，payload 带容器名与相位） */
   function guidanceTextOf(guidance: NarratorGuidanceRef): string {
     try {
       return deps.guidanceOf!(guidance.record, guidance.phase)
@@ -144,8 +144,8 @@ export function createNarrator(deps: NarratorDeps): Narrator {
       return `【任务循环·${FALLBACK_STATE_WORD[guidance.phase]}】${slug}\n状态详情不可用，用 query_task 查询`
     }
   }
-  /** 发送拼装单点（2.5）：模板尾部标题行占位摘除 → 时间行 → 指引块（标题行 + 空行 + 全文）。
-   *  guidanceOf 缺席 = 现状行为（时间行收尾，不带指引块）。 */
+  /** 发送拼装单点：模板尾部标题行占位摘除 → 时间行 → 指引块（标题行 + 空行 + 全文）。
+   * guidanceOf 缺席 = 现状行为（时间行收尾，不带指引块）。 */
   function assemble(text: string, guidance?: NarratorGuidanceRef): string {
     const summary = text.endsWith(headerSuffix)
       ? text.slice(0, text.length - headerSuffix.length)
@@ -163,7 +163,7 @@ export function createNarrator(deps: NarratorDeps): Narrator {
       guidance?: NarratorGuidanceRef,
     ): Promise<void> {
       // 唤醒径 = send(nextStep, true) 即时唤醒主 agent（异常径场景族——调用方为表内场景才走本面）。
-      // headline = 预构建折叠摘要（bug a058eaee——组卡条目只渲染 source.summary，缺席回退整段 120 字截断）。
+      // headline = 预构建折叠摘要（组卡条目只渲染 source.summary，缺席回退整段 120 字截断）。
       return safe.send(sessionId, assemble(text, guidance), {
         form: 'followup',
         wakeup: true,

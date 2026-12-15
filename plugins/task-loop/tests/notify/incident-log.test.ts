@@ -1,4 +1,4 @@
-// S4 · 长内容落盘单测（run-tasks-host-command 1.3——AC4）：<slug>/<taskKey>/<序号>-
+// S4 · 长内容落盘单测（run-tasks-host-command——AC4）：<slug>/<taskKey>/<序号>-
 // <事件类型>/ 目录形状（decisions #24/#26）、error.log/settlement.json/triage.md 内聚、
 // 自增序号、fail-soft 降级（容器目录缺席/写失败 = undefined 不抛）。
 import {

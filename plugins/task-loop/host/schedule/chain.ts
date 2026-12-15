@@ -1,16 +1,16 @@
 // schedule/chain.ts · 派发编排两道门（forge-schedule-command 架构设计 §4/§7）：
 // 门判定纯函数 + 回执 guidance 单源 + createChainGate 工厂——dispatch_task 在
-// driver.start 之前消费（挂起 resume 续接 / 等待处理登记重开两条既有径在门之前
+// driver.start 之前消费（挂起 resume 续接 等待处理登记重开两条既有径在门之前
 // 放行；既有 ownerSingleActiveRejection 一会话一循环守卫不动，其拒绝不进任何
 // 失败计数）。
 // 门语义（完成标记单一事实源 = 投影 done——检查点现查已退役，host.md §4）：
-//   开门序：open（投影缝缺席关门）→ head = null 恒过 → 链头放行 → 不在链内拒
-//       （removed-from-chain，指名当前链头）→ 门②（链头直接后继，上一节点未收口即拒）
-//       → 门①（非链头拒，回执指明当前链头 + stop 指引）。
-//   门②（收口门）：判据读 state.done——上一节点不在 done 即拒；文案不再提检查点。
+// 开门序：open（投影缝缺席关门）→ head = null 恒过 → 链头放行 → 不在链内拒
+// （removed-from-chain，指名当前链头）→ 门②（链头直接后继，上一节点未收口即拒）
+// → 门①（非链头拒，回执指明当前链头 + stop 指引）。
+// 门②（收口门）：判据读 state.done——上一节点不在 done 即拒；文案不再提检查点。
 // 门只读零写入；仅投影缝缺席（句柄未就绪 / stateOf 抛错）关门——检查点读面缺席
 // 从此不影响门。拒绝路径发 §7 编排门拒绝诊断（event 'forge-schedule'，warn，带
-// chainId / 容器 / 原因）。全程同步（闭包内零 await）。
+// chainId 容器 原因）。全程同步（闭包内零 await）。
 import {
   appendForgeScheduleEvent,
   chainHeadOf,
@@ -126,7 +126,7 @@ export interface ChainGateDeps {
   /** 投影句柄读缝（现查不缓存——AGENTS 1.6；缺席 = 门关闭） */
   readonly chainOf: () => ForgeScheduleProjectionHandle | undefined
   /**
-   * 开链会话重捕获通报缝（bug 88e9b0d3——宿主重启后链 owner 会话锚丢失的恢复点）：
+   * 开链会话重捕获通报缝（宿主重启后链 owner 会话锚丢失的恢复点）：
    * 读出本会话投影有开链（state.open ∧ chainId 非 null）时以该会话通报；装配方接线
    * recaptureChainOwnerSessionIfOpen（判据 = 本会话自己的投影，多会话不串链）。
    * 缺席 = 零通报行为零变化。
@@ -161,7 +161,7 @@ export function createChainGate(deps: ChainGateDeps): ChainGateFace {
       })
       return { ok: true }
     }
-    // 开链会话重捕获通报（bug 88e9b0d3——判据 = 本会话投影 open ∧ chainId 非 null；
+    // 开链会话重捕获通报（判据 = 本会话投影 open ∧ chainId 非 null；
     // 通报面异常 fail-soft，不影响门判定）
     if (
       state.open &&
@@ -218,7 +218,7 @@ export interface StopChainDeps {
   readonly chainOf: () => ForgeScheduleProjectionHandle | undefined
   /** 会话锚读缝（链创建时捕获的 owner 会话引用——stateOf 强制会话参数；缺席 = 零停链） */
   readonly sessionAnchorOf: () => ProjectionSession | undefined
-  /** 诊断发射缝（链停下 info / 写失败 warn；缺席 = emitForgeDiag console 兜底） */
+  /** 诊断发射缝（链停下 info 写失败 warn；缺席 = emitForgeDiag console 兜底） */
   readonly diag?: ForgeDiagEmitFace
   /**
    * 链头门（§6 接线点③ 重建径专用——触发条件「该容器是当前链头」）：true 时异常结束
@@ -234,14 +234,14 @@ export type StopChainFace = (info: LoopAbnormalEndInfo) => void
 /**
  * 统一出口 stopChain（架构设计 §6——幂等停链，每次调用现查投影，无本地影子状态；
  * 全程同步——读缝现查与 append 均同步，host.md §5）：
- *   1. 投影读缝现查：链 open 为假（已写 stopped / 无编排）→ no-op（不重复写——
- *      链的结束已由 retro-done 写点钩子写 stopped 承担，「最后节点已收口」分支作废，
- *      链停后链头循环异常结束不再写第二条 stopped，AC 三.19）；
- *   2. 异常结束容器不在编排 slugs 内 → no-op（非编排循环零触碰）；
- *   3. headOnly 径（重建径）：链头由投影 done 推导，异常结束容器不是当前链头
- *      （含 head === null 全收口推导）→ 零停链；
- *   4. 否则写 action=stopped 编排事件（appendForgeScheduleEvent 单点——写失败 warn
- *      留痕不重试）+ 链停下 info 诊断。
+ * 1. 投影读缝现查：链 open 为假（已写 stopped 无编排）→ no-op（不重复写——
+ * 链的结束已由 retro-done 写点钩子写 stopped 承担，「最后节点已收口」分支作废，
+ * 链停后链头循环异常结束不再写第二条 stopped，AC 三.19）；
+ * 2. 异常结束容器不在编排 slugs 内 → no-op（非编排循环零触碰）；
+ * 3. headOnly 径（重建径）：链头由投影 done 推导，异常结束容器不是当前链头
+ * （含 head === null 全收口推导）→ 零停链；
+ * 4. 否则写 action=stopped 编排事件（appendForgeScheduleEvent 单点——写失败 warn
+ * 留痕不重试）+ 链停下 info 诊断。
  * 全程 fail-soft：抛错不外溢（driver 侧 fire-and-forget，零循环正确性依赖）。
  */
 export function createStopChain(deps: StopChainDeps): StopChainFace {
@@ -282,7 +282,7 @@ export function createStopChain(deps: StopChainDeps): StopChainFace {
         })
         return
       }
-      if (!state.open) return // 已写 stopped / 无编排——不重复写（幂等由投影状态承载）
+      if (!state.open) return // 已写 stopped 无编排——不重复写（幂等由投影状态承载）
       if (!state.slugs.includes(info.slug)) return // 非编排容器——零触碰
       const chainId = state.chainId
       if (chainId === null) return
@@ -335,7 +335,7 @@ export interface RetroDoneJudgeDeps {
   /** 诊断发射缝（留痕与 fail-soft warn；缺席 = emitForgeDiag console 兜底） */
   readonly diag?: ForgeDiagEmitFace
   /**
-   * 节点收口通知缝（bug 2b3a6009）：写事件的同一写点向链 owner 会话发消息——接力指令在
+   * 节点收口通知缝：写事件的同一写点向链 owner 会话发消息——接力指令在
    * 它可执行的时点送达，不再靠主会话回读循环结束通知。缺席 = warn 一次后只写事件。
    */
   readonly notify?: ChainNoticeSink
@@ -442,14 +442,14 @@ export type RetroDoneJudge = (row: RetroDoneRowSlice) => void
 
 /**
  * 判定本体（host.md §3，同步——从读投影到写完事件零 await，抛错不外溢出 appendCheckpoint）：
- *   1. 读缝现查：chainOf / sessionAnchorOf 任一缺席 → warn 一次后静默；
- *   2. stateOf 现查（同步）；链 open 为假 → 零动作（链已结束）；
- *   3. 判据「本容器在链内且不在 done 里」——不看是否链头（节点先于链头收口合法，
- *      跳过即永久丢事件）；不命中零动作（不在链内 → 不写任何事件）；
- *   4. 写 node-done { chainId, slug }；
- *   5. append 之后不重读投影：收口判定只用第 3 步读到的 state.done 加本行——
- *      done ∪ {row.slug} 覆盖 state.slugs 时补写 stopped { chainId, slugs, reason:
- *      "chain-completed" }，否则不再写事件。
+ * 1. 读缝现查：chainOf / sessionAnchorOf 任一缺席 → warn 一次后静默；
+ * 2. stateOf 现查（同步）；链 open 为假 → 零动作（链已结束）；
+ * 3. 判据「本容器在链内且不在 done 里」——不看是否链头（节点先于链头收口合法，
+ * 跳过即永久丢事件）；不命中零动作（不在链内 → 不写任何事件）；
+ * 4. 写 node-done { chainId, slug }；
+ * 5. append 之后不重读投影：收口判定只用第 3 步读到的 state.done 加本行——
+ * done ∪ {row.slug} 覆盖 state.slugs 时补写 stopped { chainId, slugs, reason:
+ * "chain-completed" }，否则不再写事件。
  * 宽松判据：某节点 node-done 曾写失败（done 缺项）时，后续任一节点照常写入；
  * 两次写入同走 appendForgeScheduleEvent 单点（内部 fail-soft warn 不抛）。
  */

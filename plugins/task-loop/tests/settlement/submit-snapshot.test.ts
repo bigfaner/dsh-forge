@@ -1,4 +1,4 @@
-// submit_task 结算输出快照（forge-dirs-unification 3.3——改造前后行为等价的比对基准）：
+// submit_task 结算输出快照（forge-dirs-unification——改造前后行为等价的比对基准）：
 // 以一组归属键可派生的固定输入（harness projectKey 单源派生）驱动 submitTask 三条结算链
 //（success 全载荷 / blocked 归类 / fix 链 fix_root_id 解析），录制结算输出并入库
 //（submit-settlement-snapshot.json）；改造后重放同一组输入，归一化后逐字段一致。

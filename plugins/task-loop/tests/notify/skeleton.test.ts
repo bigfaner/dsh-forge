@@ -1,5 +1,5 @@
-// S4 · 叙述骨架机械单测（run-tasks-host-command 1.3）：key: val 单冒号 / 值内零冒号 /
-// 「下一步动作:」封闭两值 / 机制词黑名单 / reason 摘要截断——notification-samples.md
+// S4 · 叙述骨架机械单测（run-tasks-host-command）：key: val 单冒号 值内零冒号 /
+// 「下一步动作:」封闭两值 机制词黑名单 / reason 摘要截断——notification-samples.md
 // 「统一骨架与文案原则」段 + decisions #24/#25/#27 的机械面锚。
 import { describe, expect, it } from 'vitest'
 import {

@@ -1,15 +1,15 @@
-// typert 工件生成步（E 路配方——plugin-project 0.20.0 实况承袭，配方正本
+// typert 工件生成步（E 路配方——plugin-project 实况承袭，配方正本
 // review/project-alignment.md §一 + .knowledge/lessons/typert-generator-thirdparty-e-path-recipe）：
 //
-//   微工作区 staging（临时目录，不进 git，幂等重建）
-//     ├─ typert-protocol.d.ts        ambient 协议壳（正本 = 包根同名文件；官方 fixture 同款——
-//     │                              装饰器归经 analyzer augmentation 缝，运行期真实类型仍走 npm 依赖）
-//     ├─ tsconfig.base.json          paths 指本地壳 + 包源；experimentalDecorators 等（probe 同款）
-//     ├─ tsconfig.host.json          聚合 references → packages/task-loop
-//     └─ packages/task-loop/         host/ui 源物理复制（剔 *.test.ts/__snapshots__）
-//                                    + 重写 exports 指向 src/ui 的临时 manifest
-//   驱动：WorkspaceTypertGenerator.generate(['@dsh-forge/task-loop'])
-//         → writePackageArtifacts → 工件复制回真包 dist/（./typert + ./remote 导出形态）
+// 微工作区 staging（临时目录，不进 git，幂等重建）
+// ├─ typert-protocol.d.ts ambient 协议壳（正本 = 包根同名文件；官方 fixture 同款——
+// │ 装饰器归经 analyzer augmentation 缝，运行期真实类型仍走 npm 依赖）
+// ├─ tsconfig.base.json paths 指本地壳 + 包源；experimentalDecorators 等（probe 同款）
+// ├─ tsconfig.host.json 聚合 references → packages/task-loop
+// └─ packages/task-loop/ host/ui 源物理复制（剔 *.test.ts/__snapshots__）
+// + 重写 exports 指向 src/ui 的临时 manifest
+// 驱动：WorkspaceTypertGenerator.generate(['@dsh-forge/task-loop'])
+// → writePackageArtifacts → 工件复制回真包 dist/（./typert + ./remote 导出形态）
 //
 // 骨架阶段（本任务）：host 半零 @Remote 控制器、ui 半零 @typert surface——生成工件缺席
 // = 记录降级不虚发（./typert/./remote exports 工件键后置到 Typert namespace 任务）；
@@ -145,9 +145,9 @@ writeFileSyncStaged(
 )
 
 // 微工作区配置（probe micro-ws-e-path 验证配方同款）。paths 双映射：
-//   - 协议壳（生成取材真源）；
-//   - @deepseek-ai/* 收敛到单一物理副本，取材面与 exports 展开规则见共享模块
-//     scripts/lib/typert-official-paths.mjs（三处 generate-typert 同源，勿在此重写）。
+// - 协议壳（生成取材真源）；
+// - @deepseek-ai/* 收敛到单一物理副本，取材面与 exports 展开规则见共享模块
+// scripts/lib/typert-official-paths.mjs（三处 generate-typert 同源，勿在此重写）。
 const officialPaths = collectOfficialPaths({ pkgDir, stagingRoot })
 
 writeFileSyncStaged(

@@ -1,6 +1,6 @@
 // loop · rescue-task-loop 技能指针引用断言（spec 方案三）：处置段须含一条指向协作规则
 // 「任务操作」条的引用，不复述规则内容——判据边界的正本在 prompts/loop-static.md
-// （loop-running.md 已退役，协作规则迁入主会话静态段常量）。
+// （协作规则正本 = 主会话静态段常量）。
 // 纯文本断言，零替身零进程外依赖（插件包内路径读取），任一文本回退即红。
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'

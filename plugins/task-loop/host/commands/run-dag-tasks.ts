@@ -1,5 +1,5 @@
-// commands · /run-dag-tasks 指令 handler（plugin-forge src/commands/run-dag-tasks.ts 直迁
-// ——proposal plugin-task-loop 任务 1.11；slug 化：nonTerminalSourcesOf 按 TaskCard.
+// commands · /run-dag-tasks 指令 handler（plugin-forge src/commands/run-dag-tasks.ts
+//——任务 ；slug 化：nonTerminalSourcesOf 按 TaskCard.
 // containerSlug 分组（无 kind），kind/双轨措辞全改 slug 单轨；forgeCommandLineMessage 不
 // 迁移——单行提交载荷改本插件最小实现 dispatchLineMessage（鸭子面同形，循环哨兵
 // state='dispatch'、task=slug 保留））。UI command plane 执行、零模型消息：
@@ -9,7 +9,7 @@
 // 枚举/问询/启动编排，外加启动链前段的派发指令单行提交（先落实会话，再启动循环——提交
 // 成功 = 会话物化后才 driver.start；提交失败 = 会话未创建成功，循环不启动）。
 //
-// 作用域纪律：停止与替换恒经 driver.stop({ownerSessionId: 敲指令会话})——驱动器按归属拒绝
+// 作用域纪律：停止与替换恒经 driver.stop({ownerSessionId：敲指令会话})——驱动器按归属拒绝
 // 他会话循环（跨会话隔离）；本会话无活循环的停止 = no-op 文本，不附归属。
 import { askOption } from '../loop/escalation-ask.js'
 import type { Agent } from '@deepseek-ai/dsh-agent'
@@ -53,7 +53,7 @@ const NON_TERMINAL_ORDER: readonly TaskStatus[] = [
 ]
 
 /** 指令单行 user 消息（本插件最小实现——旧 forgeCommandLineMessage 鸭子面同形；
- *  source.kind='forge-loop' 循环哨兵：loopKind='dispatch'、task=容器 slug、state='dispatch'） */
+ * source.kind='forge-loop' 循环哨兵：loopKind='dispatch'、task=容器 slug、state='dispatch'） */
 function dispatchLineMessage(
   text: string,
   loop: { readonly task: string; readonly state: string },
@@ -86,7 +86,7 @@ export interface RunDagTasksDeps {
   /** userQuestions.ask 最小面（可选——缺席 = 无参枚举/跑动中问询降级为指引文本，fail-soft 同源） */
   readonly ask?: EscalationAskFace
   /** 会话 id → agentsRegistry 活根解析（可选——指令单行 followup 目标解析；缺席 = 退回
-   *  invocation agent fallback） */
+   * invocation agent fallback） */
   readonly resolveAgent?: (ownerSessionId: string) => Agent | undefined
   /** 未进入会话激活面（可选——缺席 = 激活不可达，保持回执指引语义） */
   readonly enterAgent?: (ownerSessionId: string) => Promise<Agent | undefined>
@@ -561,7 +561,7 @@ async function startSource(
         text: `本会话已有任务循环在运行（${result.activeSource.slug}${result.suspended ? '，挂起等待处置' : ''}）——一个会话同一时间段只允许一个任务循环。请先结束/停止（stop_task_loop 或 /stop-dag-tasks）或处置当前循环后再发起新循环；或换一个会话发起。`,
       }
     }
-    // loop-active（active() 读数与 start 之间的竞态窗口；含他会话刚启动的循环）——不重复启动
+    // loop-active（active 读数与 start 之间的竞态窗口；含他会话刚启动的循环）——不重复启动
     return {
       kind: 'success',
       text: `任务源 ${result.activeSource.slug} 的派发循环已在运行，本次未重复启动`,

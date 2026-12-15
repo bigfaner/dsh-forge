@@ -1,4 +1,4 @@
-// notify · fail-soft 通道包装单测（task-loop-status-off-system-prompt 2.7——投递失败不再
+// notify · fail-soft 通道包装单测（task-loop-status-off-system-prompt——投递失败不再
 // 静默）：吞掉发送异常的同一拍发 forge-narration warn 告警（AGENTS §7 失败不得静默），
 // 循环行为不变——异常不外抛、后续调用不受影响；diag 缺席 = 零告警面兜底（既有行为）。
 import { describe, expect, it, vi } from 'vitest'

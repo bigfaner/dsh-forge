@@ -1,7 +1,7 @@
-// worker persona 组成模块（core forge/tasks/prompt/persona.ts 直迁——plugin-task-loop 1.7
-// 内联，文案逐字直迁）。本文件只保留 forge 程序段：恒定核心段、反搅动锚 ×7、复杂度分级
+// worker persona 组成模块（plugin-task-loop
+// 内联，文案逐字）。本文件只保留 forge 程序段：恒定核心段、反搅动锚 ×7、复杂度分级
 // 保底门。档案人格段由 claim 链经注入的档案取用面取得。类型专属策略段退役
-// （task-loop-expert-carried-tasks Goal #2）：Coding Strategy 六条与 Testing Strategy 五条
+// （task-loop-expert-carried-tasks）：Coding Strategy 六条与 Testing Strategy 五条
 // 已迁专家档案人设，测试分层纪律迁 spec 插件 forge:pipeline 子会话变体——本面零类型维度。
 // 文案语言裁决（2026-10-12）：除术语外一律中文；行文统一祈使句分点风格。
 

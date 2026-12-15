@@ -1,8 +1,8 @@
 // 下发配置值消费点规范化锁定（forge-home-path-canonicalization）：
 // · dsh home 层级：resolveTaskLoopHome 链后规范化——junction 入口拼写收敛真实路径，
-//   db 缺省拼名只拼一次 forge 段（层级套错会拼两次）；
+// db 缺省拼名只拼一次 forge 段（层级套错会拼两次）；
 // · 下发值同径：tasksHome / dbFile 经组合器 patch 下发（服务原值 = 入口拼写）在消费点
-//   规范化——事件日志落盘容器目录与 db 实落文件均为真实路径写法。
+// 规范化——事件日志落盘容器目录与 db 实落文件均为真实路径写法。
 // 反例 = 入口拼写与真实路径未经规范化的字符串不相等（纯字符串事实，不复制实现）。
 import {
   existsSync,

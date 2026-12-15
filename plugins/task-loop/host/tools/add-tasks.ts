@@ -1,6 +1,6 @@
-// add_tasks 合并工具（task-tools-card-query Goal #1——add_task 与 batch_add_tasks 退役合并）：
+// add_tasks 合并工具（task-tools-card-query——add_task 与 batch_add_tasks退役合并）：
 // slug + tasks[]（1 到 n 项），n=1 与 n≥1 走同一实现——dry-run 收集制全量校验（域逻辑单一
-// 事实源在 domain/tasks/add.ts collectItemErrors，含 tiers / 链深 / fix_of 形制）+ 整批
+// 事实源在 domain/tasks/add.ts collectItemErrors，含 tiers 链深 / fix_of 形制）+ 整批
 // 单事务两遍式落库。本文件只做 agent 面 snake_case 入参解析（context[] KEY=VALUE 解析与
 // 重复键拒绝 + fix_of{slug, local_id, block_source?} → 域层 sourceTask/blockSource，缺省
 // true）+ 错误信封投影（fixHint → fix_hint、附 local_id）+ 模型可见渲染。
@@ -43,9 +43,9 @@ import { SCOPE_SCHEMA_ADD } from './scope-schema.js'
 /** 专家键形制（与专家档案键校验同源——spec「专家键格式」） */
 export const EXPERT_KEY_PATTERN = /^[a-z][a-z0-9-]*$/
 
-/** expert 值校验（工具层单点——add_tasks/update_task 共用；M2 experts 事件化：专家键存在
- *  与启用经 forge/expert-profile-query 查询事件现查，miss 档案在错误文本区分不存在/已禁用
- *  并列出清单查询当前可用键；查询发射缝缺席或池未装载只校验键格式——AGENTS 1.6 现查不缓存） */
+/** expert 值校验（工具层单点——add_tasks/update_task 共用； experts 事件化：专家键存在
+ * 与启用经 forge/expert-profile-query 查询事件现查，miss 档案在错误文本区分不存在/已禁用
+ * 并列出清单查询当前可用键；查询发射缝缺席或池未装载只校验键格式——AGENTS 1.6 现查不缓存） */
 export async function expertFieldError(
   value: ToolArgValue,
   expertQueryEmit: PluginEventEmit | undefined,
@@ -121,8 +121,8 @@ export type AddTasksToolResult = {
 }
 
 /** tasks 任务项各键（作者方言——类型/枚举声明给模型与前置校验；任务项必填性与 tiers
- *  非空属收集制校验面（一次报全错误信封），不入 schema required——前置校验逐项短路会
- *  破坏「ALL violations are returned together」契约。行对象节点显式 additionalProperties:true） */
+ * 非空属收集制校验面（一次报全错误信封），不入 schema required——前置校验逐项短路会
+ * 破坏「ALL violations are returned together」契约。行对象节点显式 additionalProperties:true） */
 const TASKS_ITEM_PROPERTIES = {
   local_id: {
     type: 'string',
@@ -224,7 +224,7 @@ const ADD_TASKS_PARAMETERS = {
 type AddTasksArgs = InferArgs<typeof ADD_TASKS_PARAMETERS>
 
 /** 单条任务项（agent 面 snake_case——context[] = KEY=VALUE 字符串数组；type 已退役；
- *  类型由 tasks 作者方言 items 行对象推导） */
+ * 类型由 tasks 作者方言 items 行对象推导） */
 type AddTaskItemArgs = AddTasksArgs['tasks'][number]
 
 /** 工具层解析单项错误（context KEY=VALUE 形制/重复键——收集制并入信封） */
@@ -275,7 +275,7 @@ function contextParseErrors(
 }
 
 /** KEY=VALUE 字符串数组 → Record（工具层共用配方——形制/重复键 fail-loud 透传，
- *  错误消息自带 KEY=VALUE 修正指引；add_tasks 批量径不走此径——逐条收集制并入错误信封） */
+ * 错误消息自带 KEY=VALUE 修正指引；add_tasks 批量径不走此径——逐条收集制并入错误信封） */
 export function parseContextEntries(
   value: ToolArgValue,
   toolName: string,
@@ -455,14 +455,14 @@ const FIELD_SNAKE: Readonly<Record<string, string>> = {
 const snakeField = (field: string): string => FIELD_SNAKE[field] ?? field
 
 /** add_tasks 子集门（delivery-tiers-unification #4——design §4）：每批一次经 emitSpecTiersQuery
- *  现查 spec 的 tiers（不缓存——AGENTS 1.6），spec tiers 非空且任务档位越出其中 → 逐项
- *  ERR_TIERS_OUTSIDE_SPEC 拒写（批内零落库）。不拦四情形：spec 不存在（tiers 空）、无人
- *  应答（undefined）、spec tiers 为空、容器 slug 不是 spec（后者在 spec 侧应答面收敛——
- *  查询只返回 undefined/空）。无监听方/返回空/抛错/劣形应答 → 不拦 + 降级诊断
- *  spec-tiers-query-degraded（cause ∈ absent|error|malformed）。事件名经常量（本文件零字面量）。
- *  修复卡/债务卡的域动词派生路径不经此门（派生载荷继承源卡 tiers——域动词零查询缝）。
- *  异步 serial 面（bug e7a96eb6）：cordis emit 返回 void，取应答走 serial 异步——本门
- *  async 化，执行体 await 其结果。 */
+ * 现查 spec 的 tiers（不缓存——AGENTS 1.6），spec tiers 非空且任务档位越出其中 → 逐项
+ * ERR_TIERS_OUTSIDE_SPEC 拒写（批内零落库）。不拦四情形：spec 不存在（tiers 空）、无人
+ * 应答（undefined）、spec tiers 为空、容器 slug 不是 spec（后者在 spec 侧应答面收敛——
+ * 查询只返回 undefined/空）。无监听方/返回空/抛错/劣形应答 → 不拦 + 降级诊断
+ * spec-tiers-query-degraded（cause ∈ absent|error|malformed）。事件名经常量（本文件零字面量）。
+ * 修复卡/债务卡的域动词派生路径不经此门（派生载荷继承源卡 tiers——域动词零查询缝）。
+ * 异步 serial 面：cordis emit 返回 void，取应答走 serial 异步——本门
+ * async 化，执行体 await 其结果。 */
 export async function specTiersGateErrors(
   deps: {
     readonly specTiersEmit?: PluginEventEmit
@@ -541,7 +541,7 @@ export interface AddTasksToolDeps {
 }
 
 /** 输出 schema（作者方言——defineTool 唯一真源；顶层严格，results/errors 行对象开放；
- *  ok=false 错误信封仍是成功支值（非 forge 失败 DTO），失败支经 withFailureVariantSpec 包裹） */
+ * ok=false 错误信封仍是成功支值（非 forge 失败 DTO），失败支经 withFailureVariantSpec 包裹） */
 const ADD_TASKS_OUTPUT_SPEC = withFailureVariantSpec({
   type: 'object',
   additionalProperties: false,
@@ -663,9 +663,9 @@ async function addTasksBatchWrite(
       slug,
       tasks: items,
     })
-    // spec 交互零调用（plugin-interaction-contract M1）：建卡不触发开工——不发事件、
-    // 不调 spec 服务；spec 开工由 M1 的首次派发触发的 forge/loop-started 触发，Goal 推进由
-    // success 结算的 forge/task-settled 触发（spec 侧监听，2.2 接线）。
+    // spec 交互零调用（plugin-interaction-contract）：建卡不触发开工——不发事件、
+    // 不调 spec 服务；spec 开工由 的首次派发触发的 forge/loop-started 触发，Goal 推进由
+    // success 结算的 forge/task-settled 触发（spec 侧监听， 接线）。
     return {
       ok: true,
       slug,
@@ -721,7 +721,7 @@ async function addTasksExecute(
   const errors: BatchToolItemError[] = []
   const items: BatchAddTaskItem[] = []
   // 原始下标并行数组：形制不可解析项不入 items，items 下标 ≠ 原始入参下标——
-  // 后续所有以 items 下标报错的信封（expert 工具层校验 / 域层校验）须经 rawIndexOf
+  // 后续所有以 items 下标报错的信封（expert 工具层校验 域层校验）须经 rawIndexOf
   // 重映射回原始下标（形制不可解析项自身已按原始 index 报 ERR_INPUT_CONTRACT）。
   const rawIndexOf: number[] = []
   const localIdByIndex = new Map<number, string>()
@@ -753,7 +753,7 @@ async function addTasksExecute(
 }
 
 /** tool 定义工厂（deps 注入任务域服务与 projectKey 解析缝——纯函数体零插件级状态；
- *  expertQueryEmitOf = 专家查询发射缝现查，缺席只校验键格式——AGENTS 1.6 每次消费点调用期求值） */
+ * expertQueryEmitOf = 专家查询发射缝现查，缺席只校验键格式——AGENTS 1.6 每次消费点调用期求值） */
 export function createAddTasksTool(
   deps: AddTasksToolDeps,
 ): TaskToolDefinitionFace {

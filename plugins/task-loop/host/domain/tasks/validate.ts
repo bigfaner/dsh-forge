@@ -1,7 +1,7 @@
-// validateFeatureTasks——单容器子图只读校验（core forge/tasks/validate.ts 直迁——
-// plugin-task-loop 1.7 内联 + 容器语义 slug 化改造）。纯读零事务零事件。
+// validateFeatureTasks——单容器子图只读校验：
+// + 容器语义 slug 化改造）。纯读零事务零事件。
 // slug 化退役面：① 相位族中「推导不动点」「容器命中」两检查随 features/proposals 表退役
-// 摘除（无容器主表可命中校验）；「slug 列 ≡ 容器 slug」由子图锚定（project_key+slug 查捞）
+//摘除（无容器主表可命中校验）；「slug 列 ≡ 容器 slug」由子图锚定（project_key+slug 查捞）
 // 构造性成立；「同容器边约束」保留（判据 = 两端行同 project_key+slug——JOIN 判别）。
 // 保留检查：① 同容器边约束 / ② cycle / ③ liveness / ④ record-chain / ⑤ topology。
 // 子图口径：该容器全部 tasks（project_key+slug 归属）/ edges（等待方 ∈ 子图）/ records。
@@ -41,7 +41,7 @@ const RESOLVABLE_PREREQ_STATUSES: readonly TaskStatus[] = [
   'interrupted',
 ]
 
-/** 数值 localId 主段（'2.5' → 2；非数值 → null——⑤ 豁免面） */
+/** 数值 localId 主段（'' → 2；非数值 → null——⑤ 豁免面） */
 function localIdMajor(localId: string): number | null {
   const m = /^(\d+)(?:\.(\d+))?$/.exec(localId)
   return m === null ? null : Number(m[1])
@@ -160,7 +160,7 @@ function loadSubgraph(
 }
 
 /** ① 同容器边约束（task_edges 两端行同 project_key+slug——服务不变量；越界行单独回报，
- *  不入 ②⑤ 图遍历节点集）；internalEdges = 子图内边（② 无环遍历输入） */
+ * 不入 ②⑤ 图遍历节点集）；internalEdges = 子图内边（② 无环遍历输入） */
 function checkContainerEdges(
   ctx: SubgraphCtx,
   input: ValidateContainerTasksInput,

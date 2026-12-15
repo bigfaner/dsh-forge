@@ -1,4 +1,4 @@
-// dispatch-core · halted guard 机械（S1a 可拆卸壳分层——「guard 机械」迁入共享核心面；
+// dispatch-core · halted guard 机械（可拆卸壳分层——「guard 机械」归共享核心面；
 // decisions #18：guardKey = 参数槽，工具壳填会话 id、循环填 LoopInstanceId——guard 粘性
 // 载体随键而变，两消费者互不污染）。插件模块级·易失——冷启动重置；无重置参数：
 // 复位 = 新 guard 键（原「新会话复位」语义的键参数化形态）。
@@ -18,7 +18,7 @@ export function spawnFailureStuck(guardKey: string): boolean {
   return (SPAWN_FAILURES.get(guardKey) ?? 0) >= HALT_THRESHOLD
 }
 
-/** 防线计数共享核（前台 spawnFailed / 后台 job 回灌共用——「连续」= 结算序 streak） */
+/** 防线计数共享核（前台 spawnFailed 后台 job 回灌共用——「连续」= 结算序 streak） */
 export function bumpSpawnFailures(
   guardKey: string,
   taskKey: string,

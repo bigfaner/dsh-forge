@@ -1,5 +1,5 @@
-// git 只读查找——taskDetail actualFiles 回填源（core forge/tasks/git-lookup.ts 直迁——
-// plugin-task-loop 1.7 内联，逐字直迁行为零变化）。
+// git 只读查找——taskDetail actualFiles 回填源：
+// 逐字行为零变化）。
 // Hard Rule：白名单子命令封闭 ['show','diff-tree']；ENOENT 与失败同路静默回退记录语。
 import { execFile as execFileCallback } from 'node:child_process'
 

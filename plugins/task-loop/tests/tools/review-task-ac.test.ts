@@ -1,10 +1,10 @@
 // review_task_ac 工具面单测（ac-projection-alignment-and-review §2.3 t9）：
 // ① 仅主会话可用——worker 会话（dispatch-core workerSourceTasks 注册表在册）调用被拒；
 // ② 判据校验（纯任务域）：每条 criterion 归一化后等于该任务定义判据或该任务任一历史
-//    结算项判据，否则拒收并列出可用定义判据；
+// 结算项判据，否则拒收并列出可用定义判据；
 // ③ met 与 evidence 必填——met 非布尔 / evidence 缺席或空串均拒收；
 // ④ t10 起受理即追加落库（evidence_json.source=review、commit_hash 空）——合法入参追加
-//    一条结算记录，原记录保留。
+// 一条结算记录，原记录保留。
 import { describe, expect, it } from 'vitest'
 import {
   assertObjectJsonSchema,

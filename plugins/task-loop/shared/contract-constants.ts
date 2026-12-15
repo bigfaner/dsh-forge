@@ -1,5 +1,5 @@
 // 包内两跨面共享契约常量（不出包——exports 基线双键按需扩键，shared 不对外）。
-// 跨插件服务键（forgeSpecs / forgeTasks）已随 M2 bail 问询事件退役（任务 8）——
+// 跨插件服务键（forgeSpecs / forgeTasks）已随 bail 问询事件退役——
 // lib/api 单源导出与本包过渡期同值常量一并清除，本文件不再承载跨插件服务键。
 
 /** 自持库缺省落点约定（单装形态缺省装配义务①：{DSH_HOME}/forge/db/task-loop/task-loop.db）。 */

@@ -1,9 +1,9 @@
-// assembly · forge:task-loop 段会话级门控（用户裁决 2026-12-08，反转 1.3 无条件常驻）+ disposer 段注销回收。
+// assembly · forge:task-loop 段会话级门控（用户裁决 2026-12-08，反转 无条件常驻）+ disposer 段注销回收。
 // ① 未触达循环的会话中，经 taskLoopPlugin 本体装配取得的 forge:task-loop 段文本为空串
-//    （origin 缺席兜底落主会话门控）；触达后（粘性标记）等于主会话常量；
+// （origin 缺席兜底落主会话门控）；触达后（粘性标记）等于主会话常量；
 // ② 调用插件 disposer 后，forge:task-loop 段的注销器被调用（替身记录 section 注册
-//   与注销调用逐段核对，不靠单一布尔标量）。forge:commander 段已迁出本插件
-//   （prompt-consolidation——归 expert-squad 注册），不在本装配面。
+// 与注销调用逐段核对，不靠单一布尔标量）。forge:commander 段已迁出本插件
+// （prompt-consolidation——归 expert-squad 注册），不在本装配面。
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

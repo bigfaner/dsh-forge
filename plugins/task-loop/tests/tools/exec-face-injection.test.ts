@@ -1,4 +1,4 @@
-// fix-9（bug e7e6a3bc——a033636f 家族复发）：TaskToolExecFace 会话身份注入。
+// （家族复发）：TaskToolExecFace 会话身份注入。
 // 官方 ToolRunContext 携 agent.session.id（顶层无 sessionId 子面）——注册缝
 // withSessionIdentity 把官方会话身份填入 exec.sessionId 顶层子面，dispatch_task /
 // stop_task_loop 两环同修同验（family 共性：官方 ToolRunContext 面字段映射不完整）。

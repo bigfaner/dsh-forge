@@ -1,4 +1,4 @@
-// dispatch-core · 结算核（S1a 可拆卸壳分层；async-dispatch §4.2 ②③——前台阻塞径与后台
+// dispatch-core · 结算核（可拆卸壳分层；async-dispatch §4.2 ②③——前台阻塞径与后台
 // done continuation 同源消费的共用体，保证「结算块 = spawned 分支原样投影」）：
 // await handle.result（传递性含 worker submitTask + 落账——F10 无竞态）→ disposeQuietly →
 // queryTask 只读结算读 → 三_case 判定（settled：spawned 分支字段面全量构建；failed：
@@ -37,10 +37,10 @@ import { poolOf, type PoolSnapshot } from './pool.js'
 import type { DispatchSpawnedResult } from './result.js'
 
 // ─────────────────────────── review-wave-N 修正波标记（机械④） ───────────────────────────
-// 提案 forge-verification-hardening M5「标记体系」：每轮 review/走查修正波结算落
+// 提案 forge-verification-hardening 「标记体系」：每轮 review/走查修正波结算落
 // review-wave-N 检查点（Blocker 返工批 / fix 链收口），附标记时刻四列累计计数快照
 // （tasks_total / commits_total / fixes_total / evidence_debts_total——提案统计口径）。
-// 按波聚合（bug fe8d5cb5 用户裁定）：一波 = 一轮评审/走查返出的全部修正任务。波的边界锚 =
+// 按波聚合（用户裁定）：一波 = 一轮评审/走查返出的全部修正任务。波的边界锚 =
 // 派发循环实例 id（LoopInstanceId，经 exclusivity 独占源登记现查——消费点现查不缓存，
 // AGENTS §1.6）：同一循环运行内的全部波点（blocked 结算 + 循环内 fix 链收口）计 1 波；
 // 循环收口后主 agent 交叉评审返单重派 = 新循环实例 = 新波；循环外零散 dispatch_task 无
@@ -58,7 +58,7 @@ export function resetReviewWaveDedup(): void {
 }
 
 /** checkpoints 域服务的结算侧消费面（AppendCheckpointInput 同形单源——插件内结构兼容注入；
- *  返回行不消费——按域服务 CheckpointRow 同型承载，域服务结构兼容直注入） */
+ * 返回行不消费——按域服务 CheckpointRow 同型承载，域服务结构兼容直注入） */
 export interface SettleCheckpointsFace {
   appendCheckpoint(input: AppendCheckpointInput): Promise<CheckpointRow>
 }
@@ -78,7 +78,7 @@ export const gitHeadCommit: HeadCommitResolver = async (worktreeDir) => {
         { encoding: 'utf8', windowsHide: true },
         (error, out) => (error == null ? resolve(out) : reject(error)),
       )
-      noteHostOwnedChild(git) // 结算期 git 子进程 = 宿主自有（job-tree 防误收编——1.14 同口径）
+      noteHostOwnedChild(git) // 结算期 git 子进程 = 宿主自有（job-tree 防误收编——同口径）
     })
     const hash = stdout.trim()
     return hash === '' ? undefined : hash
@@ -101,7 +101,7 @@ export interface WaveSnapshot {
  * - fixes_total：completed 且修复链接在场（fix_of_task_id 非空——fixDerived）数
  * - commits_total：completed 任务结算 commit_hash 去重集合大小
  * - evidence_debts_total：结算 evidenceDebt 声明次数
- * 数据面 = taskSettlements 单批聚合读（1.16——替代逐 completed 任务 queryTask 的
+ * 数据面 = taskSettlements 单批聚合读（替代逐 completed 任务 queryTask 的
  * O(N) 域调用；查询次数 O(N·completed) → 常数）。口径单源：跨任务 commit 去重/fix 判别/
  * evidenceDebt 计数全在本函数。
  */
@@ -145,7 +145,7 @@ export function isReviewSourceRow(
 }
 
 /**
- * 修正波落点判定：blocked 结算 = Blocker 返工批；success 结算的修复链接任务 = fix 链收口（用户裁决批不经结算核——循环/走查侧另记）。修复链身份单源 = fix_of_task_id 在场（task-loop-expert-carried-tasks Goal #2——类型判别退役）
+ * 修正波落点判定：blocked 结算 = Blocker 返工批；success 结算的修复链接任务 = fix 链收口（用户裁决批不经结算核——循环/走查侧另记）。修复链身份单源 = fix_of_task_id 在场（task-loop-expert-carried-tasks——类型判别退役）
  */
 function isReviewWavePoint(
   task: TaskSnapshot,
@@ -174,7 +174,7 @@ async function recordWaveCheckpoint(
   },
 ): Promise<void> {
   try {
-    // proposalId 门已退役（bug a31b96a2——proposal 域下线，检查点服务已改 containerSlug 归属）
+    // proposalId 门已退役（proposal 域下线，检查点服务已改 containerSlug 归属）
     if (deps.checkpoints === undefined) return
     if (ctx.reviewSourced === true) return // review 行不构成修正波落点（ac-projection-alignment-and-review §2.3）
     if (!isReviewWavePoint(ctx.task, ctx.outcome)) return
@@ -183,7 +183,7 @@ async function recordWaveCheckpoint(
         ? await (deps.resolveHeadCommit ?? gitHeadCommit)(ctx.worktreeCwd)
         : undefined) ?? ctx.submitCommitHash
     if (headCommit === undefined) {
-      // 常态降级（无检出路径且无提交 = 无波锚可用）——info 级留痕即可，不刷 warn（bug fe8d5cb5）
+      // 常态降级（无检出路径且无提交 = 无波锚可用）——info 级留痕即可，不刷 warn
       emitForgeDiag(deps.diag, {
         level: 'info',
         event: 'forge-settle',
@@ -296,7 +296,7 @@ export async function disposeQuietly(handle: SpawnWorkerHandle): Promise<void> {
 // issues/<localId>/（与 Spec 文档 .forge/specs/{slug}/spec.md 同根——proposals 旧轨已随
 // proposal 域退役，specs 替代 proposals，用户裁定 2026-11-25；不碰 <slug>/ 下既有文件）。
 // 硬规则：不进结算事务（纯文件 IO 旁挂，先例 recordWaveCheckpoint
-// / stampEvidenceValidity 后置模式）、不新建状态机态、零清单配置；目录空/复制失败 fail-soft
+// stampEvidenceValidity 后置模式）、不新建状态机态、零清单配置；目录空/复制失败 fail-soft
 // + emitDiag 诊断日志（AGENTS §7），不影响任务结算态。
 
 /**
@@ -408,7 +408,7 @@ export async function recoverSettleReports(
     })
     if (runtimeDir === undefined || issuesDir === undefined) {
       emitForgeDiag(deps.diag, {
-        // warn（bug a31b96a2——装配漏接 = 生产回收恒不触发，不得静默 info）
+        // warn（装配漏接 = 生产回收恒不触发，不得静默 info）
         level: 'warn',
         event: 'forge-settle',
         message: `forge settle: report recovery skipped (path resolution unavailable) for ${taskKey}`,
@@ -421,7 +421,7 @@ export async function recoverSettleReports(
       entries = await readdir(runtimeDir, { withFileTypes: true })
     } catch {
       emitForgeDiag(deps.diag, {
-        // warn（bug 26dff330——供给端收口后目录应恒在：口径漏接/目录缺席不得静默 info）
+        // warn（供给端收口后目录应恒在：口径漏接/目录缺席不得静默 info）
         level: 'warn',
         event: 'forge-settle',
         message: `forge settle: report recovery skipped (runtime dir absent) for ${taskKey} at ${runtimeDir}`,
@@ -482,7 +482,7 @@ export async function recoverSettleReports(
   }
 }
 
-// ─────────────────────────── 提交落点核验（1.14 判例修复——cwd 钉定收口） ───────────────────────────
+// ─────────────────────────── 提交落点核验（判例修复——cwd 钉定收口） ───────────────────────────
 
 /** 提交落点核验结论（判据：commit 所属分支集 ⊇ 容器检出分支） */
 export type CommitLandingVerdict =
@@ -532,7 +532,7 @@ export const gitCommitLanding: CommitLandingVerifier = async (
     : { ok: false, branch, commitBranches }
 }
 
-/** e2e 档判定（六值——ui / public-api；欠账派生与债务卡档位继承只对这两档开放，bug 5e255d63） */
+/** e2e 档判定（六值——ui / public-api；欠账派生与债务卡档位继承只对这两档开放） */
 const isE2eDeliveryTier = (tier: string): boolean =>
   tier === 'ui' || tier === 'public-api'
 
@@ -540,7 +540,7 @@ const isE2eDeliveryTier = (tier: string): boolean =>
  * e2e 取证债欠账任务（改进7）：success 结算携带 evidenceDebt = 实现态部分结算——同容器
  * 自动生成独立 test-run 欠账任务（dependsOn 实现卡 localId，不阻塞源卡——实现卡已
  * completed）。`inheritTiers` = 源卡档位过滤出的 e2e 档子集（债务卡只继承 ui /
- * public-api 档——bug 5e255d63）。落库失败 fail-soft（diag 告警留痕，不回滚已定结算）。
+ * public-api 档）。落库失败 fail-soft（diag 告警留痕，不回滚已定结算）。
  */
 async function createE2eDebtTask(
   deps: { readonly tasks: TasksService; readonly diag?: ForgeDiagEmitFace },
@@ -555,7 +555,7 @@ async function createE2eDebtTask(
 ): Promise<DispatchSpawnedResult['evidenceDebt']> {
   try {
     const specsLine = debt.specs.join(', ')
-    // 验收判据可判定化（bug 82e26739）：欠账卡必须带真机取证判据——证据形态写真机，
+    // 验收判据可判定化：欠账卡必须带真机取证判据——证据形态写真机，
     // 不接受 vitest 单测运行或欠账声明本身充当完成证据
     const acceptanceCriteria = [
       `在官方宿主内实际执行被测路径（e2e 套件：${debt.suite}；spec：${specsLine}）并留取证产物` +
@@ -574,7 +574,7 @@ async function createE2eDebtTask(
         ...(debt.note !== undefined ? [`补充说明：${debt.note}`] : []),
         '本卡的结算门是验收判据中的真机取证：欠账声明不构成本卡的完成证据；真机 e2e 无法执行时如实以 result=blocked 上报。',
 
-        // 文案与简报行真实存在性一致（bug ca061ef6）：简报红灯清单在场才指示比对——
+        // 文案与简报行真实存在性一致：简报红灯清单在场才指示比对——
         // 无红灯/基线门未接线时兜底文案，不指示真机不存在的简报行
         e2eBaselineRedCases !== undefined && e2eBaselineRedCases.length > 0
           ? '执行 e2e 并断言上述 spec；如遇失败，先比对任务说明中的 E2E_BASELINE_RED 行——其中列出的失败在本任务开始前就已存在，不是本任务造成的回归；上报结论时注明这一背景。双轨基线并存时以 E2E_BASELINE_RED 用例级清单优先，TEST_BASELINE 文档基线作补充归因参考。'
@@ -582,7 +582,7 @@ async function createE2eDebtTask(
       ].join('\n'),
       dependsOn: [ctx.task.localId],
       priority: 'P1',
-      ...(inheritTiers.length > 0 ? { tiers: inheritTiers } : {}), // 只继承源卡的 ui / public-api 档（bug 5e255d63）
+      ...(inheritTiers.length > 0 ? { tiers: inheritTiers } : {}), // 只继承源卡的 ui / public-api 档
       context: {
         E2E_DEBT_SOURCE: `${ctx.task.slug}/${ctx.task.localId}`,
         E2E_DEBT_SPECS: specsLine,
@@ -605,7 +605,7 @@ async function createE2eDebtTask(
 }
 
 /**
- * 落点核验失败显式处置（bug d8029b20）：任务 completed → interrupted 真化（transitionTask
+ * 落点核验失败显式处置：任务 completed → interrupted 真化（transitionTask
  * 人工转移合法边——可恢复态，非 completed 挂死）；真化失败 fail-loud 注记进判词（任务留
  * completed 需人工转移，绝不静默）。返回 landing-rejected——循环径据此挂起升级，不走
  * worker-abort 失败阶梯。
@@ -647,7 +647,7 @@ export type WorkerSettlement =
       /** 分桶标记（spawn-false-alarm——run 正常结束但未 submitTask = 协议违约，非 spawn/进程故障） */
       readonly noSettlement?: boolean
       /**
-       * worker 回合终止事实（bug d5c4a1fa——run 结束径携带：stopReason + 子会话末条
+       * worker 回合终止事实（run 结束径携带：stopReason + 子会话末条
        * turn/end reason 结构化投影；run 拒绝径缺席——无终态可读）。循环侧按码路由的载体。
        */
       readonly stopReason?: string
@@ -694,13 +694,13 @@ interface SettleWorkerCtx {
 }
 
 /**
- * 提交落点核验（1.14——cwd 钉定收口）：success + commitHash + 容器检出现在场时核验
+ * 提交落点核验（cwd 钉定收口）：success + commitHash + 容器检出现在场时核验
  * 「commit 所属分支 = 容器检出分支」；不一致/核验故障 = landing-rejected 显式处置
- * （bug d8029b20——submitTask 已落 completed 后再走 worker-abort 阶梯 = 任务终态不可再领、
+ * （submitTask 已落 completed 后再走 worker-abort 阶梯 = 任务终态不可再领、
  * 错分支提交被静默接受。显式处置：任务 completed → interrupted 真化（人工转移合法边，
- * 可恢复态）+ 专案判词交循环挂起升级——提交落错分支（判例 366bec6a 落 main）不得静默通过。
- * Root cause: 核验时点晚于终态落定，失败面必须自带状态纠偏，不能依赖触不到该任务的阶梯。）
- * 返回 undefined = 核验通过或不适用（非 success / 无 commitHash / 无检出路径）。
+ * 可恢复态）+ 专案判词交循环挂起升级——提交落错分支（落 main）不得静默通过。
+ * Root cause：核验时点晚于终态落定，失败面必须自带状态纠偏，不能依赖触不到该任务的阶梯。）
+ * 返回 undefined = 核验通过或不适用（非 success 无 commitHash 无检出路径）。
  */
 async function verifyCommitLanding(
   deps: SettleWorkerDeps,
@@ -785,7 +785,7 @@ async function finalizeSettlement(
       ? await findFixTaskRef(deps.tasks, ctx.projectId, ctx.task)
       : undefined
   // 改进7：实现态部分结算（evidenceDebt 在场）→ 自动生成欠账 test-run 任务（fail-soft）。
-  // 兜底（bug 5e255d63）：欠账只对 ui / public-api 两档开放（结算面已拒其余档申报，此处只兜
+  // 兜底：欠账只对 ui / public-api 两档开放（结算面已拒其余档申报，此处只兜
   // 旁路写入的结算行）——源卡归一后不含任何 e2e 档 → 跳过派生，diag 留痕；派生债务卡只继承
   // 源卡的 ui / public-api 档。未声明档位的存量卡保持既有派生行为（键不继承）。
   const sourceTiers =
@@ -828,7 +828,7 @@ async function finalizeSettlement(
       outcome,
       taskRef: { slug: ctx.task.slug, localId: ctx.task.localId },
       title: ctx.task.title,
-      type: ctx.task.expert ?? ctx.task.taskType, // 类型标签位口径——有 expert 取 expert 键（Goal #3）
+      type: ctx.task.expert ?? ctx.task.taskType, // 类型标签位口径——有 expert 取 expert 键
       digest: ctx.digest,
       ...(outcome === 'success' && submit.summary !== undefined
         ? { summary: submit.summary }
@@ -883,15 +883,15 @@ export async function settleWorkerRun(
   if (status !== 'completed' && status !== 'blocked') {
     // worker 未产出（完成但无结算——refusal/max-tokens/漏提交同径）：执行受阻语义，
     // 任务留 in_progress 走幂等重入径（不走 submit-blocked）；
-    // 输出原文随判词携带（bug 63112ab2——循环侧流控分类的载体；截断防长文进防线面）
+    // 输出原文随判词携带（循环侧流控分类的载体；截断防长文进防线面）
     const detail = run.output.trim().slice(0, 500)
     return {
       case: 'failed',
       cause: new Error(
         `worker run ended without a settlement (stopReason: ${run.stopReason})${detail !== '' ? `: ${detail}` : ''}`,
       ),
-      noSettlement: true, // 分桶：跑完未结算（协议违约）——报文类别不得冠 spawn-failed（判例 014 误报）
-      // 回合终止事实随判词携带（bug d5c4a1fa——循环侧 error.code 码路由的载体；缺席 = 键不携带）
+      noSettlement: true, // 分桶：跑完未结算（协议违约）——报文类别不得冠 spawn-failed（误报）
+      // 回合终止事实随判词携带（循环侧 error.code 码路由的载体；缺席 = 键不携带）
       stopReason: run.stopReason,
       ...(run.turnEndReason !== undefined
         ? { turnEndReason: run.turnEndReason }
@@ -904,7 +904,7 @@ export async function settleWorkerRun(
   // submit 载荷投影（v1 列面——settlements 行单源；缝缺席 = 载荷面降级）
   const lastSettlement = await deps.settlements?.lastByTask(ctx.task.taskId)
   const submit = submitFieldsOf(lastSettlement)
-  // 提交落点核验（1.14——cwd 钉定收口）：失败径 = landing-rejected 显式处置（提前返回，
+  // 提交落点核验（cwd 钉定收口）：失败径 = landing-rejected 显式处置（提前返回，
   // 落点核验拒绝径不落修正波标记）
   const landingRejected = await verifyCommitLanding(deps, ctx, outcome, submit)
   if (landingRejected !== undefined) return landingRejected
@@ -928,7 +928,7 @@ export async function settleWorkerRun(
   )
   // AC7 旁挂回收（结算成功后置——不进结算事务）：success 结算回收运行时目录顶层 .md 报告
   // 进 specs 卷宗 issues；fail-soft（内部全路径诊断留痕），结算态零影响。
-  // proposalId 门已退役（bug a31b96a2——proposal 域下线，装配层从未注入 resolveProposalId
+  // proposalId 门已退役（proposal 域下线，装配层从未注入 resolveProposalId
   // 导致生产恒不触发）；现 success + reportRecovery 在场即执行。
   if (outcome === 'success' && deps.reportRecovery !== undefined) {
     await recoverSettleReports(

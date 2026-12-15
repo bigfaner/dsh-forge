@@ -1,8 +1,8 @@
-// 3.4 单测 —— in-process driver 真绑定适配器（spawn/in-process-driver.ts）：
+// 单测——in-process driver 真绑定适配器（spawn/in-process-driver.ts）：
 // 上游驱动器经 vi.mock 桩化（真驱动器需要 dsh 宿主 agent 工厂——boot 冒烟/dogfood 联证），
 // 本测试锁适配契约：SpawnWorkerRequest → startInProcessRun 请求映射（prompt 文本块 /
 // parent/signal 透传 / toolFilter deny 展开 / agentOptions 条件携带 / one-shot descriptor
-// version 3 + provider 'forge-dispatch' + label）+ run → 句柄映射（id=workerSessionId /
+// version + provider 'forge-dispatch' + label）+ run → 句柄映射（id=workerSessionId /
 // result stopReason+output 文本投影 / dispose 委托）。驱动器缺席（动态 import 拒绝）=
 // spawn 拒绝面（ERR_SPAWN_FAILED 由 dispatchTask 防线承接——缺席形态联证）。
 import { describe, expect, it, vi } from 'vitest'
@@ -115,7 +115,7 @@ type StubEvent =
     }
 
 /** 官方 SubagentRun 桩（真形状子集——id/localAgent/result/dispose；events 在场 =
- *  session.snapshotEvents 桩——d5c4a1fa 适配层从子会话事件取末条 turn/end reason） */
+ * session.snapshotEvents 桩——适配层从子会话事件取末条 turn/end reason） */
 function runStub(
   over: Partial<{
     id: string

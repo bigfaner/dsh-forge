@@ -1,13 +1,13 @@
-// spec↔task-loop 告知事件贯通与拆线 pin（plugin-interaction-contract M1——2.4 公共夹具升级）：
+// spec↔task-loop 告知事件贯通与拆线 pin（plugin-interaction-contract——公共夹具升级）：
 // 真实 cordis Context（配方 = 探针 .forge/probes/cordis-sibling-plugin-event-reach/probe.mjs
-// world() + plugins/spec/tests/assembly/spec-tiers-query.test.ts 真实 Context 先例）上装两个
+// world + plugins/spec/tests/assembly/spec-tiers-query.test.ts 真实 Context 先例）上装两个
 // 真实插件，跨插件流转全部走 cordis 官方面（reflect.provide / on / emit / serial）。
 // ① 拆线 pin：add_tasks 建卡不触发 spec 开工（零状态写、零台账行、Goal pending）；
 // ② forge/loop-started 贯通：容器内有就绪任务的循环首次认领成功 → spec 开工（in_progress +
-//    台账 approved→in_progress 一行 + forge/spec-handoff 交接写入——写入方迁 spec 侧的迁移断言）；
+// 台账 approved→in_progress 一行 + forge/spec-handoff 交接写入——写入方迁 spec 侧的迁移断言）；
 // ③ forge/task-settled 贯通：submit_task success 结算发射 → spec 监听体经
-//    forge/task-settlements-query 回查任务达成数据 → Goal 推进；复核 passed 后由
-//    retro-done 自动确认收口（Goal completed + spec awaiting_acceptance——AC 3.6 新语义）；
+// forge/task-settlements-query 回查任务达成数据 → Goal 推进；复核 passed 后由
+// retro-done 自动确认收口（Goal completed + spec awaiting_acceptance——AC 3.6 新语义）；
 // ④ spec 插件缺席：add_tasks 与结算照常成功且零告知事件（丢失语义——发射方不炸）。
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -148,14 +148,14 @@ type Mounted = {
   dispose: () => Promise<void>
 }
 
-/** 真实 cordis Context 公共装配（两真实插件装同一 root——2.4 夹具升级；withSpec=false 装
- *  task-loop 单插件，覆盖 spec 缺席的丢失语义）。spec 域服务经同 config 文件库直连域装配
- *  取得（seed/断言用——forgeSpecs 服务面收窄后 provide 只剩在场标记）。 */
+/** 真实 cordis Context 公共装配（两真实插件装同一 root——夹具升级；withSpec=false 装
+ * task-loop 单插件，覆盖 spec 缺席的丢失语义）。spec 域服务经同 config 文件库直连域装配
+ * 取得（seed/断言用——forgeSpecs 服务面收窄后 provide 只剩在场标记）。 */
 async function mountPlugins(
   options: {
     withSpec?: boolean
     /** 真实 forgeSchedule 投影折叠面（sessionProjections 假体接真实折叠定义——retro-done
-     *  编排判定的 node-done 可观察；缺省维持零注册假体，既有用例行为零变化） */
+     * 编排判定的 node-done 可观察；缺省维持零注册假体，既有用例行为零变化） */
     realScheduleProjection?: boolean
     /** 收集 task-loop 诊断行（config.diag 缝——无错误级诊断断言面） */
     collectDiag?: boolean
@@ -242,7 +242,7 @@ async function mountPlugins(
       return () => {}
     },
   })
-  // 专家档案查询应答假体（M2 experts 事件化——task-loop 档案/清单经 serial 查询事件现取，
+  // 专家档案查询应答假体（experts 事件化——task-loop 档案/清单经 serial 查询事件现取，
   // 池未装载且任务指定了专家键 = 派发明确报错；本夹具的 BATCH 带 expert 键，需替身应答
   // 才能走通 spawn 链。forge/expert-profile-query 恒回命中档案（lib ExpertProfile 全量形状
   // + expert-squad 消费侧在场标记）、expert-list 回可用键）
@@ -353,7 +353,7 @@ function specTransitionRows(
   return chain.transitions.map((t) => [t.fromStatus, t.toStatus])
 }
 
-/** 种 in_progress 任务（真实 :memory: 域库直插——forge-event-seams.test.ts seedInProgress 同构） */
+/** 种 in_progress 任务（真实 :memory：域库直插——forge-event-seams.test.ts seedInProgress 同构） */
 function seedInProgressTask(
   services: Mounted['services'],
   projectKey: string,
@@ -406,7 +406,7 @@ function specsOf(m: Mounted): NonNullable<Mounted['specs']> {
 }
 
 /** spec 域库句柄守卫收窄（替代非空断言 !——withSpec=true 装配必在场；seed 写面
- *  spec-repo.updateGoalStatus / reviews-repo.appendReview 与复核读面 latestByEntity） */
+ * spec-repo.updateGoalStatus / reviews-repo.appendReview 与复核读面 latestByEntity） */
 function specDbOf(m: Mounted): NonNullable<Mounted['specDb']> {
   const db = m.specDb
   if (db === undefined) throw new Error('expected spec domain db mounted')
@@ -684,16 +684,16 @@ function diagLinesOf(m: Mounted): DiagLineRec[] {
   return lines
 }
 
-// ─────────────────────────── forge/retro-done 缺省接线贯通（goal-auto-confirm-on-retro-done AC 1.5 / 1.8） ───────────────────────────
+// ─────────────────────────── forge/retro-done 缺省接线贯通（goal-auto-confirm-on-retro-done AC 1.5） ───────────────────────────
 //
 // ① AC 1.5：双插件装配不传 config.onRetroDone（缺省接线 = 编排判定 + emit 组合闭包），
-//    真实驱动（record_impl_checkpoint 工具正门）记 retro-done，两个消费者都断言——
-//    消费者① 编排判定写下的 node-done 投影（经真实折叠定义收敛，done 并入 slug）+ retro-done
-//    检查点行在库；消费者② forge/retro-done 到达同一 cordis 总线上的捕获监听（spec 侧监听体
-//    属任务 7，其 Goal 状态断言由任务 8/9 承担——本用例只验证事件贯通到监听体被调用）。
-//    只断其一另一消费者拆线仍会假绿，两条都要断。
+// 真实驱动（record_impl_checkpoint 工具正门）记 retro-done，两个消费者都断言——
+// 消费者① 编排判定写下的 node-done 投影（经真实折叠定义收敛，done 并入 slug）+ retro-done
+// 检查点行在库；消费者② forge/retro-done 到达同一 cordis 总线上的捕获监听（spec 侧监听体
+// 属，其 Goal 状态断言由/9 承担——本用例只验证事件贯通到监听体被调用）。
+// 只断其一另一消费者拆线仍会假绿，两条都要断。
 // ② AC 1.8：withSpec:false 只装 task-loop 记 retro-done——正常返回、retro-done 行在库、
-//    零错误级诊断日志。
+// 零错误级诊断日志。
 describe('forge/retro-done 缺省接线贯通（真实 cordis Context——不传 onRetroDone）', () => {
   it('记 retro-done：编排判定写下的 node-done 在投影 done、检查点行在库，forge/retro-done 到达监听', async () => {
     const m = await mountPlugins({ realScheduleProjection: true })
@@ -715,7 +715,7 @@ describe('forge/retro-done 缺省接线贯通（真实 cordis Context——不�
         },
       }
       captureChainOwnerSession(ownerSession)
-      // 捕获监听（spec 侧监听体属任务 7——事件到达断言面，同一 cordis 总线）
+      // 捕获监听（spec 侧监听体属——事件到达断言面，同一 cordis 总线）
       const received: RetroDonePayload[] = []
       m.ctx.on(FORGE_RETRO_DONE, (payload) => {
         received.push(payload)
@@ -773,7 +773,7 @@ describe('forge/retro-done 缺省接线贯通（真实 cordis Context——不�
   }, 20_000)
 })
 
-// ─────────────────────────── forge/retro-done 自动确认三起点（goal-auto-confirm-on-retro-done AC 2.1 / 2.2 / 2.3） ───────────────────────────
+// ─────────────────────────── forge/retro-done 自动确认三起点（goal-auto-confirm-on-retro-done AC 2.1） ───────────────────────────
 //
 // 双插件真实 cordis 装配（mountPlugins 缺省接线——不传 config.onRetroDone）上，Goal 三个
 // 起点在记 retro-done 前后各断言一次（前后夹住变化，不恒真）。断言统一经 spec 域读面
@@ -950,13 +950,13 @@ describe('forge/retro-done 自动确认（真实 cordis Context——三起点�
   }, 20_000)
 })
 
-// ─────────────────────────── forge/retro-done 自动确认边界（goal-auto-confirm-on-retro-done AC 2.4 / 2.5 / 2.6） ───────────────────────────
+// ─────────────────────────── forge/retro-done 自动确认边界（goal-auto-confirm-on-retro-done AC 2.4） ───────────────────────────
 //
 // 双插件真实 cordis 装配（mountPlugins 缺省接线）上补三案：非待确认档不动、全部完成后
 // spec 链式收口到 awaiting_acceptance（经抽出的单一份实现 chainCloseSpecIfAllGoalsComplete，
 // 与确认动词同一事务）、重复事件幂等（主证 = 流转台账零新增行，不是「无错误抛出」）。
 // 每用例事件前后各断言一次；in_progress 起点经 spec-repo.updateGoalStatus 正式写面直设
-// （同 AC 2.2/2.3 直设配方——真实径无 in_progress Goal 直达边：开工只写 spec 状态，
+// （同 AC 2.2/ 直设配方——真实径无 in_progress Goal 直达边：开工只写 spec 状态，
 // Goal 推进边都过 auto_reviewing，见 spec-lifecycle / goal-advance）。
 describe('forge/retro-done 自动确认边界（真实 cordis Context——不动/收口/幂等）', () => {
   /** 发射方真实动作：record_impl_checkpoint 工具正门记 retro-done（缺省接线 emit 闭包同步触发） */
@@ -970,7 +970,7 @@ describe('forge/retro-done 自动确认边界（真实 cordis Context——不�
   }
 
   /** 真实动词链到 awaiting_confirmation 起点（既有 ③④ 同径——AC 2.1 配方复用）：两单
-   *  success 结算（Goal 判据全 met）→ auto_reviewing → review_goal passed。 */
+   * success 结算（Goal 判据全 met）→ auto_reviewing → review_goal passed。 */
   async function advanceGoalToAwaitingConfirmation(m: Mounted): Promise<void> {
     seedApprovedSpec(specsOf(m), m.root, 'wiring-pin')
     seedInProgressTask(m.services, projectKeyOf(m.root), '1', ['判据 A'])
@@ -1053,7 +1053,7 @@ describe('forge/retro-done 自动确认边界（真实 cordis Context——不�
     const m = await mountPlugins()
     try {
       seedApprovedSpec(specsOf(m), m.root, 'wiring-pin')
-      // in_progress 起点直设（repo 正式写面 updateGoalStatus——同 AC 2.2/2.3 直设配方）
+      // in_progress 起点直设（repo 正式写面 updateGoalStatus——同 AC 2.2/ 直设配方）
       specDbOf(m).repos.specs.updateGoalStatus(
         firstGoalId(m),
         'in_progress',
@@ -1291,14 +1291,14 @@ describe('forge/retro-done 自动确认结果经 query_spec 查询面可读（�
       await tick()
 
       // 查询面读到自动确认结果（呈报清单两种行）：
-      // 已确认 —— Goal completed、最新复核 passed、spec 待验收
+      // 已确认——Goal completed、最新复核 passed、spec 待验收
       const wiringAfter = await queryGoalRows(m, 'wiring-pin')
       expect(wiringAfter.specStatus).toBe('awaiting_acceptance')
       expect(wiringAfter.goals.map((g) => g.goalStatus)).toEqual(['completed'])
       expect(wiringAfter.goals.map((g) => g.latestReview?.verdict)).toEqual([
         'passed',
       ])
-      // 未确认 —— Goal 保持 awaiting_confirmation、最新复核 failed（呈报会话据此列明）
+      // 未确认——Goal 保持 awaiting_confirmation、最新复核 failed（呈报会话据此列明）
       const stuckAfter = await queryGoalRows(m, 'stuck-pin')
       expect(stuckAfter.specStatus).toBe('approved')
       expect(stuckAfter.goals.map((g) => g.goalStatus)).toEqual([

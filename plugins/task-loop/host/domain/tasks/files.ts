@@ -1,4 +1,4 @@
-// files_json v2 读面归一（core forge/tasks/files.ts 直迁——读面单源：{created, modified} →
+// files_json v2 读面归一（读面单源：{created, modified} →
 // 平铺并集，created 序优先）。
 import type { TaskScope } from './types.js'
 

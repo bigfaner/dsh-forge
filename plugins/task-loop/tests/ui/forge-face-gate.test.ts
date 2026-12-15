@@ -1,4 +1,4 @@
-// task-loop 硬族门控行为快照（M3 Typert 命名空间单源收敛前置钉——spec 任务 8）：
+// task-loop 硬族门控行为快照（Typert 命名空间单源收敛前置钉——spec）：
 // 本插件门控策略 = 「缺全部族才缺席」（与 project「缺任一硬族即整体缺席」不同，不统一）。
 // 本文件在收敛改引 lib-ui 之前落盘，改后复跑比对一致 = 门控策略原地保留的行为证据。
 // project 侧同族快照由既有 plugins/project/ui/rpc.forge-face.test.ts 的

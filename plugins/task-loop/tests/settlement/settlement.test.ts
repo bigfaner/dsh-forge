@@ -1,4 +1,4 @@
-// 模块②结算单源测试（plugin-task-loop 1.8）：submitTask 单事务两写（拆条即 RED——
+// 模块②结算单源测试（plugin-task-loop）：submitTask 单事务两写（拆条即 RED——
 // settlement INSERT 强制失败时任务终态迁移必须整体回滚）+ ac_results_json 单列同位 +
 // evidence_json 两形（success 四键 / blocked reason 必填）+ records 纯轨迹（note 封闭）。
 import { beforeEach, describe, expect, it } from 'vitest'

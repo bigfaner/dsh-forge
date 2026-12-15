@@ -1,16 +1,16 @@
-// triage · 结构化决策解析（S1c 第二层——处置代理输出契约的宿主侧收口）。
+// triage · 结构化决策解析（第二层——处置代理输出契约的宿主侧收口）。
 // 输出契约（封闭四动作枚举，proposal blocked-salvage-split B——split-remainder 为第四态；
 // escalate = 上浮主会话，loop-recurrence-hardening §2.2.1——原 ask-user 改名，语义为上浮
 // 非工具、不预设问用户；可选升级载荷四节向后兼容旧无载荷形态）：
-//   {"action":"add-fix","title":"...","taskDesc":"...","note":"..."}
-//   {"action":"wait-external","externalSlug":"..."}
-//   {"action":"escalate"}
-//   {"action":"escalate","classification":"...","disposition":"...","delegateTarget":"...","evidencePointers":[...]}
-//   {"action":"split-remainder","title":"...","taskDesc":"...","note":"..."}
+// {"action":"add-fix","title":"...","taskDesc":"...","note":"..."}
+// {"action":"wait-external","externalSlug":"..."}
+// {"action":"escalate"}
+// {"action":"escalate","classification":"...","disposition":"...","delegateTarget":"...","evidencePointers":[...]}
+// {"action":"split-remainder","title":"...","taskDesc":"...","note":"..."}
 // 解析纪律（decisions #8/#16/R2）：无效输出（非 JSON/结构错/字段型错）与越权输出（action
 // 越出封闭枚举）一律抛 TriageDecisionInvalidError——宿主计一次处置失败入重试上限，绝不
 // 猜测兜底（忠实执行封闭枚举 = 模型失误爆炸半径有界的第一道闸）。
-// 类型退役（task-loop-expert-carried-tasks Goal #3）：决策契约的 type 字段退役——解析面
+// 类型退役（task-loop-expert-carried-tasks）：决策契约的 type 字段退役——解析面
 // 忽略该键（旧输出形态兼容），建卡不再传类型（专家键继承源任务）。
 import type { LoopTriageDecision } from '../loop/index.js'
 import { acceptanceCriteriaIssue } from '../domain/tasks/ac-predicate.js'
@@ -180,14 +180,14 @@ function escalationPointers(
 /**
  * 决策解析（triage 代理终态 output → 封闭四动作决策）：
  * - add-fix：宿主经 addTask 建 fix 链（title/taskDesc/note 全可选——缺省由宿主补，
- *   blockSource 挂接归宿主定，模型只定内容参数；acceptanceCriteria 必填——建卡门
- *   spec task-loop-ac-required-on-create，不合规即无效不落卡）；
+ * blockSource 挂接归宿主定，模型只定内容参数；acceptanceCriteria 必填——建卡门
+ * spec task-loop-ac-required-on-create，不合规即无效不落卡）；
  * - wait-external：externalSlug 必带非空（外部任务源键——记录等待续领其它）；
  * - escalate：上浮主会话（原 ask-user 改名——上浮非问询）；可选升级载荷四节
- *   （classification/disposition/delegateTarget 文本各 ≤ 限长 + evidencePointers 指针数组），
- *   旧无载荷形态解析零回归（载荷全缺省 = 纯动作）；
+ * （classification/disposition/delegateTarget 文本各 ≤ 限长 + evidencePointers 指针数组），
+ * 旧无载荷形态解析零回归（载荷全缺省 = 纯动作）；
  * - split-remainder：宿主经 addTask(blockSource:false) 建继任任务承接剩余范围（字段形同
- *   add-fix——校验同款；源任务保持 blocked 不恢复）。
+ * add-fix——校验同款；源任务保持 blocked 不恢复）。
  * 越权动作（枚举外）/结构错/字段型错 → TriageDecisionInvalidError（计处置失败）。
  */
 export function parseTriageDecision(raw: string): LoopTriageDecision {

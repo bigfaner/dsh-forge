@@ -1,5 +1,5 @@
 // forge-schedule-command §6 · 异常停链统一出口 stopChain 单测（host.md §5 改读投影）：
-// 幂等（已写 stopped 不重复写 / 非编排容器零触碰）、链停后异常结束不写第二条 stopped
+// 幂等（已写 stopped 不重复写 非编排容器零触碰）、链停后异常结束不写第二条 stopped
 // （AC 三.19——「最后节点已收口」分支已删除，链的结束由钩子写 stopped 承担）、headOnly
 // 链头门由投影 done 推导、实写 stopped 载荷与链停下 info 诊断、写失败 warn 诊断（承重
 // 用例 9 写入路径的失败面）、检查点桩零调用（AC 三.20 分句——停链出口不查检查点表）、

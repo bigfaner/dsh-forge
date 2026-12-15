@@ -1,5 +1,4 @@
-// 会话日志进度回放录取面（1.41 自 apps/web client-plugin/plugin.ts FORGE_PROGRESS_LOG_TAP
-// 块随事件折叠组三段注册迁入本包——loop-message-consolidation 1.3 消费侧兜底数据通道）：
+// 会话日志进度回放录取面（loop-message-consolidation 消费侧兜底数据通道）：
 // 'forge/progress' 事件经 stream 状态机 match 缝旁路录取（fold 主链零改动，match 纯观察）；
 // 官方 reader 对打开会话的日志全量重放即天然回放源。会话切换以 seq 回退判读重置（新会话
 // 日志 seq 从头）。壳侧 ShellHost（C 类常驻树）经窄子路径出口值面直供消费
@@ -87,7 +86,7 @@ function progressLogOptionalString(
   return typeof value === 'string' && value !== '' ? value : undefined
 }
 
-/** 事件名单源（lib-api plugin-events——M3 事件类型化；本面零自定义常量） */
+/** 事件名单源（lib-api plugin-events——事件类型化；本面零自定义常量） */
 import { FORGE_PROGRESS_EVENT_TYPE } from '@dsh-forge/lib-api/plugin-events'
 import type { ForgeMessageEventLike } from './forge-event-node.js'
 

@@ -1,4 +1,4 @@
-// S1c · 处置代理单测（run-tasks-host-command/1.5 验收面）：一次性 subagent 被 spawn（与
+// · 处置代理单测（run-tasks-host-command 验收面）：一次性 subagent 被 spawn（与
 // worker 同款 in-process 形态——同一 SpawnWorker 面），提示词 = 任务简报/blocked reason 全文/
 // 池快照/最近记录四件套 + 两信号（loop-recurrence-hardening §2.2.1），工具面只读放开
 // （getBug/listBugs 放行、写面恒 deny）；终态 output 产出结构化四动作决策（含 escalate
@@ -206,9 +206,9 @@ describe('处置代理被 spawn（与 worker 同款 in-process 形态）', () =>
     expect(req.prompt).toContain('待执行 2 · 执行中 0 · 阻塞 1 · 前置未满足 1')
     expect(req.prompt).toContain('[submit] → blocked — pnpm 安装失败')
     // 决策权与执行权分离：只读放开（get_bug 在场 = 不 deny——台账深挖面）+
-    // add_tasks 放开（处置派生径——用户裁决 2026-11-02；task-tools-card-query 合并更名随迁）+
+    // add_tasks 放开（处置派生径——用户裁决 2026-11-02；task-tools-card-query 合并更名）+
     // 其余写面/任务域动词/shell 恒 deny（结构性不可达断言保留；list_bugs/aggregate_bugs
-    // 等未注册名恒不在 deny——restrict 未知名会拆 spawn，判例 plugin-task-loop/1.18-a）
+    // 等未注册名恒不在 deny——restrict 未知名会拆 spawn，判例 plugin-task-loop）
     for (const name of [
       'bash',
       'read',
@@ -374,7 +374,7 @@ describe('处置代理被 spawn（与 worker 同款 in-process 形态）', () =>
       provider: 'deepseek-official',
       model: 'deepseek-flash',
     })
-    expect(req.persona).toBeDefined() // 人格面照常——路由修复不回退 1.6 persona;
+    expect(req.persona).toBeDefined() // 人格面照常——路由修复不回退 persona;
   })
 
   it('档案仅 model 单独在场：无成对路由且无基座 = 整组省略（forgeSettings.worker 基座已退役）', async () => {

@@ -1,4 +1,4 @@
-// 1.41 自 DispatchEventsPanel 抽出随迁——ForgeEventEntries 消费；壳侧本体留壳（C 类）。
+// 自 DispatchEventsPanel 抽出——ForgeEventEntries 消费；壳侧本体留壳（C 类）。
 /** 耗时标签（start→end 毫秒段——zh 紧凑两段档：秒/分/时/天） */
 export function dispatchEventDurationLabel(
   startMs: number,

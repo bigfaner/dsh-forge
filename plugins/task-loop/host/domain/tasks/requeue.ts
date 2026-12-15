@@ -1,5 +1,5 @@
-// reviseAndRequeue——任务域「一步原子修订并重新排队」动词（bug f7843d54 候选 b——
-// 建模报告 .forge/probes/f7843d54-…/modeling-report.md §3）。定位：主会话处置阻塞时对
+// reviseAndRequeue——任务域「一步原子修订并重新排队」动词（候选 b——
+// 建模报告 .forge/probes/-…/modeling-report.md §3）。定位：主会话处置阻塞时对
 // 无在飞 worker 的 in_progress / interrupted 任务，单事务内 直转 pending + 写入新简报 +
 // transition 审计行（note = reason），替代「启停整条循环」的绕路。
 // 转移通道：写入前经双键校验（动作 reviseAndRequeue 登记于 agent 面边表），不扩工具转移矩阵
@@ -50,7 +50,7 @@ export async function reviseAndRequeue(
     const row = resolveTaskRef(db, input.projectKey, input.taskRef)
 
     // ② 状态门：本动词只服务 in_progress（孤儿）/ interrupted（被打断）两态——其余状态
-    //    修订走 updateTask（ERR_TASK_LOCKED 同门语义）
+    // 修订走 updateTask（ERR_TASK_LOCKED 同门语义）
     if (!REQUEUEABLE_TASK_STATUSES.includes(row.task_status)) {
       throw new TaskLockedError({
         projectKey: input.projectKey,
@@ -66,12 +66,12 @@ export async function reviseAndRequeue(
     input.assertNotInFlight?.()
 
     // ④ 直转 pending + 覆写 brief（核心面直转——releaseClaimedTask 同款条件 UPDATE，
-    //    条件带状态再次核对，并发窗口下零误写）
+    // 条件带状态再次核对，并发窗口下零误写）
     db.prepare(
       `UPDATE task_tasks SET task_status = 'pending', brief = ?, updated_at = ?
          WHERE id = ? AND task_status IN ('in_progress', 'interrupted')`,
     ).run(input.brief, now, row.id)
-    // changes === 0 分支删除（bug 4e90284f）：零写入静默返回旧快照是死防御——本事务内
+    // changes === 0 分支删除：零写入静默返回旧快照是死防御——本事务内
     // 同步无 await 交错点，②状态门刚对同一行读过 task_status，其它写者无法在本事务
     // 提交前插入改写（better-sqlite3 同步事务内单写者），故条件 UPDATE 恒命中 ≥1 行。
     // 保留该分支会制造「零写入却返回成功形快照」的假语义；若未来引入异步点，须在

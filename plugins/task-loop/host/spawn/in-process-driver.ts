@@ -1,10 +1,10 @@
-// in-process driver 真绑定（任务 3.4；tech-design 边界 1——plugin-forge deps 增
+// in-process driver 真绑定（任务 ；tech-design 边界 1——plugin-forge deps 增
 // @deepseek-ai/dsh-subagent-in-process-driver：dispatchTask 依赖的 spawn 通道 /
-// childCtx.tools.restrict / 组装继承只在 child 进程内可达，「派发面 = plugin-forge」
+// childCtx.tools.restrict 组装继承只在 child 进程内可达，「派发面 = plugin-forge」
 // 由可达性决定）。本文件 = 全包唯一 @deepseek-ai import 面（boundaries 白名单单点）。
 // 适配：SpawnWorkerRequest → startInProcessRun 请求——prompt 全文 = worker 首条用户消息；
 // toolFilter = 子作用域 tools.restrict（driver 在 child 创建窗口施加——可见性与执行同拒）；
-// agentOptions 覆盖父继承；descriptor = 一次性子描述符（version 3 / provider
+// agentOptions 覆盖父继承；descriptor = 一次性子描述符（version / provider
 // 'forge-dispatch'——绕过 ctx.subagents 服务直驱共享驱动器）。子代理发布后向父会话日志
 // 追加 subagent/catalog 目录事实（官方 establishCatalogChild 同式——ctx.subagents 职责由
 // 本缝承担，chat-view 子智能体 chip 由此可见 forge worker）。动态 import：driver 缺席的
@@ -34,14 +34,14 @@ import { noopWorkerTreeGuard } from './job-tree.js'
 import type { WorkerTreeGuard } from './job-tree.js'
 
 /** 上游描述符格式版本（SUBAGENT_DESCRIPTOR_VERSION——0.2.0-rc.2 值 3；驱动器类型面不透出常量，
- *  升级上游 = 此处同步（精确 pin 0.2.0-rc.2，升级即契约面变更） */
+ * 升级上游 = 此处同步（精确 pin.2，升级即契约面变更） */
 const SUBAGENT_DESCRIPTOR_VERSION = 3
 
 /** 子会话描述符 provider 名（事件/日志面可判「forge 派发建立的子会话」） */
 const FORGE_DISPATCH_PROVIDER = 'forge-dispatch'
 
 /** 上游 catalog 事件格式版本（SUBAGENT_CATALOG_VERSION——0.2.0-rc.2 值 0；驱动器类型面不透出常量，
- *  升级上游 = 此处同步（精确 pin 0.2.0-rc.2，升级即契约面变更） */
+ * 升级上游 = 此处同步（精确 pin.2，升级即契约面变更） */
 const SUBAGENT_CATALOG_VERSION = 0
 
 /** 子会话目录事实的合法 mode（官方 KnownCatalogMode：one-shot label 可选 / continuable label 必填） */
@@ -109,16 +109,16 @@ function outputTextOf(output: readonly ContentBlock[]): string {
 }
 
 /**
- * 子会话末条 turn/end reason 投影（bug d5c4a1fa 根治——官方 readResult 同数据面：
- * session.snapshotEvents() 末条 turn/end 携带 TurnEndReason，error 形态的 LlmFailure.code
+ * 子会话末条 turn/end reason 投影（根治——官方 readResult 同数据面：
+ * session.snapshotEvents 末条 turn/end 携带 TurnEndReason，error 形态的 LlmFailure.code
  * 即稳定机读限流码）。调用时点 = run.result 结算后（终态事件已落盘）。fail-soft：事件面
- * 不可读 / 无 turn-end / reason 缺席 = undefined（键不携带——下游按无码处理，文本启发式
- * 兜底不变）。官方缝核销锚（本工作树 apps/host node_modules 实装 dist 实核，bug d7c0ef24）：
- * 1) @deepseek-ai/dsh-subagent-in-process-driver/lib/index.js :231-235 readResult——
- *    `foldConsumedWork(own).end` 取末条事件、`toStopReason(lastEnd?.data.reason)` 读同位
- *    reason（:232 `child.session.snapshotEvents(boundary)` 与本投影同数据面）；
- * 2) @deepseek-ai/dsh-agent/lib/index.js :105-113 foldConsumedWork 的 `case "turn/end"`——
- *    `const { turn, reason } = event.data`，命中即 `end = event`（事件词汇 'turn/end' 单源）。
+ * 不可读 无 turn-end / reason 缺席 = undefined（键不携带——下游按无码处理，文本启发式
+ * 兜底不变）。官方缝核销锚（本工作树 apps/host node_modules 实装 dist 实核）：
+ * 1) @deepseek-ai/dsh-subagent-in-process-driver/lib/index.js readResult——
+ * `foldConsumedWork(own).end` 取末条事件、`toStopReason(lastEnd?.data.reason)` 读同位
+ * reason（`child.session.snapshotEvents(boundary)` 与本投影同数据面）；
+ * 2) @deepseek-ai/dsh-agent/lib/index.js foldConsumedWork 的 `case "turn/end"`——
+ * `const { turn, reason } = event.data`，命中即 `end = event`（事件词汇 'turn/end' 单源）。
  */
 function turnEndReasonOf(
   localAgent: Agent | undefined,
@@ -153,7 +153,7 @@ function parentCwdOf(parent: Agent | undefined): string | undefined {
 }
 
 /**
- * cwd 钉定核销（1.14 判例修复——worker 会话未钉定 worktree、提交落 main）：请求携带
+ * cwd 钉定核销（判例修复——worker 会话未钉定 worktree、提交落 main）：请求携带
  * 钉定检出（loopSourced 径）时，parent 会话 cwd 必须等于钉定值——不一致（主检出发起等
  * 异常场景）= spawn 拒绝并自解释（重定向指引：在钉定检出的会话重新发起循环）。
  * 缺席 = 不核销（工具壳行为零变化）。
@@ -189,7 +189,7 @@ async function startDriverRun(
   const { startInProcessRun } = await import(
     '@deepseek-ai/dsh-subagent-in-process-driver'
   )
-  // Root cause: 驱动器把 onAbort 监听器直挂调用方 signal，abort 送达已处置的子代理时
+  // Root cause：驱动器把 onAbort 监听器直挂调用方 signal，abort 送达已处置的子代理时
   // child.cancel 抛「projection registration is not active」，而 Node 的 abort 事件分发
   // 中监听器抛错不可捕获（必上报 uncaughtException）→ 宿主 fatal 白屏（ctrl+r 刷新即
   // 「先处置、后 abort」时序）。上游 pinned 不可改，本缝解法：驱动器挂永不 abort 的
@@ -220,7 +220,7 @@ async function startDriverRun(
     prompt: textPrompt(request.prompt),
     parent, // 派发 agent 透传（官方 Agent——lineage/工作目录/深度派生源）
     signal: relay.signal,
-    // 官方完整 ToolRestriction 原样透传（expert-squad-forge 1.4——allow=keep-only /
+    // 官方完整 ToolRestriction 原样透传（expert-squad-forge——allow=keep-only /
     // deny=remove 语义与未知名 loud 校验归上游 child 创建窗口，本缝零过滤零改写）
     toolFilter: {
       ...(request.toolFilter.allow !== undefined
@@ -251,7 +251,7 @@ async function startDriverRun(
     descriptor,
   }
   const run = await startInProcessRun(startRequest, {})
-  // 路由装配落日志（bug 14984d4f instrumentation——生产派发链最后一环逐次留痕，inherit =
+  // 路由装配落日志（instrumentation——生产派发链最后一环逐次留痕，inherit =
   // 显式路由缺席回落父会话继承）；diag-face-consolidation：info 分级经 diag 面（缺席 = console 兜底）。
   emitForgeDiag(diag, {
     level: 'info',
@@ -287,7 +287,7 @@ function buildDriverHandle(
   const handle: SpawnWorkerHandle = {
     workerSessionId: run.id,
     result: run.result.then((r) => {
-      // 回合终止原因透传（bug d5c4a1fa 根治——终态落定后读子会话事件末条 turn/end；
+      // 回合终止原因透传（根治——终态落定后读子会话事件末条 turn/end；
       // 缺席 = 键不携带，行为零变化）
       const turnEndReason = turnEndReasonOf(run.localAgent)
       return {
@@ -326,7 +326,7 @@ export function createInProcessDriverSpawn(
 ): SpawnWorker {
   const treeGuard = deps.treeGuard ?? noopWorkerTreeGuard
   return async (request) => {
-    assertPinnedWorkspaceCwd(request) // cwd 钉定核销（1.14——拒绝在守卫前，零资源留下）
+    assertPinnedWorkspaceCwd(request) // cwd 钉定核销（拒绝在守卫前，零资源留下）
     const guard = treeGuard()
     try {
       if (request.parent === undefined) {

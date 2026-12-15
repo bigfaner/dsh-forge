@@ -1,8 +1,8 @@
 // 改进7（dispatch-loop-hardening · e2e 取证债）定向单测：
 // ① settleWorkerRun 欠账任务生成——success 结算携带 evidenceDebt（实现态部分结算）→
-//    自动生成同容器 test-run 欠账任务（dependsOn 实现卡 localId）；
+// 自动生成同容器 test-run 欠账任务（dependsOn 实现卡 localId）；
 // ② fail-soft——addTask 落库故障不回滚已定结算（result 零 evidenceDebt）；
-// ③ blocked / 无欠账 → 零 addTask；
+// ③ blocked 无欠账 → 零 addTask；
 // ④ claimForDispatch e2eBaselineRedCases 透传 claimTask（简报红灯清单载体）。
 // v1 列面适配：evidenceDebt 经 settlements 读缝（LastSettlementView evidence.gates）。
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
@@ -308,7 +308,7 @@ describe('改进7 · e2e 取证债（settleWorkerRun 欠账任务生成）', () 
     expect(withRed.addTaskInputs[0]!.brief).toContain(
       '先比对任务说明中的 E2E_BASELINE_RED 行',
     )
-    // 双轨基线优先级裁决句（提案 forge-test-pipeline-hardening 7）：两行并存以用例级清单优先
+    // 双轨基线优先级裁决句（提案 forge-test-pipeline-hardening）：两行并存以用例级清单优先
     expect(withRed.addTaskInputs[0]!.brief).toContain(
       '双轨基线并存时以 E2E_BASELINE_RED 用例级清单优先，TEST_BASELINE 文档基线作补充归因参考',
     )
@@ -445,7 +445,7 @@ describe('欠账声明全过校验 → 照常派生（一.5/一.6 + 分隔符变
     })
     expect(inputs).toHaveLength(1)
     const input = inputs[0] as { tiers?: string[]; brief: string }
-    expect(input.tiers).toEqual(['ui']) // bug 5e255d63：派生卡只继承源卡 ui / public-api 档
+    expect(input.tiers).toEqual(['ui']) // 派生卡只继承源卡 ui / public-api 档
     expect(input.brief).toContain(NOTE)
     expect(input.brief).toContain('欠账声明不构成本卡的完成证据')
   })

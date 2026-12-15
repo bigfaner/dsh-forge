@@ -1,9 +1,9 @@
-// spawnClaimed spawn 失败两面单测（bug 479e3ec9——可用桩复现的一半）：
-// ① 指向性报错：spawn 抛 tools.restrict() unknown 错误（子会话作用域缺官方工具）时，
-//    失败 DTO message 必须含 allow 里不在子会话可限制集内的工具名清单 + 一句可行动提示。
+// spawnClaimed spawn 失败两面单测（可用桩复现的一半）：
+// ① 指向性报错：spawn 抛 tools.restrict unknown 错误（子会话作用域缺官方工具）时，
+// 失败 DTO message 必须含 allow 里不在子会话可限制集内的工具名清单 + 一句可行动提示。
 // ② 认领退回：spawn 失败（未真正启动 worker）→ deps.tasks.releaseClaim 被调用（任务退回
-//    可重领）；对照面：worker 已启动后异常退出（结算失败径）零 releaseClaim——既有
-//    interrupted/幂等重入处理径不受影响。
+// 可重领）；对照面：worker 已启动后异常退出（结算失败径）零 releaseClaim——既有
+// interrupted/幂等重入处理径不受影响。
 import { describe, expect, it } from 'vitest'
 import { agentStubOf } from '../support/assembly-ctx.js'
 import type { ForgePluginEvent } from '@dsh-forge/lib-api/dto/forge'

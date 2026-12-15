@@ -1,5 +1,5 @@
-// 任务域测试共享夹具（core forge/tasks/harness.ts 随迁——v1 schema 直写种行助手 +
-// openDomainDb :memory: 装配 + 事件 spy）。本文件不进任何生产 import 图（testutil 同口径）。
+// 任务域测试共享夹具（core forge/tasks/harness.ts——v1 schema 直写种行助手 +
+// openDomainDb :memory：装配 + 事件 spy）。本文件不进任何生产 import 图（testutil 同口径）。
 import { openDomainDb } from '../../host/db/connection.js'
 import { createSettlementRepo } from '../../host/db/repositories/settlement-repo.js'
 import { createTasksService } from '../../host/domain/tasks/service.js'
@@ -25,7 +25,7 @@ export interface TasksHarness {
 
 const PROJECT_CWD = 'Z:\\ws\\domain-tasks'
 
-/** 起夹具：:memory: 域库 + project_key 派生 + events spy + verbDeps */
+/** 起夹具：:memory：域库 + project_key 派生 + events spy + verbDeps */
 export function createTasksHarness(): TasksHarness {
   const domain = openDomainDb('.', { file: ':memory:' })
   const projectKey = domain.projectKeyOf(PROJECT_CWD)

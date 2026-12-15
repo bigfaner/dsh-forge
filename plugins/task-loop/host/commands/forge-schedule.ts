@@ -1,5 +1,5 @@
-// commands · /forge-schedule 指令（forge-schedule-command 架构设计 §2；任务 3 建链主径 +
-// 任务 4 stop 分支）：指令定义（描述与 input.hint 写明用法，提示含建链与 stop 示例）、
+// commands · /forge-schedule 指令（forge-schedule-command 架构设计 §2； 建链主径 +
+// stop 分支）：指令定义（描述与 input.hint 写明用法，提示含建链与 stop 示例）、
 // 给定选中的 spec 顺序后写 forge/schedule created 事件（chainId = UUID，写入经
 // schedule/projection.ts 的 appendForgeScheduleEvent 单点）、回执列出编排顺序、
 // 经 agent.steer 向会话排一条用户消息（循 /forge-spec handler 的 forgeSpecUserMessage
@@ -7,7 +7,7 @@
 // stop 分支：经投影读缝（chainOf + 会话锚）现查当前链头与是否未结束——未结束写
 // stopped 事件（reason = schedule-stopped-by-command），已写过（open=false）不重复写；
 // 只写事件与回执，不触达任务循环的任何停止面；无活跃编排回执说明；投影缝缺席 error
-// 回执零事件。空输入走问询建链（任务 5）：候选过滤与分组排列落 schedule/questions.ts
+// 回执零事件。空输入走问询建链：候选过滤与分组排列落 schedule/questions.ts
 // （已批准 ∧ 无 retro-done；执行顺序跟随排列）。
 import { FORGE_SCHEDULE_EVENT_TYPE } from '@dsh-forge/lib-api/dto/forge'
 import {
@@ -63,7 +63,7 @@ export const EMPTY_INPUT_PLACEHOLDER_TEXT =
 export const STOP_NOTHING_ACTIVE_TEXT =
   '当前没有可停止的编排——没有活跃编排，或编排已经停止'
 
-/** 问询后未选择任何选项的回执（forge-schedule-command/6——未编排：不建链、不写事件） */
+/** 问询后未选择任何选项的回执（forge-schedule-command——未编排：不建链、不写事件） */
 export const NONE_SELECTED_TEXT =
   '未编排——未选择任何 spec，未建链、未写任何事件'
 
@@ -131,7 +131,7 @@ export const ADD_NONE_SELECTED_TEXT = '未追加——未选择任何 spec，未
 /** add 回执：问询被取消（不写事件） */
 export const ADD_CANCELLED_TEXT = '已取消——未追加'
 
-/** add 复检拒绝回执：问询期间编排已结束或已变化（链被 stop / 换新链 / 节点全部收口——零事件） */
+/** add 复检拒绝回执：问询期间编排已结束或已变化（链被 stop 换新链 节点全部收口——零事件） */
 export const ADD_CHAIN_CHANGED_TEXT =
   '节点未追加：编排已结束或已变化，请重试 /forge-schedule add'
 
@@ -262,7 +262,7 @@ function cwdOfDuck(
  * 建链接力消息（forgeScheduleNoticeMessage 同形：id 铸造 + role/content/source）。
  * source.kind='forge-schedule' 携带 chainId——消费端按编排接力语境分派；文本块在后。
  * 只在建链时发这一次；后续每个节点收口（写 node-done 的同一写点）各发一条节点通知
- * （bug 2b3a6009——接力指令在它可执行的时点送达，不靠回读循环结束通知）。
+ * （接力指令在它可执行的时点送达，不靠回读循环结束通知）。
  */
 function forgeScheduleUserMessage(
   chainId: string,
@@ -317,13 +317,13 @@ function chainStoppedReceipt(
 
 /**
  * stop 分支（只写事件与回执——不触达任务循环的任何停止面）：
- *   1. 投影读缝现查（chainOf——句柄未就绪/缝缺席 = error 回执、零事件）；
- *   2. 会话锚：调用会话（agent.session）优先，缺席兜底 deps.sessionAnchorOf——双缺席
- *      视同无活跃编排回执（stateOf 是本会话语义：无锚即无本会话编排可读）；
- *   3. stateOf 抛错 = error 回执 + warn 留痕（fail-soft 不外溢）；
- *   4. 链 open 为假（已写过 stopped / 本会话无编排）→ 无活跃编排回执，不重复写；
- *   5. 未结束 → appendForgeScheduleEvent 单点写 stopped（写入用会话锚 anchor——兜底径与 chain.ts stopChain 同形态；reason =
- *      schedule-stopped-by-command）+ 回执确认。
+ * 1. 投影读缝现查（chainOf——句柄未就绪/缝缺席 = error 回执、零事件）；
+ * 2. 会话锚：调用会话（agent.session）优先，缺席兜底 deps.sessionAnchorOf——双缺席
+ * 视同无活跃编排回执（stateOf 是本会话语义：无锚即无本会话编排可读）；
+ * 3. stateOf 抛错 = error 回执 + warn 留痕（fail-soft 不外溢）；
+ * 4. 链 open 为假（已写过 stopped 本会话无编排）→ 无活跃编排回执，不重复写；
+ * 5. 未结束 → appendForgeScheduleEvent 单点写 stopped（写入用会话锚 anchor——兜底径与 chain.ts stopChain 同形态；reason =
+ * schedule-stopped-by-command）+ 回执确认。
  */
 async function runStop(
   deps: ForgeScheduleDeps,
@@ -405,12 +405,12 @@ function nodesAddedReceipt(
 /**
  * remove 分支（不收 slug，一律多选问询；尾随文本在路由处忽略）：
  * 门序（命中任一不问询、零事件——design host.md §7）：
- *   1. 投影读缝缺席 → error；2. 无会话锚 → 无活跃编排回执；
- *   3. stateOf 抛错 → error + warn；4. 链未 open → 无活跃编排回执；
- *   5. 节点已全部收口（残态）→ 无可移除节点回执；
- *   6. 提问通道缺席 → error；7. 候选（链内待执行节点）为空 → 无可移除节点回执；
- *   8. 多选问询（独立问询 id）→ 写前复检（重读 stateOf：链仍 open ∧ chainId 一致 ∧
- *   所选仍在链内 ∧ 非链头 ∧ 未收口，任一不满足整体拒绝）→ 同步写 updated 事件 + 回执。
+ * 1. 投影读缝缺席 → error；2. 无会话锚 → 无活跃编排回执；
+ * 3. stateOf 抛错 → error + warn；4. 链未 open → 无活跃编排回执；
+ * 5. 节点已全部收口（残态）→ 无可移除节点回执；
+ * 6. 提问通道缺席 → error；7. 候选（链内待执行节点）为空 → 无可移除节点回执；
+ * 8. 多选问询（独立问询 id）→ 写前复检（重读 stateOf：链仍 open ∧ chainId 一致 ∧
+ * 所选仍在链内 ∧ 非链头 ∧ 未收口，任一不满足整体拒绝）→ 同步写 updated 事件 + 回执。
  * 复检到写事件之间零 await；不 steer、不触达任务循环停止面（AC 二.13/14）。
  */
 async function runRemove(
@@ -504,12 +504,12 @@ async function runRemove(
 /**
  * add 分支（不收 slug，一律多选问询；尾随文本在路由处忽略）：
  * 门序（命中任一不问询、零事件——design host.md §7）：
- *   1. 投影读缝现查（候选过滤需要链内清单）→ 2. 会话锚（缺席 = 无活跃编排回执）→
- *   3. stateOf fail-soft 读取 → 4. 链未 open → 无活跃编排回执 →
- *   5. 节点已全部收口（残态视同已结束）→ 无可追加的编排回执 →
- *   6. 提问通道缺席 error → 7. cwd 解析（建链径鸭子读同形）→
- *   8. 多选问询（askNodeAppendSelection——候选 = 已批准 ∧ 未记 retro-done ∧ 不在链内，
- *   排列同建链，追加顺序跟随排列）。
+ * 1. 投影读缝现查（候选过滤需要链内清单）→ 2. 会话锚（缺席 = 无活跃编排回执）→
+ * 3. stateOf fail-soft 读取 → 4. 链未 open → 无活跃编排回执 →
+ * 5. 节点已全部收口（残态视同已结束）→ 无可追加的编排回执 →
+ * 6. 提问通道缺席 error → 7. cwd 解析（建链径鸭子读同形）→
+ * 8. 多选问询（askNodeAppendSelection——候选 = 已批准 ∧ 未记 retro-done ∧ 不在链内，
+ * 排列同建链，追加顺序跟随排列）。
  * 写前复检（重读 stateOf：链仍 open ∧ 节点未全部收口 ∧ chainId 与问询发起时一致——AC 一.10），
  * 任一不满足拒绝、零事件；通过 → 同步写 updated 事件（追加前 slugs 依序接上选中项）+ 回执。
  * 复检到写事件之间零 await（§9）；不 steer、不触达任务循环停止面（AC 一.14/15——本分支无
@@ -602,13 +602,13 @@ async function runAdd(
 }
 
 /**
- * 建链前置拒绝门（forge-schedule-command/7——四条拒绝径的建链侧三条；零副作用：
+ * 建链前置拒绝门（forge-schedule-command——四条拒绝径的建链侧三条；零副作用：
  * 任一命中都不写事件、不 steer、不发起问询）：
- *   1. 投影注册缝缺席（chainOf 未注入/句柄未就绪）→ error 回执 + warn 诊断（承重用例 8）；
- *   2. 本会话有任务循环在跑（activeLoopOf 现查，含挂起中）→ 拒绝回执说明等循环结束；
- *   3. 投影读出未结束且节点未全部收口的编排（stateOf 现查）→ 拒绝回执（附 stop 指引，
- *      AC 三.23）；未结束但节点已全部收口的残态链放行（AC 三.13/14——放行后由写点
- *      closeResidualChainBeforeCreation 先补写旧链 stopped 再写新链 created）。
+ * 1. 投影注册缝缺席（chainOf 未注入/句柄未就绪）→ error 回执 + warn 诊断（承重用例 8）；
+ * 2. 本会话有任务循环在跑（activeLoopOf 现查，含挂起中）→ 拒绝回执说明等循环结束；
+ * 3. 投影读出未结束且节点未全部收口的编排（stateOf 现查）→ 拒绝回执（附 stop 指引，
+ * AC 三.23）；未结束但节点已全部收口的残态链放行（AC 三.13/14——放行后由写点
+ * closeResidualChainBeforeCreation 先补写旧链 stopped 再写新链 created）。
  * stateOf 抛错 = error 回执 + warn（无法核实无未结束编排，宁可拒不写）。
  * 会话缺席 = 门放行（后续会话身份校验径兜底报错）。
  */
@@ -649,7 +649,7 @@ function chainCreationGate(
   return undefined
 }
 
-/** 空输入问询建链分支（forge-schedule-command/5）：门序 → 问询 → 残态闭合 + created + steer。 */
+/** 空输入问询建链分支（forge-schedule-command）：门序 → 问询 → 残态闭合 + created + steer。 */
 async function runAskCreation(
   deps: ForgeScheduleDeps,
   duck: ForgeScheduleAgentDuck | undefined,
@@ -771,7 +771,7 @@ function runSlugCreation(
 
 /**
  * handler（ForgeCommandDefinition.handler 形状——UI command plane 直执行，零模型消息）：
- * stop / remove / add 路由 → 建链前置拒绝门 → 空输入问询建链 / 显式 slug 顺序建链。
+ * stop / remove / add 路由 → 建链前置拒绝门 → 空输入问询建链 显式 slug 顺序建链。
  */
 export function createForgeScheduleHandler(
   deps: ForgeScheduleDeps,
@@ -796,7 +796,7 @@ export function createForgeScheduleHandler(
       return await runAdd(deps, duck, duck?.session, agent)
     }
     const session = duck?.session
-    // 建链前置拒绝门（forge-schedule-command/7——任一命中零副作用）
+    // 建链前置拒绝门（forge-schedule-command——任一命中零副作用）
     const gate = chainCreationGate(deps, session)
     if (gate !== undefined) return gate
     if (input === '') {

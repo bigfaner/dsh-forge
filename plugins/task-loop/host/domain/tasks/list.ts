@@ -1,5 +1,5 @@
 // listTasks/taskStats/taskGraph/taskSettlements——任务域读面列表族（core forge/tasks/list.ts
-// 直迁——plugin-task-loop 1.7 内联 + 容器语义 slug 化改造）。
+//——+ 容器语义 slug 化改造）。
 // slug 化改造面：ContainerScope 双列（kind+source_id）→ project_key + slug 双列；TaskCard
 // 任务源判别面 source{kind,slug} → containerSlug（run-dag 判别词退役）；taskSettlements
 // 读源 = task_settlements（success 结算 commit_hash——settlements 单源化前向兼容）。
@@ -41,19 +41,19 @@ export const SQL_STATS_BY_CONTAINER = `SELECT task_status AS task_status, COUNT(
   WHERE project_key = ? AND slug = ? GROUP BY task_status`
 
 /** 循环来源判据 SQL 片段（单源导出——readTaskRows 的 latestClaimLoopSourced 键与
- *  containerHasResumableTasks 循环来源挂起支读同一文本；无 claim 行 / 最新 claim 无
- *  循环标记 = 手工挂起，不命中）：最新一条 claim 记录带循环来源标记（loop_sourced=1）。
- *  语义约束：消费查询的外层 task_tasks 须以别名 t 引用（片段经 t.id 关联外层行）。 */
+ * containerHasResumableTasks 循环来源挂起支读同一文本；无 claim 行 最新 claim 无
+ * 循环标记 = 手工挂起，不命中）：最新一条 claim 记录带循环来源标记（loop_sourced=1）。
+ * 语义约束：消费查询的外层 task_tasks 须以别名 t 引用（片段经 t.id 关联外层行）。 */
 export const SQL_LATEST_CLAIM_LOOP_SOURCED = `(SELECT r.loop_sourced FROM task_records r
   WHERE r.task_id = t.id AND r.verb = 'claim'
   ORDER BY r.created_at DESC, r.id DESC LIMIT 1) = 1`
 
 /** 循环来源判据查询键（ListTasksQuery 字段名单源——driver.ts restorePausedCards 经同键
- *  消费同一判据片段，读面侧由 readTaskRows 展开为 SQL_LATEST_CLAIM_LOOP_SOURCED） */
+ * 消费同一判据片段，读面侧由 readTaskRows 展开为 SQL_LATEST_CLAIM_LOOP_SOURCED） */
 export const LATEST_CLAIM_LOOP_SOURCED_KEY = 'latestClaimLoopSourced' as const
 
 /** active 排序活跃度权重（in_progress → blocked → interrupted → pending → suspended →
- *  skipped → rejected → completed） */
+ * skipped → rejected → completed） */
 export const ACTIVE_STATUS_WEIGHT: Readonly<Record<TaskStatus, number>> = {
   in_progress: 0,
   blocked: 1,
@@ -171,7 +171,7 @@ function durationMs(
 
 /**
  * TaskCard 副行水化（单源单份——listTasks/taskGraph/taskDetail 三面共用；行序保持）。
- * 聚合读（全表 GROUP BY）：耗时（claim/submit 聚合 → 仅 completed）/ 前置摘要 / 挂接计数
+ * 聚合读（全表 GROUP BY）：耗时（claim/submit 聚合 → 仅 completed）/ 前置摘要 挂接计数
  * （双源 UNION 去重）/ fix 源自然键（fix_of_task_id → TaskRef）。
  *
  * 可选字段缺省 = 键缺席而非键在场值 undefined（toTaskSnapshot 同口径）：list_tasks tool 把
@@ -269,7 +269,7 @@ export function hydrateTaskCards(
     slug: row.slug,
     localId: row.local_id,
     title: row.title,
-    // 类型标签位（task-loop-expert-carried-tasks Goal #3）：有 expert 取 expert 键，旧任务取原类型值
+    // 类型标签位（task-loop-expert-carried-tasks）：有 expert 取 expert 键，旧任务取原类型值
     taskType: taskTypeLabelOf(row),
     ...(row.expert !== null && row.expert !== '' ? { expert: row.expert } : {}),
     taskStatus: row.task_status,
@@ -295,7 +295,7 @@ export interface ListTasksQuery {
   readonly slug?: string
   readonly statusFilter?: readonly TaskStatus[]
   /** 循环来源判据（true = 仅最新 claim 记录 loop_sourced=1 的任务——循环启动恢复读面；
-   *  键名与 driver.ts restorePausedCards 共用 LATEST_CLAIM_LOOP_SOURCED_KEY 单源） */
+   * 键名与 driver.ts restorePausedCards 共用 LATEST_CLAIM_LOOP_SOURCED_KEY 单源） */
   readonly [LATEST_CLAIM_LOOP_SOURCED_KEY]?: boolean
   readonly search?: string
   readonly sort?: 'active' | 'created' | 'interrupted'
@@ -392,8 +392,8 @@ export interface ContainerResumableQuery {
  * 单条 SQL 三支 EXISTS 任一命中即真——① 就绪 pending（READY_PREDICATE 单源，claim 就绪
  * 选择读同一常量）；② 已中断（runRound 每轮定向领取对象）；③ 循环来源挂起（最新 claim 行
  * loop_sourced=1——SQL_LATEST_CLAIM_LOOP_SOURCED 同源片段，restorePausedCards 恢复判据
- * 经 latestClaimLoopSourced 键读同一片段）。白名单三支天然排除被阻塞 / 手工挂起 / 未就绪
- * pending / 进行中孤儿——不可续跑容器不进候选（编排链承诺续跑，不承诺处置阻塞）。
+ * 经 latestClaimLoopSourced 键读同一片段）。白名单三支天然排除被阻塞 手工挂起 未就绪
+ * pending 进行中孤儿——不可续跑容器不进候选（编排链承诺续跑，不承诺处置阻塞）。
  */
 export async function containerHasResumableTasks(
   deps: TasksVerbDeps,

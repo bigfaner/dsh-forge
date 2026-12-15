@@ -1,11 +1,11 @@
-// dirKeys 握手贯通（M2 任务 13——test-strategy §2 事件 6/7/8 消费侧 task-loop 半）：
+// dirKeys 握手贯通（test-strategy §2 事件 6/7/8 消费侧 task-loop 半）：
 // 真实 cordis Context 上装真实声明方插件（spec / knowledge）+ 真实 task-loop 消费方，
 // 两种装载顺序各一用例 + 卸载撤回用例（fiber 句柄真实卸载）：
-//   ① 顺序 A（声明方先装）：声明广播落 task-loop 声明表 → worker 简报锚点节含注册表
-//      解析的 spec.dir；
-//   ② 顺序 B（消费方先装）：task-loop 启动广播 request → 声明方补发 → 同样拿到；
-//   ③ 卸载撤回：dispose spec fiber（卸载函数真实执行广播 withdrawn）→ 新 claim 的
-//      persona 不含 spec.dir；重载 spec → 恢复。
+// ① 顺序 A（声明方先装）：声明广播落 task-loop 声明表 → worker 简报锚点节含注册表
+// 解析的 spec.dir；
+// ② 顺序 B（消费方先装）：task-loop 启动广播 request → 声明方补发 → 同样拿到；
+// ③ 卸载撤回：dispose spec fiber（卸载函数真实执行广播 withdrawn）→ 新 claim 的
+// persona 不含 spec.dir；重载 spec → 恢复。
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -89,7 +89,7 @@ function initGitWs(label: string): string {
   return ws
 }
 
-/** 真实 cordis Context 组合装配（M1 mountBoth 配方——官方缝假体只注官方服务） */
+/** 真实 cordis Context 组合装配（mountBoth 配方——官方缝假体只注官方服务） */
 async function mount(order: 'declarers-first' | 'consumer-first'): Promise<{
   ws: string
   claim: (sessionId: string) => Promise<string>
@@ -205,7 +205,7 @@ describe('dirKeys 握手贯通（task-loop 消费侧——M2 任务 13）', () =
     expect(await hs.claim('s-3')).toContain(
       join(hs.ws, '.forge', 'specs', 'alpha'),
     )
-    // 真实卸载：fiber.dispose() 执行声明方卸载函数 → withdrawn 广播 → 声明表删行
+    // 真实卸载：fiber.dispose 执行声明方卸载函数 → withdrawn 广播 → 声明表删行
     await hs.specFiber.dispose()
     await new Promise((r) => setTimeout(r, 0))
     expect(await hs.claim('s-4')).not.toContain('spec.dir——')

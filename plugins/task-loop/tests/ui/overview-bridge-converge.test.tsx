@@ -1,4 +1,4 @@
-// 概览 seat 桥订阅收敛（plugin-interaction-contract M3 任务 4——订阅收敛到订阅助手）：
+// 概览 seat 桥订阅收敛（plugin-interaction-contract——订阅收敛到订阅助手）：
 // OverviewSeat 不再挂载期取一次桥并长期持有——inject 递 lib-ui 订阅助手 store，组件
 // useSyncExternalStore 直订；真实 cordis Context 作服务键注册表（替身只有桥对象本身），
 // 覆盖：提供方后装载 → 下一次取面取到桥；换代 → 收敛到新桥；卸载 → 降级 undefined；
@@ -157,7 +157,7 @@ describe('概览 seat 桥订阅收敛（订阅助手 store）', () => {
     const off = bridgeStore.subscribe(() => {})
     expect(bridgeStore.getSnapshot()).toBeUndefined() // 先消费：桥缺席降级
     const unload = await mountProvider(root, makeBridge('p-late'))
-    // internal/service 登记事件同步收敛（bug 24d1f26e：轮询探针退役）
+    // internal/service 登记事件同步收敛（轮询探针退役）
     expect(bridgeStore.getSnapshot()?.getSnapshot().overview.projectId).toBe(
       'p-late',
     )

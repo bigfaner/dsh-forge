@@ -1,14 +1,14 @@
-// dispatch-core · 循环独占守卫（S1c——run-tasks-host-command proposal §1.4 循环独占 +
-// Out-of-scope 例外条「活循环任务源独占拒绝守卫落 claim 面」+ SC5）。活循环任务源对派发
+// dispatch-core · 循环独占守卫（run-tasks-host-command proposal §1.4 循环独占 +
+// Out-of-scope 例外条「活循环任务源独占拒绝守卫落 claim 面」+）。活循环任务源对派发
 // 独占：循环领取/派发/结算全托管期间，外部（含主会话）dispatchTask 触达该任务源被拒并附
 // 指引——杜绝第二 dispatcher 与循环双写同一任务源。
 //
 // 两条拒绝路径（AC：显式 slug 与盲选均被拒）：
 // ① 显式 source 径——claimForDispatch 在 claim 前查本表（源即拒，不触池不领任务）；
 // ② 盲选径——claimTask 目标解析命中活循环任务源行才可判，守卫回调随 ClaimTaskInput 进核
-//    （域层 claim.ts 在单事务内目标解析后调用；拒绝 = 守卫抛错 → 事务整体回滚，
-//    转移/claim 记录/links 零状态残留）。守卫抛错跨面传导：dispatchCore 零捕获 → 工具壳
-//    callToolFace 按 code 转失败 DTO（message/violations 承载精确原因与指引）。
+// （域层 claim.ts 在单事务内目标解析后调用；拒绝 = 守卫抛错 → 事务整体回滚，
+// 转移/claim 记录/links 零状态残留）。守卫抛错跨面传导：dispatchCore 零捕获 → 工具壳
+// callToolFace 按 code 转失败 DTO（message/violations 承载精确原因与指引）。
 //
 // 键与生命周期：表键 = 容器 slug（slug 化终态——kind::slug 双段键随 source_kind 判别词退役，
 // 容器 = slug 本身）；写入 = 循环驱动器 start（decisions #18——LoopInstanceId 随行，clear
@@ -164,7 +164,7 @@ export function ownerSingleActiveRejection(
 }
 
 /** 独占拒绝错误（code 承载 = ERR_SPAWN_FAILED——「本次派发未发生」动词承载码，见模块头；
- *  data.guidance = 指引行，工具壳 violationLinesOf 派生 violations） */
+ * data.guidance = 指引行，工具壳 violationLinesOf 派生 violations） */
 export class LoopSourceExclusiveError extends Error {
   readonly code = 'ERR_SPAWN_FAILED' as const
   readonly data: {

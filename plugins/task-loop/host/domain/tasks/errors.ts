@@ -1,4 +1,4 @@
-// tasks 域 typed error 池（core forge/tasks/errors.ts 直迁——plugin-task-loop 1.7 内联）。
+// tasks 域 typed error 池。
 // 容器语义 slug 化退役面：TasksFeatureNotFoundError / TasksProposalNotFoundError 随
 // source_kind 对应表在场校验一并退役（slug = 通用执行容器弱引用，无容器主表可命中校验）；
 // TaskNotFoundData 作用域字段 featureSlug → containerSlug。code 字面量沿用 contracts
@@ -12,8 +12,8 @@ import type { TaskStatus } from '@dsh-forge/lib-api/labels'
 import type { DiagEventPayload } from './types.js'
 
 /** 校验面（Interface 10）：human = 八态 − 当前态；agent = 全部程序写入登记的边表；
- *  tool = transition_task 工具面边矩阵（task-tools-transition Goal #1——独立第三面）。
- *  agent 面的写入点按「动作 + 目标」双键校验（state-machine.ts assertActionAllowed） */
+ * tool = transition_task 工具面边矩阵（task-tools-transition——独立第三面）。
+ * agent 面的写入点按「动作 + 目标」双键校验（state-machine.ts assertActionAllowed） */
 export type TransitionFace = 'human' | 'agent' | 'tool'
 
 /** ERR_INVALID_TRANSITION 附载 */
@@ -288,7 +288,7 @@ export class AcceptanceCriteriaRequiredError extends Error {
   }
 }
 
-/** ERR_FIX_TASK_AC_REQUIRED（rescue fix 任务 success 零核销——bug faf0ca57②真实性门） */
+/** ERR_FIX_TASK_AC_REQUIRED（rescue fix 任务 success 零核销——②真实性门） */
 export class FixTaskAcRequiredError extends Error {
   readonly code = 'ERR_FIX_TASK_AC_REQUIRED' as const
 
@@ -302,8 +302,8 @@ export class FixTaskAcRequiredError extends Error {
   }
 }
 
-/** ERR_DELIVERY_COMMIT_REQUIRED（success 结算申报了交付文件却不带 commit hash——bug 43f241c7
- *  结算真实性门：交付未提交即 completed，交付随工作区丢失或被后续任务夹带） */
+/** ERR_DELIVERY_COMMIT_REQUIRED（success 结算申报了交付文件却不带 commit hash——
+ * 结算真实性门：交付未提交即 completed，交付随工作区丢失或被后续任务夹带） */
 export class DeliveryCommitRequiredError extends Error {
   readonly code = 'ERR_DELIVERY_COMMIT_REQUIRED' as const
   readonly data: { readonly files: readonly string[] }
@@ -432,7 +432,7 @@ export class EvidenceDebtNotE2eObservableError extends Error {
   }
 }
 
-/** ERR_EVIDENCE_DEBT_SPEC_NOT_E2E（bug 82e26739——evidence_debt.specs 指向非 e2e 执行树拒写） */
+/** ERR_EVIDENCE_DEBT_SPEC_NOT_E2E（evidence_debt.specs 指向非 e2e 执行树拒写） */
 export interface EvidenceDebtSpecNotE2eData {
   readonly specs: readonly string[]
 }
@@ -507,7 +507,7 @@ export class EvidenceDebtCheckoutRootUnavailableError extends Error {
   }
 }
 
-/** ERR_EVIDENCE_DEBT_CARD_AC_REQUIRED（bug 82e26739——欠账卡无验收判据不得结算 success） */
+/** ERR_EVIDENCE_DEBT_CARD_AC_REQUIRED（欠账卡无验收判据不得结算 success） */
 export interface EvidenceDebtCardAcRequiredData {
   readonly taskRef: TaskRef
 }
@@ -664,10 +664,10 @@ export class BlockSourceTerminalError extends Error {
   }
 }
 
-// ───────── plugin-task-loop 1.7 新增：batchAddTasks 批量校验拒绝面 + ERR_CONTAINER_SLUG_INVALID ─────────
+// ───────── plugin-task-loop 新增：batchAddTasks 批量校验拒绝面 + ERR_CONTAINER_SLUG_INVALID ─────────
 
 /** addTask/batchAddTasks 容器 slug 形制拒绝（409）：裸 `fix-%` 前缀 slug——fix 判别单源化
- *  （圆桌处方 5：fix 身份由 fix_of_task_id 列承载，slug 前缀冒用即身份歧义）。 */
+ * （圆桌处方 5：fix 身份由 fix_of_task_id 列承载，slug 前缀冒用即身份歧义）。 */
 export interface ContainerSlugInvalidData {
   readonly projectKey: string
   readonly slug: string
@@ -723,7 +723,7 @@ export class BatchInvalidError extends Error {
 }
 
 /** ERR_TIERS_OUTSIDE_SPEC 附载（add_tasks 子集门——spec tiers 非空且任务档位越出其中；
- *  message 单源：列 spec tiers 与越界档位——design §4「add_tasks 子集门」） */
+ * message 单源：列 spec tiers 与越界档位——design §4「add_tasks 子集门」） */
 export interface TiersOutsideSpecData {
   readonly specTiers: readonly string[]
   readonly offending: readonly string[]
@@ -752,8 +752,8 @@ export function isUniqueViolation(cause: Error, tableHint: string): boolean {
   )
 }
 
-/** 诊断兜底发射（emitDiagOrFallback 平移——缝缺席时经 deps.onDiag 注入面留痕；无缝则静默降级
- *  ——宿主装配面兜底纪律：本域零直落 console）。 */
+/** 诊断兜底发射（emitDiagOrFallback——缝缺席时经 deps.onDiag 注入面留痕；无缝则静默降级
+ * ——宿主装配面兜底纪律：本域零直落 console）。 */
 export function emitDiagOrFallback(
   onDiag: ((payload: DiagEventPayload) => void) | undefined,
   payload: DiagEventPayload,

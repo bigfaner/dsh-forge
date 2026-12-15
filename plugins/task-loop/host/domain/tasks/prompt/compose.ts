@@ -1,16 +1,16 @@
-// dispatchPrompt 合成（core forge/tasks/prompt/compose.ts 直迁——plugin-task-loop 1.7 内联 +
+// dispatchPrompt 合成
 // 简报形态重设计，code-design §简报形态：元数据表格前置 + 正文三段 markdown + `<resume>` 尾段）。
 //
 // 简报形态（渲染确定性约束——digest 幂等）：
-//   · 元数据表格行序固定：TASK_ID → FLAGS → BLOCKERS → CONTEXT →
-//     E2E_BASELINE_RED → TEST_BASELINE；CONTEXT 键、影响范围组内路径、BLOCKERS 依赖项均
-//     字母序；FLAGS 固定序（priority → fix-of）；缺省行省（纯函数）。
-//   · 正文段：`## 任务目标`（brief 裸文本段）→ `## 验收条件`（逐字判据列表）→ `## 影响范围`
-//     （scope 分组列表，组内字母序、缺组整组省）。
-//   · `<resume>` 续跑段（fresh/stale 两态）置于文档尾部。
+// · 元数据表格行序固定：TASK_ID → FLAGS → BLOCKERS → CONTEXT →
+// E2E_BASELINE_RED → TEST_BASELINE；CONTEXT 键、影响范围组内路径、BLOCKERS 依赖项均
+// 字母序；FLAGS 固定序（priority → fix-of）；缺省行省（纯函数）。
+// · 正文段：`## 任务目标`（brief 裸文本段）→ `## 验收条件`（逐字判据列表）→ `## 影响范围`
+// （scope 分组列表，组内字母序、缺组整组省）。
+// · `<resume>` 续跑段（fresh/stale 两态）置于文档尾部。
 // slug 化退役面：SOURCE 行退役（容器即 slug——与 TASK_ID 冗余）；PHASE_SUMMARY 行退役
 // （feature 相位机数据源已断）；VARS → CONTEXT 行两级更名终态；`<goal>` 包裹撤除；
-// COVERAGE 行与 breaking 标记退役（estimated_time/breaking/coverage_threshold 三列 v2 删除）。
+// COVERAGE 行与 breaking 标记退役（estimated_time/breaking/coverage_threshold 三列 v2删除）。
 // 定位铁律：纯函数禁 IO（BLOCKERS 等动态值由调用方领取瞬间取数注入）。
 import type { TaskPrerequisiteSummary, TaskScope } from '../types.js'
 

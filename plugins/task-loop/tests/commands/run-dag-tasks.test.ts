@@ -1,5 +1,5 @@
-// /run-dag-tasks 指令壳测试（plugin-task-loop 1.11——nonTerminalSourcesOf slug 形态、
-// /stop-dag-tasks no-op 文本、startWithSlug 零命中错误回执；driver/ask 用 fake）。
+// run-dag-tasks 指令壳测试（plugin-task-loop——nonTerminalSourcesOf slug 形态、
+// stop-dag-tasks no-op 文本、startWithSlug 零命中错误回执；driver/ask 用 fake）。
 import { describe, expect, it } from 'vitest'
 import {
   createRunDagTasksHandler,

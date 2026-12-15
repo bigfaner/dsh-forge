@@ -1,10 +1,10 @@
-// 产品自建进程内事件总线（任务 3.3；tech-design Interface 3 + 图 5 节点 B/C）。
+// 产品自建进程内事件总线（任务 ；tech-design Interface 3 + 图 5 节点 B/C）。
 // 两层抽象 = 信封（ForgePluginEventEnvelope）× 事件内型（ForgePluginEventVariant）——
-// contracts 1.1 定稿的 ForgePluginEvent 判别联合；信封 {ts,sessionId,slug,type,payload}
+// contracts 定稿的 ForgePluginEvent 判别联合；信封 {ts,sessionId,slug,type,payload}
 // 恒全（emit 入口守卫 fail-loud——装配 bug 零静默）。
 // 形制参考 dsh/Cordis 事件机制（订阅面 + 退订器 + 发射方异常隔离），零上游复用零
 // import（结构化最小面纪律——deps 恒 contracts + path-key，boundaries pin）。
-// 工具执行零日志代码（AC4）：tool 面只 emit 事件（emit 点随 3.4/3.5 工具路径接入），
+// 工具执行零日志代码（AC4）：tool 面只 emit 事件（emit 点随 工具路径接入），
 // 落盘归监听器（log-listener.ts——唯一写者）。
 import {
   FORGE_PLUGIN_EVENT_TYPES,
@@ -23,8 +23,8 @@ export interface ForgeEventBus {
 }
 
 /** 信封恒全守卫（AC1）：五字段齐备且值域合法——ts 有限数（epoch 毫秒）、
- *  sessionId/slug 非空串、type ∈ 七事件全集、payload 为对象。emit 入口调用；
- *  导出 = 监听器/测试面共用防线（直接 handle 调用方可自证）。 */
+ * sessionId/slug 非空串、type ∈ 七事件全集、payload 为对象。emit 入口调用；
+ * 导出 = 监听器/测试面共用防线（直接 handle 调用方可自证）。 */
 export function assertForgeEventEnvelope(event: ForgePluginEvent): void {
   const problems: string[] = []
   if (typeof event.ts !== 'number' || !Number.isFinite(event.ts))

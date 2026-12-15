@@ -1,9 +1,9 @@
 // review_task_ac t10 单测（ac-projection-alignment-and-review §2.3）：
 // ① sources 覆盖闸——results 各条 sources 并集须覆盖该任务最新结算中全部不可对齐项
-//    （按 ac-match 对齐函数判定），否则拒收并列出未覆盖项；未知来源原文同样拒收。
+// （按 ac-match 对齐函数判定），否则拒收并列出未覆盖项；未知来源原文同样拒收。
 // ② 回执预演——每条结论对齐到哪条任务定义判据（exact/prefix/none）+ 仍未对齐的定义判据。
 // ③ 落库——追加一条结算记录，原记录保留；evidence_json 含 source=review；commit_hash 为空；
-//    全部达成 result=success，任一未达成 result=blocked。
+// 全部达成 result=success，任一未达成 result=blocked。
 import { describe, expect, it } from 'vitest'
 import type { SQLInputValue } from 'node:sqlite'
 import {

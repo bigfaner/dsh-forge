@@ -1,15 +1,15 @@
 // notify · 叙述骨架机械（S4 纯模块——不依赖循环；notification-samples.md「统一骨架与
 // 文案原则」段 + decisions #24/#25/#27）。三件机械：
 // ① key: val 单冒号格式——值内零冒号由 sanitizeValue 机械保证（冒号一律净化为全角逗号，
-//    不与键冒号混淆——decisions #27③）；
+// 不与键冒号混淆——decisions #27③）；
 // ② 「下一步动作:」单行封闭值——`无` / `按本消息下方的状态指引处理`（挂起/等待处理族——
-//    指引全文随本消息送达（消息尾部的状态指引块），按消息行动）/ `提示用户"<指令文本>"`
-//    （动作宾语在用户侧，agent 只做转达——防消息→执行→消息无限循环，decisions #27④；
-//    样例 ⑬ 的「，并在问询中决定」为该封闭族的唯一终结后缀）/ `禁止任何行动……`（停止终局
-//    ⑰ 专属——用户主动停止后禁止 agent 再行动，防停止后被再次派发）。
+// 指引全文随本消息送达（消息尾部的状态指引块），按消息行动）/ `提示用户"<指令文本>"`
+// （动作宾语在用户侧，agent 只做转达——防消息→执行→消息无限循环，decisions #27④；
+// 样例 ⑬ 的「，并在问询中决定」为该封闭族的唯一终结后缀）/ `禁止任何行动……`（停止终局
+// ⑰ 专属——用户主动停止后禁止 agent 再行动，防停止后被再次派发）。
 // ③ 机制词黑名单——「处置代理/宿主循环/adopt/退避/follow-up/收口」零进消息面（#25：
-//    处置决策用户视角呈现，机制细节留 blueprint/decisions）。
-// 指引块豁免（task-loop-status-off-system-prompt 2.6）：validateNarrative 对消息尾部的
+// 处置决策用户视角呈现，机制细节留 blueprint/decisions）。
+// 指引块豁免（task-loop-status-off-system-prompt）：validateNarrative 对消息尾部的
 // 状态指引块（GUIDANCE_BLOCK_HEADER 起始标记行起、至消息末尾）整块豁免逐行「key: val」、
 // 值内冒号、机制词三项检查；类型行前缀与「下一步动作恰一行」照常生效。时间行（narrator
 // 发射面统一追加、位于摘要正文与指引块之间）为冒号豁免行。
@@ -32,14 +32,14 @@ export function typeLine(badge: string, key: string, value: string): string {
 }
 
 /** 本地日期时间格式（2026-10-12 用户裁决「时间使用 LocalDateTime」——`YYYY-MM-DD HH:mm:ss`
- *  本地时区；注入消息「时间」行与进度详情行同源） */
+ * 本地时区；注入消息「时间」行与进度详情行同源） */
 export function formatLocalDateTime(at: Date = new Date()): string {
   const pad = (n: number): string => String(n).padStart(2, '0')
   return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())} ${pad(at.getHours())}:${pad(at.getMinutes())}:${pad(at.getSeconds())}`
 }
 
 /** 时间行（注入消息统一收尾行——本地时区完整日期时间；值 = 本地受控生成，冒号为时间
- *  语义必需，豁免 sanitizeValue 净化（decisions #27 值内零冒号只约束自由文本值）） */
+ * 语义必需，豁免 sanitizeValue 净化（decisions #27 值内零冒号只约束自由文本值）） */
 export function localDateTimeLine(at: Date = new Date()): string {
   return `时间: ${formatLocalDateTime(at)}`
 }
@@ -49,7 +49,7 @@ export const NEXT_ACTION_FORBID_ALL =
   '禁止任何行动——不得派发任务、重开循环或执行其它操作'
 
 /** 下一步动作转指引值（挂起/等待处理族专属——指引全文随本消息送达（尾部状态指引块），
- *  处置按本消息下方的状态指引处理） */
+ * 处置按本消息下方的状态指引处理） */
 export const NEXT_ACTION_BY_INJECTION_TEXT = '按本消息下方的状态指引处理'
 
 /** 下一步动作值（封闭值形状——非封闭值不可构造，decisions #27④） */
@@ -123,18 +123,18 @@ export function findMechanismWords(text: string): readonly string[] {
 const KEY_LINE_RE = /^([^:：]+): (.*)$/
 
 /** 冒号豁免行（结构化值行——值内冒号为语义必需，与「时间」行同款豁免，decisions #27
- *  值内零冒号只约束自由文本值）：详情 = 事件子文件夹绝对路径（Windows 盘符冒号）；
- *  时间 = narrator 发射面统一追加的本地日期时间（时间分隔冒号）。 */
+ * 值内零冒号只约束自由文本值）：详情 = 事件子文件夹绝对路径（Windows 盘符冒号）；
+ * 时间 = narrator 发射面统一追加的本地日期时间（时间分隔冒号）。 */
 const COLON_EXEMPT_LINE_PREFIXES: readonly string[] = [
   '详情: ',
   '复盘材料: ',
   '时间: ',
 ]
 
-/** 指引块起始标记行（task-loop-status-off-system-prompt 2.5/2.6——挂起族与结算族六模板
- *  末尾占位，narrator 发送前在此行之后填充指引全文；validateNarrative 以该行为整块豁免的
- *  起始标记，豁免范围 = 该行起至消息末尾。逐字节固定。）
- *  （正本定义在 skeleton——纯文本面模块，templates.ts 转出复用既有导出面。） */
+/** 指引块起始标记行（task-loop-status-off-system-prompt/——挂起族与结算族六模板
+ * 末尾占位，narrator 发送前在此行之后填充指引全文；validateNarrative 以该行为整块豁免的
+ * 起始标记，豁免范围 = 该行起至消息末尾。逐字节固定。）
+ * （正本定义在 skeleton——纯文本面模块，templates.ts 转出复用既有导出面。） */
 export const GUIDANCE_BLOCK_HEADER = '──── 状态指引 ────'
 
 /** reason 摘要截断（decisions #24——reason 全文只进裁决问询，叙述面仅摘要） */
@@ -154,7 +154,7 @@ export function summarizeReason(
  * 叙述骨架校验（每条叙述的机械门；返回问题清单——空数组 = 合法）：
  * 首行带 `[forge·X]` 类型行前缀；摘要正文每行 key: val 单冒号且值内零冒号；
  * 「下一步动作:」恰一行、为摘要正文末行、值取封闭族；机制词零出现。
- * 指引块豁免（2.6）：GUIDANCE_BLOCK_HEADER 起始标记行起至消息末尾整块豁免逐行
+ * 指引块豁免：GUIDANCE_BLOCK_HEADER 起始标记行起至消息末尾整块豁免逐行
  * 「key: val」、值内冒号、机制词三项检查——类型行前缀与「下一步动作恰一行」照常生效；
  * 时间行（narrator 追加、块外）为冒号豁免行。块外一律照旧。
  */

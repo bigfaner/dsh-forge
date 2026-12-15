@@ -1,4 +1,4 @@
-// settleWorkerRun 失败判词定向单测（bug 63112ab2——无结算失败原因携带 worker 输出原文，
+// settleWorkerRun 失败判词定向单测（无结算失败原因携带 worker 输出原文，
 // 流控分类的载体；缺输出 = 判词只有 stopReason，循环侧无法识别限流）。
 // 机械④（forge-verification-hardening）：review-wave-N 修正波标记——多波递增、快照口径、
 // 触发面（fix 链收口 / Blocker 返工批）与 fail-soft 缺席零变化。
@@ -158,7 +158,7 @@ function waveHarness(options: {
       unmetPending: 0,
       gatedPending: 0,
     }),
-    // 1.16 批量结算读面桩（快照口径数据源——替代逐卡 queryTask）
+    // 批量结算读面桩（快照口径数据源——替代逐卡 queryTask）
     taskSettlements: async (): Promise<TaskSettlementRow[]> =>
       completed.map((c) => {
         const rows = options.settlementsByTask?.[c.localId] ?? []
@@ -988,7 +988,7 @@ describe('createSettleReportRecovery 工厂（resolveDir 闭包派生 + 路径�
     join(ws, 'logs', slug, localId)
   const specsIssuesDir = (ws: string, slug: string, localId: string): string =>
     // 生产派生同形：forgeDirOfWorkspace 单源 .forge 根（<ws>/.forge/specs/<slug>/issues/<localId>）
-    // ——落点改回 proposals（.forge/docs/proposals/…）该断言即红
+    //——落点改回 proposals（.forge/docs/proposals/…）该断言即红
     join(forgeDirOfWorkspace(ws), 'specs', slug, 'issues', localId)
 
   it('运行时目录 = deriveTaskStoreDir 单源 + logs/<slug>/<localId>；specs 卷宗根 = wsPath/.forge/specs/<slug>/issues/<localId>', async () => {

@@ -1,15 +1,15 @@
 // 会话上下文解析与 cwd 路由（定位：业务——Interface 8「exec ctx 解析 cwd→projectId
-// 与 sessionId」的执行面；knowledge session.ts 同型平移，差异在失败口径：
+// 与 sessionId」的执行面；knowledge session.ts ，差异在失败口径：
 // 未命中 = typed ERR_WORKSPACE_NOT_REGISTERED（错误码锚 contracts ERROR_CODES），
 // 而非 knowledge 的可回落检索文案——forge 动词无回落原语，无路由即拒）。
 // 两步：
-//   ① exec → { sessionId, cwd }：官方 dsh-tool-fs sessionCwd 同型（会话头承载
-//      工作区根），sessionId = claim/submit 的执行会话键（records.session_id /
-//      links 写源；无 agent 上下文 = 空串）。
-//   ② cwd → projectId：绑定表解析（cwd 数据缝 = 插件 config.projects 静态供给——
-//      projectId 为运行期注册产物，Interface 1/3 服务面不含路径反查、Hard Rule 禁
-//      core 实现 import——绑定数据经插件 config 进入，插件不触 core 实现）。
-// 归一口径收编 @dsh-forge/lib-path 单一来源（fix-30：与 core 注册链同源——同一
+// ① exec → { sessionId, cwd }：官方 dsh-tool-fs sessionCwd 同型（会话头承载
+// 工作区根），sessionId = claim/submit 的执行会话键（records.session_id /
+// links 写源；无 agent 上下文 = 空串）。
+// ② cwd → projectId：绑定表解析（cwd 数据缝 = 插件 config.projects 静态供给——
+// projectId 为运行期注册产物，Interface 1/3 服务面不含路径反查、Hard Rule 禁
+// core 实现 import——绑定数据经插件 config 进入，插件不触 core 实现）。
+// 归一口径收编 @dsh-forge/lib-path 单一来源（与 core 注册链同源——同一
 // 变体拼写在 core 命中既有行 ⟺ 在此命中绑定行）。
 import type {
   ToolExecFace,
@@ -48,7 +48,7 @@ export class WorkspaceNotRegisteredError extends Error {
   }
 }
 
-/** 运行期判别（code 承载——跨 IPC / 序列化附载后仍可识别） */
+/** 运行期判别（code 承载——跨 IPC 序列化附载后仍可识别） */
 export function isWorkspaceNotRegisteredError(e: {
   readonly code?: ToolArgValue
 }): e is WorkspaceNotRegisteredError {
@@ -60,7 +60,7 @@ export function isWorkspaceNotRegisteredError(e: {
  * agentPreset 投影同径：init = header.agentPreset，apply = 'agent-preset/selected' 事件
  * 覆盖；投影口径明文 "Reconstruction reads the agentPreset Session projection, never
  * the header alone"——出生头是冻结的出生事实，切换只记事件）。自尾向首取最近一次
- * 选择的 string 型 agentPreset；无该事件 / 形状漂移 / snapshotEvents 缺席 = undefined
+ * 选择的 string 型 agentPreset；无该事件 形状漂移 / snapshotEvents 缺席 = undefined
  * （调用面回落出生头）。防御读取零外抛。
  */
 export function currentAgentPresetOf(
@@ -83,7 +83,7 @@ export function currentAgentPresetOf(
   return undefined
 }
 
-/** exec → 会话上下文（无 agent / 无 session → sessionId 空串 + cwd/agentPreset undefined） */
+/** exec → 会话上下文（无 agent 无 session → sessionId 空串 + cwd/agentPreset undefined） */
 export function sessionContextOf(exec: ToolExecFace): ToolSessionContext {
   const session = exec.agent?.session
   if (session === undefined)

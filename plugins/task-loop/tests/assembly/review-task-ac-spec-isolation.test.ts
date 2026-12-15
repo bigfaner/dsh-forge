@@ -1,6 +1,6 @@
 // 零 spec 感知结构 pin（ac-projection-alignment-and-review t12——复核动词与其域层对 spec
 // 插件面零感知）。按既有 no-cross-plugin 类守卫测试写法：源码面机械 grep——review_task_ac
-// 工具与其任务域层源码零 spec 插件面引用（import / 服务键 / 工具名 / 卷宗路径字面量）。
+// 工具与其任务域层源码零 spec 插件面引用（import 服务键 工具名 卷宗路径字面量）。
 // 注释中的 spec 提案引用（"spec §2.3" 等）不是插件面引用，不在拦截之列。
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -37,7 +37,7 @@ function taskDomainImportSources(): {
   return files.map((file) => ({ file, text: readFileSync(file, 'utf8') }))
 }
 
-/** spec 插件面引用判据（import 面 / 服务键 / 动词名 / 路径面字面量——行级机械匹配） */
+/** spec 插件面引用判据（import 面 服务键 动词名 路径面字面量——行级机械匹配） */
 const SPEC_SURFACE_PATTERNS: ReadonlyMap<string, RegExp> = new Map([
   ['spec 插件 import', /from\s+["'][^"]*(plugins\/spec|@dsh-forge\/spec)/],
   ['spec 动词名引用', /\b(query_spec|create_spec|replace_spec_goals)\b/],

@@ -1,4 +1,4 @@
-// selfProbeOf 单测（bug a99a7293 同族——官方 gateway 2.x invoke 请求必携 Peer）：
+// selfProbeOf 单测（同族——官方 gateway.x invoke 请求必携 Peer）：
 // ① owner Peer 形态（principal.kind = owner + AbortSignal）；② 探针结算即 dispose
 // （lifetime signal aborted——零悬空 Peer）；③ gateway 缺席如实抛错（fail-soft 归注册面）。
 import { describe, expect, it, vi } from 'vitest'

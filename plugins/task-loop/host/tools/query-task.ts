@@ -1,6 +1,6 @@
-// queryTask tool（plugin-task-loop 1.11——packages/plugin-forge/src/tools/query-task.ts
-// 直迁 + 容器语义 slug 化改造；2 阶段查询收口：入参只留 slug/local_id，include 四布尔
-// 退役——前置、后继、时间线、会话四节恒返回（域动词 include 形状不变，工具层恒开）；
+// queryTask tool（plugin-task-loop——src/tools/query-task.ts
+// + 容器语义 slug 化改造；2 阶段查询收口：入参只留 slug/local_id，include 四布尔
+//退役——前置、后继、时间线、会话四节恒返回（域动词 include 形状不变，工具层恒开）；
 // 时间线渲染最近 50 行并附总行数提示，截断只在渲染层、域动词仍返回完整时间线）。
 // 定位 = 域动词薄封装：读动词 queryTask（query.ts），本文件只做 snake_case 入参解析 +
 // 快照文本投影。

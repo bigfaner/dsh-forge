@@ -1,9 +1,8 @@
-// loop · 主会话静态常量钉（task-loop-status-off-system-prompt 1.1；1.3 起 loop-running.md
-// 退役——协作规则正本迁入 prompts/loop-static.md，逐字对照基线随之退役，改写句守卫保留）：
+// loop · 主会话静态常量钉（协作规则正本 = prompts/loop-static.md，改写句守卫保留）：
 // prompts/loop-static.md 经构建期内联为 LOOP_STATIC_MD。
-// loop · 两份静态常量不变量与获知渠道断言（task-loop-status-off-system-prompt 1.2）：
+// loop · 两份静态常量不变量与获知渠道断言（task-loop-status-off-system-prompt）：
 // 主会话（LOOP_STATIC_MD）与子会话（LOOP_STATIC_SUBAGENT_MD）两份常量均不含随时间或循环
-// 变化的值（读数 / 路径 / 日期 / 会话标识 / 场景头），均不含 `{{`；获知渠道关键两句在位；
+// 变化的值（读数 路径 日期 会话标识 场景头），均不含 `{{`；获知渠道关键两句在位；
 // 子会话常量 = 主会话常量的获知渠道部分（同文），不含协作规则。
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -25,7 +24,7 @@ const STATIC_SUBAGENT_MD = readLf(join('prompts', 'loop-static-subagent.md'))
 const SENTENCE_OLD = '循环结束不等于收口，后续指引在状态段'
 const SENTENCE_NEW = '循环结束不等于收口，后续指引在循环结束的通知里'
 
-/** 协作规则块（自【协作规则】标记起至文本末——两份常量的对照区间） */
+/** 协作规则块（【协作规则】标记起至文本末——两份常量的对照区间） */
 const collaborationBlockOf = (text: string): string =>
   text.slice(text.indexOf('【协作规则】'))
 
@@ -35,7 +34,7 @@ const awarenessBlockOf = (text: string): string => {
   return end >= 0 ? text.slice(0, end).trimEnd() : text
 }
 
-/** 变化值正则清单：读数形 / 反引号路径形 / 会话标识 / 日期 / 场景头 */
+/** 变化值正则清单：读数形 反引号路径形 会话标识 日期 场景头 */
 const VARYING_PATTERNS: ReadonlyArray<{ name: string; re: RegExp }> = [
   {
     name: '读数（数字+已完成/待处理/已阻塞 类计数形）',

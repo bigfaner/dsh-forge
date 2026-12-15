@@ -1,28 +1,27 @@
-// @dsh-forge/task-loop client UI 出口（1.13 六组件迁批落位——ui-slots.md §② 六组件×缝
-// 映射正本）：装配 = apply 插件面（官方 client-modules classic script 装载正门——
+// @dsh-forge/task-loop client UI 出口（ui-slots.md §② 六组件×缝映射正本）：装配 = apply 插件面（官方 client-modules classic script 装载正门——
 // module.exports 本身须为含 apply 的 cordis 插件面，esbuild CJS namespace 丢 inject
 // 声明 → default 导出走 unwrapExports，expert-squad 实证配方）。
 //
-// 六组件映射（迁后注册面全归本包——fix-13 判例：组件迁包而注册代码留壳 = 官方宿主 UI
+// 六组件映射（注册面全归本包——组件注册代码留壳 = 官方宿主 UI
 // 静默缺失；壳 plugin.ts 零 task-loop 六键注册行残留[机检 = tests/ui/ui-machine-checks]）：
-//   ① DispatchToolRow       → tool.call.toolview keyed 'dispatchTask'（conversation-views-face）
-//   ② ForgeEventEntries     → uiConversation.events ×2 + conversation.chat.node keyed
-//                             'forge-event-group' 三段（conversation-views-face）
-//   ③ DispatchEventsPanel   → conversation.session.header.utilities list（改缝注册——
-//                             壳 ShellHost overlay 直挂退役；dispatch-events-face）
-//   ④ 概览 dock tab         → sidebarRightTabs 类型 + sidebar.right.pane.tab keyed 概览键
-//                             （双形态注册切换 + 主指标 AC 核销进度；dock-tabs-face）
-//   ⑤ tasks-changed 订阅    → forgeTasks follow 流 + 快照镜像（tasks-hub——50ms 合并窗
-//                             latest-wins 判例沿用；降级终态 = 静默重取）
-//   ⑥ forge:tasks/* 读通道  → forgeTasks Typert namespace 快照方法族（tasks-rpc——键名
-//                             沿用、transport 改型；./remote 生成工件锁两半形状）
+// ① DispatchToolRow → tool.call.toolview keyed 'dispatchTask'（conversation-views-face）
+// ② ForgeEventEntries → uiConversation.events ×2 + conversation.chat.node keyed
+// 'forge-event-group' 三段（conversation-views-face）
+// ③ DispatchEventsPanel → conversation.session.header.utilities list（改缝注册——
+// 壳 ShellHost overlay 直挂退役；dispatch-events-face）
+// ④ 概览 dock tab → sidebarRightTabs 类型 + sidebar.right.pane.tab keyed 概览键
+// （双形态注册切换 + 主指标 AC 核销进度；dock-tabs-face）
+// ⑤ tasks-changed 订阅 → forgeTasks follow 流 + 快照镜像（tasks-hub——50ms 合并窗
+// latest-wins 判例沿用；降级终态 = 静默重取）
+// ⑥ forge:tasks/* 读通道 → forgeTasks Typert namespace 快照方法族（tasks-rpc——键名
+// 沿用、transport改型；./remote 生成工件锁两半形状）
 //
 // inject 声明（官方同型先例——slots 为槽注册唯一必需服务；uiConversation 静态边 =
-// entry fiber 依赖表 Loader 级等待 + 后到补激活[bug 2dde7c9e 候选 A 配方]；'remote' 边
+// entry fiber 依赖表 Loader 级等待 + 后到补激活[ 候选 A 配方]；'remote' 边
 // 主面不消费——namespace 边由 apply 期 ctx.inject 子 fiber 声明，主插件声明 = 等待自身
 // apply 产物自锁死锁，project w33 真机实证；sessions/uiWorkspace/sidebarRightTabs 消费
-// 点现查不经静态边——官方服务惰性实例化，apply 点 undefined 闭包缓存判例 fba7913c）。
-// fix-5（bug d731b785）：locale 入 inject 名单——官方缝声明边（knowledge fix-9 同型判例：
+// 点现查不经静态边——官方服务惰性实例化，apply 点 undefined 闭包缓存判例）。
+// locale 入 inject 名单——官方缝声明边（knowledge 同型判例：
 // 缺声明 = apply 期 cannot get property "locale" without inject → 注册链中断）；缺席
 // fail-soft 不阻断（label 回退 NS 键名）。
 import { registerConversationToolFaces } from './conversation-views-face.js'
@@ -78,7 +77,7 @@ function forgeTasksFaceFromFiber(
   return typeof ns === 'object' && ns !== null ? ns : undefined
 }
 
-/** forgeTasks 贡献挂载段（apply 期 $mount 前置——project 正典配方承袭，fix-6 bug b0569de6；mount settle 三分支各发布一次页内终态锚，fix-2 竞速分类钉）。 */
+/** forgeTasks 贡献挂载段（apply 期 $mount 前置——project 正典配方承袭， ；mount settle 三分支各发布一次页内终态锚， 竞速分类钉）。 */
 function mountForgeTasksContribution(ctx: Context): void {
   try {
     const remote = ctx.get('remote') as ForgeRemoteMountFace | undefined
@@ -112,7 +111,7 @@ function mountForgeTasksContribution(ctx: Context): void {
   }
 }
 
-/** inject 子 fiber 解析缝安装段：forgeTasks namespace 缝（官方 client-ui-forge mount.ts:339 同型，子 fiber 停驻至 namespace 在场后激活）+ forgeFaceOf 数据通道缝 + self-anchor 正门。 */
+/** inject 子 fiber 解析缝安装段：forgeTasks namespace 缝（官方 client-ui-forge mount.ts 同型，子 fiber 停驻至 namespace 在场后激活）+ forgeFaceOf 数据通道缝 + self-anchor 正门。 */
 function installRemoteFaceFibers(ctx: Context): void {
   try {
     const injectFn = ctx.inject
@@ -151,7 +150,7 @@ function installRemoteFaceFibers(ctx: Context): void {
   }
 }
 
-/** locale 词典登记段（fix-5 bug d731b785：locale 入 inject 名单；disposer 经 ctx.effect 承接——裸调丢弃 = fiber reload 重跑 apply 时旧登记残留恒抛 already has locale）。 */
+/** locale 词典登记段（locale 入 inject 名单；disposer 经 ctx.effect 承接——裸调丢弃 = fiber reload 重跑 apply 时旧登记残留恒抛 already has locale）。 */
 function registerLocaleDicts(ctx: Context): void {
   try {
     const locale = ctx.get('locale') as LocaleServiceFace | undefined
@@ -184,7 +183,7 @@ function registerLocaleDicts(ctx: Context): void {
   }
 }
 
-/** Schedule 进度钮注册（forge-schedule-chain-edit-and-chip——design/ui.md §六：conversation.input.left 列表槽、id `@dsh-forge/task-loop`、order 1；inject 闭包返回空记录，投影读取走渲染器 useProjection 不占 inject 名额）。 */
+/** Schedule 进度钮注册（forge-schedule-chain-edit-and-chip——design/ui.md §六：conversation.input.left 列表槽、id `@dsh-forge/task-loop`、order；inject 闭包返回空记录，投影读取走渲染器 useProjection 不占 inject 名额）。 */
 function registerScheduleChip(slots: SectionSlotsFace): void {
   try {
     if (

@@ -1,5 +1,5 @@
-// submitTask tool（plugin-task-loop 1.12——task-tools-redesign 阶段一入参面收口 28→14；
-// task-tools-card-query Goal #2——facets 顶层入参退役（交付档位改读任务定义 tiers 列））：顶层入参恰 13 项
+// submitTask tool（plugin-task-loop——task-tools-redesign 阶段一入参面收口 28→14；
+// task-tools-card-query——facets 顶层入参退役（交付档位改读任务定义 tiers 列））：顶层入参恰 13 项
 // （slug/local_id/result/summary/gate/ac_results/files/evidence/evidence_debt/blocked/
 // key_decisions/commit_hash/notes），必填前三；退役参数
 // （gate_* 平铺、tests_passed/tests_failed/coverage、runtime_evidence_*、
@@ -10,7 +10,7 @@
 // 三组，落库 evidence_json.files = created+modified 有序并集去掉 removed（工具层派生）。
 // gate/blocked/evidence/evidence_debt 各归一个对象；evidence 与 evidence_debt 可并存
 // （design「交付档位统一」§4——debt 覆盖 e2e 档，evidence.tiers 承载集成/单元测试路径）。
-// 证据真实性门（bug faf0ca57① 口径收口）：在场性核验只针对 evidence.artifacts；
+// 证据真实性门（① 口径收口）：在场性核验只针对 evidence.artifacts；
 // ac_results[].evidence 为叙述文本，不再做路径识别核验。evidence.face 值域收窄为
 // ui | public-api（真机取证所属档）；结算门不含任何测试文件名模式（档位门改逐档
 // tiers 分组核对，命名判定退役）。
@@ -19,7 +19,7 @@
 // 定义机械（AGENTS §1.10）：经官方 @deepseek-ai/dsh-tools 的 defineTool 定义——入参由
 // parameters 作者方言推导，返回值由 output.schema（ValueSchemaSpec 方言）推导；成功支
 // 顶层 additionalProperties:false，失败支经 lib-api tool-failure-spec 单源包裹。方言外的
-// coverage 0–1 上下界不入 schema（作者方言无 minimum/maximum），留执行点 gateOf 拒。
+// coverage–1 上下界不入 schema（作者方言无 minimum/maximum），留执行点 gateOf 拒。
 // 入参根开放（作者方言隐式）：未知键由注册缝丢弃层过滤（spec 裁决），执行体不消费。
 import {
   defineTool,
@@ -245,7 +245,7 @@ const SUBMIT_TASK_PARAMETERS = {
 /** 执行体入参类型（由 parameters 作者方言经官方 InferArgs 推导——不手写参数接口） */
 type SubmitTaskArgs = InferArgs<typeof SUBMIT_TASK_PARAMETERS>
 
-/** T2 归类 kind 合法集（blocked.kind 词表） */
+/** 归类 kind 合法集（blocked.kind 词表） */
 const BLOCK_KINDS = ['new-problem', 'same-family-recurrence'] as const
 
 type BlockKind = (typeof BLOCK_KINDS)[number]
@@ -277,9 +277,9 @@ function objectAt(
   return v as ToolArgsRecord
 }
 
-/** gate = {compile, fmt, lint, test, coverage?}：四布尔同给（all-or-none），coverage 0–1 可选。
- *  布尔形由 schema 前置校验承担（ToolArgsError）；all-or-none 与 coverage 0–1 为方言外约束，
- *  留执行点拒（AC） */
+/** gate = {compile, fmt, lint, test, coverage?}：四布尔同给（all-or-none），coverage–1 可选。
+ * 布尔形由 schema 前置校验承担（ToolArgsError）；all-or-none 与 coverage–1 为方言外约束，
+ * 留执行点拒（AC） */
 export function gateOf(
   a: ToolArgsRecord,
   tool = TOOL,
@@ -380,7 +380,7 @@ export function filesOf(
   return { created, modified, removed }
 }
 
-/** created+modified 有序并集（去重保序）去掉 removed —— evidence_json.files 派生口径 */
+/** created+modified 有序并集（去重保序）去掉 removed——evidence_json.files 派生口径 */
 export function filesUnionOf(groups: {
   readonly created: readonly string[]
   readonly modified: readonly string[]
@@ -589,7 +589,7 @@ export interface SubmitTaskToolDeps {
   readonly verbDeps: TasksVerbDeps
   readonly resolveProjectKey: (exec: TaskToolExecFace) => string
   /**
-   * forge/task-settled 告知事件发射缝（plugin-interaction-contract M1——只有 success
+   * forge/task-settled 告知事件发射缝（plugin-interaction-contract——只有 success
    * 结算发，blocked 不发；装配面注入 ctx.emit 最小能力面闭包，缺席 = 不发不抛）
    */
   readonly emitTaskSettled?: (payload: TaskSettledPayload) => void
@@ -664,7 +664,7 @@ async function submitTaskExecute(
     }),
   )
 
-  // 证据真实性门（bug faf0ca57①——仅挂 success 结算，收窄后只核 evidence.artifacts）：
+  // 证据真实性门（①——仅挂 success 结算，收窄后只核 evidence.artifacts）：
   // 引用文件缺席 = 拒结算信封指认
   if (result === 'success' && evidence !== undefined) {
     const session = sessionContextOf(exec as ToolExecFace)
@@ -719,7 +719,7 @@ async function submitTaskExecute(
     ...(evidence !== undefined ? { runtimeEvidence: evidence } : {}),
   }
   const settled = await submitTask(deps.verbDeps, input)
-  // forge/task-settled 告知事件（plugin-interaction-contract M1）：只有 success 结算发
+  // forge/task-settled 告知事件（plugin-interaction-contract）：只有 success 结算发
   //（blocked 结算不改 AC 投影成功面，不发）；载荷只带定位键——Goal 推进所需 AC 结算
   // 数据由 spec 监听体经 forge/task-settlements-query 回查，不入载荷。告知事件零结算
   // 正确性依赖：发射缝缺席 = 不发，不抛不阻断结算。
@@ -751,7 +751,7 @@ export function createSubmitTaskTool(
 ): TaskToolDefinitionFace {
   // 工具级瘦身：只写 schema 表达不了的信息——工具职责与定位键、条件必填、互斥与同给、
   // 值的来源与取法、主 agent 代结算。schema 已声明的类型/枚举/必填/上下界不复述，
-  // 退役参数名不出现（整词、前一字符非 `.`），也不写迁移提示。
+  //退役参数名不出现（整词、前一字符非 `.`），也不写迁移提示。
   return defineTool({
     name: TOOL,
     description:

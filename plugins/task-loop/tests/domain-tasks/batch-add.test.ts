@@ -1,4 +1,4 @@
-// batchAddTasks 域层批量两遍式写点随迁测试（plugin-task-loop 1.7——code-design §1 RED 面；
+// batchAddTasks 域层批量两遍式写点测试（plugin-task-loop——code-design §1 RED 面；
 // task-tools-card-query——任务项 tiers 必填非空入收集制校验）。
 import { beforeEach, describe, expect, it } from 'vitest'
 import { addTask, batchAddTasks } from '../../host/domain/tasks/add.js'
@@ -469,7 +469,7 @@ describe('RED4 scope 形制 + fix 链逐条 + 链深上溯', () => {
         `SELECT COUNT(*) AS n FROM task_edges WHERE prerequisite_id IN (?, ?) AND origin = 'fix-chain'`,
       )
       .get(r.results![0]!.taskId, r.results![1]!.taskId) as { n: number }
-    expect(fixEdges.n).toBe(1) // 仅 fix-1 挂等待边
+    expect(fixEdges.n).toBe(1) // 仅 挂等待边
   })
 
   it('链深上限沿 fix_of_task_id 列上溯（收集制——dry-run 即拒，零落库）；disc 继任不耗深', async () => {
@@ -513,7 +513,7 @@ describe('RED4 scope 形制 + fix 链逐条 + 链深上溯', () => {
     })
     expect(countRows(h, 'task_tasks', 'alpha')).toBe(7)
 
-    // disc 继任不耗深：未阻塞源上派 disc（不耗深、零等待边），disc 上再派 fix-7 放行（fix 祖先仅一级）
+    // disc 继任不耗深：未阻塞源上派 disc（不耗深、零等待边），disc 上再派 放行（fix 祖先仅一级）
     const s2 = await addTask(h.verbDeps, {
       acceptanceCriteria: ['验收判据'],
       projectKey: h.projectKey,

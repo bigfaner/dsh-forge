@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// 概览面任务远程调用查询参契约测试（bug 553ec45a 复发 0cb51984——task-loop 自带概览面
+// 概览面任务远程调用查询参契约测试（复发——task-loop 自带概览面
 // list 仍发 slug 被宿主边界校验剥离，容器筛选静默失效）：
 // 该面发出的 list 入参带 source{kind,slug}（ContainerRef 契约形态）且不带 slug 键；
 // follow 流宿主半仍持 slug 键——hub 发送侧归一（source → follow slug / list source）。

@@ -1,4 +1,4 @@
-// append-only 双触发器在场机检（plugin-task-loop 1.6）：settlements/checkpoints/records
+// append-only 双触发器在场机检（plugin-task-loop）：settlements/checkpoints/records
 // 三表 UPDATE/DELETE 全拒（RAISE(ABORT)），INSERT 直行——UPDATE/DELETE 零白名单的
 // schema 层兜底（entities.md §3.2/§3.3/§3.4）。
 import { describe, expect, it } from 'vitest'

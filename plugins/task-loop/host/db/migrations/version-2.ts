@@ -1,6 +1,6 @@
 // task-loop.db v2（task-tools-card-query——表结构节）——task_tasks 重建 + facets 列：
 // ① 新增可空列 facets（JSON 字符串数组；NULL = 未声明 = 本 Spec 落地前建的存量卡，迁移不回填
-//   context 旧提示）；② 删除 estimated_time / breaking / coverage_threshold 三列。
+// context 旧提示）；②删除 estimated_time / breaking / coverage_threshold 三列。
 // 重建步纪律（plugins/spec v2 同配方）：单事务内「子表撤入零 FK 暂存表 → 新表 → 搬行 →
 // 行数守恒校验 → DROP 旧（子表先行）→ 换名 → 索引重建 → 子表按 v1 原形复建 → 回搬 → 清暂存 →
 // 触发器重建」，任一步失败整体回滚零半态（lib/db applyMigration 单事务 + defer_foreign_keys
@@ -17,7 +17,7 @@
 // 换名（FK 回归自引用）后回填，回填行数守恒校验门同子表配方。
 import type { Migration } from '@dsh-forge/lib-db'
 
-/** v2 迁移（version 2——三版迁移聚合导出见 version-1；实际版本上限 TASK_LOOP_DB_SCHEMA_VERSION = 3）。 */
+/** v2 迁移（version——三版迁移聚合导出见 version-1；实际版本上限 TASK_LOOP_DB_SCHEMA_VERSION = 3）。 */
 export const TASK_LOOP_MIGRATIONS_V2: readonly Migration[] = [
   {
     version: 2,
@@ -105,7 +105,7 @@ SELECT id, fix_of_task_id FROM task_tasks WHERE fix_of_task_id IS NOT NULL`,
     CONSTRAINT uq_task_tasks_project_slug_local UNIQUE (project_key, slug, local_id)
 )`,
       // ── ③ 搬行（逐列直搬——estimated_time/breaking/coverage_threshold 弃置零回填；
-      //    fix_of_task_id 先置 NULL，前驱值待换名后自暂存表回填）──
+      // fix_of_task_id 先置 NULL，前驱值待换名后自暂存表回填）──
       `INSERT INTO task_tasks_new (id, slug, local_id, title, task_type, task_status, brief, ac_json, priority, scope_json, context_json, facets, fix_of_task_id, complexity, project_key, created_at, updated_at)
 SELECT id, slug, local_id, title, task_type, task_status, brief, ac_json, priority, scope_json, context_json, NULL, NULL, complexity, project_key, created_at, updated_at FROM task_tasks`,
       // 行数守恒校验门：计数不等 → 守护行落 priority CHECK 越界值 → ABORT → 整体回滚

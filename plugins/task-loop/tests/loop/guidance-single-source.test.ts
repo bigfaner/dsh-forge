@@ -1,11 +1,11 @@
-// loop · 指引三处同源证明（task-loop-status-off-system-prompt 2.9）：
-// ① 源码面 pin——narrator / dispatch-task / task-stats 三处对指引的产出都出自 2.1 共用
-//    渲染入口 renderLoopGuidance（narrator 经 NarratorDeps.guidanceOf 装配缝绑定，装配点
-//    assembly/tool-family.ts 单点；两个工具壳直 import），且三处与装配点都不 import 任何
-//    prompts/loop-*.md 内联常量（import 白名单——场景体模板符号只活在 injection.ts）。
+// loop · 指引三处同源证明（task-loop-status-off-system-prompt）：
+// ① 源码面 pin——narrator / dispatch-task / task-stats 三处对指引的产出都出自 共用
+// 渲染入口 renderLoopGuidance（narrator 经 NarratorDeps.guidanceOf 装配缝绑定，装配点
+// assembly/tool-family.ts 单点；两个工具壳直 import），且三处与装配点都不 import 任何
+// prompts/loop-*.md 内联常量（import 白名单——场景体模板符号只活在 injection.ts）。
 // ② 行为面——同一份登记读数与相位下，narrator 发送函数取到的指引、dispatch_task 挂起/
-//    等待处理响应携带的指引、task_stats 循环清单的指引，三者与直接调用共用入口的结果
-//    逐字相等（挂起三种升级、等待处理三种结束各验一遍）。
+// 等待处理响应携带的指引、task_stats 循环清单的指引，三者与直接调用共用入口的结果
+// 逐字相等（挂起三种升级、等待处理三种结束各验一遍）。
 // 替代身规则：通道/驱动器为测试进程内 fake；渲染面直渲，零进程外依赖。
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -439,7 +439,7 @@ describe('行为面：同一登记读数下三径指引逐字相等（挂起三�
         'narrator 消息的指引块与共用入口不同文',
       ).toBe(true)
 
-      // 工具径：dispatch_task 响应（挂起 summary / 等待处理 section）
+      // 工具径：dispatch_task 响应（挂起 summary 等待处理 section）
       const dispatchRegistry = createLoopRegistry()
       if (fixture.phase === 'suspended')
         dispatchRegistry.register(fixture.record)
@@ -457,9 +457,9 @@ describe('行为面：同一登记读数下三径指引逐字相等（挂起三�
   }
 })
 
-// ── 等待处理三径指引对账（bug d9ec555a——等待处理径两支漏传 extras 的回归锚）──────
-// 通知 / dispatch_task（认领支 + 已归属触碰支）/ task_stats 三径指引逐字相同（spec.md:70
-// 三处渲染读缝相同）；编排接力句自 bug 2b3a6009 起不在循环结束通知里（节点收口通知承担）。
+// ── 等待处理三径指引对账（等待处理径两支漏传 extras 的回归锚）──────
+// 通知 / dispatch_task（认领支 + 已归属触碰支）/ task_stats 三径指引逐字相同（spec.md
+// 三处渲染读缝相同）；编排接力句自 起不在循环结束通知里（节点收口通知承担）。
 
 /** 通知径（tool-family.ts 装配同款绑定） */
 async function narratorAwaitingGuidanceOf(

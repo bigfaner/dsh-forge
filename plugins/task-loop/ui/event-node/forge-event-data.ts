@@ -1,9 +1,8 @@
-// 1.41 随三段注册面自 src/views/session/ 平移本包（装配缝归插件域，AGENTS §1.3）——语义逐字保持。
-// 消息面事件折叠条目组节点数据面（定位：业务——loop-event-delivery 1.9；壳树自持纯模块）。
-// 边界纪律（1.17 forge-progress-data 先例）：守卫归唯一 runtime 消费者（壳树视图），
+// 消息面事件折叠条目组节点数据面（定位：业务——loop-event-delivery；壳树自持纯模块）。
+// 边界纪律（forge-progress-data 先例）：守卫归唯一 runtime 消费者（壳树视图），
 // client 树零引用（定义面数据透传 unknown 不窄读）。
 // 数据纪律：形状防御（client-plugin forgeEventGroupDefinition.buildViewNode data 窄收投影
-// 镜像——仅投影视图所需字段（turnId 戳已随 D3 退役，实态无该位）；他形不猜不抛，组件 null 收口零残留）。
+// 镜像——仅投影视图所需字段（turnId 戳已随 D3退役，实态无该位）；他形不猜不抛，组件 null 收口零残留）。
 
 /** 组内单条事件条目（client-plugin ForgeEventEntry 窄收投影镜像） */
 export interface ForgeEventEntryData {
@@ -24,11 +23,11 @@ export interface ForgeEventGroupData {
   /** 最新组（组块默认展开；前组默认收起） */
   readonly isLatest: boolean
   readonly entries: readonly ForgeEventEntryData[]
-  /** 组内 'forge/progress' 事件条目（1.2 循环进度卡数据源；旧缓存缺省） */
+  /** 组内 'forge/progress' 事件条目（循环进度卡数据源；旧缓存缺省） */
   readonly progress?: readonly ForgeProgressEntryData[]
 }
 
-/** 组内单条 'forge/progress' 事件条目（client-plugin ForgeProgressEntry 窄收投影镜像——turnId 戳已随 D3 退役） */
+/** 组内单条 'forge/progress' 事件条目（client-plugin ForgeProgressEntry 窄收投影镜像——turnId 戳已随 D3退役） */
 export interface ForgeProgressEntryData {
   readonly seq: number
   readonly sourceSlug: string
@@ -218,7 +217,7 @@ export function forgeEventGroupCount(
   return `今日 ${range}`
 }
 
-// ─────────────────── 循环进度卡聚合（loop-message-consolidation 1.2） ───────────────────
+// ─────────────────── 循环进度卡聚合（loop-message-consolidation） ───────────────────
 
 /** 进度状态词（progress 卡任务行状态徽标——面板 DISPATCH_EVENT_STATUS_WORD 同语镜像） */
 export const FORGE_PROGRESS_STATUS_WORD: Readonly<Record<string, string>> = {
@@ -246,7 +245,7 @@ export function forgeProgressStatusWord(entry: {
   return FORGE_PROGRESS_STATUS_WORD[entry.status] ?? entry.status
 }
 
-/** 进度状态族色（执行中=进行蓝 / 完成=完成绿 / 阻塞·中断=琥珀——徽记 tone 族同语义） */
+/** 进度状态族色（执行中=进行蓝 完成=完成绿 阻塞·中断=琥珀——徽记 tone 族同语义） */
 export function forgeProgressStatusTone(status: string): ForgeEventBadgeTone {
   if (status === 'completed') return 'done'
   if (status === 'blocked' || status === 'interrupted') return 'blk'
