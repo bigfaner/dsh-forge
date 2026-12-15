@@ -1,0 +1,142 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it, vi } from 'vitest'
+import { Context } from '@deepseek-ai/cordis'
+import { registerForgeWorkbench } from './register.js'
+import {
+  FORGE_WORKBENCH_TITLE,
+  type ForgeWorkbenchRegistration,
+} from './slots.js'
+
+interface DiagRow {
+  readonly event: string
+  readonly level: string
+  readonly message: string
+}
+
+type RegisterSpy = (registration: ForgeWorkbenchRegistration) => () => undefined
+
+const component = (): null => null
+
+interface CtxFixture {
+  readonly ctx: Context
+  readonly effects: Array<() => () => void>
+  readonly diag: DiagRow[]
+  readonly register: ReturnType<typeof vi.fn<RegisterSpy>>
+}
+
+function registerSpyOf(): ReturnType<typeof vi.fn<RegisterSpy>> {
+  return vi.fn<RegisterSpy>(() => () => undefined)
+}
+
+function makeCtx(register?: RegisterSpy): CtxFixture {
+  const effects: Array<() => () => void> = []
+  const diag: DiagRow[] = []
+  const registerSpy = register ?? vi.fn<RegisterSpy>(() => () => undefined)
+  const ctx = new Context().extend({
+    ...(register !== undefined
+      ? { desktopWorkbenches: { register: registerSpy } }
+      : {}),
+    effect: (execute: () => () => void): (() => undefined) => {
+      effects.push(execute)
+      return () => undefined
+    },
+    emit: (
+      event: string,
+      payload: { event: string; level: string; message: string },
+    ): void => {
+      diag.push({
+        event: payload.event,
+        level: payload.level,
+        message: payload.message,
+      })
+    },
+  })
+  return { ctx, effects, diag, register: registerSpy }
+}
+
+describe('registerForgeWorkbench（服务在场）', () => {
+  it('[AC-1/2/3] 恰好注册一次：名称 Forge、customFrame 整页、compact 顶栏', () => {
+    const register = registerSpyOf()
+    const { ctx } = makeCtx(register)
+    registerForgeWorkbench(ctx, component)
+    expect(register).toHaveBeenCalledTimes(1)
+    const registration = register.mock.calls[0]![0]!
+    expect(registration.title).toBe(FORGE_WORKBENCH_TITLE)
+    expect(registration.title).toBe('Forge')
+    expect(registration.customFrame).toBe(true)
+    expect(registration.headerLayout).toBe('compact')
+    expect(registration.component).toBe(component)
+  })
+
+  it('[AC-5] 注册返回的注销函数交 ctx.effect（卸载随插件撤销）', () => {
+    const disposer = (): void => undefined
+    const register = vi.fn<RegisterSpy>(() => disposer)
+    const { ctx, effects } = makeCtx(register)
+    registerForgeWorkbench(ctx, component)
+    expect(effects).toHaveLength(1)
+    expect(effects[0]!()).toBe(disposer)
+  })
+
+  it('[AC-12] 注册成功经诊断输出：info、event 以 forge-workbench 为前缀', () => {
+    const { ctx, diag } = makeCtx(registerSpyOf())
+    registerForgeWorkbench(ctx, component)
+    expect(diag).toHaveLength(1)
+    expect(diag[0]!.event.startsWith('forge-workbench')).toBe(true)
+    expect(diag[0]!.level).toBe('info')
+  })
+
+  it('[AC-13] 注册抛错不外泄：error 诊断携带失败原因（如重复注册）', () => {
+    const register = vi.fn<RegisterSpy>(() => {
+      throw new Error('Duplicate workbench provider: forge')
+    })
+    const { ctx, diag } = makeCtx(register)
+    expect(() => registerForgeWorkbench(ctx, component)).not.toThrow()
+    expect(diag).toHaveLength(1)
+    expect(diag[0]!.event).toBe('forge-workbench.register-failed')
+    expect(diag[0]!.level).toBe('error')
+    expect(diag[0]!.message).toContain('Duplicate workbench provider')
+  })
+})
+
+describe('registerForgeWorkbench（服务缺席——诚实降级）', () => {
+  it('[AC-4] desktopWorkbenches 缺席：不发起注册、不抛错、warn 留痕', () => {
+    const { ctx, diag, register } = makeCtx()
+    expect(() => registerForgeWorkbench(ctx, component)).not.toThrow()
+    expect(register).not.toHaveBeenCalled()
+    expect(diag).toHaveLength(1)
+    expect(diag[0]!.event.startsWith('forge-workbench')).toBe(true)
+    expect(diag[0]!.level).toBe('warn')
+  })
+
+  it('register 形状非函数（宿主降级形态）：同样不注册不抛错', () => {
+    const broken = new Context().extend({
+      desktopWorkbenches: { register: 42 },
+    })
+    expect(() => registerForgeWorkbench(broken, component)).not.toThrow()
+  })
+})
+
+describe('正式装配不读测试开关（AC 6——结构 pin）', () => {
+  const entrySource = readFileSync(
+    join(process.cwd(), 'plugins/forge/ui/index.ts'),
+    'utf8',
+  )
+  const skeletonRegisterSource = readFileSync(
+    join(process.cwd(), 'plugins/forge/ui/workbench/skeleton/register.ts'),
+    'utf8',
+  )
+
+  it('ui/index.ts 的 apply 只调一次 registerForgeWorkbench，装配函数零测试开关读取', () => {
+    expect(entrySource.split('registerForgeWorkbench(').length - 1).toBe(1)
+    expect(entrySource).not.toMatch(/process\.env/)
+    expect(entrySource).not.toMatch(/FORGE_[A-Z_]*TEST/i)
+    expect(skeletonRegisterSource).not.toMatch(/process\.env/)
+    expect(skeletonRegisterSource).not.toMatch(/FORGE_[A-Z_]*TEST/i)
+  })
+
+  it('注册逻辑只从装配函数收到的上下文取宿主服务（ctx 形参直读，零模块级查找）', () => {
+    expect(skeletonRegisterSource).toContain('ctx.desktopWorkbenches')
+    expect(skeletonRegisterSource).not.toContain("import('")
+  })
+})
