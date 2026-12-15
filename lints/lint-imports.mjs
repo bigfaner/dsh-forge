@@ -51,8 +51,6 @@ const RE_LIB_API_BARE =
 /** plugins 扫描面：四源码目录，排除测试与产物（测试可 import contracts 做断言——合理，不禁） */
 const PLUGINS_SUBDIRS = ['host', 'ui', 'shared', 'src']
 
-const errors = []
-
 /**
  * 注释剥离（单次扫描状态机）：行注释跳到行尾、块注释跳到闭合、单/双/反引号字符串整体跳过
  * （字符串内的注释符不是注释）。
@@ -108,14 +106,14 @@ function stripComments(src) {
 }
 
 /** plugins 违规行核验（铁律 + lib-api 裸根，剥离注释、跳过 raw-import 行后逐行匹配） */
-function checkPluginsLib(abs) {
-  const rel2 = relative(ROOT, abs).split('\\').join('/')
+function checkPluginsLib(abs, root, found) {
+  const rel2 = relative(root, abs).split('\\').join('/')
   stripComments(readFileSync(abs, 'utf8'))
     .split('\n')
     .forEach((line) => {
       if (/raw-import/.test(line)) return
-      if (RE_PLUGINS_LIB.test(line)) errors.push(`${rel2} ${MSG_PLUGINS_LIB}`)
-      if (RE_LIB_API_BARE.test(line)) errors.push(`${rel2} ${MSG_LIB_API_BARE}`)
+      if (RE_PLUGINS_LIB.test(line)) found.push(`${rel2} ${MSG_PLUGINS_LIB}`)
+      if (RE_LIB_API_BARE.test(line)) found.push(`${rel2} ${MSG_LIB_API_BARE}`)
     })
 }
 
@@ -168,15 +166,15 @@ function wbIsTypeOnly(line) {
 }
 
 /** workbench 目录级引用边界（剥离注释、跳过 raw-import 后逐行匹配；窗口禁引对所有 workbench 文件生效） */
-function checkWorkbenchBoundary(abs) {
-  const rel2 = relative(ROOT, abs).split('\\').join('/')
+function checkWorkbenchBoundary(abs, root, found) {
+  const rel2 = relative(root, abs).split('\\').join('/')
   if (!rel2.startsWith(WB_ROOT)) return
   const segs = rel2.slice(WB_ROOT.length).split('/')
   const dir = segs.length > 1 ? segs[0] : ''
   const file = segs.slice(1).join('/')
   for (const line of stripComments(readFileSync(abs, 'utf8')).split('\n')) {
     if (line.includes('raw-import')) continue
-    if (RE_WB_WINDOW_WIDTH.test(line)) errors.push(`${rel2} ${MSG_WB_WINDOW}`)
+    if (RE_WB_WINDOW_WIDTH.test(line)) found.push(`${rel2} ${MSG_WB_WINDOW}`)
     const spec = wbImportSpec(line)
     if (spec === null) continue
     const t = wbClassifyTarget(spec, line)
@@ -189,7 +187,7 @@ function checkWorkbenchBoundary(abs) {
         t.skeleton ||
         t.otherPlugin
       )
-        errors.push(`${rel2} ${MSG_WB_ATOMIC}`)
+        found.push(`${rel2} ${MSG_WB_ATOMIC}`)
     } else if (dir === 'layout') {
       if (
         t.rpc ||
@@ -198,10 +196,10 @@ function checkWorkbenchBoundary(abs) {
         t.otherPlugin ||
         (t.slots && !wbIsTypeOnly(line))
       )
-        errors.push(`${rel2} ${MSG_WB_LAYOUT}`)
-      if (t.page) errors.push(`${rel2} ${MSG_WB_PAGE_REF}`)
+        found.push(`${rel2} ${MSG_WB_LAYOUT}`)
+      if (t.page) found.push(`${rel2} ${MSG_WB_PAGE_REF}`)
     } else if (dir === 'page') {
-      if (t.otherPlugin) errors.push(`${rel2} ${MSG_WB_PAGE_PLUGIN}`)
+      if (t.otherPlugin) found.push(`${rel2} ${MSG_WB_PAGE_PLUGIN}`)
     } else if (dir === 'skeleton') {
       if (
         t.rpc ||
@@ -212,7 +210,7 @@ function checkWorkbenchBoundary(abs) {
         t.otherPlugin ||
         (t.page && file !== 'entry.tsx')
       )
-        errors.push(`${rel2} ${MSG_WB_SKELETON}`)
+        found.push(`${rel2} ${MSG_WB_SKELETON}`)
     }
   }
 }
@@ -227,8 +225,7 @@ function* walk(dir) {
 }
 
 /** plugins/* 的源码文件枚举（四子目录；排除测试与产物） */
-function* walkPluginsSources() {
-  const pluginsRoot = join(ROOT, 'plugins')
+function* walkPluginsSources(pluginsRoot) {
   if (!existsSync(pluginsRoot)) return
   for (const pkg of readdirSync(pluginsRoot)) {
     const pkgDir = join(pluginsRoot, pkg)
@@ -248,17 +245,31 @@ function* walkPluginsSources() {
   }
 }
 
-let scanned = 0
-for (const p of walkPluginsSources()) {
-  scanned++
-  checkPluginsLib(p)
-  checkWorkbenchBoundary(p)
+/**
+ * 扫描 root 下的 plugins/* 源码，返回违规行清单（纯函数：不写盘、不退出进程）。
+ * selftest 在临时副本根上直接调用，夹具不落真实源码树。
+ */
+export function scanImports(root) {
+  const found = []
+  let count = 0
+  for (const p of walkPluginsSources(join(root, 'plugins'))) {
+    count++
+    checkPluginsLib(p, root, found)
+    checkWorkbenchBoundary(p, root, found)
+  }
+  return { scanned: count, errors: found }
 }
-if (errors.length > 0) {
-  console.error(`[import-lint] ${errors.length} 处违规：`)
-  for (const e of errors) console.error('  ' + e)
-  process.exit(1)
+
+/** 被 import 时不扫描（selftest 只取 scanImports）；作为脚本直接执行时才扫真树 */
+const isMain = resolve(process.argv[1] ?? '') === fileURLToPath(import.meta.url)
+if (isMain) {
+  const { scanned, errors } = scanImports(ROOT)
+  if (errors.length > 0) {
+    console.error(`[import-lint] ${errors.length} 处违规：`)
+    for (const e of errors) console.error('  ' + e)
+    process.exit(1)
+  }
+  console.log(
+    `[import-lint] 0 违规（${scanned} 个文件扫描：plugins 只依赖 lib + lib-api 裸根禁令 + workbench 目录边界 + 窗口宽度禁引）`,
+  )
 }
-console.log(
-  `[import-lint] 0 违规（${scanned} 个文件扫描：plugins 只依赖 lib + lib-api 裸根禁令 + workbench 目录边界 + 窗口宽度禁引）`,
-)

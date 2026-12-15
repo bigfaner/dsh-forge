@@ -27,10 +27,10 @@
       }
     },
     "lints/lint-imports.mjs": {
-      "sha256": "0d7668f2bc8ef76281f049f12da45a58ac7a261d31426e9e867b3c621ebb625b",
+      "sha256": "cbfbde5a1fbbbe76ad5b344f3d0af77e6af38c22d56db5b7201c29e3fdde2ab6",
       "approved": {
-        "question": "任务 forge-workbench-business-page/3（workbench 目录级 import 禁令）：为何修改 lints/lint-imports.mjs？",
-        "answer": "用户 2026-12-16 01:33（Asia/Shanghai）显式批准（经主会话转达）：「我允许修改必要的lint，我现在要睡觉了，事后报备即可」。本卡改动：新增 plugins/forge/ui/workbench/ 目录级引用边界（atomic/layout/page/skeleton 四层禁令）与全域窗口宽度禁引，正负样例由 lint-selftest 承载。",
+        "question": "任务 forge-workbench-business-page/3 的结构性收尾（selftest 夹具落真实树删真源文件，bug b0768c7d 家族）：为何再次修改 lints/lint-imports.mjs？",
+        "answer": "用户 2026-12-16 01:33（Asia/Shanghai）显式批准（经主会话转达）：「我允许修改必要的lint，我现在要睡觉了，事后报备即可」。主会话亲自落地：扫描器抽成导出的纯函数 scanImports(root)（返回违规清单），脚本直跑时才扫真树；规则本体零改动。目的是让 lint-selftest 的 import 夹具改落临时根，不再写入/清扫真实源码树。",
         "date": "2026-12-15"
       }
     },
@@ -51,10 +51,10 @@
       }
     },
     "lints/lint-selftest.mjs": {
-      "sha256": "8138a4b3af3b3e4c57186b951bdca8c6708d270802e7c09443dd5630acaf589a",
+      "sha256": "eb56c92a92a7eb2064aba962d1c601b8a2999c1e40c7cc73b6fb539e908fccf0",
       "approved": {
-        "question": "任务 forge-workbench-business-page/3（workbench 目录级 import 禁令）：为何修改 lints/lint-selftest.mjs？",
-        "answer": "用户 2026-12-16 01:33（Asia/Shanghai）显式批准（经主会话转达）：「我允许修改必要的lint，我现在要睡觉了，事后报备即可」。本卡改动：接入 workbench 边界负样例（W1-W11，含窗口宽度裸形态/可选链形态自证）与正样例（P1-P3），并新增 workbench 夹具清场 removeWorkbenchFixtures/pruneEmptyDirs。",
+        "question": "任务 forge-workbench-business-page/3 的结构性收尾（selftest 夹具落真实树删真源文件，bug b0768c7d 家族）：为何再次修改 lints/lint-selftest.mjs？",
+        "answer": "用户 2026-12-16 01:33（Asia/Shanghai）显式批准（经主会话转达）：「我允许修改必要的lint，我现在要睡觉了，事后报备即可」。主会话亲自落地：import 边界面（imp/impNot 夹具）全部改落 mkdtemp 临时根并经 scanImports 纯函数断言；真实树写夹具循环跳过这类夹具；删除 workbench 专用清扫 removeWorkbenchFixtures/pruneEmptyDirs（它按夹具路径删真实源文件 skeleton/entry.tsx、skeleton/slots.ts）。正样例与目标件新增 impNot 断言零命中。",
         "date": "2026-12-15"
       }
     },

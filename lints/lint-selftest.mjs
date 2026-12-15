@@ -32,6 +32,7 @@ import { hashFile, runCheck, updateBaseline } from './lint-baseline.mjs'
 import { gitHeadFindings } from './lint-git-head.mjs'
 // 样例种在真实工作树：单独运行时先取 lint 链互斥锁，与并发的 lint-all 互斥（bugs ae6f9b0a / d215d295 / 207c69b2）
 import { acquireChainLock } from './lint-chain-lock.mjs'
+import { scanImports } from './lint-imports.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -466,20 +467,22 @@ export function assertNever(v: never) {}
     path: 'plugins/super-composer/ui/official-input/skeleton/_lintpos_longfn_excluded.ts',
     code: genLongFnSource(130),
   },
-  // —— workbench 目录级 import 边界（lint-imports）夹具 ——
-  // 目标件先行（相对导入真实存在、自身零违规）；workbench 目录现树尚不存在，夹具跑完即清
-  // （removeWorkbenchFixtures 逐文件删除 + 自底向上收敛空目录——sweep 前缀清扫覆盖不到真实名目标件）。
+  // —— workbench 目录级 import 边界（lint-imports）夹具：全部只落临时根，真实树零触碰 ——
+  // imp = 期望命中；impNot = 期望不含（正样例与目标件零违规）。
   {
     path: 'plugins/forge/ui/workbench/rpc.ts',
     code: `export const rpc = {}\n`,
+    impNot: ['[import-lint]'],
   },
   {
     path: 'plugins/forge/ui/workbench/skeleton/slots.ts',
     code: `export interface WorkbenchSlots { main: string }\n`,
+    impNot: ['[import-lint]'],
   },
   {
     path: 'plugins/forge/ui/workbench/page/WorkbenchPage.tsx',
     code: `export const WorkbenchPage = {}\n`,
+    impNot: ['[import-lint]'],
   },
   {
     // W1 窗口宽度禁引：裸形态
@@ -551,16 +554,19 @@ export function assertNever(v: never) {}
     // P1 正样例：layout 的 import type 引 slots 放行
     path: 'plugins/forge/ui/workbench/layout/_lintpos_wb_layout_slots_type.ts',
     code: `import type { WorkbenchSlots } from '../skeleton/slots'\nexport type Use = (s: WorkbenchSlots) => void\n`,
+    impNot: ['[import-lint]'],
   },
   {
     // P2 正样例：skeleton 根组件 entry.tsx 引 page 放行（真实路径钉死例外）
     path: 'plugins/forge/ui/workbench/skeleton/entry.tsx',
     code: `import { WorkbenchPage } from '../page/WorkbenchPage'\nexport const Root = WorkbenchPage\n`,
+    impNot: ['[import-lint]'],
   },
   {
     // P3 正样例：注释提及窗口宽度/matchMedia 不命中（注释剥离生效）
     path: 'plugins/forge/ui/workbench/atomic/_lintpos_wb_window_mention.ts',
     code: `// 排布不读 window.innerWidth，也不调 matchMedia\nexport const ok = 1\n`,
+    impNot: ['[import-lint]'],
   },
 ]
 
@@ -581,30 +587,6 @@ function sweep() {
       }
     }
   }
-}
-
-const WORKBENCH_FIXTURE_ROOT = join(ROOT, 'plugins', 'forge', 'ui', 'workbench')
-
-/** 自底向上剪空目录（floor 之下才剪；子目录剪空后父目录随之可剪） */
-function pruneEmptyDirs(dir, floor) {
-  if (!dir.startsWith(floor) || !existsSync(dir)) return
-  for (const name of readdirSync(dir)) {
-    const p = join(dir, name)
-    if (statSync(p).isDirectory()) pruneEmptyDirs(p, floor)
-  }
-  if (readdirSync(dir).length === 0)
-    rmSync(dir, { recursive: true, force: true })
-}
-
-/** workbench 夹具清扫：lint-imports 的 workbench 边界夹具落在真实树尚不存在的目录，
- *  逐文件删除夹具后自底向上收敛空目录（sweep 只清 _lintneg_/_lintpos_ 前缀，
- *  覆盖不到 rpc.ts / slots.ts / entry.tsx 这类真实名目标件）。 */
-function removeWorkbenchFixtures() {
-  for (const f of FIXTURES) {
-    if (f.path.startsWith('plugins/forge/ui/workbench/'))
-      rmSync(join(ROOT, f.path), { force: true })
-  }
-  pruneEmptyDirs(WORKBENCH_FIXTURE_ROOT, join(ROOT, 'plugins', 'forge', 'ui'))
 }
 
 function runNode(script, args = []) {
@@ -659,8 +641,9 @@ const lintsHashesBefore = snapshotLintsHashes()
 
 try {
   sweep()
-  removeWorkbenchFixtures()
   for (const f of FIXTURES) {
+    // imp / impNot 夹具只落临时根（见下「import 边界面」），不写真实树
+    if (f.imp !== undefined || f.impNot !== undefined) continue
     const abs = join(ROOT, f.path)
     mkdirSync(dirname(abs), { recursive: true })
     writeFileSync(abs, f.code, 'utf8')
@@ -685,32 +668,43 @@ try {
     }
   }
 
-  // —— import 边界面（plugins 只依赖 lib + lib-api 裸根）：单次扫描，逐样例断言 ——
-  const impFixtures = FIXTURES.filter((f) => f.imp)
-  if (impFixtures.length > 0) {
-    const res = runNode('lints/lint-imports.mjs')
-    const out = `${res.stdout ?? ''}${res.stderr ?? ''}`
-    for (const f of impFixtures) {
-      const rel2 = relative(ROOT, join(ROOT, f.path)).split('\\').join('/')
-      for (const msg of f.imp) {
-        const lineHit = out
-          .split('\n')
-          .filter((l) => l.includes(rel2) && l.includes(msg))
-        if (res.status === 0 || lineHit.length === 0) {
-          failed = true
-          console.error(
-            `[selftest] FAIL ${f.path} 未被 import-lint 拦截（期望「${msg}」，exit=${res.status}）`,
+  // —— import 边界面（plugins 只依赖 lib + lib-api 裸根 + workbench 目录边界 + 窗口宽度禁引）——
+  // 夹具只落临时根、经 scanImports 纯函数扫描：真实源码树零触碰。
+  // 夹具落真实树时，清扫会连带删除与夹具同名的真实源文件（如 skeleton/entry.tsx），
+  // 且与并发的 tsc / 其它 lint 面竞争真树——这一族问题逐夹具修补无法根治，故整面迁出。
+  const importFixtures = FIXTURES.filter(
+    (f) => f.imp !== undefined || f.impNot !== undefined,
+  )
+  if (importFixtures.length > 0) {
+    const importRoot = mkdtempSync(join(tmpdir(), 'lint-imports-selftest-'))
+    try {
+      for (const f of importFixtures) {
+        const abs = join(importRoot, f.path)
+        mkdirSync(dirname(abs), { recursive: true })
+        writeFileSync(abs, f.code, 'utf8')
+      }
+      const { errors: importErrors } = scanImports(importRoot)
+      for (const f of importFixtures) {
+        const fileLines = importErrors.filter((l) => l.startsWith(f.path + ' '))
+        for (const msg of f.imp ?? []) {
+          assertHit(
+            fileLines.some((l) => l.includes(msg)),
+            `${f.path} → import-lint 拦截「${msg}」`,
+            `[selftest] FAIL ${f.path} 未被 import-lint 拦截（期望「${msg}」）；该文件命中：${fileLines.join(' | ') || '无'}`,
           )
-        } else {
-          verified++
-          console.log(`[selftest] ok ${f.path} → import-lint 拦截「${msg}」`)
+        }
+        for (const msg of f.impNot ?? []) {
+          assertHit(
+            !fileLines.some((l) => l.includes(msg)),
+            `${f.path} → import-lint 放行（不含「${msg}」）`,
+            `[selftest] FAIL ${f.path} 应被 import-lint 放行却命中：${fileLines.join(' | ')}`,
+          )
         }
       }
+    } finally {
+      rmSync(importRoot, { recursive: true, force: true })
     }
   }
-  // workbench 夹具即时清场：后续 lint 面（shell/platform/type-escape 等）扫描 plugins 树，
-  // 不应看到已断言完的 workbench 目标件
-  removeWorkbenchFixtures()
 
   // —— 令牌 lint 面：已随 apps/web 退役（lint-tokens.mjs 整件删除），无对应样例 ——
   // —— 子进程壳包装面（禁包 cmd 壳 + shell 包装须隐藏窗口）：负样例断言拦截 + 豁免正样例断言放行 ——
@@ -1647,7 +1641,6 @@ try {
   }
 } finally {
   sweep()
-  removeWorkbenchFixtures()
 }
 // 真树安全网：运行前后 lints/*.mjs 哈希逐字节不变（任一变化即失败）
 const lintsHashesAfter = snapshotLintsHashes()
