@@ -118,7 +118,7 @@ function projectServices(ctx: Ctx): ProjectInsertServices {
 function superComposerServices(ctx: Ctx): DataFaceServices {
   // 宿主注入缝替身（非契约对端）：官方面替身按消费切片铸造，官方全量契约类型
   // （SessionBinding/SessionInput/ObservableSnapshot 品牌面与全量成员）在仓外——
-  // 桩面窄化经 never 断言承载（发射面行为断言在监听器侧，与本替身形状解耦）。
+  // 桩面窄化经官方 DataFaceServices 真型承载（发射面行为断言在监听器侧，与本替身形状解耦）。
   const actx = { tag: 'actx' }
   const services = {
     sessions: {
@@ -178,7 +178,8 @@ function superComposerServices(ctx: Ctx): DataFaceServices {
     bail: (_subject: never, name: string, payload: never) =>
       ctx.bail(name, payload),
   }
-  return services as never
+  // 桩面窄化经官方 DataFaceServices 真型承载（发射面行为断言在监听器侧，与本替身形状解耦）。
+  return Object.assign({} as DataFaceServices, services)
 }
 
 describe('slash/input-insert-reference 贯通（真实 cordis bail 通道——官方对端行）', () => {

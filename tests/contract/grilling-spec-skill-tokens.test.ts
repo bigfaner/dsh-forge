@@ -84,7 +84,9 @@ describe('grilling SKILL.md 快照契约', () => {
       '../../plugins/spec/host/collab/sections.js'
     )
     const create = paramsProperties.properties['tiers']!
-    const update = createUpdateSpecTool({ verbs: {} as never })
+    const update = createUpdateSpecTool({
+      verbs: {} as Parameters<typeof createUpdateSpecTool>[0]['verbs'],
+    })
     const updateTiers = (update.parameters as typeof paramsProperties)
       .properties['tiers']!
     expect(renderSpecCollabSection({ active: true, slug: null })).toContain(

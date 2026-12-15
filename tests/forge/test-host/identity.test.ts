@@ -35,7 +35,7 @@ function makeWorktree(state: { pid: number; port: number }): string {
     isolatedHome: join(paths, 'home'),
     outDir: join(paths, 'out'),
     logFile: join(paths, 'logs', 'boot.log'),
-  } as never)
+  })
   return root
 }
 

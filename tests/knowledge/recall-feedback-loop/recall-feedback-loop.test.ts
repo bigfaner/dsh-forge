@@ -20,8 +20,13 @@ import { createKnowledgeService } from '../../../plugins/knowledge/host/service/
 import type { BrowseKnowledgeService } from '../../../plugins/knowledge/host/service/types.js'
 import type {
   RecallFeedbackOutcome,
+  RecallFeedbackRequest,
   RecallFeedbackResult,
 } from '@dsh-forge/lib-api/dto/knowledge'
+
+/** 反馈值域与动作域真型单源（越界负例经域类型断言——值故意在域外，校验归服务层） */
+type FeedbackValue = RecallFeedbackRequest['feedback']
+type FeedbackAction = RecallFeedbackRequest['action']
 
 const root = mkdtempSync(join(tmpdir(), 'knowledge-j-j3-'))
 const ws = join(root, 'ws')
@@ -282,7 +287,7 @@ describe('J3-CT-04 feedback 越界（O-rejected-request/O-事件级 👎 拒收�
         projectId: PROJECT,
         action: 'row',
         rowId: 1,
-        feedback: 2 as never,
+        feedback: 2 as number as FeedbackValue,
       }),
     ).toMatchObject({ outcome: 'rejected-request', code: 'invalid-request' })
     expect(
@@ -290,14 +295,14 @@ describe('J3-CT-04 feedback 越界（O-rejected-request/O-事件级 👎 拒收�
         projectId: PROJECT,
         action: 'batch',
         callId: 'fb-call-1',
-        feedback: 1 as never,
+        feedback: 1 as number as FeedbackValue,
         note: 'x',
       }),
     ).toMatchObject({ outcome: 'rejected-request', code: 'invalid-request' })
     expect(
       await service.recallFeedback({
         projectId: PROJECT,
-        action: 'nope' as never,
+        action: 'nope' as string as FeedbackAction,
         rowId: 1,
         feedback: 1,
       }),

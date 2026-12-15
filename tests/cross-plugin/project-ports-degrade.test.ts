@@ -14,6 +14,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   FORGE_PROJECT_PORTS_QUERY,
   queryForgeProjectPorts,
+  type PluginEventEmit,
 } from '@dsh-forge/lib-api/plugin-events'
 import type { DiagEventPayload } from '@dsh-forge/lib-api/diag'
 import { projectKeyOf } from '../../lib/path/src/project-key.js'
@@ -72,7 +73,8 @@ type PortsMounted = Mounted & {
 }
 
 type SerialFace = {
-  serial: (event: string, payload: unknown) => Promise<unknown>
+  /** cordis serial 发射面（官方 Context 混入——跨插件查询事件发射缝；宽面同形） */
+  serial: PluginEventEmit
 }
 
 describe('forge/project-ports-query 提供方缺席降级（project 不装——真实 serial 通道零监听方）', () => {
@@ -82,9 +84,7 @@ describe('forge/project-ports-query 提供方缺席降级（project 不装——
     }
     try {
       expect(m.fibers.spec).toBeUndefined()
-      const snapshot = await queryForgeProjectPorts(
-        m.ctx.serial.bind(m.ctx) as never,
-      )
+      const snapshot = await queryForgeProjectPorts(m.ctx.serial.bind(m.ctx))
       expect(snapshot).toBeUndefined()
     } finally {
       await m.dispose()
@@ -96,13 +96,13 @@ describe('forge/project-ports-query 提供方缺席降级（project 不装——
       ctx: SerialFace
     }
     try {
-      const core = { findRecurrenceCandidates: () => [], tag: 'core' }
+      const core = { findRecurrenceCandidates: async () => [], tag: 'core' }
       const diags: DiagEventPayload[] = []
       const resolved = await resolveBugsFace({
         forgeBugs: core,
-        queryPorts: m.ctx.serial.bind(m.ctx) as never,
+        queryPorts: m.ctx.serial.bind(m.ctx),
         diag: (p: DiagEventPayload) => diags.push(p),
-      } as never)
+      })
       expect(resolved).toBe(core)
       // 同一缺席恰一条 warn——留痕单点在 lib querySerial（事件名 = 查询事件名，中性文案）
       expect(diags).toHaveLength(1)
@@ -125,13 +125,13 @@ describe('forge/project-ports-query 提供方缺席降级（project 不装——
       m.ctx.on(FORGE_PROJECT_PORTS_QUERY, () => {
         throw new Error('ports responder down')
       })
-      const core = { findRecurrenceCandidates: () => [], tag: 'core' }
+      const core = { findRecurrenceCandidates: async () => [], tag: 'core' }
       const diags: DiagEventPayload[] = []
       const resolved = await resolveBugsFace({
         forgeBugs: core,
-        queryPorts: m.ctx.serial.bind(m.ctx) as never,
+        queryPorts: m.ctx.serial.bind(m.ctx),
         diag: (p: DiagEventPayload) => diags.push(p),
-      } as never)
+      })
       expect(resolved).toBe(core)
       // 同一缺席恰一条 warn——抛错降级文案由 lib querySerial 留（中性，含 cause message）
       expect(diags).toHaveLength(1)

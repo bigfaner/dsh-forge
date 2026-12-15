@@ -267,7 +267,7 @@ export async function mountPlugins(
   }
 
   const installSpec = (): Promise<unknown> & { dispose(): unknown } =>
-    ctx.plugin(specPlugin as never, specConfig)
+    ctx.plugin(specPlugin, specConfig)
   const fiberSpec = withSpec && !deferSpec ? installSpec() : undefined
   // 装载序钉「声明方先装」：spec 即装时先等 spec fiber 落座再启动 task-loop
   if (fiberSpec !== undefined) await fiberSpec
@@ -278,7 +278,7 @@ export async function mountPlugins(
     ...(options.taskLoopConfig ?? undefined),
   }
   const installLoop = (): Promise<unknown> & { dispose(): unknown } =>
-    ctx.plugin(taskLoopPlugin as never, loopConfig)
+    ctx.plugin(taskLoopPlugin, loopConfig)
   // 延后装形态：占位 promise 只承 await 语义（mountTaskLoopLater 完成时 resolve），
   // 非真实 fiber 句柄——真实句柄经 mountTaskLoopLater 返回值交付
   let resolveLoopFiber!: (value: Promise<unknown>) => void
@@ -310,18 +310,18 @@ export async function mountPlugins(
     }
     const host = mod.default ?? mod
     if (party === 'expertSquad')
-      return ctx.plugin(host as never, { name: 'expert-squad' } as never)
+      return ctx.plugin(host, { name: 'expert-squad' })
     if (party === 'project')
-      return ctx.plugin(host as never, {
+      return ctx.plugin(host, {
         home: partyHomeOf('project'),
         dbFile: join(partyHomeOf('project'), 'project.db'),
       })
     // forge：INV-3 互斥守卫在 apply 同步段——五成员全缺席的 ctx 才可装载（文件头注释）
     return ctx.plugin(
-      { apply: mod.apply ?? host } as never,
+      { apply: mod.apply ?? host },
       {
         home: partyHomeOf('forge'),
-      } as never,
+      },
     )
   }
 

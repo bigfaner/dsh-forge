@@ -61,7 +61,9 @@ function capturingSlots(): SectionSlotsFace & {
       registered.push({ options, component })
       return () => {}
     },
-  } as never
+  } as SectionSlotsFace & {
+    registered: { options: Record<string, unknown>; component: unknown }[]
+  }
 }
 
 /** project 侧 slots 假体（lib-ui 单源签名——registerOverviewDockFace 消费面） */
@@ -96,7 +98,11 @@ function consumerCtxFace(root: AnyCtx): unknown {
 /** 单装形态注册 → 取概览 body 的 inject 载荷（bridgeStore 取证面——消费方真实装配） */
 function taskLoopBridgeStore(root: AnyCtx): WorkbenchBridgeStore {
   const slots = capturingSlots()
-  registerDockTabsFace(consumerCtxFace(root) as never, slots, fakeLocale())
+  registerDockTabsFace(
+    consumerCtxFace(root) as Parameters<typeof registerDockTabsFace>[0],
+    slots,
+    fakeLocale(),
+  )
   const body = slots.registered.find(
     (row) =>
       row.options['name'] === SIDEBAR_RIGHT_PANE_TAB_SLOT &&
@@ -116,7 +122,10 @@ describe('forgeWorkbench 服务键贯通（真实 cordis Context——project �
     const ctx = await newCtx()
     try {
       // 提供方真实动作：project ui 装配面整面注册（桥登记在其装配序内真实发生）
-      registerOverviewDockFace(ctx as never, projectSlots())
+      registerOverviewDockFace(
+        ctx as Parameters<typeof registerOverviewDockFace>[0],
+        projectSlots(),
+      )
       const provided = ctx.get('forgeWorkbench')
       expect(provided, 'project 真桥未登记到 forgeWorkbench 服务键').not.toBe(
         undefined,

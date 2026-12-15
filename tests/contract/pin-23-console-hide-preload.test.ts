@@ -77,7 +77,7 @@ describe('pin ㉓-3 启动函数包装（替身对象）', () => {
     '各签名形态：options 被补入，回调不被挤位',
     () => {
       const cp = fakeCp()
-      patchChildProcessHide(cp as never)
+      patchChildProcessHide(cp)
       const cb = () => {}
       cp.spawnSync('git', ['--version'], { encoding: 'utf8' })
       cp.spawn('node', ['x.mjs'], cb)
@@ -113,9 +113,9 @@ describe('pin ㉓-3 启动函数包装（替身对象）', () => {
 
   it.skipIf(process.platform !== 'win32')('幂等：重复打补丁不叠层', () => {
     const cp = fakeCp()
-    patchChildProcessHide(cp as never)
+    patchChildProcessHide(cp)
     const first = cp.spawn
-    patchChildProcessHide(cp as never)
+    patchChildProcessHide(cp)
     expect(cp.spawn).toBe(first)
   })
 })
