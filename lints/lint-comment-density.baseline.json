@@ -10,7 +10,7 @@
     "lib/api/src/dto/forge.test.ts": 19,
     "lib/api/src/dto/forge.ts": 613,
     "lib/api/src/dto/fs.ts": 16,
-    "lib/api/src/dto/knowledge.test.ts": 11,
+    "lib/api/src/dto/knowledge.test.ts": 10,
     "lib/api/src/dto/knowledge.ts": 114,
     "lib/api/src/dto/project.ts": 75,
     "lib/api/src/dto/rpc.ts": 7,

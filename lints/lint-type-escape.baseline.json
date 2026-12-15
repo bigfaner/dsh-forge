@@ -1,12 +1,6 @@
 {
   "comment": "类型逃逸计数级基线：由 lints/lint-type-escape.mjs --write-baseline 生成；键 = POSIX 相对仓库根路径（win32 下大小写折叠），值 = 该文件逃逸写法条数（剥离注释与字符串后判定）。只减不增：超出即红，缩减后同步下调，归零即删条目。",
   "files": {
-    "lib/api/src/dto/knowledge.test.ts": 2,
-    "lib/api/src/errors.ts": 1,
-    "lib/api/src/plugin-events.test.ts": 21,
-    "lib/api/src/plugin-events.ts": 36,
-    "lib/api/src/tool-projection.test.ts": 5,
-    "lib/api/src/tools/format.ts": 11,
     "lib/ui/src/forge-remote-namespaces.ts": 1,
     "plugins/project/ui/dock-tabs/overview/bug-tab/bug-dialog.test.tsx": 1,
     "plugins/project/ui/dock-tabs/overview/bug-tab/bug-dialog.tsx": 1,
