@@ -198,7 +198,7 @@ describe('forge/spec-transitioned 贯通（真实 cordis Context——spec 真�
     expect(last.from).toBe('approved')
     expect(last.to).toBe('in_progress')
     const key = m.transitions[0]!.projectKey
-    expect(key).toBeTruthy()
+    expect(key).toBeTypeOf('string')
     expect(m.transitions.every((p) => p.projectKey === key)).toBe(true)
     // 诊断面（emitDiag 同径零注入缝）：每条流转一条 spec-transition info，message 含 slug/from/to
     const hits = m.diags.filter((d) => d.event === 'spec-transition')

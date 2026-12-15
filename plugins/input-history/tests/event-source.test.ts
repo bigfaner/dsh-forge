@@ -41,7 +41,7 @@ describe('historyFeedOf（binding.eventSource 解包适配）', () => {
         ]),
       ),
     )
-    expect(feed).toBeDefined()
+    expect(feed).toBeInstanceOf(Object)
     expect(feed!.snapshot()).toEqual([
       {
         type: 'user/message',
