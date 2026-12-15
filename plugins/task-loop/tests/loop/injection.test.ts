@@ -1372,7 +1372,7 @@ describe('renderStateSection · S4 全部完成（awaiting + loopEnd=finished-al
     expect(text).not.toMatch(/<[^<>\n]+>/)
   })
 
-  it('评审组三值（spec 条件句 L559 + design 6.2）：专家缺席改派子代理（写明承担职责）；服务在场但三评审键缺席同落子代理态；未提供按在场处理', () => {
+  it('评审组三值（spec 条件句 + design 6.2）：专家缺席改派子代理（写明承担职责）；服务在场但三评审键缺席同落子代理态；未提供按在场处理', () => {
     const record = finishRecord({
       progress: { completed: 8, pending: 0, blocked: 0 },
     })
