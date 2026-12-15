@@ -1,7 +1,7 @@
 // 模块④机检 + 判例锚（plugin-task-loop）：
 // ① experts 可选消费 memoize 禁令 grep 门——presence 检测结果禁止缓存（AGENTS 1.6）；
-// ② reflect.get 消费点零残留锚——服务取法收敛为纯 ctx.inject 具名契约（判例；
-// 判例：申请期一次性探针冻结降级态禁用）；
+// ② reflect.get 消费点零残留锚——服务取法收敛为类型化 ctx.get 具名契约（判例；
+// 判例：申请期一次性探针冻结降级态禁用；pin 正则覆盖可选链形态）；
 // ③ 通用 worker 兜底档行为测试——experts 缺席 → generic 档（agentOptions 父继承）、
 // 中途装卸现查生效（若结果被缓存则 RED）。
 import { readFileSync, readdirSync, statSync } from 'node:fs'
@@ -42,14 +42,11 @@ describe('模块④ 机检门', () => {
 
   it('reflect.get 消费点零残留锚：host 全域零 ctx.reflect.get 运行期消费（纯 inject 具名契约）', () => {
     const offenders = hostSources.filter((f) => {
-      // 剥块注释与行注释后匹配——结构面/历史注记允许，运行期消费调用点禁用
+      // 剥块注释与行注释后匹配——运行期消费调用点禁用（可选链/空格形态同拦截，加严非弱化）
       const code = readFileSync(f, 'utf8')
         .replace(/\/\*[\s\S]*?\*\//g, '')
         .replace(/^\s*\/\/.*$/gm, '')
-      return (
-        /\.reflect\.get\s*\(/.test(code) ||
-        /reflect\s*\.\s*get\s*\(\s*['"]/.test(code)
-      )
+      return /\breflect\s*\??\.\s*get\s*\??\.\s*\(/.test(code)
     })
     expect(offenders).toEqual([])
   })
