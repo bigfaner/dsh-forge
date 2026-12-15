@@ -25,7 +25,14 @@ import {
   createTasksHarness,
   type TasksHarness,
 } from '../domain-tasks/harness.js'
-import type { ForgeDiagEmitFace } from '../../host/faces.js'
+import type { ForgeDiagEmitFace, ProjectionSession } from '../../host/faces.js'
+import type { TaskToolDefinitionFace } from '../../host/tools/faces.js'
+
+type JsonSchemaLike = {
+  description?: string
+  properties?: Record<string, JsonSchemaLike>
+  items?: JsonSchemaLike
+}
 
 let h: TasksHarness
 beforeEach(() => {
@@ -45,15 +52,33 @@ function fakeTasks(o: {
 }): ImplCheckpointToolDeps['tasks'] {
   return {
     async listTasks() {
-      return (o.slugs ?? []).map((slug) => ({ slug })) as unknown as TaskCard[]
+      return (o.slugs ?? []).map((slug) => ({ slug })) as TaskCard[]
     },
     async taskStats() {
-      return { byStatus: { completed: o.completed ?? 0 } }
+      return {
+        total: 0,
+        byStatus: {
+          pending: 0,
+          in_progress: 0,
+          blocked: 0,
+          suspended: 0,
+          interrupted: 0,
+          skipped: 0,
+          rejected: 0,
+          completed: o.completed ?? 0,
+        },
+        unmetPending: 0,
+        gatedPending: 0,
+      }
     },
     async taskSettlements() {
-      return o.settlements ?? []
+      return (o.settlements ?? []).map((s) => ({
+        slug: 'x',
+        localId: 'x',
+        ...s,
+      }))
     },
-  } as unknown as ImplCheckpointToolDeps['tasks']
+  } as ImplCheckpointToolDeps['tasks']
 }
 
 interface DiagSpy {
@@ -67,14 +92,14 @@ function diagSpy(): DiagSpy {
     payloads,
     face: ((payload: { level: string; event: string; message: string }) => {
       payloads.push(payload)
-    }) as unknown as ForgeDiagEmitFace,
+    }) as ForgeDiagEmitFace,
   }
 }
 
 function execWithCwd(cwd: string) {
   return {
     agent: { session: { id: 's1', header: { cwd } } },
-  } as unknown as Parameters<ImplCheckpointToolDeps['resolveProjectKey']>[0]
+  } as Parameters<ImplCheckpointToolDeps['resolveProjectKey']>[0]
 }
 
 function makeDeps(o: {
@@ -99,18 +124,22 @@ describe('record_impl_checkpoint 入参瘦身', () => {
       makeDeps({ tasks: fakeTasks({}) }),
     )
     expect(
-      Object.keys(tool.parameters.properties as Record<string, unknown>),
+      Object.keys(tool.parameters.properties as Record<string, object>),
     ).toEqual(['slug', 'mark'])
     expect(tool.parameters.required).toEqual(['slug', 'mark'])
     // 入参根开放（defineTool 作者方言隐式——未知键由注册缝丢弃层过滤）
     expect(
-      (tool.parameters as { additionalProperties?: unknown })
+      (tool.parameters as { additionalProperties?: boolean })
         .additionalProperties,
     ).toBeUndefined()
     // 方言外约束：enum 无法表达 review-wave-<n> 派生形态——词表校验降执行点（description 携词表）
     expect(
-      (tool.parameters.properties as Record<string, { enum?: unknown }>).mark!
-        .enum,
+      (
+        tool.parameters.properties as Record<
+          string,
+          { enum?: readonly string[] }
+        >
+      ).mark!.enum,
     ).toBeUndefined()
     expect(
       (tool.parameters.properties as Record<string, { description?: string }>)
@@ -258,7 +287,7 @@ describe('record_impl_checkpoint 入参瘦身', () => {
 
   it('onSessionTouch：appendCheckpoint 前以 exec.agent.session 通报（锚重捕获缝——bug 88e9b0d3）', async () => {
     const order: string[] = []
-    const touched: unknown[] = []
+    const touched: ProjectionSession[] = []
     const svc = createCheckpointsService({
       db: h.db,
       events: h.events,
@@ -266,7 +295,7 @@ describe('record_impl_checkpoint 入参瘦身', () => {
     })
     const deps: ImplCheckpointToolDeps = {
       ...makeDeps({ tasks: fakeTasks({}), checkpoints: svc, head: 'abc123' }),
-      onSessionTouch: (s: unknown) => {
+      onSessionTouch: (s) => {
         touched.push(s)
         order.push('touch')
       },
@@ -340,17 +369,21 @@ describe('query_impl_checkpoints 合并工具', () => {
       makeDeps({ tasks: fakeTasks({}) }),
     )
     expect(
-      Object.keys(tool.parameters.properties as Record<string, unknown>),
+      Object.keys(tool.parameters.properties as Record<string, object>),
     ).toEqual(['slug', 'marks'])
     expect(tool.parameters.required).toBeUndefined()
     // 入参根开放（defineTool 作者方言隐式——未知键由注册缝丢弃层过滤）
     expect(
-      (tool.parameters as { additionalProperties?: unknown })
+      (tool.parameters as { additionalProperties?: boolean })
         .additionalProperties,
     ).toBeUndefined()
     expect(
-      (tool.parameters.properties as Record<string, { items?: unknown }>).marks!
-        .items,
+      (
+        tool.parameters.properties as Record<
+          string,
+          { items?: { type?: string; enum?: readonly string[] } }
+        >
+      ).marks!.items,
     ).toMatchObject({ type: 'string', enum: [...CHECKPOINT_MARKS] })
     expect(() => assertObjectJsonSchema(tool.parameters)).not.toThrow()
     expect(() => assertSupportedJsonSchema(tool.output.schema)).not.toThrow()
@@ -403,7 +436,7 @@ describe('query_impl_checkpoints 合并工具', () => {
       { slug: 'alpha' },
       execWithCwd('Z:\\ws'),
     )) as {
-      checkpoints: unknown[]
+      checkpoints: { slug: string }[]
       metrics: { reviewWaveCount: number; fixDensity?: number }
     }
     expect(result.checkpoints).toHaveLength(2)
@@ -422,7 +455,7 @@ describe('query_impl_checkpoints 合并工具', () => {
         if (q.slug === 'beta') throw new Error('beta db locked')
         return realList(q)
       },
-    } as unknown as CheckpointsService
+    } as CheckpointsService
     const deps = makeDeps({
       tasks: fakeTasks({ slugs: ['alpha', 'beta'] }),
       checkpoints: flaky,
@@ -443,7 +476,7 @@ describe('query_impl_checkpoints 合并工具', () => {
     const tool = createQueryImplCheckpointsTool(deps)
     const result = (await tool.execute({}, execWithCwd('Z:\\ws'))) as {
       checkpoints: { slug: string }[]
-      metrics?: unknown
+      metrics?: { reviewWaveCount: number }
       failedContainers?: { slug: string; error: string }[]
     }
     expect(result.checkpoints).toHaveLength(1)
@@ -475,10 +508,15 @@ describe('query_impl_checkpoints 合并工具', () => {
     })
     const tool = createQueryImplCheckpointsTool(deps)
     const exec = execWithCwd('Z:\\ws')
-    const withSlug = (await tool.execute({ slug: 'alpha' }, exec)) as unknown
-    const noSlug = (await tool.execute({}, exec)) as unknown
-    const withSlugBlock = tool.output.render({}, withSlug as never)[0]!
-    const noSlugBlock = tool.output.render({}, noSlug as never)[0]!
+    const withSlug = (await tool.execute(
+      { slug: 'alpha' },
+      exec,
+    )) as Parameters<typeof tool.output.render>[1]
+    const noSlug = (await tool.execute({}, exec)) as Parameters<
+      typeof tool.output.render
+    >[1]
+    const withSlugBlock = tool.output.render({}, withSlug)[0]!
+    const noSlugBlock = tool.output.render({}, noSlug)[0]!
     const textWithSlug = (
       'text' in withSlugBlock ? withSlugBlock.text : ''
     ).split('\n')
@@ -547,17 +585,18 @@ describe('工具文案守卫（description 只写 schema 表达不了的信息�
 
   function allDescriptionTexts(tool: {
     description?: string
-    parameters: unknown
+    parameters: TaskToolDefinitionFace['parameters']
   }): string[] {
     const texts: string[] = [tool.description ?? '']
-    const walk = (node: unknown): void => {
+    const walk = (node: JsonSchemaLike): void => {
       if (typeof node !== 'object' || node === null) return
-      const n = node as Record<string, unknown>
-      if (typeof n['description'] === 'string') texts.push(n['description'])
-      for (const child of Object.values(n['properties'] ?? {})) walk(child)
-      if (n['items'] !== undefined) walk(n['items'])
+      if (typeof node['description'] === 'string') {
+        texts.push(node['description'])
+      }
+      for (const child of Object.values(node['properties'] ?? {})) walk(child)
+      if (node['items'] !== undefined) walk(node['items'])
     }
-    walk(tool.parameters)
+    walk(tool.parameters as JsonSchemaLike)
     return texts
   }
 

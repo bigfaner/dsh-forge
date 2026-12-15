@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { createAddTasksTool } from '../../host/tools/add-tasks.js'
 import { createTasksService } from '../../host/domain/tasks/service.js'
 import type { ForgeDiagBase, ToolExecFace } from '../../host/faces.js'
+import type { ToolArgValue } from '../../host/tools/args.js'
 import {
   createTasksHarness,
   countRows,
@@ -35,21 +36,21 @@ let h: TasksHarness
 
 /** 会话替身：append 记录写入的事件；origin 给值即子会话 */
 function sessionWithAppend(origin?: string): {
-  appended: { type: string; data: unknown }[]
+  appended: { type: string; data: ToolArgValue }[]
   exec: ToolExecFace
 } {
-  const appended: { type: string; data: unknown }[] = []
+  const appended: { type: string; data: ToolArgValue }[] = []
   const session = {
     id: 's-1',
     header: {
       cwd: 'Z:\\project\\handoff',
       ...(origin !== undefined ? { origin } : {}),
     },
-    append: (type: string, data: unknown) => {
+    append: (type: string, data: ToolArgValue) => {
       appended.push({ type, data })
     },
   }
-  return { appended, exec: { agent: { session } } as unknown as ToolExecFace }
+  return { appended, exec: { agent: { session } } as ToolExecFace }
 }
 
 function toolWith(diag?: Diag): ReturnType<typeof createAddTasksTool> {
@@ -95,7 +96,7 @@ describe('add_tasks 成功回执', () => {
         slug: 'spec-demo',
         summary: { added: 1, reused: 0 },
         results: [],
-      } as never)
+      } as Parameters<ReturnType<typeof toolWith>['output']['render']>[1])
       .map((p) => ('text' in p ? p.text : ''))
       .join('\n')
     expect(text).toContain(HINT)
@@ -103,7 +104,11 @@ describe('add_tasks 成功回执', () => {
 
   it('拒绝回执不含该句', () => {
     const text = toolWith()
-      .output.render({}, { ok: false, slug: 'spec-demo', errors: [] } as never)
+      .output.render({}, {
+        ok: false,
+        slug: 'spec-demo',
+        errors: [],
+      } as Parameters<ReturnType<typeof toolWith>['output']['render']>[1])
       .map((p) => ('text' in p ? p.text : ''))
       .join('\n')
     expect(text).not.toContain(HINT)
@@ -165,9 +170,12 @@ describe('add_tasks 子集门', () => {
   /** spec tiers 查询替身：记录 (event, payload)；throw=同步抛错 / reject=Promise 拒绝 /
    *  async=Promise 兑现 response（cordis serial 异步面——bug e7a96eb6） */
   function specEmit(
-    response: unknown,
+    response: Awaited<ReturnType<PluginEventEmit>> | undefined,
     opts: { throw?: boolean; reject?: boolean; async?: boolean } = {},
-    calls: { event: string; payload: unknown }[] = [],
+    calls: {
+      event: Parameters<PluginEventEmit>[0]
+      payload: Parameters<PluginEventEmit>[1]
+    }[] = [],
   ): PluginEventEmit {
     return (event, payload) => {
       calls.push({ event, payload })
@@ -190,7 +198,10 @@ describe('add_tasks 子集门', () => {
     }>
 
   it('spec tiers 非空且任务档位在内 → 成功；查询载荷含 projectKey + slug，且经类型化事件常量现发', async () => {
-    const calls: { event: string; payload: unknown }[] = []
+    const calls: {
+      event: Parameters<PluginEventEmit>[0]
+      payload: Parameters<PluginEventEmit>[1]
+    }[] = []
     const tool = gateToolWith(specEmit({ tiers: ['function'] }, {}, calls))
     expect(await runGate(tool)).toMatchObject({ ok: true })
     expect(calls).toHaveLength(1)
@@ -342,7 +353,10 @@ describe('add_tasks 子集门', () => {
   })
 
   it('每批现查不缓存：两次 execute 两次现发', async () => {
-    const calls: { event: string; payload: unknown }[] = []
+    const calls: {
+      event: Parameters<PluginEventEmit>[0]
+      payload: Parameters<PluginEventEmit>[1]
+    }[] = []
     const tool = gateToolWith(specEmit({ tiers: ['function'] }, {}, calls))
     expect((await runGate(tool)).ok).toBe(true)
     const second = structuredClone(ONE_TASK) as {
@@ -361,7 +375,7 @@ describe('add_tasks 子集门', () => {
 describe('expert 键预检三态（forge/expert-profile-query 查询事件现查）', () => {
   /** 专家查询替身：profile 由 profileAnswer 回（undefined = 无应答即池未装载）；list 回可用键 */
   function expertEmit(
-    profileAnswer: (key: string) => unknown,
+    profileAnswer: (key: string) => { miss: string } | undefined,
   ): PluginEventEmit {
     return (event, payload) => {
       if (event === FORGE_EXPERT_PROFILE_QUERY)

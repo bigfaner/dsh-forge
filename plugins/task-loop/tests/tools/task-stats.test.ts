@@ -16,6 +16,8 @@ import {
   type TasksHarness,
 } from '../domain-tasks/harness.js'
 import type { ForgeDiagBase } from '../../host/faces.js'
+import type { LoopEscalation } from '../../host/loop/driver-face.js'
+import type { TaskSnapshot } from '../../host/domain/tasks/types.js'
 import type { TaskToolExecFace } from '../../host/tools/faces.js'
 
 const SLUG = 'alpha'
@@ -29,6 +31,26 @@ function harness(): TasksHarness {
 
 /** 挂起态活循环登记（record.suspended 在场即挂起态——与 dispatch-task.test 同款夹具） */
 function suspendedRecordOf(slug: string): LoopRecord {
+  const escalation = {
+    kind: 'blocked-ask-user',
+    ownerSessionId: 'owner',
+    source: { slug },
+    reason: '待裁决',
+    history: [] as readonly string[],
+    task: {
+      taskId: 't-fake',
+      slug,
+      localId: '1.1',
+      title: '样例',
+      taskType: 'coding-fix',
+      taskStatus: 'in_progress',
+      breaking: false,
+      complexity: 'medium',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    },
+    taskKey: `${slug}/1.1`,
+  } as LoopEscalation
   return {
     id: `loop-suspended-${slug}`,
     source: { slug },
@@ -36,16 +58,10 @@ function suspendedRecordOf(slug: string): LoopRecord {
     projectId: 'pk',
     takeoverSessions: new Set<string>(),
     suspended: {
-      escalation: {
-        kind: 'blocked-ask-user',
-        reason: '待裁决',
-        history: [],
-        task: { slug, localId: '1.1', title: '样例' },
-        taskKey: `${slug}/1.1`,
-      },
+      escalation,
       since: 1000,
     },
-  } as unknown as LoopRecord
+  }
 }
 
 /** 等待处理登记（S4 全部完成——loopEnd 驱动场景体） */
@@ -58,7 +74,7 @@ function awaitingRecordOf(slug: string): LoopRecord {
     takeoverSessions: new Set<string>(),
     progress: { completed: 2, pending: 0, blocked: 0 },
     loopEnd: 'finished-all',
-  } as unknown as LoopRecord
+  } as LoopRecord
 }
 
 function registryWith(
@@ -201,7 +217,7 @@ describe('task_stats 循环清单（2.4）', () => {
       byStatus: Record<string, number>
       unmetPending: number
       gatedPending: number
-      loops: unknown[]
+      loops: { slug: string }[]
     }
     expect(r.total).toBe(1)
     expect(r.byStatus).toBeDefined()
@@ -211,7 +227,7 @@ describe('task_stats 循环清单（2.4）', () => {
     expect(r.loops).toEqual([])
     // 入参 schema 不变：顶层属性恰为 slug（可选）
     expect(
-      Object.keys(tool.parameters.properties as Record<string, unknown>),
+      Object.keys(tool.parameters.properties as Record<string, object>),
     ).toEqual(['slug'])
   })
 
@@ -231,18 +247,13 @@ describe('task_stats 循环清单（2.4）', () => {
 
   it('指引渲染抛错：该位置为兜底文本 + loop-injection-fallback warn 告警（与 2.2 同款）', async () => {
     // S2 体读 escalation.task 触发抛错 → 兜底文本
-    const record = {
-      ...suspendedRecordOf(SLUG),
-      suspended: {
-        escalation: {
-          kind: 'blocked-ask-user',
-          reason: '待裁决',
-          history: [],
-          task: undefined,
-        },
-        since: 1000,
-      },
-    } as unknown as LoopRecord
+    const base = suspendedRecordOf(SLUG)
+    const escalation = { ...base.suspended!.escalation }
+    ;(escalation as { task?: TaskSnapshot }).task = undefined
+    const record: LoopRecord = {
+      ...base,
+      suspended: { escalation, since: base.suspended!.since },
+    }
     const diag: ForgeDiagBase[] = []
     const tool = toolOf(
       registryWith((r) => r.register(record)),

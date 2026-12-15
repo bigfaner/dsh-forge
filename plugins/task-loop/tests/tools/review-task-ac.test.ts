@@ -19,10 +19,14 @@ import {
   forgetWorkerSourceTask,
   rememberWorkerSourceTask,
 } from '../../host/dispatch-core/assemble.js'
-import { createTasksService } from '../../host/domain/tasks/service.js'
+import {
+  createTasksService,
+  type TasksService,
+} from '../../host/domain/tasks/service.js'
 import { createTasksHarness, seedTask } from '../domain-tasks/harness.js'
 import { createSettlementRepo } from '../../host/db/repositories/settlement-repo.js'
 import type { TaskToolExecFace } from '../../host/tools/faces.js'
+import type { SQLInputValue } from 'node:sqlite'
 
 const execOf = (sessionId: string): TaskToolExecFace =>
   ({ sessionId }) as TaskToolExecFace
@@ -41,7 +45,7 @@ function seed(): ReturnType<typeof createTasksHarness> {
     .run(JSON.stringify([DEF_A, DEF_B]), h.projectKey)
   const id = h.db
     .prepare<
-      unknown[],
+      SQLInputValue[],
       { id: string }
     >(`SELECT id FROM task_tasks WHERE project_key = ? AND slug = 'feat-x' AND local_id = '2.1'`)
     .get(h.projectKey)!.id
@@ -62,17 +66,19 @@ function serviceOf(h: ReturnType<typeof createTasksHarness>) {
   })
 }
 
-function toolOf(
-  tasks: { reviewTaskAc: (input: never) => Promise<unknown> },
-  projectKey = 'pk',
-) {
+function toolOf(tasks: Pick<TasksService, 'reviewTaskAc'>, projectKey = 'pk') {
   return createReviewTaskAcTool({
-    tasks: tasks as never,
+    tasks,
     resolveProjectKey: () => projectKey,
   })
 }
 
-const validResults = [
+const validResults: {
+  criterion: string
+  met: boolean
+  evidence: string
+  sources?: string[]
+}[] = [
   { criterion: DEF_A, met: true, evidence: 'vitest run ac-match —— 全绿' },
   {
     criterion: SETTLED,
@@ -172,7 +178,7 @@ describe('review_task_ac 判据校验（归一化：定义判据 ∪ 历史结�
         results: [
           { criterion: DEF_A, met: true, evidence: 'e', sources: [SETTLED] },
         ],
-      })) as unknown as { results: { matched: string }[] }
+      })) as { results: readonly { matched: string }[] }
       expect(out.results[0]!.matched).toBe('definition')
     } finally {
       h.dispose()
@@ -194,7 +200,7 @@ describe('review_task_ac 判据校验（归一化：定义判据 ∪ 历史结�
             sources: [SETTLED],
           },
         ],
-      })) as unknown as { results: { matched: string }[] }
+      })) as { results: readonly { matched: string }[] }
       expect(out.results[0]!.matched).toBe('settlement')
     } finally {
       h.dispose()
@@ -278,7 +284,7 @@ describe('review_task_ac 落库（t10 起受理即追加结算行）', () => {
       const before = (
         h.db
           .prepare<
-            unknown[],
+            SQLInputValue[],
             { n: number }
           >(`SELECT COUNT(*) AS n FROM task_settlements`)
           .get() as { n: number }
@@ -290,7 +296,7 @@ describe('review_task_ac 落库（t10 起受理即追加结算行）', () => {
       )
       const rows = h.db
         .prepare<
-          unknown[],
+          SQLInputValue[],
           {
             result: string
             commit_hash: string | null

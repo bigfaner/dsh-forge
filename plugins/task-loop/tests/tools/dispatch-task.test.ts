@@ -2,7 +2,14 @@
 // 登记分两册：非发起会话首触只认领；发起会话/接管集成员再调重开。driver/registry 用 fake）。
 import { describe, expect, it } from 'vitest'
 import { createDispatchTaskTool } from '../../host/tools/dispatch-task.js'
-import type { LoopDriver } from '../../host/loop/driver-face.js'
+import type { LoopDriver, LoopToolDeps } from '../../host/loop/driver-face.js'
+import type { DispatchTaskToolDeps } from '../../host/tools/dispatch-task.js'
+import type { ForgeDiagBase } from '../../host/faces.js'
+import type { LoopEscalation } from '../../host/loop/driver-face.js'
+import type {
+  TaskSnapshot,
+  TasksVerbDeps,
+} from '../../host/domain/tasks/types.js'
 import {
   createLoopRegistry,
   type LoopAwaitingRegistry,
@@ -15,7 +22,10 @@ import {
 } from '../../host/loop/injection.js'
 import { FORGE_PROGRESS_SCENARIO } from '../../host/progress/index.js'
 import type { ForgePluginEvent } from '@dsh-forge/lib-api/dto/forge'
-import type { TaskToolExecFace } from '../../host/tools/faces.js'
+import type {
+  TaskToolExecFace,
+  TaskToolDefinitionFace,
+} from '../../host/tools/faces.js'
 import {
   chainNotHeadGuidance,
   chainPrevNotRetroDoneGuidance,
@@ -55,13 +65,18 @@ function fakeDriver(
     start: async () => ({ ok: true, loopId: 'loop-new' }),
     stop: async () => ({ ok: true, stopped: true, hadInFlight: false }),
     stopLoop: async () => ({ ok: true, stopped: true, hadInFlight: false }),
-    pause: async () => ({ ok: true, paused: true, taskKey: 't' }),
+    pause: async () => ({
+      ok: true,
+      paused: true,
+      taskKey: 't',
+      taskStatus: 'suspended',
+    }),
     activeOf: () => undefined,
     activeAll: () => [],
     resume: () => ({ ok: true, loopId: 'loop-1' }),
     dispose: () => {},
     ...overrides,
-  } as unknown as LoopDriver
+  }
 }
 
 function toolDeps(
@@ -73,9 +88,9 @@ function toolDeps(
   },
   containerDirOf?: (projectId: string) => string,
   chainGate?: ChainGateFace,
-) {
+): DispatchTaskToolDeps {
   return {
-    verbDeps: {} as never,
+    verbDeps: {} as TasksVerbDeps,
     resolveProjectKey: () => 'pk',
     loop: {
       driver,
@@ -101,7 +116,7 @@ describe('dispatch_task · 等待处理登记（认领与重开）', () => {
   it('非发起会话首触 = 只认领：登记保留、循环不启动、入接管集、响应含状态段全文', async () => {
     const record = awaitingRecordOf({ slug: SLUG, ownerSessionId: 'owner' })
     const registry = registryAwaiting(record)
-    const starts: unknown[] = []
+    const starts: Parameters<LoopDriver['start']>[0][] = []
     const driver = fakeDriver({
       start: async (input) => {
         starts.push(input)
@@ -141,7 +156,7 @@ describe('dispatch_task · 等待处理登记（认领与重开）', () => {
         ...awaitingRecordOf({ slug: SLUG, ownerSessionId: 'owner' }),
         progress: { completed: 2, pending: 1, blocked: 1 },
         loopEnd: c.loopEnd,
-      } as unknown as LoopRecord
+      } as LoopRecord
       const registry = registryAwaiting(record)
       const tool = createDispatchTaskTool(toolDeps(registry, fakeDriver()))
       const result = (await tool.execute(
@@ -174,7 +189,7 @@ describe('dispatch_task · 等待处理登记（认领与重开）', () => {
           overThreshold: false,
           usedRounds: 1,
         },
-      } as unknown as LoopRecord
+      } as LoopRecord
       const registry = registryAwaiting(record)
       const tool = createDispatchTaskTool(toolDeps(registry, fakeDriver()))
       // 认领：响应段与全链注入逐字同文（含净化后的 <待写>）
@@ -363,7 +378,7 @@ describe('dispatch_task · 等待处理态触碰语义（2.3）', () => {
     try {
       const record = awaitingRecordOf({ slug: SLUG, ownerSessionId: 'owner' })
       const registry = registryAwaiting(record)
-      const starts: unknown[] = []
+      const starts: Parameters<LoopDriver['start']>[0][] = []
       const driver = fakeDriver({
         start: async (input) => {
           starts.push(input)
@@ -388,7 +403,7 @@ describe('dispatch_task · 等待处理态触碰语义（2.3）', () => {
   it('未认领会话带 resume = 仍只认领，循环不被重开（AC）', async () => {
     const record = awaitingRecordOf({ slug: SLUG, ownerSessionId: 'owner' })
     const registry = registryAwaiting(record)
-    const starts: unknown[] = []
+    const starts: Parameters<LoopDriver['start']>[0][] = []
     const driver = fakeDriver({
       start: async (input) => {
         starts.push(input)
@@ -415,7 +430,7 @@ describe('dispatch_task · 等待处理态触碰语义（2.3）', () => {
       ]) {
         const record = awaitingRecordOf({ slug: SLUG, ...shape })
         const registry = registryAwaiting(record)
-        const starts: unknown[] = []
+        const starts: Parameters<LoopDriver['start']>[0][] = []
         const driver = fakeDriver({
           start: async (input) => {
             starts.push(input)
@@ -446,7 +461,7 @@ describe('dispatch_task · 等待处理态触碰语义（2.3）', () => {
     ]) {
       const record = awaitingRecordOf({ slug: SLUG, ...shape })
       const registry = registryAwaiting(record)
-      const starts: unknown[] = []
+      const starts: Parameters<LoopDriver['start']>[0][] = []
       const driver = fakeDriver({
         start: async (input) => {
           starts.push(input)
@@ -458,7 +473,7 @@ describe('dispatch_task · 等待处理态触碰语义（2.3）', () => {
       const result = (await tool.execute(
         { slug: SLUG, resume: true },
         execOf('me'),
-      )) as Record<string, unknown>
+      )) as { kind: string }
       expect(result.kind).toBe('started')
       expect(starts).toHaveLength(1)
       expect('section' in result).toBe(false)
@@ -476,7 +491,7 @@ describe('dispatch_task · 等待处理态触碰语义（2.3）', () => {
         kind: string
       }
       const text = tool.output
-        .render({}, result as never)
+        .render({}, result as Parameters<typeof tool.output.render>[1])
         .map((p) => ('text' in p ? p.text : ''))
         .join('\n')
       expect(text).toContain("dispatch_task(slug='alpha', resume: true)")
@@ -489,7 +504,7 @@ describe('dispatch_task · 等待处理态触碰语义（2.3）', () => {
         kind: string
       }
       const text2 = tool2.output
-        .render({}, claim as never)
+        .render({}, claim as Parameters<typeof tool2.output.render>[1])
         .map((p) => ('text' in p ? p.text : ''))
         .join('\n')
       expect(text2).toContain("dispatch_task(slug='alpha', resume=true)")
@@ -514,6 +529,26 @@ function suspendedRecordOf(o: {
   ownerSessionId: string
   takeover?: readonly string[]
 }): LoopRecord {
+  const escalation = {
+    kind: 'blocked-ask-user',
+    ownerSessionId: o.ownerSessionId,
+    source: { slug: o.slug },
+    reason: '待裁决',
+    history: [] as readonly string[],
+    task: {
+      taskId: 't-fake',
+      slug: o.slug,
+      localId: '1.1',
+      title: '样例',
+      taskType: 'coding-fix',
+      taskStatus: 'in_progress',
+      breaking: false,
+      complexity: 'medium',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    },
+    taskKey: `${o.slug}/1.1`,
+  } as LoopEscalation
   return {
     id: 'loop-suspended',
     source: { slug: o.slug },
@@ -521,16 +556,10 @@ function suspendedRecordOf(o: {
     projectId: 'pk',
     takeoverSessions: new Set<string>(o.takeover ?? []),
     suspended: {
-      escalation: {
-        kind: 'blocked-ask-user',
-        reason: '待裁决',
-        history: [],
-        task: { slug: o.slug, localId: '1.1', title: '样例' },
-        taskKey: `${o.slug}/1.1`,
-      },
+      escalation,
       since: 1000,
     },
-  } as unknown as LoopRecord
+  }
 }
 
 describe('dispatch_task · 挂起循环认领（loop-state 追加——1.9 守卫修订）', () => {
@@ -538,7 +567,7 @@ describe('dispatch_task · 挂起循环认领（loop-state 追加——1.9 守�
     const record = suspendedRecordOf({ slug: SLUG, ownerSessionId: 'owner' })
     const registry = registrySuspended(record)
     const emitted: ForgePluginEvent[] = []
-    const resumes: unknown[] = []
+    const resumes: Parameters<LoopDriver['resume']>[0][] = []
     const driver = fakeDriver({
       resume: (input) => {
         resumes.push(input)
@@ -633,9 +662,9 @@ function fakeGate(
         message: string
         guidance: readonly string[]
       } = { ok: true },
-): ChainGateFace & { readonly calls: unknown[] } {
-  const calls: unknown[] = []
-  const gate = (input: unknown) => {
+): ChainGateFace & { readonly calls: Parameters<ChainGateFace>[0][] } {
+  const calls: Parameters<ChainGateFace>[0][] = []
+  const gate = (input: Parameters<ChainGateFace>[0]) => {
     calls.push(input)
     return script
   }
@@ -644,7 +673,7 @@ function fakeGate(
 
 describe('dispatch_task · 编排两道门（forge-schedule-command）', () => {
   it('有活跃编排：链头容器的新 start 放行（门过 → driver.start 触达）', async () => {
-    const starts: unknown[] = []
+    const starts: Parameters<LoopDriver['start']>[0][] = []
     const driver = fakeDriver({
       start: async (input) => {
         starts.push(input)
@@ -667,7 +696,7 @@ describe('dispatch_task · 编排两道门（forge-schedule-command）', () => {
   })
 
   it('有活跃编排：非链头容器拒，回执指明当前链头与门① guidance（含 stop 指引）；循环零启动', async () => {
-    const starts: unknown[] = []
+    const starts: Parameters<LoopDriver['start']>[0][] = []
     const driver = fakeDriver({
       start: async (input) => {
         starts.push(input)
@@ -702,7 +731,7 @@ describe('dispatch_task · 编排两道门（forge-schedule-command）', () => {
   })
 
   it('已移出编排的容器拒，回执指出移出编排并指名当前链头（removed-from-chain guidance 逐字）', async () => {
-    const starts: unknown[] = []
+    const starts: Parameters<LoopDriver['start']>[0][] = []
     const driver = fakeDriver({
       start: async (input) => {
         starts.push(input)
@@ -756,7 +785,7 @@ describe('dispatch_task · 编排两道门（forge-schedule-command）', () => {
   })
 
   it('chainGate 缺席 = 门关闭（行为零变化——无活跃编排语义直启）', async () => {
-    const starts: unknown[] = []
+    const starts: Parameters<LoopDriver['start']>[0][] = []
     const driver = fakeDriver({
       start: async (input) => {
         starts.push(input)
@@ -773,7 +802,7 @@ describe('dispatch_task · 编排两道门（forge-schedule-command）', () => {
   it('等待处理登记重开（entitled）不经门——承重用例 3：门必拒脚本下仍放行重开', async () => {
     const record = awaitingRecordOf({ slug: SLUG, ownerSessionId: 'me' })
     const registry = registryAwaiting(record)
-    const starts: unknown[] = []
+    const starts: Parameters<LoopDriver['start']>[0][] = []
     const driver = fakeDriver({
       start: async (input) => {
         starts.push(input)
@@ -801,7 +830,7 @@ describe('dispatch_task · 编排两道门（forge-schedule-command）', () => {
   it('挂起循环 resume 续接不经门——承重用例 3：挂起径在门之前放行', async () => {
     const record = suspendedRecordOf({ slug: SLUG, ownerSessionId: 'me' })
     const registry = registrySuspended(record)
-    const resumes: unknown[] = []
+    const resumes: Parameters<LoopDriver['resume']>[0][] = []
     const driver = fakeDriver({
       resume: (input) => {
         resumes.push(input)
@@ -929,7 +958,7 @@ describe('dispatch_task · 挂起摘要走共用渲染入口（2.2）', () => {
           ownerSessionId: 'owner',
         })
         const registry = registrySuspended(record)
-        const resumes: unknown[] = []
+        const resumes: Parameters<LoopDriver['resume']>[0][] = []
         const driver = fakeDriver({
           resume: (input) => {
             resumes.push(input)
@@ -972,15 +1001,14 @@ describe('dispatch_task · 挂起摘要走共用渲染入口（2.2）', () => {
   it('启动（无登记新开循环）：响应不携带状态指引（零 summary / section 键，渲染文本无指引块）', async () => {
     const driver = fakeDriver()
     const tool = createDispatchTaskTool(toolDeps(createLoopRegistry(), driver))
-    const result = (await tool.execute({ slug: SLUG }, execOf('me'))) as Record<
-      string,
-      unknown
-    >
+    const result = (await tool.execute({ slug: SLUG }, execOf('me'))) as {
+      kind: string
+    }
     expect(result.kind).toBe('started')
     expect('summary' in result).toBe(false)
     expect('section' in result).toBe(false)
     const text = tool.output
-      .render({}, result as never)
+      .render({}, result as Parameters<typeof tool.output.render>[1])
       .map((p) => ('text' in p ? p.text : ''))
       .join('\n')
     expect(text).not.toContain('任务循环·')
@@ -997,15 +1025,14 @@ describe('dispatch_task · 挂起摘要走共用渲染入口（2.2）', () => {
       takeoverSessions: new Set<string>(),
     })
     const tool = createDispatchTaskTool(toolDeps(registry, fakeDriver()))
-    const result = (await tool.execute({ slug: SLUG }, execOf('me'))) as Record<
-      string,
-      unknown
-    >
+    const result = (await tool.execute({ slug: SLUG }, execOf('me'))) as {
+      kind: string
+    }
     expect(result.kind).toBe('running')
     expect('summary' in result).toBe(false)
     expect('section' in result).toBe(false)
     const text = tool.output
-      .render({}, result as never)
+      .render({}, result as Parameters<typeof tool.output.render>[1])
       .map((p) => ('text' in p ? p.text : ''))
       .join('\n')
     expect(text).not.toContain('任务循环·')
@@ -1019,32 +1046,27 @@ describe('dispatch_task · 挂起摘要走共用渲染入口（2.2）', () => {
     const result = (await tool.execute(
       { slug: SLUG, resume: true },
       execOf('me'),
-    )) as Record<string, unknown>
+    )) as { kind: string }
     expect(result.kind).toBe('started')
     expect('summary' in result).toBe(false)
     expect('section' in result).toBe(false)
   })
 
   it('渲染抛错：该位置为兜底文本 + loop-injection-fallback warn 告警（diag 缝在场）', async () => {
-    const record = {
-      ...suspendedRecordOf({ slug: SLUG, ownerSessionId: 'owner' }),
-      suspended: {
-        escalation: {
-          kind: 'blocked-ask-user',
-          reason: '待裁决',
-          history: [],
-          task: undefined,
-        },
-        since: 1000,
-      },
-    } as unknown as LoopRecord
+    const base = suspendedRecordOf({ slug: SLUG, ownerSessionId: 'owner' })
+    const escalation = { ...base.suspended!.escalation }
+    ;(escalation as { task?: TaskSnapshot }).task = undefined
+    const record: LoopRecord = {
+      ...base,
+      suspended: { escalation, since: base.suspended!.since },
+    }
     const registry = registrySuspended(record)
-    const diagPayloads: unknown[] = []
+    const diagPayloads: ForgeDiagBase[] = []
     const tool = createDispatchTaskTool({
       ...toolDeps(registry, fakeDriver()),
       loop: {
         ...toolDeps(registry, fakeDriver()).loop,
-        diag: (p: unknown) => diagPayloads.push(p),
+        diag: (p) => diagPayloads.push(p),
       },
     })
     const result = (await tool.execute({ slug: SLUG }, execOf('me'))) as {
@@ -1139,18 +1161,19 @@ describe('dispatch_task · 不变项守卫（2.8）', () => {
 import { createListTasksTool } from '../../host/tools/list-tasks.js'
 import { createQueryTaskTool } from '../../host/tools/query-task.js'
 import { createStopTaskLoopTool } from '../../host/tools/stop-task-loop.js'
-import type { TasksVerbDeps } from '../../host/domain/tasks/types.js'
 
 /** 输出顶层键集合（withFailureVariantSpec 顶层 oneOf = 成功支 + 失败支；成功支内还可能再嵌
  *  oneOf（如 stop_task_loop 两态）——递归收集 properties 键并集，排序后比对） */
 function outputTopKeysOf(tool: {
-  output: { schema: unknown }
+  output: TaskToolDefinitionFace['output']
 }): readonly string[] {
   const keys = new Set<string>()
-  const collect = (schema: unknown): void => {
+  const collect = (
+    schema: TaskToolDefinitionFace['output']['schema'],
+  ): void => {
     const s = schema as {
-      properties?: Record<string, unknown>
-      oneOf?: readonly unknown[]
+      properties?: Record<string, TaskToolDefinitionFace['output']['schema']>
+      oneOf?: readonly TaskToolDefinitionFace['output']['schema'][]
     }
     for (const key of Object.keys(s.properties ?? {})) keys.add(key)
     for (const branch of s.oneOf ?? []) collect(branch)
@@ -1160,8 +1183,12 @@ function outputTopKeysOf(tool: {
 }
 
 /** 入参名集合（defineTool 已把作者方言编译为 JSON Schema——properties 键集，排序后比对） */
-function paramKeysOf(tool: { parameters: object }): readonly string[] {
-  const params = tool.parameters as { properties?: Record<string, unknown> }
+function paramKeysOf(tool: {
+  parameters: TaskToolDefinitionFace['parameters']
+}): readonly string[] {
+  const params = tool.parameters as {
+    properties?: Record<string, object>
+  }
   return Object.keys(params.properties ?? params).sort()
 }
 
@@ -1201,7 +1228,7 @@ describe('task-loop 工具 · 入参与输出不变快照（2.8——list_tasks 
     },
     {
       name: 'stop_task_loop',
-      tool: () => createStopTaskLoopTool({ loop: {} as never }),
+      tool: () => createStopTaskLoopTool({ loop: {} as LoopToolDeps }),
       params: ['slug'],
       output: [
         'code',

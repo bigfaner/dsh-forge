@@ -5,6 +5,7 @@
 // ③ 落库——追加一条结算记录，原记录保留；evidence_json 含 source=review；commit_hash 为空；
 //    全部达成 result=success，任一未达成 result=blocked。
 import { describe, expect, it } from 'vitest'
+import type { SQLInputValue } from 'node:sqlite'
 import { createTasksService } from '../../host/domain/tasks/service.js'
 import { createTasksHarness, seedTask } from '../domain-tasks/harness.js'
 import { createSettlementRepo } from '../../host/db/repositories/settlement-repo.js'
@@ -24,7 +25,7 @@ function seed(): ReturnType<typeof createTasksHarness> {
     .run(JSON.stringify([DEF_A, DEF_B, DEF_C]), h.projectKey)
   const id = h.db
     .prepare<
-      unknown[],
+      SQLInputValue[],
       { id: string }
     >(`SELECT id FROM task_tasks WHERE project_key = ? AND slug = 'feat-x' AND local_id = '2.1'`)
     .get(h.projectKey)!.id
@@ -117,8 +118,8 @@ describe('review_task_ac 回执预演（t10）', () => {
           { criterion: SETTLED, met: true, evidence: 'e2', sources: [SETTLED] },
           { criterion: DEF_A, met: true, evidence: 'e' },
         ],
-      })) as unknown as {
-        results: {
+      })) as {
+        results: readonly {
           criterion: string
           alignedTo: string | null
           alignment: string
@@ -156,7 +157,7 @@ describe('review_task_ac 落库（t10）', () => {
       })
       const rows = h.db
         .prepare<
-          unknown[],
+          SQLInputValue[],
           {
             id: string
             result: string
@@ -200,7 +201,7 @@ describe('review_task_ac 落库（t10）', () => {
       })
       const latest = h.db
         .prepare<
-          unknown[],
+          SQLInputValue[],
           { result: string; evidence_json: string | null }
         >(`SELECT result, evidence_json FROM task_settlements ORDER BY created_at DESC, seq DESC LIMIT 1`)
         .get()
@@ -228,7 +229,7 @@ describe('review_task_ac 落库（t10）', () => {
       })
       const rows = h.db
         .prepare<
-          unknown[],
+          SQLInputValue[],
           { seq: number; ac_results_json: string }
         >(`SELECT seq, ac_results_json FROM task_settlements ORDER BY seq`)
         .all()

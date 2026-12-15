@@ -9,6 +9,8 @@ import { agentStubOf } from '../support/assembly-ctx.js'
 import { withSessionIdentity } from '../../host/tools/faces.js'
 import { registerToolFamily } from '../../host/index.js'
 import type { LoopDriver } from '../../host/loop/driver-face.js'
+import type { TaskLoopAssembly } from '../../host/assembly/default-assembly.js'
+import type { TasksVerbDeps } from '../../host/domain/tasks/types.js'
 import type {
   LoopAwaitingRegistry,
   LoopRecord,
@@ -75,20 +77,21 @@ function fakeDriver(
       ok: true as const,
       paused: true as const,
       taskKey: 't',
+      taskStatus: 'suspended' as const,
     }),
     activeOf: () => undefined,
     activeAll: () => [],
     resume: () => ({ ok: true as const, loopId: 'loop-1' }),
     dispose: () => {},
     ...overrides,
-  } as unknown as LoopDriver
+  }
 }
 
 // ─────────────────────────── withSessionIdentity 单元面 ───────────────────────────
 
 describe('withSessionIdentity（官方 ToolRunContext → exec.sessionId 注入）', () => {
   it('dispatch_task：fake ToolRunContext 携 agent.session.id → driver.start 收到等值 ownerSessionId + agent 原样透传', async () => {
-    const starts: unknown[] = []
+    const starts: Parameters<LoopDriver['start']>[0][] = []
     const agent = officialExecOf('sess-9').agent
     const driver = fakeDriver({
       start: async (input) => {
@@ -97,7 +100,7 @@ describe('withSessionIdentity（官方 ToolRunContext → exec.sessionId 注入�
       },
     })
     const raw = createDispatchTaskTool({
-      verbDeps: {} as never,
+      verbDeps: {} as TasksVerbDeps,
       resolveProjectKey: () => 'pk',
       loop: { driver, registry: fakeRegistry(undefined) },
     })
@@ -118,7 +121,7 @@ describe('withSessionIdentity（官方 ToolRunContext → exec.sessionId 注入�
   })
 
   it('stop_task_loop：同构注入——byOwner 以注入后的 sessionId 解析（三轮同错形态复现钉住）', async () => {
-    const stoppedWith: unknown[] = []
+    const stoppedWith: Parameters<LoopDriver['stopLoop']>[0][] = []
     const record = recordOf({ slug: 'alpha', ownerSessionId: 'sess-9' })
     const driver = fakeDriver({
       stopLoop: async (input) => {
@@ -141,7 +144,7 @@ describe('withSessionIdentity（官方 ToolRunContext → exec.sessionId 注入�
   })
 
   it('显式 exec.sessionId 在场 = 原值优先（注入不覆盖已有身份）', async () => {
-    const starts: unknown[] = []
+    const starts: Parameters<LoopDriver['start']>[0][] = []
     const driver = fakeDriver({
       start: async (input) => {
         starts.push(input)
@@ -150,7 +153,7 @@ describe('withSessionIdentity（官方 ToolRunContext → exec.sessionId 注入�
     })
     const tool = withSessionIdentity(
       createDispatchTaskTool({
-        verbDeps: {} as never,
+        verbDeps: {} as TasksVerbDeps,
         resolveProjectKey: () => 'pk',
         loop: { driver, registry: fakeRegistry(undefined) },
       }),
@@ -167,7 +170,7 @@ describe('withSessionIdentity（官方 ToolRunContext → exec.sessionId 注入�
   it('agent 无会话身份 = 零注入（缺席守卫语义不回归：仍自解释拒绝）', async () => {
     const tool = withSessionIdentity(
       createDispatchTaskTool({
-        verbDeps: {} as never,
+        verbDeps: {} as TasksVerbDeps,
         resolveProjectKey: () => 'pk',
         loop: { driver: fakeDriver(), registry: fakeRegistry(undefined) },
       }),
@@ -185,9 +188,7 @@ describe('withSessionIdentity（官方 ToolRunContext → exec.sessionId 注入�
     expect(wrapped.name).toBe(raw.name)
     expect(wrapped.description).toBe(raw.description)
     expect(wrapped.parameters).toBe(raw.parameters)
-    expect((wrapped as Record<string, unknown>).render).toBe(
-      (raw as Record<string, unknown>).render,
-    )
+    expect(wrapped.output.render).toBe(raw.output.render)
   })
 })
 
@@ -201,11 +202,11 @@ describe('registerToolFamily（注册缝逐枚注入）', () => {
       events: {},
       tasks: {},
       checkpoints: {},
-    } as never
+    } as TaskLoopAssembly
     const ctx = {
       tools: {
-        register: (definition: unknown) => {
-          registered.push(definition as TaskToolDefinitionFace)
+        register: (definition: TaskToolDefinitionFace) => {
+          registered.push(definition)
           return () => {}
         },
       },
@@ -221,8 +222,7 @@ describe('registerToolFamily（注册缝逐枚注入）', () => {
       .execute({ slug: 'alpha' }, officialExecOf('sess-9'))
       .then(
         () => 'no-error',
-        (cause: unknown) =>
-          cause instanceof Error ? cause.message : String(cause),
+        (cause) => (cause instanceof Error ? cause.message : String(cause)),
       )
     return expect(err).resolves.not.toMatch(/no session identity/)
   })

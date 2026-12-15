@@ -18,7 +18,9 @@ import { createQueryTaskTool } from '../../host/tools/query-task.js'
 import { createSubmitTaskTool } from '../../host/tools/submit-task.js'
 import { createTaskStatsTool } from '../../host/tools/task-stats.js'
 import { createTransitionTaskTool } from '../../host/tools/transition-task.js'
-import type { LoopToolDeps } from '../../host/loop/driver-face.js'
+import type { LoopDriver } from '../../host/loop/driver-face.js'
+import { createLoopRegistry } from '../../host/loop/registry.js'
+import type { ToolArgValue } from '../../host/tools/args.js'
 import { createUpdateTaskTool } from '../../host/tools/update-task.js'
 import {
   createTasksHarness,
@@ -45,14 +47,34 @@ function toolOf(name: string) {
       return createTaskStatsTool(deps)
     case 'update':
       return createUpdateTaskTool(deps)
-    case 'transition':
+    case 'transition': {
+      const driver: LoopDriver = {
+        start: async () => ({ ok: true, loopId: 'loop-x' }),
+        stop: async () => ({ ok: true, stopped: true, hadInFlight: false }),
+        stopLoop: async () => ({
+          ok: true,
+          stopped: true,
+          hadInFlight: false,
+        }),
+        pause: async () => ({
+          ok: true,
+          paused: true,
+          taskKey: 't',
+          taskStatus: 'suspended',
+        }),
+        activeOf: () => undefined,
+        activeAll: () => [],
+        resume: () => ({ ok: true, loopId: 'loop-x' }),
+        dispose: () => {},
+      }
       return createTransitionTaskTool({
         ...deps,
         loop: {
-          driver: {},
-          registry: { bySlug: () => undefined },
-        } as unknown as LoopToolDeps,
+          driver,
+          registry: createLoopRegistry(),
+        },
       })
+    }
     default:
       return createSubmitTaskTool(deps)
   }
@@ -84,9 +106,9 @@ describe('query_task slug 必填 + 读面走通', () => {
       {},
     )) as {
       prerequisites: { slug: string; localId: string; origin?: string }[]
-      records: unknown[]
-      waitingOnMe: unknown[]
-      sessions: unknown[]
+      records: { verb: string }[]
+      waitingOnMe: { slug: string }[]
+      sessions: { sessionId: string }[]
     }
     expect(r.prerequisites).toEqual([
       {
@@ -143,8 +165,8 @@ describe('query_task slug 必填 + 读面走通', () => {
       {},
     )) as { task: { tiers?: string[] } }
     expect(declared.task.tiers).toEqual(['ui', 'function'])
-    const textOf = (r: unknown) => {
-      const first = tool.output.render({}, r as never)[0]!
+    const textOf = (r: Parameters<typeof tool.output.render>[1]) => {
+      const first = tool.output.render({}, r)[0]!
       return 'text' in first ? first.text : ''
     }
     expect(textOf(declared)).toContain('- tiers: ui, function')
@@ -158,7 +180,7 @@ describe('query_task slug 必填 + 读面走通', () => {
   it('schema 顶层属性恰为 slug、local_id', () => {
     const tool = toolOf('query')
     expect(
-      Object.keys(tool.parameters.properties as Record<string, unknown>),
+      Object.keys(tool.parameters.properties as Record<string, object>),
     ).toEqual(['slug', 'local_id'])
   })
 
@@ -181,10 +203,10 @@ describe('query_task slug 必填 + 读面走通', () => {
     }
     const tool = toolOf('query')
     const r = (await tool.execute({ slug: 'alpha', local_id: '1' }, {})) as {
-      records: unknown[]
+      records: { verb: string }[]
     }
     expect(r.records).toHaveLength(55) // 截断只在渲染层
-    const rendered = tool.output.render({}, r as never)
+    const rendered = tool.output.render({}, r)
     const first = rendered[0]!
     const text = 'text' in first ? first.text : ''
     expect(text).toContain('(last 50 of 55 total)')
@@ -227,11 +249,10 @@ describe('list_tasks slug 可选过滤 + statusFilter 词表收窄', () => {
       verb: 'submit',
       createdAt: '2026-01-01T00:00:05.000Z',
     })
-    const value = (await toolOf('list').execute({}, {})) as Record<
-      string,
-      unknown
-    >
-    const cards = value.cards as Array<Record<string, unknown>>
+    const value = (await toolOf('list').execute({}, {})) as {
+      cards: { [K in string]: ToolArgValue }[]
+    }
+    const cards = value.cards
     expect(cards).toHaveLength(2)
     expect(cards[1]).toMatchObject({
       priority: 'P0',
@@ -239,11 +260,11 @@ describe('list_tasks slug 可选过滤 + statusFilter 词表收窄', () => {
       sourceTask: { slug: 'alpha', localId: '1' },
     })
     const undefKeys: string[] = []
-    const walk = (x: unknown, path: string): void => {
+    const walk = (x: ToolArgValue, path: string): void => {
       if (x === null || typeof x !== 'object') return
       for (const [k, v] of Object.entries(x)) {
         if (v === undefined) undefKeys.push(path + k)
-        else walk(v, `${path}${k}.`)
+        else walk(v as ToolArgValue, `${path}${k}.`)
       }
     }
     walk(value, '')
@@ -288,7 +309,7 @@ describe('list_tasks slug 可选过滤 + statusFilter 词表收窄', () => {
     expect(() => assertObjectJsonSchema(tool.parameters)).not.toThrow()
     expect(() => assertSupportedJsonSchema(tool.output.schema)).not.toThrow()
     expect(
-      Object.keys(tool.parameters.properties as Record<string, unknown>),
+      Object.keys(tool.parameters.properties as Record<string, object>),
     ).toEqual(['slug', 'search', 'status'])
     expect(tool.parameters.required).toBeUndefined() // 入参根开放（作者方言隐式）
     // 失败支经 withFailureVariantSpec 单源包裹（oneOf 第二支 = forge 失败 DTO）
@@ -298,7 +319,7 @@ describe('list_tasks slug 可选过滤 + statusFilter 词表收窄', () => {
   it('schema 顶层属性恰为 slug、search、status；status enum 恰为八态词表', () => {
     const tool = toolOf('list')
     expect(
-      Object.keys(tool.parameters.properties as Record<string, unknown>),
+      Object.keys(tool.parameters.properties as Record<string, object>),
     ).toEqual(['slug', 'search', 'status'])
     expect(
       (
@@ -333,7 +354,7 @@ describe('task_stats slug 可选读数', () => {
     expect(() => assertObjectJsonSchema(tool.parameters)).not.toThrow()
     expect(() => assertSupportedJsonSchema(tool.output.schema)).not.toThrow()
     expect(
-      Object.keys(tool.parameters.properties as Record<string, unknown>),
+      Object.keys(tool.parameters.properties as Record<string, object>),
     ).toEqual(['slug'])
     expect(tool.parameters.required).toBeUndefined() // 入参根开放（作者方言隐式）
     // 失败支经 withFailureVariantSpec 单源包裹（oneOf 第二支 = forge 失败 DTO）
@@ -492,7 +513,7 @@ describe('transition_task 等价迁移（旧 unblock_task / pause_task 退役—
     const r = (await toolOf('transition').execute(
       { slug: 'alpha', local_id: '1', to_status: 'suspended', reason: 'x' },
       {},
-    )) as unknown
+    )) as { code: string; message: string }
     expect(isForgeToolFailure(r)).toBe(true)
     expect((r as ForgeToolFailure).message).toMatch(
       /合法目标 \[pending, skipped, rejected\]/,

@@ -7,10 +7,7 @@ import {
   assertSupportedJsonSchema,
   ToolArgsError,
 } from '@deepseek-ai/dsh-tools'
-import {
-  isForgeToolFailure,
-  type ForgeToolFailure,
-} from '@dsh-forge/lib-api/tools/format'
+import { isForgeToolFailure } from '@dsh-forge/lib-api/tools/format'
 import { transitionTask } from '../../host/domain/tasks/transition.js'
 import type {
   LoopDriver,
@@ -52,14 +49,11 @@ function makeLoopHarness(taskId: string, slug = 'alpha', localId = '8') {
     takeoverSessions: new Set<string>(),
   }
   registry.register(record)
-  const pauseCalls: unknown[] = []
+  const pauseCalls: Parameters<LoopDriver['pause']>[0][] = []
   const driver = {
-    pause: async (input: {
-      taskId?: string
-      reason: string
-      toStatus?: 'suspended' | 'interrupted'
-      actor?: 'plugin-tool' | 'ui' | 'core'
-    }): Promise<LoopPauseResult> => {
+    pause: async (
+      input: Parameters<LoopDriver['pause']>[0],
+    ): Promise<LoopPauseResult> => {
       pauseCalls.push(input)
       // 真实形态镜像（时序契约）：中断信号先行（桩无真实 worker）→ 状态真化 → 循环挂起
       await transitionTask(h.verbDeps, {
@@ -76,7 +70,7 @@ function makeLoopHarness(taskId: string, slug = 'alpha', localId = '8') {
         taskStatus: input.toStatus ?? 'suspended',
       }
     },
-  } as unknown as LoopDriver
+  } as LoopDriver
   return { loop: { driver, registry }, pauseCalls, record }
 }
 
@@ -97,7 +91,7 @@ describe('transition_task schema 面', () => {
   it('顶层属性恰为 slug/local_id/to_status/reason，均必填（作者方言逐属性 required——入参根隐式开放）', () => {
     const t = makeTool()
     expect(
-      Object.keys(t.parameters.properties as Record<string, unknown>).sort(),
+      Object.keys(t.parameters.properties as Record<string, object>).sort(),
     ).toEqual(['local_id', 'reason', 'slug', 'to_status'])
     expect(t.parameters.required).toEqual([
       'slug',
@@ -200,11 +194,9 @@ describe('transition_task 非法转移拒绝', () => {
     const r = (await makeTool().execute(
       { slug: 'alpha', local_id: '5', to_status: 'suspended', reason: 'x' },
       exec,
-    )) as unknown
+    )) as { message: string }
     expect(isForgeToolFailure(r)).toBe(true)
-    expect((r as ForgeToolFailure).message).toMatch(
-      /合法目标 \[pending, skipped, rejected\]/,
-    )
+    expect(r.message).toMatch(/合法目标 \[pending, skipped, rejected\]/)
     const row = h.db
       .prepare(`SELECT task_status FROM task_tasks WHERE id = ?`)
       .get(`t-alpha-5`) as { task_status: string }
@@ -223,7 +215,7 @@ describe('transition_task 非法转移拒绝', () => {
       const r = (await makeTool().execute(
         { slug: 'alpha', local_id: '6', to_status: to, reason: 'x' },
         exec,
-      )) as unknown
+      )) as { code: string }
       expect(isForgeToolFailure(r)).toBe(true)
     }
   })
@@ -261,9 +253,9 @@ describe('transition_task 非法转移拒绝', () => {
     const r = (await makeTool().execute(
       { slug: 'alpha', local_id: '13', to_status: 'interrupted', reason: 'x' },
       exec,
-    )) as unknown
+    )) as { message: string }
     expect(isForgeToolFailure(r)).toBe(true)
-    expect((r as ForgeToolFailure).message).toMatch(
+    expect(r.message).toMatch(
       /合法目标 \[suspended, blocked, skipped, rejected\]/,
     )
   })
@@ -287,7 +279,7 @@ describe('transition_task 非法转移拒绝', () => {
           to_status: 'suspended',
           reason: 'pause it',
         },
-        makeTool() as unknown as TaskToolExecFace,
+        {} as TaskToolExecFace,
       ),
     ).rejects.toThrow(/no active loop for container alpha/)
     const row = h.db

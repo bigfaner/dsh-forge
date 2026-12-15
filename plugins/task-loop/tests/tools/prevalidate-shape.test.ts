@@ -18,8 +18,12 @@ import {
 } from '../../host/tools/impl-checkpoint.js'
 import { createDispatchTaskTool } from '../../host/tools/dispatch-task.js'
 import { createStopTaskLoopTool } from '../../host/tools/stop-task-loop.js'
-import type { LoopToolDeps } from '../../host/loop/driver-face.js'
+import type { LoopDriver, LoopToolDeps } from '../../host/loop/driver-face.js'
+import type { LoopAwaitingRegistry } from '../../host/loop/registry.js'
 import type { TaskToolExecFace } from '../../host/tools/faces.js'
+import type { TasksService } from '../../host/domain/tasks/service.js'
+import type { CheckpointsService } from '../../host/domain/checkpoints/service.js'
+import type { TasksListFace } from '../../host/tools/impl-checkpoint.js'
 import {
   createTasksHarness,
   type TasksHarness,
@@ -49,7 +53,10 @@ describe('12 员 defineTool 前置校验（已声明键形状违规 → ToolArgs
     const batchAddTasks = vi.fn()
     const spy = projectKeySpy()
     const tool = createAddTasksTool({
-      tasks: { batchAddTasks, validateBatchAddTasks: vi.fn() } as never,
+      tasks: { batchAddTasks, validateBatchAddTasks: vi.fn() } as Pick<
+        TasksService,
+        'batchAddTasks' | 'validateBatchAddTasks'
+      >,
       resolveProjectKey: spy,
     })
     await expect(
@@ -108,7 +115,7 @@ describe('12 员 defineTool 前置校验（已声明键形状违规 → ToolArgs
     const tool = createTransitionTaskTool({
       verbDeps: verbDeps(),
       resolveProjectKey: spy,
-      loop: { driver: {}, registry: {} } as unknown as LoopToolDeps,
+      loop: { driver: {}, registry: {} } as LoopToolDeps,
     })
     await expect(
       tool.execute(
@@ -123,7 +130,7 @@ describe('12 员 defineTool 前置校验（已声明键形状违规 → ToolArgs
     const reviewTaskAc = vi.fn()
     const spy = projectKeySpy()
     const tool = createReviewTaskAcTool({
-      tasks: { reviewTaskAc } as never,
+      tasks: { reviewTaskAc } as Pick<TasksService, 'reviewTaskAc'>,
       resolveProjectKey: spy,
     })
     await expect(
@@ -160,8 +167,9 @@ describe('12 员 defineTool 前置校验（已声明键形状违规 → ToolArgs
   it('record_impl_checkpoint：slug 必填字符串给数字 → ToolArgsError，执行体未触达', async () => {
     const spy = projectKeySpy()
     const tool = createRecordImplCheckpointTool({
-      checkpoints: {} as never,
-      tasks: {} as never,
+      checkpoints: {} as CheckpointsService,
+      tasks: {} as TasksListFace &
+        Pick<TasksService, 'taskStats' | 'taskSettlements'>,
       resolveProjectKey: spy,
     })
     await expect(
@@ -173,8 +181,9 @@ describe('12 员 defineTool 前置校验（已声明键形状违规 → ToolArgs
   it('query_impl_checkpoints：slug 必填字符串给数字 → ToolArgsError，执行体未触达', async () => {
     const spy = projectKeySpy()
     const tool = createQueryImplCheckpointsTool({
-      checkpoints: {} as never,
-      tasks: {} as never,
+      checkpoints: {} as CheckpointsService,
+      tasks: {} as TasksListFace &
+        Pick<TasksService, 'taskStats' | 'taskSettlements'>,
       resolveProjectKey: spy,
     })
     await expect(tool.execute({ slug: 123 }, execWithSession)).rejects.toThrow(
@@ -188,7 +197,7 @@ describe('12 员 defineTool 前置校验（已声明键形状违规 → ToolArgs
     const tool = createDispatchTaskTool({
       verbDeps: verbDeps(),
       resolveProjectKey: spy,
-      loop: { driver: {}, registry: {} } as unknown as LoopToolDeps,
+      loop: { driver: {}, registry: {} } as LoopToolDeps,
     })
     await expect(tool.execute({ slug: 42 }, execWithSession)).rejects.toThrow(
       ToolArgsError,
@@ -198,8 +207,23 @@ describe('12 员 defineTool 前置校验（已声明键形状违规 → ToolArgs
 
   it('stop_task_loop：slug 必填字符串给数字 → ToolArgsError，driver.stopLoop 零调用（执行体未触达）', async () => {
     const stopLoop = vi.fn()
+    const driver: LoopDriver = {
+      start: async () => ({ ok: true, loopId: 'loop-x' }),
+      stop: async () => ({ ok: true, stopped: true, hadInFlight: false }),
+      stopLoop,
+      pause: async () => ({
+        ok: true,
+        paused: true,
+        taskKey: 't',
+        taskStatus: 'suspended',
+      }),
+      activeOf: () => undefined,
+      activeAll: () => [],
+      resume: () => ({ ok: true, loopId: 'loop-x' }),
+      dispose: () => {},
+    }
     const tool = createStopTaskLoopTool({
-      loop: { driver: { stopLoop }, registry: {} } as unknown as LoopToolDeps,
+      loop: { driver, registry: {} as LoopAwaitingRegistry },
     })
     await expect(tool.execute({ slug: 42 }, execWithSession)).rejects.toThrow(
       ToolArgsError,

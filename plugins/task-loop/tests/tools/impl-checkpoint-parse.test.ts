@@ -54,7 +54,7 @@ describe('parseRecordImplCheckpointArgs：mark 波序数形态', () => {
       wave_seq: 9, // 刻意退役入参：词表归一后不入解析结果
       base_commit_hash: 'abc1234',
       snapshots: { tasksTotal: 1 },
-    } as unknown as Parameters<typeof parseRecordImplCheckpointArgs>[0])
+    } as Parameters<typeof parseRecordImplCheckpointArgs>[0])
     expect(parsed).toEqual({ slug: 'alpha', mark: 'review-wave-N', waveSeq: 2 })
   })
 

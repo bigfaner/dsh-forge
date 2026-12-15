@@ -20,6 +20,7 @@ import {
   type TaskToolExecFace,
 } from '../../host/tools/faces.js'
 import type { HostCtxFace } from '../../host/faces.js'
+import type { ToolArgValue } from '../../host/tools/args.js'
 import { agentStubOf } from '../support/assembly-ctx.js'
 
 const ROGUE = '__rogue_unknown_key__'
@@ -156,7 +157,7 @@ describe('装配 13 员逐员可调用 + 返回值过各自 output.schema 官方
       // 先落一只 in_progress 任务（submit_task 的 agent 面矩阵先验要求 in_progress）
       const addTasks = registered.find((t) => t.name === 'add_tasks')!
       const added = (await addTasks.execute(
-        { ...MIN_ARGS['add_tasks']! },
+        { ...(MIN_ARGS['add_tasks']! as { [K in string]: ToolArgValue }) },
         exec,
       )) as { ok: boolean }
       expect(added.ok).toBe(true)
@@ -166,7 +167,7 @@ describe('装配 13 员逐员可调用 + 返回值过各自 output.schema 官方
         )
         .run(JSON.stringify(['c1'])) // review_task_ac 判据须逐字命中任务定义判据
       for (const tool of registered) {
-        const base =
+        const base: { [K in string]: ToolArgValue } =
           tool.name === 'add_tasks'
             ? {
                 slug: 'alpha',
@@ -180,7 +181,7 @@ describe('装配 13 员逐员可调用 + 返回值过各自 output.schema 官方
                   },
                 ],
               }
-            : MIN_ARGS[tool.name]!
+            : (MIN_ARGS[tool.name]! as { [K in string]: ToolArgValue })
         const value = await tool.execute({ ...base, [ROGUE]: true }, exec) // 不抛 = 含未知键的调用不被拒绝
         const violations = validateJsonSchemaValue(tool.output.schema, value)
         expect({ tool: tool.name, violations }).toEqual({

@@ -3,20 +3,15 @@
 // 校验 → 终集传域动词整体置换、存活边保留原 origin）。
 import { beforeEach, describe, expect, it } from 'vitest'
 import { ToolArgsError } from '@deepseek-ai/dsh-tools'
-import {
-  isForgeToolFailure,
-  type ForgeToolFailure,
-} from '@dsh-forge/lib-api/tools/format'
+import { isForgeToolFailure } from '@dsh-forge/lib-api/tools/format'
 import {
   ADD_TASKS_DESCRIPTION,
   createAddTasksTool,
 } from '../../host/tools/add-tasks.js'
 import { createListTasksTool } from '../../host/tools/list-tasks.js'
 import { createQueryTaskTool } from '../../host/tools/query-task.js'
-import {
-  createUpdateTaskTool,
-  type UpdateTaskToolResult,
-} from '../../host/tools/update-task.js'
+import { createUpdateTaskTool } from '../../host/tools/update-task.js'
+import type { TasksService } from '../../host/domain/tasks/service.js'
 import {
   createTasksHarness,
   seedEdge,
@@ -74,7 +69,7 @@ describe('update_task schema 收口（15 → 12）', () => {
   it('顶层属性恰为 12 项且次序固定；必填 = slug + local_id', () => {
     const t = updateTool()
     expect(
-      Object.keys(t.parameters.properties as Record<string, unknown>),
+      Object.keys(t.parameters.properties as Record<string, object>),
     ).toEqual([
       'slug',
       'local_id',
@@ -101,7 +96,7 @@ describe('update_task schema 收口（15 → 12）', () => {
     ]) {
       expect(
         Object.keys(
-          updateTool().parameters.properties as Record<string, unknown>,
+          updateTool().parameters.properties as Record<string, object>,
         ),
       ).not.toContain(retired)
     }
@@ -220,7 +215,7 @@ describe('update_task depends_on 增量调整', () => {
       {},
     )
     expect(edgesOf(t)).toEqual([{ local_id: 'a', origin: 'manual' }])
-    expect((r as UpdateTaskToolResult).prerequisites).toEqual([
+    expect((r as { prerequisites: { slug: string }[] }).prerequisites).toEqual([
       { slug: 'alpha', localId: 'a', taskStatus: 'pending', origin: 'manual' },
     ])
   })
@@ -273,9 +268,9 @@ describe('update_task depends_on 增量调整', () => {
     const before = edgesOf(t)
     const r = (await updateTool()
       .execute({ slug: 'alpha', local_id: '1', depends_on: { add: ['2'] } }, {})
-      .catch(() => undefined)) as unknown
+      .catch(() => undefined)) as { message?: string }
     expect(isForgeToolFailure(r)).toBe(true)
-    expect((r as ForgeToolFailure).message).toContain('→')
+    expect(r.message).toContain('→')
     expect(edgesOf(t)).toEqual(before)
   })
 
@@ -285,9 +280,9 @@ describe('update_task depends_on 增量调整', () => {
     const r = (await updateTool().execute(
       { slug: 'alpha', local_id: '1', depends_on: { add: ['x'] } },
       {},
-    )) as unknown
+    )) as { message?: string }
     expect(isForgeToolFailure(r)).toBe(true)
-    expect((r as ForgeToolFailure).message).toMatch(/任务未命中：alpha\/x/)
+    expect(r.message).toMatch(/任务未命中：alpha\/x/)
   })
 })
 
@@ -301,7 +296,14 @@ describe('update_task 前置边 origin 标注', () => {
     const r = (await updateTool().execute(
       { slug: 'alpha', local_id: '1', title: '改' },
       {},
-    )) as UpdateTaskToolResult
+    )) as {
+      prerequisites: {
+        slug: string
+        localId: string
+        taskStatus: string
+        origin: string
+      }[]
+    }
     expect(r.prerequisites).toContainEqual({
       slug: 'alpha',
       localId: 'a',
@@ -314,12 +316,12 @@ describe('update_task 前置边 origin 标注', () => {
       taskStatus: 'pending',
       origin: 'fix-chain',
     })
-    const rendered = queryTool().output.render(
+    const query = queryTool()
+    const rendered = query.output.render(
       {},
-      (await queryTool().execute(
-        { slug: 'alpha', local_id: '1' },
-        {},
-      )) as never,
+      (await query.execute({ slug: 'alpha', local_id: '1' }, {})) as Parameters<
+        typeof query.output.render
+      >[1],
     )
     const first = rendered[0]!
     const text = 'text' in first ? first.text : ''
@@ -460,7 +462,10 @@ describe('description 判据（机械核对——add_tasks 与 update_task 共�
       ADD_TASKS_DESCRIPTION.match(/^7\. acceptance_criteria.+$/m)?.[0] ?? ''
     expect(rule7).toMatch(/required non-empty/i)
     const addTasksTool = createAddTasksTool({
-      tasks: {} as never,
+      tasks: {} as Pick<
+        TasksService,
+        'batchAddTasks' | 'validateBatchAddTasks'
+      >,
       resolveProjectKey: () => h.projectKey,
     })
     const addAcDesc =

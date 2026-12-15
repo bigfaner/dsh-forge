@@ -68,7 +68,7 @@ describe('requeue_task schema 面', () => {
   it('顶层属性恰为 slug/local_id/brief/reason，均必填（作者方言逐属性 required）', () => {
     const t = makeTool()
     expect(
-      Object.keys(t.parameters.properties as Record<string, unknown>).sort(),
+      Object.keys(t.parameters.properties as Record<string, object>).sort(),
     ).toEqual(['brief', 'local_id', 'reason', 'slug'])
     expect(t.parameters.required).toEqual([
       'slug',
@@ -139,9 +139,9 @@ describe('requeue_task 原子修订并重新排队', () => {
     const r = (await makeTool(lh.loop).execute(
       { slug: 'alpha', local_id: '8', brief: '新简报', reason: 'r' },
       exec,
-    )) as unknown
+    )) as { code: string }
     expect(isForgeToolFailure(r)).toBe(true)
-    expect((r as { code: string }).code).toBe('ERR_TASK_LOCKED')
+    expect(r.code).toBe('ERR_TASK_LOCKED')
     expect(
       h.db
         .prepare(`SELECT task_status, brief FROM task_tasks WHERE id = ?`)
@@ -168,7 +168,7 @@ describe('requeue_task 原子修订并重新排队', () => {
     const r = (await makeTool().execute(
       { slug: 'alpha', local_id: '12', brief: 'x', reason: 'r' },
       exec,
-    )) as unknown
+    )) as { code: string }
     expect(isForgeToolFailure(r)).toBe(true)
     expect(
       h.db

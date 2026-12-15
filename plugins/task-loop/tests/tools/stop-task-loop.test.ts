@@ -43,13 +43,18 @@ function fakeDriver(
     start: async () => ({ ok: true, loopId: 'loop-new' }),
     stop: async () => ({ ok: true, stopped: true, hadInFlight: false }),
     stopLoop: async () => ({ ok: true, stopped: true, hadInFlight: false }),
-    pause: async () => ({ ok: true, paused: true, taskKey: 't' }),
+    pause: async () => ({
+      ok: true,
+      paused: true,
+      taskKey: 't',
+      taskStatus: 'suspended',
+    }),
     activeOf: () => undefined,
     activeAll: () => [],
     resume: () => ({ ok: true, loopId: 'loop-1' }),
     dispose: () => {},
     ...overrides,
-  } as unknown as LoopDriver
+  }
 }
 
 const execOf = (sessionId: string): TaskToolExecFace => ({ sessionId })
@@ -59,7 +64,7 @@ describe('stop_task_loop · 等待处理登记确认清除', () => {
   it('发起会话指向等待处理的容器 = 清除登记：登记移除、不走驱动器（零消息）、结果 cleared', async () => {
     const record = awaitingRecordOf({ slug: SLUG, ownerSessionId: 'me' })
     const registry = registryAwaiting(record)
-    const stopLoopCalls: unknown[] = []
+    const stopLoopCalls: Parameters<LoopDriver['stopLoop']>[0][] = []
     const driver = fakeDriver({
       stopLoop: async (input) => {
         stopLoopCalls.push(input)

@@ -25,13 +25,22 @@ import {
   createTasksHarness,
   type TasksHarness,
 } from '../domain-tasks/harness.js'
+import { toolRunCtx } from '../support/tool-run-ctx.js'
+import type { TaskSettledPayload } from '@dsh-forge/lib-api/plugin-events'
+import type { ToolArgValue } from '../../host/tools/args.js'
+
+type JsonSchemaLike = {
+  description?: string
+  properties?: Record<string, JsonSchemaLike>
+  items?: JsonSchemaLike
+}
 
 const NOW = '2026-01-01T00:00:00.000Z'
 const FULL_GATE = { compile: true, fmt: true, lint: true, test: true }
 
 let h: TasksHarness
 let exec: (
-  args: Record<string, unknown>,
+  args: Record<string, ToolArgValue>,
 ) => Promise<{ taskId: string; status: string }>
 let tool: ReturnType<typeof createSubmitTaskTool>
 
@@ -41,7 +50,7 @@ beforeEach(() => {
     verbDeps: h.verbDeps,
     resolveProjectKey: () => h.projectKey,
   })
-  exec = async (args: Record<string, unknown>) =>
+  exec = async (args: Record<string, ToolArgValue>) =>
     (await tool.execute(
       { slug: 'alpha', local_id: '1', ...args },
       {},
@@ -95,7 +104,7 @@ function withCheckoutRoot(): void {
 describe('入参面 13 项（顶层 schema 键集与必填）', () => {
   it('properties 恰为 13 项、required 为 slug/local_id/result', () => {
     const props = Object.keys(
-      (tool.parameters as { properties: Record<string, unknown> }).properties,
+      (tool.parameters as { properties: Record<string, object> }).properties,
     ).sort()
     expect(props).toEqual(
       [
@@ -117,7 +126,7 @@ describe('入参面 13 项（顶层 schema 键集与必填）', () => {
     expect(tool.parameters.required).toEqual(['slug', 'local_id', 'result'])
     // 入参根开放（作者方言隐式——顶层严格按裁决删除；未知键由注册缝丢弃层过滤）
     expect(
-      (tool.parameters as { additionalProperties?: unknown })
+      (tool.parameters as { additionalProperties?: boolean })
         .additionalProperties,
     ).toBeUndefined()
   })
@@ -510,7 +519,7 @@ describe('交付档位结算门（design §4——校验顺序 ①形状 ②e2e 
   }
 
   async function rejectionOf(
-    p: Promise<unknown>,
+    p: Promise<{ taskId: string; status: string }>,
   ): Promise<Error & { code?: string }> {
     try {
       await p
@@ -793,7 +802,7 @@ describe('落库 fields 收口（无 testsPassed/testsFailed/coverage；keyDecis
       commit_hash: string | null
     }
     const evidence = JSON.parse(row.evidence_json) as {
-      fields?: Record<string, unknown>
+      fields?: Record<string, ToolArgValue>
     }
     expect(evidence.fields).toMatchObject({ keyDecisions: ['d1'], notes: 'n' })
     expect(Object.keys(evidence.fields ?? {})).not.toContain('testsPassed')
@@ -808,7 +817,7 @@ describe('落库 fields 收口（无 testsPassed/testsFailed/coverage；keyDecis
 describe('schema 形状（对象逐键类型+说明；enum 与上下界进 schema）', () => {
   const params = () =>
     (
-      tool.parameters as unknown as {
+      tool.parameters as {
         properties: Record<
           string,
           {
@@ -817,6 +826,7 @@ describe('schema 形状（对象逐键类型+说明；enum 与上下界进 schem
             minimum?: number
             maximum?: number
             properties?: Record<string, { type: string; description?: string }>
+            items?: { type: string }
           }
         >
         description?: string
@@ -840,9 +850,7 @@ describe('schema 形状（对象逐键类型+说明；enum 与上下界进 schem
       }
     }
     expect(p['ac_results']?.type).toBe('array')
-    expect(
-      (p['ac_results'] as unknown as { items: { type: string } }).items.type,
-    ).toBe('object')
+    expect(p['ac_results']!.items!.type).toBe('object')
   })
 
   it('result 与 blocked.kind 取值进 enum；evidence.face 值域收窄为 ui | public-api；gate.coverage 无上下界（0–1 越界由执行点拒）', () => {
@@ -928,14 +936,13 @@ describe('description 与参数说明（不重复 schema；退役参数名不出
 
   it('description 与全部参数说明（含嵌套键）不含退役参数名', () => {
     const texts: string[] = [tool.description ?? '']
-    const walk = (node: unknown): void => {
-      if (typeof node !== 'object' || node === null) return
-      const n = node as Record<string, unknown>
-      if (typeof n['description'] === 'string') texts.push(n['description'])
-      for (const child of Object.values(n['properties'] ?? {})) walk(child)
-      if (n['items'] !== undefined) walk(n['items'])
+    const walk = (node: JsonSchemaLike): void => {
+      if (typeof node['description'] === 'string')
+        texts.push(node['description'])
+      for (const child of Object.values(node['properties'] ?? {})) walk(child)
+      if (node['items'] !== undefined) walk(node['items'])
     }
-    walk(tool.parameters)
+    walk(tool.parameters as JsonSchemaLike)
     for (const text of texts) {
       expect(retiredHits(text)).toEqual([])
     }
@@ -949,14 +956,13 @@ describe('description 与参数说明（不重复 schema；退役参数名不出
 
   it('description 与参数说明（含嵌套键）不含 JSON 类型词与数字上下界', () => {
     const texts: string[] = [tool.description ?? '']
-    const walk = (node: unknown): void => {
-      if (typeof node !== 'object' || node === null) return
-      const n = node as Record<string, unknown>
-      if (typeof n['description'] === 'string') texts.push(n['description'])
-      for (const child of Object.values(n['properties'] ?? {})) walk(child)
-      if (n['items'] !== undefined) walk(n['items'])
+    const walk = (node: JsonSchemaLike): void => {
+      if (typeof node['description'] === 'string')
+        texts.push(node['description'])
+      for (const child of Object.values(node['properties'] ?? {})) walk(child)
+      if (node['items'] !== undefined) walk(node['items'])
     }
-    walk(tool.parameters)
+    walk(tool.parameters as JsonSchemaLike)
     const TYPE_WORD = /\b(object|array|string|number|boolean|integer|enum)\b/i
     const NUM_BOUNDS = /\b(up to \d+|\d+\s*(?:–|-|to)\s*\d+)\b/
     for (const text of texts) {
@@ -980,14 +986,13 @@ describe('description 与参数说明（不重复 schema；退役参数名不出
 
   it('结算门不含任何测试文件名模式：description 与全部参数说明不含 *.integration.test 等命名后缀', () => {
     const texts: string[] = [tool.description ?? '']
-    const walk = (node: unknown): void => {
-      if (typeof node !== 'object' || node === null) return
-      const n = node as Record<string, unknown>
-      if (typeof n['description'] === 'string') texts.push(n['description'])
-      for (const child of Object.values(n['properties'] ?? {})) walk(child)
-      if (n['items'] !== undefined) walk(n['items'])
+    const walk = (node: JsonSchemaLike): void => {
+      if (typeof node['description'] === 'string')
+        texts.push(node['description'])
+      for (const child of Object.values(node['properties'] ?? {})) walk(child)
+      if (node['items'] !== undefined) walk(node['items'])
     }
-    walk(tool.parameters)
+    walk(tool.parameters as JsonSchemaLike)
     for (const text of texts) {
       expect(text).not.toMatch(/integration\.test|\bspec\.ts\b/)
     }
@@ -1182,10 +1187,10 @@ describe('success 结算后发射 forge/task-settled（plugin-interaction-contra
     agent: {
       session: { id: 's-1', header: { cwd: 'Z:\\project\\submit-pin' } },
     },
-  } as unknown as Record<string, unknown>
+  } as ReturnType<typeof toolRunCtx>
 
   function toolWithEmit(
-    calls: unknown[],
+    calls: TaskSettledPayload[],
   ): ReturnType<typeof createSubmitTaskTool> {
     return createSubmitTaskTool({
       verbDeps: h.verbDeps,
@@ -1198,7 +1203,7 @@ describe('success 结算后发射 forge/task-settled（plugin-interaction-contra
 
   it('success 结算后发射恰一次，载荷 = 定位键 + result success', async () => {
     seedInProgress(null)
-    const calls: unknown[] = []
+    const calls: TaskSettledPayload[] = []
     const out = (await toolWithEmit(calls).execute(
       {
         slug: 'alpha',
@@ -1222,7 +1227,7 @@ describe('success 结算后发射 forge/task-settled（plugin-interaction-contra
 
   it('blocked 结算不发射', async () => {
     seedInProgress(null, 'coding-feature', '2')
-    const calls: unknown[] = []
+    const calls: TaskSettledPayload[] = []
     const out = (await toolWithEmit(calls).execute(
       {
         slug: 'alpha',
