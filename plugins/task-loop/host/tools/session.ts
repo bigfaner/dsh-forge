@@ -17,6 +17,7 @@ import type {
   ToolSessionEventFace,
   ToolSessionFace,
 } from '../faces.js'
+import type { ToolArgValue } from './args.js'
 
 /** cwd → projectId 解析器 */
 export type ProjectIdResolver = (cwd: string) => string | undefined
@@ -48,14 +49,10 @@ export class WorkspaceNotRegisteredError extends Error {
 }
 
 /** 运行期判别（code 承载——跨 IPC / 序列化附载后仍可识别） */
-export function isWorkspaceNotRegisteredError(
-  e: unknown,
-): e is WorkspaceNotRegisteredError {
-  return (
-    typeof e === 'object' &&
-    e !== null &&
-    (e as { code?: unknown }).code === 'ERR_WORKSPACE_NOT_REGISTERED'
-  )
+export function isWorkspaceNotRegisteredError(e: {
+  readonly code?: ToolArgValue
+}): e is WorkspaceNotRegisteredError {
+  return e.code === 'ERR_WORKSPACE_NOT_REGISTERED'
 }
 
 /**
@@ -79,7 +76,7 @@ export function currentAgentPresetOf(
   for (let i = events.length - 1; i >= 0; i--) {
     const event = events[i]
     if (event?.type !== 'agent-preset/selected') continue
-    const preset = (event.data as { agentPreset?: unknown } | undefined)
+    const preset = (event.data as { agentPreset?: ToolArgValue } | undefined)
       ?.agentPreset
     return typeof preset === 'string' ? preset : undefined
   }

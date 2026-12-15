@@ -284,11 +284,11 @@ type DispatchTaskArgs = InferArgs<typeof DISPATCH_TASK_PARAMETERS>
 
 /** 三态渲染（响应自解释：守卫/拒绝走抛错，其余语义在文本内） */
 function renderDispatchLoopResult(
-  _args: unknown,
+  _args: DispatchTaskArgs,
   value: DispatchLoopValue,
 ): { readonly type: 'text'; readonly text: string }[] {
   if (isForgeToolFailure(value)) return [...formatFailure(value)]
-  const v = value as unknown as DispatchLoopResult
+  const v = value as DispatchLoopResult
   if (v.kind === 'started') {
     return [
       {
@@ -386,168 +386,195 @@ function rejectionOf(message: string, guidance: readonly string[]): never {
   throw new Error([message, ...guidance.map((line) => `- ${line}`)].join('\n'))
 }
 
+/** 挂起态分流（触碰不续接循环——仅 resume:true 显式 re-entry 才续接；非 owner 首触 = 接管集
+ *  唯一工具侧写点 + 认领事件；挂起冻结守卫 bug 8fb77b41 / 1.9 修订口径不变） */
+function suspendedDispatchResult(
+  deps: DispatchTaskToolDeps,
+  args: DispatchTaskArgs,
+  record: LoopRecord,
+  sessionId: string,
+  pool: ToolPoolSnapshot,
+): DispatchLoopResult {
+  const slug = record.source.slug
+  const isOwner = record.ownerSessionId === sessionId
+  if (!isOwner) {
+    const firstClaim = !record.takeoverSessions.has(sessionId)
+    record.takeoverSessions.add(sessionId)
+    if (firstClaim) claimSideEffectsOf(deps, record, sessionId)
+  }
+  // 摘要（挂起指引全文——renderLoopGuidance 单点；登记直传、不按登记册反查）
+  const summary = renderLoopGuidance(
+    record,
+    'suspended',
+    undefined,
+    deps.loop.diag,
+  )
+  if (args.resume !== true) {
+    // 冻结守卫生效：循环保持挂起，仅回摘要 + 续跑指引
+    return {
+      kind: 'suspended',
+      loopId: record.id,
+      slug,
+      summary,
+      resumed: false,
+      resumeRejectedCode: 'resume-not-requested',
+      takenOver: !isOwner,
+      pool,
+    }
+  }
+  const resumed = deps.loop.driver.resume({ loopId: record.id })
+  return {
+    kind: 'suspended',
+    loopId: record.id,
+    slug,
+    summary,
+    resumed: resumed.ok,
+    ...(resumed.ok ? {} : { resumeRejectedCode: resumed.code }),
+    takenOver: !isOwner,
+    pool,
+  }
+}
+
+/** 等待处理登记分流（发起会话/接管集成员 = 归属——不带 resume 只回指引不重开；
+ *  其它会话 = 只认领，带不带 resume 都只认领；归属且显式 resume = undefined 放行重开径） */
+function awaitingDispatchResult(
+  deps: DispatchTaskToolDeps,
+  args: DispatchTaskArgs,
+  awaitingRecord: LoopRecord,
+  sessionId: string,
+  pool: ToolPoolSnapshot,
+): DispatchLoopResult | undefined {
+  const slug = awaitingRecord.source.slug
+  const entitled =
+    awaitingRecord.ownerSessionId === sessionId ||
+    awaitingRecord.takeoverSessions.has(sessionId)
+  if (!entitled) {
+    awaitingRecord.takeoverSessions.add(sessionId) // 认领写点（接管集随登记保留/蒸发）
+    // 认领副作用单点（1.9——目录补记 + 追加一条 loop-state；登记保留、循环不启动）
+    claimSideEffectsOf(deps, awaitingRecord, sessionId)
+    return {
+      kind: 'claimed',
+      loopId: awaitingRecord.id,
+      slug,
+      section: renderAwaitingSection(awaitingRecord, deps),
+      pool,
+    }
+  }
+  if (args.resume !== true) {
+    // 已归属会话不带 resume：等待处理冻结守卫（2.3）——只回指引，循环不被重开
+    return {
+      kind: 'claimed',
+      loopId: awaitingRecord.id,
+      slug,
+      section: renderAwaitingSection(awaitingRecord, deps),
+      entitled: true,
+      pool,
+    }
+  }
+  return undefined
+}
+
+/** 循环主链（defineTool 前置校验后的执行体——原返回形状 DispatchLoopResult 单点收口） */
+async function dispatchTaskRun(
+  deps: DispatchTaskToolDeps,
+  args: DispatchTaskArgs,
+  exec: TaskToolExecFace,
+): Promise<DispatchLoopResult> {
+  const slug = args.slug
+  if (slug === '') {
+    // slug 非空（方言外语义——schema 只保证在场与 string 类型）
+    throw new Error(
+      `${TOOL}: slug is required (container slug) — dispatch_task has no pool-wide mode; it starts/re-enters the dispatch loop of exactly one container`,
+    )
+  }
+  const sessionId = exec.sessionId
+  if (sessionId === undefined || sessionId === '') {
+    // 会话身份缺席 = 自解释拒绝（owner 归属/接管集/作用域裁决全依赖 sessionId）
+    throw new Error(
+      `${TOOL}: no session identity in tool execution context — dispatch_task requires a sessionId (ToolRunContext) to attribute the loop owner`,
+    )
+  }
+  const projectKey = deps.resolveProjectKey(exec)
+  const { driver, registry } = deps.loop
+  const pool = await poolSnapshotOf(deps, projectKey, slug)
+  const source: ContainerRef = { slug }
+
+  // 容器活循环分流（守卫/摘要/re-entry——三态自解释）
+  const record = registry.bySlug(slug)
+  if (record !== undefined) {
+    if (record.suspended !== undefined) {
+      return suspendedDispatchResult(deps, args, record, sessionId, pool)
+    }
+    if (record.ownerSessionId === sessionId) {
+      // owner 运行中重调：状态摘要（非拒绝——无第二循环产生）
+      return {
+        kind: 'running',
+        slug,
+        ownerSessionId: record.ownerSessionId,
+        ...(record.inFlight !== undefined
+          ? { taskKey: record.inFlight.taskKey }
+          : {}),
+        pool,
+      }
+    }
+    // 守卫拒绝（他人循环）：活循环归属 + 正确入口（stop_task_loop/观察）
+    rejectionOf(
+      `dispatch rejected: task source ${slug} is owned by an active dispatch loop (loop ${record.id}, owner session ${record.ownerSessionId}) — exclusive until the loop settles`,
+      LOOP_EXCLUSIVE_GUIDANCE,
+    )
+  }
+
+  // 等待处理登记分流（登记分两册——活循环门控读数不返回它，此处显式查等待处理册）：
+  // resume=true 且归属才落到下方 driver.start 重开（其内部先清该容器等待处理登记再注册
+  // 新循环，登记表只剩新循环的登记）。
+  const awaitingRecord = registry.awaitingBySlug(slug)
+  if (awaitingRecord !== undefined) {
+    const claimed = awaitingDispatchResult(
+      deps,
+      args,
+      awaitingRecord,
+      sessionId,
+      pool,
+    )
+    if (claimed !== undefined) return claimed
+  }
+
+  // 编排两道门（forge-schedule-command §4——只在真正的新 start 前判定；等待处理
+  // 登记重开（awaitingRecord 在场 entitled）属链头自身的重开，不经门）。门拒绝 =
+  // typed 拒绝抛出（guidance 由 schedule/chain.ts 单源提供），诊断由门工厂发射。
+  if (deps.chainGate !== undefined && awaitingRecord === undefined) {
+    const sessionAnchor = exec.agent?.session
+    const verdict = deps.chainGate({
+      session: sessionAnchor,
+      sessionId,
+      projectKey,
+      slug,
+    })
+    if (!verdict.ok) rejectionOf(verdict.message, verdict.guidance)
+  }
+
+  // 无登记（或等待处理登记重开）→ 启动循环（会话单活/同源独占门控在 driver.start 兑现——双入口同源）；
+  // worktree = 发起会话检出（cwd 钉定归属——worker 会话 cwd 钉定源）
+  const started = await driver.start({
+    source,
+    ownerSessionId: sessionId,
+    parent: exec.agent,
+    projectId: projectKey,
+  })
+  if (!started.ok) {
+    if (started.code === 'owner-active') {
+      rejectionOf(started.message, started.guidance)
+    }
+    // loop-active（守卫读数与 start 之间的竞态窗口）——同守卫拒绝径
+    rejectionOf(started.message, LOOP_EXCLUSIVE_GUIDANCE)
+  }
+  return { kind: 'started', loopId: started.loopId, slug, pool }
+}
+
 /** tool 定义工厂（循环入口壳——循环逻辑零保留，主链全在 loop 驱动器） */
 export function createDispatchTaskTool(
   deps: DispatchTaskToolDeps,
 ): TaskToolDefinitionFace {
-  /** 循环主链（defineTool 前置校验后的执行体——原返回形状 DispatchLoopResult 单点收口） */
-  const run = async (
-    args: DispatchTaskArgs,
-    exec: TaskToolExecFace,
-  ): Promise<DispatchLoopResult> => {
-    const slug = args.slug
-    if (slug === '') {
-      // slug 非空（方言外语义——schema 只保证在场与 string 类型）
-      throw new Error(
-        `${TOOL}: slug is required (container slug) — dispatch_task has no pool-wide mode; it starts/re-enters the dispatch loop of exactly one container`,
-      )
-    }
-    const sessionId = exec.sessionId
-    if (sessionId === undefined || sessionId === '') {
-      // 会话身份缺席 = 自解释拒绝（owner 归属/接管集/作用域裁决全依赖 sessionId）
-      throw new Error(
-        `${TOOL}: no session identity in tool execution context — dispatch_task requires a sessionId (ToolRunContext) to attribute the loop owner`,
-      )
-    }
-    const projectKey = deps.resolveProjectKey(exec)
-    const { driver, registry } = deps.loop
-    const pool = await poolSnapshotOf(deps, projectKey, slug)
-    const source: ContainerRef = { slug }
-
-    // 容器活循环分流（守卫/摘要/re-entry——三态自解释）
-    const record = registry.bySlug(slug)
-    if (record !== undefined) {
-      if (record.suspended !== undefined) {
-        // 挂起态：响应必带挂起摘要（共用渲染入口 renderLoopGuidance——2.2 起 P3 模板退役；
-        // 编排链读缝与通知径同参——extras 现查直传）；非 owner 首触 = 接管集
-        // 唯一工具侧写点 + 认领事件。挂起冻结守卫（bug 8fb77b41；1.9 修订）：触碰不续接
-        // 循环——仅携 resume:true 的显式 re-entry 才续接（幂等续接不重开）；认领的副作用
-        // 收敛为追加一条 loop-state 事件（状态沿用上一条、接管会话入载荷）+ 容器目录补记，
-        // 不改任务与循环状态。
-        const isOwner = record.ownerSessionId === sessionId
-        if (!isOwner) {
-          const firstClaim = !record.takeoverSessions.has(sessionId)
-          record.takeoverSessions.add(sessionId)
-          if (firstClaim) claimSideEffectsOf(deps, record, sessionId)
-        }
-        // 摘要（挂起指引全文——renderLoopGuidance 单点；登记直传、不按登记册反查）
-        const summary = renderLoopGuidance(
-          record,
-          'suspended',
-          undefined,
-          deps.loop.diag,
-        )
-        if (args.resume !== true) {
-          // 冻结守卫生效：循环保持挂起，仅回摘要 + 续跑指引
-          return {
-            kind: 'suspended',
-            loopId: record.id,
-            slug,
-            summary,
-            resumed: false,
-            resumeRejectedCode: 'resume-not-requested',
-            takenOver: !isOwner,
-            pool,
-          }
-        }
-        const resumed = driver.resume({ loopId: record.id })
-        return {
-          kind: 'suspended',
-          loopId: record.id,
-          slug,
-          summary,
-          resumed: resumed.ok,
-          ...(resumed.ok ? {} : { resumeRejectedCode: resumed.code }),
-          takenOver: !isOwner,
-          pool,
-        }
-      }
-      if (record.ownerSessionId === sessionId) {
-        // owner 运行中重调：状态摘要（非拒绝——无第二循环产生）
-        return {
-          kind: 'running',
-          slug,
-          ownerSessionId: record.ownerSessionId,
-          ...(record.inFlight !== undefined
-            ? { taskKey: record.inFlight.taskKey }
-            : {}),
-          pool,
-        }
-      }
-      // 守卫拒绝（他人循环）：活循环归属 + 正确入口（stop_task_loop/观察）
-      rejectionOf(
-        `dispatch rejected: task source ${slug} is owned by an active dispatch loop (loop ${record.id}, owner session ${record.ownerSessionId}) — exclusive until the loop settles`,
-        LOOP_EXCLUSIVE_GUIDANCE,
-      )
-    }
-
-    // 等待处理登记分流（登记分两册——活循环门控读数不返回它，此处显式查等待处理册）：
-    // 发起会话/接管集成员 = 归属该登记——不带 resume 只回指引不重开（2.3 挂起冻结守卫
-    // 同款照搬），resume=true 才落到下方 driver.start 重开（其内部先清该容器等待处理
-    // 登记再注册新循环，登记表只剩新循环的登记）；其它会话 = 只认领（登记保留、循环
-    // 不启动、入接管集、响应带该场景注入的状态段全文——从下一回合起看到注入），带不带
-    // resume 都只认领。
-    const awaitingRecord = registry.awaitingBySlug(slug)
-    if (awaitingRecord !== undefined) {
-      const entitled =
-        awaitingRecord.ownerSessionId === sessionId ||
-        awaitingRecord.takeoverSessions.has(sessionId)
-      if (!entitled) {
-        awaitingRecord.takeoverSessions.add(sessionId) // 认领写点（接管集随登记保留/蒸发）
-        // 认领副作用单点（1.9——目录补记 + 追加一条 loop-state；登记保留、循环不启动）
-        claimSideEffectsOf(deps, awaitingRecord, sessionId)
-        return {
-          kind: 'claimed',
-          loopId: awaitingRecord.id,
-          slug,
-          section: renderAwaitingSection(awaitingRecord, deps),
-          pool,
-        }
-      }
-      if (args.resume !== true) {
-        // 已归属会话不带 resume：等待处理冻结守卫（2.3）——只回指引，循环不被重开
-        return {
-          kind: 'claimed',
-          loopId: awaitingRecord.id,
-          slug,
-          section: renderAwaitingSection(awaitingRecord, deps),
-          entitled: true,
-          pool,
-        }
-      }
-    }
-
-    // 编排两道门（forge-schedule-command §4——只在真正的新 start 前判定；等待处理
-    // 登记重开（awaitingRecord 在场 entitled）属链头自身的重开，不经门）。门拒绝 =
-    // typed 拒绝抛出（guidance 由 schedule/chain.ts 单源提供），诊断由门工厂发射。
-    if (deps.chainGate !== undefined && awaitingRecord === undefined) {
-      const sessionAnchor = exec.agent?.session
-      const verdict = deps.chainGate({
-        session: sessionAnchor,
-        sessionId,
-        projectKey,
-        slug,
-      })
-      if (!verdict.ok) rejectionOf(verdict.message, verdict.guidance)
-    }
-
-    // 无登记（或等待处理登记重开）→ 启动循环（会话单活/同源独占门控在 driver.start 兑现——双入口同源）；
-    // worktree = 发起会话检出（cwd 钉定归属——worker 会话 cwd 钉定源）
-    const started = await driver.start({
-      source,
-      ownerSessionId: sessionId,
-      parent: exec.agent,
-      projectId: projectKey,
-    })
-    if (!started.ok) {
-      if (started.code === 'owner-active') {
-        rejectionOf(started.message, started.guidance)
-      }
-      // loop-active（守卫读数与 start 之间的竞态窗口）——同守卫拒绝径
-      rejectionOf(started.message, LOOP_EXCLUSIVE_GUIDANCE)
-    }
-    return { kind: 'started', loopId: started.loopId, slug, pool }
-  }
   return defineTool({
     name: TOOL,
     description:
@@ -558,7 +585,7 @@ export function createDispatchTaskTool(
       args: DispatchTaskArgs,
       exec: TaskToolExecFace,
     ): Promise<DispatchLoopValue> {
-      return (await run(args, exec)) as unknown as DispatchLoopValue
+      return (await dispatchTaskRun(deps, args, exec)) as DispatchLoopValue
     },
-  })
+  }) as TaskToolDefinitionFace
 }

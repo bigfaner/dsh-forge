@@ -150,11 +150,13 @@ function loopRowsOf(
 
 /** TaskStats + loops → 模型可见文本（✓ 首行 + total/八态/unmetPending/gatedPending 键值行照旧 + 循环清单块） */
 function renderStatsResult(
-  _args: unknown,
+  _args: TaskStatsArgs,
   value: TaskStatsToolValue,
 ): readonly { readonly type: 'text'; readonly text: string }[] {
   if (isForgeToolFailure(value)) return [...formatFailure(value)]
-  const v = value as TaskStats & { readonly loops?: readonly LoopRow[] }
+  const v = value as { [K in keyof TaskStats]: TaskStats[K] } & {
+    loops?: LoopRow[]
+  }
   const byStatus = Object.entries(v.byStatus)
     .map(([status, count]) => `${status} ${count}`)
     .join(', ')
@@ -222,5 +224,5 @@ export function createTaskStatsTool(
         return { ...stats, loops: loopRowsOf(deps, slug) }
       })) as TaskStatsToolValue
     },
-  })
+  }) as TaskToolDefinitionFace
 }

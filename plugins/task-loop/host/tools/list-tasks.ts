@@ -64,13 +64,26 @@ type ListTasksArgs = InferArgs<typeof LIST_TASKS_PARAMETERS>
 
 /** TaskCard[] → 模型可见文本（✓ 首行计数 + 逐卡键值行——前置投影 localId 数组，照旧） */
 function renderListResult(
-  _args: unknown,
+  _args: ListTasksArgs,
   value: ListTasksValue,
 ): readonly { readonly type: 'text'; readonly text: string }[] {
   if (isForgeToolFailure(value)) return [...formatFailure(value)]
   // Root cause: execute 返回值须与声明 output schema（{cards: [...]}, type: "object"）一致，
   // 裸数组会被 host schema 校验以 "value must be an object" 拒绝。
-  const cards = (value as unknown as { cards: TaskCard[] }).cards
+  const cards = (
+    value as {
+      cards: {
+        slug: string
+        localId: string
+        taskStatus: string
+        priority?: string
+        title: string
+        sessionCount: number
+        prerequisites: { localId: string }[]
+        sourceTask?: { slug: string; localId: string }
+      }[]
+    }
+  ).cards
   const lines =
     cards.length === 0
       ? ['(no matching tasks)']
@@ -127,7 +140,30 @@ export function createListTasksTool(deps: {
         ...(statusFilter !== undefined ? { statusFilter } : {}),
         sort: 'active',
       })
-      return { cards } as unknown as ListTasksValue
+      type TaskCardJson = {
+        taskId: string
+        slug: string
+        localId: string
+        title: string
+        taskType: string
+        expert?: string
+        taskStatus: TaskCard['taskStatus']
+        priority?: TaskCard['priority']
+        estimatedTime?: string
+        actualDurationMs?: number
+        sessionCount: number
+        sourceTask?: { slug: string; localId: string }
+        containerSlug: string
+        prerequisites: {
+          slug: string
+          localId: string
+          taskStatus: TaskCard['taskStatus']
+          origin?: TaskCard['prerequisites'][number]['origin']
+        }[]
+      }
+      return {
+        cards: cards.map((c) => c as TaskCardJson),
+      } as ListTasksValue
     },
-  })
+  }) as TaskToolDefinitionFace
 }

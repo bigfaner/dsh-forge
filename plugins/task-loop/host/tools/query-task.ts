@@ -19,7 +19,7 @@ import {
   isForgeToolFailure,
 } from '@dsh-forge/lib-api/tools/format'
 import { withFailureVariantSpec } from '@dsh-forge/lib-api/tools/tool-failure-spec'
-import { queryTask, type QueryTaskResult } from '../domain/tasks/query.js'
+import { queryTask } from '../domain/tasks/query.js'
 import type { TasksVerbDeps } from '../domain/tasks/types.js'
 import { requiredString } from './args.js'
 import type { TaskToolDefinitionFace, TaskToolExecFace } from './faces.js'
@@ -110,6 +110,46 @@ const QUERY_TASK_PARAMETERS = {
 
 type QueryTaskArgs = InferArgs<typeof QUERY_TASK_PARAMETERS>
 
+/** render 读数视图（推断开放行对象与域 interface 无公共可比形——同形匿名视图收口） */
+type QueryTaskResultView = {
+  task: {
+    taskType: string
+    priority?: string
+    complexity: string
+    tiers?: string[]
+    brief?: string
+    acceptanceCriteria?: string[]
+    slug: string
+    localId: string
+    taskStatus: string
+    title: string
+  }
+  container: { slug: string }
+  latestSettlement?: {
+    seq: number
+    result: string
+    createdAt: string
+    acResults: { met: boolean; criterion: string; evidence?: string }[]
+  }
+  prerequisites?: {
+    slug: string
+    localId: string
+    taskStatus: string
+    origin?: string
+  }[]
+  waitingOnMe?: { slug: string; localId: string; taskStatus: string }[]
+  records?: {
+    verb: string
+    note?: string
+    fromStatus?: string
+    toStatus?: string
+    actor: string
+    sessionId?: string
+    digest?: string
+  }[]
+  sessions?: { sessionId: string; source: string }[]
+}
+
 /** record 时间线行（verb/from→to/note/payload/digest——照旧语义投影） */
 function recordLine(
   note: string | undefined,
@@ -131,14 +171,13 @@ function recordLine(
   return `  - ${verb}${transition} (${actor}${sessionId !== undefined ? `, session ${sessionId}` : ''})${detail}`
 }
 
-/** QueryTaskResult → 模型可见文本（✓ 首行 + 快照键值行 + 四节恒投影）；
- *  时间线截断只在渲染层：超上限时渲染最近 50 行并附总行数提示 */
+/** QueryTaskResult → 模型可见文本（✓ 首行 + 快照键值行 + 四节恒投影；截断只在渲染层） */
 function renderQueryResult(
-  _args: unknown,
+  _args: QueryTaskArgs,
   value: QueryTaskToolValue,
 ): readonly { readonly type: 'text'; readonly text: string }[] {
   if (isForgeToolFailure(value)) return [...formatFailure(value)]
-  const v = value as unknown as QueryTaskResult
+  const v = value as QueryTaskResultView
   const t = v.task
   const entries = [
     `- type: ${t.taskType}${t.priority !== undefined ? `, priority ${t.priority}` : ''}, complexity ${t.complexity}`,
@@ -253,5 +292,5 @@ export function createQueryTaskTool(deps: {
         })
       })) as QueryTaskToolValue
     },
-  })
+  }) as TaskToolDefinitionFace
 }

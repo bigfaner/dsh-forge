@@ -21,7 +21,7 @@ import { withFailureVariantSpec } from '@dsh-forge/lib-api/tools/tool-failure-sp
 import { queryTask } from '../domain/tasks/query.js'
 import { TaskLockedError } from '../domain/tasks/errors.js'
 import { reviseAndRequeue } from '../domain/tasks/requeue.js'
-import type { TaskSnapshot, TasksVerbDeps } from '../domain/tasks/types.js'
+import type { TasksVerbDeps } from '../domain/tasks/types.js'
 import type { LoopToolDeps } from '../loop/driver-face.js'
 import { requiredString } from './args.js'
 import { snapshotProperties } from './transition-task.js'
@@ -73,7 +73,7 @@ function renderRequeueResult(
   value: RequeueTaskToolValue,
 ): readonly { readonly type: 'text'; readonly text: string }[] {
   if (isForgeToolFailure(value)) return [...formatFailure(value)]
-  const v = value as unknown as TaskSnapshot
+  const v = value as { slug: string; taskStatus: string }
   return [
     {
       type: 'text',
@@ -151,5 +151,5 @@ export function createRequeueTaskTool(deps: {
         })
       })) as RequeueTaskToolValue
     },
-  })
+  }) as TaskToolDefinitionFace
 }

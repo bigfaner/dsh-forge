@@ -5,6 +5,7 @@
 // 注册面定义子面（官方 ToolDefinition 消费字段子集）。
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
+import type { ToolArgValue } from './args.js'
 
 /** transition_task to_status 封闭词表 enum 单源（schema 层校验面——completed 与 in_progress
  *  不在词表：完成只走 submit_task、进行中只经派发循环认领）。interrupted 仅对 in_progress
@@ -27,15 +28,23 @@ export interface TaskToolExecFace {
 }
 
 /**
- * 注册面 tool 定义（官方 ToolDefinition 类型子面：name/description/parameters/output
- * 原样取官方面——defineTool 产物直接赋值、零强转；execute 的 exec 收窄为本插件
- * TaskToolExecFace 结构子面，官方 ToolRunContext 结构兼容，方法参数双变可赋）。
+ * 注册面 tool 定义（官方 ToolDefinition 类型子面——defineTool 产物直接赋值、零强转；
+ * output.render 取官方签名 + 模型 JSON 值域双重载，方法双变两签名皆可赋）。
  */
+type OfficialToolRender = ToolDefinition['output']['render']
+
 export type TaskToolDefinitionFace = Pick<
   ToolDefinition,
-  'name' | 'description' | 'parameters' | 'output'
+  'name' | 'description' | 'parameters'
 > & {
-  execute(args: unknown, exec: TaskToolExecFace): Promise<unknown>
+  output: Omit<ToolDefinition['output'], 'render'> & {
+    render: OfficialToolRender &
+      ((
+        args: ToolArgValue,
+        value: ToolArgValue,
+      ) => ReturnType<OfficialToolRender>)
+  }
+  execute(args: ToolArgValue, exec: TaskToolExecFace): Promise<ToolArgValue>
 }
 
 /**
@@ -51,9 +60,9 @@ export function withSessionIdentity(
   return {
     ...definition,
     execute: async (
-      args: unknown,
+      args: ToolArgValue,
       exec: TaskToolExecFace,
-    ): Promise<unknown> => {
+    ): Promise<ToolArgValue> => {
       const sessionId = exec.agent?.session?.id
       const face =
         typeof sessionId === 'string' &&

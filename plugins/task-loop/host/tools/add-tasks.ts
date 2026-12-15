@@ -37,6 +37,7 @@ import {
 } from '@dsh-forge/lib-api/plugin-events'
 import type { ForgeDiagEmitFace } from '../faces.js'
 import { type TaskToolDefinitionFace, type TaskToolExecFace } from './faces.js'
+import type { ToolArgValue } from './args.js'
 import { SCOPE_SCHEMA_ADD } from './scope-schema.js'
 
 /** 专家键形制（与专家档案键校验同源——spec「专家键格式」） */
@@ -46,7 +47,7 @@ export const EXPERT_KEY_PATTERN = /^[a-z][a-z0-9-]*$/
  *  与启用经 forge/expert-profile-query 查询事件现查，miss 档案在错误文本区分不存在/已禁用
  *  并列出清单查询当前可用键；查询发射缝缺席或池未装载只校验键格式——AGENTS 1.6 现查不缓存） */
 export async function expertFieldError(
-  value: unknown,
+  value: ToolArgValue,
   expertQueryEmit: PluginEventEmit | undefined,
 ): Promise<{ code: string; message: string; fixHint: string } | undefined> {
   if (
@@ -96,7 +97,7 @@ Rules — check each task item against this list:
 On success you get one result per item (added / reused with summary counts).`
 
 /** 错误信封单项（agent 面 snake_case：域层 fixHint → fix_hint；附该项 local_id） */
-export interface BatchToolItemError {
+export type BatchToolItemError = {
   readonly index: number
   readonly local_id?: string
   readonly field: string
@@ -106,7 +107,7 @@ export interface BatchToolItemError {
 }
 
 /** 工具执行结果信封（校验失败 ok=false 逐条 errors 零落库；成功 ok=true 逐条 results + 汇总） */
-export interface AddTasksToolResult {
+export type AddTasksToolResult = {
   readonly ok: boolean
   readonly slug: string
   readonly results?: readonly {
@@ -117,231 +118,6 @@ export interface AddTasksToolResult {
   }[]
   readonly summary?: { readonly added: number; readonly reused: number }
   readonly errors?: readonly BatchToolItemError[]
-}
-
-/** 单条任务项（agent 面 snake_case——context[] = KEY=VALUE 字符串数组；type 已退役） */
-interface AddTaskItemArgs {
-  local_id?: unknown
-  title?: unknown
-  expert?: unknown
-  tiers?: unknown
-  brief?: unknown
-  acceptance_criteria?: unknown
-  priority?: unknown
-  complexity?: unknown
-  scope?: unknown
-  context?: unknown
-  depends_on?: unknown
-  fix_of?: unknown
-}
-
-/** 工具层解析单项错误（context KEY=VALUE 形制/重复键——收集制并入信封） */
-function contextParseErrors(
-  index: number,
-  entries: readonly unknown[],
-): BatchToolItemError[] {
-  const errors: BatchToolItemError[] = []
-  const seen = new Map<string, number>()
-  entries.forEach((entry, i) => {
-    if (typeof entry !== 'string' || !entry.includes('=')) {
-      errors.push({
-        index,
-        field: 'context',
-        code: 'ERR_CONTEXT_INVALID',
-        message: `context[${i}] 非法 KEY=VALUE 项：'${String(entry)}'`,
-        fix_hint:
-          'context 每项 = KEY=VALUE 字符串（如 SKIP_EVAL_GATE=1），键非空、值字符串',
-      })
-      return
-    }
-    const eq = entry.indexOf('=')
-    const key = entry.slice(0, eq)
-    if (key.trim() === '') {
-      errors.push({
-        index,
-        field: 'context',
-        code: 'ERR_CONTEXT_INVALID',
-        message: `context[${i}] 键空白：'${entry}'`,
-        fix_hint: 'context 每项 = KEY=VALUE 字符串，键非空',
-      })
-      return
-    }
-    const first = seen.get(key)
-    if (first !== undefined) {
-      errors.push({
-        index,
-        field: 'context',
-        code: 'ERR_CONTEXT_INVALID',
-        message: `context 键 '${key}' 重复（首现第 ${first + 1} 项）`,
-        fix_hint: 'context 每项 = KEY=VALUE 字符串，键唯一（同键只出现一次）',
-      })
-      return
-    }
-    seen.set(key, i)
-  })
-  return errors
-}
-
-/** KEY=VALUE 字符串数组 → Record（工具层共用配方——形制/重复键 fail-loud 透传，
- *  错误消息自带 KEY=VALUE 修正指引；add_tasks 批量径不走此径——逐条收集制并入错误信封） */
-export function parseContextEntries(
-  value: unknown,
-  toolName: string,
-): Readonly<Record<string, string>> {
-  if (!Array.isArray(value) || value.some((x) => typeof x !== 'string')) {
-    throw new Error(
-      `${toolName}: context must be an array of KEY=VALUE strings (e.g. ["SKIP_EVAL_GATE=1"])`,
-    )
-  }
-  const out: Record<string, string> = {}
-  for (const entry of value as string[]) {
-    const eq = entry.indexOf('=')
-    if (eq <= 0) {
-      throw new Error(
-        `${toolName}: context entry '${entry}' is not KEY=VALUE — each entry is KEY=VALUE (non-empty key, string value)`,
-      )
-    }
-    const key = entry.slice(0, eq)
-    if (key in out) {
-      throw new Error(
-        `${toolName}: context key '${key}' is duplicated — keys must be unique`,
-      )
-    }
-    out[key] = entry.slice(eq + 1)
-  }
-  return out
-}
-
-const STRING_ITEM_FIELDS = {
-  local_id: 'localId',
-  title: 'title',
-  expert: 'expert',
-  brief: 'brief',
-  priority: 'priority',
-  complexity: 'complexity',
-} as const
-
-const STRING_ARRAY_FIELDS = {
-  acceptance_criteria: 'acceptanceCriteria',
-  depends_on: 'dependsOn',
-  tiers: 'tiers',
-} as const
-
-/** snake_case 单项 → 域层 camelCase BatchAddTaskItem（收集制：形制错并入 errors 零抛） */
-function parseItem(
-  index: number,
-  raw: AddTaskItemArgs,
-  errors: BatchToolItemError[],
-): BatchAddTaskItem | undefined {
-  let ok = true
-  const out: Record<string, unknown> = {}
-  const bad = (field: string, expect: string): void => {
-    errors.push({
-      index,
-      field,
-      code: 'ERR_INPUT_CONTRACT',
-      message: `${field} 形制非法（${typeof (raw as Record<string, unknown>)[field]}）`,
-      fix_hint: expect,
-    })
-    ok = false
-  }
-  for (const [src, dst] of Object.entries(STRING_ITEM_FIELDS)) {
-    const v = (raw as Record<string, unknown>)[src]
-    if (v === undefined) continue
-    if (typeof v !== 'string') {
-      bad(src, `${src} = 字符串`)
-      continue
-    }
-    out[dst] = v
-  }
-  for (const [src, dst] of Object.entries(STRING_ARRAY_FIELDS)) {
-    const v = (raw as Record<string, unknown>)[src]
-    if (v === undefined) continue
-    if (!Array.isArray(v) || v.some((x) => typeof x !== 'string')) {
-      bad(src, `${src} = 字符串数组`)
-      continue
-    }
-    out[dst] = v
-  }
-  if (raw.scope !== undefined) {
-    if (
-      typeof raw.scope !== 'object' ||
-      raw.scope === null ||
-      Array.isArray(raw.scope)
-    ) {
-      bad(
-        'scope',
-        'scope = 结构化对象 {"created":[],"modified":[],"removed":[]}',
-      )
-    } else {
-      out.scope = raw.scope
-    }
-  }
-  if (raw.context !== undefined) {
-    if (!Array.isArray(raw.context)) {
-      bad(
-        'context',
-        'context = KEY=VALUE 字符串数组（如 ["SKIP_EVAL_GATE=1"]）',
-      )
-    } else {
-      const errs = contextParseErrors(index, raw.context)
-      if (errs.length > 0) {
-        errors.push(...errs)
-        ok = false
-      } else {
-        out.context = Object.fromEntries(
-          raw.context.map((e) => {
-            const eq = (e as string).indexOf('=')
-            return [(e as string).slice(0, eq), (e as string).slice(eq + 1)]
-          }),
-        )
-      }
-    }
-  }
-  // fix_of{slug, local_id, block_source?} → 域层 sourceTask + blockSource（缺省 true）
-  if (raw.fix_of !== undefined) {
-    const f = raw.fix_of
-    if (typeof f !== 'object' || f === null || Array.isArray(f)) {
-      bad('fix_of', 'fix_of = { slug, local_id, block_source? }（修复链源对）')
-    } else {
-      const fo = f as Record<string, unknown>
-      const pairOk =
-        typeof fo.slug === 'string' && typeof fo.local_id === 'string'
-      if (!pairOk) {
-        errors.push({
-          index,
-          field: 'fix_of',
-          code: 'ERR_INPUT_CONTRACT',
-          message: 'fix_of 的 slug 与 local_id 必须成对且均为字符串',
-          fix_hint:
-            'fix_of = { slug, local_id, block_source? }——slug + local_id 成对指向同容器既有任务',
-        })
-        ok = false
-      }
-      if (
-        fo.block_source !== undefined &&
-        typeof fo.block_source !== 'boolean'
-      ) {
-        errors.push({
-          index,
-          field: 'fix_of',
-          code: 'ERR_INPUT_CONTRACT',
-          message: 'fix_of.block_source 形制非法（须为布尔或缺省）',
-          fix_hint:
-            'fix_of.block_source 缺省即 true——显式给值时只接受 true/false',
-        })
-        ok = false
-      }
-      if (pairOk) {
-        out.sourceTask = {
-          slug: fo.slug as string,
-          localId: fo.local_id as string,
-        }
-        out.blockSource = fo.block_source === undefined ? true : fo.block_source
-      }
-    }
-  }
-  return ok ? (out as unknown as BatchAddTaskItem) : undefined
 }
 
 /** tasks 任务项各键（作者方言——类型/枚举声明给模型与前置校验；任务项必填性与 tiers
@@ -444,6 +220,222 @@ const ADD_TASKS_PARAMETERS = {
   },
 } as const
 
+/** 执行体入参类型（由 parameters 作者方言经官方 InferArgs 推导——不手写参数接口） */
+type AddTasksArgs = InferArgs<typeof ADD_TASKS_PARAMETERS>
+
+/** 单条任务项（agent 面 snake_case——context[] = KEY=VALUE 字符串数组；type 已退役；
+ *  类型由 tasks 作者方言 items 行对象推导） */
+type AddTaskItemArgs = AddTasksArgs['tasks'][number]
+
+/** 工具层解析单项错误（context KEY=VALUE 形制/重复键——收集制并入信封） */
+function contextParseErrors(
+  index: number,
+  entries: readonly string[],
+): BatchToolItemError[] {
+  const errors: BatchToolItemError[] = []
+  const seen = new Map<string, number>()
+  entries.forEach((entry, i) => {
+    if (typeof entry !== 'string' || !entry.includes('=')) {
+      errors.push({
+        index,
+        field: 'context',
+        code: 'ERR_CONTEXT_INVALID',
+        message: `context[${i}] 非法 KEY=VALUE 项：'${String(entry)}'`,
+        fix_hint:
+          'context 每项 = KEY=VALUE 字符串（如 SKIP_EVAL_GATE=1），键非空、值字符串',
+      })
+      return
+    }
+    const eq = entry.indexOf('=')
+    const key = entry.slice(0, eq)
+    if (key.trim() === '') {
+      errors.push({
+        index,
+        field: 'context',
+        code: 'ERR_CONTEXT_INVALID',
+        message: `context[${i}] 键空白：'${entry}'`,
+        fix_hint: 'context 每项 = KEY=VALUE 字符串，键非空',
+      })
+      return
+    }
+    const first = seen.get(key)
+    if (first !== undefined) {
+      errors.push({
+        index,
+        field: 'context',
+        code: 'ERR_CONTEXT_INVALID',
+        message: `context 键 '${key}' 重复（首现第 ${first + 1} 项）`,
+        fix_hint: 'context 每项 = KEY=VALUE 字符串，键唯一（同键只出现一次）',
+      })
+      return
+    }
+    seen.set(key, i)
+  })
+  return errors
+}
+
+/** KEY=VALUE 字符串数组 → Record（工具层共用配方——形制/重复键 fail-loud 透传，
+ *  错误消息自带 KEY=VALUE 修正指引；add_tasks 批量径不走此径——逐条收集制并入错误信封） */
+export function parseContextEntries(
+  value: ToolArgValue,
+  toolName: string,
+): Readonly<Record<string, string>> {
+  if (!Array.isArray(value) || value.some((x) => typeof x !== 'string')) {
+    throw new Error(
+      `${toolName}: context must be an array of KEY=VALUE strings (e.g. ["SKIP_EVAL_GATE=1"])`,
+    )
+  }
+  const out: Record<string, string> = {}
+  for (const entry of value as string[]) {
+    const eq = entry.indexOf('=')
+    if (eq <= 0) {
+      throw new Error(
+        `${toolName}: context entry '${entry}' is not KEY=VALUE — each entry is KEY=VALUE (non-empty key, string value)`,
+      )
+    }
+    const key = entry.slice(0, eq)
+    if (key in out) {
+      throw new Error(
+        `${toolName}: context key '${key}' is duplicated — keys must be unique`,
+      )
+    }
+    out[key] = entry.slice(eq + 1)
+  }
+  return out
+}
+
+const STRING_ITEM_FIELDS = {
+  local_id: 'localId',
+  title: 'title',
+  expert: 'expert',
+  brief: 'brief',
+  priority: 'priority',
+  complexity: 'complexity',
+} as const satisfies Record<string, keyof BatchAddTaskItem>
+
+const STRING_ARRAY_FIELDS = {
+  acceptance_criteria: 'acceptanceCriteria',
+  depends_on: 'dependsOn',
+  tiers: 'tiers',
+} as const satisfies Record<string, keyof BatchAddTaskItem>
+
+/** snake_case 单项 → 域层 camelCase BatchAddTaskItem（收集制：形制错并入 errors 零抛） */
+function parseItem(
+  index: number,
+  raw: AddTaskItemArgs,
+  errors: BatchToolItemError[],
+): BatchAddTaskItem | undefined {
+  let ok = true
+  type ItemDraftValue = NonNullable<BatchAddTaskItem[keyof BatchAddTaskItem]>
+  const out: Partial<Record<keyof BatchAddTaskItem, ItemDraftValue>> = {}
+  const bad = (field: string, expect: string): void => {
+    errors.push({
+      index,
+      field,
+      code: 'ERR_INPUT_CONTRACT',
+      message: `${field} 形制非法（${typeof raw[field]}）`,
+      fix_hint: expect,
+    })
+    ok = false
+  }
+  for (const [src, dst] of Object.entries(STRING_ITEM_FIELDS)) {
+    const v = raw[src]
+    if (v === undefined) continue
+    if (typeof v !== 'string') {
+      bad(src, `${src} = 字符串`)
+      continue
+    }
+    out[dst] = v
+  }
+  for (const [src, dst] of Object.entries(STRING_ARRAY_FIELDS)) {
+    const v = raw[src]
+    if (v === undefined) continue
+    if (!Array.isArray(v) || v.some((x) => typeof x !== 'string')) {
+      bad(src, `${src} = 字符串数组`)
+      continue
+    }
+    out[dst] = v as string[]
+  }
+  if (raw.scope !== undefined) {
+    if (
+      typeof raw.scope !== 'object' ||
+      raw.scope === null ||
+      Array.isArray(raw.scope)
+    ) {
+      bad(
+        'scope',
+        'scope = 结构化对象 {"created":[],"modified":[],"removed":[]}',
+      )
+    } else {
+      out.scope = raw.scope as BatchAddTaskItem['scope']
+    }
+  }
+  if (raw.context !== undefined) {
+    if (!Array.isArray(raw.context)) {
+      bad(
+        'context',
+        'context = KEY=VALUE 字符串数组（如 ["SKIP_EVAL_GATE=1"]）',
+      )
+    } else {
+      const errs = contextParseErrors(index, raw.context)
+      if (errs.length > 0) {
+        errors.push(...errs)
+        ok = false
+      } else {
+        out.context = Object.fromEntries(
+          raw.context.map((e) => {
+            const eq = e.indexOf('=')
+            return [e.slice(0, eq), e.slice(eq + 1)]
+          }),
+        )
+      }
+    }
+  }
+  // fix_of{slug, local_id, block_source?} → 域层 sourceTask + blockSource（缺省 true）
+  if (raw.fix_of !== undefined) {
+    const fo = raw.fix_of
+    if (typeof fo !== 'object' || fo === null || Array.isArray(fo)) {
+      bad('fix_of', 'fix_of = { slug, local_id, block_source? }（修复链源对）')
+    } else {
+      const pairOk =
+        typeof fo.slug === 'string' && typeof fo.local_id === 'string'
+      if (!pairOk) {
+        errors.push({
+          index,
+          field: 'fix_of',
+          code: 'ERR_INPUT_CONTRACT',
+          message: 'fix_of 的 slug 与 local_id 必须成对且均为字符串',
+          fix_hint:
+            'fix_of = { slug, local_id, block_source? }——slug + local_id 成对指向同容器既有任务',
+        })
+        ok = false
+      }
+      if (
+        fo.block_source !== undefined &&
+        typeof fo.block_source !== 'boolean'
+      ) {
+        errors.push({
+          index,
+          field: 'fix_of',
+          code: 'ERR_INPUT_CONTRACT',
+          message: 'fix_of.block_source 形制非法（须为布尔或缺省）',
+          fix_hint:
+            'fix_of.block_source 缺省即 true——显式给值时只接受 true/false',
+        })
+        ok = false
+      }
+      if (typeof fo.slug === 'string' && typeof fo.local_id === 'string') {
+        out.sourceTask = {
+          slug: fo.slug,
+          localId: fo.local_id,
+        }
+        out.blockSource = fo.block_source === undefined ? true : fo.block_source
+      }
+    }
+  }
+  return ok ? (out as BatchAddTaskItem) : undefined
+}
+
 /** 域层 camelCase field → agent 面 snake_case（信封 field 与入参字段名同源；type 已退役） */
 const FIELD_SNAKE: Readonly<Record<string, string>> = {
   localId: 'local_id',
@@ -540,47 +532,231 @@ export async function specTiersGateErrors(
   return errors
 }
 
-/** 执行体入参类型（由 parameters 作者方言经官方 InferArgs 推导——不手写参数接口） */
-type AddTasksArgs = InferArgs<typeof ADD_TASKS_PARAMETERS>
-
-/** tool 定义工厂（deps 注入任务域服务与 projectKey 解析缝——纯函数体零插件级状态；
- *  expertQueryEmitOf = 专家查询发射缝现查，缺席只校验键格式——AGENTS 1.6 每次消费点调用期求值） */
-export function createAddTasksTool(deps: {
+export interface AddTasksToolDeps {
   readonly tasks: Pick<TasksService, 'batchAddTasks' | 'validateBatchAddTasks'>
   readonly resolveProjectKey: (exec: TaskToolExecFace) => string
   readonly expertQueryEmitOf?: () => PluginEventEmit | undefined
-  /** 子集门现查缝（lib plugin-events 类型化 serial 事件的 cordis serial 发射面——事件名经常量，
-   *  本文件零字面量；缺席 = 无人应答同径降级不拦，spec-tiers-query-degraded 诊断留痕；
-   *  AGENTS 1.6 现查不缓存） */
   readonly specTiersEmit?: PluginEventEmit
   readonly diag?: ForgeDiagEmitFace
-}): TaskToolDefinitionFace {
-  /** 输出 schema（作者方言——defineTool 唯一真源；顶层严格，results/errors 行对象开放；
-   *  ok=false 错误信封仍是成功支值（非 forge 失败 DTO），失败支经 withFailureVariantSpec 包裹） */
-  const ADD_TASKS_OUTPUT_SPEC = withFailureVariantSpec({
-    type: 'object',
-    additionalProperties: false,
-    properties: {
-      ok: { type: 'boolean', required: true },
-      slug: { type: 'string', required: true },
-      summary: {
-        type: 'object',
-        additionalProperties: true,
-        properties: { added: { type: 'integer' }, reused: { type: 'integer' } },
-      },
-      results: {
-        type: 'array',
-        items: { type: 'object', additionalProperties: true },
-      },
-      errors: {
-        type: 'array',
-        items: { type: 'object', additionalProperties: true },
-      },
+}
+
+/** 输出 schema（作者方言——defineTool 唯一真源；顶层严格，results/errors 行对象开放；
+ *  ok=false 错误信封仍是成功支值（非 forge 失败 DTO），失败支经 withFailureVariantSpec 包裹） */
+const ADD_TASKS_OUTPUT_SPEC = withFailureVariantSpec({
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    ok: { type: 'boolean', required: true },
+    slug: { type: 'string', required: true },
+    summary: {
+      type: 'object',
+      additionalProperties: true,
+      properties: { added: { type: 'integer' }, reused: { type: 'integer' } },
     },
-  } as const)
+    results: {
+      type: 'array',
+      items: { type: 'object', additionalProperties: true },
+    },
+    errors: {
+      type: 'array',
+      items: { type: 'object', additionalProperties: true },
+    },
+  },
+} as const)
 
-  type AddTasksValue = InferValue<typeof ADD_TASKS_OUTPUT_SPEC>
+type AddTasksValue = InferValue<typeof ADD_TASKS_OUTPUT_SPEC>
 
+/** expert 必填 + 存在/启用校验（工具层单点——AGENTS 1.6 现查，逐项 await） */
+async function addTasksExpertErrors(
+  items: readonly BatchAddTaskItem[],
+  rawIndexOf: readonly number[],
+  expertQueryEmit: PluginEventEmit | undefined,
+): Promise<BatchToolItemError[]> {
+  const errors: BatchToolItemError[] = []
+  for (const [itemIndex, item] of items.entries()) {
+    const rawIndex = rawIndexOf[itemIndex] ?? itemIndex
+    if (item.expert === undefined) {
+      errors.push({
+        index: rawIndex,
+        field: 'expert',
+        code: 'ERR_EXPERT_REQUIRED',
+        message: 'expert 缺席',
+        fix_hint: 'expert 必填——指派专家键（可用键经 list_experts 列出）',
+      })
+      continue
+    }
+    const err = await expertFieldError(item.expert, expertQueryEmit)
+    if (err !== undefined) {
+      errors.push({
+        index: rawIndex,
+        field: 'expert',
+        code: err.code,
+        message: err.message,
+        fix_hint: err.fixHint,
+      })
+    }
+  }
+  return errors
+}
+
+/** 整批单事务收口（子集门 → 域 dry-run 校验 → batchAdd；typed 域错误 → 错误信封） */
+async function addTasksBatchWrite(
+  deps: AddTasksToolDeps,
+  ctx: {
+    readonly slug: string
+    readonly projectKey: string
+    readonly items: readonly BatchAddTaskItem[]
+    readonly rawIndexOf: readonly number[]
+    readonly errors: readonly BatchToolItemError[]
+    readonly localIdByIndex: ReadonlyMap<number, string>
+  },
+): Promise<AddTasksValue> {
+  const { slug, projectKey, items, rawIndexOf, errors, localIdByIndex } = ctx
+  const withLocalId = (
+    list: readonly BatchToolItemError[],
+  ): BatchToolItemError[] =>
+    list.map((e) => {
+      const localId = localIdByIndex.get(e.index)
+      return localId === undefined ? e : { ...e, local_id: localId }
+    })
+
+  try {
+    // 子集门（design §4）：形参校验之后、域动词 batchAdd 之前，每批一次现查——
+    // 拦即批内零落库（不触达域动词）；降级四情形不拦继续走域校验。
+    const gateErrors = await specTiersGateErrors(deps, {
+      projectKey,
+      slug,
+      items,
+      rawIndexOf,
+    })
+    if (gateErrors.length > 0) {
+      return {
+        ok: false,
+        slug,
+        errors: withLocalId([...errors, ...gateErrors]).sort(
+          (x, y) => x.index - y.index,
+        ),
+      } as AddTasksValue
+    }
+    // 解析层错与域层校验错合并一次报全（域 dry-run 校验器单点——零 db 写点保证）
+    const domainErrors = await deps.tasks.validateBatchAddTasks({
+      projectKey,
+      slug,
+      tasks: items,
+    })
+    const all = withLocalId([
+      ...errors,
+      // 域层错误下标按 items 下标报——经 rawIndexOf 重映射回原始入参下标
+      ...domainErrors.map(
+        (err) =>
+          ({
+            ...err,
+            index: rawIndexOf[err.index] ?? err.index,
+            field: snakeField(err.field),
+            fix_hint: err.fixHint,
+          }) as BatchToolItemError,
+      ),
+    ]).sort((x, y) => x.index - y.index) // 条目序收集制——逐条按 index 升序报全
+    if (all.length > 0) return { ok: false, slug, errors: all } as AddTasksValue
+    const r = await deps.tasks.batchAddTasks({
+      projectKey,
+      slug,
+      tasks: items,
+    })
+    // spec 交互零调用（plugin-interaction-contract M1）：建卡不触发开工——不发事件、
+    // 不调 spec 服务；spec 开工由 M1 的首次派发触发的 forge/loop-started 触发，Goal 推进由
+    // success 结算的 forge/task-settled 触发（spec 侧监听，2.2 接线）。
+    return {
+      ok: true,
+      slug,
+      results:
+        r.results === undefined ? undefined : r.results.map((x) => ({ ...x })),
+      summary: r.summary,
+    } as AddTasksValue
+  } catch (e) {
+    if (
+      e instanceof BatchInvalidError ||
+      e instanceof ContainerSlugInvalidError
+    ) {
+      const data = (e as BatchInvalidError).data
+      const list =
+        'errors' in data ? (data.errors as readonly BatchItemError[]) : []
+      return {
+        ok: false,
+        slug,
+        errors: withLocalId([
+          ...errors,
+          // 域层错误下标按 items 下标报——经 rawIndexOf 重映射回原始入参下标
+          ...list.map((err) => ({
+            index: rawIndexOf[err.index] ?? err.index,
+            field: snakeField(err.field),
+            code: err.code,
+            message: err.message,
+            fix_hint: err.fixHint,
+          })),
+        ]),
+      } as AddTasksValue
+    }
+    throw e
+  }
+}
+
+async function addTasksExecute(
+  deps: AddTasksToolDeps,
+  args: AddTasksArgs,
+  exec: TaskToolExecFace,
+): Promise<AddTasksValue> {
+  // 形状校验由 defineTool 前置校验承担（ToolArgsError，执行体不触达）；方言外的
+  // minItems（tasks 至少 1 项）与 slug 非空留执行点拒（AC）。
+  const slug = args.slug
+  if (slug.trim() === '') {
+    throw new Error('add_tasks: slug is required (non-empty string)')
+  }
+  if (args.tasks.length === 0) {
+    throw new Error(
+      'add_tasks: tasks must be a non-empty array (a single item is a batch of one)',
+    )
+  }
+  const projectKey = deps.resolveProjectKey(exec)
+  const errors: BatchToolItemError[] = []
+  const items: BatchAddTaskItem[] = []
+  // 原始下标并行数组：形制不可解析项不入 items，items 下标 ≠ 原始入参下标——
+  // 后续所有以 items 下标报错的信封（expert 工具层校验 / 域层校验）须经 rawIndexOf
+  // 重映射回原始下标（形制不可解析项自身已按原始 index 报 ERR_INPUT_CONTRACT）。
+  const rawIndexOf: number[] = []
+  const localIdByIndex = new Map<number, string>()
+  args.tasks.forEach((raw, index) => {
+    // 错误归项：local_id 可解析即登记（该项任何错误——含解析层收集错——都带 local_id 回报）
+    if (typeof raw.local_id === 'string') {
+      localIdByIndex.set(index, raw.local_id)
+    }
+    const item = parseItem(index, raw, errors)
+    if (item !== undefined) {
+      items.push(item)
+      rawIndexOf.push(index)
+    }
+  })
+  if (items.length === 0) return { ok: false, slug, errors } as AddTasksValue // 全部条目形制不可解析
+  const expertErrors = await addTasksExpertErrors(
+    items,
+    rawIndexOf,
+    deps.expertQueryEmitOf?.(),
+  )
+  return addTasksBatchWrite(deps, {
+    slug,
+    projectKey,
+    items,
+    rawIndexOf,
+    errors: [...errors, ...expertErrors],
+    localIdByIndex,
+  })
+}
+
+/** tool 定义工厂（deps 注入任务域服务与 projectKey 解析缝——纯函数体零插件级状态；
+ *  expertQueryEmitOf = 专家查询发射缝现查，缺席只校验键格式——AGENTS 1.6 每次消费点调用期求值） */
+export function createAddTasksTool(
+  deps: AddTasksToolDeps,
+): TaskToolDefinitionFace {
   return defineTool({
     name: 'add_tasks',
     description: ADD_TASKS_DESCRIPTION,
@@ -621,152 +797,7 @@ export function createAddTasksTool(deps: {
       args: AddTasksArgs,
       exec: TaskToolExecFace,
     ): Promise<AddTasksValue> {
-      // 形状校验由 defineTool 前置校验承担（ToolArgsError，执行体不触达）；方言外的
-      // minItems（tasks 至少 1 项）与 slug 非空留执行点拒（AC）。
-      const slug = args.slug
-      if (slug.trim() === '') {
-        throw new Error('add_tasks: slug is required (non-empty string)')
-      }
-      if (args.tasks.length === 0) {
-        throw new Error(
-          'add_tasks: tasks must be a non-empty array (a single item is a batch of one)',
-        )
-      }
-      const projectKey = deps.resolveProjectKey(exec)
-      const errors: BatchToolItemError[] = []
-      const items: BatchAddTaskItem[] = []
-      // 原始下标并行数组：形制不可解析项不入 items，items 下标 ≠ 原始入参下标——
-      // 后续所有以 items 下标报错的信封（expert 工具层校验 / 域层校验）须经 rawIndexOf
-      // 重映射回原始下标（形制不可解析项自身已按原始 index 报 ERR_INPUT_CONTRACT）。
-      const rawIndexOf: number[] = []
-      const localIdByIndex = new Map<number, string>()
-      args.tasks.forEach((raw, index) => {
-        // 错误归项：local_id 可解析即登记（该项任何错误——含解析层收集错——都带 local_id 回报）
-        if (typeof raw.local_id === 'string') {
-          localIdByIndex.set(index, raw.local_id)
-        }
-        const item = parseItem(index, raw, errors)
-        if (item !== undefined) {
-          items.push(item)
-          rawIndexOf.push(index)
-        }
-      })
-      // expert 必填 + 存在/启用校验（仅工具层——AGENTS 1.6 现查；域动词零校验）。
-      // 查询异步面（serial）——逐项 await 后判定
-      const expertQueryEmit = deps.expertQueryEmitOf?.()
-      for (const [itemIndex, item] of items.entries()) {
-        const rawIndex = rawIndexOf[itemIndex] ?? itemIndex
-        if (item.expert === undefined) {
-          errors.push({
-            index: rawIndex,
-            field: 'expert',
-            code: 'ERR_EXPERT_REQUIRED',
-            message: 'expert 缺席',
-            fix_hint: 'expert 必填——指派专家键（可用键经 list_experts 列出）',
-          })
-          continue
-        }
-        const err = await expertFieldError(item.expert, expertQueryEmit)
-        if (err !== undefined) {
-          errors.push({
-            index: rawIndex,
-            field: 'expert',
-            code: err.code,
-            message: err.message,
-            fix_hint: err.fixHint,
-          })
-        }
-      }
-      if (items.length === 0)
-        return { ok: false, slug, errors } as unknown as AddTasksValue // 全部条目形制不可解析
-
-      const withLocalId = (
-        list: readonly BatchToolItemError[],
-      ): BatchToolItemError[] =>
-        list.map((e) => {
-          const localId = localIdByIndex.get(e.index)
-          return localId === undefined ? e : { ...e, local_id: localId }
-        })
-
-      try {
-        // 子集门（design §4）：形参校验之后、域动词 batchAdd 之前，每批一次现查——
-        // 拦即批内零落库（不触达域动词）；降级四情形不拦继续走域校验。
-        const gateErrors = await specTiersGateErrors(deps, {
-          projectKey,
-          slug,
-          items,
-          rawIndexOf,
-        })
-        if (gateErrors.length > 0) {
-          return {
-            ok: false,
-            slug,
-            errors: withLocalId([...errors, ...gateErrors]).sort(
-              (x, y) => x.index - y.index,
-            ),
-          } as unknown as AddTasksValue
-        }
-        // 解析层错与域层校验错合并一次报全（域 dry-run 校验器单点——零 db 写点保证）
-        const domainErrors = await deps.tasks.validateBatchAddTasks({
-          projectKey,
-          slug,
-          tasks: items,
-        })
-        const all = withLocalId([
-          ...errors,
-          // 域层错误下标按 items 下标报——经 rawIndexOf 重映射回原始入参下标
-          ...domainErrors.map(
-            (err) =>
-              ({
-                ...err,
-                index: rawIndexOf[err.index] ?? err.index,
-                field: snakeField(err.field),
-                fix_hint: err.fixHint,
-              }) as BatchToolItemError,
-          ),
-        ]).sort((x, y) => x.index - y.index) // 条目序收集制——逐条按 index 升序报全
-        if (all.length > 0)
-          return { ok: false, slug, errors: all } as unknown as AddTasksValue
-        const r = await deps.tasks.batchAddTasks({
-          projectKey,
-          slug,
-          tasks: items,
-        })
-        // spec 交互零调用（plugin-interaction-contract M1）：建卡不触发开工——不发事件、
-        // 不调 spec 服务；spec 开工由 M1 的首次派发触发的 forge/loop-started 触发，Goal 推进由
-        // success 结算的 forge/task-settled 触发（spec 侧监听，2.2 接线）。
-        return {
-          ok: true,
-          slug,
-          results: r.results,
-          summary: r.summary,
-        } as unknown as AddTasksValue
-      } catch (e) {
-        if (
-          e instanceof BatchInvalidError ||
-          e instanceof ContainerSlugInvalidError
-        ) {
-          const data = (e as BatchInvalidError).data
-          const list =
-            'errors' in data ? (data.errors as readonly BatchItemError[]) : []
-          return {
-            ok: false,
-            slug,
-            errors: withLocalId([
-              ...errors,
-              // 域层错误下标按 items 下标报——经 rawIndexOf 重映射回原始入参下标
-              ...list.map((err) => ({
-                index: rawIndexOf[err.index] ?? err.index,
-                field: snakeField(err.field),
-                code: err.code,
-                message: err.message,
-                fix_hint: err.fixHint,
-              })),
-            ]),
-          } as unknown as AddTasksValue
-        }
-        throw e
-      }
+      return addTasksExecute(deps, args, exec)
     },
-  })
+  }) as TaskToolDefinitionFace
 }

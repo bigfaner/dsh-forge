@@ -8,9 +8,20 @@
 // 归一不能进 schema enum——bug 6171ecd4）；
 // requiredString——必填非空（schema 保证在场与类型，非空不可表达）。
 // 错误信息统一带 tool 可读上下文（英文同款）。
+
+export type ToolArgValue =
+  | string
+  | number
+  | boolean
+  | null
+  | readonly ToolArgValue[]
+  | { readonly [K in string]: ToolArgValue }
+
+export type ToolArgsRecord = { readonly [K in string]: ToolArgValue }
+
 /** 可选字符串参数（在场即须为 string；空串视为缺省——agent 常见空串噪声） */
 export function optionalString(
-  a: Record<string, unknown>,
+  a: ToolArgsRecord,
   key: string,
   tool: string,
 ): string | undefined {
@@ -22,7 +33,7 @@ export function optionalString(
 
 /** 必填非空字符串参数 */
 export function requiredString(
-  a: Record<string, unknown>,
+  a: ToolArgsRecord,
   key: string,
   tool: string,
 ): string {
@@ -34,7 +45,7 @@ export function requiredString(
 
 /** 必填受限词表参数（执行点词表兜底——词表不在 schema enum 时的执行点承担面） */
 export function requiredEnum<T extends string>(
-  a: Record<string, unknown>,
+  a: ToolArgsRecord,
   key: string,
   vocabulary: readonly T[],
   tool: string,
@@ -48,7 +59,7 @@ export function requiredEnum<T extends string>(
 
 /** 可选字符串数组参数（元素非空） */
 export function optionalStringArray(
-  a: Record<string, unknown>,
+  a: ToolArgsRecord,
   key: string,
   tool: string,
 ): string[] | undefined {
@@ -62,7 +73,7 @@ export function optionalStringArray(
 
 /** 可选 0–1 小数参数（覆盖率口径——coverage 小数） */
 export function optionalFraction(
-  a: Record<string, unknown>,
+  a: ToolArgsRecord,
   key: string,
   tool: string,
 ): number | undefined {

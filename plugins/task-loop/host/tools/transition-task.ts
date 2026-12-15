@@ -21,7 +21,7 @@ import {
 import { withFailureVariantSpec } from '@dsh-forge/lib-api/tools/tool-failure-spec'
 import { queryTask } from '../domain/tasks/query.js'
 import { transitionTask } from '../domain/tasks/transition.js'
-import type { TaskSnapshot, TasksVerbDeps } from '../domain/tasks/types.js'
+import type { TasksVerbDeps } from '../domain/tasks/types.js'
 import type { LoopPauseResult, LoopToolDeps } from '../loop/driver-face.js'
 import { requiredString } from './args.js'
 import {
@@ -109,7 +109,7 @@ function renderTransitionResult(
   value: TransitionTaskToolValue,
 ): readonly { readonly type: 'text'; readonly text: string }[] {
   if (isForgeToolFailure(value)) return [...formatFailure(value)]
-  const v = value as unknown as TaskSnapshot
+  const v = value as { slug: string; taskStatus: string }
   const where = `${args.slug}/${args.local_id} `
   return [
     {
@@ -249,5 +249,5 @@ export function createTransitionTaskTool(deps: {
         })
       })) as TransitionTaskToolValue
     },
-  })
+  }) as TaskToolDefinitionFace
 }

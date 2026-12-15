@@ -28,12 +28,8 @@ import {
 } from '@dsh-forge/lib-api/tools/format'
 import { withFailureVariantSpec } from '@dsh-forge/lib-api/tools/tool-failure-spec'
 import { workerSourceTaskOf } from '../dispatch-core/assemble.js'
-import type {
-  ReviewTaskAcItem,
-  ReviewTaskAcResult,
-  TasksService,
-} from '../domain/tasks/service.js'
-import { requiredString } from './args.js'
+import type { ReviewTaskAcItem, TasksService } from '../domain/tasks/service.js'
+import { requiredString, type ToolArgsRecord } from './args.js'
 import type { TaskToolDefinitionFace, TaskToolExecFace } from './faces.js'
 
 const TOOL = 'review_task_ac'
@@ -170,7 +166,7 @@ type ReviewTaskAcArgs = InferArgs<typeof REVIEW_TASK_AC_PARAMETERS>
 
 /** results 项形状收窄（criterion/met/evidence 三者必填——缺失/劣形即拒；数组至少 1 项为
  *  方言外约束（minItems 在作者方言不存在），留在执行点显式拒绝——spec 已裁决） */
-function reviewItemsOf(a: Record<string, unknown>): ReviewTaskAcItem[] {
+function reviewItemsOf(a: ToolArgsRecord): ReviewTaskAcItem[] {
   const raw = a['results']
   if (!Array.isArray(raw) || raw.length === 0) {
     throw new Error(
@@ -186,7 +182,7 @@ function reviewItemsOf(a: Record<string, unknown>): ReviewTaskAcItem[] {
           `pass each result as an object`,
       )
     }
-    const it = item as Record<string, unknown>
+    const it = item
     const criterion = requiredString(it, 'criterion', `${TOOL}: results[${i}]`)
     const met = it['met']
     if (typeof met !== 'boolean') {
@@ -244,7 +240,25 @@ export function createReviewTaskAcTool(deps: {
       schema: REVIEW_TASK_AC_OUTPUT_SPEC,
       render(_args, value) {
         if (isForgeToolFailure(value)) return [...formatFailure(value)]
-        const v = value as unknown as ReviewTaskAcResult
+        const v = value as {
+          taskId: string
+          accepted: boolean
+          result: string
+          settlementSeq: number
+          results: {
+            matched: string
+            met: boolean
+            criterion: string
+            evidence: string
+            alignedTo: string | null
+            alignment: string
+            sources: string[]
+          }[]
+          absorbed: string[]
+          unaligned: string[]
+          derivedFixTaskRef?: { slug: string; localId: string }
+          note?: string
+        }
         // 首行 = 复核结论本身：本工具是主会话提交 AC 判定（result=success 全部达成 /
         // blocked 任一未达成），不是「评审被受理」——不得写成 review accepted
         const lines = [
@@ -305,5 +319,5 @@ export function createReviewTaskAcTool(deps: {
         })
       })) as ReviewTaskAcToolValue
     },
-  })
+  }) as TaskToolDefinitionFace
 }

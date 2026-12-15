@@ -35,20 +35,19 @@ import { existsSync } from 'node:fs'
 import { isAbsolute, resolve } from 'node:path'
 import { resolveTaskRef } from '../domain/tasks/query.js'
 import { decodeJson, STRING_ARRAY_SCHEMA } from '../domain/tasks/json-decode.js'
-import {
-  submitTask,
-  type SubmitTaskInput,
-  type SubmitTaskResult,
-} from '../domain/tasks/submit.js'
+import { submitTask, type SubmitTaskInput } from '../domain/tasks/submit.js'
 import type { TaskAcResult, TasksVerbDeps } from '../domain/tasks/types.js'
 import {
   optionalFraction,
   optionalString,
   optionalStringArray,
   requiredString,
+  type ToolArgValue,
+  type ToolArgsRecord,
 } from './args.js'
 import type { TaskToolDefinitionFace, TaskToolExecFace } from './faces.js'
-import type { ForgeDiagEmitFace } from '../faces.js'
+import type { ForgeDiagEmitFace, ToolExecFace } from '../faces.js'
+import type { RuntimeEvidence } from '../db/repositories/settlement-repo.js'
 import { sessionContextOf } from './session.js'
 import type { TaskSettledPayload } from '@dsh-forge/lib-api/plugin-events'
 
@@ -252,7 +251,7 @@ const BLOCK_KINDS = ['new-problem', 'same-family-recurrence'] as const
 type BlockKind = (typeof BLOCK_KINDS)[number]
 
 /** 实际值描述（业务校验错误四要素之二：实际值/实际类型原样回显） */
-function actualOf(v: unknown): string {
+function actualOf(v: ToolArgValue | undefined): string {
   if (v === undefined) return 'absent'
   if (typeof v === 'string') return JSON.stringify(v)
   if (v === null) return 'null'
@@ -263,10 +262,10 @@ function actualOf(v: unknown): string {
 
 /** 嵌套对象取值（非对象即拒——gate/files/evidence/evidence_debt/blocked 五对象共用） */
 function objectAt(
-  a: Record<string, unknown>,
+  a: ToolArgsRecord,
   key: string,
   tool: string,
-): Record<string, unknown> | undefined {
+): ToolArgsRecord | undefined {
   const v = a[key]
   if (v === undefined) return undefined
   if (typeof v !== 'object' || v === null || Array.isArray(v)) {
@@ -275,14 +274,14 @@ function objectAt(
         `pass ${key} as a JSON object with the keys declared in the schema`,
     )
   }
-  return v as Record<string, unknown>
+  return v as ToolArgsRecord
 }
 
 /** gate = {compile, fmt, lint, test, coverage?}：四布尔同给（all-or-none），coverage 0–1 可选。
  *  布尔形由 schema 前置校验承担（ToolArgsError）；all-or-none 与 coverage 0–1 为方言外约束，
  *  留执行点拒（AC） */
 export function gateOf(
-  a: Record<string, unknown>,
+  a: ToolArgsRecord,
   tool = TOOL,
 ): SubmitTaskInput['gate'] {
   const g = objectAt(a, 'gate', tool)
@@ -324,7 +323,7 @@ export function gateOf(
  * recurrence_of 仅随 kind 成组。result=success 带 blocked = 非法组合拒。
  */
 export function blockedOf(
-  a: Record<string, unknown>,
+  a: ToolArgsRecord,
   result: 'success' | 'blocked',
   tool = TOOL,
 ):
@@ -364,7 +363,7 @@ export function blockedOf(
 
 /** files = {created[], modified[], removed[]} 三组解析（组缺席按空数组计） */
 export function filesOf(
-  a: Record<string, unknown>,
+  a: ToolArgsRecord,
   tool = TOOL,
 ):
   | {
@@ -405,18 +404,10 @@ export function filesUnionOf(groups: {
  * 两者可并存（design「交付档位统一」§4——debt 覆盖 e2e 档，tiers 承载集成/单元测试路径）。
  */
 export function evidenceOf(
-  a: Record<string, unknown>,
+  a: ToolArgsRecord,
   tool = TOOL,
 ): {
-  readonly evidence?: {
-    readonly face: 'ui' | 'public-api'
-    readonly artifacts: readonly string[]
-    readonly tiers?: {
-      readonly integration?: readonly string[]
-      readonly unit?: readonly string[]
-    }
-    readonly note?: string
-  }
+  readonly evidence?: RuntimeEvidence
   readonly evidenceDebt?: {
     readonly suite: string
     readonly specs: readonly string[]
@@ -425,110 +416,100 @@ export function evidenceOf(
 } {
   const ev = objectAt(a, 'evidence', tool)
   const debt = objectAt(a, 'evidence_debt', tool)
-  let evidence:
-    | {
-        readonly face: 'ui' | 'public-api'
-        readonly artifacts: readonly string[]
-        readonly tiers?: {
-          readonly integration?: readonly string[]
-          readonly unit?: readonly string[]
-        }
-        readonly note?: string
-      }
-    | undefined
-  if (ev !== undefined) {
-    const face = optionalString(ev, 'face', tool)
-    const artifactsRaw = optionalStringArray(ev, 'artifacts', tool)
-    const artifacts =
-      artifactsRaw !== undefined && artifactsRaw.length > 0
-        ? artifactsRaw
-        : undefined
-    if (face === undefined || artifacts === undefined) {
-      const missing = [
-        ...(face === undefined ? ['evidence.face (non-empty string)'] : []),
-        ...(artifacts === undefined
-          ? ['evidence.artifacts (non-empty array)']
-          : []),
-      ]
-      throw new Error(
-        `${tool}: evidence.face / evidence.artifacts — expected both given together (non-empty), ` +
-          `missing ${missing.join(' and ')} (got ${actualOf(ev['face'])}, ${actualOf(ev['artifacts'])}); ` +
-          `complete the missing keys, or drop the evidence object`,
-      )
-    }
-    // tiers 分组（缺省组视为空——归一由域动词 buildEvidence 承担；词表封闭由任务定义 tiers 承担）
-    const tiersRaw = ev['tiers']
-    let tiers:
-      | {
-          readonly integration?: readonly string[]
-          readonly unit?: readonly string[]
-        }
-      | undefined
-    if (tiersRaw !== undefined) {
-      if (
-        typeof tiersRaw !== 'object' ||
-        tiersRaw === null ||
-        Array.isArray(tiersRaw)
-      ) {
-        throw new Error(
-          `${tool}: evidence.tiers — expected an object with integration/unit path groups, got ${actualOf(tiersRaw)}; ` +
-            `pass tiers as { integration: [...], unit: [...] } with paths taken from evidence.artifacts`,
-        )
-      }
-      const t = tiersRaw as Record<string, unknown>
-      const integration = optionalStringArray(
-        t,
-        'integration',
-        `${tool}: evidence.tiers`,
-      )
-      const unit = optionalStringArray(t, 'unit', `${tool}: evidence.tiers`)
-      tiers = {
-        ...(integration !== undefined ? { integration } : {}),
-        ...(unit !== undefined ? { unit } : {}),
-      }
-    }
-    const note = optionalString(ev, 'note', tool)
-    evidence = {
-      face: face as 'ui' | 'public-api',
-      artifacts,
-      ...(tiers !== undefined ? { tiers } : {}),
-      ...(note !== undefined ? { note } : {}),
-    }
-  }
-  let evidenceDebt:
-    | {
-        readonly suite: string
-        readonly specs: readonly string[]
-        readonly note?: string
-      }
-    | undefined
-  if (debt !== undefined) {
-    const suite = optionalString(debt, 'suite', tool)
-    const specsRaw = optionalStringArray(debt, 'specs', tool)
-    const specs =
-      specsRaw !== undefined && specsRaw.length > 0 ? specsRaw : undefined
-    if (suite === undefined || specs === undefined) {
-      const missing = [
-        ...(suite === undefined
-          ? ['evidence_debt.suite (non-empty string)']
-          : []),
-        ...(specs === undefined
-          ? ['evidence_debt.specs (non-empty array)']
-          : []),
-      ]
-      throw new Error(
-        `${tool}: evidence_debt.suite / evidence_debt.specs — expected both given together (non-empty), ` +
-          `missing ${missing.join(' and ')} (got ${actualOf(debt['suite'])}, ${actualOf(debt['specs'])}); ` +
-          `complete the missing keys, or drop the evidence_debt object`,
-      )
-    }
-    const note = optionalString(debt, 'note', tool)
-    evidenceDebt = { suite, specs, ...(note !== undefined ? { note } : {}) }
-  }
+  const evidence = ev !== undefined ? evidenceFaceOf(ev, tool) : undefined
+  const evidenceDebt =
+    debt !== undefined ? evidenceDebtFaceOf(debt, tool) : undefined
   return {
     ...(evidence !== undefined ? { evidence } : {}),
     ...(evidenceDebt !== undefined ? { evidenceDebt } : {}),
   }
+}
+
+function evidenceFaceOf(ev: ToolArgsRecord, tool: string): RuntimeEvidence {
+  const face = optionalString(ev, 'face', tool)
+  const artifactsRaw = optionalStringArray(ev, 'artifacts', tool)
+  const artifacts =
+    artifactsRaw !== undefined && artifactsRaw.length > 0
+      ? artifactsRaw
+      : undefined
+  if (face === undefined || artifacts === undefined) {
+    const missing = [
+      ...(face === undefined ? ['evidence.face (non-empty string)'] : []),
+      ...(artifacts === undefined
+        ? ['evidence.artifacts (non-empty array)']
+        : []),
+    ]
+    throw new Error(
+      `${tool}: evidence.face / evidence.artifacts — expected both given together (non-empty), ` +
+        `missing ${missing.join(' and ')} (got ${actualOf(ev['face'])}, ${actualOf(ev['artifacts'])}); ` +
+        `complete the missing keys, or drop the evidence object`,
+    )
+  }
+  const tiers = evidenceTiersOf(ev['tiers'], tool)
+  const note = optionalString(ev, 'note', tool)
+  return {
+    face: face as RuntimeEvidence['face'],
+    artifacts,
+    ...(tiers !== undefined ? { tiers } : {}),
+    ...(note !== undefined ? { note } : {}),
+  }
+}
+
+function evidenceTiersOf(
+  tiersRaw: ToolArgValue | undefined,
+  tool: string,
+): RuntimeEvidence['tiers'] | undefined {
+  if (tiersRaw === undefined) return undefined
+  if (
+    typeof tiersRaw !== 'object' ||
+    tiersRaw === null ||
+    Array.isArray(tiersRaw)
+  ) {
+    throw new Error(
+      `${tool}: evidence.tiers — expected an object with integration/unit path groups, got ${actualOf(tiersRaw)}; ` +
+        `pass tiers as { integration: [...], unit: [...] } with paths taken from evidence.artifacts`,
+    )
+  }
+  const t = tiersRaw as ToolArgsRecord
+  const integration = optionalStringArray(
+    t,
+    'integration',
+    `${tool}: evidence.tiers`,
+  )
+  const unit = optionalStringArray(t, 'unit', `${tool}: evidence.tiers`)
+  return {
+    ...(integration !== undefined ? { integration } : {}),
+    ...(unit !== undefined ? { unit } : {}),
+  }
+}
+
+function evidenceDebtFaceOf(
+  debt: ToolArgsRecord,
+  tool: string,
+): {
+  readonly suite: string
+  readonly specs: readonly string[]
+  readonly note?: string
+} {
+  const suite = optionalString(debt, 'suite', tool)
+  const specsRaw = optionalStringArray(debt, 'specs', tool)
+  const specs =
+    specsRaw !== undefined && specsRaw.length > 0 ? specsRaw : undefined
+  if (suite === undefined || specs === undefined) {
+    const missing = [
+      ...(suite === undefined
+        ? ['evidence_debt.suite (non-empty string)']
+        : []),
+      ...(specs === undefined ? ['evidence_debt.specs (non-empty array)'] : []),
+    ]
+    throw new Error(
+      `${tool}: evidence_debt.suite / evidence_debt.specs — expected both given together (non-empty), ` +
+        `missing ${missing.join(' and ')} (got ${actualOf(debt['suite'])}, ${actualOf(debt['specs'])}); ` +
+        `complete the missing keys, or drop the evidence_debt object`,
+    )
+  }
+  const note = optionalString(debt, 'note', tool)
+  return { suite, specs, ...(note !== undefined ? { note } : {}) }
 }
 
 /**
@@ -536,7 +517,7 @@ export function evidenceOf(
  * （省略按 0 条计）；判据原文不回抄——由 execute 按定义同序补齐。
  */
 export function acResultsOf(
-  a: Record<string, unknown>,
+  a: ToolArgsRecord,
   definition: readonly string[],
   tool = TOOL,
 ): Omit<TaskAcResult, 'criterion'>[] | undefined {
@@ -571,7 +552,7 @@ export function acResultsOf(
           `pass each ac_results item as an object`,
       )
     }
-    const it = item as Record<string, unknown>
+    const it = item
     const met = it['met']
     if (typeof met !== 'boolean') {
       throw new Error(
@@ -604,8 +585,7 @@ function missingEvidenceFiles(
   })
 }
 
-/** tool 定义工厂（deps 注入 verbDeps——域结算动词薄封装） */
-export function createSubmitTaskTool(deps: {
+export interface SubmitTaskToolDeps {
   readonly verbDeps: TasksVerbDeps
   readonly resolveProjectKey: (exec: TaskToolExecFace) => string
   /**
@@ -614,36 +594,161 @@ export function createSubmitTaskTool(deps: {
    */
   readonly emitTaskSettled?: (payload: TaskSettledPayload) => void
   readonly diag?: ForgeDiagEmitFace
-}): TaskToolDefinitionFace {
-  /** 输出 schema（作者方言——defineTool 唯一真源；顶层严格，嵌套行对象开放） */
-  const SUBMIT_TASK_OUTPUT_SPEC = withFailureVariantSpec({
-    type: 'object',
-    additionalProperties: false,
-    properties: {
-      taskId: { type: 'string', required: true },
-      status: {
-        type: 'string',
-        required: true,
-        description: 'Task status after the submit (completed or blocked).',
-      },
-      restored: {
-        type: 'array',
-        required: true,
-        items: { type: 'object', additionalProperties: true },
-        description:
-          'slug/localId natural keys auto-restored by the recovery hook (source tasks whose fix completed).',
-      },
-      recurrenceAdvisories: {
-        type: 'array',
-        items: { type: 'object', additionalProperties: true },
-        description:
-          'T2 recurrence advisories (blocked submit cross-check — soft signals, not rejections; present only when triggered).',
-      },
+}
+
+/** 输出 schema（作者方言——defineTool 唯一真源；顶层严格，嵌套行对象开放） */
+const SUBMIT_TASK_OUTPUT_SPEC = withFailureVariantSpec({
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    taskId: { type: 'string', required: true },
+    status: {
+      type: 'string',
+      required: true,
+      description: 'Task status after the submit (completed or blocked).',
     },
-  } as const)
+    restored: {
+      type: 'array',
+      required: true,
+      items: { type: 'object', additionalProperties: true },
+      description:
+        'slug/localId natural keys auto-restored by the recovery hook (source tasks whose fix completed).',
+    },
+    recurrenceAdvisories: {
+      type: 'array',
+      items: { type: 'object', additionalProperties: true },
+      description:
+        'T2 recurrence advisories (blocked submit cross-check — soft signals, not rejections; present only when triggered).',
+    },
+  },
+} as const)
 
-  type SubmitTaskValue = InferValue<typeof SUBMIT_TASK_OUTPUT_SPEC>
+type SubmitTaskValue = InferValue<typeof SUBMIT_TASK_OUTPUT_SPEC>
 
+async function submitTaskExecute(
+  deps: SubmitTaskToolDeps,
+  args: SubmitTaskArgs,
+  exec: TaskToolExecFace,
+): Promise<SubmitTaskValue> {
+  const a = args
+  // 必填非空（方言外语义——schema 保证在场与 string 类型）；result 词表由 schema enum
+  // 前置校验承担（ToolArgsError），执行体不再收窄
+  const slug = requiredString(a, 'slug', TOOL)
+  const localId = requiredString(a, 'local_id', TOOL)
+  const result = a.result
+  const projectKey = deps.resolveProjectKey(exec)
+  const gate = gateOf(a, TOOL)
+  const blocked = blockedOf(a, result, TOOL)
+  const files = filesOf(a, TOOL)
+  const { evidence, evidenceDebt } = evidenceOf(a, TOOL)
+
+  // 判据定义取数（服务端能算的不让 agent 报）：条数同数门 + 判据原文同序补齐
+  const row = resolveTaskRef(deps.verbDeps.db, projectKey, {
+    slug,
+    localId,
+  })
+  const definition: readonly string[] =
+    row.ac_json !== null
+      ? (decodeJson(
+          row.ac_json,
+          STRING_ARRAY_SCHEMA,
+          deps.verbDeps.onDiag,
+          'ac_json',
+        ) ?? [])
+      : []
+  const acShaped = acResultsOf(a, definition, TOOL)
+  const acceptanceCriteria: TaskAcResult[] | undefined = acShaped?.map(
+    (item, i) => ({
+      criterion: definition[i] as string,
+      ...item,
+    }),
+  )
+
+  // 证据真实性门（bug faf0ca57①——仅挂 success 结算，收窄后只核 evidence.artifacts）：
+  // 引用文件缺席 = 拒结算信封指认
+  if (result === 'success' && evidence !== undefined) {
+    const session = sessionContextOf(exec as ToolExecFace)
+    const missing = missingEvidenceFiles(evidence.artifacts, session.cwd)
+    if (missing.length > 0) {
+      throw new Error(
+        `${TOOL}: evidence.artifacts — expected every referenced artifact to exist on disk, ` +
+          `missing ${missing.length} path(s): ${missing.join(', ')}; ` +
+          `archive the forensic artifacts at the listed paths before settling result=success`,
+      )
+    }
+  }
+
+  const input: SubmitTaskInput = {
+    projectKey,
+    taskRef: { slug, localId },
+    result,
+    ...(blocked !== undefined
+      ? {
+          reason: blocked.reason,
+          blockClassification: {
+            kind: blocked.kind,
+            ...(blocked.recurrenceOf !== undefined
+              ? { recurrenceOf: blocked.recurrenceOf }
+              : {}),
+          },
+        }
+      : {}),
+    ...(optionalString(a, 'summary', TOOL) !== undefined
+      ? { summary: optionalString(a, 'summary', TOOL) }
+      : {}),
+    ...(files !== undefined
+      ? {
+          files: filesUnionOf(files),
+          filesCreated: files.created,
+          filesModified: files.modified,
+          filesRemoved: files.removed,
+        }
+      : {}),
+    ...(acceptanceCriteria !== undefined ? { acceptanceCriteria } : {}),
+    ...(optionalStringArray(a, 'key_decisions', TOOL) !== undefined
+      ? { keyDecisions: optionalStringArray(a, 'key_decisions', TOOL) }
+      : {}),
+    ...(optionalString(a, 'notes', TOOL) !== undefined
+      ? { notes: optionalString(a, 'notes', TOOL) }
+      : {}),
+    ...(gate !== undefined ? { gate } : {}),
+    ...(optionalString(a, 'commit_hash', TOOL) !== undefined
+      ? { commitHash: optionalString(a, 'commit_hash', TOOL) }
+      : {}),
+    ...(evidenceDebt !== undefined ? { evidenceDebt } : {}),
+    ...(evidence !== undefined ? { runtimeEvidence: evidence } : {}),
+  }
+  const settled = await submitTask(deps.verbDeps, input)
+  // forge/task-settled 告知事件（plugin-interaction-contract M1）：只有 success 结算发
+  //（blocked 结算不改 AC 投影成功面，不发）；载荷只带定位键——Goal 推进所需 AC 结算
+  // 数据由 spec 监听体经 forge/task-settlements-query 回查，不入载荷。告知事件零结算
+  // 正确性依赖：发射缝缺席 = 不发，不抛不阻断结算。
+  if (settled.status === 'completed') {
+    deps.emitTaskSettled?.({
+      projectKey,
+      containerSlug: slug,
+      taskLocalId: localId,
+      result: 'success',
+    })
+  }
+  // 嵌套行对象摊平为匿名形（同 JSON 载荷的浅拷贝收口，零行为变化）
+  return {
+    ...settled,
+    restored: settled.restored.map((r) => ({ ...r })),
+    ...(settled.recurrenceAdvisories !== undefined
+      ? {
+          recurrenceAdvisories: settled.recurrenceAdvisories.map((a) => ({
+            ...a,
+          })),
+        }
+      : {}),
+  } as SubmitTaskValue
+}
+
+/** tool 定义工厂（deps 注入 verbDeps——域结算动词薄封装） */
+export function createSubmitTaskTool(
+  deps: SubmitTaskToolDeps,
+): TaskToolDefinitionFace {
   // 工具级瘦身：只写 schema 表达不了的信息——工具职责与定位键、条件必填、互斥与同给、
   // 值的来源与取法、主 agent 代结算。schema 已声明的类型/枚举/必填/上下界不复述，
   // 退役参数名不出现（整词、前一字符非 `.`），也不写迁移提示。
@@ -673,7 +778,12 @@ export function createSubmitTaskTool(deps: {
       schema: SUBMIT_TASK_OUTPUT_SPEC,
       render(_args, value) {
         if (isForgeToolFailure(value)) return [...formatFailure(value)]
-        const v = value as unknown as SubmitTaskResult
+        const v = value as {
+          taskId: string
+          status: string
+          restored: { slug: string; localId: string }[]
+          recurrenceAdvisories?: { kind: string; message: string }[]
+        }
         const lines = [
           `- taskId: ${v.taskId}`,
           ...v.restored.map(
@@ -695,110 +805,7 @@ export function createSubmitTaskTool(deps: {
       args: SubmitTaskArgs,
       exec: TaskToolExecFace,
     ): Promise<SubmitTaskValue> {
-      const a = args
-      // 必填非空（方言外语义——schema 保证在场与 string 类型）；result 词表由 schema enum
-      // 前置校验承担（ToolArgsError），执行体不再收窄
-      const slug = requiredString(a, 'slug', TOOL)
-      const localId = requiredString(a, 'local_id', TOOL)
-      const result = a.result
-      const projectKey = deps.resolveProjectKey(exec)
-      const gate = gateOf(a, TOOL)
-      const blocked = blockedOf(a, result, TOOL)
-      const files = filesOf(a, TOOL)
-      const { evidence, evidenceDebt } = evidenceOf(a, TOOL)
-
-      // 判据定义取数（服务端能算的不让 agent 报）：条数同数门 + 判据原文同序补齐
-      const row = resolveTaskRef(deps.verbDeps.db, projectKey, {
-        slug,
-        localId,
-      })
-      const definition: readonly string[] =
-        row.ac_json !== null
-          ? (decodeJson(
-              row.ac_json,
-              STRING_ARRAY_SCHEMA,
-              deps.verbDeps.onDiag,
-              'ac_json',
-            ) ?? [])
-          : []
-      const acShaped = acResultsOf(a, definition, TOOL)
-      const acceptanceCriteria: TaskAcResult[] | undefined = acShaped?.map(
-        (item, i) => ({
-          criterion: definition[i] as string,
-          ...item,
-        }),
-      )
-
-      // 证据真实性门（bug faf0ca57①——仅挂 success 结算，收窄后只核 evidence.artifacts）：
-      // 引用文件缺席 = 拒结算信封指认
-      if (result === 'success' && evidence !== undefined) {
-        const session = sessionContextOf(
-          exec as unknown as Parameters<typeof sessionContextOf>[0],
-        )
-        const missing = missingEvidenceFiles(evidence.artifacts, session.cwd)
-        if (missing.length > 0) {
-          throw new Error(
-            `${TOOL}: evidence.artifacts — expected every referenced artifact to exist on disk, ` +
-              `missing ${missing.length} path(s): ${missing.join(', ')}; ` +
-              `archive the forensic artifacts at the listed paths before settling result=success`,
-          )
-        }
-      }
-
-      const input: SubmitTaskInput = {
-        projectKey,
-        taskRef: { slug, localId },
-        result,
-        ...(blocked !== undefined
-          ? {
-              reason: blocked.reason,
-              blockClassification: {
-                kind: blocked.kind,
-                ...(blocked.recurrenceOf !== undefined
-                  ? { recurrenceOf: blocked.recurrenceOf }
-                  : {}),
-              },
-            }
-          : {}),
-        ...(optionalString(a, 'summary', TOOL) !== undefined
-          ? { summary: optionalString(a, 'summary', TOOL) }
-          : {}),
-        ...(files !== undefined
-          ? {
-              files: filesUnionOf(files),
-              filesCreated: files.created,
-              filesModified: files.modified,
-              filesRemoved: files.removed,
-            }
-          : {}),
-        ...(acceptanceCriteria !== undefined ? { acceptanceCriteria } : {}),
-        ...(optionalStringArray(a, 'key_decisions', TOOL) !== undefined
-          ? { keyDecisions: optionalStringArray(a, 'key_decisions', TOOL) }
-          : {}),
-        ...(optionalString(a, 'notes', TOOL) !== undefined
-          ? { notes: optionalString(a, 'notes', TOOL) }
-          : {}),
-        ...(gate !== undefined ? { gate } : {}),
-        ...(optionalString(a, 'commit_hash', TOOL) !== undefined
-          ? { commitHash: optionalString(a, 'commit_hash', TOOL) }
-          : {}),
-        ...(evidenceDebt !== undefined ? { evidenceDebt } : {}),
-        ...(evidence !== undefined ? { runtimeEvidence: evidence } : {}),
-      }
-      const settled = await submitTask(deps.verbDeps, input)
-      // forge/task-settled 告知事件（plugin-interaction-contract M1）：只有 success 结算发
-      //（blocked 结算不改 AC 投影成功面，不发）；载荷只带定位键——Goal 推进所需 AC 结算
-      // 数据由 spec 监听体经 forge/task-settlements-query 回查，不入载荷。告知事件零结算
-      // 正确性依赖：发射缝缺席 = 不发，不抛不阻断结算。
-      if (settled.status === 'completed') {
-        deps.emitTaskSettled?.({
-          projectKey,
-          containerSlug: slug,
-          taskLocalId: localId,
-          result: 'success',
-        })
-      }
-      return settled as unknown as SubmitTaskValue
+      return submitTaskExecute(deps, args, exec)
     },
-  })
+  }) as TaskToolDefinitionFace
 }

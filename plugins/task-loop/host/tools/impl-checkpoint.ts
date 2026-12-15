@@ -206,6 +206,14 @@ const RECORD_CHECKPOINT_PARAMETERS = {
 
 type RecordCheckpointArgs = InferArgs<typeof RECORD_CHECKPOINT_PARAMETERS>
 
+type CheckpointRowView = { [K in keyof CheckpointRow]: CheckpointRow[K] }
+type CheckpointMetricsView = {
+  [K in keyof CheckpointMetrics]: CheckpointMetrics[K]
+}
+type FailedContainerView = {
+  [K in keyof FailedContainer]: FailedContainer[K]
+}
+
 /** record tool 定义工厂（域 appendCheckpoint 薄封装——typed 错误域内抛出） */
 export function createRecordImplCheckpointTool(
   deps: ImplCheckpointToolDeps,
@@ -219,7 +227,7 @@ export function createRecordImplCheckpointTool(
       schema: RECORD_OUTPUT_SPEC,
       render(_args, value) {
         if (isForgeToolFailure(value)) return [...formatFailure(value)]
-        const { checkpoint } = value as unknown as { checkpoint: CheckpointRow }
+        const { checkpoint } = value as { checkpoint: CheckpointRowView }
         const mark = `${checkpoint.mark}${checkpoint.waveSeq !== undefined ? `#${String(checkpoint.waveSeq)}` : ''}`
         const bits = [`- ${mark}`]
         bits.push(`  container: ${checkpoint.slug}`)
@@ -290,9 +298,11 @@ export function createRecordImplCheckpointTool(
         baseCommitHash: head ?? '',
         snapshots,
       })
-      return { checkpoint } as unknown as RecordCheckpointValue
+      return { checkpoint } as {
+        checkpoint: CheckpointRowView
+      } as RecordCheckpointValue
     },
-  })
+  }) as TaskToolDefinitionFace
 }
 
 // ─────────────────────────── query_impl_checkpoints ───────────────────────────
@@ -370,6 +380,65 @@ const QUERY_CHECKPOINTS_PARAMETERS = {
 
 type QueryCheckpointsArgs = InferArgs<typeof QUERY_CHECKPOINTS_PARAMETERS>
 
+async function crossContainerCheckpoints(
+  deps: ImplCheckpointToolDeps,
+  projectKey: string,
+  marks: readonly CheckpointMark[] | undefined,
+): Promise<{
+  checkpoints: CheckpointRow[]
+  failedContainers?: FailedContainer[]
+}> {
+  const cards = await deps.tasks.listTasks({ projectKey })
+  const slugs = [...new Set(cards.map((t) => t.slug))]
+  const grouped = await Promise.all(
+    slugs.map(
+      async (
+        slug,
+      ): Promise<{
+        rows: readonly CheckpointRow[]
+        failed?: FailedContainer
+      }> => {
+        try {
+          return {
+            rows: await deps.checkpoints.listCheckpoints({
+              projectKey,
+              slug,
+              ...(marks !== undefined ? { marks } : {}),
+            }),
+          }
+        } catch (cause) {
+          return {
+            rows: [],
+            failed: {
+              slug,
+              error: cause instanceof Error ? cause.message : String(cause),
+            },
+          }
+        }
+      },
+    ),
+  )
+  const checkpoints = grouped
+    .flatMap((g) => g.rows)
+    .slice()
+    .sort((a, b) =>
+      a.createdAt < b.createdAt
+        ? -1
+        : a.createdAt > b.createdAt
+          ? 1
+          : a.id < b.id
+            ? -1
+            : 1,
+    )
+  const failedContainers = grouped.flatMap((g) =>
+    g.failed !== undefined ? [g.failed] : [],
+  )
+  return {
+    checkpoints,
+    ...(failedContainers.length > 0 ? { failedContainers } : {}),
+  }
+}
+
 /** query tool 定义工厂（单容器时间线 + 硬指标 / 跨容器清单——双形态合并单工具） */
 export function createQueryImplCheckpointsTool(
   deps: ImplCheckpointToolDeps,
@@ -383,8 +452,11 @@ export function createQueryImplCheckpointsTool(
       schema: QUERY_OUTPUT_SPEC,
       render(_args, value) {
         if (isForgeToolFailure(value)) return [...formatFailure(value)]
-        const { checkpoints, metrics, failedContainers } =
-          value as unknown as QueryImplCheckpointsResult
+        const { checkpoints, metrics, failedContainers } = value as {
+          checkpoints: CheckpointRowView[]
+          metrics?: CheckpointMetricsView
+          failedContainers?: FailedContainerView[]
+        }
         const withSlug = metrics === undefined
         const lines =
           checkpoints.length === 0
@@ -431,58 +503,22 @@ export function createQueryImplCheckpointsTool(
         return {
           checkpoints,
           metrics: computeCheckpointMetrics(checkpoints),
-        } as unknown as QueryCheckpointsValue
+        } as {
+          checkpoints: CheckpointRowView[]
+          metrics: CheckpointMetricsView
+        } as QueryCheckpointsValue
       }
-      // 跨容器形态：任务域枚举容器后逐容器取流水——单容器失败不影响其它容器且列出
-      const cards = await deps.tasks.listTasks({ projectKey })
-      const slugs = [...new Set(cards.map((t) => t.slug))]
-      const grouped = await Promise.all(
-        slugs.map(
-          async (
-            slug,
-          ): Promise<{
-            rows: readonly CheckpointRow[]
-            failed?: FailedContainer
-          }> => {
-            try {
-              return {
-                rows: await deps.checkpoints.listCheckpoints({
-                  projectKey,
-                  slug,
-                  ...(marks !== undefined ? { marks } : {}),
-                }),
-              }
-            } catch (cause) {
-              return {
-                rows: [],
-                failed: {
-                  slug,
-                  error: cause instanceof Error ? cause.message : String(cause),
-                },
-              }
-            }
-          },
-        ),
-      )
-      const checkpoints = grouped
-        .flatMap((g) => g.rows)
-        .slice()
-        .sort((a, b) =>
-          a.createdAt < b.createdAt
-            ? -1
-            : a.createdAt > b.createdAt
-              ? 1
-              : a.id < b.id
-                ? -1
-                : 1,
-        )
-      const failedContainers = grouped.flatMap((g) =>
-        g.failed !== undefined ? [g.failed] : [],
-      )
+      // 跨容器形态：单容器失败不影响其它容器且列出（helper 单点）
+      const cross = await crossContainerCheckpoints(deps, projectKey, marks)
       return {
-        checkpoints,
-        ...(failedContainers.length > 0 ? { failedContainers } : {}),
-      } as unknown as QueryCheckpointsValue
+        checkpoints: cross.checkpoints,
+        ...(cross.failedContainers !== undefined
+          ? { failedContainers: cross.failedContainers }
+          : {}),
+      } as {
+        checkpoints: CheckpointRowView[]
+        failedContainers?: FailedContainerView[]
+      } as QueryCheckpointsValue
     },
-  })
+  }) as TaskToolDefinitionFace
 }

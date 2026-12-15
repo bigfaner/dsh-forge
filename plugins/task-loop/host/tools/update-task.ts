@@ -162,11 +162,33 @@ export interface UpdateTaskToolResult
 
 /** 更新后快照 → 模型可见文本（✓ 首行 + 更新字段可见键值行 + 前置节带 origin） */
 function renderUpdateResult(
-  _args: unknown,
+  _args: UpdateTaskArgs,
   value: UpdateTaskToolValue,
 ): readonly { readonly type: 'text'; readonly text: string }[] {
   if (isForgeToolFailure(value)) return [...formatFailure(value)]
-  const v = value as unknown as UpdateTaskToolResult
+  const v = value as {
+    taskId: string
+    taskType: string
+    priority?: string
+    complexity: string
+    tiers?: string[]
+    brief?: string
+    acceptanceCriteria?: string[]
+    context?: Record<string, string>
+    prerequisites: {
+      slug: string
+      localId: string
+      taskStatus: string
+      origin?: string
+    }[]
+    updatedAt: string
+    createdAt: string
+    breaking: boolean
+    slug: string
+    localId: string
+    taskStatus: string
+    title: string
+  }
   const entries = [
     `- taskId: ${v.taskId}`,
     `- type: ${v.taskType}${v.priority !== undefined ? `, priority ${v.priority}` : ''}, complexity ${v.complexity}`,
@@ -194,7 +216,7 @@ function renderUpdateResult(
 
 /** depends_on 增量参数解析（工具层单点——形制校验 + 与当前前置边求差得整体置换终集） */
 function parseDependsOnAdjustment(
-  raw: unknown,
+  raw: NonNullable<UpdateTaskArgs['depends_on']>,
   tool: string,
   currentPrerequisiteIds: ReadonlySet<string>,
 ): {
@@ -207,7 +229,7 @@ function parseDependsOnAdjustment(
         `(same name as add_tasks depends_on but different shape: add_tasks declares the set wholesale)`,
     )
   }
-  const d = raw as Record<string, unknown>
+  const d = raw
   const unknownKeys = Object.keys(d).filter(
     (k) => k !== 'add' && k !== 'remove',
   )
@@ -259,13 +281,120 @@ function parseDependsOnAdjustment(
   return { final, messages: [] }
 }
 
-/** tool 定义工厂（deps 注入 verbDeps——域写动词薄封装 + 前置边读经 queryTask；
- *  expertQueryEmitOf = 专家查询发射缝现查——expert 校验同建卡口径，池未装载只校验键格式） */
-export function createUpdateTaskTool(deps: {
+export interface UpdateTaskToolDeps {
   readonly verbDeps: TasksVerbDeps
   readonly resolveProjectKey: (exec: TaskToolExecFace) => string
   readonly expertQueryEmitOf?: () => PluginEventEmit | undefined
-}): TaskToolDefinitionFace {
+}
+
+async function updateTaskExecute(
+  deps: UpdateTaskToolDeps,
+  args: UpdateTaskArgs,
+  exec: TaskToolExecFace,
+): Promise<UpdateTaskToolValue> {
+  return (await callToolFace(async () => {
+    // 必填非空（方言外语义——schema 保证在场与 string 类型）；priority/complexity 词表
+    // 由 schema enum 前置校验承担（ToolArgsError），执行体不再收窄
+    const slug = requiredString(args, 'slug', TOOL)
+    const localId = requiredString(args, 'local_id', TOOL)
+    const projectKey = deps.resolveProjectKey(exec)
+    const taskRef = { slug, localId }
+    const input: UpdateTaskInput = {
+      projectKey,
+      taskRef,
+      // 空串视为缺省（方言外语义，optionalString 单源）
+      ...(optionalString(args, 'title', TOOL) !== undefined
+        ? { title: optionalString(args, 'title', TOOL) }
+        : {}),
+      ...(args.priority !== undefined ? { priority: args.priority } : {}),
+      ...(args.complexity !== undefined ? { complexity: args.complexity } : {}),
+      ...(optionalString(args, 'brief', TOOL) !== undefined
+        ? { brief: optionalString(args, 'brief', TOOL) }
+        : {}),
+      // 元素非空（方言外语义，optionalStringArray 单源）
+      ...(optionalStringArray(args, 'acceptance_criteria', TOOL) !== undefined
+        ? {
+            acceptanceCriteria: optionalStringArray(
+              args,
+              'acceptance_criteria',
+              TOOL,
+            )!,
+          }
+        : {}),
+      ...(args.scope !== undefined
+        ? { scope: args.scope as UpdateTaskInput['scope'] }
+        : {}),
+      ...(args.context !== undefined
+        ? { context: parseContextEntries(args.context, TOOL) }
+        : {}),
+    }
+    // expert 校验同建卡（工具层单点——键形制必查；专家服务在场时键须存在且启用，
+    // 违例错误文本列出当前可用专家键；服务缺席只校验键格式——AGENTS 1.6 现查）
+    let expert: string | undefined
+    if (args.expert !== undefined) {
+      if (!EXPERT_KEY_PATTERN.test(args.expert)) {
+        throw new Error(
+          `${TOOL}: expert must be an expert key matching ^[a-z][a-z0-9-]*$ (available keys via list_experts)`,
+        )
+      }
+      const err = await expertFieldError(
+        args.expert,
+        deps.expertQueryEmitOf?.(),
+      )
+      if (err !== undefined) {
+        throw new Error(`${TOOL}: ${err.message} (fix: ${err.fixHint})`)
+      }
+      expert = args.expert
+    }
+    // 「至少 1 项」为方言外约束（minItems 在作者方言不存在），留在执行点显式拒绝——
+    // spec 已裁决；词表由 schema enum 前置校验承担（ToolArgsError）
+    let tiers: readonly string[] | undefined
+    if (args.tiers !== undefined) {
+      if (args.tiers.length === 0) {
+        throw new Error(
+          `${TOOL}: tiers must be a non-empty list of values from the delivery tiers vocabulary (same rules as at card creation)`,
+        )
+      }
+      tiers = args.tiers
+    }
+    // depends_on 增量语义：读当前前置边 → 校验 → 求增删后终集 → 域动词整体置换
+    let dependsOn: readonly string[] | undefined
+    if (args.depends_on !== undefined) {
+      const before = await queryTask(deps.verbDeps, {
+        projectKey,
+        taskRef,
+        include: { prerequisites: true },
+      })
+      const currentIds = new Set(
+        (before.prerequisites ?? []).map((p) => p.localId),
+      )
+      dependsOn = parseDependsOnAdjustment(
+        args.depends_on,
+        TOOL,
+        currentIds,
+      ).final
+    }
+    const snapshot = await updateTask(deps.verbDeps, {
+      ...input,
+      ...(expert !== undefined ? { expert } : {}),
+      ...(tiers !== undefined ? { tiers } : {}),
+      ...(dependsOn !== undefined ? { dependsOn } : {}),
+    })
+    // 前置节带 origin（更新后重读——queryTask 前置 SQL 恒选 origin）
+    const after = await queryTask(deps.verbDeps, {
+      projectKey,
+      taskRef,
+      include: { prerequisites: true },
+    })
+    return { ...snapshot, prerequisites: after.prerequisites ?? [] }
+  })) as UpdateTaskToolValue
+}
+
+/** tool 定义工厂（deps 注入 verbDeps——域写动词薄封装 + 前置边读经 queryTask；
+ *  expertQueryEmitOf = 专家查询发射缝现查——expert 校验同建卡口径，池未装载只校验键格式） */
+export function createUpdateTaskTool(
+  deps: UpdateTaskToolDeps,
+): TaskToolDefinitionFace {
   return defineTool({
     name: TOOL,
     description:
@@ -281,105 +410,7 @@ export function createUpdateTaskTool(deps: {
       args: UpdateTaskArgs,
       exec: TaskToolExecFace,
     ): Promise<UpdateTaskToolValue> {
-      return (await callToolFace(async () => {
-        // 必填非空（方言外语义——schema 保证在场与 string 类型）；priority/complexity 词表
-        // 由 schema enum 前置校验承担（ToolArgsError），执行体不再收窄
-        const slug = requiredString(args, 'slug', TOOL)
-        const localId = requiredString(args, 'local_id', TOOL)
-        const projectKey = deps.resolveProjectKey(exec)
-        const taskRef = { slug, localId }
-        const input: UpdateTaskInput = {
-          projectKey,
-          taskRef,
-          // 空串视为缺省（方言外语义，optionalString 单源）
-          ...(optionalString(args, 'title', TOOL) !== undefined
-            ? { title: optionalString(args, 'title', TOOL) }
-            : {}),
-          ...(args.priority !== undefined ? { priority: args.priority } : {}),
-          ...(args.complexity !== undefined
-            ? { complexity: args.complexity }
-            : {}),
-          ...(optionalString(args, 'brief', TOOL) !== undefined
-            ? { brief: optionalString(args, 'brief', TOOL) }
-            : {}),
-          // 元素非空（方言外语义，optionalStringArray 单源）
-          ...(optionalStringArray(args, 'acceptance_criteria', TOOL) !==
-          undefined
-            ? {
-                acceptanceCriteria: optionalStringArray(
-                  args,
-                  'acceptance_criteria',
-                  TOOL,
-                )!,
-              }
-            : {}),
-          ...(args.scope !== undefined
-            ? { scope: args.scope as UpdateTaskInput['scope'] }
-            : {}),
-          ...(args.context !== undefined
-            ? { context: parseContextEntries(args.context, TOOL) }
-            : {}),
-        }
-        // expert 校验同建卡（工具层单点——键形制必查；专家服务在场时键须存在且启用，
-        // 违例错误文本列出当前可用专家键；服务缺席只校验键格式——AGENTS 1.6 现查）
-        let expert: string | undefined
-        if (args.expert !== undefined) {
-          if (!EXPERT_KEY_PATTERN.test(args.expert)) {
-            throw new Error(
-              `${TOOL}: expert must be an expert key matching ^[a-z][a-z0-9-]*$ (available keys via list_experts)`,
-            )
-          }
-          const err = await expertFieldError(
-            args.expert,
-            deps.expertQueryEmitOf?.(),
-          )
-          if (err !== undefined) {
-            throw new Error(`${TOOL}: ${err.message} (fix: ${err.fixHint})`)
-          }
-          expert = args.expert
-        }
-        // 「至少 1 项」为方言外约束（minItems 在作者方言不存在），留在执行点显式拒绝——
-        // spec 已裁决；词表由 schema enum 前置校验承担（ToolArgsError）
-        let tiers: readonly string[] | undefined
-        if (args.tiers !== undefined) {
-          if (args.tiers.length === 0) {
-            throw new Error(
-              `${TOOL}: tiers must be a non-empty list of values from the delivery tiers vocabulary (same rules as at card creation)`,
-            )
-          }
-          tiers = args.tiers
-        }
-        // depends_on 增量语义：读当前前置边 → 校验 → 求增删后终集 → 域动词整体置换
-        let dependsOn: readonly string[] | undefined
-        if (args.depends_on !== undefined) {
-          const before = await queryTask(deps.verbDeps, {
-            projectKey,
-            taskRef,
-            include: { prerequisites: true },
-          })
-          const currentIds = new Set(
-            (before.prerequisites ?? []).map((p) => p.localId),
-          )
-          dependsOn = parseDependsOnAdjustment(
-            args.depends_on,
-            TOOL,
-            currentIds,
-          ).final
-        }
-        const snapshot = await updateTask(deps.verbDeps, {
-          ...input,
-          ...(expert !== undefined ? { expert } : {}),
-          ...(tiers !== undefined ? { tiers } : {}),
-          ...(dependsOn !== undefined ? { dependsOn } : {}),
-        })
-        // 前置节带 origin（更新后重读——queryTask 前置 SQL 恒选 origin）
-        const after = await queryTask(deps.verbDeps, {
-          projectKey,
-          taskRef,
-          include: { prerequisites: true },
-        })
-        return { ...snapshot, prerequisites: after.prerequisites ?? [] }
-      })) as UpdateTaskToolValue
+      return updateTaskExecute(deps, args, exec)
     },
-  })
+  }) as TaskToolDefinitionFace
 }

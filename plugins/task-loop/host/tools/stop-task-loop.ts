@@ -87,11 +87,11 @@ const STOP_TASK_LOOP_PARAMETERS = {
 type StopTaskLoopArgs = InferArgs<typeof STOP_TASK_LOOP_PARAMETERS>
 
 function renderStopTaskLoopResult(
-  _args: unknown,
+  _args: StopTaskLoopArgs,
   value: StopTaskLoopValue,
 ): { readonly type: 'text'; readonly text: string }[] {
   if (isForgeToolFailure(value)) return [...formatFailure(value)]
-  const v = value as unknown as StopTaskLoopResult
+  const v = value as StopTaskLoopResult
   if (v.kind === 'cleared') {
     return [
       {
@@ -230,7 +230,7 @@ export function createStopTaskLoopTool(
       args: StopTaskLoopArgs,
       exec: TaskToolExecFace,
     ): Promise<StopTaskLoopValue> {
-      return (await run(args, exec)) as unknown as StopTaskLoopValue
+      return (await run(args, exec)) as StopTaskLoopValue
     },
-  })
+  }) as TaskToolDefinitionFace
 }
