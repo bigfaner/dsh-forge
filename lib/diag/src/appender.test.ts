@@ -8,7 +8,7 @@ import {
   type AppenderDriver,
   type DiagHandlerRegistrar,
 } from './appender.js'
-import { DIAG_EVENT, type DiagEventPayload } from './diag.js'
+import { DIAG_EVENT, type DiagEventPayload } from '@dsh-forge/lib-api/diag'
 
 const LOGS = join('X:', 'logs')
 
