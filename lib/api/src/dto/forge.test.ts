@@ -149,7 +149,7 @@ describe('AC1 服务面方法签名锚（Interface 1–5 逐项在场）', () =>
     expectTypeOf<ProjectPatch['name']>().toEqualTypeOf<string | undefined>()
     // 编译期赋值面：拖拽全量重编号负载合法
     const patch: ProjectPatch = { sortOrders: { p1: 1, p2: 2 } }
-    expect(patch.sortOrders).toBeDefined()
+    expect(patch.sortOrders).toEqual({ p1: 1, p2: 2 })
     const summary: ProjectSummary = {
       id: 'p1',
       workspaceId: 'w1',

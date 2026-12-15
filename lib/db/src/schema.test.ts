@@ -152,7 +152,7 @@ describe('v3 sort_order 迁移行为（project-manual-order 1.1）', () => {
         }
       >(`SELECT digest FROM migration_digests WHERE version = 3`)
       .get()
-    expect(digest3?.digest).toBeTruthy()
+    expect(digest3?.digest).toBeTypeOf('string')
     const digest4 = db
       .prepare<
         SQLInputValue | undefined,
@@ -161,7 +161,7 @@ describe('v3 sort_order 迁移行为（project-manual-order 1.1）', () => {
         }
       >(`SELECT digest FROM migration_digests WHERE version = 4`)
       .get()
-    expect(digest4?.digest).toBeTruthy()
+    expect(digest4?.digest).toBeTypeOf('string')
     const digest5 = db
       .prepare<
         SQLInputValue | undefined,
@@ -170,7 +170,7 @@ describe('v3 sort_order 迁移行为（project-manual-order 1.1）', () => {
         }
       >(`SELECT digest FROM migration_digests WHERE version = 5`)
       .get()
-    expect(digest5?.digest).toBeTruthy()
+    expect(digest5?.digest).toBeTypeOf('string')
     const cols = (
       db.pragma(`table_info('projects')`) as Array<{ name: string }>
     ).map((c) => c.name)
