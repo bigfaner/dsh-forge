@@ -201,8 +201,8 @@ function specTiersEmitOf(
 /**
  * 全局工具注册名探针缝（plugin-task-loop 判例——正典配方 = plugin-forge index
  * 同径）：global 单层视图 ∪ 逐 preset acquireScope 租约内 scope 视图并集
- * （含 read 金丝雀 → 可信求交）；agentPresets 经 ctx 具名属性 + get 双通道现查
- * （AGENTS 1.6 不缓存），缺席 fail-soft 降级 global 单层。worker/triage 两面共用。
+ * （含 read 金丝雀 → 可信求交）；agentPresets 经类型化 ctx.get 现查（AGENTS 1.6 不缓存，
+ * 官方服务按官方类型消费——AGENTS 1.12），缺席 fail-soft 降级 global 单层。worker/triage 两面共用。
  */
 function unionToolNamesProbeOf(
   ctx: HostCtxFace,
@@ -214,30 +214,16 @@ function unionToolNamesProbeOf(
   }
   const agentPresetsOf = (): AgentPresetsFace | undefined => {
     try {
-      const viaInject = ctx.agentPresets
+      const presets: AgentPresetsFace | undefined = ctx.get?.('agentPresets')
       if (
-        viaInject !== undefined &&
-        typeof viaInject.list === 'function' &&
-        typeof viaInject.acquireScope === 'function'
+        presets !== undefined &&
+        typeof presets.list === 'function' &&
+        typeof presets.acquireScope === 'function'
       ) {
-        return viaInject
+        return presets
       }
     } catch {
-      // 注入服务未就绪 = 降级到 reflect 通道
-    }
-    try {
-      const viaReflect = ctx.reflect?.get?.('agentPresets') as
-        | AgentPresetsFace
-        | undefined
-      if (
-        viaReflect !== undefined &&
-        typeof viaReflect.list === 'function' &&
-        typeof viaReflect.acquireScope === 'function'
-      ) {
-        return viaReflect as AgentPresetsFace
-      }
-    } catch {
-      // reflect 通道异常 = 缺席
+      // 服务缺席/劣形 = 降级 global 单层（fail-soft）
     }
     return undefined
   }

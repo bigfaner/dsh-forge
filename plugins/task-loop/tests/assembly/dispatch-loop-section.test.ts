@@ -110,13 +110,10 @@ function apply(registry: LoopAwaitingRegistry = createLoopRegistry()): Harness {
   let settingsCount = 0
   let chainHintCount = 0
   const ctx: HostCtxFace = {
-    reflect: {
-      provide() {},
-      get(name: string) {
-        if (name === 'forgeSettings') settingsCount++
-        if (name === 'forgeSchedule') chainHintCount++
-        return undefined
-      },
+    get(name: string) {
+      if (name === 'forgeSettings') settingsCount++
+      if (name === 'forgeSchedule') chainHintCount++
+      return undefined
     },
     plugin() {},
     emit() {},

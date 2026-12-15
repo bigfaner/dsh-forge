@@ -43,14 +43,11 @@ function apply(ctxServices: InjectServices = {}): Harness {
   const unregisterCounts = new Map<string, number>()
   const registry = createLoopRegistry()
   const ctx: HostCtxFace = {
-    reflect: {
-      provide() {},
-      get(name: string) {
-        return name === 'commands' ? ctxServices.commands : undefined
-      },
-    },
     plugin() {},
     emit() {},
+    get(name: string) {
+      return name === 'commands' ? ctxServices.commands : undefined
+    },
     inject(
       deps: readonly string[],
       cb: Parameters<NonNullable<HostCtxFace['inject']>>[1],

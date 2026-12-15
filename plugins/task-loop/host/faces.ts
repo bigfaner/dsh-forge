@@ -425,10 +425,6 @@ export interface HostCtxFace {
     schemas?: ToolsSchemasReader
   }
   readonly agentPresets?: AgentPresetsFace
-  readonly reflect?: {
-    provide?(...args: never[]): HostEventResult
-    get?(name: string): HostEventResult
-  }
   readonly systemPrompt?: SystemPromptSectionFace
   readonly sessionProjections?: SessionProjectionsFace
   readonly forgeBugs?: BugsFaceCandidate

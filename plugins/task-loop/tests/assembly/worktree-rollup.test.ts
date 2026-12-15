@@ -142,7 +142,6 @@ describe('归拢端到端（真 git 仓装配级——spawnGitPorcelain 真探�
     tempRoots.push(home)
     const registered: TaskToolDefinitionFace[] = []
     const ctx: HostCtxFace = {
-      reflect: { provide: () => {}, get: () => undefined },
       emit: () => {},
       tools: {
         register: (definition: TaskToolDefinitionFace) => {

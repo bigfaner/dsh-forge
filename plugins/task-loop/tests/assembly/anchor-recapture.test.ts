@@ -85,9 +85,6 @@ async function restartHarness(state: ForgeScheduleState): Promise<Harness> {
   const followedUp: ForgeScheduleNoticeMessage[] = []
   let current = state
   const ctx: HostCtxFace = {
-    reflect: {
-      provide(): void {},
-    },
     get(name: string): AgentsRegistryStub | undefined {
       // agents 注册表桩：只有 owner 会话有活根（followup 接收面）；其余键与他会话缺席
       if (name !== 'agents') return undefined

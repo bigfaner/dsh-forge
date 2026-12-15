@@ -88,7 +88,6 @@ function captureCtx(): {
 } {
   const registered: TaskToolDefinitionFace[] = []
   const ctx: HostCtxFace = {
-    reflect: { provide: () => {}, get: () => undefined },
     emit: () => {},
     tools: {
       register: (definition: TaskToolDefinitionFace) => {

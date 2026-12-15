@@ -97,28 +97,6 @@ export function createAssemblyCtx(
   const toolsDisposed: boolean[] = []
   const commandsDisposed: boolean[] = []
   let projectionsRegistered = 0
-  interface AssemblyReflect {
-    provide(
-      this: AssemblyReflect,
-      name: string,
-      value?: HostEventResult,
-    ): HostEventResult
-    get(name: string): HostEventResult
-  }
-  const reflect: AssemblyReflect = {
-    provide(
-      this: AssemblyReflect,
-      name: string,
-      value?: HostEventResult,
-    ): HostEventResult {
-      if (this === undefined) throw new TypeError('provide: receiver lost')
-      services.set(name, value)
-      return undefined
-    },
-    get(name: string): HostEventResult {
-      return services.get(name)
-    },
-  }
   const commandsFace = {
     layers: {},
     register(
@@ -191,7 +169,6 @@ export function createAssemblyCtx(
       mountedPlugins.push(named.name)
       return undefined
     },
-    reflect,
     tools: {
       register(definition: TaskToolDefinitionFace): () => void {
         tools.push(definition)

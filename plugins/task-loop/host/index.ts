@@ -150,7 +150,7 @@ function diagEmitterOf(ctx: HostCtxFace): ForgeDiagEmitFace | undefined {
  * forgeSettings 读缝生产真身（飞轮阈值 flywheel.reviewWaveThreshold 现读——重建径与驱动器径
  * 共消费的设置单门，N1″ 两径同口径；读面经 TaskLoopAssembly.settings 透传两侧）：forgeSettings 是可选具名服务（缺席环境宿主组合不供），cordis 4
  * 无可选 inject 后缀，静态声明会使 fiber 在缺席环境永久 pending（expert-squad readOptionalService
- * 先例同因）——故不作静态 inject 声明，走类型化 reflect.get 惰性现查（strict 现查通道）。
+ * 先例同因）——故不作静态 inject 声明，经类型化 ctx.get 惰性现查（strict 现查通道）。
  * AGENTS 1.6：检测永不缓存，
  * 每个消费点调用期求值——get 每调现查在场性，改设置后重建即读当前值（改完即生效同门语义）。
  * 缺席/读故障 = 空设置体（ForgeSettings 全键可选——消费侧 `?? 默认值 6` 承担降级）。
@@ -167,7 +167,7 @@ export function settingsReadFaceOf(
   return {
     get: async (): Promise<ForgeSettings> => {
       try {
-        const svc = ctx.reflect?.get?.(SETTINGS_SERVICE_KEY) as
+        const svc = ctx.get?.(SETTINGS_SERVICE_KEY) as
           | Pick<ForgeSettingsService, 'get'>
           | undefined
         if (svc === undefined || typeof svc.get !== 'function') {

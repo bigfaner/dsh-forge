@@ -186,7 +186,6 @@ describe('双记忆缝同目录性（prepare deriveTaskStoreDir × containerDirO
     const tasksHome = mkdtempSync(join(tmpdir(), 'task-loop-seam-prep-'))
     const services = assembleTaskLoopServices(config(tasksHome))!
     const ctx = {
-      reflect: { provide: () => {}, get: () => undefined },
       emit: () => {},
     }
     const family = assembleTaskLoopToolFamily({ services, ctx, diag: () => {} })

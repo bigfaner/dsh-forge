@@ -79,7 +79,6 @@ describe('工具族 execute prepare 缝（会话 cwd → 容器目录记忆）',
     const tasksHome = tempRoot()
     const services = assembleTaskLoopServices(config({ tasksHome }))!
     const ctx = {
-      reflect: { provide: () => {}, get: () => undefined },
       emit: () => {},
     }
     const family = assembleTaskLoopToolFamily({ services, ctx, diag: () => {} })
@@ -98,7 +97,6 @@ describe('工具族 execute prepare 缝（会话 cwd → 容器目录记忆）',
   it('forgeEvents 缺席：工具族零 prepare 包装（行为零变化）', async () => {
     const services = assembleTaskLoopServices(config())!
     const ctx = {
-      reflect: { provide: () => {}, get: () => undefined },
       emit: () => {},
     }
     const family = assembleTaskLoopToolFamily({ services, ctx, diag: () => {} })
