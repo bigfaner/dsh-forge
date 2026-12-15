@@ -17,6 +17,7 @@ domains: [testing, conventions]
 | 契约测试 | vitest | `contract`（跨包 RPC 面；DTO 契约面随 `lib-api` 单测池） | `tests/contract/` 及包内 | 跨包契约与工具 schema 面；`pnpm test:contract` 为跨包门 |
 | Journey 回归池 | vitest | `knowledge-journeys` / `forge-combo-journeys` / `e2e-support` | `tests/knowledge|forge/`、`e2e/support/` | 回放 fixtures 驱动的表面 Journey 回归（断言-契约溯源）与 e2e 基建单测（审计锚/replay 夹具）——真机面归 bundle e2e，不在 `pnpm test:contract` 门内 |
 | e2e | Playwright（bundle 套件配置基座） | — | `tests/forge/bundle-*` 五套件（`pnpm test:e2e:bundle`，`e2e/playwright.bundle-serial.config.ts`） | 真机旅程取证：交互链路、官方件实机形态对照、外部依赖装配面（AGENTS.md §1.4 的结算门）；自带 harness 起隔离宿主，`FORGE_COMBO_E2E=1` 门控 |
+| 独立壳真浏览器 | Playwright（独立配置 `e2e/playwright.workbench-harness.config.ts`） | — | `tests/workbench-harness/` | workbench-harness 独立壳 fixture 断言（秒级快门）：webServer 起 vite 独立壳（run-once 随批次启停），workers=1；**Fixture 快门不挂 `FORGE_COMBO_E2E=1` 环境门**。与 bundle 五套件（环境独占、串行、挂环境门、缺省整组 skip）的边界：harness 套件常规跑批即可执行，testMatch 严格限定 `tests/workbench-harness`，不混入 bundle 串行组 |
 
 - Journey 叙事与 Contract 文档落所属容器目录的 `testing/`（远征 feature 树 / 突击 `.forge/specs/<slug>/testing/`——容器目录经 forge_resolve_path 按 `spec.dir` 解析）；测试脚本只落上表执行树，不设暂存区。
 - 新增测试一律进既有项目（vitest 项目清单 = `vitest.config.ts` projects——新增包须同步注册项目）。
@@ -25,7 +26,7 @@ domains: [testing, conventions]
 
 - **命名**：集成测试落模块源码树内，命名 `*.integration.test.ts`——vitest 既有项目 include 直接命中，零新增项目。
 - **独立子树升级条件（三缺一不可，同提交）**：确需独立集成子树时——①已有首用例；②本策略文档明示该子树；③vitest project 注册完成。三者齐备前一律以命名区分落源码树内。
-- **目录判读规则**：包源码树内（`lib/*/src|tests/**`、`plugins/*/**`）的测试 = 单元或集成（按命名判层）；根级执行树（`tests/forge/`、`tests/contract/`、`tests/structure/`、`e2e/support/`）判层见分层模型表。
+- **目录判读规则**：包源码树内（`lib/*/src|tests/**`、`plugins/*/**`）的测试 = 单元或集成（按命名判层）；根级执行树（`tests/forge/`、`tests/workbench-harness/`、`tests/contract/`、`tests/structure/`、`e2e/support/`）判层见分层模型表。
 - 本节为本仓约定，不通用——他项目以各自测试策略正本与生态规范为准（通用判据见 forge 测试链插件档案，不在本文重复）。
 
 ## 契约先行任务化流程
@@ -146,10 +147,12 @@ flowchart LR
 │   ├── structure/                  # 结构 pin（vitest 项目 structure）
 │   ├── contract/                   # 跨包契约（vitest 项目 contract；门 = pnpm test:contract）
 │   ├── knowledge|forge/            # 表面 Journey 回归池（vitest 项目 knowledge-journeys / forge-combo-journeys）
-│   └── forge/bundle-*/             # 真机 e2e 五套件（pnpm test:e2e:bundle；FORGE_COMBO_E2E=1 门控）
+│   ├── forge/bundle-*/             # 真机 e2e 五套件（pnpm test:e2e:bundle；FORGE_COMBO_E2E=1 门控）
+│   └── workbench-harness/          # 独立壳真浏览器套件（Playwright 独立配置；fixture 快门，不挂 FORGE_COMBO_E2E=1）
 ├── e2e/
 │   ├── support/                    # e2e 基建（forge-combo 环境门 / 审计锚 / replay 夹具——vitest 项目 e2e-support）
-│   └── playwright.bundle-serial.config.ts   # bundle 套件 Playwright 配置
+│   ├── playwright.bundle-serial.config.ts   # bundle 套件 Playwright 配置
+│   └── playwright.workbench-harness.config.ts # workbench-harness 独立壳 Playwright 配置
 ├── lib/*/src|tests/**/*.test.ts              # lib 单元测试（vitest 项目按包：lib-util/lib-diag/…）
 │   └── 同树 `*.integration.test.ts`          # 集成测试（同项目 include 命名命中）
 ├── plugins/*/tests|host|ui/**/*.test.ts(x)   # 插件包单测（项目按插件名：knowledge/task-loop/…）
