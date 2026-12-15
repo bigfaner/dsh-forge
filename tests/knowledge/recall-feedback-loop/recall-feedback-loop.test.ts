@@ -25,9 +25,8 @@ import type {
   RecallFeedbackResult,
 } from '@dsh-forge/lib-api/dto/knowledge'
 
-/** 反馈值域与动作域真型单源（越界负例经域类型断言——值故意在域外，校验归服务层） */
+/** 反馈值域真型单源（越界负例经域类型断言——值故意在域外，校验归服务层） */
 type FeedbackValue = RecallFeedbackRequest['feedback']
-type FeedbackAction = RecallFeedbackRequest['action']
 
 const root = mkdtempSync(join(tmpdir(), 'knowledge-j-j3-'))
 const ws = join(root, 'ws')
@@ -296,14 +295,14 @@ describe('J3-CT-04 feedback 越界（O-rejected-request/O-事件级 👎 拒收�
         projectId: PROJECT,
         action: 'batch',
         callId: 'fb-call-1',
-        feedback: 1 as number as FeedbackValue,
+        feedback: 1 as number as -1 | 0,
         note: 'x',
       }),
     ).toMatchObject({ outcome: 'rejected-request', code: 'invalid-request' })
     expect(
       await service.recallFeedback({
         projectId: PROJECT,
-        action: 'nope' as string as FeedbackAction,
+        action: 'nope' as string as 'row',
         rowId: 1,
         feedback: 1,
       }),

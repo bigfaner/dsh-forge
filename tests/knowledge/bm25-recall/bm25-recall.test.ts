@@ -44,8 +44,9 @@ import type {
   BrowseKnowledgeService,
   KnowledgeService,
   SearchHit,
+  SearchQuery,
 } from '../../../plugins/knowledge/host/service/types.js'
-import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
+import type { ToolExecFace } from '../../../plugins/knowledge/host/tools/faces.js'
 import { disposeMounts, mountRealCorpus } from '../recall-baseline/harness.js'
 import { loadBank, runBaseline } from '../recall-baseline/scoring.js'
 
@@ -529,9 +530,12 @@ describe('CT-stage4-search-schema 键集闭集与参数收窄（stage4 §3 / J1-
       resolveProjectId: async (cwd) =>
         createProjectResolver([{ wsPath: w.ws, projectId: w.projectId }])(cwd),
     })
-    const exec = {
+    // 会话身份 exec → 官方 ToolRunContext（结构兼容面经单向断言进官方执行上下文位——
+    // 同配方先例 tests/knowledge/knowledge-isolated-profile-assembly）
+    const sessionExec: ToolExecFace = {
       agent: { session: { id: 's', header: { cwd: w.ws } } },
-    } as ToolRunContext
+    }
+    const exec = sessionExec as Parameters<typeof tool.execute>[1]
     // O1 键集闭集（J1-S4 INV-1：检索面零按库收窄参数——scope 键缺席 + keywords 键退役）
     expect(Object.keys(tool.parameters.properties ?? {}).sort()).toEqual([
       'domain_prefix',
@@ -554,17 +558,13 @@ describe('CT-stage4-search-schema 键集闭集与参数收窄（stage4 §3 / J1-
     }[] = []
     const probe = createSearchTool({
       knowledge: {
-        search: (q: {
-          text?: string
-          limit?: number
-          retry?: boolean
-          keywords?: string[]
-        }) => {
+        ...w.service,
+        search: async (q: SearchQuery): Promise<SearchHit[]> => {
           calls.push(q)
           return []
         },
         annotateSearchHint: () => {},
-      } as KnowledgeService,
+      },
       resolveProjectId: async (cwd) =>
         createProjectResolver([{ wsPath: w.ws, projectId: w.projectId }])(cwd),
     })
