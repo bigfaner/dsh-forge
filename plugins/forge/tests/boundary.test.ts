@@ -35,8 +35,8 @@ const readText = (f: string) => readFileSync(join(FORGE_ROOT, f), 'utf8')
 const texts = new Map(sourceFiles.map((f) => [f, readText(f)]))
 
 describe('forge 边界门（静态四查 / 阶段一最小化包面）', () => {
-  it('包内容面恰十二件骨架工件（声明面 + 双 tsconfig + tsconfig.test.json（测试类型工程）+ 三脚本（含 freshness 门）+ bundle.config.mjs 收敛锚 + host 薄 apply/派发单源 + ui 入口——零 read/orchestrate/shared 占位目录；skills/experts 资产子树另行守卫；clean/self-containment 与 bundle 构建实现同收敛根 scripts/plugin-bundle.mjs）', () => {
-    expect(sourceFiles).toEqual([
+  it('包内容面：骨架十二件不变，新增工件只许落在 ui/workbench/ 四层目录内（声明面 + 双 tsconfig + tsconfig.test.json + 三脚本 + bundle.config.mjs 收敛锚 + host 薄 apply/派发单源 + ui 入口——零 read/orchestrate/shared 占位目录；skills/experts 资产子树另行守卫）', () => {
+    const SKELETON = [
       'README.md',
       'cordis.patch.yml',
       'host/assembly.ts',
@@ -49,26 +49,45 @@ describe('forge 边界门（静态四查 / 阶段一最小化包面）', () => {
       'tsconfig.json',
       'tsconfig.test.json',
       'ui/index.ts',
-    ])
+    ]
+    expect(sourceFiles.filter((f) => !f.startsWith('ui/workbench/'))).toEqual(
+      SKELETON,
+    )
+    const workbench = sourceFiles.filter((f) => f.startsWith('ui/workbench/'))
+    expect(workbench.length).toBeGreaterThan(0)
+    for (const f of workbench)
+      expect(
+        /^ui\/workbench\/(?:atomic|layout|page|skeleton)\/[\w.-]+\.(?:[cm]?[jt]sx?|md)$/.test(
+          f,
+        ),
+        `${f} 不在 workbench 四层目录内`,
+      ).toBe(true)
   })
 
-  it('四查① import 白名单：host/ui 源码 import 仅允许五件名（含 /client 子出口——插行激活下五件 client 半侧自注册）/lib-diag/lib-api 子出口（plugin-interaction-contract M1——spec-transition 诊断经 plugin-events 类型化收发；在场守卫逐键直读经 plugin-contracts / expert-squad 子出口常量，裸根仍禁）/cordis/相对/node:（禁 db、禁其它跨插件 import）', () => {
+  it('四查① import 白名单：host/ui 源码 import 仅允许五件名（含 /client 子出口）/lib-diag/lib-api 子出口/lib-ui（官方件包裹与空态）/官方 UI primitives/react 族/vitest（仅测试）/cordis/相对/node:（禁 db、禁其它跨插件 import）', () => {
     const ALLOWED = [
       /^@dsh-forge\/(?:project|spec|task-loop|expert-squad|knowledge)(?:\/(?:client|typert))?$/,
       /^@dsh-forge\/lib-diag(?:\/appender)?$/,
       /^@dsh-forge\/lib-api\/(?:plugin-events|plugin-contracts|expert-squad|diag)$/,
+      /^@dsh-forge\/lib-ui$/,
+      /^@deepseek-ai\/dsh-client-ui-primitives$/,
       /^@deepseek-ai\/cordis$/,
+      /^react(?:-dom(?:\/(?:client|server))?)?$/,
       /^\./,
       /^node:/,
     ]
+    const TEST_ONLY = [/^vitest$/]
     for (const file of sourceFiles.filter((f) => /^(?:host|ui)\//.test(f))) {
       const text = texts.get(file)!
+      const isTest = /\.test\.tsx?$/.test(file)
       for (const match of text.matchAll(
         /(?:\bfrom\s*|\bimport\s*|\bimport\(\s*)["']([^"']+)["']/g,
       )) {
         const spec = match[1]!
         expect(
-          ALLOWED.some((re) => re.test(spec)),
+          [...ALLOWED, ...(isTest ? TEST_ONLY : [])].some((re) =>
+            re.test(spec),
+          ),
           `${file} 出现白名单外 import："${spec}"`,
         ).toBe(true)
       }
@@ -193,15 +212,21 @@ describe('forge 声明面守卫（package.json 骨架期全量）', () => {
     }
   })
 
-  it('依赖面：peerDeps cordis 4.1.0 + devDeps 限构建期内联（含 lib-api/lib-util workspace 子出口契约件——plugin-interaction-contract M1/M2）+ dependencies 恰五件相对 file: 依赖', () => {
+  it('依赖面：peerDeps cordis 4.1.0 + devDeps 限构建期内联与测试面（lib-api/lib-util/lib-ui workspace 子出口、官方 UI primitives、react 族及其类型）+ dependencies 恰五件相对 file: 依赖', () => {
     expect(pkg.peerDependencies).toEqual({ '@deepseek-ai/cordis': '4.1.0' })
     expect(Object.keys(pkg.devDependencies ?? {}).sort()).toEqual(
       [
         '@dsh-forge/lib-diag',
         '@dsh-forge/lib-api',
+        '@dsh-forge/lib-ui',
         '@dsh-forge/lib-util',
+        '@deepseek-ai/dsh-client-ui-primitives',
         '@types/node',
+        '@types/react',
+        '@types/react-dom',
         'esbuild',
+        'react',
+        'react-dom',
         'typescript',
       ].sort(),
     )
