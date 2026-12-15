@@ -28,13 +28,17 @@ import {
   observeSubagentEnd,
   type ChildSessionStoreFace,
   type DelegateRunContext,
-  type SubagentsStartFace,
 } from '../host/dispatch/dispatch.js'
 import { ExpertDisabledError, ExpertNotFoundError } from '../host/registry.js'
 import type { DiagEmit, ExpertEntry } from '../host/registry.js'
 import { ExpertToolError } from '../host/tools.js'
 import type { ExpertToolDefinition } from '../host/tools.js'
-import { baseExpertEntry, makeService, pinDialect } from './support/index.js'
+import {
+  baseExpertEntry,
+  makeService,
+  makeSubagentsStartFace,
+  pinDialect,
+} from './support/index.js'
 
 const baseEntry = baseExpertEntry
 
@@ -62,27 +66,8 @@ function makeExec(overrides?: Partial<DelegateRunContext>): ToolRunContext {
   return { agent: parentAgent, signal, ...overrides } as ToolRunContext
 }
 
-/** 捕获 startActivation 请求的 fake 正门（发布点即 resolve）。 */
-function makeSubagents() {
-  const specs: SubagentActivationSpec[] = []
-  let rejectNext: Error | undefined
-  const face: SubagentsStartFace = {
-    async startActivation(spec) {
-      if (rejectNext) throw rejectNext
-      specs.push(spec)
-      return { childId: 'child-1', messageId: 'msg-1' } as Awaited<
-        ReturnType<SubagentsStartFace['startActivation']>
-      >
-    },
-  }
-  return {
-    face,
-    specs,
-    failNext(err: Error) {
-      rejectNext = err
-    },
-  }
-}
+/** 捕获 startActivation 请求的正门替身（发布点即 resolve）。 */
+const makeSubagents = makeSubagentsStartFace
 
 function makeTool(
   entries: ExpertEntry[] = [baseEntry],
@@ -426,11 +411,7 @@ describe('subagent/end 监听', () => {
   })
 
   it('activation 无 inbox 消息 id（messageId 缺席）= 面板行空串兜底（dispatch 侧 `?? ""`）', async () => {
-    const subagents = makeSubagents()
-    subagents.face.startActivation = async () =>
-      ({ childId: 'child-2' }) as Awaited<
-        ReturnType<SubagentsStartFace['startActivation']>
-      >
+    const subagents = makeSubagents({ omitMessageId: true })
     const panel = new ExpertRunPanelState()
     const tool = createDelegateExpertTool({
       registry: makeService([baseEntry]),
@@ -440,7 +421,7 @@ describe('subagent/end 监听', () => {
     })
     await tool.execute({ expert: 'code-reviewer', task: 't' }, makeExec())
     expect(panel.list()).toEqual([
-      { childId: 'child-2', expert: 'code-reviewer', messageId: '' },
+      { childId: 'child-1', expert: 'code-reviewer', messageId: '' },
     ])
   })
 })

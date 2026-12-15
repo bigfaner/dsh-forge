@@ -6,6 +6,7 @@ export {
   fakeContext,
   stubCtx,
   makeEventBus,
+  makeSubagentsStartFace,
   type Dispose,
   type EffectCallback,
   type SquadCtx,

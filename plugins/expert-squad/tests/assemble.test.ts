@@ -653,7 +653,6 @@ describe('来源保持（用户裁决 2026-10-31）：编辑不换层、不新�
             'utf8',
           ),
         ).toContain('内置一号（覆写）')
-        // project 层零落盘
         expect(readdirSync(join(ws, '.dsh', 'experts'))).toEqual([`${KEY}.md`])
       } finally {
         rmSync(externalDir, { recursive: true, force: true })

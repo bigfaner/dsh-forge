@@ -999,18 +999,14 @@ describe('list_tools / list_skills — 全模式并集视图（bug 6337a936）',
     expect(presets.events.disposed).toEqual([presets.keys.hr])
   })
 
-  it('agentPresets 形状不符（list/acquireScope 非函数）→ 同缺席降级', async () => {
+  it('agentPresets 形状不符（成员缺席）→ 同缺席降级', async () => {
     const tools = Object.fromEntries(
       createExpertTools({
         skills: ABSENT_SKILLS,
         registry,
         userRoot: () => userRoot,
         toolsSchemas: () => [{ name: 'read', description: 'global read' }],
-        agentPresets: () =>
-          ({
-            list: 'not-a-function',
-            acquireScope: () => {},
-          }) as AgentPresetsFace,
+        agentPresets: () => ({}) as AgentPresetsFace,
       }).map((t) => [t.name, t]),
     )
     const result = (await toolOf(tools, 'list_tools').execute({})) as {

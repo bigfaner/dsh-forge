@@ -17,10 +17,10 @@ import {
   type ToolDefinition,
 } from '@deepseek-ai/dsh-tools'
 import type { SubagentActivationSpec } from '@deepseek-ai/dsh-subagent'
+import { makeSubagentsStartFace } from '../support/index.js'
 import {
   ExpertRunPanelState,
   registerDelegateExpertTool,
-  type SubagentsStartFace,
 } from '../../host/dispatch/dispatch.js'
 import {
   EXPERT_TOOLS,
@@ -116,15 +116,7 @@ function makeDelegateDeps(): {
     registerRoot() {},
     async setEnabled() {},
   }
-  const specs: SubagentActivationSpec[] = []
-  const subagents: SubagentsStartFace = {
-    async startActivation(spec) {
-      specs.push(spec)
-      return { childId: 'child-1', messageId: 'msg-1' } as Awaited<
-        ReturnType<SubagentsStartFace['startActivation']>
-      >
-    },
-  }
+  const { face: subagents, specs } = makeSubagentsStartFace()
   return {
     deps: {
       registry: service,

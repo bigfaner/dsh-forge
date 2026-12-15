@@ -7,6 +7,13 @@ import expertSquadPlugin from '../../host/index.js'
 import type { ConnectionLike } from '../../host/routes.js'
 import type { Context } from '@deepseek-ai/cordis'
 import type { ExpertsService } from '../../host/registry.js'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import type {
+  SubagentActivation,
+  SubagentActivationSpec,
+  SubagentResult,
+} from '@deepseek-ai/dsh-subagent'
+import type { SubagentsStartFace } from '../../host/dispatch/dispatch.js'
 
 export type SquadCtx = Parameters<typeof expertSquadPlugin>[0]
 
@@ -33,8 +40,6 @@ export function fakeContext(): Context {
   return {} as Context
 }
 
-/** 装配替身 ctx：官方 Context 消费切片——空 Context 之上按需覆盖成员（运行时仅子集行为，
- * 依赖缺席径由插件自身降级语义承担）。 */
 export function stubCtx<T extends object>(members: T): Context {
   return Object.assign({} as Context, members)
 }
@@ -63,3 +68,43 @@ export function makeEventBus(): { on: PluginEventOn; emit: PluginEventEmit } {
 }
 
 export type { PluginEventEmit, PluginEventOn }
+
+export function makeSubagentsStartFace(opts?: {
+  readonly omitMessageId?: boolean
+}): {
+  readonly face: SubagentsStartFace
+  readonly specs: SubagentActivationSpec[]
+  failNext(err: Error): void
+} {
+  const specs: SubagentActivationSpec[] = []
+  let rejectNext: Error | undefined
+  type MessageId = NonNullable<SubagentActivation['messageId']>
+  function startActivation(
+    spec: SubagentActivationSpec & { readonly childId: SessionId },
+  ): Promise<SubagentActivation & { readonly messageId: MessageId }>
+  function startActivation(
+    spec: SubagentActivationSpec,
+  ): Promise<SubagentActivation>
+  function startActivation(
+    spec: SubagentActivationSpec,
+  ): Promise<SubagentActivation> {
+    if (rejectNext !== undefined) throw rejectNext
+    specs.push(spec)
+    return Promise.resolve({
+      childId: SessionId('child-1'),
+      name: 'child-1',
+      result: new Promise<SubagentResult>(() => undefined),
+      dispose: async () => undefined,
+      ...(opts?.omitMessageId === true
+        ? {}
+        : { messageId: 'msg-1' as MessageId }),
+    })
+  }
+  return {
+    face: { startActivation },
+    specs,
+    failNext(err: Error) {
+      rejectNext = err
+    },
+  }
+}

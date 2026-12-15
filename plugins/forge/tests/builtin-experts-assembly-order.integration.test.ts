@@ -42,6 +42,7 @@ interface Declaration {
  */
 function makeSharedHost(): {
   busEmit: PluginEventEmit
+  busOn: PluginEventOn
   makeCtx(): { emit: PluginEventEmit; on: PluginEventOn }
 } {
   const listeners = new Map<string, Array<Parameters<PluginEventOn>[1]>>()
@@ -57,7 +58,7 @@ function makeSharedHost(): {
   const busEmit: PluginEventEmit = (event, payload) => {
     for (const listener of listeners.get(event) ?? []) listener(payload)
   }
-  return { busEmit, makeCtx: () => ({ emit: busEmit, on: busOn }) }
+  return { busEmit, busOn, makeCtx: () => ({ emit: busEmit, on: busOn }) }
 }
 
 /** expert-squad 侧替身：挂声明登记监听（幂等键 = 插件名 + 目录），返回启动动作。 */

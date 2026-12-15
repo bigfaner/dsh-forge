@@ -17,7 +17,8 @@ import {
   expertUpdateBodySchema,
   registerExpertSquadRoutes,
 } from '../host/routes.js'
-import type { LayeredExpertEntry } from '../host/registry.js'
+import type { ExpertEntry, LayeredExpertEntry } from '../host/registry.js'
+import type { ExpertRunPanelEntry } from '../host/dispatch/dispatch.js'
 
 /** 官方 register 正门 spy（annotutor host-inject.test 同型）。 */
 function makeConnection(): {
@@ -45,7 +46,7 @@ function makeDeps(): ExpertRoutesDeps & {
   update: ReturnType<typeof vi.fn>
   runState: ReturnType<typeof vi.fn>
 } {
-  const entry = {
+  const entry: LayeredExpertEntry = {
     name: 'code-reviewer',
     title: '资深评审',
     description: 'Runs code review',
@@ -58,15 +59,21 @@ function makeDeps(): ExpertRoutesDeps & {
     sourcePath: 'Z:/proj/experts/code-reviewer.md',
     instanceId: 'project#code-reviewer',
     effective: true,
-  } as const
-  const list = vi.fn(async () => [entry])
-  const get = vi.fn(async (_ws: string, key: string) => {
+  }
+  const list = vi.fn(async (): Promise<LayeredExpertEntry[]> => [entry])
+  const get = vi.fn(async (_ws: string, key: string): Promise<ExpertEntry> => {
     if (key !== 'code-reviewer') throw new Error(`expert not found: ${key}`)
     return { ...entry }
   })
-  const setEnabled = vi.fn(async () => ({ ...entry }))
+  const setEnabled = vi.fn(
+    async (
+      _ws: string,
+      _key: string,
+      _enabled: boolean,
+    ): Promise<ExpertEntry> => ({ ...entry }),
+  )
   const update = vi.fn(async (input) => ({ ...entry, ...input, enabled: true }))
-  const runState = vi.fn(() => [
+  const runState = vi.fn((): ExpertRunPanelEntry[] => [
     {
       childId: 'child-1',
       expert: 'code-reviewer',
