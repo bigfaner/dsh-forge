@@ -25,6 +25,7 @@ import { createUpdateTaskTool } from '../../host/tools/update-task.js'
 import {
   createTasksHarness,
   seedEdge,
+  seedFixPair,
   seedRecord,
   seedTask,
   type TasksHarness,
@@ -235,11 +236,9 @@ describe('list_tasks slug 可选过滤 + statusFilter 词表收窄', () => {
 
   it('返回值零显式 undefined 键（dsh harness 输出边界：显式 undefined 属性值 → 整结果 not lossless JSON 拒绝）', async () => {
     // 三卡各触一条可选键分支：缺省（全 NULL） / 在场（priority + completed 耗时 + fix 源）
-    const src = seedTask(h, 'alpha', '1')
-    seedTask(h, 'alpha', 'fix-1', {
-      status: 'completed',
-      fixOfTaskId: src,
-      priority: 'P0',
+    seedFixPair(h, {
+      fixStatus: 'completed',
+      fixPriority: 'P0',
     })
     seedRecord(h, `t-alpha-fix-1`, {
       verb: 'claim',

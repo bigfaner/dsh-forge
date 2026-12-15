@@ -8,6 +8,7 @@ import { createSettlementRepo } from '../../host/db/repositories/settlement-repo
 import { submitTask } from '../../host/domain/tasks/submit.js'
 import {
   createTasksHarness,
+  seedFixPair,
   seedTask,
   type TasksHarness,
 } from '../domain-tasks/harness.js'
@@ -272,18 +273,10 @@ describe('fix 链构造（fix_root_id × fix_of_task_id 分工）', () => {
   // 与 pending 源 fix 径（auto-block 只写 records 行不写 settlements 行）均为合法到达路径；
   // 无锚链零链身份（fix_root_id NULL），不拒写。
   it('bug: 直种 fix 行（根任务从未 blocked 结算）→ 结算放行，fix_root_id NULL', async () => {
-    seedTask(h, 'alpha', '1.1', { status: 'completed', type: 'coding-feature' })
-    const rootId = (
-      h.db
-        .prepare(
-          `SELECT id FROM task_tasks WHERE slug = 'alpha' AND local_id = '1.1'`,
-        )
-        .get() as { id: string }
-    ).id
-    seedTask(h, 'alpha', 'fix-1', {
-      status: 'in_progress',
-      type: 'coding-fix',
-      fixOfTaskId: rootId,
+    seedFixPair(h, {
+      sourceLocalId: '1.1',
+      sourceStatus: 'completed',
+      fixStatus: 'in_progress',
     })
     const r = await successSubmit('alpha', 'fix-1', 'c1')
     expect(r.status).toBe('completed')

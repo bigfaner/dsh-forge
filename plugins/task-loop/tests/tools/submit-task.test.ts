@@ -23,6 +23,7 @@ import {
 } from '../../host/tools/submit-task.js'
 import {
   createTasksHarness,
+  seedTask,
   type TasksHarness,
 } from '../domain-tasks/harness.js'
 import { toolRunCtx } from '../support/tool-run-ctx.js'
@@ -35,7 +36,6 @@ type JsonSchemaLike = {
   items?: JsonSchemaLike
 }
 
-const NOW = '2026-01-01T00:00:00.000Z'
 const FULL_GATE = { compile: true, fmt: true, lint: true, test: true }
 
 let h: TasksHarness
@@ -64,25 +64,14 @@ function seedInProgress(
   localId = '1',
   tiers?: readonly string[],
 ): string {
-  const id = `t-alpha-${localId}`
-  h.db
-    .prepare(
-      `INSERT INTO task_tasks (id, slug, local_id, title, task_type, task_status, brief, ac_json, priority,
-         scope_json, context_json, tiers, fix_of_task_id, complexity, project_key, created_at, updated_at)
-       VALUES (?, 'alpha', ?, 'T1', ?, 'in_progress', NULL, ?, NULL, NULL, ?, ?, NULL, 'medium', ?, ?, ?)`,
-    )
-    .run(
-      id,
-      localId,
-      type,
-      acJson === null ? null : JSON.stringify(acJson),
-      null, // context_json
-      tiers !== undefined ? JSON.stringify([...tiers]) : null,
-      h.projectKey,
-      NOW,
-      NOW,
-    )
-  return id
+  return seedTask(h, 'alpha', localId, {
+    status: 'in_progress',
+    type,
+    ...(acJson !== null
+      ? { acJson: JSON.stringify(acJson) }
+      : { acJson: null }),
+    ...(tiers !== undefined ? { tiers } : {}),
+  })
 }
 
 /**

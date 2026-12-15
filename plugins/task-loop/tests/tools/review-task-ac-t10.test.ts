@@ -6,47 +6,28 @@
 //    全部达成 result=success，任一未达成 result=blocked。
 import { describe, expect, it } from 'vitest'
 import type { SQLInputValue } from 'node:sqlite'
-import { createTasksService } from '../../host/domain/tasks/service.js'
-import { createTasksHarness, seedTask } from '../domain-tasks/harness.js'
-import { createSettlementRepo } from '../../host/db/repositories/settlement-repo.js'
+import {
+  createTasksHarness,
+  seedReviewedCard,
+  tasksServiceOf,
+  type TasksHarness,
+} from '../domain-tasks/harness.js'
 
 const DEF_A = '对齐函数单测覆盖相等与前缀'
 const DEF_B = '复核动词仅主会话可用'
 const DEF_C = '回执预演列出对齐面'
 const SETTLED = '句末标点漂移判据原文Ａ。'
 
-function seed(): ReturnType<typeof createTasksHarness> {
+function seed(): TasksHarness {
   const h = createTasksHarness()
-  seedTask(h, 'feat-x', '2.1')
-  h.db
-    .prepare(
-      `UPDATE task_tasks SET ac_json = ? WHERE project_key = ? AND slug = 'feat-x' AND local_id = '2.1'`,
-    )
-    .run(JSON.stringify([DEF_A, DEF_B, DEF_C]), h.projectKey)
-  const id = h.db
-    .prepare<
-      SQLInputValue[],
-      { id: string }
-    >(`SELECT id FROM task_tasks WHERE project_key = ? AND slug = 'feat-x' AND local_id = '2.1'`)
-    .get(h.projectKey)!.id
-  createSettlementRepo(h.db).appendSettlement({
-    taskId: id,
-    result: 'success',
-    acResults: [
+  seedReviewedCard(h, {
+    ac: [DEF_A, DEF_B, DEF_C],
+    settlementAc: [
       { criterion: DEF_A, met: true, evidence: 'worker 结算原文' },
       { criterion: SETTLED, met: false, evidence: '句末句号丢失' },
     ],
-    evidence: { summary: 's' },
   })
   return h
-}
-
-function serviceOf(h: ReturnType<typeof createTasksHarness>) {
-  return createTasksService({
-    db: h.db,
-    events: h.events,
-    resolveWsPath: () => '',
-  })
 }
 
 describe('review_task_ac sources 覆盖闸（t10）', () => {
@@ -54,7 +35,7 @@ describe('review_task_ac sources 覆盖闸（t10）', () => {
     const h = seed()
     try {
       await expect(
-        serviceOf(h).reviewTaskAc({
+        tasksServiceOf(h).reviewTaskAc({
           projectKey: h.projectKey,
           taskRef: { slug: 'feat-x', localId: '2.1' },
           results: [{ criterion: DEF_A, met: true, evidence: 'e' }],
@@ -70,7 +51,7 @@ describe('review_task_ac sources 覆盖闸（t10）', () => {
   it('sources 吸收全部不可对齐项 → 受理', async () => {
     const h = seed()
     try {
-      const out = (await serviceOf(h).reviewTaskAc({
+      const out = (await tasksServiceOf(h).reviewTaskAc({
         projectKey: h.projectKey,
         taskRef: { slug: 'feat-x', localId: '2.1' },
         results: [
@@ -88,7 +69,7 @@ describe('review_task_ac sources 覆盖闸（t10）', () => {
     const h = seed()
     try {
       await expect(
-        serviceOf(h).reviewTaskAc({
+        tasksServiceOf(h).reviewTaskAc({
           projectKey: h.projectKey,
           taskRef: { slug: 'feat-x', localId: '2.1' },
           results: [
@@ -111,7 +92,7 @@ describe('review_task_ac 回执预演（t10）', () => {
   it('每条结论携带对齐面（exact/prefix/none）+ 仍未对齐的定义判据清单', async () => {
     const h = seed()
     try {
-      const out = (await serviceOf(h).reviewTaskAc({
+      const out = (await tasksServiceOf(h).reviewTaskAc({
         projectKey: h.projectKey,
         taskRef: { slug: 'feat-x', localId: '2.1' },
         results: [
@@ -145,7 +126,7 @@ describe('review_task_ac 落库（t10）', () => {
   it('追加一条结算记录：原记录保留 + evidence_json 含 source=review + commit_hash 为空', async () => {
     const h = seed()
     try {
-      const svc = serviceOf(h)
+      const svc = tasksServiceOf(h)
       await svc.reviewTaskAc({
         projectKey: h.projectKey,
         taskRef: { slug: 'feat-x', localId: '2.1' },
@@ -186,7 +167,7 @@ describe('review_task_ac 落库（t10）', () => {
   it('任一未达成 → result=blocked（reason 必填仍满足两形校验）', async () => {
     const h = seed()
     try {
-      await serviceOf(h).reviewTaskAc({
+      await tasksServiceOf(h).reviewTaskAc({
         projectKey: h.projectKey,
         taskRef: { slug: 'feat-x', localId: '2.1' },
         results: [
@@ -220,7 +201,7 @@ describe('review_task_ac 落库（t10）', () => {
   it('复核行成为该任务最新结算行（seq 链内递增，ac_results 为复核结论）', async () => {
     const h = seed()
     try {
-      await serviceOf(h).reviewTaskAc({
+      await tasksServiceOf(h).reviewTaskAc({
         projectKey: h.projectKey,
         taskRef: { slug: 'feat-x', localId: '2.1' },
         results: [

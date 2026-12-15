@@ -1,6 +1,8 @@
 // 任务域测试共享夹具（core forge/tasks/harness.ts 随迁——v1 schema 直写种行助手 +
 // openDomainDb :memory: 装配 + 事件 spy）。本文件不进任何生产 import 图（testutil 同口径）。
 import { openDomainDb } from '../../host/db/connection.js'
+import { createSettlementRepo } from '../../host/db/repositories/settlement-repo.js'
+import { createTasksService } from '../../host/domain/tasks/service.js'
 import type {
   TaskEvents,
   TasksVerbDeps,
@@ -64,6 +66,7 @@ export function seedTask(
     contextJson?: string | null
     /** ac_json 列直写（对齐投影测试用——任务定义判据 JSON 字符串数组形） */
     acJson?: string | null
+    tiers?: readonly string[]
   } = {},
 ): string {
   const id = `t-${slug}-${localId}`.replace(/[^\w-]/g, '_')
@@ -71,8 +74,8 @@ export function seedTask(
   h.db
     .prepare(
       `INSERT INTO task_tasks (id, slug, local_id, title, task_type, task_status, brief, ac_json, priority,
-         scope_json, context_json, fix_of_task_id, complexity, project_key, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, 'medium', ?, ?, ?)`,
+         scope_json, context_json, tiers, fix_of_task_id, complexity, project_key, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, 'medium', ?, ?, ?)`,
     )
     .run(
       id,
@@ -85,6 +88,7 @@ export function seedTask(
       o.acJson ?? null,
       o.priority ?? null,
       o.contextJson ?? null,
+      o.tiers !== undefined ? JSON.stringify([...o.tiers]) : null,
       o.fixOfTaskId ?? null,
       h.projectKey,
       ts,
@@ -171,4 +175,78 @@ export function countRows(
       : h.db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE slug = ?`)
   ).get(...(slug === undefined ? [] : [slug])) as { n: number }
   return row.n
+}
+
+export function seedFixPair(
+  h: TasksHarness,
+  o: {
+    slug?: string
+    sourceLocalId?: string
+    fixLocalId?: string
+    sourceStatus?: string
+    fixStatus?: string
+    fixPriority?: string
+    waitEdge?: boolean
+  } = {},
+): { readonly sourceId: string; readonly fixId: string } {
+  const slug = o.slug ?? 'alpha'
+  const sourceId = seedTask(
+    h,
+    slug,
+    o.sourceLocalId ?? '1',
+    o.sourceStatus !== undefined ? { status: o.sourceStatus } : {},
+  )
+  const fixId = seedTask(h, slug, o.fixLocalId ?? 'fix-1', {
+    type: 'coding-fix',
+    fixOfTaskId: sourceId,
+    ...(o.fixStatus !== undefined ? { status: o.fixStatus } : {}),
+    ...(o.fixPriority !== undefined ? { priority: o.fixPriority } : {}),
+  })
+  if (o.waitEdge === true) seedEdge(h, sourceId, fixId, 'fix-chain')
+  return { sourceId, fixId }
+}
+
+export function seedReviewedCard(
+  h: TasksHarness,
+  o: {
+    slug?: string
+    localId?: string
+    readonly ac: readonly string[]
+    readonly settlementAc: readonly {
+      criterion: string
+      met: boolean
+      evidence?: string
+    }[]
+  },
+): string {
+  const slug = o.slug ?? 'feat-x'
+  const localId = o.localId ?? '2.1'
+  seedTask(h, slug, localId, { acJson: JSON.stringify([...o.ac]) })
+  const row = h.db
+    .prepare(
+      `SELECT id FROM task_tasks WHERE project_key = ? AND slug = ? AND local_id = ?`,
+    )
+    .get(h.projectKey, slug, localId) as { id: string }
+  createSettlementRepo(h.db).appendSettlement({
+    taskId: row.id,
+    result: 'success',
+    acResults: o.settlementAc.map((r) => ({
+      criterion: r.criterion,
+      met: r.met,
+      ...(r.evidence !== undefined ? { evidence: r.evidence } : {}),
+    })),
+    evidence: { summary: 's' },
+  })
+  return row.id
+}
+
+export function tasksServiceOf(
+  h: TasksHarness,
+  resolveWsPath: () => string = () => '',
+) {
+  return createTasksService({
+    db: h.db,
+    events: h.events,
+    resolveWsPath,
+  })
 }

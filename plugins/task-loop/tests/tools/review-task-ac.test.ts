@@ -20,50 +20,30 @@ import {
   rememberWorkerSourceTask,
 } from '../../host/dispatch-core/assemble.js'
 import {
-  createTasksService,
-  type TasksService,
-} from '../../host/domain/tasks/service.js'
-import { createTasksHarness, seedTask } from '../domain-tasks/harness.js'
-import { createSettlementRepo } from '../../host/db/repositories/settlement-repo.js'
-import type { TaskToolExecFace } from '../../host/tools/faces.js'
+  createTasksHarness,
+  seedReviewedCard,
+  tasksServiceOf,
+  type TasksHarness,
+} from '../domain-tasks/harness.js'
+import { toolRunCtx } from '../support/tool-run-ctx.js'
+import type { TasksService } from '../../host/domain/tasks/service.js'
 import type { SQLInputValue } from 'node:sqlite'
 
-const execOf = (sessionId: string): TaskToolExecFace =>
-  ({ sessionId }) as TaskToolExecFace
+const execOf = toolRunCtx
 
 const DEF_A = '对齐函数单测覆盖相等与前缀'
 const DEF_B = '复核动词仅主会话可用'
 const SETTLED = '句末标点漂移判据原文Ａ。'
 
-function seed(): ReturnType<typeof createTasksHarness> {
+function seed(): TasksHarness {
   const h = createTasksHarness()
-  seedTask(h, 'feat-x', '2.1')
-  h.db
-    .prepare(
-      `UPDATE task_tasks SET ac_json = ? WHERE project_key = ? AND slug = 'feat-x' AND local_id = '2.1'`,
-    )
-    .run(JSON.stringify([DEF_A, DEF_B]), h.projectKey)
-  const id = h.db
-    .prepare<
-      SQLInputValue[],
-      { id: string }
-    >(`SELECT id FROM task_tasks WHERE project_key = ? AND slug = 'feat-x' AND local_id = '2.1'`)
-    .get(h.projectKey)!.id
-  createSettlementRepo(h.db).appendSettlement({
-    taskId: id,
-    result: 'success',
-    acResults: [{ criterion: SETTLED, met: true, evidence: 'worker 结算原文' }],
-    evidence: { summary: 's' },
+  seedReviewedCard(h, {
+    ac: [DEF_A, DEF_B],
+    settlementAc: [
+      { criterion: SETTLED, met: true, evidence: 'worker 结算原文' },
+    ],
   })
   return h
-}
-
-function serviceOf(h: ReturnType<typeof createTasksHarness>) {
-  return createTasksService({
-    db: h.db,
-    events: h.events,
-    resolveWsPath: () => '',
-  })
 }
 
 function toolOf(tasks: Pick<TasksService, 'reviewTaskAc'>, projectKey = 'pk') {
@@ -92,7 +72,7 @@ describe('review_task_ac schema 面与入参前置校验（defineTool）', () =>
   it('方言契约：parameters/output.schema 经官方 enforced subset 校验在位（defineTool 定义时已编译）', () => {
     const h = seed()
     try {
-      const tool = toolOf(serviceOf(h))
+      const tool = toolOf(tasksServiceOf(h))
       expect(() => assertObjectJsonSchema(tool.parameters)).not.toThrow()
       expect(() => assertSupportedJsonSchema(tool.output.schema)).not.toThrow()
       expect(tool.parameters.required).toEqual(['slug', 'local_id', 'results'])
@@ -106,12 +86,18 @@ describe('review_task_ac schema 面与入参前置校验（defineTool）', () =>
   it('results 缺席被前置校验拒（ToolArgsError，执行体不触达）', async () => {
     const h = seed()
     try {
-      const tool = toolOf(serviceOf(h))
+      const tool = toolOf(tasksServiceOf(h))
       await expect(
-        tool.execute({ slug: 'feat-x', local_id: '2.1' }, execOf('main-1')),
+        tool.execute(
+          { slug: 'feat-x', local_id: '2.1' },
+          execOf({ sessionId: 'main-1' }),
+        ),
       ).rejects.toThrow(ToolArgsError)
       await expect(
-        tool.execute({ slug: 'feat-x', local_id: '2.1' }, execOf('main-1')),
+        tool.execute(
+          { slug: 'feat-x', local_id: '2.1' },
+          execOf({ sessionId: 'main-1' }),
+        ),
       ).rejects.toThrow(/results/)
     } finally {
       h.dispose()
@@ -121,11 +107,11 @@ describe('review_task_ac schema 面与入参前置校验（defineTool）', () =>
   it('results 空数组在执行点被拒（方言外约束 minItems 降执行点——spec 已裁决）', async () => {
     const h = seed()
     try {
-      const tool = toolOf(serviceOf(h))
+      const tool = toolOf(tasksServiceOf(h))
       await expect(
         tool.execute(
           { slug: 'feat-x', local_id: '2.1', results: [] },
-          execOf('main-1'),
+          execOf({ sessionId: 'main-1' }),
         ),
       ).rejects.toThrow(/non-empty array/)
     } finally {
@@ -139,11 +125,11 @@ describe('review_task_ac 仅主会话可用', () => {
     const h = seed()
     try {
       rememberWorkerSourceTask('wsess-1', 't-1')
-      const tool = toolOf(serviceOf(h))
+      const tool = toolOf(tasksServiceOf(h))
       await expect(
         tool.execute(
           { slug: 'feat-x', local_id: '2.1', results: validResults },
-          execOf('wsess-1'),
+          execOf({ sessionId: 'wsess-1' }),
         ),
       ).rejects.toThrow(/main session only/i)
     } finally {
@@ -155,10 +141,10 @@ describe('review_task_ac 仅主会话可用', () => {
   it('主会话（未登记 worker）同一入参通过', async () => {
     const h = seed()
     try {
-      const tool = toolOf(serviceOf(h), h.projectKey)
+      const tool = toolOf(tasksServiceOf(h), h.projectKey)
       const out = (await tool.execute(
         { slug: 'feat-x', local_id: '2.1', results: validResults },
-        execOf('main-1'),
+        execOf({ sessionId: 'main-1' }),
       )) as { taskId: string; accepted: boolean }
       expect(out.accepted).toBe(true)
       expect(out.taskId).toBe('t-feat-x-2_1')
@@ -172,7 +158,7 @@ describe('review_task_ac 判据校验（归一化：定义判据 ∪ 历史结�
   it('等于定义判据 → 受理（matched=definition）', async () => {
     const h = seed()
     try {
-      const out = (await serviceOf(h).reviewTaskAc({
+      const out = (await tasksServiceOf(h).reviewTaskAc({
         projectKey: h.projectKey,
         taskRef: { slug: 'feat-x', localId: '2.1' },
         results: [
@@ -189,7 +175,7 @@ describe('review_task_ac 判据校验（归一化：定义判据 ∪ 历史结�
     const h = seed()
     try {
       const drifted = SETTLED.replace('Ａ', 'A')
-      const out = (await serviceOf(h).reviewTaskAc({
+      const out = (await tasksServiceOf(h).reviewTaskAc({
         projectKey: h.projectKey,
         taskRef: { slug: 'feat-x', localId: '2.1' },
         results: [
@@ -211,7 +197,7 @@ describe('review_task_ac 判据校验（归一化：定义判据 ∪ 历史结�
     const h = seed()
     try {
       await expect(
-        serviceOf(h).reviewTaskAc({
+        tasksServiceOf(h).reviewTaskAc({
           projectKey: h.projectKey,
           taskRef: { slug: 'feat-x', localId: '2.1' },
           results: [
@@ -231,7 +217,7 @@ describe('review_task_ac met 与 evidence 必填（工具面拒收）', () => {
   it('met 非布尔拒收', async () => {
     const h = seed()
     try {
-      const tool = toolOf(serviceOf(h))
+      const tool = toolOf(tasksServiceOf(h))
       await expect(
         tool.execute(
           {
@@ -239,7 +225,7 @@ describe('review_task_ac met 与 evidence 必填（工具面拒收）', () => {
             local_id: '2.1',
             results: [{ criterion: DEF_A, met: 'true', evidence: 'e' }],
           },
-          execOf('main-1'),
+          execOf({ sessionId: 'main-1' }),
         ),
       ).rejects.toThrow(/met/)
     } finally {
@@ -250,7 +236,7 @@ describe('review_task_ac met 与 evidence 必填（工具面拒收）', () => {
   it('evidence 缺席 / 空串拒收', async () => {
     const h = seed()
     try {
-      const tool = toolOf(serviceOf(h))
+      const tool = toolOf(tasksServiceOf(h))
       await expect(
         tool.execute(
           {
@@ -258,7 +244,7 @@ describe('review_task_ac met 与 evidence 必填（工具面拒收）', () => {
             local_id: '2.1',
             results: [{ criterion: DEF_A, met: true }],
           },
-          execOf('main-1'),
+          execOf({ sessionId: 'main-1' }),
         ),
       ).rejects.toThrow(/evidence/)
       await expect(
@@ -268,7 +254,7 @@ describe('review_task_ac met 与 evidence 必填（工具面拒收）', () => {
             local_id: '2.1',
             results: [{ criterion: DEF_A, met: true, evidence: '' }],
           },
-          execOf('main-1'),
+          execOf({ sessionId: 'main-1' }),
         ),
       ).rejects.toThrow(/evidence/)
     } finally {
@@ -289,10 +275,10 @@ describe('review_task_ac 落库（t10 起受理即追加结算行）', () => {
           >(`SELECT COUNT(*) AS n FROM task_settlements`)
           .get() as { n: number }
       ).n
-      const tool = toolOf(serviceOf(h), h.projectKey)
+      const tool = toolOf(tasksServiceOf(h), h.projectKey)
       await tool.execute(
         { slug: 'feat-x', local_id: '2.1', results: validResults, note: 'n' },
-        execOf('main-1'),
+        execOf({ sessionId: 'main-1' }),
       )
       const rows = h.db
         .prepare<

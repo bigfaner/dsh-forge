@@ -15,6 +15,7 @@ import type { TasksService } from '../../host/domain/tasks/service.js'
 import {
   createTasksHarness,
   seedEdge,
+  seedFixPair,
   seedTask,
   type TasksHarness,
 } from '../domain-tasks/harness.js'
@@ -156,12 +157,7 @@ describe('update_task depends_on 增量调整', () => {
   })
 
   it('修复任务对修复链等待边 add/remove 照常生效；remove 后修复关系不变', async () => {
-    const src = seedTask(h, 'alpha', '1')
-    const fixId = seedTask(h, 'alpha', 'fix-1', {
-      type: 'coding-fix',
-      fixOfTaskId: src,
-    })
-    seedEdge(h, src, fixId, 'fix-chain') // 修复链等待边
+    const { sourceId: src, fixId } = seedFixPair(h, { waitEdge: true })
     seedTask(h, 'alpha', '2')
     await updateTool().execute(
       { slug: 'alpha', local_id: '1', depends_on: { add: ['2'] } },
