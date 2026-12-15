@@ -111,7 +111,7 @@ describe('组合包形态清单（dsh.client 清单硬门）', () => {
 
   it('dsh.bundle.patch 指向组合行 + exports["./client"] 在场', () => {
     expect(pkg.dsh.bundle.patch).toBe('./cordis.patch.yml')
-    expect(pkg.exports['./client']).toBeDefined()
+    expect(pkg.exports['./client']).toBeInstanceOf(Object)
   })
 
   it('inject 声明硬门：引用的 ctx 服务（sessions + inputTriggers）全部在 inject 清单', () => {

@@ -63,7 +63,7 @@ describe('mountQuoteSelectionMenu 装配钉（ctx.get 懒查直驱同径）', ()
       sessionsOf(() => undefined),
     )
     const handle = mountQuoteSelectionMenu(ctx)
-    expect(handle).toBeDefined()
+    expect(handle).toBeInstanceOf(Object)
     handle?.dispose()
   })
 

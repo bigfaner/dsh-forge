@@ -800,7 +800,7 @@ describe('mountQuoteSelectionMenu 生产装配（superComposer 跨插件可选�
     ctx.provide('sessions', sessionsOf(services))
     ctx.provide('conversation', conversationOf(face))
     const handle = mountQuoteSelectionMenu(ctx)
-    expect(handle).toBeDefined()
+    expect(handle).toBeInstanceOf(Object)
     selectPara()
     document.dispatchEvent(new MouseEvent('mouseup'))
     menuItems()[0]!.click()
@@ -811,7 +811,7 @@ describe('mountQuoteSelectionMenu 生产装配（superComposer 跨插件可选�
   it('ctx 读到 superComposer 服务 = 落 chip 聚焦替身输入（不落主 composer face）', () => {
     const { ctx, focusCalls, faceFocusCalls, bails } = menuWorld()
     const handle = mountQuoteSelectionMenu(ctx)
-    expect(handle).toBeDefined()
+    expect(handle).toBeInstanceOf(Object)
     selectPara()
     document.dispatchEvent(new MouseEvent('mouseup'))
     menuItems()[0]!.click()
