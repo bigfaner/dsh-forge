@@ -25,7 +25,7 @@ export const PROJECTS_CHANNELS = {
   reconcile: 'forge:projects/reconcile',
 } as const
 
-export type ProjectsChannel =
+type ProjectsChannel =
   (typeof PROJECTS_CHANNELS)[keyof typeof PROJECTS_CHANNELS]
 
 /** forge:projects/* 扩族（任务库派生行——注册表单预检位，纯读）。
@@ -63,7 +63,7 @@ export const FS_CHANNELS = {
   listDir: 'forge:fs/listDir',
 } as const
 
-export type FsChannel = (typeof FS_CHANNELS)[keyof typeof FS_CHANNELS]
+type FsChannel = (typeof FS_CHANNELS)[keyof typeof FS_CHANNELS]
 
 /** forge:tasks/*（Interface 7：RPC 人类面 + 读面；add/claim/submit = agent tool 专属不上 RPC） */
 export const TASKS_CHANNELS = {
