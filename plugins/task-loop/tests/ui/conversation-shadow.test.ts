@@ -14,13 +14,21 @@ import {
   FORGE_EVENT_NODE_SLOT,
 } from '../../ui/event-node/forge-event-node.js'
 import { DISPATCH_TASK_TOOL_KEY } from '../../ui/conversation-views-face.js'
-import type { SectionSlotsFace } from '@dsh-forge/lib-ui/keyed-section-component'
+import type {
+  KeyedSectionComponent,
+  KeyedSectionRegisterOptions,
+  SectionSlotsFace,
+} from '@dsh-forge/lib-ui/keyed-section-component'
 
 interface Occupant {
   readonly name: string
   readonly key: string | undefined
   readonly priority: number
-  readonly component: unknown
+  readonly component: KeyedSectionComponent
+}
+
+const PROJECT_BODY = function ProjectBody(): null {
+  return null
 }
 
 /** 官方 slots 同型假体：slot 须先声明；keyed 同 key 同 priority 拒收；entries 按 priority 升序分发 */
@@ -29,37 +37,37 @@ function officialishSlots(
   occupied: readonly { name: string; key: string; priority?: number }[] = [],
 ): SectionSlotsFace & {
   occupants: Occupant[]
-  dispatch(name: string, key: string): unknown
+  dispatch(name: string, key: string): KeyedSectionComponent | undefined
 } {
   const declared = new Set(declaredNames)
   const occupants: Occupant[] = occupied.map((o) => ({
     name: o.name,
     key: o.key,
     priority: o.priority ?? 0,
-    component: 'project-body',
+    component: PROJECT_BODY,
   }))
   const slots: SectionSlotsFace & {
     occupants: Occupant[]
-    dispatch(name: string, key: string): unknown
+    dispatch(name: string, key: string): KeyedSectionComponent | undefined
   } = {
     occupants,
     inject: (_key, cb) => {
       cb()
       return () => {}
     },
-    register: (options, component) => {
-      const o = options as { name?: string; key?: string; priority?: number }
-      const name = o.name ?? ''
+    register: (options: KeyedSectionRegisterOptions, component) => {
+      const name = options.name
       if (!declared.has(name)) throw new Error(`slot "${name}" is not declared`)
-      const priority = o.priority ?? 0
+      const priority = options.priority ?? 0
       const clash = occupants.find(
-        (e) => e.name === name && e.key === o.key && e.priority === priority,
+        (e) =>
+          e.name === name && e.key === options.key && e.priority === priority,
       )
       if (clash)
         throw new Error(
-          `keyed slot "${name}" already has an entry for key "${o.key}" at priority ${priority} (registered by WC) — register at a different priority to shadow it (lowest renders)`,
+          `keyed slot "${name}" already has an entry for key "${options.key}" at priority ${priority} (registered by WC) — register at a different priority to shadow it (lowest renders)`,
         )
-      occupants.push({ name, key: o.key, priority, component })
+      occupants.push({ name, key: options.key, priority, component })
       return () => {}
     },
     dispatch: (name, key) => {
@@ -103,7 +111,7 @@ describe('对话面 keyed 遮蔽注册（fix-12 bug ea968ae4）', () => {
       const body = slots.dispatch(slot, key)
       expect(body, `${slot}:${key} 分发落空`).toBeDefined()
       expect(body, `${slot}:${key} 仍渲染 project 占用版`).not.toBe(
-        'project-body',
+        PROJECT_BODY,
       )
       const shadow = slots.occupants.find(
         (e) => e.name === slot && e.key === key && e.priority < 0,

@@ -63,19 +63,6 @@
     "plugins/task-loop/tests/tools/task-stats.test.ts": 5,
     "plugins/task-loop/tests/tools/transition-task.test.ts": 7,
     "plugins/task-loop/tests/tools/type-enum-schema.test.ts": 8,
-    "plugins/task-loop/tests/tools/update-task.test.ts": 4,
-    "plugins/task-loop/tests/ui/client-mount.test.ts": 15,
-    "plugins/task-loop/tests/ui/conversation-shadow.test.ts": 3,
-    "plugins/task-loop/tests/ui/dock-tabs-dual-form.test.ts": 4,
-    "plugins/task-loop/tests/ui/dock-tabs-shadow.test.ts": 4,
-    "plugins/task-loop/tests/ui/event-node/forge-event-node.replay.test.ts": 18,
-    "plugins/task-loop/tests/ui/event-node/forge-event-node.test.ts": 13,
-    "plugins/task-loop/tests/ui/event-node/forgeevententries.test.tsx": 4,
-    "plugins/task-loop/tests/ui/overview-bridge-converge.test.tsx": 6,
-    "plugins/task-loop/tests/ui/overview-query.test.ts": 6,
-    "plugins/task-loop/tests/ui/schedule-chip.test.tsx": 8,
-    "plugins/task-loop/tests/ui/self-anchor.test.ts": 2,
-    "plugins/task-loop/tests/ui/tasks-fiber-race.test.ts": 6,
-    "plugins/task-loop/tests/ui/tasks-hub.test.ts": 1
+    "plugins/task-loop/tests/tools/update-task.test.ts": 4
   }
 }

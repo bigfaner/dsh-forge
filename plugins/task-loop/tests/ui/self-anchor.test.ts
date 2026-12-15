@@ -1,7 +1,12 @@
 // 概览锚自解析缝门测：活跃判读/归属行窄读/resolve 编排 + 服务缝双通道取法。
 import { describe, expect, it } from 'vitest'
-import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
+import type {
+  ISessions,
+  SessionSummary,
+} from '@deepseek-ai/dsh-api-session-controller/client'
 import type { IWorkspaces } from '@deepseek-ai/dsh-api-workspace-controller/client'
+import { SessionId } from '@deepseek-ai/dsh-session/types'
+import { WorkspaceId } from '@deepseek-ai/dsh-workspace'
 import {
   anchorWorkspacePathOf,
   installSelfAnchorFiber,
@@ -10,8 +15,16 @@ import {
   type SelfAnchorServices,
 } from '../../ui/self-anchor.js'
 
+declare module '@deepseek-ai/dsh-api-session-controller/client' {
+  interface SessionReferenceSourceMap {
+    mainView: number
+  }
+}
+
 type SessionsServiceFace = Pick<ISessions, 'list'>
 type WorkspacesServiceFace = Pick<IWorkspaces, 'list'>
+type SessionListSnapshot = ReturnType<ISessions['list']['getSnapshot']>
+type WorkspaceListSnapshot = ReturnType<IWorkspaces['list']['getSnapshot']>
 
 function storeOf<T>(
   snapshot: T,
@@ -29,12 +42,14 @@ function storeOf<T>(
   }
 }
 
-function sessionsServiceOf(snapshot: object): SessionsServiceFace {
-  return { list: storeOf(snapshot) as ISessions['list'] }
+function sessionsServiceOf(snapshot: SessionListSnapshot): SessionsServiceFace {
+  return { list: storeOf(snapshot) }
 }
 
-function workspacesServiceOf(snapshot: object): WorkspacesServiceFace {
-  return { list: storeOf(snapshot) as IWorkspaces['list'] }
+function workspacesServiceOf(
+  snapshot: WorkspaceListSnapshot,
+): WorkspacesServiceFace {
+  return { list: storeOf(snapshot) }
 }
 
 function servicesOf(
@@ -54,18 +69,57 @@ function servicesOf(
   }
 }
 
-const SESSIONS = {
-  byId: {
-    's-1': { id: 's-1', retainedBy: { mainView: 1 } },
-    's-2': { id: 's-2', retainedBy: { mainView: 0 } },
-  },
+function sessionRowOf(id: SessionId, mainView: number): SessionSummary {
+  return {
+    id,
+    displayTitle: id,
+    running: false,
+    blank: false,
+    updatedAt: 0,
+    retainedBy: { mainView },
+  }
 }
 
-const WORKSPACES = {
+function byIdOf(rows: readonly SessionSummary[]): SessionListSnapshot['byId'] {
+  const byId: SessionListSnapshot['byId'] = {}
+  for (const row of rows) byId[row.id] = row
+  return byId
+}
+
+const SESSION_S1 = SessionId('s-1')
+const SESSION_S2 = SessionId('s-2')
+
+const SESSIONS: SessionListSnapshot = {
+  ids: [SESSION_S1, SESSION_S2],
+  byId: byIdOf([sessionRowOf(SESSION_S1, 1), sessionRowOf(SESSION_S2, 0)]),
+  phase: 'pending',
+  projectionsBySession: {},
+}
+
+const WORKSPACES: WorkspaceListSnapshot = {
   items: [
-    { workspaceId: 'ws-1', path: 'Z:\\repo-a', sessionIds: ['s-2'] },
-    { workspaceId: 'ws-2', path: 'Z:\\repo-b', sessionIds: ['s-1'] },
+    {
+      workspaceId: WorkspaceId('ws-1'),
+      path: 'Z:\\repo-a',
+      title: 'repo-a',
+      sessionIds: [SESSION_S2],
+      createdAt: '',
+      updatedAt: '',
+    },
+    {
+      workspaceId: WorkspaceId('ws-2'),
+      path: 'Z:\\repo-b',
+      title: 'repo-b',
+      sessionIds: [SESSION_S1],
+      createdAt: '',
+      updatedAt: '',
+    },
   ],
+  archivedSessionIds: [],
+  pinnedSessionIds: [],
+  state: 'idle',
+  phase: 'pending',
+  error: null,
 }
 
 describe('概览锚自解析', () => {
@@ -91,7 +145,12 @@ describe('概览锚自解析', () => {
     await expect(
       resolveSelfAnchor(
         servicesOf(
-          sessionsServiceOf({ byId: {} }),
+          sessionsServiceOf({
+            ids: [],
+            byId: {},
+            phase: 'pending',
+            projectionsBySession: {},
+          }),
           workspacesServiceOf(WORKSPACES),
         ),
       ),
@@ -100,7 +159,14 @@ describe('概览锚自解析', () => {
       resolveSelfAnchor(
         servicesOf(
           sessionsServiceOf(SESSIONS),
-          workspacesServiceOf({ items: [] }),
+          workspacesServiceOf({
+            items: [],
+            archivedSessionIds: [],
+            pinnedSessionIds: [],
+            state: 'idle',
+            phase: 'pending',
+            error: null,
+          }),
         ),
       ),
     ).resolves.toBeUndefined()

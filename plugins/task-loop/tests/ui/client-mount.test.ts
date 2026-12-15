@@ -16,13 +16,21 @@ import { selfAnchorSourceOf } from '../../ui/self-anchor.js'
 import { taskLoopClient } from '../../ui/index.js'
 import { ScheduleChip } from '../../ui/schedule-chip.js'
 import type { SectionSlotsFace } from '@dsh-forge/lib-ui/keyed-section-component'
-import type { LocaleServiceFace } from '../../ui/official-seams.js'
+import type {
+  KeyedSectionComponent,
+  KeyedSectionRegisterOptions,
+} from '@dsh-forge/lib-ui/keyed-section-component'
+import type {
+  ClientFiberCtxFace,
+  ForgeRemoteMountFace,
+  LocaleServiceFace,
+} from '../../ui/official-seams.js'
 
 /** 槽注册记录（装配断言面——key/options/组件本体） */
 interface SlotRegistration {
   readonly key: string
-  readonly options: Record<string, unknown>
-  readonly component: unknown
+  readonly options: KeyedSectionRegisterOptions
+  readonly component: KeyedSectionComponent
 }
 
 const registrations: SlotRegistration[] = []
@@ -30,19 +38,15 @@ const registrations: SlotRegistration[] = []
 /** 形状合法假 slots（inject 子缝直调 + register 记录面） */
 function fakeSlots(): SectionSlotsFace {
   return {
-    inject: (key: unknown, cb: () => void) => {
+    inject: (_key, cb) => {
       cb()
       return () => {}
     },
-    register: (options: Record<string, unknown>, component: unknown) => {
-      registrations.push({
-        key: String(options?.['name'] ?? ''),
-        options,
-        component,
-      })
+    register: (options, component) => {
+      registrations.push({ key: options.name, options, component })
       return () => {}
     },
-  } as unknown as SectionSlotsFace
+  }
 }
 
 function resetRegistrations(): void {
@@ -53,14 +57,14 @@ function fakeLocale(): LocaleServiceFace {
   return {
     register: () => () => {},
     bind: () => (key: string) => key,
-  } as unknown as LocaleServiceFace
+  }
 }
 
 /** remote $mount 替身（记录 contribution + 可控 settle） */
 function fakeRemote(
   mountImpl: (contribution: ForgeTasksRemoteContribution) => Promise<void>,
-) {
-  const calls: unknown[] = []
+): { remote: ForgeRemoteMountFace; calls: ForgeTasksRemoteContribution[] } {
+  const calls: ForgeTasksRemoteContribution[] = []
   return {
     remote: {
       $mount: (contribution: ForgeTasksRemoteContribution) => {
@@ -74,9 +78,11 @@ function fakeRemote(
 
 /** 页内锚清场（模块级全局锚——用例间互不渗漏） */
 function resetAnchor(): void {
-  delete (globalThis as Record<string, unknown>)[
-    FORGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY
-  ]
+  Reflect.deleteProperty(globalThis, FORGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY)
+}
+
+function mountSettledAnchor(): boolean {
+  return Reflect.has(globalThis, FORGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY)
 }
 
 describe('taskLoopClient remote.$mount 装载契约（fix-6 bug b0569de6）', () => {
@@ -90,19 +96,16 @@ describe('taskLoopClient remote.$mount 装载契约（fix-6 bug b0569de6）', ()
     const hit = registrations.find((r) => r.key === 'conversation.input.left')
     expect(hit).toBeTruthy()
     expect(hit!.component).toBe(ScheduleChip) // 注册进槽的 = 导出组件本体
-    expect(hit!.options['id']).toBe('@dsh-forge/task-loop')
-    expect(hit!.options['order']).toBe(1)
-    expect((hit!.options['inject'] as () => unknown)()).toEqual({}) // inject 闭包返回空记录
+    expect(hit!.options.id).toBe('@dsh-forge/task-loop')
+    expect(hit!.options.order).toBe(1)
+    expect(hit!.options.inject?.()).toEqual({}) // inject 闭包返回空记录
   })
 
   it('$mount 贡献 = generator 产 forgeTasks 投影（package = @dsh-forge/task-loop + forgeTasks/* descriptor 族）', () => {
     expect(FORGE_TASKS_REMOTE_CONTRIBUTION).toBeTruthy()
-    const info = FORGE_TASKS_REMOTE_CONTRIBUTION as {
-      spec?: { package?: string; methods?: Record<string, unknown> }
-    }
-    expect(info.spec?.package).toBe('@dsh-forge/task-loop')
+    expect(FORGE_TASKS_REMOTE_CONTRIBUTION.package).toBe('@dsh-forge/task-loop')
     expect(
-      Object.keys(info.spec?.methods ?? {}).some((k) =>
+      Object.keys(FORGE_TASKS_REMOTE_CONTRIBUTION.methods).some((k) =>
         k.startsWith('forgeTasks/'),
       ),
     ).toBe(true)
@@ -134,11 +137,7 @@ describe('taskLoopClient remote.$mount 装载契约（fix-6 bug b0569de6）', ()
     await Promise.resolve()
     await Promise.resolve()
     expect(fiberDeps).toContain('remote.forgeTasks')
-    expect(
-      (globalThis as Record<string, unknown>)[
-        FORGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY
-      ],
-    ).toBe(true)
+    expect(mountSettledAnchor()).toBe(true)
   })
 
   it('apply：mount 失败分支 → 终态锚仍发布（诚实降级不悬挂）', async () => {
@@ -148,11 +147,7 @@ describe('taskLoopClient remote.$mount 装载契约（fix-6 bug b0569de6）', ()
       clientCtxFake({ slots: fakeSlots(), locale: fakeLocale(), remote }),
     )
     await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(
-      (globalThis as Record<string, unknown>)[
-        FORGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY
-      ],
-    ).toBe(true)
+    expect(mountSettledAnchor()).toBe(true)
   })
 
   it('apply：remote 缺席宿主 → 终态锚发布 + 注册链不中断（fail-soft 同 project 配方）', () => {
@@ -162,11 +157,7 @@ describe('taskLoopClient remote.$mount 装载契约（fix-6 bug b0569de6）', ()
       taskLoopClient.apply(clientCtxFake({ slots, locale: fakeLocale() })),
     ).not.toThrow()
     expect(slots.inject).toBeTypeOf('function')
-    expect(
-      (globalThis as Record<string, unknown>)[
-        FORGE_REMOTE_MOUNT_SETTLED_ANCHOR_KEY
-      ],
-    ).toBe(true)
+    expect(mountSettledAnchor()).toBe(true)
   })
 
   it('inject 子 fiber 激活 → forgeTasks 解析缝消费 fiberCtx namespace（Map 形态归一）', () => {
@@ -190,7 +181,7 @@ describe('taskLoopClient remote.$mount 装载契约（fix-6 bug b0569de6）', ()
 
   it('apply：另开 sessions/workspaces 子 fiber（self-anchor 正门——跨 realm reflect 拿不到顶层实现），激活即装持有位', () => {
     resetAnchor()
-    const fiberCtxs: unknown[] = []
+    const fiberCtxs: ClientFiberCtxFace[] = []
     const depsSeen: string[] = []
     const sessions: Pick<ISessions, 'list'> = {
       list: {

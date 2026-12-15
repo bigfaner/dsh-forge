@@ -6,7 +6,7 @@
 // act 夹具、renderToStaticMarkup 静态断言）。
 // @vitest-environment happy-dom
 // act 环境旗标（react act 警告消音——渲染基座同径声明）。
-;(globalThis as Record<string, unknown>)['IS_REACT_ACT_ENVIRONMENT'] = true
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -22,7 +22,11 @@ import {
   scheduleTooltipText,
   type ForgeScheduleView,
 } from '../../ui/schedule-chip.js'
-import type { SectionSlotsFace } from '@dsh-forge/lib-ui/keyed-section-component'
+import type {
+  KeyedSectionComponent,
+  KeyedSectionRegisterOptions,
+  SectionSlotsFace,
+} from '@dsh-forge/lib-ui/keyed-section-component'
 import type { LocaleServiceFace } from '../../ui/official-seams.js'
 import { clientCtxFake } from './support/client-ctx-fake.js'
 import {
@@ -97,30 +101,26 @@ async function renderChip(
 describe('ScheduleChip 插槽装配（conversation.input.left）', () => {
   const registrations: {
     key: string
-    options: Record<string, unknown>
-    component: unknown
+    options: KeyedSectionRegisterOptions
+    component: KeyedSectionComponent
   }[] = []
 
   function applyWithRecordingSlots(): void {
     registrations.length = 0
-    const slots = {
-      inject: (key: string, cb: () => void) => {
+    const slots: SectionSlotsFace = {
+      inject: (_key, cb) => {
         cb()
         return () => {}
       },
-      register: (options: Record<string, unknown>, component: unknown) => {
-        registrations.push({
-          key: String(options?.['name'] ?? ''),
-          options,
-          component,
-        })
+      register: (options, component) => {
+        registrations.push({ key: options.name, options, component })
         return () => {}
       },
-    } as unknown as SectionSlotsFace
-    const locale = {
+    }
+    const locale: LocaleServiceFace = {
       register: () => () => {},
       bind: () => (key: string) => key,
-    } as unknown as LocaleServiceFace
+    }
     taskLoopClient.apply(clientCtxFake({ slots, locale }))
   }
 
@@ -129,16 +129,16 @@ describe('ScheduleChip 插槽装配（conversation.input.left）', () => {
     const hit = registrations.find((r) => r.key === 'conversation.input.left')
     expect(hit).toBeTruthy()
     expect(hit!.component).toBe(ScheduleChip)
-    expect(hit!.options['id']).toBe('@dsh-forge/task-loop')
-    expect(hit!.options['order']).toBe(1)
-    expect((hit!.options['inject'] as () => unknown)()).toEqual({})
+    expect(hit!.options.id).toBe('@dsh-forge/task-loop')
+    expect(hit!.options.order).toBe(1)
+    expect(hit!.options.inject?.()).toEqual({})
   })
 
   it('排序在 Spec 钮右边：本钮 order 1 > SpecChip 注册 order 缺省 0（官方 list 槽 order 升序）', () => {
     applyWithRecordingSlots()
     const scheduleOrder = registrations.find(
       (r) => r.key === 'conversation.input.left',
-    )!.options['order'] as number
+    )!.options.order
     expect(scheduleOrder).toBeGreaterThan(0) // SpecChip（plugins/spec/ui/index.ts）未声明 order = 缺省 0
   })
 })

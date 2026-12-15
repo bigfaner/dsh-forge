@@ -14,24 +14,33 @@ import { createTasksBoardHub } from '../../ui/tasks-hub.js'
 import type {
   ForgeTasksRpc,
   TaskCardView,
+  TaskGraphDtoView,
   TasksFollowQuery,
   TasksListQuery,
 } from '../../ui/tasks-rpc.js'
 
 /** 录制 client（list/follow 录制入参，其余通道 fail-loud） */
-function recordingClient(): { client: ForgeTasksRpc; listCalls: unknown[] } {
-  const listCalls: unknown[] = []
-  const fail = (): Promise<never> => Promise.reject(new Error('不应调用'))
+function recordingClient(): {
+  client: ForgeTasksRpc
+  listCalls: TasksListQuery[]
+  followInputs: TasksFollowQuery[]
+} {
+  const listCalls: TasksListQuery[] = []
+  const followInputs: TasksFollowQuery[] = []
+  const fail = (): Promise<TaskGraphDtoView> =>
+    Promise.reject(new Error('不应调用'))
   return {
     listCalls,
+    followInputs,
     client: {
-      list: (async (q: TasksListQuery) => {
+      list: async (q) => {
         listCalls.push(q)
         return [] as TaskCardView[]
-      }) as ForgeTasksRpc['list'],
-      graph: fail as never,
+      },
+      graph: () => fail(),
       // eslint-disable-next-line require-yield -- 恒抛替身（tasks-hub.test.ts 同型豁免）
-      follow: async function* (_q: TasksFollowQuery) {
+      follow: async function* (q) {
+        followInputs.push(q)
         throw new Error('stream unreachable')
       },
     },
@@ -114,16 +123,7 @@ describe('tasks-hub 降级轮询 list 查询参契约', () => {
   }
 
   it('降级轮询 list 入参带 source 且不带 slug；follow 发送侧归一为宿主 slug 键', async () => {
-    const { client, listCalls } = recordingClient()
-    const followInputs: unknown[] = []
-    const wiring = client as unknown as {
-      follow: (q: unknown) => AsyncGenerator<never>
-    }
-    // eslint-disable-next-line require-yield -- 恒抛替身（录制 follow 入参）
-    wiring.follow = async function* (q: unknown) {
-      followInputs.push(q)
-      throw new Error('stream unreachable')
-    }
+    const { client, listCalls, followInputs } = recordingClient()
     const { schedule, flush } = manualSchedule()
     const hub = createTasksBoardHub({
       client,

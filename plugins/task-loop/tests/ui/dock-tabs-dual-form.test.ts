@@ -16,10 +16,13 @@ import {
   SIDEBAR_RIGHT_PANE_TAB_TITLE_SLOT,
 } from '../../ui/official-seams.js'
 import type {
+  KeyedSectionComponent,
+  KeyedSectionRegisterOptions,
   SectionSlotsFace,
   SlotEntryProjection,
 } from '@dsh-forge/lib-ui/keyed-section-component'
 import type { LocaleServiceFace } from '../../ui/official-seams.js'
+import type { Context } from '@deepseek-ai/cordis'
 
 const OVERVIEW_KEY = 'dswf-overview'
 
@@ -31,7 +34,7 @@ interface Occupant {
   readonly name: string
   readonly key: string | undefined
   readonly priority: number
-  readonly component: unknown
+  readonly component: KeyedSectionComponent
 }
 
 /** 官方 slots 同型假体（ledger 查询 + subscribe 通知 + 同 key 同 priority 拒收——裁决 1 切换面） */
@@ -40,7 +43,7 @@ function dualSlots(
 ): SectionSlotsFace & {
   occupants: Occupant[]
   notify(): void
-  dispatch(name: string, key: string): unknown
+  dispatch(name: string, key: string): KeyedSectionComponent | undefined
 } {
   const declared = new Set([
     SIDEBAR_RIGHT_PANE_TAB_SLOT,
@@ -56,7 +59,7 @@ function dualSlots(
   const slots: SectionSlotsFace & {
     occupants: Occupant[]
     notify(): void
-    dispatch(name: string, key: string): unknown
+    dispatch(name: string, key: string): KeyedSectionComponent | undefined
   } = {
     occupants,
     inject: (_key, cb) => {
@@ -75,22 +78,23 @@ function dualSlots(
         listeners.delete(listener)
       }
     },
-    register: (options, component) => {
-      const o = options as { name?: string; key?: string; priority?: number }
-      const name = o.name ?? ''
+    register: (options: KeyedSectionRegisterOptions, component) => {
+      const name = options.name
       if (!declared.has(name)) throw new Error(`slot "${name}" is not declared`)
-      const priority = o.priority ?? 0
+      const priority = options.priority ?? 0
       const clash = occupants.find(
-        (e) => e.name === name && e.key === o.key && e.priority === priority,
+        (e) =>
+          e.name === name && e.key === options.key && e.priority === priority,
       )
       if (clash)
         throw new Error(
-          `keyed slot "${name}" already has an entry for key "${o.key}" at priority ${priority} — register at a different priority to shadow it (lowest renders)`,
+          `keyed slot "${name}" already has an entry for key "${options.key}" at priority ${priority} — register at a different priority to shadow it (lowest renders)`,
         )
-      occupants.push({ name, key: o.key, priority, component })
+      occupants.push({ name, key: options.key, priority, component })
       return () => {
         const i = occupants.findIndex(
-          (e) => e.name === name && e.key === o.key && e.priority === priority,
+          (e) =>
+            e.name === name && e.key === options.key && e.priority === priority,
         )
         if (i >= 0) occupants.splice(i, 1)
       }
@@ -114,36 +118,37 @@ function fakeLocale(): LocaleServiceFace {
 
 /** 形状合法 ctx（effect 工厂捕获[带 name]——卸载级联断言面；register 记 dispose 调用——页型级联断言面） */
 function fakeCtx(): {
-  get(name: string): unknown
+  ctx: Context
   effects: [string, () => (() => void) | undefined][]
   disposedTypes: string[]
 } {
   const effects: [string, () => (() => void) | undefined][] = []
   const disposedTypes: string[] = []
   return {
+    ctx: {
+      get: (name: string) =>
+        name === 'sidebarRightTabs'
+          ? {
+              register: (definition: { readonly id: string }) => () => {
+                disposedTypes.push(definition.id)
+              },
+            }
+          : undefined,
+      // OfficialSeamCtx.effect 同形窄面
+      effect: (factory: () => (() => void) | undefined, name?: string) => {
+        effects.push([name ?? '', factory])
+      },
+    } as Context,
     effects,
     disposedTypes,
-    get: (name: string) =>
-      name === 'sidebarRightTabs'
-        ? {
-            register: (definition: { readonly id: string }) => () => {
-              disposedTypes.push(definition.id)
-            },
-          }
-        : undefined,
-    // OfficialSeamCtx.effect 同形窄面
-    effect: (factory: () => (() => void) | undefined, name?: string) => {
-      effects.push([name ?? '', factory])
-      return undefined
-    },
-  } as never
+  }
 }
 
 /** 取双形态切换级联 disposer（ctx.effect 挂载段——按 name 锚取，非按序末位） */
 function dualFormDisposerOf(
-  ctx: ReturnType<typeof fakeCtx>,
+  bundle: ReturnType<typeof fakeCtx>,
 ): (() => void) | undefined {
-  const hit = ctx.effects.find(([name]) => name.includes('双形态注册切换'))
+  const hit = bundle.effects.find(([name]) => name.includes('双形态注册切换'))
   expect(hit, 'ctx.effect 双形态注册切换挂载段缺席').not.toBeUndefined()
   return hit?.[1]()
 }
@@ -169,7 +174,7 @@ describe('概览 tab 双形态注册切换（裁决 1）', () => {
         priority: PRIORITY_PROJECT_OVERVIEW_OWNER,
       },
     ])
-    const diag = registerDockTabsFace(fakeCtx() as never, slots, fakeLocale())
+    const diag = registerDockTabsFace(fakeCtx().ctx, slots, fakeLocale())
     expect(diag.mode).toBe('integrated')
     const ownBody = slots.occupants.find(
       (e) =>
@@ -193,7 +198,7 @@ describe('概览 tab 双形态注册切换（裁决 1）', () => {
 
   it('单装形态：project 缺席 → 页型 + priority -10 独立 body + chip 标题段，AC 段零注册', () => {
     const slots = dualSlots()
-    const diag = registerDockTabsFace(fakeCtx() as never, slots, fakeLocale())
+    const diag = registerDockTabsFace(fakeCtx().ctx, slots, fakeLocale())
     expect(diag.mode).toBe('standalone')
     expect(
       diag.registered,
@@ -216,7 +221,7 @@ describe('概览 tab 双形态注册切换（裁决 1）', () => {
         priority: PRIORITY_PROJECT_OVERVIEW_OWNER,
       },
     ])
-    const diag = registerDockTabsFace(fakeCtx() as never, slots, fakeLocale())
+    const diag = registerDockTabsFace(fakeCtx().ctx, slots, fakeLocale())
     expect(diag.mode).toBe('integrated')
     expect(
       diag.registered,
@@ -227,7 +232,7 @@ describe('概览 tab 双形态注册切换（裁决 1）', () => {
   it('后装分支：task-loop 先启 → project 后到注册通知 → dispose 自身 body 切集成', () => {
     const slots = dualSlots()
     const ctx = fakeCtx()
-    const diag = registerDockTabsFace(ctx as never, slots, fakeLocale())
+    const diag = registerDockTabsFace(ctx.ctx, slots, fakeLocale())
     expect(diag.mode).toBe('standalone')
     seatProject(slots)
     slots.notify()
@@ -252,7 +257,7 @@ describe('概览 tab 双形态注册切换（裁决 1）', () => {
   it('运行期卸载：集成形态 → project 条目移除通知 → 重注册独立 body 回切单装', () => {
     const slots = dualSlots()
     const removeProject = seatProject(slots)
-    const diag = registerDockTabsFace(fakeCtx() as never, slots, fakeLocale())
+    const diag = registerDockTabsFace(fakeCtx().ctx, slots, fakeLocale())
     expect(diag.mode).toBe('integrated')
     // 运行期卸载 project（官方 register 撤销器——移除占用条目后通知）
     removeProject()
@@ -267,7 +272,7 @@ describe('概览 tab 双形态注册切换（裁决 1）', () => {
   it('subscribe 订阅与当前代 disposer wire 进 ctx.effect：级联清理后通知零重绑、占用零残留', () => {
     const slots = dualSlots()
     const ctx = fakeCtx()
-    registerDockTabsFace(ctx as never, slots, fakeLocale())
+    registerDockTabsFace(ctx.ctx, slots, fakeLocale())
     expect(ctx.effects.some(([name]) => name.includes('双形态注册切换'))).toBe(
       true,
     )
@@ -290,7 +295,7 @@ describe('概览 tab 双形态注册切换（裁决 1）', () => {
 
   it('越权哨兵：单装 body 恒以 -10 落座（同 key 同 priority 0 注册被官方拒收的形态零触发）', () => {
     const slots = dualSlots()
-    registerDockTabsFace(fakeCtx() as never, slots, fakeLocale())
+    registerDockTabsFace(fakeCtx().ctx, slots, fakeLocale())
     const priorities = slots.occupants
       .filter((e) => e.key === OVERVIEW_KEY)
       .map((e) => e.priority)

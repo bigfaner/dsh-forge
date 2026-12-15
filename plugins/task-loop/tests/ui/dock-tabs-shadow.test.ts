@@ -12,17 +12,24 @@ import {
 } from '@dsh-forge/lib-ui'
 import {
   registerKeyedSection,
+  type KeyedSectionComponent,
+  type KeyedSectionRegisterOptions,
   type SectionSlotsFace,
   type SlotEntryProjection,
 } from '@dsh-forge/lib-ui/keyed-section-component'
 import { TASK_LOOP_KEYED_FACE_OPTIONS } from '../../ui/official-seams.js'
 import type { LocaleServiceFace } from '../../ui/official-seams.js'
+import type { Context } from '@deepseek-ai/cordis'
 
 interface Occupant {
   readonly name: string
   readonly key: string | undefined
   readonly priority: number
-  readonly component: unknown
+  readonly component: KeyedSectionComponent
+}
+
+const PROJECT_BODY = function ProjectBody(): null {
+  return null
 }
 
 /** 官方 slots 同型假体：slot 须先声明；keyed 同 key 同 priority 拒收；entries 按 priority 升序分发 */
@@ -30,7 +37,7 @@ function officialishSlots(
   occupied: readonly { name: string; key: string; priority?: number }[] = [],
 ): SectionSlotsFace & {
   occupants: Occupant[]
-  dispatch(name: string, key: string): unknown
+  dispatch(name: string, key: string): KeyedSectionComponent | undefined
 } {
   const declared = new Set([
     'sidebar.right.pane.tab',
@@ -40,11 +47,11 @@ function officialishSlots(
     name: o.name,
     key: o.key,
     priority: o.priority ?? 0,
-    component: 'project-body',
+    component: PROJECT_BODY,
   }))
   const slots: SectionSlotsFace & {
     occupants: Occupant[]
-    dispatch(name: string, key: string): unknown
+    dispatch(name: string, key: string): KeyedSectionComponent | undefined
   } = {
     occupants,
     inject: (_key, cb) => {
@@ -58,19 +65,19 @@ function officialishSlots(
           options: { name: e.name, key: e.key, priority: e.priority },
         })),
     subscribe: () => () => {},
-    register: (options, component) => {
-      const o = options as { name?: string; key?: string; priority?: number }
-      const name = o.name ?? ''
+    register: (options: KeyedSectionRegisterOptions, component) => {
+      const name = options.name
       if (!declared.has(name)) throw new Error(`slot "${name}" is not declared`)
-      const priority = o.priority ?? 0
+      const priority = options.priority ?? 0
       const clash = occupants.find(
-        (e) => e.name === name && e.key === o.key && e.priority === priority,
+        (e) =>
+          e.name === name && e.key === options.key && e.priority === priority,
       )
       if (clash)
         throw new Error(
-          `keyed slot "${name}" already has an entry for key "${o.key}" at priority ${priority} (registered by WC) — register at a different priority to shadow it (lowest renders)`,
+          `keyed slot "${name}" already has an entry for key "${options.key}" at priority ${priority} (registered by WC) — register at a different priority to shadow it (lowest renders)`,
         )
-      occupants.push({ name, key: o.key, priority, component })
+      occupants.push({ name, key: options.key, priority, component })
       return () => {}
     },
     dispatch: (name, key) => {
@@ -88,9 +95,7 @@ function fakeLocale(): LocaleServiceFace {
 }
 
 /** 形状合法 ctx（sidebarRightTabs.register 同型拒收重复 id——官方 registry 语义） */
-function fakeCtx(taken: readonly string[] = []): {
-  get(name: string): unknown
-} {
+function fakeCtx(taken: readonly string[] = []): Context {
   return {
     get: (name: string) =>
       name === 'sidebarRightTabs'
@@ -104,7 +109,7 @@ function fakeCtx(taken: readonly string[] = []): {
             },
           }
         : undefined,
-  }
+  } as Context
 }
 
 describe('dock tab 键控注册（fix-10 bug 400b3952 + 裁决 1 双形态收口）', () => {
@@ -122,7 +127,7 @@ describe('dock tab 键控注册（fix-10 bug 400b3952 + 裁决 1 双形态收口
       },
     ])
     const diag = registerDockTabsFace(
-      fakeCtx(['dswf-overview', 'dswf-doc']) as never,
+      fakeCtx(['dswf-overview', 'dswf-doc']),
       slots,
       fakeLocale(),
     )
@@ -135,7 +140,7 @@ describe('dock tab 键控注册（fix-10 bug 400b3952 + 裁决 1 双形态收口
     )
     expect(ownBody).toBeUndefined()
     expect(slots.dispatch('sidebar.right.pane.tab', 'dswf-overview')).toBe(
-      'project-body',
+      PROJECT_BODY,
     )
     expect(
       slots.occupants.filter(
@@ -153,7 +158,7 @@ describe('dock tab 键控注册（fix-10 bug 400b3952 + 裁决 1 双形态收口
       },
     ])
     const diag = registerDockTabsFace(
-      fakeCtx(['dswf-overview', 'dswf-doc']) as never,
+      fakeCtx(['dswf-overview', 'dswf-doc']),
       slots,
       fakeLocale(),
     )
@@ -165,7 +170,7 @@ describe('dock tab 键控注册（fix-10 bug 400b3952 + 裁决 1 双形态收口
 
   it('单装形态：body/title 恒以 -10 兜底落座（零竞争零行为差异）', () => {
     const slots = officialishSlots()
-    const diag = registerDockTabsFace(fakeCtx() as never, slots, fakeLocale())
+    const diag = registerDockTabsFace(fakeCtx(), slots, fakeLocale())
     expect(diag.mode).toBe('standalone')
     const overview = slots.occupants.find(
       (e) => e.name === 'sidebar.right.pane.tab' && e.key === 'dswf-overview',

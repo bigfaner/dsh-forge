@@ -9,9 +9,21 @@ import {
 } from '../../ui/tasks-hub.js'
 import type {
   ForgeTasksRpc,
-  TaskBoardDtoView,
-  TasksFollowQuery,
+  TaskCardView,
+  TasksListQuery,
 } from '../../ui/tasks-rpc.js'
+
+function cardOf(taskStatus: string): TaskCardView {
+  return {
+    taskId: `task-${taskStatus}`,
+    slug: 'feat-x',
+    localId: '2.1',
+    title: '折叠条目组',
+    taskType: 'feature',
+    taskStatus,
+    containerSlug: 'feat-x',
+  }
+}
 
 /** 手动节拍：注册的定时任务收集进 pending，由测试显式 flush */
 function manualSchedule(): {
@@ -35,28 +47,27 @@ function manualSchedule(): {
   return { schedule, flush }
 }
 
-/** follow 恒抛 + list 可编排的假 client */
+/** follow 恒抛 + list 可编排的假 client（真实类型构造，零逃逸断言） */
 function fakeClient(
-  listResults: (Error | { cards: { taskStatus: string }[] })[],
+  listResults: (Error | { cards: readonly TaskCardView[] })[],
 ): ForgeTasksRpc & { listCalls: number } {
   let calls = 0
-  const client = {
+  const client: ForgeTasksRpc & { listCalls: number } = {
     listCalls: 0,
-    // eslint-disable-next-line require-yield
-    follow: async function* (
-      _q: TasksFollowQuery,
-    ): AsyncGenerator<TaskBoardDtoView> {
+    // eslint-disable-next-line require-yield -- 恒抛替身（follow 流不可达降级面）
+    follow: async function* (_q) {
       throw new Error('stream unreachable')
     },
-    list: (async (_q: TasksFollowQuery) => {
+    list: async (_q: TasksListQuery) => {
       const r = listResults[Math.min(calls, listResults.length - 1)]
       calls += 1
       client.listCalls = calls
       if (r instanceof Error) throw r
-      return r!.cards
-    }) as ForgeTasksRpc['list'],
+      return [...r!.cards]
+    },
+    graph: () => Promise.reject(new Error('graph unreachable')),
   }
-  return client as unknown as ForgeTasksRpc & { listCalls: number }
+  return client
 }
 
 function startHub(
@@ -114,7 +125,7 @@ describe('tasks-hub 降级诊断留痕（B6.O3 实现面）', () => {
     const { schedule, flush } = manualSchedule()
     const diag: string[] = []
     const e1 = new Error('boom-1')
-    const ok = { cards: [{ taskStatus: 'pending' }] }
+    const ok = { cards: [cardOf('pending')] }
     const hub = startHub(fakeClient([e1, ok, e1]), schedule, diag)
     await flush()
     await flush() // 失败 → warn boom-1

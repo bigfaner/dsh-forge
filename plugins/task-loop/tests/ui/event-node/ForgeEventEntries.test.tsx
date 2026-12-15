@@ -2,7 +2,11 @@
 // ForgeProgressNode.test 同型）：组头摘要 + 逐条行族色 + 他形零残留 + 默认展开语义。
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import type { ForgeEventGroupData } from '../../../ui/event-node/forge-event-data.js'
+import type {
+  ForgeEventGroupData,
+  ForgeEventGroupDataInput,
+} from '../../../ui/event-node/forge-event-data.js'
+import type { ForgeEventNodeFace } from '../../../ui/event-node/ForgeEventEntries.js'
 import {
   ForgeEventEntries,
   forgeEventEntryDetail,
@@ -46,9 +50,9 @@ const DATA: ForgeEventGroupData = {
 }
 
 function nodeOf(
-  data: unknown,
+  data: ForgeEventGroupDataInput | undefined,
   kind = 'forge-event-group',
-): { kind: string; data: unknown } {
+): ForgeEventNodeFace {
   return { kind, data }
 }
 
@@ -112,11 +116,7 @@ describe('ForgeEventEntries（折叠条目组块）', () => {
       renderToStaticMarkup(<ForgeEventEntries node={nodeOf(DATA, 'other')} />),
     ).toBe('')
     expect(
-      renderToStaticMarkup(
-        <ForgeEventEntries
-          node={undefined as unknown as { kind: string; data: unknown }}
-        />,
-      ),
+      renderToStaticMarkup(<ForgeEventEntries node={nodeOf(undefined)} />),
     ).toBe('')
   })
 })

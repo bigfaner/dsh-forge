@@ -24,24 +24,25 @@ import {
 import { taskLoopClient } from '../../ui/index.js'
 import type { SectionSlotsFace } from '@dsh-forge/lib-ui/keyed-section-component'
 import type { LocaleServiceFace } from '../../ui/official-seams.js'
+import type { ForgeTasksNamespaceFace } from '../../ui/tasks-rpc.js'
 import { clientCtxFake } from './support/client-ctx-fake.js'
 
 /** 形状合法假 slots（inject 子缝直调） */
 function fakeSlots(): SectionSlotsFace {
   return {
-    inject: (_key: unknown, cb: () => void) => {
+    inject: (_key, cb) => {
       cb()
       return () => {}
     },
     register: () => () => {},
-  } as unknown as SectionSlotsFace
+  }
 }
 
 function fakeLocale(): LocaleServiceFace {
   return {
     register: () => () => {},
     bind: () => (key: string) => key,
-  } as unknown as LocaleServiceFace
+  }
 }
 
 function fakeRemote(): {
@@ -51,7 +52,7 @@ function fakeRemote(): {
 }
 
 /** forgeTasks namespace face 桩（list/stats 读面——任务 tab 数据单门消费切片） */
-function tasksNsFace(): { list: () => unknown; stats: () => unknown } {
+function tasksNsFace(): ForgeTasksNamespaceFace {
   return {
     list: () => ({ ok: true, value: [] }),
     stats: () => ({ ok: true, value: { total: 0 } }),
@@ -60,7 +61,7 @@ function tasksNsFace(): { list: () => unknown; stats: () => unknown } {
 
 /** 页内锚 + 本地缝清场（用例间互不渗漏） */
 function resetSeams(): void {
-  delete (globalThis as Record<string, unknown>)[FORGE_REMOTE_FACE_ANCHOR_KEY]
+  Reflect.deleteProperty(globalThis, FORGE_REMOTE_FACE_ANCHOR_KEY)
   installForgeTasksFace(() => undefined)
 }
 

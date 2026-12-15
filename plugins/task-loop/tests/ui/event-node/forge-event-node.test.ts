@@ -21,6 +21,7 @@ import {
   foldForgeEventMessage,
   setForgeEventNodeDiag,
   type ForgeEventStreamState,
+  type ForgeEventChatViewNode,
   type ForgeMessageDataInput,
   type ForgeMessageEventLike,
 } from '../../../ui/event-node/forge-event-node.js'
@@ -173,7 +174,7 @@ function simulate(events: readonly ForgeMessageEventLike[]): {
 }
 
 /** 交棒/空组保底断言：同 key 同 id、visibility 'hidden' 的组块节点（官方钦定形态） */
-function expectHidden(node: unknown): void {
+function expectHidden(node: ForgeEventChatViewNode | null | undefined): void {
   expect(node).not.toBeNull()
   expect(node).toMatchObject({
     kind: FORGE_EVENT_NODE_KIND,
@@ -410,20 +411,12 @@ describe('forgeEventGroupDefinition 发射判定（末成员独发 + 交棒）',
       anchorSeq: 2,
       visibility: 'visible',
     })
-    expect(
-      (g1 as { data: { isLatest: boolean; entries: unknown[] } }).data.isLatest,
-    ).toBe(false)
-    expect((g1 as { data: { entries: unknown[] } }).data.entries).toHaveLength(
-      2,
-    )
+    expect(g1?.data.isLatest).toBe(false)
+    expect(g1?.data.entries).toHaveLength(2)
     const g2 = nodes.get('m3')
     expect(g2).toMatchObject({ anchorSeq: 4 })
-    expect(
-      (g2 as { data: { isLatest: boolean; entries: unknown[] } }).data.isLatest,
-    ).toBe(true)
-    expect((g2 as { data: { entries: unknown[] } }).data.entries).toHaveLength(
-      1,
-    )
+    expect(g2?.data.isLatest).toBe(true)
+    expect(g2?.data.entries).toHaveLength(1)
     expect(nodes.size).toBe(3)
   })
   it('D2：stream 缺席（reader 空）= 从未物化——不注册节点（null）+ 诊断留痕一行', () => {
@@ -613,14 +606,10 @@ describe('1.2 循环进度卡发射（progress 到达 = 组块原地更新——
       anchorSeq: 3,
       visibility: 'visible',
     })
-    const data = (
-      tail as {
-        data: { progress: unknown[]; entries: unknown[]; isLatest: boolean }
-      }
-    ).data
-    expect(data.progress).toHaveLength(2)
-    expect(data.entries).toHaveLength(1)
-    expect(data.isLatest).toBe(true)
+    const data = tail?.data
+    expect(data?.progress).toHaveLength(2)
+    expect(data?.entries).toHaveLength(1)
+    expect(data?.isLatest).toBe(true)
     expectHidden(nodes.get('forge-event-progress-2')) // 前 progress 交棒
   })
   it('纯 progress 组（零消息——1.1 后正常路径）：恰一枚尾节点发射', () => {
@@ -727,12 +716,7 @@ describe('bug：交棒/空组回 null 撞官方 withdrew 断言（D2 分态交�
       forgeMsg(1, 'm1', '启动', 'a'),
       forgeMsg(2, 'm2', '领取', 'b'),
     ])
-    const handoff = nodes.get('m1') as {
-      key: string
-      id: string
-      visibility: string
-      data: { entries: unknown[] }
-    } | null
+    const handoff = nodes.get('m1')
     expect(handoff).not.toBeNull()
     expect(handoff?.key).toBe('k-0')
     expect(handoff?.id).toBe('m1')
@@ -868,9 +852,7 @@ describe('bug 141624ed + D2：碎片卡防护 = 从未物化不注册（null + �
     expectHidden(recovered)
     // D2 真锚：anchorSeq 从交棒数据重导出（组末成员 m2 seq=6），非恢复帧快照 9、非 fallbackSeq 0
     expect((recovered as { anchorSeq: number }).anchorSeq).toBe(6)
-    expect(
-      (recovered as { data: { entries: unknown[] } }).data.entries,
-    ).toHaveLength(2) // 组数据透传保真
+    expect(recovered?.data.entries).toHaveLength(2) // 组数据透传保真
     const handoff = forgeEventGroupDefinition.buildViewNode({
       key: 'k',
       id: 'm1',
@@ -1048,16 +1030,12 @@ describe('D2 分态交保（曾物化真数据真锚交棒 / 从未物化不注�
         current: new Map([
           ['chat', { visibility: 'visible', anchorSeq: 6, data: materialized }],
         ]),
-      }) as {
-        visibility: string
-        anchorSeq: number
-        data: { entries: unknown[]; progress: unknown[]; key: string }
-      }
-      expect(node.visibility).toBe('hidden') // state 缺席帧 hidden 交棒（不回 null——已物化）
-      expect(node.data.entries).toHaveLength(2) // 真成员序列（非空组降级禁绝）
-      expect(node.data.progress).toHaveLength(1)
-      expect(node.anchorSeq).toBe(9) // 真锚 = 组末成员真实 seq（尾 progress 9 > 尾消息 6），非恢复帧快照 6
-      expect(node.data.key).toBe('m1')
+      })
+      expect(node?.visibility).toBe('hidden') // state 缺席帧 hidden 交棒（不回 null——已物化）
+      expect(node?.data.entries).toHaveLength(2) // 真成员序列（非空组降级禁绝）
+      expect(node?.data.progress).toHaveLength(1)
+      expect(node?.anchorSeq).toBe(9) // 真锚 = 组末成员真实 seq（尾 progress 9 > 尾消息 6），非恢复帧快照 6
+      expect(node?.data.key).toBe('m1')
       expect(diag.lines).toHaveLength(0) // 健康交棒零诊断
     } finally {
       diag.restore()
@@ -1146,14 +1124,10 @@ describe('D2 分态交保（曾物化真数据真锚交棒 / 从未物化不注�
     expect(nodes.size).toBeGreaterThan(0)
     for (const node of nodes.values()) {
       expect(node).not.toBeNull()
-      const typed = node as {
-        visibility: string
-        anchorSeq: number
-        data: { entries: unknown[]; progress: unknown[] }
-      }
-      const members = typed.data.entries.length + typed.data.progress.length
+      const members =
+        (node?.data.entries.length ?? 0) + (node?.data.progress?.length ?? 0)
       expect(members).toBeGreaterThan(0) // hidden 空组形态不可产出
-      expect(typed.anchorSeq).toBeGreaterThan(0) // 真锚恒在（非 fallback 0）
+      expect(node?.anchorSeq).toBeGreaterThan(0) // 真锚恒在（非 fallback 0）
     }
   })
 })

@@ -14,6 +14,7 @@ import {
   type WorkbenchBridgeStore,
 } from '@dsh-forge/lib-ui/workbench-service'
 import type {
+  KeyedSectionComponent,
   KeyedSectionRegisterOptions,
   SectionSlotsFace,
 } from '@dsh-forge/lib-ui/keyed-section-component'
@@ -50,11 +51,14 @@ function makeBridge(projectId: string | null): ForgeWorkbenchBridge {
 
 /** slots 同型假体（register options 全量捕获——inject face 取证面） */
 function capturingSlots(): SectionSlotsFace & {
-  registered: { options: KeyedSectionRegisterOptions; component: unknown }[]
+  registered: {
+    options: KeyedSectionRegisterOptions
+    component: KeyedSectionComponent
+  }[]
 } {
   const registered: {
     options: KeyedSectionRegisterOptions
-    component: unknown
+    component: KeyedSectionComponent
   }[] = []
   return {
     registered,
@@ -81,20 +85,37 @@ function fakeLocale(): LocaleServiceFace {
  * sidebarRightTabs / effect 同 dock-tabs-dual-form 假体形态；on 直通真 cordis
  * 事件面（internal/service 登记事件驱动收敛）。
  */
-function fakeCtx(root: Context): {
-  get(name: string): unknown
-  effect(factory: () => unknown, name?: string): unknown
-  on(event: 'internal/service', listener: (name: string) => void): () => void
-} {
-  return {
-    on: (event: 'internal/service', listener: (name: string) => void) =>
-      root.on(event, listener as never),
-    get: (name: string) =>
-      name === 'sidebarRightTabs'
-        ? { register: () => () => {} }
-        : (root.get as (n: string) => unknown)(name),
-    effect: () => undefined,
-  } as never
+function fakeCtx(root: Context): Context {
+  const handler: ProxyHandler<Context> = {
+    get(_target, key) {
+      if (key === 'on')
+        return (event: 'internal/service', listener: (name: string) => void) =>
+          root.on(event, listener)
+      if (key === 'get')
+        return (name: string) =>
+          name === 'sidebarRightTabs'
+            ? { register: () => () => {} }
+            : root.get(name)
+      if (key === 'effect') return () => undefined
+      return undefined
+    },
+  }
+  return new Proxy({} as Context, handler)
+}
+
+function bridgeStoreOf(
+  payload: Record<never, never> | undefined,
+): WorkbenchBridgeStore | undefined {
+  if (payload === undefined) return undefined
+  const holder = payload as { bridgeStore?: WorkbenchBridgeStore }
+  const store = holder.bridgeStore
+  if (store === undefined) return undefined
+  if (
+    typeof store.getSnapshot !== 'function' ||
+    typeof store.subscribe !== 'function'
+  )
+    return undefined
+  return store
 }
 
 /** 单装形态注册 → 取概览 body 的 inject 载荷（bridgeStore 取证） */
@@ -102,22 +123,16 @@ function overviewInjectPayload(root: Context): {
   bridgeStore: WorkbenchBridgeStore
 } {
   const slots = capturingSlots()
-  registerDockTabsFace(fakeCtx(root) as never, slots, fakeLocale())
+  registerDockTabsFace(fakeCtx(root), slots, fakeLocale())
   const body = slots.registered.find(
     (row) =>
       row.options.name === SIDEBAR_RIGHT_PANE_TAB_SLOT &&
       row.options.key === 'dswf-overview',
   )
   expect(body, '单装形态概览 body 未落座').not.toBeUndefined()
-  const payload = (
-    body!.options.inject! as () => {
-      bridgeStore: WorkbenchBridgeStore
-    }
-  )()
-  expect(payload['bridgeStore'], 'inject 未递订阅助手 store').toBeTypeOf(
-    'object',
-  )
-  return payload
+  const store = bridgeStoreOf(body!.options.inject?.())
+  expect(store, 'inject 未递订阅助手 store').not.toBeUndefined()
+  return { bridgeStore: store! }
 }
 
 /** 提供方 fiber 装入（真机 project ui 半同构——apply 期内登记桥），返回卸载缝 */

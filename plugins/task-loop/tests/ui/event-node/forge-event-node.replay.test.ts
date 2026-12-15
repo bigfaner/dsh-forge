@@ -12,6 +12,7 @@ import {
   forgeEventGroupDefinition,
   forgeEventStreamDefinition,
   foldForgeEventMessage,
+  type ForgeEventChatViewNode,
   type ForgeEventStreamState,
   type ForgeMessageEventLike,
 } from '../../../ui/event-node/forge-event-node.js'
@@ -229,24 +230,15 @@ describe('真实日志回放：案发样本 session-637fab65（bug fafc1fb7 回�
       anchorSeq: 36,
       visibility: 'visible',
     })
-    expect(
-      (tail as { data: { isLatest: boolean; progress: unknown[] } }).data
-        .isLatest,
-    ).toBe(true)
-    expect(
-      (tail as { data: { progress: unknown[] } }).data.progress,
-    ).toHaveLength(4)
+    expect(tail?.data.isLatest).toBe(true)
+    expect(tail?.data.progress).toHaveLength(4)
     // 前成员交棒 hidden——真成员序列不丢
     for (const id of [
       'forge-event-progress-27',
       'forge-event-progress-29',
       'forge-event-progress-30',
     ]) {
-      const node = nodes.get(id) as {
-        visibility: string
-        anchorSeq: number
-        data: { progress: unknown[] }
-      } | null
+      const node = nodes.get(id)
       expect(node).not.toBeNull()
       expect(node?.visibility).toBe('hidden')
       expect(node?.anchorSeq).toBe(36)
@@ -271,7 +263,15 @@ describe('真实日志回放：案发样本 session-637fab65（bug fafc1fb7 回�
 })
 
 /** 形态矩阵形状定义：官方 turn 形态四型（每个 = 事件序列 + 终态组模型期望） */
-const MATRIX_SHAPES = [
+interface MatrixShape {
+  readonly name: string
+  readonly events: readonly ForgeMessageEventLike[]
+  readonly groups: number
+  readonly tailAnchor: number
+  readonly tailId: string
+}
+
+const MATRIX_SHAPES: readonly MatrixShape[] = [
   {
     name: '有 answer（正文收尾 turn）',
     events: [
@@ -288,7 +288,7 @@ const MATRIX_SHAPES = [
         seq: 14,
         data: { turn: 1, reason: { kind: 'completed' } },
       },
-    ] as const,
+    ],
     groups: 1,
     tailAnchor: 12,
     tailId: 'forge-event-progress-12',
@@ -304,7 +304,7 @@ const MATRIX_SHAPES = [
         seq: 14,
         data: { turn: 1, reason: { kind: 'completed' } },
       },
-    ] as const,
+    ],
     groups: 1,
     tailAnchor: 12,
     tailId: 'forge-event-progress-12',
@@ -326,7 +326,7 @@ const MATRIX_SHAPES = [
         seq: 15,
         data: { turn: 1, reason: { kind: 'completed' } },
       },
-    ] as const,
+    ],
     groups: 1,
     tailAnchor: 12,
     tailId: 'forge-event-progress-12',
@@ -345,18 +345,18 @@ const MATRIX_SHAPES = [
         seq: 16,
         data: { turn: 1, reason: { kind: 'completed' } },
       },
-    ] as const,
+    ],
     groups: 2,
     tailAnchor: 15,
     tailId: 'forge-event-progress-15',
   },
-] as const
+]
 
 describe('形态矩阵：官方 turn 形态 × 窗口裁剪 × replay 时序（断言行为：成员集/anchorSeq/可见性）', () => {
   for (const shape of MATRIX_SHAPES) {
     describe(`形态：${shape.name}`, () => {
       it('replay：全量重放组模型与 anchorSeq 稳定；重复重放恒等', () => {
-        const events = [...shape.events] as unknown as ForgeMessageEventLike[]
+        const events = shape.events
         const { stream, nodes } = simulate(events)
         expect(stream.groups).toHaveLength(shape.groups)
         const tail = nodes.get(shape.tailId)
@@ -371,12 +371,9 @@ describe('形态矩阵：官方 turn 形态 × 窗口裁剪 × replay 时序（�
       })
 
       it('窗口裁剪（state 被置 void + previousStateOf 交棒）：不产 hidden 空组、已物化卡不被顶掉', () => {
-        const events = [...shape.events] as unknown as ForgeMessageEventLike[]
+        const events = shape.events
         const { nodes } = simulate(events)
-        const tail = nodes.get(shape.tailId) as {
-          anchorSeq: number
-          data: Record<string, unknown>
-        } | null
+        const tail = nodes.get(shape.tailId)
         expect(tail).not.toBeNull()
         // 官方窗口裁剪后重放帧：state 缺席（void），current 持上次物化节点（组模型真数据）
         const trimmed = forgeEventGroupDefinition.buildViewNode({
@@ -392,30 +389,23 @@ describe('形态矩阵：官方 turn 形态 × 窗口裁剪 × replay 时序（�
               },
             ],
           ]),
-        }) as {
-          visibility: string
-          anchorSeq: number
-          data: { entries: unknown[]; progress: unknown[] }
-        } | null
+        })
         // 负向断言一：不回 null（已物化卡不被顶掉——D2 曾物化态）
         expect(trimmed).not.toBeNull()
         // 负向断言二：hidden 但必携真成员序列（hidden 空组不可产出）
         expect(trimmed?.visibility).toBe('hidden')
         const members =
           (trimmed?.data.entries.length ?? 0) +
-          (trimmed?.data.progress.length ?? 0)
+          (trimmed?.data.progress?.length ?? 0)
         expect(members).toBeGreaterThan(0)
         // 真锚：从交棒数据重导出 = 组末成员真实 seq
         expect(trimmed?.anchorSeq).toBe(shape.tailAnchor)
       })
 
       it('start 时点 state void（窗口外 start match——stream reader 空）：组块节点从交棒数据恢复真锚', () => {
-        const events = [...shape.events] as unknown as ForgeMessageEventLike[]
+        const events = shape.events
         const { nodes } = simulate(events)
-        const tail = nodes.get(shape.tailId) as {
-          anchorSeq: number
-          data: Record<string, unknown>
-        } | null
+        const tail = nodes.get(shape.tailId)
         expect(tail).not.toBeNull()
         const tailEvent = events.find(
           (event) =>
@@ -445,15 +435,11 @@ describe('形态矩阵：官方 turn 形态 × 窗口裁剪 × replay 时序（�
               },
             ],
           ]),
-        }) as {
-          visibility: string
-          anchorSeq: number
-          data: { entries: unknown[]; progress: unknown[] }
-        } | null
+        })
         expect(node).not.toBeNull()
         expect(node?.visibility).toBe('hidden')
         expect(
-          (node?.data.entries.length ?? 0) + (node?.data.progress.length ?? 0),
+          (node?.data.entries.length ?? 0) + (node?.data.progress?.length ?? 0),
         ).toBeGreaterThan(0)
         expect(node?.anchorSeq).toBe(shape.tailAnchor)
       })
@@ -461,15 +447,13 @@ describe('形态矩阵：官方 turn 形态 × 窗口裁剪 × replay 时序（�
   }
 
   it('replay 时序 × 窗口裁剪交叉：裁剪帧后新事件到达（重放恢复）——组模型回真、尾成员重发可见', () => {
-    const events = [
+    const events: ForgeMessageEventLike[] = [
       { type: 'turn/start', seq: 10, data: { turn: 1 } },
       forgeMsg(11, 'm1', '领取'),
       progressEvt(12),
-    ] as unknown as ForgeMessageEventLike[]
+    ]
     const before = simulate(events)
-    const tail = before.nodes.get('forge-event-progress-12') as {
-      data: Record<string, unknown>
-    } | null
+    const tail = before.nodes.get('forge-event-progress-12')
     expect(tail).not.toBeNull()
     // 窗口裁剪帧（state void）交棒
     const trimmed = forgeEventGroupDefinition.buildViewNode({
@@ -482,22 +466,18 @@ describe('形态矩阵：官方 turn 形态 × 窗口裁剪 × replay 时序（�
     const after = simulate([...events, progressEvt(13)])
     const newTail = after.nodes.get('forge-event-progress-13')
     expect(newTail).toMatchObject({ anchorSeq: 13, visibility: 'visible' })
-    expect(
-      (newTail as { data: { progress: unknown[] } }).data.progress,
-    ).toHaveLength(2)
+    expect(newTail?.data.progress).toHaveLength(2)
     expectHiddenNode(after.nodes.get('forge-event-progress-12'))
   })
 })
 
 /** hidden 节点断言（非 null + hidden + 真成员） */
-function expectHiddenNode(node: unknown): void {
-  const typed = node as {
-    visibility: string
-    data: { entries: unknown[]; progress: unknown[] }
-  } | null
-  expect(typed).not.toBeNull()
-  expect(typed?.visibility).toBe('hidden')
+function expectHiddenNode(
+  node: ForgeEventChatViewNode | null | undefined,
+): void {
+  expect(node).not.toBeNull()
+  expect(node?.visibility).toBe('hidden')
   expect(
-    (typed?.data.entries.length ?? 0) + (typed?.data.progress.length ?? 0),
+    (node?.data.entries.length ?? 0) + (node?.data.progress?.length ?? 0),
   ).toBeGreaterThan(0)
 }
