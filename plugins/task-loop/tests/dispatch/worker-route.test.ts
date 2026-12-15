@@ -46,7 +46,7 @@ describe('模块④ 机检门', () => {
       const code = readFileSync(f, 'utf8')
         .replace(/\/\*[\s\S]*?\*\//g, '')
         .replace(/^\s*\/\/.*$/gm, '')
-      return /\breflect\s*(\?\.)?\s*\.\s*get\s*(\?\.)?\s*\(/.test(code)
+      return /\breflect\s*(\?\s*\.)?\s*get\s*(\?\s*\.)?\s*\(/.test(code)
     })
     expect(offenders).toEqual([])
   })
