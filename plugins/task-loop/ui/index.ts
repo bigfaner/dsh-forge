@@ -191,7 +191,7 @@ function registerScheduleChip(slots: SectionSlotsFace): void {
       typeof slots.register === 'function' &&
       typeof slots.inject === 'function'
     ) {
-      const register = slots.register
+      const register = slots.register.bind(slots)
       slots.inject('conversation.input.left', () => {
         const disposer = register(
           {
