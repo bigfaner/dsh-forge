@@ -1,6 +1,7 @@
 // tool-projection 单测（集中化锚定——承接 plugin-forge in-flight 红测试 + expert-squad tools/compose 既有行为等价锚定）。
 import { describe, expect, it } from 'vitest'
 import type { ToolsService } from '@deepseek-ai/dsh-tools'
+import type { ScopeKey } from '@deepseek-ai/dsh-scope'
 import {
   createUnionToolNamesProbe,
   globalToolNamesOfToolsFace,
@@ -38,9 +39,9 @@ const officialMacView = [
 ]
 
 /** ScopedLayers 双层 tools 面（官方 ToolsService 型替身——无参 = global 单层；携 scope key = 该 preset 装配面视图） */
-function toolsFaceOf(scopeViews: Map<object, readonly { name: string }[]>) {
+function toolsFaceOf(scopeViews: Map<ScopeKey, readonly { name: string }[]>) {
   return {
-    schemas: (scope?: object) =>
+    schemas: (scope?: ScopeKey) =>
       scope === undefined
         ? globalExpertOnly.map((name) => ({ name }))
         : [...(scopeViews.get(scope) ?? [])],
@@ -61,7 +62,7 @@ describe('SHELL_TOOL_CANDIDATES / probeIsSubdomain（平台兜底映射经 inter
 
 describe('globalToolNamesOfToolsFace——官方 ToolsService 投影读取', () => {
   it('正常面逐 schema 取 name；携 scope = scope 视图', () => {
-    const views = new Map<object, readonly { name: string }[]>([
+    const views = new Map<ScopeKey, readonly { name: string }[]>([
       [{}, [{ name: 'read' }]],
     ])
     const face = toolsFaceOf(views)
@@ -83,7 +84,7 @@ describe('globalToolNamesOfToolsFace——官方 ToolsService 投影读取', () 
 
 describe('createUnionToolNamesProbe 跨 preset 并集（bug a5b12254/e3b045dc）', () => {
   it('并集含 read 金丝雀与 bash：探针可信 → 档案 pwsh 求交解析为 bash', async () => {
-    const scopedViews = new Map<object, readonly { name: string }[]>()
+    const scopedViews = new Map<ScopeKey, readonly { name: string }[]>()
     const presets: AgentPresetsFace = {
       list: async () => [{ id: 'default' }],
       acquireScope: async () => {
@@ -93,7 +94,7 @@ describe('createUnionToolNamesProbe 跨 preset 并集（bug a5b12254/e3b045dc）
       },
     }
     const probe = createUnionToolNamesProbe(
-      (scope?: object) => toolsFaceOf(scopedViews).schemas(scope),
+      (scope?: ScopeKey) => toolsFaceOf(scopedViews).schemas(scope),
       () => presets,
     )
     const union = await probe()
@@ -109,7 +110,7 @@ describe('createUnionToolNamesProbe 跨 preset 并集（bug a5b12254/e3b045dc）
 
   it('agentPresets 缺席/形状漂移 = fail-soft 降级 global 单层（子域不可信 → 求交不裁剪）', async () => {
     const probe = createUnionToolNamesProbe(
-      (scope?: object) => toolsFaceOf(new Map()).schemas(scope),
+      (scope?: ScopeKey) => toolsFaceOf(new Map()).schemas(scope),
       () => undefined,
     )
     expect(await probe()).toEqual(globalExpertOnly)
@@ -123,7 +124,7 @@ describe('createUnionToolNamesProbe 跨 preset 并集（bug a5b12254/e3b045dc）
 
   it('list 抛错 = global 单层降级；单 preset acquireScope 失败不外溢（部分并集）；租约 asyncDispose 释放', async () => {
     const disposed: string[] = []
-    const scopedViews = new Map<object, readonly { name: string }[]>()
+    const scopedViews = new Map<ScopeKey, readonly { name: string }[]>()
     const presets: AgentPresetsFace = {
       list: async () => [{ id: 'ok' }, { id: 'bad' }],
       acquireScope: async (id: string) => {
@@ -139,7 +140,7 @@ describe('createUnionToolNamesProbe 跨 preset 并集（bug a5b12254/e3b045dc）
       },
     }
     const probe = createUnionToolNamesProbe(
-      (scope?: object) => toolsFaceOf(scopedViews).schemas(scope),
+      (scope?: ScopeKey) => toolsFaceOf(scopedViews).schemas(scope),
       () => presets,
     )
     const union = await probe()
@@ -156,7 +157,7 @@ describe('createUnionToolNamesProbe 跨 preset 并集（bug a5b12254/e3b045dc）
     }
     expect(
       await createUnionToolNamesProbe(
-        (scope?: object) => toolsFaceOf(scopedViews).schemas(scope),
+        (scope?: ScopeKey) => toolsFaceOf(scopedViews).schemas(scope),
         () => listThrow,
       )(),
     ).toEqual(globalExpertOnly)

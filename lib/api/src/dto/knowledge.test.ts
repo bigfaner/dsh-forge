@@ -185,12 +185,8 @@ describe('stage④ 1.7 RecallGroup 扩 call 级三字段（S2/S3/S4）', () => {
       contentSnap: '# 标题 (id, status, version ts)\n正文',
       hits: [],
     }
-    for (const key of Object.keys(group)) {
-      // 接口无字符串索引签名——经 unknown 二段转（TS2352）
-      expect(
-        (group as unknown as Record<string, unknown>)[key],
-        `键 ${key} 不得为 undefined`,
-      ).not.toBeUndefined()
+    for (const [key, value] of Object.entries(group)) {
+      expect(value, `键 ${key} 不得为 undefined`).not.toBeUndefined()
     }
     expect(JSON.parse(JSON.stringify(group))).toEqual(group)
   })

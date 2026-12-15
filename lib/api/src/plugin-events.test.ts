@@ -27,13 +27,17 @@ import {
   queryForgeSpecList,
   queryForgeTaskCards,
   queryForgeTaskSettlements,
-  type DiagSink,
+  type LoopStartedPayload,
   type PluginEventEmit,
   type PluginEventOn,
+  type RetroDonePayload,
   type SpecAnchorSnapshot,
   type SpecStatus,
   type SpecTiersQueryPayload,
   type SpecTiersQueryResult,
+  type SpecTransitionedPayload,
+  type TaskSettledPayload,
+  type WireValue,
 } from './plugin-events.js'
 import {
   FORGE_DIR_KEYS_DECLARED,
@@ -54,21 +58,22 @@ import {
   type DirKeysDeclaredPayload,
   type PluginEventBail,
 } from './plugin-events.js'
+import type { DiagEventPayload } from './diag.js'
 import type { ExpertProfile } from './expert-squad.js'
 import { PROJECT_SEAM_KEYS } from './plugin-contracts.js'
 
 const PAYLOAD = { projectKey: 'my-project', slug: 'delivery-tiers-unification' }
 
-type FakeHandler = (payload: unknown) => unknown
+type FakeHandler = (payload: WireValue) => WireValue
 
 /** 测试侧组合根：以事件字典假 emit（serial 同形——按序取最后一位监听方的应答，异步应答原样透传）替代 cordis ctx.serial */
 function fakeEmit(
   handlers: FakeHandler[],
 ): PluginEventEmit & { events: string[] } {
   const events: string[] = []
-  const emit = async (event: string, payload: unknown) => {
+  const emit = async (event: string, payload: WireValue) => {
     events.push(event)
-    let result: unknown
+    let result: WireValue
     for (const handler of handlers) result = await handler(payload)
     return result
   }
@@ -292,7 +297,15 @@ describe('三个告知事件（emit 分发）：发射与挂接', () => {
     '$name：类型化挂接收载荷、注销器透传',
     ({ event, payload }) => {
       const on = fakeOn()
-      const handler = vi.fn<(payload: unknown) => void>()
+      const handler =
+        vi.fn<
+          (
+            payload:
+              | LoopStartedPayload
+              | TaskSettledPayload
+              | SpecTransitionedPayload,
+          ) => void
+        >()
       const attach = (): (() => void) => {
         if (event === FORGE_LOOP_STARTED)
           return onForgeLoopStarted(on, (p) => handler(p))
@@ -333,7 +346,7 @@ describe('FORGE_RETRO_DONE 告知事件三件套', () => {
 
   it('onForgeRetroDone：载荷类型化透传、注销器透传', () => {
     const on = fakeOn()
-    const handler = vi.fn<(payload: unknown) => void>()
+    const handler = vi.fn<(payload: RetroDonePayload) => void>()
     const payload = { projectKey: 'my-project', containerSlug: 'auth-refactor' }
     const dispose = onForgeRetroDone(on, (p) => handler(p))
 
@@ -386,7 +399,7 @@ describe('queryForgeTaskSettlements（serial 查询——统一 T | undefined �
   })
 
   it('监听方抛错 → undefined + diag warn 留痕一次', async () => {
-    const diag = vi.fn<(payload: unknown) => void>()
+    const diag = vi.fn<(payload: DiagEventPayload) => void>()
     const emit = fakeEmit([
       () => {
         throw new Error('provider exploded')
@@ -395,7 +408,7 @@ describe('queryForgeTaskSettlements（serial 查询——统一 T | undefined �
     const result = await queryForgeTaskSettlements(
       emit,
       { projectKey: 'my-project', criteria: [] },
-      diag as unknown as DiagSink,
+      diag,
     )
     expect(result).toBeUndefined()
     expect(diag).toHaveBeenCalledTimes(1)
@@ -588,15 +601,13 @@ describe('queryForgeProjectPorts（serial 查询——统一降级口径钉测�
   })
 
   it('监听方抛错 → undefined + diag warn 留痕一次', async () => {
-    const diag = vi.fn<(payload: unknown) => void>()
+    const diag = vi.fn<(payload: DiagEventPayload) => void>()
     const emit = fakeEmit([
       () => {
         throw new Error('project exploded')
       },
     ])
-    expect(
-      await queryForgeProjectPorts(emit, diag as unknown as DiagSink),
-    ).toBeUndefined()
+    expect(await queryForgeProjectPorts(emit, diag)).toBeUndefined()
     expect(diag.mock.calls[0]?.[0]).toMatchObject({
       level: 'warn',
       event: FORGE_PROJECT_PORTS_QUERY,
@@ -605,11 +616,14 @@ describe('queryForgeProjectPorts（serial 查询——统一降级口径钉测�
 })
 
 describe('queryForgeExpertProfile（serial 查询——四形态降级口径）', () => {
-  const profile = {
-    key: 'core-logic',
+  const profile: ExpertProfile = {
     name: '核心逻辑工匠',
+    title: '核心逻辑工匠',
+    description: '核心逻辑域专家',
     personaMd: '# persona',
-  } as unknown as ExpertProfile
+    tools: [],
+    skills: [],
+  }
 
   it('正常档案对象原样透传', async () => {
     const result = await queryForgeExpertProfile(fakeEmit([() => profile]), {
@@ -682,20 +696,12 @@ describe('querySerial 空应答留痕与良构谓词（经 queryForgeSpecList �
   const input = { cwd: 'C:/proj' }
 
   it('无监听 emit（应答 undefined）→ undefined + diag warn 一条，文案中性（不含「无监听方」）且含事件名', async () => {
-    const diag = vi.fn<(payload: unknown) => void>()
+    const diag = vi.fn<(payload: DiagEventPayload) => void>()
     const emit = fakeEmit([])
-    const result = await queryForgeSpecList(
-      emit,
-      input,
-      diag as unknown as DiagSink,
-    )
+    const result = await queryForgeSpecList(emit, input, diag)
     expect(result).toBeUndefined()
     expect(diag).toHaveBeenCalledTimes(1)
-    const payload = diag.mock.calls[0]?.[0] as {
-      level: string
-      event: string
-      message: string
-    }
+    const payload = diag.mock.calls[0]![0]
     expect(payload.level).toBe('warn')
     expect(payload.event).toBe(FORGE_SPEC_LIST_QUERY)
     expect(payload.message).toContain(FORGE_SPEC_LIST_QUERY)
@@ -708,47 +714,40 @@ describe('querySerial 空应答留痕与良构谓词（经 queryForgeSpecList �
   ])(
     '%s → 与空应答同归降级：undefined + 同一中性 warn',
     async (_name, answer) => {
-      const diag = vi.fn<(payload: unknown) => void>()
+      const diag = vi.fn<(payload: DiagEventPayload) => void>()
       const result = await queryForgeSpecList(
         fakeEmit([() => answer]),
         input,
-        diag as unknown as DiagSink,
+        diag,
       )
       expect(result).toBeUndefined()
       expect(diag).toHaveBeenCalledTimes(1)
-      const payload = diag.mock.calls[0]?.[0] as { message: string }
+      const payload = diag.mock.calls[0]![0]
       expect(payload.message).not.toContain('无监听方')
     },
   )
 
   it('应答非 undefined 且未过良构谓词 → undefined + diag warn 带原因', async () => {
-    const diag = vi.fn<(payload: unknown) => void>()
+    const diag = vi.fn<(payload: DiagEventPayload) => void>()
     const emit = fakeEmit([() => ({ nope: true })])
-    const result = await queryForgeSpecList(
-      emit,
-      input,
-      diag as unknown as DiagSink,
-      (response) => (Array.isArray(response) ? true : '应答不是行数组'),
+    const result = await queryForgeSpecList(emit, input, diag, (response) =>
+      Array.isArray(response) ? true : '应答不是行数组',
     )
     expect(result).toBeUndefined()
     expect(diag).toHaveBeenCalledTimes(1)
-    const payload = diag.mock.calls[0]?.[0] as {
-      level: string
-      event: string
-      message: string
-    }
+    const payload = diag.mock.calls[0]![0]
     expect(payload.level).toBe('warn')
     expect(payload.event).toBe(FORGE_SPEC_LIST_QUERY)
     expect(payload.message).toContain('应答不是行数组')
   })
 
   it('应答过良构谓词 → 原样透传，零诊断', async () => {
-    const diag = vi.fn<(payload: unknown) => void>()
+    const diag = vi.fn<(payload: DiagEventPayload) => void>()
     const rows = [{ slug: 'a', status: 'approved' as const }]
     const result = await queryForgeSpecList(
       fakeEmit([() => rows]),
       input,
-      diag as unknown as DiagSink,
+      diag,
       (response) => (Array.isArray(response) ? true : '应答不是行数组'),
     )
     expect(result).toEqual(rows)
@@ -756,11 +755,11 @@ describe('querySerial 空应答留痕与良构谓词（经 queryForgeSpecList �
   })
 
   it('默认谓词接入后劣形应答归入降级（事件谓词由 1.2 默认传入——bug 96f9bbc5）', async () => {
-    const diag = vi.fn<(payload: unknown) => void>()
+    const diag = vi.fn<(payload: DiagEventPayload) => void>()
     const result = await queryForgeSpecList(
       fakeEmit([() => ({ unexpected: 'shape' })]),
       input,
-      diag as unknown as DiagSink,
+      diag,
     )
     expect(result).toBeUndefined()
     expect(diag).toHaveBeenCalledTimes(1)
