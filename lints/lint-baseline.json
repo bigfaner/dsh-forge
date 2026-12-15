@@ -27,11 +27,11 @@
       }
     },
     "lints/lint-imports.mjs": {
-      "sha256": "cfdd50f1d2c7f3c40405b03d25f9e6c02f11ea60aa1e55bcc4a19086545f6321",
+      "sha256": "0d7668f2bc8ef76281f049f12da45a58ac7a261d31426e9e867b3c621ebb625b",
       "approved": {
-        "question": "lints/lint-imports.mjs 以当前内容入哈希基线，是否批准？",
-        "answer": "批准（推荐）",
-        "date": "2026-12-07"
+        "question": "任务 forge-workbench-business-page/3（workbench 目录级 import 禁令）：为何修改 lints/lint-imports.mjs？",
+        "answer": "用户 2026-12-16 01:33（Asia/Shanghai）显式批准（经主会话转达）：「我允许修改必要的lint，我现在要睡觉了，事后报备即可」。本卡改动：新增 plugins/forge/ui/workbench/ 目录级引用边界（atomic/layout/page/skeleton 四层禁令）与全域窗口宽度禁引，正负样例由 lint-selftest 承载。",
+        "date": "2026-12-15"
       }
     },
     "lints/lint-package-json.mjs": {
@@ -51,10 +51,10 @@
       }
     },
     "lints/lint-selftest.mjs": {
-      "sha256": "dc097bb8031a87d082886adc84c672e9a4fda54036e6ce42c3dbf8ee2088832f",
+      "sha256": "8138a4b3af3b3e4c57186b951bdca8c6708d270802e7c09443dd5630acaf589a",
       "approved": {
-        "question": "是否批准修改 lints/lint-type-escape.mjs、lints/lint-comment-density.mjs、lints/lint-selftest.mjs：as never 与 <never> 判定、分类计数、追加 tests/e2e 扫描根、冻结目录登记白名单、自证夹具？",
-        "answer": "用户于 2026-12-15 在 ask_user_question 选择「批准修改（推荐）」。本卡（M13b 2.2）实际改动：lint-selftest.mjs 新增 as never 负样例夹具（赋值/实参/返回/泛型调用实参/回调体位五体位、<never>x、模板插值内、tests/** 与 e2e/support 各一处、源码文件带 @ts-expect-error 的 as never）与正样例（注释/字符串提及、nevertype、as nevermind、never 类型位合法用法），既有 4 个用 1 as never 占位的夹具换写法（const bad: string = 1）并同步夹具基线计数，sweep 清扫根扩到 tests、e2e，新增扩根不外溢断言（超长函数 lint 与注释密度 lint 对 tests/e2e 零新增红）。本条为 prettier --write 后的最终哈希复述。",
+        "question": "任务 forge-workbench-business-page/3（workbench 目录级 import 禁令）：为何修改 lints/lint-selftest.mjs？",
+        "answer": "用户 2026-12-16 01:33（Asia/Shanghai）显式批准（经主会话转达）：「我允许修改必要的lint，我现在要睡觉了，事后报备即可」。本卡改动：接入 workbench 边界负样例（W1-W11，含窗口宽度裸形态/可选链形态自证）与正样例（P1-P3），并新增 workbench 夹具清场 removeWorkbenchFixtures/pruneEmptyDirs。",
         "date": "2026-12-15"
       }
     },

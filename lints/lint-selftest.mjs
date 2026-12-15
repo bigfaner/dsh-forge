@@ -466,6 +466,102 @@ export function assertNever(v: never) {}
     path: 'plugins/super-composer/ui/official-input/skeleton/_lintpos_longfn_excluded.ts',
     code: genLongFnSource(130),
   },
+  // —— workbench 目录级 import 边界（lint-imports）夹具 ——
+  // 目标件先行（相对导入真实存在、自身零违规）；workbench 目录现树尚不存在，夹具跑完即清
+  // （removeWorkbenchFixtures 逐文件删除 + 自底向上收敛空目录——sweep 前缀清扫覆盖不到真实名目标件）。
+  {
+    path: 'plugins/forge/ui/workbench/rpc.ts',
+    code: `export const rpc = {}\n`,
+  },
+  {
+    path: 'plugins/forge/ui/workbench/skeleton/slots.ts',
+    code: `export interface WorkbenchSlots { main: string }\n`,
+  },
+  {
+    path: 'plugins/forge/ui/workbench/page/WorkbenchPage.tsx',
+    code: `export const WorkbenchPage = {}\n`,
+  },
+  {
+    // W1 窗口宽度禁引：裸形态
+    path: 'plugins/forge/ui/workbench/atomic/_lintneg_wb_window_bare.ts',
+    code: `export const w = window.innerWidth\n`,
+    imp: ['禁引窗口宽度'],
+  },
+  {
+    // W2 窗口宽度禁引：可选链形态（pin-3 形态自证：可选链不得绕过整轮）
+    path: 'plugins/forge/ui/workbench/atomic/_lintneg_wb_window_optional_chain.ts',
+    code: `export const w = window?.innerWidth\n`,
+    imp: ['禁引窗口宽度'],
+  },
+  {
+    // W3 窗口尺寸监听：resize 监听
+    path: 'plugins/forge/ui/workbench/layout/_lintneg_wb_window_resize.ts',
+    code: `window.addEventListener('resize', () => {})\n`,
+    imp: ['禁引窗口宽度'],
+  },
+  {
+    // W4 atomic 禁引数据通道
+    path: 'plugins/forge/ui/workbench/atomic/_lintneg_wb_atomic_rpc.ts',
+    code: `import { rpc } from '../rpc'\nexport const v = rpc\n`,
+    imp: ['atomic/ 禁引'],
+  },
+  {
+    // W5 atomic 禁引其他插件
+    path: 'plugins/forge/ui/workbench/atomic/_lintneg_wb_atomic_plugin.ts',
+    code: `import { svc } from '@dsh-forge/task-loop'\nexport const v = svc\n`,
+    imp: ['atomic/ 禁引'],
+  },
+  {
+    // W6 atomic 禁引 page（目标名先行生效）
+    path: 'plugins/forge/ui/workbench/atomic/_lintneg_wb_atomic_page.ts',
+    code: `import { Page } from '../page/Page'\nexport const v = Page\n`,
+    imp: ['atomic/ 禁引'],
+  },
+  {
+    // W7 layout 禁引业务目录（目标名先行生效）
+    path: 'plugins/forge/ui/workbench/layout/_lintneg_wb_layout_business.ts',
+    code: `import { Biz } from '../business/Biz'\nexport const v = Biz\n`,
+    imp: ['layout/ 禁引'],
+  },
+  {
+    // W8 layout 值导入 slots 即违规（仅 import type 放行）
+    path: 'plugins/forge/ui/workbench/layout/_lintneg_wb_layout_slots_value.ts',
+    code: `import { slots } from '../skeleton/slots'\nexport const v = slots\n`,
+    imp: ['layout/ 禁引'],
+  },
+  {
+    // W9 skeleton 禁引 layout
+    path: 'plugins/forge/ui/workbench/skeleton/_lintneg_wb_skeleton_layout.ts',
+    code: `import { Frame } from '../layout/Frame'\nexport const v = Frame\n`,
+    imp: ['skeleton/ 禁引'],
+  },
+  {
+    // W10 page/ 被 layout 引用即违规（page 不得被 atomic/layout/业务引用）
+    path: 'plugins/forge/ui/workbench/layout/_lintneg_wb_layout_refs_page.ts',
+    code: `import { Page } from '../page/WorkbenchPage'\nexport const v = Page\n`,
+    imp: ['page/ 只可被', 'layout/ 禁引'],
+  },
+  {
+    // W11 skeleton 非 entry 文件引 page 即违规（例外只给根组件 entry.tsx）
+    path: 'plugins/forge/ui/workbench/skeleton/_lintneg_wb_skeleton_other_refs_page.tsx',
+    code: `import { WorkbenchPage } from '../page/WorkbenchPage'\nexport const v = WorkbenchPage\n`,
+    imp: ['skeleton/ 禁引'],
+  },
+  {
+    // P1 正样例：layout 的 import type 引 slots 放行
+    path: 'plugins/forge/ui/workbench/layout/_lintpos_wb_layout_slots_type.ts',
+    code: `import type { WorkbenchSlots } from '../skeleton/slots'\nexport type Use = (s: WorkbenchSlots) => void\n`,
+  },
+  {
+    // P2 正样例：skeleton 根组件 entry.tsx 引 page 放行（真实路径钉死例外）
+    path: 'plugins/forge/ui/workbench/skeleton/entry.tsx',
+    code: `import { WorkbenchPage } from '../page/WorkbenchPage'\nexport const Root = WorkbenchPage\n`,
+  },
+  {
+    // P3 正样例：注释提及窗口宽度/matchMedia 不命中（注释剥离生效）
+    path: 'plugins/forge/ui/workbench/atomic/_lintpos_wb_window_mention.ts',
+    code: `// 排布不读 window.innerWidth，也不调 matchMedia\nexport const ok = 1\n`,
+  },
 ]
 
 function sweep() {
@@ -485,6 +581,30 @@ function sweep() {
       }
     }
   }
+}
+
+const WORKBENCH_FIXTURE_ROOT = join(ROOT, 'plugins', 'forge', 'ui', 'workbench')
+
+/** 自底向上剪空目录（floor 之下才剪；子目录剪空后父目录随之可剪） */
+function pruneEmptyDirs(dir, floor) {
+  if (!dir.startsWith(floor) || !existsSync(dir)) return
+  for (const name of readdirSync(dir)) {
+    const p = join(dir, name)
+    if (statSync(p).isDirectory()) pruneEmptyDirs(p, floor)
+  }
+  if (readdirSync(dir).length === 0)
+    rmSync(dir, { recursive: true, force: true })
+}
+
+/** workbench 夹具清扫：lint-imports 的 workbench 边界夹具落在真实树尚不存在的目录，
+ *  逐文件删除夹具后自底向上收敛空目录（sweep 只清 _lintneg_/_lintpos_ 前缀，
+ *  覆盖不到 rpc.ts / slots.ts / entry.tsx 这类真实名目标件）。 */
+function removeWorkbenchFixtures() {
+  for (const f of FIXTURES) {
+    if (f.path.startsWith('plugins/forge/ui/workbench/'))
+      rmSync(join(ROOT, f.path), { force: true })
+  }
+  pruneEmptyDirs(WORKBENCH_FIXTURE_ROOT, join(ROOT, 'plugins', 'forge', 'ui'))
 }
 
 function runNode(script, args = []) {
@@ -539,6 +659,7 @@ const lintsHashesBefore = snapshotLintsHashes()
 
 try {
   sweep()
+  removeWorkbenchFixtures()
   for (const f of FIXTURES) {
     const abs = join(ROOT, f.path)
     mkdirSync(dirname(abs), { recursive: true })
@@ -587,6 +708,9 @@ try {
       }
     }
   }
+  // workbench 夹具即时清场：后续 lint 面（shell/platform/type-escape 等）扫描 plugins 树，
+  // 不应看到已断言完的 workbench 目标件
+  removeWorkbenchFixtures()
 
   // —— 令牌 lint 面：已随 apps/web 退役（lint-tokens.mjs 整件删除），无对应样例 ——
   // —— 子进程壳包装面（禁包 cmd 壳 + shell 包装须隐藏窗口）：负样例断言拦截 + 豁免正样例断言放行 ——
@@ -1523,6 +1647,7 @@ try {
   }
 } finally {
   sweep()
+  removeWorkbenchFixtures()
 }
 // 真树安全网：运行前后 lints/*.mjs 哈希逐字节不变（任一变化即失败）
 const lintsHashesAfter = snapshotLintsHashes()
