@@ -205,7 +205,7 @@ describe('专家指派取用（task-loop-expert-carried-tasks——专家键单�
       title: 'T2',
     })
     const r1 = await claim()
-    expect(r1.expertKey).toBeUndefined() // context.expert 路由退役（task-loop-expert-carried-tasks）
+    expect(r1.expertKey).toBeUndefined() // context.expert 路由已退役
     const r2 = await claimTask(h.verbDeps, {
       projectKey: h.projectKey,
       sessionId: 'sess-2',

@@ -1,7 +1,7 @@
 // taskLoopClient 装载契约门测（apply 期越缝直取 ctx.locale
 // 无官方 inject 缝 → cannot get property "locale" without inject → dock tab 注册链
 // 中断 → 概览 tab 零挂载）。
-// 缝选型 = 官方同型先例 knowledge/ui/faces-gate.test.ts:134：locale 走 inject 名单
+// 缝选型 = 官方同型先例 knowledge/ui/faces-gate.test.ts：locale 走 inject 名单
 // 声明边（cordis 装载契：声明边等待官方 locale 服务就绪），缺席 fail-soft 不中断注册链。
 import { describe, expect, it } from 'vitest'
 import { taskLoopClient } from '../../ui/index.js'

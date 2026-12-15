@@ -24,7 +24,7 @@ import type { ForgeDiagEmitFace, WorkerRouteProfile } from '../faces.js'
 
 /**
  * 全局工具注册名读取（根因层）：装配期 `ctx.tools` 官方面直读——`schemas`
- * 无参调用 = 全局视图（官方契约 dsh-tools index.d.ts:711「omitted = the global view」），
+ * 无参调用 = 全局视图（官方契约「omitted = the global view」），
  * 无 parent 会话的作用域收窄。形状漂移/调用抛错 = undefined（调用方回落 parent 探针）。
  * （集中化：unknown 面校验实现单源 = contracts tool-projection.ts，本壳直连。）
  */

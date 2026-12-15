@@ -1,7 +1,7 @@
 // taskLoopClient remote.$mount 装载契约门测（client 入口只开
 // inject 子 fiber、从不 $mount generator 产 forgeTasks 贡献 → gateway client 半
 // namespace 永不物化，概览 tab 数据面失败终态）。
-// 正典配方锚 = plugins/project/ui/remote.ts + project ui/index.ts:288-315：
+// 正典配方锚 = project ui/index.ts 的 mountForgeRemoteAndPrefs 段：
 // $mount 挂 contribution（注册先于首个探测）→ inject 子 fiber 激活消费 → mount settle
 // 终态锚发布（成功/失败/缺席三分支各一次）→ unmount 撤回随包 fiber 生命周期级联。
 import { describe, expect, it } from 'vitest'
