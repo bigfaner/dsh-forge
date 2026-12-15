@@ -21,7 +21,6 @@ import type { ErrorCode } from '../errors.js'
 import {
   BEFORE_SUCCESSOR_ALLOWED_STATUSES,
   CONTAINER_KINDS,
-  FEATURE_RECORD_VERBS,
   FIX_CHAIN_DEPTH_LIMIT,
   FORGE_PLUGIN_EVENT_TYPES,
   MODES,
@@ -46,22 +45,17 @@ import type {
   BridgeEventMessage,
   ClaimTaskInput,
   ContainerRef,
-  CreateProposalInput,
   DocContent,
   DocsChannelRequests,
   FeatureCard,
-  FeatureRow,
   FeaturesChannelRequests,
   ForgeDocsService,
-  ForgeFeaturesService,
-  ForgeProposalsService,
   ForgeSettings,
   ForgeSettingsService,
   ForgeTasksService,
   ForgePluginEvent,
   ForgePluginEventEnvelope,
   ForgePluginEventType,
-  ListProposalDocsQuery,
   ListTasksQuery,
   Mode,
   ProjectServiceM2,
@@ -73,14 +67,12 @@ import type {
   RemoteChannelRequests,
   RemoteChannelResponses,
   RemoteProgressSnapshot,
-  ProposalDocRow,
   ProposalRow,
   QueryTaskResult,
   SessionTaskLinkCard,
   SettingsChannelRequests,
   SpecHandoffEventPayload,
   SettingsChannelResponses,
-  SetProposalModeInput,
   TaskCard,
   TaskClaimedPayload,
   TaskContainerSummary,
@@ -99,8 +91,6 @@ import type {
   TasksChannelRequests,
   TaskSnapshot,
   ToolErrorPayload,
-  TransitionProposalInput,
-  TransitionProposalResult,
   UpdateTaskInput,
   ValidateReport,
 } from './forge.js'
@@ -162,24 +152,8 @@ describe('AC1 服务面方法签名锚（Interface 1–5 逐项在场）', () =>
     expect(methods).toHaveLength(12)
   })
 
-  it('ForgeFeaturesService 五法 / ForgeProposalsService 五法（M3 +setProposalMode/listProposalDocs）/ ForgeDocsService 一法', () => {
-    const featureMethods: readonly (keyof ForgeFeaturesService)[] = [
-      'registerFeature',
-      'transitionFeature',
-      'upsertFeatureDoc',
-      'listFeatures',
-      'listFeatureDocs',
-    ]
-    const proposalMethods: readonly (keyof ForgeProposalsService)[] = [
-      'createProposal',
-      'transitionProposal',
-      'setProposalMode',
-      'listProposals',
-      'listProposalDocs',
-    ]
+  it('ForgeDocsService 一法（read——纯读域；feature/proposal 服务面零引用已删）', () => {
     const docsMethods: readonly (keyof ForgeDocsService)[] = ['read']
-    expect(featureMethods).toHaveLength(5)
-    expect(proposalMethods).toHaveLength(5)
     expect(docsMethods).toHaveLength(1)
   })
 
@@ -212,16 +186,10 @@ describe('AC1 服务面方法签名锚（Interface 1–5 逐项在场）', () =>
     expect(summary.sortOrder).toBeUndefined() // 可选——存量/未排序行缺席合法
   })
 
-  it('读面返回体锚：listTasks → TaskCard[] / listFeatures → FeatureCard[] / listProposals → ProposalCard[]', () => {
+  it('读面返回体锚：listTasks → TaskCard[] / validateFeatureTasks → ValidateReport / read → DocContent', () => {
     expectTypeOf<ReturnType<ForgeTasksService['listTasks']>>().toEqualTypeOf<
       Promise<TaskCard[]>
     >()
-    expectTypeOf<
-      ReturnType<ForgeFeaturesService['listFeatures']>
-    >().toEqualTypeOf<Promise<FeatureCard[]>>()
-    expectTypeOf<
-      ReturnType<ForgeProposalsService['listProposals']>
-    >().toEqualTypeOf<Promise<ProposalCard[]>>()
     expectTypeOf<
       ReturnType<ForgeTasksService['validateFeatureTasks']>
     >().toEqualTypeOf<Promise<ValidateReport>>()
@@ -446,34 +414,6 @@ describe('AC6 forgeTasks/forgeProposals 服务签名容器化改写（Interface 
       phase: 'tasks',
     }
     expect(summary.phase).toBe('tasks') // phase 仅 feature 容器（proposal 无相位域）
-  })
-
-  it('提案域：createProposal.mode 透传 + transitionProposal supersededBy/chained + setProposalMode/listProposalDocs 新面', () => {
-    expectTypeOf<CreateProposalInput['mode']>().toEqualTypeOf<
-      Mode | undefined
-    >()
-    expectTypeOf<TransitionProposalInput['supersededBy']>().toEqualTypeOf<
-      string | undefined
-    >()
-    expectTypeOf<
-      ReturnType<ForgeProposalsService['transitionProposal']>
-    >().toEqualTypeOf<Promise<TransitionProposalResult>>()
-    expectTypeOf<TransitionProposalResult['chained']>().toEqualTypeOf<
-      FeatureRow | undefined
-    >()
-    expectTypeOf<SetProposalModeInput>().toEqualTypeOf<{
-      projectId: string
-      proposalId: string
-      mode: Mode
-      reason: string
-    }>()
-    expectTypeOf<ListProposalDocsQuery>().toEqualTypeOf<{
-      projectId: string
-      slug: string
-    }>()
-    expectTypeOf<
-      ReturnType<ForgeProposalsService['listProposalDocs']>
-    >().toEqualTypeOf<Promise<ProposalDocRow[]>>()
   })
 
   it('ProposalRow 增 mode/supersededBy；ProposalCard = 行 + taskCount（容器 pill「有任务的提案」判据）', () => {
@@ -781,16 +721,6 @@ describe('forge/schedule 编排事件契约（Interface 3 旁支：会话事件�
 
   it('不并入 FORGE_PLUGIN_EVENT_TYPES（会话事件与 logs/{slug}.jsonl 台账行是两个值域）', () => {
     expect(FORGE_PLUGIN_EVENT_TYPES).not.toContain(FORGE_SCHEDULE_EVENT_TYPE)
-  })
-})
-
-describe('M3 2.1 feature_records 审计面常量（TS 单源无 DB CHECK——1.1 对齐）', () => {
-  it('FEATURE_RECORD_VERBS 三值 = register/transition/doc-upsert（三动词闭包伴随）', () => {
-    expect(FEATURE_RECORD_VERBS).toEqual([
-      'register',
-      'transition',
-      'doc-upsert',
-    ])
   })
 })
 

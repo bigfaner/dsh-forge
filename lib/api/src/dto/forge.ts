@@ -122,17 +122,6 @@ export const FIX_CHAIN_DEPTH_LIMIT = 6
  */
 export const TASK_RECORD_LOOP_SOURCED = 'loop_sourced'
 
-/** feature_records.verb 三值（TS 单源无 CHECK——append-only 审计行的动词面）。
- *  三动词闭包伴随：register = registerFeature（成链内聚同事务调用）/
- *  transition = transitionFeature / doc-upsert = upsertFeatureDoc。 */
-export const FEATURE_RECORD_VERBS = [
-  'register',
-  'transition',
-  'doc-upsert',
-] as const
-
-export type FeatureRecordVerb = (typeof FEATURE_RECORD_VERBS)[number]
-
 /** task_records.actor 三值（actor 由通道语境服务端推断——tool = 'plugin-tool'，RPC = 'ui'；输入面不收）。
  *  feature_records.actor 同词汇（schema CHECK 同三值——共享本类型单源）。 */
 export type TaskActor = 'plugin-tool' | 'ui' | 'core'
@@ -1099,19 +1088,6 @@ export interface FeatureRow {
   updatedAt: string
 }
 
-/** feature_documents 行应用层形状 */
-export interface FeatureDocumentRow {
-  featureId: string
-  docKind: DocKind
-  /** 相对 forge_dir，正斜杠；悬空容忍 */
-  relPath: string
-  summary?: string
-  /** ISO-8601 */
-  createdAt: string
-  /** ISO-8601 */
-  updatedAt: string
-}
-
 /** feature 列表卡（feature 子 tab 父行：任务七态分布 + 文档统计 + 谱系） */
 export interface FeatureCard extends FeatureRow {
   /** 任务七态分布（概览 chips 与任务子 tab 同源口径） */
@@ -1122,91 +1098,7 @@ export interface FeatureCard extends FeatureRow {
   proposalSlug?: string
 }
 
-/** Interface 2：core · forge feature 域服务面（ctx.forgeFeatures） */
-export interface ForgeFeaturesService {
-  /** slug UNIQUE 冲突 → ERR_FEATURE_EXISTS */
-  registerFeature(input: RegisterFeatureInput): Promise<FeatureRow>
-  /** from≠to 校验同源（复用 ERR_INVALID_TRANSITION） */
-  transitionFeature(input: TransitionFeatureInput): Promise<FeatureRow>
-  /** 登记即推进（slug→id 服务内解析；doc_kind→phase 映射单调只进） */
-  upsertFeatureDoc(input: UpsertFeatureDocInput): Promise<FeatureDocumentRow>
-  /** 含七态分布/文档统计/谱系 */
-  listFeatures(q: ListFeaturesQuery): Promise<FeatureCard[]>
-  /** feature_documents 列举读面（文档行浏览源；纯读零事件） */
-  listFeatureDocs(q: ListFeatureDocsQuery): Promise<FeatureDocumentRow[]>
-}
-
 // ─────────────────────────── Interface 3：提案域（ctx.forgeProposals） ───────────────────────────
-
-/** createProposal 入参（tool 专属——写动词不上 RPC；mode 由创建技能透传溯源） */
-export interface CreateProposalInput {
-  projectId: string
-  slug: string
-  title: string
-  /** proposal.md 相对 forge_dir（SC4 浏览锚点）；缺省 = 未挂文档 */
-  relPath?: string
-  status?: ProposalStatus
-  /** 模式溯源（远征/突击；缺省 = NULL 占位——成链门按 NULL 边界处理） */
-  mode?: Mode
-  /** 承接链左列（飞轮改进链父提案 id；缺省 = 无承接。FK 校验指向存在提案） */
-  parentProposalId?: string
-}
-
-/** transitionProposal 入参（双面：tool + RPC（人工裁决）——「tool 专属」纪律 drift 修订；
- *  裁决写 decided_at；toStatus='superseded' 必带 supersededBy） */
-export interface TransitionProposalInput {
-  projectId: string
-  proposalId: string
-  toStatus: ProposalStatus
-  /** superseded 必带（目标提案 id 在场校验 → 写 proposals.superseded_by——UF-1 取代链数据面） */
-  supersededBy?: string
-  /** 承接链左列（飞轮改进链父提案 id；提供即写，缺席 = 保留既有。FK 校验指向存在提案） */
-  parentProposalId?: string
-}
-
-/** transitionProposal 返回体（行 + 成链水化——toStatus=accepted ∧ mode='expedition' ∧ 无同链
- *  feature 时单事务内聚 registerFeature，返回 chained；mode='blitz'|NULL 不成链） */
-export type TransitionProposalResult = ProposalRow & { chained?: FeatureRow }
-
-/** setProposalMode 入参（律三唯一正门·UI 专属 RPC——agent tool 面无模式改写动词（SC6 契约断言）） */
-export interface SetProposalModeInput {
-  projectId: string
-  proposalId: string
-  mode: Mode
-  /** 说明必填（人工变更溯源——快照不回溯明示的审计面） */
-  reason: string
-}
-
-/** listProposalDocs 查询（UF-1 提案文档区读——目录扫描·零状态零写径，文件系统为事实源） */
-export interface ListProposalDocsQuery {
-  projectId: string
-  slug: string
-}
-
-/** 提案文档行（只读扫描 docs/proposals/<slug>/ 全部 .md——发现面同族；
- *  frontmatter 可选初值，fileName/relPath 恒有） */
-export interface ProposalDocRow {
-  fileName: string
-  /** 相对 forge_dir，正斜杠 */
-  relPath: string
-  /** frontmatter 可选初值（缺席 = 键缺省） */
-  title?: string
-  status?: string
-}
-
-/** listProposals 查询 */
-export interface ListProposalsQuery {
-  projectId: string
-  search?: string
-  sort?: 'active' | 'created'
-}
-
-/** listDerivedProposals 查询（机械②承接链自联结读面——递归闭包） */
-export interface ListDerivedProposalsQuery {
-  projectId: string
-  /** 承接链根提案 id */
-  proposalId: string
-}
 
 /** proposals 行应用层形状（身份与名称分离——slug 可改名，关联走 id）。
  *  mode（CHECK expedition|blitz|NULL——扫描吸收旧行 = NULL 缺省占位）与
@@ -1238,28 +1130,6 @@ export interface ProposalRow {
 export type ProposalCard = ProposalRow & {
   /** 容器下任务数（成链 feature 同 slug 任务并入同计——容器维度口径） */
   taskCount: number
-}
-
-/** Interface 3：core · forge 提案域服务面（ctx.forgeProposals——五法） */
-export interface ForgeProposalsService {
-  /** tool 写动词（不上 RPC 的仍仅 createProposal/addTask/submitTask 族） */
-  createProposal(input: CreateProposalInput): Promise<ProposalRow>
-  /**
-   * 裁决转移（→ accepted/rejected 写 decided_at；双面：tool + RPC）。
-   * 成链分叉内聚（单事务）：accepted ∧ mode='expedition' ∧ 无同链 feature →
-   * registerFeature（同名 slug/title/summary 继承/proposalId）+ feature_records(register)
-   * → 返回 chained；mode='blitz'|NULL → 不成链（NULL 边界：先 setProposalMode）。
-   */
-  transitionProposal(
-    input: TransitionProposalInput,
-  ): Promise<TransitionProposalResult>
-  /** 模式改写唯一正门（单事务只写 proposals.mode——tasks.mode 快照永不触碰；UI 专属） */
-  setProposalMode(input: SetProposalModeInput): Promise<ProposalRow>
-  listProposals(q: ListProposalsQuery): Promise<ProposalCard[]>
-  /** 承接链自联结读面（机械②）：给定提案 id 递归查出其派生的全部改进提案（传递闭包，恒不含自身） */
-  listDerivedProposals(q: ListDerivedProposalsQuery): Promise<ProposalRow[]>
-  /** 提案文档区只读扫描（评审缺口#1 处置——零状态零写径） */
-  listProposalDocs(q: ListProposalDocsQuery): Promise<ProposalDocRow[]>
 }
 
 // ─────────────────────────── Interface 4：工作区文档读域（ctx.forgeDocs） ───────────────────────────
@@ -1777,15 +1647,6 @@ export interface FeaturesChannelRequests {
   upsertDoc: UpsertFeatureDocInput
   list: ListFeaturesQuery
   listDocs: ListFeatureDocsQuery
-}
-
-/** forge:features/* 响应负载（键 = FEATURES_CHANNELS 键） */
-export interface FeaturesChannelResponses {
-  register: FeatureRow
-  transition: FeatureRow
-  upsertDoc: FeatureDocumentRow
-  list: FeatureCard[]
-  listDocs: FeatureDocumentRow[]
 }
 
 /** forge:settings/* 请求负载（键 = SETTINGS_CHANNELS 键——get 无参） */
