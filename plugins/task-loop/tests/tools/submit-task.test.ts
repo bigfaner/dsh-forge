@@ -1,5 +1,5 @@
-// submit_task 工具层契约测试（plugin-task-loop——task-tools-redesign 阶段一入参面
-// 收口 28→14；task-tools-card-query——facets 顶层入参退役 14→13，强制域门改读
+// submit_task 工具层契约测试（plugin-task-loop——阶段一入参面
+// 收口 28→14；——facets 顶层入参退役 14→13，强制域门改读
 // 任务定义 tiers 列）：顶层恰 13 项必填前三；gate/blocked/files/evidence/evidence_debt 对象化；
 // ac_results 只带 {met, evidence?}——条数同数门 + 判据原文服务端补齐；文件并集去掉
 // removed；互斥与在场性门；落库 fields 不带 testsPassed/testsFailed/coverage。
@@ -1167,7 +1167,7 @@ describe('错误信息四要素（参数路径 + 期望 + 实际 + 改法）', (
   })
 })
 
-// ── forge/task-settled 告知事件（plugin-interaction-contract ：success 结算发、blocked
+// ── forge/task-settled 告知事件（success 结算发、blocked
 // 不发；载荷只带定位键——Goal 推进所需 AC 结算数据由 spec 监听体经
 // forge/task-settlements-query 回查，不入载荷）──
 

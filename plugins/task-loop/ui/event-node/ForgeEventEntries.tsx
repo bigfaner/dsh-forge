@@ -1,6 +1,6 @@
-// ForgeEventEntries——消息面 forge 事件折叠条目组（定位：业务——loop-event-delivery
+// ForgeEventEntries——消息面 forge 事件折叠条目组（定位：业务
 // conversation.chat.node keyed 'forge-event-group' 占用者，ForgeProgressNode 同型
-// 发布面）。loop-message-consolidation：组卡呈「循环进度卡」形态——组内
+// 发布面）。：组卡呈「循环进度卡」形态——组内
 // 'forge/progress' 事件经 forgeProgressRowItems 聚合（每任务键最新态一行、后写覆盖
 // 原地更新；循环级事件收敛单行），任务行展示 标题/状态/开始/结束/耗时（事件时戳）；
 // 结算/异常消息条目只保留概要一行（明细归其自身 wakeup 卡，不重复展开）。
@@ -105,7 +105,7 @@ function ForgeProgressRowView({ row }: { row: ForgeProgressRowData }) {
     row.entry.taskKey !== undefined
       ? (row.entry.taskKey.split('/').at(-1) ?? '')
       : undefined
-  // triage 处置行（triage-progress-row §2.2——verb 限定，同 taskKey 与任务行不撞）：`#N [处置]`
+  // triage 处置行（verb 限定，同 taskKey 与任务行不撞）：`#N [处置]`
   // 紧凑徽标区分处置轨（语义归徽记不进文本流——行语言同裁决）
   const isTriage = row.entry.verb === 'triage'
   return (
@@ -227,9 +227,8 @@ function ForgeEventGroupBlock({ data }: { data: ForgeEventGroupData }) {
   // §2.6 贴底保持缝挂载（组卡根观察——增高阶跃补落底；卸载断开）
   const rootRef = useRef<HTMLDivElement>(null)
   useEffect(() => forgeEventTailKeepEffect(rootRef.current), [])
-  // 默认态 = 最新组展开；任务进度卡（progress 在场）打开会话即默认展开（用户裁决
-  // 2026-11-01——进度卡收起让用户错过任务轨，纯消息组维持前组收起）；progress 后折入
-  // 同组（纯消息组起步→任务轨折入→结算）时自动态随组数据翻转保持展开（用户裁决——
+  // 默认态 = 最新组展开；任务进度卡（progress 在场）打开会话即默认展开（进度卡收起让用户错过任务轨，纯消息组维持前组收起）；progress 后折入
+  // 同组（纯消息组起步→任务轨折入→结算）时自动态随组数据翻转保持展开（
   // 结算 turn 卡汇总组内全部任务进度投影）；用户手动切换后手动值优先（微观态尊重用户）
   const [manualOpen, setManualOpen] = useState<boolean | undefined>(undefined)
   const autoOpen = data.isLatest || (data.progress?.length ?? 0) > 0

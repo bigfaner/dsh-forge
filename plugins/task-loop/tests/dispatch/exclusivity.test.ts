@@ -1,4 +1,4 @@
-// · 循环独占守卫单测（run-tasks-host-command 验收面）：活循环任务源拒绝
+// · 循环独占守卫单测：活循环任务源拒绝
 // 外部 dispatchTask——显式 slug 径（claim 前）与盲选径（claimTask exclusivityGuard 进核，
 // 目标命中即抛）均被拒并附指引；循环自身 loopSourced claim 豁免（decisions #18 身份参数化）。
 // tasks/spawn 全桩；登记表 = 模块级易失（resetExclusiveLoopSources 跨用例复位）。

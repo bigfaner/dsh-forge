@@ -1,4 +1,4 @@
-// 飞轮指标取数集成（loop-mechanics-followups 方案二 · tiers internal-api）：
+// 飞轮指标取数集成：
 // 纯函数单测（投影行直构）+ :memory：真库投影查询 + 直写 dispatch.jsonl 挂起计数。
 // 五组强制集成序列（test-strategy.md §三）：S1 全序列、二.3 重启续跑、二.7 挂起计数、
 // 二.8 用户主动暂停排除、二.11 事件日志缺席。

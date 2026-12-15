@@ -9,7 +9,7 @@
 // 追加 subagent/catalog 目录事实（官方 establishCatalogChild 同式——ctx.subagents 职责由
 // 本缝承担，chat-view 子智能体 chip 由此可见 forge worker）。动态 import：driver 缺席的
 // 环境（极简 profile）以 ERR_SPAWN_FAILED 形态失败而非拖垮插件加载（五 tool 面不受影响）。
-// 进程树守卫（dispatch-loop-hardening 改进 4）：per-worker Job Object 整树回收——
+// 进程树守卫：per-worker Job Object 整树回收
 // 任意终态（completed/interrupted/killed/异常拒绝）与 dispose 双径触发 reclaim（幂等），
 // worker 的孙进程（pwsh/node/git）在有限时间内整树退出；真机装配由 index.ts 注入
 // defaultWorkerTreeGuard，缺省 no-op（单测面零 pwsh 依赖）。
@@ -153,7 +153,7 @@ function parentCwdOf(parent: Agent | undefined): string | undefined {
 }
 
 /**
- * cwd 钉定核销（判例修复——worker 会话未钉定 worktree、提交落 main）：请求携带
+ * cwd 钉定核销（worker 会话未钉定 worktree、提交落 main）：请求携带
  * 钉定检出（loopSourced 径）时，parent 会话 cwd 必须等于钉定值——不一致（主检出发起等
  * 异常场景）= spawn 拒绝并自解释（重定向指引：在钉定检出的会话重新发起循环）。
  * 缺席 = 不核销（工具壳行为零变化）。
@@ -220,7 +220,7 @@ async function startDriverRun(
     prompt: textPrompt(request.prompt),
     parent, // 派发 agent 透传（官方 Agent——lineage/工作目录/深度派生源）
     signal: relay.signal,
-    // 官方完整 ToolRestriction 原样透传（expert-squad-forge——allow=keep-only /
+    // 官方完整 ToolRestriction 原样透传（allow=keep-only /
     // deny=remove 语义与未知名 loud 校验归上游 child 创建窗口，本缝零过滤零改写）
     toolFilter: {
       ...(request.toolFilter.allow !== undefined
@@ -252,7 +252,7 @@ async function startDriverRun(
   }
   const run = await startInProcessRun(startRequest, {})
   // 路由装配落日志（instrumentation——生产派发链最后一环逐次留痕，inherit =
-  // 显式路由缺席回落父会话继承）；diag-face-consolidation：info 分级经 diag 面（缺席 = console 兜底）。
+  // 显式路由缺席回落父会话继承）；info 分级经 diag 面（缺席 = console 兜底）。
   emitForgeDiag(diag, {
     level: 'info',
     event: 'forge-spawn-routing',

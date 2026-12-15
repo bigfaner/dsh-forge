@@ -110,7 +110,7 @@ export function createForgeLogListener(
         const line = standardizeEvent(event)
         const containerDir = options.resolveContainerDir(event)
         // 未解析/非绝对同丢行：相对拼写 join 后以进程 CWD 为根写散落文件（#61——单源机械防线）；
-        // 丢行即告警不静默（落盘前提缺席可观测——end-of-loop-instruction）
+        // 丢行即告警不静默（落盘前提缺席可观测）
         if (typeof containerDir !== 'string' || !isAbsolute(containerDir)) {
           warn(
             `[task-loop] 事件落盘容器目录解析不出（${containerDir === undefined ? '未解析' : '非绝对路径'}）——行丢弃不落盘：slug=${line.slug} type=${event.type} session=${event.sessionId}`,

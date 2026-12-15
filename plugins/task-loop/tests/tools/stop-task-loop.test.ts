@@ -1,4 +1,4 @@
-// stop_task_loop · 等待处理登记的确认清除（task-loop-end-of-loop-instruction——
+// stop_task_loop · 等待处理登记的确认清除（
 // 发起会话或接管集会话指向等待处理的容器 = 清除登记，结果以工具响应反馈、不发消息；
 // 其它会话越权拒绝。driver/registry 用 fake）。
 import { describe, expect, it } from 'vitest'
@@ -171,7 +171,7 @@ describe('stop_task_loop · 等待处理登记确认清除', () => {
   })
 })
 
-// ─────────────────────────── 描述契约（task-loop-prompt-layering——逐字锚定 + 字数不增基线） ───────────────────────────
+// ─────────────────────────── 描述契约（逐字锚定 + 字数不增基线） ───────────────────────────
 
 /** 描述正本快照（契约逐字锚定——文案改版须同步本常量并复审字数基线） */
 const DESCRIPTION =

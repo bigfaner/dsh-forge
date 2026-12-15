@@ -1,4 +1,4 @@
-// impl-checkpoint 双员工具面（task-tools-redesign 阶段一——record 入参瘦身 + query 合并 list）：
+// impl-checkpoint 双员工具面（record 入参瘦身 + query 合并 list）：
 // ① record_impl_checkpoint 只留 slug、mark 顶层入参：四计数快照由服务端按既有快照口径
 // （dispatch-core settle computeWaveSnapshot 单源）现算；wave_seq 缺省域侧自动递增；
 // base_commit_hash = 会话工作目录 git HEAD（取不到不拒——落空字符串哨兵 + info 级诊断，

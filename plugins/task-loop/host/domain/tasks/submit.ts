@@ -9,7 +9,7 @@
 // （[{criterion, met, evidence?}] 逐字判据）；fix 链结算行 fix_root_id 事务内
 // resolveFixRoot 解析（isFixTask 单源谓词 settle 消费点）。
 // 派生失败拒写（projectKey 空）= fail-loud（ProjectKeyDerivationError；隔离区暂存已删——
-// forge-dirs-unification §2.9）。
+// 。
 //
 // 单事务全成全败（Hard Rule）：行解析 → 输入面校验（blocked reason 必带 / success summary
 // 必带 归类必带）→ 双门（gate 摘要门 → AC 证据门——均仅挂 success 结算）→ agent 面
@@ -531,7 +531,7 @@ function assertSettlementInput(
       faces: definitionTiers,
     })
   }
-  // ②b gate 摘要门已退役（task-loop-expert-carried-tasks）：质量门任务不再有——
+  // ②b gate 摘要门已退役：质量门任务不再有
   // 旧 task_type='gate' 的任务以 success 结算同样不再要求带 gate（已接受的放宽）。
   if (input.result === 'success') {
     assertAcClosureGates(db, deps, row, input, definitionTiers)

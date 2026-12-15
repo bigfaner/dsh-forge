@@ -4,7 +4,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { describe, expect, it } from 'vitest'
 // 结构镜像测试（plugin-project skeleton 先例——激活链结构面在单测 pin，真机逐环重验归
 // 结算门）：cordis Loader / plugin-manager 识别合法 bundle 所消费的全部声明面，逐一
-// 镜像断言；门禁序铁律四条（plugin-project 假绿家族判例）脚本面 pin。
+// 镜像断言；门禁序铁律四条（假绿家族曾缺陷）脚本面 pin。
 import taskLoopPlugin from '../host/index.js'
 import { apply as clientApply, taskLoopClient } from '../ui/index.js'
 import * as contractConstants from '../shared/contract-constants.js'

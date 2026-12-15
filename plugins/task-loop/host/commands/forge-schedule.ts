@@ -1,4 +1,4 @@
-// commands · /forge-schedule 指令（forge-schedule-command 架构设计 §2； 建链主径 +
+// commands · /forge-schedule 指令（建链主径 +
 // stop 分支）：指令定义（描述与 input.hint 写明用法，提示含建链与 stop 示例）、
 // 给定选中的 spec 顺序后写 forge/schedule created 事件（chainId = UUID，写入经
 // schedule/projection.ts 的 appendForgeScheduleEvent 单点）、回执列出编排顺序、
@@ -63,7 +63,7 @@ export const EMPTY_INPUT_PLACEHOLDER_TEXT =
 export const STOP_NOTHING_ACTIVE_TEXT =
   '当前没有可停止的编排——没有活跃编排，或编排已经停止'
 
-/** 问询后未选择任何选项的回执（forge-schedule-command——未编排：不建链、不写事件） */
+/** 问询后未选择任何选项的回执（未编排：不建链、不写事件） */
 export const NONE_SELECTED_TEXT =
   '未编排——未选择任何 spec，未建链、未写任何事件'
 
@@ -220,7 +220,7 @@ export interface ForgeScheduleDeps {
   /** 多选问询收束面（EscalationAskFace 同构——缺席 = 空输入占位降级） */
   readonly ask?: MultiSelectAskFace
   /**
-   * 建链时捕获 owner 会话引用（forge-schedule-command §5 读缝备选——retro-done 判定钩子
+   * 建链时捕获 owner 会话引用（读缝备选——retro-done 判定钩子
    * 的 stateOf 会话锚；host/index.ts 装配闭包承接持有。缺席 = 不捕获，钩子径零判定降级）。
    */
   readonly onChainCreated?: (session: HandoffSessionFace) => void
@@ -602,7 +602,7 @@ async function runAdd(
 }
 
 /**
- * 建链前置拒绝门（forge-schedule-command——四条拒绝径的建链侧三条；零副作用：
+ * 建链前置拒绝门（四条拒绝径的建链侧三条；零副作用：
  * 任一命中都不写事件、不 steer、不发起问询）：
  * 1. 投影注册缝缺席（chainOf 未注入/句柄未就绪）→ error 回执 + warn 诊断（承重用例 8）；
  * 2. 本会话有任务循环在跑（activeLoopOf 现查，含挂起中）→ 拒绝回执说明等循环结束；
@@ -649,7 +649,7 @@ function chainCreationGate(
   return undefined
 }
 
-/** 空输入问询建链分支（forge-schedule-command）：门序 → 问询 → 残态闭合 + created + steer。 */
+/** 空输入问询建链分支：门序 → 问询 → 残态闭合 + created + steer。 */
 async function runAskCreation(
   deps: ForgeScheduleDeps,
   duck: ForgeScheduleAgentDuck | undefined,
@@ -796,7 +796,7 @@ export function createForgeScheduleHandler(
       return await runAdd(deps, duck, duck?.session, agent)
     }
     const session = duck?.session
-    // 建链前置拒绝门（forge-schedule-command——任一命中零副作用）
+    // 建链前置拒绝门（任一命中零副作用）
     const gate = chainCreationGate(deps, session)
     if (gate !== undefined) return gate
     if (input === '') {

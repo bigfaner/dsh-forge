@@ -10,14 +10,14 @@ export const TASK_LOOP_DB_FILENAME = 'task-loop.db'
 export const AC_RESULTS_KEY = 'ac_results'
 
 /**
- * 历史 evidence_json 来源标记键（读面容忍——delivery-tiers-unification「术语」节：
+ * 历史 evidence_json 来源标记键（读面容忍——「术语」节：
  * 历史 evidence_json 里的 facets 键不改写，读面原样容忍）。本键只承担历史结算载荷
  * 读面（submit 快照基准输入的历史透传落库键），不再作为任何入参或列名。
  */
 export const FACETS_KEY = 'facets'
 
 /**
- * evidence_json 来源标记键（ac-projection-alignment-and-review §2.3——零表结构改动，
+ * evidence_json 来源标记键（零表结构改动，
  * 复核追加行的来源落 evidence_json 字段，字段名进 shared 契约常量单源）。
  */
 export const EVIDENCE_SOURCE_KEY = 'source'
@@ -26,7 +26,7 @@ export const EVIDENCE_SOURCE_KEY = 'source'
 export const EVIDENCE_SOURCE_REVIEW = 'review'
 
 /**
- * 判据文本对齐规则（spec 投影与 ac-criteria-drift 告警唯一对齐面——ac-projection-alignment-and-review §2.1）：
+ * 判据文本对齐规则（spec 投影与 ac-criteria-drift 告警唯一对齐面）：
  * 文本为主、位置仲裁；对齐函数只在此定位，语义以函数实现为正本，本登记不承载语义。
  */
 export interface CriterionAlignmentRule {

@@ -1,5 +1,5 @@
-// forge/schedule 编排状态投影（forge-schedule-command 架构设计 §1，事件契约终形见
-// specs/forge-schedule-chain-edit-and-chip/design/host.md §1-§2）：
+// forge/schedule 编排状态投影（事件契约终形见
+// plugins/spec/host/collab/projection.ts 的官方 sessionProjections 契约面）：
 // 官方 sessionProjections 服务为投影正门——本模块只产出该定义与配套读回/写入面，
 // 形态逐条循 plugins/spec/host/collab/projection.ts 先例：
 // 键 forgeSchedule、stateVersion 2（state 加 done、折叠语义改版——持久缓存按官方

@@ -1,5 +1,5 @@
-// updateTask 终态守卫测试（spec ac-projection-alignment-and-review §2.8——终态任务不允许
-// 任何更改，验收标准也在其内；用户裁决 2026-11-29）。钉现行行为：状态门（update.ts
+// updateTask 终态守卫测试（终态任务不允许
+// 任何更改，验收标准也在其内）。钉现行行为：状态门（update.ts
 // UPDATABLE_TASK_STATUSES = pending/blocked/suspended）在任何写入前拒绝，终态一律 ERR_TASK_LOCKED。
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { SQLInputValue } from 'node:sqlite'

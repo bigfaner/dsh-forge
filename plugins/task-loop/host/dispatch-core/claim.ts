@@ -1,9 +1,9 @@
-// dispatch-core · 同缝拦截守卫（loop-recurrence-hardening 提案 §2.2 + §2.3 +
-// recurrence-judgment-narrowing 判据收窄适配 + recurrence-signal-tiering 触发公式/载荷改造）：
+// dispatch-core · 同缝拦截守卫（
+// 判据收窄适配 + 触发公式/载荷改造）：
 // 「待建模」软拒绝 = 派发前置条件非任务本体状态——零持久标记零清理，标记载体 = 派生态
 // （claim 时点现算 → 拒绝盲试 fix 派发并提示升级）。
 //
-// 触发公式（recurrence-signal-tiering 验收要点 2）：最长祖先径全边数 fullEdgeCount ≥ 2
+// 触发公式：最长祖先径全边数 fullEdgeCount ≥ 2
 // ∧ 链内有 open 成员（hasOpen——终态过滤从 core 管线移除后的消费侧触发分量）∧ 本缝归属
 // （scope 归属过滤归 bugs 域，container_slug 列直接比较）∧ 卷宗建模报告不在场
 // （`.forge/probes/<bugId>/` 顶层 .md 单探测——proposal 域已退役）。全 fixed 链对 不拦（无 open 分量）。
@@ -24,7 +24,7 @@ import type { DispatchCoreFailure } from './result.js'
 /** 同缝拦截阈值（提案 ：最长祖先径全边 ≥ 2 → 拒绝盲试 fix 派发，提示先升级排查） */
 export const RECURRENCE_ESCALATION_THRESHOLD = 2
 
-/** 拒绝载荷列表限幅（recurrence-signal-tiering 渐进式披露：候选 >5 条时 top-5 + 计数） */
+/** 拒绝载荷列表限幅 */
 export const REJECTION_LIST_LIMIT = 5
 
 /** 软拒绝错误码（对偶守卫族——域层建链径 block_source 守卫语义对偶） */
@@ -34,7 +34,7 @@ export const ERR_RECURRENCE_ESCALATION_REQUIRED =
 /**
  * 台账 recurrence 候选检索归属 scope（跨容器库域口径归 bugs 域定义，插件层只传任务
  * 归属标识）：sourceTaskId = fix 链派生源任务 id（TaskSnapshot.fixOfTaskId——uuid 主键沿用）
- * ——域层事务级反查 tasks.slug 作容器归属锚（生产 UUID 形制唯一可靠形态；缺席回退 slug），
+ * 域层事务级反查 tasks.slug 作容器归属锚（生产 UUID 形制唯一可靠形态；缺席回退 slug），
  * 归属比较 = bugs.container_slug 列直接比较（双向语义）。slug 为调用方容器标识（回退键）。
  */
 export interface SameSeamRecurrenceScope {
@@ -70,7 +70,7 @@ export type ModelingReportPresentFace = (input: {
 /**
  * 盲试 fix 派发判别（拦截对象 = blocked 源派生的 fix 链任务——非 fix 任务零拦截，行为零变化）：
  * 修复链接（fixOfTaskId 在场）∧ 源 → 本任务 origin='fix-chain' 等待边在场
- * （task-loop-expert-carried-tasks——taskType 判别退役；分诊继任任务与 disc 后继
+ * （taskType 判别退役；分诊继任任务与 disc 后继
  * 落 fix_of_task_id 但不带该边，不受拦截）。
  */
 export function isBlindFixDispatch(task: TaskSnapshot): boolean {
@@ -85,7 +85,7 @@ export function recurrenceCountOf(chain: readonly string[]): number {
 /**
  * 候选集同缝计数（取候选最大值——同 scope 命中多条候选时按最重家族判）：fullEdgeCount
  * （域层最长祖先径全边，fixed 段也计，分叉兄弟不计）。chain 链长回退分支已随
- * activeCount退役删除（recurrence-signal-tiering：单一计数源，域 face 恒产出 fullEdgeCount）。
+ * activeCount退役删除。
  */
 export function sameSeamCountOf(
   candidates: readonly BugRecurrenceCandidate[],
@@ -196,7 +196,7 @@ export async function recurrenceEscalationGuard(input: {
     bugIds: chain,
   })
   if (probe === 'error') {
-    // AGENTS §7 降级留痕 + 用户裁决（recurrence-judgment-narrowing 圆桌分歧 2）：探测 IO
+    // AGENTS §7 降级留痕 + 探测 IO
     // 故障 = 机制失能 → 放行不拦（防「报告落错路径即永久拦截需绕行」重演），但必须 warn 留痕。
     emitForgeDiag(diag, {
       level: 'warn',
@@ -264,7 +264,7 @@ export function recurrenceCandidateLines(
 
 /**
  * 软拒绝 DTO（code + 升级提示 + 解除指引——Hard Rule：文案带指引不裸码）。载荷形态
- * （recurrence-signal-tiering 渐进式披露）：候选列表式（八字段/条，lastSeenAt 降序 top-5
+ * 候选列表式（八字段/条，lastSeenAt 降序 top-5
  * 限幅，超出按 errorType 计数）——甄别判据 = suspected 位置，agent 自行甄别后经 getBug
  * 深挖；escalate 豁免 = 链串摘要保留在升级指引（上浮主会话要的是因果链证据，非甄别列表）。
  * 解除指引三要件（事故直接对策）：probes 单轨顶层路径模板 + .md 形态 +

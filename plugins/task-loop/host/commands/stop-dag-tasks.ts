@@ -1,5 +1,5 @@
 // commands · /stop-dag-tasks 指令 handler（plugin-forge src/commands/stop-dag-tasks.ts
-//——任务 ；slug 化：回执 slug 单轨措辞）。
+// 任务 ；slug 化：回执 slug 单轨措辞）。
 // 无参直停同一会话（ownerSessionId = 敲指令会话）启动的活循环——取消 in-flight + 收口
 // 叙述 + 循环终态全归驱动器 stop 面；本 handler 只做会话作用域透传与回执。本会话无活循环
 // = no-op 文本「本会话没有派发任务」，不附归属、不误停其它会话循环（跨会话隔离判定在

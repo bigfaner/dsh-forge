@@ -1,4 +1,4 @@
-// ScheduleChip 组件单测（forge-schedule-chain-edit-and-chip——conversation.input.left
+// ScheduleChip 组件单测（conversation.input.left
 // 列表槽状态钮）。替身全在测试侧注入：投影读面（useProjection stub）。本卡落渲染四态 +
 // 分组/提示纯函数 + 无点击绑定 + 插槽装配断言（design/ui.md §六——槽名/id/order/组件
 // 本体，AC 四.5）。

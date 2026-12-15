@@ -1,6 +1,6 @@
-// loop · 宿主派发循环驱动器（run-tasks-host-command proposal S1 + SC2 +
+// loop · 宿主派发循环驱动器（proposal S1 + SC2 +
 // implementation-blueprint §3 runRound 状态机，v1 严格串行；plugin-forge src/loop/driver.ts
-//——；容器语义 slug 化：source = { slug }、bySource →
+// ；容器语义 slug 化：source = { slug }、bySource →
 // bySlug、source_kind 判别分支退役；任务域消费面合流本插件 host/domain/tasks——TasksService
 // （projectKey + slug 查询形）、checkpoints 域 createCheckpointsService（containerSlug 锚））。
 //
@@ -23,7 +23,7 @@
 // ⑦ 运行时登记表（registry.ts——进程内、重启即空 = 对账判据）；
 // ⑧ 循环生命周期入口（start/stop/pause/resume）：停止 = 取消 in-flight（控制器 abort →
 // 驱动器取消 worker 剩余回合）+ in-flight 真化 interrupted + 收口叙述 + 循环终态注销；
-// ⑨ 机械③（forge-verification-hardening）：no-task done 分流处 first-pass-complete 标记
+// ⑨ 机械③：no-task done 分流处 first-pass-complete 标记
 // （首次无可派任务，幂等）+ 代码 review 收口后 doc 复盘指示 + merged 漏标记
 // lazy 兜底（下个容器循环启动时校验补标记）。
 //
@@ -272,7 +272,7 @@ export type LoopTriageDecision =
       readonly taskDesc?: string
       /** 叙述的修复内容摘要（系统动作行括注） */
       readonly note?: string
-      /** 验收判据（必填——建卡门 spec task-loop-ac-required-on-create） */
+      /** 验收判据（必填——建卡门） */
       readonly acceptanceCriteria: readonly string[]
     }
   | { readonly action: 'wait-external'; readonly externalSlug: string }
@@ -284,12 +284,12 @@ export type LoopTriageDecision =
       readonly taskDesc?: string
       /** 分割内容摘要（叙述系统行动作行括注） */
       readonly note?: string
-      /** 验收判据（必填——建卡门 spec task-loop-ac-required-on-create） */
+      /** 验收判据（必填——建卡门） */
       readonly acceptanceCriteria: readonly string[]
     }
 
 /**
- * 处置钩子返回形状（triage-progress-row 一次定形）：决策 + 处置子会话 id——spawn 产物
+ * 处置钩子返回形状：决策 + 处置子会话 id——spawn 产物
  * handle 直取上浮（台账 decided 行与进度终态事件回溯直达处置会话的锚）；缺席 = spawn
  * 失败径（决策不可得同径上抛），终态事件与 outcome 行照发不带 workerSessionId。
  */
@@ -342,7 +342,7 @@ const TERMINAL_TASK_STATUSES: ReadonlySet<string> = new Set([
   'rejected',
 ])
 
-/** 飞轮硬指标（按运行配对投影行直算——「收口指标口径」节，loop-mechanics-followups 方案二） */
+/** 飞轮硬指标（按运行配对投影行直算——「收口指标口径」节） */
 export interface FlywheelMetrics {
   /**
    * 一次通过率 = 首次结算即成功且首次成功前无非重启中断的任务数 已结算任务数。
@@ -756,7 +756,7 @@ export interface LoopDriverDeps {
     readonly quiescencePollMs?: number
   }
   /**
-   * forge/loop-started 告知事件发射缝（plugin-interaction-contract——spec 开工触发）：
+   * forge/loop-started 告知事件发射缝（spec 开工触发）：
    * 首次认领成功（已认领且通过停止/挂起两竞态收口）后、派发 worker 前调用；每循环实例
    * 至多一次（「已发」标记记在循环实例 LoopRecord 上）。可选——缺席 = 不发（告知事件
    * 零循环正确性依赖，行为零变化）。装配面注入（tool-family ctx.emit 最小能力面闭包）。
@@ -794,7 +794,7 @@ export interface LoopDriverDeps {
    */
   readonly settlements?: DispatchCoreDeps['settlements']
   /**
-   * 异常停链接线（forge-schedule-command §6——可选；缺席 = 行为零变化）：链头循环异常
+   * 异常停链接线（可选；缺席 = 行为零变化）：链头循环异常
    * 结束（超时结束 连续派发失败结束 用户停止终止）经本回调通报——装配闭包组装为
    * stopChain 统一出口（schedule/chain.ts）。driver 域零编排知识：只通报
    * { slug, reason, ownerSessionId, projectId }，fire-and-forget fail-soft，零循环正确性依赖。
@@ -828,7 +828,7 @@ export type LoopDiagSink = ForgeDiagEmitFace
  */
 export type LoopTerminalEnd = 'finished-all' | 'timeout' | 'halted'
 
-/** 终态标记（先写状态后发消息——end-of-loop-instruction）：登记记录与 ActiveLoop
+/** 终态标记（先写状态后发消息）：登记记录与 ActiveLoop
  * 同拍写入——消息发出那一拍渲染面读登记记录即得终态；发送失败零回滚。 */
 function markLoopEnd(loop: ActiveLoop, loopEnd: LoopTerminalEnd): void {
   loop.loopEnd = loopEnd
@@ -842,7 +842,7 @@ type LoopAbnormalReason =
     ? I
     : never
 
-/** 异常停链通报（forge-schedule-command §6——onLoopAbnormalEnd 注入消费；fire-and-forget
+/** 异常停链通报（onLoopAbnormalEnd 注入消费；fire-and-forget
  * fail-soft：回调抛错/拒绝只 warn 留痕，零循环正确性依赖；缺席 = 行为零变化） */
 function notifyLoopAbnormalEnd(
   loop: ActiveLoop,
@@ -879,7 +879,7 @@ function notifyLoopAbnormalEnd(
 function settleLoopRecord(loop: ActiveLoop): void {
   if (loop.loopEnd !== undefined) {
     // 终态随登记保留（S5 注入面读数——渲染面经该字段取超时专用体；终局各点在发消息前写入
-    //——先写状态后发消息；此处幂等兜底，finally 转册判据同源）
+    // 先写状态后发消息；此处幂等兜底，finally 转册判据同源）
     ;(loop.record as { loopEnd?: LoopTerminalEnd }).loopEnd = loop.loopEnd
     loop.registry.awaitHandling(loop.record) // 等待处理转册——登记保留，重开/确认清除时移除
   } else {
@@ -1079,7 +1079,7 @@ interface ActiveLoop {
   readonly expertByTaskKey: Map<string, string>
   /**
    * 结算概要有序集（终局 settle 消息「任务概要」段数据源——按 slug 分组呈现，不跨 slug
-   * 混合汇总/结算：用户裁决 2026-10-28。每任务 taskKey = slug/localId，耗时在讫记时点
+   * 混合汇总/结算：。每任务 taskKey = slug/localId，耗时在讫记时点
    * 定型（结算 − 领取），跨重启缺失 = 省略耗时）
    */
   readonly taskSummaries: {
@@ -1302,7 +1302,7 @@ const suspendScenarioOf = (minor: SuspendMinor): ForgeProgressScenario =>
   )!
 
 /**
- * 静默挂起径补录收口（loop-event-delivery——⑱-㉑）：现状挂起时人类与模型均无感知，
+ * 静默挂起径补录收口（⑱-㉑）：现状挂起时人类与模型均无感知，
  * 三面一次补齐——① event 子文件夹落盘（原因全文，行为与既有 recordIncident 同径）；
  * ② forge/progress suspend 事件（scenario 场景码 + note 原因全文，fail-soft）；
  * ③ send(nextStep, true) 唤醒一条（原因摘要 + 子文件夹路径进消息，即时唤醒主会话）。
@@ -1357,7 +1357,7 @@ async function suspendWithWakeup(
   const wakeupKey = `${input.minor}:${input.progressTaskKey}:${input.reason}`
   const firstWakeup = !loop.wakeupKeys.has(wakeupKey)
   loop.wakeupKeys.add(wakeupKey)
-  // 先写状态后发消息（end-of-loop-instruction）：suspendForVerdict 已把挂起状态与
+  // 先写状态后发消息：suspendForVerdict 已把挂起状态与
   // 升级载荷（含阻塞信息）写入登记记录——登记在场后才发唤醒消息；发送失败不回滚登记。
   suspendForVerdict(loop, escalation, suspendScenarioOf(input.minor))
   if (firstWakeup) {
@@ -1422,8 +1422,8 @@ function recordTaskEnd(
 }
 
 /**
- * 结算概要行集（模板 taskSummaries 段——按 slug 分组，不跨 slug 混合汇总/结算：用户裁决
- * 2026-10-28）。组首行 = `slug（完成 n · 阻塞 m）` 状态计数；任务行 = `slug/local-id 标题 —
+ * 结算概要行集（模板 taskSummaries 段——按 slug 分组，不跨 slug 混合汇总/结算）。
+ * 组首行 = `slug（完成 n · 阻塞 m）` 状态计数；任务行 = `slug/local-id 标题 —
  * 终态[ · 耗时][ · 注记]`；分组保持首次出现序。
  */
 function taskSummaryLines(loop: ActiveLoop | undefined): readonly string[] {
@@ -1462,7 +1462,7 @@ function emitProgress(
     readonly status: ForgeProgressEventData['status']
     readonly taskKey?: string
     readonly taskTitle?: string
-    /** 显式专家键（triage-progress-row——处置事件直携 'triage-analyst'，优先于登记表回填） */
+    /** 显式专家键（处置事件直携 'triage-analyst'，优先于登记表回填） */
     readonly expertKey?: string
     readonly workerSessionId?: string
     /** 处置 attempt 序号（triage 处置族——结构化载荷透传，权威源 = book.attempts） */
@@ -1852,7 +1852,7 @@ function buildLoopRecord(
     projectId,
     ...(input.worktree !== undefined ? { worktree: input.worktree } : {}),
     ...(input.docsRoot !== undefined ? { docsRoot: input.docsRoot } : {}),
-    // 运行时目录直记（end-of-loop-instruction——{containerDirOf}/{slug} 与
+    // 运行时目录直记（{containerDirOf}/{slug} 与
     // task_loop.runtime_dir 同径；S4 渲染真实路径的登记单源。缝缺席 = 不写，渲染回落）。
     ...(deps.containerDirOf !== undefined
       ? { runtimeDir: join(deps.containerDirOf(projectId), source.slug) }
@@ -2152,7 +2152,7 @@ async function pauseLoopInstance(
       ownerSessionId: record.ownerSessionId,
     }
   }
-  // 在飞身份核对（transition_task 指名径——task-tools-transition）：pause 以
+  // 在飞身份核对（transition_task 指名径）：pause 以
   // loopId 定位，挂的是 record.inFlight 当前那张卡；指名任务与在飞位不等 = target-mismatch
   // 拒绝（不挂另一张任务；孤儿任务由重新 dispatch 的启动对账回收为 interrupted）。
   if (input.taskId !== undefined && input.taskId !== captured.taskId) {
@@ -2186,7 +2186,7 @@ async function pauseTransitionAndNotify(
   // 竞态收口序（stop 面 terminateRecord 同款实证序）：先摘 inFlight 再 abort——runRound
   // 各 await 恢复点见 kill 信号 aborted 即按 unwindOutcome 让渡（pause 径返回 suspend
   // 保留登记，不触终局注销）。挂起投影先行（写点①同源：suspendForVerdict「挂起即投影」
-  //——unwind 判定据此分流，与 abort 效果落地时序解耦）。
+  // unwind 判定据此分流，与 abort 效果落地时序解耦）。
   record.inFlight = undefined
   record.suspended = {
     escalation: {
@@ -2270,7 +2270,7 @@ async function pauseWakeupCard(
         state: FORGE_PROGRESS_SCENARIO.suspendTaskPaused,
       },
       undefined,
-      // 指引块（task-loop-status-off-system-prompt——发送时点登记与相位直传）
+      // 指引块（发送时点登记与相位直传）
       { record, phase: 'suspended' },
     )
   } catch {
@@ -2597,7 +2597,7 @@ async function ensureE2eBaselineUncached(
       return undefined
     }
   }
-  // 磁盘即唯一缓存层（用户裁决 2026-10-18：不缓存到内存）：每次取基线 = 现算 HEAD →
+  // 磁盘即唯一缓存层（不缓存到内存）：每次取基线 = 现算 HEAD →
   // 查持久层（head 键匹配才命中）→ miss 才跑套件 → 落盘。runSuite 传同一 worktree——
   // 基线取数点与 readHead 缓存键同源（多 worktree 并行不错位）。
   const cachePath = cfg.cacheFile?.({ slug, worktree: loop.record.worktree })
@@ -2783,7 +2783,7 @@ async function claimStage(
     // 真化 suspended）——本轮让渡，返回 suspend 保留登记（resume 序恢复续跑）
     if (loop.pause.signal.aborted)
       return { stage: 'outcome', outcome: 'suspend' }
-    // forge/loop-started 首发缝（plugin-interaction-contract）：已认领且通过停止与挂起
+    // forge/loop-started 首发缝：已认领且通过停止与挂起
     // 两竞态收口后、派发 worker 前；每循环实例至多一次（「已发」标记记在循环实例上——
     // 挂起续接 resume 同实例不再发）。认领失败、无就绪任务、升级处置的轮次不走该点
     //（claim.kind !== 'claimed' 时循环即入对应分支终局，零发射）。
@@ -3097,7 +3097,7 @@ async function workerFailureOutcome(
     isRateLimitFailure(settled.message)
   )
     return await workerRateLimitOutcome(loop, ctx, settled, workerSessionId)
-  // 分桶（spawn-false-alarm——失败 DTO category）：跑完未结算（协议违约）与进程异常退出
+  // 分桶（失败 DTO category）：跑完未结算（协议违约）与进程异常退出
   // 分开措辞——diag warn / incident 挂起判词不再一律冠「异常退出」（误报）
   const noSettlement = settled.category === 'ended-without-settlement'
   loop.workerAborts += 1
@@ -3371,7 +3371,7 @@ async function blockedSettlementOutcome(
 }
 
 /**
- * 同缝拦截处置（loop-recurrence-hardening——「claim 被拒 → 转 escalation」分支）：被拒
+ * 同缝拦截处置（「claim 被拒 → 转 escalation」分支）：被拒
  * fix 行由驱动器转 escalation 处置不留孤儿——任务真化 suspended（非终态可恢复；resume 序
  * restorePausedCards 批量恢复 pending，建模报告落卷后守卫现算即放行）+ 静默挂起径补录
  * （incident 落盘 + forge/progress suspend + 唤醒卡）+ escalation 问询载荷（triage 升级
@@ -3386,7 +3386,7 @@ async function onRecurrenceEscalation(
 ): Promise<RoundOutcome> {
   const { deps, record, scope } = loop
   const taskKey = `${task.slug}/${task.localId}`
-  // 挂起/升级叙述（recurrence-signal-tiering 定向核销）：拒绝载荷已改列表式（top-5 限幅），
+  // 挂起/升级叙述：拒绝载荷已改列表式（top-5 限幅），
   // 挂起叙述不再复用全文——escalate 豁免口径 = 上浮主会话保留链串摘要（因果链证据），
   // 甄别列表与解除指引以拒绝载荷全文为准（failure.message），叙述只携指针。
   const narrative =
@@ -3434,7 +3434,7 @@ async function onRecurrenceEscalation(
 }
 
 /**
- * add-fix 派生判例事实现查（派生径——loop-recurrence-hardening）：add-fix 建修时经只读
+ * add-fix 派生判例事实现查（派生径）：add-fix 建修时经只读
  * face 现查台账 recurrence 链，链事实结构化写入任务 context（先例 settle.ts E2E_DEBT_SOURCE；
  * 不落简报——那是 triage 语义产物）。fail-soft：face 缺席/异常/零命中 = 键缺席，行为零变化。
  */
@@ -4512,7 +4512,7 @@ async function noTaskDeadlockOutcome(loop: ActiveLoop): Promise<RoundOutcome> {
 }
 
 /**
- * wait 径（loop-phase-gate）：gatedPending > 0 = 被门持有（真无活与仅余被门卡
+ * wait 径：gatedPending > 0 = 被门持有（真无活与仅余被门卡
  * 分离）——不累计 patience 连击、每轮进度 note；持续持有达上限不走「等待超时收口」，
  * 改 suspendForVerdict phase-gate（链上存在 suspended/孤儿 I 卡时机械等
  * 不来，问人；载荷透传 unsettled 清单）
@@ -4667,7 +4667,7 @@ async function bailIfAborted(
  * TERMINAL_TASK_STATUSES 同源口径）零转移，completed 结算与证据不受停止影响；现读失败同样
  * 不转移（留 in_progress 走下轮 adopt 恢复径，不冒扫掉终态的风险）。返回是否发生了转移。
  * audit 缺省 = 停止/竞态收口自动化归因（LOOP_STOP_TRANSITION_REASON + 'core'）；
- * transition_task 在飞径显式携带调用方 reason 与 actor（task-tools-transition）。 */
+ * transition_task 在飞径显式携带调用方 reason 与 actor。 */
 async function interruptedize(
   loop: ActiveLoop | undefined,
   taskId: string,

@@ -1,6 +1,6 @@
-// · 处置代理单测（run-tasks-host-command 验收面）：一次性 subagent 被 spawn（与
+// · 处置代理单测：一次性 subagent 被 spawn（与
 // worker 同款 in-process 形态——同一 SpawnWorker 面），提示词 = 任务简报/blocked reason 全文/
-// 池快照/最近记录四件套 + 两信号（loop-recurrence-hardening §2.2.1），工具面只读放开
+// 池快照/最近记录四件套 + 两信号，工具面只读放开
 // （getBug/listBugs 放行、写面恒 deny）；终态 output 产出结构化四动作决策（含 escalate
 // 升级载荷）；无效/越权输出 → TriageDecisionInvalidError（计处置失败）。
 import { describe, expect, it } from 'vitest'
@@ -206,9 +206,9 @@ describe('处置代理被 spawn（与 worker 同款 in-process 形态）', () =>
     expect(req.prompt).toContain('待执行 2 · 执行中 0 · 阻塞 1 · 前置未满足 1')
     expect(req.prompt).toContain('[submit] → blocked — pnpm 安装失败')
     // 决策权与执行权分离：只读放开（get_bug 在场 = 不 deny——台账深挖面）+
-    // add_tasks 放开（处置派生径——用户裁决 2026-11-02；task-tools-card-query 合并更名）+
+    // add_tasks 放开（处置派生径——；合并更名）+
     // 其余写面/任务域动词/shell 恒 deny（结构性不可达断言保留；list_bugs/aggregate_bugs
-    // 等未注册名恒不在 deny——restrict 未知名会拆 spawn，判例 plugin-task-loop）
+    // 等未注册名恒不在 deny——restrict 未知名会拆 spawn，）
     for (const name of [
       'bash',
       'read',
@@ -395,7 +395,7 @@ describe('处置代理被 spawn（与 worker 同款 in-process 形态）', () =>
   })
 })
 
-// ─────────────────────────── persona 档案合成（expert-squad-forge-2 纳入 2） ───────────────────────────
+// ─────────────────────────── persona 档案合成 ───────────────────────────
 
 describe('persona 档案合成（专家取用缝——缺档 fail-loud 同 worker 语义）', () => {
   const PROFILE = {
@@ -716,7 +716,7 @@ describe('提示词组装（纯函数——决策规则与输出契约自释）'
   })
 })
 
-// ─────────────────────────── 两信号 + 只读工具面（loop-recurrence-hardening §2.2.1 / AC11） ───────────────────────────
+// ─────────────────────────── 两信号 + 只读工具面 ───────────────────────────
 
 /** 候选行结构键（列表式八字段行——负断言 schema 化：缺席断言锚定结构键，非字面文案） */
 const CANDIDATE_LINE = /^- \S+ \[(open|fixed|unresolved|unknown)\] /m
@@ -790,7 +790,7 @@ describe('两信号注入（blocked 归类 + recurrence 候选列表——<signa
     expect(prompt).toContain(
       '阻塞归类: same-family-recurrence（自报前驱 bug-前驱）',
     )
-    // 列表式（recurrence-signal-tiering 渐进式披露）：全史条数 + 行内 status 标注 + 八字段 + 同缝计数（fullEdgeCount 最大值）
+    // 列表式：全史条数 + 行内 status 标注 + 八字段 + 同缝计数（fullEdgeCount 最大值）
     expect(prompt).toContain(
       '台账 recurrence 候选（本缝全史 2 条，含 fixed——状态见行内标注；同缝计数 2）',
     )
@@ -986,7 +986,7 @@ describe('两信号注入（blocked 归类 + recurrence 候选列表——<signa
   })
 })
 
-// ─────────────────────────── hook 返回形状（triage-progress-row 契约定形） ───────────────────────────
+// ─────────────────────────── hook 返回形状 ───────────────────────────
 
 describe('hook 返回形状 { decision, workerSessionId? }（triage-progress-row——spawn 产物 handle 取数上浮）', () => {
   it('决策 + spawn 产物 handle.workerSessionId 一起返回', async () => {

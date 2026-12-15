@@ -83,9 +83,9 @@ export type {
   DispatchTaskResult,
 } from './result.js'
 export { settleWorkerRun } from './settle.js'
-// 机械③（forge-verification-hardening）——循环侧标记消费：HEAD 真解析 + 计数快照现算
+// 机械③——循环侧标记消费：HEAD 真解析 + 计数快照现算
 export { gitHeadCommit, computeWaveSnapshot } from './settle.js'
-// AC7 结算旁挂回收（loop-recurrence-hardening §2.4——success 结算后置报告回收进卷宗）
+// AC7 结算旁挂回收（success 结算后置报告回收进卷宗）
 export { createSettleReportRecovery, recoverSettleReports } from './settle.js'
 export type { SettleReportRecoveryDeps } from './settle.js'
 export type {
@@ -94,7 +94,7 @@ export type {
   SettleSettlementsFace,
   WorkerSettlement,
 } from './settle.js'
-// 同缝拦截守卫（loop-recurrence-hardening——claim 面软拒绝消费 + 驱动器 add-fix vars 现查）
+// 同缝拦截守卫（claim 面软拒绝消费 + 驱动器 add-fix vars 现查）
 export {
   ERR_RECURRENCE_ESCALATION_REQUIRED,
   RECURRENCE_ESCALATION_THRESHOLD,
@@ -112,7 +112,7 @@ export type {
   RecurrenceEscalationRejection,
   SameSeamRecurrenceFace,
 } from './claim.js'
-// recurrence 生产装配面工厂（loop-recurrence-hardening——断链修复：两只读 face 单一构造口）
+// recurrence 生产装配面工厂（断链修复：两只读 face 单一构造口）
 export { createRecurrenceFaces } from './recurrence-faces.js'
 export type {
   RecurrenceBugsFace,

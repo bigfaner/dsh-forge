@@ -1,4 +1,4 @@
-// update_task 收口测试（task-tools-card-query——depends_on {add, remove} 增量调整 +
+// update_task 收口测试（depends_on {add, remove} 增量调整 +
 // tiers 可改 + 前置边 origin 标注 + description 判据）：工具层增量语义（读当前前置边 →
 // 校验 → 终集传域动词整体置换、存活边保留原 origin）。
 import { beforeEach, describe, expect, it } from 'vitest'

@@ -2,7 +2,7 @@
 // 只读查询面（query_spec / query_task / forge_resolve_path 在场）+ Goal 复核提交面（review_goal——
 // spec 状态机对接：passed → awaiting_confirmation，failed + gap_note → in_progress）、
 // 其余写面工具零在场、自行核验与结论清单格式明文。
-// 工具面按有效名单核对（用户裁决 2026-12-06）：档案 tools ∪ 专家内置查询集——查询类工具
+// 工具面按有效名单核对：档案 tools ∪ 专家内置查询集——查询类工具
 // 不再逐份写进档案，单一正本 = lib-api EXPERT_BUILTIN_QUERY_TOOLS。
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'

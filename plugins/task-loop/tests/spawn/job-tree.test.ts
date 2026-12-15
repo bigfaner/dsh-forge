@@ -590,7 +590,7 @@ describe('队列目录锚（queueBaseDir）', () => {
   })
 })
 
-// ───────────── sink 接线时序（diag-milestone-coverage——引导期 typed diag 可达性锁面）─────────────
+// ───────────── sink 接线时序（引导期 typed diag 可达性锁面）─────────────
 // 生产装配序：setJobTreeDiagSink(diag) 在插件装配体顶部（插件装配体顶部）同步执行，
 // 守卫只经 treeGuard 惰性创建（index.ts——首个 worker spawn 时点），恒晚于接线；
 // 本锁面证明：sink 已接线形态下，引导期失败（queueDir 创建失败）发 typed

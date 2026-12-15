@@ -1,4 +1,4 @@
-// 同缝拦截守卫单测（loop-recurrence-hardening + recurrence-signal-tiering）：
+// 同缝拦截守卫单测：
 // 触发公式（全边 ≥2 ∧ hasOpen ∧ 报告不在场）+ 拒绝载荷列表式（八字段/条 + top-5 限幅 +
 // escalate 链串摘要豁免）+ activeCount退役随动（sameSeamCountOf 链长回退分支已删除）。
 // face 缺席/异常 = fail-soft 放行（先例 stampEvidenceValidity）。
@@ -374,7 +374,7 @@ describe('拒绝载荷形态（rejectionFailureOf——列表式 + top-5 限幅 
     expect(release!).not.toContain('proposals/')
     expect(release!).toContain('.md')
     expect(release!).toContain('重新 claim')
-    // 事故判例 ：与解除形态无关的 related 条不进指引文案
+    // 曾事故：与解除形态无关的 related 条不进指引文案
     expect(
       dto.violations.some((v) => v.includes('ERR_BLOCK_SOURCE_REQUIRED')),
     ).toBe(false)

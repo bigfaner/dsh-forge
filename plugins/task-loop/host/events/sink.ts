@@ -47,7 +47,7 @@ export function createForgeEventSink(deps: ForgeEventSinkDeps): ForgeEventSink {
     },
     async prepare(session): Promise<void> {
       if (session.sessionId === '' || dirs.has(session.sessionId)) return
-      // 会话目录缺席 = fail-loud（forge-dirs-unification §2.6——不静默：缺少项目主检出，
+      // 会话目录缺席 = fail-loud（不静默：缺少项目主检出，
       // 无法派生 project.runtime_dir）；resolveDir 其余解析异常仍 fail-soft 丢行。
       if (session.cwd === undefined || session.cwd.trim() === '') {
         throw new Error(

@@ -4,7 +4,7 @@
 // 注入缝；任一环缺席/漂移/抛错 = undefined（消费方维持「无任务数据」降级呈现不报错）；
 // 服务逐调用现查不缓存（AGENTS 1.6）。
 // sessions/workspaces 双通道取法（对齐 project 正典）：apply 期 ctx.inject 子 fiber
-// 声明具名服务边（正门——跨 realm reflect 拿不到顶层实现判例），fiber 激活时装本缝；
+// 声明具名服务边（正门——跨 realm reflect 拿不到顶层实现曾缺陷），fiber 激活时装本缝；
 // reflect 通道保留为回退（子 fiber 停驻/宿主无 inject 缝形态）。
 import { useEffect, useState } from 'react'
 import type { Context } from '@deepseek-ai/cordis'

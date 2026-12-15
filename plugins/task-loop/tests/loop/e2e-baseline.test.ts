@@ -1,4 +1,4 @@
-// 改进7（dispatch-loop-hardening · e2e 取证债）· 红灯基线门单测：
+// · 红灯基线门单测：
 // parseE2eRedCases（FAIL/✘ 行解析/去重/排序/噪音滤除）、runE2eBaseline（成功 + 执行故障
 // fail-soft + 超时 fail-soft）、baselineForHead（HEAD 键控缓存）、attributionTaskInput
 // （三分流归因卡载荷形状）、createE2eBaselineFace（真子进程装配面）。

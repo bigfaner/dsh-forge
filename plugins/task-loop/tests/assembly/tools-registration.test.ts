@@ -1,7 +1,7 @@
 // 单装形态 host 半工具族注册缝：host apply 期经官方 ctx.tools.register
 // 全工具面注册（13 员：add_tasks + 6 任务动词 + requeue_task 修订重排 + review_task_ac 主会话复核 + impl_checkpoint 双员 + dispatch/stop——
-// task-tools-card-query：add_task 与 batch_add_tasks 合并为 add_tasks；
-// task-tools-transition：新增 transition_task 工具面，pause_task/unblock_task退役），
+// add_task 与 batch_add_tasks 合并为 add_tasks；
+// 新增 transition_task 工具面，pause_task/unblock_task退役），
 // unmount 撤回；tools/systemPrompt/sessionProjections 为必要依赖硬声明（cordis inject
 // 保证在场），夹具须以替身缝装配（依赖声明清账——bare 回落径已退役）。
 import { mkdtempSync } from 'node:fs'

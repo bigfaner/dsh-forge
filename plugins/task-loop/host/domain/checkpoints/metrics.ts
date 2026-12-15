@@ -17,7 +17,7 @@ import {
   FIX_DENSITY_FORMULA,
 } from '../../contract-constants.js'
 
-// review 来源行排除谓词（ac-projection-alignment-and-review §2.3——主会话复核追加行
+// review 来源行排除谓词（主会话复核追加行
 // evidence_json.source=review，不计入一次通过率与修正波：firstPassRate / reworkRatio 双
 // 查询同谓词；evidence_json 恒 NULL 或合法 JSON（appendSettlement 单一写径），NULL =
 // 非复核行）。fixDensity/reviewWaves 口径天然免疫：review 行 commit_hash 恒空且不落链、

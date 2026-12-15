@@ -1,7 +1,7 @@
-// 跨包同名类结构钉（overview-dockkit-alignment——方案 A 类名前缀隔离收口）：
+// 跨包同名类结构钉（方案 A 类名前缀隔离收口）：
 // task-loop 单装版概览曾与 project 完整版概览共用 dswf-ov-wrap/panel/head 同名类，
 // CSS 全局注入期 task-loop 的规则命中 project 的 DOM（容器层污染，/ 两轮内容层
-// 修复压不住）——2026-11-24 用户裁决：task-loop 侧类名全量改前缀 dswl-ov-。
+// 修复压不住）——task-loop 侧类名全量改前缀 dswl-ov-。
 // 本钉断言两包 CSS 类选择器交集恒空：任一包日后新增同名类即红（防再撞车）。
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'

@@ -291,7 +291,7 @@ describe('submitTask 输入面校验 + 双门（仅挂 success）', () => {
         summary: 'S',
       }),
     ).rejects.toMatchObject({ code: 'ERR_RUNTIME_EVIDENCE_REQUIRED' })
-    // 欠账声明门（loop-mechanics-followups §一）后，走通腿需可核验的检出根：
+    // 欠账声明门后，走通腿需可核验的检出根：
     // 临时检出根 + 盘上真建含容器 slug 段的 spec 文件。
     const root = mkdtempSync(join(tmpdir(), 'verbs-debt-'))
     const specRel = 'specs/alpha/a.spec.ts'

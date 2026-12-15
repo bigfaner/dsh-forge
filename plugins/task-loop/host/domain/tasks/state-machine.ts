@@ -2,7 +2,7 @@
 // .forge/adr/2026-12-06-task-status-edge-metadata-agent-matrix.md）。
 // 三面共用 TaskStatus 八态、各有一张边表：
 // · agent 面 = 全部由程序执行的状态写入（动词、钩子、循环动作），逐边声明动作；
-// · tool 面 = transition_task 工具可达的边，边集按 task-tools-transition spec 收窄，
+// · tool 面 = transition_task 工具可达的边，边集按 spec 收窄，
 // 动作恒 transition_task；
 // · human 面 = 八态 − 当前态，现算，不声明动作（UI/RPC 人工转移，以及经 transitionTask
 // 的程序写入通道）。
@@ -146,7 +146,7 @@ export const SATISFYING_TASK_STATUSES: readonly TaskStatus[] = [
 ]
 
 /**
- * tool 面边表（task-tools-transition——transition_task 的人工纠偏边集，按 spec 状态机图
+ * tool 面边表（transition_task 的人工纠偏边集，按 spec 状态机图
  * 收窄；独立于 human（八态减自身）与 agent（全部程序写入）两面）：
  * - pending → suspended / blocked / skipped / rejected
  * - blocked → pending / skipped / rejected（刻意不提供 →suspended）

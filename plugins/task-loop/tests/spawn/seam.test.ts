@@ -1,4 +1,4 @@
-// spawn 替换缝 + 回放计划驱动器 pin（worker-exec-evidence-replay——AC1 注入面）。
+// spawn 替换缝 + 回放计划驱动器 pin（AC1 注入面）。
 // 覆盖：一次性替换缝取摘语义；计划驱动器（taskKey, occurrence）匹配 / abort 无结算死亡 /
 // script 动作序（tool→runTool 会话身份、fs-write 工作区围栏、git-commit 哈希代位 '$commit'
 // 哨兵）/ 键漂移 spawn 拒绝 计划载入形状门。

@@ -1,6 +1,6 @@
-// 迁移脚本 task-loop 搬行段——判例 fixture 驱动测试（plugin-task-loop）。
-// 被测脚本 = scripts/migrate-state-db.mjs（task-loop 搬行段）；判例库 = tests/db/fixtures/
-// 六类预置判例（plugin-task-loop 入仓基座）。搬行口径 = proposal §二迁移段 +
+// 迁移脚本 task-loop 搬行段——fixture 驱动测试（plugin-task-loop）。
+// 被测脚本 = scripts/migrate-state-db.mjs（task-loop 搬行段）；夹具库 = tests/db/fixtures/
+// 六类预置判例（plugin-task-loop 入仓基座）。搬行口径 =
 // entities.md 迁移映射终态；判例链抽样门 断代 / fix 判别三段 / checkpoints slug 回填 /
 // 幂等 + 新线版本门 / copy-out 只读旧库零触碰 + 幂等 + 新线版本门逐项覆盖。
 import {
@@ -105,7 +105,7 @@ function loadFixture(name: string): Fixture {
   return JSON.parse(readFileSync(join(FIXTURES_DIR, name), 'utf8')) as Fixture
 }
 
-/** 构建旧工作区库（判例 oldDb 合并 + extra 种子行）。 */
+/** 构建旧工作区库（曾缺陷 oldDb 合并 + extra 种子行）。 */
 function buildLegacyDb(file: string, oldDb: Record<string, LegacyRow[]>): void {
   const db = new Database(file)
   try {
@@ -360,7 +360,7 @@ describe('判例④ checkpoints slug 回填命中与未命中', () => {
     } finally {
       tFail.close()
     }
-    // 对照组：仅命中行（剔除未命中判例）——slug/project_key/id 逐列核验
+    // 对照组：仅命中行（剔除未命中曾缺陷）——slug/project_key/id 逐列核验
     const fx = loadFixture('checkpoints-backfill.json')
     const s2 = await scenario([], {
       extraOldDb: {

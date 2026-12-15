@@ -158,7 +158,7 @@ describe('registerProgressEventVocabulary（#35 读侧词汇注册）', () => {
     await Promise.resolve()
     expect(KNOWN_SESSION_EVENT_TYPES.has(FORGE_PROGRESS_EVENT_TYPE)).toBe(true)
   })
-  // forge/spec-handoff 写入方词汇登记已迁 spec 侧（plugin-interaction-contract）——
+  // forge/spec-handoff 写入方词汇登记已迁 spec 侧
   // 「同批登入」断言随写入方一并退役，本插件词汇表只登 'forge/progress' + 'forge/schedule'。
   it('幂等：重复注册不抛错不劣化', () => {
     expect(() => {

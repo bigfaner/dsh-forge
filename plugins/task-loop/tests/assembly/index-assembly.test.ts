@@ -459,7 +459,7 @@ describe('bug 四动词白名单（装配接线结构锚——bug 044a310c 同�
     expect(src.includes('forgeBugs ??')).toBe(false)
     const face = read('host/assembly/bugs-face.ts')
     // 引号无关匹配（prettier 重排不敏感——只钉 project-ports 查询取缝语义，不钉排版；
-    //——forge.bugs 服务键反射读取退役改查询事件现取）
+    // forge.bugs 服务键反射读取退役改查询事件现取）
     expect(face).toMatch(/queryForgeProjectPorts/)
     expect(face).not.toMatch(/reflect\?\.get\?\.\(\s*['"]forge\.bugs['"]/)
   })
@@ -778,11 +778,11 @@ describe('回收钩子目录归拢（bug 245bacf3——worktree 会话同目录�
 describe('生产装配 resolveWsPath 接缝（bug 9b3c9a9b——零 config 注入、只给 tasksHome）', () => {
   it('经 taskLoopPlugin 正式入口：回收钩子把 projectId 解析出 wsPath 与运行时任务目录；worker 简报任务日志目录 ≡ 钩子解析目录；未注册项目 = undefined 不抛', async () => {
     const ws = tmpHome()
-    // projectKey = deriveDirName(ws) 同名制（dual-memory-seam 单源——生产任务键派生同径）
+    // projectKey = deriveDirName(ws) 同名制（生产任务键派生同径）
     const PROJECT_KEY = deriveDirName(ws)
     const tasksHome = tmpHome()
     // 规格锚在盘（forge 根锚点节 fail-soft 探测的前置；落点 = 注册表 spec.dir
-    // 解析真相 = {ws}/.forge/specs/{slug}——forge-dirs-unification §2.3；键归 plugins/spec
+    // 解析真相 = {ws}/.forge/specs/{slug}——；键归 plugins/spec
     // 声明——宿主声明面替身预置 dirKeys.spec）
     mkdirSync(join(ws, '.forge', 'specs', 'alpha'), { recursive: true })
     writeFileSync(

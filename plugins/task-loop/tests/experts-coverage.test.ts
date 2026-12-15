@@ -2,10 +2,10 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-// 硬引用键覆盖门快照契约测试（expert-builtin-redistribution 迁移后）：消费面全部
+// 硬引用键覆盖门快照契约测试：消费面全部
 // 硬引用专家键（随包预设档案 10 人格键 + triage/三评审/retro），逐键断言在
 // task-loop/experts/ 在场（文件存在 + frontmatter name 合法）——锚定迁移后单一事实源。
-// DEFAULT_EXPERT_MAPPING 已随类型键退役删除（task-loop-expert-carried-tasks）。
+// DEFAULT_EXPERT_MAPPING 已随类型键退役删除。
 import { TRIAGE_EXPERT_KEY } from '../host/loop/driver.js'
 import { LOOP_REVIEW_EXPERT_KEYS } from '../host/loop/injection.js'
 
@@ -32,7 +32,7 @@ const SNAPSHOT_KEYS: readonly string[] = [
   TRIAGE_EXPERT_KEY,
   ...LOOP_REVIEW_EXPERT_KEYS,
   'retro-reviewer',
-  // 拆解复核专家（task-loop-decomposition-review）：to-tasks 技能文档收尾复核步骤硬引用
+  // 拆解复核专家：to-tasks 技能文档收尾复核步骤硬引用
   'task-reviewer',
 ]
 

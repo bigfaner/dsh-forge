@@ -1,4 +1,4 @@
-// transition_task tool 用例（task-tools-transition /#2）——schema 面（四键恰形 + enum）
+// transition_task tool 用例——schema 面（四键恰形 + enum）
 // + 合法转移（状态真化 + 时间线 reason/actor）+ 非法拒绝（合法目标清单）+ completed/in_progress
 // 占位守卫 + to_status 词表拒 + 在飞径循环面接线（slug 定位 / inFlight 身份核对 / driver.pause 接力）。
 import { beforeEach, describe, expect, it } from 'vitest'

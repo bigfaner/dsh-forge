@@ -1,4 +1,4 @@
-//退役字段的契约与读取面机检（task-tools-card-query 余项——spec「退役字段的契约
+//退役字段的契约与读取面机检（余项——spec「退役字段的契约
 // 与读取面」「退役参数名的判读」两节）：
 // ① lib/api 数据契约类型声明不变（读面取值恒定由 ②③ 承担）；
 // ② 四工具（add_tasks / update_task / query_task / list_tasks）description 与参数说明
@@ -75,7 +75,7 @@ describe('退役字段契约声明不变（lib/api/src/dto/forge.ts）', () => {
 
 // ─────────────────────────── ②退役参数名判读（四工具） ───────────────────────────
 
-/** 各工具退役参数名清单（spec 判读节逐条；type 随 expert 指派字段退役——task-loop-expert-carried-tasks） */
+/** 各工具退役参数名清单（spec 判读节逐条；type 随 expert 指派字段退役） */
 const RETIRED_BY_TOOL: Record<string, readonly string[]> = {
   add_tasks: [
     'type',

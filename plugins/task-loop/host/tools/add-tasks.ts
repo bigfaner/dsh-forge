@@ -1,4 +1,4 @@
-// add_tasks 合并工具（task-tools-card-query——add_task 与 batch_add_tasks退役合并）：
+// add_tasks 合并工具（add_task 与 batch_add_tasks退役合并）：
 // slug + tasks[]（1 到 n 项），n=1 与 n≥1 走同一实现——dry-run 收集制全量校验（域逻辑单一
 // 事实源在 domain/tasks/add.ts collectItemErrors，含 tiers 链深 / fix_of 形制）+ 整批
 // 单事务两遍式落库。本文件只做 agent 面 snake_case 入参解析（context[] KEY=VALUE 解析与
@@ -454,7 +454,7 @@ const FIELD_SNAKE: Readonly<Record<string, string>> = {
 
 const snakeField = (field: string): string => FIELD_SNAKE[field] ?? field
 
-/** add_tasks 子集门（delivery-tiers-unification #4——design §4）：每批一次经 emitSpecTiersQuery
+/** add_tasks 子集门：每批一次经 emitSpecTiersQuery
  * 现查 spec 的 tiers（不缓存——AGENTS 1.6），spec tiers 非空且任务档位越出其中 → 逐项
  * ERR_TIERS_OUTSIDE_SPEC 拒写（批内零落库）。不拦四情形：spec 不存在（tiers 空）、无人
  * 应答（undefined）、spec tiers 为空、容器 slug 不是 spec（后者在 spec 侧应答面收敛——
@@ -621,7 +621,7 @@ async function addTasksBatchWrite(
     })
 
   try {
-    // 子集门（design §4）：形参校验之后、域动词 batchAdd 之前，每批一次现查——
+    // 子集门：形参校验之后、域动词 batchAdd 之前，每批一次现查——
     // 拦即批内零落库（不触达域动词）；降级四情形不拦继续走域校验。
     const gateErrors = await specTiersGateErrors(deps, {
       projectKey,
@@ -663,7 +663,7 @@ async function addTasksBatchWrite(
       slug,
       tasks: items,
     })
-    // spec 交互零调用（plugin-interaction-contract）：建卡不触发开工——不发事件、
+    // spec 交互零调用：建卡不触发开工——不发事件、
     // 不调 spec 服务；spec 开工由 的首次派发触发的 forge/loop-started 触发，Goal 推进由
     // success 结算的 forge/task-settled 触发（spec 侧监听， 接线）。
     return {

@@ -1,4 +1,4 @@
-// checkpoints 钩子编排判定测试（forge-schedule-command 架构设计 §5 测试策略第 5 类）：
+// checkpoints 钩子编排判定测试：
 // - service 通报一行：retro-done 落行后 onCheckpointAppended 携行通报（其它标记零通报；
 // ensureCheckpoint 新落行通报、幂等 no-op 零通报；钩子抛错不外溢——检查点写入语义不变）。
 // - 判定本体（createRetroDoneJudge）矩阵：判据「本容器在链内且不在 done 里」即写

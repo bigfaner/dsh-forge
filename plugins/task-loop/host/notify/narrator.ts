@@ -1,9 +1,9 @@
 // notify · 叙述面组装（S4 纯模块——循环驱动器的单一叙述出口；不依赖循环）。
-// loop-message-consolidation §2.1 注入面裁剪后职责收敛：notice 铸造径整体退出——循环级/
+// 注入面裁剪后职责收敛：notice 铸造径整体退出——循环级/
 // 任务级进行事件零消息（仅 forge/progress 事件投影），本面只剩两径——① 结算径（settle 单点
 // 唤醒：状态计数 + 下一步动作 + 各任务概要）；② 异常径（blocked-ask-user ⑩ / followup
 // 唤醒：最小充分信息集）。另有事件子文件夹落盘委派（incident-log）与 reason 全文机械防线。
-// 指引块（task-loop-status-off-system-prompt）：发送前经 NarratorDeps.guidanceOf 注入
+// 指引块：发送前经 NarratorDeps.guidanceOf 注入
 // 读缝取指引全文（读缝 = 共用渲染入口 + 循环登记与相位的来源；按发送时点现查，不按
 // 登记册反查——spec 明令；渲染抛错的兜底与告警由共用入口内单点承担，本面只拼接）。发送序：
 // 摘要正文 → 时间行 → 指引块（标题行 + 空行 + 全文）——时间行不再是末行。guidanceOf 缺席
@@ -88,7 +88,7 @@ export interface Narrator {
     guidance?: NarratorGuidanceRef,
   ): Promise<void>
   /**
-   * 结算投递（3b④ settlement 形态——dispatch-loop-hardening）：循环终局（settled/
+   * 结算投递（3b④ settlement 形态）：循环终局（settled/
    * halted/timeout/stopped）经 settlement 通道投递——持久 user message（source
    * {kind:'dispatch-loop-settled'}）+ 空闲→followup/运行中→steer/失活→必达告警三径由
    * 装配通道兑现；通道缺席回退 followup（向后兼容）。fail-soft 同纪律。
@@ -176,7 +176,7 @@ export function createNarrator(deps: NarratorDeps): Narrator {
       text: string,
       guidance?: NarratorGuidanceRef,
     ): Promise<void> {
-      // 结算单点唤醒（loop-event-delivery §结算径）：真终局一次 send(nextStep, true)——
+      // 结算单点唤醒：真终局一次 send(nextStep, true)
       // 结算消息与 next-step 积压在唤醒后的 claim 整批消费；不再运行中 steer 插队。
       return safe.send(sessionId, assemble(text, guidance), {
         form: 'settle',

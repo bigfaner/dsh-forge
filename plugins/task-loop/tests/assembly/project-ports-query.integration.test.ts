@@ -1,4 +1,4 @@
-// project-ports-query 贯通（plugin-interaction-contract-m2 AC 2.1 task-loop 侧——
+// project-ports-query 贯通（AC 2.1 task-loop 侧
 // test-strategy §2 事件①）：真实 cordis Context 装 task-loop + project 两真实插件
 // （同 ctx、零五缝键提供、零 experts），task-loop 消费缝（identity/键族/bugs 面）经
 // forge/project-ports-query serial 现取端口快照——project onForgeProjectPortsQuery 真实

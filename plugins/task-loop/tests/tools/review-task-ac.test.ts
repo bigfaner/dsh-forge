@@ -1,4 +1,4 @@
-// review_task_ac 工具面单测（ac-projection-alignment-and-review §2.3 t9）：
+// review_task_ac 工具面单测：
 // ① 仅主会话可用——worker 会话（dispatch-core workerSourceTasks 注册表在册）调用被拒；
 // ② 判据校验（纯任务域）：每条 criterion 归一化后等于该任务定义判据或该任务任一历史
 // 结算项判据，否则拒收并列出可用定义判据；

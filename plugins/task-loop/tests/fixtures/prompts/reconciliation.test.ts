@@ -34,9 +34,9 @@ const EXPECTED_MD = [
   'test-discipline.md',
 ]
 
-// 对账3 扫描面：渲染纯函数所在源文件 → 允许的字面量前缀（均设计明载——design.md 第二节/第六节：
+// 对账3 扫描面：渲染纯函数所在源文件 → 允许的字面量前缀（
 // 场景头行与状态词、S2/S3/S5/S6 动态读数行（缺席整行省略）、S4 整行占位符替换行（<评审组>/<复盘行> 等
-// ）、专家三值单选、占位符完整性闸门诊断、interpolate 占位符词表键、fail-soft 兜底日志）。
+// 、专家三值单选、占位符完整性闸门诊断、interpolate 占位符词表键、fail-soft 兜底日志）。
 const RENDER_SOURCES: Record<string, string[]> = {
   'host/prompt/test-discipline.ts': ['[task-loop] '],
   'host/loop/injection.ts': [
@@ -117,7 +117,7 @@ describe('全量对账（prompt-consolidation f4）：md 正本 / 内联常量 /
   })
 })
 
-// ── 共用渲染入口逐字正本（task-loop-status-off-system-prompt / spec D 节）：
+// ── 共用渲染入口逐字正本：
 // 六个场景体（S2/S2b/S3/S5/S6/S4）与两个变体（S3 重建、S4 专家缺席）的 expect.md
 // 期望在共用入口 renderLoopGuidance 下逐字成立——expect.md 是共用渲染的逐字正本。
 

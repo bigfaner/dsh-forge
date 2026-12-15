@@ -1,4 +1,4 @@
-// 飞轮指标取数模块（loop-mechanics-followups 方案二）：结算/认领/终态记录的按运行配对
+// 飞轮指标取数模块：结算/认领/终态记录的按运行配对
 // 投影查询 + 配对与口径纯函数 + dispatch.jsonl 等待处置挂起事件计数。
 // 分层：SQL 投影（createFlywheelSource 闭包，db 注入）→ 纯函数（pairRunsOf / flywheelRunCountsOf，
 // 零 IO）→ 挂起计数（复用 events/log-listener.ts 既有读面，零新读盘机械）。

@@ -7,7 +7,7 @@
 // - 外置豁免面（INLINE_EXEMPT 四员）：探针目录内以目录连接指向真实安装包（替代宿主解析面）。
 // dsh-tools 外置（位置敏感自引用，内联后模块加载即抛错）。
 // - 清理序：先非递归摘掉链接本身（Windows junction 用 rmdirSync，非 Windows
-// 用 unlinkSync——：对目录符号链接 rmdirSync 抛 ENOTDIR），再删临时目录；
+// 用 unlinkSync——对目录符号链接 rmdirSync 抛 ENOTDIR），再删临时目录；
 // 禁止在含目录链接的目录上递归删除——会穿透链接清空真实安装包。
 import { spawnSync } from 'node:child_process'
 import {

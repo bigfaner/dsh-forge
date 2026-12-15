@@ -221,12 +221,12 @@ export function naturalKeysByIds(
   return keys
 }
 
-/** 修复任务 local_id 形制（循环按 fix-N / disc-N 前缀识别修复任务——task-tools-card-query） */
+/** 修复任务 local_id 形制（循环按 fix-N / disc-N 前缀识别修复任务） */
 const FIX_LOCAL_ID_RE = /^fix-\d+$/
 const DISC_LOCAL_ID_RE = /^disc-\d+$/
 
 /**
- * 修复链深上溯（task-tools-card-query——沿 task_tasks.fix_of_task_id 列上溯，不读边：
+ * 修复链深上溯（沿 task_tasks.fix_of_task_id 列上溯，不读边：
  * 增删等待边不影响链深判定与修复任务复用判定）。仅 ^fix-\d+$ 形制的修复任务耗深——
  * disc 继任不耗深（遍历不中断、计数跳过）；上限判定 = fix 祖先数 + 1。
  * 返回 = 修复祖先链（近 → 远序）与 fix 祖先计数；fix_of 关系成环（数据漂移）fail-loud。
@@ -331,7 +331,7 @@ export interface AddTaskInput {
   /** 容器键（容器 = slug 本身） */
   readonly slug: string
   readonly title: string
-  /** 任务类型（退役终态——task-loop-expert-carried-tasks ：类型值不再写入，
+  /** 任务类型（退役终态：类型值不再写入，
    * task_type 列恒空串占位；本参数仅为旧调用方编译兼容保留，域动词忽略其值） */
   readonly type?: TaskType
   /** 专家指派键（expert 列写入；域动词不校验——必填与存在/启用校验只在工具层） */

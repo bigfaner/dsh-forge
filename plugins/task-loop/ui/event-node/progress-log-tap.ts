@@ -1,4 +1,4 @@
-// 会话日志进度回放录取面（loop-message-consolidation 消费侧兜底数据通道）：
+// 会话日志进度回放录取面：
 // 'forge/progress' 事件经 stream 状态机 match 缝旁路录取（fold 主链零改动，match 纯观察）；
 // 官方 reader 对打开会话的日志全量重放即天然回放源。会话切换以 seq 回退判读重置（新会话
 // 日志 seq 从头）。壳侧 ShellHost（C 类常驻树）经窄子路径出口值面直供消费

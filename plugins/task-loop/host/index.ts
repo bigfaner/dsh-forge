@@ -14,7 +14,7 @@
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { consoleDiagFallback, type DiagLevel } from '@dsh-forge/lib-diag'
-// owner Peer 类型侧引入（AGENTS 1.6 配方——：静态具名导入经宿主解析面落到
+// owner Peer 类型侧引入（AGENTS 1.6 配方——静态具名导入经宿主解析面落到
 // 无 Peer 导出的旧版本时整 entry 拒激活；runtime ctor 由 loadOwnerPeerCtor 惰性动态加载
 // + fail-soft 承担，装载期零耦合）。
 import type { Peer } from '@deepseek-ai/dsh-client-connection'
@@ -192,7 +192,7 @@ export function settingsReadFaceOf(
 
 /**
  * project 端口身份解析缝（projectId → project_key 的 host 半解析源）：
- * 五缝退役（plugin-interaction-contract-m2）——forge.projects 服务键读取改为
+ * 五缝退役——forge.projects 服务键读取改为
  * forge/project-ports-query 查询事件现取端口快照（serial 异步——await 后再判定），快照取
  * 'forge.projects' 端口的 getProject 行真值窄面（ForgeProjectsIdentityFace 同形）。
  * 现查永不缓存（AGENTS 1.6）；查询无应答/端口劣形/抛错 = undefined——快照族 fail-soft
@@ -307,7 +307,7 @@ export function selfProbeOf(
     // 按 HostCtxFace 结构窄面声明，root 直传免断言）
     const peer = new PeerCtor(root, { principal: { kind: 'owner' } })
     try {
-      // receiver 保真调用（gateway Service 方法解绑 this 即崩——invokePrepared undefined 判例）
+      // receiver 保真调用（gateway Service 方法解绑 this 即崩——invokePrepared undefined，曾缺陷）
       return await Reflect.apply(invoke, gateway, [
         { namespace, method, args: args ?? {}, peer },
       ])
@@ -382,8 +382,8 @@ function wireDirKeysHandshake(
   const table = createDirKeysTable()
   const emitOf = busEmitFaceOf(ctx)
   const warn = (message: string): void => diag(`[task-loop] ${message}`, 'warn')
-  const onOf = ctx.on
-  if (typeof onOf === 'function') {
+  const onOf = typeof ctx.on === 'function' ? ctx.on.bind(ctx) : undefined
+  if (onOf !== undefined) {
     // 消费侧声明表维护（声明段同步挂接——两序收敛）
     onForgeDirKeysDeclared(onOf, (payload) => {
       table.declare(payload.declarer, payload.entries)
@@ -452,7 +452,7 @@ export function withUnknownKeyDrop(
   }
 }
 
-/** forgeTasks/forgeCheckpoints 服务键已删除（plugin-interaction-contract——在场
+/** forgeTasks/forgeCheckpoints 服务键已删除（在场
  * 判据改在场问询事件、forgeCheckpoints 全仓无生产消费方）；域服务本体保留
  * （services.tasks / services.checkpoints）。 */
 
@@ -472,7 +472,7 @@ function anchorRecaptureOf(
   }
 }
 
-/** dispatch_task 编排门（forge-schedule-command §4——schedule/chain.ts 工厂装配） */
+/** dispatch_task 编排门（schedule/chain.ts 工厂装配） */
 function chainGateOf(
   ctx: HostCtxFace,
   onAnchorCandidate: (session: ProjectionSession) => void,
@@ -485,7 +485,7 @@ function chainGateOf(
   })
 }
 
-/** 异常停链统一出口 stopChain（forge-schedule-command §6——投影句柄/owner 锚现查；projectId ↔ projectKey 适配） */
+/** 异常停链统一出口 stopChain（投影句柄/owner 锚现查；projectId ↔ projectKey 适配） */
 function stopChainFaceOf(
   ctx: HostCtxFace,
 ): LoopDriverDeps['onLoopAbnormalEnd'] {
@@ -760,10 +760,10 @@ export function registerRunDagTasksCommand(
 
 /**
  * /forge-schedule 指令注册（官方 ctx.commands.register 正门——registerStopDagTasksCommand
- * 同径逐字循）：inject commands 缝、注册 disposer 并入插件 disposer。 forge-schedule-command
+ * 同径逐字循）：inject commands 缝、注册 disposer 并入插件 disposer。
  * 架构设计 §2——本指令 handler 不启动循环（建链主径：写 created 事件 + 回执 + agent.steer
  * 接力消息；stop 分支经投影读缝写 stopped 事件，不触达循环停止面）。问询接线
- * （forge-schedule-command）：specQuestions（spec 清单/锚点 serial 事件闭包 + 检查点域
+ * specQuestions（spec 清单/锚点 serial 事件闭包 + 检查点域
  * 服务 + 任务域读面（实现中候选可续跑判定——缺席即不可用）+ projectKeyOfCwd）与 ask
  * （官方 userQuestions 提问通道现查——spec 插件 userQuestionsFaceOf
  * 同径，反射通道异常 = 缺席）随指令注入；两缝均调用期现查不缓存（AGENTS 1.6），缺席 =
@@ -778,8 +778,8 @@ function registerForgeScheduleCommand(
 ): () => void {
   let disposeCommand: (() => void) | undefined
   const inject = commandsInjectFaceOf(ctx)
-  // forge/spec-list-query / forge/spec-anchor-query 发射闭包（plugin-interaction-contract
-  //——/forge-schedule 候选取数改 serial 事件，不再读 forgeSpecs 服务键）。ctx.serial
+  // forge/spec-list-query / forge/spec-anchor-query 发射闭包（
+  // /forge-schedule 候选取数改 serial 事件，不再读 forgeSpecs 服务键）。ctx.serial
   // 最小能力面现查绑定（faces.serialEmitFaceOf 单源——方法绑定接收者，每次消费点调用期
   // 求值不缓存——AGENTS 1.6）；缝缺席/监听方抛错 = undefined，questions 消费侧按既有
   // unavailable 口径降级并留诊断。
@@ -830,18 +830,18 @@ function registerForgeScheduleCommand(
       createForgeScheduleDefinition({
         ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
         ...(onChainCreated !== undefined ? { onChainCreated } : {}),
-        // stop 分支读缝（forge-schedule-command——投影句柄 + owner 会话锚现查不缓存）
+        // stop 分支读缝（投影句柄 + owner 会话锚现查不缓存）
         chainOf: () => forgeScheduleProjectionHandleOf(),
         sessionAnchorOf: () =>
           chainOwnerSessionOf() as HandoffSessionFace | undefined,
-        // 建链拒绝门活循环读缝（forge-schedule-command——byOwner 现查不缓存，
+        // 建链拒绝门活循环读缝（byOwner 现查不缓存，
         // ownerSingleActiveRejection 同源读数；活循环含挂起中）
         activeLoopOf: (ownerSessionId: string) =>
           ownerActiveLoopOf(
             (id) => services.registry.byOwner(id),
             ownerSessionId,
           ),
-        // 问询接线（forge-schedule-command——多选建链问询；候选取数三缝 + 提问通道现查）
+        // 问询接线（多选建链问询；候选取数三缝 + 提问通道现查）
         specQuestions: {
           querySpecList,
           querySpecAnchor,
@@ -887,7 +887,7 @@ function registerForgeScheduleCommand(
  * FORGE_TASK_LOOP_SECTION_ORDER；text 函数形态按装配上下文求值——按
  * context.agent.session.header.origin 二选一返回常量（判据沿用 forge:commander 段写法：
  * origin === 'subagent' → 子会话常量 LOOP_STATIC_SUBAGENT_MD）。主会话受会话级门控
- * （用户裁决 2026-12-08，反转 task-loop-status-off-system-prompt 的无条件常驻）：
+ * （主会话非无条件常驻）：
  * 该会话触达过循环（registry.isEngaged——发起即粘性，含重启重建与接管会话）才出主会话
  * 常量 LOOP_STATIC_MD，否则空串（官方对空串 section 整体过滤）。正文仍是逐字节恒定的
  * 常量，不读设置或编排链、不调用 renderInjection——门只在该会话首次发起循环时翻转一次。
@@ -1023,7 +1023,7 @@ export function declareBuiltinExpertsRoot(
 }
 
 /**
- * forgeSchedule 投影注册（forge-schedule-command 架构设计 §1——官方 sessionProjections
+ * forgeSchedule 投影注册（官方 sessionProjections
  * 缝接入）：sessionProjections 为必要依赖硬声明（cordis inject 保证在场），直取成员
  * → registerForgeScheduleProjection 注册投影定义（register 返回 Promise-like 句柄，
  * await 收口后才能取 stateOf——spec 插件 registerForgeSpecProjection 先例同径）。
@@ -1065,7 +1065,7 @@ export function forgeScheduleProjectionHandleOf():
   return scheduleProjectionHandle
 }
 
-// ── 链 owner 会话锚（forge-schedule-command §5 读缝形态：stateOf 强制会话参数 → 建链时
+// ── 链 owner 会话锚（读缝形态：stateOf 强制会话参数 → 建链时
 // 捕获会话引用——/forge-schedule handler 建链成功即捕获，retro-done 判定钩子径照此形态
 // 取会话锚）。单链单锚：新链覆盖旧锚（一会话一活跃编排）。
 let chainOwnerSession: ProjectionSession | undefined
@@ -1129,7 +1129,7 @@ function notifyServicesOf(
   // forge/retro-done 广播发射面（busEmitFaceOf 配方——ctx.emit 绑定 ctx 后作
   // PluginEventEmit；缺席 = 非 cordis 环境，retro-done emit 段跳过发射不 warn）
   const retroDoneEmitOf = busEmitFaceOf(ctx)
-  // 重建径异常停链出口（forge-schedule-command §6 接线点③——重启不可续跑的停链）：
+  // 重建径异常停链出口（重启不可续跑的停链）：
   // headOnly stopChain（链头由投影 done 推导，该容器是当前链头且链 open 才写 stopped，
   // reason=restart-unresumable；检查点读面退出停链判定）；惰性建单例，投影句柄 + 链 owner
   // 会话锚每次现查不缓存
@@ -1147,7 +1147,7 @@ function notifyServicesOf(
   })
   return {
     ...config,
-    //——resolveWsPath 生产真身接线（project 端口查询异步解析；显式 config
+    // resolveWsPath 生产真身接线（project 端口查询异步解析；显式 config
     // 注入优先，缺省即接缝——生产不再恒空串，回收钩子/worker 锚点节恢复可解析）
     resolveWsPathAsync:
       config.resolveWsPathAsync ?? resolveWsPathAsyncOf(ctx, diagEmit),
@@ -1194,7 +1194,7 @@ function notifyServicesOf(
           }
         }
       }),
-    // 重建径异常停链通报（forge-schedule-command §6 接线点③——timeout/halt 终态登记
+    // 重建径异常停链通报（接线点③——timeout/halt 终态登记
     // 重建为等待处理登记时经 headOnly stopChain 写 stopped（reason=restart-unresumable）；
     // 显式 config 注入优先，测试侧组合根同径；缺席 = 零通报行为零变化）
     onRebuildAbnormalEnd:
@@ -1267,7 +1267,7 @@ function remoteDepsOf(
   diagEmit: ForgeDiagEmitFace | undefined,
 ): ForgeTasksRemoteDeps {
   return {
-    // 同包自读直连（plugin-interaction-contract——lazyTasksFace 服务键自读退役）；
+    // 同包自读直连（lazyTasksFace 服务键自读退役）；
     // services 缺席（装配降级）= namespace 诚实降级（undefined）
     tasks: services !== undefined ? () => services.tasks : () => undefined,
     projects: lazyProjectsFace(ctx, diagEmit),
@@ -1317,7 +1317,7 @@ const taskLoopPlugin: TaskLoopPlugin = (
   const diagEmit = diagEmitterOf(ctx)
   // 随包内置专家档案声明广播（experts 事件化——fail-soft 不阻载）
   declareBuiltinExpertsRoot(ctx, diag)
-  // worker persona 专家人格段取用面（判例——同一 resolver 两链消费）：
+  // worker persona 专家人格段取用面（同一 resolver 两链消费）：
   // tool-family.ts 的 resolveWorkerProfile（工具白名单链）与 claim 链的 resolveExpertProfile
   // （persona 人格段）同源 createExpertProfileResolver。 experts 事件化：档案经
   // forge/expert-profile-query 查询事件现取（experts 服务键零读取）——ctx.serial 发射缝
@@ -1408,18 +1408,18 @@ export type {
 } from './domain/tasks/validate.js'
 export type { QueryTaskResult } from './domain/tasks/query.js'
 
-// inject 名单只含官方服务（plugin-interaction-contract）：宿主背板服务键零消费点，
-// 退出名单（名单缺席 = ctx 属性访问被 cordis inject 门拒恒 undefined， 判例）。
-// 起 inject 名单只含官方服务（plugin-interaction-contract）：forge.projects 与 experts
+// inject 名单只含官方服务：宿主背板服务键零消费点，
+// 退出名单（名单缺席 = ctx 属性访问被 cordis inject 门拒恒 undefined，，曾缺陷）。
+// 起 inject 名单只含官方服务：forge.projects 与 experts
 // 均为跨插件服务键，退出名单——forge.projects 经 forge/project-ports-query 查询事件现取
 // （lazyProjectsFace 合法径，serial 异步——缺席 fail-soft 降级「无任务数据」+ 诊断留痕）、
 // experts 档案经 forge/expert-profile-query 与 forge/expert-list-query 两个查询事件现取
 // （experts 服务键零读取；池未装载 = 未指定键走通用档 指定了键三态明确报错）。
 // tools = 单装工具族注册缝显式入名单（修型——官方
 // ctx.tools.register 正门；必要依赖硬声明，直取成员无缺席径）。systemPrompt = 提示段注册缝
-// 显式入名单（prompt-cache-stability——forge:task-loop 段装配期注册正门，
+// 显式入名单（forge:task-loop 段装配期注册正门，
 // 装配缺口补回；必要依赖硬声明直取）。sessionProjections = forgeSchedule 编排
-// 投影注册缝显式入名单（forge-schedule-command——必要依赖硬声明直取）。
+// 投影注册缝显式入名单（必要依赖硬声明直取）。
 
 taskLoopPlugin.inject = ['systemPrompt', 'tools', 'sessionProjections'] as const
 

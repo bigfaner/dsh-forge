@@ -1,5 +1,5 @@
-// 单测——forgeSchedule 投影（forge-schedule-command 架构设计 §1，事件契约终形见
-// specs/forge-schedule-chain-edit-and-chip/design/host.md §2，test-strategy 第 3 类）：
+// 单测——forgeSchedule 投影（事件契约终形见 host/schedule/projection.ts 的
+// 折叠定义，test-strategy 第 3 类）：
 // 事件序列 → 当前链头 + done 收口清单 + 编排是否未结束；四条折叠（含链已结束忽略、
 // chainId 校验、updated 收敛 done、空 slugs 忽略）；畸形载荷防御；定义形状 pin；
 // 写入面 append spy 断言。纯函数 + 会话 face 替身，零外部依赖。

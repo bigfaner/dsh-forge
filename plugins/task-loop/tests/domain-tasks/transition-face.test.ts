@@ -1,4 +1,4 @@
-// 工具面（tool face）边矩阵用例（task-tools-transition）——spec 状态机图 pin +
+// 工具面（tool face）边矩阵用例——spec 状态机图 pin +
 // 既有 human/agent 面边集零漂移 pin + in_progress 错误信息注记。
 import { describe, expect, it } from 'vitest'
 import {
@@ -21,7 +21,7 @@ const STATUSES: readonly TaskStatus[] = [
   'rejected',
 ]
 
-/** spec 状态机图（task-tools-transition spec.md「合法目标态」）的工具面边集 pin 单源 */
+/** spec 状态机图的工具面边集 pin 单源 */
 const SPEC_TOOL_EDGES: Readonly<Record<TaskStatus, readonly TaskStatus[]>> = {
   pending: ['suspended', 'blocked', 'skipped', 'rejected'],
   in_progress: ['suspended', 'interrupted'],

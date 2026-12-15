@@ -1,7 +1,7 @@
-// 模块④机检 + 判例锚（plugin-task-loop）：
+// 模块④机检 + 曾缺陷锚：
 // ① experts 可选消费 memoize 禁令 grep 门——presence 检测结果禁止缓存（AGENTS 1.6）；
-// ② reflect.get 消费点零残留锚——服务取法收敛为类型化 ctx.get 具名契约（判例；
-// 判例：申请期一次性探针冻结降级态禁用；pin 正则覆盖可选链形态）；
+// ② reflect.get 消费点零残留锚——服务取法收敛为类型化 ctx.get 具名契约（曾缺陷；
+// 曾缺陷：申请期一次性探针冻结降级态禁用；pin 正则覆盖可选链形态）；
 // ③ 通用 worker 兜底档行为测试——experts 缺席 → generic 档（agentOptions 父继承）、
 // 中途装卸现查生效（若结果被缓存则 RED）。
 import { readFileSync, readdirSync, statSync } from 'node:fs'

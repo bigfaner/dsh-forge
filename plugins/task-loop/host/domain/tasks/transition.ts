@@ -119,7 +119,7 @@ export interface TransitionTaskInput {
   readonly actor?: 'plugin-tool' | 'ui' | 'core'
   /**
    * 校验面（缺省 'human'——既有 UI/RPC 通道行为零变化）；transition_task 工具传 'tool'
-   * （task-tools-transition——工具面边矩阵先验，human 面边集不变）
+   * （工具面边矩阵先验，human 面边集不变）
    */
   readonly face?: TransitionFace
 }

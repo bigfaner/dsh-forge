@@ -1,4 +1,4 @@
-// forge-schedule-command §6 接线点③ · 重启不可续跑的停链（真实装配灰盒，host.md §5 改读投影）：
+// 接线点③ · 重启不可续跑的停链（真实装配灰盒，host.md §5 改读投影）：
 // 真实域服务进程内组装（':memory:' db + 临时 tasksHome），dispatch.jsonl 直写 loop-state
 // timeout 行 → reconcile 重建径 → onRebuildAbnormalEnd 通报 → headOnly stopChain 写
 // action=stopped 编排事件（reason=restart-unresumable）。链头由投影 done 推导（AC 三.19/

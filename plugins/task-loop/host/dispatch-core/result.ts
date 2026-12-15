@@ -15,7 +15,7 @@ export interface DispatchSpawnedResult {
   readonly outcome: 'success' | 'blocked'
   readonly taskRef: TaskRef
   readonly title: string
-  /** 类型标签位（task-loop-expert-carried-tasks）：有 expert 取 expert 键，无 expert 的旧任务取原 task_type 词表值 */
+  /** 类型标签位：有 expert 取 expert 键，无 expert 的旧任务取原 task_type 词表值 */
   readonly type: string
   /** claim 简报指纹（task_records.claim 行双记同值） */
   readonly digest: string
@@ -43,7 +43,7 @@ export interface DispatchCoreFailure {
   /** 人话原因（首行承重；多段消息整段保留） */
   readonly message: string
   /**
-   * 失败分桶（spawn-false-alarm——缺席 = spawn-failed 缺省桶）：ended-without-settlement =
+   * 失败分桶（缺席 = spawn-failed 缺省桶）：ended-without-settlement =
    * worker 跑完未调 submitTask（协议违约，非 spawn/进程故障）——报文措辞与诊断 warn 按桶分流，
    * 消除「跑完未结算被冠以 spawn failed」的误报类别词。
    */

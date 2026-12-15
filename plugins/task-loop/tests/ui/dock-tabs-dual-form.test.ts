@@ -1,10 +1,10 @@
-// 概览 tab 双形态注册切换契约（host-integration-fixes 裁决 1 + AC 段注入面退役）：
+// 概览 tab 双形态注册切换契约：
 // · 集成形态：project（priority 拥有者）在场 → task-loop 零自身 body entry，
 // 概览主体归 project（AC 进度段注入面已随概览 AC 段拔除退役）；
 // · 单装形态：project 缺席 → priority -10 独立任务概览 body 兜底；
 // · 后装/卸载：slots.subscribe 通知驱动 dispose/重注册切换（装载顺序无关）；
 // · subscribe 订阅与当前代注册 disposer wire 进 ctx.effect（卸载级联清理）。
-// 官方 slots 机械核销正本：.forge/docs/probes/host-integration-fixes/slots-keyed-probe.md。
+// 官方 slots 机械语义以 keyed 槽注册拒收/遮蔽行为为准（本文件与 dock-tabs-shadow 直锁）。
 import { describe, expect, it } from 'vitest'
 import { registerDockTabsFace } from '../../ui/dock-tabs-face.js'
 import {

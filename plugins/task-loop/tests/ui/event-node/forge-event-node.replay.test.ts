@@ -1,5 +1,5 @@
-// forge-progress-card-invariant-hardening · 真实日志回放 + 形态矩阵回归（提案配套纪律 4）：
-// - 真实日志回放：案发样本 session-637fab65 事件序列（fixture 灌入 fold 纯函数）逐 seq
+// · 真实日志回放 + 形态矩阵回归（提案配套纪律 4）：
+// - 真实日志回放：案发样本事件序列（fixture 灌入 fold 纯函数）逐 seq
 // 断言组模型与 anchorSeq——回归面（同序列重放任意次组模型恒等）。
 // - 形态矩阵：官方 turn 形态（有/无 answer、工具收尾、插话打断）× 窗口裁剪 × replay
 // 时序组合——断言锚定行为（组模型成员集、anchorSeq、可见性），不锚实现路径。

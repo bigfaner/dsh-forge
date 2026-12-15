@@ -1,4 +1,4 @@
-// task-loop.db v4（delivery-tiers-unification §4「列改名迁移」）——task_tasks 档位列改名
+// task-loop.db v4——task_tasks 档位列改名
 // facets → tiers + 存量取值一次性换算落库：
 // ① RENAME COLUMN（SQLite ≥ 原生列改名——FK/索引/约束随表原样保留，零重建；
 // v2 整表重建配方不必要：本版无列删除/约束收紧，仅列名与取值域变化）。

@@ -1,4 +1,4 @@
-// dispatch_task · 等待处理登记的认领与重开（task-loop-end-of-loop-instruction——
+// dispatch_task · 等待处理登记的认领与重开（
 // 登记分两册：非发起会话首触只认领；发起会话/接管集成员再调重开。driver/registry 用 fake）。
 import { describe, expect, it } from 'vitest'
 import { createDispatchTaskTool } from '../../host/tools/dispatch-task.js'
@@ -650,7 +650,7 @@ describe('dispatch_task · 挂起循环认领（loop-state 追加——1.9 守�
   })
 })
 
-// ─────────────────────────── 编排两道门（forge-schedule-command §4——测试策略第 4 类） ───────────────────────────
+// ─────────────────────────── 编排两道门（测试策略第 4 类） ───────────────────────────
 
 /** 门面桩：同步判定（签名收窄后门面不再返回 Promise），按脚本回放判定（记录调用现场） */
 function fakeGate(
@@ -893,7 +893,7 @@ describe('dispatch_task · 编排两道门（forge-schedule-command）', () => {
   })
 })
 
-// ─────────────────────────── 描述契约（task-loop-prompt-layering——逐字锚定 + 字数不增基线） ───────────────────────────
+// ─────────────────────────── 描述契约（逐字锚定 + 字数不增基线） ───────────────────────────
 
 /** 描述正本快照（契约逐字锚定——文案改版须同步本常量并复审字数基线） */
 const DESCRIPTION =

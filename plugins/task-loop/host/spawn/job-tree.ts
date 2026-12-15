@@ -1,4 +1,4 @@
-// worker 进程树 Job Object 整树回收（dispatch-loop-hardening 改进 4）。
+// worker 进程树 Job Object 整树回收。
 // in-process worker 与宿主同进程——worker 的孙进程（pwsh/node/git）= 宿主直接子进程，
 // Node 无 Job Object 原生 API：本文件经 per-worker keeper 监督进程（PowerShell + Add-Type
 // P/Invoke，pwsh 优先/Windows PowerShell 回退）落「CreateJobObject(KILL_ON_JOB_CLOSE)
@@ -29,7 +29,7 @@ import type { Readable } from 'node:stream'
 import { emitForgeDiag } from '../faces.js'
 import type { ForgeDiagEmitFace } from '../faces.js'
 
-// ─────────────────────────── 诊断发射缝（diag-face-consolidation——keeper 失能告警属关键诊断） ───────────────────────────
+// ─────────────────────────── 诊断发射缝（keeper 失能告警属关键诊断） ───────────────────────────
 
 /**
  * job-tree 诊断缝（模块级单点——装配方经 setJobTreeDiagSink 注入 createDiagEmitter 产物；
@@ -193,7 +193,7 @@ $pending = New-Object 'System.Collections.Generic.HashSet[int]'
 $stop = $false
 while (-not $stop) {
     try {
-        # 指令队列（host 写 *.cmd——claim/exclude/terminate，读后删；单条故障跳过不致命）
+ # 指令队列（host 写 *.cmd——claim/exclude/terminate，读后删；单条故障跳过不致命）
         $cmds = @(Get-ChildItem -LiteralPath $queueDir -Filter '*.cmd' -ErrorAction SilentlyContinue)
         foreach ($f in $cmds) {
             try {
@@ -220,8 +220,8 @@ while (-not $stop) {
             } catch { [Console]::Out.WriteLine('cmd-error ' + $_.Exception.Message) }
         }
         if ($stop) { break }
-        # 进程枚举（CIM——避免 Toolhelp 结构体跨 PS 版本编组差异）：宿主新直接子进程上报
-        # candidate；宿主消亡 = 自终止整树回收。枚举故障 = 本 tick 跳过（fail-soft 不退环）
+ # 进程枚举（CIM——避免 Toolhelp 结构体跨 PS 版本编组差异）：宿主新直接子进程上报
+ # candidate；宿主消亡 = 自终止整树回收。枚举故障 = 本 tick 跳过（fail-soft 不退环）
         $hostAlive = $false
         $procs = @(Get-CimInstance -ClassName Win32_Process -Property ProcessId, ParentProcessId -ErrorAction SilentlyContinue)
         foreach ($p in $procs) {

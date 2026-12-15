@@ -127,7 +127,7 @@ export type DispatchJobSpec = JobSpec
 /** jobs 面消费切片（官方 JobRegistry.start——start 即回 { jobId }） */
 export type DispatchJobsFace = Pick<JobRegistry, 'start'>
 
-// ─────────────────────────── dsh commands 注册表消费子面（S2——run-tasks-host-command 指令两枚） ───────────────────────────
+// ─────────────────────────── dsh commands 注册表消费子面（S2） ───────────────────────────
 
 /** 指令执行回执（官方 CommandResult）：UI command plane 直接渲染（零模型消息） */
 export type ForgeCommandResult = CommandResult
@@ -229,7 +229,7 @@ function warnSettleUndelivered(
   })
 }
 
-/** 官方 InboxTarget 承重值（loop-event-delivery——官方 dsh-agent InboxTarget = 'next-turn' |
+/** 官方 InboxTarget 承重值（官方 dsh-agent InboxTarget = 'next-turn' |
  * 'next-step'，真机定罪 ：非法 target 'nextStep' 的 send 永不落 agent/inbox/spliced；
  * next-step 队列 claim 整批并取）。 */
 const INBOX_TARGET_NEXT_STEP = 'next-step' as const
@@ -244,7 +244,7 @@ export type NarrationActivationFace = (
 ) => Promise<Agent | undefined>
 
 /**
- * 适配层：agents 注册表 → 叙述 send 单出口通道（loop-event-delivery §接口收窄——旧
+ * 适配层：agents 注册表 → 叙述 send 单出口通道（§接口收窄——旧
  * notice/followup/settle 三方法收敛消失）。全部消息统一 `agent.send(message, 'next-step',
  * wakeup)`：wakeup=false 持久留痕不唤醒驱动器（①-⑨⑪⑫ 事件径），wakeup=true 即时唤醒
  * （⑩⑬⑭⑮⑯⑰ 唤醒径 + 结算单点，路由由 narrator 按 SCENARIOS 场景表换算）；消息 source
@@ -368,7 +368,7 @@ export interface ForgeDiagPayload extends ForgeDiagBase {
 export type ForgeDiagEmitFace = (payload: ForgeDiagBase) => void
 
 /**
- * 注入式诊断缝发射（diag-face-consolidation 统一配方——宿主侧全部诊断站点单出口）：
+ * 注入式诊断缝发射（宿主侧全部诊断站点单出口）：
  * 缝在场 → 透传（process='child' 由缝闭包补齐）；缝缺席或发射失败 → 按级分流 console
  * 兜底（error→console.error、其余→console.warn——core emitDiagOrFallback 同径，
  * 诊断不静默）。fire-and-forget：兜底自身永不抛（诊断面零反压业务）。
@@ -512,7 +512,7 @@ export interface ProjectWorkspaceRoots {
 // 注册行归 host/index.ts 装配面（builtin-redistribution）。
 
 /** 本包包名（registerRoot 的 pluginName 实参——专家实例 ID 前缀 `插件名#键`，proposal
- * expert-squad-default-routing D6 寻址契约；缺席 = expert-squad 侧回落 `plugin` 前缀，
+ * 寻址契约；缺席 = expert-squad 侧回落 `plugin` 前缀，
  * experts.<实例ID> 配置键结构性不命中）。 */
 export const FORGE_PACKAGE_NAME = '@dsh-forge/task-loop' as const
 
@@ -524,7 +524,7 @@ export interface ExpertsServiceFace {
   /** 按键取档案（不存在/禁用 → 实现侧 fail-loud 抛错，消息含键名）。reasoning = experts
    * 服务折叠应答档位（①条目 > ②档案 frontmatter > ③defaultAgentOptions——expert-squad
    * buildEntry 单源；'low'|'medium'|'high'，缺省 = 不下发 effort）。
-   * 返回面由 lib/api ExpertProfile 派生（expert-profile-contract-to-lib——档案形状单源，
+   * 返回面由 lib/api ExpertProfile 派生（档案形状单源，
    * 与改前手写字段清单逐字段一致：name/personaMd 必填，title/tools/model/provider/reasoning
    * 可选；不带 expertKey 注解）。 */
   get(
@@ -549,7 +549,7 @@ export interface ExpertsServiceFace {
 }
 
 /** claim 链消费的专家档案投影（ExpertEntry 收窄——persona 组装所需最小字段集；
- * 由 lib/api ExpertProfile 契约派生（expert-profile-contract-to-lib——档案形状单源），
+ * 由 lib/api ExpertProfile 契约派生（档案形状单源），
  * 不再手写档案字段。 */
 export type ForgeExpertProfile = Pick<ExpertProfile, 'name' | 'personaMd'> &
   Partial<
@@ -561,7 +561,7 @@ export type ForgeExpertProfile = Pick<ExpertProfile, 'name' | 'personaMd'> &
   }
 
 /**
- * spawn 组装消费的档案工具/模型投影（expert-squad-forge——ForgeExpertProfile 再收窄：
+ * spawn 组装消费的档案工具/模型投影（ForgeExpertProfile 再收窄：
  * tools → deriveWorkerToolFilter 的 allow 并集面、model → agentOptions.model 覆盖；
  * 缺席键 = 对应组装面回落现状）。
  */
@@ -574,7 +574,7 @@ export interface WorkerDispatchProfile {
 }
 
 /** 档案取用面：按专家键取档案（core 零 IO 纪律——IO 全在本面闭包内）。
- * 专家键只取任务 expert 列（task-loop-expert-carried-tasks——类型映射与
+ * 专家键只取任务 expert 列（类型映射与
  * settings 类型键路由退役）；键缺席 = 返回 undefined（persona 仅程序段形态兼容，
  * 派发走通用 worker 档）；键在场而档案缺失/禁用 = experts.get 错误原样外抛
  * （claim 期 fail-loud——键拼错同样阻断派发且消息含键名，任务留 pending）。
@@ -639,7 +639,7 @@ export function createExpertProfileResolver(deps: {
   /** forge/expert-profile-query serial 发射面（ctx.serial 最小能力面——tool-family
    * expertQueryEmitOf 现查绑定； 起 experts 服务键零读取） */
   readonly emit: PluginEventEmit
-  /** 装配期 refresh 完成屏障（expert-squad-forge——首调先等待本 promise 结算）。 */
+  /** 装配期 refresh 完成屏障（首调先等待本 promise 结算）。 */
   readonly ready?: Promise<void>
   /** 诊断发射缝（查询降级/报错抛出点留痕；缺席 = 零 emit） */
   readonly diag?: ForgeDiagEmitFace
@@ -682,7 +682,7 @@ export interface WorkerRouteProfile {
 /**
  * 派发路由档位解析（消费点现查单源——AGENTS 1.6：experts 在场性每次派发调用期求值，
  * 检测结果永不 memoize；expertsOf 现查缝由装配方闭包注入）。专家键只取任务 expert 列
- * （task-loop-expert-carried-tasks——类型映射与 context.expert 路由退役）。
+ * （类型映射与 context.expert 路由退役）。
  * experts 在场且档案命中 → expert 档位；服务整体缺席、专家键缺席/未命中 → generic 档位 +
  * emitDiag info 留痕（不静默）；专家档案缺席（「expert not found: <key>」
  * 缺席族抛错）或被禁用（「expert disabled: <key>」——被指派专家禁用按通用档派发）→

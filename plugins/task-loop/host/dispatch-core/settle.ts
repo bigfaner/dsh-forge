@@ -37,7 +37,7 @@ import { poolOf, type PoolSnapshot } from './pool.js'
 import type { DispatchSpawnedResult } from './result.js'
 
 // ─────────────────────────── review-wave-N 修正波标记（机械④） ───────────────────────────
-// 提案 forge-verification-hardening 「标记体系」：每轮 review/走查修正波结算落
+// 「标记体系」：每轮 review/走查修正波结算落
 // review-wave-N 检查点（Blocker 返工批 / fix 链收口），附标记时刻四列累计计数快照
 // （tasks_total / commits_total / fixes_total / evidence_debts_total——提案统计口径）。
 // 按波聚合（用户裁定）：一波 = 一轮评审/走查返出的全部修正任务。波的边界锚 =
@@ -136,7 +136,7 @@ export async function computeWaveSnapshot(
   }
 }
 
-/** review 来源行判别（ac-projection-alignment-and-review §2.3——evidence_json.source=review 的主会话复核追加行） */
+/** review 来源行判别（evidence_json.source=review 的主会话复核追加行） */
 export function isReviewSourceRow(
   row: LastSettlementView | undefined,
 ): boolean {
@@ -145,7 +145,7 @@ export function isReviewSourceRow(
 }
 
 /**
- * 修正波落点判定：blocked 结算 = Blocker 返工批；success 结算的修复链接任务 = fix 链收口（用户裁决批不经结算核——循环/走查侧另记）。修复链身份单源 = fix_of_task_id 在场（task-loop-expert-carried-tasks——类型判别退役）
+ * 修正波落点判定：blocked 结算 = Blocker 返工批；success 结算的修复链接任务 = fix 链收口（该批不经结算核——循环/走查侧另记）。修复链身份单源 = fix_of_task_id 在场（类型判别退役）
  */
 function isReviewWavePoint(
   task: TaskSnapshot,
@@ -290,7 +290,7 @@ export async function disposeQuietly(handle: SpawnWorkerHandle): Promise<void> {
   }
 }
 
-// ─────────────────────────── AC7 · 结算旁挂回收钩子（loop-recurrence-hardening 提案 §2.4） ───────────────────────────
+// ─────────────────────────── AC7 · 结算旁挂回收钩子 ───────────────────────────
 // 结算返回前同步后置钩子（结算事务外 fail-soft）：settleWorkerRun 内 await 同步执行，探测运行时任务目录 <slug>/<localId>/ 顶层 .md 报告文件（非
 // 递归——incident 等子目录不扫，零清单配置）复制进 specs 卷宗 <ws>/.forge/specs/<slug>/
 // issues/<localId>/（与 Spec 文档 .forge/specs/{slug}/spec.md 同根——proposals 旧轨已随
@@ -482,7 +482,7 @@ export async function recoverSettleReports(
   }
 }
 
-// ─────────────────────────── 提交落点核验（判例修复——cwd 钉定收口） ───────────────────────────
+// ─────────────────────────── 提交落点核验（cwd 钉定收口） ───────────────────────────
 
 /** 提交落点核验结论（判据：commit 所属分支集 ⊇ 容器检出分支） */
 export type CommitLandingVerdict =
@@ -644,7 +644,7 @@ export type WorkerSettlement =
   | {
       readonly case: 'failed'
       readonly cause: Error
-      /** 分桶标记（spawn-false-alarm——run 正常结束但未 submitTask = 协议违约，非 spawn/进程故障） */
+      /** 分桶标记（run 正常结束但未 submitTask = 协议违约，非 spawn/进程故障） */
       readonly noSettlement?: boolean
       /**
        * worker 回合终止事实（run 结束径携带：stopReason + 子会话末条
@@ -718,7 +718,7 @@ async function verifyCommitLanding(
   const verify = deps.commitLanding ?? gitCommitLanding
   try {
     const verdict = await verify(ctx.worktreeCwd, submit.commitHash)
-    // 跨分支结算特例（用户裁决 2026-10-24）：纯本项目 .forge/docs/ 文档提交允许落容器分支
+    // 跨分支结算特例：纯本项目 .forge/docs/ 文档提交允许落容器分支
     // 之外（文档属工作区留盘产物，不入容器分支交付面）。判据 = files 全量归属于文档根——
     // docsRoot 在场时 resolve 到绝对路径核验包含关系（他项目 .forge/docs 不命中）；缺席
     // 回落 '.forge/docs/' 前缀判据。fail-closed：files 缺席或含任一文档外路径仍拒绝。
@@ -771,7 +771,7 @@ async function verifyCommitLanding(
 
 /**
  * 结算成功/阻塞分支的 spawned 分支字段面全量构建（fix 链回执 + e2e 欠账派生 + 池快照附载
- * ——改进7 兜底：欠账只对 ui / public-api 两档开放，债务卡只继承源卡 e2e 档）。
+ * 改进7 兜底：欠账只对 ui / public-api 两档开放，债务卡只继承源卡 e2e 档）。
  */
 async function finalizeSettlement(
   deps: SettleWorkerDeps,

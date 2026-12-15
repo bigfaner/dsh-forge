@@ -40,7 +40,7 @@ afterEach(() => {
 })
 
 /** 正式装配入口（与生产相同调用径——零 config、零手工缝注入；resolveWsPath 除外——
- * 欠账声明门盘面校验（loop-mechanics-followups §一）经生产装配读检出根，夹具须给出
+ * 欠账声明门盘面校验经生产装配读检出根，夹具须给出
  * 真实检出根与含容器 slug 段的 spec 文件，否则全语义载荷 success 结算被门拒写） */
 function setup() {
   const home = mkdtempSync(join(tmpdir(), 'task-loop-settle-asm-'))

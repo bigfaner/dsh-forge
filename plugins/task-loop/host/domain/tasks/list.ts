@@ -1,5 +1,5 @@
 // listTasks/taskStats/taskGraph/taskSettlements——任务域读面列表族（core forge/tasks/list.ts
-//——+ 容器语义 slug 化改造）。
+// + 容器语义 slug 化改造）。
 // slug 化改造面：ContainerScope 双列（kind+source_id）→ project_key + slug 双列；TaskCard
 // 任务源判别面 source{kind,slug} → containerSlug（run-dag 判别词退役）；taskSettlements
 // 读源 = task_settlements（success 结算 commit_hash——settlements 单源化前向兼容）。
@@ -269,7 +269,7 @@ export function hydrateTaskCards(
     slug: row.slug,
     localId: row.local_id,
     title: row.title,
-    // 类型标签位（task-loop-expert-carried-tasks）：有 expert 取 expert 键，旧任务取原类型值
+    // 类型标签位：有 expert 取 expert 键，旧任务取原类型值
     taskType: taskTypeLabelOf(row),
     ...(row.expert !== null && row.expert !== '' ? { expert: row.expert } : {}),
     taskStatus: row.task_status,

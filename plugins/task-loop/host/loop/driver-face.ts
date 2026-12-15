@@ -281,7 +281,7 @@ export interface LoopDriver {
     readonly requesterSessionId: string
   }): Promise<LoopStopLoopResult>
   /**
-   * 单任务暂停（transition_task 消费面——task-tools-transition
+   * 单任务暂停（transition_task 消费面
    *）：硬中断在飞 worker → 任务真化目标态（缺省 suspended；interrupted 目标 =
    * 硬中断后真化 interrupted，不随 resume 自动恢复领取）→ 循环置 LoopRecord.suspended
    * 挂起（dispatch_task re-entry resume 续跑）。归属守卫与 stopLoop 同权限面：运行中仅

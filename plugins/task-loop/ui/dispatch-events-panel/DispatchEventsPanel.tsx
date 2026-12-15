@@ -1,4 +1,4 @@
-// 悬浮进度流面板（定位：业务——loop-event-delivery：派发任务悬浮面板[DispatchPanel]
+// 悬浮进度流面板（定位：业务：派发任务悬浮面板[DispatchPanel]
 // 的继任面，替代不并存）。提案 §悬浮进度流面板 + 验收总纲：UI 对照 prototype.html（同目录）
 // 信息结构、令牌对齐 DESIGN.md，官方组件组合（Button/Tag/Tooltip/图标件——零自绘控件）。
 // 数据纪律（零新增读取 API）：
@@ -6,23 +6,23 @@
 // 'forge/progress' 事件——官方 session-projection registry 产物，wire view =
 // {entries 最近 200 条窗口, total}）；官方 sessions.list store subscribe = onChanged
 // 实时刷新（useSyncExternalStore 直连——SC2 零缓存零副本，sidebar 同缝）。
-// - 行聚合口径 = 任务键时间线（用户裁决：每任务最新态一行，组内时序；循环级事件
+// - 行聚合口径 = 任务键时间线（每任务最新态一行，组内时序；循环级事件
 // 各占一行；分组/章语义并入次行 title 补充文案）；行形态 = 双行任务轨（rail 竖线 +
 // 状态点：执行中 accent 带光晕 完成 success 阻塞 warn 中断 caption + 首行
 // taskKey/状态徽标 + 耗时徽标[状态徽标右侧] + 次行 taskTitle 长则省略 + 右侧绝对启动
 // 时间）；
 // 可跳转行带 jump 徽标（↗——「可点开子会话」可见 affordance）。
-// - 行点击 = 打开 worker 执行子会话（用户裁决①：除未开始执行外全部任务行可交互
-//——载荷 workerSessionId 直跳；缺席行经 resolveWorkerSession 父反查兜底，落空记 ''
+// - 行点击 = 打开 worker 执行子会话（除未开始执行外全部任务行可交互
+// 载荷 workerSessionId 直跳；缺席行经 resolveWorkerSession 父反查兜底，落空记 ''
 // 行保持非交互不空跳）。
-// 落位/交互（DispatchPanel 既有缝原样承袭——fix 判例同径）：
+// 落位/交互（DispatchPanel 既有缝原样承袭——fix 同径）：
 // - shell overlay 常驻树挂载（fixed + pointer-events:auto + dockkit 浮层层级）；几何 =
 // 对话真盒官方锚（[data-conversation-scroll] + [data-conversation-tabs]），dock 展开
 // 自动左移；头可拖（拖后停自动锚定）；▁ 折叠 = 半透明悬浮球（⟡N 计数），可拖可再展开
 // （位移斜差判点击；展开承接角标拖移位）；行点击 = 打开 worker 执行子会话（载荷
 // workerSessionId——缺省回退父反查兜底 resolveWorkerSession），树零联动。
 // - 可见性随所属会话：装载条件（会话视图 + 主视图会话锚，ShellHost）+ 投影条目判读双门
-//——非循环会话（投影键缺席/零条目）一律隐藏；切到 worker 子会话（主视图锚切换，其账本
+// 非循环会话（投影键缺席/零条目）一律隐藏；切到 worker 子会话（主视图锚切换，其账本
 // 行无本投影键）= 隐藏。
 import {
   useCallback,
@@ -293,12 +293,12 @@ export interface DispatchAggregatedRow {
 }
 
 /**
- * 行聚合（用户裁决——任务键时间线口径 + loop-message-consolidation 循环级收敛）：
+ * 行聚合（—任务键时间线口径 + 循环级收敛）：
  * 每任务最新态一行（后写覆盖 = 最新态，组内时序排序）；无任务键的循环级事件收敛为
  * 单行最新态（后写覆盖——消除「从头执行」类历史行累积）；池级 pending 快照
  * （pool/pending）不进时间线——只承载统计条「待执行」计数。排序 = 纯时序（执行中行不
  * 置顶——可见性由滚动跟随效应承担）。同任务键首事件时戳随行携带（启动时间面）。
- * triage 处置条目（triage-progress-row §2.2）走独立聚合键 `triage:{taskKey}`——不劫持
+ * triage 处置条目走独立聚合键 `triage:{taskKey}`——不劫持
  * 任务行「每任务键最新态」模型；同任务键多 attempt 折叠一行（最新 attempt 次数、终态
  * 折入 note、最近一枚 workerSessionId 上浮）；历史 attempt 不做行内展开（回溯走台账）。
  */
@@ -438,9 +438,9 @@ export function dispatchEventStats(
   return stats
 }
 
-// ─────────────────── 循环实例边界与会话日志回放兜底（loop-message-consolidation） ───────────────────
+// ─────────────────── 循环实例边界与会话日志回放兜底 ───────────────────
 
-/** 循环实例启动标记（循环级 startup 事件——回放配对圈定起点；用户裁决 2026-10-28） */
+/** 循环实例启动标记（循环级 startup 事件——回放配对圈定起点） */
 export function isLoopInstanceStartEntry(entry: DispatchEventEntry): boolean {
   return entry.taskKey === undefined && entry.verb === 'startup'
 }
@@ -540,13 +540,13 @@ export function dispatchPanelTaskCountOf(
   )
 }
 
-// ─────────────────── 几何（锚定/拖移/两态——DispatchPanel 判例同径） ───────────────────
+// ─────────────────── 几何（锚定/拖移/两态——DispatchPanel 同径） ───────────────────
 
 /** 面板宽（fix 刻度 480 承袭——长 title/摘要不换行挤压的宽度保障） */
 export const DEP_WIDTH = 480
 /** 折叠悬浮球定宽（CSS 同值单源——{completed}/{total} 双数字加宽刻度；右上锚右对齐不随计数漂移） */
 export const DEP_BADGE_WIDTH = 68
-/** 默认折叠（悬浮球态不遮挡对话内容——fix 判例承袭） */
+/** 默认折叠（悬浮球态不遮挡对话内容——fix 承袭） */
 export const DEP_DEFAULT_COLLAPSED = true
 /** 对话列右缘间距 */
 export const DEP_RIGHT_GAP = 16
@@ -700,7 +700,7 @@ export interface DispatchEventsPanelBodyProps {
   readonly entries: readonly DispatchEventEntry[]
   /** 本会话事件总数（窗口外历史仍计数——「窗口 + 总数」承载） */
   readonly total: number
-  /** 池级待执行计数（用户裁决②——缺席 = 统计条不呈现「待执行」项） */
+  /** 池级待执行计数（—缺席 = 统计条不呈现「待执行」项） */
   readonly pending?: number
   /** 面板几何（锚定或拖移位——壳注入） */
   readonly geometry: DispatchPanelGeometry
@@ -719,7 +719,7 @@ export interface DispatchEventsPanelBodyProps {
 }
 
 /** 行跳转锚解析（纯函数）：载荷 workerSessionId 直跳 → 父反查已解析表命中 → 落空 = undefined（非交互不空跳）；
- * triage 行（triage-progress-row §2.2）只认载荷 workerSessionId——父反查表属任务执行会话，不劫持处置行 */
+ * triage 行只认载荷 workerSessionId——父反查表属任务执行会话，不劫持处置行 */
 export function dispatchRowSessionOf(
   entry: DispatchEventEntry,
   resolvedWorker: ReadonlyMap<string, string> | undefined,
@@ -753,7 +753,7 @@ function DispatchEventRowView({
   const keyLabel = entry.taskKey ?? dispatchEventTitleOf(entry)
   const title = entry.taskTitle
   const detail = dispatchEventDetailOf(entry)
-  // 次行语义（triage-progress-row §2.2）：triage 行 taskTitle 让位——终态折入 note 走 detail 面
+  // 次行语义：triage 行 taskTitle 让位——终态折入 note 走 detail 面
   // 耗时徽标只属任务行（循环级事件 = 瞬时进度无过程——一律不呈现）：执行中 = now 起算
   // 的实时耗时；终态行 = startAt→最新事件时戳（单事件行时长不可辨 = 不呈现）。
   const duration =
@@ -805,14 +805,14 @@ function DispatchEventRowView({
           <i />
         </span>
         <span className="dswf-dep-row-t">
-          {/* 行形态（用户裁决）：首行 = {slug}/{localId} + 状态徽标 + 时间 +
+          {/* 行形态：首行 = {slug}/{localId} + 状态徽标 + 时间 +
  耗时 + 跳转图标同线（右侧簇 margin-auto 贴右）；次行 = 任务 title 独占
  （ellipsis，零 detail 混入）。循环级行次行 = action 简要说明。
  执行中行与其它状态同构——零状态特例分支。 */}
           <span className="dswf-dep-row-head">
             <span className="dswf-dep-row-key">{keyLabel}</span>
             {triage ? (
-              // 处置分析徽标（triage-progress-row §2.2——state-business 语义色胶囊；最新 attempt 次数）
+              // 处置分析徽标（state-business 语义色胶囊；最新 attempt 次数）
               <span className="dswf-dep-status dswf-dep-status-triage">{`处置分析（第 ${row.attempt ?? 1} 次）`}</span>
             ) : entry.taskKey === undefined ? (
               // 循环级事件徽标（独特标识——中性斜体档，与任务级 tone 胶囊一眼可辨；
@@ -921,7 +921,7 @@ export function DispatchEventsPanelBody({
   onOpenWorker,
 }: DispatchEventsPanelBodyProps): ReactNode {
   if (collapsed) {
-    // 小球口径（R-Q3 + 用户裁决 2026-10-30）：{completed}/{total} 双数字——completed = 终态行
+    // 小球口径：{completed}/{total} 双数字——completed = 终态行
     // 计数；total = 投影汇总任务数（任务行聚合 + pending 快照，口径不变）——与展开面板同源
     const stats = dispatchEventStats(entries)
     const completed = stats.completed
@@ -1014,7 +1014,7 @@ export interface DispatchEventsPanelProps {
     parentSessionId?: string,
   ) => void
   /**
-   * worker 父反查兜底（用户裁决①——载荷 workerSessionId 缺席行：账本子行 parentId +
+   * worker 父反查兜底（—载荷 workerSessionId 缺席行：账本子行 parentId +
    * taskKey 反查定位子会话；resolve 落空 = 行保持非交互不空跳；缺席 = 仅直跳径）
    */
   readonly resolveWorkerSession?: (
@@ -1022,7 +1022,7 @@ export interface DispatchEventsPanelProps {
     taskKey?: string,
   ) => Promise<string | undefined>
   /**
-   * 会话日志进度回放源（loop-message-consolidation——消费侧兜底数据通道；投影窗口
+   * 会话日志进度回放源（消费侧兜底数据通道；投影窗口
    * 截断时按本循环实例配对回放重建，评审 R-Q1/R-Q2。快照条目已由录取面逐条守卫；缺席 =
    * 窗口原样[现状降级，不炸不出错]）。
    */
@@ -1047,7 +1047,7 @@ interface DragSession {
 
 /**
  * 锚定效应：真盒锚在场即算锚定几何；ResizeObserver + 视口 resize + DOM 变更重算 =
- * 自动左移（DispatchPanel 判例同径）；挂载竞态 = rAF 有限重试。锚缺席 = null 不出场。
+ * 自动左移（DispatchPanel 同径）；挂载竞态 = rAF 有限重试。锚缺席 = null 不出场。
  */
 function useDepAnchor(active: boolean): DispatchPanelGeometry | null {
   const [anchor, setAnchor] = useState<DispatchPanelGeometry | null>(null)
@@ -1108,7 +1108,7 @@ function useDepAnchor(active: boolean): DispatchPanelGeometry | null {
   return anchor
 }
 
-/** 父反查兜底效应（用户裁决①）：载荷 workerSessionId 缺席且带 taskKey 的行逐个父反查；落空记 '' 不重查——行保持非交互不空跳。 */
+/** 父反查兜底效应：载荷 workerSessionId 缺席且带 taskKey 的行逐个父反查；落空记 '' 不重查——行保持非交互不空跳。 */
 function useResolvedWorkerSessions(
   entries: readonly DispatchEventEntry[],
   resolver: DispatchEventsPanelProps['resolveWorkerSession'],
@@ -1253,7 +1253,7 @@ function useDepDragGeometry(anchor: DispatchPanelGeometry | null): {
 /**
  * 悬浮进度流装载壳：账本行 projectionValues['forge-dispatch-events'] 窄读（store subscribe
  * = onChanged 实时刷新）→ 条目判读（零条目 = 非循环会话隐藏——可见性随所属会话）→ 纯渲染
- * 体；几何/拖移/两态 = DispatchPanel 判例同径（默认折叠 = 半透明悬浮球；折叠/拖移为会话内
+ * 体；几何/拖移/两态 = DispatchPanel 同径（默认折叠 = 半透明悬浮球；折叠/拖移为会话内
  * 本地态——装载点 key=sessionId 切会话整体重置）。
  */
 export function DispatchEventsPanel(

@@ -2,7 +2,7 @@
 // dispatch_task 工具单体 execute 裂变的共享面）。主链 = claim → 组装 → spawn → 事件发射
 // guard 机械 + spawn 契约 + 结算核；后台径 = jobs 包装的结算后置交付）。
 //
-// （run-tasks-host-command）增补：主链裂分为三段可组合阶段面——claimForDispatch /
+// 增补：主链裂分为三段可组合阶段面——claimForDispatch /
 // spawnClaimed / settleClaimed（implementation-blueprint §3 runRound 伪码「dispatchCore.claim /
 // dispatchCore.spawn」的消费形状）。动因：循环驱动器要在 claim 与 spawn 之间插入领取通知、
 // 在 spawn 与结算之间登记 in-flight（SpawnWorkerHandle 直持不经 jobs——decisions #14）——
@@ -110,7 +110,7 @@ export interface DispatchCoreArgs {
    */
   readonly e2eBaselineRedCases?: readonly string[]
   /**
-   * 测试基线文档简报载荷（forge-test-boundary-gates 方案2——循环驱动器 claim 时对容器
+   * 测试基线文档简报载荷（循环驱动器 claim 时对容器
    * 测试基线文档做存在性检查（docsRoot 锚定，stat/IO 故障与缺席同形 fail-soft）后的两形态
    * 合成结果；透传 claimTask → dispatchPrompt TEST_BASELINE 行递达 worker。本面零 IO 只
    * 透传（同 e2eBaselineRedCases 先例分工）。缺席 = 机制关闭，行为零变化。
@@ -169,7 +169,7 @@ export interface DispatchCoreDeps {
   readonly bugsPresent?: () => boolean | Promise<boolean>
   /** 结算行读缝（v1 列面——submit 全语义载荷归 task_settlements 行；透传 settleWorkerRun） */
   readonly settlements?: SettleSettlementsFace
-  /** 诊断发射缝（diag-face-consolidation——结算核 fail-soft 告警走 diag 面；透传 settleWorkerRun） */
+  /** 诊断发射缝（结算核 fail-soft 告警走 diag 面；透传 settleWorkerRun） */
   readonly diag?: ForgeDiagEmitFace
   /**
    * 全局工具注册名读取面（根因层 改接并集面——可选）：
@@ -186,7 +186,7 @@ export interface DispatchCoreDeps {
     | undefined
     | Promise<readonly string[] | undefined>
   /**
-   * 台账 recurrence 候选只读检索面（loop-recurrence-hardening 同缝拦截——可选，跨容器
+   * 台账 recurrence 候选只读检索面（同缝拦截——可选，跨容器
    * 口径归域层；缺席/异常 = 守卫降级放行，行为零变化）。结构兼容域层 注入形。
    */
   readonly findRecurrenceCandidates?: SameSeamRecurrenceFace
@@ -196,7 +196,7 @@ export interface DispatchCoreDeps {
    */
   readonly modelingReportPresent?: ModelingReportPresentFace
   /**
-   * AC7 结算旁挂回收缝（loop-recurrence-hardening §2.4——success 结算后置钩子：运行时任务
+   * AC7 结算旁挂回收缝（success 结算后置钩子：运行时任务
    * 目录顶层 .md 报告复制进 specs 卷宗 issues/<localId>/（.forge/specs/<slug>/——
    * proposals 旧轨已退役）；resolveDir 闭包注入，fail-soft。
    * 缺席 = 机制惰性不判，行为零变化）
@@ -218,7 +218,7 @@ export interface DispatchCoreExec {
 }
 
 /** dispatchTask 事件载荷面（emit 局部闭包的类型索引——contracts ForgePluginEvent 判别联合的本动词子集；
- * triage-progress-row：triage 两台账事件入映射——循环驱动器发射点 typed 复用同一 emit 面） */
+ * triage 两台账事件入映射——循环驱动器发射点 typed 复用同一 emit 面） */
 interface DispatchEventPayloads {
   'task-claimed': { taskKey: string; taskType: string; dispatchDigest: string }
   'task-spawned': {
@@ -297,7 +297,7 @@ interface ChainClosures {
   ) => DispatchCoreFailure | HaltedOutcome
 }
 
-/** 池快照现读闭包（口径分流——run-tasks-host-command：scoped 调用 = slug 容器四计数，
+/** 池快照现读闭包（口径分流：scoped 调用 = slug 容器四计数，
  * no-task 判词与快照消费同口径；非 scoped = 全池，缺省行为零变化） */
 function poolReadOf(
   deps: DispatchCoreDeps,
@@ -366,8 +366,8 @@ function chainClosuresOf(
     poolRead: poolReadOf(deps, scope),
     spawnFailed: (slug, taskKey, cause, options) => {
       const detail = cause.message
-      // 分桶（spawn-false-alarm）：跑完未结算（协议违约）不得冠 spawn-failed 类别词——判例
-      // e2e-known-reds-triage（误报复盘）：正常收官被读成 spawn 阶段崩溃。
+      // 分桶：跑完未结算（协议违约）不得冠 spawn-failed 类别词——曾缺陷教训：正常收官被读成 spawn 阶段崩溃。
+      // 正常收官被读成 spawn 阶段崩溃。
       const noSettlement = options?.noSettlement === true
       const facts = {
         ...(options?.stopReason !== undefined
@@ -406,7 +406,7 @@ function chainClosuresOf(
   }
 }
 
-// ─────────────────────────── 后继任务活性判定（dispatch-loop-hardening 改进 1） ───────────────────────────
+// ─────────────────────────── 后继任务活性判定 ───────────────────────────
 
 /**
  * 活的后继任务判定（blocked 静默边界——循环 driver blocked 结算径消费）：后继 = sourceTask
@@ -554,7 +554,7 @@ export async function claimForDispatch(
     )
     return { kind: 'no-task', pool }
   }
-  // 同缝拦截守卫（loop-recurrence-hardening——claim/dispatch 守卫软拒绝：claim 后 spawn
+  // 同缝拦截守卫（claim/dispatch 守卫软拒绝：claim 后 spawn
   // 前的派发前置现算。拒绝 = 派发不发生，claim 事件不发射；任务留 in_progress 交消费方
   // 处置——循环驱动器转 escalation 挂起，工具壳走幂等重入径）
   const escalation = await recurrenceEscalationGuard({
@@ -755,7 +755,7 @@ export async function spawnClaimed(
       ...(agentOptions !== undefined ? { agentOptions } : {}),
       persona: claimed.persona, // 人格面（agent 级，claim 合成）——与 prompt 任务面分层承载（S2）
       label: `${taskKey} · ${task.title}`,
-      // cwd 钉定（判例修复）：loopSourced 径携带发起循环检出——spawn 实现侧机械核销
+      // cwd 钉定（曾缺陷）：loopSourced 径携带发起循环检出——spawn 实现侧机械核销
       ...(options.workspaceCwd !== undefined
         ? { workspaceCwd: options.workspaceCwd }
         : {}),
@@ -1139,7 +1139,7 @@ export async function dispatchCore(
   }
 
   // 2~3. 阶段二：组装 + spawn——后台径 spawn 即绑定 job 专属 AbortController（§4.1 F6 适配
-  //——工具调用返回后 exec.signal 失效，job 存活期内必须自有信号；job_kill → cancel →
+  // 工具调用返回后 exec.signal 失效，job 存活期内必须自有信号；job_kill → cancel →
   // abort → 驱动器取消 worker 剩余回合工作），前台径 exec.signal 原样零变化（SC-C 前台
   // 逐字节等价）
   const background =

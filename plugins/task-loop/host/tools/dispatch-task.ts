@@ -351,7 +351,7 @@ export type DispatchTaskToolDeps = {
   readonly resolveProjectKey: (exec: TaskToolExecFace) => string
   readonly loop: LoopToolDeps
   /**
-   * 编排门（forge-schedule-command §4——schedule/chain.ts 工厂产物，装配闭包注入）：
+   * 编排门（schedule/chain.ts 工厂产物，装配闭包注入）：
    * driver.start 前判定（链头放行 不在链内 上一节点收口门 非链头门；同步判定）。
    * 缺席 = 门
    * 整体关闭（行为零变化）。判定只拦「新容器的新 start」——挂起 resume 与等待处理
@@ -539,7 +539,7 @@ async function dispatchTaskRun(
     if (claimed !== undefined) return claimed
   }
 
-  // 编排两道门（forge-schedule-command §4——只在真正的新 start 前判定；等待处理
+  // 编排两道门（只在真正的新 start 前判定；等待处理
   // 登记重开（awaitingRecord 在场 entitled）属链头自身的重开，不经门）。门拒绝 =
   // typed 拒绝抛出（guidance 由 schedule/chain.ts 单源提供），诊断由门工厂发射。
   if (deps.chainGate !== undefined && awaitingRecord === undefined) {

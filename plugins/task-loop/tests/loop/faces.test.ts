@@ -1,4 +1,4 @@
-// faces · 消息 source 元数据统一（spec task-loop-end-of-loop-instruction §消息元数据）：
+// faces · 消息 source 元数据统一：
 // S2–S7 消息统一带 source {kind:'forge-loop', task, state, summary≤120}；结算消息由只带
 // kind 改为与唤醒消息同形。本文件锚定 faces.ts / forge-loop-source.ts 的铸造面契约。
 import { describe, expect, it } from 'vitest'

@@ -1,4 +1,4 @@
-// assembly · forge:task-loop 段会话级门控（用户裁决 2026-12-08，反转 无条件常驻）+ disposer 段注销回收。
+// assembly · forge:task-loop 段会话级门控（主会话非无条件常驻）+ disposer 段注销回收。
 // ① 未触达循环的会话中，经 taskLoopPlugin 本体装配取得的 forge:task-loop 段文本为空串
 // （origin 缺席兜底落主会话门控）；触达后（粘性标记）等于主会话常量；
 // ② 调用插件 disposer 后，forge:task-loop 段的注销器被调用（替身记录 section 注册

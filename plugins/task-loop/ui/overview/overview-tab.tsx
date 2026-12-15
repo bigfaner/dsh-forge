@@ -319,5 +319,5 @@ function defaultClientOf(): ForgeTasksRpc {
   return createForgeTasksClient()
 }
 
-/** hub 合并窗常量 re-export（测试锚——壳侧 50ms 判例同值 pin） */
+/** hub 合并窗常量 re-export（测试锚——壳侧 50ms 同值 pin） */
 export { TASKS_HUB_MERGE_MS }

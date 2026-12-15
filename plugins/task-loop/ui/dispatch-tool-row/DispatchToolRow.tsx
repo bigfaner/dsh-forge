@@ -7,7 +7,7 @@
 // 本行 = 上游业务视图正径（keyed slot 按 wire 工具名注册——ui-skill/ask-question
 // 同型先例；零平台 fork）：摘要段改取 source_slug（任务源标识——`/run-dag-tasks <slug>`
 // 派发指令绑定语义同源值），缺席（全库 DAG 盲选）/形状漂移回退工具名单段（不猜不抛）；
-// 结算后行尾追加领取任务键 slug/localId（用户裁决 2026-10-09——结算文本首行解析，
+// 结算后行尾追加领取任务键 slug/localId（结算文本首行解析，
 // 输入面无任务指定：就绪选择是工具内部行为，运行中不得而知）。
 // 行语言 = 上游 ToolRow/SkillRow 同型（24px 行高 · 16px 图标位 · 2px 点隔符 ·
 // 状态色语义 · ioCard 输入/输出双段展开卡）——官方令牌直用（lint-tokens 面），
@@ -69,7 +69,7 @@ export function dispatchSourceSlugOf(argsRaw: string): string | undefined {
   return typeof slug === 'string' && slug !== '' ? slug : undefined
 }
 
-/** 行摘要（用户裁决 2026-10-09：`工具调用 · dispatchTask · {slug}`——末段 = 容器标识非种类词） */
+/** 行摘要（`工具调用 · dispatchTask · {slug}`——末段 = 容器标识非种类词） */
 export function dispatchRowSummary(
   toolName: string,
   slug: string | undefined,

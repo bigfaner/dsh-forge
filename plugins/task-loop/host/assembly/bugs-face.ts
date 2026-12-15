@@ -6,7 +6,7 @@
 // · core 'forgeBugs' = 服务本体（迁移期兜底，查询无应答/端口劣形时才用）。
 // 次序与判定同宿主 src/boot/child.ts forgeBugsServiceOf：插件端口优先；查询不可达、抛错、
 // 或解包后不合格 → 退 core。
-// （plugin-interaction-contract-m2）：'forge.bugs' 服务键反射读取退役——改经
+// 'forge.bugs' 服务键反射读取退役——改经
 // forge/project-ports-query 查询事件现取端口快照（serial 异步，await 后再判定）。查询整体
 // 无应答（project 缺席）= 降级矩阵 bugs 面行：独立模式兜底（读空清单 写拒不可用）；
 // 诊断留痕单点在 lib querySerial（评审整改——diag 缝透传，同一缺席只留一条 warn，

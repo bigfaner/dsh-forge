@@ -1,4 +1,4 @@
-// 下发配置值消费点规范化锁定（forge-home-path-canonicalization）：
+// 下发配置值消费点规范化锁定：
 // · dsh home 层级：resolveTaskLoopHome 链后规范化——junction 入口拼写收敛真实路径，
 // db 缺省拼名只拼一次 forge 段（层级套错会拼两次）；
 // · 下发值同径：tasksHome / dbFile 经组合器 patch 下发（服务原值 = 入口拼写）在消费点

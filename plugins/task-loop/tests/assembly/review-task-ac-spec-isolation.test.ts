@@ -1,4 +1,4 @@
-// 零 spec 感知结构 pin（ac-projection-alignment-and-review t12——复核动词与其域层对 spec
+// 零 spec 感知结构 pin（t12——复核动词与其域层对 spec
 // 插件面零感知）。按既有 no-cross-plugin 类守卫测试写法：源码面机械 grep——review_task_ac
 // 工具与其任务域层源码零 spec 插件面引用（import 服务键 工具名 卷宗路径字面量）。
 // 注释中的 spec 提案引用（"spec §2.3" 等）不是插件面引用，不在拦截之列。

@@ -2,7 +2,7 @@
 // 四类上游成因词表（拆解缺口 方案缺陷 环境问题 评审新发现）在场、
 // 五个退役措辞按子串断言不存在、词表统一落到信条段、
 // 「信息不足」语义的替代表达（上下文缺失或拆解缺口）在场。
-// 工具面按有效名单核对（用户裁决 2026-12-06）：档案 tools ∪ 专家内置查询集——所见即所得，
+// 工具面按有效名单核对：档案 tools ∪ 专家内置查询集——所见即所得，
 // 查询类工具不再逐份写进档案，单一正本 = lib-api EXPERT_BUILTIN_QUERY_TOOLS。
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'

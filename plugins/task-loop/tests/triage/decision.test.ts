@@ -1,8 +1,8 @@
-// triage · 决策解析单测（split-remainder 第四态，proposal blocked-salvage-split B）：
+// triage · 决策解析单测（split-remainder 第四态）：
 // 有效形（title/taskDesc/note 可缺省、acceptanceCriteria 必填）+ 既有三动作不破 + 越权/字段错拒绝路径。
-// 类型退役（task-loop-expert-carried-tasks）：决策契约 type 键退役——解析面
+// 类型退役：决策契约 type 键退役——解析面
 // 忽略旧输出的 type 键（建卡不再传类型，专家键继承源任务）。
-// AC 必填（task-loop-ac-required-on-create）：add-fix / split-remainder 必带非空
+// AC 必填：add-fix / split-remainder 必带非空
 // acceptanceCriteria（域层谓词单源判据），不合规抛 TriageDecisionInvalidError 不落卡。
 import { describe, expect, it } from 'vitest'
 import {

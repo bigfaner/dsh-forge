@@ -1,4 +1,4 @@
-// review_task_ac t10 单测（ac-projection-alignment-and-review §2.3）：
+// review_task_ac t10 单测：
 // ① sources 覆盖闸——results 各条 sources 并集须覆盖该任务最新结算中全部不可对齐项
 // （按 ac-match 对齐函数判定），否则拒收并列出未覆盖项；未知来源原文同样拒收。
 // ② 回执预演——每条结论对齐到哪条任务定义判据（exact/prefix/none）+ 仍未对齐的定义判据。

@@ -1,5 +1,5 @@
 // 迁移判例库 fixture 入仓机检（plugin-task-loop）：六类预置判例齐备 + 类别唯一 +
-// 各判例关键不变量在位——搬行动词消费前的事实基座（entities.md §6.1 迁移口径）。
+// 各判例关键不变量在位——搬行动词消费前的事实基座。
 import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'

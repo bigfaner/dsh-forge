@@ -1,4 +1,4 @@
-// ac-predicate——AC 合格判据单源纯谓词（spec task-loop-ac-required-on-create）。
+// ac-predicate——AC 合格判据单源纯谓词。
 // addTask / updateTask / collectItemErrors / triage 决策解析四处只消费不重写。
 // 判据：缺席、空数组、或任一条 trim 后为空白 → 不合格（返回原因文本）；
 // 非字符串数组由工具层入参 schema 拦截，域层不重复校验类型。

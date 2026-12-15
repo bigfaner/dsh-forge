@@ -34,7 +34,7 @@ export interface TaskSnapshot {
   readonly slug: string
   readonly localId: string
   readonly title: string
-  /** 类型标签位（task-loop-expert-carried-tasks）：有 expert 取 expert 键，无 expert 的旧任务取原 task_type 词表值 */
+  /** 类型标签位：有 expert 取 expert 键，无 expert 的旧任务取原 task_type 词表值 */
   readonly taskType: string
   /** 专家指派键（task_tasks.expert 列；NULL/空 = 旧任务键缺席——迁移不回填） */
   readonly expert?: string
@@ -48,7 +48,7 @@ export interface TaskSnapshot {
   /** fix 链前驱任务 id（fix_of_task_id 值域 = task_tasks.id UUID；对外恒逻辑键——卡面用 sourceTask） */
   readonly fixOfTaskId?: string
   /** 源 → 本任务 origin='fix-chain' 等待边在场（claim 径派发快照附载——同缝拦截判据
-   * task-loop-expert-carried-tasks ：修复链接 ∧ fix-chain 边才受拦截；分诊
+   * 修复链接 ∧ fix-chain 边才受拦截；分诊
    * 继任任务与 disc 后继落 fix_of_task_id 但不带该边，不受约束。键缺席 = 无边） */
   readonly hasFixChainEdge?: boolean
   /** 交付档位声明（task_tasks.tiers JSON 数组；可空 = 未声明存量卡，键缺席） */
@@ -65,7 +65,7 @@ export interface TaskPrerequisiteSummary {
   readonly slug: string
   readonly localId: string
   readonly taskStatus: TaskStatus
-  /** 边来源（task-tools-card-query——谁建的这条边；可选 = 读面逐步补选，仅 queryTask 前置节恒填） */
+  /** 边来源（谁建的这条边；可选 = 读面逐步补选，仅 queryTask 前置节恒填） */
   readonly origin?: TaskEdgeOrigin
 }
 
@@ -76,7 +76,7 @@ export interface TaskCard {
   readonly slug: string
   readonly localId: string
   readonly title: string
-  /** 类型标签位（task-loop-expert-carried-tasks）：有 expert 取 expert 键，无 expert 的旧任务取原 task_type 词表值 */
+  /** 类型标签位：有 expert 取 expert 键，无 expert 的旧任务取原 task_type 词表值 */
   readonly taskType: string
   /** 专家指派键（task_tasks.expert 列；NULL/空 = 旧任务键缺席） */
   readonly expert?: string

@@ -1,6 +1,6 @@
 // triage · 处置代理提示词组装（第二层——「类型化提示词」件，decisions #16：与 worker
 // 同款 in-process 形态 = 类型化提示词 + 收窄工具面 + 结构化决策输出）。输入四件套
-// （proposal §1.4 第二层）+ 两信号（loop-recurrence-hardening §2.2.1）：任务简报 /
+// （第二层）+ 两信号：任务简报 /
 // blocked reason 全文 池快照 最近记录 / blocked 归类 台账 recurrence 链。
 // 纯函数——零 I/O 零上游依赖；输出契约在文内自释（四动作封闭枚举 + 末行单行 JSON）。
 // 工具面（同提案）：getBug/listBugs 只读台账两工具放行——提示词携带台账查询指引与升级
@@ -25,7 +25,7 @@ export interface TriageFixChain {
 }
 
 /** 台账 recurrence 候选信号（/ 结构化事实——程序面现查，语义判断留 agent）。
- * recurrence-signal-tiering 渐进式披露：全史候选列表（含 fixed——软动作不被终态连坐），
+ * 渐进式披露：全史候选列表（含 fixed——软动作不被终态连坐），
  * 行内 status 标注；呈现限幅（top-5 lastSeenAt 降序 + errorType 计数）归组装渲染。 */
 export interface TriageRecurrenceSignal {
   /** 本缝全史候选（scope 归属命中——每条八字段甄别口径，经 getBug 深挖） */
@@ -34,7 +34,7 @@ export interface TriageRecurrenceSignal {
   readonly count: number
 }
 
-/** 处置输入两信号（loop-recurrence-hardening §2.2.1——blocked 归类 + recurrence 链；任一缺席 = 该信号退化） */
+/** 处置输入两信号（blocked 归类 + recurrence 链；任一缺席 = 该信号退化） */
 export interface TriageSignals {
   /** 源任务 blocked 根因归类（records 结构化键读面——worker 自报，程序零语义判断） */
   readonly classification?: TaskBlockClassification
@@ -131,7 +131,7 @@ const DECISION_RULES_LINES = [
   '   分界指引：窄因可解整个源任务（修好即可继续原范围）→ 选 add-fix（源任务恢复后续跑）；',
   '   剩余是结构性独立范围（已完成部分有价值且不应重做）→ 选 split-remainder。',
   '',
-  // loop-recurrence-hardening §2.2.1 防盲试条款（SOP 自律落点——程序不判语义，自律入提示词）
+  // 防盲试条款（SOP 自律落点——程序不判语义，自律入提示词）
   '防盲试条款：signals 显示同缝计数 ≥ ' +
     RECURRENCE_ESCALATION_THRESHOLD +
     ' 时禁止 add-fix，直接 escalate 上浮排查；',
@@ -178,7 +178,7 @@ export function composeTriagePrompt(input: TriagePromptInput): string {
     reason,
     '</blocked-reason>',
     '',
-    // loop-recurrence-hardening §2.2.1：只读台账工具面指引
+    // 只读台账工具面指引
     ...LEDGER_TOOLS_LINES,
     '',
     // FAIL-2 修正：无进展形态不再跳过处置——信号入提示词供决策参考
@@ -191,7 +191,7 @@ export function composeTriagePrompt(input: TriagePromptInput): string {
           '',
         ]
       : []),
-    // loop-recurrence-hardening §2.2.1 两信号：blocked 归类 + 台账 recurrence 链（结构化事实）
+    // 两信号：blocked 归类 + 台账 recurrence 链（结构化事实）
     ...(signals !== undefined &&
     (signals.classification !== undefined || signals.recurrence !== undefined)
       ? [...signalLines(signals), '']

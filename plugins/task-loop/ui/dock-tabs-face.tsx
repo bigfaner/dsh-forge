@@ -3,15 +3,14 @@
 // 第一段 = sidebarRightTabs.register 页型（单装形态专属——project 在场时页型归
 // project 拥有者，官方 registry 同 id 二次注册抛错；单装缺位兜底 guide 入口卡
 // order 排最前）；
-// 第二段 = `sidebar.right.pane.tab` keyed body（host-integration-fixes 裁决 1 双形态）：
+// 第二段 = `sidebar.right.pane.tab` keyed body：
 // apply 期槽 ledger 现查 project registrant 在座性——
 // 在场（集成形态）→ 不注册自身 body/title，概览主体归 project（AC 进度段注入面
-// 已随概览 AC 段拔除退役——overview-dockkit-alignment G4）；
+// 已随概览 AC 段拔除退役——G4）；
 // 缺席（单装形态）→ priority -10 注册独立任务概览 body + chip 标题段。
 // slots.subscribe 订阅该槽：project 后到注册通知 → dispose 自身 body 切集成；
 // project 卸载通知 → 重注册切单装。订阅与各代注册 disposer wire 进 ctx.effect
-// （插件卸载级联清理）。装载顺序无关（官方 slots 机械核销：probes/host-integration-fixes/
-// slots-keyed-probe.md）。
+// （插件卸载级联清理）。装载顺序无关（官方 slots 机械：keyed 同 key 同 priority 拒收）。
 // projectId 解析 = workbench 桥（forgeWorkbench 服务键——lib-ui 订阅助手 store 订阅：
 // 组件 useSyncExternalStore 直订 store，每次回调经 store 现取桥，不持有桥引用；后装载/
 // 换代/卸载收敛由 store 承担——桥缺席 = 「无任务数据」降级呈现不报错。身份官方语境直投
@@ -58,7 +57,7 @@ import {
 
 /**
  * task-loop 概览 tab 类型 kind（单源 = @dsh-forge/lib-ui DSWF_OVERVIEW_TAB_KEY——
- * host-integration-fixes 裁决 5 键族改引，包内字面量退役）。
+ * 裁决 5 键族改引，包内字面量退役）。
  */
 export const DSWF_OVERVIEW_TAB_KIND = DSWF_OVERVIEW_TAB_KEY
 

@@ -1,4 +1,4 @@
-// add_tasks 合并工具测试（task-tools-card-query——add_task 与 batch_add_tasks
+// add_tasks 合并工具测试（add_task 与 batch_add_tasks
 //退役合并；tool = 域服务薄封装 + n=1 与 n≥1 同一实现 + dry-run 收集制校验错误信封
 // {index, local_id, field, code, message, fix_hint} + ADD_TASKS_DESCRIPTION 规则清单）。
 import { beforeEach, describe, expect, it } from 'vitest'

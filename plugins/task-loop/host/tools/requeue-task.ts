@@ -126,7 +126,7 @@ export function createRequeueTaskTool(deps: {
         })
         // 无在飞守卫闭包：registry.bySlug 现查（AGENTS 1.6——检测永不缓存），record.inFlight
         // 挂该卡即拒；无活循环登记 = 无在飞（放行）。闭包交域动词在转移事务内复验。
-        // 拒绝走 TaskLockedError 类型化面（ERR_TASK_LOCKED——：与同动词其它
+        // 拒绝走 TaskLockedError 类型化面（ERR_TASK_LOCKED——与同动词其它
         // 拒绝同型，经 callToolFace 统一转失败 DTO，不再裸 Error fail-loud 重抛）。
         const assertNotInFlight = (): void => {
           const record = deps.loop.registry.bySlug(slug)

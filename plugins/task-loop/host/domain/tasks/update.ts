@@ -4,7 +4,7 @@
 // 宽字段面 partial 语义：title/expert/priority/complexity/brief/acceptanceCriteria/scope/
 // tiers/context/dependsOn 给定即改、未给不动（estimatedTime/coverageThreshold 入参声明保留、值不落库）。
 // 状态门（统一判据：无 worker 持有 ∧ 未落结算审计）：pending/blocked/suspended 可改；其余拒。
-// dependsOn 整体置换（工具层算好增删后的集合传入——task-tools-card-query）：删全部
+// dependsOn 整体置换（工具层算好增删后的集合传入）：删全部
 // 旧边 → 增量环校验（findPathThroughOutEdges 单源）→ 按存量 origin 重插（存活边保留原
 // origin，新增边记 manual——「带派生边即拒」护栏退役，所有前置边一视同仁）。
 // dependsOnAppend 增量白通道：保留（工具不再使用）、无锁边护栏、零删除、INSERT OR IGNORE

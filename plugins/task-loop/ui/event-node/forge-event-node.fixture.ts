@@ -1,9 +1,9 @@
-// forge-progress-card-invariant-hardening · 真实日志回放 fixture：
+// · 真实日志回放 fixture：
 // 案发样本（纯 progress 组「同数据先在场后消失不自愈」）的会话事件序列。
 //
 // 样本来源：durable 会话事件库（官方 session store）——
-// session id: 637fab65-83e5-4aac-be24-991970f37e43（worktree forge-dirs-query-tool）
-// 原始日志: <dsh-home>/sessions/--Z-...-forge-dirs-query-tool--/session-637fab65-*/session.v4.jsonl.zstd
+// 回放样本（真实会话日志抽样）：fixture 灌入 fold 纯函数
+// 样本形态：会话 v4 事件日志（zstd 压缩 jsonl）折叠前原始事件序列。
 // 事件骨架（提案记载）: turn/start(seq 5) → forge/progress(seq 27–36) → answer(seq 37) → turn/end(seq 39)
 // forge/progress 实际落点: seq 27, 29, 30, 36（骨架区间内穿插非 fold 事件）。
 //

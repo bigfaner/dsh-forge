@@ -1,9 +1,9 @@
-// notify · 叙述通道面（S4 纯模块；decisions #17/#28 → loop-event-delivery 接口收窄）。
+// notify · 叙述通道面（S4 纯模块；decisions #17/#28 → 接口收窄）。
 // 本模块以结构化最小面消费（faces.ts 同纪律——真实现结构兼容，运行期由装配方注入；
 // 零上游 import）。fail-soft 包装 = SC7「叙述通道注入失败循环照常结束」的机械落点：
 // 主会话删除/关闭等注入故障静默降级（异常不外抛不影响调用方），循环正确性只依赖宿主事件。
 //
-// 接口收窄（loop-event-delivery §接口收窄）：notice/followup/settle 三方法收敛为 send
+// 接口收窄：notice/followup/settle 三方法收敛为 send
 // 统一单出口——官方 agent.send(message, target, wakeup) 一等把手（InboxTarget
 // 'next-turn'|'next-step'，承重口径 = 'next-step'（官方合法值——真机定罪
 // 非法 'nextStep' 零落库）：claim 时 next-step 队列整批并取）。

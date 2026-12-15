@@ -1,6 +1,6 @@
 // phase-gate——容器实现链阶段门（plugin-task-loop
 // 内联 + 容器语义 slug 化改造）。
-// 阶段门退役（task-loop-expert-carried-tasks）：GATE_SQL 谓词、fresh-claim 守卫
+// 阶段门退役：GATE_SQL 谓词、fresh-claim 守卫
 // （assertContainerChainSettled）与 gate 弹性兜底领取全部退役——就绪选择只判依赖边，验证类
 // 任务先后由拆解时生成的依赖边表达；运行期补建的实现类任务不约束已有验证类任务。
 // 保留两读面（口径去类型维度）：
@@ -13,7 +13,7 @@ import type { TaskStorageRow } from './query.js'
 /**
  * 容器非 fix 链未终态卡清单（readUnsettledChain 服务动词执行体）。slug 化退役面：② proposal
  * 容器豁免支退役（容器无 kind 判别）；③ e2e_attribution 豁免支退役。类型维度退役
- * （task-loop-expert-carried-tasks）：链集合 = 容器内 fix_of_task_id IS NULL 的非终态卡。
+ * 链集合 = 容器内 fix_of_task_id IS NULL 的非终态卡。
  */
 export function readUnsettledChain(
   db: Database.Database,

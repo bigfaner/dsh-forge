@@ -1,5 +1,5 @@
-// schedule · 问询候选的过滤与分组排列（forge-schedule-command 架构设计 §3）：
-// 候选 = 已批准状态（forge/spec-list-query serial 事件现查——plugin-interaction-contract）
+// schedule · 问询候选的过滤与分组排列：
+// 候选 = 已批准状态（forge/spec-list-query serial 事件现查）
 // ∧ 检查点表无 retro-done 行（真实域服务现查）；排列为纯函数：roadmap 标题字典序 →
 // milestone seq 升序 → 无 roadmap 归属排后，组内保持列表既有序。多选问询经
 // EscalationAskFace 同构收束（multiSelect 标记透传官方问询项多选能力——escalation-ask.ts

@@ -1,5 +1,5 @@
-// 循环进度流内交错（decisions #34——'forge/progress' 会话事件形态；proposal
-// run-tasks-host-command）：循环进度以会话事件append进 owner 会话日志，客户端经
+// 循环进度流内交错（'forge/progress' 会话事件形态——
+// 循环进度以会话事件append进 owner 会话日志，客户端经
 // uiConversation.events.register 匹配渲染 DisclosureRow 同族折叠行——seq 时序天然交错。
 //
 // 三缝核实结论（上游 0.2.0-rc.2 源码取证，执行记录同步）：
@@ -47,9 +47,9 @@ export {
 }
 
 /**
- * 场景码键单源常量对象（loop-event-delivery 事件清单——22 常规 + 池级族 1 +
- * 领取确认 1 + triage-progress-row 处置族 1 + 同缝拦截挂起 1 + 越径结算 1 +
- * 孤儿回收 1 + loop-phase-gate 门持有 1 + S2b 暂停在飞任务挂起 1
+ * 场景码键单源常量对象（事件清单——22 常规 + 池级族 1 +
+ * 领取确认 1 + 处置族 1 + 同缝拦截挂起 1 + 越径结算 1 +
+ * 孤儿回收 1 + 门持有 1 + S2b 暂停在飞任务挂起 1
  * = 30 值）：编码 = `{major}/{minor}`
  * 纯英文 + 中划线，major = 场景族分组 / minor = 组内细分。载荷 scenario 字段值域、
  * 路由消费与 GUI 场景章映射的单一来源（驱动器发射点全部经本表取值，零散落字面量；
@@ -60,7 +60,7 @@ export const FORGE_PROGRESS_SCENARIO = {
   startupFromScratch: 'startup/from-scratch',
   startupResumeStopped: 'startup/resume-stopped',
   startupResumeInflight: 'startup/resume-inflight',
-  // 领取族（④⑤ + spawn 确认——：spawn 成功回填后补发，载荷带 workerSessionId）
+  // 领取族（④⑤ + spawn 确认——spawn 成功回填后补发，载荷带 workerSessionId）
   claimNew: 'claim/new',
   claimSpawned: 'claim/spawned',
   claimInterrupted: 'claim/interrupted',
@@ -84,9 +84,9 @@ export const FORGE_PROGRESS_SCENARIO = {
   loopFinishAll: 'loop/finish-all',
   loopStopped: 'loop/stopped',
   loopOrphanReconciled: 'loop/orphan-reconciled',
-  // 阶段门持有族（loop-phase-gate CE-1——验证卡被实现链阶段门持有的等待轮）
+  // 阶段门持有族（验证卡被实现链阶段门持有的等待轮）
   loopGateHeld: 'loop/gate-held',
-  // 处置族（triage-progress-row——blocked 任务的处置分析：running/终态两用）
+  // 处置族（blocked 任务的处置分析：running/终态两用）
   loopTriage: 'loop/triage',
   // 静默挂起族（⑱-㉑ + 同缝拦截挂起）
   suspendSpawnRateLimited: 'suspend/spawn-rate-limited',
@@ -97,7 +97,7 @@ export const FORGE_PROGRESS_SCENARIO = {
   suspendRecurrenceEscalation: 'suspend/recurrence-escalation',
   // S2b 暂停在飞任务挂起（transition_task 在飞径——driver.pause 写点；现有挂起场景码皆异常挂起，不复用）
   suspendTaskPaused: 'suspend/task-paused',
-  // 池级族（用户裁决②——统计条「待执行」计数承载：池级事件 + counts，无任务键）
+  // 池级族（—统计条「待执行」计数承载：池级事件 + counts，无任务键）
   poolPending: 'pool/pending',
 } as const
 
@@ -216,7 +216,7 @@ export interface SubmitSettleDisplayInput {
  * 建越径结算显示同步面：submitTask 落账后，若任务源本进程**无活循环**（驱动器已死——
  * ⑤ 结算步的 settle 进度事件无人发射），向最新 claim 会话补发一条 settle 终态事件
  * （scenario=settle/out-of-band），组卡/悬浮面板翻旧 claim「执行中」行——池态与事件流
- * 分裂收口（判例： worker 挺过宿主重启、submit 直接落账 completed，面板执行中永驻）。
+ * 分裂收口（曾缺陷： worker 挺过宿主重启、submit 直接落账 completed，面板执行中永驻）。
  * 门①任务源有活循环 = 驱动器自有结算事件零补发（防双发）；门②claim 记录/领取会话缺席
  * = 零补发（非循环来源任务本无执行行）。纯显示同步 fail-soft：任何故障零外抛
  * （池态真源在 core submitTask，显示损失不外溢）。
@@ -261,7 +261,7 @@ export function createSubmitSettleDisplay(deps: {
 /**
  * agents 注册表惰性取面（AGENTS 1.6——每个消费点调用期求值）。装配期把注册表捕成常量，
  * 会把装配时序上的缺席固化为永久缺席：宿主先装载插件、后启动 agents 服务时，进度面与
- * 叙述通道终身 no-op 且零信号（DSH Desktop 宿主判例）。
+ * 叙述通道终身 no-op 且零信号。
  */
 export type AgentLookupThunk = () => AgentLookupFace | undefined
 
@@ -303,7 +303,7 @@ function warnProgressSkipped(
  * 适配层：agents 注册表 → 进度 append 面（第二缝唯一落点）。链 = 注册表现查（对象或
  * 惰性面）→ agents.get(id) → agent.session.append('forge/progress', data)。链上每一环
  * 缺席都 fail-soft 跳过（进度零循环正确性依赖），但逐环留 warn 诊断指明缺的是哪一环
- * ——可观测性面自身不得静默失效（AGENTS §7）。
+ * 可观测性面自身不得静默失效（AGENTS §7）。
  */
 export function adaptSessionProgressAppend(
   agents: AgentLookupFace | AgentLookupThunk | undefined,
@@ -366,7 +366,7 @@ export function adaptSessionProgressAppend(
   }
 }
 
-// ─────────────────────────── spec → 任务循环交接事件（写入方已迁 spec 侧——plugin-interaction-contract） ───────────────────────────
+// ─────────────────────────── spec → 任务循环交接事件（写入方已迁 spec 侧） ───────────────────────────
 //
 // appendSpecHandoffEvent 与写入方词汇表登记已删除（spec 改动范围表裁决）：交接事件
 // forge/spec-handoff 改由 spec 在 approved → in_progress 实际发生时写入（会话 id 取
@@ -399,7 +399,7 @@ export type ForgeProgressEventKeyAssertion = Extract<
 >
 
 /** 词汇表登记的 forge 会话事件类型（'forge/progress' + 'forge/schedule'——写入方
- * forge/spec-handoff 登记已迁 spec 侧，plugin-interaction-contract） */
+ * forge/spec-handoff 登记已迁 spec 侧） */
 const FORGE_KNOWN_SESSION_EVENT_TYPES: readonly string[] = [
   FORGE_PROGRESS_EVENT_TYPE,
   FORGE_SCHEDULE_EVENT_TYPE,

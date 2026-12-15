@@ -1,4 +1,4 @@
-// spawn 替换缝 + 回放计划驱动器（worker-exec-evidence-replay——B 层 dogfood-sc-m3
+// spawn 替换缝 + 回放计划驱动器（B 层 dogfood-sc-m3
 // 回放化：proposal 附录路径 B 的装配消费面）。两成员：
 // · 进程内一次性替换缝（setForgeSpawnOverride/takeForgeSpawnOverride）——单测/嵌入
 // 装配的程序化注入位；take 即摘（一次性，防跨装配泄漏）。
@@ -207,7 +207,7 @@ export function createPlanReplaySpawn(
   const treeGuard = deps.treeGuard ?? noopWorkerTreeGuard
   const counts = new Map<string, number>()
   return async (request) => {
-    // cwd 钉定核销（判例修复）：请求携带钉定检出（loopSourced 径）时与计划工作区
+    // cwd 钉定核销（曾缺陷）：请求携带钉定检出（loopSourced 径）时与计划工作区
     // 归一比对——回放 worker 会话 cwd 恒 = 计划工作区根（index.ts 装配直写 header.cwd），
     // 不一致 = 回放面拒绝（fail-loud，无重定向形态）
     if (

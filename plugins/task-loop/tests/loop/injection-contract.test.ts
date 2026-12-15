@@ -1,4 +1,4 @@
-// loop · 注入模板禁用词契约测试（end-of-loop-instruction）。
+// loop · 注入模板禁用词契约测试。
 // 契约（spec 场景总表 + 文本纪律）：全部注入模板的渲染产物中——
 // ① 不出现驼峰工具名 dispatchTask / addTask / updateTask / stopTaskLoop / queryTask / recordBug；
 // ② 不出现参数名 source_task / blockSource / taskDesc；
@@ -536,7 +536,7 @@ describe('S4 派发清单逐字锚定（评审组两版与决断行——无条�
   })
 })
 
-// ── 协作规则文本纪律（task-loop-status-off-system-prompt——协作规则正本迁 prompts/loop-static.md）──
+// ── 协作规则文本纪律（协作规则正本迁 prompts/loop-static.md）──
 
 /** 协作规则禁点名的工具与参数（文本纪律——工具用法以工具定义为唯一来源） */
 const COLLABORATION_BANNED_TOKENS = [

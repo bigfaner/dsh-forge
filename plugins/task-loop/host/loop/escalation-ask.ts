@@ -169,14 +169,14 @@ export interface UserQuestionsEscalationDeps {
   /** 主会话 id → 活根 Agent（可选——在场则随问询携带 agent；缺席/未命中 = 无 agent 问询） */
   readonly resolveAgent?: (ownerSessionId: string) => Agent | undefined
   /** 裁决回执面（可选——用户裁决/取消/投递失败回执送达主会话；缺席/故障 = warn 降级不拖垮终态）。
-   * loop-event-delivery 回执唤醒径：options.wakeup=true——回执改走 send(nextStep, true)
+   * 回执唤醒径：options.wakeup=true——回执改走 send(nextStep, true)
    * 即时唤醒主 agent（含答案文本，闭环断环修复的唤醒面升级；headline 为折叠摘要） */
   readonly notifyReceipt?: (
     sessionId: string,
     text: string,
     options?: { readonly wakeup?: boolean; readonly headline?: string },
   ) => Promise<void>
-  /** 诊断发射缝（diag-face-consolidation——问询/回执 fail-soft 告警走 diag 面；缺席 = console 兜底） */
+  /** 诊断发射缝（问询/回执 fail-soft 告警走 diag 面；缺席 = console 兜底） */
   readonly diag?: ForgeDiagEmitFace
 }
 
@@ -568,7 +568,7 @@ export function createUserQuestionsEscalation(
       if (deps.notifyReceipt === undefined) return
       const receipt = renderEscalationReceipt(escalation, outcome)
       try {
-        // 回执唤醒径（loop-event-delivery）：send(nextStep, true) 即时唤醒主 agent——
+        // 回执唤醒径：send(nextStep, true) 即时唤醒主 agent
         // 含答案文本（裁决 label 全文在 receipt.text），人已答必有回响且有唤醒。
         await deps.notifyReceipt(escalation.ownerSessionId, receipt.text, {
           wakeup: true,

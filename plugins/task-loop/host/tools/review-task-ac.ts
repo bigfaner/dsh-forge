@@ -1,4 +1,4 @@
-// review_task_ac 工具（ac-projection-alignment-and-review §2.3 t9——主会话 AC 复核动词）：
+// review_task_ac 工具（主会话 AC 复核动词）：
 // 仅主会话可用——worker 会话身份（dispatch-core workerSourceTasks 注册表，spawnClaimed
 // 登记缝）调用即拒（add_task ERR_WORKER_ADDTASK_DENIED 同族双保险的 execute 面；注册面
 // 由 FORGE_DENY_IN_WORKER 承载）。入参 slug/local_id/results/note；每条 results 项
@@ -6,7 +6,7 @@
 // 判据校验（纯任务域，不读 spec）单源在域动词 reviewTaskAc（domain/tasks/service.ts）：
 // criterion 归一化（trim + 全半角折叠，ac-match normalizeCriterion 同源）后等于该任务
 // 定义判据之一或该任务任一历史结算项判据，否则拒收并列出可用定义判据。
-// t10（ac-projection-alignment-and-review §2.3 续）：sources 覆盖闸——results 各条 sources
+// sources 覆盖闸——results 各条 sources
 // 并集须覆盖该任务最新结算中全部不可对齐项（ac-match 对齐函数判定），否则拒收并列出未
 // 覆盖项；回执预演——每条结论对齐到哪条任务定义判据（exact/prefix/none）+ 仍未对齐的定义
 // 判据清单写进回执；落库——追加一条结算记录（原记录保留），evidence_json 增 source=review

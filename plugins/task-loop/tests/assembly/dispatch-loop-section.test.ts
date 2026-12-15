@@ -1,5 +1,4 @@
-// assembly · forge:task-loop 段装配注册（会话级门控——用户裁决 2026-12-08，反转
-// task-loop-status-off-system-prompt 的主会话无条件常驻）：
+// assembly · forge:task-loop 段装配注册（会话级门控——主会话非无条件常驻）：
 // 装配期经 taskLoopPlugin 本体注册到官方 systemPrompt.section 通道。断言：
 // ① inject 名单、段注册（name/order 650）；
 // ② text 回调按 context.agent.session.header.origin 二选一——子会话（origin='subagent'）

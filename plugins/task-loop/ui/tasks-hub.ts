@@ -2,14 +2,14 @@
 // dsh web / desktop = forgeTasks follow 流（@Remote mode:'stream'——先 baseline 后增量帧，
 // workspace-controller feed 同型）+ 快照镜像；流不可达（face 缺席/流抛错）= 降级终态
 // （投影快照单源 + 定时静默重取——体验优化降级，正确性 host 单点保证）。
-// 合并语义沿用壳侧 TasksChangedHub 判例：50ms 合并窗、latest-wins（零抖动零堆积）。
+// 合并语义沿用壳侧 TasksChangedHub 曾缺陷：50ms 合并窗、latest-wins（零抖动零堆积）。
 import type {
   ForgeTasksRpc,
   TaskBoardDtoView,
   TasksFollowQuery,
 } from './tasks-rpc.js'
 
-/** 合并窗 ms（壳侧 hub 判例同值——50ms 内多帧合一，latest-wins） */
+/** 合并窗 ms（壳侧 hub 同值——50ms 内多帧合一，latest-wins） */
 export const TASKS_HUB_MERGE_MS = 50
 
 /** 降级静默重取间隔 ms（流不可达终态——轮询重取非推送） */

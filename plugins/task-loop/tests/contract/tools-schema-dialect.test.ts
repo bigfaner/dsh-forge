@@ -1,8 +1,8 @@
-// 12 员工具定义官方注册面契约测试（spec「方言契约测试」段——判例：官方 ctx.tools.register
+// 12 员工具定义官方注册面契约测试（官方 ctx.tools.register
 // 用 @deepseek-ai/dsh-tools 的受限 JSON Schema 方言校验 parameters / output.schema，违反即
 // 抛错——注册被拒、工具静默缺席，而桩注册面不校验 schema，单测全绿放行。写法照
 // plugins/markdown-kit/tests/host/tools/validate-mermaid.schema.test.ts）：官方校验器本体
-// （devDependency 精确 pin， 声明）直检 12 员工具定义：
+// （devDependency 精确 pin）直检 12 员工具定义：
 // ① parameters 过 assertObjectJsonSchema；
 // ② output.schema 过 assertSupportedJsonSchema；
 // ③ 方言钉：顶层（根及其 oneOf 分支）additionalProperties:false、嵌套 object

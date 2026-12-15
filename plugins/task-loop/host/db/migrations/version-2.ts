@@ -1,4 +1,4 @@
-// task-loop.db v2（task-tools-card-query——表结构节）——task_tasks 重建 + facets 列：
+// task-loop.db v2（表结构节）——task_tasks 重建 + facets 列：
 // ① 新增可空列 facets（JSON 字符串数组；NULL = 未声明 = 本 Spec 落地前建的存量卡，迁移不回填
 // context 旧提示）；②删除 estimated_time / breaking / coverage_threshold 三列。
 // 重建步纪律（plugins/spec v2 同配方）：单事务内「子表撤入零 FK 暂存表 → 新表 → 搬行 →

@@ -8,8 +8,8 @@
 // generic 档位：allow = 管线必备用具集 ∪ 执行基础集（见 WORKER_GENERIC_EXECUTION_TOOLS）。
 // bug 四动词（record_bug/resolve_bug/get_bug/list_bugs）为跨域条件段：project bugs 服务
 // 在场现查（调用期求值，检测结果不缓存——AGENTS 1.6）在场才并入 essentials；缺席 = warn
-// 留痕 + 剔除 + emitDiag。deny = 全局拒绝集 + forge 闭环（类型 → 族矩阵随类型职责迁移退役
-//——task-loop-expert-carried-tasks ，工具名族表与全局拒绝集保留）。
+// 留痕 + 剔除 + emitDiag。deny = 全局拒绝集 + forge 闭环（类型 → 族矩阵随类型职责退役，
+// 工具名族表与全局拒绝集保留）。
 import {
   globalToolNamesOfToolsFace as readToolNamesOfToolsFace,
   intersectToolNames,
@@ -50,27 +50,27 @@ export {
 
 /**
  * worker 面禁入的 forge 动词（矩阵 forge 族 = WORKER_FORGE_TOOLS 动词——submitTask +
- * recordBug/resolveBug 两 bug 写径 + getBug 链上下文读径（bug-recurrence-chain——fix-bug
+ * recordBug/resolveBug 两 bug 写径 + getBug 链上下文读径（fix-bug
  * coding-fix worker 放行）+ forgeDirs/forgeResolvePath 目录查询双只读径；addTask 不入
  * worker 面（任务派生权限归主会话与循环处置层——execute 面 ERR_WORKER_ADDTASK_DENIED
  * 双保险）。名单 = 本插件 FORGE_TOOL_NAMES ∪ dispatchTask − WORKER_FORGE_TOOLS（单测同步
  * 守护）——其余 deny（updateTask/transitionFeature 等；listBugs 台账查询面分治主 agent；
- * transitionFeature 相位转移入口（implicit-stage-approval §2.3——仅主 agent，worker 面无代转
+ * transitionFeature 相位转移入口（仅主 agent，worker 面无代转
  * 相位动词））。
  * 任务域只读查询四员（query_task / list_tasks / task_stats / query_impl_checkpoints）不在
- * 本名单（用户裁决 2026-12-06）：查询类工具所有专家一律自带（lib-api
+ * 本名单：查询类工具所有专家一律自带（lib-api
  * EXPERT_BUILTIN_QUERY_TOOLS，经档案 tools 并入 expert 档 allow）；generic 档 allow 为
  * keep-only、不含它们，故放开对 generic 档零影响。处置代理面另有显式拒绝
  * （TRIAGE_TASK_QUERY_DENY）——一次性分类器任务域动词恒拒。
- * 官方宿主（DSH harness）迁移判例：工具注册名 = snake_case（tools/submit-task.ts
+ * 官方宿主（DSH harness）曾缺陷：工具注册名 = snake_case（tools/submit-task.ts
  * TOOL = "submit_task" 单源）；本表，且只收**真机注册面在场的名**——未注册名
  * （transitionFeature/listBugs/aggregateBugs/
  * validateMermaid 等）入 deny 会在探针缺席时被 driver restrict 未知名 loud 校验
- * 拆一切 spawn（判例 plugin-task-loop：camelCase 旧名 + 未注册名直落 deny
+ * 拆一切 spawn（camelCase 旧名 + 未注册名直落 deny
  * 连续 3 次 spawn 失败停循环）。探针在场时未知 deny 名会被求交剔除（双保险）。
- * add_tasks 入 deny（任务派生权限归主会话/循环处置层——task-tools-card-query：add_task 与
+ * add_tasks 入 deny（任务派生权限归主会话/循环处置层：add_task 与
  * batch_add_tasks 已合并为 add_tasks，单/批同语义同拒）。knowledge 归并双 tool（knowledge_supersede/knowledge_reinstate）为
- * harness 全局注册名，保留 deny（用户裁决 2026-11-05——唯一放行径 = 专家档案
+ * harness 全局注册名，保留 deny（唯一放行径 = 专家档案
  * tools 白名单 WORKER_EXPERT_RELEASABLE_DENY 或主会话）。
  */
 const FORGE_DENY_IN_WORKER: readonly string[] = [
@@ -86,7 +86,7 @@ const FORGE_DENY_IN_WORKER: readonly string[] = [
 ]
 
 /**
- * 档案可放行 deny 名单（knowledge-stage2-followups #2 用户裁决 2026-11-05）：deny 默认
+ * 档案可放行 deny 名单：deny 默认
  * 面中唯一可经专家档案 tools 白名单显式解锁的名——档案（如项目层 distill 专家）tools 含
  * 该名时从 deny 剔除（keep-only allow 本就全量约束，deny 残留只会拆 spawn）。刻意收窄
  * 名单而非通用「档案在即解锁」：addTask/validateMermaid 等其余 deny 名不随档案放行
@@ -139,7 +139,7 @@ export const WORKER_PIPELINE_ESSENTIAL_TOOLS: readonly string[] = [
 ]
 
 /**
- * generic 档执行基础集（真机判例 expert-builtin-redistribution t-ac2 四轮阻塞定谳）：
+ * generic 档执行基础集：
  * 原宽度（管线必备两员）建立在「专家路由恒在场」假设上——专家缺席宿主（experts 服务
  * 未装载 档案未命中 / experts 服务 cwd 锚在桌面宿主解析失效）下 generic 档是常态，
  * keep-only 两员把写/执行族全滤除，worker 结构性瘫痪（todo_write 建单后零执行能力，
@@ -181,7 +181,7 @@ export const WORKER_BUG_ESSENTIAL_TOOLS: readonly string[] = [
 export interface DeriveWorkerToolFilterOptions {
   /** project bugs 服务在场现查（true = bug 三动词并入管线必备；false/undefined = 剔除 + warn） */
   readonly bugsPresent?: () => boolean
-  /** 诊断发射缝（剔除留痕——diag-face-consolidation 配方；缺席 = 零留痕静默剔除） */
+  /** 诊断发射缝（剔除留痕） */
   readonly diag?: ForgeDiagEmitFace
   /** 诊断归属项目 id（可选透传） */
   readonly projectId?: string
@@ -313,9 +313,9 @@ export function intersectAllowNames(
 
 /**
  * 处置代理面禁入的 forge 动词（worker 名单剔除台账只读工具与 add_tasks——loop-recurrence-
- * hardening §2.2.1：get_bug 放开供台账深挖（在场面）；add_tasks（原 add_task 放行判例随
- * task-tools-card-query 合并更名）放开 = 处置派生径
- * （用户裁决 2026-11-02——triage 分类后建 fix 卡与 execute 面 worker 拒收的身份分流
+ * get_bug 放开供台账深挖（在场面）；add_tasks（原 add_task 放行随
+ * 合并更名）放开 = 处置派生径
+ * （triage 分类后建 fix 卡与 execute 面 worker 拒收的身份分流
  * 「main session and the loop triage layer 放行」对齐）；写面（record_bug/resolve_bug/
  * submit_task）与任务域动词恒 deny。
  */
@@ -324,7 +324,7 @@ const TRIAGE_FORGE_DENY: readonly string[] = FORGE_DENY_IN_WORKER.filter(
 )
 
 /**
- * 处置代理面禁入的任务域只读查询四员：worker 面自用户裁决 2026-12-06 起放开（查询类
+ * 处置代理面禁入的任务域只读查询四员：worker 面放开（查询类
  * 工具所有专家自带，经档案 tools 并入 expert 档 allow），但处置代理不是专家——一次性
  * 分类器只做决策与台账深挖，任务域动词恒拒不变，故从 worker 名单移出后在此显式承载。
  * 与 lib-api EXPERT_BUILTIN_QUERY_TOOLS 的任务查询段逐字同源（单测守护）。
@@ -337,7 +337,7 @@ const TRIAGE_TASK_QUERY_DENY: readonly string[] = [
 ]
 
 /**
- * triage 额外写面 deny（plugin-task-loop 判例）：contracts 名表 forge 族键仍为旧宿主
+ * triage 额外写面 deny：contracts 名表 forge 族键仍为旧宿主
  * camelCase 名（plugin-forge legacy 在册——不可单方），triage deny 不再全量收编名表键，
  * forge 写面（结算/缺陷写径）改在此显式列名（本宿主注册名）。
  */
@@ -348,7 +348,7 @@ const TRIAGE_EXTRA_DENY: readonly string[] = [
 ]
 
 /**
- * 处置代理 toolFilter（第二层——「收窄工具面」的只读放开形，loop-recurrence-hardening
+ * 处置代理 toolFilter（第二层——「收窄工具面」的只读放开形，
  * §2.2.1）：一次性处置代理只做决策与台账深挖不执行——已知工具名 deny，唯 get_bug
  * 只读台账工具放行（问题分类器自主深挖缺陷背景与 errorType 语义归类；缺陷写面/任务域
  * 写动词/shell/fs 恒 deny——越权动作结构性不可达；输出契约 = 终态 output 文本内的 JSON
@@ -362,16 +362,16 @@ export function deriveTriageToolFilter(registeredTools?: readonly string[]): {
 } {
   const deny = new Set<string>(WORKER_GLOBAL_DENY_TOOLS)
   // 名表按族收编、forge 族除外（键为旧宿主 camelCase 名——未注册名入 deny 会被 restrict
-  // loud 校验拆 spawn；forge 面写径由 TRIAGE_EXTRA_DENY 显式承载，判例 plugin-task-loop）
+  // loud 校验拆 spawn；forge 面写径由 TRIAGE_EXTRA_DENY 显式承载，）
   for (const [name, fam] of Object.entries(WORKER_TOOL_NAME_FAMILY)) {
     if (fam !== 'forge') deny.add(name)
   }
   for (const name of TRIAGE_FORGE_DENY) deny.add(name)
   for (const name of TRIAGE_TASK_QUERY_DENY) deny.add(name)
   for (const name of TRIAGE_EXTRA_DENY) deny.add(name)
-  // 只读放开 + 处置派生径（loop-recurrence-hardening §2.2.1 + 用户裁决 2026-11-02）：
+  // 只读放开 + 处置派生径：
   // get_bug = bug 台账单条全卡/链上下文只读径（在场面）；add_tasks = 处置分类后建 fix 卡
-  // 派生径（task-tools-card-query 合并更名，原 add_task 判例）。其余写面不可达断言不变
+  // 派生径。其余写面不可达断言不变
   // （record_bug/resolve_bug/submit_task 仍在 deny）。
   deny.delete('get_bug')
   deny.delete('add_tasks')

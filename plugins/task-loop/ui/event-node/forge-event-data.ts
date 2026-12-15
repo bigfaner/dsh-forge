@@ -1,4 +1,4 @@
-// 消息面事件折叠条目组节点数据面（定位：业务——loop-event-delivery；壳树自持纯模块）。
+// 消息面事件折叠条目组节点数据面（定位：业务）。
 // 边界纪律（forge-progress-data 先例）：守卫归唯一 runtime 消费者（壳树视图），
 // client 树零引用（定义面数据透传 unknown 不窄读）。
 // 数据纪律：形状防御（client-plugin forgeEventGroupDefinition.buildViewNode data 窄收投影
@@ -217,7 +217,7 @@ export function forgeEventGroupCount(
   return `今日 ${range}`
 }
 
-// ─────────────────── 循环进度卡聚合（loop-message-consolidation） ───────────────────
+// ─────────────────── 循环进度卡聚合 ───────────────────
 
 /** 进度状态词（progress 卡任务行状态徽标——面板 DISPATCH_EVENT_STATUS_WORD 同语镜像） */
 export const FORGE_PROGRESS_STATUS_WORD: Readonly<Record<string, string>> = {
@@ -268,7 +268,7 @@ export interface ForgeProgressRowData {
  * 进度行聚合（面板 aggregateDispatchRowItems 同口径镜像——纯函数零 RPC）：
  * 每任务键最新态一行（后写覆盖），开始 = 首事件时戳、结束 = 最新时戳；
  * 无任务键的循环级事件收敛为单行最新态；池级 pending 快照（pool/pending）不进行轨。
- * triage 处置条目（triage-progress-row §2.2）走独立聚合键 `triage:{taskKey}`——不劫持
+ * triage 处置条目走独立聚合键 `triage:{taskKey}`——不劫持
  * 任务行「每任务键最新态」模型，任务终态后写覆盖不吞处置行（同任务键多 attempt 折叠
  * 一行，终态折入 note）。排序 = 循环级单行居首，任务行与处置行按开始时序。
  */

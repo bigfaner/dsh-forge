@@ -1,4 +1,4 @@
-// worktree 归拢主根推导 pin（2026-11-24 用户裁决二修：git 命令现查，禁自造路径剥取规则；
+// worktree 归拢主根推导 pin（git 命令现查，禁自造路径剥取规则；
 // 收敛：porcelain 解析/主检出判定/fail-soft 归 @dsh-forge/lib-path/project-root 单源，
 // 本面 = task-loop 键族消费面 pin——marker 触发 + 主根键派生 + fail-soft 回退语义不变）：
 // 任务子 tab 空数据真因（键族缝回退主根单键 + 任务键落 worktree 键）修口钉。诊断留痕

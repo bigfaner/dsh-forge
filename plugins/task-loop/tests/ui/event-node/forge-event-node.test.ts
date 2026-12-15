@@ -1,8 +1,8 @@
-// loop-event-delivery · 消息面事件折叠条目组定义单测：
+// · 消息面事件折叠条目组定义单测：
 // - stream fold 分组语义（连续事件同组追加 人类插话开新组 他形消息不分不染）
 // - 组节点发射判定（末成员独发 交棒重放 / isLatest 默认展开标记）
 // - 重放保真（fold 纯函数——事件重放/会话 fork 恒等）
-// forge-progress-card-invariant-hardening（D1+D3+D4）后形态：
+// （D1+D3+D4）后形态：
 // - D3：turn 台账拆除——turn/start、turn/end、assistant/message 零参与折叠与锚定，
 // anchorSeq 恒 = 组末成员真实 seq（每帧重导出）；既有锚定用例按新形态改写。
 // - D1：previousStateOf 只透传组数据——visible/anchorSeq 不由恢复值参与。

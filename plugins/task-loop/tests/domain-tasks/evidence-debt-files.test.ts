@@ -1,4 +1,4 @@
-// debtSpecViolationsOf 纯校验函数单测（loop-mechanics-followups §一）：分隔符归一、
+// debtSpecViolationsOf 纯校验函数单测：分隔符归一、
 // slug 按段全等（子串不命中）、存在性经注入 exists 指向临时目录、收集制不短路。
 import { existsSync, mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'

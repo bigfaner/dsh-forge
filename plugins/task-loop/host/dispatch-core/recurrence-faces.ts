@@ -1,4 +1,4 @@
-// dispatch-core · recurrence 生产装配面工厂（loop-recurrence-hardening——
+// dispatch-core · recurrence 生产装配面工厂（
 // 装配断链修复）：生产装配径两只读 face 的单一构造口。
 //
 // · findRecurrenceCandidates = bugs 域服务只读聚合的结构化消费（四域互禁不破——链构建与
@@ -6,15 +6,15 @@
 // · modelingReportPresent = probes 卷路径派生，探测 .forge/probes/<bugId>/ 顶层
 // （目录键 project.probes_dir 同径；关联锚 = recurrence 链成员 bugId——命中链任一成员
 // 存在报告 .md 即 true；非递归——incident 等子目录不扫，零清单配置）。proposals/
-// <slug>/issues/<localId>/ 轨已随 proposal 域退役（proposal-domain-retirement 机检——
+// <slug>/issues/<localId>/ 轨已随 proposal 域退役（机检
 // .forge/ 下无 proposals 目录）。探测面只读、三态：probes 卷可读但无报告 = false
 // （真报告不在场， 拦截保守成立）；readdirSync 抛错（IO 故障）= 'error'
-// （机制失能——消费侧 claim 放行 + warn 留痕，用户裁决：fail-soft 统一向「放行 + 可观测」）。
+// （机制失能——消费侧 claim 放行 + warn 留痕，fail-soft 统一向「放行 + 可观测」）。
 // 路径派生经注入面消费（probesDirOf——运行期取值走 deps 注入；
 // 派生缝缺席 = 机制失能同 'error' 形态——消费侧放行 + warn 留痕，不静默恒拦）。
 //
 // 疑似同族警示（submitTask）/ 同缝拦截（claim 守卫）/ triage 两信号 / add-fix
-// vars（判例注入）四处机制生产生效的装配前提——经本工厂注入 createLoopDriver /
+// vars（曾缺陷注入）四处机制生产生效的装配前提——经本工厂注入 createLoopDriver /
 // createTriageHook 生产 deps（index.ts 装配缝）。
 import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -65,7 +65,7 @@ function hasTopLevelReport(dir: string): boolean {
  * 建模报告探测（probes 卷非递归——三态：在场 true 真缺席 false / IO 故障或派生缝缺席
  * 'error'）：probes/<bugId>/ 顶层（命中链任一成员——关联锚 = recurrence 链成员 bugId，
  * 与 investigate-bug 技能 Step 3 落卷 `probes/<bugId>/` 同径，报告落 probes 即解除）。
- * proposals/<slug>/issues/<localId>/ 轨已随 proposal 域退役（proposal-domain-retirement
+ * proposals/<slug>/issues/<localId>/ 轨已随 proposal 域退役（
  * 机检——.forge/ 下无 proposals 目录，该轨恒不存在）。
  */
 function modelingReportPresentOf(

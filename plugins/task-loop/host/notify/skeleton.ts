@@ -9,7 +9,7 @@
 // ⑰ 专属——用户主动停止后禁止 agent 再行动，防停止后被再次派发）。
 // ③ 机制词黑名单——「处置代理/宿主循环/adopt/退避/follow-up/收口」零进消息面（#25：
 // 处置决策用户视角呈现，机制细节留 blueprint/decisions）。
-// 指引块豁免（task-loop-status-off-system-prompt）：validateNarrative 对消息尾部的
+// 指引块豁免：validateNarrative 对消息尾部的
 // 状态指引块（GUIDANCE_BLOCK_HEADER 起始标记行起、至消息末尾）整块豁免逐行「key: val」、
 // 值内冒号、机制词三项检查；类型行前缀与「下一步动作恰一行」照常生效。时间行（narrator
 // 发射面统一追加、位于摘要正文与指引块之间）为冒号豁免行。
@@ -31,7 +31,7 @@ export function typeLine(badge: string, key: string, value: string): string {
   return `[forge·${badge}] ${line(key, value)}`
 }
 
-/** 本地日期时间格式（2026-10-12 用户裁决「时间使用 LocalDateTime」——`YYYY-MM-DD HH:mm:ss`
+/** 本地日期时间格式（「时间使用 LocalDateTime」——`YYYY-MM-DD HH:mm:ss`
  * 本地时区；注入消息「时间」行与进度详情行同源） */
 export function formatLocalDateTime(at: Date = new Date()): string {
   const pad = (n: number): string => String(n).padStart(2, '0')
@@ -131,7 +131,7 @@ const COLON_EXEMPT_LINE_PREFIXES: readonly string[] = [
   '时间: ',
 ]
 
-/** 指引块起始标记行（task-loop-status-off-system-prompt/——挂起族与结算族六模板
+/** 指引块起始标记行（挂起族与结算族六模板
  * 末尾占位，narrator 发送前在此行之后填充指引全文；validateNarrative 以该行为整块豁免的
  * 起始标记，豁免范围 = 该行起至消息末尾。逐字节固定。）
  * （正本定义在 skeleton——纯文本面模块，templates.ts 转出复用既有导出面。） */

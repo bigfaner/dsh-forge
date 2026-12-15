@@ -1,5 +1,4 @@
-// ScheduleChip——conversation.input.left 列表槽状态钮（forge-schedule-chain-edit-and-chip
-// §五 / design/ui.md §一）。与官方「计划」钮（@deepseek-ai/dsh-client-ui-plan PlanChip）
+// ScheduleChip——conversation.input.left 列表槽状态钮。与官方「计划」钮（@deepseek-ai/dsh-client-ui-plan PlanChip）
 // 及 SpecChip（plugins/spec/ui/spec-chip.tsx）同型：读会话 forgeSchedule 投影的 wire
 // 客户端视图（useProjection 为渲染器标准 kit prop）。结构 = 单一胶囊面，内含标签
 // `Schedule`——纯展示，不绑定任何点击处理（AC 四.13）。

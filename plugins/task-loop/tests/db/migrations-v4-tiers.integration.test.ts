@@ -1,4 +1,4 @@
-// v4 档位列改名迁移（delivery-tiers-unification——集成层：真实 better-sqlite3 迁移链）：
+// v4 档位列改名迁移（集成层：真实 better-sqlite3 迁移链）：
 // 以 v3 版本线种存量行（facets 旧词表取值 + 含 facets 键的 evidence_json 结算行），
 // 重开触发 v1→v4，断言换算、保序去重、归空、NULL 保持、六值封闭与历史载荷逐字节守恒。
 import { mkdtempSync } from 'node:fs'

@@ -1,8 +1,8 @@
-/* 悬浮进度流面板样式（定位：业务——loop-event-delivery：对话列内 · 页签行之下 · 随
+/* 悬浮进度流面板样式（定位：业务：对话列内 · 页签行之下 · 随
  * dock 展开自动左移）。结构基准 = prototype.html .panel/.flow/.frow（信息结构）+ 令牌对齐
- * DESIGN.md；落位 = shell overlay（DispatchPanel 判例缝承袭——fixed + pointer-events:auto +
+ * DESIGN.md；落位 = shell overlay（DispatchPanel 缝承袭——fixed + pointer-events:auto +
  * dockkit 浮层层级）；视觉一律官方令牌（色/字/距/圆角/阴影——lint-tokens 机械执行）。
- * dsw-raw 豁免刻度（原型结构为准——TECH-styling-002）：宽 480[fix 判例承袭] /
+ * dsw-raw 豁免刻度（原型结构为准）：宽 480[fix 承袭] /
  * 头高 34 列表滚动高 264 组头行 26 行 min-h 悬浮球高 26 × 定宽 52 右缘 16 /
  * 顶距 8 拖移边距 4；组头微距 4/10、行内距 6/12 = 原型行内距刻度（官方字阶令牌无对应
  * 微距档）。 */
@@ -194,7 +194,7 @@
   background: var(--dsw-alias-state-business-tertiary);
 }
 
-/* 处置分析徽标（triage-progress-row §2.2——state-business 语义色，与执行中行同族但行头词可辨） */
+/* 处置分析徽标（state-business 语义色，与执行中行同族但行头词可辨） */
 .dswf-dep-status-triage {
   color: var(--dsw-alias-state-business-primary);
   border-color: var(--dsw-alias-state-business-primary);

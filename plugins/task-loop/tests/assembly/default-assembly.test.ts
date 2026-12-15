@@ -1,4 +1,4 @@
-// 重启重建等待处理的登记（end-of-loop-instruction——装配 reconcile 重建步集成灰盒）：
+// 重启重建等待处理的登记（装配 reconcile 重建步集成灰盒）：
 // 真实域服务进程内组装（':memory:' db + 临时 tasksHome），dispatch.jsonl 直写 loop-state 行，
 // 断言三条 AC——finish-all/timeout/halt 重建、suspend 按 S3 渲染 + scenario 沿用、
 // 循环来源已挂起任务入循环级「遗留」投影；另锚 不重建 会话补记 时序排序三边界。

@@ -1,4 +1,4 @@
-// retro-done 发射侧缺省接线单元测试（goal-auto-confirm-on-retro-done design §2 测试策略
+// retro-done 发射侧缺省接线单元测试（测试策略
 // §1 AC 1.3）：host 缺省接线（不传 config.onRetroDone）下记 retro-done 检查点——
 // ① forge/retro-done 恰好一次、载荷 = 检查点行的 projectKey 与 slug（AC 1.3）；
 // ② 事件到达时该检查点行已可读（发点在检查点行落库之后——AC 1.4）；

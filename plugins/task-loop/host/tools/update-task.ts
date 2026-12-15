@@ -1,4 +1,4 @@
-// update_task tool（task-tools-card-query——入参面收口 15 → 12：estimated_time /
+// update_task tool（入参面收口 15 → 12：estimated_time /
 // coverage_threshold / depends_on_append退役；depends_on 改为 {add, remove} 增量调整；
 // tiers 可改、取值校验同建卡；返回前置节带边来源 origin）。定位 = 域动词薄封装：updateTask
 // （update.ts，dependsOn 整体置换 + 存活边保留原 origin），本文件做 snake_case 入参收窄 +

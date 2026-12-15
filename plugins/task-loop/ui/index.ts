@@ -12,7 +12,7 @@
 // ④ 概览 dock tab → sidebarRightTabs 类型 + sidebar.right.pane.tab keyed 概览键
 // （双形态注册切换 + 主指标 AC 核销进度；dock-tabs-face）
 // ⑤ tasks-changed 订阅 → forgeTasks follow 流 + 快照镜像（tasks-hub——50ms 合并窗
-// latest-wins 判例沿用；降级终态 = 静默重取）
+// latest-wins 沿用；降级终态 = 静默重取）
 // ⑥ forge:tasks/* 读通道 → forgeTasks Typert namespace 快照方法族（tasks-rpc——键名
 // 沿用、transport改型；./remote 生成工件锁两半形状）
 //
@@ -20,8 +20,8 @@
 // entry fiber 依赖表 Loader 级等待 + 后到补激活[ 候选 A 配方]；'remote' 边
 // 主面不消费——namespace 边由 apply 期 ctx.inject 子 fiber 声明，主插件声明 = 等待自身
 // apply 产物自锁死锁，project w33 真机实证；sessions/uiWorkspace/sidebarRightTabs 消费
-// 点现查不经静态边——官方服务惰性实例化，apply 点 undefined 闭包缓存判例）。
-// locale 入 inject 名单——官方缝声明边（knowledge 同型判例：
+// 点现查不经静态边——官方服务惰性实例化，apply 点 undefined 闭包缓存曾缺陷）。
+// locale 入 inject 名单——官方缝声明边（knowledge 同型曾缺陷：
 // 缺声明 = apply 期 cannot get property "locale" without inject → 注册链中断）；缺席
 // fail-soft 不阻断（label 回退 NS 键名）。
 import { registerConversationToolFaces } from './conversation-views-face.js'
@@ -183,7 +183,7 @@ function registerLocaleDicts(ctx: Context): void {
   }
 }
 
-/** Schedule 进度钮注册（forge-schedule-chain-edit-and-chip——design/ui.md §六：conversation.input.left 列表槽、id `@dsh-forge/task-loop`、order；inject 闭包返回空记录，投影读取走渲染器 useProjection 不占 inject 名额）。 */
+/** Schedule 进度钮注册（design/ui.md §六：conversation.input.left 列表槽、id `@dsh-forge/task-loop`、order；inject 闭包返回空记录，投影读取走渲染器 useProjection 不占 inject 名额）。 */
 function registerScheduleChip(slots: SectionSlotsFace): void {
   try {
     if (

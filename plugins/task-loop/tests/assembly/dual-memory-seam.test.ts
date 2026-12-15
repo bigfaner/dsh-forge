@@ -32,7 +32,7 @@ import { PROJECT_DIR_ENTRIES } from '../../../project/host/dirs/project-entries.
 import { KNOWLEDGE_DIR_ENTRIES } from '../../../knowledge/host/index.js'
 import { EXPERT_SQUAD_DIR_ENTRIES } from '../../../expert-squad/host/index.js'
 
-// 注入侧单点规范化（forge-home-path-canonicalization AC-3 单元等价口径）：联接入口 dsh home
+// 注入侧单点规范化：联接入口 dsh home
 // 经注入侧规范化后，注册表派生（forge.home / task_loop.runtime_dir / task_loop.task_dir /
 // knowledge.global / expert_squad.experts）全为真实路径写法；未归拢分支工作区同样以真实
 // 主检出拼写派生。联接/符号链接建不了则跳过并说明。工具面真机取证归 兜底。

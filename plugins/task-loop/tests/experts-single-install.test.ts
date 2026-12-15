@@ -1,4 +1,4 @@
-// task-loop 单装降级门（expert-builtin-redistribution t-ac11）：无 expert-squad 时
+// task-loop 单装降级门：无 expert-squad 时
 // ① 映射 10 键经 plugin 层 root 可扫描——registerRoot 缺席时直读不依赖（plugin-forge 式
 // node:fs 直读随包 experts/ 目录配方，结构与 tests/experts-coverage.test.ts 同构）；
 // ② 专家缺席走通用 worker 兜底档——同 tests/dispatch/worker-route.test.ts 结算门既有
@@ -27,7 +27,7 @@ function frontmatterName(file: string): string | undefined {
 
 describe('单装降级门：plugin 层 root 直读（registerRoot 缺席时直读不依赖）', () => {
   // 随包预设专家档案 10 人格键（DEFAULT_EXPERT_MAPPING 已随类型键退役删除——
-  // task-loop-expert-carried-tasks ；键面快照改本文件自持清单）
+  // ；键面快照改本文件自持清单）
   const mappingKeys = [
     'feature-builder',
     'bug-hunter',

@@ -1,4 +1,4 @@
-// loop-event-delivery · ForgeEventEntries 组件单测（renderToStaticMarkup 静态面——
+// · ForgeEventEntries 组件单测（renderToStaticMarkup 静态面
 // ForgeProgressNode.test 同型）：组头摘要 + 逐条行族色 + 他形零残留 + 默认展开语义。
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'

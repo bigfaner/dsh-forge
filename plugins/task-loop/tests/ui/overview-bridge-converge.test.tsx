@@ -1,4 +1,4 @@
-// 概览 seat 桥订阅收敛（plugin-interaction-contract——订阅收敛到订阅助手）：
+// 概览 seat 桥订阅收敛（订阅收敛到订阅助手）：
 // OverviewSeat 不再挂载期取一次桥并长期持有——inject 递 lib-ui 订阅助手 store，组件
 // useSyncExternalStore 直订；真实 cordis Context 作服务键注册表（替身只有桥对象本身），
 // 覆盖：提供方后装载 → 下一次取面取到桥；换代 → 收敛到新桥；卸载 → 降级 undefined；

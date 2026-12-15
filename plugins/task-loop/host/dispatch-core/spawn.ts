@@ -13,7 +13,7 @@ export interface SpawnWorkerRequest {
   /** 取消信号（exec.signal 透传；缺省 = 新建——驱动面要求必填） */
   readonly signal: AbortSignal
   /**
-   * 工具收窄面（expert-squad-forge 放宽——官方完整 ToolRestriction 的结构镜像：
+   * 工具收窄面（官方完整 ToolRestriction 的结构镜像：
    * @deepseek-ai/dsh-tools lib/types/index.d.ts ToolRestriction {allow?, deny?}，
    * 语义 = allow（keep-only，仅保留名单）→ deny（remove，再移除名单）同体叠加；
    * 本插件 boundaries 白名单禁新增 @deepseek-ai import，故结构化声明 + 锚注释对齐。
@@ -29,7 +29,7 @@ export interface SpawnWorkerRequest {
     readonly model: string
     readonly reasoningEffort?: ReasoningEffortLevel
   }
-  /** 子会话标签（任务键 · 任务名——worker 子会话标题；用户裁决 2026-10-10：编号+名称） */
+  /** 子会话标签（任务键 · 任务名——worker 子会话标题；：编号+名称） */
   readonly label?: string
   /**
    * worker persona（S2 分层承载——composePersona 产出，经上游
@@ -38,7 +38,7 @@ export interface SpawnWorkerRequest {
    */
   readonly persona?: string
   /**
-   * worker 会话 cwd 钉定检出（判例修复——worker 会话未钉定 worktree、提交落 main）：
+   * worker 会话 cwd 钉定检出（worker 会话未钉定 worktree、提交落 main）：
    * loopSourced 派发携带发起循环的检出路径（LoopRecord.worktree），spawn 实现侧机械核销
    * 「worker 会话工作目录 = 发起循环的检出」——不依赖 spawn 时点环境 cwd。缺席（工具壳
    * 非 loopSourced 径）= 不携带键，行为零变化。

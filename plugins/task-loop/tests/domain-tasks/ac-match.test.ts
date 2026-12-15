@@ -670,7 +670,7 @@ describe('t3 对齐接线（任务定义判据单源 + 进度读面同源 + 前�
 })
 
 /**
- * t11（ac-projection-alignment-and-review §2.3）：复核记录是该任务最新结算行——spec 投影
+ * t11：复核记录是该任务最新结算行——spec 投影
  * （matchAcSettlements）与进度读面（latestSettlementsByTask）均按复核追加行计算。
  * 服务面本就取链内最新行（settlement-repo 排序锚末位），无需改动——用例钉住该口径。
  */

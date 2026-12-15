@@ -62,13 +62,13 @@ export interface LoopRecord {
   /**
    * 任务循环运行时目录绝对路径（task_loop.runtime_dir 同径——{containerDirOf(projectId)}/{slug}）。
    * 两个写点：循环启动（driver start）与重启重建（default-assembly buildRebuiltRecord）；
-   * S4 渲染面只读登记、不查库（用户裁决 2026-11-30：注入尽量用真实值）。缺席 = 旧登记
+   * S4 渲染面只读登记、不查库（注入尽量用真实值）。缺席 = 旧登记
    * 兼容，「无阻塞项后」行回落到不带路径的措辞。
    */
   readonly runtimeDir?: string
   inFlight?: LoopInFlight
   /**
-   * forge/loop-started 已发标记（plugin-interaction-contract——每循环实例至多发一次，
+   * forge/loop-started 已发标记（每循环实例至多发一次，
    * 内存态记在本实例上：重启即空（新实例重发，spec 侧幂等吸收）；挂起续接 resume 仍在
    * 同一实例内，已发过不再发）
    */
@@ -95,7 +95,7 @@ export interface LoopRecord {
    */
   flywheel?: LoopFlywheelRecord
   /**
-   * 重启重建投影（end-of-loop-instruction——重建径写入，运行径零写）：
+   * 重启重建投影（重建径写入，运行径零写）：
    * · lastLoopState = 容器 dispatch.jsonl 最后一条 loop-state 快照——suspend 重建时
    * scenario 沿用原值（渲染与后续消费面的场景词单源；认领径的沿用上一条记忆仍归
    * driver 的实例域 WeakMap，重建登记无该记忆 = 回落确认清除词，两径互不替代）；
@@ -173,7 +173,7 @@ export interface LoopRegistry {
   /** stop 作用域读数（ownerSessionId = 敲指令会话——仅停本会话循环） */
   byOwner(ownerSessionId: string): LoopRecord | undefined
   /**
-   * 会话触达标记（forge:task-loop 段会话级门——用户裁决 2026-12-08）：会话发起过循环即粘性
+   * 会话触达标记（forge:task-loop 段会话级门）：会话发起过循环即粘性
    * 记入，循环终态注销后不清除（段文本不随循环起停回摆）。进程内不持久化，重启即空。
    */
   engage(sessionId: string): void

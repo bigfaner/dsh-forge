@@ -1,4 +1,4 @@
-// AC 建卡门测试（spec task-loop-ac-required-on-create——addTask / updateTask 域层单条门）。
+// AC 建卡门测试（addTask / updateTask 域层单条门）。
 // 判据单源 = ac-predicate.ts 纯谓词；缺席、空数组、任一条 trim 后为空白三者同拒（ERR_AC_REQUIRED），
 // 零落库；updateTask 给定且不合格 → 拒（带 taskRef、ac_json 不变），存量 0 AC 任务追加非空 AC 仍合法。
 import { beforeEach, describe, expect, it } from 'vitest'

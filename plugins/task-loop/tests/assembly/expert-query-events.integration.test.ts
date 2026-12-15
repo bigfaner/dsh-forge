@@ -1,4 +1,4 @@
-// experts 查询事件贯通（plugin-interaction-contract-m2——test-strategy §2 事件 4/5
+// experts 查询事件贯通（test-strategy §2 事件 4/5
 // task-loop 发射半 + §1 AC 3.4 派发路由钉）：真实 cordis Context 上装 task-loop +
 // expert-squad 两真实插件（配方 = dir-keys-handshake.integration.test.ts mount 同款），
 // 发射方做真实动作、断言发射方取到的返回值：

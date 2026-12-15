@@ -1,4 +1,4 @@
-// solo 装载贯通（plugin-interaction-contract-m2 AC 2.3 / AC 3.4 task-loop 侧——test-strategy
+// solo 装载贯通（AC 2.3 / AC 3.4 task-loop 侧——test-strategy
 // §1）：真实 cordis Context 只装 task-loop 本插件——不提供任何 project 五缝键、
 // 不装 project、不提供 experts、不装 expert-squad——await 装载不抛错、插件激活成功
 // （在场问询应答监听自证在场；forgeTasks 具名服务 provide 已退役，键零在场）。

@@ -1,4 +1,4 @@
-// spec↔task-loop 告知事件贯通与拆线 pin（plugin-interaction-contract——公共夹具升级）：
+// spec↔task-loop 告知事件贯通与拆线 pin（公共夹具升级）：
 // 真实 cordis Context（配方 = 探针 .forge/probes/cordis-sibling-plugin-event-reach/probe.mjs
 // world + plugins/spec/tests/assembly/spec-tiers-query.test.ts 真实 Context 先例）上装两个
 // 真实插件，跨插件流转全部走 cordis 官方面（reflect.provide / on / emit / serial）。
@@ -684,7 +684,7 @@ function diagLinesOf(m: Mounted): DiagLineRec[] {
   return lines
 }
 
-// ─────────────────────────── forge/retro-done 缺省接线贯通（goal-auto-confirm-on-retro-done AC 1.5） ───────────────────────────
+// ─────────────────────────── forge/retro-done 缺省接线贯通 ───────────────────────────
 //
 // ① AC 1.5：双插件装配不传 config.onRetroDone（缺省接线 = 编排判定 + emit 组合闭包），
 // 真实驱动（record_impl_checkpoint 工具正门）记 retro-done，两个消费者都断言——
@@ -773,7 +773,7 @@ describe('forge/retro-done 缺省接线贯通（真实 cordis Context——不�
   }, 20_000)
 })
 
-// ─────────────────────────── forge/retro-done 自动确认三起点（goal-auto-confirm-on-retro-done AC 2.1） ───────────────────────────
+// ─────────────────────────── forge/retro-done 自动确认三起点 ───────────────────────────
 //
 // 双插件真实 cordis 装配（mountPlugins 缺省接线——不传 config.onRetroDone）上，Goal 三个
 // 起点在记 retro-done 前后各断言一次（前后夹住变化，不恒真）。断言统一经 spec 域读面
@@ -950,7 +950,7 @@ describe('forge/retro-done 自动确认（真实 cordis Context——三起点�
   }, 20_000)
 })
 
-// ─────────────────────────── forge/retro-done 自动确认边界（goal-auto-confirm-on-retro-done AC 2.4） ───────────────────────────
+// ─────────────────────────── forge/retro-done 自动确认边界 ───────────────────────────
 //
 // 双插件真实 cordis 装配（mountPlugins 缺省接线）上补三案：非待确认档不动、全部完成后
 // spec 链式收口到 awaiting_acceptance（经抽出的单一份实现 chainCloseSpecIfAllGoalsComplete，
@@ -1145,7 +1145,7 @@ describe('forge/retro-done 自动确认边界（真实 cordis Context——不�
   }, 20_000)
 })
 
-// ─────────────────────────── forge/retro-done 自动确认查询面可读（goal-auto-confirm-on-retro-done AC 3.11） ───────────────────────────
+// ─────────────────────────── forge/retro-done 自动确认查询面可读 ───────────────────────────
 //
 // 呈报会话不靠事件回传（未确认结果不回传），而是经既有 query_spec 读面（goals +
 // latestReviews）读各 Goal 的当前状态与最新复核结论，据此列明已自动确认与未确认的

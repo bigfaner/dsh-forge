@@ -1,4 +1,4 @@
-// dispatch 编排门单测（forge-schedule-command §4 测试策略第 4 类——门改读投影 done）：
+// dispatch 编排门单测（门改读投影 done）：
 // 门判定纯函数矩阵（开门序逐格：open / head=null 恒过 链头放行 / removed-from-chain /
 // 门② 上一节点未收口拒 非链头拒附 stop 指引）；门工厂经投影读缝桩（仅投影缝缺席
 // 关门——检查点读面不进门，deps 形状 pin）；拒绝路径诊断（event 'forge-schedule'，

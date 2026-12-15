@@ -8,7 +8,7 @@
 // unavailable（typed RemoteError 抛出——code 保真过 wire，gateway 保真折叠。注意：
 // project 的 unavailable 抛普通 new Error、gateway 折 gateway/internal，本插件为
 // 更强的 typed 形态，不与其「形态一致」）。
-// 键族聚合（2026-11-24 用户方案 A）：快照族 list/stats/graph/follow 按键族聚合
+// 键族聚合（）：快照族 list/stats/graph/follow 按键族聚合
 // （keyFamilyOf = 主根键兜底 + forge.worktrees 注册面 worktree 键增量补充——写侧
 // 已按 worktree 形态确定性归拢主根键，注册缝缺席 = 回退主根兜底单键）；非快照操作面维持单键 keyOf。
 //
@@ -30,7 +30,7 @@ import { rootCtxOf } from '@dsh-forge/lib-util'
 import { serialEmitFaceOf, type HostCtxFace } from '../faces.js'
 import { TASK_STATUSES, type TaskStatus } from '@dsh-forge/lib-api/labels'
 import { canonicalizePath, projectKeyOf } from '@dsh-forge/lib-path'
-// 五缝退役（plugin-interaction-contract-m2）：forge.projects/forge.worktrees 服务键读取
+// 五缝退役：forge.projects/forge.worktrees 服务键读取
 //退役，改经 forge/project-ports-query 查询事件现取端口快照（serial 异步——await 后再判定）。
 import { queryForgeProjectPorts } from '@dsh-forge/lib-api/plugin-events'
 // 快照族入参的 wire 契约单源（lib/api TasksChannelRequests——界面侧同此契约）：身份 projectId，
@@ -552,7 +552,7 @@ export class ForgeTasksRemote extends TypertRemoteService {
   }
 
   /**
-   * 键族解析（2026-11-24 用户方案 A——快照族按键族聚合；同日用户裁决——worktree 归拢
+   * 键族解析（—快照族按键族聚合；—worktree 归拢
    * 确定性化）：主根键恒为键族**兜底成员**（写侧 tool-family resolveProjectKey 已按
    * `{root}\.forge\worktrees\<name>` 形态确定性归拢主根键——不依赖本缝在场，缝缺席
    * ≠ 归拢失效）；forge.worktrees 注册缝降级为**增量补充**（存量 worktree 键行仍经
@@ -866,7 +866,7 @@ export function registerForgeTasksRemote(
     `[task-loop-typert] Typert 遥控器注册完成：registered=[${registered.join(', ')}] degraded=[${degraded.join(', ')}] pending-inject=[${pending.join(', ')}]`,
   )
   // 注册后自探针（boot 竞速根治）：registered 族立即经 gateway invoke 直探零副作用读面
-  //——serve 层认领自证（装配序判据 = 本探针时点晚于注册、早于 client mount 首探）。
+  // serve 层认领自证（装配序判据 = 本探针时点晚于注册、早于 client mount 首探）。
   // fail-soft：结果只落诊断（ok=info 形完成行、失败=失败因），不阻载。
   if (
     typeof deps.selfProbe === 'function' &&

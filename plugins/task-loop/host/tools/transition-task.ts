@@ -1,4 +1,4 @@
-// transition_task tool（task-tools-transition）。定位 = 域动词薄封装：
+// transition_task tool。定位 = 域动词薄封装：
 // transitionTask（transition.ts，face='tool' 边矩阵先验 + reason 必带 + 审计落时间线），
 // taskId 经 queryTask 按 slug + local_id 两显式参解析（query-task 读单源查捞同径）。
 // in_progress 任务：合法目标仅 suspended/interrupted，经循环面执行——按容器 slug
@@ -117,7 +117,7 @@ function renderTransitionResult(
       text: [
         `✓ task ${where}transitioned (${v.slug}) — now [${v.taskStatus}]`,
         ...(args.reason !== undefined ? [`- reason: ${args.reason}`] : []),
-        // 续跑预期如实呈报（task-tools-transition——不做自动恢复）：interrupted 卡
+        // 续跑预期如实呈报（不做自动恢复）：interrupted 卡
         // 不随循环 resume 批量恢复（走既有 adopt 径）；suspended 卡由 resume 序批量恢复 pending。
         ...(v.taskStatus === 'interrupted'
           ? [
@@ -193,7 +193,7 @@ export function createTransitionTaskTool(deps: {
           projectKey,
           taskRef: { slug, localId },
         })
-        // 在飞径（task-tools-transition）：in_progress 仅 suspended/interrupted 两个目标，
+        // 在飞径：in_progress 仅 suspended/interrupted 两个目标，
         // 经循环面执行——driver.pause 先发中断信号再真化状态；其余目标在此拒绝并指路。
         if (found.task.taskStatus === 'in_progress') {
           if (toStatus !== 'suspended' && toStatus !== 'interrupted') {

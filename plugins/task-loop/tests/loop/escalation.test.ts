@@ -1,4 +1,4 @@
-// · 第三层人工裁决挂钩单测（run-tasks-host-command 验收面）：userQuestions 载荷含
+// · 第三层人工裁决挂钩单测：userQuestions 载荷含
 // reason 原文与处置历史；agent 经 resolveAgent(ownerSessionId) 随载；ask 面故障 fail-soft
 // （裁决问询缺席 = 静默终局，循环终态不被拖垮）。裁决回执（2026-10-13 闭环断环修复）：
 // 裁决/取消/投递失败三路回执经 notifyReceipt 送达主会话——人已答必须有回响。
@@ -479,7 +479,7 @@ describe('裁决回执（闭环断环修复——人已答必须有回响）', (
     expect(r.receipts[0]?.text).toContain('已收到「保持现状」')
     expect(r.receipts[0]?.text).toContain('保持当前状态')
     expect(r.receipts[0]?.headline).toBe('裁决已收到——保持现状')
-    // loop-event-delivery 回执唤醒径：send(nextStep, true)——含答案文本且即时唤醒
+    // 回执唤醒径：send(nextStep, true)——含答案文本且即时唤醒
     expect(r.receipts[0]?.wakeup).toBe(true)
   })
 

@@ -1,4 +1,4 @@
-// facets → tiers 更名零残留机检（delivery-tiers-unification「术语」节——facets 一名退役：
+// facets → tiers 更名零残留机检（「术语」节——facets 一名退役：
 // 工具入参、查询快照、错误码、数据库列全链改用 tiers）：plugins/task-loop 源码树（host）
 // 禁止功能性引用 facets。豁免面（三类，均为历史兼容/迁移语义，非功能性引用）：
 // ① 注释与退役说明行；

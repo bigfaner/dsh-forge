@@ -1,4 +1,4 @@
-// · 宿主派发循环驱动器单测（run-tasks-host-command 验收面）：
+// · 宿主派发循环驱动器单测：
 // runRound 状态机全链（领取→领取通知→spawn→结算→结果通知→判定→续派）宿主代码驱动、
 // 任意时刻 in-flight ≤1（串行跟踪）、no-task 三态判词（settled 收口/等待 patience/halted）、
 // adopt 逐个恢复重入、blocked 有 fix 机械续领 无 fix 处置钩子桩（三动作）、spawn 失败
@@ -136,7 +136,7 @@ function recordedIncidentOf<P>(input: IncidentInput<P>): RecordedIncident {
 }
 
 /**
- * narrator 指引读缝替身（task-loop-status-off-system-prompt——与生产 tool-family 装配
+ * narrator 指引读缝替身（与生产 tool-family 装配
  * 同形：绑共用渲染入口 renderLoopGuidance，发送时点按登记与相位现查，不按登记册反查）。
  */
 function testGuidanceOf(
@@ -405,7 +405,7 @@ function tasksHarness(options?: { addTaskFailures?: number }) {
       },
       // 链清单读面桩（收口后 driver 消费 core readUnsettledChain 动词）：
       // created 桶同判据投影（fix-/disc- 排除 + 非终态——类型维度随阶段门退役，
-      // task-loop-expert-carried-tasks）——夹具语义镜像
+      // 夹具语义镜像
       readUnsettledChain: async () => ({
         unsettled: lists.created
           .filter(
@@ -546,14 +546,14 @@ type NarrationCall = {
   readonly method: 'notice' | 'followup' | 'settle'
   readonly sessionId: string
   readonly text: string
-  /** loop-event-delivery 投递面：原始 send options 直录（form 铸造形态 + wakeup 路由） */
+  /** 投递面：原始 send options 直录（form 铸造形态 + wakeup 路由） */
   readonly form: 'notice' | 'followup' | 'settle'
   readonly wakeup: boolean
   /** 预构建折叠摘要（faces.ts source.summary 源——缺席 = 折叠位回退整段截断） */
   readonly headline?: string
 }
 
-/** NarrationChannel send 桩（loop-event-delivery 接口收窄——form/wakeup 原样直录，
+/** NarrationChannel send 桩（接口收窄——form/wakeup 原样直录，
  * method = 兼容换算：settle 形态 → settle / wakeup=true → followup 其余 → notice。
  * sendProbe = 发送时点探针（唤醒时注入必须在场——登记读数在消息发出的那一拍采样）；
  * failWhen = 注入发送失败（fail-soft 叙述通道吞错——登记不变断言用） */
@@ -626,7 +626,7 @@ function build(
     claim?: Array<ClaimTaskResult | Error>
     stats?: TaskStats[]
     query?: QueryTaskResult[]
-    /** 处置钩子桩（决策返回形状双容：裸决策自动包 `{ decision }`；triage-progress-row 结果形直传） */
+    /** 处置钩子桩（决策返回形状双容：裸决策自动包 `{ decision }`；结果形直传） */
     triage?: (
       input: LoopTriageInput,
     ) => Promise<LoopTriageDecision | LoopTriageDecisionResult>
@@ -687,7 +687,7 @@ function build(
       readonly event: string
       readonly message: string
     }) => void
-    /** 同缝拦截（loop-recurrence-hardening）：台账 recurrence 候选 face 桩 */
+    /** 同缝拦截：台账 recurrence 候选 face 桩 */
     findRecurrenceCandidates?: (
       projectId: string,
       scope: {
@@ -705,7 +705,7 @@ function build(
       readonly localId: string
       readonly bugIds: readonly string[]
     }) => boolean
-    /** bug 台账桩（loop-phase-gate 提案⑤——done 径承接检查数据源；open 行清单直录） */
+    /** bug 台账桩（done 径承接检查数据源；open 行清单直录） */
     bugs?: readonly { bugId: string; summary: string; sourceTaskId?: string }[]
     /** P8 评审指示单选缝：deps.expertsPresent 桩——true = 三路措辞 / false|缺席 = subagent 回落 */
     expertsPresent?: () => boolean
@@ -715,7 +715,7 @@ function build(
     sendProbe?: (sessionId: string, text: string) => void
     /** 注入发送失败（按 form 分流——fail-soft 通道吞错，登记不变断言用） */
     failSends?: { readonly form?: NarrationCall['form'] }
-    /** 异常停链通报桩（forge-schedule-command §6——onLoopAbnormalEnd 录制） */
+    /** 异常停链通报桩（onLoopAbnormalEnd 录制） */
     onLoopAbnormalEnd?: (info: {
       slug: string
       reason: 'timeout' | 'halted' | 'loop-stopped-by-user'
@@ -1038,7 +1038,7 @@ describe('runRound 全链（领取→领取通知→spawn→结算→结果通�
       label: 'feat-x/2.5 · Implement the thing',
       parent: parentStub,
     })
-    // 消息面单径（loop-message-consolidation）：①④⑥ notice 退出——仅 ⑯ 结算单点（settle·wakeup=true）
+    // 消息面单径：①④⑥ notice 退出——仅 ⑯ 结算单点（settle·wakeup=true）
     expect(built.calls.map((c) => c.method)).toEqual(['settle'])
     expect(built.calls.map((c) => c.form)).toEqual(['settle'])
     expect(built.calls.map((c) => c.wakeup)).toEqual([true])
@@ -1047,7 +1047,7 @@ describe('runRound 全链（领取→领取通知→spawn→结算→结果通�
     )
     expect(built.calls[0]?.text).toContain('完成 1 · 阻塞 0')
     // 结算概要（驱动侧与 progress 事件同源的起止记录——按 slug 分组：组首行状态计数 +
-    // 任务行 `slug/local-id 标题 — 终态 · 耗时`；用户裁决 2026-10-28）
+    // 任务行 `slug/local-id 标题 — 终态 · 耗时`）
     expect(built.calls[0]?.text).toContain(
       '任务概要: feat-x（完成 1 · 阻塞 0）',
     )
@@ -1290,8 +1290,8 @@ describe('e2e 红灯基线门（dispatch-loop-hardening 改进7）', () => {
   })
 
   it('bug 006d8bfe 后续：基线缓存持久化跨实例——同 HEAD 重启后套件零重跑（error 形态不落缓存）', async () => {
-    // 真机判例：宿主重启丢 ActiveLoop 实例缓存 → 同 HEAD 全量套件重跑（启动税 24 分钟）。
-    // 修法（用户裁决 2026-10-18）：缓存落各 worktree 自身 .forge/caches/{slug}/e2e-baseline/
+    // 真机实证：宿主重启丢 ActiveLoop 实例缓存 → 同 HEAD 全量套件重跑（启动税 24 分钟）。
+    // 修法：缓存落各 worktree 自身 .forge/caches/{slug}/e2e-baseline/
     // （cacheFile 注入缝——随检出走、容器隔离、跨重启复用）。
     const cacheDir = mkdtempSync(join(tmpdir(), 'forge-baseline-cache-'))
     const cacheFile = join(
@@ -1470,13 +1470,13 @@ describe('e2e 红灯基线门（dispatch-loop-hardening 改进7）', () => {
   })
 })
 
-// ─────────────────────────── 机械③（forge-verification-hardening） ───────────────────────────
+// ─────────────────────────── 机械③ ───────────────────────────
 
 // ensure no-op/append 语义用例落域侧（core implementation-checkpoints.test.ts），此处不再
 // 于插件域复刻包装（ensure 经 LoopCheckpointsFace 直传域面——直传装配由 driver-assembly
 // 生产路径测试覆盖）。
 
-// ─────────────────────────── 测试基线文档简报递达（forge-test-boundary-gates 方案2） ───────────────────────────
+// ─────────────────────────── 测试基线文档简报递达 ───────────────────────────
 
 describe('测试基线文档简报递达（forge-test-boundary-gates 方案2）', () => {
   const FULL_FLOW = () => ({
@@ -1971,7 +1971,7 @@ describe('adopt 重入与启动分类（①②③）', () => {
       localId: '2.6',
     })
     expect(built.h.claimInputs[2]?.adopt).toBeUndefined()
-    // ② 启动接续 + ⑤ 领取（恢复中断）——零消息（loop-message-consolidation），进度事件单源投影
+    // ② 启动接续 + ⑤ 领取（恢复中断）——零消息，进度事件单源投影
     expect(built.calls.filter((c) => c.method !== 'settle')).toEqual([])
     expect(built.progressCalls.find((e) => e.verb === 'startup')).toMatchObject(
       { scenario: S.startupResumeStopped, taskKey: 'feat-x/2.5' },
@@ -2567,7 +2567,7 @@ describe('blocked 结算分支（图 C）', () => {
       parent: undefined,
     })
     await untilSettled(built.driver)
-    // 消息面单径（loop-message-consolidation）：进行中事件零消息——唯一唤醒 = 真终局 settle
+    // 消息面单径：进行中事件零消息——唯一唤醒 = 真终局 settle
     const settles = built.calls.filter((c) => c.method === 'settle')
     expect(settles).toHaveLength(1)
     expect(settles[0]?.form).toBe('settle')
@@ -2827,7 +2827,7 @@ describe('blocked 结算分支（图 C）', () => {
     })
     await untilSettled(built.driver)
     // disc-N 机械：blockSource:false——继任承接剩余范围，源任务同事务不置恢复链（保持 blocked）
-    // 强制域继承：继任任务 tiers = 源任务 tiers（task-tools-card-query 派生表）
+    // 强制域继承：继任任务 tiers = 源任务 tiers
     // 建卡门：决策 acceptanceCriteria 逐字落卡
     expect(built.h.addTaskInputs).toEqual([
       expect.objectContaining({
@@ -3020,7 +3020,7 @@ describe('装配接线收口（SC4 端到端——真实 createTriageHook 注册
     expect(req.label).toBe('feat-x/2.5 · 处置分析')
     expect(req.prompt).toContain('feat-x/2.5 Implement the thing')
     expect(req.prompt).toContain('tests hang on flaky selector') // reason 全文进处置输入
-    // add_tasks triage 放行（用户裁决 2026-11-02——处置派生径；task-tools-card-query 合并更名）
+    // add_tasks triage 放行
     for (const name of [
       'bash',
       'read',
@@ -3125,7 +3125,7 @@ describe('装配接线收口（SC4 端到端——真实 createTriageHook 注册
         error: 'tests hang on flaky selector',
       }),
     ])
-    // 落盘在仓、消息面静默（loop-message-consolidation——自愈阻塞只投影不叙述）
+    // 落盘在仓、消息面静默（自愈阻塞只投影不叙述）
     expect(
       built.calls.some((c) =>
         c.text.includes(
@@ -4263,7 +4263,7 @@ describe('循环生命周期（⑧——供 S2 指令层调用）', () => {
       delays: { backoffBaseMs: 1, patiencePauseMs: 1 },
     }
     const driver = createLoopDriver(deps)
-    // 竞态注入点改缝（loop-message-consolidation——claim 通知退出后）：领取进度事件的 stats
+    // 竞态注入点改缝（claim 通知退出后）：领取进度事件的 stats
     // 读窗内敲 stop（此时 in-flight 已登记、spawn 未发生——原 claim 通知 await 窗同语义）
     const rawStats = h.tasks.taskStats.bind(h.tasks)
     ;(h.tasks as { taskStats: typeof rawStats }).taskStats = async (
@@ -4912,7 +4912,7 @@ describe('1.17 进度事件发射（领取/结算/状态迁移点——非模型
       at: expect.any(Number),
     })
     expect(claimEvt!.at).toBeGreaterThanOrEqual(before)
-    // 池级 pending 快照（用户裁决②——claim 后随发，无任务键，counts 承载待执行）
+    // 池级 pending 快照（—claim 后随发，无任务键，counts 承载待执行）
     expect(built.progressCalls[2]).toEqual({
       sourceSlug: 'feat-x',
       verb: 'loop',
@@ -5643,7 +5643,7 @@ describe('改进 6 triage 错误处理信息闭环（回灌/分流/缓存重放/
   })
 })
 
-// ─────────────────────────── 3b · 升级点挂起与 re-entry 回落（dispatch-loop-hardening） ───────────────────────────
+// ─────────────────────────── 3b · 升级点挂起与 re-entry 回落 ───────────────────────────
 
 describe('3b 挂起改造（suspendForVerdict 写 record.suspended + resume 清挂起回落续跑）', () => {
   it('升级点挂起：suspended 在场（升级事件全文 + since）、登记/独占保留、runLoop 停驻零续领；resume 清 suspended 从留存点续跑到 settled 收口', async () => {
@@ -5920,7 +5920,7 @@ describe('start 会话级单活门控（3b——用户裁决 2026-10-17：一会
   })
 })
 
-// ─────────────────────────── 等待处理登记不参与启动门控（task-loop-end-of-loop-instruction） ───────────────────────────
+// ─────────────────────────── 等待处理登记不参与启动门控 ───────────────────────────
 
 describe('等待处理登记不参与启动门控（1.2——两个门控与活循环读数均不查等待处理册）', () => {
   /** 预置等待处理登记行（不经真实 runLoop——awaitHandling 直接入册） */
@@ -6071,7 +6071,7 @@ describe('stopLoop 定向停止（3b stopTaskLoop 消费面——双入口同 re
   })
 })
 
-// ─────────────────────────── 3c · 续派静默窗（宽限窗）与终止条件全集（dispatch-loop-hardening） ───────────────────────────
+// ─────────────────────────── 3c · 续派静默窗（宽限窗）与终止条件全集 ───────────────────────────
 
 describe('3c wait-for-quiescence 宽限窗（done 判词收口前——编排层新派任务窗内自动续派）', () => {
   it('宽限窗内编排层新派任务（pending 出现）→ 不收口，自动续派领取并完成新任务后才 settled 收口', async () => {
@@ -6944,7 +6944,7 @@ describe('循环里程碑 diag 埋点（bug 33728995 ④——diag/log 落盘可
   })
 })
 
-// ─────────────────────────── triage-progress-row · 两发事件与台账发射缝 ───────────────────────────
+// ─────────────────────────── · 两发事件与台账发射缝 ───────────────────────────
 
 describe('triage 两发进度事件 + 台账 decided/outcome 发射（triage-progress-row）', () => {
   function blockedScript(built: Built): void {
@@ -7257,10 +7257,10 @@ describe('triage 两发进度事件 + 台账 decided/outcome 发射（triage-pro
   })
 })
 
-// ─────────────────────────── 同缝拦截 + 待建模软拒绝（loop-recurrence-hardening） ───────────────────────────
+// ─────────────────────────── 同缝拦截 + 待建模软拒绝 ───────────────────────────
 
 describe('T3 同缝拦截（claim 被拒 → 转 escalation 分支）', () => {
-  // recurrence-signal-tiering 触发公式口径：fullEdgeCount（最长祖先径全边）+ hasOpen（链内有 open 分量）
+  // 触发公式口径：fullEdgeCount（最长祖先径全边）+ hasOpen（链内有 open 分量）
   const CHAIN3 = [
     {
       bugId: 'b-r2',
@@ -7456,7 +7456,7 @@ describe('T3 同缝拦截（claim 被拒 → 转 escalation 分支）', () => {
   })
 })
 
-// ─────────────────────────── 终态转等待处理（task-loop-end-of-loop-instruction——登记分两册） ───────────────────────────
+// ─────────────────────────── 终态转等待处理（登记分两册） ───────────────────────────
 
 describe('异常停链接线（forge-schedule-command §6——onLoopAbnormalEnd 注入消费）', () => {
   it('超时结束（最大轮次封顶）：通报 { slug, reason: timeout, ownerSessionId, projectId }', async () => {
@@ -8023,7 +8023,7 @@ describe('loop-state 事件（循环状态持久化——追加进 dispatch.json
   })
 })
 
-// ─────────────────────────── 唤醒时注入必须在场（end-of-loop-instruction） ───────────────────────────
+// ─────────────────────────── 唤醒时注入必须在场 ───────────────────────────
 
 describe('唤醒时注入必须在场（2.12）', () => {
   /** 发送时点登记读数采样（sendProbe 那一拍取登记记录快照——S2–S6 共用断言源） */
@@ -8311,7 +8311,7 @@ describe('唤醒时注入必须在场（2.12）', () => {
   })
 })
 
-// ─────────────────────────── 状态指引随消息送达（task-loop-status-off-system-prompt） ───────────────────────────
+// ─────────────────────────── 状态指引随消息送达 ───────────────────────────
 
 describe('状态指引随消息送达（2.5——S4/S5/S6 结算径：同一切换恰一条、指引块在时间行之后、逐字等于共用入口渲染）', () => {
   /** 发送时点采样（text + 发送那一拍的登记记录——指引逐字断言源） */
@@ -8631,7 +8631,7 @@ describe('进度与阻塞信息写回登记（1.4）', () => {
   })
 })
 
-// ─────────────────────────── 飞轮指标与修复轮次写入登记（end-of-loop-instruction） ───────────────────────────
+// ─────────────────────────── 飞轮指标与修复轮次写入登记 ───────────────────────────
 
 describe('飞轮指标与修复轮次写入登记（1.5）', () => {
   const FIRST_PASS_AT = '2026-01-02T00:00:00.000Z'
@@ -9051,7 +9051,7 @@ describe('flywheelMetricsOf / usedFixRoundsOf（纯函数——投影行直构�
   })
 })
 
-// ─────────────────────────── end-of-loop-instruction：S2/S2b/S3 挂起零问询 + 挂起族消息逐字锚定 ───────────────────────────
+// ─────────────────────────── S2/S2b/S3 挂起零问询 + 挂起族消息逐字锚定 ───────────────────────────
 
 describe('S2/S2b/S3 挂起路径零问询（ask_user_question 不发起）+ 挂起族消息逐字锚定（2.11）', () => {
   /** 时间行形状（narrator 发射面统一追加 localDateTimeLine——逐字锚定不含时间值，只锚形状） */

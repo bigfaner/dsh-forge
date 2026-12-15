@@ -1,4 +1,4 @@
-// dispatch-core · 循环独占守卫（run-tasks-host-command proposal §1.4 循环独占 +
+// dispatch-core · 循环独占守卫（循环独占 +
 // Out-of-scope 例外条「活循环任务源独占拒绝守卫落 claim 面」+）。活循环任务源对派发
 // 独占：循环领取/派发/结算全托管期间，外部（含主会话）dispatchTask 触达该任务源被拒并附
 // 指引——杜绝第二 dispatcher 与循环双写同一任务源。
@@ -86,7 +86,7 @@ export const LOOP_EXCLUSIVE_GUIDANCE: readonly string[] = [
   'observation stays available: read the source state (queryTask / GUI task tab) instead of dispatching into it',
 ]
 
-// ─────────────────────────── 会话级单活门控（3b——用户裁决 2026-10-17） ───────────────────────────
+// ─────────────────────────── 会话级单活门控（3b） ───────────────────────────
 
 /**
  * 会话单活门控读数（byOwner 身份缝合——结构面：消费方传 registry.byOwner 同形读数，

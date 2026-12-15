@@ -12,7 +12,7 @@ import type { TaskStatus } from '@dsh-forge/lib-api/labels'
 import type { DiagEventPayload } from './types.js'
 
 /** 校验面（Interface 10）：human = 八态 − 当前态；agent = 全部程序写入登记的边表；
- * tool = transition_task 工具面边矩阵（task-tools-transition——独立第三面）。
+ * tool = transition_task 工具面边矩阵（独立第三面）。
  * agent 面的写入点按「动作 + 目标」双键校验（state-machine.ts assertActionAllowed） */
 export type TransitionFace = 'human' | 'agent' | 'tool'
 
@@ -753,7 +753,7 @@ export function isUniqueViolation(cause: Error, tableHint: string): boolean {
 }
 
 /** 诊断兜底发射（emitDiagOrFallback——缝缺席时经 deps.onDiag 注入面留痕；无缝则静默降级
- * ——宿主装配面兜底纪律：本域零直落 console）。 */
+ * 宿主装配面兜底纪律：本域零直落 console）。 */
 export function emitDiagOrFallback(
   onDiag: ((payload: DiagEventPayload) => void) | undefined,
   payload: DiagEventPayload,

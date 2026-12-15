@@ -1,4 +1,4 @@
-// loop · 指引三处同源证明（task-loop-status-off-system-prompt）：
+// loop · 指引三处同源证明：
 // ① 源码面 pin——narrator / dispatch-task / task-stats 三处对指引的产出都出自 共用
 // 渲染入口 renderLoopGuidance（narrator 经 NarratorDeps.guidanceOf 装配缝绑定，装配点
 // assembly/tool-family.ts 单点；两个工具壳直 import），且三处与装配点都不 import 任何

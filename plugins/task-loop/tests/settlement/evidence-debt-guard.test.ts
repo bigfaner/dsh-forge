@@ -168,7 +168,7 @@ describe('bug 82e26739 · evidence_debt 伪清账结算门', () => {
 })
 
 /**
- * 欠账声明门逐文件盘面校验（loop-mechanics-followups §一——检出根注入缝 + 临时检出根）：
+ * 欠账声明门逐文件盘面校验（检出根注入缝 + 临时检出根）：
  * 断言形态 = toThrow(EvidenceDebtSpecFileInvalidError) + data.violations 形状
  * （violation = { spec, reasons: ("missing" | "slug-segment-miss")[] }，architecture §1.5）；
  * 错误信息断言以声明 specs 原文出现（含其分隔符形态），不写死宿主分隔符。

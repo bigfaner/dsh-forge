@@ -1,4 +1,4 @@
-// e2e 取证债机制 · 红灯基线门（dispatch-loop-hardening 改进7）——e2e 套件入场前跑基线，
+// e2e 取证债机制 · 红灯基线门——e2e 套件入场前跑基线，
 // 红灯清单随任务简报（E2E_BASELINE_RED 行）递达 worker：基线红灯 ≠ 本任务回归，可机械判定；
 // 红灯自动生成归因卡（环境 陈旧断言 真回归 三分流）。定位：循环面基建（loop）——
 // 套件执行命令由装配方经 runSuite 注入，本模块只做解析与载荷合成（纯逻辑可单测）。
@@ -138,14 +138,14 @@ export async function baselineForHead(
 
 // ─────────────────────────── 基线持久化缓存（后续） ───────────────────────────
 //
-// 实例域缓存（挂 ActiveLoop）随宿主重启即丢——同 HEAD 重启循环也全量重跑套件（真机判例：
+// 实例域缓存（挂 ActiveLoop）随宿主重启即丢——同 HEAD 重启循环也全量重跑套件（真机实证：
 // 启动税 24 分钟）。本节 = HEAD 键控缓存的项目级持久化：落盘 {head, redCases}，同 HEAD 直接
 // 复用（跨实例/跨重启），HEAD 变化即失效重跑。落点由装配方裁决（cacheFile 路径提供器——
 // 语言/生态无关：TypeScript/Java/Golang 项目通用，本模块只认文件不认生态）。
 
 /**
  * 读持久化基线缓存（head 键匹配才命中；文件缺席/损坏/键不匹配/字段形状漂移 = undefined
- * ——fail-soft 缺席语义，调用方回落全量跑批）。error 形态永不落盘（不可得 ≠ 全绿），
+ * fail-soft 缺席语义，调用方回落全量跑批）。error 形态永不落盘（不可得 ≠ 全绿），
  * 故命中结果恒无 error 字段。
  */
 const E2E_BASELINE_CACHE_SCHEMA = z.object({
@@ -165,7 +165,7 @@ export function loadPersistedBaseline(
     if (!parsed.success || parsed.data.head !== head) return undefined
     return { commit: head, redCases: parsed.data.redCases }
   } catch (cause) {
-    // 豁免补点（diag-milestone-coverage）：文件缺席/损坏/形状漂移 = fail-soft 缺席语义
+    // 豁免补点：文件缺席/损坏/形状漂移 = fail-soft 缺席语义
     // （调用方回落全量跑批，行为零影响）——debug 级留痕不静默（级别门默认关，诊断时开）；
     // 缝缺席 = 零 emit（debug 免 console 兜底，未接线时零噪音）。
     if (onDiag !== undefined) {
@@ -228,7 +228,7 @@ export function attributionTaskInput(
 }
 
 /**
- * 归因卡生成单卡（loop-phase-gate §2.9——CE-6 方案 A 写入径）：addTask 落卡 → 后置
+ * 归因卡生成单卡（CE-6 方案 A 写入径）：addTask 落卡 → 后置
  * markE2eAttribution 置标记（生成侧单点写；标记不经 addTask 参数暴露）。addTask 故障上抛
  * 由调用方裁定（循环径 fail-soft warn）；标记写入 fail-loud——行解析未命中即抛（归因卡无
  * 标记等于无豁免， 生成侧断言锚）；markE2eAttribution 面必选——调用零可选链，面缺席
@@ -264,7 +264,7 @@ export interface E2eBaselineFaceDeps {
   readonly timeoutMs?: number
   /** shell 解析（缺省 win32 = true——pnpm 需 shell 解析 pnpm.cmd；直连 exe 可显式关） */
   readonly shell?: boolean
-  /** 诊断发射缝（diag-milestone-coverage 豁免补点——装配期 emitForgeDiag 闭包注入；缺席 = 零 emit） */
+  /** 诊断发射缝（装配期 emitForgeDiag 闭包注入；缺席 = 零 emit） */
   readonly onDiag?: ForgeDiagEmitFace
 }
 
@@ -291,7 +291,7 @@ function killTree(pid: number | undefined, onDiag?: ForgeDiagEmitFace): void {
     try {
       process.kill(-pid, 'SIGKILL')
     } catch {
-      // 豁免补点（diag-milestone-coverage）：组杀失败回落单杀——回收尽力而为，行为零影响
+      // 豁免补点：组杀失败回落单杀——回收尽力而为，行为零影响
       if (onDiag !== undefined) {
         emitForgeDiag(onDiag, {
           level: 'debug',
@@ -302,7 +302,7 @@ function killTree(pid: number | undefined, onDiag?: ForgeDiagEmitFace): void {
       try {
         process.kill(pid, 'SIGKILL')
       } catch {
-        // 豁免补点（diag-milestone-coverage）：进程已退——回收目标已达成，零动作
+        // 豁免补点：进程已退——回收目标已达成，零动作
         if (onDiag !== undefined) {
           emitForgeDiag(onDiag, {
             level: 'debug',

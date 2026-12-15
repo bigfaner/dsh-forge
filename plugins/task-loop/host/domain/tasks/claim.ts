@@ -75,7 +75,7 @@ function taskById(
 
 /** 就绪判定谓词（守卫与就绪集共用同判定；导出单源——list.ts containerHasResumableTasks
  * 就绪 pending 支复用同一 SQL 文本，口径漂移在编译期单点收敛）——阶段门已退役
- * （task-loop-expert-carried-tasks）：就绪只判依赖边，验证类任务先后由拆解时
+ * 就绪只判依赖边，验证类任务先后由拆解时
  * 生成的依赖边表达 */
 export const READY_PREDICATE = `NOT EXISTS (
   SELECT 1 FROM task_edges e JOIN task_tasks p ON p.id = e.prerequisite_id
@@ -162,7 +162,7 @@ function latestInProgressBySession(
 
 /**
  * 就绪选择：①分支延续——范围内最近满足任务的就绪 pending 直接后继（多后继时 fix 优先；
- * 阶段门退役——不再按类型排除验证类，task-loop-expert-carried-tasks）；
+ * 阶段门退役——不再按类型排除验证类）；
  * ②无延续 → 就绪 pending 池按 fix 优先 → priority → 创建序。
  * 仅扫 pending 池（Hard Rule）；scope = project_key + slug 容器限定；缺席 = 全库。
  */
@@ -255,7 +255,7 @@ export async function claimTask(
   // 事务外纯读段（档案取用纯读不落事务窗口：单连接 BEGIN IMMEDIATE 之前完成）。
   // ① 目标解析：adopt 定向领取 显式 taskRef 盲选 = 本会话 in_progress 重入 → 就绪选择
   // （阶段门已退役——fresh-claim 容器门守卫与 gate 弹性兜底领取随门退役，
-  // task-loop-expert-carried-tasks）
+  //
   let row: TaskStorageRow | undefined
   if (input.adopt !== undefined) {
     row = resolveTaskRef(db, input.projectKey, input.adopt)
@@ -385,7 +385,7 @@ function composeClaimPrompt(
 }
 
 /** ③b worker persona 合成（档案人格段 + 程序段；档案 fail-loud 抛错带任务身份锚 data.taskRef）。
- * 专家键只取任务 expert 列（task-loop-expert-carried-tasks——context.expert 路由
+ * 专家键只取任务 expert 列（context.expert 路由
  * 与类型映射退役：带 context.expert 的旧任务按无 expert 处理，派发走通用 worker 档）；
  * 专家缺席/禁用/服务缺席 = 程序段 persona 兜底（派发路由按通用 worker 档裁定）。 */
 async function composeClaimPersona(
@@ -515,7 +515,7 @@ function claimInTransaction(
     ).run(target.id, input.sessionId, now, now)
 
     // ⑦ 快照（fresh claim 写后重读；重入行原样）；fix-chain 等待边标志随 claim 径附载
-    // （同缝拦截判据第二支——task-loop-expert-carried-tasks）
+    // （同缝拦截判据第二支）
     const snapshot = toTaskSnapshot(
       reclaimed ? current : resolveTaskById(db, input.projectKey, target.id),
       deps.onDiag,

@@ -1,4 +1,4 @@
-// 判例修复（bug 台账：worker 会话未钉定 worktree、提交落 main——判例）定向单测：
+// settleWorkerRun 提交落点定向单测（bug 台账：worker 会话未钉定 worktree、提交落 main）：
 // ① settleWorkerRun 提交落点核验——success + commitHash + 容器检出现在场时核验「commit 所属
 // 分支 = 容器检出分支」；不一致/核验故障 = landing-rejected 显式处置——任务 completed →
 // interrupted 真化（不得走 worker-abort 阶梯静默接受错分支提交）；

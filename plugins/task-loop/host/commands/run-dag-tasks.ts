@@ -1,5 +1,5 @@
 // commands · /run-dag-tasks 指令 handler（plugin-forge src/commands/run-dag-tasks.ts
-//——任务 ；slug 化：nonTerminalSourcesOf 按 TaskCard.
+// 任务 ；slug 化：nonTerminalSourcesOf 按 TaskCard.
 // containerSlug 分组（无 kind），kind/双轨措辞全改 slug 单轨；forgeCommandLineMessage 不
 // 迁移——单行提交载荷改本插件最小实现 dispatchLineMessage（鸭子面同形，循环哨兵
 // state='dispatch'、task=slug 保留））。UI command plane 执行、零模型消息：

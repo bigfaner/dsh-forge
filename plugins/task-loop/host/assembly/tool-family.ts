@@ -7,7 +7,7 @@
 // 查询监听 工具清单——各阶段 deps 显式传参（本文件内单点，无循环依赖）。
 
 /**
- * worktree 归拢主根推导（2026-11-24 用户裁决：git 命令现查，禁自造路径剥取规则——
+ * worktree 归拢主根推导（git 命令现查，禁自造路径剥取规则——
  * 键族缝回退主根单键时任务 tab 空数据真因修口，诊断留痕 .forge/task-logs）：
  * marker 段仅作触发条件，主根 = `git worktree list --porcelain` 现查首条目（lib-path resolveProjectKey
  * 单源）。git 缺席/命令失败/cwd 不属清单 = fail-soft 回退 cwd 键 + 回退原因留痕（不静默）。
@@ -114,9 +114,9 @@ export interface ToolFamilyAssemblyInput {
   readonly services: TaskLoopAssembly
   readonly ctx: HostCtxFace
   readonly diag: (line: string, level?: 'info' | 'warn' | 'error') => void
-  /** dispatch_task 编排门（forge-schedule-command §4——index.ts 装配闭包注入，同步判定；缺席 = 门关闭） */
+  /** dispatch_task 编排门（index.ts 装配闭包注入，同步判定；缺席 = 门关闭） */
   readonly chainGate?: ChainGateFace
-  /** 异常停链接线（forge-schedule-command §6——index.ts 装配闭包组装 stopChain 注入；缺席 = 行为零变化） */
+  /** 异常停链接线（index.ts 装配闭包组装 stopChain 注入；缺席 = 行为零变化） */
   readonly onLoopAbnormalEnd?: LoopDriverDeps['onLoopAbnormalEnd']
   /**
    * 开链会话锚候选通报（record_impl_checkpoint 会话触点缝透传，接线
@@ -161,7 +161,7 @@ function agentsRegistryOf(ctx: HostCtxFace): AgentLookupFace | undefined {
  * 专家查询发射面现查缝（experts 事件化——experts 服务键双通道防御读取退役，档案与
  * 清单改经 forge/expert-profile-query / forge/expert-list-query 两个 serial 查询事件）：
  * 发射缝现查收敛 faces.serialEmitFaceOf 单源。缺席/劣形/抛错 = undefined（专家池未装载档
- * ——消费侧按各自降级矩阵处理，不静默）。
+ * 消费侧按各自降级矩阵处理，不静默）。
  * AGENTS 1.6：检测永不缓存，每个消费点调用期求值。
  */
 export function expertQueryEmitOf(
@@ -199,7 +199,7 @@ function specTiersEmitOf(
 }
 
 /**
- * 全局工具注册名探针缝（plugin-task-loop 判例——正典配方 = plugin-forge index
+ * 全局工具注册名探针缝（—正典配方 = plugin-forge index
  * 同径）：global 单层视图 ∪ 逐 preset acquireScope 租约内 scope 视图并集
  * （含 read 金丝雀 → 可信求交）；agentPresets 经类型化 ctx.get 现查（AGENTS 1.6 不缓存，
  * 官方服务按官方类型消费——AGENTS 1.12），缺席 fail-soft 降级 global 单层。worker/triage 两面共用。
@@ -255,8 +255,8 @@ function resolveWorkerProfileOf(
 }
 
 /**
- * bugs 域服务面现查 + recurrence 两 face 生产接线（loop-recurrence-hardening §2.2 /
- * ——同族）：取法单源 bugs-face.ts（project-ports 查询事件现取），两消费位
+ * bugs 域服务面现查 + recurrence 两 face 生产接线（
+ * 同族）：取法单源 bugs-face.ts（project-ports 查询事件现取），两消费位
  * 同源：bugsPresent（四动词入 allow 的在场裁定）+ recurrenceFaces（/ 台账读面）。
  * 每次调用现查不缓存（AGENTS 1.6）；serial 异步面——await 后再判定；probes 根派生 =
  * <ws>/.forge/probes（目录键 project.probes_dir 同径——forgeDirOfWorkspace 单源 + probes 段）。
@@ -284,7 +284,7 @@ function recurrenceFacesOf(
       ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
     })
   }
-  // bug 四动词在场现查缝（同族——装配漏接判例）：deriveWorkerToolFilter 的
+  // bug 四动词在场现查缝（同族——装配漏接曾缺陷）：deriveWorkerToolFilter 的
   // bugsPresent 此前从未注入 → 四动词恒被剔除 + warn。缺席 = false（既有降级语义不变）。
   // bugs 面取法改查询事件（serial 异步）——本缝透传异步布尔（DispatchCoreDeps
   // bugsPresent 消费点 await 后再判定）。
@@ -324,7 +324,7 @@ function reportRecoveryOf(
   return createSettleReportRecovery({
     projects: {
       getProject: async (projectId) => {
-        //——异步缝在场即优先（生产 forge.projects 接线），缺席退同步缝
+        // 异步缝在场即优先（生产 forge.projects 接线），缺席退同步缝
         const ws =
           services.resolveWsPathAsync !== undefined
             ? ((await services.resolveWsPathAsync(projectId)) ?? '')
@@ -332,13 +332,13 @@ function reportRecoveryOf(
         return ws === '' ? null : { wsPath: ws }
       },
       deriveTaskStoreDir: async ({ workspaceDir }) => ({
-        //——主检出归拢取法单源（projectKeyOfCwd ≡ 事件链 sink.resolveDir
+        // 主检出归拢取法单源（projectKeyOfCwd ≡ 事件链 sink.resolveDir
         // 同一派生；不得绕开归拢直派 worktree 键，worktree 会话下与落盘目录分叉）
         dir: services.containerDirOf!(services.projectKeyOfCwd(workspaceDir)),
       }),
     },
     ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
-    //——派生单点 taskLogsDirOf（与 worker 锚点节、事故台账同源三口径）
+    // 派生单点 taskLogsDirOf（与 worker 锚点节、事故台账同源三口径）
     taskLogsDir: (containerDir, slug, localId) =>
       taskLogsDirOf(containerDir, slug, localId),
     specsIssuesDir: (ws, slug, localId) =>
@@ -384,7 +384,7 @@ function settlementsFaceOf(
 }
 
 /**
- * forge 告知事件发射缝对（plugin-interaction-contract——forge/loop-started 与
+ * forge 告知事件发射缝对（forge/loop-started 与
  * forge/task-settled）：busEmitFaceOf 现查绑定（faces 单源——方法绑定接收者，每次消费点
  * 调用期求值不缓存——AGENTS 1.6）。缺席 = 闭包内零发射（告知事件零循环/结算正确性依赖，
  * 行为零变化）。
@@ -405,9 +405,9 @@ function forgeNotifyEmittersOf(input: ToolFamilyAssemblyInput): {
 }
 
 /**
- * 循环内核单装接线（registry 双册单例 = services.registry——：重建径
+ * 循环内核单装接线（registry 双册单例 = services.registry——重建径
  * （default-assembly reconcile）写等待处理册与工具壳门控/注入消费面必须是同一实例）：
- * narrator（指引读缝装配——task-loop-status-off-system-prompt 共用渲染入口）、triage
+ * narrator（指引读缝装配）、triage
  * （两信号同源 recurrence face）与 createLoopDriver 全量 deps。forgeEvents 在场时逐员包
  * execute 的目录记忆缝不在本段（工具清单阶段）——本段只内核。
  */
@@ -468,7 +468,7 @@ function loopKernelOf(deps: {
     // 循环收口评审指示专家版单选缝：三评审键在场现查；缺席 = subagent 回落措辞。
     // 装配回归锚 tests/assembly/review-experts-wiring.test.ts。
     expertsPresent: () => reviewExpertsPresent(ctx, diagEmit),
-    // forge/loop-started 告知事件发射缝（plugin-interaction-contract——每循环实例
+    // forge/loop-started 告知事件发射缝（每循环实例
     // 至多一次的标记与发射点在 driver 内，本装配只注入 ctx.emit 能力闭包）
     emitLoopStarted: deps.emitLoopStarted,
     // 复发拦截两 face（生产路径的装配前提——缺席即机制静默关停）
@@ -504,7 +504,7 @@ function loopKernelOf(deps: {
       ? { retroMaterialsOf: services.retroMaterialsOf }
       : {}),
     ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
-    // 异常停链接线（forge-schedule-command §6——stopChain 统一出口；缺席 = 行为零变化）
+    // 异常停链接线（stopChain 统一出口；缺席 = 行为零变化）
     ...(deps.onLoopAbnormalEnd !== undefined
       ? { onLoopAbnormalEnd: deps.onLoopAbnormalEnd }
       : {}),
@@ -529,8 +529,8 @@ export async function reviewExpertsPresent(
 }
 
 /**
- * forge/task-settlements-query 与 forge/task-cards-query 监听挂接（plugin-interaction-contract
- * ——spec 经 serial 查询回查 AC 结算聚合，本插件是唯一提供方；spec删除守卫取数）：
+ * forge/task-settlements-query 与 forge/task-cards-query 监听挂接（
+ * spec 经 serial 查询回查 AC 结算聚合，本插件是唯一提供方；spec删除守卫取数）：
  * 经 lib onForge* 类型化挂接（与告知事件 onForge* 同形），随插件卸载自动撤销。监听体不
  * try/catch——抛错按 serial 语义抛给发射方，由 lib queryForgeTaskSettlements 统一捕获降级
  * （undefined = 取数不可用唯一信号）。挂接缝缺席（非 cordis 宿主）= 不挂 + warn 留痕
@@ -619,7 +619,7 @@ function toolDefinitionsOf(deps: {
       expertQueryEmitOf: deps.expertQueryEmitOf,
     }),
     createListTasksTool({ verbDeps, resolveProjectKey }),
-    // 循环清单读缝（task-loop-status-off-system-prompt——registry 双册单例 + 编排链提示
+    // 循环清单读缝（registry 双册单例 + 编排链提示
     // 与通知径同参；每次调用现查不缓存；diagEmit = 兜底 warn 缝。缺席 = loops 恒空零行为变化）
     createTaskStatsTool({
       verbDeps,
@@ -655,7 +655,7 @@ function toolDefinitionsOf(deps: {
 
 /**
  * projectKey 路由缝（cwd → 本地派生；缺席 = typed 拒绝自解释）。
- * worktree 归拢 git 现查版（2026-11-24 用户裁决：主根由 git worktree list --porcelain
+ * worktree 归拢 git 现查版（主根由 git worktree list --porcelain
  * 推导——缝缺席 ≠ 归拢失效）。归拢发生/回退 = 诊断留痕（task-cwd-rollup[-fallback]）。
  */
 function projectKeyRouteOf(
@@ -694,7 +694,7 @@ function loopInfraOf(
   globalToolNames: ReturnType<typeof createUnionToolNamesProbe>
 } {
   // agents 注册表惰性取面：每个消费点现查（AGENTS 1.6）。装配期捕成常量会把装配时序上的
-  // 缺席固化为永久缺席（DSH Desktop 宿主判例）——消费点现查，到场即恢复。
+  // 缺席固化为永久缺席——消费点现查，到场即恢复。
   const agentsOf = (): AgentLookupFace | undefined =>
     agentsRegistryOf(input.ctx)
   if (agentsOf() === undefined) {
@@ -785,7 +785,7 @@ export function assembleTaskLoopToolFamily(
     ...(services.forgeEvents !== undefined
       ? { events: services.forgeEvents }
       : {}),
-    // 认领时点容器目录补记（end-of-loop-instruction）：目录来源缝随 events 同注——
+    // 认领时点容器目录补记：目录来源缝随 events 同注
     // 缺席 = 零直记零行为变化
     ...(services.forgeEvents !== undefined &&
     services.containerDirOf !== undefined

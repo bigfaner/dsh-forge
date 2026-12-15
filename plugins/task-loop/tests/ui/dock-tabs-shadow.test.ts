@@ -1,5 +1,5 @@
-// dock tab 键控注册契约（起家，host-integration-fixes 裁决 1 收口）：
-// 官方 slots runtime 语义（probes/host-integration-fixes/slots-keyed-probe.md 核销）：keyed
+// dock tab 键控注册契约（起家，裁决 1 收口）：
+// 官方 slots runtime 语义：keyed
 // 同 key 同 priority 才拒收，报错明示「register at a different priority to shadow it
 // (lowest renders)」——低 priority 遮蔽占用者是官方留的正缝；裁决 1 后概览键按双形态切换
 // （project 在场 = 集成，task-loop 不注册自身 body；缺席 = 单装 -10 兜底），本门测锁定

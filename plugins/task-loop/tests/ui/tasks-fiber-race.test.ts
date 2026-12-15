@@ -1,4 +1,4 @@
-// forgeTasks 解析缝竞态复现（RED 钉——任务 overview-dockkit-alignment）：
+// forgeTasks 解析缝竞态复现（RED 钉——任务）：
 // 真机四轮 Console 探针定谳——任务子 tab 恒空 = forgeTasks namespace 在 task-loop
 // 自己的解析缝上永不可达。两层根因：
 // A) ui/rpc.ts forgeFaceOf 是 project 包五族归一的逐字复本——归一产物不含 forgeTasks
@@ -10,7 +10,7 @@
 // 现查可达（修前：forgeFaceOf 五族门控 + 归一剥 forgeTasks → 恒 undefined = RED）；
 // ② 仅 forgeTasks 在场、其余族全缺（含必选族 forgeWorktree 与死族 forgeFeatures）
 // → forgeTasksFaceOf 不被任何外族门控（AC②）；
-// ③ forgeFeatures 缺席不得门控（用户裁决 2026-11-25：feature/proposal 已退役，
+// ③ forgeFeatures 缺席不得门控（feature/proposal 已退役，
 // forgeFeatures 是零消费死 namespace）——ctx 持有 forgeTasks + forgeWorktree、
 // 不含 forgeFeatures → forgeTasksFaceOf 仍可达（变异验收：forgeFeatures 加回
 // FORGE_REMOTE_NAMESPACES 必选族并门控时本用例必红）。
@@ -119,7 +119,7 @@ describe('forgeTasks 解析缝竞态（子纤维先激活、remote.forgeTasks �
   })
 
   it('③forgeFeatures 缺席不得门控：含 forgeTasks + forgeWorktree、不含 forgeFeatures → 可达', () => {
-    // 用户裁决 2026-11-25：feature/proposal 已退役，forgeFeatures 零消费死 namespace
+    // feature/proposal 已退役，forgeFeatures 零消费死 namespace
     // 不得成为任何 task-loop 读路径的门控条件（变异实验捕获的守护缺口）。
     const tasksFace = tasksNsFace()
     installForgeRemoteFace(() =>

@@ -1,5 +1,5 @@
 // batchAddTasks 域层批量两遍式写点测试（plugin-task-loop——code-design §1 RED 面；
-// task-tools-card-query——任务项 tiers 必填非空入收集制校验）。
+// 任务项 tiers 必填非空入收集制校验）。
 import { beforeEach, describe, expect, it } from 'vitest'
 import { addTask, batchAddTasks } from '../../host/domain/tasks/add.js'
 import { BatchInvalidError } from '../../host/domain/tasks/errors.js'

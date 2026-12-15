@@ -1,4 +1,4 @@
-// impl-checkpoint 双员工具面单测（task-tools-redesign 阶段一——record 入参瘦身 + query 合并 list）：
+// impl-checkpoint 双员工具面单测（record 入参瘦身 + query 合并 list）：
 // record 顶层恰 slug/mark（服务端快照 + HEAD + wave_seq 自动递增 + 无 HEAD 降级诊断）；
 // query slug 可选双形态（时间线 + 四项硬指标 跨容器清单 + 失败容器隔离）；文本输出「无 HEAD」。
 import { beforeEach, describe, expect, it } from 'vitest'

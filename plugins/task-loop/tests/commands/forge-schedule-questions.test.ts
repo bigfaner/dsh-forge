@@ -1,4 +1,4 @@
-// forge-schedule 问询候选过滤与分组排列测试（forge-schedule-command）：
+// forge-schedule 问询候选过滤与分组排列测试：
 // 过滤 = 已批准 ∧ 无 retro-done 行（检查点查真实 :memory: task_checkpoints，不桩查询）；
 // 排列纯函数 = roadmap 标题字典序 → milestone seq 升序 → 无 roadmap 归属排后，组内稳定；
 // 多选收束 = 选中序无关，created slugs 跟随分组排列；通道缺席/取消/未选分支。
@@ -533,7 +533,7 @@ function handlerDeps(
   questions: ScheduleQuestionsDeps,
   askFaceValue: MultiSelectAskFace,
 ): ForgeScheduleDeps {
-  // 投影读缝桩（建链拒绝门放行所需——空日志初始态；forge-schedule-command 门后建链）
+  // 投影读缝桩（建链拒绝门放行所需——空日志初始态；门后建链）
   return {
     specQuestions: questions,
     ask: askFaceValue,

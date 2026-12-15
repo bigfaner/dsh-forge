@@ -430,7 +430,7 @@ describe('dispatchCore 主链（claim→组装→spawn→事件发射）', () =>
         'dispatch_task',
       ]),
     )
-    // 用户裁决 2026-12-06：任务域只读查询归专家内置查询集，不再入 worker deny
+    // 任务域只读查询归专家内置查询集，不再入 worker deny
     expect(req.toolFilter.deny).not.toContain('query_task')
     // spawn 审计（执行会话事实诞生即入库——fail-soft 前的单调用断言）
     expect(h.calls.spawnRecord).toBe(1)
@@ -698,7 +698,7 @@ describe('dispatchCore guard 机械（guardKey 参数化）', () => {
   })
 })
 
-// ─────────────────────────── spawn-false-alarm 分桶（ended-without-settlement） ───────────────────────────
+// ─────────────────────────── 分桶（ended-without-settlement） ───────────────────────────
 
 describe('spawn-false-alarm 分桶（失败 DTO category）', () => {
   it('跑完未结算（结算读 in_progress + stopReason: completed）：DTO 冠「worker finished without submitTask」+ ended-without-settlement 桶——非 spawn failed 措辞', async () => {
@@ -784,7 +784,7 @@ describe('dispatchCore 后台径（dispatched 回执 + job 内回灌进 guardKey
   })
 })
 
-// ─────────────────────────── scoped 池快照口径 + 重入标识（run-tasks-host-command） ───────────────────────────
+// ─────────────────────────── scoped 池快照口径 + 重入标识 ───────────────────────────
 
 describe('scoped 池快照口径 + 重入标识（1.10：快照分流 taskStats(slug) + claimed.reclaimed → reEntered）', () => {
   it('scoped 调用：taskStats 查询携带 slug（四计数 = 容器口径）——no-task 读与结算 spawned 读同口径', async () => {

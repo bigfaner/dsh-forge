@@ -9,7 +9,7 @@ import type { ToolArgValue } from './args.js'
 
 /** transition_task to_status 封闭词表 enum 单源（schema 层校验面——completed 与 in_progress
  * 不在词表：完成只走 submit_task、进行中只经派发循环认领）。interrupted 仅对 in_progress
- * 任务合法（经循环面执行——task-tools-transition ；其余状态转 interrupted 被拒） */
+ * 任务合法（经循环面执行） */
 export const TASK_TRANSITION_TARGET_ENUM = [
   'pending',
   'suspended',

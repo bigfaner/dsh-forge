@@ -1,4 +1,4 @@
-// add_tasks 与 spec 的交互（plugin-interaction-contract 拆线后语义）：建卡零 spec
+// add_tasks 与 spec 的交互：建卡零 spec
 // 服务调用、零告知事件、零交接事件写入——spec 开工改由循环首次认领的 forge/loop-started
 // 触发、Goal 推进改由 forge/task-settled 触发（spec 侧监听， 接线）。
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -146,7 +146,7 @@ describe('add_tasks 建卡零 spec 交互（plugin-interaction-contract M1 拆�
   })
 })
 
-// ───────── add_tasks 子集门（delivery-tiers-unification #4——design §4「add_tasks 子集门」） ─────────
+// ───────── add_tasks 子集门 ─────────
 
 describe('add_tasks 子集门', () => {
   /** 子集门专用装配：specTiersEmit 注入替身 + 可选 diag */

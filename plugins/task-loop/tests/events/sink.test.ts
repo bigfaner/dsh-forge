@@ -102,7 +102,7 @@ describe('createForgeEventSink（emit + 会话目录记忆）', () => {
       cwd: 'C:\\ws\\a',
       agentPreset: undefined,
     })
-    // 会话目录缺席不再静默（forge-dirs-unification §2.6）——报错并说明缺少项目主检出
+    // 会话目录缺席不再静默——报错并说明缺少项目主检出
     await expect(
       sink.prepare({
         sessionId: 's-4',

@@ -1,4 +1,4 @@
-// task-loop 插件目录键登记条目（目录键就近归属使用它的插件——forge-dirs-unification
+// task-loop 插件目录键登记条目（目录键就近归属使用它的插件
 // §2.2/§2.5）：task_loop.* 两键 = 某 spec 的任务循环运行时目录 + 其下的单个任务目录
 // （基目录 project.runtime_dir 归 plugins/project——跨插件依赖经注册表解析，本插件不复制
 // 项目键派生）。键与 host/forge-dirs.d.ts 声明合并逐一相同（satisfies Partial<ForgeDirs>

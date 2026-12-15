@@ -1,4 +1,4 @@
-// 回放驱动器（worker-exec-evidence-replay——提案附录路径 B：唯一新建机制）。
+// 回放驱动器（提案附录路径 B：唯一新建机制）。
 // 在 spawn 缝注入「录制驱动器」：不走模型，按（dispatch digest, 步序号）键回放录制的
 // assistant 动作序列（工具调用 + 文本回合）。录制源 = dogfood 真跑会话转录（e2e/support/
 // replay/worker-script.ts 三源合并器扩展抓 assistant 回合——形状结构同源、类型双轨独立，

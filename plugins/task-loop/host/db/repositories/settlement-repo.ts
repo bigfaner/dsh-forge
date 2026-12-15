@@ -2,7 +2,7 @@
 // 职责（code-design §2）：appendSettlement 唯一写径（seq 同 task_id 链内 max+1、id 纯 UUID
 // 写入点生成——排序单调性由 (created_at, seq) 承担，id 降尾位 tiebreaker）+ 读面排序钉死
 // `ORDER BY created_at, seq, id`（禁 ORDER BY id——entities.md §3.2 机检 grep 门）。
-// （forge-dirs-unification §2.9：结算隔离区（pending/ 暂存 + 重放）已删——暂存从未被注入、
+// （结算隔离区（pending/ 暂存 + 重放）已删——暂存从未被注入、
 // 重放无调用方，触发分支在产品路径上不可达；迁移脚本自身的隔离区表是另一回事，不在此列。）
 import { randomUUID } from 'node:crypto'
 import type Database from '@dsh-forge/lib-db'
@@ -275,7 +275,7 @@ export function createSettlementRepo(db: Database.Database): SettlementRepo {
       if (slugs.length === 0) return []
       const placeholders = slugs.map(() => '?').join(', ')
       // 每 task 最新一行 = 关联子查询按排序锚逆序取首（created_at DESC, seq DESC, id DESC
-      //——ORDER_ANCHOR 逆序同语义；禁 ORDER BY id 单锚，entities.md §3.2 pin）。
+      // ORDER_ANCHOR 逆序同语义；禁 ORDER BY id 单锚，entities.md §3.2 pin）。
       return db
         .prepare<[string, ...string[]], SettlementRow>(
           `SELECT s.id, s.task_id, s.seq, s.fix_root_id, s.result, s.ac_results_json, s.commit_hash, s.evidence_json, s.created_at

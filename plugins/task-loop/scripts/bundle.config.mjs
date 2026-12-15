@@ -4,7 +4,7 @@
 // host：@dsh-forge/lib-* 内联；官方机械 @deepseek-ai/* 内联（inline-official 位），唯
 // cordis ∪ dsh-typert-protocol ∪ dsh-session ∪ dsh-tools 豁免外置（同 project 型；
 // dsh-session：会话事件词汇表 KNOWN_SESSION_EVENT_TYPES 须与宿主日志观察者同一实例——
-// 内联第二副本使 forge/progress 注册落插件私有 Set，宿主拒读整本日志，；
+// 内联第二副本使 forge/progress 注册落插件私有 Set，宿主拒读整本日志，
 // dsh-tools：位置敏感自引用（import.meta.url），内联后模块加载即抛错整插件无法装载
 // 且内联第二副本分裂官方单例语义）；
 // 装饰器降级（decorators 位，ts 取材铁律见共享脚本头注释）。

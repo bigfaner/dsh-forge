@@ -1,4 +1,4 @@
-// 目录注册表派生消费点场景单测（forge-home-path-canonicalization——消费点层）：
+// 目录注册表派生消费点场景单测（消费点层）：
 // 消费链 = project 注入缝（createSelfAnchorsOf：resolveForgeHome 出口规范化 + dshHome 注入侧
 // 规范化）→ lib/path 目录注册表（resolveForgeDirs：forge.home / project.runtime_dir /
 // task_loop.runtime_dir 派生）。两条场景各断言：派生的 task_loop.runtime_dir 以联接目标/
@@ -33,7 +33,7 @@ import { TASK_LOOP_DIR_ENTRIES } from '../../host/forge-dir-entries.js'
 
 const DECLARATIONS: ForgeDirDeclaration[] = [
   { source: 'lib/path', entries: FORGE_BASE_DIR_ENTRIES },
-  // 跨插件契约锚（仅测试面——host 代码零跨插件 import，dual-memory-seam 同先例）
+  // 跨插件契约锚（仅测试面——host 代码零跨插件 import，同先例）
   { source: 'project 插件', entries: PROJECT_DIR_ENTRIES },
   { source: 'dirKeys.task_loop', entries: TASK_LOOP_DIR_ENTRIES },
 ]

@@ -1,4 +1,4 @@
-// 改进7（dispatch-loop-hardening · e2e 取证债）定向单测：
+// 定向单测：
 // ① settleWorkerRun 欠账任务生成——success 结算携带 evidenceDebt（实现态部分结算）→
 // 自动生成同容器 test-run 欠账任务（dependsOn 实现卡 localId）；
 // ② fail-soft——addTask 落库故障不回滚已定结算（result 零 evidenceDebt）；
@@ -339,7 +339,7 @@ describe('改进7 · e2e 取证债（settleWorkerRun 欠账任务生成）', () 
   })
 })
 
-// loop-mechanics-followups 一.5/一.6 + 分隔符变体（test-strategy.md §二）：
+// 一.5/一.6 + 分隔符变体（test-strategy.md §二）：
 // 检出根注入缝指向临时目录、盘上真建 e2e/specs/<slug>/xxx.spec.ts，欠账声明全过校验
 // （真 submitTask 过欠账声明门）→ 结算行经 settlement-repo 读回（LastSettlementView
 // 单源投影，settle.ts 结构兼容注释的装配侧派生）→ settleWorkerRun 照常派生债务卡。

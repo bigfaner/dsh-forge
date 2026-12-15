@@ -2,7 +2,7 @@
 // 查询事件应答的 'forge.bugs' 工厂形态）优先，查询无应答/劣形才退 core forgeBugs（服务本体）；
 // 与宿主 src/boot/child.ts forgeBugsServiceOf 同序。修复前：core 在前恒读 core；仅插件在场时
 // 把工厂当服务查方法 → 判缺席 → 四动词剔除 worker allowlist、/ 静默关停。
-// （plugin-interaction-contract-m2）：'forge.bugs' 服务键反射读取退役——取法改查询事件
+// 'forge.bugs' 服务键反射读取退役——取法改查询事件
 // 现取端口快照（serial 异步，await 后再判定）；查询整体无应答（project 缺席）= 降级矩阵
 // bugs 面行：独立模式兜底；恰一条 warn（评审整改——留痕单点在 lib querySerial，
 // event = forge/project-ports-query，消费方不重复留痕）。

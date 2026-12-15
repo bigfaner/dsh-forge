@@ -551,7 +551,7 @@ describe('loop-state 事件落盘失败——诊断告警不静默', () => {
   })
 })
 
-// ─────────────────────────── triage-progress-row · triage 台账行 append-only 追加形态 ───────────────────────────
+// ─────────────────────────── · triage 台账行 append-only 追加形态 ───────────────────────────
 
 describe('triage 台账行（triage-decided / triage-outcome——logs/{slug}.jsonl 同流追加）', () => {
   let home: string

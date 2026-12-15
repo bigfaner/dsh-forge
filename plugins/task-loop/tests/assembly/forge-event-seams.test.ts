@@ -1,7 +1,7 @@
-// forge 事件缝装配锚（plugin-interaction-contract——真实 cordis Context，硬要求）：
+// forge 事件缝装配锚（真实 cordis Context，硬要求）：
 // 每个新发射/监听缝配一条锚——在真实 Context 上装上真插件或其装配面，断言发射/监听接上了；
 // 临时拆掉注入必红（本文件全部锚都经真实 ctx.emit / ctx.serial / ctx.on 走完整分发链，
-// 装配行删除 = 监听零命中，锚即红——假 ctx 会把注入语义遮住， 判例）。
+// 装配行删除 = 监听零命中，锚即红——假 ctx 会把注入语义遮住，，曾缺陷）。
 // 配方逐字借用探针 .forge/probes/cordis-sibling-plugin-event-reach/probe.mjs 的 world。
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'

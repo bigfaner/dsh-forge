@@ -1,4 +1,4 @@
-// schedule/chain.ts · 派发编排两道门（forge-schedule-command 架构设计 §4/§7）：
+// schedule/chain.ts · 派发编排两道门：
 // 门判定纯函数 + 回执 guidance 单源 + createChainGate 工厂——dispatch_task 在
 // driver.start 之前消费（挂起 resume 续接 等待处理登记重开两条既有径在门之前
 // 放行；既有 ownerSingleActiveRejection 一会话一循环守卫不动，其拒绝不进任何
@@ -384,7 +384,7 @@ export const CHAIN_DISPATCH_WORDING = '未拆解先拆解再派发，已拆解�
 
 /**
  * 通知发送器：经 agents 注册表按链 owner 会话 id 现取 agent，以接收者绑定调用 followup
- * ——排入下一回合并唤醒，不 steer 当前回合（retro-done 写点落在链 owner 回合进行中，接力
+ * 排入下一回合并唤醒，不 steer 当前回合（retro-done 写点落在链 owner 回合进行中，接力
  * 不得打断任务循环的收口）。注册表每次现查不缓存（AGENTS 1.6）；缺席各态均 warn 不抛。
  */
 export function createChainNoticeSender(deps: {

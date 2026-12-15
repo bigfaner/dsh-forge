@@ -1,6 +1,6 @@
 // loop · 主会话静态常量钉（协作规则正本 = prompts/loop-static.md，改写句守卫保留）：
 // prompts/loop-static.md 经构建期内联为 LOOP_STATIC_MD。
-// loop · 两份静态常量不变量与获知渠道断言（task-loop-status-off-system-prompt）：
+// loop · 两份静态常量不变量与获知渠道断言：
 // 主会话（LOOP_STATIC_MD）与子会话（LOOP_STATIC_SUBAGENT_MD）两份常量均不含随时间或循环
 // 变化的值（读数 路径 日期 会话标识 场景头），均不含 `{{`；获知渠道关键两句在位；
 // 子会话常量 = 主会话常量的获知渠道部分（同文），不含协作规则。

@@ -1,4 +1,4 @@
-// dispatch-core · 组装面单测（expert-squad-default-routing）：workerAgentOptionsOf
+// dispatch-core · 组装面单测：workerAgentOptionsOf
 // 四级链全组合穷举（①experts 条目 × ②档案成对/单边 × ③defaultAgentOptions × ④父继承）
 // + reasoning 三级合成。链规格正本 =
 // proposal「优先级链」+ verification.md §0.3 first-def fold / V1-EX1 收口。
@@ -166,9 +166,9 @@ describe('deriveWorkerToolFilter：路由档位收敛注入（模块④）', () 
     expect(out.allow).not.toContain('add_tasks')
     expect(out.deny).not.toContain('query_task') // 专家内置查询集（用户裁决 2026-12-06）
     expect(out.deny).toContain('dispatch_task')
-    // task-tools-transition ：transition_task（在飞任务暂停/中断入口）入 worker deny
+    // transition_task（在飞任务暂停/中断入口）入 worker deny
     expect(out.deny).toContain('transition_task')
-    // ac-projection-alignment-and-review §2.3：review_task_ac（AC 复核裁决权）入 worker deny
+    // review_task_ac（AC 复核裁决权）入 worker deny
     expect(out.deny).toContain('review_task_ac')
     expect(out.deny).not.toContain('pause_task')
     expect(out.deny).not.toContain('unblock_task')

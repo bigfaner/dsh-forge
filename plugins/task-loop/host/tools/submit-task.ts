@@ -1,5 +1,5 @@
-// submitTask tool（plugin-task-loop——task-tools-redesign 阶段一入参面收口 28→14；
-// task-tools-card-query——facets 顶层入参退役（交付档位改读任务定义 tiers 列））：顶层入参恰 13 项
+// submitTask tool（plugin-task-loop——阶段一入参面收口 28→14；
+// facets 顶层入参退役（交付档位改读任务定义 tiers 列））：顶层入参恰 13 项
 // （slug/local_id/result/summary/gate/ac_results/files/evidence/evidence_debt/blocked/
 // key_decisions/commit_hash/notes），必填前三；退役参数
 // （gate_* 平铺、tests_passed/tests_failed/coverage、runtime_evidence_*、
@@ -589,7 +589,7 @@ export interface SubmitTaskToolDeps {
   readonly verbDeps: TasksVerbDeps
   readonly resolveProjectKey: (exec: TaskToolExecFace) => string
   /**
-   * forge/task-settled 告知事件发射缝（plugin-interaction-contract——只有 success
+   * forge/task-settled 告知事件发射缝（只有 success
    * 结算发，blocked 不发；装配面注入 ctx.emit 最小能力面闭包，缺席 = 不发不抛）
    */
   readonly emitTaskSettled?: (payload: TaskSettledPayload) => void
@@ -719,7 +719,7 @@ async function submitTaskExecute(
     ...(evidence !== undefined ? { runtimeEvidence: evidence } : {}),
   }
   const settled = await submitTask(deps.verbDeps, input)
-  // forge/task-settled 告知事件（plugin-interaction-contract）：只有 success 结算发
+  // forge/task-settled 告知事件：只有 success 结算发
   //（blocked 结算不改 AC 投影成功面，不发）；载荷只带定位键——Goal 推进所需 AC 结算
   // 数据由 spec 监听体经 forge/task-settlements-query 回查，不入载荷。告知事件零结算
   // 正确性依赖：发射缝缺席 = 不发，不抛不阻断结算。
