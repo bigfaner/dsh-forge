@@ -1,6 +1,5 @@
 // fix-bug Bug 域 DTO（三既有子 tab 同构——proposals 面仿写）：
-// 归并锚（plugin-project 1.7）：自旧 contracts 包同位文件 git mv 迁入（零语义改动，
-// 增 BUG_CARD_SUCCESS_SCHEMA 单源收口——原 plugin-forge 手写镜像退役）。
+// 归并锚（plugin-project 1.7）：自旧 contracts 包同位文件 git mv 迁入（零语义改动）。
 // BugStatus 词汇 / BugCard 列表卡 / ListBugsQuery 查询参 + BUGS_CHANNELS 负载映射。
 // 载荷映射键 = channels.ts BUGS_CHANNELS 键——三处一体的 DTO 侧落点。
 // recordBug/resolveBug 写动词不上 RPC（agent tool 专属——channels.ts 面分治纪律）。
@@ -153,21 +152,6 @@ export interface BugFileDiffQuery {
   path: string
 }
 
-/** forge:bugs/* 请求负载（键 = BUGS_CHANNELS 键；recordBug/resolveBug 写动词不上 RPC；
- *  getBug = worker forge 面 agent tool 读径，不走 RPC——channels.ts 面分治纪律） */
-export interface BugsChannelRequests {
-  list: ListBugsQuery
-  commitFiles: BugCommitFilesQuery
-  fileDiff: BugFileDiffQuery
-}
-
-/** forge:bugs/* 响应负载（键 = BUGS_CHANNELS 键） */
-export interface BugsChannelResponses {
-  list: BugCard[]
-  commitFiles: BugCommitFile[]
-  fileDiff: { diff: string }
-}
-
 // ── bugs 域服务缝输入/应答类型（plugin-project 1.11 归拢——host/bugs BugsServicePort 单源；
 // 形状与 core small-domains/bugs.ts 既有面逐字段同形，tool 薄封装与域服务共用）──
 
@@ -257,131 +241,4 @@ export interface BugRecurrenceScope {
   readonly slug: string
   readonly localId: string
   readonly files: readonly string[]
-}
-
-/**
- * BugCard 成功支 schema（recordBug/resolveBug 共用——全字段镜像 BugCard 本体，单源常量随
- * Bug 域 DTO 落位；值 = core 返回的全卡；顶层 additionalProperties:false 白名单必须覆盖
- * 全部 25 键）。
- * 归并锚（plugin-project 1.7）：自 plugin-forge record-bug.ts 手写镜像收口迁入——
- * 根因判例 bug-recurrence-chain：BugCard 新增 recurrenceOf 后未回写工具侧白名单，
- * 挂链登记的返回卡被 oneOf 输出校验整体拒绝；单源化后 DTO 键与 schema 键同文件对账。
- */
-export const BUG_CARD_SUCCESS_SCHEMA = {
-  type: 'object',
-  additionalProperties: false,
-  properties: {
-    bugId: {
-      type: 'string',
-      description: 'uuid proxy key (resolveBug 回填引用锚).',
-    },
-    summary: {
-      type: 'string',
-      description: 'One-line summary (max 50 chars).',
-    },
-    bugDesc: {
-      type: 'string',
-      description: 'Bug: full description of the defect.',
-    },
-    triggerDesc: {
-      type: 'string',
-      description: 'Trigger: reproduction steps / input.',
-    },
-    expected: { type: 'string', description: 'Expected: correct behavior.' },
-    actual: { type: 'string', description: 'Actual: observed behavior.' },
-    suspected: {
-      type: 'string',
-      description:
-        'Suspected location (file:line) — repair lead for open records.',
-    },
-    errorType: {
-      type: 'string',
-      description: 'Free-form error type label (stats dimension).',
-    },
-    bugStatus: {
-      type: 'string',
-      description: "'open' (recordBug) | 'fixed' | 'unresolved' (resolveBug).",
-    },
-    commitHash: {
-      type: 'string',
-      description: 'fixed evidence (atomic commit hash anchor).',
-    },
-    worktree: {
-      type: 'string',
-      description: 'fixed evidence (hash-anchored reverse lookup).',
-    },
-    branch: {
-      type: 'string',
-      description: 'fixed evidence (hash-anchored reverse lookup).',
-    },
-    unresolvedReason: {
-      type: 'string',
-      description: 'unresolved backfill cause (HARD-GATE stop).',
-    },
-    fixApproach: {
-      type: 'string',
-      description:
-        'Adopted fix approach summary (fixed backfill — ledger review surface).',
-    },
-    sourceTaskId: {
-      type: 'string',
-      description:
-        'coding-fix delegating source task (absent on standalone paths).',
-    },
-    reportSessionId: {
-      type: 'string',
-      description: 'Registering (executing) session.',
-    },
-    fixSessionId: {
-      type: 'string',
-      description: 'Fixing session (written on fixed backfill).',
-    },
-    reporter: {
-      type: 'string',
-      description:
-        'Server-resolved git identity (user.name, fallback user.email).',
-    },
-    recurrenceOf: {
-      type: 'string',
-      description:
-        'Recurrence-chain predecessor bug_id (absent on chain roots).',
-    },
-    closeKind: {
-      type: 'string',
-      description:
-        "closed close kind: 'not-a-bug' | 'duplicate' | 'wont-fix' (absent on non-closed rows).",
-    },
-    closeReason: {
-      type: 'string',
-      description:
-        'closed close reason (required at close; absent on non-closed rows).',
-    },
-    duplicateOf: {
-      type: 'string',
-      description:
-        'duplicate-close target bug_id (closed(duplicate) only; absent otherwise).',
-    },
-    fixer: {
-      type: 'string',
-      description: 'Server-resolved fixer git identity (fixed backfill).',
-    },
-    createdAt: { type: 'string', description: 'Registration time (ISO-8601).' },
-    updatedAt: {
-      type: 'string',
-      description:
-        'Backfill time (ISO-8601; equals createdAt until backfilled).',
-    },
-  },
-  required: [
-    'bugId',
-    'summary',
-    'bugDesc',
-    'triggerDesc',
-    'expected',
-    'actual',
-    'bugStatus',
-    'reporter',
-    'createdAt',
-    'updatedAt',
-  ],
 }

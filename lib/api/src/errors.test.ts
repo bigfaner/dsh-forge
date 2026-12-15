@@ -6,15 +6,15 @@ import { describe, expect, expectTypeOf, it } from 'vitest'
 import {
   type BlockSourceInProgressData,
   type BlockSourceTerminalData,
-  type CycleDetectedData,
   type DependenciesUnmetData,
   ERROR_CODES,
   type PhaseGateUnsettledData,
   type RpcErrorPayload,
   type SuspectedMoveData,
   type TestEvidenceRequiredData,
-  type UnmetDependency,
 } from './errors.js'
+
+type UnmetDependency = DependenciesUnmetData['unmet'][number]
 
 // Error Handling 表本体（code ｜ Name 两列；行序 = 表行序——Name 列为文档性对照）
 const ERROR_TABLE = [
@@ -252,16 +252,6 @@ describe('AC3 三码 data 载荷形状（Implementation Notes：未满足清单 
     expectTypeOf<UnmetDependency>().toHaveProperty('taskStatus')
     expectTypeOf<UnmetDependency>().toHaveProperty('slug')
     expectTypeOf<UnmetDependency>().toHaveProperty('localId')
-  })
-
-  it('ERR_CYCLE_DETECTED data = 完整环路径（有序节点列，首尾相接）', () => {
-    const sample: CycleDetectedData = {
-      cycle: ['m2/2.2', 'm2/T', 'm2/2.4', 'm2/2.2'],
-    }
-    expect(sample.cycle.at(0)).toBe(sample.cycle.at(-1))
-    expectTypeOf<CycleDetectedData['cycle']>().toMatchTypeOf<
-      readonly string[]
-    >()
   })
 
   it('ERR_SUSPECTED_MOVE data = 手工指引 + 同主体异 hash8 目录对', () => {

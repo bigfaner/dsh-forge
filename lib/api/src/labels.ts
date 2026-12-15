@@ -11,7 +11,7 @@
 // 不修/重复的新终态；close_kind 三值见 dto/bugs.ts）。
 
 /** 中英标签形状（双语搜索匹配面——en 兼搜索词，zh 兼展示与中文搜索） */
-export interface BilingualLabel {
+interface BilingualLabel {
   zh: string
   en: string
 }
@@ -49,49 +49,6 @@ export const TASK_TYPES = [
 ] as const
 
 export type TaskType = (typeof TASK_TYPES)[number]
-
-/**
- * 验证族 V（loop-phase-gate 设计 §3）——只读历史词表：
- * 阶段门退役后零运行期判据消费，仅为历史数据/测试夹具保留。
- * test-gen-* 属实现族（测试代码生产，随相位推进）。
- */
-export const VALIDATION_TASK_TYPES = [
-  'test-run',
-  'validation-code',
-  'validation-ux',
-  'eval-contract',
-  'eval-journey',
-] as const
-
-export type ValidationTaskType = (typeof VALIDATION_TASK_TYPES)[number]
-
-/**
- * 实现链集合 I（loop-phase-gate 设计 §3）：TASK_TYPES 全集 − V 的派生常量——
- * 只读历史词表：阶段门退役后零运行期判据消费，
- * 仅为历史数据/测试夹具与 core 契约编译保留。
- */
-export type ImplementationTaskType = Exclude<TaskType, ValidationTaskType>
-/** 实现链 14 值字面常量（零逻辑铁律；历史词表——零派发行为分支消费） */
-export const IMPLEMENTATION_TASK_TYPES: readonly ImplementationTaskType[] = [
-  'coding-feature',
-  'coding-enhancement',
-  'coding-cleanup',
-  'coding-refactor',
-  'code-quality-simplify',
-  'coding-fix',
-  'doc',
-  'doc-consolidate',
-  'doc-drift',
-  'doc-review',
-  'doc-summary',
-  'test-gen-contracts',
-  'test-gen-journeys',
-  'test-gen-scripts',
-]
-
-/** E2E 归因卡标记列名（loop-phase-gate 设计 §1.1 承载字段裁定：tasks.e2e_attribution 列——
- *  生成侧机械事实，不经 addTask 参数暴露，白名单豁免 = 无入边 ∧ 标记 = 1）。 */
-export const E2E_ATTRIBUTION_COLUMN = 'e2e_attribution'
 
 /** TaskType 中英标签（exhaustive；只读历史词表——读面类型标签位的旧任务兜底取值） */
 export const TASK_TYPE_LABELS: Readonly<Record<TaskType, BilingualLabel>> = {
@@ -146,7 +103,7 @@ export const TASK_STATUS_LABELS: Readonly<Record<TaskStatus, BilingualLabel>> =
   }
 
 /** FeatureStatus 六态（schema.sql ck_features_status 行序；相位推导机快照值域） */
-export const FEATURE_STATUSES = [
+const FEATURE_STATUSES = [
   'prd',
   'design',
   'tasks',
@@ -170,7 +127,7 @@ export const FEATURE_STATUS_LABELS: Readonly<
 }
 
 /** ProposalStatus 五态（schema.sql ck_proposals_status 行序；裁决写 decided_at） */
-export const PROPOSAL_STATUSES = [
+const PROPOSAL_STATUSES = [
   'draft',
   'under-review',
   'accepted',

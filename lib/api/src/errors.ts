@@ -142,7 +142,7 @@ export interface RpcErrorPayload {
 }
 
 /** ERR_DEPENDENCIES_UNMET data 载荷：claim 守卫前置未满足清单（自然键 + 当前状态） */
-export interface UnmetDependency {
+interface UnmetDependency {
   slug: string
   localId: string
   taskStatus: TaskStatus
@@ -151,12 +151,6 @@ export interface UnmetDependency {
 export interface DependenciesUnmetData {
   /** 未达终态 {completed, skipped} 的前置清单 */
   unmet: readonly UnmetDependency[]
-}
-
-/** ERR_CYCLE_DETECTED data 载荷：完整环路径（可达性 DFS 回报；db-schema B.5 形制
- *  「2.2 → T → 2.4 → 2.2」——有序节点列，首尾相接，节点 = 'slug/localId' 自然键复合呈现） */
-export interface CycleDetectedData {
-  cycle: readonly string[]
 }
 
 /** ERR_SUSPECTED_MOVE data 载荷：注册碰撞手工指引（删孤儿目录或改回原名；UI 错误条 + 指引留场） */
@@ -209,12 +203,6 @@ export interface BugProjectKeyRequiredData {
   projectId: string
 }
 
-/** ERR_BUG_RECURRENCE_DANGLING data 载荷：悬空前驱引用（挂链拒写零副作用） */
-export interface BugRecurrenceDanglingData {
-  /** 指向不存在 bug 的 recurrenceOf 值 */
-  recurrenceOf: string
-}
-
 // ── bug-ledger-post-registration-revision：updateBug/close 写径 data 载荷 ──
 
 /** ERR_BUG_RECURRENCE_CYCLE data 载荷：updateBug 改向将成环的本条 bug_id 与改向目标原值 */
@@ -242,16 +230,6 @@ export interface BugCoverageDeclarationRequiredData {
   bugId: string
   /** 缺席段清单（protocol 段枚举——两段独立 presence 判定） */
   missing: readonly ('declaration' | 'anchor')[]
-}
-
-/** ERR_BUG_COVERAGE_ANCHOR_INVALID data 载荷：登记的锚字符串 + 解析后的绝对路径（卷宗正本不在场） */
-export interface BugCoverageAnchorInvalidData {
-  /** 被拒回填的 bug */
-  bugId: string
-  /** fix_approach anchor: 行登记的锚字符串原样 */
-  anchor: string
-  /** 预检解析后的绝对路径（相对锚经项目根 wsPath 解析） */
-  resolved: string
 }
 
 // ── forge-verification-hardening 机械⑤：submitTask 强制域取证声明校验兜底 data 载荷 ──

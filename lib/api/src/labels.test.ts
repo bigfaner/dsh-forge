@@ -8,19 +8,12 @@ import { describe, expect, it } from 'vitest'
 import {
   BUG_STATUSES,
   BUG_STATUS_LABELS,
-  FEATURE_STATUSES,
   FEATURE_STATUS_LABELS,
-  PROPOSAL_STATUSES,
   PROPOSAL_STATUS_LABELS,
   TASK_STATUSES,
   TASK_STATUS_LABELS,
   TASK_TYPES,
   TASK_TYPE_LABELS,
-  type TaskType,
-  E2E_ATTRIBUTION_COLUMN,
-  IMPLEMENTATION_TASK_TYPES,
-  VALIDATION_TASK_TYPES,
-  type BilingualLabel,
 } from './labels.js'
 
 describe('AC4 TaskType 19 值词汇（§7-6 映射定稿）', () => {
@@ -62,44 +55,6 @@ describe('AC4 TaskType 19 值词汇（§7-6 映射定稿）', () => {
   })
 })
 
-describe('loop-phase-gate T11 验证类词表 pin（设计 §3——词表单点）', () => {
-  it('VALIDATION_TASK_TYPES = 5 值齐备（实现收口后验证动作；test-gen-* 属实现族不入）', () => {
-    expect([...VALIDATION_TASK_TYPES]).toEqual([
-      'test-run',
-      'validation-code',
-      'validation-ux',
-      'eval-contract',
-      'eval-journey',
-    ])
-  })
-
-  it('IMPLEMENTATION_TASK_TYPES = TASK_TYPES − V 派生完备（V ∪ I = TASK_TYPES）', () => {
-    const union = new Set([
-      ...VALIDATION_TASK_TYPES,
-      ...IMPLEMENTATION_TASK_TYPES,
-    ])
-    expect(union.size).toBe(TASK_TYPES.length)
-    for (const t of TASK_TYPES) expect(union.has(t)).toBe(true)
-  })
-
-  it('V 与 I 均 ⊆ TASK_TYPES（子集与派生同源——消费方不手抄字面清单）', () => {
-    for (const v of VALIDATION_TASK_TYPES) expect(TASK_TYPES).toContain(v)
-    for (const i of IMPLEMENTATION_TASK_TYPES) expect(TASK_TYPES).toContain(i)
-  })
-
-  it('I ∩ V = ∅ ∧ gate ∉ V ∪ I（两集不交——历史 gate 值不复现于任何子集）', () => {
-    const iSet = new Set<TaskType>(IMPLEMENTATION_TASK_TYPES)
-    for (const v of VALIDATION_TASK_TYPES) expect(iSet.has(v)).toBe(false)
-    expect(iSet.has('gate' as TaskType)).toBe(false)
-    const vSet = new Set<string>(VALIDATION_TASK_TYPES)
-    expect(vSet.has('gate')).toBe(false)
-  })
-
-  it('E2E_ATTRIBUTION_COLUMN 标记列常量在场（tasks.e2e_attribution——生成侧机械事实）', () => {
-    expect(E2E_ATTRIBUTION_COLUMN).toBe('e2e_attribution')
-  })
-})
-
 describe('AC4 三域状态词汇（schema.sql CHECK 行序）', () => {
   it('TASK_STATUSES 八态（tasks ck_tasks_status 行序；S3 +interrupted 非终态）', () => {
     expect([...TASK_STATUSES]).toEqual([
@@ -121,8 +76,8 @@ describe('AC4 三域状态词汇（schema.sql CHECK 行序）', () => {
     })
   })
 
-  it('FEATURE_STATUSES 六态（features ck_features_status 行序）', () => {
-    expect([...FEATURE_STATUSES]).toEqual([
+  it('FEATURE_STATUSES 六态（features ck_features_status 行序——经标签键序承载，键插入序 = 词表序）', () => {
+    expect(Object.keys(FEATURE_STATUS_LABELS)).toEqual([
       'prd',
       'design',
       'tasks',
@@ -132,8 +87,8 @@ describe('AC4 三域状态词汇（schema.sql CHECK 行序）', () => {
     ])
   })
 
-  it('PROPOSAL_STATUSES 五态（proposals ck_proposals_status 行序）', () => {
-    expect([...PROPOSAL_STATUSES]).toEqual([
+  it('PROPOSAL_STATUSES 五态（proposals ck_proposals_status 行序——经标签键序承载）', () => {
+    expect(Object.keys(PROPOSAL_STATUS_LABELS)).toEqual([
       'draft',
       'under-review',
       'accepted',
@@ -165,12 +120,6 @@ describe('AC4 中英标签常量（exhaustive——搜索中英共用）', () =>
     expect([...Object.keys(TASK_STATUS_LABELS).sort()]).toEqual(
       [...TASK_STATUSES].sort(),
     )
-    expect([...Object.keys(FEATURE_STATUS_LABELS).sort()]).toEqual(
-      [...FEATURE_STATUSES].sort(),
-    )
-    expect([...Object.keys(PROPOSAL_STATUS_LABELS).sort()]).toEqual(
-      [...PROPOSAL_STATUSES].sort(),
-    )
     expect([...Object.keys(BUG_STATUS_LABELS).sort()]).toEqual(
       [...BUG_STATUSES].sort(),
     )
@@ -186,9 +135,8 @@ describe('AC4 中英标签常量（exhaustive——搜索中英共用）', () =>
     ] as const
     for (const table of tables) {
       for (const label of Object.values(table)) {
-        const bilingual: BilingualLabel = label
-        expect(bilingual.zh.trim().length).toBeGreaterThan(0)
-        expect(bilingual.en.trim().length).toBeGreaterThan(0)
+        expect(label.zh.trim().length).toBeGreaterThan(0)
+        expect(label.en.trim().length).toBeGreaterThan(0)
       }
     }
   })

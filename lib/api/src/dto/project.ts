@@ -99,7 +99,7 @@ export interface UpdateProjectRequest {
 }
 
 /** 对账单项修引用记录（交互三：失配按 ws_path 找回 / 找不回幂等重建，均单向修应用侧引用） */
-export interface ReconcileRepair {
+interface ReconcileRepair {
   projectId: string
   /** 修正后的 workspace 引用 */
   workspaceId: string
@@ -108,7 +108,7 @@ export interface ReconcileRepair {
 }
 
 /** 孤儿工作区提示数据（dsh 有、应用无——只提示不自动删） */
-export interface ReconcileOrphan {
+interface ReconcileOrphan {
   workspaceId: string
   wsPath: string
 }

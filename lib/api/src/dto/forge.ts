@@ -10,7 +10,7 @@
 // （setProposalMode/listProposalDocs/supersededBy 谱系）+ forgeSettings 服务签名 +
 // ForgePluginEvent 事件两层联合（Interface 3）。
 // 定位铁律：纯类型与纯常量，零逻辑零依赖。
-import type { ErrorCode, UnmetDependency } from '../errors.js'
+import type { ErrorCode } from '../errors.js'
 import type {
   FeatureStatus,
   ProposalStatus,
@@ -410,8 +410,8 @@ export interface ValidateReport {
  *  多态引用无 DB FK，写入校验 source_id 必命中 kind 对应表）；tasks.mode = 容器 mode 创建时
  *  快照（feature 容器恒 'expedition'；proposal 容器取 proposals.mode·可 NULL——键缺席）。
  *  main_session 砍除（老 forge 形态约束残留·新形态零消费者）。
- *  loop-phase-gate 硬约束（设计 §1.1）：本 DTO 不含 e2e_attribution 标记字段（E2E_ATTRIBUTION_COLUMN
- *  列常量在 contracts labels.ts）——归因卡生成侧标记是机械事实，不可经 addTask 参数暴露；
+ *  loop-phase-gate 硬约束（设计 §1.1）：本 DTO 不含 e2e_attribution 标记字段（tasks.e2e_attribution
+ *  列——归因卡生成侧标记是机械事实，不可经 addTask 参数暴露；
  *  写入路径 = 归因卡生成点 addTask 返回后经任务存储句柄后置 UPDATE。 */
 export interface AddTaskInput {
   projectId: string
@@ -893,9 +893,13 @@ export interface ReadUnsettledChainInput {
   source: ContainerRef
 }
 
-/** readUnsettledChain 出参（载荷 = UnmetDependency 同形——PhaseGateUnsettledData.unsettled 一致口径） */
+/** readUnsettledChain 出参（载荷与 PhaseGateUnsettledData.unsettled 同口径——未满足清单逐字段同形） */
 export interface ReadUnsettledChainResult {
-  unsettled: readonly UnmetDependency[]
+  unsettled: readonly {
+    slug: string
+    localId: string
+    taskStatus: TaskStatus
+  }[]
 }
 
 /** Interface 1：core · forge 任务域服务面（ctx.forgeTasks） */

@@ -679,7 +679,7 @@ describe('loop-phase-gate B1 contracts DTO 扩列', () => {
     >()
   })
 
-  it('AddTaskInput 不含 e2e_attribution 标记字段（E2E_ATTRIBUTION_COLUMN 标记不经 addTask 参数暴露——硬约束）；expert 可选在场（专家指派列）', () => {
+  it('AddTaskInput 不含 e2e_attribution 标记字段（tasks.e2e_attribution 列标记不经 addTask 参数暴露——硬约束）；expert 可选在场（专家指派列）', () => {
     expectTypeOf<AddTaskInput>().not.toHaveProperty('e2e_attribution')
     expectTypeOf<keyof AddTaskInput>().toEqualTypeOf<
       | 'projectId'
