@@ -17,13 +17,13 @@ const DERIVED: DeriveTaskStoreDirResult = {
   dir: 'Z:\\forge-workspaces\\Z-project-dsh@a1b2c3d4',
 }
 
-const MOVE_DATA: SuspectedMoveData = {
+const MOVE_DATA = {
   existingDir: 'Z:\\forge-workspaces\\Z-project-dsh@e5f6a7b8',
   derivedDir: 'Z:\\forge-workspaces\\Z-project-dsh@a1b2c3d4',
   guidance:
     '疑似移动：本次推导目录 Z:\\forge-workspaces\\Z-project-dsh@a1b2c3d4，但同扁平化主体异 hash8 目录已在场。' +
     '请手工处置（认领对话框 = M3）。',
-}
+} satisfies SuspectedMoveData
 
 describe('fetchDerivePhase 相位映射（纯异步面——永不 reject）', () => {
   it('成功 → ready 相位（dir 逐字透传——SC2 断言锚：与实际建库位置逐字一致）', async () => {
