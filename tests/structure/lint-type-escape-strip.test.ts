@@ -31,13 +31,21 @@ describe('lint-type-escape 字面量掩码剥离', () => {
   it("含引号正则字面量 /'/ 之后的源码 @ts-expect-error 指令计入", () => {
     const src =
       "export const re = /'/\n// @ts-expect-error 源码文件禁止\nconst bad = 1 as never\n"
-    expect(typeEscapeHits(src, false, ts)).toHaveLength(1)
+    const hits = typeEscapeHits(src, false, ts)
+    // 指令命中（text 为类别字面量）+ 同一处 as never：放行只作用于指令本身
+    expect(hits).toHaveLength(2)
+    expect(hits.some((h) => h.text === 'expect-error')).toBe(true)
+    expect(hits.some((h) => h.text.includes('as never'))).toBe(true)
   })
 
   it("含引号正则字面量 /'/ 之后测试文件无理由 @ts-expect-error 指令计入", () => {
     const src =
       "export const re = /'/\n// @ts-expect-error\nconst bad = 1 as never\n"
-    expect(typeEscapeHits(src, true, ts)).toHaveLength(1)
+    const hits = typeEscapeHits(src, true, ts)
+    // 无同行理由的指令命中 + 同一处 as never
+    expect(hits).toHaveLength(2)
+    expect(hits.some((h) => h.text === 'expect-error')).toBe(true)
+    expect(hits.some((h) => h.text.includes('as never'))).toBe(true)
   })
 
   it('纯字符串、正则字面量内部与注释内提及 any / unknown 不计', () => {
