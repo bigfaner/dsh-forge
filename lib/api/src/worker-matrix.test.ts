@@ -5,10 +5,10 @@ import { describe, expect, expectTypeOf, it } from 'vitest'
 import {
   WORKER_FORGE_TOOLS,
   WORKER_GLOBAL_DENY_TOOLS,
-  WORKER_TOOL_FAMILIES,
   WORKER_TOOL_NAME_FAMILY,
-  type WorkerToolFamily,
 } from './worker-matrix.js'
+
+type WorkerToolFamily = (typeof WORKER_TOOL_NAME_FAMILY)[string]
 
 describe('AC2 全局拒绝集 + forge 面两动词（worker 面不含派发动词）', () => {
   it('全局拒绝 = 实面实名十员（fix-1/drift #10 重映射 + worker-lean-execution S5：todo_write 解禁、goal 三件套入拒；skill 不拒；惰性 subagent 刻意不入）', () => {
@@ -60,15 +60,10 @@ describe('AC2 全局拒绝集 + forge 面两动词（worker 面不含派发动�
 })
 
 describe('AC2 工具名映射表（OQ#2 兑现·5.1——上游 0.2.0-rc.2 standard 组合实面枚举核对）', () => {
-  it('工具族词汇恰六值（fs/shell/jobs/read-image/web/forge——名表收窄语义族）', () => {
-    expect(WORKER_TOOL_FAMILIES).toEqual([
-      'fs',
-      'shell',
-      'jobs',
-      'read-image',
-      'web',
-      'forge',
-    ])
+  it('工具族词汇恰六值（fs/shell/jobs/read-image/web/forge——名表收窄语义族；族集合经映射表值域承载）', () => {
+    expect([...new Set(Object.values(WORKER_TOOL_NAME_FAMILY))].sort()).toEqual(
+      ['forge', 'fs', 'jobs', 'read-image', 'shell', 'web'],
+    )
     expectTypeOf<WorkerToolFamily>().toEqualTypeOf<
       'fs' | 'shell' | 'jobs' | 'read-image' | 'web' | 'forge'
     >()

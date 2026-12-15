@@ -22,8 +22,6 @@ export const EXCLUDED_EXPERT_TOOL_NAMES = [
   'disable_expert',
 ] as const
 
-export type ExcludedExpertToolName = (typeof EXCLUDED_EXPERT_TOOL_NAMES)[number]
-
 /**
  * 专家内置查询类工具（用户裁决 2026-12-06）：只读查询面所有专家一律自带，不分档案层——
  * 专家登记时并入其工具清单（档案 tools ∪ 本集），展示面与派发面读同一份并集（所见即所得），

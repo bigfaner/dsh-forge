@@ -21,10 +21,9 @@ export const SHELL_TOOL_CANDIDATES = ['bash', 'pwsh'] as const
  * process.platform 判定（可注入参数，纯函数不裸读全局）——win32 → pwsh、其余平台 → bash，
  * 与官方装配面一致。仅作用于 SHELL_TOOL_CANDIDATES 内的名（不借兜底扩大裁剪面）。
  */
-export function platformShellToolName(platform: string): 'bash' | 'pwsh' {
+function platformShellToolName(platform: string): 'bash' | 'pwsh' {
   return platform === 'win32' ? 'pwsh' : 'bash'
 }
-
 /**
  * 探针可信金丝雀（真机定谳）：全局恒在的官方工具名。无参 schemas() 是
  * ScopedLayers global 单层投影——官方工具全随 preset 装 preset scope 层，
@@ -218,10 +217,10 @@ export function createUnionToolNamesProbe(
  * 字面量单源（运行期零依赖铁律，禁 value import dsh-tools）；官方版本升级时以源码
  * 核销更新。禁作「可注册工具全集」或通配裁剪依据使用。
  */
-export const RESERVED_TOOL_TRANSPORT_NAMES = ['run_code'] as const
+const RESERVED_TOOL_TRANSPORT_NAMES = ['run_code'] as const
 
 /** intersectToolNames 参数化差异面（包域语义注入缝——集中不抹平行为差异） */
-export interface IntersectToolNamesOptions {
+interface IntersectToolNamesOptions {
   /** 前置排除集（expert-squad EXCLUDED_EXPERT_TOOL_NAMES——所有分支恒生效，含无探针分支） */
   readonly excluded?: readonly string[]
   /** 空集 fail-loud 异常工厂（默认 Error；expert-squad 注入 ExpertToolError 包装） */

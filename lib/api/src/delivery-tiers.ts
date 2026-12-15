@@ -21,7 +21,7 @@ export const DELIVERY_TIERS = [
 export type DeliveryTier = (typeof DELIVERY_TIERS)[number]
 
 /** 单档含义三要素：交付物 / 交付做法 / 验证方式 */
-export interface DeliveryTierMeaning {
+interface DeliveryTierMeaning {
   readonly deliverable: string
   readonly practice: string
   readonly verification: string

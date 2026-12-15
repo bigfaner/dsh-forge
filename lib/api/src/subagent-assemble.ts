@@ -14,7 +14,7 @@ import type { ReasoningEffortLevel } from './dto/forge.js'
  * 人设合成条目窄面（结构同形于 ExpertProfile 的读取子面，非 expert 专属——forge 的
  * S2 persona 合成条目等满足即兼容，contracts 不反向依赖插件域类型）。
  */
-export type PersonaComposeSource = Pick<
+type PersonaComposeSource = Pick<
   ExpertProfile,
   'name' | 'title' | 'description' | 'personaMd'
 >

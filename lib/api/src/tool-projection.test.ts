@@ -5,7 +5,6 @@ import {
   createUnionToolNamesProbe,
   globalToolNamesOfToolsFace,
   intersectToolNames,
-  platformShellToolName,
   probeIsSubdomain,
   SHELL_TOOL_CANDIDATES,
   unionAcrossPresets,
@@ -48,12 +47,9 @@ function toolsFaceOf(scopeViews: Map<object, readonly { name: string }[]>) {
   } as ToolsService
 }
 
-describe('SHELL_TOOL_CANDIDATES / platformShellToolName / probeIsSubdomain', () => {
-  it('shell 候选 = bash/pwsh；win32 → pwsh、其余平台 → bash（与官方装配面一致）', () => {
+describe('SHELL_TOOL_CANDIDATES / probeIsSubdomain（平台兜底映射经 intersectToolNames opts.platform 断言）', () => {
+  it('shell 候选 = bash/pwsh（与官方装配面一致）', () => {
     expect(SHELL_TOOL_CANDIDATES).toEqual(['bash', 'pwsh'])
-    expect(platformShellToolName('win32')).toBe('pwsh')
-    expect(platformShellToolName('darwin')).toBe('bash')
-    expect(platformShellToolName('linux')).toBe('bash')
   })
 
   it('金丝雀判读：空表可信（不裁剪分支）、含 read 可信、非空缺 read = 子域不可信', () => {

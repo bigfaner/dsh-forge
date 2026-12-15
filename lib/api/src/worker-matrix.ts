@@ -4,7 +4,7 @@
 // 定位铁律：纯常量与类型，零逻辑零依赖。
 
 /** worker 工具族六值（名表收窄语义族——fs 读写/搜索、shell、jobs、read_image、web、forge） */
-export const WORKER_TOOL_FAMILIES = [
+const WORKER_TOOL_FAMILIES = [
   'fs',
   'shell',
   'jobs',
@@ -13,7 +13,7 @@ export const WORKER_TOOL_FAMILIES = [
   'forge',
 ] as const
 
-export type WorkerToolFamily = (typeof WORKER_TOOL_FAMILIES)[number]
+type WorkerToolFamily = (typeof WORKER_TOOL_FAMILIES)[number]
 
 /**
  * 全局拒绝集（一切 worker——安全面收窄，与任务类型无关）；`skill` 不拒。
