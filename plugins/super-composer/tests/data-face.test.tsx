@@ -387,7 +387,7 @@ describe('mention 菜单（官方 controller 同壳）', () => {
   it('mention() 解析活跃会话 controller；服务缺席 = undefined', () => {
     const world = makeWorld()
     harness = mountWithFace(world)
-    expect(harness.face.mention()).toBeDefined()
+    expect(harness.face.mention()).toBeInstanceOf(Object)
     const bare = createSuperComposerDataFace({
       sessions: world.services.sessions,
       conversation: world.services.conversation,

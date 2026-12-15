@@ -148,7 +148,7 @@ describe('apply 提供 superComposer 服务（cordis ctx.provide——quote-refe
     expect(
       svc,
       'superComposer 服务未注册——quote-reference 全屏聚焦缝零接线',
-    ).toBeDefined()
+    ).toBeInstanceOf(Object)
     expect(typeof svc?.focusFullscreenInput).toBe('function')
   })
 
@@ -357,7 +357,7 @@ describe('apply 挂载 mini-composer 替身（MiniComposerCard + DataFace 真实
 describe('引用自动展开（surfaceOnReference——收起态直展卡片 + 门控组合）', () => {
   function svcOf(ctx: Context): SuperComposerBridgeFace {
     const svc = ctx.get('superComposer', false)
-    expect(svc, 'superComposer 服务未注册').toBeDefined()
+    expect(svc, 'superComposer 服务未注册').toBeInstanceOf(Object)
     return svc!
   }
 
@@ -438,7 +438,7 @@ describe('引用自动展开（surfaceOnReference——收起态直展卡片 + �
     expect(document.querySelector('[data-testid="dscf-root"]')).toBeNull()
     // 非文档页触发 = 静默不现身（surfaceOnReference no-op）
     const svc = ctx.get('superComposer', false)
-    expect(svc).toBeDefined()
+    expect(svc).toBeInstanceOf(Object)
     svc!.surfaceOnReference()
     await tick()
     expect(document.querySelector('[data-testid="dscf-root"]')).toBeNull()
