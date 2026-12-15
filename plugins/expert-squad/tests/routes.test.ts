@@ -74,7 +74,7 @@ function makeDeps(): ExpertRoutesDeps & {
       stopReason: 'completed',
     },
   ])
-  return { list, get, setEnabled, update, runState } as never
+  return { list, get, setEnabled, update, runState }
 }
 
 function text(res: Response): Promise<string> {

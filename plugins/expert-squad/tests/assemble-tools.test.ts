@@ -16,6 +16,7 @@ import { DELEGATE_EXPERT_TOOL_NAME } from '../host/dispatch/dispatch.js'
 import type { FetchRouteLike } from '../host/routes.js'
 import type { DelegateAssemblyState } from '../host/routes.js'
 import type { Dispose, EffectCallback } from './support/index.js'
+import { stubCtx } from './support/index.js'
 
 interface AssembleRouteBody {
   tools?: Array<{ name: string; source: string }>
@@ -57,8 +58,8 @@ function makeCtx(
 ) {
   const effects: EffectCallback[] = []
   return {
-    // 替身 ctx（官方 Context 消费切片——运行时仅子集行为，`as never` 标注替身意图）。
-    ctx: {
+    // 替身 ctx（官方 Context 消费切片——运行时仅子集行为，依赖缺席径由插件降级语义承担）。
+    ctx: stubCtx({
       connection: {
         fetch: { register: (): void => undefined },
       },
@@ -80,7 +81,7 @@ function makeCtx(
         effects.push(dispose)
         return undefined
       },
-    } as never,
+    }),
     effects,
   }
 }
@@ -159,7 +160,7 @@ describe(
       const routes: FetchRouteLike[] = []
       const effects: Dispose[] = []
       const diagPayloads: Array<{ level: string; event?: string }> = []
-      const ctx = {
+      const ctx = stubCtx({
         connection: {
           fetch: {
             register: (route: FetchRouteLike): FetchRouteLike => {
@@ -189,9 +190,9 @@ describe(
           effects.push(dispose)
           return undefined
         },
-      }
+      })
       try {
-        await expertSquadPlugin(ctx as never)
+        await expertSquadPlugin(ctx)
       } finally {
         for (const dispose of effects) await dispose()
       }
@@ -317,7 +318,7 @@ describe(
     ): Promise<DelegateAssemblyState | undefined> {
       const routes: FetchRouteLike[] = []
       const effects: Dispose[] = []
-      const ctx = {
+      const ctx = stubCtx({
         connection: {
           fetch: {
             register: (route: FetchRouteLike): FetchRouteLike => {
@@ -341,9 +342,9 @@ describe(
           effects.push(dispose)
           return undefined
         },
-      }
+      })
       try {
-        await expertSquadPlugin(ctx as never)
+        await expertSquadPlugin(ctx)
       } finally {
         for (const dispose of effects) await dispose()
       }

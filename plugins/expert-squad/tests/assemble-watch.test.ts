@@ -16,6 +16,7 @@ import type {
 } from '@deepseek-ai/dsh-subagent'
 import type { FsObservedTarget, FsObservedValue } from '../host/store/watch.js'
 import type { Dispose, EffectCallback } from './support/index.js'
+import { stubCtx } from './support/index.js'
 
 /** startActivation 替身（官方 SubagentRuntime.startActivation 正门类型——派发径本测试
  * 不触达：调用即 fail-loud；返回 never 兼容官方双载签名，免手抄激活记录 branded 形）。 */
@@ -72,7 +73,7 @@ type ObservedHandler = (
 async function boot(): Promise<Wiring> {
   const routes: FetchRouteLike[] = []
   const observedHandlers: ObservedHandler[] = []
-  const ctx = {
+  const ctx = stubCtx({
     connection: {
       fetch: {
         register: (route: FetchRouteLike): FetchRouteLike => {
@@ -99,7 +100,7 @@ async function boot(): Promise<Wiring> {
       pendingEffects.push(dispose)
       return undefined
     },
-  } as never
+  })
   await expertSquadPlugin(ctx)
   return { routes, observedHandlers }
 }

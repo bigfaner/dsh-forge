@@ -26,6 +26,7 @@ import {
   EXPERT_TOOLS,
   registerExpertTools,
   withUnknownKeyDrop,
+  type AgentPresetsFace,
   type ExpertToolDefinition,
   type ToolRegisterFace,
 } from '../../host/tools.js'
@@ -119,7 +120,9 @@ function makeDelegateDeps(): {
   const subagents: SubagentsStartFace = {
     async startActivation(spec) {
       specs.push(spec)
-      return { childId: 'child-1', messageId: 'msg-1' } as never
+      return { childId: 'child-1', messageId: 'msg-1' } as Awaited<
+        ReturnType<SubagentsStartFace['startActivation']>
+      >
     },
   }
   return {
@@ -160,7 +163,7 @@ describe('装配 9 员经两处注册缝注册：含未知键调用成功 + 返�
           acquireScope: async (): Promise<never> => {
             throw new Error('agentPresets scope not exercised in this test')
           },
-        }) as never,
+        }) as AgentPresetsFace,
     })
     const delegate = makeDelegateDeps()
     registerDelegateExpertTool(registerFace, delegate.deps)
@@ -206,7 +209,9 @@ describe('装配 9 员经两处注册缝注册：含未知键调用成功 + 返�
       expect(value, name).toBeDefined()
       // 返回值过各自 output.schema 的官方校验（@deepseek-ai/dsh-tools）
       const violations = validateJsonSchemaValue(
-        toolOf(name).output.schema as never,
+        toolOf(name).output.schema as Parameters<
+          typeof validateJsonSchemaValue
+        >[0],
         value,
       )
       expect({ tool: name, violations }).toEqual({ tool: name, violations: [] })

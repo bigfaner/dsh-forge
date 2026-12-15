@@ -21,12 +21,28 @@ import expertSquadPlugin from '../host/index.js'
 import type {
   SubagentActivationSpec,
   SubagentRuntime,
+  SubagentRunEndInfo,
 } from '@deepseek-ai/dsh-subagent'
+import { SubagentRunId } from '@deepseek-ai/dsh-subagent'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import type { Dispose, EffectCallback } from './support/index.js'
-import { fakeContext } from './support/index.js'
+import { fakeContext, stubCtx } from './support/index.js'
 import type { ExpertsService } from '../host/registry.js'
 
 type SubagentEndInfo = { id: string; stopReason: string }
+
+/** 官方 turn/end 终止信息夹具（监听体契约只消费 id/stopReason 子面）。 */
+const endInfo = (
+  id: string,
+  stopReason: SubagentRunEndInfo['stopReason'],
+): SubagentRunEndInfo => ({
+  runId: SubagentRunId(`run:${id}`),
+  provider: 'spawn',
+  parentSessionId: SessionId('parent-session'),
+  id: SessionId(id),
+  local: true,
+  stopReason,
+})
 
 interface RunStateBody {
   entries: Array<{ childId?: string; stopReason?: string }>
@@ -121,30 +137,32 @@ afterEach(async () => {
 /** 装配插件（storage 缺席 = 内存态降级路径），返回已注册路由族。 */
 async function boot(): Promise<FetchRouteLike[]> {
   const routes: FetchRouteLike[] = []
-  await expertSquadPlugin({
-    connection: {
-      fetch: {
-        register: (route: FetchRouteLike): FetchRouteLike => {
-          routes.push(route)
-          return route
+  await expertSquadPlugin(
+    stubCtx({
+      connection: {
+        fetch: {
+          register: (route: FetchRouteLike): FetchRouteLike => {
+            routes.push(route)
+            return route
+          },
         },
       },
-    },
-    subagents: SUBAGENTS,
-    skills: { list: async () => [] },
-    agentPresets: {
-      list: async () => [],
-      acquireScope: async (): Promise<never> => {
-        throw new Error('agentPresets scope not exercised in this test')
+      subagents: SUBAGENTS,
+      skills: { list: async () => [] },
+      agentPresets: {
+        list: async () => [],
+        acquireScope: async (): Promise<never> => {
+          throw new Error('agentPresets scope not exercised in this test')
+        },
+        register: async () => async (): Promise<void> => undefined,
       },
-      register: async () => async (): Promise<void> => undefined,
-    },
-    systemPrompt: { section: () => undefined },
-    effect: (dispose: Dispose): void => {
-      disposers.push(dispose)
-      return undefined
-    },
-  } as never)
+      systemPrompt: { section: () => undefined },
+      effect: (dispose: Dispose): void => {
+        disposers.push(dispose)
+        return undefined
+      },
+    }),
+  )
   return routes
 }
 
@@ -298,22 +316,24 @@ describe('bug 767e7580: run-state 读口装配 + subagent/end 监听接线', () 
       if (event === 'subagent/end') endListeners.push(listener)
       return undefined
     }
-    await expertSquadPlugin({
-      connection: {
-        fetch: {
-          register: (route: FetchRouteLike): FetchRouteLike => {
-            routes.push(route)
-            return route
+    await expertSquadPlugin(
+      stubCtx({
+        connection: {
+          fetch: {
+            register: (route: FetchRouteLike): FetchRouteLike => {
+              routes.push(route)
+              return route
+            },
           },
         },
-      },
-      on: onFace,
-      events: { on: onFace },
-      effect: (dispose: Dispose): void => {
-        disposers.push(dispose)
-        return undefined
-      },
-    } as never)
+        on: onFace,
+        events: { on: onFace },
+        effect: (dispose: Dispose): void => {
+          disposers.push(dispose)
+          return undefined
+        },
+      }),
+    )
     return { routes, endListeners }
   }
 
@@ -356,18 +376,17 @@ describe('bug 767e7580: run-state 读口装配 + subagent/end 监听接线', () 
     const { expertSquadRoutes } = await import('../host/routes.js')
     const panel = new ExpertRunPanelState()
     panel.markDispatched('child-1', KEY, 'msg-1')
-    const listeners: Array<(info: { id: string; stopReason: string }) => void> =
-      []
+    const listeners: Array<(info: SubagentRunEndInfo) => void> = []
     observeSubagentEnd(
       {
-        on: (_e, l) => (listeners.push(l as never), () => void listeners.pop()),
+        on: (_e, l) => (listeners.push(l), () => void listeners.pop()),
       },
       panel,
     )
     const listener = listeners.at(0)
     if (listener === undefined)
       throw new Error('expected subagent/end listener registered')
-    listener({ id: 'child-1', stopReason: 'completed' })
+    listener(endInfo('child-1', 'completed'))
     const routes = expertSquadRoutes({
       list: async () => [],
       get: async () => {
@@ -406,26 +425,28 @@ describe('bug 7b1c9ed4: experts 服务键 provide（ctx.experts 正门）', () =
     makeWorkspace()
     const provided: Array<{ name: string; value: ExpertsService }> = []
     const routes: FetchRouteLike[] = []
-    await expertSquadPlugin({
-      connection: {
-        fetch: {
-          register: (route: FetchRouteLike): FetchRouteLike => {
-            routes.push(route)
-            return route
+    await expertSquadPlugin(
+      stubCtx({
+        connection: {
+          fetch: {
+            register: (route: FetchRouteLike): FetchRouteLike => {
+              routes.push(route)
+              return route
+            },
           },
         },
-      },
-      reflect: {
-        provide: (name: string, value: ExpertsService): Dispose => {
-          provided.push({ name, value })
-          return () => undefined
+        reflect: {
+          provide: (name: string, value: ExpertsService): Dispose => {
+            provided.push({ name, value })
+            return () => undefined
+          },
         },
-      },
-      effect: (dispose: Dispose): void => {
-        disposers.push(dispose)
-        return undefined
-      },
-    } as never)
+        effect: (dispose: Dispose): void => {
+          disposers.push(dispose)
+          return undefined
+        },
+      }),
+    )
     const hit = provided.find((p) => p.name === 'experts')
     if (hit === undefined)
       throw new Error('服务键 experts 必须 provide（ctx.experts 正门）')
@@ -452,26 +473,28 @@ describe('bug 7b1c9ed4: experts 服务键 provide（ctx.experts 正门）', () =
       expertMd('forge-expert', '外部内置专家'),
     )
     try {
-      await expertSquadPlugin({
-        connection: {
-          fetch: {
-            register: (route: FetchRouteLike): FetchRouteLike => {
-              routes.push(route)
-              return route
+      await expertSquadPlugin(
+        stubCtx({
+          connection: {
+            fetch: {
+              register: (route: FetchRouteLike): FetchRouteLike => {
+                routes.push(route)
+                return route
+              },
             },
           },
-        },
-        reflect: {
-          provide: (name: string, value: ExpertsService): Dispose => {
-            provided.push({ name, value })
-            return () => undefined
+          reflect: {
+            provide: (name: string, value: ExpertsService): Dispose => {
+              provided.push({ name, value })
+              return () => undefined
+            },
           },
-        },
-        effect: (dispose: Dispose): void => {
-          disposers.push(dispose)
-          return undefined
-        },
-      } as never)
+          effect: (dispose: Dispose): void => {
+            disposers.push(dispose)
+            return undefined
+          },
+        }),
+      )
       const expertsProvide = provided.find((p) => p.name === 'experts')
       if (expertsProvide === undefined)
         throw new Error('服务键 experts 必须 provide（ctx.experts 正门）')
@@ -580,26 +603,28 @@ describe('来源保持（用户裁决 2026-10-31）：编辑不换层、不新�
         )
         const provided: Array<{ name: string; value: ExpertsService }> = []
         const routes: FetchRouteLike[] = []
-        await expertSquadPlugin({
-          connection: {
-            fetch: {
-              register: (route: FetchRouteLike): FetchRouteLike => {
-                routes.push(route)
-                return route
+        await expertSquadPlugin(
+          stubCtx({
+            connection: {
+              fetch: {
+                register: (route: FetchRouteLike): FetchRouteLike => {
+                  routes.push(route)
+                  return route
+                },
               },
             },
-          },
-          reflect: {
-            provide: (name: string, value: ExpertsService): Dispose => {
-              provided.push({ name, value })
-              return () => undefined
+            reflect: {
+              provide: (name: string, value: ExpertsService): Dispose => {
+                provided.push({ name, value })
+                return () => undefined
+              },
             },
-          },
-          effect: (dispose: Dispose): void => {
-            disposers.push(dispose)
-            return undefined
-          },
-        } as never)
+            effect: (dispose: Dispose): void => {
+              disposers.push(dispose)
+              return undefined
+            },
+          }),
+        )
         const service = provided.find((p) => p.name === 'experts')
         if (service === undefined)
           throw new Error('服务键 experts 必须 provide（ctx.experts 正门）')
@@ -658,30 +683,32 @@ describe('bug 712278fe: sessions 可选服务装配期惰性取（reflect.get + 
       if (event === 'subagent/end') endListeners.push(listener)
       return undefined
     }
-    await expertSquadPlugin({
-      connection: {
-        fetch: {
-          register: (route: FetchRouteLike): FetchRouteLike => {
-            routes.push(route)
-            return route
+    await expertSquadPlugin(
+      stubCtx({
+        connection: {
+          fetch: {
+            register: (route: FetchRouteLike): FetchRouteLike => {
+              routes.push(route)
+              return route
+            },
           },
         },
-      },
-      on: onFace,
-      events: { on: onFace },
-      emit: (
-        event: string,
-        payload: { level: string; event: string; message: string },
-      ): void => {
-        if (event === 'diag/log') diags.push(payload)
-        return undefined
-      },
-      effect: (dispose: Dispose): void => {
-        disposers.push(dispose)
-        return undefined
-      },
-      ...extra,
-    } as never)
+        on: onFace,
+        events: { on: onFace },
+        emit: (
+          event: string,
+          payload: { level: string; event: string; message: string },
+        ): void => {
+          if (event === 'diag/log') diags.push(payload)
+          return undefined
+        },
+        effect: (dispose: Dispose): void => {
+          disposers.push(dispose)
+          return undefined
+        },
+        ...extra,
+      }),
+    )
     return { routes, endListeners, diags }
   }
 
@@ -755,21 +782,23 @@ describe('bug f9410209: registry 首刷 rejected promise 逐出（下次请求�
     const storage = {
       domain: { open: async () => fakeDomain },
     }
-    return expertSquadPlugin({
-      connection: {
-        fetch: {
-          register: (route: FetchRouteLike): FetchRouteLike => {
-            routes.push(route)
-            return route
+    return expertSquadPlugin(
+      stubCtx({
+        connection: {
+          fetch: {
+            register: (route: FetchRouteLike): FetchRouteLike => {
+              routes.push(route)
+              return route
+            },
           },
         },
-      },
-      get: (name: string) => (name === 'storage' ? storage : undefined),
-      effect: (dispose: Dispose): void => {
-        disposers.push(dispose)
-        return undefined
-      },
-    } as never).then(() => routes)
+        get: (name: string) => (name === 'storage' ? storage : undefined),
+        effect: (dispose: Dispose): void => {
+          disposers.push(dispose)
+          return undefined
+        },
+      }),
+    ).then(() => routes)
   }
 
   async function get(

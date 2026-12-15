@@ -29,7 +29,7 @@ interface RecordedEvent {
 
 /** 消费方替身插件（测试侧组合根——记录 declared/withdrawn 两类握手事件） */
 const events: RecordedEvent[] = []
-const recorderPlugin: Plugin.Function<Record<string, never>> = (c) => {
+const recorderPlugin: Plugin.Function<{ name?: string }> = (c) => {
   c.on('forge/dir-keys-declared', (payload) => {
     events.push({ kind: 'declared', payload })
   })
@@ -52,7 +52,7 @@ beforeAll(async () => {
   ctx.provide('skills', {})
   ctx.provide('agentPresets', {})
   ctx.provide('systemPrompt', { section: () => () => {} })
-  await ctx.plugin(recorderPlugin, { name: 'dir-keys-recorder' } as never)
+  await ctx.plugin(recorderPlugin, { name: 'dir-keys-recorder' })
 })
 
 type ContextRuntime = CordisContext & {
@@ -67,7 +67,9 @@ afterAll(async () => {
 
 describe('真装载 + dirKeys 握手事件（bug 83729990 修复后的事件化钉）', () => {
   it('装载广播 declared（declarer + 登记对象本体），请求触发幂等补发', async () => {
-    fiber = ctx.plugin(expertSquadPlugin, { name: 'expert-squad' } as never)
+    fiber = ctx.plugin(expertSquadPlugin, {
+      name: 'expert-squad',
+    } as Parameters<typeof expertSquadPlugin>[1])
     let outcome: string
     try {
       await fiber

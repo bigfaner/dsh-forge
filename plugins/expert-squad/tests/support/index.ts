@@ -4,6 +4,7 @@ export { pinDialect } from './dialect.js'
 export {
   fakeSquadCtx,
   fakeContext,
+  stubCtx,
   makeEventBus,
   type Dispose,
   type EffectCallback,

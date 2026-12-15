@@ -811,7 +811,7 @@ describe('list_tools / list_skills — 白名单键名取数面', () => {
         if (opts.cwd !== undefined) listed.push({ cwd: opts.cwd })
         return [{ name: 'review', description: 'Review skill.' }]
       },
-    } as never
+    } as SkillsListFace
     const tools = Object.fromEntries(
       createExpertTools({
         agentPresets: ABSENT_PRESETS,
@@ -977,7 +977,7 @@ describe('list_tools / list_skills — 全模式并集视图（bug 6337a936）',
                 { name: 'roundtable', description: 'hr roundtable' },
               ]
             },
-          }) as never,
+          }) as SkillsListFace,
         agentPresets: () => presets.face,
       }).map((t) => [t.name, t]),
     )
@@ -1005,7 +1005,10 @@ describe('list_tools / list_skills — 全模式并集视图（bug 6337a936）',
         userRoot: () => userRoot,
         toolsSchemas: () => [{ name: 'read', description: 'global read' }],
         agentPresets: () =>
-          ({ list: 'not-a-function', acquireScope: () => {} }) as never,
+          ({
+            list: 'not-a-function',
+            acquireScope: () => {},
+          }) as AgentPresetsFace,
       }).map((t) => [t.name, t]),
     )
     const result = (await toolOf(tools, 'list_tools').execute({})) as {

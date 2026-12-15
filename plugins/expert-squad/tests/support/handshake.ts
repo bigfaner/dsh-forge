@@ -33,6 +33,12 @@ export function fakeContext(): Context {
   return {} as Context
 }
 
+/** 装配替身 ctx：官方 Context 消费切片——空 Context 之上按需覆盖成员（运行时仅子集行为，
+ * 依赖缺席径由插件自身降级语义承担）。 */
+export function stubCtx<T extends object>(members: T): Context {
+  return Object.assign({} as Context, members)
+}
+
 /** fake 事件总线：serial 同形 emit（同步派发、取首个非空应答——含 Promise）；on 挂接。 */
 export function makeEventBus(): { on: PluginEventOn; emit: PluginEventEmit } {
   const listeners = new Map<string, Array<Parameters<PluginEventOn>[1]>>()

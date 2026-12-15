@@ -127,13 +127,13 @@ describe.each([
     process.env.DSH_HOME = dshHome
     const m = await makeRootCtx()
     try {
-      // 真 cordis ctx.on 是 K extends keyof Events 泛型方法，窄面 PluginEventOn 接受
-      // 全 string 事件名——泛型约束不匹配，经 never 转接桥接（不再对
-      // 监听函数做 as unknown as 双重强转，强转收敛到事件名/监听器两个实参位）。
+      // 真 cordis ctx 的 on/emit 是 K extends keyof Events 泛型方法——宽面
+      // PluginEventOn/PluginEventEmit 桥接走官方 EventsService 字符串键面
+      // （ctx.events.on / ctx.events.emit——官方 `string | symbol` 键登记面）。
       const on: PluginEventOn = (event, listener) =>
-        m.ctx.on(event as never, listener as never)
+        m.ctx.events.on(event, listener)
       const emit: PluginEventEmit = (event, payload) =>
-        m.ctx.emit(event as never, payload as never)
+        m.ctx.events.emit(event, payload)
       const forgeHits = (): number =>
         m
           .experts()
@@ -157,12 +157,9 @@ describe.each([
         // expert-squad 装载启动广播 expert-roots-request → 声明方补发监听应答收敛
         declareBuiltinExpertsRoot({ emit, on })
       }
-      const fiber = m.ctx.plugin(
-        expertSquadPlugin as never,
-        {
-          name: 'expert-squad',
-        } as never,
-      )
+      const fiber = m.ctx.plugin(expertSquadPlugin, {
+        name: 'expert-squad',
+      })
       await fiber
       await new Promise((r) => setTimeout(r, 0))
       if (mode === 'squad-first') {

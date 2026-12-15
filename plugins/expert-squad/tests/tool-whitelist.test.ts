@@ -169,7 +169,7 @@ describe('applyExpertToolWhitelist（畸形载荷与 fail-open——崩溃判例
           tools: { restrict: () => () => {} },
           ctx: {},
         },
-      } as never,
+      } as AgentCreatedPayload,
       allowOf(),
       diag,
     )

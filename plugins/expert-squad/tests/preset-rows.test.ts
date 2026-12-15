@@ -21,7 +21,7 @@ import {
 } from '../host/preset-rows.js'
 import { EXPERT_TOOL_ROWS } from '../host/tool-rows.js'
 import { ExpertDisabledError, ExpertNotFoundError } from '../host/registry.js'
-import type { ExpertEntry, ExpertsService } from '../host/registry.js'
+import type { DiagEmit, ExpertEntry, ExpertsService } from '../host/registry.js'
 
 const baseEntry: ExpertEntry = {
   name: 'code-reviewer',
@@ -84,7 +84,7 @@ function makePresets() {
   }
 }
 
-const diag = vi.fn<(level: string, event: string, message: string) => void>()
+const diag = vi.fn<DiagEmit>()
 
 function makeSync(
   overrides?: Partial<{ knownTools: () => readonly string[] }>,
@@ -92,7 +92,7 @@ function makeSync(
   const presets = makePresets()
   const sync = new ExpertPresetSync({
     presets: presets.face,
-    diag: diag as never,
+    diag,
     ...(overrides?.knownTools !== undefined
       ? { knownTools: overrides.knownTools }
       : {}),

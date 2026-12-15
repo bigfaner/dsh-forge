@@ -26,18 +26,21 @@ import {
   createDelegateExpertTool,
   delegateLabel,
   observeSubagentEnd,
+  type ChildSessionStoreFace,
   type DelegateRunContext,
   type SubagentsStartFace,
 } from '../host/dispatch/dispatch.js'
 import { ExpertDisabledError, ExpertNotFoundError } from '../host/registry.js'
-import type { ExpertEntry } from '../host/registry.js'
+import type { DiagEmit, ExpertEntry } from '../host/registry.js'
 import { ExpertToolError } from '../host/tools.js'
 import type { ExpertToolDefinition } from '../host/tools.js'
 import { baseExpertEntry, makeService, pinDialect } from './support/index.js'
 
 const baseEntry = baseExpertEntry
 
-const parentAgent = { session: { id: 'parent-session' } } as never
+const parentAgent = {
+  session: { id: SessionId('parent-session') },
+} as ToolRunContext['agent']
 const signal = new AbortController().signal
 
 type SubagentStopReason = SubagentRunEndInfo['stopReason']
@@ -67,7 +70,9 @@ function makeSubagents() {
     async startActivation(spec) {
       if (rejectNext) throw rejectNext
       specs.push(spec)
-      return { childId: 'child-1', messageId: 'msg-1' } as never
+      return { childId: 'child-1', messageId: 'msg-1' } as Awaited<
+        ReturnType<SubagentsStartFace['startActivation']>
+      >
     },
   }
   return {
@@ -83,7 +88,7 @@ function makeTool(
   entries: ExpertEntry[] = [baseEntry],
   opts?: {
     presetProbe?: () => Promise<readonly string[] | undefined>
-    diag?: (level: string, event: string, message: string) => void
+    diag?: DiagEmit
   },
 ) {
   const subagents = makeSubagents()
@@ -96,7 +101,7 @@ function makeTool(
     ...(opts?.presetProbe !== undefined
       ? { presetProbe: opts.presetProbe }
       : {}),
-    ...(opts?.diag !== undefined ? { diag: opts.diag as never } : {}),
+    ...(opts?.diag !== undefined ? { diag: opts.diag } : {}),
   })
   return { tool, subagents, panel }
 }
@@ -326,11 +331,10 @@ describe('delegate_expert 派发', () => {
 
 describe('delegate_expert preset 缺席诚实降级', () => {
   it('探针返回的名册不含本专家 preset = warn + 请求面不携 agentPreset + 结果面 degradedNote', async () => {
-    const diag =
-      vi.fn<(level: string, event: string, message: string) => void>()
+    const diag = vi.fn<DiagEmit>()
     const { tool, subagents } = makeTool([baseEntry], {
       presetProbe: async () => ['preset-headhunter'], // 专家 preset 行缺席（装载失败/未同步）
-      diag: diag as never,
+      diag,
     })
     const result = (await tool.execute(
       { expert: 'code-reviewer', task: 't' },
@@ -424,7 +428,9 @@ describe('subagent/end 监听', () => {
   it('activation 无 inbox 消息 id（messageId 缺席）= 面板行空串兜底（dispatch 侧 `?? ""`）', async () => {
     const subagents = makeSubagents()
     subagents.face.startActivation = async () =>
-      ({ childId: 'child-2' }) as never
+      ({ childId: 'child-2' }) as Awaited<
+        ReturnType<SubagentsStartFace['startActivation']>
+      >
     const panel = new ExpertRunPanelState()
     const tool = createDelegateExpertTool({
       registry: makeService([baseEntry]),
@@ -484,10 +490,7 @@ function makeSessions(
 }
 
 describe('bug 819ea945: subagent/end error 取码透传与兜底', () => {
-  function setup(
-    sessions?: ReturnType<typeof makeSessions>,
-    diag?: (level: string, event: string, message: string) => void,
-  ) {
+  function setup(sessions?: ReturnType<typeof makeSessions>, diag?: DiagEmit) {
     const panel = new ExpertRunPanelState()
     panel.markDispatched('child-1', 'code-reviewer', 'msg-1')
     const listeners: Array<(info: SubagentRunEndInfo) => void> = []
@@ -498,15 +501,16 @@ describe('bug 819ea945: subagent/end error 取码透传与兜底', () => {
       },
     }
     const dispose = observeSubagentEnd(events, panel, {
-      ...(sessions !== undefined ? { sessions: sessions as never } : {}),
-      ...(diag !== undefined ? { diag: diag as never } : {}),
+      ...(sessions !== undefined
+        ? { sessions: sessions as ChildSessionStoreFace }
+        : {}),
+      ...(diag !== undefined ? { diag } : {}),
     })
     return { panel, listeners, dispose }
   }
 
   it('stopReason=error 且会话存储缝取到 RATE_LIMIT：面板条目带 errorCode + 指引告知「子会话因 RATE_LIMIT 终止」+ diag warn 带码', () => {
-    const diag =
-      vi.fn<(level: string, event: string, message: string) => void>()
+    const diag = vi.fn<DiagEmit>()
     const sessions = makeSessions({
       'child-1': {
         events: [
@@ -534,8 +538,7 @@ describe('bug 819ea945: subagent/end error 取码透传与兜底', () => {
   })
 
   it('取不到码（会话缺席/快照抛错/reason 无 error/无 code）：走兜底文案，diag warn 带「原因不可得」', () => {
-    const diag =
-      vi.fn<(level: string, event: string, message: string) => void>()
+    const diag = vi.fn<DiagEmit>()
     const cases: ReturnType<typeof makeSessions>[] = [
       makeSessions({}),
       makeSessions({ 'child-1': { throws: true } }),
@@ -573,8 +576,7 @@ describe('bug 819ea945: subagent/end error 取码透传与兜底', () => {
   })
 
   it('正常完成不受影响：条目零 errorCode/errorGuidance 键，零 diag', () => {
-    const diag =
-      vi.fn<(level: string, event: string, message: string) => void>()
+    const diag = vi.fn<DiagEmit>()
     const sessions = makeSessions({
       'child-1': { events: [turnEndEvent({ kind: 'completed' })] },
     })
