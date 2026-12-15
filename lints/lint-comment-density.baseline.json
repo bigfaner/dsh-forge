@@ -1313,7 +1313,7 @@
     "plugins/task-loop/tests/ui/self-anchor.test.ts": 1,
     "plugins/task-loop/tests/ui/tasks-fiber-race.test.ts": 24,
     "plugins/task-loop/tests/ui/tasks-hub.test.ts": 6,
-    "plugins/task-loop/tests/ui/ui-machine-checks.test.ts": 7,
+    "plugins/task-loop/tests/ui/ui-machine-checks.test.ts": 5,
     "plugins/task-loop/ui/conversation-views-face.ts": 23,
     "plugins/task-loop/ui/dispatch-events-face.tsx": 19,
     "plugins/task-loop/ui/dispatch-events-panel/dispatcheventspanel.tsx": 188,
