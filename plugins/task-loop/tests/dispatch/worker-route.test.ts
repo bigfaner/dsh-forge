@@ -41,14 +41,25 @@ describe('模块④ 机检门', () => {
   })
 
   it('reflect.get 消费点零残留锚：host 全域零 ctx.reflect.get 运行期消费（纯 inject 具名契约）', () => {
+    const reflectGetCall =
+      /\breflect\s*(\?\s*\.)?\s*\.?\s*get\s*(\?\s*\.)?\s*\.?\s*\(/
+    // 正则自证：可选链/裸点/空格形态全部命中，非 reflect 的 get 调用不误报
+    for (const hit of [
+      'ctx.reflect?.get?.("a")',
+      'ctx.reflect.get(a)',
+      'reflect .get( a)',
+      'reflect.get?.(k)',
+    ]) {
+      expect(reflectGetCall.test(hit), hit).toBe(true)
+    }
+    expect(reflectGetCall.test('ctx.get("reflect")')).toBe(false)
+    expect(reflectGetCall.test('r.get(1)')).toBe(false)
     const offenders = hostSources.filter((f) => {
-      // 剥块注释与行注释后匹配——运行期消费调用点禁用（可选链/空格/裸调用形态同拦截）
+      // 剥块注释与行注释后匹配——运行期消费调用点禁用
       const code = readFileSync(f, 'utf8')
         .replace(/\/\*[\s\S]*?\*\//g, '')
         .replace(/^\s*\/\/.*$/gm, '')
-      return /\breflect\s*(\?\s*\.)?\s*\.?\s*get\s*(\?\s*\.)?\s*\.?\s*\(/.test(
-        code,
-      )
+      return reflectGetCall.test(code)
     })
     expect(offenders).toEqual([])
   })
