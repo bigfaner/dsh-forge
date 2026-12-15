@@ -919,7 +919,7 @@ describe('路由档位 spawn 组装消费（模块④——resolveWorkerProfile�
     // 取用恰一次、按任务 expert 列（snapshot 的 expert = bug-hunter；类型映射已退役）
     expect(profileCalls).toEqual(['bug-hunter'])
     const req = h.spawnRequests[0]!
-    expect(req.toolFilter.allow).toBeDefined()
+    expect(req.toolFilter.allow).toBeInstanceOf(Array)
     // 并集保底：档案白名单（read/custom-lint）+ 管线必备（submit_task/todo_write + bug 三动词；add_tasks 不保底——worker 不派任务）
     for (const name of [
       'read',

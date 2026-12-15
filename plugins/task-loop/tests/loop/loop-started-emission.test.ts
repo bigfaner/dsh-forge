@@ -399,7 +399,7 @@ describe('forge/loop-started 发射时序（plugin-interaction-contract M1——
     await vi.waitFor(
       () => {
         const record = built.driver.activeOf(OWNER) as LoopRecord | undefined
-        expect(record?.inFlight).toBeDefined()
+        expect(record?.inFlight).toBeInstanceOf(Object)
       },
       { timeout: 8000, interval: 10 },
     )
@@ -433,7 +433,7 @@ describe('forge/loop-started 发射时序（plugin-interaction-contract M1——
     const startPromise = built.driver.start(START)
     await vi.waitFor(
       () => {
-        expect(openClaim).toBeDefined()
+        expect(openClaim).toBeInstanceOf(Object)
       },
       { timeout: 8000, interval: 10 },
     )
@@ -462,7 +462,7 @@ describe('forge/loop-started 发射时序（plugin-interaction-contract M1——
     await vi.waitFor(
       () => {
         const record = built.driver.activeOf(OWNER) as LoopRecord | undefined
-        expect(record?.inFlight).toBeDefined()
+        expect(record?.inFlight).toBeInstanceOf(Object)
       },
       { timeout: 8000, interval: 10 },
     )

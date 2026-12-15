@@ -104,7 +104,7 @@ describe('T3 守卫（recurrenceEscalationGuard）两态', () => {
       findRecurrenceCandidates: () => [triggering(['b-root', 'b-r1', 'b-r2'])],
       modelingReportPresent: () => false,
     })
-    expect(rejection).toBeDefined()
+    expect(rejection).toBeInstanceOf(Object)
     expect(rejection!.failure.code).toBe(ERR_RECURRENCE_ESCALATION_REQUIRED)
     expect(rejection!.count).toBe(2)
     expect(rejection!.chain).toEqual(['b-root', 'b-r1', 'b-r2'])
@@ -147,7 +147,7 @@ describe('T3 守卫（recurrenceEscalationGuard）两态', () => {
       ],
       modelingReportPresent: () => false,
     })
-    expect(rejection).toBeDefined()
+    expect(rejection).toBeInstanceOf(Object)
   })
   it('语义分界：探测面真缺席（false）仍拦截；face 整体缺席降级不变（拦截保守成立）', async () => {
     const candidates = () => [triggering(['b-root', 'b-r1', 'b-r2'])]
@@ -159,7 +159,7 @@ describe('T3 守卫（recurrenceEscalationGuard）两态', () => {
         findRecurrenceCandidates: candidates,
         modelingReportPresent: () => false,
       }),
-    ).toBeDefined()
+    ).toBeInstanceOf(Object)
     // face 缺席（装配降级）→ 拦截保守成立（既有降级语义，本任务不改）
     expect(
       await recurrenceEscalationGuard({
@@ -167,7 +167,7 @@ describe('T3 守卫（recurrenceEscalationGuard）两态', () => {
         task: snapshot(),
         findRecurrenceCandidates: candidates,
       }),
-    ).toBeDefined()
+    ).toBeInstanceOf(Object)
   })
   it("探测 IO 故障（face 返回 'error'）→ 拦截不生效放行 + warn 留痕（AGENTS §7 降级可观测）", async () => {
     const diags: Array<{ level: string; event: string; message: string }> = []
@@ -255,7 +255,7 @@ describe('T3 守卫（recurrenceEscalationGuard）两态', () => {
       ],
       modelingReportPresent: () => false,
     })
-    expect(rejection).toBeDefined()
+    expect(rejection).toBeInstanceOf(Object)
     expect(rejection!.count).toBe(2)
     expect(rejection!.failure.code).toBe(ERR_RECURRENCE_ESCALATION_REQUIRED)
   })
@@ -353,7 +353,7 @@ describe('拒绝载荷形态（rejectionFailureOf——列表式 + top-5 限幅 
     expect(entryLines).toHaveLength(REJECTION_LIST_LIMIT)
     expect(entryLines[0]).toContain('bug-8') // lastSeenAt 降序首条
     const overflow = lines.find((l) => l.includes('其余 4 条'))
-    expect(overflow).toBeDefined()
+    expect(overflow).toBeTypeOf('string')
     expect(overflow).toContain('type-a×')
     expect(overflow).toContain('type-b×')
     expect(overflow).toContain('getBug')
@@ -366,10 +366,10 @@ describe('拒绝载荷形态（rejectionFailureOf——列表式 + top-5 限幅 
     ])
     expect(dto.message).toContain('feat-x/fix-2')
     const escalate = dto.violations.find((v) => v.startsWith('escalate:'))
-    expect(escalate).toBeDefined()
+    expect(escalate).toBeTypeOf('string')
     expect(escalate!).toContain('b-root → b-r1 → b-r2') // 链串摘要豁免保留
     const release = dto.violations.find((v) => v.startsWith('release:'))
-    expect(release).toBeDefined()
+    expect(release).toBeTypeOf('string')
     expect(release!).toContain('.forge/probes/<bugId>/') // probes 单轨（proposal 域已退役）
     expect(release!).not.toContain('proposals/')
     expect(release!).toContain('.md')

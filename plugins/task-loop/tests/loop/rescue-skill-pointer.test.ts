@@ -18,10 +18,9 @@ describe('rescue-task-loop 技能 · 协作规则「任务操作」指针引用'
     const pointer = lines.find(
       (line) => line.includes('协作规则') && line.includes('任务操作'),
     )
-    expect(
-      pointer,
-      'SKILL.md 缺指向协作规则「任务操作」条的引用行',
-    ).toBeDefined()
+    expect(pointer, 'SKILL.md 缺指向协作规则「任务操作」条的引用行').toBeTypeOf(
+      'string',
+    )
     expect(pointer!, '引用行未写明规则正本位置').toContain('loop-static.md')
   })
 

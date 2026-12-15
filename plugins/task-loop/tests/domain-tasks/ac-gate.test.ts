@@ -20,11 +20,11 @@ beforeEach(() => {
 
 describe('acceptanceCriteriaIssue 判据单源谓词', () => {
   it('缺席 → 不合格原因', () => {
-    expect(acceptanceCriteriaIssue(undefined)).toBeDefined()
+    expect(acceptanceCriteriaIssue(undefined)).toBeTypeOf('string')
   })
 
   it('空数组 → 不合格原因', () => {
-    expect(acceptanceCriteriaIssue([])).toBeDefined()
+    expect(acceptanceCriteriaIssue([])).toBeTypeOf('string')
   })
 
   it('任一条 trim 后空白 → 第 N 条原因', () => {

@@ -62,7 +62,7 @@ describe('task-loop 宿主侧诊断纪律结构 pin（无直落 console 诊断�
 
   it('faces.ts 的 emitForgeDiag 兜底函数在位（守卫语义锚——允许面自身可考）', () => {
     const src = strippedByFile.get(FALLBACK_FILE)
-    expect(src, `${FALLBACK_FILE} 缺席`).toBeDefined()
+    expect(src, `${FALLBACK_FILE} 缺席`).toBeTypeOf('string')
     expect(src!.includes(FALLBACK_FN), 'emitForgeDiag 函数声明缺席').toBe(true)
     // 兜底两行允许站点（error→console.error、其余→console.warn）逐一在场
     expect(

@@ -127,7 +127,7 @@ describe('ScheduleChip 插槽装配（conversation.input.left）', () => {
   it('apply 注册进槽的 = 导出 ScheduleChip 本体 + 槽名 conversation.input.left + id @dsh-forge/task-loop + order 1（red-when-unwired）', () => {
     applyWithRecordingSlots()
     const hit = registrations.find((r) => r.key === 'conversation.input.left')
-    expect(hit).toBeTruthy()
+    expect(hit).toBeInstanceOf(Object)
     expect(hit!.component).toBe(ScheduleChip)
     expect(hit!.options.id).toBe('@dsh-forge/task-loop')
     expect(hit!.options.order).toBe(1)

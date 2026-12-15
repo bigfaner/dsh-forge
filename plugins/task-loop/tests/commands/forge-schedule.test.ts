@@ -228,7 +228,7 @@ describe('/forge-schedule 建链拒绝门（forge-schedule-command/7——零副
     expect(steered).toHaveLength(0)
     // 诊断随用例附带断言（AC——投影缝缺席的诊断）
     const warn = diagWarns.find((p) => p.event === 'forge-schedule')
-    expect(warn).toBeDefined()
+    expect(warn).toBeInstanceOf(Object)
     expect(warn?.level).toBe('warn')
     expect(warn?.message ?? '').toContain('投影注册缝缺席')
   })

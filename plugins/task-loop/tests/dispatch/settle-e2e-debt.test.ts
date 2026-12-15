@@ -190,7 +190,7 @@ describe('改进7 · e2e 取证债（settleWorkerRun 欠账任务生成）', () 
       ctxOf(),
     )
     const input = h.addTaskInputs[0]!
-    expect(input.acceptanceCriteria).toBeDefined()
+    expect(input.acceptanceCriteria).toBeInstanceOf(Array)
     expect(input.acceptanceCriteria?.length).toBeGreaterThan(0)
     expect(input.acceptanceCriteria?.join('\n')).toContain(
       '在官方宿主内实际执行被测路径',
@@ -413,7 +413,7 @@ describe('欠账声明全过校验 → 照常派生（一.5/一.6 + 分隔符变
     const input = inputs[0]!
     expect(input.title).toBe('e2e 补充验证：Implement the thing')
     expect(input.brief).toContain(decl) // 声明原文（含其分隔符形态）进简报
-    expect(input.acceptanceCriteria).toBeDefined()
+    expect(input.acceptanceCriteria).toBeInstanceOf(Array)
     expect(input.acceptanceCriteria?.length).toBeGreaterThan(0)
     expect(input.acceptanceCriteria?.join('\n')).toContain(
       '在官方宿主内实际执行被测路径',

@@ -319,7 +319,7 @@ describe('forge/task-settlements-query 监听缝装配锚（真实 Context——
       expect(aggregate.matches).toHaveLength(2)
       // 提供方缺席口径：卸载插件（disposeLoop 撤活循环不撤监听——cordis 卸载径）后
       // serial 无监听方返回 undefined（探针 #5 语义；此处只验在场正向）
-      expect(projectKey).toBeTruthy()
+      expect(projectKey).toBeTypeOf('string')
     } finally {
       family.disposeLoop()
       services.dispose()

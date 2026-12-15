@@ -409,7 +409,7 @@ describe('DDL 与 entities.md 单源对读', () => {
       expect(
         fromEntities,
         `${table} 在 entities.md §3 无 CREATE TABLE 块`,
-      ).toBeDefined()
+      ).toBeInstanceOf(Array)
       expect(migrationColumns.get(table), `${table} 列名/序漂移`).toEqual(
         fromEntities,
       )

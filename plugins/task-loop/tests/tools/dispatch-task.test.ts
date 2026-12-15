@@ -585,7 +585,7 @@ describe('dispatch_task · 挂起循环认领（loop-state 追加——1.9 守�
     expect(result.kind).toBe('suspended')
     expect(result.resumed).toBe(false)
     expect(resumes).toEqual([])
-    expect(record.suspended).toBeDefined()
+    expect(record.suspended).toBeInstanceOf(Object)
     // 入接管集 + 追加恰一条 loop-state 事件（接管会话入载荷）
     expect(record.takeoverSessions.has('me')).toBe(true)
     expect(emitted).toHaveLength(1)
@@ -978,7 +978,7 @@ describe('dispatch_task · 挂起摘要走共用渲染入口（2.2）', () => {
         expect(result.summary).toContain('- 处置：用 rescue-task-loop 技能')
         // 循环保持挂起：resume 零触达、登记 suspending 态不动
         expect(resumes).toEqual([])
-        expect(record.suspended).toBeDefined()
+        expect(record.suspended).toBeInstanceOf(Object)
       }
     } finally {
       resetLoopInjectionLog()
@@ -1122,7 +1122,7 @@ describe('dispatch_task · 不变项守卫（2.8）', () => {
     expect(resumes).toEqual([{ loopId: 'loop-suspended' }]) // driver.resume 触达一次
     expect(result.takenOver).toBe(true) // 非发起会话首触入接管集（既有口径不变）
     expect(result.summary).toContain(`【任务循环·挂起】${SLUG}`) // 摘要照带
-    expect(record.suspended).toBeDefined() // 幂等续接不重开：挂起态登记不动
+    expect(record.suspended).toBeInstanceOf(Object) // 幂等续接不重开：挂起态登记不动
   })
 
   it('不变 AC：无会话身份 = 自解释拒绝（文案与退出行为不变）', async () => {

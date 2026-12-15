@@ -376,7 +376,7 @@ describe('createInProcessDriverSpawn（适配契约——驱动器桩化）', ()
       signal: upstream.signal,
       toolFilter: { deny: [] },
     })
-    expect(driverSignal).toBeDefined()
+    expect(driverSignal).toBeInstanceOf(AbortSignal)
     expect(driverSignal!.aborted).toBe(false)
     upstream.abort()
     expect(cancel).toHaveBeenCalledTimes(1)

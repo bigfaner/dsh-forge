@@ -178,7 +178,9 @@ describe('独占登记表（模块级易失——驱动器 start/终态维护）
 
   it('slug 化终态：表键 = 容器 slug 本身（同 slug 单键命中——kind 判别词退役）', () => {
     setExclusiveLoopSource({ slug: 'x' }, 'loop-1')
-    expect(exclusiveLoopSourceOf({ slug: 'x' })).toBeDefined()
+    expect(exclusiveLoopSourceOf({ slug: 'x' })).toMatchObject({
+      loopId: 'loop-1',
+    })
     expect(exclusiveLoopSourceOf({ slug: 'y' })).toBeUndefined()
   })
 })
@@ -242,7 +244,7 @@ describe('盲选径：exclusivityGuard 随 claimTask 进核，目标命中独占
     const h = harness(snapshot('feat-x'))
     setExclusiveLoopSource({ slug: 'feat-x' }, 'loop-1')
     const guard = externalExclusivityGuard()
-    expect(guard).toBeDefined()
+    expect(typeof guard).toBe('function')
     expect(() =>
       guard?.({ slug: 'feat-x', localId: '2.5', taskStatus: 'pending' }),
     ).toThrowError(LoopSourceExclusiveError)

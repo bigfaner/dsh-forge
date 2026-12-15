@@ -93,7 +93,7 @@ describe('submitTask 单事务两写（模块②终态）', () => {
     expect(evidence.summary).toBe('收口')
     expect(evidence.files).toEqual(['a.ts'])
     expect(evidence.gates).toMatchObject({ test: true, coverage: 0.9 })
-    expect(rows[0]!.created_at).toBeTruthy()
+    expect(rows[0]!.created_at).toBeTypeOf('string')
   })
 
   it('拆条即 RED：settlement INSERT 强制失败 → 任务终态迁移整体回滚（零半态）', async () => {

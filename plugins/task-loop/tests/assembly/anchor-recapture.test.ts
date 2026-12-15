@@ -132,7 +132,7 @@ async function restartHarness(state: ForgeScheduleState): Promise<Harness> {
     diag: () => {},
   })
   await untilReady(() => forgeScheduleProjectionHandleOf() !== undefined)
-  expect(forgeScheduleProjectionHandleOf()).toBeDefined()
+  expect(forgeScheduleProjectionHandleOf()).toBeInstanceOf(Object)
   return {
     dispose,
     registry,
@@ -168,7 +168,7 @@ describe('链 owner 会话锚重捕获（bug 88e9b0d3）', () => {
       const record = h.registered.find(
         (t) => t.name === 'record_impl_checkpoint',
       )
-      expect(record).toBeDefined()
+      expect(record).toBeInstanceOf(Object)
       await record!.execute(
         { slug: 'alpha', mark: 'retro-done' },
         { agent: h.ownerAgent },
@@ -252,7 +252,7 @@ describe('链 owner 会话锚重捕获（bug 88e9b0d3）', () => {
       h.registry.register(record)
       h.registry.awaitHandling(record)
       const section = h.sections.find((s) => s.name === 'forge:task-loop')
-      expect(section).toBeDefined()
+      expect(section).toBeInstanceOf(Object)
       // 锚缺席（bug 症状——重启后模块级锚回 undefined）
       expect(chainOwnerSessionOf()).toBeUndefined()
       expect(h.appends).toEqual([])

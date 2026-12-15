@@ -364,7 +364,7 @@ describe('dispatchPrompt 合成（新简报形态）+ digest', () => {
     expect(p).toContain('正文目标')
     expect(p).not.toContain('SOURCE:')
     expect(p).not.toContain('PHASE_SUMMARY:')
-    expect(a.taskId).toBeDefined()
+    expect(a.taskId).toBeTypeOf('string')
     expect(r.digest).toHaveLength(12)
   })
 

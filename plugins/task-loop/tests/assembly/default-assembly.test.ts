@@ -648,7 +648,7 @@ describe('生产装配 settings 读缝接线（重建径飞轮阈值随 forgeSet
     // 第一次装配：重建阈值取设置当前值（2 波即越阈——非默认 6）
     const first = apply(h.ctx, home, tasksHome)
     await vi.waitFor(() =>
-      expect(first.registry.awaitingBySlug(SLUG)).toBeDefined(),
+      expect(first.registry.awaitingBySlug(SLUG)).toBeInstanceOf(Object),
     )
     const firstRecord = first.registry.awaitingBySlug(SLUG)
     if (firstRecord === undefined)
@@ -663,7 +663,7 @@ describe('生产装配 settings 读缝接线（重建径飞轮阈值随 forgeSet
     threshold = 5
     const second = apply(h.ctx, home, tasksHome)
     await vi.waitFor(() =>
-      expect(second.registry.awaitingBySlug(SLUG)).toBeDefined(),
+      expect(second.registry.awaitingBySlug(SLUG)).toBeInstanceOf(Object),
     )
     const secondRecord = second.registry.awaitingBySlug(SLUG)
     if (secondRecord === undefined)
@@ -682,7 +682,7 @@ describe('生产装配 settings 读缝接线（重建径飞轮阈值随 forgeSet
     await seed(home, tasksHome)
     const only = apply(createAssemblyCtx().ctx, home, tasksHome)
     await vi.waitFor(() =>
-      expect(only.registry.awaitingBySlug(SLUG)).toBeDefined(),
+      expect(only.registry.awaitingBySlug(SLUG)).toBeInstanceOf(Object),
     )
     const onlyRecord = only.registry.awaitingBySlug(SLUG)
     if (onlyRecord === undefined)

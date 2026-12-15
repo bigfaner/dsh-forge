@@ -374,7 +374,7 @@ describe('处置代理被 spawn（与 worker 同款 in-process 形态）', () =>
       provider: 'deepseek-official',
       model: 'deepseek-flash',
     })
-    expect(req.persona).toBeDefined() // 人格面照常——路由修复不回退 persona;
+    expect(req.persona).toBeTypeOf('string') // 人格面照常——路由修复不回退 persona;
   })
 
   it('档案仅 model 单独在场：无成对路由且无基座 = 整组省略（forgeSettings.worker 基座已退役）', async () => {

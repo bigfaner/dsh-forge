@@ -158,7 +158,7 @@ describe('/stop-dag-tasks 与 /forge-schedule 指令注册（官方 ctx.commands
     )
     // 注册面在场的直接证据：handler 被指令面驱动并产出结构化回执（官方 commands.execute 对
     // 未注册指令 = admission miss 静默 undefined——命令 200 ok 但零回执零循环）
-    expect(result).toBeDefined()
+    expect(result).toBeInstanceOf(Object)
     expect(result.kind).toBe('error')
     expect(result.text).toContain('没有找到任务源')
   })

@@ -279,7 +279,7 @@ describe('createRecurrenceFaces（bug 0db72bcb 生产装配工厂）', () => {
       findRecurrenceCandidates: faces.findRecurrenceCandidates,
       modelingReportPresent: faces.modelingReportPresent,
     }
-    expect(await recurrenceEscalationGuard(input)).toBeDefined() // 无报告 → 软拒绝
+    expect(await recurrenceEscalationGuard(input)).toBeInstanceOf(Object) // 无报告 → 软拒绝
     const probesDir = join(ws, '.forge', 'probes', 'b-r1')
     mkdirSync(probesDir, { recursive: true })
     writeFileSync(join(probesDir, 'investigation.md'), '# 判别实验清单\n')

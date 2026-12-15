@@ -152,7 +152,7 @@ describe('project-ports-query 贯通（task-loop 消费侧——真实插件同 
       'forge.bugs',
       'forge.dirFacts',
     ] as const) {
-      expect(ports[key], `端口 ${key} 在快照内`).toBeDefined()
+      expect(ports[key], `端口 ${key} 在快照内`).toBeInstanceOf(Object)
     }
     // ② 端口方法返回真实 project 域数据（identity 消费形态——registerProject 落行 →
     // getProject 行真值 wsPath 即登记检出根）
@@ -162,7 +162,7 @@ describe('project-ports-query 贯通（task-loop 消费侧——真实插件同 
       name: 'tl-ports',
       forgeDir: join(ws, '.forge', 'docs'),
     })
-    expect(registeredRow.projectId).toBeTruthy()
+    expect(registeredRow.projectId).toBeTypeOf('string')
     const row = await projects.getProject(registeredRow.projectId)
     expect(row?.wsPath).toBe(ws)
     // ③ 键族消费形态——worktrees.list 真实清单（主根检出下注册面应答，非降级假体）

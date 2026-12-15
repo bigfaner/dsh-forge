@@ -243,7 +243,7 @@ describe('forge/expert-list-query 贯通（真实 cordis ctx——清单消费�
 
       // 清单应答：发射方取到的返回值 = expert-squad registry 真实清单投影
       const rows = await queryForgeExpertList(m.emit)
-      expect(rows).toBeDefined()
+      expect(rows).toBeInstanceOf(Array)
       expect(rows).toContainEqual({
         key: 'fixture-expert',
         title: '贯通钉专家',

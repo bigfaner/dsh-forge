@@ -220,7 +220,7 @@ describe('task_stats 循环清单（2.4）', () => {
       loops: { slug: string }[]
     }
     expect(r.total).toBe(1)
-    expect(r.byStatus).toBeDefined()
+    expect(r.byStatus).toBeInstanceOf(Object)
     expect(Object.keys(r.byStatus)).toHaveLength(8)
     expect(r.unmetPending).toBe(0)
     expect(r.gatedPending).toBe(0)

@@ -94,7 +94,7 @@ describe('taskLoopClient remote.$mount 装载契约（fix-6 bug b0569de6）', ()
       clientCtxFake({ slots: fakeSlots(), locale: fakeLocale(), remote }),
     )
     const hit = registrations.find((r) => r.key === 'conversation.input.left')
-    expect(hit).toBeTruthy()
+    expect(hit).toBeInstanceOf(Object)
     expect(hit!.component).toBe(ScheduleChip) // 注册进槽的 = 导出组件本体
     expect(hit!.options.id).toBe('@dsh-forge/task-loop')
     expect(hit!.options.order).toBe(1)
@@ -102,7 +102,7 @@ describe('taskLoopClient remote.$mount 装载契约（fix-6 bug b0569de6）', ()
   })
 
   it('$mount 贡献 = generator 产 forgeTasks 投影（package = @dsh-forge/task-loop + forgeTasks/* descriptor 族）', () => {
-    expect(FORGE_TASKS_REMOTE_CONTRIBUTION).toBeTruthy()
+    expect(FORGE_TASKS_REMOTE_CONTRIBUTION).toBeInstanceOf(Object)
     expect(FORGE_TASKS_REMOTE_CONTRIBUTION.package).toBe('@dsh-forge/task-loop')
     expect(
       Object.keys(FORGE_TASKS_REMOTE_CONTRIBUTION.methods).some((k) =>

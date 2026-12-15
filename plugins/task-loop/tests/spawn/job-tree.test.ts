@@ -119,7 +119,7 @@ describe('createWorkerTreeGuard（keeper 协议契约）', () => {
     expect(guard.keeperPid).toBeUndefined()
     await guard.whenReady
     expect(guard.keeperPid).toBe(4242)
-    expect(captured).toBeDefined()
+    expect(captured).toBeInstanceOf(Object)
     expect(captured!.hostPid).toBeTypeOf('number')
     expect(captured!.pollMs).toBeGreaterThan(0)
     expect(captured!.assemblyPath).toContain('jobtree.dll')
@@ -536,7 +536,7 @@ describe('队列目录锚（queueBaseDir）', () => {
       queueBaseDir: base,
     })
     await guard.whenReady
-    expect(dirs[0]).toBeDefined()
+    expect(dirs[0]).toBeTypeOf('string')
     expect(dirs[0]!.startsWith(base)).toBe(true) // queueDir 落注入基址下
     expect(dirs[0]!.slice(base.length + 1)).toMatch(/^queue-/) // 子目录名 queue-* 形态
     rmSync(dirs[0]!, { recursive: true, force: true })

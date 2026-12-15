@@ -273,7 +273,7 @@ function textOf(
   expect(
     item,
     `契约覆盖面缺产物「${label}」——收集面断言与逐场景断言失配`,
-  ).toBeDefined()
+  ).toBeInstanceOf(Object)
   return item!
 }
 

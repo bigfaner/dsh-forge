@@ -427,7 +427,7 @@ describe('回放计划 · triage 处置代理 spawn（expert-squad-forge-2/fix-1
       )
       expect(
         loadReplayPlanFromEnv({ DSH_FORGE_REPLAY_PLAN: triageOnly }),
-      ).toBeDefined()
+      ).toBeInstanceOf(Object)
       const bare = join(dir, 'bare.json')
       writeFileSync(
         bare,

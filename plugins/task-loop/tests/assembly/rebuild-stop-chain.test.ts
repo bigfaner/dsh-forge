@@ -156,7 +156,7 @@ describe('重启不可续跑的停链（真实装配 + headOnly stopChain 集成
     })
     await services.reconcile()
     // 重建确实落了等待处理登记 + 通报带齐取数三元组
-    expect(services.registry.awaitingBySlug(SLUG)).toBeDefined()
+    expect(services.registry.awaitingBySlug(SLUG)).toBeInstanceOf(Object)
     expect(seen).toEqual([
       { slug: SLUG, projectKey: PROJECT_KEY, ownerSessionId: OWNER },
     ])
@@ -213,7 +213,7 @@ describe('重启不可续跑的停链（真实装配 + headOnly stopChain 集成
       takeoverSessions: [],
     })
     await services.reconcile()
-    expect(services.registry.awaitingBySlug(NEXT)).toBeDefined()
+    expect(services.registry.awaitingBySlug(NEXT)).toBeInstanceOf(Object)
     expect(seen).toEqual([
       { slug: NEXT, projectKey: PROJECT_KEY, ownerSessionId: OWNER },
     ])

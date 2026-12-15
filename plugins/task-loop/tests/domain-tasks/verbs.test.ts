@@ -231,7 +231,7 @@ describe('submitTask 输入面校验 + 双门（仅挂 success）', () => {
     })
     expect(r.status).toBe('completed')
     const drift = diags.find((d) => d.event === 'ac-criteria-drift')
-    expect(drift).toBeDefined()
+    expect(drift).toBeInstanceOf(Object)
     expect(drift!.message).toContain('判据二的转述版本完全不同')
     const settle = h.db
       .prepare(`SELECT ac_results_json FROM task_settlements WHERE task_id = ?`)
@@ -579,7 +579,7 @@ describe('reconcileInterrupted 三重收敛判据', () => {
     })
     expect(r.reconciled).toEqual([])
     expect(r.stats?.loopSourced).toBe(0)
-    expect(t.taskId).toBeDefined()
+    expect(t.taskId).toBeTypeOf('string')
   })
 })
 
@@ -743,7 +743,7 @@ describe('queryTask latestSettlement.unmatchedSettled（AC 对账节读面——
       projectKey: h.projectKey,
       taskRef: { slug: 'alpha', localId: t2.localId },
     })
-    expect(q2.latestSettlement).toBeDefined()
+    expect(q2.latestSettlement).toBeInstanceOf(Object)
     expect(q2.latestSettlement).not.toHaveProperty('unmatchedSettled')
     // 无定义判据 → 无对齐目标，键缺席（0 AC 存量卡形态——seed 直写承载前提）
     const id3 = seedTask(h, 'alpha', '2.1', { acJson: null })

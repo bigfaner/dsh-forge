@@ -214,7 +214,7 @@ describe('registerToolFamily（注册缝逐枚注入）', () => {
     const family = registerToolFamily(ctx, services, () => {})
     expect(registered.length).toBe(13)
     const dispatch = registered.find((t) => t.name === 'dispatch_task')
-    expect(dispatch).toBeDefined()
+    expect(dispatch).toBeInstanceOf(Object)
     family.dispose()
     // 无 cwd 的官方 fake exec：身份守卫已过 → WorkspaceNotRegisteredError（projectKey 缝），
     // 非「no session identity」守卫拒绝——注入在注册缝生效的直接判据

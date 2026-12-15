@@ -474,7 +474,7 @@ describe('fix 链 / 环 / before 守卫', () => {
         `SELECT origin FROM task_edges WHERE task_id = ? AND prerequisite_id = ?`,
       )
       .get(succ.taskId, r.taskId)
-    expect(edge).toBeDefined()
+    expect(edge).toEqual({ origin: 'manual' })
 
     h.db
       .prepare(`UPDATE task_tasks SET task_status = 'in_progress' WHERE id = ?`)

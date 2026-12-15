@@ -1804,7 +1804,7 @@ describe('renderInjection · loop-injection 状态日志（渲染出口发射缝
     const event = statusLog.emit.mock.calls.find(
       ([e]) => e.type === 'loop-injection-fallback',
     )?.[0]
-    expect(event).toBeDefined()
+    expect(event).toBeInstanceOf(Object)
     expect(event.sessionId).toBe('sess-a1')
     expect(event.slug).toBe('dispatch-loop-hardening')
     expect(event.payload).toEqual({
@@ -1844,7 +1844,7 @@ describe('renderInjection · loop-injection 状态日志（渲染出口发射缝
     const event = statusLog.emit.mock.calls.find(
       ([e]) => e.type === 'loop-injection-sanitize',
     )?.[0]
-    expect(event).toBeDefined()
+    expect(event).toBeInstanceOf(Object)
     expect(event.slug).toBe('dispatch-loop-hardening')
     expect(event.payload.contextSlug).toBe('dispatch-loop-hardening')
     expect(String(event.payload.line)).toContain('unknown-token')

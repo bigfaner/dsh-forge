@@ -743,7 +743,7 @@ describe('assembleTaskLoopServices · onRetroDone 注穿', () => {
       dbFile: ':memory:',
       onRetroDone: (row) => seen.push(row),
     })
-    expect(services).toBeDefined()
+    expect(services).toBeInstanceOf(Object)
     await append(services!.checkpoints, 'alpha', 'retro-done')
     expect(seen).toHaveLength(1)
     expect(seen[0]!.slug).toBe('alpha')

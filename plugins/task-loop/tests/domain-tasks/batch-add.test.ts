@@ -305,7 +305,7 @@ describe('RED3 全过批：两遍式单事务落库 + reused 按条命中 + tier
       .prepare(`SELECT tiers FROM task_tasks WHERE id = ?`)
       .get(r.results![0]!.taskId) as { tiers: string }
     expect(JSON.parse(facetsRow.tiers)).toEqual(['ui'])
-    expect(existing.taskId).toBeDefined()
+    expect(existing.taskId).toBeTypeOf('string')
   })
 
   it('fix 去重命中且既有卡 AC 为空 → 同事务补写 ac_json + update-ac 审计行，回执仍 reused', async () => {

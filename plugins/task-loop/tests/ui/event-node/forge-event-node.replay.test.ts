@@ -167,7 +167,7 @@ describe('真实日志回放：案发样本 session-637fab65（bug fafc1fb7 回�
     const after12 = foldUpTo(INCIDENT_SESSION_637FAB65, 12)
     expect(after12).toEqual(after9)
     const inject = INCIDENT_SESSION_637FAB65.find((event) => event.seq === 12)
-    expect(inject).toBeDefined()
+    expect(inject).toBeInstanceOf(Object)
     expect(
       foldForgeEventMessage(after12, inject as ForgeMessageEventLike),
     ).toBe(after12) // 原引用返回零污染
@@ -203,8 +203,8 @@ describe('真实日志回放：案发样本 session-637fab65（bug fafc1fb7 回�
     expect(foldUpTo(INCIDENT_SESSION_637FAB65, 39)).toEqual(after36)
     const answer = INCIDENT_SESSION_637FAB65.find((event) => event.seq === 37)
     const turnEnd = INCIDENT_SESSION_637FAB65.find((event) => event.seq === 39)
-    expect(answer).toBeDefined()
-    expect(turnEnd).toBeDefined()
+    expect(answer).toBeInstanceOf(Object)
+    expect(turnEnd).toBeInstanceOf(Object)
     expect(
       foldForgeEventMessage(after36, answer as ForgeMessageEventLike),
     ).toBe(after36)
@@ -411,7 +411,7 @@ describe('形态矩阵：官方 turn 形态 × 窗口裁剪 × replay 时序（�
           (event) =>
             event.type === 'forge/progress' && event.seq === shape.tailAnchor,
         )
-        expect(tailEvent).toBeDefined()
+        expect(tailEvent).toBeInstanceOf(Object)
         // 窗口外 start：reader 查不到 stream（窗口裁剪置 void）→ start 保底空组
         const state = forgeEventGroupDefinition.start(
           undefined,

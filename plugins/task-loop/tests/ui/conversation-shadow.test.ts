@@ -109,14 +109,16 @@ describe('对话面 keyed 遮蔽注册（fix-12 bug ea968ae4）', () => {
       [FORGE_EVENT_NODE_SLOT, FORGE_EVENT_NODE_KIND],
     ] as const) {
       const body = slots.dispatch(slot, key)
-      expect(body, `${slot}:${key} 分发落空`).toBeDefined()
+      expect(body, `${slot}:${key} 分发落空`).toBeInstanceOf(Object)
       expect(body, `${slot}:${key} 仍渲染 project 占用版`).not.toBe(
         PROJECT_BODY,
       )
       const shadow = slots.occupants.find(
         (e) => e.name === slot && e.key === key && e.priority < 0,
       )
-      expect(shadow, `${slot}:${key} 零负 priority 遮蔽落座`).toBeDefined()
+      expect(shadow, `${slot}:${key} 零负 priority 遮蔽落座`).toBeInstanceOf(
+        Object,
+      )
     }
     expect(diag.registered).toContain(DISPATCH_TASK_TOOL_KEY)
     expect(diag.registered).toContain(FORGE_EVENT_NODE_KIND)

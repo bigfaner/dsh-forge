@@ -961,7 +961,7 @@ async function untilAwaiting(built: {
   await vi.waitFor(
     () => {
       expect(built.driver.activeOf(OWNER)).toBeUndefined()
-      expect(built.registry.awaitingBySlug(SOURCE.slug)).toBeDefined()
+      expect(built.registry.awaitingBySlug(SOURCE.slug)).toBeInstanceOf(Object)
     },
     { timeout: 2000, interval: 5 },
   )
@@ -984,7 +984,7 @@ async function untilSuspended(
 ): Promise<NonNullable<LoopRecord['suspended']>> {
   await vi.waitFor(
     () => {
-      expect(driver.activeOf(OWNER)?.suspended).toBeDefined()
+      expect(driver.activeOf(OWNER)?.suspended).toBeInstanceOf(Object)
     },
     { timeout: 2000, interval: 5 },
   )
@@ -1091,7 +1091,7 @@ describe('runRound 全链（领取→领取通知→spawn→结算→结果通�
     })
     await vi.waitFor(
       () => {
-        expect(running.driver.activeOf(OWNER)?.inFlight).toBeDefined()
+        expect(running.driver.activeOf(OWNER)?.inFlight).toBeInstanceOf(Object)
       },
       { timeout: 2000, interval: 5 },
     )
@@ -2221,7 +2221,7 @@ describe('blocked 结算分支（图 C）', () => {
     expect(seen).toHaveLength(1)
     expect(seen[0]?.noProgress).toBe(true)
     expect(seen[0]?.reason).toBe('tests hang on flaky selector')
-    expect(seen[0]?.settlement).toBeDefined()
+    expect(seen[0]?.settlement).toBeInstanceOf(Object)
     // 宿主零 addTask（escalate 决策不建 fix）
     expect(built.h.addTaskInputs).toEqual([])
     // ⑩ followup 叙述在场（唤醒主 agent 分析——blocked-ask-user 挂起族通道）
@@ -3071,7 +3071,7 @@ describe('装配接线收口（SC4 端到端——真实 createTriageHook 注册
     })
     blockedScript(built)
     await built.driver.start({ source: SOURCE, ownerSessionId: OWNER, parent })
-    await vi.waitFor(() => expect(captured).toBeDefined(), {
+    await vi.waitFor(() => expect(captured).toBeInstanceOf(Object), {
       timeout: 2000,
       interval: 5,
     })
@@ -4076,7 +4076,7 @@ describe('循环生命周期（⑧——供 S2 指令层调用）', () => {
     })
     await vi.waitFor(
       () => {
-        expect(built.driver.activeOf(OWNER)?.inFlight).toBeDefined()
+        expect(built.driver.activeOf(OWNER)?.inFlight).toBeInstanceOf(Object)
       },
       { timeout: 2000, interval: 5 },
     )
@@ -4125,7 +4125,7 @@ describe('循环生命周期（⑧——供 S2 指令层调用）', () => {
     })
     await vi.waitFor(
       () => {
-        expect(built.driver.activeOf(OWNER)?.inFlight).toBeDefined()
+        expect(built.driver.activeOf(OWNER)?.inFlight).toBeInstanceOf(Object)
       },
       { timeout: 2000, interval: 5 },
     )
@@ -4187,7 +4187,7 @@ describe('循环生命周期（⑧——供 S2 指令层调用）', () => {
     })
     await vi.waitFor(
       () => {
-        expect(built.driver.activeOf(OWNER)?.inFlight).toBeDefined()
+        expect(built.driver.activeOf(OWNER)?.inFlight).toBeInstanceOf(Object)
       },
       { timeout: 2000, interval: 5 },
     )
@@ -4221,7 +4221,7 @@ describe('循环生命周期（⑧——供 S2 指令层调用）', () => {
       await vi.waitFor(
         () => {
           expect(built.driver.activeAll()).toHaveLength(2)
-          expect(built.driver.activeOf(OWNER)?.inFlight).toBeDefined()
+          expect(built.driver.activeOf(OWNER)?.inFlight).toBeInstanceOf(Object)
         },
         { timeout: 2000, interval: 5 },
       )
@@ -4341,11 +4341,11 @@ describe('S1c 退避序列与循环独占（第一层锚 + SC5 守卫）', () =>
     })
     await vi.waitFor(
       () => {
-        expect(built.driver.activeOf(OWNER)?.inFlight).toBeDefined()
+        expect(built.driver.activeOf(OWNER)?.inFlight).toBeInstanceOf(Object)
       },
       { timeout: 2000, interval: 5 },
     )
-    expect(exclusiveLoopSourceOf(SOURCE)).toBeDefined()
+    expect(exclusiveLoopSourceOf(SOURCE)).toBeInstanceOf(Object)
     await built.driver.stop({ ownerSessionId: OWNER })
     expect(exclusiveLoopSourceOf(SOURCE)).toBeUndefined()
   })
@@ -5141,7 +5141,7 @@ describe('1.17 进度事件发射（领取/结算/状态迁移点——非模型
     })
     await vi.waitFor(
       () => {
-        expect(built.driver.activeOf(OWNER)?.inFlight).toBeDefined()
+        expect(built.driver.activeOf(OWNER)?.inFlight).toBeInstanceOf(Object)
       },
       { timeout: 2000, interval: 5 },
     )
@@ -5671,7 +5671,7 @@ describe('3b 挂起改造（suspendForVerdict 写 record.suspended + resume 清�
       reason: 'needs human verdict',
     })
     expect(suspended.since).toEqual(expect.any(Number))
-    expect(built.driver.activeOf(OWNER)).toBeDefined() // 登记保留（挂起 ≠ 终局）
+    expect(built.driver.activeOf(OWNER)).toBeInstanceOf(Object) // 登记保留（挂起 ≠ 终局）
     expect(exclusiveLoopSourceOf(SOURCE)).toEqual({ loopId }) // 独占保留
     expect(built.h.claimInputs).toHaveLength(1) // runLoop 停驻——零续领
     // re-entry（写点②）：清 suspended 回落 active，从留存点续跑
@@ -5701,7 +5701,7 @@ describe('3b 挂起改造（suspendForVerdict 写 record.suspended + resume 清�
     const loopId = started.ok ? started.loopId : ''
     await vi.waitFor(
       () => {
-        expect(running.driver.activeOf(OWNER)?.inFlight).toBeDefined()
+        expect(running.driver.activeOf(OWNER)?.inFlight).toBeInstanceOf(Object)
       },
       { timeout: 2000, interval: 5 },
     )
@@ -5818,7 +5818,7 @@ describe('落点核验失败强制处置（settle-cwd-pin——任务真化 inte
     ])
     // 不走失败阶梯：零续领（worker-abort 径会立即重入 claim）、循环不终局（登记保留）
     expect(built.h.claimInputs).toHaveLength(1)
-    expect(built.driver.activeOf(OWNER)).toBeDefined()
+    expect(built.driver.activeOf(OWNER)).toBeInstanceOf(Object)
     await built.driver.stop({ ownerSessionId: OWNER })
   })
 })
@@ -5998,7 +5998,7 @@ describe('stopLoop 定向停止（3b stopTaskLoop 消费面——双入口同 re
     const loopId = started.ok ? started.loopId : ''
     await vi.waitFor(
       () => {
-        expect(built.driver.activeOf(OWNER)?.inFlight).toBeDefined()
+        expect(built.driver.activeOf(OWNER)?.inFlight).toBeInstanceOf(Object)
       },
       { timeout: 2000, interval: 5 },
     )
@@ -6276,7 +6276,7 @@ describe('3c 回归：循环生命周期归属会话无关（host registry 独�
     // 登记仍带原 owner 归属，resume 入口不携会话参数即可续接
     const record = built.driver.activeAll().find((r) => r.id === loopId)
     expect(record?.ownerSessionId).toBe(OWNER)
-    expect(record?.suspended).toBeDefined()
+    expect(record?.suspended).toBeInstanceOf(Object)
     expect(built.driver.resume({ loopId })).toEqual({ ok: true, loopId })
     await untilSettled(built.driver)
     expect(built.driver.activeOf(OWNER)).toBeUndefined()
@@ -6360,7 +6360,7 @@ describe('pauseTask 原语（task-pause-primitive）：pause 全链 / 归属守�
   async function untilInFlight(driver: LoopDriver): Promise<void> {
     await vi.waitFor(
       () => {
-        expect(driver.activeOf(OWNER)?.inFlight).toBeDefined()
+        expect(driver.activeOf(OWNER)?.inFlight).toBeInstanceOf(Object)
       },
       { timeout: 2000, interval: 5 },
     )
@@ -6432,7 +6432,7 @@ describe('pauseTask 原语（task-pause-primitive）：pause 全链 / 归属守�
     })
     // 竞态收口序消费面：摘牌（inFlight 清位）+ 挂起投影（写点①）+ 登记保留（终局注销不触发）
     const record = built.driver.activeOf(OWNER)
-    expect(record).toBeDefined()
+    expect(record).toBeInstanceOf(Object)
     expect(record?.inFlight).toBeUndefined()
     expect(record?.suspended?.escalation).toMatchObject({
       kind: 'task-paused',
@@ -7548,7 +7548,8 @@ describe('异常停链接线（forge-schedule-command §6——onLoopAbnormalEnd
       parent: undefined,
     })
     await vi.waitFor(
-      () => expect(built.driver.activeOf(OWNER)?.inFlight).toBeDefined(),
+      () =>
+        expect(built.driver.activeOf(OWNER)?.inFlight).toBeInstanceOf(Object),
       { timeout: 2000, interval: 5 },
     )
     await built.driver.stop({ ownerSessionId: OWNER })
@@ -7740,7 +7741,7 @@ describe('loop-state 事件（循环状态持久化——追加进 dispatch.json
   async function untilInFlightLocal(driver: LoopDriver): Promise<void> {
     await vi.waitFor(
       () => {
-        expect(driver.activeOf(OWNER)?.inFlight).toBeDefined()
+        expect(driver.activeOf(OWNER)?.inFlight).toBeInstanceOf(Object)
       },
       { timeout: 2000, interval: 5 },
     )
@@ -8087,7 +8088,7 @@ describe('唤醒时注入必须在场（2.12）', () => {
     })
     await untilSuspended(built.driver)
     const ask = built.calls.find((c) => c.method === 'followup')
-    expect(ask).toBeDefined()
+    expect(ask).toBeInstanceOf(Object)
     // 消息发出时登记记录已含该场景状态与阻塞信息（挂起载荷携 reason 全文）
     expect(p.snaps.length).toBeGreaterThanOrEqual(1)
     expect(p.snaps.at(-1)?.suspended?.escalation).toMatchObject({
@@ -8483,7 +8484,7 @@ describe('进度与阻塞信息写回登记（1.4）', () => {
     })
     await vi.waitFor(
       () => {
-        expect(built.driver.activeOf(OWNER)?.inFlight).toBeDefined()
+        expect(built.driver.activeOf(OWNER)?.inFlight).toBeInstanceOf(Object)
       },
       { timeout: 2000, interval: 5 },
     )
@@ -8584,7 +8585,7 @@ describe('进度与阻塞信息写回登记（1.4）', () => {
     })
     await untilSuspended(built.driver)
     const info = built.driver.activeOf(OWNER)!.blockedInfo?.at(-1)
-    expect(info).toBeDefined()
+    expect(info).toBeInstanceOf(Object)
     expect(info!.taskKey).toBe('feat-x/2.5')
     expect(info!.reason).toBe('needs human verdict')
     expect(info!.commitHash).toBeUndefined()
@@ -8619,7 +8620,7 @@ describe('进度与阻塞信息写回登记（1.4）', () => {
     })
     await vi.waitFor(
       () => {
-        expect(built.driver.activeOf(OWNER)?.suspended).toBeDefined()
+        expect(built.driver.activeOf(OWNER)?.suspended).toBeInstanceOf(Object)
       },
       { timeout: 2000, interval: 5 },
     )
@@ -9144,7 +9145,7 @@ describe('S2/S2b/S3 挂起路径零问询（ask_user_question 不发起）+ 挂�
     const loopId = started.ok ? started.loopId : ''
     await vi.waitFor(
       () => {
-        expect(built.driver.activeOf(OWNER)?.inFlight).toBeDefined()
+        expect(built.driver.activeOf(OWNER)?.inFlight).toBeInstanceOf(Object)
       },
       { timeout: 2000, interval: 5 },
     )

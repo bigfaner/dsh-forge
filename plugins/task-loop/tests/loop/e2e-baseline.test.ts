@@ -159,7 +159,7 @@ describe('createE2eBaselineFace（宿主装配面——真子进程）', () => {
     })
     const r = await runE2eBaseline(face.runSuite, { timeoutMs: 30_000 })
     expect(r.redCases).toEqual([])
-    expect(r.error).toBeDefined()
+    expect(r.error).toBeTypeOf('string')
   })
 
   it('bug 637fcb9e：套件崩溃形态（stderr 堆栈零红灯行）→ 基线「不可得」（error 在场），与全绿不同形', async () => {
@@ -175,7 +175,7 @@ describe('createE2eBaselineFace（宿主装配面——真子进程）', () => {
     })
     const r = await runE2eBaseline(face.runSuite, { timeoutMs: 30_000 })
     expect(r.redCases).toEqual([])
-    expect(r.error).toBeDefined() // 修复前：error 缺席 = 崩溃被记「基线全绿」（漏报）
+    expect(r.error).toBeTypeOf('string') // 修复前：error 缺席 = 崩溃被记「基线全绿」（漏报）
   })
 
   it('face cwd 锚定：runSuite 按传入 worktree 定 cwd（与 readHead 缓存键同源——多 worktree 不错位）', async () => {
@@ -388,7 +388,7 @@ describe('归因卡按 brief 结算口径提交 success（建卡门闭环）', (
           },
         ],
       }),
-    ).resolves.toBeDefined()
+    ).resolves.toBeInstanceOf(Object)
   })
 
   it('gate.test 缺席 → TestEvidenceRequiredError（AC 非空后证据门生效——建卡门不再直通）', async () => {
