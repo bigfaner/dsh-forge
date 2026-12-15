@@ -244,7 +244,7 @@ export function reasonSummary(reason: string, max = 80): string {
 // 复盘行由渲染函数按登记读数填充）；收尾编排三段的固定行正本在 md。
 
 /**
- * S4 评审组整行占位符的填充块（spec S4 条件句 L559 逐字正本——两态单选）：
+ * S4 评审组整行占位符的填充块（spec S4 条件句逐字正本——两态单选）：
  * 专家在场（或在场性未提供）列三评审实名；缺席写明派子代理、三位承担对应专家职责。
  */
 const S4_REVIEW_GROUP_NAMED = [

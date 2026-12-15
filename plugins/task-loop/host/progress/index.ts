@@ -3,22 +3,22 @@
 // uiConversation.events.register 匹配渲染 DisclosureRow 同族折叠行——seq 时序天然交错。
 //
 // 三缝核实结论（上游 0.2.0-rc.2 源码取证，执行记录同步）：
-// ① merge-extensible：@deepseek-ai/dsh-session lib/types/types.d.ts L250「The
-// merge-extensible, append-only source of truth」+ L433「SessionEventType =
+// ① merge-extensible：@deepseek-ai/dsh-session lib/types/types.d.ts「The
+// merge-extensible, append-only source of truth」+「SessionEventType =
 // keyof SessionEventMap, plugin-merged extensions included」——declare-module
 // 合并插件事件类型 'forge/progress' 即得 append 类型位；
 // ② append 权限链：agents 注册表（ctx.get('agents') 官方类型化现查——AGENTS 1.12）
-// → agent.session（@deepseek-ai/dsh-agent lib/types/runtime-types.d.ts L143
-// 「readonly session: Session」）→ Session.append（dsh-session index.d.ts L246
+// → agent.session（@deepseek-ai/dsh-agent lib/types/runtime-types.d.ts
+// 「readonly session: Session」）→ Session.append（dsh-session index.d.ts
 // 「append<T extends SessionEventType>(type, data)」公开方法）。鸭子消费零上游
 // 运行时 import（faces.ts 同纪律）；会话无活根 / append 面缺席 = fail-soft 跳过
 // （R4 叙述通道同径——进度非循环正确性依赖）；
-// ③ 非模型面：SurfaceEventType = 固定五元集（types.d.ts L441 'system/message' |
+// ③ 非模型面：SurfaceEventType = 固定五元集（types.d.ts 'system/message' |
 // 'developer/message' | 'user/message' | 'assistant/message' | 'tool/result'）——
 // 'forge/progress' 不在其列 → isSurfaceEligibleType 恒 false → deriveEventMessage
 // 恒 null → 不进模型上下文、零回合唤醒不可能（#28 红线保持）；SurfaceIntent 仅
 // SurfaceEventType 必填（append 签名条件元组），本类型无 marker 义务；
-// @messageProjection（surface.d.ts L25）仅约束「改写既有消息内容」的插件事件——
+// @messageProjection（surface.d.ts）仅约束「改写既有消息内容」的插件事件——
 // 本事件纯新增节点，零声明义务；typert types.ts 的 declare module 为上游
 // 事件族自家增广，插件侧仅需本文件合并，无上游同步义务。
 //
@@ -379,7 +379,7 @@ export interface HandoffSessionFace {
   append?(type: string, data: SessionEvent['data']): void
 }
 
-// ① merge-extensible（dsh-session types.d.ts L250/L433 同源语义）：键合并进官方
+// ① merge-extensible（dsh-session types.d.ts「merge-extensible」同源语义）：键合并进官方
 // SessionEventMap——宿主 append 调用点与客户端事件窄读即得类型。仅类型面（编译期合并
 // + import type 随编译擦除——运行期零 import；projection/dispatch-loop.ts declare-module
 // 同款型法：顶部 import type 为增广在本包程序内的解析锚）。

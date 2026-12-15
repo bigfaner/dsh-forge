@@ -517,7 +517,7 @@ function assertSettlementInput(
   }
   // ②a'' 欠账开放档门（design §4——欠账只对 ui / public-api 两档开放，其余档申报即拒）：
   // 卡声明了档位且不含任何 e2e 档 → 拒；未声明（NULL 存量卡）不设门。
-  // Spec 顺序不变量：本门先于一切盘面校验（spec.md L24「校验发生在档位合规之后」）——
+  // Spec 顺序不变量：本门先于一切盘面校验（spec「校验发生在档位合规之后」）——
   // 档位不合规的申报永远以本门错误码报出，即使检出根缝同时缺席也不被抢先。
   const definitionTiers = normalizeTiers(taskTiersOf(row) ?? [])
   if (
@@ -536,7 +536,7 @@ function assertSettlementInput(
   if (input.result === 'success') {
     assertAcClosureGates(db, deps, row, input, definitionTiers)
   }
-  // ②a'' 欠账申报文件盘面门（⓪' 暂存结果，档位合规之后才生效——spec.md L24：②a'' 开放档
+  // ②a'' 欠账申报文件盘面门（⓪' 暂存结果，档位合规之后才生效——spec：②a'' 开放档
   // 门与 ②g 逐档核对同属档位合规，本门排在两者之后）：检出根不可得或任一 spec 校验
   // 不过即拒（逐文件收集制一条报齐；只读校验，不改测试文件）。
   if (input.result === 'success' && input.evidenceDebt !== undefined) {
