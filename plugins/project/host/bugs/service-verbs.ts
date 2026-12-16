@@ -23,7 +23,7 @@ import type {
   BugRecurrenceCandidate,
 } from '@dsh-forge/lib-api/dto/forge'
 import { BUG_STATUS_LABELS } from '@dsh-forge/lib-api/labels'
-import type { BugRevisionRow } from '../db/repositories/bugs.js'
+import type { BugRevisionRow, BugsRepo } from '../db/repositories/bugs.js'
 import type { BugRow } from '../db/row-types.js'
 import type { GitExecFile } from './git-lookup.js'
 import {
@@ -140,6 +140,24 @@ export interface BugServiceCtx {
 
 /** diff 载荷上限（200KB——超大 diff 截断防护，UI 侧滚动呈现） */
 export const BUG_DIFF_MAX_CHARS = 200_000
+
+export const ERROR_TYPE_SUGGESTIONS_LIMIT = 20
+
+export function errorTypeSuggestionsOf(
+  bugs: Pick<BugsRepo, 'listByProject'>,
+  projectKey: string,
+): readonly string[] {
+  const counts = new Map<string, number>()
+  for (const r of bugs.listByProject(projectKey)) {
+    const t = (r.errorType ?? '').trim()
+    if (t === '') continue
+    counts.set(t, (counts.get(t) ?? 0) + 1)
+  }
+  return [...counts.entries()]
+    .sort((a, b) => (a[1] === b[1] ? (a[0] < b[0] ? -1 : 1) : b[1] - a[1]))
+    .slice(0, ERROR_TYPE_SUGGESTIONS_LIMIT)
+    .map(([t]) => t)
+}
 
 export async function registerBugStep(
   ctx: BugServiceCtx,

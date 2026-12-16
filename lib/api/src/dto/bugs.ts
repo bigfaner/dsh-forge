@@ -242,3 +242,53 @@ export interface BugRecurrenceScope {
   readonly localId: string
   readonly files: readonly string[]
 }
+
+export interface BugWorkbenchQuery {
+  readonly projectId: string
+  readonly search?: string
+  readonly status?: BugStatus[]
+  readonly errorType?: string
+  readonly source?: string
+  readonly offset?: number
+  readonly limit?: number
+}
+
+export interface BugChainRow {
+  readonly root: BugCard
+  readonly chain: readonly BugCard[]
+  readonly recurrenceCount: number
+  readonly unclosedCount: number
+  readonly source?: string
+}
+
+export interface BugSourceOption {
+  readonly source: string
+  readonly count: number
+}
+
+export interface BugWorkbenchStats {
+  readonly recurrenceChains: readonly {
+    readonly rootBugId: string
+    readonly summary: string
+    readonly recurrenceCount: number
+    readonly unclosedCount: number
+  }[]
+  readonly pending: {
+    readonly unclosed: number
+    readonly open: number
+    readonly unresolved: number
+    readonly recurrenceUnclosed: number
+  }
+  readonly errorTypes: readonly {
+    readonly errorType: string
+    readonly count: number
+  }[]
+}
+
+export interface BugWorkbenchPage {
+  readonly total: number
+  readonly unfilteredTotal: number
+  readonly rows: readonly BugChainRow[]
+  readonly sourceOptions: readonly BugSourceOption[]
+  readonly stats: BugWorkbenchStats
+}

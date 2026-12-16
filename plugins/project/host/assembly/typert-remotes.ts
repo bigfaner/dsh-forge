@@ -27,7 +27,12 @@ import type {
   BugsServicePort,
   ProjectsServicePort,
 } from '@dsh-forge/lib-api/ports'
-import type { BugCard, ListBugsQuery } from '@dsh-forge/lib-api/dto/bugs'
+import type {
+  BugCard,
+  BugWorkbenchPage,
+  BugWorkbenchQuery,
+  ListBugsQuery,
+} from '@dsh-forge/lib-api/dto/bugs'
 import type { DeriveTaskStoreDirResult } from '@dsh-forge/lib-api/dto/forge'
 import type {
   DirFactRow,
@@ -243,6 +248,17 @@ export class ForgeBugsRemote extends TypertRemoteService {
     const port = this.port()
     if (port === undefined) throw unavailable('list', 'bugs')
     return await port.listBugs(query)
+  }
+
+  @Remote
+  async workbenchPage(
+    query: BugWorkbenchQuery,
+    signal?: AbortSignal,
+  ): Promise<BugWorkbenchPage> {
+    signal?.throwIfAborted()
+    const port = this.port()
+    if (port === undefined) throw unavailable('workbenchPage', 'bugs')
+    return await port.bugWorkbenchPage(query)
   }
 }
 

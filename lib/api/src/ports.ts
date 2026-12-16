@@ -10,6 +10,8 @@ import type {
   RegisterBugResult,
   ResolveBugInput,
   UpdateBugInput,
+  BugWorkbenchPage,
+  BugWorkbenchQuery,
 } from './dto/bugs.js'
 import type { BugErrorTypeAggregate } from './dto/forge.js'
 import type { ProjectService } from './dto/project.js'
@@ -117,6 +119,7 @@ export interface BugsServicePort {
   aggregateByErrorType(
     projectId: string,
   ): Promise<readonly BugErrorTypeAggregate[]>
+  bugWorkbenchPage(q: BugWorkbenchQuery): Promise<BugWorkbenchPage>
 }
 
 /** 目录锚事实（forgeDirs 全量/单键查询投影——dirKey + 绝对目录 + 一句话语义三件套） */

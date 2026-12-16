@@ -119,6 +119,22 @@ describe('provider 可替换性（每缝 fake 注入 → ports() 行为随 fake 
             throw new Error('unused')
           },
           aggregateByErrorType: async () => [],
+          bugWorkbenchPage: async () => ({
+            total: 0,
+            unfilteredTotal: 0,
+            rows: [],
+            sourceOptions: [],
+            stats: {
+              recurrenceChains: [],
+              pending: {
+                unclosed: 0,
+                open: 0,
+                unresolved: 0,
+                recurrenceUnclosed: 0,
+              },
+              errorTypes: [],
+            },
+          }),
         }),
       },
       'forge.bugs',

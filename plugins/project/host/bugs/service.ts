@@ -14,6 +14,8 @@ import type {
   BugCommitFilesQuery,
   BugFileDiffQuery,
   BugRecurrenceScope,
+  BugWorkbenchPage,
+  BugWorkbenchQuery,
   GetBugQuery,
   GetBugResponse,
   ListBugsQuery,
@@ -42,6 +44,7 @@ import {
   aggregateByErrorTypeStep,
   commitFilesStep,
   fileDiffStep,
+  errorTypeSuggestionsOf,
   findRecurrenceCandidatesStep,
   getBugStep,
   listBugsStep,
@@ -49,6 +52,10 @@ import {
   updateBugStep,
   type BugServiceCtx,
 } from './service-verbs.js'
+import {
+  bugWorkbenchPageStep,
+  type BugWorkbenchReadCtx,
+} from './workbench-page.js'
 // ── git 解析径（叶子件单源——导出签名不变，本体归 git-lookup.ts）──
 
 export {
@@ -64,9 +71,7 @@ export {
 } from './revision-section.js'
 export { bugSearchKeys } from './service-verbs.js'
 export { BUG_DIFF_MAX_CHARS } from './service-verbs.js'
-
-/** errorType 参考集合限量（词表收敛供 LLM 参考——高频优先；零机械归类） */
-export const ERROR_TYPE_SUGGESTIONS_LIMIT = 20
+export { ERROR_TYPE_SUGGESTIONS_LIMIT } from './service-verbs.js'
 
 export interface BugsServiceDeps {
   /** project.db bugs 行级读写门（域内唯一持 SQL——repositories 单点） */
@@ -109,20 +114,8 @@ export function createBugsService(deps: BugsServiceDeps) {
   }
   const byId = (rows: readonly BugRow[], id: string): BugRow | undefined =>
     rows.find((r) => r.id === id)
-  /** errorType 参考集合（词表收敛 T1）：distinct errorType——高频优先、同频词面升序、限量；
-   * 空白词不计；只读聚合零机械归类。 */
-  const suggestions = (projectKey: string): readonly string[] => {
-    const counts = new Map<string, number>()
-    for (const r of deps.bugs.listByProject(projectKey)) {
-      const t = (r.errorType ?? '').trim()
-      if (t === '') continue
-      counts.set(t, (counts.get(t) ?? 0) + 1)
-    }
-    return [...counts.entries()]
-      .sort((a, b) => (a[1] === b[1] ? (a[0] < b[0] ? -1 : 1) : b[1] - a[1]))
-      .slice(0, ERROR_TYPE_SUGGESTIONS_LIMIT)
-      .map(([t]) => t)
-  }
+  const suggestions = (projectKey: string): readonly string[] =>
+    errorTypeSuggestionsOf(deps.bugs, projectKey)
   /** 定位本行（404 + 归属圈定守卫——单库多项目下他项目 bugId 不穿透） */
   const locate = async (
     projectId: string,
@@ -149,6 +142,7 @@ export function createBugsService(deps: BugsServiceDeps) {
     locate,
     emit,
   }
+  const workbenchCtx: BugWorkbenchReadCtx = { deps, keyOf }
   return {
     /** 登记 → open 行 + errorType 参考集合（步骤本体归 service-verbs.ts registerBugStep） */
     registerBug(input: RegisterBugInput): Promise<RegisterBugResult> {
@@ -195,6 +189,10 @@ export function createBugsService(deps: BugsServiceDeps) {
     /** 单条全卡读法（BugCard + 链上下文 + bug_revisions 留痕——步骤归 getBugStep） */
     getBug(q: GetBugQuery): Promise<GetBugResponse> {
       return getBugStep(ctx, q)
+    },
+
+    bugWorkbenchPage(q: BugWorkbenchQuery): Promise<BugWorkbenchPage> {
+      return bugWorkbenchPageStep(workbenchCtx, q)
     },
 
     /** commit 变更文件清单（fixed 证据读面——步骤归 commitFilesStep） */

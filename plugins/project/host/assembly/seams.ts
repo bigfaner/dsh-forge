@@ -147,6 +147,22 @@ export function stubBugsService(onDiag?: SeamDiag): BugsServicePort {
     listBugs: async () => [],
     getBug: unavailable,
     aggregateByErrorType: async () => [],
+    bugWorkbenchPage: async () => ({
+      total: 0,
+      unfilteredTotal: 0,
+      rows: [],
+      sourceOptions: [],
+      stats: {
+        recurrenceChains: [],
+        pending: {
+          unclosed: 0,
+          open: 0,
+          unresolved: 0,
+          recurrenceUnclosed: 0,
+        },
+        errorTypes: [],
+      },
+    }),
   }
   return stub
 }

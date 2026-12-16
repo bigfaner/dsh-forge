@@ -109,9 +109,9 @@ describe('端点面 pin（gateway SRC 端点真源——strict 生成贡献锁�
     ])
   })
 
-  it('forgeBugs：list 单端点', () => {
+  it('forgeBugs：list + workbenchPage 双端点（workbenchPage = D3/D9 工作台读面单端点）', () => {
     const svc = new ForgeBugsRemote(fakeCtx(), {})
-    expect(endpointsOf(svc)).toEqual(['list'])
+    expect(endpointsOf(svc)).toEqual(['list', 'workbenchPage'])
   })
 
   it('forgeFs：listDir/canonicalize 双端点（canonicalize = bug 9d2905a4 落地判据对账通道）', () => {
