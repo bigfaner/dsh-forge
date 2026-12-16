@@ -204,3 +204,4 @@ Markdown 内容阶梯（随用户字号设置 `--dsh-content-font-size` 14–22p
 3. **模式语义点色**：远征=蓝 / 突击=琥珀，贯穿 chip 点、状态徽标。
 4. **superellipse 圆角**：`corner-shape: superellipse(1.5)` 渐进增强，回退普通圆角。
 5. **行内 fading 动作组**：侧栏/列表行悬停才显动作钮（opacity 渐现），保持扫描整洁。
+6. **DAG / 泳道原型刻度豁免（dsw-raw）**：工作台目标与任务三视图的 DAG 节点卡与泳道卡圆角 **10px**、泳道列头胶囊圆角 **9px**，为任务三视图可交互原型（forge-workbench-business-page design/prototype）的结构刻度，非官方四档圆角令牌位——按本条登记豁免，不归四档令牌（用户裁决 2026-12-16）。同批 dsw-raw 结构刻度：节点 190×72 / 横距 14 / 纵距 40 / 画布内距 8（布局常量归 `@dsh-forge/lib-ui/task-layout` 单源）、DAG 画布视口帽 62vh、泳道非空列定宽 178px、列头高 26px、完成节点淡化 opacity .7、fix 小章 10px 字 1px 边圆角 4px。

@@ -712,10 +712,10 @@ test('DAG 节点与泳道卡片打开任务详情浮层；键盘回车/空格同
   const tabs = page.locator(`${GOAL_CARD} [role='tab']`)
   const modalTitle = page.locator('[role="dialog"][aria-modal="true"]')
 
-  // 点 DAG 节点（任务 18 的真实视图接线前，夹具替身消费 openTask 回调）：浮层打开、
-  // 标题「任务 · 编号 标题」、内容 = 行内展开同一业务组件锚
+  // 点 DAG 节点（任务 18 真实视图）：浮层打开、标题「任务 · 编号 标题」、
+  // 内容 = 行内展开同一业务组件锚
   await tabs.nth(1).click()
-  await page.locator("[data-dswf-fx-dag-node='t1']").click()
+  await page.locator("[data-dswf-wb-dag-node='t1']").click()
   await expect(modalTitle).toContainText('任务 · 3.1 AC 连线视图精确对齐呈现')
   await expect(
     page.locator("[data-dswf-task-detail='t1'] [data-dswf-task-crit]"),
@@ -725,7 +725,7 @@ test('DAG 节点与泳道卡片打开任务详情浮层；键盘回车/空格同
 
   // 键盘回车同等触发（泳道卡片）：focus + Enter 打开同一浮层
   await tabs.nth(2).click()
-  const card = page.locator("[data-dswf-fx-swim-card='t2']")
+  const card = page.locator("[data-dswf-wb-swim-card='t2']")
   await card.focus()
   await page.keyboard.press('Enter')
   await expect(modalTitle).toContainText(
@@ -736,7 +736,7 @@ test('DAG 节点与泳道卡片打开任务详情浮层；键盘回车/空格同
 
   // 空格同等触发（DAG 节点）
   await tabs.nth(1).click()
-  const node = page.locator("[data-dswf-fx-dag-node='t1']")
+  const node = page.locator("[data-dswf-wb-dag-node='t1']")
   await node.focus()
   await page.keyboard.press(' ')
   await expect(modalTitle).toContainText('任务 · 3.1')
@@ -1064,4 +1064,297 @@ test('任务弹窗 0 任务态：DAG 与泳道视图显示「该 Spec 暂无任�
   ).toHaveText('该 Spec 暂无任务')
   await page.keyboard.press('Escape')
   await expect(page.locator(DIALOGS)).toHaveCount(0)
+})
+
+// ── DAG / 泳道真实视图（任务 18）：几何、状态语义与滚动行为（AC-1..AC-5）──
+const DAG_PANE = "[data-dswf-goal-pane='dag']"
+const SWIM_PANE = "[data-dswf-goal-pane='swimlane']"
+const DAG_WRAP = '[data-dswf-wb-dag-wrap]'
+const SWIM = '[data-dswf-wb-swim]'
+
+async function selectView(page: Page, index: number): Promise<void> {
+  await page.locator(`${GOAL_CARD} [role='tab']`).nth(index).click()
+}
+
+test('DAG 视图（AC-1）：节点 190×72、间距 14/40、前置完成绿边、完成节点淡化、底部图例、零 AC 连线', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await control(page, 'blocks', 'ac-wire').click()
+  await selectView(page, 1)
+
+  // 只展示任务：DAG 面内零 AC 连线锚
+  await expect(page.locator(`${DAG_PANE} [data-dswf-ac-wire]`)).toHaveCount(0)
+
+  const geo = await page.evaluate(() => {
+    const rectOf = (el: Element) => el.getBoundingClientRect()
+    const node = (id: string) =>
+      document.querySelector(`[data-dswf-wb-dag-node='${id}']`)
+    const canvas = document.querySelector('[data-dswf-wb-dag-canvas]')
+    const t1 = node('t1')
+    const t2 = node('t2')
+    const t5 = node('t5')
+    const doneEdge = document.querySelector("[data-dswf-wb-dag-edge='t1->t2']")
+    const backEdge = document.querySelector("[data-dswf-wb-dag-edge='t3->t2']")
+    if (
+      !(canvas instanceof HTMLElement) ||
+      !(t1 instanceof HTMLElement) ||
+      !(t2 instanceof HTMLElement) ||
+      !(t5 instanceof HTMLElement) ||
+      !(doneEdge instanceof SVGPathElement) ||
+      !(backEdge instanceof SVGPathElement)
+    ) {
+      return null
+    }
+    return {
+      t1: {
+        w: rectOf(t1).width,
+        h: rectOf(t1).height,
+        x: t1.offsetLeft,
+        y: t1.offsetTop,
+      },
+      t5x: t5.offsetLeft,
+      t2x: t2.offsetLeft,
+      t2y: t2.offsetTop,
+      doneIsGreen: doneEdge.classList.contains('is-done'),
+      backIsGreen: backEdge.classList.contains('is-done'),
+      backPresent: true,
+      t1Opacity: getComputedStyle(t1).opacity,
+      t2Opacity: getComputedStyle(t2).opacity,
+      canvasW: canvas.offsetWidth,
+      canvasH: canvas.offsetHeight,
+    }
+  })
+  if (geo === null) throw new Error('DAG 几何取样失败（节点/边锚缺失）')
+  expect(
+    `${Math.round(geo.t1.w)}x${Math.round(geo.t1.h)}`,
+    `节点尺寸 ${Math.round(geo.t1.w)}x${Math.round(geo.t1.h)} 应为 190x72（lib DAG_NODE_W/H）`,
+  ).toBe('190x72')
+  expect(
+    Math.round(geo.t5x - geo.t1.x),
+    `同行横距 ${(geo.t5x - geo.t1.x).toFixed(0)}px 应为 190+14（DAG_GAP_X）`,
+  ).toBe(204)
+  expect(
+    Math.round(geo.t2y - geo.t1.y),
+    `跨层纵距 ${(geo.t2y - geo.t1.y).toFixed(0)}px 应为 72+40（DAG_GAP_Y）`,
+  ).toBe(112)
+  expect(geo.doneIsGreen, '前置 t1 已完成的边 t1->t2 应为绿边').toBe(true)
+  expect(geo.backIsGreen, '回边 t3->t2 非完成前置不应为绿').toBe(false)
+  expect(
+    Number.parseFloat(geo.t1Opacity),
+    `完成节点 t1 透明度 ${geo.t1Opacity} 应淡化 0.7`,
+  ).toBeCloseTo(0.7, 5)
+  expect(
+    Number.parseFloat(geo.t2Opacity),
+    `未完成节点 t2 透明度应为 1`,
+  ).toBeCloseTo(1, 5)
+  // 画布尺寸 = lib layoutDag 行主序产物（8 内距×2 + 层宽列数×204 - 14 / 16 + 11 层×112 - 40）
+  expect(Math.round(geo.canvasW)).toBe(614)
+  expect(Math.round(geo.canvasH)).toBe(1208)
+
+  await expect(page.locator('[data-dswf-wb-dag-legend]')).toBeVisible()
+  await expect(page.locator('[data-dswf-wb-dag-legend]')).toContainText(
+    '前置在上 · 箭头指向后续',
+  )
+})
+
+test('DAG 画布（AC-2）：高度上限 62vh、超出内滚、回边不致布局失败', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await control(page, 'blocks', 'ac-wire').click()
+  await selectView(page, 1)
+
+  const wrap = await page.evaluate(() => {
+    const el = document.querySelector('[data-dswf-wb-dag-wrap]')
+    if (!(el instanceof HTMLElement)) return null
+    return {
+      maxHeightPx: getComputedStyle(el).maxHeight,
+      vh: window.innerHeight,
+      clientH: el.clientHeight,
+      scrollH: el.scrollHeight,
+    }
+  })
+  if (wrap === null) throw new Error('DAG wrap 取样失败')
+  expect(
+    wrap.maxHeightPx,
+    `画布 max-height ${wrap.maxHeightPx} 应为 62vh（${Math.round(wrap.vh * 0.62)}px）`,
+  ).toBe(`${Math.round(wrap.vh * 0.62)}px`)
+  expect(
+    wrap.scrollH,
+    `画布内容高 ${wrap.scrollH} 应超出视口帽 ${wrap.clientH}（内滚前提）`,
+  ).toBeGreaterThan(wrap.clientH)
+  await page.locator(DAG_WRAP).evaluate((el) => {
+    el.scrollTop = 120
+  })
+  const scrolled = await page.locator(DAG_WRAP).evaluate((el) => el.scrollTop)
+  expect(
+    scrolled,
+    `画布应可在内部滚动（scrollTop=${scrolled}）`,
+  ).toBeGreaterThan(0)
+})
+
+test('泳道列（AC-3）：TASK_STATUSES 八态分列、非空列 178px、空列收窄只留列头、零 AC 连线', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await control(page, 'blocks', 'ac-wire').click()
+  await selectView(page, 2)
+
+  await expect(page.locator(`${SWIM_PANE} [data-dswf-ac-wire]`)).toHaveCount(0)
+  await expect(
+    page.locator(`${SWIM_PANE} [data-dswf-wb-swim-col]`),
+  ).toHaveCount(8)
+  const cols = await page.evaluate(() => {
+    const widthOf = (status: string) =>
+      document
+        .querySelector(`[data-dswf-wb-swim-col='${status}']`)
+        ?.getBoundingClientRect().width ?? 0
+    const emptyHeadsOnly = (status: string) => {
+      const col = document.querySelector(`[data-dswf-wb-swim-col='${status}']`)
+      return col?.querySelectorAll('.dswf-wb-swimcard').length ?? -1
+    }
+    return {
+      completed: widthOf('completed'),
+      pending: widthOf('pending'),
+      rejected: widthOf('rejected'),
+      rejectedCards: emptyHeadsOnly('rejected'),
+      interruptedCards: emptyHeadsOnly('interrupted'),
+      skippedCards: emptyHeadsOnly('skipped'),
+    }
+  })
+  expect(
+    Math.round(cols.completed),
+    `非空列宽 ${Math.round(cols.completed)}px 应为 178px`,
+  ).toBe(178)
+  expect(Math.round(cols.pending)).toBe(178)
+  expect(
+    cols.rejected,
+    `空列宽 ${Math.round(cols.rejected)}px 应收窄（< 178px）`,
+  ).toBeLessThan(178)
+  expect(cols.rejectedCards, '空列零卡片').toBe(0)
+  expect(cols.interruptedCards).toBe(0)
+  expect(cols.skippedCards).toBe(0)
+})
+
+test('泳道列头（AC-4）：26px 胶囊、粘顶不透明底色、纵向滚动无缝隙露出', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await control(page, 'blocks', 'ac-wire').click()
+  await selectView(page, 2)
+
+  // 列头内容：状态点 + 状态名 + 计数
+  const head = page.locator("[data-dswf-wb-swim-col-head='completed']")
+  await expect(head).toContainText('已完成')
+  await expect(head).toContainText('12')
+
+  const before = await page.evaluate(() => {
+    const swim = document.querySelector('[data-dswf-wb-swim]')
+    const headEl = document.querySelector(
+      "[data-dswf-wb-swim-col-head='completed']",
+    )
+    if (!(swim instanceof HTMLElement) || !(headEl instanceof HTMLElement)) {
+      return null
+    }
+    const s = swim.getBoundingClientRect()
+    const h = headEl.getBoundingClientRect()
+    return {
+      headH: h.height,
+      radius: getComputedStyle(headEl).borderRadius,
+      bg: getComputedStyle(headEl).backgroundColor,
+      gap: h.top - s.top,
+    }
+  })
+  if (before === null) throw new Error('泳道列头取样失败')
+  expect(
+    Math.round(before.headH),
+    `列头高 ${Math.round(before.headH)}px 应为 26px`,
+  ).toBe(26)
+  expect(before.radius, `列头圆角 ${before.radius} 应为 9px（dsw-raw）`).toBe(
+    '9px',
+  )
+  expect(before.bg, `列头底色 ${before.bg} 应不透明（非透明色）`).not.toBe(
+    'rgba(0, 0, 0, 0)',
+  )
+  expect(
+    Math.abs(before.gap),
+    `未滚动时列头与滚动面顶部缝隙 ${before.gap}px 应 ≤ 1px（不从缝隙露出）`,
+  ).toBeLessThanOrEqual(1)
+
+  // 纵向滚动：列头粘在滚动面顶部（sticky），带不透明底色裁切卡片
+  await page.locator('[data-dswf-wb-swim]').evaluate((el) => {
+    el.scrollTop = el.scrollHeight
+  })
+  const after = await page.evaluate(() => {
+    const swim = document.querySelector('[data-dswf-wb-swim]')
+    const headEl = document.querySelector(
+      "[data-dswf-wb-swim-col-head='completed']",
+    )
+    if (!(swim instanceof HTMLElement) || !(headEl instanceof HTMLElement)) {
+      return null
+    }
+    const s = swim.getBoundingClientRect()
+    const h = headEl.getBoundingClientRect()
+    return { scrollTop: swim.scrollTop, gap: h.top - s.top }
+  })
+  if (after === null) throw new Error('泳道滚动态取样失败')
+  expect(after.scrollTop, '泳道应发生纵向滚动').toBeGreaterThan(0)
+  expect(
+    Math.abs(after.gap),
+    `滚动后列头应粘在滚动面顶部（缝隙 ${after.gap}px ≤ 1px）`,
+  ).toBeLessThanOrEqual(1)
+})
+
+test('泳道卡片（AC-5）：编号 / fix 章 / 两行标题 / 完成耗时 / ⟞挂接计数；超宽横向滚动', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await control(page, 'blocks', 'ac-wire').click()
+  await selectView(page, 2)
+
+  const card1 = page.locator("[data-dswf-wb-swim-card='t1']")
+  await expect(card1).toContainText('3.1')
+  await expect(card1).toContainText('⏱ 1h30m')
+  await expect(card1).toContainText('⟞1')
+  // fix 章（修复任务）：源任务在场的卡显 fix
+  const fixCard = page.locator("[data-dswf-wb-swim-card='sc1']")
+  await expect(fixCard.locator('.dswf-wb-fixchip')).toHaveText('fix')
+  // 两行标题截断：长标题卡 line-clamp 2 且高度不超过两行
+  const clamp = await page
+    .locator("[data-dswf-wb-swim-card='sc0'] .dswf-wb-swimcard-title")
+    .evaluate((el) => ({
+      clamp: getComputedStyle(el).webkitLineClamp,
+      h: el.getBoundingClientRect().height,
+    }))
+  expect(clamp.clamp, `标题 line-clamp ${clamp.clamp} 应为 2（两行截断）`).toBe(
+    '2',
+  )
+  expect(
+    clamp.h,
+    `标题盒高 ${clamp.h}px 应不超过两行（≤ 40px）`,
+  ).toBeLessThanOrEqual(40)
+
+  // 超宽横向滚动：788 窄视口下列宽和超出视图，scrollLeft 可滚动
+  await control(page, 'width', '788').click()
+  const overflow = await page.evaluate(() => {
+    const el = document.querySelector('[data-dswf-wb-swim]')
+    if (!(el instanceof HTMLElement)) return null
+    return { scrollW: el.scrollWidth, clientW: el.clientWidth }
+  })
+  if (overflow === null) throw new Error('泳道横滚取样失败')
+  expect(
+    overflow.scrollW,
+    `泳道内容宽 ${overflow.scrollW} 应超出视图宽 ${overflow.clientW}（横向滚动前提）`,
+  ).toBeGreaterThan(overflow.clientW)
+  await page.locator('[data-dswf-wb-swim]').evaluate((el) => {
+    el.scrollLeft = 200
+  })
+  const scrollLeft = await page
+    .locator('[data-dswf-wb-swim]')
+    .evaluate((el) => el.scrollLeft)
+  expect(
+    scrollLeft,
+    `泳道应可在视图内横向滚动（scrollLeft=${scrollLeft}）`,
+  ).toBe(200)
 })

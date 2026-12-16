@@ -12,8 +12,10 @@ import {
   GoalTaskBody,
   GoalTaskCard,
 } from '../../plugins/forge/ui/workbench/blocks/task-loop/goal-task-card.js'
-import { openTaskFromKeyboard } from '../../plugins/forge/ui/workbench/blocks/task-loop/task-detail.js'
+import { DagView } from '../../plugins/forge/ui/workbench/blocks/task-loop/dag-view.js'
+import { SwimlaneView } from '../../plugins/forge/ui/workbench/blocks/task-loop/swimlane-view.js'
 import type { SessionSummaryPort } from '../../plugins/forge/ui/workbench/ports/session-summary.js'
+import type { TaskCard, TaskGraphEdge } from '@dsh-forge/lib-api/dto/forge'
 import {
   DetailModal,
   TaskModal,
@@ -190,10 +192,148 @@ const AC_WIRE_SESSION_SUMMARY: SessionSummaryPort = {
   },
 }
 
+// DAG / 泳道场景任务卡夹具（任务 18 真实视图）：taskId = AC_WIRE_TASKS 的 taskKey 同值，
+// openTask 回调直通任务详情浮层。DAG 含回边（t3 → t2 与 t2 → t3 成环——布局剔除不炸）、
+// 前置完成绿边（t1 → t2）、fix 任务（t5 源 t1）与深链（t6..t16——62vh 视口帽内滚取证）。
+function taskCardOf(
+  overrides: Partial<TaskCard> &
+    Pick<TaskCard, 'taskId' | 'localId' | 'title' | 'taskStatus'>,
+): TaskCard {
+  return {
+    slug: 'forge-workbench-panorama',
+    taskType: 'feature',
+    prerequisites: [],
+    sessionCount: 0,
+    ...overrides,
+  }
+}
+
+const DAG_TASKS: readonly TaskCard[] = [
+  taskCardOf({
+    taskId: 't1',
+    localId: '3.1',
+    title: 'AC 连线视图精确对齐呈现',
+    taskStatus: 'completed',
+    actualDurationMs: 5_400_000,
+  }),
+  taskCardOf({
+    taskId: 't2',
+    localId: '3.2',
+    title: '连线按判据对齐规则逐条推导的连线呈现',
+    taskStatus: 'in_progress',
+    sessionCount: 2,
+  }),
+  taskCardOf({
+    taskId: 't3',
+    localId: '3.3',
+    title: '判据与 AC 全对不上的任务',
+    taskStatus: 'pending',
+  }),
+  taskCardOf({
+    taskId: 't4',
+    localId: '3.4',
+    title: '与 3.1 承载同一 AC 的任务',
+    taskStatus: 'blocked',
+  }),
+  taskCardOf({
+    taskId: 't5',
+    localId: '3.5',
+    title: '修复 AC 连线锚点漂移（fix 源 3.1）',
+    taskStatus: 'completed',
+    actualDurationMs: 1_800_000,
+    sourceTask: { slug: 'forge-workbench-panorama', localId: '3.1' },
+  }),
+  ...Array.from(
+    { length: 11 },
+    (_, index): TaskCard =>
+      taskCardOf({
+        taskId: `t${index + 6}`,
+        localId: `3.${index + 6}`,
+        title: `DAG 深链节点 ${index + 6}（62vh 内滚取证）`,
+        taskStatus: 'pending',
+      }),
+  ),
+]
+
+const DAG_EDGES: readonly TaskGraphEdge[] = [
+  { taskId: 't2', prerequisiteId: 't1', origin: 'manual' },
+  { taskId: 't3', prerequisiteId: 't2', origin: 'manual' },
+  { taskId: 't2', prerequisiteId: 't3', origin: 'manual' },
+  { taskId: 't4', prerequisiteId: 't2', origin: 'manual' },
+  ...Array.from(
+    { length: 10 },
+    (_, index): TaskGraphEdge => ({
+      taskId: `t${index + 7}`,
+      prerequisiteId: `t${index + 6}`,
+      origin: 'manual',
+    }),
+  ),
+]
+
+// 泳道场景任务卡夹具（八态分列取证）：覆盖 fix 章、两行长标题、完成耗时、会话挂接计数、
+// 空列（interrupted / skipped / rejected 无卡）与纵向滚动（completed 列 12 张卡）。
+const SWIM_TASKS: readonly TaskCard[] = [
+  taskCardOf({
+    taskId: 't1',
+    localId: '3.1',
+    title: 'AC 连线视图精确对齐呈现',
+    taskStatus: 'completed',
+    actualDurationMs: 5_400_000,
+    sessionCount: 1,
+  }),
+  ...Array.from(
+    { length: 11 },
+    (_, index): TaskCard =>
+      taskCardOf({
+        taskId: `sc${index}`,
+        localId: `4.${index + 1}`,
+        title:
+          index === 0
+            ? '超长标题夹具：泳道卡片两行截断与完成耗时、会话挂接计数呈现的取证样例'
+            : `泳道已完成卡 ${index + 1}`,
+        taskStatus: 'completed',
+        actualDurationMs: 3_600_000,
+        ...(index === 1
+          ? {
+              sourceTask: {
+                slug: 'forge-workbench-panorama',
+                localId: '3.1',
+              } satisfies TaskCard['sourceTask'],
+            }
+          : {}),
+      }),
+  ),
+  taskCardOf({
+    taskId: 't2',
+    localId: '3.2',
+    title: '连线按判据对齐规则逐条推导的连线呈现',
+    taskStatus: 'in_progress',
+    sessionCount: 2,
+  }),
+  taskCardOf({
+    taskId: 't3',
+    localId: '3.3',
+    title: '判据与 AC 全对不上的任务',
+    taskStatus: 'pending',
+  }),
+  taskCardOf({
+    taskId: 't4',
+    localId: '3.4',
+    title: '与 3.1 承载同一 AC 的任务',
+    taskStatus: 'blocked',
+  }),
+  taskCardOf({
+    taskId: 't5',
+    localId: '3.5',
+    title: '挂起任务夹具',
+    taskStatus: 'suspended',
+  }),
+]
+
 // AC 连线场景（任务 16）：行内展开/收起任务详情 + 详情内会话三态（运行中可点开该会话、
-// 已结束与不可用不可点）；打开会话动作记录到状态条（所见即所得）。DAG/泳道视图为夹具替身
-// （真实 DAG 归任务 18），消费本卡下发的 openTask 回调 + openTaskFromKeyboard 键序
-// （回车/空格同等触发打开任务详情浮层）。
+// 已结束与不可用不可点）；打开会话动作记录到状态条（所见即所得）。DAG/泳道视图 = 任务 18
+// 真实视图（lib layoutDag / swimColumnsOf 布局），消费本卡下发的 openTask 回调 +
+// openTaskFromKeyboard 键序（回车/空格同等触发打开任务详情浮层）。
 function AcWireScenario(): ReactElement {
   const [openedSession, setOpenedSession] = useState<string | undefined>(
     undefined,
@@ -210,34 +350,10 @@ function AcWireScenario(): ReactElement {
         sessionSummary={AC_WIRE_SESSION_SUMMARY}
         openSession={openSession}
         renderDagView={(openTask) => (
-          <div data-dswf-fx-dag="">
-            <button
-              type="button"
-              className="dswf-fx-btn"
-              data-dswf-fx-dag-node="t1"
-              onClick={() => openTask('t1')}
-              onKeyDown={(event) => {
-                openTaskFromKeyboard(event, () => openTask('t1'))
-              }}
-            >
-              DAG 节点 3.1（夹具）
-            </button>
-          </div>
+          <DagView cards={DAG_TASKS} edges={DAG_EDGES} onOpenTask={openTask} />
         )}
         renderSwimlaneView={(openTask) => (
-          <div data-dswf-fx-swim="">
-            <button
-              type="button"
-              className="dswf-fx-btn"
-              data-dswf-fx-swim-card="t2"
-              onClick={() => openTask('t2')}
-              onKeyDown={(event) => {
-                openTaskFromKeyboard(event, () => openTask('t2'))
-              }}
-            >
-              泳道卡 3.2（夹具）
-            </button>
-          </div>
+          <SwimlaneView cards={SWIM_TASKS} onOpenTask={openTask} />
         )}
       />
       <div data-dswf-fx-opened-session={openedSession ?? ''}>
@@ -349,7 +465,7 @@ function StackScenario(): ReactElement {
 
 // 任务弹窗场景（任务 17）：Spec 列表「任务」按钮形态——打开 TaskModal（宽档 1120 上限、
 // 标题「任务 · <Spec 标题>」、slug + N 条任务 + 三视图切换，主体 = GoalTaskBody 弹窗变体）；
-// 附 0 任务 Spec 夹具（DAG / 泳道下「该 Spec 暂无任务」）。真实 DAG/泳道渲染归任务 18。
+// 附 0 任务 Spec 夹具（DAG / 泳道下「该 Spec 暂无任务」）。DAG/泳道视图 = 任务 18 真实视图。
 function TaskModalScenario(): ReactElement {
   const [open, setOpen] = useState(false)
   const [emptyOpen, setEmptyOpen] = useState(false)
@@ -385,6 +501,16 @@ function TaskModalScenario(): ReactElement {
             variant="modal"
             view={view}
             onViewChange={onViewChange}
+            renderDagView={(openTask) => (
+              <DagView
+                cards={DAG_TASKS}
+                edges={DAG_EDGES}
+                onOpenTask={openTask}
+              />
+            )}
+            renderSwimlaneView={(openTask) => (
+              <SwimlaneView cards={SWIM_TASKS} onOpenTask={openTask} />
+            )}
           />
         )}
       />
