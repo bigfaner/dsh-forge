@@ -2442,3 +2442,238 @@ test('需关注块取证截图：双主题落 .forge/tmp/m2-evidence/19/', async
   await page.screenshot({ path: `${ATT_EVIDENCE_DIR}/attention-dark.png` })
   await control(page, 'theme', 'light').click()
 })
+
+// ── 关联文档树（任务 23）：树行几何（缩进 14+16×层、行高 32、行间零分隔线、
+// 同级文件在目录前、计数在图标左）、点目录展开/收起（回车同等）、点文件/悬空文件
+// 开文档缝回调、卡头计数与列表内滚；双主题截图落 .forge/tmp/m2-evidence/23/ ──
+const DOC_TREE = '[data-dswf-doc-tree]'
+const DOC_TREE_SCROLL = '[data-dswf-doc-scroll]'
+const DOC_TREE_HEAD_COUNT = '[data-dswf-doc-tree-count]'
+const DOC_EVIDENCE_DIR = '.forge/tmp/m2-evidence/23'
+
+async function openDocTree(page: Page): Promise<void> {
+  await page.goto('/')
+  await control(page, 'blocks', 'doc-tree').click()
+  await expect(page.locator(DOC_TREE)).toBeVisible()
+}
+
+test('关联文档树行几何：缩进 14+16×层、行高 32、行间零分隔线、每层文件在前目录后、名称左缘对齐、计数在图标左', async ({
+  page,
+}) => {
+  await openDocTree(page)
+
+  const rows = await page.evaluate((rootSel) => {
+    return [...document.querySelectorAll(`${rootSel} [data-dswf-doc-row]`)].map(
+      (el) => {
+        if (!(el instanceof HTMLElement)) return null
+        const style = getComputedStyle(el)
+        const rect = el.getBoundingClientRect()
+        const name = el.querySelector('.dswf-dt-name')
+        const count = el.querySelector('.dswf-dt-count')
+        const caret = el.querySelector('.dswf-dt-caret')
+        return {
+          key: el.getAttribute('data-dswf-doc-row') ?? '',
+          kind: el.getAttribute('data-dswf-doc-kind') ?? '',
+          pad: Number.parseFloat(style.paddingLeft),
+          h: rect.height,
+          borderTop: Number.parseFloat(style.borderTopWidth),
+          borderBottom: Number.parseFloat(style.borderBottomWidth),
+          nameLeft: (name as HTMLElement | null)?.getBoundingClientRect().left,
+          countLeft: (count as HTMLElement | null)?.getBoundingClientRect()
+            .left,
+          caretLeft: (caret as HTMLElement | null)?.getBoundingClientRect()
+            .left,
+        }
+      },
+    )
+  }, DOC_TREE)
+  if (rows.some((row) => row === null)) throw new Error('树行取样失败')
+  const tree = rows as NonNullable<(typeof rows)[number]>[]
+
+  // 次序：根级文件在前（notes.md、spec.md）、目录后（design）；同层 design 内文件在 arch 前
+  expect(
+    tree.map((row) => row.key),
+    '树行次序应每层文件在前、目录在后',
+  ).toEqual([
+    'notes.md',
+    'spec.md',
+    'design',
+    'design/design.md',
+    'design/ui-usage.md',
+    'design/arch',
+    'design/arch/architecture.md',
+    'design/arch/missing.md',
+  ])
+
+  // 缩进 = 14 + 16×层（根级 14px）；行高 32px；行间零分隔线
+  const expectPad = (key: string, depth: number): void => {
+    const row = tree.find((entry) => entry.key === key)
+    if (row === undefined) throw new Error(`树行 ${key} 未找到`)
+    expect(row.pad, `${key} 缩进 ${row.pad}px 应为 ${14 + depth * 16}px`).toBe(
+      14 + depth * 16,
+    )
+    expect(row.h, `${key} 行高 ${row.h}px 应为 32px`).toBe(32)
+    expect(row.borderTop, `${key} 顶边应为零分隔线`).toBe(0)
+    expect(row.borderBottom, `${key} 底边应为零分隔线`).toBe(0)
+  }
+  expectPad('notes.md', 0)
+  expectPad('spec.md', 0)
+  expectPad('design', 0)
+  expectPad('design/design.md', 1)
+  expectPad('design/arch', 1)
+  expectPad('design/arch/architecture.md', 2)
+  expectPad('design/arch/missing.md', 2)
+
+  // 名称左缘对齐：同层各行名称左缘一致（目录与文件、悬空与否同刻度）
+  const nameLeftsByDepth = new Map<number, number[]>()
+  for (const row of tree) {
+    const depth = (row.pad - 14) / 16
+    const list = nameLeftsByDepth.get(depth) ?? []
+    if (row.nameLeft !== undefined) list.push(row.nameLeft)
+    nameLeftsByDepth.set(depth, list)
+  }
+  for (const [depth, lefts] of nameLeftsByDepth) {
+    expect(
+      new Set(lefts).size,
+      `第 ${depth} 层各行名称左缘应对齐（${lefts.join(',')}）`,
+    ).toBe(1)
+  }
+
+  // 目录行右端：计数在展开图标左
+  for (const row of tree.filter((entry) => entry.kind === 'dir')) {
+    expect(
+      row.countLeft !== undefined &&
+        row.caretLeft !== undefined &&
+        row.countLeft < row.caretLeft,
+      `${row.key} 目录行计数应在图标左（count=${row.countLeft} caret=${row.caretLeft}）`,
+    ).toBe(true)
+  }
+})
+
+test('关联文档树展开/收起：点目录行切换子树、回车同等、目录计数「N 篇」为子树全量', async ({
+  page,
+}) => {
+  await openDocTree(page)
+  const design = page.locator("[data-dswf-doc-row='design']")
+  await expect(design).toHaveAttribute('aria-expanded', 'true')
+  await expect(
+    page.locator("[data-dswf-doc-row='design/design.md']"),
+  ).toBeVisible()
+  await expect(design.locator('.dswf-dt-count')).toHaveText('4 篇')
+  await expect(
+    page.locator("[data-dswf-doc-row='design/arch'] .dswf-dt-count"),
+  ).toHaveText('2 篇')
+
+  // 点目录行收起：子树整体隐藏、目录行自身保留
+  await design.click()
+  await expect(design).toHaveAttribute('aria-expanded', 'false')
+  await expect(
+    page.locator("[data-dswf-doc-row='design/design.md']"),
+  ).toHaveCount(0)
+  await expect(page.locator("[data-dswf-doc-row='design/arch']")).toHaveCount(0)
+  await expect(page.locator("[data-dswf-doc-row='notes.md']")).toBeVisible()
+
+  // 键盘 Enter 同等展开（原生 button 语义）
+  await design.focus()
+  await page.keyboard.press('Enter')
+  await expect(design).toHaveAttribute('aria-expanded', 'true')
+  await expect(
+    page.locator("[data-dswf-doc-row='design/design.md']"),
+  ).toBeVisible()
+
+  // 收起深层目录不影响外层展开
+  await page.locator("[data-dswf-doc-row='design/arch']").click()
+  await expect(
+    page.locator("[data-dswf-doc-row='design/arch/missing.md']"),
+  ).toHaveCount(0)
+  await expect(
+    page.locator("[data-dswf-doc-row='design/design.md']"),
+  ).toBeVisible()
+})
+
+test('关联文档树点文件：经打开文档缝回调打开；悬空行琥珀胶囊 + 红字文件名且同样打开', async ({
+  page,
+}) => {
+  await openDocTree(page)
+  const opened = page.locator('[data-dswf-fx-opened-doc]')
+  await expect(opened).toHaveText('未打开文档')
+
+  await page.locator("[data-dswf-doc-row='notes.md']").click()
+  await expect(opened).toHaveText('已打开 notes.md')
+
+  // 悬空行：琥珀描边胶囊「悬空」+ 文件名红字；点击同样经缝打开
+  const dangling = page.locator("[data-dswf-doc-row='spec.md']")
+  await expect(dangling).toHaveAttribute('data-dswf-doc-dangling', '')
+  await expect(dangling.locator('.dswf-dt-chip')).toHaveText('悬空')
+  const colors = await dangling.evaluate((el) => {
+    const name = el.querySelector('.dswf-dt-name')
+    const chip = el.querySelector('.dswf-dt-chip')
+    const regular = document.querySelector(
+      "[data-dswf-doc-row='notes.md'] .dswf-dt-name",
+    )
+    if (
+      !(chip instanceof HTMLElement) ||
+      !(name instanceof HTMLElement) ||
+      !(regular instanceof HTMLElement)
+    ) {
+      return null
+    }
+    return {
+      chipBorder: getComputedStyle(chip).borderTopWidth,
+      danglingColor: getComputedStyle(name).color,
+      regularColor: getComputedStyle(regular).color,
+    }
+  })
+  if (colors === null) throw new Error('悬空行样式取样失败')
+  expect(
+    Number.parseFloat(colors.chipBorder),
+    '悬空胶囊应有可见描边',
+  ).toBeGreaterThan(0)
+  expect(
+    colors.danglingColor,
+    `悬空文件名应红字（${colors.danglingColor}），区别于在册文件名`,
+  ).not.toBe(colors.regularColor)
+  await dangling.click()
+  await expect(opened).toHaveText('已打开 spec.md')
+})
+
+test('关联文档树卡头计数与列表内滚：卡头「N 篇在册 · M 篇悬空」、超出卡高在列表内滚动', async ({
+  page,
+}) => {
+  await openDocTree(page)
+  await expect(page.locator(DOC_TREE_HEAD_COUNT)).toHaveText(
+    '5 篇在册 · 2 篇悬空',
+  )
+  await expect(page.locator('[data-dswf-doc-tree-head]')).toContainText(
+    '关联文档',
+  )
+
+  const scroll = await page.evaluate((sel) => {
+    const el = document.querySelector(sel)
+    if (!(el instanceof HTMLElement)) return null
+    return { clientH: el.clientHeight, scrollH: el.scrollHeight }
+  }, DOC_TREE_SCROLL)
+  if (scroll === null) throw new Error('树滚动区取样失败')
+  expect(
+    scroll.scrollH,
+    `树内容高 ${scroll.scrollH} 应超出滚动区 ${scroll.clientH}（内滚前提）`,
+  ).toBeGreaterThan(scroll.clientH)
+  await page.locator(DOC_TREE_SCROLL).evaluate((el) => {
+    el.scrollTop = 80
+  })
+  const scrolled = await page
+    .locator(DOC_TREE_SCROLL)
+    .evaluate((el) => el.scrollTop)
+  expect(scrolled, `列表应可在卡内滚动（scrollTop=${scrolled}）`).toBe(80)
+})
+
+test('关联文档树取证截图：双主题落 .forge/tmp/m2-evidence/23/', async ({
+  page,
+}) => {
+  await openDocTree(page)
+  await page.screenshot({ path: `${DOC_EVIDENCE_DIR}/doc-tree-light.png` })
+  await control(page, 'theme', 'dark').click()
+  await expect(page.locator('body')).toHaveAttribute('data-ds-dark-theme', '')
+  await page.screenshot({ path: `${DOC_EVIDENCE_DIR}/doc-tree-dark.png` })
+  await control(page, 'theme', 'light').click()
+})

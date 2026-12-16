@@ -30,6 +30,11 @@ import {
   type ForgeStatusKind,
 } from '../../plugins/forge/ui/workbench/atomic/index.js'
 import { SpecDetail } from '../../plugins/forge/ui/workbench/blocks/spec/spec-detail.js'
+import {
+  DocTree,
+  ensureDocTreeStyles as ensureDocTreeScenarioStyles,
+} from '../../plugins/forge/ui/workbench/blocks/spec/doc-tree.js'
+import type { DocTreeDocsDto } from '../../plugins/forge/ui/workbench/blocks/spec/doc-tree-model.js'
 import { RetroCard } from '../../plugins/forge/ui/workbench/blocks/task-loop/retro-card.js'
 import {
   AttentionBlock,
@@ -202,6 +207,7 @@ const BLOCKS_SCENARIOS = [
   'task-modal',
   'filters',
   'spec-detail',
+  'doc-tree',
   'retro',
   'attention',
   'attention-degraded',
@@ -217,6 +223,7 @@ const BLOCKS_LABELS: Record<BlocksScenario, string> = {
   'task-modal': '任务弹窗',
   filters: '筛选原子',
   'spec-detail': 'Spec 详情',
+  'doc-tree': '关联文档树',
   retro: '复盘卡',
   attention: '需关注',
   'attention-degraded': '需关注·缺陷域缺席',
@@ -721,6 +728,80 @@ function SpecDetailScenario(): ReactElement {
         updatedAt: '2026-12-16T21:28:35+08:00',
       }}
     />
+  )
+}
+
+// 关联文档树场景（任务 23）：D11 读面 DTO 夹具——多层目录、2 悬空文件、根级文件；
+// 点文件经打开文档缝回调记录到状态条（所见即所得）。右栏壳按基本信息卡 .bi-sub 形态
+// 搭建（固定 248px 卡高、竖分隔线），树面板超出即在列表内滚动。
+const DOC_TREE_FIXTURE: DocTreeDocsDto = {
+  root: [
+    { name: 'notes.md', kind: 'file', dangling: false },
+    { name: 'spec.md', kind: 'file', dangling: true },
+    {
+      name: 'design',
+      kind: 'dir',
+      children: [
+        { name: 'design.md', kind: 'file', dangling: false },
+        { name: 'ui-usage.md', kind: 'file', dangling: false },
+        {
+          name: 'arch',
+          kind: 'dir',
+          children: [
+            { name: 'architecture.md', kind: 'file', dangling: false },
+            { name: 'missing.md', kind: 'file', dangling: true },
+          ],
+        },
+      ],
+    },
+  ],
+  registered: 7,
+  dangling: 2,
+  countLabel: '5 篇在册 · 2 篇悬空',
+}
+
+function DocTreeScenario(): ReactElement {
+  ensureDocTreeScenarioStyles()
+  const [opened, setOpened] = useState('')
+  return (
+    <>
+      <section
+        className="dswf-wb-block"
+        data-dswf-fx-doc-tree-card=""
+        style={{
+          height: 248,
+          minHeight: 0,
+          maxHeight: 'none',
+          boxSizing: 'border-box',
+        }}
+      >
+        <BlockCardHeader title="基本信息（夹具）" />
+        <div
+          className="dswf-wb-block-body"
+          style={{ display: 'flex', overflow: 'hidden' }}
+        >
+          <div style={{ flex: '0 0 54%' }} />
+          <div
+            style={{
+              flex: 1,
+              minWidth: 0,
+              minHeight: 0,
+              display: 'flex',
+              flexDirection: 'column',
+              borderLeft: '0.5px solid var(--dsw-alias-border-l2)',
+            }}
+          >
+            <DocTree
+              docs={DOC_TREE_FIXTURE}
+              onOpenFile={(relPath) => setOpened(relPath)}
+            />
+          </div>
+        </div>
+      </section>
+      <div data-dswf-fx-opened-doc={opened}>
+        {opened === '' ? '未打开文档' : `已打开 ${opened}`}
+      </div>
+    </>
   )
 }
 
@@ -1232,6 +1313,24 @@ export function WorkbenchHarness(): ReactElement {
             stateMessage={stateMessage}
             onRetry={() => setRetryCount((count) => count + 1)}
             blocks={[{ content: <SpecDetailScenario /> }]}
+            slots={{
+              header: null,
+              main: null,
+              pageViews: null,
+              session: null,
+              overlay: null,
+            }}
+          />
+        ) : blocks === 'doc-tree' ? (
+          <WorkbenchFrame
+            service={fixtureService}
+            entry={{ id: 'forge-workbench-harness-doc-tree' }}
+            active={active}
+            conversation={null}
+            phase={phase}
+            stateMessage={stateMessage}
+            onRetry={() => setRetryCount((count) => count + 1)}
+            blocks={[{ content: <DocTreeScenario /> }]}
             slots={{
               header: null,
               main: null,
