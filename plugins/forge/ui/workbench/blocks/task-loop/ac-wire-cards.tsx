@@ -4,7 +4,11 @@ import type { ReactElement, ReactNode } from 'react'
 import { TASK_STATUS_LABELS, type TaskStatus } from '@dsh-forge/lib-api/labels'
 import { StatusChip } from '../../atomic/status-chip.js'
 import type { WorkbenchStatusTone } from '../../atomic/status-tone.js'
-import type { SessionSummaryPort } from '../../ports/session-summary.js'
+import type {
+  OpenSessionPort,
+  SessionSummaryPort,
+} from '../../ports/session-summary.js'
+import { TaskDetailContent } from './task-detail.js'
 import type { AcWireGoalPlan, AcWireTaskPlan } from './ac-wire-model.js'
 import type { AcWireTaskView } from './ac-wire-view-types.js'
 
@@ -106,14 +110,28 @@ export function AcWireTaskRow(props: {
   readonly view: AcWireTaskView
   readonly plan: AcWireTaskPlan
   readonly sessionSummary: SessionSummaryPort | undefined
+  readonly openSession?: OpenSessionPort
   readonly highlight?: 'active' | 'peer'
+  readonly expanded: boolean
+  readonly onToggleExpand: (taskKey: string) => void
 }): ReactElement {
-  const { view, plan, sessionSummary, highlight } = props
+  const { view, plan, sessionSummary, openSession, highlight, expanded } = props
   const taskClass =
     highlight === undefined ? 'dswf-acw-task' : `dswf-acw-task is-${highlight}`
+  const toggle = (): void => props.onToggleExpand(view.taskKey)
   return (
-    <div className={taskClass} data-dswf-acw-task={view.taskKey}>
-      <div className="dswf-acw-task-main">
+    <div
+      className={taskClass}
+      data-dswf-acw-task={view.taskKey}
+      data-dswf-acw-task-expanded={expanded ? '' : undefined}
+    >
+      <button
+        type="button"
+        className="dswf-acw-task-main"
+        data-dswf-acw-task-main={view.taskKey}
+        aria-expanded={expanded}
+        onClick={toggle}
+      >
         <span className="dswf-acw-task-lead">任务：</span>
         <span className="dswf-acw-task-local">{view.localId}</span>
         <span className="dswf-acw-task-title">{view.title}</span>
@@ -124,12 +142,19 @@ export function AcWireTaskRow(props: {
         />
         <span className="dswf-acw-task-count">{`AC ${view.criteria.length} 条`}</span>
         <span className="dswf-acw-anchor" aria-hidden="true" />
-      </div>
+      </button>
       {view.sessionIds.length === 0 ? null : (
         <div className="dswf-acw-task-meta">
           {view.sessionIds.map((id) => sessionLineOf(id, sessionSummary))}
         </div>
       )}
+      {expanded ? (
+        <TaskDetailContent
+          task={view}
+          sessionSummary={sessionSummary}
+          openSession={openSession}
+        />
+      ) : null}
     </div>
   )
 }

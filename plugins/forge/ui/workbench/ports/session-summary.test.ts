@@ -4,7 +4,10 @@ import type {
 } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { describe, expect, it } from 'vitest'
-import { officialSessionSummary } from './session-summary.js'
+import {
+  officialSessionOpen,
+  officialSessionSummary,
+} from './session-summary.js'
 
 type SummaryRow = SessionListState['byId'][string]
 
@@ -56,5 +59,22 @@ describe('officialSessionSummary（D12 官方适配·注入替身）', () => {
 
   it('sessions 服务缺席 = 端口 undefined（fail-soft，装配层降级）', () => {
     expect(officialSessionSummary(undefined)).toBeUndefined()
+  })
+})
+
+describe('officialSessionOpen（官方 uiWorkspace.openSession 跳转缝·注入替身）', () => {
+  it('openSession(sessionId) = uiWorkspace.openSession 直达（不新建不重发）', () => {
+    const calls: string[] = []
+    const port = officialSessionOpen({
+      openSession: (target) => {
+        calls.push(String(target))
+      },
+    })!
+    port.openSession('s-live')
+    expect(calls).toEqual(['s-live'])
+  })
+
+  it('uiWorkspace 缺席 = 端口 undefined（fail-soft 降级不可点）', () => {
+    expect(officialSessionOpen(undefined)).toBeUndefined()
   })
 })

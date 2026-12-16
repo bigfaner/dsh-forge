@@ -28,7 +28,9 @@ export const AC_WIRE_CSS = `
 
 .dswf-wb .dswf-acw-tasks { display: flex; flex-direction: column; gap: calc(var(--dsw-font-m-18-line-height) / 2); min-width: 0; }
 .dswf-wb .dswf-acw-task { display: flex; flex-direction: column; gap: calc(var(--dsw-radius-xs) / 2); border: ${STROKE} var(--dsw-alias-border-l4); border-radius: var(--dsw-radius-md); background: var(--dsw-alias-bg-layer-2); box-shadow: var(--dsw-elevation-soft); padding: var(--dsw-radius-xs) var(--dsw-radius-sm); min-width: 0; }
-.dswf-wb .dswf-acw-task-main { display: flex; align-items: center; gap: var(--dsw-radius-xs); min-width: 0; }
+.dswf-wb .dswf-acw-task-main { display: flex; align-items: center; gap: var(--dsw-radius-xs); width: 100%; padding: 0; border: none; border-radius: inherit; background: transparent; cursor: pointer; text-align: left; font: inherit; color: inherit; min-width: 0; }
+.dswf-wb .dswf-acw-task-main:hover .dswf-acw-task-title { color: var(--dsw-alias-state-business-primary); }
+.dswf-wb .dswf-acw-task-main:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary); outline-offset: 2px; }
 .dswf-wb .dswf-acw-task-lead { flex: none; font: var(--dsw-font-xs-13); font-weight: 500; color: var(--dsw-alias-label-primary); }
 .dswf-wb .dswf-acw-task-local { flex: none; font: var(--dsw-font-xxs-12); color: var(--dsw-alias-label-caption); font-family: var(--ds-font-family-code, monospace); }
 .dswf-wb .dswf-acw-task-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--dsw-font-xs-13); font-weight: 500; color: var(--dsw-alias-label-primary); }

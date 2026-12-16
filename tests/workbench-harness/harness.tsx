@@ -9,6 +9,7 @@ import { WorkbenchFrame } from '../../plugins/forge/ui/workbench/layout/index.js
 import type { WorkbenchPhase } from '../../plugins/forge/ui/workbench/layout/overlay.js'
 import { fixtureService } from './fixture-service.js'
 import { GoalTaskCard } from '../../plugins/forge/ui/workbench/blocks/task-loop/goal-task-card.js'
+import { openTaskFromKeyboard } from '../../plugins/forge/ui/workbench/blocks/task-loop/task-detail.js'
 import type { SessionSummaryPort } from '../../plugins/forge/ui/workbench/ports/session-summary.js'
 import {
   DetailModal,
@@ -181,6 +182,63 @@ const AC_WIRE_SESSION_SUMMARY: SessionSummaryPort = {
     }
     return undefined
   },
+}
+
+// AC 连线场景（任务 16）：行内展开/收起任务详情 + 详情内会话三态（运行中可点开该会话、
+// 已结束与不可用不可点）；打开会话动作记录到状态条（所见即所得）。DAG/泳道视图为夹具替身
+// （真实 DAG 归任务 18），消费本卡下发的 openTask 回调 + openTaskFromKeyboard 键序
+// （回车/空格同等触发打开任务详情浮层）。
+function AcWireScenario(): ReactElement {
+  const [openedSession, setOpenedSession] = useState<string | undefined>(
+    undefined,
+  )
+  const openSession = {
+    openSession: (sessionId: string): void => setOpenedSession(sessionId),
+  }
+  return (
+    <>
+      <GoalTaskCard
+        anchor="ac-wire"
+        goals={AC_WIRE_GOALS}
+        tasks={AC_WIRE_TASKS}
+        sessionSummary={AC_WIRE_SESSION_SUMMARY}
+        openSession={openSession}
+        renderDagView={(openTask) => (
+          <div data-dswf-fx-dag="">
+            <button
+              type="button"
+              className="dswf-fx-btn"
+              data-dswf-fx-dag-node="t1"
+              onClick={() => openTask('t1')}
+              onKeyDown={(event) => {
+                openTaskFromKeyboard(event, () => openTask('t1'))
+              }}
+            >
+              DAG 节点 3.1（夹具）
+            </button>
+          </div>
+        )}
+        renderSwimlaneView={(openTask) => (
+          <div data-dswf-fx-swim="">
+            <button
+              type="button"
+              className="dswf-fx-btn"
+              data-dswf-fx-swim-card="t2"
+              onClick={() => openTask('t2')}
+              onKeyDown={(event) => {
+                openTaskFromKeyboard(event, () => openTask('t2'))
+              }}
+            >
+              泳道卡 3.2（夹具）
+            </button>
+          </div>
+        )}
+      />
+      <div data-dswf-fx-opened-session={openedSession ?? ''}>
+        {openedSession === undefined ? '未打开会话' : `已打开 ${openedSession}`}
+      </div>
+    </>
+  )
 }
 
 // 叠层浮层场景（detail/ 壳取证）：任务弹窗 → 任务详情 → 状态切换（M3 弹窗的夹具替身）
@@ -512,14 +570,7 @@ export function WorkbenchHarness(): ReactElement {
             onRetry={() => setRetryCount((count) => count + 1)}
             blocks={[
               {
-                content: (
-                  <GoalTaskCard
-                    anchor="ac-wire"
-                    goals={AC_WIRE_GOALS}
-                    tasks={AC_WIRE_TASKS}
-                    sessionSummary={AC_WIRE_SESSION_SUMMARY}
-                  />
-                ),
+                content: <AcWireScenario />,
               },
             ]}
             slots={{

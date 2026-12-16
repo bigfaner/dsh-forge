@@ -2,7 +2,10 @@
 // 执行会话经注入的 SessionSummaryPort 取标题与结束态；断点经容器观测（禁窗口监听），0 宽 = 尚未布局不判窄。
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
-import type { SessionSummaryPort } from '../../ports/session-summary.js'
+import type {
+  SessionSummaryPort,
+  OpenSessionPort,
+} from '../../ports/session-summary.js'
 import {
   AcWireLinksLayer,
   ensureAcWireLinkStyles,
@@ -25,6 +28,7 @@ export interface AcWireViewProps {
   readonly tasks: readonly AcWireTaskView[]
   /** 执行会话概要句柄（缺席 = 会话行显示「会话不可用」——降级显式可读） */
   readonly sessionSummary?: SessionSummaryPort
+  readonly openSession?: OpenSessionPort
   readonly variant?: AcWireVariant
 }
 
@@ -49,7 +53,13 @@ function sameEndpoint(
 }
 
 export function AcWireView(props: AcWireViewProps): ReactElement {
-  const { goals, tasks, sessionSummary, variant = 'detail' } = props
+  const {
+    goals,
+    tasks,
+    sessionSummary,
+    openSession,
+    variant = 'detail',
+  } = props
   ensureAcWireStyles()
   ensureAcWireLinkStyles()
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -58,6 +68,9 @@ export function AcWireView(props: AcWireViewProps): ReactElement {
   const [narrow, setNarrow] = useState(false)
   const [hovered, setHovered] = useState<AcWireEndpoint | null>(null)
   const [pinned, setPinned] = useState<AcWireEndpoint | null>(null)
+  const [expandedTasks, setExpandedTasks] = useState<ReadonlySet<string>>(
+    new Set(),
+  )
   const plan = useMemo(() => planAcWires(goals, tasks), [goals, tasks])
   const goalKeyOfAc = useMemo(() => {
     const map = new Map<string, string>()
@@ -90,6 +103,15 @@ export function AcWireView(props: AcWireViewProps): ReactElement {
     })
   }
 
+  const toggleTaskExpand = (taskKey: string): void => {
+    setExpandedTasks((prev) => {
+      const next = new Set(prev)
+      if (next.has(taskKey)) next.delete(taskKey)
+      else next.add(taskKey)
+      return next
+    })
+  }
+
   const active = pinned ?? hovered
   const highlight = useMemo(
     () => (active === null ? undefined : highlightOf(active, plan.edges)),
@@ -117,6 +139,7 @@ export function AcWireView(props: AcWireViewProps): ReactElement {
       onClick={(event) => {
         const endpoint = endpointOf(event.target)
         if (endpoint === null) return
+        if (endpoint.kind === 'task') return
         setPinned((prev) => (sameEndpoint(prev, endpoint) ? null : endpoint))
       }}
     >
@@ -133,27 +156,61 @@ export function AcWireView(props: AcWireViewProps): ReactElement {
           />
         ))}
       </div>
-      <div className="dswf-acw-tasks" data-dswf-acw-tasks="">
-        {tasks.length === 0 ? (
-          <div className="dswf-acw-empty" data-dswf-acw-empty="">
-            该 Spec 暂无任务
-          </div>
-        ) : (
-          plan.tasks.map((taskPlan) => {
-            const view = tasks.find((t) => t.taskKey === taskPlan.taskKey)
-            if (view === undefined) return null
-            return (
-              <AcWireTaskRow
-                key={view.taskKey}
-                view={view}
-                plan={taskPlan}
-                sessionSummary={sessionSummary}
-                highlight={taskHighlightOf(view.taskKey)}
-              />
-            )
-          })
-        )}
-      </div>
+      <AcWireTasksColumn
+        plan={plan}
+        tasks={tasks}
+        sessionSummary={sessionSummary}
+        openSession={openSession}
+        expandedTasks={expandedTasks}
+        onToggleExpand={toggleTaskExpand}
+        taskHighlightOf={taskHighlightOf}
+      />
+    </div>
+  )
+}
+
+function AcWireTasksColumn(props: {
+  readonly plan: ReturnType<typeof planAcWires>
+  readonly tasks: readonly AcWireTaskView[]
+  readonly sessionSummary: SessionSummaryPort | undefined
+  readonly openSession: OpenSessionPort | undefined
+  readonly expandedTasks: ReadonlySet<string>
+  readonly onToggleExpand: (taskKey: string) => void
+  readonly taskHighlightOf: (taskKey: string) => 'active' | 'peer' | undefined
+}): ReactElement {
+  const {
+    plan,
+    tasks,
+    sessionSummary,
+    openSession,
+    expandedTasks,
+    onToggleExpand,
+    taskHighlightOf,
+  } = props
+  return (
+    <div className="dswf-acw-tasks" data-dswf-acw-tasks="">
+      {tasks.length === 0 ? (
+        <div className="dswf-acw-empty" data-dswf-acw-empty="">
+          该 Spec 暂无任务
+        </div>
+      ) : (
+        plan.tasks.map((taskPlan) => {
+          const view = tasks.find((t) => t.taskKey === taskPlan.taskKey)
+          if (view === undefined) return null
+          return (
+            <AcWireTaskRow
+              key={view.taskKey}
+              view={view}
+              plan={taskPlan}
+              sessionSummary={sessionSummary}
+              openSession={openSession}
+              highlight={taskHighlightOf(view.taskKey)}
+              expanded={expandedTasks.has(view.taskKey)}
+              onToggleExpand={onToggleExpand}
+            />
+          )
+        })
+      )}
     </div>
   )
 }

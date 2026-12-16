@@ -653,6 +653,97 @@ test('悬停与点击钉选：对应连线与对端高亮、其余连线透明�
   ).toBeCloseTo(1, 5)
 })
 
+test('点任务行首行在行内展开/收起任务详情；运行中会话可点开、已结束与不可用不可点', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await control(page, 'blocks', 'ac-wire').click()
+  const row = page.locator("[data-dswf-acw-task='t2']")
+  const main = row.locator('.dswf-acw-task-main')
+
+  // AC-1：点首行展开（aria-expanded 同步、详情在场），再点收起
+  await expect(main).toHaveAttribute('aria-expanded', 'false')
+  await expect(row.locator('[data-dswf-task-detail]')).toHaveCount(0)
+  await main.click()
+  await expect(main).toHaveAttribute('aria-expanded', 'true')
+  await expect(row.locator('[data-dswf-task-detail="t2"]')).toBeVisible()
+  const detail = row.locator('[data-dswf-task-detail="t2"]')
+  const keys = detail.locator('.dswf-task-k')
+  await expect(keys).toHaveText(['状态', '执行会话', '验收判据'])
+  await main.click()
+  await expect(main).toHaveAttribute('aria-expanded', 'false')
+  await expect(row.locator('[data-dswf-task-detail]')).toHaveCount(0)
+
+  // AC-2：再展开——运行中会话徽标可点，点击打开该会话（夹具端口记录到状态条）
+  await main.click()
+  const live = detail.locator("[data-dswf-task-sess='s-live']")
+  await expect(live).toHaveAttribute('data-dswf-task-sess-open', '')
+  await live.click()
+  await expect(page.locator('[data-dswf-fx-opened-session]')).toHaveText(
+    '已打开 s-live',
+  )
+
+  // AC-2：已结束会话与概要缺席会话不可点（无打开锚、非 button）
+  const ended = detail.locator("[data-dswf-task-sess='s-ended']")
+  await expect(ended).toContainText('会话已结束')
+  await expect(ended).not.toHaveAttribute('data-dswf-task-sess-open', '')
+  await ended.click({ force: true })
+  await expect(page.locator('[data-dswf-fx-opened-session]')).toHaveText(
+    '已打开 s-live',
+  )
+
+  // AC-2：概要缺席会话不可点（t3 只挂 s-gone）
+  const row3 = page.locator("[data-dswf-acw-task='t3']")
+  await row3.locator('.dswf-acw-task-main').click()
+  const gone = row3.locator("[data-dswf-task-sess='s-gone']")
+  await expect(gone).toContainText('会话不可用')
+  await expect(gone).not.toHaveAttribute('data-dswf-task-sess-open', '')
+  await gone.click({ force: true })
+  await expect(page.locator('[data-dswf-fx-opened-session]')).toHaveText(
+    '已打开 s-live',
+  )
+})
+
+test('DAG 节点与泳道卡片打开任务详情浮层；键盘回车/空格同等触发；内容与行内展开一致', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await control(page, 'blocks', 'ac-wire').click()
+  const tabs = page.locator(`${GOAL_CARD} [role='tab']`)
+  const modalTitle = page.locator('[role="dialog"][aria-modal="true"]')
+
+  // 点 DAG 节点（任务 18 的真实视图接线前，夹具替身消费 openTask 回调）：浮层打开、
+  // 标题「任务 · 编号 标题」、内容 = 行内展开同一业务组件锚
+  await tabs.nth(1).click()
+  await page.locator("[data-dswf-fx-dag-node='t1']").click()
+  await expect(modalTitle).toContainText('任务 · 3.1 AC 连线视图精确对齐呈现')
+  await expect(
+    page.locator("[data-dswf-task-detail='t1'] [data-dswf-task-crit]"),
+  ).toHaveCount(1)
+  await page.keyboard.press('Escape')
+  await expect(modalTitle).toHaveCount(0)
+
+  // 键盘回车同等触发（泳道卡片）：focus + Enter 打开同一浮层
+  await tabs.nth(2).click()
+  const card = page.locator("[data-dswf-fx-swim-card='t2']")
+  await card.focus()
+  await page.keyboard.press('Enter')
+  await expect(modalTitle).toContainText(
+    '任务 · 3.2 连线按判据对齐规则逐条推导的连线呈现',
+  )
+  await page.keyboard.press('Escape')
+  await expect(modalTitle).toHaveCount(0)
+
+  // 空格同等触发（DAG 节点）
+  await tabs.nth(1).click()
+  const node = page.locator("[data-dswf-fx-dag-node='t1']")
+  await node.focus()
+  await page.keyboard.press(' ')
+  await expect(modalTitle).toContainText('任务 · 3.1')
+  await page.keyboard.press('Escape')
+  await expect(modalTitle).toHaveCount(0)
+})
+
 test('主区 <900px 连线隐藏（容器观测）：788 无连线、1440 恢复', async ({
   page,
 }) => {

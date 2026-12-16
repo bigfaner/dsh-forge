@@ -7,12 +7,19 @@ import {
   type SegmentedControlOption,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { BlockCardHeader } from '../../atomic/block-header.js'
-import type { SessionSummaryPort } from '../../ports/session-summary.js'
+import type {
+  OpenSessionPort,
+  SessionSummaryPort,
+} from '../../ports/session-summary.js'
+import { TaskDetailModal } from '../../detail/task-detail-modal.js'
 import { ensureAcWireLinkStyles, type AcWireVariant } from './ac-links.js'
 import { AcWireView } from './ac-wire-view.js'
 import type { AcWireGoalView, AcWireTaskView } from './ac-wire-view-types.js'
 
 export type GoalTaskView = 'wires' | 'dag' | 'swimlane'
+
+export type OpenTaskCallback = (taskKey: string) => void
+export type TaskViewBuilder = (openTask: OpenTaskCallback) => ReactNode
 
 const VIEW_OPTIONS: readonly SegmentedControlOption<GoalTaskView>[] = [
   { value: 'wires', label: 'AC 连线' },
@@ -24,10 +31,11 @@ export interface GoalTaskCardProps {
   readonly goals: readonly AcWireGoalView[]
   readonly tasks: readonly AcWireTaskView[]
   readonly sessionSummary?: SessionSummaryPort
+  readonly openSession?: OpenSessionPort
   /** 详情页 / 任务弹窗变体：连线高亮色与变淡透明度分档（弹窗 .22） */
   readonly variant?: AcWireVariant
-  readonly dagView?: ReactNode
-  readonly swimlaneView?: ReactNode
+  readonly renderDagView?: TaskViewBuilder
+  readonly renderSwimlaneView?: TaskViewBuilder
   readonly anchor?: string
 }
 
@@ -50,15 +58,26 @@ export function GoalTaskCard(props: GoalTaskCardProps): ReactElement {
     goals,
     tasks,
     sessionSummary,
+    openSession,
     variant = 'detail',
-    dagView,
-    swimlaneView,
+    renderDagView,
+    renderSwimlaneView,
     anchor,
   } = props
   ensureGoalTaskCardStyles()
   ensureAcWireLinkStyles()
   const [view, setView] = useState<GoalTaskView>('wires')
+  const [detailTaskKey, setDetailTaskKey] = useState<string | undefined>(
+    undefined,
+  )
   const segId = useId()
+  const openTask: OpenTaskCallback = (taskKey) => {
+    setDetailTaskKey(taskKey)
+  }
+  const detailTask =
+    detailTaskKey === undefined
+      ? undefined
+      : tasks.find((task) => task.taskKey === detailTaskKey)
   return (
     <section className="dswf-wb-block" data-dswf-goal-task-card={anchor ?? ''}>
       <BlockCardHeader
@@ -81,16 +100,26 @@ export function GoalTaskCard(props: GoalTaskCardProps): ReactElement {
             goals={goals}
             tasks={tasks}
             sessionSummary={sessionSummary}
+            openSession={openSession}
             variant={variant}
           />
         </div>
         <div hidden={view !== 'dag'} data-dswf-goal-pane="dag">
-          {dagView ?? null}
+          {renderDagView?.(openTask) ?? null}
         </div>
         <div hidden={view !== 'swimlane'} data-dswf-goal-pane="swimlane">
-          {swimlaneView ?? null}
+          {renderSwimlaneView?.(openTask) ?? null}
         </div>
       </div>
+      {detailTask === undefined ? null : (
+        <TaskDetailModal
+          open
+          onClose={() => setDetailTaskKey(undefined)}
+          task={detailTask}
+          sessionSummary={sessionSummary}
+          openSession={openSession}
+        />
+      )}
     </section>
   )
 }

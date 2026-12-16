@@ -14,3 +14,7 @@ export {
   subscribeDetailLayers,
   type DetailLayerHandle,
 } from './layer-stack.js'
+export {
+  TaskDetailModal,
+  type TaskDetailModalProps,
+} from './task-detail-modal.js'

@@ -155,4 +155,61 @@ describe('AcWireView（渲染面——「目标：」「任务：」引导词、
     expect(paths).toHaveLength(1)
     expect(paths[0]!.getAttribute('d')).toMatch(/^M /)
   })
+
+  it('点任务行首行在该行内展开任务详情；再点收起（aria-expanded 同步）', () => {
+    const tasks = tasksOf([{ criteria: ['AC one'] }])
+    const el = mount(<AcWireView goals={GOALS} tasks={tasks} />)
+    const row = el.querySelector('[data-dswf-acw-task="t1"]')!
+    const main = row.querySelector<HTMLElement>('.dswf-acw-task-main')!
+    expect(main.getAttribute('aria-expanded')).toBe('false')
+    expect(row.querySelector('[data-dswf-task-detail]')).toBeNull()
+    act(() => main.click())
+    expect(row.querySelector('[data-dswf-task-detail="t1"]')).not.toBeNull()
+    expect(main.getAttribute('aria-expanded')).toBe('true')
+    expect(row.textContent).toContain('验收判据')
+    act(() => main.click())
+    expect(row.querySelector('[data-dswf-task-detail]')).toBeNull()
+    expect(main.getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('展开详情内运行中会话可点开该会话；多任务展开互不影响', () => {
+    const sessions: SessionSummaryPort = {
+      summaryOf: (id) => ({ title: `会话 ${id}`, ended: false }),
+    }
+    const opened: string[] = []
+    const tasks = tasksOf([{ sessionIds: ['s1'] }, { sessionIds: ['s2'] }])
+    const el = mount(
+      <AcWireView
+        goals={GOALS}
+        tasks={tasks}
+        sessionSummary={sessions}
+        openSession={{
+          openSession: (id) => {
+            opened.push(id)
+          },
+        }}
+      />,
+    )
+    act(() =>
+      el
+        .querySelector<HTMLElement>(
+          "[data-dswf-acw-task='t1'] .dswf-acw-task-main",
+        )!
+        .click(),
+    )
+    act(() =>
+      el
+        .querySelector<HTMLElement>(
+          "[data-dswf-acw-task='t2'] .dswf-acw-task-main",
+        )!
+        .click(),
+    )
+    const liveBadge = el.querySelector<HTMLElement>(
+      "[data-dswf-task-sess='s1']",
+    )
+    expect(liveBadge?.getAttribute('data-dswf-task-sess-open')).not.toBeNull()
+    act(() => liveBadge!.click())
+    expect(opened).toEqual(['s1'])
+    expect(el.querySelectorAll('[data-dswf-acw-task-expanded]')).toHaveLength(2)
+  })
 })
