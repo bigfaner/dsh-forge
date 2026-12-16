@@ -20,7 +20,7 @@ const MONO = 'var(--ds-font-family-code, monospace)' // dsw-raw 官方主题无�
 
 const RETRO_CSS = `
 /* 卡体高上限 560px（原型 .retro-split，原型 L598）；左右两栏 58%/42% 各自内滚，中缝竖分隔线由右栏 border-left 承载 */
-.dswf-wb .dswf-retro-split { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: 58% minmax(0, 1fr); overflow: hidden; max-height: 560px; }
+.dswf-wb .dswf-retro-split { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: 58% minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); overflow: hidden; max-height: 560px; }
 .dswf-wb .dswf-retro-left { min-width: 0; overflow-y: auto; overflow-x: hidden; padding: 10px 16px 10px 14px; }
 .dswf-wb .dswf-retro-right { min-width: 0; overflow-y: auto; overflow-x: hidden; padding: 10px 16px 12px; border-left: ${STROKE} var(--dsw-alias-border-l1); }
 .dswf-wb[data-dswf-arrange='stacked'] .dswf-retro-split { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, auto) minmax(0, auto); max-height: none; }
@@ -31,10 +31,16 @@ const RETRO_CSS = `
 .dswf-wb .dswf-retro-leg { display: flex; gap: 14px; flex-wrap: wrap; font-size: var(--dsw-font-xxxs-11-font-size); color: var(--dsw-alias-label-tertiary); margin-bottom: 10px; }
 .dswf-wb .dswf-retro-leg i { display: inline-block; width: 8px; height: 8px; border-radius: 999px; margin-right: 5px; vertical-align: -1px; }
 
+/* 内滚滚动条：5px 细条 + 999 圆角（DESIGN.md 滚动条约定；light thumb 直取原型 dsw-raw 字面，原型 L47-49 无令牌） */
+.dswf-wb .dswf-retro-split ::-webkit-scrollbar { width: 5px; height: 5px; }
+.dswf-wb .dswf-retro-split ::-webkit-scrollbar-thumb { background: #d4d6d9; border-radius: 999px; }
+.dswf-wb .dswf-retro-split ::-webkit-scrollbar-thumb:hover { background: #b9bcc0; }
+body[data-ds-dark-theme] .dswf-wb .dswf-retro-split ::-webkit-scrollbar-thumb { background: var(--dsw-alias-border-l2); }
+
 /* 一条从顶到底的竖线（.rt-tl::before）；条目与展开详情都叠在线上，展开不断开（原型 L2841-2843） */
 .dswf-wb .dswf-retro-tl { position: relative; }
 .dswf-wb .dswf-retro-tl::before { content: ''; position: absolute; left: 4px; top: 0; bottom: 0; width: 1px; background: var(--dsw-alias-border-l2); }
-.dswf-wb .dswf-retro-ev { position: relative; display: flex; align-items: flex-start; gap: 10px; padding: 6px 0 6px 18px; margin-left: 4px; border: none; background: transparent; width: calc(100% - 4px); text-align: left; font-size: var(--dsw-font-xxs-12-font-size); line-height: 18px; cursor: pointer; }
+.dswf-wb .dswf-retro-ev { position: relative; display: flex; align-items: flex-start; gap: 10px; padding: 6px 0 6px 18px; border: none; border-left: 1px solid transparent; background: transparent; width: 100%; text-align: left; font: inherit; font-size: var(--dsw-font-xxs-12-font-size); line-height: 18px; cursor: pointer; }
 .dswf-wb .dswf-retro-ev:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary); outline-offset: -2px; border-radius: 6px; }
 .dswf-wb .dswf-retro-ev:hover .dswf-retro-ev-tx, .dswf-wb .dswf-retro-ev:focus-visible .dswf-retro-ev-tx { color: var(--dsw-alias-state-business-primary); }
 .dswf-wb .dswf-retro-ev.is-on { background: var(--dsw-alias-interactive-bg-hover); }
@@ -129,16 +135,10 @@ export function retroTimeLines(iso: string): readonly [string, string] {
   ]
 }
 
-/** 批量创建合并条目的行文本（同刻批量 → 「创建 N 个任务（…）」，单条 → 「创建任务 …」） */
+/** 批量创建合并条目的行文本（原型 L2853 同一规则：创建 N 个任务（ids），N=1 同形态） */
 export function taskCreatedTextOf(
   tasks: readonly ReviewTimelineTaskItem[],
 ): string {
-  if (tasks.length === 1) {
-    const only = tasks[0]
-    return only === undefined
-      ? '创建任务'
-      : `创建任务 ${only.localId} ${only.title}`
-  }
   const ids = tasks.map((t) => t.localId).join('、')
   return `创建 ${tasks.length} 个任务（${ids}）`
 }
@@ -153,7 +153,9 @@ export function retroEntryTextOf(entry: ReviewTimelineEntry): string {
     case 'settlement':
       return entry.result === 'blocked'
         ? `${entry.localId} 结算被阻塞`
-        : `${entry.localId} 结算成功${entry.summary === undefined ? '' : ` · ${entry.summary}`}`
+        : entry.summary === undefined
+          ? `${entry.localId} 结算成功`
+          : `${entry.localId} ${entry.summary}`
     case 'bug':
       return `${entry.bugId} ${entry.summary}`
   }
@@ -217,6 +219,19 @@ function ratioOf(value: number): string {
   return `${Math.round(value * 100)}%`
 }
 
+function reworkTextOf(value: number): string {
+  return `1 : ${value}`
+}
+
+function wavesHintOf(
+  marks: readonly CheckpointReadDto['marks'][number][],
+): string {
+  const waves = marks
+    .map((m) => m.mark)
+    .filter((mark) => /^review-wave-\d+$/.test(mark))
+  return waves.length === 0 ? 'review-wave-N 计数' : waves.join(' · ')
+}
+
 function MetricTile(props: {
   readonly name: string
   readonly value: string
@@ -240,6 +255,7 @@ function MetricTile(props: {
 
 function MetricsGrid(props: {
   readonly metrics: ContainerMetricsDto
+  readonly marks: CheckpointReadDto['marks']
 }): ReactNode {
   const tile = (name: string, value: string, hint: string): ReactNode => (
     <MetricTile name={name} value={value} hint={hint} anchor="metric" />
@@ -253,13 +269,13 @@ function MetricsGrid(props: {
       )}
       {tile(
         '返工提交比',
-        ratioOf(props.metrics.reworkRatio),
+        reworkTextOf(props.metrics.reworkRatio),
         '非 fix 链根任务的 blocked 结算行数 ÷ 结算总行数',
       )}
       {tile(
         '评审波数',
         String(props.metrics.reviewWaves),
-        'review-wave-N 计数',
+        wavesHintOf(props.marks),
       )}
       {tile(
         '修复密度',
@@ -276,10 +292,10 @@ function CountsGrid(props: { readonly counts: ReviewFlowCounts }): ReactNode {
   )
   return (
     <>
-      {tile('任务', String(props.counts.tasks), '容器内的全部任务')}
-      {tile('已结算', String(props.counts.settled), '存在结算行的任务数')}
-      {tile('阻塞处置', String(props.counts.blocked), 'blocked 结算行数')}
-      {tile('缺陷', String(props.counts.bugs), '来源本容器任务登记的缺陷')}
+      {tile('任务', String(props.counts.tasks), '本次任务循环内的全部任务')}
+      {tile('已结算', String(props.counts.settled), '状态为已完成的任务')}
+      {tile('阻塞处置', String(props.counts.blocked), '时间线上的阻塞标记次数')}
+      {tile('缺陷', String(props.counts.bugs), '本次任务循环中登记的缺陷')}
     </>
   )
 }
@@ -512,7 +528,7 @@ function MetricsColumn(props: { readonly read: CheckpointReadDto }): ReactNode {
     <div className="dswf-retro-right" data-dswf-retro-right="">
       <div className="dswf-retro-t">四项硬指标</div>
       <div className="dswf-retro-grid" data-dswf-retro-metrics="">
-        <MetricsGrid metrics={props.read.metrics} />
+        <MetricsGrid metrics={props.read.metrics} marks={props.read.marks} />
       </div>
       <div className="dswf-retro-t">流程计数</div>
       <div className="dswf-retro-grid" data-dswf-retro-counts="">

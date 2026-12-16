@@ -150,8 +150,8 @@ describe('条目分类与行文本', () => {
     expect(checkpointLabelOf('review-wave-2')).toBe('评审波 2')
     expect(checkpointLabelOf('custom-mark')).toBe('custom-mark')
   })
-  it('行文本：成功结算带摘要、阻塞结算、缺陷、批量创建合并、单条创建', () => {
-    expect(retroEntryTextOf(ENTRIES[1]!)).toBe('3.1 结算成功 · 三卡装配完成')
+  it('行文本：成功结算带摘要（原型形态）、阻塞结算、缺陷、批量创建合并（单条同形态）', () => {
+    expect(retroEntryTextOf(ENTRIES[1]!)).toBe('3.1 三卡装配完成')
     expect(retroEntryTextOf(ENTRIES[2]!)).toBe('3.2 结算被阻塞')
     expect(retroEntryTextOf(ENTRIES[3]!)).toBe('bg-9 连线端点错位')
     expect(
@@ -164,7 +164,7 @@ describe('条目分类与行文本', () => {
       taskCreatedTextOf([
         { taskId: 't1', slug: 's', localId: '1.1', title: '甲' },
       ]),
-    ).toBe('创建任务 1.1 甲')
+    ).toBe('创建 1 个任务（1.1）')
   })
   it('时间两行拆分为日期 / 时分秒', () => {
     expect(retroTimeLines('2026-12-16T09:30:05+08:00')).toEqual([
@@ -175,7 +175,7 @@ describe('条目分类与行文本', () => {
 })
 
 describe('RetroCard 渲染行为', () => {
-  it('右栏四项硬指标与流程计数（比率取整百分比、波数自然数）', () => {
+  it('右栏四项硬指标与流程计数（比率取整百分比、返工比 1 : x 形态、波数自然数）', () => {
     const el = retroRoot(
       mount(<RetroCard slug="spec-x" timeline={ENTRIES} read={READ} />),
     )
@@ -183,7 +183,7 @@ describe('RetroCard 渲染行为', () => {
       el.querySelector(`[data-dswf-retro-metric='${name}'] .dswf-retro-mv`)
         ?.textContent ?? null
     expect(metricOf('首过完成率')).toBe('71%')
-    expect(metricOf('返工提交比')).toBe('40%')
+    expect(metricOf('返工提交比')).toBe('1 : 0.4')
     expect(metricOf('评审波数')).toBe('2')
     expect(metricOf('修复密度')).toBe('14%')
     const countOf = (name: string): string | null =>
