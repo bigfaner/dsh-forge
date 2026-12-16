@@ -1804,6 +1804,7 @@ export function WorkbenchHarness(): ReactElement {
   return (
     <div
       className="dswf-fx-app"
+      data-dswf-fixture-dataset={harnessQuery.get('dataset') ?? undefined}
       data-dswf-visual-delta={harnessQuery.get('visual-delta') ?? undefined}
     >
       <ControlBar
