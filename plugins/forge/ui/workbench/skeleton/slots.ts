@@ -17,13 +17,15 @@ export type WorkbenchSlots = Record<WorkbenchSlotKey, ReactNode>
 
 export interface ForgeWorkbenchRegistration {
   readonly title: string
-  readonly component: ComponentType<ForgeWorkbenchProps>
   readonly customFrame: boolean
   readonly headerLayout: 'default' | 'compact'
 }
 
 export interface ForgeWorkbenchServiceFace {
-  register(registration: ForgeWorkbenchRegistration): () => void
+  register(
+    registration: ForgeWorkbenchRegistration,
+    component: ComponentType<ForgeWorkbenchProps>,
+  ): () => void
 }
 
 export interface ForgeWorkbenchEntryFace {

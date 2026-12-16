@@ -7,6 +7,7 @@ import type {} from '@dsh-forge/lib-api/plugin-events'
 import {
   FORGE_WORKBENCH_TITLE,
   type ForgeWorkbenchProps,
+  type ForgeWorkbenchRegistration,
   type ForgeWorkbenchServiceFace,
 } from './slots.js'
 
@@ -46,12 +47,11 @@ export function registerForgeWorkbench(
   }
   const registration = {
     title: FORGE_WORKBENCH_TITLE,
-    component,
     customFrame: true,
     headerLayout: 'compact',
-  } satisfies Parameters<typeof service.register>[0]
+  } satisfies ForgeWorkbenchRegistration
   try {
-    const disposer = service.register(registration)
+    const disposer = service.register(registration, component)
     ctx.effect(() => disposer, 'forge: workbench panel')
     emit({
       event: 'forge-workbench.registered',

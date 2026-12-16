@@ -8,14 +8,16 @@ import { SessionNode } from './harness.js'
 
 describe('workbench harness 夹具契约', () => {
   it('服务替身 register 返回注销函数（ForgeWorkbenchServiceFace 形状）', () => {
-    const unregister = fixtureService.register({
-      title: 'Forge',
-      component: () => {
+    const unregister = fixtureService.register(
+      {
+        title: 'Forge',
+        customFrame: true,
+        headerLayout: 'compact',
+      },
+      () => {
         throw new Error('夹具替身不渲染组件')
       },
-      customFrame: true,
-      headerLayout: 'compact',
-    })
+    )
     expect(typeof unregister).toBe('function')
     unregister()
   })

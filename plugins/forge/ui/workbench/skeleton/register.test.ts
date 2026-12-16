@@ -1,10 +1,12 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
+import type { ComponentType } from 'react'
 import { Context } from '@deepseek-ai/cordis'
 import { registerForgeWorkbench } from './register.js'
 import {
   FORGE_WORKBENCH_TITLE,
+  type ForgeWorkbenchProps,
   type ForgeWorkbenchRegistration,
 } from './slots.js'
 
@@ -14,7 +16,10 @@ interface DiagRow {
   readonly message: string
 }
 
-type RegisterSpy = (registration: ForgeWorkbenchRegistration) => () => undefined
+type RegisterSpy = (
+  registration: ForgeWorkbenchRegistration,
+  component: ComponentType<ForgeWorkbenchProps>,
+) => () => undefined
 
 const component = (): null => null
 
@@ -68,7 +73,10 @@ describe('registerForgeWorkbench（服务在场）', () => {
     expect(registration.title).toBe('Forge')
     expect(registration.customFrame).toBe(true)
     expect(registration.headerLayout).toBe('compact')
-    expect(registration.component).toBe(component)
+    expect(register.mock.calls[0]!.length).toBe(2)
+    expect(register.mock.calls[0]![1]).toBe(component)
+    expect(typeof register.mock.calls[0]![1]).toBe('function')
+    expect(registration).not.toHaveProperty('component')
   })
 
   it('[AC-5] 注册返回的注销函数交 ctx.effect（卸载随插件撤销）', () => {
@@ -146,7 +154,26 @@ describe('registerForgeWorkbench（服务缺席——诚实降级）', () => {
 
   it('运行中的真实 cordis 宿主（Desktop 形态，服务在场）：经 ctx.get 取到并注册', async () => {
     const app = new Context()
-    const register = registerSpyOf()
+    const register = vi.fn<RegisterSpy>((registration, cmp) => {
+      if (
+        !registration ||
+        typeof registration.title !== 'string' ||
+        typeof cmp !== 'function'
+      )
+        throw new Error('Invalid workbench registration')
+      return () => undefined
+    })
+    const diag: DiagRow[] = []
+    app.on(
+      'diag/log',
+      (payload: { event: string; level: string; message: string }) => {
+        diag.push({
+          event: payload.event,
+          level: payload.level,
+          message: payload.message,
+        })
+      },
+    )
     app.provide('desktopWorkbenches')
     app.set('desktopWorkbenches', { register })
     await app.plugin({
@@ -156,6 +183,7 @@ describe('registerForgeWorkbench（服务缺席——诚实降级）', () => {
       },
     })
     expect(register).toHaveBeenCalledTimes(1)
+    expect(diag.map((row) => row.event)).toEqual(['forge-workbench.registered'])
   })
 })
 
