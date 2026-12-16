@@ -33,7 +33,7 @@ flowchart LR
 | 新建工作区并开会话 | `service.newWorkspaceSession()`：调宿主目录选择器，再建工作区、设为可见、建归属会话 |
 | 按文件夹恢复或创建归属会话 | `service.ensureSession({ folder, sessionId })`：宿主内部实现，本 Spec 不使用（恢复径属后续里程碑）；它是第三条登记归属的创建径，不得以原生会话径替代 |
 | 目录选择器 | `ctx.uiWorkspace.pickDirectory()`，返回路径或 `null` |
-| 会话归属读取 | host 侧内部只读服务 `desktopWorkbenchOwnership.read()` |
+| 会话归属读取 | 工作台服务实例上的 `state.sessionBindings`（宿主渲染工作台组件时判定归属用的同一真源，client.js:3220）；本 Spec 以结构同型窄读 + 运行期形状校验消费（用户裁决 2026-12-16），镜像落 forge 侧；host 侧只读服务 `desktopWorkbenchOwnership.read()` 禁直读 |
 | 归属的持久化与校验 | 宿主单点保证：会话已有不同归属时拒绝改绑；创建期间工作台被移除则不绑定 |
 | worktree 清单 | `forgeWorktree` 命名空间（Typert） |
 
