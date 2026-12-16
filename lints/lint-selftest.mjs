@@ -644,9 +644,9 @@ export function assertNever(v: never) {}
     optsvcNot: ['[optional-service-lint]'],
   },
   {
-    // 正样例：服务名写进了 inject 名单 = 强注入，裸读合法
+    // 正样例：运行期 ctx.inject 声明了该服务的注入边，子 fiber 内裸读合法
     path: 'plugins/demo/host/_lintpos_optsvc_injected.ts',
-    code: `declare module '@deepseek-ai/cordis' {\n  interface Context {\n    transport?: unknown | undefined\n  }\n}\nexport const plugin = {\n  inject: ['transport', 'locale'] as string[],\n  apply: (ctx: { transport?: unknown }): unknown => ctx.transport,\n}\n`,
+    code: `declare module '@deepseek-ai/cordis' {\n  interface Context {\n    transport?: unknown | undefined\n  }\n}\nexport const plugin = {\n  inject: [] as string[],\n  apply: (ctx: { inject: (deps: string[], cb: (scoped: { transport?: unknown }) => void) => void }): void => {\n    ctx.inject(['transport'], (scoped) => scoped.transport)\n  },\n}\n`,
     optsvcNot: ['[optional-service-lint]'],
   },
 ]

@@ -51,11 +51,11 @@
       }
     },
     "lints/lint-selftest.mjs": {
-      "sha256": "37ab955e7f3b23801bc9b6a1e782b95cdeb00b5ed148699c3ce4a6660a0fe339",
+      "sha256": "e196d92a3206485b016a6c206cb551027f5c1f63124923f5d96fbdb2229bcb41",
       "approved": {
-        "question": "M1 收口评审 B1/N1 负样例。为何再改 lint-selftest.mjs？",
-        "answer": "用户 2026-12-16 01:33（Asia/Shanghai）显式批准（经主会话转达）：「我允许修改必要的lint，我现在要睡觉了，事后报备即可」。范围 = 任务 3 判据所需。主会话落地：新增 W12（layout 值导入 skeleton/register）、W12b（值导入 ../skeleton/slots.js 带扩展名形态）、W13（atomic 引 blocks / skeleton 引 views / layout 引 session）；只落临时根。自测 116 条全命中。",
-        "date": "2026-12-15"
+        "question": "bug 29a7ab8e：lint-optional-service-access 的 inject 名单正样例改为 ctx.inject 调用形。为何修改 lint-selftest.mjs？",
+        "answer": "用户 2026-12-16 01:33 显式批准修改必要的 lint（事后报备）。主会话落地：_lintpos_optsvc_injected 夹具由静态 inject 名单改为 ctx.inject(['transport'], scoped => scoped.transport)，钉住运行期注入边放行。自测 116 条全命中。",
+        "date": "2026-12-16"
       }
     },
     "lints/lint-shell-spawn.mjs": {
@@ -147,11 +147,11 @@
       }
     },
     "lints/lint-optional-service-access.mjs": {
-      "sha256": "2339162d4e78d334fb340bc59b4556468f7585eb3eadcb1ec0e49dce0fa2c8da",
+      "sha256": "8c6cbb22944134b4c9771969b62fea3c3e2ebf094858d65dc472b2b68da7a17f",
       "approved": {
-        "question": "M1 收口架构评审非阻塞 N2：登记已知缺口。为何修改 lint-optional-service-access.mjs？",
-        "answer": "用户 2026-12-16 01:33（Asia/Shanghai）显式批准（经主会话转达）：「我允许修改必要的lint，我现在要睡觉了，事后报备即可」。主会话落地：头注释登记已知缺口（inject 名单整包放行不按 fiber 细分、不剥注释、接收者改名漏报），规则本体零改动。",
-        "date": "2026-12-15"
+        "question": "bug 29a7ab8e（Desktop 重启后工作台入口消失）：可选服务取法改为优先 ctx.inject 子 fiber。为何修改 lint-optional-service-access.mjs？",
+        "answer": "用户 2026-12-16 01:33 显式批准修改必要的 lint（事后报备）；2026-12-16 11:30 明示口径「优先通过 ctx 调用具名服务，优先使用 inject」。主会话落地：declaredInjected 把运行期 ctx.inject([...], cb) 调用形也计为已声明注入边；头注释与报错文案改为「优先 ctx.inject 子 fiber 内具名直读，ctx.get 现查次之」。规则本体不变。",
+        "date": "2026-12-16"
       }
     }
   }

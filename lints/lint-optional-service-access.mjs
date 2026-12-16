@@ -3,7 +3,7 @@
 // 可选成员（`name?: T`）后，该包源码不得对它做裸属性访问（`ctx.name` / `const { name } = ctx`）——
 // 运行中的 cordis 对未声明 inject 的服务做属性访问即抛 `cannot get property "name" without inject`，
 // `?.` 守卫到不了、装配整体失败（无运行时的 Context 上裸读却短路为 undefined，单测复现不了）。
-// 可选服务现查只许 `ctx.get('name')`（缺席返回 undefined；`ctx.reflect.get` 同义）。
+// 可选服务取法：优先 `ctx.inject(['name'], scoped => ...)` 子 fiber 内具名直读；`ctx.get('name')` 现查次之。
 // 不能交给 oxlint no-restricted-syntax：可选服务名单来自各包自己的模块增强，规则需先读包内声明再扫描，
 // 是跨文件的判定；且要覆盖解构形态。
 // 扫描面：plugins/* 与 lib/* 下的 host / ui / shared / src 源码，仅 .ts/.tsx/.mts，排除测试与 dist。
@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const TAG = '[optional-service-lint]'
-const MSG = `${TAG} 可选 cordis 服务禁止裸属性访问（运行中即抛 without inject）——改用 ctx.get('<服务名>') 现查`
+const MSG = `${TAG} 可选 cordis 服务禁止裸属性访问（运行中即抛 without inject）——改用 ctx.inject 子 fiber 内具名直读，或 ctx.get('<服务名>') 现查`
 const SOURCE_DIRS = ['host', 'ui', 'shared', 'src']
 /** 模块增强块：declare module '@deepseek-ai/cordis' { interface Context { ... } } */
 const RE_AUGMENT =
@@ -65,7 +65,7 @@ function bareReadPattern(name) {
 
 /** 包内是否把该服务名写进某个 `inject: [...]` 名单——写进了即属强注入，裸读合法（整包放行，不按 fiber 细分） */
 function declaredInjected(name, sources) {
-  const re = new RegExp(`inject[\\t ]*:[^\n]*['"]${name}['"]`)
+  const re = new RegExp(`inject[\\t ]*(?::|\\()[^\n]*['"]${name}['"]`)
   return sources.some((src) => re.test(src))
 }
 
