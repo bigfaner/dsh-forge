@@ -11,9 +11,13 @@ import { WorkbenchTopbar } from './topbar.js'
 import { BlockCardHeader } from '../atomic/index.js'
 import type { ForgeWorkbenchProps, WorkbenchSlots } from '../skeleton/slots.js'
 
+export type WorkbenchBlockKind = 'roadmap' | 'specs' | 'attention' | 'bugs'
+
 /** 主区块位区块槽：并排排通栏｜两列｜通栏，堆叠纵向且次要块折叠。 */
 export interface WorkbenchBlockSpec {
   readonly title?: string
+  readonly count?: number
+  readonly kind?: WorkbenchBlockKind
   readonly secondary?: boolean
   readonly content?: ReactNode
 }
@@ -90,6 +94,7 @@ export function WorkbenchFrame(props: WorkbenchFrameProps): ReactElement {
                     key={index}
                     className="dswf-wb-block"
                     data-dswf-block={index}
+                    data-dswf-block-kind={block.kind}
                     data-collapsed={
                       arrangeMode === 'stacked' && block.secondary === true
                         ? ''
@@ -97,7 +102,10 @@ export function WorkbenchFrame(props: WorkbenchFrameProps): ReactElement {
                     }
                   >
                     {block.title === undefined ? null : (
-                      <BlockCardHeader title={block.title} />
+                      <BlockCardHeader
+                        title={block.title}
+                        count={block.count}
+                      />
                     )}
                     <div className="dswf-wb-block-body">
                       {block.content ?? null}

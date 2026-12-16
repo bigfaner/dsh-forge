@@ -6,4 +6,8 @@ export type { WorkbenchTopbarProps } from './topbar.js'
 export { WorkbenchOverlay } from './overlay.js'
 export type { WorkbenchOverlayProps, WorkbenchPhase } from './overlay.js'
 export { WorkbenchFrame } from './frame.js'
-export type { WorkbenchBlockSpec, WorkbenchFrameProps } from './frame.js'
+export type {
+  WorkbenchBlockKind,
+  WorkbenchBlockSpec,
+  WorkbenchFrameProps,
+} from './frame.js'

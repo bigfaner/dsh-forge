@@ -22,6 +22,9 @@ const T = {
   row34:
     'calc(var(--dsw-font-s-14-line-height) + var(--dsw-radius-sm) + var(--dsw-radius-xs))',
   blockMin: 'calc(var(--dsw-font-m-18-line-height) * 14)',
+  row388: '388px', // dsw-raw 原型 .ov-grid 行最小高（原型 L154，官方无此尺度令牌）
+  row444: '444px', // dsw-raw 原型缺陷行最小高（原型 L154，官方无此尺度令牌）
+  cardShadow: 'var(--dsw-shadow-lv2)', // dsw-raw 原型块卡 elev2 = 主题阴影阶 lv2（DESIGN.md Depth lv2「卡片」）
   panel336: 'calc(var(--dsw-font-m-18-line-height) * 12)',
   search240: 'calc(var(--dsw-radius-md) * 20)',
 } as const
@@ -44,9 +47,25 @@ export const WORKBENCH_LAYOUT_CSS = `
 [data-dswf-arrange='side-by-side'] .dswf-wb-blocks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 [data-dswf-arrange='side-by-side'] .dswf-wb-blocks > :nth-child(1),
 [data-dswf-arrange='side-by-side'] .dswf-wb-blocks > :nth-child(4) { grid-column: 1 / -1; }
-.dswf-wb-block { display: flex; flex-direction: column; min-width: 0; min-height: ${T.blockMin}; border: ${STROKE} var(--dsw-alias-border-l4); border-radius: ${T.md}; background: var(--dsw-alias-bg-layer-2); overflow: hidden; }
+.dswf-wb-block { display: flex; flex-direction: column; min-width: 0; min-height: ${T.blockMin}; border: ${STROKE} var(--dsw-alias-border-l4); border-radius: ${T.md}; background: var(--dsw-alias-bg-base); box-shadow: ${T.cardShadow}; overflow: hidden; }
+/* 概览四块行最小高：三行 388/388/444（design.md §2；缺陷行含统计栏取 444） */
+.dswf-wb-block[data-dswf-block-kind='roadmap'],
+.dswf-wb-block[data-dswf-block-kind='specs'],
+.dswf-wb-block[data-dswf-block-kind='attention'] { min-height: ${T.row388}; }
+.dswf-wb-block[data-dswf-block-kind='bugs'] { min-height: ${T.row444}; }
 .dswf-wb-block-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .dswf-wb-block[data-collapsed] .dswf-wb-block-body { max-height: ${T.panel336}; }
+
+/* 缺陷块左右两栏：左列表（内滚）右统计栏（内滚），中间竖分隔线；堆叠态统计栏在上、列表在下 */
+.dswf-wb-bugsplit { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); overflow: hidden; }
+.dswf-wb-bugsplit-stats { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: ${T.sm}; padding: ${T.sm} ${T.pad14}; overflow-y: auto; overflow-x: hidden; border-left: ${STROKE} var(--dsw-alias-border-l2); }
+[data-dswf-arrange='stacked'] .dswf-wb-bugsplit { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, auto) minmax(0, 1fr); }
+[data-dswf-arrange='stacked'] .dswf-wb-bugsplit-stats { order: -1; border-left: none; border-bottom: ${STROKE} var(--dsw-alias-border-l2); }
+
+/* 主区占位条目（M2 布局卡：块内容后续任务接入真实读面时整体替换） */
+.dswf-wb .dswf-ph-row { flex: none; display: flex; flex-direction: column; gap: ${T.xs}; padding: ${T.sm} 0; border-bottom: ${STROKE} var(--dsw-alias-border-l2); font: var(--dsw-font-xs-13); color: var(--dsw-alias-label-primary); }
+.dswf-wb .dswf-ph-trail { font: var(--dsw-font-xxxs-11); color: var(--dsw-alias-label-caption); }
+.dswf-wb .dswf-ph-stat { flex: none; padding: ${T.sm}; border: ${STROKE} var(--dsw-alias-border-l2); border-radius: ${T.sm}; font: var(--dsw-font-xs-13); color: var(--dsw-alias-label-secondary); }
 
 .dswf-wb-overlay { position: absolute; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: ${T.sm}; background: var(--dsw-alias-bg-base); }
 .dswf-wb-overlay-icon { width: ${T.lh22}; height: ${T.lh22}; color: var(--dsw-alias-label-secondary); animation: dswf-wb-spin 1s linear infinite; }

@@ -1545,3 +1545,49 @@ test('筛选原子双主题取证截图：浅色 / 深色落 .forge/tmp/m2-evide
     fullPage: true,
   })
 })
+
+// 概览三行四块（任务 10）取证：布局骨架双主题 × 并排/堆叠截图落盘；
+// 依赖真实布局引擎的几何断言（388/388/444、单滚动条、堆叠统计栏位次）归任务 28 的 Playwright。
+const OVERVIEW_EVIDENCE_DIR = '.forge/tmp/m2-evidence/10'
+
+test('概览三行四块取证截图：双主题 × 并排/堆叠落 .forge/tmp/m2-evidence/10/', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await expect(
+    page.locator(`${BLOCKS} [data-dswf-block-kind='roadmap']`),
+  ).toHaveCount(1)
+  await expect(
+    page.locator(
+      `${BLOCKS} [data-dswf-block-kind='bugs'] [data-dswf-bug-split]`,
+    ),
+  ).toHaveCount(1)
+  await expect(page.locator(FRAME)).toHaveAttribute(
+    'data-dswf-arrange',
+    'side-by-side',
+  )
+  await page.screenshot({
+    path: `${OVERVIEW_EVIDENCE_DIR}/overview-side-by-side-light.png`,
+  })
+
+  await control(page, 'width', '788').click()
+  await expect(page.locator(FRAME)).toHaveAttribute(
+    'data-dswf-arrange',
+    'stacked',
+  )
+  await page.screenshot({
+    path: `${OVERVIEW_EVIDENCE_DIR}/overview-stacked-light.png`,
+  })
+
+  await control(page, 'theme', 'dark').click()
+  await expect(page.locator('body')).toHaveAttribute('data-ds-dark-theme', '')
+  await page.screenshot({
+    path: `${OVERVIEW_EVIDENCE_DIR}/overview-stacked-dark.png`,
+  })
+
+  await control(page, 'width', '1440').click()
+  await page.screenshot({
+    path: `${OVERVIEW_EVIDENCE_DIR}/overview-side-by-side-dark.png`,
+  })
+  await control(page, 'theme', 'light').click()
+})
