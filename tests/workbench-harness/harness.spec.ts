@@ -1070,7 +1070,6 @@ test('任务弹窗 0 任务态：DAG 与泳道视图显示「该 Spec 暂无任�
 const DAG_PANE = "[data-dswf-goal-pane='dag']"
 const SWIM_PANE = "[data-dswf-goal-pane='swimlane']"
 const DAG_WRAP = '[data-dswf-wb-dag-wrap]'
-const SWIM = '[data-dswf-wb-swim]'
 
 async function selectView(page: Page, index: number): Promise<void> {
   await page.locator(`${GOAL_CARD} [role='tab']`).nth(index).click()
@@ -1357,4 +1356,192 @@ test('泳道卡片（AC-5）：编号 / fix 章 / 两行标题 / 完成耗时 / 
     scrollLeft,
     `泳道应可在视图内横向滚动（scrollLeft=${scrollLeft}）`,
   ).toBe(200)
+})
+
+// ── 筛选原子（任务 6）：卡头与条数口径、状态多选与 forge 状态枚举 ──
+const FILTER_CARD = (kind: string) => `[data-dswf-fx-filter-card='${kind}']`
+const FILTER_MENU = (kind: string) =>
+  `[data-dswf-multiselect='${kind}'] [role='listbox']`
+const FILTER_BTN = (kind: string) =>
+  `[data-dswf-multiselect='${kind}'] > button`
+const FILTER_VALUE = (kind: string) =>
+  `[data-dswf-multiselect='${kind}'] .dswf-select-value`
+const EVIDENCE_DIR = '.forge/tmp/m2-evidence/6'
+
+const ENUM_LABELS: Record<string, readonly string[]> = {
+  roadmap: ['全部', '待开始', '进行中', '待验收', '已完成'],
+  spec: [
+    '全部',
+    '草稿',
+    '待评审',
+    '已批准',
+    '实现中',
+    '待验收',
+    '已完成',
+    '已废弃',
+  ],
+  bug: ['全部', '待修复', '已修复', '无法复现', '已关闭'],
+}
+
+async function openFilterMenu(page: Page, kind: string): Promise<void> {
+  await page.locator(FILTER_BTN(kind)).click()
+  await expect(page.locator(FILTER_MENU(kind))).toBeVisible()
+}
+
+async function clickOption(
+  page: Page,
+  kind: string,
+  label: string,
+): Promise<void> {
+  await page
+    .locator(FILTER_MENU(kind))
+    .getByText(label, { exact: true })
+    .click()
+}
+
+test('筛选卡头（AC-1/AC-2）：标题左计数右筛选不换行、最小高 36px、条数 N 条 ↔ 命中/总数 条', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await control(page, 'blocks', 'filters').click()
+
+  const heads = await page.evaluate(() => {
+    return [...document.querySelectorAll('[data-dswf-fx-filter-card]')].map(
+      (card) => {
+        const head = card.querySelector('[data-dswf-block-head]')
+        const trailing = card.querySelector('.dswf-block-head-trailing')
+        if (!(head instanceof HTMLElement)) return null
+        return {
+          headHeight: head.getBoundingClientRect().height,
+          minHeight: Number.parseFloat(getComputedStyle(head).minHeight),
+          trailingNowrap:
+            trailing instanceof HTMLElement
+              ? getComputedStyle(trailing).whiteSpace
+              : '',
+          count: card.querySelector('[data-dswf-block-head-count]')
+            ?.textContent,
+        }
+      },
+    )
+  })
+  expect(
+    heads.filter((head) => head === null),
+    '三张筛选卡头均应取样成功',
+  ).toEqual([])
+  for (const head of heads) {
+    if (head === null) continue
+    expect(
+      head.headHeight,
+      `卡头实高 ${head.headHeight}px 应 ≥ 最小高 ${head.minHeight}px（36px 刻度）`,
+    ).toBeGreaterThanOrEqual(head.minHeight)
+    expect(
+      head.minHeight,
+      `卡头最小高应解析为 36px（实测 ${head.minHeight}px）`,
+    ).toBe(36)
+    expect(head.trailingNowrap, '右侧筛选工具组应不换行').toBe('nowrap')
+    expect(head.count, `未筛选条数应为「4 条」（实测 ${head.count}）`).toBe(
+      '4 条',
+    )
+  }
+
+  // 筛选生效：勾选 Roadmap「进行中」→ 条数切「命中 / 总数 条」；取消勾选回「N 条」
+  await openFilterMenu(page, 'roadmap')
+  await clickOption(page, 'roadmap', '进行中')
+  await expect(
+    page.locator(`${FILTER_CARD('roadmap')} [data-dswf-block-head-count]`),
+  ).toHaveText('1 / 4 条')
+  await expect(
+    page.locator(`${FILTER_CARD('roadmap')} [data-dswf-block-head]`),
+  ).toHaveAttribute('data-dswf-block-head-filtered', '')
+  await clickOption(page, 'roadmap', '进行中')
+  await expect(
+    page.locator(`${FILTER_CARD('roadmap')} [data-dswf-block-head-count]`),
+  ).toHaveText('4 条')
+  await expect(
+    page.locator(`${FILTER_CARD('roadmap')} [data-dswf-block-head]`),
+  ).not.toHaveAttribute('data-dswf-block-head-filtered')
+})
+
+test('状态多选（AC-3）：「状态：」前缀、多选保持展开显「已选 N 项」、「全部」清空其余', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await control(page, 'blocks', 'filters').click()
+
+  // 引导词前缀
+  await expect(
+    page.locator(`${FILTER_BTN('roadmap')} .dswf-select-leading`),
+  ).toHaveText('状态：')
+
+  await openFilterMenu(page, 'roadmap')
+  await clickOption(page, 'roadmap', '待开始')
+  await clickOption(page, 'roadmap', '进行中')
+  // 多选勾选后下拉保持展开
+  await expect(page.locator(FILTER_MENU('roadmap'))).toBeVisible()
+  await expect(page.locator(FILTER_VALUE('roadmap'))).toHaveText('已选 2 项')
+
+  // 「全部」清空其余勾选，条数口径随之回「N 条」
+  await clickOption(page, 'roadmap', '全部')
+  await expect(page.locator(FILTER_VALUE('roadmap'))).toHaveText('全部')
+  await expect(
+    page.locator(`${FILTER_CARD('roadmap')} [data-dswf-block-head-count]`),
+  ).toHaveText('4 条')
+  const checks = await page.evaluate(() => {
+    const menu = document.querySelector("[data-dswf-multiselect='roadmap']")
+    return [...(menu?.querySelectorAll('input[type="checkbox"]') ?? [])].map(
+      (box) => (box instanceof HTMLInputElement ? box.checked : null),
+    )
+  })
+  expect(checks, '选「全部」后仅「全部」勾选、其余清空').toEqual([
+    true,
+    false,
+    false,
+    false,
+    false,
+  ])
+
+  // Esc 收起、焦点回按钮
+  await page.keyboard.press('Escape')
+  await expect(page.locator(FILTER_MENU('roadmap'))).toHaveCount(0)
+  await expect(page.locator(FILTER_BTN('roadmap'))).toBeFocused()
+})
+
+test('状态枚举（AC-4）：三域选项与 forge 状态枚举逐一一致', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await control(page, 'blocks', 'filters').click()
+
+  for (const kind of ['roadmap', 'spec', 'bug'] as const) {
+    await openFilterMenu(page, kind)
+    // 多选行文本在官方 Checkbox 的 label 内（无 .dswf-select-row-label span），取行整体文本
+    const labels = await page
+      .locator(`${FILTER_MENU(kind)} .dswf-select-row`)
+      .allInnerTexts()
+    expect(
+      labels.map((text) => text.trim()),
+      `${kind} 选项应与 forge 状态枚举逐一一致`,
+    ).toEqual([...(ENUM_LABELS[kind] ?? [])])
+    await page.keyboard.press('Escape')
+    await expect(page.locator(FILTER_MENU(kind))).toHaveCount(0)
+  }
+})
+
+test('筛选原子双主题取证截图：浅色 / 深色落 .forge/tmp/m2-evidence/6/', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await control(page, 'blocks', 'filters').click()
+  await expect(page.locator('[data-dswf-fx-filters]')).toBeVisible()
+
+  await page.screenshot({
+    path: `${EVIDENCE_DIR}/filters-light.png`,
+    fullPage: true,
+  })
+  await control(page, 'theme', 'dark').click()
+  await expect(page.locator('body')).toHaveAttribute('data-ds-dark-theme', '')
+  await page.screenshot({
+    path: `${EVIDENCE_DIR}/filters-dark.png`,
+    fullPage: true,
+  })
 })

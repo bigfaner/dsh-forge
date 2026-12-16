@@ -60,8 +60,8 @@ export const WORKBENCH_LAYOUT_CSS = `
 .dswf-wb .dswf-empty-action { margin-top: ${T.sm}; }
 
 .dswf-wb .dswf-block-head { flex: none; display: flex; align-items: center; gap: ${T.sm}; min-height: ${T.head36}; padding: 0 ${T.pad14}; }
-.dswf-wb .dswf-block-head-title { margin: 0; display: flex; align-items: baseline; gap: ${T.sm}; font: var(--dsw-font-m-18); font-weight: 500; }
-.dswf-wb .dswf-block-head-count { font: var(--dsw-font-xs-13); font-weight: 400; color: var(--dsw-alias-label-secondary); }
+.dswf-wb .dswf-block-head-title { margin: 0; display: flex; align-items: baseline; gap: ${T.sm}; font: var(--dsw-font-m-18); font-weight: 500; white-space: nowrap; }
+.dswf-wb .dswf-block-head-count { flex: none; font: var(--dsw-font-xs-13); font-weight: 400; color: var(--dsw-alias-label-secondary); white-space: nowrap; }
 .dswf-wb .dswf-block-head-trailing { margin-left: auto; display: flex; align-items: center; gap: ${T.sm}; white-space: nowrap; }
 
 .dswf-wb .dswf-scroll-list { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden; padding: 0 ${T.pad14} ${T.md}; }

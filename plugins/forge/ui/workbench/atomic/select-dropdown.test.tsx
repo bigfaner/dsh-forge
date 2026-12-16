@@ -163,6 +163,45 @@ describe('MultiSelectDropdown（多选）', () => {
     expect(onSelectionChange).toHaveBeenLastCalledWith(['all'])
   })
 
+  it('多选无勾选显示「全部」，勾多项显示「已选 N 项」', async () => {
+    const container = await settle(
+      <MultiSelectDropdown
+        options={OPTIONS}
+        selected={['a', 'b']}
+        onSelectionChange={() => {}}
+      />,
+    )
+    expect(q(container, '.dswf-select-value').textContent).toBe('已选 2 项')
+    const empty = await settle(
+      <MultiSelectDropdown
+        options={OPTIONS}
+        selected={[]}
+        onSelectionChange={() => {}}
+      />,
+    )
+    expect(q(empty, '.dswf-select-value').textContent).toBe('全部')
+    const single = await settle(
+      <MultiSelectDropdown
+        options={OPTIONS}
+        selected={['a']}
+        onSelectionChange={() => {}}
+      />,
+    )
+    expect(q(single, '.dswf-select-value').textContent).toBe('选项甲')
+  })
+
+  it('引导词前缀随 leading 渲染在选中值之前', async () => {
+    const container = await settle(
+      <MultiSelectDropdown
+        options={OPTIONS}
+        selected={[]}
+        onSelectionChange={() => {}}
+        leading="状态："
+      />,
+    )
+    expect(q(container, '.dswf-select-leading').textContent).toBe('状态：')
+  })
+
   it('Esc 收起并把焦点还给按钮', async () => {
     const container = await settle(
       <MultiSelectDropdown

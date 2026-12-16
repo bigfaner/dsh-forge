@@ -21,6 +21,134 @@ import {
   TaskModal,
   useEscSeam,
 } from '../../plugins/forge/ui/workbench/detail/index.js'
+import {
+  BlockCardHeader,
+  MultiSelectDropdown,
+  StatusChip,
+  statusesOf,
+  type ForgeStatusKind,
+} from '../../plugins/forge/ui/workbench/atomic/index.js'
+
+const FILTER_ALL_VALUE = '__all__'
+
+// 筛选原子场景（任务 6）夹具：三块卡头（标题 + 条数 + 状态多选）与 forge 三域状态枚举。
+// 条数口径所见即所得：未筛选「N 条」，勾选非「全部」状态后切「命中 / 总数 条」。
+interface FilterFixtureItem {
+  readonly key: string
+  readonly status: string
+}
+
+const FILTER_FIXTURE_CARDS: readonly {
+  readonly kind: ForgeStatusKind
+  readonly title: string
+  readonly items: readonly FilterFixtureItem[]
+}[] = [
+  {
+    kind: 'roadmap',
+    title: 'Roadmap 全景（夹具）',
+    items: [
+      { key: 'rm-1', status: 'pending' },
+      { key: 'rm-2', status: 'in_progress' },
+      { key: 'rm-3', status: 'awaiting_acceptance' },
+      { key: 'rm-4', status: 'completed' },
+    ],
+  },
+  {
+    kind: 'spec',
+    title: 'Spec 列表（夹具）',
+    items: [
+      { key: 'sp-1', status: 'draft' },
+      { key: 'sp-2', status: 'awaiting_approval' },
+      { key: 'sp-3', status: 'in_progress' },
+      { key: 'sp-4', status: 'completed' },
+    ],
+  },
+  {
+    kind: 'bug',
+    title: '缺陷（夹具）',
+    items: [
+      { key: 'bg-1', status: 'open' },
+      { key: 'bg-2', status: 'fixed' },
+      { key: 'bg-3', status: 'unresolved' },
+      { key: 'bg-4', status: 'closed' },
+    ],
+  },
+]
+
+function FilterCard(props: {
+  readonly kind: ForgeStatusKind
+  readonly title: string
+  readonly items: readonly FilterFixtureItem[]
+}): ReactElement {
+  const [selected, setSelected] = useState<readonly string[]>([])
+  const entries = statusesOf(props.kind)
+  const options = [
+    { value: FILTER_ALL_VALUE, label: '全部' },
+    ...entries.map((entry) => ({ value: entry.value, label: entry.label })),
+  ]
+  const active = selected.filter((value) => value !== FILTER_ALL_VALUE)
+  const hit =
+    active.length === 0
+      ? props.items.length
+      : props.items.filter((item) => active.includes(item.status)).length
+  const filtered =
+    active.length === 0 ? undefined : { hit, total: props.items.length }
+  return (
+    <section
+      className="dswf-wb-block"
+      data-dswf-fx-filter-card={props.kind}
+      style={{ minHeight: 'auto', maxHeight: 'none' }}
+    >
+      <BlockCardHeader
+        title={props.title}
+        count={props.items.length}
+        filtered={filtered}
+        anchor={props.kind}
+        trailing={
+          <MultiSelectDropdown
+            options={options}
+            selected={selected}
+            onSelectionChange={setSelected}
+            allValue={FILTER_ALL_VALUE}
+            leading="状态："
+            anchor={props.kind}
+          />
+        }
+      />
+      <div className="dswf-wb-block-body">
+        {props.items.map((item) => {
+          const entry = entries.find((e) => e.value === item.status)
+          if (entry === undefined) return null
+          return (
+            <div
+              key={item.key}
+              data-dswf-fx-filter-row={item.key}
+              style={{ display: 'flex', gap: 8, padding: '4px 14px' }}
+            >
+              <span>{item.key}</span>
+              <StatusChip status={entry.tone} label={entry.label} />
+            </div>
+          )
+        })}
+      </div>
+    </section>
+  )
+}
+
+function FiltersScenario(): ReactElement {
+  return (
+    <div data-dswf-fx-filters="">
+      {FILTER_FIXTURE_CARDS.map((card) => (
+        <FilterCard
+          key={card.kind}
+          kind={card.kind}
+          title={card.title}
+          items={card.items}
+        />
+      ))}
+    </div>
+  )
+}
 
 const WIDTH_PRESETS = [2100, 1440, 788] as const
 type WidthPreset = (typeof WIDTH_PRESETS)[number]
@@ -38,6 +166,7 @@ const BLOCKS_SCENARIOS = [
   'ac-wire',
   'stack',
   'task-modal',
+  'filters',
 ] as const
 type BlocksScenario = (typeof BLOCKS_SCENARIOS)[number]
 
@@ -48,6 +177,7 @@ const BLOCKS_LABELS: Record<BlocksScenario, string> = {
   'ac-wire': 'AC 连线',
   stack: '叠层浮层',
   'task-modal': '任务弹窗',
+  filters: '筛选原子',
 }
 
 const CRUMB_DIRECTORIES = [
@@ -802,6 +932,24 @@ export function WorkbenchHarness(): ReactElement {
             stateMessage={stateMessage}
             onRetry={() => setRetryCount((count) => count + 1)}
             blocks={[{ content: <TaskModalScenario /> }]}
+            slots={{
+              header: null,
+              main: null,
+              pageViews: null,
+              session: null,
+              overlay: null,
+            }}
+          />
+        ) : blocks === 'filters' ? (
+          <WorkbenchFrame
+            service={fixtureService}
+            entry={{ id: 'forge-workbench-harness-filters' }}
+            active={active}
+            conversation={null}
+            phase={phase}
+            stateMessage={stateMessage}
+            onRetry={() => setRetryCount((count) => count + 1)}
+            blocks={[{ content: <FiltersScenario /> }]}
             slots={{
               header: null,
               main: null,

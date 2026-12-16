@@ -6,6 +6,7 @@ import type {
 export type WorkbenchStatusTone =
   | 'ongoing'
   | 'todo'
+  | 'warn'
   | 'blocked'
   | 'done'
   | 'neutral'
@@ -14,6 +15,7 @@ export type WorkbenchStatusTone =
 const TAG_TONE_BY_STATUS: Readonly<Record<WorkbenchStatusTone, TagTone>> = {
   ongoing: 'info',
   todo: 'neutral',
+  warn: 'warning',
   blocked: 'danger',
   done: 'success',
   neutral: 'outline',
@@ -25,6 +27,7 @@ const DOT_STATE_BY_STATUS: Readonly<
 > = {
   ongoing: 'ongoing',
   todo: 'idle',
+  warn: 'warning',
   blocked: 'error',
   done: 'done',
   neutral: 'idle',

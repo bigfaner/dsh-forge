@@ -290,7 +290,7 @@ function multiDisplayOf(
   placeholder: string | undefined,
 ): string {
   if (selected.length === 0) return placeholder ?? '全部'
-  if (selected.length > 1) return `${selected.length} 项`
+  if (selected.length > 1) return `已选 ${selected.length} 项`
   const only = selected[0]
   const option =
     only === undefined ? undefined : options.find((o) => o.value === only)

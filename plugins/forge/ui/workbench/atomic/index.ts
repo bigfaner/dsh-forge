@@ -3,6 +3,19 @@ export {
   dotStateOf,
   type WorkbenchStatusTone,
 } from './status-tone.js'
+export {
+  BUG_STATUSES,
+  ROADMAP_STATUSES,
+  SPEC_STATUSES,
+  forgeStatusTone,
+  statusLabelOf,
+  statusesOf,
+  type BugStatusValue,
+  type ForgeStatusEntry,
+  type ForgeStatusKind,
+  type RoadmapStatusValue,
+  type SpecStatusValue,
+} from './status-enum.js'
 export { StatusChip, type StatusChipProps } from './status-chip.js'
 export { StatusDot } from './status-dot.js'
 export {
@@ -21,4 +34,9 @@ export {
   moreLabelOf,
   type ScrollableListProps,
 } from './scrollable-list.js'
-export { BlockCardHeader, type BlockCardHeaderProps } from './block-header.js'
+export {
+  BlockCardHeader,
+  blockCardCountText,
+  type BlockCardHeaderFiltered,
+  type BlockCardHeaderProps,
+} from './block-header.js'
