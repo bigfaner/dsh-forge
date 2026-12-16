@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { ComponentType } from 'react'
 import { Context } from '@deepseek-ai/cordis'
+import forgeClient from '../../index.js'
 import { registerForgeWorkbench } from './register.js'
 import {
   FORGE_WORKBENCH_TITLE,
@@ -127,31 +128,6 @@ describe('registerForgeWorkbench（服务缺席——诚实降级）', () => {
     expect(() => registerForgeWorkbench(broken, component)).not.toThrow()
   })
 
-  it('运行中的真实 cordis 宿主（dsh web 形态，无该服务）：插件激活不抛错、warn 留痕', async () => {
-    const app = new Context()
-    const diag: DiagRow[] = []
-    app.on(
-      'diag/log',
-      (payload: { event: string; level: string; message: string }) => {
-        diag.push({
-          event: payload.event,
-          level: payload.level,
-          message: payload.message,
-        })
-      },
-    )
-    const fiber = app.plugin({
-      inject: [],
-      apply: (ctx: Context): void => {
-        registerForgeWorkbench(ctx, component)
-      },
-    })
-    await fiber
-    expect(diag.map((row) => row.event)).toContain(
-      'forge-workbench.service-absent',
-    )
-  })
-
   it('运行中的真实 cordis 宿主（Desktop 形态，服务在场）：经 ctx.get 取到并注册', async () => {
     const app = new Context()
     const register = vi.fn<RegisterSpy>((registration, cmp) => {
@@ -202,6 +178,50 @@ describe('registerForgeWorkbench（服务缺席——诚实降级）', () => {
     expect(register).toHaveBeenCalledTimes(2)
     expect([...live]).toEqual(['Forge'])
   })
+
+  it('同批启动（提供方尚未 active 时客户端入口 apply）：服务 active 后自动注册', async () => {
+    const app = new Context()
+    const register = registerSpyOf()
+    const provider = app.plugin({
+      inject: [],
+      apply: (ctx: Context): void => {
+        ctx.reflect.provide('desktopWorkbenches', { register })
+      },
+    })
+    const consumer = app.plugin({
+      inject: [],
+      apply: (ctx: Context): void => {
+        forgeClient.apply(ctx)
+      },
+    })
+    expect(register).not.toHaveBeenCalled()
+    await Promise.all([provider, consumer])
+    await Promise.resolve()
+    expect(register).toHaveBeenCalledTimes(1)
+  })
+
+  it('服务永远缺席（dsh web 形态）：客户端入口 apply 不抛错、不注册', async () => {
+    const app = new Context()
+    const diag: DiagRow[] = []
+    app.on(
+      'diag/log',
+      (payload: { event: string; level: string; message: string }) => {
+        diag.push({
+          event: payload.event,
+          level: payload.level,
+          message: payload.message,
+        })
+      },
+    )
+    const consumer = app.plugin({
+      inject: [],
+      apply: (ctx: Context): void => {
+        forgeClient.apply(ctx)
+      },
+    })
+    await consumer
+    expect(diag.map((row) => row.event)).toEqual([])
+  })
 })
 
 describe('正式装配不读测试开关（AC 6——结构 pin）', () => {
@@ -223,8 +243,7 @@ describe('正式装配不读测试开关（AC 6——结构 pin）', () => {
   })
 
   it('注册逻辑只从装配函数收到的上下文取宿主服务（ctx 形参直读，零模块级查找）', () => {
-    expect(skeletonRegisterSource).toContain("ctx.get('desktopWorkbenches')")
-    expect(skeletonRegisterSource).not.toMatch(/ctx\.desktopWorkbenches\b/)
+    expect(skeletonRegisterSource).toContain('ctx.desktopWorkbenches')
     expect(skeletonRegisterSource).not.toContain("import('")
   })
 })

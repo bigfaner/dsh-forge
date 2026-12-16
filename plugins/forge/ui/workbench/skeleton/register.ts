@@ -1,4 +1,4 @@
-// 服务可选不进 inject（强注入缺席静默挂起）；运行中的 cordis 裸读未注入服务即抛，须 ctx.get 现查。
+// 调用方须在 ctx.inject(['desktopWorkbenches']) 子 fiber 内调用（注入边已声明，具名服务直读；静态 inject 缺席即整个插件挂起）。
 import type { ComponentType } from 'react'
 import type { Context } from '@deepseek-ai/cordis'
 import { emitDiagOrFallback } from '@dsh-forge/lib-diag'
@@ -38,8 +38,8 @@ export function registerForgeWorkbench(
   component: ComponentType<ForgeWorkbenchProps>,
 ): void {
   const emit = diagEmitOf(ctx)
-  const service = ctx.get('desktopWorkbenches')
-  if (typeof service?.register !== 'function') {
+  const service = ctx.desktopWorkbenches
+  if (service === undefined || typeof service.register !== 'function') {
     emit({
       event: 'forge-workbench.service-absent',
       level: 'warn',
