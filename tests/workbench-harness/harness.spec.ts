@@ -3148,3 +3148,163 @@ test('详情连线浮层取证截图：双主题落 .forge/tmp/m2-evidence/12/',
   await page.keyboard.press('Escape')
   await control(page, 'theme', 'light').click()
 })
+
+// ── Spec 列表块（任务 13）：两行行形态、行尾「任务」钮不触发行点击、空态 EmptyState + 清除过滤、
+// 默认 10 条 + 展开更多；取证截图落 .forge/tmp/m2-evidence/13/ ──
+const SPECLIST = '[data-dswf-spec]'
+const SPECLIST_BODY = '[data-dswf-spec-body]'
+const SPECLIST_EVIDENCE_DIR = '.forge/tmp/m2-evidence/13'
+
+async function openSpecList(page: Page): Promise<void> {
+  await page.goto('/')
+  await control(page, 'blocks', 'spec-list').click()
+  await expect(page.locator(SPECLIST).first()).toBeVisible()
+}
+
+test('Spec 行（AC-1/AC-2）：两行（名称+状态胶囊+AC 条数+行尾任务钮、次行 Roadmap › 里程碑）、无编号无进度条无执行态文字', async ({
+  page,
+}) => {
+  await openSpecList(page)
+  const block = page.locator(SPECLIST).first()
+  await expect(block.locator('[data-dswf-block-head-count]')).toHaveText(
+    '12 条',
+  )
+  const rows = page.locator(`${SPECLIST_BODY} [data-dswf-spec-item]`)
+  await expect(rows).toHaveCount(10)
+
+  // 活跃优先终态垫底：in_progress → awaiting_acceptance → ... → completed
+  const order = await page.evaluate(() => {
+    const topOf = (slug: string) =>
+      document
+        .querySelector(`[data-dswf-spec-item='${slug}']`)
+        ?.getBoundingClientRect().top ?? -1
+    return {
+      inProgress: topOf('forge-workbench-panorama'),
+      awaiting: topOf('forge-workbench-milestone-ops'),
+      draft: topOf('forge-workbench-detached'),
+      completed: topOf('forge-workbench-page-shell'),
+    }
+  })
+  expect(
+    order.inProgress < order.awaiting &&
+      order.awaiting < order.draft &&
+      order.draft < order.completed,
+    `排序应活跃优先终态垫底（实测 ${JSON.stringify(order)}）`,
+  ).toBe(true)
+
+  const row = page.locator("[data-dswf-spec-item='forge-workbench-panorama']")
+  await expect(row.locator('.dswf-sp-name')).toHaveText(
+    '工作台 M2：概览与 Spec 详情',
+  )
+  await expect(row.locator('.dswf-sp-acnt')).toHaveText('AC 61 条')
+  await expect(row.locator('.dswf-sp-chip .dswf-status-chip')).toContainText(
+    '实现中',
+  )
+  await expect(row.locator('[data-dswf-spec-tasks]')).toHaveText('任务')
+  await expect(row.locator('[data-dswf-spec-trail]')).toHaveText(
+    'forge-workbench › M2 概览与 Spec 详情',
+  )
+
+  // 未挂里程碑与挂 Roadmap 未挂里程碑变体
+  await expect(
+    page.locator("[data-dswf-spec-trail='forge-workbench-detached']"),
+  ).toHaveText('未挂里程碑')
+  await expect(
+    page.locator("[data-dswf-spec-trail='forge-workbench-orphan-rm']"),
+  ).toHaveText('forge-npm-publish')
+
+  // 无编号、无进度条、无执行态文字：行内文本不含执行态词汇与编号形态
+  const rowText = await rows.first().innerText()
+  expect(rowText, 'Spec 行不应出现执行态文字').not.toMatch(/执行中会话|执行态/)
+  expect(
+    await page.locator(`${SPECLIST_BODY} .dswf-sp-item progress`).count(),
+    'Spec 行不应有进度条',
+  ).toBe(0)
+
+  // 展开更多统一文案：默认 10 条，每次再展开 10 条
+  await expect(
+    page.locator(`${SPECLIST_BODY} [data-dswf-expand-more]`),
+  ).toHaveText('展开更多（还有 2 条）')
+  await page.locator(`${SPECLIST_BODY} [data-dswf-expand-more]`).click()
+  await expect(rows).toHaveCount(12)
+  await expect(
+    page.locator(`${SPECLIST_BODY} [data-dswf-expand-more]`),
+  ).toHaveCount(0)
+})
+
+test('Spec 行点击与「任务」钮（AC-3/AC-4）：点行进 Spec 详情回调；点「任务」停留概览、不触发行点击', async ({
+  page,
+}) => {
+  await openSpecList(page)
+  const opened = page.locator('[data-dswf-fx-opened-spec]')
+  await expect(opened).toHaveText('未打开')
+
+  // 点行 → Spec 详情回调
+  await page.locator("[data-dswf-spec-row='forge-workbench-panorama']").click()
+  await expect(opened).toHaveAttribute(
+    'data-dswf-fx-opened-spec',
+    'spec:forge-workbench-panorama',
+  )
+
+  // 点「任务」钮：只触发任务回调、不触发行点击（stopPropagation）且停留概览（无浮层）
+  await page
+    .locator("[data-dswf-spec-tasks='forge-workbench-panorama']")
+    .click()
+  await expect(opened).toHaveAttribute(
+    'data-dswf-fx-opened-spec',
+    'tasks:forge-workbench-panorama',
+  )
+  await expect(page.locator(DIALOGS)).toHaveCount(0)
+})
+
+test('Spec 列表空态（AC-5）：EmptyState 统一文案「无匹配Spec——调整筛选或关键词」+ 清除过滤', async ({
+  page,
+}) => {
+  await openSpecList(page)
+
+  // 空 Spec 列表块：复用 lib-ui EmptyState（data-dswf-empty）
+  const emptyBlock = page.locator(SPECLIST).nth(1)
+  const empty = emptyBlock.locator('[data-dswf-empty]')
+  await expect(empty).toBeVisible()
+  await expect(empty.locator('.dswf-empty-title')).toHaveText(
+    '无匹配Spec——调整筛选或关键词',
+  )
+  await expect(empty.locator('[data-dswf-clear-filters]')).toHaveText(
+    '清除过滤',
+  )
+
+  // EmptyList 共享件（需关注块空态同款）：同一文案句式 + 清除过滤按钮
+  const sharedEmpty = page.locator("[data-dswf-empty-list='attention-fx']")
+  await expect(sharedEmpty.locator('.dswf-empty-title')).toHaveText(
+    '无匹配需关注条目——调整筛选或关键词',
+  )
+  await expect(sharedEmpty.locator('[data-dswf-clear-filters]')).toBeVisible()
+
+  // 状态后效：点「清除过滤」触发回调计数
+  await emptyBlock.locator('[data-dswf-clear-filters]').click()
+  await expect(page.locator('[data-dswf-fx-spec-clear-count="1"]')).toHaveCount(
+    1,
+  )
+  await sharedEmpty.locator('[data-dswf-clear-filters]').click()
+  await expect(page.locator('[data-dswf-fx-spec-clear-count="2"]')).toHaveCount(
+    1,
+  )
+})
+
+test('Spec 列表取证截图：双主题落 .forge/tmp/m2-evidence/13/', async ({
+  page,
+}) => {
+  await openSpecList(page)
+  await page.locator(`${SPECLIST_BODY} [data-dswf-expand-more]`).click()
+  await page.screenshot({
+    path: `${SPECLIST_EVIDENCE_DIR}/spec-list-light.png`,
+    fullPage: true,
+  })
+  await control(page, 'theme', 'dark').click()
+  await expect(page.locator('body')).toHaveAttribute('data-ds-dark-theme', '')
+  await page.screenshot({
+    path: `${SPECLIST_EVIDENCE_DIR}/spec-list-dark.png`,
+    fullPage: true,
+  })
+  await control(page, 'theme', 'light').click()
+})

@@ -47,6 +47,11 @@ import type {
   RoadmapLinkedSpec,
   RoadmapListItem,
 } from '../../plugins/forge/ui/workbench/blocks/spec/roadmap-model.js'
+import {
+  SpecListBlock,
+  type SpecListItem,
+} from '../../plugins/forge/ui/workbench/blocks/spec/spec-list.js'
+import { EmptyList } from '../../plugins/forge/ui/workbench/blocks/spec/empty-list.js'
 import type {
   AttentionBugItem,
   AttentionDrill,
@@ -219,6 +224,7 @@ const BLOCKS_SCENARIOS = [
   'attention',
   'attention-degraded',
   'roadmap',
+  'spec-list',
   'detail-links',
 ] as const
 type BlocksScenario = (typeof BLOCKS_SCENARIOS)[number]
@@ -237,6 +243,7 @@ const BLOCKS_LABELS: Record<BlocksScenario, string> = {
   attention: '需关注',
   'attention-degraded': '需关注·缺陷域缺席',
   roadmap: 'Roadmap 全景',
+  'spec-list': 'Spec 列表',
   'detail-links': '详情连线浮层',
 }
 
@@ -1137,6 +1144,91 @@ function RoadmapScenario(): ReactElement {
   )
 }
 
+// Spec 列表场景（任务 13）：12 条 Spec（默认 10 条 + 展开更多 2）——两行形态（名称/胶囊/AC 条数/任务钮 +
+// Roadmap › 里程碑次行）、未挂里程碑与挂 Roadmap 未挂里程碑变体；点行与点「任务」钮分别记录到状态条
+//（任务钮不触发行点击），空态块与 EmptyList 共用统一文案与「清除过滤」。
+const SPEC_LIST_FIXTURE: readonly SpecListItem[] = [
+  {
+    slug: 'forge-workbench-panorama',
+    title: '工作台 M2：概览与 Spec 详情',
+    status: 'in_progress',
+    acCount: 61,
+    roadmapTitle: 'forge-workbench',
+    milestoneLabel: 'M2 概览与 Spec 详情',
+  },
+  {
+    slug: 'forge-workbench-milestone-ops',
+    title: '里程碑操作（夹具）',
+    status: 'awaiting_acceptance',
+    acCount: 9,
+    roadmapTitle: 'forge-workbench',
+    milestoneLabel: 'M3 里程碑操作',
+  },
+  {
+    slug: 'forge-workbench-orphan-rm',
+    title: '挂 Roadmap 未挂里程碑（夹具）',
+    status: 'awaiting_approval',
+    acCount: 4,
+    roadmapTitle: 'forge-npm-publish',
+    milestoneLabel: null,
+  },
+  {
+    slug: 'forge-workbench-detached',
+    title: '未挂里程碑 Spec（夹具）',
+    status: 'draft',
+    acCount: 2,
+    roadmapTitle: null,
+    milestoneLabel: null,
+  },
+  {
+    slug: 'forge-workbench-page-shell',
+    title: 'Forge 整页承载骨架',
+    status: 'completed',
+    acCount: 12,
+    roadmapTitle: 'forge-workbench',
+    milestoneLabel: 'M1 骨架与布局',
+  },
+  ...Array.from(
+    { length: 7 },
+    (_, index): SpecListItem => ({
+      slug: `padding-sp-${index + 1}`,
+      title: `填充 Spec ${index + 1}（默认 10 条与展开更多取证）`,
+      status:
+        index % 3 === 0 ? 'approved' : index % 3 === 1 ? 'draft' : 'discarded',
+      acCount: index + 1,
+      roadmapTitle: 'forge-workbench',
+      milestoneLabel: `M${index + 1} 填充里程碑`,
+    }),
+  ),
+]
+
+function SpecListScenario(): ReactElement {
+  const [opened, setOpened] = useState('')
+  const [cleared, setCleared] = useState(0)
+  return (
+    <>
+      <SpecListBlock
+        specs={SPEC_LIST_FIXTURE}
+        onOpenSpec={(slug) => setOpened(`spec:${slug}`)}
+        onOpenTasks={(slug) => setOpened(`tasks:${slug}`)}
+      />
+      <SpecListBlock
+        specs={[]}
+        onClearFilters={() => setCleared((count) => count + 1)}
+      />
+      <EmptyList
+        objectName="需关注条目"
+        onClearFilters={() => setCleared((count) => count + 1)}
+        anchor="attention-fx"
+      />
+      <div data-dswf-fx-opened-spec={opened}>
+        {opened === '' ? '未打开' : `已打开 ${opened}`}
+      </div>
+      <div data-dswf-fx-spec-clear-count={String(cleared)} />
+    </>
+  )
+}
+
 // 详情连线浮层场景（任务 12）：Roadmap 详情（AC｜里程碑承载指向、未承载徽标）与
 // 里程碑详情（AC｜Spec 判据对齐、未覆盖 / 暂无 Goal AC / 提示行）三夹具浮层。
 const RM_DETAIL_ACS = [
@@ -1655,6 +1747,24 @@ export function WorkbenchHarness(): ReactElement {
             stateMessage={stateMessage}
             onRetry={() => setRetryCount((count) => count + 1)}
             blocks={[{ content: <RoadmapScenario /> }]}
+            slots={{
+              header: null,
+              main: null,
+              pageViews: null,
+              session: null,
+              overlay: null,
+            }}
+          />
+        ) : blocks === 'spec-list' ? (
+          <WorkbenchFrame
+            service={fixtureService}
+            entry={{ id: 'forge-workbench-harness-spec-list' }}
+            active={active}
+            conversation={null}
+            phase={phase}
+            stateMessage={stateMessage}
+            onRetry={() => setRetryCount((count) => count + 1)}
+            blocks={[{ content: <SpecListScenario /> }]}
             slots={{
               header: null,
               main: null,
