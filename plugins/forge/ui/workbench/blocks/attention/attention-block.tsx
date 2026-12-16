@@ -2,6 +2,7 @@
 import { StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ReactNode } from 'react'
 import { BLOCK_KIND } from '../../atomic/block-kind.js'
+import { BlockLoadingOverlay } from '../../atomic/block-loading.js'
 import { BlockCardHeader } from '../../atomic/block-header.js'
 import { ScrollableList } from '../../atomic/scrollable-list.js'
 import type { StateDotState } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -56,6 +57,7 @@ export interface AttentionDomainState<T> {
 }
 
 export interface AttentionBlockProps {
+  readonly loading?: boolean
   readonly tasks: AttentionDomainState<AttentionTaskItem>
   readonly bugs: AttentionDomainState<AttentionBugItem>
   readonly flows: AttentionDomainState<AttentionFlowItem>
@@ -163,6 +165,7 @@ export function AttentionBlock(props: AttentionBlockProps): ReactNode {
       data-dswf-attention=""
       data-dswf-block-kind={BLOCK_KIND.attention}
     >
+      {props.loading === true ? <BlockLoadingOverlay /> : null}
       <BlockCardHeader title="需关注" count={total} anchor="attention" />
       <div className="dswf-wb-block-body" data-dswf-attention-body="">
         {allEmpty ? (

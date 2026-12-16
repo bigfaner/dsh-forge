@@ -2,7 +2,6 @@ import type { ReactElement, ReactNode } from 'react'
 
 const BLOCK_SHELL_CSS = `
 .dswf-wb .dswf-blk-shell { position: relative; display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; }
-.dswf-wb .dswf-blk-load { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--dsw-alias-bg-base) 60%, transparent); font: var(--dsw-font-xxs-12); color: var(--dsw-alias-label-secondary); z-index: 2; pointer-events: none; }
 .dswf-wb .dswf-blk-unavail { flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 18px 14px; font: var(--dsw-font-xs-13); color: var(--dsw-alias-label-caption); }
 .dswf-wb .dswf-blk-retry { height: 22px; padding: 0 10px; border-radius: 999px; border: 0.5px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-base); font: var(--dsw-font-xxxs-11); color: var(--dsw-alias-label-secondary); cursor: pointer; }
 .dswf-wb .dswf-blk-retry:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
@@ -17,14 +16,6 @@ export function ensureBlockShellStyles(): void {
   style.setAttribute('data-dswf-forge-block-shell', '')
   style.textContent = BLOCK_SHELL_CSS
   document.head.append(style)
-}
-
-function LoadingOverlay(): ReactElement {
-  return (
-    <div className="dswf-blk-load" data-dswf-block-loading="">
-      加载中…
-    </div>
-  )
 }
 
 export function BlockUnavailable(props: {
@@ -49,7 +40,6 @@ export function BlockUnavailable(props: {
 }
 
 export function BlockShell(props: {
-  readonly loading: boolean
   readonly unavailable: boolean
   readonly title: string
   readonly onRetry?: () => void
@@ -62,7 +52,6 @@ export function BlockShell(props: {
   return (
     <div className="dswf-blk-shell" data-dswf-block-shell={props.title}>
       {props.children}
-      {props.loading ? <LoadingOverlay /> : null}
     </div>
   )
 }

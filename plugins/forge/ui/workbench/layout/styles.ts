@@ -77,7 +77,7 @@ export const WORKBENCH_LAYOUT_CSS = `
 [data-dswf-arrange='side-by-side'] .dswf-wb-blocks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 [data-dswf-arrange='side-by-side'] .dswf-wb-blocks > :nth-child(1),
 [data-dswf-arrange='side-by-side'] .dswf-wb-blocks > :nth-child(4) { grid-column: 1 / -1; }
-.dswf-wb-block { display: flex; flex-direction: column; min-width: 0; min-height: ${T.blockMin}; border: ${STROKE} var(--dsw-alias-border-l4); border-radius: ${T.md}; background: var(--dsw-alias-bg-base); box-shadow: ${T.cardShadow}; overflow: hidden; }
+.dswf-wb-block { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: ${T.blockMin}; border: ${STROKE} var(--dsw-alias-border-l4); border-radius: ${T.md}; background: var(--dsw-alias-bg-base); box-shadow: ${T.cardShadow}; overflow: hidden; }
 /* 概览四块行最小高：三行 388/388/444（design.md §2；缺陷行含统计栏取 444） */
 ${minHeightRule('row388')}
 ${minHeightRule('row444')}

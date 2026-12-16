@@ -261,12 +261,13 @@ describe('useBlockRead（块级四态状态机）', () => {
   })
 
   it('加载中既有数据冻结（loading = ready 数据 + 覆盖层，禁闪空）', async () => {
+    let projectId = 'p1'
     let call = 0
     let gate = deferred<readonly string[]>()
     const probe = mountProbe(() => {
       const state = useBlockRead({
         service: 'forgeSpecs.list',
-        projectId: 'p1',
+        projectId,
         active: true,
         handles: BASE_HANDLES,
         load: async () => {
@@ -278,6 +279,12 @@ describe('useBlockRead（块级四态状态机）', () => {
       return `phase=${state.phase} loading=${state.loading} data=${JSON.stringify(state.data)}`
     })
     await act(async () => {})
+    expect(probe.text()).toContain('data=["first"]')
+    projectId = 'p2'
+    probe.notify()
+    await act(async () => {})
+    expect(probe.text()).toContain('loading=true')
+    expect(probe.text()).toContain('phase=ready')
     expect(probe.text()).toContain('data=["first"]')
     probe.unmount()
   })

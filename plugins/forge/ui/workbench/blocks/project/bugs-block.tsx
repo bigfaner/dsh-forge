@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { BLOCK_KIND } from '../../atomic/block-kind.js'
+import { BlockLoadingOverlay } from '../../atomic/block-loading.js'
 import type { ReactNode } from 'react'
 import type {
   BugStatus,
@@ -66,6 +67,7 @@ const PAGE_LIMIT_STEP = 10
 const BUG_ALL_VALUE = '__all__'
 
 export interface BugsBlockProps {
+  readonly loading?: boolean
   readonly projectId: string
   readonly readPage: (query: BugWorkbenchQuery) => Promise<BugWorkbenchPage>
   readonly onOpenBug?: (bugId: string) => void
@@ -501,6 +503,7 @@ export function BugsBlock(props: BugsBlockProps): ReactNode {
       data-dswf-bug=""
       data-dswf-block-kind={BLOCK_KIND.bugs}
     >
+      {props.loading === true ? <BlockLoadingOverlay /> : null}
       <BlockCardHeader
         title="缺陷"
         count={unfilteredTotal}

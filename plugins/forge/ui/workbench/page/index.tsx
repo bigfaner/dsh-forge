@@ -579,28 +579,22 @@ function roadmapSpecsNodes(props: OverviewBlockProps): {
   readonly specs: ReactElement
 } {
   const shell = (
-    loading: boolean,
     unavailable: boolean,
     title: string,
     retry: () => void,
     content: ReactElement,
   ): ReactElement => (
-    <BlockShell
-      loading={loading}
-      unavailable={unavailable}
-      title={title}
-      onRetry={retry}
-    >
+    <BlockShell unavailable={unavailable} title={title} onRetry={retry}>
       {content}
     </BlockShell>
   )
   return {
     roadmap: shell(
-      props.roadmaps.phase === 'loading' && props.roadmaps.data !== null,
       props.roadmaps.phase === 'unavailable',
       'Roadmap 全景',
       props.roadmaps.retry,
       <RoadmapBlock
+        loading={props.roadmaps.loading}
         roadmaps={props.roadmaps.data ?? []}
         linkedSpecs={linkedSpecsHandleOf(
           props.handles,
@@ -613,11 +607,11 @@ function roadmapSpecsNodes(props: OverviewBlockProps): {
       />,
     ),
     specs: shell(
-      props.specs.phase === 'loading' && props.specs.data !== null,
       props.specs.phase === 'unavailable',
       'Spec 列表',
       props.specs.retry,
       <SpecListBlock
+        loading={props.specs.loading}
         specs={props.specs.data ?? []}
         onOpenSpec={props.openSpec}
         onOpenTasks={props.openTasks}
@@ -632,16 +626,13 @@ function attentionBugsNodes(props: OverviewBlockProps): {
 } {
   return {
     attention: (
-      <BlockShell
-        loading={
-          props.attention.tasks.loading ||
-          props.attention.bugs.loading ||
-          props.attention.flows.loading
-        }
-        unavailable={false}
-        title="需关注"
-      >
+      <BlockShell unavailable={false} title="需关注">
         <AttentionBlock
+          loading={
+            props.attention.tasks.loading ||
+            props.attention.bugs.loading ||
+            props.attention.flows.loading
+          }
           tasks={{
             phase:
               props.attention.tasks.phase === 'unavailable'
@@ -678,12 +669,12 @@ function attentionBugsNodes(props: OverviewBlockProps): {
     ),
     bugs: (
       <BlockShell
-        loading={props.bugs.loading}
         unavailable={props.bugs.phase === 'unavailable'}
         title="缺陷"
         onRetry={props.bugs.retry}
       >
         <BugsBlock
+          loading={props.bugs.loading}
           projectId={props.projectId ?? ''}
           readPage={(query) => {
             const bugs = props.handles?.bugs

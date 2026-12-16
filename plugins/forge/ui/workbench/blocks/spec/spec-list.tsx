@@ -1,5 +1,6 @@
 import type { MouseEvent, ReactNode } from 'react'
 import { BLOCK_KIND } from '../../atomic/block-kind.js'
+import { BlockLoadingOverlay } from '../../atomic/block-loading.js'
 import { BlockCardHeader } from '../../atomic/block-header.js'
 import { ScrollableList } from '../../atomic/scrollable-list.js'
 import {
@@ -46,6 +47,7 @@ export interface SpecListItem {
 }
 
 export interface SpecListProps {
+  readonly loading?: boolean
   readonly specs: readonly SpecListItem[]
   readonly onOpenSpec?: (slug: string) => void
   readonly onOpenTasks?: (slug: string) => void
@@ -136,6 +138,7 @@ export function SpecListBlock(props: SpecListProps): ReactNode {
       data-dswf-spec=""
       data-dswf-block-kind={BLOCK_KIND.spec}
     >
+      {props.loading === true ? <BlockLoadingOverlay /> : null}
       <BlockCardHeader title="Spec 列表" count={specs.length} anchor="spec" />
       <div className="dswf-wb-block-body" data-dswf-spec-body="">
         <ScrollableList

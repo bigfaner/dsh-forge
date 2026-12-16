@@ -3,6 +3,7 @@
 // 点首行开 Roadmap 详情浮层（任务 12 提供，经 onOpenRoadmap 回调预留）。
 import { useEffect, useState } from 'react'
 import { BLOCK_KIND } from '../../atomic/block-kind.js'
+import { BlockLoadingOverlay } from '../../atomic/block-loading.js'
 import type { MouseEvent, ReactNode } from 'react'
 import { StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
 import { BlockCardHeader } from '../../atomic/block-header.js'
@@ -62,6 +63,7 @@ export function ensureRoadmapBlockStyles(): void {
 }
 
 export interface RoadmapBlockProps {
+  readonly loading?: boolean
   readonly roadmaps: readonly RoadmapListItem[]
   /** D10 直接关联读面（任务 2）：里程碑唯一标识 → 所挂 Spec 清单；展开时按需现取 */
   readonly linkedSpecs?: (
@@ -277,6 +279,7 @@ export function RoadmapBlock(props: RoadmapBlockProps): ReactNode {
       data-dswf-roadmap=""
       data-dswf-block-kind={BLOCK_KIND.roadmap}
     >
+      {props.loading === true ? <BlockLoadingOverlay /> : null}
       <BlockCardHeader
         title="Roadmap 全景"
         count={roadmaps.length}
