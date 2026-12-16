@@ -6,6 +6,8 @@ import { IconRefreshOutlineRegular, IconSearchOutlineRegular } from './icons.js'
 export interface SearchInputProps {
   readonly value: string
   readonly onValueChange: (next: string) => void
+  readonly active?: boolean
+  readonly onReset?: () => void
   readonly placeholder?: string
   readonly className?: string
   readonly anchor?: string
@@ -14,15 +16,18 @@ export interface SearchInputProps {
 export function SearchInput({
   value,
   onValueChange,
+  active,
+  onReset,
   placeholder,
   className,
   anchor,
 }: SearchInputProps): ReactNode {
   const inputRef = useRef<HTMLInputElement>(null)
-  const hasValue = value.length > 0
+  const hasActiveFilter = active ?? value.length > 0
 
   function reset(): void {
-    onValueChange('')
+    if (onReset === undefined) onValueChange('')
+    else onReset()
     inputRef.current?.focus()
   }
 
@@ -42,11 +47,11 @@ export function SearchInput({
         className="dswf-search-input"
         onChange={(event) => onValueChange(event.currentTarget.value)}
       />
-      {hasValue ? (
+      {hasActiveFilter ? (
         <button
           type="button"
           className="dswf-search-reset"
-          aria-label="重置"
+          aria-label="清除全部筛选"
           data-dswf-search-reset=""
           onClick={reset}
         >

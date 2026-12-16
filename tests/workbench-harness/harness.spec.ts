@@ -1546,6 +1546,228 @@ test('筛选原子双主题取证截图：浅色 / 深色落 .forge/tmp/m2-evide
   })
 })
 
+// ── 筛选原子（任务 7）：勾选即时刷新与保持展开、按钮定宽、MenuSurface 与按钮等宽
+// 行高 34px 与选中底色、键盘 ↑/↓/Enter/Esc、焦点移出即收起、搜索框 280px 上限与
+// 「清除全部筛选」重置；取证落 .forge/tmp/m2-evidence/7/ ──
+const FILTER_SEARCH = (kind: string) => `[data-dswf-search='${kind}']`
+const FILTER_SEARCH_RESET = (kind: string) =>
+  `${FILTER_SEARCH(kind)} [data-dswf-search-reset]`
+const EVIDENCE_DIR_7 = '.forge/tmp/m2-evidence/7'
+
+async function boxOf(page: Page, selector: string): Promise<number> {
+  const box = await page.locator(selector).boundingBox()
+  if (box === null) throw new Error(`取样失败：${selector}`)
+  return box.width
+}
+
+test('多选勾选（AC-1）：列表即时刷新、下拉保持展开、按钮宽度固定不随选中项变化', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await control(page, 'blocks', 'filters').click()
+
+  const btn = FILTER_BTN('roadmap')
+  const widthBefore = await boxOf(page, btn)
+  await openFilterMenu(page, 'roadmap')
+  await clickOption(page, 'roadmap', '待开始')
+  // 勾选后下拉保持展开、条数口径即时刷新
+  await expect(page.locator(FILTER_MENU('roadmap'))).toBeVisible()
+  await expect(
+    page.locator(`${FILTER_CARD('roadmap')} [data-dswf-block-head-count]`),
+  ).toHaveText('1 / 4 条')
+  await clickOption(page, 'roadmap', '进行中')
+  await expect(page.locator(FILTER_VALUE('roadmap'))).toHaveText('已选 2 项')
+  await expect(page.locator(FILTER_MENU('roadmap'))).toBeVisible()
+  await expect(
+    page.locator(`${FILTER_CARD('roadmap')} [data-dswf-block-head-count]`),
+  ).toHaveText('2 / 4 条')
+  // 按钮宽度固定：显示文案从「全部」→「已选 2 项」宽度零变化
+  const widthAfter = await boxOf(page, btn)
+  expect(widthAfter, `按钮宽 ${widthBefore} → ${widthAfter} 应不变`).toBe(
+    widthBefore,
+  )
+})
+
+test('下拉浮面（AC-2）：复用 MenuSurface、与按钮等宽、行高 34px、选中项底色', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await control(page, 'blocks', 'filters').click()
+
+  await openFilterMenu(page, 'roadmap')
+  await clickOption(page, 'roadmap', '待开始')
+  const btn = FILTER_BTN('roadmap')
+  const menu = FILTER_MENU('roadmap')
+  const widths = await page.evaluate(
+    ([btnSel, menuSel]) => {
+      const button = document.querySelector(btnSel)
+      const surface = document.querySelector(menuSel)
+      if (!(button instanceof HTMLElement)) return null
+      if (!(surface instanceof HTMLElement)) return null
+      const surfaceTag = surface.tagName.toLowerCase()
+      return {
+        button: button.getBoundingClientRect().width,
+        menu: surface.getBoundingClientRect().width,
+        surfaceTag,
+      }
+    },
+    [btn, menu] as const,
+  )
+  if (widths === null) throw new Error('下拉浮面几何取样失败')
+  expect(widths.surfaceTag, '浮面应为官方 MenuSurface（div 载体）').toBe('div')
+  expect(
+    widths.menu,
+    `菜单宽 ${widths.menu} 应与按钮宽 ${widths.button} 等宽`,
+  ).toBeCloseTo(widths.button, 1)
+  const rows = await page.evaluate((menuSel) => {
+    return [
+      ...document.querySelectorAll(`${menuSel} .dswf-select-row`),
+    ].flatMap((row) => {
+      if (!(row instanceof HTMLElement)) return []
+      return [
+        {
+          height: row.getBoundingClientRect().height,
+          selected: row.hasAttribute('data-dswf-selected'),
+          bg: getComputedStyle(row).backgroundColor,
+        },
+      ]
+    })
+  }, menu)
+  expect(rows.length, '全部五行取样齐全').toBe(5)
+  for (const row of rows) {
+    expect(row.height, `行高 ${row.height}px 应为 34px 刻度`).toBeCloseTo(34, 0)
+  }
+  const selectedRow = rows.find((row) => row.selected)
+  const plainRow = rows.find((row) => !row.selected)
+  if (selectedRow === undefined || plainRow === undefined)
+    throw new Error('选中/未选中行取样失败')
+  expect(selectedRow.bg, '选中项应以底色标示').not.toBe(plainRow.bg)
+  expect(selectedRow.bg, '选中项底色非透明').not.toBe('rgba(0, 0, 0, 0)')
+})
+
+test('键盘与焦点（AC-2）：↑/↓ 移活动项、Enter 选中刷新、Esc 回焦按钮、焦点移出即收起', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await control(page, 'blocks', 'filters').click()
+
+  const btn = page.locator(FILTER_BTN('roadmap'))
+  await btn.focus()
+  await page.keyboard.press('ArrowDown')
+  await expect(page.locator(FILTER_MENU('roadmap'))).toBeVisible()
+  await expect(
+    page.locator(`${FILTER_MENU('roadmap')} .dswf-select-row.is-active`),
+  ).toHaveText(/全部/)
+  await page.keyboard.press('ArrowDown')
+  await expect(
+    page.locator(`${FILTER_MENU('roadmap')} .dswf-select-row.is-active`),
+  ).toHaveText(/待开始/)
+  await page.keyboard.press('Enter')
+  // 多选 Enter 勾选后保持展开、条数口径即时刷新
+  await expect(page.locator(FILTER_MENU('roadmap'))).toBeVisible()
+  await expect(
+    page.locator(`${FILTER_CARD('roadmap')} [data-dswf-block-head-count]`),
+  ).toHaveText('1 / 4 条')
+  await page.keyboard.press('Escape')
+  await expect(page.locator(FILTER_MENU('roadmap'))).toHaveCount(0)
+  await expect(btn).toBeFocused()
+
+  // 重开后活动项落回首行；↑ 反向移动后 Esc 收起、焦点回按钮
+  await page.keyboard.press('ArrowDown')
+  await expect(page.locator(FILTER_MENU('roadmap'))).toBeVisible()
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowUp')
+  await expect(
+    page.locator(`${FILTER_MENU('roadmap')} .dswf-select-row.is-active`),
+  ).toHaveText(/待开始/)
+  await page.keyboard.press('Escape')
+  await expect(page.locator(FILTER_MENU('roadmap'))).toHaveCount(0)
+  await expect(btn).toBeFocused()
+
+  // 焦点移出根即收起（焦点落到根外元素）
+  await page.keyboard.press('ArrowDown')
+  await expect(page.locator(FILTER_MENU('roadmap'))).toBeVisible()
+  await page.locator(`${FILTER_SEARCH('roadmap')} input`).focus()
+  await expect(page.locator(FILTER_MENU('roadmap'))).toHaveCount(0)
+})
+
+test('搜索框（AC-3/AC-4）：官方 Input 包裹、宽上限 280px、输入焦点保持、重置「清除全部筛选」清全量并刷新', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await control(page, 'blocks', 'filters').click()
+
+  const search = FILTER_SEARCH('roadmap')
+  const input = page.locator(`${search} input`)
+  // 无筛选条件时不显示重置图标
+  await expect(page.locator(FILTER_SEARCH_RESET('roadmap'))).toHaveCount(0)
+  // 宽度上限 280px
+  const cap = await page.evaluate((sel) => {
+    const el = document.querySelector(sel)
+    return el instanceof HTMLElement
+      ? Number.parseFloat(getComputedStyle(el).maxWidth)
+      : null
+  }, search)
+  expect(cap, `搜索框 max-width ${cap} 应解析为 280px 上限`).toBe(280)
+  // 输入过滤即时刷新且焦点保持在框内
+  await input.click()
+  await input.fill('rm-1')
+  await expect(
+    page.locator('[data-dswf-fx-filter-row]', { hasText: 'rm-1' }),
+  ).toBeVisible()
+  await expect(
+    page.locator('[data-dswf-fx-filter-row]', { hasText: 'rm-2' }),
+  ).toHaveCount(0)
+  await expect(
+    page.locator(`${FILTER_CARD('roadmap')} [data-dswf-block-head-count]`),
+  ).toHaveText('1 / 4 条')
+  await expect(input).toBeFocused()
+  // 重置图标出现，可访问名称「清除全部筛选」
+  const reset = page.locator(FILTER_SEARCH_RESET('roadmap'))
+  await expect(reset).toBeVisible()
+  await expect(reset).toHaveAttribute('aria-label', '清除全部筛选')
+  // 重置清掉关键词与状态筛选全量并刷新
+  await openFilterMenu(page, 'roadmap')
+  await clickOption(page, 'roadmap', '进行中')
+  await expect(
+    page.locator(`${FILTER_CARD('roadmap')} [data-dswf-block-head-count]`),
+  ).toHaveText('0 / 4 条')
+  await reset.click()
+  await expect(input).toHaveValue('')
+  await expect(
+    page.locator(`${FILTER_CARD('roadmap')} [data-dswf-block-head-count]`),
+  ).toHaveText('4 条')
+  await expect(
+    page.locator(`${FILTER_CARD('roadmap')} [data-dswf-fx-filter-row]`),
+  ).toHaveCount(4)
+  await expect(input).toBeFocused()
+  // 筛选条件清零后重置图标随之隐藏（显示 = 实际生效筛选）
+  await expect(page.locator(FILTER_SEARCH_RESET('roadmap'))).toHaveCount(0)
+})
+
+test('筛选原子（任务 7）双主题取证截图：浅色 / 深色落 .forge/tmp/m2-evidence/7/', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await control(page, 'blocks', 'filters').click()
+  await expect(page.locator('[data-dswf-fx-filters]')).toBeVisible()
+  await openFilterMenu(page, 'roadmap')
+  await clickOption(page, 'roadmap', '进行中')
+  await page.locator(FILTER_SEARCH('roadmap') + ' input').fill('rm')
+
+  await page.screenshot({
+    path: `${EVIDENCE_DIR_7}/filters-light.png`,
+    fullPage: true,
+  })
+  await control(page, 'theme', 'dark').click()
+  await expect(page.locator('body')).toHaveAttribute('data-ds-dark-theme', '')
+  await page.screenshot({
+    path: `${EVIDENCE_DIR_7}/filters-dark.png`,
+    fullPage: true,
+  })
+})
+
 // 概览三行四块（任务 10）取证：布局骨架双主题 × 并排/堆叠截图落盘；
 // 依赖真实布局引擎的几何断言（388/388/444、单滚动条、堆叠统计栏位次）归任务 28 的 Playwright。
 const OVERVIEW_EVIDENCE_DIR = '.forge/tmp/m2-evidence/10'

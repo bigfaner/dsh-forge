@@ -24,6 +24,7 @@ import {
 import {
   BlockCardHeader,
   MultiSelectDropdown,
+  SearchInput,
   StatusChip,
   statusesOf,
   type ForgeStatusKind,
@@ -87,18 +88,22 @@ function FilterCard(props: {
   readonly items: readonly FilterFixtureItem[]
 }): ReactElement {
   const [selected, setSelected] = useState<readonly string[]>([])
+  const [keyword, setKeyword] = useState('')
   const entries = statusesOf(props.kind)
   const options = [
     { value: FILTER_ALL_VALUE, label: '全部' },
     ...entries.map((entry) => ({ value: entry.value, label: entry.label })),
   ]
   const active = selected.filter((value) => value !== FILTER_ALL_VALUE)
-  const hit =
-    active.length === 0
-      ? props.items.length
-      : props.items.filter((item) => active.includes(item.status)).length
+  const hitItem = (item: FilterFixtureItem): boolean =>
+    (active.length === 0 || active.includes(item.status)) &&
+    (keyword === '' || item.key.includes(keyword))
+  const hits = props.items.filter(hitItem)
+  const hit = hits.length
   const filtered =
-    active.length === 0 ? undefined : { hit, total: props.items.length }
+    active.length === 0 && keyword === ''
+      ? undefined
+      : { hit, total: props.items.length }
   return (
     <section
       className="dswf-wb-block"
@@ -111,18 +116,31 @@ function FilterCard(props: {
         filtered={filtered}
         anchor={props.kind}
         trailing={
-          <MultiSelectDropdown
-            options={options}
-            selected={selected}
-            onSelectionChange={setSelected}
-            allValue={FILTER_ALL_VALUE}
-            leading="状态："
-            anchor={props.kind}
-          />
+          <>
+            <MultiSelectDropdown
+              options={options}
+              selected={selected}
+              onSelectionChange={setSelected}
+              allValue={FILTER_ALL_VALUE}
+              leading="状态："
+              anchor={props.kind}
+            />
+            <SearchInput
+              value={keyword}
+              onValueChange={setKeyword}
+              active={filtered !== undefined}
+              onReset={() => {
+                setSelected([])
+                setKeyword('')
+              }}
+              placeholder="关键词"
+              anchor={props.kind}
+            />
+          </>
         }
       />
       <div className="dswf-wb-block-body">
-        {props.items.map((item) => {
+        {hits.map((item) => {
           const entry = entries.find((e) => e.value === item.status)
           if (entry === undefined) return null
           return (

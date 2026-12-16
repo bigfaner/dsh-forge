@@ -219,3 +219,75 @@ describe('MultiSelectDropdown（多选）', () => {
     expect(document.activeElement).toBe(button)
   })
 })
+
+describe('焦点移出即收起（单选 / 多选共用）', () => {
+  function outsideFocusTarget(): HTMLInputElement {
+    const input = document.createElement('input')
+    document.body.append(input)
+    return input
+  }
+
+  function teardownOutside(input: HTMLInputElement): void {
+    input.remove()
+  }
+
+  function blurToOutside(container: HTMLElement, outside: Element): void {
+    const root = container.querySelector('.dswf-select')
+    if (!(root instanceof HTMLElement)) throw new Error('未找到下拉根')
+    act(() => {
+      root.dispatchEvent(
+        new FocusEvent('focusout', {
+          relatedTarget: outside,
+          bubbles: true,
+        }),
+      )
+    })
+  }
+
+  it('单选：焦点移出根即收起', async () => {
+    const container = await settle(
+      <SelectDropdown options={OPTIONS} selected="a" onSelect={() => {}} />,
+    )
+    click(q(container, '.dswf-select > button'))
+    expect(container.querySelector('[role="listbox"]')).not.toBeNull()
+    const outside = outsideFocusTarget()
+    try {
+      blurToOutside(container, outside)
+      expect(container.querySelector('[role="listbox"]')).toBeNull()
+    } finally {
+      teardownOutside(outside)
+    }
+  })
+
+  it('多选：焦点移出根即收起', async () => {
+    const container = await settle(
+      <MultiSelectDropdown
+        options={OPTIONS}
+        selected={[]}
+        onSelectionChange={() => {}}
+      />,
+    )
+    click(q(container, '.dswf-select > button'))
+    expect(container.querySelector('[role="listbox"]')).not.toBeNull()
+    const outside = outsideFocusTarget()
+    try {
+      blurToOutside(container, outside)
+      expect(container.querySelector('[role="listbox"]')).toBeNull()
+    } finally {
+      teardownOutside(outside)
+    }
+  })
+
+  it('焦点在根内移动（菜单 ↔ 按钮）不收起', async () => {
+    const container = await settle(
+      <SelectDropdown options={OPTIONS} selected="a" onSelect={() => {}} />,
+    )
+    const button = q(container, '.dswf-select > button')
+    click(button)
+    const menu = container.querySelector('[role="listbox"]')
+    if (!(menu instanceof HTMLElement)) throw new Error('未展开')
+    act(() => menu.focus())
+    act(() => button.focus())
+    expect(container.querySelector('[role="listbox"]')).not.toBeNull()
+  })
+})

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import type { KeyboardEvent, ReactNode, RefObject } from 'react'
+import type { FocusEvent, KeyboardEvent, ReactNode, RefObject } from 'react'
 import {
   Checkbox,
   MenuSurface,
@@ -78,6 +78,7 @@ interface DropdownChrome {
   readonly rootRef: RefObject<HTMLDivElement>
   readonly listRef: RefObject<HTMLDivElement>
   close: () => void
+  onRootBlur: (event: FocusEvent) => void
 }
 
 function useDropdownChrome(): DropdownChrome {
@@ -86,6 +87,11 @@ function useDropdownChrome(): DropdownChrome {
   const rootRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   useDismissOnOutsidePointer(rootRef, open, setOpen)
+  const onRootBlur = (event: FocusEvent): void => {
+    if (!open) return
+    if (rootRef.current?.contains(event.relatedTarget as Node | null)) return
+    setOpen(false)
+  }
   return {
     open,
     setOpen,
@@ -94,6 +100,7 @@ function useDropdownChrome(): DropdownChrome {
     rootRef,
     listRef,
     close: () => setOpen(false),
+    onRootBlur,
   }
 }
 
@@ -175,6 +182,11 @@ function useTriggerToggle({
   return { onToggle, onArrowKey }
 }
 
+function rootClassOf(wide: boolean, className: string | undefined): string {
+  const base = wide ? 'dswf-select is-wide' : 'dswf-select'
+  return className === undefined ? base : `${base} ${className}`
+}
+
 export interface SelectDropdownProps {
   readonly options: readonly DropdownOption[]
   readonly selected: string | undefined
@@ -183,6 +195,7 @@ export interface SelectDropdownProps {
   readonly placeholder?: string
   readonly className?: string
   readonly anchor?: string
+  readonly wide?: boolean
 }
 
 export function SelectDropdown({
@@ -193,6 +206,7 @@ export function SelectDropdown({
   placeholder,
   className,
   anchor,
+  wide = false,
 }: SelectDropdownProps): ReactNode {
   const buttonRef = useRef<HTMLButtonElement>(null)
   const chrome = useChromeWithRefocusClose({
@@ -225,10 +239,9 @@ export function SelectDropdown({
   return (
     <div
       ref={chrome.rootRef}
-      className={
-        className === undefined ? 'dswf-select' : `dswf-select ${className}`
-      }
+      className={rootClassOf(wide, className)}
       data-dswf-select={anchor}
+      onBlur={chrome.onRootBlur}
     >
       <TriggerButton
         leading={leading}
@@ -333,10 +346,9 @@ export function MultiSelectDropdown({
   return (
     <div
       ref={chrome.rootRef}
-      className={
-        className === undefined ? 'dswf-select' : `dswf-select ${className}`
-      }
+      className={rootClassOf(false, className)}
       data-dswf-multiselect={anchor}
+      onBlur={chrome.onRootBlur}
     >
       <TriggerButton
         leading={leading}
@@ -355,29 +367,33 @@ export function MultiSelectDropdown({
           className="dswf-select-menu"
           onKeyDown={onListKeyDown}
         >
-          {options.map((option, index) => (
-            <div
-              key={option.value}
-              className={activeRowClass(
-                'dswf-select-row',
-                index === chrome.activeIndex,
-              )}
-              onMouseEnter={() => chrome.setActiveIndex(index)}
-              onClick={() => toggle(option.value)}
-            >
-              <span
-                className="dswf-select-row-check"
-                onClick={(event) => event.stopPropagation()}
+          {options.map((option, index) => {
+            const isSelected = selected.includes(option.value)
+            return (
+              <div
+                key={option.value}
+                className={activeRowClass(
+                  'dswf-select-row',
+                  index === chrome.activeIndex,
+                )}
+                data-dswf-selected={isSelected ? '' : undefined}
+                onMouseEnter={() => chrome.setActiveIndex(index)}
+                onClick={() => toggle(option.value)}
               >
-                <Checkbox
-                  checked={selected.includes(option.value)}
-                  onChange={() => toggle(option.value)}
-                  label={option.label}
-                />
-              </span>
-              {countBadgeOf(option.count)}
-            </div>
-          ))}
+                <span
+                  className="dswf-select-row-check"
+                  onClick={(event) => event.stopPropagation()}
+                >
+                  <Checkbox
+                    checked={isSelected}
+                    onChange={() => toggle(option.value)}
+                    label={option.label}
+                  />
+                </span>
+                {countBadgeOf(option.count)}
+              </div>
+            )
+          })}
         </MenuSurface>
       ) : null}
     </div>
