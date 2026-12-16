@@ -113,3 +113,17 @@ body {
   box-shadow: var(--dsw-elevation-soft);
   font-size: var(--dsw-font-xs-13-font-size);
 }
+
+/* visual-delta 反例注入三档（test-strategy §8.4）：任一档开启 → 对应页段比对即红——
+   证明逐像素阈值可被真实视觉差触发而非恒绿。注入只落测试壳自绘面，不触产品代码。 */
+.dswf-fx-app[data-dswf-visual-delta='padding'] .dswf-wb-block-body {
+  padding: 2px;
+}
+
+.dswf-fx-app[data-dswf-visual-delta='radius'] .dswf-wb-block {
+  border-radius: 11px;
+}
+
+.dswf-fx-app[data-dswf-visual-delta='font'] .dswf-block-head-title {
+  font-size: calc(var(--dsw-font-xs-13-font-size) + 1px);
+}

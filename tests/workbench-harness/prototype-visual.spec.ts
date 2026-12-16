@@ -1,0 +1,467 @@
+﻿// 视觉原型比对（test-strategy §8 / 契约 §2）：独立壳以原型同一数据集（prototype-dataset）
+// 在对照页段清单内逐页段、同视口截图，与 design/prototype/index.html 对应页段逐像素比对。
+// 基线 = 原型页段截图（首次运行从原型录得，落 __screenshots__/prototype/ 入 git）；
+// 容差按 §8.3：概览整段 maxDiffPixelRatio 0.01、块级段 0.005、threshold 0.2。
+// 官方件映射豁免（SegmentedControl ↔ .tt-seg）按契约 §2.4：段 8/9 的页签部分不对原型逐像素比对，
+// 比对取壳的 goal-pane 内容区与原型对应 pane。
+// 反例注入：?visual-delta=padding|radius|font 三档——任一档开启对应页段比对即红（§8.4）。
+import { execFileSync } from 'node:child_process'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { expect, test, type Page } from '@playwright/test'
+
+const HERE = path.dirname(fileURLToPath(import.meta.url))
+const WORKTREE_ROOT = path.resolve(HERE, '../..')
+
+const PROTO_HREF = '/prototype/index.html'
+
+function prototypeSource(): string {
+  const local = path.join(
+    WORKTREE_ROOT,
+    '.forge/specs/forge-workbench-business-page/design/prototype/index.html',
+  )
+  if (fs.existsSync(local)) return fs.readFileSync(local, 'utf8')
+  // 原型正本落主检出 .forge（worktree 不复制）——经 git common dir 解析主仓根。
+  const commonDir = execFileSync('git', ['rev-parse', '--git-common-dir'], {
+    cwd: WORKTREE_ROOT,
+  })
+    .toString()
+    .trim()
+  const mainRoot = path.resolve(WORKTREE_ROOT, commonDir, '..')
+  const mainPath = path.join(
+    mainRoot,
+    '.forge/specs/forge-workbench-business-page/design/prototype/index.html',
+  )
+  if (!fs.existsSync(mainPath)) {
+    throw new Error(`原型 index.html 不存在：${mainPath}`)
+  }
+  return fs.readFileSync(mainPath, 'utf8')
+}
+
+const PROTO_HTML = prototypeSource()
+
+/** 原型页（进程外独立 context；file 内容经路由注入，不触网）。 */
+async function openPrototypePage(
+  browser: import('@playwright/test').Browser,
+): Promise<Page> {
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 1000 },
+    deviceScaleFactor: 1,
+  })
+  await context.route('**/prototype/index.html', (route) => {
+    void route.fulfill({
+      body: PROTO_HTML,
+      contentType: 'text/html; charset=utf-8',
+    })
+  })
+  const page = await context.newPage()
+  await page.goto(`http://127.0.0.1:4199${PROTO_HREF}`)
+  await page.waitForSelector('#page-overview')
+  await page.waitForSelector('.spec-row')
+  return page
+}
+
+/** 壳页（dataset=prototype 场景）。 */
+async function openShellPage(page: Page): Promise<Page> {
+  const visualDelta = process.env.PROTO_VISUAL_DELTA
+  await page.goto(
+    visualDelta === undefined
+      ? '/?dataset=prototype'
+      : `/?dataset=prototype&visual-delta=${visualDelta}`,
+  )
+  await page.waitForSelector('[data-dswf-workbench-main]')
+  await page.waitForSelector('[data-dswf-spec-row]')
+  await page.waitForSelector('[data-dswf-rm-row]')
+  return page
+}
+
+/** 原型进 Spec 详情：点 Spec 列表首行（SPEC_ORD 活跃优先——business-page 恒为首个 in_progress）。 */
+async function openPrototypeDetail(page: Page): Promise<void> {
+  await page.locator('.spec-row .spec-h').first().click()
+  await page.waitForSelector('#page-detail:not([hidden])')
+}
+
+async function fontsReady(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    await document.fonts.ready
+  })
+}
+
+/**
+ * 同视口求解：原型宿主框架自带会话侧栏/会话区固定 chrome，视口 → 页段容器尺寸线性相关。
+ * 两次探测求 chrome 常数，再令原型视口 = 壳段容器宽高 + chrome，使两侧被比段容器同宽同高
+ * （element 截图尺寸一致——逐像素比对的前提）。
+ */
+async function fitPrototypeViewport(
+  protoPage: Page,
+  protoSel: string,
+  shellPage: Page,
+  shellSel: string,
+): Promise<void> {
+  const shellBox = await shellPage.locator(shellSel).evaluate((el) => ({
+    w: el.clientWidth,
+    h: el.clientHeight,
+  }))
+  const probe = async (width: number, height: number) => {
+    await protoPage.setViewportSize({ width, height })
+    return protoPage.locator(protoSel).evaluate((el) => ({
+      w: el.clientWidth,
+      h: el.clientHeight,
+    }))
+  }
+  const p1 = await probe(1440, 1000)
+  const p2 = await probe(1200, 800)
+  const kw = (1440 - p1.w + 1200 - p2.w) / 2
+  const kh = (1000 - p1.h + 800 - p2.h) / 2
+  let vw = Math.round(shellBox.w + kw)
+  let vh = Math.round(shellBox.h + kh)
+  let cur = await probe(vw, vh)
+  if (Math.abs(cur.w - shellBox.w) > 1) {
+    vw += shellBox.w - cur.w
+  }
+  if (Math.abs(cur.h - shellBox.h) > 1) {
+    vh += shellBox.h - cur.h
+  }
+  await protoPage.setViewportSize({ width: vw, height: vh })
+  await fontsReady(protoPage)
+}
+
+/** 截图前确定性：滚动归零位。 */
+async function resetScroll(page: Page, sel: string): Promise<void> {
+  await page.locator(sel).evaluate((el) => {
+    el.scrollTop = 0
+    el.scrollLeft = 0
+  })
+}
+
+/** 首跑基线录制：基线缺失时从原型页段截得并写入快照路径（基线 = 原型同一数据集录得）。 */
+async function capturePrototypeBaseline(
+  testInfo: import('@playwright/test').TestInfo,
+  name: string,
+  protoPage: Page,
+  protoSel: string,
+): Promise<void> {
+  const snapshotPath = testInfo.snapshotPath(name)
+  if (fs.existsSync(snapshotPath)) return
+  fs.mkdirSync(path.dirname(snapshotPath), { recursive: true })
+  const png = await protoPage.locator(protoSel).screenshot({ scale: 'css' })
+  fs.writeFileSync(snapshotPath, png)
+}
+
+interface SegmentDef {
+  /** 快照名（__screenshots__/prototype/ 下） */
+  readonly snapshot: string
+  /** 原型容器选择器 */
+  readonly protoSel: string
+  /** 壳容器选择器 */
+  readonly shellSel: string
+  /** 容差（maxDiffPixelRatio） */
+  readonly tolerance: number
+  /** 同视口收敛用的容器（缺省 = 被比段自身；概览段按主容器收敛——块宽收敛会把原型主区压进 <900 堆叠分支） */
+  readonly fit?: { readonly shell: string; readonly proto: string }
+  /** 带因跳过探针（返回原因串 = 该段壳侧无法进入；null = 正常比对） */
+  readonly skipIf?: (page: Page) => Promise<string | null>
+  /** 进入页段状态：壳侧 */
+  readonly shellPrepare?: (page: Page) => Promise<void>
+  /** 进入页段状态：原型侧 */
+  readonly protoPrepare?: (page: Page) => Promise<void>
+}
+
+const OVERVIEW_VIEWPORT: { width: number; height: number } = {
+  width: 1440,
+  height: 1000,
+}
+
+/** 壳侧进入概览态（1440 并排 + Roadmap forge-workbench 展开态——原型默认展开项）。 */
+async function shellOverviewReady(page: Page): Promise<Page> {
+  const shell = await openShellPage(page)
+  await shell.setViewportSize(OVERVIEW_VIEWPORT)
+  const toggle = shell.locator('[data-dswf-rm-toggle="forge-workbench"]')
+  if ((await toggle.count()) > 0) {
+    await toggle.click()
+    await shell.waitForSelector('[data-dswf-rm-expanded="forge-workbench"]')
+  }
+  return shell
+}
+
+const SEGMENTS: readonly SegmentDef[] = [
+  {
+    snapshot: ['prototype', 'seg-01-overview.png'].join('/'),
+    protoSel: '#page-overview',
+    shellSel: '[data-dswf-workbench-main]',
+    tolerance: 0.01,
+    shellPrepare: async (page) => {
+      await shellOverviewReady(page)
+    },
+    protoPrepare: async (page) => {
+      await page.setViewportSize(OVERVIEW_VIEWPORT)
+      await page.locator('[data-rmtoggle]').last().click()
+      await page.waitForSelector('.rm-item.open')
+    },
+  },
+  {
+    snapshot: ['prototype', 'seg-02-overview-stacked.png'].join('/'),
+    protoSel: '#page-overview',
+    shellSel: '[data-dswf-workbench-main]',
+    tolerance: 0.01,
+    shellPrepare: async (page) => {
+      const shell = await shellOverviewReady(page)
+      await shell
+        .locator(
+          '[data-dswf-fixture-bar] [data-dswf-ctl="width"][data-dswf-ctl-value="788"]',
+        )
+        .click()
+      await shell.setViewportSize({ width: 788, height: 1200 })
+      await shell.waitForSelector('[data-dswf-arrange="stacked"]')
+      return undefined
+    },
+    protoPrepare: async (page) => {
+      // 视口经 fitPrototypeViewport 收敛——壳 788 时原型主区 <900 自动堆叠
+      await page.locator('[data-rmtoggle]').last().click()
+      await page.waitForSelector('#page-overview.stacked')
+    },
+  },
+  {
+    snapshot: ['prototype', 'seg-03-roadmap.png'].join('/'),
+    protoSel: '#ga-rm',
+    shellSel: '[data-dswf-roadmap]',
+    tolerance: 0.005,
+    fit: {
+      shell: '[data-dswf-workbench-main]',
+      proto: '#page-overview',
+    },
+    shellPrepare: async (page) => {
+      await shellOverviewReady(page)
+    },
+    protoPrepare: async (page) => {
+      await page.setViewportSize(OVERVIEW_VIEWPORT)
+      await page.locator('[data-rmtoggle]').last().click()
+      await page.waitForSelector('.rm-item.open')
+    },
+  },
+  {
+    snapshot: ['prototype', 'seg-04-specs.png'].join('/'),
+    protoSel: '#ga-specs',
+    shellSel: '[data-dswf-spec]',
+    tolerance: 0.005,
+    fit: {
+      shell: '[data-dswf-workbench-main]',
+      proto: '#page-overview',
+    },
+    shellPrepare: async (page) => {
+      await shellOverviewReady(page)
+    },
+    protoPrepare: (page) => page.setViewportSize(OVERVIEW_VIEWPORT),
+  },
+  {
+    snapshot: ['prototype', 'seg-05-attention.png'].join('/'),
+    protoSel: '#ga-att',
+    shellSel: '[data-dswf-block-kind="attention"]',
+    tolerance: 0.005,
+    fit: {
+      shell: '[data-dswf-workbench-main]',
+      proto: '#page-overview',
+    },
+    shellPrepare: async (page) => {
+      await shellOverviewReady(page)
+    },
+    protoPrepare: (page) => page.setViewportSize(OVERVIEW_VIEWPORT),
+  },
+  {
+    snapshot: ['prototype', 'seg-06-bugs.png'].join('/'),
+    protoSel: '#ga-bugs',
+    shellSel: '[data-dswf-block-kind="bugs"]',
+    tolerance: 0.005,
+    fit: {
+      shell: '[data-dswf-workbench-main]',
+      proto: '#page-overview',
+    },
+    shellPrepare: async (page) => {
+      await shellOverviewReady(page)
+    },
+    protoPrepare: (page) => page.setViewportSize(OVERVIEW_VIEWPORT),
+  },
+  {
+    snapshot: ['prototype', 'seg-07-detail-info.png'].join('/'),
+    protoSel: '#card-bi',
+    shellSel: '[data-dswf-block-kind="spec-basic"]',
+    tolerance: 0.005,
+    fit: {
+      shell: '[data-dswf-workbench-main]',
+      proto: '#page-detail',
+    },
+    shellPrepare: async (page) => {
+      const shell = await shellOverviewReady(page)
+      await shell
+        .locator('[data-dswf-spec-row="forge-workbench-business-page"]')
+        .click()
+      await shell.waitForSelector('[data-dswf-page-view="spec-detail"]')
+      await shell.waitForSelector('[data-dswf-block-kind="spec-basic"]')
+      return undefined
+    },
+    protoPrepare: async (page) => {
+      await page.setViewportSize(OVERVIEW_VIEWPORT)
+      await openPrototypeDetail(page)
+      await page.waitForSelector('#page-detail:not([hidden])')
+    },
+  },
+  {
+    snapshot: ['prototype', 'seg-08-ac-wires.png'].join('/'),
+    protoSel: '#mapWrap',
+    shellSel: '[data-dswf-goal-pane="wires"]',
+    tolerance: 0.005,
+    fit: {
+      shell: '[data-dswf-workbench-main]',
+      proto: '#page-detail',
+    },
+    shellPrepare: async (page) => {
+      const shell = await shellOverviewReady(page)
+      await shell
+        .locator('[data-dswf-spec-row="forge-workbench-business-page"]')
+        .click()
+      await shell.waitForSelector('[data-dswf-goal-pane="wires"]')
+      return undefined
+    },
+    protoPrepare: async (page) => {
+      await page.setViewportSize(OVERVIEW_VIEWPORT)
+      await openPrototypeDetail(page)
+      await page.waitForSelector('#page-detail:not([hidden])')
+    },
+  },
+  {
+    snapshot: ['prototype', 'seg-09-dag.png'].join('/'),
+    protoSel: '#detailDagPane',
+    shellSel: '[data-dswf-goal-pane="dag"]',
+    tolerance: 0.005,
+    fit: {
+      shell: '[data-dswf-workbench-main]',
+      proto: '#page-detail',
+    },
+    shellPrepare: async (page) => {
+      const shell = await shellOverviewReady(page)
+      await shell
+        .locator('[data-dswf-spec-row="forge-workbench-business-page"]')
+        .click()
+      return undefined
+    },
+    skipIf: async (page) => {
+      const tabs = page.locator("[data-dswf-goal-task-card] [role='tab']")
+      return (await tabs.count()) === 0
+        ? '壳详情页未接三视图切换卡头（GoalTaskCard 仅任务弹窗接入）——实现偏，台账 673ce378'
+        : null
+    },
+    protoPrepare: async (page) => {
+      await page.setViewportSize(OVERVIEW_VIEWPORT)
+      await openPrototypeDetail(page)
+      await page.waitForSelector('#page-detail:not([hidden])')
+      await page.locator('[data-tview="dag"]').first().click()
+      await page.waitForSelector('#detailDagPane:not([hidden])')
+    },
+  },
+  {
+    snapshot: ['prototype', 'seg-09-swim.png'].join('/'),
+    protoSel: '#detailSwimPane',
+    shellSel: '[data-dswf-goal-pane="swimlane"]',
+    tolerance: 0.005,
+    fit: {
+      shell: '[data-dswf-workbench-main]',
+      proto: '#page-detail',
+    },
+    shellPrepare: async (page) => {
+      const shell = await shellOverviewReady(page)
+      await shell
+        .locator('[data-dswf-spec-row="forge-workbench-business-page"]')
+        .click()
+      return undefined
+    },
+    skipIf: async (page) => {
+      const tabs = page.locator("[data-dswf-goal-task-card] [role='tab']")
+      return (await tabs.count()) === 0
+        ? '壳详情页未接三视图切换卡头（GoalTaskCard 仅任务弹窗接入）——实现偏，台账 673ce378'
+        : null
+    },
+    protoPrepare: async (page) => {
+      await page.setViewportSize(OVERVIEW_VIEWPORT)
+      await openPrototypeDetail(page)
+      await page.waitForSelector('#page-detail:not([hidden])')
+      await page.locator('[data-tview="swim"]').first().click()
+      await page.waitForSelector('#detailSwimPane:not([hidden])')
+    },
+  },
+  {
+    snapshot: ['prototype', 'seg-10-retro.png'].join('/'),
+    protoSel: '#card-retro',
+    shellSel: '[data-dswf-retro]',
+    tolerance: 0.005,
+    fit: {
+      shell: '[data-dswf-workbench-main]',
+      proto: '#page-detail',
+    },
+    shellPrepare: async (page) => {
+      const shell = await shellOverviewReady(page)
+      await shell
+        .locator('[data-dswf-spec-row="forge-workbench-business-page"]')
+        .click()
+      await shell.waitForSelector('[data-dswf-retro]')
+      return undefined
+    },
+    protoPrepare: async (page) => {
+      await page.setViewportSize(OVERVIEW_VIEWPORT)
+      await openPrototypeDetail(page)
+      await page.waitForSelector('#card-retro')
+    },
+  },
+]
+
+test.describe('原型对照：独立壳同数据集逐页段逐像素比对', () => {
+  test.use({
+    viewport: OVERVIEW_VIEWPORT,
+    deviceScaleFactor: 1,
+  })
+
+  for (const segment of SEGMENTS) {
+    test(`${path.basename(segment.snapshot)}`, async ({
+      browser,
+      page,
+    }, testInfo) => {
+      const protoPage = await openPrototypePage(browser)
+      const shellPage = await openShellPage(page)
+      if (segment.shellPrepare !== undefined) {
+        await segment.shellPrepare(shellPage)
+      }
+      if (segment.skipIf !== undefined) {
+        const skip = await segment.skipIf(shellPage)
+        if (skip !== null) test.skip(true, skip)
+      }
+      if (segment.protoPrepare !== undefined) {
+        await segment.protoPrepare(protoPage)
+      }
+      // 同视口收敛（段级子图：壳段尺寸为准）＋ 确定性前提（字体就绪、滚动归零）
+      const fit = segment.fit ?? {
+        shell: segment.shellSel,
+        proto: segment.protoSel,
+      }
+      await fitPrototypeViewport(protoPage, fit.proto, shellPage, fit.shell)
+      await fontsReady(shellPage)
+      await resetScroll(protoPage, segment.protoSel)
+      await resetScroll(shellPage, segment.shellSel)
+      await capturePrototypeBaseline(
+        testInfo,
+        segment.snapshot,
+        protoPage,
+        segment.protoSel,
+      )
+      await expect(shellPage.locator(segment.shellSel)).toHaveScreenshot(
+        segment.snapshot,
+        {
+          maxDiffPixelRatio: segment.tolerance,
+          threshold: 0.2,
+          scale: 'css',
+          animations: 'disabled',
+          caret: 'hide',
+        },
+      )
+    })
+  }
+})

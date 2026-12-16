@@ -9,6 +9,7 @@ import { WorkbenchFrame } from '../../plugins/forge/ui/workbench/layout/index.js
 import type { WorkbenchPhase } from '../../plugins/forge/ui/workbench/layout/overlay.js'
 import { fixtureService } from './fixture-service.js'
 import { fixtureHandles, setFixtureProject } from './page-faces.js'
+import { prototypeHandles } from './prototype-faces.js'
 import {
   GoalTaskBody,
   GoalTaskCard,
@@ -275,8 +276,16 @@ const CRUMB_DIRECTORIES = [
 const EMPTY_MESSAGE = '主区暂无内容（夹具）'
 const ERROR_MESSAGE = '模拟加载失败（夹具）'
 
-// 页面装配场景真实块夹具读面（模块级单例——整页 follow 流与项目跟随面同源）
-const pageHandles = fixtureHandles()
+// 页面装配场景真实块夹具读面（模块级单例——整页 follow 流与项目跟随面同源）。
+// 原型对照场景（dataset=prototype）换挂 prototype-dataset 读面——壳渲染原型同一数据集。
+const harnessQuery =
+  typeof globalThis.location === 'object' && globalThis.location !== null
+    ? new URLSearchParams(globalThis.location.search)
+    : new URLSearchParams()
+const pageHandles =
+  harnessQuery.get('dataset') === 'prototype'
+    ? prototypeHandles()
+    : fixtureHandles()
 
 function ControlButton(props: {
   readonly ctl: string
@@ -1793,7 +1802,10 @@ export function WorkbenchHarness(): ReactElement {
         : undefined
 
   return (
-    <div className="dswf-fx-app">
+    <div
+      className="dswf-fx-app"
+      data-dswf-visual-delta={harnessQuery.get('visual-delta') ?? undefined}
+    >
       <ControlBar
         width={width}
         dark={dark}
