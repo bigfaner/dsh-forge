@@ -1,0 +1,98 @@
+/* 方案 D · 看板聚合 —— 变体专属样式（一律消费 --dsw-* 令牌） */
+
+/* 顶栏：项目名 + 阶段进度条 + 线切换 + KPI + 新建会话 */
+.vd-top { flex: none; border-bottom: .5px solid var(--dsw-border-2); padding: 10px 20px 8px; background: var(--dsw-bg-base); }
+.vd-top-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.vd-proj-name { font-size: 16px; font-weight: 600; }
+.vd-phase-strip { display: flex; gap: 6px; flex-wrap: wrap; }
+.vd-phase { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: .5px solid var(--dsw-border-2); border-radius: 8px; background: none; font: inherit; font-size: 12px; color: var(--dsw-label-2); cursor: pointer; }
+.vd-phase:hover { background: var(--dsw-hover-bg); }
+.vd-phase.hl { border-color: var(--dsw-accent); color: var(--dsw-label-1); background: var(--dsw-active-bg); }
+.vd-phase.cur { border-color: var(--dsw-accent); box-shadow: 0 0 0 1px var(--dsw-accent); }
+.vd-phase .nm { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vd-phase .bar { width: 52px; height: 4px; border-radius: 999px; background: var(--dsw-surface-3); overflow: hidden; }
+.vd-phase .bar i { display: block; height: 100%; border-radius: 999px; background: var(--dsw-accent); }
+.vd-phase .pct { color: var(--dsw-label-3); font-size: 11px; }
+.vd-rm-chips { display: flex; gap: 6px; }
+.vd-kpi-chips { display: flex; gap: 6px; margin-left: auto; }
+.vd-top-row .btn.info { margin-left: 8px; }
+
+/* 主内容滚动区 */
+.vd-content { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 20px 24px; display: flex; flex-direction: column; gap: 12px; }
+.vd-kanban { flex: none; min-height: 200px; }
+.vd-kb-empty { padding: 8px 10px; font-size: 12px; color: var(--dsw-label-caption); text-align: center; }
+.kb-card.hl { border: .5px solid var(--dsw-accent); box-shadow: var(--dsw-elev-2); }
+
+/* 浮动 tooltip（阶段条 / WIP 列头共用） */
+.vd-tip { position: fixed; z-index: 150; max-width: 250px; padding: 6px 10px; border-radius: 8px; background: var(--dsw-surface-1); border: .5px solid var(--dsw-border-3); box-shadow: var(--dsw-elev-2); font-size: 12px; color: var(--dsw-label-2); white-space: pre-line; pointer-events: none; display: none; }
+.vd-tip.show { display: block; }
+
+/* 卡片深化：依赖前驱徽标 + hover 快捷动作 */
+.kb-card .vd-dep { color: var(--dsw-label-3); font-family: var(--mono); font-size: 11px; height: 18px; padding: 0 6px; }
+.kb-card .vd-quick-row { display: none; }
+.kb-card:hover .vd-quick-row { display: flex; justify-content: flex-end; }
+.vd-quick { height: 22px; padding: 0 10px; border: none; border-radius: 999px; background: var(--dsw-active-bg); font: inherit; font-size: 11px; color: var(--dsw-accent); cursor: pointer; }
+.vd-quick:hover { background: var(--dsw-accent); color: var(--dsw-surface-1); }
+
+/* WIP 超限列头 */
+.kb-h.wip .n.warn { color: var(--dsw-warning); font-weight: 600; }
+
+/* 列头追加任务 */
+.vd-col-add { margin-left: auto; width: 20px; height: 20px; border: none; border-radius: 6px; background: none; font: inherit; font-size: 13px; line-height: 1; color: var(--dsw-label-3); cursor: pointer; }
+.vd-col-add:hover { color: var(--dsw-accent); background: var(--dsw-hover-bg); }
+.vd-add-form { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: .5px dashed var(--dsw-border-3); border-radius: 8px; background: var(--dsw-surface-1); }
+.vd-add-form .input { height: 26px; font-size: 12px; }
+.vd-add-btns { display: flex; justify-content: flex-end; gap: 6px; }
+
+/* 过滤后零任务占位虚线卡 */
+.vd-kb-ph { border: .5px dashed var(--dsw-border-3); border-radius: 8px; padding: 10px 12px; font-size: 12px; color: var(--dsw-label-caption); text-align: center; }
+
+/* 底部双栏 */
+.vd-bottom { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 1100px) { .vd-bottom { grid-template-columns: 1fr; } }
+.vd-pane { border: .5px solid var(--dsw-border-4); border-radius: 12px; background: var(--dsw-surface-2); padding: 8px 0 12px; display: flex; flex-direction: column; gap: 10px; }
+.vd-pane .stat-strip { padding: 0 14px; flex-wrap: wrap; }
+.vd-bug-list { display: flex; flex-direction: column; gap: 6px; padding: 0 14px; }
+.vd-bug-list .bug-row { background: var(--dsw-surface-1); }
+.vd-journey { display: flex; align-items: center; gap: 8px; padding: 6px 14px; font-size: 13px; border-radius: 8px; }
+.vd-journey:hover { background: var(--dsw-hover-bg); }
+.vd-journey .s { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vd-test-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 0 14px; }
+.vd-test-grid .test-card { padding: 8px 12px; gap: 6px; }
+.vd-test-grid .test-card .nm { font-size: 13px; font-weight: 500; color: var(--dsw-label-2); }
+
+/* 详情抽屉 */
+.vd-drawer-mask { position: fixed; inset: 0; z-index: 90; background: #00000059; display: none; }
+.vd-drawer-mask.show { display: block; }
+.vd-drawer { position: fixed; top: 0; right: 0; bottom: 0; z-index: 95; width: 380px; max-width: 92vw; background: var(--dsw-surface-1); border-left: .5px solid var(--dsw-border-3); box-shadow: var(--dsw-elev-3); transform: translateX(100%); transition: transform .2s var(--dsw-ease); overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.vd-drawer.open { transform: translateX(0); }
+.vd-drawer h3 { font-size: 16px; font-weight: 500; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding-right: 32px; }
+.vd-drawer-close { position: absolute; top: 10px; right: 10px; }
+.vd-drawer-sec { font-size: 12px; color: var(--dsw-label-3); border-top: .5px solid var(--dsw-border-1); padding-top: 10px; margin-top: 2px; }
+.vd-drawer .att-row { padding: 0 2px; }
+
+/* 抽屉深化：AC 逐条 / 质量门 / 依赖链 / 阻塞 / 可展开链节点 / 缺陷字段 / 复发时间线 / 旅程 */
+.vd-ac-list { display: flex; flex-direction: column; gap: 4px; }
+.vd-ac-item { display: flex; gap: 8px; font-size: 13px; align-items: baseline; }
+.vd-ac-item .st { flex: none; width: 14px; text-align: center; color: var(--dsw-label-3); font-size: 12px; }
+.vd-ac-item .st.ok { color: var(--dsw-success); } .vd-ac-item .st.err { color: var(--dsw-error); }
+.vd-gate-row { display: flex; align-items: center; gap: 10px; font-size: 13px; padding: 2px 2px; }
+.vd-gate-row .k { width: 64px; color: var(--dsw-label-3); font-family: var(--mono); font-size: 12px; }
+.vd-dep-row { display: flex; gap: 8px; align-items: baseline; padding: 2px 0; flex-wrap: wrap; }
+.vd-dep-row .k { font-size: 12px; color: var(--dsw-label-3); flex: none; }
+.vd-block { font-size: 13px; color: var(--dsw-error); background: var(--dsw-surface-3); border-radius: 8px; padding: 8px 10px; }
+.vd-xnode { border: none; background: none; padding: 0; font: inherit; cursor: pointer; }
+.vd-xnode .vd-caret { font-size: 10px; color: var(--dsw-label-caption); margin-left: 2px; }
+.vd-xbody { display: none; }
+.vd-xbody.show { display: block; }
+.vd-xbody-in { background: var(--dsw-surface-3); border-radius: 8px; padding: 8px 10px; font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
+.vd-xbody-in b { font-weight: 500; font-size: 12px; color: var(--dsw-label-3); }
+.vd-field { display: flex; gap: 8px; font-size: 13px; padding: 2px 0; }
+.vd-field .k { flex: none; width: 36px; color: var(--dsw-label-3); font-size: 12px; }
+.vd-field .v { flex: 1; }
+.vd-tl { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; padding: 4px 0; }
+.vd-tl-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--dsw-error); flex: none; }
+.vd-tl-dot.first { background: var(--dsw-label-caption); }
+.vd-tl-line { width: 18px; height: 1.5px; background: var(--dsw-border-3); flex: none; }
+.vd-tl-note { font-size: 12px; color: var(--dsw-label-3); margin-left: 8px; }
+.vd-steps { font-size: 13px; background: var(--dsw-surface-3); border-radius: 8px; padding: 8px 10px; }

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>forge-workbench 主区布局 · 方案选择</title>
+<link rel="stylesheet" href="styles.css" />
+<style>
+  body { display: block; overflow-y: auto; }
+  .chooser { max-width: 860px; margin: 0 auto; padding: 48px 24px 64px; display: flex; flex-direction: column; gap: 20px; }
+  .chooser h1 { font-size: 24px; font-weight: 600; }
+  .chooser .sub { color: var(--dsw-label-2); font-size: 14px; }
+  .v-card { display: flex; gap: 16px; align-items: flex-start; border: .5px solid var(--dsw-border-4); border-radius: 12px; padding: 16px 18px; background: var(--dsw-surface-2); text-decoration: none; color: inherit; }
+  .v-card:hover { border-color: var(--dsw-accent); }
+  .v-card .badge { flex: none; width: 40px; height: 40px; border-radius: 10px; background: var(--dsw-surface-3); display: flex; align-items: center; justify-content: center; font-size: 18px; font-weight: 600; color: var(--dsw-accent); }
+  .v-card h2 { font-size: 16px; font-weight: 500; margin-bottom: 4px; }
+  .v-card p { font-size: 13px; color: var(--dsw-label-2); line-height: 20px; }
+  .v-card .go { margin-left: auto; flex: none; color: var(--dsw-accent); font-size: 13px; }
+  .chooser .note { font-size: 12px; color: var(--dsw-label-3); }
+</style>
+</head>
+<body>
+  <div class="chooser">
+    <h1>⬡ forge-workbench · 主区布局五版备选</h1>
+    <div class="sub">共同约束：侧栏 = 项目 + 会话（按项目组织）；主区承载视图与数据层级；归属链显式可见；高密度一屏尽览；少切换。方案对比详见 <code>ui-design-variants.md</code>。</div>
+    <a class="v-card" href="variant-a.html">
+      <div class="badge">A</div>
+      <div><h2>指挥舱（Dashboard-First）</h2>
+        <p>Roadmap 泳道主体 + 任务执行带（列表/DAG/泳道三视图）+ 右侧需关注/缺陷常驻板；详情居中 dialog——零视图切换。</p></div>
+      <span class="go">体验 →</span>
+    </a>
+    <a class="v-card" href="variant-b.html">
+      <div class="badge">B</div>
+      <div><h2>大纲树（Master-Detail）</h2>
+        <p>五层文档树：Roadmap ▸ 迭代 ▸ 提案 ▸ {提案文档, feature 文档, 任务}——层级与文档归属直读，右详情面板。</p></div>
+      <span class="go">体验 →</span>
+    </a>
+    <a class="v-card" href="variant-c.html">
+      <div class="badge">C</div>
+      <div><h2>研发活动顺次线（Process-Flow）</h2>
+        <p>六列活动流程道：想法→提案评审→PRD→技术设计→任务实施→验收交付——提案沿研发链落列；详情 dialog 三页签（提案文档/feature 文档/任务）。</p></div>
+      <span class="go">体验 →</span>
+    </a>
+    <a class="v-card" href="variant-d.html">
+      <div class="badge">D</div>
+      <div><h2>看板聚合（Board-First）</h2>
+        <p>四列看板主体（卡片自带归属链 badge）+ 顶部阶段进度条与 Roadmap 切换 + 底部缺陷/测试双栏——执行态是一切。</p></div>
+      <span class="go">体验 →</span>
+    </a>
+    <a class="v-card" href="variant-f.html" style="border-color: var(--dsw-accent)">
+      <div class="badge">F</div>
+      <div><h2>融合版（推荐候选）</h2>
+        <p>树脊（B 五层文档树）+ 链画布（C 六列活动顺次线）+ 详读执行区（B 阅读视图 × A/D 四视图：列表/DAG/泳道/看板）+ dialog 快览——五版最强件融合，选中联动全区。</p></div>
+      <span class="go">体验 →</span>
+    </a>
+    <a class="v-card" href="variant-e.html">
+      <div class="badge">E</div>
+      <div><h2>Bento 网格（杂志式仪表）</h2>
+        <p>六域不等格同屏（Roadmap/任务大格，提案链/缺陷/需关注/测试小格），格内自治滚动，点击放大深读。</p></div>
+      <span class="go">体验 →</span>
+    </a>
+    <div class="note">方案 C（时间线）已按你的裁决落选，未产出原型。共享面：core.js（数据/侧栏）、styles.css（令牌/组件）；各变体仅新增自己的 variant-x.{html,css,js}。</div>
+  </div>
+</body>
+</html>

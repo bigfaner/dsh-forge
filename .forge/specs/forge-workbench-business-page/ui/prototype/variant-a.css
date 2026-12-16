@@ -1,0 +1,158 @@
+/* 方案 A · 指挥舱（Dashboard-First）——仅本变体新增样式；令牌一律消费 var(--dsw-*) */
+
+/* ── 顶部：归属条 + KPI 紧凑行 ── */
+.va-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 20px; border-bottom: .5px solid var(--dsw-border-2); }
+.va-crumb { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 500; }
+.va-crumb .sub { font-weight: 400; font-size: 12px; color: var(--dsw-label-3); }
+.va-kpis { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.va-kpi { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 10px; border-radius: 999px; background: var(--dsw-surface-3); border: .5px solid var(--dsw-border-1); font-size: 12px; color: var(--dsw-label-2); }
+.va-kpi b { font-size: 13px; color: var(--dsw-label-1); font-weight: 600; }
+.va-kpi.err b { color: var(--dsw-error); }
+.va-kpi.warn b { color: var(--dsw-warning); }
+
+/* ── 主体：泳道（左） + 常驻板（右） ── */
+.va-body { flex: 1; min-height: 0; display: flex; gap: 14px; padding: 10px 20px 0; }
+.va-lane-col { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.va-rm-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-bottom: 8px; }
+.va-lane { flex: 1; min-height: 0; display: flex; gap: 14px; overflow-x: auto; align-items: flex-start; padding: 4px 0 16px; }
+.va-lane .phase { margin: 0; }
+
+/* 阶段卡内提案卡：状态点 + 标题 + 任务进度 */
+.va-prop { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 8px; border: .5px solid var(--dsw-border-2); background: var(--dsw-surface-1); cursor: pointer; font-size: 13px; }
+.va-prop:hover { border-color: var(--dsw-accent); background: var(--dsw-hover-bg); }
+.va-prop .t { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.va-prop .pr { flex: none; font-size: 11px; color: var(--dsw-label-3); }
+.va-prop .pr.ok { color: var(--dsw-success); }
+.va-prop .pr.warn { color: var(--dsw-warning); }
+
+/* 右常驻板 ~260px */
+.va-board { flex: 0 0 260px; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+.va-panel { background: var(--dsw-surface-2); border: .5px solid var(--dsw-border-4); border-radius: 12px; padding: 8px 0; }
+.va-panel-h { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 14px; font-size: 13px; font-weight: 500; }
+.va-panel-h .n { margin-left: auto; font-size: 11px; font-weight: 400; color: var(--dsw-label-caption); }
+.va-att { display: flex; align-items: flex-start; gap: 8px; padding: 6px 14px; cursor: pointer; font-size: 13px; line-height: 20px; }
+.va-att:hover { background: var(--dsw-hover-bg); }
+.va-att .sdot { margin-top: 6px; }
+.va-att .x { flex: 1; min-width: 0; }
+.va-att .ti { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.va-att .own { display: block; font-size: 11px; color: var(--dsw-label-caption); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.va-bug { display: flex; align-items: center; gap: 8px; padding: 6px 14px; cursor: pointer; font-size: 13px; }
+.va-bug:hover { background: var(--dsw-hover-bg); }
+.va-bug .id { flex: none; font-family: var(--mono); font-size: 11px; color: var(--dsw-label-3); }
+.va-bug .s { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.va-bug .chip-own { flex: none; font-size: 11px; color: var(--dsw-label-caption); max-width: 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ── 底部：任务执行带（可滚动独立区，三视图） ── */
+.va-belt { flex: none; height: 320px; border-top: .5px solid var(--dsw-border-2); background: var(--dsw-surface-2); padding: 6px 20px 8px; display: flex; flex-direction: column; }
+.va-belt-h { display: flex; align-items: center; gap: 8px; height: 26px; font-size: 12px; color: var(--dsw-label-3); flex: none; }
+.va-belt-views { margin-left: auto; display: inline-flex; gap: 4px; }
+.va-vchip { height: 22px; padding: 0 12px; border-radius: 999px; border: .5px solid var(--dsw-border-2); background: none; font: inherit; font-size: 12px; color: var(--dsw-label-2); cursor: pointer; }
+.va-vchip:hover { background: var(--dsw-hover-bg); }
+.va-vchip.active { background: var(--dsw-active-bg); color: var(--dsw-label-1); border-color: var(--dsw-accent); font-weight: 500; }
+.va-belt-body { flex: 1; min-height: 0; overflow: auto; }
+.va-task { display: flex; align-items: center; gap: 10px; height: 30px; font-size: 13px; cursor: pointer; border-radius: 8px; padding: 0 8px; margin: 0 -8px; }
+.va-task:hover { background: var(--dsw-hover-bg); }
+.va-task .id { flex: none; width: 44px; font-family: var(--mono); font-size: 12px; color: var(--dsw-label-3); }
+.va-task .ti { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.va-task .bar { flex: 0 0 72px; height: 4px; border-radius: 999px; background: var(--dsw-surface-3); overflow: hidden; }
+.va-task .bar i { display: block; height: 100%; border-radius: 999px; background: var(--dsw-accent); }
+.va-task.blocked .bar i { background: var(--dsw-error); }
+.va-task .ac { flex: none; font-size: 11px; color: var(--dsw-label-3); font-family: var(--mono); }
+.va-empty { padding: 8px 14px; font-size: 12px; color: var(--dsw-label-caption); }
+
+/* DAG 视图：分层节点 + SVG 依赖边，容器横向滚动 */
+.va-dag { position: relative; flex: none; }
+.va-dag svg { position: absolute; inset: 0; pointer-events: none; }
+.va-edge { stroke: var(--dsw-border-3); stroke-width: 1.2; fill: none; }
+.va-dagnode { position: absolute; width: 176px; height: 42px; display: flex; align-items: center; gap: 7px; padding: 0 10px; border-radius: 10px; border: .5px solid var(--dsw-border-3); background: var(--dsw-surface-1); font-size: 12px; cursor: pointer; }
+.va-dagnode:hover { border-color: var(--dsw-accent); background: var(--dsw-hover-bg); }
+.va-dagnode .id { flex: none; font-family: var(--mono); font-size: 12px; color: var(--dsw-label-3); }
+.va-dagnode .ti { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dsw-label-2); }
+
+/* 泳道视图：按阶段横向泳道行 */
+.va-swim { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: .5px solid var(--dsw-border-1); }
+.va-swim:last-child { border-bottom: none; }
+.va-swim-h { flex: 0 0 148px; display: flex; align-items: baseline; gap: 6px; font-size: 12px; }
+.va-swim-h .no { color: var(--dsw-label-caption); font-family: var(--mono); }
+.va-swim-h .nm { color: var(--dsw-label-2); font-weight: 500; }
+.va-swim-h .n { margin-left: auto; color: var(--dsw-label-caption); font-size: 11px; }
+.va-swim-row { flex: 1; min-width: 0; display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 4px; }
+.va-swimcard { flex: none; display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px; border-radius: 8px; border: .5px solid var(--dsw-border-2); background: var(--dsw-surface-1); font-size: 12px; cursor: pointer; }
+.va-swimcard:hover { border-color: var(--dsw-accent); background: var(--dsw-hover-bg); }
+.va-swimcard.blocked { border-color: var(--dsw-error); }
+.va-swimcard .id { font-family: var(--mono); font-size: 12px; color: var(--dsw-label-3); }
+.va-swimcard .ac { color: var(--dsw-label-caption); font-family: var(--mono); font-size: 11px; }
+
+/* ── 详情 dialog（居中模态） ── */
+.va-dlg { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; background: #0007; opacity: 0; pointer-events: none; transition: opacity .18s var(--dsw-ease); }
+.va-dlg.show { opacity: 1; pointer-events: auto; }
+.va-dialog { width: min(680px, 90vw); max-height: 80vh; background: var(--dsw-surface-1); border: .5px solid var(--dsw-border-4); border-radius: 16px; box-shadow: var(--dsw-elev-3); display: flex; flex-direction: column; overflow: hidden; transform: scale(.96); transition: transform .18s var(--dsw-ease); }
+.va-dlg.show .va-dialog { transform: scale(1); }
+.va-dialog-h { display: flex; align-items: center; height: 40px; padding: 0 8px 0 16px; border-bottom: .5px solid var(--dsw-border-1); font-size: 13px; color: var(--dsw-label-3); flex: none; }
+.va-dialog-h .x { margin-left: auto; }
+.va-dialog-b { flex: 1; overflow-y: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+.va-dialog-b h3 { font-size: 16px; font-weight: 500; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.va-dialog-b .note { font-size: 12px; color: var(--dsw-label-3); }
+.va-kv { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.va-kv .row { display: flex; align-items: center; gap: 8px; }
+.va-kv .k { flex: none; width: 52px; font-size: 12px; color: var(--dsw-label-caption); }
+
+/* 已否决提案降权：置灰 + 降透明度 */
+.va-prop.rejected { opacity: .55; cursor: default; }
+.va-prop.rejected:hover { border-color: var(--dsw-border-2); background: var(--dsw-surface-1); }
+.va-prop.rejected .t, .va-prop.rejected .pr { color: var(--dsw-label-3); }
+
+/* 泳道底部挂提案入口 */
+.va-lane .phase-add { border: .5px dashed var(--dsw-border-3); border-radius: 8px; padding: 6px 10px; font-size: 12px; color: var(--dsw-label-3); text-align: center; cursor: pointer; }
+.va-lane .phase-add:hover { color: var(--dsw-label-1); background: var(--dsw-hover-bg); }
+
+/* 缺陷行 hover 显「查看」动作钮 */
+.va-view { display: none; flex: none; height: 20px; padding: 0 8px; border-radius: 999px; border: .5px solid var(--dsw-border-3); font-size: 11px; color: var(--dsw-label-2); align-items: center; background: var(--dsw-surface-1); }
+.va-bug:hover .va-view { display: inline-flex; }
+.va-bug:hover .chip-own { max-width: 56px; }
+
+/* 全清态 */
+.va-allclear { display: flex; align-items: center; gap: 6px; margin: 4px 14px 6px; padding: 6px 10px; border-radius: 8px; background: var(--dsw-surface-3); color: var(--dsw-success); font-size: 12px; }
+
+/* 执行带阶段分组头 */
+.va-belt-gh { display: flex; align-items: baseline; gap: 8px; height: 22px; margin-top: 4px; font-size: 12px; }
+.va-belt-gh .no { color: var(--dsw-label-caption); font-family: var(--mono); }
+.va-belt-gh .nm { color: var(--dsw-label-2); font-weight: 500; }
+.va-belt-gh .n { margin-left: auto; color: var(--dsw-label-caption); font-size: 11px; }
+.va-empty.big { padding: 12px 14px; font-size: 13px; line-height: 20px; }
+
+/* 抽屉内可展开小节 */
+.va-sec { border: .5px solid var(--dsw-border-2); border-radius: 10px; overflow: hidden; background: var(--dsw-surface-2); }
+.va-sec-h { display: flex; align-items: center; gap: 6px; width: 100%; height: 32px; padding: 0 12px; border: none; background: none; font: inherit; font-size: 13px; color: var(--dsw-label-1); cursor: pointer; text-align: left; }
+.va-sec-h:hover { background: var(--dsw-hover-bg); }
+.va-sec-h.static { cursor: default; color: var(--dsw-label-3); font-size: 12px; }
+.va-sec-h.static:hover { background: none; }
+.va-sec-h .chev { color: var(--dsw-label-caption); font-size: 10px; transition: transform .15s var(--dsw-ease); }
+.va-sec.open .va-sec-h .chev { transform: rotate(90deg); }
+.va-sec-b { display: none; padding: 4px 12px 10px; }
+.va-sec.open .va-sec-b { display: block; }
+.va-list { margin: 0; padding-left: 18px; font-size: 13px; line-height: 22px; color: var(--dsw-label-2); }
+.va-trow { padding: 6px 0; border-top: .5px solid var(--dsw-border-1); }
+.va-trow:first-child { border-top: none; }
+.va-trow-h { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.va-trow-h .kind { flex: none; width: 40px; font-size: 12px; color: var(--dsw-label-3); font-family: var(--mono); }
+.va-trow-h .txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.va-evid { display: flex; align-items: center; gap: 8px; height: 26px; font-size: 13px; }
+.va-evid .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.va-evid .r { flex: none; font-family: var(--mono); font-size: 12px; }
+.va-evid .r.ok { color: var(--dsw-success); } .va-evid .r.err { color: var(--dsw-error); }
+
+/* AC 逐条 + 质量门 */
+.va-aclist { display: flex; flex-wrap: wrap; gap: 4px 10px; padding-top: 4px; }
+.acitem { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--dsw-label-3); }
+.acitem i { font-style: normal; font-family: var(--mono); font-size: 11px; }
+.acm { font-size: 13px; color: var(--dsw-label-caption); }
+.acm.ok { color: var(--dsw-success); } .acm.err { color: var(--dsw-error); }
+.va-gate { display: flex; align-items: center; gap: 8px; height: 24px; font-size: 13px; }
+.va-gate .nm { width: 64px; font-family: var(--mono); font-size: 12px; color: var(--dsw-label-3); }
+.va-blocked { padding: 10px 12px; border-radius: 10px; border: .5px solid var(--dsw-error); background: var(--dsw-surface-2); font-size: 13px; line-height: 20px; }
+.va-blocked b { display: block; margin-bottom: 4px; color: var(--dsw-error); font-size: 12px; }
+.va-reject { padding: 10px 12px; border-radius: 10px; background: var(--dsw-surface-3); color: var(--dsw-label-2); font-size: 13px; line-height: 20px; }
+.va-chainfull { font-size: 12px; color: var(--dsw-label-2); line-height: 18px; }
+
+@media (max-width: 1100px) { .va-board { display: none; } }

@@ -1,0 +1,179 @@
+/* 方案 E · Bento 网格 —— 布局与专属样式（全部消费 --dsw-* 令牌） */
+
+/* 主区顶部窄条 */
+.be-top { display: flex; align-items: center; gap: 12px; padding: 10px 20px; flex: none; }
+.be-proj-name { font-size: 16px; font-weight: 600; }
+.be-top .btn { margin-left: auto; }
+
+/* Bento 网格：4 列 × 自动行，gap 12px；主区整体可滚动 */
+.be-grid { flex: 1; min-height: 0; overflow-y: auto; padding: 0 20px 24px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: minmax(150px, auto); gap: 12px; align-items: stretch; }
+
+/* 格：自治滚动 + 统一格头 */
+.be-cell { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--dsw-surface-2); border: .5px solid var(--dsw-border-4); border-radius: 12px; overflow: hidden; }
+.be-cell-h { display: flex; align-items: center; gap: 8px; flex: none; height: 34px; padding: 0 12px; border-bottom: .5px solid var(--dsw-border-1); cursor: pointer; user-select: none; }
+.be-cell-h:hover { background: var(--dsw-hover-bg); }
+.be-cell-h .nm { font-size: 13px; font-weight: 500; }
+.be-cell-h .own { font-size: 11px; color: var(--dsw-label-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.be-cell-h .zoom { margin-left: auto; flex: none; border: none; background: none; font: inherit; font-size: 13px; color: var(--dsw-label-3); cursor: pointer; padding: 2px 6px; border-radius: 6px; }
+.be-cell-h .zoom:hover { color: var(--dsw-accent); background: var(--dsw-hover-bg); }
+.be-cell-b { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+
+/* 显式摆位 */
+.be-cell.rm   { grid-column: 1 / 3; grid-row: span 2; }
+.be-cell.kpi  { grid-column: 3; grid-row: 1; }
+.be-cell.chain{ grid-column: 4; grid-row: 1; }
+.be-cell.attn { grid-column: 3; grid-row: 2; }
+.be-cell.bug  { grid-column: 4; grid-row: 2; }
+.be-cell.task { grid-column: 1 / 3; }
+.be-cell.test { grid-column: 3; grid-row: span 2; }
+
+/* Roadmap 迷你泳道 */
+.be-rm-row { border: .5px solid var(--dsw-border-2); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 8px; cursor: pointer; }
+.be-rm-row:hover { background: var(--dsw-hover-bg); }
+.be-rm-row.active { border-color: var(--dsw-accent); }
+.be-rm-line { display: flex; align-items: center; gap: 10px; }
+.be-rm-line .nm { font-size: 13px; font-weight: 500; flex: none; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.be-rm-segs { flex: 1; display: flex; gap: 6px; align-items: center; min-width: 0; }
+.be-seg { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; }
+.be-seg .lbl { font-size: 11px; color: var(--dsw-label-3); flex: none; font-family: var(--mono); }
+.be-seg .bar { flex: 1; height: 5px; border-radius: 999px; background: var(--dsw-surface-3); overflow: hidden; }
+.be-seg .bar i { display: block; height: 100%; border-radius: 999px; background: var(--dsw-accent); }
+.be-seg .pct { font-size: 10px; color: var(--dsw-label-caption); flex: none; font-family: var(--mono); }
+.be-rm-expand { display: none; flex-direction: column; gap: 6px; padding-top: 4px; border-top: .5px dashed var(--dsw-border-2); }
+.be-rm-row.open .be-rm-expand { display: flex; }
+.be-ph-group { display: flex; flex-direction: column; gap: 4px; }
+.be-ph-lbl { font-size: 11px; color: var(--dsw-label-3); }
+.be-ph-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.be-prop-chip { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 999px; border: .5px solid var(--dsw-border-3); background: var(--dsw-surface-1); font-size: 12px; color: var(--dsw-label-1); cursor: pointer; }
+.be-prop-chip:hover { border-color: var(--dsw-accent); }
+.be-prop-chip .slug { font-family: var(--mono); font-size: 11px; color: var(--dsw-label-3); }
+
+/* KPI 紧凑行 */
+.be-kpi-row { display: flex; flex-direction: column; gap: 6px; }
+.be-kpi-line { display: flex; align-items: baseline; gap: 8px; font-size: 13px; }
+.be-kpi-line .v { font-size: 20px; font-weight: 600; line-height: 26px; font-family: var(--mono); }
+.be-kpi-line .k { color: var(--dsw-label-3); font-size: 12px; }
+
+/* 提案链格：切换 chips */
+.be-prop-switch { display: flex; gap: 6px; flex-wrap: wrap; }
+.be-sel-chip { height: 22px; padding: 0 9px; border-radius: 999px; border: .5px solid var(--dsw-border-2); background: none; font: inherit; font-size: 11px; color: var(--dsw-label-2); cursor: pointer; font-family: var(--mono); }
+.be-sel-chip.active { background: var(--dsw-active-bg); color: var(--dsw-label-1); border-color: var(--dsw-accent); }
+.be-cell-b .chain { gap: 4px; }
+.be-cell-b .chain-node { height: 22px; padding: 0 7px; font-size: 11px; border-radius: 6px; }
+.be-cell-b .chain-note { font-size: 11px; }
+
+/* 任务格 / 需关注格 / 缺陷格：紧凑行 */
+.be-task-line { display: flex; align-items: center; gap: 8px; font-size: 13px; min-width: 0; }
+.be-task-line .blk-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--dsw-error); }
+.be-task-line .id { flex: none; width: 44px; font-family: var(--mono); font-size: 12px; color: var(--dsw-label-3); }
+.be-task-line .txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.be-task-line .tags { flex: none; display: flex; gap: 4px; }
+.be-task-line .tag { height: 18px; padding: 0 7px; font-size: 11px; }
+.be-attn-line { display: flex; align-items: center; gap: 8px; font-size: 12px; line-height: 18px; }
+.be-attn-line .sdot { flex: none; }
+.be-attn-line .own { color: var(--dsw-label-3); font-size: 11px; }
+.be-attn-line .txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 测试格 */
+.be-test-line { display: flex; align-items: center; gap: 8px; font-size: 12px; line-height: 18px; }
+.be-test-line .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.be-stat-strip { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* 放大覆盖层 */
+.be-zoom { position: fixed; inset: 0; z-index: 90; display: none; background: #0007; padding: 4vh 5vw; }
+.be-zoom.show { display: flex; }
+.be-zoom-card { flex: 1; min-height: 0; background: var(--dsw-surface-1); border-radius: 16px; border: .5px solid var(--dsw-border-4); box-shadow: var(--dsw-elev-3); display: flex; flex-direction: column; overflow: hidden; }
+.be-zoom-h { display: flex; align-items: center; gap: 10px; flex: none; height: 44px; padding: 0 16px; border-bottom: .5px solid var(--dsw-border-1); }
+.be-zoom-h .nm { font-size: 15px; font-weight: 600; }
+.be-zoom-h .own { font-size: 12px; color: var(--dsw-label-3); }
+.be-zoom-h .x { margin-left: auto; }
+.be-zoom-body { flex: 1; min-height: 0; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.be-zoom-body .be-cell { border: none; box-shadow: none; }
+.be-zoom-body .be-cell-h { display: none; }
+.be-zoom-body .be-cell-b { overflow: visible; padding: 0; }
+
+/* 顶栏密度切换 chips */
+.be-density { display: flex; gap: 2px; padding: 2px; border: .5px solid var(--dsw-border-2); border-radius: 999px; }
+.be-density .chip { border: none; background: none; font: inherit; font-size: 12px; color: var(--dsw-label-2); cursor: pointer; padding: 2px 10px; border-radius: 999px; }
+.be-density .chip.active { background: var(--dsw-active-bg); color: var(--dsw-label-1); }
+/* 紧凑密度：格行高降低、字号降一档（舒适 = 默认现状） */
+.be-grid.compact .be-cell-b { gap: 5px; padding: 7px 10px; }
+.be-grid.compact .be-task-line, .be-grid.compact .be-attn-line { font-size: 12px; line-height: 20px; }
+.be-grid.compact .be-test-line { font-size: 11px; line-height: 16px; }
+.be-grid.compact .be-kpi-line { font-size: 12px; }
+.be-grid.compact .be-kpi-line .v { font-size: 17px; line-height: 22px; }
+.be-grid.compact .be-rm-row { padding: 6px 8px; gap: 6px; }
+.be-grid.compact .be-prop-chip { height: 22px; font-size: 11px; }
+.be-grid.compact .chain-node { height: 20px; font-size: 10px; }
+
+/* 已否决提案 chips 置灰降权 */
+.be-prop-chip.rejected, .be-sel-chip.rejected { opacity: .45; filter: grayscale(.8); border-style: dashed; }
+.be-prop-chip.rejected .st, .be-sel-chip.rejected { text-decoration: line-through; }
+
+/* 空阶段「＋挂提案」 */
+.be-prop-add { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 999px; border: .5px dashed var(--dsw-border-3); background: none; font: inherit; font-size: 12px; color: var(--dsw-label-3); cursor: pointer; }
+.be-prop-add:hover { color: var(--dsw-accent); border-color: var(--dsw-accent); background: var(--dsw-hover-bg); }
+
+/* 任务行 hover「查看」动作钮 */
+.be-task-line { position: relative; padding-right: 4px; }
+.be-view { display: none; flex: none; border: .5px solid var(--dsw-border-3); background: var(--dsw-surface-1); font: inherit; font-size: 11px; color: var(--dsw-label-2); height: 20px; padding: 0 8px; border-radius: 999px; cursor: pointer; }
+.be-task-line:hover .be-view { display: inline-flex; }
+.be-task-line:hover .be-view:hover { color: var(--dsw-accent); border-color: var(--dsw-accent); }
+
+/* 空态：全清卡 / 旅程引导 */
+.be-allclear { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: .5px solid var(--dsw-success); border-radius: 10px; color: var(--dsw-success); font-size: 12px; }
+.be-allclear .big { font-size: 16px; font-weight: 600; }
+.be-test-empty { padding: 10px 12px; border: .5px dashed var(--dsw-border-3); border-radius: 10px; font-size: 12px; color: var(--dsw-label-3); line-height: 18px; }
+
+/* 放大层：任务分组 / 四质量门 / 阻塞原因 / AC 逐条 */
+.be-tgroup { display: flex; flex-direction: column; gap: 8px; }
+.be-tgroup-h { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; padding-top: 4px; }
+.be-tgroup-h .n { color: var(--dsw-label-3); font-weight: 400; font-size: 11px; }
+.be-ztask { display: flex; flex-direction: column; gap: 5px; padding: 8px 10px; border: .5px solid var(--dsw-border-2); border-radius: 10px; }
+.be-ztask .be-task-line { padding: 0; }
+.be-gate-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.be-gate { font-size: 11px; font-family: var(--mono); height: 18px; display: inline-flex; align-items: center; padding: 0 7px; border-radius: 6px; background: var(--dsw-surface-3); }
+.be-gate.ok { color: var(--dsw-success); }
+.be-gate.bad { color: var(--dsw-error); }
+.be-gate.na { color: var(--dsw-label-caption); }
+.be-ztask-blk { font-size: 12px; color: var(--dsw-error); }
+.be-ac-list { list-style: none; display: flex; flex-direction: column; gap: 2px; padding: 0; }
+.be-ac-list li { font-size: 12px; line-height: 18px; }
+.be-ac-list li.ok { color: var(--dsw-success); }
+.be-ac-list li.bad { color: var(--dsw-error); }
+.be-ac-list li.na { color: var(--dsw-label-3); }
+
+/* 放大层：提案链节点展开明细 */
+.be-cell-b .chain-node[data-exp] { cursor: pointer; border: none; font-family: var(--dsw-font); }
+.chain-node.exp { background: var(--dsw-active-bg); }
+.be-chain-detail { border: .5px solid var(--dsw-border-2); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; background: var(--dsw-surface-1); }
+.be-chain-detail-h { font-size: 12px; font-weight: 500; color: var(--dsw-label-2); }
+.be-chain-detail-b { font-size: 12px; color: var(--dsw-label-2); display: flex; flex-direction: column; gap: 4px; }
+.be-chain-detail-b ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.be-chain-detail-b li { line-height: 18px; padding-left: 12px; position: relative; }
+.be-chain-detail-b li::before { content: "·"; position: absolute; left: 2px; color: var(--dsw-label-caption); }
+
+/* 放大层：缺陷六字段卡 + 复发链时间线 */
+.be-bug-card { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: .5px solid var(--dsw-border-2); border-radius: 10px; }
+.be-bug-h { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.be-bug-h .id { font-family: var(--mono); font-size: 12px; color: var(--dsw-label-3); flex: none; }
+.be-bug-h .s { font-weight: 500; }
+.be-bug-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 4px 12px; }
+.be-bug-fields .f { font-size: 12px; color: var(--dsw-label-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.be-bug-fields .f i { font-style: normal; color: var(--dsw-label-caption); margin-right: 6px; }
+.be-recu-tl { display: flex; align-items: center; gap: 4px; color: var(--dsw-warning); font-size: 12px; }
+.be-recu-node { font-size: 10px; }
+.be-recu-node.last { color: var(--dsw-error); }
+.be-recu-link { color: var(--dsw-border-3); }
+
+/* 响应式：窄容器退化为 2 列 / 1 列 */
+@container (max-width: 980px) {
+  .be-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .be-cell.rm, .be-cell.task { grid-column: 1 / 3; }
+  .be-cell.kpi, .be-cell.chain, .be-cell.attn, .be-cell.bug, .be-cell.test { grid-column: auto; grid-row: auto; }
+  .be-cell.test { grid-row: span 2; }
+}
+@container (max-width: 620px) {
+  .be-grid { grid-template-columns: minmax(0, 1fr); }
+  .be-cell.rm, .be-cell.task { grid-column: auto; }
+}

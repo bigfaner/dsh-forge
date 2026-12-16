@@ -1,0 +1,38 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"/><title>方案 E · Bento 网格</title>
+<link rel="stylesheet" href="styles.css"/><link rel="stylesheet" href="variant-e.css"/></head><body>
+<div class="proto-bar"><span>方案 E · Bento 网格</span><a href="index.html" style="padding:4px 8px">← 方案选择</a><span>｜</span><button class="chip" id="themeToggle">主题</button></div>
+<aside class="fw-side">
+  <div class="fw-brand"><span class="mark">⬡</span><span class="nm">forge 项目台</span><button class="btn sm ghost" id="registerBtn" title="注册项目">＋</button></div>
+  <div class="fw-projects" id="projAcc"></div>
+  <div class="fw-foot">数据存于 DSH 数据目录 · 卸载不删除</div>
+</aside>
+<main class="wb-page">
+  <div class="be-top">
+    <div class="be-proj-name" id="beProjName">dsh-forge</div>
+    <div class="be-density" id="beDensity" title="格密度（内存态）">
+      <button class="chip" data-d="cozy">舒适</button><button class="chip" data-d="compact">紧凑</button>
+    </div>
+    <button class="btn info new-session-cta">在此工作区新建会话</button>
+  </div>
+  <div class="be-grid" id="beGrid"></div>
+</main>
+<aside class="conv" id="conv">
+  <div class="conv-tabs"><button class="conv-tab active">对话</button><button class="conv-tab">轨迹</button><button class="conv-tab">上下文</button><button class="conv-tab" style="margin-left:auto;color:var(--dsw-label-3)" id="convToggle">»</button></div>
+  <div class="conv-body"><div class="msg ai">会话面板由宿主 conversation 节点渲染——业务页零复制聊天界面。</div><div class="msg user">继续 forge-pluginization 的任务循环</div><div class="msg ai">当前：T-07 进行中（AC 3/5），质量门 compile ✓ lint ✓ test ✗。</div></div>
+  <div class="conv-composer"><input class="input" id="draft" placeholder="开场草稿由用户发送…"/><button class="btn primary">发送</button></div>
+  <div class="host-note">宿主渲染（模拟）</div>
+</aside>
+<div class="modal-mask" id="dirModal">
+  <div class="modal" role="dialog" aria-modal="true"><div class="modal-h">选择目录（宿主目录选择器）<button class="btn ghost x" id="dirClose">×</button></div>
+  <div class="modal-b" id="dirList"><div class="dir-row">▾ Z:\project\dsh</div><div class="dir-row selected">　├ dsh-forge（已注册）</div><div class="dir-row">　└ proj-beta（已注册）</div><div class="dir-row">▾ D:\work</div><div class="dir-row">　└ 新建目录…</div></div>
+  <div class="modal-note">取消不留下任何目录、空项目或绑定；确认后创建工作区并显式传参归属。</div>
+  <div class="modal-f"><button class="btn ghost" id="dirCancel">取消</button><button class="btn primary" id="dirConfirm">确认</button></div></div>
+</div>
+<div class="be-zoom" id="beZoom">
+  <div class="be-zoom-card">
+    <div class="be-zoom-h"><span class="nm" id="beZoomTitle"></span><button class="btn ghost x" id="beZoomClose">×</button></div>
+    <div class="be-zoom-body" id="beZoomBody"></div>
+  </div>
+</div>
+<script src="core.js"></script><script src="variant-e.js"></script>
+</body></html>
