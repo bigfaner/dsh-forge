@@ -1861,3 +1861,216 @@ test('基本信息卡取证截图：双主题 × 并排/堆叠落 .forge/tmp/m2-
   await page.screenshot({ path: `${BI_EVIDENCE_DIR}/spec-detail-dark.png` })
   await control(page, 'theme', 'light').click()
 })
+
+// ── 复盘卡（任务 24）：左右两栏、卡体 560px 上限、竖线贯通、原地展开、阻塞/缺陷标签、
+// 指标计数；双主题取证截图落 .forge/tmp/m2-evidence/24/ ──
+const RETRO = '[data-dswf-retro]'
+const RETRO_EVIDENCE_DIR = '.forge/tmp/m2-evidence/24'
+
+async function openRetro(page: Page): Promise<void> {
+  await page.goto('/')
+  await control(page, 'blocks', 'retro').click()
+  await expect(page.locator(RETRO)).toBeVisible()
+}
+
+test('复盘卡布局（AC-1）：左右两栏 58/42、卡体高上限 560px、竖线从顶到底贯通', async ({
+  page,
+}) => {
+  await openRetro(page)
+
+  const geo = await page.evaluate(() => {
+    const split = document.querySelector('.dswf-retro-split')
+    const left = document.querySelector('.dswf-retro-left')
+    const right = document.querySelector('.dswf-retro-right')
+    const tl = document.querySelector('.dswf-retro-tl')
+    if (
+      !(split instanceof HTMLElement) ||
+      !(left instanceof HTMLElement) ||
+      !(right instanceof HTMLElement) ||
+      !(tl instanceof HTMLElement)
+    ) {
+      return null
+    }
+    const s = split.getBoundingClientRect()
+    const l = left.getBoundingClientRect()
+    const r = right.getBoundingClientRect()
+    const before = getComputedStyle(tl, '::before')
+    return {
+      splitH: s.height,
+      splitMaxH: getComputedStyle(split).maxHeight,
+      leftRatio: l.width / (l.width + r.width),
+      rightBorder: getComputedStyle(right).borderLeftWidth,
+      lineHeight: before.height,
+      linePos: before.position,
+    }
+  })
+  if (geo === null) throw new Error('复盘卡几何取样失败')
+  expect(
+    geo.splitMaxH,
+    `卡体 max-height ${geo.splitMaxH} 应为 560px 上限`,
+  ).toBe('560px')
+  expect(
+    geo.splitH,
+    `卡体实高 ${Math.round(geo.splitH)}px 应 ≤ 560px`,
+  ).toBeLessThanOrEqual(560)
+  expect(
+    geo.leftRatio,
+    `左栏占比 ${geo.leftRatio.toFixed(3)} 应为 58%（原型 .rt-left flex 58%）`,
+  ).toBeCloseTo(0.58, 2)
+  const rightBorder = Number.parseFloat(geo.rightBorder)
+  expect(
+    rightBorder,
+    `右栏左分隔线 ${geo.rightBorder} 应为可见竖线（0.5px 刻度）`,
+  ).toBeGreaterThan(0)
+  expect(
+    geo.linePos,
+    '时间线竖线应为绝对定位贯通元素（::before top:0/bottom:0）',
+  ).toBe('absolute')
+  expect(
+    Number.parseFloat(geo.lineHeight),
+    `竖线高度 ${geo.lineHeight} 应为时间线容器全高（贯通）`,
+  ).toBeGreaterThan(0)
+})
+
+test('时间线标签与展开（AC-2/AC-3）：阻塞处置红点标签 + 行内原因/根因两行、缺陷标「缺陷」、原地展开且同一时刻一条、Esc/↑/↓ 键盘', async ({
+  page,
+}) => {
+  await openRetro(page)
+
+  // 阻塞处置条目：红点 + 「阻塞处置」标签 + 行内仅原因与根因归类两行
+  const blocked = page.locator("[data-dswf-retro-ev='3']")
+  await expect(blocked).toHaveAttribute('data-dswf-retro-kind', 'blocked')
+  await expect(blocked.locator('.dswf-retro-kg.is-err')).toHaveText('阻塞处置')
+  await expect(blocked.locator('.dswf-retro-sub')).toContainText('原因')
+  await expect(blocked.locator('.dswf-retro-sub')).toContainText('根因归类')
+
+  // 缺陷条目标「缺陷」
+  await expect(page.locator("[data-dswf-retro-ev='4']")).toHaveAttribute(
+    'data-dswf-retro-kind',
+    'bug',
+  )
+  await expect(
+    page.locator("[data-dswf-retro-ev='4'] .dswf-retro-kg.is-bug"),
+  ).toHaveText('缺陷')
+
+  // 点条目原地展开：详情在条目正下方同一行容器内，同一时刻只展开一条
+  await page.locator("[data-dswf-retro-ev='1']").click()
+  await expect(page.locator('[data-dswf-retro-detail]')).toHaveCount(1)
+  const inline = await page.evaluate(() => {
+    const row = document.querySelector(
+      "[data-dswf-retro-ev='1']",
+    )?.parentElement
+    return row?.querySelector('[data-dswf-retro-detail]') !== null
+  })
+  expect(inline, '详情应为条目正下方（同一行容器内紧随条目）').toBe(true)
+
+  // 切到另一条：原详情收起、新详情展开（仍只有一条）
+  await page.locator("[data-dswf-retro-ev='3']").click()
+  await expect(page.locator('[data-dswf-retro-detail]')).toHaveCount(1)
+  await expect(page.locator("[data-dswf-retro-ev='1']")).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  )
+  // 阻塞处置详情附阻塞原因与根因归类
+  await expect(page.locator('[data-dswf-retro-detail]')).toContainText(
+    '阻塞原因',
+  )
+  await expect(page.locator('[data-dswf-retro-detail]')).toContainText(
+    '根因归类',
+  )
+
+  // 再点同一条收起
+  await page.locator("[data-dswf-retro-ev='3']").click()
+  await expect(page.locator('[data-dswf-retro-detail]')).toHaveCount(0)
+
+  // 键盘：↑/↓ 在条目间移动焦点；Esc 收起已展开详情
+  await page.locator("[data-dswf-retro-ev='2']").focus()
+  await page.keyboard.press('ArrowDown')
+  await expect(page.locator("[data-dswf-retro-ev='3']")).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('[data-dswf-retro-detail]')).toHaveCount(1)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('[data-dswf-retro-detail]')).toHaveCount(0)
+  await page.keyboard.press('ArrowUp')
+  await expect(page.locator("[data-dswf-retro-ev='2']")).toBeFocused()
+})
+
+test('任务事件与缺陷详情字段（AC-4）：两套字段清单逐一呈现', async ({
+  page,
+}) => {
+  await openRetro(page)
+
+  // 任务事件详情：时间、类型、任务、任务状态、归属、执行会话、内容（夹具条目 2 = 成功结算）
+  await page.locator("[data-dswf-retro-ev='2']").click()
+  const taskKeys = await page
+    .locator('[data-dswf-retro-detail] .dswf-retro-k')
+    .allInnerTexts()
+  expect(taskKeys, '任务事件详情字段清单').toEqual([
+    '时间',
+    '类型',
+    '任务',
+    '任务状态',
+    '归属',
+    '执行会话',
+    '内容',
+  ])
+
+  // 缺陷详情：时间、类型、缺陷、缺陷状态、错误类型、疑似位置、来源任务
+  await page.locator("[data-dswf-retro-ev='4']").click()
+  const bugKeys = await page
+    .locator('[data-dswf-retro-detail] .dswf-retro-k')
+    .allInnerTexts()
+  expect(bugKeys, '缺陷详情字段清单').toEqual([
+    '时间',
+    '类型',
+    '缺陷',
+    '缺陷状态',
+    '错误类型',
+    '疑似位置',
+    '来源任务',
+  ])
+})
+
+test('右栏指标（AC-5）：四项硬指标与流程计数两组四格；无「动态追加」标签与计数', async ({
+  page,
+}) => {
+  await openRetro(page)
+  await expect(page.locator('[data-dswf-retro-metric]')).toHaveCount(4)
+  await expect(page.locator('[data-dswf-retro-count]')).toHaveCount(4)
+  const names = await page
+    .locator(
+      '[data-dswf-retro-metric] .dswf-retro-mn, [data-dswf-retro-count] .dswf-retro-mn',
+    )
+    .allInnerTexts()
+  expect(names.slice(0, 4), '四项硬指标名').toEqual([
+    '首过完成率',
+    '返工提交比',
+    '评审波数',
+    '修复密度',
+  ])
+  expect(names.slice(4), '流程计数名').toEqual([
+    '任务',
+    '已结算',
+    '阻塞处置',
+    '缺陷',
+  ])
+  await expect(
+    page.locator("[data-dswf-retro-metric='首过完成率'] .dswf-retro-mv"),
+  ).toHaveText('71%')
+
+  const retroText = await page.locator(RETRO).innerText()
+  expect(retroText, '首版不呈现「动态追加」').not.toContain('动态追加')
+})
+
+test('复盘卡取证截图：双主题落 .forge/tmp/m2-evidence/24/', async ({
+  page,
+}) => {
+  await openRetro(page)
+  await page.locator("[data-dswf-retro-ev='1']").click()
+  await expect(page.locator('[data-dswf-retro-detail]')).toHaveCount(1)
+  await page.screenshot({ path: `${RETRO_EVIDENCE_DIR}/retro-light.png` })
+  await control(page, 'theme', 'dark').click()
+  await expect(page.locator('body')).toHaveAttribute('data-ds-dark-theme', '')
+  await page.screenshot({ path: `${RETRO_EVIDENCE_DIR}/retro-dark.png` })
+  await control(page, 'theme', 'light').click()
+})

@@ -29,6 +29,11 @@ import {
   type ForgeStatusKind,
 } from '../../plugins/forge/ui/workbench/atomic/index.js'
 import { SpecDetail } from '../../plugins/forge/ui/workbench/blocks/spec/spec-detail.js'
+import { RetroCard } from '../../plugins/forge/ui/workbench/blocks/task-loop/retro-card.js'
+import type {
+  CheckpointReadDto,
+  ReviewTimelineEntry,
+} from '@dsh-forge/lib-api/dto/forge'
 
 const FILTER_ALL_VALUE = '__all__'
 
@@ -169,6 +174,7 @@ const BLOCKS_SCENARIOS = [
   'task-modal',
   'filters',
   'spec-detail',
+  'retro',
 ] as const
 type BlocksScenario = (typeof BLOCKS_SCENARIOS)[number]
 
@@ -181,6 +187,7 @@ const BLOCKS_LABELS: Record<BlocksScenario, string> = {
   'task-modal': '任务弹窗',
   filters: '筛选原子',
   'spec-detail': 'Spec 详情',
+  retro: '复盘卡',
 }
 
 const CRUMB_DIRECTORIES = [
@@ -685,6 +692,99 @@ function SpecDetailScenario(): ReactElement {
   )
 }
 
+// 复盘卡场景（任务 24）：任务 4 读面 DTO 夹具——检查点 / 任务创建 / 成功与阻塞结算 /
+// 缺陷四类条目 + 批量创建合并；右栏硬指标与流程计数取 checkpointRead 形状。
+const RETRO_TIMELINE: readonly ReviewTimelineEntry[] = [
+  {
+    kind: 'checkpoint',
+    at: '2026-12-14T09:30:05+08:00',
+    mark: 'first-pass-complete',
+    baseCommitHash: 'abc1234567def0',
+    tasksTotal: 7,
+    commitsTotal: 10,
+    fixesTotal: 1,
+    evidenceDebtsTotal: 0,
+  },
+  {
+    kind: 'task-created',
+    at: '2026-12-14T10:12:30+08:00',
+    tasks: [
+      {
+        taskId: 't1',
+        slug: 'forge-workbench-panorama',
+        localId: '3.1',
+        title: '实现 AC 连线视图',
+      },
+      {
+        taskId: 't2',
+        slug: 'forge-workbench-panorama',
+        localId: '3.2',
+        title: '连线按判据对齐规则推导',
+      },
+    ],
+  },
+  {
+    kind: 'settlement',
+    at: '2026-12-15T16:42:10+08:00',
+    taskId: 't1',
+    slug: 'forge-workbench-panorama',
+    localId: '3.1',
+    title: '实现 AC 连线视图',
+    result: 'success',
+    summary: '三卡装配与连线呈现完成',
+  },
+  {
+    kind: 'settlement',
+    at: '2026-12-15T21:00:00+08:00',
+    taskId: 't2',
+    slug: 'forge-workbench-panorama',
+    localId: '3.2',
+    title: '连线按判据对齐规则推导',
+    result: 'blocked',
+    blockedReason: '锚点漂移待归因，先过阻塞结算',
+    rootCause: 'new-problem',
+  },
+  {
+    kind: 'bug',
+    at: '2026-12-16T08:20:44+08:00',
+    bugId: 'bug-9f2a',
+    summary: '连线端点错位',
+    status: 'open',
+    errorType: 'geometry-drift',
+  },
+]
+
+const RETRO_READ: CheckpointReadDto = {
+  marks: [
+    {
+      mark: 'first-pass-complete',
+      createdAt: '2026-12-14T09:30:05+08:00',
+      baseCommitHash: 'abc1234567def0',
+      tasksTotal: 7,
+      commitsTotal: 10,
+      fixesTotal: 1,
+      evidenceDebtsTotal: 0,
+    },
+  ],
+  metrics: {
+    firstPassRate: 0.714,
+    reworkRatio: 0.4,
+    reviewWaves: 2,
+    fixDensity: 0.1428,
+  },
+  counts: { tasks: 7, settled: 5, blocked: 2, bugs: 3 },
+}
+
+function RetroScenario(): ReactElement {
+  return (
+    <RetroCard
+      slug="forge-workbench-panorama"
+      timeline={RETRO_TIMELINE}
+      read={RETRO_READ}
+    />
+  )
+}
+
 function ControlBar(props: {
   readonly width: WidthPreset
   readonly dark: boolean
@@ -989,6 +1089,24 @@ export function WorkbenchHarness(): ReactElement {
             stateMessage={stateMessage}
             onRetry={() => setRetryCount((count) => count + 1)}
             blocks={[{ content: <SpecDetailScenario /> }]}
+            slots={{
+              header: null,
+              main: null,
+              pageViews: null,
+              session: null,
+              overlay: null,
+            }}
+          />
+        ) : blocks === 'retro' ? (
+          <WorkbenchFrame
+            service={fixtureService}
+            entry={{ id: 'forge-workbench-harness-retro' }}
+            active={active}
+            conversation={null}
+            phase={phase}
+            stateMessage={stateMessage}
+            onRetry={() => setRetryCount((count) => count + 1)}
+            blocks={[{ content: <RetroScenario /> }]}
             slots={{
               header: null,
               main: null,
