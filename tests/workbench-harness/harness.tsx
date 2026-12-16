@@ -62,6 +62,12 @@ import type {
   CheckpointReadDto,
   ReviewTimelineEntry,
 } from '@dsh-forge/lib-api/dto/forge'
+import type {
+  BugCard,
+  BugWorkbenchPage,
+  BugWorkbenchQuery,
+} from '@dsh-forge/lib-api/dto/bugs'
+import { BugsBlock } from '../../plugins/forge/ui/workbench/blocks/project/bugs-block.js'
 
 const FILTER_ALL_VALUE = '__all__'
 
@@ -225,6 +231,7 @@ const BLOCKS_SCENARIOS = [
   'attention-degraded',
   'roadmap',
   'spec-list',
+  'bugs',
   'detail-links',
 ] as const
 type BlocksScenario = (typeof BLOCKS_SCENARIOS)[number]
@@ -244,6 +251,7 @@ const BLOCKS_LABELS: Record<BlocksScenario, string> = {
   'attention-degraded': '需关注·缺陷域缺席',
   roadmap: 'Roadmap 全景',
   'spec-list': 'Spec 列表',
+  bugs: '缺陷',
   'detail-links': '详情连线浮层',
 }
 
@@ -1229,6 +1237,209 @@ function SpecListScenario(): ReactElement {
   )
 }
 
+// 缺陷块场景（任务 20）：一条 3 条复发链（链根/复发1/复发2）+ 孤条 + 填充孤条（默认 10 条与
+// 展开更多取证）。readPage 夹具 = 任务 3 服务端读面语义的进程内镜像（仅测试目录）：按链根
+// 分页整链随根返回、状态/关键词/来源筛选、来源选项计数与统计聚合出参。
+const BUG_STATUS_ORDER = ['open', 'unresolved', 'fixed', 'closed'] as const
+
+function bugCardOf(
+  overrides: Partial<BugCard> &
+    Pick<BugCard, 'bugId' | 'summary' | 'bugStatus'>,
+): BugCard {
+  return {
+    bugDesc: '夹具描述',
+    triggerDesc: '夹具触发',
+    expected: '夹具期望',
+    actual: '夹具实际',
+    reporter: 'fixture',
+    createdAt: '2026-12-16T09:00:00+08:00',
+    updatedAt: '2026-12-16T09:00:00+08:00',
+    ...overrides,
+  }
+}
+
+const BUGS_FIXTURE: readonly BugCard[] = [
+  bugCardOf({
+    bugId: 'bg-root',
+    summary: '连线端点错位（夹具链根）',
+    bugStatus: 'open',
+    errorType: 'geometry-drift',
+    sourceTaskId: '3.1',
+  }),
+  bugCardOf({
+    bugId: 'bg-rec1',
+    summary: '连线端点错位复发一（夹具）',
+    bugStatus: 'open',
+    errorType: 'geometry-drift',
+    sourceTaskId: '3.1',
+    recurrenceOf: 'bg-root',
+  }),
+  bugCardOf({
+    bugId: 'bg-rec2',
+    summary: '连线端点错位复发二（夹具）',
+    bugStatus: 'fixed',
+    errorType: 'geometry-drift',
+    sourceTaskId: '3.1',
+    recurrenceOf: 'bg-rec1',
+    commitHash: 'abc1234567def0',
+  }),
+  bugCardOf({
+    bugId: 'bg-solo',
+    summary: '偶发构建失败（夹具孤条）',
+    bugStatus: 'unresolved',
+    errorType: 'flaky-build',
+    sourceTaskId: '3.2',
+  }),
+  bugCardOf({
+    bugId: 'bg-open',
+    summary: '统计面板计数漂移（夹具孤条）',
+    bugStatus: 'open',
+    errorType: 'count-drift',
+    sourceTaskId: '3.3',
+  }),
+  ...Array.from(
+    { length: 10 },
+    (_, index): BugCard =>
+      bugCardOf({
+        bugId: `bg-c${index + 1}`,
+        summary: `已关闭填充缺陷 ${index + 1}（默认 10 条与展开更多取证）`,
+        bugStatus: 'closed',
+        createdAt: `2026-12-15T10:${String(index).padStart(2, '0')}:00+08:00`,
+      }),
+  ),
+]
+
+const BUGS_BY_ID = new Map(BUGS_FIXTURE.map((bug) => [bug.bugId, bug]))
+
+const isBugUnclosed = (bug: BugCard): boolean =>
+  bug.bugStatus === 'open' || bug.bugStatus === 'unresolved'
+
+function fixtureBugPage(q: BugWorkbenchQuery): Promise<BugWorkbenchPage> {
+  const rootOf = (bug: BugCard): BugCard => {
+    let current = bug
+    while (current.recurrenceOf !== undefined) {
+      const prev = BUGS_BY_ID.get(current.recurrenceOf)
+      if (prev === undefined) break
+      current = prev
+    }
+    return current
+  }
+  const groups = new Map<string, BugCard[]>()
+  for (const bug of BUGS_FIXTURE) {
+    const root = rootOf(bug)
+    const group = groups.get(root.bugId) ?? []
+    group.push(bug)
+    groups.set(root.bugId, group)
+  }
+  const needle = (q.search ?? '').trim().toLowerCase()
+  const match = (bug: BugCard): boolean =>
+    (q.status === undefined ||
+      q.status.length === 0 ||
+      q.status.includes(bug.bugStatus)) &&
+    (needle === '' ||
+      [bug.summary, bug.errorType ?? ''].some((h) =>
+        h.toLowerCase().includes(needle),
+      )) &&
+    (q.source === undefined ||
+      q.source === '' ||
+      (bug.sourceTaskId ?? '') === q.source)
+  const all = [...groups.values()]
+  const selected = all.filter((group) => group.some(match))
+  const rank = (status: BugCard['bugStatus']): number =>
+    BUG_STATUS_ORDER.indexOf(status)
+  const sorted = [...all].sort(
+    (a, b) =>
+      rank(a[0]!.bugStatus) - rank(b[0]!.bugStatus) ||
+      b.length - a.length ||
+      (a[0]!.createdAt < b[0]!.createdAt ? 1 : -1),
+  )
+  const offset = q.offset ?? 0
+  const pageChains = sorted
+    .filter((group) => group.some(match))
+    .slice(
+      offset,
+      q.limit === undefined ? undefined : offset + Math.max(q.limit, 0),
+    )
+  const matched = selected.flat().filter(match)
+  const unclosed = matched.filter(isBugUnclosed)
+  const multiMemberIds = new Set(
+    selected
+      .filter((group) => group.length > 1)
+      .flat()
+      .map((bug) => bug.bugId),
+  )
+  const srcCounts = new Map<string, number>()
+  for (const bug of BUGS_FIXTURE) {
+    if (bug.sourceTaskId === undefined) continue
+    srcCounts.set(bug.sourceTaskId, (srcCounts.get(bug.sourceTaskId) ?? 0) + 1)
+  }
+  const etCounts = new Map<string, number>()
+  for (const bug of unclosed) {
+    const type = (bug.errorType ?? '').trim()
+    if (type === '') continue
+    etCounts.set(type, (etCounts.get(type) ?? 0) + 1)
+  }
+  return Promise.resolve({
+    total: selected.length,
+    unfilteredTotal: all.length,
+    rows: pageChains.map((group) => ({
+      root: group[0]!,
+      chain: group,
+      recurrenceCount: group.length - 1,
+      unclosedCount: group.filter(isBugUnclosed).length,
+      ...(group[0]!.sourceTaskId !== undefined
+        ? { source: group[0]!.sourceTaskId }
+        : {}),
+    })),
+    sourceOptions: [...srcCounts.entries()]
+      .map(([source, count]) => ({ source, count }))
+      .sort((a, b) => b.count - a.count || (a.source < b.source ? -1 : 1)),
+    stats: {
+      recurrenceChains: selected
+        .filter((group) => group.length > 1 && group.some(isBugUnclosed))
+        .map((group) => ({
+          rootBugId: group[0]!.bugId,
+          summary: group[0]!.summary,
+          recurrenceCount: group.length - 1,
+          unclosedCount: group.filter(isBugUnclosed).length,
+        })),
+      pending: {
+        unclosed: unclosed.length,
+        open: matched.filter((bug) => bug.bugStatus === 'open').length,
+        unresolved: matched.filter((bug) => bug.bugStatus === 'unresolved')
+          .length,
+        recurrenceUnclosed: unclosed.filter((bug) =>
+          multiMemberIds.has(bug.bugId),
+        ).length,
+      },
+      errorTypes: [...etCounts.entries()]
+        .map(([errorType, count]) => ({ errorType, count }))
+        .sort(
+          (a, b) => b.count - a.count || (a.errorType < b.errorType ? -1 : 1),
+        ),
+    },
+  })
+}
+
+function BugsScenario(): ReactElement {
+  const [opened, setOpened] = useState('')
+  const [cleared, setCleared] = useState(0)
+  return (
+    <>
+      <BugsBlock
+        projectId="fixture-project"
+        readPage={fixtureBugPage}
+        onOpenBug={(bugId) => setOpened(`bug:${bugId}`)}
+        onClearFilters={() => setCleared((count) => count + 1)}
+      />
+      <div data-dswf-fx-opened-bug={opened}>
+        {opened === '' ? '未打开' : `已打开 ${opened}`}
+      </div>
+      <div data-dswf-fx-bug-clear-count={String(cleared)} />
+    </>
+  )
+}
+
 // 详情连线浮层场景（任务 12）：Roadmap 详情（AC｜里程碑承载指向、未承载徽标）与
 // 里程碑详情（AC｜Spec 判据对齐、未覆盖 / 暂无 Goal AC / 提示行）三夹具浮层。
 const RM_DETAIL_ACS = [
@@ -1765,6 +1976,24 @@ export function WorkbenchHarness(): ReactElement {
             stateMessage={stateMessage}
             onRetry={() => setRetryCount((count) => count + 1)}
             blocks={[{ content: <SpecListScenario /> }]}
+            slots={{
+              header: null,
+              main: null,
+              pageViews: null,
+              session: null,
+              overlay: null,
+            }}
+          />
+        ) : blocks === 'bugs' ? (
+          <WorkbenchFrame
+            service={fixtureService}
+            entry={{ id: 'forge-workbench-harness-bugs' }}
+            active={active}
+            conversation={null}
+            phase={phase}
+            stateMessage={stateMessage}
+            onRetry={() => setRetryCount((count) => count + 1)}
+            blocks={[{ content: <BugsScenario /> }]}
             slots={{
               header: null,
               main: null,

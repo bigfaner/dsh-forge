@@ -3308,3 +3308,183 @@ test('Spec 列表取证截图：双主题落 .forge/tmp/m2-evidence/13/', async 
   })
   await control(page, 'theme', 'light').click()
 })
+
+// ── 缺陷块（任务 20）：左右两栏各半、列表行（StateDot + 摘要 + error_type 标签，无编号/位置/时间）、
+// 复发链折叠一行「复发 N 次」徽标、点链根展开/收起子行、点孤条或子行开详情回调、
+// 状态/来源/关键词服务端筛选与「命中 / 总数 条」口径、展开更多；取证截图落 .forge/tmp/m2-evidence/20/ ──
+const BUGS = '[data-dswf-bug]'
+const BUGS_LIST = '[data-dswf-bug-list]'
+const BUGS_EVIDENCE_DIR = '.forge/tmp/m2-evidence/20'
+
+async function openBugs(page: Page): Promise<void> {
+  await page.goto('/')
+  await control(page, 'blocks', 'bugs').click()
+  await expect(page.locator(BUGS).first()).toBeVisible()
+  await expect(
+    page.locator(`${BUGS_LIST} [data-dswf-bug-row]`).first(),
+  ).toBeVisible()
+}
+
+test('缺陷块两栏（AC-1）与列表行形态（AC-2）：StateDot + 摘要 + error_type 标签，无编号/位置/时间', async ({
+  page,
+}) => {
+  await openBugs(page)
+  const block = page.locator(BUGS).first()
+
+  // 左右两栏各占一半：左列表右统计栏
+  const split = page.locator('[data-dswf-bug-split]')
+  await expect(split).toBeVisible()
+  await expect(page.locator('[data-dswf-bug-list]')).toBeVisible()
+  await expect(page.locator('[data-dswf-bug-stats]')).toBeVisible()
+  const widths = await page.evaluate(() => {
+    const left = document
+      .querySelector('[data-dswf-bug-list]')
+      ?.getBoundingClientRect()
+    const right = document
+      .querySelector('[data-dswf-bug-stats]')
+      ?.getBoundingClientRect()
+    return { left: left?.width ?? 0, right: right?.width ?? 0 }
+  })
+  const ratio = widths.left / widths.right
+  expect(
+    ratio,
+    `左右两栏宽度应各半（左=${widths.left}px 右=${widths.right}px）`,
+  ).toBeGreaterThan(0.85)
+  expect(ratio).toBeLessThan(1.15)
+
+  // 条数口径：未筛选「N 条」（链根计数 = 13）
+  await expect(block.locator('[data-dswf-block-head-count]')).toHaveText(
+    '13 条',
+  )
+
+  // 默认 10 条链根行 + 展开更多
+  const rows = page.locator(`${BUGS_LIST} [data-dswf-bug-row]`)
+  await expect(rows).toHaveCount(10)
+  await expect(page.locator('[data-dswf-bug-more]')).toHaveText(
+    '展开更多（还有 3 条）',
+  )
+  await page.locator('[data-dswf-bug-more]').click()
+  await expect(rows).toHaveCount(13)
+  await expect(page.locator('[data-dswf-bug-more]')).toHaveCount(0)
+
+  // 行形态：状态点 + 「复发 N 次」徽标 + 摘要 + error_type 标签
+  const rootRow = page.locator("[data-dswf-bug-row='bg-root']")
+  await expect(rootRow.locator('.dswf-bg-rbadge')).toHaveText('复发 2 次')
+  await expect(rootRow.locator('[data-dswf-bug-badge]')).toHaveClass(/is-err/)
+  await expect(rootRow.locator('.dswf-bg-sum')).toHaveText(
+    '连线端点错位（夹具链根）',
+  )
+  await expect(rootRow.locator('[data-dswf-bug-etchip]')).toHaveText(
+    'geometry-drift',
+  )
+  const dot = rootRow.locator('.dswf-status-dot')
+  await expect(dot).toBeVisible()
+
+  // 行内不显示缺陷编号、位置与时间
+  const rowText = await rootRow.innerText()
+  expect(rowText, '缺陷行不应出现编号/时间').not.toMatch(/bg-|2026-/)
+  expect(
+    await page.locator(`${BUGS_LIST} [data-dswf-bug-row] code`).count(),
+    '缺陷行不应有位置等宽元素',
+  ).toBe(0)
+})
+
+test('复发链折叠与展开（AC-3/AC-4）：链根行展开/收起子行（定位词 链根/复发N），点孤条或子行开详情回调', async ({
+  page,
+}) => {
+  await openBugs(page)
+  const opened = page.locator('[data-dswf-fx-opened-bug]')
+  await expect(opened).toHaveText('未打开')
+
+  // 链根行默认折叠：无子行；点链根行展开
+  await expect(page.locator(`${BUGS_LIST} [data-dswf-bug-sub]`)).toHaveCount(0)
+  await page.locator("[data-dswf-bug-row='bg-root']").click()
+  const subs = page.locator(`${BUGS_LIST} [data-dswf-bug-sub]`)
+  await expect(subs).toHaveCount(3)
+  await expect(
+    page.locator("[data-dswf-bug-sub='bg-root'] .dswf-bg-loc"),
+  ).toHaveText('链根')
+  await expect(
+    page.locator("[data-dswf-bug-sub='bg-rec1'] .dswf-bg-loc"),
+  ).toHaveText('复发1')
+  await expect(
+    page.locator("[data-dswf-bug-sub='bg-rec2'] .dswf-bg-loc"),
+  ).toHaveText('复发2')
+  await expect(
+    page.locator("[data-dswf-bug-sub='bg-rec2'] .dswf-bg-sum"),
+  ).toHaveText('连线端点错位复发二（夹具）')
+
+  // 再点链根行收起
+  await page.locator("[data-dswf-bug-row='bg-root']").click()
+  await expect(page.locator(`${BUGS_LIST} [data-dswf-bug-sub]`)).toHaveCount(0)
+
+  // 点链根行只展开/收起，不开详情浮层
+  await expect(opened).toHaveText('未打开')
+
+  // 点孤条行 → 详情回调
+  await page.locator("[data-dswf-bug-row='bg-solo']").click()
+  await expect(opened).toHaveAttribute('data-dswf-fx-opened-bug', 'bug:bg-solo')
+
+  // 点子行 → 详情回调
+  await page.locator("[data-dswf-bug-row='bg-root']").click()
+  await page.locator("[data-dswf-bug-sub='bg-rec1']").click()
+  await expect(opened).toHaveAttribute('data-dswf-fx-opened-bug', 'bug:bg-rec1')
+})
+
+test('筛选（AC-5）：来源下拉带计数并服务端筛选，条数切「命中 / 总数 条」，状态多选与关键词同步口径', async ({
+  page,
+}) => {
+  await openBugs(page)
+  const headCount = page
+    .locator(BUGS)
+    .first()
+    .locator('[data-dswf-block-head-count]')
+
+  // 来源单选下拉：选项与计数来自读面，选中即过滤
+  await page.locator("[data-dswf-select='bugs-source'] button").click()
+  const menu = page.locator("[data-dswf-select='bugs-source'] [role='listbox']")
+  await expect(menu).toBeVisible()
+  await expect(menu.locator('[role="option"]').first()).toContainText('全部')
+  const sourceOption = menu.getByRole('option', { name: /3\.1/ })
+  await expect(sourceOption).toContainText('3')
+  await sourceOption.click()
+  await expect(headCount).toHaveText('1 / 13 条')
+  await expect(page.locator(`${BUGS_LIST} [data-dswf-bug-row]`)).toHaveCount(1)
+
+  // 点搜索框重置图标 = 清全部筛选（状态、关键词、来源），条数回「N 条」
+  await page
+    .locator("[data-dswf-search='bugs'] [data-dswf-search-reset]")
+    .click()
+  await expect(headCount).toHaveText('13 条')
+  await expect(page.locator(`${BUGS_LIST} [data-dswf-bug-row]`)).toHaveCount(10)
+  await expect(page.locator('[data-dswf-fx-bug-clear-count="1"]')).toHaveCount(
+    1,
+  )
+
+  // 状态多选：勾「待修复」→ 含 open 条目的链根计数
+  await page.locator("[data-dswf-multiselect='bugs-status'] button").click()
+  const statusMenu = page.locator(
+    "[data-dswf-multiselect='bugs-status'] [role='listbox']",
+  )
+  await statusMenu.getByText('待修复', { exact: true }).click()
+  await expect(headCount).toHaveText('2 / 13 条')
+
+  // 关键词（摘要 / 错误类型）
+  await page.locator("[data-dswf-multiselect='bugs-status'] button").click()
+  await page.locator("[data-dswf-search='bugs'] input").fill('复发一')
+  await expect(headCount).toHaveText('1 / 13 条')
+  await expect(page.locator(`${BUGS_LIST} [data-dswf-bug-row]`)).toHaveCount(1)
+})
+
+test('缺陷块取证截图：双主题落 .forge/tmp/m2-evidence/20/', async ({
+  page,
+}) => {
+  await openBugs(page)
+  await page.locator("[data-dswf-bug-row='bg-root']").click()
+  await expect(page.locator(`${BUGS_LIST} [data-dswf-bug-sub]`)).toHaveCount(3)
+  await page.screenshot({ path: `${BUGS_EVIDENCE_DIR}/bugs-light.png` })
+  await control(page, 'theme', 'dark').click()
+  await expect(page.locator('body')).toHaveAttribute('data-ds-dark-theme', '')
+  await page.screenshot({ path: `${BUGS_EVIDENCE_DIR}/bugs-dark.png` })
+  await control(page, 'theme', 'light').click()
+})
