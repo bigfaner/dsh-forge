@@ -1,44 +1,34 @@
 import { useId, useState } from 'react'
-import type { ReactElement } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 import {
   SegmentedControl,
   type SegmentedControlOption,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { DetailModal } from './detail-modal.js'
-import {
-  GoalTaskBody,
-  type GoalTaskView,
-  type TaskViewBuilder,
-} from '../blocks/task-loop/goal-task-card.js'
 import type {
-  OpenSessionPort,
-  SessionSummaryPort,
-} from '../ports/session-summary.js'
-import type { AcWireVariant } from '../blocks/task-loop/ac-links.js'
-import type {
-  AcWireGoalView,
+  GoalTaskView,
   AcWireTaskView,
-} from '../blocks/task-loop/ac-wire-view-types.js'
+} from '../ports/ac-wire-view-types.js'
 
-const VIEW_OPTIONS: readonly SegmentedControlOption<GoalTaskView>[] = [
-  { value: 'wires', label: 'AC 连线' },
-  { value: 'dag', label: 'DAG' },
-  { value: 'swimlane', label: '泳道' },
-]
+export type TaskModalBodyBuilder = (
+  view: GoalTaskView,
+  onViewChange: (view: GoalTaskView) => void,
+) => ReactNode
 
 export interface TaskModalProps {
   readonly open: boolean
   readonly onClose: () => void
   readonly specSlug: string
   readonly specTitle: string
-  readonly goals: readonly AcWireGoalView[]
   readonly tasks: readonly AcWireTaskView[]
-  readonly sessionSummary?: SessionSummaryPort
-  readonly openSession?: OpenSessionPort
-  readonly variant?: AcWireVariant
-  readonly renderDagView?: TaskViewBuilder
-  readonly renderSwimlaneView?: TaskViewBuilder
+  readonly renderBody: TaskModalBodyBuilder
 }
+
+const VIEW_OPTIONS: readonly SegmentedControlOption<GoalTaskView>[] = [
+  { value: 'wires', label: 'AC 连线' },
+  { value: 'dag', label: 'DAG' },
+  { value: 'swimlane', label: '泳道' },
+]
 
 const TASK_MODAL_CSS = `
 .dswf-tmodal.dswf-wb { position: static; height: auto; min-height: 0; background: transparent; gap: calc(var(--dsw-font-m-18-line-height) / 2); }
@@ -60,19 +50,7 @@ function ensureTaskModalStyles(): void {
 }
 
 export function TaskModal(props: TaskModalProps): ReactElement {
-  const {
-    open,
-    onClose,
-    specSlug,
-    specTitle,
-    goals,
-    tasks,
-    sessionSummary,
-    openSession,
-    variant = 'modal',
-    renderDagView,
-    renderSwimlaneView,
-  } = props
+  const { open, onClose, specSlug, specTitle, tasks, renderBody } = props
   ensureTaskModalStyles()
   const [view, setView] = useState<GoalTaskView>('wires')
   const segId = useId()
@@ -102,17 +80,7 @@ export function TaskModal(props: TaskModalProps): ReactElement {
             />
           </span>
         </div>
-        <GoalTaskBody
-          goals={goals}
-          tasks={tasks}
-          sessionSummary={sessionSummary}
-          openSession={openSession}
-          variant={variant}
-          renderDagView={renderDagView}
-          renderSwimlaneView={renderSwimlaneView}
-          view={view}
-          onViewChange={setView}
-        />
+        {renderBody(view, setView)}
       </div>
     </DetailModal>
   )

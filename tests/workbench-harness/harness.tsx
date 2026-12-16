@@ -8,7 +8,10 @@ import { HeaderSegment } from '../../plugins/forge/ui/workbench/page/header.js'
 import { WorkbenchFrame } from '../../plugins/forge/ui/workbench/layout/index.js'
 import type { WorkbenchPhase } from '../../plugins/forge/ui/workbench/layout/overlay.js'
 import { fixtureService } from './fixture-service.js'
-import { GoalTaskCard } from '../../plugins/forge/ui/workbench/blocks/task-loop/goal-task-card.js'
+import {
+  GoalTaskBody,
+  GoalTaskCard,
+} from '../../plugins/forge/ui/workbench/blocks/task-loop/goal-task-card.js'
 import { openTaskFromKeyboard } from '../../plugins/forge/ui/workbench/blocks/task-loop/task-detail.js'
 import type { SessionSummaryPort } from '../../plugins/forge/ui/workbench/ports/session-summary.js'
 import {
@@ -373,17 +376,33 @@ function TaskModalScenario(): ReactElement {
         onClose={() => setOpen(false)}
         specSlug="forge-workbench-panorama"
         specTitle="工作台 M2：概览与 Spec 详情"
-        goals={AC_WIRE_GOALS}
         tasks={AC_WIRE_TASKS}
-        sessionSummary={AC_WIRE_SESSION_SUMMARY}
+        renderBody={(view, onViewChange) => (
+          <GoalTaskBody
+            goals={AC_WIRE_GOALS}
+            tasks={AC_WIRE_TASKS}
+            sessionSummary={AC_WIRE_SESSION_SUMMARY}
+            variant="modal"
+            view={view}
+            onViewChange={onViewChange}
+          />
+        )}
       />
       <TaskModal
         open={emptyOpen}
         onClose={() => setEmptyOpen(false)}
         specSlug="zero-task-spec"
         specTitle="零任务 Spec（夹具）"
-        goals={[]}
         tasks={[]}
+        renderBody={(view, onViewChange) => (
+          <GoalTaskBody
+            goals={[]}
+            tasks={[]}
+            variant="modal"
+            view={view}
+            onViewChange={onViewChange}
+          />
+        )}
       />
     </>
   )

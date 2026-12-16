@@ -7,7 +7,8 @@ import type { ReactNode } from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { TaskDetailModal } from './task-detail-modal.js'
-import type { AcWireTaskView } from '../blocks/task-loop/ac-wire-view-types.js'
+import { TaskDetailContent } from '../blocks/task-loop/task-detail.js'
+import type { AcWireTaskView } from '../ports/ac-wire-view-types.js'
 
 let root: ReturnType<typeof createRoot> | undefined
 let container: HTMLElement | undefined
@@ -38,6 +39,16 @@ const TASK: AcWireTaskView = {
   sessionIds: ['s-live'],
 }
 
+const CONTENT = (
+  <TaskDetailContent
+    task={TASK}
+    sessionSummary={{
+      summaryOf: (id) => ({ title: `会话 ${id}`, ended: false }),
+    }}
+    openSession={{ openSession: () => {} }}
+  />
+)
+
 describe('TaskDetailModal（官方 Modal 壳复用——detail/ 任务详情浮层）', () => {
   it('打开时标题「任务 · 编号 标题」、内容 = 行内展开同一业务组件；关闭回调直达', () => {
     const openedSessions: string[] = []
@@ -46,14 +57,19 @@ describe('TaskDetailModal（官方 Modal 壳复用——detail/ 任务详情浮�
         open
         onClose={() => {}}
         task={TASK}
-        sessionSummary={{
-          summaryOf: (id) => ({ title: `会话 ${id}`, ended: false }),
-        }}
-        openSession={{
-          openSession: (id) => {
-            openedSessions.push(id)
-          },
-        }}
+        content={
+          <TaskDetailContent
+            task={TASK}
+            sessionSummary={{
+              summaryOf: (id) => ({ title: `会话 ${id}`, ended: false }),
+            }}
+            openSession={{
+              openSession: (id) => {
+                openedSessions.push(id)
+              },
+            }}
+          />
+        }
       />,
     )
     const dialog = document.querySelector('[role="dialog"][aria-modal="true"]')
@@ -72,13 +88,22 @@ describe('TaskDetailModal（官方 Modal 壳复用——detail/ 任务详情浮�
   })
 
   it('closed = 不渲染浮层', () => {
-    mount(<TaskDetailModal open={false} onClose={() => {}} task={TASK} />)
+    mount(
+      <TaskDetailModal
+        open={false}
+        onClose={() => {}}
+        task={TASK}
+        content={CONTENT}
+      />,
+    )
     expect(document.querySelector('[role="dialog"]')).toBeNull()
   })
 
   it('关闭钮触发 onClose（焦点还原由 DetailModal 壳承担）', () => {
     const onClose = vi.fn()
-    mount(<TaskDetailModal open onClose={onClose} task={TASK} />)
+    mount(
+      <TaskDetailModal open onClose={onClose} task={TASK} content={CONTENT} />,
+    )
     const close = document.querySelector<HTMLElement>('[aria-label="关闭"]')
     expect(close).not.toBeNull()
     act(() => close!.click())

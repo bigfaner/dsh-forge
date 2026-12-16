@@ -7,7 +7,7 @@ import type { ReactNode } from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { openTaskFromKeyboard, TaskDetailContent } from './task-detail.js'
-import type { AcWireTaskView } from './ac-wire-view-types.js'
+import type { AcWireTaskView } from '../../ports/ac-wire-view-types.js'
 import type { SessionSummaryPort } from '../../ports/session-summary.js'
 
 let root: ReturnType<typeof createRoot> | undefined

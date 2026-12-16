@@ -6,7 +6,7 @@ import type {
   OpenSessionPort,
   SessionSummaryPort,
 } from '../../ports/session-summary.js'
-import type { AcWireTaskView } from './ac-wire-view-types.js'
+import type { AcWireTaskView } from '../../ports/ac-wire-view-types.js'
 
 export const TASK_DETAIL_CSS = `
 .dswf-task-detail { display: flex; flex-direction: column; gap: var(--dsw-radius-sm); border-top: 0.5px solid var(--dsw-alias-border-l1); padding: var(--dsw-radius-sm); }

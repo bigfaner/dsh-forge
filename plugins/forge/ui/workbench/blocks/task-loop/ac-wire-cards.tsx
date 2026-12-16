@@ -10,7 +10,7 @@ import type {
 } from '../../ports/session-summary.js'
 import { TaskDetailContent } from './task-detail.js'
 import type { AcWireGoalPlan, AcWireTaskPlan } from './ac-wire-model.js'
-import type { AcWireTaskView } from './ac-wire-view-types.js'
+import type { AcWireTaskView } from '../../ports/ac-wire-view-types.js'
 
 function taskStatusToneOf(status: TaskStatus): WorkbenchStatusTone {
   switch (status) {

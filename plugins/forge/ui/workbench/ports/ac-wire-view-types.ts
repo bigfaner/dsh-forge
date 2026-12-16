@@ -1,5 +1,7 @@
-// AC 连线视图视图模型类型（组件 props 面——cards 与 view 共享，避免互相 import 成环）。
+import type { ReactNode } from 'react'
 import type { TaskStatus } from '@dsh-forge/lib-api/labels'
+
+export type AcWireVariant = 'detail' | 'modal'
 
 export interface AcWireGoalView {
   readonly goalKey: string
@@ -19,3 +21,8 @@ export interface AcWireTaskView {
   readonly criteria: readonly string[]
   readonly sessionIds: readonly string[]
 }
+
+export type GoalTaskView = 'wires' | 'dag' | 'swimlane'
+
+export type OpenTaskCallback = (taskKey: string) => void
+export type TaskViewBuilder = (openTask: OpenTaskCallback) => ReactNode

@@ -1,7 +1,7 @@
 // 「目标与任务」卡：卡头左标题与任务条数、右官方 SegmentedControl 三视图切换（AC 连线默认｜DAG｜泳道）；
 // 中段三视图主体 GoalTaskBody 为详情页与任务弹窗共用的同一业务组件。
 import { useId, useState } from 'react'
-import type { ReactElement, ReactNode } from 'react'
+import type { ReactElement } from 'react'
 import {
   SegmentedControl,
   type SegmentedControlOption,
@@ -13,14 +13,17 @@ import type {
   SessionSummaryPort,
 } from '../../ports/session-summary.js'
 import { TaskDetailModal } from '../../detail/task-detail-modal.js'
-import { ensureAcWireLinkStyles, type AcWireVariant } from './ac-links.js'
+import { ensureAcWireLinkStyles } from './ac-links.js'
 import { AcWireView } from './ac-wire-view.js'
-import type { AcWireGoalView, AcWireTaskView } from './ac-wire-view-types.js'
-
-export type GoalTaskView = 'wires' | 'dag' | 'swimlane'
-
-export type OpenTaskCallback = (taskKey: string) => void
-export type TaskViewBuilder = (openTask: OpenTaskCallback) => ReactNode
+import { TaskDetailContent } from './task-detail.js'
+import type {
+  AcWireVariant,
+  AcWireGoalView,
+  AcWireTaskView,
+  GoalTaskView,
+  OpenTaskCallback,
+  TaskViewBuilder,
+} from '../../ports/ac-wire-view-types.js'
 
 const VIEW_OPTIONS: readonly SegmentedControlOption<GoalTaskView>[] = [
   { value: 'wires', label: 'AC 连线' },
@@ -107,8 +110,13 @@ export function GoalTaskBody(props: GoalTaskBodyProps): ReactElement {
           open
           onClose={() => setDetailTaskKey(undefined)}
           task={detailTask}
-          sessionSummary={sessionSummary}
-          openSession={openSession}
+          content={
+            <TaskDetailContent
+              task={detailTask}
+              sessionSummary={sessionSummary}
+              openSession={openSession}
+            />
+          }
         />
       )}
     </>

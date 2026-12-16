@@ -2,7 +2,7 @@
 import type { ReactElement } from 'react'
 import type { WireLink } from './ac-wire-geometry.js'
 
-export type AcWireVariant = 'detail' | 'modal'
+export type { AcWireVariant } from '../../ports/ac-wire-view-types.js'
 
 export interface AcWireEndpoint {
   readonly kind: 'ac' | 'task'

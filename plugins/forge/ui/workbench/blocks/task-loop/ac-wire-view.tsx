@@ -17,9 +17,15 @@ import { AcWireGoalCard, AcWireTaskRow } from './ac-wire-cards.js'
 import { measureWires, type WireLink } from './ac-wire-geometry.js'
 import { planAcWires } from './ac-wire-model.js'
 import { ensureAcWireStyles } from './ac-wire-styles.js'
-import type { AcWireGoalView, AcWireTaskView } from './ac-wire-view-types.js'
+import type {
+  AcWireGoalView,
+  AcWireTaskView,
+} from '../../ports/ac-wire-view-types.js'
 
-export type { AcWireGoalView, AcWireTaskView } from './ac-wire-view-types.js'
+export type {
+  AcWireGoalView,
+  AcWireTaskView,
+} from '../../ports/ac-wire-view-types.js'
 
 const STACK_BREAKPOINT = 900 // 堆叠断点（原型 L787）：宽度经容器观测，禁窗口监听
 
