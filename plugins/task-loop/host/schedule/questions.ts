@@ -372,19 +372,15 @@ export async function askSpecSelection(
   if (candidates.kind === 'unavailable')
     return { kind: 'failed', reason: candidates.reason }
   if (candidates.options.length === 0) return { kind: 'empty' }
-  const linkedOf = linkedLabelOf
   const question = {
     id: SPEC_SELECTION_QUESTION_ID,
     header: '编排建链',
     question:
       '选择要串成自动编排链的 spec（可多选，执行顺序按 roadmap/milestone 分组排列）',
-    detail: candidates.options
-      .map((o) => `- ${o.slug}（${linkedOf(o)}）`)
-      .join('\n'),
     multiSelect: true,
     options: candidates.options.map((o) => ({
       label: o.slug,
-      description: linkedOf(o),
+      description: linkedLabelOf(o),
     })),
   }
   const outcome = await askAndReadSelected(question, input)
@@ -418,7 +414,6 @@ export async function askNodeRemovalSelection(input: {
     id: REMOVE_SELECTION_QUESTION_ID,
     header: '编排移除',
     question: '选择要从编排链移除的节点（可多选；链头与已收口节点不可移除）',
-    detail: candidates.map((slug) => `- ${slug}`).join('\n'),
     multiSelect: true,
     options: candidates.map((slug) => ({ label: slug })),
   }
@@ -452,9 +447,6 @@ export async function askNodeAppendSelection(input: {
     header: '编排追加',
     question:
       '选择要追加到编排链的 spec（可多选，追加顺序按 roadmap/milestone 分组排列）',
-    detail: candidates.options
-      .map((o) => `- ${o.slug}（${linkedLabelOf(o)}）`)
-      .join('\n'),
     multiSelect: true,
     options: candidates.options.map((o) => ({
       label: o.slug,
