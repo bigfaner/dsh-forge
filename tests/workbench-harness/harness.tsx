@@ -8,6 +8,8 @@ import { HeaderSegment } from '../../plugins/forge/ui/workbench/page/header.js'
 import { WorkbenchFrame } from '../../plugins/forge/ui/workbench/layout/index.js'
 import type { WorkbenchPhase } from '../../plugins/forge/ui/workbench/layout/overlay.js'
 import { fixtureService } from './fixture-service.js'
+import { AcWireView } from '../../plugins/forge/ui/workbench/blocks/task-loop/ac-wire-view.js'
+import type { SessionSummaryPort } from '../../plugins/forge/ui/workbench/ports/session-summary.js'
 
 const WIDTH_PRESETS = [2100, 1440, 788] as const
 type WidthPreset = (typeof WIDTH_PRESETS)[number]
@@ -18,7 +20,7 @@ type PhaseOption = WorkbenchPhase
 const SESSION_MODES = ['visible', 'hidden', 'empty'] as const
 type SessionMode = (typeof SESSION_MODES)[number]
 
-const BLOCKS_SCENARIOS = ['page', 'secondary', 'crumb'] as const
+const BLOCKS_SCENARIOS = ['page', 'secondary', 'crumb', 'ac-wire'] as const
 type BlocksScenario = (typeof BLOCKS_SCENARIOS)[number]
 
 const CRUMB_DIRECTORIES = [
@@ -95,6 +97,73 @@ const SECONDARY_SCENARIO_BLOCKS = [
     content: <TallBlockContent anchor="secondary-bugs" />,
   },
 ] as const
+
+// AC 连线场景数据（夹具替身只落测试目录）：覆盖精确对齐、前缀对齐、不可对齐、
+// ×2 承载与执行会话三态（运行中 / 已结束 / 概要缺席）。
+const AC_WIRE_GOALS = [
+  {
+    goalKey: 'g1',
+    label: 'G1',
+    name: 'AC 连线视图呈现',
+    acs: [
+      { acKey: 'a1', criterion: '左列按 Goal 分组呈现 AC 清单' },
+      { acKey: 'a2', criterion: '连线按判据对齐规则逐条推导' },
+    ],
+  },
+  {
+    goalKey: 'g2',
+    label: 'G2',
+    name: '任务行承载会话信息',
+    acs: [{ acKey: 'a3', criterion: '任务行次行呈现执行会话' }],
+  },
+] as const
+
+const AC_WIRE_TASKS = [
+  {
+    taskKey: 't1',
+    localId: '3.1',
+    title: 'AC 连线视图精确对齐呈现',
+    status: 'completed' as const,
+    criteria: ['左列按 Goal 分组呈现 AC 清单'],
+    sessionIds: ['s-live'],
+  },
+  {
+    taskKey: 't2',
+    localId: '3.2',
+    title: '连线按判据对齐规则逐条推导的连线呈现',
+    status: 'in_progress' as const,
+    criteria: ['连线按判据对齐规则逐条推导的连线呈现'],
+    sessionIds: ['s-live', 's-ended'],
+  },
+  {
+    taskKey: 't3',
+    localId: '3.3',
+    title: '判据与 AC 全对不上的任务',
+    status: 'pending' as const,
+    criteria: ['与任何 Goal AC 都对不上的判据'],
+    sessionIds: ['s-gone'],
+  },
+  {
+    taskKey: 't4',
+    localId: '3.4',
+    title: '与 3.1 承载同一 AC 的任务',
+    status: 'blocked' as const,
+    criteria: ['左列按 Goal 分组呈现 AC 清单'],
+    sessionIds: [],
+  },
+] as const
+
+const AC_WIRE_SESSION_SUMMARY: SessionSummaryPort = {
+  summaryOf: (sessionId) => {
+    if (sessionId === 's-live') {
+      return { title: '实现 AC 连线视图（运行中）', ended: false }
+    }
+    if (sessionId === 's-ended') {
+      return { title: '夹具已结束会话', ended: true }
+    }
+    return undefined
+  },
+}
 
 function ControlBar(props: {
   readonly width: WidthPreset
@@ -315,6 +384,45 @@ export function WorkbenchHarness(): ReactElement {
                 />
               ),
               main: null,
+              pageViews: null,
+              session: null,
+              overlay: null,
+            }}
+          />
+        ) : blocks === 'ac-wire' ? (
+          <WorkbenchFrame
+            service={fixtureService}
+            entry={{ id: 'forge-workbench-harness-ac-wire' }}
+            active={active}
+            conversation={null}
+            phase={phase}
+            stateMessage={stateMessage}
+            onRetry={() => setRetryCount((count) => count + 1)}
+            blocks={[]}
+            slots={{
+              header: null,
+              main: (
+                <div
+                  className="dswf-wb-block"
+                  data-dswf-fixture-ac-wire-block=""
+                >
+                  <div className="dswf-block-head">
+                    <h2 className="dswf-block-head-title">
+                      目标与任务（夹具）
+                      <span className="dswf-block-head-count">
+                        {`${AC_WIRE_TASKS.length} 条`}
+                      </span>
+                    </h2>
+                  </div>
+                  <div className="dswf-wb-block-body">
+                    <AcWireView
+                      goals={AC_WIRE_GOALS}
+                      tasks={AC_WIRE_TASKS}
+                      sessionSummary={AC_WIRE_SESSION_SUMMARY}
+                    />
+                  </div>
+                </div>
+              ),
               pageViews: null,
               session: null,
               overlay: null,

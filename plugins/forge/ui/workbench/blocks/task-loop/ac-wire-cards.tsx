@@ -1,0 +1,126 @@
+// 目标卡与任务卡子组件：目标卡「目标：」+ 编号名称（可收起，收起时连线从卡头锚点出发）；
+// 任务行两行——首行「任务：」+ 编号标题 + 状态胶囊 + AC 条数，次行执行会话；不重复阻塞徽标、无 AC 编号标签。
+import type { ReactElement, ReactNode } from 'react'
+import { TASK_STATUS_LABELS, type TaskStatus } from '@dsh-forge/lib-api/labels'
+import { StatusChip } from '../../atomic/status-chip.js'
+import type { WorkbenchStatusTone } from '../../atomic/status-tone.js'
+import type { SessionSummaryPort } from '../../ports/session-summary.js'
+import type { AcWireGoalPlan, AcWireTaskPlan } from './ac-wire-model.js'
+import type { AcWireTaskView } from './ac-wire-view-types.js'
+
+function taskStatusToneOf(status: TaskStatus): WorkbenchStatusTone {
+  switch (status) {
+    case 'completed':
+      return 'done'
+    case 'blocked':
+    case 'rejected':
+    case 'interrupted':
+      return 'blocked'
+    case 'in_progress':
+      return 'ongoing'
+    case 'pending':
+      return 'todo'
+    default:
+      return 'neutral'
+  }
+}
+
+function sessionLineOf(
+  sessionId: string,
+  sessionSummary: SessionSummaryPort | undefined,
+): ReactNode {
+  const summary = sessionSummary?.summaryOf(sessionId)
+  if (summary === undefined) {
+    return (
+      <span className="is-muted" key={sessionId}>
+        会话不可用
+      </span>
+    )
+  }
+  if (summary.ended) {
+    return (
+      <span className="is-muted" key={sessionId}>
+        {`会话已结束 · ${summary.title}`}
+      </span>
+    )
+  }
+  return <span key={sessionId}>{`◈ ${summary.title}`}</span>
+}
+
+export function AcWireGoalCard(props: {
+  readonly goal: AcWireGoalPlan
+  readonly collapsed: boolean
+  readonly onToggle: (goalKey: string) => void
+}): ReactElement {
+  const { goal, collapsed, onToggle } = props
+  return (
+    <div
+      className={collapsed ? 'dswf-acw-goal is-collapsed' : 'dswf-acw-goal'}
+      data-dswf-acw-goal={goal.goalKey}
+    >
+      <button
+        type="button"
+        className="dswf-acw-goal-head"
+        data-dswf-acw-goal-head={goal.goalKey}
+        onClick={() => onToggle(goal.goalKey)}
+      >
+        <span className="dswf-acw-goal-lead">目标：</span>
+        <span className="dswf-acw-goal-label">{goal.label}</span>
+        <span className="dswf-acw-goal-name">{goal.name}</span>
+        <span className="dswf-acw-goal-caret" aria-hidden="true">
+          ▸
+        </span>
+        <span className="dswf-acw-anchor" aria-hidden="true" />
+      </button>
+      {collapsed ? null : (
+        <div className="dswf-acw-acs">
+          {goal.acs.map((ac) => (
+            <div
+              key={ac.acKey}
+              className="dswf-acw-ac"
+              data-dswf-acw-ac={ac.acKey}
+            >
+              <span className="dswf-acw-ac-text">{ac.criterion}</span>
+              {ac.carrierTaskKeys.length > 1 ? (
+                <StatusChip
+                  status="neutral"
+                  label={`×${ac.carrierTaskKeys.length} 承载`}
+                />
+              ) : null}
+              <span className="dswf-acw-anchor" aria-hidden="true" />
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function AcWireTaskRow(props: {
+  readonly view: AcWireTaskView
+  readonly plan: AcWireTaskPlan
+  readonly sessionSummary: SessionSummaryPort | undefined
+}): ReactElement {
+  const { view, plan, sessionSummary } = props
+  return (
+    <div className="dswf-acw-task" data-dswf-acw-task={view.taskKey}>
+      <div className="dswf-acw-task-main">
+        <span className="dswf-acw-task-lead">任务：</span>
+        <span className="dswf-acw-task-local">{view.localId}</span>
+        <span className="dswf-acw-task-title">{view.title}</span>
+        {plan.aligned ? null : <StatusChip status="neutral" label="不可对齐" />}
+        <StatusChip
+          status={taskStatusToneOf(view.status)}
+          label={TASK_STATUS_LABELS[view.status].zh}
+        />
+        <span className="dswf-acw-task-count">{`AC ${view.criteria.length} 条`}</span>
+        <span className="dswf-acw-anchor" aria-hidden="true" />
+      </div>
+      {view.sessionIds.length === 0 ? null : (
+        <div className="dswf-acw-task-meta">
+          {view.sessionIds.map((id) => sessionLineOf(id, sessionSummary))}
+        </div>
+      )}
+    </div>
+  )
+}
