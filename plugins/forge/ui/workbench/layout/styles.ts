@@ -90,6 +90,27 @@ export const WORKBENCH_LAYOUT_CSS = `
 .dswf-wb .dswf-search-input { flex: 1 1 auto; min-width: 0; }
 .dswf-wb .dswf-search-reset { position: absolute; right: ${T.xs}; display: inline-flex; align-items: center; justify-content: center; width: ${T.lh22}; height: ${T.lh22}; padding: 0; border: none; border-radius: ${T.xs}; background: transparent; color: var(--dsw-alias-label-tertiary); cursor: pointer; }
 .dswf-wb .dswf-search-reset:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
+
+/* 顶栏面包屑：Forge › 项目名称 › Spec slug（ui-usage §1；刻度原型为唯一出处，无法令牌化处逐行 dsw-raw 注记） */
+.dswf-wb .dswf-crumb { display: flex; align-items: center; gap: ${T.sm}; min-width: 0; }
+.dswf-wb .dswf-crumb-root { flex: none; border: none; background: transparent; padding: 0; font: var(--dsw-font-xs-13); font-weight: 600; color: var(--dsw-alias-label-primary); }
+.dswf-wb button.dswf-crumb-root { cursor: pointer; }
+.dswf-wb .dswf-crumb-sep { flex: none; font: var(--dsw-font-xxs-12); color: var(--dsw-alias-label-tertiary); }
+.dswf-wb .dswf-crumb-chip { display: inline-flex; align-items: center; min-width: 0; height: 24px; /* dsw-raw 原型 .crumb-chip 刻度（原型 L432，官方无 24px 尺度令牌） */ padding: 0 10px; /* dsw-raw 原型内距 */ border: ${STROKE} var(--dsw-alias-border-l2); border-radius: ${PILL}; background: transparent; color: var(--dsw-alias-label-primary); font: var(--dsw-font-xxs-12); font-family: var(--ds-font-family-code, monospace); /* dsw-raw 官方主题无等宽族令牌（docs.css 同款豁免） */ white-space: nowrap; }
+.dswf-wb button.dswf-crumb-chip { cursor: pointer; }
+@media (hover: hover) { .dswf-wb button.dswf-crumb-chip:hover { background: var(--dsw-alias-interactive-bg-hover); } }
+
+/* 项目信息卡（官方 HoverCard compact 卡面）：深底白字、标签列 78px、值等宽、仅可达行带复制图标（原型 .proj-tip L104-118） */
+.dswf-wb .dswf-crumb-tip { display: flex; flex-direction: column; gap: ${T.xs}; min-width: 280px; /* dsw-raw 原型 min-width */ color: var(--dsw-alias-hovercard-label-primary); font-size: var(--dsw-font-xxxs-11-font-size); line-height: 20px; /* dsw-raw 原型行高 */ white-space: nowrap; }
+.dswf-wb .dswf-crumb-tip-head { flex: none; padding-bottom: ${T.xs}; border-bottom: ${STROKE} color-mix(in srgb, var(--dsw-alias-hovercard-label-primary) 18%, transparent); }
+.dswf-wb .dswf-crumb-tip-row { display: flex; align-items: center; gap: ${T.sm}; min-width: 0; }
+.dswf-wb .dswf-crumb-tip-label { flex: none; width: 78px; /* dsw-raw 原型标签列宽 */ color: var(--dsw-alias-hovercard-label-secondary); }
+.dswf-wb .dswf-crumb-tip-value { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--ds-font-family-code, monospace); }
+.dswf-wb .dswf-crumb-tip-value.is-bad { color: var(--dsw-alias-hovercard-state-error); }
+.dswf-wb .dswf-crumb-tip-bad { flex: none; color: var(--dsw-alias-hovercard-state-error); }
+.dswf-wb .dswf-crumb-tip-copy { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; /* dsw-raw 原型命中区 */ padding: 0; border: none; border-radius: ${T.xs}; background: transparent; color: var(--dsw-alias-hovercard-label-secondary); cursor: pointer; }
+.dswf-wb .dswf-crumb-tip-copy:hover { background: color-mix(in srgb, white 7%, transparent); /* dsw-raw 原型悬停白 7% 底 */ color: var(--dsw-alias-hovercard-label-primary); }
+.dswf-wb .dswf-crumb-tip-foot { flex: none; color: var(--dsw-alias-hovercard-label-tertiary); }
 `
 
 export function ensureWorkbenchStyles(): void {

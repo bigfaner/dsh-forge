@@ -441,3 +441,109 @@ test('侧栏展开与窄排布下无单字竖排且关键控件无裁切', async
     await control(page, 'phase', 'ready').click()
   }
 })
+
+const PROJECT_CHIP = "[data-dswf-crumb-chip='project']"
+const SPEC_CHIP = "[data-dswf-crumb-chip='spec']"
+
+test('面包屑两级与三级、胶囊等宽刻度与回概览回调', async ({ page }) => {
+  await page.goto('/')
+  await control(page, 'blocks', 'crumb').click()
+
+  // 概览页两级：Forge › 项目名称，末级 slug 缺席
+  await expect(page.locator('[data-dswf-crumb-root]')).toHaveText('Forge')
+  await expect(page.locator(PROJECT_CHIP)).toHaveText('dsh-forge')
+  await expect(page.locator(SPEC_CHIP)).toHaveCount(0)
+  await expect(page.locator('[data-dswf-fixture-viewport]')).toHaveAttribute(
+    'data-dswf-fixture-crumb-view',
+    'overview',
+  )
+
+  // 胶囊刻度：等宽字体族 + 24px 高（原型 .crumb-chip）
+  const chip = await page.locator(PROJECT_CHIP).evaluate((el) => {
+    const style = getComputedStyle(el)
+    const rect = el.getBoundingClientRect()
+    return {
+      fontFamily: style.fontFamily,
+      height: rect.height,
+      monospace: style.fontFamily.toLowerCase().includes('mono'),
+    }
+  })
+  expect(chip.monospace, `胶囊字体族 ${chip.fontFamily} 应为等宽族`).toBe(true)
+  expect(
+    chip.height,
+    `胶囊高 ${chip.height}px 应为 24px（原型 .crumb-chip 刻度）`,
+  ).toBeGreaterThanOrEqual(23)
+  expect(chip.height).toBeLessThanOrEqual(25)
+
+  // 详情页三级 + slug Tooltip 三行不换行（非原生 title）
+  await control(page, 'view', 'detail').click()
+  await expect(page.locator(SPEC_CHIP)).toHaveText('forge-workbench-panorama')
+  await expect(page.locator('[data-dswf-fixture-viewport]')).toHaveAttribute(
+    'data-dswf-fixture-crumb-view',
+    'spec-detail',
+  )
+  await page.locator(SPEC_CHIP).hover()
+  const tooltip = page.locator('[role="tooltip"]').filter({
+    hasText: '标题：工作台 M2',
+  })
+  await expect(tooltip).toBeVisible()
+  const tipText = await tooltip.innerText()
+  expect(tipText).toContain('Spec')
+  expect(tipText).toContain('归属：')
+  const tipLines = await tooltip.evaluate((el) => el.getClientRects().length)
+  expect(tipLines, 'Tooltip 气泡整体应为单行盒（行内不换行）').toBe(1)
+
+  // 点 Forge 回概览（回调 props）：末级消失
+  await page.locator('[data-dswf-crumb-root]').click()
+  await expect(page.locator(SPEC_CHIP)).toHaveCount(0)
+})
+
+test('项目信息卡：四目录行、不可达异常无复制图标、复制 Toast 居中', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+  await control(page, 'blocks', 'crumb').click()
+
+  await page.locator(PROJECT_CHIP).hover()
+  const card = page.locator('[data-dswf-project-tip]')
+  await expect(card).toBeVisible()
+  // 首行「项目 <名称>」+ 四目录行（三可达 + 一不可达）
+  await expect(card.locator("[data-dswf-dir-row='ok']")).toHaveCount(3)
+  await expect(card.locator("[data-dswf-dir-row='bad']")).toHaveCount(1)
+  await expect(card.locator('[data-dswf-project-tip-head]')).toContainText(
+    '项目 dsh-forge',
+  )
+  // 不可达行：红字「异常」标注、无复制图标；可达行均有复制图标
+  await expect(
+    card.locator("[data-dswf-dir-row='bad'] .dswf-crumb-tip-bad"),
+  ).toHaveText('异常')
+  await expect(
+    card.locator("[data-dswf-dir-row='bad'] [data-dswf-dir-copy]"),
+  ).toHaveCount(0)
+  await expect(card.locator('[data-dswf-dir-copy]')).toHaveCount(3)
+  // 汇总行「N 项目录服务降级」
+  await expect(card.locator('[data-dswf-dir-degraded]')).toHaveText(
+    '1 项目录服务降级',
+  )
+
+  // 点复制图标：剪贴板 = 目录路径，官方 Toast 在屏幕中央上方提示「已复制<标签>」
+  await card.locator("[data-dswf-dir-copy='文档位置']").click()
+  const clipboard = await page.evaluate(() => navigator.clipboard.readText())
+  expect(clipboard, '剪贴板应为该目录路径').toBe(
+    'Z:\\project\\dsh\\dsh-forge\\.forge',
+  )
+  const toast = page.locator('[role="alert"]').filter({ hasText: '已复制' })
+  await expect(toast).toBeVisible()
+  await expect(toast).toHaveText('已复制文档位置')
+  const toastBox = await toast.boundingBox()
+  if (toastBox === null) throw new Error('Toast 取框失败')
+  const viewportWidth = await page.evaluate(() => window.innerWidth)
+  expect(
+    Math.abs(toastBox.x + toastBox.width / 2 - viewportWidth / 2),
+    `Toast 水平中心应居中（偏移应 ≤ 4px）`,
+  ).toBeLessThanOrEqual(4)
+  expect(toastBox.y, `Toast 顶部 ${toastBox.y}px 应在屏幕上方`).toBeLessThan(
+    100,
+  )
+})

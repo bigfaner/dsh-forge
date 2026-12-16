@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react'
 import type { ReactElement } from 'react'
 import { ForgeWorkbenchPage } from '../../plugins/forge/ui/workbench/page/index.js'
+import { HeaderSegment } from '../../plugins/forge/ui/workbench/page/header.js'
 import { WorkbenchFrame } from '../../plugins/forge/ui/workbench/layout/index.js'
 import type { WorkbenchPhase } from '../../plugins/forge/ui/workbench/layout/overlay.js'
 import { fixtureService } from './fixture-service.js'
@@ -17,8 +18,23 @@ type PhaseOption = WorkbenchPhase
 const SESSION_MODES = ['visible', 'hidden', 'empty'] as const
 type SessionMode = (typeof SESSION_MODES)[number]
 
-const BLOCKS_SCENARIOS = ['page', 'secondary'] as const
+const BLOCKS_SCENARIOS = ['page', 'secondary', 'crumb'] as const
 type BlocksScenario = (typeof BLOCKS_SCENARIOS)[number]
+
+const CRUMB_DIRECTORIES = [
+  {
+    label: '文档位置',
+    path: 'Z:\\project\\dsh\\dsh-forge\\.forge',
+    reachable: true,
+  },
+  {
+    label: 'Worktree根目录',
+    path: 'Z:\\project\\dsh\\dsh-forge\\.forge\\worktrees\\plugins',
+    reachable: true,
+  },
+  { label: 'forge 根', path: 'Z:\\project\\dsh\\dsh-forge', reachable: true },
+  { label: '知识库根', path: 'Z:\\missing\\knowledge-root', reachable: false },
+] as const
 
 const EMPTY_MESSAGE = '主区暂无内容（夹具）'
 const ERROR_MESSAGE = '模拟加载失败（夹具）'
@@ -87,6 +103,7 @@ function ControlBar(props: {
   readonly session: SessionMode
   readonly phase: PhaseOption
   readonly blocks: BlocksScenario
+  readonly crumbDetail: boolean
   readonly retryCount: number
   readonly onWidth: (width: WidthPreset) => void
   readonly onDark: (dark: boolean) => void
@@ -94,6 +111,7 @@ function ControlBar(props: {
   readonly onSession: (mode: SessionMode) => void
   readonly onPhase: (phase: PhaseOption) => void
   readonly onBlocks: (scenario: BlocksScenario) => void
+  readonly onCrumbDetail: (detail: boolean) => void
 }): ReactElement {
   return (
     <div
@@ -171,11 +189,35 @@ function ControlBar(props: {
           key={scenario}
           ctl="blocks"
           value={scenario}
-          label={scenario === 'page' ? '页面装配' : '折叠场景'}
+          label={
+            scenario === 'page'
+              ? '页面装配'
+              : scenario === 'secondary'
+                ? '折叠场景'
+                : '面包屑'
+          }
           selected={props.blocks === scenario}
           onSelect={() => props.onBlocks(scenario)}
         />
       ))}
+      {props.blocks === 'crumb' ? (
+        <>
+          <ControlButton
+            ctl="view"
+            value="overview"
+            label="概览"
+            selected={!props.crumbDetail}
+            onSelect={() => props.onCrumbDetail(false)}
+          />
+          <ControlButton
+            ctl="view"
+            value="detail"
+            label="详情"
+            selected={props.crumbDetail}
+            onSelect={() => props.onCrumbDetail(true)}
+          />
+        </>
+      ) : null}
     </div>
   )
 }
@@ -187,6 +229,7 @@ export function WorkbenchHarness(): ReactElement {
   const [session, setSession] = useState<SessionMode>('empty')
   const [phase, setPhase] = useState<PhaseOption>('ready')
   const [blocks, setBlocks] = useState<BlocksScenario>('page')
+  const [crumbDetail, setCrumbDetail] = useState(false)
   const [retryCount, setRetryCount] = useState(0)
 
   useEffect(() => {
@@ -210,6 +253,7 @@ export function WorkbenchHarness(): ReactElement {
         session={session}
         phase={phase}
         blocks={blocks}
+        crumbDetail={crumbDetail}
         retryCount={retryCount}
         onWidth={setWidth}
         onDark={setDark}
@@ -217,10 +261,18 @@ export function WorkbenchHarness(): ReactElement {
         onSession={setSession}
         onPhase={setPhase}
         onBlocks={setBlocks}
+        onCrumbDetail={setCrumbDetail}
       />
       <div
         className="dswf-fx-viewport"
         data-dswf-fixture-viewport=""
+        data-dswf-fixture-crumb-view={
+          blocks === 'crumb'
+            ? crumbDetail
+              ? 'spec-detail'
+              : 'overview'
+            : undefined
+        }
         style={{ width }}
       >
         {blocks === 'page' ? (
@@ -234,6 +286,39 @@ export function WorkbenchHarness(): ReactElement {
             phase={phase}
             stateMessage={stateMessage}
             onRetry={() => setRetryCount((count) => count + 1)}
+          />
+        ) : blocks === 'crumb' ? (
+          <WorkbenchFrame
+            service={fixtureService}
+            entry={{ id: 'forge-workbench-harness-crumb' }}
+            active={active}
+            conversation={null}
+            phase={phase}
+            stateMessage={stateMessage}
+            onRetry={() => setRetryCount((count) => count + 1)}
+            blocks={[]}
+            slots={{
+              header: (
+                <HeaderSegment
+                  projectName="dsh-forge"
+                  directories={CRUMB_DIRECTORIES}
+                  spec={
+                    crumbDetail
+                      ? {
+                          slug: 'forge-workbench-panorama',
+                          title: '工作台 M2：概览与 Spec 详情',
+                          ownership: 'forge-workbench › M2 概览与 Spec 详情',
+                        }
+                      : undefined
+                  }
+                  onBackToOverview={() => setCrumbDetail(false)}
+                />
+              ),
+              main: null,
+              pageViews: null,
+              session: null,
+              overlay: null,
+            }}
           />
         ) : (
           <WorkbenchFrame
