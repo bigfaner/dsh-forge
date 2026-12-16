@@ -9,92 +9,20 @@
 // 任务已达成的 met）；未达成判据并入 unmatched 出参。零跨域 id——判据文本是唯一对齐键。
 import type { TaskAcResult, TaskRef } from './types.js'
 import {
+  alignCriterionAgainstSet,
+  alignSettledCriterion,
+  hasProperPrefixPair,
+  normalizeCriterion,
+} from '@dsh-forge/lib-api/ac-match-rules'
+import {
   decodeJson,
   STRING_ARRAY_SCHEMA,
   type JsonDecodeDiag,
 } from './json-decode.js'
 
-/**
- * 判据归一化（两步确定性纯函数）：① trim 去首尾空白；② 全半角折叠——
- * FF01–FF5E 全角 ASCII → 半角、U+3000 表意空格 → 半角空格，折叠后再次去首尾空白。
- * 不做内部空白合并/删除。对齐长度一律按归一化后计算。
- */
-export function normalizeCriterion(text: string): string {
-  let out = ''
-  for (const ch of text.trim()) {
-    const code = ch.codePointAt(0)
-    if (code === undefined) continue
-    if (code >= 0xff01 && code <= 0xff5e)
-      out += String.fromCodePoint(code - 0xfee0)
-    else if (code === 0x3000) out += ' '
-    else out += ch
-  }
-  return out.trim()
-}
-
-/** 前缀对齐下限（spec §2.1 已裁决）：短边 ≥ 长边的 60%（含等于）。 */
-const PREFIX_RATIO = 0.6
-
-/**
- * 判据集是否含互为前缀对（spec §2.1 第 4 步）：任两条归一化后判据中一条是另一条
- * 的真前缀（长度不等且 startsWith 成立）→ 该任务整体只启用相等对齐、不启用前缀对齐。
- * 任务级判定，不跨任务联动。
- */
-export function hasProperPrefixPair(criteria: readonly string[]): boolean {
-  const keys = criteria.map(normalizeCriterion)
-  return keys.some((a, i) =>
-    keys.some(
-      (b, j) =>
-        i !== j &&
-        a.length !== b.length &&
-        (a.startsWith(b) || b.startsWith(a)),
-    ),
-  )
-}
-
-/**
- * 单结算项 → 任务定义判据的下标对齐（spec §2.1 第 1、2 步 + 仲裁）。
- * 相等优先于前缀；前缀取匹配前缀（短边）最长者，并列取下标与结算项下标相同者；
- * 归一化后为空的结算项返回 null（不可对齐）。无候选同样返回 null。
- */
-export function alignSettledCriterion(
-  item: string,
-  definitionCriteria: readonly string[],
-  itemIndex: number,
-  options?: { readonly allowPrefix?: boolean },
-): number | null {
-  const allowPrefix = options?.allowPrefix ?? true
-  const ni = normalizeCriterion(item)
-  if (ni === '') return null
-  const keys = definitionCriteria.map(normalizeCriterion)
-  const eq = keys.indexOf(ni)
-  if (eq !== -1) return eq
-  if (!allowPrefix) return null
-  const prefixLenOf = (key: string): number => {
-    const [shorter, longer] = ni.length <= key.length ? [ni, key] : [key, ni]
-    return longer.startsWith(shorter) &&
-      shorter.length >= PREFIX_RATIO * longer.length
-      ? shorter.length
-      : 0
-  }
-  let bestIdx = -1
-  let bestLen = 0
-  keys.forEach((key, i) => {
-    const len = prefixLenOf(key)
-    if (len > bestLen) {
-      bestLen = len
-      bestIdx = i
-    }
-  })
-  if (bestIdx === -1) return null
-  const tieIdx =
-    keys[itemIndex] === undefined
-      ? -1
-      : prefixLenOf(keys[itemIndex]!) === bestLen
-        ? itemIndex
-        : -1
-  return tieIdx !== -1 ? tieIdx : bestIdx
-}
+// 对齐四条规则单源在 lib（@dsh-forge/lib-api/ac-match-rules）——本模块只做
+// 结算聚合投影的组合与重导出（任务域既有消费面 import 零改动），不复制规则本体。
+export { alignSettledCriterion, hasProperPrefixPair, normalizeCriterion }
 
 /** 结算侧输入（每任务一条——该任务最新结算行的 AC 核销快照 + 任务定义判据）。 */
 export interface AcSettledTask {
@@ -173,15 +101,13 @@ export function alignAcResultsToDefinition(
       ...(r.evidence !== undefined ? { evidence: r.evidence } : {}),
     }))
   }
-  const allowPrefix = !hasProperPrefixPair(definition)
   const metFlags: boolean[] = definition.map(() => false)
   const evidences: (string | undefined)[] = definition.map(() => undefined)
   acResults.forEach((result, itemIndex) => {
-    const aligned = alignSettledCriterion(
+    const aligned = alignCriterionAgainstSet(
       result.criterion,
       definition,
       itemIndex,
-      { allowPrefix },
     )
     if (aligned === null) return
     const criterion = definition[aligned]!
@@ -212,14 +138,11 @@ export function aggregateAcSettlements(
   const evidences: (string | undefined)[] = criteria.map(() => undefined)
   for (const task of settled) {
     const defCriteria = task.definitionCriteria ?? criteria
-    // 互为前缀禁用（spec §2.1 第 4 步）：判定按该任务自身判据集，任务级不跨任务联动
-    const allowPrefix = !hasProperPrefixPair(defCriteria)
     task.acResults.forEach((result, itemIndex) => {
-      const aligned = alignSettledCriterion(
+      const aligned = alignCriterionAgainstSet(
         result.criterion,
         defCriteria,
         itemIndex,
-        { allowPrefix },
       )
       if (aligned === null) return
       const defCriterion = defCriteria[aligned]!
