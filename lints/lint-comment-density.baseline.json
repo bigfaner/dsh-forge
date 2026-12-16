@@ -215,6 +215,8 @@
     "plugins/forge/ui/workbench/blocks/attention/attention-model.test.ts": 1,
     "plugins/forge/ui/workbench/blocks/attention/attention-model.ts": 1,
     "plugins/forge/ui/workbench/blocks/spec/basic-info-card.tsx": 2,
+    "plugins/forge/ui/workbench/blocks/spec/roadmap-block.tsx": 8,
+    "plugins/forge/ui/workbench/blocks/spec/roadmap-model.ts": 2,
     "plugins/forge/ui/workbench/blocks/spec/spec-detail.tsx": 2,
     "plugins/forge/ui/workbench/blocks/task-loop/ac-links.tsx": 3,
     "plugins/forge/ui/workbench/blocks/task-loop/ac-wire-cards.tsx": 2,

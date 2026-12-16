@@ -2677,3 +2677,200 @@ test('关联文档树取证截图：双主题落 .forge/tmp/m2-evidence/23/', as
   await page.screenshot({ path: `${DOC_EVIDENCE_DIR}/doc-tree-dark.png` })
   await control(page, 'theme', 'light').click()
 })
+
+// ── Roadmap 全景块（任务 11）：两行行形态、里程碑卡单行省略、Spec 行回调、展开更多 ──
+const ROADMAP = '[data-dswf-roadmap]'
+const ROADMAP_BODY = '[data-dswf-roadmap-body]'
+const ROADMAP_EVIDENCE_DIR = '.forge/tmp/m2-evidence/11'
+
+async function openRoadmap(page: Page): Promise<void> {
+  await page.goto('/')
+  await control(page, 'blocks', 'roadmap').click()
+  await expect(page.locator(ROADMAP)).toBeVisible()
+}
+
+test('Roadmap 行（AC-1）：每条两行（slug + 状态胶囊 + AC 条数 + 展开/收起、次行简介单行省略）、活跃优先终态垫底、默认 10 条与展开更多', async ({
+  page,
+}) => {
+  await openRoadmap(page)
+  await expect(
+    page.locator(`${ROADMAP} [data-dswf-block-head-count]`),
+  ).toHaveText('12 条')
+  const rows = page.locator(`${ROADMAP_BODY} [data-dswf-rm-item]`)
+  await expect(rows).toHaveCount(10)
+
+  // 活跃优先终态垫底：in_progress 与 awaiting_acceptance 在 pending/completed 之前
+  const order = await page.evaluate(() => {
+    const topOf = (slug: string) =>
+      document
+        .querySelector(`[data-dswf-rm-item='${slug}']`)
+        ?.getBoundingClientRect().top ?? -1
+    return {
+      inProgress: topOf('forge-workbench'),
+      awaiting: topOf('forge-workbench-panorama'),
+      pending: topOf('forge-npm-publish'),
+      completed: topOf('forge-single-package-install'),
+    }
+  })
+  expect(
+    order.inProgress < order.awaiting &&
+      order.awaiting < order.pending &&
+      order.pending < order.completed,
+    `排序应活跃优先终态垫底（实测 ${JSON.stringify(order)}）`,
+  ).toBe(true)
+
+  const row = page.locator("[data-dswf-rm-item='forge-workbench']")
+  await expect(row.locator('.dswf-rm-slug')).toHaveText('forge-workbench')
+  await expect(row.locator('.dswf-rm-acnt')).toHaveText('AC 18 条')
+  await expect(row.locator('[data-dswf-rm-toggle]')).toHaveText('展开')
+
+  const brief = await page.evaluate(() => {
+    const el = document.querySelector(
+      "[data-dswf-rm-item='forge-workbench'] .dswf-rm-brief",
+    )
+    if (!(el instanceof HTMLElement)) return null
+    const style = getComputedStyle(el)
+    return {
+      white: style.whiteSpace,
+      overflow: style.textOverflow,
+      singleLine: el.getBoundingClientRect().height < 32,
+    }
+  })
+  if (brief === null) throw new Error('简介行取样失败')
+  expect(
+    brief.white === 'nowrap' &&
+      brief.overflow === 'ellipsis' &&
+      brief.singleLine,
+    `简介行应单行省略（实测 ${JSON.stringify(brief)}）`,
+  ).toBe(true)
+
+  await page.locator("[data-dswf-rm-toggle='forge-npm-publish']").click()
+  await expect(
+    page.locator("[data-dswf-rm-toggle='forge-npm-publish']"),
+  ).toHaveText('收起')
+  await expect(
+    page.locator("[data-dswf-rm-expanded='forge-npm-publish']"),
+  ).toHaveCount(1)
+  await page.locator("[data-dswf-rm-toggle='forge-npm-publish']").click()
+  await expect(
+    page.locator("[data-dswf-rm-expanded='forge-npm-publish']"),
+  ).toHaveCount(0)
+
+  await page.locator('[data-dswf-expand-more]').click()
+  await expect(rows).toHaveCount(12)
+  await expect(
+    page.locator('[data-dswf-rm-item][data-dswf-rm-open]'),
+  ).toHaveCount(0)
+})
+
+test('Roadmap 展开区（AC-2）：里程碑卡按序横排、标题行单行（编号+标题+状态胶囊）、超长省略不换行、in_progress now 态', async ({
+  page,
+}) => {
+  await openRoadmap(page)
+  await page.locator("[data-dswf-rm-toggle='forge-workbench']").click()
+  const expanded = page.locator("[data-dswf-rm-expanded='forge-workbench']")
+  await expect(expanded).toHaveCount(1)
+  await expect(expanded.locator('[data-dswf-rm-ms]')).toHaveCount(10)
+
+  // 单行标题：编号（等宽）→ 标题（超长省略）→ 状态胶囊，行高单行
+  const header = await page.evaluate(() => {
+    const el = document.querySelector("[data-dswf-rm-ms-h='wm-2']")
+    if (!(el instanceof HTMLElement)) return null
+    const title = el.querySelector('.dswf-rm-ms-ti')
+    if (!(title instanceof HTMLElement)) return null
+    const no = el.querySelector('.dswf-rm-ms-no')
+    if (!(no instanceof HTMLElement)) return null
+    const slug = document.querySelector('.dswf-rm-slug')
+    return {
+      titleOverflow: getComputedStyle(title).textOverflow,
+      titleWhite: getComputedStyle(title).whiteSpace,
+      singleLine: el.getBoundingClientRect().height < 28,
+      noMono:
+        slug !== null &&
+        getComputedStyle(no).fontFamily === getComputedStyle(slug).fontFamily,
+      chipInside: el.querySelector('.dswf-status-chip') !== null,
+    }
+  })
+  if (header === null) throw new Error('里程碑卡头取样失败')
+  expect(
+    header.titleOverflow === 'ellipsis' &&
+      header.titleWhite === 'nowrap' &&
+      header.singleLine,
+    `卡头标题应单行省略不换行（实测 ${JSON.stringify(header)}）`,
+  ).toBe(true)
+  expect(
+    header.noMono && header.chipInside,
+    `编号等宽、胶囊同行（实测 ${JSON.stringify(header)}）`,
+  ).toBe(true)
+
+  await expect(
+    page.locator("[data-dswf-rm-ms='wm-2'][data-dswf-rm-ms-now]"),
+  ).toHaveCount(1)
+  await expect(
+    page.locator("[data-dswf-rm-ms='wm-1'][data-dswf-rm-ms-now]"),
+  ).toHaveCount(0)
+
+  // 里程碑卡分页 +10：12 个里程碑展示 10 个 + 展开更多
+  await page.locator("[data-dswf-rm-ms-more='forge-workbench']").click()
+  await expect(
+    page.locator("[data-dswf-rm-expanded='forge-workbench'] [data-dswf-rm-ms]"),
+  ).toHaveCount(12)
+})
+
+test('Roadmap 展开区（AC-3）：卡内按 D10 直接关联列所挂 Spec、点 Spec 行进 Spec 详情回调、空关联显「暂无 Spec」', async ({
+  page,
+}) => {
+  await openRoadmap(page)
+  await page.locator("[data-dswf-rm-toggle='forge-workbench']").click()
+  const expanded = page.locator("[data-dswf-rm-expanded='forge-workbench']")
+
+  // wm-2 所挂 Spec（D10 直接关联）：实现中与草稿两行，7px 状态点
+  await expect(
+    expanded.locator("[data-dswf-rm-ms='wm-2'] [data-dswf-rm-spec]"),
+  ).toHaveCount(2)
+  await expect(
+    expanded.locator("[data-dswf-rm-ms='wm-3'] [data-dswf-rm-spec-none]"),
+  ).toHaveText('暂无 Spec')
+
+  await expanded
+    .locator("[data-dswf-rm-spec='forge-workbench-panorama']")
+    .click()
+  await expect(page.locator('[data-dswf-fx-opened-roadmap]')).toHaveAttribute(
+    'data-dswf-fx-opened-roadmap',
+    'spec:forge-workbench-panorama',
+  )
+
+  await page.locator("[data-dswf-rm-ms-h='wm-2']").click()
+  await expect(page.locator('[data-dswf-fx-opened-roadmap]')).toHaveAttribute(
+    'data-dswf-fx-opened-roadmap',
+    'milestone:forge-workbench#wm-2',
+  )
+  await page.locator("[data-dswf-rm-row='forge-workbench']").click()
+  await expect(page.locator('[data-dswf-fx-opened-roadmap]')).toHaveAttribute(
+    'data-dswf-fx-opened-roadmap',
+    'roadmap:forge-workbench',
+  )
+
+  // 翻页后（wm-12、wm-1 在第 2 页）wm-1 所挂 Spec 同样可点
+  await page.locator("[data-dswf-rm-ms-more='forge-workbench']").click()
+  await page
+    .locator("[data-dswf-rm-ms='wm-1']")
+    .locator("[data-dswf-rm-spec='forge-workbench-page-shell']")
+    .click()
+  await expect(page.locator('[data-dswf-fx-opened-roadmap]')).toHaveAttribute(
+    'data-dswf-fx-opened-roadmap',
+    'spec:forge-workbench-page-shell',
+  )
+})
+
+test('Roadmap 全景块取证截图：双主题落 .forge/tmp/m2-evidence/11/', async ({
+  page,
+}) => {
+  await openRoadmap(page)
+  await page.locator("[data-dswf-rm-toggle='forge-workbench']").click()
+  await page.screenshot({ path: `${ROADMAP_EVIDENCE_DIR}/roadmap-light.png` })
+  await control(page, 'theme', 'dark').click()
+  await expect(page.locator('body')).toHaveAttribute('data-ds-dark-theme', '')
+  await page.screenshot({ path: `${ROADMAP_EVIDENCE_DIR}/roadmap-dark.png` })
+  await control(page, 'theme', 'light').click()
+})

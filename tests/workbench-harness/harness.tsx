@@ -40,6 +40,11 @@ import {
   AttentionBlock,
   type AttentionDomainState,
 } from '../../plugins/forge/ui/workbench/blocks/attention/attention-block.js'
+import { RoadmapBlock } from '../../plugins/forge/ui/workbench/blocks/spec/roadmap-block.js'
+import type {
+  RoadmapLinkedSpec,
+  RoadmapListItem,
+} from '../../plugins/forge/ui/workbench/blocks/spec/roadmap-model.js'
 import type {
   AttentionBugItem,
   AttentionDrill,
@@ -211,6 +216,7 @@ const BLOCKS_SCENARIOS = [
   'retro',
   'attention',
   'attention-degraded',
+  'roadmap',
 ] as const
 type BlocksScenario = (typeof BLOCKS_SCENARIOS)[number]
 
@@ -227,6 +233,7 @@ const BLOCKS_LABELS: Record<BlocksScenario, string> = {
   retro: '复盘卡',
   attention: '需关注',
   'attention-degraded': '需关注·缺陷域缺席',
+  roadmap: 'Roadmap 全景',
 }
 
 const CRUMB_DIRECTORIES = [
@@ -1009,6 +1016,123 @@ function drillDescription(drill: AttentionDrill): string {
   return `spec:${drill.slug}@${drill.anchor}${drill.anchorKey === undefined ? '' : `:${drill.anchorKey}`}`
 }
 
+// Roadmap 全景场景（任务 11）：12 条 Roadmap（默认 10 条 + 展开更多）；首条 in_progress
+// 挂 12 个里程碑（卡分页 +10、now 态蓝描边、超长标题单行省略）；D10 所挂 Spec 按里程碑
+// 现取——m1 两完成 / m2 一实现中一草稿 / m3 空（「暂无 Spec」）/ m4 起无读面（空区）。
+function milestoneOf(
+  id: string,
+  seq: number,
+  status: RoadmapListItem['status'],
+  title = `里程碑 ${seq}`,
+): RoadmapListItem['milestones'][number] {
+  return { milestoneId: id, seq, title, status }
+}
+
+const ROADMAP_FIXTURE: readonly RoadmapListItem[] = [
+  {
+    slug: 'forge-workbench',
+    status: 'in_progress',
+    brief: 'Forge 业务整页工作台：骨架与布局先行，M2 接入概览与详情（夹具）',
+    acCount: 18,
+    milestones: [
+      milestoneOf('wm-1', 1, 'completed'),
+      milestoneOf(
+        'wm-2',
+        2,
+        'in_progress',
+        '超长标题夹具：M2 概览与 Spec 详情的里程碑标题单行省略取证样例（不换行）',
+      ),
+      milestoneOf('wm-3', 3, 'pending'),
+      ...Array.from({ length: 9 }, (_, index) =>
+        milestoneOf(`wm-${index + 4}`, index + 4, 'pending'),
+      ),
+    ],
+  },
+  {
+    slug: 'forge-workbench-panorama',
+    status: 'awaiting_acceptance',
+    brief: 'M2 全景与下钻：Roadmap 全景、Spec 列表、需关注与缺陷（夹具）',
+    acCount: 61,
+    milestones: [milestoneOf('pm-1', 1, 'completed')],
+  },
+  {
+    slug: 'forge-npm-publish',
+    status: 'pending',
+    brief: '发包链路与版本标签（夹具）',
+    acCount: 7,
+    milestones: [],
+  },
+  {
+    slug: 'forge-single-package-install',
+    status: 'completed',
+    brief: '单包安装通道收敛（夹具）',
+    acCount: 9,
+    milestones: [milestoneOf('sm-1', 1, 'completed')],
+  },
+  ...Array.from(
+    { length: 8 },
+    (_, index): RoadmapListItem => ({
+      slug: `padding-rm-${index + 1}`,
+      status: index % 2 === 0 ? 'pending' : 'completed',
+      brief: `填充 Roadmap ${index + 1}（默认 10 条与展开更多取证）`,
+      acCount: index + 1,
+      milestones: [],
+    }),
+  ),
+]
+
+const ROADMAP_LINKED_SPECS: Readonly<
+  Record<string, readonly RoadmapLinkedSpec[]>
+> = {
+  'wm-1': [
+    {
+      slug: 'forge-workbench-page-shell',
+      title: 'Forge 整页承载骨架',
+      status: 'completed',
+    },
+    {
+      slug: 'forge-workbench-layout',
+      title: '布局框架与断点',
+      status: 'completed',
+    },
+  ],
+  'wm-2': [
+    {
+      slug: 'forge-workbench-panorama',
+      title: '工作台 M2：概览与 Spec 详情',
+      status: 'in_progress',
+    },
+    {
+      slug: 'forge-workbench-milestone-ops',
+      title: '里程碑操作（夹具）',
+      status: 'draft',
+    },
+  ],
+  'wm-3': [],
+}
+
+function RoadmapScenario(): ReactElement {
+  const [opened, setOpened] = useState('')
+  return (
+    <>
+      <RoadmapBlock
+        roadmaps={ROADMAP_FIXTURE}
+        linkedSpecs={(milestoneId) =>
+          Promise.resolve(ROADMAP_LINKED_SPECS[milestoneId] ?? [])
+        }
+        onOpenRoadmap={(slug) => setOpened(`roadmap:${slug}`)}
+        onOpenMilestone={(roadmapSlug, milestoneId) =>
+          setOpened(`milestone:${roadmapSlug}#${milestoneId}`)
+        }
+        onOpenSpec={(slug) => setOpened(`spec:${slug}`)}
+      />
+      <div data-dswf-fx-opened-roadmap={opened}>
+        {opened === '' ? '未打开' : `已打开 ${opened}`}
+      </div>
+    </>
+  )
+}
+
 function ControlBar(props: {
   readonly width: WidthPreset
   readonly dark: boolean
@@ -1362,6 +1486,24 @@ export function WorkbenchHarness(): ReactElement {
                 ),
               },
             ]}
+            slots={{
+              header: null,
+              main: null,
+              pageViews: null,
+              session: null,
+              overlay: null,
+            }}
+          />
+        ) : blocks === 'roadmap' ? (
+          <WorkbenchFrame
+            service={fixtureService}
+            entry={{ id: 'forge-workbench-harness-roadmap' }}
+            active={active}
+            conversation={null}
+            phase={phase}
+            stateMessage={stateMessage}
+            onRetry={() => setRetryCount((count) => count + 1)}
+            blocks={[{ content: <RoadmapScenario /> }]}
             slots={{
               header: null,
               main: null,
