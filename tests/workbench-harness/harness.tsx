@@ -18,6 +18,8 @@ import type { SessionSummaryPort } from '../../plugins/forge/ui/workbench/ports/
 import type { TaskCard, TaskGraphEdge } from '@dsh-forge/lib-api/dto/forge'
 import {
   DetailModal,
+  MilestoneDetail,
+  RoadmapDetail,
   TaskModal,
   useEscSeam,
 } from '../../plugins/forge/ui/workbench/detail/index.js'
@@ -217,6 +219,7 @@ const BLOCKS_SCENARIOS = [
   'attention',
   'attention-degraded',
   'roadmap',
+  'detail-links',
 ] as const
 type BlocksScenario = (typeof BLOCKS_SCENARIOS)[number]
 
@@ -234,6 +237,7 @@ const BLOCKS_LABELS: Record<BlocksScenario, string> = {
   attention: '需关注',
   'attention-degraded': '需关注·缺陷域缺席',
   roadmap: 'Roadmap 全景',
+  'detail-links': '详情连线浮层',
 }
 
 const CRUMB_DIRECTORIES = [
@@ -1133,6 +1137,153 @@ function RoadmapScenario(): ReactElement {
   )
 }
 
+// 详情连线浮层场景（任务 12）：Roadmap 详情（AC｜里程碑承载指向、未承载徽标）与
+// 里程碑详情（AC｜Spec 判据对齐、未覆盖 / 暂无 Goal AC / 提示行）三夹具浮层。
+const RM_DETAIL_ACS = [
+  { acKey: 'AC-1', criterion: '点 Roadmap 首行打开 Roadmap 详情浮层（夹具）' },
+  {
+    acKey: 'AC-2',
+    criterion: '未指向任何里程碑的 Roadmap AC 标「未承载」（夹具）',
+  },
+  {
+    acKey: 'AC-3',
+    criterion:
+      '超长判据夹具：Roadmap AC 行单行省略取证样例——被两个里程碑同时承载',
+  },
+] as const
+
+const RM_DETAIL_MILESTONES = [
+  {
+    milestoneId: 'dm-1',
+    seq: 1,
+    title: '详情浮层承载一（夹具）',
+    status: 'completed',
+    acEntries: [
+      { acKey: 'dm1-e1', address: 'AC-1' },
+      { acKey: 'dm1-e2', address: 'AC-3' },
+    ],
+  },
+  {
+    milestoneId: 'dm-2',
+    seq: 2,
+    title: '详情浮层承载二（夹具）',
+    status: 'in_progress',
+    acEntries: [{ acKey: 'dm2-e1', address: 'AC-3' }],
+  },
+  {
+    milestoneId: 'dm-3',
+    seq: 3,
+    title: '零 AC 条目里程碑（夹具）',
+    status: 'pending',
+    acEntries: [],
+  },
+] as const
+
+function DetailLinksScenario(): ReactElement {
+  const [rmOpen, setRmOpen] = useState(false)
+  const [msOpen, setMsOpen] = useState(false)
+  const [noGoalOpen, setNoGoalOpen] = useState(false)
+  return (
+    <>
+      <button
+        type="button"
+        className="dswf-fx-btn"
+        data-dswf-rmd-open=""
+        onClick={() => setRmOpen(true)}
+      >
+        Roadmap 详情（夹具）
+      </button>
+      <button
+        type="button"
+        className="dswf-fx-btn"
+        data-dswf-msd-open=""
+        onClick={() => setMsOpen(true)}
+      >
+        里程碑详情（夹具）
+      </button>
+      <button
+        type="button"
+        className="dswf-fx-btn"
+        data-dswf-msd-open-no-goal=""
+        onClick={() => setNoGoalOpen(true)}
+      >
+        里程碑详情 · 暂无 Goal AC（夹具）
+      </button>
+      <RoadmapDetail
+        open={rmOpen}
+        onClose={() => setRmOpen(false)}
+        roadmapSlug="forge-workbench-panorama"
+        title="工作台 M2：概览与 Spec 详情"
+        status="in_progress"
+        brief="M2 全景与下钻：Roadmap 全景、Spec 列表、需关注与缺陷（夹具）"
+        acs={RM_DETAIL_ACS}
+        milestones={RM_DETAIL_MILESTONES}
+      />
+      <MilestoneDetail
+        open={msOpen}
+        onClose={() => setMsOpen(false)}
+        roadmapSlug="forge-workbench-panorama"
+        seq={2}
+        title="M2 概览与 Spec 详情（夹具）"
+        status="in_progress"
+        acEntries={[
+          {
+            acKey: 'm1',
+            criterion: 'milestone AC 与 Goal AC 精确相等（夹具）',
+            status: 'covered',
+            alignedSpecSlugs: ['spec-a'],
+          },
+          {
+            acKey: 'm2',
+            criterion:
+              'milestone AC 与所挂任何 Spec 的 Goal AC 都对不上（夹具）',
+            status: 'uncovered',
+            alignedSpecSlugs: [],
+          },
+        ]}
+        specs={[
+          {
+            slug: 'spec-a',
+            title: '承载 Spec A（夹具）',
+            status: 'in_progress',
+            hasGoalAcs: true,
+          },
+          {
+            slug: 'spec-b',
+            title: '承载 Spec B（夹具）',
+            status: 'completed',
+            hasGoalAcs: false,
+          },
+        ]}
+      />
+      <MilestoneDetail
+        open={noGoalOpen}
+        onClose={() => setNoGoalOpen(false)}
+        roadmapSlug="forge-workbench-panorama"
+        seq={3}
+        title="所挂 Spec 均无 Goal AC（夹具）"
+        status="pending"
+        acEntries={[
+          {
+            acKey: 'n1',
+            criterion: '所挂 Spec 均无 Goal AC 的里程碑 AC（夹具）',
+            status: 'no-goal-acs',
+            alignedSpecSlugs: [],
+          },
+        ]}
+        specs={[
+          {
+            slug: 'spec-c',
+            title: '无 Goal AC 的承载 Spec（夹具）',
+            status: 'draft',
+            hasGoalAcs: false,
+          },
+        ]}
+      />
+    </>
+  )
+}
+
 function ControlBar(props: {
   readonly width: WidthPreset
   readonly dark: boolean
@@ -1504,6 +1655,24 @@ export function WorkbenchHarness(): ReactElement {
             stateMessage={stateMessage}
             onRetry={() => setRetryCount((count) => count + 1)}
             blocks={[{ content: <RoadmapScenario /> }]}
+            slots={{
+              header: null,
+              main: null,
+              pageViews: null,
+              session: null,
+              overlay: null,
+            }}
+          />
+        ) : blocks === 'detail-links' ? (
+          <WorkbenchFrame
+            service={fixtureService}
+            entry={{ id: 'forge-workbench-harness-detail-links' }}
+            active={active}
+            conversation={null}
+            phase={phase}
+            stateMessage={stateMessage}
+            onRetry={() => setRetryCount((count) => count + 1)}
+            blocks={[{ content: <DetailLinksScenario /> }]}
             slots={{
               header: null,
               main: null,

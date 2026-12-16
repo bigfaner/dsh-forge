@@ -2874,3 +2874,277 @@ test('Roadmap 全景块取证截图：双主题落 .forge/tmp/m2-evidence/11/', 
   await page.screenshot({ path: `${ROADMAP_EVIDENCE_DIR}/roadmap-dark.png` })
   await control(page, 'theme', 'light').click()
 })
+
+// ── 详情连线浮层（任务 12）：Roadmap 详情（AC｜里程碑承载指向）与里程碑详情（AC｜Spec 判据对齐）──
+
+const LC_EVIDENCE_DIR = '.forge/tmp/m2-evidence/12'
+const LC = '[data-dswf-lc]'
+
+async function openDetailLinks(page: Page): Promise<void> {
+  await page.goto('/')
+  await control(page, 'blocks', 'detail-links').click()
+}
+
+/** 连线端点几何实测（不进 vitest——依赖真实布局引擎）：找起终点匹配目标行的 path，回读 d 段坐标。 */
+async function wireEndpointSnapshot(
+  page: Page,
+  leftKey: string,
+  rightKey: string,
+): Promise<{
+  startX: number
+  startY: number
+  tailX: number
+  tailY: number
+  endX: number
+  endY: number
+  rowX: number
+  rowY: number
+} | null> {
+  return page.evaluate(
+    ({ leftKey, rightKey }) => {
+      const container = document.querySelector('[data-dswf-lc]')
+      const left = container?.querySelector(`[data-dswf-lc-left='${leftKey}']`)
+      const right = container?.querySelector(
+        `[data-dswf-lc-right='${rightKey}']`,
+      )
+      if (
+        !(container instanceof HTMLElement) ||
+        !(left instanceof Element) ||
+        !(right instanceof Element)
+      ) {
+        return null
+      }
+      const c = container.getBoundingClientRect()
+      const tail = left.querySelector('.dswf-lc-tail') ?? left
+      const lr = left.getBoundingClientRect()
+      const tr = tail.getBoundingClientRect()
+      const rr = right.getBoundingClientRect()
+      const tailX = tr.right - c.left + 6
+      const tailY = lr.top - c.top + lr.height / 2
+      const rowX = rr.left - c.left - 6
+      const rowY = rr.top - c.top + rr.height / 2
+      const wire = [...container.querySelectorAll('path')].find((p) => {
+        const segs = (p.getAttribute('d') ?? '').split(/(?=[MC])/).map((seg) =>
+          seg
+            .trim()
+            .split(/[\s,]+/)
+            .map(Number.parseFloat),
+        )
+        const start = segs[0]
+        const end = segs[segs.length - 1]
+        if (start === undefined || end === undefined) return false
+        return (
+          Math.abs((start[1] ?? NaN) - tailX) < 2 &&
+          Math.abs((end[end.length - 1] ?? NaN) - rowY) < 2 &&
+          Math.abs((end[end.length - 2] ?? NaN) - rowX) < 2
+        )
+      })
+      if (!(wire instanceof SVGPathElement)) return null
+      const segs = (wire.getAttribute('d') ?? '').split(/(?=[MC])/).map((seg) =>
+        seg
+          .trim()
+          .split(/[\s,]+/)
+          .map(Number.parseFloat),
+      )
+      const start = segs[0]
+      const end = segs[segs.length - 1]
+      if (start === undefined || end === undefined) return null
+      return {
+        startX: start[1] ?? 0,
+        startY: start[2] ?? 0,
+        tailX,
+        tailY,
+        endX: end[end.length - 2] ?? 0,
+        endY: end[end.length - 1] ?? 0,
+        rowX,
+        rowY,
+      }
+    },
+    { leftKey, rightKey },
+  )
+}
+
+test('Roadmap 详情浮层：AC｜里程碑承载连线、未承载徽标、1120 上限随窗口拉伸', async ({
+  page,
+}) => {
+  await openDetailLinks(page)
+  await page.locator('[data-dswf-rmd-open]').click()
+  await expect(page.locator('[data-dswf-rmd]')).toBeVisible()
+
+  // 宽度上限：dswf-ovl-wide = min(1120px, 100%)，随窗口拉伸
+  const wide = await page
+    .locator('.dswf-ovl.dswf-ovl-wide')
+    .evaluate((el) => el.getBoundingClientRect().width)
+  expect(
+    wide,
+    `Roadmap 详情卡面宽度 ${wide}px 应 ≤ 1120 上限`,
+  ).toBeLessThanOrEqual(1120)
+  await page.setViewportSize({ width: 900, height: 1200 })
+  const stretched = await page
+    .locator('.dswf-ovl.dswf-ovl-wide')
+    .evaluate((el) => el.getBoundingClientRect().width)
+  expect(
+    stretched,
+    `窗口 900px 时卡面宽度 ${stretched}px 应随窗口拉伸（100% 收口）`,
+  ).toBeGreaterThan(800)
+  await page.setViewportSize({ width: 2200, height: 1200 })
+
+  // 承载连线：AC-1→dm-1、AC-3→dm-1、AC-3→dm-2 共 3 条；AC-2 零承载标「未承载」
+  await expect(page.locator(`${LC} path`)).toHaveCount(3)
+  await expect(page.locator('[data-dswf-rmd-un-carried]')).toHaveCount(1)
+  await expect(page.locator("[data-dswf-lc-left='AC-2']")).toContainText(
+    '未承载',
+  )
+  await expect(page.locator("[data-dswf-lc-left='AC-1']")).not.toContainText(
+    '未承载',
+  )
+
+  // 端点几何：起点贴左行文字尾 +6、终点停右行 −6（容差 1.5px）
+  const geo = await wireEndpointSnapshot(page, 'AC-3', 'dm-2')
+  if (geo === null) throw new Error('Roadmap 详情连线几何取样失败')
+  expect(
+    Math.abs(geo.startX - geo.tailX),
+    `起点 x=${geo.startX} 应贴左行文字尾 +6（${geo.tailX}）`,
+  ).toBeLessThanOrEqual(1.5)
+  expect(
+    Math.abs(geo.startY - geo.tailY),
+    `起点 y=${geo.startY} 应对齐左行中心（${geo.tailY}）`,
+  ).toBeLessThanOrEqual(1.5)
+  expect(
+    Math.abs(geo.endX - geo.rowX),
+    `终点 x=${geo.endX} 应停右行左缘 −6（${geo.rowX}）`,
+  ).toBeLessThanOrEqual(1.5)
+  expect(
+    Math.abs(geo.endY - geo.rowY),
+    `终点 y=${geo.endY} 应对齐右行中心（${geo.rowY}）`,
+  ).toBeLessThanOrEqual(1.5)
+})
+
+test('Roadmap 详情悬停高亮：悬停 AC 高亮其连线与承载里程碑；悬停里程碑高亮承载的 AC', async ({
+  page,
+}) => {
+  await openDetailLinks(page)
+  await page.locator('[data-dswf-rmd-open]').click()
+  await expect(page.locator(`${LC} path`)).toHaveCount(3)
+
+  // 悬停 AC-3（双承载）：两条连线 is-active、对端 dm-1/dm-2 高亮、其余连线淡化 .25
+  await page.locator("[data-dswf-lc-left='AC-3']").hover()
+  await expect(page.locator(`${LC}.has-active`)).toHaveCount(1)
+  await expect(page.locator(`${LC} path.is-active`)).toHaveCount(2)
+  await expect(
+    page.locator("[data-dswf-lc-right='dm-1'].is-peer"),
+  ).toBeVisible()
+  await expect(
+    page.locator("[data-dswf-lc-right='dm-2'].is-peer"),
+  ).toBeVisible()
+  await expect(page.locator("[data-dswf-lc-right='dm-3'].is-peer")).toHaveCount(
+    0,
+  )
+  await expect
+    .poll(
+      async () =>
+        Number.parseFloat(
+          await page
+            .locator(`${LC} path:not(.is-active)`)
+            .first()
+            .evaluate((el) => getComputedStyle(el).opacity),
+        ),
+      { message: '无关连线透明度应变淡至 0.25（0.15s 过渡收敛）' },
+    )
+    .toBeCloseTo(0.25, 5)
+
+  // 悬停里程碑 dm-1：反向高亮承载的 AC-1 与 AC-3
+  await page.locator("[data-dswf-lc-right='dm-1']").hover()
+  await expect(page.locator(`${LC} path.is-active`)).toHaveCount(2)
+  await expect(page.locator("[data-dswf-lc-left='AC-1'].is-peer")).toBeVisible()
+  await expect(page.locator("[data-dswf-lc-left='AC-3'].is-peer")).toBeVisible()
+  await expect(page.locator("[data-dswf-lc-left='AC-2'].is-peer")).toHaveCount(
+    0,
+  )
+
+  // 移出后回到无高亮态
+  await page.locator('[data-dswf-rmd-sec]').hover()
+  await expect(page.locator(`${LC}.has-active`)).toHaveCount(0)
+})
+
+test('里程碑详情浮层：AC｜Spec 判据对齐连线、未覆盖徽标、暂无 Goal AC、提示行与悬停高亮', async ({
+  page,
+}) => {
+  await openDetailLinks(page)
+  await page.locator('[data-dswf-msd-open]').click()
+  await expect(page.locator('[data-dswf-msd]')).toBeVisible()
+
+  // 连线按读面判定（covered m1→spec-a）：1 条；m2 未覆盖徽标；spec-b 行「暂无 Goal AC」
+  await expect(page.locator(`${LC} path`)).toHaveCount(1)
+  await expect(page.locator('[data-dswf-msd-uncovered]')).toHaveCount(1)
+  await expect(page.locator("[data-dswf-lc-left='m2']")).toContainText('未覆盖')
+  await expect(page.locator("[data-dswf-lc-left='m1']")).not.toContainText(
+    '未覆盖',
+  )
+  await expect(page.locator('[data-dswf-msd-no-goal-acs]')).toHaveCount(1)
+  await expect(page.locator("[data-dswf-lc-right='spec-b']")).toContainText(
+    '暂无 Goal AC',
+  )
+  await expect(page.locator('[data-dswf-msd-note]')).toHaveCount(0)
+
+  // 悬停双向高亮：AC m1 ↔ spec-a
+  await page.locator("[data-dswf-lc-left='m1']").hover()
+  await expect(page.locator(`${LC} path.is-active`)).toHaveCount(1)
+  await expect(
+    page.locator("[data-dswf-lc-right='spec-a'].is-peer"),
+  ).toBeVisible()
+  await page.locator("[data-dswf-lc-right='spec-a']").hover()
+  await expect(page.locator("[data-dswf-lc-left='m1'].is-peer")).toBeVisible()
+  await expect(page.locator("[data-dswf-lc-left='m2'].is-peer")).toHaveCount(0)
+
+  const geo = await wireEndpointSnapshot(page, 'm1', 'spec-a')
+  if (geo === null) throw new Error('里程碑详情连线几何取样失败')
+  expect(
+    Math.abs(geo.startX - geo.tailX),
+    `起点 x=${geo.startX} 应贴左行文字尾 +6（${geo.tailX}）`,
+  ).toBeLessThanOrEqual(1.5)
+  expect(
+    Math.abs(geo.endX - geo.rowX),
+    `终点 x=${geo.endX} 应停右行左缘 −6（${geo.rowX}）`,
+  ).toBeLessThanOrEqual(1.5)
+
+  await page.keyboard.press('Escape')
+
+  // 所挂 Spec 均无 Goal AC：不标「未覆盖」，Spec 行「暂无 Goal AC」+ 提示行
+  await page.locator('[data-dswf-msd-open-no-goal]').click()
+  await expect(page.locator('[data-dswf-msd]')).toBeVisible()
+  await expect(page.locator('[data-dswf-msd-uncovered]')).toHaveCount(0)
+  await expect(page.locator('[data-dswf-msd-no-goal-acs]')).toHaveCount(1)
+  await expect(page.locator('[data-dswf-msd-note]')).toContainText(
+    '所挂 Spec 尚无 Goal AC，暂无法按判据对齐',
+  )
+})
+
+test('详情连线浮层取证截图：双主题落 .forge/tmp/m2-evidence/12/', async ({
+  page,
+}) => {
+  await openDetailLinks(page)
+  await page.locator('[data-dswf-rmd-open]').click()
+  await expect(page.locator('[data-dswf-rmd]')).toBeVisible()
+  await page.screenshot({ path: `${LC_EVIDENCE_DIR}/roadmap-detail-light.png` })
+  await page.keyboard.press('Escape')
+  await page.locator('[data-dswf-msd-open]').click()
+  await expect(page.locator('[data-dswf-msd]')).toBeVisible()
+  await page.screenshot({
+    path: `${LC_EVIDENCE_DIR}/milestone-detail-light.png`,
+  })
+  await page.keyboard.press('Escape')
+  await control(page, 'theme', 'dark').click()
+  await expect(page.locator('body')).toHaveAttribute('data-ds-dark-theme', '')
+  await page.locator('[data-dswf-msd-open]').click()
+  await expect(page.locator('[data-dswf-msd]')).toBeVisible()
+  await page.screenshot({
+    path: `${LC_EVIDENCE_DIR}/milestone-detail-dark.png`,
+  })
+  await page.keyboard.press('Escape')
+  await page.locator('[data-dswf-rmd-open]').click()
+  await expect(page.locator('[data-dswf-rmd]')).toBeVisible()
+  await page.screenshot({ path: `${LC_EVIDENCE_DIR}/roadmap-detail-dark.png` })
+  await page.keyboard.press('Escape')
+  await control(page, 'theme', 'light').click()
+})
