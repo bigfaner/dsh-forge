@@ -26,6 +26,9 @@
 // - profile-template.ts —— profile 构建批准面单源（PROFILE_ALLOW_BUILDS 词表 +
 //   allowBuildsYamlLine 纯函数）；自 src/profile/template.ts 原样迁入
 //   （host-and-packages-retirement 1.2），零 import、运行期零依赖。
+// - ac-match-rules.ts —— 判据对齐四条规则单源（归一化/前缀比对/集合级对齐，纯函数）；
+//   forge-workbench M2 D4/D7 明定其落位 lib/api 单源，供 task-loop ac-match 与 spec
+//   里程碑对齐读面双方 import 同一份规则；零 import、运行期零依赖。
 // 归属待裁决项（不在本卡移动）：tools/ 目录四文件为「业务 tool 面共享原语」，逻辑语义上
 // 已超出契约基座——寄居 lib/api 基座是 plugin-spec 1.4 的既定落位，如需归位到独立 lib 包
 // 另行裁决。
@@ -42,6 +45,7 @@ const LOGIC_MODULES = [
   'subagent-assemble.ts',
   'delivery-tiers.ts',
   'plugin-events.ts',
+  'ac-match-rules.ts',
   'tools/args.ts',
   'tools/doc-style.ts',
   'tools/forge-paths.ts',
