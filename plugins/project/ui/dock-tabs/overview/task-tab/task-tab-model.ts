@@ -4,11 +4,7 @@
 // chips 过滤三视图统一（AC4）的数据面：tasks.list（服务端 statusFilter+search+sort）
 // 结果 = 三视图共同 vis 集单源；DAG 的边集由 taskGraph 补充（graph 查询无过滤参——
 // 全子图拓扑 + vis 集客户端交集，原型 vis 层同语义）。视图本地零 RPC 零 effect。
-import {
-  TASK_STATUS_LABELS,
-  TASK_STATUSES,
-  type TaskStatus,
-} from '@dsh-forge/lib-api/labels'
+import { TASK_STATUS_LABELS, type TaskStatus } from '@dsh-forge/lib-api/labels'
 import {
   type TaskCard,
   type TaskGraph,
@@ -108,21 +104,6 @@ export function dagVisibleSet(
     (e) => visible.has(e.taskId) && visible.has(e.prerequisiteId),
   )
   return { nodes, edges }
-}
-
-/** 泳道列投影（AC3：七态行序——TASK_STATUSES 单源；0 计数列 = 空卡列，折叠归组件） */
-export interface SwimColumn {
-  readonly status: TaskStatus
-  readonly cards: readonly TaskCard[]
-}
-
-export function swimColumnsOf(
-  cards: readonly TaskCard[],
-): readonly SwimColumn[] {
-  return TASK_STATUSES.map((status) => ({
-    status,
-    cards: cards.filter((t) => t.taskStatus === status),
-  }))
 }
 
 /** 状态 tag 官方 tone 映射（completed=success / blocked·rejected=danger / 其余 neutral） */

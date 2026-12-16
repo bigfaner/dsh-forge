@@ -11,7 +11,11 @@ import { StateDot, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import { STATUS_DOT_STATE } from '../status-chips.js'
 import { formatActualDuration, taskKeyLabel } from '../drawer/detail-model.js'
 import { dagVisibleSet } from './task-tab-model.js'
-import { DAG_NODE_H, DAG_NODE_W, layoutDag } from './dag-layout.js'
+import {
+  DAG_NODE_H,
+  DAG_NODE_W,
+  layoutDag,
+} from '@dsh-forge/lib-ui/task-layout'
 import './task-tab.css'
 
 /** 箭头 marker 常量 id（普通 = 边框色；完成 = 绿） */

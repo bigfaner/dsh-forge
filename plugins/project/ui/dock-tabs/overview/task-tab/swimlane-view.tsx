@@ -10,7 +10,8 @@ import { type TaskCard } from '@dsh-forge/lib-api/dto/forge'
 import { StateDot, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import { STATUS_DOT_STATE } from '../status-chips.js'
 import { formatActualDuration, taskKeyLabel } from '../drawer/detail-model.js'
-import { swimColumnsOf, taskHoverLabel } from './task-tab-model.js'
+import { taskHoverLabel } from './task-tab-model.js'
+import { swimColumnsOf } from '@dsh-forge/lib-ui/task-layout'
 import './task-tab.css'
 
 export interface SwimlaneViewProps {

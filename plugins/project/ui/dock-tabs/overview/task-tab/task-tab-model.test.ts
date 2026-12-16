@@ -10,7 +10,6 @@ import {
   listGroupsOf,
   orderContainerOptions,
   resolveContainer,
-  swimColumnsOf,
   taskCountNote,
   taskHoverLabel,
   taskStatusTagTone,
@@ -166,29 +165,6 @@ describe('dagVisibleSet（AC4 chips 过滤三视图统一——DAG vis 集）', 
     const vis = dagVisibleSet(cards, undefined)
     expect(vis.nodes).toEqual(cards)
     expect(vis.edges).toEqual([])
-  })
-})
-
-describe('swimColumnsOf（AC3 八态横向列投影）', () => {
-  it('八态行序（contracts TASK_STATUSES——S3 +interrupted）；0 计数列 = 空卡列（折叠归组件）', () => {
-    const columns = swimColumnsOf([
-      cardFixture({ taskId: 'a', taskStatus: 'pending' }),
-      cardFixture({ taskId: 'b', taskStatus: 'completed' }),
-      cardFixture({ taskId: 'c', taskStatus: 'pending' }),
-    ])
-    expect(columns.map((col) => col.status)).toEqual([
-      'pending',
-      'in_progress',
-      'completed',
-      'blocked',
-      'suspended',
-      'interrupted',
-      'skipped',
-      'rejected',
-    ])
-    expect(columns[0]?.cards.map((t) => t.taskId)).toEqual(['a', 'c'])
-    expect(columns[1]?.cards).toEqual([])
-    expect(columns[2]?.cards.map((t) => t.taskId)).toEqual(['b'])
   })
 })
 
