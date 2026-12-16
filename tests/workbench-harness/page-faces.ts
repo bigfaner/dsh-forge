@@ -1,9 +1,12 @@
 // 页面装配场景夹具读面（仅测试目录——替身不进 plugins/forge 产物）：
 // 最小三域数据 + 项目跟随面，让 'page' 场景呈现真实块装配与四态降级路径。
 // follow 流 = 单帧基线后收束（帧只作失效信号——快照重取共用请求序号守卫）。
+// 竞态夹具（任务 28）：双项目 + 按项目延迟响应——项目 B 读面延迟 600ms、项目 A 60ms，
+// 供 Playwright 验「切换期间既有展示面冻结不闪空 + 迟到的过时响应被请求序号作废」。
 import type { WorkbenchHandles } from '../../plugins/forge/ui/workbench/page/data/faces.js'
+import type { WorkbenchSpecCardDto } from '../../plugins/forge/ui/workbench/ports/workbench-faces.js'
 
-const SPEC_CARDS = [
+const SPEC_CARDS: readonly WorkbenchSpecCardDto[] = [
   {
     slug: 'forge-workbench-panorama',
     title: '工作台 M2：概览与 Spec 详情',
@@ -15,6 +18,40 @@ const SPEC_CARDS = [
       title: 'M2 概览与 Spec 详情',
       seq: 2,
       roadmapTitle: 'forge-workbench',
+    },
+  },
+  {
+    slug: 'forge-workbench-milestone-ops',
+    title: '里程碑操作（夹具）',
+    specStatus: 'awaiting_acceptance',
+    goalCount: 6,
+    acCount: 18,
+    updatedAt: '2026-12-15T18:00:00+08:00',
+    milestone: {
+      title: 'M2 概览与 Spec 详情',
+      seq: 2,
+      roadmapTitle: 'forge-workbench',
+    },
+  },
+  {
+    slug: 'forge-workbench-detached',
+    title: '未挂里程碑 Spec（夹具）',
+    specStatus: 'draft',
+    goalCount: 2,
+    acCount: 5,
+    updatedAt: '2026-12-14T09:00:00+08:00',
+  },
+  {
+    slug: 'forge-workbench-orphan-rm',
+    title: '孤儿 Roadmap Spec（夹具）',
+    specStatus: 'completed',
+    goalCount: 3,
+    acCount: 9,
+    updatedAt: '2026-12-13T09:00:00+08:00',
+    milestone: {
+      title: '发布流水线',
+      seq: 1,
+      roadmapTitle: 'forge-npm-publish',
     },
   },
   {
@@ -32,6 +69,55 @@ const SPEC_CARDS = [
   },
 ]
 
+const RACE_PROJECT_B = 'fixture-project-b'
+
+const SPEC_CARDS_B: readonly WorkbenchSpecCardDto[] = [
+  {
+    slug: 'race-b-spec-1',
+    title: '竞态项目 B Spec（夹具）',
+    specStatus: 'in_progress',
+    goalCount: 1,
+    acCount: 2,
+    updatedAt: '2026-12-16T08:00:00+08:00',
+    milestone: {
+      title: 'B 里程碑（夹具）',
+      seq: 1,
+      roadmapTitle: 'forge-workbench',
+    },
+  },
+]
+
+// 竞态时序：项目 B 读面显著慢于项目 A——「A→B→快速回 A」后 B 的迟到响应必然晚于 A 结算。
+const LIST_DELAY_MS: Readonly<Record<string, number>> = {
+  'fixture-project': 60,
+  [RACE_PROJECT_B]: 600,
+}
+
+const PROJECT_A = 'fixture-project'
+
+let currentProjectId = PROJECT_A
+const projectListeners = new Set<() => void>()
+
+export function setFixtureProject(projectId: string): void {
+  if (currentProjectId === projectId) return
+  currentProjectId = projectId
+  for (const listener of projectListeners) listener()
+}
+
+function cardsOf(projectId: string): readonly WorkbenchSpecCardDto[] {
+  return projectId === RACE_PROJECT_B ? SPEC_CARDS_B : SPEC_CARDS
+}
+
+function delayOf(projectId: string): number {
+  return LIST_DELAY_MS[projectId] ?? 0
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    globalThis.setTimeout(resolve, ms)
+  })
+}
+
 export function fixtureHandles(): WorkbenchHandles {
   return {
     diag: (payload) => {
@@ -47,11 +133,19 @@ export function fixtureHandles(): WorkbenchHandles {
       }
     },
     projectFollow: {
-      current: () => ({ projectId: 'fixture-project' }),
-      subscribe: () => () => {},
+      current: () => ({ projectId: currentProjectId }),
+      subscribe: (listener) => {
+        projectListeners.add(listener)
+        return () => {
+          projectListeners.delete(listener)
+        }
+      },
     },
     projects: {
-      list: async () => [{ id: 'fixture-project', name: 'dsh-forge（夹具）' }],
+      list: async () => [
+        { id: PROJECT_A, name: 'dsh-forge（夹具）' },
+        { id: RACE_PROJECT_B, name: '竞态项目 B（夹具）' },
+      ],
     },
     dirs: {
       facts: async () => [
@@ -62,7 +156,10 @@ export function fixtureHandles(): WorkbenchHandles {
       ],
     },
     specs: {
-      list: async () => SPEC_CARDS,
+      list: async ({ projectId }) => {
+        await sleep(delayOf(projectId))
+        return cardsOf(projectId)
+      },
       roadmaps: async () => [
         {
           slug: 'forge-workbench',
@@ -132,7 +229,9 @@ export function fixtureHandles(): WorkbenchHandles {
         countLabel: '1 篇在册 · 0 篇悬空',
       }),
       detail: async (q) => {
-        const card = SPEC_CARDS.find((spec) => spec.slug === q.slug)
+        const card = [...SPEC_CARDS, ...SPEC_CARDS_B].find(
+          (spec) => spec.slug === q.slug,
+        )
         if (card === undefined) throw new Error(`spec 不存在：${q.slug}`)
         return {
           ...card,

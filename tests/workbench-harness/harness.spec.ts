@@ -3812,3 +3812,397 @@ test('M2 页面装配取证：四块真实数据呈装与降级诊断锚、双�
   await page.screenshot({ path: `${dir}/page-side-by-side-dark.png` })
   await control(page, 'theme', 'light').click()
 })
+
+// ── 概览整页几何与边界夹具（任务 28）：三行最小高 388/388/444px、默认完整显示 5 条、
+// 页面单滚动条（列表无二级滚动条）、无整页横向溢出、堆叠态统计在上列表在下、
+// 快速切换竞态（冻结不闪空 + 迟到的过时响应作废）、任务弹窗连线端点对齐、
+// 浮层挂裁剪容器外与焦点恢复；截图落 .forge/tmp/m2-evidence/28/ ──
+const PAGE_SPEC_BLOCK = "[data-dswf-block-kind='spec']"
+const PAGE_SPEC_ROWS = `${PAGE_SPEC_BLOCK} [data-dswf-spec-item]`
+const EVIDENCE_DIR_28 = '.forge/tmp/m2-evidence/28'
+const PROJECT_A = 'fixture-project'
+const PROJECT_B = 'fixture-project-b'
+const PROJECT_A_SLUG = 'forge-workbench-panorama'
+const PROJECT_B_SLUG = 'race-b-spec-1'
+
+const pageSpecRow = (slug: string): string => `[data-dswf-spec-item='${slug}']`
+
+test('概览几何：三行最小高 388/388/444px、默认完整显示 5 条、页面单滚动条、无横向溢出', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await expect(page.locator(FRAME)).toHaveAttribute(
+    'data-dswf-arrange',
+    'side-by-side',
+  )
+  await expect(page.locator(PAGE_SPEC_ROWS)).toHaveCount(5)
+
+  const geo = await page.evaluate(() => {
+    const kindInfo = (kind: string) => {
+      const el = document.querySelector(`[data-dswf-block-kind='${kind}']`)
+      if (!(el instanceof HTMLElement)) return null
+      return {
+        minHeight: getComputedStyle(el).minHeight,
+        height: el.getBoundingClientRect().height,
+      }
+    }
+    const body = document.querySelector(
+      "[data-dswf-block-kind='spec'] .dswf-wb-block-body",
+    )
+    const scroller = document.querySelector('.dswf-wb-scroll')
+    const scrollers: string[] = []
+    if (scroller instanceof HTMLElement) {
+      const all: Element[] = [scroller, ...scroller.querySelectorAll('*')]
+      for (const el of all) {
+        const style = getComputedStyle(el)
+        if (
+          el instanceof HTMLElement &&
+          (style.overflowY === 'auto' || style.overflowY === 'scroll') &&
+          el.scrollHeight > el.clientHeight
+        ) {
+          scrollers.push(
+            el === scroller
+              ? 'page'
+              : (el.getAttribute('data-dswf-spec') ??
+                  el.getAttribute('data-dswf-bug-list') ??
+                  el.className),
+          )
+        }
+      }
+    }
+    return {
+      roadmap: kindInfo('roadmap'),
+      specs: kindInfo('spec'),
+      attention: kindInfo('attention'),
+      bugs: kindInfo('bugs'),
+      specBody:
+        body instanceof HTMLElement
+          ? { clientH: body.clientHeight, scrollH: body.scrollHeight }
+          : null,
+      pageScrolls:
+        scroller instanceof HTMLElement
+          ? scroller.scrollHeight > scroller.clientHeight
+          : false,
+      scrollers,
+    }
+  })
+  if (
+    geo.roadmap === null ||
+    geo.specs === null ||
+    geo.attention === null ||
+    geo.bugs === null ||
+    geo.specBody === null
+  ) {
+    throw new Error('概览几何取样失败（块锚缺失）')
+  }
+  for (const [name, info] of [
+    ['roadmap', geo.roadmap],
+    ['spec', geo.specs],
+    ['attention', geo.attention],
+  ] as const) {
+    expect(
+      info.minHeight,
+      `${name} 行最小高应解析为 388px（实测 ${info.minHeight}）`,
+    ).toBe('388px')
+    expect(
+      info.height,
+      `${name} 行实高 ${info.height}px 应不小于最小高 388px`,
+    ).toBeGreaterThanOrEqual(388)
+  }
+  expect(
+    geo.bugs.minHeight,
+    `bugs 行最小高应解析为 444px（实测 ${geo.bugs.minHeight}）`,
+  ).toBe('444px')
+  expect(
+    geo.bugs.height,
+    `bugs 行实高 ${geo.bugs.height}px 应不小于最小高 444px`,
+  ).toBeGreaterThanOrEqual(444)
+
+  // 默认完整显示 5 条：5 行 Spec 全部落在列表可视带内、列表无内部滚动
+  expect(
+    geo.specBody.scrollH,
+    `Spec 列表内容高 ${geo.specBody.scrollH} 应不超出可视高 ${geo.specBody.clientH}（5 条完整显示）`,
+  ).toBeLessThanOrEqual(geo.specBody.clientH)
+  const rowBounds = await page.evaluate((rootSel) => {
+    const list = document.querySelector(`${rootSel} .dswf-wb-block-body`)
+    return [
+      ...document.querySelectorAll(`${rootSel} [data-dswf-spec-item]`),
+    ].map((row) => {
+      const a = list?.getBoundingClientRect()
+      const b = row.getBoundingClientRect()
+      return {
+        top: b.top,
+        bottom: b.bottom,
+        listTop: a?.top,
+        listBottom: a?.bottom,
+      }
+    })
+  }, PAGE_SPEC_BLOCK)
+  expect(
+    rowBounds.filter(
+      (bounds) =>
+        bounds.listTop === undefined ||
+        bounds.listBottom === undefined ||
+        bounds.top < bounds.listTop - 1 ||
+        bounds.bottom > bounds.listBottom + 1,
+    ),
+    '5 条 Spec 行应全部完整落在列表可视带内',
+  ).toEqual([])
+
+  // 单滚动条：页面级滚动承载（主区滚容器滚动），块内无第二级纵向滚动条
+  expect(
+    geo.pageScrolls,
+    '主区滚容器应承载页面级纵向滚动（内容超出视口）',
+  ).toBe(true)
+  expect(
+    geo.scrollers,
+    `纵向滚动容器应恰为主区滚容器一个（实测 ${JSON.stringify(geo.scrollers)}）`,
+  ).toEqual(['page'])
+
+  await assertNoHorizontalOverflow(page)
+})
+
+test('堆叠态（<900）：四块纵向堆叠、缺陷块统计在上列表在下、无横向溢出', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await control(page, 'width', '788').click()
+  await expect(page.locator(FRAME)).toHaveAttribute(
+    'data-dswf-arrange',
+    'stacked',
+  )
+  const geo = await page.evaluate(() => {
+    const rectOf = (sel: string) => {
+      const el = document.querySelector(sel)
+      return el?.getBoundingClientRect()
+    }
+    const kinds = [...document.querySelectorAll('[data-dswf-block-kind]')].map(
+      (el) => el.getAttribute('data-dswf-block-kind') ?? '',
+    )
+    const stats = rectOf("[data-dswf-block-kind='bugs'] [data-dswf-bug-stats]")
+    const list = rectOf("[data-dswf-block-kind='bugs'] [data-dswf-bug-list]")
+    return {
+      kinds,
+      stats,
+      list,
+    }
+  })
+  expect(
+    geo.kinds,
+    '四块纵向堆叠次序应为 roadmap → spec → attention → bugs',
+  ).toEqual(['roadmap', 'spec', 'attention', 'bugs'])
+  if (geo.stats === undefined || geo.list === undefined) {
+    throw new Error('堆叠态缺陷块取样失败')
+  }
+  expect(
+    geo.stats.top < geo.list.top,
+    `堆叠态统计栏顶 ${geo.stats.top} 应在列表顶 ${geo.list.top} 之上`,
+  ).toBe(true)
+  expect(
+    geo.stats.bottom <= geo.list.top + 1,
+    `统计栏底 ${geo.stats.bottom} 不应与列表顶 ${geo.list.top} 重叠`,
+  ).toBe(true)
+  expect(
+    Math.abs(geo.stats.left - geo.list.left) < 1 &&
+      Math.abs(geo.stats.width - geo.list.width) < 1,
+    '堆叠态统计栏与列表应同宽同左（单列上下排列）',
+  ).toBe(true)
+  await assertNoHorizontalOverflow(page)
+  await control(page, 'width', '1440').click()
+})
+
+test('快速切换竞态：块级加载覆盖层在切换期间出现（冻结提示守卫，缺陷 a5cc33d3 在场即红）', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await expect(page.locator(PAGE_SPEC_ROWS).first()).toBeVisible()
+  await expect(
+    page.locator(`${PAGE_SPEC_BLOCK} [data-dswf-block-loading]`),
+  ).toHaveCount(0)
+
+  // 切到慢项目 B：600ms 读面期间，Spec 列表应显块级加载覆盖层（中间态冻结既有展示面经覆盖层提示）
+  await control(page, 'project', PROJECT_B).click()
+  await expect(
+    page.locator(`${PAGE_SPEC_BLOCK} [data-dswf-block-loading]`),
+  ).toBeVisible()
+})
+
+test('快速切换竞态：切换期间既有展示面冻结不闪空；回切后迟到的过时响应被作废', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await expect(page.locator(PAGE_SPEC_ROWS).first()).toBeVisible()
+
+  // B 读面延迟 600ms：点 B 后立即回点 A（A 60ms 先结算），B 的迟到响应晚于 A 结算
+  await control(page, 'project', PROJECT_B).click()
+  await control(page, 'project', PROJECT_A).click()
+
+  // 切换 pending 期间既有展示面冻结：A 行全程在场（不闪空）、B 行不出现
+  await expect(page.locator(pageSpecRow(PROJECT_A_SLUG)).first()).toBeVisible()
+  await expect(page.locator(pageSpecRow(PROJECT_B_SLUG))).toHaveCount(0)
+
+  // A 结算且 B 迟到响应（600ms）被作废后：展示面保持 A 数据 5 条
+  await page.waitForTimeout(900)
+  await expect(
+    page.locator(`${PAGE_SPEC_BLOCK} [data-dswf-block-loading]`),
+  ).toHaveCount(0)
+  await expect(page.locator(pageSpecRow(PROJECT_B_SLUG))).toHaveCount(0)
+  await expect(page.locator(pageSpecRow(PROJECT_A_SLUG))).toBeVisible()
+  await expect(page.locator(PAGE_SPEC_ROWS)).toHaveCount(5)
+})
+
+test('任务弹窗连线端点对齐：每条连线起点贴 AC 行锚、终点贴任务行锚（弹窗变体）', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await control(page, 'blocks', 'task-modal').click()
+  await page.locator('[data-dswf-task-modal-open]').click()
+  await expect(page.locator(DIALOGS)).toHaveCount(1)
+
+  const geo = await page.evaluate(() => {
+    const container = document.querySelector(
+      ".dswf-ovl [data-dswf-acw-variant='modal']",
+    )
+    if (!(container instanceof HTMLElement)) return null
+    const c = container.getBoundingClientRect()
+    const centerOf = (el: Element) => {
+      const r = el.getBoundingClientRect()
+      return {
+        x: r.left - c.left + r.width / 2,
+        y: r.top - c.top + r.height / 2,
+      }
+    }
+    const acs = [
+      ...container.querySelectorAll('[data-dswf-acw-ac] .dswf-acw-anchor'),
+    ].map(centerOf)
+    const tasks = [
+      ...container.querySelectorAll(
+        '[data-dswf-acw-task] .dswf-acw-task-main .dswf-acw-anchor',
+      ),
+    ].map(centerOf)
+    const wires = [...container.querySelectorAll('.dswf-acw-wires path')].map(
+      (path) => {
+        const segs = (path.getAttribute('d') ?? '')
+          .trim()
+          .split(/[\s,]+/)
+          .map(Number.parseFloat)
+        return {
+          sx: segs[1] ?? Number.NaN,
+          sy: segs[2] ?? Number.NaN,
+          ex: segs[segs.length - 2] ?? Number.NaN,
+          ey: segs[segs.length - 1] ?? Number.NaN,
+        }
+      },
+    )
+    return { acCount: acs.length, taskCount: tasks.length, acs, tasks, wires }
+  })
+  if (geo === null) throw new Error('弹窗连线取样失败（容器锚缺失）')
+  expect(
+    geo.wires.length,
+    `弹窗内应有 3 条 AC 连线（实测 ${geo.wires.length}）`,
+  ).toBe(3)
+  expect(geo.acCount, 'AC 行锚应齐备').toBeGreaterThan(0)
+  expect(geo.taskCount, '任务行锚应齐备').toBeGreaterThan(0)
+  for (const [index, wire] of geo.wires.entries()) {
+    const nearAc = geo.acs.some(
+      (anchor) =>
+        Math.abs(anchor.x - wire.sx) <= 1.5 &&
+        Math.abs(anchor.y - wire.sy) <= 1.5,
+    )
+    const nearTask = geo.tasks.some(
+      (anchor) =>
+        Math.abs(anchor.x - wire.ex) <= 1.5 &&
+        Math.abs(anchor.y - wire.ey) <= 1.5,
+    )
+    expect(
+      nearAc,
+      `连线 ${index} 起点 (${wire.sx}, ${wire.sy}) 应对齐某条 AC 行锚（容差 1.5px）`,
+    ).toBe(true)
+    expect(
+      nearTask,
+      `连线 ${index} 终点 (${wire.ex}, ${wire.ey}) 应对齐某条任务行锚（容差 1.5px）`,
+    ).toBe(true)
+  }
+
+  await page.keyboard.press('Escape')
+  await expect(page.locator(DIALOGS)).toHaveCount(0)
+})
+
+test('浮层挂裁剪容器外：弹窗不在主区滚动容器内、滚动深处打开仍完整可见、Esc 关闭焦点回触发钮', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await control(page, 'blocks', 'task-modal').click()
+  const trigger = page.locator('[data-dswf-task-modal-open]')
+
+  // 主区滚容器滚到深处：触发元素可能滚出可视带，经 preventScroll 聚焦 + 派发点击打开
+  await page.locator('.dswf-wb-scroll').evaluate((el) => {
+    el.scrollTop = el.scrollHeight
+  })
+  await trigger.evaluate((el) => {
+    el.focus({ preventScroll: true })
+  })
+  await trigger.dispatchEvent('click')
+  await expect(page.locator(DIALOGS)).toHaveCount(1)
+
+  const info = await page.evaluate(() => {
+    const dialog = document.querySelector("[role='dialog'][aria-modal='true']")
+    if (!(dialog instanceof Element)) return null
+    const r = dialog.getBoundingClientRect()
+    return {
+      insideScroll: dialog.closest('.dswf-wb-scroll') !== null,
+      fullyVisible:
+        r.top >= 0 &&
+        r.left >= 0 &&
+        r.right <= window.innerWidth &&
+        r.bottom <= window.innerHeight,
+      width: r.width,
+    }
+  })
+  if (info === null) throw new Error('浮层取样失败')
+  expect(
+    info.insideScroll,
+    '弹窗不应挂在主区滚动容器内（裁剪容器外覆盖层宿主承载）',
+  ).toBe(false)
+  expect(
+    info.fullyVisible,
+    '主区滚深处打开的弹窗应完整可见（不被滚动容器裁剪）',
+  ).toBe(true)
+  expect(
+    info.width,
+    `弹窗卡面宽 ${info.width}px 应 ≤ 1120 上限`,
+  ).toBeLessThanOrEqual(1120)
+
+  await page.keyboard.press('Escape')
+  await expect(page.locator(DIALOGS)).toHaveCount(0)
+  await expect(trigger).toBeFocused()
+})
+
+test('概览整页取证截图：并排/堆叠 × 双主题落 .forge/tmp/m2-evidence/28/', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await expect(page.locator(PAGE_SPEC_ROWS)).toHaveCount(5)
+  await expect(page.locator(FRAME)).toHaveAttribute(
+    'data-dswf-arrange',
+    'side-by-side',
+  )
+  await page.screenshot({
+    path: `${EVIDENCE_DIR_28}/page-side-by-side-light.png`,
+  })
+  await control(page, 'theme', 'dark').click()
+  await expect(page.locator('body')).toHaveAttribute('data-ds-dark-theme', '')
+  await page.screenshot({
+    path: `${EVIDENCE_DIR_28}/page-side-by-side-dark.png`,
+  })
+
+  await control(page, 'width', '788').click()
+  await expect(page.locator(FRAME)).toHaveAttribute(
+    'data-dswf-arrange',
+    'stacked',
+  )
+  await page.screenshot({ path: `${EVIDENCE_DIR_28}/page-stacked-dark.png` })
+
+  await control(page, 'theme', 'light').click()
+  await control(page, 'width', '1440').click()
+})

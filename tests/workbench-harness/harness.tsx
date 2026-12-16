@@ -8,7 +8,7 @@ import { HeaderSegment } from '../../plugins/forge/ui/workbench/page/header.js'
 import { WorkbenchFrame } from '../../plugins/forge/ui/workbench/layout/index.js'
 import type { WorkbenchPhase } from '../../plugins/forge/ui/workbench/layout/overlay.js'
 import { fixtureService } from './fixture-service.js'
-import { fixtureHandles } from './page-faces.js'
+import { fixtureHandles, setFixtureProject } from './page-faces.js'
 import {
   GoalTaskBody,
   GoalTaskCard,
@@ -1635,6 +1635,7 @@ function ControlBar(props: {
   readonly session: SessionMode
   readonly phase: PhaseOption
   readonly blocks: BlocksScenario
+  readonly project: string
   readonly crumbDetail: boolean
   readonly retryCount: number
   readonly onWidth: (width: WidthPreset) => void
@@ -1643,6 +1644,7 @@ function ControlBar(props: {
   readonly onSession: (mode: SessionMode) => void
   readonly onPhase: (phase: PhaseOption) => void
   readonly onBlocks: (scenario: BlocksScenario) => void
+  readonly onProject: (projectId: string) => void
   readonly onCrumbDetail: (detail: boolean) => void
 }): ReactElement {
   return (
@@ -1656,6 +1658,7 @@ function ControlBar(props: {
       data-dswf-fixture-session={props.session}
       data-dswf-fixture-phase={props.phase}
       data-dswf-fixture-blocks={props.blocks}
+      data-dswf-fixture-project={props.project}
       data-dswf-fixture-retry-count={String(props.retryCount)}
     >
       {WIDTH_PRESETS.map((preset) => (
@@ -1726,6 +1729,24 @@ function ControlBar(props: {
           onSelect={() => props.onBlocks(scenario)}
         />
       ))}
+      {props.blocks === 'page' ? (
+        <>
+          <ControlButton
+            ctl="project"
+            value="fixture-project"
+            label="项目A"
+            selected={props.project === 'fixture-project'}
+            onSelect={() => props.onProject('fixture-project')}
+          />
+          <ControlButton
+            ctl="project"
+            value="fixture-project-b"
+            label="项目B（慢 600ms）"
+            selected={props.project === 'fixture-project-b'}
+            onSelect={() => props.onProject('fixture-project-b')}
+          />
+        </>
+      ) : null}
       {props.blocks === 'crumb' ? (
         <>
           <ControlButton
@@ -1755,6 +1776,7 @@ export function WorkbenchHarness(): ReactElement {
   const [session, setSession] = useState<SessionMode>('empty')
   const [phase, setPhase] = useState<PhaseOption>('ready')
   const [blocks, setBlocks] = useState<BlocksScenario>('page')
+  const [project, setProject] = useState('fixture-project')
   const [crumbDetail, setCrumbDetail] = useState(false)
   const [retryCount, setRetryCount] = useState(0)
 
@@ -1779,6 +1801,7 @@ export function WorkbenchHarness(): ReactElement {
         session={session}
         phase={phase}
         blocks={blocks}
+        project={project}
         crumbDetail={crumbDetail}
         retryCount={retryCount}
         onWidth={setWidth}
@@ -1787,6 +1810,10 @@ export function WorkbenchHarness(): ReactElement {
         onSession={setSession}
         onPhase={setPhase}
         onBlocks={setBlocks}
+        onProject={(projectId: string) => {
+          setProject(projectId)
+          setFixtureProject(projectId)
+        }}
         onCrumbDetail={setCrumbDetail}
       />
       <div
