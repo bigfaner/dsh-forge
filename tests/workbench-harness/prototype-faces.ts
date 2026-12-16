@@ -3,6 +3,8 @@
 // 供独立壳以「原型同一数据集」渲染，与 design/prototype/index.html 逐像素比对（契约 §2 单源双向）。
 // 投影规则 = 原型渲染逻辑的数据等价物：排序（活跃优先终态垫底）、复发链沿 rec 指针成链、
 // 统计三面板聚合、时间线归并（检查点 + 任务事件 + 缺陷、同刻批量创建合并）。
+// 时间线投影为结构化推导：行语义取自数据集字段（task.fix / task.blocked / task.blockedInfo /
+// PROTO_CHECKPOINTS），禁对时间线文本做正则反推。
 import type {
   BugCard,
   BugWorkbenchPage,
@@ -13,6 +15,7 @@ import type {
 } from '@dsh-forge/lib-api/dto/bugs'
 import type {
   CheckpointReadDto,
+  ReviewCheckpointMark,
   ReviewTimelineEntry,
   TaskCard,
   TaskDetail,
@@ -317,36 +320,84 @@ function taskIdsOfM1(): ReadonlySet<string> {
   return new Set(TASKS.map((task) => task.id))
 }
 
+/** 数据集时间戳（"YYYY-MM-DD HH:mm(:ss)"）→ ISO（+08:00；缺秒补 00） */
+function isoAtOf(raw: string): string {
+  const body = raw.length === 16 ? `${raw}:00` : raw
+  return `${body.replace(' ', 'T')}+08:00`
+}
+
+/** review-wave-N 波序数（标识语法解析，非对时间线文本的语义反推） */
+function waveSeqOf(mark: string): number | undefined {
+  const match = /^review-wave-(\d+)$/.exec(mark)
+  return match === null ? undefined : Number.parseInt(match[1]!, 10)
+}
+
+const M1_SETTLED_COUNT = TASKS.filter(
+  (task) => task.status === 'completed',
+).length
+const M1_FIX_COUNT = TASKS.filter((task) => task.fix === true).length
+
+function checkpointMarkOf(
+  ckpt: (typeof PROTO_CHECKPOINTS)[number],
+): ReviewCheckpointMark {
+  const waveSeq = waveSeqOf(ckpt.k)
+  return {
+    mark: ckpt.k,
+    ...(waveSeq === undefined ? {} : { waveSeq }),
+    createdAt: isoAtOf(ckpt.d),
+    // 数据集无 commit hash——置空（壳侧渲染「提交 —」），不伪造哈希
+    baseCommitHash: '',
+    tasksTotal: TASKS.length,
+    commitsTotal: M1_SETTLED_COUNT,
+    fixesTotal: M1_FIX_COUNT,
+    evidenceDebtsTotal: 0,
+  }
+}
+
+function timelineBugs(): readonly ProtoBug[] {
+  return BUGS_FORGE.filter(
+    (bug) =>
+      bug.container === 'forge · M1 执行容器' &&
+      bug.task !== undefined &&
+      taskIdsOfM1().has(bug.task),
+  )
+}
+
+/** 复盘时间线投影（结构化——行语义取自数据集字段，禁对时间线文本做正则反推）：
+ *  - 检查点行：PROTO_CHECKPOINTS 已到达项（mark / at / waveSeq 直取，desc 无 lib DTO 字段）
+ *  - 创建行：每任务首条时间线行即创建（数据集不变式）；非 fix 任务按创建时刻归并为批量创建
+ *    （原型同刻归并同规则），fix 任务创建行按原型落为独立任务事件行
+ *  - 阻塞行：task.blocked 字段在场 → 末条时间线行为阻塞结算，台账文本取 blockedInfo
+ *  - 其余行：任务事件行（结算成功形态，summary = 数据集时间线文本） */
 function timelineOf(slug: string): ReviewTimelineEntry[] {
   if (slug !== SPEC_META.slug) return []
   const entries: ReviewTimelineEntry[] = []
-  // 检查点（已到达的 marks 进时间线）
   for (const ckpt of PROTO_CHECKPOINTS) {
     if (!ckpt.ok || ckpt.d === '') continue
+    const mark = checkpointMarkOf(ckpt)
     entries.push({
       kind: 'checkpoint',
-      at: `${ckpt.d.replace(' ', 'T')}+08:00`,
-      mark: ckpt.k,
-      baseCommitHash: '0000000',
-      tasksTotal: TASKS.length,
-      commitsTotal: TASKS.filter((task) => task.status === 'completed').length,
-      fixesTotal: TASKS.filter((task) => task.fix === true).length,
-      evidenceDebtsTotal: 0,
+      at: mark.createdAt,
+      mark: mark.mark,
+      ...(mark.waveSeq === undefined ? {} : { waveSeq: mark.waveSeq }),
+      baseCommitHash: mark.baseCommitHash,
+      tasksTotal: mark.tasksTotal,
+      commitsTotal: mark.commitsTotal,
+      fixesTotal: mark.fixesTotal,
+      evidenceDebtsTotal: mark.evidenceDebtsTotal,
     })
   }
-  // 同刻批量创建归并（原型「创建 N 个任务」同一规则）
   const batch = new Map<string, string[]>()
-  const taskIds = taskIdsOfM1()
   for (const task of TASKS) {
-    for (const [at, text] of task.tl) {
-      const atIso = `${at.replace(' ', 'T')}+08:00`
-      if (/创建(修复)?任务/.test(text) && task.fix !== true) {
+    task.tl.forEach(([at, text], index) => {
+      if (index === 0 && task.fix !== true) {
         const ids = batch.get(at) ?? []
         ids.push(task.id)
         batch.set(at, ids)
-        continue
+        return
       }
-      if (/阻塞/.test(text)) {
+      const atIso = isoAtOf(at)
+      if (task.blocked !== undefined && index === task.tl.length - 1) {
         entries.push({
           kind: 'settlement',
           at: atIso,
@@ -355,10 +406,14 @@ function timelineOf(slug: string): ReviewTimelineEntry[] {
           localId: task.id,
           title: task.title,
           result: 'blocked',
-          blockedReason: task.blockedInfo?.reason,
-          rootCause: task.blockedInfo?.kind,
+          ...(task.blockedInfo === undefined
+            ? {}
+            : {
+                blockedReason: task.blockedInfo.reason,
+                rootCause: task.blockedInfo.kind,
+              }),
         })
-        continue
+        return
       }
       entries.push({
         kind: 'settlement',
@@ -367,15 +422,15 @@ function timelineOf(slug: string): ReviewTimelineEntry[] {
         slug: SPEC_META.slug,
         localId: task.id,
         title: task.title,
-        result: /结算/.test(text) ? 'success' : 'blocked',
+        result: 'success',
         summary: text,
       })
-    }
+    })
   }
   for (const [at, ids] of batch) {
     entries.push({
       kind: 'task-created',
-      at: `${at.replace(' ', 'T')}+08:00`,
+      at: isoAtOf(at),
       tasks: ids.map((id) => ({
         taskId: id,
         slug: SPEC_META.slug,
@@ -384,13 +439,10 @@ function timelineOf(slug: string): ReviewTimelineEntry[] {
       })),
     })
   }
-  // 本次任务循环出现的缺陷（容器 + 来源任务 ∈ M1 任务集）
-  for (const bug of BUGS_FORGE) {
-    if (bug.container !== 'forge · M1 执行容器') continue
-    if (bug.task === undefined || !taskIds.has(bug.task)) continue
+  for (const bug of timelineBugs()) {
     entries.push({
       kind: 'bug',
-      at: `${(bug.at.length === 16 ? `${bug.at}:00` : bug.at).replace(' ', 'T')}+08:00`,
+      at: isoAtOf(bug.at),
       bugId: bug.id,
       summary: bug.summary,
       status: bug.st,
@@ -401,37 +453,21 @@ function timelineOf(slug: string): ReviewTimelineEntry[] {
 }
 
 function checkpointReadOf(slug: string): CheckpointReadDto {
-  const marks = PROTO_CHECKPOINTS.filter((ckpt) => ckpt.ok && ckpt.d !== '')
-  const waveSeqOf = (mark: string): number | undefined => {
-    const match = /^review-wave-(\d+)$/.exec(mark)
-    return match === null ? undefined : Number.parseInt(match[1]!, 10)
-  }
+  const inScope = slug === SPEC_META.slug
   return {
-    marks: marks.map((ckpt) => ({
-      mark: ckpt.k,
-      ...(waveSeqOf(ckpt.k) === undefined
-        ? {}
-        : { waveSeq: waveSeqOf(ckpt.k) }),
-      createdAt: `${ckpt.d.replace(' ', 'T')}+08:00`,
-      baseCommitHash: '0000000',
-      tasksTotal: TASKS.length,
-      commitsTotal: TASKS.filter((task) => task.status === 'completed').length,
-      fixesTotal: TASKS.filter((task) => task.fix === true).length,
-      evidenceDebtsTotal: 0,
-    })),
+    marks: inScope
+      ? PROTO_CHECKPOINTS.filter((ckpt) => ckpt.ok && ckpt.d !== '').map(
+          checkpointMarkOf,
+        )
+      : [],
     metrics: { ...PROTO_METRICS },
     counts: {
-      tasks: TASKS.length,
-      settled: TASKS.filter((task) => task.status === 'completed').length,
-      blocked: timelineOf(slug).filter(
-        (entry) => entry.kind === 'settlement' && entry.result === 'blocked',
-      ).length,
-      bugs: BUGS_FORGE.filter(
-        (bug) =>
-          bug.container === 'forge · M1 执行容器' &&
-          bug.task !== undefined &&
-          taskIdsOfM1().has(bug.task),
-      ).length,
+      tasks: inScope ? TASKS.length : 0,
+      settled: inScope ? M1_SETTLED_COUNT : 0,
+      blocked: inScope
+        ? TASKS.filter((task) => task.blocked !== undefined).length
+        : 0,
+      bugs: inScope ? timelineBugs().length : 0,
     },
   }
 }
