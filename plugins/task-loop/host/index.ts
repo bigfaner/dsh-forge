@@ -43,6 +43,11 @@ import {
   type ForgeTasksRemoteDeps,
 } from './assembly/typert-remotes.js'
 import {
+  resolveBugsListFace,
+  type BugsFaceCandidate,
+} from './assembly/bugs-face.js'
+import { createReviewReadFace } from './domain/checkpoints/review.js'
+import {
   busEmitFaceOf,
   serialEmitFaceOf,
   createDiagEmitter,
@@ -1273,6 +1278,24 @@ function remoteDepsOf(
     tasks: services !== undefined ? () => services.tasks : () => undefined,
     projects: lazyProjectsFace(ctx, diagEmit),
     worktrees: lazyWorktreesFace(ctx),
+    review:
+      services !== undefined
+        ? () => createReviewReadFace({ db: services.db.db })
+        : () => undefined,
+    bugs: async () => {
+      let forgeBugs: BugsFaceCandidate | undefined
+      try {
+        forgeBugs = ctx.forgeBugs
+      } catch {
+        forgeBugs = undefined
+      }
+      const queryPorts = serialEmitFaceOf(ctx)
+      return resolveBugsListFace({
+        ...(forgeBugs !== undefined ? { forgeBugs } : {}),
+        ...(queryPorts !== undefined ? { queryPorts } : {}),
+        ...(diagEmit !== undefined ? { diag: diagEmit } : {}),
+      })
+    },
     // 活循环登记现查（list 水化 activeLoop——概览容器下拉缺省选中依据；登记表进程内单例）
     activeLoops:
       services !== undefined ? () => services.registry.all() : () => undefined,

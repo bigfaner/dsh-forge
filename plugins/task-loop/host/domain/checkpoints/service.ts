@@ -154,11 +154,13 @@ interface CheckpointStorageRow {
   evidence_debts_total: number
 }
 
-const CHECKPOINT_COLUMNS =
+/** 列面单源（复盘读面同步直读同列——review.ts 消费，杜绝双份列清单漂移） */
+export const CHECKPOINT_COLUMNS =
   'id, project_key, slug, mark, wave_seq, created_at, base_commit_hash, tasks_total, commits_total, fixes_total, evidence_debts_total'
 
-/** 存储行 → DTO（wave_seq NULL = 键缺席——lossless JSON 合规） */
-function toCheckpointRow(row: CheckpointStorageRow): CheckpointRow {
+/** 存储行 → DTO（wave_seq NULL = 键缺席——lossless JSON 合规） */ function toCheckpointRow(
+  row: CheckpointStorageRow,
+): CheckpointRow {
   return {
     id: row.id,
     projectKey: row.project_key,

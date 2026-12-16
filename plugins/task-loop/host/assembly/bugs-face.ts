@@ -18,6 +18,7 @@ import {
   type PluginEventEmit,
 } from '@dsh-forge/lib-api/plugin-events'
 import type { BugsServicePort } from '@dsh-forge/lib-api/ports'
+import type { BugCard, ListBugsQuery } from '@dsh-forge/lib-api/dto/bugs'
 import type { RecurrenceBugsFace } from '../dispatch-core/recurrence-faces.js'
 
 /** bugs 面候选（core 服务本体 / project 端口快照条目——findRecurrenceCandidates 在场即合格） */
@@ -69,6 +70,43 @@ export async function resolveBugsFace(
   // 查询无应答 = 退 core：留痕单点在 lib querySerial（diag 缝已透传——消费方不重复留痕）
   try {
     return faceOf(host.forgeBugs)
+  } catch {
+    return undefined
+  }
+}
+
+export interface BugsListFace {
+  listBugs(q: ListBugsQuery): Promise<BugCard[]>
+}
+
+function listFaceOf(
+  value: BugsFaceCandidate | undefined,
+): BugsListFace | undefined {
+  if (
+    value === undefined ||
+    !('listBugs' in value) ||
+    typeof value.listBugs !== 'function'
+  ) {
+    return undefined
+  }
+  return value
+}
+
+export async function resolveBugsListFace(
+  host: BugsFaceHost,
+): Promise<BugsListFace | undefined> {
+  let snapshot: Awaited<ReturnType<typeof queryForgeProjectPorts>> | undefined
+  if (host.queryPorts !== undefined) {
+    try {
+      snapshot = await queryForgeProjectPorts(host.queryPorts, host.diag)
+    } catch {
+      snapshot = undefined
+    }
+  }
+  const viaSeam = listFaceOf(snapshot?.['forge.bugs'])
+  if (viaSeam !== undefined) return viaSeam
+  try {
+    return listFaceOf(host.forgeBugs)
   } catch {
     return undefined
   }

@@ -112,7 +112,7 @@ async function failureOf(
 }
 
 describe('端点面 pin（gateway SRC 端点真源）', () => {
-  it('forgeTasks 十端点——九读/写面键名沿用 ForgeTasksRpc 清单 + acSettlements 聚合 + follow mode:stream', () => {
+  it('forgeTasks 十二端点——九读/写面键名沿用 ForgeTasksRpc 清单 + acSettlements 聚合 + reviewTimeline/checkpointRead 复盘读面 + follow mode:stream', () => {
     const svc = new ForgeTasksRemote(fakeCtx(), {
       tasks: () => ({}) as TasksServiceFace,
     })
@@ -126,6 +126,8 @@ describe('端点面 pin（gateway SRC 端点真源）', () => {
       'validateFeatureTasks',
       'transition',
       'acSettlements',
+      'reviewTimeline',
+      'checkpointRead',
       'follow:stream',
     ])
   })
@@ -142,6 +144,8 @@ describe('端点面 pin（gateway SRC 端点真源）', () => {
       ['validateFeatureTasks', ['input', 'signal']],
       ['transition', ['input', 'signal']],
       ['acSettlements', ['q', 'signal']],
+      ['reviewTimeline', ['q', 'signal']],
+      ['checkpointRead', ['q', 'signal']],
       ['follow', ['q', 'signal']],
     ] as const) {
       expect(methodParameterNames(svc[name]), name).toEqual(params)

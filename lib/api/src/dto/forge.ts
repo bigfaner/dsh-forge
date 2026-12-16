@@ -1575,3 +1575,95 @@ export interface SettingsChannelRequests {
   get: void
   set: SetForgeSettingsInput
 }
+
+export interface ReviewTimelineTaskItem {
+  taskId: string
+  slug: string
+  localId: string
+  title: string
+}
+
+export type ReviewTimelineEntry =
+  | {
+      kind: 'checkpoint'
+      at: string
+      mark: string
+      waveSeq?: number
+      baseCommitHash: string
+      tasksTotal: number
+      commitsTotal: number
+      fixesTotal: number
+      evidenceDebtsTotal: number
+    }
+  | { kind: 'task-created'; at: string; tasks: ReviewTimelineTaskItem[] }
+  | {
+      kind: 'settlement'
+      at: string
+      taskId: string
+      slug: string
+      localId: string
+      title: string
+      result: 'success' | 'blocked'
+      summary?: string
+      blockedReason?: string
+      rootCause?: string
+    }
+  | {
+      kind: 'bug'
+      at: string
+      bugId: string
+      summary: string
+      status?: string
+      errorType?: string
+      recurrenceOf?: string
+    }
+
+export interface ReviewTimelineDto {
+  entries: ReviewTimelineEntry[]
+}
+
+export interface ReviewFlowCounts {
+  tasks: number
+  settled: number
+  blocked: number
+  bugs: number
+}
+
+export interface ReviewCheckpointMark {
+  mark: string
+  waveSeq?: number
+  createdAt: string
+  baseCommitHash: string
+  tasksTotal: number
+  commitsTotal: number
+  fixesTotal: number
+  evidenceDebtsTotal: number
+}
+
+export interface ContainerMetricsDto {
+  firstPassRate: number
+  reworkRatio: number
+  reviewWaves: number
+  fixDensity: number
+}
+
+export interface CheckpointReadDto {
+  marks: ReviewCheckpointMark[]
+  metrics: ContainerMetricsDto
+  counts: ReviewFlowCounts
+}
+
+export interface ReviewReadQuery {
+  projectId: string
+  slug: string
+}
+
+export interface ReviewBugRow {
+  bugId: string
+  summary: string
+  createdAt: string
+  bugStatus: string
+  errorType?: string
+  recurrenceOf?: string
+  sourceTaskId?: string
+}

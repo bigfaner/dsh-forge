@@ -39,7 +39,11 @@ import { queryForgeProjectPorts } from '@dsh-forge/lib-api/plugin-events'
 // （容器筛选失效）、validateFeatureTasks 的 featureSlug 被忽略。入参类型一律取契约表，不再手拼。
 import type {
   ActiveLoopMark,
+  CheckpointReadDto,
   ContainerRef,
+  ReviewBugRow,
+  ReviewReadQuery,
+  ReviewTimelineDto,
   TasksChannelRequests,
 } from '@dsh-forge/lib-api/dto/forge'
 import type { Envelope } from '@dsh-forge/lib-util/result'
@@ -56,6 +60,8 @@ import type { TaskGraphEdge, TaskStats } from '../domain/tasks/list.js'
 import type { AcSettlementsAggregate } from '../domain/tasks/ac-match.js'
 import type { TasksService } from '../domain/tasks/service.js'
 import type { ValidateReport } from '../domain/tasks/validate.js'
+import type { ReviewReadFace } from '../domain/checkpoints/review.js'
+import type { BugsListFace } from './bugs-face.js'
 
 /** follow 流重估间隔 ms（任务面无跨进程事件源——收敛定时重估推送，project SEAL 节拍同型） */
 export const TASKS_FOLLOW_INTERVAL_MS = 3_000
@@ -273,6 +279,8 @@ export interface ForgeTasksRemoteDeps {
    * 调用期现查不缓存，AGENTS 1.6）。缺席 = 卡面不带 activeLoop（概览容器下拉回落 slug 序）。
    */
   readonly activeLoops?: () => readonly ActiveLoopRecordFace[] | undefined
+  readonly review?: () => ReviewReadFace | undefined
+  readonly bugs?: () => Promise<BugsListFace | undefined>
   /**
    * 注册后自探针缝（boot 竞速根治——project 实况同径）：typertGateway invoke 直探 =
    * serve 层认领自证（零副作用读面；注册完成行后时点即装配序判据——先于 client mount
@@ -756,6 +764,61 @@ export class ForgeTasksRemote extends TypertRemoteService {
     const projectKey = await this.keyOf(q.projectId)
     if (projectKey === undefined) unresolvedFailure(q.projectId)
     return svc.matchAcSettlements(projectKey, q.criteria)
+  }
+
+  private async reviewBugs(
+    projectId: string,
+  ): Promise<readonly ReviewBugRow[]> {
+    const bugs = await this.deps.bugs?.()
+    if (bugs === undefined) {
+      this.deps.diag?.(
+        `[forgeTasks] bugs 只读缝缺席（project-ports 查询无应答或端口劣形）——复盘缺陷源降级空集：projectId=${projectId}`,
+      )
+      return []
+    }
+    try {
+      return await bugs.listBugs({ projectId })
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : String(cause)
+      this.deps.diag?.(
+        `[forgeTasks] bugs listBugs 抛错 fail-soft——复盘缺陷源降级空集：projectId=${projectId}：${message}`,
+      )
+      return []
+    }
+  }
+
+  @Remote
+  async reviewTimeline(
+    q: ReviewReadQuery,
+    signal?: AbortSignal,
+  ): Promise<ReviewTimelineDto> {
+    signal?.throwIfAborted()
+    const review = this.deps.review?.()
+    if (review === undefined) unavailableFailure('reviewTimeline')
+    const projectKey = await this.keyOf(q.projectId)
+    if (projectKey === undefined) unresolvedFailure(q.projectId)
+    return review.timeline({
+      projectKey,
+      slug: q.slug,
+      bugs: await this.reviewBugs(q.projectId),
+    })
+  }
+
+  @Remote
+  async checkpointRead(
+    q: ReviewReadQuery,
+    signal?: AbortSignal,
+  ): Promise<CheckpointReadDto> {
+    signal?.throwIfAborted()
+    const review = this.deps.review?.()
+    if (review === undefined) unavailableFailure('checkpointRead')
+    const projectKey = await this.keyOf(q.projectId)
+    if (projectKey === undefined) unresolvedFailure(q.projectId)
+    return review.checkpointRead({
+      projectKey,
+      slug: q.slug,
+      bugs: await this.reviewBugs(q.projectId),
+    })
   }
 
   /**
