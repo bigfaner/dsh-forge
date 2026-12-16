@@ -106,7 +106,7 @@ flowchart TB
 - 步 1 摘除 project 页签注册后，第二子句自然为真，判定完全由工作台状态决定：
   - 工作台在场且处于激活态 → 不注册兜底；
   - 装全家桶但处于原生会话模式（工作台服务在场但 `state.active === null`），或服务不在场（`dsh web`、只装 task-loop） → 注册兜底，项目上下文走自解析（`plugins/task-loop/ui/self-anchor.ts`）。
-- **判定时机（已裁决）**：在插件装载期经 `ctx.get('desktopWorkbenches')` 现查一次定格注册形态，不做运行期动态重绑（不订阅 `desktopWorkbenches.subscribe`）。该查询属一次性装载决策，消费点不再读取工作台状态，不存在 §1.6 意义上的缓存；每次插件重载重新现查。
+- **判定时机（已裁决）**：注册形态在 `ctx.inject(['desktopWorkbenches'], scoped => …)` 子 fiber 内按具名服务现查一次后定格，不做运行期动态重绑（不订阅 `desktopWorkbenches.subscribe`）。该查询属一次性决策，消费点不再读取工作台状态，不存在 §1.6 意义上的缓存；每次插件重载重新现查。不用装载期 `ctx.get` 现查：同批启动时提供方 fiber 尚未 active，`ctx.get` 严格模式取不到（M1 判例 bug 29a7ab8e）。兜底概览在插件 apply 内按缺席形态注册并保留撤回句柄——「缺席形态」只相对工作台服务而言（不依赖该服务在场），注册条件仍含「project 未占概览键」（`¬projectPresent()`），该子句保留到步 3 清理；`ctx.inject` 子 fiber 运行即服务在场，其回调现查一次，判定为工作台承载时注销该兜底。这次注销是装载期窗口内随服务首次 active 触发的**一次性动作**，此后不再变化——它不是 subscribe 驱动的持续重绑，与「不做运行期动态重绑」裁决不冲突。服务缺席的宿主上子 fiber 永不运行，兜底保留。装载期窗口内允许兜底有一帧闪现，e2e 在稳定后取证。
 - 步 3 清理已成死子句的 `projectPresent()` 与 `slots.subscribe` 重绑逻辑。
 
 ### 顺序
@@ -163,6 +163,8 @@ flowchart TB
 
 ## 可测性与取证口径
 
+UI 口径与禁用词清单沿用 M1（容器/建卡/任务卡/就绪 等不出现在界面文案；单位 N 条 / N 篇 / 命中 / 总数 条）。
+
 - **dsh web 自动 e2e**（新增一条退役回归旅程，按 `docs/conventions/testing/core.md` 约定树落 `tests/project/overview-tab-retirement/` 并同步扩展 Playwright `testDir`）：总览页签是 project 自己的界面，与工作台无关，在 `dsh web` 上照常渲染。旅程断言：右栏无「项目概览」页签与入口卡；项目行右键菜单无「打开项目概览」，官方项仍在；左栏项目列表可浏览、可新建。锚用稳定 `data-*` 属性。
 - **结构 pin**：新增一个退役 pin 文件，断言被删路径全部不存在、全仓无指向它们的 import、扫描根清单已同步，并显式登记 `lib/ui/src/forge-remote-namespaces.ts` 三个兼容导出的 §1.12 残余欠账。这是步 3 的红绿门。
 - **契约 pin**：`tests/contract/` 中与桥相关及 `pin-14` 中指向被删 `rpc-channels.ts` 的条目随步 2/步 3 同步清理。
@@ -212,7 +214,7 @@ flowchart TB
 | `tests/structure/**`、`tests/project/**` | 改 | 3 | 同步扫描根；新增退役 pin（含 §1.12 `lib/ui` 残余欠账登记） |
 | `lints/lint-{comment-density,type-escape,long-function}.baseline.json` | 缩表 | 3 | 删除 `plugins/project/ui/dock-tabs/**` 冻结面条目 |
 
-**不引入**：不新增条件装配，不删 host 数据面，不把总览页签下的界面代码迁到工作台，不修改 `AGENTS.md` §1.12 原文。
+**不引入**：不新增 subscribe 驱动的条件装配，不删 host 数据面，不把总览页签下的界面代码迁到工作台，不修改 `AGENTS.md` §1.12 原文。
 
 ## 不在本 Spec 范围
 

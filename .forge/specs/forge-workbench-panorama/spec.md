@@ -114,13 +114,18 @@ flowchart LR
   - 泳道：只展示任务。按 `TASK_STATUSES` 八态分列，非空列定宽 178px、空列收窄；列头 26px 胶囊粘在顶部并带不透明底色，纵向滚动时卡片不与列头重叠。
   - DAG 节点与泳道卡片点击打开任务详情浮层（官方 `Modal`），内容与行内展开的任务详情一致。
 - **任务弹窗**：Spec 列表「任务」按钮打开，官方 `Modal`，宽档上限 1120px；内容与详情页中段是同一个业务组件，默认落 AC 连线。0 任务的 Spec 在 DAG / 泳道下显示「该 Spec 暂无任务」。
-- **叠层规则**：任务弹窗 → 任务详情 → 状态切换可三层同时存在；Esc 只关最顶层，关闭后焦点回到触发元素。
+- **叠层规则**：任务弹窗 → 任务详情 → 状态切换可三层同时存在；Esc 只关最顶层，关闭后焦点回到触发元素。弹窗内的非 dialog 层（下拉、行内展开详情、复盘时间线）不在官方 Modal 的 Esc 保护集合内（官方只认 `[role="dialog"][aria-modal]` 与 `[role="menu"]`），须经官方 `Modal.onKeyDownCapture` 键序捕获缝先吃 Esc，不同时关闭所在弹窗；三层叠开时最上层关闭 backdrop blur，避免多重模糊叠加。
+- **筛选显示即生效**：点统计栏的状态图例或类型行产生的附加筛选，在卡头筛选条显示为已生效条件（状态多选勾选对应项），条数口径随之切为「命中 / 总数 条」；卡头与统计栏显示的筛选 = 实际生效的服务端筛选。
+- **DAG / 泳道样式对齐**：几何、行高、16px 缩进、无分隔线按 `plugins/project/ui/dock-tabs/overview/task-tab/` 现值；节点卡与泳道卡圆角 10px、列头胶囊 9px 是现有视图的 dsw-raw 原型刻度，按 DESIGN.md 的 dsw-raw 豁免模式登记，不归到四档令牌（用户裁决 2026-12-16）。
+- **承接**：M1 留下的 `WorkbenchFrame.containerWidth` 测试驱动 props（bug 7f1762c5）在本期复核——M2 接真实业务后若测试可经夹具容器尺寸实现，则移除该 props。
 - **复盘**：左全流程时间线（原地展开详情，支持 ↑/↓/Esc，阻塞处置仅展示原因与根因归类两行，无动态追加），右四项硬指标（与 `metrics.ts` 同口径）与四项流程计数（任务、已结算、阻塞处置、缺陷）；卡体高度上限 560px。
 
 ### 数据刷新、降级与可观测性
 
 - **刷新模式**：Spec/Roadmap 面订阅 `forgeSpecs.follow` 流；任务面订阅 `forgeTasks.follow` 流；缺陷列表与统计、复盘卡、详情浮层走快照读 + 筛选/操作后重取。非激活期间断开订阅、不发起拉取、不启动定时器；重新激活后重连并冻结覆盖层刷新。
-- **降级**：依赖服务在场性由页面装配或统一取数包装层在调用点现查不缓存；缺席时仅对应区块呈空态或错误态，其余区块照常。
+- **降级**：依赖服务在场性由页面装配或统一取数包装层在调用点现查不缓存；需关注块三域各自独立降级——单域缺席只降级该域子区块，其余域照常；服务缺席的区块错误态文案「<块名>暂不可用」+ 重试，过禁用词清单。
+- **宿主服务读取口径**：工作台服务（及宿主其它可选服务）按 2026-12-16 用户裁决优先 `ctx.inject(['desktopWorkbenches'], scoped => …)` 子 fiber 内具名直读 `scoped.desktopWorkbenches`，不用装载期 `ctx.get` 严格模式（同批启动时提供方 fiber 尚未 active 取不到，M1 判例 bug 29a7ab8e）。
+- **订阅按项目隔离**：`forgeSpecs.follow` / `forgeTasks.follow` 的订阅以当前 `projectId` 重建或按项目过滤，切换项目即在途流事件作废，与快照重取共用请求序号守卫，杜绝串台。
 - **可观测性**：所有诊断事件使用 `forge-workbench.*` 前缀（如 `forge-workbench.service-unavailable`、`forge-workbench.read-failed`），宿主侧走 `emitDiag`，UI 侧走注入的诊断发射面，禁止直落 `console`。
 
 ### 组件组织
@@ -178,6 +183,8 @@ flowchart LR
 | `lib/**` | 新增 | `layoutDag` 与 `swimColumnsOf` 及布局常量，自 `plugins/project/ui/dock-tabs/overview/task-tab/` 上提（D14） |
 | `plugins/project/ui/dock-tabs/overview/task-tab/dag-layout.ts`、`task-tab-model.ts` | 修改 | 上提后改为从 `lib/` 引，行为零变化 |
 | `plugins/forge/ui/workbench/atomic/**` | 新增 | 仅补官方缺件：下拉触发钮与多选态、滚动列表、卡头 |
+| `lints/lint-imports.mjs` | 修改 | 业务目录（`blocks/`、`views/`、`session/`）与 `detail/` 自身的引用禁令及其负样例（M1 只把它们列为被禁目标）；受保护文件，改前经用户批准 |
+| `DESIGN.md` | 修改（如有新自绘形态） | 登记 DAG 节点卡 / 泳道卡 10px、列头胶囊 9px 的 dsw-raw 原型刻度豁免 |
 | `plugins/forge/ui/workbench/page/**` | 修改 | 页面装配、读面句柄注入与服务在场性现查封装 |
 | `plugins/project/host/bugs/**` | 修改 | 缺陷服务端筛选、来源字段与过滤、按链根分页整链返回、统计聚合端点 |
 | `plugins/project/host/**` | 修改 | 目录可达性探测读面（D13） |

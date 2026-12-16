@@ -78,7 +78,7 @@ flowchart LR
   T[标题] --> N[N 条] --> SP[状态：全部 ▾] --> SL[来源：全部 ▾] --> Q[关键词…] --> RS[重置图标]
 ```
 
-- 左侧：标题，紧跟条数。条数格式：未筛选「N 条」，筛选后「命中 / 总数 条」。
+- 左侧：标题，紧跟条数。条数格式：未筛选「N 条」，筛选后「命中 / 总数 条」；「是否筛选」以卡头实际生效的筛选条件判定，统计栏点击产生的附加筛选同样反映在卡头（状态多选勾选对应项）。
 - 右侧：状态多选、（仅缺陷）来源下拉、关键词搜索框。右侧组件不换行。
 - 需关注块没有筛选，卡头只有标题与条数。
 
@@ -158,7 +158,7 @@ flowchart LR
 | 强调色（进行中、链接、选中描边） | `--accent` | `state-business-primary` |
 | 错误 / 告警 / 成功 | `--err` / `--warn` / `--ok` | `state-error-primary` / `state-warn-primary` / `state-success-primary` |
 | 浮层阴影 | `--elev3` | `elevation-prominent` / `lv3` |
-| 圆角：卡片与下拉卡 / 小件 / 胶囊 | 12px / 8px、4px / 999px | `--dsw-radius-md`（12px） / `--dsw-radius-sm`（8px）、`--dsw-radius-xs`（4px） / 999px（注：`--dsw-radius-lg` 为 16px、`--dsw-radius-panel` 为 28px，不用于 12px 卡片；不设 6px 刻度外圆角） |
+| 圆角：卡片与下拉卡 / 小件 / 胶囊 | 12px / 8px、4px / 999px；DAG 节点卡与泳道卡 10px、列头胶囊 9px 按现有 task-tab 的 dsw-raw 原型刻度豁免（随 M2 登记入 DESIGN.md） | `--dsw-radius-md`（12px） / `--dsw-radius-sm`（8px）、`--dsw-radius-xs`（4px） / 999px（注：`--dsw-radius-lg` 为 16px、`--dsw-radius-panel` 为 28px，不用于 12px 卡片；不设 6px 刻度外圆角） |
 | 等宽字体 | `--mono` | `--ds-font-family-code` |
 
 ### 6.2 状态颜色

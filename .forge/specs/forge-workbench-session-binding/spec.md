@@ -31,6 +31,7 @@ flowchart LR
 | 工作台组件拿到宿主工作台服务 | 宿主渲染插件组件时传入 `{ service, entry, active, conversation }` |
 | 新建归属于本工作台的会话 | `service.newSession(workspaceId)` |
 | 新建工作区并开会话 | `service.newWorkspaceSession()`：调宿主目录选择器，再建工作区、设为可见、建归属会话 |
+| 按文件夹恢复或创建归属会话 | `service.ensureSession({ folder, sessionId })`：宿主内部实现，本 Spec 不使用（恢复径属后续里程碑）；它是第三条登记归属的创建径，不得以原生会话径替代 |
 | 目录选择器 | `ctx.uiWorkspace.pickDirectory()`，返回路径或 `null` |
 | 会话归属读取 | host 侧内部只读服务 `desktopWorkbenchOwnership.read()` |
 | 归属的持久化与校验 | 宿主单点保证：会话已有不同归属时拒绝改绑；创建期间工作台被移除则不绑定 |
@@ -53,7 +54,7 @@ project 现有的 `openSessionWithPreset`（`plugins/project/ui/open-session.ts`
 
 ### 关键事实二：工作台服务是 Desktop 私有面
 
-`dsh-desktop-workbenches` 整包不在开源树内，只随 Desktop 分发。`newSession`、`newWorkspaceSession` 不在官方工作台开发规范里，是宿主内部实现。本 Spec 依赖它们，因为不存在任何文档化的替代路径能登记归属。
+`dsh-desktop-workbenches` 整包不在开源树内，只随 Desktop 分发。`newSession`、`newWorkspaceSession`、`ensureSession` 不在官方工作台开发规范里，是宿主内部实现。本 Spec 依赖它们，因为不存在任何文档化的替代路径能登记归属。
 
 应对方式（沿用 `open-session.ts` 对官方私有面的既有做法）：
 
@@ -99,7 +100,7 @@ project 现有的 `openSessionWithPreset`（`plugins/project/ui/open-session.ts`
 
 ### 组件组织
 
-选择控件、创建流程、无会话引导、归属反推是业务组件（project 域），只由原子组件与官方组件拼装，挂到 M1 定义的会话位。工作台服务经页面装配以属性传入，组件不直接读取宿主全局。
+选择控件、创建流程、无会话引导、归属反推是业务组件（project 域），只由原子组件与官方组件拼装，挂到 M1 定义的会话位。工作台服务的主径是宿主渲染组件时以属性传入 `{ service, … }`，业务组件只消费属性、不读模块级宿主对象；装配层若需在工作台组件之外取该服务（如页面装配根、无会话引导的宿主侧判定），按 2026-12-16 用户裁决优先走 `ctx.inject(['desktopWorkbenches'], scoped => …)` 子 fiber 内具名直读 `scoped.desktopWorkbenches`，不用装载期 `ctx.get` 严格模式（同批启动取不到，M1 判例 bug 29a7ab8e）。两条径取的是同一服务实例。
 
 ## 关键术语
 
@@ -108,6 +109,8 @@ project 现有的 `openSessionWithPreset`（`plugins/project/ui/open-session.ts`
 - **归属反推**：由会话归属推出所在工作区与树的推导。
 
 ## 可测性与取证口径
+
+UI 口径与禁用词清单沿用 M1（容器/建卡/任务卡/就绪 等不出现在界面文案；单位 N 条 / N 篇；自绘下拉、禁原生 select 与原生 title；DESIGN.md 令牌）。
 
 - **注入缝**：创建流程编排为纯逻辑，依赖两个注入面——工作台服务的窄接口与工作区、树清单读面。替身只在测试进程进入。
 - **不替身的部分**：归属持久化、目录选择器、会话创建是宿主行为，本 Spec 只消费。
@@ -145,7 +148,7 @@ project 现有的 `openSessionWithPreset`（`plugins/project/ui/open-session.ts`
 
 **复用核销**
 
-- 会话创建与归属登记：宿主工作台服务（`service.newSession`、`service.newWorkspaceSession`），不自建；目录选择由 `service.newWorkspaceSession()` 内部承担，插件不直接调用 `ctx.uiWorkspace.pickDirectory`。
+- 会话创建与归属登记：宿主工作台服务（`service.newSession`、`service.newWorkspaceSession`；`ensureSession` 本期不用），不自建；目录选择由 `service.newWorkspaceSession()` 内部承担，插件不直接调用 `ctx.uiWorkspace.pickDirectory`。
 - 归属反推数据源：官方 `sessions` / `workspaces` 快照（与 `plugins/task-loop/ui/self-anchor.ts` 同源）。
 - 树清单：`forgeWorktree` 命名空间；服务不在场时控件显示错误态。
 - 预设切换与草稿：`OpenSessionPlatform` 的后四法可按需复用，创建步不复用。
