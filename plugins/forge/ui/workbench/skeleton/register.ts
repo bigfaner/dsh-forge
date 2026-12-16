@@ -31,6 +31,8 @@ function diagEmitOf(
   }
 }
 
+let disposerOfPreviousApply: (() => void) | undefined
+
 export function registerForgeWorkbench(
   ctx: Context,
   component: ComponentType<ForgeWorkbenchProps>,
@@ -51,8 +53,14 @@ export function registerForgeWorkbench(
     headerLayout: 'compact',
   } satisfies ForgeWorkbenchRegistration
   try {
+    disposerOfPreviousApply?.()
+    disposerOfPreviousApply = undefined
     const disposer = service.register(registration, component)
-    ctx.effect(() => disposer, 'forge: workbench panel')
+    disposerOfPreviousApply = disposer
+    ctx.effect(() => {
+      disposerOfPreviousApply = undefined
+      return disposer
+    }, 'forge: workbench panel')
     emit({
       event: 'forge-workbench.registered',
       level: 'info',

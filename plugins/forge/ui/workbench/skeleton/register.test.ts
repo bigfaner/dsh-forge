@@ -185,6 +185,23 @@ describe('registerForgeWorkbench（服务缺席——诚实降级）', () => {
     expect(register).toHaveBeenCalledTimes(1)
     expect(diag.map((row) => row.event)).toEqual(['forge-workbench.registered'])
   })
+
+  it('插件重载重跑 apply（不先卸载旧 effect）：先撤销上次登记再注册，不撞 Duplicate', () => {
+    const live = new Set<string>()
+    const register = vi.fn<RegisterSpy>((registration) => {
+      if (live.has(registration.title))
+        throw new Error(`Duplicate workbench provider: ${registration.title}`)
+      live.add(registration.title)
+      return () => {
+        live.delete(registration.title)
+      }
+    })
+    const { ctx } = makeCtx(register)
+    registerForgeWorkbench(ctx, component)
+    registerForgeWorkbench(ctx, component)
+    expect(register).toHaveBeenCalledTimes(2)
+    expect([...live]).toEqual(['Forge'])
+  })
 })
 
 describe('正式装配不读测试开关（AC 6——结构 pin）', () => {
