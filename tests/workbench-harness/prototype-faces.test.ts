@@ -363,15 +363,16 @@ describe('壳侧行文本 vs 原型渲染文本', () => {
       '顶栏重复标记的宿主回退形态只能在真机 Desktop 复现，当前 Desktop 不可中断，缺可用的测试位',
     )
     expect(blocked.rootCause).toBe('新问题')
-    // 壳模板固定「{id} 结算被阻塞」+ 原因/根因归类 sub 行；原型行文本为数据集 tl 文本——
-    // 台账文本本体一致（sub 行承载），行首模板差属壳渲染偏，非夹具噪声
-    expect(retroEntryTextOf(blocked)).toBe('3.1 结算被阻塞')
+    // 壳行文本 = 原型模板「{id} 标记为已阻塞：{台账原因}」，原因取读面 blockedReason 本体
+    expect(retroEntryTextOf(blocked)).toBe(
+      '3.1 标记为已阻塞：顶栏重复标记的宿主回退形态只能在真机 Desktop 复现，当前 Desktop 不可中断，缺可用的测试位',
+    )
     expect(PROTO_ROW_TEXTS.find((r) => r.kind === 'blocked')?.text).toBe(
       '3.1 标记为已阻塞：等待宿主复现环境',
     )
   })
 
-  it('检查点行：标识/标题段与原型一致；desc 无 lib DTO 字段（原型渲染偏，台账 673ce378），壳模板为「{标识词} · 提交 —」', async () => {
+  it('检查点行：标识/标题段与原型一致；DTO 无 desc 字段，描述语由 mark 类型推出（首过/复盘/评审波各一句）', async () => {
     const entries = await timeline()
     const checkpts = entries.filter((e) => e.kind === 'checkpoint')
     const reached = PROTO_CHECKPOINTS.filter((c) => c.ok && c.d !== '')
@@ -383,13 +384,11 @@ describe('壳侧行文本 vs 原型渲染文本', () => {
         checkpointLabelOf(e.kind === 'checkpoint' ? e.mark : ''),
       ),
     ).toEqual(reached.map((c) => c.t))
-    // 数据集 desc 在场但 DTO 无承载字段——投影不丢可承载字段，模板差如实钉住
-    expect(PROTO_CHECKPOINTS[0]!.desc).toBe('首轮结算完成')
     expect(checkpts.map((e) => retroEntryTextOf(e))).toEqual([
-      '首过完成 · 提交 —',
-      '复盘完成 · 提交 —',
-      '评审波 1 · 提交 —',
-      '评审波 2 · 提交 —',
+      '首过完成 · 首轮结算完成',
+      '复盘完成 · 复盘产出修复任务',
+      '评审波 1 · 评审复核通过',
+      '评审波 2 · 评审复核通过',
     ])
   })
 })

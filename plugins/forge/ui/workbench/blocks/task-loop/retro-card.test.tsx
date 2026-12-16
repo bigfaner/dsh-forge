@@ -150,9 +150,12 @@ describe('条目分类与行文本', () => {
     expect(checkpointLabelOf('review-wave-2')).toBe('评审波 2')
     expect(checkpointLabelOf('custom-mark')).toBe('custom-mark')
   })
-  it('行文本：成功结算带摘要（原型形态）、阻塞结算、缺陷、批量创建合并（单条同形态）', () => {
+  it('行文本：检查点带描述语（原型 `${t} · ${desc}` 形态）、成功结算带摘要、阻塞结算带台账原因、缺陷、批量创建合并（单条同形态）', () => {
+    expect(retroEntryTextOf(ENTRIES[0]!)).toBe('首过完成 · 首轮结算完成')
     expect(retroEntryTextOf(ENTRIES[1]!)).toBe('3.1 三卡装配完成')
-    expect(retroEntryTextOf(ENTRIES[2]!)).toBe('3.2 结算被阻塞')
+    expect(retroEntryTextOf(ENTRIES[2]!)).toBe(
+      '3.2 标记为已阻塞：锚点漂移待归因',
+    )
     expect(retroEntryTextOf(ENTRIES[3]!)).toBe('bg-9 连线端点错位')
     expect(
       taskCreatedTextOf([

@@ -228,7 +228,7 @@
     "plugins/forge/ui/workbench/blocks/task-loop/dag-view.tsx": 14,
     "plugins/forge/ui/workbench/blocks/task-loop/goal-task-card.tsx": 3,
     "plugins/forge/ui/workbench/blocks/task-loop/retro-card.test.tsx": 4,
-    "plugins/forge/ui/workbench/blocks/task-loop/retro-card.tsx": 14,
+    "plugins/forge/ui/workbench/blocks/task-loop/retro-card.tsx": 13,
     "plugins/forge/ui/workbench/blocks/task-loop/swimlane-view.tsx": 7,
     "plugins/forge/ui/workbench/detail/detail-modal.tsx": 8,
     "plugins/forge/ui/workbench/detail/esc-seam.tsx": 1,

@@ -1,7 +1,5 @@
-// 复盘卡（ui-usage §10 / spec Goal 10）：左全流程时间线（条目正下方原地展开详情，↑/↓ 移动、
-// Esc/再点收起，同一时刻只展开一条）+ 右四项硬指标与流程计数；卡体高上限 560px。
-// 数据 = 任务 4 读面（forgeTasks/reviewTimeline 与 checkpointRead DTO 经 props 注入）；
-// 「动态追加」标签与计数首版裁剪（无台账依据），阻塞处置仅呈现台账已有的原因与根因归类。
+// 复盘卡（ui-usage §10 / spec Goal 10）：左全流程时间线（条目正下方原地展开详情，↑/↓ 移动、Esc/再点收起，同一时刻只展开一条）+ 右四项硬指标与流程计数；卡体高上限 560px。
+// 数据 = 任务 4 读面（forgeTasks/reviewTimeline 与 checkpointRead DTO 经 props 注入）；「动态追加」标签与计数首版裁剪（无台账依据），阻塞处置仅呈现台账已有的原因与根因归类。
 import { useRef, useState } from 'react'
 import { BLOCK_KIND } from '../../atomic/block-kind.js'
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react'
@@ -121,6 +119,24 @@ export function checkpointLabelOf(mark: string): string {
   return mark
 }
 
+/** 检查点行描述语（原型 renderSecRetro `${t} · ${desc}` 形态；DTO 无 desc 字段，由 mark 类型推出） */
+const CHECKPOINT_DESCS: readonly (readonly [pattern: RegExp, desc: string])[] =
+  [
+    [/^first-pass-complete$/, '首轮结算完成'],
+    [/^retro-done$/, '复盘产出修复任务'],
+    [/^review-wave-\d+$/, '评审复核通过'],
+    [/^stabilized$/, '待解阻后到达'],
+    [/^merged$/, '未到达'],
+    [/^derived-to-child$/, '未到达'],
+  ]
+
+function checkpointDescOf(mark: string): string {
+  for (const [pattern, desc] of CHECKPOINT_DESCS) {
+    if (pattern.test(mark)) return desc
+  }
+  return '—'
+}
+
 function pad2(value: number): string {
   return String(value).padStart(2, '0')
 }
@@ -147,12 +163,14 @@ export function taskCreatedTextOf(
 export function retroEntryTextOf(entry: ReviewTimelineEntry): string {
   switch (entry.kind) {
     case 'checkpoint':
-      return `${checkpointLabelOf(entry.mark)} · 提交 ${entry.baseCommitHash === '' ? '—' : entry.baseCommitHash.slice(0, 7)}`
+      return `${checkpointLabelOf(entry.mark)} · ${checkpointDescOf(entry.mark)}`
     case 'task-created':
       return taskCreatedTextOf(entry.tasks)
     case 'settlement':
       return entry.result === 'blocked'
-        ? `${entry.localId} 结算被阻塞`
+        ? entry.blockedReason === undefined
+          ? `${entry.localId} 标记为已阻塞`
+          : `${entry.localId} 标记为已阻塞：${entry.blockedReason}`
         : entry.summary === undefined
           ? `${entry.localId} 结算成功`
           : `${entry.localId} ${entry.summary}`
