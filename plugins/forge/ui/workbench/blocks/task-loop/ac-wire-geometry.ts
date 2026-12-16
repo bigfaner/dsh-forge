@@ -1,5 +1,7 @@
-// 连线几何测量：锚点矩形中心相对容器取坐标，C 曲线中点控制（原型 L2802-2826 同构）。
-export interface WireSegment {
+// 连线几何测量：锚点矩形中心相对容器取坐标，C 曲线中点控制（原型 L2802-2826 同构）；连线携带边标识供交互层指认。
+export interface WireLink {
+  readonly acKey: string
+  readonly taskKey: string
   readonly d: string
 }
 
@@ -8,7 +10,7 @@ export function measureWires(
   collapsed: ReadonlySet<string>,
   acToGoal: ReadonlyMap<string, string>,
   edges: readonly { readonly acKey: string; readonly taskKey: string }[],
-): WireSegment[] {
+): WireLink[] {
   const rect = container.getBoundingClientRect()
   const centerOf = (el: Element): { x: number; y: number } => {
     const r = el.getBoundingClientRect()
@@ -35,7 +37,7 @@ export function measureWires(
     anchorAt(
       `[data-dswf-acw-task="${CSS.escape(taskKey)}"] .dswf-acw-task-main .dswf-acw-anchor`,
     )
-  const segments: WireSegment[] = []
+  const links: WireLink[] = []
   for (const edge of edges) {
     const goalKey = acToGoal.get(edge.acKey)
     const from =
@@ -45,9 +47,11 @@ export function measureWires(
     const to = taskAnchorOf(edge.taskKey)
     if (from === undefined || to === undefined) continue
     const mx = (from.x + to.x) / 2
-    segments.push({
+    links.push({
+      acKey: edge.acKey,
+      taskKey: edge.taskKey,
       d: `M ${from.x} ${from.y} C ${mx} ${from.y}, ${mx} ${to.y}, ${to.x} ${to.y}`,
     })
   }
-  return segments
+  return links
 }

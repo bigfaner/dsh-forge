@@ -445,6 +445,242 @@ test('侧栏展开与窄排布下无单字竖排且关键控件无裁切', async
 const PROJECT_CHIP = "[data-dswf-crumb-chip='project']"
 const SPEC_CHIP = "[data-dswf-crumb-chip='spec']"
 
+// 目标与任务三视图卡（任务 15）：卡头分段切换、收起锚点、悬停高亮变淡、<900 连线隐藏
+const GOAL_CARD = '[data-dswf-goal-task-card]'
+const AC_WIRE = '[data-dswf-ac-wire]'
+
+async function wireStartSnapshot(page: Page) {
+  return page.evaluate(() => {
+    const container = document.querySelector('[data-dswf-ac-wire]')
+    const path = container?.querySelector('.dswf-acw-wires path')
+    const acAnchor = document.querySelector(
+      "[data-dswf-acw-ac='a1'] .dswf-acw-anchor",
+    )
+    const headAnchor = document.querySelector(
+      "[data-dswf-acw-goal='g1'] .dswf-acw-goal-head .dswf-acw-anchor",
+    )
+    if (
+      container === null ||
+      !(container instanceof HTMLElement) ||
+      !(path instanceof SVGPathElement) ||
+      !(acAnchor instanceof HTMLElement) ||
+      !(headAnchor instanceof HTMLElement)
+    ) {
+      return null
+    }
+    const c = container.getBoundingClientRect()
+    const m = /M\s+([\d.]+)\s+([\d.]+)/.exec(path.getAttribute('d') ?? '')
+    if (m === null) return null
+    const centerOf = (el: Element) => {
+      const r = el.getBoundingClientRect()
+      return {
+        x: r.left - c.left + r.width / 2,
+        y: r.top - c.top + r.height / 2,
+      }
+    }
+    return {
+      startX: Number.parseFloat(m[1] ?? '0'),
+      startY: Number.parseFloat(m[2] ?? '0'),
+      ac: centerOf(acAnchor),
+      head: centerOf(headAnchor),
+      pathCount: container.querySelectorAll('.dswf-acw-wires path').length,
+    }
+  })
+}
+
+test('目标与任务卡头：标题与条数、官方分段切换三视图且切换不重新取数', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await control(page, 'blocks', 'ac-wire').click()
+  await expect(
+    page.locator(`${GOAL_CARD} .dswf-block-head-title`),
+  ).toContainText('目标与任务')
+  await expect(page.locator(`${GOAL_CARD} .dswf-block-head-count`)).toHaveText(
+    '4 条',
+  )
+  // 官方 SegmentedControl：tablist 三段、默认选中「AC 连线」
+  const tablist = page.locator(`${GOAL_CARD} [role='tablist']`)
+  const tabs = tablist.locator("[role='tab']")
+  await expect(tabs).toHaveCount(3)
+  await expect(tabs).toHaveText(['AC 连线', 'DAG', '泳道'])
+  await expect(tabs.nth(0)).toHaveAttribute('aria-selected', 'true')
+  await expect(
+    page.locator("[data-dswf-goal-pane='wires'] [data-dswf-ac-wire]"),
+  ).toBeVisible()
+
+  // 切换 DAG / 泳道：显示态 = 实际生效视图态（所见即所得）；DAG/泳道插槽未接线时段体为空，按 hidden 属性断言
+  await tabs.nth(1).click()
+  await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true')
+  await expect(page.locator("[data-dswf-goal-pane='dag']")).not.toHaveAttribute(
+    'hidden',
+  )
+  await expect(page.locator("[data-dswf-goal-pane='wires']")).toHaveAttribute(
+    'hidden',
+  )
+  await tabs.nth(2).click()
+  await expect(
+    page.locator("[data-dswf-goal-pane='swimlane']"),
+  ).not.toHaveAttribute('hidden')
+
+  // 切换不重新取数：三视图常挂载零重建——收起态跨视图往返保留（同一份数据、同一组件状态）
+  await tabs.nth(0).click()
+  await expect(
+    page.locator("[data-dswf-goal-pane='wires'] [data-dswf-ac-wire]"),
+  ).toBeVisible()
+  await page.locator("[data-dswf-acw-goal-head='g1']").click()
+  await expect(
+    page.locator("[data-dswf-acw-goal='g1'] .dswf-acw-acs"),
+  ).toHaveCount(0)
+  await tabs.nth(1).click()
+  await tabs.nth(0).click()
+  await expect(page.locator("[data-dswf-acw-goal='g1']")).toBeVisible()
+  await expect(
+    page.locator("[data-dswf-acw-goal='g1'] .dswf-acw-acs"),
+  ).toHaveCount(0)
+})
+
+test('目标卡收起锚点：连线起点从卡头锚点出发；展开回到 AC 行锚点', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await control(page, 'blocks', 'ac-wire').click()
+  await expect(
+    page.locator(`${AC_WIRE} .dswf-acw-wires path`).first(),
+  ).toBeVisible()
+
+  const expanded = await wireStartSnapshot(page)
+  if (expanded === null) throw new Error('展开态连线取样失败')
+  expect(expanded.pathCount, '展开态应有 3 条连线').toBe(3)
+  expect(
+    Math.abs(expanded.startX - expanded.ac.x),
+    `展开态起点 x=${expanded.startX} 应对齐 AC 行锚点 x=${expanded.ac.x}`,
+  ).toBeLessThanOrEqual(1.5)
+  expect(
+    Math.abs(expanded.startY - expanded.ac.y),
+    `展开态起点 y=${expanded.startY} 应对齐 AC 行锚点 y=${expanded.ac.y}`,
+  ).toBeLessThanOrEqual(1.5)
+
+  await page.locator("[data-dswf-acw-goal-head='g1']").click()
+  const collapsed = await page.evaluate(() => {
+    const container = document.querySelector('[data-dswf-ac-wire]')
+    const path = container?.querySelector('.dswf-acw-wires path')
+    const headAnchor = document.querySelector(
+      "[data-dswf-acw-goal='g1'] .dswf-acw-goal-head .dswf-acw-anchor",
+    )
+    if (
+      !(container instanceof HTMLElement) ||
+      !(path instanceof SVGPathElement) ||
+      !(headAnchor instanceof HTMLElement)
+    ) {
+      return null
+    }
+    const c = container.getBoundingClientRect()
+    const m = /M\s+([\d.]+)\s+([\d.]+)/.exec(path.getAttribute('d') ?? '')
+    if (m === null) return null
+    const r = headAnchor.getBoundingClientRect()
+    return {
+      startX: Number.parseFloat(m[1] ?? '0'),
+      startY: Number.parseFloat(m[2] ?? '0'),
+      headX: r.left - c.left + r.width / 2,
+      headY: r.top - c.top + r.height / 2,
+    }
+  })
+  if (collapsed === null) throw new Error('收起态连线取样失败')
+  expect(
+    Math.abs(collapsed.startX - collapsed.headX),
+    `收起态起点 x=${collapsed.startX} 应对齐卡头锚点 x=${collapsed.headX}`,
+  ).toBeLessThanOrEqual(1.5)
+  expect(
+    Math.abs(collapsed.startY - collapsed.headY),
+    `收起态起点 y=${collapsed.startY} 应对齐卡头锚点 y=${collapsed.headY}`,
+  ).toBeLessThanOrEqual(1.5)
+
+  await page.locator("[data-dswf-acw-goal-head='g1']").click()
+  const reexpanded = await wireStartSnapshot(page)
+  if (reexpanded === null) throw new Error('再展开态连线取样失败')
+  expect(
+    Math.abs(reexpanded.startX - reexpanded.ac.x),
+    '再展开态起点应回到 AC 行锚点',
+  ).toBeLessThanOrEqual(1.5)
+})
+
+test('悬停与点击钉选：对应连线与对端高亮、其余连线透明度 .25', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await control(page, 'blocks', 'ac-wire').click()
+  const acRow = page.locator("[data-dswf-acw-ac='a1']")
+
+  // 悬停 AC 行：容器进入高亮态，对应边 is-active，无关边透明度 .25，对端任务卡高亮
+  await acRow.hover()
+  await expect(page.locator(`${AC_WIRE}.has-active`)).toHaveCount(1)
+  await expect(page.locator('.dswf-acw-wires path.is-active')).toHaveCount(2)
+  const dimPath = page.locator('.dswf-acw-wires path:not(.is-active)').first()
+  await expect
+    .poll(
+      async () =>
+        Number.parseFloat(
+          await dimPath.evaluate((el) => getComputedStyle(el).opacity),
+        ),
+      { message: '无关连线透明度应变淡至 0.25（0.12s 过渡收敛）' },
+    )
+    .toBeCloseTo(0.25, 5)
+  await expect(page.locator("[data-dswf-acw-task='t1'].is-peer")).toBeVisible()
+  await expect(page.locator("[data-dswf-acw-task='t4'].is-peer")).toBeVisible()
+  await expect(page.locator("[data-dswf-acw-task='t2'].is-peer")).toHaveCount(0)
+
+  // 悬停任务行：反向高亮——对端 AC 行高亮
+  await page.locator("[data-dswf-acw-task='t2'] .dswf-acw-task-main").hover()
+  await expect(page.locator("[data-dswf-acw-ac='a2'].is-peer")).toBeVisible()
+
+  // 点击钉选：悬停移出容器后高亮保持；再点同端取消钉选（悬停也移出后回到无高亮态）
+  await acRow.click()
+  await page.locator(`${GOAL_CARD} .dswf-block-head-title`).hover()
+  await expect(page.locator(`${AC_WIRE}.has-active`)).toHaveCount(1)
+  await expect(page.locator('.dswf-acw-wires path.is-active')).toHaveCount(2)
+  await acRow.hover()
+  await acRow.click()
+  await page.locator(`${GOAL_CARD} .dswf-block-head-title`).hover()
+  await expect(page.locator(`${AC_WIRE}.has-active`)).toHaveCount(0)
+  const idleOpacity = await page
+    .locator('.dswf-acw-wires path')
+    .first()
+    .evaluate((el) => getComputedStyle(el).opacity)
+  expect(
+    Number.parseFloat(idleOpacity),
+    `无高亮态连线透明度应为 1（实测 ${idleOpacity}）`,
+  ).toBeCloseTo(1, 5)
+})
+
+test('主区 <900px 连线隐藏（容器观测）：788 无连线、1440 恢复', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await control(page, 'blocks', 'ac-wire').click()
+  await control(page, 'width', '1440').click()
+  await expect(
+    page.locator(`${AC_WIRE} .dswf-acw-wires path`).first(),
+  ).toBeVisible()
+  await expect(page.locator(AC_WIRE)).not.toHaveAttribute(
+    'data-dswf-acw-narrow',
+  )
+
+  await control(page, 'width', '788').click()
+  await expect(page.locator(`${AC_WIRE} .dswf-acw-wires path`)).toHaveCount(0)
+  await expect(page.locator(AC_WIRE)).toHaveAttribute(
+    'data-dswf-acw-narrow',
+    '',
+  )
+  // 状态后效：锚点行仍在（只隐藏连线），行内容可读
+  await expect(page.locator("[data-dswf-acw-ac='a1']")).toBeVisible()
+
+  await control(page, 'width', '1440').click()
+  await expect(
+    page.locator(`${AC_WIRE} .dswf-acw-wires path`).first(),
+  ).toBeVisible()
+})
+
 test('面包屑两级与三级、胶囊等宽刻度与回概览回调', async ({ page }) => {
   await page.goto('/')
   await control(page, 'blocks', 'crumb').click()

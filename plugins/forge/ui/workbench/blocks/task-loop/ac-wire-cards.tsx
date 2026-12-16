@@ -51,8 +51,14 @@ export function AcWireGoalCard(props: {
   readonly goal: AcWireGoalPlan
   readonly collapsed: boolean
   readonly onToggle: (goalKey: string) => void
+  readonly activeAcKey?: string
+  readonly peerAcs?: ReadonlySet<string>
 }): ReactElement {
-  const { goal, collapsed, onToggle } = props
+  const { goal, collapsed, onToggle, activeAcKey, peerAcs } = props
+  const acClassOf = (acKey: string): string => {
+    if (activeAcKey === acKey) return 'dswf-acw-ac is-active'
+    return peerAcs?.has(acKey) === true ? 'dswf-acw-ac is-peer' : 'dswf-acw-ac'
+  }
   return (
     <div
       className={collapsed ? 'dswf-acw-goal is-collapsed' : 'dswf-acw-goal'}
@@ -77,7 +83,7 @@ export function AcWireGoalCard(props: {
           {goal.acs.map((ac) => (
             <div
               key={ac.acKey}
-              className="dswf-acw-ac"
+              className={acClassOf(ac.acKey)}
               data-dswf-acw-ac={ac.acKey}
             >
               <span className="dswf-acw-ac-text">{ac.criterion}</span>
@@ -100,10 +106,13 @@ export function AcWireTaskRow(props: {
   readonly view: AcWireTaskView
   readonly plan: AcWireTaskPlan
   readonly sessionSummary: SessionSummaryPort | undefined
+  readonly highlight?: 'active' | 'peer'
 }): ReactElement {
-  const { view, plan, sessionSummary } = props
+  const { view, plan, sessionSummary, highlight } = props
+  const taskClass =
+    highlight === undefined ? 'dswf-acw-task' : `dswf-acw-task is-${highlight}`
   return (
-    <div className="dswf-acw-task" data-dswf-acw-task={view.taskKey}>
+    <div className={taskClass} data-dswf-acw-task={view.taskKey}>
       <div className="dswf-acw-task-main">
         <span className="dswf-acw-task-lead">任务：</span>
         <span className="dswf-acw-task-local">{view.localId}</span>

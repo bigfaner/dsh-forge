@@ -8,7 +8,7 @@ import { HeaderSegment } from '../../plugins/forge/ui/workbench/page/header.js'
 import { WorkbenchFrame } from '../../plugins/forge/ui/workbench/layout/index.js'
 import type { WorkbenchPhase } from '../../plugins/forge/ui/workbench/layout/overlay.js'
 import { fixtureService } from './fixture-service.js'
-import { AcWireView } from '../../plugins/forge/ui/workbench/blocks/task-loop/ac-wire-view.js'
+import { GoalTaskCard } from '../../plugins/forge/ui/workbench/blocks/task-loop/goal-task-card.js'
 import type { SessionSummaryPort } from '../../plugins/forge/ui/workbench/ports/session-summary.js'
 
 const WIDTH_PRESETS = [2100, 1440, 788] as const
@@ -398,31 +398,21 @@ export function WorkbenchHarness(): ReactElement {
             phase={phase}
             stateMessage={stateMessage}
             onRetry={() => setRetryCount((count) => count + 1)}
-            blocks={[]}
+            blocks={[
+              {
+                content: (
+                  <GoalTaskCard
+                    anchor="ac-wire"
+                    goals={AC_WIRE_GOALS}
+                    tasks={AC_WIRE_TASKS}
+                    sessionSummary={AC_WIRE_SESSION_SUMMARY}
+                  />
+                ),
+              },
+            ]}
             slots={{
               header: null,
-              main: (
-                <div
-                  className="dswf-wb-block"
-                  data-dswf-fixture-ac-wire-block=""
-                >
-                  <div className="dswf-block-head">
-                    <h2 className="dswf-block-head-title">
-                      目标与任务（夹具）
-                      <span className="dswf-block-head-count">
-                        {`${AC_WIRE_TASKS.length} 条`}
-                      </span>
-                    </h2>
-                  </div>
-                  <div className="dswf-wb-block-body">
-                    <AcWireView
-                      goals={AC_WIRE_GOALS}
-                      tasks={AC_WIRE_TASKS}
-                      sessionSummary={AC_WIRE_SESSION_SUMMARY}
-                    />
-                  </div>
-                </div>
-              ),
+              main: null,
               pageViews: null,
               session: null,
               overlay: null,
