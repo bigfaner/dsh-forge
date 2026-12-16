@@ -13,6 +13,7 @@ import { openTaskFromKeyboard } from '../../plugins/forge/ui/workbench/blocks/ta
 import type { SessionSummaryPort } from '../../plugins/forge/ui/workbench/ports/session-summary.js'
 import {
   DetailModal,
+  TaskModal,
   useEscSeam,
 } from '../../plugins/forge/ui/workbench/detail/index.js'
 
@@ -31,6 +32,7 @@ const BLOCKS_SCENARIOS = [
   'crumb',
   'ac-wire',
   'stack',
+  'task-modal',
 ] as const
 type BlocksScenario = (typeof BLOCKS_SCENARIOS)[number]
 
@@ -40,6 +42,7 @@ const BLOCKS_LABELS: Record<BlocksScenario, string> = {
   crumb: '面包屑',
   'ac-wire': 'AC 连线',
   stack: '叠层浮层',
+  'task-modal': '任务弹窗',
 }
 
 const CRUMB_DIRECTORIES = [
@@ -341,6 +344,51 @@ function StackScenario(): ReactElement {
   )
 }
 
+// 任务弹窗场景（任务 17）：Spec 列表「任务」按钮形态——打开 TaskModal（宽档 1120 上限、
+// 标题「任务 · <Spec 标题>」、slug + N 条任务 + 三视图切换，主体 = GoalTaskBody 弹窗变体）；
+// 附 0 任务 Spec 夹具（DAG / 泳道下「该 Spec 暂无任务」）。真实 DAG/泳道渲染归任务 18。
+function TaskModalScenario(): ReactElement {
+  const [open, setOpen] = useState(false)
+  const [emptyOpen, setEmptyOpen] = useState(false)
+  return (
+    <>
+      <button
+        type="button"
+        className="dswf-fx-btn"
+        data-dswf-task-modal-open=""
+        onClick={() => setOpen(true)}
+      >
+        任务（夹具）
+      </button>
+      <button
+        type="button"
+        className="dswf-fx-btn"
+        data-dswf-task-modal-open-empty=""
+        onClick={() => setEmptyOpen(true)}
+      >
+        任务 · 0 任务（夹具）
+      </button>
+      <TaskModal
+        open={open}
+        onClose={() => setOpen(false)}
+        specSlug="forge-workbench-panorama"
+        specTitle="工作台 M2：概览与 Spec 详情"
+        goals={AC_WIRE_GOALS}
+        tasks={AC_WIRE_TASKS}
+        sessionSummary={AC_WIRE_SESSION_SUMMARY}
+      />
+      <TaskModal
+        open={emptyOpen}
+        onClose={() => setEmptyOpen(false)}
+        specSlug="zero-task-spec"
+        specTitle="零任务 Spec（夹具）"
+        goals={[]}
+        tasks={[]}
+      />
+    </>
+  )
+}
+
 function ControlBar(props: {
   readonly width: WidthPreset
   readonly dark: boolean
@@ -591,6 +639,24 @@ export function WorkbenchHarness(): ReactElement {
             stateMessage={stateMessage}
             onRetry={() => setRetryCount((count) => count + 1)}
             blocks={[{ content: <StackScenario /> }]}
+            slots={{
+              header: null,
+              main: null,
+              pageViews: null,
+              session: null,
+              overlay: null,
+            }}
+          />
+        ) : blocks === 'task-modal' ? (
+          <WorkbenchFrame
+            service={fixtureService}
+            entry={{ id: 'forge-workbench-harness-task-modal' }}
+            active={active}
+            conversation={null}
+            phase={phase}
+            stateMessage={stateMessage}
+            onRetry={() => setRetryCount((count) => count + 1)}
+            blocks={[{ content: <TaskModalScenario /> }]}
             slots={{
               header: null,
               main: null,

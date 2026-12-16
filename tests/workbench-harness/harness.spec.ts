@@ -973,3 +973,95 @@ test('弹窗内非 dialog 层经 Modal.onKeyDownCapture 缝先吃 Esc：层收�
   await page.keyboard.press('Escape')
   await expect(page.locator(DIALOGS)).toHaveCount(0)
 })
+
+// 任务弹窗（任务 17）：「任务」按钮打开官方 Modal、1120px 上限、标题行（标题 / slug / N 条任务 /
+// 三视图切换）、主体与详情页中段同一业务组件（默认 AC 连线、弹窗变体连线 .22）、0 任务态。
+test('任务弹窗：任务按钮打开、1120px 上限、标题行齐备、主体默认 AC 连线（弹窗变体）', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await control(page, 'blocks', 'task-modal').click()
+  await page.locator('[data-dswf-task-modal-open]').click()
+  const dialog = page.locator(DIALOGS)
+  await expect(dialog).toHaveCount(1)
+
+  // 宽度上限：dswf-ovl-wide = min(1120px, 100%)，实测卡面宽 ≤ 1120
+  const width = await page.evaluate(() => {
+    const ovl = document.querySelector('.dswf-ovl.dswf-ovl-wide')
+    if (!(ovl instanceof HTMLElement)) throw new Error('未找到宽档弹窗卡面')
+    return ovl.getBoundingClientRect().width
+  })
+  expect(
+    width,
+    `任务弹窗卡面宽度 ${width}px 应 ≤ 1120px 上限`,
+  ).toBeLessThanOrEqual(1120)
+
+  // 标题行：标题「任务 · <Spec 标题>」+ slug + 「N 条任务」+ 三视图切换
+  await expect(
+    dialog.getByText('任务 · 工作台 M2：概览与 Spec 详情', { exact: true }),
+  ).toBeVisible()
+  await expect(dialog.locator('[data-dswf-task-modal-slug]')).toHaveText(
+    'forge-workbench-panorama',
+  )
+  await expect(dialog.locator('[data-dswf-task-modal-count]')).toHaveText(
+    '4 条任务',
+  )
+  const tabs = dialog.locator("[role='tab']")
+  await expect(tabs).toHaveCount(3)
+  await expect(tabs.nth(0)).toHaveAttribute('aria-selected', 'true')
+
+  // 主体 = 同一业务组件：AC 连线视图默认呈现、弹窗变体（连线高亮 --accent / 无关线 .22）
+  const wires = dialog.locator('[data-dswf-ac-wire]')
+  await expect(wires).toHaveAttribute('data-dswf-acw-variant', 'modal')
+  await expect(wires.locator('[data-dswf-acw-ac]')).toHaveCount(3)
+  await wires.locator('[data-dswf-acw-ac]').first().hover()
+  await expect
+    .poll(
+      async () =>
+        page.evaluate(() => {
+          const dim = document.querySelector(
+            ".dswf-ovl [data-dswf-acw-variant='modal'] .dswf-acw-wires path:not(.is-active)",
+          )
+          return dim === null ? null : getComputedStyle(dim).opacity
+        }),
+      { timeout: 2000 },
+    )
+    .toBe('0.22')
+  // 状态后效：Esc 关闭弹窗
+  await page.keyboard.press('Escape')
+  await expect(page.locator(DIALOGS)).toHaveCount(0)
+})
+
+test('任务弹窗 0 任务态：DAG 与泳道视图显示「该 Spec 暂无任务」', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await control(page, 'blocks', 'task-modal').click()
+  await page.locator('[data-dswf-task-modal-open-empty]').click()
+  const dialog = page.locator(DIALOGS)
+  await expect(dialog).toHaveCount(1)
+  await expect(dialog.locator('[data-dswf-task-modal-count]')).toHaveText(
+    '0 条任务',
+  )
+
+  const tabs = dialog.locator("[role='tab']")
+  await tabs.nth(1).click()
+  await expect(dialog.locator("[data-dswf-goal-pane='dag']")).toBeVisible()
+  await expect(
+    dialog.locator("[data-dswf-goal-pane='dag'] [data-dswf-empty]"),
+  ).toHaveText('该 Spec 暂无任务')
+
+  await tabs.nth(2).click()
+  await expect(dialog.locator("[data-dswf-goal-pane='swimlane']")).toBeVisible()
+  await expect(
+    dialog.locator("[data-dswf-goal-pane='swimlane'] [data-dswf-empty]"),
+  ).toHaveText('该 Spec 暂无任务')
+
+  // 状态后效：切回 AC 连线视图正常呈现空任务区
+  await tabs.nth(0).click()
+  await expect(
+    dialog.locator("[data-dswf-goal-pane='wires'] [data-dswf-acw-empty]"),
+  ).toHaveText('该 Spec 暂无任务')
+  await page.keyboard.press('Escape')
+  await expect(page.locator(DIALOGS)).toHaveCount(0)
+})

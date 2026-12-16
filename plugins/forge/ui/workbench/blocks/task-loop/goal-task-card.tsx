@@ -1,11 +1,12 @@
-// 「目标与任务」卡：卡头左标题与任务条数、右官方 SegmentedControl 三视图切换（AC 连线默认｜DAG｜泳道，外观以官方件为准）；
-// 切换仅本地视图态——数据经 props 单向注入，不重新取数。
+// 「目标与任务」卡：卡头左标题与任务条数、右官方 SegmentedControl 三视图切换（AC 连线默认｜DAG｜泳道）；
+// 中段三视图主体 GoalTaskBody 为详情页与任务弹窗共用的同一业务组件。
 import { useId, useState } from 'react'
 import type { ReactElement, ReactNode } from 'react'
 import {
   SegmentedControl,
   type SegmentedControlOption,
 } from '@deepseek-ai/dsh-client-ui-primitives'
+import { EmptyState } from '@dsh-forge/lib-ui'
 import { BlockCardHeader } from '../../atomic/block-header.js'
 import type {
   OpenSessionPort,
@@ -27,7 +28,7 @@ const VIEW_OPTIONS: readonly SegmentedControlOption<GoalTaskView>[] = [
   { value: 'swimlane', label: '泳道' },
 ]
 
-export interface GoalTaskCardProps {
+export interface GoalTaskBodyProps {
   readonly goals: readonly AcWireGoalView[]
   readonly tasks: readonly AcWireTaskView[]
   readonly sessionSummary?: SessionSummaryPort
@@ -36,7 +37,8 @@ export interface GoalTaskCardProps {
   readonly variant?: AcWireVariant
   readonly renderDagView?: TaskViewBuilder
   readonly renderSwimlaneView?: TaskViewBuilder
-  readonly anchor?: string
+  readonly view: GoalTaskView
+  readonly onViewChange?: (view: GoalTaskView) => void
 }
 
 const GOAL_CARD_CSS = `
@@ -53,7 +55,76 @@ function ensureGoalTaskCardStyles(): void {
   document.head.append(style)
 }
 
-export function GoalTaskCard(props: GoalTaskCardProps): ReactElement {
+export function GoalTaskBody(props: GoalTaskBodyProps): ReactElement {
+  const {
+    goals,
+    tasks,
+    sessionSummary,
+    openSession,
+    variant = 'detail',
+    renderDagView,
+    renderSwimlaneView,
+    view,
+  } = props
+  const [detailTaskKey, setDetailTaskKey] = useState<string | undefined>(
+    undefined,
+  )
+  const openTask: OpenTaskCallback = (taskKey) => {
+    setDetailTaskKey(taskKey)
+  }
+  const detailTask =
+    detailTaskKey === undefined
+      ? undefined
+      : tasks.find((task) => task.taskKey === detailTaskKey)
+  const emptyTasks = tasks.length === 0
+  return (
+    <>
+      <div hidden={view !== 'wires'} data-dswf-goal-pane="wires">
+        <AcWireView
+          goals={goals}
+          tasks={tasks}
+          sessionSummary={sessionSummary}
+          openSession={openSession}
+          variant={variant}
+        />
+      </div>
+      <div hidden={view !== 'dag'} data-dswf-goal-pane="dag">
+        {emptyTasks ? (
+          <EmptyState title="该 Spec 暂无任务" />
+        ) : (
+          (renderDagView?.(openTask) ?? null)
+        )}
+      </div>
+      <div hidden={view !== 'swimlane'} data-dswf-goal-pane="swimlane">
+        {emptyTasks ? (
+          <EmptyState title="该 Spec 暂无任务" />
+        ) : (
+          (renderSwimlaneView?.(openTask) ?? null)
+        )}
+      </div>
+      {detailTask === undefined ? null : (
+        <TaskDetailModal
+          open
+          onClose={() => setDetailTaskKey(undefined)}
+          task={detailTask}
+          sessionSummary={sessionSummary}
+          openSession={openSession}
+        />
+      )}
+    </>
+  )
+}
+
+export function GoalTaskCard(props: {
+  readonly goals: readonly AcWireGoalView[]
+  readonly tasks: readonly AcWireTaskView[]
+  readonly sessionSummary?: SessionSummaryPort
+  readonly openSession?: OpenSessionPort
+  readonly variant?: AcWireVariant
+  readonly renderDagView?: TaskViewBuilder
+  readonly renderSwimlaneView?: TaskViewBuilder
+  readonly anchor?: string
+}): ReactElement {
   const {
     goals,
     tasks,
@@ -67,17 +138,7 @@ export function GoalTaskCard(props: GoalTaskCardProps): ReactElement {
   ensureGoalTaskCardStyles()
   ensureAcWireLinkStyles()
   const [view, setView] = useState<GoalTaskView>('wires')
-  const [detailTaskKey, setDetailTaskKey] = useState<string | undefined>(
-    undefined,
-  )
   const segId = useId()
-  const openTask: OpenTaskCallback = (taskKey) => {
-    setDetailTaskKey(taskKey)
-  }
-  const detailTask =
-    detailTaskKey === undefined
-      ? undefined
-      : tasks.find((task) => task.taskKey === detailTaskKey)
   return (
     <section className="dswf-wb-block" data-dswf-goal-task-card={anchor ?? ''}>
       <BlockCardHeader
@@ -94,32 +155,18 @@ export function GoalTaskCard(props: GoalTaskCardProps): ReactElement {
         }
       />
       <div className="dswf-wb-block-body" data-dswf-goal-task-view={view}>
-        {/* 三视图常挂载、非激活段 hidden：切换只改显示态，组件状态（收起/钉选）与数据面零重建 */}
-        <div hidden={view !== 'wires'} data-dswf-goal-pane="wires">
-          <AcWireView
-            goals={goals}
-            tasks={tasks}
-            sessionSummary={sessionSummary}
-            openSession={openSession}
-            variant={variant}
-          />
-        </div>
-        <div hidden={view !== 'dag'} data-dswf-goal-pane="dag">
-          {renderDagView?.(openTask) ?? null}
-        </div>
-        <div hidden={view !== 'swimlane'} data-dswf-goal-pane="swimlane">
-          {renderSwimlaneView?.(openTask) ?? null}
-        </div>
-      </div>
-      {detailTask === undefined ? null : (
-        <TaskDetailModal
-          open
-          onClose={() => setDetailTaskKey(undefined)}
-          task={detailTask}
+        <GoalTaskBody
+          goals={goals}
+          tasks={tasks}
           sessionSummary={sessionSummary}
           openSession={openSession}
+          variant={variant}
+          renderDagView={renderDagView}
+          renderSwimlaneView={renderSwimlaneView}
+          view={view}
+          onViewChange={setView}
         />
-      )}
+      </div>
     </section>
   )
 }

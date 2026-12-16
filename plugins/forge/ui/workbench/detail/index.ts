@@ -18,3 +18,4 @@ export {
   TaskDetailModal,
   type TaskDetailModalProps,
 } from './task-detail-modal.js'
+export { TaskModal, type TaskModalProps } from './task-modal.js'
