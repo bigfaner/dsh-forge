@@ -150,7 +150,7 @@ function captureFace(): {
 }
 
 describe('端点面 pin（forgeSpecs host 半——gateway SRC 端点真源）', () => {
-  it('十二端点：M3 六端点零改 + deleteSpec 删除端点（架构 §8.1）+ M4a 五端点 + follow mode:stream', () => {
+  it('十五端点：M3 六端点零改 + deleteSpec 删除端点（架构 §8.1）+ M4a 五端点 + M2 工作台读面三端点（milestoneDetail/docTree/pendingDecisions）+ follow mode:stream', () => {
     const svc = new ForgeSpecsRemote(fakeCtx(), {})
     expect(endpointsOf(svc)).toEqual([
       'list',
@@ -161,6 +161,9 @@ describe('端点面 pin（forgeSpecs host 半——gateway SRC 端点真源）',
       'deleteSpec',
       'roadmaps',
       'roadmapDetail',
+      'milestoneDetail',
+      'pendingDecisions',
+      'docTree',
       'roadmapMutate',
       'goalBoard',
       'goalReviewMutate',

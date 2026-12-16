@@ -12,6 +12,10 @@ interface DocRowDb {
   updated_at: string
 }
 
+interface DocWithSpecDb extends DocRowDb {
+  spec_slug: string
+}
+
 /** docs 仓储能力面（依赖倒置边界——服务层 SpecVerbDeps.repos.docs 依赖此接口，
  *  测试组合根注入桩对象，真实现照常装配；结构化收窄零运行期分支）。 */
 export interface DocsRepoFace {
@@ -65,6 +69,26 @@ export class DocsRepo implements DocsRepoFace {
     if (row === undefined) return undefined
     this.db.prepare(`DELETE FROM ${this.t.docs} WHERE spec_id = ?`).run(specId)
     return row
+  }
+
+  /** 项目域全量登记清单（spec_docs 无 project_key——经 specs JOIN 圈定归属，created_at 序）。 */
+  listByProject(
+    projectKey: string,
+  ): (DocRow & { readonly specSlug: string })[] {
+    const rows = this.db
+      .prepare<[string], DocWithSpecDb>(
+        `SELECT d.*, s.slug AS spec_slug FROM ${this.t.docs} d
+         JOIN ${this.t.specs} s ON s.id = d.spec_id
+         WHERE s.project_key = ? ORDER BY d.created_at, d.spec_id`,
+      )
+      .all(projectKey)
+    return rows.map((row) => ({
+      specId: row.spec_id,
+      relPath: row.rel_path,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+      specSlug: row.spec_slug,
+    }))
   }
 
   /** 跨 spec rel_path 重复守卫查询面（同一 project 归属域内判定）。 */

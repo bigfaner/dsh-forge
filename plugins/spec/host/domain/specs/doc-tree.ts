@@ -1,0 +1,81 @@
+// Spec 关联文档按相对路径聚合目录树纯函数（D11 读面出参单源）——每层文件在前、
+// 子目录在后、组内按名字典序；悬空态由调用方现查磁盘传入。
+export interface DocTreeNode {
+  readonly name: string
+  readonly kind: 'file' | 'dir'
+  readonly children?: readonly DocTreeNode[]
+  /** 仅 file：悬空（true）/ 在册（false） */
+  readonly dangling?: boolean
+  readonly specSlug?: string
+}
+
+export interface DocTreeAggregate {
+  readonly root: readonly DocTreeNode[]
+  readonly registered: number
+  readonly dangling: number
+  readonly countLabel: string
+}
+
+export interface DocTreeEntry {
+  readonly relPath: string
+  readonly specSlug: string
+  readonly exists: boolean
+}
+
+interface DirLevel {
+  readonly dirs: Map<string, DirLevel>
+  readonly files: Map<string, DocTreeNode>
+}
+
+export function aggregateDocTree(
+  entries: readonly DocTreeEntry[],
+): DocTreeAggregate {
+  const root: DirLevel = { dirs: new Map(), files: new Map() }
+  let dangling = 0
+  for (const entry of entries) {
+    const segments = entry.relPath.split('/').filter((s) => s !== '')
+    if (segments.length === 0) continue
+    const leaf: DocTreeNode = {
+      name: segments[segments.length - 1]!,
+      kind: 'file',
+      dangling: !entry.exists,
+      specSlug: entry.specSlug,
+    }
+    if (!entry.exists) dangling += 1
+    let level = root
+    for (let i = 0; i < segments.length - 1; i += 1) {
+      const name = segments[i]!
+      const existing = level.dirs.get(name)
+      if (existing !== undefined) {
+        level = existing
+        continue
+      }
+      const dir: DirLevel = { dirs: new Map(), files: new Map() }
+      level.dirs.set(name, dir)
+      level = dir
+    }
+    if (!level.files.has(leaf.name)) level.files.set(leaf.name, leaf)
+  }
+  const build = (level: DirLevel): DocTreeNode[] => {
+    const dirNodes = [...level.dirs.entries()]
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(
+        ([name, child]): DocTreeNode => ({
+          name,
+          kind: 'dir',
+          children: build(child),
+        }),
+      )
+    const fileNodes = [...level.files.values()].sort((a, b) =>
+      a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
+    )
+    return [...fileNodes, ...dirNodes]
+  }
+  const registered = entries.length
+  return {
+    root: build(root),
+    registered,
+    dangling,
+    countLabel: `${registered - dangling} 篇在册 · ${dangling} 篇悬空`,
+  }
+}

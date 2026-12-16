@@ -69,6 +69,8 @@ import {
 } from '../domain/specs/tool-service.js'
 import type { RoadmapAchievementDto } from '../domain/specs/roadmap-service.js'
 import type { MoveMilestoneResult } from '../domain/specs/milestone-service.js'
+import { alignMilestoneAcs } from '../domain/specs/milestone-ac-alignment.js'
+import { aggregateDocTree, type DocTreeNode } from '../domain/specs/doc-tree.js'
 import {
   projectAcsStates,
   type AcProjectionRow,
@@ -319,6 +321,54 @@ export interface RoadmapDetailDto {
 
 /** Roadmap 写面快照（create/update/confirm → RoadmapRow；moveMilestone → 全量新序） */
 export type RoadmapMutateSnapshot = RoadmapRow | MoveMilestoneResult
+
+/** 里程碑详情所挂 Spec 关联行（D10 直接关联——里程碑唯一标识寻径，零反查） */
+export interface MilestoneLinkedSpecDto {
+  readonly slug: string
+  readonly title: string
+  readonly specStatus: SpecStatus
+  readonly goals: readonly {
+    readonly title: string
+    readonly acs: readonly { readonly criterion: string }[]
+  }[]
+}
+
+/** 里程碑 AC × Goal AC 对齐单项（D4——未覆盖 / 暂无 Goal AC 判定逐条回带） */
+export interface MilestoneAcAlignmentDto {
+  readonly criterion: string
+  readonly status: 'covered' | 'uncovered' | 'no-goal-acs'
+  readonly specSlug?: string
+  readonly goalTitle?: string
+}
+
+/** 里程碑详情（D10 直接关联 + D4 判据对齐读面单点水化） */
+export interface MilestoneDetailDto {
+  readonly milestoneId: string
+  readonly roadmapSlug: string
+  readonly milestone: MilestoneRow
+  readonly specs: readonly MilestoneLinkedSpecDto[]
+  readonly acAlignment: readonly MilestoneAcAlignmentDto[]
+}
+
+/** 待人工裁决流转读面单项（D2 纯读面——Roadmap/里程碑待验收、Spec 待评审/待验收） */
+export interface PendingDecisionDto {
+  readonly kind: 'roadmap' | 'milestone' | 'spec'
+  readonly roadmapSlug?: string
+  readonly roadmapTitle?: string
+  readonly milestoneId?: string
+  readonly milestoneSeq?: number
+  readonly milestoneTitle?: string
+  readonly specSlug?: string
+  readonly specTitle?: string
+}
+
+/** 关联文档目录树读面（D11——聚合出参直投；节点形状 = doc-tree 域单源） */
+export interface DocTreeDto {
+  readonly root: readonly DocTreeNode[]
+  readonly registered: number
+  readonly dangling: number
+  readonly countLabel: string
+}
 
 /** Goal 徽标面（status-machine 查询面直译——status(s).isTerminal() / .availableTransitions()） */
 export interface GoalBadgeDto {
@@ -907,6 +957,165 @@ export class ForgeSpecsRemote extends TypertRemoteService {
       }
     } catch (cause) {
       if (this.toolsOf() === undefined) this.unavailableFailure('roadmapDetail')
+      failureOf(cause as Error)
+    }
+  }
+
+  /**
+   * 里程碑详情（D10 直接关联 + D4 判据对齐读面）：里程碑唯一标识（milestoneId）
+   * 寻径（seq 重排漂移免疫），出参直带 milestoneId + 所挂 Spec 全关联（含 Goal AC
+   * 全文）与逐条对齐判定——对应关系不落字段，现推导（alignMilestoneAcs 单源）。
+   */
+  @Remote
+  async milestoneDetail(
+    q: {
+      readonly projectId: string
+      readonly roadmapSlug: string
+      readonly milestoneId: string
+    },
+    signal?: AbortSignal,
+  ): Promise<MilestoneDetailDto> {
+    signal?.throwIfAborted()
+    try {
+      const repos = this.requireRepos('milestoneDetail')
+      const ws = await this.resolveIdentity(q.projectId)
+      if (ws === null)
+        typedFailure(
+          IDENTITY_UNRESOLVED_CODE,
+          `projectId 未解析：${q.projectId}`,
+          { projectId: q.projectId },
+        )
+      const roadmap = repos.roadmaps.getBySlug(ws.projectKey, q.roadmapSlug)
+      if (roadmap === undefined)
+        typedFailure(NOT_FOUND_CODE, `roadmap 不存在：${q.roadmapSlug}`, {
+          slug: q.roadmapSlug,
+        })
+      const milestone = repos.milestones.findById(q.milestoneId)
+      if (milestone === undefined || milestone.roadmapId !== roadmap.id)
+        typedFailure(NOT_FOUND_CODE, `milestone 不存在：${q.milestoneId}`, {
+          entityKind: 'milestone',
+          entityId: q.milestoneId,
+        })
+      const specs: MilestoneLinkedSpecDto[] = repos.specs
+        .specsByMilestone(milestone.id)
+        .map((spec) => ({
+          slug: spec.slug,
+          title: spec.title,
+          specStatus: spec.specStatus,
+          goals: repos.specs.listGoalsBySpec(spec.id).map((goal) => ({
+            title: goal.title,
+            acs: repos.specs
+              .listAcsByGoal(goal.id)
+              .map((ac) => ({ criterion: ac.criterion })),
+          })),
+        }))
+      return {
+        milestoneId: milestone.id,
+        roadmapSlug: roadmap.slug,
+        milestone,
+        specs,
+        acAlignment: alignMilestoneAcs(milestone.acJson, specs),
+      }
+    } catch (cause) {
+      if (this.reposOf() === undefined)
+        this.unavailableFailure('milestoneDetail')
+      failureOf(cause as Error)
+    }
+  }
+
+  /**
+   * 待人工裁决流转纯读面（D2 需关注 spec 域单源）：Roadmap / 里程碑处于待验收、
+   * Spec 处于待评审或待验收。纯读零触发（不进状态机）；projectId 未解析 = 空集
+   * 诚实降级（清单族同 list 判型）。序：逐 roadmap（listing 序）内先本体后里程碑
+   * （seq 序），spec 段收尾（created_at 序）。
+   */
+  @Remote
+  async pendingDecisions(
+    q: { readonly projectId: string },
+    signal?: AbortSignal,
+  ): Promise<readonly PendingDecisionDto[]> {
+    signal?.throwIfAborted()
+    try {
+      const repos = this.requireRepos('pendingDecisions')
+      const ws = await this.resolveIdentity(q.projectId)
+      if (ws === null) return []
+      const items: PendingDecisionDto[] = []
+      for (const roadmap of repos.roadmaps.listByProject(ws.projectKey)) {
+        if (roadmap.roadmapStatus === 'awaiting_acceptance') {
+          items.push({
+            kind: 'roadmap',
+            roadmapSlug: roadmap.slug,
+            roadmapTitle: roadmap.title,
+          })
+        }
+        for (const milestone of repos.milestones.listByRoadmap(roadmap.id)) {
+          if (milestone.milestoneStatus !== 'awaiting_acceptance') continue
+          items.push({
+            kind: 'milestone',
+            roadmapSlug: roadmap.slug,
+            roadmapTitle: roadmap.title,
+            milestoneId: milestone.id,
+            milestoneSeq: milestone.seq,
+            milestoneTitle: milestone.title,
+          })
+        }
+      }
+      for (const spec of repos.specs.list(ws.projectKey)) {
+        if (
+          spec.specStatus !== 'awaiting_approval' &&
+          spec.specStatus !== 'awaiting_acceptance'
+        ) {
+          continue
+        }
+        items.push({
+          kind: 'spec',
+          specSlug: spec.slug,
+          specTitle: spec.title,
+        })
+      }
+      return items
+    } catch (cause) {
+      if (this.reposOf() === undefined)
+        this.unavailableFailure('pendingDecisions')
+      failureOf(cause as Error)
+    }
+  }
+
+  /**
+   * 关联文档目录树读面（D11 多文档清单）：项目域登记文档按相对路径聚合目录树
+   * （每层文件在前、子目录在后——aggregateDocTree 单源），磁盘存在性逐条现查标悬空，
+   * 出参带「N 篇在册 · M 篇悬空」计数。specSlug 可选收窄单 Spec（未命中 typed
+   * NOT_FOUND）；projectId 未解析 = 空树诚实降级（清单族同 list 判型）。
+   */
+  @Remote
+  async docTree(
+    q: { readonly projectId: string; readonly specSlug?: string },
+    signal?: AbortSignal,
+  ): Promise<DocTreeDto> {
+    signal?.throwIfAborted()
+    try {
+      const repos = this.requireRepos('docTree')
+      const ws = await this.resolveIdentity(q.projectId)
+      if (ws === null) return aggregateDocTree([])
+      const allDocs = repos.docs.listByProject(ws.projectKey)
+      let docs = allDocs
+      if (q.specSlug !== undefined) {
+        const spec = repos.specs.getBySlug(ws.projectKey, q.specSlug)
+        if (spec === undefined)
+          typedFailure(NOT_FOUND_CODE, `spec 不存在：${q.specSlug}`, {
+            slug: q.specSlug,
+          })
+        docs = allDocs.filter((d) => d.specId === spec.id)
+      }
+      return aggregateDocTree(
+        docs.map((d) => ({
+          relPath: d.relPath,
+          specSlug: d.specSlug,
+          exists: existsSync(join(ws.wsPath, d.relPath)),
+        })),
+      )
+    } catch (cause) {
+      if (this.reposOf() === undefined) this.unavailableFailure('docTree')
       failureOf(cause as Error)
     }
   }
